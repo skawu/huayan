@@ -791,6 +791,7 @@ ApplicationWindow {
         statusMessage = "Project snapshot generated"
     }
 
+
     component ToolbarButton: Button {
         implicitHeight: 34
         implicitWidth: 96
@@ -1694,6 +1695,7 @@ ApplicationWindow {
                             model: ["Properties", "Bindings", "Actions", "Layout"]
 
                             delegate: Rectangle {
+                                required property int index
                                 required property var modelData
                                 Layout.fillWidth: true
                                 implicitHeight: 28
