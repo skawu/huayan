@@ -1,13 +1,26 @@
 import QtQuick
-import QtQuick.Controls
 
 Item {
     id: sceneRoot
 
     property var projectDocument: ({})
     property var currentPage: null
-    property string currentPageTitle: currentPage && currentPage.title ? currentPage.title : "Runtime Scene"
+    property string currentPageTitle: currentPage && currentPage.title ? currentPage.title : ""
     property int widgetCount: currentPage && currentPage.items ? currentPage.items.length : 0
+    readonly property bool hasProjectPages: !!(projectDocument && projectDocument.pages && projectDocument.pages.length > 0)
+    readonly property bool hasCurrentPage: !!currentPage
+    readonly property var tagManagerRef: (typeof tagManager !== "undefined" && tagManager)
+                                         ? sceneRoot.tagManager
+                                         : ({
+                                              hasTag: function() { return false },
+                                              getTagValue: function() { return 0 },
+                                              updateTagValue: function() {}
+                                          })
+    readonly property var widgetFactoryRef: (typeof widgetFactory !== "undefined" && widgetFactory)
+                                            ? sceneRoot.widgetFactory
+                                            : ({
+                                                 widgetMeta: function() { return null }
+                                             })
     property color pageColor: {
         if (currentPage && currentPage.background && currentPage.background.color) {
             return currentPage.background.color
@@ -114,12 +127,12 @@ Item {
     }
 
     function syncTagValue(target) {
-        if (!target || !target.tagName || !tagManager || !("tagValue" in target)) {
+        if (!target || !target.tagName || !tagManagerRef || !("tagValue" in target)) {
             return
         }
 
-        if (tagManager.hasTag(target.tagName)) {
-            target.tagValue = tagManager.getTagValue(target.tagName)
+        if (tagManagerRef.hasTag(target.tagName)) {
+            target.tagValue = tagManagerRef.getTagValue(target.tagName)
         }
     }
 
@@ -205,8 +218,8 @@ Item {
                 bindingSpec: bindingSpec
             })
 
-            if (tagManager && tagManager.hasTag(bindingSpec.tag)) {
-                applyBindingValue(target, propertyName, bindingSpec, tagManager.getTagValue(bindingSpec.tag))
+            if (tagManagerRef && tagManagerRef.hasTag(bindingSpec.tag)) {
+                applyBindingValue(target, propertyName, bindingSpec, tagManagerRef.getTagValue(bindingSpec.tag))
             } else if (bindingSpec.fallback !== undefined) {
                 applyBindingValue(target, propertyName, bindingSpec, bindingSpec.fallback)
             }
@@ -214,7 +227,7 @@ Item {
     }
 
     function createRuntimeWidget(itemData) {
-        const meta = widgetFactory.widgetMeta(itemData.type)
+        const meta = widgetFactoryRef.widgetMeta(itemData.type)
         if (!meta || !meta.moduleUri || !meta.qmlTypeName) {
             console.warn("No widget meta for type", itemData.type)
             return
@@ -263,12 +276,12 @@ Item {
         }
 
         if (actionSpec.type === "writeTag") {
-            if (!actionSpec.tag || !tagManager) {
+            if (!actionSpec.tag || !tagManagerRef) {
                 return
             }
 
             const value = actionSpec.useSignalValue ? signalValue : actionSpec.value
-            tagManager.updateTagValue(actionSpec.tag, value)
+            tagManagerRef.updateTagValue(actionSpec.tag, value)
             return
         }
 
@@ -333,7 +346,7 @@ Item {
     Component.onCompleted: updateCurrentPage()
 
     Connections {
-        target: tagManager
+        target: sceneRoot.tagManagerRef
 
         function onTagValueChanged(name, newValue) {
             const boundTargets = sceneRoot.bindingTargets[name] || []
@@ -360,22 +373,19 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        radius: 18
-        color: "#101820"
-        border.width: 1
-        border.color: "#2a3b4c"
+        color: "#081119"
     }
 
     Rectangle {
         id: viewport
         anchors.centerIn: parent
-        width: Math.max(sceneRoot.designWidth * sceneRoot.stageScale, 320)
-        height: Math.max(sceneRoot.designHeight * sceneRoot.stageScale, 200)
-        radius: 14
+        width: Math.max(sceneRoot.designWidth * sceneRoot.stageScale, sceneRoot.hasCurrentPage ? 320 : 0)
+        height: Math.max(sceneRoot.designHeight * sceneRoot.stageScale, sceneRoot.hasCurrentPage ? 200 : 0)
         color: "#0b141d"
-        border.width: 1
-        border.color: "#31485d"
+        border.width: sceneRoot.hasCurrentPage ? 1 : 0
+        border.color: "#1f4462"
         clip: true
+        visible: sceneRoot.hasCurrentPage
 
         Item {
             id: stage
@@ -388,14 +398,6 @@ Item {
                 anchors.fill: parent
                 color: sceneRoot.pageColor
             }
-        }
-
-        Text {
-            anchors.centerIn: parent
-            visible: !sceneRoot.currentPage
-            text: "No project page loaded"
-            color: "#9fb3c8"
-            font.pixelSize: 18
         }
     }
 }

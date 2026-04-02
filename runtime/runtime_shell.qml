@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Layouts
 import QtQuick.Window
 
 ApplicationWindow {
@@ -9,251 +8,141 @@ ApplicationWindow {
     height: 800
     visible: true
     title: "Huayan SCADA Runtime"
-    color: "#101820"
+    color: "#081119"
+    visibility: Window.FullScreen
+    flags: Qt.Window
 
-    property bool connected: false
-    property string systemStatus: connected ? "Running" : "Connecting"
+    readonly property bool standaloneValidationMode: typeof projectDocument === "undefined"
+    readonly property bool hasProjectPages: !!(projectDocumentRef && projectDocumentRef.pages && projectDocumentRef.pages.length > 0)
+    readonly property bool overlaysEnabled: false
+    readonly property var validationProjectDocument: ({
+        name: "Runtime Validation",
+        entryPageId: "validation-page",
+        designResolution: { width: 1500, height: 900 },
+        pages: [
+            {
+                id: "validation-page",
+                title: "Validation Page",
+                width: 1500,
+                height: 900,
+                background: { color: "#14324b" },
+                items: []
+            }
+        ]
+    })
+    readonly property var projectDocumentRef: standaloneValidationMode
+                                           ? validationProjectDocument
+                                           : ((typeof projectDocument !== "undefined") ? projectDocument : ({}))
 
-    Timer {
-        interval: 1500
-        running: true
-        repeat: false
-        onTriggered: connected = true
+    Shortcut {
+        sequence: StandardKey.Cancel
+        onActivated: runtimeWindow.visibility = runtimeWindow.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen
     }
 
-    header: ToolBar {
-        padding: 10
-        background: Rectangle {
-            color: "#152534"
-        }
+    Shortcut {
+        sequence: "F11"
+        onActivated: runtimeWindow.visibility = runtimeWindow.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen
+    }
 
-        RowLayout {
-            anchors.fill: parent
+    Shortcut {
+        sequence: "Ctrl+Q"
+        onActivated: Qt.quit()
+    }
 
-            Label {
-                text: "Huayan Runtime"
-                color: "white"
-                font.pixelSize: 20
+    RuntimeProjectScene {
+        id: runtimeScene
+        anchors.fill: parent
+        projectDocument: runtimeWindow.projectDocumentRef
+        visible: runtimeWindow.hasProjectPages
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        visible: !runtimeWindow.hasProjectPages
+        color: "#081119"
+
+        Column {
+            anchors.centerIn: parent
+            spacing: 10
+
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "No runtime page"
+                color: "#d7e3ef"
+                font.pixelSize: 28
                 font.bold: true
             }
 
-            Item { Layout.fillWidth: true }
-
-            Rectangle {
-                radius: 999
-                color: connected ? "#0f5132" : "#5c3b00"
-                border.width: 1
-                border.color: connected ? "#198754" : "#c78b00"
-                implicitWidth: 120
-                implicitHeight: 30
-
-                Text {
-                    anchors.centerIn: parent
-                    text: systemStatus
-                    color: "white"
-                    font.pixelSize: 13
-                }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: "Load a project to start playback."
+                color: "#7f95aa"
+                font.pixelSize: 14
             }
         }
     }
 
-    RowLayout {
+    Item {
+        id: diagnosticsOverlay
         anchors.fill: parent
-        anchors.margins: 18
-        spacing: 18
+        visible: runtimeWindow.overlaysEnabled
 
         Rectangle {
-            Layout.preferredWidth: 260
-            Layout.fillHeight: true
-            radius: 18
-            color: "#172635"
+            anchors.top: parent.top
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.topMargin: 20
+            radius: 12
+            color: "#8a15263a"
             border.width: 1
-            border.color: "#26394d"
+            border.color: "#406b88"
+            implicitWidth: 320
+            implicitHeight: 40
 
-            Column {
-                anchors.fill: parent
-                anchors.margins: 16
-                spacing: 14
-
-                Text {
-                    text: "Plant Overview"
-                    color: "white"
-                    font.pixelSize: 20
-                    font.bold: true
-                }
-
-                Repeater {
-                    model: [
-                        { name: "Blast Furnace", value: "Online" },
-                        { name: "Cooling Loop", value: "Stable" },
-                        { name: "Power Feed", value: "Nominal" },
-                        { name: "Alarm Queue", value: "2 active" }
-                    ]
-
-                    delegate: Rectangle {
-                        required property var modelData
-                        width: parent.width
-                        height: 72
-                        radius: 14
-                        color: "#0f1c29"
-                        border.width: 1
-                        border.color: "#213345"
-
-                        Column {
-                            anchors.fill: parent
-                            anchors.margins: 12
-                            spacing: 6
-
-                            Text {
-                                text: modelData.name
-                                color: "#dfe7ef"
-                                font.pixelSize: 14
-                                font.bold: true
-                            }
-
-                            Text {
-                                text: modelData.value
-                                color: "#7dd3a7"
-                                font.pixelSize: 12
-                            }
-                        }
-                    }
-                }
+            Text {
+                anchors.centerIn: parent
+                text: "Diagnostics overlay"
+                color: "#dfeaf4"
+                font.pixelSize: 14
             }
         }
+    }
 
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            radius: 22
-            color: "#e9eef3"
-            border.width: 1
-            border.color: "#cad5df"
+    Rectangle {
+        visible: runtimeWindow.standaloneValidationMode
+        anchors.top: parent.top
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.topMargin: 24
+        radius: 12
+        color: "#66112536"
+        border.width: 1
+        border.color: "#2e6288"
+        implicitWidth: 220
+        implicitHeight: 38
 
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 18
-                spacing: 14
-
-                Label {
-                    text: "Runtime Dashboard"
-                    font.pixelSize: 22
-                    font.bold: true
-                    color: "#102030"
-                }
-
-                GridLayout {
-                    Layout.fillWidth: true
-                    columns: 3
-                    rowSpacing: 12
-                    columnSpacing: 12
-
-                    Repeater {
-                        model: [
-                            { label: "Temperature", value: "742 C", tone: "#f97316" },
-                            { label: "Pressure", value: "10.5 MPa", tone: "#0ea5e9" },
-                            { label: "Flow", value: "458 m3/h", tone: "#22c55e" }
-                        ]
-
-                        delegate: Rectangle {
-                            required property var modelData
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 150
-                            radius: 16
-                            color: "white"
-                            border.width: 1
-                            border.color: "#d7dee7"
-
-                            Column {
-                                anchors.fill: parent
-                                anchors.margins: 16
-                                spacing: 10
-
-                                Rectangle {
-                                    width: 48
-                                    height: 8
-                                    radius: 4
-                                    color: modelData.tone
-                                }
-
-                                Text {
-                                    text: modelData.label
-                                    color: "#44525f"
-                                    font.pixelSize: 14
-                                }
-
-                                Text {
-                                    text: modelData.value
-                                    color: "#101820"
-                                    font.pixelSize: 28
-                                    font.bold: true
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    radius: 18
-                    color: "#0d1722"
-                    border.width: 1
-                    border.color: "#1e3144"
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 14
-                        spacing: 12
-
-                        RowLayout {
-                            Layout.fillWidth: true
-
-                            ColumnLayout {
-                                spacing: 2
-
-                                Label {
-                                    text: runtimeScene.currentPageTitle
-                                    color: "#e7edf3"
-                                    font.pixelSize: 18
-                                    font.bold: true
-                                }
-
-                                Label {
-                                    text: "Widgets: " + runtimeScene.widgetCount
-                                    color: "#8da6bb"
-                                    font.pixelSize: 12
-                                }
-                            }
-
-                            Item { Layout.fillWidth: true }
-
-                            Rectangle {
-                                radius: 999
-                                color: projectDocument && projectDocument.pages && projectDocument.pages.length > 0 ? "#173a2f" : "#3f2a15"
-                                border.width: 1
-                                border.color: projectDocument && projectDocument.pages && projectDocument.pages.length > 0 ? "#2f7d63" : "#91652e"
-                                implicitWidth: 132
-                                implicitHeight: 28
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: projectDocument && projectDocument.pages && projectDocument.pages.length > 0 ? "Project Loaded" : "Using Shell"
-                                    color: "white"
-                                    font.pixelSize: 12
-                                }
-                            }
-                        }
-
-                        RuntimeProjectScene {
-                            id: runtimeScene
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            projectDocument: projectDocument
-                        }
-                    }
-                }
-            }
+        Text {
+            anchors.centerIn: parent
+            text: "RuntimeProjectScene Preview"
+            color: "#dbe8f2"
+            font.pixelSize: 13
+            font.bold: true
         }
+    }
+
+    Item {
+        id: alarmBannerOverlay
+        anchors.fill: parent
+        visible: false
+    }
+
+    Item {
+        id: authOverlay
+        anchors.fill: parent
+        visible: false
+    }
+
+    Item {
+        id: pagePaletteOverlay
+        anchors.fill: parent
+        visible: false
     }
 }
