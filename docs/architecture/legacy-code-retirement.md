@@ -12,6 +12,9 @@ This cleanup phase removes repository content that no longer belongs to the acti
   - `shared/components/editor.qml`
   - `shared/components/main.qml`
   - `shared/models/editor/core/`
+- Legacy tag manager implementation:
+  - `shared/models/core/tagmanager.cpp`
+  - `shared/models/core/tagmanager.h`
 - Stale C++ example scaffolding tied to the retired monolith
 - Stale unit/integration test scaffolding tied to the retired monolith
 - Disconnected legacy shared modules:
@@ -41,6 +44,9 @@ This cleanup phase removes repository content that no longer belongs to the acti
   - `shared/components/editor.qml`
   - `shared/components/main.qml`
   - `shared/models/editor/core/`
+- 已退休的旧 TagManager 实现：
+  - `shared/models/core/tagmanager.cpp`
+  - `shared/models/core/tagmanager.h`
 - 仍依赖旧单体实现的 C++ 示例脚手架
 - 仍依赖旧单体实现的单元/集成测试脚手架
 - 已经脱离活动构建链的 shared 遗留模块：

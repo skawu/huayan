@@ -72,13 +72,13 @@ New service namespace under `shared/core/services/`:
 
 ## Compatibility Note
 
-- Legacy [`shared/models/core/tagmanager.h`](/f:/workspace/scada/huayan/shared/models/core/tagmanager.h) and [`shared/models/core/tagmanager.cpp`](/f:/workspace/scada/huayan/shared/models/core/tagmanager.cpp) are still present.
-- The active Designer and Runtime entry points no longer depend on them directly, and `HuayanShared` no longer links them into the active build.
+- The legacy `shared/models/core/tagmanager.*` implementation has been retired from the repository.
+- The active Designer and Runtime entry points use `ITagService` / `MockTagService`, and `HuayanShared` only carries the service-based path.
 
 ## 兼容说明
 
-- 遗留的 [`shared/models/core/tagmanager.h`](/f:/workspace/scada/huayan/shared/models/core/tagmanager.h) 和 [`shared/models/core/tagmanager.cpp`](/f:/workspace/scada/huayan/shared/models/core/tagmanager.cpp) 仍然保留。
-- 当前活跃的 Designer / Runtime 入口已不再直接依赖它们，而且 `HuayanShared` 也不再把它们链接进活动构建链。
+- 遗留的 `shared/models/core/tagmanager.*` 实现已经从仓库中退休。
+- 当前活跃的 Designer / Runtime 入口统一通过 `ITagService` / `MockTagService` 工作，`HuayanShared` 只保留服务化路径。
 
 ## What This PR Does Not Do
 

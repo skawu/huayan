@@ -67,6 +67,8 @@ The following files were retired from the repository because they were no longer
 - `src/core/`
 - `src/3d/`
 - `shared/models/editor/core/`
+- `shared/models/core/tagmanager.cpp`
+- `shared/models/core/tagmanager.h`
 - `shared/models/communication/`
 - `shared/models/datasource/`
 - `shared/models/hmi/`
@@ -99,6 +101,8 @@ The following files were retired from the repository because they were no longer
 - `src/core/`
 - `src/3d/`
 - `shared/models/editor/core/`
+- `shared/models/core/tagmanager.cpp`
+- `shared/models/core/tagmanager.h`
 - `shared/models/communication/`
 - `shared/models/datasource/`
 - `shared/models/hmi/`
