@@ -69,4 +69,4 @@ In this repository workflow, build and run are performed manually by the user.
 
 ## Status
 
-Legacy monolith entrypoints, generated install output, and stale C++ example/test scaffolding have been retired from the active repository path.
+Legacy monolith entrypoints, generated install output, stale C++ example/test scaffolding, disconnected shared legacy modules, and obsolete cleanup scripts have been retired from the active repository path.

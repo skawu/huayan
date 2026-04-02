@@ -62,6 +62,19 @@ The following files were retired from the repository because they were no longer
 - `src/designer_main.qml`
 - `src/runtime_main.qml`
 - `test_install/`
+- `src/core/`
+- `src/3d/`
+- `shared/models/editor/core/`
+- `shared/models/communication/`
+- `shared/models/datasource/`
+- `shared/models/hmi/`
+- `examples/second_development_scaffold/`
+- `examples/steel_plant_monitoring/`
+- `tests/unit/`
+- `tests/integration/`
+- `acceptance_test.sh`
+- `refactor.sh`
+- `MIGRATION_GUIDE.md`
 
 ## 已退休内容
 
@@ -75,3 +88,16 @@ The following files were retired from the repository because they were no longer
 - `src/designer_main.qml`
 - `src/runtime_main.qml`
 - `test_install/`
+- `src/core/`
+- `src/3d/`
+- `shared/models/editor/core/`
+- `shared/models/communication/`
+- `shared/models/datasource/`
+- `shared/models/hmi/`
+- `examples/second_development_scaffold/`
+- `examples/steel_plant_monitoring/`
+- `tests/unit/`
+- `tests/integration/`
+- `acceptance_test.sh`
+- `refactor.sh`
+- `MIGRATION_GUIDE.md`

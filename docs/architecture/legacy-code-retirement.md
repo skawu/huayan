@@ -14,6 +14,17 @@ This cleanup phase removes repository content that no longer belongs to the acti
   - `shared/models/editor/core/`
 - Stale C++ example scaffolding tied to the retired monolith
 - Stale unit/integration test scaffolding tied to the retired monolith
+- Disconnected legacy shared modules:
+  - `shared/models/communication/`
+  - `shared/models/datasource/`
+  - `shared/models/hmi/`
+- Obsolete repository maintenance scripts and migration notes:
+  - `acceptance_test.sh`
+  - `refactor.sh`
+  - `MIGRATION_GUIDE.md`
+- Retired C++ sample applications:
+  - `examples/second_development_scaffold/`
+  - `examples/steel_plant_monitoring/`
 
 ## 本轮移除内容
 
@@ -25,6 +36,17 @@ This cleanup phase removes repository content that no longer belongs to the acti
   - `shared/models/editor/core/`
 - 仍依赖旧单体实现的 C++ 示例脚手架
 - 仍依赖旧单体实现的单元/集成测试脚手架
+- 已经脱离活动构建链的 shared 遗留模块：
+  - `shared/models/communication/`
+  - `shared/models/datasource/`
+  - `shared/models/hmi/`
+- 过时的仓库维护脚本与迁移说明：
+  - `acceptance_test.sh`
+  - `refactor.sh`
+  - `MIGRATION_GUIDE.md`
+- 已退休的 C++ 示例应用：
+  - `examples/second_development_scaffold/`
+  - `examples/steel_plant_monitoring/`
 
 ## Retained
 
@@ -32,7 +54,7 @@ This cleanup phase removes repository content that no longer belongs to the acti
 - Shared project/services/widgets core
 - Retained QML widget plugins
 - Retained QML tests under `tests/qml/`
-- Example assets that do not force the retired monolith back into the build path
+- QML example assets that do not force the retired monolith back into the build path
 
 ## 保留内容
 
@@ -40,4 +62,4 @@ This cleanup phase removes repository content that no longer belongs to the acti
 - `shared/core` 下的工程/服务/控件核心
 - 保留的 QML 控件插件
 - `tests/qml/` 下保留的 QML 测试
-- 不再强制旧单体回流到构建链的示例资产
+- 不再强制旧单体回流到构建链的 QML 示例资产
