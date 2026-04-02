@@ -1,14 +1,11 @@
 @echo off
-rem Qt6 项目构建脚本 for Huayan SCADA System
-rem 自动检测 Qt6 环境并设置构建
+rem Qt6 top-level CMake build script for Huayan SCADA System
 
 echo 开始基于 Qt6 的 Huayan SCADA System 构建
 
-rem 检测平台（此脚本假设为 Windows）
 set PLATFORM=windows
 echo 检测到平台: %PLATFORM%
 
-rem 查找 Qt6 安装
 echo 正在搜索 Qt6 安装...
 
 set QT6_DIR=
@@ -16,7 +13,7 @@ set QT6_DIR=
 rem Windows 上常见的 Qt6 安装路径
 for /F "tokens=*" %%i in ('dir "C:\Qt\6.*" /AD /B 2^>nul') do (
   for /F "tokens=*" %%j in ('dir "C:\Qt\%%i\*" /AD /B 2^>nul') do (
-    if exist "C:\Qt\%%i\%%j\bin\qmake.exe" (
+    if exist "C:\Qt\%%i\%%j\bin\cmake.exe" (
       set "QT6_DIR=C:\Qt\%%i\%%j"
       goto :found_qt
     )
@@ -26,7 +23,7 @@ for /F "tokens=*" %%i in ('dir "C:\Qt\6.*" /AD /B 2^>nul') do (
 rem 检查用户配置文件
 for /F "tokens=*" %%i in ('dir "%USERPROFILE%\Qt\6.*" /AD /B 2^>nul') do (
   for /F "tokens=*" %%j in ('dir "%USERPROFILE%\Qt\%%i\*" /AD /B 2^>nul') do (
-    if exist "%USERPROFILE%\Qt\%%i\%%j\bin\qmake.exe" (
+    if exist "%USERPROFILE%\Qt\%%i\%%j\bin\cmake.exe" (
       set "QT6_DIR=%USERPROFILE%\Qt\%%i\%%j"
       goto :found_qt
     )
@@ -48,6 +45,7 @@ set "PATH=%QT6_DIR%\lib;%PATH%"
 rem 解析命令行参数
 set BUILD_TYPE=Release
 set BUILD_DIR=build
+set INSTALL_DIR=bin
 set CLEAN_ONLY=false
 set REBUILD=false
 set DISTCLEAN=false
@@ -70,6 +68,7 @@ if "%~1"=="-j" set NUM_JOBS=%2& shift
 if "%~1"=="--jobs" set NUM_JOBS=%2& shift
 if "%~1"=="-b" set BUILD_DIR=%2& shift
 if "%~1"=="--build-dir" set BUILD_DIR=%2& shift
+if "%~1"=="--install-dir" set INSTALL_DIR=%2& shift
 if "%~1"=="-q" set QT6_DIR=%2& shift
 if "%~1"=="--qt-path" set QT6_DIR=%2& shift
 if "%~1"=="-h" goto :show_help
@@ -99,7 +98,7 @@ echo   平台: %PLATFORM%
 echo   Qt6 路径: %QT6_DIR%
 echo   构建类型: %BUILD_TYPE%
 echo   构建目录: %BUILD_DIR%
-echo   清理构建: %CLEAN_BUILD%
+echo   安装目录: %INSTALL_DIR%
 echo   构建后安装: %INSTALL_AFTER_BUILD%
 echo   并行作业数: %NUM_JOBS%
 
@@ -113,7 +112,6 @@ if "%DISTCLEAN%"=="true" (
     echo 构建目录 %BUILD_DIR% 不存在
   )
   
-  set INSTALL_DIR=..\bin
   if exist "%INSTALL_DIR%" (
     echo 清理安装目录: %INSTALL_DIR%
     rmdir /s /q "%INSTALL_DIR%"
@@ -154,12 +152,10 @@ rem 配置项目
 echo 使用 Qt6 配置项目: %QT6_DIR%
 cd "%BUILD_DIR%"
 
-rem 根据安装的 Qt 确定 CMake 生成器
-if exist "%QT6_DIR%\bin\cl.exe" (
-  cmake .. -DCMAKE_PREFIX_PATH="%QT6_DIR%" -DCMAKE_BUILD_TYPE="%BUILD_TYPE%" -G "Visual Studio 17 2022" -A x64
-) else (
-  cmake .. -DCMAKE_PREFIX_PATH="%QT6_DIR%" -DCMAKE_BUILD_TYPE="%BUILD_TYPE%" -G "MinGW Makefiles"
-)
+set CMAKE_CMD=cmake
+if exist "%QT6_DIR%\bin\cmake.exe" set CMAKE_CMD=%QT6_DIR%\bin\cmake.exe
+
+%CMAKE_CMD% .. -DCMAKE_PREFIX_PATH="%QT6_DIR%" -DCMAKE_BUILD_TYPE="%BUILD_TYPE%" -DCMAKE_INSTALL_PREFIX="%CD%\..\%INSTALL_DIR%"
 
 if errorlevel 1 (
   echo CMake 配置失败
@@ -169,13 +165,8 @@ if errorlevel 1 (
 
 echo 项目配置成功
 
-rem 构建项目
 echo 使用 %NUM_JOBS% 个并行作业构建项目...
-if exist "ninja.exe" (
-  ninja -j %NUM_JOBS%
-) else (
-  mingw32-make -j %NUM_JOBS%
-)
+%CMAKE_CMD% --build . --parallel %NUM_JOBS%
 
 if errorlevel 1 (
   echo 构建失败
@@ -186,16 +177,10 @@ if errorlevel 1 (
 echo 项目构建成功
 cd ..
 
-rem 安装项目
 if "%INSTALL_AFTER_BUILD%"=="true" (
   echo 安装项目...
   cd "%BUILD_DIR%"
-  
-  if exist "ninja.exe" (
-    ninja install
-  ) else (
-    mingw32-make install
-  )
+  %CMAKE_CMD% --install .
   
   if errorlevel 1 (
     echo 安装失败
@@ -211,11 +196,8 @@ echo 构建成功完成!
 echo 构建文件位于: %BUILD_DIR%/
 
 if "%INSTALL_AFTER_BUILD%"=="true" (
-  echo 可执行文件已安装到: %%HOMEDRIVE%%%%HOMEPATH%%\huayan\bin\
-  echo 要运行已安装的应用程序，请进入 %%HOMEDRIVE%%%%HOMEPATH%%\huayan\bin\ 并执行生成的可执行文件
-  echo 或者执行 %%HOMEDRIVE%%%%HOMEPATH%%\huayan\bin\run.bat 脚本来启动应用程序
+  echo 可执行文件已安装到: %INSTALL_DIR%\
+  echo 可直接运行 %INSTALL_DIR%\SCADADesigner.exe 或 %INSTALL_DIR%\SCADARuntime.exe
 ) else (
-  echo 可执行文件位于: %BUILD_DIR%\bin\
-  echo 要运行应用程序，请进入 %BUILD_DIR%\bin\ 并执行生成的可执行文件
-  echo 或者在 %BUILD_DIR%\ 目录下执行 run.bat 脚本来启动应用程序
+  echo 已完成 CMake 构建；如需安装产物，请重新执行并带上 --install
 )

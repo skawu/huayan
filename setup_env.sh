@@ -27,7 +27,7 @@ detect_qt_path() {
     )
     
     for path in "${possible_paths[@]}"; do
-        if [ -d "$path" ] && [ -f "$path/bin/qmake" ]; then
+        if [ -d "$path" ] && { [ -f "$path/bin/cmake" ] || [ -f "$path/bin/qmake" ]; }; then
             echo "$path"
             return 0
         fi
@@ -62,6 +62,7 @@ setup_environment() {
     
     # 设置QML路径
     if [ -d "$qt_path/qml" ]; then
+        export QML_IMPORT_PATH="$qt_path/qml:$QML_IMPORT_PATH"
         export QML2_IMPORT_PATH="$qt_path/qml:$QML2_IMPORT_PATH"
     fi
     
@@ -71,12 +72,12 @@ setup_environment() {
     fi
     
     # 验证配置
-    if command -v qmake6 &> /dev/null; then
-        log_info "Qt6 qmake6 可用: $(qmake6 -v | head -1)"
-    elif command -v qmake &> /dev/null; then
-        log_info "Qt6 qmake 可用: $(qmake -v | head -1)"
+    if [ -x "$qt_path/bin/cmake" ]; then
+        log_info "Qt CMake 可用: $("$qt_path/bin/cmake" --version | head -1)"
+    elif command -v cmake &> /dev/null; then
+        log_info "系统 CMake 可用: $(cmake --version | head -1)"
     else
-        log_error "无法找到可用的qmake命令"
+        log_error "无法找到可用的 CMake 命令"
         return 1
     fi
     
@@ -108,6 +109,7 @@ if [ -d "$qt_path/lib" ]; then
 fi
 
 if [ -d "$qt_path/qml" ]; then
+    export QML_IMPORT_PATH="$qt_path/qml:\$QML_IMPORT_PATH"
     export QML2_IMPORT_PATH="$qt_path/qml:\$QML2_IMPORT_PATH"
 fi
 
@@ -152,11 +154,11 @@ main() {
         echo -e "${BLUE}================================${NC}"
         log_info "环境配置完成"
         echo "现在可以运行构建命令:"
-        echo "  ./build.sh --all"
+        echo "  ./build.sh"
         echo ""
         echo "或者加载环境配置后使用别名:"
         echo "  source ~/.huayan_scada_env"
-        echo "  scada-build --all"
+        echo "  scada-build"
         echo -e "${BLUE}================================${NC}"
     else
         log_error "环境配置失败"

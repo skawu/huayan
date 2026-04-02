@@ -1,7 +1,7 @@
 #!/bin/bash
 
-# Huayan SCADA System Build Script (修订版)
-# 明确使用Qt安装包自带的构建工具
+# Huayan SCADA System Build Script
+# Top-level CMake entry for the active Designer/Runtime build.
 
 set -e
 
@@ -51,6 +51,11 @@ show_help() {
     echo "  --version          显示版本信息"
 }
 
+show_version() {
+    echo "Huayan SCADA System build helper"
+    echo "Active build path: top-level CMake -> SCADADesigner / SCADARuntime"
+}
+
 # 日志函数
 log_info() {
     echo -e "${GREEN}[INFO]${NC} $1" | tee -a "$LOG_FILE"
@@ -86,13 +91,7 @@ check_qt_environment() {
 # 检查依赖
 check_dependencies() {
     log_info "检查构建依赖..."
-    
-    # 检查Qt工具
-    if ! command -v "$QTDIR/bin/qmake" &> /dev/null; then
-        log_error "未找到 Qt qmake: $QTDIR/bin/qmake"
-        exit 1
-    fi
-    
+
     # 检查CMake（优先使用Qt自带的）
     local cmake_path=""
     if [ -f "$QTDIR/bin/cmake" ]; then
@@ -107,8 +106,8 @@ check_dependencies() {
     fi
     
     # 检查编译器
-    if ! command -v g++ &> /dev/null; then
-        log_error "未找到 GCC 编译器"
+    if ! command -v g++ &> /dev/null && ! command -v clang++ &> /dev/null; then
+        log_error "未找到可用的 C++ 编译器"
         exit 1
     fi
     
@@ -125,108 +124,6 @@ clean_build() {
     log_info "清理完成"
 }
 
-# 构建共享组件
-build_shared() {
-    log_info "构建共享组件..."
-    
-    local shared_build_dir="$BUILD_DIR/shared"
-    mkdir -p "$shared_build_dir"
-    cd "$shared_build_dir"
-    
-    # 使用Qt环境中的CMake
-    local cmake_cmd="${QTDIR}/bin/cmake"
-    if [ ! -f "$cmake_cmd" ]; then
-        cmake_cmd="cmake"  # 回退到系统CMake
-    fi
-    
-    # 构建共享库（INTERFACE库只需要配置，不需要编译）
-    if [ -f "$PROJECT_ROOT/shared/CMakeLists.txt" ]; then
-        "$cmake_cmd" "$PROJECT_ROOT/shared" \
-            -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
-            -DCMAKE_INSTALL_PREFIX="$INSTALL_DIR" \
-            -DCMAKE_PREFIX_PATH="$QTDIR" \
-            ${VERBOSE:+-DCMAKE_VERBOSE_MAKEFILE=ON}
-        
-        # INTERFACE库不需要make和make install
-        log_info "共享组件配置完成（INTERFACE库）"
-    else
-        log_warn "共享组件 CMakeLists.txt 不存在，跳过构建"
-    fi
-}
-
-# 构建设计器
-build_designer() {
-    log_info "构建设计器..."
-    
-    local designer_build_dir="$BUILD_DIR/designer"
-    mkdir -p "$designer_build_dir"
-    cd "$designer_build_dir"
-    
-    # 使用Qt环境中的CMake
-    local cmake_cmd="${QTDIR}/bin/cmake"
-    if [ ! -f "$cmake_cmd" ]; then
-        cmake_cmd="cmake"  # 回退到系统CMake
-    fi
-    
-    # 构建设计器应用
-    if [ -f "$PROJECT_ROOT/designer/CMakeLists.txt" ]; then
-        "$cmake_cmd" "$PROJECT_ROOT/designer" \
-            -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
-            -DCMAKE_INSTALL_PREFIX="$INSTALL_DIR" \
-            -DCMAKE_PREFIX_PATH="$QTDIR" \
-            ${VERBOSE:+-DCMAKE_VERBOSE_MAKEFILE=ON}
-        
-        make -j$(nproc) VERBOSE=$VERBOSE
-        make install
-        
-        # 重命名为标准名称
-        if [ -f "$INSTALL_DIR/designer" ]; then
-            mv "$INSTALL_DIR/designer" "$INSTALL_DIR/SCADADesigner"
-        fi
-        
-        log_info "设计器构建完成"
-    else
-        log_warn "设计器 CMakeLists.txt 不存在，跳过构建"
-    fi
-}
-
-# 构建运行时
-build_runtime() {
-    log_info "构建运行时..."
-    
-    local runtime_build_dir="$BUILD_DIR/runtime"
-    mkdir -p "$runtime_build_dir"
-    cd "$runtime_build_dir"
-    
-    # 使用Qt环境中的CMake
-    local cmake_cmd="${QTDIR}/bin/cmake"
-    if [ ! -f "$cmake_cmd" ]; then
-        cmake_cmd="cmake"  # 回退到系统CMake
-    fi
-    
-    # 构建运行时应用
-    if [ -f "$PROJECT_ROOT/runtime/CMakeLists.txt" ]; then
-        "$cmake_cmd" "$PROJECT_ROOT/runtime" \
-            -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
-            -DCMAKE_INSTALL_PREFIX="$INSTALL_DIR" \
-            -DCMAKE_PREFIX_PATH="$QTDIR" \
-            ${VERBOSE:+-DCMAKE_VERBOSE_MAKEFILE=ON}
-        
-        make -j$(nproc) VERBOSE=$VERBOSE
-        make install
-        
-        # 重命名为标准名称
-        if [ -f "$INSTALL_DIR/runtime" ]; then
-            mv "$INSTALL_DIR/runtime" "$INSTALL_DIR/SCADARuntime"
-        fi
-        
-        log_info "运行时构建完成"
-    else
-        log_warn "运行时 CMakeLists.txt 不存在，跳过构建"
-    fi
-}
-
-# 解析命令行参数
 # Top-level build helpers used by the active build flow.
 configure_top_level() {
     log_info "Configure top-level CMake..."
@@ -374,11 +271,6 @@ if [ "$BUILD_ALL" = true ] || [ "$BUILD_RUNTIME" = true ]; then
 fi
 
 install_targets
-
-# 复制资源文件
-log_info "复制资源文件..."
-cp -r "$PROJECT_ROOT/shared/themes" "$INSTALL_DIR/" 2>/dev/null || true
-cp -r "$PROJECT_ROOT/shared/components" "$INSTALL_DIR/" 2>/dev/null || true
 
 # 复制启动脚本
 if [ -f "$PROJECT_ROOT/scada_launcher.sh" ]; then

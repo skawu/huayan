@@ -68,6 +68,13 @@ In this repository workflow, build and run are performed manually by the user.
 - Project schema: `docs/schema/project-schema.md`
 - Page schema: `docs/schema/page-schema.md`
 
+## Tooling
+
+- Active build helper: `build.sh`
+- Active Windows build helper: `build.bat`
+- Active launcher: `scada_launcher.sh`
+- Active environment helper: `setup_env.sh`
+
 ## Status
 
 Legacy monolith entrypoints, generated install output, stale C++ example/test scaffolding, disconnected shared legacy modules, and obsolete cleanup scripts have been retired from the active repository path.

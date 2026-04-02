@@ -68,6 +68,13 @@ huayan/
 - 工程 schema：`docs/schema/project-schema.md`
 - 页面 schema：`docs/schema/page-schema.md`
 
+## 工具脚本
+
+- 当前构建辅助脚本：`build.sh`
+- 当前 Windows 构建脚本：`build.bat`
+- 当前启动器：`scada_launcher.sh`
+- 当前环境配置脚本：`setup_env.sh`
+
 ## 当前状态
 
 旧的单体入口、已提交的生成产物、仍然依赖旧 `src/core` 的 C++ 示例/测试脚手架、已经脱离活动链路的 shared 遗留模块，以及过时的重构/验收脚本，已经从当前活动仓库路径中退休。

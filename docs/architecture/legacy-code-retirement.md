@@ -25,6 +25,14 @@ This cleanup phase removes repository content that no longer belongs to the acti
   - `acceptance_test.sh`
   - `refactor.sh`
   - `MIGRATION_GUIDE.md`
+- Obsolete packaging and single-binary tooling:
+  - `Dockerfile`
+  - `docker-compose.yml`
+  - `package.json`
+  - `run.sh`
+  - `scripts/package_with_deps.sh`
+  - `scripts/run.sh.in`
+  - `scripts/run.bat.in`
 - Retired C++ sample applications:
   - `examples/second_development_scaffold/`
   - `examples/steel_plant_monitoring/`
@@ -57,6 +65,14 @@ This cleanup phase removes repository content that no longer belongs to the acti
   - `acceptance_test.sh`
   - `refactor.sh`
   - `MIGRATION_GUIDE.md`
+- 已退休的旧打包与单体启动工具：
+  - `Dockerfile`
+  - `docker-compose.yml`
+  - `package.json`
+  - `run.sh`
+  - `scripts/package_with_deps.sh`
+  - `scripts/run.sh.in`
+  - `scripts/run.bat.in`
 - 已退休的 C++ 示例应用：
   - `examples/second_development_scaffold/`
   - `examples/steel_plant_monitoring/`
@@ -71,6 +87,11 @@ This cleanup phase removes repository content that no longer belongs to the acti
 ## Retained
 
 - Active Designer/Runtime build path
+- Active top-level tooling scripts:
+  - `build.sh`
+  - `build.bat`
+  - `scada_launcher.sh`
+  - `setup_env.sh`
 - Shared project/services/widgets core
 - Retained QML widget plugins
 - Retained QML tests under `tests/qml/`
@@ -79,6 +100,11 @@ This cleanup phase removes repository content that no longer belongs to the acti
 ## 保留内容
 
 - 当前活动的 Designer/Runtime 构建链
+- 当前保留的顶层工具脚本：
+  - `build.sh`
+  - `build.bat`
+  - `scada_launcher.sh`
+  - `setup_env.sh`
 - `shared/core` 下的工程/服务/控件核心
 - 保留的 QML 控件插件
 - `tests/qml/` 下保留的 QML 测试

@@ -10,6 +10,7 @@ This document records the active architecture after the PR-01 to PR-10 refactor 
 - `shared/` provides the shared static library
 - `designer/` builds the active Designer executable
 - `runtime/` builds the active Runtime executable
+- Active tooling helpers are `build.sh`, `build.bat`, `scada_launcher.sh`, and `setup_env.sh`
 
 ## 活动构建链
 
@@ -17,6 +18,7 @@ This document records the active architecture after the PR-01 to PR-10 refactor 
 - `shared/` 提供共享静态库
 - `designer/` 构建当前活动 Designer 可执行程序
 - `runtime/` 构建当前活动 Runtime 可执行程序
+- 当前保留的工具脚本为 `build.sh`、`build.bat`、`scada_launcher.sh`、`setup_env.sh`
 
 ## Active UI Entry Points
 
@@ -79,6 +81,13 @@ The following files were retired from the repository because they were no longer
 - `acceptance_test.sh`
 - `refactor.sh`
 - `MIGRATION_GUIDE.md`
+- `Dockerfile`
+- `docker-compose.yml`
+- `package.json`
+- `run.sh`
+- `scripts/package_with_deps.sh`
+- `scripts/run.sh.in`
+- `scripts/run.bat.in`
 - `docs/developer_guide.md`
 - `docs/api/api_reference.md`
 - `SCADA_使用指南.md`
@@ -113,6 +122,13 @@ The following files were retired from the repository because they were no longer
 - `acceptance_test.sh`
 - `refactor.sh`
 - `MIGRATION_GUIDE.md`
+- `Dockerfile`
+- `docker-compose.yml`
+- `package.json`
+- `run.sh`
+- `scripts/package_with_deps.sh`
+- `scripts/run.sh.in`
+- `scripts/run.bat.in`
 - `docs/developer_guide.md`
 - `docs/api/api_reference.md`
 - `SCADA_使用指南.md`

@@ -15,7 +15,8 @@ NC='\033[0m' # No Color
 # 默认参数
 MODE=""
 PROJECT_FILE=""
-INSTALL_DIR="/home/hdzk/workspace/huayan/bin"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+INSTALL_DIR="$SCRIPT_DIR/bin"
 
 # 显示帮助信息
 show_help() {
@@ -75,6 +76,7 @@ fi
 
 # 设置环境变量
 export LD_LIBRARY_PATH="$INSTALL_DIR/lib:$LD_LIBRARY_PATH"
+export QML_IMPORT_PATH="$INSTALL_DIR/qml:$QML_IMPORT_PATH"
 export QML2_IMPORT_PATH="$INSTALL_DIR/qml:$QML2_IMPORT_PATH"
 export QT_PLUGIN_PATH="$INSTALL_DIR/plugins:$QT_PLUGIN_PATH"
 
@@ -109,13 +111,7 @@ case $MODE in
     designer)
         echo -e "${BLUE}启动设计器模式...${NC}"
         
-        # 检查设计器可执行文件
         DESIGNER_EXE="$INSTALL_DIR/SCADADesigner"
-        if [ ! -f "$DESIGNER_EXE" ]; then
-            echo -e "${YELLOW}警告: 设计器可执行文件不存在，使用主程序替代${NC}"
-            DESIGNER_EXE="$INSTALL_DIR/SCADASystem"
-        fi
-        
         if [ -f "$DESIGNER_EXE" ]; then
             echo "启动设计器: $DESIGNER_EXE"
             "$DESIGNER_EXE" "$@" &
@@ -161,13 +157,7 @@ case $MODE in
             fi
         fi
         
-        # 启动运行时
         RUNTIME_EXE="$INSTALL_DIR/SCADARuntime"
-        if [ ! -f "$RUNTIME_EXE" ]; then
-            echo -e "${YELLOW}警告: 运行时可执行文件不存在，使用主程序替代${NC}"
-            RUNTIME_EXE="$INSTALL_DIR/SCADASystem"
-        fi
-        
         if [ -f "$RUNTIME_EXE" ]; then
             RUNTIME_ARGS=()
             if [ -n "$PROJECT_FILE" ]; then
