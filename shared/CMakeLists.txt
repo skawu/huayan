@@ -21,8 +21,6 @@ add_library(HuayanShared STATIC
     core/widgets/widgetmetaregistry.h
     core/widgets/widgetfactory.cpp
     core/widgets/widgetfactory.h
-    models/core/tagmanager.cpp
-    models/core/tagmanager.h
 )
 
 # 包含目录

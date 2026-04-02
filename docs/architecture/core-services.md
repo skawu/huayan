@@ -73,12 +73,12 @@ New service namespace under `shared/core/services/`:
 ## Compatibility Note
 
 - Legacy [`shared/models/core/tagmanager.h`](/f:/workspace/scada/huayan/shared/models/core/tagmanager.h) and [`shared/models/core/tagmanager.cpp`](/f:/workspace/scada/huayan/shared/models/core/tagmanager.cpp) are still present.
-- In this PR they are retained as legacy implementation files, but the active Designer and Runtime entry points no longer depend on them directly.
+- The active Designer and Runtime entry points no longer depend on them directly, and `HuayanShared` no longer links them into the active build.
 
 ## 兼容说明
 
 - 遗留的 [`shared/models/core/tagmanager.h`](/f:/workspace/scada/huayan/shared/models/core/tagmanager.h) 和 [`shared/models/core/tagmanager.cpp`](/f:/workspace/scada/huayan/shared/models/core/tagmanager.cpp) 仍然保留。
-- 本 PR 中它们暂时继续存在，但当前活跃的 Designer / Runtime 入口已不再直接依赖它们。
+- 当前活跃的 Designer / Runtime 入口已不再直接依赖它们，而且 `HuayanShared` 也不再把它们链接进活动构建链。
 
 ## What This PR Does Not Do
 
@@ -93,4 +93,3 @@ New service namespace under `shared/core/services/`:
 - 没有改动协议接入层。
 - 没有引入 runtime 工程加载。
 - 没有涉及 binding 或 action engine。
-

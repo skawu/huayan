@@ -41,6 +41,7 @@ This document records the active architecture after the PR-01 to PR-10 refactor 
 - Shared JSON persistence is owned by `ProjectFileReader`
 - Runtime reads project files and assembles widgets from `pages[].items[]`
 - Runtime supports minimal bindings and actions
+- Active tag access is provided through `ITagService` / `MockTagService`
 
 ## 活动数据链路
 
@@ -49,6 +50,7 @@ This document records the active architecture after the PR-01 to PR-10 refactor 
 - 共享 JSON 持久化由 `ProjectFileReader` 负责
 - Runtime 从 `pages[].items[]` 读取并装配控件
 - Runtime 已支持最小 binding 与 action
+- 当前活动点位访问通过 `ITagService` / `MockTagService` 提供
 
 ## Retired Artifacts
 
