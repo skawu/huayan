@@ -30,6 +30,7 @@ This document records the current service-backed tag access path.
 - does not generate timer-driven values
 - supports manual runtime writes through existing `updateTagValue(...)`
 - provides a deterministic tag set for project loading, binding, and action validation
+- Runtime can also build the static backend directly from `ProjectModel.tags` when `--project` is provided and no explicit tag backend is requested
 
 ## 支持的后端
 
@@ -45,6 +46,7 @@ This document records the current service-backed tag access path.
 - 不再自动生成模拟值
 - 继续支持通过 `updateTagValue(...)` 做运行时写值
 - 为工程加载、绑定验证、动作验证提供确定性的点位集合
+- 当 Runtime 提供 `--project` 且未显式指定点位后端时，也可以直接从 `ProjectModel.tags` 构建静态点位集合
 
 ## Command Line Surface
 
@@ -54,6 +56,7 @@ Designer and Runtime now accept:
 - `--tag-backend static --tag-file <file>`
 
 If the requested backend cannot be created, the application falls back to `mock` and logs the reason.
+When Runtime loads a project containing `tags`, it prefers that project-defined static set before falling back to `mock`.
 
 ## 命令行接口
 
@@ -63,6 +66,7 @@ Designer 和 Runtime 现在都支持：
 - `--tag-backend static --tag-file <file>`
 
 如果请求的后端创建失败，应用会回退到 `mock`，并输出失败原因。
+当 Runtime 加载的工程自带 `tags` 且没有显式指定后端时，会优先使用工程内定义的静态点位集合。
 
 ## Static JSON Shape
 

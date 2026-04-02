@@ -34,6 +34,12 @@
       },
       "additionalProperties": false
     },
+    "tags": {
+      "type": "array",
+      "items": {
+        "$ref": "./tag-service-config.schema.json#/$defs/tag"
+      }
+    },
     "pages": {
       "type": "array",
       "items": {

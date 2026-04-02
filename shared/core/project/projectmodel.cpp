@@ -15,6 +15,12 @@ QJsonObject ProjectModel::toJson() const
     resolution["height"] = designResolution.height();
     json["designResolution"] = resolution;
 
+    QJsonArray tagArray;
+    for (const ProjectTagModel &tag : tags) {
+        tagArray.append(tag.toJson());
+    }
+    json["tags"] = tagArray;
+
     QJsonArray pageArray;
     for (const PageModel &page : pages) {
         pageArray.append(page.toJson());
@@ -42,6 +48,13 @@ ProjectModel ProjectModel::fromJson(const QJsonObject &json)
         resolution.value("width").toInt(),
         resolution.value("height").toInt()
     );
+
+    const QJsonArray tagArray = json.value("tags").toArray();
+    for (const QJsonValue &value : tagArray) {
+        if (value.isObject()) {
+            model.tags.append(ProjectTagModel::fromJson(value.toObject()));
+        }
+    }
 
     const QJsonArray pageArray = json.value("pages").toArray();
     for (const QJsonValue &value : pageArray) {

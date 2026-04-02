@@ -32,6 +32,7 @@ public:
     QStringList getAllTags() const override;
 
     bool loadFromFile(const QString &filePath, QString *errorMessage = nullptr);
+    bool loadFromVariantList(const QVariantList &tags, QString *errorMessage = nullptr);
     Q_INVOKABLE bool reload();
     Q_INVOKABLE QString sourcePath() const;
 

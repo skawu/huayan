@@ -122,19 +122,27 @@ bool StaticTagService::loadFromFile(const QString &filePath, QString *errorMessa
         return false;
     }
 
+    QVariantList variantTags;
+    variantTags.reserve(tagArray.size());
+    for (const QJsonValue &tagValue : tagArray) {
+        variantTags.append(tagValue.toObject().toVariantMap());
+    }
+
+    if (!loadFromVariantList(variantTags, errorMessage)) {
+        return false;
+    }
+
+    m_sourcePath = filePath;
+    return true;
+}
+
+bool StaticTagService::loadFromVariantList(const QVariantList &tags, QString *errorMessage)
+{
     QList<TagInfo> parsedTags;
-    parsedTags.reserve(tagArray.size());
+    parsedTags.reserve(tags.size());
 
-    for (qsizetype index = 0; index < tagArray.size(); ++index) {
-        const QJsonValue tagValue = tagArray.at(index);
-        if (!tagValue.isObject()) {
-            if (errorMessage) {
-                *errorMessage = QString("Tag entry at index %1 is not an object.").arg(index);
-            }
-            return false;
-        }
-
-        const QJsonObject tagObject = tagValue.toObject();
+    for (qsizetype index = 0; index < tags.size(); ++index) {
+        const QVariantMap tagObject = tags.at(index).toMap();
         const QString name = tagObject.value("name").toString().trimmed();
         if (name.isEmpty()) {
             if (errorMessage) {
@@ -145,24 +153,23 @@ bool StaticTagService::loadFromFile(const QString &filePath, QString *errorMessa
 
         TagInfo info;
         info.name = name;
-        info.dataType = tagObject.value("dataType").toString("double");
+        info.dataType = tagObject.value("dataType", QStringLiteral("double")).toString();
         info.description = tagObject.value("description").toString();
-        info.isValid = tagObject.contains("isValid") ? tagObject.value("isValid").toBool(true) : true;
+        info.isValid = tagObject.value("isValid", true).toBool();
         info.lastUpdate = QDateTime::currentDateTimeUtc();
         info.value = tagObject.contains("value")
-            ? convertValue(info.dataType, tagObject.value("value"))
+            ? tagObject.value("value")
             : defaultValueForType(info.dataType);
         parsedTags.append(info);
     }
 
     if (!replaceTags(parsedTags)) {
         if (errorMessage) {
-            *errorMessage = QStringLiteral("Tag source JSON contains duplicate tag names.");
+            *errorMessage = QStringLiteral("Tag source contains duplicate tag names.");
         }
         return false;
     }
 
-    m_sourcePath = filePath;
     return true;
 }
 

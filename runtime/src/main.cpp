@@ -12,6 +12,7 @@
 #include "core/services/statictagservice.h"
 #include "core/services/tagservicefactory.h"
 #include "core/project/projectfilereader.h"
+#include "core/project/projecttagmodel.h"
 #include "core/widgets/widgetfactory.h"
 
 /**
@@ -57,13 +58,49 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
     WidgetFactory widgetFactory(&app);
 
+    QVariantMap projectDocument;
+    ProjectModel project;
+    bool projectLoaded = false;
+    if (parser.isSet(QStringLiteral("project"))) {
+        QString errorMessage;
+        const QString projectPath = parser.value(QStringLiteral("project"));
+        if (ProjectFileReader::readProject(projectPath, &project, &errorMessage)) {
+            projectLoaded = true;
+            projectDocument = project.toVariantMap();
+            qInfo() << "Loaded runtime project from" << projectPath
+                    << "with" << project.pages.size() << "page(s)";
+        } else {
+            qWarning() << "Failed to load runtime project from" << projectPath << ":" << errorMessage;
+        }
+    }
+
     QString tagServiceError;
-    ITagService *tagService = TagServiceFactory::create(
-        parser.value(QStringLiteral("tag-backend")),
-        parser.value(QStringLiteral("tag-file")),
-        &app,
-        &tagServiceError
-    );
+    ITagService *tagService = nullptr;
+
+    if (projectLoaded && !parser.isSet(QStringLiteral("tag-backend")) && !project.tags.isEmpty()) {
+        auto *staticTagService = new StaticTagService(&app);
+        QVariantList projectTags;
+        for (const ProjectTagModel &tag : project.tags) {
+            projectTags.append(tag.toVariantMap());
+        }
+
+        if (staticTagService->loadFromVariantList(projectTags, &tagServiceError)) {
+            tagService = staticTagService;
+            qInfo() << "Using project-defined static tag set with" << project.tags.size() << "tag(s)";
+        } else {
+            delete staticTagService;
+        }
+    }
+
+    if (!tagService) {
+        tagService = TagServiceFactory::create(
+            parser.value(QStringLiteral("tag-backend")),
+            parser.value(QStringLiteral("tag-file")),
+            &app,
+            &tagServiceError
+        );
+    }
+
     if (!tagService) {
         qWarning() << "Failed to create requested tag backend:" << tagServiceError;
         qWarning() << "Falling back to mock tag backend.";
@@ -75,20 +112,6 @@ int main(int argc, char *argv[])
 
     engine.rootContext()->setContextProperty("tagManager", tagService);
     engine.rootContext()->setContextProperty("widgetFactory", &widgetFactory);
-
-    QVariantMap projectDocument;
-    if (parser.isSet(QStringLiteral("project"))) {
-        ProjectModel project;
-        QString errorMessage;
-        const QString projectPath = parser.value(QStringLiteral("project"));
-        if (ProjectFileReader::readProject(projectPath, &project, &errorMessage)) {
-            projectDocument = project.toVariantMap();
-            qInfo() << "Loaded runtime project from" << projectPath
-                    << "with" << project.pages.size() << "page(s)";
-        } else {
-            qWarning() << "Failed to load runtime project from" << projectPath << ":" << errorMessage;
-        }
-    }
     engine.rootContext()->setContextProperty("projectDocument", projectDocument);
     
     // 设置QML导入路径

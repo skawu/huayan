@@ -2,6 +2,7 @@
 #define HUAYAN_CORE_PROJECT_PROJECTMODEL_H
 
 #include "pagemodel.h"
+#include "projecttagmodel.h"
 
 #include <QJsonObject>
 #include <QList>
@@ -17,6 +18,7 @@ public:
     QString name;
     QString entryPageId;
     QSize designResolution;
+    QList<ProjectTagModel> tags;
     QList<PageModel> pages;
     QVariantMap theme;
 

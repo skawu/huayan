@@ -31,6 +31,8 @@ ApplicationWindow {
     property bool leftPanelVisible: true
     property bool rightPanelVisible: true
     property int themeIndex: 0
+    property bool syncingProjectTagsEditor: false
+    property var projectTags: []
     property var pages: [
         {
             "id": "page-1",
@@ -64,6 +66,7 @@ ApplicationWindow {
     readonly property color canvasFrame: themeIndex === 1 ? "#254963" : themeIndex === 2 ? "#345774" : "#234560"
     readonly property string headingFont: "Bahnschrift"
     readonly property string bodyFont: "Segoe UI"
+    readonly property string defaultProjectTagsText: "[]"
 
     ListModel {
         id: libraryModel
@@ -267,6 +270,41 @@ ApplicationWindow {
         return JSON.parse(JSON.stringify(value))
     }
 
+    function projectTagsToText(tags) {
+        try {
+            return JSON.stringify(tags || [], null, 2)
+        } catch (error) {
+            return defaultProjectTagsText
+        }
+    }
+
+    function parseProjectTagsText() {
+        var text = tagsEditor.text.trim()
+        if (text.length === 0) {
+            return []
+        }
+
+        try {
+            var parsed = JSON.parse(text)
+            if (!(parsed instanceof Array)) {
+                messageDialog.text = "Project tags must be a JSON array."
+                messageDialog.open()
+                return null
+            }
+            return parsed
+        } catch (error) {
+            messageDialog.text = "Invalid project tags JSON: " + error
+            messageDialog.open()
+            return null
+        }
+    }
+
+    function syncProjectTagsEditor() {
+        syncingProjectTagsEditor = true
+        tagsEditor.text = projectTagsToText(projectTags)
+        syncingProjectTagsEditor = false
+    }
+
     function addComponent(kind, label, fill) {
         var widgetData = widgetFactory.createWidget(
             kind,
@@ -321,9 +359,11 @@ ApplicationWindow {
         currentProjectFile = ""
         projectDirty = false
         currentPageIndex = 0
+        projectTags = []
         pages = [makeDefaultPage(0)]
         pageModel.clear()
         pageModel.append({ "pageName": "Page 1" })
+        syncProjectTagsEditor()
         statusMessage = "Started a new project"
     }
 
@@ -528,6 +568,11 @@ ApplicationWindow {
 
     function buildProjectDocument() {
         saveCurrentPageState()
+        var parsedTags = parseProjectTagsText()
+        if (parsedTags === null) {
+            return null
+        }
+        projectTags = parsedTags
         var projectId = slugify(currentProjectName)
         if (projectId.length === 0) {
             projectId = "untitled-project"
@@ -542,6 +587,7 @@ ApplicationWindow {
                 width: 1920,
                 height: 1080
             },
+            tags: projectTags,
             pages: pages,
             theme: {
                 designerTarget: targetComboBox.currentText,
@@ -569,7 +615,13 @@ ApplicationWindow {
             return
         }
 
-        if (!projectDocumentController.saveProject(filePath, buildProjectDocument())) {
+        var document = buildProjectDocument()
+        if (!document) {
+            statusMessage = "Save failed"
+            return
+        }
+
+        if (!projectDocumentController.saveProject(filePath, document)) {
             messageDialog.text = projectDocumentController.lastError
             messageDialog.open()
             statusMessage = "Save failed"
@@ -603,6 +655,8 @@ ApplicationWindow {
         resetProject()
         currentProjectFile = filePath
         currentProjectName = document.name || "Untitled Project"
+        projectTags = document.tags || []
+        syncProjectTagsEditor()
 
         if (document.theme && document.theme.designerTarget) {
             var idx = targetComboBox.find(document.theme.designerTarget)
@@ -638,7 +692,12 @@ ApplicationWindow {
     }
 
     function exportProjectSnapshot() {
-        messageDialog.text = JSON.stringify(buildProjectDocument(), null, 2)
+        var document = buildProjectDocument()
+        if (!document) {
+            statusMessage = "Project snapshot failed"
+            return
+        }
+        messageDialog.text = JSON.stringify(document, null, 2)
         messageDialog.open()
         statusMessage = "Project snapshot generated"
     }
@@ -1342,6 +1401,77 @@ ApplicationWindow {
                                 model: ["Ocean", "Control Room", "Slate"]
                                 currentIndex: themeIndex
                                 onActivated: themeIndex = currentIndex
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        visible: rightPanelVisible
+                        Layout.fillWidth: true
+                        radius: 14
+                        color: panelAlt
+                        border.width: 1
+                        border.color: border
+                        implicitHeight: 270
+
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 14
+                            spacing: 10
+
+                            Label {
+                                text: "Project Tags"
+                                color: ink
+                                font.pixelSize: 14
+                                font.bold: true
+                                font.family: headingFont
+                            }
+
+                            Label {
+                                text: "Edit the project-level tag manifest as JSON."
+                                color: mutedInk
+                                wrapMode: Text.WordWrap
+                                font.pixelSize: 12
+                                font.family: bodyFont
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                radius: 10
+                                color: panel
+                                border.width: 1
+                                border.color: border
+
+                                TextArea {
+                                    id: tagsEditor
+                                    anchors.fill: parent
+                                    anchors.margins: 8
+                                    color: ink
+                                    selectByMouse: true
+                                    wrapMode: TextEdit.NoWrap
+                                    font.family: "Cascadia Code"
+                                    font.pixelSize: 12
+                                    selectionColor: highlight
+                                    selectedTextColor: "#08111b"
+                                    background: null
+                                    text: defaultProjectTagsText
+                                    onTextChanged: if (!syncingProjectTagsEditor) projectDirty = true
+                                }
+                            }
+
+                            CanvasButton {
+                                text: "Format Tags JSON"
+                                Layout.fillWidth: true
+                                onClicked: {
+                                    var parsedTags = parseProjectTagsText()
+                                    if (parsedTags !== null) {
+                                        projectTags = parsedTags
+                                        syncProjectTagsEditor()
+                                        projectDirty = true
+                                        statusMessage = "Project tags updated"
+                                    }
+                                }
                             }
                         }
                     }

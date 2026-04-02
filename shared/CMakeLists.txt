@@ -17,6 +17,8 @@ add_library(HuayanShared STATIC
     core/project/projectfilereader.h
     core/project/pagemodel.cpp
     core/project/pagemodel.h
+    core/project/projecttagmodel.cpp
+    core/project/projecttagmodel.h
     core/project/widgetinstancemodel.cpp
     core/project/widgetinstancemodel.h
     core/widgets/widgetmeta.cpp
