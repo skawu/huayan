@@ -35,6 +35,30 @@ ApplicationWindow {
     property bool bottomPanelVisible: true
     property string activeBottomPanel: "output"
     property int canvasZoom: 100
+    readonly property var widgetFactoryRef: (typeof widgetFactory !== "undefined" && widgetFactory)
+                                           ? widgetFactory
+                                           : ({
+                                                createWidget: function(kind, x, y) {
+                                                    return {
+                                                        id: "preview-" + nextComponentIndex,
+                                                        type: kind,
+                                                        x: x,
+                                                        y: y,
+                                                        width: 140,
+                                                        height: 92,
+                                                        properties: {},
+                                                        bindings: {},
+                                                        actions: {}
+                                                    }
+                                                }
+                                            })
+    readonly property var projectDocumentControllerRef: (typeof projectDocumentController !== "undefined" && projectDocumentController)
+                                                        ? projectDocumentController
+                                                        : ({
+                                                             lastError: "ProjectDocumentController context property is not available in standalone QML validation mode.",
+                                                             saveProject: function() { return false },
+                                                             loadProject: function() { return ({}) }
+                                                         })
     property var projectTags: []
     property int selectedProjectTagIndex: -1
     property var pages: [
@@ -55,7 +79,7 @@ ApplicationWindow {
     readonly property color themeBorder: themeIndex === 1 ? "#27455e" : themeIndex === 2 ? "#30506b" : "#23425f"
     readonly property color themeHighlight: themeIndex === 1 ? "#57d1ff" : themeIndex === 2 ? "#8ec5ff" : "#4eb2ff"
     readonly property color themeAccent: themeIndex === 1 ? "#38d39f" : themeIndex === 2 ? "#40d6c3" : "#20c997"
-    readonly property color themeAlert: themeIndex === 1 ? "#ff8c42" : "#ff9f43" : "#ff8a3d"
+    readonly property color themeAlert: themeIndex === 1 ? "#ff8c42" : themeIndex === 2 ? "#ff9f43" : "#ff8a3d"
     readonly property color ink: "#e6f0fb"
     readonly property color mutedInk: "#8da5bf"
     readonly property color panel: themePanel
@@ -388,7 +412,7 @@ ApplicationWindow {
     }
 
     function addComponent(kind, label, fill) {
-        var widgetData = widgetFactory.createWidget(
+        var widgetData = widgetFactoryRef.createWidget(
             kind,
             80 + (nextComponentIndex % 4) * 36,
             80 + (nextComponentIndex % 5) * 28
@@ -692,8 +716,8 @@ ApplicationWindow {
             return
         }
 
-        if (!projectDocumentController.saveProject(filePath, buildProjectDocument())) {
-            messageDialog.text = projectDocumentController.lastError
+        if (!projectDocumentControllerRef.saveProject(filePath, buildProjectDocument())) {
+            messageDialog.text = projectDocumentControllerRef.lastError
             messageDialog.open()
             statusMessage = "Save failed"
             return
@@ -715,9 +739,9 @@ ApplicationWindow {
             return
         }
 
-        var document = projectDocumentController.loadProject(filePath)
+        var document = projectDocumentControllerRef.loadProject(filePath)
         if (!document.schemaVersion) {
-            messageDialog.text = projectDocumentController.lastError.length > 0 ? projectDocumentController.lastError : "The selected file is not a Huayan project."
+            messageDialog.text = projectDocumentControllerRef.lastError.length > 0 ? projectDocumentControllerRef.lastError : "The selected file is not a Huayan project."
             messageDialog.open()
             statusMessage = "Open failed"
             return
