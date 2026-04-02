@@ -31,6 +31,10 @@ ApplicationWindow {
     property bool leftPanelVisible: true
     property bool rightPanelVisible: true
     property int themeIndex: 0
+    property string activeSidebarSection: "library"
+    property bool bottomPanelVisible: true
+    property string activeBottomPanel: "output"
+    property int canvasZoom: 100
     property var projectTags: []
     property int selectedProjectTagIndex: -1
     property var pages: [
@@ -347,6 +351,40 @@ ApplicationWindow {
         nextTags[selectedProjectTagIndex] = normalizeProjectTag(nextTag, selectedProjectTagIndex)
         projectTags = nextTags
         projectDirty = true
+    }
+
+    function sidebarSectionTitle() {
+        switch (activeSidebarSection) {
+        case "project":
+            return "Project"
+        case "layers":
+            return "Layers"
+        case "resources":
+            return "Resources"
+        case "outline":
+            return "Outline"
+        case "preview":
+            return "Preview"
+        default:
+            return "Library"
+        }
+    }
+
+    function sidebarSectionDescription() {
+        switch (activeSidebarSection) {
+        case "project":
+            return "Project file actions, pages, and workspace state."
+        case "layers":
+            return "Inspect the current page stacking order and selection."
+        case "resources":
+            return "Review project tags and resource-oriented metadata."
+        case "outline":
+            return "Navigate page-level structure without leaving the canvas."
+        case "preview":
+            return "Keep runtime-facing context visible without leaving the editor."
+        default:
+            return "Insert controls and process objects into the current page."
+        }
     }
 
     function addComponent(kind, label, fill) {
@@ -850,169 +888,89 @@ ApplicationWindow {
 
     header: ToolBar {
         padding: 0
-        implicitHeight: 106
+        implicitHeight: 56
         background: Rectangle {
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: Qt.darker(panel, 1.08) }
-                GradientStop { position: 1.0; color: panel }
-            }
-            Rectangle {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                height: 1
-                color: border
-            }
+            color: Qt.darker(panel, 1.12)
+            border.width: 1
+            border.color: border
         }
-
-        ColumnLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 18
-            anchors.rightMargin: 18
-            anchors.topMargin: 10
-            anchors.bottomMargin: 10
-            spacing: 10
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 12
-
-                ToolbarButton { text: "File"; implicitWidth: 72; onClicked: designerWindow.openProject() }
-                ToolbarButton { text: "Edit"; implicitWidth: 72; onClicked: statusMessage = selectedItem ? "Use duplicate or delete on the canvas toolbar" : "Select a component to edit" }
-                ToolbarButton { text: "View"; implicitWidth: 72; onClicked: { leftPanelVisible = !leftPanelVisible; rightPanelVisible = !rightPanelVisible } }
-
-                Item { Layout.fillWidth: true }
-
-                Label {
-                    text: themeIndex === 0 ? "Ocean" : themeIndex === 1 ? "Control Room" : "Slate"
-                    color: mutedInk
-                    font.pixelSize: 12
-                    font.family: bodyFont
-                }
-
-                StyledComboBox {
-                    id: themeComboBox
-                    implicitWidth: 140
-                    model: ["Ocean", "Control Room", "Slate"]
-                    currentIndex: themeIndex
-                    onActivated: themeIndex = currentIndex
-                }
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 12
-
-                Rectangle {
-                    implicitWidth: 38
-                    implicitHeight: 38
-                    radius: 11
-                    color: Qt.darker(panelSoft, 1.05)
-                    border.width: 1
-                    border.color: border
-
-                    Item {
-                        anchors.centerIn: parent
-                        width: 18
-                        height: 18
-
-                        Rectangle { x: 0; y: 7; width: 4; height: 10; radius: 2; color: themeHighlight }
-                        Rectangle { x: 7; y: 3; width: 4; height: 14; radius: 2; color: themeAccent }
-                        Rectangle { x: 14; y: 8; width: 4; height: 9; radius: 2; color: themeAlert }
-                    }
-                }
-
-                Column {
-                    spacing: 2
-
-                    Label {
-                        text: "Huayan SCADA Designer"
-                        color: "#f8fbff"
-                        font.pixelSize: 18
-                        font.bold: true
-                        font.family: headingFont
-                    }
-
-                    Label {
-                        text: selectedItem ? ("Editing " + selectedItem.nodeLabel) : "Hybrid editor for HMI composition and industrial operation views"
-                        color: mutedInk
-                        font.pixelSize: 11
-                        font.family: bodyFont
-                    }
-                }
-
-                Rectangle {
-                    Layout.leftMargin: 8
-                    radius: 999
-                    color: Qt.darker(panelSoft, 1.04)
-                    border.color: border
-                    border.width: 1
-                    implicitHeight: 38
-                    implicitWidth: 230
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: projectDirty ? (currentProjectName + " *") : currentProjectName
-                        color: ink
-                        font.pixelSize: 13
-                        font.family: bodyFont
-                    }
-                }
-
-                Item { Layout.fillWidth: true }
-
-                ToolbarButton {
-                    text: leftPanelVisible ? "Hide Library" : "Show Library"
-                    implicitWidth: 112
-                    onClicked: leftPanelVisible = !leftPanelVisible
-                }
-                ToolbarButton {
-                    text: rightPanelVisible ? "Hide Inspector" : "Show Inspector"
-                    implicitWidth: 120
-                    onClicked: rightPanelVisible = !rightPanelVisible
-                }
-                ToolbarButton {
-                    text: "Open"
-                    onClicked: designerWindow.openProject()
-                }
-                ToolbarButton {
-                    text: "Save"
-                    onClicked: saveProject()
-                }
-                ToolbarButton {
-                    text: "Run Preview"
-                    implicitWidth: 118
-                    onClicked: statusMessage = "Runtime preview will be wired after the designer flow is stable"
-                }
-            }
-        }
-    }
-
-    footer: Rectangle {
-        height: 34
-        color: "#0f1720"
 
         RowLayout {
             anchors.fill: parent
-            anchors.margins: 8
-            spacing: 18
+            anchors.leftMargin: 12
+            anchors.rightMargin: 12
+            spacing: 8
+
+            ToolbarButton { text: "File"; implicitWidth: 64; onClicked: designerWindow.openProject() }
+            ToolbarButton { text: "Edit"; implicitWidth: 64; onClicked: statusMessage = selectedItem ? "Selection commands are available in the canvas toolbar." : "Select an object to edit." }
+            ToolbarButton { text: "View"; implicitWidth: 64; onClicked: { leftPanelVisible = !leftPanelVisible; rightPanelVisible = !rightPanelVisible } }
+
+            Rectangle {
+                implicitWidth: 1
+                implicitHeight: 24
+                color: border
+            }
 
             Label {
-                text: currentProjectFile.length > 0 ? statusMessage + " | " + currentProjectFile : statusMessage
-                color: "#dce7ef"
+                text: projectDirty ? (currentProjectName + " *") : currentProjectName
+                color: ink
+                font.pixelSize: 13
+                font.bold: true
+                font.family: headingFont
+            }
+
+            Label {
+                text: currentProjectFile.length > 0 ? currentProjectFile : "Unsaved workspace"
+                color: mutedInk
+                font.pixelSize: 11
+                font.family: bodyFont
+                elide: Text.ElideMiddle
+                Layout.preferredWidth: 240
             }
 
             Item { Layout.fillWidth: true }
 
             Label {
-                text: selectedItem ? ("Selected: " + selectedItem.nodeLabel) : "Selected: none"
-                color: "#9fb3c8"
+                text: "Theme"
+                color: mutedInk
+                font.pixelSize: 11
+                font.family: bodyFont
             }
 
-            Label {
-                text: "Canvas 1920 x 1080"
-                color: "#9fb3c8"
+            StyledComboBox {
+                id: themeComboBox
+                implicitWidth: 134
+                model: ["Ocean", "Control Room", "Slate"]
+                currentIndex: themeIndex
+                onActivated: themeIndex = currentIndex
             }
+
+            ToolbarButton { text: "Open"; onClicked: designerWindow.openProject() }
+            ToolbarButton { text: "Save"; onClicked: saveProject() }
+            ToolbarButton { text: "Preview"; implicitWidth: 92; onClicked: statusMessage = "Preview entry is reserved for the next runtime-focused phase." }
+        }
+    }
+
+    footer: Rectangle {
+        height: 28
+        color: "#0b1219"
+        border.width: 1
+        border.color: "#162633"
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 10
+            anchors.rightMargin: 10
+            spacing: 14
+
+            Label { text: currentTool === "select" ? "Tool: Select" : "Tool: Pan"; color: "#dce7ef"; font.pixelSize: 11 }
+            Label { text: "Zoom: " + canvasZoom + "%"; color: "#9fb3c8"; font.pixelSize: 11 }
+            Label { text: "Page: " + pages[Math.min(currentPageIndex, pages.length - 1)].title; color: "#9fb3c8"; font.pixelSize: 11 }
+            Label { text: selectedItem ? ("Selection: " + selectedItem.nodeLabel) : "Selection: none"; color: "#9fb3c8"; font.pixelSize: 11 }
+            Label { text: selectedItem ? ("XY: " + Math.round(selectedItem.x) + ", " + Math.round(selectedItem.y)) : "XY: -"; color: "#9fb3c8"; font.pixelSize: 11 }
+            Item { Layout.fillWidth: true }
+            Label { text: projectDirty ? "Dirty" : "Saved"; color: projectDirty ? "#fbbf24" : "#7dd3a7"; font.pixelSize: 11; font.bold: true }
+            Label { text: statusMessage; color: "#dce7ef"; font.pixelSize: 11 }
         }
     }
 
@@ -1021,134 +979,398 @@ ApplicationWindow {
         spacing: 0
 
         Rectangle {
-            Layout.preferredWidth: leftPanelVisible ? 300 : 58
+            Layout.preferredWidth: leftPanelVisible ? 324 : 58
             Layout.fillHeight: true
             color: panel
             border.width: 1
             border.color: border
 
-            ColumnLayout {
+            RowLayout {
                 anchors.fill: parent
-                anchors.margins: leftPanelVisible ? 16 : 8
-                spacing: 12
+                spacing: 0
 
-                CanvasButton {
-                    Layout.fillWidth: true
-                    text: leftPanelVisible ? "Collapse" : "Library"
-                    onClicked: leftPanelVisible = !leftPanelVisible
+                Rectangle {
+                    Layout.preferredWidth: 58
+                    Layout.fillHeight: true
+                    color: Qt.darker(panel, 1.1)
+                    border.width: 1
+                    border.color: border
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        spacing: 8
+
+                        Repeater {
+                            model: [
+                                { key: "project", shortLabel: "P", label: "Project" },
+                                { key: "library", shortLabel: "L", label: "Library" },
+                                { key: "layers", shortLabel: "Y", label: "Layers" },
+                                { key: "resources", shortLabel: "R", label: "Resources" },
+                                { key: "outline", shortLabel: "O", label: "Outline" },
+                                { key: "preview", shortLabel: "V", label: "Preview" }
+                            ]
+
+                            delegate: Rectangle {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                implicitHeight: 42
+                                radius: 10
+                                color: activeSidebarSection === modelData.key ? Qt.darker(accentSoft, 1.03) : "transparent"
+                                border.width: 1
+                                border.color: activeSidebarSection === modelData.key ? accent : "transparent"
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: modelData.shortLabel
+                                    color: activeSidebarSection === modelData.key ? accent : mutedInk
+                                    font.pixelSize: 14
+                                    font.bold: true
+                                    font.family: headingFont
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    onClicked: {
+                                        activeSidebarSection = modelData.key
+                                        leftPanelVisible = true
+                                    }
+                                }
+                            }
+                        }
+
+                        Item { Layout.fillHeight: true }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 42
+                            radius: 10
+                            color: "transparent"
+                            border.width: 1
+                            border.color: border
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: leftPanelVisible ? "<" : ">"
+                                color: mutedInk
+                                font.pixelSize: 14
+                                font.bold: true
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: leftPanelVisible = !leftPanelVisible
+                            }
+                        }
+                    }
                 }
 
                 Rectangle {
                     visible: leftPanelVisible
                     Layout.fillWidth: true
-                    radius: 16
-                    color: panelAlt
+                    Layout.fillHeight: true
+                    color: panel
                     border.width: 1
                     border.color: border
-                    implicitHeight: 92
 
-                    Column {
+                    ColumnLayout {
                         anchors.fill: parent
                         anchors.margins: 14
-                        spacing: 6
+                        spacing: 12
 
                         Label {
-                            text: "Object Library"
-                            font.pixelSize: 17
+                            text: sidebarSectionTitle()
+                            font.pixelSize: 16
                             font.bold: true
                             color: ink
                             font.family: headingFont
                         }
 
                         Label {
-                            text: "Build HMI pages with process objects, controls, and operator widgets."
+                            text: sidebarSectionDescription()
                             wrapMode: Text.WordWrap
                             color: mutedInk
-                            width: parent.width
-                            font.pixelSize: 12
+                            Layout.fillWidth: true
+                            font.pixelSize: 11
                             font.family: bodyFont
                         }
-                    }
-                }
 
-                Repeater {
-                    model: libraryModel
+                        Item {
+                            visible: activeSidebarSection === "project"
+                            Layout.fillWidth: true
+                            implicitHeight: 170
 
-                    delegate: Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: leftPanelVisible ? 78 : 54
-                        radius: 16
-                        color: cardMouse.containsMouse ? Qt.lighter(panelSoft, 1.06) : panelAlt
-                        border.width: 1
-                        border.color: cardMouse.containsMouse ? highlight : border
+                            ColumnLayout {
+                                anchors.fill: parent
+                                spacing: 10
 
-                        Rectangle {
-                            width: 38
-                            height: 38
-                            radius: 12
-                            anchors.left: parent.left
-                            anchors.leftMargin: leftPanelVisible ? 16 : 8
-                            anchors.verticalCenter: parent.verticalCenter
-                            color: model.fill
-                            opacity: 0.18
-                        }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    CanvasButton { text: "New"; Layout.fillWidth: true; onClicked: designerWindow.resetProject() }
+                                    CanvasButton { text: "Open"; Layout.fillWidth: true; onClicked: designerWindow.openProject() }
+                                    CanvasButton { text: "Save"; Layout.fillWidth: true; onClicked: saveProject() }
+                                }
 
-                        Text {
-                            anchors.left: parent.left
-                            anchors.leftMargin: leftPanelVisible ? 28 : 20
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: model.label.substring(0, 1)
-                            color: model.fill
-                            font.pixelSize: 18
-                            font.bold: true
-                            font.family: headingFont
-                        }
+                                Repeater {
+                                    model: pageModel
 
-                        Rectangle {
-                            visible: leftPanelVisible
-                            anchors.left: parent.left
-                            anchors.top: parent.top
-                            anchors.bottom: parent.bottom
-                            anchors.margins: 10
-                            width: 4
-                            radius: 4
-                            color: model.fill
-                        }
+                                    delegate: Rectangle {
+                                        required property int index
+                                        required property string pageName
+                                        Layout.fillWidth: true
+                                        implicitHeight: 36
+                                        radius: 10
+                                        color: index === designerWindow.currentPageIndex ? Qt.darker(accentSoft, 1.03) : panelAlt
+                                        border.width: 1
+                                        border.color: index === designerWindow.currentPageIndex ? accent : border
 
-                        Column {
-                            visible: leftPanelVisible
-                            anchors.fill: parent
-                            anchors.margins: 14
-                            anchors.leftMargin: 58
-                            spacing: 4
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            anchors.left: parent.left
+                                            anchors.leftMargin: 12
+                                            text: pageName
+                                            color: ink
+                                            font.pixelSize: 12
+                                            font.family: bodyFont
+                                        }
 
-                            Text {
-                                text: model.label
-                                color: ink
-                                font.pixelSize: 15
-                                font.bold: true
-                                font.family: headingFont
-                            }
-
-                            Text {
-                                text: model.detail
-                                color: mutedInk
-                                font.pixelSize: 12
-                                font.family: bodyFont
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            onClicked: designerWindow.switchPage(index)
+                                        }
+                                    }
+                                }
                             }
                         }
 
-                        MouseArea {
-                            id: cardMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: designerWindow.addComponent(model.kind, model.label, model.fill)
+                        Item {
+                            visible: activeSidebarSection === "library"
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+
+                            ScrollView {
+                                anchors.fill: parent
+                                clip: true
+
+                                ColumnLayout {
+                                    width: parent.width
+                                    spacing: 8
+
+                                    Repeater {
+                                        model: libraryModel
+
+                                        delegate: Rectangle {
+                                            Layout.fillWidth: true
+                                            implicitHeight: 58
+                                            radius: 12
+                                            color: libraryMouse.containsMouse ? Qt.lighter(panelSoft, 1.05) : panelAlt
+                                            border.width: 1
+                                            border.color: libraryMouse.containsMouse ? highlight : border
+
+                                            Rectangle {
+                                                width: 6
+                                                anchors.left: parent.left
+                                                anchors.top: parent.top
+                                                anchors.bottom: parent.bottom
+                                                radius: 6
+                                                color: model.fill
+                                            }
+
+                                            Column {
+                                                anchors.fill: parent
+                                                anchors.margins: 12
+                                                anchors.leftMargin: 18
+                                                spacing: 3
+
+                                                Text { text: model.label; color: ink; font.pixelSize: 13; font.bold: true; font.family: headingFont }
+                                                Text { text: model.detail; color: mutedInk; font.pixelSize: 11; font.family: bodyFont }
+                                            }
+
+                                            MouseArea {
+                                                id: libraryMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: designerWindow.addComponent(model.kind, model.label, model.fill)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Item {
+                            visible: activeSidebarSection === "layers"
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+
+                            ListView {
+                                anchors.fill: parent
+                                model: layerModel
+                                spacing: 8
+                                clip: true
+
+                                delegate: Rectangle {
+                                    required property string nodeId
+                                    required property string title
+                                    required property string kind
+                                    required property int xPos
+                                    required property int yPos
+
+                                    width: ListView.view.width
+                                    height: 54
+                                    radius: 10
+                                    color: selectedItem && selectedItem.nodeId === nodeId ? Qt.darker(accentSoft, 1.03) : panelAlt
+                                    border.width: 1
+                                    border.color: selectedItem && selectedItem.nodeId === nodeId ? accent : border
+
+                                    Column {
+                                        anchors.fill: parent
+                                        anchors.margins: 10
+                                        spacing: 4
+                                        Text { text: title; color: ink; font.pixelSize: 13; font.bold: true; font.family: headingFont }
+                                        Text { text: kind + "  |  " + xPos + ", " + yPos; color: mutedInk; font.pixelSize: 11; font.family: bodyFont }
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        onClicked: {
+                                            for (var i = 0; i < canvasItemsLayer.children.length; ++i) {
+                                                var child = canvasItemsLayer.children[i]
+                                                if (child.nodeId === nodeId) {
+                                                    designerWindow.selectedItem = child
+                                                    designerWindow.statusMessage = "Selected " + child.nodeLabel
+                                                    break
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Item {
+                            visible: activeSidebarSection === "resources"
+                            Layout.fillWidth: true
+                            implicitHeight: 160
+
+                            ColumnLayout {
+                                anchors.fill: parent
+                                spacing: 8
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 68
+                                    radius: 10
+                                    color: panelAlt
+                                    border.width: 1
+                                    border.color: border
+
+                                    Column {
+                                        anchors.fill: parent
+                                        anchors.margins: 12
+                                        spacing: 4
+                                        Text { text: "Project Tags"; color: ink; font.pixelSize: 13; font.bold: true; font.family: headingFont }
+                                        Text { text: projectTags.length + " tags available to runtime and future binding editors"; color: mutedInk; font.pixelSize: 11; font.family: bodyFont }
+                                    }
+                                }
+
+                                Repeater {
+                                    model: projectTags
+
+                                    delegate: Rectangle {
+                                        Layout.fillWidth: true
+                                        implicitHeight: 40
+                                        radius: 10
+                                        color: selectedProjectTagIndex === index ? Qt.darker(accentSoft, 1.03) : panelAlt
+                                        border.width: 1
+                                        border.color: selectedProjectTagIndex === index ? accent : border
+
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.margins: 10
+                                            Text { text: modelData.name; color: ink; font.pixelSize: 12; font.bold: true; font.family: headingFont }
+                                            Item { Layout.fillWidth: true }
+                                            Text { text: modelData.dataType; color: mutedInk; font.pixelSize: 11; font.family: bodyFont }
+                                        }
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            onClicked: {
+                                                selectedProjectTagIndex = index
+                                                rightPanelVisible = true
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Item {
+                            visible: activeSidebarSection === "outline"
+                            Layout.fillWidth: true
+                            implicitHeight: 130
+
+                            ColumnLayout {
+                                anchors.fill: parent
+                                spacing: 8
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 56
+                                    radius: 10
+                                    color: panelAlt
+                                    border.width: 1
+                                    border.color: border
+                                    Column {
+                                        anchors.fill: parent
+                                        anchors.margins: 12
+                                        spacing: 4
+                                        Text { text: "Current Page"; color: ink; font.pixelSize: 13; font.bold: true; font.family: headingFont }
+                                        Text { text: pages[currentPageIndex].title + "  |  " + layerModel.count + " objects"; color: mutedInk; font.pixelSize: 11; font.family: bodyFont }
+                                    }
+                                }
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 56
+                                    radius: 10
+                                    color: panelAlt
+                                    border.width: 1
+                                    border.color: border
+                                    Column {
+                                        anchors.fill: parent
+                                        anchors.margins: 12
+                                        spacing: 4
+                                        Text { text: "Selection"; color: ink; font.pixelSize: 13; font.bold: true; font.family: headingFont }
+                                        Text { text: selectedItem ? selectedItem.nodeLabel : "No object selected"; color: mutedInk; font.pixelSize: 11; font.family: bodyFont }
+                                    }
+                                }
+                            }
+                        }
+
+                        Item {
+                            visible: activeSidebarSection === "preview"
+                            Layout.fillWidth: true
+                            implicitHeight: 96
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: 10
+                                color: panelAlt
+                                border.width: 1
+                                border.color: border
+
+                                Column {
+                                    anchors.fill: parent
+                                    anchors.margins: 12
+                                    spacing: 6
+                                    Text { text: "Preview Placeholder"; color: ink; font.pixelSize: 13; font.bold: true; font.family: headingFont }
+                                    Text { text: "This section reserves workspace context for later runtime-facing preview work."; color: mutedInk; wrapMode: Text.WordWrap; width: parent.width; font.pixelSize: 11; font.family: bodyFont }
+                                }
+                            }
                         }
                     }
                 }
-
-                Item { Layout.fillHeight: true }
             }
         }
 
@@ -1159,76 +1381,21 @@ ApplicationWindow {
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.margins: 18
-                spacing: 14
+                anchors.margins: 12
+                spacing: 10
 
                 Rectangle {
                     Layout.fillWidth: true
-                    radius: 16
+                    radius: 10
                     color: panel
                     border.width: 1
                     border.color: border
-                    implicitHeight: 92
+                    implicitHeight: 44
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.margins: 16
-                        spacing: 14
-
-                        Column {
-                            spacing: 4
-
-                            Label {
-                                text: pages[currentPageIndex].title
-                                color: ink
-                                font.pixelSize: 26
-                                font.bold: true
-                                font.family: headingFont
-                            }
-
-                            Label {
-                                text: selectedItem ? ("Selected object: " + selectedItem.nodeLabel) : "Canvas-first editing with optional side panels"
-                                color: mutedInk
-                                font.pixelSize: 12
-                                font.family: bodyFont
-                            }
-                        }
-
-                        Item { Layout.fillWidth: true }
-
-                        CanvasButton {
-                            text: "New Project"
-                            onClicked: designerWindow.resetProject()
-                        }
-                        CanvasButton {
-                            text: currentTool === "select" ? "Select" : "Pan"
-                            onClicked: currentTool = currentTool === "select" ? "pan" : "select"
-                        }
-                        CanvasButton {
-                            text: "Duplicate"
-                            enabled: selectedItem !== null
-                            onClicked: designerWindow.duplicateSelected()
-                        }
-                        CanvasButton {
-                            text: "Delete"
-                            enabled: selectedItem !== null
-                            onClicked: designerWindow.removeSelected()
-                        }
-                    }
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    radius: 14
-                    color: panel
-                    border.width: 1
-                    border.color: border
-                    implicitHeight: 60
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.margins: 10
-                        spacing: 8
+                        anchors.margins: 6
+                        spacing: 6
 
                         Repeater {
                             model: pageModel
@@ -1236,20 +1403,20 @@ ApplicationWindow {
                             delegate: Rectangle {
                                 required property int index
                                 required property string pageName
-                                implicitWidth: Math.max(92, pageLabel.implicitWidth + 30)
-                                implicitHeight: 36
-                                radius: 12
-                                color: index === designerWindow.currentPageIndex ? highlight : panelAlt
+                                implicitWidth: Math.max(100, pageTabLabel.implicitWidth + 30)
+                                implicitHeight: 30
+                                radius: 8
+                                color: index === designerWindow.currentPageIndex ? panelSoft : "transparent"
                                 border.width: 1
-                                border.color: index === designerWindow.currentPageIndex ? Qt.lighter(highlight, 1.12) : border
+                                border.color: index === designerWindow.currentPageIndex ? highlight : "transparent"
 
                                 Text {
-                                    id: pageLabel
+                                    id: pageTabLabel
                                     anchors.centerIn: parent
                                     text: pageName
-                                    color: index === designerWindow.currentPageIndex ? "#08111b" : ink
+                                    color: index === designerWindow.currentPageIndex ? ink : mutedInk
                                     font.pixelSize: 12
-                                    font.bold: true
+                                    font.bold: index === designerWindow.currentPageIndex
                                     font.family: bodyFont
                                 }
 
@@ -1262,24 +1429,51 @@ ApplicationWindow {
                         }
 
                         Item { Layout.fillWidth: true }
+                        CanvasButton { text: "+ Page"; onClicked: designerWindow.addPage() }
+                        CanvasButton { text: "- Page"; enabled: pageModel.count > 1; onClicked: designerWindow.removeCurrentPage() }
+                    }
+                }
 
-                        CanvasButton {
-                            text: "+ Page"
-                            onClicked: designerWindow.addPage()
-                        }
+                Rectangle {
+                    Layout.fillWidth: true
+                    radius: 10
+                    color: panel
+                    border.width: 1
+                    border.color: border
+                    implicitHeight: 48
 
-                        CanvasButton {
-                            text: "- Page"
-                            enabled: pageModel.count > 1
-                            onClicked: designerWindow.removeCurrentPage()
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 12
+                        anchors.rightMargin: 12
+                        spacing: 8
+
+                        Label { text: pages[currentPageIndex].title; color: ink; font.pixelSize: 15; font.bold: true; font.family: headingFont }
+                        Label { text: selectedItem ? ("Editing " + selectedItem.nodeLabel) : "Canvas workspace"; color: mutedInk; font.pixelSize: 11; font.family: bodyFont }
+                        Item { Layout.fillWidth: true }
+                        CanvasButton { text: "New"; onClicked: designerWindow.resetProject() }
+                        CanvasButton { text: currentTool === "select" ? "Select" : "Pan"; onClicked: currentTool = currentTool === "select" ? "pan" : "select" }
+                        CanvasButton { text: bottomPanelVisible ? "Hide Panel" : "Show Panel"; implicitWidth: 88; onClicked: bottomPanelVisible = !bottomPanelVisible }
+                        CanvasButton { text: "-"; implicitWidth: 36; onClicked: canvasZoom = Math.max(25, canvasZoom - 25) }
+                        Rectangle {
+                            implicitWidth: 72
+                            implicitHeight: 32
+                            radius: 8
+                            color: panelAlt
+                            border.width: 1
+                            border.color: border
+                            Text { anchors.centerIn: parent; text: canvasZoom + "%"; color: ink; font.pixelSize: 12; font.family: bodyFont }
                         }
+                        CanvasButton { text: "+"; implicitWidth: 36; onClicked: canvasZoom = Math.min(300, canvasZoom + 25) }
+                        CanvasButton { text: "Duplicate"; enabled: selectedItem !== null; onClicked: designerWindow.duplicateSelected() }
+                        CanvasButton { text: "Delete"; enabled: selectedItem !== null; onClicked: designerWindow.removeSelected() }
                     }
                 }
 
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    radius: 22
+                    radius: 14
                     color: canvasTone
                     border.width: 1
                     border.color: canvasFrame
@@ -1297,6 +1491,8 @@ ApplicationWindow {
                         id: canvasDropZone
                         anchors.fill: parent
                         anchors.margins: 24
+                        scale: canvasZoom / 100.0
+                        transformOrigin: Item.TopLeft
 
                         Repeater {
                             model: 32
@@ -1310,7 +1506,7 @@ ApplicationWindow {
                                 color: "transparent"
                                 border.width: 1
                                 border.color: canvasGrid
-                                opacity: 0.7
+                                opacity: 0.55
                             }
                         }
 
@@ -1318,9 +1514,9 @@ ApplicationWindow {
                             anchors.horizontalCenter: parent.horizontalCenter
                             anchors.top: parent.top
                             anchors.topMargin: 12
-                            text: layerModel.count === 0 ? "Canvas ready. Place a control, process object, or operator widget." : ""
+                            text: layerModel.count === 0 ? "Canvas ready. Insert a control, process object, or operator widget." : ""
                             color: mutedInk
-                            font.pixelSize: 14
+                            font.pixelSize: 13
                             font.family: bodyFont
                         }
 
@@ -1336,6 +1532,100 @@ ApplicationWindow {
                             onPressed: {
                                 if (!mouse.accepted) {
                                     designerWindow.clearSelection()
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    visible: bottomPanelVisible
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 152
+                    radius: 10
+                    color: Qt.darker(panel, 1.08)
+                    border.width: 1
+                    border.color: border
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 10
+                        spacing: 8
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            Repeater {
+                                model: [
+                                    { key: "output", label: "Output" },
+                                    { key: "problems", label: "Problems" },
+                                    { key: "validation", label: "Validation" },
+                                    { key: "logs", label: "Logs" }
+                                ]
+
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    implicitWidth: 92
+                                    implicitHeight: 28
+                                    radius: 8
+                                    color: activeBottomPanel === modelData.key ? panelSoft : "transparent"
+                                    border.width: 1
+                                    border.color: activeBottomPanel === modelData.key ? highlight : border
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: modelData.label
+                                        color: activeBottomPanel === modelData.key ? ink : mutedInk
+                                        font.pixelSize: 11
+                                        font.bold: activeBottomPanel === modelData.key
+                                        font.family: bodyFont
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        onClicked: activeBottomPanel = modelData.key
+                                    }
+                                }
+                            }
+
+                            Item { Layout.fillWidth: true }
+                            CanvasButton { text: "Hide Panel"; implicitWidth: 88; onClicked: bottomPanelVisible = false }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            radius: 10
+                            color: panel
+                            border.width: 1
+                            border.color: border
+
+                            Column {
+                                anchors.fill: parent
+                                anchors.margins: 12
+                                spacing: 6
+
+                                Text {
+                                    text: activeBottomPanel === "output" ? "Output" :
+                                          activeBottomPanel === "problems" ? "Problems" :
+                                          activeBottomPanel === "validation" ? "Validation" : "Logs"
+                                    color: ink
+                                    font.pixelSize: 13
+                                    font.bold: true
+                                    font.family: headingFont
+                                }
+
+                                Text {
+                                    width: parent.width
+                                    wrapMode: Text.WordWrap
+                                    text: activeBottomPanel === "output" ? statusMessage :
+                                          activeBottomPanel === "problems" ? (selectedItem ? "No validation problems on the selected object." : "No active editor problems.") :
+                                          activeBottomPanel === "validation" ? ("Project pages: " + pages.length + ", objects: " + layerModel.count + ", tags: " + projectTags.length) :
+                                          "Logs are reserved for deeper diagnostics in a later phase."
+                                    color: mutedInk
+                                    font.pixelSize: 12
+                                    font.family: bodyFont
                                 }
                             }
                         }
@@ -1359,19 +1649,45 @@ ApplicationWindow {
                     spacing: 14
                     anchors.margins: 16
 
-                    CanvasButton {
+                    RowLayout {
                         Layout.fillWidth: true
-                        text: rightPanelVisible ? "Collapse" : "Inspector"
-                        onClicked: rightPanelVisible = !rightPanelVisible
+                        Label {
+                            text: "Inspector"
+                            font.pixelSize: 16
+                            font.bold: true
+                            color: ink
+                            font.family: headingFont
+                        }
+                        Item { Layout.fillWidth: true }
+                        CanvasButton { text: "Hide"; implicitWidth: 64; onClicked: rightPanelVisible = false }
                     }
 
-                    Label {
-                        visible: rightPanelVisible
-                        text: "Inspector"
-                        font.pixelSize: 18
-                        font.bold: true
-                        color: ink
-                        font.family: headingFont
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+
+                        Repeater {
+                            model: ["Properties", "Bindings", "Actions", "Layout"]
+
+                            delegate: Rectangle {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                implicitHeight: 28
+                                radius: 8
+                                color: index === 0 ? panelSoft : panelAlt
+                                border.width: 1
+                                border.color: index === 0 ? highlight : border
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: modelData
+                                    color: index === 0 ? ink : mutedInk
+                                    font.pixelSize: 11
+                                    font.bold: index === 0
+                                    font.family: bodyFont
+                                }
+                            }
+                        }
                     }
 
                     Rectangle {
@@ -1769,76 +2085,45 @@ ApplicationWindow {
                             spacing: 10
 
                             Label {
-                                text: "Layers"
+                                text: "Bindings And Actions"
                                 color: ink
                                 font.pixelSize: 14
                                 font.bold: true
                                 font.family: headingFont
                             }
 
-                            ListView {
+                            Rectangle {
                                 Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                model: layerModel
-                                spacing: 8
-                                clip: true
+                                radius: 10
+                                color: panel
+                                border.width: 1
+                                border.color: border
+                                implicitHeight: 78
 
-                                delegate: Rectangle {
-                                    required property string nodeId
-                                    required property string title
-                                    required property string kind
-                                    required property int xPos
-                                    required property int yPos
-
-                                    width: ListView.view.width
-                                    height: 58
-                                    radius: 12
-                                    color: selectedItem && selectedItem.nodeId === nodeId ? Qt.darker(accentSoft, 1.03) : panel
-                                    border.width: 1
-                                    border.color: selectedItem && selectedItem.nodeId === nodeId ? accent : border
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        onClicked: {
-                                            for (var i = 0; i < canvasItemsLayer.children.length; ++i) {
-                                                var child = canvasItemsLayer.children[i]
-                                                if (child.nodeId === nodeId) {
-                                                    designerWindow.selectedItem = child
-                                                    designerWindow.statusMessage = "Selected " + child.nodeLabel
-                                                    break
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    Column {
-                                        anchors.fill: parent
-                                        anchors.margins: 10
-                                        spacing: 4
-
-                                        Text {
-                                            text: title
-                                            color: ink
-                                            font.pixelSize: 14
-                                            font.bold: true
-                                            font.family: headingFont
-                                        }
-
-                                        Text {
-                                            text: kind + "  |  " + xPos + ", " + yPos
-                                            color: mutedInk
-                                            font.pixelSize: 12
-                                            font.family: bodyFont
-                                        }
-                                    }
+                                Column {
+                                    anchors.fill: parent
+                                    anchors.margins: 12
+                                    spacing: 6
+                                    Text { text: "Bindings"; color: ink; font.pixelSize: 12; font.bold: true; font.family: headingFont }
+                                    Text { text: "The runtime binding engine is already active. The next phase will attach property-to-tag editors here."; color: mutedInk; wrapMode: Text.WordWrap; width: parent.width; font.pixelSize: 11; font.family: bodyFont }
                                 }
                             }
 
-                            Label {
-                                visible: layerModel.count === 0
-                                text: "No objects on this page yet."
-                                color: mutedInk
-                                font.family: bodyFont
+                            Rectangle {
+                                Layout.fillWidth: true
+                                radius: 10
+                                color: panel
+                                border.width: 1
+                                border.color: border
+                                implicitHeight: 78
+
+                                Column {
+                                    anchors.fill: parent
+                                    anchors.margins: 12
+                                    spacing: 6
+                                    Text { text: "Actions"; color: ink; font.pixelSize: 12; font.bold: true; font.family: headingFont }
+                                    Text { text: "Runtime actions remain compatible. This stage only reorganizes the inspector so later editors have a stable place."; color: mutedInk; wrapMode: Text.WordWrap; width: parent.width; font.pixelSize: 11; font.family: bodyFont }
+                                }
                             }
                         }
                     }
