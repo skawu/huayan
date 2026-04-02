@@ -7,9 +7,10 @@
 #include <QCoreApplication>
 #include <QDebug>
 
-// 包含共享组件（使用相对路径）
 #include "core/services/itagservice.h"
 #include "core/services/mocktagservice.h"
+#include "core/services/statictagservice.h"
+#include "core/services/tagservicefactory.h"
 #include "core/project/projectfilereader.h"
 #include "core/widgets/widgetfactory.h"
 
@@ -39,19 +40,39 @@ int main(int argc, char *argv[])
         QStringLiteral("Load a Huayan project JSON file."),
         QStringLiteral("file")
     ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("tag-backend"),
+        QStringLiteral("Tag backend to use: mock or static."),
+        QStringLiteral("backend"),
+        QStringLiteral("mock")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("tag-file"),
+        QStringLiteral("JSON tag definition file for the static backend."),
+        QStringLiteral("file")
+    ));
     parser.process(app);
     
     // 创建QML引擎
     QQmlApplicationEngine engine;
     WidgetFactory widgetFactory(&app);
-    
-    // 创建标签管理器实例
-    ITagService *tagService = new MockTagService(&app);
-    
-    // 注册C++类型到QML
+
+    QString tagServiceError;
+    ITagService *tagService = TagServiceFactory::create(
+        parser.value(QStringLiteral("tag-backend")),
+        parser.value(QStringLiteral("tag-file")),
+        &app,
+        &tagServiceError
+    );
+    if (!tagService) {
+        qWarning() << "Failed to create requested tag backend:" << tagServiceError;
+        qWarning() << "Falling back to mock tag backend.";
+        tagService = new MockTagService(&app);
+    }
+
     qmlRegisterType<MockTagService>("Huayan.SCADA", 1, 0, "MockTagService");
-    
-    // 将标签管理器暴露给QML
+    qmlRegisterType<StaticTagService>("Huayan.SCADA", 1, 0, "StaticTagService");
+
     engine.rootContext()->setContextProperty("tagManager", tagService);
     engine.rootContext()->setContextProperty("widgetFactory", &widgetFactory);
 

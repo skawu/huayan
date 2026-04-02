@@ -1,0 +1,242 @@
+#include "statictagservice.h"
+
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+
+StaticTagService::StaticTagService(QObject *parent)
+    : ITagService(parent)
+{
+}
+
+StaticTagService::~StaticTagService() = default;
+
+bool StaticTagService::registerTag(const QString &name, const QString &dataType)
+{
+    if (name.isEmpty() || m_tags.contains(name)) {
+        return false;
+    }
+
+    TagInfo info;
+    info.name = name;
+    info.dataType = dataType;
+    info.value = defaultValueForType(dataType);
+    info.lastUpdate = QDateTime::currentDateTimeUtc();
+    info.isValid = true;
+    info.description = QString("Static tag: %1").arg(name);
+
+    m_tags.insert(name, info);
+    emit tagAdded(name);
+    emit tagValueChanged(name, info.value);
+    return true;
+}
+
+bool StaticTagService::updateTagValue(const QString &name, const QVariant &value)
+{
+    auto it = m_tags.find(name);
+    if (it == m_tags.end()) {
+        return false;
+    }
+
+    it->value = value;
+    it->lastUpdate = QDateTime::currentDateTimeUtc();
+    emit tagValueChanged(name, value);
+    return true;
+}
+
+QVariant StaticTagService::getTagValue(const QString &name) const
+{
+    return m_tags.contains(name) ? m_tags.value(name).value : QVariant();
+}
+
+QVariantMap StaticTagService::getTagInfo(const QString &name) const
+{
+    QVariantMap info;
+    const auto it = m_tags.constFind(name);
+    if (it == m_tags.constEnd()) {
+        return info;
+    }
+
+    info["name"] = it->name;
+    info["value"] = it->value;
+    info["dataType"] = it->dataType;
+    info["lastUpdate"] = it->lastUpdate;
+    info["isValid"] = it->isValid;
+    info["description"] = it->description;
+    return info;
+}
+
+bool StaticTagService::hasTag(const QString &name) const
+{
+    return m_tags.contains(name);
+}
+
+QStringList StaticTagService::getAllTags() const
+{
+    return QStringList(m_tags.keys());
+}
+
+bool StaticTagService::loadFromFile(const QString &filePath, QString *errorMessage)
+{
+    QFile file(filePath);
+    if (!file.exists()) {
+        if (errorMessage) {
+            *errorMessage = QString("Tag source file does not exist: %1").arg(filePath);
+        }
+        return false;
+    }
+
+    if (!file.open(QIODevice::ReadOnly)) {
+        if (errorMessage) {
+            *errorMessage = QString("Failed to open tag source file: %1").arg(file.errorString());
+        }
+        return false;
+    }
+
+    QJsonParseError parseError;
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll(), &parseError);
+    if (parseError.error != QJsonParseError::NoError) {
+        if (errorMessage) {
+            *errorMessage = QString("Failed to parse tag source JSON: %1").arg(parseError.errorString());
+        }
+        return false;
+    }
+
+    QJsonArray tagArray;
+    if (document.isArray()) {
+        tagArray = document.array();
+    } else if (document.isObject()) {
+        const QJsonObject rootObject = document.object();
+        if (!rootObject.value("tags").isArray()) {
+            if (errorMessage) {
+                *errorMessage = QStringLiteral("Tag source JSON must contain a 'tags' array.");
+            }
+            return false;
+        }
+        tagArray = rootObject.value("tags").toArray();
+    } else {
+        if (errorMessage) {
+            *errorMessage = QStringLiteral("Tag source JSON must be an object or array.");
+        }
+        return false;
+    }
+
+    QList<TagInfo> parsedTags;
+    parsedTags.reserve(tagArray.size());
+
+    for (qsizetype index = 0; index < tagArray.size(); ++index) {
+        const QJsonValue tagValue = tagArray.at(index);
+        if (!tagValue.isObject()) {
+            if (errorMessage) {
+                *errorMessage = QString("Tag entry at index %1 is not an object.").arg(index);
+            }
+            return false;
+        }
+
+        const QJsonObject tagObject = tagValue.toObject();
+        const QString name = tagObject.value("name").toString().trimmed();
+        if (name.isEmpty()) {
+            if (errorMessage) {
+                *errorMessage = QString("Tag entry at index %1 is missing a valid name.").arg(index);
+            }
+            return false;
+        }
+
+        TagInfo info;
+        info.name = name;
+        info.dataType = tagObject.value("dataType").toString("double");
+        info.description = tagObject.value("description").toString();
+        info.isValid = tagObject.contains("isValid") ? tagObject.value("isValid").toBool(true) : true;
+        info.lastUpdate = QDateTime::currentDateTimeUtc();
+        info.value = tagObject.contains("value")
+            ? convertValue(info.dataType, tagObject.value("value"))
+            : defaultValueForType(info.dataType);
+        parsedTags.append(info);
+    }
+
+    if (!replaceTags(parsedTags)) {
+        if (errorMessage) {
+            *errorMessage = QStringLiteral("Tag source JSON contains duplicate tag names.");
+        }
+        return false;
+    }
+
+    m_sourcePath = filePath;
+    return true;
+}
+
+bool StaticTagService::reload()
+{
+    if (m_sourcePath.isEmpty()) {
+        return false;
+    }
+
+    QString errorMessage;
+    return loadFromFile(m_sourcePath, &errorMessage);
+}
+
+QString StaticTagService::sourcePath() const
+{
+    return m_sourcePath;
+}
+
+QVariant StaticTagService::convertValue(const QString &dataType, const QJsonValue &value) const
+{
+    if (dataType == "int") {
+        return value.toInt();
+    }
+    if (dataType == "bool") {
+        return value.toBool();
+    }
+    if (dataType == "string") {
+        return value.toString();
+    }
+    if (dataType == "double" || dataType == "float" || dataType == "number") {
+        return value.toDouble();
+    }
+    return value.toVariant();
+}
+
+QVariant StaticTagService::defaultValueForType(const QString &dataType) const
+{
+    if (dataType == "int") {
+        return 0;
+    }
+    if (dataType == "bool") {
+        return false;
+    }
+    if (dataType == "string") {
+        return QString();
+    }
+    return 0.0;
+}
+
+bool StaticTagService::replaceTags(const QList<TagInfo> &tags)
+{
+    QMap<QString, TagInfo> replacement;
+    for (const TagInfo &tag : tags) {
+        if (replacement.contains(tag.name)) {
+            return false;
+        }
+        replacement.insert(tag.name, tag);
+    }
+
+    const QStringList oldNames = m_tags.keys();
+    const QStringList newNames = replacement.keys();
+
+    for (const QString &oldName : oldNames) {
+        if (!replacement.contains(oldName)) {
+            emit tagRemoved(oldName);
+        }
+    }
+
+    m_tags = replacement;
+
+    for (const QString &name : newNames) {
+        emit tagAdded(name);
+        emit tagValueChanged(name, m_tags.value(name).value);
+    }
+
+    return true;
+}

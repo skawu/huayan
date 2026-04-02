@@ -1,0 +1,47 @@
+#ifndef HUAYAN_CORE_SERVICES_STATICTAGSERVICE_H
+#define HUAYAN_CORE_SERVICES_STATICTAGSERVICE_H
+
+#include "itagservice.h"
+
+#include <QDateTime>
+#include <QJsonValue>
+#include <QMap>
+
+class StaticTagService : public ITagService
+{
+    Q_OBJECT
+
+public:
+    struct TagInfo {
+        QString name;
+        QVariant value;
+        QString dataType;
+        QDateTime lastUpdate;
+        bool isValid;
+        QString description;
+    };
+
+    explicit StaticTagService(QObject *parent = nullptr);
+    ~StaticTagService() override;
+
+    bool registerTag(const QString &name, const QString &dataType = "double") override;
+    bool updateTagValue(const QString &name, const QVariant &value) override;
+    QVariant getTagValue(const QString &name) const override;
+    QVariantMap getTagInfo(const QString &name) const override;
+    bool hasTag(const QString &name) const override;
+    QStringList getAllTags() const override;
+
+    bool loadFromFile(const QString &filePath, QString *errorMessage = nullptr);
+    Q_INVOKABLE bool reload();
+    Q_INVOKABLE QString sourcePath() const;
+
+private:
+    QVariant convertValue(const QString &dataType, const QJsonValue &value) const;
+    QVariant defaultValueForType(const QString &dataType) const;
+    bool replaceTags(const QList<TagInfo> &tags);
+
+    QMap<QString, TagInfo> m_tags;
+    QString m_sourcePath;
+};
+
+#endif // HUAYAN_CORE_SERVICES_STATICTAGSERVICE_H

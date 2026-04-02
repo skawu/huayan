@@ -22,6 +22,8 @@ This repository keeps only documentation that matches the current Designer/Runti
   - `docs/architecture/build-and-resource-layout.md`
 - Core services:
   - `docs/architecture/core-services.md`
+- Tag service backends:
+  - `docs/architecture/tag-service-backends.md`
 - Project loading:
   - `docs/architecture/project-loading.md`
 - Widget meta and factory:
@@ -43,6 +45,8 @@ This repository keeps only documentation that matches the current Designer/Runti
 - Page schema:
   - `docs/schema/page-schema.md`
   - `schemas/page.schema.json`
+- Tag service config schema:
+  - `schemas/tag-service-config.schema.json`
 
 ## Task Guardrails
 
