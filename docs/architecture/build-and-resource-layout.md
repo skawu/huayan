@@ -110,15 +110,28 @@ The following files are treated as legacy, not active entry points for the curre
 4. `build.sh` 不再分别对各子目录独立配置 CMake。
 5. `resources.qrc` 不再继续注册多套互相竞争的 Designer / Runtime 入口 QML。
 
-## Remaining Gaps
+## Historical Note
 
-- Legacy `src/` and top-level `qml/` content still exists and should be treated as migration leftovers until later PRs retire or absorb them.
-- `resources.qrc` is authoritative only for the currently active Designer and Runtime apps; the older monolithic assets are still present in the repo.
-- This PR does not introduce project models, widget metadata, property system, or runtime project loading.
+This document captures the PR-02 build/resource cleanup step.
 
-## 剩余缺口
+Items that were still marked as follow-up work in PR-02 have since been further reduced by later cleanup:
 
-- 遗留的 `src/` 和顶层 `qml/` 内容仍存在，后续 PR 需要继续判断保留、迁移或退休。
-- `resources.qrc` 现在只对当前有效的 Designer / Runtime 应用具有权威性，旧单体资产仍留在仓库中。
-- 本 PR 没有引入工程模型、组件元数据、属性系统或 runtime 工程加载。
+- retired legacy entry files
+- retired `qml.qrc`
+- retired large parts of the old monolith and disconnected shared subsystems
+- removed the legacy `TagManager` implementation from the active build and then from the repository
 
+The active build/resource view described above remains valid, but references to "later PRs" should be read as already completed cleanup work.
+
+## 历史说明
+
+本文档记录的是 PR-02 对构建与资源路径的第一次收口。
+
+当时仍标记为“后续 PR 再处理”的内容，在后续清理中已经进一步收口，包括：
+
+- 退休旧入口文件
+- 退休 `qml.qrc`
+- 退休旧单体与脱链 shared 子系统的大部分内容
+- 先从活动构建链中摘除、再从仓库中删除旧 `TagManager` 实现
+
+因此，上文关于活动构建/资源路径的描述仍然有效，但文中提到的“后续 PR”应理解为已经完成的历史整改。

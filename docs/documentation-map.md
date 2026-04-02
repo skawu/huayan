@@ -16,7 +16,7 @@ This repository keeps only documentation that matches the current Designer/Runti
 
 ## Architecture
 
-- Current-state audit:
+- Current-state audit snapshot:
   - `docs/architecture/current-state-audit.md`
 - Build and resource layout:
   - `docs/architecture/build-and-resource-layout.md`
