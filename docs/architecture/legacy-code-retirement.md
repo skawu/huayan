@@ -1,0 +1,43 @@
+# Legacy Code Retirement
+
+This cleanup phase removes repository content that no longer belongs to the active Designer/Runtime architecture.
+
+本轮清理移除了已经不再属于当前 Designer/Runtime 活动架构的仓库内容。
+
+## Removed In This Phase
+
+- Legacy monolith sources under `src/core/`
+- Legacy 3D helpers under `src/3d/`
+- Legacy editor-only shell code:
+  - `shared/components/editor.qml`
+  - `shared/components/main.qml`
+  - `shared/models/editor/core/`
+- Stale C++ example scaffolding tied to the retired monolith
+- Stale unit/integration test scaffolding tied to the retired monolith
+
+## 本轮移除内容
+
+- `src/core/` 下的旧单体源码
+- `src/3d/` 下的旧 3D 辅助代码
+- 旧的 editor 壳层代码：
+  - `shared/components/editor.qml`
+  - `shared/components/main.qml`
+  - `shared/models/editor/core/`
+- 仍依赖旧单体实现的 C++ 示例脚手架
+- 仍依赖旧单体实现的单元/集成测试脚手架
+
+## Retained
+
+- Active Designer/Runtime build path
+- Shared project/services/widgets core
+- Retained QML widget plugins
+- Retained QML tests under `tests/qml/`
+- Example assets that do not force the retired monolith back into the build path
+
+## 保留内容
+
+- 当前活动的 Designer/Runtime 构建链
+- `shared/core` 下的工程/服务/控件核心
+- 保留的 QML 控件插件
+- `tests/qml/` 下保留的 QML 测试
+- 不再强制旧单体回流到构建链的示例资产
