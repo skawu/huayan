@@ -1,0 +1,32 @@
+PR-A Designer QML Validation Record
+
+Success time:
+2026-04-02 17:07:28 +08:00
+
+Final successful command:
+
+$env:QT_QUICK_CONTROLS_STYLE='Basic'
+& 'C:\Qt\6.8.3\mingw_64\bin\qml.exe' 'f:\workspace\scada\huayan\src\designer_shell.qml'
+
+Validation method:
+
+1. Start the QML process with the command above.
+2. Observe that the Designer window is created and remains running.
+3. Redirect stdout and stderr to files during the validation run.
+4. Confirm that both stdout and stderr remain empty.
+5. Capture the running UI window and crop the required review screenshots.
+
+stdout result:
+
+<empty>
+
+stderr result:
+
+<empty>
+
+Conclusion:
+
+- The final successful validation run produced empty stdout.
+- The final successful validation run produced empty stderr.
+- The Designer shell loaded successfully in qml.exe.
+- The running window was visually inspected and captured for review.
