@@ -4,7 +4,7 @@
 
 ### 1. PR-A 原目标
 
-PR-A 的原目标是 Designer 纯 UI 架构重构，也就是把 [`src/designer_shell.qml`](/f:/workspace/scada/huayan/src/designer_shell.qml) 从偏产品展示的工业大屏外壳，重构成更接近 IDE 的六区工作台：
+PR-A 的原目标是 Designer 纯 UI 架构重构，也就是把 [`src/designer_shell.qml`](../../../src/designer_shell.qml) 从偏产品展示的工业大屏外壳，重构成更接近 IDE 的六区工作台：
 
 - 顶栏收缩
 - 左侧 `Activity Bar + Sidebar`
@@ -66,7 +66,7 @@ PR-A 的原目标是 Designer 纯 UI 架构重构，也就是把 [`src/designer_
 
 ### 1. Original Goal of PR-A
 
-The original goal of PR-A was a pure Designer UI architecture refactor: convert [`src/designer_shell.qml`](/f:/workspace/scada/huayan/src/designer_shell.qml) from a product-style industrial dashboard shell into a six-zone IDE-like workspace.
+The original goal of PR-A was a pure Designer UI architecture refactor: convert [`src/designer_shell.qml`](../../../src/designer_shell.qml) from a product-style industrial dashboard shell into a six-zone IDE-like workspace.
 
 ### 2. What Was Actually Changed
 

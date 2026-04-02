@@ -4,7 +4,7 @@
 
 ### 验证目标
 
-- 验证 [`src/designer_shell.qml`](/f:/workspace/scada/huayan/src/designer_shell.qml) 能被本机 Qt 6.8.3 QML 工具直接加载。
+- 验证 [`src/designer_shell.qml`](../../../src/designer_shell.qml) 能被本机 Qt 6.8.3 QML 工具直接加载。
 - 验证 PR-A 的六区 IDE 壳层可以实际显示，而不是只停留在静态代码改动。
 - 验证 standalone 回退桩只服务于 `qml.exe` 校验，不改变正常 C++ 注入运行路径。
 
@@ -52,14 +52,14 @@ $env:QT_QUICK_CONTROLS_STYLE='Basic'
 
 - `designer_shell.qml` 可以被 `qml.exe` 直接加载。
 - 最终验证命令运行后，窗口进入运行状态，`stdout` 和 `stderr` 均为空。
-- 相关错误修复记录见 [`designer-error-fixes.md`](/f:/workspace/scada/huayan/docs/validation/pr-a/designer-error-fixes.md)。
+- 相关错误修复记录见 [`designer-error-fixes.md`](designer-error-fixes.md)。
 - 本次实际运行截图已提交到当前目录。
 
 ## English
 
 ### Validation Target
 
-- Verify that [`src/designer_shell.qml`](/f:/workspace/scada/huayan/src/designer_shell.qml) can be loaded directly by the local Qt 6.8.3 QML tool.
+- Verify that [`src/designer_shell.qml`](../../../src/designer_shell.qml) can be loaded directly by the local Qt 6.8.3 QML tool.
 - Verify that the PR-A six-zone IDE shell is actually runnable and visible, not just statically edited.
 - Verify that the standalone fallback shims exist only for `qml.exe` validation and do not alter the normal C++-injected runtime path.
 
@@ -107,5 +107,5 @@ Using `QT_QUICK_CONTROLS_STYLE=Basic` keeps the validation focused on actual she
 
 - `designer_shell.qml` loads directly through `qml.exe`.
 - The final validation run entered the running state with empty `stdout` and `stderr`.
-- Detailed fixes are documented in [`designer-error-fixes.md`](/f:/workspace/scada/huayan/docs/validation/pr-a/designer-error-fixes.md).
+- Detailed fixes are documented in [`designer-error-fixes.md`](designer-error-fixes.md).
 - The four validation screenshots are committed in this directory.

@@ -4,7 +4,7 @@
 
 ### 1. 语法错误
 
-- 位置：[`src/designer_shell.qml:82`](/f:/workspace/scada/huayan/src/designer_shell.qml#L82)
+- 位置：[`src/designer_shell.qml:82`](../../../src/designer_shell.qml)
 - 报错：`Expected token ','`
 - 原因：`themeAlert` 的三元表达式缺少中间条件分支。
 - 修复：
@@ -15,7 +15,7 @@ readonly property color themeAlert: themeIndex === 1 ? "#ff8c42" : themeIndex ==
 
 ### 2. `index` 运行时错误
 
-- 位置：[`src/designer_shell.qml:1698`](/f:/workspace/scada/huayan/src/designer_shell.qml#L1698) 附近的 Inspector `Repeater` delegate
+- 位置：[`src/designer_shell.qml:1698`](../../../src/designer_shell.qml) 附近的 Inspector `Repeater` delegate
 - 报错：`ReferenceError: index is not defined`
 - 原因：delegate 内使用了 `index`，但没有显式声明。
 - 修复：
@@ -29,8 +29,8 @@ required property int index
 ### 3. standalone context property 缺失
 
 - 位置：
-  - [`src/designer_shell.qml:38`](/f:/workspace/scada/huayan/src/designer_shell.qml#L38)
-  - [`src/designer_shell.qml:55`](/f:/workspace/scada/huayan/src/designer_shell.qml#L55)
+  - [`src/designer_shell.qml:38`](../../../src/designer_shell.qml)
+  - [`src/designer_shell.qml:55`](../../../src/designer_shell.qml)
 - 问题：直接使用 `qml.exe` 运行时，没有 C++ 侧注入的 `widgetFactory` 与 `projectDocumentController` 上下文属性。
 - 修复：增加最小回退桩：
   - `widgetFactoryRef`
@@ -60,7 +60,7 @@ readonly property var projectDocumentControllerRef: (typeof projectDocumentContr
 
 ### 1. Syntax Error
 
-- Location: [`src/designer_shell.qml:82`](/f:/workspace/scada/huayan/src/designer_shell.qml#L82)
+- Location: [`src/designer_shell.qml:82`](../../../src/designer_shell.qml)
 - Error: `Expected token ','`
 - Cause: the `themeAlert` ternary expression was missing its middle conditional branch.
 - Fix:
@@ -71,7 +71,7 @@ readonly property color themeAlert: themeIndex === 1 ? "#ff8c42" : themeIndex ==
 
 ### 2. `index` Runtime Error
 
-- Location: the Inspector `Repeater` delegate around [`src/designer_shell.qml:1698`](/f:/workspace/scada/huayan/src/designer_shell.qml#L1698)
+- Location: the Inspector `Repeater` delegate around [`src/designer_shell.qml:1698`](../../../src/designer_shell.qml)
 - Error: `ReferenceError: index is not defined`
 - Cause: the delegate used `index` without declaring it.
 - Fix:
@@ -85,8 +85,8 @@ This only makes the delegate contract explicit for an index value already suppli
 ### 3. Missing Standalone Context Properties
 
 - Location:
-  - [`src/designer_shell.qml:38`](/f:/workspace/scada/huayan/src/designer_shell.qml#L38)
-  - [`src/designer_shell.qml:55`](/f:/workspace/scada/huayan/src/designer_shell.qml#L55)
+  - [`src/designer_shell.qml:38`](../../../src/designer_shell.qml)
+  - [`src/designer_shell.qml:55`](../../../src/designer_shell.qml)
 - Issue: when the file is run directly by `qml.exe`, the C++-injected `widgetFactory` and `projectDocumentController` context properties are not present.
 - Fix: add minimal fallback shims:
   - `widgetFactoryRef`
