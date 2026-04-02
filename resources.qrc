@@ -1,9 +1,10 @@
 <RCC>
     <qresource prefix="/">
-        <file>src/designer_main.qml</file>
-        <file>src/runtime_main.qml</file>
-        <file>designer/main.qml</file>
+        <file>src/designer_shell.qml</file>
+        <file>runtime/runtime_shell.qml</file>
+        <file>runtime/RuntimeProjectScene.qml</file>
         <file>designer/InfoDialog.qml</file>
+        <file>shared/resources/icons/huayan_app_logo.svg</file>
         <file>shared/components/TemperatureDisplay.qml</file>
         <file>shared/components/PressureGauge.qml</file>
         <file>shared/components/MotorStatus.qml</file>

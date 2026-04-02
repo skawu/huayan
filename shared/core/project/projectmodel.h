@@ -1,0 +1,30 @@
+#ifndef HUAYAN_CORE_PROJECT_PROJECTMODEL_H
+#define HUAYAN_CORE_PROJECT_PROJECTMODEL_H
+
+#include "pagemodel.h"
+
+#include <QJsonObject>
+#include <QList>
+#include <QString>
+#include <QSize>
+#include <QVariantMap>
+
+class ProjectModel
+{
+public:
+    QString schemaVersion = "1.0.0";
+    QString projectId;
+    QString name;
+    QString entryPageId;
+    QSize designResolution;
+    QList<PageModel> pages;
+    QVariantMap theme;
+
+    QJsonObject toJson() const;
+    QVariantMap toVariantMap() const;
+
+    static ProjectModel fromJson(const QJsonObject &json);
+    static ProjectModel fromVariantMap(const QVariantMap &map);
+};
+
+#endif // HUAYAN_CORE_PROJECT_PROJECTMODEL_H

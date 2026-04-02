@@ -1,0 +1,20 @@
+#ifndef HUAYAN_CORE_WIDGETS_WIDGETFACTORY_H
+#define HUAYAN_CORE_WIDGETS_WIDGETFACTORY_H
+
+#include <QObject>
+#include <QVariantList>
+#include <QVariantMap>
+
+class WidgetFactory : public QObject
+{
+    Q_OBJECT
+
+public:
+    explicit WidgetFactory(QObject *parent = nullptr);
+
+    Q_INVOKABLE QVariantList availableWidgets() const;
+    Q_INVOKABLE QVariantMap widgetMeta(const QString &type) const;
+    Q_INVOKABLE QVariantMap createWidget(const QString &type, double x = 0.0, double y = 0.0) const;
+};
+
+#endif // HUAYAN_CORE_WIDGETS_WIDGETFACTORY_H

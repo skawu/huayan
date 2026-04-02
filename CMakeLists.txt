@@ -17,8 +17,6 @@ set(CMAKE_AUTOUIC ON)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
 # 包含目录
-include_directories(${CMAKE_CURRENT_SOURCE_DIR}/shared)
-
 # 添加子目录
 add_subdirectory(shared)
 add_subdirectory(designer)

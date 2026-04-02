@@ -1,13 +1,17 @@
 #include <QGuiApplication>
+#include <QCommandLineOption>
+#include <QCommandLineParser>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QIcon>
-#include <QDir>
+#include <QCoreApplication>
 #include <QDebug>
-#include <QDateTime>
 
 // 包含共享组件（使用相对路径）
-#include "../shared/models/core/tagmanager.h"
+#include "core/services/itagservice.h"
+#include "core/services/mocktagservice.h"
+#include "core/project/projectfilereader.h"
+#include "core/widgets/widgetfactory.h"
 
 /**
  * @file main.cpp
@@ -25,26 +29,56 @@ int main(int argc, char *argv[])
     app.setApplicationName("SCADA Runtime");
     app.setApplicationVersion("1.0.0");
     app.setOrganizationName("Huayan Tech");
+
+    QCommandLineParser parser;
+    parser.setApplicationDescription(QStringLiteral("Huayan SCADA Runtime"));
+    parser.addHelpOption();
+    parser.addVersionOption();
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("project"),
+        QStringLiteral("Load a Huayan project JSON file."),
+        QStringLiteral("file")
+    ));
+    parser.process(app);
     
     // 创建QML引擎
     QQmlApplicationEngine engine;
+    WidgetFactory widgetFactory(&app);
     
     // 创建标签管理器实例
-    TagManager *tagManager = new TagManager(&app);
+    ITagService *tagService = new MockTagService(&app);
     
     // 注册C++类型到QML
-    qmlRegisterType<TagManager>("Huayan.SCADA", 1, 0, "TagManager");
+    qmlRegisterType<MockTagService>("Huayan.SCADA", 1, 0, "MockTagService");
     
     // 将标签管理器暴露给QML
-    engine.rootContext()->setContextProperty("tagManager", tagManager);
+    engine.rootContext()->setContextProperty("tagManager", tagService);
+    engine.rootContext()->setContextProperty("widgetFactory", &widgetFactory);
+
+    QVariantMap projectDocument;
+    if (parser.isSet(QStringLiteral("project"))) {
+        ProjectModel project;
+        QString errorMessage;
+        const QString projectPath = parser.value(QStringLiteral("project"));
+        if (ProjectFileReader::readProject(projectPath, &project, &errorMessage)) {
+            projectDocument = project.toVariantMap();
+            qInfo() << "Loaded runtime project from" << projectPath
+                    << "with" << project.pages.size() << "page(s)";
+        } else {
+            qWarning() << "Failed to load runtime project from" << projectPath << ":" << errorMessage;
+        }
+    }
+    engine.rootContext()->setContextProperty("projectDocument", projectDocument);
     
     // 设置QML导入路径
-    engine.addImportPath("qrc:/");
-    engine.addImportPath(":/");
+    engine.addImportPath(QStringLiteral("qrc:/"));
+    engine.addImportPath(QStringLiteral(":/"));
     
     // 添加当前目录到导入路径
-    QDir currentDir(QDir::currentPath());
-    engine.addImportPath(currentDir.absolutePath());
+    const QString appDir = QCoreApplication::applicationDirPath();
+    engine.addImportPath(appDir);
+    engine.addImportPath(appDir + QStringLiteral("/qml"));
+    engine.addImportPath(appDir + QStringLiteral("/qml/plugins"));
 
     // 连接引擎错误信号
     QObject::connect(&engine, &QQmlApplicationEngine::warnings, [](const QList<QQmlError> &warnings) {
@@ -54,7 +88,7 @@ int main(int argc, char *argv[])
     });
 
     // 加载主QML文件
-    const QUrl url(QStringLiteral("qrc:/main.qml"));
+    const QUrl url(QStringLiteral("qrc:/runtime/runtime_shell.qml"));
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreated,
                      &app, [url](QObject *obj, const QUrl &objUrl) {
         if (!obj && url == objUrl)
@@ -68,6 +102,6 @@ int main(int argc, char *argv[])
         return -1;
     }
     
-    qDebug() << "SCADA Runtime started successfully";
+    qInfo() << "SCADA Runtime started successfully from" << url;
     return app.exec();
 }

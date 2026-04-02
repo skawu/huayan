@@ -1,0 +1,123 @@
+#include "mocktagservice.h"
+
+#include <QDebug>
+#include <QRandomGenerator>
+
+MockTagService::MockTagService(QObject *parent)
+    : ITagService(parent)
+    , m_simulationTimer(new QTimer(this))
+{
+    m_simulationTimer->setInterval(1000);
+    connect(m_simulationTimer, &QTimer::timeout, this, &MockTagService::simulateDataUpdate);
+    m_simulationTimer->start();
+
+    registerTag("temperature", "double");
+    registerTag("pressure", "double");
+    registerTag("flow_rate", "double");
+    registerTag("motor_status", "string");
+    registerTag("valve_position", "int");
+
+    qDebug() << "MockTagService initialized with" << m_tags.size() << "tags";
+}
+
+MockTagService::~MockTagService()
+{
+    m_simulationTimer->stop();
+}
+
+bool MockTagService::registerTag(const QString &name, const QString &dataType)
+{
+    if (m_tags.contains(name)) {
+        qDebug() << "Tag already exists:" << name;
+        return false;
+    }
+
+    TagInfo info;
+    info.name = name;
+    info.dataType = dataType;
+    info.isValid = true;
+    info.lastUpdate = QDateTime::currentDateTime();
+    info.description = QString("Auto-generated tag: %1").arg(name);
+
+    if (dataType == "double") {
+        info.value = 0.0;
+    } else if (dataType == "int") {
+        info.value = 0;
+    } else if (dataType == "string") {
+        info.value = "";
+    } else if (dataType == "bool") {
+        info.value = false;
+    }
+
+    m_tags.insert(name, info);
+    emit tagAdded(name);
+    qDebug() << "Registered tag:" << name << "type:" << dataType;
+    return true;
+}
+
+bool MockTagService::updateTagValue(const QString &name, const QVariant &value)
+{
+    if (!m_tags.contains(name)) {
+        qDebug() << "Tag not found:" << name;
+        return false;
+    }
+
+    TagInfo &tagInfo = m_tags[name];
+    tagInfo.value = value;
+    tagInfo.lastUpdate = QDateTime::currentDateTime();
+
+    emit tagValueChanged(name, value);
+    qDebug() << "Updated tag:" << name << "value:" << value;
+    return true;
+}
+
+QVariant MockTagService::getTagValue(const QString &name) const
+{
+    return m_tags.contains(name) ? m_tags.value(name).value : QVariant();
+}
+
+QVariantMap MockTagService::getTagInfo(const QString &name) const
+{
+    QVariantMap info;
+    const auto it = m_tags.constFind(name);
+    if (it == m_tags.constEnd()) {
+        return info;
+    }
+
+    info["name"] = it->name;
+    info["value"] = it->value;
+    info["dataType"] = it->dataType;
+    info["lastUpdate"] = it->lastUpdate;
+    info["isValid"] = it->isValid;
+    info["description"] = it->description;
+    return info;
+}
+
+bool MockTagService::hasTag(const QString &name) const
+{
+    return m_tags.contains(name);
+}
+
+QStringList MockTagService::getAllTags() const
+{
+    return QStringList(m_tags.keys());
+}
+
+void MockTagService::simulateDataUpdate()
+{
+    const double temp = 50.0 + QRandomGenerator::global()->bounded(150.0);
+    updateTagValue("temperature", temp);
+
+    const double pressure = 5.0 + QRandomGenerator::global()->bounded(10.0);
+    updateTagValue("pressure", pressure);
+
+    const double flow = QRandomGenerator::global()->bounded(1000.0);
+    updateTagValue("flow_rate", flow);
+
+    const QStringList statuses = {"运行", "停止", "故障"};
+    const QString status = statuses.at(QRandomGenerator::global()->bounded(statuses.size()));
+    updateTagValue("motor_status", status);
+
+    const int position = QRandomGenerator::global()->bounded(101);
+    updateTagValue("valve_position", position);
+}

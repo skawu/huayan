@@ -227,6 +227,52 @@ build_runtime() {
 }
 
 # 解析命令行参数
+# Top-level build helpers used by the active build flow.
+configure_top_level() {
+    log_info "Configure top-level CMake..."
+
+    mkdir -p "$BUILD_DIR"
+    cd "$BUILD_DIR"
+
+    local cmake_cmd="${QTDIR}/bin/cmake"
+    if [ ! -f "$cmake_cmd" ]; then
+        cmake_cmd="cmake"
+    fi
+
+    "$cmake_cmd" "$PROJECT_ROOT" \
+        -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
+        -DCMAKE_INSTALL_PREFIX="$INSTALL_DIR" \
+        -DCMAKE_PREFIX_PATH="$QTDIR" \
+        ${VERBOSE:+-DCMAKE_VERBOSE_MAKEFILE=ON}
+}
+
+build_target() {
+    local target_name="$1"
+    log_info "Build target: $target_name"
+
+    cd "$BUILD_DIR"
+
+    local cmake_cmd="${QTDIR}/bin/cmake"
+    if [ ! -f "$cmake_cmd" ]; then
+        cmake_cmd="cmake"
+    fi
+
+    "$cmake_cmd" --build . --target "$target_name" ${VERBOSE:+--verbose}
+}
+
+install_targets() {
+    log_info "Install build artifacts..."
+
+    cd "$BUILD_DIR"
+
+    local cmake_cmd="${QTDIR}/bin/cmake"
+    if [ ! -f "$cmake_cmd" ]; then
+        cmake_cmd="cmake"
+    fi
+
+    "$cmake_cmd" --install .
+}
+
 while [[ $# -gt 0 ]]; do
     case $1 in
         --all)
@@ -313,17 +359,21 @@ fi
 mkdir -p "$BUILD_DIR" "$INSTALL_DIR"
 
 # 执行构建
+configure_top_level
+
 if [ "$BUILD_ALL" = true ] || [ "$BUILD_SHARED" = true ]; then
-    build_shared
+    build_target "HuayanShared"
 fi
 
 if [ "$BUILD_ALL" = true ] || [ "$BUILD_DESIGNER" = true ]; then
-    build_designer
+    build_target "SCADADesigner"
 fi
 
 if [ "$BUILD_ALL" = true ] || [ "$BUILD_RUNTIME" = true ]; then
-    build_runtime
+    build_target "SCADARuntime"
 fi
+
+install_targets
 
 # 复制资源文件
 log_info "复制资源文件..."

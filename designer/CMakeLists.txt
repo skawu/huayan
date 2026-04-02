@@ -1,5 +1,6 @@
 # 设计器应用 CMakeLists.txt
 cmake_minimum_required(VERSION 3.16)
+project(HuayanDesigner LANGUAGES CXX)
 
 # 明确指定使用Qt自带的CMake
 if(DEFINED ENV{QTDIR})
@@ -17,17 +18,17 @@ set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 
 # 包含目录
-include_directories(
-    ${CMAKE_CURRENT_SOURCE_DIR}
-    ${CMAKE_CURRENT_SOURCE_DIR}/../shared
-)
-
 # 设计器应用
 qt_add_executable(SCADADesigner
-    src/main.cpp
-    ../shared/models/core/tagmanager.cpp
-    ../shared/models/core/tagmanager.h
+    src/designer_entry.cpp
+    src/projectdocumentcontroller.cpp
+    src/projectdocumentcontroller.h
     ../resources.qrc
+)
+
+target_include_directories(SCADADesigner
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
 set_target_properties(SCADADesigner PROPERTIES
@@ -40,6 +41,7 @@ target_link_libraries(SCADADesigner PRIVATE
     Qt6::Quick
     Qt6::QuickControls2
     Qt6::Network
+    HuayanShared
 )
 
 # 修复安装路径 - 直接安装到bin目录，而不是bin/bin

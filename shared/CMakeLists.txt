@@ -1,8 +1,33 @@
 # 共享库
-add_library(HuayanShared INTERFACE)
+add_library(HuayanShared STATIC
+    core/services/itagservice.cpp
+    core/services/itagservice.h
+    core/services/mocktagservice.cpp
+    core/services/mocktagservice.h
+    core/services/ialarmservice.h
+    core/services/ihistoryservice.h
+    core/services/iauthservice.h
+    core/project/projectmodel.cpp
+    core/project/projectmodel.h
+    core/project/projectfilereader.cpp
+    core/project/projectfilereader.h
+    core/project/pagemodel.cpp
+    core/project/pagemodel.h
+    core/project/widgetinstancemodel.cpp
+    core/project/widgetinstancemodel.h
+    core/widgets/widgetmeta.cpp
+    core/widgets/widgetmeta.h
+    core/widgets/widgetmetaregistry.cpp
+    core/widgets/widgetmetaregistry.h
+    core/widgets/widgetfactory.cpp
+    core/widgets/widgetfactory.h
+    models/core/tagmanager.cpp
+    models/core/tagmanager.h
+)
 
 # 包含目录
-target_include_directories(HuayanShared INTERFACE
+target_include_directories(HuayanShared
+    PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/components
     ${CMAKE_CURRENT_SOURCE_DIR}/models
@@ -11,7 +36,8 @@ target_include_directories(HuayanShared INTERFACE
 )
 
 # 链接Qt库
-target_link_libraries(HuayanShared INTERFACE
+target_link_libraries(HuayanShared
+    PUBLIC
     Qt6::Core
     Qt6::Quick
     Qt6::QuickControls2

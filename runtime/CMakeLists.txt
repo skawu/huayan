@@ -1,5 +1,6 @@
 # 运行时应用 CMakeLists.txt
 cmake_minimum_required(VERSION 3.16)
+project(HuayanRuntime LANGUAGES CXX)
 
 # 明确指定使用Qt自带的CMake
 if(DEFINED ENV{QTDIR})
@@ -22,17 +23,15 @@ set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 
 # 包含目录
-include_directories(
-    ${CMAKE_CURRENT_SOURCE_DIR}
-    ${CMAKE_CURRENT_SOURCE_DIR}/../shared
-)
-
 # 运行时应用
 qt_add_executable(SCADARuntime
     src/main.cpp
-    ../shared/models/core/tagmanager.cpp
-    ../shared/models/core/tagmanager.h
-    main.qml
+    ../resources.qrc
+)
+
+target_include_directories(SCADARuntime
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
 # 设置目标属性
@@ -48,10 +47,11 @@ target_link_libraries(SCADARuntime PRIVATE
     Qt6::Network
     Qt6::Sql
     Qt6::Charts
+    HuayanShared
 )
 
 # 安装规则
 install(TARGETS SCADARuntime
-    RUNTIME DESTINATION bin
+    RUNTIME DESTINATION .
     BUNDLE DESTINATION .
 )
