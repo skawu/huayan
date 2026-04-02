@@ -75,6 +75,12 @@ The following files were retired from the repository because they were no longer
 - `acceptance_test.sh`
 - `refactor.sh`
 - `MIGRATION_GUIDE.md`
+- `docs/developer_guide.md`
+- `docs/api/api_reference.md`
+- `SCADA_使用指南.md`
+- `用户使用手册.md`
+- `二次开发手册.md`
+- `华颜软件设计文档.md`
 
 ## 已退休内容
 
@@ -101,3 +107,9 @@ The following files were retired from the repository because they were no longer
 - `acceptance_test.sh`
 - `refactor.sh`
 - `MIGRATION_GUIDE.md`
+- `docs/developer_guide.md`
+- `docs/api/api_reference.md`
+- `SCADA_使用指南.md`
+- `用户使用手册.md`
+- `二次开发手册.md`
+- `华颜软件设计文档.md`

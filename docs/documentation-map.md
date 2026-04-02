@@ -1,0 +1,64 @@
+# Documentation Map
+
+This repository keeps only documentation that matches the current Designer/Runtime architecture.
+
+本仓库只保留与当前 Designer/Runtime 架构一致的文档。
+
+## Start Here
+
+- Repository overview:
+  - `README.md`
+  - `README_CN.md`
+- Active architecture summary:
+  - `docs/architecture/final-state-summary.md`
+- Legacy retirement summary:
+  - `docs/architecture/legacy-code-retirement.md`
+
+## Architecture
+
+- Current-state audit:
+  - `docs/architecture/current-state-audit.md`
+- Build and resource layout:
+  - `docs/architecture/build-and-resource-layout.md`
+- Core services:
+  - `docs/architecture/core-services.md`
+- Project loading:
+  - `docs/architecture/project-loading.md`
+- Widget meta and factory:
+  - `docs/architecture/widget-meta-and-factory.md`
+- Runtime page assembly:
+  - `docs/architecture/runtime-page-assembly.md`
+- Runtime bindings:
+  - `docs/architecture/runtime-bindings.md`
+- Runtime actions:
+  - `docs/architecture/runtime-actions.md`
+- Designer alignment:
+  - `docs/architecture/designer-project-model-alignment.md`
+
+## Schema
+
+- Project schema:
+  - `docs/schema/project-schema.md`
+  - `schemas/project.schema.json`
+- Page schema:
+  - `docs/schema/page-schema.md`
+  - `schemas/page.schema.json`
+
+## Task Guardrails
+
+- Codex execution guardrails:
+  - `docs/codex_tasks/guardrails.md`
+
+## Retirement Policy
+
+The following document categories were retired because they described deleted modules, unsupported features, or pre-refactor workflows:
+
+- product manuals tied to the old monolith
+- API references for removed `HY*` classes
+- developer guides that referenced retired entrypoints and scripts
+
+以下文档类别已退休，因为它们描述的是已删除模块、未支持能力或重构前工作流：
+
+- 面向旧单体架构的产品手册
+- 已删除 `HY*` 类的 API 参考
+- 仍引用旧入口和旧脚本的开发指南

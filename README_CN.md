@@ -61,6 +61,7 @@ huayan/
 
 ## 文档
 
+- 文档导航：`docs/documentation-map.md`
 - 架构审计：`docs/architecture/current-state-audit.md`
 - 最终架构状态：`docs/architecture/final-state-summary.md`
 - 遗留代码退休说明：`docs/architecture/legacy-code-retirement.md`

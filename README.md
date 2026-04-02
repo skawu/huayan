@@ -61,6 +61,7 @@ In this repository workflow, build and run are performed manually by the user.
 
 ## Documentation
 
+- Documentation map: `docs/documentation-map.md`
 - Architecture audit: `docs/architecture/current-state-audit.md`
 - Final architecture state: `docs/architecture/final-state-summary.md`
 - Legacy retirement summary: `docs/architecture/legacy-code-retirement.md`

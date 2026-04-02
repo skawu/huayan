@@ -25,6 +25,13 @@ This cleanup phase removes repository content that no longer belongs to the acti
 - Retired C++ sample applications:
   - `examples/second_development_scaffold/`
   - `examples/steel_plant_monitoring/`
+- Retired outdated manuals and pre-refactor references:
+  - `docs/developer_guide.md`
+  - `docs/api/api_reference.md`
+  - `SCADA_使用指南.md`
+  - `用户使用手册.md`
+  - `二次开发手册.md`
+  - `华颜软件设计文档.md`
 
 ## 本轮移除内容
 
@@ -47,6 +54,13 @@ This cleanup phase removes repository content that no longer belongs to the acti
 - 已退休的 C++ 示例应用：
   - `examples/second_development_scaffold/`
   - `examples/steel_plant_monitoring/`
+- 已退休的旧手册与重构前参考文档：
+  - `docs/developer_guide.md`
+  - `docs/api/api_reference.md`
+  - `SCADA_使用指南.md`
+  - `用户使用手册.md`
+  - `二次开发手册.md`
+  - `华颜软件设计文档.md`
 
 ## Retained
 
