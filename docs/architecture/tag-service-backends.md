@@ -31,6 +31,7 @@ This document records the current service-backed tag access path.
 - supports manual runtime writes through existing `updateTagValue(...)`
 - provides a deterministic tag set for project loading, binding, and action validation
 - Runtime can also build the static backend directly from `ProjectModel.tags` when `--project` is provided and no explicit tag backend is requested
+- Designer now exposes project-level tags through a structured inspector editor backed by `ProjectModel.tags`
 
 ## 支持的后端
 

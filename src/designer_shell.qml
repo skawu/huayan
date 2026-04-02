@@ -31,8 +31,8 @@ ApplicationWindow {
     property bool leftPanelVisible: true
     property bool rightPanelVisible: true
     property int themeIndex: 0
-    property bool syncingProjectTagsEditor: false
     property var projectTags: []
+    property int selectedProjectTagIndex: -1
     property var pages: [
         {
             "id": "page-1",
@@ -66,7 +66,7 @@ ApplicationWindow {
     readonly property color canvasFrame: themeIndex === 1 ? "#254963" : themeIndex === 2 ? "#345774" : "#234560"
     readonly property string headingFont: "Bahnschrift"
     readonly property string bodyFont: "Segoe UI"
-    readonly property string defaultProjectTagsText: "[]"
+    readonly property var projectTagDataTypes: ["bool", "int", "double", "string"]
 
     ListModel {
         id: libraryModel
@@ -270,39 +270,83 @@ ApplicationWindow {
         return JSON.parse(JSON.stringify(value))
     }
 
-    function projectTagsToText(tags) {
-        try {
-            return JSON.stringify(tags || [], null, 2)
-        } catch (error) {
-            return defaultProjectTagsText
+    function normalizeProjectTag(tagData, fallbackIndex) {
+        var source = tagData || {}
+        var tagName = source.name
+        if (!tagName || tagName.length === 0) {
+            tagName = "tag_" + (fallbackIndex + 1)
+        }
+
+        var dataType = source.dataType || "double"
+        if (projectTagDataTypes.indexOf(dataType) < 0) {
+            dataType = "double"
+        }
+
+        return {
+            name: tagName,
+            dataType: dataType,
+            value: source.value !== undefined ? source.value : 0,
+            description: source.description || "",
+            isValid: source.isValid !== undefined ? !!source.isValid : true
         }
     }
 
-    function parseProjectTagsText() {
-        var text = tagsEditor.text.trim()
-        if (text.length === 0) {
-            return []
+    function normalizedProjectTags(tags) {
+        var normalized = []
+        for (var i = 0; i < (tags || []).length; ++i) {
+            normalized.push(normalizeProjectTag(tags[i], i))
         }
+        return normalized
+    }
 
-        try {
-            var parsed = JSON.parse(text)
-            if (!(parsed instanceof Array)) {
-                messageDialog.text = "Project tags must be a JSON array."
-                messageDialog.open()
-                return null
-            }
-            return parsed
-        } catch (error) {
-            messageDialog.text = "Invalid project tags JSON: " + error
-            messageDialog.open()
-            return null
+    function setProjectTags(tags) {
+        projectTags = normalizedProjectTags(tags)
+        if (projectTags.length === 0) {
+            selectedProjectTagIndex = -1
+        } else if (selectedProjectTagIndex < 0 || selectedProjectTagIndex >= projectTags.length) {
+            selectedProjectTagIndex = 0
         }
     }
 
-    function syncProjectTagsEditor() {
-        syncingProjectTagsEditor = true
-        tagsEditor.text = projectTagsToText(projectTags)
-        syncingProjectTagsEditor = false
+    function addProjectTag() {
+        var nextTags = projectTags.slice()
+        nextTags.push(normalizeProjectTag({}, nextTags.length))
+        projectTags = nextTags
+        selectedProjectTagIndex = nextTags.length - 1
+        projectDirty = true
+        statusMessage = "Added project tag " + projectTags[selectedProjectTagIndex].name
+    }
+
+    function removeSelectedProjectTag() {
+        if (selectedProjectTagIndex < 0 || selectedProjectTagIndex >= projectTags.length) {
+            statusMessage = "No project tag selected"
+            return
+        }
+
+        var removedName = projectTags[selectedProjectTagIndex].name
+        var nextTags = projectTags.slice()
+        nextTags.splice(selectedProjectTagIndex, 1)
+        projectTags = nextTags
+        if (nextTags.length === 0) {
+            selectedProjectTagIndex = -1
+        } else {
+            selectedProjectTagIndex = Math.min(selectedProjectTagIndex, nextTags.length - 1)
+        }
+        projectDirty = true
+        statusMessage = "Removed project tag " + removedName
+    }
+
+    function updateSelectedProjectTag(fieldName, fieldValue) {
+        if (selectedProjectTagIndex < 0 || selectedProjectTagIndex >= projectTags.length) {
+            return
+        }
+
+        var nextTags = projectTags.slice()
+        var nextTag = Object.assign({}, nextTags[selectedProjectTagIndex])
+        nextTag[fieldName] = fieldValue
+        nextTags[selectedProjectTagIndex] = normalizeProjectTag(nextTag, selectedProjectTagIndex)
+        projectTags = nextTags
+        projectDirty = true
     }
 
     function addComponent(kind, label, fill) {
@@ -360,10 +404,10 @@ ApplicationWindow {
         projectDirty = false
         currentPageIndex = 0
         projectTags = []
+        selectedProjectTagIndex = -1
         pages = [makeDefaultPage(0)]
         pageModel.clear()
         pageModel.append({ "pageName": "Page 1" })
-        syncProjectTagsEditor()
         statusMessage = "Started a new project"
     }
 
@@ -568,11 +612,6 @@ ApplicationWindow {
 
     function buildProjectDocument() {
         saveCurrentPageState()
-        var parsedTags = parseProjectTagsText()
-        if (parsedTags === null) {
-            return null
-        }
-        projectTags = parsedTags
         var projectId = slugify(currentProjectName)
         if (projectId.length === 0) {
             projectId = "untitled-project"
@@ -587,7 +626,7 @@ ApplicationWindow {
                 width: 1920,
                 height: 1080
             },
-            tags: projectTags,
+            tags: normalizedProjectTags(projectTags),
             pages: pages,
             theme: {
                 designerTarget: targetComboBox.currentText,
@@ -615,13 +654,7 @@ ApplicationWindow {
             return
         }
 
-        var document = buildProjectDocument()
-        if (!document) {
-            statusMessage = "Save failed"
-            return
-        }
-
-        if (!projectDocumentController.saveProject(filePath, document)) {
+        if (!projectDocumentController.saveProject(filePath, buildProjectDocument())) {
             messageDialog.text = projectDocumentController.lastError
             messageDialog.open()
             statusMessage = "Save failed"
@@ -655,8 +688,7 @@ ApplicationWindow {
         resetProject()
         currentProjectFile = filePath
         currentProjectName = document.name || "Untitled Project"
-        projectTags = document.tags || []
-        syncProjectTagsEditor()
+        setProjectTags(document.tags || [])
 
         if (document.theme && document.theme.designerTarget) {
             var idx = targetComboBox.find(document.theme.designerTarget)
@@ -692,12 +724,7 @@ ApplicationWindow {
     }
 
     function exportProjectSnapshot() {
-        var document = buildProjectDocument()
-        if (!document) {
-            statusMessage = "Project snapshot failed"
-            return
-        }
-        messageDialog.text = JSON.stringify(document, null, 2)
+        messageDialog.text = JSON.stringify(buildProjectDocument(), null, 2)
         messageDialog.open()
         statusMessage = "Project snapshot generated"
     }
@@ -1412,7 +1439,7 @@ ApplicationWindow {
                         color: panelAlt
                         border.width: 1
                         border.color: border
-                        implicitHeight: 270
+                        implicitHeight: 420
 
                         ColumnLayout {
                             anchors.fill: parent
@@ -1428,48 +1455,185 @@ ApplicationWindow {
                             }
 
                             Label {
-                                text: "Edit the project-level tag manifest as JSON."
+                                text: "Manage the project-level tag manifest used by the static backend."
                                 color: mutedInk
                                 wrapMode: Text.WordWrap
                                 font.pixelSize: 12
                                 font.family: bodyFont
                             }
 
+                            RowLayout {
+                                Layout.fillWidth: true
+                                CanvasButton {
+                                    text: "Add Tag"
+                                    Layout.fillWidth: true
+                                    onClicked: addProjectTag()
+                                }
+
+                                CanvasButton {
+                                    text: "Remove Tag"
+                                    Layout.fillWidth: true
+                                    enabled: selectedProjectTagIndex >= 0
+                                    onClicked: removeSelectedProjectTag()
+                                }
+                            }
+
                             Rectangle {
                                 Layout.fillWidth: true
-                                Layout.fillHeight: true
+                                Layout.preferredHeight: 142
                                 radius: 10
                                 color: panel
                                 border.width: 1
                                 border.color: border
 
-                                TextArea {
-                                    id: tagsEditor
+                                ListView {
+                                    id: projectTagListView
                                     anchors.fill: parent
                                     anchors.margins: 8
-                                    color: ink
-                                    selectByMouse: true
-                                    wrapMode: TextEdit.NoWrap
-                                    font.family: "Cascadia Code"
-                                    font.pixelSize: 12
-                                    selectionColor: highlight
-                                    selectedTextColor: "#08111b"
-                                    background: null
-                                    text: defaultProjectTagsText
-                                    onTextChanged: if (!syncingProjectTagsEditor) projectDirty = true
+                                    clip: true
+                                    spacing: 8
+                                    model: projectTags
+
+                                    delegate: Rectangle {
+                                        required property int index
+                                        required property var modelData
+
+                                        width: ListView.view.width
+                                        height: 54
+                                        radius: 10
+                                        color: selectedProjectTagIndex === index ? Qt.darker(accentSoft, 1.03) : panelAlt
+                                        border.width: 1
+                                        border.color: selectedProjectTagIndex === index ? accent : border
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            onClicked: selectedProjectTagIndex = index
+                                        }
+
+                                        Column {
+                                            anchors.fill: parent
+                                            anchors.margins: 10
+                                            spacing: 4
+
+                                            Text {
+                                                text: modelData.name + "  [" + modelData.dataType + "]"
+                                                color: ink
+                                                font.pixelSize: 13
+                                                font.bold: true
+                                                font.family: headingFont
+                                            }
+
+                                            Text {
+                                                text: modelData.description && modelData.description.length > 0 ? modelData.description : "No description"
+                                                color: mutedInk
+                                                font.pixelSize: 12
+                                                font.family: bodyFont
+                                                elide: Text.ElideRight
+                                                width: parent.width
+                                            }
+                                        }
+                                    }
                                 }
                             }
 
-                            CanvasButton {
-                                text: "Format Tags JSON"
+                            Label {
+                                visible: projectTags.length === 0
+                                text: "No project tags yet."
+                                color: mutedInk
+                                font.family: bodyFont
+                            }
+
+                            Label {
+                                text: selectedProjectTagIndex >= 0 ? "Selected Tag" : "Select a tag to edit"
+                                color: ink
+                                font.pixelSize: 13
+                                font.bold: true
+                                font.family: headingFont
+                            }
+
+                            Label { text: "Name"; color: mutedInk; font.family: bodyFont }
+                            TextField {
                                 Layout.fillWidth: true
-                                onClicked: {
-                                    var parsedTags = parseProjectTagsText()
-                                    if (parsedTags !== null) {
-                                        projectTags = parsedTags
-                                        syncProjectTagsEditor()
-                                        projectDirty = true
-                                        statusMessage = "Project tags updated"
+                                enabled: selectedProjectTagIndex >= 0
+                                text: selectedProjectTagIndex >= 0 ? projectTags[selectedProjectTagIndex].name : ""
+                                color: ink
+                                selectedTextColor: "#08111b"
+                                selectionColor: highlight
+                                background: Rectangle {
+                                    radius: 10
+                                    color: panel
+                                    border.width: 1
+                                    border.color: border
+                                }
+                                onEditingFinished: {
+                                    if (selectedProjectTagIndex >= 0) {
+                                        updateSelectedProjectTag("name", text)
+                                    }
+                                }
+                            }
+
+                            Label { text: "Data Type"; color: mutedInk; font.family: bodyFont }
+                            StyledComboBox {
+                                Layout.fillWidth: true
+                                enabled: selectedProjectTagIndex >= 0
+                                model: projectTagDataTypes
+                                currentIndex: selectedProjectTagIndex >= 0 ? Math.max(0, projectTagDataTypes.indexOf(projectTags[selectedProjectTagIndex].dataType)) : 0
+                                onActivated: {
+                                    if (selectedProjectTagIndex >= 0) {
+                                        updateSelectedProjectTag("dataType", currentText)
+                                    }
+                                }
+                            }
+
+                            Label { text: "Value"; color: mutedInk; font.family: bodyFont }
+                            TextField {
+                                Layout.fillWidth: true
+                                enabled: selectedProjectTagIndex >= 0
+                                text: selectedProjectTagIndex >= 0 && projectTags[selectedProjectTagIndex].value !== undefined ? String(projectTags[selectedProjectTagIndex].value) : ""
+                                color: ink
+                                selectedTextColor: "#08111b"
+                                selectionColor: highlight
+                                background: Rectangle {
+                                    radius: 10
+                                    color: panel
+                                    border.width: 1
+                                    border.color: border
+                                }
+                                onEditingFinished: {
+                                    if (selectedProjectTagIndex >= 0) {
+                                        updateSelectedProjectTag("value", text)
+                                    }
+                                }
+                            }
+
+                            Label { text: "Description"; color: mutedInk; font.family: bodyFont }
+                            TextField {
+                                Layout.fillWidth: true
+                                enabled: selectedProjectTagIndex >= 0
+                                text: selectedProjectTagIndex >= 0 ? projectTags[selectedProjectTagIndex].description : ""
+                                color: ink
+                                selectedTextColor: "#08111b"
+                                selectionColor: highlight
+                                background: Rectangle {
+                                    radius: 10
+                                    color: panel
+                                    border.width: 1
+                                    border.color: border
+                                }
+                                onEditingFinished: {
+                                    if (selectedProjectTagIndex >= 0) {
+                                        updateSelectedProjectTag("description", text)
+                                    }
+                                }
+                            }
+
+                            CheckBox {
+                                enabled: selectedProjectTagIndex >= 0
+                                checked: selectedProjectTagIndex >= 0 ? projectTags[selectedProjectTagIndex].isValid : false
+                                text: "Tag is valid"
+                                onToggled: {
+                                    if (selectedProjectTagIndex >= 0) {
+                                        updateSelectedProjectTag("isValid", checked)
                                     }
                                 }
                             }
