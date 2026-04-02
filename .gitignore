@@ -124,3 +124,21 @@ Testing/
 qmllint_*.txt
 qmllint*.txt
 run_log.txt
+
+# Local designer build workdirs
+build-designer-check/
+build-designer-ninja/
+build-designer-staticcheck/
+
+# Local helper scripts
+deploy_windows_qt.bat
+run_designer_windows.bat
+
+# Local designer build workdirs
+build-designer-check/
+build-designer-ninja/
+build-designer-staticcheck/
+
+# Local helper scripts
+deploy_windows_qt.bat
+run_designer_windows.bat
