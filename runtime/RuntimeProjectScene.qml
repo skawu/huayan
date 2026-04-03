@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "components" as Industrial
 
 Item {
     id: sceneRoot
@@ -484,221 +485,143 @@ Item {
             }
 
             Item {
+                id: validationLayout
                 visible: sceneRoot.showingValidationLayout
                 anchors.fill: parent
 
-                Rectangle {
+                readonly property var headerStatuses: [
+                    { title: "Mode", value: "Auto", tone: sceneRoot.themeAccent },
+                    { title: "Status", value: "Stable", tone: sceneRoot.themeSuccess },
+                    { title: "Alarms", value: "02", tone: sceneRoot.themeWarning }
+                ]
+                readonly property var metricCards: [
+                    { x: 36, y: 134, w: 228, h: 126, title: "Feed Rate", value: "1280", unit: "t/h", tone: sceneRoot.themeAccent },
+                    { x: 280, y: 134, w: 228, h: 126, title: "Storage", value: "86.4", unit: "%", tone: sceneRoot.themeSuccess },
+                    { x: 524, y: 134, w: 228, h: 126, title: "Energy", value: "5.8", unit: "MW", tone: sceneRoot.themeWarning },
+                    { x: 768, y: 134, w: 228, h: 126, title: "Dispatch", value: "04", unit: "lines", tone: sceneRoot.themeAccent }
+                ]
+                readonly property var summaryCards: [
+                    { title: "Unit Cluster", value: "12 online", tone: sceneRoot.themeSuccess },
+                    { title: "Safety Chain", value: "Ready", tone: sceneRoot.themeAccent },
+                    { title: "Maintenance", value: "1 pending", tone: sceneRoot.themeWarning }
+                ]
+                readonly property var alarmEvents: [
+                    { line: "18:26  Conveyor 03 speed deviation", tone: sceneRoot.themeWarning },
+                    { line: "18:28  Storage level trend stable", tone: sceneRoot.themeAccent },
+                    { line: "18:31  Utility line inspection pending", tone: sceneRoot.themeDanger },
+                    { line: "18:33  Dispatch route confirmed", tone: sceneRoot.themeSuccess }
+                ]
+                readonly property var summaryStripItems: [
+                    { title: "Operations Log", tone: sceneRoot.themeAccent, description: "Placeholder block for industrial list, report, or bottom strip content." },
+                    { title: "Dispatch Notes", tone: sceneRoot.themeSuccess, description: "Placeholder block for industrial list, report, or bottom strip content." },
+                    { title: "Alarm Summary", tone: sceneRoot.themeWarning, description: "Placeholder block for industrial list, report, or bottom strip content." },
+                    { title: "Production Snapshot", tone: sceneRoot.themeAccent, description: "Placeholder block for industrial list, report, or bottom strip content." }
+                ]
+
+                Industrial.IndustrialPageHeader {
                     x: 32
                     y: 24
                     width: parent.width - 64
                     height: 86
-                    radius: 18
-                    color: sceneRoot.themeSurfaceDeep
-                    border.width: 1
-                    border.color: sceneRoot.themeLine
-
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.top: parent.top
-                        anchors.bottom: parent.bottom
-                        width: 6
-                        radius: 6
-                        color: sceneRoot.themeAccent
-                    }
-
-                    Column {
-                        anchors.left: parent.left
-                        anchors.leftMargin: 24
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 6
-
-                        Text {
-                            text: "CENTRAL CONTROL OVERVIEW"
-                            color: sceneRoot.themeText
-                            font.pixelSize: 28
-                            font.bold: true
-                            font.letterSpacing: 1.6
-                        }
-
-                        Text {
-                            text: "Conveying / storage / safety / utility overview"
-                            color: sceneRoot.themeMuted
-                            font.pixelSize: 13
-                        }
-                    }
-
-                    Row {
-                        anchors.right: parent.right
-                        anchors.rightMargin: 20
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 12
-
-                        Repeater {
-                            model: [
-                                { title: "Mode", value: "Auto", tone: sceneRoot.themeAccent },
-                                { title: "Status", value: "Stable", tone: sceneRoot.themeSuccess },
-                                { title: "Alarms", value: "02", tone: sceneRoot.themeWarning }
-                            ]
-
-                            delegate: Rectangle {
-                                required property var modelData
-                                width: 132
-                                height: 46
-                                radius: 12
-                                color: sceneRoot.themeSurfaceAlt
-                                border.width: 1
-                                border.color: sceneRoot.themeSoftLine
-
-                                Column {
-                                    anchors.fill: parent
-                                    anchors.margins: 8
-                                    spacing: 2
-
-                                    Text { text: modelData.title; color: sceneRoot.themeMuted; font.pixelSize: 10 }
-                                    Text { text: modelData.value; color: modelData.tone; font.pixelSize: 18; font.bold: true }
-                                }
-                            }
-                        }
-                    }
+                    title: "CENTRAL CONTROL OVERVIEW"
+                    subtitle: "Conveying / storage / safety / utility overview"
+                    statusItems: validationLayout.headerStatuses
+                    panelColor: sceneRoot.themeSurfaceDeep
+                    lineColor: sceneRoot.themeLine
+                    accentColor: sceneRoot.themeAccent
+                    textColor: sceneRoot.themeText
+                    mutedTextColor: sceneRoot.themeMuted
+                    statusPanelColor: sceneRoot.themeSurfaceAlt
+                    statusLineColor: sceneRoot.themeSoftLine
                 }
 
                 Repeater {
-                    model: [
-                        { x: 36, y: 134, w: 228, h: 126, title: "Feed Rate", value: "1280", unit: "t/h", tone: sceneRoot.themeAccent },
-                        { x: 280, y: 134, w: 228, h: 126, title: "Storage", value: "86.4", unit: "%", tone: sceneRoot.themeSuccess },
-                        { x: 524, y: 134, w: 228, h: 126, title: "Energy", value: "5.8", unit: "MW", tone: sceneRoot.themeWarning },
-                        { x: 768, y: 134, w: 228, h: 126, title: "Dispatch", value: "04", unit: "lines", tone: sceneRoot.themeAccent }
-                    ]
+                    model: validationLayout.metricCards
 
-                    delegate: Rectangle {
+                    delegate: Industrial.IndustrialMetricCard {
                         required property var modelData
                         x: modelData.x
                         y: modelData.y
                         width: modelData.w
                         height: modelData.h
-                        radius: 18
-                        color: sceneRoot.themeSurface
-                        border.width: 1
-                        border.color: sceneRoot.themeLine
-
-                        Rectangle {
-                            anchors.left: parent.left
-                            anchors.top: parent.top
-                            anchors.bottom: parent.bottom
-                            width: 4
-                            radius: 4
-                            color: modelData.tone
-                        }
-
-                        Column {
-                            anchors.fill: parent
-                            anchors.margins: 16
-                            spacing: 8
-
-                            Text { text: modelData.title; color: sceneRoot.themeMuted; font.pixelSize: 12 }
-                            Text { text: modelData.value; color: sceneRoot.themeText; font.pixelSize: 36; font.bold: true }
-                            Text { text: modelData.unit; color: modelData.tone; font.pixelSize: 13; font.bold: true }
-                        }
+                        title: modelData.title
+                        value: modelData.value
+                        unit: modelData.unit
+                        toneColor: modelData.tone
+                        panelColor: sceneRoot.themeSurface
+                        lineColor: sceneRoot.themeLine
+                        textColor: sceneRoot.themeText
+                        mutedTextColor: sceneRoot.themeMuted
                     }
                 }
 
-                Rectangle {
+                Industrial.IndustrialRegionPanel {
                     x: 36
                     y: 286
                     width: 1388
                     height: 522
-                    radius: 22
-                    color: sceneRoot.themeSurfaceDeep
-                    border.width: 1
-                    border.color: sceneRoot.themeLine
+                    title: "Process Main Region"
+                    subtitle: "Flow area / equipment zone / route placeholders"
+                    panelColor: sceneRoot.themeSurfaceDeep
+                    lineColor: sceneRoot.themeLine
+                    accentColor: sceneRoot.themeAccentSoft
+                    textColor: sceneRoot.themeText
+                    mutedTextColor: sceneRoot.themeMuted
 
-                    Column {
-                        anchors.fill: parent
-                        anchors.margins: 18
-                        spacing: 12
+                    Rectangle {
+                        width: parent.width
+                        height: 420
+                        radius: 18
+                        color: "#0a1824"
+                        border.width: 1
+                        border.color: sceneRoot.themeSoftLine
 
-                        Row {
-                            spacing: 12
+                        Repeater {
+                            model: 6
 
-                            Rectangle {
-                                width: 180
-                                height: 30
-                                radius: 10
-                                color: sceneRoot.themeAccentSoft
+                            delegate: Rectangle {
+                                id: equipmentCell
+                                required property int index
+                                x: 24 + index * 210
+                                y: 54 + (index % 2) * 152
+                                width: 172
+                                height: 98
+                                radius: 16
+                                color: index % 2 === 0 ? "#0f2435" : "#112a3e"
                                 border.width: 1
-                                border.color: sceneRoot.themeLine
+                                border.color: index % 3 === 0 ? sceneRoot.themeAccent : sceneRoot.themeSoftLine
 
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "Process Main Region"
-                                    color: sceneRoot.themeText
-                                    font.pixelSize: 12
-                                    font.bold: true
+                                Column {
+                                    anchors.fill: parent
+                                    anchors.margins: 12
+                                    spacing: 6
+
+                                    Text { text: equipmentCell.index < 3 ? "Conveyor Zone" : "Equipment Cell"; color: sceneRoot.themeMuted; font.pixelSize: 11 }
+                                    Text { text: equipmentCell.index < 3 ? ("CV-0" + (equipmentCell.index + 1)) : ("EQ-1" + equipmentCell.index); color: sceneRoot.themeText; font.pixelSize: 20; font.bold: true }
+                                    Text { text: equipmentCell.index % 2 === 0 ? "Running" : "Standby"; color: equipmentCell.index % 2 === 0 ? sceneRoot.themeSuccess : sceneRoot.themeWarning; font.pixelSize: 12; font.bold: true }
                                 }
-                            }
-
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "Flow area / equipment zone / route placeholders"
-                                color: sceneRoot.themeMuted
-                                font.pixelSize: 12
                             }
                         }
 
                         Rectangle {
-                            width: parent.width
-                            height: 420
+                            x: 424
+                            y: 128
+                            width: 528
+                            height: 170
                             radius: 18
-                            color: "#0a1824"
+                            color: "#0f2030"
                             border.width: 1
-                            border.color: sceneRoot.themeSoftLine
+                            border.color: sceneRoot.themeAccent
 
-                            Repeater {
-                                model: 6
+                            Column {
+                                anchors.fill: parent
+                                anchors.margins: 14
+                                spacing: 8
 
-                                Rectangle {
-                                    required property int index
-                                    x: 24 + index * 210
-                                    y: 54 + (index % 2) * 152
-                                    width: 172
-                                    height: 98
-                                    radius: 16
-                                    color: index % 2 === 0 ? "#0f2435" : "#112a3e"
-                                    border.width: 1
-                                    border.color: index % 3 === 0 ? sceneRoot.themeAccent : sceneRoot.themeSoftLine
-
-                                    Column {
-                                        anchors.fill: parent
-                                        anchors.margins: 12
-                                        spacing: 6
-
-                                        Text { text: index < 3 ? "Conveyor Zone" : "Equipment Cell"; color: sceneRoot.themeMuted; font.pixelSize: 11 }
-                                        Text { text: index < 3 ? ("CV-0" + (index + 1)) : ("EQ-1" + index); color: sceneRoot.themeText; font.pixelSize: 20; font.bold: true }
-                                        Text { text: index % 2 === 0 ? "Running" : "Standby"; color: index % 2 === 0 ? sceneRoot.themeSuccess : sceneRoot.themeWarning; font.pixelSize: 12; font.bold: true }
-                                    }
-                                }
-                            }
-
-                            Rectangle {
-                                x: 424
-                                y: 128
-                                width: 528
-                                height: 170
-                                radius: 18
-                                color: "#0f2030"
-                                border.width: 1
-                                border.color: sceneRoot.themeAccent
-
-                                Column {
-                                    anchors.fill: parent
-                                    anchors.margins: 14
-                                    spacing: 8
-
-                                    Text { text: "Flow / Process Area"; color: sceneRoot.themeText; font.pixelSize: 18; font.bold: true }
-                                    Text { text: "Reserved for process topology, equipment graphics, and route overlays."; color: sceneRoot.themeMuted; wrapMode: Text.WordWrap; width: parent.width; font.pixelSize: 12 }
-                                    Rectangle { width: parent.width - 10; height: 3; radius: 2; color: sceneRoot.themeAccent; opacity: 0.7 }
-                                    Text { text: "Region frame only in PR-E"; color: sceneRoot.themeAccent; font.pixelSize: 11; font.bold: true }
-                                }
+                                Text { text: "Flow / Process Area"; color: sceneRoot.themeText; font.pixelSize: 18; font.bold: true }
+                                Text { text: "Reserved for process topology, equipment graphics, and route overlays."; color: sceneRoot.themeMuted; wrapMode: Text.WordWrap; width: parent.width; font.pixelSize: 12 }
+                                Rectangle { width: parent.width - 10; height: 3; radius: 2; color: sceneRoot.themeAccent; opacity: 0.7 }
+                                Text { text: "Reusable region frame in PR-F"; color: sceneRoot.themeAccent; font.pixelSize: 11; font.bold: true }
                             }
                         }
                     }
@@ -722,140 +645,47 @@ Item {
                         Text { text: "Status Summary"; color: sceneRoot.themeText; font.pixelSize: 20; font.bold: true }
 
                         Repeater {
-                            model: [
-                                { title: "Unit Cluster", value: "12 online", tone: sceneRoot.themeSuccess },
-                                { title: "Safety Chain", value: "Ready", tone: sceneRoot.themeAccent },
-                                { title: "Maintenance", value: "1 pending", tone: sceneRoot.themeWarning }
-                            ]
+                            model: validationLayout.summaryCards
 
-                            delegate: Rectangle {
+                            delegate: Industrial.IndustrialStatusCard {
                                 required property var modelData
                                 width: parent.width
                                 height: 92
-                                radius: 16
-                                color: sceneRoot.themeSurfaceAlt
-                                border.width: 1
-                                border.color: sceneRoot.themeSoftLine
-
-                                Column {
-                                    anchors.fill: parent
-                                    anchors.margins: 14
-                                    spacing: 6
-
-                                    Text { text: modelData.title; color: sceneRoot.themeMuted; font.pixelSize: 11 }
-                                    Text { text: modelData.value; color: modelData.tone; font.pixelSize: 26; font.bold: true }
-                                    Rectangle { width: 96; height: 3; radius: 2; color: modelData.tone }
-                                }
+                                title: modelData.title
+                                value: modelData.value
+                                toneColor: modelData.tone
+                                panelColor: sceneRoot.themeSurfaceAlt
+                                lineColor: sceneRoot.themeSoftLine
+                                textColor: sceneRoot.themeText
+                                mutedTextColor: sceneRoot.themeMuted
                             }
                         }
 
-                        Rectangle {
+                        Industrial.IndustrialEventList {
                             width: parent.width
                             height: 240
-                            radius: 18
-                            color: sceneRoot.themeSurfaceDeep
-                            border.width: 1
-                            border.color: sceneRoot.themeSoftLine
-
-                            Column {
-                                anchors.fill: parent
-                                anchors.margins: 14
-                                spacing: 8
-
-                                Text { text: "Alarm / Event List"; color: sceneRoot.themeText; font.pixelSize: 18; font.bold: true }
-
-                                Repeater {
-                                    model: [
-                                        { line: "18:26  Conveyor 03 speed deviation", tone: sceneRoot.themeWarning },
-                                        { line: "18:28  Storage level trend stable", tone: sceneRoot.themeAccent },
-                                        { line: "18:31  Utility line inspection pending", tone: sceneRoot.themeDanger },
-                                        { line: "18:33  Dispatch route confirmed", tone: sceneRoot.themeSuccess }
-                                    ]
-
-                                    delegate: Rectangle {
-                                        required property var modelData
-                                        width: parent.width
-                                        height: 34
-                                        radius: 8
-                                        color: "#0b1722"
-                                        border.width: 1
-                                        border.color: sceneRoot.themeSoftLine
-
-                                        Row {
-                                            anchors.fill: parent
-                                            anchors.margins: 8
-                                            spacing: 10
-
-                                            Rectangle { width: 6; height: 18; radius: 3; color: modelData.tone }
-                                            Text { text: modelData.line; color: sceneRoot.themeText; font.pixelSize: 12; verticalAlignment: Text.AlignVCenter }
-                                        }
-                                    }
-                                }
-                            }
+                            title: "Alarm / Event List"
+                            events: validationLayout.alarmEvents
+                            panelColor: sceneRoot.themeSurfaceDeep
+                            lineColor: sceneRoot.themeSoftLine
+                            rowColor: "#0b1722"
+                            textColor: sceneRoot.themeText
                         }
                     }
                 }
 
-                Rectangle {
+                Industrial.IndustrialSummaryStrip {
                     x: 36
                     y: 838
                     width: 2126
                     height: 208
-                    radius: 20
-                    color: sceneRoot.themeSurfaceDeep
-                    border.width: 1
-                    border.color: sceneRoot.themeLine
-
-                    Row {
-                        anchors.fill: parent
-                        anchors.margins: 18
-                        spacing: 16
-
-                        Repeater {
-                            model: [
-                                { title: "Operations Log", tone: sceneRoot.themeAccent },
-                                { title: "Dispatch Notes", tone: sceneRoot.themeSuccess },
-                                { title: "Alarm Summary", tone: sceneRoot.themeWarning },
-                                { title: "Production Snapshot", tone: sceneRoot.themeAccent }
-                            ]
-
-                            delegate: Rectangle {
-                                required property var modelData
-                                width: 506
-                                height: parent.height
-                                radius: 16
-                                color: sceneRoot.themeSurfaceAlt
-                                border.width: 1
-                                border.color: sceneRoot.themeSoftLine
-
-                                Column {
-                                    anchors.fill: parent
-                                    anchors.margins: 14
-                                    spacing: 8
-
-                                    Row {
-                                        spacing: 8
-                                        Rectangle { width: 8; height: 18; radius: 4; color: modelData.tone }
-                                        Text { text: modelData.title; color: sceneRoot.themeText; font.pixelSize: 15; font.bold: true }
-                                    }
-
-                                    Rectangle {
-                                        width: parent.width
-                                        height: 1
-                                        color: sceneRoot.themeSoftLine
-                                    }
-
-                                    Text {
-                                        text: "Placeholder block for industrial list, report, or bottom strip content."
-                                        color: sceneRoot.themeMuted
-                                        wrapMode: Text.WordWrap
-                                        width: parent.width
-                                        font.pixelSize: 12
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    items: validationLayout.summaryStripItems
+                    panelColor: sceneRoot.themeSurfaceDeep
+                    lineColor: sceneRoot.themeLine
+                    blockColor: sceneRoot.themeSurfaceAlt
+                    blockLineColor: sceneRoot.themeSoftLine
+                    textColor: sceneRoot.themeText
+                    mutedTextColor: sceneRoot.themeMuted
                 }
             }
         }
