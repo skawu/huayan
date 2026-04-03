@@ -17,6 +17,14 @@
   - `camera.svg`
   - `gauge.svg`
   - `flow-arrow.svg`
+  - `valve.svg`
+  - `pump.svg`
+  - `fan.svg`
+  - `warning-triangle.svg`
+  - `alert-badge.svg`
+  - `video-frame.svg`
+  - `trend-line.svg`
+  - `panel-divider.svg`
 
 ## Style Rules
 
@@ -38,6 +46,9 @@
 - Detail pages:
   - prefer `motor.svg`, `gauge.svg`, `status-node.svg`
   - use icons to reduce placeholder feeling in subsystem views
+- Video and joint-monitor pages:
+  - prefer `video-frame.svg`, `camera.svg`, `warning-triangle.svg`, `alert-badge.svg`, `trend-line.svg`, `panel-divider.svg`
+  - combine video assets with alarm tables, trend panels, and side status items
 
 ## Color Rules
 

@@ -11,6 +11,14 @@
         <file>runtime/assets/icons/camera.svg</file>
         <file>runtime/assets/icons/gauge.svg</file>
         <file>runtime/assets/icons/flow-arrow.svg</file>
+        <file>runtime/assets/icons/valve.svg</file>
+        <file>runtime/assets/icons/pump.svg</file>
+        <file>runtime/assets/icons/fan.svg</file>
+        <file>runtime/assets/icons/warning-triangle.svg</file>
+        <file>runtime/assets/icons/alert-badge.svg</file>
+        <file>runtime/assets/icons/video-frame.svg</file>
+        <file>runtime/assets/icons/trend-line.svg</file>
+        <file>runtime/assets/icons/panel-divider.svg</file>
         <file>runtime/components/IndustrialPageHeader.qml</file>
         <file>runtime/components/IndustrialMetricCard.qml</file>
         <file>runtime/components/IndustrialRegionPanel.qml</file>
@@ -22,9 +30,14 @@
         <file>runtime/components/IndustrialEquipmentBlock.qml</file>
         <file>runtime/components/IndustrialSiloUnit.qml</file>
         <file>runtime/components/IndustrialFlowConnector.qml</file>
+        <file>runtime/components/IndustrialVideoTile.qml</file>
+        <file>runtime/components/IndustrialTrendPanel.qml</file>
+        <file>runtime/components/IndustrialAlarmTable.qml</file>
+        <file>runtime/components/IndustrialSideStatusPanel.qml</file>
         <file>runtime/templates/IndustrialOverviewTemplate.qml</file>
         <file>runtime/templates/IndustrialProcessTemplate.qml</file>
         <file>runtime/templates/IndustrialDetailTemplate.qml</file>
+        <file>runtime/templates/IndustrialVideoTemplate.qml</file>
         <file>docs/design/industrial-asset-guidelines.md</file>
         <file>designer/InfoDialog.qml</file>
         <file>shared/resources/icons/huayan_app_logo.svg</file>

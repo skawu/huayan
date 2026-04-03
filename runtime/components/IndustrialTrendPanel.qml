@@ -1,0 +1,54 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+
+Rectangle {
+    id: root
+
+    property string title: ""
+    property string summaryValue: ""
+    property string summaryLabel: ""
+    property url trendIconSource: "qrc:/runtime/assets/icons/trend-line.svg"
+    property color panelColor: "#102637"
+    property color lineColor: "#214767"
+    property color accentColor: "#2dc6ff"
+    property color textColor: "#dbe8f2"
+    property color mutedTextColor: "#7e97ac"
+
+    radius: 18
+    color: panelColor
+    border.width: 1
+    border.color: lineColor
+
+    Column {
+        anchors.fill: parent
+        anchors.margins: 14
+        spacing: 10
+
+        Row {
+            spacing: 10
+
+            Column {
+                spacing: 2
+                Text { text: root.title; color: root.textColor; font.pixelSize: 15; font.bold: true }
+                Text { text: root.summaryLabel; color: root.mutedTextColor; font.pixelSize: 11 }
+            }
+
+            Item { width: 1; height: 1 }
+
+            Text {
+                text: root.summaryValue
+                color: root.accentColor
+                font.pixelSize: 22
+                font.bold: true
+            }
+        }
+
+        Image {
+            width: parent.width
+            height: 88
+            source: root.trendIconSource
+            fillMode: Image.PreserveAspectFit
+        }
+    }
+}

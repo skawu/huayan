@@ -20,7 +20,8 @@ ApplicationWindow {
     readonly property var validationPages: [
         { id: "overview-page", label: "Overview" },
         { id: "process-page", label: "Process" },
-        { id: "detail-page", label: "Detail" }
+        { id: "detail-page", label: "Detail" },
+        { id: "video-page", label: "Video" }
     ]
     readonly property var validationProjectDocument: ({
         name: "Runtime Validation",
@@ -46,6 +47,14 @@ ApplicationWindow {
             {
                 id: "detail-page",
                 title: "Utility System Detail",
+                width: 2200,
+                height: 1080,
+                background: { color: "#08111a" },
+                items: []
+            },
+            {
+                id: "video-page",
+                title: "Joint Video Monitor",
                 width: 2200,
                 height: 1080,
                 background: { color: "#08111a" },
@@ -123,6 +132,12 @@ ApplicationWindow {
         sequence: "3"
         enabled: runtimeWindow.standaloneValidationMode
         onActivated: runtimeScene.selectPage("detail-page")
+    }
+
+    Shortcut {
+        sequence: "4"
+        enabled: runtimeWindow.standaloneValidationMode
+        onActivated: runtimeScene.selectPage("video-page")
     }
 
     RuntimeProjectScene {
@@ -295,7 +310,7 @@ ApplicationWindow {
             }
 
             Text {
-                text: "Overview / process / detail templates active"
+                text: "Overview / process / detail / video templates active"
                 color: "#7bc7ff"
                 font.pixelSize: 11
             }

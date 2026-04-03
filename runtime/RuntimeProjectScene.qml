@@ -160,6 +160,9 @@ Item {
         if (pageId === "overview-page") {
             return overviewTemplateComponent
         }
+        if (pageId === "video-page") {
+            return videoTemplateComponent
+        }
         if (pageId === "detail-page") {
             return detailTemplateComponent
         }
@@ -440,6 +443,11 @@ Item {
     Component {
         id: detailTemplateComponent
         Templates.IndustrialDetailTemplate {}
+    }
+
+    Component {
+        id: videoTemplateComponent
+        Templates.IndustrialVideoTemplate {}
     }
 
     Rectangle {
