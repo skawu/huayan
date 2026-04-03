@@ -561,7 +561,7 @@ Item {
                     width: 1388
                     height: 522
                     title: "Process Main Region"
-                    subtitle: "Flow area / equipment zone / route placeholders"
+                    subtitle: "Conveying / silo / crushing / discharge flow prototype"
                     panelColor: sceneRoot.themeSurfaceDeep
                     lineColor: sceneRoot.themeLine
                     accentColor: sceneRoot.themeAccentSoft
@@ -576,52 +576,206 @@ Item {
                         border.width: 1
                         border.color: sceneRoot.themeSoftLine
 
-                        Repeater {
-                            model: 6
+                        Industrial.IndustrialFlowConnector {
+                            fromPoint: Qt.point(168, 194)
+                            toPoint: Qt.point(360, 194)
+                            lineColor: sceneRoot.themeAccent
+                            thickness: 6
+                        }
 
-                            delegate: Rectangle {
-                                id: equipmentCell
-                                required property int index
-                                x: 24 + index * 210
-                                y: 54 + (index % 2) * 152
-                                width: 172
-                                height: 98
-                                radius: 16
-                                color: index % 2 === 0 ? "#0f2435" : "#112a3e"
-                                border.width: 1
-                                border.color: index % 3 === 0 ? sceneRoot.themeAccent : sceneRoot.themeSoftLine
+                        Industrial.IndustrialFlowConnector {
+                            fromPoint: Qt.point(520, 194)
+                            toPoint: Qt.point(700, 194)
+                            lineColor: sceneRoot.themeAccent
+                            thickness: 6
+                        }
 
-                                Column {
-                                    anchors.fill: parent
-                                    anchors.margins: 12
-                                    spacing: 6
+                        Industrial.IndustrialFlowConnector {
+                            fromPoint: Qt.point(820, 194)
+                            toPoint: Qt.point(1012, 194)
+                            lineColor: sceneRoot.themeAccent
+                            thickness: 6
+                        }
 
-                                    Text { text: equipmentCell.index < 3 ? "Conveyor Zone" : "Equipment Cell"; color: sceneRoot.themeMuted; font.pixelSize: 11 }
-                                    Text { text: equipmentCell.index < 3 ? ("CV-0" + (equipmentCell.index + 1)) : ("EQ-1" + equipmentCell.index); color: sceneRoot.themeText; font.pixelSize: 20; font.bold: true }
-                                    Text { text: equipmentCell.index % 2 === 0 ? "Running" : "Standby"; color: equipmentCell.index % 2 === 0 ? sceneRoot.themeSuccess : sceneRoot.themeWarning; font.pixelSize: 12; font.bold: true }
-                                }
-                            }
+                        Industrial.IndustrialFlowConnector {
+                            fromPoint: Qt.point(1120, 194)
+                            toPoint: Qt.point(1244, 140)
+                            lineColor: sceneRoot.themeWarning
+                            thickness: 6
+                        }
+
+                        Industrial.IndustrialFlowConnector {
+                            fromPoint: Qt.point(1120, 210)
+                            toPoint: Qt.point(1244, 280)
+                            lineColor: sceneRoot.themeSuccess
+                            thickness: 6
+                        }
+
+                        Industrial.IndustrialSiloUnit {
+                            x: 34
+                            y: 76
+                            title: "Raw Coal Bin"
+                            valueText: "72%"
+                            levelRatio: 0.72
+                            state: "normal"
+                            panelColor: sceneRoot.themeSurfaceAlt
+                            lineColor: sceneRoot.themeLine
+                            textColor: sceneRoot.themeText
+                            mutedTextColor: sceneRoot.themeMuted
+                        }
+
+                        Industrial.IndustrialConveyorSegment {
+                            x: 188
+                            y: 156
+                            width: 172
+                            height: 68
+                            title: "CV-01"
+                            statusText: "1.28 kt/h"
+                            state: "normal"
+                            panelColor: "#102437"
+                            lineColor: sceneRoot.themeLine
+                            textColor: sceneRoot.themeText
+                            mutedTextColor: sceneRoot.themeMuted
+                        }
+
+                        Industrial.IndustrialEquipmentBlock {
+                            x: 364
+                            y: 138
+                            width: 156
+                            height: 112
+                            title: "Crusher"
+                            subtitle: "Primary unit"
+                            state: "normal"
+                            panelColor: sceneRoot.themeSurfaceAlt
+                            lineColor: sceneRoot.themeLine
+                            textColor: sceneRoot.themeText
+                            mutedTextColor: sceneRoot.themeMuted
+                        }
+
+                        Industrial.IndustrialConveyorSegment {
+                            x: 528
+                            y: 156
+                            width: 172
+                            height: 68
+                            title: "CV-02"
+                            statusText: "Route A"
+                            state: "normal"
+                            panelColor: "#102437"
+                            lineColor: sceneRoot.themeLine
+                            textColor: sceneRoot.themeText
+                            mutedTextColor: sceneRoot.themeMuted
+                        }
+
+                        Industrial.IndustrialEquipmentBlock {
+                            x: 708
+                            y: 138
+                            width: 112
+                            height: 112
+                            title: "Feeder"
+                            subtitle: "Split node"
+                            state: "stopped"
+                            panelColor: sceneRoot.themeSurfaceAlt
+                            lineColor: sceneRoot.themeLine
+                            textColor: sceneRoot.themeText
+                            mutedTextColor: sceneRoot.themeMuted
+                        }
+
+                        Industrial.IndustrialSiloUnit {
+                            x: 1238
+                            y: 36
+                            title: "Silo A"
+                            valueText: "64%"
+                            levelRatio: 0.64
+                            state: "normal"
+                            panelColor: sceneRoot.themeSurfaceAlt
+                            lineColor: sceneRoot.themeLine
+                            textColor: sceneRoot.themeText
+                            mutedTextColor: sceneRoot.themeMuted
+                        }
+
+                        Industrial.IndustrialSiloUnit {
+                            x: 1238
+                            y: 214
+                            title: "Silo B"
+                            valueText: "48%"
+                            levelRatio: 0.48
+                            state: "stopped"
+                            panelColor: sceneRoot.themeSurfaceAlt
+                            lineColor: sceneRoot.themeLine
+                            textColor: sceneRoot.themeText
+                            mutedTextColor: sceneRoot.themeMuted
+                        }
+
+                        Industrial.IndustrialStatusLight {
+                            x: 276
+                            y: 118
+                            label: "CV-01"
+                            state: "normal"
+                            showLabel: true
+                            textColor: sceneRoot.themeText
+                        }
+
+                        Industrial.IndustrialStatusLight {
+                            x: 614
+                            y: 118
+                            label: "CV-02"
+                            state: "normal"
+                            showLabel: true
+                            textColor: sceneRoot.themeText
+                        }
+
+                        Industrial.IndustrialStatusLight {
+                            x: 884
+                            y: 156
+                            label: "Route A"
+                            state: "normal"
+                            showLabel: true
+                            textColor: sceneRoot.themeText
+                        }
+
+                        Industrial.IndustrialStatusLight {
+                            x: 884
+                            y: 246
+                            label: "Route B"
+                            state: "stopped"
+                            showLabel: true
+                            textColor: sceneRoot.themeText
+                        }
+
+                        Text {
+                            x: 880
+                            y: 112
+                            text: "Process Route Split"
+                            color: sceneRoot.themeText
+                            font.pixelSize: 18
+                            font.bold: true
+                        }
+
+                        Text {
+                            x: 880
+                            y: 136
+                            text: "Conveying chain / crusher / feeder / silo routing"
+                            color: sceneRoot.themeMuted
+                            font.pixelSize: 12
                         }
 
                         Rectangle {
-                            x: 424
-                            y: 128
-                            width: 528
-                            height: 170
-                            radius: 18
+                            x: 874
+                            y: 318
+                            width: 310
+                            height: 74
+                            radius: 14
                             color: "#0f2030"
                             border.width: 1
                             border.color: sceneRoot.themeAccent
 
                             Column {
                                 anchors.fill: parent
-                                anchors.margins: 14
-                                spacing: 8
+                                anchors.margins: 12
+                                spacing: 4
 
-                                Text { text: "Flow / Process Area"; color: sceneRoot.themeText; font.pixelSize: 18; font.bold: true }
-                                Text { text: "Reserved for process topology, equipment graphics, and route overlays."; color: sceneRoot.themeMuted; wrapMode: Text.WordWrap; width: parent.width; font.pixelSize: 12 }
-                                Rectangle { width: parent.width - 10; height: 3; radius: 2; color: sceneRoot.themeAccent; opacity: 0.7 }
-                                Text { text: "Reusable region frame in PR-F"; color: sceneRoot.themeAccent; font.pixelSize: 11; font.bold: true }
+                                Text { text: "Process Route Note"; color: sceneRoot.themeText; font.pixelSize: 15; font.bold: true }
+                                Text { text: "Industrial glyph layer now carries conveyors, equipment, silos, connectors, and status points."; color: sceneRoot.themeMuted; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 11 }
                             }
                         }
                     }

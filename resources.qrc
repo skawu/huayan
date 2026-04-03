@@ -9,6 +9,11 @@
         <file>runtime/components/IndustrialStatusCard.qml</file>
         <file>runtime/components/IndustrialEventList.qml</file>
         <file>runtime/components/IndustrialSummaryStrip.qml</file>
+        <file>runtime/components/IndustrialStatusLight.qml</file>
+        <file>runtime/components/IndustrialConveyorSegment.qml</file>
+        <file>runtime/components/IndustrialEquipmentBlock.qml</file>
+        <file>runtime/components/IndustrialSiloUnit.qml</file>
+        <file>runtime/components/IndustrialFlowConnector.qml</file>
         <file>designer/InfoDialog.qml</file>
         <file>shared/resources/icons/huayan_app_logo.svg</file>
         <file>shared/components/TemperatureDisplay.qml</file>
