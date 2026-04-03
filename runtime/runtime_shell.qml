@@ -19,7 +19,7 @@ ApplicationWindow {
     readonly property bool overlaysEnabled: false
     readonly property var previewPages: [
         { id: "overview-page", label: "Overview" },
-        { id: "process-page", label: "Process" },
+        { id: "process-page", label: "P0 Flow" },
         { id: "detail-page", label: "Detail" },
         { id: "video-page", label: "Video" }
     ]
@@ -31,6 +31,7 @@ ApplicationWindow {
             {
                 id: "overview-page",
                 title: "Central Control Overview",
+                templateType: "overview",
                 width: 2200,
                 height: 1080,
                 background: { color: "#08111a" },
@@ -38,7 +39,8 @@ ApplicationWindow {
             },
             {
                 id: "process-page",
-                title: "Process Flow Monitor",
+                title: "P0 Mainline Conveying Monitor",
+                templateType: "process-p0",
                 width: 2200,
                 height: 1080,
                 background: { color: "#08111a" },
@@ -47,6 +49,7 @@ ApplicationWindow {
             {
                 id: "detail-page",
                 title: "Utility System Detail",
+                templateType: "detail",
                 width: 2200,
                 height: 1080,
                 background: { color: "#08111a" },
@@ -55,6 +58,7 @@ ApplicationWindow {
             {
                 id: "video-page",
                 title: "Joint Video Monitor",
+                templateType: "video",
                 width: 2200,
                 height: 1080,
                 background: { color: "#08111a" },
@@ -310,7 +314,7 @@ ApplicationWindow {
             }
 
             Text {
-                text: "Overview / process / detail / video templates active"
+                text: "Overview / P0 flow / detail / video templates active"
                 color: "#7bc7ff"
                 font.pixelSize: 11
             }

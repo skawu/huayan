@@ -126,6 +126,7 @@ ApplicationWindow {
     readonly property var widgetFactoryKinds: ["TextLabel", "PushButton", "Indicator", "TrendChart", "BarChart", "Valve", "Tank", "Motor", "Pump", "Gauge", "IndustrialButton", "IndustrialIndicator"]
     readonly property var templateCatalog: [
         { key: "overview", label: "Overview Template", shortLabel: "Overview", description: "KPI and summary-first control room page.", background: "#08131f" },
+        { key: "process-p0", label: "Process P0 Template", shortLabel: "Process P0", description: "P0 conveyor and transfer replication starter for the first reference page.", background: "#08141f" },
         { key: "process", label: "Process Template", shortLabel: "Process", description: "Flow, equipment, and chain monitoring page.", background: "#091723" },
         { key: "detail", label: "Detail Template", shortLabel: "Detail", description: "Subsystem detail and data aggregation page.", background: "#0a1521" },
         { key: "video", label: "Video Template", shortLabel: "Video", description: "Video wall with alarms and status sidebars.", background: "#08111b" }
@@ -156,19 +157,21 @@ ApplicationWindow {
         { category: "Process", kind: "Gauge", label: "Gauge", fill: "#f97316", detail: "Analog gauge", sourceType: "widget" }
     ]
     readonly property var assetCatalog: [
-        { category: "Conveying", name: "Belt Conveyor", file: "belt-conveyor-realistic.svg", fill: "#4fe0c1", detail: "Primary belt and transfer conveyor asset" },
-        { category: "Conveying", name: "Feeder", file: "feeder-realistic.svg", fill: "#59c9ff", detail: "Feed splitter and discharge feeder asset" },
-        { category: "Conveying", name: "Chute", file: "chute-realistic.svg", fill: "#53c2ff", detail: "Drop chute and transfer branch asset" },
+        { category: "Conveying Mainline", name: "Belt Conveyor", file: "belt-conveyor-realistic.svg", fill: "#4fe0c1", detail: "Primary mainline conveyor used in the P0 process replica page" },
+        { category: "Conveying Mainline", name: "Feeder", file: "feeder-realistic.svg", fill: "#59c9ff", detail: "Feed splitter and discharge feeder asset" },
+        { category: "Transfer / Chute", name: "Chute", file: "chute-realistic.svg", fill: "#53c2ff", detail: "Drop chute and route-transfer branch asset" },
         { category: "Storage", name: "Silo", file: "silo-realistic.svg", fill: "#69c7ff", detail: "Storage bin and silo body asset" },
-        { category: "Crushing", name: "Crusher", file: "crusher-realistic.svg", fill: "#ff936c", detail: "Crusher and heavy process unit asset" },
+        { category: "Crushing / Feeding", name: "Crusher", file: "crusher-realistic.svg", fill: "#ff936c", detail: "Crusher and heavy process unit asset" },
         { category: "Pumps & Valves", name: "Pump", file: "pump-realistic.svg", fill: "#43d2b4", detail: "Centrifugal pump and transfer unit asset" },
         { category: "Pumps & Valves", name: "Valve", file: "valve-realistic.svg", fill: "#ff7979", detail: "Manual or motorized valve asset" },
         { category: "Pumps & Valves", name: "Motor", file: "motor-realistic.svg", fill: "#ffc857", detail: "Drive motor and power unit asset" },
         { category: "Ventilation", name: "Fan", file: "fan-realistic.svg", fill: "#7fd5ff", detail: "Ventilation and airflow asset" },
         { category: "Video & Monitoring", name: "CCTV Camera", file: "camera-cctv-realistic.svg", fill: "#4bb7ff", detail: "Industrial surveillance camera asset" },
         { category: "Video & Monitoring", name: "Gauge", file: "gauge.svg", fill: "#f9a64a", detail: "Meter or KPI instrumentation icon" },
-        { category: "Video & Monitoring", name: "Warning", file: "warning-triangle.svg", fill: "#ffb54a", detail: "Alarm and attention symbol" },
-        { category: "Video & Monitoring", name: "Video Frame", file: "video-frame.svg", fill: "#58a5ff", detail: "Video tile frame overlay" }
+        { category: "Video & Monitoring", name: "Video Frame", file: "video-frame.svg", fill: "#58a5ff", detail: "Video tile frame overlay" },
+        { category: "Route Status", name: "Warning", file: "warning-triangle.svg", fill: "#ffb54a", detail: "Alarm and attention symbol for route issues" },
+        { category: "Route Status", name: "Alert Badge", file: "alert-badge.svg", fill: "#ff8c6b", detail: "Compact route exception or interlock badge" },
+        { category: "Route Status", name: "Flow Arrow", file: "flow-arrow.svg", fill: "#58c2ff", detail: "Directional route arrow used in transfer logic" }
     ]
 
     ListModel {
@@ -615,7 +618,7 @@ ApplicationWindow {
 
     function createDesignerNodeData(kind, label, fill, x, y, width, height, extraProperties) {
         var size = kindDefaultSize(kind)
-        var iconFile = kindDefaultIconFile(kind)
+        var iconFile = (extraProperties && extraProperties.assetHint) ? extraProperties.assetHint : kindDefaultIconFile(kind)
         var properties = Object.assign({
             title: label,
             fillColor: fill
@@ -640,10 +643,29 @@ ApplicationWindow {
     function templateStarterItems(templateKey) {
         var fill = {
             overview: "#35b8ff",
+            "process-p0": "#1fd2c4",
             process: "#33d1b1",
             detail: "#ffb462",
             video: "#5d9fff"
         }[templateKey] || "#4eb2ff"
+
+        if (templateKey === "process-p0") {
+            return [
+                createDesignerNodeData("IndustrialPageHeader", "P0 Process Header", fill, 56, 40, 760, 96, { templateRole: "header", templateVariant: "process-p0" }),
+                createDesignerNodeData("IndustrialRegionPanel", "P0 Mainline Region", "#279cff", 72, 178, 1280, 530, { templateRole: "layout", templateVariant: "process-p0" }),
+                createDesignerNodeData("IndustrialSiloUnit", "Raw Coal Bin", "#59bfff", 104, 286, 176, 212, { templateRole: "process", assetHint: "silo-realistic.svg", templateVariant: "process-p0" }),
+                createDesignerNodeData("IndustrialConveyorSegment", "CV-01", "#3dd3b8", 292, 344, 230, 74, { templateRole: "process", assetHint: "belt-conveyor-realistic.svg", templateVariant: "process-p0" }),
+                createDesignerNodeData("IndustrialEquipmentBlock", "Crusher", "#ff9d6b", 540, 312, 180, 124, { templateRole: "process", assetHint: "crusher-realistic.svg", templateVariant: "process-p0" }),
+                createDesignerNodeData("IndustrialConveyorSegment", "CV-02", "#3dd3b8", 736, 344, 234, 74, { templateRole: "process", assetHint: "belt-conveyor-realistic.svg", templateVariant: "process-p0" }),
+                createDesignerNodeData("IndustrialEquipmentBlock", "Feeder Gate", "#59c9ff", 984, 308, 160, 124, { templateRole: "process", assetHint: "feeder-realistic.svg", templateVariant: "process-p0" }),
+                createDesignerNodeData("IndustrialSiloUnit", "Silo A", "#59bfff", 1180, 250, 176, 212, { templateRole: "process", assetHint: "silo-realistic.svg", templateVariant: "process-p0" }),
+                createDesignerNodeData("IndustrialSiloUnit", "Silo B", "#59bfff", 1180, 478, 176, 212, { templateRole: "process", assetHint: "silo-realistic.svg", templateVariant: "process-p0" }),
+                createDesignerNodeData("IndustrialStatusLight", "Route A", "#4fe4a3", 1054, 250, 82, 82, { templateRole: "process", templateVariant: "process-p0" }),
+                createDesignerNodeData("IndustrialStatusLight", "Route B", "#f7b34a", 1054, 470, 82, 82, { templateRole: "process", templateVariant: "process-p0" }),
+                createDesignerNodeData("IndustrialSideStatusPanel", "Dispatch And Route Health", "#46d0c7", 1466, 180, 316, 328, { templateRole: "monitoring", templateVariant: "process-p0" }),
+                createDesignerNodeData("IndustrialSummaryStrip", "P0 Route Notes", "#27c89f", 96, 904, 760, 92, { templateRole: "summary", templateVariant: "process-p0" })
+            ]
+        }
 
         if (templateKey === "process") {
             return [
@@ -2129,6 +2151,7 @@ ApplicationWindow {
 
                                             delegate: Rectangle {
                                                 required property int index
+                                                required property string category
                                                 required property string name
                                                 required property string file
                                                 required property color fill
@@ -2166,6 +2189,7 @@ ApplicationWindow {
                                                         Layout.fillWidth: true
                                                         spacing: 2
                                                         Text { text: name; color: ink; font.pixelSize: 12; font.bold: true; font.family: headingFont }
+                                                        Text { text: category; color: accent; font.pixelSize: 10; font.family: bodyFont }
                                                         Text { text: detail; color: mutedInk; font.pixelSize: 10; font.family: bodyFont; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                                                     }
 
@@ -2174,7 +2198,7 @@ ApplicationWindow {
                                                         implicitWidth: 64
                                                         onClicked: {
                                                             selectedAssetIndex = index
-                                                            designerWindow.selectLibraryEntry("AssetIcon", name, fill, "Assets / Icons", detail, "asset", file)
+                                                            designerWindow.selectLibraryEntry("AssetIcon", name, fill, category, detail, "asset", file)
                                                             designerWindow.insertSelectedLibraryItem()
                                                         }
                                                     }
@@ -2185,7 +2209,7 @@ ApplicationWindow {
                                                     acceptedButtons: Qt.LeftButton
                                                     onClicked: {
                                                         selectedAssetIndex = index
-                                                        designerWindow.selectLibraryEntry("AssetIcon", name, fill, "Assets / Icons", detail, "asset", file)
+                                                        designerWindow.selectLibraryEntry("AssetIcon", name, fill, category, detail, "asset", file)
                                                     }
                                                 }
                                             }
@@ -2270,7 +2294,7 @@ ApplicationWindow {
                                     anchors.margins: 12
                                     spacing: 6
                                     Text { text: "Runtime Alignment"; color: ink; font.pixelSize: 13; font.bold: true; font.family: headingFont }
-                                    Text { text: "Current page maps to " + currentPageTemplateLabel + ". Runtime currently supports overview, process, detail, and video template families."; color: mutedInk; wrapMode: Text.WordWrap; width: parent.width; font.pixelSize: 11; font.family: bodyFont }
+                                    Text { text: "Current page maps to " + currentPageTemplateLabel + ". Runtime currently supports overview, process P0, process, detail, and video template families."; color: mutedInk; wrapMode: Text.WordWrap; width: parent.width; font.pixelSize: 11; font.family: bodyFont }
                                 }
                             }
                         }

@@ -46,6 +46,17 @@ Item {
         width: 120
         height: 126
 
+        Rectangle {
+            x: 16
+            y: -10
+            width: parent.width - 32
+            height: 12
+            radius: 6
+            color: root.panelColor
+            border.width: 1
+            border.color: root.lineColor
+        }
+
         Image {
             anchors.fill: parent
             source: root.iconSource
@@ -70,6 +81,28 @@ Item {
             radius: 10
             color: Qt.lighter(root.stateColor, 1.1)
             opacity: 0.42
+        }
+
+        Rectangle {
+            x: 26
+            y: parent.height - 8
+            width: 10
+            height: 22
+            radius: 3
+            color: root.panelColor
+            border.width: 1
+            border.color: root.lineColor
+        }
+
+        Rectangle {
+            x: parent.width - 36
+            y: parent.height - 8
+            width: 10
+            height: 22
+            radius: 3
+            color: root.panelColor
+            border.width: 1
+            border.color: root.lineColor
         }
 
         Rectangle {

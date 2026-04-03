@@ -48,8 +48,20 @@ Item {
         height: parent.height - 28
         source: root.iconSource
         fillMode: Image.PreserveAspectFit
-        opacity: 0.28
+        opacity: 0.2
         smooth: true
+    }
+
+    Rectangle {
+        x: 12
+        y: 16
+        width: parent.width - 24
+        height: 8
+        radius: 4
+        color: Qt.darker(root.panelColor, 1.16)
+        border.width: 1
+        border.color: root.lineColor
+        opacity: 0.88
     }
 
     Rectangle {
@@ -60,6 +72,28 @@ Item {
         radius: 8
         color: "#0b1722"
         border.width: 1
+        border.color: root.stateColor
+    }
+
+    Rectangle {
+        x: 18
+        y: height / 2 - 14
+        width: 18
+        height: 28
+        radius: 9
+        color: "#0f1a23"
+        border.width: 2
+        border.color: root.stateColor
+    }
+
+    Rectangle {
+        x: parent.width - 36
+        y: height / 2 - 14
+        width: 18
+        height: 28
+        radius: 9
+        color: "#0f1a23"
+        border.width: 2
         border.color: root.stateColor
     }
 
@@ -75,6 +109,21 @@ Item {
             radius: 4
             color: Qt.lighter(root.stateColor, 1.15)
             opacity: 0.72
+        }
+    }
+
+    Repeater {
+        model: 4
+
+        Rectangle {
+            required property int index
+            x: 34 + index * 48
+            y: root.height - 18
+            width: 28
+            height: 4
+            radius: 2
+            color: root.lineColor
+            opacity: 0.8
         }
     }
 

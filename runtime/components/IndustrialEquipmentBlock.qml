@@ -38,14 +38,36 @@ Item {
         border.color: root.lineColor
     }
 
+    Rectangle {
+        x: 12
+        y: parent.height - 20
+        width: parent.width - 24
+        height: 8
+        radius: 4
+        color: "#0a1721"
+        border.width: 1
+        border.color: root.lineColor
+    }
+
+    Rectangle {
+        x: 18
+        y: 14
+        width: parent.width - 84
+        height: 28
+        radius: 10
+        color: Qt.darker(root.panelColor, 1.14)
+        border.width: 1
+        border.color: root.lineColor
+    }
+
     Image {
-        x: parent.width - 66
-        y: 12
-        width: 52
-        height: 40
+        x: parent.width - 76
+        y: 14
+        width: 62
+        height: 46
         source: root.iconSource
         fillMode: Image.PreserveAspectFit
-        opacity: 0.82
+        opacity: 0.9
         smooth: true
     }
 
@@ -67,6 +89,17 @@ Item {
         color: "#0a1721"
         border.width: 1
         border.color: root.stateColor
+    }
+
+    Rectangle {
+        x: parent.width - 84
+        y: 58
+        width: 44
+        height: 32
+        radius: 8
+        color: "#0d1d2a"
+        border.width: 1
+        border.color: root.lineColor
     }
 
     Text {

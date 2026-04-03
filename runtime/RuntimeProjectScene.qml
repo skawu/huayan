@@ -156,15 +156,21 @@ Item {
         panY = 0
     }
 
-    function validationTemplateComponent(pageId) {
-        if (pageId === "overview-page") {
+    function validationTemplateComponent(pageData) {
+        const templateType = pageData && pageData.templateType ? pageData.templateType : ""
+        const pageId = pageData && pageData.id ? pageData.id : ""
+
+        if (templateType === "overview" || pageId === "overview-page") {
             return overviewTemplateComponent
         }
-        if (pageId === "video-page") {
+        if (templateType === "video" || pageId === "video-page") {
             return videoTemplateComponent
         }
-        if (pageId === "detail-page") {
+        if (templateType === "detail" || pageId === "detail-page") {
             return detailTemplateComponent
+        }
+        if (templateType === "process-p0" || templateType === "process" || pageId === "process-page") {
+            return processTemplateComponent
         }
         return processTemplateComponent
     }
@@ -521,7 +527,7 @@ Item {
                 id: validationTemplateLoader
                 anchors.fill: parent
                 visible: sceneRoot.showingValidationLayout
-                sourceComponent: sceneRoot.validationTemplateComponent(sceneRoot.currentPage ? sceneRoot.currentPage.id : "")
+                sourceComponent: sceneRoot.validationTemplateComponent(sceneRoot.currentPage)
 
                 onLoaded: {
                     if (item) {

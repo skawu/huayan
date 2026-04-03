@@ -27,10 +27,24 @@ Item {
         width: Math.max(root.length, 1)
         height: root.thickness
         radius: root.thickness / 2
-        color: root.lineColor
+        color: "#0a1520"
+        border.width: 1
+        border.color: Qt.darker(root.lineColor, 1.4)
         rotation: root.angle
         transformOrigin: Item.Left
+        opacity: 0.92
+    }
+
+    Rectangle {
+        x: root.fromPoint.x - root.x
+        y: root.fromPoint.y - root.y - root.thickness / 2 + 1
+        width: Math.max(root.length, 1)
+        height: Math.max(root.thickness - 2, 2)
+        radius: root.thickness / 2
+        color: root.lineColor
         opacity: 0.8
+        rotation: root.angle
+        transformOrigin: Item.Left
     }
 
     Image {
