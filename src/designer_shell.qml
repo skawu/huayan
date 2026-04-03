@@ -39,7 +39,13 @@ ApplicationWindow {
     property real canvasPanY: 0
     property string selectedLibraryKind: ""
     property string selectedLibraryLabel: ""
+    property string selectedLibraryCategory: ""
+    property string selectedLibraryDetail: ""
+    property string selectedLibrarySourceType: "widget"
+    property string selectedLibraryAssetFile: ""
     property color selectedLibraryFill: "#4eb2ff"
+    property string selectedTemplateKey: "overview"
+    property int selectedAssetIndex: -1
     readonly property var widgetFactoryRef: (typeof widgetFactory !== "undefined" && widgetFactory)
                                            ? widgetFactory
                                            : ({
@@ -69,7 +75,8 @@ ApplicationWindow {
     property var pages: [
         {
             "id": "page-1",
-            "title": "Page 1",
+            "title": "Overview 1",
+            "templateType": "overview",
             "width": 1920,
             "height": 1080,
             "background": { "color": "#0b1320" },
@@ -104,27 +111,64 @@ ApplicationWindow {
     readonly property string currentPageTitle: pages.length > 0 ? pages[Math.min(currentPageIndex, pages.length - 1)].title : "Page 1"
     readonly property int currentPageWidth: pages.length > 0 ? (pages[Math.min(currentPageIndex, pages.length - 1)].width || 1920) : 1920
     readonly property int currentPageHeight: pages.length > 0 ? (pages[Math.min(currentPageIndex, pages.length - 1)].height || 1080) : 1080
+    readonly property string currentPageTemplateKey: pages.length > 0 ? (pages[Math.min(currentPageIndex, pages.length - 1)].templateType || "overview") : "overview"
+    readonly property string currentPageTemplateLabel: templateLabel(currentPageTemplateKey)
+    readonly property color currentPageBackgroundColor: pages.length > 0 && pages[Math.min(currentPageIndex, pages.length - 1)].background ? (pages[Math.min(currentPageIndex, pages.length - 1)].background.color || canvasTone) : canvasTone
     readonly property string selectedObjectSummary: selectedItem ? (selectedItem.nodeLabel + " [" + selectedItem.nodeKind + "]") : "No selection"
     readonly property string bottomPanelTitle: activeBottomPanel === "output" ? "Output" :
                                                activeBottomPanel === "problems" ? "Problems" :
                                                activeBottomPanel === "validation" ? "Validation" : "Logs"
-    readonly property string bottomPanelText: activeBottomPanel === "output" ? ("> " + statusMessage + "\n> Active page: " + currentPageTitle + "\n> Selected: " + selectedObjectSummary) :
+    readonly property string bottomPanelText: activeBottomPanel === "output" ? ("> " + statusMessage + "\n> Active page: " + currentPageTitle + "  [" + currentPageTemplateLabel + "]\n> Selected: " + selectedObjectSummary) :
                                               activeBottomPanel === "problems" ? (selectedItem ? "No editor problems for the current selection.\nSelection remains editable.\nRuntime validation is out of scope for PR-B." : "No editor problems.\nSelect an object to inspect geometry and metadata.\nCanvas is ready for insertion.") :
-                                              activeBottomPanel === "validation" ? ("Pages: " + pages.length + "\nObjects on current page: " + layerModel.count + "\nProject tags: " + projectTags.length) :
-                                              ("[info] Designer shell validation passed in qml.exe\n[info] Inspector and bottom panel were tightened in PR-B\n[info] Detailed runtime logs remain out of scope for this phase")
+                                              activeBottomPanel === "validation" ? ("Pages: " + pages.length + "\nTemplate: " + currentPageTemplateLabel + "\nObjects on current page: " + layerModel.count + "\nAssets indexed: " + assetModel.count) :
+                                              ("[info] Designer validation stays local to qml.exe\n[info] Template-first page creation is active in PR-K\n[info] Runtime preview remains out of scope for this phase")
+    readonly property var widgetFactoryKinds: ["TextLabel", "PushButton", "Indicator", "TrendChart", "BarChart", "Valve", "Tank", "Motor", "Pump", "Gauge", "IndustrialButton", "IndustrialIndicator"]
+    readonly property var templateCatalog: [
+        { key: "overview", label: "Overview Template", shortLabel: "Overview", description: "KPI and summary-first control room page.", background: "#08131f" },
+        { key: "process", label: "Process Template", shortLabel: "Process", description: "Flow, equipment, and chain monitoring page.", background: "#091723" },
+        { key: "detail", label: "Detail Template", shortLabel: "Detail", description: "Subsystem detail and data aggregation page.", background: "#0a1521" },
+        { key: "video", label: "Video Template", shortLabel: "Video", description: "Video wall with alarms and status sidebars.", background: "#08111b" }
+    ]
+    readonly property var libraryCatalog: [
+        { category: "Layout", kind: "PageHeader", label: "Page Header", fill: "#35b8ff", detail: "Top banner for industrial templates", sourceType: "designer" },
+        { category: "Layout", kind: "RegionPanel", label: "Region Panel", fill: "#2f93ff", detail: "Section frame for process or overview areas", sourceType: "designer" },
+        { category: "Layout", kind: "SummaryStrip", label: "Summary Strip", fill: "#24c996", detail: "Bottom strip for operator notes and KPIs", sourceType: "designer" },
+        { category: "Layout", kind: "TextLabel", label: "Text Label", fill: "#70b8ff", detail: "Annotation and labels", sourceType: "widget" },
+        { category: "Monitoring", kind: "MetricCard", label: "Metric Card", fill: "#2ec5ff", detail: "KPI block with value and label", sourceType: "designer" },
+        { category: "Monitoring", kind: "StatusCard", label: "Status Card", fill: "#2fd6a7", detail: "State summary or equipment health card", sourceType: "designer" },
+        { category: "Monitoring", kind: "EventTable", label: "Event / Alarm Table", fill: "#ffb347", detail: "Alarm and event list region", sourceType: "designer" },
+        { category: "Monitoring", kind: "TrendPanel", label: "Trend Panel", fill: "#58ccff", detail: "Trend and summary panel", sourceType: "designer" },
+        { category: "Monitoring", kind: "SideStatusPanel", label: "Side Status Panel", fill: "#42d0c4", detail: "Right-side condensed status stack", sourceType: "designer" },
+        { category: "Monitoring", kind: "VideoTile", label: "Video Tile", fill: "#5d9fff", detail: "Industrial monitoring tile for camera feeds", sourceType: "designer" },
+        { category: "Monitoring", kind: "TrendChart", label: "Trend Chart", fill: "#45d483", detail: "Historical trend chart", sourceType: "widget" },
+        { category: "Monitoring", kind: "BarChart", label: "Bar Chart", fill: "#6cc0ff", detail: "Category chart", sourceType: "widget" },
+        { category: "Monitoring", kind: "Indicator", label: "Indicator", fill: "#52c7ff", detail: "Runtime-facing status indicator", sourceType: "widget" },
+        { category: "Process", kind: "Conveyor", label: "Conveyor", fill: "#4ed4bf", detail: "Belt or conveyor segment", sourceType: "designer" },
+        { category: "Process", kind: "Silo", label: "Silo / Bin", fill: "#5dc6ff", detail: "Silo or vessel block", sourceType: "designer" },
+        { category: "Process", kind: "EquipmentBlock", label: "Equipment Block", fill: "#ff9966", detail: "Crusher, screen, or unit block", sourceType: "designer" },
+        { category: "Process", kind: "FlowConnector", label: "Flow Connector", fill: "#49b6ff", detail: "Process link and directional segment", sourceType: "designer" },
+        { category: "Process", kind: "StatusLight", label: "Status Light", fill: "#4ee4a2", detail: "Process state point or alarm light", sourceType: "designer" },
+        { category: "Process", kind: "Pump", label: "Pump", fill: "#34d399", detail: "Process pump symbol", sourceType: "widget" },
+        { category: "Process", kind: "Valve", label: "Valve", fill: "#ff6b6b", detail: "Valve symbol", sourceType: "widget" },
+        { category: "Process", kind: "Tank", label: "Tank", fill: "#79b8ff", detail: "Tank level symbol", sourceType: "widget" },
+        { category: "Process", kind: "Motor", label: "Motor", fill: "#fbbf24", detail: "Motor status symbol", sourceType: "widget" },
+        { category: "Process", kind: "Gauge", label: "Gauge", fill: "#f97316", detail: "Analog gauge", sourceType: "widget" }
+    ]
+    readonly property var assetCatalog: [
+        { category: "Assets / Icons", name: "Camera", file: "camera.svg", fill: "#4bb7ff", detail: "Video and camera viewport marker" },
+        { category: "Assets / Icons", name: "Gauge", file: "gauge.svg", fill: "#f9a64a", detail: "Meter or KPI instrumentation icon" },
+        { category: "Assets / Icons", name: "Motor", file: "motor.svg", fill: "#ffc857", detail: "Drive or motor symbol" },
+        { category: "Assets / Icons", name: "Crusher", file: "crusher.svg", fill: "#ff936c", detail: "Process equipment or crusher symbol" },
+        { category: "Assets / Icons", name: "Valve", file: "valve.svg", fill: "#ff7979", detail: "Valve and switching symbol" },
+        { category: "Assets / Icons", name: "Pump", file: "pump.svg", fill: "#43d2b4", detail: "Pump and flow unit symbol" },
+        { category: "Assets / Icons", name: "Fan", file: "fan.svg", fill: "#7fd5ff", detail: "Ventilation or fan symbol" },
+        { category: "Assets / Icons", name: "Warning", file: "warning-triangle.svg", fill: "#ffb54a", detail: "Alarm and attention symbol" },
+        { category: "Assets / Icons", name: "Video Frame", file: "video-frame.svg", fill: "#58a5ff", detail: "Video tile frame overlay" },
+        { category: "Assets / Icons", name: "Conveyor", file: "conveyor.svg", fill: "#4fe0c1", detail: "Conveyor and transport segment" }
+    ]
 
     ListModel {
         id: libraryModel
-        ListElement { label: "Text Label"; kind: "TextLabel"; fill: "#70b8ff"; detail: "Annotation and labels" }
-        ListElement { label: "Push Button"; kind: "PushButton"; fill: "#3fd0b5"; detail: "Operator action button" }
-        ListElement { label: "Indicator"; kind: "Indicator"; fill: "#52c7ff"; detail: "Status indicator" }
-        ListElement { label: "Trend Chart"; kind: "TrendChart"; fill: "#45d483"; detail: "Historical trend chart" }
-        ListElement { label: "Bar Chart"; kind: "BarChart"; fill: "#6cc0ff"; detail: "Category chart" }
-        ListElement { label: "Pump"; kind: "Pump"; fill: "#34d399"; detail: "Process pump symbol" }
-        ListElement { label: "Valve"; kind: "Valve"; fill: "#ff6b6b"; detail: "Valve symbol" }
-        ListElement { label: "Tank"; kind: "Tank"; fill: "#b084ff"; detail: "Tank level symbol" }
-        ListElement { label: "Motor"; kind: "Motor"; fill: "#fbbf24"; detail: "Motor status symbol" }
-        ListElement { label: "Gauge"; kind: "Gauge"; fill: "#f97316"; detail: "Analog gauge" }
     }
 
     ListModel {
@@ -133,10 +177,21 @@ ApplicationWindow {
 
     ListModel {
         id: pageModel
-        ListElement { pageName: "Page 1" }
+    }
+
+    ListModel {
+        id: templateModel
+    }
+
+    ListModel {
+        id: assetModel
     }
 
     Component.onCompleted: {
+        rebuildTemplateModel()
+        rebuildLibraryModel()
+        rebuildAssetModel()
+        syncPageModel()
         ensureLibrarySelection()
         Qt.callLater(fitCanvasToViewport)
     }
@@ -236,6 +291,20 @@ ApplicationWindow {
                 opacity: 0.15
             }
 
+            Image {
+                visible: (node.nodeData.properties && (node.nodeData.properties.assetSource || node.nodeData.properties.iconSource))
+                anchors.right: parent.right
+                anchors.rightMargin: 14
+                anchors.top: parent.top
+                anchors.topMargin: 14
+                width: 40
+                height: 40
+                fillMode: Image.PreserveAspectFit
+                smooth: true
+                opacity: 0.9
+                source: node.nodeData.properties ? (node.nodeData.properties.assetSource || node.nodeData.properties.iconSource || "") : ""
+            }
+
             Column {
                 anchors.fill: parent
                 anchors.margins: 14
@@ -259,6 +328,14 @@ ApplicationWindow {
                     text: node.nodeKind
                     color: "#52606d"
                     font.pixelSize: 12
+                }
+
+                Text {
+                    visible: node.nodeData.properties && node.nodeData.properties.templateRole !== undefined
+                    text: node.nodeData.properties ? String(node.nodeData.properties.templateRole) : ""
+                    color: designerWindow.mutedInk
+                    font.pixelSize: 10
+                    font.family: designerWindow.bodyFont
                 }
             }
 
@@ -302,14 +379,167 @@ ApplicationWindow {
         return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
     }
 
-    function makeDefaultPage(index) {
+    function assetUrl(fileName) {
+        return Qt.resolvedUrl("../runtime/assets/icons/" + fileName)
+    }
+
+    function kindUsesWidgetFactory(kind) {
+        return widgetFactoryKinds.indexOf(kind) >= 0
+    }
+
+    function kindDefaultIconFile(kind) {
+        switch (kind) {
+        case "Conveyor":
+            return "conveyor.svg"
+        case "Silo":
+        case "Tank":
+            return "silo.svg"
+        case "EquipmentBlock":
+            return "crusher.svg"
+        case "FlowConnector":
+            return "flow-arrow.svg"
+        case "StatusLight":
+        case "Indicator":
+        case "IndustrialIndicator":
+        case "StatusCard":
+            return "status-node.svg"
+        case "Pump":
+            return "pump.svg"
+        case "Valve":
+            return "valve.svg"
+        case "Motor":
+            return "motor.svg"
+        case "Gauge":
+        case "MetricCard":
+            return "gauge.svg"
+        case "TrendPanel":
+        case "TrendChart":
+            return "trend-line.svg"
+        case "EventTable":
+            return "warning-triangle.svg"
+        case "VideoTile":
+            return "video-frame.svg"
+        case "PageHeader":
+        case "SummaryStrip":
+        case "SideStatusPanel":
+        case "RegionPanel":
+            return "panel-divider.svg"
+        default:
+            return ""
+        }
+    }
+
+    function kindDefaultSize(kind) {
+        switch (kind) {
+        case "PageHeader":
+            return { width: 520, height: 96 }
+        case "SummaryStrip":
+            return { width: 420, height: 86 }
+        case "RegionPanel":
+            return { width: 340, height: 180 }
+        case "MetricCard":
+        case "StatusCard":
+            return { width: 220, height: 116 }
+        case "EventTable":
+            return { width: 420, height: 160 }
+        case "TrendPanel":
+            return { width: 300, height: 170 }
+        case "SideStatusPanel":
+            return { width: 280, height: 240 }
+        case "VideoTile":
+            return { width: 280, height: 180 }
+        case "Conveyor":
+            return { width: 220, height: 72 }
+        case "Silo":
+            return { width: 160, height: 210 }
+        case "EquipmentBlock":
+            return { width: 180, height: 116 }
+        case "FlowConnector":
+            return { width: 170, height: 56 }
+        case "StatusLight":
+            return { width: 80, height: 80 }
+        case "AssetIcon":
+            return { width: 132, height: 108 }
+        default:
+            return { width: 140, height: 92 }
+        }
+    }
+
+    function templateMeta(templateKey) {
+        for (var i = 0; i < templateCatalog.length; ++i) {
+            if (templateCatalog[i].key === templateKey) {
+                return templateCatalog[i]
+            }
+        }
+        return templateCatalog[0]
+    }
+
+    function templateLabel(templateKey) {
+        return templateMeta(templateKey).label
+    }
+
+    function assetAccent(assetCategory) {
+        if (assetCategory.indexOf("Video") >= 0 || assetCategory.indexOf("Camera") >= 0) return "#59a8ff"
+        if (assetCategory.indexOf("Warning") >= 0 || assetCategory.indexOf("Alarm") >= 0) return "#ffb54a"
+        if (assetCategory.indexOf("Motor") >= 0 || assetCategory.indexOf("Pump") >= 0) return "#44d6b3"
+        return "#4bb7ff"
+    }
+
+    function makeDefaultPage(index, templateKey) {
+        var meta = templateMeta(templateKey || "overview")
         return {
             "id": "page-" + (index + 1),
-            "title": "Page " + (index + 1),
+            "title": meta.shortLabel + " " + (index + 1),
             "width": 1920,
             "height": 1080,
-            "background": { "color": canvasTone.toString() },
+            "templateType": meta.key,
+            "background": { "color": meta.background },
             "items": []
+        }
+    }
+
+    function rebuildTemplateModel() {
+        templateModel.clear()
+        for (var i = 0; i < templateCatalog.length; ++i) {
+            templateModel.append(templateCatalog[i])
+        }
+    }
+
+    function rebuildLibraryModel() {
+        libraryModel.clear()
+        for (var i = 0; i < libraryCatalog.length; ++i) {
+            var entry = Object.assign({ assetFile: "" }, libraryCatalog[i])
+            libraryModel.append(entry)
+        }
+        for (var j = 0; j < assetCatalog.length; ++j) {
+            var assetEntry = assetCatalog[j]
+            libraryModel.append({
+                category: assetEntry.category,
+                kind: "AssetIcon",
+                label: assetEntry.name,
+                fill: assetEntry.fill,
+                detail: assetEntry.detail,
+                sourceType: "asset",
+                assetFile: assetEntry.file
+            })
+        }
+    }
+
+    function rebuildAssetModel() {
+        assetModel.clear()
+        for (var i = 0; i < assetCatalog.length; ++i) {
+            assetModel.append(assetCatalog[i])
+        }
+    }
+
+    function syncPageModel() {
+        pageModel.clear()
+        for (var i = 0; i < pages.length; ++i) {
+            var page = pages[i]
+            pageModel.append({
+                "pageName": page.title || ("Page " + (i + 1)),
+                "templateName": templateLabel(page.templateType || "overview")
+            })
         }
     }
 
@@ -345,6 +575,88 @@ ApplicationWindow {
 
     function cloneData(value) {
         return JSON.parse(JSON.stringify(value))
+    }
+
+    function createDesignerNodeData(kind, label, fill, x, y, width, height, extraProperties) {
+        var size = kindDefaultSize(kind)
+        var iconFile = kindDefaultIconFile(kind)
+        var properties = Object.assign({
+            title: label,
+            fillColor: fill
+        }, extraProperties || {})
+        if (!properties.iconSource && iconFile.length > 0) {
+            properties.iconSource = assetUrl(iconFile)
+        }
+
+        return {
+            id: "widget-" + nextComponentIndex,
+            type: kind,
+            x: x,
+            y: y,
+            width: width || size.width,
+            height: height || size.height,
+            properties: properties,
+            bindings: {},
+            actions: {}
+        }
+    }
+
+    function templateStarterItems(templateKey) {
+        var fill = {
+            overview: "#35b8ff",
+            process: "#33d1b1",
+            detail: "#ffb462",
+            video: "#5d9fff"
+        }[templateKey] || "#4eb2ff"
+
+        if (templateKey === "process") {
+            return [
+                createDesignerNodeData("PageHeader", "Process Header", fill, 56, 48, 600, 96, { templateRole: "header" }),
+                createDesignerNodeData("Conveyor", "Conveyor A", "#3dd3b8", 92, 230, 260, 72, { templateRole: "process" }),
+                createDesignerNodeData("FlowConnector", "Flow Segment", "#4bb7ff", 360, 236, 180, 56, { templateRole: "process" }),
+                createDesignerNodeData("EquipmentBlock", "Crusher Unit", "#ff9d6b", 560, 214, 180, 116, { templateRole: "process" }),
+                createDesignerNodeData("Silo", "Silo 01", "#59bfff", 812, 172, 176, 212, { templateRole: "process" }),
+                createDesignerNodeData("StatusLight", "Feed State", "#4fe4a3", 1028, 206, 82, 82, { templateRole: "process" }),
+                createDesignerNodeData("SideStatusPanel", "Process Side Status", "#46d0c7", 1468, 172, 316, 328, { templateRole: "monitoring" }),
+                createDesignerNodeData("SummaryStrip", "Operator Notes", "#27c89f", 104, 900, 540, 90, { templateRole: "summary" })
+            ]
+        }
+
+        if (templateKey === "detail") {
+            return [
+                createDesignerNodeData("PageHeader", "Detail Header", fill, 56, 48, 620, 96, { templateRole: "header" }),
+                createDesignerNodeData("MetricCard", "Output KPI", "#3dc7ff", 92, 206, 220, 116, { templateRole: "metric" }),
+                createDesignerNodeData("MetricCard", "Energy KPI", "#ffb462", 336, 206, 220, 116, { templateRole: "metric" }),
+                createDesignerNodeData("TrendPanel", "Subsystem Trend", "#58ccff", 92, 372, 480, 198, { templateRole: "trend" }),
+                createDesignerNodeData("EventTable", "Event Table", "#ffb347", 612, 372, 520, 198, { templateRole: "events" }),
+                createDesignerNodeData("SideStatusPanel", "System Summary", "#42d0c4", 1460, 172, 320, 320, { templateRole: "summary" }),
+                createDesignerNodeData("SummaryStrip", "Detail Notes", "#2cc8a0", 96, 912, 640, 90, { templateRole: "summary" })
+            ]
+        }
+
+        if (templateKey === "video") {
+            return [
+                createDesignerNodeData("PageHeader", "Video Header", fill, 56, 48, 620, 96, { templateRole: "header" }),
+                createDesignerNodeData("VideoTile", "Camera 01", "#5d9fff", 88, 198, 300, 190, { templateRole: "video" }),
+                createDesignerNodeData("VideoTile", "Camera 02", "#5d9fff", 412, 198, 300, 190, { templateRole: "video" }),
+                createDesignerNodeData("VideoTile", "Camera 03", "#5d9fff", 88, 410, 300, 190, { templateRole: "video" }),
+                createDesignerNodeData("VideoTile", "Camera 04", "#5d9fff", 412, 410, 300, 190, { templateRole: "video" }),
+                createDesignerNodeData("AlarmTable", "Alarm Table", "#ffb347", 760, 198, 540, 240, { templateRole: "events" }),
+                createDesignerNodeData("TrendPanel", "Trend Panel", "#58ccff", 760, 470, 300, 160, { templateRole: "trend" }),
+                createDesignerNodeData("SideStatusPanel", "Side Status", "#42d0c4", 1460, 172, 320, 328, { templateRole: "summary" }),
+                createDesignerNodeData("SummaryStrip", "Video Notes", "#2cc8a0", 96, 918, 720, 88, { templateRole: "summary" })
+            ]
+        }
+
+        return [
+            createDesignerNodeData("PageHeader", "Overview Header", fill, 56, 48, 620, 96, { templateRole: "header" }),
+            createDesignerNodeData("MetricCard", "Throughput KPI", "#2ec5ff", 92, 200, 220, 116, { templateRole: "metric" }),
+            createDesignerNodeData("MetricCard", "Energy KPI", "#ffb462", 336, 200, 220, 116, { templateRole: "metric" }),
+            createDesignerNodeData("StatusCard", "Line Status", "#38d39f", 612, 200, 220, 116, { templateRole: "status" }),
+            createDesignerNodeData("RegionPanel", "Main Region", "#2f93ff", 92, 372, 640, 220, { templateRole: "layout" }),
+            createDesignerNodeData("SideStatusPanel", "Side Summary", "#42d0c4", 1460, 172, 320, 320, { templateRole: "summary" }),
+            createDesignerNodeData("SummaryStrip", "Bottom Summary", "#20c997", 96, 914, 720, 88, { templateRole: "summary" })
+        ]
     }
 
     function normalizeProjectTag(tagData, fallbackIndex) {
@@ -446,32 +758,48 @@ ApplicationWindow {
     function sidebarSectionDescription() {
         switch (activeSidebarSection) {
         case "project":
-            return "Project file actions, pages, and workspace state."
+            return "Project actions, template-based pages, and workspace state."
         case "layers":
             return "Inspect the current page stacking order and selection."
         case "resources":
-            return "Review project tags and resource-oriented metadata."
+            return "Browse runtime SVG assets and frozen resource metadata."
         case "outline":
             return "Navigate page-level structure without leaving the canvas."
         case "preview":
-            return "Keep runtime-facing context visible without leaving the editor."
+            return "Keep runtime-facing template context visible without leaving the editor."
         default:
-            return "Insert controls and process objects into the current page."
+            return "Insert industrial layout blocks, monitoring components, process glyphs, and icons."
         }
     }
 
-    function addComponent(kind, label, fill) {
-        var widgetData = widgetFactoryRef.createWidget(
-            kind,
-            80 + (nextComponentIndex % 4) * 36,
-            80 + (nextComponentIndex % 5) * 28
-        )
+    function addComponent(kind, label, fill, options) {
+        var insertionOptions = options || {}
+        var x = insertionOptions.x !== undefined ? insertionOptions.x : (80 + (nextComponentIndex % 4) * 36)
+        var y = insertionOptions.y !== undefined ? insertionOptions.y : (80 + (nextComponentIndex % 5) * 28)
+        var widgetData = null
+
+        if (insertionOptions.forceDesignerNode === true || !kindUsesWidgetFactory(kind)) {
+            widgetData = createDesignerNodeData(kind, label, fill, x, y, insertionOptions.width, insertionOptions.height, insertionOptions.properties || {})
+        } else {
+            widgetData = widgetFactoryRef.createWidget(kind, x, y)
+            if (!widgetData || !widgetData.id) {
+                widgetData = createDesignerNodeData(kind, label, fill, x, y, insertionOptions.width, insertionOptions.height, insertionOptions.properties || {})
+            } else {
+                var nextProperties = Object.assign({}, widgetData.properties || {}, insertionOptions.properties || {})
+                var defaultIconFile = kindDefaultIconFile(kind)
+                if (!nextProperties.iconSource && defaultIconFile.length > 0) {
+                    nextProperties.iconSource = assetUrl(defaultIconFile)
+                }
+                widgetData.properties = nextProperties
+            }
+        }
+
         if (!widgetData || !widgetData.id) {
             statusMessage = "Failed to create component"
             return
         }
 
-        setWidgetDisplayLabel(widgetData, label + " " + nextComponentIndex)
+        setWidgetDisplayLabel(widgetData, insertionOptions.instanceLabel || (label + " " + nextComponentIndex))
         var item = canvasNodeComponent.createObject(canvasItemsLayer, {
             "nodeId": widgetData.id,
             "nodeLabel": widgetDisplayLabel(widgetData, label),
@@ -517,14 +845,22 @@ ApplicationWindow {
         var entry = libraryModel.get(0)
         selectedLibraryKind = entry.kind
         selectedLibraryLabel = entry.label
+        selectedLibraryCategory = entry.category || ""
+        selectedLibraryDetail = entry.detail || ""
+        selectedLibrarySourceType = entry.sourceType || "widget"
+        selectedLibraryAssetFile = entry.assetFile || ""
         selectedLibraryFill = entry.fill
     }
 
-    function selectLibraryEntry(kind, label, fill) {
+    function selectLibraryEntry(kind, label, fill, category, detail, sourceType, assetFile) {
         selectedLibraryKind = kind
         selectedLibraryLabel = label
+        selectedLibraryCategory = category || ""
+        selectedLibraryDetail = detail || ""
+        selectedLibrarySourceType = sourceType || "widget"
+        selectedLibraryAssetFile = assetFile || ""
         selectedLibraryFill = fill
-        statusMessage = "Library focus: " + label
+        statusMessage = "Library focus: " + label + (category ? (" [" + category + "]") : "")
     }
 
     function insertSelectedLibraryItem() {
@@ -534,7 +870,26 @@ ApplicationWindow {
             return
         }
 
-        addComponent(selectedLibraryKind, selectedLibraryLabel, selectedLibraryFill)
+        if (selectedLibrarySourceType === "asset") {
+            addComponent("AssetIcon", selectedLibraryLabel, selectedLibraryFill, {
+                forceDesignerNode: true,
+                width: 132,
+                height: 108,
+                properties: {
+                    title: selectedLibraryLabel,
+                    assetSource: assetUrl(selectedLibraryAssetFile),
+                    assetCategory: selectedLibraryCategory
+                }
+            })
+            statusMessage = "Inserted asset " + selectedLibraryLabel
+            return
+        }
+
+        addComponent(selectedLibraryKind, selectedLibraryLabel, selectedLibraryFill, {
+            properties: {
+                libraryCategory: selectedLibraryCategory
+            }
+        })
     }
 
     function selectCanvasItem(item, message) {
@@ -561,9 +916,9 @@ ApplicationWindow {
         currentPageIndex = 0
         projectTags = []
         selectedProjectTagIndex = -1
-        pages = [makeDefaultPage(0)]
-        pageModel.clear()
-        pageModel.append({ "pageName": "Page 1" })
+        selectedTemplateKey = "overview"
+        pages = [makeDefaultPage(0, "overview")]
+        syncPageModel()
         resetCanvasViewport()
         Qt.callLater(fitCanvasToViewport)
         statusMessage = "Started a new project"
@@ -776,14 +1131,9 @@ ApplicationWindow {
 
         var snapshot = collectComponents()
         var nextPages = pages.slice()
-        nextPages[currentPageIndex] = {
-            "id": nextPages[currentPageIndex].id,
-            "title": nextPages[currentPageIndex].title,
-            "width": nextPages[currentPageIndex].width,
-            "height": nextPages[currentPageIndex].height,
-            "background": nextPages[currentPageIndex].background,
-            "items": snapshot
-        }
+        var currentPage = Object.assign({}, nextPages[currentPageIndex])
+        currentPage.items = snapshot
+        nextPages[currentPageIndex] = currentPage
         pages = nextPages
     }
 
@@ -796,12 +1146,14 @@ ApplicationWindow {
 
         for (var i = 0; i < components.length; ++i) {
             var component = components[i]
-            var nodeFill = "#36a2eb"
-            for (var j = 0; j < libraryModel.count; ++j) {
-                var libraryEntry = libraryModel.get(j)
-                if (libraryEntry.kind === component.type) {
-                    nodeFill = libraryEntry.fill
-                    break
+            var nodeFill = component.properties && component.properties.fillColor ? component.properties.fillColor : "#36a2eb"
+            if (!(component.properties && component.properties.fillColor)) {
+                for (var j = 0; j < libraryModel.count; ++j) {
+                    var libraryEntry = libraryModel.get(j)
+                    if (libraryEntry.kind === component.type) {
+                        nodeFill = libraryEntry.fill
+                        break
+                    }
                 }
             }
             var item = canvasNodeComponent.createObject(canvasItemsLayer, {
@@ -838,17 +1190,22 @@ ApplicationWindow {
     }
 
     function addPage() {
+        addPageFromTemplate(selectedTemplateKey)
+    }
+
+    function addPageFromTemplate(templateKey) {
         saveCurrentPageState()
         var nextPages = pages.slice()
-        var nextPage = makeDefaultPage(nextPages.length)
+        var nextPage = makeDefaultPage(nextPages.length, templateKey)
+        nextPage.items = templateStarterItems(templateKey)
         nextPages.push(nextPage)
         pages = nextPages
-        pageModel.append({ "pageName": nextPage.title })
+        syncPageModel()
         currentPageIndex = nextPages.length - 1
-        loadComponents([])
+        loadComponents(nextPage.items)
         fitCanvasToViewport()
         projectDirty = true
-        statusMessage = "Added " + nextPage.title
+        statusMessage = "Added " + nextPage.title + " from " + templateLabel(templateKey)
     }
 
     function removeCurrentPage() {
@@ -860,8 +1217,9 @@ ApplicationWindow {
         var nextPages = pages.slice()
         nextPages.splice(currentPageIndex, 1)
         pages = nextPages
-        pageModel.remove(currentPageIndex)
+        syncPageModel()
         currentPageIndex = Math.max(0, currentPageIndex - 1)
+        selectedTemplateKey = pages[currentPageIndex].templateType || "overview"
         loadComponents(pages[currentPageIndex].items)
         fitCanvasToViewport()
         projectDirty = true
@@ -875,9 +1233,10 @@ ApplicationWindow {
 
         saveCurrentPageState()
         currentPageIndex = index
+        selectedTemplateKey = pages[index].templateType || "overview"
         loadComponents(pages[index].items)
         fitCanvasToViewport()
-        statusMessage = "Switched to " + pages[index].title
+        statusMessage = "Switched to " + pages[index].title + " [" + templateLabel(pages[index].templateType || "overview") + "]"
     }
 
     function buildProjectDocument() {
@@ -971,12 +1330,14 @@ ApplicationWindow {
         }
 
         pages = document.pages && document.pages.length > 0 ? document.pages : [
-            makeDefaultPage(0)
+            makeDefaultPage(0, "overview")
         ]
-        pageModel.clear()
         for (var i = 0; i < pages.length; ++i) {
-            pageModel.append({ "pageName": pages[i].title || ("Page " + (i + 1)) })
+            if (!pages[i].templateType) {
+                pages[i].templateType = "overview"
+            }
         }
+        syncPageModel()
         currentPageIndex = 0
         if (document.entryPageId) {
             for (var pageIndex = 0; pageIndex < pages.length; ++pageIndex) {
@@ -987,6 +1348,7 @@ ApplicationWindow {
             }
         }
         currentPageIndex = Math.min(currentPageIndex, pages.length - 1)
+        selectedTemplateKey = pages[currentPageIndex].templateType || "overview"
         loadComponents(pages[currentPageIndex].items || [])
         fitCanvasToViewport()
 
@@ -1217,6 +1579,7 @@ ApplicationWindow {
             Label { text: currentTool === "select" ? "Mode  Select" : "Mode  Pan"; color: "#dce7ef"; font.pixelSize: 11; font.family: monoFont }
             Label { text: "Zoom  " + canvasZoom + "%"; color: "#9fb3c8"; font.pixelSize: 11; font.family: monoFont }
             Label { text: "Page  " + currentPageTitle; color: "#9fb3c8"; font.pixelSize: 11; font.family: monoFont }
+            Label { text: "Template  " + currentPageTemplateLabel; color: "#9fb3c8"; font.pixelSize: 11; font.family: monoFont }
             Label { text: "Insert  " + (selectedLibraryLabel.length > 0 ? selectedLibraryLabel : "None"); color: "#9fb3c8"; font.pixelSize: 11; font.family: monoFont }
             Label { text: "Selection  " + selectedObjectSummary; color: "#9fb3c8"; font.pixelSize: 11; font.family: monoFont }
             Item { Layout.fillWidth: true }
@@ -1350,7 +1713,7 @@ ApplicationWindow {
                         Item {
                             visible: activeSidebarSection === "project"
                             Layout.fillWidth: true
-                            implicitHeight: 170
+                            Layout.fillHeight: true
 
                             ColumnLayout {
                                 anchors.fill: parent
@@ -1363,27 +1726,99 @@ ApplicationWindow {
                                     CanvasButton { text: "Save"; Layout.fillWidth: true; onClicked: saveProject() }
                                 }
 
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 134
+                                    radius: 10
+                                    color: panelAlt
+                                    border.width: 1
+                                    border.color: border
+
+                                    ColumnLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: 10
+                                        spacing: 6
+
+                                        Text { text: "New Page From Template"; color: ink; font.pixelSize: 12; font.bold: true; font.family: headingFont }
+                                        Text { text: templateLabel(selectedTemplateKey) + "  |  " + templateMeta(selectedTemplateKey).description; color: mutedInk; font.pixelSize: 10; wrapMode: Text.WordWrap; font.family: bodyFont; Layout.fillWidth: true }
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 4
+
+                                            Repeater {
+                                                model: templateModel
+
+                                                delegate: Rectangle {
+                                                    required property string key
+                                                    required property string shortLabel
+                                                    Layout.fillWidth: true
+                                                    implicitHeight: 28
+                                                    radius: 8
+                                                    color: selectedTemplateKey === key ? panelSoft : panel
+                                                    border.width: 1
+                                                    border.color: selectedTemplateKey === key ? highlight : border
+
+                                                    Text {
+                                                        anchors.centerIn: parent
+                                                        text: shortLabel
+                                                        color: selectedTemplateKey === key ? ink : mutedInk
+                                                        font.pixelSize: 10
+                                                        font.bold: selectedTemplateKey === key
+                                                        font.family: bodyFont
+                                                    }
+
+                                                    MouseArea {
+                                                        anchors.fill: parent
+                                                        onClicked: selectedTemplateKey = key
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        CanvasButton {
+                                            text: "Create " + templateMeta(selectedTemplateKey).shortLabel + " Page"
+                                            Layout.fillWidth: true
+                                            onClicked: designerWindow.addPageFromTemplate(selectedTemplateKey)
+                                        }
+                                    }
+                                }
+
                                 Repeater {
                                     model: pageModel
 
                                     delegate: Rectangle {
                                         required property int index
                                         required property string pageName
+                                        required property string templateName
                                         Layout.fillWidth: true
-                                        implicitHeight: 36
+                                        implicitHeight: 46
                                         radius: 10
                                         color: index === designerWindow.currentPageIndex ? Qt.darker(accentSoft, 1.03) : panelAlt
                                         border.width: 1
                                         border.color: index === designerWindow.currentPageIndex ? accent : border
 
-                                        Text {
-                                            anchors.verticalCenter: parent.verticalCenter
+                                        Column {
                                             anchors.left: parent.left
+                                            anchors.right: parent.right
+                                            anchors.verticalCenter: parent.verticalCenter
                                             anchors.leftMargin: 12
-                                            text: pageName
-                                            color: ink
-                                            font.pixelSize: 12
-                                            font.family: bodyFont
+                                            anchors.rightMargin: 12
+                                            spacing: 2
+
+                                            Text {
+                                                text: pageName
+                                                color: ink
+                                                font.pixelSize: 12
+                                                font.family: bodyFont
+                                            }
+
+                                            Text {
+                                                text: templateName
+                                                color: mutedInk
+                                                font.pixelSize: 10
+                                                font.family: bodyFont
+                                            }
                                         }
 
                                         MouseArea {
@@ -1410,7 +1845,7 @@ ApplicationWindow {
                                     color: panelAlt
                                     border.width: 1
                                     border.color: border
-                                    implicitHeight: 74
+                                    implicitHeight: 92
 
                                     ColumnLayout {
                                         anchors.fill: parent
@@ -1426,12 +1861,19 @@ ApplicationWindow {
                                         }
 
                                         Text {
-                                            text: "Click a row to focus it. Use Insert to place one instance on the current page."
+                                            text: selectedLibraryCategory.length > 0 ? (selectedLibraryCategory + "  |  " + selectedLibraryDetail) : "Select a row to focus insertion."
                                             color: mutedInk
                                             font.pixelSize: 10
                                             wrapMode: Text.WordWrap
                                             font.family: bodyFont
                                             Layout.fillWidth: true
+                                        }
+
+                                        Text {
+                                            text: "Page template: " + currentPageTemplateLabel
+                                            color: accent
+                                            font.pixelSize: 10
+                                            font.family: bodyFont
                                         }
 
                                         RowLayout {
@@ -1463,66 +1905,89 @@ ApplicationWindow {
                                         Repeater {
                                             model: libraryModel
 
-                                            delegate: Rectangle {
+                                            delegate: Item {
+                                                readonly property bool showHeader: index === 0 || libraryModel.get(index - 1).category !== category
                                                 required property string kind
                                                 required property string label
+                                                required property string category
                                                 required property color fill
                                                 required property string detail
+                                                required property string sourceType
+                                                required property string assetFile
                                                 Layout.fillWidth: true
-                                                implicitHeight: 64
-                                                radius: 12
-                                                color: selectedLibraryKind === kind ? Qt.darker(accentSoft, 1.02) : (libraryMouse.containsMouse ? Qt.lighter(panelSoft, 1.05) : panelAlt)
-                                                border.width: 1
-                                                border.color: selectedLibraryKind === kind ? accent : (libraryMouse.containsMouse ? highlight : border)
-
-                                                Rectangle {
-                                                    width: 6
-                                                    anchors.left: parent.left
-                                                    anchors.top: parent.top
-                                                    anchors.bottom: parent.bottom
-                                                    radius: 6
-                                                    color: fill
-                                                }
+                                                implicitHeight: showHeader ? 86 : 64
 
                                                 Column {
-                                                    anchors.left: parent.left
-                                                    anchors.right: quickInsert.left
-                                                    anchors.top: parent.top
-                                                    anchors.bottom: parent.bottom
-                                                    anchors.margins: 12
-                                                    anchors.leftMargin: 18
-                                                    spacing: 3
+                                                    anchors.fill: parent
+                                                    spacing: 6
 
-                                                    Text { text: label; color: ink; font.pixelSize: 12; font.bold: true; font.family: headingFont }
-                                                    Text { text: detail; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
-                                                    Text { text: selectedLibraryKind === kind ? "Focused for insertion" : "Select row, then Insert"; color: selectedLibraryKind === kind ? accent : mutedInk; font.pixelSize: 10; font.family: bodyFont }
-                                                }
-
-                                                CanvasButton {
-                                                    id: quickInsert
-                                                    anchors.right: parent.right
-                                                    anchors.rightMargin: 10
-                                                    anchors.verticalCenter: parent.verticalCenter
-                                                    text: "Insert"
-                                                    implicitWidth: 64
-                                                    onClicked: {
-                                                        designerWindow.selectLibraryEntry(kind, label, fill)
-                                                        designerWindow.addComponent(kind, label, fill)
+                                                    Text {
+                                                        visible: showHeader
+                                                        text: category
+                                                        color: accent
+                                                        font.pixelSize: 10
+                                                        font.bold: true
+                                                        font.family: monoFont
                                                     }
-                                                }
 
-                                                MouseArea {
-                                                    id: libraryMouse
-                                                    anchors.left: parent.left
-                                                    anchors.right: quickInsert.left
-                                                    anchors.top: parent.top
-                                                    anchors.bottom: parent.bottom
-                                                    hoverEnabled: true
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    onClicked: designerWindow.selectLibraryEntry(kind, label, fill)
-                                                    onDoubleClicked: {
-                                                        designerWindow.selectLibraryEntry(kind, label, fill)
-                                                        designerWindow.addComponent(kind, label, fill)
+                                                    Rectangle {
+                                                        width: parent.width
+                                                        height: 64
+                                                        radius: 12
+                                                        color: selectedLibraryKind === kind && selectedLibraryLabel === label ? Qt.darker(accentSoft, 1.02) : (libraryMouse.containsMouse ? Qt.lighter(panelSoft, 1.05) : panelAlt)
+                                                        border.width: 1
+                                                        border.color: selectedLibraryKind === kind && selectedLibraryLabel === label ? accent : (libraryMouse.containsMouse ? highlight : border)
+
+                                                        Rectangle {
+                                                            width: 6
+                                                            anchors.left: parent.left
+                                                            anchors.top: parent.top
+                                                            anchors.bottom: parent.bottom
+                                                            radius: 6
+                                                            color: fill
+                                                        }
+
+                                                        Column {
+                                                            anchors.left: parent.left
+                                                            anchors.right: quickInsert.left
+                                                            anchors.top: parent.top
+                                                            anchors.bottom: parent.bottom
+                                                            anchors.margins: 12
+                                                            anchors.leftMargin: 18
+                                                            spacing: 3
+
+                                                            Text { text: label; color: ink; font.pixelSize: 12; font.bold: true; font.family: headingFont }
+                                                            Text { text: detail; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
+                                                            Text { text: selectedLibraryKind === kind && selectedLibraryLabel === label ? "Focused for insertion" : "Select row, then Insert"; color: selectedLibraryKind === kind && selectedLibraryLabel === label ? accent : mutedInk; font.pixelSize: 10; font.family: bodyFont }
+                                                        }
+
+                                                        CanvasButton {
+                                                            id: quickInsert
+                                                            anchors.right: parent.right
+                                                            anchors.rightMargin: 10
+                                                            anchors.verticalCenter: parent.verticalCenter
+                                                            text: "Insert"
+                                                            implicitWidth: 64
+                                                            onClicked: {
+                                                                designerWindow.selectLibraryEntry(kind, label, fill, category, detail, sourceType, assetFile)
+                                                                designerWindow.insertSelectedLibraryItem()
+                                                            }
+                                                        }
+
+                                                        MouseArea {
+                                                            id: libraryMouse
+                                                            anchors.left: parent.left
+                                                            anchors.right: quickInsert.left
+                                                            anchors.top: parent.top
+                                                            anchors.bottom: parent.bottom
+                                                            hoverEnabled: true
+                                                            cursorShape: Qt.PointingHandCursor
+                                                            onClicked: designerWindow.selectLibraryEntry(kind, label, fill, category, detail, sourceType, assetFile)
+                                                            onDoubleClicked: {
+                                                                designerWindow.selectLibraryEntry(kind, label, fill, category, detail, sourceType, assetFile)
+                                                                designerWindow.insertSelectedLibraryItem()
+                                                            }
+                                                        }
                                                     }
                                                 }
                                             }
@@ -1587,7 +2052,7 @@ ApplicationWindow {
                         Item {
                             visible: activeSidebarSection === "resources"
                             Layout.fillWidth: true
-                            implicitHeight: 160
+                            Layout.fillHeight: true
 
                             ColumnLayout {
                                 anchors.fill: parent
@@ -1595,7 +2060,7 @@ ApplicationWindow {
 
                                 Rectangle {
                                     Layout.fillWidth: true
-                                    implicitHeight: 68
+                                    implicitHeight: 74
                                     radius: 10
                                     color: panelAlt
                                     border.width: 1
@@ -1605,37 +2070,103 @@ ApplicationWindow {
                                         anchors.fill: parent
                                         anchors.margins: 12
                                         spacing: 4
-                                        Text { text: "Project Tags"; color: ink; font.pixelSize: 13; font.bold: true; font.family: headingFont }
-                                        Text { text: projectTags.length + " tags available to runtime and future binding editors"; color: mutedInk; font.pixelSize: 11; font.family: bodyFont }
+                                        Text { text: "Asset Browser"; color: ink; font.pixelSize: 13; font.bold: true; font.family: headingFont }
+                                        Text { text: assetModel.count + " runtime SVG assets indexed for industrial pages"; color: mutedInk; font.pixelSize: 11; font.family: bodyFont }
                                     }
                                 }
 
-                                Repeater {
-                                    model: projectTags
+                                ScrollView {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    clip: true
 
-                                    delegate: Rectangle {
-                                        Layout.fillWidth: true
-                                        implicitHeight: 40
-                                        radius: 10
-                                        color: selectedProjectTagIndex === index ? Qt.darker(accentSoft, 1.03) : panelAlt
-                                        border.width: 1
-                                        border.color: selectedProjectTagIndex === index ? accent : border
+                                    ColumnLayout {
+                                        width: parent.width
+                                        spacing: 8
 
-                                        RowLayout {
-                                            anchors.fill: parent
-                                            anchors.margins: 10
-                                            Text { text: modelData.name; color: ink; font.pixelSize: 12; font.bold: true; font.family: headingFont }
-                                            Item { Layout.fillWidth: true }
-                                            Text { text: modelData.dataType; color: mutedInk; font.pixelSize: 11; font.family: bodyFont }
-                                        }
+                                        Repeater {
+                                            model: assetModel
 
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            onClicked: {
-                                                selectedProjectTagIndex = index
-                                                rightPanelVisible = true
+                                            delegate: Rectangle {
+                                                required property int index
+                                                required property string name
+                                                required property string file
+                                                required property color fill
+                                                required property string detail
+                                                Layout.fillWidth: true
+                                                implicitHeight: 68
+                                                radius: 10
+                                                color: selectedAssetIndex === index ? Qt.darker(accentSoft, 1.03) : panelAlt
+                                                border.width: 1
+                                                border.color: selectedAssetIndex === index ? accent : border
+
+                                                RowLayout {
+                                                    anchors.fill: parent
+                                                    anchors.margins: 10
+                                                    spacing: 10
+
+                                                    Rectangle {
+                                                        Layout.preferredWidth: 42
+                                                        Layout.preferredHeight: 42
+                                                        radius: 10
+                                                        color: panel
+                                                        border.width: 1
+                                                        border.color: border
+
+                                                        Image {
+                                                            anchors.centerIn: parent
+                                                            width: 22
+                                                            height: 22
+                                                            fillMode: Image.PreserveAspectFit
+                                                            source: assetUrl(file)
+                                                        }
+                                                    }
+
+                                                    ColumnLayout {
+                                                        Layout.fillWidth: true
+                                                        spacing: 2
+                                                        Text { text: name; color: ink; font.pixelSize: 12; font.bold: true; font.family: headingFont }
+                                                        Text { text: detail; color: mutedInk; font.pixelSize: 10; font.family: bodyFont; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                                                    }
+
+                                                    CanvasButton {
+                                                        text: "Insert"
+                                                        implicitWidth: 64
+                                                        onClicked: {
+                                                            selectedAssetIndex = index
+                                                            designerWindow.selectLibraryEntry("AssetIcon", name, fill, "Assets / Icons", detail, "asset", file)
+                                                            designerWindow.insertSelectedLibraryItem()
+                                                        }
+                                                    }
+                                                }
+
+                                                MouseArea {
+                                                    anchors.fill: parent
+                                                    acceptedButtons: Qt.LeftButton
+                                                    onClicked: {
+                                                        selectedAssetIndex = index
+                                                        designerWindow.selectLibraryEntry("AssetIcon", name, fill, "Assets / Icons", detail, "asset", file)
+                                                    }
+                                                }
                                             }
                                         }
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    implicitHeight: 56
+                                    radius: 10
+                                    color: panelAlt
+                                    border.width: 1
+                                    border.color: border
+
+                                    Column {
+                                        anchors.fill: parent
+                                        anchors.margins: 12
+                                        spacing: 4
+                                        Text { text: "Project Tags"; color: ink; font.pixelSize: 12; font.bold: true; font.family: headingFont }
+                                        Text { text: projectTags.length + " tags remain available for runtime and future editors. PR-K keeps them frozen."; color: mutedInk; font.pixelSize: 10; font.family: bodyFont; wrapMode: Text.WordWrap; width: parent.width }
                                     }
                                 }
                             }
@@ -1661,7 +2192,7 @@ ApplicationWindow {
                                         anchors.margins: 12
                                         spacing: 4
                                         Text { text: "Current Page"; color: ink; font.pixelSize: 13; font.bold: true; font.family: headingFont }
-                                        Text { text: pages[currentPageIndex].title + "  |  " + layerModel.count + " objects"; color: mutedInk; font.pixelSize: 11; font.family: bodyFont }
+                                        Text { text: pages[currentPageIndex].title + "  |  " + templateLabel(pages[currentPageIndex].templateType || "overview") + "  |  " + layerModel.count + " objects"; color: mutedInk; font.pixelSize: 11; font.family: bodyFont }
                                     }
                                 }
                                 Rectangle {
@@ -1698,8 +2229,8 @@ ApplicationWindow {
                                     anchors.fill: parent
                                     anchors.margins: 12
                                     spacing: 6
-                                    Text { text: "Preview Placeholder"; color: ink; font.pixelSize: 13; font.bold: true; font.family: headingFont }
-                                    Text { text: "This section reserves workspace context for later runtime-facing preview work."; color: mutedInk; wrapMode: Text.WordWrap; width: parent.width; font.pixelSize: 11; font.family: bodyFont }
+                                    Text { text: "Runtime Alignment"; color: ink; font.pixelSize: 13; font.bold: true; font.family: headingFont }
+                                    Text { text: "Current page maps to " + currentPageTemplateLabel + ". Runtime currently supports overview, process, detail, and video template families."; color: mutedInk; wrapMode: Text.WordWrap; width: parent.width; font.pixelSize: 11; font.family: bodyFont }
                                 }
                             }
                         }
@@ -1737,6 +2268,7 @@ ApplicationWindow {
                             delegate: Rectangle {
                                 required property int index
                                 required property string pageName
+                                required property string templateName
                                 implicitWidth: Math.max(100, pageTabLabel.implicitWidth + 30)
                                 implicitHeight: 30
                                 radius: 8
@@ -1747,7 +2279,7 @@ ApplicationWindow {
                                 Text {
                                     id: pageTabLabel
                                     anchors.centerIn: parent
-                                    text: pageName
+                                    text: pageName + "  [" + templateName + "]"
                                     color: index === designerWindow.currentPageIndex ? ink : mutedInk
                                     font.pixelSize: 12
                                     font.bold: index === designerWindow.currentPageIndex
@@ -1783,6 +2315,7 @@ ApplicationWindow {
                         spacing: 8
 
                         Label { text: currentPageTitle; color: ink; font.pixelSize: 15; font.bold: true; font.family: headingFont }
+                        Label { text: currentPageTemplateLabel; color: accent; font.pixelSize: 10; font.family: monoFont }
                         Label { text: selectedItem ? ("Editing " + selectedItem.nodeLabel) : "Canvas workspace"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
                         Item { Layout.fillWidth: true }
                         CanvasButton { text: "Insert"; enabled: selectedLibraryKind.length > 0; onClicked: designerWindow.insertSelectedLibraryItem() }
@@ -1835,6 +2368,13 @@ ApplicationWindow {
                         x: Math.round((canvasViewport.width - width * scale) / 2 + canvasPanX)
                         y: Math.round((canvasViewport.height - height * scale) / 2 + canvasPanY)
 
+                        Rectangle {
+                            anchors.fill: parent
+                            color: currentPageBackgroundColor
+                            border.width: 1
+                            border.color: canvasFrame
+                        }
+
                         Repeater {
                             model: 32
 
@@ -1855,7 +2395,7 @@ ApplicationWindow {
                             anchors.horizontalCenter: parent.horizontalCenter
                             anchors.top: parent.top
                             anchors.topMargin: 12
-                            text: layerModel.count === 0 ? "Canvas ready. Insert a control, process object, or operator widget." : ""
+                            text: layerModel.count === 0 ? ("Canvas ready. Start with " + currentPageTemplateLabel + " blocks, process glyphs, or industrial assets.") : ""
                             color: mutedInk
                             font.pixelSize: 13
                             font.family: bodyFont
@@ -2056,7 +2596,7 @@ ApplicationWindow {
                         color: panelAlt
                         border.width: 1
                         border.color: border
-                        implicitHeight: 164
+                        implicitHeight: 232
 
                         ColumnLayout {
                             anchors.fill: parent
@@ -2086,6 +2626,24 @@ ApplicationWindow {
                                 onEditingFinished: {
                                     currentProjectName = text.length > 0 ? text : "Untitled Project"
                                     projectDirty = true
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: 58
+                                radius: 10
+                                color: panel
+                                border.width: 1
+                                border.color: border
+
+                                Column {
+                                    anchors.fill: parent
+                                    anchors.margins: 10
+                                    spacing: 2
+                                    Text { text: "Page Template"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
+                                    Text { text: currentPageTemplateLabel; color: ink; font.pixelSize: 12; font.bold: true; font.family: headingFont }
+                                    Text { text: "Library and asset browser now group entries around this page family."; color: accent; font.pixelSize: 10; font.family: bodyFont }
                                 }
                             }
 
@@ -2344,6 +2902,13 @@ ApplicationWindow {
                                 color: "white"
                                 font.pixelSize: 12
                                 font.family: headingFont
+                            }
+
+                            Label {
+                                text: selectedItem && selectedItem.nodeData && selectedItem.nodeData.properties && selectedItem.nodeData.properties.assetSource ? "Asset-backed node" : (selectedItem ? "Template / component node" : "Select a node to inspect")
+                                color: accent
+                                font.pixelSize: 10
+                                font.family: bodyFont
                             }
 
                             Label { text: "Name"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
