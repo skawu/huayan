@@ -74,6 +74,15 @@ Item {
         }
 
         Rectangle {
+            x: parent.width - 18
+            y: 12
+            width: 4
+            height: parent.height - 28
+            radius: 2
+            color: "#1f384a"
+        }
+
+        Rectangle {
             x: 10
             y: 12 + (parent.height - 24) * (1.0 - Math.max(0.0, Math.min(1.0, root.levelRatio)))
             width: parent.width - 20

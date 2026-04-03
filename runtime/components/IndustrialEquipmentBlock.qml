@@ -102,6 +102,24 @@ Item {
         border.color: root.lineColor
     }
 
+    Rectangle {
+        x: 18
+        y: parent.height - 16
+        width: 8
+        height: 16
+        radius: 2
+        color: "#20384b"
+    }
+
+    Rectangle {
+        x: parent.width - 26
+        y: parent.height - 16
+        width: 8
+        height: 16
+        radius: 2
+        color: "#20384b"
+    }
+
     Text {
         x: 16
         y: 48

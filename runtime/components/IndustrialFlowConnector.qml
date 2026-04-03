@@ -36,6 +36,18 @@ Item {
     }
 
     Rectangle {
+        x: root.fromPoint.x - root.x - root.thickness
+        y: root.fromPoint.y - root.y - root.thickness
+        width: root.thickness * 2
+        height: root.thickness * 2
+        radius: root.thickness
+        color: "#08121c"
+        border.width: 1
+        border.color: root.lineColor
+        opacity: 0.86
+    }
+
+    Rectangle {
         x: root.fromPoint.x - root.x
         y: root.fromPoint.y - root.y - root.thickness / 2 + 1
         width: Math.max(root.length, 1)
@@ -45,6 +57,18 @@ Item {
         opacity: 0.8
         rotation: root.angle
         transformOrigin: Item.Left
+    }
+
+    Rectangle {
+        x: root.toPoint.x - root.x - root.thickness
+        y: root.toPoint.y - root.y - root.thickness
+        width: root.thickness * 2
+        height: root.thickness * 2
+        radius: root.thickness
+        color: "#08121c"
+        border.width: 1
+        border.color: root.lineColor
+        opacity: 0.86
     }
 
     Image {

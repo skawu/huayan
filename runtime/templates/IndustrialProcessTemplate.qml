@@ -30,6 +30,11 @@ Item {
         { line: "18:31  Route B diverted for maintenance hold", tone: root.theme.themeDanger },
         { line: "18:33  Silo A ready for reclaim dispatch", tone: root.theme.themeSuccess }
     ]
+    readonly property var processSectionMarkers: [
+        { x: 34, label: "01  SOURCE YARD" },
+        { x: 350, label: "02  CRUSHING AND MAIN CONVEYING" },
+        { x: 834, label: "03  TRANSFER AND STORAGE ROUTING" }
+    ]
     readonly property var summaryStripItems: [
         { title: "Replica Focus", tone: root.theme.themeAccent, description: "P0 page prioritizes real device semantics, route logic, and dense industrial framing." },
         { title: "Mainline Logic", tone: root.theme.themeSuccess, description: "Raw bin -> belt -> crusher -> mainline -> chute split -> storage routing." },
@@ -97,6 +102,34 @@ Item {
             border.width: 1
             border.color: root.theme.themeSoftLine
 
+            Repeater {
+                model: 8
+
+                Rectangle {
+                    required property int index
+                    x: 24 + index * 176
+                    y: 18
+                    width: 1
+                    height: parent.height - 36
+                    color: "#123246"
+                    opacity: 0.22
+                }
+            }
+
+            Repeater {
+                model: 6
+
+                Rectangle {
+                    required property int index
+                    x: 24
+                    y: 28 + index * 58
+                    width: parent.width - 48
+                    height: 1
+                    color: "#143549"
+                    opacity: 0.18
+                }
+            }
+
             Rectangle {
                 x: 20
                 y: 26
@@ -141,12 +174,34 @@ Item {
                 border.color: root.theme.themeSoftLine
             }
 
-            Text { x: 34; y: 36; text: "SOURCE YARD"; color: root.theme.themeText; font.pixelSize: 14; font.bold: true }
-            Text { x: 34; y: 58; text: "Raw coal bunker and mainline infeed"; color: root.theme.themeMuted; font.pixelSize: 11 }
-            Text { x: 350; y: 36; text: "CRUSHING AND MAIN CONVEYING"; color: root.theme.themeText; font.pixelSize: 14; font.bold: true }
-            Text { x: 350; y: 58; text: "Primary crusher, drive train, and route dispatch"; color: root.theme.themeMuted; font.pixelSize: 11 }
-            Text { x: 834; y: 36; text: "TRANSFER AND STORAGE ROUTING"; color: root.theme.themeText; font.pixelSize: 14; font.bold: true }
-            Text { x: 834; y: 58; text: "Split chute, storage silos, route indicators, and reclaim notes"; color: root.theme.themeMuted; font.pixelSize: 11 }
+            Repeater {
+                model: root.processSectionMarkers
+
+                delegate: Column {
+                    id: sectionMarker
+                    required property var modelData
+                    x: modelData.x
+                    y: 32
+                    spacing: 4
+
+                    Rectangle {
+                        width: 172
+                        height: 4
+                        radius: 2
+                        color: root.theme.themeAccent
+                        opacity: 0.72
+                    }
+
+                    Text { text: sectionMarker.modelData.label; color: root.theme.themeText; font.pixelSize: 14; font.bold: true }
+                }
+            }
+
+            Text { x: 34; y: 62; text: "Raw coal bunker and mainline infeed"; color: root.theme.themeMuted; font.pixelSize: 11 }
+            Text { x: 350; y: 62; text: "Primary crusher, drive train, and route dispatch"; color: root.theme.themeMuted; font.pixelSize: 11 }
+            Text { x: 834; y: 62; text: "Split chute, storage silos, route indicators, and reclaim notes"; color: root.theme.themeMuted; font.pixelSize: 11 }
+
+            Rectangle { x: 326; y: 28; width: 1; height: 318; color: "#244863"; opacity: 0.5 }
+            Rectangle { x: 810; y: 28; width: 1; height: 318; color: "#244863"; opacity: 0.5 }
 
             IndustrialComponents.IndustrialFlowConnector { fromPoint: Qt.point(192, 192); toPoint: Qt.point(356, 192); lineColor: root.theme.themeAccent; thickness: 6 }
             IndustrialComponents.IndustrialFlowConnector { fromPoint: Qt.point(534, 192); toPoint: Qt.point(704, 192); lineColor: root.theme.themeAccent; thickness: 6 }
@@ -305,6 +360,38 @@ Item {
             IndustrialComponents.IndustrialStatusLight { x: 1146; y: 282; label: "Route B"; state: "stopped"; showLabel: true; textColor: root.theme.themeText }
 
             Rectangle {
+                x: 172
+                y: 170
+                width: 680
+                height: 46
+                radius: 10
+                color: "#06111a"
+                border.width: 1
+                border.color: "#173c58"
+                opacity: 0.84
+            }
+
+            Repeater {
+                model: [
+                    { x: 186, label: "MAINLINE INFEED", value: "CV-01" },
+                    { x: 402, label: "PRIMARY REDUCTION", value: "CRUSHER" },
+                    { x: 570, label: "DISPATCH SPEED", value: "4.8 m/s" },
+                    { x: 742, label: "FEED GATE", value: "ROUTE A/B" }
+                ]
+
+                delegate: Column {
+                    id: processMetricTag
+                    required property var modelData
+                    x: modelData.x
+                    y: 178
+                    spacing: 1
+
+                    Text { text: processMetricTag.modelData.label; color: "#6fa6c7"; font.pixelSize: 9; font.bold: true }
+                    Text { text: processMetricTag.modelData.value; color: root.theme.themeText; font.pixelSize: 12; font.bold: true }
+                }
+            }
+
+            Rectangle {
                 x: 880
                 y: 286
                 width: 310
@@ -321,6 +408,26 @@ Item {
 
                     Text { text: "ROUTE LOGIC"; color: root.theme.themeText; font.pixelSize: 13; font.bold: true }
                     Text { text: "Transfer chute dispatches to Silo A on load balance; Route B remains maintenance standby."; color: root.theme.themeMuted; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 10 }
+                }
+            }
+
+            Rectangle {
+                x: 1206
+                y: 286
+                width: 192
+                height: 62
+                radius: 12
+                color: "#0b1c29"
+                border.width: 1
+                border.color: root.theme.themeSoftLine
+
+                Column {
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    spacing: 2
+
+                    Text { text: "STORAGE STATUS"; color: root.theme.themeText; font.pixelSize: 12; font.bold: true }
+                    Text { text: "Silo A reclaim ready / Silo B standby"; color: root.theme.themeMuted; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 10 }
                 }
             }
 

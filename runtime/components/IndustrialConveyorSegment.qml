@@ -87,6 +87,15 @@ Item {
     }
 
     Rectangle {
+        x: 14
+        y: height / 2 - 6
+        width: 10
+        height: 12
+        radius: 3
+        color: Qt.lighter(root.stateColor, 1.1)
+    }
+
+    Rectangle {
         x: parent.width - 36
         y: height / 2 - 14
         width: 18
@@ -95,6 +104,15 @@ Item {
         color: "#0f1a23"
         border.width: 2
         border.color: root.stateColor
+    }
+
+    Rectangle {
+        x: parent.width - 28
+        y: height / 2 - 6
+        width: 10
+        height: 12
+        radius: 3
+        color: Qt.lighter(root.stateColor, 1.1)
     }
 
     Repeater {
@@ -124,6 +142,20 @@ Item {
             radius: 2
             color: root.lineColor
             opacity: 0.8
+        }
+    }
+
+    Repeater {
+        model: 4
+
+        Rectangle {
+            required property int index
+            x: 36 + index * 46
+            y: root.height - 24
+            width: 4
+            height: 12
+            radius: 2
+            color: "#20384b"
         }
     }
 
