@@ -20,6 +20,7 @@ This catalog aligns the current Designer-facing component entry points with the 
 | --- | --- | --- | --- | --- | --- | --- |
 | `IndustrialPageHeader` | Layout | Page title, subtitle, and header summary area | Yes | Yes | Optional | Used by overview, process, detail, and video templates |
 | `IndustrialRegionPanel` | Layout | Main section frame for process or overview regions | Yes | Yes | Optional | Acts as a page structuring block |
+| `IndustrialPanelSurface` | Layout | Reusable surface shell for grouped template sections | Yes | No direct insert | Optional | Used to keep page-level shells out of template-local rectangles |
 | `IndustrialSummaryStrip` | Layout | Bottom operator note or summary band | Yes | Yes | Optional | Shared by overview, process, detail, and video pages |
 
 ## Monitoring
@@ -72,3 +73,4 @@ These are not yet fully aligned with the newer industrial template family, but t
 - Replace the remaining generic widget entries with industrialized variants where Runtime already has a stronger component.
 - Add a documented mapping for template-specific starter sets.
 - Align `IndustrialEventList` and `IndustrialAlarmTable` more explicitly so Designer can choose the lighter or heavier list block intentionally.
+- Continue reducing template-local `theme` and context-access warnings so Runtime active paths are easier to maintain.

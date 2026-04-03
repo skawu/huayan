@@ -17,14 +17,14 @@ Item {
     property real userZoom: 1.0
     property real panX: 0
     property real panY: 0
-    readonly property var tagManagerRef: (typeof tagManager !== "undefined" && tagManager)
+    readonly property var tagServiceRef: (typeof tagManager !== "undefined" && tagManager)
                                          ? sceneRoot.tagManager
                                          : ({
                                               hasTag: function() { return false },
                                               getTagValue: function() { return 0 },
                                               updateTagValue: function() {}
                                           })
-    readonly property var widgetFactoryRef: (typeof widgetFactory !== "undefined" && widgetFactory)
+    readonly property var widgetCatalogRef: (typeof widgetFactory !== "undefined" && widgetFactory)
                                             ? sceneRoot.widgetFactory
                                             : ({
                                                  widgetMeta: function() { return null }
@@ -77,9 +77,9 @@ Item {
     readonly property real viewportX: (width - viewport.width) / 2 + panX
     readonly property real viewportY: (height - viewport.height) / 2 + panY
 
-    property var createdWidgets: []
-    property var bindingTargets: ({})
-    property var widgetIndex: ({})
+    property var runtimeWidgets: []
+    property var bindingTargetsByTag: ({})
+    property var widgetById: ({})
     property string selectedPageId: ""
 
     function updateCurrentPage() {
@@ -126,15 +126,15 @@ Item {
     }
 
     function clearScene() {
-        for (let i = 0; i < createdWidgets.length; ++i) {
-            const widget = createdWidgets[i]
+        for (let i = 0; i < runtimeWidgets.length; ++i) {
+            const widget = runtimeWidgets[i]
             if (widget) {
                 widget.destroy()
             }
         }
-        createdWidgets = []
-        bindingTargets = ({})
-        widgetIndex = ({})
+        runtimeWidgets = []
+        bindingTargetsByTag = ({})
+        widgetById = ({})
     }
 
     function zoomIn() {
@@ -184,12 +184,12 @@ Item {
     }
 
     function syncTagValue(target) {
-        if (!target || !target.tagName || !tagManagerRef || !("tagValue" in target)) {
+        if (!target || !target.tagName || !tagServiceRef || !("tagValue" in target)) {
             return
         }
 
-        if (tagManagerRef.hasTag(target.tagName)) {
-            target.tagValue = tagManagerRef.getTagValue(target.tagName)
+        if (tagServiceRef.hasTag(target.tagName)) {
+            target.tagValue = tagServiceRef.getTagValue(target.tagName)
         }
     }
 
@@ -265,18 +265,18 @@ Item {
                 continue
             }
 
-            if (!bindingTargets[bindingSpec.tag]) {
-                bindingTargets[bindingSpec.tag] = []
+            if (!bindingTargetsByTag[bindingSpec.tag]) {
+                bindingTargetsByTag[bindingSpec.tag] = []
             }
 
-            bindingTargets[bindingSpec.tag].push({
+            bindingTargetsByTag[bindingSpec.tag].push({
                 target: target,
                 propertyName: propertyName,
                 bindingSpec: bindingSpec
             })
 
-            if (tagManagerRef && tagManagerRef.hasTag(bindingSpec.tag)) {
-                applyBindingValue(target, propertyName, bindingSpec, tagManagerRef.getTagValue(bindingSpec.tag))
+            if (tagServiceRef && tagServiceRef.hasTag(bindingSpec.tag)) {
+                applyBindingValue(target, propertyName, bindingSpec, tagServiceRef.getTagValue(bindingSpec.tag))
             } else if (bindingSpec.fallback !== undefined) {
                 applyBindingValue(target, propertyName, bindingSpec, bindingSpec.fallback)
             }
@@ -284,7 +284,7 @@ Item {
     }
 
     function createRuntimeWidget(itemData) {
-        const meta = widgetFactoryRef.widgetMeta(itemData.type)
+        const meta = widgetCatalogRef.widgetMeta(itemData.type)
         if (!meta || !meta.moduleUri || !meta.qmlTypeName) {
             console.warn("No widget meta for type", itemData.type)
             return
@@ -308,9 +308,9 @@ Item {
         registerActions(widget, itemData)
         syncTagValue(widget)
         if (itemData.id) {
-            widgetIndex[itemData.id] = widget
+            widgetById[itemData.id] = widget
         }
-        createdWidgets.push(widget)
+        runtimeWidgets.push(widget)
     }
 
     function normalizeActionList(actionValue) {
@@ -335,18 +335,18 @@ Item {
         }
 
         if (actionSpec.type === "writeTag") {
-            if (!actionSpec.tag || !tagManagerRef) {
+            if (!actionSpec.tag || !tagServiceRef) {
                 return
             }
 
             const value = actionSpec.useSignalValue ? signalValue : actionSpec.value
-            tagManagerRef.updateTagValue(actionSpec.tag, value)
+            tagServiceRef.updateTagValue(actionSpec.tag, value)
             return
         }
 
         if (actionSpec.type === "setProperty") {
             const targetId = actionSpec.targetId || (sourceWidget ? sourceWidget.objectName : "")
-            const target = widgetIndex[targetId]
+            const target = widgetById[targetId]
             if (!target || !actionSpec.property || !(actionSpec.property in target)) {
                 return
             }
@@ -405,10 +405,10 @@ Item {
     Component.onCompleted: updateCurrentPage()
 
     Connections {
-        target: sceneRoot.tagManagerRef
+        target: sceneRoot.tagServiceRef
 
         function onTagValueChanged(name, newValue) {
-            const boundTargets = sceneRoot.bindingTargets[name] || []
+            const boundTargets = sceneRoot.bindingTargetsByTag[name] || []
             for (let i = 0; i < boundTargets.length; ++i) {
                 const bindingTarget = boundTargets[i]
                 if (bindingTarget && bindingTarget.target) {
@@ -421,8 +421,8 @@ Item {
                 }
             }
 
-            for (let i = 0; i < sceneRoot.createdWidgets.length; ++i) {
-                const widget = sceneRoot.createdWidgets[i]
+            for (let i = 0; i < sceneRoot.runtimeWidgets.length; ++i) {
+                const widget = sceneRoot.runtimeWidgets[i]
                 if (widget && ("tagName" in widget) && ("tagValue" in widget) && widget.tagName === name) {
                     widget.tagValue = newValue
                 }

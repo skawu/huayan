@@ -14,16 +14,16 @@ ApplicationWindow {
     visibility: Window.FullScreen
     flags: Qt.Window
 
-    readonly property bool standaloneValidationMode: typeof projectDocument === "undefined"
-    readonly property bool hasProjectPages: !!(projectDocumentRef && projectDocumentRef.pages && projectDocumentRef.pages.length > 0)
+    readonly property bool previewMode: typeof projectDocument === "undefined"
+    readonly property bool hasActivePages: !!(activeProjectDocument && activeProjectDocument.pages && activeProjectDocument.pages.length > 0)
     readonly property bool overlaysEnabled: false
-    readonly property var validationPages: [
+    readonly property var previewPages: [
         { id: "overview-page", label: "Overview" },
         { id: "process-page", label: "Process" },
         { id: "detail-page", label: "Detail" },
         { id: "video-page", label: "Video" }
     ]
-    readonly property var validationProjectDocument: ({
+    readonly property var previewProjectDocument: ({
         name: "Runtime Validation",
         entryPageId: "overview-page",
         designResolution: { width: 2200, height: 1080 },
@@ -62,8 +62,8 @@ ApplicationWindow {
             }
         ]
     })
-    readonly property var projectDocumentRef: standaloneValidationMode
-                                           ? validationProjectDocument
+    readonly property var activeProjectDocument: previewMode
+                                           ? previewProjectDocument
                                            : ((typeof projectDocument !== "undefined") ? projectDocument : ({}))
 
     Shortcut {
@@ -118,46 +118,46 @@ ApplicationWindow {
 
     Shortcut {
         sequence: "1"
-        enabled: runtimeWindow.standaloneValidationMode
+        enabled: runtimeWindow.previewMode
         onActivated: runtimeScene.selectPage("overview-page")
     }
 
     Shortcut {
         sequence: "2"
-        enabled: runtimeWindow.standaloneValidationMode
+        enabled: runtimeWindow.previewMode
         onActivated: runtimeScene.selectPage("process-page")
     }
 
     Shortcut {
         sequence: "3"
-        enabled: runtimeWindow.standaloneValidationMode
+        enabled: runtimeWindow.previewMode
         onActivated: runtimeScene.selectPage("detail-page")
     }
 
     Shortcut {
         sequence: "4"
-        enabled: runtimeWindow.standaloneValidationMode
+        enabled: runtimeWindow.previewMode
         onActivated: runtimeScene.selectPage("video-page")
     }
 
     RuntimeProjectScene {
         id: runtimeScene
         anchors.fill: parent
-        projectDocument: runtimeWindow.projectDocumentRef
-        validationMode: runtimeWindow.standaloneValidationMode
-        visible: runtimeWindow.hasProjectPages
+        projectDocument: runtimeWindow.activeProjectDocument
+        validationMode: runtimeWindow.previewMode
+        visible: runtimeWindow.hasActivePages
     }
 
     Timer {
         interval: 300
-        running: runtimeWindow.standaloneValidationMode
+        running: runtimeWindow.previewMode
         repeat: false
         onTriggered: runtimeScene.resetView()
     }
 
     Rectangle {
         anchors.fill: parent
-        visible: !runtimeWindow.hasProjectPages
+        visible: !runtimeWindow.hasActivePages
         color: "#081119"
 
         Column {
@@ -207,7 +207,7 @@ ApplicationWindow {
     }
 
     Rectangle {
-        visible: runtimeWindow.standaloneValidationMode
+        visible: runtimeWindow.previewMode
         anchors.top: parent.top
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.topMargin: 24
@@ -228,7 +228,7 @@ ApplicationWindow {
     }
 
     Rectangle {
-        visible: runtimeWindow.standaloneValidationMode
+        visible: runtimeWindow.previewMode
         anchors.top: parent.top
         anchors.right: parent.right
         anchors.topMargin: 24
@@ -246,7 +246,7 @@ ApplicationWindow {
             spacing: 8
 
             Repeater {
-                model: runtimeWindow.validationPages
+                model: runtimeWindow.previewPages
 
                 delegate: Rectangle {
                     id: pageOption
@@ -279,7 +279,7 @@ ApplicationWindow {
     }
 
     Rectangle {
-        visible: runtimeWindow.standaloneValidationMode
+        visible: runtimeWindow.previewMode
         anchors.left: parent.left
         anchors.bottom: parent.bottom
         anchors.leftMargin: 24

@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../components" as Industrial
+import "../components" as IndustrialComponents
 
 Item {
     id: root
@@ -9,9 +9,9 @@ Item {
     property var theme
 
     readonly property var headerStatuses: [
-        { title: "Video", value: "04 online", tone: theme.themeAccent },
-        { title: "Events", value: "Live", tone: theme.themeSuccess },
-        { title: "Alerts", value: "03", tone: theme.themeWarning }
+        { title: "Video", value: "04 online", tone: root.theme.themeAccent },
+        { title: "Events", value: "Live", tone: root.theme.themeSuccess },
+        { title: "Alerts", value: "03", tone: root.theme.themeWarning }
     ]
     readonly property var videoTiles: [
         { title: "Transfer Corridor", statusText: "Online", footerText: "Cam-01  Main corridor / belt feed", state: "online" },
@@ -20,9 +20,9 @@ Item {
         { title: "Dispatch Exit", statusText: "Offline", footerText: "Cam-04  Vehicle transfer gate", state: "offline" }
     ]
     readonly property var sideSummaryItems: [
-        { title: "Valve Train", value: "Normal", note: "2 routes open", tone: theme.themeSuccess, iconSource: "qrc:/runtime/assets/icons/valve.svg" },
-        { title: "Pump Group", value: "5/6", note: "1 standby", tone: theme.themeAccent, iconSource: "qrc:/runtime/assets/icons/pump.svg" },
-        { title: "Ventilation", value: "Stable", note: "Fan group nominal", tone: theme.themeWarning, iconSource: "qrc:/runtime/assets/icons/fan.svg" }
+        { title: "Valve Train", value: "Normal", note: "2 routes open", tone: root.theme.themeSuccess, iconSource: "qrc:/runtime/assets/icons/valve.svg" },
+        { title: "Pump Group", value: "5/6", note: "1 standby", tone: root.theme.themeAccent, iconSource: "qrc:/runtime/assets/icons/pump.svg" },
+        { title: "Ventilation", value: "Stable", note: "Fan group nominal", tone: root.theme.themeWarning, iconSource: "qrc:/runtime/assets/icons/fan.svg" }
     ]
     readonly property var alarmRows: [
         { time: "18:21", tag: "Cam-03", message: "Loading point obstruction suspected", state: "alarm" },
@@ -31,13 +31,13 @@ Item {
         { time: "18:28", tag: "Gate-A", message: "Dispatch lane clear", state: "normal" }
     ]
     readonly property var trendPanels: [
-        { title: "Alarm Frequency", value: "03", label: "last 10 min", accent: theme.themeWarning },
-        { title: "Line Throughput", value: "1.24", label: "kt/h", accent: theme.themeAccent }
+        { title: "Alarm Frequency", value: "03", label: "last 10 min", accent: root.theme.themeWarning },
+        { title: "Line Throughput", value: "1.24", label: "kt/h", accent: root.theme.themeAccent }
     ]
 
     anchors.fill: parent
 
-    Industrial.IndustrialPageHeader {
+    IndustrialComponents.IndustrialPageHeader {
         x: 32
         y: 24
         width: parent.width - 64
@@ -45,161 +45,124 @@ Item {
         title: "JOINT VIDEO MONITOR"
         subtitle: "Video wall / alarm feed / process status / trend summary"
         statusItems: root.headerStatuses
-        panelColor: theme.themeSurfaceDeep
-        lineColor: theme.themeLine
-        accentColor: theme.themeAccent
-        textColor: theme.themeText
-        mutedTextColor: theme.themeMuted
-        statusPanelColor: theme.themeSurfaceAlt
-        statusLineColor: theme.themeSoftLine
+        panelColor: root.theme.themeSurfaceDeep
+        lineColor: root.theme.themeLine
+        accentColor: root.theme.themeAccent
+        textColor: root.theme.themeText
+        mutedTextColor: root.theme.themeMuted
+        statusPanelColor: root.theme.themeSurfaceAlt
+        statusLineColor: root.theme.themeSoftLine
     }
 
-    Rectangle {
+    IndustrialComponents.IndustrialPanelSurface {
         x: 36
         y: 134
         width: 1368
         height: 680
-        radius: 22
-        color: theme.themeSurfaceDeep
-        border.width: 1
-        border.color: theme.themeLine
+        title: "Video Wall"
+        subtitle: "Process observation / alarm verification / remote watch"
+        panelColor: root.theme.themeSurfaceDeep
+        lineColor: root.theme.themeLine
+        titleColor: root.theme.themeText
+        subtitleColor: root.theme.themeMuted
 
-        Column {
-            anchors.fill: parent
-            anchors.margins: 18
-            spacing: 14
+        Grid {
+            columns: 2
+            rowSpacing: 16
+            columnSpacing: 16
 
-            Row {
-                spacing: 12
+            Repeater {
+                model: root.videoTiles
 
-                Text {
-                    text: "Video Wall"
-                    color: theme.themeText
-                    font.pixelSize: 20
-                    font.bold: true
-                }
-
-                Image {
-                    width: 120
-                    height: 12
-                    source: "qrc:/runtime/assets/icons/panel-divider.svg"
-                    fillMode: Image.PreserveAspectFit
-                    anchors.verticalCenter: parent.verticalCenter
-                    opacity: 0.9
-                }
-
-                Text {
-                    text: "Process observation / alarm verification / remote watch"
-                    color: theme.themeMuted
-                    font.pixelSize: 12
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-            }
-
-            Grid {
-                columns: 2
-                rowSpacing: 16
-                columnSpacing: 16
-
-                Repeater {
-                    model: root.videoTiles
-
-                    delegate: Industrial.IndustrialVideoTile {
-                        required property var modelData
-                        width: 658
-                        height: 246
-                        title: modelData.title
-                        statusText: modelData.statusText
-                        footerText: modelData.footerText
-                        state: modelData.state
-                        panelColor: theme.themeSurfaceAlt
-                        lineColor: theme.themeLine
-                        textColor: theme.themeText
-                        mutedTextColor: theme.themeMuted
-                    }
+                delegate: IndustrialComponents.IndustrialVideoTile {
+                    required property var modelData
+                    width: 658
+                    height: 246
+                    title: modelData.title
+                    statusText: modelData.statusText
+                    footerText: modelData.footerText
+                    state: modelData.state
+                    panelColor: root.theme.themeSurfaceAlt
+                    lineColor: root.theme.themeLine
+                    textColor: root.theme.themeText
+                    mutedTextColor: root.theme.themeMuted
                 }
             }
         }
     }
 
-    Rectangle {
+    IndustrialComponents.IndustrialPanelSurface {
         x: 1428
         y: 134
         width: 734
         height: 680
-        radius: 22
-        color: theme.themeSurface
-        border.width: 1
-        border.color: theme.themeLine
+        title: "Joint Monitor Summary"
+        panelColor: root.theme.themeSurface
+        lineColor: root.theme.themeLine
+        titleColor: root.theme.themeText
 
-        Column {
-            anchors.fill: parent
-            anchors.margins: 18
-            spacing: 14
+        IndustrialComponents.IndustrialSideStatusPanel {
+            width: parent.width
+            height: 266
+            title: "Side Status"
+            items: root.sideSummaryItems
+            panelColor: root.theme.themeSurfaceAlt
+            lineColor: root.theme.themeSoftLine
+            textColor: root.theme.themeText
+            mutedTextColor: root.theme.themeMuted
+        }
 
-            Industrial.IndustrialSideStatusPanel {
-                width: parent.width
-                height: 266
-                title: "Side Status"
-                items: root.sideSummaryItems
-                panelColor: theme.themeSurfaceAlt
-                lineColor: theme.themeSoftLine
-                textColor: theme.themeText
-                mutedTextColor: theme.themeMuted
-            }
+        Row {
+            spacing: 12
 
-            Row {
-                spacing: 12
+            Repeater {
+                model: root.trendPanels
 
-                Repeater {
-                    model: root.trendPanels
-
-                    delegate: Industrial.IndustrialTrendPanel {
-                        required property var modelData
-                        width: 343
-                        height: 148
-                        title: modelData.title
-                        summaryValue: modelData.value
-                        summaryLabel: modelData.label
-                        panelColor: theme.themeSurfaceAlt
-                        lineColor: theme.themeSoftLine
-                        accentColor: modelData.accent
-                        textColor: theme.themeText
-                        mutedTextColor: theme.themeMuted
-                    }
+                delegate: IndustrialComponents.IndustrialTrendPanel {
+                    required property var modelData
+                    width: 343
+                    height: 148
+                    title: modelData.title
+                    summaryValue: modelData.value
+                    summaryLabel: modelData.label
+                    panelColor: root.theme.themeSurfaceAlt
+                    lineColor: root.theme.themeSoftLine
+                    accentColor: modelData.accent
+                    textColor: root.theme.themeText
+                    mutedTextColor: root.theme.themeMuted
                 }
             }
+        }
 
-            Industrial.IndustrialAlarmTable {
-                width: parent.width
-                height: 212
-                title: "Alarm / Event Table"
-                rows: root.alarmRows
-                panelColor: theme.themeSurfaceDeep
-                lineColor: theme.themeSoftLine
-                rowColor: "#0b1722"
-                textColor: theme.themeText
-                mutedTextColor: theme.themeMuted
-            }
+        IndustrialComponents.IndustrialAlarmTable {
+            width: parent.width
+            height: 212
+            title: "Alarm / Event Table"
+            rows: root.alarmRows
+            panelColor: root.theme.themeSurfaceDeep
+            lineColor: root.theme.themeSoftLine
+            rowColor: "#0b1722"
+            textColor: root.theme.themeText
+            mutedTextColor: root.theme.themeMuted
         }
     }
 
-    Industrial.IndustrialSummaryStrip {
+    IndustrialComponents.IndustrialSummaryStrip {
         x: 36
         y: 838
         width: 2126
         height: 208
         items: [
-            { title: "Video Notes", tone: theme.themeAccent, description: "Video pages combine monitoring tiles, summary zones, and event tables in one template." },
-            { title: "Alarm Focus", tone: theme.themeWarning, description: "Heavy-content layout targets surveillance, operator watch, and alarm verification workflows." },
-            { title: "Trend Snapshot", tone: theme.themeSuccess, description: "Trend panels remain lightweight but distinct from plain cards or empty placeholders." },
-            { title: "Asset Usage", tone: theme.themeAccent, description: "SVG icons now support video, warning, trend, pump, fan, and valve visual language." }
+            { title: "Video Notes", tone: root.theme.themeAccent, description: "Video pages combine monitoring tiles, summary zones, and event tables in one template." },
+            { title: "Alarm Focus", tone: root.theme.themeWarning, description: "Heavy-content layout targets surveillance, operator watch, and alarm verification workflows." },
+            { title: "Trend Snapshot", tone: root.theme.themeSuccess, description: "Trend panels remain lightweight but distinct from plain cards or empty placeholders." },
+            { title: "Asset Usage", tone: root.theme.themeAccent, description: "SVG icons now support video, warning, trend, pump, fan, and valve visual language." }
         ]
-        panelColor: theme.themeSurfaceDeep
-        lineColor: theme.themeLine
-        blockColor: theme.themeSurfaceAlt
-        blockLineColor: theme.themeSoftLine
-        textColor: theme.themeText
-        mutedTextColor: theme.themeMuted
+        panelColor: root.theme.themeSurfaceDeep
+        lineColor: root.theme.themeLine
+        blockColor: root.theme.themeSurfaceAlt
+        blockLineColor: root.theme.themeSoftLine
+        textColor: root.theme.themeText
+        mutedTextColor: root.theme.themeMuted
     }
 }

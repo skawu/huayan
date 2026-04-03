@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../components" as Industrial
+import "../components" as IndustrialComponents
 
 Item {
     id: root
@@ -9,37 +9,37 @@ Item {
     property var theme
 
     readonly property var headerStatuses: [
-        { title: "Mode", value: "Auto", tone: theme.themeAccent },
-        { title: "Status", value: "Stable", tone: theme.themeSuccess },
-        { title: "Alarms", value: "02", tone: theme.themeWarning }
+        { title: "Mode", value: "Auto", tone: root.theme.themeAccent },
+        { title: "Status", value: "Stable", tone: root.theme.themeSuccess },
+        { title: "Alarms", value: "02", tone: root.theme.themeWarning }
     ]
     readonly property var metricCards: [
-        { x: 36, y: 134, w: 228, h: 126, title: "Feed Rate", value: "1280", unit: "t/h", tone: theme.themeAccent },
-        { x: 280, y: 134, w: 228, h: 126, title: "Storage", value: "86.4", unit: "%", tone: theme.themeSuccess },
-        { x: 524, y: 134, w: 228, h: 126, title: "Energy", value: "5.8", unit: "MW", tone: theme.themeWarning },
-        { x: 768, y: 134, w: 228, h: 126, title: "Dispatch", value: "04", unit: "lines", tone: theme.themeAccent }
+        { x: 36, y: 134, w: 228, h: 126, title: "Feed Rate", value: "1280", unit: "t/h", tone: root.theme.themeAccent },
+        { x: 280, y: 134, w: 228, h: 126, title: "Storage", value: "86.4", unit: "%", tone: root.theme.themeSuccess },
+        { x: 524, y: 134, w: 228, h: 126, title: "Energy", value: "5.8", unit: "MW", tone: root.theme.themeWarning },
+        { x: 768, y: 134, w: 228, h: 126, title: "Dispatch", value: "04", unit: "lines", tone: root.theme.themeAccent }
     ]
     readonly property var summaryCards: [
-        { title: "Unit Cluster", value: "12 online", tone: theme.themeSuccess },
-        { title: "Safety Chain", value: "Ready", tone: theme.themeAccent },
-        { title: "Maintenance", value: "1 pending", tone: theme.themeWarning }
+        { title: "Unit Cluster", value: "12 online", tone: root.theme.themeSuccess },
+        { title: "Safety Chain", value: "Ready", tone: root.theme.themeAccent },
+        { title: "Maintenance", value: "1 pending", tone: root.theme.themeWarning }
     ]
     readonly property var alarmEvents: [
-        { line: "18:26  Conveyor 03 speed deviation", tone: theme.themeWarning },
-        { line: "18:28  Storage level trend stable", tone: theme.themeAccent },
-        { line: "18:31  Utility line inspection pending", tone: theme.themeDanger },
-        { line: "18:33  Dispatch route confirmed", tone: theme.themeSuccess }
+        { line: "18:26  Conveyor 03 speed deviation", tone: root.theme.themeWarning },
+        { line: "18:28  Storage level trend stable", tone: root.theme.themeAccent },
+        { line: "18:31  Utility line inspection pending", tone: root.theme.themeDanger },
+        { line: "18:33  Dispatch route confirmed", tone: root.theme.themeSuccess }
     ]
     readonly property var summaryStripItems: [
-        { title: "Operations Log", tone: theme.themeAccent, description: "Runtime page templates now cover overview, process, and system detail layouts." },
-        { title: "Dispatch Notes", tone: theme.themeSuccess, description: "This template emphasizes KPI tiles, region distribution, and site-wide summary blocks." },
-        { title: "Alarm Summary", tone: theme.themeWarning, description: "Bottom strip remains reusable for list, report, and message summaries." },
-        { title: "Production Snapshot", tone: theme.themeAccent, description: "Overview pages can reserve the center for area snapshots and quick health states." }
+        { title: "Operations Log", tone: root.theme.themeAccent, description: "Runtime page templates now cover overview, process, and system detail layouts." },
+        { title: "Dispatch Notes", tone: root.theme.themeSuccess, description: "This template emphasizes KPI tiles, region distribution, and site-wide summary blocks." },
+        { title: "Alarm Summary", tone: root.theme.themeWarning, description: "Bottom strip remains reusable for list, report, and message summaries." },
+        { title: "Production Snapshot", tone: root.theme.themeAccent, description: "Overview pages can reserve the center for area snapshots and quick health states." }
     ]
 
     anchors.fill: parent
 
-    Industrial.IndustrialPageHeader {
+    IndustrialComponents.IndustrialPageHeader {
         x: 32
         y: 24
         width: parent.width - 64
@@ -47,19 +47,19 @@ Item {
         title: "CENTRAL CONTROL OVERVIEW"
         subtitle: "Conveying / storage / safety / utility overview"
         statusItems: root.headerStatuses
-        panelColor: theme.themeSurfaceDeep
-        lineColor: theme.themeLine
-        accentColor: theme.themeAccent
-        textColor: theme.themeText
-        mutedTextColor: theme.themeMuted
-        statusPanelColor: theme.themeSurfaceAlt
-        statusLineColor: theme.themeSoftLine
+        panelColor: root.theme.themeSurfaceDeep
+        lineColor: root.theme.themeLine
+        accentColor: root.theme.themeAccent
+        textColor: root.theme.themeText
+        mutedTextColor: root.theme.themeMuted
+        statusPanelColor: root.theme.themeSurfaceAlt
+        statusLineColor: root.theme.themeSoftLine
     }
 
     Repeater {
         model: root.metricCards
 
-        delegate: Industrial.IndustrialMetricCard {
+        delegate: IndustrialComponents.IndustrialMetricCard {
             required property var modelData
             x: modelData.x
             y: modelData.y
@@ -69,25 +69,25 @@ Item {
             value: modelData.value
             unit: modelData.unit
             toneColor: modelData.tone
-            panelColor: theme.themeSurface
-            lineColor: theme.themeLine
-            textColor: theme.themeText
-            mutedTextColor: theme.themeMuted
+            panelColor: root.theme.themeSurface
+            lineColor: root.theme.themeLine
+            textColor: root.theme.themeText
+            mutedTextColor: root.theme.themeMuted
         }
     }
 
-    Industrial.IndustrialRegionPanel {
+    IndustrialComponents.IndustrialRegionPanel {
         x: 36
         y: 286
         width: 1388
         height: 522
         title: "Overview Main Region"
         subtitle: "Area distribution / process snapshots / reserved overview graphics"
-        panelColor: theme.themeSurfaceDeep
-        lineColor: theme.themeLine
-        accentColor: theme.themeAccentSoft
-        textColor: theme.themeText
-        mutedTextColor: theme.themeMuted
+        panelColor: root.theme.themeSurfaceDeep
+        lineColor: root.theme.themeLine
+        accentColor: root.theme.themeAccentSoft
+        textColor: root.theme.themeText
+        mutedTextColor: root.theme.themeMuted
 
         Row {
             width: parent.width
@@ -96,19 +96,21 @@ Item {
 
             Repeater {
                 model: [
-                    { title: "Raw Coal Area", value: "Stable", tone: theme.themeSuccess },
-                    { title: "Transfer Zone", value: "2 alerts", tone: theme.themeWarning },
-                    { title: "Dispatch Region", value: "Auto", tone: theme.themeAccent }
+                    { title: "Raw Coal Area", value: "Stable", tone: root.theme.themeSuccess },
+                    { title: "Transfer Zone", value: "2 alerts", tone: root.theme.themeWarning },
+                    { title: "Dispatch Region", value: "Auto", tone: root.theme.themeAccent }
                 ]
 
                 delegate: Rectangle {
+                    id: overviewAreaCard
                     required property var modelData
+                    required property int index
                     width: 430
                     height: 420
                     radius: 18
-                    color: theme.themeSurfaceAlt
+                    color: root.theme.themeSurfaceAlt
                     border.width: 1
-                    border.color: theme.themeSoftLine
+                    border.color: root.theme.themeSoftLine
 
                     Column {
                         anchors.fill: parent
@@ -122,14 +124,14 @@ Item {
                                 width: 8
                                 height: 22
                                 radius: 4
-                                color: modelData.tone
+                                color: overviewAreaCard.modelData.tone
                             }
 
                             Column {
                                 spacing: 3
 
-                                Text { text: modelData.title; color: theme.themeText; font.pixelSize: 18; font.bold: true }
-                                Text { text: modelData.value; color: modelData.tone; font.pixelSize: 12; font.bold: true }
+                                Text { text: overviewAreaCard.modelData.title; color: root.theme.themeText; font.pixelSize: 18; font.bold: true }
+                                Text { text: overviewAreaCard.modelData.value; color: overviewAreaCard.modelData.tone; font.pixelSize: 12; font.bold: true }
                             }
 
                             Item { width: 1; height: 1 }
@@ -137,7 +139,7 @@ Item {
                             Image {
                                 width: 30
                                 height: 30
-                                source: index === 1 ? "qrc:/runtime/assets/icons/camera.svg" : "qrc:/runtime/assets/icons/gauge.svg"
+                                source: overviewAreaCard.index === 1 ? "qrc:/runtime/assets/icons/camera.svg" : "qrc:/runtime/assets/icons/gauge.svg"
                                 fillMode: Image.PreserveAspectFit
                                 opacity: 0.88
                             }
@@ -146,29 +148,30 @@ Item {
                         Rectangle {
                             width: parent.width
                             height: 1
-                            color: theme.themeSoftLine
+                            color: root.theme.themeSoftLine
                         }
 
                         Repeater {
                             model: 3
 
                             delegate: Rectangle {
+                                id: areaSnapshotCard
                                 required property int index
                                 width: parent.width
                                 height: 102
                                 radius: 14
                                 color: "#0b1722"
                                 border.width: 1
-                                border.color: index === 1 ? theme.themeAccent : theme.themeSoftLine
+                                border.color: areaSnapshotCard.index === 1 ? root.theme.themeAccent : root.theme.themeSoftLine
 
                                 Column {
                                     anchors.fill: parent
                                     anchors.margins: 12
                                     spacing: 6
 
-                                    Text { text: "Area Snapshot " + (index + 1); color: theme.themeMuted; font.pixelSize: 11 }
-                                    Text { text: index === 1 ? "Conveying chain healthy" : "Reserved for regional symbols"; color: theme.themeText; font.pixelSize: 16; font.bold: true }
-                                    Rectangle { width: 96; height: 3; radius: 2; color: index === 1 ? theme.themeAccent : modelData.tone }
+                                    Text { text: "Area Snapshot " + (areaSnapshotCard.index + 1); color: root.theme.themeMuted; font.pixelSize: 11 }
+                                    Text { text: areaSnapshotCard.index === 1 ? "Conveying chain healthy" : "Reserved for regional symbols"; color: root.theme.themeText; font.pixelSize: 16; font.bold: true }
+                                    Rectangle { width: 96; height: 3; radius: 2; color: areaSnapshotCard.index === 1 ? root.theme.themeAccent : overviewAreaCard.modelData.tone }
                                 }
                             }
                         }
@@ -178,64 +181,56 @@ Item {
         }
     }
 
-    Rectangle {
+    IndustrialComponents.IndustrialPanelSurface {
         x: 1454
         y: 134
         width: 708
         height: 674
-        radius: 22
-        color: theme.themeSurface
-        border.width: 1
-        border.color: theme.themeLine
+        title: "Status Summary"
+        panelColor: root.theme.themeSurface
+        lineColor: root.theme.themeLine
+        titleColor: root.theme.themeText
 
-        Column {
-            anchors.fill: parent
-            anchors.margins: 18
-            spacing: 12
+        Repeater {
+            model: root.summaryCards
 
-            Text { text: "Status Summary"; color: theme.themeText; font.pixelSize: 20; font.bold: true }
-
-            Repeater {
-                model: root.summaryCards
-
-                delegate: Industrial.IndustrialStatusCard {
-                    required property var modelData
-                    width: parent.width
-                    height: 92
-                    title: modelData.title
-                    value: modelData.value
-                    toneColor: modelData.tone
-                    panelColor: theme.themeSurfaceAlt
-                    lineColor: theme.themeSoftLine
-                    textColor: theme.themeText
-                    mutedTextColor: theme.themeMuted
-                }
-            }
-
-            Industrial.IndustrialEventList {
+            delegate: IndustrialComponents.IndustrialStatusCard {
+                required property var modelData
                 width: parent.width
-                height: 240
-                title: "Alarm / Event List"
-                events: root.alarmEvents
-                panelColor: theme.themeSurfaceDeep
-                lineColor: theme.themeSoftLine
-                rowColor: "#0b1722"
-                textColor: theme.themeText
+                height: 92
+                title: modelData.title
+                value: modelData.value
+                toneColor: modelData.tone
+                panelColor: root.theme.themeSurfaceAlt
+                lineColor: root.theme.themeSoftLine
+                textColor: root.theme.themeText
+                mutedTextColor: root.theme.themeMuted
             }
+        }
+
+        IndustrialComponents.IndustrialEventList {
+            width: parent.width
+            height: 240
+            title: "Alarm / Event List"
+            events: root.alarmEvents
+            panelColor: root.theme.themeSurfaceDeep
+            lineColor: root.theme.themeSoftLine
+            rowColor: "#0b1722"
+            textColor: root.theme.themeText
         }
     }
 
-    Industrial.IndustrialSummaryStrip {
+    IndustrialComponents.IndustrialSummaryStrip {
         x: 36
         y: 838
         width: 2126
         height: 208
         items: root.summaryStripItems
-        panelColor: theme.themeSurfaceDeep
-        lineColor: theme.themeLine
-        blockColor: theme.themeSurfaceAlt
-        blockLineColor: theme.themeSoftLine
-        textColor: theme.themeText
-        mutedTextColor: theme.themeMuted
+        panelColor: root.theme.themeSurfaceDeep
+        lineColor: root.theme.themeLine
+        blockColor: root.theme.themeSurfaceAlt
+        blockLineColor: root.theme.themeSoftLine
+        textColor: root.theme.themeText
+        mutedTextColor: root.theme.themeMuted
     }
 }
