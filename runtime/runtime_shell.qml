@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Window
@@ -15,14 +17,35 @@ ApplicationWindow {
     readonly property bool standaloneValidationMode: typeof projectDocument === "undefined"
     readonly property bool hasProjectPages: !!(projectDocumentRef && projectDocumentRef.pages && projectDocumentRef.pages.length > 0)
     readonly property bool overlaysEnabled: false
+    readonly property var validationPages: [
+        { id: "overview-page", label: "Overview" },
+        { id: "process-page", label: "Process" },
+        { id: "detail-page", label: "Detail" }
+    ]
     readonly property var validationProjectDocument: ({
         name: "Runtime Validation",
-        entryPageId: "validation-page",
+        entryPageId: "overview-page",
         designResolution: { width: 2200, height: 1080 },
         pages: [
             {
-                id: "validation-page",
+                id: "overview-page",
                 title: "Central Control Overview",
+                width: 2200,
+                height: 1080,
+                background: { color: "#08111a" },
+                items: []
+            },
+            {
+                id: "process-page",
+                title: "Process Flow Monitor",
+                width: 2200,
+                height: 1080,
+                background: { color: "#08111a" },
+                items: []
+            },
+            {
+                id: "detail-page",
+                title: "Utility System Detail",
                 width: 2200,
                 height: 1080,
                 background: { color: "#08111a" },
@@ -82,6 +105,24 @@ ApplicationWindow {
     Shortcut {
         sequence: "Down"
         onActivated: runtimeScene.panBy(0, -40)
+    }
+
+    Shortcut {
+        sequence: "1"
+        enabled: runtimeWindow.standaloneValidationMode
+        onActivated: runtimeScene.selectPage("overview-page")
+    }
+
+    Shortcut {
+        sequence: "2"
+        enabled: runtimeWindow.standaloneValidationMode
+        onActivated: runtimeScene.selectPage("process-page")
+    }
+
+    Shortcut {
+        sequence: "3"
+        enabled: runtimeWindow.standaloneValidationMode
+        onActivated: runtimeScene.selectPage("detail-page")
     }
 
     RuntimeProjectScene {
@@ -173,6 +214,57 @@ ApplicationWindow {
 
     Rectangle {
         visible: runtimeWindow.standaloneValidationMode
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.topMargin: 24
+        anchors.rightMargin: 24
+        radius: 14
+        color: "#66112536"
+        border.width: 1
+        border.color: "#2e6288"
+        implicitWidth: pageSelectorRow.implicitWidth + 24
+        implicitHeight: 44
+
+        Row {
+            id: pageSelectorRow
+            anchors.centerIn: parent
+            spacing: 8
+
+            Repeater {
+                model: runtimeWindow.validationPages
+
+                delegate: Rectangle {
+                    id: pageOption
+                    required property var modelData
+
+                    readonly property bool selected: runtimeScene.currentPage && runtimeScene.currentPage.id === modelData.id
+
+                    width: 84
+                    height: 26
+                    radius: 10
+                    color: selected ? "#143a54" : "#0d1d2b"
+                    border.width: 1
+                    border.color: selected ? "#2dc6ff" : "#214767"
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: pageOption.modelData.label
+                        color: pageOption.selected ? "#dbe8f2" : "#7e97ac"
+                        font.pixelSize: 11
+                        font.bold: pageOption.selected
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: runtimeScene.selectPage(pageOption.modelData.id)
+                    }
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        visible: runtimeWindow.standaloneValidationMode
         anchors.left: parent.left
         anchors.bottom: parent.bottom
         anchors.leftMargin: 24
@@ -197,13 +289,13 @@ ApplicationWindow {
             }
 
             Text {
-                text: "Zoom  " + Math.round(runtimeScene.userZoom * 100) + "%   Pan  " + Math.round(runtimeScene.panX) + ", " + Math.round(runtimeScene.panY)
+                text: "Page  " + (runtimeScene.currentPageTitle || "None") + "   Zoom  " + Math.round(runtimeScene.userZoom * 100) + "%   Pan  " + Math.round(runtimeScene.panX) + ", " + Math.round(runtimeScene.panY)
                 color: "#94afc3"
                 font.pixelSize: 12
             }
 
             Text {
-                text: "Theme / panel / metric / region / log blocks active"
+                text: "Overview / process / detail templates active"
                 color: "#7bc7ff"
                 font.pixelSize: 11
             }
