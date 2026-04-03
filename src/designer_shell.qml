@@ -35,6 +35,8 @@ ApplicationWindow {
     property bool bottomPanelVisible: true
     property string activeBottomPanel: "output"
     property int canvasZoom: 100
+    property real canvasPanX: 0
+    property real canvasPanY: 0
     property string selectedLibraryKind: ""
     property string selectedLibraryLabel: ""
     property color selectedLibraryFill: "#4eb2ff"
@@ -100,6 +102,8 @@ ApplicationWindow {
     readonly property string monoFont: "Cascadia Mono"
     readonly property var projectTagDataTypes: ["bool", "int", "double", "string"]
     readonly property string currentPageTitle: pages.length > 0 ? pages[Math.min(currentPageIndex, pages.length - 1)].title : "Page 1"
+    readonly property int currentPageWidth: pages.length > 0 ? (pages[Math.min(currentPageIndex, pages.length - 1)].width || 1920) : 1920
+    readonly property int currentPageHeight: pages.length > 0 ? (pages[Math.min(currentPageIndex, pages.length - 1)].height || 1080) : 1080
     readonly property string selectedObjectSummary: selectedItem ? (selectedItem.nodeLabel + " [" + selectedItem.nodeKind + "]") : "No selection"
     readonly property string bottomPanelTitle: activeBottomPanel === "output" ? "Output" :
                                                activeBottomPanel === "problems" ? "Problems" :
@@ -132,7 +136,10 @@ ApplicationWindow {
         ListElement { pageName: "Page 1" }
     }
 
-    Component.onCompleted: ensureLibrarySelection()
+    Component.onCompleted: {
+        ensureLibrarySelection()
+        Qt.callLater(fitCanvasToViewport)
+    }
 
     FileDialog {
         id: openProjectDialog
@@ -167,6 +174,9 @@ ApplicationWindow {
             property string nodeLabel: "Component"
             property string nodeKind: "indicator"
             property color nodeFill: "#36a2eb"
+            property int nodeZIndex: 0
+            property bool nodeLocked: false
+            property bool nodeVisible: true
             property var nodeData: ({})
 
             width: 140
@@ -175,7 +185,8 @@ ApplicationWindow {
             color: Qt.lighter(nodeFill, 1.55)
             border.width: designerWindow.selectedItem === node ? 3 : 1
             border.color: designerWindow.selectedItem === node ? designerWindow.accent : Qt.darker(nodeFill, 1.15)
-            z: designerWindow.selectedItem === node ? 2 : 1
+            z: nodeZIndex
+            visible: nodeVisible
 
             Rectangle {
                 anchors.fill: parent
@@ -194,9 +205,15 @@ ApplicationWindow {
                         layerModel.setProperty(i, "kind", node.nodeKind)
                         layerModel.setProperty(i, "xPos", Math.round(node.x))
                         layerModel.setProperty(i, "yPos", Math.round(node.y))
+                        layerModel.setProperty(i, "zPos", node.nodeZIndex)
+                        layerModel.setProperty(i, "isLocked", node.nodeLocked)
+                        layerModel.setProperty(i, "isVisible", node.nodeVisible)
                         break
                     }
                 }
+                node.nodeData.zIndex = node.nodeZIndex
+                node.nodeData.locked = node.nodeLocked
+                node.nodeData.visible = node.nodeVisible
             }
 
             function removeLayer() {
@@ -248,7 +265,8 @@ ApplicationWindow {
             MouseArea {
                 anchors.fill: parent
                 cursorShape: Qt.OpenHandCursor
-                drag.target: parent
+                enabled: currentTool === "select" && !node.nodeLocked
+                drag.target: enabled ? parent : null
                 drag.minimumX: 0
                 drag.minimumY: 0
                 drag.maximumX: canvasDropZone.width - node.width
@@ -459,6 +477,9 @@ ApplicationWindow {
             "nodeLabel": widgetDisplayLabel(widgetData, label),
             "nodeKind": kind,
             "nodeFill": fill,
+            "nodeZIndex": layerModel.count,
+            "nodeLocked": widgetData.locked === true,
+            "nodeVisible": widgetData.visible !== false,
             "nodeData": widgetData,
             "x": widgetData.x,
             "y": widgetData.y,
@@ -476,9 +497,13 @@ ApplicationWindow {
             "title": item.nodeLabel,
             "kind": item.nodeKind,
             "xPos": Math.round(item.x),
-            "yPos": Math.round(item.y)
+            "yPos": Math.round(item.y),
+            "zPos": item.nodeZIndex,
+            "isLocked": item.nodeLocked,
+            "isVisible": item.nodeVisible
         })
         selectCanvasItem(item, "Added " + item.nodeLabel)
+        normalizeZOrder()
         nextComponentIndex += 1
         projectDirty = true
         saveCurrentPageState()
@@ -539,6 +564,8 @@ ApplicationWindow {
         pages = [makeDefaultPage(0)]
         pageModel.clear()
         pageModel.append({ "pageName": "Page 1" })
+        resetCanvasViewport()
+        Qt.callLater(fitCanvasToViewport)
         statusMessage = "Started a new project"
     }
 
@@ -549,6 +576,7 @@ ApplicationWindow {
         }
         selectedItem.removeLayer()
         selectedItem.destroy()
+        normalizeZOrder()
         projectDirty = true
         saveCurrentPageState()
         statusMessage = "Component removed"
@@ -569,6 +597,9 @@ ApplicationWindow {
             "nodeLabel": selectedItem.nodeLabel + " Copy",
             "nodeKind": selectedItem.nodeKind,
             "nodeFill": selectedItem.nodeFill,
+            "nodeZIndex": selectedItem.nodeZIndex + 1,
+            "nodeLocked": false,
+            "nodeVisible": true,
             "nodeData": cloneData(selectedItem.nodeData || {}),
             "x": Math.min(selectedItem.x + 28, canvasDropZone.width - selectedItem.width),
             "y": Math.min(selectedItem.y + 28, canvasDropZone.height - selectedItem.height),
@@ -593,12 +624,108 @@ ApplicationWindow {
             "title": item.nodeLabel,
             "kind": item.nodeKind,
             "xPos": Math.round(item.x),
-            "yPos": Math.round(item.y)
+            "yPos": Math.round(item.y),
+            "zPos": item.nodeZIndex,
+            "isLocked": item.nodeLocked,
+            "isVisible": item.nodeVisible
         })
         selectCanvasItem(item, "Duplicated " + item.nodeLabel)
+        normalizeZOrder()
         nextComponentIndex += 1
         projectDirty = true
         saveCurrentPageState()
+    }
+
+    function designerNodes() {
+        var nodes = []
+        for (var i = 0; i < canvasItemsLayer.children.length; ++i) {
+            var child = canvasItemsLayer.children[i]
+            if (child && child.nodeId) {
+                nodes.push(child)
+            }
+        }
+        return nodes
+    }
+
+    function normalizeZOrder() {
+        var nodes = designerNodes()
+        nodes.sort(function(a, b) {
+            if (a.nodeZIndex === b.nodeZIndex) {
+                return a.nodeId < b.nodeId ? -1 : 1
+            }
+            return a.nodeZIndex - b.nodeZIndex
+        })
+
+        for (var i = 0; i < nodes.length; ++i) {
+            nodes[i].nodeZIndex = i
+            nodes[i].z = i
+            nodes[i].syncLayer()
+        }
+    }
+
+    function moveSelectedInZ(delta) {
+        if (!selectedItem) {
+            statusMessage = "Nothing selected"
+            return
+        }
+
+        selectedItem.nodeZIndex = Math.max(0, selectedItem.nodeZIndex + delta)
+        normalizeZOrder()
+        projectDirty = true
+        saveCurrentPageState()
+        statusMessage = delta > 0 ? "Brought forward " + selectedItem.nodeLabel : "Sent backward " + selectedItem.nodeLabel
+    }
+
+    function setSelectedLocked(locked) {
+        if (!selectedItem) {
+            statusMessage = "Nothing selected"
+            return
+        }
+
+        selectedItem.nodeLocked = locked
+        selectedItem.syncLayer()
+        projectDirty = true
+        saveCurrentPageState()
+        statusMessage = locked ? ("Locked " + selectedItem.nodeLabel) : ("Unlocked " + selectedItem.nodeLabel)
+    }
+
+    function setSelectedVisible(visible) {
+        if (!selectedItem) {
+            statusMessage = "Nothing selected"
+            return
+        }
+
+        selectedItem.nodeVisible = visible
+        selectedItem.visible = visible
+        selectedItem.syncLayer()
+        projectDirty = true
+        saveCurrentPageState()
+        statusMessage = visible ? ("Shown " + selectedItem.nodeLabel) : ("Hidden " + selectedItem.nodeLabel)
+        if (!visible) {
+            clearSelection()
+        }
+    }
+
+    function fitCanvasToViewport() {
+        if (!canvasViewport || canvasViewport.width <= 0 || canvasViewport.height <= 0) {
+            return
+        }
+
+        var fit = Math.min(
+            Math.max((canvasViewport.width - 48) / Math.max(currentPageWidth, 1), 0.1),
+            Math.max((canvasViewport.height - 48) / Math.max(currentPageHeight, 1), 0.1)
+        ) * 100
+        canvasZoom = Math.max(25, Math.min(300, Math.round(fit / 5) * 5))
+        canvasPanX = 0
+        canvasPanY = 0
+        statusMessage = "Viewport fitted to page"
+    }
+
+    function resetCanvasViewport() {
+        canvasZoom = 100
+        canvasPanX = 0
+        canvasPanY = 0
+        statusMessage = "Viewport reset"
     }
 
     function parseWholeNumber(text, fallbackValue) {
@@ -629,6 +756,9 @@ ApplicationWindow {
             widgetData.y = Math.round(child.y)
             widgetData.width = Math.round(child.width)
             widgetData.height = Math.round(child.height)
+            widgetData.zIndex = child.nodeZIndex
+            widgetData.locked = child.nodeLocked
+            widgetData.visible = child.nodeVisible
             var nextProperties = Object.assign({}, widgetData.properties || {})
             setWidgetDisplayLabel({ properties: nextProperties }, child.nodeLabel)
             widgetData.properties = nextProperties
@@ -679,6 +809,9 @@ ApplicationWindow {
                 "nodeLabel": widgetDisplayLabel(component, "Component"),
                 "nodeKind": component.type || "Indicator",
                 "nodeFill": nodeFill,
+                "nodeZIndex": component.zIndex !== undefined ? component.zIndex : i,
+                "nodeLocked": component.locked === true,
+                "nodeVisible": component.visible !== false,
                 "nodeData": component,
                 "x": component.x || 0,
                 "y": component.y || 0,
@@ -693,10 +826,15 @@ ApplicationWindow {
                 "title": item.nodeLabel,
                 "kind": item.nodeKind,
                 "xPos": Math.round(item.x),
-                "yPos": Math.round(item.y)
+                "yPos": Math.round(item.y),
+                "zPos": item.nodeZIndex,
+                "isLocked": item.nodeLocked,
+                "isVisible": item.nodeVisible
             })
             nextComponentIndex += 1
         }
+
+        normalizeZOrder()
     }
 
     function addPage() {
@@ -708,6 +846,7 @@ ApplicationWindow {
         pageModel.append({ "pageName": nextPage.title })
         currentPageIndex = nextPages.length - 1
         loadComponents([])
+        fitCanvasToViewport()
         projectDirty = true
         statusMessage = "Added " + nextPage.title
     }
@@ -724,6 +863,7 @@ ApplicationWindow {
         pageModel.remove(currentPageIndex)
         currentPageIndex = Math.max(0, currentPageIndex - 1)
         loadComponents(pages[currentPageIndex].items)
+        fitCanvasToViewport()
         projectDirty = true
         statusMessage = "Removed current page"
     }
@@ -736,6 +876,7 @@ ApplicationWindow {
         saveCurrentPageState()
         currentPageIndex = index
         loadComponents(pages[index].items)
+        fitCanvasToViewport()
         statusMessage = "Switched to " + pages[index].title
     }
 
@@ -847,6 +988,7 @@ ApplicationWindow {
         }
         currentPageIndex = Math.min(currentPageIndex, pages.length - 1)
         loadComponents(pages[currentPageIndex].items || [])
+        fitCanvasToViewport()
 
         projectDirty = false
         statusMessage = "Opened " + filePath
@@ -1407,6 +1549,9 @@ ApplicationWindow {
                                     required property string kind
                                     required property int xPos
                                     required property int yPos
+                                    required property int zPos
+                                    required property bool isLocked
+                                    required property bool isVisible
 
                                     width: ListView.view.width
                                     height: 54
@@ -1420,7 +1565,7 @@ ApplicationWindow {
                                         anchors.margins: 10
                                         spacing: 4
                                         Text { text: title; color: ink; font.pixelSize: 12; font.bold: true; font.family: headingFont }
-                                        Text { text: kind + "  |  " + xPos + ", " + yPos; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
+                                        Text { text: kind + "  |  " + xPos + ", " + yPos + "  |  z:" + zPos + (isLocked ? "  |  lock" : "") + (!isVisible ? "  |  hidden" : ""); color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
                                     }
 
                                     MouseArea {
@@ -1642,6 +1787,8 @@ ApplicationWindow {
                         Item { Layout.fillWidth: true }
                         CanvasButton { text: "Insert"; enabled: selectedLibraryKind.length > 0; onClicked: designerWindow.insertSelectedLibraryItem() }
                         CanvasButton { text: currentTool === "select" ? "Select" : "Pan"; onClicked: currentTool = currentTool === "select" ? "pan" : "select" }
+                        CanvasButton { text: "Fit"; implicitWidth: 52; onClicked: designerWindow.fitCanvasToViewport() }
+                        CanvasButton { text: "Reset"; implicitWidth: 58; onClicked: designerWindow.resetCanvasViewport() }
                         CanvasButton { text: bottomPanelVisible ? "Hide Panel" : "Show Panel"; implicitWidth: 88; onClicked: bottomPanelVisible = !bottomPanelVisible }
                         CanvasButton { text: "-"; implicitWidth: 36; onClicked: canvasZoom = Math.max(25, canvasZoom - 25) }
                         Rectangle {
@@ -1654,6 +1801,8 @@ ApplicationWindow {
                             Text { anchors.centerIn: parent; text: canvasZoom + "%"; color: ink; font.pixelSize: 12; font.family: bodyFont }
                         }
                         CanvasButton { text: "+"; implicitWidth: 36; onClicked: canvasZoom = Math.min(300, canvasZoom + 25) }
+                        CanvasButton { text: "Front"; implicitWidth: 56; enabled: selectedItem !== null; onClicked: designerWindow.moveSelectedInZ(1) }
+                        CanvasButton { text: "Back"; implicitWidth: 56; enabled: selectedItem !== null; onClicked: designerWindow.moveSelectedInZ(-1) }
                         CanvasButton { text: "Duplicate"; enabled: selectedItem !== null; onClicked: designerWindow.duplicateSelected() }
                         CanvasButton { text: "Delete"; enabled: selectedItem !== null; onClicked: designerWindow.removeSelected() }
                     }
@@ -1662,6 +1811,7 @@ ApplicationWindow {
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+                    id: canvasViewport
                     radius: 14
                     color: canvasTone
                     border.width: 1
@@ -1678,10 +1828,12 @@ ApplicationWindow {
 
                     Item {
                         id: canvasDropZone
-                        anchors.fill: parent
-                        anchors.margins: 24
+                        width: currentPageWidth
+                        height: currentPageHeight
                         scale: canvasZoom / 100.0
                         transformOrigin: Item.TopLeft
+                        x: Math.round((canvasViewport.width - width * scale) / 2 + canvasPanX)
+                        y: Math.round((canvasViewport.height - height * scale) / 2 + canvasPanY)
 
                         Repeater {
                             model: 32
@@ -1719,7 +1871,41 @@ ApplicationWindow {
                             anchors.fill: parent
                             acceptedButtons: Qt.LeftButton
                             z: 0
+                            enabled: currentTool === "select"
                             onPressed: designerWindow.clearSelection()
+                        }
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        visible: currentTool === "pan"
+                        acceptedButtons: Qt.LeftButton
+                        hoverEnabled: true
+                        cursorShape: Qt.OpenHandCursor
+                        property real lastX: 0
+                        property real lastY: 0
+
+                        onPressed: {
+                            lastX = mouse.x
+                            lastY = mouse.y
+                        }
+
+                        onPositionChanged: {
+                            canvasPanX += mouse.x - lastX
+                            canvasPanY += mouse.y - lastY
+                            lastX = mouse.x
+                            lastY = mouse.y
+                        }
+                    }
+
+                    WheelHandler {
+                        target: null
+                        onWheel: function(event) {
+                            if (event.angleDelta.y > 0) {
+                                canvasZoom = Math.min(300, canvasZoom + 10)
+                            } else if (event.angleDelta.y < 0) {
+                                canvasZoom = Math.max(25, canvasZoom - 10)
+                            }
                         }
                     }
                 }
@@ -2299,6 +2485,38 @@ ApplicationWindow {
                                     spacing: 4
                                     Text { text: "Actions"; color: ink; font.pixelSize: 12; font.bold: true; font.family: headingFont }
                                     Text { text: "Runtime compatibility stays intact. No new action editor is introduced in PR-B."; color: mutedInk; wrapMode: Text.WordWrap; width: parent.width; font.pixelSize: 10; font.family: bodyFont }
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                CanvasButton {
+                                    text: "Front"
+                                    Layout.fillWidth: true
+                                    enabled: selectedItem !== null
+                                    onClicked: designerWindow.moveSelectedInZ(1)
+                                }
+                                CanvasButton {
+                                    text: "Back"
+                                    Layout.fillWidth: true
+                                    enabled: selectedItem !== null
+                                    onClicked: designerWindow.moveSelectedInZ(-1)
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                CanvasButton {
+                                    text: selectedItem && selectedItem.nodeLocked ? "Unlock" : "Lock"
+                                    Layout.fillWidth: true
+                                    enabled: selectedItem !== null
+                                    onClicked: designerWindow.setSelectedLocked(!(selectedItem && selectedItem.nodeLocked))
+                                }
+                                CanvasButton {
+                                    text: selectedItem && selectedItem.nodeVisible === false ? "Show" : "Hide"
+                                    Layout.fillWidth: true
+                                    enabled: selectedItem !== null
+                                    onClicked: designerWindow.setSelectedVisible(selectedItem && selectedItem.nodeVisible === false)
                                 }
                             }
                         }

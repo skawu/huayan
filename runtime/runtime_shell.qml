@@ -18,12 +18,12 @@ ApplicationWindow {
     readonly property var validationProjectDocument: ({
         name: "Runtime Validation",
         entryPageId: "validation-page",
-        designResolution: { width: 1500, height: 900 },
+        designResolution: { width: 2200, height: 900 },
         pages: [
             {
                 id: "validation-page",
                 title: "Validation Page",
-                width: 1500,
+                width: 2200,
                 height: 900,
                 background: { color: "#14324b" },
                 items: []
@@ -49,11 +49,56 @@ ApplicationWindow {
         onActivated: Qt.quit()
     }
 
+    Shortcut {
+        sequence: "+"
+        onActivated: runtimeScene.zoomIn()
+    }
+
+    Shortcut {
+        sequence: "-"
+        onActivated: runtimeScene.zoomOut()
+    }
+
+    Shortcut {
+        sequence: "0"
+        onActivated: runtimeScene.resetView()
+    }
+
+    Shortcut {
+        sequence: "Left"
+        onActivated: runtimeScene.panBy(40, 0)
+    }
+
+    Shortcut {
+        sequence: "Right"
+        onActivated: runtimeScene.panBy(-40, 0)
+    }
+
+    Shortcut {
+        sequence: "Up"
+        onActivated: runtimeScene.panBy(0, 40)
+    }
+
+    Shortcut {
+        sequence: "Down"
+        onActivated: runtimeScene.panBy(0, -40)
+    }
+
     RuntimeProjectScene {
         id: runtimeScene
         anchors.fill: parent
         projectDocument: runtimeWindow.projectDocumentRef
         visible: runtimeWindow.hasProjectPages
+    }
+
+    Timer {
+        interval: 300
+        running: runtimeWindow.standaloneValidationMode
+        repeat: false
+        onTriggered: {
+            runtimeScene.zoomIn()
+            runtimeScene.panBy(-120, 48)
+        }
     }
 
     Rectangle {
@@ -125,6 +170,45 @@ ApplicationWindow {
             color: "#dbe8f2"
             font.pixelSize: 13
             font.bold: true
+        }
+    }
+
+    Rectangle {
+        visible: runtimeWindow.standaloneValidationMode
+        anchors.left: parent.left
+        anchors.bottom: parent.bottom
+        anchors.leftMargin: 24
+        anchors.bottomMargin: 24
+        radius: 12
+        color: "#8a0c1926"
+        border.width: 1
+        border.color: "#2e6288"
+        implicitWidth: 360
+        implicitHeight: 72
+
+        Column {
+            anchors.fill: parent
+            anchors.margins: 12
+            spacing: 4
+
+            Text {
+                text: "Viewport  " + Math.round(runtimeScene.designWidth) + "x" + Math.round(runtimeScene.designHeight)
+                color: "#dbe8f2"
+                font.pixelSize: 12
+                font.bold: true
+            }
+
+            Text {
+                text: "Zoom  " + Math.round(runtimeScene.userZoom * 100) + "%   Pan  " + Math.round(runtimeScene.panX) + ", " + Math.round(runtimeScene.panY)
+                color: "#94afc3"
+                font.pixelSize: 12
+            }
+
+            Text {
+                text: "Layer-ready  z-order / visible support active"
+                color: "#76b7ff"
+                font.pixelSize: 11
+            }
         }
     }
 
