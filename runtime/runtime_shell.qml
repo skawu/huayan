@@ -18,14 +18,14 @@ ApplicationWindow {
     readonly property var validationProjectDocument: ({
         name: "Runtime Validation",
         entryPageId: "validation-page",
-        designResolution: { width: 2200, height: 900 },
+        designResolution: { width: 2200, height: 1080 },
         pages: [
             {
                 id: "validation-page",
-                title: "Validation Page",
+                title: "Central Control Overview",
                 width: 2200,
-                height: 900,
-                background: { color: "#14324b" },
+                height: 1080,
+                background: { color: "#08111a" },
                 items: []
             }
         ]
@@ -88,6 +88,7 @@ ApplicationWindow {
         id: runtimeScene
         anchors.fill: parent
         projectDocument: runtimeWindow.projectDocumentRef
+        validationMode: runtimeWindow.standaloneValidationMode
         visible: runtimeWindow.hasProjectPages
     }
 
@@ -95,10 +96,7 @@ ApplicationWindow {
         interval: 300
         running: runtimeWindow.standaloneValidationMode
         repeat: false
-        onTriggered: {
-            runtimeScene.zoomIn()
-            runtimeScene.panBy(-120, 48)
-        }
+        onTriggered: runtimeScene.resetView()
     }
 
     Rectangle {
@@ -166,7 +164,7 @@ ApplicationWindow {
 
         Text {
             anchors.centerIn: parent
-            text: "RuntimeProjectScene Preview"
+            text: "Industrial Layout Preview"
             color: "#dbe8f2"
             font.pixelSize: 13
             font.bold: true
@@ -205,8 +203,8 @@ ApplicationWindow {
             }
 
             Text {
-                text: "Layer-ready  z-order / visible support active"
-                color: "#76b7ff"
+                text: "Theme / panel / metric / region / log blocks active"
+                color: "#7bc7ff"
                 font.pixelSize: 11
             }
         }

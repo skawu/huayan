@@ -1,14 +1,18 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 
 Item {
     id: sceneRoot
 
     property var projectDocument: ({})
+    property bool validationMode: false
     property var currentPage: null
     property string currentPageTitle: currentPage && currentPage.title ? currentPage.title : ""
     property int widgetCount: currentPage && currentPage.items ? currentPage.items.length : 0
     readonly property bool hasProjectPages: !!(projectDocument && projectDocument.pages && projectDocument.pages.length > 0)
     readonly property bool hasCurrentPage: !!currentPage
+    readonly property bool showingValidationLayout: validationMode && currentPage && (!currentPage.items || currentPage.items.length === 0)
     property real userZoom: 1.0
     property real panX: 0
     property real panY: 0
@@ -30,6 +34,19 @@ Item {
         }
         return "#0d1722"
     }
+    readonly property color themeBase: "#07111a"
+    readonly property color themeSurface: "#0d1d2b"
+    readonly property color themeSurfaceAlt: "#102637"
+    readonly property color themeSurfaceDeep: "#0b1722"
+    readonly property color themeLine: "#214767"
+    readonly property color themeSoftLine: "#17364d"
+    readonly property color themeAccent: "#2dc6ff"
+    readonly property color themeAccentSoft: "#153a54"
+    readonly property color themeSuccess: "#4bd6a3"
+    readonly property color themeWarning: "#ffb24d"
+    readonly property color themeDanger: "#ff6f6f"
+    readonly property color themeText: "#dbe8f2"
+    readonly property color themeMuted: "#7e97ac"
 
     readonly property real designWidth: {
         if (currentPage && currentPage.width > 0) {
@@ -401,7 +418,11 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: "#081119"
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: "#060d14" }
+            GradientStop { position: 0.65; color: "#08111a" }
+            GradientStop { position: 1.0; color: "#061019" }
+        }
     }
 
     Rectangle {
@@ -435,79 +456,407 @@ Item {
             }
 
             Repeater {
-                model: 12
+                model: 16
 
                 Rectangle {
                     required property int index
-                    x: index * (stage.width / 12)
+                    x: index * (stage.width / 16)
                     y: 0
                     width: 1
                     height: stage.height
-                    color: "#2c5574"
-                    opacity: 0.35
+                    color: sceneRoot.themeSoftLine
+                    opacity: 0.28
                 }
             }
 
             Repeater {
-                model: 6
+                model: 8
 
                 Rectangle {
                     required property int index
                     x: 0
-                    y: index * (stage.height / 6)
+                    y: index * (stage.height / 8)
                     width: stage.width
                     height: 1
-                    color: "#2c5574"
-                    opacity: 0.35
+                    color: sceneRoot.themeSoftLine
+                    opacity: 0.24
                 }
             }
 
-            Rectangle {
-                x: stage.width * 0.05
-                y: stage.height * 0.08
-                width: stage.width * 0.28
-                height: stage.height * 0.18
-                radius: 22
-                color: "#173a58"
-                border.width: 1
-                border.color: "#5aa8ff"
-                opacity: 0.78
-            }
+            Item {
+                visible: sceneRoot.showingValidationLayout
+                anchors.fill: parent
 
-            Rectangle {
-                x: stage.width * 0.42
-                y: stage.height * 0.22
-                width: stage.width * 0.18
-                height: stage.height * 0.5
-                radius: 18
-                color: "#163149"
-                border.width: 1
-                border.color: "#4c85b3"
-                opacity: 0.74
-            }
+                Rectangle {
+                    x: 32
+                    y: 24
+                    width: parent.width - 64
+                    height: 86
+                    radius: 18
+                    color: sceneRoot.themeSurfaceDeep
+                    border.width: 1
+                    border.color: sceneRoot.themeLine
 
-            Rectangle {
-                x: stage.width * 0.67
-                y: stage.height * 0.12
-                width: stage.width * 0.23
-                height: stage.height * 0.26
-                radius: 18
-                color: "#1b4060"
-                border.width: 1
-                border.color: "#74c0ff"
-                opacity: 0.82
-            }
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        width: 6
+                        radius: 6
+                        color: sceneRoot.themeAccent
+                    }
 
-            Rectangle {
-                x: stage.width * 0.66
-                y: stage.height * 0.48
-                width: stage.width * 0.24
-                height: stage.height * 0.2
-                radius: 18
-                color: "#10283d"
-                border.width: 1
-                border.color: "#3c6f97"
-                opacity: 0.82
+                    Column {
+                        anchors.left: parent.left
+                        anchors.leftMargin: 24
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 6
+
+                        Text {
+                            text: "CENTRAL CONTROL OVERVIEW"
+                            color: sceneRoot.themeText
+                            font.pixelSize: 28
+                            font.bold: true
+                            font.letterSpacing: 1.6
+                        }
+
+                        Text {
+                            text: "Conveying / storage / safety / utility overview"
+                            color: sceneRoot.themeMuted
+                            font.pixelSize: 13
+                        }
+                    }
+
+                    Row {
+                        anchors.right: parent.right
+                        anchors.rightMargin: 20
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 12
+
+                        Repeater {
+                            model: [
+                                { title: "Mode", value: "Auto", tone: sceneRoot.themeAccent },
+                                { title: "Status", value: "Stable", tone: sceneRoot.themeSuccess },
+                                { title: "Alarms", value: "02", tone: sceneRoot.themeWarning }
+                            ]
+
+                            delegate: Rectangle {
+                                required property var modelData
+                                width: 132
+                                height: 46
+                                radius: 12
+                                color: sceneRoot.themeSurfaceAlt
+                                border.width: 1
+                                border.color: sceneRoot.themeSoftLine
+
+                                Column {
+                                    anchors.fill: parent
+                                    anchors.margins: 8
+                                    spacing: 2
+
+                                    Text { text: modelData.title; color: sceneRoot.themeMuted; font.pixelSize: 10 }
+                                    Text { text: modelData.value; color: modelData.tone; font.pixelSize: 18; font.bold: true }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Repeater {
+                    model: [
+                        { x: 36, y: 134, w: 228, h: 126, title: "Feed Rate", value: "1280", unit: "t/h", tone: sceneRoot.themeAccent },
+                        { x: 280, y: 134, w: 228, h: 126, title: "Storage", value: "86.4", unit: "%", tone: sceneRoot.themeSuccess },
+                        { x: 524, y: 134, w: 228, h: 126, title: "Energy", value: "5.8", unit: "MW", tone: sceneRoot.themeWarning },
+                        { x: 768, y: 134, w: 228, h: 126, title: "Dispatch", value: "04", unit: "lines", tone: sceneRoot.themeAccent }
+                    ]
+
+                    delegate: Rectangle {
+                        required property var modelData
+                        x: modelData.x
+                        y: modelData.y
+                        width: modelData.w
+                        height: modelData.h
+                        radius: 18
+                        color: sceneRoot.themeSurface
+                        border.width: 1
+                        border.color: sceneRoot.themeLine
+
+                        Rectangle {
+                            anchors.left: parent.left
+                            anchors.top: parent.top
+                            anchors.bottom: parent.bottom
+                            width: 4
+                            radius: 4
+                            color: modelData.tone
+                        }
+
+                        Column {
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            spacing: 8
+
+                            Text { text: modelData.title; color: sceneRoot.themeMuted; font.pixelSize: 12 }
+                            Text { text: modelData.value; color: sceneRoot.themeText; font.pixelSize: 36; font.bold: true }
+                            Text { text: modelData.unit; color: modelData.tone; font.pixelSize: 13; font.bold: true }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    x: 36
+                    y: 286
+                    width: 1388
+                    height: 522
+                    radius: 22
+                    color: sceneRoot.themeSurfaceDeep
+                    border.width: 1
+                    border.color: sceneRoot.themeLine
+
+                    Column {
+                        anchors.fill: parent
+                        anchors.margins: 18
+                        spacing: 12
+
+                        Row {
+                            spacing: 12
+
+                            Rectangle {
+                                width: 180
+                                height: 30
+                                radius: 10
+                                color: sceneRoot.themeAccentSoft
+                                border.width: 1
+                                border.color: sceneRoot.themeLine
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "Process Main Region"
+                                    color: sceneRoot.themeText
+                                    font.pixelSize: 12
+                                    font.bold: true
+                                }
+                            }
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "Flow area / equipment zone / route placeholders"
+                                color: sceneRoot.themeMuted
+                                font.pixelSize: 12
+                            }
+                        }
+
+                        Rectangle {
+                            width: parent.width
+                            height: 420
+                            radius: 18
+                            color: "#0a1824"
+                            border.width: 1
+                            border.color: sceneRoot.themeSoftLine
+
+                            Repeater {
+                                model: 6
+
+                                Rectangle {
+                                    required property int index
+                                    x: 24 + index * 210
+                                    y: 54 + (index % 2) * 152
+                                    width: 172
+                                    height: 98
+                                    radius: 16
+                                    color: index % 2 === 0 ? "#0f2435" : "#112a3e"
+                                    border.width: 1
+                                    border.color: index % 3 === 0 ? sceneRoot.themeAccent : sceneRoot.themeSoftLine
+
+                                    Column {
+                                        anchors.fill: parent
+                                        anchors.margins: 12
+                                        spacing: 6
+
+                                        Text { text: index < 3 ? "Conveyor Zone" : "Equipment Cell"; color: sceneRoot.themeMuted; font.pixelSize: 11 }
+                                        Text { text: index < 3 ? ("CV-0" + (index + 1)) : ("EQ-1" + index); color: sceneRoot.themeText; font.pixelSize: 20; font.bold: true }
+                                        Text { text: index % 2 === 0 ? "Running" : "Standby"; color: index % 2 === 0 ? sceneRoot.themeSuccess : sceneRoot.themeWarning; font.pixelSize: 12; font.bold: true }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                x: 424
+                                y: 128
+                                width: 528
+                                height: 170
+                                radius: 18
+                                color: "#0f2030"
+                                border.width: 1
+                                border.color: sceneRoot.themeAccent
+
+                                Column {
+                                    anchors.fill: parent
+                                    anchors.margins: 14
+                                    spacing: 8
+
+                                    Text { text: "Flow / Process Area"; color: sceneRoot.themeText; font.pixelSize: 18; font.bold: true }
+                                    Text { text: "Reserved for process topology, equipment graphics, and route overlays."; color: sceneRoot.themeMuted; wrapMode: Text.WordWrap; width: parent.width; font.pixelSize: 12 }
+                                    Rectangle { width: parent.width - 10; height: 3; radius: 2; color: sceneRoot.themeAccent; opacity: 0.7 }
+                                    Text { text: "Region frame only in PR-E"; color: sceneRoot.themeAccent; font.pixelSize: 11; font.bold: true }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    x: 1454
+                    y: 134
+                    width: 708
+                    height: 674
+                    radius: 22
+                    color: sceneRoot.themeSurface
+                    border.width: 1
+                    border.color: sceneRoot.themeLine
+
+                    Column {
+                        anchors.fill: parent
+                        anchors.margins: 18
+                        spacing: 12
+
+                        Text { text: "Status Summary"; color: sceneRoot.themeText; font.pixelSize: 20; font.bold: true }
+
+                        Repeater {
+                            model: [
+                                { title: "Unit Cluster", value: "12 online", tone: sceneRoot.themeSuccess },
+                                { title: "Safety Chain", value: "Ready", tone: sceneRoot.themeAccent },
+                                { title: "Maintenance", value: "1 pending", tone: sceneRoot.themeWarning }
+                            ]
+
+                            delegate: Rectangle {
+                                required property var modelData
+                                width: parent.width
+                                height: 92
+                                radius: 16
+                                color: sceneRoot.themeSurfaceAlt
+                                border.width: 1
+                                border.color: sceneRoot.themeSoftLine
+
+                                Column {
+                                    anchors.fill: parent
+                                    anchors.margins: 14
+                                    spacing: 6
+
+                                    Text { text: modelData.title; color: sceneRoot.themeMuted; font.pixelSize: 11 }
+                                    Text { text: modelData.value; color: modelData.tone; font.pixelSize: 26; font.bold: true }
+                                    Rectangle { width: 96; height: 3; radius: 2; color: modelData.tone }
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            width: parent.width
+                            height: 240
+                            radius: 18
+                            color: sceneRoot.themeSurfaceDeep
+                            border.width: 1
+                            border.color: sceneRoot.themeSoftLine
+
+                            Column {
+                                anchors.fill: parent
+                                anchors.margins: 14
+                                spacing: 8
+
+                                Text { text: "Alarm / Event List"; color: sceneRoot.themeText; font.pixelSize: 18; font.bold: true }
+
+                                Repeater {
+                                    model: [
+                                        { line: "18:26  Conveyor 03 speed deviation", tone: sceneRoot.themeWarning },
+                                        { line: "18:28  Storage level trend stable", tone: sceneRoot.themeAccent },
+                                        { line: "18:31  Utility line inspection pending", tone: sceneRoot.themeDanger },
+                                        { line: "18:33  Dispatch route confirmed", tone: sceneRoot.themeSuccess }
+                                    ]
+
+                                    delegate: Rectangle {
+                                        required property var modelData
+                                        width: parent.width
+                                        height: 34
+                                        radius: 8
+                                        color: "#0b1722"
+                                        border.width: 1
+                                        border.color: sceneRoot.themeSoftLine
+
+                                        Row {
+                                            anchors.fill: parent
+                                            anchors.margins: 8
+                                            spacing: 10
+
+                                            Rectangle { width: 6; height: 18; radius: 3; color: modelData.tone }
+                                            Text { text: modelData.line; color: sceneRoot.themeText; font.pixelSize: 12; verticalAlignment: Text.AlignVCenter }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    x: 36
+                    y: 838
+                    width: 2126
+                    height: 208
+                    radius: 20
+                    color: sceneRoot.themeSurfaceDeep
+                    border.width: 1
+                    border.color: sceneRoot.themeLine
+
+                    Row {
+                        anchors.fill: parent
+                        anchors.margins: 18
+                        spacing: 16
+
+                        Repeater {
+                            model: [
+                                { title: "Operations Log", tone: sceneRoot.themeAccent },
+                                { title: "Dispatch Notes", tone: sceneRoot.themeSuccess },
+                                { title: "Alarm Summary", tone: sceneRoot.themeWarning },
+                                { title: "Production Snapshot", tone: sceneRoot.themeAccent }
+                            ]
+
+                            delegate: Rectangle {
+                                required property var modelData
+                                width: 506
+                                height: parent.height
+                                radius: 16
+                                color: sceneRoot.themeSurfaceAlt
+                                border.width: 1
+                                border.color: sceneRoot.themeSoftLine
+
+                                Column {
+                                    anchors.fill: parent
+                                    anchors.margins: 14
+                                    spacing: 8
+
+                                    Row {
+                                        spacing: 8
+                                        Rectangle { width: 8; height: 18; radius: 4; color: modelData.tone }
+                                        Text { text: modelData.title; color: sceneRoot.themeText; font.pixelSize: 15; font.bold: true }
+                                    }
+
+                                    Rectangle {
+                                        width: parent.width
+                                        height: 1
+                                        color: sceneRoot.themeSoftLine
+                                    }
+
+                                    Text {
+                                        text: "Placeholder block for industrial list, report, or bottom strip content."
+                                        color: sceneRoot.themeMuted
+                                        wrapMode: Text.WordWrap
+                                        width: parent.width
+                                        font.pixelSize: 12
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
