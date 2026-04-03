@@ -9,6 +9,7 @@ Item {
     property string statusText: ""
     property string state: "normal"
     property real segmentAngle: 0
+    property url iconSource: "qrc:/runtime/assets/icons/conveyor.svg"
     property color panelColor: "#112437"
     property color lineColor: "#214767"
     property color textColor: "#dbe8f2"
@@ -38,6 +39,17 @@ Item {
         color: root.panelColor
         border.width: 1
         border.color: root.lineColor
+    }
+
+    Image {
+        x: 12
+        y: 14
+        width: parent.width - 24
+        height: parent.height - 28
+        source: root.iconSource
+        fillMode: Image.PreserveAspectFit
+        opacity: 0.28
+        smooth: true
     }
 
     Rectangle {

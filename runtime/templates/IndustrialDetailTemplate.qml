@@ -130,17 +130,17 @@ Item {
 
                 Industrial.IndustrialEquipmentBlock {
                     x: 34; y: 42; width: 176; height: 120
-                    title: "Pump P-01"; subtitle: "Primary loop"; state: "normal"
+                    title: "Pump P-01"; subtitle: "Primary loop"; state: "normal"; iconSource: "qrc:/runtime/assets/icons/motor.svg"
                     panelColor: theme.themeSurfaceAlt; lineColor: theme.themeLine; textColor: theme.themeText; mutedTextColor: theme.themeMuted
                 }
                 Industrial.IndustrialEquipmentBlock {
                     x: 246; y: 42; width: 176; height: 120
-                    title: "Pump P-02"; subtitle: "Primary loop"; state: "normal"
+                    title: "Pump P-02"; subtitle: "Primary loop"; state: "normal"; iconSource: "qrc:/runtime/assets/icons/motor.svg"
                     panelColor: theme.themeSurfaceAlt; lineColor: theme.themeLine; textColor: theme.themeText; mutedTextColor: theme.themeMuted
                 }
                 Industrial.IndustrialEquipmentBlock {
                     x: 458; y: 42; width: 176; height: 120
-                    title: "Boiler"; subtitle: "Main unit"; state: "stopped"
+                    title: "Boiler"; subtitle: "Main unit"; state: "stopped"; iconSource: "qrc:/runtime/assets/icons/gauge.svg"
                     panelColor: theme.themeSurfaceAlt; lineColor: theme.themeLine; textColor: theme.themeText; mutedTextColor: theme.themeMuted
                 }
                 Industrial.IndustrialFlowConnector {

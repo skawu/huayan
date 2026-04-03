@@ -9,6 +9,7 @@ Item {
     property string valueText: ""
     property real levelRatio: 0.5
     property string state: "normal"
+    property url iconSource: "qrc:/runtime/assets/icons/silo.svg"
     property color panelColor: "#102637"
     property color lineColor: "#214767"
     property color textColor: "#dbe8f2"
@@ -45,6 +46,14 @@ Item {
         width: 120
         height: 126
 
+        Image {
+            anchors.fill: parent
+            source: root.iconSource
+            fillMode: Image.PreserveAspectFit
+            opacity: 0.82
+            smooth: true
+        }
+
         Rectangle {
             anchors.fill: parent
             color: "transparent"
@@ -60,7 +69,7 @@ Item {
             height: (parent.height - 24) * Math.max(0.0, Math.min(1.0, root.levelRatio))
             radius: 10
             color: Qt.lighter(root.stateColor, 1.1)
-            opacity: 0.55
+            opacity: 0.42
         }
 
         Rectangle {

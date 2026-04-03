@@ -7,6 +7,7 @@ Item {
 
     property point fromPoint: Qt.point(0, 0)
     property point toPoint: Qt.point(100, 0)
+    property url arrowSource: "qrc:/runtime/assets/icons/flow-arrow.svg"
     property color lineColor: "#2dc6ff"
     property real thickness: 6
 
@@ -32,24 +33,16 @@ Item {
         opacity: 0.8
     }
 
-    Canvas {
-        x: root.toPoint.x - root.x - 18
+    Image {
+        x: root.toPoint.x - root.x - 24
         y: root.toPoint.y - root.y - 12
         width: 24
         height: 24
-
-        onPaint: {
-            const ctx = getContext("2d")
-            ctx.reset()
-            ctx.translate(width / 2, height / 2)
-            ctx.rotate(root.angle * Math.PI / 180)
-            ctx.fillStyle = root.lineColor
-            ctx.beginPath()
-            ctx.moveTo(8, 0)
-            ctx.lineTo(-6, -7)
-            ctx.lineTo(-6, 7)
-            ctx.closePath()
-            ctx.fill()
-        }
+        source: root.arrowSource
+        fillMode: Image.PreserveAspectFit
+        rotation: root.angle
+        transformOrigin: Item.Center
+        smooth: true
+        opacity: 0.95
     }
 }

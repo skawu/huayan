@@ -3,6 +3,14 @@
         <file>src/designer_shell.qml</file>
         <file>runtime/runtime_shell.qml</file>
         <file>runtime/RuntimeProjectScene.qml</file>
+        <file>runtime/assets/icons/conveyor.svg</file>
+        <file>runtime/assets/icons/silo.svg</file>
+        <file>runtime/assets/icons/motor.svg</file>
+        <file>runtime/assets/icons/crusher.svg</file>
+        <file>runtime/assets/icons/status-node.svg</file>
+        <file>runtime/assets/icons/camera.svg</file>
+        <file>runtime/assets/icons/gauge.svg</file>
+        <file>runtime/assets/icons/flow-arrow.svg</file>
         <file>runtime/components/IndustrialPageHeader.qml</file>
         <file>runtime/components/IndustrialMetricCard.qml</file>
         <file>runtime/components/IndustrialRegionPanel.qml</file>
@@ -17,6 +25,7 @@
         <file>runtime/templates/IndustrialOverviewTemplate.qml</file>
         <file>runtime/templates/IndustrialProcessTemplate.qml</file>
         <file>runtime/templates/IndustrialDetailTemplate.qml</file>
+        <file>docs/design/industrial-asset-guidelines.md</file>
         <file>designer/InfoDialog.qml</file>
         <file>shared/resources/icons/huayan_app_logo.svg</file>
         <file>shared/components/TemperatureDisplay.qml</file>

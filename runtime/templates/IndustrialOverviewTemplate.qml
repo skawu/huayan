@@ -131,6 +131,16 @@ Item {
                                 Text { text: modelData.title; color: theme.themeText; font.pixelSize: 18; font.bold: true }
                                 Text { text: modelData.value; color: modelData.tone; font.pixelSize: 12; font.bold: true }
                             }
+
+                            Item { width: 1; height: 1 }
+
+                            Image {
+                                width: 30
+                                height: 30
+                                source: index === 1 ? "qrc:/runtime/assets/icons/camera.svg" : "qrc:/runtime/assets/icons/gauge.svg"
+                                fillMode: Image.PreserveAspectFit
+                                opacity: 0.88
+                            }
                         }
 
                         Rectangle {

@@ -8,6 +8,7 @@ Item {
     property string label: ""
     property string state: "normal"
     property bool showLabel: false
+    property url iconSource: "qrc:/runtime/assets/icons/status-node.svg"
     property color textColor: "#dbe8f2"
     property color mutedTextColor: "#7e97ac"
 
@@ -35,9 +36,15 @@ Item {
             width: 18
             height: 18
             radius: 9
-            color: "#09131c"
-            border.width: 1
-            border.color: Qt.darker(root.stateColor, 1.2)
+            color: "transparent"
+            border.width: 0
+
+            Image {
+                anchors.fill: parent
+                source: root.iconSource
+                fillMode: Image.PreserveAspectFit
+                smooth: true
+            }
 
             Rectangle {
                 anchors.centerIn: parent

@@ -8,6 +8,7 @@ Item {
     property string title: ""
     property string subtitle: ""
     property string state: "normal"
+    property url iconSource: "qrc:/runtime/assets/icons/crusher.svg"
     property color panelColor: "#112437"
     property color lineColor: "#214767"
     property color textColor: "#dbe8f2"
@@ -37,6 +38,17 @@ Item {
         border.color: root.lineColor
     }
 
+    Image {
+        x: parent.width - 66
+        y: 12
+        width: 52
+        height: 40
+        source: root.iconSource
+        fillMode: Image.PreserveAspectFit
+        opacity: 0.82
+        smooth: true
+    }
+
     Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
@@ -49,7 +61,7 @@ Item {
     Rectangle {
         x: 14
         y: 18
-        width: parent.width - 28
+        width: parent.width - 80
         height: 18
         radius: 9
         color: "#0a1721"
