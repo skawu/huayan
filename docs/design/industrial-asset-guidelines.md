@@ -9,6 +9,16 @@
 
 - Use lowercase kebab-case
 - Prefer domain-oriented names:
+  - `belt-conveyor-realistic.svg`
+  - `silo-realistic.svg`
+  - `crusher-realistic.svg`
+  - `motor-realistic.svg`
+  - `pump-realistic.svg`
+  - `valve-realistic.svg`
+  - `fan-realistic.svg`
+  - `camera-cctv-realistic.svg`
+  - `feeder-realistic.svg`
+  - `chute-realistic.svg`
   - `conveyor.svg`
   - `silo.svg`
   - `motor.svg`
@@ -37,17 +47,20 @@
 
 ## Usage Guidance
 
+- Prefer the `*-realistic.svg` family for V1.0.0 target screens whenever the page is representing a real equipment class.
+- Keep the older abstract asset family only as fallback support for non-critical placeholders and lightweight badges.
+
 - Overview pages:
   - prefer `gauge.svg`, `camera.svg`, `status-node.svg`
   - use icons as secondary reinforcement for cards and summary zones
 - Process pages:
-  - prefer `conveyor.svg`, `silo.svg`, `crusher.svg`, `motor.svg`, `flow-arrow.svg`, `status-node.svg`
+  - prefer `belt-conveyor-realistic.svg`, `silo-realistic.svg`, `crusher-realistic.svg`, `pump-realistic.svg`, `motor-realistic.svg`, `feeder-realistic.svg`, `chute-realistic.svg`, `flow-arrow.svg`, `status-node.svg`
   - icons should cooperate with connectors and industrial glyph components
 - Detail pages:
-  - prefer `motor.svg`, `gauge.svg`, `status-node.svg`
+  - prefer `pump-realistic.svg`, `valve-realistic.svg`, `motor-realistic.svg`, `gauge.svg`, `status-node.svg`
   - use icons to reduce placeholder feeling in subsystem views
 - Video and joint-monitor pages:
-  - prefer `video-frame.svg`, `camera.svg`, `warning-triangle.svg`, `alert-badge.svg`, `trend-line.svg`, `panel-divider.svg`
+  - prefer `video-frame.svg`, `camera-cctv-realistic.svg`, `warning-triangle.svg`, `alert-badge.svg`, `trend-line.svg`, `panel-divider.svg`
   - combine video assets with alarm tables, trend panels, and side status items
 
 ## Color Rules

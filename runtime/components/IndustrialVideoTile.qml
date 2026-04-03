@@ -10,7 +10,7 @@ Rectangle {
     property string footerText: ""
     property string state: "online"
     property url frameSource: "qrc:/runtime/assets/icons/video-frame.svg"
-    property url cameraIconSource: "qrc:/runtime/assets/icons/camera.svg"
+    property url cameraIconSource: "qrc:/runtime/assets/icons/camera-cctv-realistic.svg"
     property url badgeIconSource: state === "alarm" ? "qrc:/runtime/assets/icons/alert-badge.svg" : "qrc:/runtime/assets/icons/status-node.svg"
     property color panelColor: "#102637"
     property color lineColor: "#214767"

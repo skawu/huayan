@@ -156,16 +156,19 @@ ApplicationWindow {
         { category: "Process", kind: "Gauge", label: "Gauge", fill: "#f97316", detail: "Analog gauge", sourceType: "widget" }
     ]
     readonly property var assetCatalog: [
-        { category: "Assets / Icons", name: "Camera", file: "camera.svg", fill: "#4bb7ff", detail: "Video and camera viewport marker" },
-        { category: "Assets / Icons", name: "Gauge", file: "gauge.svg", fill: "#f9a64a", detail: "Meter or KPI instrumentation icon" },
-        { category: "Assets / Icons", name: "Motor", file: "motor.svg", fill: "#ffc857", detail: "Drive or motor symbol" },
-        { category: "Assets / Icons", name: "Crusher", file: "crusher.svg", fill: "#ff936c", detail: "Process equipment or crusher symbol" },
-        { category: "Assets / Icons", name: "Valve", file: "valve.svg", fill: "#ff7979", detail: "Valve and switching symbol" },
-        { category: "Assets / Icons", name: "Pump", file: "pump.svg", fill: "#43d2b4", detail: "Pump and flow unit symbol" },
-        { category: "Assets / Icons", name: "Fan", file: "fan.svg", fill: "#7fd5ff", detail: "Ventilation or fan symbol" },
-        { category: "Assets / Icons", name: "Warning", file: "warning-triangle.svg", fill: "#ffb54a", detail: "Alarm and attention symbol" },
-        { category: "Assets / Icons", name: "Video Frame", file: "video-frame.svg", fill: "#58a5ff", detail: "Video tile frame overlay" },
-        { category: "Assets / Icons", name: "Conveyor", file: "conveyor.svg", fill: "#4fe0c1", detail: "Conveyor and transport segment" }
+        { category: "Conveying", name: "Belt Conveyor", file: "belt-conveyor-realistic.svg", fill: "#4fe0c1", detail: "Primary belt and transfer conveyor asset" },
+        { category: "Conveying", name: "Feeder", file: "feeder-realistic.svg", fill: "#59c9ff", detail: "Feed splitter and discharge feeder asset" },
+        { category: "Conveying", name: "Chute", file: "chute-realistic.svg", fill: "#53c2ff", detail: "Drop chute and transfer branch asset" },
+        { category: "Storage", name: "Silo", file: "silo-realistic.svg", fill: "#69c7ff", detail: "Storage bin and silo body asset" },
+        { category: "Crushing", name: "Crusher", file: "crusher-realistic.svg", fill: "#ff936c", detail: "Crusher and heavy process unit asset" },
+        { category: "Pumps & Valves", name: "Pump", file: "pump-realistic.svg", fill: "#43d2b4", detail: "Centrifugal pump and transfer unit asset" },
+        { category: "Pumps & Valves", name: "Valve", file: "valve-realistic.svg", fill: "#ff7979", detail: "Manual or motorized valve asset" },
+        { category: "Pumps & Valves", name: "Motor", file: "motor-realistic.svg", fill: "#ffc857", detail: "Drive motor and power unit asset" },
+        { category: "Ventilation", name: "Fan", file: "fan-realistic.svg", fill: "#7fd5ff", detail: "Ventilation and airflow asset" },
+        { category: "Video & Monitoring", name: "CCTV Camera", file: "camera-cctv-realistic.svg", fill: "#4bb7ff", detail: "Industrial surveillance camera asset" },
+        { category: "Video & Monitoring", name: "Gauge", file: "gauge.svg", fill: "#f9a64a", detail: "Meter or KPI instrumentation icon" },
+        { category: "Video & Monitoring", name: "Warning", file: "warning-triangle.svg", fill: "#ffb54a", detail: "Alarm and attention symbol" },
+        { category: "Video & Monitoring", name: "Video Frame", file: "video-frame.svg", fill: "#58a5ff", detail: "Video tile frame overlay" }
     ]
 
     ListModel {
@@ -392,14 +395,16 @@ ApplicationWindow {
         switch (kind) {
         case "Conveyor":
         case "IndustrialConveyorSegment":
-            return "conveyor.svg"
+            return "belt-conveyor-realistic.svg"
         case "Silo":
         case "IndustrialSiloUnit":
         case "Tank":
-            return "silo.svg"
+            return "silo-realistic.svg"
         case "EquipmentBlock":
         case "IndustrialEquipmentBlock":
-            return "crusher.svg"
+            return "crusher-realistic.svg"
+        case "Feeder":
+            return "feeder-realistic.svg"
         case "FlowConnector":
         case "IndustrialFlowConnector":
             return "flow-arrow.svg"
@@ -411,11 +416,11 @@ ApplicationWindow {
         case "IndustrialStatusCard":
             return "status-node.svg"
         case "Pump":
-            return "pump.svg"
+            return "pump-realistic.svg"
         case "Valve":
-            return "valve.svg"
+            return "valve-realistic.svg"
         case "Motor":
-            return "motor.svg"
+            return "motor-realistic.svg"
         case "Gauge":
         case "MetricCard":
         case "IndustrialMetricCard":

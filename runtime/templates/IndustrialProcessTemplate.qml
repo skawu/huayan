@@ -105,30 +105,37 @@ Item {
 
             IndustrialComponents.IndustrialSiloUnit {
                 x: 34; y: 76; title: "Raw Coal Bin"; valueText: "72%"; levelRatio: 0.72; state: "normal"
+                iconSource: "qrc:/runtime/assets/icons/silo-realistic.svg"
                 panelColor: root.theme.themeSurfaceAlt; lineColor: root.theme.themeLine; textColor: root.theme.themeText; mutedTextColor: root.theme.themeMuted
             }
             IndustrialComponents.IndustrialConveyorSegment {
                 x: 188; y: 156; width: 172; height: 68; title: "CV-01"; statusText: "1.28 kt/h"; state: "normal"
+                iconSource: "qrc:/runtime/assets/icons/belt-conveyor-realistic.svg"
                 panelColor: "#102437"; lineColor: root.theme.themeLine; textColor: root.theme.themeText; mutedTextColor: root.theme.themeMuted
             }
             IndustrialComponents.IndustrialEquipmentBlock {
                 x: 364; y: 138; width: 156; height: 112; title: "Crusher"; subtitle: "Primary unit"; state: "normal"
+                iconSource: "qrc:/runtime/assets/icons/crusher-realistic.svg"
                 panelColor: root.theme.themeSurfaceAlt; lineColor: root.theme.themeLine; textColor: root.theme.themeText; mutedTextColor: root.theme.themeMuted
             }
             IndustrialComponents.IndustrialConveyorSegment {
                 x: 528; y: 156; width: 172; height: 68; title: "CV-02"; statusText: "Route A"; state: "normal"
+                iconSource: "qrc:/runtime/assets/icons/belt-conveyor-realistic.svg"
                 panelColor: "#102437"; lineColor: root.theme.themeLine; textColor: root.theme.themeText; mutedTextColor: root.theme.themeMuted
             }
             IndustrialComponents.IndustrialEquipmentBlock {
                 x: 708; y: 138; width: 112; height: 112; title: "Feeder"; subtitle: "Split node"; state: "stopped"
+                iconSource: "qrc:/runtime/assets/icons/feeder-realistic.svg"
                 panelColor: root.theme.themeSurfaceAlt; lineColor: root.theme.themeLine; textColor: root.theme.themeText; mutedTextColor: root.theme.themeMuted
             }
             IndustrialComponents.IndustrialSiloUnit {
                 x: 1238; y: 36; title: "Silo A"; valueText: "64%"; levelRatio: 0.64; state: "normal"
+                iconSource: "qrc:/runtime/assets/icons/silo-realistic.svg"
                 panelColor: root.theme.themeSurfaceAlt; lineColor: root.theme.themeLine; textColor: root.theme.themeText; mutedTextColor: root.theme.themeMuted
             }
             IndustrialComponents.IndustrialSiloUnit {
                 x: 1238; y: 214; title: "Silo B"; valueText: "48%"; levelRatio: 0.48; state: "stopped"
+                iconSource: "qrc:/runtime/assets/icons/silo-realistic.svg"
                 panelColor: root.theme.themeSurfaceAlt; lineColor: root.theme.themeLine; textColor: root.theme.themeText; mutedTextColor: root.theme.themeMuted
             }
             IndustrialComponents.IndustrialStatusLight { x: 276; y: 118; label: "CV-01"; state: "normal"; showLabel: true; textColor: root.theme.themeText }
@@ -138,6 +145,17 @@ Item {
 
             Text { x: 880; y: 112; text: "Process Route Split"; color: root.theme.themeText; font.pixelSize: 18; font.bold: true }
             Text { x: 880; y: 136; text: "Conveying chain / crusher / silo routing"; color: root.theme.themeMuted; font.pixelSize: 12 }
+
+            Image {
+                x: 930
+                y: 202
+                width: 104
+                height: 68
+                source: "qrc:/runtime/assets/icons/chute-realistic.svg"
+                fillMode: Image.PreserveAspectFit
+                opacity: 0.92
+                smooth: true
+            }
 
             Rectangle {
                 x: 874; y: 318; width: 310; height: 74; radius: 14

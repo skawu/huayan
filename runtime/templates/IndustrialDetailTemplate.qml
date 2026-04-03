@@ -132,17 +132,17 @@ Item {
 
                     IndustrialComponents.IndustrialEquipmentBlock {
                         x: 34; y: 42; width: 176; height: 120
-                        title: "Pump P-01"; subtitle: "Primary loop"; state: "normal"; iconSource: "qrc:/runtime/assets/icons/motor.svg"
+                        title: "Pump P-01"; subtitle: "Primary loop"; state: "normal"; iconSource: "qrc:/runtime/assets/icons/pump-realistic.svg"
                         panelColor: root.theme.themeSurfaceAlt; lineColor: root.theme.themeLine; textColor: root.theme.themeText; mutedTextColor: root.theme.themeMuted
                     }
                     IndustrialComponents.IndustrialEquipmentBlock {
                         x: 246; y: 42; width: 176; height: 120
-                        title: "Pump P-02"; subtitle: "Primary loop"; state: "normal"; iconSource: "qrc:/runtime/assets/icons/motor.svg"
+                        title: "Pump P-02"; subtitle: "Primary loop"; state: "normal"; iconSource: "qrc:/runtime/assets/icons/pump-realistic.svg"
                         panelColor: root.theme.themeSurfaceAlt; lineColor: root.theme.themeLine; textColor: root.theme.themeText; mutedTextColor: root.theme.themeMuted
                     }
                     IndustrialComponents.IndustrialEquipmentBlock {
                         x: 458; y: 42; width: 176; height: 120
-                        title: "Boiler"; subtitle: "Main unit"; state: "stopped"; iconSource: "qrc:/runtime/assets/icons/gauge.svg"
+                        title: "Boiler"; subtitle: "Main unit"; state: "stopped"; iconSource: "qrc:/runtime/assets/icons/motor-realistic.svg"
                         panelColor: root.theme.themeSurfaceAlt; lineColor: root.theme.themeLine; textColor: root.theme.themeText; mutedTextColor: root.theme.themeMuted
                     }
                     IndustrialComponents.IndustrialFlowConnector {

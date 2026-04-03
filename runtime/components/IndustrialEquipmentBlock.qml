@@ -8,7 +8,7 @@ Item {
     property string title: ""
     property string subtitle: ""
     property string state: "normal"
-    property url iconSource: "qrc:/runtime/assets/icons/crusher.svg"
+    property url iconSource: "qrc:/runtime/assets/icons/crusher-realistic.svg"
     property color panelColor: "#112437"
     property color lineColor: "#214767"
     property color textColor: "#dbe8f2"

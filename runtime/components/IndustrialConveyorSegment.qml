@@ -9,7 +9,7 @@ Item {
     property string statusText: ""
     property string state: "normal"
     property real segmentAngle: 0
-    property url iconSource: "qrc:/runtime/assets/icons/conveyor.svg"
+    property url iconSource: "qrc:/runtime/assets/icons/belt-conveyor-realistic.svg"
     property color panelColor: "#112437"
     property color lineColor: "#214767"
     property color textColor: "#dbe8f2"
