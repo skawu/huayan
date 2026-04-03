@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
@@ -130,24 +131,24 @@ ApplicationWindow {
         { key: "video", label: "Video Template", shortLabel: "Video", description: "Video wall with alarms and status sidebars.", background: "#08111b" }
     ]
     readonly property var libraryCatalog: [
-        { category: "Layout", kind: "PageHeader", label: "Page Header", fill: "#35b8ff", detail: "Top banner for industrial templates", sourceType: "designer" },
-        { category: "Layout", kind: "RegionPanel", label: "Region Panel", fill: "#2f93ff", detail: "Section frame for process or overview areas", sourceType: "designer" },
-        { category: "Layout", kind: "SummaryStrip", label: "Summary Strip", fill: "#24c996", detail: "Bottom strip for operator notes and KPIs", sourceType: "designer" },
+        { category: "Layout", kind: "IndustrialPageHeader", label: "IndustrialPageHeader", fill: "#35b8ff", detail: "Top banner for industrial templates", sourceType: "designer" },
+        { category: "Layout", kind: "IndustrialRegionPanel", label: "IndustrialRegionPanel", fill: "#2f93ff", detail: "Section frame for process or overview areas", sourceType: "designer" },
+        { category: "Layout", kind: "IndustrialSummaryStrip", label: "IndustrialSummaryStrip", fill: "#24c996", detail: "Bottom strip for operator notes and KPIs", sourceType: "designer" },
         { category: "Layout", kind: "TextLabel", label: "Text Label", fill: "#70b8ff", detail: "Annotation and labels", sourceType: "widget" },
-        { category: "Monitoring", kind: "MetricCard", label: "Metric Card", fill: "#2ec5ff", detail: "KPI block with value and label", sourceType: "designer" },
-        { category: "Monitoring", kind: "StatusCard", label: "Status Card", fill: "#2fd6a7", detail: "State summary or equipment health card", sourceType: "designer" },
-        { category: "Monitoring", kind: "EventTable", label: "Event / Alarm Table", fill: "#ffb347", detail: "Alarm and event list region", sourceType: "designer" },
-        { category: "Monitoring", kind: "TrendPanel", label: "Trend Panel", fill: "#58ccff", detail: "Trend and summary panel", sourceType: "designer" },
-        { category: "Monitoring", kind: "SideStatusPanel", label: "Side Status Panel", fill: "#42d0c4", detail: "Right-side condensed status stack", sourceType: "designer" },
-        { category: "Monitoring", kind: "VideoTile", label: "Video Tile", fill: "#5d9fff", detail: "Industrial monitoring tile for camera feeds", sourceType: "designer" },
+        { category: "Monitoring", kind: "IndustrialMetricCard", label: "IndustrialMetricCard", fill: "#2ec5ff", detail: "KPI block with value and label", sourceType: "designer" },
+        { category: "Monitoring", kind: "IndustrialStatusCard", label: "IndustrialStatusCard", fill: "#2fd6a7", detail: "State summary or equipment health card", sourceType: "designer" },
+        { category: "Monitoring", kind: "IndustrialAlarmTable", label: "IndustrialAlarmTable", fill: "#ffb347", detail: "Alarm and event list region", sourceType: "designer" },
+        { category: "Monitoring", kind: "IndustrialTrendPanel", label: "IndustrialTrendPanel", fill: "#58ccff", detail: "Trend and summary panel", sourceType: "designer" },
+        { category: "Monitoring", kind: "IndustrialSideStatusPanel", label: "IndustrialSideStatusPanel", fill: "#42d0c4", detail: "Right-side condensed status stack", sourceType: "designer" },
+        { category: "Monitoring", kind: "IndustrialVideoTile", label: "IndustrialVideoTile", fill: "#5d9fff", detail: "Industrial monitoring tile for camera feeds", sourceType: "designer" },
         { category: "Monitoring", kind: "TrendChart", label: "Trend Chart", fill: "#45d483", detail: "Historical trend chart", sourceType: "widget" },
         { category: "Monitoring", kind: "BarChart", label: "Bar Chart", fill: "#6cc0ff", detail: "Category chart", sourceType: "widget" },
         { category: "Monitoring", kind: "Indicator", label: "Indicator", fill: "#52c7ff", detail: "Runtime-facing status indicator", sourceType: "widget" },
-        { category: "Process", kind: "Conveyor", label: "Conveyor", fill: "#4ed4bf", detail: "Belt or conveyor segment", sourceType: "designer" },
-        { category: "Process", kind: "Silo", label: "Silo / Bin", fill: "#5dc6ff", detail: "Silo or vessel block", sourceType: "designer" },
-        { category: "Process", kind: "EquipmentBlock", label: "Equipment Block", fill: "#ff9966", detail: "Crusher, screen, or unit block", sourceType: "designer" },
-        { category: "Process", kind: "FlowConnector", label: "Flow Connector", fill: "#49b6ff", detail: "Process link and directional segment", sourceType: "designer" },
-        { category: "Process", kind: "StatusLight", label: "Status Light", fill: "#4ee4a2", detail: "Process state point or alarm light", sourceType: "designer" },
+        { category: "Process", kind: "IndustrialConveyorSegment", label: "IndustrialConveyorSegment", fill: "#4ed4bf", detail: "Belt or conveyor segment", sourceType: "designer" },
+        { category: "Process", kind: "IndustrialSiloUnit", label: "IndustrialSiloUnit", fill: "#5dc6ff", detail: "Silo or vessel block", sourceType: "designer" },
+        { category: "Process", kind: "IndustrialEquipmentBlock", label: "IndustrialEquipmentBlock", fill: "#ff9966", detail: "Crusher, screen, or unit block", sourceType: "designer" },
+        { category: "Process", kind: "IndustrialFlowConnector", label: "IndustrialFlowConnector", fill: "#49b6ff", detail: "Process link and directional segment", sourceType: "designer" },
+        { category: "Process", kind: "IndustrialStatusLight", label: "IndustrialStatusLight", fill: "#4ee4a2", detail: "Process state point or alarm light", sourceType: "designer" },
         { category: "Process", kind: "Pump", label: "Pump", fill: "#34d399", detail: "Process pump symbol", sourceType: "widget" },
         { category: "Process", kind: "Valve", label: "Valve", fill: "#ff6b6b", detail: "Valve symbol", sourceType: "widget" },
         { category: "Process", kind: "Tank", label: "Tank", fill: "#79b8ff", detail: "Tank level symbol", sourceType: "widget" },
@@ -390,18 +391,24 @@ ApplicationWindow {
     function kindDefaultIconFile(kind) {
         switch (kind) {
         case "Conveyor":
+        case "IndustrialConveyorSegment":
             return "conveyor.svg"
         case "Silo":
+        case "IndustrialSiloUnit":
         case "Tank":
             return "silo.svg"
         case "EquipmentBlock":
+        case "IndustrialEquipmentBlock":
             return "crusher.svg"
         case "FlowConnector":
+        case "IndustrialFlowConnector":
             return "flow-arrow.svg"
         case "StatusLight":
+        case "IndustrialStatusLight":
         case "Indicator":
         case "IndustrialIndicator":
         case "StatusCard":
+        case "IndustrialStatusCard":
             return "status-node.svg"
         case "Pump":
             return "pump.svg"
@@ -411,18 +418,27 @@ ApplicationWindow {
             return "motor.svg"
         case "Gauge":
         case "MetricCard":
+        case "IndustrialMetricCard":
             return "gauge.svg"
         case "TrendPanel":
+        case "IndustrialTrendPanel":
         case "TrendChart":
             return "trend-line.svg"
         case "EventTable":
+        case "IndustrialAlarmTable":
+        case "IndustrialEventList":
             return "warning-triangle.svg"
         case "VideoTile":
+        case "IndustrialVideoTile":
             return "video-frame.svg"
         case "PageHeader":
+        case "IndustrialPageHeader":
         case "SummaryStrip":
+        case "IndustrialSummaryStrip":
         case "SideStatusPanel":
+        case "IndustrialSideStatusPanel":
         case "RegionPanel":
+        case "IndustrialRegionPanel":
             return "panel-divider.svg"
         default:
             return ""
@@ -432,31 +448,46 @@ ApplicationWindow {
     function kindDefaultSize(kind) {
         switch (kind) {
         case "PageHeader":
+        case "IndustrialPageHeader":
             return { width: 520, height: 96 }
         case "SummaryStrip":
+        case "IndustrialSummaryStrip":
             return { width: 420, height: 86 }
         case "RegionPanel":
+        case "IndustrialRegionPanel":
             return { width: 340, height: 180 }
         case "MetricCard":
+        case "IndustrialMetricCard":
         case "StatusCard":
+        case "IndustrialStatusCard":
             return { width: 220, height: 116 }
         case "EventTable":
+        case "IndustrialAlarmTable":
+        case "IndustrialEventList":
             return { width: 420, height: 160 }
         case "TrendPanel":
+        case "IndustrialTrendPanel":
             return { width: 300, height: 170 }
         case "SideStatusPanel":
+        case "IndustrialSideStatusPanel":
             return { width: 280, height: 240 }
         case "VideoTile":
+        case "IndustrialVideoTile":
             return { width: 280, height: 180 }
         case "Conveyor":
+        case "IndustrialConveyorSegment":
             return { width: 220, height: 72 }
         case "Silo":
+        case "IndustrialSiloUnit":
             return { width: 160, height: 210 }
         case "EquipmentBlock":
+        case "IndustrialEquipmentBlock":
             return { width: 180, height: 116 }
         case "FlowConnector":
+        case "IndustrialFlowConnector":
             return { width: 170, height: 56 }
         case "StatusLight":
+        case "IndustrialStatusLight":
             return { width: 80, height: 80 }
         case "AssetIcon":
             return { width: 132, height: 108 }
@@ -611,51 +642,51 @@ ApplicationWindow {
 
         if (templateKey === "process") {
             return [
-                createDesignerNodeData("PageHeader", "Process Header", fill, 56, 48, 600, 96, { templateRole: "header" }),
-                createDesignerNodeData("Conveyor", "Conveyor A", "#3dd3b8", 92, 230, 260, 72, { templateRole: "process" }),
-                createDesignerNodeData("FlowConnector", "Flow Segment", "#4bb7ff", 360, 236, 180, 56, { templateRole: "process" }),
-                createDesignerNodeData("EquipmentBlock", "Crusher Unit", "#ff9d6b", 560, 214, 180, 116, { templateRole: "process" }),
-                createDesignerNodeData("Silo", "Silo 01", "#59bfff", 812, 172, 176, 212, { templateRole: "process" }),
-                createDesignerNodeData("StatusLight", "Feed State", "#4fe4a3", 1028, 206, 82, 82, { templateRole: "process" }),
-                createDesignerNodeData("SideStatusPanel", "Process Side Status", "#46d0c7", 1468, 172, 316, 328, { templateRole: "monitoring" }),
-                createDesignerNodeData("SummaryStrip", "Operator Notes", "#27c89f", 104, 900, 540, 90, { templateRole: "summary" })
+                createDesignerNodeData("IndustrialPageHeader", "Process Header", fill, 56, 48, 600, 96, { templateRole: "header" }),
+                createDesignerNodeData("IndustrialConveyorSegment", "Conveyor A", "#3dd3b8", 92, 230, 260, 72, { templateRole: "process" }),
+                createDesignerNodeData("IndustrialFlowConnector", "Flow Segment", "#4bb7ff", 360, 236, 180, 56, { templateRole: "process" }),
+                createDesignerNodeData("IndustrialEquipmentBlock", "Crusher Unit", "#ff9d6b", 560, 214, 180, 116, { templateRole: "process" }),
+                createDesignerNodeData("IndustrialSiloUnit", "Silo 01", "#59bfff", 812, 172, 176, 212, { templateRole: "process" }),
+                createDesignerNodeData("IndustrialStatusLight", "Feed State", "#4fe4a3", 1028, 206, 82, 82, { templateRole: "process" }),
+                createDesignerNodeData("IndustrialSideStatusPanel", "Process Side Status", "#46d0c7", 1468, 172, 316, 328, { templateRole: "monitoring" }),
+                createDesignerNodeData("IndustrialSummaryStrip", "Operator Notes", "#27c89f", 104, 900, 540, 90, { templateRole: "summary" })
             ]
         }
 
         if (templateKey === "detail") {
             return [
-                createDesignerNodeData("PageHeader", "Detail Header", fill, 56, 48, 620, 96, { templateRole: "header" }),
-                createDesignerNodeData("MetricCard", "Output KPI", "#3dc7ff", 92, 206, 220, 116, { templateRole: "metric" }),
-                createDesignerNodeData("MetricCard", "Energy KPI", "#ffb462", 336, 206, 220, 116, { templateRole: "metric" }),
-                createDesignerNodeData("TrendPanel", "Subsystem Trend", "#58ccff", 92, 372, 480, 198, { templateRole: "trend" }),
-                createDesignerNodeData("EventTable", "Event Table", "#ffb347", 612, 372, 520, 198, { templateRole: "events" }),
-                createDesignerNodeData("SideStatusPanel", "System Summary", "#42d0c4", 1460, 172, 320, 320, { templateRole: "summary" }),
-                createDesignerNodeData("SummaryStrip", "Detail Notes", "#2cc8a0", 96, 912, 640, 90, { templateRole: "summary" })
+                createDesignerNodeData("IndustrialPageHeader", "Detail Header", fill, 56, 48, 620, 96, { templateRole: "header" }),
+                createDesignerNodeData("IndustrialMetricCard", "Output KPI", "#3dc7ff", 92, 206, 220, 116, { templateRole: "metric" }),
+                createDesignerNodeData("IndustrialMetricCard", "Energy KPI", "#ffb462", 336, 206, 220, 116, { templateRole: "metric" }),
+                createDesignerNodeData("IndustrialTrendPanel", "Subsystem Trend", "#58ccff", 92, 372, 480, 198, { templateRole: "trend" }),
+                createDesignerNodeData("IndustrialAlarmTable", "Event Table", "#ffb347", 612, 372, 520, 198, { templateRole: "events" }),
+                createDesignerNodeData("IndustrialSideStatusPanel", "System Summary", "#42d0c4", 1460, 172, 320, 320, { templateRole: "summary" }),
+                createDesignerNodeData("IndustrialSummaryStrip", "Detail Notes", "#2cc8a0", 96, 912, 640, 90, { templateRole: "summary" })
             ]
         }
 
         if (templateKey === "video") {
             return [
-                createDesignerNodeData("PageHeader", "Video Header", fill, 56, 48, 620, 96, { templateRole: "header" }),
-                createDesignerNodeData("VideoTile", "Camera 01", "#5d9fff", 88, 198, 300, 190, { templateRole: "video" }),
-                createDesignerNodeData("VideoTile", "Camera 02", "#5d9fff", 412, 198, 300, 190, { templateRole: "video" }),
-                createDesignerNodeData("VideoTile", "Camera 03", "#5d9fff", 88, 410, 300, 190, { templateRole: "video" }),
-                createDesignerNodeData("VideoTile", "Camera 04", "#5d9fff", 412, 410, 300, 190, { templateRole: "video" }),
-                createDesignerNodeData("AlarmTable", "Alarm Table", "#ffb347", 760, 198, 540, 240, { templateRole: "events" }),
-                createDesignerNodeData("TrendPanel", "Trend Panel", "#58ccff", 760, 470, 300, 160, { templateRole: "trend" }),
-                createDesignerNodeData("SideStatusPanel", "Side Status", "#42d0c4", 1460, 172, 320, 328, { templateRole: "summary" }),
-                createDesignerNodeData("SummaryStrip", "Video Notes", "#2cc8a0", 96, 918, 720, 88, { templateRole: "summary" })
+                createDesignerNodeData("IndustrialPageHeader", "Video Header", fill, 56, 48, 620, 96, { templateRole: "header" }),
+                createDesignerNodeData("IndustrialVideoTile", "Camera 01", "#5d9fff", 88, 198, 300, 190, { templateRole: "video" }),
+                createDesignerNodeData("IndustrialVideoTile", "Camera 02", "#5d9fff", 412, 198, 300, 190, { templateRole: "video" }),
+                createDesignerNodeData("IndustrialVideoTile", "Camera 03", "#5d9fff", 88, 410, 300, 190, { templateRole: "video" }),
+                createDesignerNodeData("IndustrialVideoTile", "Camera 04", "#5d9fff", 412, 410, 300, 190, { templateRole: "video" }),
+                createDesignerNodeData("IndustrialAlarmTable", "Alarm Table", "#ffb347", 760, 198, 540, 240, { templateRole: "events" }),
+                createDesignerNodeData("IndustrialTrendPanel", "Trend Panel", "#58ccff", 760, 470, 300, 160, { templateRole: "trend" }),
+                createDesignerNodeData("IndustrialSideStatusPanel", "Side Status", "#42d0c4", 1460, 172, 320, 328, { templateRole: "summary" }),
+                createDesignerNodeData("IndustrialSummaryStrip", "Video Notes", "#2cc8a0", 96, 918, 720, 88, { templateRole: "summary" })
             ]
         }
 
         return [
-            createDesignerNodeData("PageHeader", "Overview Header", fill, 56, 48, 620, 96, { templateRole: "header" }),
-            createDesignerNodeData("MetricCard", "Throughput KPI", "#2ec5ff", 92, 200, 220, 116, { templateRole: "metric" }),
-            createDesignerNodeData("MetricCard", "Energy KPI", "#ffb462", 336, 200, 220, 116, { templateRole: "metric" }),
-            createDesignerNodeData("StatusCard", "Line Status", "#38d39f", 612, 200, 220, 116, { templateRole: "status" }),
-            createDesignerNodeData("RegionPanel", "Main Region", "#2f93ff", 92, 372, 640, 220, { templateRole: "layout" }),
-            createDesignerNodeData("SideStatusPanel", "Side Summary", "#42d0c4", 1460, 172, 320, 320, { templateRole: "summary" }),
-            createDesignerNodeData("SummaryStrip", "Bottom Summary", "#20c997", 96, 914, 720, 88, { templateRole: "summary" })
+            createDesignerNodeData("IndustrialPageHeader", "Overview Header", fill, 56, 48, 620, 96, { templateRole: "header" }),
+            createDesignerNodeData("IndustrialMetricCard", "Throughput KPI", "#2ec5ff", 92, 200, 220, 116, { templateRole: "metric" }),
+            createDesignerNodeData("IndustrialMetricCard", "Energy KPI", "#ffb462", 336, 200, 220, 116, { templateRole: "metric" }),
+            createDesignerNodeData("IndustrialStatusCard", "Line Status", "#38d39f", 612, 200, 220, 116, { templateRole: "status" }),
+            createDesignerNodeData("IndustrialRegionPanel", "Main Region", "#2f93ff", 92, 372, 640, 220, { templateRole: "layout" }),
+            createDesignerNodeData("IndustrialSideStatusPanel", "Side Summary", "#42d0c4", 1460, 172, 320, 320, { templateRole: "summary" }),
+            createDesignerNodeData("IndustrialSummaryStrip", "Bottom Summary", "#20c997", 96, 914, 720, 88, { templateRole: "summary" })
         ]
     }
 
@@ -1364,84 +1395,88 @@ ApplicationWindow {
 
 
     component ToolbarButton: Button {
+        id: toolbarButton
         implicitHeight: 34
         implicitWidth: 96
         padding: 0
 
         contentItem: Text {
-            text: parent.text
-            color: parent.down ? "#08111b" : "#dbe6f3"
+            text: toolbarButton.text
+            color: toolbarButton.down ? "#08111b" : "#dbe6f3"
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             font.pixelSize: 13
-            font.family: bodyFont
+            font.family: designerWindow.bodyFont
             font.bold: true
         }
 
         background: Rectangle {
             radius: 10
-            color: parent.down ? highlight
-                : parent.hovered ? Qt.lighter(panelSoft, 1.08)
-                : panel
+            color: toolbarButton.down ? designerWindow.highlight
+                : toolbarButton.hovered ? Qt.lighter(designerWindow.panelSoft, 1.08)
+                : designerWindow.panel
             border.width: 1
-            border.color: parent.down ? Qt.lighter(highlight, 1.15) : border
+            border.color: toolbarButton.down ? Qt.lighter(designerWindow.highlight, 1.15) : designerWindow.border
         }
     }
 
     component CanvasButton: Button {
+        id: canvasButton
         implicitHeight: 34
         implicitWidth: 92
         padding: 0
 
         contentItem: Text {
-            text: parent.text
-            color: parent.enabled ? "#d7e2ef" : "#5e7389"
+            text: canvasButton.text
+            color: canvasButton.enabled ? "#d7e2ef" : "#5e7389"
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             font.pixelSize: 12
-            font.family: bodyFont
+            font.family: designerWindow.bodyFont
             font.bold: true
         }
 
         background: Rectangle {
             radius: 10
-            color: parent.hovered ? Qt.lighter(panelSoft, 1.05) : panel
+            color: canvasButton.hovered ? Qt.lighter(designerWindow.panelSoft, 1.05) : designerWindow.panel
             border.width: 1
-            border.color: parent.enabled ? border : "#162634"
+            border.color: canvasButton.enabled ? designerWindow.border : "#162634"
         }
     }
 
     component StyledComboBox: ComboBox {
+        id: styledComboBox
         implicitHeight: 38
 
         delegate: ItemDelegate {
+            id: comboDelegate
             required property var modelData
-            width: parent.width
+            width: styledComboBox.width
             contentItem: Text {
-                text: modelData
-                color: ink
+                text: comboDelegate.modelData
+                color: designerWindow.ink
                 font.pixelSize: 12
-                font.family: bodyFont
+                font.family: designerWindow.bodyFont
                 verticalAlignment: Text.AlignVCenter
             }
             background: Rectangle {
-                color: highlighted ? panelSoft : panel
+                color: comboDelegate.highlighted ? designerWindow.panelSoft : designerWindow.panel
             }
         }
 
         contentItem: Text {
             leftPadding: 12
             rightPadding: 28
-            text: parent.displayText
-            color: ink
+            text: styledComboBox.displayText
+            color: designerWindow.ink
             font.pixelSize: 12
-            font.family: bodyFont
+            font.family: designerWindow.bodyFont
             verticalAlignment: Text.AlignVCenter
         }
 
         indicator: Canvas {
-            x: parent.width - width - 12
-            y: parent.topPadding + (parent.availableHeight - height) / 2
+            x: styledComboBox.width - width - 12
+            y: styledComboBox.topPadding + (styledComboBox.availableHeight - height) / 2
             width: 10
             height: 6
             contextType: "2d"
@@ -1451,33 +1486,33 @@ ApplicationWindow {
                 context.lineTo(width, 0)
                 context.lineTo(width / 2, height)
                 context.closePath()
-                context.fillStyle = highlight
+                context.fillStyle = designerWindow.highlight
                 context.fill()
             }
         }
 
         background: Rectangle {
             radius: 10
-            color: panel
+            color: designerWindow.panel
             border.width: 1
-            border.color: border
+            border.color: designerWindow.border
         }
 
         popup: Popup {
-            y: parent.height + 4
-            width: parent.width
+            y: styledComboBox.height + 4
+            width: styledComboBox.width
             padding: 4
             background: Rectangle {
                 radius: 12
-                color: panelAlt
+                color: designerWindow.panelAlt
                 border.width: 1
-                border.color: border
+                border.color: designerWindow.border
             }
             contentItem: ListView {
                 clip: true
                 implicitHeight: contentHeight
-                model: parent.visible ? parent.parent.delegateModel : null
-                currentIndex: parent.parent.highlightedIndex
+                model: styledComboBox.popup.visible ? styledComboBox.delegateModel : null
+                currentIndex: styledComboBox.highlightedIndex
             }
         }
     }

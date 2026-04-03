@@ -36,6 +36,15 @@ This repository keeps only documentation that matches the current Designer/Runti
   - `docs/architecture/runtime-actions.md`
 - Designer alignment:
   - `docs/architecture/designer-project-model-alignment.md`
+- Component catalog:
+  - `docs/architecture/component-catalog.md`
+- Project structure and naming:
+  - `docs/architecture/project-structure-and-naming.md`
+
+## Design
+
+- Industrial asset guidelines:
+  - `docs/design/industrial-asset-guidelines.md`
 
 ## Schema
 
