@@ -50,7 +50,8 @@ Item {
         { x: 612, y: 226, title: "DRV", tone: root.theme.themeAccent },
         { x: 1036, y: 226, title: "SPLIT", tone: root.theme.themeWarning },
         { x: 1198, y: 148, title: "A", tone: root.theme.themeSuccess },
-        { x: 1198, y: 296, title: "B", tone: root.theme.themeWarning }
+        { x: 1198, y: 296, title: "B", tone: root.theme.themeWarning },
+        { x: 1362, y: 458, title: "OUT", tone: root.theme.themeAccent }
     ]
     readonly property var equipmentTags: [
         { x: 60, y: 182, title: "BIN-01", tone: root.theme.themeAccent },
@@ -250,6 +251,18 @@ Item {
             }
 
             Rectangle {
+                x: 968
+                y: 100
+                width: 236
+                height: 214
+                radius: 26
+                color: "#081520"
+                border.width: 1
+                border.color: "#214767"
+                opacity: 0.24
+            }
+
+            Rectangle {
                 x: 1188
                 y: 108
                 width: 214
@@ -259,6 +272,18 @@ Item {
                 border.width: 1
                 border.color: "#1d4362"
                 opacity: 0.28
+            }
+
+            Rectangle {
+                x: 1208
+                y: 128
+                width: 188
+                height: 324
+                radius: 18
+                color: "#091622"
+                border.width: 1
+                border.color: "#17394f"
+                opacity: 0.22
             }
 
             Repeater {
@@ -439,6 +464,30 @@ Item {
             }
 
             Rectangle {
+                x: 994
+                y: 104
+                width: 164
+                height: 168
+                radius: 22
+                color: "#0a1823"
+                border.width: 1
+                border.color: "#204766"
+                opacity: 0.3
+            }
+
+            Rectangle {
+                x: 1084
+                y: 148
+                width: 72
+                height: 132
+                radius: 18
+                color: "#0d2335"
+                border.width: 1
+                border.color: root.theme.themeAccent
+                opacity: 0.34
+            }
+
+            Rectangle {
                 x: 1094
                 y: 164
                 width: 34
@@ -456,6 +505,17 @@ Item {
                 height: 10
                 radius: 5
                 color: "#17384c"
+                border.width: 1
+                border.color: root.theme.themeAccent
+            }
+
+            Rectangle {
+                x: 1118
+                y: 146
+                width: 14
+                height: 26
+                radius: 6
+                color: "#18384d"
                 border.width: 1
                 border.color: root.theme.themeAccent
             }
@@ -496,6 +556,30 @@ Item {
                 opacity: 0.86
             }
 
+            Rectangle {
+                x: 1158
+                y: 188
+                width: 44
+                height: 10
+                radius: 5
+                color: "#17384c"
+                border.width: 1
+                border.color: root.theme.themeAccent
+                opacity: 0.82
+            }
+
+            Rectangle {
+                x: 1178
+                y: 134
+                width: 18
+                height: 160
+                radius: 9
+                color: "#0f2333"
+                border.width: 1
+                border.color: "#1a4f71"
+                opacity: 0.62
+            }
+
             IndustrialComponents.IndustrialSiloUnit {
                 x: 1248
                 y: 44
@@ -533,6 +617,18 @@ Item {
             }
 
             Rectangle {
+                x: 1236
+                y: 430
+                width: 188
+                height: 28
+                radius: 12
+                color: "#0d2030"
+                border.width: 1
+                border.color: root.theme.themeSoftLine
+                opacity: 0.88
+            }
+
+            Rectangle {
                 x: 1294
                 y: 434
                 width: 18
@@ -566,6 +662,17 @@ Item {
             }
 
             Rectangle {
+                x: 1372
+                y: 438
+                width: 28
+                height: 16
+                radius: 6
+                color: "#17364c"
+                border.width: 1
+                border.color: root.theme.themeAccent
+            }
+
+            Rectangle {
                 x: 1312
                 y: 614
                 width: 54
@@ -574,6 +681,17 @@ Item {
                 color: "#17394f"
                 border.width: 1
                 border.color: root.theme.themeLine
+            }
+
+            Rectangle {
+                x: 1372
+                y: 614
+                width: 28
+                height: 16
+                radius: 6
+                color: "#17364c"
+                border.width: 1
+                border.color: root.theme.themeWarning
             }
 
             Rectangle {
@@ -607,6 +725,18 @@ Item {
                 color: "#16364c"
                 border.width: 1
                 border.color: root.theme.themeWarning
+            }
+
+            Rectangle {
+                x: 1256
+                y: 690
+                width: 160
+                height: 16
+                radius: 8
+                color: "#102638"
+                border.width: 1
+                border.color: "#1d4564"
+                opacity: 0.92
             }
 
             IndustrialComponents.IndustrialSiloUnit {
@@ -699,6 +829,26 @@ Item {
 
                     Text { text: "STORAGE STATUS"; color: root.theme.themeText; font.pixelSize: 12; font.bold: true }
                     Text { text: "Silo A reclaim ready / Silo B standby"; color: root.theme.themeMuted; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 10 }
+                }
+            }
+
+            Rectangle {
+                x: 1228
+                y: 30
+                width: 172
+                height: 22
+                radius: 10
+                color: "#0a1620"
+                border.width: 1
+                border.color: root.theme.themeSuccess
+                opacity: 0.84
+
+                Text {
+                    anchors.centerIn: parent
+                    text: "STORAGE / RECLAIM UNIT"
+                    color: root.theme.themeText
+                    font.pixelSize: 10
+                    font.bold: true
                 }
             }
 

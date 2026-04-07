@@ -1094,6 +1094,7 @@ ApplicationWindow {
         insertP0Preset("P0PresetFeederTransfer")
         insertP0Preset("P0PresetDualSilo")
         insertP0Preset("P0PresetRouteAnnotation")
+        selectLibraryEntry("P0PresetMainline", "Mainline Conveyor Preset", "#3dd3b8", "P0 Presets", "Mainline belt segment with route marker for the P0 process page", "preset", "")
         saveCurrentPageState()
         statusMessage = "Built P0 starter assembly with preset blocks"
     }
@@ -2195,6 +2196,39 @@ ApplicationWindow {
                                             text: "Insert Selected Preset"
                                             Layout.fillWidth: true
                                             onClicked: designerWindow.insertSelectedLibraryItem()
+                                        }
+
+                                        Rectangle {
+                                            visible: currentPageTemplateKey === "process-p0"
+                                            Layout.fillWidth: true
+                                            implicitHeight: 54
+                                            radius: 10
+                                            color: panel
+                                            border.width: 1
+                                            border.color: border
+
+                                            Column {
+                                                anchors.fill: parent
+                                                anchors.margins: 8
+                                                spacing: 3
+
+                                                Text {
+                                                    text: "Assembly Order"
+                                                    color: ink
+                                                    font.pixelSize: 10
+                                                    font.bold: true
+                                                    font.family: headingFont
+                                                }
+
+                                                Text {
+                                                    text: "1 Mainline  2 Crusher  3 Feeder/Transfer  4 Dual Silo  5 Route Notes"
+                                                    color: mutedInk
+                                                    font.pixelSize: 9
+                                                    wrapMode: Text.WordWrap
+                                                    width: parent.width
+                                                    font.family: bodyFont
+                                                }
+                                            }
                                         }
 
                                         ColumnLayout {
