@@ -20,6 +20,7 @@ Item {
     readonly property real dy: toPoint.y - fromPoint.y
     readonly property real length: Math.sqrt(dx * dx + dy * dy)
     readonly property real angle: Math.atan2(dy, dx) * 180 / Math.PI
+    readonly property real markerCount: Math.max(1, Math.floor(root.length / 52))
 
     Rectangle {
         x: root.fromPoint.x - root.x
@@ -60,7 +61,7 @@ Item {
     }
 
     Repeater {
-        model: Math.max(1, Math.floor(root.length / 52))
+        model: root.markerCount
 
         Rectangle {
             required property int index
@@ -73,6 +74,39 @@ Item {
             rotation: root.angle
             transformOrigin: Item.Left
         }
+    }
+
+    Repeater {
+        model: root.markerCount
+
+        Rectangle {
+            required property int index
+            x: root.fromPoint.x - root.x + 18 + index * 52
+            y: root.fromPoint.y - root.y - root.thickness / 2 - 8
+            width: 10
+            height: 6
+            radius: 2
+            color: "#17354a"
+            border.width: 1
+            border.color: Qt.darker(root.lineColor, 1.2)
+            rotation: root.angle
+            transformOrigin: Item.Left
+            opacity: 0.78
+        }
+    }
+
+    Rectangle {
+        x: root.toPoint.x - root.x - 18
+        y: root.toPoint.y - root.y - 20
+        width: 14
+        height: 40
+        radius: 6
+        color: "#102031"
+        border.width: 1
+        border.color: root.lineColor
+        rotation: root.angle
+        transformOrigin: Item.Center
+        opacity: 0.88
     }
 
     Rectangle {

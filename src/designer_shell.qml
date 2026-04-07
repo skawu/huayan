@@ -153,6 +153,11 @@ ApplicationWindow {
         { category: "Transfer Chute", kind: "IndustrialFlowConnector", label: "Transfer Chute", fill: "#49b6ff", detail: "Main transfer route and chute segment", sourceType: "designer" },
         { category: "Route Marker", kind: "IndustrialStatusLight", label: "Route Marker", fill: "#4ee4a2", detail: "Route state point, interlock, or route lamp", sourceType: "designer" },
         { category: "Local Annotation", kind: "TextLabel", label: "Local Annotation", fill: "#70b8ff", detail: "Inline process note, route note, or equipment callout", sourceType: "widget" },
+        { category: "P0 Presets", kind: "P0PresetMainline", label: "Mainline Conveyor Preset", fill: "#3dd3b8", detail: "Mainline belt segment with route marker for the P0 process page", sourceType: "preset" },
+        { category: "P0 Presets", kind: "P0PresetCrusher", label: "Crusher Station Preset", fill: "#ff9966", detail: "Crusher unit with upstream/downstream note for the P0 process page", sourceType: "preset" },
+        { category: "P0 Presets", kind: "P0PresetFeederTransfer", label: "Feeder Transfer Preset", fill: "#5cbcff", detail: "Feeder-to-chute transfer block for the P0 process page", sourceType: "preset" },
+        { category: "P0 Presets", kind: "P0PresetDualSilo", label: "Dual Silo Routing Preset", fill: "#5dc6ff", detail: "Dual storage routing structure with route markers", sourceType: "preset" },
+        { category: "P0 Presets", kind: "P0PresetRouteAnnotation", label: "Route Annotation Preset", fill: "#70b8ff", detail: "Local route note and operator annotation strip for the P0 process page", sourceType: "preset" },
         { category: "Process", kind: "Pump", label: "Pump", fill: "#34d399", detail: "Process pump symbol", sourceType: "widget" },
         { category: "Process", kind: "Valve", label: "Valve", fill: "#ff6b6b", detail: "Valve symbol", sourceType: "widget" },
         { category: "Process", kind: "Tank", label: "Tank", fill: "#79b8ff", detail: "Tank level symbol", sourceType: "widget" },
@@ -926,10 +931,53 @@ ApplicationWindow {
         statusMessage = "Library focus: " + label + (category ? (" [" + category + "]") : "")
     }
 
+    function insertP0Preset(presetKind) {
+        if (presetKind === "P0PresetMainline") {
+            addComponent("IndustrialConveyorSegment", "CV Mainline", "#3dd3b8", { x: 248, y: 332, width: 250, height: 78, properties: { libraryCategory: "P0 Presets", assetHint: "belt-conveyor-realistic.svg" } })
+            addComponent("IndustrialStatusLight", "Mainline Route", "#4ee4a2", { x: 514, y: 320, width: 82, height: 82, properties: { libraryCategory: "P0 Presets" } })
+            statusMessage = "Inserted P0 preset Mainline Conveyor"
+            return true
+        }
+        if (presetKind === "P0PresetCrusher") {
+            addComponent("IndustrialEquipmentBlock", "Crusher Station", "#ff9966", { x: 520, y: 300, width: 186, height: 128, properties: { libraryCategory: "P0 Presets", assetHint: "crusher-realistic.svg" } })
+            addComponent("TextLabel", "CR-01 Note", "#70b8ff", { x: 534, y: 272, width: 148, height: 40, properties: { text: "CR-01 / Reduction" } })
+            statusMessage = "Inserted P0 preset Crusher Station"
+            return true
+        }
+        if (presetKind === "P0PresetFeederTransfer") {
+            addComponent("IndustrialEquipmentBlock", "Feeder Unit", "#63bfff", { x: 900, y: 300, width: 166, height: 124, properties: { libraryCategory: "P0 Presets", assetHint: "feeder-realistic.svg" } })
+            addComponent("IndustrialFlowConnector", "Transfer Chute", "#49b6ff", { x: 1074, y: 308, width: 138, height: 92, properties: { libraryCategory: "P0 Presets" } })
+            statusMessage = "Inserted P0 preset Feeder Transfer"
+            return true
+        }
+        if (presetKind === "P0PresetDualSilo") {
+            addComponent("IndustrialSiloUnit", "Silo A", "#5dc6ff", { x: 1218, y: 224, width: 176, height: 212, properties: { libraryCategory: "P0 Presets", assetHint: "silo-realistic.svg" } })
+            addComponent("IndustrialSiloUnit", "Silo B", "#5dc6ff", { x: 1218, y: 456, width: 176, height: 212, properties: { libraryCategory: "P0 Presets", assetHint: "silo-realistic.svg" } })
+            addComponent("IndustrialStatusLight", "Route A", "#4ee4a2", { x: 1160, y: 250, width: 82, height: 82, properties: { libraryCategory: "P0 Presets" } })
+            addComponent("IndustrialStatusLight", "Route B", "#f7b34a", { x: 1160, y: 474, width: 82, height: 82, properties: { libraryCategory: "P0 Presets" } })
+            statusMessage = "Inserted P0 preset Dual Silo Routing"
+            return true
+        }
+        if (presetKind === "P0PresetRouteAnnotation") {
+            addComponent("TextLabel", "Route Logic", "#70b8ff", { x: 932, y: 286, width: 292, height: 48, properties: { text: "Route Logic / Silo A active" } })
+            addComponent("TextLabel", "Local Route Note", "#70b8ff", { x: 1012, y: 104, width: 140, height: 34, properties: { text: "CH-01 / Transfer" } })
+            statusMessage = "Inserted P0 preset Route Annotation"
+            return true
+        }
+        return false
+    }
+
     function insertSelectedLibraryItem() {
         ensureLibrarySelection()
         if (selectedLibraryKind.length === 0) {
             statusMessage = "No library component selected"
+            return
+        }
+
+        if (selectedLibrarySourceType === "preset") {
+            if (!insertP0Preset(selectedLibraryKind)) {
+                statusMessage = "Preset is not available"
+            }
             return
         }
 

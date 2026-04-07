@@ -68,6 +68,32 @@ Item {
             border.color: root.lineColor
         }
 
+        Rectangle {
+            x: parent.width - 30
+            y: 8
+            width: 8
+            height: parent.height - 20
+            radius: 3
+            color: "#153143"
+            border.width: 1
+            border.color: root.lineColor
+            opacity: 0.86
+        }
+
+        Repeater {
+            model: 5
+
+            Rectangle {
+                required property int index
+                x: parent.width - 32
+                y: 20 + index * 18
+                width: 12
+                height: 2
+                color: "#7fb6d4"
+                opacity: 0.74
+            }
+        }
+
         Image {
             anchors.fill: parent
             source: root.iconSource
@@ -132,6 +158,17 @@ Item {
             height: 18
             radius: 4
             color: "#163042"
+            border.width: 1
+            border.color: root.lineColor
+        }
+
+        Rectangle {
+            x: parent.width / 2 - 18
+            y: parent.height + 12
+            width: 36
+            height: 8
+            radius: 4
+            color: "#183141"
             border.width: 1
             border.color: root.lineColor
         }

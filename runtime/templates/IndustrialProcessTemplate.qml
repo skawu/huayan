@@ -45,6 +45,13 @@ Item {
         { x: 1262, y: 74, title: "ST-01", note: "Storage route A", tone: root.theme.themeSuccess },
         { x: 1262, y: 254, title: "ST-02", note: "Storage route B", tone: root.theme.themeWarning }
     ]
+    readonly property var routeTags: [
+        { x: 258, y: 226, title: "HEAD", tone: root.theme.themeAccent },
+        { x: 612, y: 226, title: "DRV", tone: root.theme.themeAccent },
+        { x: 1036, y: 226, title: "SPLIT", tone: root.theme.themeWarning },
+        { x: 1198, y: 148, title: "A", tone: root.theme.themeSuccess },
+        { x: 1198, y: 296, title: "B", tone: root.theme.themeWarning }
+    ]
     readonly property var summaryStripItems: [
         { title: "Replica Focus", tone: root.theme.themeAccent, description: "P0 page prioritizes real device semantics, route logic, and dense industrial framing." },
         { title: "Mainline Logic", tone: root.theme.themeSuccess, description: "Raw bin -> belt -> crusher -> mainline -> chute split -> storage routing." },
@@ -182,6 +189,18 @@ Item {
                 color: "#08131d"
                 border.width: 1
                 border.color: root.theme.themeSoftLine
+            }
+
+            Rectangle {
+                x: 1000
+                y: 116
+                width: 158
+                height: 166
+                radius: 20
+                color: "#091825"
+                border.width: 1
+                border.color: "#214260"
+                opacity: 0.56
             }
 
             Repeater {
@@ -334,6 +353,28 @@ Item {
                 }
             }
 
+            Rectangle {
+                x: 1094
+                y: 164
+                width: 34
+                height: 28
+                radius: 8
+                color: "#102538"
+                border.width: 1
+                border.color: root.theme.themeAccent
+            }
+
+            Rectangle {
+                x: 1126
+                y: 158
+                width: 20
+                height: 10
+                radius: 5
+                color: "#17384c"
+                border.width: 1
+                border.color: root.theme.themeAccent
+            }
+
             IndustrialComponents.IndustrialSiloUnit {
                 x: 1248
                 y: 44
@@ -467,6 +508,7 @@ Item {
                 model: root.processAnnotations
 
                 delegate: Rectangle {
+                    id: processAnnotationCard
                     required property var modelData
                     x: modelData.x
                     y: modelData.y
@@ -483,8 +525,34 @@ Item {
                         anchors.margins: 6
                         spacing: 1
 
-                        Text { text: modelData.title; color: modelData.tone; font.pixelSize: 9; font.bold: true }
-                        Text { text: modelData.note; color: root.theme.themeMuted; font.pixelSize: 9; elide: Text.ElideRight; width: parent.width }
+                        Text { text: processAnnotationCard.modelData.title; color: processAnnotationCard.modelData.tone; font.pixelSize: 9; font.bold: true }
+                        Text { text: processAnnotationCard.modelData.note; color: root.theme.themeMuted; font.pixelSize: 9; elide: Text.ElideRight; width: parent.width }
+                    }
+                }
+            }
+
+            Repeater {
+                model: root.routeTags
+
+                delegate: Rectangle {
+                    id: routeTagBadge
+                    required property var modelData
+                    x: modelData.x
+                    y: modelData.y
+                    width: 40
+                    height: 18
+                    radius: 6
+                    color: "#07131d"
+                    border.width: 1
+                    border.color: modelData.tone
+                    opacity: 0.96
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: routeTagBadge.modelData.title
+                        color: routeTagBadge.modelData.tone
+                        font.pixelSize: 9
+                        font.bold: true
                     }
                 }
             }
