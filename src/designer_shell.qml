@@ -1099,6 +1099,8 @@ ApplicationWindow {
         insertP0Preset("P0PresetFeederTransfer")
         insertP0Preset("P0PresetDualSilo")
         insertP0Preset("P0PresetRouteAnnotation")
+        addPresetComponent("P0 Assembly", "TextLabel", "P0 Assembly Header", "#70b8ff", { x: 110, y: 148, width: 320, height: 34, properties: { text: "P0 MAINLINE / CRUSHING / TRANSFER / STORAGE" } })
+        addPresetComponent("P0 Assembly", "TextLabel", "P0 Route Strip", "#70b8ff", { x: 930, y: 354, width: 308, height: 34, properties: { text: "Split core / Route A active / Route B standby" } })
         selectLibraryEntry("P0PresetMainline", "Mainline Conveyor Preset", "#3dd3b8", "P0 Presets", "Mainline belt segment with route marker for the P0 process page", "preset", "")
         saveCurrentPageState()
         statusMessage = "Built P0 starter assembly with preset blocks"
@@ -2272,6 +2274,39 @@ ApplicationWindow {
 
                                                 Text {
                                                     text: "Mainline = backbone, Crusher = reduction node, Feeder/Transfer = split core, Dual Silo = reclaim block, Route Notes = operator annotation"
+                                                    color: mutedInk
+                                                    font.pixelSize: 9
+                                                    wrapMode: Text.WordWrap
+                                                    width: parent.width
+                                                    font.family: bodyFont
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            visible: currentPageTemplateKey === "process-p0"
+                                            Layout.fillWidth: true
+                                            implicitHeight: 64
+                                            radius: 10
+                                            color: panel
+                                            border.width: 1
+                                            border.color: border
+
+                                            Column {
+                                                anchors.fill: parent
+                                                anchors.margins: 8
+                                                spacing: 3
+
+                                                Text {
+                                                    text: "Assembly Result"
+                                                    color: ink
+                                                    font.pixelSize: 10
+                                                    font.bold: true
+                                                    font.family: headingFont
+                                                }
+
+                                                Text {
+                                                    text: "Current build path targets a ready-to-refine P0 skeleton: header, mainline, crusher, feeder transfer, dual silo reclaim, and route note strip."
                                                     color: mutedInk
                                                     font.pixelSize: 9
                                                     wrapMode: Text.WordWrap

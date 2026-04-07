@@ -77,6 +77,20 @@ Item {
     }
 
     Rectangle {
+        x: root.fromPoint.x - root.x - 26
+        y: root.fromPoint.y - root.y - 26
+        width: 18
+        height: 52
+        radius: 7
+        color: "#0d2231"
+        border.width: 1
+        border.color: Qt.darker(root.lineColor, 1.1)
+        rotation: root.angle
+        transformOrigin: Item.Center
+        opacity: 0.78
+    }
+
+    Rectangle {
         x: root.fromPoint.x - root.x
         y: root.fromPoint.y - root.y - root.thickness / 2 + 1
         width: Math.max(root.length, 1)

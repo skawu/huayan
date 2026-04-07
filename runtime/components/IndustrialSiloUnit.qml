@@ -285,6 +285,17 @@ Item {
             border.width: 1
             border.color: root.stateColor
         }
+
+        Rectangle {
+            x: parent.width / 2 + 44
+            y: parent.height + 30
+            width: 24
+            height: 12
+            radius: 5
+            color: "#123347"
+            border.width: 1
+            border.color: root.lineColor
+        }
     }
 
     Text {

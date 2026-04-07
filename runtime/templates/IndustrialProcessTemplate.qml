@@ -74,7 +74,8 @@ Item {
         { x: 716, y: 238, title: "MAIN", note: "belt healthy", tone: root.theme.themeAccent },
         { x: 1112, y: 154, title: "SPLIT", note: "A priority", tone: root.theme.themeWarning },
         { x: 1388, y: 430, title: "DISCH", note: "reclaim ready", tone: root.theme.themeSuccess },
-        { x: 1266, y: 642, title: "RECLAIM", note: "outlet ready", tone: root.theme.themeAccent }
+        { x: 1266, y: 642, title: "RECLAIM", note: "outlet ready", tone: root.theme.themeAccent },
+        { x: 1218, y: 702, title: "OUTLET", note: "discharge header", tone: root.theme.themeAccent }
     ]
     readonly property var summaryStripItems: [
         { title: "Replica Focus", tone: root.theme.themeAccent, description: "P0 page prioritizes real device semantics, route logic, and dense industrial framing." },
@@ -261,6 +262,18 @@ Item {
                 border.width: 1
                 border.color: "#204766"
                 opacity: 0.26
+            }
+
+            Rectangle {
+                x: 1198
+                y: 138
+                width: 222
+                height: 560
+                radius: 18
+                color: "#08121c"
+                border.width: 1
+                border.color: "#183d58"
+                opacity: 0.16
             }
 
             Rectangle {
@@ -900,7 +913,7 @@ Item {
                     anchors.margins: 10
                     spacing: 2
 
-                    Text { text: "STORAGE STATUS"; color: root.theme.themeText; font.pixelSize: 12; font.bold: true }
+                    Text { text: "RECLAIM STATUS"; color: root.theme.themeText; font.pixelSize: 12; font.bold: true }
                     Text { text: "Silo A reclaim ready / Silo B standby"; color: root.theme.themeMuted; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 10 }
                 }
             }
@@ -941,6 +954,26 @@ Item {
                     text: "STORAGE / RECLAIM UNIT"
                     color: root.theme.themeText
                     font.pixelSize: 10
+                    font.bold: true
+                }
+            }
+
+            Rectangle {
+                x: 1208
+                y: 52
+                width: 74
+                height: 18
+                radius: 6
+                color: "#07131d"
+                border.width: 1
+                border.color: root.theme.themeSuccess
+                opacity: 0.9
+
+                Text {
+                    anchors.centerIn: parent
+                    text: "SEC-03"
+                    color: root.theme.themeSuccess
+                    font.pixelSize: 9
                     font.bold: true
                 }
             }

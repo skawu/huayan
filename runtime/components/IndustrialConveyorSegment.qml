@@ -462,6 +462,21 @@ Item {
 
         Rectangle {
             required property int index
+            x: 42 + index * 44
+            y: root.height - 16
+            width: 18
+            height: 2
+            radius: 1
+            color: "#8bcdf5"
+            opacity: 0.36
+        }
+    }
+
+    Repeater {
+        model: 4
+
+        Rectangle {
+            required property int index
             x: 34 + index * 48
             y: root.height - 12
             width: 18
