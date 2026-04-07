@@ -59,6 +59,22 @@ Item {
         transformOrigin: Item.Left
     }
 
+    Repeater {
+        model: Math.max(1, Math.floor(root.length / 52))
+
+        Rectangle {
+            required property int index
+            x: root.fromPoint.x - root.x + 16 + index * 52
+            y: root.fromPoint.y - root.y - 1
+            width: 12
+            height: 2
+            color: "#7ccfff"
+            opacity: 0.28
+            rotation: root.angle
+            transformOrigin: Item.Left
+        }
+    }
+
     Rectangle {
         x: root.toPoint.x - root.x - root.thickness
         y: root.toPoint.y - root.y - root.thickness

@@ -145,11 +145,14 @@ ApplicationWindow {
         { category: "Monitoring", kind: "TrendChart", label: "Trend Chart", fill: "#45d483", detail: "Historical trend chart", sourceType: "widget" },
         { category: "Monitoring", kind: "BarChart", label: "Bar Chart", fill: "#6cc0ff", detail: "Category chart", sourceType: "widget" },
         { category: "Monitoring", kind: "Indicator", label: "Indicator", fill: "#52c7ff", detail: "Runtime-facing status indicator", sourceType: "widget" },
-        { category: "Mainline Conveyor", kind: "IndustrialConveyorSegment", label: "IndustrialConveyorSegment", fill: "#4ed4bf", detail: "Primary belt segment for the P0 mainline replica page", sourceType: "designer" },
-        { category: "Storage Routing", kind: "IndustrialSiloUnit", label: "IndustrialSiloUnit", fill: "#5dc6ff", detail: "Storage bin and silo routing block", sourceType: "designer" },
-        { category: "Crusher & Feeding", kind: "IndustrialEquipmentBlock", label: "IndustrialEquipmentBlock", fill: "#ff9966", detail: "Crusher, feeder, or heavy process unit block", sourceType: "designer" },
-        { category: "Chute / Transfer", kind: "IndustrialFlowConnector", label: "IndustrialFlowConnector", fill: "#49b6ff", detail: "Main transfer route and directional segment", sourceType: "designer" },
-        { category: "Route Status", kind: "IndustrialStatusLight", label: "IndustrialStatusLight", fill: "#4ee4a2", detail: "Route state point, interlock, or route lamp", sourceType: "designer" },
+        { category: "Main Conveyor", kind: "IndustrialConveyorSegment", label: "IndustrialConveyorSegment", fill: "#4ed4bf", detail: "Primary belt segment for the P0 mainline replica page", sourceType: "designer" },
+        { category: "Drive End / Tail End", kind: "IndustrialConveyorSegment", label: "Conveyor Head Tail", fill: "#36c7b0", detail: "Head-end or tail-end conveyor variant for the P0 replica page", sourceType: "designer" },
+        { category: "Storage Bin", kind: "IndustrialSiloUnit", label: "IndustrialSiloUnit", fill: "#5dc6ff", detail: "Storage bin and silo routing block", sourceType: "designer" },
+        { category: "Crusher Unit", kind: "IndustrialEquipmentBlock", label: "Crusher Unit", fill: "#ff9966", detail: "Primary crushing node for the P0 process page", sourceType: "designer" },
+        { category: "Feeder Unit", kind: "IndustrialEquipmentBlock", label: "Feeder Unit", fill: "#63bfff", detail: "Feeding and discharge unit for transfer into storage routing", sourceType: "designer" },
+        { category: "Transfer Chute", kind: "IndustrialFlowConnector", label: "Transfer Chute", fill: "#49b6ff", detail: "Main transfer route and chute segment", sourceType: "designer" },
+        { category: "Route Marker", kind: "IndustrialStatusLight", label: "Route Marker", fill: "#4ee4a2", detail: "Route state point, interlock, or route lamp", sourceType: "designer" },
+        { category: "Local Annotation", kind: "TextLabel", label: "Local Annotation", fill: "#70b8ff", detail: "Inline process note, route note, or equipment callout", sourceType: "widget" },
         { category: "Process", kind: "Pump", label: "Pump", fill: "#34d399", detail: "Process pump symbol", sourceType: "widget" },
         { category: "Process", kind: "Valve", label: "Valve", fill: "#ff6b6b", detail: "Valve symbol", sourceType: "widget" },
         { category: "Process", kind: "Tank", label: "Tank", fill: "#79b8ff", detail: "Tank level symbol", sourceType: "widget" },
@@ -158,10 +161,13 @@ ApplicationWindow {
     ]
     readonly property var assetCatalog: [
         { category: "Conveying Mainline", name: "Belt Conveyor", file: "belt-conveyor-realistic.svg", fill: "#4fe0c1", detail: "Primary mainline conveyor used in the P0 process replica page" },
+        { category: "Conveying Mainline", name: "Drive Motor", file: "motor-realistic.svg", fill: "#ffc857", detail: "Drive-end motor asset for mainline conveyor head or tail" },
         { category: "Conveying Mainline", name: "Feeder", file: "feeder-realistic.svg", fill: "#59c9ff", detail: "Feed splitter and discharge feeder asset" },
         { category: "Transfer / Chute", name: "Chute", file: "chute-realistic.svg", fill: "#53c2ff", detail: "Drop chute and route-transfer branch asset" },
+        { category: "Transfer / Chute", name: "Flow Arrow", file: "flow-arrow.svg", fill: "#58c2ff", detail: "Directional route arrow used in transfer logic" },
         { category: "Storage", name: "Silo", file: "silo-realistic.svg", fill: "#69c7ff", detail: "Storage bin and silo body asset" },
         { category: "Crushing / Feeding", name: "Crusher", file: "crusher-realistic.svg", fill: "#ff936c", detail: "Crusher and heavy process unit asset" },
+        { category: "Crushing / Feeding", name: "Feeder Drive", file: "feeder-realistic.svg", fill: "#5cbcff", detail: "Feeding unit used before transfer into storage routing" },
         { category: "Pumps & Valves", name: "Pump", file: "pump-realistic.svg", fill: "#43d2b4", detail: "Centrifugal pump and transfer unit asset" },
         { category: "Pumps & Valves", name: "Valve", file: "valve-realistic.svg", fill: "#ff7979", detail: "Manual or motorized valve asset" },
         { category: "Pumps & Valves", name: "Motor", file: "motor-realistic.svg", fill: "#ffc857", detail: "Drive motor and power unit asset" },
@@ -170,8 +176,7 @@ ApplicationWindow {
         { category: "Video & Monitoring", name: "Gauge", file: "gauge.svg", fill: "#f9a64a", detail: "Meter or KPI instrumentation icon" },
         { category: "Video & Monitoring", name: "Video Frame", file: "video-frame.svg", fill: "#58a5ff", detail: "Video tile frame overlay" },
         { category: "Route Status", name: "Warning", file: "warning-triangle.svg", fill: "#ffb54a", detail: "Alarm and attention symbol for route issues" },
-        { category: "Route Status", name: "Alert Badge", file: "alert-badge.svg", fill: "#ff8c6b", detail: "Compact route exception or interlock badge" },
-        { category: "Route Status", name: "Flow Arrow", file: "flow-arrow.svg", fill: "#58c2ff", detail: "Directional route arrow used in transfer logic" }
+        { category: "Route Status", name: "Alert Badge", file: "alert-badge.svg", fill: "#ff8c6b", detail: "Compact route exception or interlock badge" }
     ]
 
     ListModel {

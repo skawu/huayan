@@ -57,6 +57,17 @@ Item {
             border.color: root.lineColor
         }
 
+        Rectangle {
+            x: parent.width / 2 - 12
+            y: -18
+            width: 24
+            height: 10
+            radius: 3
+            color: "#183141"
+            border.width: 1
+            border.color: root.lineColor
+        }
+
         Image {
             anchors.fill: parent
             source: root.iconSource
@@ -110,6 +121,17 @@ Item {
             height: 22
             radius: 3
             color: root.panelColor
+            border.width: 1
+            border.color: root.lineColor
+        }
+
+        Rectangle {
+            x: parent.width / 2 - 8
+            y: parent.height - 2
+            width: 16
+            height: 18
+            radius: 4
+            color: "#163042"
             border.width: 1
             border.color: root.lineColor
         }

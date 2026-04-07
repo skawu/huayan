@@ -60,6 +60,17 @@ Item {
         border.color: root.lineColor
     }
 
+    Rectangle {
+        x: 22
+        y: 22
+        width: 18
+        height: 12
+        radius: 3
+        color: "#1a303f"
+        border.width: 1
+        border.color: root.stateColor
+    }
+
     Image {
         x: parent.width - 76
         y: 14
@@ -100,6 +111,15 @@ Item {
         color: "#0d1d2a"
         border.width: 1
         border.color: root.lineColor
+    }
+
+    Rectangle {
+        x: parent.width - 42
+        y: 66
+        width: 18
+        height: 8
+        radius: 3
+        color: "#224764"
     }
 
     Rectangle {

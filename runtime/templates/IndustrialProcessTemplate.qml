@@ -14,10 +14,10 @@ Item {
         { title: "Alert", value: "01", tone: root.theme.themeWarning }
     ]
     readonly property var metricCards: [
-        { x: 36, y: 134, w: 238, h: 126, title: "Feed Rate", value: "1280", unit: "t/h", tone: root.theme.themeAccent },
-        { x: 290, y: 134, w: 238, h: 126, title: "Crusher Load", value: "76", unit: "%", tone: root.theme.themeWarning },
-        { x: 544, y: 134, w: 238, h: 126, title: "Storage Level", value: "64.2", unit: "%", tone: root.theme.themeSuccess },
-        { x: 798, y: 134, w: 238, h: 126, title: "Mainline Speed", value: "4.8", unit: "m/s", tone: root.theme.themeAccent }
+        { x: 36, y: 134, w: 246, h: 126, title: "Feed Rate", value: "1280", unit: "t/h", tone: root.theme.themeAccent },
+        { x: 296, y: 134, w: 246, h: 126, title: "Crusher Load", value: "76", unit: "%", tone: root.theme.themeWarning },
+        { x: 556, y: 134, w: 246, h: 126, title: "Storage Level", value: "64.2", unit: "%", tone: root.theme.themeSuccess },
+        { x: 816, y: 134, w: 246, h: 126, title: "Mainline Speed", value: "4.8", unit: "m/s", tone: root.theme.themeAccent }
     ]
     readonly property var summaryCards: [
         { title: "Dispatch Route", value: "Mainline -> Silo A", tone: root.theme.themeAccent },
@@ -31,9 +31,19 @@ Item {
         { line: "18:33  Silo A ready for reclaim dispatch", tone: root.theme.themeSuccess }
     ]
     readonly property var processSectionMarkers: [
-        { x: 34, label: "01  SOURCE YARD" },
-        { x: 350, label: "02  CRUSHING AND MAIN CONVEYING" },
-        { x: 834, label: "03  TRANSFER AND STORAGE ROUTING" }
+        { x: 30, label: "01  SOURCE YARD" },
+        { x: 314, label: "02  CRUSHING AND MAIN CONVEYING" },
+        { x: 824, label: "03  TRANSFER AND STORAGE ROUTING" }
+    ]
+    readonly property var processAnnotations: [
+        { x: 82, y: 132, title: "BIN-01", note: "Source bunker / reclaim ready", tone: root.theme.themeAccent },
+        { x: 234, y: 120, title: "DRIVE END", note: "CV-01 drive and take-up", tone: root.theme.themeAccent },
+        { x: 428, y: 102, title: "CR-01", note: "Primary reduction node", tone: root.theme.themeWarning },
+        { x: 586, y: 120, title: "MAINLINE", note: "CV-02 transport section", tone: root.theme.themeAccent },
+        { x: 744, y: 116, title: "FG-01", note: "Feeder route selector", tone: root.theme.themeWarning },
+        { x: 972, y: 94, title: "CH-01", note: "Transfer chute and split", tone: root.theme.themeAccent },
+        { x: 1262, y: 74, title: "ST-01", note: "Storage route A", tone: root.theme.themeSuccess },
+        { x: 1262, y: 254, title: "ST-02", note: "Storage route B", tone: root.theme.themeWarning }
     ]
     readonly property var summaryStripItems: [
         { title: "Replica Focus", tone: root.theme.themeAccent, description: "P0 page prioritizes real device semantics, route logic, and dense industrial framing." },
@@ -84,7 +94,7 @@ Item {
     IndustrialComponents.IndustrialRegionPanel {
         x: 36
         y: 286
-        width: 1454
+        width: 1476
         height: 522
         title: "P0 Conveying Replica Region"
         subtitle: "Source bunker / belt mainline / crusher / transfer chute / silo dispatch"
@@ -131,9 +141,9 @@ Item {
             }
 
             Rectangle {
-                x: 20
+                x: 16
                 y: 26
-                width: 298
+                width: 274
                 height: 320
                 radius: 16
                 color: "#0c1d2b"
@@ -142,9 +152,9 @@ Item {
             }
 
             Rectangle {
-                x: 334
+                x: 304
                 y: 26
-                width: 466
+                width: 496
                 height: 320
                 radius: 16
                 color: "#0d1c29"
@@ -153,9 +163,9 @@ Item {
             }
 
             Rectangle {
-                x: 818
+                x: 814
                 y: 26
-                width: 594
+                width: 626
                 height: 320
                 radius: 16
                 color: "#0b1b28"
@@ -196,21 +206,21 @@ Item {
                 }
             }
 
-            Text { x: 34; y: 62; text: "Raw coal bunker and mainline infeed"; color: root.theme.themeMuted; font.pixelSize: 11 }
-            Text { x: 350; y: 62; text: "Primary crusher, drive train, and route dispatch"; color: root.theme.themeMuted; font.pixelSize: 11 }
-            Text { x: 834; y: 62; text: "Split chute, storage silos, route indicators, and reclaim notes"; color: root.theme.themeMuted; font.pixelSize: 11 }
+            Text { x: 30; y: 62; text: "Raw coal bunker and mainline infeed"; color: root.theme.themeMuted; font.pixelSize: 11 }
+            Text { x: 314; y: 62; text: "Primary crusher, drive train, and route dispatch"; color: root.theme.themeMuted; font.pixelSize: 11 }
+            Text { x: 824; y: 62; text: "Split chute, storage silos, route indicators, and reclaim notes"; color: root.theme.themeMuted; font.pixelSize: 11 }
 
-            Rectangle { x: 326; y: 28; width: 1; height: 318; color: "#244863"; opacity: 0.5 }
-            Rectangle { x: 810; y: 28; width: 1; height: 318; color: "#244863"; opacity: 0.5 }
+            Rectangle { x: 296; y: 28; width: 1; height: 318; color: "#244863"; opacity: 0.5 }
+            Rectangle { x: 806; y: 28; width: 1; height: 318; color: "#244863"; opacity: 0.5 }
 
-            IndustrialComponents.IndustrialFlowConnector { fromPoint: Qt.point(192, 192); toPoint: Qt.point(356, 192); lineColor: root.theme.themeAccent; thickness: 6 }
-            IndustrialComponents.IndustrialFlowConnector { fromPoint: Qt.point(534, 192); toPoint: Qt.point(704, 192); lineColor: root.theme.themeAccent; thickness: 6 }
-            IndustrialComponents.IndustrialFlowConnector { fromPoint: Qt.point(876, 192); toPoint: Qt.point(998, 192); lineColor: root.theme.themeAccent; thickness: 6 }
-            IndustrialComponents.IndustrialFlowConnector { fromPoint: Qt.point(1108, 192); toPoint: Qt.point(1244, 136); lineColor: root.theme.themeWarning; thickness: 6 }
-            IndustrialComponents.IndustrialFlowConnector { fromPoint: Qt.point(1108, 208); toPoint: Qt.point(1244, 286); lineColor: root.theme.themeSuccess; thickness: 6 }
+            IndustrialComponents.IndustrialFlowConnector { fromPoint: Qt.point(176, 192); toPoint: Qt.point(332, 192); lineColor: root.theme.themeAccent; thickness: 6 }
+            IndustrialComponents.IndustrialFlowConnector { fromPoint: Qt.point(522, 192); toPoint: Qt.point(694, 192); lineColor: root.theme.themeAccent; thickness: 6 }
+            IndustrialComponents.IndustrialFlowConnector { fromPoint: Qt.point(896, 192); toPoint: Qt.point(1016, 192); lineColor: root.theme.themeAccent; thickness: 6 }
+            IndustrialComponents.IndustrialFlowConnector { fromPoint: Qt.point(1132, 192); toPoint: Qt.point(1246, 138); lineColor: root.theme.themeWarning; thickness: 6 }
+            IndustrialComponents.IndustrialFlowConnector { fromPoint: Qt.point(1132, 208); toPoint: Qt.point(1246, 286); lineColor: root.theme.themeSuccess; thickness: 6 }
 
             IndustrialComponents.IndustrialSiloUnit {
-                x: 48
+                x: 34
                 y: 104
                 title: "Raw Coal Bin"
                 valueText: "72%"
@@ -224,9 +234,9 @@ Item {
             }
 
             IndustrialComponents.IndustrialConveyorSegment {
-                x: 204
+                x: 178
                 y: 156
-                width: 162
+                width: 176
                 height: 72
                 title: "CV-01"
                 statusText: "1.28 kt/h"
@@ -239,10 +249,10 @@ Item {
             }
 
             IndustrialComponents.IndustrialEquipmentBlock {
-                x: 390
-                y: 130
-                width: 144
-                height: 126
+                x: 378
+                y: 128
+                width: 154
+                height: 130
                 title: "Crusher"
                 subtitle: "Primary reduction"
                 state: "normal"
@@ -254,9 +264,9 @@ Item {
             }
 
             IndustrialComponents.IndustrialConveyorSegment {
-                x: 544
+                x: 540
                 y: 156
-                width: 162
+                width: 184
                 height: 72
                 title: "CV-02"
                 statusText: "4.8 m/s"
@@ -269,10 +279,10 @@ Item {
             }
 
             IndustrialComponents.IndustrialEquipmentBlock {
-                x: 714
-                y: 132
-                width: 152
-                height: 122
+                x: 738
+                y: 130
+                width: 158
+                height: 126
                 title: "Feeder"
                 subtitle: "Dispatch gate"
                 state: "stopped"
@@ -284,10 +294,10 @@ Item {
             }
 
             Rectangle {
-                x: 984
-                y: 116
-                width: 128
-                height: 140
+                x: 1014
+                y: 112
+                width: 126
+                height: 146
                 radius: 18
                 color: "#0e1f2d"
                 border.width: 1
@@ -325,7 +335,7 @@ Item {
             }
 
             IndustrialComponents.IndustrialSiloUnit {
-                x: 1244
+                x: 1248
                 y: 44
                 title: "Silo A"
                 valueText: "64%"
@@ -339,7 +349,7 @@ Item {
             }
 
             IndustrialComponents.IndustrialSiloUnit {
-                x: 1244
+                x: 1248
                 y: 220
                 title: "Silo B"
                 valueText: "48%"
@@ -352,17 +362,17 @@ Item {
                 mutedTextColor: root.theme.themeMuted
             }
 
-            IndustrialComponents.IndustrialStatusLight { x: 268; y: 118; label: "CV-01"; state: "normal"; showLabel: true; textColor: root.theme.themeText }
-            IndustrialComponents.IndustrialStatusLight { x: 606; y: 118; label: "CV-02"; state: "normal"; showLabel: true; textColor: root.theme.themeText }
-            IndustrialComponents.IndustrialStatusLight { x: 916; y: 116; label: "Crusher"; state: "normal"; showLabel: true; textColor: root.theme.themeText }
-            IndustrialComponents.IndustrialStatusLight { x: 916; y: 246; label: "Feeder"; state: "stopped"; showLabel: true; textColor: root.theme.themeText }
-            IndustrialComponents.IndustrialStatusLight { x: 1146; y: 132; label: "Route A"; state: "normal"; showLabel: true; textColor: root.theme.themeText }
-            IndustrialComponents.IndustrialStatusLight { x: 1146; y: 282; label: "Route B"; state: "stopped"; showLabel: true; textColor: root.theme.themeText }
+            IndustrialComponents.IndustrialStatusLight { x: 242; y: 118; label: "CV-01"; state: "normal"; showLabel: true; textColor: root.theme.themeText }
+            IndustrialComponents.IndustrialStatusLight { x: 612; y: 118; label: "CV-02"; state: "normal"; showLabel: true; textColor: root.theme.themeText }
+            IndustrialComponents.IndustrialStatusLight { x: 930; y: 116; label: "Crusher"; state: "normal"; showLabel: true; textColor: root.theme.themeText }
+            IndustrialComponents.IndustrialStatusLight { x: 930; y: 246; label: "Feeder"; state: "stopped"; showLabel: true; textColor: root.theme.themeText }
+            IndustrialComponents.IndustrialStatusLight { x: 1160; y: 132; label: "Route A"; state: "normal"; showLabel: true; textColor: root.theme.themeText }
+            IndustrialComponents.IndustrialStatusLight { x: 1160; y: 282; label: "Route B"; state: "stopped"; showLabel: true; textColor: root.theme.themeText }
 
             Rectangle {
-                x: 172
+                x: 154
                 y: 170
-                width: 680
+                width: 736
                 height: 46
                 radius: 10
                 color: "#06111a"
@@ -373,10 +383,10 @@ Item {
 
             Repeater {
                 model: [
-                    { x: 186, label: "MAINLINE INFEED", value: "CV-01" },
-                    { x: 402, label: "PRIMARY REDUCTION", value: "CRUSHER" },
-                    { x: 570, label: "DISPATCH SPEED", value: "4.8 m/s" },
-                    { x: 742, label: "FEED GATE", value: "ROUTE A/B" }
+                    { x: 172, label: "MAINLINE INFEED", value: "CV-01" },
+                    { x: 402, label: "PRIMARY REDUCTION", value: "CR-01" },
+                    { x: 604, label: "DISPATCH SPEED", value: "4.8 m/s" },
+                    { x: 804, label: "FEED GATE", value: "FG-01" }
                 ]
 
                 delegate: Column {
@@ -392,9 +402,9 @@ Item {
             }
 
             Rectangle {
-                x: 880
+                x: 900
                 y: 286
-                width: 310
+                width: 324
                 height: 62
                 radius: 12
                 color: "#0f2030"
@@ -412,9 +422,9 @@ Item {
             }
 
             Rectangle {
-                x: 1206
+                x: 1234
                 y: 286
-                width: 192
+                width: 180
                 height: 62
                 radius: 12
                 color: "#0b1c29"
@@ -433,12 +443,12 @@ Item {
 
             Repeater {
                 model: [
-                    { x: 48, text: "Infeed bunker" },
-                    { x: 214, text: "Primary belt" },
-                    { x: 404, text: "Primary crusher" },
-                    { x: 556, text: "Mainline belt" },
-                    { x: 730, text: "Feed gate" },
-                    { x: 996, text: "Transfer chute" },
+                    { x: 34, text: "Infeed bunker" },
+                    { x: 196, text: "Primary belt" },
+                    { x: 392, text: "Primary crusher" },
+                    { x: 560, text: "Mainline belt" },
+                    { x: 752, text: "Feed gate" },
+                    { x: 1024, text: "Transfer chute" },
                     { x: 1252, text: "Storage silos" }
                 ]
 
@@ -452,13 +462,39 @@ Item {
                     font.bold: true
                 }
             }
+
+            Repeater {
+                model: root.processAnnotations
+
+                delegate: Rectangle {
+                    required property var modelData
+                    x: modelData.x
+                    y: modelData.y
+                    width: 120
+                    height: 34
+                    radius: 8
+                    color: "#07131d"
+                    border.width: 1
+                    border.color: modelData.tone
+                    opacity: 0.92
+
+                    Column {
+                        anchors.fill: parent
+                        anchors.margins: 6
+                        spacing: 1
+
+                        Text { text: modelData.title; color: modelData.tone; font.pixelSize: 9; font.bold: true }
+                        Text { text: modelData.note; color: root.theme.themeMuted; font.pixelSize: 9; elide: Text.ElideRight; width: parent.width }
+                    }
+                }
+            }
         }
     }
 
     IndustrialComponents.IndustrialPanelSurface {
-        x: 1520
+        x: 1538
         y: 134
-        width: 642
+        width: 624
         height: 674
         title: "Dispatch And Route Health"
         panelColor: root.theme.themeSurface
