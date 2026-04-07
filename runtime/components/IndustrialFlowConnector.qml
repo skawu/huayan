@@ -37,6 +37,20 @@ Item {
     }
 
     Rectangle {
+        x: root.fromPoint.x - root.x + 8
+        y: root.fromPoint.y - root.y - root.thickness / 2 + 10
+        width: Math.max(root.length - 18, 1)
+        height: root.thickness + 4
+        radius: root.thickness / 2
+        color: "#0c1d2a"
+        border.width: 1
+        border.color: "#17384d"
+        rotation: root.angle
+        transformOrigin: Item.Left
+        opacity: 0.5
+    }
+
+    Rectangle {
         x: root.fromPoint.x - root.x - root.thickness
         y: root.fromPoint.y - root.y - root.thickness
         width: root.thickness * 2
@@ -77,6 +91,25 @@ Item {
     }
 
     Repeater {
+        model: Math.max(1, root.markerCount - 1)
+
+        Rectangle {
+            required property int index
+            x: root.fromPoint.x - root.x + 22 + index * 52
+            y: root.fromPoint.y - root.y - root.thickness / 2 - 16
+            width: 6
+            height: 14
+            radius: 3
+            color: "#11283b"
+            border.width: 1
+            border.color: Qt.darker(root.lineColor, 1.15)
+            rotation: root.angle
+            transformOrigin: Item.Left
+            opacity: 0.82
+        }
+    }
+
+    Repeater {
         model: root.markerCount
 
         Rectangle {
@@ -107,6 +140,20 @@ Item {
         rotation: root.angle
         transformOrigin: Item.Center
         opacity: 0.88
+    }
+
+    Rectangle {
+        x: root.toPoint.x - root.x - 40
+        y: root.toPoint.y - root.y - 34
+        width: 24
+        height: 68
+        radius: 8
+        color: "#0d2130"
+        border.width: 1
+        border.color: Qt.darker(root.lineColor, 1.1)
+        rotation: root.angle
+        transformOrigin: Item.Center
+        opacity: 0.8
     }
 
     Repeater {

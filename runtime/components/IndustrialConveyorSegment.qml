@@ -65,6 +65,16 @@ Item {
     }
 
     Rectangle {
+        x: 18
+        y: 28
+        width: parent.width - 36
+        height: 4
+        radius: 2
+        color: "#173247"
+        opacity: 0.78
+    }
+
+    Rectangle {
         x: 22
         y: 12
         width: 26
@@ -184,6 +194,26 @@ Item {
     }
 
     Rectangle {
+        x: 16
+        y: height / 2 - 13
+        width: parent.width - 32
+        height: 4
+        radius: 2
+        color: "#173247"
+        opacity: 0.72
+    }
+
+    Rectangle {
+        x: 16
+        y: height / 2 + 9
+        width: parent.width - 32
+        height: 4
+        radius: 2
+        color: "#173247"
+        opacity: 0.72
+    }
+
+    Rectangle {
         x: 18
         y: height / 2 - 14
         width: 18
@@ -274,6 +304,21 @@ Item {
     }
 
     Repeater {
+        model: 7
+
+        Rectangle {
+            required property int index
+            x: 20 + index * 26
+            y: root.height / 2 - 2
+            width: 8
+            height: 4
+            radius: 2
+            color: "#98d8ff"
+            opacity: 0.78
+        }
+    }
+
+    Repeater {
         model: 4
 
         Rectangle {
@@ -317,6 +362,16 @@ Item {
             border.width: 1
             border.color: root.lineColor
         }
+    }
+
+    Rectangle {
+        x: 48
+        y: root.height - 8
+        width: parent.width - 96
+        height: 4
+        radius: 2
+        color: "#18364c"
+        opacity: 0.9
     }
 
     Repeater {

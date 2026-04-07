@@ -62,6 +62,18 @@ Item {
         { x: 1326, y: 194, title: "SA", tone: root.theme.themeSuccess },
         { x: 1326, y: 370, title: "SB", tone: root.theme.themeWarning }
     ]
+    readonly property var sectionCornerTags: [
+        { x: 246, y: 34, title: "SRC", tone: root.theme.themeAccent },
+        { x: 756, y: 34, title: "DRV", tone: root.theme.themeWarning },
+        { x: 1394, y: 34, title: "RTR", tone: root.theme.themeSuccess }
+    ]
+    readonly property var localNodeNotes: [
+        { x: 150, y: 238, title: "INFEED", note: "reclaim ready", tone: root.theme.themeAccent },
+        { x: 470, y: 254, title: "CRUSH", note: "torque nominal", tone: root.theme.themeWarning },
+        { x: 716, y: 238, title: "MAIN", note: "belt healthy", tone: root.theme.themeAccent },
+        { x: 1112, y: 154, title: "SPLIT", note: "A priority", tone: root.theme.themeWarning },
+        { x: 1388, y: 430, title: "DISCH", note: "reclaim ready", tone: root.theme.themeSuccess }
+    ]
     readonly property var summaryStripItems: [
         { title: "Replica Focus", tone: root.theme.themeAccent, description: "P0 page prioritizes real device semantics, route logic, and dense industrial framing." },
         { title: "Mainline Logic", tone: root.theme.themeSuccess, description: "Raw bin -> belt -> crusher -> mainline -> chute split -> storage routing." },
@@ -202,6 +214,18 @@ Item {
             }
 
             Rectangle {
+                x: 148
+                y: 146
+                width: 742
+                height: 98
+                radius: 16
+                color: "#08131d"
+                border.width: 1
+                border.color: "#173c58"
+                opacity: 0.34
+            }
+
+            Rectangle {
                 x: 1000
                 y: 116
                 width: 158
@@ -223,6 +247,18 @@ Item {
                 border.width: 1
                 border.color: "#18374f"
                 opacity: 0.42
+            }
+
+            Rectangle {
+                x: 1188
+                y: 108
+                width: 214
+                height: 308
+                radius: 22
+                color: "#081520"
+                border.width: 1
+                border.color: "#1d4362"
+                opacity: 0.28
             }
 
             Repeater {
@@ -253,6 +289,33 @@ Item {
 
             Rectangle { x: 296; y: 28; width: 1; height: 318; color: "#244863"; opacity: 0.5 }
             Rectangle { x: 806; y: 28; width: 1; height: 318; color: "#244863"; opacity: 0.5 }
+            Rectangle { x: 1232; y: 72; width: 1; height: 258; color: "#244863"; opacity: 0.28 }
+
+            Repeater {
+                model: root.sectionCornerTags
+
+                delegate: Rectangle {
+                    id: sectionCornerTag
+                    required property var modelData
+                    x: modelData.x
+                    y: modelData.y
+                    width: 38
+                    height: 18
+                    radius: 6
+                    color: "#07131d"
+                    border.width: 1
+                    border.color: modelData.tone
+                    opacity: 0.9
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: sectionCornerTag.modelData.title
+                        color: sectionCornerTag.modelData.tone
+                        font.pixelSize: 9
+                        font.bold: true
+                    }
+                }
+            }
 
             IndustrialComponents.IndustrialFlowConnector { fromPoint: Qt.point(176, 192); toPoint: Qt.point(332, 192); lineColor: root.theme.themeAccent; thickness: 6 }
             IndustrialComponents.IndustrialFlowConnector { fromPoint: Qt.point(522, 192); toPoint: Qt.point(694, 192); lineColor: root.theme.themeAccent; thickness: 6 }
@@ -409,6 +472,30 @@ Item {
                 opacity: 0.86
             }
 
+            Rectangle {
+                x: 1112
+                y: 170
+                width: 54
+                height: 14
+                radius: 7
+                color: "#143044"
+                border.width: 1
+                border.color: root.theme.themeAccent
+                opacity: 0.84
+            }
+
+            Rectangle {
+                x: 1104
+                y: 194
+                width: 70
+                height: 48
+                radius: 16
+                color: "#0e2435"
+                border.width: 1
+                border.color: "#1d4c6d"
+                opacity: 0.86
+            }
+
             IndustrialComponents.IndustrialSiloUnit {
                 x: 1248
                 y: 44
@@ -487,6 +574,39 @@ Item {
                 color: "#17394f"
                 border.width: 1
                 border.color: root.theme.themeLine
+            }
+
+            Rectangle {
+                x: 1252
+                y: 650
+                width: 156
+                height: 20
+                radius: 10
+                color: "#0f2233"
+                border.width: 1
+                border.color: root.theme.themeSoftLine
+            }
+
+            Rectangle {
+                x: 1280
+                y: 666
+                width: 26
+                height: 18
+                radius: 5
+                color: "#16364c"
+                border.width: 1
+                border.color: root.theme.themeSuccess
+            }
+
+            Rectangle {
+                x: 1342
+                y: 666
+                width: 26
+                height: 18
+                radius: 5
+                color: "#16364c"
+                border.width: 1
+                border.color: root.theme.themeWarning
             }
 
             IndustrialComponents.IndustrialSiloUnit {
@@ -679,6 +799,32 @@ Item {
                         color: equipmentTagBadge.modelData.tone
                         font.pixelSize: 9
                         font.bold: true
+                    }
+                }
+            }
+
+            Repeater {
+                model: root.localNodeNotes
+
+                delegate: Rectangle {
+                    id: localNodeNoteCard
+                    required property var modelData
+                    x: modelData.x
+                    y: modelData.y
+                    width: 78
+                    height: 24
+                    radius: 8
+                    color: "#06111a"
+                    border.width: 1
+                    border.color: modelData.tone
+                    opacity: 0.92
+
+                    Column {
+                        anchors.centerIn: parent
+                        spacing: 0
+
+                        Text { text: localNodeNoteCard.modelData.title; color: localNodeNoteCard.modelData.tone; font.pixelSize: 8; font.bold: true; horizontalAlignment: Text.AlignHCenter; width: 72 }
+                        Text { text: localNodeNoteCard.modelData.note; color: root.theme.themeMuted; font.pixelSize: 7; horizontalAlignment: Text.AlignHCenter; width: 72 }
                     }
                 }
             }

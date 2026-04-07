@@ -563,12 +563,34 @@ ApplicationWindow {
 
     function rebuildLibraryModel() {
         libraryModel.clear()
-        for (var i = 0; i < libraryCatalog.length; ++i) {
-            var entry = Object.assign({ assetFile: "" }, libraryCatalog[i])
+        var orderedCatalog = libraryCatalog.slice()
+        if (currentPageTemplateKey === "process-p0") {
+            orderedCatalog.sort(function(leftEntry, rightEntry) {
+                var leftPriority = leftEntry.category === "P0 Presets" ? -1 : (leftEntry.category === "Main Conveyor" || leftEntry.category === "Drive End / Tail End" || leftEntry.category === "Crusher Unit" || leftEntry.category === "Feeder Unit" || leftEntry.category === "Transfer Chute" || leftEntry.category === "Storage Bin" || leftEntry.category === "Route Marker" || leftEntry.category === "Local Annotation" ? 0 : 1)
+                var rightPriority = rightEntry.category === "P0 Presets" ? -1 : (rightEntry.category === "Main Conveyor" || rightEntry.category === "Drive End / Tail End" || rightEntry.category === "Crusher Unit" || rightEntry.category === "Feeder Unit" || rightEntry.category === "Transfer Chute" || rightEntry.category === "Storage Bin" || rightEntry.category === "Route Marker" || rightEntry.category === "Local Annotation" ? 0 : 1)
+                if (leftPriority !== rightPriority) {
+                    return leftPriority - rightPriority
+                }
+                return 0
+            })
+        }
+        for (var i = 0; i < orderedCatalog.length; ++i) {
+            var entry = Object.assign({ assetFile: "" }, orderedCatalog[i])
             libraryModel.append(entry)
         }
-        for (var j = 0; j < assetCatalog.length; ++j) {
-            var assetEntry = assetCatalog[j]
+        var orderedAssets = assetCatalog.slice()
+        if (currentPageTemplateKey === "process-p0") {
+            orderedAssets.sort(function(leftAsset, rightAsset) {
+                var leftPriority = leftAsset.category === "Conveying Mainline" || leftAsset.category === "Transfer / Chute" || leftAsset.category === "Storage" || leftAsset.category === "Crushing / Feeding" || leftAsset.category === "Route Status" ? 0 : 1
+                var rightPriority = rightAsset.category === "Conveying Mainline" || rightAsset.category === "Transfer / Chute" || rightAsset.category === "Storage" || rightAsset.category === "Crushing / Feeding" || rightAsset.category === "Route Status" ? 0 : 1
+                if (leftPriority !== rightPriority) {
+                    return leftPriority - rightPriority
+                }
+                return 0
+            })
+        }
+        for (var j = 0; j < orderedAssets.length; ++j) {
+            var assetEntry = orderedAssets[j]
             libraryModel.append({
                 category: assetEntry.category,
                 kind: "AssetIcon",
@@ -579,12 +601,27 @@ ApplicationWindow {
                 assetFile: assetEntry.file
             })
         }
+        if (currentPageTemplateKey === "process-p0" && libraryModel.count > 0) {
+            var focusedEntry = libraryModel.get(0)
+            selectLibraryEntry(focusedEntry.kind, focusedEntry.label, focusedEntry.fill, focusedEntry.category, focusedEntry.detail, focusedEntry.sourceType, focusedEntry.assetFile)
+        }
     }
 
     function rebuildAssetModel() {
         assetModel.clear()
-        for (var i = 0; i < assetCatalog.length; ++i) {
-            assetModel.append(assetCatalog[i])
+        var orderedAssets = assetCatalog.slice()
+        if (currentPageTemplateKey === "process-p0") {
+            orderedAssets.sort(function(leftAsset, rightAsset) {
+                var leftPriority = leftAsset.category === "Conveying Mainline" || leftAsset.category === "Transfer / Chute" || leftAsset.category === "Storage" || leftAsset.category === "Crushing / Feeding" || leftAsset.category === "Route Status" ? 0 : 1
+                var rightPriority = rightAsset.category === "Conveying Mainline" || rightAsset.category === "Transfer / Chute" || rightAsset.category === "Storage" || rightAsset.category === "Crushing / Feeding" || rightAsset.category === "Route Status" ? 0 : 1
+                if (leftPriority !== rightPriority) {
+                    return leftPriority - rightPriority
+                }
+                return 0
+            })
+        }
+        for (var i = 0; i < orderedAssets.length; ++i) {
+            assetModel.append(orderedAssets[i])
         }
     }
 
@@ -910,6 +947,16 @@ ApplicationWindow {
         nextComponentIndex += 1
         projectDirty = true
         saveCurrentPageState()
+        return item
+    }
+
+    function addPresetComponent(presetGroup, kind, label, fill, options) {
+        var insertionOptions = Object.assign({}, options || {})
+        var nextProperties = Object.assign({}, insertionOptions.properties || {})
+        nextProperties.presetGroup = presetGroup
+        insertionOptions.properties = nextProperties
+        insertionOptions.instanceLabel = label
+        return addComponent(kind, label, fill, insertionOptions)
     }
 
     function ensureLibrarySelection() {
@@ -965,7 +1012,7 @@ ApplicationWindow {
     function insertP0Preset(presetKind) {
         var presetConfig = presetConfigFor(presetKind)
         if (presetKind === "P0PresetMainline") {
-            addComponent("IndustrialConveyorSegment", presetConfig.label, "#3dd3b8", {
+            addPresetComponent("P0 Mainline Conveyor", "IndustrialConveyorSegment", presetConfig.label, "#3dd3b8", {
                 x: 248,
                 y: 332,
                 width: presetConfig.length,
@@ -976,37 +1023,79 @@ ApplicationWindow {
                     routeTag: presetConfig.routeTag
                 }
             })
-            addComponent("IndustrialStatusLight", presetConfig.routeTag, "#4ee4a2", { x: 248 + presetConfig.length + 16, y: 320, width: 82, height: 82, properties: { libraryCategory: "P0 Presets" } })
+            addPresetComponent("P0 Mainline Conveyor", "IndustrialStatusLight", presetConfig.routeTag, "#4ee4a2", { x: 248 + presetConfig.length + 16, y: 320, width: 82, height: 82, properties: { libraryCategory: "P0 Presets" } })
+            addPresetComponent("P0 Mainline Conveyor", "TextLabel", presetConfig.label + " Tag", "#70b8ff", { x: 260, y: 302, width: 188, height: 30, properties: { text: presetConfig.label + " / " + presetConfig.routeTag } })
             statusMessage = "Inserted P0 preset Mainline Conveyor"
             return true
         }
         if (presetKind === "P0PresetCrusher") {
-            addComponent("IndustrialEquipmentBlock", presetConfig.title, "#ff9966", { x: 520, y: 300, width: 186, height: 128, properties: { libraryCategory: "P0 Presets", assetHint: "crusher-realistic.svg" } })
-            addComponent("TextLabel", presetConfig.title + " Note", "#70b8ff", { x: 534, y: 272, width: 168, height: 40, properties: { text: presetConfig.note } })
+            addPresetComponent("P0 Crusher Station", "IndustrialEquipmentBlock", presetConfig.title, "#ff9966", { x: 520, y: 300, width: 186, height: 128, properties: { libraryCategory: "P0 Presets", assetHint: "crusher-realistic.svg" } })
+            addPresetComponent("P0 Crusher Station", "TextLabel", presetConfig.title + " Note", "#70b8ff", { x: 534, y: 272, width: 168, height: 40, properties: { text: presetConfig.note } })
+            addPresetComponent("P0 Crusher Station", "IndustrialStatusLight", "Crusher State", "#f7b34a", { x: 708, y: 316, width: 72, height: 72, properties: { libraryCategory: "P0 Presets" } })
             statusMessage = "Inserted P0 preset Crusher Station"
             return true
         }
         if (presetKind === "P0PresetFeederTransfer") {
-            addComponent("IndustrialEquipmentBlock", presetConfig.title, "#63bfff", { x: 900, y: 300, width: 166, height: 124, properties: { libraryCategory: "P0 Presets", assetHint: "feeder-realistic.svg" } })
-            addComponent("IndustrialFlowConnector", presetConfig.note, "#49b6ff", { x: 1074, y: 308, width: 138, height: 92, properties: { libraryCategory: "P0 Presets" } })
+            addPresetComponent("P0 Feeder Transfer", "IndustrialEquipmentBlock", presetConfig.title, "#63bfff", { x: 900, y: 300, width: 166, height: 124, properties: { libraryCategory: "P0 Presets", assetHint: "feeder-realistic.svg" } })
+            addPresetComponent("P0 Feeder Transfer", "IndustrialFlowConnector", presetConfig.note, "#49b6ff", { x: 1074, y: 308, width: 138, height: 92, properties: { libraryCategory: "P0 Presets" } })
+            addPresetComponent("P0 Feeder Transfer", "TextLabel", "CH-01", "#70b8ff", { x: 1040, y: 274, width: 140, height: 30, properties: { text: presetConfig.note } })
             statusMessage = "Inserted P0 preset Feeder Transfer"
             return true
         }
         if (presetKind === "P0PresetDualSilo") {
-            addComponent("IndustrialSiloUnit", presetConfig.leftLabel, "#5dc6ff", { x: 1218, y: 224, width: 176, height: 212, properties: { libraryCategory: "P0 Presets", assetHint: "silo-realistic.svg" } })
-            addComponent("IndustrialSiloUnit", presetConfig.rightLabel, "#5dc6ff", { x: 1218, y: 456, width: 176, height: 212, properties: { libraryCategory: "P0 Presets", assetHint: "silo-realistic.svg" } })
-            addComponent("IndustrialStatusLight", presetConfig.routeAText, "#4ee4a2", { x: 1160, y: 250, width: 82, height: 82, properties: { libraryCategory: "P0 Presets" } })
-            addComponent("IndustrialStatusLight", presetConfig.routeBText, "#f7b34a", { x: 1160, y: 474, width: 82, height: 82, properties: { libraryCategory: "P0 Presets" } })
+            addPresetComponent("P0 Dual Silo Routing", "IndustrialSiloUnit", presetConfig.leftLabel, "#5dc6ff", { x: 1218, y: 224, width: 176, height: 212, properties: { libraryCategory: "P0 Presets", assetHint: "silo-realistic.svg" } })
+            addPresetComponent("P0 Dual Silo Routing", "IndustrialSiloUnit", presetConfig.rightLabel, "#5dc6ff", { x: 1218, y: 456, width: 176, height: 212, properties: { libraryCategory: "P0 Presets", assetHint: "silo-realistic.svg" } })
+            addPresetComponent("P0 Dual Silo Routing", "IndustrialStatusLight", presetConfig.routeAText, "#4ee4a2", { x: 1160, y: 250, width: 82, height: 82, properties: { libraryCategory: "P0 Presets" } })
+            addPresetComponent("P0 Dual Silo Routing", "IndustrialStatusLight", presetConfig.routeBText, "#f7b34a", { x: 1160, y: 474, width: 82, height: 82, properties: { libraryCategory: "P0 Presets" } })
+            addPresetComponent("P0 Dual Silo Routing", "TextLabel", "Storage Routing Note", "#70b8ff", { x: 1188, y: 188, width: 188, height: 36, properties: { text: presetConfig.routeAText + " / " + presetConfig.routeBText } })
             statusMessage = "Inserted P0 preset Dual Silo Routing"
             return true
         }
         if (presetKind === "P0PresetRouteAnnotation") {
-            addComponent("TextLabel", presetConfig.title, "#70b8ff", { x: 932, y: 286, width: 292, height: 48, properties: { text: presetConfig.note } })
-            addComponent("TextLabel", "Local Route Note", "#70b8ff", { x: 1012, y: 104, width: 164, height: 34, properties: { text: presetConfig.title } })
+            addPresetComponent("P0 Route Annotation", "TextLabel", presetConfig.title, "#70b8ff", { x: 932, y: 286, width: 292, height: 48, properties: { text: presetConfig.note } })
+            addPresetComponent("P0 Route Annotation", "TextLabel", "Local Route Note", "#70b8ff", { x: 1012, y: 104, width: 164, height: 34, properties: { text: presetConfig.title } })
             statusMessage = "Inserted P0 preset Route Annotation"
             return true
         }
         return false
+    }
+
+    function applyTemplateToCurrentPage(templateKey) {
+        if (pages.length === 0) {
+            return
+        }
+        saveCurrentPageState()
+        var nextPages = pages.slice()
+        var nextPage = Object.assign({}, nextPages[currentPageIndex])
+        nextPage.templateType = templateKey
+        nextPage.background = { color: templateMeta(templateKey).background }
+        nextPage.items = templateStarterItems(templateKey)
+        nextPages[currentPageIndex] = nextPage
+        pages = nextPages
+        syncPageModel()
+        selectedTemplateKey = templateKey
+        rebuildLibraryModel()
+        rebuildAssetModel()
+        loadComponents(nextPage.items)
+        fitCanvasToViewport()
+        projectDirty = true
+        statusMessage = "Applied " + templateLabel(templateKey) + " to current page"
+    }
+
+    function buildP0StarterOnCurrentPage() {
+        applyTemplateToCurrentPage("process-p0")
+        statusMessage = "Built P0 starter layout on current page"
+    }
+
+    function buildP0AssemblyOnCurrentPage() {
+        buildP0StarterOnCurrentPage()
+        insertP0Preset("P0PresetMainline")
+        insertP0Preset("P0PresetCrusher")
+        insertP0Preset("P0PresetFeederTransfer")
+        insertP0Preset("P0PresetDualSilo")
+        insertP0Preset("P0PresetRouteAnnotation")
+        saveCurrentPageState()
+        statusMessage = "Built P0 starter assembly with preset blocks"
     }
 
     function insertSelectedLibraryItem() {
@@ -1355,6 +1444,8 @@ ApplicationWindow {
         pages = nextPages
         syncPageModel()
         currentPageIndex = nextPages.length - 1
+        rebuildLibraryModel()
+        rebuildAssetModel()
         loadComponents(nextPage.items)
         fitCanvasToViewport()
         projectDirty = true
@@ -1373,6 +1464,8 @@ ApplicationWindow {
         syncPageModel()
         currentPageIndex = Math.max(0, currentPageIndex - 1)
         selectedTemplateKey = pages[currentPageIndex].templateType || "overview"
+        rebuildLibraryModel()
+        rebuildAssetModel()
         loadComponents(pages[currentPageIndex].items)
         fitCanvasToViewport()
         projectDirty = true
@@ -1387,6 +1480,8 @@ ApplicationWindow {
         saveCurrentPageState()
         currentPageIndex = index
         selectedTemplateKey = pages[index].templateType || "overview"
+        rebuildLibraryModel()
+        rebuildAssetModel()
         loadComponents(pages[index].items)
         fitCanvasToViewport()
         statusMessage = "Switched to " + pages[index].title + " [" + templateLabel(pages[index].templateType || "overview") + "]"
@@ -1938,6 +2033,20 @@ ApplicationWindow {
                                             Layout.fillWidth: true
                                             onClicked: designerWindow.addPageFromTemplate(selectedTemplateKey)
                                         }
+
+                                        CanvasButton {
+                                            visible: selectedTemplateKey === "process-p0"
+                                            text: "Build P0 Starter Here"
+                                            Layout.fillWidth: true
+                                            onClicked: designerWindow.buildP0StarterOnCurrentPage()
+                                        }
+
+                                        CanvasButton {
+                                            visible: selectedTemplateKey === "process-p0"
+                                            text: "Build P0 Assembly Here"
+                                            Layout.fillWidth: true
+                                            onClicked: designerWindow.buildP0AssemblyOnCurrentPage()
+                                        }
                                     }
                                 }
 
@@ -2079,6 +2188,13 @@ ApplicationWindow {
                                             wrapMode: Text.WordWrap
                                             font.family: bodyFont
                                             Layout.fillWidth: true
+                                        }
+
+                                        CanvasButton {
+                                            visible: selectedLibrarySourceType === "preset"
+                                            text: "Insert Selected Preset"
+                                            Layout.fillWidth: true
+                                            onClicked: designerWindow.insertSelectedLibraryItem()
                                         }
 
                                         ColumnLayout {
