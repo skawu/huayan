@@ -174,6 +174,17 @@ Item {
         }
 
         Rectangle {
+            x: parent.width / 2 - 24
+            y: parent.height + 2
+            width: 48
+            height: 8
+            radius: 4
+            color: "#17384c"
+            border.width: 1
+            border.color: root.lineColor
+        }
+
+        Rectangle {
             x: parent.width / 2 - 18
             y: parent.height + 12
             width: 36
@@ -251,6 +262,28 @@ Item {
             color: "#17384c"
             border.width: 1
             border.color: root.lineColor
+        }
+
+        Rectangle {
+            x: parent.width / 2 - 30
+            y: parent.height + 42
+            width: 60
+            height: 10
+            radius: 5
+            color: "#112b3c"
+            border.width: 1
+            border.color: root.lineColor
+        }
+
+        Rectangle {
+            x: parent.width / 2 + 20
+            y: parent.height + 32
+            width: 30
+            height: 10
+            radius: 5
+            color: "#17384c"
+            border.width: 1
+            border.color: root.stateColor
         }
     }
 

@@ -51,6 +51,20 @@ Item {
     }
 
     Rectangle {
+        x: root.fromPoint.x - root.x + 18
+        y: root.fromPoint.y - root.y - root.thickness / 2 + 18
+        width: Math.max(root.length - 40, 1)
+        height: root.thickness + 10
+        radius: root.thickness / 2
+        color: "#091723"
+        border.width: 1
+        border.color: "#1a405b"
+        rotation: root.angle
+        transformOrigin: Item.Left
+        opacity: 0.42
+    }
+
+    Rectangle {
         x: root.fromPoint.x - root.x - root.thickness
         y: root.fromPoint.y - root.y - root.thickness
         width: root.thickness * 2
@@ -143,6 +157,20 @@ Item {
     }
 
     Rectangle {
+        x: root.toPoint.x - root.x - 52
+        y: root.toPoint.y - root.y - 44
+        width: 34
+        height: 88
+        radius: 10
+        color: "#0a1824"
+        border.width: 1
+        border.color: "#234e6d"
+        rotation: root.angle
+        transformOrigin: Item.Center
+        opacity: 0.76
+    }
+
+    Rectangle {
         x: root.toPoint.x - root.x - 40
         y: root.toPoint.y - root.y - 34
         width: 24
@@ -173,6 +201,20 @@ Item {
             transformOrigin: Item.Center
             opacity: 0.78
         }
+    }
+
+    Rectangle {
+        x: root.toPoint.x - root.x - 62
+        y: root.toPoint.y - root.y - 14
+        width: 40
+        height: 12
+        radius: 6
+        color: "#17384d"
+        border.width: 1
+        border.color: root.lineColor
+        rotation: root.angle
+        transformOrigin: Item.Center
+        opacity: 0.84
     }
 
     Rectangle {

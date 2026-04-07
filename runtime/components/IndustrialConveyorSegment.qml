@@ -66,6 +66,16 @@ Item {
 
     Rectangle {
         x: 18
+        y: 10
+        width: parent.width - 36
+        height: 3
+        radius: 2
+        color: "#31506a"
+        opacity: 0.68
+    }
+
+    Rectangle {
+        x: 18
         y: 28
         width: parent.width - 36
         height: 4
@@ -129,6 +139,16 @@ Item {
     }
 
     Rectangle {
+        x: 22
+        y: 20
+        width: 10
+        height: parent.height - 26
+        radius: 5
+        color: "#173247"
+        opacity: 0.76
+    }
+
+    Rectangle {
         x: parent.width - 24
         y: 24
         width: 6
@@ -136,6 +156,16 @@ Item {
         radius: 3
         color: "#21394b"
         opacity: 0.95
+    }
+
+    Rectangle {
+        x: parent.width - 32
+        y: 20
+        width: 10
+        height: parent.height - 26
+        radius: 5
+        color: "#173247"
+        opacity: 0.76
     }
 
     Rectangle {
@@ -147,6 +177,17 @@ Item {
         color: "#0d1721"
         border.width: 2
         border.color: root.stateColor
+    }
+
+    Rectangle {
+        x: 20
+        y: height / 2 - 24
+        width: 30
+        height: 8
+        radius: 4
+        color: "#193548"
+        border.width: 1
+        border.color: root.lineColor
     }
 
     Rectangle {
@@ -169,6 +210,17 @@ Item {
         color: "#0d1721"
         border.width: 2
         border.color: root.stateColor
+    }
+
+    Rectangle {
+        x: parent.width - 50
+        y: height / 2 - 24
+        width: 30
+        height: 8
+        radius: 4
+        color: "#193548"
+        border.width: 1
+        border.color: root.lineColor
     }
 
     Rectangle {
@@ -289,6 +341,21 @@ Item {
     }
 
     Repeater {
+        model: 6
+
+        Rectangle {
+            required property int index
+            x: 28 + index * 30
+            y: root.height / 2 + 10
+            width: 10
+            height: 10
+            radius: 5
+            color: "#8fd2fa"
+            opacity: 0.44
+        }
+    }
+
+    Repeater {
         model: 5
 
         Rectangle {
@@ -300,6 +367,22 @@ Item {
             radius: 2
             color: "#8fcdf0"
             opacity: 0.52
+        }
+    }
+
+    Repeater {
+        model: 5
+
+        Rectangle {
+            required property int index
+            x: 29 + index * 34
+            y: root.height - 34
+            width: 14
+            height: 6
+            radius: 3
+            color: "#18384b"
+            border.width: 1
+            border.color: root.lineColor
         }
     }
 

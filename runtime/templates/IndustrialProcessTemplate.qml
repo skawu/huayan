@@ -46,12 +46,12 @@ Item {
         { x: 1262, y: 254, title: "ST-02", note: "Storage route B", tone: root.theme.themeWarning }
     ]
     readonly property var routeTags: [
-        { x: 258, y: 226, title: "HEAD", tone: root.theme.themeAccent },
+        { x: 250, y: 226, title: "HEAD", tone: root.theme.themeAccent },
         { x: 612, y: 226, title: "DRV", tone: root.theme.themeAccent },
-        { x: 1036, y: 226, title: "SPLIT", tone: root.theme.themeWarning },
-        { x: 1198, y: 148, title: "A", tone: root.theme.themeSuccess },
-        { x: 1198, y: 296, title: "B", tone: root.theme.themeWarning },
-        { x: 1362, y: 458, title: "OUT", tone: root.theme.themeAccent }
+        { x: 1026, y: 224, title: "SPLIT", tone: root.theme.themeWarning },
+        { x: 1186, y: 148, title: "RTE-A", tone: root.theme.themeSuccess },
+        { x: 1186, y: 296, title: "RTE-B", tone: root.theme.themeWarning },
+        { x: 1354, y: 458, title: "OUT", tone: root.theme.themeAccent }
     ]
     readonly property var equipmentTags: [
         { x: 60, y: 182, title: "BIN-01", tone: root.theme.themeAccent },
@@ -73,7 +73,8 @@ Item {
         { x: 470, y: 254, title: "CRUSH", note: "torque nominal", tone: root.theme.themeWarning },
         { x: 716, y: 238, title: "MAIN", note: "belt healthy", tone: root.theme.themeAccent },
         { x: 1112, y: 154, title: "SPLIT", note: "A priority", tone: root.theme.themeWarning },
-        { x: 1388, y: 430, title: "DISCH", note: "reclaim ready", tone: root.theme.themeSuccess }
+        { x: 1388, y: 430, title: "DISCH", note: "reclaim ready", tone: root.theme.themeSuccess },
+        { x: 1266, y: 642, title: "RECLAIM", note: "outlet ready", tone: root.theme.themeAccent }
     ]
     readonly property var summaryStripItems: [
         { title: "Replica Focus", tone: root.theme.themeAccent, description: "P0 page prioritizes real device semantics, route logic, and dense industrial framing." },
@@ -248,6 +249,18 @@ Item {
                 border.width: 1
                 border.color: "#18374f"
                 opacity: 0.42
+            }
+
+            Rectangle {
+                x: 960
+                y: 132
+                width: 252
+                height: 192
+                radius: 26
+                color: "#08131d"
+                border.width: 1
+                border.color: "#204766"
+                opacity: 0.26
             }
 
             Rectangle {
@@ -464,6 +477,42 @@ Item {
             }
 
             Rectangle {
+                x: 1006
+                y: 118
+                width: 18
+                height: 154
+                radius: 9
+                color: "#0e2232"
+                border.width: 1
+                border.color: root.theme.themeAccent
+                opacity: 0.74
+            }
+
+            Rectangle {
+                x: 1136
+                y: 164
+                width: 40
+                height: 20
+                radius: 8
+                color: "#17384c"
+                border.width: 1
+                border.color: root.theme.themeWarning
+                opacity: 0.88
+            }
+
+            Rectangle {
+                x: 1150
+                y: 190
+                width: 82
+                height: 12
+                radius: 6
+                color: "#18384c"
+                border.width: 1
+                border.color: root.theme.themeLine
+                opacity: 0.92
+            }
+
+            Rectangle {
                 x: 994
                 y: 104
                 width: 164
@@ -629,6 +678,18 @@ Item {
             }
 
             Rectangle {
+                x: 1238
+                y: 454
+                width: 194
+                height: 214
+                radius: 16
+                color: "#08131d"
+                border.width: 1
+                border.color: "#17394f"
+                opacity: 0.22
+            }
+
+            Rectangle {
                 x: 1294
                 y: 434
                 width: 18
@@ -703,6 +764,18 @@ Item {
                 color: "#0f2233"
                 border.width: 1
                 border.color: root.theme.themeSoftLine
+            }
+
+            Rectangle {
+                x: 1244
+                y: 638
+                width: 176
+                height: 58
+                radius: 12
+                color: "#0b1b28"
+                border.width: 1
+                border.color: "#21425f"
+                opacity: 0.44
             }
 
             Rectangle {
@@ -829,6 +902,26 @@ Item {
 
                     Text { text: "STORAGE STATUS"; color: root.theme.themeText; font.pixelSize: 12; font.bold: true }
                     Text { text: "Silo A reclaim ready / Silo B standby"; color: root.theme.themeMuted; width: parent.width; wrapMode: Text.WordWrap; font.pixelSize: 10 }
+                }
+            }
+
+            Rectangle {
+                x: 1208
+                y: 692
+                width: 212
+                height: 24
+                radius: 10
+                color: "#08141f"
+                border.width: 1
+                border.color: root.theme.themeAccentSoft
+                opacity: 0.88
+
+                Text {
+                    anchors.centerIn: parent
+                    text: "RECLAIM / DISCHARGE HEADER"
+                    color: root.theme.themeText
+                    font.pixelSize: 10
+                    font.bold: true
                 }
             }
 

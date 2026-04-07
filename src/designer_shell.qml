@@ -1025,6 +1025,7 @@ ApplicationWindow {
             })
             addPresetComponent("P0 Mainline Conveyor", "IndustrialStatusLight", presetConfig.routeTag, "#4ee4a2", { x: 248 + presetConfig.length + 16, y: 320, width: 82, height: 82, properties: { libraryCategory: "P0 Presets" } })
             addPresetComponent("P0 Mainline Conveyor", "TextLabel", presetConfig.label + " Tag", "#70b8ff", { x: 260, y: 302, width: 188, height: 30, properties: { text: presetConfig.label + " / " + presetConfig.routeTag } })
+            addPresetComponent("P0 Mainline Conveyor", "TextLabel", "Mainline Note", "#70b8ff", { x: 286, y: 420, width: 220, height: 28, properties: { text: "Main conveying backbone / drive side" } })
             statusMessage = "Inserted P0 preset Mainline Conveyor"
             return true
         }
@@ -1032,6 +1033,7 @@ ApplicationWindow {
             addPresetComponent("P0 Crusher Station", "IndustrialEquipmentBlock", presetConfig.title, "#ff9966", { x: 520, y: 300, width: 186, height: 128, properties: { libraryCategory: "P0 Presets", assetHint: "crusher-realistic.svg" } })
             addPresetComponent("P0 Crusher Station", "TextLabel", presetConfig.title + " Note", "#70b8ff", { x: 534, y: 272, width: 168, height: 40, properties: { text: presetConfig.note } })
             addPresetComponent("P0 Crusher Station", "IndustrialStatusLight", "Crusher State", "#f7b34a", { x: 708, y: 316, width: 72, height: 72, properties: { libraryCategory: "P0 Presets" } })
+            addPresetComponent("P0 Crusher Station", "TextLabel", "Crusher Link", "#70b8ff", { x: 542, y: 434, width: 190, height: 28, properties: { text: "Primary reduction / route continuity" } })
             statusMessage = "Inserted P0 preset Crusher Station"
             return true
         }
@@ -1039,6 +1041,7 @@ ApplicationWindow {
             addPresetComponent("P0 Feeder Transfer", "IndustrialEquipmentBlock", presetConfig.title, "#63bfff", { x: 900, y: 300, width: 166, height: 124, properties: { libraryCategory: "P0 Presets", assetHint: "feeder-realistic.svg" } })
             addPresetComponent("P0 Feeder Transfer", "IndustrialFlowConnector", presetConfig.note, "#49b6ff", { x: 1074, y: 308, width: 138, height: 92, properties: { libraryCategory: "P0 Presets" } })
             addPresetComponent("P0 Feeder Transfer", "TextLabel", "CH-01", "#70b8ff", { x: 1040, y: 274, width: 140, height: 30, properties: { text: presetConfig.note } })
+            addPresetComponent("P0 Feeder Transfer", "IndustrialStatusLight", "Split State", "#f7b34a", { x: 1118, y: 226, width: 64, height: 64, properties: { libraryCategory: "P0 Presets" } })
             statusMessage = "Inserted P0 preset Feeder Transfer"
             return true
         }
@@ -1048,12 +1051,14 @@ ApplicationWindow {
             addPresetComponent("P0 Dual Silo Routing", "IndustrialStatusLight", presetConfig.routeAText, "#4ee4a2", { x: 1160, y: 250, width: 82, height: 82, properties: { libraryCategory: "P0 Presets" } })
             addPresetComponent("P0 Dual Silo Routing", "IndustrialStatusLight", presetConfig.routeBText, "#f7b34a", { x: 1160, y: 474, width: 82, height: 82, properties: { libraryCategory: "P0 Presets" } })
             addPresetComponent("P0 Dual Silo Routing", "TextLabel", "Storage Routing Note", "#70b8ff", { x: 1188, y: 188, width: 188, height: 36, properties: { text: presetConfig.routeAText + " / " + presetConfig.routeBText } })
+            addPresetComponent("P0 Dual Silo Routing", "TextLabel", "Reclaim Header", "#70b8ff", { x: 1210, y: 676, width: 208, height: 30, properties: { text: "Storage / reclaim discharge unit" } })
             statusMessage = "Inserted P0 preset Dual Silo Routing"
             return true
         }
         if (presetKind === "P0PresetRouteAnnotation") {
             addPresetComponent("P0 Route Annotation", "TextLabel", presetConfig.title, "#70b8ff", { x: 932, y: 286, width: 292, height: 48, properties: { text: presetConfig.note } })
             addPresetComponent("P0 Route Annotation", "TextLabel", "Local Route Note", "#70b8ff", { x: 1012, y: 104, width: 164, height: 34, properties: { text: presetConfig.title } })
+            addPresetComponent("P0 Route Annotation", "TextLabel", "Dispatch Strip", "#70b8ff", { x: 930, y: 344, width: 298, height: 34, properties: { text: "Split / route / reclaim notes" } })
             statusMessage = "Inserted P0 preset Route Annotation"
             return true
         }
@@ -1097,6 +1102,11 @@ ApplicationWindow {
         selectLibraryEntry("P0PresetMainline", "Mainline Conveyor Preset", "#3dd3b8", "P0 Presets", "Mainline belt segment with route marker for the P0 process page", "preset", "")
         saveCurrentPageState()
         statusMessage = "Built P0 starter assembly with preset blocks"
+    }
+
+    function rebuildP0AssemblyFromPresetDefaults() {
+        buildP0AssemblyOnCurrentPage()
+        statusMessage = "Rebuilt P0 assembly using current preset defaults"
     }
 
     function insertSelectedLibraryItem() {
@@ -2222,6 +2232,46 @@ ApplicationWindow {
 
                                                 Text {
                                                     text: "1 Mainline  2 Crusher  3 Feeder/Transfer  4 Dual Silo  5 Route Notes"
+                                                    color: mutedInk
+                                                    font.pixelSize: 9
+                                                    wrapMode: Text.WordWrap
+                                                    width: parent.width
+                                                    font.family: bodyFont
+                                                }
+                                            }
+                                        }
+
+                                        CanvasButton {
+                                            visible: currentPageTemplateKey === "process-p0"
+                                            text: "Rebuild P0 Assembly"
+                                            Layout.fillWidth: true
+                                            onClicked: designerWindow.rebuildP0AssemblyFromPresetDefaults()
+                                        }
+
+                                        Rectangle {
+                                            visible: currentPageTemplateKey === "process-p0" && selectedLibrarySourceType === "preset"
+                                            Layout.fillWidth: true
+                                            implicitHeight: 62
+                                            radius: 10
+                                            color: panel
+                                            border.width: 1
+                                            border.color: border
+
+                                            Column {
+                                                anchors.fill: parent
+                                                anchors.margins: 8
+                                                spacing: 3
+
+                                                Text {
+                                                    text: "Preset Effect"
+                                                    color: ink
+                                                    font.pixelSize: 10
+                                                    font.bold: true
+                                                    font.family: headingFont
+                                                }
+
+                                                Text {
+                                                    text: "Mainline = backbone, Crusher = reduction node, Feeder/Transfer = split core, Dual Silo = reclaim block, Route Notes = operator annotation"
                                                     color: mutedInk
                                                     font.pixelSize: 9
                                                     wrapMode: Text.WordWrap
