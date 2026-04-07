@@ -76,6 +76,17 @@ Item {
     }
 
     Rectangle {
+        x: 34
+        y: 8
+        width: 18
+        height: 22
+        radius: 5
+        color: "#132737"
+        border.width: 1
+        border.color: root.stateColor
+    }
+
+    Rectangle {
         x: parent.width - 48
         y: 12
         width: 26
@@ -84,6 +95,17 @@ Item {
         color: "#182c3a"
         border.width: 1
         border.color: root.lineColor
+    }
+
+    Rectangle {
+        x: parent.width - 52
+        y: 8
+        width: 18
+        height: 22
+        radius: 5
+        color: "#132737"
+        border.width: 1
+        border.color: root.stateColor
     }
 
     Rectangle {
@@ -118,6 +140,17 @@ Item {
     }
 
     Rectangle {
+        x: 42
+        y: height / 2 - 13
+        width: 16
+        height: 26
+        radius: 4
+        color: "#122331"
+        border.width: 1
+        border.color: root.lineColor
+    }
+
+    Rectangle {
         x: parent.width - 44
         y: height / 2 - 20
         width: 20
@@ -126,6 +159,17 @@ Item {
         color: "#0d1721"
         border.width: 2
         border.color: root.stateColor
+    }
+
+    Rectangle {
+        x: parent.width - 58
+        y: height / 2 - 13
+        width: 16
+        height: 26
+        radius: 4
+        color: "#122331"
+        border.width: 1
+        border.color: root.lineColor
     }
 
     Rectangle {
@@ -234,6 +278,21 @@ Item {
 
         Rectangle {
             required property int index
+            x: 44 + index * 42
+            y: root.height / 2 + 8
+            width: 10
+            height: 10
+            radius: 5
+            color: "#91d4ff"
+            opacity: 0.55
+        }
+    }
+
+    Repeater {
+        model: 4
+
+        Rectangle {
+            required property int index
             x: 34 + index * 48
             y: root.height - 18
             width: 28
@@ -257,6 +316,20 @@ Item {
             color: "#162a38"
             border.width: 1
             border.color: root.lineColor
+        }
+    }
+
+    Repeater {
+        model: 4
+
+        Rectangle {
+            required property int index
+            x: 34 + index * 48
+            y: root.height - 12
+            width: 18
+            height: 3
+            radius: 2
+            color: "#17364a"
         }
     }
 

@@ -163,12 +163,34 @@ Item {
         }
 
         Rectangle {
+            x: parent.width / 2 - 10
+            y: parent.height + 6
+            width: 20
+            height: 22
+            radius: 5
+            color: "#143042"
+            border.width: 1
+            border.color: root.lineColor
+        }
+
+        Rectangle {
             x: parent.width / 2 - 18
             y: parent.height + 12
             width: 36
             height: 8
             radius: 4
             color: "#183141"
+            border.width: 1
+            border.color: root.lineColor
+        }
+
+        Rectangle {
+            x: parent.width / 2 + 18
+            y: parent.height + 10
+            width: 34
+            height: 8
+            radius: 4
+            color: "#16354a"
             border.width: 1
             border.color: root.lineColor
         }

@@ -47,6 +47,13 @@ ApplicationWindow {
     property color selectedLibraryFill: "#4eb2ff"
     property string selectedTemplateKey: "overview"
     property int selectedAssetIndex: -1
+    property var p0PresetConfigs: ({
+        "P0PresetMainline": { label: "CV-01 Mainline", length: 250, routeTag: "DRV" },
+        "P0PresetCrusher": { title: "CR-01 Crusher", note: "Primary reduction" },
+        "P0PresetFeederTransfer": { title: "FG-01 Feeder", note: "Transfer to chute" },
+        "P0PresetDualSilo": { leftLabel: "Silo A", rightLabel: "Silo B", routeAText: "Route A", routeBText: "Route B" },
+        "P0PresetRouteAnnotation": { title: "Route Logic", note: "Route A active / Route B standby" }
+    })
     readonly property var widgetFactoryRef: (typeof widgetFactory !== "undefined" && widgetFactory)
                                            ? widgetFactory
                                            : ({
@@ -931,36 +938,71 @@ ApplicationWindow {
         statusMessage = "Library focus: " + label + (category ? (" [" + category + "]") : "")
     }
 
+    function presetConfigFor(presetKind) {
+        if (!p0PresetConfigs[presetKind]) {
+            return ({})
+        }
+        return Object.assign({}, p0PresetConfigs[presetKind])
+    }
+
+    function updatePresetConfig(presetKind, key, value) {
+        var configs = Object.assign({}, p0PresetConfigs)
+        var presetConfig = Object.assign({}, configs[presetKind] || {})
+        presetConfig[key] = value
+        configs[presetKind] = presetConfig
+        p0PresetConfigs = configs
+        statusMessage = "Updated preset parameter " + key
+    }
+
+    function parsePresetInteger(text, fallbackValue, minimumValue) {
+        var parsed = parseInt(text)
+        if (isNaN(parsed)) {
+            return fallbackValue
+        }
+        return Math.max(minimumValue, parsed)
+    }
+
     function insertP0Preset(presetKind) {
+        var presetConfig = presetConfigFor(presetKind)
         if (presetKind === "P0PresetMainline") {
-            addComponent("IndustrialConveyorSegment", "CV Mainline", "#3dd3b8", { x: 248, y: 332, width: 250, height: 78, properties: { libraryCategory: "P0 Presets", assetHint: "belt-conveyor-realistic.svg" } })
-            addComponent("IndustrialStatusLight", "Mainline Route", "#4ee4a2", { x: 514, y: 320, width: 82, height: 82, properties: { libraryCategory: "P0 Presets" } })
+            addComponent("IndustrialConveyorSegment", presetConfig.label, "#3dd3b8", {
+                x: 248,
+                y: 332,
+                width: presetConfig.length,
+                height: 78,
+                properties: {
+                    libraryCategory: "P0 Presets",
+                    assetHint: "belt-conveyor-realistic.svg",
+                    routeTag: presetConfig.routeTag
+                }
+            })
+            addComponent("IndustrialStatusLight", presetConfig.routeTag, "#4ee4a2", { x: 248 + presetConfig.length + 16, y: 320, width: 82, height: 82, properties: { libraryCategory: "P0 Presets" } })
             statusMessage = "Inserted P0 preset Mainline Conveyor"
             return true
         }
         if (presetKind === "P0PresetCrusher") {
-            addComponent("IndustrialEquipmentBlock", "Crusher Station", "#ff9966", { x: 520, y: 300, width: 186, height: 128, properties: { libraryCategory: "P0 Presets", assetHint: "crusher-realistic.svg" } })
-            addComponent("TextLabel", "CR-01 Note", "#70b8ff", { x: 534, y: 272, width: 148, height: 40, properties: { text: "CR-01 / Reduction" } })
+            addComponent("IndustrialEquipmentBlock", presetConfig.title, "#ff9966", { x: 520, y: 300, width: 186, height: 128, properties: { libraryCategory: "P0 Presets", assetHint: "crusher-realistic.svg" } })
+            addComponent("TextLabel", presetConfig.title + " Note", "#70b8ff", { x: 534, y: 272, width: 168, height: 40, properties: { text: presetConfig.note } })
             statusMessage = "Inserted P0 preset Crusher Station"
             return true
         }
         if (presetKind === "P0PresetFeederTransfer") {
-            addComponent("IndustrialEquipmentBlock", "Feeder Unit", "#63bfff", { x: 900, y: 300, width: 166, height: 124, properties: { libraryCategory: "P0 Presets", assetHint: "feeder-realistic.svg" } })
-            addComponent("IndustrialFlowConnector", "Transfer Chute", "#49b6ff", { x: 1074, y: 308, width: 138, height: 92, properties: { libraryCategory: "P0 Presets" } })
+            addComponent("IndustrialEquipmentBlock", presetConfig.title, "#63bfff", { x: 900, y: 300, width: 166, height: 124, properties: { libraryCategory: "P0 Presets", assetHint: "feeder-realistic.svg" } })
+            addComponent("IndustrialFlowConnector", presetConfig.note, "#49b6ff", { x: 1074, y: 308, width: 138, height: 92, properties: { libraryCategory: "P0 Presets" } })
             statusMessage = "Inserted P0 preset Feeder Transfer"
             return true
         }
         if (presetKind === "P0PresetDualSilo") {
-            addComponent("IndustrialSiloUnit", "Silo A", "#5dc6ff", { x: 1218, y: 224, width: 176, height: 212, properties: { libraryCategory: "P0 Presets", assetHint: "silo-realistic.svg" } })
-            addComponent("IndustrialSiloUnit", "Silo B", "#5dc6ff", { x: 1218, y: 456, width: 176, height: 212, properties: { libraryCategory: "P0 Presets", assetHint: "silo-realistic.svg" } })
-            addComponent("IndustrialStatusLight", "Route A", "#4ee4a2", { x: 1160, y: 250, width: 82, height: 82, properties: { libraryCategory: "P0 Presets" } })
-            addComponent("IndustrialStatusLight", "Route B", "#f7b34a", { x: 1160, y: 474, width: 82, height: 82, properties: { libraryCategory: "P0 Presets" } })
+            addComponent("IndustrialSiloUnit", presetConfig.leftLabel, "#5dc6ff", { x: 1218, y: 224, width: 176, height: 212, properties: { libraryCategory: "P0 Presets", assetHint: "silo-realistic.svg" } })
+            addComponent("IndustrialSiloUnit", presetConfig.rightLabel, "#5dc6ff", { x: 1218, y: 456, width: 176, height: 212, properties: { libraryCategory: "P0 Presets", assetHint: "silo-realistic.svg" } })
+            addComponent("IndustrialStatusLight", presetConfig.routeAText, "#4ee4a2", { x: 1160, y: 250, width: 82, height: 82, properties: { libraryCategory: "P0 Presets" } })
+            addComponent("IndustrialStatusLight", presetConfig.routeBText, "#f7b34a", { x: 1160, y: 474, width: 82, height: 82, properties: { libraryCategory: "P0 Presets" } })
             statusMessage = "Inserted P0 preset Dual Silo Routing"
             return true
         }
         if (presetKind === "P0PresetRouteAnnotation") {
-            addComponent("TextLabel", "Route Logic", "#70b8ff", { x: 932, y: 286, width: 292, height: 48, properties: { text: "Route Logic / Silo A active" } })
-            addComponent("TextLabel", "Local Route Note", "#70b8ff", { x: 1012, y: 104, width: 140, height: 34, properties: { text: "CH-01 / Transfer" } })
+            addComponent("TextLabel", presetConfig.title, "#70b8ff", { x: 932, y: 286, width: 292, height: 48, properties: { text: presetConfig.note } })
+            addComponent("TextLabel", "Local Route Note", "#70b8ff", { x: 1012, y: 104, width: 164, height: 34, properties: { text: presetConfig.title } })
             statusMessage = "Inserted P0 preset Route Annotation"
             return true
         }
@@ -2003,6 +2045,170 @@ ApplicationWindow {
                                                 text: "Focus Canvas"
                                                 Layout.fillWidth: true
                                                 onClicked: statusMessage = selectedItem ? ("Editing " + selectedItem.nodeLabel) : "Canvas ready for insertion"
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    visible: selectedLibrarySourceType === "preset"
+                                    Layout.fillWidth: true
+                                    radius: 10
+                                    color: panelAlt
+                                    border.width: 1
+                                    border.color: border
+                                    implicitHeight: 182
+
+                                    ColumnLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: 10
+                                        spacing: 6
+
+                                        Text {
+                                            text: "Preset Parameters"
+                                            color: ink
+                                            font.pixelSize: 12
+                                            font.bold: true
+                                            font.family: headingFont
+                                        }
+
+                                        Text {
+                                            text: "These defaults are applied when the P0 preset inserts its preassembled structure."
+                                            color: mutedInk
+                                            font.pixelSize: 10
+                                            wrapMode: Text.WordWrap
+                                            font.family: bodyFont
+                                            Layout.fillWidth: true
+                                        }
+
+                                        ColumnLayout {
+                                            visible: selectedLibraryKind === "P0PresetMainline"
+                                            Layout.fillWidth: true
+                                            spacing: 4
+
+                                            Label { text: "Label"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
+                                            TextField {
+                                                Layout.fillWidth: true
+                                                text: presetConfigFor("P0PresetMainline").label
+                                                color: ink
+                                                background: Rectangle { radius: 10; color: panel; border.width: 1; border.color: border }
+                                                onEditingFinished: updatePresetConfig("P0PresetMainline", "label", text)
+                                            }
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+
+                                                ColumnLayout {
+                                                    Layout.fillWidth: true
+                                                    spacing: 4
+                                                    Label { text: "Length"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
+                                                    TextField {
+                                                        Layout.fillWidth: true
+                                                        text: String(presetConfigFor("P0PresetMainline").length)
+                                                        color: ink
+                                                        background: Rectangle { radius: 10; color: panel; border.width: 1; border.color: border }
+                                                        onEditingFinished: updatePresetConfig("P0PresetMainline", "length", parsePresetInteger(text, presetConfigFor("P0PresetMainline").length, 160))
+                                                    }
+                                                }
+
+                                                ColumnLayout {
+                                                    Layout.fillWidth: true
+                                                    spacing: 4
+                                                    Label { text: "Route Tag"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
+                                                    TextField {
+                                                        Layout.fillWidth: true
+                                                        text: presetConfigFor("P0PresetMainline").routeTag
+                                                        color: ink
+                                                        background: Rectangle { radius: 10; color: panel; border.width: 1; border.color: border }
+                                                        onEditingFinished: updatePresetConfig("P0PresetMainline", "routeTag", text)
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        ColumnLayout {
+                                            visible: selectedLibraryKind === "P0PresetCrusher" || selectedLibraryKind === "P0PresetFeederTransfer" || selectedLibraryKind === "P0PresetRouteAnnotation"
+                                            Layout.fillWidth: true
+                                            spacing: 4
+
+                                            Label { text: "Title"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
+                                            TextField {
+                                                Layout.fillWidth: true
+                                                text: presetConfigFor(selectedLibraryKind).title || ""
+                                                color: ink
+                                                background: Rectangle { radius: 10; color: panel; border.width: 1; border.color: border }
+                                                onEditingFinished: updatePresetConfig(selectedLibraryKind, "title", text)
+                                            }
+
+                                            Label { text: "Note"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
+                                            TextField {
+                                                Layout.fillWidth: true
+                                                text: presetConfigFor(selectedLibraryKind).note || ""
+                                                color: ink
+                                                background: Rectangle { radius: 10; color: panel; border.width: 1; border.color: border }
+                                                onEditingFinished: updatePresetConfig(selectedLibraryKind, "note", text)
+                                            }
+                                        }
+
+                                        ColumnLayout {
+                                            visible: selectedLibraryKind === "P0PresetDualSilo"
+                                            Layout.fillWidth: true
+                                            spacing: 4
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                ColumnLayout {
+                                                    Layout.fillWidth: true
+                                                    spacing: 4
+                                                    Label { text: "Left Silo"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
+                                                    TextField {
+                                                        Layout.fillWidth: true
+                                                        text: presetConfigFor("P0PresetDualSilo").leftLabel
+                                                        color: ink
+                                                        background: Rectangle { radius: 10; color: panel; border.width: 1; border.color: border }
+                                                        onEditingFinished: updatePresetConfig("P0PresetDualSilo", "leftLabel", text)
+                                                    }
+                                                }
+                                                ColumnLayout {
+                                                    Layout.fillWidth: true
+                                                    spacing: 4
+                                                    Label { text: "Right Silo"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
+                                                    TextField {
+                                                        Layout.fillWidth: true
+                                                        text: presetConfigFor("P0PresetDualSilo").rightLabel
+                                                        color: ink
+                                                        background: Rectangle { radius: 10; color: panel; border.width: 1; border.color: border }
+                                                        onEditingFinished: updatePresetConfig("P0PresetDualSilo", "rightLabel", text)
+                                                    }
+                                                }
+                                            }
+
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                ColumnLayout {
+                                                    Layout.fillWidth: true
+                                                    spacing: 4
+                                                    Label { text: "Route A"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
+                                                    TextField {
+                                                        Layout.fillWidth: true
+                                                        text: presetConfigFor("P0PresetDualSilo").routeAText
+                                                        color: ink
+                                                        background: Rectangle { radius: 10; color: panel; border.width: 1; border.color: border }
+                                                        onEditingFinished: updatePresetConfig("P0PresetDualSilo", "routeAText", text)
+                                                    }
+                                                }
+                                                ColumnLayout {
+                                                    Layout.fillWidth: true
+                                                    spacing: 4
+                                                    Label { text: "Route B"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
+                                                    TextField {
+                                                        Layout.fillWidth: true
+                                                        text: presetConfigFor("P0PresetDualSilo").routeBText
+                                                        color: ink
+                                                        background: Rectangle { radius: 10; color: panel; border.width: 1; border.color: border }
+                                                        onEditingFinished: updatePresetConfig("P0PresetDualSilo", "routeBText", text)
+                                                    }
+                                                }
                                             }
                                         }
                                     }

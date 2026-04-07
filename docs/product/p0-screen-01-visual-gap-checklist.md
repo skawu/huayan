@@ -7,33 +7,33 @@
 - The right-side summary and bottom strip already coexist with the main process chain without taking over the page.
 - Device semantics are clearer than in the earlier prototype stage.
 
-## What Still Did Not Look Enough Like The Reference Before PR-Q
+## What Still Did Not Look Enough Like The Reference Before PR-S
 
-- The main process geometry was still too loose compared with the target reference layout.
-- Conveyor head-tail relation, crusher-to-feeder spacing, and chute-to-storage routing still felt schematic.
-- Equipment shapes had improved, but key blocks still lacked enough subpart detail and support structure.
-- Process annotations and route labels were still too sparse for a production-facing process page.
-- Designer support had become page-focused, but not yet device-focused for this exact P0 screen.
+- Conveyor drive-end, roller logic, and support layout still felt lighter than the owner reference.
+- The central chute and dual-silo split still read as a flatter route diagram rather than a transfer structure with depth.
+- Silo bodies were stronger than before, but the lower outlet and feeding relation still needed more industrial structure.
+- Production-facing micro labels and process state tags were still too sparse in the key route areas.
+- Designer had page-specific presets, but they were still fixed inserts rather than parameterized small-structure presets.
 
-## Gaps Reduced In This PR-Q Pass
+## Gaps Reduced In This PR-S Pass
 
-- Compressed the main process geometry so that the raw bin, conveyors, crusher, feeder, chute, and dual-silo routing now sit in a tighter industrial chain.
-- Rebalanced the process region against the right summary panel and bottom strip so the screen reads more like a reference process-monitoring page.
-- Added device subpart cues: conveyor end structures, drive/tail accents, equipment support modules, silo hatch/outlet detail, and connector node marks.
-- Increased annotation density with local route notes, equipment callouts, and process markers that directly support flow understanding.
-- Tightened Designer support from page-focused process categories into more device-focused groups such as Main Conveyor, Drive End / Tail End, Crusher Unit, Feeder Unit, Transfer Chute, Route Marker, and Local Annotation.
+- Deepened the conveyor mechanical read with clearer drive-end housings, roller cues, support-foot density, and stronger frame logic.
+- Added more transfer-envelope structure in the chute region so the split toward Silo A / B feels less like a flat fork and more like a physical transfer assembly.
+- Strengthened silo outlet and lower discharge structure so the storage units read more like active process equipment.
+- Added more localized production tags and route markers around the key process chain.
+- Upgraded Designer support from fixed P0 inserts to the first parameterized preset path for the exact screen.
 
-## Remaining Gaps After PR-Q
+## Remaining Gaps After PR-S
 
-- Conveyor assemblies still need richer roller/support logic and clearer drive-end differentiation.
-- Chute and transfer structures still need more physical depth and stronger relation to the storage route split.
-- Warehouse and silo accessories are still lighter than a true production SCADA page.
-- The whole page still needs another round of geometry tuning against the owner reference image, especially in the middle transfer region.
-- Designer now exposes device-level buckets, but still lacks richer device-specific presets for this exact page.
+- Conveyor assemblies still need even stronger continuous mechanical logic at the head/tail and clearer relation to upstream and downstream equipment.
+- The chute and split region still needs one more round of depth, enclosure, and physical wrapping around the route branches.
+- Silo lower structures still need richer reclaim / discharge realism and stronger variation between the two storage units.
+- The process page still needs more reference-driven fine tuning in the exact middle transfer geometry and the storage-side feeder relationship.
+- Designer now supports parameterized presets, but still needs tighter visual constraints and richer preset composition for the exact P0 screen.
 
 ## Next-Round Priority
 
-- Push conveyor mechanical detail and transfer-junction structure one level deeper.
-- Continue shrinking geometric deviation against the reference screen, especially in the central transfer path.
-- Add more production-grade small labels, route tags, and process note density without clutter.
-- Move Designer from device grouping to more screen-specific insertion presets for the P0 page.
+- Push conveyor drive-end / roller / support logic one level deeper again.
+- Continue tightening the physical transfer and dual-silo routing enclosure against the owner reference.
+- Strengthen lower storage discharge structures and their route relation.
+- Move Designer presets from parameterized insertion toward tighter small-assembly composition for this exact P0 page.

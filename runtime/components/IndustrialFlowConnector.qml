@@ -109,6 +109,25 @@ Item {
         opacity: 0.88
     }
 
+    Repeater {
+        model: 3
+
+        Rectangle {
+            required property int index
+            x: root.toPoint.x - root.x - 32 - index * 12
+            y: root.toPoint.y - root.y - 24 + index * 4
+            width: 12
+            height: 48 - index * 6
+            radius: 4
+            color: "#102638"
+            border.width: 1
+            border.color: Qt.darker(root.lineColor, 1.2)
+            rotation: root.angle
+            transformOrigin: Item.Center
+            opacity: 0.78
+        }
+    }
+
     Rectangle {
         x: root.toPoint.x - root.x - root.thickness
         y: root.toPoint.y - root.y - root.thickness

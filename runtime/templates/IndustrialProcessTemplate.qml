@@ -52,6 +52,16 @@ Item {
         { x: 1198, y: 148, title: "A", tone: root.theme.themeSuccess },
         { x: 1198, y: 296, title: "B", tone: root.theme.themeWarning }
     ]
+    readonly property var equipmentTags: [
+        { x: 60, y: 182, title: "BIN-01", tone: root.theme.themeAccent },
+        { x: 292, y: 238, title: "CV-01", tone: root.theme.themeAccent },
+        { x: 432, y: 268, title: "CR-01", tone: root.theme.themeWarning },
+        { x: 640, y: 238, title: "CV-02", tone: root.theme.themeAccent },
+        { x: 812, y: 266, title: "FG-01", tone: root.theme.themeWarning },
+        { x: 1042, y: 266, title: "CH-01", tone: root.theme.themeAccent },
+        { x: 1326, y: 194, title: "SA", tone: root.theme.themeSuccess },
+        { x: 1326, y: 370, title: "SB", tone: root.theme.themeWarning }
+    ]
     readonly property var summaryStripItems: [
         { title: "Replica Focus", tone: root.theme.themeAccent, description: "P0 page prioritizes real device semantics, route logic, and dense industrial framing." },
         { title: "Mainline Logic", tone: root.theme.themeSuccess, description: "Raw bin -> belt -> crusher -> mainline -> chute split -> storage routing." },
@@ -201,6 +211,18 @@ Item {
                 border.width: 1
                 border.color: "#214260"
                 opacity: 0.56
+            }
+
+            Rectangle {
+                x: 986
+                y: 138
+                width: 188
+                height: 132
+                radius: 18
+                color: "#08141f"
+                border.width: 1
+                border.color: "#18374f"
+                opacity: 0.42
             }
 
             Repeater {
@@ -375,6 +397,18 @@ Item {
                 border.color: root.theme.themeAccent
             }
 
+            Rectangle {
+                x: 1140
+                y: 182
+                width: 18
+                height: 82
+                radius: 8
+                color: "#0f2433"
+                border.width: 1
+                border.color: root.theme.themeAccent
+                opacity: 0.86
+            }
+
             IndustrialComponents.IndustrialSiloUnit {
                 x: 1248
                 y: 44
@@ -387,6 +421,72 @@ Item {
                 lineColor: root.theme.themeLine
                 textColor: root.theme.themeText
                 mutedTextColor: root.theme.themeMuted
+            }
+
+            Rectangle {
+                x: 1286
+                y: 210
+                width: 34
+                height: 16
+                radius: 6
+                color: "#112b3d"
+                border.width: 1
+                border.color: root.theme.themeSuccess
+            }
+
+            Rectangle {
+                x: 1286
+                y: 386
+                width: 34
+                height: 16
+                radius: 6
+                color: "#112b3d"
+                border.width: 1
+                border.color: root.theme.themeWarning
+            }
+
+            Rectangle {
+                x: 1294
+                y: 434
+                width: 18
+                height: 20
+                radius: 5
+                color: "#143347"
+                border.width: 1
+                border.color: root.theme.themeSuccess
+            }
+
+            Rectangle {
+                x: 1294
+                y: 610
+                width: 18
+                height: 20
+                radius: 5
+                color: "#143347"
+                border.width: 1
+                border.color: root.theme.themeWarning
+            }
+
+            Rectangle {
+                x: 1312
+                y: 438
+                width: 54
+                height: 8
+                radius: 4
+                color: "#17394f"
+                border.width: 1
+                border.color: root.theme.themeLine
+            }
+
+            Rectangle {
+                x: 1312
+                y: 614
+                width: 54
+                height: 8
+                radius: 4
+                color: "#17394f"
+                border.width: 1
+                border.color: root.theme.themeLine
             }
 
             IndustrialComponents.IndustrialSiloUnit {
@@ -551,6 +651,32 @@ Item {
                         anchors.centerIn: parent
                         text: routeTagBadge.modelData.title
                         color: routeTagBadge.modelData.tone
+                        font.pixelSize: 9
+                        font.bold: true
+                    }
+                }
+            }
+
+            Repeater {
+                model: root.equipmentTags
+
+                delegate: Rectangle {
+                    id: equipmentTagBadge
+                    required property var modelData
+                    x: modelData.x
+                    y: modelData.y
+                    width: 46
+                    height: 18
+                    radius: 6
+                    color: "#06111a"
+                    border.width: 1
+                    border.color: modelData.tone
+                    opacity: 0.94
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: equipmentTagBadge.modelData.title
+                        color: equipmentTagBadge.modelData.tone
                         font.pixelSize: 9
                         font.bold: true
                     }
