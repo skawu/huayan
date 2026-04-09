@@ -1,7 +1,11 @@
 #ifndef HUAYAN_CORE_PROJECT_WIDGETINSTANCEMODEL_H
 #define HUAYAN_CORE_PROJECT_WIDGETINSTANCEMODEL_H
 
+#include "actionmodel.h"
+#include "bindingmodel.h"
+
 #include <QJsonObject>
+#include <QList>
 #include <QString>
 #include <QVariantMap>
 
@@ -17,6 +21,8 @@ public:
     QVariantMap properties;
     QVariantMap bindings;
     QVariantMap actions;
+    QList<BindingModel> bindingModels;
+    QList<ActionModel> actionModels;
 
     QJsonObject toJson() const;
     QVariantMap toVariantMap() const;

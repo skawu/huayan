@@ -50,6 +50,8 @@ docs/
 
 - `designer/src/designer_entry.cpp`
 - `runtime/src/main.cpp`
+- `shared/core/project/`
+  - 当前工程模型代码骨架正式归属
 
 ### src
 
@@ -103,6 +105,7 @@ docs/
 - 默认安装前缀已收口到 `build/install`
 - Designer / Runtime 已接入第一版 deploy 脚本生成
 - 顶层 CPack 骨架已建立
+- `ProjectDocument / BindingModel / ActionModel` 已进入 `HuayanShared`
 
 ## 迁移优先级
 
@@ -113,6 +116,7 @@ docs/
 - 继续统一正式入口与 smoke-test 文档口径
 - 继续把 Designer 活跃小块迁入 `designer/qml/components/`
 - 继续完善 install / deploy / package 主链
+- 让工程模型从代码骨架进入 Designer / Runtime 接线阶段
 
 ### P1
 

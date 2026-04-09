@@ -77,9 +77,11 @@ V1 的目标不是继续堆“写死页面”，而是逐步收口成工业组�
 
 - Project / Page 基础结构已经存在
 - Widget / Component Instance 基础结构已经存在
+- ProjectDocument / Binding / Action 第一版骨架已经进入 `shared/core/project/`
 - Runtime 已具备基础 Binding / Action 雏形
 - 模板 / 预设体系已经有第一批落地
 - install / deploy / package 已进入产品主线，不再只是开发辅助动作
+- 产品总设计与平台主线任务分解文档已经建立
 
 ## 当前还缺的部分
 
@@ -88,11 +90,12 @@ V1 的目标不是继续堆“写死页面”，而是逐步收口成工业组�
 - 更完整的属性分组与可编辑属性定义
 - 模板 / 预设 / 组件元数据三者的一致性
 - 发布物目录、命名和平台差异配置
+- Designer / Runtime 与工程模型的第一批真实接线
 
 ## 下一阶段优先顺序
 
 1. 建立组件元数据骨架的代码接入点
-2. 把活跃组件逐步接入统一元数据
-3. 让 Designer 面板更多依赖元数据，而不是硬编码
-4. 让 Runtime 渲染入口更多依赖元数据，而不是散落判断
-5. 让 install / deploy / package 成为 CI 和交付主线的一部分
+2. 让 ProjectDocument 进入 Designer / Runtime 主读写链
+3. 把活跃组件逐步接入统一元数据
+4. 让 Designer 面板更多依赖元数据，而不是硬编码
+5. 让 Runtime 渲染入口更多依赖元数据，而不是散落判断

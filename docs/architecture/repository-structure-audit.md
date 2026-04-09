@@ -115,6 +115,7 @@
 - `designer/` 和 `runtime/` 已经形成正式产品目标目录
 - Runtime 已有 `components / templates / assets` 基础分层
 - 文档目录已按 `architecture / design / product / validation` 分层
+- `shared/core/project/` 已成为工程模型代码骨架的正式落点
 
 ### 不合理部分
 
@@ -127,5 +128,6 @@
 
 - 继续把 Designer 小块迁到 `designer/qml/components/`
 - 继续从 `RuntimeProjectScene.qml` 中拆分场景辅助逻辑
+- 继续把工程模型相关代码稳定收口在 `shared/core/project/`
 - 后续把顶层 `qml/` 标记为 `legacy/demo`
 - 后续继续收口顶层 `assets/`

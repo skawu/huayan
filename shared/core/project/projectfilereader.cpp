@@ -43,6 +43,41 @@ bool ProjectFileReader::readProject(const QString &filePath, ProjectModel *proje
     return true;
 }
 
+bool ProjectFileReader::readProjectDocument(const QString &filePath, ProjectDocument *document, QString *errorMessage)
+{
+    if (filePath.isEmpty()) {
+        assignError(errorMessage, QStringLiteral("No file path provided."));
+        return false;
+    }
+
+    if (!document) {
+        assignError(errorMessage, QStringLiteral("No project document output target provided."));
+        return false;
+    }
+
+    QFile file(filePath);
+    if (!file.open(QIODevice::ReadOnly)) {
+        assignError(errorMessage, QStringLiteral("Failed to open the file for reading."));
+        return false;
+    }
+
+    const QJsonDocument json = QJsonDocument::fromJson(file.readAll());
+    if (!json.isObject()) {
+        assignError(errorMessage, QStringLiteral("The project file is not a valid JSON object."));
+        return false;
+    }
+
+    const QJsonObject rootObject = json.object();
+    if (rootObject.contains(QStringLiteral("project"))) {
+        *document = ProjectDocument::fromJson(rootObject);
+    } else {
+        document->project = ProjectModel::fromJson(rootObject);
+    }
+
+    assignError(errorMessage, QString());
+    return true;
+}
+
 bool ProjectFileReader::writeProject(const QString &filePath, const ProjectModel &project, QString *errorMessage)
 {
     if (filePath.isEmpty()) {
@@ -65,6 +100,35 @@ bool ProjectFileReader::writeProject(const QString &filePath, const ProjectModel
     const QJsonDocument json(project.toJson());
     if (file.write(json.toJson(QJsonDocument::Indented)) < 0) {
         assignError(errorMessage, QStringLiteral("Failed to write the project file."));
+        return false;
+    }
+
+    assignError(errorMessage, QString());
+    return true;
+}
+
+bool ProjectFileReader::writeProjectDocument(const QString &filePath, const ProjectDocument &document, QString *errorMessage)
+{
+    if (filePath.isEmpty()) {
+        assignError(errorMessage, QStringLiteral("No file path provided."));
+        return false;
+    }
+
+    QFile file(filePath);
+    QFileInfo info(file);
+    if (!info.dir().exists() && !info.dir().mkpath(QStringLiteral("."))) {
+        assignError(errorMessage, QStringLiteral("Failed to create the target directory."));
+        return false;
+    }
+
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        assignError(errorMessage, QStringLiteral("Failed to open the file for writing."));
+        return false;
+    }
+
+    const QJsonDocument json(document.toJson());
+    if (file.write(json.toJson(QJsonDocument::Indented)) < 0) {
+        assignError(errorMessage, QStringLiteral("Failed to write the project document file."));
         return false;
     }
 

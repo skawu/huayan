@@ -1,5 +1,9 @@
 # 共享库
 add_library(HuayanShared STATIC
+    core/project/actionmodel.cpp
+    core/project/actionmodel.h
+    core/project/bindingmodel.cpp
+    core/project/bindingmodel.h
     core/services/itagservice.cpp
     core/services/itagservice.h
     core/services/mocktagservice.cpp
@@ -13,6 +17,8 @@ add_library(HuayanShared STATIC
     core/services/iauthservice.h
     core/project/projectmodel.cpp
     core/project/projectmodel.h
+    core/project/projectdocument.cpp
+    core/project/projectdocument.h
     core/project/projectfilereader.cpp
     core/project/projectfilereader.h
     core/project/pagemodel.cpp

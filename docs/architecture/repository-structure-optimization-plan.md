@@ -36,6 +36,7 @@
 - `RuntimeValidationStage.qml` 已迁到 `runtime/components/`
 - `RuntimeSceneViewport.qml` 已迁到 `runtime/components/`
 - 监控类 SVG 已收口到 `runtime/assets/icons/monitoring/`
+- `ProjectDocument / BindingModel / ActionModel` 已落到 `shared/core/project/`
 
 ## 建议迁移的文件
 
@@ -45,6 +46,7 @@
 - 继续从 `runtime/RuntimeProjectScene.qml` 迁出：
   - 模板分发 / 页面选择 helper
   - overlay / 辅助面板区
+- 继续把工程模型读写从散落控制器逻辑收口到 `shared/core/project/`
 
 ## 建议拆分的文件
 
@@ -89,6 +91,7 @@
 - 继续拆 `RuntimeProjectScene.qml`
 - 继续把 Designer 活跃 helper 迁到 `designer/qml/components/`
 - 继续统一正式入口与 smoke-test 文档口径
+- 让 `ProjectDocument` 接入 Designer / Runtime 主读写链
 
 ### P1
 
