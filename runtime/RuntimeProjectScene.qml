@@ -160,6 +160,9 @@ Item {
         const templateType = pageData && pageData.templateType ? pageData.templateType : ""
         const pageId = pageData && pageData.id ? pageData.id : ""
 
+        if (templateType === "overview-p0" || pageId === "overview-p0-page") {
+            return overviewP0TemplateComponent
+        }
         if (templateType === "overview" || pageId === "overview-page") {
             return overviewTemplateComponent
         }
@@ -434,6 +437,11 @@ Item {
                 }
             }
         }
+    }
+
+    Component {
+        id: overviewP0TemplateComponent
+        Templates.IndustrialOverviewP0Template {}
     }
 
     Component {

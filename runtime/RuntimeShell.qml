@@ -18,20 +18,21 @@ ApplicationWindow {
     readonly property bool hasActivePages: !!(activeProjectDocument && activeProjectDocument.pages && activeProjectDocument.pages.length > 0)
     readonly property bool overlaysEnabled: false
     readonly property var previewPages: [
-        { id: "overview-page", label: "P0 Overview" },
+        { id: "overview-page", label: "Overview" },
         { id: "process-page", label: "P0 Flow" },
         { id: "detail-page", label: "Detail" },
-        { id: "video-page", label: "Video" }
+        { id: "video-page", label: "Video" },
+        { id: "overview-p0-page", label: "P0 Overview" }
     ]
     readonly property var previewProjectDocument: ({
         name: "Runtime Validation",
-        entryPageId: "overview-page",
+        entryPageId: "overview-p0-page",
         designResolution: { width: 2200, height: 1080 },
         pages: [
             {
                 id: "overview-page",
-                title: "P0 Central Control Overview",
-                templateType: "overview-p0",
+                title: "Central Control Overview",
+                templateType: "overview",
                 width: 2200,
                 height: 1080,
                 background: { color: "#08111a" },
@@ -59,6 +60,15 @@ ApplicationWindow {
                 id: "video-page",
                 title: "Joint Video Monitor",
                 templateType: "video",
+                width: 2200,
+                height: 1080,
+                background: { color: "#08111a" },
+                items: []
+            },
+            {
+                id: "overview-p0-page",
+                title: "P0 Central Control Overview",
+                templateType: "overview-p0",
                 width: 2200,
                 height: 1080,
                 background: { color: "#08111a" },
@@ -142,6 +152,12 @@ ApplicationWindow {
         sequence: "4"
         enabled: runtimeWindow.previewMode
         onActivated: runtimeScene.selectPage("video-page")
+    }
+
+    Shortcut {
+        sequence: "5"
+        enabled: runtimeWindow.previewMode
+        onActivated: runtimeScene.selectPage("overview-p0-page")
     }
 
     RuntimeProjectScene {

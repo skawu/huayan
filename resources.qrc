@@ -46,6 +46,7 @@
         <file>runtime/components/IndustrialAlarmTable.qml</file>
         <file>runtime/components/IndustrialSideStatusPanel.qml</file>
         <file>runtime/templates/IndustrialOverviewTemplate.qml</file>
+        <file>runtime/templates/IndustrialOverviewP0Template.qml</file>
         <file>runtime/templates/IndustrialProcessTemplate.qml</file>
         <file>runtime/templates/IndustrialDetailTemplate.qml</file>
         <file>runtime/templates/IndustrialVideoTemplate.qml</file>
