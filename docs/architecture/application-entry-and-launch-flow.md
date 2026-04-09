@@ -1,77 +1,68 @@
-# 应用入口与启动链路
+﻿# 应用入口与启动链路
 
 ## 文档目的
 
-本文档用于统一说明本项目当前的正式产品入口、开发验证入口，以及后续 QML 根目录迁移方向。
+本文档说明 Huayan 项目当前的正式产品启动链、开发期 smoke-test 路径，以及后续向更清晰 Qt 6 / CMake 工程结构迁移的方向。
 
-## 正式产品入口
+## 正式产品启动链
 
 ### Designer
 
-- C++ 入口：
-  - [designer/src/designer_entry.cpp](/f:/workspace/scada/huayan/designer/src/designer_entry.cpp)
-- 当前正式 QML 入口：
-  - [src/DesignerShell.qml](/f:/workspace/scada/huayan/src/DesignerShell.qml)
-- 当前正式启动链：
-  - `designer/src/designer_entry.cpp -> qrc:/src/DesignerShell.qml`
+- C++ 入口：`designer/src/designer_entry.cpp`
+- 正式 QML 入口：`qrc:/src/DesignerShell.qml`
+- 说明：当前仍通过 `src/DesignerShell.qml` 作为正式 QML Shell，但这是迁移中的临时状态，后续目标是更清晰地迁向 `designer/qml/`
 
 ### Runtime
 
-- C++ 入口：
-  - [runtime/src/main.cpp](/f:/workspace/scada/huayan/runtime/src/main.cpp)
-- 当前正式 QML 入口：
-  - [runtime/RuntimeShell.qml](/f:/workspace/scada/huayan/runtime/RuntimeShell.qml)
-- 当前正式启动链：
-  - `runtime/src/main.cpp -> qrc:/runtime/RuntimeShell.qml`
+- C++ 入口：`runtime/src/main.cpp`
+- 正式 QML 入口：`qrc:/runtime/RuntimeShell.qml`
+- 说明：Runtime 已以 `runtime/` 为正式产品根，后续继续收口 `RuntimeProjectScene`、模板和组件边界
 
-## 开发验证入口
+## 开发期验证路径
 
-以下路径只用于开发期 smoke-test，不属于正式产品启动链：
+### Designer smoke-test
 
 - `qml.exe src/DesignerShell.qml`
+
+### Runtime smoke-test
+
 - `qml.exe runtime/RuntimeShell.qml`
 
-这些路径的用途仅限于：
+说明：
 
-- 短时界面冒烟验证
-- 本地 QML 改动后的快速回归
-- PR 验证截图
+- 这两条路径只服务开发期快速验证
+- 目标是检查启动、资源解析、基础渲染是否正常
+- 它们不是正式产品入口，也不代表未来发布态启动方式
 
-## 正式入口与验证入口的边界
+## 正式产品路径 vs 开发验证路径
 
 ### 正式产品路径
 
-- 会经过 C++ 应用初始化
-- 会使用产品侧的上下文对象注册
-- 会依赖 `qrc:/...` 打包入口
-- 应作为功能正确性的主判断依据
+- 由顶层 CMake 构建
+- 由 C++ 入口启动
+- 通过 qrc 中注册的正式入口 QML 装载
+- 通过 install / deploy / package 形成可交付产物
 
-### `qml.exe` 验证路径
+### 开发验证路径
 
-- 只做 2 到 3 秒的短时 smoke-test
-- 不等价于正式产品启动
-- 不应用来代替正式入口设计
-- 不应长时间挂起运行
+- 由 `qml.exe` 或短时 smoke-test 触发
+- 主要服务 QML 可启动性、资源链和回归检查
+- 不承担正式安装、部署或打包语义
 
-## 当前统一口径
+## install / deploy / package 在启动链中的位置
 
-- 正式产品入口：
-  - `designer/src/designer_entry.cpp -> qrc:/src/DesignerShell.qml`
-  - `runtime/src/main.cpp -> qrc:/runtime/RuntimeShell.qml`
-- `qml.exe` 直跑只用于 smoke-test
-- `src/` 当前仍是临时性的 Designer 活跃 QML 根
-- `designer/qml/` 是后续正式归属迁移方向
+- install：把构建产物安装到目标前缀，默认收口到 `build/install`
+- deploy：补齐运行依赖，形成可执行目录
+- package：基于 install / deploy 产物生成 ZIP / TGZ，以及后续的 NSIS / DEB / RPM 包
 
-## 当前已落地迁移
+## 当前迁移方向
 
-- [designer/qml/components/DesignerInfoCard.qml](/f:/workspace/scada/huayan/designer/qml/components/DesignerInfoCard.qml)
-- [designer/qml/components/DesignerPresetStatusCards.qml](/f:/workspace/scada/huayan/designer/qml/components/DesignerPresetStatusCards.qml)
-- [runtime/components/RuntimeValidationStage.qml](/f:/workspace/scada/huayan/runtime/components/RuntimeValidationStage.qml)
+- `src/` 继续降级为 Designer 临时活跃根
+- `designer/qml/` 逐步成为更清晰的 Designer QML 正式归属
+- `runtime/` 继续保持 Runtime 正式根，并进一步拆分场景和页面分发逻辑
 
-这些文件说明项目已经开始把活跃小块从大 Shell / Scene 中逐步迁出。
+## 当前结论
 
-## 后续迁移方向
-
-- 继续把 Designer 自有小块迁到 `designer/qml/`
-- 继续把 Runtime 场景辅助块从 `RuntimeProjectScene.qml` 迁到 `runtime/components/`
-- 在保持当前正式入口稳定的前提下，再评估 `src/` 向 `designer/qml/` 的正式根迁移
+- 正式产品启动链已经清楚
+- `qml.exe` 验证链已经清楚
+- install / deploy / package 已进入产品主线，不再只是开发辅助动作

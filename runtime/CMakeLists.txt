@@ -1,13 +1,12 @@
-# 运行时应用 CMakeLists.txt
-cmake_minimum_required(VERSION 3.16)
+﻿cmake_minimum_required(VERSION 3.16)
 project(HuayanRuntime LANGUAGES CXX)
 
-# 明确指定使用Qt自带的CMake
 if(DEFINED ENV{QTDIR})
     set(CMAKE_PREFIX_PATH "$ENV{QTDIR}")
 endif()
 
-# 查找Qt6
+include(GNUInstallDirs)
+
 find_package(Qt6 6.8 REQUIRED COMPONENTS
     Core
     Quick
@@ -17,13 +16,10 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS
     Charts
 )
 
-# 启用Qt特性
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 
-# 包含目录
-# 运行时应用
 qt_add_executable(SCADARuntime
     src/main.cpp
     ../resources.qrc
@@ -34,12 +30,10 @@ target_include_directories(SCADARuntime
         ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
-# 设置目标属性
 set_target_properties(SCADARuntime PROPERTIES
     WIN32_EXECUTABLE TRUE
 )
 
-# 链接库
 target_link_libraries(SCADARuntime PRIVATE
     Qt6::Core
     Qt6::Quick
@@ -50,8 +44,15 @@ target_link_libraries(SCADARuntime PRIVATE
     HuayanShared
 )
 
-# 安装规则
 install(TARGETS SCADARuntime
-    RUNTIME DESTINATION .
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     BUNDLE DESTINATION .
 )
+
+qt_generate_deploy_qml_app_script(
+    TARGET SCADARuntime
+    OUTPUT_SCRIPT runtime_deploy_script
+    NO_UNSUPPORTED_PLATFORM_ERROR
+)
+
+install(SCRIPT ${runtime_deploy_script})

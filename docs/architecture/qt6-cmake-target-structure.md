@@ -2,7 +2,7 @@
 
 ## 文档目的
 
-本文档定义 Huayan 项目向 Qt 6 / CMake / QML module 规范收口时的目标结构，并明确正式产品路径、开发验证路径和后续迁移优先级。
+本文档定义 Huayan 项目向 Qt 6 / CMake / QML module 规范收口时的目标结构，并明确正式产品路径、开发验证路径、安装部署链和后续迁移优先级。
 
 ## 当前结构的主要问题
 
@@ -10,13 +10,14 @@
 - `runtime/` 同时承担 Runtime 入口、QML 根、模板、组件、资源，职责边界还不够清晰。
 - 顶层 `qml/` 与顶层 `assets/` 仍保留历史包袱，容易被误认为正式产品路径。
 - `resources.qrc` 仍偏总装式收录，虽然已经开始收口，但模块边界还没有完全清晰。
-- `qml.exe` 验证链可以工作，但它只是 smoke-test，不是正式产品启动路径。
+- install / deploy / package 之前缺少统一策略，导致默认 install 前缀容易落入系统目录。
 
 ## 与 Qt 6 / CMake / QML module 规范的偏差
 
 - 正式应用入口已经在 `designer/src/` 和 `runtime/src/`，但 QML 根尚未完全迁到各自模块目录。
 - 活跃 QML 仍有一部分停留在 `src/`，不利于后续形成 `designer/qml/` 明确归属。
 - Runtime 已有 `components/` 与 `templates/` 分层，但还需要继续把场景 helper、验证态块等职责拆出。
+- 打包链刚进入第一版骨架阶段，尚未形成完整平台分发结构。
 
 ## 目标目录树建议
 
@@ -48,9 +49,7 @@ docs/
 ### app / C++ 入口
 
 - `designer/src/designer_entry.cpp`
-  - Designer 正式产品入口
 - `runtime/src/main.cpp`
-  - Runtime 正式产品入口
 
 ### src
 
@@ -70,7 +69,7 @@ docs/
 
 ### docs
 
-- `docs/architecture/`：工程结构、入口、命名、拆分与平台骨架
+- `docs/architecture/`：工程结构、入口、命名、拆分、安装部署与平台骨架
 - `docs/design/`：产品视觉基线与工业语义规则
 - `docs/product/`：P0 页面推进、收口、封板文档
 - `docs/validation/`：验证材料与归档
@@ -81,6 +80,7 @@ docs/
 
 - `designer/src/designer_entry.cpp -> qrc:/src/DesignerShell.qml`
 - `runtime/src/main.cpp -> qrc:/runtime/RuntimeShell.qml`
+- 顶层 CMake 驱动 install / deploy / package
 
 ### 开发验证路径
 
@@ -90,7 +90,6 @@ docs/
 说明：
 
 - `qml.exe` 路径只用于 smoke-test。
-- 它的作用是快速验证 QML 是否可启动、资源是否可解析、基础界面是否可渲染。
 - 它不代表正式产品启动方式，也不应成为工程结构设计的依据。
 
 ## 已落地的收口动作
@@ -101,6 +100,9 @@ docs/
 - `runtime/components/RuntimeValidationStage.qml`
 - `runtime/components/RuntimeSceneViewport.qml`
 - 监控类 SVG 已收口到 `runtime/assets/icons/monitoring/`
+- 默认安装前缀已收口到 `build/install`
+- Designer / Runtime 已接入第一版 deploy 脚本生成
+- 顶层 CPack 骨架已建立
 
 ## 迁移优先级
 
@@ -110,12 +112,14 @@ docs/
 - 继续拆分 `RuntimeProjectScene.qml`
 - 继续统一正式入口与 smoke-test 文档口径
 - 继续把 Designer 活跃小块迁入 `designer/qml/components/`
+- 继续完善 install / deploy / package 主链
 
 ### P1
 
 - 推进 `src/` 到 `designer/qml/` 的正式根迁移
 - 推进 Runtime 的 `qml/` 正式根设计
 - 推进 `resources.qrc` 更清晰的模块化收录
+- 推进 Windows / DEB / RPM 打包细化
 
 ### P2
 

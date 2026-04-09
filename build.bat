@@ -1,5 +1,6 @@
-@echo off
-rem Qt6 top-level CMake build script for Huayan SCADA System
+﻿@echo off
+rem Huayan SCADA 顶层构建脚本
+rem 正式构建入口是顶层 CMake；此脚本仅用于开发期快捷构建与安装。
 
 echo 开始基于 Qt6 的 Huayan SCADA System 构建
 
@@ -10,7 +11,6 @@ echo 正在搜索 Qt6 安装...
 
 set QT6_DIR=
 
-rem Windows 上常见的 Qt6 安装路径
 for /F "tokens=*" %%i in ('dir "C:\Qt\6.*" /AD /B 2^>nul') do (
   for /F "tokens=*" %%j in ('dir "C:\Qt\%%i\*" /AD /B 2^>nul') do (
     if exist "C:\Qt\%%i\%%j\bin\cmake.exe" (
@@ -20,7 +20,6 @@ for /F "tokens=*" %%i in ('dir "C:\Qt\6.*" /AD /B 2^>nul') do (
   )
 )
 
-rem 检查用户配置文件
 for /F "tokens=*" %%i in ('dir "%USERPROFILE%\Qt\6.*" /AD /B 2^>nul') do (
   for /F "tokens=*" %%j in ('dir "%USERPROFILE%\Qt\%%i\*" /AD /B 2^>nul') do (
     if exist "%USERPROFILE%\Qt\%%i\%%j\bin\cmake.exe" (
@@ -32,20 +31,18 @@ for /F "tokens=*" %%i in ('dir "%USERPROFILE%\Qt\6.*" /AD /B 2^>nul') do (
 
 :found_qt
 if "%QT6_DIR%"=="" (
-  echo 错误: 无法找到 Qt6 安装。请安装 Qt 6.8 LTS 或更高版本。
+  echo 错误: 无法找到 Qt6 安装。请先安装 Qt 6.8 或更高版本。
   exit /b 1
 )
 
 echo 找到 Qt6 位置: %QT6_DIR%
 
-rem 设置 Qt6 相关环境变量
 set "PATH=%QT6_DIR%\bin;%PATH%"
 set "PATH=%QT6_DIR%\lib;%PATH%"
 
-rem 解析命令行参数
 set BUILD_TYPE=Release
 set BUILD_DIR=build
-set INSTALL_DIR=bin
+set INSTALL_DIR=build\install
 set CLEAN_ONLY=false
 set REBUILD=false
 set DISTCLEAN=false
@@ -85,10 +82,11 @@ echo   -c, --clean       清理构建目录
 echo   --rebuild         清理后重新构建
 echo   --distclean       清理构建目录和安装目录
 echo   -i, --install     构建后安装应用程序
-echo   -j, --jobs N      并行作业数（默认：4）
-echo   -b, --build-dir   构建目录（默认：build）
-echo   -q, --qt-path     Qt6 安装路径（默认：自动检测）
-echo   -h, --help        显示此帮助信息
+echo   -j, --jobs N      并行作业数（默认 4）
+echo   -b, --build-dir   构建目录（默认 build）
+echo   --install-dir     安装目录（默认 build\install）
+echo   -q, --qt-path     Qt6 安装路径（默认自动检测）
+echo   -h, --help        显示帮助信息
 exit /b 0
 
 :after_args
@@ -99,105 +97,57 @@ echo   Qt6 路径: %QT6_DIR%
 echo   构建类型: %BUILD_TYPE%
 echo   构建目录: %BUILD_DIR%
 echo   安装目录: %INSTALL_DIR%
-echo   构建后安装: %INSTALL_AFTER_BUILD%
-echo   并行作业数: %NUM_JOBS%
+echo   构建后安装? %INSTALL_AFTER_BUILD%
+echo   并行作业数? %NUM_JOBS%
 
-rem 检查是否分布式清理，清理构建目录和安装目录
 if "%DISTCLEAN%"=="true" (
-  if exist "%BUILD_DIR%" (
-    echo 清理构建目录: %BUILD_DIR%
-    rmdir /s /q "%BUILD_DIR%"
-    echo 目录 %BUILD_DIR% 已清理
-  ) else (
-    echo 构建目录 %BUILD_DIR% 不存在
-  )
-  
-  if exist "%INSTALL_DIR%" (
-    echo 清理安装目录: %INSTALL_DIR%
-    rmdir /s /q "%INSTALL_DIR%"
-    echo 目录 %INSTALL_DIR% 已清理
-  ) else (
-    echo 安装目录 %INSTALL_DIR% 不存在
-  )
-  
-  echo 分布式清理完成!
+  if exist "%BUILD_DIR%" rmdir /s /q "%BUILD_DIR%"
+  if exist "%INSTALL_DIR%" rmdir /s /q "%INSTALL_DIR%"
+  echo 分布式清理完成
   exit /b 0
 )
 
-rem 检查是否仅执行清理操作
 if "%CLEAN_ONLY%"=="true" (
-  if exist "%BUILD_DIR%" (
-    echo 清理构建目录: %BUILD_DIR%
-    rmdir /s /q "%BUILD_DIR%"
-    echo 目录 %BUILD_DIR% 已清理
-  ) else (
-    echo 构建目录 %BUILD_DIR% 不存在
-  )
-  echo 清理完成!
+  if exist "%BUILD_DIR%" rmdir /s /q "%BUILD_DIR%"
+  echo 清理完成
   exit /b 0
 )
 
-rem 检查是否重建，先清理再构建
 if "%REBUILD%"=="true" (
-  if exist "%BUILD_DIR%" (
-    echo 清理构建目录: %BUILD_DIR%
-    rmdir /s /q "%BUILD_DIR%"
-  )
+  if exist "%BUILD_DIR%" rmdir /s /q "%BUILD_DIR%"
 )
 
-rem 准备构建目录
 if not exist "%BUILD_DIR%" mkdir "%BUILD_DIR%"
 
-rem 配置项目
-echo 使用 Qt6 配置项目: %QT6_DIR%
 cd "%BUILD_DIR%"
-
 set CMAKE_CMD=cmake
 if exist "%QT6_DIR%\bin\cmake.exe" set CMAKE_CMD=%QT6_DIR%\bin\cmake.exe
 
 %CMAKE_CMD% .. -DCMAKE_PREFIX_PATH="%QT6_DIR%" -DCMAKE_BUILD_TYPE="%BUILD_TYPE%" -DCMAKE_INSTALL_PREFIX="%CD%\..\%INSTALL_DIR%"
-
 if errorlevel 1 (
   echo CMake 配置失败
   cd ..
   exit /b 1
 )
 
-echo 项目配置成功
-
-echo 使用 %NUM_JOBS% 个并行作业构建项目...
 %CMAKE_CMD% --build . --parallel %NUM_JOBS%
-
 if errorlevel 1 (
   echo 构建失败
   cd ..
   exit /b 1
 )
 
-echo 项目构建成功
 cd ..
 
 if "%INSTALL_AFTER_BUILD%"=="true" (
-  echo 安装项目...
   cd "%BUILD_DIR%"
   %CMAKE_CMD% --install .
-  
   if errorlevel 1 (
     echo 安装失败
     cd ..
     exit /b 1
   )
-  
-  echo 项目安装成功
   cd ..
 )
 
-echo 构建成功完成!
-echo 构建文件位于: %BUILD_DIR%/
-
-if "%INSTALL_AFTER_BUILD%"=="true" (
-  echo 可执行文件已安装到: %INSTALL_DIR%\
-  echo 可直接运行 %INSTALL_DIR%\SCADADesigner.exe 或 %INSTALL_DIR%\SCADARuntime.exe
-) else (
-  echo 已完成 CMake 构建；如需安装产物，请重新执行并带上 --install
-)
+echo 构建完成
