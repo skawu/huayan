@@ -2564,7 +2564,7 @@ ApplicationWindow {
                                             visible: currentPageTemplateKey === "overview-p0"
                                             implicitHeight: 64
                                             title: "Assembly Result"
-                                            body: "Current build path targets a ready-to-refine P0 overview skeleton with a centered command zone, priority-driven side rail, and continuous operations band."
+                                            body: "Current build path targets a near-freeze P0 overview skeleton with a dominant command zone, priority-driven side rail, and continuous operations band."
                                             inkColor: ink
                                             mutedInkColor: mutedInk
                                             panelColor: panel

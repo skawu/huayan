@@ -38,7 +38,7 @@ IndustrialComponents.IndustrialPanelSurface {
 
     Rectangle {
         width: parent.width
-        height: 56
+        height: 52
         radius: 12
         color: "#102131"
         border.width: 1
@@ -97,7 +97,7 @@ IndustrialComponents.IndustrialPanelSurface {
 
     Rectangle {
         width: parent.width
-        height: 44
+        height: 42
         radius: 10
         color: "#0d1d2b"
         border.width: 1
@@ -116,7 +116,7 @@ IndustrialComponents.IndustrialPanelSurface {
 
     IndustrialComponents.IndustrialSideStatusPanel {
         width: parent.width
-        height: 230
+        height: 214
         title: "Area Status Matrix"
         items: root.sideStatusItems
         panelColor: root.theme.themeSurfaceAlt
@@ -127,7 +127,7 @@ IndustrialComponents.IndustrialPanelSurface {
 
     IndustrialComponents.IndustrialAlarmTable {
         width: parent.width
-        height: 302
+        height: 318
         title: "Alarm / Event Queue"
         rows: root.alarmRows
         panelColor: root.theme.themeSurfaceDeep

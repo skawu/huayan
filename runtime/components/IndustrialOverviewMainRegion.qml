@@ -52,8 +52,8 @@ IndustrialComponents.IndustrialRegionPanel {
     Rectangle {
         x: 28
         y: 80
-        width: 1116
-        height: 352
+        width: 1148
+        height: 360
         radius: 18
         color: "#0a1823"
         border.width: 1
@@ -63,8 +63,8 @@ IndustrialComponents.IndustrialRegionPanel {
     Rectangle {
         x: 44
         y: 94
-        width: 1084
-        height: 324
+        width: 1116
+        height: 332
         radius: 14
         color: "#081520"
         border.width: 1
@@ -73,39 +73,39 @@ IndustrialComponents.IndustrialRegionPanel {
     }
 
     Rectangle {
-        x: 370
-        y: 112
-        width: 368
-        height: 212
-        radius: 22
-        color: "#0b1c29"
+        x: 352
+        y: 108
+        width: 420
+        height: 226
+        radius: 24
+        color: "#0a1a27"
         border.width: 1
         border.color: root.theme.themeLine
-        opacity: 0.99
+        opacity: 1.0
     }
 
     Rectangle {
-        x: 392
-        y: 132
-        width: 324
-        height: 170
+        x: 382
+        y: 126
+        width: 360
+        height: 184
         radius: 18
         color: "#102638"
         border.width: 1
         border.color: root.theme.themeSoftLine
-        opacity: 0.94
+        opacity: 0.96
     }
 
     Rectangle {
-        x: 762
+        x: 816
         y: 126
-        width: 216
+        width: 198
         height: 214
         radius: 16
-        color: "#0d1d2b"
+        color: "#0c1b28"
         border.width: 1
         border.color: root.theme.themeSoftLine
-        opacity: 0.94
+        opacity: 0.9
     }
 
     Repeater {
@@ -113,20 +113,20 @@ IndustrialComponents.IndustrialRegionPanel {
 
         delegate: Rectangle {
             required property int index
-            x: 118 + index * 236
+            x: 126 + index * 244
             y: 120
             width: 1
-            height: 292
+            height: 300
             color: root.theme.themeSoftLine
-            opacity: 0.26
+            opacity: 0.2
         }
     }
 
     Repeater {
         model: [
             { title: "CONVEYING MAINLINE", x: 56, y: 92 },
-            { title: "STORAGE AND DISPATCH", x: 612, y: 92 },
-            { title: "UTILITY AND SAFETY", x: 1160, y: 92 }
+            { title: "STORAGE AND DISPATCH", x: 648, y: 92 },
+            { title: "UTILITY AND SAFETY", x: 1204, y: 92 }
         ]
 
         delegate: Rectangle {
@@ -152,10 +152,10 @@ IndustrialComponents.IndustrialRegionPanel {
     }
 
     Rectangle {
-        x: 480
+        x: 486
         y: 116
-        width: 148
-        height: 20
+        width: 156
+        height: 22
         radius: 7
         color: "#113148"
         border.width: 1
@@ -163,7 +163,7 @@ IndustrialComponents.IndustrialRegionPanel {
 
         Text {
             anchors.centerIn: parent
-            text: "COMMAND CENTER"
+            text: "CENTRAL COMMAND"
             color: root.theme.themeAccent
             font.pixelSize: 10
             font.bold: true
@@ -171,29 +171,29 @@ IndustrialComponents.IndustrialRegionPanel {
     }
 
     Rectangle {
-        x: 280
+        x: 266
         y: 204
-        width: 92
+        width: 108
         height: 4
         radius: 2
         color: root.theme.themeAccent
-        opacity: 0.7
+        opacity: 0.78
     }
 
     Rectangle {
-        x: 738
+        x: 770
         y: 204
-        width: 64
+        width: 76
         height: 4
         radius: 2
         color: root.theme.themeAccent
-        opacity: 0.7
+        opacity: 0.78
     }
 
     IndustrialComponents.IndustrialConveyorSegment {
         x: 92
         y: 176
-        width: 306
+        width: 284
         height: 82
         title: "Yard Mainline"
         statusText: "Running"
@@ -205,10 +205,10 @@ IndustrialComponents.IndustrialRegionPanel {
     }
 
     IndustrialComponents.IndustrialEquipmentBlock {
-        x: 438
-        y: 150
-        width: 232
-        height: 146
+        x: 442
+        y: 148
+        width: 244
+        height: 152
         title: "Crusher Hub"
         subtitle: "Auto dispatch"
         state: "normal"
@@ -219,9 +219,9 @@ IndustrialComponents.IndustrialRegionPanel {
     }
 
     Item {
-        x: 684
+        x: 714
         y: 170
-        width: 250
+        width: 266
         height: 132
 
         Rectangle {
@@ -246,17 +246,17 @@ IndustrialComponents.IndustrialRegionPanel {
         IndustrialComponents.IndustrialFlowConnector {
             anchors.fill: parent
             fromPoint: Qt.point(12, 82)
-            toPoint: Qt.point(232, 82)
+            toPoint: Qt.point(248, 82)
             lineColor: root.theme.themeAccent
             thickness: 7
         }
     }
 
     Rectangle {
-        x: 648
-        y: 310
-        width: 326
-        height: 30
+        x: 636
+        y: 316
+        width: 372
+        height: 32
         radius: 10
         color: "#0f2434"
         border.width: 1
@@ -268,14 +268,14 @@ IndustrialComponents.IndustrialRegionPanel {
             spacing: 10
 
             Text { text: "CENTER WATCH"; color: root.theme.themeAccent; font.pixelSize: 10; font.bold: true }
-            Text { text: "Dispatch / storage / utility command remains centered"; color: root.theme.themeMuted; font.pixelSize: 10 }
+            Text { text: "Dispatch / storage / utility command remains the primary posture"; color: root.theme.themeMuted; font.pixelSize: 10 }
         }
     }
 
     IndustrialComponents.IndustrialSiloUnit {
-        x: 980
+        x: 1016
         y: 120
-        width: 202
+        width: 188
         height: 224
         title: "Storage Bin A"
         valueText: "72%"
@@ -288,9 +288,9 @@ IndustrialComponents.IndustrialRegionPanel {
     }
 
     IndustrialComponents.IndustrialStatusCard {
-        x: 1206
+        x: 1226
         y: 144
-        width: 158
+        width: 150
         height: 106
         title: "Substation"
         value: "Healthy"
@@ -302,9 +302,9 @@ IndustrialComponents.IndustrialRegionPanel {
     }
 
     IndustrialComponents.IndustrialStatusCard {
-        x: 1378
+        x: 1388
         y: 144
-        width: 160
+        width: 148
         height: 106
         title: "Safety Chain"
         value: "2 Inspections"

@@ -24,7 +24,7 @@ Item {
         color: "#0c1824"
         border.width: 1
         border.color: "#183042"
-        opacity: 0.78
+        opacity: 0.84
     }
 
     Rectangle {
@@ -73,7 +73,7 @@ Item {
                     width: 1
                     height: parent.height - 16
                     color: "#183042"
-                    opacity: 0.72
+                    opacity: 0.52
                 }
 
                 Column {
