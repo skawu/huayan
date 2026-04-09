@@ -18,7 +18,7 @@ Item {
         color: "#0a1621"
         border.width: 1
         border.color: root.theme.themeLine
-        opacity: 0.46
+        opacity: 0.56
     }
 
     Rectangle {
@@ -47,7 +47,7 @@ Item {
         height: 2
         radius: 1
         color: root.theme.themeAccent
-        opacity: 0.64
+        opacity: 0.78
     }
 
     IndustrialComponents.IndustrialPageHeader {

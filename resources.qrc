@@ -1,6 +1,7 @@
 <RCC>
     <qresource prefix="/">
         <file>src/DesignerShell.qml</file>
+        <file>src/components/DesignerInfoCard.qml</file>
         <file>runtime/RuntimeShell.qml</file>
         <file>runtime/RuntimeProjectScene.qml</file>
         <file>runtime/assets/icons/conveyor.svg</file>

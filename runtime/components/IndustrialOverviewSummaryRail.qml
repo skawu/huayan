@@ -40,7 +40,7 @@ IndustrialComponents.IndustrialPanelSurface {
         width: parent.width
         height: 56
         radius: 12
-        color: "#0d1d2b"
+        color: "#102131"
         border.width: 1
         border.color: root.theme.themeSoftLine
 

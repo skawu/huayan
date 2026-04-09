@@ -32,7 +32,7 @@ Item {
         width: parent.width - 36
         height: parent.height - 86
         radius: 14
-        color: "#0b1722"
+        color: "#0c1824"
         border.width: 1
         border.color: "#183042"
         opacity: 0.72

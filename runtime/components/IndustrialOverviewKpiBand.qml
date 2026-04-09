@@ -18,7 +18,7 @@ Item {
         color: "#0b1722"
         border.width: 1
         border.color: root.theme.themeLine
-        opacity: 0.92
+        opacity: 0.96
     }
 
     Rectangle {
@@ -27,7 +27,7 @@ Item {
         width: parent.width - 28
         height: 24
         radius: 8
-        color: "#102335"
+        color: "#11283b"
         border.width: 1
         border.color: root.theme.themeSoftLine
 

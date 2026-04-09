@@ -4,6 +4,7 @@ import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
 import QtQuick.Window
+import "components" as DesignerComponents
 
 ApplicationWindow {
     id: designerWindow
@@ -2537,136 +2538,48 @@ ApplicationWindow {
                                             onClicked: designerWindow.rebuildP0AssemblyFromPresetDefaults()
                                         }
 
-                                        Rectangle {
+                                        DesignerComponents.DesignerInfoCard {
                                             visible: currentPageTemplateKey === "overview-p0" && selectedLibrarySourceType === "preset"
-                                            Layout.fillWidth: true
                                             implicitHeight: 62
-                                            radius: 10
-                                            color: panel
-                                            border.width: 1
-                                            border.color: border
-
-                                            Column {
-                                                anchors.fill: parent
-                                                anchors.margins: 8
-                                                spacing: 3
-
-                                                Text {
-                                                    text: "Preset Effect"
-                                                    color: ink
-                                                    font.pixelSize: 10
-                                                    font.bold: true
-                                                    font.family: headingFont
-                                                }
-
-                                                Text {
-                                                    text: "Header = command context, KPI Band = top posture, Area Matrix = central overview zone, Alert Rail = dispatch and alarm lane"
-                                                    color: mutedInk
-                                                    font.pixelSize: 9
-                                                    wrapMode: Text.WordWrap
-                                                    width: parent.width
-                                                    font.family: bodyFont
-                                                }
-                                            }
+                                            title: "Preset Effect"
+                                            body: "Header = command context, KPI Band = top posture, Area Matrix = central overview zone, Alert Rail = dispatch and alarm lane"
+                                            inkColor: ink
+                                            mutedInkColor: mutedInk
+                                            panelColor: panel
+                                            borderColor: border
                                         }
 
-                                        Rectangle {
+                                        DesignerComponents.DesignerInfoCard {
                                             visible: currentPageTemplateKey === "process-p0" && selectedLibrarySourceType === "preset"
-                                            Layout.fillWidth: true
                                             implicitHeight: 62
-                                            radius: 10
-                                            color: panel
-                                            border.width: 1
-                                            border.color: border
-
-                                            Column {
-                                                anchors.fill: parent
-                                                anchors.margins: 8
-                                                spacing: 3
-
-                                                Text {
-                                                    text: "Preset Effect"
-                                                    color: ink
-                                                    font.pixelSize: 10
-                                                    font.bold: true
-                                                    font.family: headingFont
-                                                }
-
-                                                Text {
-                                                    text: "Mainline = backbone, Crusher = reduction node, Feeder/Transfer = split core, Dual Silo = reclaim block, Route Notes = operator annotation"
-                                                    color: mutedInk
-                                                    font.pixelSize: 9
-                                                    wrapMode: Text.WordWrap
-                                                    width: parent.width
-                                                    font.family: bodyFont
-                                                }
-                                            }
+                                            title: "Preset Effect"
+                                            body: "Mainline = backbone, Crusher = reduction node, Feeder/Transfer = split core, Dual Silo = reclaim block, Route Notes = operator annotation"
+                                            inkColor: ink
+                                            mutedInkColor: mutedInk
+                                            panelColor: panel
+                                            borderColor: border
                                         }
 
-                                        Rectangle {
+                                        DesignerComponents.DesignerInfoCard {
                                             visible: currentPageTemplateKey === "overview-p0"
-                                            Layout.fillWidth: true
                                             implicitHeight: 64
-                                            radius: 10
-                                            color: panel
-                                            border.width: 1
-                                            border.color: border
-
-                                            Column {
-                                                anchors.fill: parent
-                                                anchors.margins: 8
-                                                spacing: 3
-
-                                                  Text {
-                                                    text: "Assembly Result"
-                                                    color: ink
-                                                    font.pixelSize: 10
-                                                    font.bold: true
-                                                    font.family: headingFont
-                                                }
-
-                                                  Text {
-                                                    text: "Current build path targets a ready-to-refine P0 overview skeleton with a stronger center region, tighter side rail, and unified bottom operations strip."
-                                                    color: mutedInk
-                                                    font.pixelSize: 9
-                                                    wrapMode: Text.WordWrap
-                                                    width: parent.width
-                                                    font.family: bodyFont
-                                                }
-                                            }
+                                            title: "Assembly Result"
+                                            body: "Current build path targets a ready-to-refine P0 overview skeleton with a stronger center region, tighter side rail, and unified bottom operations strip."
+                                            inkColor: ink
+                                            mutedInkColor: mutedInk
+                                            panelColor: panel
+                                            borderColor: border
                                         }
 
-                                        Rectangle {
+                                        DesignerComponents.DesignerInfoCard {
                                             visible: currentPageTemplateKey === "process-p0"
-                                            Layout.fillWidth: true
                                             implicitHeight: 64
-                                            radius: 10
-                                            color: panel
-                                            border.width: 1
-                                            border.color: border
-
-                                            Column {
-                                                anchors.fill: parent
-                                                anchors.margins: 8
-                                                spacing: 3
-
-                                                Text {
-                                                    text: "Assembly Result"
-                                                    color: ink
-                                                    font.pixelSize: 10
-                                                    font.bold: true
-                                                    font.family: headingFont
-                                                }
-
-                                                Text {
-                                                    text: "Current build path targets a ready-to-refine P0 skeleton: header, mainline, crusher, feeder transfer, dual silo reclaim, and route note strip."
-                                                    color: mutedInk
-                                                    font.pixelSize: 9
-                                                    wrapMode: Text.WordWrap
-                                                    width: parent.width
-                                                    font.family: bodyFont
-                                                }
-                                            }
+                                            title: "Assembly Result"
+                                            body: "Current build path targets a ready-to-refine P0 skeleton: header, mainline, crusher, feeder transfer, dual silo reclaim, and route note strip."
+                                            inkColor: ink
+                                            mutedInkColor: mutedInk
+                                            panelColor: panel
+                                            borderColor: border
                                         }
 
                                         ColumnLayout {
