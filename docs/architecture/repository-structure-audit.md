@@ -57,6 +57,8 @@ This audit covers the active repository layout used by the current Designer/Runt
   - Runtime page templates, including frozen P0 page families.
 - [runtime/assets](/f:/workspace/scada/huayan/runtime/assets)
   - Runtime-owned SVG and visual assets used by product pages.
+- [runtime/assets/icons/monitoring](/f:/workspace/scada/huayan/runtime/assets/icons/monitoring)
+  - Monitoring-only icons now formally grouped under runtime ownership for video/status/alarm usage instead of mixing with every other icon at one level.
 - [runtime/src](/f:/workspace/scada/huayan/runtime/src)
   - Runtime C++ bootstrap.
 
@@ -87,6 +89,12 @@ This audit covers the active repository layout used by the current Designer/Runt
   - Runtime scene assembly and template selection hub.
 - [resources.qrc](/f:/workspace/scada/huayan/resources.qrc)
   - Central resource packaging for the active QML product path.
+- [designer/CMakeLists.txt](/f:/workspace/scada/huayan/designer/CMakeLists.txt)
+  - Formal Designer app target definition under Qt 6 / CMake.
+- [runtime/CMakeLists.txt](/f:/workspace/scada/huayan/runtime/CMakeLists.txt)
+  - Formal Runtime app target definition under Qt 6 / CMake.
+- [CMakeLists.txt](/f:/workspace/scada/huayan/CMakeLists.txt)
+  - Workspace-level target composition for shared, designer, and runtime.
 
 ### Active large or high-risk QML files
 
@@ -145,3 +153,4 @@ This audit covers the active repository layout used by the current Designer/Runt
 - Validation evidence is well preserved, but [docs/validation](/f:/workspace/scada/huayan/docs/validation) will keep growing unless archival rules are defined.
 - Asset ownership is split between [runtime/assets](/f:/workspace/scada/huayan/runtime/assets), [shared/resources](/f:/workspace/scada/huayan/shared/resources), and top-level [assets](/f:/workspace/scada/huayan/assets), which makes provenance less clear than it should be.
 - The top-level [qml](/f:/workspace/scada/huayan/qml) tree looks like a product root even though it is no longer the primary product entry path.
+- Qt 6 / CMake formal targets exist, but the directory naming still under-expresses that `designer/` and `runtime/` are the real app roots while `qml.exe` paths are only validation shortcuts.

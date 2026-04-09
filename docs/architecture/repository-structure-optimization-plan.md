@@ -48,6 +48,9 @@
   - runtime-owned assets
   - shared-owned resources
   - or explicit demo-only assets
+- Continue grouping runtime-owned assets by ownership domain where the usage is stable.
+  - Landed example:
+    - monitoring-only SVGs moved under [runtime/assets/icons/monitoring](/f:/workspace/scada/huayan/runtime/assets/icons/monitoring)
 
 ### Suggested splits
 
@@ -101,6 +104,7 @@
 - Clarify ownership of top-level [qml](/f:/workspace/scada/huayan/qml)
 - Clarify product-path versus validation-path language across repo docs
 - Keep Shell / Template / Component / Preset boundaries explicit in new code
+- Keep formal runtime monitoring assets under explicit runtime-owned subgroups instead of one flat icon root
 
 ### P1: should handle soon
 

@@ -22,9 +22,9 @@ Item {
         { title: "Utility Corridor", statusText: "Live", footerText: "Cam-06  Pump and fan station", state: "online" }
     ]
     readonly property var monitorItems: [
-        { title: "Line A", value: "Tracked", note: "6 feeds online", tone: root.theme.themeSuccess, iconSource: "../assets/icons/camera-cctv-realistic.svg" },
-        { title: "Alarm Focus", value: "Crusher Bay", note: "dust spike / video verify", tone: root.theme.themeWarning, iconSource: "../assets/icons/warning-triangle.svg" },
-        { title: "Dispatch Link", value: "Standby", note: "gate clear / lane idle", tone: root.theme.themeAccent, iconSource: "../assets/icons/alert-badge.svg" }
+        { title: "Line A", value: "Tracked", note: "6 feeds online", tone: root.theme.themeSuccess, iconSource: "../assets/icons/monitoring/camera-cctv-realistic.svg" },
+        { title: "Alarm Focus", value: "Crusher Bay", note: "dust spike / video verify", tone: root.theme.themeWarning, iconSource: "../assets/icons/monitoring/warning-triangle.svg" },
+        { title: "Dispatch Link", value: "Standby", note: "gate clear / lane idle", tone: root.theme.themeAccent, iconSource: "../assets/icons/monitoring/alert-badge.svg" }
     ]
     readonly property var eventItems: [
         { line: "18:24  CR-02 dust envelope high", tone: root.theme.themeWarning },

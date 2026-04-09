@@ -52,6 +52,8 @@ This repository keeps only documentation that matches the current Designer/Runti
   - `docs/architecture/validation-evidence-policy.md`
 - QML root ownership decision:
   - `docs/architecture/qml-root-ownership-decision.md`
+- Qt 6 / CMake target structure:
+  - `docs/architecture/qt6-cmake-target-structure.md`
 
 ## Design
 

@@ -12,9 +12,9 @@
         <file>runtime/assets/icons/motor-realistic.svg</file>
         <file>runtime/assets/icons/crusher.svg</file>
         <file>runtime/assets/icons/crusher-realistic.svg</file>
-        <file>runtime/assets/icons/status-node.svg</file>
+        <file>runtime/assets/icons/monitoring/status-node.svg</file>
         <file>runtime/assets/icons/camera.svg</file>
-        <file>runtime/assets/icons/camera-cctv-realistic.svg</file>
+        <file>runtime/assets/icons/monitoring/camera-cctv-realistic.svg</file>
         <file>runtime/assets/icons/gauge.svg</file>
         <file>runtime/assets/icons/flow-arrow.svg</file>
         <file>runtime/assets/icons/valve.svg</file>
@@ -25,9 +25,9 @@
         <file>runtime/assets/icons/fan-realistic.svg</file>
         <file>runtime/assets/icons/feeder-realistic.svg</file>
         <file>runtime/assets/icons/chute-realistic.svg</file>
-        <file>runtime/assets/icons/warning-triangle.svg</file>
-        <file>runtime/assets/icons/alert-badge.svg</file>
-        <file>runtime/assets/icons/video-frame.svg</file>
+        <file>runtime/assets/icons/monitoring/warning-triangle.svg</file>
+        <file>runtime/assets/icons/monitoring/alert-badge.svg</file>
+        <file>runtime/assets/icons/monitoring/video-frame.svg</file>
         <file>runtime/assets/icons/trend-line.svg</file>
         <file>runtime/assets/icons/panel-divider.svg</file>
         <file>runtime/components/IndustrialOverviewBottomSummary.qml</file>

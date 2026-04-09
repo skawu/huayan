@@ -445,8 +445,19 @@ ApplicationWindow {
         return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
     }
 
+    function assetRelativePath(fileName) {
+        if (fileName === "camera-cctv-realistic.svg"
+                || fileName === "video-frame.svg"
+                || fileName === "status-node.svg"
+                || fileName === "alert-badge.svg"
+                || fileName === "warning-triangle.svg") {
+            return "../runtime/assets/icons/monitoring/" + fileName
+        }
+        return "../runtime/assets/icons/" + fileName
+    }
+
     function assetUrl(fileName) {
-        return Qt.resolvedUrl("../runtime/assets/icons/" + fileName)
+        return Qt.resolvedUrl(assetRelativePath(fileName))
     }
 
     function kindUsesWidgetFactory(kind) {
