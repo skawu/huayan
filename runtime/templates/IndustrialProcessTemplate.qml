@@ -381,7 +381,7 @@ Item {
                 valueText: "72%"
                 levelRatio: 0.72
                 state: "normal"
-                iconSource: "qrc:/runtime/assets/icons/silo-realistic.svg"
+                iconSource: "../assets/icons/silo-realistic.svg"
                 panelColor: root.theme.themeSurfaceAlt
                 lineColor: root.theme.themeLine
                 textColor: root.theme.themeText
@@ -396,7 +396,7 @@ Item {
                 title: "CV-01"
                 statusText: "1.28 kt/h"
                 state: "normal"
-                iconSource: "qrc:/runtime/assets/icons/belt-conveyor-realistic.svg"
+                iconSource: "../assets/icons/belt-conveyor-realistic.svg"
                 panelColor: "#102437"
                 lineColor: root.theme.themeLine
                 textColor: root.theme.themeText
@@ -411,7 +411,7 @@ Item {
                 title: "Crusher"
                 subtitle: "Primary reduction"
                 state: "normal"
-                iconSource: "qrc:/runtime/assets/icons/crusher-realistic.svg"
+                iconSource: "../assets/icons/crusher-realistic.svg"
                 panelColor: root.theme.themeSurfaceAlt
                 lineColor: root.theme.themeLine
                 textColor: root.theme.themeText
@@ -426,7 +426,7 @@ Item {
                 title: "CV-02"
                 statusText: "4.8 m/s"
                 state: "normal"
-                iconSource: "qrc:/runtime/assets/icons/belt-conveyor-realistic.svg"
+                iconSource: "../assets/icons/belt-conveyor-realistic.svg"
                 panelColor: "#102437"
                 lineColor: root.theme.themeLine
                 textColor: root.theme.themeText
@@ -441,7 +441,7 @@ Item {
                 title: "Feeder"
                 subtitle: "Dispatch gate"
                 state: "stopped"
-                iconSource: "qrc:/runtime/assets/icons/feeder-realistic.svg"
+                iconSource: "../assets/icons/feeder-realistic.svg"
                 panelColor: root.theme.themeSurfaceAlt
                 lineColor: root.theme.themeLine
                 textColor: root.theme.themeText
@@ -464,7 +464,7 @@ Item {
                     anchors.topMargin: 14
                     width: 102
                     height: 74
-                    source: "qrc:/runtime/assets/icons/chute-realistic.svg"
+                    source: "../assets/icons/chute-realistic.svg"
                     fillMode: Image.PreserveAspectFit
                     smooth: true
                 }
@@ -649,7 +649,7 @@ Item {
                 valueText: "64%"
                 levelRatio: 0.64
                 state: "normal"
-                iconSource: "qrc:/runtime/assets/icons/silo-realistic.svg"
+                iconSource: "../assets/icons/silo-realistic.svg"
                 panelColor: root.theme.themeSurfaceAlt
                 lineColor: root.theme.themeLine
                 textColor: root.theme.themeText
@@ -832,7 +832,7 @@ Item {
                 valueText: "48%"
                 levelRatio: 0.48
                 state: "stopped"
-                iconSource: "qrc:/runtime/assets/icons/silo-realistic.svg"
+                iconSource: "../assets/icons/silo-realistic.svg"
                 panelColor: root.theme.themeSurfaceAlt
                 lineColor: root.theme.themeLine
                 textColor: root.theme.themeText

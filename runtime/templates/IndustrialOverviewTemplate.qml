@@ -139,7 +139,7 @@ Item {
                             Image {
                                 width: 30
                                 height: 30
-                                source: overviewAreaCard.index === 1 ? "qrc:/runtime/assets/icons/camera.svg" : "qrc:/runtime/assets/icons/gauge.svg"
+                                source: overviewAreaCard.index === 1 ? "../assets/icons/camera.svg" : "../assets/icons/gauge.svg"
                                 fillMode: Image.PreserveAspectFit
                                 opacity: 0.88
                             }

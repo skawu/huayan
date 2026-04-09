@@ -7,7 +7,7 @@ Item {
 
     property point fromPoint: Qt.point(0, 0)
     property point toPoint: Qt.point(100, 0)
-    property url arrowSource: "qrc:/runtime/assets/icons/flow-arrow.svg"
+    property url arrowSource: "../assets/icons/flow-arrow.svg"
     property color lineColor: "#2dc6ff"
     property real thickness: 6
 

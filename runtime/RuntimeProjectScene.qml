@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "components" as RuntimeComponents
 import "templates" as Templates
 
 Item {
@@ -59,6 +60,7 @@ Item {
     readonly property real stageScale: fitScale * userZoom
     readonly property real viewportX: (sceneRoot.width - viewport.width) / 2 + panX
     readonly property real viewportY: (sceneRoot.height - viewport.height) / 2 + panY
+    readonly property Component currentValidationTemplate: sceneRoot.validationTemplateComponent(sceneRoot.currentPage)
 
     property var runtimeWidgets: []
     property var bindingTargetsByTag: ({})
@@ -497,59 +499,16 @@ Item {
         clip: true
         visible: sceneRoot.hasCurrentPage
 
-        Item {
-            id: stage
-            width: sceneRoot.designWidth
-            height: sceneRoot.designHeight
-            scale: sceneRoot.stageScale
-            transformOrigin: Item.TopLeft
-
-            Rectangle {
-                anchors.fill: parent
-                color: sceneRoot.pageColor
-            }
-
-            Repeater {
-                model: 16
-
-                Rectangle {
-                    required property int index
-                    x: index * (stage.width / 16)
-                    y: 0
-                    width: 1
-                    height: stage.height
-                    color: sceneRoot.themeSoftLine
-                    opacity: 0.28
-                }
-            }
-
-            Repeater {
-                model: 8
-
-                Rectangle {
-                    required property int index
-                    x: 0
-                    y: index * (stage.height / 8)
-                    width: stage.width
-                    height: 1
-                    color: sceneRoot.themeSoftLine
-                    opacity: 0.24
-                }
-            }
-
-            Loader {
-                id: validationTemplateLoader
-                anchors.fill: parent
-                active: sceneRoot.showingValidationLayout
-                visible: sceneRoot.showingValidationLayout
-                sourceComponent: active ? sceneRoot.validationTemplateComponent(sceneRoot.currentPage) : null
-
-                onLoaded: {
-                    if (item) {
-                        item.theme = sceneRoot
-                    }
-                }
-            }
+        RuntimeComponents.RuntimeValidationStage {
+            anchors.fill: parent
+            pageColor: sceneRoot.pageColor
+            themeSoftLine: sceneRoot.themeSoftLine
+            designWidth: sceneRoot.designWidth
+            designHeight: sceneRoot.designHeight
+            stageScale: sceneRoot.stageScale
+            showingValidationLayout: sceneRoot.showingValidationLayout
+            validationTemplate: sceneRoot.currentValidationTemplate
+            themeObject: sceneRoot
         }
     }
 

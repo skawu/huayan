@@ -1,150 +1,124 @@
-# Repository Structure Optimization Plan
+# 仓库结构优化规划
 
-## What Is Already Reasonable
+## 当前合理的部分
 
-- The formal product split between [designer](/f:/workspace/scada/huayan/designer) and [runtime](/f:/workspace/scada/huayan/runtime) is directionally correct.
-- Runtime page code is already separated into:
-  - [runtime/templates](/f:/workspace/scada/huayan/runtime/templates)
-  - [runtime/components](/f:/workspace/scada/huayan/runtime/components)
-  - [runtime/assets](/f:/workspace/scada/huayan/runtime/assets)
-- Documentation is already grouped by architecture, design, product, schema, and validation.
-- Formal shell naming is now aligned:
-  - [src/DesignerShell.qml](/f:/workspace/scada/huayan/src/DesignerShell.qml)
-  - [runtime/RuntimeShell.qml](/f:/workspace/scada/huayan/runtime/RuntimeShell.qml)
+- `designer/` 与 `runtime/` 已经形成正式产品目标的基本分离
+- Runtime 已具备 `templates / components / assets` 的基本结构
+- 文档已按 architecture / design / product / validation 分层
+- 正式入口与 `qml.exe` smoke-test 路径已经文档化区分
 
-## What Is Not Reasonable Yet
+## 当前不合理的部分
 
-- The repo still exposes more than one apparent QML app root.
-- Some shell/template files are still too large and mix layout, orchestration, and helper UI.
-- Validation paths and product paths are documented now, but the directory tree still visually suggests both are equally primary.
-- Top-level [assets](/f:/workspace/scada/huayan/assets) and [qml](/f:/workspace/scada/huayan/qml) have ambiguous ownership relative to the active product path.
-- [docs/validation](/f:/workspace/scada/huayan/docs/validation) has no structural archive boundary yet.
+- `src/` 仍然承担过多 Designer 活跃 QML 责任
+- `RuntimeProjectScene.qml`、`DesignerShell.qml` 仍偏大
+- 顶层 `qml/` 和顶层 `assets/` 仍然归属不清
+- `resources.qrc` 仍偏总装式，而不是更清晰的模块式组织
 
-## Recommended Target Structure
+## 推荐目标层级
 
 - `designer/`
-  - C++ product entry and Designer-specific controller code
-  - future Designer-owned QML root and helper location under `designer/qml/`
+  - `src/`
+    - Designer C++ 启动
+  - `qml/`
+    - Designer 正式 QML 根与 helper
 - `runtime/`
-  - C++ product entry, runtime shell, page templates, runtime components, runtime assets
+  - `src/`
+    - Runtime C++ 启动
+  - `components/`
+    - Runtime 页面构成块
+  - `templates/`
+    - Runtime 页面模板
+  - `assets/`
+    - Runtime 正式资源
 - `shared/`
-  - truly shared QML, services, and theme primitives
-- `src/`
-  - temporary active Designer QML root while helper QML migrates toward `designer/qml/`
-- `docs/architecture/`
-  - entry-path, structure, naming, split plans
-- `docs/design/`
-  - visual baseline and semantic rules
-- `docs/product/`
-  - P0 execution, gap, freeze, and readiness docs
-- `docs/validation/active/` and `docs/validation/archive/`
-  - future recommended split for active versus historical evidence
+  - 真正共享的 QML / C++ / 资源
 
-## Recommended File Actions
+## 建议迁移项
 
-### Suggested migrations
-
-- Review whether top-level [qml](/f:/workspace/scada/huayan/qml) should be retired, archived, or clearly relabeled as legacy/demo-only.
-- Review whether top-level [assets](/f:/workspace/scada/huayan/assets) should move into either:
-  - runtime-owned assets
-  - shared-owned resources
-  - or explicit demo-only assets
-- Continue grouping runtime-owned assets by ownership domain where the usage is stable.
-  - Landed example:
-    - monitoring-only SVGs moved under [runtime/assets/icons/monitoring](/f:/workspace/scada/huayan/runtime/assets/icons/monitoring)
-- Continue moving Designer-owned helper QML out of the generic `src/components/` bucket.
-  - Landed example:
-    - [designer/qml/components/DesignerInfoCard.qml](/f:/workspace/scada/huayan/designer/qml/components/DesignerInfoCard.qml)
-    - [designer/qml/components/DesignerPresetStatusCards.qml](/f:/workspace/scada/huayan/designer/qml/components/DesignerPresetStatusCards.qml)
-
-### Suggested splits
-
-- [src/DesignerShell.qml](/f:/workspace/scada/huayan/src/DesignerShell.qml)
-  - continue extracting repeatable inspector/help/panel blocks
-- [runtime/RuntimeProjectScene.qml](/f:/workspace/scada/huayan/runtime/RuntimeProjectScene.qml)
-  - separate template selection and scene bootstrap helpers where safe
-- [runtime/templates/IndustrialProcessTemplate.qml](/f:/workspace/scada/huayan/runtime/templates/IndustrialProcessTemplate.qml)
-  - extract section-level support structures, not micro-geometry
-- [runtime/RuntimeShell.qml](/f:/workspace/scada/huayan/runtime/RuntimeShell.qml)
-  - keep shell orchestration, move repeated helper UI when stable
-
-### Suggested renames
-
-- No new large-scale renaming should happen before split and ownership clarity improve.
-- Future renames should prefer ownership clarity:
-  - Shell
-  - Template
-  - Component
-  - Preset
-  - Asset
-
-## Recommended Directory Actions
-
-### Keep
-
-- `designer/`
-- `runtime/`
-- `shared/`
-- `src/`
-- `docs/architecture/`
-- `docs/design/`
-- `docs/product/`
-
-### Merge or tighten
-
-- tighten ownership between `runtime/assets/`, `shared/resources/`, and top-level `assets/`
-- tighten ownership between active product QML and top-level `qml/`
-
-### Future archive or retirement candidates
-
-- `qml/` if confirmed legacy/demo-only
-- unowned or duplicated top-level assets after classification
-- old validation materials if active/archive separation is introduced
-
-## Priority
-
-### P0: must handle first
-
-- Continue splitting [src/DesignerShell.qml](/f:/workspace/scada/huayan/src/DesignerShell.qml)
-- Clarify ownership of top-level [qml](/f:/workspace/scada/huayan/qml)
-- Clarify product-path versus validation-path language across repo docs
-- Keep Shell / Template / Component / Preset boundaries explicit in new code
-- Keep formal runtime monitoring assets under explicit runtime-owned subgroups instead of one flat icon root
-- Continue moving Designer-owned helper QML from `src/components/` to `designer/qml/components/`
-
-## 已完成的真实迁移动作
+### 已落地
 
 - `DesignerInfoCard.qml`
   - 已从 `src/components/` 迁到 `designer/qml/components/`
 - `DesignerPresetStatusCards.qml`
-  - 本轮新建在 `designer/qml/components/`
+  - 已在 `designer/qml/components/` 落地
   - 承接 `DesignerShell.qml` 中的预设状态说明卡片区
+- `RuntimeValidationStage.qml`
+  - 已在 `runtime/components/` 落地
+  - 承接 `RuntimeProjectScene.qml` 中的验证态舞台块
 
-## 下一步建议
+### 下一步建议迁移
 
-- 继续优先从 `DesignerShell.qml` 抽离资源浏览区、模板入口区或预设参数区。
-- 当 `designer/qml/components/` 形成稳定 helper 集后，再评估 `src/` 向 `designer/qml/` 的正式根迁移节奏。
-- `RuntimeProjectScene.qml` 暂保持现状，待 Designer 侧迁移再推进下一处小拆分。
+- 从 `DesignerShell.qml` 继续抽离：
+  - 模板入口区
+  - 资源浏览区
+  - 预设参数区
+- 从 `RuntimeProjectScene.qml` 继续抽离：
+  - 模板分发/页面选择 helper
+  - overlay / 辅助面板区
 
-### P1: should handle soon
+## 建议拆分项
 
-- Split [runtime/RuntimeProjectScene.qml](/f:/workspace/scada/huayan/runtime/RuntimeProjectScene.qml)
-- Split the largest remaining frozen page templates at section level
-- Introduce active/archive policy for [docs/validation](/f:/workspace/scada/huayan/docs/validation)
-- Clarify asset ownership between `runtime/assets`, `shared/resources`, and top-level `assets`
+- [src/DesignerShell.qml](/f:/workspace/scada/huayan/src/DesignerShell.qml)
+  - 继续抽离重复面板与参数区
+- [runtime/RuntimeProjectScene.qml](/f:/workspace/scada/huayan/runtime/RuntimeProjectScene.qml)
+  - 继续抽离模板分发和验证态辅助逻辑
+- [runtime/RuntimeShell.qml](/f:/workspace/scada/huayan/runtime/RuntimeShell.qml)
+  - 后续再处理重复 helper UI
 
-### P2: later cleanup
+## 建议重命名或退役项
 
-- Reclassify or archive legacy demo/example trees
-- Reduce remaining duplicate or weakly-owned documentation
-- Revisit directory naming for deeper consistency after the major active files are smaller
+- 顶层 `qml/`
+  - 建议后续明确标记为 `legacy/demo` 或逐步退役
+- 顶层 `assets/`
+  - 建议后续按 runtime/shared/demo 重新归属
 
-## First Ongoing Governance Rule
+## 目录动作建议
 
-Each normal feature or page round should land one small governance action alongside product work.
+### 保留
 
-Examples:
+- `designer/`
+- `runtime/`
+- `shared/`
+- `docs/`
 
-- extract one repeated helper block from an oversized shell
-- update one architecture doc to reflect the real entry path
-- move one obviously misplaced validation or asset file into a clearer home
+### 收口
+
+- `src/`
+  - 继续作为临时 Designer QML 根，但要持续减负
+- `docs/validation/`
+  - 继续推进 active / archive 归档
+
+### 后续处理
+
+- `qml/`
+- 顶层 `assets/`
+- 归属不清的 demo/example 目录
+
+## 优先级
+
+### P0
+
+- 继续拆 `DesignerShell.qml`
+- 继续拆 `RuntimeProjectScene.qml`
+- 继续统一正式入口与 smoke-test 入口表述
+- 继续把 Designer helper 迁到 `designer/qml/components/`
+
+### P1
+
+- 推进 `src/` 向 `designer/qml/` 的正式根迁移
+- 推进 Runtime 更清晰的模块化收口
+- 推进资源正式归属收口
+
+### P2
+
+- 处理顶层 `qml/`
+- 处理顶层 `assets/`
+- 进一步减少历史遗留路径
+
+## 本轮新增规划结论
+
+- 中文主文档规则已开始真正落地到活跃架构文档
+- Runtime 侧拆分已从文档规划进入真实落地阶段
+- 下一轮工程化收口应优先继续拆：
+  - `DesignerShell.qml` 的资源浏览或模板入口块
+  - `RuntimeProjectScene.qml` 的模板分发 helper

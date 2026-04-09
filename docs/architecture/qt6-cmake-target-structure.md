@@ -1,166 +1,133 @@
-# Qt 6 / CMake Target Structure
+# Qt 6 / CMake 目标工程结构
 
-## Why This Exists
+## 文档目的
 
-The repo already runs on Qt 6 and CMake, but its active tree still looks like a QML-first prototype repo instead of a product-oriented Qt application workspace.
+本文档说明项目当前工程结构与 Qt 6 / CMake / QML module 规范的差距，以及目标目录结构与迁移优先级。
 
-This document defines the target structure to move the project toward:
+## 当前主要问题
 
-- formal Qt 6 application targets
-- clearer QML ownership
-- clearer product-path versus validation-path boundaries
-- future `qt_add_qml_module` adoption without a disruptive rewrite
+- 当前仓库同时暴露了多个看起来像 QML 根目录的路径：
+  - `src/`
+  - `runtime/`
+  - `qml/`
+- `resources.qrc` 仍偏向总装式收录，模块边界不够清楚。
+- 大型 QML 文件仍然同时承担：
+  - Shell 职责
+  - 组装职责
+  - 验证便利职责
+- `qml.exe` 验证路径虽然已经文档化，但目录结构本身仍容易让人误解成正式产品路径。
 
-## Current Structural Problems
+## 当前与目标工程形态的偏差
 
-- The formal Designer and Runtime app targets exist, but the tree still exposes multiple QML roots:
-  - active product roots in `src/` and `runtime/`
-  - legacy or plugin-oriented tree in `qml/`
-- `resources.qrc` is still a central catch-all package instead of module-scoped packaging.
-- Large QML shells still carry more than one responsibility:
-  - product shell behavior
-  - validation convenience
-  - starter or assembly helper UI
-- Top-level `assets/` and `qml/` still look first-class even though they are not the formal product launch path.
-- Active runtime assets are grouped by file type more than by ownership domain.
+### 已经具备的部分
 
-## Where The Repo Diverges From A Qt 6 / CMake Product Shape
+- 顶层 [CMakeLists.txt](/f:/workspace/scada/huayan/CMakeLists.txt) 已经管理整个工作区。
+- [designer/CMakeLists.txt](/f:/workspace/scada/huayan/designer/CMakeLists.txt) 和 [runtime/CMakeLists.txt](/f:/workspace/scada/huayan/runtime/CMakeLists.txt) 已明确区分两个正式产品目标。
+- Runtime 已经具备较清楚的 `templates / components / assets` 结构。
 
-### Formal Qt target shape that already exists
+### 仍然偏离的部分
 
-- top-level `CMakeLists.txt` owns the workspace build
-- `designer/CMakeLists.txt` builds `SCADADesigner`
-- `runtime/CMakeLists.txt` builds `SCADARuntime`
+- `src/` 作为 Designer 活跃 QML 根，名称过于泛化。
+- `runtime/` 同时承担运行时入口、QML 根、模板和组件，密度偏高。
+- 顶层 `qml/` 仍保留“看起来像正式根”的误导性。
+- 顶层 `assets/` 与 `runtime/assets/`、`shared/resources/` 的归属边界仍不够清楚。
 
-### Main deviations
-
-- QML is not yet organized around product-owned module roots.
-- `src/` is effectively the Designer QML root, but the name `src/` is too generic for long-term module scaling.
-- `runtime/` contains both runtime app bootstrapping and runtime QML tree, which is acceptable now but still dense.
-- `qml/plugins/*` looks like a future module system, but it is not the primary active product path.
-- validation still often runs by directly loading QML files instead of the compiled app targets.
-
-## Recommended Target Directory Tree
+## 目标目录树建议
 
 - `designer/`
   - `src/`
-    - Designer C++ bootstrap and controllers
+    - Designer C++ 启动与控制器
   - `qml/`
-    - future formal Designer QML root and Designer-only module tree
+    - Designer 自有 QML 根与辅助组件
 - `runtime/`
   - `src/`
-    - Runtime C++ bootstrap
+    - Runtime C++ 启动
   - `qml/`
-    - future formal Runtime QML root, templates, components, presets
+    - 未来 Runtime 正式 QML 根
+  - `components/`
+    - Runtime 页面构成块
+  - `templates/`
+    - Runtime 页面模板
   - `assets/`
-    - runtime-owned assets only
+    - Runtime 正式资源
 - `shared/`
-  - shared C++ helpers, theme primitives, shared QML or future shared QML modules
+  - 真正共享的 QML / C++ / 资源
 - `docs/`
-  - architecture, design, product, validation evidence
-- `tools/`
-  - development-only support tools
-- `tests/`
-  - automated verification
+  - 架构、设计、产品、验证
 
-## Final Responsibility By Area
+## 各区域最终职责
 
-### `app`
+### `designer/`
 
-No top-level `app/` directory should be introduced right now.
+- Designer 正式产品路径
+- Designer C++ 与 Designer 自有 QML 的最终归属方向
 
-Instead:
+### `runtime/`
 
-- `designer/` is the formal Designer app target root
-- `runtime/` is the formal Runtime app target root
+- Runtime 正式产品路径
+- Runtime 页面、组件、资源的最终归属方向
 
-### `src`
+### `src/`
 
-Current `src/` should be treated as:
+- 当前仍是 Designer 临时活跃 QML 根
+- 不应继续增长为泛用 QML 桶目录
 
-- active Designer QML root
-- temporary until a clearer `designer/qml/` migration happens
+### `qml/`
 
-It should not keep growing as a generic project-wide QML bucket.
+- 当前不应再视为正式产品根
+- 后续应在 `legacy / demo / archive` 中明确归类
 
-First landed step:
+### `assets/`
 
-- Designer-owned helper QML has started moving into `designer/qml/components/`
-- landed example:
-  - [designer/qml/components/DesignerInfoCard.qml](/f:/workspace/scada/huayan/designer/qml/components/DesignerInfoCard.qml)
-  - [designer/qml/components/DesignerPresetStatusCards.qml](/f:/workspace/scada/huayan/designer/qml/components/DesignerPresetStatusCards.qml)
+- 当前顶层 `assets/` 归属不清
+- 后续应明确退役、迁移到 `runtime/assets/`，或迁到 `shared/resources/`
 
-### `qml`
+### `docs/`
 
-Current top-level `qml/` should not be treated as the formal app root.
+- `docs/architecture/`：工程结构、入口、命名、拆分计划
+- `docs/design/`：视觉基线与语义规则
+- `docs/product/`：P0 页面推进文档
+- `docs/validation/`：验证材料
 
-Its future should be one of:
+## 正式产品路径与验证路径
 
-- legacy/plugin-owned
-- demo-only
-- archived after formal module migration
-
-### `assets`
-
-- `runtime/assets/` = active runtime-owned product assets
-- top-level `assets/` = ambiguous, should be reclassified or retired later
-
-### `docs`
-
-- `docs/architecture/` = structure and entry rules
-- `docs/design/` = visual/product rules
-- `docs/product/` = page execution and freeze docs
-- `docs/validation/` = evidence only
-
-## Formal Product Paths Vs Development Validation Paths
-
-### Formal product paths
+### 正式产品路径
 
 - `designer/src/designer_entry.cpp -> qrc:/src/DesignerShell.qml`
 - `runtime/src/main.cpp -> qrc:/runtime/RuntimeShell.qml`
 
-These are the only formal application launch paths right now.
-
-### Development validation paths
+### 开发验证路径
 
 - `qml.exe src/DesignerShell.qml`
 - `qml.exe runtime/RuntimeShell.qml`
 
-These are smoke-test paths only.
-
-They are not the product launch architecture and should never be described as equivalent to the formal app targets.
-
-## Migration Priority
-
-### P0
-
-- keep formal entry-path language consistent everywhere
-- keep active assets under clear runtime ownership
-- keep splitting oversized shells and templates by responsibility
-- stop treating top-level `qml/` as a peer of the formal app roots
-
-### P1
-
-- move active Designer QML root from `src/` toward `designer/qml/`
-- introduce module-scoped QML packaging instead of one shared catch-all qrc
-- split the heaviest active shells and scene glue further
-- continue migrating Designer-owned helper QML from `src/components/` into `designer/qml/components/`
+`qml.exe` 路径仅用于 smoke-test，不代表正式产品架构。
 
 ## 当前已落地
 
-- 正式产品入口与 `qml.exe` smoke-test 路径已经区分清楚。
-- `DesignerInfoCard.qml` 已迁到 `designer/qml/components/`。
-- 本轮继续把 `DesignerShell.qml` 中的“预设状态说明卡片区”拆到：
+- Designer 活跃小块已开始迁到 `designer/qml/components/`
+  - [designer/qml/components/DesignerInfoCard.qml](/f:/workspace/scada/huayan/designer/qml/components/DesignerInfoCard.qml)
   - [designer/qml/components/DesignerPresetStatusCards.qml](/f:/workspace/scada/huayan/designer/qml/components/DesignerPresetStatusCards.qml)
+- Runtime 活跃场景小块已开始从 `RuntimeProjectScene.qml` 迁出：
+  - [runtime/components/RuntimeValidationStage.qml](/f:/workspace/scada/huayan/runtime/components/RuntimeValidationStage.qml)
 
-## 下一步迁移重点
+## 迁移优先级
 
-- 继续从 [src/DesignerShell.qml](/f:/workspace/scada/huayan/src/DesignerShell.qml) 抽离模板入口区、资源浏览区或预设参数区。
-- 继续把 Designer 侧活跃 helper QML 从 `src/` 周边迁到 `designer/qml/`。
-- 在保持当前正式入口稳定的前提下，逐步为未来 `designer/qml/` 正式根迁移做准备。
+### P0
+
+- 统一正式入口与验证入口的口径
+- 继续拆分 `DesignerShell.qml`
+- 继续拆分 `RuntimeProjectScene.qml`
+- 不再让顶层 `qml/` 被误认为正式产品根
+
+### P1
+
+- 推进 `src/` 向 `designer/qml/` 的正式归属迁移
+- 推进 Runtime 更明确的模块化打包
+- 继续收口资源归属
 
 ### P2
 
-- retire or archive top-level legacy `qml/`
-- reclassify top-level `assets/`
-- adopt a more formal shared-QML-module layout if product modules stabilize
+- 处理顶层 `assets/`
+- 处理 legacy/demo 目录
+- 进一步评估 `qt_add_qml_module` 的正式落地路径

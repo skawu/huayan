@@ -40,6 +40,7 @@
         <file>runtime/components/IndustrialVideoP0WallSection.qml</file>
         <file>runtime/components/IndustrialVideoP0OperationsRail.qml</file>
         <file>runtime/components/IndustrialVideoP0JointBand.qml</file>
+        <file>runtime/components/RuntimeValidationStage.qml</file>
         <file>runtime/components/IndustrialPageHeader.qml</file>
         <file>runtime/components/IndustrialMetricCard.qml</file>
         <file>runtime/components/IndustrialRegionPanel.qml</file>
