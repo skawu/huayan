@@ -15,10 +15,10 @@ Item {
     ]
 
     readonly property var metricCards: [
-        { x: 34, y: 132, w: 244, h: 116, title: "Throughput", value: "12.8", unit: "kt / h", tone: root.theme.themeAccent },
-        { x: 294, y: 132, w: 244, h: 116, title: "Line Load", value: "84", unit: "%", tone: root.theme.themeSuccess },
-        { x: 554, y: 132, w: 244, h: 116, title: "Storage", value: "72", unit: "%", tone: root.theme.themeWarning },
-        { x: 814, y: 132, w: 244, h: 116, title: "Dispatch", value: "04", unit: "routes", tone: root.theme.themeAccent }
+        { x: 34, y: 132, w: 250, h: 116, title: "Throughput", value: "12.8", unit: "kt / h", tone: root.theme.themeAccent },
+        { x: 300, y: 132, w: 250, h: 116, title: "Line Load", value: "84", unit: "%", tone: root.theme.themeSuccess },
+        { x: 566, y: 132, w: 250, h: 116, title: "Storage", value: "72", unit: "%", tone: root.theme.themeWarning },
+        { x: 832, y: 132, w: 250, h: 116, title: "Dispatch", value: "04", unit: "routes", tone: root.theme.themeAccent }
     ]
 
     readonly property var sideStatusItems: [
@@ -58,6 +58,7 @@ Item {
         width: 2132
         height: 86
         theme: root.theme
+        sectionTag: "P0 OVERVIEW"
         title: "P0 CENTRAL CONTROL OVERVIEW"
         subtitle: "Plant-wide dispatch posture / conveying summary / storage readiness / safety and alarm overview"
         statusItems: root.headerStatuses
@@ -66,32 +67,32 @@ Item {
     IndustrialComponents.IndustrialOverviewKpiBand {
         x: 34
         y: 132
-        width: 1024
-        height: 116
+        width: 1062
+        height: 156
         theme: root.theme
         cards: root.metricCards
     }
 
     IndustrialComponents.IndustrialOverviewMainRegion {
         x: 34
-        y: 272
-        width: 1510
-        height: 542
+        y: 308
+        width: 1534
+        height: 560
         theme: root.theme
         overviewCards: [
-            { x: 76, y: 274, w: 258, h: 92, title: "Route A", value: "Dispatch online", tone: root.theme.themeAccent },
-            { x: 360, y: 274, w: 258, h: 92, title: "Route B", value: "Storage ready", tone: root.theme.themeSuccess },
-            { x: 644, y: 274, w: 258, h: 92, title: "Loading Posture", value: "2 bays armed", tone: root.theme.themeWarning },
-            { x: 1032, y: 274, w: 210, h: 92, title: "Utility Rail", value: "Power 98%", tone: root.theme.themeAccent },
-            { x: 1260, y: 274, w: 210, h: 92, title: "Alarm Focus", value: "Storage / Utility", tone: root.theme.themeWarning }
+            { x: 82, y: 392, w: 266, h: 96, title: "Route A", value: "Dispatch online", note: "Outbound bay 01 ready for loading", tone: root.theme.themeAccent },
+            { x: 372, y: 392, w: 266, h: 96, title: "Route B", value: "Storage ready", note: "Reclaim route aligned to storage bin", tone: root.theme.themeSuccess },
+            { x: 662, y: 392, w: 266, h: 96, title: "Loading Posture", value: "2 bays armed", note: "Truck and rail dispatch windows open", tone: root.theme.themeWarning },
+            { x: 1060, y: 392, w: 210, h: 96, title: "Utility Rail", value: "Power 98%", note: "Auxiliary power stable", tone: root.theme.themeAccent },
+            { x: 1288, y: 392, w: 210, h: 96, title: "Alarm Focus", value: "Storage / Utility", note: "Two areas require operator attention", tone: root.theme.themeWarning }
         ]
     }
 
     IndustrialComponents.IndustrialOverviewSummaryRail {
-        x: 1570
+        x: 1592
         y: 132
-        width: 594
-        height: 682
+        width: 572
+        height: 736
         theme: root.theme
         sideStatusItems: root.sideStatusItems
         alarmRows: root.alarmRows
@@ -99,9 +100,9 @@ Item {
 
     IndustrialComponents.IndustrialOverviewBottomSummary {
         x: 34
-        y: 842
+        y: 894
         width: 2130
-        height: 198
+        height: 146
         theme: root.theme
         summaryItems: root.bottomSummaryItems
     }

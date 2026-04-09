@@ -21,7 +21,7 @@ IndustrialComponents.IndustrialRegionPanel {
         x: 0
         y: 0
         width: parent.width
-        height: 430
+        height: 456
         radius: 18
         color: root.theme.themeSurfaceAlt
         border.width: 1
@@ -52,12 +52,24 @@ IndustrialComponents.IndustrialRegionPanel {
     Rectangle {
         x: 28
         y: 80
-        width: 964
-        height: 316
+        width: 1036
+        height: 330
         radius: 18
         color: "#0a1823"
         border.width: 1
         border.color: root.theme.themeLine
+    }
+
+    Rectangle {
+        x: 44
+        y: 94
+        width: 1004
+        height: 302
+        radius: 14
+        color: "#081520"
+        border.width: 1
+        border.color: root.theme.themeSoftLine
+        opacity: 0.95
     }
 
     Repeater {
@@ -65,10 +77,10 @@ IndustrialComponents.IndustrialRegionPanel {
 
         delegate: Rectangle {
             required property int index
-            x: 70 + index * 220
-            y: 112
+            x: 92 + index * 228
+            y: 118
             width: 1
-            height: 252
+            height: 264
             color: root.theme.themeSoftLine
             opacity: 0.38
         }
@@ -104,10 +116,10 @@ IndustrialComponents.IndustrialRegionPanel {
     }
 
     IndustrialComponents.IndustrialConveyorSegment {
-        x: 88
-        y: 162
-        width: 272
-        height: 78
+        x: 92
+        y: 170
+        width: 308
+        height: 84
         title: "Yard Mainline"
         statusText: "Running"
         state: "normal"
@@ -118,10 +130,10 @@ IndustrialComponents.IndustrialRegionPanel {
     }
 
     IndustrialComponents.IndustrialEquipmentBlock {
-        x: 388
-        y: 142
-        width: 186
-        height: 122
+        x: 420
+        y: 148
+        width: 196
+        height: 132
         title: "Crusher Hub"
         subtitle: "Auto dispatch"
         state: "normal"
@@ -132,15 +144,15 @@ IndustrialComponents.IndustrialRegionPanel {
     }
 
     Item {
-        x: 602
+        x: 652
         y: 164
-        width: 182
-        height: 92
+        width: 206
+        height: 106
 
         Rectangle {
             x: 0
             y: 6
-            width: 132
+            width: 154
             height: 24
             radius: 8
             color: "#0f2331"
@@ -158,18 +170,18 @@ IndustrialComponents.IndustrialRegionPanel {
 
         IndustrialComponents.IndustrialFlowConnector {
             anchors.fill: parent
-            fromPoint: Qt.point(10, 58)
-            toPoint: Qt.point(170, 58)
+            fromPoint: Qt.point(12, 66)
+            toPoint: Qt.point(194, 66)
             lineColor: root.theme.themeAccent
             thickness: 7
         }
     }
 
     IndustrialComponents.IndustrialSiloUnit {
-        x: 786
-        y: 124
-        width: 176
-        height: 206
+        x: 884
+        y: 118
+        width: 186
+        height: 214
         title: "Storage Bin A"
         valueText: "72%"
         levelRatio: 0.72
@@ -181,10 +193,10 @@ IndustrialComponents.IndustrialRegionPanel {
     }
 
     IndustrialComponents.IndustrialStatusCard {
-        x: 1034
-        y: 138
-        width: 210
-        height: 98
+        x: 1088
+        y: 136
+        width: 184
+        height: 102
         title: "Substation"
         value: "Healthy"
         toneColor: root.theme.themeSuccess
@@ -195,10 +207,10 @@ IndustrialComponents.IndustrialRegionPanel {
     }
 
     IndustrialComponents.IndustrialStatusCard {
-        x: 1262
-        y: 138
-        width: 210
-        height: 98
+        x: 1288
+        y: 136
+        width: 184
+        height: 102
         title: "Safety Chain"
         value: "2 Inspections"
         toneColor: root.theme.themeWarning
@@ -251,6 +263,13 @@ IndustrialComponents.IndustrialRegionPanel {
                     color: root.theme.themeText
                     font.pixelSize: 18
                     font.bold: true
+                }
+
+                Text {
+                    text: overviewCard.modelData.note || ""
+                    color: root.theme.themeMuted
+                    font.pixelSize: 10
+                    wrapMode: Text.WordWrap
                 }
             }
         }

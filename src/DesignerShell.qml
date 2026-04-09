@@ -789,11 +789,11 @@ ApplicationWindow {
 
         if (templateKey === "overview-p0") {
             return [
-                createDesignerNodeData("IndustrialOverviewHeaderSection", "P0 Overview Header", fill, 48, 32, 980, 96, { templateRole: "header", templateVariant: "overview-p0" }),
-                createDesignerNodeData("IndustrialOverviewKpiBand", "Overview KPI Band", "#2ec5ff", 64, 150, 928, 118, { templateRole: "metric", templateVariant: "overview-p0" }),
-                createDesignerNodeData("IndustrialOverviewMainRegion", "P0 Overview Main Region", "#2f93ff", 64, 300, 1310, 520, { templateRole: "layout", templateVariant: "overview-p0" }),
-                createDesignerNodeData("IndustrialOverviewSummaryRail", "Overview Summary Rail", "#46d0c7", 1408, 300, 326, 520, { templateRole: "monitoring", templateVariant: "overview-p0" }),
-                createDesignerNodeData("IndustrialOverviewBottomSummary", "Overview Summary Strip", "#27c89f", 64, 852, 1670, 110, { templateRole: "summary", templateVariant: "overview-p0" })
+                createDesignerNodeData("IndustrialOverviewHeaderSection", "P0 Overview Header", fill, 48, 32, 1160, 96, { templateRole: "header", templateVariant: "overview-p0" }),
+                createDesignerNodeData("IndustrialOverviewKpiBand", "Overview KPI Band", "#2ec5ff", 64, 150, 1020, 132, { templateRole: "metric", templateVariant: "overview-p0" }),
+                createDesignerNodeData("IndustrialOverviewMainRegion", "P0 Overview Main Region", "#2f93ff", 64, 314, 1360, 548, { templateRole: "layout", templateVariant: "overview-p0" }),
+                createDesignerNodeData("IndustrialOverviewSummaryRail", "Overview Summary Rail", "#46d0c7", 1456, 314, 304, 548, { templateRole: "monitoring", templateVariant: "overview-p0" }),
+                createDesignerNodeData("IndustrialOverviewBottomSummary", "Overview Summary Strip", "#27c89f", 64, 886, 1696, 126, { templateRole: "summary", templateVariant: "overview-p0" })
             ]
         }
 
@@ -2471,16 +2471,16 @@ ApplicationWindow {
                                                 anchors.margins: 8
                                                 spacing: 3
 
-                                                Text {
-                                                    text: "Assembly Order"
-                                                    color: ink
-                                                    font.pixelSize: 10
+                                                    Text {
+                                                        text: "Assembly Order"
+                                                        color: ink
+                                                        font.pixelSize: 10
                                                     font.bold: true
                                                     font.family: headingFont
                                                 }
 
-                                                Text {
-                                                    text: "1 Header  2 KPI Band  3 Area Matrix  4 Dispatch Rail  5 Summary Strip"
+                                                  Text {
+                                                    text: "1 Overview Header  2 KPI Band  3 Main Region  4 Summary Rail  5 Bottom Summary"
                                                     color: mutedInk
                                                     font.pixelSize: 9
                                                     wrapMode: Text.WordWrap
@@ -2617,7 +2617,7 @@ ApplicationWindow {
                                                 anchors.margins: 8
                                                 spacing: 3
 
-                                                Text {
+                                                  Text {
                                                     text: "Assembly Result"
                                                     color: ink
                                                     font.pixelSize: 10
@@ -2625,8 +2625,8 @@ ApplicationWindow {
                                                     font.family: headingFont
                                                 }
 
-                                                Text {
-                                                    text: "Current build path targets a ready-to-refine P0 overview skeleton: command header, KPI band, central area matrix, dispatch rail, alarm rail, and summary strip."
+                                                  Text {
+                                                    text: "Current build path targets a ready-to-refine P0 overview skeleton: overview header, KPI band, main monitoring region, state/alarm rail, and bottom summary strip."
                                                     color: mutedInk
                                                     font.pixelSize: 9
                                                     wrapMode: Text.WordWrap

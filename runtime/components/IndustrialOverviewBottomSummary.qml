@@ -3,17 +3,52 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "." as IndustrialComponents
 
-IndustrialComponents.IndustrialSummaryStrip {
+Item {
     id: root
 
     property var theme
     property var summaryItems: []
 
-    items: root.summaryItems
-    panelColor: root.theme.themeSurfaceDeep
-    lineColor: root.theme.themeLine
-    blockColor: root.theme.themeSurfaceAlt
-    blockLineColor: root.theme.themeSoftLine
-    textColor: root.theme.themeText
-    mutedTextColor: root.theme.themeMuted
+    Rectangle {
+        anchors.fill: parent
+        radius: 18
+        color: root.theme.themeSurfaceDeep
+        border.width: 1
+        border.color: root.theme.themeLine
+    }
+
+    Rectangle {
+        x: 16
+        y: 12
+        width: parent.width - 32
+        height: 24
+        radius: 8
+        color: "#102335"
+        border.width: 1
+        border.color: root.theme.themeSoftLine
+
+        Row {
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.left: parent.left
+            anchors.leftMargin: 10
+            spacing: 12
+
+            Text { text: "OPERATIONS"; color: root.theme.themeAccent; font.pixelSize: 10; font.bold: true }
+            Text { text: "Production / Storage / Alarm / Notes"; color: root.theme.themeMuted; font.pixelSize: 10 }
+        }
+    }
+
+    IndustrialComponents.IndustrialSummaryStrip {
+        x: 0
+        y: 42
+        width: parent.width
+        height: parent.height - 42
+        items: root.summaryItems
+        panelColor: "transparent"
+        lineColor: "transparent"
+        blockColor: root.theme.themeSurfaceAlt
+        blockLineColor: root.theme.themeSoftLine
+        textColor: root.theme.themeText
+        mutedTextColor: root.theme.themeMuted
+    }
 }
