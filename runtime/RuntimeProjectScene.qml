@@ -49,33 +49,16 @@ Item {
     readonly property color themeText: "#dbe8f2"
     readonly property color themeMuted: "#7e97ac"
 
-    readonly property real designWidth: {
-        if (currentPage && currentPage.width > 0) {
-            return currentPage.width
-        }
-        if (projectDocument && projectDocument.designResolution && projectDocument.designResolution.width > 0) {
-            return projectDocument.designResolution.width
-        }
-        return 1280
-    }
-
-    readonly property real designHeight: {
-        if (currentPage && currentPage.height > 0) {
-            return currentPage.height
-        }
-        if (projectDocument && projectDocument.designResolution && projectDocument.designResolution.height > 0) {
-            return projectDocument.designResolution.height
-        }
-        return 720
-    }
+    property real designWidth: 1280
+    property real designHeight: 720
 
     readonly property real fitScale: Math.min(
-        width / Math.max(designWidth, 1),
-        height / Math.max(designHeight, 1)
+        sceneRoot.width / Math.max(sceneRoot.designWidth, 1),
+        sceneRoot.height / Math.max(sceneRoot.designHeight, 1)
     )
     readonly property real stageScale: fitScale * userZoom
-    readonly property real viewportX: (width - viewport.width) / 2 + panX
-    readonly property real viewportY: (height - viewport.height) / 2 + panY
+    readonly property real viewportX: (sceneRoot.width - viewport.width) / 2 + panX
+    readonly property real viewportY: (sceneRoot.height - viewport.height) / 2 + panY
 
     property var runtimeWidgets: []
     property var bindingTargetsByTag: ({})
@@ -84,6 +67,8 @@ Item {
 
     function updateCurrentPage() {
         currentPage = null
+        designWidth = 1280
+        designHeight = 720
 
         if (!projectDocument || !projectDocument.pages || projectDocument.pages.length === 0) {
             clearScene()
@@ -94,6 +79,18 @@ Item {
         currentPage = findPageById(requestedPageId)
         if (!currentPage) {
             currentPage = projectDocument.pages[0]
+        }
+
+        if (currentPage && currentPage.width > 0) {
+            designWidth = currentPage.width
+        } else if (projectDocument && projectDocument.designResolution && projectDocument.designResolution.width > 0) {
+            designWidth = projectDocument.designResolution.width
+        }
+
+        if (currentPage && currentPage.height > 0) {
+            designHeight = currentPage.height
+        } else if (projectDocument && projectDocument.designResolution && projectDocument.designResolution.height > 0) {
+            designHeight = projectDocument.designResolution.height
         }
 
         resetView()
@@ -417,7 +414,8 @@ Item {
     Component.onCompleted: updateCurrentPage()
 
     Connections {
-        target: sceneRoot.tagServiceRef
+        target: (typeof tagManager !== "undefined" && tagManager) ? sceneRoot.tagManager : null
+        ignoreUnknownSignals: true
 
         function onTagValueChanged(name, newValue) {
             const boundTargets = sceneRoot.bindingTargetsByTag[name] || []
@@ -542,8 +540,9 @@ Item {
             Loader {
                 id: validationTemplateLoader
                 anchors.fill: parent
+                active: sceneRoot.showingValidationLayout
                 visible: sceneRoot.showingValidationLayout
-                sourceComponent: sceneRoot.validationTemplateComponent(sceneRoot.currentPage)
+                sourceComponent: active ? sceneRoot.validationTemplateComponent(sceneRoot.currentPage) : null
 
                 onLoaded: {
                     if (item) {
