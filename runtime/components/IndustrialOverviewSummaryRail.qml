@@ -76,9 +76,28 @@ IndustrialComponents.IndustrialPanelSurface {
         }
     }
 
+    Rectangle {
+        width: parent.width
+        height: 24
+        radius: 8
+        color: "#102335"
+        border.width: 1
+        border.color: root.theme.themeSoftLine
+
+        Row {
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.left: parent.left
+            anchors.leftMargin: 10
+            spacing: 12
+
+            Text { text: "OPERATIONS"; color: root.theme.themeAccent; font.pixelSize: 10; font.bold: true }
+            Text { text: "Status matrix first, alarm queue second"; color: root.theme.themeMuted; font.pixelSize: 10 }
+        }
+    }
+
     IndustrialComponents.IndustrialSideStatusPanel {
         width: parent.width
-        height: 266
+        height: 250
         title: "Area Status Matrix"
         items: root.sideStatusItems
         panelColor: root.theme.themeSurfaceAlt
@@ -89,7 +108,7 @@ IndustrialComponents.IndustrialPanelSurface {
 
     IndustrialComponents.IndustrialAlarmTable {
         width: parent.width
-        height: 292
+        height: 282
         title: "Alarm / Event Queue"
         rows: root.alarmRows
         panelColor: root.theme.themeSurfaceDeep

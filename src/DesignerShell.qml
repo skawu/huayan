@@ -2471,16 +2471,16 @@ ApplicationWindow {
                                                 anchors.margins: 8
                                                 spacing: 3
 
-                                                    Text {
-                                                        text: "Assembly Order"
-                                                        color: ink
+                                                  Text {
+                                                    text: "Assembly Order"
+                                                    color: ink
                                                         font.pixelSize: 10
                                                     font.bold: true
                                                     font.family: headingFont
                                                 }
 
                                                   Text {
-                                                    text: "1 Overview Header  2 KPI Band  3 Main Region  4 Summary Rail  5 Bottom Summary"
+                                                    text: "1 Header  2 KPI Band  3 Main Region  4 Summary Rail  5 Bottom Summary"
                                                     color: mutedInk
                                                     font.pixelSize: 9
                                                     wrapMode: Text.WordWrap
@@ -2626,7 +2626,7 @@ ApplicationWindow {
                                                 }
 
                                                   Text {
-                                                    text: "Current build path targets a ready-to-refine P0 overview skeleton: overview header, KPI band, main monitoring region, state/alarm rail, and bottom summary strip."
+                                                    text: "Current build path targets a ready-to-refine P0 overview skeleton with a stronger center region, tighter side rail, and unified bottom operations strip."
                                                     color: mutedInk
                                                     font.pixelSize: 9
                                                     wrapMode: Text.WordWrap

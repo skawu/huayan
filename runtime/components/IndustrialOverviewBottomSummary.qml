@@ -27,6 +27,18 @@ Item {
     }
 
     Rectangle {
+        x: 18
+        y: 70
+        width: parent.width - 36
+        height: parent.height - 86
+        radius: 14
+        color: "#0b1722"
+        border.width: 1
+        border.color: "#183042"
+        opacity: 0.72
+    }
+
+    Rectangle {
         x: 16
         y: 12
         width: parent.width - 32
@@ -48,15 +60,15 @@ Item {
     }
 
     IndustrialComponents.IndustrialSummaryStrip {
-        x: 0
-        y: 42
-        width: parent.width
-        height: parent.height - 42
+        x: 8
+        y: 56
+        width: parent.width - 16
+        height: parent.height - 64
         items: root.summaryItems
         panelColor: "transparent"
         lineColor: "transparent"
         blockColor: "#0d1b28"
-        blockLineColor: "#183042"
+        blockLineColor: "#162c3c"
         textColor: root.theme.themeText
         mutedTextColor: root.theme.themeMuted
     }

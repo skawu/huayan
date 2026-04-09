@@ -92,7 +92,7 @@ Item {
         x: 1610
         y: 132
         width: 554
-        height: 742
+        height: 736
         theme: root.theme
         sideStatusItems: root.sideStatusItems
         alarmRows: root.alarmRows
@@ -102,7 +102,7 @@ Item {
         x: 34
         y: 890
         width: 2130
-        height: 150
+        height: 154
         theme: root.theme
         summaryItems: root.bottomSummaryItems
     }

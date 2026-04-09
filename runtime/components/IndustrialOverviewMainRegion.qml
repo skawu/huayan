@@ -10,7 +10,7 @@ IndustrialComponents.IndustrialRegionPanel {
     property var overviewCards: []
 
     title: "Main Monitoring Region"
-    subtitle: "Whole-plant posture / dispatch center / storage and utility emphasis"
+    subtitle: "Whole-plant posture / dispatch center / storage and utility command focus"
     panelColor: root.theme.themeSurfaceDeep
     lineColor: root.theme.themeLine
     accentColor: root.theme.themeAccentSoft
@@ -82,6 +82,18 @@ IndustrialComponents.IndustrialRegionPanel {
         border.width: 1
         border.color: root.theme.themeLine
         opacity: 0.98
+    }
+
+    Rectangle {
+        x: 410
+        y: 144
+        width: 274
+        height: 142
+        radius: 12
+        color: "#102638"
+        border.width: 1
+        border.color: root.theme.themeSoftLine
+        opacity: 0.9
     }
 
     Rectangle {
@@ -198,6 +210,26 @@ IndustrialComponents.IndustrialRegionPanel {
             toPoint: Qt.point(194, 72)
             lineColor: root.theme.themeAccent
             thickness: 7
+        }
+    }
+
+    Rectangle {
+        x: 630
+        y: 304
+        width: 284
+        height: 28
+        radius: 10
+        color: "#0f2434"
+        border.width: 1
+        border.color: root.theme.themeSoftLine
+
+        Row {
+            anchors.fill: parent
+            anchors.margins: 8
+            spacing: 10
+
+            Text { text: "CENTER WATCH"; color: root.theme.themeAccent; font.pixelSize: 10; font.bold: true }
+            Text { text: "Dispatch / storage / utility pressure stays in focus"; color: root.theme.themeMuted; font.pixelSize: 10 }
         }
     }
 
