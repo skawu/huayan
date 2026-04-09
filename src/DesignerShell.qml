@@ -146,13 +146,12 @@ ApplicationWindow {
         { key: "video", label: "Video Template", shortLabel: "Video", description: "Video wall with alarms and status sidebars.", background: "#08111b" }
     ]
     readonly property var libraryCatalog: [
-        { category: "Overview Layout", kind: "IndustrialPageHeader", label: "Overview Header", fill: "#35b8ff", detail: "Header for the second P0 overview page", sourceType: "designer" },
-        { category: "Overview Layout", kind: "IndustrialRegionPanel", label: "Overview Main Region", fill: "#2f93ff", detail: "Main overview zone for the second P0 page", sourceType: "designer" },
-        { category: "Overview Layout", kind: "IndustrialSummaryStrip", label: "Overview Summary Strip", fill: "#24c996", detail: "Bottom overview summary band", sourceType: "designer" },
-        { category: "Overview Monitoring", kind: "IndustrialMetricCard", label: "Overview KPI", fill: "#2ec5ff", detail: "KPI card for the second P0 overview page", sourceType: "designer" },
-        { category: "Overview Monitoring", kind: "IndustrialStatusCard", label: "Overview Status Card", fill: "#2fd6a7", detail: "Status summary card for the second P0 overview page", sourceType: "designer" },
-        { category: "Overview Monitoring", kind: "IndustrialAlarmTable", label: "Overview Alarm Rail", fill: "#ffb347", detail: "Alarm and event rail for the second P0 overview page", sourceType: "designer" },
-        { category: "Overview Monitoring", kind: "IndustrialSideStatusPanel", label: "Overview Side Status", fill: "#42d0c4", detail: "Right-side area health stack for the second P0 overview page", sourceType: "designer" },
+        { category: "Overview Header", kind: "IndustrialOverviewHeaderSection", label: "Overview Header Section", fill: "#35b8ff", detail: "Top command header construct for the second P0 overview page", sourceType: "designer" },
+        { category: "KPI / Summary", kind: "IndustrialOverviewKpiBand", label: "Overview KPI Band", fill: "#2ec5ff", detail: "Top KPI band construct for the second P0 overview page", sourceType: "designer" },
+        { category: "Monitoring Blocks", kind: "IndustrialOverviewMainRegion", label: "Overview Main Region", fill: "#2f93ff", detail: "Central monitoring posture block for the second P0 page", sourceType: "designer" },
+        { category: "Monitoring Blocks", kind: "IndustrialStatusCard", label: "Overview Status Card", fill: "#2fd6a7", detail: "Status summary card for the second P0 overview page", sourceType: "designer" },
+        { category: "Status / Alarm Rails", kind: "IndustrialOverviewSummaryRail", label: "Overview Summary Rail", fill: "#ffb347", detail: "Right-side alarm and status rail for the second P0 overview page", sourceType: "designer" },
+        { category: "Summary Strip", kind: "IndustrialOverviewBottomSummary", label: "Overview Bottom Summary", fill: "#24c996", detail: "Bottom overview summary strip for the second P0 page", sourceType: "designer" },
         { category: "P0 Overview Presets", kind: "P0OverviewPresetHeader", label: "Command Header Preset", fill: "#35b8ff", detail: "Command header preset for the second P0 overview page", sourceType: "preset" },
         { category: "P0 Overview Presets", kind: "P0OverviewPresetKpiBand", label: "KPI Band Preset", fill: "#2ec5ff", detail: "Top KPI band for the second P0 overview page", sourceType: "preset" },
         { category: "P0 Overview Presets", kind: "P0OverviewPresetAreaMatrix", label: "Area Matrix Preset", fill: "#2f93ff", detail: "Central overview area matrix for the second P0 overview page", sourceType: "preset" },
@@ -566,8 +565,11 @@ ApplicationWindow {
 
     function isOverviewP0LibraryCategory(categoryName) {
         return categoryName === "P0 Overview Presets"
-                || categoryName === "Overview Layout"
-                || categoryName === "Overview Monitoring"
+                || categoryName === "Overview Header"
+                || categoryName === "KPI / Summary"
+                || categoryName === "Monitoring Blocks"
+                || categoryName === "Status / Alarm Rails"
+                || categoryName === "Summary Strip"
     }
 
     function isProcessP0LibraryCategory(categoryName) {
@@ -787,18 +789,11 @@ ApplicationWindow {
 
         if (templateKey === "overview-p0") {
             return [
-                createDesignerNodeData("IndustrialPageHeader", "P0 Overview Header", fill, 48, 32, 980, 96, { templateRole: "header", templateVariant: "overview-p0" }),
-                createDesignerNodeData("IndustrialMetricCard", "Production KPI", "#2ec5ff", 64, 150, 220, 118, { templateRole: "metric", templateVariant: "overview-p0" }),
-                createDesignerNodeData("IndustrialMetricCard", "Storage KPI", "#30d3a9", 300, 150, 220, 118, { templateRole: "metric", templateVariant: "overview-p0" }),
-                createDesignerNodeData("IndustrialMetricCard", "Health KPI", "#44b9ff", 536, 150, 220, 118, { templateRole: "metric", templateVariant: "overview-p0" }),
-                createDesignerNodeData("IndustrialMetricCard", "Alarm KPI", "#ffb462", 772, 150, 220, 118, { templateRole: "metric", templateVariant: "overview-p0" }),
-                createDesignerNodeData("IndustrialRegionPanel", "P0 Overview Main Region", "#2f93ff", 64, 300, 1310, 520, { templateRole: "layout", templateVariant: "overview-p0" }),
-                createDesignerNodeData("IndustrialStatusCard", "Conveying Snapshot", "#3ac7ff", 96, 378, 378, 122, { templateRole: "summary", templateVariant: "overview-p0", assetHint: "belt-conveyor-realistic.svg" }),
-                createDesignerNodeData("IndustrialStatusCard", "Storage Snapshot", "#38d39f", 498, 378, 378, 122, { templateRole: "summary", templateVariant: "overview-p0", assetHint: "silo-realistic.svg" }),
-                createDesignerNodeData("IndustrialStatusCard", "Utilities Snapshot", "#ffb462", 900, 378, 378, 122, { templateRole: "summary", templateVariant: "overview-p0", assetHint: "warning-triangle.svg" }),
-                createDesignerNodeData("IndustrialSideStatusPanel", "Dispatch Rail", "#46d0c7", 1408, 300, 326, 250, { templateRole: "monitoring", templateVariant: "overview-p0" }),
-                createDesignerNodeData("IndustrialAlarmTable", "Alarm Rail", "#ffb347", 1408, 570, 326, 250, { templateRole: "events", templateVariant: "overview-p0" }),
-                createDesignerNodeData("IndustrialSummaryStrip", "Overview Summary Strip", "#27c89f", 64, 852, 1670, 110, { templateRole: "summary", templateVariant: "overview-p0" })
+                createDesignerNodeData("IndustrialOverviewHeaderSection", "P0 Overview Header", fill, 48, 32, 980, 96, { templateRole: "header", templateVariant: "overview-p0" }),
+                createDesignerNodeData("IndustrialOverviewKpiBand", "Overview KPI Band", "#2ec5ff", 64, 150, 928, 118, { templateRole: "metric", templateVariant: "overview-p0" }),
+                createDesignerNodeData("IndustrialOverviewMainRegion", "P0 Overview Main Region", "#2f93ff", 64, 300, 1310, 520, { templateRole: "layout", templateVariant: "overview-p0" }),
+                createDesignerNodeData("IndustrialOverviewSummaryRail", "Overview Summary Rail", "#46d0c7", 1408, 300, 326, 520, { templateRole: "monitoring", templateVariant: "overview-p0" }),
+                createDesignerNodeData("IndustrialOverviewBottomSummary", "Overview Summary Strip", "#27c89f", 64, 852, 1670, 110, { templateRole: "summary", templateVariant: "overview-p0" })
             ]
         }
 
@@ -1178,7 +1173,7 @@ ApplicationWindow {
     function insertOverviewP0Preset(presetKind) {
         var presetConfig = presetConfigFor(presetKind)
         if (presetKind === "P0OverviewPresetHeader") {
-            addPresetComponent("P0 Overview Header", "IndustrialPageHeader", presetConfig.title, "#35b8ff", {
+            addPresetComponent("P0 Overview Header", "IndustrialOverviewHeaderSection", presetConfig.title, "#35b8ff", {
                 x: 56,
                 y: 36,
                 width: 1140,
@@ -1200,20 +1195,16 @@ ApplicationWindow {
             return true
         }
         if (presetKind === "P0OverviewPresetKpiBand") {
-            var kpiTitles = ["Production", "Storage Avg", "Line Health", "Alerts"]
-            var kpiTones = ["#2ec5ff", "#30d3a9", "#44b9ff", "#ffb462"]
-            for (var kpiIndex = 0; kpiIndex < 4; ++kpiIndex) {
-                addPresetComponent("P0 Overview KPI Band", "IndustrialMetricCard", kpiTitles[kpiIndex], kpiTones[kpiIndex], {
-                    x: 64 + kpiIndex * 236,
-                    y: 152,
-                    width: 220,
-                    height: 118,
-                    properties: {
-                        libraryCategory: "P0 Overview Presets",
-                        templateVariant: "overview-p0"
-                    }
-                })
-            }
+            addPresetComponent("P0 Overview KPI Band", "IndustrialOverviewKpiBand", presetConfig.title, "#2ec5ff", {
+                x: 64,
+                y: 152,
+                width: 928,
+                height: 118,
+                properties: {
+                    libraryCategory: "P0 Overview Presets",
+                    templateVariant: "overview-p0"
+                }
+            })
             addPresetComponent("P0 Overview KPI Band", "TextLabel", "KPI Band Note", "#70b8ff", {
                 x: 68,
                 y: 278,
@@ -1225,7 +1216,7 @@ ApplicationWindow {
             return true
         }
         if (presetKind === "P0OverviewPresetAreaMatrix") {
-            addPresetComponent("P0 Overview Area Matrix", "IndustrialRegionPanel", presetConfig.title, "#2f93ff", {
+            addPresetComponent("P0 Overview Area Matrix", "IndustrialOverviewMainRegion", presetConfig.title, "#2f93ff", {
                 x: 64,
                 y: 304,
                 width: 1310,
@@ -1233,36 +1224,6 @@ ApplicationWindow {
                 properties: {
                     libraryCategory: "P0 Overview Presets",
                     templateVariant: "overview-p0"
-                }
-            })
-            addPresetComponent("P0 Overview Area Matrix", "IndustrialStatusCard", "Conveying Snapshot", "#3ac7ff", {
-                x: 96,
-                y: 380,
-                width: 378,
-                height: 122,
-                properties: {
-                    libraryCategory: "P0 Overview Presets",
-                    assetHint: "belt-conveyor-realistic.svg"
-                }
-            })
-            addPresetComponent("P0 Overview Area Matrix", "IndustrialStatusCard", "Storage Snapshot", "#38d39f", {
-                x: 498,
-                y: 380,
-                width: 378,
-                height: 122,
-                properties: {
-                    libraryCategory: "P0 Overview Presets",
-                    assetHint: "silo-realistic.svg"
-                }
-            })
-            addPresetComponent("P0 Overview Area Matrix", "IndustrialStatusCard", "Utilities Snapshot", "#ffb462", {
-                x: 900,
-                y: 380,
-                width: 378,
-                height: 122,
-                properties: {
-                    libraryCategory: "P0 Overview Presets",
-                    assetHint: "warning-triangle.svg"
                 }
             })
             addPresetComponent("P0 Overview Area Matrix", "TextLabel", "Area Matrix Note", "#70b8ff", {
@@ -1276,21 +1237,11 @@ ApplicationWindow {
             return true
         }
         if (presetKind === "P0OverviewPresetAlertRail") {
-            addPresetComponent("P0 Overview Alert Rail", "IndustrialSideStatusPanel", "Dispatch Rail", "#46d0c7", {
+            addPresetComponent("P0 Overview Alert Rail", "IndustrialOverviewSummaryRail", "Dispatch Rail", "#46d0c7", {
                 x: 1408,
                 y: 304,
                 width: 326,
-                height: 250,
-                properties: {
-                    libraryCategory: "P0 Overview Presets",
-                    templateVariant: "overview-p0"
-                }
-            })
-            addPresetComponent("P0 Overview Alert Rail", "IndustrialAlarmTable", "Alarm Rail", "#ffb347", {
-                x: 1408,
-                y: 572,
-                width: 326,
-                height: 250,
+                height: 520,
                 properties: {
                     libraryCategory: "P0 Overview Presets",
                     templateVariant: "overview-p0"
@@ -1366,7 +1317,7 @@ ApplicationWindow {
         insertOverviewP0Preset("P0OverviewPresetKpiBand")
         insertOverviewP0Preset("P0OverviewPresetAreaMatrix")
         insertOverviewP0Preset("P0OverviewPresetAlertRail")
-        addPresetComponent("P0 Overview Assembly", "IndustrialSummaryStrip", "Overview Summary Strip", "#27c89f", {
+        addPresetComponent("P0 Overview Assembly", "IndustrialOverviewBottomSummary", "Overview Summary Strip", "#27c89f", {
             x: 64,
             y: 852,
             width: 1670,

@@ -29,6 +29,11 @@
         <file>runtime/assets/icons/video-frame.svg</file>
         <file>runtime/assets/icons/trend-line.svg</file>
         <file>runtime/assets/icons/panel-divider.svg</file>
+        <file>runtime/components/IndustrialOverviewBottomSummary.qml</file>
+        <file>runtime/components/IndustrialOverviewHeaderSection.qml</file>
+        <file>runtime/components/IndustrialOverviewKpiBand.qml</file>
+        <file>runtime/components/IndustrialOverviewMainRegion.qml</file>
+        <file>runtime/components/IndustrialOverviewSummaryRail.qml</file>
         <file>runtime/components/IndustrialPageHeader.qml</file>
         <file>runtime/components/IndustrialMetricCard.qml</file>
         <file>runtime/components/IndustrialRegionPanel.qml</file>
