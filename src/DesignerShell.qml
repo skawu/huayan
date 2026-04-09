@@ -2472,7 +2472,7 @@ ApplicationWindow {
                                                 anchors.margins: 8
                                                 spacing: 3
 
-                                                  Text {
+                                                Text {
                                                     text: "Assembly Order"
                                                     color: ink
                                                         font.pixelSize: 10
@@ -2481,7 +2481,7 @@ ApplicationWindow {
                                                 }
 
                                                   Text {
-                                                    text: "1 Header  2 KPI Band  3 Main Region  4 Summary Rail  5 Bottom Summary"
+                                                    text: "1 Header  2 KPI Band  3 Main Region  4 Operations Rail  5 Operations Band"
                                                     color: mutedInk
                                                     font.pixelSize: 9
                                                     wrapMode: Text.WordWrap
@@ -2564,7 +2564,7 @@ ApplicationWindow {
                                             visible: currentPageTemplateKey === "overview-p0"
                                             implicitHeight: 64
                                             title: "Assembly Result"
-                                            body: "Current build path targets a ready-to-refine P0 overview skeleton with a stronger center region, tighter side rail, and unified bottom operations strip."
+                                            body: "Current build path targets a ready-to-refine P0 overview skeleton with a centered command zone, priority-driven side rail, and continuous operations band."
                                             inkColor: ink
                                             mutedInkColor: mutedInk
                                             panelColor: panel

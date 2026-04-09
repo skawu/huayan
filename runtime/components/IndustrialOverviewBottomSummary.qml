@@ -1,8 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "." as IndustrialComponents
-
 Item {
     id: root
 
@@ -19,23 +17,14 @@ Item {
 
     Rectangle {
         x: 18
-        y: 54
+        y: 48
         width: parent.width - 36
-        height: 1
-        color: root.theme.themeSoftLine
-        opacity: 0.34
-    }
-
-    Rectangle {
-        x: 18
-        y: 70
-        width: parent.width - 36
-        height: parent.height - 86
-        radius: 14
+        height: parent.height - 64
+        radius: 16
         color: "#0c1824"
         border.width: 1
         border.color: "#183042"
-        opacity: 0.72
+        opacity: 0.78
     }
 
     Rectangle {
@@ -54,22 +43,72 @@ Item {
             anchors.leftMargin: 10
             spacing: 12
 
-            Text { text: "OPERATIONS"; color: root.theme.themeAccent; font.pixelSize: 10; font.bold: true }
+            Text { text: "OPERATIONS BAND"; color: root.theme.themeAccent; font.pixelSize: 10; font.bold: true }
             Text { text: "Production / Storage / Alarm / Notes"; color: root.theme.themeMuted; font.pixelSize: 10 }
         }
     }
 
-    IndustrialComponents.IndustrialSummaryStrip {
-        x: 8
-        y: 56
-        width: parent.width - 16
-        height: parent.height - 64
-        items: root.summaryItems
-        panelColor: "transparent"
-        lineColor: "transparent"
-        blockColor: "#0d1b28"
-        blockLineColor: "#162c3c"
-        textColor: root.theme.themeText
-        mutedTextColor: root.theme.themeMuted
+    Row {
+        x: 28
+        y: 62
+        width: parent.width - 56
+        height: parent.height - 80
+        spacing: 0
+
+        Repeater {
+            model: root.summaryItems
+
+            delegate: Item {
+                id: summaryColumn
+                required property int index
+                required property var modelData
+
+                width: parent.width / Math.max(root.summaryItems.length, 1)
+                height: parent.height
+
+                Rectangle {
+                    visible: summaryColumn.index > 0
+                    x: 0
+                    y: 8
+                    width: 1
+                    height: parent.height - 16
+                    color: "#183042"
+                    opacity: 0.72
+                }
+
+                Column {
+                    anchors.fill: parent
+                    anchors.margins: 14
+                    anchors.leftMargin: summaryColumn.index > 0 ? 22 : 14
+                    spacing: 8
+
+                    Row {
+                        spacing: 8
+
+                        Rectangle {
+                            width: 8
+                            height: 18
+                            radius: 4
+                            color: summaryColumn.modelData.tone
+                        }
+
+                        Text {
+                            text: summaryColumn.modelData.title
+                            color: root.theme.themeText
+                            font.pixelSize: 14
+                            font.bold: true
+                        }
+                    }
+
+                    Text {
+                        text: summaryColumn.modelData.description
+                        color: root.theme.themeMuted
+                        width: parent.width
+                        wrapMode: Text.WordWrap
+                        font.pixelSize: 11
+                    }
+                }
+            }
+        }
     }
 }

@@ -11,7 +11,7 @@ IndustrialComponents.IndustrialPanelSurface {
     property var alarmRows: []
 
     title: "Operations State Rail"
-    subtitle: "Area health / alarm priority / event posture"
+    subtitle: "State priority / alarm queue / event posture"
     panelColor: root.theme.themeSurface
     lineColor: root.theme.themeLine
     titleColor: root.theme.themeText
@@ -31,8 +31,8 @@ IndustrialComponents.IndustrialPanelSurface {
             anchors.leftMargin: 10
             spacing: 12
 
-            Text { text: "RAIL"; color: root.theme.themeAccent; font.pixelSize: 10; font.bold: true }
-            Text { text: "Area status / alarm priority / event posture"; color: root.theme.themeMuted; font.pixelSize: 10 }
+            Text { text: "STATE RAIL"; color: root.theme.themeAccent; font.pixelSize: 10; font.bold: true }
+            Text { text: "Status first / alarms second / events third"; color: root.theme.themeMuted; font.pixelSize: 10 }
         }
     }
 
@@ -68,7 +68,7 @@ IndustrialComponents.IndustrialPanelSurface {
                 }
 
                 Text {
-                    text: "Storage instrumentation and utility inspection remain the top operators' focus."
+                    text: "Storage instrumentation and utility inspection remain the first operator focus."
                     color: root.theme.themeMuted
                     font.pixelSize: 10
                 }
@@ -90,14 +90,33 @@ IndustrialComponents.IndustrialPanelSurface {
             anchors.leftMargin: 10
             spacing: 12
 
-            Text { text: "OPERATIONS"; color: root.theme.themeAccent; font.pixelSize: 10; font.bold: true }
-            Text { text: "Status matrix first, alarm queue second"; color: root.theme.themeMuted; font.pixelSize: 10 }
+            Text { text: "RAIL ORDER"; color: root.theme.themeAccent; font.pixelSize: 10; font.bold: true }
+            Text { text: "Status matrix  |  alarm queue  |  event posture"; color: root.theme.themeMuted; font.pixelSize: 10 }
+        }
+    }
+
+    Rectangle {
+        width: parent.width
+        height: 44
+        radius: 10
+        color: "#0d1d2b"
+        border.width: 1
+        border.color: root.theme.themeSoftLine
+
+        Row {
+            anchors.fill: parent
+            anchors.margins: 10
+            spacing: 16
+
+            Text { text: "ACTIVE 03"; color: root.theme.themeWarning; font.pixelSize: 10; font.bold: true }
+            Text { text: "WATCH 02"; color: root.theme.themeAccent; font.pixelSize: 10; font.bold: true }
+            Text { text: "EVENT FLOW STABLE"; color: root.theme.themeMuted; font.pixelSize: 10 }
         }
     }
 
     IndustrialComponents.IndustrialSideStatusPanel {
         width: parent.width
-        height: 250
+        height: 230
         title: "Area Status Matrix"
         items: root.sideStatusItems
         panelColor: root.theme.themeSurfaceAlt
@@ -108,7 +127,7 @@ IndustrialComponents.IndustrialPanelSurface {
 
     IndustrialComponents.IndustrialAlarmTable {
         width: parent.width
-        height: 282
+        height: 302
         title: "Alarm / Event Queue"
         rows: root.alarmRows
         panelColor: root.theme.themeSurfaceDeep

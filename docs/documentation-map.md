@@ -48,6 +48,8 @@ This repository keeps only documentation that matches the current Designer/Runti
   - `docs/architecture/repository-structure-audit.md`
 - Repository structure optimization plan:
   - `docs/architecture/repository-structure-optimization-plan.md`
+- Validation evidence policy:
+  - `docs/architecture/validation-evidence-policy.md`
 
 ## Design
 
