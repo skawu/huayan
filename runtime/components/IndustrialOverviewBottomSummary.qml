@@ -18,6 +18,15 @@ Item {
     }
 
     Rectangle {
+        x: 18
+        y: 54
+        width: parent.width - 36
+        height: 1
+        color: root.theme.themeSoftLine
+        opacity: 0.34
+    }
+
+    Rectangle {
         x: 16
         y: 12
         width: parent.width - 32
@@ -46,8 +55,8 @@ Item {
         items: root.summaryItems
         panelColor: "transparent"
         lineColor: "transparent"
-        blockColor: root.theme.themeSurfaceAlt
-        blockLineColor: root.theme.themeSoftLine
+        blockColor: "#0d1b28"
+        blockLineColor: "#183042"
         textColor: root.theme.themeText
         mutedTextColor: root.theme.themeMuted
     }

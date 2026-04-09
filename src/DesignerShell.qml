@@ -789,11 +789,11 @@ ApplicationWindow {
 
         if (templateKey === "overview-p0") {
             return [
-                createDesignerNodeData("IndustrialOverviewHeaderSection", "P0 Overview Header", fill, 48, 32, 1160, 96, { templateRole: "header", templateVariant: "overview-p0" }),
-                createDesignerNodeData("IndustrialOverviewKpiBand", "Overview KPI Band", "#2ec5ff", 64, 150, 1020, 132, { templateRole: "metric", templateVariant: "overview-p0" }),
-                createDesignerNodeData("IndustrialOverviewMainRegion", "P0 Overview Main Region", "#2f93ff", 64, 314, 1360, 548, { templateRole: "layout", templateVariant: "overview-p0" }),
-                createDesignerNodeData("IndustrialOverviewSummaryRail", "Overview Summary Rail", "#46d0c7", 1456, 314, 304, 548, { templateRole: "monitoring", templateVariant: "overview-p0" }),
-                createDesignerNodeData("IndustrialOverviewBottomSummary", "Overview Summary Strip", "#27c89f", 64, 886, 1696, 126, { templateRole: "summary", templateVariant: "overview-p0" })
+                createDesignerNodeData("IndustrialOverviewHeaderSection", "P0 Overview Header", fill, 48, 32, 1180, 96, { templateRole: "header", templateVariant: "overview-p0" }),
+                createDesignerNodeData("IndustrialOverviewKpiBand", "Overview KPI Band", "#2ec5ff", 64, 150, 1040, 136, { templateRole: "metric", templateVariant: "overview-p0" }),
+                createDesignerNodeData("IndustrialOverviewMainRegion", "P0 Overview Main Region", "#2f93ff", 64, 306, 1398, 560, { templateRole: "layout", templateVariant: "overview-p0" }),
+                createDesignerNodeData("IndustrialOverviewSummaryRail", "Overview Summary Rail", "#46d0c7", 1492, 306, 286, 560, { templateRole: "monitoring", templateVariant: "overview-p0" }),
+                createDesignerNodeData("IndustrialOverviewBottomSummary", "Overview Bottom Summary", "#27c89f", 64, 888, 1714, 130, { templateRole: "summary", templateVariant: "overview-p0" })
             ]
         }
 

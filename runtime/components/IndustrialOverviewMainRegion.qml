@@ -10,7 +10,7 @@ IndustrialComponents.IndustrialRegionPanel {
     property var overviewCards: []
 
     title: "Main Monitoring Region"
-    subtitle: "Whole-plant area posture / conveying overview / storage and utility snapshots"
+    subtitle: "Whole-plant posture / dispatch center / storage and utility emphasis"
     panelColor: root.theme.themeSurfaceDeep
     lineColor: root.theme.themeLine
     accentColor: root.theme.themeAccentSoft
@@ -52,8 +52,8 @@ IndustrialComponents.IndustrialRegionPanel {
     Rectangle {
         x: 28
         y: 80
-        width: 1036
-        height: 330
+        width: 1068
+        height: 344
         radius: 18
         color: "#0a1823"
         border.width: 1
@@ -63,8 +63,8 @@ IndustrialComponents.IndustrialRegionPanel {
     Rectangle {
         x: 44
         y: 94
-        width: 1004
-        height: 302
+        width: 1036
+        height: 316
         radius: 14
         color: "#081520"
         border.width: 1
@@ -72,15 +72,39 @@ IndustrialComponents.IndustrialRegionPanel {
         opacity: 0.95
     }
 
+    Rectangle {
+        x: 392
+        y: 126
+        width: 312
+        height: 178
+        radius: 16
+        color: "#0d1f2d"
+        border.width: 1
+        border.color: root.theme.themeLine
+        opacity: 0.98
+    }
+
+    Rectangle {
+        x: 722
+        y: 126
+        width: 188
+        height: 206
+        radius: 16
+        color: "#0d1d2b"
+        border.width: 1
+        border.color: root.theme.themeSoftLine
+        opacity: 0.94
+    }
+
     Repeater {
         model: 4
 
         delegate: Rectangle {
             required property int index
-            x: 92 + index * 228
-            y: 118
+            x: 102 + index * 228
+            y: 120
             width: 1
-            height: 264
+            height: 276
             color: root.theme.themeSoftLine
             opacity: 0.38
         }
@@ -89,8 +113,8 @@ IndustrialComponents.IndustrialRegionPanel {
     Repeater {
         model: [
             { title: "CONVEYING MAINLINE", x: 56, y: 92 },
-            { title: "STORAGE AND DISPATCH", x: 550, y: 92 },
-            { title: "UTILITY AND SAFETY", x: 1050, y: 92 }
+            { title: "STORAGE AND DISPATCH", x: 576, y: 92 },
+            { title: "UTILITY AND SAFETY", x: 1096, y: 92 }
         ]
 
         delegate: Rectangle {
@@ -117,9 +141,9 @@ IndustrialComponents.IndustrialRegionPanel {
 
     IndustrialComponents.IndustrialConveyorSegment {
         x: 92
-        y: 170
-        width: 308
-        height: 84
+        y: 178
+        width: 296
+        height: 82
         title: "Yard Mainline"
         statusText: "Running"
         state: "normal"
@@ -130,10 +154,10 @@ IndustrialComponents.IndustrialRegionPanel {
     }
 
     IndustrialComponents.IndustrialEquipmentBlock {
-        x: 420
-        y: 148
-        width: 196
-        height: 132
+        x: 434
+        y: 154
+        width: 214
+        height: 138
         title: "Crusher Hub"
         subtitle: "Auto dispatch"
         state: "normal"
@@ -144,10 +168,10 @@ IndustrialComponents.IndustrialRegionPanel {
     }
 
     Item {
-        x: 652
-        y: 164
+        x: 670
+        y: 178
         width: 206
-        height: 106
+        height: 112
 
         Rectangle {
             x: 0
@@ -170,18 +194,18 @@ IndustrialComponents.IndustrialRegionPanel {
 
         IndustrialComponents.IndustrialFlowConnector {
             anchors.fill: parent
-            fromPoint: Qt.point(12, 66)
-            toPoint: Qt.point(194, 66)
+            fromPoint: Qt.point(12, 72)
+            toPoint: Qt.point(194, 72)
             lineColor: root.theme.themeAccent
             thickness: 7
         }
     }
 
     IndustrialComponents.IndustrialSiloUnit {
-        x: 884
-        y: 118
-        width: 186
-        height: 214
+        x: 902
+        y: 122
+        width: 184
+        height: 220
         title: "Storage Bin A"
         valueText: "72%"
         levelRatio: 0.72
@@ -193,10 +217,10 @@ IndustrialComponents.IndustrialRegionPanel {
     }
 
     IndustrialComponents.IndustrialStatusCard {
-        x: 1088
-        y: 136
-        width: 184
-        height: 102
+        x: 1114
+        y: 144
+        width: 174
+        height: 106
         title: "Substation"
         value: "Healthy"
         toneColor: root.theme.themeSuccess
@@ -207,10 +231,10 @@ IndustrialComponents.IndustrialRegionPanel {
     }
 
     IndustrialComponents.IndustrialStatusCard {
-        x: 1288
-        y: 136
-        width: 184
-        height: 102
+        x: 1302
+        y: 144
+        width: 188
+        height: 106
         title: "Safety Chain"
         value: "2 Inspections"
         toneColor: root.theme.themeWarning
@@ -238,7 +262,7 @@ IndustrialComponents.IndustrialRegionPanel {
             Column {
                 anchors.fill: parent
                 anchors.margins: 12
-                spacing: 6
+                spacing: 5
 
                 Row {
                     spacing: 8

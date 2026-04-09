@@ -75,24 +75,24 @@ Item {
 
     IndustrialComponents.IndustrialOverviewMainRegion {
         x: 34
-        y: 308
-        width: 1534
-        height: 560
+        y: 300
+        width: 1554
+        height: 574
         theme: root.theme
         overviewCards: [
-            { x: 82, y: 392, w: 266, h: 96, title: "Route A", value: "Dispatch online", note: "Outbound bay 01 ready for loading", tone: root.theme.themeAccent },
-            { x: 372, y: 392, w: 266, h: 96, title: "Route B", value: "Storage ready", note: "Reclaim route aligned to storage bin", tone: root.theme.themeSuccess },
-            { x: 662, y: 392, w: 266, h: 96, title: "Loading Posture", value: "2 bays armed", note: "Truck and rail dispatch windows open", tone: root.theme.themeWarning },
-            { x: 1060, y: 392, w: 210, h: 96, title: "Utility Rail", value: "Power 98%", note: "Auxiliary power stable", tone: root.theme.themeAccent },
-            { x: 1288, y: 392, w: 210, h: 96, title: "Alarm Focus", value: "Storage / Utility", note: "Two areas require operator attention", tone: root.theme.themeWarning }
+            { x: 84, y: 410, w: 272, h: 98, title: "Route A", value: "Dispatch online", note: "Outbound bay 01 ready for loading", tone: root.theme.themeAccent },
+            { x: 378, y: 410, w: 272, h: 98, title: "Route B", value: "Storage ready", note: "Reclaim route aligned to storage bin", tone: root.theme.themeSuccess },
+            { x: 672, y: 410, w: 272, h: 98, title: "Loading Posture", value: "2 bays armed", note: "Truck and rail dispatch windows open", tone: root.theme.themeWarning },
+            { x: 1078, y: 410, w: 214, h: 98, title: "Utility Rail", value: "Power 98%", note: "Auxiliary power stable", tone: root.theme.themeAccent },
+            { x: 1312, y: 410, w: 214, h: 98, title: "Alarm Focus", value: "Storage / Utility", note: "Two areas require operator attention", tone: root.theme.themeWarning }
         ]
     }
 
     IndustrialComponents.IndustrialOverviewSummaryRail {
-        x: 1592
+        x: 1610
         y: 132
-        width: 572
-        height: 736
+        width: 554
+        height: 742
         theme: root.theme
         sideStatusItems: root.sideStatusItems
         alarmRows: root.alarmRows
@@ -100,9 +100,9 @@ Item {
 
     IndustrialComponents.IndustrialOverviewBottomSummary {
         x: 34
-        y: 894
+        y: 890
         width: 2130
-        height: 146
+        height: 150
         theme: root.theme
         summaryItems: root.bottomSummaryItems
     }

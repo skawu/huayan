@@ -10,8 +10,8 @@ IndustrialComponents.IndustrialPanelSurface {
     property var sideStatusItems: []
     property var alarmRows: []
 
-    title: "State / Alarm Rail"
-    subtitle: "Area health / event posture / dispatch emphasis"
+    title: "Operations State Rail"
+    subtitle: "Area health / alarm priority / event posture"
     panelColor: root.theme.themeSurface
     lineColor: root.theme.themeLine
     titleColor: root.theme.themeText
@@ -32,13 +32,53 @@ IndustrialComponents.IndustrialPanelSurface {
             spacing: 12
 
             Text { text: "RAIL"; color: root.theme.themeAccent; font.pixelSize: 10; font.bold: true }
-            Text { text: "Area status / alarm queue / event posture"; color: root.theme.themeMuted; font.pixelSize: 10 }
+            Text { text: "Area status / alarm priority / event posture"; color: root.theme.themeMuted; font.pixelSize: 10 }
+        }
+    }
+
+    Rectangle {
+        width: parent.width
+        height: 56
+        radius: 12
+        color: "#0d1d2b"
+        border.width: 1
+        border.color: root.theme.themeSoftLine
+
+        Row {
+            anchors.fill: parent
+            anchors.margins: 12
+            spacing: 12
+
+            Rectangle {
+                width: 6
+                height: parent.height - 8
+                radius: 3
+                color: root.theme.themeWarning
+            }
+
+            Column {
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 2
+
+                Text {
+                    text: "Priority Watch"
+                    color: root.theme.themeText
+                    font.pixelSize: 11
+                    font.bold: true
+                }
+
+                Text {
+                    text: "Storage instrumentation and utility inspection remain the top operators' focus."
+                    color: root.theme.themeMuted
+                    font.pixelSize: 10
+                }
+            }
         }
     }
 
     IndustrialComponents.IndustrialSideStatusPanel {
         width: parent.width
-        height: 282
+        height: 266
         title: "Area Status Matrix"
         items: root.sideStatusItems
         panelColor: root.theme.themeSurfaceAlt
@@ -49,7 +89,7 @@ IndustrialComponents.IndustrialPanelSurface {
 
     IndustrialComponents.IndustrialAlarmTable {
         width: parent.width
-        height: 314
+        height: 292
         title: "Alarm / Event Queue"
         rows: root.alarmRows
         panelColor: root.theme.themeSurfaceDeep
