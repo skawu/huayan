@@ -28,6 +28,16 @@ Item {
     }
 
     Rectangle {
+        x: 28
+        y: 54
+        width: parent.width - 56
+        height: 2
+        radius: 1
+        color: root.theme.themeSoftLine
+        opacity: 0.24
+    }
+
+    Rectangle {
         x: 16
         y: 12
         width: parent.width - 32
@@ -73,7 +83,7 @@ Item {
                     width: 1
                     height: parent.height - 16
                     color: "#183042"
-                    opacity: 0.52
+                    opacity: 0.34
                 }
 
                 Column {

@@ -76,22 +76,22 @@ Item {
     IndustrialComponents.IndustrialOverviewMainRegion {
         x: 34
         y: 300
-        width: 1632
-        height: 584
+        width: 1650
+        height: 590
         theme: root.theme
         overviewCards: [
-            { x: 84, y: 436, w: 292, h: 88, title: "Route A", value: "Dispatch online", note: "Outbound bay 01 ready for loading", tone: root.theme.themeAccent },
-            { x: 396, y: 436, w: 292, h: 88, title: "Route B", value: "Storage ready", note: "Reclaim route aligned to storage bin", tone: root.theme.themeSuccess },
-            { x: 708, y: 436, w: 312, h: 88, title: "Loading Posture", value: "2 bays armed", note: "Truck and rail dispatch windows stay open", tone: root.theme.themeWarning },
-            { x: 1152, y: 436, w: 220, h: 88, title: "Utility Rail", value: "Power 98%", note: "Auxiliary power stable", tone: root.theme.themeAccent },
-            { x: 1388, y: 436, w: 220, h: 88, title: "Alarm Focus", value: "Storage / Utility", note: "Two areas require operator attention", tone: root.theme.themeWarning }
+            { x: 84, y: 444, w: 300, h: 84, title: "Route A", value: "Dispatch online", note: "Outbound bay 01 ready for loading", tone: root.theme.themeAccent },
+            { x: 402, y: 444, w: 300, h: 84, title: "Route B", value: "Storage ready", note: "Reclaim route aligned to storage bin", tone: root.theme.themeSuccess },
+            { x: 720, y: 444, w: 324, h: 84, title: "Loading Posture", value: "2 bays armed", note: "Truck and rail dispatch windows stay open", tone: root.theme.themeWarning },
+            { x: 1172, y: 444, w: 224, h: 84, title: "Utility Rail", value: "Power 98%", note: "Auxiliary power stable", tone: root.theme.themeAccent },
+            { x: 1412, y: 444, w: 224, h: 84, title: "Alarm Focus", value: "Storage / Utility", note: "Two areas require operator attention", tone: root.theme.themeWarning }
         ]
     }
 
     IndustrialComponents.IndustrialOverviewSummaryRail {
-        x: 1684
+        x: 1702
         y: 132
-        width: 480
+        width: 462
         height: 746
         theme: root.theme
         sideStatusItems: root.sideStatusItems
