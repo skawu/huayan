@@ -2389,104 +2389,31 @@ ApplicationWindow {
                                     CanvasButton { text: "Save"; Layout.fillWidth: true; onClicked: saveProject() }
                                 }
 
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: 134
-                                    radius: 10
-                                    color: panelAlt
-                                    border.width: 1
-                                    border.color: border
-
-                                    ColumnLayout {
-                                        anchors.fill: parent
-                                        anchors.margins: 10
-                                        spacing: 6
-
-                                        Text { text: "New Page From Template"; color: ink; font.pixelSize: 12; font.bold: true; font.family: headingFont }
-                                        Text { text: templateLabel(selectedTemplateKey) + "  |  " + templateMeta(selectedTemplateKey).description; color: mutedInk; font.pixelSize: 10; wrapMode: Text.WordWrap; font.family: bodyFont; Layout.fillWidth: true }
-
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 4
-
-                                            Repeater {
-                                                model: templateModel
-
-                                                delegate: Rectangle {
-                                                    required property string key
-                                                    required property string shortLabel
-                                                    Layout.fillWidth: true
-                                                    implicitHeight: 28
-                                                    radius: 8
-                                                    color: selectedTemplateKey === key ? panelSoft : panel
-                                                    border.width: 1
-                                                    border.color: selectedTemplateKey === key ? highlight : border
-
-                                                    Text {
-                                                        anchors.centerIn: parent
-                                                        text: shortLabel
-                                                        color: selectedTemplateKey === key ? ink : mutedInk
-                                                        font.pixelSize: 10
-                                                        font.bold: selectedTemplateKey === key
-                                                        font.family: bodyFont
-                                                    }
-
-                                                    MouseArea {
-                                                        anchors.fill: parent
-                                                        onClicked: selectedTemplateKey = key
-                                                    }
-                                                }
-                                            }
-                                        }
-
-                                        CanvasButton {
-                                            text: "Create " + templateMeta(selectedTemplateKey).shortLabel + " Page"
-                                            Layout.fillWidth: true
-                                            onClicked: designerWindow.addPageFromTemplate(selectedTemplateKey)
-                                        }
-
-                                        CanvasButton {
-                                            visible: selectedTemplateKey === "overview-p0"
-                                            text: "Build P0 Overview Starter Here"
-                                            Layout.fillWidth: true
-                                            onClicked: designerWindow.buildOverviewP0StarterOnCurrentPage()
-                                        }
-
-                                        CanvasButton {
-                                            visible: selectedTemplateKey === "video-p0"
-                                            text: "Build P0 Video Starter Here"
-                                            Layout.fillWidth: true
-                                            onClicked: designerWindow.buildVideoP0StarterOnCurrentPage()
-                                        }
-
-                                        CanvasButton {
-                                            visible: selectedTemplateKey === "overview-p0"
-                                            text: "Build P0 Overview Assembly Here"
-                                            Layout.fillWidth: true
-                                            onClicked: designerWindow.buildOverviewP0AssemblyOnCurrentPage()
-                                        }
-
-                                        CanvasButton {
-                                            visible: selectedTemplateKey === "video-p0"
-                                            text: "Build P0 Video Assembly Here"
-                                            Layout.fillWidth: true
-                                            onClicked: designerWindow.buildVideoP0AssemblyOnCurrentPage()
-                                        }
-
-                                        CanvasButton {
-                                            visible: selectedTemplateKey === "process-p0"
-                                            text: "Build P0 Starter Here"
-                                            Layout.fillWidth: true
-                                            onClicked: designerWindow.buildP0StarterOnCurrentPage()
-                                        }
-
-                                        CanvasButton {
-                                            visible: selectedTemplateKey === "process-p0"
-                                            text: "Build P0 Assembly Here"
-                                            Layout.fillWidth: true
-                                            onClicked: designerWindow.buildP0AssemblyOnCurrentPage()
-                                        }
+                                DesignerComponents.DesignerTemplateEntryPanel {
+                                    templateModel: designerWindow.templateModel
+                                    selectedTemplateKey: designerWindow.selectedTemplateKey
+                                    selectedTemplateLabel: designerWindow.templateLabel(designerWindow.selectedTemplateKey)
+                                    selectedTemplateDescription: designerWindow.templateMeta(designerWindow.selectedTemplateKey).description
+                                    selectedTemplateShortLabel: designerWindow.templateMeta(designerWindow.selectedTemplateKey).shortLabel
+                                    panelAltColor: designerWindow.panelAlt
+                                    panelColor: designerWindow.panel
+                                    panelSoftColor: designerWindow.panelSoft
+                                    borderColor: designerWindow.border
+                                    highlightColor: designerWindow.highlight
+                                    inkColor: designerWindow.ink
+                                    mutedInkColor: designerWindow.mutedInk
+                                    headingFontFamily: designerWindow.headingFont
+                                    bodyFontFamily: designerWindow.bodyFont
+                                    onSelectedTemplateKeyChangedByUser: function(templateKey) {
+                                        designerWindow.selectedTemplateKey = templateKey
                                     }
+                                    onCreateTemplatePageRequested: designerWindow.addPageFromTemplate(designerWindow.selectedTemplateKey)
+                                    onBuildOverviewStarterRequested: designerWindow.buildOverviewP0StarterOnCurrentPage()
+                                    onBuildVideoStarterRequested: designerWindow.buildVideoP0StarterOnCurrentPage()
+                                    onBuildOverviewAssemblyRequested: designerWindow.buildOverviewP0AssemblyOnCurrentPage()
+                                    onBuildVideoAssemblyRequested: designerWindow.buildVideoP0AssemblyOnCurrentPage()
+                                    onBuildProcessStarterRequested: designerWindow.buildP0StarterOnCurrentPage()
+                                    onBuildProcessAssemblyRequested: designerWindow.buildP0AssemblyOnCurrentPage()
                                 }
 
                                 Repeater {

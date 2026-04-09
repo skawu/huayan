@@ -58,8 +58,10 @@ Item {
         sceneRoot.height / Math.max(sceneRoot.designHeight, 1)
     )
     readonly property real stageScale: fitScale * userZoom
-    readonly property real viewportX: (sceneRoot.width - viewport.width) / 2 + panX
-    readonly property real viewportY: (sceneRoot.height - viewport.height) / 2 + panY
+    readonly property real viewportWidth: Math.max(sceneRoot.designWidth * sceneRoot.stageScale, sceneRoot.hasCurrentPage ? 320 : 0)
+    readonly property real viewportHeight: Math.max(sceneRoot.designHeight * sceneRoot.stageScale, sceneRoot.hasCurrentPage ? 200 : 0)
+    readonly property real viewportX: (sceneRoot.width - sceneRoot.viewportWidth) / 2 + panX
+    readonly property real viewportY: (sceneRoot.height - sceneRoot.viewportHeight) / 2 + panY
     readonly property Component currentValidationTemplate: sceneRoot.validationTemplateComponent(sceneRoot.currentPage)
 
     property var runtimeWidgets: []
@@ -472,72 +474,19 @@ Item {
         Templates.IndustrialVideoTemplate {}
     }
 
-    Rectangle {
+    RuntimeComponents.RuntimeSceneViewport {
         anchors.fill: parent
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: "#060d14" }
-            GradientStop { position: 0.65; color: "#08111a" }
-            GradientStop { position: 1.0; color: "#061019" }
-        }
-    }
-
-    Rectangle {
-        anchors.fill: parent
-        color: "#040a10"
-        opacity: 0.42
-    }
-
-    Rectangle {
-        id: viewport
-        x: sceneRoot.viewportX
-        y: sceneRoot.viewportY
-        width: Math.max(sceneRoot.designWidth * sceneRoot.stageScale, sceneRoot.hasCurrentPage ? 320 : 0)
-        height: Math.max(sceneRoot.designHeight * sceneRoot.stageScale, sceneRoot.hasCurrentPage ? 200 : 0)
-        color: "#0b141d"
-        border.width: sceneRoot.hasCurrentPage ? 1 : 0
-        border.color: "#1f4462"
-        clip: true
-        visible: sceneRoot.hasCurrentPage
-
-        RuntimeComponents.RuntimeValidationStage {
-            anchors.fill: parent
-            pageColor: sceneRoot.pageColor
-            themeSoftLine: sceneRoot.themeSoftLine
-            designWidth: sceneRoot.designWidth
-            designHeight: sceneRoot.designHeight
-            stageScale: sceneRoot.stageScale
-            showingValidationLayout: sceneRoot.showingValidationLayout
-            validationTemplate: sceneRoot.currentValidationTemplate
-            themeObject: sceneRoot
-        }
-    }
-
-    DragHandler {
-        id: scenePanHandler
-        target: null
-        acceptedButtons: Qt.MiddleButton
-        property real startPanX: 0
-        property real startPanY: 0
-        onActiveChanged: {
-            if (active) {
-                startPanX = sceneRoot.panX
-                startPanY = sceneRoot.panY
-            }
-        }
-        onTranslationChanged: {
-            sceneRoot.panX = startPanX + translation.x
-            sceneRoot.panY = startPanY + translation.y
-        }
-    }
-
-    WheelHandler {
-        target: null
-        onWheel: function(event) {
-            if (event.angleDelta.y > 0) {
-                sceneRoot.zoomIn()
-            } else if (event.angleDelta.y < 0) {
-                sceneRoot.zoomOut()
-            }
-        }
+        sceneRoot: sceneRoot
+        viewportX: sceneRoot.viewportX
+        viewportY: sceneRoot.viewportY
+        designWidth: sceneRoot.designWidth
+        designHeight: sceneRoot.designHeight
+        stageScale: sceneRoot.stageScale
+        hasCurrentPage: sceneRoot.hasCurrentPage
+        pageColor: sceneRoot.pageColor
+        themeSoftLine: sceneRoot.themeSoftLine
+        showingValidationLayout: sceneRoot.showingValidationLayout
+        validationTemplate: sceneRoot.currentValidationTemplate
+        themeObject: sceneRoot
     }
 }
