@@ -40,11 +40,21 @@ This repository keeps only documentation that matches the current Designer/Runti
   - `docs/architecture/component-catalog.md`
 - Project structure and naming:
   - `docs/architecture/project-structure-and-naming.md`
+- Application entry and launch flow:
+  - `docs/architecture/application-entry-and-launch-flow.md`
+- QML file splitting plan:
+  - `docs/architecture/qml-file-splitting-plan.md`
+- Repository structure audit:
+  - `docs/architecture/repository-structure-audit.md`
+- Repository structure optimization plan:
+  - `docs/architecture/repository-structure-optimization-plan.md`
 
 ## Design
 
 - Industrial asset guidelines:
   - `docs/design/industrial-asset-guidelines.md`
+- Product visual baseline:
+  - `docs/design/product-visual-baseline.md`
 
 ## Schema
 

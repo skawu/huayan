@@ -1,0 +1,147 @@
+# Repository Structure Audit
+
+## Scope
+
+This audit covers the active repository layout used by the current Designer/Runtime product path, the short-path QML validation flow, and the accumulated validation/documentation material kept in the repo.
+
+## Top-Level Directories
+
+### Formal product paths
+
+- [designer](/f:/workspace/scada/huayan/designer)
+  - Designer C++ bootstrap, product-side entry registration, and Designer-specific controller code.
+- [runtime](/f:/workspace/scada/huayan/runtime)
+  - Runtime C++ bootstrap, runtime QML shell, runtime page templates, industrial components, and runtime asset packaging.
+- [shared](/f:/workspace/scada/huayan/shared)
+  - Shared QML building blocks, theme primitives, and common core/services intended to be reused across product modules.
+- [src](/f:/workspace/scada/huayan/src)
+  - Active Designer QML root and local Designer-only QML helpers.
+
+### Development validation or support paths
+
+- [tests](/f:/workspace/scada/huayan/tests)
+  - Automated test entrypoints and QML test coverage.
+- [tools](/f:/workspace/scada/huayan/tools)
+  - Validation helpers and development support tooling.
+- [examples](/f:/workspace/scada/huayan/examples)
+  - Example QML scenes and usage samples.
+
+### Documentation and validation material
+
+- [docs](/f:/workspace/scada/huayan/docs)
+  - Architecture, design, product planning, schema notes, and PR validation evidence.
+
+### Historical or ambiguous legacy areas
+
+- [qml](/f:/workspace/scada/huayan/qml)
+  - Legacy or parallel QML tree that is not the current Designer/Runtime product root.
+- [assets](/f:/workspace/scada/huayan/assets)
+  - Mixed non-runtime assets; currently not as clearly owned as [runtime/assets](/f:/workspace/scada/huayan/runtime/assets).
+- [schemas](/f:/workspace/scada/huayan/schemas)
+  - Active JSON schemas, but ownership overlaps with [docs/schema](/f:/workspace/scada/huayan/docs/schema).
+
+## Key Product Subdirectories
+
+### Designer-side
+
+- [designer/src](/f:/workspace/scada/huayan/designer/src)
+  - Product entry and controller code for Designer.
+- [src/components](/f:/workspace/scada/huayan/src/components)
+  - Designer-only QML helper components extracted from the main shell.
+
+### Runtime-side
+
+- [runtime/components](/f:/workspace/scada/huayan/runtime/components)
+  - Reusable industrial UI blocks and page composition units.
+- [runtime/templates](/f:/workspace/scada/huayan/runtime/templates)
+  - Runtime page templates, including frozen P0 page families.
+- [runtime/assets](/f:/workspace/scada/huayan/runtime/assets)
+  - Runtime-owned SVG and visual assets used by product pages.
+- [runtime/src](/f:/workspace/scada/huayan/runtime/src)
+  - Runtime C++ bootstrap.
+
+### Documentation-side
+
+- [docs/architecture](/f:/workspace/scada/huayan/docs/architecture)
+  - Architecture, entry-path, naming, structure, and code-organization guidance.
+- [docs/design](/f:/workspace/scada/huayan/docs/design)
+  - Visual language and industrial UI baselines.
+- [docs/product](/f:/workspace/scada/huayan/docs/product)
+  - P0 page plans, gap checklists, freeze gates, and replication specs.
+- [docs/validation](/f:/workspace/scada/huayan/docs/validation)
+  - Per-PR screenshots and validation evidence.
+
+## Key Files And Their Role
+
+### Formal product entry files
+
+- [designer/src/designer_entry.cpp](/f:/workspace/scada/huayan/designer/src/designer_entry.cpp)
+  - Designer formal C++ entry.
+- [runtime/src/main.cpp](/f:/workspace/scada/huayan/runtime/src/main.cpp)
+  - Runtime formal C++ entry.
+- [src/DesignerShell.qml](/f:/workspace/scada/huayan/src/DesignerShell.qml)
+  - Designer formal QML shell.
+- [runtime/RuntimeShell.qml](/f:/workspace/scada/huayan/runtime/RuntimeShell.qml)
+  - Runtime formal QML shell.
+- [runtime/RuntimeProjectScene.qml](/f:/workspace/scada/huayan/runtime/RuntimeProjectScene.qml)
+  - Runtime scene assembly and template selection hub.
+- [resources.qrc](/f:/workspace/scada/huayan/resources.qrc)
+  - Central resource packaging for the active QML product path.
+
+### Active large or high-risk QML files
+
+- [src/DesignerShell.qml](/f:/workspace/scada/huayan/src/DesignerShell.qml)
+  - Active Designer shell, still large and multi-responsibility.
+- [runtime/RuntimeShell.qml](/f:/workspace/scada/huayan/runtime/RuntimeShell.qml)
+  - Runtime shell and development switcher entry, still carrying both product and smoke-test concerns.
+- [runtime/RuntimeProjectScene.qml](/f:/workspace/scada/huayan/runtime/RuntimeProjectScene.qml)
+  - Scene composition and runtime glue, central but still heavy.
+- [runtime/templates/IndustrialProcessTemplate.qml](/f:/workspace/scada/huayan/runtime/templates/IndustrialProcessTemplate.qml)
+  - Frozen first P0 page template, visually mature but still large.
+
+### Validation and evidence paths
+
+- [docs/validation](/f:/workspace/scada/huayan/docs/validation)
+  - Active screenshot evidence archive, growing every PR.
+
+## Classification Summary
+
+### Formal product paths
+
+- `designer/src/designer_entry.cpp -> qrc:/src/DesignerShell.qml`
+- `runtime/src/main.cpp -> qrc:/runtime/RuntimeShell.qml`
+- `runtime/templates/*`
+- `runtime/components/*`
+- `runtime/assets/*`
+
+### Development validation paths
+
+- `qml.exe src/DesignerShell.qml`
+- `qml.exe runtime/RuntimeShell.qml`
+- `docs/validation/*`
+- `tools/qml_validation`
+
+### Historical or mixed-ownership areas
+
+- `qml/`
+- `assets/`
+- some example/demo QML files under `examples/`
+
+### Documentation and validation material
+
+- `docs/architecture/*`
+- `docs/design/*`
+- `docs/product/*`
+- `docs/schema/*`
+- `docs/validation/*`
+
+## Current Structural Problems
+
+- The repo still contains multiple QML roots:
+  - active product root under `src/` and `runtime/`
+  - legacy or parallel root under `qml/`
+- [src/DesignerShell.qml](/f:/workspace/scada/huayan/src/DesignerShell.qml) is still too large for a stable shell file.
+- [runtime/RuntimeShell.qml](/f:/workspace/scada/huayan/runtime/RuntimeShell.qml) and [runtime/RuntimeProjectScene.qml](/f:/workspace/scada/huayan/runtime/RuntimeProjectScene.qml) still combine product orchestration and development validation convenience.
+- Validation evidence is well preserved, but [docs/validation](/f:/workspace/scada/huayan/docs/validation) will keep growing unless archival rules are defined.
+- Asset ownership is split between [runtime/assets](/f:/workspace/scada/huayan/runtime/assets), [shared/resources](/f:/workspace/scada/huayan/shared/resources), and top-level [assets](/f:/workspace/scada/huayan/assets), which makes provenance less clear than it should be.
+- The top-level [qml](/f:/workspace/scada/huayan/qml) tree looks like a product root even though it is no longer the primary product entry path.
