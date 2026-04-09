@@ -24,12 +24,13 @@
 
 - `designer/`
   - C++ product entry and Designer-specific controller code
+  - future Designer-owned QML root and helper location under `designer/qml/`
 - `runtime/`
   - C++ product entry, runtime shell, page templates, runtime components, runtime assets
 - `shared/`
   - truly shared QML, services, and theme primitives
 - `src/`
-  - Designer QML shell plus Designer-only QML components
+  - temporary active Designer QML root while helper QML migrates toward `designer/qml/`
 - `docs/architecture/`
   - entry-path, structure, naming, split plans
 - `docs/design/`
@@ -51,6 +52,9 @@
 - Continue grouping runtime-owned assets by ownership domain where the usage is stable.
   - Landed example:
     - monitoring-only SVGs moved under [runtime/assets/icons/monitoring](/f:/workspace/scada/huayan/runtime/assets/icons/monitoring)
+- Continue moving Designer-owned helper QML out of the generic `src/components/` bucket.
+  - Landed example:
+    - [designer/qml/components/DesignerInfoCard.qml](/f:/workspace/scada/huayan/designer/qml/components/DesignerInfoCard.qml)
 
 ### Suggested splits
 
@@ -105,6 +109,7 @@
 - Clarify product-path versus validation-path language across repo docs
 - Keep Shell / Template / Component / Preset boundaries explicit in new code
 - Keep formal runtime monitoring assets under explicit runtime-owned subgroups instead of one flat icon root
+- Continue moving Designer-owned helper QML from `src/components/` to `designer/qml/components/`
 
 ### P1: should handle soon
 

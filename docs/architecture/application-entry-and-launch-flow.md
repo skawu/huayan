@@ -11,6 +11,13 @@
   - registers runtime-facing services and widget factory context
   - loads the packaged QML entry through `qrc:/src/DesignerShell.qml`
 
+Current migration state:
+
+- formal launch is still `designer/src/designer_entry.cpp -> qrc:/src/DesignerShell.qml`
+- Designer-owned helper QML has started moving under `designer/qml/components/`
+- landed example:
+  - [designer/qml/components/DesignerInfoCard.qml](/f:/workspace/scada/huayan/designer/qml/components/DesignerInfoCard.qml)
+
 ### Runtime
 
 - C++ entry: [runtime/src/main.cpp](/f:/workspace/scada/huayan/runtime/src/main.cpp)
@@ -40,6 +47,8 @@ They are not the formal product launch flow because they bypass:
 - packaged resource loading assumptions
 - full service and import-path setup used by the product binaries
 
+They are smoke-test shortcuts only and must not be treated as the formal application root.
+
 ## Required Validation Discipline
 
 - Product behavior should be reasoned about against the C++ entry path first.
@@ -60,3 +69,9 @@ They are not the formal product launch flow because they bypass:
 
 - `qml.exe src/DesignerShell.qml`
 - `qml.exe runtime/RuntimeShell.qml`
+
+## Forward Migration Direction
+
+- keep the current C++ product launch chain stable
+- continue moving Designer-only helper QML toward `designer/qml/`
+- after enough helpers are migrated, move the formal Designer QML root from `src/` toward `designer/qml/`

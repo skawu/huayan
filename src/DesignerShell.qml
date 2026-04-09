@@ -4,7 +4,7 @@ import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
 import QtQuick.Window
-import "components" as DesignerComponents
+import "../designer/qml/components" as DesignerComponents
 
 ApplicationWindow {
     id: designerWindow

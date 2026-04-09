@@ -83,6 +83,12 @@ Current `src/` should be treated as:
 
 It should not keep growing as a generic project-wide QML bucket.
 
+First landed step:
+
+- Designer-owned helper QML has started moving into `designer/qml/components/`
+- landed example:
+  - [designer/qml/components/DesignerInfoCard.qml](/f:/workspace/scada/huayan/designer/qml/components/DesignerInfoCard.qml)
+
 ### `qml`
 
 Current top-level `qml/` should not be treated as the formal app root.
@@ -137,6 +143,7 @@ They are not the product launch architecture and should never be described as eq
 - move active Designer QML root from `src/` toward `designer/qml/`
 - introduce module-scoped QML packaging instead of one shared catch-all qrc
 - split the heaviest active shells and scene glue further
+- continue migrating Designer-owned helper QML from `src/components/` into `designer/qml/components/`
 
 ### P2
 

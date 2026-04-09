@@ -46,8 +46,10 @@ This audit covers the active repository layout used by the current Designer/Runt
 
 - [designer/src](/f:/workspace/scada/huayan/designer/src)
   - Product entry and controller code for Designer.
+- [designer/qml/components](/f:/workspace/scada/huayan/designer/qml/components)
+  - New landing area for Designer-owned helper QML that should move closer to the formal Designer app root.
 - [src/components](/f:/workspace/scada/huayan/src/components)
-  - Designer-only QML helper components extracted from the main shell.
+  - Former temporary Designer helper location; should no longer grow as helper QML migrates toward `designer/qml/components`.
 
 ### Runtime-side
 
@@ -83,6 +85,8 @@ This audit covers the active repository layout used by the current Designer/Runt
   - Runtime formal C++ entry.
 - [src/DesignerShell.qml](/f:/workspace/scada/huayan/src/DesignerShell.qml)
   - Designer formal QML shell.
+- [designer/qml/components/DesignerInfoCard.qml](/f:/workspace/scada/huayan/designer/qml/components/DesignerInfoCard.qml)
+  - First landed Designer-owned helper QML moved out of the generic `src/components` bucket.
 - [runtime/RuntimeShell.qml](/f:/workspace/scada/huayan/runtime/RuntimeShell.qml)
   - Runtime formal QML shell.
 - [runtime/RuntimeProjectScene.qml](/f:/workspace/scada/huayan/runtime/RuntimeProjectScene.qml)
@@ -149,6 +153,7 @@ This audit covers the active repository layout used by the current Designer/Runt
   - active product root under `src/` and `runtime/`
   - legacy or parallel root under `qml/`
 - [src/DesignerShell.qml](/f:/workspace/scada/huayan/src/DesignerShell.qml) is still too large for a stable shell file.
+- The first Designer helper migration has landed, but `src/` still acts as both active shell root and temporary helper root unless more helper QML is moved out.
 - [runtime/RuntimeShell.qml](/f:/workspace/scada/huayan/runtime/RuntimeShell.qml) and [runtime/RuntimeProjectScene.qml](/f:/workspace/scada/huayan/runtime/RuntimeProjectScene.qml) still combine product orchestration and development validation convenience.
 - Validation evidence is well preserved, but [docs/validation](/f:/workspace/scada/huayan/docs/validation) will keep growing unless archival rules are defined.
 - Asset ownership is split between [runtime/assets](/f:/workspace/scada/huayan/runtime/assets), [shared/resources](/f:/workspace/scada/huayan/shared/resources), and top-level [assets](/f:/workspace/scada/huayan/assets), which makes provenance less clear than it should be.
