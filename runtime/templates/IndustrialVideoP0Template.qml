@@ -50,123 +50,46 @@ Item {
         }
     }
 
-    IndustrialComponents.IndustrialPageHeader {
+    IndustrialComponents.IndustrialVideoP0HeaderSection {
         x: 34
         y: 24
         width: parent.width - 68
         height: 88
-        title: "JOINT VIDEO COMMAND"
-        subtitle: "video wall / alarm verification / operator response / field dispatch coordination"
+        theme: root.theme
         statusItems: root.headerStatuses
-        panelColor: root.theme.themeSurfaceDeep
-        lineColor: root.theme.themeLine
-        accentColor: root.theme.themeAccent
-        textColor: root.theme.themeText
-        mutedTextColor: root.theme.themeMuted
-        statusPanelColor: root.theme.themeSurfaceAlt
-        statusLineColor: root.theme.themeSoftLine
     }
 
-    IndustrialComponents.IndustrialPanelSurface {
+    IndustrialComponents.IndustrialVideoP0WallSection {
         x: 36
         y: 136
         width: 1422
         height: 706
-        title: "Joint Video Wall"
-        subtitle: "line watch / split watch / reclaim watch / dispatch watch"
-        panelColor: root.theme.themeSurfaceDeep
-        lineColor: root.theme.themeLine
-        titleColor: root.theme.themeText
-        subtitleColor: root.theme.themeMuted
-
-        Grid {
-            columns: 3
-            rowSpacing: 14
-            columnSpacing: 14
-
-            Repeater {
-                model: root.videoTiles
-
-                delegate: IndustrialComponents.IndustrialVideoTile {
-                    required property var modelData
-                    width: 452
-                    height: 256
-                    title: modelData.title
-                    statusText: modelData.statusText
-                    footerText: modelData.footerText
-                    state: modelData.state
-                    panelColor: root.theme.themeSurfaceAlt
-                    lineColor: root.theme.themeLine
-                    textColor: root.theme.themeText
-                    mutedTextColor: root.theme.themeMuted
-                }
-            }
-        }
+        theme: root.theme
+        tiles: root.videoTiles
     }
 
-    IndustrialComponents.IndustrialPanelSurface {
+    IndustrialComponents.IndustrialVideoP0OperationsRail {
         x: 1482
         y: 136
         width: 680
         height: 706
-        title: "Operations Rail"
-        subtitle: "state / alarm / event response"
-        panelColor: root.theme.themeSurface
-        lineColor: root.theme.themeLine
-        titleColor: root.theme.themeText
-        subtitleColor: root.theme.themeMuted
-
-        IndustrialComponents.IndustrialSideStatusPanel {
-            width: parent.width
-            height: 240
-            title: "Monitor Status"
-            items: root.monitorItems
-            panelColor: root.theme.themeSurfaceAlt
-            lineColor: root.theme.themeSoftLine
-            textColor: root.theme.themeText
-            mutedTextColor: root.theme.themeMuted
-        }
-
-        IndustrialComponents.IndustrialEventList {
-            width: parent.width
-            height: 168
-            title: "Event Queue"
-            events: root.eventItems
-            panelColor: root.theme.themeSurfaceAlt
-            lineColor: root.theme.themeSoftLine
-            rowColor: root.theme.themeSurfaceDeep
-            textColor: root.theme.themeText
-        }
-
-        IndustrialComponents.IndustrialAlarmTable {
-            width: parent.width
-            height: 224
-            title: "Alarm Verification List"
-            rows: root.alarmRows
-            panelColor: root.theme.themeSurfaceDeep
-            lineColor: root.theme.themeSoftLine
-            rowColor: "#0b1722"
-            textColor: root.theme.themeText
-            mutedTextColor: root.theme.themeMuted
-        }
+        theme: root.theme
+        monitorItems: root.monitorItems
+        eventItems: root.eventItems
+        alarmRows: root.alarmRows
     }
 
-    IndustrialComponents.IndustrialSummaryStrip {
+    IndustrialComponents.IndustrialVideoP0JointBand {
         x: 36
         y: 864
         width: 2126
         height: 180
+        theme: root.theme
         items: [
             { title: "Joint Monitor", tone: root.theme.themeAccent, description: "Video wall, dispatch state, and alarm verification remain visible in one command lane." },
             { title: "Alarm Focus", tone: root.theme.themeWarning, description: "Critical event queue and verification list sit next to the live feeds, not below them." },
             { title: "Response Notes", tone: root.theme.themeSuccess, description: "Shift notes, route watch, and utility watch stay in the same monitoring rhythm." },
             { title: "Field Coverage", tone: root.theme.themeAccent, description: "Drive end, crusher bay, transfer split, reclaim, dispatch gate, and utility corridor are covered together." }
         ]
-        panelColor: root.theme.themeSurfaceDeep
-        lineColor: root.theme.themeLine
-        blockColor: root.theme.themeSurfaceAlt
-        blockLineColor: root.theme.themeSoftLine
-        textColor: root.theme.themeText
-        mutedTextColor: root.theme.themeMuted
     }
 }
