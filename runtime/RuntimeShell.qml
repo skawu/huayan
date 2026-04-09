@@ -18,7 +18,7 @@ ApplicationWindow {
     readonly property bool hasActivePages: !!(activeProjectDocument && activeProjectDocument.pages && activeProjectDocument.pages.length > 0)
     readonly property bool overlaysEnabled: false
     readonly property var previewPages: [
-        { id: "overview-page", label: "Overview" },
+        { id: "overview-page", label: "P0 Overview" },
         { id: "process-page", label: "P0 Flow" },
         { id: "detail-page", label: "Detail" },
         { id: "video-page", label: "Video" }
@@ -30,8 +30,8 @@ ApplicationWindow {
         pages: [
             {
                 id: "overview-page",
-                title: "Central Control Overview",
-                templateType: "overview",
+                title: "P0 Central Control Overview",
+                templateType: "overview-p0",
                 width: 2200,
                 height: 1080,
                 background: { color: "#08111a" },

@@ -60,12 +60,13 @@ Legacy or historical files can be migrated gradually, but new work should follow
   - `IndustrialVideoTile.qml`
   - `IndustrialOverviewTemplate.qml`
 
-### Non-Type QML Entry Files
+### QML Entry Shell Files
 
-- Entry shells may use established shell names, but should stay lowercase with a clear suffix if they are not reusable QML types.
+- Entry shells are still QML types and should use `PascalCase.qml`.
+- Name them by role so the file name stays consistent with the exported entry type.
 - Current active examples:
-  - `designer_shell.qml`
-  - `runtime_shell.qml`
+  - `DesignerShell.qml`
+  - `RuntimeShell.qml`
 
 ### Documentation Files
 

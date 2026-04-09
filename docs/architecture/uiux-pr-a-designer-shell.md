@@ -1,9 +1,8 @@
-# UI/UX PR-A Designer Shell
+﻿# UI/UX PR-A Designer Shell
 
 This phase restructures the active Designer shell into a clearer IDE-style workspace without changing the shared project model, save/open flow, or runtime contracts.
 
-本阶段将当前活动的 Designer 外壳重构为更清晰的 IDE 风格工作台，不改变共享工程模型、保存/打开链路和运行时契约。
-
+鏈樁娈靛皢褰撳墠娲诲姩鐨?Designer 澶栧３閲嶆瀯涓烘洿娓呮櫚鐨?IDE 椋庢牸宸ヤ綔鍙帮紝涓嶆敼鍙樺叡浜伐绋嬫ā鍨嬨€佷繚瀛?鎵撳紑閾捐矾鍜岃繍琛屾椂濂戠害銆?
 ## Scope
 
 - compact the top header and reduce brand weight
@@ -12,13 +11,12 @@ This phase restructures the active Designer shell into a clearer IDE-style works
 - keep the right side as an inspector-oriented property area
 - preserve existing project save/open/page-switch behavior
 
-## 范围
+## 鑼冨洿
 
-- 收缩顶栏，降低品牌展示占比
-- 将左侧拆成 `Activity Bar + Secondary Sidebar`
-- 将中间工作区收口为 `Page Tabs + Canvas Toolbar + Canvas + Bottom Panel`
-- 保持右侧为面向 inspector 的属性区
-- 保留现有工程保存/打开/分页切换行为
+- 鏀剁缉椤舵爮锛岄檷浣庡搧鐗屽睍绀哄崰姣?- 灏嗗乏渚ф媶鎴?`Activity Bar + Secondary Sidebar`
+- 灏嗕腑闂村伐浣滃尯鏀跺彛涓?`Page Tabs + Canvas Toolbar + Canvas + Bottom Panel`
+- 淇濇寔鍙充晶涓洪潰鍚?inspector 鐨勫睘鎬у尯
+- 淇濈暀鐜版湁宸ョ▼淇濆瓨/鎵撳紑/鍒嗛〉鍒囨崲琛屼负
 
 ## Out Of Scope
 
@@ -27,13 +25,12 @@ This phase restructures the active Designer shell into a clearer IDE-style works
 - binding or action engine rewrites
 - project schema changes
 
-## 不在本阶段
-
-- Runtime 全屏化重构
-- 协议后端扩展
-- binding 或 action 引擎重写
-- project schema 变更
+## 涓嶅湪鏈樁娈?
+- Runtime 鍏ㄥ睆鍖栭噸鏋?- 鍗忚鍚庣鎵╁睍
+- binding 鎴?action 寮曟搸閲嶅啓
+- project schema 鍙樻洿
 
 ## Implementation
 
-- [`designer_shell.qml`](/f:/workspace/scada/huayan/src/designer_shell.qml)
+- [`DesignerShell.qml`](/f:/workspace/scada/huayan/src/DesignerShell.qml)
+

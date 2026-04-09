@@ -1,4 +1,4 @@
-# Huayan SCADA System
+﻿# Huayan SCADA System
 
 Huayan is a Qt 6.8 LTS based SCADA project with a split Designer/Runtime architecture.
 
@@ -8,8 +8,8 @@ Huayan is a Qt 6.8 LTS based SCADA project with a split Designer/Runtime archite
 - Shared library: `shared/`
 - Designer executable: `designer/`
 - Runtime executable: `runtime/`
-- Active Designer shell: `src/designer_shell.qml`
-- Active Runtime shell: `runtime/runtime_shell.qml`
+- Active Designer shell: `src/DesignerShell.qml`
+- Active Runtime shell: `runtime/RuntimeShell.qml`
 - Runtime page assembly: `runtime/RuntimeProjectScene.qml`
 - Shared project schemas: `schemas/`
 
@@ -17,27 +17,27 @@ Huayan is a Qt 6.8 LTS based SCADA project with a split Designer/Runtime archite
 
 ```text
 huayan/
-├── CMakeLists.txt
-├── designer/
-│   ├── CMakeLists.txt
-│   └── src/designer_entry.cpp
-├── runtime/
-│   ├── CMakeLists.txt
-│   ├── src/main.cpp
-│   ├── runtime_shell.qml
-│   └── RuntimeProjectScene.qml
-├── shared/
-│   ├── core/services/
-│   ├── core/project/
-│   ├── core/widgets/
-│   └── resources/
-├── src/designer_shell.qml
-├── qml/plugins/
-├── schemas/
-├── docs/architecture/
-├── docs/schema/
-├── examples/
-└── tests/qml/
+鈹溾攢鈹€ CMakeLists.txt
+鈹溾攢鈹€ designer/
+鈹?  鈹溾攢鈹€ CMakeLists.txt
+鈹?  鈹斺攢鈹€ src/designer_entry.cpp
+鈹溾攢鈹€ runtime/
+鈹?  鈹溾攢鈹€ CMakeLists.txt
+鈹?  鈹溾攢鈹€ src/main.cpp
+鈹?  鈹溾攢鈹€ RuntimeShell.qml
+鈹?  鈹斺攢鈹€ RuntimeProjectScene.qml
+鈹溾攢鈹€ shared/
+鈹?  鈹溾攢鈹€ core/services/
+鈹?  鈹溾攢鈹€ core/project/
+鈹?  鈹溾攢鈹€ core/widgets/
+鈹?  鈹斺攢鈹€ resources/
+鈹溾攢鈹€ src/DesignerShell.qml
+鈹溾攢鈹€ qml/plugins/
+鈹溾攢鈹€ schemas/
+鈹溾攢鈹€ docs/architecture/
+鈹溾攢鈹€ docs/schema/
+鈹溾攢鈹€ examples/
+鈹斺攢鈹€ tests/qml/
 ```
 
 ## Current Capabilities
@@ -78,3 +78,4 @@ In this repository workflow, build and run are performed manually by the user.
 ## Status
 
 Legacy monolith entrypoints, generated install output, stale C++ example/test scaffolding, disconnected shared legacy modules, and obsolete cleanup scripts have been retired from the active repository path.
+

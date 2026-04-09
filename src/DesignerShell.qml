@@ -32,7 +32,7 @@ ApplicationWindow {
     property bool leftPanelVisible: true
     property bool rightPanelVisible: true
     property int themeIndex: 0
-    property string activeSidebarSection: "library"
+    property string activeSidebarSection: "project"
     property bool bottomPanelVisible: true
     property string activeBottomPanel: "output"
     property int canvasZoom: 100
@@ -45,7 +45,7 @@ ApplicationWindow {
     property string selectedLibrarySourceType: "widget"
     property string selectedLibraryAssetFile: ""
     property color selectedLibraryFill: "#4eb2ff"
-    property string selectedTemplateKey: "overview"
+    property string selectedTemplateKey: "overview-p0"
     property int selectedAssetIndex: -1
     property var p0PresetConfigs: ({
         "P0PresetMainline": { label: "CV-01 Mainline", length: 250, routeTag: "DRV" },
@@ -53,6 +53,12 @@ ApplicationWindow {
         "P0PresetFeederTransfer": { title: "FG-01 Feeder", note: "Transfer to chute" },
         "P0PresetDualSilo": { leftLabel: "Silo A", rightLabel: "Silo B", routeAText: "Route A", routeBText: "Route B" },
         "P0PresetRouteAnnotation": { title: "Route Logic", note: "Route A active / Route B standby" }
+    })
+    property var p0OverviewPresetConfigs: ({
+        "P0OverviewPresetHeader": { title: "P0 Central Control Overview", subtitle: "Dispatch / storage / field health / alarms" },
+        "P0OverviewPresetKpiBand": { title: "KPI Band", note: "Production / storage / health / alerts" },
+        "P0OverviewPresetAreaMatrix": { title: "Overview Main Region", note: "Conveying / storage / utilities" },
+        "P0OverviewPresetAlertRail": { title: "Dispatch And Alarm Rail", note: "Area health / alarm rail" }
     })
     readonly property var widgetFactoryRef: (typeof widgetFactory !== "undefined" && widgetFactory)
                                            ? widgetFactory
@@ -132,6 +138,7 @@ ApplicationWindow {
                                               ("[info] Designer validation stays local to qml.exe\n[info] Template-first page creation is active in PR-K\n[info] Runtime preview remains out of scope for this phase")
     readonly property var widgetFactoryKinds: ["TextLabel", "PushButton", "Indicator", "TrendChart", "BarChart", "Valve", "Tank", "Motor", "Pump", "Gauge", "IndustrialButton", "IndustrialIndicator"]
     readonly property var templateCatalog: [
+        { key: "overview-p0", label: "Overview P0 Template", shortLabel: "Overview P0", description: "P0 central control overview starter for the second reference page.", background: "#08131f" },
         { key: "overview", label: "Overview Template", shortLabel: "Overview", description: "KPI and summary-first control room page.", background: "#08131f" },
         { key: "process-p0", label: "Process P0 Template", shortLabel: "Process P0", description: "P0 conveyor and transfer replication starter for the first reference page.", background: "#08141f" },
         { key: "process", label: "Process Template", shortLabel: "Process", description: "Flow, equipment, and chain monitoring page.", background: "#091723" },
@@ -139,6 +146,17 @@ ApplicationWindow {
         { key: "video", label: "Video Template", shortLabel: "Video", description: "Video wall with alarms and status sidebars.", background: "#08111b" }
     ]
     readonly property var libraryCatalog: [
+        { category: "Overview Layout", kind: "IndustrialPageHeader", label: "Overview Header", fill: "#35b8ff", detail: "Header for the second P0 overview page", sourceType: "designer" },
+        { category: "Overview Layout", kind: "IndustrialRegionPanel", label: "Overview Main Region", fill: "#2f93ff", detail: "Main overview zone for the second P0 page", sourceType: "designer" },
+        { category: "Overview Layout", kind: "IndustrialSummaryStrip", label: "Overview Summary Strip", fill: "#24c996", detail: "Bottom overview summary band", sourceType: "designer" },
+        { category: "Overview Monitoring", kind: "IndustrialMetricCard", label: "Overview KPI", fill: "#2ec5ff", detail: "KPI card for the second P0 overview page", sourceType: "designer" },
+        { category: "Overview Monitoring", kind: "IndustrialStatusCard", label: "Overview Status Card", fill: "#2fd6a7", detail: "Status summary card for the second P0 overview page", sourceType: "designer" },
+        { category: "Overview Monitoring", kind: "IndustrialAlarmTable", label: "Overview Alarm Rail", fill: "#ffb347", detail: "Alarm and event rail for the second P0 overview page", sourceType: "designer" },
+        { category: "Overview Monitoring", kind: "IndustrialSideStatusPanel", label: "Overview Side Status", fill: "#42d0c4", detail: "Right-side area health stack for the second P0 overview page", sourceType: "designer" },
+        { category: "P0 Overview Presets", kind: "P0OverviewPresetHeader", label: "Command Header Preset", fill: "#35b8ff", detail: "Command header preset for the second P0 overview page", sourceType: "preset" },
+        { category: "P0 Overview Presets", kind: "P0OverviewPresetKpiBand", label: "KPI Band Preset", fill: "#2ec5ff", detail: "Top KPI band for the second P0 overview page", sourceType: "preset" },
+        { category: "P0 Overview Presets", kind: "P0OverviewPresetAreaMatrix", label: "Area Matrix Preset", fill: "#2f93ff", detail: "Central overview area matrix for the second P0 overview page", sourceType: "preset" },
+        { category: "P0 Overview Presets", kind: "P0OverviewPresetAlertRail", label: "Alert Rail Preset", fill: "#ffb347", detail: "Right-side alarm and dispatch rail for the second P0 overview page", sourceType: "preset" },
         { category: "Layout", kind: "IndustrialPageHeader", label: "IndustrialPageHeader", fill: "#35b8ff", detail: "Top banner for industrial templates", sourceType: "designer" },
         { category: "Layout", kind: "IndustrialRegionPanel", label: "IndustrialRegionPanel", fill: "#2f93ff", detail: "Section frame for process or overview areas", sourceType: "designer" },
         { category: "Layout", kind: "IndustrialSummaryStrip", label: "IndustrialSummaryStrip", fill: "#24c996", detail: "Bottom strip for operator notes and KPIs", sourceType: "designer" },
@@ -172,6 +190,11 @@ ApplicationWindow {
         { category: "Process", kind: "Gauge", label: "Gauge", fill: "#f97316", detail: "Analog gauge", sourceType: "widget" }
     ]
     readonly property var assetCatalog: [
+        { category: "Overview Signals", name: "Gauge", file: "gauge.svg", fill: "#f9a64a", detail: "KPI and overview instrumentation signal" },
+        { category: "Overview Signals", name: "Alert Badge", file: "alert-badge.svg", fill: "#ff8c6b", detail: "Compact exception or dispatch indicator" },
+        { category: "Overview Signals", name: "Panel Divider", file: "panel-divider.svg", fill: "#58a5ff", detail: "Overview framing and separation icon" },
+        { category: "Overview Alerts", name: "Warning", file: "warning-triangle.svg", fill: "#ffb54a", detail: "Alarm and caution signal for overview lanes" },
+        { category: "Overview Alerts", name: "CCTV Camera", file: "camera-cctv-realistic.svg", fill: "#4bb7ff", detail: "Field monitoring source for overview side rails" },
         { category: "Conveying Mainline", name: "Belt Conveyor", file: "belt-conveyor-realistic.svg", fill: "#4fe0c1", detail: "Primary mainline conveyor used in the P0 process replica page" },
         { category: "Conveying Mainline", name: "Drive Motor", file: "motor-realistic.svg", fill: "#ffc857", detail: "Drive-end motor asset for mainline conveyor head or tail" },
         { category: "Conveying Mainline", name: "Feeder", file: "feeder-realistic.svg", fill: "#59c9ff", detail: "Feed splitter and discharge feeder asset" },
@@ -541,6 +564,37 @@ ApplicationWindow {
         return "#4bb7ff"
     }
 
+    function isOverviewP0LibraryCategory(categoryName) {
+        return categoryName === "P0 Overview Presets"
+                || categoryName === "Overview Layout"
+                || categoryName === "Overview Monitoring"
+    }
+
+    function isProcessP0LibraryCategory(categoryName) {
+        return categoryName === "P0 Presets"
+                || categoryName === "Main Conveyor"
+                || categoryName === "Drive End / Tail End"
+                || categoryName === "Crusher Unit"
+                || categoryName === "Feeder Unit"
+                || categoryName === "Transfer Chute"
+                || categoryName === "Storage Bin"
+                || categoryName === "Route Marker"
+                || categoryName === "Local Annotation"
+    }
+
+    function isOverviewP0AssetCategory(categoryName) {
+        return categoryName === "Overview Signals"
+                || categoryName === "Overview Alerts"
+    }
+
+    function isProcessP0AssetCategory(categoryName) {
+        return categoryName === "Conveying Mainline"
+                || categoryName === "Transfer / Chute"
+                || categoryName === "Storage"
+                || categoryName === "Crushing / Feeding"
+                || categoryName === "Route Status"
+    }
+
     function makeDefaultPage(index, templateKey) {
         var meta = templateMeta(templateKey || "overview")
         return {
@@ -564,10 +618,19 @@ ApplicationWindow {
     function rebuildLibraryModel() {
         libraryModel.clear()
         var orderedCatalog = libraryCatalog.slice()
-        if (currentPageTemplateKey === "process-p0") {
+        if (currentPageTemplateKey === "overview-p0") {
             orderedCatalog.sort(function(leftEntry, rightEntry) {
-                var leftPriority = leftEntry.category === "P0 Presets" ? -1 : (leftEntry.category === "Main Conveyor" || leftEntry.category === "Drive End / Tail End" || leftEntry.category === "Crusher Unit" || leftEntry.category === "Feeder Unit" || leftEntry.category === "Transfer Chute" || leftEntry.category === "Storage Bin" || leftEntry.category === "Route Marker" || leftEntry.category === "Local Annotation" ? 0 : 1)
-                var rightPriority = rightEntry.category === "P0 Presets" ? -1 : (rightEntry.category === "Main Conveyor" || rightEntry.category === "Drive End / Tail End" || rightEntry.category === "Crusher Unit" || rightEntry.category === "Feeder Unit" || rightEntry.category === "Transfer Chute" || rightEntry.category === "Storage Bin" || rightEntry.category === "Route Marker" || rightEntry.category === "Local Annotation" ? 0 : 1)
+                var leftPriority = leftEntry.category === "P0 Overview Presets" ? -1 : (isOverviewP0LibraryCategory(leftEntry.category) ? 0 : 1)
+                var rightPriority = rightEntry.category === "P0 Overview Presets" ? -1 : (isOverviewP0LibraryCategory(rightEntry.category) ? 0 : 1)
+                if (leftPriority !== rightPriority) {
+                    return leftPriority - rightPriority
+                }
+                return 0
+            })
+        } else if (currentPageTemplateKey === "process-p0") {
+            orderedCatalog.sort(function(leftEntry, rightEntry) {
+                var leftPriority = leftEntry.category === "P0 Presets" ? -1 : (isProcessP0LibraryCategory(leftEntry.category) ? 0 : 1)
+                var rightPriority = rightEntry.category === "P0 Presets" ? -1 : (isProcessP0LibraryCategory(rightEntry.category) ? 0 : 1)
                 if (leftPriority !== rightPriority) {
                     return leftPriority - rightPriority
                 }
@@ -579,10 +642,19 @@ ApplicationWindow {
             libraryModel.append(entry)
         }
         var orderedAssets = assetCatalog.slice()
-        if (currentPageTemplateKey === "process-p0") {
+        if (currentPageTemplateKey === "overview-p0") {
             orderedAssets.sort(function(leftAsset, rightAsset) {
-                var leftPriority = leftAsset.category === "Conveying Mainline" || leftAsset.category === "Transfer / Chute" || leftAsset.category === "Storage" || leftAsset.category === "Crushing / Feeding" || leftAsset.category === "Route Status" ? 0 : 1
-                var rightPriority = rightAsset.category === "Conveying Mainline" || rightAsset.category === "Transfer / Chute" || rightAsset.category === "Storage" || rightAsset.category === "Crushing / Feeding" || rightAsset.category === "Route Status" ? 0 : 1
+                var leftPriority = isOverviewP0AssetCategory(leftAsset.category) ? 0 : 1
+                var rightPriority = isOverviewP0AssetCategory(rightAsset.category) ? 0 : 1
+                if (leftPriority !== rightPriority) {
+                    return leftPriority - rightPriority
+                }
+                return 0
+            })
+        } else if (currentPageTemplateKey === "process-p0") {
+            orderedAssets.sort(function(leftAsset, rightAsset) {
+                var leftPriority = isProcessP0AssetCategory(leftAsset.category) ? 0 : 1
+                var rightPriority = isProcessP0AssetCategory(rightAsset.category) ? 0 : 1
                 if (leftPriority !== rightPriority) {
                     return leftPriority - rightPriority
                 }
@@ -601,7 +673,7 @@ ApplicationWindow {
                 assetFile: assetEntry.file
             })
         }
-        if (currentPageTemplateKey === "process-p0" && libraryModel.count > 0) {
+        if ((currentPageTemplateKey === "process-p0" || currentPageTemplateKey === "overview-p0") && libraryModel.count > 0) {
             var focusedEntry = libraryModel.get(0)
             selectLibraryEntry(focusedEntry.kind, focusedEntry.label, focusedEntry.fill, focusedEntry.category, focusedEntry.detail, focusedEntry.sourceType, focusedEntry.assetFile)
         }
@@ -610,10 +682,19 @@ ApplicationWindow {
     function rebuildAssetModel() {
         assetModel.clear()
         var orderedAssets = assetCatalog.slice()
-        if (currentPageTemplateKey === "process-p0") {
+        if (currentPageTemplateKey === "overview-p0") {
             orderedAssets.sort(function(leftAsset, rightAsset) {
-                var leftPriority = leftAsset.category === "Conveying Mainline" || leftAsset.category === "Transfer / Chute" || leftAsset.category === "Storage" || leftAsset.category === "Crushing / Feeding" || leftAsset.category === "Route Status" ? 0 : 1
-                var rightPriority = rightAsset.category === "Conveying Mainline" || rightAsset.category === "Transfer / Chute" || rightAsset.category === "Storage" || rightAsset.category === "Crushing / Feeding" || rightAsset.category === "Route Status" ? 0 : 1
+                var leftPriority = isOverviewP0AssetCategory(leftAsset.category) ? 0 : 1
+                var rightPriority = isOverviewP0AssetCategory(rightAsset.category) ? 0 : 1
+                if (leftPriority !== rightPriority) {
+                    return leftPriority - rightPriority
+                }
+                return 0
+            })
+        } else if (currentPageTemplateKey === "process-p0") {
+            orderedAssets.sort(function(leftAsset, rightAsset) {
+                var leftPriority = isProcessP0AssetCategory(leftAsset.category) ? 0 : 1
+                var rightPriority = isProcessP0AssetCategory(rightAsset.category) ? 0 : 1
                 if (leftPriority !== rightPriority) {
                     return leftPriority - rightPriority
                 }
@@ -696,12 +777,30 @@ ApplicationWindow {
 
     function templateStarterItems(templateKey) {
         var fill = {
+            "overview-p0": "#35b8ff",
             overview: "#35b8ff",
             "process-p0": "#1fd2c4",
             process: "#33d1b1",
             detail: "#ffb462",
             video: "#5d9fff"
         }[templateKey] || "#4eb2ff"
+
+        if (templateKey === "overview-p0") {
+            return [
+                createDesignerNodeData("IndustrialPageHeader", "P0 Overview Header", fill, 48, 32, 980, 96, { templateRole: "header", templateVariant: "overview-p0" }),
+                createDesignerNodeData("IndustrialMetricCard", "Production KPI", "#2ec5ff", 64, 150, 220, 118, { templateRole: "metric", templateVariant: "overview-p0" }),
+                createDesignerNodeData("IndustrialMetricCard", "Storage KPI", "#30d3a9", 300, 150, 220, 118, { templateRole: "metric", templateVariant: "overview-p0" }),
+                createDesignerNodeData("IndustrialMetricCard", "Health KPI", "#44b9ff", 536, 150, 220, 118, { templateRole: "metric", templateVariant: "overview-p0" }),
+                createDesignerNodeData("IndustrialMetricCard", "Alarm KPI", "#ffb462", 772, 150, 220, 118, { templateRole: "metric", templateVariant: "overview-p0" }),
+                createDesignerNodeData("IndustrialRegionPanel", "P0 Overview Main Region", "#2f93ff", 64, 300, 1310, 520, { templateRole: "layout", templateVariant: "overview-p0" }),
+                createDesignerNodeData("IndustrialStatusCard", "Conveying Snapshot", "#3ac7ff", 96, 378, 378, 122, { templateRole: "summary", templateVariant: "overview-p0", assetHint: "belt-conveyor-realistic.svg" }),
+                createDesignerNodeData("IndustrialStatusCard", "Storage Snapshot", "#38d39f", 498, 378, 378, 122, { templateRole: "summary", templateVariant: "overview-p0", assetHint: "silo-realistic.svg" }),
+                createDesignerNodeData("IndustrialStatusCard", "Utilities Snapshot", "#ffb462", 900, 378, 378, 122, { templateRole: "summary", templateVariant: "overview-p0", assetHint: "warning-triangle.svg" }),
+                createDesignerNodeData("IndustrialSideStatusPanel", "Dispatch Rail", "#46d0c7", 1408, 300, 326, 250, { templateRole: "monitoring", templateVariant: "overview-p0" }),
+                createDesignerNodeData("IndustrialAlarmTable", "Alarm Rail", "#ffb347", 1408, 570, 326, 250, { templateRole: "events", templateVariant: "overview-p0" }),
+                createDesignerNodeData("IndustrialSummaryStrip", "Overview Summary Strip", "#27c89f", 64, 852, 1670, 110, { templateRole: "summary", templateVariant: "overview-p0" })
+            ]
+        }
 
         if (templateKey === "process-p0") {
             return [
@@ -986,18 +1085,29 @@ ApplicationWindow {
     }
 
     function presetConfigFor(presetKind) {
-        if (!p0PresetConfigs[presetKind]) {
-            return ({})
+        if (p0PresetConfigs[presetKind]) {
+            return Object.assign({}, p0PresetConfigs[presetKind])
         }
-        return Object.assign({}, p0PresetConfigs[presetKind])
+        if (p0OverviewPresetConfigs[presetKind]) {
+            return Object.assign({}, p0OverviewPresetConfigs[presetKind])
+        }
+        return ({})
     }
 
     function updatePresetConfig(presetKind, key, value) {
-        var configs = Object.assign({}, p0PresetConfigs)
-        var presetConfig = Object.assign({}, configs[presetKind] || {})
-        presetConfig[key] = value
-        configs[presetKind] = presetConfig
-        p0PresetConfigs = configs
+        if (p0PresetConfigs[presetKind]) {
+            var processConfigs = Object.assign({}, p0PresetConfigs)
+            var processPresetConfig = Object.assign({}, processConfigs[presetKind] || {})
+            processPresetConfig[key] = value
+            processConfigs[presetKind] = processPresetConfig
+            p0PresetConfigs = processConfigs
+        } else if (p0OverviewPresetConfigs[presetKind]) {
+            var overviewConfigs = Object.assign({}, p0OverviewPresetConfigs)
+            var overviewPresetConfig = Object.assign({}, overviewConfigs[presetKind] || {})
+            overviewPresetConfig[key] = value
+            overviewConfigs[presetKind] = overviewPresetConfig
+            p0OverviewPresetConfigs = overviewConfigs
+        }
         statusMessage = "Updated preset parameter " + key
     }
 
@@ -1065,6 +1175,140 @@ ApplicationWindow {
         return false
     }
 
+    function insertOverviewP0Preset(presetKind) {
+        var presetConfig = presetConfigFor(presetKind)
+        if (presetKind === "P0OverviewPresetHeader") {
+            addPresetComponent("P0 Overview Header", "IndustrialPageHeader", presetConfig.title, "#35b8ff", {
+                x: 56,
+                y: 36,
+                width: 1140,
+                height: 96,
+                properties: {
+                    libraryCategory: "P0 Overview Presets",
+                    templateVariant: "overview-p0",
+                    subtitle: presetConfig.subtitle
+                }
+            })
+            addPresetComponent("P0 Overview Header", "TextLabel", "Overview Header Note", "#70b8ff", {
+                x: 1232,
+                y: 54,
+                width: 360,
+                height: 54,
+                properties: { text: presetConfig.subtitle }
+            })
+            statusMessage = "Inserted P0 overview preset Header"
+            return true
+        }
+        if (presetKind === "P0OverviewPresetKpiBand") {
+            var kpiTitles = ["Production", "Storage Avg", "Line Health", "Alerts"]
+            var kpiTones = ["#2ec5ff", "#30d3a9", "#44b9ff", "#ffb462"]
+            for (var kpiIndex = 0; kpiIndex < 4; ++kpiIndex) {
+                addPresetComponent("P0 Overview KPI Band", "IndustrialMetricCard", kpiTitles[kpiIndex], kpiTones[kpiIndex], {
+                    x: 64 + kpiIndex * 236,
+                    y: 152,
+                    width: 220,
+                    height: 118,
+                    properties: {
+                        libraryCategory: "P0 Overview Presets",
+                        templateVariant: "overview-p0"
+                    }
+                })
+            }
+            addPresetComponent("P0 Overview KPI Band", "TextLabel", "KPI Band Note", "#70b8ff", {
+                x: 68,
+                y: 278,
+                width: 460,
+                height: 32,
+                properties: { text: presetConfig.note }
+            })
+            statusMessage = "Inserted P0 overview preset KPI Band"
+            return true
+        }
+        if (presetKind === "P0OverviewPresetAreaMatrix") {
+            addPresetComponent("P0 Overview Area Matrix", "IndustrialRegionPanel", presetConfig.title, "#2f93ff", {
+                x: 64,
+                y: 304,
+                width: 1310,
+                height: 520,
+                properties: {
+                    libraryCategory: "P0 Overview Presets",
+                    templateVariant: "overview-p0"
+                }
+            })
+            addPresetComponent("P0 Overview Area Matrix", "IndustrialStatusCard", "Conveying Snapshot", "#3ac7ff", {
+                x: 96,
+                y: 380,
+                width: 378,
+                height: 122,
+                properties: {
+                    libraryCategory: "P0 Overview Presets",
+                    assetHint: "belt-conveyor-realistic.svg"
+                }
+            })
+            addPresetComponent("P0 Overview Area Matrix", "IndustrialStatusCard", "Storage Snapshot", "#38d39f", {
+                x: 498,
+                y: 380,
+                width: 378,
+                height: 122,
+                properties: {
+                    libraryCategory: "P0 Overview Presets",
+                    assetHint: "silo-realistic.svg"
+                }
+            })
+            addPresetComponent("P0 Overview Area Matrix", "IndustrialStatusCard", "Utilities Snapshot", "#ffb462", {
+                x: 900,
+                y: 380,
+                width: 378,
+                height: 122,
+                properties: {
+                    libraryCategory: "P0 Overview Presets",
+                    assetHint: "warning-triangle.svg"
+                }
+            })
+            addPresetComponent("P0 Overview Area Matrix", "TextLabel", "Area Matrix Note", "#70b8ff", {
+                x: 94,
+                y: 520,
+                width: 548,
+                height: 34,
+                properties: { text: presetConfig.note }
+            })
+            statusMessage = "Inserted P0 overview preset Area Matrix"
+            return true
+        }
+        if (presetKind === "P0OverviewPresetAlertRail") {
+            addPresetComponent("P0 Overview Alert Rail", "IndustrialSideStatusPanel", "Dispatch Rail", "#46d0c7", {
+                x: 1408,
+                y: 304,
+                width: 326,
+                height: 250,
+                properties: {
+                    libraryCategory: "P0 Overview Presets",
+                    templateVariant: "overview-p0"
+                }
+            })
+            addPresetComponent("P0 Overview Alert Rail", "IndustrialAlarmTable", "Alarm Rail", "#ffb347", {
+                x: 1408,
+                y: 572,
+                width: 326,
+                height: 250,
+                properties: {
+                    libraryCategory: "P0 Overview Presets",
+                    templateVariant: "overview-p0"
+                }
+            })
+            addPresetComponent("P0 Overview Alert Rail", "TextLabel", "Alert Rail Note", "#70b8ff", {
+                x: 1416,
+                y: 836,
+                width: 308,
+                height: 34,
+                properties: { text: presetConfig.note }
+            })
+            statusMessage = "Inserted P0 overview preset Alert Rail"
+            return true
+        }
+        return false
+    }
+
     function applyTemplateToCurrentPage(templateKey) {
         if (pages.length === 0) {
             return
@@ -1111,6 +1355,44 @@ ApplicationWindow {
         statusMessage = "Rebuilt P0 assembly using current preset defaults"
     }
 
+    function buildOverviewP0StarterOnCurrentPage() {
+        applyTemplateToCurrentPage("overview-p0")
+        statusMessage = "Built P0 overview starter layout on current page"
+    }
+
+    function buildOverviewP0AssemblyOnCurrentPage() {
+        buildOverviewP0StarterOnCurrentPage()
+        insertOverviewP0Preset("P0OverviewPresetHeader")
+        insertOverviewP0Preset("P0OverviewPresetKpiBand")
+        insertOverviewP0Preset("P0OverviewPresetAreaMatrix")
+        insertOverviewP0Preset("P0OverviewPresetAlertRail")
+        addPresetComponent("P0 Overview Assembly", "IndustrialSummaryStrip", "Overview Summary Strip", "#27c89f", {
+            x: 64,
+            y: 852,
+            width: 1670,
+            height: 110,
+            properties: {
+                libraryCategory: "P0 Overview Presets",
+                templateVariant: "overview-p0"
+            }
+        })
+        addPresetComponent("P0 Overview Assembly", "TextLabel", "P0 Overview Assembly Header", "#70b8ff", {
+            x: 84,
+            y: 118,
+            width: 428,
+            height: 32,
+            properties: { text: "P0 OVERVIEW / KPI / AREA MATRIX / DISPATCH RAIL" }
+        })
+        selectLibraryEntry("P0OverviewPresetHeader", "Command Header Preset", "#35b8ff", "P0 Overview Presets", "Command header preset for the second P0 overview page", "preset", "")
+        saveCurrentPageState()
+        statusMessage = "Built P0 overview assembly with preset blocks"
+    }
+
+    function rebuildOverviewP0AssemblyFromPresetDefaults() {
+        buildOverviewP0AssemblyOnCurrentPage()
+        statusMessage = "Rebuilt P0 overview assembly using current preset defaults"
+    }
+
     function insertSelectedLibraryItem() {
         ensureLibrarySelection()
         if (selectedLibraryKind.length === 0) {
@@ -1119,7 +1401,7 @@ ApplicationWindow {
         }
 
         if (selectedLibrarySourceType === "preset") {
-            if (!insertP0Preset(selectedLibraryKind)) {
+            if (!insertP0Preset(selectedLibraryKind) && !insertOverviewP0Preset(selectedLibraryKind)) {
                 statusMessage = "Preset is not available"
             }
             return
@@ -2048,6 +2330,20 @@ ApplicationWindow {
                                         }
 
                                         CanvasButton {
+                                            visible: selectedTemplateKey === "overview-p0"
+                                            text: "Build P0 Overview Starter Here"
+                                            Layout.fillWidth: true
+                                            onClicked: designerWindow.buildOverviewP0StarterOnCurrentPage()
+                                        }
+
+                                        CanvasButton {
+                                            visible: selectedTemplateKey === "overview-p0"
+                                            text: "Build P0 Overview Assembly Here"
+                                            Layout.fillWidth: true
+                                            onClicked: designerWindow.buildOverviewP0AssemblyOnCurrentPage()
+                                        }
+
+                                        CanvasButton {
                                             visible: selectedTemplateKey === "process-p0"
                                             text: "Build P0 Starter Here"
                                             Layout.fillWidth: true
@@ -2211,6 +2507,39 @@ ApplicationWindow {
                                         }
 
                                         Rectangle {
+                                            visible: currentPageTemplateKey === "overview-p0"
+                                            Layout.fillWidth: true
+                                            implicitHeight: 54
+                                            radius: 10
+                                            color: panel
+                                            border.width: 1
+                                            border.color: border
+
+                                            Column {
+                                                anchors.fill: parent
+                                                anchors.margins: 8
+                                                spacing: 3
+
+                                                Text {
+                                                    text: "Assembly Order"
+                                                    color: ink
+                                                    font.pixelSize: 10
+                                                    font.bold: true
+                                                    font.family: headingFont
+                                                }
+
+                                                Text {
+                                                    text: "1 Header  2 KPI Band  3 Area Matrix  4 Dispatch Rail  5 Summary Strip"
+                                                    color: mutedInk
+                                                    font.pixelSize: 9
+                                                    wrapMode: Text.WordWrap
+                                                    width: parent.width
+                                                    font.family: bodyFont
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle {
                                             visible: currentPageTemplateKey === "process-p0"
                                             Layout.fillWidth: true
                                             implicitHeight: 54
@@ -2244,10 +2573,50 @@ ApplicationWindow {
                                         }
 
                                         CanvasButton {
+                                            visible: currentPageTemplateKey === "overview-p0"
+                                            text: "Rebuild P0 Overview Assembly"
+                                            Layout.fillWidth: true
+                                            onClicked: designerWindow.rebuildOverviewP0AssemblyFromPresetDefaults()
+                                        }
+
+                                        CanvasButton {
                                             visible: currentPageTemplateKey === "process-p0"
                                             text: "Rebuild P0 Assembly"
                                             Layout.fillWidth: true
                                             onClicked: designerWindow.rebuildP0AssemblyFromPresetDefaults()
+                                        }
+
+                                        Rectangle {
+                                            visible: currentPageTemplateKey === "overview-p0" && selectedLibrarySourceType === "preset"
+                                            Layout.fillWidth: true
+                                            implicitHeight: 62
+                                            radius: 10
+                                            color: panel
+                                            border.width: 1
+                                            border.color: border
+
+                                            Column {
+                                                anchors.fill: parent
+                                                anchors.margins: 8
+                                                spacing: 3
+
+                                                Text {
+                                                    text: "Preset Effect"
+                                                    color: ink
+                                                    font.pixelSize: 10
+                                                    font.bold: true
+                                                    font.family: headingFont
+                                                }
+
+                                                Text {
+                                                    text: "Header = command context, KPI Band = top posture, Area Matrix = central overview zone, Alert Rail = dispatch and alarm lane"
+                                                    color: mutedInk
+                                                    font.pixelSize: 9
+                                                    wrapMode: Text.WordWrap
+                                                    width: parent.width
+                                                    font.family: bodyFont
+                                                }
+                                            }
                                         }
 
                                         Rectangle {
@@ -2274,6 +2643,39 @@ ApplicationWindow {
 
                                                 Text {
                                                     text: "Mainline = backbone, Crusher = reduction node, Feeder/Transfer = split core, Dual Silo = reclaim block, Route Notes = operator annotation"
+                                                    color: mutedInk
+                                                    font.pixelSize: 9
+                                                    wrapMode: Text.WordWrap
+                                                    width: parent.width
+                                                    font.family: bodyFont
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle {
+                                            visible: currentPageTemplateKey === "overview-p0"
+                                            Layout.fillWidth: true
+                                            implicitHeight: 64
+                                            radius: 10
+                                            color: panel
+                                            border.width: 1
+                                            border.color: border
+
+                                            Column {
+                                                anchors.fill: parent
+                                                anchors.margins: 8
+                                                spacing: 3
+
+                                                Text {
+                                                    text: "Assembly Result"
+                                                    color: ink
+                                                    font.pixelSize: 10
+                                                    font.bold: true
+                                                    font.family: headingFont
+                                                }
+
+                                                Text {
+                                                    text: "Current build path targets a ready-to-refine P0 overview skeleton: command header, KPI band, central area matrix, dispatch rail, alarm rail, and summary strip."
                                                     color: mutedInk
                                                     font.pixelSize: 9
                                                     wrapMode: Text.WordWrap
@@ -2313,6 +2715,54 @@ ApplicationWindow {
                                                     width: parent.width
                                                     font.family: bodyFont
                                                 }
+                                            }
+                                        }
+
+                                        ColumnLayout {
+                                            visible: selectedLibraryKind === "P0OverviewPresetHeader"
+                                            Layout.fillWidth: true
+                                            spacing: 4
+
+                                            Label { text: "Title"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
+                                            TextField {
+                                                Layout.fillWidth: true
+                                                text: presetConfigFor("P0OverviewPresetHeader").title || ""
+                                                color: ink
+                                                background: Rectangle { radius: 10; color: panel; border.width: 1; border.color: border }
+                                                onEditingFinished: updatePresetConfig("P0OverviewPresetHeader", "title", text)
+                                            }
+
+                                            Label { text: "Subtitle"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
+                                            TextField {
+                                                Layout.fillWidth: true
+                                                text: presetConfigFor("P0OverviewPresetHeader").subtitle || ""
+                                                color: ink
+                                                background: Rectangle { radius: 10; color: panel; border.width: 1; border.color: border }
+                                                onEditingFinished: updatePresetConfig("P0OverviewPresetHeader", "subtitle", text)
+                                            }
+                                        }
+
+                                        ColumnLayout {
+                                            visible: selectedLibraryKind === "P0OverviewPresetKpiBand" || selectedLibraryKind === "P0OverviewPresetAreaMatrix" || selectedLibraryKind === "P0OverviewPresetAlertRail"
+                                            Layout.fillWidth: true
+                                            spacing: 4
+
+                                            Label { text: "Title"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
+                                            TextField {
+                                                Layout.fillWidth: true
+                                                text: presetConfigFor(selectedLibraryKind).title || ""
+                                                color: ink
+                                                background: Rectangle { radius: 10; color: panel; border.width: 1; border.color: border }
+                                                onEditingFinished: updatePresetConfig(selectedLibraryKind, "title", text)
+                                            }
+
+                                            Label { text: "Note"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
+                                            TextField {
+                                                Layout.fillWidth: true
+                                                text: presetConfigFor(selectedLibraryKind).note || ""
+                                                color: ink
+                                                background: Rectangle { radius: 10; color: panel; border.width: 1; border.color: border }
+                                                onEditingFinished: updatePresetConfig(selectedLibraryKind, "note", text)
                                             }
                                         }
 
@@ -2462,6 +2912,7 @@ ApplicationWindow {
                                             model: libraryModel
 
                                             delegate: Item {
+                                                required property int index
                                                 readonly property bool showHeader: index === 0 || libraryModel.get(index - 1).category !== category
                                                 required property string kind
                                                 required property string label

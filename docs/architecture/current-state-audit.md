@@ -1,9 +1,8 @@
-# Current State Audit
+﻿# Current State Audit
 
 This document preserves the PR-01 repository audit as a historical snapshot and records which findings have since been resolved.
 
-本文档保留 PR-01 的仓库审计快照，并补充说明其中哪些问题已经在后续重构中完成收口。
-
+鏈枃妗ｄ繚鐣?PR-01 鐨勪粨搴撳璁″揩鐓э紝骞惰ˉ鍏呰鏄庡叾涓摢浜涢棶棰樺凡缁忓湪鍚庣画閲嶆瀯涓畬鎴愭敹鍙ｃ€?
 ## Status
 
 - Audit origin: PR-01
@@ -13,12 +12,10 @@ This document preserves the PR-01 repository audit as a historical snapshot and 
   - [`build-and-resource-layout.md`](/f:/workspace/scada/huayan/docs/architecture/build-and-resource-layout.md)
   - [`legacy-code-retirement.md`](/f:/workspace/scada/huayan/docs/architecture/legacy-code-retirement.md)
 
-## 当前状态
-
-- 审计来源：PR-01
-- 当前用途：作为历史基线保留，不再作为仓库现状的权威描述
-- 当前应优先查看的权威文档：
-  - [`final-state-summary.md`](/f:/workspace/scada/huayan/docs/architecture/final-state-summary.md)
+## 褰撳墠鐘舵€?
+- 瀹¤鏉ユ簮锛歅R-01
+- 褰撳墠鐢ㄩ€旓細浣滀负鍘嗗彶鍩虹嚎淇濈暀锛屼笉鍐嶄綔涓轰粨搴撶幇鐘剁殑鏉冨▉鎻忚堪
+- 褰撳墠搴斾紭鍏堟煡鐪嬬殑鏉冨▉鏂囨。锛?  - [`final-state-summary.md`](/f:/workspace/scada/huayan/docs/architecture/final-state-summary.md)
   - [`build-and-resource-layout.md`](/f:/workspace/scada/huayan/docs/architecture/build-and-resource-layout.md)
   - [`legacy-code-retirement.md`](/f:/workspace/scada/huayan/docs/architecture/legacy-code-retirement.md)
 
@@ -43,8 +40,8 @@ PR-01 finding:
 
 Resolved:
 - active entrypoints were reduced to:
-  - Designer: [`designer_entry.cpp`](/f:/workspace/scada/huayan/designer/src/designer_entry.cpp) + [`designer_shell.qml`](/f:/workspace/scada/huayan/src/designer_shell.qml)
-  - Runtime: [`main.cpp`](/f:/workspace/scada/huayan/runtime/src/main.cpp) + [`runtime_shell.qml`](/f:/workspace/scada/huayan/runtime/runtime_shell.qml)
+  - Designer: [`designer_entry.cpp`](/f:/workspace/scada/huayan/designer/src/designer_entry.cpp) + [`DesignerShell.qml`](/f:/workspace/scada/huayan/src/DesignerShell.qml)
+  - Runtime: [`main.cpp`](/f:/workspace/scada/huayan/runtime/src/main.cpp) + [`RuntimeShell.qml`](/f:/workspace/scada/huayan/runtime/RuntimeShell.qml)
 - obsolete Designer/Runtime entry files and `qml.qrc` were retired
 
 ### 3. Duplicate legacy subsystems
@@ -90,11 +87,8 @@ The audit remains useful for two reasons:
 
 The old point-by-point observations should therefore be interpreted as historical evidence, not as the current state of the tree.
 
-## 这份审计今天仍然有价值的原因
+## 杩欎唤瀹¤浠婂ぉ浠嶇劧鏈変环鍊肩殑鍘熷洜
 
-这份文档仍有保留价值，主要因为：
-
-- 它解释了为什么仓库必须进行大规模遗留内容退休
-- 它记录了整轮重构最初要解决的架构问题来源
-
-因此，原始审计结论应被理解为“历史问题证据”，而不是当前仓库现状。
+杩欎唤鏂囨。浠嶆湁淇濈暀浠峰€硷紝涓昏鍥犱负锛?
+- 瀹冭В閲婁簡涓轰粈涔堜粨搴撳繀椤昏繘琛屽ぇ瑙勬ā閬楃暀鍐呭閫€浼?- 瀹冭褰曚簡鏁磋疆閲嶆瀯鏈€鍒濊瑙ｅ喅鐨勬灦鏋勯棶棰樻潵婧?
+鍥犳锛屽師濮嬪璁＄粨璁哄簲琚悊瑙ｄ负鈥滃巻鍙查棶棰樿瘉鎹€濓紝鑰屼笉鏄綋鍓嶄粨搴撶幇鐘躲€?

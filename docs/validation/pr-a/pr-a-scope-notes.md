@@ -1,72 +1,49 @@
-# PR-A Scope Notes
+﻿# PR-A Scope Notes
 
-## 中文
+## 涓枃
 
-### 1. PR-A 原目标
+### 1. PR-A 鍘熺洰鏍?
+PR-A 鐨勫師鐩爣鏄?Designer 绾?UI 鏋舵瀯閲嶆瀯锛屼篃灏辨槸鎶?[`src/DesignerShell.qml`](../../../src/DesignerShell.qml) 浠庡亸浜у搧灞曠ず鐨勫伐涓氬ぇ灞忓澹筹紝閲嶆瀯鎴愭洿鎺ヨ繎 IDE 鐨勫叚鍖哄伐浣滃彴锛?
+- 椤舵爮鏀剁缉
+- 宸︿晶 `Activity Bar + Sidebar`
+- 涓ぎ `Tabs + Canvas Toolbar + Canvas + Bottom Panel`
+- 鍙充晶 Inspector 鏀跺彛涓轰笓涓氭鏌ュ櫒甯冨眬
 
-PR-A 的原目标是 Designer 纯 UI 架构重构，也就是把 [`src/designer_shell.qml`](../../../src/designer_shell.qml) 从偏产品展示的工业大屏外壳，重构成更接近 IDE 的六区工作台：
+### 2. 鏈疆瀹為檯鏀瑰姩
 
-- 顶栏收缩
-- 左侧 `Activity Bar + Sidebar`
-- 中央 `Tabs + Canvas Toolbar + Canvas + Bottom Panel`
-- 右侧 Inspector 收口为专业检查器布局
-
-### 2. 本轮实际改动
-
-本轮实际改动包括：
-
-- 六区布局重构
-- 顶部、侧边、底部、Inspector 的视觉与结构重排
-- standalone QML validation 所需的最小回退桩
-- 为让 PR-A 能实际运行而补的语法和 delegate 运行时错误修复
-
-### 3. 哪些改动属于“为了让 PR-A 能运行而必须做的修复”
-
-以下改动属于运行修复，不属于功能扩张：
-
-- `themeAlert` 三元表达式语法修复
-- Inspector `Repeater` delegate 增加 `required property int index`
-- `widgetFactoryRef` 回退桩
-- `projectDocumentControllerRef` 回退桩
-
-这些改动的目的都是让 `qml.exe` 能直接加载 Designer 壳层并完成实际验证。
-
-### 4. 哪些内容已经开始触碰 PR-B 或后续阶段
-
-`projectTags` 相关 Inspector 区块已经轻微越过了 PR-A 的“纯 UI 架构重构”边界。它涉及：
-
+鏈疆瀹為檯鏀瑰姩鍖呮嫭锛?
+- 鍏尯甯冨眬閲嶆瀯
+- 椤堕儴銆佷晶杈广€佸簳閮ㄣ€両nspector 鐨勮瑙変笌缁撴瀯閲嶆帓
+- standalone QML validation 鎵€闇€鐨勬渶灏忓洖閫€妗?- 涓鸿 PR-A 鑳藉疄闄呰繍琛岃€岃ˉ鐨勮娉曞拰 delegate 杩愯鏃堕敊璇慨澶?
+### 3. 鍝簺鏀瑰姩灞炰簬鈥滀负浜嗚 PR-A 鑳借繍琛岃€屽繀椤诲仛鐨勪慨澶嶁€?
+浠ヤ笅鏀瑰姩灞炰簬杩愯淇锛屼笉灞炰簬鍔熻兘鎵╁紶锛?
+- `themeAlert` 涓夊厓琛ㄨ揪寮忚娉曚慨澶?- Inspector `Repeater` delegate 澧炲姞 `required property int index`
+- `widgetFactoryRef` 鍥為€€妗?- `projectDocumentControllerRef` 鍥為€€妗?
+杩欎簺鏀瑰姩鐨勭洰鐨勯兘鏄 `qml.exe` 鑳界洿鎺ュ姞杞?Designer 澹冲眰骞跺畬鎴愬疄闄呴獙璇併€?
+### 4. 鍝簺鍐呭宸茬粡寮€濮嬭Е纰?PR-B 鎴栧悗缁樁娈?
+`projectTags` 鐩稿叧 Inspector 鍖哄潡宸茬粡杞诲井瓒婅繃浜?PR-A 鐨勨€滅函 UI 鏋舵瀯閲嶆瀯鈥濊竟鐣屻€傚畠娑夊強锛?
 - `projectTags`
 - `selectedProjectTagIndex`
-- tag 列表选择
-- tag 明细编辑字段
+- tag 鍒楄〃閫夋嫨
+- tag 鏄庣粏缂栬緫瀛楁
 
-这些内容已经不只是壳层结构问题，而是具体编辑能力和 Inspector 数据行为。
+杩欎簺鍐呭宸茬粡涓嶅彧鏄３灞傜粨鏋勯棶棰橈紝鑰屾槸鍏蜂綋缂栬緫鑳藉姏鍜?Inspector 鏁版嵁琛屼负銆?
+### 5. 鏄惁鍦?PR-A 涓紩鍏ヤ簡棰濆鑼冨洿
 
-### 5. 是否在 PR-A 中引入了额外范围
+鏄紝寮曞叆浜嗛澶栬寖鍥淬€傛渶鏄庢樉鐨勫氨鏄?`projectTags / tag inspector` 鐩稿叧 UI銆?
+### 6. 杩欎簺棰濆鑼冨洿鏄惁搴旇淇濈暀
 
-是，引入了额外范围。最明显的就是 `projectTags / tag inspector` 相关 UI。
+鏄庣‘缁撹锛?
+- `projectTags` Inspector 鍖哄潡涓嶅睘浜?PR-A 鐨勭函 UI 鏋舵瀯閲嶆瀯鑼冨洿銆?- 杩欐鎶婂畠涓€璧峰甫杩涙潵锛屾槸鍥犱负 PR-A 閲嶆瀯鏃剁洿鎺ユ部鐢ㄤ簡褰撴椂娲诲姩 Designer 澹冲眰閲屽凡缁忓瓨鍦ㄧ殑 Inspector 鍐呭锛屾病鏈夊厛鎶婄粨鏋勯噸鏋勪笌缂栬緫鍣ㄧ粏鑺傚仛涓ユ牸鎷嗗垎銆?- 褰撳墠寤鸿鏄€滀繚鐣欙紝浣嗗喕缁撯€濓紝涓嶅湪 PR-A 鍐嶇户缁墿灞曞畠銆?
+鍘熷洜鏄細
 
-### 6. 这些额外范围是否应该保留
-
-明确结论：
-
-- `projectTags` Inspector 区块不属于 PR-A 的纯 UI 架构重构范围。
-- 这次把它一起带进来，是因为 PR-A 重构时直接沿用了当时活动 Designer 壳层里已经存在的 Inspector 内容，没有先把结构重构与编辑器细节做严格拆分。
-- 当前建议是“保留，但冻结”，不在 PR-A 再继续扩展它。
-
-原因是：
-
-- 现在再回退它，会再次扰动已经验证通过的壳层结构。
-- 它目前没有阻断 PR-A 的 UI 架构验收。
-- 但后续评审必须把它明确视为范围偏移，不能把这部分当成 PR-A 的核心交付成果。
-
-如果后续需要更严格的阶段隔离，应在专门的 Inspector/Tag 编辑阶段再做整理，而不是在 PR-A 里继续扩张。
-
+- 鐜板湪鍐嶅洖閫€瀹冿紝浼氬啀娆℃壈鍔ㄥ凡缁忛獙璇侀€氳繃鐨勫３灞傜粨鏋勩€?- 瀹冪洰鍓嶆病鏈夐樆鏂?PR-A 鐨?UI 鏋舵瀯楠屾敹銆?- 浣嗗悗缁瘎瀹″繀椤绘妸瀹冩槑纭涓鸿寖鍥村亸绉伙紝涓嶈兘鎶婅繖閮ㄥ垎褰撴垚 PR-A 鐨勬牳蹇冧氦浠樻垚鏋溿€?
+濡傛灉鍚庣画闇€瑕佹洿涓ユ牸鐨勯樁娈甸殧绂伙紝搴斿湪涓撻棬鐨?Inspector/Tag 缂栬緫闃舵鍐嶅仛鏁寸悊锛岃€屼笉鏄湪 PR-A 閲岀户缁墿寮犮€?
 ## English
 
 ### 1. Original Goal of PR-A
 
-The original goal of PR-A was a pure Designer UI architecture refactor: convert [`src/designer_shell.qml`](../../../src/designer_shell.qml) from a product-style industrial dashboard shell into a six-zone IDE-like workspace.
+The original goal of PR-A was a pure Designer UI architecture refactor: convert [`src/DesignerShell.qml`](../../../src/DesignerShell.qml) from a product-style industrial dashboard shell into a six-zone IDE-like workspace.
 
 ### 2. What Was Actually Changed
 
@@ -103,3 +80,4 @@ Explicit conclusion:
 - The recommendation is to keep it in place for now, but freeze it and treat it as scope drift rather than a core PR-A deliverable.
 
 If stricter stage isolation is required later, this area should be cleaned up in a dedicated Inspector/Tag-editing pass, not by expanding PR-A further.
+

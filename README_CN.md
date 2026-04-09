@@ -1,80 +1,75 @@
-# 华颜 SCADA 系统
+﻿# 鍗庨 SCADA 绯荤粺
 
-Huayan 是一个基于 Qt 6.8 LTS 的 SCADA 项目，当前采用 Designer / Runtime 分离架构。
+Huayan 鏄竴涓熀浜?Qt 6.8 LTS 鐨?SCADA 椤圭洰锛屽綋鍓嶉噰鐢?Designer / Runtime 鍒嗙鏋舵瀯銆?
+## 褰撳墠娲诲姩鏋舵瀯
 
-## 当前活动架构
+- 椤跺眰鏋勫缓鍏ュ彛锛歚CMakeLists.txt`
+- 鍏变韩搴擄細`shared/`
+- Designer 鍙墽琛岀洰鏍囷細`designer/`
+- Runtime 鍙墽琛岀洰鏍囷細`runtime/`
+- 褰撳墠娲诲姩 Designer 澹冲眰锛歚src/DesignerShell.qml`
+- 褰撳墠娲诲姩 Runtime 澹冲眰锛歚runtime/RuntimeShell.qml`
+- Runtime 椤甸潰瑁呴厤灞傦細`runtime/RuntimeProjectScene.qml`
+- 鍏变韩宸ョ▼ schema锛歚schemas/`
 
-- 顶层构建入口：`CMakeLists.txt`
-- 共享库：`shared/`
-- Designer 可执行目标：`designer/`
-- Runtime 可执行目标：`runtime/`
-- 当前活动 Designer 壳层：`src/designer_shell.qml`
-- 当前活动 Runtime 壳层：`runtime/runtime_shell.qml`
-- Runtime 页面装配层：`runtime/RuntimeProjectScene.qml`
-- 共享工程 schema：`schemas/`
-
-## 仓库结构
+## 浠撳簱缁撴瀯
 
 ```text
 huayan/
-├── CMakeLists.txt
-├── designer/
-│   ├── CMakeLists.txt
-│   └── src/designer_entry.cpp
-├── runtime/
-│   ├── CMakeLists.txt
-│   ├── src/main.cpp
-│   ├── runtime_shell.qml
-│   └── RuntimeProjectScene.qml
-├── shared/
-│   ├── core/services/
-│   ├── core/project/
-│   ├── core/widgets/
-│   └── resources/
-├── src/designer_shell.qml
-├── qml/plugins/
-├── schemas/
-├── docs/architecture/
-├── docs/schema/
-├── examples/
-└── tests/qml/
+鈹溾攢鈹€ CMakeLists.txt
+鈹溾攢鈹€ designer/
+鈹?  鈹溾攢鈹€ CMakeLists.txt
+鈹?  鈹斺攢鈹€ src/designer_entry.cpp
+鈹溾攢鈹€ runtime/
+鈹?  鈹溾攢鈹€ CMakeLists.txt
+鈹?  鈹溾攢鈹€ src/main.cpp
+鈹?  鈹溾攢鈹€ RuntimeShell.qml
+鈹?  鈹斺攢鈹€ RuntimeProjectScene.qml
+鈹溾攢鈹€ shared/
+鈹?  鈹溾攢鈹€ core/services/
+鈹?  鈹溾攢鈹€ core/project/
+鈹?  鈹溾攢鈹€ core/widgets/
+鈹?  鈹斺攢鈹€ resources/
+鈹溾攢鈹€ src/DesignerShell.qml
+鈹溾攢鈹€ qml/plugins/
+鈹溾攢鈹€ schemas/
+鈹溾攢鈹€ docs/architecture/
+鈹溾攢鈹€ docs/schema/
+鈹溾攢鈹€ examples/
+鈹斺攢鈹€ tests/qml/
 ```
 
-## 当前能力
+## 褰撳墠鑳藉姏
 
-- 共享工程模型与 JSON 文件读写
-- 控件元数据注册表与控件工厂
-- 基于 `pages[].items[]` 的 Runtime 页面装配
-- 最小 Runtime 绑定：`tag -> property`
-- 最小 Runtime 动作：`writeTag`、`setProperty`、`switchPage`
-- Designer 的保存/打开链路已对齐到共享工程模型
+- 鍏变韩宸ョ▼妯″瀷涓?JSON 鏂囦欢璇诲啓
+- 鎺т欢鍏冩暟鎹敞鍐岃〃涓庢帶浠跺伐鍘?- 鍩轰簬 `pages[].items[]` 鐨?Runtime 椤甸潰瑁呴厤
+- 鏈€灏?Runtime 缁戝畾锛歚tag -> property`
+- 鏈€灏?Runtime 鍔ㄤ綔锛歚writeTag`銆乣setProperty`銆乣switchPage`
+- Designer 鐨勪繚瀛?鎵撳紑閾捐矾宸插榻愬埌鍏变韩宸ョ▼妯″瀷
 
-## 构建
+## 鏋勫缓
 
-项目配置与构建通过当前活动的顶层 CMake 入口驱动。
-
+椤圭洰閰嶇疆涓庢瀯寤洪€氳繃褰撳墠娲诲姩鐨勯《灞?CMake 鍏ュ彛椹卞姩銆?
 ```bash
 ./build.sh
 ```
 
-在本仓库工作流中，构建与运行由使用者手动执行。
+鍦ㄦ湰浠撳簱宸ヤ綔娴佷腑锛屾瀯寤轰笌杩愯鐢变娇鐢ㄨ€呮墜鍔ㄦ墽琛屻€?
+## 鏂囨。
 
-## 文档
+- 鏂囨。瀵艰埅锛歚docs/documentation-map.md`
+- 鏋舵瀯瀹¤锛歚docs/architecture/current-state-audit.md`
+- 鏈€缁堟灦鏋勭姸鎬侊細`docs/architecture/final-state-summary.md`
+- 閬楃暀浠ｇ爜閫€浼戣鏄庯細`docs/architecture/legacy-code-retirement.md`
+- 宸ョ▼ schema锛歚docs/schema/project-schema.md`
+- 椤甸潰 schema锛歚docs/schema/page-schema.md`
 
-- 文档导航：`docs/documentation-map.md`
-- 架构审计：`docs/architecture/current-state-audit.md`
-- 最终架构状态：`docs/architecture/final-state-summary.md`
-- 遗留代码退休说明：`docs/architecture/legacy-code-retirement.md`
-- 工程 schema：`docs/schema/project-schema.md`
-- 页面 schema：`docs/schema/page-schema.md`
+## 宸ュ叿鑴氭湰
 
-## 工具脚本
+- 褰撳墠鏋勫缓杈呭姪鑴氭湰锛歚build.sh`
+- 褰撳墠 Windows 鏋勫缓鑴氭湰锛歚build.bat`
+- 褰撳墠鍚姩鍣細`scada_launcher.sh`
+- 褰撳墠鐜閰嶇疆鑴氭湰锛歚setup_env.sh`
 
-- 当前构建辅助脚本：`build.sh`
-- 当前 Windows 构建脚本：`build.bat`
-- 当前启动器：`scada_launcher.sh`
-- 当前环境配置脚本：`setup_env.sh`
-
-## 当前状态
-
-旧的单体入口、已提交的生成产物、仍然依赖旧 `src/core` 的 C++ 示例/测试脚手架、已经脱离活动链路的 shared 遗留模块，以及过时的重构/验收脚本，已经从当前活动仓库路径中退休。
+## 褰撳墠鐘舵€?
+鏃х殑鍗曚綋鍏ュ彛銆佸凡鎻愪氦鐨勭敓鎴愪骇鐗┿€佷粛鐒朵緷璧栨棫 `src/core` 鐨?C++ 绀轰緥/娴嬭瘯鑴氭墜鏋躲€佸凡缁忚劚绂绘椿鍔ㄩ摼璺殑 shared 閬楃暀妯″潡锛屼互鍙婅繃鏃剁殑閲嶆瀯/楠屾敹鑴氭湰锛屽凡缁忎粠褰撳墠娲诲姩浠撳簱璺緞涓€€浼戙€?

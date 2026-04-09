@@ -72,7 +72,7 @@ int main(int argc, char *argv[]) {
     engine.addImportPath(appDir + QStringLiteral("/qml"));
     engine.addImportPath(appDir + QStringLiteral("/qml/plugins"));
 
-    const QUrl url(QStringLiteral("qrc:/src/designer_shell.qml"));
+    const QUrl url(QStringLiteral("qrc:/src/DesignerShell.qml"));
     QObject::connect(
         &engine,
         &QQmlApplicationEngine::objectCreated,

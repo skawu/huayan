@@ -1,7 +1,7 @@
 <RCC>
     <qresource prefix="/">
-        <file>src/designer_shell.qml</file>
-        <file>runtime/runtime_shell.qml</file>
+        <file>src/DesignerShell.qml</file>
+        <file>runtime/RuntimeShell.qml</file>
         <file>runtime/RuntimeProjectScene.qml</file>
         <file>runtime/assets/icons/conveyor.svg</file>
         <file>runtime/assets/icons/belt-conveyor-realistic.svg</file>

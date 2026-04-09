@@ -1,4 +1,4 @@
-PR-A Designer QML Validation Record
+﻿PR-A Designer QML Validation Record
 
 Success time:
 2026-04-02 17:07:28 +08:00
@@ -6,7 +6,7 @@ Success time:
 Final successful command:
 
 $env:QT_QUICK_CONTROLS_STYLE='Basic'
-& 'C:\Qt\6.8.3\mingw_64\bin\qml.exe' 'f:\workspace\scada\huayan\src\designer_shell.qml'
+& 'C:\Qt\6.8.3\mingw_64\bin\qml.exe' 'f:\workspace\scada\huayan\src\DesignerShell.qml'
 
 Validation method:
 
@@ -30,3 +30,4 @@ Conclusion:
 - The final successful validation run produced empty stderr.
 - The Designer shell loaded successfully in qml.exe.
 - The running window was visually inspected and captured for review.
+
