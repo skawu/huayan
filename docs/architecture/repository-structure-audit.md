@@ -47,7 +47,7 @@ This audit covers the active repository layout used by the current Designer/Runt
 - [designer/src](/f:/workspace/scada/huayan/designer/src)
   - Product entry and controller code for Designer.
 - [designer/qml/components](/f:/workspace/scada/huayan/designer/qml/components)
-  - New landing area for Designer-owned helper QML that should move closer to the formal Designer app root.
+  - 新的 Designer 自有 QML 小块归属区，正在逐步承接从 `src/` 周边迁出的 helper 块。
 - [src/components](/f:/workspace/scada/huayan/src/components)
   - Former temporary Designer helper location; should no longer grow as helper QML migrates toward `designer/qml/components`.
 
@@ -87,6 +87,8 @@ This audit covers the active repository layout used by the current Designer/Runt
   - Designer formal QML shell.
 - [designer/qml/components/DesignerInfoCard.qml](/f:/workspace/scada/huayan/designer/qml/components/DesignerInfoCard.qml)
   - First landed Designer-owned helper QML moved out of the generic `src/components` bucket.
+- [designer/qml/components/DesignerPresetStatusCards.qml](/f:/workspace/scada/huayan/designer/qml/components/DesignerPresetStatusCards.qml)
+  - 本轮新落地的 Designer 预设状态说明卡片区组件，进一步降低 `DesignerShell.qml` 的职责密度。
 - [runtime/RuntimeShell.qml](/f:/workspace/scada/huayan/runtime/RuntimeShell.qml)
   - Runtime formal QML shell.
 - [runtime/RuntimeProjectScene.qml](/f:/workspace/scada/huayan/runtime/RuntimeProjectScene.qml)
@@ -153,9 +155,14 @@ This audit covers the active repository layout used by the current Designer/Runt
   - active product root under `src/` and `runtime/`
   - legacy or parallel root under `qml/`
 - [src/DesignerShell.qml](/f:/workspace/scada/huayan/src/DesignerShell.qml) is still too large for a stable shell file.
-- The first Designer helper migration has landed, but `src/` still acts as both active shell root and temporary helper root unless more helper QML is moved out.
+- Designer 侧已经完成两次真实 helper 迁移，但 `src/` 仍同时承担活跃 shell 根和临时 helper 根语义，后续还需要继续收口。
 - [runtime/RuntimeShell.qml](/f:/workspace/scada/huayan/runtime/RuntimeShell.qml) and [runtime/RuntimeProjectScene.qml](/f:/workspace/scada/huayan/runtime/RuntimeProjectScene.qml) still combine product orchestration and development validation convenience.
 - Validation evidence is well preserved, but [docs/validation](/f:/workspace/scada/huayan/docs/validation) will keep growing unless archival rules are defined.
 - Asset ownership is split between [runtime/assets](/f:/workspace/scada/huayan/runtime/assets), [shared/resources](/f:/workspace/scada/huayan/shared/resources), and top-level [assets](/f:/workspace/scada/huayan/assets), which makes provenance less clear than it should be.
 - The top-level [qml](/f:/workspace/scada/huayan/qml) tree looks like a product root even though it is no longer the primary product entry path.
 - Qt 6 / CMake formal targets exist, but the directory naming still under-expresses that `designer/` and `runtime/` are the real app roots while `qml.exe` paths are only validation shortcuts.
+
+## 本轮新增审计结论
+
+- `DesignerShell.qml` 中“预设状态说明卡片区”已经可以独立归类为 Designer 侧辅助面板组件，不适合继续内联堆在 shell 中。
+- `designer/qml/components/` 已经开始形成 Designer 自有 helper 目录雏形，可以继续作为后续小块迁移落点。

@@ -88,6 +88,7 @@ First landed step:
 - Designer-owned helper QML has started moving into `designer/qml/components/`
 - landed example:
   - [designer/qml/components/DesignerInfoCard.qml](/f:/workspace/scada/huayan/designer/qml/components/DesignerInfoCard.qml)
+  - [designer/qml/components/DesignerPresetStatusCards.qml](/f:/workspace/scada/huayan/designer/qml/components/DesignerPresetStatusCards.qml)
 
 ### `qml`
 
@@ -144,6 +145,19 @@ They are not the product launch architecture and should never be described as eq
 - introduce module-scoped QML packaging instead of one shared catch-all qrc
 - split the heaviest active shells and scene glue further
 - continue migrating Designer-owned helper QML from `src/components/` into `designer/qml/components/`
+
+## 当前已落地
+
+- 正式产品入口与 `qml.exe` smoke-test 路径已经区分清楚。
+- `DesignerInfoCard.qml` 已迁到 `designer/qml/components/`。
+- 本轮继续把 `DesignerShell.qml` 中的“预设状态说明卡片区”拆到：
+  - [designer/qml/components/DesignerPresetStatusCards.qml](/f:/workspace/scada/huayan/designer/qml/components/DesignerPresetStatusCards.qml)
+
+## 下一步迁移重点
+
+- 继续从 [src/DesignerShell.qml](/f:/workspace/scada/huayan/src/DesignerShell.qml) 抽离模板入口区、资源浏览区或预设参数区。
+- 继续把 Designer 侧活跃 helper QML 从 `src/` 周边迁到 `designer/qml/`。
+- 在保持当前正式入口稳定的前提下，逐步为未来 `designer/qml/` 正式根迁移做准备。
 
 ### P2
 

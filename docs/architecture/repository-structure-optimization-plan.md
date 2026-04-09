@@ -55,6 +55,7 @@
 - Continue moving Designer-owned helper QML out of the generic `src/components/` bucket.
   - Landed example:
     - [designer/qml/components/DesignerInfoCard.qml](/f:/workspace/scada/huayan/designer/qml/components/DesignerInfoCard.qml)
+    - [designer/qml/components/DesignerPresetStatusCards.qml](/f:/workspace/scada/huayan/designer/qml/components/DesignerPresetStatusCards.qml)
 
 ### Suggested splits
 
@@ -110,6 +111,20 @@
 - Keep Shell / Template / Component / Preset boundaries explicit in new code
 - Keep formal runtime monitoring assets under explicit runtime-owned subgroups instead of one flat icon root
 - Continue moving Designer-owned helper QML from `src/components/` to `designer/qml/components/`
+
+## 已完成的真实迁移动作
+
+- `DesignerInfoCard.qml`
+  - 已从 `src/components/` 迁到 `designer/qml/components/`
+- `DesignerPresetStatusCards.qml`
+  - 本轮新建在 `designer/qml/components/`
+  - 承接 `DesignerShell.qml` 中的预设状态说明卡片区
+
+## 下一步建议
+
+- 继续优先从 `DesignerShell.qml` 抽离资源浏览区、模板入口区或预设参数区。
+- 当 `designer/qml/components/` 形成稳定 helper 集后，再评估 `src/` 向 `designer/qml/` 的正式根迁移节奏。
+- `RuntimeProjectScene.qml` 暂保持现状，待 Designer 侧迁移再推进下一处小拆分。
 
 ### P1: should handle soon
 

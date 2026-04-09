@@ -2636,105 +2636,6 @@ ApplicationWindow {
                                             onClicked: designerWindow.insertSelectedLibraryItem()
                                         }
 
-                                        Rectangle {
-                                            visible: currentPageTemplateKey === "video-p0"
-                                            Layout.fillWidth: true
-                                            implicitHeight: 54
-                                            radius: 10
-                                            color: panel
-                                            border.width: 1
-                                            border.color: border
-
-                                            Column {
-                                                anchors.fill: parent
-                                                anchors.margins: 8
-                                                spacing: 3
-
-                                                Text {
-                                                    text: "Assembly Order"
-                                                    color: ink
-                                                    font.pixelSize: 10
-                                                    font.bold: true
-                                                    font.family: headingFont
-                                                }
-
-                                                Text {
-                                                    text: "1 Header  2 Video Wall  3 Operations Rail  4 Joint Monitor Band"
-                                                    color: mutedInk
-                                                    font.pixelSize: 9
-                                                    wrapMode: Text.WordWrap
-                                                    width: parent.width
-                                                    font.family: bodyFont
-                                                }
-                                            }
-                                        }
-
-                                        Rectangle {
-                                            visible: currentPageTemplateKey === "overview-p0"
-                                            Layout.fillWidth: true
-                                            implicitHeight: 54
-                                            radius: 10
-                                            color: panel
-                                            border.width: 1
-                                            border.color: border
-
-                                            Column {
-                                                anchors.fill: parent
-                                                anchors.margins: 8
-                                                spacing: 3
-
-                                                Text {
-                                                    text: "Assembly Order"
-                                                    color: ink
-                                                        font.pixelSize: 10
-                                                    font.bold: true
-                                                    font.family: headingFont
-                                                }
-
-                                                  Text {
-                                                    text: "1 Header  2 KPI Band  3 Main Region  4 Operations Rail  5 Operations Band"
-                                                    color: mutedInk
-                                                    font.pixelSize: 9
-                                                    wrapMode: Text.WordWrap
-                                                    width: parent.width
-                                                    font.family: bodyFont
-                                                }
-                                            }
-                                        }
-
-                                        Rectangle {
-                                            visible: currentPageTemplateKey === "process-p0"
-                                            Layout.fillWidth: true
-                                            implicitHeight: 54
-                                            radius: 10
-                                            color: panel
-                                            border.width: 1
-                                            border.color: border
-
-                                            Column {
-                                                anchors.fill: parent
-                                                anchors.margins: 8
-                                                spacing: 3
-
-                                                Text {
-                                                    text: "Assembly Order"
-                                                    color: ink
-                                                    font.pixelSize: 10
-                                                    font.bold: true
-                                                    font.family: headingFont
-                                                }
-
-                                                Text {
-                                                    text: "1 Mainline  2 Crusher  3 Feeder/Transfer  4 Dual Silo  5 Route Notes"
-                                                    color: mutedInk
-                                                    font.pixelSize: 9
-                                                    wrapMode: Text.WordWrap
-                                                    width: parent.width
-                                                    font.family: bodyFont
-                                                }
-                                            }
-                                        }
-
                                         CanvasButton {
                                             visible: currentPageTemplateKey === "video-p0"
                                             text: "Build P0 Video Assembly"
@@ -2756,70 +2657,16 @@ ApplicationWindow {
                                             onClicked: designerWindow.rebuildP0AssemblyFromPresetDefaults()
                                         }
 
-                                        DesignerComponents.DesignerInfoCard {
-                                            visible: currentPageTemplateKey === "video-p0" && selectedLibrarySourceType === "preset"
-                                            implicitHeight: 62
-                                            title: "Preset Effect"
-                                            body: "Header = monitor command, Video Wall = main watch zone, Operations Rail = state and alarm lane, Joint Band = shift information strip"
+                                        DesignerComponents.DesignerPresetStatusCards {
+                                            Layout.fillWidth: true
+                                            pageTemplateKey: currentPageTemplateKey
+                                            selectedLibrarySourceType: selectedLibrarySourceType
                                             inkColor: ink
                                             mutedInkColor: mutedInk
                                             panelColor: panel
                                             borderColor: border
-                                        }
-
-                                        DesignerComponents.DesignerInfoCard {
-                                            visible: currentPageTemplateKey === "overview-p0" && selectedLibrarySourceType === "preset"
-                                            implicitHeight: 62
-                                            title: "Preset Effect"
-                                            body: "Header = command context, KPI Band = top posture, Area Matrix = central overview zone, Alert Rail = dispatch and alarm lane"
-                                            inkColor: ink
-                                            mutedInkColor: mutedInk
-                                            panelColor: panel
-                                            borderColor: border
-                                        }
-
-                                        DesignerComponents.DesignerInfoCard {
-                                            visible: currentPageTemplateKey === "process-p0" && selectedLibrarySourceType === "preset"
-                                            implicitHeight: 62
-                                            title: "Preset Effect"
-                                            body: "Mainline = backbone, Crusher = reduction node, Feeder/Transfer = split core, Dual Silo = reclaim block, Route Notes = operator annotation"
-                                            inkColor: ink
-                                            mutedInkColor: mutedInk
-                                            panelColor: panel
-                                            borderColor: border
-                                        }
-
-                                        DesignerComponents.DesignerInfoCard {
-                                            visible: currentPageTemplateKey === "video-p0"
-                                            implicitHeight: 64
-                                            title: "Assembly Result"
-                                            body: "Current build path targets a ready-to-refine P0 video skeleton with a dominant video wall, operations rail, and continuous joint monitor band."
-                                            inkColor: ink
-                                            mutedInkColor: mutedInk
-                                            panelColor: panel
-                                            borderColor: border
-                                        }
-
-                                        DesignerComponents.DesignerInfoCard {
-                                            visible: currentPageTemplateKey === "overview-p0"
-                                            implicitHeight: 64
-                                            title: "Assembly Result"
-                                            body: "Current build path targets a freeze-ready P0 overview skeleton with a dominant command zone, priority-driven state rail, and continuous operations band."
-                                            inkColor: ink
-                                            mutedInkColor: mutedInk
-                                            panelColor: panel
-                                            borderColor: border
-                                        }
-
-                                        DesignerComponents.DesignerInfoCard {
-                                            visible: currentPageTemplateKey === "process-p0"
-                                            implicitHeight: 64
-                                            title: "Assembly Result"
-                                            body: "Current build path targets a ready-to-refine P0 skeleton: header, mainline, crusher, feeder transfer, dual silo reclaim, and route note strip."
-                                            inkColor: ink
-                                            mutedInkColor: mutedInk
-                                            panelColor: panel
-                                            borderColor: border
+                                            headingFontFamily: headingFont
+                                            bodyFontFamily: bodyFont
                                         }
 
                                         ColumnLayout {

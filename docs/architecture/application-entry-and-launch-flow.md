@@ -17,6 +17,7 @@ Current migration state:
 - Designer-owned helper QML has started moving under `designer/qml/components/`
 - landed example:
   - [designer/qml/components/DesignerInfoCard.qml](/f:/workspace/scada/huayan/designer/qml/components/DesignerInfoCard.qml)
+  - [designer/qml/components/DesignerPresetStatusCards.qml](/f:/workspace/scada/huayan/designer/qml/components/DesignerPresetStatusCards.qml)
 
 ### Runtime
 
@@ -75,3 +76,12 @@ They are smoke-test shortcuts only and must not be treated as the formal applica
 - keep the current C++ product launch chain stable
 - continue moving Designer-only helper QML toward `designer/qml/`
 - after enough helpers are migrated, move the formal Designer QML root from `src/` toward `designer/qml/`
+
+## 当前统一口径
+
+- 正式产品入口：
+  - `designer/src/designer_entry.cpp -> qrc:/src/DesignerShell.qml`
+  - `runtime/src/main.cpp -> qrc:/runtime/RuntimeShell.qml`
+- `qml.exe` 直跑仅用于 smoke-test，不代表正式产品启动链。
+- `src/` 当前仍是临时性的 Designer 活跃 QML 根。
+- `designer/qml/` 是后续正式归属迁移方向，迁移方式为逐轮小步收口，不做一次性大爆炸。
