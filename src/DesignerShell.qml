@@ -905,16 +905,16 @@ ApplicationWindow {
         if (templateKey === "video-p0") {
             return [
                 createDesignerNodeData("IndustrialPageHeader", "P0 Video Header", fill, 56, 40, 960, 96, { templateRole: "header", templateVariant: "video-p0" }),
-                createDesignerNodeData("IndustrialVideoTile", "Cam-01", "#5d9fff", 84, 190, 356, 212, { templateRole: "video", templateVariant: "video-p0" }),
-                createDesignerNodeData("IndustrialVideoTile", "Cam-02", "#5d9fff", 458, 190, 356, 212, { templateRole: "video", templateVariant: "video-p0" }),
-                createDesignerNodeData("IndustrialVideoTile", "Cam-03", "#5d9fff", 832, 190, 356, 212, { templateRole: "video", templateVariant: "video-p0" }),
-                createDesignerNodeData("IndustrialVideoTile", "Cam-04", "#5d9fff", 84, 420, 356, 212, { templateRole: "video", templateVariant: "video-p0" }),
-                createDesignerNodeData("IndustrialVideoTile", "Cam-05", "#5d9fff", 458, 420, 356, 212, { templateRole: "video", templateVariant: "video-p0" }),
-                createDesignerNodeData("IndustrialVideoTile", "Cam-06", "#5d9fff", 832, 420, 356, 212, { templateRole: "video", templateVariant: "video-p0" }),
-                createDesignerNodeData("IndustrialSideStatusPanel", "Operations Rail", "#42d0c4", 1268, 190, 432, 238, { templateRole: "summary", templateVariant: "video-p0" }),
-                createDesignerNodeData("IndustrialEventList", "Event Queue", "#ffb347", 1268, 446, 432, 160, { templateRole: "events", templateVariant: "video-p0" }),
-                createDesignerNodeData("IndustrialAlarmTable", "Alarm Verification", "#ffb347", 1268, 622, 432, 188, { templateRole: "events", templateVariant: "video-p0" }),
-                createDesignerNodeData("IndustrialSummaryStrip", "Joint Monitor Band", "#2cc8a0", 84, 906, 1616, 96, { templateRole: "summary", templateVariant: "video-p0" })
+                createDesignerNodeData("IndustrialVideoTile", "Cam-01", "#5d9fff", 84, 178, 420, 228, { templateRole: "video", templateVariant: "video-p0" }),
+                createDesignerNodeData("IndustrialVideoTile", "Cam-02", "#ffb347", 84, 426, 420, 236, { templateRole: "video", templateVariant: "video-p0" }),
+                createDesignerNodeData("IndustrialVideoTile", "Cam-03", "#5d9fff", 526, 178, 312, 204, { templateRole: "video", templateVariant: "video-p0" }),
+                createDesignerNodeData("IndustrialVideoTile", "Cam-04", "#5d9fff", 856, 178, 312, 204, { templateRole: "video", templateVariant: "video-p0" }),
+                createDesignerNodeData("IndustrialVideoTile", "Cam-05", "#5d9fff", 526, 402, 312, 204, { templateRole: "video", templateVariant: "video-p0" }),
+                createDesignerNodeData("IndustrialVideoTile", "Cam-06", "#5d9fff", 856, 402, 312, 204, { templateRole: "video", templateVariant: "video-p0" }),
+                createDesignerNodeData("IndustrialAlarmTable", "Operations Rail", "#ffb347", 1260, 178, 452, 242, { templateRole: "events", templateVariant: "video-p0" }),
+                createDesignerNodeData("IndustrialEventList", "Event Queue", "#ffb347", 1260, 438, 452, 164, { templateRole: "events", templateVariant: "video-p0" }),
+                createDesignerNodeData("IndustrialSideStatusPanel", "Monitor Status", "#42d0c4", 1260, 620, 452, 180, { templateRole: "summary", templateVariant: "video-p0" }),
+                createDesignerNodeData("IndustrialSummaryStrip", "Joint Monitor Band", "#2cc8a0", 84, 906, 1628, 96, { templateRole: "summary", templateVariant: "video-p0" })
             ]
         }
 

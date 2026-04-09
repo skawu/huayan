@@ -17,26 +17,72 @@ Item {
     IndustrialComponents.IndustrialPanelSurface {
         anchors.fill: parent
         title: "Operations Rail"
-        subtitle: "state / alarm / event response"
+        subtitle: "state priority / alarm verification / event response"
         panelColor: root.theme.themeSurface
         lineColor: root.theme.themeLine
         titleColor: root.theme.themeText
         subtitleColor: root.theme.themeMuted
 
-        IndustrialComponents.IndustrialSideStatusPanel {
+        Rectangle {
             width: parent.width
-            height: 240
-            title: "Monitor Status"
-            items: root.monitorItems
-            panelColor: root.theme.themeSurfaceAlt
+            height: 42
+            radius: 12
+            color: "#091623"
+            border.width: 1
+            border.color: root.theme.themeSoftLine
+
+            Row {
+                anchors.fill: parent
+                anchors.margins: 12
+                spacing: 14
+
+                Repeater {
+                    model: [
+                        { title: "P1", note: "alarm verify", tone: root.theme.themeDanger },
+                        { title: "P2", note: "event queue", tone: root.theme.themeWarning },
+                        { title: "P3", note: "area status", tone: root.theme.themeAccent }
+                    ]
+
+                    delegate: Row {
+                        id: railPriorityItem
+                        required property var modelData
+                        spacing: 8
+
+                        Rectangle {
+                            width: 10
+                            height: 10
+                            radius: 5
+                            anchors.verticalCenter: parent.verticalCenter
+                            color: railPriorityItem.modelData.tone
+                        }
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: railPriorityItem.modelData.title + "  " + railPriorityItem.modelData.note
+                            color: root.theme.themeMuted
+                            font.pixelSize: 11
+                            font.bold: true
+                        }
+                    }
+                }
+            }
+        }
+
+        IndustrialComponents.IndustrialAlarmTable {
+            width: parent.width
+            height: 250
+            title: "Priority Alarm Verification"
+            rows: root.alarmRows
+            panelColor: root.theme.themeSurfaceDeep
             lineColor: root.theme.themeSoftLine
+            rowColor: "#0b1722"
             textColor: root.theme.themeText
             mutedTextColor: root.theme.themeMuted
         }
 
         IndustrialComponents.IndustrialEventList {
             width: parent.width
-            height: 168
+            height: 156
             title: "Event Queue"
             events: root.eventItems
             panelColor: root.theme.themeSurfaceAlt
@@ -45,14 +91,13 @@ Item {
             textColor: root.theme.themeText
         }
 
-        IndustrialComponents.IndustrialAlarmTable {
+        IndustrialComponents.IndustrialSideStatusPanel {
             width: parent.width
-            height: 224
-            title: "Alarm Verification List"
-            rows: root.alarmRows
-            panelColor: root.theme.themeSurfaceDeep
+            height: 194
+            title: "Monitor Status"
+            items: root.monitorItems
+            panelColor: root.theme.themeSurfaceAlt
             lineColor: root.theme.themeSoftLine
-            rowColor: "#0b1722"
             textColor: root.theme.themeText
             mutedTextColor: root.theme.themeMuted
         }

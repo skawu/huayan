@@ -60,19 +60,19 @@ Item {
     }
 
     IndustrialComponents.IndustrialVideoP0WallSection {
-        x: 36
+        x: 34
         y: 136
-        width: 1422
-        height: 706
+        width: 1488
+        height: 694
         theme: root.theme
         tiles: root.videoTiles
     }
 
     IndustrialComponents.IndustrialVideoP0OperationsRail {
-        x: 1482
+        x: 1544
         y: 136
-        width: 680
-        height: 706
+        width: 618
+        height: 694
         theme: root.theme
         monitorItems: root.monitorItems
         eventItems: root.eventItems
@@ -80,10 +80,10 @@ Item {
     }
 
     IndustrialComponents.IndustrialVideoP0JointBand {
-        x: 36
-        y: 864
+        x: 34
+        y: 850
         width: 2126
-        height: 180
+        height: 194
         theme: root.theme
         items: [
             { title: "Joint Monitor", tone: root.theme.themeAccent, description: "Video wall, dispatch state, and alarm verification remain visible in one command lane." },
