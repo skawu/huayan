@@ -56,6 +56,7 @@
         <file>runtime/templates/IndustrialProcessTemplate.qml</file>
         <file>runtime/templates/IndustrialDetailTemplate.qml</file>
         <file>runtime/templates/IndustrialVideoTemplate.qml</file>
+        <file>runtime/templates/IndustrialVideoP0Template.qml</file>
         <file>docs/design/industrial-asset-guidelines.md</file>
         <file>designer/InfoDialog.qml</file>
         <file>shared/resources/icons/huayan_app_logo.svg</file>

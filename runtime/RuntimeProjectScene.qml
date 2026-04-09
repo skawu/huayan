@@ -160,6 +160,9 @@ Item {
         const templateType = pageData && pageData.templateType ? pageData.templateType : ""
         const pageId = pageData && pageData.id ? pageData.id : ""
 
+        if (templateType === "video-p0" || pageId === "video-p0-page") {
+            return videoP0TemplateComponent
+        }
         if (templateType === "overview-p0" || pageId === "overview-p0-page") {
             return overviewP0TemplateComponent
         }
@@ -437,6 +440,11 @@ Item {
                 }
             }
         }
+    }
+
+    Component {
+        id: videoP0TemplateComponent
+        Templates.IndustrialVideoP0Template {}
     }
 
     Component {

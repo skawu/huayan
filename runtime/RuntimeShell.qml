@@ -22,11 +22,12 @@ ApplicationWindow {
         { id: "process-page", label: "P0 Flow" },
         { id: "detail-page", label: "Detail" },
         { id: "video-page", label: "Video" },
-        { id: "overview-p0-page", label: "P0 Overview" }
+        { id: "overview-p0-page", label: "P0 Overview" },
+        { id: "video-p0-page", label: "P0 Video" }
     ]
     readonly property var previewProjectDocument: ({
         name: "Runtime Validation",
-        entryPageId: "overview-p0-page",
+        entryPageId: "video-p0-page",
         designResolution: { width: 2200, height: 1080 },
         pages: [
             {
@@ -69,6 +70,15 @@ ApplicationWindow {
                 id: "overview-p0-page",
                 title: "P0 Central Control Overview",
                 templateType: "overview-p0",
+                width: 2200,
+                height: 1080,
+                background: { color: "#08111a" },
+                items: []
+            },
+            {
+                id: "video-p0-page",
+                title: "P0 Joint Video Command",
+                templateType: "video-p0",
                 width: 2200,
                 height: 1080,
                 background: { color: "#08111a" },
@@ -158,6 +168,12 @@ ApplicationWindow {
         sequence: "5"
         enabled: runtimeWindow.previewMode
         onActivated: runtimeScene.selectPage("overview-p0-page")
+    }
+
+    Shortcut {
+        sequence: "6"
+        enabled: runtimeWindow.previewMode
+        onActivated: runtimeScene.selectPage("video-p0-page")
     }
 
     RuntimeProjectScene {
@@ -330,7 +346,7 @@ ApplicationWindow {
             }
 
             Text {
-                text: "Overview / P0 flow / detail / video templates active"
+                text: "Overview / P0 flow / detail / video / P0 video templates active"
                 color: "#7bc7ff"
                 font.pixelSize: 11
             }

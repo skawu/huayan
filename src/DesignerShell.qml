@@ -46,7 +46,7 @@ ApplicationWindow {
     property string selectedLibrarySourceType: "widget"
     property string selectedLibraryAssetFile: ""
     property color selectedLibraryFill: "#4eb2ff"
-    property string selectedTemplateKey: "overview-p0"
+    property string selectedTemplateKey: "video-p0"
     property int selectedAssetIndex: -1
     property var p0PresetConfigs: ({
         "P0PresetMainline": { label: "CV-01 Mainline", length: 250, routeTag: "DRV" },
@@ -60,6 +60,12 @@ ApplicationWindow {
         "P0OverviewPresetKpiBand": { title: "KPI Band", note: "Production / storage / health / alerts" },
         "P0OverviewPresetAreaMatrix": { title: "Overview Main Region", note: "Conveying / storage / utilities" },
         "P0OverviewPresetAlertRail": { title: "Dispatch And Alarm Rail", note: "Area health / alarm rail" }
+    })
+    property var p0VideoPresetConfigs: ({
+        "P0VideoPresetHeader": { title: "P0 Joint Video Command", subtitle: "Video wall / alarm verification / dispatch watch" },
+        "P0VideoPresetWall": { title: "Joint Video Wall", note: "Six feeds / field and utility watch" },
+        "P0VideoPresetRail": { title: "Operations Rail", note: "State / event / alarm verification" },
+        "P0VideoPresetBand": { title: "Joint Monitor Band", note: "Shift notes / response / field coverage" }
     })
     readonly property var widgetFactoryRef: (typeof widgetFactory !== "undefined" && widgetFactory)
                                            ? widgetFactory
@@ -90,11 +96,11 @@ ApplicationWindow {
     property var pages: [
         {
             "id": "page-1",
-            "title": "Overview 1",
-            "templateType": "overview",
+            "title": "Video P0 1",
+            "templateType": "video-p0",
             "width": 1920,
             "height": 1080,
-            "background": { "color": "#0b1320" },
+            "background": { "color": "#08111b" },
             "items": []
         }
     ]
@@ -142,11 +148,22 @@ ApplicationWindow {
         { key: "overview-p0", label: "Overview P0 Template", shortLabel: "Overview P0", description: "P0 central control overview starter for the second reference page.", background: "#08131f" },
         { key: "overview", label: "Overview Template", shortLabel: "Overview", description: "KPI and summary-first control room page.", background: "#08131f" },
         { key: "process-p0", label: "Process P0 Template", shortLabel: "Process P0", description: "P0 conveyor and transfer replication starter for the first reference page.", background: "#08141f" },
+        { key: "video-p0", label: "Video P0 Template", shortLabel: "Video P0", description: "P0 joint video and monitoring starter for the third reference page.", background: "#08111b" },
         { key: "process", label: "Process Template", shortLabel: "Process", description: "Flow, equipment, and chain monitoring page.", background: "#091723" },
         { key: "detail", label: "Detail Template", shortLabel: "Detail", description: "Subsystem detail and data aggregation page.", background: "#0a1521" },
         { key: "video", label: "Video Template", shortLabel: "Video", description: "Video wall with alarms and status sidebars.", background: "#08111b" }
     ]
     readonly property var libraryCatalog: [
+        { category: "Video Header", kind: "IndustrialPageHeader", label: "Video Command Header", fill: "#5d9fff", detail: "Top command header for the third P0 video page", sourceType: "designer" },
+        { category: "Video Wall", kind: "IndustrialVideoTile", label: "Video Wall Tile", fill: "#5d9fff", detail: "Primary camera tile for the third P0 video page", sourceType: "designer" },
+        { category: "Monitor Summary", kind: "IndustrialSideStatusPanel", label: "Monitor Summary Panel", fill: "#42d0c4", detail: "State and watch summary block for the third P0 video page", sourceType: "designer" },
+        { category: "Alarm / Event", kind: "IndustrialEventList", label: "Event Queue", fill: "#ffb347", detail: "Joint event queue block for the third P0 video page", sourceType: "designer" },
+        { category: "Alarm / Event", kind: "IndustrialAlarmTable", label: "Alarm Verification Table", fill: "#ffb347", detail: "Alarm verification block for the third P0 video page", sourceType: "designer" },
+        { category: "Joint Monitor Strip", kind: "IndustrialSummaryStrip", label: "Joint Monitor Strip", fill: "#24c996", detail: "Bottom joint monitoring strip for the third P0 video page", sourceType: "designer" },
+        { category: "P0 Video Presets", kind: "P0VideoPresetHeader", label: "Video Header Preset", fill: "#5d9fff", detail: "Command header preset for the third P0 video page", sourceType: "preset" },
+        { category: "P0 Video Presets", kind: "P0VideoPresetWall", label: "Video Wall Preset", fill: "#5d9fff", detail: "Six-feed video wall preset for the third P0 video page", sourceType: "preset" },
+        { category: "P0 Video Presets", kind: "P0VideoPresetRail", label: "Operations Rail Preset", fill: "#46d0c7", detail: "Operations rail preset for the third P0 video page", sourceType: "preset" },
+        { category: "P0 Video Presets", kind: "P0VideoPresetBand", label: "Joint Monitor Band Preset", fill: "#27c89f", detail: "Bottom joint monitor band preset for the third P0 video page", sourceType: "preset" },
         { category: "Overview Header", kind: "IndustrialOverviewHeaderSection", label: "Overview Header Section", fill: "#35b8ff", detail: "Top command header construct for the second P0 overview page", sourceType: "designer" },
         { category: "KPI / Summary", kind: "IndustrialOverviewKpiBand", label: "Overview KPI Band", fill: "#2ec5ff", detail: "Top KPI band construct for the second P0 overview page", sourceType: "designer" },
         { category: "Monitoring Blocks", kind: "IndustrialOverviewMainRegion", label: "Overview Main Region", fill: "#2f93ff", detail: "Central monitoring posture block for the second P0 page", sourceType: "designer" },
@@ -210,6 +227,8 @@ ApplicationWindow {
         { category: "Video & Monitoring", name: "CCTV Camera", file: "camera-cctv-realistic.svg", fill: "#4bb7ff", detail: "Industrial surveillance camera asset" },
         { category: "Video & Monitoring", name: "Gauge", file: "gauge.svg", fill: "#f9a64a", detail: "Meter or KPI instrumentation icon" },
         { category: "Video & Monitoring", name: "Video Frame", file: "video-frame.svg", fill: "#58a5ff", detail: "Video tile frame overlay" },
+        { category: "Video Operations", name: "Alert Badge", file: "alert-badge.svg", fill: "#ff8c6b", detail: "Joint command event or dispatch indicator" },
+        { category: "Video Operations", name: "Warning", file: "warning-triangle.svg", fill: "#ffb54a", detail: "Alarm verification cue for the third P0 video page" },
         { category: "Route Status", name: "Warning", file: "warning-triangle.svg", fill: "#ffb54a", detail: "Alarm and attention symbol for route issues" },
         { category: "Route Status", name: "Alert Badge", file: "alert-badge.svg", fill: "#ff8c6b", detail: "Compact route exception or interlock badge" }
     ]
@@ -573,6 +592,15 @@ ApplicationWindow {
                 || categoryName === "Summary Strip"
     }
 
+    function isVideoP0LibraryCategory(categoryName) {
+        return categoryName === "P0 Video Presets"
+                || categoryName === "Video Header"
+                || categoryName === "Video Wall"
+                || categoryName === "Monitor Summary"
+                || categoryName === "Alarm / Event"
+                || categoryName === "Joint Monitor Strip"
+    }
+
     function isProcessP0LibraryCategory(categoryName) {
         return categoryName === "P0 Presets"
                 || categoryName === "Main Conveyor"
@@ -596,6 +624,11 @@ ApplicationWindow {
                 || categoryName === "Storage"
                 || categoryName === "Crushing / Feeding"
                 || categoryName === "Route Status"
+    }
+
+    function isVideoP0AssetCategory(categoryName) {
+        return categoryName === "Video & Monitoring"
+                || categoryName === "Video Operations"
     }
 
     function makeDefaultPage(index, templateKey) {
@@ -639,6 +672,15 @@ ApplicationWindow {
                 }
                 return 0
             })
+        } else if (currentPageTemplateKey === "video-p0") {
+            orderedCatalog.sort(function(leftEntry, rightEntry) {
+                var leftPriority = leftEntry.category === "P0 Video Presets" ? -1 : (isVideoP0LibraryCategory(leftEntry.category) ? 0 : 1)
+                var rightPriority = rightEntry.category === "P0 Video Presets" ? -1 : (isVideoP0LibraryCategory(rightEntry.category) ? 0 : 1)
+                if (leftPriority !== rightPriority) {
+                    return leftPriority - rightPriority
+                }
+                return 0
+            })
         }
         for (var i = 0; i < orderedCatalog.length; ++i) {
             var entry = Object.assign({ assetFile: "" }, orderedCatalog[i])
@@ -663,6 +705,15 @@ ApplicationWindow {
                 }
                 return 0
             })
+        } else if (currentPageTemplateKey === "video-p0") {
+            orderedAssets.sort(function(leftAsset, rightAsset) {
+                var leftPriority = isVideoP0AssetCategory(leftAsset.category) ? 0 : 1
+                var rightPriority = isVideoP0AssetCategory(rightAsset.category) ? 0 : 1
+                if (leftPriority !== rightPriority) {
+                    return leftPriority - rightPriority
+                }
+                return 0
+            })
         }
         for (var j = 0; j < orderedAssets.length; ++j) {
             var assetEntry = orderedAssets[j]
@@ -676,7 +727,7 @@ ApplicationWindow {
                 assetFile: assetEntry.file
             })
         }
-        if ((currentPageTemplateKey === "process-p0" || currentPageTemplateKey === "overview-p0") && libraryModel.count > 0) {
+        if ((currentPageTemplateKey === "process-p0" || currentPageTemplateKey === "overview-p0" || currentPageTemplateKey === "video-p0") && libraryModel.count > 0) {
             var focusedEntry = libraryModel.get(0)
             selectLibraryEntry(focusedEntry.kind, focusedEntry.label, focusedEntry.fill, focusedEntry.category, focusedEntry.detail, focusedEntry.sourceType, focusedEntry.assetFile)
         }
@@ -698,6 +749,15 @@ ApplicationWindow {
             orderedAssets.sort(function(leftAsset, rightAsset) {
                 var leftPriority = isProcessP0AssetCategory(leftAsset.category) ? 0 : 1
                 var rightPriority = isProcessP0AssetCategory(rightAsset.category) ? 0 : 1
+                if (leftPriority !== rightPriority) {
+                    return leftPriority - rightPriority
+                }
+                return 0
+            })
+        } else if (currentPageTemplateKey === "video-p0") {
+            orderedAssets.sort(function(leftAsset, rightAsset) {
+                var leftPriority = isVideoP0AssetCategory(leftAsset.category) ? 0 : 1
+                var rightPriority = isVideoP0AssetCategory(rightAsset.category) ? 0 : 1
                 if (leftPriority !== rightPriority) {
                     return leftPriority - rightPriority
                 }
@@ -785,6 +845,7 @@ ApplicationWindow {
             "process-p0": "#1fd2c4",
             process: "#33d1b1",
             detail: "#ffb462",
+            "video-p0": "#5d9fff",
             video: "#5d9fff"
         }[templateKey] || "#4eb2ff"
 
@@ -838,6 +899,22 @@ ApplicationWindow {
                 createDesignerNodeData("IndustrialAlarmTable", "Event Table", "#ffb347", 612, 372, 520, 198, { templateRole: "events" }),
                 createDesignerNodeData("IndustrialSideStatusPanel", "System Summary", "#42d0c4", 1460, 172, 320, 320, { templateRole: "summary" }),
                 createDesignerNodeData("IndustrialSummaryStrip", "Detail Notes", "#2cc8a0", 96, 912, 640, 90, { templateRole: "summary" })
+            ]
+        }
+
+        if (templateKey === "video-p0") {
+            return [
+                createDesignerNodeData("IndustrialPageHeader", "P0 Video Header", fill, 56, 40, 960, 96, { templateRole: "header", templateVariant: "video-p0" }),
+                createDesignerNodeData("IndustrialVideoTile", "Cam-01", "#5d9fff", 84, 190, 356, 212, { templateRole: "video", templateVariant: "video-p0" }),
+                createDesignerNodeData("IndustrialVideoTile", "Cam-02", "#5d9fff", 458, 190, 356, 212, { templateRole: "video", templateVariant: "video-p0" }),
+                createDesignerNodeData("IndustrialVideoTile", "Cam-03", "#5d9fff", 832, 190, 356, 212, { templateRole: "video", templateVariant: "video-p0" }),
+                createDesignerNodeData("IndustrialVideoTile", "Cam-04", "#5d9fff", 84, 420, 356, 212, { templateRole: "video", templateVariant: "video-p0" }),
+                createDesignerNodeData("IndustrialVideoTile", "Cam-05", "#5d9fff", 458, 420, 356, 212, { templateRole: "video", templateVariant: "video-p0" }),
+                createDesignerNodeData("IndustrialVideoTile", "Cam-06", "#5d9fff", 832, 420, 356, 212, { templateRole: "video", templateVariant: "video-p0" }),
+                createDesignerNodeData("IndustrialSideStatusPanel", "Operations Rail", "#42d0c4", 1268, 190, 432, 238, { templateRole: "summary", templateVariant: "video-p0" }),
+                createDesignerNodeData("IndustrialEventList", "Event Queue", "#ffb347", 1268, 446, 432, 160, { templateRole: "events", templateVariant: "video-p0" }),
+                createDesignerNodeData("IndustrialAlarmTable", "Alarm Verification", "#ffb347", 1268, 622, 432, 188, { templateRole: "events", templateVariant: "video-p0" }),
+                createDesignerNodeData("IndustrialSummaryStrip", "Joint Monitor Band", "#2cc8a0", 84, 906, 1616, 96, { templateRole: "summary", templateVariant: "video-p0" })
             ]
         }
 
@@ -1087,6 +1164,9 @@ ApplicationWindow {
         if (p0OverviewPresetConfigs[presetKind]) {
             return Object.assign({}, p0OverviewPresetConfigs[presetKind])
         }
+        if (p0VideoPresetConfigs[presetKind]) {
+            return Object.assign({}, p0VideoPresetConfigs[presetKind])
+        }
         return ({})
     }
 
@@ -1103,6 +1183,12 @@ ApplicationWindow {
             overviewPresetConfig[key] = value
             overviewConfigs[presetKind] = overviewPresetConfig
             p0OverviewPresetConfigs = overviewConfigs
+        } else if (p0VideoPresetConfigs[presetKind]) {
+            var videoConfigs = Object.assign({}, p0VideoPresetConfigs)
+            var videoPresetConfig = Object.assign({}, videoConfigs[presetKind] || {})
+            videoPresetConfig[key] = value
+            videoConfigs[presetKind] = videoPresetConfig
+            p0VideoPresetConfigs = videoConfigs
         }
         statusMessage = "Updated preset parameter " + key
     }
@@ -1261,6 +1347,57 @@ ApplicationWindow {
         return false
     }
 
+    function insertVideoP0Preset(presetKind) {
+        var presetConfig = presetConfigFor(presetKind)
+        if (presetKind === "P0VideoPresetHeader") {
+            addPresetComponent("P0 Video Header", "IndustrialPageHeader", presetConfig.title, "#5d9fff", {
+                x: 56,
+                y: 40,
+                width: 1080,
+                height: 96,
+                properties: {
+                    subtitle: presetConfig.subtitle,
+                    templateVariant: "video-p0"
+                }
+            })
+            addPresetComponent("P0 Video Header", "TextLabel", "Video Header Note", "#70b8ff", {
+                x: 1180,
+                y: 56,
+                width: 420,
+                height: 44,
+                properties: { text: presetConfig.subtitle }
+            })
+            statusMessage = "Inserted P0 video preset Header"
+            return true
+        }
+        if (presetKind === "P0VideoPresetWall") {
+            addPresetComponent("P0 Video Wall", "IndustrialVideoTile", "Cam-01", "#5d9fff", { x: 92, y: 192, width: 356, height: 210, properties: { templateVariant: "video-p0" } })
+            addPresetComponent("P0 Video Wall", "IndustrialVideoTile", "Cam-02", "#5d9fff", { x: 466, y: 192, width: 356, height: 210, properties: { templateVariant: "video-p0" } })
+            addPresetComponent("P0 Video Wall", "IndustrialVideoTile", "Cam-03", "#5d9fff", { x: 840, y: 192, width: 356, height: 210, properties: { templateVariant: "video-p0" } })
+            addPresetComponent("P0 Video Wall", "IndustrialVideoTile", "Cam-04", "#5d9fff", { x: 92, y: 420, width: 356, height: 210, properties: { templateVariant: "video-p0" } })
+            addPresetComponent("P0 Video Wall", "IndustrialVideoTile", "Cam-05", "#5d9fff", { x: 466, y: 420, width: 356, height: 210, properties: { templateVariant: "video-p0" } })
+            addPresetComponent("P0 Video Wall", "IndustrialVideoTile", "Cam-06", "#5d9fff", { x: 840, y: 420, width: 356, height: 210, properties: { templateVariant: "video-p0" } })
+            addPresetComponent("P0 Video Wall", "TextLabel", "Video Wall Note", "#70b8ff", { x: 102, y: 646, width: 320, height: 34, properties: { text: presetConfig.note } })
+            statusMessage = "Inserted P0 video preset Wall"
+            return true
+        }
+        if (presetKind === "P0VideoPresetRail") {
+            addPresetComponent("P0 Video Rail", "IndustrialSideStatusPanel", presetConfig.title, "#42d0c4", { x: 1276, y: 192, width: 432, height: 236, properties: { templateVariant: "video-p0" } })
+            addPresetComponent("P0 Video Rail", "IndustrialEventList", "Event Queue", "#ffb347", { x: 1276, y: 446, width: 432, height: 160, properties: { templateVariant: "video-p0" } })
+            addPresetComponent("P0 Video Rail", "IndustrialAlarmTable", "Alarm Verification", "#ffb347", { x: 1276, y: 622, width: 432, height: 188, properties: { templateVariant: "video-p0" } })
+            addPresetComponent("P0 Video Rail", "TextLabel", "Operations Rail Note", "#70b8ff", { x: 1286, y: 828, width: 332, height: 34, properties: { text: presetConfig.note } })
+            statusMessage = "Inserted P0 video preset Rail"
+            return true
+        }
+        if (presetKind === "P0VideoPresetBand") {
+            addPresetComponent("P0 Video Band", "IndustrialSummaryStrip", presetConfig.title, "#2cc8a0", { x: 92, y: 906, width: 1616, height: 96, properties: { templateVariant: "video-p0" } })
+            addPresetComponent("P0 Video Band", "TextLabel", "Joint Band Note", "#70b8ff", { x: 106, y: 874, width: 380, height: 28, properties: { text: presetConfig.note } })
+            statusMessage = "Inserted P0 video preset Band"
+            return true
+        }
+        return false
+    }
+
     function applyTemplateToCurrentPage(templateKey) {
         if (pages.length === 0) {
             return
@@ -1345,6 +1482,22 @@ ApplicationWindow {
         statusMessage = "Rebuilt P0 overview assembly using current preset defaults"
     }
 
+    function buildVideoP0StarterOnCurrentPage() {
+        applyTemplateToCurrentPage("video-p0")
+        statusMessage = "Built P0 video starter layout on current page"
+    }
+
+    function buildVideoP0AssemblyOnCurrentPage() {
+        buildVideoP0StarterOnCurrentPage()
+        insertVideoP0Preset("P0VideoPresetHeader")
+        insertVideoP0Preset("P0VideoPresetWall")
+        insertVideoP0Preset("P0VideoPresetRail")
+        insertVideoP0Preset("P0VideoPresetBand")
+        selectLibraryEntry("P0VideoPresetHeader", "Video Header Preset", "#5d9fff", "P0 Video Presets", "Command header preset for the third P0 video page", "preset", "")
+        saveCurrentPageState()
+        statusMessage = "Built P0 video assembly with preset blocks"
+    }
+
     function insertSelectedLibraryItem() {
         ensureLibrarySelection()
         if (selectedLibraryKind.length === 0) {
@@ -1353,7 +1506,7 @@ ApplicationWindow {
         }
 
         if (selectedLibrarySourceType === "preset") {
-            if (!insertP0Preset(selectedLibraryKind) && !insertOverviewP0Preset(selectedLibraryKind)) {
+            if (!insertP0Preset(selectedLibraryKind) && !insertOverviewP0Preset(selectedLibraryKind) && !insertVideoP0Preset(selectedLibraryKind)) {
                 statusMessage = "Preset is not available"
             }
             return
@@ -2289,10 +2442,24 @@ ApplicationWindow {
                                         }
 
                                         CanvasButton {
+                                            visible: selectedTemplateKey === "video-p0"
+                                            text: "Build P0 Video Starter Here"
+                                            Layout.fillWidth: true
+                                            onClicked: designerWindow.buildVideoP0StarterOnCurrentPage()
+                                        }
+
+                                        CanvasButton {
                                             visible: selectedTemplateKey === "overview-p0"
                                             text: "Build P0 Overview Assembly Here"
                                             Layout.fillWidth: true
                                             onClicked: designerWindow.buildOverviewP0AssemblyOnCurrentPage()
+                                        }
+
+                                        CanvasButton {
+                                            visible: selectedTemplateKey === "video-p0"
+                                            text: "Build P0 Video Assembly Here"
+                                            Layout.fillWidth: true
+                                            onClicked: designerWindow.buildVideoP0AssemblyOnCurrentPage()
                                         }
 
                                         CanvasButton {
@@ -2459,6 +2626,39 @@ ApplicationWindow {
                                         }
 
                                         Rectangle {
+                                            visible: currentPageTemplateKey === "video-p0"
+                                            Layout.fillWidth: true
+                                            implicitHeight: 54
+                                            radius: 10
+                                            color: panel
+                                            border.width: 1
+                                            border.color: border
+
+                                            Column {
+                                                anchors.fill: parent
+                                                anchors.margins: 8
+                                                spacing: 3
+
+                                                Text {
+                                                    text: "Assembly Order"
+                                                    color: ink
+                                                    font.pixelSize: 10
+                                                    font.bold: true
+                                                    font.family: headingFont
+                                                }
+
+                                                Text {
+                                                    text: "1 Header  2 Video Wall  3 Operations Rail  4 Joint Monitor Band"
+                                                    color: mutedInk
+                                                    font.pixelSize: 9
+                                                    wrapMode: Text.WordWrap
+                                                    width: parent.width
+                                                    font.family: bodyFont
+                                                }
+                                            }
+                                        }
+
+                                        Rectangle {
                                             visible: currentPageTemplateKey === "overview-p0"
                                             Layout.fillWidth: true
                                             implicitHeight: 54
@@ -2525,6 +2725,13 @@ ApplicationWindow {
                                         }
 
                                         CanvasButton {
+                                            visible: currentPageTemplateKey === "video-p0"
+                                            text: "Build P0 Video Assembly"
+                                            Layout.fillWidth: true
+                                            onClicked: designerWindow.buildVideoP0AssemblyOnCurrentPage()
+                                        }
+
+                                        CanvasButton {
                                             visible: currentPageTemplateKey === "overview-p0"
                                             text: "Rebuild P0 Overview Assembly"
                                             Layout.fillWidth: true
@@ -2536,6 +2743,17 @@ ApplicationWindow {
                                             text: "Rebuild P0 Assembly"
                                             Layout.fillWidth: true
                                             onClicked: designerWindow.rebuildP0AssemblyFromPresetDefaults()
+                                        }
+
+                                        DesignerComponents.DesignerInfoCard {
+                                            visible: currentPageTemplateKey === "video-p0" && selectedLibrarySourceType === "preset"
+                                            implicitHeight: 62
+                                            title: "Preset Effect"
+                                            body: "Header = monitor command, Video Wall = main watch zone, Operations Rail = state and alarm lane, Joint Band = shift information strip"
+                                            inkColor: ink
+                                            mutedInkColor: mutedInk
+                                            panelColor: panel
+                                            borderColor: border
                                         }
 
                                         DesignerComponents.DesignerInfoCard {
@@ -2554,6 +2772,17 @@ ApplicationWindow {
                                             implicitHeight: 62
                                             title: "Preset Effect"
                                             body: "Mainline = backbone, Crusher = reduction node, Feeder/Transfer = split core, Dual Silo = reclaim block, Route Notes = operator annotation"
+                                            inkColor: ink
+                                            mutedInkColor: mutedInk
+                                            panelColor: panel
+                                            borderColor: border
+                                        }
+
+                                        DesignerComponents.DesignerInfoCard {
+                                            visible: currentPageTemplateKey === "video-p0"
+                                            implicitHeight: 64
+                                            title: "Assembly Result"
+                                            body: "Current build path targets a ready-to-refine P0 video skeleton with a dominant video wall, operations rail, and continuous joint monitor band."
                                             inkColor: ink
                                             mutedInkColor: mutedInk
                                             panelColor: panel
@@ -3103,7 +3332,7 @@ ApplicationWindow {
                                     anchors.margins: 12
                                     spacing: 6
                                     Text { text: "Runtime Alignment"; color: ink; font.pixelSize: 13; font.bold: true; font.family: headingFont }
-                                    Text { text: "Current page maps to " + currentPageTemplateLabel + ". Runtime currently supports overview, process P0, process, detail, and video template families."; color: mutedInk; wrapMode: Text.WordWrap; width: parent.width; font.pixelSize: 11; font.family: bodyFont }
+                                    Text { text: "Current page maps to " + currentPageTemplateLabel + ". Runtime currently supports overview, overview P0, process P0, process, detail, video, and video P0 template families."; color: mutedInk; wrapMode: Text.WordWrap; width: parent.width; font.pixelSize: 11; font.family: bodyFont }
                                 }
                             }
                         }
