@@ -79,3 +79,9 @@
 3. 让 Runtime 创建组件时逐步从元数据取渲染入口
 4. 让元数据与 `ProjectDocument / WidgetInstanceModel` 对齐
 5. 再从“页面样板”演进到“可组态组件体系”
+
+## 阶段三补充
+
+- Inspector 已开始接入字段级元数据，先覆盖 `title / label / statusText / subtitle / sectionTag / cardWidth / cardHeight / cardSpacing`
+- Runtime 已在 `runtimeEntry` 之上继续接入 `defaultProperties`，让元数据开始影响运行时实例默认配置
+- 第三批活跃组件已进入注册表，覆盖总览头部、KPI 带、总览主监控区和视频页头部/联合信息带

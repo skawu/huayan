@@ -196,6 +196,24 @@ Item {
         }
     }
 
+    function mergePropertyMaps(baseMap, overrideMap) {
+        const merged = ({})
+
+        if (baseMap) {
+            for (let baseKey in baseMap) {
+                merged[baseKey] = baseMap[baseKey]
+            }
+        }
+
+        if (overrideMap) {
+            for (let overrideKey in overrideMap) {
+                merged[overrideKey] = overrideMap[overrideKey]
+            }
+        }
+
+        return merged
+    }
+
     function syncTagValue(target) {
         if (!target || !target.tagName || !tagServiceRef || !("tagValue" in target)) {
             return
@@ -299,6 +317,8 @@ Item {
     function createRuntimeWidget(itemData) {
         const componentMeta = widgetCatalogRef.componentMetadata ? widgetCatalogRef.componentMetadata(itemData.type) : ({})
         const meta = widgetCatalogRef.widgetMeta(itemData.type)
+        const resolvedProperties = mergePropertyMaps(componentMeta && componentMeta.defaultProperties ? componentMeta.defaultProperties : null,
+                                                    itemData && itemData.properties ? itemData.properties : null)
         let widget = null
 
         if (componentMeta && componentMeta.runtimeEntry) {
@@ -331,7 +351,7 @@ Item {
         widget.visible = itemData.visible !== false
         widget.width = itemData.width || meta.defaultWidth || widget.width
         widget.height = itemData.height || meta.defaultHeight || widget.height
-        applyPropertyMap(widget, itemData.properties || {})
+        applyPropertyMap(widget, resolvedProperties)
         registerBindings(widget, itemData)
         registerActions(widget, itemData)
         syncTagValue(widget)

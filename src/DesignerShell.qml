@@ -95,6 +95,7 @@ ApplicationWindow {
                                                          })
     readonly property var componentMetadataCatalog: projectDocumentControllerRef.componentMetadataCatalog()
     readonly property var selectedComponentMetadata: selectedItem ? projectDocumentControllerRef.componentMetadataFor(selectedItem.nodeKind) : ({})
+    readonly property var selectedEditableMetadataFields: metadataEditableFields(selectedComponentMetadata)
     property var projectTags: []
     property int selectedProjectTagIndex: -1
     property var pages: [
@@ -1792,6 +1793,116 @@ ApplicationWindow {
     function parseWholeNumber(text, fallbackValue) {
         var parsed = parseInt(text, 10)
         return isNaN(parsed) ? fallbackValue : parsed
+    }
+
+    function metadataEditableFields(metadata) {
+        var editable = metadata && metadata.editableProperties ? metadata.editableProperties : ({})
+        var defaults = metadata && metadata.defaultProperties ? metadata.defaultProperties : ({})
+        var supported = ["string", "bool", "int"]
+        var preferredOrder = ["title", "label", "statusText", "subtitle", "sectionTag", "cardWidth", "cardHeight", "cardSpacing"]
+        var result = []
+        var keys = []
+
+        for (var editableKey in editable) {
+            if (supported.indexOf(String(editable[editableKey])) >= 0) {
+                keys.push(editableKey)
+            }
+        }
+
+        for (var i = 0; i < preferredOrder.length; ++i) {
+            var key = preferredOrder[i]
+            if (keys.indexOf(key) >= 0) {
+                result.push({
+                    name: key,
+                    fieldType: String(editable[key]),
+                    defaultValue: defaults[key]
+                })
+            }
+        }
+
+        for (var keyIndex = 0; keyIndex < keys.length; ++keyIndex) {
+            var fieldName = keys[keyIndex]
+            var alreadyIncluded = false
+            for (var resultIndex = 0; resultIndex < result.length; ++resultIndex) {
+                if (result[resultIndex].name === fieldName) {
+                    alreadyIncluded = true
+                    break
+                }
+            }
+            if (!alreadyIncluded) {
+                result.push({
+                    name: fieldName,
+                    fieldType: String(editable[fieldName]),
+                    defaultValue: defaults[fieldName]
+                })
+            }
+        }
+
+        return result.slice(0, 4)
+    }
+
+    function metadataFieldLabel(fieldName) {
+        if (fieldName === "title") {
+            return "标题"
+        }
+        if (fieldName === "label") {
+            return "标签"
+        }
+        if (fieldName === "statusText") {
+            return "状态文本"
+        }
+        if (fieldName === "subtitle") {
+            return "副标题"
+        }
+        if (fieldName === "sectionTag") {
+            return "分区标签"
+        }
+        if (fieldName === "cardWidth") {
+            return "卡片宽度"
+        }
+        if (fieldName === "cardHeight") {
+            return "卡片高度"
+        }
+        if (fieldName === "cardSpacing") {
+            return "卡片间距"
+        }
+        return fieldName
+    }
+
+    function selectedMetadataPropertyValue(fieldName, defaultValue) {
+        if (!selectedItem) {
+            return defaultValue
+        }
+        var properties = selectedItem.nodeData && selectedItem.nodeData.properties ? selectedItem.nodeData.properties : ({})
+        if (properties[fieldName] !== undefined) {
+            return properties[fieldName]
+        }
+        return defaultValue
+    }
+
+    function updateSelectedMetadataProperty(fieldName, fieldType, rawValue, fallbackValue) {
+        if (!selectedItem) {
+            return
+        }
+
+        if (!selectedItem.nodeData.properties) {
+            selectedItem.nodeData.properties = {}
+        }
+
+        var nextValue = rawValue
+        if (fieldType === "bool") {
+            nextValue = Boolean(rawValue)
+        } else if (fieldType === "int") {
+            nextValue = parseWholeNumber(String(rawValue), fallbackValue !== undefined ? fallbackValue : 0)
+        } else {
+            nextValue = String(rawValue)
+        }
+
+        selectedItem.nodeData.properties[fieldName] = nextValue
+        selectedItem.syncLayer()
+        projectDirty = true
+        saveCurrentPageState()
+        statusMessage = "已更新元数据字段 " + metadataFieldLabel(fieldName)
     }
 
     function normalizeFilePath(fileUrl) {
@@ -3830,7 +3941,7 @@ ApplicationWindow {
                         color: panelAlt
                         border.width: 1
                         border.color: border
-                        implicitHeight: 316
+                        implicitHeight: 468
 
                         ColumnLayout {
                             anchors.fill: parent
@@ -3860,6 +3971,57 @@ ApplicationWindow {
                                 color: accent
                                 font.pixelSize: 10
                                 font.family: bodyFont
+                            }
+
+                            Label {
+                                visible: selectedEditableMetadataFields.length > 0
+                                text: "元数据字段"
+                                color: ink
+                                font.pixelSize: 11
+                                font.bold: true
+                                font.family: headingFont
+                            }
+
+                            Repeater {
+                                model: selectedEditableMetadataFields
+
+                                delegate: ColumnLayout {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    spacing: 6
+
+                                    Label {
+                                        text: metadataFieldLabel(modelData.name)
+                                        color: mutedInk
+                                        font.pixelSize: 10
+                                        font.family: bodyFont
+                                    }
+
+                                    TextField {
+                                        Layout.fillWidth: true
+                                        visible: modelData.fieldType !== "bool"
+                                        enabled: selectedItem !== null
+                                        text: String(selectedMetadataPropertyValue(modelData.name, modelData.defaultValue !== undefined ? modelData.defaultValue : ""))
+                                        color: ink
+                                        selectedTextColor: "#08111b"
+                                        selectionColor: highlight
+                                        background: Rectangle {
+                                            radius: 10
+                                            color: panel
+                                            border.width: 1
+                                            border.color: border
+                                        }
+                                        onEditingFinished: updateSelectedMetadataProperty(modelData.name, modelData.fieldType, text, modelData.defaultValue)
+                                    }
+
+                                    CheckBox {
+                                        visible: modelData.fieldType === "bool"
+                                        enabled: selectedItem !== null
+                                        checked: Boolean(selectedMetadataPropertyValue(modelData.name, modelData.defaultValue !== undefined ? modelData.defaultValue : false))
+                                        text: metadataFieldLabel(modelData.name)
+                                        onToggled: updateSelectedMetadataProperty(modelData.name, modelData.fieldType, checked, modelData.defaultValue)
+                                    }
+                                }
                             }
 
                             Label { text: "Name"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
@@ -4041,4 +4203,5 @@ ApplicationWindow {
             }
         }
     }
+
 }
