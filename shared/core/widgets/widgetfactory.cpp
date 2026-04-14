@@ -1,5 +1,6 @@
 #include "widgetfactory.h"
 
+#include "core/metadata/componentmetadata.h"
 #include "core/project/widgetinstancemodel.h"
 #include "widgetmetaregistry.h"
 
@@ -22,6 +23,16 @@ QVariantMap WidgetFactory::widgetMeta(const QString &type) const
     }
 
     return WidgetMetaRegistry::instance().meta(type).toVariantMap();
+}
+
+QVariantMap WidgetFactory::componentMetadata(const QString &type) const
+{
+    const ComponentMetadataRegistry &registry = ComponentMetadataRegistry::builtins();
+    if (!registry.contains(type)) {
+        return {};
+    }
+
+    return registry.metadataFor(type).toVariantMap();
 }
 
 QVariantMap WidgetFactory::createWidget(const QString &type, double x, double y) const

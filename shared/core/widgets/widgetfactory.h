@@ -14,6 +14,7 @@ public:
 
     Q_INVOKABLE QVariantList availableWidgets() const;
     Q_INVOKABLE QVariantMap widgetMeta(const QString &type) const;
+    Q_INVOKABLE QVariantMap componentMetadata(const QString &type) const;
     Q_INVOKABLE QVariantMap createWidget(const QString &type, double x = 0.0, double y = 0.0) const;
 };
 

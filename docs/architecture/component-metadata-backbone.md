@@ -63,6 +63,7 @@
 - 初期允许元数据与 QML 文件并存，不做大爆炸改造
 - 已建立 `ComponentMetadata / ComponentMetadataRegistry` 代码入口
 - 第一批活跃组件已经进入真实元数据注册
+- 第二批活跃组件已接入，元数据开始进入 Inspector 和 Runtime
 
 ## 与工程模型的关系
 

@@ -90,9 +90,11 @@ ApplicationWindow {
                                                              lastError: "ProjectDocumentController context property is not available in standalone QML validation mode.",
                                                              saveProject: function() { return false },
                                                              loadProject: function() { return ({}) },
-                                                             componentMetadataCatalog: function() { return [] }
+                                                             componentMetadataCatalog: function() { return [] },
+                                                             componentMetadataFor: function() { return ({}) }
                                                          })
     readonly property var componentMetadataCatalog: projectDocumentControllerRef.componentMetadataCatalog()
+    readonly property var selectedComponentMetadata: selectedItem ? projectDocumentControllerRef.componentMetadataFor(selectedItem.nodeKind) : ({})
     property var projectTags: []
     property int selectedProjectTagIndex: -1
     property var pages: [
@@ -3836,7 +3838,7 @@ ApplicationWindow {
                             spacing: 8
 
                             Label {
-                                text: "Selection"
+                                text: selectedComponentMetadata.designerGroup ? ("Selection  |  " + selectedComponentMetadata.designerGroup) : "Selection"
                                 font.bold: true
                                 color: ink
                                 font.pixelSize: 13
@@ -3852,7 +3854,9 @@ ApplicationWindow {
                             }
 
                             Label {
-                                text: selectedItem && selectedItem.nodeData && selectedItem.nodeData.properties && selectedItem.nodeData.properties.assetSource ? "Asset-backed node" : (selectedItem ? "Template / component node" : "Select a node to inspect")
+                                text: selectedComponentMetadata.title
+                                      ? (selectedComponentMetadata.title + "  |  " + selectedComponentMetadata.category)
+                                      : (selectedItem && selectedItem.nodeData && selectedItem.nodeData.properties && selectedItem.nodeData.properties.assetSource ? "Asset-backed node" : (selectedItem ? "Template / component node" : "Select a node to inspect"))
                                 color: accent
                                 font.pixelSize: 10
                                 font.family: bodyFont
@@ -3959,7 +3963,7 @@ ApplicationWindow {
                             spacing: 8
 
                             Label {
-                                text: "Bindings And Actions"
+                                text: selectedComponentMetadata.title ? ("Bindings And Actions  |  " + selectedComponentMetadata.title) : "Bindings And Actions"
                                 color: ink
                                 font.pixelSize: 13
                                 font.bold: true

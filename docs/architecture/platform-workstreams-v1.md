@@ -31,12 +31,14 @@
 - 代码侧已形成统一接入点
 - 第一批活跃组件已进入真实元数据注册
 - Designer Library 已开始读取元数据条目
+- Designer Inspector 已开始读取元数据摘要
+- Runtime 创建入口已开始识别 `runtimeEntry`
 
 ### 下一步动作
 
 - 扩展更多活跃组件进入元数据注册
-- 让 Designer Inspector 开始读取元数据
-- 让 Runtime 渲染入口开始识别 `runtimeEntry`
+- 让 Designer Inspector 开始读取更多元数据字段
+- 让 Runtime 渲染入口更深使用 `runtimeEntry`
 
 ### 优先级
 

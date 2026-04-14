@@ -297,18 +297,33 @@ Item {
     }
 
     function createRuntimeWidget(itemData) {
+        const componentMeta = widgetCatalogRef.componentMetadata ? widgetCatalogRef.componentMetadata(itemData.type) : ({})
         const meta = widgetCatalogRef.widgetMeta(itemData.type)
-        if (!meta || !meta.moduleUri || !meta.qmlTypeName) {
-            console.warn("No widget meta for type", itemData.type)
-            return
+        let widget = null
+
+        if (componentMeta && componentMeta.runtimeEntry) {
+            const component = Qt.createComponent("qrc:/" + componentMeta.runtimeEntry)
+            if (component.status === Component.Ready) {
+                widget = component.createObject(stage)
+            } else {
+                console.warn("Failed to load runtime entry", componentMeta.runtimeEntry, component.errorString())
+            }
         }
 
-        const qmlSource =
-            "import QtQuick\n" +
-            "import " + meta.moduleUri + "\n" +
-            meta.qmlTypeName + " {}"
+        if (!widget) {
+            if (!meta || !meta.moduleUri || !meta.qmlTypeName) {
+                console.warn("No widget meta for type", itemData.type)
+                return
+            }
 
-        const widget = Qt.createQmlObject(qmlSource, stage, itemData.id || itemData.type)
+            const qmlSource =
+                "import QtQuick\n" +
+                "import " + meta.moduleUri + "\n" +
+                meta.qmlTypeName + " {}"
+
+            widget = Qt.createQmlObject(qmlSource, stage, itemData.id || itemData.type)
+        }
+
         widget.objectName = itemData.id || ""
         widget.x = itemData.x || 0
         widget.y = itemData.y || 0

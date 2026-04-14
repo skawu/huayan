@@ -51,6 +51,16 @@ QVariantList ProjectDocumentController::componentMetadataCatalog() const
     return ComponentMetadataRegistry::builtins().allMetadata();
 }
 
+QVariantMap ProjectDocumentController::componentMetadataFor(const QString &type) const
+{
+    const ComponentMetadataRegistry &registry = ComponentMetadataRegistry::builtins();
+    if (!registry.contains(type)) {
+        return {};
+    }
+
+    return registry.metadataFor(type).toVariantMap();
+}
+
 QString ProjectDocumentController::lastError() const {
     return m_lastError;
 }
