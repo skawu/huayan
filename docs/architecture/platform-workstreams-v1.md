@@ -10,12 +10,14 @@
 
 - `ProjectModel / PageModel / WidgetInstanceModel` 已有基础
 - `ProjectDocument / BindingModel / ActionModel` 已进入代码骨架
+- Designer / Runtime 读取链已开始接入 `ProjectDocument`
 
 ### 下一步动作
 
 - 让 `ProjectFileReader` 统一支持 ProjectDocument
 - 让 Designer 保存链逐步切到工程模型
 - 让 Runtime 读取链逐步切到工程模型
+- 让绑定与动作从散 map 逐步切到结构化模型
 
 ### 优先级
 

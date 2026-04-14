@@ -116,6 +116,7 @@
 - Runtime 已有 `components / templates / assets` 基础分层
 - 文档目录已按 `architecture / design / product / validation` 分层
 - `shared/core/project/` 已成为工程模型代码骨架的正式落点
+- `shared/core/metadata/` 已建立组件元数据入口
 
 ### 不合理部分
 

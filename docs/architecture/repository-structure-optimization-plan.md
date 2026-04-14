@@ -37,6 +37,7 @@
 - `RuntimeSceneViewport.qml` 已迁到 `runtime/components/`
 - 监控类 SVG 已收口到 `runtime/assets/icons/monitoring/`
 - `ProjectDocument / BindingModel / ActionModel` 已落到 `shared/core/project/`
+- `ComponentMetadata / ComponentMetadataRegistry` 已落到 `shared/core/metadata/`
 
 ## 建议迁移的文件
 
@@ -47,6 +48,7 @@
   - 模板分发 / 页面选择 helper
   - overlay / 辅助面板区
 - 继续把工程模型读写从散落控制器逻辑收口到 `shared/core/project/`
+- 逐步让组件元数据从代码入口走向实际接入点
 
 ## 建议拆分的文件
 

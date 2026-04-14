@@ -1,4 +1,5 @@
 #include "projectdocumentcontroller.h"
+#include "core/project/projectdocument.h"
 #include "core/project/projectfilereader.h"
 #include "core/project/projectmodel.h"
 
@@ -8,9 +9,15 @@ ProjectDocumentController::ProjectDocumentController(QObject *parent)
     : QObject(parent) {}
 
 bool ProjectDocumentController::saveProject(const QString &filePath, const QVariantMap &document) {
-    const ProjectModel project = ProjectModel::fromVariantMap(document);
+    ProjectDocument projectDocument;
+    if (document.contains(QStringLiteral("project"))) {
+        projectDocument = ProjectDocument::fromVariantMap(document);
+    } else {
+        projectDocument.project = ProjectModel::fromVariantMap(document);
+    }
+
     QString errorMessage;
-    if (!ProjectFileReader::writeProject(filePath, project, &errorMessage)) {
+    if (!ProjectFileReader::writeProjectDocument(filePath, projectDocument, &errorMessage)) {
         setLastError(errorMessage);
         return false;
     }
@@ -20,15 +27,22 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
 }
 
 QVariantMap ProjectDocumentController::loadProject(const QString &filePath) {
-    ProjectModel project;
+    ProjectDocument document;
     QString errorMessage;
-    if (!ProjectFileReader::readProject(filePath, &project, &errorMessage)) {
-        setLastError(errorMessage);
-        return {};
+    if (ProjectFileReader::readProjectDocument(filePath, &document, &errorMessage)) {
+        setLastError(QString());
+        return document.toVariantMap();
     }
 
-    setLastError(QString());
-    return project.toVariantMap();
+    ProjectModel project;
+    if (ProjectFileReader::readProject(filePath, &project, &errorMessage)) {
+        document.project = project;
+        setLastError(QString());
+        return document.toVariantMap();
+    }
+
+    setLastError(errorMessage);
+    return {};
 }
 
 QString ProjectDocumentController::lastError() const {

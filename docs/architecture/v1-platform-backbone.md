@@ -78,6 +78,7 @@ V1 的目标不是继续堆“写死页面”，而是逐步收口成工业组�
 - Project / Page 基础结构已经存在
 - Widget / Component Instance 基础结构已经存在
 - ProjectDocument / Binding / Action 第一版骨架已经进入 `shared/core/project/`
+- 组件元数据入口已建立 `ComponentMetadata / ComponentMetadataRegistry`
 - Runtime 已具备基础 Binding / Action 雏形
 - 模板 / 预设体系已经有第一批落地
 - install / deploy / package 已进入产品主线，不再只是开发辅助动作

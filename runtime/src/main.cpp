@@ -11,6 +11,7 @@
 #include "core/services/mocktagservice.h"
 #include "core/services/statictagservice.h"
 #include "core/services/tagservicefactory.h"
+#include "core/project/projectdocument.h"
 #include "core/project/projectfilereader.h"
 #include "core/project/projecttagmodel.h"
 #include "core/widgets/widgetfactory.h"
@@ -59,15 +60,22 @@ int main(int argc, char *argv[])
     WidgetFactory widgetFactory(&app);
 
     QVariantMap projectDocument;
+    ProjectDocument document;
     ProjectModel project;
     bool projectLoaded = false;
     if (parser.isSet(QStringLiteral("project"))) {
         QString errorMessage;
         const QString projectPath = parser.value(QStringLiteral("project"));
-        if (ProjectFileReader::readProject(projectPath, &project, &errorMessage)) {
+        if (ProjectFileReader::readProjectDocument(projectPath, &document, &errorMessage)) {
+            projectLoaded = true;
+            project = document.project;
+            projectDocument = project.toVariantMap();
+            qInfo() << "Loaded runtime project document from" << projectPath
+                    << "with" << project.pages.size() << "page(s)";
+        } else if (ProjectFileReader::readProject(projectPath, &project, &errorMessage)) {
             projectLoaded = true;
             projectDocument = project.toVariantMap();
-            qInfo() << "Loaded runtime project from" << projectPath
+            qInfo() << "Loaded runtime project legacy format from" << projectPath
                     << "with" << project.pages.size() << "page(s)";
         } else {
             qWarning() << "Failed to load runtime project from" << projectPath << ":" << errorMessage;

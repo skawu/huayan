@@ -82,6 +82,11 @@ Action 是组件交互后触发的动作描述。
 - `WidgetInstanceModel` 的结构化 `bindingModels / actionModels`
 - `ProjectFileReader` 对 `ProjectDocument` 的读写入口
 
+## 7.1 接线进展
+
+- Designer 保存/读取入口已开始走 `ProjectDocument`
+- Runtime 加载入口已开始认 `ProjectDocument`
+
 ## 8. 后续如何接到 Designer / Runtime
 
 ### Designer

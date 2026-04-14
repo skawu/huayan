@@ -52,6 +52,8 @@ docs/
 - `runtime/src/main.cpp`
 - `shared/core/project/`
   - 当前工程模型代码骨架正式归属
+- `shared/core/metadata/`
+  - 当前组件元数据入口正式归属
 
 ### src
 

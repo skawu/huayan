@@ -1905,7 +1905,7 @@ ApplicationWindow {
             projectId = "untitled-project"
         }
 
-        return {
+        var project = {
             schemaVersion: "1.0.0",
             projectId: projectId,
             name: currentProjectName,
@@ -1920,6 +1920,14 @@ ApplicationWindow {
                 designerTarget: targetComboBox.currentText,
                 designerThemeIndex: themeIndex
             }
+        }
+
+        return {
+            documentVersion: "1.0.0",
+            documentType: "huayan-project",
+            storageFormat: "json",
+            project: project,
+            metadata: {}
         }
     }
 
@@ -1966,7 +1974,8 @@ ApplicationWindow {
         }
 
         var document = projectDocumentControllerRef.loadProject(filePath)
-        if (!document.schemaVersion) {
+        var projectData = document && document.project ? document.project : document
+        if (!projectData.schemaVersion) {
             messageDialog.text = projectDocumentControllerRef.lastError.length > 0 ? projectDocumentControllerRef.lastError : "The selected file is not a Huayan project."
             messageDialog.open()
             statusMessage = "Open failed"
@@ -1975,20 +1984,20 @@ ApplicationWindow {
 
         resetProject()
         currentProjectFile = filePath
-        currentProjectName = document.name || "Untitled Project"
-        setProjectTags(document.tags || [])
+        currentProjectName = projectData.name || "Untitled Project"
+        setProjectTags(projectData.tags || [])
 
-        if (document.theme && document.theme.designerTarget) {
-            var idx = targetComboBox.find(document.theme.designerTarget)
+        if (projectData.theme && projectData.theme.designerTarget) {
+            var idx = targetComboBox.find(projectData.theme.designerTarget)
             if (idx >= 0) {
                 targetComboBox.currentIndex = idx
             }
         }
-        if (document.theme && document.theme.designerThemeIndex !== undefined) {
-            themeIndex = document.theme.designerThemeIndex
+        if (projectData.theme && projectData.theme.designerThemeIndex !== undefined) {
+            themeIndex = projectData.theme.designerThemeIndex
         }
 
-        pages = document.pages && document.pages.length > 0 ? document.pages : [
+        pages = projectData.pages && projectData.pages.length > 0 ? projectData.pages : [
             makeDefaultPage(0, "overview")
         ]
         for (var i = 0; i < pages.length; ++i) {
