@@ -501,4 +501,97 @@ void ComponentMetadataRegistry::registerBuiltins()
             {QStringLiteral("openJointBand"), QStringLiteral("page")}
         }
     ));
+
+    registerMetadata(makeComponentMetadata(
+        QStringLiteral("IndustrialVideoP0WallSection"),
+        QStringLiteral("视频联合监控主墙区"),
+        QStringLiteral("Video Wall"),
+        QStringLiteral("P0 Video"),
+        QStringLiteral("runtime/components/IndustrialVideoP0WallSection.qml"),
+        QVariantMap{
+            {QStringLiteral("tiles"), QVariantList{}}
+        },
+        QVariantMap{
+            {QStringLiteral("tiles"), QStringLiteral("array")}
+        },
+        QVariantMap{
+            {QStringLiteral("tiles"), QStringLiteral("tag")}
+        },
+        QVariantMap{
+            {QStringLiteral("openWallDetail"), QStringLiteral("page")}
+        }
+    ));
+
+    registerMetadata(makeComponentMetadata(
+        QStringLiteral("IndustrialVideoP0OperationsRail"),
+        QStringLiteral("视频联合监控运营侧栏"),
+        QStringLiteral("Status / Alarm Rails"),
+        QStringLiteral("P0 Video"),
+        QStringLiteral("runtime/components/IndustrialVideoP0OperationsRail.qml"),
+        QVariantMap{
+            {QStringLiteral("monitorItems"), QVariantList{}},
+            {QStringLiteral("eventItems"), QVariantList{}},
+            {QStringLiteral("alarmRows"), QVariantList{}}
+        },
+        QVariantMap{
+            {QStringLiteral("monitorItems"), QStringLiteral("array")},
+            {QStringLiteral("eventItems"), QStringLiteral("array")},
+            {QStringLiteral("alarmRows"), QStringLiteral("array")}
+        },
+        QVariantMap{
+            {QStringLiteral("monitorItems"), QStringLiteral("tag")},
+            {QStringLiteral("eventItems"), QStringLiteral("tag")},
+            {QStringLiteral("alarmRows"), QStringLiteral("tag")}
+        },
+        QVariantMap{
+            {QStringLiteral("openOperationsRail"), QStringLiteral("page")}
+        }
+    ));
+
+    registerMetadata(makeComponentMetadata(
+        QStringLiteral("IndustrialTrendPanel"),
+        QStringLiteral("工业趋势面板"),
+        QStringLiteral("Monitoring Blocks"),
+        QStringLiteral("P0 Overview"),
+        QStringLiteral("runtime/components/IndustrialTrendPanel.qml"),
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("Throughput Trend")},
+            {QStringLiteral("summaryValue"), QStringLiteral("820")},
+            {QStringLiteral("summaryLabel"), QStringLiteral("t/h")}
+        },
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("string")},
+            {QStringLiteral("summaryValue"), QStringLiteral("double")},
+            {QStringLiteral("summaryLabel"), QStringLiteral("string")}
+        },
+        QVariantMap{
+            {QStringLiteral("summaryValue"), QStringLiteral("number")},
+            {QStringLiteral("summaryLabel"), QStringLiteral("tag")}
+        },
+        QVariantMap{
+            {QStringLiteral("openTrendPanel"), QStringLiteral("page")}
+        }
+    ));
+
+    registerMetadata(makeComponentMetadata(
+        QStringLiteral("IndustrialSideStatusPanel"),
+        QStringLiteral("工业侧边状态面板"),
+        QStringLiteral("Status / Alarm Rails"),
+        QStringLiteral("P0 Video"),
+        QStringLiteral("runtime/components/IndustrialSideStatusPanel.qml"),
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("Monitor Status")},
+            {QStringLiteral("items"), QVariantList{}}
+        },
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("string")},
+            {QStringLiteral("items"), QStringLiteral("array")}
+        },
+        QVariantMap{
+            {QStringLiteral("items"), QStringLiteral("tag")}
+        },
+        QVariantMap{
+            {QStringLiteral("openSideStatus"), QStringLiteral("page")}
+        }
+    ));
 }

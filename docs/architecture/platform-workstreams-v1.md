@@ -139,3 +139,9 @@
 - 组件元数据主线已从 Library / 摘要读取推进到 Inspector 字段级最小编辑
 - Runtime 工程执行主线已从识别 `runtimeEntry` 推进到应用元数据默认属性
 - 下一步优先转向 `bindableProperties` 和更多活跃组件接线
+
+## 阶段四补充
+
+- 组件元数据主线已进入 Runtime 绑定准备链
+- Designer Inspector 已开始支持更丰富的字段类型
+- 下一步优先转向动作链准备和更深绑定执行链

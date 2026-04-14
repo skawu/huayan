@@ -85,3 +85,9 @@
 - Inspector 已开始接入字段级元数据，先覆盖 `title / label / statusText / subtitle / sectionTag / cardWidth / cardHeight / cardSpacing`
 - Runtime 已在 `runtimeEntry` 之上继续接入 `defaultProperties`，让元数据开始影响运行时实例默认配置
 - 第三批活跃组件已进入注册表，覆盖总览头部、KPI 带、总览主监控区和视频页头部/联合信息带
+
+## 阶段四补充
+
+- Runtime 已开始在 `registerBindings()` 中读取 `bindableProperties`
+- Inspector 已在基础字段之外新增 `number / double / array` 的最小支持
+- 第四批元数据已覆盖视频墙主区、运营侧栏、趋势面板和侧边状态面板

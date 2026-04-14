@@ -1798,7 +1798,7 @@ ApplicationWindow {
     function metadataEditableFields(metadata) {
         var editable = metadata && metadata.editableProperties ? metadata.editableProperties : ({})
         var defaults = metadata && metadata.defaultProperties ? metadata.defaultProperties : ({})
-        var supported = ["string", "bool", "int"]
+        var supported = ["string", "bool", "int", "number", "double", "array"]
         var preferredOrder = ["title", "label", "statusText", "subtitle", "sectionTag", "cardWidth", "cardHeight", "cardSpacing"]
         var result = []
         var keys = []
@@ -1866,6 +1866,18 @@ ApplicationWindow {
         if (fieldName === "cardSpacing") {
             return "卡片间距"
         }
+        if (fieldName === "items") {
+            return "条目列表"
+        }
+        if (fieldName === "rows") {
+            return "行数据"
+        }
+        if (fieldName === "summaryValue") {
+            return "摘要值"
+        }
+        if (fieldName === "summaryLabel") {
+            return "摘要标签"
+        }
         return fieldName
     }
 
@@ -1894,6 +1906,18 @@ ApplicationWindow {
             nextValue = Boolean(rawValue)
         } else if (fieldType === "int") {
             nextValue = parseWholeNumber(String(rawValue), fallbackValue !== undefined ? fallbackValue : 0)
+        } else if (fieldType === "number" || fieldType === "double") {
+            var parsedFloat = parseFloat(String(rawValue))
+            nextValue = isNaN(parsedFloat) ? (fallbackValue !== undefined ? fallbackValue : 0) : parsedFloat
+        } else if (fieldType === "array") {
+            try {
+                nextValue = JSON.parse(String(rawValue))
+                if (!Array.isArray(nextValue)) {
+                    nextValue = fallbackValue !== undefined ? fallbackValue : []
+                }
+            } catch (error) {
+                nextValue = fallbackValue !== undefined ? fallbackValue : []
+            }
         } else {
             nextValue = String(rawValue)
         }
@@ -3999,7 +4023,7 @@ ApplicationWindow {
 
                                     TextField {
                                         Layout.fillWidth: true
-                                        visible: modelData.fieldType !== "bool"
+                                        visible: modelData.fieldType !== "bool" && modelData.fieldType !== "array"
                                         enabled: selectedItem !== null
                                         text: String(selectedMetadataPropertyValue(modelData.name, modelData.defaultValue !== undefined ? modelData.defaultValue : ""))
                                         color: ink
@@ -4012,6 +4036,24 @@ ApplicationWindow {
                                             border.color: border
                                         }
                                         onEditingFinished: updateSelectedMetadataProperty(modelData.name, modelData.fieldType, text, modelData.defaultValue)
+                                    }
+
+                                    TextArea {
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 72
+                                        visible: modelData.fieldType === "array"
+                                        enabled: selectedItem !== null
+                                        text: JSON.stringify(selectedMetadataPropertyValue(modelData.name, modelData.defaultValue !== undefined ? modelData.defaultValue : []))
+                                        color: ink
+                                        wrapMode: TextEdit.Wrap
+                                        selectByMouse: true
+                                        background: Rectangle {
+                                            radius: 10
+                                            color: panel
+                                            border.width: 1
+                                            border.color: border
+                                        }
+                                        onActiveFocusChanged: if (!activeFocus) { updateSelectedMetadataProperty(modelData.name, modelData.fieldType, text, modelData.defaultValue) }
                                     }
 
                                     CheckBox {

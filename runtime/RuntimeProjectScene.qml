@@ -28,7 +28,8 @@ Item {
     readonly property var widgetCatalogRef: (typeof widgetFactory !== "undefined" && widgetFactory)
                                             ? sceneRoot.widgetFactory
                                             : ({
-                                                 widgetMeta: function() { return null }
+                                                 widgetMeta: function() { return null },
+                                                 componentMetadata: function() { return ({}) }
                                              })
     property color pageColor: {
         if (currentPage && currentPage.background && currentPage.background.color) {
@@ -248,6 +249,19 @@ Item {
         return null
     }
 
+    function metadataBindingSpec(componentMeta, propertyName) {
+        const bindableMap = componentMeta && componentMeta.bindableProperties ? componentMeta.bindableProperties : null
+        if (!bindableMap || !bindableMap[propertyName]) {
+            return null
+        }
+
+        const metadataValueType = String(bindableMap[propertyName])
+        return {
+            kind: "tag",
+            valueType: metadataValueType === "tag" ? undefined : metadataValueType
+        }
+    }
+
     function convertBindingValue(rawValue, valueType) {
         if (valueType === "bool") {
             return Boolean(rawValue)
@@ -281,7 +295,7 @@ Item {
         }
     }
 
-    function registerBindings(target, itemData) {
+    function registerBindings(target, itemData, componentMeta) {
         if (!target || !itemData || !itemData.bindings) {
             return
         }
@@ -291,7 +305,22 @@ Item {
                 continue
             }
 
-            const bindingSpec = normalizeBinding(itemData.bindings[propertyName])
+            const metadataSpec = metadataBindingSpec(componentMeta, propertyName)
+            if (componentMeta && componentMeta.bindableProperties && !metadataSpec) {
+                continue
+            }
+
+            const rawBindingSpec = normalizeBinding(itemData.bindings[propertyName])
+            if (!rawBindingSpec) {
+                continue
+            }
+
+            const bindingSpec = ({
+                kind: rawBindingSpec.kind,
+                tag: rawBindingSpec.tag,
+                fallback: rawBindingSpec.fallback,
+                valueType: rawBindingSpec.valueType !== undefined ? rawBindingSpec.valueType : (metadataSpec ? metadataSpec.valueType : undefined)
+            })
             if (!bindingSpec || bindingSpec.kind !== "tag" || !bindingSpec.tag) {
                 continue
             }
@@ -352,7 +381,7 @@ Item {
         widget.width = itemData.width || meta.defaultWidth || widget.width
         widget.height = itemData.height || meta.defaultHeight || widget.height
         applyPropertyMap(widget, resolvedProperties)
-        registerBindings(widget, itemData)
+        registerBindings(widget, itemData, componentMeta)
         registerActions(widget, itemData)
         syncTagValue(widget)
         if (itemData.id) {

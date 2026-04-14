@@ -60,6 +60,8 @@ This repository keeps only documentation that matches the current Designer/Runti
   - `docs/architecture/component-metadata-integration-phase-2.md`
 - Component metadata integration phase 3:
   - `docs/architecture/component-metadata-integration-phase-3.md`
+- Component metadata integration phase 4:
+  - `docs/architecture/component-metadata-integration-phase-4.md`
 - Validation evidence policy:
   - `docs/architecture/validation-evidence-policy.md`
 - QML root ownership decision:
