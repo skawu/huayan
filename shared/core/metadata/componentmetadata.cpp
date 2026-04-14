@@ -189,21 +189,30 @@ void ComponentMetadataRegistry::registerBuiltins()
         QStringLiteral("runtime/components/IndustrialVideoTile.qml"),
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("Feed 01")},
+            {QStringLiteral("state"), QStringLiteral("online")},
             {QStringLiteral("statusText"), QStringLiteral("Online")},
             {QStringLiteral("footerText"), QStringLiteral("Field watch active")}
         },
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("string")},
+            {QStringLiteral("state"), QStringLiteral("choice:online|alarm|offline")},
             {QStringLiteral("statusText"), QStringLiteral("string")},
             {QStringLiteral("footerText"), QStringLiteral("string")}
         },
         QVariantMap{
+            {QStringLiteral("state"), QStringLiteral("tag")},
             {QStringLiteral("statusText"), QStringLiteral("tag")},
             {QStringLiteral("latency"), QStringLiteral("tag")}
         },
         QVariantMap{
-            {QStringLiteral("openCamera"), QStringLiteral("page")},
-            {QStringLiteral("toggleFullscreen"), QStringLiteral("command")}
+            {QStringLiteral("openCamera"), QVariantMap{
+                {QStringLiteral("type"), QStringLiteral("switchPage")},
+                {QStringLiteral("pageId"), QStringLiteral("video-p0-page")}
+            }},
+            {QStringLiteral("toggleFullscreen"), QVariantMap{
+                {QStringLiteral("type"), QStringLiteral("setProperty")},
+                {QStringLiteral("property"), QStringLiteral("visible")}
+            }}
         }
     ));
 
@@ -240,19 +249,23 @@ void ComponentMetadataRegistry::registerBuiltins()
         QStringLiteral("runtime/components/IndustrialAlarmTable.qml"),
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("Alarm Verification")},
-            {QStringLiteral("rowCount"), 6}
+            {QStringLiteral("rows"), QVariantList{}}
         },
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("string")},
-            {QStringLiteral("rowCount"), QStringLiteral("int")}
+            {QStringLiteral("rows"), QStringLiteral("array")}
         },
         QVariantMap{
-            {QStringLiteral("activeAlarms"), QStringLiteral("tag")},
-            {QStringLiteral("latestEvent"), QStringLiteral("tag")}
+            {QStringLiteral("rows"), QStringLiteral("tag")}
         },
         QVariantMap{
-            {QStringLiteral("ackSelected"), QStringLiteral("command")},
-            {QStringLiteral("openAlarmPanel"), QStringLiteral("page")}
+            {QStringLiteral("ackSelected"), QVariantMap{
+                {QStringLiteral("type"), QStringLiteral("writeTag")}
+            }},
+            {QStringLiteral("openAlarmPanel"), QVariantMap{
+                {QStringLiteral("type"), QStringLiteral("switchPage")},
+                {QStringLiteral("pageId"), QStringLiteral("overview-p0-page")}
+            }}
         }
     ));
 
@@ -287,18 +300,21 @@ void ComponentMetadataRegistry::registerBuiltins()
         QStringLiteral("runtime/components/IndustrialStatusCard.qml"),
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("Area Health")},
-            {QStringLiteral("statusText"), QStringLiteral("Healthy")}
+            {QStringLiteral("value"), QStringLiteral("Healthy")}
         },
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("string")},
-            {QStringLiteral("statusText"), QStringLiteral("string")}
+            {QStringLiteral("value"), QStringLiteral("string")}
         },
         QVariantMap{
-            {QStringLiteral("statusText"), QStringLiteral("tag")},
+            {QStringLiteral("value"), QStringLiteral("tag")},
             {QStringLiteral("healthScore"), QStringLiteral("tag")}
         },
         QVariantMap{
-            {QStringLiteral("openDetail"), QStringLiteral("page")}
+            {QStringLiteral("openDetail"), QVariantMap{
+                {QStringLiteral("type"), QStringLiteral("switchPage")},
+                {QStringLiteral("pageId"), QStringLiteral("overview-p0-page")}
+            }}
         }
     ));
 
@@ -310,17 +326,22 @@ void ComponentMetadataRegistry::registerBuiltins()
         QStringLiteral("runtime/components/IndustrialSummaryStrip.qml"),
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("Operations Summary")},
-            {QStringLiteral("items"), QVariantList{}}
+            {QStringLiteral("items"), QVariantList{}},
+            {QStringLiteral("blockSpacing"), 16.0}
         },
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("string")},
-            {QStringLiteral("items"), QStringLiteral("array")}
+            {QStringLiteral("items"), QStringLiteral("array")},
+            {QStringLiteral("blockSpacing"), QStringLiteral("double")}
         },
         QVariantMap{
             {QStringLiteral("items"), QStringLiteral("tag")}
         },
         QVariantMap{
-            {QStringLiteral("openSummary"), QStringLiteral("page")}
+            {QStringLiteral("openSummary"), QVariantMap{
+                {QStringLiteral("type"), QStringLiteral("switchPage")},
+                {QStringLiteral("pageId"), QStringLiteral("overview-p0-page")}
+            }}
         }
     ));
 
@@ -331,17 +352,24 @@ void ComponentMetadataRegistry::registerBuiltins()
         QStringLiteral("P0 Overview"),
         QStringLiteral("runtime/components/IndustrialOverviewSummaryRail.qml"),
         QVariantMap{
-            {QStringLiteral("title"), QStringLiteral("State / Alarm Rail")}
+            {QStringLiteral("title"), QStringLiteral("State / Alarm Rail")},
+            {QStringLiteral("sideStatusItems"), QVariantList{}},
+            {QStringLiteral("alarmRows"), QVariantList{}}
         },
         QVariantMap{
-            {QStringLiteral("title"), QStringLiteral("string")}
+            {QStringLiteral("title"), QStringLiteral("string")},
+            {QStringLiteral("sideStatusItems"), QStringLiteral("array")},
+            {QStringLiteral("alarmRows"), QStringLiteral("array")}
         },
         QVariantMap{
-            {QStringLiteral("alarmCount"), QStringLiteral("tag")},
-            {QStringLiteral("eventState"), QStringLiteral("tag")}
+            {QStringLiteral("sideStatusItems"), QStringLiteral("tag")},
+            {QStringLiteral("alarmRows"), QStringLiteral("tag")}
         },
         QVariantMap{
-            {QStringLiteral("openAlarmPanel"), QStringLiteral("page")}
+            {QStringLiteral("openAlarmPanel"), QVariantMap{
+                {QStringLiteral("type"), QStringLiteral("switchPage")},
+                {QStringLiteral("pageId"), QStringLiteral("overview-p0-page")}
+            }}
         }
     ));
 
@@ -352,17 +380,19 @@ void ComponentMetadataRegistry::registerBuiltins()
         QStringLiteral("P0 Overview"),
         QStringLiteral("runtime/components/IndustrialOverviewBottomSummary.qml"),
         QVariantMap{
-            {QStringLiteral("title"), QStringLiteral("Operations Summary")}
+            {QStringLiteral("summaryItems"), QVariantList{}}
         },
         QVariantMap{
-            {QStringLiteral("title"), QStringLiteral("string")}
+            {QStringLiteral("summaryItems"), QStringLiteral("array")}
         },
         QVariantMap{
-            {QStringLiteral("dispatchState"), QStringLiteral("tag")},
-            {QStringLiteral("alarmFocus"), QStringLiteral("tag")}
+            {QStringLiteral("summaryItems"), QStringLiteral("tag")}
         },
         QVariantMap{
-            {QStringLiteral("openDispatch"), QStringLiteral("page")}
+            {QStringLiteral("openDispatch"), QVariantMap{
+                {QStringLiteral("type"), QStringLiteral("switchPage")},
+                {QStringLiteral("pageId"), QStringLiteral("overview-p0-page")}
+            }}
         }
     ));
 

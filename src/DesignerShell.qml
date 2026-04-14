@@ -1804,7 +1804,7 @@ ApplicationWindow {
         var keys = []
 
         for (var editableKey in editable) {
-            if (supported.indexOf(String(editable[editableKey])) >= 0) {
+            if (supported.indexOf(String(editable[editableKey])) >= 0 || String(editable[editableKey]).indexOf("choice:") === 0) {
                 keys.push(editableKey)
             }
         }
@@ -1881,6 +1881,13 @@ ApplicationWindow {
         return fieldName
     }
 
+    function metadataFieldChoices(fieldType) {
+        if (!fieldType || String(fieldType).indexOf("choice:") !== 0) {
+            return []
+        }
+        return String(fieldType).slice(7).split("|")
+    }
+
     function selectedMetadataPropertyValue(fieldName, defaultValue) {
         if (!selectedItem) {
             return defaultValue
@@ -1918,6 +1925,8 @@ ApplicationWindow {
             } catch (error) {
                 nextValue = fallbackValue !== undefined ? fallbackValue : []
             }
+        } else if (fieldType && String(fieldType).indexOf("choice:") === 0) {
+            nextValue = String(rawValue)
         } else {
             nextValue = String(rawValue)
         }
@@ -4021,9 +4030,18 @@ ApplicationWindow {
                                         font.family: bodyFont
                                     }
 
+                                    StyledComboBox {
+                                        Layout.fillWidth: true
+                                        visible: String(modelData.fieldType).indexOf("choice:") === 0
+                                        enabled: selectedItem !== null
+                                        model: metadataFieldChoices(modelData.fieldType)
+                                        currentIndex: Math.max(0, metadataFieldChoices(modelData.fieldType).indexOf(String(selectedMetadataPropertyValue(modelData.name, modelData.defaultValue !== undefined ? modelData.defaultValue : ""))))
+                                        onActivated: updateSelectedMetadataProperty(modelData.name, modelData.fieldType, currentText, modelData.defaultValue)
+                                    }
+
                                     TextField {
                                         Layout.fillWidth: true
-                                        visible: modelData.fieldType !== "bool" && modelData.fieldType !== "array"
+                                        visible: modelData.fieldType !== "bool" && modelData.fieldType !== "array" && String(modelData.fieldType).indexOf("choice:") !== 0
                                         enabled: selectedItem !== null
                                         text: String(selectedMetadataPropertyValue(modelData.name, modelData.defaultValue !== undefined ? modelData.defaultValue : ""))
                                         color: ink

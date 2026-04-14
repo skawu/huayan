@@ -382,7 +382,7 @@ Item {
         widget.height = itemData.height || meta.defaultHeight || widget.height
         applyPropertyMap(widget, resolvedProperties)
         registerBindings(widget, itemData, componentMeta)
-        registerActions(widget, itemData)
+        registerActions(widget, itemData, componentMeta)
         syncTagValue(widget)
         if (itemData.id) {
             widgetById[itemData.id] = widget
@@ -404,6 +404,30 @@ Item {
         }
 
         return []
+    }
+
+    function metadataActionSpec(componentMeta, signalName) {
+        const actionMap = componentMeta && componentMeta.actions ? componentMeta.actions : null
+        if (!actionMap || !actionMap[signalName]) {
+            return null
+        }
+
+        const metadataAction = actionMap[signalName]
+        if (typeof metadataAction === "string") {
+            if (metadataAction === "page") {
+                return { type: "switchPage" }
+            }
+            if (metadataAction === "command") {
+                return { type: "setProperty" }
+            }
+            return { type: metadataAction }
+        }
+
+        if (typeof metadataAction === "object") {
+            return metadataAction
+        }
+
+        return null
     }
 
     function executeAction(actionSpec, signalValue, sourceWidget) {
@@ -442,7 +466,7 @@ Item {
         }
     }
 
-    function registerActions(target, itemData) {
+    function registerActions(target, itemData, componentMeta) {
         if (!target || !itemData || !itemData.actions) {
             return
         }
@@ -458,9 +482,28 @@ Item {
                 continue
             }
 
+            const preparedActions = []
+            for (let actionIndex = 0; actionIndex < actionList.length; ++actionIndex) {
+                const actionSpec = actionList[actionIndex]
+                if (!actionSpec || typeof actionSpec !== "object") {
+                    continue
+                }
+
+                const metadataSpec = metadataActionSpec(componentMeta, signalName)
+                if (metadataSpec) {
+                    preparedActions.push(Object.assign({}, metadataSpec, actionSpec))
+                } else {
+                    preparedActions.push(actionSpec)
+                }
+            }
+
+            if (preparedActions.length === 0) {
+                continue
+            }
+
             signalRef.connect(function(signalValue) {
-                for (let i = 0; i < actionList.length; ++i) {
-                    executeAction(actionList[i], signalValue, target)
+                for (let i = 0; i < preparedActions.length; ++i) {
+                    executeAction(preparedActions[i], signalValue, target)
                 }
             })
         }

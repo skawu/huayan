@@ -91,3 +91,9 @@
 - Runtime 已开始在 `registerBindings()` 中读取 `bindableProperties`
 - Inspector 已在基础字段之外新增 `number / double / array` 的最小支持
 - 第四批元数据已覆盖视频墙主区、运营侧栏、趋势面板和侧边状态面板
+
+## 阶段五补充
+
+- Runtime 已开始在 `registerActions()` 中读取元数据里的 `actions`
+- Inspector 已开始支持 `choice` 类型，用于最小枚举/选项编辑
+- 第五批元数据已补强视频块、总览侧栏、摘要带和告警表主路径组件
