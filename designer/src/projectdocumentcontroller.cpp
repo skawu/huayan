@@ -1,4 +1,5 @@
 #include "projectdocumentcontroller.h"
+#include "core/metadata/componentmetadata.h"
 #include "core/project/projectdocument.h"
 #include "core/project/projectfilereader.h"
 #include "core/project/projectmodel.h"
@@ -43,6 +44,11 @@ QVariantMap ProjectDocumentController::loadProject(const QString &filePath) {
 
     setLastError(errorMessage);
     return {};
+}
+
+QVariantList ProjectDocumentController::componentMetadataCatalog() const
+{
+    return ComponentMetadataRegistry::builtins().allMetadata();
 }
 
 QString ProjectDocumentController::lastError() const {

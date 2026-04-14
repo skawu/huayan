@@ -89,8 +89,10 @@ ApplicationWindow {
                                                         : ({
                                                              lastError: "ProjectDocumentController context property is not available in standalone QML validation mode.",
                                                              saveProject: function() { return false },
-                                                             loadProject: function() { return ({}) }
+                                                             loadProject: function() { return ({}) },
+                                                             componentMetadataCatalog: function() { return [] }
                                                          })
+    readonly property var componentMetadataCatalog: projectDocumentControllerRef.componentMetadataCatalog()
     property var projectTags: []
     property int selectedProjectTagIndex: -1
     property var pages: [
@@ -642,6 +644,45 @@ ApplicationWindow {
                 || categoryName === "Video Operations"
     }
 
+    function isMetadataDrivenKind(kind) {
+        return kind === "IndustrialConveyorSegment"
+                || kind === "IndustrialEquipmentBlock"
+                || kind === "IndustrialSiloUnit"
+                || kind === "IndustrialVideoTile"
+                || kind === "IndustrialMetricCard"
+                || kind === "IndustrialAlarmTable"
+    }
+
+    function metadataFill(categoryName) {
+        if (categoryName === "Main Conveyor") return "#4ed4bf"
+        if (categoryName === "Crusher Unit") return "#ff9966"
+        if (categoryName === "Storage Bin") return "#5dc6ff"
+        if (categoryName === "Video Wall") return "#5d9fff"
+        if (categoryName === "KPI / Summary") return "#2ec5ff"
+        if (categoryName === "Alarm / Event") return "#ffb347"
+        return "#4eb2ff"
+    }
+
+    function metadataDetail(entry) {
+        return entry.designerGroup + " | " + entry.runtimeEntry
+    }
+
+    function metadataLibraryEntries() {
+        var entries = []
+        for (var i = 0; i < componentMetadataCatalog.length; ++i) {
+            var entry = componentMetadataCatalog[i]
+            entries.push({
+                category: entry.category || "Metadata",
+                kind: entry.type,
+                label: entry.title,
+                fill: metadataFill(entry.category || ""),
+                detail: metadataDetail(entry),
+                sourceType: "designer-metadata"
+            })
+        }
+        return entries
+    }
+
     function makeDefaultPage(index, templateKey) {
         var meta = templateMeta(templateKey || "overview")
         return {
@@ -664,7 +705,17 @@ ApplicationWindow {
 
     function rebuildLibraryModel() {
         libraryModel.clear()
-        var orderedCatalog = libraryCatalog.slice()
+        var orderedCatalog = []
+        var metadataEntries = metadataLibraryEntries()
+        for (var metadataIndex = 0; metadataIndex < metadataEntries.length; ++metadataIndex) {
+            orderedCatalog.push(metadataEntries[metadataIndex])
+        }
+        for (var catalogIndex = 0; catalogIndex < libraryCatalog.length; ++catalogIndex) {
+            var catalogEntry = libraryCatalog[catalogIndex]
+            if (!isMetadataDrivenKind(catalogEntry.kind)) {
+                orderedCatalog.push(catalogEntry)
+            }
+        }
         if (currentPageTemplateKey === "overview-p0") {
             orderedCatalog.sort(function(leftEntry, rightEntry) {
                 var leftPriority = leftEntry.category === "P0 Overview Presets" ? -1 : (isOverviewP0LibraryCategory(leftEntry.category) ? 0 : 1)

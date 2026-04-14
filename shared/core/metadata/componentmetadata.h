@@ -5,6 +5,7 @@
 #include <QJsonObject>
 #include <QString>
 #include <QStringList>
+#include <QVariantList>
 #include <QVariantMap>
 
 class ComponentMetadata
@@ -30,12 +31,18 @@ public:
 class ComponentMetadataRegistry
 {
 public:
+    static const ComponentMetadataRegistry &builtins();
+
     void registerMetadata(const ComponentMetadata &metadata);
     bool contains(const QString &type) const;
     ComponentMetadata metadataFor(const QString &type) const;
     QStringList types() const;
+    QVariantList allMetadata() const;
 
 private:
+    ComponentMetadataRegistry();
+    void registerBuiltins();
+
     QHash<QString, ComponentMetadata> m_metadata;
 };
 

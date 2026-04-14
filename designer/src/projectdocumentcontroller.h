@@ -12,6 +12,7 @@ public:
 
     Q_INVOKABLE bool saveProject(const QString &filePath, const QVariantMap &document);
     Q_INVOKABLE QVariantMap loadProject(const QString &filePath);
+    Q_INVOKABLE QVariantList componentMetadataCatalog() const;
 
     QString lastError() const;
 

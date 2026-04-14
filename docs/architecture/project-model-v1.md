@@ -93,11 +93,13 @@ Action 是组件交互后触发的动作描述。
 
 - 保存链从直接操作变体结构，逐步切到 `ProjectDocument`
 - 属性面板和组件插入逐步写入结构化实例对象
+- 组件选择和分类开始与组件元数据对齐
 
 ### Runtime
 
 - 读取链从 `ProjectModel` 逐步切到 `ProjectDocument`
 - 绑定和动作从散落 map 逐步切到结构化模型
+- 后续通过 `runtimeEntry` 把组件元数据接入渲染入口
 
 ## 9. 当前边界
 

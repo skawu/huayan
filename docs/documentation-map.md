@@ -54,6 +54,8 @@ This repository keeps only documentation that matches the current Designer/Runti
   - `docs/architecture/project-model-v1.md`
 - Project model integration phase 1:
   - `docs/architecture/project-model-integration-phase-1.md`
+- Component metadata integration phase 1:
+  - `docs/architecture/component-metadata-integration-phase-1.md`
 - Validation evidence policy:
   - `docs/architecture/validation-evidence-policy.md`
 - QML root ownership decision:

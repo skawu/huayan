@@ -62,6 +62,7 @@
   - 视频页核心组件
 - 初期允许元数据与 QML 文件并存，不做大爆炸改造
 - 已建立 `ComponentMetadata / ComponentMetadataRegistry` 代码入口
+- 第一批活跃组件已经进入真实元数据注册
 
 ## 与工程模型的关系
 
