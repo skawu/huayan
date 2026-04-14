@@ -107,3 +107,10 @@ Action 是组件交互后触发的动作描述。
 
 这一版仍是骨架，不追求完整实现。  
 重点是让工程模型进入代码主线，并为后续接线留下稳定的类型入口。
+
+## �׶�������
+
+- Designer ���������ʼ�ѵ�ǰҳʵ��ͬ��д�� `ProjectDocument`
+- Inspector ��֧�ֵ�һС���ֶο�ʼͨ����ǰҳʵ����д `ProjectDocument`
+- Runtime ҳ����Ⱦ��ڿ�ʼ�������� `ProjectDocument.project.pages[*].items`
+- ��Ŀ�Ѵӡ�ģ�͹Ǽܡ����롰��һ����̬�ջ���

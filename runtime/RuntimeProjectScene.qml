@@ -8,11 +8,12 @@ Item {
     id: sceneRoot
 
     property var projectDocument: ({})
+    readonly property var activeProjectModel: projectDocument && projectDocument.project ? projectDocument.project : projectDocument
     property bool validationMode: false
     property var currentPage: null
     property string currentPageTitle: currentPage && currentPage.title ? currentPage.title : ""
     property int widgetCount: currentPage && currentPage.items ? currentPage.items.length : 0
-    readonly property bool hasProjectPages: !!(projectDocument && projectDocument.pages && projectDocument.pages.length > 0)
+    readonly property bool hasProjectPages: !!(activeProjectModel && activeProjectModel.pages && activeProjectModel.pages.length > 0)
     readonly property bool hasCurrentPage: !!currentPage
     readonly property bool showingValidationLayout: validationMode && currentPage && (!currentPage.items || currentPage.items.length === 0)
     property real userZoom: 1.0
@@ -75,27 +76,27 @@ Item {
         designWidth = 1280
         designHeight = 720
 
-        if (!projectDocument || !projectDocument.pages || projectDocument.pages.length === 0) {
+        if (!activeProjectModel || !activeProjectModel.pages || activeProjectModel.pages.length === 0) {
             clearScene()
             return
         }
 
-        const requestedPageId = selectedPageId || projectDocument.entryPageId || ""
+        const requestedPageId = selectedPageId || activeProjectModel.entryPageId || ""
         currentPage = findPageById(requestedPageId)
         if (!currentPage) {
-            currentPage = projectDocument.pages[0]
+            currentPage = activeProjectModel.pages[0]
         }
 
         if (currentPage && currentPage.width > 0) {
             designWidth = currentPage.width
-        } else if (projectDocument && projectDocument.designResolution && projectDocument.designResolution.width > 0) {
-            designWidth = projectDocument.designResolution.width
+        } else if (activeProjectModel && activeProjectModel.designResolution && activeProjectModel.designResolution.width > 0) {
+            designWidth = activeProjectModel.designResolution.width
         }
 
         if (currentPage && currentPage.height > 0) {
             designHeight = currentPage.height
-        } else if (projectDocument && projectDocument.designResolution && projectDocument.designResolution.height > 0) {
-            designHeight = projectDocument.designResolution.height
+        } else if (activeProjectModel && activeProjectModel.designResolution && activeProjectModel.designResolution.height > 0) {
+            designHeight = activeProjectModel.designResolution.height
         }
 
         resetView()
@@ -103,12 +104,12 @@ Item {
     }
 
     function findPageById(pageId) {
-        if (!projectDocument || !projectDocument.pages || !pageId) {
+        if (!activeProjectModel || !activeProjectModel.pages || !pageId) {
             return null
         }
 
-        for (let i = 0; i < projectDocument.pages.length; ++i) {
-            const page = projectDocument.pages[i]
+        for (let i = 0; i < activeProjectModel.pages.length; ++i) {
+            const page = activeProjectModel.pages[i]
             if (page.id === pageId) {
                 return page
             }

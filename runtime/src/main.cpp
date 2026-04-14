@@ -69,7 +69,7 @@ int main(int argc, char *argv[])
         if (ProjectFileReader::readProjectDocument(projectPath, &document, &errorMessage)) {
             projectLoaded = true;
             project = document.project;
-            projectDocument = project.toVariantMap();
+            projectDocument = document.toVariantMap();
             qInfo() << "Loaded runtime project document from" << projectPath
                     << "with" << project.pages.size() << "page(s)";
         } else if (ProjectFileReader::readProject(projectPath, &project, &errorMessage)) {

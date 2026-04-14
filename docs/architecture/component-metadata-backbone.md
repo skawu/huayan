@@ -97,3 +97,10 @@
 - Runtime 已开始在 `registerActions()` 中读取元数据里的 `actions`
 - Inspector 已开始支持 `choice` 类型，用于最小枚举/选项编辑
 - 第五批元数据已补强视频块、总览侧栏、摘要带和告警表主路径组件
+
+## 阶段六补充
+
+- 元数据已不再只停留在 Library / Inspector / Runtime 的单点能力
+- Designer 插入与字段编辑开始通过工程实例同步回 `ProjectDocument`
+- Runtime 也开始优先消费 `ProjectDocument + runtimeEntry` 的实例链路
+- 下一步重点是把绑定、动作和更多字段继续接到完整组态闭环

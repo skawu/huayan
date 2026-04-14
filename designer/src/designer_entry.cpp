@@ -39,6 +39,31 @@ int main(int argc, char *argv[]) {
         QStringLiteral("JSON tag definition file for the static backend."),
         QStringLiteral("file")
     ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("automation-save"),
+        QStringLiteral("Automation-only: save a project document to the given file path and exit."),
+        QStringLiteral("file")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("automation-template"),
+        QStringLiteral("Automation-only: apply the given template key before saving."),
+        QStringLiteral("template")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("automation-component"),
+        QStringLiteral("Automation-only: insert the given component kind before saving."),
+        QStringLiteral("component")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("automation-field"),
+        QStringLiteral("Automation-only: update the given metadata-backed field before saving."),
+        QStringLiteral("field")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("automation-value"),
+        QStringLiteral("Automation-only: value used together with --automation-field."),
+        QStringLiteral("value")
+    ));
     parser.process(app);
 
     QString tagServiceError;
@@ -60,10 +85,19 @@ int main(int argc, char *argv[]) {
     WidgetFactory widgetFactory(&app);
     ProjectDocumentController projectDocumentController(&app);
     QQmlApplicationEngine engine;
+    QVariantMap designerAutomation;
+    if (parser.isSet(QStringLiteral("automation-save"))) {
+        designerAutomation.insert(QStringLiteral("savePath"), parser.value(QStringLiteral("automation-save")));
+        designerAutomation.insert(QStringLiteral("templateKey"), parser.value(QStringLiteral("automation-template")));
+        designerAutomation.insert(QStringLiteral("componentKind"), parser.value(QStringLiteral("automation-component")));
+        designerAutomation.insert(QStringLiteral("fieldName"), parser.value(QStringLiteral("automation-field")));
+        designerAutomation.insert(QStringLiteral("fieldValue"), parser.value(QStringLiteral("automation-value")));
+    }
 
     engine.rootContext()->setContextProperty("tagManager", tagService.get());
     engine.rootContext()->setContextProperty("widgetFactory", &widgetFactory);
     engine.rootContext()->setContextProperty("projectDocumentController", &projectDocumentController);
+    engine.rootContext()->setContextProperty("designerAutomation", designerAutomation);
     engine.addImportPath(QStringLiteral("qrc:/"));
     engine.addImportPath(QStringLiteral(":/"));
 

@@ -107,3 +107,5 @@ The following document categories were retired because they described deleted mo
 - 面向旧单体架构的产品手册
 - 已删除 `HY*` 类的 API 参考
 - 仍引用旧入口和旧脚本的开发指南
+- Configuration loop phase 1:
+  - `docs/architecture/configuration-loop-phase-1.md`

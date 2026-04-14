@@ -96,8 +96,10 @@ ApplicationWindow {
     readonly property var componentMetadataCatalog: projectDocumentControllerRef.componentMetadataCatalog()
     readonly property var selectedComponentMetadata: selectedItem ? projectDocumentControllerRef.componentMetadataFor(selectedItem.nodeKind) : ({})
     readonly property var selectedEditableMetadataFields: metadataEditableFields(selectedComponentMetadata)
+    readonly property var designerAutomationRef: (typeof designerAutomation !== "undefined" && designerAutomation) ? designerAutomation : ({})
     property var projectTags: []
     property int selectedProjectTagIndex: -1
+    property var currentProjectDocument: ({})
     property var pages: [
         {
             "id": "page-1",
@@ -263,9 +265,13 @@ ApplicationWindow {
         rebuildLibraryModel()
         rebuildAssetModel()
         syncPageModel()
+        syncProjectDocumentFromPages(pages)
         ensureLibrarySelection()
         Qt.callLater(fitCanvasToViewport)
+        Qt.callLater(runAutomationScenarioIfRequested)
     }
+
+    onPagesChanged: syncProjectDocumentFromPages(pages)
 
     FileDialog {
         id: openProjectDialog
@@ -1947,6 +1953,48 @@ ApplicationWindow {
         return text.indexOf("file:///") === 0 ? decodeURIComponent(text.substring(8)) : text
     }
 
+    function projectDocumentFromPages(pageList) {
+        var normalizedPages = cloneData(pageList || [])
+        var projectId = slugify(currentProjectName)
+        if (projectId.length === 0) {
+            projectId = "untitled-project"
+        }
+
+        return {
+            documentVersion: "1.0.0",
+            documentType: "huayan-project",
+            storageFormat: "json",
+            project: {
+                schemaVersion: "1.0.0",
+                projectId: projectId,
+                name: currentProjectName,
+                entryPageId: normalizedPages.length > 0 ? normalizedPages[Math.min(currentPageIndex, normalizedPages.length - 1)].id : "page-1",
+                designResolution: {
+                    width: 1920,
+                    height: 1080
+                },
+                tags: normalizedProjectTags(projectTags),
+                pages: normalizedPages,
+                theme: {
+                    designerTarget: targetComboBox.currentText,
+                    designerThemeIndex: themeIndex
+                }
+            },
+            metadata: currentProjectDocument && currentProjectDocument.metadata ? cloneData(currentProjectDocument.metadata) : ({})
+        }
+    }
+
+    function syncProjectDocumentFromPages(pageList) {
+        currentProjectDocument = projectDocumentFromPages(pageList)
+    }
+
+    function currentProjectPages() {
+        if (currentProjectDocument && currentProjectDocument.project && currentProjectDocument.project.pages) {
+            return currentProjectDocument.project.pages
+        }
+        return []
+    }
+
     function collectComponents() {
         var components = []
         for (var i = 0; i < canvasItemsLayer.children.length; ++i) {
@@ -1969,6 +2017,8 @@ ApplicationWindow {
             widgetData.properties = nextProperties
             widgetData.bindings = widgetData.bindings || {}
             widgetData.actions = widgetData.actions || {}
+            widgetData.bindingModels = widgetData.bindingModels || []
+            widgetData.actionModels = widgetData.actionModels || []
             components.push(widgetData)
         }
         return components
@@ -1985,6 +2035,7 @@ ApplicationWindow {
         currentPage.items = snapshot
         nextPages[currentPageIndex] = currentPage
         pages = nextPages
+        syncProjectDocumentFromPages(nextPages)
     }
 
     function loadComponents(components) {
@@ -2097,35 +2148,8 @@ ApplicationWindow {
 
     function buildProjectDocument() {
         saveCurrentPageState()
-        var projectId = slugify(currentProjectName)
-        if (projectId.length === 0) {
-            projectId = "untitled-project"
-        }
-
-        var project = {
-            schemaVersion: "1.0.0",
-            projectId: projectId,
-            name: currentProjectName,
-            entryPageId: pages.length > 0 ? pages[Math.min(currentPageIndex, pages.length - 1)].id : "page-1",
-            designResolution: {
-                width: 1920,
-                height: 1080
-            },
-            tags: normalizedProjectTags(projectTags),
-            pages: pages,
-            theme: {
-                designerTarget: targetComboBox.currentText,
-                designerThemeIndex: themeIndex
-            }
-        }
-
-        return {
-            documentVersion: "1.0.0",
-            documentType: "huayan-project",
-            storageFormat: "json",
-            project: project,
-            metadata: {}
-        }
+        syncProjectDocumentFromPages(pages)
+        return cloneData(currentProjectDocument)
     }
 
     function saveProject() {
@@ -2204,9 +2228,9 @@ ApplicationWindow {
         }
         syncPageModel()
         currentPageIndex = 0
-        if (document.entryPageId) {
+        if (projectData.entryPageId) {
             for (var pageIndex = 0; pageIndex < pages.length; ++pageIndex) {
-                if (pages[pageIndex].id === document.entryPageId) {
+                if (pages[pageIndex].id === projectData.entryPageId) {
                     currentPageIndex = pageIndex
                     break
                 }
@@ -2216,9 +2240,61 @@ ApplicationWindow {
         selectedTemplateKey = pages[currentPageIndex].templateType || "overview"
         loadComponents(pages[currentPageIndex].items || [])
         fitCanvasToViewport()
+        syncProjectDocumentFromPages(pages)
 
         projectDirty = false
         statusMessage = "Opened " + filePath
+    }
+
+    function automationArgumentValue(flagName) {
+        var args = Qt.application.arguments || []
+        for (var i = 0; i < args.length - 1; ++i) {
+            if (args[i] === flagName) {
+                return args[i + 1]
+            }
+        }
+        return ""
+    }
+
+    function hasAutomationFlag(flagName) {
+        var args = Qt.application.arguments || []
+        return args.indexOf(flagName) >= 0
+    }
+
+    function runAutomationScenarioIfRequested() {
+        var savePath = designerAutomationRef && designerAutomationRef.savePath ? String(designerAutomationRef.savePath) : automationArgumentValue("--automation-save")
+        if (savePath.length === 0) {
+            return
+        }
+        var templateKey = designerAutomationRef && designerAutomationRef.templateKey ? String(designerAutomationRef.templateKey) : automationArgumentValue("--automation-template")
+        var componentKind = designerAutomationRef && designerAutomationRef.componentKind ? String(designerAutomationRef.componentKind) : automationArgumentValue("--automation-component")
+        var fieldName = designerAutomationRef && designerAutomationRef.fieldName ? String(designerAutomationRef.fieldName) : automationArgumentValue("--automation-field")
+        var fieldValue = designerAutomationRef && designerAutomationRef.fieldValue ? designerAutomationRef.fieldValue : automationArgumentValue("--automation-value")
+
+        if (templateKey.length > 0) {
+            applyTemplateToCurrentPage(templateKey)
+        }
+
+        if (componentKind.length > 0) {
+            for (var i = 0; i < libraryModel.count; ++i) {
+                var entry = libraryModel.get(i)
+                if (entry.kind === componentKind) {
+                    selectLibraryEntry(entry.kind, entry.label, entry.fill, entry.category, entry.detail, entry.sourceType, entry.assetFile || "")
+                    break
+                }
+            }
+            insertSelectedLibraryItem()
+        }
+
+        if (fieldName.length > 0 && selectedItem) {
+            var metadata = projectDocumentControllerRef.componentMetadataFor(selectedItem.nodeKind)
+            var editable = metadata && metadata.editableProperties ? metadata.editableProperties : ({})
+            var fieldType = editable[fieldName] ? String(editable[fieldName]) : "string"
+            updateSelectedMetadataProperty(fieldName, fieldType, fieldValue, undefined)
+        }
+
+        saveProjectToPath(savePath)
+        Qt.quit()
     }
 
     function exportProjectSnapshot() {

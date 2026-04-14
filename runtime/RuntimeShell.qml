@@ -15,7 +15,8 @@ ApplicationWindow {
     flags: Qt.Window
 
     readonly property bool previewMode: typeof projectDocument === "undefined"
-    readonly property bool hasActivePages: !!(activeProjectDocument && activeProjectDocument.pages && activeProjectDocument.pages.length > 0)
+    readonly property var activeProjectModel: activeProjectDocument && activeProjectDocument.project ? activeProjectDocument.project : activeProjectDocument
+    readonly property bool hasActivePages: !!(activeProjectModel && activeProjectModel.pages && activeProjectModel.pages.length > 0)
     readonly property bool overlaysEnabled: false
     readonly property var previewPages: [
         { id: "overview-page", label: "Overview" },
