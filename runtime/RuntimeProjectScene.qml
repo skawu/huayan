@@ -19,19 +19,20 @@ Item {
     property real userZoom: 1.0
     property real panX: 0
     property real panY: 0
-    readonly property var tagServiceRef: (typeof tagManager !== "undefined" && tagManager)
-                                         ? sceneRoot.tagManager
+    readonly property var tagSignalSourceRef: (typeof tagManager !== "undefined" && tagManager) ? tagManager : null
+    readonly property var tagServiceRef: tagSignalSourceRef
+                                         ? tagSignalSourceRef
                                          : ({
-                                              hasTag: function() { return false },
-                                              getTagValue: function() { return 0 },
-                                              updateTagValue: function() {}
-                                          })
+                                               hasTag: function() { return false },
+                                               getTagValue: function() { return 0 },
+                                               updateTagValue: function() {}
+                                           })
     readonly property var widgetCatalogRef: (typeof widgetFactory !== "undefined" && widgetFactory)
-                                            ? sceneRoot.widgetFactory
+                                            ? widgetFactory
                                             : ({
-                                                 widgetMeta: function() { return null },
-                                                 componentMetadata: function() { return ({}) }
-                                             })
+                                                  widgetMeta: function() { return null },
+                                                  componentMetadata: function() { return ({}) }
+                                              })
     property color pageColor: {
         if (currentPage && currentPage.background && currentPage.background.color) {
             return currentPage.background.color
@@ -266,7 +267,11 @@ Item {
             bindingMap[bindingModel.targetProperty] = {
                 tag: bindingModel.sourceRef || "",
                 fallback: bindingModel.options ? bindingModel.options.fallback : undefined,
-                valueType: bindingModel.options ? bindingModel.options.valueType : undefined
+                valueType: bindingModel.options ? bindingModel.options.valueType : undefined,
+                sourcePath: bindingModel.sourcePath || "value",
+                transformExpression: bindingModel.transformExpression || "",
+                fromStructuredModel: true,
+                modelId: bindingModel.id || ""
             }
         }
         return bindingMap
@@ -313,6 +318,9 @@ Item {
 
         try {
             target[propertyName] = convertBindingValue(value, bindingSpec ? bindingSpec.valueType : undefined)
+            if (bindingSpec && bindingSpec.fromStructuredModel) {
+                console.log("Structured binding executed", target.objectName, propertyName, String(target[propertyName]))
+            }
         } catch (error) {
             console.warn("Failed to apply binding", propertyName, error)
         }
@@ -343,7 +351,10 @@ Item {
                 kind: rawBindingSpec.kind,
                 tag: rawBindingSpec.tag,
                 fallback: rawBindingSpec.fallback,
-                valueType: rawBindingSpec.valueType !== undefined ? rawBindingSpec.valueType : (metadataSpec ? metadataSpec.valueType : undefined)
+                valueType: rawBindingSpec.valueType !== undefined ? rawBindingSpec.valueType : (metadataSpec ? metadataSpec.valueType : undefined),
+                fromStructuredModel: !!bindingMap[propertyName].fromStructuredModel,
+                modelId: bindingMap[propertyName].modelId || "",
+                sourcePath: bindingMap[propertyName].sourcePath || "value"
             })
             if (!bindingSpec || bindingSpec.kind !== "tag" || !bindingSpec.tag) {
                 continue
@@ -368,16 +379,19 @@ Item {
     }
 
     function createRuntimeWidget(itemData) {
-        const componentMeta = widgetCatalogRef.componentMetadata ? widgetCatalogRef.componentMetadata(itemData.type) : ({})
-        const meta = widgetCatalogRef.widgetMeta(itemData.type)
+        const catalog = widgetCatalogRef || null
+        const componentMeta = catalog && catalog.componentMetadata ? catalog.componentMetadata(itemData.type) : ({})
+        const meta = catalog && catalog.widgetMeta ? catalog.widgetMeta(itemData.type) : null
         const resolvedProperties = mergePropertyMaps(componentMeta && componentMeta.defaultProperties ? componentMeta.defaultProperties : null,
                                                     itemData && itemData.properties ? itemData.properties : null)
         let widget = null
 
+        const stageHost = sceneViewport.runtimeStageHost ? sceneViewport.runtimeStageHost : sceneRoot
+
         if (componentMeta && componentMeta.runtimeEntry) {
             const component = Qt.createComponent("qrc:/" + componentMeta.runtimeEntry)
             if (component.status === Component.Ready) {
-                widget = component.createObject(stage)
+                widget = component.createObject(stageHost)
             } else {
                 console.warn("Failed to load runtime entry", componentMeta.runtimeEntry, component.errorString())
             }
@@ -394,7 +408,7 @@ Item {
                 "import " + meta.moduleUri + "\n" +
                 meta.qmlTypeName + " {}"
 
-            widget = Qt.createQmlObject(qmlSource, stage, itemData.id || itemData.type)
+            widget = Qt.createQmlObject(qmlSource, stageHost, itemData.id || itemData.type)
         }
 
         widget.objectName = itemData.id || ""
@@ -404,13 +418,16 @@ Item {
         widget.visible = itemData.visible !== false
         widget.width = itemData.width || meta.defaultWidth || widget.width
         widget.height = itemData.height || meta.defaultHeight || widget.height
+        if ("theme" in widget) {
+            widget.theme = sceneRoot
+        }
         applyPropertyMap(widget, resolvedProperties)
-        registerBindings(widget, itemData, componentMeta)
-        registerActions(widget, itemData, componentMeta)
-        syncTagValue(widget)
         if (itemData.id) {
             widgetById[itemData.id] = widget
         }
+        registerActions(widget, itemData, componentMeta)
+        registerBindings(widget, itemData, componentMeta)
+        syncTagValue(widget)
         runtimeWidgets.push(widget)
     }
 
@@ -451,6 +468,8 @@ Item {
             if (actionModel.type && actionModel.type.length > 0) {
                 actionSpec.type = actionModel.type
             }
+            actionSpec.__fromStructuredModel = true
+            actionSpec.__modelId = actionModel.id || ""
             actionMap[actionModel.trigger].push(actionSpec)
         }
 
@@ -486,6 +505,25 @@ Item {
             return
         }
 
+        function normalizeBooleanActionValue(rawValue, fallbackValue) {
+            if (rawValue === undefined) {
+                return fallbackValue
+            }
+            if (typeof rawValue === "boolean") {
+                return rawValue
+            }
+            if (typeof rawValue === "string") {
+                const lowered = rawValue.toLowerCase()
+                if (lowered === "false" || lowered === "0" || lowered === "off" || lowered === "hidden") {
+                    return false
+                }
+                if (lowered === "true" || lowered === "1" || lowered === "on" || lowered === "visible") {
+                    return true
+                }
+            }
+            return Boolean(rawValue)
+        }
+
         if (actionSpec.type === "writeTag") {
             if (!actionSpec.tag || !tagServiceRef) {
                 return
@@ -498,7 +536,7 @@ Item {
 
         if (actionSpec.type === "setProperty") {
             const targetId = actionSpec.targetId || (sourceWidget ? sourceWidget.objectName : "")
-            const target = widgetById[targetId]
+            const target = widgetById[targetId] || sourceWidget
             if (!target || !actionSpec.property || !(actionSpec.property in target)) {
                 return
             }
@@ -506,8 +544,26 @@ Item {
             const value = actionSpec.useSignalValue ? signalValue : actionSpec.value
             try {
                 target[actionSpec.property] = value
+                if (actionSpec.__fromStructuredModel) {
+                    console.log("Structured action executed", actionSpec.type, target.objectName, actionSpec.property, String(value))
+                }
             } catch (error) {
                 console.warn("Failed to execute setProperty action", actionSpec.property, error)
+            }
+            return
+        }
+
+        if (actionSpec.type === "toggleVisible") {
+            const targetId = actionSpec.targetId || (sourceWidget ? sourceWidget.objectName : "")
+            const target = widgetById[targetId] || sourceWidget
+            if (!target || !("visible" in target)) {
+                return
+            }
+
+            const nextVisible = normalizeBooleanActionValue(actionSpec.value, !target.visible)
+            target.visible = nextVisible
+            if (actionSpec.__fromStructuredModel) {
+                console.log("Structured action executed", actionSpec.type, target.objectName, "visible", String(nextVisible))
             }
             return
         }
@@ -577,7 +633,7 @@ Item {
     Component.onCompleted: updateCurrentPage()
 
     Connections {
-        target: (typeof tagManager !== "undefined" && tagManager) ? sceneRoot.tagManager : null
+        target: sceneRoot.tagSignalSourceRef ? sceneRoot.tagSignalSourceRef : null
         ignoreUnknownSignals: true
 
         function onTagValueChanged(name, newValue) {
@@ -634,6 +690,7 @@ Item {
     }
 
     RuntimeComponents.RuntimeSceneViewport {
+        id: sceneViewport
         anchors.fill: parent
         sceneRoot: sceneRoot
         viewportX: sceneRoot.viewportX

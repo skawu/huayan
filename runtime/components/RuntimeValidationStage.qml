@@ -13,6 +13,7 @@ Item {
     required property bool showingValidationLayout
     required property Component validationTemplate
     required property var themeObject
+    property alias stageHost: stage
 
     Item {
         id: stage

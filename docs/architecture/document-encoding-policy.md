@@ -1,9 +1,10 @@
-﻿# 文档编码规范
+# 文档编码规范
 
 ## 1. 默认编码
 
 - 中文主文档统一使用 UTF-8
 - 新增和更新文档默认使用 UTF-8 无 BOM
+- 若旧文档带 BOM，且安全可改，本轮起优先收口为 UTF-8 无 BOM
 
 ## 2. 禁止事项
 
@@ -29,3 +30,12 @@
 - `docs/architecture/configuration-loop-phase-1.md`
 
 后续新增中文主文档继续按本规范执行。
+
+## 5. phase 3 追加约束
+
+- `configuration-loop-phase-2.md`
+- `component-metadata-backbone.md`
+- `document-encoding-policy.md`
+- `configuration-loop-phase-3.md`
+
+以上文档本轮继续按 UTF-8 无 BOM 收口。

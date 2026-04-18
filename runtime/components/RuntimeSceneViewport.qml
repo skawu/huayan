@@ -17,6 +17,7 @@ Item {
     required property bool showingValidationLayout
     required property Component validationTemplate
     required property var themeObject
+    property var runtimeStageHost: validationStage ? validationStage.stageHost : null
 
     anchors.fill: parent
 
@@ -47,6 +48,7 @@ Item {
         visible: root.hasCurrentPage
 
         RuntimeValidationStage {
+            id: validationStage
             anchors.fill: parent
             pageColor: root.pageColor
             themeSoftLine: root.themeSoftLine

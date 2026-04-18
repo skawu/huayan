@@ -96,6 +96,7 @@ ApplicationWindow {
     readonly property var componentMetadataCatalog: projectDocumentControllerRef.componentMetadataCatalog()
     readonly property var selectedComponentMetadata: selectedItem ? projectDocumentControllerRef.componentMetadataFor(selectedItem.nodeKind) : ({})
     readonly property var selectedEditableMetadataFields: metadataEditableFields(selectedComponentMetadata)
+    readonly property var selectedEditableMetadataGroups: metadataEditableFieldGroups(selectedComponentMetadata)
     readonly property var designerAutomationRef: (typeof designerAutomation !== "undefined" && designerAutomation) ? designerAutomation : ({})
     property var projectTags: []
     property int selectedProjectTagIndex: -1
@@ -1821,7 +1822,9 @@ ApplicationWindow {
                 result.push({
                     name: key,
                     fieldType: String(editable[key]),
-                    defaultValue: defaults[key]
+                    defaultValue: defaults[key],
+                    group: metadataFieldGroupKey(key, String(editable[key])),
+                    groupTitle: metadataFieldGroupLabel(metadataFieldGroupKey(key, String(editable[key])))
                 })
             }
         }
@@ -1839,12 +1842,84 @@ ApplicationWindow {
                 result.push({
                     name: fieldName,
                     fieldType: String(editable[fieldName]),
-                    defaultValue: defaults[fieldName]
+                    defaultValue: defaults[fieldName],
+                    group: metadataFieldGroupKey(fieldName, String(editable[fieldName])),
+                    groupTitle: metadataFieldGroupLabel(metadataFieldGroupKey(fieldName, String(editable[fieldName])))
                 })
             }
         }
 
-        return result.slice(0, 4)
+        return result.slice(0, 8)
+    }
+
+    function metadataFieldGroupKey(fieldName, fieldType) {
+        if (fieldName === "title" || fieldName === "label" || fieldName === "subtitle" || fieldName === "sectionTag" || fieldName === "statusText") {
+            return "text"
+        }
+        if (fieldName === "cardWidth" || fieldName === "cardHeight" || fieldName === "cardSpacing") {
+            return "layout"
+        }
+        if (fieldType === "bool") {
+            return "status"
+        }
+        return "basic"
+    }
+
+    function metadataFieldGroupLabel(groupKey) {
+        if (groupKey === "text") {
+            return "文本"
+        }
+        if (groupKey === "layout") {
+            return "布局"
+        }
+        if (groupKey === "status") {
+            return "状态"
+        }
+        return "基础"
+    }
+
+    function metadataEditableFieldGroups(metadata) {
+        var fields = metadataEditableFields(metadata)
+        var groupOrder = ["basic", "text", "layout", "status"]
+        var grouped = []
+        var groupMap = ({})
+
+        for (var i = 0; i < fields.length; ++i) {
+            var field = fields[i]
+            var groupKey = metadataFieldGroupKey(field.name, field.fieldType)
+            if (!groupMap[groupKey]) {
+                groupMap[groupKey] = {
+                    key: groupKey,
+                    title: metadataFieldGroupLabel(groupKey),
+                    fields: []
+                }
+                grouped.push(groupMap[groupKey])
+            }
+            groupMap[groupKey].fields.push(field)
+        }
+
+        grouped.sort(function(left, right) {
+            return groupOrder.indexOf(left.key) - groupOrder.indexOf(right.key)
+        })
+        return grouped
+    }
+
+    function metadataDisplayLabel(fieldName) {
+        var labels = ({
+            "title": "标题",
+            "label": "标签",
+            "statusText": "状态文本",
+            "subtitle": "副标题",
+            "sectionTag": "分区标签",
+            "cardWidth": "卡片宽度",
+            "cardHeight": "卡片高度",
+            "cardSpacing": "卡片间距",
+            "items": "条目列表",
+            "rows": "行数据",
+            "summaryValue": "摘要值",
+            "summaryLabel": "摘要标签"
+        })
+        return labels[fieldName] ? labels[fieldName] : metadataFieldLabel(fieldName)
     }
 
     function metadataFieldLabel(fieldName) {
@@ -2094,6 +2169,36 @@ ApplicationWindow {
         projectDirty = true
         saveCurrentPageState()
         statusMessage = "Automation binding applied to " + bindingProperty
+    }
+
+    function applyAutomationAction(actionTrigger, actionType, actionTarget, actionProperty, actionValue) {
+        if (!selectedItem || actionTrigger.length === 0 || actionType.length === 0) {
+            return
+        }
+
+        if (!selectedItem.nodeData.actions) {
+            selectedItem.nodeData.actions = {}
+        }
+
+        var actionSpec = {
+            type: actionType
+        }
+        if (actionTarget.length > 0) {
+            actionSpec.targetId = actionTarget
+        }
+        if (actionProperty.length > 0) {
+            actionSpec.property = actionProperty
+        }
+        if (actionValue !== undefined && String(actionValue).length > 0) {
+            actionSpec.value = actionValue
+        }
+
+        selectedItem.nodeData.actions[actionTrigger] = actionSpec
+        selectedItem.nodeData.actionModels = deriveActionModels(selectedItem.nodeData.actions, selectedItem.nodeData.actionModels || [], selectedItem.nodeId)
+        selectedItem.syncLayer()
+        projectDirty = true
+        saveCurrentPageState()
+        statusMessage = "Automation action applied to " + actionTrigger
     }
 
     function normalizeFilePath(fileUrl) {
@@ -2427,6 +2532,11 @@ ApplicationWindow {
         var fieldValue = designerAutomationRef && designerAutomationRef.fieldValue ? designerAutomationRef.fieldValue : automationArgumentValue("--automation-value")
         var bindingProperty = designerAutomationRef && designerAutomationRef.bindingProperty ? String(designerAutomationRef.bindingProperty) : automationArgumentValue("--automation-binding-property")
         var bindingTag = designerAutomationRef && designerAutomationRef.bindingTag ? String(designerAutomationRef.bindingTag) : automationArgumentValue("--automation-binding-tag")
+        var actionTrigger = designerAutomationRef && designerAutomationRef.actionTrigger ? String(designerAutomationRef.actionTrigger) : automationArgumentValue("--automation-action-trigger")
+        var actionType = designerAutomationRef && designerAutomationRef.actionType ? String(designerAutomationRef.actionType) : automationArgumentValue("--automation-action-type")
+        var actionTarget = designerAutomationRef && designerAutomationRef.actionTarget ? String(designerAutomationRef.actionTarget) : automationArgumentValue("--automation-action-target")
+        var actionProperty = designerAutomationRef && designerAutomationRef.actionProperty ? String(designerAutomationRef.actionProperty) : automationArgumentValue("--automation-action-property")
+        var actionValue = designerAutomationRef && designerAutomationRef.actionValue ? designerAutomationRef.actionValue : automationArgumentValue("--automation-action-value")
 
         if (templateKey.length > 0) {
             applyTemplateToCurrentPage(templateKey)
@@ -2452,6 +2562,10 @@ ApplicationWindow {
 
         if (bindingProperty.length > 0 && bindingTag.length > 0) {
             applyAutomationBinding(bindingProperty, bindingTag)
+        }
+
+        if (actionTrigger.length > 0 && actionType.length > 0) {
+            applyAutomationAction(actionTrigger, actionType, actionTarget, actionProperty, actionValue)
         }
 
         saveProjectToPath(savePath)
@@ -4260,8 +4374,29 @@ ApplicationWindow {
                                     Layout.fillWidth: true
                                     spacing: 6
 
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        implicitHeight: 26
+                                        radius: 8
+                                        color: panel
+                                        border.width: 1
+                                        border.color: border
+                                        visible: index === 0 || selectedEditableMetadataFields[index - 1].group !== modelData.group
+
+                                        Label {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            anchors.left: parent.left
+                                            anchors.leftMargin: 10
+                                            text: modelData.groupTitle
+                                            color: accent
+                                            font.pixelSize: 10
+                                            font.bold: true
+                                            font.family: headingFont
+                                        }
+                                    }
+
                                     Label {
-                                        text: metadataFieldLabel(modelData.name)
+                                        text: metadataDisplayLabel(modelData.name)
                                         color: mutedInk
                                         font.pixelSize: 10
                                         font.family: bodyFont
@@ -4315,7 +4450,7 @@ ApplicationWindow {
                                         visible: modelData.fieldType === "bool"
                                         enabled: selectedItem !== null
                                         checked: Boolean(selectedMetadataPropertyValue(modelData.name, modelData.defaultValue !== undefined ? modelData.defaultValue : false))
-                                        text: metadataFieldLabel(modelData.name)
+                                        text: metadataDisplayLabel(modelData.name)
                                         onToggled: updateSelectedMetadataProperty(modelData.name, modelData.fieldType, checked, modelData.defaultValue)
                                     }
                                 }

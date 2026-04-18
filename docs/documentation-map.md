@@ -112,5 +112,7 @@ The following document categories were retired because they described deleted mo
 
 - Configuration loop phase 2:
   - `docs/architecture/configuration-loop-phase-2.md`
+- Configuration loop phase 3:
+  - `docs/architecture/configuration-loop-phase-3.md`
 - Document encoding policy:
   - `docs/architecture/document-encoding-policy.md`

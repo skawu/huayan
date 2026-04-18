@@ -74,6 +74,31 @@ int main(int argc, char *argv[]) {
         QStringLiteral("Automation-only: tag name used together with --automation-binding-property."),
         QStringLiteral("tag")
     ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("automation-action-trigger"),
+        QStringLiteral("Automation-only: add an action bound to the given signal trigger."),
+        QStringLiteral("trigger")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("automation-action-type"),
+        QStringLiteral("Automation-only: action type used together with --automation-action-trigger."),
+        QStringLiteral("type")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("automation-action-target"),
+        QStringLiteral("Automation-only: target widget id used by the injected automation action."),
+        QStringLiteral("target")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("automation-action-property"),
+        QStringLiteral("Automation-only: target property used by the injected automation action."),
+        QStringLiteral("property")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("automation-action-value"),
+        QStringLiteral("Automation-only: literal value used by the injected automation action."),
+        QStringLiteral("value")
+    ));
     parser.process(app);
 
     QString tagServiceError;
@@ -104,6 +129,11 @@ int main(int argc, char *argv[]) {
         designerAutomation.insert(QStringLiteral("fieldValue"), parser.value(QStringLiteral("automation-value")));
         designerAutomation.insert(QStringLiteral("bindingProperty"), parser.value(QStringLiteral("automation-binding-property")));
         designerAutomation.insert(QStringLiteral("bindingTag"), parser.value(QStringLiteral("automation-binding-tag")));
+        designerAutomation.insert(QStringLiteral("actionTrigger"), parser.value(QStringLiteral("automation-action-trigger")));
+        designerAutomation.insert(QStringLiteral("actionType"), parser.value(QStringLiteral("automation-action-type")));
+        designerAutomation.insert(QStringLiteral("actionTarget"), parser.value(QStringLiteral("automation-action-target")));
+        designerAutomation.insert(QStringLiteral("actionProperty"), parser.value(QStringLiteral("automation-action-property")));
+        designerAutomation.insert(QStringLiteral("actionValue"), parser.value(QStringLiteral("automation-action-value")));
     }
 
     engine.rootContext()->setContextProperty("tagManager", tagService.get());
