@@ -250,6 +250,28 @@ Item {
         return null
     }
 
+    function bindingMapFromModels(itemData) {
+        const bindingModels = itemData && itemData.bindingModels ? itemData.bindingModels : []
+        if (!bindingModels || bindingModels.length === 0) {
+            return itemData && itemData.bindings ? itemData.bindings : null
+        }
+
+        const bindingMap = ({})
+        for (let i = 0; i < bindingModels.length; ++i) {
+            const bindingModel = bindingModels[i]
+            if (!bindingModel || !bindingModel.targetProperty || bindingModel.enabled === false) {
+                continue
+            }
+
+            bindingMap[bindingModel.targetProperty] = {
+                tag: bindingModel.sourceRef || "",
+                fallback: bindingModel.options ? bindingModel.options.fallback : undefined,
+                valueType: bindingModel.options ? bindingModel.options.valueType : undefined
+            }
+        }
+        return bindingMap
+    }
+
     function metadataBindingSpec(componentMeta, propertyName) {
         const bindableMap = componentMeta && componentMeta.bindableProperties ? componentMeta.bindableProperties : null
         if (!bindableMap || !bindableMap[propertyName]) {
@@ -297,11 +319,12 @@ Item {
     }
 
     function registerBindings(target, itemData, componentMeta) {
-        if (!target || !itemData || !itemData.bindings) {
+        const bindingMap = bindingMapFromModels(itemData)
+        if (!target || !itemData || !bindingMap) {
             return
         }
 
-        for (let propertyName in itemData.bindings) {
+        for (let propertyName in bindingMap) {
             if (!(propertyName in target)) {
                 continue
             }
@@ -311,7 +334,7 @@ Item {
                 continue
             }
 
-            const rawBindingSpec = normalizeBinding(itemData.bindings[propertyName])
+            const rawBindingSpec = normalizeBinding(bindingMap[propertyName])
             if (!rawBindingSpec) {
                 continue
             }
@@ -407,6 +430,33 @@ Item {
         return []
     }
 
+    function actionMapFromModels(itemData) {
+        const actionModels = itemData && itemData.actionModels ? itemData.actionModels : []
+        if (!actionModels || actionModels.length === 0) {
+            return itemData && itemData.actions ? itemData.actions : null
+        }
+
+        const actionMap = ({})
+        for (let i = 0; i < actionModels.length; ++i) {
+            const actionModel = actionModels[i]
+            if (!actionModel || !actionModel.trigger || actionModel.enabled === false) {
+                continue
+            }
+
+            if (!actionMap[actionModel.trigger]) {
+                actionMap[actionModel.trigger] = []
+            }
+
+            const actionSpec = Object.assign({}, actionModel.parameters || {})
+            if (actionModel.type && actionModel.type.length > 0) {
+                actionSpec.type = actionModel.type
+            }
+            actionMap[actionModel.trigger].push(actionSpec)
+        }
+
+        return actionMap
+    }
+
     function metadataActionSpec(componentMeta, signalName) {
         const actionMap = componentMeta && componentMeta.actions ? componentMeta.actions : null
         if (!actionMap || !actionMap[signalName]) {
@@ -468,17 +518,18 @@ Item {
     }
 
     function registerActions(target, itemData, componentMeta) {
-        if (!target || !itemData || !itemData.actions) {
+        const actionMap = actionMapFromModels(itemData)
+        if (!target || !itemData || !actionMap) {
             return
         }
 
-        for (let signalName in itemData.actions) {
+        for (let signalName in actionMap) {
             const signalRef = target[signalName]
             if (!signalRef || typeof signalRef.connect !== "function") {
                 continue
             }
 
-            const actionList = normalizeActionList(itemData.actions[signalName])
+            const actionList = normalizeActionList(actionMap[signalName])
             if (actionList.length === 0) {
                 continue
             }

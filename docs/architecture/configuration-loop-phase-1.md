@@ -1,4 +1,4 @@
-# 组态闭环第一轮
+﻿# 组态闭环第一轮
 
 ## 本轮目标
 
@@ -45,13 +45,7 @@
 - Runtime 继续兼容旧的仅 `project` 结构输入
 - 如果外部传入的仍是旧 `ProjectModel` 结构，Runtime 仍可正常预览
 
-## 这一轮还没接的部分
-
-- Inspector 还没有整体改成完全由工程模型驱动
-- Binding / Action 还没有完整切到结构化 `BindingModel / ActionModel`
-- Runtime 还没有进入更深层的绑定执行链和动作执行链
-
-## 下一轮准备
+## 下一步准备
 
 1. 把更多字段和更多组件继续接到 `ProjectDocument` 编辑链
 2. 让 Runtime 在绑定/动作层继续直接消费工程模型

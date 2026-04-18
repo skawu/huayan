@@ -1894,6 +1894,138 @@ ApplicationWindow {
         return String(fieldType).slice(7).split("|")
     }
 
+    function deriveBindingModels(bindingMap, existingModels, widgetId) {
+        var models = []
+        var nextBindings = bindingMap || ({})
+        var hasWeakBindings = false
+        for (var bindingName in nextBindings) {
+            hasWeakBindings = true
+            var bindingValue = nextBindings[bindingName]
+            var bindingModel = {
+                id: (widgetId || "widget") + "-binding-" + bindingName,
+                sourceType: "tag",
+                sourceRef: "",
+                sourcePath: "value",
+                targetProperty: bindingName,
+                transformExpression: "",
+                enabled: true,
+                options: {}
+            }
+
+            if (typeof bindingValue === "string") {
+                bindingModel.sourceRef = bindingValue
+            } else if (bindingValue && typeof bindingValue === "object") {
+                bindingModel.sourceRef = bindingValue.tag || ""
+                if (bindingValue.enabled !== undefined) {
+                    bindingModel.enabled = bindingValue.enabled !== false
+                }
+                var nextOptions = {}
+                if (bindingValue.fallback !== undefined) {
+                    nextOptions.fallback = bindingValue.fallback
+                }
+                if (bindingValue.valueType !== undefined) {
+                    nextOptions.valueType = bindingValue.valueType
+                }
+                bindingModel.options = nextOptions
+            }
+
+            models.push(bindingModel)
+        }
+
+        if (hasWeakBindings) {
+            return models
+        }
+
+        return existingModels || []
+    }
+
+    function deriveActionModels(actionMap, existingModels, widgetId) {
+        var models = []
+        var nextActions = actionMap || ({})
+        var hasWeakActions = false
+
+        for (var signalName in nextActions) {
+            hasWeakActions = true
+            var signalActions = nextActions[signalName]
+            var actionList = []
+            if (Array.isArray(signalActions)) {
+                actionList = signalActions
+            } else if (signalActions && typeof signalActions === "object") {
+                actionList = [signalActions]
+            }
+
+            for (var actionIndex = 0; actionIndex < actionList.length; ++actionIndex) {
+                var actionValue = actionList[actionIndex]
+                if (!actionValue || typeof actionValue !== "object") {
+                    continue
+                }
+
+                var parameters = Object.assign({}, actionValue)
+                delete parameters.type
+                models.push({
+                    id: (widgetId || "widget") + "-action-" + signalName + "-" + actionIndex,
+                    type: actionValue.type || "",
+                    title: signalName,
+                    trigger: signalName,
+                    enabled: actionValue.enabled !== false,
+                    parameters: parameters
+                })
+            }
+        }
+
+        if (hasWeakActions) {
+            return models
+        }
+
+        return existingModels || []
+    }
+
+    function rebuildBindingsFromModels(bindingModels, fallbackBindings) {
+        if (!bindingModels || bindingModels.length === 0) {
+            return fallbackBindings || ({})
+        }
+
+        var bindingMap = {}
+        for (var i = 0; i < bindingModels.length; ++i) {
+            var bindingModel = bindingModels[i]
+            if (!bindingModel || !bindingModel.targetProperty || bindingModel.enabled === false) {
+                continue
+            }
+
+            bindingMap[bindingModel.targetProperty] = {
+                tag: bindingModel.sourceRef || "",
+                fallback: bindingModel.options ? bindingModel.options.fallback : undefined,
+                valueType: bindingModel.options ? bindingModel.options.valueType : undefined
+            }
+        }
+        return bindingMap
+    }
+
+    function rebuildActionsFromModels(actionModels, fallbackActions) {
+        if (!actionModels || actionModels.length === 0) {
+            return fallbackActions || ({})
+        }
+
+        var actionMap = {}
+        for (var i = 0; i < actionModels.length; ++i) {
+            var actionModel = actionModels[i]
+            if (!actionModel || !actionModel.trigger || actionModel.enabled === false) {
+                continue
+            }
+
+            if (!actionMap[actionModel.trigger]) {
+                actionMap[actionModel.trigger] = []
+            }
+
+            var actionSpec = Object.assign({}, actionModel.parameters || {})
+            if (actionModel.type && actionModel.type.length > 0) {
+                actionSpec.type = actionModel.type
+            }
+            actionMap[actionModel.trigger].push(actionSpec)
+        }
+        return actionMap
+    }
+
     function selectedMetadataPropertyValue(fieldName, defaultValue) {
         if (!selectedItem) {
             return defaultValue
@@ -1942,6 +2074,26 @@ ApplicationWindow {
         projectDirty = true
         saveCurrentPageState()
         statusMessage = "已更新元数据字段 " + metadataFieldLabel(fieldName)
+    }
+
+    function applyAutomationBinding(bindingProperty, bindingTag) {
+        if (!selectedItem || bindingProperty.length === 0 || bindingTag.length === 0) {
+            return
+        }
+
+        if (!selectedItem.nodeData.bindings) {
+            selectedItem.nodeData.bindings = {}
+        }
+
+        selectedItem.nodeData.bindings[bindingProperty] = {
+            tag: bindingTag,
+            valueType: "string"
+        }
+        selectedItem.nodeData.bindingModels = deriveBindingModels(selectedItem.nodeData.bindings, selectedItem.nodeData.bindingModels || [], selectedItem.nodeId)
+        selectedItem.syncLayer()
+        projectDirty = true
+        saveCurrentPageState()
+        statusMessage = "Automation binding applied to " + bindingProperty
     }
 
     function normalizeFilePath(fileUrl) {
@@ -2017,8 +2169,8 @@ ApplicationWindow {
             widgetData.properties = nextProperties
             widgetData.bindings = widgetData.bindings || {}
             widgetData.actions = widgetData.actions || {}
-            widgetData.bindingModels = widgetData.bindingModels || []
-            widgetData.actionModels = widgetData.actionModels || []
+            widgetData.bindingModels = deriveBindingModels(widgetData.bindings, widgetData.bindingModels || [], widgetData.id)
+            widgetData.actionModels = deriveActionModels(widgetData.actions, widgetData.actionModels || [], widgetData.id)
             components.push(widgetData)
         }
         return components
@@ -2065,7 +2217,10 @@ ApplicationWindow {
                 "nodeZIndex": component.zIndex !== undefined ? component.zIndex : i,
                 "nodeLocked": component.locked === true,
                 "nodeVisible": component.visible !== false,
-                "nodeData": component,
+                "nodeData": Object.assign({}, component, {
+                    bindings: rebuildBindingsFromModels(component.bindingModels || [], component.bindings || {}),
+                    actions: rebuildActionsFromModels(component.actionModels || [], component.actions || {})
+                }),
                 "x": component.x || 0,
                 "y": component.y || 0,
                 "width": component.width || 140,
@@ -2270,6 +2425,8 @@ ApplicationWindow {
         var componentKind = designerAutomationRef && designerAutomationRef.componentKind ? String(designerAutomationRef.componentKind) : automationArgumentValue("--automation-component")
         var fieldName = designerAutomationRef && designerAutomationRef.fieldName ? String(designerAutomationRef.fieldName) : automationArgumentValue("--automation-field")
         var fieldValue = designerAutomationRef && designerAutomationRef.fieldValue ? designerAutomationRef.fieldValue : automationArgumentValue("--automation-value")
+        var bindingProperty = designerAutomationRef && designerAutomationRef.bindingProperty ? String(designerAutomationRef.bindingProperty) : automationArgumentValue("--automation-binding-property")
+        var bindingTag = designerAutomationRef && designerAutomationRef.bindingTag ? String(designerAutomationRef.bindingTag) : automationArgumentValue("--automation-binding-tag")
 
         if (templateKey.length > 0) {
             applyTemplateToCurrentPage(templateKey)
@@ -2291,6 +2448,10 @@ ApplicationWindow {
             var editable = metadata && metadata.editableProperties ? metadata.editableProperties : ({})
             var fieldType = editable[fieldName] ? String(editable[fieldName]) : "string"
             updateSelectedMetadataProperty(fieldName, fieldType, fieldValue, undefined)
+        }
+
+        if (bindingProperty.length > 0 && bindingTag.length > 0) {
+            applyAutomationBinding(bindingProperty, bindingTag)
         }
 
         saveProjectToPath(savePath)

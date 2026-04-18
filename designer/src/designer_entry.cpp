@@ -64,6 +64,16 @@ int main(int argc, char *argv[]) {
         QStringLiteral("Automation-only: value used together with --automation-field."),
         QStringLiteral("value")
     ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("automation-binding-property"),
+        QStringLiteral("Automation-only: add a simple tag binding for the given property."),
+        QStringLiteral("property")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("automation-binding-tag"),
+        QStringLiteral("Automation-only: tag name used together with --automation-binding-property."),
+        QStringLiteral("tag")
+    ));
     parser.process(app);
 
     QString tagServiceError;
@@ -92,6 +102,8 @@ int main(int argc, char *argv[]) {
         designerAutomation.insert(QStringLiteral("componentKind"), parser.value(QStringLiteral("automation-component")));
         designerAutomation.insert(QStringLiteral("fieldName"), parser.value(QStringLiteral("automation-field")));
         designerAutomation.insert(QStringLiteral("fieldValue"), parser.value(QStringLiteral("automation-value")));
+        designerAutomation.insert(QStringLiteral("bindingProperty"), parser.value(QStringLiteral("automation-binding-property")));
+        designerAutomation.insert(QStringLiteral("bindingTag"), parser.value(QStringLiteral("automation-binding-tag")));
     }
 
     engine.rootContext()->setContextProperty("tagManager", tagService.get());

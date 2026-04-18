@@ -109,3 +109,8 @@ The following document categories were retired because they described deleted mo
 - 仍引用旧入口和旧脚本的开发指南
 - Configuration loop phase 1:
   - `docs/architecture/configuration-loop-phase-1.md`
+
+- Configuration loop phase 2:
+  - `docs/architecture/configuration-loop-phase-2.md`
+- Document encoding policy:
+  - `docs/architecture/document-encoding-policy.md`

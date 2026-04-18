@@ -1,116 +1,122 @@
-# 工程模型设计 V1
+﻿# 工程模型设计 V1
 
-## 1. Project 是什么
+## 1. 文档目的
 
-Project 是整个工程的运行与编辑容器。  
-它负责保存：
+本文件定义 Huayan V1 的最小工程模型，作为 Designer、Runtime、元数据系统和后续组态闭环的共同基础。
 
-- 项目基础信息
-- 入口页
-- 设计分辨率
-- 页面列表
-- 项目标签
-- 全局主题与元信息
+## 2. 核心对象
 
-## 2. Page 是什么
+### ProjectDocument
 
-Page 是单张监控页面的结构容器。  
-它负责保存：
+- 作用：工程文件最外层包装
+- 负责内容：
+  - `documentVersion`
+  - `documentType`
+  - `storageFormat`
+  - `project`
+  - `metadata`
 
-- 页面标识
-- 页面标题
-- 页面尺寸
-- 背景信息
-- 组件实例列表
+### ProjectModel
 
-## 3. WidgetInstance 是什么
+- 作用：工程主对象
+- 负责内容：
+  - `projectId`
+  - `name`
+  - `entryPageId`
+  - `designResolution`
+  - `tags`
+  - `pages`
+  - `theme`
 
-WidgetInstance 是页面中实际放置的组件实例。  
-它负责保存：
+### PageModel
 
-- 实例 id
-- 类型 type
-- 坐标与尺寸
-- 属性包
-- 绑定
-- 动作
+- 作用：单页结构容器
+- 负责内容：
+  - 页面标识与标题
+  - 页面尺寸
+  - 背景信息
+  - 组件实例列表
 
-## 4. Binding 是什么
+### WidgetInstanceModel
 
-Binding 是把运行时数据源映射到组件属性的结构对象。  
-第一版骨架中，BindingModel 至少包含：
+- 作用：页面中的实际组件实例
+- 负责内容：
+  - `id`
+  - `type`
+  - `x / y / width / height`
+  - `properties`
+  - `bindings`
+  - `actions`
+  - `bindingModels`
+  - `actionModels`
 
-- `id`
-- `sourceType`
-- `sourceRef`
-- `sourcePath`
-- `targetProperty`
-- `transformExpression`
-- `enabled`
-- `options`
+### BindingModel
 
-## 5. Action 是什么
+- 作用：结构化绑定对象
+- 当前最小字段：
+  - `id`
+  - `sourceType`
+  - `sourceRef`
+  - `sourcePath`
+  - `targetProperty`
+  - `transformExpression`
+  - `enabled`
+  - `options`
 
-Action 是组件交互后触发的动作描述。  
-第一版骨架中，ActionModel 至少包含：
+### ActionModel
 
-- `id`
-- `type`
-- `title`
-- `trigger`
-- `enabled`
-- `parameters`
+- 作用：结构化动作对象
+- 当前最小字段：
+  - `id`
+  - `type`
+  - `title`
+  - `trigger`
+  - `enabled`
+  - `parameters`
 
-## 6. 它们之间的关系
+## 3. 对象关系
 
-- `ProjectDocument` 是工程文件包裹层
-- `ProjectDocument` 内部承载 `ProjectModel`
-- `ProjectModel` 承载多个 `PageModel`
-- `PageModel` 承载多个 `WidgetInstanceModel`
-- `WidgetInstanceModel` 承载属性包、BindingModel 列表、ActionModel 列表
+- `ProjectDocument` 包裹 `ProjectModel`
+- `ProjectModel` 持有多个 `PageModel`
+- `PageModel` 持有多个 `WidgetInstanceModel`
+- `WidgetInstanceModel` 同时持有：
+  - 弱结构 `properties / bindings / actions`
+  - 结构化 `bindingModels / actionModels`
 
-## 7. 当前代码骨架落了什么
+## 4. 当前代码落地情况
 
-本轮已在 `shared/core/project/` 落地：
+- `ProjectDocument / ProjectModel / PageModel / WidgetInstanceModel` 已落地
+- `BindingModel / ActionModel` 已落地
+- `ProjectFileReader` 已支持读写完整 `ProjectDocument`
 
-- `ProjectDocument`
-- `BindingModel`
-- `ActionModel`
+## 5. 当前接线进展
 
-并且补强了：
-
-- `WidgetInstanceModel` 的结构化 `bindingModels / actionModels`
-- `ProjectFileReader` 对 `ProjectDocument` 的读写入口
-
-## 7.1 接线进展
+### Phase 1
 
 - Designer 保存/读取入口已开始走 `ProjectDocument`
 - Runtime 加载入口已开始认 `ProjectDocument`
 
-## 8. 后续如何接到 Designer / Runtime
+### Phase 2
 
-### Designer
+- Designer 插入组件开始把当前页实例同步写回 `ProjectDocument`
+- Inspector 已支持的一小组字段开始通过当前页实例回写 `ProjectDocument`
+- Runtime 页面渲染入口开始优先消费 `ProjectDocument.project.pages[*].items`
 
-- 保存链从直接操作变体结构，逐步切到 `ProjectDocument`
-- 属性面板和组件插入逐步写入结构化实例对象
-- 组件选择和分类开始与组件元数据对齐
-- Inspector 已开始读取元数据摘要信息
+### Phase 3
 
-### Runtime
+- Designer 保存链开始把弱结构 `bindings / actions` 同步到 `bindingModels / actionModels`
+- Runtime 读取链开始优先消费 `bindingModels / actionModels`，并兼容回退旧 `bindings / actions`
 
-- 读取链从 `ProjectModel` 逐步切到 `ProjectDocument`
-- 绑定和动作从散落 map 逐步切到结构化模型
-- 后续通过 `runtimeEntry` 把组件元数据接入渲染入口
-- 组件创建入口已开始识别 `runtimeEntry`
+## 6. 当前兼容策略
 
-## 9. 当前边界
+- 旧工程仍可继续使用 `bindings / actions`
+- 新链路优先使用 `bindingModels / actionModels`
+- 若结构化模型缺失，则回退到旧弱结构
+- Designer 仍保留 `pages` 作为画布缓存，但工程文档主状态已经提升为 `ProjectDocument`
 
-这一版仍是骨架，不追求完整实现。  
-重点是让工程模型进入代码主线，并为后续接线留下稳定的类型入口。
+## 7. 下一步接线方向
 
-## �׶�������
-
-- Designer ���������ʼ�ѵ�ǰҳʵ��ͬ��д�� `ProjectDocument`
-- Inspector ��֧�ֵ�һС���ֶο�ʼͨ����ǰҳʵ����д `ProjectDocument`
-- Runtime ҳ����Ⱦ��ڿ�ʼ�������� `ProjectDocument.project.pages[*].items`
-- ��Ŀ�Ѵӡ�ģ�͹Ǽܡ����롰��һ����̬�ջ���
+1. 让更多字段继续通过工程模型回写
+2. 让更多活跃组件接入结构化闭环
+3. 让 Runtime 在绑定执行链和动作执行链更深层消费结构化模型
+4. 让 Designer Inspector 逐步从字段显示走向字段分组和更完整的结构化编辑
