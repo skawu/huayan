@@ -3,12 +3,12 @@
   "documentType": "huayan-project",
   "storageFormat": "json",
   "metadata": {
-    "sample": "configuration-mvp-phase-2",
-    "description": "绗竴闃舵缁勬€?MVP 姝ｅ紡鍥炲綊鏍蜂緥"
+    "sample": "configuration-mvp-phase-3",
+    "description": "组态 MVP 闭环回归样例工程"
   },
   "project": {
     "projectId": "mvp-configuration-loop",
-    "name": "缁勬€?MVP 闂幆鏍蜂緥",
+    "name": "组态 MVP 闭环工程",
     "entryPageId": "page-1",
     "schemaVersion": "1.0.0",
     "designResolution": {
@@ -24,35 +24,35 @@
         "name": "pressure",
         "dataType": "double",
         "value": 42.5,
-        "description": "涓荤嚎鍘嬪姏",
+        "description": "压力值",
         "isValid": true
       },
       {
         "name": "motor_status",
         "dataType": "string",
-        "value": "杩愯涓?,
-        "description": "鐢垫満鐘舵€?,
+        "value": "运行",
+        "description": "电机状态",
         "isValid": true
       },
       {
-        "name": "valve_position",
+        "name": "valve_open",
         "dataType": "bool",
         "value": true,
-        "description": "闃€浣嶅彲瑙佺姸鎬?,
+        "description": "阀门开关状态",
         "isValid": true
       },
       {
         "name": "loop_writeback",
         "dataType": "string",
-        "value": "寰呭懡",
-        "description": "鍔ㄤ綔鍐欏洖鏍囩",
+        "value": "待机",
+        "description": "动作回写状态",
         "isValid": true
       }
     ],
     "pages": [
       {
         "id": "page-1",
-        "title": "MVP 鑱斿悎鐩戞帶椤?,
+        "title": "MVP 闭环验证页",
         "templateType": "video-p0",
         "width": 1920,
         "height": 1080,
@@ -70,107 +70,39 @@
             "zIndex": 0,
             "visible": true,
             "properties": {
-              "title": "涓荤嚎鍘嬪姏",
+              "title": "压力监控",
               "value": "0.0",
+              "statusText": "正常",
               "fillColor": "#33c7a5",
               "libraryCategory": "Monitoring Blocks"
             },
-            "bindings": {
-              "value": {
-                "tag": "pressure",
-                "valueType": "number"
-              }
-            },
             "bindingModels": [
               {
-                "id": "status-card-1-binding-value",
-                "sourceType": "tag",
-                "sourceRef": "pressure",
-                "sourcePath": "value",
+                "id": "binding-status-value",
                 "targetProperty": "value",
-                "transformExpression": "",
-                "enabled": true,
-                "options": {
-                  "valueType": "number"
-                }
-              }
-            ],
-            "actions": {},
-            "actionModels": []
-          },
-          {
-            "id": "video-tile-1",
-            "type": "IndustrialVideoTile",
-            "x": 384,
-            "y": 92,
-            "width": 420,
-            "height": 288,
-            "zIndex": 1,
-            "visible": true,
-            "properties": {
-              "title": "鍖楀尯鐨甫鏈鸿棰?,
-              "state": "online",
-              "statusText": "寰呰繛鎺?,
-              "footerText": "鑱斿姩寰呭懡",
-              "fillColor": "#5d9fff",
-              "libraryCategory": "Video Wall"
-            },
-            "bindings": {
-              "statusText": {
-                "tag": "motor_status",
-                "valueType": "string"
+                "sourceTag": "pressure",
+                "expression": "toFixed(pressure, 1)",
+                "enabled": true
               },
-              "visible": {
-                "tag": "valve_position",
-                "valueType": "bool",
-                "fallback": true
-              }
-            },
-            "bindingModels": [
               {
-                "id": "video-tile-1-binding-statusText",
-                "sourceType": "tag",
-                "sourceRef": "motor_status",
-                "sourcePath": "value",
+                "id": "binding-status-text",
                 "targetProperty": "statusText",
-                "transformExpression": "",
-                "enabled": true,
-                "options": {
-                  "valueType": "string"
-                }
-              },
-              {
-                "id": "video-tile-1-binding-visible",
-                "sourceType": "tag",
-                "sourceRef": "valve_position",
-                "sourcePath": "value",
-                "targetProperty": "visible",
-                "transformExpression": "",
-                "enabled": true,
-                "options": {
-                  "valueType": "bool",
-                  "fallback": true
-                }
+                "sourceTag": "motor_status",
+                "expression": "motor_status",
+                "enabled": true
               }
             ],
-            "actions": {
-              "statusTextChanged": {
-                "type": "setProperty",
-                "property": "footerText",
-                "value": "鑱斿姩宸茶Е鍙?
-              }
-            },
             "actionModels": [
               {
-                "id": "video-tile-1-action-statusTextChanged-0",
-                "type": "setProperty",
-                "title": "statusTextChanged",
-                "trigger": "statusTextChanged",
-                "enabled": true,
-                "parameters": {
-                  "property": "footerText",
-                  "value": "鑱斿姩宸茶Е鍙?
-                }
+                "id": "action-set-status",
+                "actionType": "setProperty",
+                "trigger": "click",
+                "targetId": "summary-strip-1",
+                "payload": {
+                  "property": "statusText",
+                  "value": "已确认"
+                },
+                "enabled": true
               }
             ]
           },
@@ -178,38 +110,39 @@
             "id": "summary-strip-1",
             "type": "IndustrialSummaryStrip",
             "x": 96,
-            "y": 420,
-            "width": 900,
-            "height": 84,
-            "zIndex": 2,
+            "y": 240,
+            "width": 820,
+            "height": 80,
+            "zIndex": 1,
             "visible": true,
             "properties": {
-              "title": "鍥炲綊鏍蜂緥鎽樿",
-              "summaryValue": "寰呭懡",
-              "summaryLabel": "鍔ㄤ綔鍥炲啓",
-              "fillColor": "#24c996"
-            },
-            "bindings": {
-              "summaryValue": {
-                "tag": "loop_writeback",
-                "valueType": "string"
-              }
+              "title": "运行摘要",
+              "statusText": "待确认",
+              "value": "42.5",
+              "libraryCategory": "Summary"
             },
             "bindingModels": [
               {
-                "id": "summary-strip-1-binding-summaryValue",
-                "sourceType": "tag",
-                "sourceRef": "loop_writeback",
-                "sourcePath": "value",
-                "targetProperty": "summaryValue",
-                "transformExpression": "",
-                "enabled": true,
-                "options": {
-                  "valueType": "string"
-                }
+                "id": "binding-strip-value",
+                "targetProperty": "value",
+                "sourceTag": "pressure",
+                "expression": "toString(pressure)",
+                "enabled": true
               }
             ],
-            "actions": {}
+            "actionModels": [
+              {
+                "id": "action-strip-writeback",
+                "actionType": "setProperty",
+                "trigger": "click",
+                "targetId": "status-card-1",
+                "payload": {
+                  "property": "statusText",
+                  "value": "回写完成"
+                },
+                "enabled": true
+              }
+            ]
           }
         ]
       }

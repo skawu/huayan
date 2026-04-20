@@ -70,6 +70,7 @@ try {
     $designerResult = & (Join-Path $repoRoot "tools/validation/smoke/Invoke-DesignerSmoke.ps1") -InstallRoot $installArgument | ConvertFrom-Json
     $runtimeResult = & (Join-Path $repoRoot "tools/validation/smoke/Invoke-RuntimeSmoke.ps1") -InstallRoot $installArgument -ProjectPath $ProjectPath | ConvertFrom-Json
     $regressionResult = & (Join-Path $repoRoot "tools/validation/Invoke-MvpRegression.ps1") -InstallRoot $installArgument -ProjectPath $ProjectPath | ConvertFrom-Json
+    $encodingCheckResult = & (Join-Path $repoRoot "tools/validation/Invoke-EncodingCheck.ps1") | ConvertFrom-Json
 
     Invoke-Step -Name "package" -ScriptBlock {
         cpack --config (Join-Path $resolvedBuildDir "CPackConfig.cmake") -G ZIP -B $resolvedBuildDir
@@ -141,6 +142,7 @@ try {
         DesignerSmoke = $designerResult
         RuntimeSmoke = $runtimeResult
         Regression = $regressionResult
+        EncodingCheck = $encodingCheckResult
         PackagePath = if ($packageFile) { $packageFile.FullName } else { "" }
         PackageCheck = $packageCheck
         Installer = $installerResult
@@ -149,6 +151,7 @@ try {
             RuntimeAlive = [bool]$runtimeResult.AliveAfterWait
             RegressionDesignerCompleted = [bool]$regressionResult.Summary.RegressionDesignerCompleted
             RegressionRuntimeAlive = [bool]$regressionResult.Summary.RegressionRuntimeAlive
+            EncodingCheckPassed = [bool]$encodingCheckResult.Summary.Passed
             DeployCheckPassed = ($deployCheck.HasDesignerExe -and $deployCheck.HasRuntimeExe -and $deployCheck.HasQmlRoot -and $deployCheck.HasPlatformPlugin)
             PackageGenerated = ($null -ne $packageFile)
             PackageCheckPassed = ($packageCheck.Checked -and $packageCheck.HasDesignerExe -and $packageCheck.HasRuntimeExe -and $packageCheck.HasQmlRoot -and $packageCheck.HasPlatformPlugin)
