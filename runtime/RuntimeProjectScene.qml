@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "qml/components" as RuntimeComponents
 import "templates" as Templates
+import "qml/app/RuntimeTemplateResolver.js" as RuntimeTemplateResolver
 
 Item {
     id: sceneRoot
@@ -65,7 +66,8 @@ Item {
     readonly property real viewportHeight: Math.max(sceneRoot.designHeight * sceneRoot.stageScale, sceneRoot.hasCurrentPage ? 200 : 0)
     readonly property real viewportX: (sceneRoot.width - sceneRoot.viewportWidth) / 2 + panX
     readonly property real viewportY: (sceneRoot.height - sceneRoot.viewportHeight) / 2 + panY
-    readonly property Component currentValidationTemplate: sceneRoot.validationTemplateComponent(sceneRoot.currentPage)
+    readonly property string currentValidationTemplateKey: sceneRoot.validationTemplateKey(sceneRoot.currentPage)
+    readonly property Component currentValidationTemplate: sceneRoot.validationTemplateComponentByKey(sceneRoot.currentValidationTemplateKey)
 
     property var runtimeWidgets: []
     property var bindingTargetsByTag: ({})
@@ -160,26 +162,27 @@ Item {
         panY = 0
     }
 
-    function validationTemplateComponent(pageData) {
-        const templateType = pageData && pageData.templateType ? pageData.templateType : ""
-        const pageId = pageData && pageData.id ? pageData.id : ""
+    function validationTemplateKey(pageData) {
+        return RuntimeTemplateResolver.resolveTemplateKey(pageData)
+    }
 
-        if (templateType === "video-p0" || pageId === "video-p0-page") {
+    function validationTemplateComponentByKey(templateKey) {
+        if (templateKey === "video-p0") {
             return videoP0TemplateComponent
         }
-        if (templateType === "overview-p0" || pageId === "overview-p0-page") {
+        if (templateKey === "overview-p0") {
             return overviewP0TemplateComponent
         }
-        if (templateType === "overview" || pageId === "overview-page") {
+        if (templateKey === "overview") {
             return overviewTemplateComponent
         }
-        if (templateType === "video" || pageId === "video-page") {
+        if (templateKey === "video") {
             return videoTemplateComponent
         }
-        if (templateType === "detail" || pageId === "detail-page") {
+        if (templateKey === "detail") {
             return detailTemplateComponent
         }
-        if (templateType === "process-p0" || templateType === "process" || pageId === "process-page") {
+        if (templateKey === "process") {
             return processTemplateComponent
         }
         return processTemplateComponent

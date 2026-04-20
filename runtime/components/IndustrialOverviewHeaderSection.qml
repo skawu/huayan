@@ -2,6 +2,8 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "." as IndustrialComponents
+import "../qml/components/base" as BaseComponents
+import "../qml/theme" as Theme
 
 Item {
     id: root
@@ -11,42 +13,30 @@ Item {
     property string subtitle: ""
     property var statusItems: []
     property string sectionTag: "OVERVIEW P0"
+    readonly property var tokens: Theme.HyDesignTokens {}
 
-    Rectangle {
+    BaseComponents.HyPanelContainer {
         anchors.fill: parent
-        radius: 18
-        color: "#0a1621"
-        border.width: 1
-        border.color: root.theme.themeLine
-        opacity: 0.56
+        panelColor: root.tokens.colorBgPanel
+        borderColor: root.tokens.colorBorder
+        cornerRadius: root.tokens.radiusLg
+        panelOpacity: 0.56
     }
 
-    Rectangle {
-        x: 18
-        y: 14
-        width: 134
-        height: 24
-        radius: 8
-        color: "#0f2434"
-        border.width: 1
-        border.color: root.theme.themeSoftLine
-
-        Text {
-            anchors.centerIn: parent
-            text: root.sectionTag
-            color: root.theme.themeAccent
-            font.pixelSize: 10
-            font.bold: true
-        }
+    BaseComponents.HyStatusBadge {
+        x: root.tokens.spaceLg + 2
+        y: root.tokens.spaceMd + 2
+        text: root.sectionTag
+        toneColor: root.tokens.colorAccent
     }
 
     Rectangle {
         x: 168
         y: 25
         width: 198
-        height: 2
+        height: root.tokens.dividerThin + 1
         radius: 1
-        color: root.theme.themeAccent
+        color: root.tokens.colorAccent
         opacity: 0.78
     }
 

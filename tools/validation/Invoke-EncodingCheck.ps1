@@ -6,7 +6,9 @@ param(
         "examples/projects/mvp-configuration-loop.huayan.json",
         "docs/developer/developer-quickstart.md",
         "docs/design/product-design-system-v1.md",
-        "docs/design/brand-system-v1.md"
+        "docs/design/brand-system-v1.md",
+        "docs/design/design-tokens-v1.md",
+        "docs/design/component-library-phase-1.md"
     )
 )
 
@@ -24,6 +26,8 @@ $requiredByFile = @{
     "docs/developer/developer-quickstart.md" = @("Windows", "Invoke-LocalBuild.ps1", "Invoke-ProductPipeline.ps1", "Invoke-EncodingCheck.ps1")
     "docs/design/product-design-system-v1.md" = @("V1", "Huayan", "Accent", "status")
     "docs/design/brand-system-v1.md" = @("Huayan SCADA", "Logo", "Designer", "Runtime")
+    "docs/design/design-tokens-v1.md" = @("V1", "HyDesignTokens.qml", "spaceMd", "fontMd")
+    "docs/design/component-library-phase-1.md" = @("HyPanelContainer", "HyStatusBadge", "IndustrialOverviewKpiBand", "RuntimeTemplateResolver.js")
 }
 
 $results = @()

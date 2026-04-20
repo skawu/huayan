@@ -1,7 +1,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "." as IndustrialComponents
+import "../qml/components/base" as BaseComponents
+import "../qml/theme" as Theme
 
 Item {
     id: root
@@ -11,25 +12,24 @@ Item {
     property real cardWidth: 244
     property real cardHeight: 116
     property real cardSpacing: 16
+    readonly property var tokens: Theme.HyDesignTokens {}
 
-    Rectangle {
+    BaseComponents.HyPanelContainer {
         anchors.fill: parent
-        radius: 18
-        color: "#0b1722"
-        border.width: 1
-        border.color: root.theme.themeLine
-        opacity: 0.96
+        panelColor: root.tokens.colorBgPanel
+        borderColor: root.tokens.colorBorder
+        cornerRadius: root.tokens.radiusLg
+        panelOpacity: 0.96
     }
 
-    Rectangle {
-        x: 14
-        y: 12
-        width: parent.width - 28
-        height: 24
-        radius: 8
-        color: "#11283b"
-        border.width: 1
-        border.color: root.theme.themeSoftLine
+    BaseComponents.HyPanelContainer {
+        x: root.tokens.spaceMd + 2
+        y: root.tokens.spaceMd
+        width: parent.width - (root.tokens.spaceMd + 2) * 2
+        height: root.tokens.spaceXl
+        panelColor: root.tokens.colorBgPanelAlt
+        borderColor: root.tokens.colorBorderSoft
+        cornerRadius: root.tokens.radiusSm
 
         Row {
             anchors.verticalCenter: parent.verticalCenter
@@ -37,16 +37,16 @@ Item {
             anchors.leftMargin: 12
             spacing: 12
 
-            Text { text: "KPI BAND"; color: root.theme.themeAccent; font.pixelSize: 10; font.bold: true }
-            Text { text: "Throughput / Load / Storage / Dispatch"; color: root.theme.themeMuted; font.pixelSize: 10 }
-            Text { text: "Shift posture"; color: root.theme.themeText; font.pixelSize: 10; font.bold: true }
+            Text { text: "KPI BAND"; color: root.tokens.colorAccent; font.pixelSize: root.tokens.fontXs; font.bold: true }
+            Text { text: "Throughput / Load / Storage / Dispatch"; color: root.tokens.colorTextSecondary; font.pixelSize: root.tokens.fontXs }
+            Text { text: "Shift posture"; color: root.tokens.colorTextPrimary; font.pixelSize: root.tokens.fontXs; font.bold: true }
         }
     }
 
     Repeater {
         model: root.cards
 
-        delegate: IndustrialComponents.IndustrialMetricCard {
+        delegate: BaseComponents.HyMetricCardBase {
             required property int index
             required property var modelData
             x: 16 + index * ((modelData.w || root.cardWidth) + root.cardSpacing)
@@ -57,10 +57,6 @@ Item {
             value: modelData.value
             unit: modelData.unit
             toneColor: modelData.tone
-            panelColor: root.theme.themeSurface
-            lineColor: root.theme.themeLine
-            textColor: root.theme.themeText
-            mutedTextColor: root.theme.themeMuted
         }
     }
 }

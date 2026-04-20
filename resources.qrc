@@ -7,8 +7,15 @@
         <file>designer/qml/components/DesignerPresetStatusCards.qml</file>
         <file>designer/qml/components/DesignerTemplateEntryPanel.qml</file>
         <file>runtime/qml/app/RuntimeApp.qml</file>
+        <file>runtime/qml/app/RuntimeTemplateResolver.js</file>
         <file>runtime/RuntimeShell.qml</file>
         <file>runtime/RuntimeProjectScene.qml</file>
+        <file>runtime/qml/theme/HyDesignTokens.qml</file>
+        <file>runtime/qml/components/base/HyPanelContainer.qml</file>
+        <file>runtime/qml/components/base/HyInfoCard.qml</file>
+        <file>runtime/qml/components/base/HyStatusBadge.qml</file>
+        <file>runtime/qml/components/base/HyAlertStripItem.qml</file>
+        <file>runtime/qml/components/base/HyMetricCardBase.qml</file>
         <file>runtime/assets/icons/conveyor.svg</file>
         <file>runtime/assets/icons/belt-conveyor-realistic.svg</file>
         <file>runtime/assets/icons/silo.svg</file>
