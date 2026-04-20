@@ -9,10 +9,7 @@ ApplicationWindow {
     width: 1280
     height: 800
     visible: true
-    title: "Huayan SCADA Runtime"
     color: "#081119"
-    visibility: Window.FullScreen
-    flags: Qt.Window
 
     readonly property bool previewMode: typeof projectDocument === "undefined"
     readonly property var activeProjectModel: activeProjectDocument && activeProjectDocument.project ? activeProjectDocument.project : activeProjectDocument

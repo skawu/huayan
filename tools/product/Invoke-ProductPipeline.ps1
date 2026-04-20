@@ -3,7 +3,8 @@ param(
     [string]$ProjectPath = "examples/projects/mvp-configuration-loop.huayan.json",
     [string]$Generator = "Ninja",
     [string]$BuildType = "Debug",
-    [string]$QtPrefixPath = "C:/Qt/6.8.3/mingw_64"
+    [string]$QtPrefixPath = "C:/Qt/6.8.3/mingw_64",
+    [switch]$EnableInstallerPackage
 )
 
 Set-StrictMode -Version Latest
@@ -56,6 +57,16 @@ try {
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     } | Out-Null
 
+    $deployCheck = [pscustomobject]@{
+        Checked = $true
+        HasDesignerExe = (Test-Path (Join-Path $resolvedInstallDir "bin/SCADADesigner.exe"))
+        HasRuntimeExe = (Test-Path (Join-Path $resolvedInstallDir "bin/SCADARuntime.exe"))
+        HasQmlRoot = (Test-Path (Join-Path $resolvedInstallDir "qml"))
+        HasPlatformPlugin = (Test-Path (Join-Path $resolvedInstallDir "plugins/platforms/qwindows.dll"))
+        HasDxCompiler = (Test-Path (Join-Path $resolvedInstallDir "bin/dxcompiler.dll"))
+        HasDxil = (Test-Path (Join-Path $resolvedInstallDir "bin/dxil.dll"))
+    }
+
     $designerResult = & (Join-Path $repoRoot "tools/validation/smoke/Invoke-DesignerSmoke.ps1") -InstallRoot $installArgument | ConvertFrom-Json
     $runtimeResult = & (Join-Path $repoRoot "tools/validation/smoke/Invoke-RuntimeSmoke.ps1") -InstallRoot $installArgument -ProjectPath $ProjectPath | ConvertFrom-Json
     $regressionResult = & (Join-Path $repoRoot "tools/validation/Invoke-MvpRegression.ps1") -InstallRoot $installArgument -ProjectPath $ProjectPath | ConvertFrom-Json
@@ -66,21 +77,82 @@ try {
     } | Out-Null
 
     $packageFile = Get-ChildItem -Path $resolvedBuildDir -Filter "*.zip" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    $packageCheck = [pscustomobject]@{
+        Checked = $false
+        HasDesignerExe = $false
+        HasRuntimeExe = $false
+        HasQmlRoot = $false
+        HasPlatformPlugin = $false
+    }
+
+    if ($packageFile) {
+        $checkRoot = Join-Path $resolvedBuildDir "package-check"
+        if (Test-Path $checkRoot) {
+            Remove-Item $checkRoot -Recurse -Force
+        }
+        Expand-Archive -Path $packageFile.FullName -DestinationPath $checkRoot -Force
+        $packageRoot = Get-ChildItem -Path $checkRoot -Directory | Select-Object -First 1
+        if ($packageRoot) {
+            $designerPath = Join-Path $packageRoot.FullName "bin/SCADADesigner.exe"
+            $runtimePath = Join-Path $packageRoot.FullName "bin/SCADARuntime.exe"
+            $qmlPath = Join-Path $packageRoot.FullName "qml"
+            $platformPath = Join-Path $packageRoot.FullName "plugins/platforms/qwindows.dll"
+            $packageCheck = [pscustomobject]@{
+                Checked = $true
+                HasDesignerExe = (Test-Path $designerPath)
+                HasRuntimeExe = (Test-Path $runtimePath)
+                HasQmlRoot = (Test-Path $qmlPath)
+                HasPlatformPlugin = (Test-Path $platformPath)
+            }
+        }
+    }
+
+    $installerResult = [pscustomobject]@{
+        Attempted = [bool]$EnableInstallerPackage
+        Generated = $false
+        Generator = "NSIS"
+        PackagePath = ""
+        Error = ""
+    }
+
+    if ($EnableInstallerPackage) {
+        $cpackConfigPath = (Join-Path $resolvedBuildDir "CPackConfig.cmake")
+        $escapedConfigPath = $cpackConfigPath.Replace('\', '/')
+        $escapedBuildDir = $resolvedBuildDir.Replace('\', '/')
+        $installerCommand = "cpack --config `"$escapedConfigPath`" -G NSIS -B `"$escapedBuildDir`" 2>&1"
+        $installerOutput = & cmd /c $installerCommand
+        $installerExitCode = $LASTEXITCODE
+        if ($installerExitCode -eq 0) {
+            $installerFile = Get-ChildItem -Path $resolvedBuildDir -Filter "*.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if ($installerFile) {
+                $installerResult.Generated = $true
+                $installerResult.PackagePath = $installerFile.FullName
+            }
+        } else {
+            $installerResult.Error = (($installerOutput | Out-String).Trim())
+        }
+    }
 
     [pscustomobject]@{
         BuildDir = $resolvedBuildDir
         InstallRoot = $resolvedInstallDir
         ProjectPath = $resolvedProjectPath
+        DeployCheck = $deployCheck
         DesignerSmoke = $designerResult
         RuntimeSmoke = $runtimeResult
         Regression = $regressionResult
         PackagePath = if ($packageFile) { $packageFile.FullName } else { "" }
+        PackageCheck = $packageCheck
+        Installer = $installerResult
         Summary = [pscustomobject]@{
             DesignerAlive = [bool]$designerResult.AliveAfterWait
             RuntimeAlive = [bool]$runtimeResult.AliveAfterWait
             RegressionDesignerCompleted = [bool]$regressionResult.Summary.RegressionDesignerCompleted
             RegressionRuntimeAlive = [bool]$regressionResult.Summary.RegressionRuntimeAlive
+            DeployCheckPassed = ($deployCheck.HasDesignerExe -and $deployCheck.HasRuntimeExe -and $deployCheck.HasQmlRoot -and $deployCheck.HasPlatformPlugin)
             PackageGenerated = ($null -ne $packageFile)
+            PackageCheckPassed = ($packageCheck.Checked -and $packageCheck.HasDesignerExe -and $packageCheck.HasRuntimeExe -and $packageCheck.HasQmlRoot -and $packageCheck.HasPlatformPlugin)
+            InstallerGenerated = [bool]$installerResult.Generated
         }
     } | ConvertTo-Json -Depth 8
 }

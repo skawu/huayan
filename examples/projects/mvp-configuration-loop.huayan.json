@@ -4,11 +4,11 @@
   "storageFormat": "json",
   "metadata": {
     "sample": "configuration-mvp-phase-2",
-    "description": "第一阶段组态 MVP 正式回归样例"
+    "description": "绗竴闃舵缁勬€?MVP 姝ｅ紡鍥炲綊鏍蜂緥"
   },
   "project": {
     "projectId": "mvp-configuration-loop",
-    "name": "组态 MVP 闭环样例",
+    "name": "缁勬€?MVP 闂幆鏍蜂緥",
     "entryPageId": "page-1",
     "schemaVersion": "1.0.0",
     "designResolution": {
@@ -24,35 +24,35 @@
         "name": "pressure",
         "dataType": "double",
         "value": 42.5,
-        "description": "主线压力",
+        "description": "涓荤嚎鍘嬪姏",
         "isValid": true
       },
       {
         "name": "motor_status",
         "dataType": "string",
-        "value": "运行中",
-        "description": "电机状态",
+        "value": "杩愯涓?,
+        "description": "鐢垫満鐘舵€?,
         "isValid": true
       },
       {
         "name": "valve_position",
         "dataType": "bool",
         "value": true,
-        "description": "阀位可见状态",
+        "description": "闃€浣嶅彲瑙佺姸鎬?,
         "isValid": true
       },
       {
         "name": "loop_writeback",
         "dataType": "string",
-        "value": "待命",
-        "description": "动作写回标签",
+        "value": "寰呭懡",
+        "description": "鍔ㄤ綔鍐欏洖鏍囩",
         "isValid": true
       }
     ],
     "pages": [
       {
         "id": "page-1",
-        "title": "MVP 联合监控页",
+        "title": "MVP 鑱斿悎鐩戞帶椤?,
         "templateType": "video-p0",
         "width": 1920,
         "height": 1080,
@@ -70,7 +70,7 @@
             "zIndex": 0,
             "visible": true,
             "properties": {
-              "title": "主线压力",
+              "title": "涓荤嚎鍘嬪姏",
               "value": "0.0",
               "fillColor": "#33c7a5",
               "libraryCategory": "Monitoring Blocks"
@@ -108,10 +108,10 @@
             "zIndex": 1,
             "visible": true,
             "properties": {
-              "title": "北区皮带机视频",
+              "title": "鍖楀尯鐨甫鏈鸿棰?,
               "state": "online",
-              "statusText": "待连接",
-              "footerText": "联动待命",
+              "statusText": "寰呰繛鎺?,
+              "footerText": "鑱斿姩寰呭懡",
               "fillColor": "#5d9fff",
               "libraryCategory": "Video Wall"
             },
@@ -157,7 +157,7 @@
               "statusTextChanged": {
                 "type": "setProperty",
                 "property": "footerText",
-                "value": "联动已触发"
+                "value": "鑱斿姩宸茶Е鍙?
               }
             },
             "actionModels": [
@@ -169,7 +169,7 @@
                 "enabled": true,
                 "parameters": {
                   "property": "footerText",
-                  "value": "联动已触发"
+                  "value": "鑱斿姩宸茶Е鍙?
                 }
               }
             ]
@@ -184,9 +184,9 @@
             "zIndex": 2,
             "visible": true,
             "properties": {
-              "title": "回归样例摘要",
-              "summaryValue": "待命",
-              "summaryLabel": "动作回写",
+              "title": "鍥炲綊鏍蜂緥鎽樿",
+              "summaryValue": "寰呭懡",
+              "summaryLabel": "鍔ㄤ綔鍥炲啓",
               "fillColor": "#24c996"
             },
             "bindings": {

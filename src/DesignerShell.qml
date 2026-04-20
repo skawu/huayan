@@ -11,7 +11,6 @@ ApplicationWindow {
     width: 1440
     height: 900
     visible: true
-    title: "Huayan SCADA Designer"
     color: "#f3f5f7"
     palette.windowText: ink
     palette.text: ink
