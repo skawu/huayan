@@ -97,10 +97,19 @@ ApplicationWindow {
     readonly property var selectedComponentMetadata: selectedItem ? projectDocumentControllerRef.componentMetadataFor(selectedItem.nodeKind) : ({})
     readonly property var selectedEditableMetadataFields: metadataEditableFields(selectedComponentMetadata)
     readonly property var selectedEditableMetadataGroups: metadataEditableFieldGroups(selectedComponentMetadata)
+    readonly property var inspectorBindingPropertyOptions: metadataBindablePropertyNames(selectedComponentMetadata)
+    readonly property var inspectorActionTriggerOptions: metadataActionTriggerNames(selectedComponentMetadata)
     readonly property var designerAutomationRef: (typeof designerAutomation !== "undefined" && designerAutomation) ? designerAutomation : ({})
     property var projectTags: []
     property int selectedProjectTagIndex: -1
     property var currentProjectDocument: ({})
+    property string inspectorBindingProperty: ""
+    property string inspectorBindingTag: ""
+    property string inspectorActionTrigger: ""
+    property string inspectorActionType: "setProperty"
+    property string inspectorActionTarget: ""
+    property string inspectorActionProperty: ""
+    property string inspectorActionValue: ""
     property var pages: [
         {
             "id": "page-1",
@@ -1608,6 +1617,7 @@ ApplicationWindow {
 
     function selectCanvasItem(item, message) {
         selectedItem = item
+        initializeBindingActionInspectorState()
         if (message && message.length > 0) {
             statusMessage = message
         } else if (item) {
@@ -1865,7 +1875,7 @@ ApplicationWindow {
         return "basic"
     }
 
-    function metadataFieldGroupLabel(groupKey) {
+    function metadataFieldGroupLabel_LegacyDuplicate_PrBa(groupKey) {
         if (groupKey === "text") {
             return "文本"
         }
@@ -1902,6 +1912,220 @@ ApplicationWindow {
             return groupOrder.indexOf(left.key) - groupOrder.indexOf(right.key)
         })
         return grouped
+    }
+
+    function metadataDisplayLabel_LegacyDuplicate_PrBa(fieldName) {
+        var labels = ({
+            "title": "标题",
+            "label": "标签",
+            "statusText": "状态文本",
+            "subtitle": "副标题",
+            "sectionTag": "分区标签",
+            "cardWidth": "卡片宽度",
+            "cardHeight": "卡片高度",
+            "cardSpacing": "卡片间距",
+            "items": "条目列表",
+            "rows": "行数据",
+            "summaryValue": "摘要值",
+            "summaryLabel": "摘要标签"
+        })
+        return labels[fieldName] ? labels[fieldName] : metadataFieldLabel(fieldName)
+    }
+
+    function metadataFieldLabel_LegacyDuplicate_PrBa(fieldName) {
+        if (fieldName === "title") {
+            return "标题"
+        }
+        if (fieldName === "label") {
+            return "标签"
+        }
+        if (fieldName === "statusText") {
+            return "状态文本"
+        }
+        if (fieldName === "subtitle") {
+            return "副标题"
+        }
+        if (fieldName === "sectionTag") {
+            return "分区标签"
+        }
+        if (fieldName === "cardWidth") {
+            return "卡片宽度"
+        }
+        if (fieldName === "cardHeight") {
+            return "卡片高度"
+        }
+        if (fieldName === "cardSpacing") {
+            return "卡片间距"
+        }
+        if (fieldName === "items") {
+            return "条目列表"
+        }
+        if (fieldName === "rows") {
+            return "行数据"
+        }
+        if (fieldName === "summaryValue") {
+            return "摘要值"
+        }
+        if (fieldName === "summaryLabel") {
+            return "摘要标签"
+        }
+        return fieldName
+    }
+
+    function metadataFieldChoices(fieldType) {
+        if (!fieldType || String(fieldType).indexOf("choice:") !== 0) {
+            return []
+        }
+        return String(fieldType).slice(7).split("|")
+    }
+
+    function metadataBindablePropertyNames(metadata) {
+        var bindables = metadata && metadata.bindableProperties ? metadata.bindableProperties : ({})
+        var result = []
+        for (var propertyName in bindables) {
+            result.push(propertyName)
+        }
+        result.sort()
+        return result
+    }
+
+    function metadataBindableValueType(metadata, propertyName) {
+        if (!metadata || !metadata.bindableProperties || !propertyName || !metadata.bindableProperties[propertyName]) {
+            return ""
+        }
+        var valueType = String(metadata.bindableProperties[propertyName])
+        return valueType === "tag" ? "" : valueType
+    }
+
+    function metadataActionTriggerNames(metadata) {
+        var triggers = []
+        var actionMap = metadata && metadata.actions ? metadata.actions : ({})
+        for (var actionName in actionMap) {
+            if (triggers.indexOf(actionName) < 0) {
+                triggers.push(actionName)
+            }
+        }
+
+        var propertyNames = []
+        var editable = metadata && metadata.editableProperties ? metadata.editableProperties : ({})
+        var bindables = metadata && metadata.bindableProperties ? metadata.bindableProperties : ({})
+        for (var editableName in editable) {
+            if (propertyNames.indexOf(editableName) < 0) {
+                propertyNames.push(editableName)
+            }
+        }
+        for (var bindableName in bindables) {
+            if (propertyNames.indexOf(bindableName) < 0) {
+                propertyNames.push(bindableName)
+            }
+        }
+
+        propertyNames.sort()
+        for (var i = 0; i < propertyNames.length; ++i) {
+            var signalName = propertyNames[i] + "Changed"
+            if (triggers.indexOf(signalName) < 0) {
+                triggers.push(signalName)
+            }
+        }
+
+        triggers.sort()
+        return triggers
+    }
+
+    function currentBindingFor(propertyName) {
+        if (!selectedItem || !selectedItem.nodeData) {
+            return null
+        }
+        var bindingMap = selectedItem.nodeData.bindings || rebuildBindingsFromModels(selectedItem.nodeData.bindingModels || [], {})
+        return bindingMap[propertyName] || null
+    }
+
+    function currentActionFor(triggerName) {
+        if (!selectedItem || !selectedItem.nodeData) {
+            return null
+        }
+        var actionMap = selectedItem.nodeData.actions || rebuildActionsFromModels(selectedItem.nodeData.actionModels || [], {})
+        if (!actionMap[triggerName]) {
+            return null
+        }
+        if (Array.isArray(actionMap[triggerName])) {
+            return actionMap[triggerName].length > 0 ? actionMap[triggerName][0] : null
+        }
+        return actionMap[triggerName]
+    }
+
+    function normalizeInspectorActionValue(rawValue) {
+        var valueText = String(rawValue)
+        var lowered = valueText.toLowerCase()
+        if (lowered === "true") {
+            return true
+        }
+        if (lowered === "false") {
+            return false
+        }
+        var parsedNumber = parseFloat(valueText)
+        if (!isNaN(parsedNumber) && valueText.length > 0 && String(parsedNumber) === valueText) {
+            return parsedNumber
+        }
+        return rawValue
+    }
+
+    function setInspectorBindingProperty(propertyName) {
+        inspectorBindingProperty = propertyName || ""
+        var currentBinding = currentBindingFor(inspectorBindingProperty)
+        inspectorBindingTag = currentBinding && currentBinding.tag ? String(currentBinding.tag) : ""
+    }
+
+    function setInspectorActionTrigger(triggerName) {
+        inspectorActionTrigger = triggerName || ""
+        var currentAction = currentActionFor(inspectorActionTrigger)
+        inspectorActionType = currentAction && currentAction.type ? String(currentAction.type) : "setProperty"
+        inspectorActionTarget = currentAction && currentAction.targetId ? String(currentAction.targetId) : ""
+        inspectorActionProperty = currentAction && currentAction.property ? String(currentAction.property) : ""
+        inspectorActionValue = currentAction && currentAction.value !== undefined ? String(currentAction.value) : ""
+    }
+
+    function initializeBindingActionInspectorState() {
+        if (!selectedItem) {
+            inspectorBindingProperty = ""
+            inspectorBindingTag = ""
+            inspectorActionTrigger = ""
+            inspectorActionType = "setProperty"
+            inspectorActionTarget = ""
+            inspectorActionProperty = ""
+            inspectorActionValue = ""
+            return
+        }
+
+        if (inspectorBindingPropertyOptions.length > 0) {
+            setInspectorBindingProperty(inspectorBindingPropertyOptions[0])
+        } else {
+            inspectorBindingProperty = ""
+            inspectorBindingTag = ""
+        }
+
+        if (inspectorActionTriggerOptions.length > 0) {
+            setInspectorActionTrigger(inspectorActionTriggerOptions[0])
+        } else {
+            inspectorActionTrigger = ""
+            inspectorActionType = "setProperty"
+            inspectorActionTarget = ""
+            inspectorActionProperty = ""
+            inspectorActionValue = ""
+        }
+    }
+
+    function metadataFieldGroupLabel(groupKey) {
+        if (groupKey === "text") {
+            return "文本"
+        }
+        if (groupKey === "layout") {
+            return "布局"
+        }
+        if (groupKey === "status") {
+            return "状态"
+        }
+        return "基础"
     }
 
     function metadataDisplayLabel(fieldName) {
@@ -1960,13 +2184,6 @@ ApplicationWindow {
             return "摘要标签"
         }
         return fieldName
-    }
-
-    function metadataFieldChoices(fieldType) {
-        if (!fieldType || String(fieldType).indexOf("choice:") !== 0) {
-            return []
-        }
-        return String(fieldType).slice(7).split("|")
     }
 
     function deriveBindingModels(bindingMap, existingModels, widgetId) {
@@ -2151,6 +2368,66 @@ ApplicationWindow {
         statusMessage = "已更新元数据字段 " + metadataFieldLabel(fieldName)
     }
 
+    function applyInspectorBinding() {
+        if (!selectedItem || inspectorBindingProperty.length === 0 || inspectorBindingTag.length === 0) {
+            return
+        }
+
+        if (!selectedItem.nodeData.bindings) {
+            selectedItem.nodeData.bindings = {}
+        }
+
+        selectedItem.nodeData.bindings[inspectorBindingProperty] = {
+            tag: inspectorBindingTag,
+            valueType: metadataBindableValueType(selectedComponentMetadata, inspectorBindingProperty)
+        }
+        selectedItem.nodeData.bindingModels = deriveBindingModels(selectedItem.nodeData.bindings, selectedItem.nodeData.bindingModels || [], selectedItem.nodeId)
+        selectedItem.syncLayer()
+        projectDirty = true
+        saveCurrentPageState()
+        statusMessage = "已应用绑定：" + metadataDisplayLabel(inspectorBindingProperty)
+    }
+
+    function applyInspectorAction() {
+        if (!selectedItem || inspectorActionTrigger.length === 0 || inspectorActionType.length === 0) {
+            return
+        }
+
+        if (!selectedItem.nodeData.actions) {
+            selectedItem.nodeData.actions = {}
+        }
+
+        var actionSpec = {
+            type: inspectorActionType
+        }
+
+        if (inspectorActionTarget.length > 0 && inspectorActionType !== "switchPage") {
+            actionSpec.targetId = inspectorActionTarget
+        }
+        if (inspectorActionType === "setProperty" && inspectorActionProperty.length > 0) {
+            actionSpec.property = inspectorActionProperty
+        }
+        if (inspectorActionType === "switchPage" && inspectorActionValue.length > 0) {
+            actionSpec.pageId = inspectorActionValue
+        } else if (inspectorActionType === "writeTag") {
+            if (inspectorActionTarget.length > 0) {
+                actionSpec.tag = inspectorActionTarget
+            }
+            if (inspectorActionValue.length > 0) {
+                actionSpec.value = normalizeInspectorActionValue(inspectorActionValue)
+            }
+        } else if (inspectorActionValue.length > 0) {
+            actionSpec.value = normalizeInspectorActionValue(inspectorActionValue)
+        }
+
+        selectedItem.nodeData.actions[inspectorActionTrigger] = actionSpec
+        selectedItem.nodeData.actionModels = deriveActionModels(selectedItem.nodeData.actions, selectedItem.nodeData.actionModels || [], selectedItem.nodeId)
+        selectedItem.syncLayer()
+        projectDirty = true
+        saveCurrentPageState()
+        statusMessage = "已应用动作：" + inspectorActionTrigger
+    }
+
     function applyAutomationBinding(bindingProperty, bindingTag) {
         if (!selectedItem || bindingProperty.length === 0 || bindingTag.length === 0) {
             return
@@ -2162,7 +2439,7 @@ ApplicationWindow {
 
         selectedItem.nodeData.bindings[bindingProperty] = {
             tag: bindingTag,
-            valueType: "string"
+            valueType: metadataBindableValueType(projectDocumentControllerRef.componentMetadataFor(selectedItem.nodeKind), bindingProperty)
         }
         selectedItem.nodeData.bindingModels = deriveBindingModels(selectedItem.nodeData.bindings, selectedItem.nodeData.bindingModels || [], selectedItem.nodeId)
         selectedItem.syncLayer()
@@ -2428,19 +2705,23 @@ ApplicationWindow {
         var filePath = normalizeFilePath(fileUrl)
         if (filePath.length === 0) {
             statusMessage = "Save cancelled"
-            return
+            console.warn("Project save cancelled")
+            return false
         }
 
         if (!projectDocumentControllerRef.saveProject(filePath, buildProjectDocument())) {
             messageDialog.text = projectDocumentControllerRef.lastError
             messageDialog.open()
             statusMessage = "Save failed"
-            return
+            console.error("Project save failed", filePath, projectDocumentControllerRef.lastError)
+            return false
         }
 
         currentProjectFile = filePath
         projectDirty = false
         statusMessage = "Saved to " + filePath
+        console.log("Project saved", filePath)
+        return true
     }
 
     function openProject() {
@@ -2526,6 +2807,7 @@ ApplicationWindow {
         if (savePath.length === 0) {
             return
         }
+        console.log("Automation scenario started", savePath)
         var templateKey = designerAutomationRef && designerAutomationRef.templateKey ? String(designerAutomationRef.templateKey) : automationArgumentValue("--automation-template")
         var componentKind = designerAutomationRef && designerAutomationRef.componentKind ? String(designerAutomationRef.componentKind) : automationArgumentValue("--automation-component")
         var fieldName = designerAutomationRef && designerAutomationRef.fieldName ? String(designerAutomationRef.fieldName) : automationArgumentValue("--automation-field")
@@ -2568,7 +2850,8 @@ ApplicationWindow {
             applyAutomationAction(actionTrigger, actionType, actionTarget, actionProperty, actionValue)
         }
 
-        saveProjectToPath(savePath)
+        var saveSucceeded = saveProjectToPath(savePath)
+        console.log("Automation scenario finished", saveSucceeded)
         Qt.quit()
     }
 
@@ -4541,95 +4824,36 @@ ApplicationWindow {
                         }
                     }
 
-                    Rectangle {
+                    DesignerComponents.DesignerBindingsActionsPanel {
                         visible: rightPanelVisible
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        radius: 14
-                        color: panelAlt
-                        border.width: 1
-                        border.color: border
-                        implicitHeight: 220
-
-                        ColumnLayout {
-                            anchors.fill: parent
-                            anchors.margins: 12
-                            spacing: 8
-
-                            Label {
-                                text: selectedComponentMetadata.title ? ("Bindings And Actions  |  " + selectedComponentMetadata.title) : "Bindings And Actions"
-                                color: ink
-                                font.pixelSize: 13
-                                font.bold: true
-                                font.family: headingFont
-                            }
-
-                            Rectangle {
-                                Layout.fillWidth: true
-                                radius: 10
-                                color: panel
-                                border.width: 1
-                                border.color: border
-                                implicitHeight: 78
-
-                                Column {
-                                    anchors.fill: parent
-                                    anchors.margins: 12
-                                    spacing: 4
-                                    Text { text: "Bindings"; color: ink; font.pixelSize: 12; font.bold: true; font.family: headingFont }
-                                    Text { text: "Frozen in PR-B. Editing stays out of scope for this pass."; color: mutedInk; wrapMode: Text.WordWrap; width: parent.width; font.pixelSize: 10; font.family: bodyFont }
-                                }
-                            }
-
-                            Rectangle {
-                                Layout.fillWidth: true
-                                radius: 10
-                                color: panel
-                                border.width: 1
-                                border.color: border
-                                implicitHeight: 78
-
-                                Column {
-                                    anchors.fill: parent
-                                    anchors.margins: 12
-                                    spacing: 4
-                                    Text { text: "Actions"; color: ink; font.pixelSize: 12; font.bold: true; font.family: headingFont }
-                                    Text { text: "Runtime compatibility stays intact. No new action editor is introduced in PR-B."; color: mutedInk; wrapMode: Text.WordWrap; width: parent.width; font.pixelSize: 10; font.family: bodyFont }
-                                }
-                            }
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                CanvasButton {
-                                    text: "Front"
-                                    Layout.fillWidth: true
-                                    enabled: selectedItem !== null
-                                    onClicked: designerWindow.moveSelectedInZ(1)
-                                }
-                                CanvasButton {
-                                    text: "Back"
-                                    Layout.fillWidth: true
-                                    enabled: selectedItem !== null
-                                    onClicked: designerWindow.moveSelectedInZ(-1)
-                                }
-                            }
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                CanvasButton {
-                                    text: selectedItem && selectedItem.nodeLocked ? "Unlock" : "Lock"
-                                    Layout.fillWidth: true
-                                    enabled: selectedItem !== null
-                                    onClicked: designerWindow.setSelectedLocked(!(selectedItem && selectedItem.nodeLocked))
-                                }
-                                CanvasButton {
-                                    text: selectedItem && selectedItem.nodeVisible === false ? "Show" : "Hide"
-                                    Layout.fillWidth: true
-                                    enabled: selectedItem !== null
-                                    onClicked: designerWindow.setSelectedVisible(selectedItem && selectedItem.nodeVisible === false)
-                                }
-                            }
-                        }
+                        selectedComponentMetadata: designerWindow.selectedComponentMetadata
+                        selectedItem: designerWindow.selectedItem
+                        bindingPropertyOptions: designerWindow.inspectorBindingPropertyOptions
+                        bindingProperty: designerWindow.inspectorBindingProperty
+                        bindingTag: designerWindow.inspectorBindingTag
+                        actionTriggerOptions: designerWindow.inspectorActionTriggerOptions
+                        actionTrigger: designerWindow.inspectorActionTrigger
+                        actionType: designerWindow.inspectorActionType
+                        actionTarget: designerWindow.inspectorActionTarget
+                        actionProperty: designerWindow.inspectorActionProperty
+                        actionValue: designerWindow.inspectorActionValue
+                        panelColor: designerWindow.panel
+                        panelAltColor: designerWindow.panelAlt
+                        borderColor: designerWindow.border
+                        inkColor: designerWindow.ink
+                        mutedInkColor: designerWindow.mutedInk
+                        accentColor: designerWindow.accent
+                        headingFontFamily: designerWindow.headingFont
+                        bodyFontFamily: designerWindow.bodyFont
+                        onBindingPropertyChangedByUser: function(propertyName) { designerWindow.setInspectorBindingProperty(propertyName) }
+                        onBindingTagChangedByUser: function(tagName) { designerWindow.inspectorBindingTag = tagName }
+                        onApplyBindingRequested: designerWindow.applyInspectorBinding()
+                        onActionTriggerChangedByUser: function(triggerName) { designerWindow.setInspectorActionTrigger(triggerName) }
+                        onActionTypeChangedByUser: function(actionType) { designerWindow.inspectorActionType = actionType }
+                        onActionTargetChangedByUser: function(targetId) { designerWindow.inspectorActionTarget = targetId }
+                        onActionPropertyChangedByUser: function(propertyName) { designerWindow.inspectorActionProperty = propertyName }
+                        onActionValueChangedByUser: function(valueText) { designerWindow.inspectorActionValue = valueText }
+                        onApplyActionRequested: designerWindow.applyInspectorAction()
                     }
                 }
             }

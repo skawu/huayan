@@ -1,0 +1,173 @@
+{
+  "documentVersion": "1.0.0",
+  "documentType": "huayan-project",
+  "storageFormat": "json",
+  "metadata": {
+    "sample": "configuration-mvp-phase-1"
+  },
+  "project": {
+    "projectId": "mvp-configuration-loop",
+    "name": "组态 MVP 闭环样例",
+    "entryPageId": "page-1",
+    "schemaVersion": "1.0.0",
+    "designResolution": {
+      "width": 1920,
+      "height": 1080
+    },
+    "theme": {
+      "designerTarget": "Designer",
+      "designerThemeIndex": 0
+    },
+    "tags": [
+      {
+        "name": "pressure",
+        "dataType": "double",
+        "value": 42.5,
+        "description": "主线压力",
+        "isValid": true
+      },
+      {
+        "name": "motor_status",
+        "dataType": "string",
+        "value": "运行中",
+        "description": "电机状态",
+        "isValid": true
+      },
+      {
+        "name": "valve_position",
+        "dataType": "bool",
+        "value": false,
+        "description": "阀位可见状态",
+        "isValid": true
+      }
+    ],
+    "pages": [
+      {
+        "id": "page-1",
+        "title": "MVP 联合监控",
+        "templateType": "video-p0",
+        "width": 1920,
+        "height": 1080,
+        "background": {
+          "color": "#08111b"
+        },
+        "items": [
+          {
+            "id": "status-card-1",
+            "type": "IndustrialStatusCard",
+            "x": 96,
+            "y": 92,
+            "width": 240,
+            "height": 120,
+            "zIndex": 0,
+            "visible": true,
+            "properties": {
+              "title": "主线压力",
+              "value": "0.0",
+              "fillColor": "#33c7a5",
+              "libraryCategory": "Monitoring Blocks"
+            },
+            "bindings": {
+              "value": {
+                "tag": "pressure",
+                "valueType": "number"
+              }
+            },
+            "bindingModels": [
+              {
+                "id": "status-card-1-binding-value",
+                "sourceType": "tag",
+                "sourceRef": "pressure",
+                "sourcePath": "value",
+                "targetProperty": "value",
+                "transformExpression": "",
+                "enabled": true,
+                "options": {
+                  "valueType": "number"
+                }
+              }
+            ],
+            "actions": {},
+            "actionModels": []
+          },
+          {
+            "id": "video-tile-1",
+            "type": "IndustrialVideoTile",
+            "x": 384,
+            "y": 92,
+            "width": 420,
+            "height": 288,
+            "zIndex": 1,
+            "visible": true,
+            "properties": {
+              "title": "北区皮带机视频",
+              "state": "online",
+              "statusText": "待连接",
+              "footerText": "联动待命",
+              "fillColor": "#5d9fff",
+              "libraryCategory": "Video Wall"
+            },
+            "bindings": {
+              "statusText": {
+                "tag": "motor_status",
+                "valueType": "string"
+              },
+              "visible": {
+                "tag": "valve_position",
+                "valueType": "bool",
+                "fallback": true
+              }
+            },
+            "bindingModels": [
+              {
+                "id": "video-tile-1-binding-statusText",
+                "sourceType": "tag",
+                "sourceRef": "motor_status",
+                "sourcePath": "value",
+                "targetProperty": "statusText",
+                "transformExpression": "",
+                "enabled": true,
+                "options": {
+                  "valueType": "string"
+                }
+              },
+              {
+                "id": "video-tile-1-binding-visible",
+                "sourceType": "tag",
+                "sourceRef": "valve_position",
+                "sourcePath": "value",
+                "targetProperty": "visible",
+                "transformExpression": "",
+                "enabled": true,
+                "options": {
+                  "valueType": "bool",
+                  "fallback": true
+                }
+              }
+            ],
+            "actions": {
+              "statusTextChanged": {
+                "type": "setProperty",
+                "property": "footerText",
+                "value": "联动已触发"
+              }
+            },
+            "actionModels": [
+              {
+                "id": "video-tile-1-action-statusTextChanged-0",
+                "type": "setProperty",
+                "title": "statusTextChanged",
+                "trigger": "statusTextChanged",
+                "enabled": true,
+                "parameters": {
+                  "property": "footerText",
+                  "value": "联动已触发"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

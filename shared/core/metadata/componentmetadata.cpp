@@ -200,8 +200,11 @@ void ComponentMetadataRegistry::registerBuiltins()
             {QStringLiteral("footerText"), QStringLiteral("string")}
         },
         QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("string")},
             {QStringLiteral("state"), QStringLiteral("tag")},
             {QStringLiteral("statusText"), QStringLiteral("tag")},
+            {QStringLiteral("footerText"), QStringLiteral("string")},
+            {QStringLiteral("visible"), QStringLiteral("bool")},
             {QStringLiteral("latency"), QStringLiteral("tag")}
         },
         QVariantMap{
@@ -307,7 +310,9 @@ void ComponentMetadataRegistry::registerBuiltins()
             {QStringLiteral("value"), QStringLiteral("string")}
         },
         QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("string")},
             {QStringLiteral("value"), QStringLiteral("tag")},
+            {QStringLiteral("visible"), QStringLiteral("bool")},
             {QStringLiteral("healthScore"), QStringLiteral("tag")}
         },
         QVariantMap{

@@ -531,6 +531,9 @@ Item {
 
             const value = actionSpec.useSignalValue ? signalValue : actionSpec.value
             tagServiceRef.updateTagValue(actionSpec.tag, value)
+            if (actionSpec.__fromStructuredModel) {
+                console.log("Structured action executed", actionSpec.type, actionSpec.tag, String(value))
+            }
             return
         }
 
@@ -570,6 +573,9 @@ Item {
 
         if (actionSpec.type === "switchPage") {
             selectPage(actionSpec.pageId)
+            if (actionSpec.__fromStructuredModel) {
+                console.log("Structured action executed", actionSpec.type, actionSpec.pageId)
+            }
         }
     }
 

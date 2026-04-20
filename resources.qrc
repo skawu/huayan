@@ -1,6 +1,7 @@
 <RCC>
     <qresource prefix="/">
         <file>src/DesignerShell.qml</file>
+        <file>designer/qml/components/DesignerBindingsActionsPanel.qml</file>
         <file>designer/qml/components/DesignerInfoCard.qml</file>
         <file>designer/qml/components/DesignerPresetStatusCards.qml</file>
         <file>designer/qml/components/DesignerTemplateEntryPanel.qml</file>

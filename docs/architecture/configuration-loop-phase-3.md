@@ -1,44 +1,51 @@
 # 组态闭环第三轮
 
-## 1. 本轮目标
+## 1. 阶段目标
 
-在 phase 2 的基础上，把结构化 `BindingModel / ActionModel` 从“准备链”推进到第一段真实执行链，同时让 Inspector 开始形成最小分组化编辑。
+在 phase 2 的基础上，把结构化 `BindingModel / ActionModel` 从准备链推进到第一段真实执行链，并让 Inspector 形成最小分组化编辑。
 
-## 2. BindingModel 哪一处开始真实执行
+## 2. BindingModel 已接到哪里
 
-- `runtime/RuntimeProjectScene.qml` 的 `registerBindings()` 继续优先消费 `bindingModels`
-- 结构化绑定在 `applyBindingValue()` 中直接驱动运行时实例属性更新
-- `tagValueChanged` 到运行时实例字段更新这一段，已经开始由结构化绑定主链承接
+- Runtime 的 `registerBindings()` 已优先读取结构化 `bindingModels`
+- `applyBindingValue()` 已开始直接驱动运行中实例字段更新
+- `tagValueChanged` 到实例字段更新这一段，已开始由结构化 binding 主链承接
 
-## 3. ActionModel 哪一处开始真实执行
+## 3. ActionModel 已接到哪里
 
-- `runtime/RuntimeProjectScene.qml` 的 `registerActions()` 继续优先消费 `actionModels`
-- 结构化动作已开始通过 `executeAction()` 执行
-- 本轮先接通 `toggleVisible` 这一类最小动作执行链，并保留旧动作链兼容
+- Runtime 的 `registerActions()` 已优先读取结构化 `actionModels`
+- `executeAction()` 已开始真实执行结构化动作
+- 当前最小执行动作已覆盖：
+  - `toggleVisible`
+  - `setProperty`
+  - `switchPage`
+  - `writeTag`
 
-## 4. Inspector 哪一组字段开始分组显示
+## 4. Inspector 当前形态
 
-- 当前已支持的基础字段开始按最小分组显示：
-  - `基础`
-  - `文本`
-  - `布局`
-  - `状态`
-- 这一轮仍保持旧字段编辑逻辑兼容，不做整套 Inspector 重写
+- 已支持最小字段分组：
+  - `Basic`
+  - `Text`
+  - `Layout`
+  - `Status`
+- 已支持最小字段类型：
+  - `string`
+  - `bool`
+  - `int`
+  - `number / double`
+  - `array`
+  - `choice`
 
-## 5. 当前兼容策略
+## 5. 进入 MVP 冲刺后的变化
 
-- 若实例只有旧 `bindings / actions`，Runtime 仍可继续回退消费
-- 若实例已带 `bindingModels / actionModels`，Runtime 优先走结构化主链
-- Inspector 仍兼容旧字段编辑，不要求全部字段一次性元数据化
+随着 PR-BA 启动，闭环已经从“局部接线验证”进入“第一阶段组态 MVP 冲刺”：
 
-## 6. 本轮比 phase 2 多了什么
+- Designer 不再只做字段编辑，还要提供最小 binding/action 可见配置
+- Runtime 不再只做最小动作验证，还要形成最小可用执行能力包
+- 仓库内需要正式保留可演示样例工程，作为后续回归基线
 
-- 结构化绑定已开始影响运行中实例字段
-- 结构化动作已开始影响运行中实例行为
-- Inspector 已不再只是平铺字段，而是出现最小分组化编辑形态
+## 6. 下一步重点
 
-## 7. 下一轮准备
-
-1. 继续把更多字段类型纳入分组化编辑
-2. 继续把更多动作类型推进到结构化执行链
-3. 继续把绑定与动作执行链扩到更多活跃组件
+1. 扩大闭环覆盖的组件范围
+2. 扩大 Inspector 可见编辑链
+3. 扩大 Runtime binding/action 的最小可用执行能力
+4. 形成正式的 MVP 样例与回归路径

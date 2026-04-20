@@ -2,20 +2,19 @@
 
 ## 1. 为什么需要组件元数据
 
-如果系统只依赖单个 QML 文件，就只能做到“能渲染”，但很难稳定支持：
+如果系统只依赖单个 QML 文件，就只能做到“能渲染”，很难稳定支持：
 
 - Designer 分类
-- 属性编辑
-- 绑定能力
-- 动作能力
-- 模板与预设装配
-- Runtime 统一创建入口
+- Inspector 字段编辑
+- 绑定与动作描述
+- Runtime 渲染入口
+- 模板、预设与实例化
 
 组件元数据的作用，是把“一个 QML 文件”提升为“一个可组态组件定义”。
 
-## 2. 最小元数据结构
+## 2. 当前最小元数据结构
 
-一个组件最小应包含：
+每个组件当前最小包含：
 
 - `type`
 - `title`
@@ -27,53 +26,37 @@
 - `bindableProperties`
 - `actions`
 
-## 3. 当前代码落地
+## 3. 当前接线进展
 
-- `ComponentMetadata`
-- `ComponentMetadataRegistry`
-- 第一批到第五批活跃组件元数据
+### Library
 
-## 4. 当前接线进展
+- Designer Library 已开始按元数据生成一部分分类与标题
 
-### Phase 1
+### Inspector
 
-- Library 开始读取元数据
+- Inspector 已开始按元数据读取字段
+- Inspector 已支持最小字段分组
+- Inspector 已具备最小 binding/action 可见入口
 
-### Phase 2
+### Runtime
 
-- Inspector 开始读取元数据摘要
-- Runtime 开始识别 `runtimeEntry`
+- Runtime 已开始按元数据里的 `runtimeEntry` 创建实例
+- Runtime 已读取 `defaultProperties`
+- Runtime 已读取 `bindableProperties`
+- Runtime 已读取 `actions`
 
-### Phase 3
+## 4. 当前阶段结论
 
-- Inspector 开始按元数据驱动一小组基础字段
-- Runtime 开始按元数据默认属性配置实例
+组件元数据已经不再只是注册表，而是已经进入：
 
-### Phase 4
-
-- Runtime 开始读取 `bindableProperties`
-- Inspector 扩到 `number / double / array`
-
-### Phase 5
-
-- Runtime 开始读取 `actions`
-- Inspector 新增 `choice` 最小支持
-
-### Phase 6
-
-- 元数据开始与工程模型闭环协作
-- Designer 插入与字段编辑已开始回写工程实例
-- Runtime 已开始优先消费工程实例与元数据组合链
-
-### Phase 7
-
-- `BindingModel` 开始进入第一段真实执行链
-- `ActionModel` 开始进入第一段真实执行链
-- Inspector 开始按最小分组显示字段
+- Designer Library
+- Designer Inspector
+- Runtime 创建入口
+- Runtime binding/action 执行入口
 
 ## 5. 下一步重点
 
-1. 继续扩更多活跃组件
-2. 继续扩更多字段类型与字段分组
-3. 让 Runtime 更深层消费结构化绑定与动作
-4. 让 Designer Inspector 更系统地由元数据驱动
+1. 继续接入更多活跃组件
+2. 继续扩大 Inspector 字段类型与分组支持
+3. 继续把 Runtime 的 binding/action 链推向更深执行层
+4. 继续减少 Designer / Runtime 中的硬编码组件描述

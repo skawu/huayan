@@ -2,7 +2,7 @@
 
 ## 1. 文档目的
 
-本文件把平台主线拆成可持续推进的工作流，避免项目再次退回“页面驱动、样板驱动”的节奏。
+本文件用于把平台主线拆成可执行工作流，避免项目再次退回“只做页面”的节奏。
 
 ## 2. 工程模型主线
 
@@ -10,110 +10,101 @@
 
 - `ProjectDocument / ProjectModel / PageModel / WidgetInstanceModel` 已落地
 - `BindingModel / ActionModel` 已落地
-- 第一版组态闭环已建立
+- Designer / Runtime 已开始走结构化闭环
 
-### 下一步动作
+### 下一步
 
 - 扩大结构化模型覆盖范围
-- 让更多字段与更多组件走工程模型主链
-- 继续推进绑定链与动作链的结构化执行
-
-### 优先级
-
-- P0
+- 继续把字段编辑、绑定、动作接到模型主链
 
 ## 3. 组件元数据主线
 
 ### 当前状态
 
-- 元数据注册表已落地
-- Library 已开始读元数据
-- Inspector 已开始读元数据摘要和部分字段
-- Runtime 已开始识别 `runtimeEntry / bindableProperties / actions`
+- `ComponentMetadataRegistry` 已落地
+- 第一批到第五批活跃组件已接元数据
+- Library、Inspector、Runtime 已各接入一部分元数据链路
 
-### 下一步动作
+### 下一步
 
-- 扩更多活跃组件
-- 扩更多字段类型与字段分组
-- 把元数据继续推进到更深执行链
-
-### 优先级
-
-- P0
+- 继续扩更多活跃组件
+- 继续扩更多字段类型
+- 继续扩更深 binding/action 执行链
 
 ## 4. Designer 编辑链主线
 
 ### 当前状态
 
-- 模板入口、Library、Inspector、保存/读取链都已存在
-- 插入与字段编辑已开始回写 `ProjectDocument`
+- 模板入口、Library、Inspector、工程读写已可用
+- Inspector 已具备最小分组字段编辑
+- Inspector 已具备最小 binding/action 可见入口
 
-### 下一步动作
+### 下一步
 
-- 扩大闭环覆盖的组件与字段
 - 继续减少硬编码入口
-- 让 Inspector 更系统地由元数据驱动
-
-### 优先级
-
-- P0
+- 继续增强 binding/action 最小编辑能力
+- 继续把更多编辑状态直接回写 `ProjectDocument`
 
 ## 5. Runtime 工程执行主线
 
 ### 当前状态
 
-- Runtime 已能读取完整工程文档
-- 已开始按 `runtimeEntry`、默认属性、结构化绑定/动作准备信息创建实例
+- Runtime 已优先读取 `ProjectDocument`
+- Runtime 已开始按 `runtimeEntry` 创建实例
+- 结构化 binding/action 已进入第一批真实执行链
 
-### 下一步动作
+### 下一步
 
-- 继续把绑定执行链切向结构化模型
-- 继续把动作执行链切向结构化模型
-- 为后续更完整的运行时执行系统铺路
-
-### 优先级
-
-- P0
+- 继续扩 binding 执行深度
+- 继续扩 action 执行深度
+- 继续改善日志与调试可见性
 
 ## 6. 工程结构与 Qt 6 / CMake 主线
 
 ### 当前状态
 
 - 正式入口与 smoke-test 路径已分离
-- install / deploy / package 第一版主线已建立
-- 大文件拆分与目录审计已持续推进
+- install / deploy / package 第一版骨架已建立
+- `DesignerShell.qml` 与 `RuntimeProjectScene.qml` 已开始持续拆分
 
-### 下一步动作
+### 下一步
 
-- 继续拆 `DesignerShell.qml`
-- 继续拆 `RuntimeProjectScene.qml`
-- 继续把正式 QML 根迁到更清晰的位置
+- 继续真实拆分 Shell 大文件
+- 继续收口 QML root 迁移方向
+- 继续收口目录与资源归属
 
-### 优先级
-
-- P1
-
-## 7. 安装 / 部署 / 打包主线
+## 7. 第一阶段组态 MVP 状态
 
 ### 当前状态
 
-- 默认安装前缀已修正
-- deploy 骨架已接入
-- CPack 第一版骨架已建立
+- 已进入“第一阶段组态 MVP 冲刺”
+- 当前最小能力包包含：
+  - 插入即写工程
+  - Inspector 字段回写工程
+  - Runtime 优先按工程实例渲染
+  - 结构化 binding/action 最小执行
+  - 最小工程样例回归
 
-### 下一步动作
+### 下一步
 
-- 继续细化 Windows 安装器策略
-- 继续细化 DEB / RPM / TGZ 打包策略
-- 让发布链进入可重复交付状态
+- 扩更多组件
+- 扩更多字段
+- 扩更深执行链
 
-### 优先级
+## 8. 优先级
 
-- P1
+### P0
 
-## 8. 当前阶段结论
+- 闭环扩深
+- 元数据扩深
+- MVP 回归样例扩展
 
-- 项目已经从“页面主导”切到“平台主导”
-- 当前主线不再是继续堆页面，而是把工程模型、元数据、Designer、Runtime 接成稳定闭环
-- 下一阶段重点是更深结构化执行链，而不是新页面扩张
-- 当前闭环主线已进入 phase 3：结构化绑定、结构化动作和 Inspector 分组化编辑开始形成最小执行闭环
+### P1
+
+- 大文件继续拆分
+- 安装/部署/打包继续产品化
+
+### P2
+
+- 页面模板资产体系继续整理
+- 长尾工程结构治理继续推进

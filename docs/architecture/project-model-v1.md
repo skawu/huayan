@@ -120,3 +120,9 @@
 2. 让更多活跃组件接入结构化闭环
 3. 让 Runtime 在绑定执行链和动作执行链更深层消费结构化模型
 4. 让 Designer Inspector 逐步从字段显示走向字段分组和更完整的结构化编辑
+
+## 8. 第一阶段 MVP 当前落点
+
+- Designer 插入实例、字段编辑、最小 binding/action 配置已经开始回写 `ProjectDocument`
+- Runtime 已开始优先按工程实例、`runtimeEntry`、结构化 `bindingModels / actionModels` 消费项目
+- 最小工程样例已经进入仓库，用于闭环回归

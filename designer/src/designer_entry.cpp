@@ -7,6 +7,8 @@
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QTimer>
+#include <QVariantList>
 #include <memory>
 
 #include "core/services/itagservice.h"
@@ -119,6 +121,176 @@ int main(int argc, char *argv[]) {
 
     WidgetFactory widgetFactory(&app);
     ProjectDocumentController projectDocumentController(&app);
+
+    if (parser.isSet(QStringLiteral("automation-save"))) {
+        const QString savePath = parser.value(QStringLiteral("automation-save"));
+        const QString templateKey = parser.value(QStringLiteral("automation-template"));
+        const QString componentKind = parser.value(QStringLiteral("automation-component"));
+        const QString fieldName = parser.value(QStringLiteral("automation-field"));
+        const QString fieldValue = parser.value(QStringLiteral("automation-value"));
+        const QString bindingProperty = parser.value(QStringLiteral("automation-binding-property"));
+        const QString bindingTag = parser.value(QStringLiteral("automation-binding-tag"));
+        const QString actionTrigger = parser.value(QStringLiteral("automation-action-trigger"));
+        const QString actionType = parser.value(QStringLiteral("automation-action-type"));
+        const QString actionTarget = parser.value(QStringLiteral("automation-action-target"));
+        const QString actionProperty = parser.value(QStringLiteral("automation-action-property"));
+        const QString actionValue = parser.value(QStringLiteral("automation-action-value"));
+
+        QVariantMap metadata = projectDocumentController.componentMetadataFor(componentKind);
+        QVariantMap defaultProperties = metadata.value(QStringLiteral("defaultProperties")).toMap();
+        QVariantMap bindableProperties = metadata.value(QStringLiteral("bindableProperties")).toMap();
+
+        QVariantMap itemProperties = defaultProperties;
+        if (!fieldName.isEmpty()) {
+            itemProperties.insert(fieldName, fieldValue);
+        }
+
+        QVariantMap weakBindings;
+        QVariantList bindingModels;
+        QVariantList projectTags;
+        if (!bindingProperty.isEmpty() && !bindingTag.isEmpty()) {
+            QString valueType = bindableProperties.value(bindingProperty).toString();
+            if (valueType == QStringLiteral("tag") || valueType.isEmpty()) {
+                valueType = QStringLiteral("string");
+            }
+
+            QVariantMap weakBinding;
+            weakBinding.insert(QStringLiteral("tag"), bindingTag);
+            weakBinding.insert(QStringLiteral("valueType"), valueType);
+            weakBindings.insert(bindingProperty, weakBinding);
+
+            QVariantMap bindingModel;
+            bindingModel.insert(QStringLiteral("id"), componentKind.toLower() + QStringLiteral("-binding-") + bindingProperty);
+            bindingModel.insert(QStringLiteral("sourceType"), QStringLiteral("tag"));
+            bindingModel.insert(QStringLiteral("sourceRef"), bindingTag);
+            bindingModel.insert(QStringLiteral("sourcePath"), QStringLiteral("value"));
+            bindingModel.insert(QStringLiteral("targetProperty"), bindingProperty);
+            bindingModel.insert(QStringLiteral("transformExpression"), QStringLiteral(""));
+            bindingModel.insert(QStringLiteral("enabled"), true);
+            QVariantMap bindingOptions;
+            bindingOptions.insert(QStringLiteral("valueType"), valueType);
+            bindingModel.insert(QStringLiteral("options"), bindingOptions);
+            bindingModels.append(bindingModel);
+
+            QVariantMap tagModel;
+            tagModel.insert(QStringLiteral("name"), bindingTag);
+            tagModel.insert(QStringLiteral("dataType"), valueType == QStringLiteral("number") ? QStringLiteral("double") : valueType);
+            if (valueType == QStringLiteral("number") || valueType == QStringLiteral("double")) {
+                tagModel.insert(QStringLiteral("value"), 42.5);
+            } else if (valueType == QStringLiteral("bool")) {
+                tagModel.insert(QStringLiteral("value"), true);
+            } else {
+                tagModel.insert(QStringLiteral("value"), QStringLiteral("联动中"));
+            }
+            tagModel.insert(QStringLiteral("description"), QStringLiteral("自动化样例标签"));
+            tagModel.insert(QStringLiteral("isValid"), true);
+            projectTags.append(tagModel);
+        }
+
+        QVariantMap weakActions;
+        QVariantList actionModels;
+        if (!actionTrigger.isEmpty() && !actionType.isEmpty()) {
+            QVariantMap weakAction;
+            weakAction.insert(QStringLiteral("type"), actionType);
+            if (!actionTarget.isEmpty()) {
+                weakAction.insert(QStringLiteral("targetId"), actionTarget);
+            }
+            if (!actionProperty.isEmpty()) {
+                weakAction.insert(QStringLiteral("property"), actionProperty);
+            }
+            if (!actionValue.isEmpty()) {
+                weakAction.insert(QStringLiteral("value"), actionValue);
+            }
+            weakActions.insert(actionTrigger, weakAction);
+
+            QVariantMap actionModel;
+            actionModel.insert(QStringLiteral("id"), componentKind.toLower() + QStringLiteral("-action-") + actionTrigger);
+            actionModel.insert(QStringLiteral("type"), actionType);
+            actionModel.insert(QStringLiteral("title"), actionTrigger);
+            actionModel.insert(QStringLiteral("trigger"), actionTrigger);
+            actionModel.insert(QStringLiteral("enabled"), true);
+            QVariantMap parameters;
+            if (!actionTarget.isEmpty()) {
+                parameters.insert(QStringLiteral("targetId"), actionTarget);
+            }
+            if (!actionProperty.isEmpty()) {
+                parameters.insert(QStringLiteral("property"), actionProperty);
+            }
+            if (!actionValue.isEmpty()) {
+                parameters.insert(QStringLiteral("value"), actionValue);
+            }
+            actionModel.insert(QStringLiteral("parameters"), parameters);
+            actionModels.append(actionModel);
+        }
+
+        QVariantMap item;
+        item.insert(QStringLiteral("id"), QStringLiteral("auto-widget-1"));
+        item.insert(QStringLiteral("type"), componentKind);
+        item.insert(QStringLiteral("x"), 160);
+        item.insert(QStringLiteral("y"), 120);
+        item.insert(QStringLiteral("width"), componentKind.contains(QStringLiteral("Video")) ? 420 : 260);
+        item.insert(QStringLiteral("height"), componentKind.contains(QStringLiteral("Video")) ? 288 : 120);
+        item.insert(QStringLiteral("zIndex"), 0);
+        item.insert(QStringLiteral("visible"), true);
+        item.insert(QStringLiteral("properties"), itemProperties);
+        item.insert(QStringLiteral("bindings"), weakBindings);
+        item.insert(QStringLiteral("bindingModels"), bindingModels);
+        item.insert(QStringLiteral("actions"), weakActions);
+        item.insert(QStringLiteral("actionModels"), actionModels);
+
+        QVariantList items;
+        if (!componentKind.isEmpty()) {
+            items.append(item);
+        }
+
+        QVariantMap page;
+        page.insert(QStringLiteral("id"), QStringLiteral("page-1"));
+        page.insert(QStringLiteral("title"), QStringLiteral("自动化样例页"));
+        page.insert(QStringLiteral("templateType"), templateKey.isEmpty() ? QStringLiteral("video-p0") : templateKey);
+        page.insert(QStringLiteral("width"), 1920);
+        page.insert(QStringLiteral("height"), 1080);
+        QVariantMap background;
+        background.insert(QStringLiteral("color"), QStringLiteral("#08111b"));
+        page.insert(QStringLiteral("background"), background);
+        page.insert(QStringLiteral("items"), items);
+
+        QVariantList pages;
+        pages.append(page);
+
+        QVariantMap project;
+        project.insert(QStringLiteral("projectId"), QStringLiteral("automation-mvp-sample"));
+        project.insert(QStringLiteral("name"), QStringLiteral("自动化 MVP 样例"));
+        project.insert(QStringLiteral("entryPageId"), QStringLiteral("page-1"));
+        project.insert(QStringLiteral("schemaVersion"), QStringLiteral("1.0.0"));
+        QVariantMap designResolution;
+        designResolution.insert(QStringLiteral("width"), 1920);
+        designResolution.insert(QStringLiteral("height"), 1080);
+        project.insert(QStringLiteral("designResolution"), designResolution);
+        QVariantMap theme;
+        theme.insert(QStringLiteral("designerTarget"), QStringLiteral("Designer"));
+        theme.insert(QStringLiteral("designerThemeIndex"), 0);
+        project.insert(QStringLiteral("theme"), theme);
+        project.insert(QStringLiteral("tags"), projectTags);
+        project.insert(QStringLiteral("pages"), pages);
+
+        QVariantMap document;
+        document.insert(QStringLiteral("documentVersion"), QStringLiteral("1.0.0"));
+        document.insert(QStringLiteral("documentType"), QStringLiteral("huayan-project"));
+        document.insert(QStringLiteral("storageFormat"), QStringLiteral("json"));
+        QVariantMap documentMetadata;
+        documentMetadata.insert(QStringLiteral("sample"), QStringLiteral("designer-automation"));
+        document.insert(QStringLiteral("metadata"), documentMetadata);
+        document.insert(QStringLiteral("project"), project);
+
+        if (!projectDocumentController.saveProject(savePath, document)) {
+            qCritical() << "Automation save failed:" << projectDocumentController.lastError();
+            return 1;
+        }
+
+        qInfo() << "Automation sample saved to" << savePath;
+        return 0;
+    }
+
     QQmlApplicationEngine engine;
     QVariantMap designerAutomation;
     if (parser.isSet(QStringLiteral("automation-save"))) {
@@ -168,6 +340,13 @@ int main(int argc, char *argv[]) {
     if (engine.rootObjects().isEmpty()) {
         qCritical() << "Failed to load designer UI:" << url;
         return -1;
+    }
+
+    if (parser.isSet(QStringLiteral("automation-save"))) {
+        QObject *rootObject = engine.rootObjects().constFirst();
+        QTimer::singleShot(0, rootObject, [rootObject]() {
+            QMetaObject::invokeMethod(rootObject, "runAutomationScenarioIfRequested");
+        });
     }
 
     tagService.release();
