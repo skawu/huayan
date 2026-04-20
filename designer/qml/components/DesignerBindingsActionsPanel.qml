@@ -30,12 +30,16 @@ Rectangle {
     signal bindingPropertyChangedByUser(string propertyName)
     signal bindingTagChangedByUser(string tagName)
     signal applyBindingRequested()
+    signal removeBindingRequested(string propertyName)
+    signal clearBindingEditorRequested()
     signal actionTriggerChangedByUser(string triggerName)
     signal actionTypeChangedByUser(string actionType)
     signal actionTargetChangedByUser(string targetId)
     signal actionPropertyChangedByUser(string propertyName)
     signal actionValueChangedByUser(string valueText)
     signal applyActionRequested()
+    signal removeActionRequested(string triggerName)
+    signal clearActionEditorRequested()
 
     Layout.fillWidth: true
     Layout.fillHeight: true
@@ -43,7 +47,7 @@ Rectangle {
     color: panelAltColor
     border.width: 1
     border.color: borderColor
-    implicitHeight: 420
+    implicitHeight: 460
 
     function actionTypeIndex(value) {
         const options = ["toggleVisible", "setProperty", "switchPage", "writeTag"]
@@ -114,19 +118,31 @@ Rectangle {
             color: root.panelColor
             border.width: 1
             border.color: root.borderColor
-            implicitHeight: 170
+            implicitHeight: 190
 
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 12
                 spacing: 6
 
-                Text {
-                    text: "绑定配置"
-                    color: root.inkColor
-                    font.pixelSize: 12
-                    font.bold: true
-                    font.family: root.headingFontFamily
+                RowLayout {
+                    Layout.fillWidth: true
+
+                    Text {
+                        text: "绑定配置"
+                        color: root.inkColor
+                        font.pixelSize: 12
+                        font.bold: true
+                        font.family: root.headingFontFamily
+                    }
+
+                    Rectangle { Layout.fillWidth: true; color: "transparent" }
+
+                    Button {
+                        text: "清空编辑"
+                        enabled: root.selectedItem !== null
+                        onClicked: root.clearBindingEditorRequested()
+                    }
                 }
 
                 Repeater {
@@ -136,25 +152,26 @@ Rectangle {
                         id: bindingRow
                         required property var modelData
                         Layout.fillWidth: true
-                        implicitHeight: 28
+                        implicitHeight: 30
                         radius: 8
                         color: root.bindingProperty === modelData.propertyName ? root.panelAltColor : "transparent"
                         border.width: 1
                         border.color: root.bindingProperty === modelData.propertyName ? root.accentColor : root.borderColor
 
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: {
-                                root.bindingPropertyChangedByUser(bindingRow.modelData.propertyName)
-                                root.bindingTagChangedByUser(bindingRow.modelData.tag)
-                            }
-                        }
-
                         RowLayout {
                             anchors.fill: parent
                             anchors.leftMargin: 10
-                            anchors.rightMargin: 10
+                            anchors.rightMargin: 8
                             spacing: 8
+
+                            MouseArea {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                onClicked: {
+                                    root.bindingPropertyChangedByUser(bindingRow.modelData.propertyName)
+                                    root.bindingTagChangedByUser(bindingRow.modelData.tag)
+                                }
+                            }
 
                             Text {
                                 text: bindingRow.modelData.propertyLabel
@@ -173,6 +190,11 @@ Rectangle {
                                 color: root.accentColor
                                 font.pixelSize: 11
                                 font.family: root.bodyFontFamily
+                            }
+
+                            ToolButton {
+                                text: "删"
+                                onClicked: root.removeBindingRequested(bindingRow.modelData.propertyName)
                             }
                         }
                     }
@@ -225,19 +247,31 @@ Rectangle {
             color: root.panelColor
             border.width: 1
             border.color: root.borderColor
-            implicitHeight: 228
+            implicitHeight: 248
 
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 12
                 spacing: 6
 
-                Text {
-                    text: "动作配置"
-                    color: root.inkColor
-                    font.pixelSize: 12
-                    font.bold: true
-                    font.family: root.headingFontFamily
+                RowLayout {
+                    Layout.fillWidth: true
+
+                    Text {
+                        text: "动作配置"
+                        color: root.inkColor
+                        font.pixelSize: 12
+                        font.bold: true
+                        font.family: root.headingFontFamily
+                    }
+
+                    Rectangle { Layout.fillWidth: true; color: "transparent" }
+
+                    Button {
+                        text: "清空编辑"
+                        enabled: root.selectedItem !== null
+                        onClicked: root.clearActionEditorRequested()
+                    }
                 }
 
                 Repeater {
@@ -247,28 +281,29 @@ Rectangle {
                         id: actionRow
                         required property var modelData
                         Layout.fillWidth: true
-                        implicitHeight: 30
+                        implicitHeight: 32
                         radius: 8
                         color: root.actionTrigger === modelData.trigger ? root.panelAltColor : "transparent"
                         border.width: 1
                         border.color: root.actionTrigger === modelData.trigger ? root.accentColor : root.borderColor
 
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: {
-                                root.actionTriggerChangedByUser(actionRow.modelData.trigger)
-                                root.actionTypeChangedByUser(actionRow.modelData.type)
-                                root.actionTargetChangedByUser(actionRow.modelData.target)
-                                root.actionPropertyChangedByUser(actionRow.modelData.propertyName)
-                                root.actionValueChangedByUser(actionRow.modelData.valueText)
-                            }
-                        }
-
                         RowLayout {
                             anchors.fill: parent
                             anchors.leftMargin: 10
-                            anchors.rightMargin: 10
+                            anchors.rightMargin: 8
                             spacing: 8
+
+                            MouseArea {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                onClicked: {
+                                    root.actionTriggerChangedByUser(actionRow.modelData.trigger)
+                                    root.actionTypeChangedByUser(actionRow.modelData.type)
+                                    root.actionTargetChangedByUser(actionRow.modelData.target)
+                                    root.actionPropertyChangedByUser(actionRow.modelData.propertyName)
+                                    root.actionValueChangedByUser(actionRow.modelData.valueText)
+                                }
+                            }
 
                             Text {
                                 text: actionRow.modelData.trigger
@@ -287,6 +322,11 @@ Rectangle {
                                 color: root.accentColor
                                 font.pixelSize: 11
                                 font.family: root.bodyFontFamily
+                            }
+
+                            ToolButton {
+                                text: "删"
+                                onClicked: root.removeActionRequested(actionRow.modelData.trigger)
                             }
                         }
                     }

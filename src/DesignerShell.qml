@@ -2087,6 +2087,42 @@ ApplicationWindow {
         inspectorActionValue = currentAction && currentAction.value !== undefined ? String(currentAction.value) : ""
     }
 
+    function clearInspectorBindingEditor() {
+        if (!selectedItem) {
+            inspectorBindingProperty = ""
+            inspectorBindingTag = ""
+            return
+        }
+
+        if (inspectorBindingPropertyOptions.length > 0) {
+            inspectorBindingProperty = inspectorBindingPropertyOptions[0]
+        } else {
+            inspectorBindingProperty = ""
+        }
+        inspectorBindingTag = ""
+    }
+
+    function clearInspectorActionEditor() {
+        if (!selectedItem) {
+            inspectorActionTrigger = ""
+            inspectorActionType = "setProperty"
+            inspectorActionTarget = ""
+            inspectorActionProperty = ""
+            inspectorActionValue = ""
+            return
+        }
+
+        if (inspectorActionTriggerOptions.length > 0) {
+            inspectorActionTrigger = inspectorActionTriggerOptions[0]
+        } else {
+            inspectorActionTrigger = ""
+        }
+        inspectorActionType = "setProperty"
+        inspectorActionTarget = ""
+        inspectorActionProperty = ""
+        inspectorActionValue = ""
+    }
+
     function initializeBindingActionInspectorState() {
         if (!selectedItem) {
             inspectorBindingProperty = ""
@@ -2390,6 +2426,20 @@ ApplicationWindow {
         statusMessage = "已应用绑定：" + metadataDisplayLabel(inspectorBindingProperty)
     }
 
+    function removeInspectorBinding(propertyName) {
+        if (!selectedItem || !selectedItem.nodeData || !selectedItem.nodeData.bindings || !propertyName || !selectedItem.nodeData.bindings[propertyName]) {
+            return
+        }
+
+        delete selectedItem.nodeData.bindings[propertyName]
+        selectedItem.nodeData.bindingModels = deriveBindingModels(selectedItem.nodeData.bindings, selectedItem.nodeData.bindingModels || [], selectedItem.nodeId)
+        selectedItem.syncLayer()
+        projectDirty = true
+        saveCurrentPageState()
+        clearInspectorBindingEditor()
+        statusMessage = "已删除绑定：" + metadataDisplayLabel(propertyName)
+    }
+
     function applyInspectorAction() {
         if (!selectedItem || inspectorActionTrigger.length === 0 || inspectorActionType.length === 0) {
             return
@@ -2428,6 +2478,20 @@ ApplicationWindow {
         projectDirty = true
         saveCurrentPageState()
         statusMessage = "已应用动作：" + inspectorActionTrigger
+    }
+
+    function removeInspectorAction(triggerName) {
+        if (!selectedItem || !selectedItem.nodeData || !selectedItem.nodeData.actions || !triggerName || !selectedItem.nodeData.actions[triggerName]) {
+            return
+        }
+
+        delete selectedItem.nodeData.actions[triggerName]
+        selectedItem.nodeData.actionModels = deriveActionModels(selectedItem.nodeData.actions, selectedItem.nodeData.actionModels || [], selectedItem.nodeId)
+        selectedItem.syncLayer()
+        projectDirty = true
+        saveCurrentPageState()
+        clearInspectorActionEditor()
+        statusMessage = "已删除动作：" + triggerName
     }
 
     function applyAutomationBinding(bindingProperty, bindingTag) {
@@ -4850,12 +4914,16 @@ ApplicationWindow {
                         onBindingPropertyChangedByUser: function(propertyName) { designerWindow.setInspectorBindingProperty(propertyName) }
                         onBindingTagChangedByUser: function(tagName) { designerWindow.inspectorBindingTag = tagName }
                         onApplyBindingRequested: designerWindow.applyInspectorBinding()
+                        onRemoveBindingRequested: function(propertyName) { designerWindow.removeInspectorBinding(propertyName) }
+                        onClearBindingEditorRequested: designerWindow.clearInspectorBindingEditor()
                         onActionTriggerChangedByUser: function(triggerName) { designerWindow.setInspectorActionTrigger(triggerName) }
                         onActionTypeChangedByUser: function(actionType) { designerWindow.inspectorActionType = actionType }
                         onActionTargetChangedByUser: function(targetId) { designerWindow.inspectorActionTarget = targetId }
                         onActionPropertyChangedByUser: function(propertyName) { designerWindow.inspectorActionProperty = propertyName }
                         onActionValueChangedByUser: function(valueText) { designerWindow.inspectorActionValue = valueText }
                         onApplyActionRequested: designerWindow.applyInspectorAction()
+                        onRemoveActionRequested: function(triggerName) { designerWindow.removeInspectorAction(triggerName) }
+                        onClearActionEditorRequested: designerWindow.clearInspectorActionEditor()
                     }
                 }
             }

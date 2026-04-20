@@ -52,3 +52,20 @@ qt_generate_deploy_qml_app_script(
 )
 
 install(SCRIPT ${designer_deploy_script})
+
+# Designer 入口直接 import QtQuick.Dialogs，当前 qrc 根路径下
+# 的 import 扫描在 install 阶段不会稳定把该模块带进来。
+# 这里显式补齐模块目录，避免 install 后 smoke-test 缺少对话框依赖。
+get_target_property(_qt_qmake_location Qt6::qmake IMPORTED_LOCATION)
+if(_qt_qmake_location)
+    get_filename_component(_qt_bin_dir "${_qt_qmake_location}" DIRECTORY)
+    get_filename_component(_qt_prefix_dir "${_qt_bin_dir}" DIRECTORY)
+    set(_qt_qml_dir "${_qt_prefix_dir}/qml")
+
+    if(EXISTS "${_qt_qml_dir}/QtQuick/Dialogs")
+        install(
+            DIRECTORY "${_qt_qml_dir}/QtQuick/Dialogs"
+            DESTINATION "qml/QtQuick"
+        )
+    endif()
+endif()

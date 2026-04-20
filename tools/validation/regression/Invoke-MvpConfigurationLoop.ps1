@@ -1,21 +1,27 @@
 param(
-    [string]$InstallRoot = "build/pr-bb-check/install",
-    [string]$OutputProjectPath = "build/pr-bb-check/loop/pr-bb-mvp-loop.huayan.json",
+    [string]$InstallRoot = "build/pr-bc-check/install",
+    [string]$OutputProjectPath = "",
     [int]$DurationSeconds = 2
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-. (Join-Path $PSScriptRoot "Common.ps1")
+. (Join-Path $PSScriptRoot "..\core\Common.ps1")
 
 $repoRoot = Resolve-HuayanRoot
 $resolvedInstallRoot = (Resolve-Path (Join-Path $repoRoot $InstallRoot)).Path
 $designerExe = Join-Path $resolvedInstallRoot "bin/SCADADesigner.exe"
 $runtimeExe = Join-Path $resolvedInstallRoot "bin/SCADARuntime.exe"
-$resolvedOutputProjectPath = Join-Path $repoRoot $OutputProjectPath
-$resolvedOutputDirectory = Split-Path -Parent $resolvedOutputProjectPath
 
+if ([string]::IsNullOrWhiteSpace($OutputProjectPath)) {
+    $buildRoot = Split-Path -Parent $resolvedInstallRoot
+    $resolvedOutputProjectPath = Join-Path $buildRoot "loop\\mvp-configuration-loop.generated.huayan.json"
+} else {
+    $resolvedOutputProjectPath = Join-Path $repoRoot $OutputProjectPath
+}
+
+$resolvedOutputDirectory = Split-Path -Parent $resolvedOutputProjectPath
 if (!(Test-Path $resolvedOutputDirectory)) {
     New-Item -ItemType Directory -Path $resolvedOutputDirectory -Force | Out-Null
 }

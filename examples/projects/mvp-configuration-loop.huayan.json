@@ -1,9 +1,10 @@
-{
+﻿{
   "documentVersion": "1.0.0",
   "documentType": "huayan-project",
   "storageFormat": "json",
   "metadata": {
-    "sample": "configuration-mvp-phase-1"
+    "sample": "configuration-mvp-phase-2",
+    "description": "第一阶段组态 MVP 正式回归样例"
   },
   "project": {
     "projectId": "mvp-configuration-loop",

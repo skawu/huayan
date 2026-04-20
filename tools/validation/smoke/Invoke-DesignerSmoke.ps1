@@ -6,7 +6,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-. (Join-Path $PSScriptRoot "Common.ps1")
+. (Join-Path $PSScriptRoot "..\core\Common.ps1")
 
 $repoRoot = Resolve-HuayanRoot
 $resolvedInstallRoot = (Resolve-Path (Join-Path $repoRoot $InstallRoot)).Path
