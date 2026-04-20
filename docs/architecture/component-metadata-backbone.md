@@ -2,7 +2,7 @@
 
 ## 1. 为什么需要组件元数据
 
-如果系统只依赖单个 QML 文件，就只能做到“能渲染”，很难稳定支持：
+如果系统只依赖单个 QML 文件，就只能做到“能渲染”，很难稳定支撑：
 
 - Designer 分类
 - Inspector 字段编辑
@@ -34,20 +34,20 @@
 
 ### Inspector
 
-- Inspector 已开始按元数据读取字段
+- Inspector 已按元数据读取字段
 - Inspector 已支持最小字段分组
-- Inspector 已具备最小 binding/action 可见入口
+- Inspector 已具备最小可见 binding/action 入口
 
 ### Runtime
 
-- Runtime 已开始按元数据里的 `runtimeEntry` 创建实例
+- Runtime 已按 `runtimeEntry` 创建实例
 - Runtime 已读取 `defaultProperties`
 - Runtime 已读取 `bindableProperties`
 - Runtime 已读取 `actions`
 
 ## 4. 当前阶段结论
 
-组件元数据已经不再只是注册表，而是已经进入：
+组件元数据已经不再只是注册表，而是已进入：
 
 - Designer Library
 - Designer Inspector
@@ -57,6 +57,6 @@
 ## 5. 下一步重点
 
 1. 继续接入更多活跃组件
-2. 继续扩大 Inspector 字段类型与分组支持
+2. 继续扩 Inspector 字段类型与分组支持
 3. 继续把 Runtime 的 binding/action 链推向更深执行层
 4. 继续减少 Designer / Runtime 中的硬编码组件描述

@@ -126,3 +126,4 @@
 - Designer 插入实例、字段编辑、最小 binding/action 配置已经开始回写 `ProjectDocument`
 - Runtime 已开始优先按工程实例、`runtimeEntry`、结构化 `bindingModels / actionModels` 消费项目
 - 最小工程样例已经进入仓库，用于闭环回归
+- install 后验证脚本已开始围绕正式样例工程固化

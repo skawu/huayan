@@ -36,15 +36,22 @@
       {
         "name": "valve_position",
         "dataType": "bool",
-        "value": false,
+        "value": true,
         "description": "阀位可见状态",
+        "isValid": true
+      },
+      {
+        "name": "loop_writeback",
+        "dataType": "string",
+        "value": "待命",
+        "description": "动作写回标签",
         "isValid": true
       }
     ],
     "pages": [
       {
         "id": "page-1",
-        "title": "MVP 联合监控",
+        "title": "MVP 联合监控页",
         "templateType": "video-p0",
         "width": 1920,
         "height": 1080,
@@ -57,7 +64,7 @@
             "type": "IndustrialStatusCard",
             "x": 96,
             "y": 92,
-            "width": 240,
+            "width": 260,
             "height": 120,
             "zIndex": 0,
             "visible": true,
@@ -165,6 +172,43 @@
                 }
               }
             ]
+          },
+          {
+            "id": "summary-strip-1",
+            "type": "IndustrialSummaryStrip",
+            "x": 96,
+            "y": 420,
+            "width": 900,
+            "height": 84,
+            "zIndex": 2,
+            "visible": true,
+            "properties": {
+              "title": "回归样例摘要",
+              "summaryValue": "待命",
+              "summaryLabel": "动作回写",
+              "fillColor": "#24c996"
+            },
+            "bindings": {
+              "summaryValue": {
+                "tag": "loop_writeback",
+                "valueType": "string"
+              }
+            },
+            "bindingModels": [
+              {
+                "id": "summary-strip-1-binding-summaryValue",
+                "sourceType": "tag",
+                "sourceRef": "loop_writeback",
+                "sourcePath": "value",
+                "targetProperty": "summaryValue",
+                "transformExpression": "",
+                "enabled": true,
+                "options": {
+                  "valueType": "string"
+                }
+              }
+            ],
+            "actions": {}
           }
         ]
       }

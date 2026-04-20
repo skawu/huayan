@@ -43,7 +43,57 @@ Rectangle {
     color: panelAltColor
     border.width: 1
     border.color: borderColor
-    implicitHeight: 300
+    implicitHeight: 420
+
+    function actionTypeIndex(value) {
+        const options = ["toggleVisible", "setProperty", "switchPage", "writeTag"]
+        return Math.max(0, options.indexOf(value))
+    }
+
+    function bindingEntries() {
+        if (!root.selectedItem || !root.selectedItem.nodeData || !root.selectedItem.nodeData.bindings) {
+            return []
+        }
+
+        const entries = []
+        const bindingMap = root.selectedItem.nodeData.bindings
+        for (let propertyName in bindingMap) {
+            const bindingValue = bindingMap[propertyName]
+            entries.push({
+                propertyName: propertyName,
+                propertyLabel: propertyName,
+                tag: bindingValue && bindingValue.tag ? String(bindingValue.tag) : ""
+            })
+        }
+        return entries
+    }
+
+    function actionEntries() {
+        if (!root.selectedItem || !root.selectedItem.nodeData || !root.selectedItem.nodeData.actions) {
+            return []
+        }
+
+        const entries = []
+        const actionMap = root.selectedItem.nodeData.actions
+        for (let triggerName in actionMap) {
+            let actionSpec = actionMap[triggerName]
+            if (Array.isArray(actionSpec)) {
+                actionSpec = actionSpec.length > 0 ? actionSpec[0] : null
+            }
+            if (!actionSpec) {
+                continue
+            }
+
+            entries.push({
+                trigger: triggerName,
+                type: actionSpec.type ? String(actionSpec.type) : "",
+                target: actionSpec.targetId ? String(actionSpec.targetId) : (actionSpec.tag ? String(actionSpec.tag) : ""),
+                propertyName: actionSpec.property ? String(actionSpec.property) : "",
+                valueText: actionSpec.value !== undefined ? String(actionSpec.value) : (actionSpec.pageId ? String(actionSpec.pageId) : "")
+            })
+        }
+        return entries
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -64,7 +114,7 @@ Rectangle {
             color: root.panelColor
             border.width: 1
             border.color: root.borderColor
-            implicitHeight: 112
+            implicitHeight: 170
 
             ColumnLayout {
                 anchors.fill: parent
@@ -72,11 +122,68 @@ Rectangle {
                 spacing: 6
 
                 Text {
-                    text: "最小绑定配置"
+                    text: "绑定配置"
                     color: root.inkColor
                     font.pixelSize: 12
                     font.bold: true
                     font.family: root.headingFontFamily
+                }
+
+                Repeater {
+                    model: root.bindingEntries()
+
+                    delegate: Rectangle {
+                        id: bindingRow
+                        required property var modelData
+                        Layout.fillWidth: true
+                        implicitHeight: 28
+                        radius: 8
+                        color: root.bindingProperty === modelData.propertyName ? root.panelAltColor : "transparent"
+                        border.width: 1
+                        border.color: root.bindingProperty === modelData.propertyName ? root.accentColor : root.borderColor
+
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: {
+                                root.bindingPropertyChangedByUser(bindingRow.modelData.propertyName)
+                                root.bindingTagChangedByUser(bindingRow.modelData.tag)
+                            }
+                        }
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            spacing: 8
+
+                            Text {
+                                text: bindingRow.modelData.propertyLabel
+                                color: root.inkColor
+                                font.pixelSize: 11
+                                font.family: root.bodyFontFamily
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                color: "transparent"
+                            }
+
+                            Text {
+                                text: bindingRow.modelData.tag
+                                color: root.accentColor
+                                font.pixelSize: 11
+                                font.family: root.bodyFontFamily
+                            }
+                        }
+                    }
+                }
+
+                Label {
+                    visible: root.bindingEntries().length === 0
+                    text: "当前组件还没有绑定。"
+                    color: root.mutedInkColor
+                    font.pixelSize: 10
+                    font.family: root.bodyFontFamily
                 }
 
                 ComboBox {
@@ -118,7 +225,7 @@ Rectangle {
             color: root.panelColor
             border.width: 1
             border.color: root.borderColor
-            implicitHeight: 176
+            implicitHeight: 228
 
             ColumnLayout {
                 anchors.fill: parent
@@ -126,11 +233,71 @@ Rectangle {
                 spacing: 6
 
                 Text {
-                    text: "最小动作配置"
+                    text: "动作配置"
                     color: root.inkColor
                     font.pixelSize: 12
                     font.bold: true
                     font.family: root.headingFontFamily
+                }
+
+                Repeater {
+                    model: root.actionEntries()
+
+                    delegate: Rectangle {
+                        id: actionRow
+                        required property var modelData
+                        Layout.fillWidth: true
+                        implicitHeight: 30
+                        radius: 8
+                        color: root.actionTrigger === modelData.trigger ? root.panelAltColor : "transparent"
+                        border.width: 1
+                        border.color: root.actionTrigger === modelData.trigger ? root.accentColor : root.borderColor
+
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: {
+                                root.actionTriggerChangedByUser(actionRow.modelData.trigger)
+                                root.actionTypeChangedByUser(actionRow.modelData.type)
+                                root.actionTargetChangedByUser(actionRow.modelData.target)
+                                root.actionPropertyChangedByUser(actionRow.modelData.propertyName)
+                                root.actionValueChangedByUser(actionRow.modelData.valueText)
+                            }
+                        }
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 10
+                            anchors.rightMargin: 10
+                            spacing: 8
+
+                            Text {
+                                text: actionRow.modelData.trigger
+                                color: root.inkColor
+                                font.pixelSize: 11
+                                font.family: root.bodyFontFamily
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                color: "transparent"
+                            }
+
+                            Text {
+                                text: actionRow.modelData.type
+                                color: root.accentColor
+                                font.pixelSize: 11
+                                font.family: root.bodyFontFamily
+                            }
+                        }
+                    }
+                }
+
+                Label {
+                    visible: root.actionEntries().length === 0
+                    text: "当前组件还没有动作。"
+                    color: root.mutedInkColor
+                    font.pixelSize: 10
+                    font.family: root.bodyFontFamily
                 }
 
                 ComboBox {
@@ -145,7 +312,7 @@ Rectangle {
                     Layout.fillWidth: true
                     enabled: root.selectedItem !== null
                     model: ["toggleVisible", "setProperty", "switchPage", "writeTag"]
-                    currentIndex: Math.max(0, ["toggleVisible", "setProperty", "switchPage", "writeTag"].indexOf(root.actionType))
+                    currentIndex: root.actionTypeIndex(root.actionType)
                     onActivated: root.actionTypeChangedByUser(currentText)
                 }
 

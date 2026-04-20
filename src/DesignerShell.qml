@@ -99,6 +99,8 @@ ApplicationWindow {
     readonly property var selectedEditableMetadataGroups: metadataEditableFieldGroups(selectedComponentMetadata)
     readonly property var inspectorBindingPropertyOptions: metadataBindablePropertyNames(selectedComponentMetadata)
     readonly property var inspectorActionTriggerOptions: metadataActionTriggerNames(selectedComponentMetadata)
+    readonly property var inspectorBindingSummaryEntries: selectedItem ? bindingSummaryEntries(selectedItem) : []
+    readonly property var inspectorActionSummaryEntries: selectedItem ? actionSummaryEntries(selectedItem) : []
     readonly property var designerAutomationRef: (typeof designerAutomation !== "undefined" && designerAutomation) ? designerAutomation : ({})
     property var projectTags: []
     property int selectedProjectTagIndex: -1

@@ -10,65 +10,70 @@ Huayan V1 的定位不是若干高保真页面集合，而是面向工业监控�
 
 ## 3. 当前阶段判断
 
-当前项目已经从“页面主导”切到“平台主导”：
-
-- 页面参考复刻仍保留价值，但不再是主线。
-- 当前主线是工程模型、组件元数据、Designer/Runtime 闭环和发布链。
-- 第一阶段组态 MVP 已启动，目标是形成最小可演示、可回归、可扩展的组态能力包。
+- 页面复刻仍有价值，但不再是主线
+- 当前主线是工程模型、组件元数据、Designer/Runtime 闭环和交付链
+- 项目已进入第一阶段组态 MVP 冲刺
 
 ## 4. 当前最小平台闭环
 
-- Designer 负责：
-  - 模板入口
-  - Library
-  - Inspector
-  - 工程读写
-  - 最小绑定/动作配置
-- Runtime 负责：
-  - 工程读取
-  - 页面实例创建
-  - `runtimeEntry` 解析
-  - 结构化绑定/动作执行
-- 工程模型负责：
-  - `ProjectDocument`
-  - `PageModel`
-  - `WidgetInstanceModel`
-  - `BindingModel`
-  - `ActionModel`
-- 元数据负责：
-  - 组件分类
-  - 可编辑字段
-  - 可绑定字段
-  - 动作描述
-  - Runtime 渲染入口
+### Designer
+
+- 模板入口
+- Library
+- Inspector
+- 工程读写
+- 最小可见 binding/action 配置
+
+### Runtime
+
+- 工程读取
+- 页面实例创建
+- `runtimeEntry` 解析
+- 结构化 binding/action 执行
+
+### 工程模型
+
+- `ProjectDocument`
+- `PageModel`
+- `WidgetInstanceModel`
+- `BindingModel`
+- `ActionModel`
+
+### 元数据
+
+- 组件分类
+- 可编辑字段
+- 可绑定字段
+- 动作描述
+- Runtime 渲染入口
 
 ## 5. 第一阶段组态 MVP 的定义
 
 第一阶段 MVP 不是完整组态平台，而是最小可用能力包：
 
-- Designer 可以插入实例并保存到 `ProjectDocument`
+- Designer 可插入实例并保存到 `ProjectDocument`
 - Inspector 至少一部分字段可编辑
 - Inspector 至少有最小 binding/action 可见入口
-- Runtime 可以按 `ProjectDocument + runtimeEntry` 创建实例
-- 结构化 `bindingModels / actionModels` 已进入第一批真实执行链
-- 仓库内有可直接回归的最小工程样例
+- Runtime 可按 `ProjectDocument + runtimeEntry` 创建实例
+- `bindingModels / actionModels` 已进入第一阶段执行链
+- 仓库内有正式样例工程和统一验证脚本
 
 ## 6. 下一阶段优先级
 
 ### P0
 
-- 扩大闭环覆盖的组件范围
-- 扩大 Inspector 的字段与分组支持
-- 扩大 Runtime 的 binding/action 执行深度
+- 扩闭环覆盖的组件范围
+- 扩 Inspector 可见编辑链
+- 扩 Runtime binding/action 执行深度
+- 固化 install 后验证与回归
 
 ### P1
 
 - 继续拆分 `DesignerShell.qml`
 - 继续拆分 `RuntimeProjectScene.qml`
-- 继续推进正式 QML root 与工程结构收口
+- 继续收口 QML root 与工程结构
 
 ### P2
 
-- 完整安装/部署/打包产品化
-- 更完整模板资产体系
-- 更系统的行业组件扩展能力
+- 安装、部署、打包进一步产品化
+- 模板与资产体系继续收口
