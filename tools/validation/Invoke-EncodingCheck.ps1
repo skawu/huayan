@@ -3,7 +3,10 @@ param(
         "docs/architecture/product-engineering-phase-2.md",
         "docs/product/configuration-mvp-phase-3.md",
         "docs/product/mvp-sample-project.md",
-        "examples/projects/mvp-configuration-loop.huayan.json"
+        "examples/projects/mvp-configuration-loop.huayan.json",
+        "docs/developer/developer-quickstart.md",
+        "docs/design/product-design-system-v1.md",
+        "docs/design/brand-system-v1.md"
     )
 )
 
@@ -18,6 +21,9 @@ $requiredByFile = @{
     "docs/product/configuration-mvp-phase-3.md" = @("MVP Phase 3", "binding", "action", "Inspector")
     "docs/product/mvp-sample-project.md" = @("MVP", "Runtime", "Designer", "bindingModels", "actionModels")
     "examples/projects/mvp-configuration-loop.huayan.json" = @("""bindingModels""", """actionModels""", """IndustrialStatusCard""", """setProperty""")
+    "docs/developer/developer-quickstart.md" = @("Windows", "Invoke-LocalBuild.ps1", "Invoke-ProductPipeline.ps1", "Invoke-EncodingCheck.ps1")
+    "docs/design/product-design-system-v1.md" = @("V1", "Huayan", "Accent", "status")
+    "docs/design/brand-system-v1.md" = @("Huayan SCADA", "Logo", "Designer", "Runtime")
 }
 
 $results = @()

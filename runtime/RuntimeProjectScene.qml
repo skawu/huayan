@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "components" as RuntimeComponents
+import "qml/components" as RuntimeComponents
 import "templates" as Templates
 
 Item {
