@@ -60,11 +60,14 @@
 
 - 把构建产物安装到目标前缀
 - 关注目录结构是否正确
+- 对当前项目来说，`qt_generate_deploy_qml_app_script()` 也是在 install 阶段执行
+- 因此 `cmake --build` 后的 `build/.../bin` 不能默认视为可直接运行目录
 
 ### deploy
 
 - 补齐运行依赖
 - 关注目标目录是否可直接运行
+- 当前 Runtime/Designer 的有效运行验证目录，应优先使用 `cmake --install` 后的目录
 
 ### package
 
