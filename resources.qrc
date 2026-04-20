@@ -1,10 +1,12 @@
 <RCC>
     <qresource prefix="/">
+        <file>designer/qml/app/DesignerApp.qml</file>
         <file>src/DesignerShell.qml</file>
         <file>designer/qml/components/DesignerBindingsActionsPanel.qml</file>
         <file>designer/qml/components/DesignerInfoCard.qml</file>
         <file>designer/qml/components/DesignerPresetStatusCards.qml</file>
         <file>designer/qml/components/DesignerTemplateEntryPanel.qml</file>
+        <file>runtime/qml/app/RuntimeApp.qml</file>
         <file>runtime/RuntimeShell.qml</file>
         <file>runtime/RuntimeProjectScene.qml</file>
         <file>runtime/assets/icons/conveyor.svg</file>

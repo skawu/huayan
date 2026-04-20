@@ -1,4 +1,4 @@
-﻿# 应用入口与启动链路
+# 应用入口与启动链路
 
 ## 文档目的
 
@@ -9,14 +9,16 @@
 ### Designer
 
 - C++ 入口：`designer/src/designer_entry.cpp`
-- 正式 QML 入口：`qrc:/src/DesignerShell.qml`
-- 说明：当前仍通过 `src/DesignerShell.qml` 作为正式 QML Shell，但这是迁移中的临时状态，后续目标是更清晰地迁向 `designer/qml/`
+- 正式活跃 QML root：`qrc:/designer/qml/app/DesignerApp.qml`
+- 兼容壳入口：`qrc:/src/DesignerShell.qml`
+- 说明：`DesignerApp.qml` 已作为正式活跃 root，旧 `DesignerShell.qml` 暂时保留为兼容壳与历史实现承载点
 
 ### Runtime
 
 - C++ 入口：`runtime/src/main.cpp`
-- 正式 QML 入口：`qrc:/runtime/RuntimeShell.qml`
-- 说明：Runtime 已以 `runtime/` 为正式产品根，后续继续收口 `RuntimeProjectScene`、模板和组件边界
+- 正式活跃 QML root：`qrc:/runtime/qml/app/RuntimeApp.qml`
+- 兼容壳入口：`qrc:/runtime/RuntimeShell.qml`
+- 说明：`RuntimeApp.qml` 已作为正式活跃 root，旧 `RuntimeShell.qml` 暂时保留为兼容壳与历史实现承载点
 
 ## 开发期验证路径
 
@@ -57,9 +59,11 @@
 
 ## 当前迁移方向
 
-- `src/` 继续降级为 Designer 临时活跃根
-- `designer/qml/` 逐步成为更清晰的 Designer QML 正式归属
-- `runtime/` 继续保持 Runtime 正式根，并进一步拆分场景和页面分发逻辑
+- `src/` 继续降级为 Designer 兼容壳与历史实现目录
+- `designer/qml/app/` 作为 Designer 正式活跃 QML root
+- `runtime/qml/app/` 作为 Runtime 正式活跃 QML root
+- `designer/qml/` 与 `runtime/qml/` 继续吸收活跃入口和辅助组件
+- `runtime/` 继续拆分场景和页面分发逻辑
 
 ## 当前结论
 

@@ -1,4 +1,4 @@
-﻿# 组态 MVP Phase 3
+# 组态 MVP Phase 3
 
 ## 1. Designer 可见编辑链比 phase 2 多了什么
 

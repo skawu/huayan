@@ -1,4 +1,4 @@
-﻿# Qt 6 / CMake 目标工程结构
+# Qt 6 / CMake 目标工程结构
 
 ## 文档目的
 
@@ -14,8 +14,8 @@
 
 ## 与 Qt 6 / CMake / QML module 规范的偏差
 
-- 正式应用入口已经在 `designer/src/` 和 `runtime/src/`，但 QML 根尚未完全迁到各自模块目录。
-- 活跃 QML 仍有一部分停留在 `src/`，不利于后续形成 `designer/qml/` 明确归属。
+- 正式应用入口已经在 `designer/src/` 和 `runtime/src/`，但历史兼容壳仍停留在 `src/DesignerShell.qml` 与 `runtime/RuntimeShell.qml`。
+- 活跃 QML root 已开始迁向 `designer/qml/app/` 与 `runtime/qml/app/`，但历史实现还未完全下沉到各自模块目录。
 - Runtime 已有 `components/` 与 `templates/` 分层，但还需要继续把场景 helper、验证态块等职责拆出。
 - 打包链刚进入第一版骨架阶段，尚未形成完整平台分发结构。
 
@@ -24,11 +24,14 @@
 ```text
 designer/
   src/          # Designer C++ 启动与控制器
-  qml/          # Designer 正式 QML 根与辅助组件
+  qml/
+    app/        # Designer 正式活跃 QML root
+    components/ # Designer 活跃辅助组件
 
 runtime/
   src/          # Runtime C++ 启动
-  qml/          # Runtime 正式 QML 根（后续目标）
+  qml/
+    app/        # Runtime 正式活跃 QML root
   components/   # Runtime 页面构成块
   templates/    # Runtime 页面模板
   assets/       # Runtime 正式资源
@@ -57,7 +60,7 @@ docs/
 
 ### src
 
-- 当前仅保留为 Designer 迁移中的临时 QML 根。
+- 当前仅保留为 Designer 兼容壳与历史实现目录。
 - 后续不应继续扩张为泛用活跃目录。
 
 ### qml
@@ -82,8 +85,8 @@ docs/
 
 ### 正式产品路径
 
-- `designer/src/designer_entry.cpp -> qrc:/src/DesignerShell.qml`
-- `runtime/src/main.cpp -> qrc:/runtime/RuntimeShell.qml`
+- `designer/src/designer_entry.cpp -> qrc:/designer/qml/app/DesignerApp.qml`
+- `runtime/src/main.cpp -> qrc:/runtime/qml/app/RuntimeApp.qml`
 - 顶层 CMake 驱动 install / deploy / package
 
 ### 开发验证路径
@@ -101,6 +104,8 @@ docs/
 - `designer/qml/components/DesignerInfoCard.qml`
 - `designer/qml/components/DesignerPresetStatusCards.qml`
 - `designer/qml/components/DesignerTemplateEntryPanel.qml`
+- `designer/qml/app/DesignerApp.qml`
+- `runtime/qml/app/RuntimeApp.qml`
 - `runtime/components/RuntimeValidationStage.qml`
 - `runtime/components/RuntimeSceneViewport.qml`
 - 监控类 SVG 已收口到 `runtime/assets/icons/monitoring/`
@@ -115,7 +120,7 @@ docs/
 
 - 继续拆分 `DesignerShell.qml`
 - 继续拆分 `RuntimeProjectScene.qml`
-- 继续统一正式入口与 smoke-test 文档口径
+- 继续把历史兼容壳逻辑从 `src/DesignerShell.qml` 和 `runtime/RuntimeShell.qml` 往正式 root 下沉
 - 继续把 Designer 活跃小块迁入 `designer/qml/components/`
 - 继续完善 install / deploy / package 主链
 - 让工程模型从代码骨架进入 Designer / Runtime 接线阶段

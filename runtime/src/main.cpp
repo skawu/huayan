@@ -140,7 +140,7 @@ int main(int argc, char *argv[])
     });
 
     // 加载主QML文件
-    const QUrl url(QStringLiteral("qrc:/runtime/RuntimeShell.qml"));
+    const QUrl url(QStringLiteral("qrc:/runtime/qml/app/RuntimeApp.qml"));
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreated,
                      &app, [url](QObject *obj, const QUrl &objUrl) {
         if (!obj && url == objUrl)
