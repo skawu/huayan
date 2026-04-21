@@ -1,59 +1,73 @@
-# 设计令牌 V1（华颜）
+# 璁捐浠ょ墝 V1锛堝崕棰滐級
 
-## 1. 目标
-- 建立可复用、可落地的样式令牌入口，避免页面内硬编码视觉值。
-- 为 Runtime 与 Designer 统一视觉语义提供基础。
+## 1. 鐩爣
+- 寤虹珛鍙鐢ㄣ€佸彲钀藉湴鐨勬牱寮忎护鐗屽叆鍙ｏ紝閬垮厤椤甸潰鍐呯‖缂栫爜瑙嗚鍊笺€?
+- 涓?Runtime 涓?Designer 缁熶竴瑙嗚璇箟鎻愪緵鍩虹銆?
 
-## 2. 令牌入口
+## 2. 浠ょ墝鍏ュ彛
 
-| 层级 | 路径 | 说明 |
+| 灞傜骇 | 璺緞 | 璇存槑 |
 |------|------|------|
-| Runtime 令牌 | `runtime/qml/theme/HyDesignTokens.qml` | Runtime 活跃路径使用 |
-| 共享令牌映射层 | `shared/designtokens/HySharedDesignTokens.qml` | Designer 与 Runtime 共用 |
+| Runtime 浠ょ墝 | untime/qml/theme/HyDesignTokens.qml | Runtime 娲昏穬璺緞浣跨敤 |
+| 鍏变韩浠ょ墝鏄犲皠灞?| shared/designtokens/HySharedDesignTokens.qml | Designer 涓?Runtime 鍏辩敤 |
 
-## 3. 令牌分层与命名 Phase 2
+## 3. 浠ょ墝鍒嗗眰涓庡懡鍚?Phase 2
 
-### 颜色
-- 背景色：`colorBgBase / colorBgPanel / colorBgPanelAlt`
-- 边框色：`colorBorder / colorBorderSoft`
-- 强调色：`colorAccent`
-- 语义色：`colorSuccess / colorWarning / colorDanger`
-- 文本色：`colorTextPrimary / colorTextSecondary`
+### 棰滆壊
+- 鑳屾櫙鑹诧細colorBgBase / colorBgPanel / colorBgPanelAlt
+- 杈规鑹诧細colorBorder / colorBorderSoft
+- 寮鸿皟鑹诧細colorAccent
+- 璇箟鑹诧細colorSuccess / colorWarning / colorDanger
+- 鏂囨湰鑹诧細colorTextPrimary / colorTextSecondary
 
-### 间距
-- `spaceXs / spaceSm / spaceMd / spaceLg / spaceXl`
+### 闂磋窛
+- spaceXs / spaceSm / spaceMd / spaceLg / spaceXl
 
-### 圆角
-- `radiusSm / radiusMd / radiusLg / radiusXl`
+### 鍦嗚
+- adiusSm / radiusMd / radiusLg / radiusXl
 
-### 描边
-- `borderThin / dividerThin`
+### 鎻忚竟
+- orderThin / dividerThin
 
-### 字号
-- `fontXs / fontSm / fontMd / fontLg / fontXl`
+### 瀛楀彿
+- ontXs / fontSm / fontMd / fontLg / fontXl
 
-### 阴影 / 层级对比 Phase 2 新增
-- `shadowElevationLow / shadowElevationMid / shadowElevationHigh / shadowElevationHighest`
-- `shadowBlurLow / shadowBlurMid / shadowBlurHigh`
-- `shadowColorBase`
-- `shadowAlphaLow / shadowAlphaMid / shadowAlphaHigh`
+### 闃村奖 / 灞傜骇瀵规瘮 Phase 2 鏂板
+- shadowElevationLow / shadowElevationMid / shadowElevationHigh / shadowElevationHighest
+- shadowBlurLow / shadowBlurMid / shadowBlurHigh
+- shadowColorBase
+- shadowAlphaLow / shadowAlphaMid / shadowAlphaHigh
 
-### 透明度层级 Phase 2 新增
-- `opacityDisabled / opacityIdle / opacityNormal / opacityHover / opacityActive`
-- `opacityEmphasisHigh / opacityEmphasisMid / opacityEmphasisLow / opacityOverlay`
+### 閫忔槑搴﹀眰绾?Phase 2 鏂板
+- opacityDisabled / opacityIdle / opacityNormal / opacityHover / opacityActive
+- opacityEmphasisHigh / opacityEmphasisMid / opacityEmphasisLow / opacityOverlay
 
-### 状态变化 Phase 2 新增
-- `stateNormal / stateSuccess / stateWarning / stateDanger`
-- `statePulseSpeed / stateTransitionMs`
+### 鐘舵€佸彉鍖?Phase 2 鏂板
+- stateNormal / stateSuccess / stateWarning / stateDanger
+- statePulseSpeed / stateTransitionMs
 
-## 4. 使用规则
-- 新基础组件必须优先使用令牌，不允许写死颜色和圆角。
-- 页面层组件允许保留少量过渡值，但需逐步替换到令牌。
-- 同一语义（例如状态色）只能使用统一令牌，避免同义多值。
-- 共享令牌映射层（`HySharedDesignTokens`）为 Designer 与 Runtime 共用，优先从 Runtime 令牌同步。
+## 4. Phase BI 浠ょ墝鎵╁睍
 
-## 5. 下一轮计划
-1. 继续扩大 Runtime 活跃区块接入范围。
-2. Designer 活跃信息面板全面接入同一套共享令牌入口。
-3. 扩展阴影令牌在面板组件中的实际应用。
-4. 给组件元数据增加"样式令牌推荐项"字段。
+### 淇℃伅瀵嗗害 / 鍒嗛殧 Phase BI 鏂板
+- densityCompactPadding: 4銆乣densityNormalPadding: 8銆乣densityRelaxedPadding: 12
+- dividerHair: 1銆乣dividerSoft: 2銆乣dividerOpacity: 0.15銆乣dividerColor
+- lineHeightTight: 14銆乣lineHeightNormal: 18銆乣lineHeightRelaxed: 24
+
+鍙岀鍚屾锛歚HyDesignTokens.qml锛圧untime 渚э級鎵╁睍鍚庯紝鍚屾鏄犲皠鍒?HySharedDesignTokens.qml锛圖esigner 鍏辩敤锛夈€?
+
+## 5. 浣跨敤瑙勫垯
+- 鏂板熀纭€缁勪欢蹇呴』浼樺厛浣跨敤浠ょ墝锛屼笉鍏佽鍐欐棰滆壊鍜屽渾瑙掋€?
+- 椤甸潰灞傜粍浠跺厑璁镐繚鐣欏皯閲忚繃娓″€硷紝浣嗛渶閫愭鏇挎崲鍒颁护鐗屻€?
+- 鍚屼竴璇箟锛堜緥濡傜姸鎬佽壊锛夊彧鑳戒娇鐢ㄧ粺涓€浠ょ墝锛岄伩鍏嶅悓涔夊鍊笺€?
+- 鍏变韩浠ょ墝鏄犲皠灞傦紙HySharedDesignTokens锛変负 Designer 涓?Runtime 鍏辩敤锛屼紭鍏堜粠 Runtime 浠ょ墝鍚屾銆?
+
+## 6. PR-BI 钀藉湴缁撴灉
+- DesignerTemplateEntryPanel 鎺ュ叆 HySharedDesignTokens锛屾浛鎹㈠叏閮ㄧ‖缂栫爜棰滆壊/瀛楀彿/闂磋窛銆?
+- IndustrialOverviewSummaryRail 鎺ュ叆 Phase2.HySectionHeader锛屾浛鎹㈡墜鍔?header 鍖哄潡銆?
+- Designer 缁勪欢寮€濮嬪叡浜悓涓€浠ょ墝浣撶郴锛屼笉鍐嶅悇鑷嫭绔嬬‖缂栫爜銆?
+
+## 7. 涓嬩竴杞鍒?
+1. 缁х画鎵╁ぇ Runtime 娲昏穬鍖哄潡鎺ュ叆鑼冨洿銆?
+2. Designer 娲昏穬淇℃伅闈㈡澘鍏ㄩ潰鎺ュ叆鍚屼竴濂楀叡浜护鐗屽叆鍙ｃ€?
+3. 鎵╁睍闃村奖浠ょ墝鍦ㄩ潰鏉跨粍浠朵腑鐨勫疄闄呭簲鐢ㄣ€?
+4. 缁欑粍浠跺厓鏁版嵁澧炲姞"鏍峰紡浠ょ墝鎺ㄨ崘椤?瀛楁銆?

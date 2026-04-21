@@ -1,88 +1,107 @@
-# 华颜产品设计系统 V1（Huayan）
+# 鍗庨浜у搧璁捐绯荤粺 V1锛圚uayan锛?
 
-## 1. 产品定位与命名
-- 品牌中文名：华颜
-- 产品定位：工业组态平台（Designer + Runtime）
-- 命名口径：中文优先，英文用于技术标识或发布产物补充
+## 1. 浜у搧瀹氫綅涓庡懡鍚?
+- 鍝佺墝涓枃鍚嶏細鍗庨
+- 浜у搧瀹氫綅锛氬伐涓氱粍鎬佸钩鍙帮紙Designer + Runtime锛?
+- 鍛藉悕鍙ｅ緞锛氫腑鏂囦紭鍏堬紝鑻辨枃鐢ㄤ簬鎶€鏈爣璇嗘垨鍙戝竷浜х墿琛ュ厖
 
-## 2. 颜色体系
-### 2.1 基础色
-- 深色背景基线：`#07111a` / `#0d1722`
-- 面板层级色：`#102637` / `#0b1722`
-- 分隔与边线：`#214767` / `#17364d`
+## 2. 棰滆壊浣撶郴
+### 2.1 鍩虹鑹?
+- 娣辫壊鑳屾櫙鍩虹嚎锛歚#07111a / #0d1722
+- 闈㈡澘灞傜骇鑹诧細#102637 / #0b1722
+- 鍒嗛殧涓庤竟绾匡細#214767 / #17364d
 
-### 2.2 语义色
-- 强调（Accent）：`#2dc6ff`
-- 成功（Success）：`#4bd6a3`
-- 警告（Warning）：`#ffb24d`
-- 危险（Danger）：`#ff6f6f`
-- 状态（status）语义必须全局一致：运行、待机、告警、故障、离线。
+### 2.2 璇箟鑹?
+- 寮鸿皟锛圓ccent锛夛細#2dc6ff
+- 鎴愬姛锛圫uccess锛夛細#4bd6a3
+- 璀﹀憡锛圵arning锛夛細#ffb24d
+- 鍗遍櫓锛圖anger锛夛細#ff6f6f
+- 鐘舵€侊紙status锛夎涔夊繀椤诲叏灞€涓€鑷达細杩愯銆佸緟鏈恒€佸憡璀︺€佹晠闅溿€佺绾裤€?
 
-## 3. 字体与层级
-- 标题层：页面标题 > 分区标题 > 区块标题
-- 正文层：主信息 > 辅助信息 > 注释信息
-- 数字层：关键指标数字需要高对比、等宽风格优先
-- Runtime 深色页保持文本对比度可读，避免灰阶过度靠近
+## 3. 瀛椾綋涓庡眰绾?
+- 鏍囬灞傦細椤甸潰鏍囬 > 鍒嗗尯鏍囬 > 鍖哄潡鏍囬
+- 姝ｆ枃灞傦細涓讳俊鎭?> 杈呭姪淇℃伅 > 娉ㄩ噴淇℃伅
+- 鏁板瓧灞傦細鍏抽敭鎸囨爣鏁板瓧闇€瑕侀珮瀵规瘮銆佺瓑瀹介鏍间紭鍏?
+- Runtime 娣辫壊椤典繚鎸佹枃鏈姣斿害鍙锛岄伩鍏嶇伆闃惰繃搴﹂潬杩?
 
-## 4. 组件视觉原则
-### 4.1 面板与卡片
-- 面板负责区域边界，卡片负责信息承载
-- 禁止无层级并列堆块；必须有主次、节奏、间距策略
+## 4. 缁勪欢瑙嗚鍘熷垯
+### 4.1 闈㈡澘涓庡崱鐗?
+- 闈㈡澘璐熻矗鍖哄煙杈圭晫锛屽崱鐗囪礋璐ｄ俊鎭壙杞?
+- 绂佹鏃犲眰绾у苟鍒楀爢鍧楋紱蹇呴』鏈変富娆°€佽妭濂忋€侀棿璺濈瓥鐣?
 
-### 4.2 表格与列表
-- 告警表格优先状态、时间、对象三要素
-- 列表项必须支持状态色与可扫读结构
+### 4.2 琛ㄦ牸涓庡垪琛?
+- 鍛婅琛ㄦ牸浼樺厛鐘舵€併€佹椂闂淬€佸璞′笁瑕佺礌
+- 鍒楄〃椤瑰繀椤绘敮鎸佺姸鎬佽壊涓庡彲鎵缁撴瀯
 
-### 4.3 告警与状态点
-- 状态点统一语义（运行/告警/故障/离线）
-- 告警样式优先可识别，不以装饰为主
+### 4.3 鍛婅涓庣姸鎬佺偣
+- 鐘舵€佺偣缁熶竴璇箟锛堣繍琛?鍛婅/鏁呴殰/绂荤嚎锛?
+- 鍛婅鏍峰紡浼樺厛鍙瘑鍒紝涓嶄互瑁呴グ涓轰富
 
-## 5. 工业图标与设备语义
-- 图标必须有设备语义，不允许纯抽象占位替代关键设备
-- 相同设备在不同页面应保持轮廓和状态语义一致
-- 视频、总览、流程三类页面共享图标语义库
+## 5. 宸ヤ笟鍥炬爣涓庤澶囪涔?
+- 鍥炬爣蹇呴』鏈夎澶囪涔夛紝涓嶅厑璁哥函鎶借薄鍗犱綅鏇夸唬鍏抽敭璁惧
+- 鐩稿悓璁惧鍦ㄤ笉鍚岄〉闈㈠簲淇濇寔杞粨鍜岀姸鎬佽涔変竴鑷?
+- 瑙嗛銆佹€昏銆佹祦绋嬩笁绫婚〉闈㈠叡浜浘鏍囪涔夊簱
 
-## 6. 商业化页面质量标准
-- 可读：关键指标与状态 3 秒内可扫读
-- 可判：异常对象可快速定位与分级
-- 可追：页面行为与动作有可追踪反馈
-- 可复用：组件风格、字段口径、语义标签可跨页复用
+## 6. 鍟嗕笟鍖栭〉闈㈣川閲忔爣鍑?
+- 鍙锛氬叧閿寚鏍囦笌鐘舵€?3 绉掑唴鍙壂璇?
+- 鍙垽锛氬紓甯稿璞″彲蹇€熷畾浣嶄笌鍒嗙骇
+- 鍙拷锛氶〉闈㈣涓轰笌鍔ㄤ綔鏈夊彲杩借釜鍙嶉
+- 鍙鐢細缁勪欢椋庢牸銆佸瓧娈靛彛寰勩€佽涔夋爣绛惧彲璺ㄩ〉澶嶇敤
 
-## 7. 与工程落地关系
-- 设计系统不是静态规范，需映射到组件元数据与 Inspector 分组
-- 新增组件必须补齐：语义色、状态口径、字段分组、默认样式
+## 7. 涓庡伐绋嬭惤鍦板叧绯?
+- 璁捐绯荤粺涓嶆槸闈欐€佽鑼冿紝闇€鏄犲皠鍒扮粍浠跺厓鏁版嵁涓?Inspector 鍒嗙粍
+- 鏂板缁勪欢蹇呴』琛ラ綈锛氳涔夎壊銆佺姸鎬佸彛寰勩€佸瓧娈靛垎缁勩€侀粯璁ゆ牱寮?
 
-## 8. 组件库进展
+## 8. 缁勪欢搴撹繘灞?
 
 ### Phase 1
-- `HyPanelContainer`：基础面板容器
-- `HyInfoCard`：基础信息卡片
-- `HyStatusBadge`：状态徽标/状态点
-- `HyAlertStripItem`：告警条目
-- `HyMetricCardBase`：指标卡基础壳
+- HyPanelContainer锛氬熀纭€闈㈡澘瀹瑰櫒
+- HyInfoCard锛氬熀纭€淇℃伅鍗＄墖
+- HyStatusBadge锛氱姸鎬佸窘鏍?鐘舵€佺偣
+- HyAlertStripItem锛氬憡璀︽潯鐩?
+- HyMetricCardBase锛氭寚鏍囧崱鍩虹澹?
 
 ### Phase 2
-- `HySectionHeader`：Section Header / 标题条壳
-- `HySummaryRailItem`：Summary Rail Item / 侧栏摘要项壳
-- `HyBottomSummaryBand`：Bottom Summary Band / 底部摘要带壳
-- `HyAlarmTableRow`：Table / Alarm Row 基础壳
-- `HyToolbarStrip`：Toolbar / Info Strip 基础壳
-- `HyDataField`：Data Field / Labeled Value 壳
+- HySectionHeader锛歋ection Header / 鏍囬鏉″３
+- HySummaryRailItem锛歋ummary Rail Item / 渚ф爮鎽樿椤瑰３
+- HyBottomSummaryBand锛欱ottom Summary Band / 搴曢儴鎽樿甯﹀３
+- HyAlarmTableRow锛歍able / Alarm Row 鍩虹澹?
+- HyToolbarStrip锛歍oolbar / Info Strip 鍩虹澹?
+- HyDataField锛欴ata Field / Labeled Value 澹?
 
-组件路径：`runtime/qml/components/phase2/`
+缁勪欢璺緞锛歚runtime/qml/components/phase2/
 
-## 9. 设计令牌进展
+### PR-BI 钀藉湴
+- IndustrialOverviewSummaryRail 鎺ュ叆 Phase2.HySectionHeader锛屾浛鎹㈡墜鍔?header 鍖哄潡锛堢涓€寮?P0 鎬昏椤?State Rail 鍖哄潡锛夈€?
+- Designer 渚ф柊澧?DesignerCanvasToolbar 鐙珛缁勪欢锛堜粠 DesignerShell.qml 鎻愬彇锛夈€?
 
-### Phase 1 令牌
-- 颜色、间距、圆角、描边、字号
+## 9. 璁捐浠ょ墝杩涘睍
 
-### Phase 2 令牌新增
-- 阴影/层级对比：`shadowElevation*`、`shadowBlur*`、`shadowAlpha*`
-- 透明度层级：`opacityDisabled`、`opacityIdle`、`opacityNormal`、`opacityHover`、`opacityActive`、`opacityEmphasis*`
-- 状态变化：`stateNormal`、`stateSuccess`、`stateWarning`、`stateDanger`、`statePulseSpeed`、`stateTransitionMs`
+### Phase 1 浠ょ墝
+- 棰滆壊銆侀棿璺濄€佸渾瑙掋€佹弿杈广€佸瓧鍙?
 
-## 10. 中长期主线纳入
+### Phase 2 浠ょ墝鏂板
+- 闃村奖/灞傜骇瀵规瘮锛歚shadowElevation*銆乣shadowBlur*銆乣shadowAlpha*
+- 閫忔槑搴﹀眰绾э細opacityDisabled銆乣opacityIdle銆乣opacityNormal銆乣opacityHover銆乣opacityActive銆乣opacityEmphasis*
+- 鐘舵€佸彉鍖栵細stateNormal銆乣stateSuccess銆乣stateWarning銆乣stateDanger銆乣statePulseSpeed銆乣stateTransitionMs
 
-### IEC 61499 / eclipse 4diac 路线
-已正式纳入中长期主线，详见 `docs/architecture/iec61499-4diac-integration-roadmap-v1.md`。
-当前阶段为架构预埋，不影响主线推进。
+### Phase BI 浠ょ墝鏂板
+- 淇℃伅瀵嗗害/鍒嗛殧锛歚densityCompactPadding銆乣densityNormalPadding銆乣densityRelaxedPadding
+- 鍒嗛殧绗︼細dividerHair銆乣dividerSoft銆乣dividerOpacity銆乣dividerColor
+- 琛岄珮锛歚lineHeightTight銆乣lineHeightNormal銆乣lineHeightRelaxed
+
+鍙岀鍚屾锛歊untime 渚?HyDesignTokens.qml 鎵╁睍鍚庯紝鍚屾鏄犲皠鍒?Designer 鍏辩敤鐨?HySharedDesignTokens.qml銆?
+
+## 10. PR-BI 娲昏穬鍖哄潡鎺ュ叆缁撴灉
+
+### Designer 鍖哄潡
+- DesignerTemplateEntryPanel 鎺ュ叆 HySharedDesignTokens锛屾浛鎹㈠叏閮ㄧ‖缂栫爜棰滆壊/瀛楀彿/闂磋窛銆?
+- DesignerCanvasToolbar 浠?DesignerShell.qml 鎻愬彇涓虹嫭绔嬬粍浠躲€?
+
+### Runtime 鍖哄潡
+- IndustrialOverviewSummaryRail 鎺ュ叆 Phase2.HySectionHeader锛屾浛鎹㈡墜鍔?header 鍖哄潡銆?
+
+## 11. 涓暱鏈熶富绾跨撼鍏?
+
+### IEC 61499 / eclipse 4diac 璺嚎
+宸叉寮忕撼鍏ヤ腑闀挎湡涓荤嚎锛岃瑙?docs/architecture/iec61499-4diac-integration-roadmap-v1.md銆傚綋鍓嶉樁娈典负鏋舵瀯棰勫煁锛孭R-BI 鏈柊澧?4diac 鍔熻兘寮€鍙戙€?
