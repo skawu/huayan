@@ -7,7 +7,7 @@
 
 ## 2. 颜色体系
 ### 2.1 基础色
-- 深色背景基线：`#08111a` / `#0d1722`
+- 深色背景基线：`#07111a` / `#0d1722`
 - 面板层级色：`#102637` / `#0b1722`
 - 分隔与边线：`#214767` / `#17364d`
 
@@ -51,3 +51,38 @@
 ## 7. 与工程落地关系
 - 设计系统不是静态规范，需映射到组件元数据与 Inspector 分组
 - 新增组件必须补齐：语义色、状态口径、字段分组、默认样式
+
+## 8. 组件库进展
+
+### Phase 1
+- `HyPanelContainer`：基础面板容器
+- `HyInfoCard`：基础信息卡片
+- `HyStatusBadge`：状态徽标/状态点
+- `HyAlertStripItem`：告警条目
+- `HyMetricCardBase`：指标卡基础壳
+
+### Phase 2
+- `HySectionHeader`：Section Header / 标题条壳
+- `HySummaryRailItem`：Summary Rail Item / 侧栏摘要项壳
+- `HyBottomSummaryBand`：Bottom Summary Band / 底部摘要带壳
+- `HyAlarmTableRow`：Table / Alarm Row 基础壳
+- `HyToolbarStrip`：Toolbar / Info Strip 基础壳
+- `HyDataField`：Data Field / Labeled Value 壳
+
+组件路径：`runtime/qml/components/phase2/`
+
+## 9. 设计令牌进展
+
+### Phase 1 令牌
+- 颜色、间距、圆角、描边、字号
+
+### Phase 2 令牌新增
+- 阴影/层级对比：`shadowElevation*`、`shadowBlur*`、`shadowAlpha*`
+- 透明度层级：`opacityDisabled`、`opacityIdle`、`opacityNormal`、`opacityHover`、`opacityActive`、`opacityEmphasis*`
+- 状态变化：`stateNormal`、`stateSuccess`、`stateWarning`、`stateDanger`、`statePulseSpeed`、`stateTransitionMs`
+
+## 10. 中长期主线纳入
+
+### IEC 61499 / eclipse 4diac 路线
+已正式纳入中长期主线，详见 `docs/architecture/iec61499-4diac-integration-roadmap-v1.md`。
+当前阶段为架构预埋，不影响主线推进。

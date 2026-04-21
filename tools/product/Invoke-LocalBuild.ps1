@@ -1,41 +1,62 @@
+# Invoke-LocalBuild.ps1
+# Huayan Local Build Entry Point
+# Usage: powershell -ExecutionPolicy Bypass -File tools\product\Invoke-LocalBuild.ps1 [-j 4]
+
 param(
-    [string]$BuildDir = "build/local-dev",
-    [string]$Generator = "Ninja",
-    [string]$BuildType = "Debug",
-    [string]$QtPrefixPath = "C:/Qt/6.8.3/mingw_64",
-    [switch]$SkipInstall
+    [int]$j = 4,
+    [switch]$configure,
+    [switch]$build,
+    [switch]$install,
+    [switch]$clean
 )
 
-Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
-$resolvedBuildDir = Join-Path $repoRoot $BuildDir
+$ProjectRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+Set-Location $ProjectRoot
 
-$originalPath = $env:PATH
-$originalCMakePrefixPath = $env:CMAKE_PREFIX_PATH
-$env:PATH = "C:\Qt\Tools\mingw1310_64\bin;C:\Qt\Tools\Ninja;$originalPath"
-$env:CMAKE_PREFIX_PATH = $QtPrefixPath
+$BuildSubdir = "build\pr-bh-fix"
+$InstallDir = "build\pr-bh-fix\install"
+$CMakePath = "C:\Qt\Tools\CMake_64\bin\cmake.exe"
+$NinjaPath = "C:\Qt\Tools\Ninja\ninja.exe"
+$Qt6CMake = "C:\Qt\6.9.3\msvc2022_64\lib\cmake"
+$BuildType = "RelWithDebInfo"
 
-try {
-    cmake -S $repoRoot -B $resolvedBuildDir -G $Generator "-DCMAKE_BUILD_TYPE=$BuildType" "-DCMAKE_PREFIX_PATH=$QtPrefixPath"
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-    cmake --build $resolvedBuildDir
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-    if (-not $SkipInstall) {
-        cmake --install $resolvedBuildDir
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    }
-
-    [pscustomobject]@{
-        BuildDir = $resolvedBuildDir
-        InstallExecuted = (-not $SkipInstall)
-        Succeeded = $true
-    } | ConvertTo-Json -Depth 4
+if (Test-Path $NinjaPath) {
+    $env:PATH = "$(Split-Path $NinjaPath -Parent);$env:PATH"
 }
-finally {
-    $env:PATH = $originalPath
-    $env:CMAKE_PREFIX_PATH = $originalCMakePrefixPath
+
+$HasCache = Test-Path (Join-Path $BuildSubdir "CMakeCache.txt")
+
+$Action = "all"
+if ($configure -and -not $build -and -not $install) { $Action = "configure" }
+if ($build -and -not $configure -and -not $install) { $Action = "build" }
+if ($install -and -not $configure -and -not $build) { $Action = "install" }
+if ($clean) {
+    if (Test-Path $BuildSubdir) { Remove-Item -Recurse -Force $BuildSubdir }
+    $HasCache = $false
 }
+
+if (!$HasCache -or $Action -eq "configure") {
+    Write-Host "=== Configure ===" -ForegroundColor Cyan
+    & $CMakePath -S . -B $BuildSubdir -G Ninja `
+        "-DCMAKE_MAKE_PROGRAM=$NinjaPath" `
+        "-DCMAKE_BUILD_TYPE=$BuildType" `
+        "-DCMAKE_PREFIX_PATH=$Qt6CMake" `
+        "-DCMAKE_INSTALL_PREFIX=$InstallDir"
+    if ($LASTEXITCODE -ne 0) { throw "Configure failed" }
+}
+
+if ($Action -eq "all" -or $Action -eq "build") {
+    Write-Host "=== Build ===" -ForegroundColor Cyan
+    & $CMakePath --build $BuildSubdir --config $BuildType --parallel $j
+    if ($LASTEXITCODE -ne 0) { throw "Build failed" }
+}
+
+if ($Action -eq "all" -or $Action -eq "install") {
+    Write-Host "=== Install ===" -ForegroundColor Cyan
+    & $CMakePath --install $BuildSubdir --prefix $InstallDir
+    if ($LASTEXITCODE -ne 0) { throw "Install failed" }
+}
+
+Write-Host "=== Local Build Complete ===" -ForegroundColor Green

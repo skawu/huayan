@@ -67,6 +67,7 @@
 - install / deploy / package 第一版骨架已建立
 - `DesignerShell.qml` 与 `RuntimeProjectScene.qml` 已开始持续拆分
 - `tools/validation/` 已成为正式验证脚本目录
+- `DesignerBottomPanel` 从 `DesignerShell.qml` 提取为独立组件
 
 ### 下一步
 
@@ -106,20 +107,31 @@
 - 扩更多字段
 - 扩更深执行链
 
-## 9. 优先级
+## 9. 设计令牌与组件库主线
 
-### P0
+### 当前状态
 
-- 闭环扩深
-- 元数据扩深
-- MVP 样例与验证脚本固化
+- `HyDesignTokens`（Runtime）和 `HySharedDesignTokens`（共享映射层）已建立
+- Phase 1 基础组件 5 个已落地
+- Phase 2 新增 6 个基础组件（Section Header、Summary Rail Item、Bottom Summary Band、Alarm Table Row、Toolbar Strip、Data Field）
+- 共享令牌映射层支持 Designer 与 Runtime 共用
 
-### P1
+### 下一步
 
-- 大文件继续拆分
-- 安装 / 部署 / 打包继续产品化
+- 继续扩大 Designer 活跃区块接入共享令牌
+- 继续扩大 Runtime 活跃区块接入新令牌体系
+- Phase 3 组件继续扩充
 
-### P2
+## 10. IEC 61499 / eclipse 4diac 集成主线（预埋）
 
-- 模板与资产体系继续整理
-- 长尾工程结构治理继续推进
+### 当前状态
+
+- 已建立 `docs/architecture/iec61499-4diac-integration-roadmap-v1.md` 路线图
+- 明确了三阶段集成路线（架构预埋 → 数据映射层 → 运行态集成）
+- 当前阶段严格不影响主线推进
+
+### 下一步
+
+- 继续按"架构预埋"阶段推进，不接入 4diac 功能
+- 等待工程模型稳定后进入第二阶段
+- 不在当前阶段做 OPC UA 通信通道或 FORTE 运行时接入

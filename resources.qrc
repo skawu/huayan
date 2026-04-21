@@ -3,6 +3,7 @@
         <file>designer/qml/app/DesignerApp.qml</file>
         <file>src/DesignerShell.qml</file>
         <file>designer/qml/components/DesignerBindingsActionsPanel.qml</file>
+        <file>designer/qml/components/DesignerBottomPanel.qml</file>
         <file>designer/qml/components/DesignerInfoCard.qml</file>
         <file>designer/qml/components/DesignerPresetStatusCards.qml</file>
         <file>designer/qml/components/DesignerTemplateEntryPanel.qml</file>
@@ -16,6 +17,12 @@
         <file>runtime/qml/components/base/HyStatusBadge.qml</file>
         <file>runtime/qml/components/base/HyAlertStripItem.qml</file>
         <file>runtime/qml/components/base/HyMetricCardBase.qml</file>
+        <file>runtime/qml/components/phase2/HySectionHeader.qml</file>
+        <file>runtime/qml/components/phase2/HySummaryRailItem.qml</file>
+        <file>runtime/qml/components/phase2/HyBottomSummaryBand.qml</file>
+        <file>runtime/qml/components/phase2/HyAlarmTableRow.qml</file>
+        <file>runtime/qml/components/phase2/HyToolbarStrip.qml</file>
+        <file>runtime/qml/components/phase2/HyDataField.qml</file>
         <file>runtime/assets/icons/conveyor.svg</file>
         <file>runtime/assets/icons/belt-conveyor-realistic.svg</file>
         <file>runtime/assets/icons/silo.svg</file>
@@ -84,5 +91,6 @@
         <file>shared/components/BaseIndustrialComponent.qml</file>
         <file>shared/components/DraggableIndustrialComponent.qml</file>
         <file>shared/components/ComponentLibraryPanel.qml</file>
+        <file>shared/designtokens/HySharedDesignTokens.qml</file>
     </qresource>
 </RCC>

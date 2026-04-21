@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "." as IndustrialComponents
+import "../qml/theme" as Theme
 
 IndustrialComponents.IndustrialPanelSurface {
     id: root
@@ -9,51 +10,52 @@ IndustrialComponents.IndustrialPanelSurface {
     property var theme
     property var sideStatusItems: []
     property var alarmRows: []
+    property var tokens: Theme.HyDesignTokens {}
 
     title: "Operations State Rail"
     subtitle: "State priority / alarm queue / event posture"
-    panelColor: root.theme.themeSurface
-    lineColor: root.theme.themeLine
-    titleColor: root.theme.themeText
-    subtitleColor: root.theme.themeMuted
+    panelColor: root.tokens.colorBgPanel
+    lineColor: root.tokens.colorBorder
+    titleColor: root.tokens.colorTextPrimary
+    subtitleColor: root.tokens.colorTextSecondary
 
     Rectangle {
         width: parent.width
         height: 24
-        radius: 8
-        color: "#102335"
-        border.width: 1
-        border.color: root.theme.themeSoftLine
+        radius: root.tokens.radiusSm
+        color: root.tokens.colorBgPanelAlt
+        border.width: root.tokens.borderThin
+        border.color: root.tokens.colorBorderSoft
 
         Row {
             anchors.verticalCenter: parent.verticalCenter
             anchors.left: parent.left
-            anchors.leftMargin: 10
-            spacing: 12
+            anchors.leftMargin: root.tokens.spaceMd
+            spacing: root.tokens.spaceLg
 
-            Text { text: "STATE RAIL"; color: root.theme.themeAccent; font.pixelSize: 10; font.bold: true }
-            Text { text: "Status first / alarms second / events third"; color: root.theme.themeMuted; font.pixelSize: 10 }
+            Text { text: "STATE RAIL"; color: root.tokens.colorAccent; font.pixelSize: root.tokens.fontXs; font.bold: true }
+            Text { text: "Status first / alarms second / events third"; color: root.tokens.colorTextSecondary; font.pixelSize: root.tokens.fontXs }
         }
     }
 
     Rectangle {
         width: parent.width
         height: 48
-        radius: 12
-        color: "#102131"
-        border.width: 1
-        border.color: root.theme.themeSoftLine
+        radius: root.tokens.radiusMd
+        color: root.tokens.colorBgPanel
+        border.width: root.tokens.borderThin
+        border.color: root.tokens.colorBorderSoft
 
         Row {
             anchors.fill: parent
-            anchors.margins: 12
-            spacing: 12
+            anchors.margins: root.tokens.spaceMd
+            spacing: root.tokens.spaceMd
 
             Rectangle {
                 width: 6
-                height: parent.height - 8
+                height: parent.height - root.tokens.spaceLg
                 radius: 3
-                color: root.theme.themeWarning
+                color: root.tokens.colorWarning
             }
 
             Column {
@@ -62,15 +64,15 @@ IndustrialComponents.IndustrialPanelSurface {
 
                 Text {
                     text: "Priority Watch"
-                    color: root.theme.themeText
-                    font.pixelSize: 11
+                    color: root.tokens.colorTextPrimary
+                    font.pixelSize: root.tokens.fontSm
                     font.bold: true
                 }
 
                 Text {
                     text: "Storage instrumentation and utility inspection remain the first operator focus."
-                    color: root.theme.themeMuted
-                    font.pixelSize: 10
+                    color: root.tokens.colorTextSecondary
+                    font.pixelSize: root.tokens.fontXs
                 }
             }
         }
@@ -79,38 +81,38 @@ IndustrialComponents.IndustrialPanelSurface {
     Rectangle {
         width: parent.width
         height: 24
-        radius: 8
-        color: "#102335"
-        border.width: 1
-        border.color: root.theme.themeSoftLine
+        radius: root.tokens.radiusSm
+        color: root.tokens.colorBgPanelAlt
+        border.width: root.tokens.borderThin
+        border.color: root.tokens.colorBorderSoft
 
         Row {
             anchors.verticalCenter: parent.verticalCenter
             anchors.left: parent.left
-            anchors.leftMargin: 10
-            spacing: 12
+            anchors.leftMargin: root.tokens.spaceMd
+            spacing: root.tokens.spaceLg
 
-            Text { text: "RAIL ORDER"; color: root.theme.themeAccent; font.pixelSize: 10; font.bold: true }
-            Text { text: "Status matrix  |  alarm queue  |  event posture"; color: root.theme.themeMuted; font.pixelSize: 10 }
+            Text { text: "RAIL ORDER"; color: root.tokens.colorAccent; font.pixelSize: root.tokens.fontXs; font.bold: true }
+            Text { text: "Status matrix  |  alarm queue  |  event posture"; color: root.tokens.colorTextSecondary; font.pixelSize: root.tokens.fontXs }
         }
     }
 
     Rectangle {
         width: parent.width
         height: 38
-        radius: 10
-        color: "#0d1d2b"
-        border.width: 1
-        border.color: root.theme.themeSoftLine
+        radius: root.tokens.radiusMd
+        color: root.tokens.colorBgPanel
+        border.width: root.tokens.borderThin
+        border.color: root.tokens.colorBorderSoft
 
         Row {
             anchors.fill: parent
-            anchors.margins: 10
-            spacing: 16
+            anchors.margins: root.tokens.spaceMd
+            spacing: root.tokens.spaceLg
 
-            Text { text: "ACTIVE 03"; color: root.theme.themeWarning; font.pixelSize: 10; font.bold: true }
-            Text { text: "WATCH 02"; color: root.theme.themeAccent; font.pixelSize: 10; font.bold: true }
-            Text { text: "EVENT FLOW STABLE"; color: root.theme.themeMuted; font.pixelSize: 10 }
+            Text { text: "ACTIVE 03"; color: root.tokens.colorWarning; font.pixelSize: root.tokens.fontXs; font.bold: true }
+            Text { text: "WATCH 02"; color: root.tokens.colorAccent; font.pixelSize: root.tokens.fontXs; font.bold: true }
+            Text { text: "EVENT FLOW STABLE"; color: root.tokens.colorTextSecondary; font.pixelSize: root.tokens.fontXs }
         }
     }
 
@@ -119,10 +121,10 @@ IndustrialComponents.IndustrialPanelSurface {
         height: 202
         title: "Area Status Matrix"
         items: root.sideStatusItems
-        panelColor: root.theme.themeSurfaceAlt
-        lineColor: root.theme.themeSoftLine
-        textColor: root.theme.themeText
-        mutedTextColor: root.theme.themeMuted
+        panelColor: root.tokens.colorBgPanelAlt
+        lineColor: root.tokens.colorBorderSoft
+        textColor: root.tokens.colorTextPrimary
+        mutedTextColor: root.tokens.colorTextSecondary
     }
 
     IndustrialComponents.IndustrialAlarmTable {
@@ -130,10 +132,10 @@ IndustrialComponents.IndustrialPanelSurface {
         height: 330
         title: "Priority Alarm / Event Queue"
         rows: root.alarmRows
-        panelColor: root.theme.themeSurfaceDeep
-        lineColor: root.theme.themeSoftLine
-        rowColor: "#0b1722"
-        textColor: root.theme.themeText
-        mutedTextColor: root.theme.themeMuted
+        panelColor: root.tokens.colorBgBase
+        lineColor: root.tokens.colorBorderSoft
+        rowColor: root.tokens.colorBgPanel
+        textColor: root.tokens.colorTextPrimary
+        mutedTextColor: root.tokens.colorTextSecondary
     }
 }

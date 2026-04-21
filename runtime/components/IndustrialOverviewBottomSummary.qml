@@ -1,68 +1,71 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "../qml/theme" as Theme
+
 Item {
     id: root
 
     property var theme
     property var summaryItems: []
+    property var tokens: Theme.HyDesignTokens {}
 
     Rectangle {
         anchors.fill: parent
-        radius: 18
-        color: root.theme.themeSurfaceDeep
-        border.width: 1
-        border.color: root.theme.themeLine
+        radius: root.tokens.radiusXl
+        color: root.tokens.colorBgBase
+        border.width: root.tokens.borderThin
+        border.color: root.tokens.colorBorder
     }
 
     Rectangle {
-        x: 18
-        y: 48
-        width: parent.width - 36
-        height: parent.height - 64
-        radius: 16
-        color: "#0c1824"
-        border.width: 1
-        border.color: "#183042"
-        opacity: 0.84
+        x: root.tokens.spaceLg
+        y: root.tokens.spaceXl + root.tokens.spaceLg
+        width: parent.width - root.tokens.spaceLg * 2
+        height: parent.height - root.tokens.spaceXl * 2 - root.tokens.spaceLg
+        radius: root.tokens.radiusLg
+        color: root.tokens.colorBgPanel
+        border.width: root.tokens.borderThin
+        border.color: root.tokens.colorBorderSoft
+        opacity: root.tokens.opacityEmphasisLow
     }
 
     Rectangle {
-        x: 28
-        y: 54
-        width: parent.width - 56
+        x: root.tokens.spaceLg + root.tokens.spaceSm
+        y: root.tokens.spaceXl + root.tokens.spaceSm
+        width: parent.width - root.tokens.spaceLg * 2 - root.tokens.spaceSm * 2
         height: 2
         radius: 1
-        color: root.theme.themeSoftLine
-        opacity: 0.24
+        color: root.tokens.colorBorderSoft
+        opacity: root.tokens.opacityEmphasisLow
     }
 
     Rectangle {
-        x: 16
-        y: 12
-        width: parent.width - 32
+        x: root.tokens.spaceMd
+        y: root.tokens.spaceSm
+        width: parent.width - root.tokens.spaceMd * 2
         height: 24
-        radius: 8
-        color: "#102335"
-        border.width: 1
-        border.color: root.theme.themeSoftLine
+        radius: root.tokens.radiusSm
+        color: root.tokens.colorBgPanelAlt
+        border.width: root.tokens.borderThin
+        border.color: root.tokens.colorBorderSoft
 
         Row {
             anchors.verticalCenter: parent.verticalCenter
             anchors.left: parent.left
-            anchors.leftMargin: 10
-            spacing: 12
+            anchors.leftMargin: root.tokens.spaceMd
+            spacing: root.tokens.spaceLg
 
-            Text { text: "OPERATIONS BAND"; color: root.theme.themeAccent; font.pixelSize: 10; font.bold: true }
-            Text { text: "Production / Storage / Alarm / Notes"; color: root.theme.themeMuted; font.pixelSize: 10 }
+            Text { text: "OPERATIONS BAND"; color: root.tokens.colorAccent; font.pixelSize: root.tokens.fontXs; font.bold: true }
+            Text { text: "Production / Storage / Alarm / Notes"; color: root.tokens.colorTextSecondary; font.pixelSize: root.tokens.fontXs }
         }
     }
 
     Row {
-        x: 28
-        y: 62
-        width: parent.width - 56
-        height: parent.height - 80
+        x: root.tokens.spaceLg
+        y: root.tokens.spaceXl + root.tokens.spaceLg + root.tokens.spaceSm
+        width: parent.width - root.tokens.spaceLg * 2
+        height: parent.height - root.tokens.spaceXl - root.tokens.spaceLg * 2 - root.tokens.spaceSm
         spacing: 0
 
         Repeater {
@@ -79,43 +82,43 @@ Item {
                 Rectangle {
                     visible: summaryColumn.index > 0
                     x: 0
-                    y: 8
+                    y: root.tokens.spaceSm
                     width: 1
-                    height: parent.height - 16
-                    color: "#183042"
-                    opacity: 0.34
+                    height: parent.height - root.tokens.spaceLg
+                    color: root.tokens.colorBorderSoft
+                    opacity: root.tokens.opacityEmphasisLow
                 }
 
                 Column {
                     anchors.fill: parent
-                    anchors.margins: 14
-                    anchors.leftMargin: summaryColumn.index > 0 ? 22 : 14
-                    spacing: 8
+                    anchors.margins: root.tokens.spaceMd
+                    anchors.leftMargin: summaryColumn.index > 0 ? root.tokens.spaceMd + root.tokens.spaceSm : root.tokens.spaceMd
+                    spacing: root.tokens.spaceSm
 
                     Row {
-                        spacing: 8
+                        spacing: root.tokens.spaceSm
 
                         Rectangle {
                             width: 8
                             height: 18
-                            radius: 4
+                            radius: root.tokens.radiusSm
                             color: summaryColumn.modelData.tone
                         }
 
                         Text {
                             text: summaryColumn.modelData.title
-                            color: root.theme.themeText
-                            font.pixelSize: 14
+                            color: root.tokens.colorTextPrimary
+                            font.pixelSize: root.tokens.fontMd
                             font.bold: true
                         }
                     }
 
                     Text {
                         text: summaryColumn.modelData.description
-                        color: root.theme.themeMuted
+                        color: root.tokens.colorTextSecondary
                         width: parent.width
                         wrapMode: Text.WordWrap
-                        font.pixelSize: 11
+                        font.pixelSize: root.tokens.fontSm
                     }
                 }
             }
