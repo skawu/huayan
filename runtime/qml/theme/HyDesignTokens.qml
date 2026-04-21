@@ -67,4 +67,16 @@ QtObject {
     readonly property color stateDanger: colorDanger
     readonly property real statePulseSpeed: 1.2
     readonly property int stateTransitionMs: 200
+
+    // 信息密度相关 Phase BI
+    readonly property int densityCompactPadding: 4
+    readonly property int densityNormalPadding: 8
+    readonly property int densityRelaxedPadding: 12
+    readonly property int dividerHair: 1
+    readonly property int dividerSoft: 2
+    readonly property real dividerOpacity: 0.15
+    readonly property color dividerColor: colorBorderSoft
+    readonly property int lineHeightTight: 14
+    readonly property int lineHeightNormal: 18
+    readonly property int lineHeightRelaxed: 24
 }

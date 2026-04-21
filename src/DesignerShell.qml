@@ -4092,45 +4092,35 @@ ApplicationWindow {
                     }
                 }
 
-                Rectangle {
+                DesignerComponents.DesignerCanvasToolbar {
                     Layout.fillWidth: true
-                    radius: 10
-                    color: panel
-                    border.width: 1
-                    border.color: border
-                    implicitHeight: 48
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.leftMargin: 12
-                        anchors.rightMargin: 12
-                        spacing: 8
-
-                        Label { text: currentPageTitle; color: ink; font.pixelSize: 15; font.bold: true; font.family: headingFont }
-                        Label { text: currentPageTemplateLabel; color: accent; font.pixelSize: 10; font.family: monoFont }
-                        Label { text: selectedItem ? ("Editing " + selectedItem.nodeLabel) : "Canvas workspace"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
-                        Item { Layout.fillWidth: true }
-                        CanvasButton { text: "Insert"; enabled: selectedLibraryKind.length > 0; onClicked: designerWindow.insertSelectedLibraryItem() }
-                        CanvasButton { text: currentTool === "select" ? "Select" : "Pan"; onClicked: currentTool = currentTool === "select" ? "pan" : "select" }
-                        CanvasButton { text: "Fit"; implicitWidth: 52; onClicked: designerWindow.fitCanvasToViewport() }
-                        CanvasButton { text: "Reset"; implicitWidth: 58; onClicked: designerWindow.resetCanvasViewport() }
-                        CanvasButton { text: bottomPanelVisible ? "Hide Panel" : "Show Panel"; implicitWidth: 88; onClicked: bottomPanelVisible = !bottomPanelVisible }
-                        CanvasButton { text: "-"; implicitWidth: 36; onClicked: canvasZoom = Math.max(25, canvasZoom - 25) }
-                        Rectangle {
-                            implicitWidth: 72
-                            implicitHeight: 32
-                            radius: 8
-                            color: panelAlt
-                            border.width: 1
-                            border.color: border
-                            Text { anchors.centerIn: parent; text: canvasZoom + "%"; color: ink; font.pixelSize: 12; font.family: bodyFont }
-                        }
-                        CanvasButton { text: "+"; implicitWidth: 36; onClicked: canvasZoom = Math.min(300, canvasZoom + 25) }
-                        CanvasButton { text: "Front"; implicitWidth: 56; enabled: selectedItem !== null; onClicked: designerWindow.moveSelectedInZ(1) }
-                        CanvasButton { text: "Back"; implicitWidth: 56; enabled: selectedItem !== null; onClicked: designerWindow.moveSelectedInZ(-1) }
-                        CanvasButton { text: "Duplicate"; enabled: selectedItem !== null; onClicked: designerWindow.duplicateSelected() }
-                        CanvasButton { text: "Delete"; enabled: selectedItem !== null; onClicked: designerWindow.removeSelected() }
-                    }
+                    currentPageTitle: root.currentPageTitle
+                    currentPageTemplateLabel: root.currentPageTemplateLabel
+                    selectedItemNodeLabel: root.selectedItem ? root.selectedItem.nodeLabel : ""
+                    currentTool: root.currentTool
+                    selectedLibraryActive: root.selectedLibraryKind.length > 0
+                    bottomPanelVisible: root.bottomPanelVisible
+                    canvasZoom: root.canvasZoom
+                    panelColor: root.panel
+                    panelAltColor: root.panelAlt
+                    borderColor: root.border
+                    inkColor: root.ink
+                    mutedInkColor: root.mutedInk
+                    accentColor: root.accent
+                    headingFontFamily: root.headingFont
+                    bodyFontFamily: root.bodyFont
+                    monoFontFamily: root.monoFont
+                    onInsertRequested: root.designerWindow.insertSelectedLibraryItem()
+                    onToggleToolRequested: root.currentTool = root.currentTool === "select" ? "pan" : "select"
+                    onFitCanvasRequested: root.designerWindow.fitCanvasToViewport()
+                    onResetCanvasRequested: root.designerWindow.resetCanvasViewport()
+                    onToggleBottomPanelRequested: root.bottomPanelVisible = !root.bottomPanelVisible
+                    onZoomOutRequested: root.canvasZoom = Math.max(25, root.canvasZoom - 25)
+                    onZoomInRequested: root.canvasZoom = Math.min(300, root.canvasZoom + 25)
+                    onBringToFrontRequested: root.designerWindow.moveSelectedInZ(1)
+                    onSendToBackRequested: root.designerWindow.moveSelectedInZ(-1)
+                    onDuplicateRequested: root.designerWindow.duplicateSelected()
+                    onDeleteRequested: root.designerWindow.removeSelected()
                 }
 
                 Rectangle {

@@ -38,6 +38,18 @@ QtObject {
     readonly property int borderThin: 1
     readonly property int dividerThin: 1
 
+    // 信息密度 / 分隔 Phase BI
+    readonly property int densityCompactPadding: 4
+    readonly property int densityNormalPadding: 8
+    readonly property int densityRelaxedPadding: 12
+    readonly property int dividerHair: 1
+    readonly property int dividerSoft: 2
+    readonly property real dividerOpacity: 0.15
+    readonly property color dividerColor: colorBorderSoft
+    readonly property int lineHeightTight: 14
+    readonly property int lineHeightNormal: 18
+    readonly property int lineHeightRelaxed: 24
+
     // 字号
     readonly property int fontXs: 10
     readonly property int fontSm: 11

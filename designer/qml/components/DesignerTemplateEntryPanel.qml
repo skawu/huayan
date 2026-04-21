@@ -3,22 +3,17 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "../../../shared/designtokens" as SharedTokens
 
 Rectangle {
     id: root
 
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     property var templateModel: null
     property string selectedTemplateKey: ""
     property string selectedTemplateLabel: ""
     property string selectedTemplateDescription: ""
     property string selectedTemplateShortLabel: ""
-    property color panelAltColor: "#132332"
-    property color panelColor: "#102637"
-    property color panelSoftColor: "#153a54"
-    property color borderColor: "#214767"
-    property color highlightColor: "#2dc6ff"
-    property color inkColor: "#dbe8f2"
-    property color mutedInkColor: "#7e97ac"
     property string headingFontFamily: "Bahnschrift"
     property string bodyFontFamily: "Segoe UI"
 
@@ -33,10 +28,10 @@ Rectangle {
 
     Layout.fillWidth: true
     implicitHeight: 134
-    radius: 10
-    color: panelAltColor
-    border.width: 1
-    border.color: borderColor
+    radius: tokens.radiusMd
+    color: tokens.colorBgPanelAlt
+    border.width: tokens.borderThin
+    border.color: tokens.colorBorder
 
     component ActionButton: Button {
         id: actionButton
@@ -46,39 +41,39 @@ Rectangle {
 
         contentItem: Text {
             text: actionButton.text
-            color: actionButton.enabled ? "#d7e2ef" : "#5e7389"
+            color: actionButton.enabled ? tokens.colorTextPrimary : tokens.colorTextSecondary
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
-            font.pixelSize: 12
+            font.pixelSize: tokens.fontSm
             font.family: root.bodyFontFamily
             font.bold: true
         }
 
         background: Rectangle {
-            radius: 10
-            color: actionButton.hovered ? Qt.lighter(root.panelSoftColor, 1.05) : root.panelColor
-            border.width: 1
-            border.color: actionButton.enabled ? root.borderColor : "#162634"
+            radius: tokens.radiusMd
+            color: actionButton.hovered ? Qt.lighter(tokens.colorBorderSoft, 1.05) : tokens.colorBgPanel
+            border.width: tokens.borderThin
+            border.color: actionButton.enabled ? tokens.colorBorder : "#162634"
         }
     }
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 10
-        spacing: 6
+        anchors.margins: tokens.spaceSm
+        spacing: tokens.spaceXs
 
         Text {
             text: "从模板创建页面"
-            color: root.inkColor
-            font.pixelSize: 12
+            color: root.tokens.colorTextPrimary
+            font.pixelSize: tokens.fontSm
             font.bold: true
             font.family: root.headingFontFamily
         }
 
         Text {
             text: root.selectedTemplateLabel + "  |  " + root.selectedTemplateDescription
-            color: root.mutedInkColor
-            font.pixelSize: 10
+            color: root.tokens.colorTextSecondary
+            font.pixelSize: tokens.fontXs
             wrapMode: Text.WordWrap
             font.family: root.bodyFontFamily
             Layout.fillWidth: true
@@ -86,7 +81,7 @@ Rectangle {
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: 4
+            spacing: tokens.spaceXs
 
             Repeater {
                 model: root.templateModel
@@ -98,16 +93,16 @@ Rectangle {
 
                     Layout.fillWidth: true
                     implicitHeight: 28
-                    radius: 8
-                    color: root.selectedTemplateKey === key ? root.panelSoftColor : root.panelColor
-                    border.width: 1
-                    border.color: root.selectedTemplateKey === key ? root.highlightColor : root.borderColor
+                    radius: tokens.radiusSm
+                    color: root.selectedTemplateKey === key ? root.tokens.colorBorderSoft : root.tokens.colorBgPanel
+                    border.width: tokens.borderThin
+                    border.color: root.selectedTemplateKey === key ? root.tokens.colorAccent : root.tokens.colorBorder
 
                     Text {
                         anchors.centerIn: parent
                         text: templateChip.shortLabel
-                        color: root.selectedTemplateKey === templateChip.key ? root.inkColor : root.mutedInkColor
-                        font.pixelSize: 10
+                        color: root.selectedTemplateKey === templateChip.key ? root.tokens.colorTextPrimary : root.tokens.colorTextSecondary
+                        font.pixelSize: tokens.fontXs
                         font.bold: root.selectedTemplateKey === templateChip.key
                         font.family: root.bodyFontFamily
                     }

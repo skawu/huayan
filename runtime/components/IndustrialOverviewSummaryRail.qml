@@ -3,6 +3,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "." as IndustrialComponents
 import "../qml/theme" as Theme
+import "../qml/components/base" as BaseComponents
+import "../qml/components/phase2" as Phase2
 
 IndustrialComponents.IndustrialPanelSurface {
     id: root
@@ -19,23 +21,10 @@ IndustrialComponents.IndustrialPanelSurface {
     titleColor: root.tokens.colorTextPrimary
     subtitleColor: root.tokens.colorTextSecondary
 
-    Rectangle {
+    Phase2.HySectionHeader {
         width: parent.width
-        height: 24
-        radius: root.tokens.radiusSm
-        color: root.tokens.colorBgPanelAlt
-        border.width: root.tokens.borderThin
-        border.color: root.tokens.colorBorderSoft
-
-        Row {
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.left: parent.left
-            anchors.leftMargin: root.tokens.spaceMd
-            spacing: root.tokens.spaceLg
-
-            Text { text: "STATE RAIL"; color: root.tokens.colorAccent; font.pixelSize: root.tokens.fontXs; font.bold: true }
-            Text { text: "Status first / alarms second / events third"; color: root.tokens.colorTextSecondary; font.pixelSize: root.tokens.fontXs }
-        }
+        title: "State Rail"
+        subtitle: "Status first / alarms second / events third"
     }
 
     Rectangle {
