@@ -102,7 +102,7 @@ cmake --install build\pr-ba-check
 $env:QT_QUICK_CONTROLS_STYLE='Basic'
 $installRoot='f:\workspace\scada\huayan\build\pr-ba-check\install'
 $runtimeExe=Join-Path $installRoot 'bin\SCADARuntime.exe'
-$project='f:\workspace\scada\huayan\examples\projects\mvp-configuration-loop.huayan.json'
+$project='f:\workspace\scada\huayan\examples\projects\regression\mvp-configuration-loop.huayan.json'
 Push-Location $installRoot
 $p=Start-Process -FilePath $runtimeExe -ArgumentList @('--project',$project) -PassThru -WorkingDirectory $installRoot
 Start-Sleep -Seconds 2

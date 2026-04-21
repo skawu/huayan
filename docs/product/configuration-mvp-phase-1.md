@@ -22,7 +22,7 @@
 
 ## 4. 最小工程样例
 
-- 路径：`examples/projects/mvp-configuration-loop.huayan.json`
+- 路径：`examples/projects/regression/mvp-configuration-loop.huayan.json`
 - 内容：
   - `IndustrialStatusCard`
   - `IndustrialVideoTile`

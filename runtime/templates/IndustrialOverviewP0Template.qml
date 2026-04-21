@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "../components" as IndustrialComponents
+import "../qml/components/overview" as OverviewComponents
 
 Item {
     id: root
@@ -88,7 +89,7 @@ Item {
         ]
     }
 
-    IndustrialComponents.IndustrialOverviewSummaryRail {
+    OverviewComponents.IndustrialOverviewSummaryRail {
         x: 1702
         y: 132
         width: 462
@@ -98,7 +99,7 @@ Item {
         alarmRows: root.alarmRows
     }
 
-    IndustrialComponents.IndustrialOverviewBottomSummary {
+    OverviewComponents.IndustrialOverviewBottomSummary {
         x: 34
         y: 888
         width: 2130

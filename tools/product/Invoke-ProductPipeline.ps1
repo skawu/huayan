@@ -1,6 +1,6 @@
 param(
     [string]$BuildDir = "build/pr-bd-check",
-    [string]$ProjectPath = "examples/projects/mvp-configuration-loop.huayan.json",
+    [string]$ProjectPath = "examples/projects/regression/mvp-configuration-loop.huayan.json",
     [string]$Generator = "Ninja",
     [string]$BuildType = "Debug",
     [string]$QtPrefixPath = "C:/Qt/6.8.3/mingw_64",
@@ -69,7 +69,7 @@ try {
 
     $designerResult = & (Join-Path $repoRoot "tools/validation/smoke/Invoke-DesignerSmoke.ps1") -InstallRoot $installArgument | ConvertFrom-Json
     $runtimeResult = & (Join-Path $repoRoot "tools/validation/smoke/Invoke-RuntimeSmoke.ps1") -InstallRoot $installArgument -ProjectPath $ProjectPath | ConvertFrom-Json
-    $regressionResult = & (Join-Path $repoRoot "tools/validation/Invoke-MvpRegression.ps1") -InstallRoot $installArgument -ProjectPath $ProjectPath | ConvertFrom-Json
+    $regressionResult = & (Join-Path $repoRoot "tools/validation/regression/Invoke-MvpRegression.ps1") -InstallRoot $installArgument -ProjectPath $ProjectPath | ConvertFrom-Json
     $encodingCheckResult = & (Join-Path $repoRoot "tools/validation/Invoke-EncodingCheck.ps1") | ConvertFrom-Json
 
     Invoke-Step -Name "package" -ScriptBlock {

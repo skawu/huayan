@@ -1,5 +1,5 @@
 param(
-    [string]$InstallRoot = "build/pr-bc-check/install",
+    [string]$InstallRoot = "build/local-dev/install",
     [string]$OutputProjectPath = "",
     [int]$DurationSeconds = 2
 )

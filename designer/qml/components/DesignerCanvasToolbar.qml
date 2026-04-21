@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "../../../shared/designtokens" as SharedTokens
 
 Rectangle {
     id: root
@@ -14,12 +15,13 @@ Rectangle {
     property bool selectedLibraryActive: false
     property bool bottomPanelVisible: false
     property int canvasZoom: 100
-    property string panelColor: "#0d1d2b"
-    property string panelAltColor: "#132332"
-    property string borderColor: "#214767"
-    property string inkColor: "#dbe8f2"
-    property string mutedInkColor: "#7e97ac"
-    property string accentColor: "#2dc6ff"
+    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property string panelColor: tokens.colorBgPanel
+    property string panelAltColor: tokens.colorBgPanelAlt
+    property string borderColor: tokens.colorBorder
+    property string inkColor: tokens.colorTextPrimary
+    property string mutedInkColor: tokens.colorTextSecondary
+    property string accentColor: tokens.colorAccent
     property string headingFontFamily: "Bahnschrift"
     property string bodyFontFamily: "Segoe UI"
     property string monoFontFamily: "Consolas"
@@ -37,9 +39,9 @@ Rectangle {
     signal deleteRequested()
 
     Layout.fillWidth: true
-    radius: 10
+    radius: tokens.radiusMd
     color: panelColor
-    border.width: 1
+    border.width: tokens.borderThin
     border.color: borderColor
     implicitHeight: 48
 
@@ -53,28 +55,28 @@ Rectangle {
             color: toolButton.enabled ? root.inkColor : root.mutedInkColor
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
-            font.pixelSize: 10
+            font.pixelSize: tokens.fontXs
             font.family: root.bodyFontFamily
             font.bold: true
         }
 
         background: Rectangle {
-            radius: 8
+            radius: tokens.radiusSm
             color: toolButton.hovered ? Qt.lighter(root.panelAltColor, 1.05) : root.panelColor
-            border.width: 1
+            border.width: tokens.borderThin
             border.color: toolButton.enabled ? root.borderColor : Qt.darker(root.borderColor, 1.2)
         }
     }
 
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: 12
-        anchors.rightMargin: 12
-        spacing: 8
+        anchors.leftMargin: tokens.spaceMd
+        anchors.rightMargin: tokens.spaceMd
+        spacing: tokens.spaceSm
 
-        Label { text: root.currentPageTitle; color: root.inkColor; font.pixelSize: 15; font.bold: true; font.family: root.headingFontFamily }
-        Label { text: root.currentPageTemplateLabel; color: root.accentColor; font.pixelSize: 10; font.family: root.monoFontFamily }
-        Label { text: root.selectedItemNodeLabel.length > 0 ? ("Editing " + root.selectedItemNodeLabel) : "Canvas workspace"; color: root.mutedInkColor; font.pixelSize: 10; font.family: root.bodyFontFamily }
+        Label { text: root.currentPageTitle; color: root.inkColor; font.pixelSize: tokens.fontLg; font.bold: true; font.family: root.headingFontFamily }
+        Label { text: root.currentPageTemplateLabel; color: root.accentColor; font.pixelSize: tokens.fontXs; font.family: root.monoFontFamily }
+        Label { text: root.selectedItemNodeLabel.length > 0 ? ("Editing " + root.selectedItemNodeLabel) : "Canvas workspace"; color: root.mutedInkColor; font.pixelSize: tokens.fontXs; font.family: root.bodyFontFamily }
         Item { Layout.fillWidth: true }
 
         CanvasToolButton { text: "Insert"; enabled: root.selectedLibraryActive; onClicked: root.insertRequested() }
@@ -87,11 +89,11 @@ Rectangle {
         Rectangle {
             implicitWidth: 72
             implicitHeight: 32
-            radius: 8
+            radius: tokens.radiusSm
             color: root.panelAltColor
-            border.width: 1
+            border.width: tokens.borderThin
             border.color: root.borderColor
-            Text { anchors.centerIn: parent; text: root.canvasZoom + "%"; color: root.inkColor; font.pixelSize: 12; font.family: root.bodyFontFamily }
+            Text { anchors.centerIn: parent; text: root.canvasZoom + "%"; color: root.inkColor; font.pixelSize: tokens.fontSm; font.family: root.bodyFontFamily }
         }
 
         CanvasToolButton { text: "+"; implicitWidth: 36; onClicked: root.zoomInRequested() }

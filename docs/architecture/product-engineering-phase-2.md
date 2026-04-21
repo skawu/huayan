@@ -36,7 +36,7 @@
   - `docs/architecture/product-engineering-phase-2.md`
   - `docs/product/configuration-mvp-phase-3.md`
   - `docs/product/mvp-sample-project.md`
-  - `examples/projects/mvp-configuration-loop.huayan.json`
+  - `examples/projects/regression/mvp-configuration-loop.huayan.json`
 - 修复动作：
   - 恢复并重写为正常中文内容。
   - 统一为 UTF-8 无 BOM。

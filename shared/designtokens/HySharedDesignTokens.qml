@@ -3,12 +3,11 @@ pragma ComponentBehavior: Bound
 import QtQuick
 
 QtObject {
-    // 华颜共享样式令牌映射层
-    // Designer / Runtime 共用同一套语义化令牌
-    // Runtime 侧：runtime/qml/theme/HyDesignTokens.qml
-    // Designer 侧：通过本映射层接入
+    // 华颜共享样式令牌映射层。
+    // Runtime 维护主令牌，Designer 通过共享映射读取同一套语义值，
+    // 避免壳层组件继续写死颜色、间距、圆角和状态色。
 
-    // 颜色语义（从 Runtime 令牌映射）
+    // 颜色语义
     readonly property color colorBgBase: "#07111a"
     readonly property color colorBgPanel: "#0d1d2b"
     readonly property color colorBgPanelAlt: "#102637"
@@ -38,7 +37,7 @@ QtObject {
     readonly property int borderThin: 1
     readonly property int dividerThin: 1
 
-    // 信息密度 / 分隔 Phase BI
+    // 信息密度 / 分隔
     readonly property int densityCompactPadding: 4
     readonly property int densityNormalPadding: 8
     readonly property int densityRelaxedPadding: 12
@@ -57,7 +56,7 @@ QtObject {
     readonly property int fontLg: 16
     readonly property int fontXl: 20
 
-    // 阴影 / 层级对比
+    // 阴影 / 层级
     readonly property real shadowElevationLow: 0.0
     readonly property real shadowElevationMid: 2.0
     readonly property real shadowElevationHigh: 4.0
@@ -81,7 +80,7 @@ QtObject {
     readonly property real opacityEmphasisLow: 0.56
     readonly property real opacityOverlay: 0.60
 
-    // 状态变化
+    // 状态语义
     readonly property color stateNormal: colorAccent
     readonly property color stateSuccess: colorSuccess
     readonly property color stateWarning: colorWarning

@@ -355,7 +355,7 @@ void ComponentMetadataRegistry::registerBuiltins()
         QStringLiteral("总览状态侧栏"),
         QStringLiteral("Status / Alarm Rails"),
         QStringLiteral("P0 Overview"),
-        QStringLiteral("runtime/components/IndustrialOverviewSummaryRail.qml"),
+        QStringLiteral("runtime/qml/components/overview/IndustrialOverviewSummaryRail.qml"),
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("State / Alarm Rail")},
             {QStringLiteral("sideStatusItems"), QVariantList{}},
@@ -383,7 +383,7 @@ void ComponentMetadataRegistry::registerBuiltins()
         QStringLiteral("总览底部信息带"),
         QStringLiteral("Summary Strip"),
         QStringLiteral("P0 Overview"),
-        QStringLiteral("runtime/components/IndustrialOverviewBottomSummary.qml"),
+        QStringLiteral("runtime/qml/components/overview/IndustrialOverviewBottomSummary.qml"),
         QVariantMap{
             {QStringLiteral("summaryItems"), QVariantList{}}
         },

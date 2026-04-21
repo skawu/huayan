@@ -17,12 +17,14 @@
         <file>runtime/qml/components/base/HyStatusBadge.qml</file>
         <file>runtime/qml/components/base/HyAlertStripItem.qml</file>
         <file>runtime/qml/components/base/HyMetricCardBase.qml</file>
+        <file>runtime/qml/components/base/qmldir</file>
         <file>runtime/qml/components/phase2/HySectionHeader.qml</file>
         <file>runtime/qml/components/phase2/HySummaryRailItem.qml</file>
         <file>runtime/qml/components/phase2/HyBottomSummaryBand.qml</file>
         <file>runtime/qml/components/phase2/HyAlarmTableRow.qml</file>
         <file>runtime/qml/components/phase2/HyToolbarStrip.qml</file>
         <file>runtime/qml/components/phase2/HyDataField.qml</file>
+        <file>runtime/qml/components/phase2/qmldir</file>
         <file>runtime/assets/icons/conveyor.svg</file>
         <file>runtime/assets/icons/belt-conveyor-realistic.svg</file>
         <file>runtime/assets/icons/silo.svg</file>
@@ -49,11 +51,12 @@
         <file>runtime/assets/icons/monitoring/video-frame.svg</file>
         <file>runtime/assets/icons/trend-line.svg</file>
         <file>runtime/assets/icons/panel-divider.svg</file>
-        <file>runtime/components/IndustrialOverviewBottomSummary.qml</file>
+        <file>runtime/qml/components/overview/IndustrialOverviewBottomSummary.qml</file>
+        <file>runtime/qml/components/overview/qmldir</file>
         <file>runtime/components/IndustrialOverviewHeaderSection.qml</file>
         <file>runtime/components/IndustrialOverviewKpiBand.qml</file>
         <file>runtime/components/IndustrialOverviewMainRegion.qml</file>
-        <file>runtime/components/IndustrialOverviewSummaryRail.qml</file>
+        <file>runtime/qml/components/overview/IndustrialOverviewSummaryRail.qml</file>
         <file>runtime/components/IndustrialVideoP0HeaderSection.qml</file>
         <file>runtime/components/IndustrialVideoP0WallSection.qml</file>
         <file>runtime/components/IndustrialVideoP0OperationsRail.qml</file>

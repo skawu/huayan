@@ -3,7 +3,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 
 QtObject {
-    // 华颜样式令牌 Phase 2：颜色、间距、圆角、描边、字号、阴影、透明度、状态。
+    // 华颜运行时样式令牌。
+    // 所有产品化基础组件优先从这里取值，避免在页面模板和壳层里继续散落视觉常量。
+
     readonly property color colorBgBase: "#07111a"
     readonly property color colorBgPanel: "#0d1d2b"
     readonly property color colorBgPanelAlt: "#102637"
@@ -36,7 +38,6 @@ QtObject {
     readonly property int fontLg: 16
     readonly property int fontXl: 20
 
-    // 阴影 / 层级对比 Phase 2
     readonly property real shadowElevationLow: 0.0
     readonly property real shadowElevationMid: 2.0
     readonly property real shadowElevationHigh: 4.0
@@ -49,7 +50,6 @@ QtObject {
     readonly property real shadowAlphaMid: 0.25
     readonly property real shadowAlphaHigh: 0.35
 
-    // 透明度层级 Phase 2
     readonly property real opacityDisabled: 0.38
     readonly property real opacityIdle: 0.62
     readonly property real opacityNormal: 1.0
@@ -60,7 +60,6 @@ QtObject {
     readonly property real opacityEmphasisLow: 0.56
     readonly property real opacityOverlay: 0.60
 
-    // 状态态变化 Phase 2
     readonly property color stateNormal: colorAccent
     readonly property color stateSuccess: colorSuccess
     readonly property color stateWarning: colorWarning
@@ -68,7 +67,6 @@ QtObject {
     readonly property real statePulseSpeed: 1.2
     readonly property int stateTransitionMs: 200
 
-    // 信息密度相关 Phase BI
     readonly property int densityCompactPadding: 4
     readonly property int densityNormalPadding: 8
     readonly property int densityRelaxedPadding: 12
