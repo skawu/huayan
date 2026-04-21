@@ -66,7 +66,6 @@
         <file>runtime/qml/components/RuntimeSceneViewport.qml</file>
         <file>runtime/components/IndustrialPageHeader.qml</file>
         <file>runtime/components/IndustrialMetricCard.qml</file>
-        <file>runtime/components/IndustrialRegionPanel.qml</file>
         <file>runtime/components/IndustrialPanelSurface.qml</file>
         <file>runtime/components/IndustrialStatusCard.qml</file>
         <file>runtime/components/IndustrialEventList.qml</file>

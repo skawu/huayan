@@ -1,0 +1,253 @@
+{
+  "documentVersion": "1.0.0",
+  "documentType": "huayan-project",
+  "storageFormat": "json",
+  "metadata": {
+    "sample": "v1-baseline",
+    "description": "鍗庨 V1 鍩虹嚎鏍蜂緥宸ョ▼"
+  },
+  "project": {
+    "projectId": "huayan-v1-baseline",
+    "name": "鍗庨 V1 鍩虹嚎宸ョ▼",
+    "entryPageId": "page-overview",
+    "schemaVersion": "1.0.0",
+    "designResolution": {
+      "width": 1920,
+      "height": 1080
+    },
+    "theme": {
+      "designerTarget": "Designer",
+      "designerThemeIndex": 0
+    },
+    "tags": [
+      {
+        "name": "plant_status",
+        "dataType": "string",
+        "value": "杩愯",
+        "description": "鍏ㄥ満鐘舵€?,
+        "isValid": true
+      },
+      {
+        "name": "alarm_count",
+        "dataType": "int",
+        "value": 0,
+        "description": "鍛婅鏁伴噺",
+        "isValid": true
+      },
+      {
+        "name": "motor_speed",
+        "dataType": "double",
+        "value": 1450.0,
+        "description": "鐢垫満杞€?,
+        "isValid": true
+      },
+      {
+        "name": "valve_position",
+        "dataType": "double",
+        "value": 75.5,
+        "description": "闃€闂ㄥ紑搴?,
+        "isValid": true
+      },
+      {
+        "name": "tank_level",
+        "dataType": "double",
+        "value": 68.2,
+        "description": "缃愪綋娑蹭綅",
+        "isValid": true
+      },
+      {
+        "name": "energy_kwh",
+        "dataType": "double",
+        "value": 1247.8,
+        "description": "鑳借€楃疮璁?,
+        "isValid": true
+      }
+    ],
+    "pages": [
+      {
+        "id": "page-overview",
+        "title": "V1 鎬昏",
+        "templateType": "industrial-overview",
+        "width": 1920,
+        "height": 1080,
+        "background": {
+          "color": "#08111b"
+        },
+        "items": [
+          {
+            "id": "header-section-1",
+            "type": "IndustrialOverviewHeaderSection",
+            "x": 0,
+            "y": 0,
+            "width": 1920,
+            "height": 80,
+            "zIndex": 0,
+            "visible": true,
+            "properties": {
+              "title": "鍏ㄥ満鐩戞帶鎬昏",
+              "subtitle": "V1 Baseline",
+              "plantStatus": "杩愯",
+              "libraryCategory": "Overview Headers"
+            }
+          },
+          {
+            "id": "kpi-band-1",
+            "type": "IndustrialOverviewKpiBand",
+            "x": 0,
+            "y": 80,
+            "width": 1920,
+            "height": 100,
+            "zIndex": 0,
+            "visible": true,
+            "properties": {
+              "libraryCategory": "Overview KPIs"
+            }
+          },
+          {
+            "id": "main-region-1",
+            "type": "IndustrialOverviewMainRegion",
+            "x": 0,
+            "y": 180,
+            "width": 1920,
+            "height": 700,
+            "zIndex": 0,
+            "visible": true,
+            "properties": {
+              "title": "涓荤洃鎺у尯",
+              "subtitle": "鍏ㄥ満璋冨害涓績",
+              "libraryCategory": "Overview Regions"
+            }
+          },
+          {
+            "id": "summary-rail-1",
+            "type": "IndustrialOverviewSummaryRail",
+            "x": 0,
+            "y": 880,
+            "width": 1920,
+            "height": 200,
+            "zIndex": 0,
+            "visible": true,
+            "properties": {
+              "title": "Operations State Rail",
+              "subtitle": "State priority / alarm queue / event posture",
+              "libraryCategory": "Overview Summary"
+            }
+          }
+        ]
+      },
+      {
+        "id": "page-video",
+        "title": "V1 瑙嗛鐩戞帶",
+        "templateType": "video-p0",
+        "width": 1920,
+        "height": 1080,
+        "background": {
+          "color": "#08111b"
+        },
+        "items": [
+          {
+            "id": "video-header-1",
+            "type": "IndustrialVideoP0HeaderSection",
+            "x": 0,
+            "y": 0,
+            "width": 1920,
+            "height": 80,
+            "zIndex": 0,
+            "visible": true,
+            "properties": {
+              "title": "瑙嗛鐩戞帶澧?,
+              "subtitle": "V1 Baseline",
+              "libraryCategory": "Video Headers"
+            }
+          },
+          {
+            "id": "video-wall-1",
+            "type": "IndustrialVideoP0WallSection",
+            "x": 0,
+            "y": 80,
+            "width": 1920,
+            "height": 700,
+            "zIndex": 0,
+            "visible": true,
+            "properties": {
+              "libraryCategory": "Video Walls"
+            }
+          },
+          {
+            "id": "operations-rail-1",
+            "type": "IndustrialVideoP0OperationsRail",
+            "x": 0,
+            "y": 780,
+            "width": 1920,
+            "height": 300,
+            "zIndex": 0,
+            "visible": true,
+            "properties": {
+              "title": "Operations Rail",
+              "subtitle": "Joint band / video analytics",
+              "libraryCategory": "Video Operations"
+            }
+          }
+        ]
+      },
+      {
+        "id": "page-detail",
+        "title": "V1 璇︽儏鎺у埗",
+        "templateType": "industrial-detail",
+        "width": 1920,
+        "height": 1080,
+        "background": {
+          "color": "#08111b"
+        },
+        "items": [
+          {
+            "id": "page-header-1",
+            "type": "IndustrialPageHeader",
+            "x": 0,
+            "y": 0,
+            "width": 1920,
+            "height": 80,
+            "zIndex": 0,
+            "visible": true,
+            "properties": {
+              "title": "V1 璇︽儏鎺у埗",
+              "subtitle": "璁惧鐩戞帶涓庢帶鍒?,
+              "libraryCategory": "Detail Headers"
+            }
+          },
+          {
+            "id": "metric-cards-1",
+            "type": "IndustrialMetricCard",
+            "x": 96,
+            "y": 100,
+            "width": 260,
+            "height": 120,
+            "zIndex": 0,
+            "visible": true,
+            "properties": {
+              "title": "鐢垫満杞€?,
+              "value": "1450.0",
+              "unit": "RPM",
+              "statusText": "姝ｅ父",
+              "libraryCategory": "Detail Metrics"
+            }
+          },
+          {
+            "id": "event-list-1",
+            "type": "IndustrialEventList",
+            "x": 96,
+            "y": 240,
+            "width": 820,
+            "height": 400,
+            "zIndex": 0,
+            "visible": true,
+            "properties": {
+              "title": "浜嬩欢鍒楄〃",
+              "libraryCategory": "Detail Events"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
