@@ -430,7 +430,7 @@ void ComponentMetadataRegistry::registerBuiltins()
         QStringLiteral("总览页头部区"),
         QStringLiteral("Overview Header"),
         QStringLiteral("P0 Overview"),
-        QStringLiteral("runtime/components/IndustrialOverviewHeaderSection.qml"),
+        QStringLiteral("runtime/qml/components/overview/IndustrialOverviewHeaderSection.qml"),
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("P0 Central Control Overview")},
             {QStringLiteral("subtitle"), QStringLiteral("Dispatch / storage / field health / alarms")},
@@ -454,7 +454,7 @@ void ComponentMetadataRegistry::registerBuiltins()
         QStringLiteral("总览 KPI 带"),
         QStringLiteral("KPI / Summary"),
         QStringLiteral("P0 Overview"),
-        QStringLiteral("runtime/components/IndustrialOverviewKpiBand.qml"),
+        QStringLiteral("runtime/qml/components/overview/IndustrialOverviewKpiBand.qml"),
         QVariantMap{
             {QStringLiteral("cardWidth"), 244},
             {QStringLiteral("cardHeight"), 116},
@@ -478,7 +478,7 @@ void ComponentMetadataRegistry::registerBuiltins()
         QStringLiteral("总览主监控区"),
         QStringLiteral("Monitoring Blocks"),
         QStringLiteral("P0 Overview"),
-        QStringLiteral("runtime/components/IndustrialOverviewMainRegion.qml"),
+        QStringLiteral("runtime/qml/components/overview/IndustrialOverviewMainRegion.qml"),
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("Main Monitoring Region")},
             {QStringLiteral("subtitle"), QStringLiteral("Whole-plant posture / dispatch center / storage and utility command focus")}
@@ -500,7 +500,7 @@ void ComponentMetadataRegistry::registerBuiltins()
         QStringLiteral("视频联合监控头部区"),
         QStringLiteral("Video Header"),
         QStringLiteral("P0 Video"),
-        QStringLiteral("runtime/components/IndustrialVideoP0HeaderSection.qml"),
+        QStringLiteral("runtime/qml/components/video/IndustrialVideoP0HeaderSection.qml"),
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("JOINT VIDEO COMMAND")},
             {QStringLiteral("subtitle"), QStringLiteral("video wall / alarm verification / operator response / field dispatch coordination")}
@@ -542,7 +542,7 @@ void ComponentMetadataRegistry::registerBuiltins()
         QStringLiteral("视频联合监控主墙区"),
         QStringLiteral("Video Wall"),
         QStringLiteral("P0 Video"),
-        QStringLiteral("runtime/components/IndustrialVideoP0WallSection.qml"),
+        QStringLiteral("runtime/qml/components/video/IndustrialVideoP0WallSection.qml"),
         QVariantMap{
             {QStringLiteral("tiles"), QVariantList{}}
         },
@@ -562,7 +562,7 @@ void ComponentMetadataRegistry::registerBuiltins()
         QStringLiteral("视频联合监控运营侧栏"),
         QStringLiteral("Status / Alarm Rails"),
         QStringLiteral("P0 Video"),
-        QStringLiteral("runtime/components/IndustrialVideoP0OperationsRail.qml"),
+        QStringLiteral("runtime/qml/components/video/IndustrialVideoP0OperationsRail.qml"),
         QVariantMap{
             {QStringLiteral("monitorItems"), QVariantList{}},
             {QStringLiteral("eventItems"), QVariantList{}},

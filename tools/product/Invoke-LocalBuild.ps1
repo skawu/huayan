@@ -1,3 +1,7 @@
+#
+# 华颜本地开发推荐入口：
+# 负责 configure / build / install，可选附带 smoke。
+#
 param(
     [string]$BuildDir = "build/local-dev",
     [string]$BuildType = "Debug",

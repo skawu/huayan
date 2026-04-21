@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../components" as IndustrialComponents
 import "../qml/components/overview" as OverviewComponents
 
 Item {
@@ -53,7 +52,7 @@ Item {
         }
     }
 
-    IndustrialComponents.IndustrialOverviewHeaderSection {
+    OverviewComponents.IndustrialOverviewHeaderSection {
         x: 34
         y: 24
         width: 2132
@@ -65,7 +64,7 @@ Item {
         statusItems: root.headerStatuses
     }
 
-    IndustrialComponents.IndustrialOverviewKpiBand {
+    OverviewComponents.IndustrialOverviewKpiBand {
         x: 34
         y: 132
         width: 1062
@@ -74,7 +73,7 @@ Item {
         cards: root.metricCards
     }
 
-    IndustrialComponents.IndustrialOverviewMainRegion {
+    OverviewComponents.IndustrialOverviewMainRegion {
         x: 34
         y: 300
         width: 1650

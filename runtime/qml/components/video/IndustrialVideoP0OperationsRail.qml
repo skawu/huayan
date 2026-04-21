@@ -2,7 +2,8 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-import "../components" as IndustrialComponents
+import "../../../components" as IndustrialComponents
+import "../../theme" as Theme
 
 Item {
     id: root
@@ -11,6 +12,7 @@ Item {
     property var monitorItems: []
     property var eventItems: []
     property var alarmRows: []
+    readonly property var tokens: Theme.HyDesignTokens {}
 
     anchors.fill: parent
 
@@ -18,23 +20,23 @@ Item {
         anchors.fill: parent
         title: "Operations Rail"
         subtitle: "state priority / alarm verification / event response"
-        panelColor: root.theme.themeSurface
-        lineColor: root.theme.themeLine
-        titleColor: root.theme.themeText
-        subtitleColor: root.theme.themeMuted
+        panelColor: root.tokens.colorBgPanel
+        lineColor: root.tokens.colorBorder
+        titleColor: root.tokens.colorTextPrimary
+        subtitleColor: root.tokens.colorTextSecondary
 
         Rectangle {
             width: parent.width
             height: 42
-            radius: 12
-            color: "#091623"
-            border.width: 1
-            border.color: root.theme.themeSoftLine
+            radius: root.tokens.radiusMd
+            color: root.tokens.colorBgBase
+            border.width: root.tokens.borderThin
+            border.color: root.tokens.colorBorderSoft
 
             Row {
                 anchors.fill: parent
-                anchors.margins: 12
-                spacing: 14
+                anchors.margins: root.tokens.spaceMd
+                spacing: root.tokens.spaceLg
 
                 Repeater {
                     model: [
@@ -59,8 +61,8 @@ Item {
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: railPriorityItem.modelData.title + "  " + railPriorityItem.modelData.note
-                            color: root.theme.themeMuted
-                            font.pixelSize: 11
+                            color: root.tokens.colorTextSecondary
+                            font.pixelSize: root.tokens.fontSm
                             font.bold: true
                         }
                     }
@@ -73,11 +75,11 @@ Item {
             height: 250
             title: "Priority Alarm Verification"
             rows: root.alarmRows
-            panelColor: root.theme.themeSurfaceDeep
-            lineColor: root.theme.themeSoftLine
-            rowColor: "#0b1722"
-            textColor: root.theme.themeText
-            mutedTextColor: root.theme.themeMuted
+            panelColor: root.tokens.colorBgBase
+            lineColor: root.tokens.colorBorderSoft
+            rowColor: root.tokens.colorBgPanel
+            textColor: root.tokens.colorTextPrimary
+            mutedTextColor: root.tokens.colorTextSecondary
         }
 
         IndustrialComponents.IndustrialEventList {
@@ -85,10 +87,10 @@ Item {
             height: 156
             title: "Event Queue"
             events: root.eventItems
-            panelColor: root.theme.themeSurfaceAlt
-            lineColor: root.theme.themeSoftLine
-            rowColor: root.theme.themeSurfaceDeep
-            textColor: root.theme.themeText
+            panelColor: root.tokens.colorBgPanelAlt
+            lineColor: root.tokens.colorBorderSoft
+            rowColor: root.tokens.colorBgBase
+            textColor: root.tokens.colorTextPrimary
         }
 
         IndustrialComponents.IndustrialSideStatusPanel {
@@ -96,10 +98,10 @@ Item {
             height: 194
             title: "Monitor Status"
             items: root.monitorItems
-            panelColor: root.theme.themeSurfaceAlt
-            lineColor: root.theme.themeSoftLine
-            textColor: root.theme.themeText
-            mutedTextColor: root.theme.themeMuted
+            panelColor: root.tokens.colorBgPanelAlt
+            lineColor: root.tokens.colorBorderSoft
+            textColor: root.tokens.colorTextPrimary
+            mutedTextColor: root.tokens.colorTextSecondary
         }
     }
 }

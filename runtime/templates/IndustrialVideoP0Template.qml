@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "../components" as IndustrialComponents
+import "../qml/components/video" as VideoComponents
 
 Item {
     id: root
@@ -50,7 +51,7 @@ Item {
         }
     }
 
-    IndustrialComponents.IndustrialVideoP0HeaderSection {
+    VideoComponents.IndustrialVideoP0HeaderSection {
         x: 34
         y: 24
         width: parent.width - 68
@@ -59,7 +60,7 @@ Item {
         statusItems: root.headerStatuses
     }
 
-    IndustrialComponents.IndustrialVideoP0WallSection {
+    VideoComponents.IndustrialVideoP0WallSection {
         x: 34
         y: 136
         width: 1488
@@ -68,7 +69,7 @@ Item {
         tiles: root.videoTiles
     }
 
-    IndustrialComponents.IndustrialVideoP0OperationsRail {
+    VideoComponents.IndustrialVideoP0OperationsRail {
         x: 1544
         y: 136
         width: 618

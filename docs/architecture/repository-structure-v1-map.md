@@ -1,27 +1,47 @@
-# 华颜 V1 仓库结构映射
+# 华颜 V1 仓库结构地图
 
-## 1. 正式活跃路径
-- `designer/qml/`：Designer 正式活跃 QML 根。
-- `runtime/qml/`：Runtime 正式活跃 QML 根。
-- `shared/`：Designer/Runtime 共用代码、元数据、共享令牌、公共资源。
-- `tools/product/`：本地构建、产品流水线、交付链。
+## 1. 当前正式路径
+- `designer/src/`：Designer C++ 入口与桥接控制器。
+- `designer/qml/app/`：Designer 正式活跃 QML root。
+- `designer/qml/components/`：Designer 活跃组件与面板区块。
+- `runtime/src/`：Runtime C++ 入口。
+- `runtime/qml/app/`：Runtime 正式活跃 QML root 与场景分发辅助。
+- `runtime/qml/components/`：Runtime 正式活跃组件目录。
+- `runtime/qml/theme/`：Runtime 令牌入口。
+- `shared/`：Designer / Runtime 共用核心代码、元数据、共享令牌、公共资源。
+- `examples/projects/regression/`：正式回归样例。
+- `tools/product/`：本地构建、产品流水线、package 入口。
 - `tools/validation/`：smoke、regression、encoding check。
 
-## 2. 样例与回归
-- `examples/projects/regression/`：正式回归样例。
-- `examples/projects/`：后续可再细分为 regression / demo / experimental，本轮先把正式回归样例收口到 `regression/`。
+## 2. 兼容保留路径
+- `src/DesignerShell.qml`：Designer 兼容壳，仍承载历史实现，但不再视为正式活跃 root。
+- `runtime/RuntimeShell.qml`：Runtime 兼容壳，仍保留入口兼容价值。
+- `tools/validation/Invoke-MvpRegression.ps1`：顶层兼容 wrapper，正式实现已下沉到 `tools/validation/regression/`。
 
-## 3. 本轮真实收口
-1. 正式回归样例迁入 `examples/projects/regression/`。
-2. `IndustrialOverviewSummaryRail`、`IndustrialOverviewBottomSummary` 迁入 `runtime/qml/components/overview/`。
-3. `tools/validation/regression/Invoke-MvpRegression.ps1` 成为正式 regression 实现，顶层保留兼容 wrapper。
+## 3. 待退役路径
+- `runtime/components/`：仍保留大量历史 Runtime 组件，后续按活跃度逐步迁往 `runtime/qml/components/`。
+- `examples/projects/` 根目录：只保留目录分层说明，不再混放正式回归样例。
+- `src/` 下历史 QML/旧结构：后续继续压缩到 `designer/qml/` 正式路径。
 
-## 4. 当前边界
-- `src/DesignerShell.qml`、`runtime/RuntimeShell.qml`：兼容壳仍存在，但正式活跃 root 已在 `designer/qml/app/` 与 `runtime/qml/app/`。
-- `tools/product/` 不负责细粒度 smoke，本轮只做构建/流水线/交付入口。
-- `tools/validation/` 只负责验证，不承载产品构建逻辑。
+## 4. 本轮真实收口
+1. `IndustrialOverviewHeaderSection`、`IndustrialOverviewKpiBand`、`IndustrialOverviewMainRegion` 迁入 `runtime/qml/components/overview/`。
+2. `IndustrialVideoP0HeaderSection`、`IndustrialVideoP0WallSection`、`IndustrialVideoP0OperationsRail` 迁入 `runtime/qml/components/video/`。
+3. `examples/projects/` 明确拆分为 `regression/`、`v1/`、`experimental/` 三层边界。
+4. `resources.qrc`、模板导入路径、`ComponentMetadata.runtimeEntry` 已同步到正式路径。
 
-## 5. 下一步
-1. 继续把活跃组件从历史路径迁到正式 QML 根附近。
-2. 继续压缩兼容壳职责。
-3. 继续清晰区分正式样例、回归样例、实验样例。
+## 5. examples/projects 边界
+- `examples/projects/regression/`：正式回归样例，服务 smoke/regression/pipeline。
+- `examples/projects/v1/`：后续正式 V1 交付样例目录。
+- `examples/projects/experimental/`：临时或实验性样例目录。
+
+## 6. tools 边界
+- `tools/product/`：负责 configure/build/install/package/pipeline 编排。
+- `tools/validation/`：负责 smoke、regression、encoding 等验证动作。
+- `tools/validation/core/`：验证脚本共用函数与内部辅助。
+- `tools/validation/regression/`：正式回归实现。
+- `tools/validation/smoke/`：Designer / Runtime 短时验证。
+
+## 7. 下一轮迁移优先级
+1. 继续把活跃 Runtime 组件从 `runtime/components/` 下沉到 `runtime/qml/components/`。
+2. 继续压缩 `src/DesignerShell.qml` 的历史实现，把活跃区块迁到 `designer/qml/components/`。
+3. 给 `examples/projects/v1/` 落正式交付样例，而不是只保留回归样例。

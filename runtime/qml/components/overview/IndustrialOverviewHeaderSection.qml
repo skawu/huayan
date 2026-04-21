@@ -1,9 +1,9 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "." as IndustrialComponents
-import "../qml/components/base" as BaseComponents
-import "../qml/theme" as Theme
+import "../../../components" as IndustrialComponents
+import "../base" as BaseComponents
+import "../../theme" as Theme
 
 Item {
     id: root

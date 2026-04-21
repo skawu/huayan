@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "." as IndustrialComponents
+import "../../../components" as IndustrialComponents
 
 IndustrialComponents.IndustrialRegionPanel {
     id: root

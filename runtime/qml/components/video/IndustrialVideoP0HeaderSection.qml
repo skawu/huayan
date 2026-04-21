@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 
-import "../components" as IndustrialComponents
+import "../../../components" as IndustrialComponents
 
 Item {
     id: root

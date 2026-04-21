@@ -1,7 +1,9 @@
 param(
     [string[]]$Files = @(
         "docs/product/v1-commercial-scada-definition.md",
+        "docs/product/business-architecture-v1.md",
         "docs/architecture/v1-delivery-workstreams.md",
+        "docs/architecture/technical-architecture-v1.md",
         "docs/architecture/repository-structure-v1-map.md",
         "docs/developer/developer-quickstart.md",
         "docs/developer/v1-build-run-package-guide.md",
@@ -13,6 +15,9 @@ param(
         "docs/design/v1-required-components.md",
         "docs/product/mvp-sample-project.md",
         "docs/product/configuration-mvp-phase-3.md",
+        "examples/projects/README.md",
+        "examples/projects/v1/README.md",
+        "examples/projects/experimental/README.md",
         "examples/projects/regression/mvp-configuration-loop.huayan.json"
     )
 )
@@ -25,7 +30,9 @@ $utf8Strict = New-Object System.Text.UTF8Encoding($false, $true)
 
 $requiredByFile = @{
     "docs/product/v1-commercial-scada-definition.md" = @("V1", "Designer", "Runtime", "ProjectDocument")
+    "docs/product/business-architecture-v1.md" = @("Runtime", "IEC 61499", "SCADA", "V1")
     "docs/architecture/v1-delivery-workstreams.md" = @("Qt 6", "Designer", "Runtime", "IEC 61499")
+    "docs/architecture/technical-architecture-v1.md" = @("ProjectDocument", "Metadata Registry", "designer/qml/app", "runtime/qml/app")
     "docs/architecture/repository-structure-v1-map.md" = @("designer/qml", "runtime/qml", "tools/product", "examples/projects/regression")
     "docs/developer/developer-quickstart.md" = @("Invoke-LocalBuild.ps1", "Invoke-ProductPipeline.ps1", "Invoke-EncodingCheck.ps1")
     "docs/developer/v1-build-run-package-guide.md" = @("install", "package", "smoke", "regression")
@@ -33,10 +40,13 @@ $requiredByFile = @{
     "docs/design/brand-system-v1.md" = @("Huayan SCADA", "Designer", "Runtime")
     "docs/design/design-tokens-v1.md" = @("HyDesignTokens.qml", "HySharedDesignTokens.qml", "spaceMd", "fontMd")
     "docs/design/component-library-phase-1.md" = @("HyPanelContainer", "HyMetricCardBase", "Header + KPI")
-    "docs/design/component-library-phase-2.md" = @("DesignerBottomPanel", "IndustrialVideoP0JointBand", "HySharedDesignTokens.qml")
+    "docs/design/component-library-phase-2.md" = @("DesignerBindingsActionsPanel", "IndustrialVideoP0OperationsRail", "runtime/qml/components/video")
     "docs/design/v1-required-components.md" = @("Inspector", "Toolbar", "Runtime")
     "docs/product/mvp-sample-project.md" = @("bindingModels", "actionModels", "Runtime", "Designer")
     "docs/product/configuration-mvp-phase-3.md" = @("MVP Phase 3", "binding", "action", "regression")
+    "examples/projects/README.md" = @("regression/", "v1/", "experimental/")
+    "examples/projects/v1/README.md" = @("V1", "README")
+    "examples/projects/experimental/README.md" = @("experimental", "README")
     "examples/projects/regression/mvp-configuration-loop.huayan.json" = @("""bindingModels""", """actionModels""", """IndustrialStatusCard""", """setProperty""")
 }
 

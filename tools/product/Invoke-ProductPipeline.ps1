@@ -1,3 +1,7 @@
+#
+# 华颜 V1 产品流水线入口：
+# 负责 configure / build / install / smoke / regression / encoding / package。
+#
 param(
     [string]$BuildDir = "build/pr-bd-check",
     [string]$ProjectPath = "examples/projects/regression/mvp-configuration-loop.huayan.json",

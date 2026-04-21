@@ -3,10 +3,12 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "../../../shared/designtokens" as SharedTokens
 
 Rectangle {
     id: root
 
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     property var selectedComponentMetadata: ({})
     property var selectedItem: null
     property var bindingPropertyOptions: []
@@ -18,12 +20,12 @@ Rectangle {
     property string actionTarget: ""
     property string actionProperty: ""
     property string actionValue: ""
-    property color panelColor: "#102637"
-    property color panelAltColor: "#132332"
-    property color borderColor: "#214767"
-    property color inkColor: "#dbe8f2"
-    property color mutedInkColor: "#7e97ac"
-    property color accentColor: "#2dc6ff"
+    property color panelColor: tokens.colorBgPanel
+    property color panelAltColor: tokens.colorBgPanelAlt
+    property color borderColor: tokens.colorBorder
+    property color inkColor: tokens.colorTextPrimary
+    property color mutedInkColor: tokens.colorTextSecondary
+    property color accentColor: tokens.colorAccent
     property string headingFontFamily: "Microsoft YaHei UI"
     property string bodyFontFamily: "Microsoft YaHei UI"
 
@@ -43,7 +45,7 @@ Rectangle {
 
     Layout.fillWidth: true
     Layout.fillHeight: true
-    radius: 14
+    radius: tokens.radiusLg
     color: panelAltColor
     border.width: 1
     border.color: borderColor
@@ -101,29 +103,29 @@ Rectangle {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 12
-        spacing: 8
+        anchors.margins: tokens.spaceMd
+        spacing: tokens.spaceSm
 
         Label {
             text: root.selectedComponentMetadata.title ? ("绑定与动作 | " + root.selectedComponentMetadata.title) : "绑定与动作"
             color: root.inkColor
-            font.pixelSize: 13
+            font.pixelSize: tokens.fontMd
             font.bold: true
             font.family: root.headingFontFamily
         }
 
         Rectangle {
             Layout.fillWidth: true
-            radius: 10
+            radius: tokens.radiusMd
             color: root.panelColor
-            border.width: 1
+            border.width: tokens.borderThin
             border.color: root.borderColor
             implicitHeight: 190
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.margins: 12
-                spacing: 6
+                anchors.margins: tokens.spaceMd
+                spacing: tokens.spaceXs
 
                 RowLayout {
                     Layout.fillWidth: true
@@ -131,7 +133,7 @@ Rectangle {
                     Text {
                         text: "绑定配置"
                         color: root.inkColor
-                        font.pixelSize: 12
+                        font.pixelSize: tokens.fontSm
                         font.bold: true
                         font.family: root.headingFontFamily
                     }
@@ -153,16 +155,16 @@ Rectangle {
                         required property var modelData
                         Layout.fillWidth: true
                         implicitHeight: 30
-                        radius: 8
+                        radius: tokens.radiusSm
                         color: root.bindingProperty === modelData.propertyName ? root.panelAltColor : "transparent"
-                        border.width: 1
+                        border.width: tokens.borderThin
                         border.color: root.bindingProperty === modelData.propertyName ? root.accentColor : root.borderColor
 
                         RowLayout {
                             anchors.fill: parent
-                            anchors.leftMargin: 10
-                            anchors.rightMargin: 8
-                            spacing: 8
+                            anchors.leftMargin: tokens.spaceMd
+                            anchors.rightMargin: tokens.spaceSm
+                            spacing: tokens.spaceSm
 
                             MouseArea {
                                 Layout.fillWidth: true
@@ -176,7 +178,7 @@ Rectangle {
                             Text {
                                 text: bindingRow.modelData.propertyLabel
                                 color: root.inkColor
-                                font.pixelSize: 11
+                                font.pixelSize: tokens.fontSm
                                 font.family: root.bodyFontFamily
                             }
 
@@ -188,7 +190,7 @@ Rectangle {
                             Text {
                                 text: bindingRow.modelData.tag
                                 color: root.accentColor
-                                font.pixelSize: 11
+                                font.pixelSize: tokens.fontSm
                                 font.family: root.bodyFontFamily
                             }
 
@@ -204,7 +206,7 @@ Rectangle {
                     visible: root.bindingEntries().length === 0
                     text: "当前组件还没有绑定。"
                     color: root.mutedInkColor
-                    font.pixelSize: 10
+                    font.pixelSize: tokens.fontXs
                     font.family: root.bodyFontFamily
                 }
 
@@ -225,9 +227,9 @@ Rectangle {
                     font.family: root.bodyFontFamily
                     onTextChanged: root.bindingTagChangedByUser(text)
                     background: Rectangle {
-                        radius: 8
+                        radius: tokens.radiusSm
                         color: root.panelAltColor
-                        border.width: 1
+                        border.width: tokens.borderThin
                         border.color: root.borderColor
                     }
                 }
@@ -243,16 +245,16 @@ Rectangle {
 
         Rectangle {
             Layout.fillWidth: true
-            radius: 10
+            radius: tokens.radiusMd
             color: root.panelColor
-            border.width: 1
+            border.width: tokens.borderThin
             border.color: root.borderColor
             implicitHeight: 248
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.margins: 12
-                spacing: 6
+                anchors.margins: tokens.spaceMd
+                spacing: tokens.spaceXs
 
                 RowLayout {
                     Layout.fillWidth: true
@@ -260,7 +262,7 @@ Rectangle {
                     Text {
                         text: "动作配置"
                         color: root.inkColor
-                        font.pixelSize: 12
+                        font.pixelSize: tokens.fontSm
                         font.bold: true
                         font.family: root.headingFontFamily
                     }
@@ -282,16 +284,16 @@ Rectangle {
                         required property var modelData
                         Layout.fillWidth: true
                         implicitHeight: 32
-                        radius: 8
+                        radius: tokens.radiusSm
                         color: root.actionTrigger === modelData.trigger ? root.panelAltColor : "transparent"
-                        border.width: 1
+                        border.width: tokens.borderThin
                         border.color: root.actionTrigger === modelData.trigger ? root.accentColor : root.borderColor
 
                         RowLayout {
                             anchors.fill: parent
-                            anchors.leftMargin: 10
-                            anchors.rightMargin: 8
-                            spacing: 8
+                            anchors.leftMargin: tokens.spaceMd
+                            anchors.rightMargin: tokens.spaceSm
+                            spacing: tokens.spaceSm
 
                             MouseArea {
                                 Layout.fillWidth: true
@@ -308,7 +310,7 @@ Rectangle {
                             Text {
                                 text: actionRow.modelData.trigger
                                 color: root.inkColor
-                                font.pixelSize: 11
+                                font.pixelSize: tokens.fontSm
                                 font.family: root.bodyFontFamily
                             }
 
@@ -320,7 +322,7 @@ Rectangle {
                             Text {
                                 text: actionRow.modelData.type
                                 color: root.accentColor
-                                font.pixelSize: 11
+                                font.pixelSize: tokens.fontSm
                                 font.family: root.bodyFontFamily
                             }
 
@@ -336,7 +338,7 @@ Rectangle {
                     visible: root.actionEntries().length === 0
                     text: "当前组件还没有动作。"
                     color: root.mutedInkColor
-                    font.pixelSize: 10
+                    font.pixelSize: tokens.fontXs
                     font.family: root.bodyFontFamily
                 }
 
@@ -366,9 +368,9 @@ Rectangle {
                     font.family: root.bodyFontFamily
                     onTextChanged: root.actionTargetChangedByUser(text)
                     background: Rectangle {
-                        radius: 8
+                        radius: tokens.radiusSm
                         color: root.panelAltColor
-                        border.width: 1
+                        border.width: tokens.borderThin
                         border.color: root.borderColor
                     }
                 }
@@ -383,9 +385,9 @@ Rectangle {
                     font.family: root.bodyFontFamily
                     onTextChanged: root.actionPropertyChangedByUser(text)
                     background: Rectangle {
-                        radius: 8
+                        radius: tokens.radiusSm
                         color: root.panelAltColor
-                        border.width: 1
+                        border.width: tokens.borderThin
                         border.color: root.borderColor
                     }
                 }
@@ -399,9 +401,9 @@ Rectangle {
                     font.family: root.bodyFontFamily
                     onTextChanged: root.actionValueChangedByUser(text)
                     background: Rectangle {
-                        radius: 8
+                        radius: tokens.radiusSm
                         color: root.panelAltColor
-                        border.width: 1
+                        border.width: tokens.borderThin
                         border.color: root.borderColor
                     }
                 }

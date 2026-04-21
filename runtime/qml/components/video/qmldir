@@ -1,0 +1,4 @@
+module Huayan.Runtime.Video
+IndustrialVideoP0HeaderSection 1.0 IndustrialVideoP0HeaderSection.qml
+IndustrialVideoP0WallSection 1.0 IndustrialVideoP0WallSection.qml
+IndustrialVideoP0OperationsRail 1.0 IndustrialVideoP0OperationsRail.qml

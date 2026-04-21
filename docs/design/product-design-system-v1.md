@@ -1,41 +1,30 @@
 # 华颜产品设计系统 V1
 
 ## 1. 定位
-华颜不是页面样机集合，而是面向工业 SCADA V1 的可交付产品。设计系统的目标是让 Runtime、Designer、组件库与样例工程共享同一套产品化视觉语言。
+华颜 V1 不是页面原型集合，而是工业 SCADA 商业化第一版。设计系统的目标是让 Designer、Runtime、组件库和样例工程共享统一的产品语言。
 
 ## 2. 品牌口径
 - 中文主品牌：华颜
 - 英文辅名：Huayan SCADA
-- UI 文案默认优先中文，术语保留必要英文。
+- UI 文案默认中文优先，必要时保留英文术语。
 
-## 3. 颜色体系
-- 基础背景：深色工业监控背景，强调稳定、连续、值班态。
-- 面板色：面板、次级面板、深面板三层。
-- 强调色：蓝色强调，用于主状态、可交互入口、关键提示。
-- 成功/警告/危险：分别用于稳定、关注、报警。
-- 文本主次：主文本、次文本必须稳定分层，避免页面内任意漂移。
+## 3. 设计系统骨架
+- 共享令牌：`shared/designtokens/HySharedDesignTokens.qml`
+- Runtime 令牌：`runtime/qml/theme/HyDesignTokens.qml`
+- 基础组件：面板、信息卡、状态徽标、告警条、指标卡等
+- 业务壳层：总览页、视频页、Designer Inspector / 模板入口等活跃区块
 
-## 4. 字体层级
-- 标题：页面标题、区块标题、卡片标题分级。
-- 正文：信息说明、描述文本。
-- 数字：指标数值、状态计数、短标签。
+## 4. 当前活跃接入
+- Designer：`DesignerBottomPanel`、`DesignerCanvasToolbar`、`DesignerBindingsActionsPanel`
+- Runtime：`IndustrialVideoP0JointBand`、`IndustrialVideoP0OperationsRail`、总览页 overview 组件组
 
-## 5. 组件视觉原则
-- 面板：优先统一面板容器，不再在页面里重复写背景、边框、圆角。
-- 卡片：指标卡、信息卡、告警项必须共享基础壳层。
-- 状态点/徽标：统一状态色、尺寸和可读性。
-- 表格/摘要区：优先统一分隔、行密度和主次文字规则。
+## 5. 商业化质量标准
+- 统一令牌，而不是继续页面内手写颜色、边框、圆角、间距。
+- 统一基础壳层，而不是每个页面自己定义面板与卡片结构。
+- 统一主次与状态语言，而不是只追求“能显示”。
+- 所有活跃区块都要逐步进入正式组件体系。
 
-## 6. 工业语义原则
-- 图标不是装饰，必须服务于设备、工艺、视频、告警等真实语义。
-- 不使用与工业监控无关的泛消费级视觉手法。
-- 页面质量标准是“现代、稳定、可交付”，不是 demo 感。
-
-## 7. 当前已接入活跃区块
-- Designer：`DesignerBottomPanel`、`DesignerCanvasToolbar` 已接入共享令牌。
-- Runtime：`IndustrialVideoP0JointBand` 已接入统一令牌；总览页 `IndustrialOverviewSummaryRail` 与 `IndustrialOverviewBottomSummary` 已迁入正式活跃路径。
-
-## 8. 下一步
-1. 扩大基础组件覆盖面。
-2. 让更多 Designer/Runtime 活跃区块接入统一令牌。
-3. 逐步替换页面内硬编码视觉块。
+## 6. 下一步
+1. 扩大 V1 必需组件落地范围。
+2. 继续把 Designer / Runtime 活跃区块切到统一设计系统。
+3. 让设计系统成为页面交付主线的上层约束，而不是附属文档。
