@@ -23,6 +23,9 @@ $result = Invoke-ShortProcess `
     -ArgumentList @("--project", $resolvedProjectPath) `
     -WorkingDirectory $resolvedInstallRoot `
     -DurationSeconds $DurationSeconds `
-    -EnvironmentMap @{ QT_QUICK_CONTROLS_STYLE = "Basic" }
+    -EnvironmentMap @{
+        QT_QUICK_CONTROLS_STYLE = "Basic"
+        QT_QPA_PLATFORM = "offscreen"
+    }
 
 $result | ConvertTo-Json -Depth 4
