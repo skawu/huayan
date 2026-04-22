@@ -1,53 +1,53 @@
 # 华颜 V1 技术架构
 
-## 1. 顶层技术分层
-- Designer：工程编辑、组件插入、属性编辑、绑定/动作配置入口。
-- Runtime：工程实例消费、组件渲染、绑定执行、动作执行。
-- Shared / Core：工程模型、元数据注册、共享令牌、公共基础能力。
-- ProjectDocument：工程文件主模型与读写主链。
-- Metadata Registry：组件元数据注册、Designer 读取、Runtime 运行入口映射。
-- Validation / Product Pipeline：构建、install、smoke、regression、encoding、package。
-- Packaging / Deploy：Qt deploy、install 布局、ZIP / 安装器产物。
+## 1. 顶层分层
 
-## 2. Qt 6 / CMake 工程关系
-- `designer/CMakeLists.txt`：Designer 可执行程序与其 QML 入口。
-- `runtime/CMakeLists.txt`：Runtime 可执行程序与其 QML 入口。
-- 根 `CMakeLists.txt`：共享资源、产品流水线、install/package 整体编排。
+- Designer：负责工程编辑、属性编辑、绑定/动作编辑、样例工程打开与保存。
+- Runtime：负责页面加载、组件渲染、标签绑定与动作执行。
+- Shared/Core：负责 ProjectDocument、元数据、标签服务、WidgetFactory 等共享能力。
+- Validation / Product Pipeline：负责 smoke、regression、编码检查、产品流水线与打包入口。
+- Packaging / Deploy：负责 install、deploy、ZIP/安装器产物。
 
-## 3. QML 根、组件层、模板层、共享层的依赖方向
-- `designer/qml/app` -> `designer/qml/components` -> `shared/`
-- `runtime/qml/app` -> `runtime/templates` -> `runtime/qml/components` / `runtime/components` -> `shared/`
-- `shared/` 不依赖 Designer / Runtime 具体界面层。
+## 2. 正式目录
 
-## 4. 允许依赖与禁止依赖
-### 允许
-- Designer / Runtime 依赖 Shared / Core。
-- 模板层依赖组件层。
-- 产品脚本依赖 validation 脚本入口。
+- `designer/src/`
+- `designer/qml/app/`
+- `designer/qml/components/`
+- `runtime/src/`
+- `runtime/qml/app/`
+- `runtime/qml/components/`
+- `runtime/templates/`
+- `shared/core/`
+- `shared/qml/theme/`
+- `shared/resources/`
+- `examples/projects/`
+- `tools/product/`
+- `tools/validation/`
 
-### 不允许
-- Shared / Core 反向依赖 Designer / Runtime QML 壳层。
-- Designer 直接依赖 Runtime 模板实现细节。
-- validation 承载产品构建主逻辑。
+## 3. 依赖方向
 
-## 5. 正式入口与兼容壳关系
-- 正式 Designer root：`qrc:/designer/qml/app/DesignerApp.qml`
-- 正式 Runtime root：`qrc:/runtime/qml/app/RuntimeApp.qml`
-- 兼容壳：`src/DesignerShell.qml`、`runtime/RuntimeShell.qml`
+- Designer 可依赖 `designer/qml/components/`、`shared/core/`、`shared/qml/theme/`
+- Runtime 可依赖 `runtime/templates/`、`runtime/qml/components/`、`shared/core/`、`shared/qml/theme/`
+- `shared/core/` 不依赖 Designer 或 Runtime 具体页面实现
+- `tools/product/` 只编排产品流水线，不承载业务逻辑
+- `tools/validation/` 只承载 smoke/regression/encoding 等验证脚本
 
-当前策略是“正式入口优先，兼容壳逐步下沉与缩薄”，而不是立即删除历史壳层。
+## 4. 正式入口
 
-## 6. 当前技术边界
-- ProjectDocument 是工程文件主链。
-- Metadata Registry 是组件注册与运行入口映射主链。
-- Designer 与 Runtime 通过工程文件和元数据闭环，不直接共享页面实例状态。
+- Designer 正式 root：`qrc:/designer/qml/app/HyDesignerApp.qml`
+- Runtime 正式 root：`qrc:/runtime/qml/app/HyRuntimeApp.qml`
+- 窗口主实现分别落在：
+  - `designer/qml/app/HyDesignerWindow.qml`
+  - `runtime/qml/app/HyRuntimeWindow.qml`
+  - `runtime/qml/app/HyRuntimeScene.qml`
 
-## 7. IEC 61499 / 4diac 的技术架构位置
-- 位于 Shared / Core 之上的未来工业扩展边界。
-- 未来可通过独立桥接层接入，不应直接侵入当前 Designer / Runtime 活跃层。
-- 当前阶段只保留架构插槽与文档说明，不进入真实实现。
+## 5. 命名体系 Phase 1
 
-## 8. Phase 1 重构重点
-1. 继续把活跃 QML 组件迁入正式 `designer/qml/` 与 `runtime/qml/`。
-2. 继续压缩兼容壳职责。
-3. 继续把 examples、tools、validation 收口成清晰的产品工程骨架。
+- 正式公共组件向 `Hy*` 收口
+- 正式入口向 `HyDesigner*` / `HyRuntime*` 收口
+- 共享设计令牌统一为 `HySharedDesignTokens.qml`
+- 旧 `legacy/deprecated` 目录不再保留
+
+## 6. IEC 61499 / 4diac 架构位置
+
+后续若接入，将位于 Shared/Core 与 Runtime 扩展边界之间，作为工业控制扩展层，不进入当前 V1 正式主链实现。

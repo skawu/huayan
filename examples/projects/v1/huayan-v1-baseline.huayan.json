@@ -5,11 +5,12 @@
   "metadata": {
     "sample": "huayan-v1-baseline",
     "description": "华颜 V1 正式交付样例工程",
-    "sampleRole": "v1-formal"
+    "sampleRole": "v1-formal",
+    "productVersion": "V1.0.0.0"
   },
   "project": {
     "projectId": "huayan-v1-baseline",
-    "name": "华颜 V1 正式样例工程",
+    "name": "华颜 V1.0.0.0 正式样例工程",
     "entryPageId": "page-overview",
     "schemaVersion": "1.0.0",
     "designResolution": {
@@ -47,7 +48,7 @@
         "id": "page-overview",
         "title": "P0-01 集控总览",
         "templateType": "industrial-overview",
-        "role": "V1 首屏总览，承接全场状态、KPI 摘要、调度姿态和告警焦点。",
+        "role": "V1 首屏总览，承接全场状态、KPI 摘要、调度姿态和告警焦点，是正式样例主入口。",
         "width": 1920,
         "height": 1080,
         "background": { "color": "#08111b" },
@@ -132,7 +133,7 @@
         "id": "page-video",
         "title": "P0-02 联合视频监控",
         "templateType": "video-p0",
-        "role": "V1 联合视频页，承接视频墙、事件核验、联合值守和调度处置。",
+        "role": "V1 联合视频页，承接视频墙、事件核验、联合值守和调度处置，是正式样例联动核验入口。",
         "width": 1920,
         "height": 1080,
         "background": { "color": "#08111b" },
@@ -198,7 +199,7 @@
         "id": "page-detail",
         "title": "P0-03 设备详情控制",
         "templateType": "detail",
-        "role": "V1 设备详情页，承接设备状态、指标细节和动作写回。",
+        "role": "V1 设备详情页，承接设备状态、指标细节和动作写回，是正式样例处置入口。",
         "width": 1920,
         "height": 1080,
         "background": { "color": "#0a1521" },

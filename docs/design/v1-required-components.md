@@ -1,34 +1,32 @@
-# 华颜 V1 必需基础组件清单
+# 华颜 V1 必需基础组件
 
-这份清单只定义华颜 V1 商业化工业 SCADA 当前必须落地的基础组件，不扩成无边界组件库。
+## 1. 基础壳组件
 
-## 1. 基础容器
-- 基础面板容器：统一面板背景、边线、圆角、阴影与标题槽位。
-- 基础信息卡片：统一卡片间距、标题、副标题、数值区与状态区。
-- 指标卡基础壳：服务 KPI、统计摘要、运行指标。
-- 底部摘要条基础壳：服务 Bottom Summary、Joint Band、运营摘要带。
+- `HyPanelContainer`
+- `HyInfoCard`
+- `HyStatusBadge`
+- `HyAlertStripItem`
+- `HyMetricCardBase`
 
-## 2. 状态与告警
-- 状态徽标 / 状态点：统一 success、warning、danger、offline 表达。
-- 告警条 / 告警摘要项：统一优先级、边线、强调色与紧急度。
-- 告警表格行壳：统一表头、分隔、状态点与告警级别呈现。
-- 侧栏摘要项：服务 Summary Rail、Operations Rail、Status Rail。
+## 2. Runtime 公共组件
 
-## 3. Designer 必需组件
-- Inspector 分组面板：承载 Basic、Text、Layout、Status 等字段分组。
-- 组件库入口项：统一标题、分类、图标与插入操作。
-- Toolbar：统一画布工具栏按钮、分组和状态切换表达。
-- 底部状态 / 输出面板：统一日志、状态、校验结果的展示壳层。
+- `HyPageHeader`
+- `HyMetricCard`
+- `HyAlarmTable`
+- `HyPanelSurface`
+- `HyStatusCard`
+- `HyStatusLight`
+- `HySummaryStrip`
 
-## 4. Runtime 必需组件
-- 总览页头部：承载标题、时间、状态汇总、模式信息。
-- KPI Band：承载运行指标与重点摘要。
-- Summary Rail / Operations Rail：承载状态、告警、事件、运营摘要。
-- Joint Band / Bottom Summary：承载底部联合监控与运营信息带。
-- Runtime 状态面板：承载运行时状态、绑定执行、动作执行反馈。
+## 3. Designer 正式组件
 
-## 5. 接入原则
-- 先统一令牌与基础壳，再逐步替换页面内硬编码视觉块。
-- Designer 与 Runtime 优先接活跃路径，不新增孤立样式分支。
-- 所有组件都必须服务于可商业化交付，不做只为截图存在的抽象块。
-- V1 完成后再扩展更多行业组件，不在当前冲刺中无限扩表。
+- `DesignerWorkspacePane`
+- `DesignerCanvasPanel`
+- `DesignerInspectorPanel`
+- `DesignerBindingsActionsPanel`
+
+## 4. 命名收口策略
+
+- 正式公共基础组件优先向 `Hy*` 收口
+- 元数据与样例工程里的 `Industrial*` 暂时保留为兼容 kind
+- 后续继续把核心活跃实现逐步迁到统一品牌命名

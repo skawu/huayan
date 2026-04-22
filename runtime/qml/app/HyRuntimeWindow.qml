@@ -174,7 +174,7 @@ ApplicationWindow {
         onActivated: runtimeScene.selectPage("video-p0-page")
     }
 
-    RuntimeProjectScene {
+    HyRuntimeScene {
         id: runtimeScene
         anchors.fill: parent
         projectDocument: runtimeWindow.activeProjectDocument

@@ -1,4 +1,3 @@
-# 共享库
 add_library(HuayanShared STATIC
     core/project/actionmodel.cpp
     core/project/actionmodel.h
@@ -37,17 +36,12 @@ add_library(HuayanShared STATIC
     core/widgets/widgetfactory.h
 )
 
-# 包含目录
+# 共享库只暴露正式根目录，已退役的 components/models/themes/utils 目录不再保留。
 target_include_directories(HuayanShared
     PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
-    ${CMAKE_CURRENT_SOURCE_DIR}/components
-    ${CMAKE_CURRENT_SOURCE_DIR}/models
-    ${CMAKE_CURRENT_SOURCE_DIR}/themes
-    ${CMAKE_CURRENT_SOURCE_DIR}/utils
 )
 
-# 链接Qt库
 target_link_libraries(HuayanShared
     PUBLIC
     Qt6::Core

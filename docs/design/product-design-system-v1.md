@@ -1,30 +1,24 @@
 # 华颜产品设计系统 V1
 
-## 1. 定位
-华颜 V1 不是页面原型集合，而是工业 SCADA 商业化第一版。设计系统的目标是让 Designer、Runtime、组件库和样例工程共享统一的产品语言。
+## 1. 品牌口径
 
-## 2. 品牌口径
 - 中文主品牌：华颜
-- 英文辅名：Huayan SCADA
-- UI 文案默认中文优先，必要时保留英文术语。
+- 产品口径：华颜 SCADA / Huayan SCADA
+- 目标风格：工业场景、商业交付、现代监控界面
 
-## 3. 设计系统骨架
-- 共享令牌：`shared/designtokens/HySharedDesignTokens.qml`
+## 2. 正式令牌入口
+
+- 共享令牌：`shared/qml/theme/HySharedDesignTokens.qml`
 - Runtime 令牌：`runtime/qml/theme/HyDesignTokens.qml`
-- 基础组件：面板、信息卡、状态徽标、告警条、指标卡等
-- 业务壳层：总览页、视频页、Designer Inspector / 模板入口等活跃区块
 
-## 4. 当前活跃接入
-- Designer：`DesignerBottomPanel`、`DesignerCanvasToolbar`、`DesignerBindingsActionsPanel`
-- Runtime：`IndustrialVideoP0JointBand`、`IndustrialVideoP0OperationsRail`、总览页 overview 组件组
+## 3. 命名体系
 
-## 5. 商业化质量标准
-- 统一令牌，而不是继续页面内手写颜色、边框、圆角、间距。
-- 统一基础壳层，而不是每个页面自己定义面板与卡片结构。
-- 统一主次与状态语言，而不是只追求“能显示”。
-- 所有活跃区块都要逐步进入正式组件体系。
+- 正式基础组件逐步收口到 `Hy*`
+- 正式入口收口到 `HyDesigner*` / `HyRuntime*`
+- 不再保留 `legacy`、`deprecated` 命名作为正式主路径
 
-## 6. 下一步
-1. 扩大 V1 必需组件落地范围。
-2. 继续把 Designer / Runtime 活跃区块切到统一设计系统。
-3. 让设计系统成为页面交付主线的上层约束，而不是附属文档。
+## 4. 组件设计原则
+
+- 面板、卡片、状态、摘要、告警必须依赖统一令牌
+- 页面中的块级区域应优先复用基础壳，而不是继续手写视觉块
+- 运行监控与设计器侧都要遵守统一品牌和层级规则

@@ -1,79 +1,33 @@
-# 产品总设计 V1
+# 华颜产品总设计 V1
 
 ## 1. 产品定位
 
-Huayan V1 的定位不是若干高保真页面集合，而是面向工业监控与组态交付的桌面产品平台。
+华颜 V1 是可商业化交付的工业 SCADA 第一版，核心是产品工程、组态闭环、运行监控和交付链，而不是页面原型集合。
 
-## 2. 产品愿景
+## 2. 顶层骨架
 
-建立一套可以持续扩展的工业组态平台，使 Designer、Runtime、工程模型、组件元数据、安装部署链围绕同一主线演进。
+- 产品工程：Qt 6 / CMake / 正式目录 / install / package
+- 组态平台：Designer -> ProjectDocument -> Runtime
+- 设计系统：令牌、基础组件、正式命名体系
+- 关键界面：3 张 P0 关键页面
+- 样例工程：正式 V1 样例与回归样例
 
-## 3. 当前阶段判断
+## 3. 当前正式入口
 
-- 页面复刻仍有价值，但不再是主线
-- 当前主线是工程模型、组件元数据、Designer/Runtime 闭环和交付链
-- 项目已进入第一阶段组态 MVP 冲刺
+- Designer：`designer/qml/app/HyDesignerApp.qml`
+- Runtime：`runtime/qml/app/HyRuntimeApp.qml`
 
-## 4. 当前最小平台闭环
+## 4. 当前正式目录
 
-### Designer
+- `designer/qml/components/`
+- `runtime/qml/components/`
+- `shared/core/`
+- `shared/qml/theme/`
+- `examples/projects/v1/`
+- `examples/projects/regression/`
+- `tools/product/`
+- `tools/validation/`
 
-- 模板入口
-- Library
-- Inspector
-- 工程读写
-- 最小可见 binding/action 配置
+## 5. 中长期路线
 
-### Runtime
-
-- 工程读取
-- 页面实例创建
-- `runtimeEntry` 解析
-- 结构化 binding/action 执行
-
-### 工程模型
-
-- `ProjectDocument`
-- `PageModel`
-- `WidgetInstanceModel`
-- `BindingModel`
-- `ActionModel`
-
-### 元数据
-
-- 组件分类
-- 可编辑字段
-- 可绑定字段
-- 动作描述
-- Runtime 渲染入口
-
-## 5. 第一阶段组态 MVP 的定义
-
-第一阶段 MVP 不是完整组态平台，而是最小可用能力包：
-
-- Designer 可插入实例并保存到 `ProjectDocument`
-- Inspector 至少一部分字段可编辑
-- Inspector 至少有最小 binding/action 可见入口
-- Runtime 可按 `ProjectDocument + runtimeEntry` 创建实例
-- `bindingModels / actionModels` 已进入第一阶段执行链
-- 仓库内有正式样例工程和统一验证脚本
-
-## 6. 下一阶段优先级
-
-### P0
-
-- 扩闭环覆盖的组件范围
-- 扩 Inspector 可见编辑链
-- 扩 Runtime binding/action 执行深度
-- 固化 install 后验证与回归
-
-### P1
-
-- 继续拆分 `DesignerShell.qml`
-- 继续拆分 `RuntimeProjectScene.qml`
-- 继续收口 QML root 与工程结构
-
-### P2
-
-- 安装、部署、打包进一步产品化
-- 模板与资产体系继续收口
+IEC 61499 / 4diac 仍保留在中长期扩展路线中，但不抢当前 V1 商业化主线。

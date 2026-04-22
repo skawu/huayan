@@ -1,7 +1,7 @@
 <RCC>
     <qresource prefix="/">
-        <file>designer/qml/app/DesignerApp.qml</file>
-        <file>src/DesignerShell.qml</file>
+        <file>designer/qml/app/HyDesignerApp.qml</file>
+        <file>designer/qml/app/HyDesignerWindow.qml</file>
         <file>designer/qml/components/DesignerBindingsActionsPanel.qml</file>
         <file>designer/qml/components/DesignerBottomPanel.qml</file>
         <file>designer/qml/components/DesignerCanvasToolbar.qml</file>
@@ -9,13 +9,20 @@
         <file>designer/qml/components/DesignerInfoCard.qml</file>
         <file>designer/qml/components/DesignerPresetStatusCards.qml</file>
         <file>designer/qml/components/DesignerInspectorPanel.qml</file>
+        <file>designer/qml/components/DesignerCanvasPanel.qml</file>
+        <file>designer/qml/components/DesignerLeftPanel.qml</file>
+        <file>designer/qml/components/DesignerLibraryPanel.qml</file>
+        <file>designer/qml/components/DesignerProjectPanel.qml</file>
+        <file>designer/qml/components/DesignerPropertiesPanel.qml</file>
         <file>designer/qml/components/DesignerSideNavPanel.qml</file>
         <file>designer/qml/components/DesignerStatusBar.qml</file>
+        <file>designer/qml/components/DesignerStyledComponents.qml</file>
         <file>designer/qml/components/DesignerTemplateEntryPanel.qml</file>
-        <file>runtime/qml/app/RuntimeApp.qml</file>
+        <file>designer/qml/components/DesignerWorkspacePane.qml</file>
+        <file>runtime/qml/app/HyRuntimeApp.qml</file>
         <file>runtime/qml/app/RuntimeTemplateResolver.js</file>
-        <file>runtime/RuntimeShell.qml</file>
-        <file>runtime/RuntimeProjectScene.qml</file>
+        <file>runtime/qml/app/HyRuntimeWindow.qml</file>
+        <file>runtime/qml/app/HyRuntimeScene.qml</file>
         <file>runtime/qml/theme/HyDesignTokens.qml</file>
         <file>runtime/qml/components/base/HyPanelContainer.qml</file>
         <file>runtime/qml/components/base/HyInfoCard.qml</file>
@@ -23,16 +30,16 @@
         <file>runtime/qml/components/base/HyAlertStripItem.qml</file>
         <file>runtime/qml/components/base/HyMetricCardBase.qml</file>
         <file>runtime/qml/components/base/qmldir</file>
-        <file>runtime/qml/components/common/IndustrialAlarmTable.qml</file>
+        <file>runtime/qml/components/common/HyAlarmTable.qml</file>
         <file>runtime/qml/components/common/IndustrialEventList.qml</file>
-        <file>runtime/qml/components/common/IndustrialMetricCard.qml</file>
-        <file>runtime/qml/components/common/IndustrialPageHeader.qml</file>
-        <file>runtime/qml/components/common/IndustrialPanelSurface.qml</file>
+        <file>runtime/qml/components/common/HyMetricCard.qml</file>
+        <file>runtime/qml/components/common/HyPageHeader.qml</file>
+        <file>runtime/qml/components/common/HyPanelSurface.qml</file>
         <file>runtime/qml/components/common/IndustrialRegionPanel.qml</file>
         <file>runtime/qml/components/common/IndustrialSideStatusPanel.qml</file>
-        <file>runtime/qml/components/common/IndustrialStatusCard.qml</file>
-        <file>runtime/qml/components/common/IndustrialStatusLight.qml</file>
-        <file>runtime/qml/components/common/IndustrialSummaryStrip.qml</file>
+        <file>runtime/qml/components/common/HyStatusCard.qml</file>
+        <file>runtime/qml/components/common/HyStatusLight.qml</file>
+        <file>runtime/qml/components/common/HySummaryStrip.qml</file>
         <file>runtime/qml/components/common/IndustrialTrendPanel.qml</file>
         <file>runtime/qml/components/common/qmldir</file>
         <file>runtime/qml/components/overview/IndustrialOverviewHeaderSection.qml</file>
@@ -87,14 +94,7 @@
         <file>runtime/templates/IndustrialVideoTemplate.qml</file>
         <file>runtime/templates/IndustrialVideoP0Template.qml</file>
         <file>docs/design/industrial-asset-guidelines.md</file>
-        <file>designer/InfoDialog.qml</file>
         <file>shared/resources/icons/huayan_app_logo.svg</file>
-        <file>shared/components/TemperatureDisplay.qml</file>
-        <file>shared/components/PressureGauge.qml</file>
-        <file>shared/components/MotorStatus.qml</file>
-        <file>shared/components/BaseIndustrialComponent.qml</file>
-        <file>shared/components/DraggableIndustrialComponent.qml</file>
-        <file>shared/components/ComponentLibraryPanel.qml</file>
-        <file>shared/designtokens/HySharedDesignTokens.qml</file>
+        <file>shared/qml/theme/HySharedDesignTokens.qml</file>
     </qresource>
 </RCC>

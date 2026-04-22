@@ -29,8 +29,8 @@ int main(int argc, char *argv[])
     QGuiApplication app(argc, argv);
     
     // 设置应用程序属性
-    app.setApplicationName("SCADA Runtime");
-    app.setApplicationVersion("1.0.0");
+    app.setApplicationName("Huayan SCADA Runtime");
+    app.setApplicationVersion("V1.0.0.0");
     app.setOrganizationName("Huayan Tech");
 
     QCommandLineParser parser;
@@ -130,8 +130,6 @@ int main(int argc, char *argv[])
     const QString appDir = QCoreApplication::applicationDirPath();
     engine.addImportPath(appDir);
     engine.addImportPath(appDir + QStringLiteral("/qml"));
-    engine.addImportPath(appDir + QStringLiteral("/qml/plugins"));
-
     // 连接引擎错误信号
     QObject::connect(&engine, &QQmlApplicationEngine::warnings, [](const QList<QQmlError> &warnings) {
         for (const QQmlError &warning : warnings) {
@@ -140,7 +138,7 @@ int main(int argc, char *argv[])
     });
 
     // 加载主QML文件
-    const QUrl url(QStringLiteral("qrc:/runtime/qml/app/RuntimeApp.qml"));
+    const QUrl url(QStringLiteral("qrc:/runtime/qml/app/HyRuntimeApp.qml"));
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreated,
                      &app, [url](QObject *obj, const QUrl &objUrl) {
         if (!obj && url == objUrl)

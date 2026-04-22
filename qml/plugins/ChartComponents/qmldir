@@ -1,5 +1,0 @@
-module ChartComponents
-typeinfo ChartComponents.qmltypes
-TrendChart 1.0 TrendChart.qml
-BarChart 1.0 BarChart.qml
-

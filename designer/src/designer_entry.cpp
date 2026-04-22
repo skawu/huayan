@@ -318,9 +318,7 @@ int main(int argc, char *argv[]) {
     const QString appDir = QCoreApplication::applicationDirPath();
     engine.addImportPath(appDir);
     engine.addImportPath(appDir + QStringLiteral("/qml"));
-    engine.addImportPath(appDir + QStringLiteral("/qml/plugins"));
-
-    const QUrl url(QStringLiteral("qrc:/designer/qml/app/DesignerApp.qml"));
+    const QUrl url(QStringLiteral("qrc:/designer/qml/app/HyDesignerApp.qml"));
     QObject::connect(
         &engine,
         &QQmlApplicationEngine::objectCreated,

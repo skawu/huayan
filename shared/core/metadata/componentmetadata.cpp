@@ -224,7 +224,7 @@ void ComponentMetadataRegistry::registerBuiltins()
         QStringLiteral("工业指标卡"),
         QStringLiteral("KPI / Summary"),
         QStringLiteral("P0 Overview"),
-        QStringLiteral("runtime/qml/components/common/IndustrialMetricCard.qml"),
+        QStringLiteral("runtime/qml/components/common/HyMetricCard.qml"),
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("Throughput")},
             {QStringLiteral("value"), QStringLiteral("820")},
@@ -249,7 +249,7 @@ void ComponentMetadataRegistry::registerBuiltins()
         QStringLiteral("工业告警表"),
         QStringLiteral("Alarm / Event"),
         QStringLiteral("P0 Overview"),
-        QStringLiteral("runtime/qml/components/common/IndustrialAlarmTable.qml"),
+        QStringLiteral("runtime/qml/components/common/HyAlarmTable.qml"),
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("Alarm Verification")},
             {QStringLiteral("rows"), QVariantList{}}
@@ -300,7 +300,7 @@ void ComponentMetadataRegistry::registerBuiltins()
         QStringLiteral("工业状态卡"),
         QStringLiteral("Monitoring Blocks"),
         QStringLiteral("P0 Overview"),
-        QStringLiteral("runtime/qml/components/common/IndustrialStatusCard.qml"),
+        QStringLiteral("runtime/qml/components/common/HyStatusCard.qml"),
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("Area Health")},
             {QStringLiteral("value"), QStringLiteral("Healthy")}
@@ -328,7 +328,7 @@ void ComponentMetadataRegistry::registerBuiltins()
         QStringLiteral("工业摘要信息带"),
         QStringLiteral("Summary Strip"),
         QStringLiteral("P0 Overview"),
-        QStringLiteral("runtime/qml/components/common/IndustrialSummaryStrip.qml"),
+        QStringLiteral("runtime/qml/components/common/HySummaryStrip.qml"),
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("Operations Summary")},
             {QStringLiteral("items"), QVariantList{}},
@@ -406,7 +406,7 @@ void ComponentMetadataRegistry::registerBuiltins()
         QStringLiteral("工业状态灯"),
         QStringLiteral("Route Marker"),
         QStringLiteral("P0 Process"),
-        QStringLiteral("runtime/qml/components/common/IndustrialStatusLight.qml"),
+        QStringLiteral("runtime/qml/components/common/HyStatusLight.qml"),
         QVariantMap{
             {QStringLiteral("label"), QStringLiteral("A")},
             {QStringLiteral("state"), QStringLiteral("normal")},

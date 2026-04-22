@@ -1,9 +1,9 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "qml/components" as RuntimeComponents
-import "templates" as Templates
-import "qml/app/RuntimeTemplateResolver.js" as RuntimeTemplateResolver
+import "../components" as RuntimeComponents
+import "../../templates" as Templates
+import "RuntimeTemplateResolver.js" as RuntimeTemplateResolver
 
 Item {
     id: sceneRoot
