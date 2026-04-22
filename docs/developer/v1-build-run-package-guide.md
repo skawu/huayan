@@ -41,3 +41,8 @@ powershell -ExecutionPolicy Bypass -File .\tools\product\Invoke-ProductPipeline.
 - 当前交付基线：ZIP package
 - 验证方式：走 `Invoke-ProductPipeline.ps1` 并校验 ZIP 内 Designer/Runtime/QML root/平台插件
 - 安装器骨架：后续继续推进，但不影响当前 ZIP 可交付基线
+
+## 8. V1 硬规则
+- 只允许使用顶层 `build/` 目录进行构建
+- V1 首个可发布版本号固定为 `V1.0.0.0`
+- 每次 commit + push 后仓库必须干净
