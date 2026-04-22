@@ -16,6 +16,10 @@ param(
         "docs/design/v1-required-components.md",
         "docs/product/mvp-sample-project.md",
         "docs/product/configuration-mvp-phase-3.md",
+        "src/DesignerShell.qml",
+        "designer/qml/components/DesignerCanvasPanel.qml",
+        "runtime/qml/components/video/IndustrialVideoP0JointBand.qml",
+        "tools/validation/Invoke-EncodingCheck.ps1",
         "examples/projects/README.md",
         "examples/projects/v1/README.md",
         "examples/projects/v1/huayan-v1-baseline.huayan.json",
@@ -47,9 +51,13 @@ $requiredByFile = @{
     "docs/design/v1-required-components.md" = @("Inspector", "Toolbar", "Runtime")
     "docs/product/mvp-sample-project.md" = @("bindingModels", "actionModels", "Runtime", "Designer")
     "docs/product/configuration-mvp-phase-3.md" = @("MVP Phase 3", "binding", "action", "regression")
+    "src/DesignerShell.qml" = @("DesignerCanvasPanel", "canvasViewportRef", "canvasDropZoneRef", "canvasItemsLayerRef")
+    "designer/qml/components/DesignerCanvasPanel.qml" = @("DesignerCanvasToolbar", "DesignerBottomPanel", "canvasViewportItem", "canvasDropZoneItem")
+    "runtime/qml/components/video/IndustrialVideoP0JointBand.qml" = @("JOINT MONITOR BAND", "dispatch", "field", "tone")
+    "tools/validation/Invoke-EncodingCheck.ps1" = @("DesignerCanvasPanel.qml", "IndustrialVideoP0JointBand.qml", "FilesChecked", "utf8Valid")
     "examples/projects/README.md" = @("regression/", "v1/", "experimental/")
     "examples/projects/v1/README.md" = @("V1", "huayan-v1-baseline.huayan.json", "Runtime")
-    "examples/projects/v1/huayan-v1-baseline.huayan.json" = @("""page-overview""", """page-video""", """page-detail""", """bindingModels""", """actionModels""")
+    "examples/projects/v1/huayan-v1-baseline.huayan.json" = @("""page-overview""", """page-video""", """page-detail""", """bindingModels""", """actionModels""", """dispatch_mode""")
     "examples/projects/experimental/README.md" = @("experimental", "README")
     "examples/projects/regression/mvp-configuration-loop.huayan.json" = @("""bindingModels""", """actionModels""", """IndustrialStatusCard""", """setProperty""")
 }

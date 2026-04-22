@@ -53,8 +53,8 @@ Rectangle {
                         height: 16
                         anchors.verticalCenter: parent.verticalCenter
                         source: alarmRow.modelData.state === "alarm"
-                                ? "../../../assets/icons/monitoring/warning-triangle.svg"
-                                : "../../../assets/icons/monitoring/status-node.svg"
+                                ? "qrc:/runtime/assets/icons/monitoring/warning-triangle.svg"
+                                : "qrc:/runtime/assets/icons/monitoring/status-node.svg"
                         fillMode: Image.PreserveAspectFit
                     }
 

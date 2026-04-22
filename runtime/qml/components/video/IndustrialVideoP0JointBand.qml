@@ -1,60 +1,121 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "../../theme" as Theme
 
-Rectangle {
+Item {
     id: root
 
-    property string title: ""
-    property string subtitle: ""
-    property var statusItems: []
-    property string libraryCategory: ""
+    property var theme
+    property var items: []
+    property var tokens: Theme.HyDesignTokens {}
 
-    width: 1920
-    height: 100
-    radius: 12
-    color: "#0d1d2b"
-    border.width: 1
-    border.color: "#214767"
+    function bandAt(index) {
+        return index < root.items.length ? root.items[index] : { title: "", tone: root.tokens.colorAccent, description: "" }
+    }
 
-    Column {
+    anchors.fill: parent
+
+    Rectangle {
         anchors.fill: parent
-        anchors.margins: 14
-        spacing: 8
+        radius: root.tokens.radiusXl
+        color: root.tokens.colorBgBase
+        border.width: root.tokens.borderThin
+        border.color: root.tokens.colorBorder
 
-        Text {
-            text: root.title
-            color: "#dbe8f2"
-            font.pixelSize: 16
-            font.bold: true
-        }
+        Column {
+            anchors.fill: parent
+            anchors.margins: root.tokens.spaceLg
+            spacing: root.tokens.spaceMd
 
-        Text {
-            text: root.subtitle
-            color: "#7e97ac"
-            font.pixelSize: 12
-        }
+            Rectangle {
+                width: parent.width
+                height: 30
+                radius: root.tokens.radiusMd
+                color: root.tokens.colorBgPanel
+                border.width: root.tokens.borderThin
+                border.color: root.tokens.colorBorderSoft
 
-        Row {
-            spacing: 12
-
-            Repeater {
-                model: root.statusItems
-
-                delegate: Rectangle {
-                    required property var modelData
-                    width: 120
-                    height: 40
-                    radius: 8
-                    color: "#132332"
-                    border.width: 1
-                    border.color: "#214767"
+                Row {
+                    anchors.fill: parent
+                    anchors.margins: root.tokens.spaceMd
+                    spacing: root.tokens.spaceLg
 
                     Text {
-                        anchors.centerIn: parent
-                        text: modelData.label
-                        color: "#dbe8f2"
-                        font.pixelSize: 11
+                        text: "JOINT MONITOR BAND"
+                        color: root.tokens.colorTextPrimary
+                        font.pixelSize: root.tokens.fontSm
+                        font.bold: true
+                    }
+
+                    Text {
+                        text: "dispatch / alarm focus / field watch / shift notes"
+                        color: root.tokens.colorTextSecondary
+                        font.pixelSize: root.tokens.fontSm
+                    }
+                }
+            }
+
+            Row {
+                width: parent.width
+                height: parent.height - 42
+                spacing: root.tokens.spaceMd
+
+                Repeater {
+                    model: [0, 1, 2, 3]
+
+                    delegate: Item {
+                        id: jointBandItem
+                        required property int modelData
+                        required property int index
+                        width: (parent.width - 36) / 4
+                        height: parent.height
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: root.tokens.radiusLg
+                            color: jointBandItem.index === 0 ? root.tokens.colorBgPanelAlt : root.tokens.colorBgPanel
+                            border.width: root.tokens.borderThin
+                            border.color: root.tokens.colorBorderSoft
+                        }
+
+                        Column {
+                            anchors.fill: parent
+                            anchors.margins: root.tokens.spaceMd
+                            spacing: root.tokens.spaceSm
+
+                            Row {
+                                spacing: root.tokens.spaceSm
+
+                                Rectangle {
+                                    width: 8
+                                    height: 18
+                                    radius: root.tokens.radiusSm
+                                    color: root.bandAt(jointBandItem.modelData).tone
+                                }
+
+                                Text {
+                                    text: root.bandAt(jointBandItem.modelData).title
+                                    color: root.tokens.colorTextPrimary
+                                    font.pixelSize: root.tokens.fontMd
+                                    font.bold: true
+                                }
+                            }
+
+                            Rectangle {
+                                width: parent.width
+                                height: 1
+                                color: root.tokens.colorBorderSoft
+                            }
+
+                            Text {
+                                text: root.bandAt(jointBandItem.modelData).description
+                                color: root.tokens.colorTextSecondary
+                                wrapMode: Text.WordWrap
+                                width: parent.width
+                                font.pixelSize: root.tokens.fontSm
+                            }
+                        }
                     }
                 }
             }

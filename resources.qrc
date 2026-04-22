@@ -80,7 +80,7 @@
         <file>runtime/qml/components/legacy/IndustrialEventList.qml</file>
         <file>runtime/qml/components/legacy/IndustrialSideStatusPanel.qml</file>
         <file>runtime/qml/components/legacy/IndustrialTrendPanel.qml</file>
-        <file>runtime/qml/components/legacy/IndustrialVideoP0JointBand.qml</file>
+        <file>runtime/qml/components/video/IndustrialVideoP0JointBand.qml</file>
         <file>runtime/qml/components/legacy/IndustrialMetricCard.qml</file>
         <file>runtime/qml/components/legacy/IndustrialSummaryStrip.qml</file>
         <file>runtime/qml/components/legacy/qmldir</file>

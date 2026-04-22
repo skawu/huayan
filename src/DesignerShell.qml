@@ -38,6 +38,9 @@ ApplicationWindow {
     property int canvasZoom: 100
     property real canvasPanX: 0
     property real canvasPanY: 0
+    readonly property var canvasViewportRef: canvasPanel ? canvasPanel.canvasViewportItem : null
+    readonly property var canvasDropZoneRef: canvasPanel ? canvasPanel.canvasDropZoneItem : null
+    readonly property var canvasItemsLayerRef: canvasPanel ? canvasPanel.canvasItemsLayerItem : null
     property string selectedLibraryKind: ""
     property string selectedLibraryLabel: ""
     property string selectedLibraryCategory: ""
@@ -434,8 +437,8 @@ ApplicationWindow {
                 drag.target: enabled ? parent : null
                 drag.minimumX: 0
                 drag.minimumY: 0
-                drag.maximumX: canvasDropZone.width - node.width
-                drag.maximumY: canvasDropZone.height - node.height
+                drag.maximumX: canvasDropZoneRef.width - node.width
+                drag.maximumY: canvasDropZoneRef.height - node.height
 
                 onPressed: {
                     designerWindow.selectCanvasItem(node, "Selected " + node.nodeLabel)
@@ -1166,7 +1169,7 @@ ApplicationWindow {
         }
 
         setWidgetDisplayLabel(widgetData, insertionOptions.instanceLabel || (label + " " + nextComponentIndex))
-        var item = canvasNodeComponent.createObject(canvasItemsLayer, {
+        var item = canvasNodeComponent.createObject(canvasItemsLayerRef, {
             "nodeId": widgetData.id,
             "nodeLabel": widgetDisplayLabel(widgetData, label),
             "nodeKind": kind,
@@ -1629,8 +1632,8 @@ ApplicationWindow {
     }
 
     function resetProject() {
-        while (canvasItemsLayer.children.length > 0) {
-            canvasItemsLayer.children[0].destroy()
+        while (canvasItemsLayerRef.children.length > 0) {
+            canvasItemsLayerRef.children[0].destroy()
         }
         layerModel.clear()
         selectedItem = null
@@ -1672,7 +1675,7 @@ ApplicationWindow {
             return
         }
 
-        var item = canvasNodeComponent.createObject(canvasItemsLayer, {
+        var item = canvasNodeComponent.createObject(canvasItemsLayerRef, {
             "nodeId": "widget-" + nextComponentIndex,
             "nodeLabel": selectedItem.nodeLabel + " Copy",
             "nodeKind": selectedItem.nodeKind,
@@ -1681,8 +1684,8 @@ ApplicationWindow {
             "nodeLocked": false,
             "nodeVisible": true,
             "nodeData": cloneData(selectedItem.nodeData || {}),
-            "x": Math.min(selectedItem.x + 28, canvasDropZone.width - selectedItem.width),
-            "y": Math.min(selectedItem.y + 28, canvasDropZone.height - selectedItem.height),
+            "x": Math.min(selectedItem.x + 28, canvasDropZoneRef.width - selectedItem.width),
+            "y": Math.min(selectedItem.y + 28, canvasDropZoneRef.height - selectedItem.height),
             "width": selectedItem.width,
             "height": selectedItem.height
         })
@@ -1718,8 +1721,8 @@ ApplicationWindow {
 
     function designerNodes() {
         var nodes = []
-        for (var i = 0; i < canvasItemsLayer.children.length; ++i) {
-            var child = canvasItemsLayer.children[i]
+        for (var i = 0; i < canvasItemsLayerRef.children.length; ++i) {
+            var child = canvasItemsLayerRef.children[i]
             if (child && child.nodeId) {
                 nodes.push(child)
             }
@@ -1787,13 +1790,13 @@ ApplicationWindow {
     }
 
     function fitCanvasToViewport() {
-        if (!canvasViewport || canvasViewport.width <= 0 || canvasViewport.height <= 0) {
+        if (!canvasViewportRef || canvasViewportRef.width <= 0 || canvasViewportRef.height <= 0) {
             return
         }
 
         var fit = Math.min(
-            Math.max((canvasViewport.width - 48) / Math.max(currentPageWidth, 1), 0.1),
-            Math.max((canvasViewport.height - 48) / Math.max(currentPageHeight, 1), 0.1)
+            Math.max((canvasViewportRef.width - 48) / Math.max(currentPageWidth, 1), 0.1),
+            Math.max((canvasViewportRef.height - 48) / Math.max(currentPageHeight, 1), 0.1)
         ) * 100
         canvasZoom = Math.max(25, Math.min(300, Math.round(fit / 5) * 5))
         canvasPanX = 0
@@ -2596,8 +2599,8 @@ ApplicationWindow {
 
     function collectComponents() {
         var components = []
-        for (var i = 0; i < canvasItemsLayer.children.length; ++i) {
-            var child = canvasItemsLayer.children[i]
+        for (var i = 0; i < canvasItemsLayerRef.children.length; ++i) {
+            var child = canvasItemsLayerRef.children[i]
             if (!child.nodeId) {
                 continue
             }
@@ -2638,8 +2641,8 @@ ApplicationWindow {
     }
 
     function loadComponents(components) {
-        while (canvasItemsLayer.children.length > 0) {
-            canvasItemsLayer.children[0].destroy()
+        while (canvasItemsLayerRef.children.length > 0) {
+            canvasItemsLayerRef.children[0].destroy()
         }
         layerModel.clear()
         selectedItem = null
@@ -2656,7 +2659,7 @@ ApplicationWindow {
                     }
                 }
             }
-            var item = canvasNodeComponent.createObject(canvasItemsLayer, {
+            var item = canvasNodeComponent.createObject(canvasItemsLayerRef, {
                 "nodeId": component.id || ("widget-" + nextComponentIndex),
                 "nodeLabel": widgetDisplayLabel(component, "Component"),
                 "nodeKind": component.type || "Indicator",
@@ -2953,30 +2956,6 @@ ApplicationWindow {
         }
     }
 
-    component CanvasButton: Button {
-        id: canvasButton
-        implicitHeight: 34
-        implicitWidth: 92
-        padding: 0
-
-        contentItem: Text {
-            text: canvasButton.text
-            color: canvasButton.enabled ? "#d7e2ef" : "#5e7389"
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            font.pixelSize: 12
-            font.family: designerWindow.bodyFont
-            font.bold: true
-        }
-
-        background: Rectangle {
-            radius: 10
-            color: canvasButton.hovered ? Qt.lighter(designerWindow.panelSoft, 1.05) : designerWindow.panel
-            border.width: 1
-            border.color: canvasButton.enabled ? designerWindow.border : "#162634"
-        }
-    }
-
     component StyledComboBox: ComboBox {
         id: styledComboBox
         implicitHeight: 38
@@ -3127,7 +3106,7 @@ ApplicationWindow {
             selectedAssetIndex: designerWindow.selectedAssetIndex
             selectedItem: designerWindow.selectedItem
             projectTags: designerWindow.projectTags
-            canvasItemsLayer: canvasItemsLayer
+            canvasItemsLayer: canvasItemsLayerRef
             p0PresetConfigs: designerWindow.p0PresetConfigs
             p0OverviewPresetConfigs: designerWindow.p0OverviewPresetConfigs
             p0VideoPresetConfigs: designerWindow.p0VideoPresetConfigs
@@ -3173,224 +3152,65 @@ ApplicationWindow {
             }
         }
 
-        Rectangle {
+        DesignerComponents.DesignerCanvasPanel {
+            id: canvasPanel
             Layout.fillWidth: true
             Layout.fillHeight: true
-            color: canvasTone
-
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 12
-                spacing: 10
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    radius: 10
-                    color: panel
-                    border.width: 1
-                    border.color: border
-                    implicitHeight: 44
-
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.margins: 6
-                        spacing: 6
-
-                        Repeater {
-                            model: pageModel
-
-                            delegate: Rectangle {
-                                required property int index
-                                required property string pageName
-                                required property string templateName
-                                implicitWidth: Math.max(100, pageTabLabel.implicitWidth + 30)
-                                implicitHeight: 30
-                                radius: 8
-                                color: index === designerWindow.currentPageIndex ? panelSoft : "transparent"
-                                border.width: 1
-                                border.color: index === designerWindow.currentPageIndex ? highlight : "transparent"
-
-                                Text {
-                                    id: pageTabLabel
-                                    anchors.centerIn: parent
-                                    text: pageName + "  [" + templateName + "]"
-                                    color: index === designerWindow.currentPageIndex ? ink : mutedInk
-                                    font.pixelSize: 12
-                                    font.bold: index === designerWindow.currentPageIndex
-                                    font.family: bodyFont
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: designerWindow.switchPage(index)
-                                }
-                            }
-                        }
-
-                        Item { Layout.fillWidth: true }
-                        CanvasButton { text: "+ Page"; onClicked: designerWindow.addPage() }
-                        CanvasButton { text: "- Page"; enabled: pageModel.count > 1; onClicked: designerWindow.removeCurrentPage() }
-                    }
-                }
-
-                DesignerComponents.DesignerCanvasToolbar {
-                    Layout.fillWidth: true
-                    currentPageTitle: root.currentPageTitle
-                    currentPageTemplateLabel: root.currentPageTemplateLabel
-                    selectedItemNodeLabel: root.selectedItem ? root.selectedItem.nodeLabel : ""
-                    currentTool: root.currentTool
-                    selectedLibraryActive: root.selectedLibraryKind.length > 0
-                    bottomPanelVisible: root.bottomPanelVisible
-                    canvasZoom: root.canvasZoom
-                    panelColor: root.panel
-                    panelAltColor: root.panelAlt
-                    borderColor: root.border
-                    inkColor: root.ink
-                    mutedInkColor: root.mutedInk
-                    accentColor: root.accent
-                    headingFontFamily: root.headingFont
-                    bodyFontFamily: root.bodyFont
-                    monoFontFamily: root.monoFont
-                    onInsertRequested: root.designerWindow.insertSelectedLibraryItem()
-                    onToggleToolRequested: root.currentTool = root.currentTool === "select" ? "pan" : "select"
-                    onFitCanvasRequested: root.designerWindow.fitCanvasToViewport()
-                    onResetCanvasRequested: root.designerWindow.resetCanvasViewport()
-                    onToggleBottomPanelRequested: root.bottomPanelVisible = !root.bottomPanelVisible
-                    onZoomOutRequested: root.canvasZoom = Math.max(25, root.canvasZoom - 25)
-                    onZoomInRequested: root.canvasZoom = Math.min(300, root.canvasZoom + 25)
-                    onBringToFrontRequested: root.designerWindow.moveSelectedInZ(1)
-                    onSendToBackRequested: root.designerWindow.moveSelectedInZ(-1)
-                    onDuplicateRequested: root.designerWindow.duplicateSelected()
-                    onDeleteRequested: root.designerWindow.removeSelected()
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    id: canvasViewport
-                    radius: 14
-                    color: canvasTone
-                    border.width: 1
-                    border.color: canvasFrame
-                    clip: true
-
-                    Rectangle {
-                        anchors.fill: parent
-                        gradient: Gradient {
-                            GradientStop { position: 0.0; color: Qt.lighter(canvasTone, 1.05) }
-                            GradientStop { position: 1.0; color: Qt.darker(canvasTone, 1.06) }
-                        }
-                    }
-
-                    Item {
-                        id: canvasDropZone
-                        width: currentPageWidth
-                        height: currentPageHeight
-                        scale: canvasZoom / 100.0
-                        transformOrigin: Item.TopLeft
-                        x: Math.round((canvasViewport.width - width * scale) / 2 + canvasPanX)
-                        y: Math.round((canvasViewport.height - height * scale) / 2 + canvasPanY)
-
-                        Rectangle {
-                            anchors.fill: parent
-                            color: currentPageBackgroundColor
-                            border.width: 1
-                            border.color: canvasFrame
-                        }
-
-                        Repeater {
-                            model: 32
-
-                            Rectangle {
-                                required property int index
-                                x: (index % 8) * ((canvasDropZone.width - 1) / 8)
-                                y: Math.floor(index / 8) * ((canvasDropZone.height - 1) / 4)
-                                width: (canvasDropZone.width - 1) / 8
-                                height: (canvasDropZone.height - 1) / 4
-                                color: "transparent"
-                                border.width: 1
-                                border.color: canvasGrid
-                                opacity: 0.55
-                            }
-                        }
-
-                        Text {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            anchors.top: parent.top
-                            anchors.topMargin: 12
-                            text: layerModel.count === 0 ? ("Canvas ready. Start with " + currentPageTemplateLabel + " blocks, process glyphs, or industrial assets.") : ""
-                            color: mutedInk
-                            font.pixelSize: 13
-                            font.family: bodyFont
-                        }
-
-                        Item {
-                            id: canvasItemsLayer
-                            anchors.fill: parent
-                            z: 1
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            acceptedButtons: Qt.LeftButton
-                            z: 0
-                            enabled: currentTool === "select"
-                            onPressed: designerWindow.clearSelection()
-                        }
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        visible: currentTool === "pan"
-                        acceptedButtons: Qt.LeftButton
-                        hoverEnabled: true
-                        cursorShape: Qt.OpenHandCursor
-                        property real lastX: 0
-                        property real lastY: 0
-
-                        onPressed: {
-                            lastX = mouse.x
-                            lastY = mouse.y
-                        }
-
-                        onPositionChanged: {
-                            canvasPanX += mouse.x - lastX
-                            canvasPanY += mouse.y - lastY
-                            lastX = mouse.x
-                            lastY = mouse.y
-                        }
-                    }
-
-                    WheelHandler {
-                        target: null
-                        onWheel: function(event) {
-                            if (event.angleDelta.y > 0) {
-                                canvasZoom = Math.min(300, canvasZoom + 10)
-                            } else if (event.angleDelta.y < 0) {
-                                canvasZoom = Math.max(25, canvasZoom - 10)
-                            }
-                        }
-                    }
-                }
-
-                DesignerComponents.DesignerBottomPanel {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 136
-                    bottomPanelVisible: designerWindow.bottomPanelVisible
-                    activeBottomPanel: designerWindow.activeBottomPanel
-                    bottomPanelTitle: designerWindow.bottomPanelTitle
-                    bottomPanelText: designerWindow.bottomPanelText
-                    panelColor: designerWindow.panel
-                    panelSoftColor: designerWindow.panelSoft
-                    borderColor: designerWindow.border
-                    inkColor: designerWindow.ink
-                    mutedInkColor: designerWindow.mutedInk
-                    highlightColor: designerWindow.highlight
-                    bodyFontFamily: designerWindow.bodyFont
-                    onHideRequested: designerWindow.bottomPanelVisible = false
-                }
+            pageModel: pageModel
+            currentPageIndex: designerWindow.currentPageIndex
+            currentPageTitle: designerWindow.currentPageTitle
+            currentPageTemplateLabel: designerWindow.currentPageTemplateLabel
+            currentPageBackgroundColor: designerWindow.currentPageBackgroundColor
+            selectedItemNodeLabel: designerWindow.selectedItem ? designerWindow.selectedItem.nodeLabel : ""
+            currentTool: designerWindow.currentTool
+            selectedLibraryActive: designerWindow.selectedLibraryKind.length > 0
+            bottomPanelVisible: designerWindow.bottomPanelVisible
+            activeBottomPanel: designerWindow.activeBottomPanel
+            bottomPanelTitle: designerWindow.bottomPanelTitle
+            bottomPanelText: designerWindow.bottomPanelText
+            canvasZoom: designerWindow.canvasZoom
+            canvasPanX: designerWindow.canvasPanX
+            canvasPanY: designerWindow.canvasPanY
+            currentPageWidth: designerWindow.currentPageWidth
+            currentPageHeight: designerWindow.currentPageHeight
+            layerCount: layerModel.count
+            panelColor: designerWindow.panel
+            panelAltColor: designerWindow.panelAlt
+            panelSoftColor: designerWindow.panelSoft
+            borderColor: designerWindow.border
+            highlightColor: designerWindow.highlight
+            inkColor: designerWindow.ink
+            mutedInkColor: designerWindow.mutedInk
+            accentColor: designerWindow.accent
+            canvasTone: designerWindow.canvasTone
+            canvasGrid: designerWindow.canvasGrid
+            canvasFrame: designerWindow.canvasFrame
+            headingFontFamily: designerWindow.headingFont
+            bodyFontFamily: designerWindow.bodyFont
+            monoFontFamily: designerWindow.monoFont
+            onSwitchPageRequested: function(index) { designerWindow.switchPage(index) }
+            onAddPageRequested: designerWindow.addPage()
+            onRemoveCurrentPageRequested: designerWindow.removeCurrentPage()
+            onInsertRequested: designerWindow.insertSelectedLibraryItem()
+            onToggleToolRequested: designerWindow.currentTool = designerWindow.currentTool === "select" ? "pan" : "select"
+            onFitCanvasRequested: designerWindow.fitCanvasToViewport()
+            onResetCanvasRequested: designerWindow.resetCanvasViewport()
+            onToggleBottomPanelRequested: designerWindow.bottomPanelVisible = !designerWindow.bottomPanelVisible
+            onZoomOutRequested: designerWindow.canvasZoom = Math.max(25, designerWindow.canvasZoom - 25)
+            onZoomInRequested: designerWindow.canvasZoom = Math.min(300, designerWindow.canvasZoom + 25)
+            onBringToFrontRequested: designerWindow.moveSelectedInZ(1)
+            onSendToBackRequested: designerWindow.moveSelectedInZ(-1)
+            onDuplicateRequested: designerWindow.duplicateSelected()
+            onDeleteRequested: designerWindow.removeSelected()
+            onClearSelectionRequested: designerWindow.clearSelection()
+            onPanDeltaRequested: function(deltaX, deltaY) {
+                designerWindow.canvasPanX += deltaX
+                designerWindow.canvasPanY += deltaY
             }
+            onWheelZoomRequested: function(delta) {
+                designerWindow.canvasZoom = Math.max(25, Math.min(300, designerWindow.canvasZoom + delta))
+            }
+            onHideBottomPanelRequested: designerWindow.bottomPanelVisible = false
         }
 
         DesignerComponents.DesignerInspectorPanel {

@@ -16,12 +16,12 @@ Rectangle {
     property bool bottomPanelVisible: false
     property int canvasZoom: 100
     property var tokens: SharedTokens.HySharedDesignTokens {}
-    property string panelColor: tokens.colorBgPanel
-    property string panelAltColor: tokens.colorBgPanelAlt
-    property string borderColor: tokens.colorBorder
-    property string inkColor: tokens.colorTextPrimary
-    property string mutedInkColor: tokens.colorTextSecondary
-    property string accentColor: tokens.colorAccent
+    property color panelColor: tokens.colorBgPanel
+    property color panelAltColor: tokens.colorBgPanelAlt
+    property color borderColor: tokens.colorBorder
+    property color inkColor: tokens.colorTextPrimary
+    property color mutedInkColor: tokens.colorTextSecondary
+    property color accentColor: tokens.colorAccent
     property string headingFontFamily: "Bahnschrift"
     property string bodyFontFamily: "Segoe UI"
     property string monoFontFamily: "Consolas"

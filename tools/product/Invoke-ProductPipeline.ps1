@@ -139,9 +139,10 @@ try {
     }
 
     # 检查 git 状态
-    $gitStatus = git status --short --branch
+    $gitStatus = @(git status --short --branch)
+    $gitStatus = @(git status --short --branch)
     $gitStatusOutput = $gitStatus -join "`n"
-    $isGitClean = ($gitStatus | Where-Object { $_ -match '^\?\?' -or $_ -match '^[MADRCU]' }).Count -eq 0
+    $isGitClean = @($gitStatus | Where-Object { $_ -match '^\?\?' -or $_ -match '^[MADRCU]' }).Count -eq 0
 
     [pscustomobject]@{
         BuildDir = $resolvedBuildDir

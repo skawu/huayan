@@ -522,7 +522,7 @@ void ComponentMetadataRegistry::registerBuiltins()
         QStringLiteral("视频联合监控信息带"),
         QStringLiteral("Joint Monitor Strip"),
         QStringLiteral("P0 Video"),
-        QStringLiteral("runtime/components/IndustrialVideoP0JointBand.qml"),
+        QStringLiteral("runtime/qml/components/video/IndustrialVideoP0JointBand.qml"),
         QVariantMap{
             {QStringLiteral("items"), QVariantList{}}
         },
