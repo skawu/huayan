@@ -12,21 +12,34 @@
 
 | 功能域 | 状态 | 说明 |
 | --- | --- | --- |
-| Designer | 就绪 | 已完成核心功能开发，支持工程配置、组件拖拽、属性编辑等功能 |
-| Runtime | 就绪 | 已完成核心功能开发，支持页面显示、数据绑定、动作执行等功能 |
-| 组件库 | 就绪 | 已完成基础组件、公共组件、流程组件、总览组件、视频组件的开发 |
-| 样例工程 | 就绪 | 已完成 V1 正式样例工程的开发，包含 3 张 P0 页面 |
-| 构建验证 | 就绪 | 已完成构建、安装、smoke、regression、package、编码检查等验证链 |
+| Designer | 就绪 | 核心功能完成，架构已收口，src/ 完成收官 |
+| Runtime | 就绪 | 核心功能完成，路径已收口，正式主路径已明确 |
+| 组件库 | 就绪 | 基础、公共、流程、总览、视频组件已就绪 |
+| 样例工程 | 就绪 | V1 正式样例已对齐最终结构，包含 3 张 P0 页面 |
+| 文档收官 | 就绪 | repository-structure-v1-map 已反映 PR-BV 收官状态 |
+| 代码清理 | 就绪 | src/ 迁移完毕，runtime 路径已整理，legacy 已退役 |
 
 ## 2. 已完成工作
 
-### 2.1 代码结构调整
+### 2.1 src/ 收官（PR-BV 完成）
 
-- ✅ `src/DesignerShell.qml` 已压薄，只保留编排、状态连接、主流程桥接和最薄兼容壳
-- ✅ 活跃实现已迁移到 `designer/qml/components/` 目录
-- ✅ Runtime 活跃主路径已收口到 `runtime/qml/components/` 目录
-- ✅ `runtime/components/` 和 `runtime/qml/components/legacy/` 已退役，不再承载主实现
-- ✅ 模块化导入已收口，减少了深层相对路径依赖
+- ✅ `src/DesignerShell.qml` 已压薄至最薄入口壳
+- ✅ `src/components/` 已清空，无任何活跃实现残留
+- ✅ 所有活跃 UI 区块已迁移到 `designer/qml/components/`
+- ✅ Designer 正式主路径已明确为 `designer/qml/components/`
+- ✅ 文档已反映 src/ 最终定位与迁移目标
+
+### 2.2 Runtime 路径整理（PR-BV 完成）
+
+- ✅ `runtime/components/` 已清空，已完全退役
+- ✅ `runtime/qml/components/legacy/` 已清空，已完全退役
+- ✅ 正式主路径已收口到 `runtime/qml/components/`：
+  - `runtime/qml/components/base/` - 基础壳
+  - `runtime/qml/components/common/` - 通用组件
+  - `runtime/qml/components/process/` - 流程类
+  - `runtime/qml/components/overview/` - 总览类
+  - `runtime/qml/components/video/` - 视频类
+- ✅ 模块化导入已收口，使用正式主路径
 
 ### 2.2 组件开发
 

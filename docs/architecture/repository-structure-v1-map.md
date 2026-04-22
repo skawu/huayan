@@ -32,43 +32,78 @@
 - `tools/validation/`
   - smoke、regression、encoding 检查主路径。
 
-## 2. `src/` 当前只剩什么
+## 2. `src/` PR-BV 收官结果
+
+### 2.1 src/ 现在只剩什么
 
 - `src/DesignerShell.qml`
-  - 当前只保留：
-    - 编排
-    - 状态连接
-    - 主流程桥接
-    - 最薄兼容壳
-- 已迁出的活跃实现：
-  - `DesignerHeaderToolBar`
-  - `DesignerSideNavPanel`
-  - `DesignerStatusBar`
-  - `DesignerCanvasPanel`
-  - `DesignerWorkspacePane`
-  - `DesignerInspectorPanel`
-  - `DesignerBottomPanel`
+  - **现状**：最薄入口壳
+  - **职责**：
+    - 主应用窗口容器
+    - 编排与状态管理
+    - 状态连接与信号转发
+    - 主流程与生命周期编排
+  - **关键特性**：仅承载 ApplicationWindow、主状态属性、生命周期函数
+  - **已不再包含**：
+    - 大段活跃 UI 实现（已迁至 designer/qml/components/）
+    - 数据目录定义（templateCatalog, libraryCatalog 等）
+    - 组件工厂函数（已模块化）
 
-## 3. `runtime/components/` 当前只剩什么
+### 2.2 已迁出的活跃实现块
 
-- 仓库已不再保留活跃实现文件。
-- 当前代码主链已经不再从 `runtime/components/` 取运行时组件。
-- 该路径现在只应视为：
-  - 已退役路径
-  - 仅可能在历史文档中出现
-  - 不再承担 V1 主实现
+所有以下实现块已完全迁出到 `designer/qml/components/`：
 
-## 4. `runtime/qml/components/legacy/` 当前只剩什么
+- `DesignerHeaderToolBar` → 顶部工具栏
+- `DesignerSideNavPanel` → 左侧导航面板
+- `DesignerStatusBar` → 底部状态栏
+- `DesignerCanvasPanel` → 画布主区域
+- `DesignerWorkspacePane` → 工作区三栏容器
+- `DesignerInspectorPanel` → 右侧检查器面板
+- `DesignerBottomPanel` → 底部输出面板
+- `DesignerLibraryPanel` → 库存列表
+- `DesignerProjectPanel` → 项目设置
+- `DesignerPropertiesPanel` → 属性编辑
+- `DesignerBindingsActionsPanel` → 绑定与动作编辑
+- 其他活跃区块
 
-- 仓库已不再保留活跃主实现文件。
-- 旧的 `runtime/qml/components/legacy/` 组件已进一步下沉到：
-  - `runtime/qml/components/common/`
-  - `runtime/qml/components/process/`
-  - `runtime/qml/components/video/`
-- `runtime/qml/components/legacy/` 现在只应被视为：
-  - 已退役兼容路径
-  - 历史文档中的说明对象
-  - 不再是活跃主路径
+### 2.3 src/components/ 当前状态
+
+- **已清空**：不再保留任何活跃实现或兼容文件
+- **定位**：已完全退役
+- **说明**：所有曾经在此的实现均已迁往 designer/qml/components/
+
+## 3. `runtime/components/` PR-BV 收官结果
+
+### 3.1 当前状态
+
+- **已清空**：不再保留任何活跃实现文件
+- **定位**：已完全退役
+- **说明**：所有曾经在此的实现均已迁往 `runtime/qml/components/` 下的正式子目录
+
+### 3.2 迁移目标
+
+所有 `runtime/components/` 下的历史实现已迁往：
+- `runtime/qml/components/base/` - 基础产品壳
+- `runtime/qml/components/common/` - 通用组件
+- `runtime/qml/components/process/` - 流程类组件
+- `runtime/qml/components/overview/` - 总览类组件
+- `runtime/qml/components/video/` - 视频类组件
+
+## 4. `runtime/qml/components/legacy/` PR-BV 收官结果
+
+### 4.1 当前状态
+
+- **已清空**：不再保留任何活跃实现文件
+- **定位**：已完全退役
+- **说明**：所有曾经在此的实现均已下沉到正式主路径
+
+### 4.2 迁移完毕
+
+旧的 `runtime/qml/components/legacy/` 组件已完全下沉到：
+- `runtime/qml/components/common/` - 共用组件
+- `runtime/qml/components/process/` - 流程类组件
+- `runtime/qml/components/overview/` - 总览类组件
+- `runtime/qml/components/video/` - 视频类组件
 
 ## 5. 本轮 PR-BS-FIX 真实收口结果
 
