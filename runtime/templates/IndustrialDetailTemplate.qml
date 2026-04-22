@@ -1,9 +1,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../components" as IndustrialComponents
 import "../qml/components/common" as CommonComponents
-import "../qml/components/legacy" as LegacyComponents
+import "../qml/components/process" as ProcessComponents
 
 Item {
     id: root
@@ -60,7 +59,7 @@ Item {
     Repeater {
         model: root.metricCards
 
-        delegate: LegacyComponents.IndustrialMetricCard {
+        delegate: CommonComponents.IndustrialMetricCard {
             required property var modelData
             x: modelData.x
             y: modelData.y
@@ -77,7 +76,7 @@ Item {
         }
     }
 
-    LegacyComponents.IndustrialRegionPanel {
+    CommonComponents.IndustrialRegionPanel {
         x: 36
         y: 288
         width: 1280
@@ -107,7 +106,7 @@ Item {
                         { title: "Heat Loop", value: "Normal", tone: root.theme.themeAccent }
                     ]
 
-                    delegate: LegacyComponents.IndustrialStatusCard {
+                    delegate: CommonComponents.IndustrialStatusCard {
                         required property var modelData
                         width: parent.width
                         height: 112
@@ -122,7 +121,7 @@ Item {
                 }
             }
 
-            IndustrialComponents.IndustrialPanelSurface {
+            CommonComponents.IndustrialPanelSurface {
                 width: 728
                 height: parent.height
                 panelColor: "#0a1824"
@@ -132,28 +131,28 @@ Item {
                     width: parent.width
                     height: 392
 
-                    IndustrialComponents.IndustrialEquipmentBlock {
+                    ProcessComponents.IndustrialEquipmentBlock {
                         x: 34; y: 42; width: 176; height: 120
                         title: "Pump P-01"; subtitle: "Primary loop"; state: "normal"; iconSource: "../assets/icons/pump-realistic.svg"
                         panelColor: root.theme.themeSurfaceAlt; lineColor: root.theme.themeLine; textColor: root.theme.themeText; mutedTextColor: root.theme.themeMuted
                     }
-                    IndustrialComponents.IndustrialEquipmentBlock {
+                    ProcessComponents.IndustrialEquipmentBlock {
                         x: 246; y: 42; width: 176; height: 120
                         title: "Pump P-02"; subtitle: "Primary loop"; state: "normal"; iconSource: "../assets/icons/pump-realistic.svg"
                         panelColor: root.theme.themeSurfaceAlt; lineColor: root.theme.themeLine; textColor: root.theme.themeText; mutedTextColor: root.theme.themeMuted
                     }
-                    IndustrialComponents.IndustrialEquipmentBlock {
+                    ProcessComponents.IndustrialEquipmentBlock {
                         x: 458; y: 42; width: 176; height: 120
                         title: "Boiler"; subtitle: "Main unit"; state: "stopped"; iconSource: "../assets/icons/motor-realistic.svg"
                         panelColor: root.theme.themeSurfaceAlt; lineColor: root.theme.themeLine; textColor: root.theme.themeText; mutedTextColor: root.theme.themeMuted
                     }
-                    IndustrialComponents.IndustrialFlowConnector {
+                    ProcessComponents.IndustrialFlowConnector {
                         fromPoint: Qt.point(210, 102)
                         toPoint: Qt.point(246, 102)
                         lineColor: root.theme.themeAccent
                         thickness: 6
                     }
-                    IndustrialComponents.IndustrialFlowConnector {
+                    ProcessComponents.IndustrialFlowConnector {
                         fromPoint: Qt.point(422, 102)
                         toPoint: Qt.point(458, 102)
                         lineColor: root.theme.themeWarning
@@ -161,7 +160,7 @@ Item {
                     }
                 }
 
-                IndustrialComponents.IndustrialEventList {
+                CommonComponents.IndustrialEventList {
                     width: 600
                     height: 166
                     title: "Domain Event Feed"
@@ -175,7 +174,7 @@ Item {
         }
     }
 
-    IndustrialComponents.IndustrialPanelSurface {
+    CommonComponents.IndustrialPanelSurface {
         x: 1340
         y: 134
         width: 822
@@ -188,7 +187,7 @@ Item {
         Repeater {
             model: root.summaryCards
 
-            delegate: LegacyComponents.IndustrialStatusCard {
+            delegate: CommonComponents.IndustrialStatusCard {
                 required property var modelData
                 width: parent.width
                 height: 92
@@ -202,7 +201,7 @@ Item {
             }
         }
 
-        IndustrialComponents.IndustrialEventList {
+        CommonComponents.IndustrialEventList {
             width: parent.width
             height: 244
             title: "Alarm / Event List"
@@ -214,7 +213,7 @@ Item {
         }
     }
 
-    LegacyComponents.IndustrialSummaryStrip {
+    CommonComponents.IndustrialSummaryStrip {
         x: 36
         y: 838
         width: 2126

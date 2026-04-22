@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../legacy" as LegacyComponents
+import "../common" as CommonComponents
 
 Item {
     id: root
@@ -15,7 +15,7 @@ Item {
 
     anchors.fill: parent
 
-    LegacyComponents.IndustrialPanelSurface {
+    CommonComponents.IndustrialPanelSurface {
         anchors.fill: parent
         title: "Joint Video Wall"
         subtitle: "line watch / crusher watch / split watch / dispatch coordination"

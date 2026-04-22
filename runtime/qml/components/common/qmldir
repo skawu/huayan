@@ -1,3 +1,12 @@
 module Huayan.Runtime.Common
+IndustrialEventList 1.0 IndustrialEventList.qml
+IndustrialMetricCard 1.0 IndustrialMetricCard.qml
 IndustrialPageHeader 1.0 IndustrialPageHeader.qml
 IndustrialAlarmTable 1.0 IndustrialAlarmTable.qml
+IndustrialPanelSurface 1.0 IndustrialPanelSurface.qml
+IndustrialRegionPanel 1.0 IndustrialRegionPanel.qml
+IndustrialSideStatusPanel 1.0 IndustrialSideStatusPanel.qml
+IndustrialStatusCard 1.0 IndustrialStatusCard.qml
+IndustrialStatusLight 1.0 IndustrialStatusLight.qml
+IndustrialSummaryStrip 1.0 IndustrialSummaryStrip.qml
+IndustrialTrendPanel 1.0 IndustrialTrendPanel.qml

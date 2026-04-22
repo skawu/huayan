@@ -1,9 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../components" as IndustrialComponents
 import "../qml/components/common" as CommonComponents
-import "../qml/components/legacy" as LegacyComponents
 import "../qml/components/video" as VideoComponents
 
 Item {
@@ -57,7 +55,7 @@ Item {
         statusLineColor: root.theme.themeSoftLine
     }
 
-    IndustrialComponents.IndustrialPanelSurface {
+    CommonComponents.IndustrialPanelSurface {
         x: 36
         y: 134
         width: 1368
@@ -94,7 +92,7 @@ Item {
         }
     }
 
-    IndustrialComponents.IndustrialPanelSurface {
+    CommonComponents.IndustrialPanelSurface {
         x: 1428
         y: 134
         width: 734
@@ -104,7 +102,7 @@ Item {
         lineColor: root.theme.themeLine
         titleColor: root.theme.themeText
 
-        IndustrialComponents.IndustrialSideStatusPanel {
+        CommonComponents.IndustrialSideStatusPanel {
             width: parent.width
             height: 266
             title: "Side Status"
@@ -121,7 +119,7 @@ Item {
             Repeater {
                 model: root.trendPanels
 
-                delegate: IndustrialComponents.IndustrialTrendPanel {
+                delegate: CommonComponents.IndustrialTrendPanel {
                     required property var modelData
                     width: 343
                     height: 148
@@ -150,7 +148,7 @@ Item {
         }
     }
 
-    LegacyComponents.IndustrialSummaryStrip {
+    CommonComponents.IndustrialSummaryStrip {
         x: 36
         y: 838
         width: 2126

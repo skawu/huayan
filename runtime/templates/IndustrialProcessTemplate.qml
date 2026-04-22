@@ -1,9 +1,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../components" as IndustrialComponents
 import "../qml/components/common" as CommonComponents
-import "../qml/components/legacy" as LegacyComponents
+import "../qml/components/process" as ProcessComponents
 
 Item {
     id: root
@@ -108,7 +107,7 @@ Item {
     Repeater {
         model: root.metricCards
 
-        delegate: LegacyComponents.IndustrialMetricCard {
+        delegate: CommonComponents.IndustrialMetricCard {
             required property var modelData
             x: modelData.x
             y: modelData.y
@@ -125,7 +124,7 @@ Item {
         }
     }
 
-    LegacyComponents.IndustrialRegionPanel {
+    CommonComponents.IndustrialRegionPanel {
         x: 36
         y: 286
         width: 1476
@@ -370,13 +369,13 @@ Item {
                 }
             }
 
-            IndustrialComponents.IndustrialFlowConnector { fromPoint: Qt.point(176, 192); toPoint: Qt.point(332, 192); lineColor: root.theme.themeAccent; thickness: 6 }
-            IndustrialComponents.IndustrialFlowConnector { fromPoint: Qt.point(522, 192); toPoint: Qt.point(694, 192); lineColor: root.theme.themeAccent; thickness: 6 }
-            IndustrialComponents.IndustrialFlowConnector { fromPoint: Qt.point(896, 192); toPoint: Qt.point(1016, 192); lineColor: root.theme.themeAccent; thickness: 6 }
-            IndustrialComponents.IndustrialFlowConnector { fromPoint: Qt.point(1132, 192); toPoint: Qt.point(1246, 138); lineColor: root.theme.themeWarning; thickness: 6 }
-            IndustrialComponents.IndustrialFlowConnector { fromPoint: Qt.point(1132, 208); toPoint: Qt.point(1246, 286); lineColor: root.theme.themeSuccess; thickness: 6 }
+            ProcessComponents.IndustrialFlowConnector { fromPoint: Qt.point(176, 192); toPoint: Qt.point(332, 192); lineColor: root.theme.themeAccent; thickness: 6 }
+            ProcessComponents.IndustrialFlowConnector { fromPoint: Qt.point(522, 192); toPoint: Qt.point(694, 192); lineColor: root.theme.themeAccent; thickness: 6 }
+            ProcessComponents.IndustrialFlowConnector { fromPoint: Qt.point(896, 192); toPoint: Qt.point(1016, 192); lineColor: root.theme.themeAccent; thickness: 6 }
+            ProcessComponents.IndustrialFlowConnector { fromPoint: Qt.point(1132, 192); toPoint: Qt.point(1246, 138); lineColor: root.theme.themeWarning; thickness: 6 }
+            ProcessComponents.IndustrialFlowConnector { fromPoint: Qt.point(1132, 208); toPoint: Qt.point(1246, 286); lineColor: root.theme.themeSuccess; thickness: 6 }
 
-            IndustrialComponents.IndustrialSiloUnit {
+            ProcessComponents.IndustrialSiloUnit {
                 x: 34
                 y: 104
                 title: "Raw Coal Bin"
@@ -390,7 +389,7 @@ Item {
                 mutedTextColor: root.theme.themeMuted
             }
 
-            IndustrialComponents.IndustrialConveyorSegment {
+            ProcessComponents.IndustrialConveyorSegment {
                 x: 178
                 y: 156
                 width: 176
@@ -405,7 +404,7 @@ Item {
                 mutedTextColor: root.theme.themeMuted
             }
 
-            IndustrialComponents.IndustrialEquipmentBlock {
+            ProcessComponents.IndustrialEquipmentBlock {
                 x: 378
                 y: 128
                 width: 154
@@ -420,7 +419,7 @@ Item {
                 mutedTextColor: root.theme.themeMuted
             }
 
-            IndustrialComponents.IndustrialConveyorSegment {
+            ProcessComponents.IndustrialConveyorSegment {
                 x: 540
                 y: 156
                 width: 184
@@ -435,7 +434,7 @@ Item {
                 mutedTextColor: root.theme.themeMuted
             }
 
-            IndustrialComponents.IndustrialEquipmentBlock {
+            ProcessComponents.IndustrialEquipmentBlock {
                 x: 738
                 y: 130
                 width: 158
@@ -644,7 +643,7 @@ Item {
                 opacity: 0.62
             }
 
-            IndustrialComponents.IndustrialSiloUnit {
+            ProcessComponents.IndustrialSiloUnit {
                 x: 1248
                 y: 44
                 title: "Silo A"
@@ -827,7 +826,7 @@ Item {
                 opacity: 0.92
             }
 
-            IndustrialComponents.IndustrialSiloUnit {
+            ProcessComponents.IndustrialSiloUnit {
                 x: 1248
                 y: 220
                 title: "Silo B"
@@ -841,12 +840,12 @@ Item {
                 mutedTextColor: root.theme.themeMuted
             }
 
-            IndustrialComponents.IndustrialStatusLight { x: 242; y: 118; label: "CV-01"; state: "normal"; showLabel: true; textColor: root.theme.themeText }
-            IndustrialComponents.IndustrialStatusLight { x: 612; y: 118; label: "CV-02"; state: "normal"; showLabel: true; textColor: root.theme.themeText }
-            IndustrialComponents.IndustrialStatusLight { x: 930; y: 116; label: "Crusher"; state: "normal"; showLabel: true; textColor: root.theme.themeText }
-            IndustrialComponents.IndustrialStatusLight { x: 930; y: 246; label: "Feeder"; state: "stopped"; showLabel: true; textColor: root.theme.themeText }
-            IndustrialComponents.IndustrialStatusLight { x: 1160; y: 132; label: "Route A"; state: "normal"; showLabel: true; textColor: root.theme.themeText }
-            IndustrialComponents.IndustrialStatusLight { x: 1160; y: 282; label: "Route B"; state: "stopped"; showLabel: true; textColor: root.theme.themeText }
+            CommonComponents.IndustrialStatusLight { x: 242; y: 118; label: "CV-01"; state: "normal"; showLabel: true; textColor: root.theme.themeText }
+            CommonComponents.IndustrialStatusLight { x: 612; y: 118; label: "CV-02"; state: "normal"; showLabel: true; textColor: root.theme.themeText }
+            CommonComponents.IndustrialStatusLight { x: 930; y: 116; label: "Crusher"; state: "normal"; showLabel: true; textColor: root.theme.themeText }
+            CommonComponents.IndustrialStatusLight { x: 930; y: 246; label: "Feeder"; state: "stopped"; showLabel: true; textColor: root.theme.themeText }
+            CommonComponents.IndustrialStatusLight { x: 1160; y: 132; label: "Route A"; state: "normal"; showLabel: true; textColor: root.theme.themeText }
+            CommonComponents.IndustrialStatusLight { x: 1160; y: 282; label: "Route B"; state: "stopped"; showLabel: true; textColor: root.theme.themeText }
 
             Rectangle {
                 x: 154
@@ -1109,7 +1108,7 @@ Item {
         }
     }
 
-    IndustrialComponents.IndustrialPanelSurface {
+    CommonComponents.IndustrialPanelSurface {
         x: 1538
         y: 134
         width: 624
@@ -1122,7 +1121,7 @@ Item {
         Repeater {
             model: root.summaryCards
 
-            delegate: IndustrialComponents.IndustrialStatusCard {
+            delegate: CommonComponents.IndustrialStatusCard {
                 required property var modelData
                 width: parent.width
                 height: 92
@@ -1136,7 +1135,7 @@ Item {
             }
         }
 
-        IndustrialComponents.IndustrialEventList {
+        CommonComponents.IndustrialEventList {
             width: parent.width
             height: 240
             title: "Alarm / Event List"
@@ -1148,7 +1147,7 @@ Item {
         }
     }
 
-    LegacyComponents.IndustrialSummaryStrip {
+    CommonComponents.IndustrialSummaryStrip {
         x: 36
         y: 838
         width: 2126

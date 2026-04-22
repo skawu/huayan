@@ -1,9 +1,10 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../legacy" as LegacyComponents
+import "../common" as CommonComponents
+import "../process" as ProcessComponents
 
-LegacyComponents.IndustrialRegionPanel {
+CommonComponents.IndustrialRegionPanel {
     id: root
 
     property var theme
@@ -190,7 +191,7 @@ LegacyComponents.IndustrialRegionPanel {
         opacity: 0.78
     }
 
-    LegacyComponents.IndustrialConveyorSegment {
+    ProcessComponents.IndustrialConveyorSegment {
         x: 92
         y: 176
         width: 266
@@ -204,7 +205,7 @@ LegacyComponents.IndustrialRegionPanel {
         mutedTextColor: root.theme.themeMuted
     }
 
-    LegacyComponents.IndustrialEquipmentBlock {
+    ProcessComponents.IndustrialEquipmentBlock {
         x: 454
         y: 148
         width: 256
@@ -243,7 +244,7 @@ LegacyComponents.IndustrialRegionPanel {
             }
         }
 
-        LegacyComponents.IndustrialFlowConnector {
+        ProcessComponents.IndustrialFlowConnector {
             anchors.fill: parent
             fromPoint: Qt.point(12, 82)
             toPoint: Qt.point(262, 82)
@@ -272,7 +273,7 @@ LegacyComponents.IndustrialRegionPanel {
         }
     }
 
-    LegacyComponents.IndustrialSiloUnit {
+    ProcessComponents.IndustrialSiloUnit {
         x: 1048
         y: 120
         width: 174
@@ -287,7 +288,7 @@ LegacyComponents.IndustrialRegionPanel {
         mutedTextColor: root.theme.themeMuted
     }
 
-    LegacyComponents.IndustrialStatusCard {
+    CommonComponents.IndustrialStatusCard {
         x: 1248
         y: 144
         width: 142
@@ -301,7 +302,7 @@ LegacyComponents.IndustrialRegionPanel {
         mutedTextColor: root.theme.themeMuted
     }
 
-    LegacyComponents.IndustrialStatusCard {
+    CommonComponents.IndustrialStatusCard {
         x: 1398
         y: 144
         width: 140

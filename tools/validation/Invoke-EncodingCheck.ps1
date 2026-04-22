@@ -19,13 +19,23 @@ param(
         "src/DesignerShell.qml",
         "designer/qml/components/DesignerCanvasPanel.qml",
         "designer/qml/components/DesignerWorkspacePane.qml",
+        "runtime/qml/components/common/IndustrialEventList.qml",
+        "runtime/qml/components/common/IndustrialMetricCard.qml",
         "runtime/qml/components/common/IndustrialPageHeader.qml",
         "runtime/qml/components/common/IndustrialAlarmTable.qml",
+        "runtime/qml/components/common/IndustrialPanelSurface.qml",
+        "runtime/qml/components/common/IndustrialRegionPanel.qml",
+        "runtime/qml/components/common/IndustrialSideStatusPanel.qml",
+        "runtime/qml/components/common/IndustrialStatusCard.qml",
+        "runtime/qml/components/common/IndustrialStatusLight.qml",
+        "runtime/qml/components/common/IndustrialSummaryStrip.qml",
+        "runtime/qml/components/common/IndustrialTrendPanel.qml",
         "runtime/qml/components/video/IndustrialVideoTile.qml",
         "runtime/qml/components/video/IndustrialVideoP0HeaderSection.qml",
         "runtime/qml/components/video/IndustrialVideoP0OperationsRail.qml",
         "runtime/qml/components/video/IndustrialVideoP0WallSection.qml",
         "runtime/qml/components/overview/IndustrialOverviewHeaderSection.qml",
+        "runtime/qml/components/overview/IndustrialOverviewMainRegion.qml",
         "runtime/qml/components/overview/IndustrialOverviewSummaryRail.qml",
         "runtime/templates/IndustrialVideoTemplate.qml",
         "runtime/templates/IndustrialOverviewTemplate.qml",
@@ -68,13 +78,23 @@ $requiredByFile = @{
     "src/DesignerShell.qml" = @("DesignerWorkspacePane", "canvasViewportRef", "canvasDropZoneRef", "canvasItemsLayerRef")
     "designer/qml/components/DesignerCanvasPanel.qml" = @("DesignerCanvasToolbar", "DesignerBottomPanel", "canvasViewportItem", "canvasDropZoneItem")
     "designer/qml/components/DesignerWorkspacePane.qml" = @("DesignerLeftPanel", "DesignerCanvasPanel", "DesignerInspectorPanel", "designerContext")
+    "runtime/qml/components/common/IndustrialEventList.qml" = @("events", "rowColor", "lineColor", "text")
+    "runtime/qml/components/common/IndustrialMetricCard.qml" = @("title", "value", "unit", "toneColor")
     "runtime/qml/components/common/IndustrialPageHeader.qml" = @("statusItems", "subtitle", "accentColor", "statusPanelColor")
     "runtime/qml/components/common/IndustrialAlarmTable.qml" = @("warning-triangle", "status-node", "rows", "message")
+    "runtime/qml/components/common/IndustrialPanelSurface.qml" = @("title", "subtitle", "contentData", "lineColor")
+    "runtime/qml/components/common/IndustrialRegionPanel.qml" = @("title", "subtitle", "accentColor", "textColor")
+    "runtime/qml/components/common/IndustrialSideStatusPanel.qml" = @("title", "items", "lineColor", "iconSource")
+    "runtime/qml/components/common/IndustrialStatusCard.qml" = @("title", "value", "toneColor", "panelColor")
+    "runtime/qml/components/common/IndustrialStatusLight.qml" = @("state", "showLabel", "iconSource", "status-node")
+    "runtime/qml/components/common/IndustrialSummaryStrip.qml" = @("items", "blockSpacing", "description", "tone")
+    "runtime/qml/components/common/IndustrialTrendPanel.qml" = @("summaryValue", "summaryLabel", "trend-line", "accentColor")
     "runtime/qml/components/video/IndustrialVideoTile.qml" = @("video-frame", "camera-cctv-realistic", "alert-badge", "footerText")
     "runtime/qml/components/video/IndustrialVideoP0HeaderSection.qml" = @("CommonComponents", "IndustrialPageHeader", "JOINT VIDEO COMMAND")
     "runtime/qml/components/video/IndustrialVideoP0OperationsRail.qml" = @("CommonComponents", "IndustrialAlarmTable", "Operations Rail", "Monitor Status")
     "runtime/qml/components/video/IndustrialVideoP0WallSection.qml" = @("IndustrialVideoTile", "Joint Video Wall", "JOINT WATCH", "camera-cctv-realistic")
     "runtime/qml/components/overview/IndustrialOverviewHeaderSection.qml" = @("CommonComponents", "IndustrialPageHeader", "sectionTag", "OVERVIEW P0")
+    "runtime/qml/components/overview/IndustrialOverviewMainRegion.qml" = @("CommonComponents", "ProcessComponents", "IndustrialStatusCard", "IndustrialSiloUnit")
     "runtime/qml/components/overview/IndustrialOverviewSummaryRail.qml" = @("CommonComponents", "IndustrialAlarmTable", "State Rail", "Priority Alarm / Event Queue")
     "runtime/templates/IndustrialVideoTemplate.qml" = @("CommonComponents", "VideoComponents", "IndustrialVideoTile", "IndustrialAlarmTable")
     "runtime/templates/IndustrialOverviewTemplate.qml" = @("CommonComponents", "IndustrialPageHeader", "CENTRAL CONTROL OVERVIEW")

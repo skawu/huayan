@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "../common" as CommonComponents
-import "../legacy" as LegacyComponents
 import "../../theme" as Theme
 
 Item {
@@ -16,7 +15,7 @@ Item {
 
     anchors.fill: parent
 
-    LegacyComponents.IndustrialPanelSurface {
+    CommonComponents.IndustrialPanelSurface {
         anchors.fill: parent
         title: "Operations Rail"
         subtitle: "state priority / alarm verification / event response"
@@ -82,7 +81,7 @@ Item {
             mutedTextColor: root.tokens.colorTextSecondary
         }
 
-        LegacyComponents.IndustrialEventList {
+        CommonComponents.IndustrialEventList {
             width: parent.width
             height: 156
             title: "Event Queue"
@@ -93,7 +92,7 @@ Item {
             textColor: root.tokens.colorTextPrimary
         }
 
-        LegacyComponents.IndustrialSideStatusPanel {
+        CommonComponents.IndustrialSideStatusPanel {
             width: parent.width
             height: 194
             title: "Monitor Status"
