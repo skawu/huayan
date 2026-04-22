@@ -3240,424 +3240,47 @@ ApplicationWindow {
                             }
                         }
 
-                        Item {
+                        DesignerComponents.DesignerLibraryPanel {
                             visible: activeSidebarSection === "library"
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-
-                            ColumnLayout {
-                                anchors.fill: parent
-                                spacing: 10
-
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    radius: 10
-                                    color: panelAlt
-                                    border.width: 1
-                                    border.color: border
-                                    implicitHeight: 92
-
-                                    ColumnLayout {
-                                        anchors.fill: parent
-                                        anchors.margins: 10
-                                        spacing: 4
-
-                                        Text {
-                                            text: selectedLibraryLabel.length > 0 ? selectedLibraryLabel : "No component selected"
-                                            color: ink
-                                            font.pixelSize: 12
-                                            font.bold: true
-                                            font.family: headingFont
-                                        }
-
-                                        Text {
-                                            text: selectedLibraryCategory.length > 0 ? (selectedLibraryCategory + "  |  " + selectedLibraryDetail) : "Select a row to focus insertion."
-                                            color: mutedInk
-                                            font.pixelSize: 10
-                                            wrapMode: Text.WordWrap
-                                            font.family: bodyFont
-                                            Layout.fillWidth: true
-                                        }
-
-                                        Text {
-                                            text: "Page template: " + currentPageTemplateLabel
-                                            color: accent
-                                            font.pixelSize: 10
-                                            font.family: bodyFont
-                                        }
-
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            CanvasButton {
-                                                text: "Insert"
-                                                Layout.fillWidth: true
-                                                enabled: selectedLibraryKind.length > 0
-                                                onClicked: designerWindow.insertSelectedLibraryItem()
-                                            }
-                                            CanvasButton {
-                                                text: "Focus Canvas"
-                                                Layout.fillWidth: true
-                                                onClicked: statusMessage = selectedItem ? ("Editing " + selectedItem.nodeLabel) : "Canvas ready for insertion"
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Rectangle {
-                                    visible: selectedLibrarySourceType === "preset"
-                                    Layout.fillWidth: true
-                                    radius: 10
-                                    color: panelAlt
-                                    border.width: 1
-                                    border.color: border
-                                    implicitHeight: 182
-
-                                    ColumnLayout {
-                                        anchors.fill: parent
-                                        anchors.margins: 10
-                                        spacing: 6
-
-                                        Text {
-                                            text: "Preset Parameters"
-                                            color: ink
-                                            font.pixelSize: 12
-                                            font.bold: true
-                                            font.family: headingFont
-                                        }
-
-                                        Text {
-                                            text: "These defaults are applied when the P0 preset inserts its preassembled structure."
-                                            color: mutedInk
-                                            font.pixelSize: 10
-                                            wrapMode: Text.WordWrap
-                                            font.family: bodyFont
-                                            Layout.fillWidth: true
-                                        }
-
-                                        CanvasButton {
-                                            visible: selectedLibrarySourceType === "preset"
-                                            text: "Insert Selected Preset"
-                                            Layout.fillWidth: true
-                                            onClicked: designerWindow.insertSelectedLibraryItem()
-                                        }
-
-                                        CanvasButton {
-                                            visible: currentPageTemplateKey === "video-p0"
-                                            text: "Build P0 Video Assembly"
-                                            Layout.fillWidth: true
-                                            onClicked: designerWindow.buildVideoP0AssemblyOnCurrentPage()
-                                        }
-
-                                        CanvasButton {
-                                            visible: currentPageTemplateKey === "overview-p0"
-                                            text: "Rebuild P0 Overview Assembly"
-                                            Layout.fillWidth: true
-                                            onClicked: designerWindow.rebuildOverviewP0AssemblyFromPresetDefaults()
-                                        }
-
-                                        CanvasButton {
-                                            visible: currentPageTemplateKey === "process-p0"
-                                            text: "Rebuild P0 Assembly"
-                                            Layout.fillWidth: true
-                                            onClicked: designerWindow.rebuildP0AssemblyFromPresetDefaults()
-                                        }
-
-                                        DesignerComponents.DesignerPresetStatusCards {
-                                            Layout.fillWidth: true
-                                            pageTemplateKey: currentPageTemplateKey
-                                            selectedLibrarySourceType: selectedLibrarySourceType
-                                            inkColor: ink
-                                            mutedInkColor: mutedInk
-                                            panelColor: panel
-                                            borderColor: border
-                                            headingFontFamily: headingFont
-                                            bodyFontFamily: bodyFont
-                                        }
-
-                                        ColumnLayout {
-                                            visible: selectedLibraryKind === "P0OverviewPresetHeader"
-                                            Layout.fillWidth: true
-                                            spacing: 4
-
-                                            Label { text: "Title"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
-                                            TextField {
-                                                Layout.fillWidth: true
-                                                text: presetConfigFor("P0OverviewPresetHeader").title || ""
-                                                color: ink
-                                                background: Rectangle { radius: 10; color: panel; border.width: 1; border.color: border }
-                                                onEditingFinished: updatePresetConfig("P0OverviewPresetHeader", "title", text)
-                                            }
-
-                                            Label { text: "Subtitle"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
-                                            TextField {
-                                                Layout.fillWidth: true
-                                                text: presetConfigFor("P0OverviewPresetHeader").subtitle || ""
-                                                color: ink
-                                                background: Rectangle { radius: 10; color: panel; border.width: 1; border.color: border }
-                                                onEditingFinished: updatePresetConfig("P0OverviewPresetHeader", "subtitle", text)
-                                            }
-                                        }
-
-                                        ColumnLayout {
-                                            visible: selectedLibraryKind === "P0OverviewPresetKpiBand" || selectedLibraryKind === "P0OverviewPresetAreaMatrix" || selectedLibraryKind === "P0OverviewPresetAlertRail"
-                                            Layout.fillWidth: true
-                                            spacing: 4
-
-                                            Label { text: "Title"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
-                                            TextField {
-                                                Layout.fillWidth: true
-                                                text: presetConfigFor(selectedLibraryKind).title || ""
-                                                color: ink
-                                                background: Rectangle { radius: 10; color: panel; border.width: 1; border.color: border }
-                                                onEditingFinished: updatePresetConfig(selectedLibraryKind, "title", text)
-                                            }
-
-                                            Label { text: "Note"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
-                                            TextField {
-                                                Layout.fillWidth: true
-                                                text: presetConfigFor(selectedLibraryKind).note || ""
-                                                color: ink
-                                                background: Rectangle { radius: 10; color: panel; border.width: 1; border.color: border }
-                                                onEditingFinished: updatePresetConfig(selectedLibraryKind, "note", text)
-                                            }
-                                        }
-
-                                        ColumnLayout {
-                                            visible: selectedLibraryKind === "P0PresetMainline"
-                                            Layout.fillWidth: true
-                                            spacing: 4
-
-                                            Label { text: "Label"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
-                                            TextField {
-                                                Layout.fillWidth: true
-                                                text: presetConfigFor("P0PresetMainline").label
-                                                color: ink
-                                                background: Rectangle { radius: 10; color: panel; border.width: 1; border.color: border }
-                                                onEditingFinished: updatePresetConfig("P0PresetMainline", "label", text)
-                                            }
-
-                                            RowLayout {
-                                                Layout.fillWidth: true
-
-                                                ColumnLayout {
-                                                    Layout.fillWidth: true
-                                                    spacing: 4
-                                                    Label { text: "Length"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
-                                                    TextField {
-                                                        Layout.fillWidth: true
-                                                        text: String(presetConfigFor("P0PresetMainline").length)
-                                                        color: ink
-                                                        background: Rectangle { radius: 10; color: panel; border.width: 1; border.color: border }
-                                                        onEditingFinished: updatePresetConfig("P0PresetMainline", "length", parsePresetInteger(text, presetConfigFor("P0PresetMainline").length, 160))
-                                                    }
-                                                }
-
-                                                ColumnLayout {
-                                                    Layout.fillWidth: true
-                                                    spacing: 4
-                                                    Label { text: "Route Tag"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
-                                                    TextField {
-                                                        Layout.fillWidth: true
-                                                        text: presetConfigFor("P0PresetMainline").routeTag
-                                                        color: ink
-                                                        background: Rectangle { radius: 10; color: panel; border.width: 1; border.color: border }
-                                                        onEditingFinished: updatePresetConfig("P0PresetMainline", "routeTag", text)
-                                                    }
-                                                }
-                                            }
-                                        }
-
-                                        ColumnLayout {
-                                            visible: selectedLibraryKind === "P0PresetCrusher" || selectedLibraryKind === "P0PresetFeederTransfer" || selectedLibraryKind === "P0PresetRouteAnnotation"
-                                            Layout.fillWidth: true
-                                            spacing: 4
-
-                                            Label { text: "Title"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
-                                            TextField {
-                                                Layout.fillWidth: true
-                                                text: presetConfigFor(selectedLibraryKind).title || ""
-                                                color: ink
-                                                background: Rectangle { radius: 10; color: panel; border.width: 1; border.color: border }
-                                                onEditingFinished: updatePresetConfig(selectedLibraryKind, "title", text)
-                                            }
-
-                                            Label { text: "Note"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
-                                            TextField {
-                                                Layout.fillWidth: true
-                                                text: presetConfigFor(selectedLibraryKind).note || ""
-                                                color: ink
-                                                background: Rectangle { radius: 10; color: panel; border.width: 1; border.color: border }
-                                                onEditingFinished: updatePresetConfig(selectedLibraryKind, "note", text)
-                                            }
-                                        }
-
-                                        ColumnLayout {
-                                            visible: selectedLibraryKind === "P0PresetDualSilo"
-                                            Layout.fillWidth: true
-                                            spacing: 4
-
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                ColumnLayout {
-                                                    Layout.fillWidth: true
-                                                    spacing: 4
-                                                    Label { text: "Left Silo"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
-                                                    TextField {
-                                                        Layout.fillWidth: true
-                                                        text: presetConfigFor("P0PresetDualSilo").leftLabel
-                                                        color: ink
-                                                        background: Rectangle { radius: 10; color: panel; border.width: 1; border.color: border }
-                                                        onEditingFinished: updatePresetConfig("P0PresetDualSilo", "leftLabel", text)
-                                                    }
-                                                }
-                                                ColumnLayout {
-                                                    Layout.fillWidth: true
-                                                    spacing: 4
-                                                    Label { text: "Right Silo"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
-                                                    TextField {
-                                                        Layout.fillWidth: true
-                                                        text: presetConfigFor("P0PresetDualSilo").rightLabel
-                                                        color: ink
-                                                        background: Rectangle { radius: 10; color: panel; border.width: 1; border.color: border }
-                                                        onEditingFinished: updatePresetConfig("P0PresetDualSilo", "rightLabel", text)
-                                                    }
-                                                }
-                                            }
-
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                ColumnLayout {
-                                                    Layout.fillWidth: true
-                                                    spacing: 4
-                                                    Label { text: "Route A"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
-                                                    TextField {
-                                                        Layout.fillWidth: true
-                                                        text: presetConfigFor("P0PresetDualSilo").routeAText
-                                                        color: ink
-                                                        background: Rectangle { radius: 10; color: panel; border.width: 1; border.color: border }
-                                                        onEditingFinished: updatePresetConfig("P0PresetDualSilo", "routeAText", text)
-                                                    }
-                                                }
-                                                ColumnLayout {
-                                                    Layout.fillWidth: true
-                                                    spacing: 4
-                                                    Label { text: "Route B"; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
-                                                    TextField {
-                                                        Layout.fillWidth: true
-                                                        text: presetConfigFor("P0PresetDualSilo").routeBText
-                                                        color: ink
-                                                        background: Rectangle { radius: 10; color: panel; border.width: 1; border.color: border }
-                                                        onEditingFinished: updatePresetConfig("P0PresetDualSilo", "routeBText", text)
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                ScrollView {
-                                    Layout.fillWidth: true
-                                    Layout.fillHeight: true
-                                    clip: true
-
-                                    ColumnLayout {
-                                        width: parent.width
-                                        spacing: 8
-
-                                        Repeater {
-                                            model: libraryModel
-
-                                            delegate: Item {
-                                                required property int index
-                                                readonly property bool showHeader: index === 0 || libraryModel.get(index - 1).category !== category
-                                                required property string kind
-                                                required property string label
-                                                required property string category
-                                                required property color fill
-                                                required property string detail
-                                                required property string sourceType
-                                                required property string assetFile
-                                                Layout.fillWidth: true
-                                                implicitHeight: showHeader ? 86 : 64
-
-                                                Column {
-                                                    anchors.fill: parent
-                                                    spacing: 6
-
-                                                    Text {
-                                                        visible: showHeader
-                                                        text: category
-                                                        color: accent
-                                                        font.pixelSize: 10
-                                                        font.bold: true
-                                                        font.family: monoFont
-                                                    }
-
-                                                    Rectangle {
-                                                        width: parent.width
-                                                        height: 64
-                                                        radius: 12
-                                                        color: selectedLibraryKind === kind && selectedLibraryLabel === label ? Qt.darker(accentSoft, 1.02) : (libraryMouse.containsMouse ? Qt.lighter(panelSoft, 1.05) : panelAlt)
-                                                        border.width: 1
-                                                        border.color: selectedLibraryKind === kind && selectedLibraryLabel === label ? accent : (libraryMouse.containsMouse ? highlight : border)
-
-                                                        Rectangle {
-                                                            width: 6
-                                                            anchors.left: parent.left
-                                                            anchors.top: parent.top
-                                                            anchors.bottom: parent.bottom
-                                                            radius: 6
-                                                            color: fill
-                                                        }
-
-                                                        Column {
-                                                            anchors.left: parent.left
-                                                            anchors.right: quickInsert.left
-                                                            anchors.top: parent.top
-                                                            anchors.bottom: parent.bottom
-                                                            anchors.margins: 12
-                                                            anchors.leftMargin: 18
-                                                            spacing: 3
-
-                                                            Text { text: label; color: ink; font.pixelSize: 12; font.bold: true; font.family: headingFont }
-                                                            Text { text: detail; color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
-                                                            Text { text: selectedLibraryKind === kind && selectedLibraryLabel === label ? "Focused for insertion" : "Select row, then Insert"; color: selectedLibraryKind === kind && selectedLibraryLabel === label ? accent : mutedInk; font.pixelSize: 10; font.family: bodyFont }
-                                                        }
-
-                                                        CanvasButton {
-                                                            id: quickInsert
-                                                            anchors.right: parent.right
-                                                            anchors.rightMargin: 10
-                                                            anchors.verticalCenter: parent.verticalCenter
-                                                            text: "Insert"
-                                                            implicitWidth: 64
-                                                            onClicked: {
-                                                                designerWindow.selectLibraryEntry(kind, label, fill, category, detail, sourceType, assetFile)
-                                                                designerWindow.insertSelectedLibraryItem()
-                                                            }
-                                                        }
-
-                                                        MouseArea {
-                                                            id: libraryMouse
-                                                            anchors.left: parent.left
-                                                            anchors.right: quickInsert.left
-                                                            anchors.top: parent.top
-                                                            anchors.bottom: parent.bottom
-                                                            hoverEnabled: true
-                                                            cursorShape: Qt.PointingHandCursor
-                                                            onClicked: designerWindow.selectLibraryEntry(kind, label, fill, category, detail, sourceType, assetFile)
-                                                            onDoubleClicked: {
-                                                                designerWindow.selectLibraryEntry(kind, label, fill, category, detail, sourceType, assetFile)
-                                                                designerWindow.insertSelectedLibraryItem()
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
+                            libraryModel: libraryModel
+                            assetModel: assetModel
+                            selectedLibraryKind: selectedLibraryKind
+                            selectedLibraryLabel: selectedLibraryLabel
+                            selectedLibraryCategory: selectedLibraryCategory
+                            selectedLibraryDetail: selectedLibraryDetail
+                            selectedLibrarySourceType: selectedLibrarySourceType
+                            selectedLibraryAssetFile: selectedLibraryAssetFile
+                            selectedLibraryFill: selectedLibraryFill
+                            currentPageTemplateKey: currentPageTemplateKey
+                            currentPageTemplateLabel: currentPageTemplateLabel
+                            p0PresetConfigs: p0PresetConfigs
+                            p0OverviewPresetConfigs: p0OverviewPresetConfigs
+                            p0VideoPresetConfigs: p0VideoPresetConfigs
+                            selectedAssetIndex: selectedAssetIndex
+                            panelColor: panel
+                            panelAltColor: panelAlt
+                            panelSoftColor: panelSoft
+                            borderColor: border
+                            highlightColor: highlight
+                            accentColor: accent
+                            accentSoftColor: accentSoft
+                            inkColor: ink
+                            mutedInkColor: mutedInk
+                            headingFontFamily: headingFont
+                            bodyFontFamily: bodyFont
+                            monoFontFamily: monoFont
+                            onSelectLibraryEntry: function(kind, label, fill, category, detail, sourceType, assetFile) {
+                                selectLibraryEntry(kind, label, fill, category, detail, sourceType, assetFile)
                             }
+                            onInsertSelectedLibraryItem: insertSelectedLibraryItem()
+                            onUpdatePresetConfig: function(presetKind, key, value) {
+                                updatePresetConfig(presetKind, key, value)
+                            }
+                            onBuildVideoP0AssemblyOnCurrentPage: buildVideoP0AssemblyOnCurrentPage()
+                            onRebuildOverviewP0AssemblyFromPresetDefaults: rebuildOverviewP0AssemblyFromPresetDefaults()
+                            onRebuildP0AssemblyFromPresetDefaults: rebuildP0AssemblyFromPresetDefaults()
                         }
 
                         Item {
