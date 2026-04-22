@@ -3,7 +3,7 @@
 # 负责 configure / build / install / smoke / regression / encoding / package。
 #
 param(
-    [string]$BuildDir = "build/pr-bd-check",
+    [string]$BuildDir = "build",
     [string]$ProjectPath = "examples/projects/regression/mvp-configuration-loop.huayan.json",
     [string]$Generator = "Ninja",
     [string]$BuildType = "Debug",

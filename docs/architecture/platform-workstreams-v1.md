@@ -51,7 +51,8 @@
 ### 褰撳墠鐘舵€?
 
 - Runtime 宸蹭紭鍏堣鍙?ProjectDocument
-- Runtime 宸叉寜 untimeEntry 鍒涘缓瀹炰緥
+- Runtime 宸叉寜 
+untimeEntry 鍒涘缓瀹炰緥
 - 缁撴瀯鍖?binding/action 宸茶繘鍏ョ涓€闃舵 MVP 鎵ц閾?
 
 ### 涓嬩竴姝?

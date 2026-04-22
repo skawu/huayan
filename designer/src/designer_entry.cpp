@@ -22,7 +22,7 @@ int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
 
     app.setApplicationName("Huayan SCADA Designer");
-    app.setApplicationVersion("2.0.0");
+    app.setApplicationVersion("V1.0.0.0");
     app.setOrganizationName("Huayan Tech");
     app.setWindowIcon(QIcon(QStringLiteral(":/shared/resources/icons/huayan_app_logo.svg")));
 

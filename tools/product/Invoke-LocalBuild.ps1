@@ -3,7 +3,7 @@
 # 负责 configure / build / install，可选附带 smoke。
 #
 param(
-    [string]$BuildDir = "build/local-dev",
+    [string]$BuildDir = "build",
     [string]$BuildType = "Debug",
     [string]$Generator = "Ninja",
     [string]$QtPrefixPath = "C:/Qt/6.8.3/mingw_64",
