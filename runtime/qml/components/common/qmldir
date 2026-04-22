@@ -1,0 +1,3 @@
+module Huayan.Runtime.Common
+IndustrialPageHeader 1.0 IndustrialPageHeader.qml
+IndustrialAlarmTable 1.0 IndustrialAlarmTable.qml

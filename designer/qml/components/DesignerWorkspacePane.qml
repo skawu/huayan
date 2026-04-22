@@ -1,0 +1,230 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Layouts
+
+RowLayout {
+    id: root
+
+    property var designerContext: null
+    property var templateModel: null
+    property var pageModel: null
+    property var layerModel: null
+    property var libraryModel: null
+    property var assetModel: null
+
+    property alias canvasViewportItem: canvasPanel.canvasViewportItem
+    property alias canvasDropZoneItem: canvasPanel.canvasDropZoneItem
+    property alias canvasItemsLayerItem: canvasPanel.canvasItemsLayerItem
+
+    spacing: 0
+
+    DesignerLeftPanel {
+        Layout.preferredWidth: root.designerContext.leftPanelVisible ? 324 : 58
+        Layout.fillHeight: true
+        activeSection: root.designerContext.activeSidebarSection
+        panelExpanded: root.designerContext.leftPanelVisible
+        accentColor: root.designerContext.accent
+        accentSoftColor: root.designerContext.accentSoft
+        panelColor: root.designerContext.panel
+        borderColor: root.designerContext.border
+        inkColor: root.designerContext.ink
+        mutedInkColor: root.designerContext.mutedInk
+        headingFontFamily: root.designerContext.headingFont
+        bodyFontFamily: root.designerContext.bodyFont
+        monoFontFamily: root.designerContext.monoFont
+        templateModel: root.templateModel
+        pageModel: root.pageModel
+        layerModel: root.layerModel
+        libraryModel: root.libraryModel
+        assetModel: root.assetModel
+        selectedTemplateKey: root.designerContext.selectedTemplateKey
+        selectedTemplateLabel: root.designerContext.templateLabel(root.designerContext.selectedTemplateKey)
+        selectedTemplateDescription: root.designerContext.templateMeta(root.designerContext.selectedTemplateKey).description
+        selectedTemplateShortLabel: root.designerContext.templateMeta(root.designerContext.selectedTemplateKey).shortLabel
+        currentPageIndex: root.designerContext.currentPageIndex
+        currentPageTitle: root.designerContext.currentPageTitle
+        currentPageTemplateKey: root.designerContext.currentPageTemplateKey
+        currentPageTemplateLabel: root.designerContext.currentPageTemplateLabel
+        currentPageTemplateKey: root.designerContext.currentPageTemplateKey
+        selectedLibraryKind: root.designerContext.selectedLibraryKind
+        selectedLibraryLabel: root.designerContext.selectedLibraryLabel
+        selectedLibraryCategory: root.designerContext.selectedLibraryCategory
+        selectedLibraryDetail: root.designerContext.selectedLibraryDetail
+        selectedLibrarySourceType: root.designerContext.selectedLibrarySourceType
+        selectedLibraryAssetFile: root.designerContext.selectedLibraryAssetFile
+        selectedLibraryFill: root.designerContext.selectedLibraryFill
+        selectedAssetIndex: root.designerContext.selectedAssetIndex
+        selectedItem: root.designerContext.selectedItem
+        projectTags: root.designerContext.projectTags
+        canvasItemsLayer: root.canvasItemsLayerItem
+        p0PresetConfigs: root.designerContext.p0PresetConfigs
+        p0OverviewPresetConfigs: root.designerContext.p0OverviewPresetConfigs
+        p0VideoPresetConfigs: root.designerContext.p0VideoPresetConfigs
+        panelAltColor: root.designerContext.panelAlt
+        panelSoftColor: root.designerContext.panelSoft
+        highlightColor: root.designerContext.highlight
+        onSectionSelected: function(sectionKey) {
+            root.designerContext.activeSidebarSection = sectionKey
+            root.designerContext.leftPanelVisible = true
+        }
+        onTogglePanelRequested: root.designerContext.leftPanelVisible = !root.designerContext.leftPanelVisible
+        onNewProjectRequested: root.designerContext.resetProject()
+        onOpenProjectRequested: root.designerContext.openProject()
+        onSaveProjectRequested: root.designerContext.saveProject()
+        onSelectedTemplateKeyChangedByUser: function(templateKey) {
+            root.designerContext.selectedTemplateKey = templateKey
+        }
+        onCreateTemplatePageRequested: root.designerContext.addPageFromTemplate(root.designerContext.selectedTemplateKey)
+        onBuildOverviewStarterRequested: root.designerContext.buildOverviewP0StarterOnCurrentPage()
+        onBuildVideoStarterRequested: root.designerContext.buildVideoP0StarterOnCurrentPage()
+        onBuildOverviewAssemblyRequested: root.designerContext.buildOverviewP0AssemblyOnCurrentPage()
+        onBuildVideoAssemblyRequested: root.designerContext.buildVideoP0AssemblyOnCurrentPage()
+        onBuildProcessStarterRequested: root.designerContext.buildP0StarterOnCurrentPage()
+        onBuildProcessAssemblyRequested: root.designerContext.buildP0AssemblyOnCurrentPage()
+        onSelectLibraryEntry: function(kind, label, fill, category, detail, sourceType, assetFile) {
+            root.designerContext.selectLibraryEntry(kind, label, fill, category, detail, sourceType, assetFile)
+        }
+        onInsertSelectedLibraryItem: root.designerContext.insertSelectedLibraryItem()
+        onUpdatePresetConfig: function(presetKind, key, value) {
+            root.designerContext.updatePresetConfig(presetKind, key, value)
+        }
+        onBuildVideoP0AssemblyOnCurrentPage: root.designerContext.buildVideoP0AssemblyOnCurrentPage()
+        onRebuildOverviewP0AssemblyFromPresetDefaults: root.designerContext.rebuildOverviewP0AssemblyFromPresetDefaults()
+        onRebuildP0AssemblyFromPresetDefaults: root.designerContext.rebuildP0AssemblyFromPresetDefaults()
+        onSwitchPage: function(index) {
+            root.designerContext.switchPage(index)
+        }
+        onSelectCanvasItem: function(item, message) {
+            root.designerContext.selectCanvasItem(item, message)
+        }
+        onAssetUrl: function(file) {
+            return root.designerContext.assetUrl(file)
+        }
+    }
+
+    DesignerCanvasPanel {
+        id: canvasPanel
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        pageModel: root.pageModel
+        currentPageIndex: root.designerContext.currentPageIndex
+        currentPageTitle: root.designerContext.currentPageTitle
+        currentPageTemplateLabel: root.designerContext.currentPageTemplateLabel
+        currentPageBackgroundColor: root.designerContext.currentPageBackgroundColor
+        selectedItemNodeLabel: root.designerContext.selectedItem ? root.designerContext.selectedItem.nodeLabel : ""
+        currentTool: root.designerContext.currentTool
+        selectedLibraryActive: root.designerContext.selectedLibraryKind.length > 0
+        bottomPanelVisible: root.designerContext.bottomPanelVisible
+        activeBottomPanel: root.designerContext.activeBottomPanel
+        bottomPanelTitle: root.designerContext.bottomPanelTitle
+        bottomPanelText: root.designerContext.bottomPanelText
+        canvasZoom: root.designerContext.canvasZoom
+        canvasPanX: root.designerContext.canvasPanX
+        canvasPanY: root.designerContext.canvasPanY
+        currentPageWidth: root.designerContext.currentPageWidth
+        currentPageHeight: root.designerContext.currentPageHeight
+        layerCount: root.layerModel ? root.layerModel.count : 0
+        panelColor: root.designerContext.panel
+        panelAltColor: root.designerContext.panelAlt
+        panelSoftColor: root.designerContext.panelSoft
+        borderColor: root.designerContext.border
+        highlightColor: root.designerContext.highlight
+        inkColor: root.designerContext.ink
+        mutedInkColor: root.designerContext.mutedInk
+        accentColor: root.designerContext.accent
+        canvasTone: root.designerContext.canvasTone
+        canvasGrid: root.designerContext.canvasGrid
+        canvasFrame: root.designerContext.canvasFrame
+        headingFontFamily: root.designerContext.headingFont
+        bodyFontFamily: root.designerContext.bodyFont
+        monoFontFamily: root.designerContext.monoFont
+        onSwitchPageRequested: function(index) { root.designerContext.switchPage(index) }
+        onAddPageRequested: root.designerContext.addPage()
+        onRemoveCurrentPageRequested: root.designerContext.removeCurrentPage()
+        onInsertRequested: root.designerContext.insertSelectedLibraryItem()
+        onToggleToolRequested: root.designerContext.currentTool = root.designerContext.currentTool === "select" ? "pan" : "select"
+        onFitCanvasRequested: root.designerContext.fitCanvasToViewport()
+        onResetCanvasRequested: root.designerContext.resetCanvasViewport()
+        onToggleBottomPanelRequested: root.designerContext.bottomPanelVisible = !root.designerContext.bottomPanelVisible
+        onZoomOutRequested: root.designerContext.canvasZoom = Math.max(25, root.designerContext.canvasZoom - 25)
+        onZoomInRequested: root.designerContext.canvasZoom = Math.min(300, root.designerContext.canvasZoom + 25)
+        onBringToFrontRequested: root.designerContext.moveSelectedInZ(1)
+        onSendToBackRequested: root.designerContext.moveSelectedInZ(-1)
+        onDuplicateRequested: root.designerContext.duplicateSelected()
+        onDeleteRequested: root.designerContext.removeSelected()
+        onClearSelectionRequested: root.designerContext.clearSelection()
+        onPanDeltaRequested: function(deltaX, deltaY) {
+            root.designerContext.canvasPanX += deltaX
+            root.designerContext.canvasPanY += deltaY
+        }
+        onWheelZoomRequested: function(delta) {
+            root.designerContext.canvasZoom = Math.max(25, Math.min(300, root.designerContext.canvasZoom + delta))
+        }
+        onHideBottomPanelRequested: root.designerContext.bottomPanelVisible = false
+    }
+
+    DesignerInspectorPanel {
+        Layout.preferredWidth: root.designerContext.rightPanelVisible ? 324 : 58
+        Layout.fillHeight: true
+        panelVisible: root.designerContext.rightPanelVisible
+        currentProjectName: root.designerContext.currentProjectName
+        themeIndex: root.designerContext.themeIndex
+        projectTags: root.designerContext.projectTags
+        selectedProjectTagIndex: root.designerContext.selectedProjectTagIndex
+        projectTagDataTypes: root.designerContext.projectTagDataTypes
+        currentPageTemplateLabel: root.designerContext.currentPageTemplateLabel
+        selectedItem: root.designerContext.selectedItem
+        selectedComponentMetadata: root.designerContext.selectedComponentMetadata
+        selectedEditableMetadataFields: root.designerContext.selectedEditableMetadataFields
+        bindingPropertyOptions: root.designerContext.inspectorBindingPropertyOptions
+        bindingProperty: root.designerContext.inspectorBindingProperty
+        bindingTag: root.designerContext.inspectorBindingTag
+        actionTriggerOptions: root.designerContext.inspectorActionTriggerOptions
+        actionTrigger: root.designerContext.inspectorActionTrigger
+        actionType: root.designerContext.inspectorActionType
+        actionTarget: root.designerContext.inspectorActionTarget
+        actionProperty: root.designerContext.inspectorActionProperty
+        actionValue: root.designerContext.inspectorActionValue
+        panelColor: root.designerContext.panel
+        panelAltColor: root.designerContext.panelAlt
+        panelSoftColor: root.designerContext.panelSoft
+        borderColor: root.designerContext.border
+        highlightColor: root.designerContext.highlight
+        inkColor: root.designerContext.ink
+        mutedInkColor: root.designerContext.mutedInk
+        accentColor: root.designerContext.accent
+        headingFontFamily: root.designerContext.headingFont
+        bodyFontFamily: root.designerContext.bodyFont
+        onHideRequested: root.designerContext.rightPanelVisible = false
+        onCurrentProjectNameChanged: function(name) {
+            root.designerContext.currentProjectName = name
+            root.designerContext.projectDirty = true
+        }
+        onThemeIndexChanged: function(index) { root.designerContext.themeIndex = index }
+        onAddProjectTag: root.designerContext.addProjectTag()
+        onRemoveSelectedProjectTag: root.designerContext.removeSelectedProjectTag()
+        onUpdateSelectedProjectTag: function(fieldName, fieldValue) { root.designerContext.updateSelectedProjectTag(fieldName, fieldValue) }
+        onUpdateSelectedMetadataProperty: function(fieldName, fieldType, rawValue, fallbackValue) { root.designerContext.updateSelectedMetadataProperty(fieldName, fieldType, rawValue, fallbackValue) }
+        onSelectedItemLabelChanged: function(label) {
+            if (root.designerContext.selectedItem && label.length > 0) {
+                root.designerContext.selectedItem.nodeLabel = label
+                root.designerContext.selectedItem.syncLayer()
+                root.designerContext.projectDirty = true
+            }
+        }
+        onBindingPropertyChangedByUser: function(propertyName) { root.designerContext.setInspectorBindingProperty(propertyName) }
+        onBindingTagChangedByUser: function(tagName) { root.designerContext.inspectorBindingTag = tagName }
+        onApplyBindingRequested: root.designerContext.applyInspectorBinding()
+        onRemoveBindingRequested: function(propertyName) { root.designerContext.removeInspectorBinding(propertyName) }
+        onClearBindingEditorRequested: root.designerContext.clearInspectorBindingEditor()
+        onActionTriggerChangedByUser: function(triggerName) { root.designerContext.setInspectorActionTrigger(triggerName) }
+        onActionTypeChangedByUser: function(actionType) { root.designerContext.inspectorActionType = actionType }
+        onActionTargetChangedByUser: function(targetId) { root.designerContext.inspectorActionTarget = targetId }
+        onActionPropertyChangedByUser: function(propertyName) { root.designerContext.inspectorActionProperty = propertyName }
+        onActionValueChangedByUser: function(valueText) { root.designerContext.inspectorActionValue = valueText }
+        onApplyActionRequested: root.designerContext.applyInspectorAction()
+        onRemoveActionRequested: function(triggerName) { root.designerContext.removeInspectorAction(triggerName) }
+        onClearActionEditorRequested: root.designerContext.clearInspectorActionEditor()
+    }
+}

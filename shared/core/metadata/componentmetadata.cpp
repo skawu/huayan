@@ -186,7 +186,7 @@ void ComponentMetadataRegistry::registerBuiltins()
         QStringLiteral("工业视频卡片"),
         QStringLiteral("Video Wall"),
         QStringLiteral("P0 Video"),
-        QStringLiteral("runtime/components/IndustrialVideoTile.qml"),
+        QStringLiteral("runtime/qml/components/video/IndustrialVideoTile.qml"),
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("Feed 01")},
             {QStringLiteral("state"), QStringLiteral("online")},
@@ -249,7 +249,7 @@ void ComponentMetadataRegistry::registerBuiltins()
         QStringLiteral("工业告警表"),
         QStringLiteral("Alarm / Event"),
         QStringLiteral("P0 Overview"),
-        QStringLiteral("runtime/components/IndustrialAlarmTable.qml"),
+        QStringLiteral("runtime/qml/components/common/IndustrialAlarmTable.qml"),
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("Alarm Verification")},
             {QStringLiteral("rows"), QVariantList{}}

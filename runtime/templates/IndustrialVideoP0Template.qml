@@ -1,8 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import Huayan.Runtime.Legacy as IndustrialComponents
-import Huayan.Runtime.Video as VideoComponents
+import "../qml/components/video" as VideoComponents
 
 Item {
     id: root

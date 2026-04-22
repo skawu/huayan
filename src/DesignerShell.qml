@@ -38,9 +38,9 @@ ApplicationWindow {
     property int canvasZoom: 100
     property real canvasPanX: 0
     property real canvasPanY: 0
-    readonly property var canvasViewportRef: canvasPanel ? canvasPanel.canvasViewportItem : null
-    readonly property var canvasDropZoneRef: canvasPanel ? canvasPanel.canvasDropZoneItem : null
-    readonly property var canvasItemsLayerRef: canvasPanel ? canvasPanel.canvasItemsLayerItem : null
+    readonly property var canvasViewportRef: workspacePane ? workspacePane.canvasViewportItem : null
+    readonly property var canvasDropZoneRef: workspacePane ? workspacePane.canvasDropZoneItem : null
+    readonly property var canvasItemsLayerRef: workspacePane ? workspacePane.canvasItemsLayerItem : null
     property string selectedLibraryKind: ""
     property string selectedLibraryLabel: ""
     property string selectedLibraryCategory: ""
@@ -3066,216 +3066,15 @@ ApplicationWindow {
         monoFontFamily: designerWindow.monoFont
     }
 
-    RowLayout {
+    DesignerComponents.DesignerWorkspacePane {
+        id: workspacePane
         anchors.fill: parent
-        spacing: 0
-
-        DesignerComponents.DesignerLeftPanel {
-            Layout.preferredWidth: leftPanelVisible ? 324 : 58
-            Layout.fillHeight: true
-            activeSection: designerWindow.activeSidebarSection
-            panelExpanded: designerWindow.leftPanelVisible
-            accentColor: designerWindow.accent
-            accentSoftColor: designerWindow.accentSoft
-            panelColor: designerWindow.panel
-            borderColor: designerWindow.border
-            inkColor: designerWindow.ink
-            mutedInkColor: designerWindow.mutedInk
-            headingFontFamily: designerWindow.headingFont
-            bodyFontFamily: designerWindow.bodyFont
-            monoFontFamily: designerWindow.monoFont
-            templateModel: templateModel
-            pageModel: pageModel
-            layerModel: layerModel
-            libraryModel: libraryModel
-            assetModel: assetModel
-            selectedTemplateKey: designerWindow.selectedTemplateKey
-            selectedTemplateLabel: designerWindow.templateLabel(designerWindow.selectedTemplateKey)
-            selectedTemplateDescription: designerWindow.templateMeta(designerWindow.selectedTemplateKey).description
-            selectedTemplateShortLabel: designerWindow.templateMeta(designerWindow.selectedTemplateKey).shortLabel
-            currentPageIndex: designerWindow.currentPageIndex
-            currentPageTitle: designerWindow.currentPageTitle
-            currentPageTemplateLabel: designerWindow.currentPageTemplateLabel
-            selectedLibraryKind: designerWindow.selectedLibraryKind
-            selectedLibraryLabel: designerWindow.selectedLibraryLabel
-            selectedLibraryCategory: designerWindow.selectedLibraryCategory
-            selectedLibraryDetail: designerWindow.selectedLibraryDetail
-            selectedLibrarySourceType: designerWindow.selectedLibrarySourceType
-            selectedLibraryAssetFile: designerWindow.selectedLibraryAssetFile
-            selectedLibraryFill: designerWindow.selectedLibraryFill
-            selectedAssetIndex: designerWindow.selectedAssetIndex
-            selectedItem: designerWindow.selectedItem
-            projectTags: designerWindow.projectTags
-            canvasItemsLayer: canvasItemsLayerRef
-            p0PresetConfigs: designerWindow.p0PresetConfigs
-            p0OverviewPresetConfigs: designerWindow.p0OverviewPresetConfigs
-            p0VideoPresetConfigs: designerWindow.p0VideoPresetConfigs
-            panelAltColor: designerWindow.panelAlt
-            panelSoftColor: designerWindow.panelSoft
-            highlightColor: designerWindow.highlight
-            onSectionSelected: function(sectionKey) {
-                designerWindow.activeSidebarSection = sectionKey
-                designerWindow.leftPanelVisible = true
-            }
-            onTogglePanelRequested: designerWindow.leftPanelVisible = !designerWindow.leftPanelVisible
-            onNewProjectRequested: designerWindow.resetProject()
-            onOpenProjectRequested: designerWindow.openProject()
-            onSaveProjectRequested: designerWindow.saveProject()
-            onSelectedTemplateKeyChangedByUser: function(templateKey) {
-                designerWindow.selectedTemplateKey = templateKey
-            }
-            onCreateTemplatePageRequested: designerWindow.addPageFromTemplate(designerWindow.selectedTemplateKey)
-            onBuildOverviewStarterRequested: designerWindow.buildOverviewP0StarterOnCurrentPage()
-            onBuildVideoStarterRequested: designerWindow.buildVideoP0StarterOnCurrentPage()
-            onBuildOverviewAssemblyRequested: designerWindow.buildOverviewP0AssemblyOnCurrentPage()
-            onBuildVideoAssemblyRequested: designerWindow.buildVideoP0AssemblyOnCurrentPage()
-            onBuildProcessStarterRequested: designerWindow.buildP0StarterOnCurrentPage()
-            onBuildProcessAssemblyRequested: designerWindow.buildP0AssemblyOnCurrentPage()
-            onSelectLibraryEntry: function(kind, label, fill, category, detail, sourceType, assetFile) {
-                designerWindow.selectLibraryEntry(kind, label, fill, category, detail, sourceType, assetFile)
-            }
-            onInsertSelectedLibraryItem: designerWindow.insertSelectedLibraryItem()
-            onUpdatePresetConfig: function(presetKind, key, value) {
-                designerWindow.updatePresetConfig(presetKind, key, value)
-            }
-            onBuildVideoP0AssemblyOnCurrentPage: designerWindow.buildVideoP0AssemblyOnCurrentPage()
-            onRebuildOverviewP0AssemblyFromPresetDefaults: designerWindow.rebuildOverviewP0AssemblyFromPresetDefaults()
-            onRebuildP0AssemblyFromPresetDefaults: designerWindow.rebuildP0AssemblyFromPresetDefaults()
-            onSwitchPage: function(index) {
-                designerWindow.switchPage(index)
-            }
-            onSelectCanvasItem: function(item, message) {
-                designerWindow.selectCanvasItem(item, message)
-            }
-            onAssetUrl: function(file) {
-                return designerWindow.assetUrl(file)
-            }
-        }
-
-        DesignerComponents.DesignerCanvasPanel {
-            id: canvasPanel
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            pageModel: pageModel
-            currentPageIndex: designerWindow.currentPageIndex
-            currentPageTitle: designerWindow.currentPageTitle
-            currentPageTemplateLabel: designerWindow.currentPageTemplateLabel
-            currentPageBackgroundColor: designerWindow.currentPageBackgroundColor
-            selectedItemNodeLabel: designerWindow.selectedItem ? designerWindow.selectedItem.nodeLabel : ""
-            currentTool: designerWindow.currentTool
-            selectedLibraryActive: designerWindow.selectedLibraryKind.length > 0
-            bottomPanelVisible: designerWindow.bottomPanelVisible
-            activeBottomPanel: designerWindow.activeBottomPanel
-            bottomPanelTitle: designerWindow.bottomPanelTitle
-            bottomPanelText: designerWindow.bottomPanelText
-            canvasZoom: designerWindow.canvasZoom
-            canvasPanX: designerWindow.canvasPanX
-            canvasPanY: designerWindow.canvasPanY
-            currentPageWidth: designerWindow.currentPageWidth
-            currentPageHeight: designerWindow.currentPageHeight
-            layerCount: layerModel.count
-            panelColor: designerWindow.panel
-            panelAltColor: designerWindow.panelAlt
-            panelSoftColor: designerWindow.panelSoft
-            borderColor: designerWindow.border
-            highlightColor: designerWindow.highlight
-            inkColor: designerWindow.ink
-            mutedInkColor: designerWindow.mutedInk
-            accentColor: designerWindow.accent
-            canvasTone: designerWindow.canvasTone
-            canvasGrid: designerWindow.canvasGrid
-            canvasFrame: designerWindow.canvasFrame
-            headingFontFamily: designerWindow.headingFont
-            bodyFontFamily: designerWindow.bodyFont
-            monoFontFamily: designerWindow.monoFont
-            onSwitchPageRequested: function(index) { designerWindow.switchPage(index) }
-            onAddPageRequested: designerWindow.addPage()
-            onRemoveCurrentPageRequested: designerWindow.removeCurrentPage()
-            onInsertRequested: designerWindow.insertSelectedLibraryItem()
-            onToggleToolRequested: designerWindow.currentTool = designerWindow.currentTool === "select" ? "pan" : "select"
-            onFitCanvasRequested: designerWindow.fitCanvasToViewport()
-            onResetCanvasRequested: designerWindow.resetCanvasViewport()
-            onToggleBottomPanelRequested: designerWindow.bottomPanelVisible = !designerWindow.bottomPanelVisible
-            onZoomOutRequested: designerWindow.canvasZoom = Math.max(25, designerWindow.canvasZoom - 25)
-            onZoomInRequested: designerWindow.canvasZoom = Math.min(300, designerWindow.canvasZoom + 25)
-            onBringToFrontRequested: designerWindow.moveSelectedInZ(1)
-            onSendToBackRequested: designerWindow.moveSelectedInZ(-1)
-            onDuplicateRequested: designerWindow.duplicateSelected()
-            onDeleteRequested: designerWindow.removeSelected()
-            onClearSelectionRequested: designerWindow.clearSelection()
-            onPanDeltaRequested: function(deltaX, deltaY) {
-                designerWindow.canvasPanX += deltaX
-                designerWindow.canvasPanY += deltaY
-            }
-            onWheelZoomRequested: function(delta) {
-                designerWindow.canvasZoom = Math.max(25, Math.min(300, designerWindow.canvasZoom + delta))
-            }
-            onHideBottomPanelRequested: designerWindow.bottomPanelVisible = false
-        }
-
-        DesignerComponents.DesignerInspectorPanel {
-            Layout.preferredWidth: rightPanelVisible ? 324 : 58
-            Layout.fillHeight: true
-            panelVisible: rightPanelVisible
-            currentProjectName: designerWindow.currentProjectName
-            themeIndex: designerWindow.themeIndex
-            projectTags: designerWindow.projectTags
-            selectedProjectTagIndex: designerWindow.selectedProjectTagIndex
-            projectTagDataTypes: designerWindow.projectTagDataTypes
-            currentPageTemplateLabel: designerWindow.currentPageTemplateLabel
-            selectedItem: designerWindow.selectedItem
-            selectedComponentMetadata: designerWindow.selectedComponentMetadata
-            selectedEditableMetadataFields: designerWindow.selectedEditableMetadataFields
-            bindingPropertyOptions: designerWindow.inspectorBindingPropertyOptions
-            bindingProperty: designerWindow.inspectorBindingProperty
-            bindingTag: designerWindow.inspectorBindingTag
-            actionTriggerOptions: designerWindow.inspectorActionTriggerOptions
-            actionTrigger: designerWindow.inspectorActionTrigger
-            actionType: designerWindow.inspectorActionType
-            actionTarget: designerWindow.inspectorActionTarget
-            actionProperty: designerWindow.inspectorActionProperty
-            actionValue: designerWindow.inspectorActionValue
-            panelColor: designerWindow.panel
-            panelAltColor: designerWindow.panelAlt
-            panelSoftColor: designerWindow.panelSoft
-            borderColor: designerWindow.border
-            highlightColor: designerWindow.highlight
-            inkColor: designerWindow.ink
-            mutedInkColor: designerWindow.mutedInk
-            accentColor: designerWindow.accent
-            headingFontFamily: designerWindow.headingFont
-            bodyFontFamily: designerWindow.bodyFont
-            onHideRequested: designerWindow.rightPanelVisible = false
-            onCurrentProjectNameChanged: function(name) {
-                designerWindow.currentProjectName = name
-                projectDirty = true
-            }
-            onThemeIndexChanged: function(index) { designerWindow.themeIndex = index }
-            onAddProjectTag: designerWindow.addProjectTag()
-            onRemoveSelectedProjectTag: designerWindow.removeSelectedProjectTag()
-            onUpdateSelectedProjectTag: function(fieldName, fieldValue) { designerWindow.updateSelectedProjectTag(fieldName, fieldValue) }
-            onUpdateSelectedMetadataProperty: function(fieldName, fieldType, rawValue, fallbackValue) { designerWindow.updateSelectedMetadataProperty(fieldName, fieldType, rawValue, fallbackValue) }
-            onSelectedItemLabelChanged: function(label) {
-                if (designerWindow.selectedItem && label.length > 0) {
-                    designerWindow.selectedItem.nodeLabel = label
-                    designerWindow.selectedItem.syncLayer()
-                    projectDirty = true
-                }
-            }
-            onBindingPropertyChangedByUser: function(propertyName) { designerWindow.setInspectorBindingProperty(propertyName) }
-            onBindingTagChangedByUser: function(tagName) { designerWindow.inspectorBindingTag = tagName }
-            onApplyBindingRequested: designerWindow.applyInspectorBinding()
-            onRemoveBindingRequested: function(propertyName) { designerWindow.removeInspectorBinding(propertyName) }
-            onClearBindingEditorRequested: designerWindow.clearInspectorBindingEditor()
-            onActionTriggerChangedByUser: function(triggerName) { designerWindow.setInspectorActionTrigger(triggerName) }
-            onActionTypeChangedByUser: function(actionType) { designerWindow.inspectorActionType = actionType }
-            onActionTargetChangedByUser: function(targetId) { designerWindow.inspectorActionTarget = targetId }
-            onActionPropertyChangedByUser: function(propertyName) { designerWindow.inspectorActionProperty = propertyName }
-            onActionValueChangedByUser: function(valueText) { designerWindow.inspectorActionValue = valueText }
-            onApplyActionRequested: designerWindow.applyInspectorAction()
-            onRemoveActionRequested: function(triggerName) { designerWindow.removeInspectorAction(triggerName) }
-            onClearActionEditorRequested: designerWindow.clearInspectorActionEditor()
-        }
+        designerContext: designerWindow
+        templateModel: templateModel
+        pageModel: pageModel
+        layerModel: layerModel
+        libraryModel: libraryModel
+        assetModel: assetModel
     }
 
 }

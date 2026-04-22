@@ -513,6 +513,7 @@ Rectangle {
     property alias selectedTemplateShortLabel: selectedTemplateShortLabel
     property alias currentPageIndex: currentPageIndex
     property alias currentPageTitle: currentPageTitle
+    property string currentPageTemplateKey: ""
     property alias currentPageTemplateLabel: currentPageTemplateLabel
     property alias selectedLibraryKind: selectedLibraryKind
     property alias selectedLibraryLabel: selectedLibraryLabel

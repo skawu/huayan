@@ -74,7 +74,7 @@ Item {
             width: parent.width
             height: 548
 
-            LegacyComponents.IndustrialVideoTile {
+            IndustrialVideoTile {
                 x: 0
                 y: 0
                 width: 820
@@ -89,7 +89,7 @@ Item {
                 mutedTextColor: root.theme.themeMuted
             }
 
-            LegacyComponents.IndustrialVideoTile {
+            IndustrialVideoTile {
                 x: 0
                 y: 280
                 width: 820
@@ -104,7 +104,7 @@ Item {
                 mutedTextColor: root.theme.themeMuted
             }
 
-            LegacyComponents.IndustrialVideoTile {
+            IndustrialVideoTile {
                 x: 842
                 y: 0
                 width: 540
@@ -119,7 +119,7 @@ Item {
                 mutedTextColor: root.theme.themeMuted
             }
 
-            LegacyComponents.IndustrialVideoTile {
+            IndustrialVideoTile {
                 x: 842
                 y: 248
                 width: 260
@@ -134,7 +134,7 @@ Item {
                 mutedTextColor: root.theme.themeMuted
             }
 
-            LegacyComponents.IndustrialVideoTile {
+            IndustrialVideoTile {
                 x: 1122
                 y: 248
                 width: 260

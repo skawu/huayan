@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../legacy" as LegacyComponents
+import "../common" as CommonComponents
 
 Item {
     id: root
@@ -14,7 +14,7 @@ Item {
 
     anchors.fill: parent
 
-    LegacyComponents.IndustrialPageHeader {
+    CommonComponents.IndustrialPageHeader {
         anchors.fill: parent
         title: root.title
         subtitle: root.subtitle

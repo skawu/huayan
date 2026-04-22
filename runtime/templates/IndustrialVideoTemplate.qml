@@ -2,7 +2,9 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "../components" as IndustrialComponents
+import "../qml/components/common" as CommonComponents
 import "../qml/components/legacy" as LegacyComponents
+import "../qml/components/video" as VideoComponents
 
 Item {
     id: root
@@ -38,7 +40,7 @@ Item {
 
     anchors.fill: parent
 
-    IndustrialComponents.IndustrialPageHeader {
+    CommonComponents.IndustrialPageHeader {
         x: 32
         y: 24
         width: parent.width - 64
@@ -75,7 +77,7 @@ Item {
             Repeater {
                 model: root.videoTiles
 
-                delegate: IndustrialComponents.IndustrialVideoTile {
+                delegate: VideoComponents.IndustrialVideoTile {
                     required property var modelData
                     width: 658
                     height: 246
@@ -135,7 +137,7 @@ Item {
             }
         }
 
-        IndustrialComponents.IndustrialAlarmTable {
+        CommonComponents.IndustrialAlarmTable {
             width: parent.width
             height: 212
             title: "Alarm / Event Table"

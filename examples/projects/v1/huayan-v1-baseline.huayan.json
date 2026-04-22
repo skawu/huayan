@@ -26,17 +26,22 @@
       { "name": "motor_speed", "dataType": "double", "value": 1450.0, "description": "主驱电机转速", "isValid": true },
       { "name": "tank_level", "dataType": "double", "value": 68.2, "description": "原料仓料位", "isValid": true },
       { "name": "dispatch_mode", "dataType": "string", "value": "联调巡检", "description": "当前调度模式", "isValid": true },
-      { "name": "camera_focus", "dataType": "string", "value": "破碎站联动复核", "description": "视频关注点", "isValid": true },
+      { "name": "camera_focus", "dataType": "string", "value": "破碎站联动复核", "description": "视频关注焦点", "isValid": true },
       { "name": "energy_kwh", "dataType": "double", "value": 1247.8, "description": "本班次累计能耗", "isValid": true },
       { "name": "response_owner", "dataType": "string", "value": "中控一班", "description": "当前响应班组", "isValid": true },
-      { "name": "loop_writeback", "dataType": "string", "value": "待写回", "description": "动作写回目标", "isValid": true }
+      { "name": "loop_writeback", "dataType": "string", "value": "待写回", "description": "动作写回目标", "isValid": true },
+      { "name": "silo_route", "dataType": "string", "value": "Route-A", "description": "当前有效储运路线", "isValid": true },
+      { "name": "dispatch_window", "dataType": "string", "value": "夜班装车窗口", "description": "当前发运窗口", "isValid": true },
+      { "name": "camera_latency", "dataType": "double", "value": 0.8, "description": "联合监控链路时延", "isValid": true },
+      { "name": "energy_shift_target", "dataType": "double", "value": 1320.0, "description": "班次能耗目标", "isValid": true },
+      { "name": "operator_shift_note", "dataType": "string", "value": "夜班维持双路并行监视", "description": "值班说明", "isValid": true }
     ],
     "pages": [
       {
         "id": "page-overview",
         "title": "P0-01 集控总览",
         "templateType": "industrial-overview",
-        "role": "V1 首屏总览，承接全场状态、KPI 与调度摘要。",
+        "role": "V1 首屏总览，承接全场状态、KPI 摘要、调度姿态和告警焦点。",
         "width": 1920,
         "height": 1080,
         "background": { "color": "#08111b" },
@@ -54,7 +59,7 @@
               "title": "华颜 V1 集控总览",
               "subtitle": "中控总览 / 调度摘要 / 告警联动",
               "plantStatus": "稳定运行",
-              "libraryCategory": "Overview Header"
+              "sectionTag": "V1 OVERVIEW"
             },
             "bindingModels": [
               { "widgetId": "overview-header-1", "property": "plantStatus", "tag": "plant_status", "valueType": "string" },
@@ -76,11 +81,13 @@
               "items": [
                 { "label": "告警", "value": "2 条待复核" },
                 { "label": "调度", "value": "联调巡检" },
-                { "label": "班组", "value": "中控一班" }
+                { "label": "班组", "value": "中控一班" },
+                { "label": "窗口", "value": "夜班装车窗口" }
               ]
             },
             "bindingModels": [
-              { "widgetId": "overview-summary-1", "property": "summaryValue", "tag": "alarm_count", "valueType": "int" }
+              { "widgetId": "overview-summary-1", "property": "summaryValue", "tag": "alarm_count", "valueType": "int" },
+              { "widgetId": "overview-summary-1", "property": "items", "tag": "operator_shift_note", "valueType": "string" }
             ],
             "actionModels": [
               { "widgetId": "overview-summary-1", "trigger": "summaryClicked", "type": "switchPage", "pageId": "page-video" }
@@ -114,7 +121,7 @@
         "id": "page-video",
         "title": "P0-02 联合视频监控",
         "templateType": "video-p0",
-        "role": "V1 视频联动页，承接视频墙、事件核验与告警处置。",
+        "role": "V1 联合视频页，承接视频墙、事件核验、联合值守和调度处置。",
         "width": 1920,
         "height": 1080,
         "background": { "color": "#08111b" },
@@ -148,26 +155,30 @@
             "visible": true,
             "properties": {
               "monitorItems": [
-                { "title": "主输送", "value": "6 路在线", "note": "视频墙联动稳定", "tone": "#20c997" },
+                { "title": "主输送线", "value": "6 路在线", "note": "视频墙联动稳定", "tone": "#20c997" },
                 { "title": "告警关注", "value": "破碎站联动复核", "note": "待复核 2 条", "tone": "#ffb347" },
                 { "title": "调度模式", "value": "联调巡检", "note": "中控一班值守", "tone": "#4eb2ff" }
               ],
               "eventItems": [
                 { "line": "18:24  破碎站粉尘阈值触发", "tone": "#ffb347" },
                 { "line": "18:26  5 号相机链路恢复", "tone": "#4eb2ff" },
-                { "line": "18:29  调度闸口恢复放行", "tone": "#20c997" }
+                { "line": "18:29  调度闸口恢复放行", "tone": "#20c997" },
+                { "line": "18:34  视频链路延迟回到阈值内", "tone": "#20c997" }
               ],
               "alarmRows": [
                 { "time": "18:24", "tag": "CR-02", "message": "粉尘阈值超限，待视频复核", "state": "alarm" },
-                { "time": "18:27", "tag": "CAM-05", "message": "链路恢复，等待确认", "state": "normal" }
+                { "time": "18:27", "tag": "CAM-05", "message": "链路恢复，等待确认", "state": "normal" },
+                { "time": "18:31", "tag": "GATE-01", "message": "装车窗口进入夜班模式", "state": "normal" }
               ]
             },
             "bindingModels": [
               { "widgetId": "video-operations-rail-1", "property": "dispatchMode", "tag": "dispatch_mode", "valueType": "string" },
-              { "widgetId": "video-operations-rail-1", "property": "cameraFocus", "tag": "camera_focus", "valueType": "string" }
+              { "widgetId": "video-operations-rail-1", "property": "cameraFocus", "tag": "camera_focus", "valueType": "string" },
+              { "widgetId": "video-operations-rail-1", "property": "latency", "tag": "camera_latency", "valueType": "double" }
             ],
             "actionModels": [
-              { "widgetId": "video-operations-rail-1", "trigger": "alarmClicked", "type": "switchPage", "pageId": "page-detail" }
+              { "widgetId": "video-operations-rail-1", "trigger": "alarmClicked", "type": "switchPage", "pageId": "page-detail" },
+              { "widgetId": "video-operations-rail-1", "trigger": "railConfirmed", "type": "writeTag", "parameters": { "tag": "loop_writeback", "value": "视频联动已确认" } }
             ]
           }
         ]
@@ -197,7 +208,8 @@
             },
             "bindingModels": [
               { "widgetId": "detail-status-card-1", "property": "value", "tag": "motor_speed", "valueType": "double" },
-              { "widgetId": "detail-status-card-1", "property": "statusText", "tag": "loop_writeback", "valueType": "string" }
+              { "widgetId": "detail-status-card-1", "property": "statusText", "tag": "loop_writeback", "valueType": "string" },
+              { "widgetId": "detail-status-card-1", "property": "title", "tag": "silo_route", "valueType": "string" }
             ],
             "actionModels": [
               {
@@ -227,10 +239,12 @@
             },
             "bindingModels": [
               { "widgetId": "detail-metric-1", "property": "value", "tag": "energy_kwh", "valueType": "double" },
-              { "widgetId": "detail-metric-1", "property": "title", "tag": "dispatch_mode", "valueType": "string" }
+              { "widgetId": "detail-metric-1", "property": "title", "tag": "dispatch_mode", "valueType": "string" },
+              { "widgetId": "detail-metric-1", "property": "targetValue", "tag": "energy_shift_target", "valueType": "double" }
             ],
             "actionModels": [
-              { "widgetId": "detail-metric-1", "trigger": "cardClicked", "type": "switchPage", "pageId": "page-overview" }
+              { "widgetId": "detail-metric-1", "trigger": "cardClicked", "type": "switchPage", "pageId": "page-overview" },
+              { "widgetId": "detail-metric-1", "trigger": "targetAdjusted", "type": "setProperty", "property": "statusText", "value": "班次目标已更新" }
             ]
           }
         ]

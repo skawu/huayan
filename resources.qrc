@@ -23,6 +23,9 @@
         <file>runtime/qml/components/base/HyAlertStripItem.qml</file>
         <file>runtime/qml/components/base/HyMetricCardBase.qml</file>
         <file>runtime/qml/components/base/qmldir</file>
+        <file>runtime/qml/components/common/IndustrialAlarmTable.qml</file>
+        <file>runtime/qml/components/common/IndustrialPageHeader.qml</file>
+        <file>runtime/qml/components/common/qmldir</file>
         <file>runtime/qml/components/overview/IndustrialOverviewHeaderSection.qml</file>
         <file>runtime/qml/components/overview/IndustrialOverviewKpiBand.qml</file>
         <file>runtime/qml/components/overview/IndustrialOverviewMainRegion.qml</file>
@@ -39,6 +42,7 @@
         <file>runtime/qml/components/video/IndustrialVideoP0HeaderSection.qml</file>
         <file>runtime/qml/components/video/IndustrialVideoP0WallSection.qml</file>
         <file>runtime/qml/components/video/IndustrialVideoP0OperationsRail.qml</file>
+        <file>runtime/qml/components/video/IndustrialVideoTile.qml</file>
         <file>runtime/qml/components/video/qmldir</file>
         <file>runtime/assets/icons/conveyor.svg</file>
         <file>runtime/assets/icons/belt-conveyor-realistic.svg</file>
@@ -67,7 +71,6 @@
         <file>runtime/assets/icons/trend-line.svg</file>
         <file>runtime/assets/icons/panel-divider.svg</file>
         <file>runtime/qml/components/legacy/IndustrialPanelSurface.qml</file>
-        <file>runtime/qml/components/legacy/IndustrialPageHeader.qml</file>
         <file>runtime/qml/components/legacy/IndustrialStatusCard.qml</file>
         <file>runtime/qml/components/legacy/IndustrialStatusLight.qml</file>
         <file>runtime/qml/components/legacy/IndustrialConveyorSegment.qml</file>
@@ -75,8 +78,6 @@
         <file>runtime/qml/components/legacy/IndustrialFlowConnector.qml</file>
         <file>runtime/qml/components/legacy/IndustrialSiloUnit.qml</file>
         <file>runtime/qml/components/legacy/IndustrialRegionPanel.qml</file>
-        <file>runtime/qml/components/legacy/IndustrialVideoTile.qml</file>
-        <file>runtime/qml/components/legacy/IndustrialAlarmTable.qml</file>
         <file>runtime/qml/components/legacy/IndustrialEventList.qml</file>
         <file>runtime/qml/components/legacy/IndustrialSideStatusPanel.qml</file>
         <file>runtime/qml/components/legacy/IndustrialTrendPanel.qml</file>

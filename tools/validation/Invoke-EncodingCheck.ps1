@@ -18,6 +18,20 @@ param(
         "docs/product/configuration-mvp-phase-3.md",
         "src/DesignerShell.qml",
         "designer/qml/components/DesignerCanvasPanel.qml",
+        "designer/qml/components/DesignerWorkspacePane.qml",
+        "runtime/qml/components/common/IndustrialPageHeader.qml",
+        "runtime/qml/components/common/IndustrialAlarmTable.qml",
+        "runtime/qml/components/video/IndustrialVideoTile.qml",
+        "runtime/qml/components/video/IndustrialVideoP0HeaderSection.qml",
+        "runtime/qml/components/video/IndustrialVideoP0OperationsRail.qml",
+        "runtime/qml/components/video/IndustrialVideoP0WallSection.qml",
+        "runtime/qml/components/overview/IndustrialOverviewHeaderSection.qml",
+        "runtime/qml/components/overview/IndustrialOverviewSummaryRail.qml",
+        "runtime/templates/IndustrialVideoTemplate.qml",
+        "runtime/templates/IndustrialOverviewTemplate.qml",
+        "runtime/templates/IndustrialProcessTemplate.qml",
+        "runtime/templates/IndustrialDetailTemplate.qml",
+        "runtime/templates/IndustrialVideoP0Template.qml",
         "runtime/qml/components/video/IndustrialVideoP0JointBand.qml",
         "tools/validation/Invoke-EncodingCheck.ps1",
         "examples/projects/README.md",
@@ -39,7 +53,7 @@ $requiredByFile = @{
     "docs/product/business-architecture-v1.md" = @("Runtime", "IEC 61499", "SCADA", "V1")
     "docs/architecture/v1-delivery-workstreams.md" = @("Qt 6", "Designer", "Runtime", "IEC 61499")
     "docs/architecture/technical-architecture-v1.md" = @("ProjectDocument", "Metadata Registry", "designer/qml/app", "runtime/qml/app")
-    "docs/architecture/business-tech-directory-mapping-v1.md" = @("designer/qml/components", "runtime/qml/components/legacy", "ProjectDocument", "BindingModel")
+    "docs/architecture/business-tech-directory-mapping-v1.md" = @("designer/qml/components", "runtime/qml/components/legacy", "ProjectDocument", "examples/projects/v1")
     "docs/architecture/repository-structure-v1-map.md" = @("designer/qml", "runtime/qml", "tools/product", "examples/projects/regression")
     "docs/developer/developer-quickstart.md" = @("Invoke-LocalBuild.ps1", "Invoke-ProductPipeline.ps1", "Invoke-EncodingCheck.ps1")
     "docs/developer/v1-build-run-package-guide.md" = @("install", "package", "smoke", "regression")
@@ -51,8 +65,22 @@ $requiredByFile = @{
     "docs/design/v1-required-components.md" = @("Inspector", "Toolbar", "Runtime")
     "docs/product/mvp-sample-project.md" = @("bindingModels", "actionModels", "Runtime", "Designer")
     "docs/product/configuration-mvp-phase-3.md" = @("MVP Phase 3", "binding", "action", "regression")
-    "src/DesignerShell.qml" = @("DesignerCanvasPanel", "canvasViewportRef", "canvasDropZoneRef", "canvasItemsLayerRef")
+    "src/DesignerShell.qml" = @("DesignerWorkspacePane", "canvasViewportRef", "canvasDropZoneRef", "canvasItemsLayerRef")
     "designer/qml/components/DesignerCanvasPanel.qml" = @("DesignerCanvasToolbar", "DesignerBottomPanel", "canvasViewportItem", "canvasDropZoneItem")
+    "designer/qml/components/DesignerWorkspacePane.qml" = @("DesignerLeftPanel", "DesignerCanvasPanel", "DesignerInspectorPanel", "designerContext")
+    "runtime/qml/components/common/IndustrialPageHeader.qml" = @("statusItems", "subtitle", "accentColor", "statusPanelColor")
+    "runtime/qml/components/common/IndustrialAlarmTable.qml" = @("warning-triangle", "status-node", "rows", "message")
+    "runtime/qml/components/video/IndustrialVideoTile.qml" = @("video-frame", "camera-cctv-realistic", "alert-badge", "footerText")
+    "runtime/qml/components/video/IndustrialVideoP0HeaderSection.qml" = @("CommonComponents", "IndustrialPageHeader", "JOINT VIDEO COMMAND")
+    "runtime/qml/components/video/IndustrialVideoP0OperationsRail.qml" = @("CommonComponents", "IndustrialAlarmTable", "Operations Rail", "Monitor Status")
+    "runtime/qml/components/video/IndustrialVideoP0WallSection.qml" = @("IndustrialVideoTile", "Joint Video Wall", "JOINT WATCH", "camera-cctv-realistic")
+    "runtime/qml/components/overview/IndustrialOverviewHeaderSection.qml" = @("CommonComponents", "IndustrialPageHeader", "sectionTag", "OVERVIEW P0")
+    "runtime/qml/components/overview/IndustrialOverviewSummaryRail.qml" = @("CommonComponents", "IndustrialAlarmTable", "State Rail", "Priority Alarm / Event Queue")
+    "runtime/templates/IndustrialVideoTemplate.qml" = @("CommonComponents", "VideoComponents", "IndustrialVideoTile", "IndustrialAlarmTable")
+    "runtime/templates/IndustrialOverviewTemplate.qml" = @("CommonComponents", "IndustrialPageHeader", "CENTRAL CONTROL OVERVIEW")
+    "runtime/templates/IndustrialProcessTemplate.qml" = @("CommonComponents", "IndustrialPageHeader", "P0 MAINLINE CONVEYING CONTROL")
+    "runtime/templates/IndustrialDetailTemplate.qml" = @("CommonComponents", "IndustrialPageHeader", "UTILITY SYSTEM DETAIL")
+    "runtime/templates/IndustrialVideoP0Template.qml" = @("VideoComponents", "IndustrialVideoP0HeaderSection", "IndustrialVideoP0JointBand")
     "runtime/qml/components/video/IndustrialVideoP0JointBand.qml" = @("JOINT MONITOR BAND", "dispatch", "field", "tone")
     "tools/validation/Invoke-EncodingCheck.ps1" = @("DesignerCanvasPanel.qml", "IndustrialVideoP0JointBand.qml", "FilesChecked", "utf8Valid")
     "examples/projects/README.md" = @("regression/", "v1/", "experimental/")

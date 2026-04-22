@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "../common" as CommonComponents
 import "../legacy" as LegacyComponents
 import "../../theme" as Theme
 import "../phase2" as Phase2
@@ -115,7 +116,7 @@ LegacyComponents.IndustrialPanelSurface {
         mutedTextColor: root.tokens.colorTextSecondary
     }
 
-    LegacyComponents.IndustrialAlarmTable {
+    CommonComponents.IndustrialAlarmTable {
         width: parent.width
         height: 330
         title: "Priority Alarm / Event Queue"

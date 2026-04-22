@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../legacy" as LegacyComponents
+import "../common" as CommonComponents
 import "../base" as BaseComponents
 import "../../theme" as Theme
 
@@ -40,7 +40,7 @@ Item {
         opacity: 0.78
     }
 
-    LegacyComponents.IndustrialPageHeader {
+    CommonComponents.IndustrialPageHeader {
         anchors.fill: parent
         title: root.title
         subtitle: root.subtitle

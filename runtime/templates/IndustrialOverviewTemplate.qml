@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "../qml/components/common" as CommonComponents
 import "../qml/components/legacy" as LegacyComponents
 
 Item {
@@ -39,7 +40,7 @@ Item {
 
     anchors.fill: parent
 
-    LegacyComponents.IndustrialPageHeader {
+    CommonComponents.IndustrialPageHeader {
         x: 32
         y: 24
         width: parent.width - 64
