@@ -34,7 +34,13 @@
       { "name": "dispatch_window", "dataType": "string", "value": "夜班装车窗口", "description": "当前发运窗口", "isValid": true },
       { "name": "camera_latency", "dataType": "double", "value": 0.8, "description": "联合监控链路时延", "isValid": true },
       { "name": "energy_shift_target", "dataType": "double", "value": 1320.0, "description": "班次能耗目标", "isValid": true },
-      { "name": "operator_shift_note", "dataType": "string", "value": "夜班维持双路并行监视", "description": "值班说明", "isValid": true }
+      { "name": "operator_shift_note", "dataType": "string", "value": "夜班维持双路并行监视", "description": "值班说明", "isValid": true },
+      { "name": "production_rate", "dataType": "double", "value": 85.6, "description": "生产速率", "isValid": true },
+      { "name": "efficiency", "dataType": "double", "value": 92.3, "description": "设备效率", "isValid": true },
+      { "name": "uptime_hours", "dataType": "double", "value": 124.5, "description": "运行时间", "isValid": true },
+      { "name": "temperature", "dataType": "double", "value": 38.2, "description": "设备温度", "isValid": true },
+      { "name": "pressure", "dataType": "double", "value": 1.2, "description": "系统压力", "isValid": true },
+      { "name": "vibration", "dataType": "double", "value": 0.5, "description": "振动值", "isValid": true }
     ],
     "pages": [
       {
@@ -82,15 +88,20 @@
                 { "label": "告警", "value": "2 条待复核" },
                 { "label": "调度", "value": "联调巡检" },
                 { "label": "班组", "value": "中控一班" },
-                { "label": "窗口", "value": "夜班装车窗口" }
+                { "label": "窗口", "value": "夜班装车窗口" },
+                { "label": "生产", "value": "85.6 t/h" },
+                { "label": "效率", "value": "92.3%" }
               ]
             },
             "bindingModels": [
               { "widgetId": "overview-summary-1", "property": "summaryValue", "tag": "alarm_count", "valueType": "int" },
-              { "widgetId": "overview-summary-1", "property": "items", "tag": "operator_shift_note", "valueType": "string" }
+              { "widgetId": "overview-summary-1", "property": "items", "tag": "operator_shift_note", "valueType": "string" },
+              { "widgetId": "overview-summary-1", "property": "productionRate", "tag": "production_rate", "valueType": "double" },
+              { "widgetId": "overview-summary-1", "property": "efficiency", "tag": "efficiency", "valueType": "double" }
             ],
             "actionModels": [
-              { "widgetId": "overview-summary-1", "trigger": "summaryClicked", "type": "switchPage", "pageId": "page-video" }
+              { "widgetId": "overview-summary-1", "trigger": "summaryClicked", "type": "switchPage", "pageId": "page-video" },
+              { "widgetId": "overview-summary-1", "trigger": "detailClicked", "type": "switchPage", "pageId": "page-detail" }
             ]
           },
           {
