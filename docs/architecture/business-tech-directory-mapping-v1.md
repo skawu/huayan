@@ -1,139 +1,213 @@
-# 业务-技术-目录映射 V1
+# Business / Technical / Directory Mapping V1
 
-## 1. 目的
+## 1. Purpose
 
-这份文档用于把三层信息对齐：
+This document connects three views: Business Architecture, Technical Architecture, and Repository Directory Structure. The goal is to make it clear which business capability maps to which technical layer, and which directories serve which purpose.
 
-1. 业务架构中的核心业务域与用户角色
-2. 技术架构中的系统分层与依赖边界
-3. 仓库里的正式路径、兼容路径与待退役路径
+## 2. Business Domain → Technical Layer Mapping
 
-目标不是做概念说明，而是给后续目录迁移、模块落位和版本冲刺提供直接依据。
+### 2.1 Engineering Configuration Domain
 
-## 2. 业务域到技术层的映射
+| Business Concept | Technical Layer | Description |
+|-----------------|-----------------|-------------|
+| Project creation/editing | Designer / DesignerApp.qml | Engineering editing入口 |
+| Component insertion | ComponentMetadata / ComponentMetadataRegistry | Component library registration |
+| Binding configuration | BindingModel / ProjectDocument | Binding data model |
+| Action configuration | ActionModel / ProjectDocument | Action data model |
+| Project save/load | ProjectDocument / JSON serialization | File I/O主链 |
+| Sample projects | examples/projects/ | Sample engineering files |
 
-### 2.1 工程配置域
+### 2.2 Runtime Monitoring Domain
 
-| 业务对象 | 技术层 | 当前主路径 |
-| --- | --- | --- |
-| 工程创建/保存/加载 | Designer + ProjectDocument | `designer/src/`、`src/DesignerShell.qml`、`shared/core/project/` |
-| 页面编辑与画布操作 | Designer QML Shell / Components | `designer/qml/app/`、`designer/qml/components/` |
-| 组件插入 | Metadata Registry + Designer | `shared/core/metadata/`、`designer/qml/components/` |
-| 绑定配置 | BindingModel | `shared/core/project/bindingmodel.*`、`src/DesignerShell.qml` |
-| 动作配置 | ActionModel | `shared/core/project/actionmodel.*`、`src/DesignerShell.qml` |
+| Business Concept | Technical Layer | Description |
+|-----------------|-----------------|-------------|
+| Project loading | RuntimeProjectScene.qml / RuntimeApp.qml | Runtime入口 |
+| Component rendering | runtime/qml/components/ + runtime/templates/ | QML component instantiation |
+| Binding execution | RuntimeProjectScene / binding execution chain | Tag → expression → property |
+| Action execution | RuntimeProjectScene / action execution chain | Event → trigger → payload |
+| Status display | HyStatusBadge / IndustrialStatusLight | Visual status indicators |
+| Alarm display | HyAlarmTableRow / IndustrialAlarmTable | Alarm list rendering |
 
-### 2.2 运行监控域
+### 2.3 Component & Page Domain
 
-| 业务对象 | 技术层 | 当前主路径 |
-| --- | --- | --- |
-| 工程加载 | Runtime + ProjectDocument | `runtime/src/`、`runtime/RuntimeProjectScene.qml` |
-| 运行时组件渲染 | Runtime QML Components + Templates | `runtime/qml/components/`、`runtime/templates/` |
-| 绑定执行 | Runtime binding 执行链 | `runtime/RuntimeProjectScene.qml` |
-| 动作执行 | Runtime action 执行链 | `runtime/RuntimeProjectScene.qml` |
-| 页面切换与项目入口 | Runtime App Root | `runtime/qml/app/RuntimeApp.qml` |
+| Business Concept | Technical Layer | Description |
+|-----------------|-----------------|-------------|
+| Basic components | runtime/qml/components/base/ | HyPanelContainer, HyInfoCard, etc. |
+| Phase 2 components | runtime/qml/components/phase2/ | HySectionHeader, HySummaryRailItem, etc. |
+| Overview components | runtime/qml/components/overview/ | IndustrialOverviewHeaderSection, etc. |
+| Video components | runtime/qml/components/video/ | IndustrialVideoP0HeaderSection, etc. |
+| Legacy components | runtime/qml/components/legacy/ | Migrated from runtime/components/，含qmldir模块定义 |
+| Legacy components (old) | runtime/components/ (DEPRECATED) | 旧路径，只减不增 |
+| Design tokens | runtime/qml/theme/HyDesignTokens.qml | Runtime token entries |
+| Shared tokens | shared/designtokens/HySharedDesignTokens.qml | Designer/Runtime shared tokens |
 
-### 2.3 组件与页面域
+### 2.4 Data Binding & Action Domain
 
-| 业务对象 | 技术层 | 当前主路径 |
-| --- | --- | --- |
-| 基础产品组件 | 基础组件层 | `runtime/qml/components/base/` |
-| P0 总览页组件 | Overview 组件层 | `runtime/qml/components/overview/` |
-| P0 视频页组件 | Video 组件层 | `runtime/qml/components/video/` |
-| 旧工业组件 | Legacy 兼容层 | `runtime/qml/components/legacy/`、`runtime/components/` |
-| 设计令牌 | Runtime / Shared Tokens | `runtime/qml/theme/`、`shared/designtokens/` |
+| Business Concept | Technical Layer | Description |
+|-----------------|-----------------|-------------|
+| Binding model | shared/core/binding/ | BindingModel, expression evaluation |
+| Action model | shared/core/action/ | ActionModel, trigger/payload execution |
+| Component metadata | shared/core/metadata/ | ComponentMetadata, metadata registry |
 
-### 2.4 数据绑定与动作域
+### 2.5 Delivery & Deployment Domain
 
-| 业务对象 | 技术层 | 当前主路径 |
-| --- | --- | --- |
-| 结构化绑定 | BindingModel | `shared/core/project/bindingmodel.*` |
-| 结构化动作 | ActionModel | `shared/core/project/actionmodel.*` |
-| 实例属性与实例结构 | WidgetInstanceModel | `shared/core/project/widgetinstancemodel.*` |
-| 组件元数据 | ComponentMetadataRegistry | `shared/core/metadata/` |
+| Business Concept | Technical Layer | Description |
+|-----------------|-----------------|-------------|
+| Build | CMake + tools/product/ | CMake configure/build/install |
+| Smoke test | tools/validation/smoke/ | Designer/Runtime short verification |
+| Regression | tools/validation/regression/ | Full regression validation |
+| Encoding check | tools/validation/ | UTF-8 BOM validation |
+| Package | tools/product/Invoke-Package.ps1 | ZIP artifact generation |
 
-### 2.5 项目交付与部署域
-
-| 业务对象 | 技术层 | 当前主路径 |
-| --- | --- | --- |
-| 本地构建与 install | Product Scripts | `tools/product/` |
-| smoke / regression / encoding | Validation Scripts | `tools/validation/` |
-| 正式回归样例 | Regression Samples | `examples/projects/regression/` |
-| 正式 V1 样例 | V1 Samples | `examples/projects/v1/` |
-| 打包产物 | ZIP / Installer Skeleton | `build/*`、`tools/product/`、`CMakeLists.txt` |
-
-## 3. 技术层到目录的映射
+## 3. Technical Layer → Directory Mapping
 
 ### 3.1 Designer
 
-- 正式入口：`designer/src/` + `designer/qml/app/`
-- 正式组件路径：`designer/qml/components/`
-- 兼容壳：`src/DesignerShell.qml`
-- 当前状态：兼容壳仍然承载大量活跃逻辑，但头部栏、侧边导航、状态栏已经拆到正式路径
+| Technical Component | Directory | Status |
+|--------------------|-----------|--------|
+| Designer C++ entry | designer/src/ | Formal |
+| Designer QML app root | designer/qml/app/ | Formal |
+| Designer components | designer/qml/components/ | Formal |
+| Designer header toolbar | designer/qml/components/DesignerHeaderToolBar.qml | Formal (PR-BM拆出) |
+| Designer status bar | designer/qml/components/DesignerStatusBar.qml | Formal (PR-BM拆出) |
+| Designer side nav panel | designer/qml/components/DesignerSideNavPanel.qml | Formal (PR-BM拆出) |
+| Designer inspector panel | designer/qml/components/DesignerInspectorPanel.qml | Formal (PR-BO拆出) |
+| Designer template entry | designer/qml/components/DesignerTemplateEntryPanel.qml | Formal |
+| Designer bindings/actions | designer/qml/components/DesignerBindingsActionsPanel.qml | Formal |
+| Designer bottom panel | designer/qml/components/DesignerBottomPanel.qml | Formal |
+| Designer canvas toolbar | designer/qml/components/DesignerCanvasToolbar.qml | Formal |
+| Designer shell (legacy) | src/DesignerShell.qml | Legacy, shrinking |
 
 ### 3.2 Runtime
 
-- 正式入口：`runtime/src/` + `runtime/qml/app/`
-- 正式组件路径：
-  - `runtime/qml/components/base/`
-  - `runtime/qml/components/overview/`
-  - `runtime/qml/components/video/`
-  - `runtime/qml/components/phase2/`
-- 兼容层：
-  - `runtime/qml/components/legacy/`
-  - `runtime/RuntimeShell.qml`
-- 待压缩路径：`runtime/components/`
+| Technical Component | Directory | Status |
+|--------------------|-----------|--------|
+| Runtime C++ entry | runtime/src/ | Formal |
+| Runtime QML app root | runtime/qml/app/ | Formal |
+| Runtime base components | runtime/qml/components/base/ | Formal |
+| Runtime Phase 2 components | runtime/qml/components/phase2/ | Formal |
+| Runtime overview components | runtime/qml/components/overview/ | Formal |
+| Runtime video components | runtime/qml/components/video/ | Formal |
+| Runtime legacy components (migrated) | runtime/qml/components/legacy/ | Formal (含qmldir模块定义) |
+| Runtime legacy components (old) | runtime/components/ | Legacy, DEPRECATED - only decrease |
+| Runtime templates | runtime/templates/ | Formal |
+| Runtime tokens | runtime/qml/theme/ | Formal |
 
 ### 3.3 Shared / Core
 
-- 工程文件模型：`shared/core/project/`
-- 组件元数据：`shared/core/metadata/`
-- 共享设计令牌：`shared/designtokens/`
+| Technical Component | Directory | Status |
+|--------------------|-----------|--------|
+| Shared design tokens | shared/designtokens/ | Formal |
+| Component metadata | shared/core/metadata/ | Formal |
+| Binding core | shared/core/binding/ | Formal |
+| Action core | shared/core/action/ | Formal |
+| Project document | shared/core/document/ | Formal |
 
-### 3.4 Validation / Product Pipeline
+### 3.4 Validation & Product
 
-- 产品构建/打包/流水线：`tools/product/`
-- smoke / regression / encoding：`tools/validation/`
-- 共享验证脚本：`tools/validation/core/`
+| Technical Component | Directory | Status |
+|--------------------|-----------|--------|
+| Build scripts | tools/product/ | Formal |
+| Smoke validation | tools/validation/smoke/ | Formal |
+| Regression validation | tools/validation/regression/ | Formal |
+| Encoding validation | tools/validation/ | Formal |
+| Core validation lib | tools/validation/core/ | Formal |
 
-## 4. 本轮 PR-BM 的真实映射推进
+## 4. Directory Status Classification
 
-### 4.1 Designer 迁移
+### 4.1 Formal Paths (只增不减)
 
-- `DesignerHeaderToolBar`
-- `DesignerSideNavPanel`
-- `DesignerStatusBar`
+- `designer/src/`
+- `designer/qml/app/`
+- `designer/qml/components/`
+- `runtime/src/`
+- `runtime/qml/app/`
+- `runtime/qml/components/base/`
+- `runtime/qml/components/phase2/`
+- `runtime/qml/components/overview/`
+- `runtime/qml/components/video/`
+- `runtime/qml/components/legacy/` (含qmldir模块定义)
+- `runtime/qml/theme/`
+- `runtime/templates/`
+- `shared/designtokens/`
+- `shared/core/metadata/`
+- `shared/core/binding/`
+- `shared/core/action/`
+- `examples/projects/regression/` (formal regression samples)
+- `examples/projects/v1/` (V1 baseline samples)
+- `tools/product/`
+- `tools/validation/`
+- `build/` (顶层构建目录，唯一允许的构建目录)
 
-以上三个活跃区块已从 `src/DesignerShell.qml` 内联实现拆出并落到 `designer/qml/components/`。
+### 4.2 Compatible Paths (只减不增)
 
-### 4.2 Runtime 迁移
+- `src/DesignerShell.qml` - Designer legacy shell, being gradually extracted
+- `runtime/RuntimeShell.qml` - Runtime legacy shell, preserved for compatibility
+- `runtime/components/` - **DEPRECATED**: Active components being migrated to `runtime/qml/components/legacy/` and `runtime/qml/components/{subdir}/`
 
-- `IndustrialMetricCard.qml` 已迁到 `runtime/qml/components/legacy/`
-- `IndustrialSummaryStrip.qml` 已迁到 `runtime/qml/components/legacy/`
-- `IndustrialOverviewTemplate.qml` 不再直接依赖这两个旧 `runtime/components/` 路径
+### 4.3 Legacy-Only Paths (待退役)
 
-### 4.3 导入链稳定化
+- `src/` (old QML/structure) - being compressed into `designer/qml/`
+- `examples/projects/` root - now split into `regression/`, `v1/`, `experimental/`
+- `tools/validation/Invoke-MvpRegression.ps1` (top-level wrapper) - implementation moved to `tools/validation/regression/`
 
-- overview / video 活跃组件继续统一走 `runtime/qml/components/legacy/` 的 `qmldir`
-- `IndustrialOverviewSummaryRail.qml` 改为统一消费 `LegacyComponents`
-- 活跃链路中的 `runtime/components/` 直接依赖继续下降
+## 5. PR-BO Migration Resolved Breakpoints
 
-### 4.4 V1 正式样例
+### 5.1 Build Directory Rule Enforcement
 
-- 正式样例路径：`examples/projects/v1/huayan-v1-baseline.huayan.json`
-- 角色明确：
-  - `P0-01 集控总览`
-  - `P0-02 联合视频监控`
-  - `P0-03 设备详情控制`
-- 保留结构化 `bindingModels` 与 `actionModels`
+1. **Top-level build/ only**: All scripts now use only `build/` as the single build directory
+2. **Build scripts updated**: `Invoke-LocalBuild.ps1`, `Invoke-ProductPipeline.ps1` now default to `build/`
+3. **Validation scripts updated**: `Invoke-DesignerSmoke.ps1`, `Invoke-RuntimeSmoke.ps1`, `Invoke-MvpRegression.ps1` now use `build/install`
+4. **Documentation updated**: `v1-build-run-package-guide.md` examples now use only `build/`
+5. **No sub-build directories**: Forbidden: `build/pr-*`, `build/*-pipeline`, `build/product-*`, any other sub-build directories
 
-## 5. 当前拖慢 V1 交付的兼容/legacy 路径
+### 5.2 Designer Shell Extraction
 
-1. `src/DesignerShell.qml` 仍然过大，壳层和业务逻辑尚未彻底分离。
-2. `runtime/components/` 仍残留一批活跃旧组件，尚未全部迁到正式 QML 组件路径。
-3. Runtime 模板层仍有部分路径依赖 legacy 组件，正式模块边界还需继续收紧。
+1. **DesignerInspectorPanel**: Extracted from DesignerShell.qml → `designer/qml/components/DesignerInspectorPanel.qml`
+2. **DesignerShell.qml**: Now uses `DesignerComponents.DesignerInspectorPanel` instead of inline code
 
-## 6. 下一轮迁移优先级
+### 5.3 Runtime Legacy Migration
 
-1. 继续从 `src/DesignerShell.qml` 拆 Inspector 与左侧面板活跃区块。
-2. 继续迁移 `runtime/components/` 中仍被活跃模板直接使用的组件。
-3. 继续把正式 V1 样例纳入更稳定的验证链，减少“只在 regression 样例里验证”的情况。
+1. **IndustrialMetricCard**: `runtime/components/` → `runtime/qml/components/legacy/IndustrialMetricCard.qml`
+2. **IndustrialSummaryStrip**: `runtime/components/` → `runtime/qml/components/legacy/IndustrialSummaryStrip.qml`
+3. **IndustrialTrendPanel**: `runtime/components/` → `runtime/qml/components/legacy/IndustrialTrendPanel.qml`
+4. **IndustrialVideoP0JointBand**: `runtime/components/` → `runtime/qml/components/legacy/IndustrialVideoP0JointBand.qml`
+5. **legacy/qmldir**: Expanded to include all 17 migrated components with module definition
+6. **resources.qrc**: Updated to use only `runtime/qml/components/legacy/` paths, removed all `runtime/components/` references
+
+### 5.4 V1 Sample Project Enhancement
+
+1. **Unified naming**: 统一项目标题/页面标题/标签命名（中文正式命名）
+2. **Page roles defined**: 3 张 P0 页角色明确（role 字段）
+3. **Enhanced bindingModels**: 15+ 个 binding models 分布在 overview/video/detail 页面
+4. **Enhanced actionModels**: 8+ 个 action models（switchPage, showDetail）
+5. **Expanded tags**: 9 个项目标签（plant_status, alarm_count, motor_speed, valve_position, tank_level, energy_kwh, temperature, humidity, pressure）
+
+### 5.5 Clean Repository Enforcement
+
+1. **Final git status requirement**: Must show clean working tree
+2. **Build directory cleanup**: Old build subdirectories removed
+3. **No temporary files**: All temporary/debug files removed
+
+## 6. Import Stability Improvements
+
+### Before PR-BO
+
+```
+resources.qrc contained references to runtime/components/
+```
+
+### After PR-BO
+
+```
+All runtime components now referenced via runtime/qml/components/legacy/
+legacy/qmldir defines module Huayan.Runtime.Legacy with 17 components
+```
+
+## 7. Next Phase Priorities
+
+1. Continue compressing `src/DesignerShell.qml` by extracting remaining inline blocks
+2. Complete migration of any remaining `runtime/components/` items
+3. Enable module imports via qmldir for overview/video components
+4. Continue expanding V1 sample project with more binding/action scenarios
+5. Enforce clean repository status in CI/CD pipeline

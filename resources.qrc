@@ -8,6 +8,7 @@
         <file>designer/qml/components/DesignerHeaderToolBar.qml</file>
         <file>designer/qml/components/DesignerInfoCard.qml</file>
         <file>designer/qml/components/DesignerPresetStatusCards.qml</file>
+        <file>designer/qml/components/DesignerInspectorPanel.qml</file>
         <file>designer/qml/components/DesignerSideNavPanel.qml</file>
         <file>designer/qml/components/DesignerStatusBar.qml</file>
         <file>designer/qml/components/DesignerTemplateEntryPanel.qml</file>
@@ -65,9 +66,6 @@
         <file>runtime/assets/icons/monitoring/video-frame.svg</file>
         <file>runtime/assets/icons/trend-line.svg</file>
         <file>runtime/assets/icons/panel-divider.svg</file>
-        <file>runtime/components/IndustrialVideoP0JointBand.qml</file>
-        <file>runtime/qml/components/RuntimeValidationStage.qml</file>
-        <file>runtime/qml/components/RuntimeSceneViewport.qml</file>
         <file>runtime/qml/components/legacy/IndustrialPanelSurface.qml</file>
         <file>runtime/qml/components/legacy/IndustrialPageHeader.qml</file>
         <file>runtime/qml/components/legacy/IndustrialStatusCard.qml</file>
@@ -80,20 +78,12 @@
         <file>runtime/qml/components/legacy/IndustrialVideoTile.qml</file>
         <file>runtime/qml/components/legacy/IndustrialAlarmTable.qml</file>
         <file>runtime/qml/components/legacy/IndustrialEventList.qml</file>
-        <file>runtime/qml/components/legacy/IndustrialMetricCard.qml</file>
         <file>runtime/qml/components/legacy/IndustrialSideStatusPanel.qml</file>
-        <file>runtime/qml/components/legacy/qmldir</file>
-        <file>runtime/components/IndustrialEventList.qml</file>
+        <file>runtime/qml/components/legacy/IndustrialTrendPanel.qml</file>
+        <file>runtime/qml/components/legacy/IndustrialVideoP0JointBand.qml</file>
+        <file>runtime/qml/components/legacy/IndustrialMetricCard.qml</file>
         <file>runtime/qml/components/legacy/IndustrialSummaryStrip.qml</file>
-        <file>runtime/components/IndustrialStatusLight.qml</file>
-        <file>runtime/components/IndustrialConveyorSegment.qml</file>
-        <file>runtime/components/IndustrialEquipmentBlock.qml</file>
-        <file>runtime/components/IndustrialSiloUnit.qml</file>
-        <file>runtime/components/IndustrialFlowConnector.qml</file>
-        <file>runtime/components/IndustrialVideoTile.qml</file>
-        <file>runtime/components/IndustrialTrendPanel.qml</file>
-        <file>runtime/components/IndustrialAlarmTable.qml</file>
-        <file>runtime/components/IndustrialSideStatusPanel.qml</file>
+        <file>runtime/qml/components/legacy/qmldir</file>
         <file>runtime/templates/IndustrialOverviewTemplate.qml</file>
         <file>runtime/templates/IndustrialOverviewP0Template.qml</file>
         <file>runtime/templates/IndustrialProcessTemplate.qml</file>

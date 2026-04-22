@@ -12,5 +12,7 @@ IndustrialVideoTile 1.0 IndustrialVideoTile.qml
 IndustrialAlarmTable 1.0 IndustrialAlarmTable.qml
 IndustrialEventList 1.0 IndustrialEventList.qml
 IndustrialSideStatusPanel 1.0 IndustrialSideStatusPanel.qml
+IndustrialTrendPanel 1.0 IndustrialTrendPanel.qml
+IndustrialVideoP0JointBand 1.0 IndustrialVideoP0JointBand.qml
 IndustrialMetricCard 1.0 IndustrialMetricCard.qml
 IndustrialSummaryStrip 1.0 IndustrialSummaryStrip.qml

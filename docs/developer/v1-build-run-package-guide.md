@@ -9,25 +9,25 @@
 
 ## 2. 本地开发构建
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\product\Invoke-LocalBuild.ps1 -BuildDir build/local-dev -BuildType Debug
+powershell -ExecutionPolicy Bypass -File .\tools\product\Invoke-LocalBuild.ps1 -BuildDir build -BuildType Debug
 ```
 
 ## 3. install 后运行
 ```powershell
-build/local-dev/install/bin/SCADADesigner.exe
-build/local-dev/install/bin/SCADARuntime.exe --project examples/projects/regression/mvp-configuration-loop.huayan.json
+build/install/bin/SCADADesigner.exe
+build/install/bin/SCADARuntime.exe --project examples/projects/regression/mvp-configuration-loop.huayan.json
 ```
 
 ## 4. 本地验证链
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\validation\smoke\Invoke-DesignerSmoke.ps1 -InstallRoot build/local-dev/install
-powershell -ExecutionPolicy Bypass -File .\tools\validation\smoke\Invoke-RuntimeSmoke.ps1 -InstallRoot build/local-dev/install -ProjectPath examples/projects/regression/mvp-configuration-loop.huayan.json
-powershell -ExecutionPolicy Bypass -File .\tools\validation\Invoke-MvpRegression.ps1 -InstallRoot build/local-dev/install -ProjectPath examples/projects/regression/mvp-configuration-loop.huayan.json
+powershell -ExecutionPolicy Bypass -File .\tools\validation\smoke\Invoke-DesignerSmoke.ps1 -InstallRoot build/install
+powershell -ExecutionPolicy Bypass -File .\tools\validation\smoke\Invoke-RuntimeSmoke.ps1 -InstallRoot build/install -ProjectPath examples/projects/regression/mvp-configuration-loop.huayan.json
+powershell -ExecutionPolicy Bypass -File .\tools\validation\Invoke-MvpRegression.ps1 -InstallRoot build/install -ProjectPath examples/projects/regression/mvp-configuration-loop.huayan.json
 ```
 
 ## 5. V1 产品流水线
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\product\Invoke-ProductPipeline.ps1 -BuildDir build/product-dev -BuildType Debug
+powershell -ExecutionPolicy Bypass -File .\tools\product\Invoke-ProductPipeline.ps1 -BuildDir build -BuildType Debug
 ```
 
 流水线默认串起 configure、build、install、Designer smoke、Runtime smoke、MVP regression、encoding check 和 ZIP package。

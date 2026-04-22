@@ -3747,152 +3747,68 @@ ApplicationWindow {
             }
         }
 
-        Rectangle {
+        DesignerComponents.DesignerInspectorPanel {
             Layout.preferredWidth: rightPanelVisible ? 324 : 58
             Layout.fillHeight: true
-            color: panel
-            border.width: 1
-            border.color: border
-
-            ScrollView {
-                anchors.fill: parent
-
-                ColumnLayout {
-                    width: parent.width
-                    spacing: 10
-                    anchors.margins: 14
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Label {
-                            text: "Inspector"
-                            font.pixelSize: 16
-                            font.bold: true
-                            color: ink
-                            font.family: headingFont
-                        }
-                        Item { Layout.fillWidth: true }
-                        CanvasButton { text: "Hide"; implicitWidth: 64; onClicked: rightPanelVisible = false }
-                    }
-
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 6
-
-                        Repeater {
-                            model: ["Properties", "Bindings", "Actions", "Layout"]
-
-                            delegate: Rectangle {
-                                required property int index
-                                required property var modelData
-                                Layout.fillWidth: true
-                                implicitHeight: 26
-                                radius: 8
-                                color: index === 0 ? panelSoft : panelAlt
-                                border.width: 1
-                                border.color: index === 0 ? highlight : border
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: modelData
-                                    color: index === 0 ? ink : mutedInk
-                                    font.pixelSize: 10
-                                    font.bold: index === 0
-                                    font.family: bodyFont
-                                }
-                            }
-                        }
-                    }
-
-                    DesignerComponents.DesignerProjectPanel {
-                        visible: rightPanelVisible
-                        currentProjectName: designerWindow.currentProjectName
-                        themeIndex: designerWindow.themeIndex
-                        projectTags: designerWindow.projectTags
-                        selectedProjectTagIndex: designerWindow.selectedProjectTagIndex
-                        projectTagDataTypes: designerWindow.projectTagDataTypes
-                        currentPageTemplateLabel: designerWindow.currentPageTemplateLabel
-                        panelColor: designerWindow.panel
-                        panelAltColor: designerWindow.panelAlt
-                        panelSoftColor: designerWindow.panelSoft
-                        borderColor: designerWindow.border
-                        highlightColor: designerWindow.highlight
-                        inkColor: designerWindow.ink
-                        mutedInkColor: designerWindow.mutedInk
-                        accentColor: designerWindow.accent
-                        headingFontFamily: designerWindow.headingFont
-                        bodyFontFamily: designerWindow.bodyFont
-                        onCurrentProjectNameChanged: function(name) {
-                            designerWindow.currentProjectName = name
-                            projectDirty = true
-                        }
-                        onThemeIndexChanged: function(index) { designerWindow.themeIndex = index }
-                        onAddProjectTag: designerWindow.addProjectTag()
-                        onRemoveSelectedProjectTag: designerWindow.removeSelectedProjectTag()
-                        onUpdateSelectedProjectTag: function(fieldName, fieldValue) { designerWindow.updateSelectedProjectTag(fieldName, fieldValue) }
-                    }
-
-                    DesignerComponents.DesignerPropertiesPanel {
-                        visible: rightPanelVisible
-                        selectedItem: designerWindow.selectedItem
-                        selectedComponentMetadata: designerWindow.selectedComponentMetadata
-                        selectedEditableMetadataFields: designerWindow.selectedEditableMetadataFields
-                        panelColor: designerWindow.panel
-                        panelAltColor: designerWindow.panelAlt
-                        borderColor: designerWindow.border
-                        inkColor: designerWindow.ink
-                        mutedInkColor: designerWindow.mutedInk
-                        accentColor: designerWindow.accent
-                        highlightColor: designerWindow.highlight
-                        headingFontFamily: designerWindow.headingFont
-                        bodyFontFamily: designerWindow.bodyFont
-                        onUpdateSelectedMetadataProperty: function(fieldName, fieldType, rawValue, fallbackValue) { designerWindow.updateSelectedMetadataProperty(fieldName, fieldType, rawValue, fallbackValue) }
-                        onSelectedItemLabelChanged: function(label) {
-                            if (designerWindow.selectedItem && label.length > 0) {
-                                designerWindow.selectedItem.nodeLabel = label
-                                designerWindow.selectedItem.syncLayer()
-                                projectDirty = true
-                            }
-                        }
-                    }
-
-                    DesignerComponents.DesignerBindingsActionsPanel {
-                        visible: rightPanelVisible
-                        selectedComponentMetadata: designerWindow.selectedComponentMetadata
-                        selectedItem: designerWindow.selectedItem
-                        bindingPropertyOptions: designerWindow.inspectorBindingPropertyOptions
-                        bindingProperty: designerWindow.inspectorBindingProperty
-                        bindingTag: designerWindow.inspectorBindingTag
-                        actionTriggerOptions: designerWindow.inspectorActionTriggerOptions
-                        actionTrigger: designerWindow.inspectorActionTrigger
-                        actionType: designerWindow.inspectorActionType
-                        actionTarget: designerWindow.inspectorActionTarget
-                        actionProperty: designerWindow.inspectorActionProperty
-                        actionValue: designerWindow.inspectorActionValue
-                        panelColor: designerWindow.panel
-                        panelAltColor: designerWindow.panelAlt
-                        borderColor: designerWindow.border
-                        inkColor: designerWindow.ink
-                        mutedInkColor: designerWindow.mutedInk
-                        accentColor: designerWindow.accent
-                        headingFontFamily: designerWindow.headingFont
-                        bodyFontFamily: designerWindow.bodyFont
-                        onBindingPropertyChangedByUser: function(propertyName) { designerWindow.setInspectorBindingProperty(propertyName) }
-                        onBindingTagChangedByUser: function(tagName) { designerWindow.inspectorBindingTag = tagName }
-                        onApplyBindingRequested: designerWindow.applyInspectorBinding()
-                        onRemoveBindingRequested: function(propertyName) { designerWindow.removeInspectorBinding(propertyName) }
-                        onClearBindingEditorRequested: designerWindow.clearInspectorBindingEditor()
-                        onActionTriggerChangedByUser: function(triggerName) { designerWindow.setInspectorActionTrigger(triggerName) }
-                        onActionTypeChangedByUser: function(actionType) { designerWindow.inspectorActionType = actionType }
-                        onActionTargetChangedByUser: function(targetId) { designerWindow.inspectorActionTarget = targetId }
-                        onActionPropertyChangedByUser: function(propertyName) { designerWindow.inspectorActionProperty = propertyName }
-                        onActionValueChangedByUser: function(valueText) { designerWindow.inspectorActionValue = valueText }
-                        onApplyActionRequested: designerWindow.applyInspectorAction()
-                        onRemoveActionRequested: function(triggerName) { designerWindow.removeInspectorAction(triggerName) }
-                        onClearActionEditorRequested: designerWindow.clearInspectorActionEditor()
-                    }
+            panelVisible: rightPanelVisible
+            currentProjectName: designerWindow.currentProjectName
+            themeIndex: designerWindow.themeIndex
+            projectTags: designerWindow.projectTags
+            selectedProjectTagIndex: designerWindow.selectedProjectTagIndex
+            projectTagDataTypes: designerWindow.projectTagDataTypes
+            currentPageTemplateLabel: designerWindow.currentPageTemplateLabel
+            selectedItem: designerWindow.selectedItem
+            selectedComponentMetadata: designerWindow.selectedComponentMetadata
+            selectedEditableMetadataFields: designerWindow.selectedEditableMetadataFields
+            bindingPropertyOptions: designerWindow.inspectorBindingPropertyOptions
+            bindingProperty: designerWindow.inspectorBindingProperty
+            bindingTag: designerWindow.inspectorBindingTag
+            actionTriggerOptions: designerWindow.inspectorActionTriggerOptions
+            actionTrigger: designerWindow.inspectorActionTrigger
+            actionType: designerWindow.inspectorActionType
+            actionTarget: designerWindow.inspectorActionTarget
+            actionProperty: designerWindow.inspectorActionProperty
+            actionValue: designerWindow.inspectorActionValue
+            panelColor: designerWindow.panel
+            panelAltColor: designerWindow.panelAlt
+            panelSoftColor: designerWindow.panelSoft
+            borderColor: designerWindow.border
+            highlightColor: designerWindow.highlight
+            inkColor: designerWindow.ink
+            mutedInkColor: designerWindow.mutedInk
+            accentColor: designerWindow.accent
+            headingFontFamily: designerWindow.headingFont
+            bodyFontFamily: designerWindow.bodyFont
+            onHideRequested: designerWindow.rightPanelVisible = false
+            onCurrentProjectNameChanged: function(name) {
+                designerWindow.currentProjectName = name
+                projectDirty = true
+            }
+            onThemeIndexChanged: function(index) { designerWindow.themeIndex = index }
+            onAddProjectTag: designerWindow.addProjectTag()
+            onRemoveSelectedProjectTag: designerWindow.removeSelectedProjectTag()
+            onUpdateSelectedProjectTag: function(fieldName, fieldValue) { designerWindow.updateSelectedProjectTag(fieldName, fieldValue) }
+            onUpdateSelectedMetadataProperty: function(fieldName, fieldType, rawValue, fallbackValue) { designerWindow.updateSelectedMetadataProperty(fieldName, fieldType, rawValue, fallbackValue) }
+            onSelectedItemLabelChanged: function(label) {
+                if (designerWindow.selectedItem && label.length > 0) {
+                    designerWindow.selectedItem.nodeLabel = label
+                    designerWindow.selectedItem.syncLayer()
+                    projectDirty = true
                 }
             }
+            onBindingPropertyChangedByUser: function(propertyName) { designerWindow.setInspectorBindingProperty(propertyName) }
+            onBindingTagChangedByUser: function(tagName) { designerWindow.inspectorBindingTag = tagName }
+            onApplyBindingRequested: designerWindow.applyInspectorBinding()
+            onRemoveBindingRequested: function(propertyName) { designerWindow.removeInspectorBinding(propertyName) }
+            onClearBindingEditorRequested: designerWindow.clearInspectorBindingEditor()
+            onActionTriggerChangedByUser: function(triggerName) { designerWindow.setInspectorActionTrigger(triggerName) }
+            onActionTypeChangedByUser: function(actionType) { designerWindow.inspectorActionType = actionType }
+            onActionTargetChangedByUser: function(targetId) { designerWindow.inspectorActionTarget = targetId }
+            onActionPropertyChangedByUser: function(propertyName) { designerWindow.inspectorActionProperty = propertyName }
+            onActionValueChangedByUser: function(valueText) { designerWindow.inspectorActionValue = valueText }
+            onApplyActionRequested: designerWindow.applyInspectorAction()
+            onRemoveActionRequested: function(triggerName) { designerWindow.removeInspectorAction(triggerName) }
+            onClearActionEditorRequested: designerWindow.clearInspectorActionEditor()
         }
     }
 
