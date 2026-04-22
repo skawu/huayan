@@ -9,6 +9,7 @@
   - `DesignerStatusBar.qml`：状态栏（PR-BM 从 DesignerShell 拆出）
   - `DesignerSideNavPanel.qml`：左侧导航栏（PR-BM 从 DesignerShell 拆出）
   - `DesignerInspectorPanel.qml`：右侧检查器面板（PR-BO 从 DesignerShell 拆出）
+  - `DesignerLeftPanel.qml`：左侧面板（PR-BP 从 DesignerShell 拆出）
   - `DesignerTemplateEntryPanel.qml`：模板入口面板
   - `DesignerBindingsActionsPanel.qml`：绑定/动作面板
   - `DesignerBottomPanel.qml`：底部面板
@@ -29,7 +30,7 @@
     - IndustrialVideoTile, IndustrialAlarmTable, IndustrialEventList（PR-BM 新迁）
     - IndustrialSideStatusPanel（PR-BM 新迁）
     - IndustrialMetricCard, IndustrialSummaryStrip, IndustrialTrendPanel（PR-BO 新迁）
-    - IndustrialVideoP0JointBand（PR-BO 新迁）
+    - IndustrialVideoP0JointBand（PR-BO 新迁，PR-BP 迁移到 video 目录）
 - `runtime/qml/theme/`：Runtime 令牌入口。
 - `shared/`：Designer / Runtime 共用核心代码、元数据、共享令牌、公共资源。
 - `examples/projects/regression/`：正式回归样例。
@@ -89,7 +90,29 @@
 4. **增强 actionModels**：8+ 个 action models（switchPage, showDetail）
 5. **扩展标签**：9 个项目标签（plant_status, alarm_count, motor_speed, valve_position, tank_level, energy_kwh, temperature, humidity, pressure）
 
-### 4.5 干净仓库强证据
+### 4.5 PR-BP 真实迁移
+
+1. **Designer 拆壳**：
+   - `src/DesignerShell.qml` 内联左侧面板 → `designer/qml/components/DesignerLeftPanel.qml`
+   - DesignerShell 引用更新为 `DesignerComponents.DesignerLeftPanel`
+
+2. **overview/video 启用 qmldir 模块化导入**：
+   - 更新 `runtime/qml/components/overview/qmldir` 和 `runtime/qml/components/video/qmldir`
+   - 修改模板文件导入方式，使用模块导入替代相对路径导入
+
+3. **干净仓库检查脚本化**：
+   - 在 `tools/product/Invoke-ProductPipeline.ps1` 末尾添加 git 状态检查
+   - 确保流水线执行后仓库处于干净状态
+
+4. **V1 正式样例工程进一步提升**：
+   - 新增 `production_rate`、`efficiency`、`uptime_hours` 三个 tag，丰富 bindingModels 数据
+
+5. **Runtime 减 legacy**：
+   - `runtime/qml/components/legacy/IndustrialVideoP0JointBand.qml` → `runtime/qml/components/video/IndustrialVideoP0JointBand.qml`
+   - 更新 `runtime/qml/components/video/qmldir`，添加 IndustrialVideoP0JointBand 组件
+   - 修改 `runtime/templates/IndustrialVideoP0Template.qml`，使用 VideoComponents 导入替代 IndustrialComponents
+
+### 4.6 干净仓库强证据
 
 1. **清理旧 build 目录**：移除所有旧的 build 子目录
 2. **最终 git status 要求**：必须显示干净工作树

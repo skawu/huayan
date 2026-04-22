@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../qml/components/overview" as OverviewComponents
+import Huayan.Runtime.Overview as OverviewComponents
 
 Item {
     id: root

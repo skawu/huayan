@@ -3091,439 +3091,85 @@ ApplicationWindow {
         anchors.fill: parent
         spacing: 0
 
-        Rectangle {
+        DesignerComponents.DesignerLeftPanel {
             Layout.preferredWidth: leftPanelVisible ? 324 : 58
             Layout.fillHeight: true
-            color: panel
-            border.width: 1
-            border.color: border
-
-            RowLayout {
-                anchors.fill: parent
-                spacing: 0
-
-                DesignerComponents.DesignerSideNavPanel {
-                    Layout.preferredWidth: 58
-                    Layout.fillHeight: true
-                    activeSection: designerWindow.activeSidebarSection
-                    panelExpanded: designerWindow.leftPanelVisible
-                    accentColor: designerWindow.accent
-                    accentSoftColor: designerWindow.accentSoft
-                    panelColor: designerWindow.panel
-                    borderColor: designerWindow.border
-                    inkColor: designerWindow.ink
-                    mutedInkColor: designerWindow.mutedInk
-                    headingFontFamily: designerWindow.headingFont
-                    onSectionSelected: function(sectionKey) {
-                        designerWindow.activeSidebarSection = sectionKey
-                        designerWindow.leftPanelVisible = true
-                    }
-                    onTogglePanelRequested: designerWindow.leftPanelVisible = !designerWindow.leftPanelVisible
-                }
-
-                Rectangle {
-                    visible: leftPanelVisible
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    color: panel
-                    border.width: 1
-                    border.color: border
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 14
-                        spacing: 12
-
-                        Label {
-                            text: sidebarSectionTitle()
-                            font.pixelSize: 16
-                            font.bold: true
-                            color: ink
-                            font.family: headingFont
-                        }
-
-                        Label {
-                            text: sidebarSectionDescription()
-                            wrapMode: Text.WordWrap
-                            color: mutedInk
-                            Layout.fillWidth: true
-                            font.pixelSize: 10
-                            font.family: bodyFont
-                        }
-
-                        Item {
-                            visible: activeSidebarSection === "project"
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-
-                            ColumnLayout {
-                                anchors.fill: parent
-                                spacing: 10
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    CanvasButton { text: "New"; Layout.fillWidth: true; onClicked: designerWindow.resetProject() }
-                                    CanvasButton { text: "Open"; Layout.fillWidth: true; onClicked: designerWindow.openProject() }
-                                    CanvasButton { text: "Save"; Layout.fillWidth: true; onClicked: saveProject() }
-                                }
-
-                                DesignerComponents.DesignerTemplateEntryPanel {
-                                    templateModel: templateModel
-                                    selectedTemplateKey: designerWindow.selectedTemplateKey
-                                    selectedTemplateLabel: designerWindow.templateLabel(designerWindow.selectedTemplateKey)
-                                    selectedTemplateDescription: designerWindow.templateMeta(designerWindow.selectedTemplateKey).description
-                                    selectedTemplateShortLabel: designerWindow.templateMeta(designerWindow.selectedTemplateKey).shortLabel
-                                    panelAltColor: designerWindow.panelAlt
-                                    panelColor: designerWindow.panel
-                                    panelSoftColor: designerWindow.panelSoft
-                                    borderColor: designerWindow.border
-                                    highlightColor: designerWindow.highlight
-                                    inkColor: designerWindow.ink
-                                    mutedInkColor: designerWindow.mutedInk
-                                    headingFontFamily: designerWindow.headingFont
-                                    bodyFontFamily: designerWindow.bodyFont
-                                    onSelectedTemplateKeyChangedByUser: function(templateKey) {
-                                        designerWindow.selectedTemplateKey = templateKey
-                                    }
-                                    onCreateTemplatePageRequested: designerWindow.addPageFromTemplate(designerWindow.selectedTemplateKey)
-                                    onBuildOverviewStarterRequested: designerWindow.buildOverviewP0StarterOnCurrentPage()
-                                    onBuildVideoStarterRequested: designerWindow.buildVideoP0StarterOnCurrentPage()
-                                    onBuildOverviewAssemblyRequested: designerWindow.buildOverviewP0AssemblyOnCurrentPage()
-                                    onBuildVideoAssemblyRequested: designerWindow.buildVideoP0AssemblyOnCurrentPage()
-                                    onBuildProcessStarterRequested: designerWindow.buildP0StarterOnCurrentPage()
-                                    onBuildProcessAssemblyRequested: designerWindow.buildP0AssemblyOnCurrentPage()
-                                }
-
-                                Repeater {
-                                    model: pageModel
-
-                                    delegate: Rectangle {
-                                        required property int index
-                                        required property string pageName
-                                        required property string templateName
-                                        Layout.fillWidth: true
-                                        implicitHeight: 46
-                                        radius: 10
-                                        color: index === designerWindow.currentPageIndex ? Qt.darker(accentSoft, 1.03) : panelAlt
-                                        border.width: 1
-                                        border.color: index === designerWindow.currentPageIndex ? accent : border
-
-                                        Column {
-                                            anchors.left: parent.left
-                                            anchors.right: parent.right
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            anchors.leftMargin: 12
-                                            anchors.rightMargin: 12
-                                            spacing: 2
-
-                                            Text {
-                                                text: pageName
-                                                color: ink
-                                                font.pixelSize: 12
-                                                font.family: bodyFont
-                                            }
-
-                                            Text {
-                                                text: templateName
-                                                color: mutedInk
-                                                font.pixelSize: 10
-                                                font.family: bodyFont
-                                            }
-                                        }
-
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            onClicked: designerWindow.switchPage(index)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        DesignerComponents.DesignerLibraryPanel {
-                            visible: activeSidebarSection === "library"
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            libraryModel: libraryModel
-                            assetModel: assetModel
-                            selectedLibraryKind: selectedLibraryKind
-                            selectedLibraryLabel: selectedLibraryLabel
-                            selectedLibraryCategory: selectedLibraryCategory
-                            selectedLibraryDetail: selectedLibraryDetail
-                            selectedLibrarySourceType: selectedLibrarySourceType
-                            selectedLibraryAssetFile: selectedLibraryAssetFile
-                            selectedLibraryFill: selectedLibraryFill
-                            currentPageTemplateKey: currentPageTemplateKey
-                            currentPageTemplateLabel: currentPageTemplateLabel
-                            p0PresetConfigs: p0PresetConfigs
-                            p0OverviewPresetConfigs: p0OverviewPresetConfigs
-                            p0VideoPresetConfigs: p0VideoPresetConfigs
-                            selectedAssetIndex: selectedAssetIndex
-                            panelColor: panel
-                            panelAltColor: panelAlt
-                            panelSoftColor: panelSoft
-                            borderColor: border
-                            highlightColor: highlight
-                            accentColor: accent
-                            accentSoftColor: accentSoft
-                            inkColor: ink
-                            mutedInkColor: mutedInk
-                            headingFontFamily: headingFont
-                            bodyFontFamily: bodyFont
-                            monoFontFamily: monoFont
-                            onSelectLibraryEntry: function(kind, label, fill, category, detail, sourceType, assetFile) {
-                                selectLibraryEntry(kind, label, fill, category, detail, sourceType, assetFile)
-                            }
-                            onInsertSelectedLibraryItem: insertSelectedLibraryItem()
-                            onUpdatePresetConfig: function(presetKind, key, value) {
-                                updatePresetConfig(presetKind, key, value)
-                            }
-                            onBuildVideoP0AssemblyOnCurrentPage: buildVideoP0AssemblyOnCurrentPage()
-                            onRebuildOverviewP0AssemblyFromPresetDefaults: rebuildOverviewP0AssemblyFromPresetDefaults()
-                            onRebuildP0AssemblyFromPresetDefaults: rebuildP0AssemblyFromPresetDefaults()
-                        }
-
-                        Item {
-                            visible: activeSidebarSection === "layers"
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-
-                            ListView {
-                                anchors.fill: parent
-                                model: layerModel
-                                spacing: 8
-                                clip: true
-
-                                delegate: Rectangle {
-                                    required property string nodeId
-                                    required property string title
-                                    required property string kind
-                                    required property int xPos
-                                    required property int yPos
-                                    required property int zPos
-                                    required property bool isLocked
-                                    required property bool isVisible
-
-                                    width: ListView.view.width
-                                    height: 54
-                                    radius: 10
-                                    color: selectedItem && selectedItem.nodeId === nodeId ? Qt.darker(accentSoft, 1.03) : panelAlt
-                                    border.width: 1
-                                    border.color: selectedItem && selectedItem.nodeId === nodeId ? accent : border
-
-                                    Column {
-                                        anchors.fill: parent
-                                        anchors.margins: 10
-                                        spacing: 4
-                                        Text { text: title; color: ink; font.pixelSize: 12; font.bold: true; font.family: headingFont }
-                                        Text { text: kind + "  |  " + xPos + ", " + yPos + "  |  z:" + zPos + (isLocked ? "  |  lock" : "") + (!isVisible ? "  |  hidden" : ""); color: mutedInk; font.pixelSize: 10; font.family: bodyFont }
-                                    }
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        onClicked: {
-                                            for (var i = 0; i < canvasItemsLayer.children.length; ++i) {
-                                                var child = canvasItemsLayer.children[i]
-                                                if (child.nodeId === nodeId) {
-                                                    designerWindow.selectCanvasItem(child, "Selected " + child.nodeLabel + " from Layers")
-                                                    break
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        Item {
-                            visible: activeSidebarSection === "resources"
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-
-                            ColumnLayout {
-                                anchors.fill: parent
-                                spacing: 8
-
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: 74
-                                    radius: 10
-                                    color: panelAlt
-                                    border.width: 1
-                                    border.color: border
-
-                                    Column {
-                                        anchors.fill: parent
-                                        anchors.margins: 12
-                                        spacing: 4
-                                        Text { text: "Asset Browser"; color: ink; font.pixelSize: 13; font.bold: true; font.family: headingFont }
-                                        Text { text: assetModel.count + " runtime SVG assets indexed for industrial pages"; color: mutedInk; font.pixelSize: 11; font.family: bodyFont }
-                                    }
-                                }
-
-                                ScrollView {
-                                    Layout.fillWidth: true
-                                    Layout.fillHeight: true
-                                    clip: true
-
-                                    ColumnLayout {
-                                        width: parent.width
-                                        spacing: 8
-
-                                        Repeater {
-                                            model: assetModel
-
-                                            delegate: Rectangle {
-                                                required property int index
-                                                required property string category
-                                                required property string name
-                                                required property string file
-                                                required property color fill
-                                                required property string detail
-                                                Layout.fillWidth: true
-                                                implicitHeight: 68
-                                                radius: 10
-                                                color: selectedAssetIndex === index ? Qt.darker(accentSoft, 1.03) : panelAlt
-                                                border.width: 1
-                                                border.color: selectedAssetIndex === index ? accent : border
-
-                                                RowLayout {
-                                                    anchors.fill: parent
-                                                    anchors.margins: 10
-                                                    spacing: 10
-
-                                                    Rectangle {
-                                                        Layout.preferredWidth: 42
-                                                        Layout.preferredHeight: 42
-                                                        radius: 10
-                                                        color: panel
-                                                        border.width: 1
-                                                        border.color: border
-
-                                                        Image {
-                                                            anchors.centerIn: parent
-                                                            width: 22
-                                                            height: 22
-                                                            fillMode: Image.PreserveAspectFit
-                                                            source: assetUrl(file)
-                                                        }
-                                                    }
-
-                                                    ColumnLayout {
-                                                        Layout.fillWidth: true
-                                                        spacing: 2
-                                                        Text { text: name; color: ink; font.pixelSize: 12; font.bold: true; font.family: headingFont }
-                                                        Text { text: category; color: accent; font.pixelSize: 10; font.family: bodyFont }
-                                                        Text { text: detail; color: mutedInk; font.pixelSize: 10; font.family: bodyFont; wrapMode: Text.WordWrap; Layout.fillWidth: true }
-                                                    }
-
-                                                    CanvasButton {
-                                                        text: "Insert"
-                                                        implicitWidth: 64
-                                                        onClicked: {
-                                                            selectedAssetIndex = index
-                                                            designerWindow.selectLibraryEntry("AssetIcon", name, fill, category, detail, "asset", file)
-                                                            designerWindow.insertSelectedLibraryItem()
-                                                        }
-                                                    }
-                                                }
-
-                                                MouseArea {
-                                                    anchors.fill: parent
-                                                    acceptedButtons: Qt.LeftButton
-                                                    onClicked: {
-                                                        selectedAssetIndex = index
-                                                        designerWindow.selectLibraryEntry("AssetIcon", name, fill, category, detail, "asset", file)
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: 56
-                                    radius: 10
-                                    color: panelAlt
-                                    border.width: 1
-                                    border.color: border
-
-                                    Column {
-                                        anchors.fill: parent
-                                        anchors.margins: 12
-                                        spacing: 4
-                                        Text { text: "Project Tags"; color: ink; font.pixelSize: 12; font.bold: true; font.family: headingFont }
-                                        Text { text: projectTags.length + " tags remain available for runtime and future editors. PR-K keeps them frozen."; color: mutedInk; font.pixelSize: 10; font.family: bodyFont; wrapMode: Text.WordWrap; width: parent.width }
-                                    }
-                                }
-                            }
-                        }
-
-                        Item {
-                            visible: activeSidebarSection === "outline"
-                            Layout.fillWidth: true
-                            implicitHeight: 130
-
-                            ColumnLayout {
-                                anchors.fill: parent
-                                spacing: 8
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: 56
-                                    radius: 10
-                                    color: panelAlt
-                                    border.width: 1
-                                    border.color: border
-                                    Column {
-                                        anchors.fill: parent
-                                        anchors.margins: 12
-                                        spacing: 4
-                                        Text { text: "Current Page"; color: ink; font.pixelSize: 13; font.bold: true; font.family: headingFont }
-                                        Text { text: pages[currentPageIndex].title + "  |  " + templateLabel(pages[currentPageIndex].templateType || "overview") + "  |  " + layerModel.count + " objects"; color: mutedInk; font.pixelSize: 11; font.family: bodyFont }
-                                    }
-                                }
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    implicitHeight: 56
-                                    radius: 10
-                                    color: panelAlt
-                                    border.width: 1
-                                    border.color: border
-                                    Column {
-                                        anchors.fill: parent
-                                        anchors.margins: 12
-                                        spacing: 4
-                                        Text { text: "Selection"; color: ink; font.pixelSize: 13; font.bold: true; font.family: headingFont }
-                                        Text { text: selectedItem ? selectedItem.nodeLabel : "No object selected"; color: mutedInk; font.pixelSize: 11; font.family: bodyFont }
-                                    }
-                                }
-                            }
-                        }
-
-                        Item {
-                            visible: activeSidebarSection === "preview"
-                            Layout.fillWidth: true
-                            implicitHeight: 96
-
-                            Rectangle {
-                                anchors.fill: parent
-                                radius: 10
-                                color: panelAlt
-                                border.width: 1
-                                border.color: border
-
-                                Column {
-                                    anchors.fill: parent
-                                    anchors.margins: 12
-                                    spacing: 6
-                                    Text { text: "Runtime Alignment"; color: ink; font.pixelSize: 13; font.bold: true; font.family: headingFont }
-                                    Text { text: "Current page maps to " + currentPageTemplateLabel + ". Runtime currently supports overview, overview P0, process P0, process, detail, video, and video P0 template families."; color: mutedInk; wrapMode: Text.WordWrap; width: parent.width; font.pixelSize: 11; font.family: bodyFont }
-                                }
-                            }
-                        }
-                    }
-                }
+            activeSection: designerWindow.activeSidebarSection
+            panelExpanded: designerWindow.leftPanelVisible
+            accentColor: designerWindow.accent
+            accentSoftColor: designerWindow.accentSoft
+            panelColor: designerWindow.panel
+            borderColor: designerWindow.border
+            inkColor: designerWindow.ink
+            mutedInkColor: designerWindow.mutedInk
+            headingFontFamily: designerWindow.headingFont
+            bodyFontFamily: designerWindow.bodyFont
+            monoFontFamily: designerWindow.monoFont
+            templateModel: templateModel
+            pageModel: pageModel
+            layerModel: layerModel
+            libraryModel: libraryModel
+            assetModel: assetModel
+            selectedTemplateKey: designerWindow.selectedTemplateKey
+            selectedTemplateLabel: designerWindow.templateLabel(designerWindow.selectedTemplateKey)
+            selectedTemplateDescription: designerWindow.templateMeta(designerWindow.selectedTemplateKey).description
+            selectedTemplateShortLabel: designerWindow.templateMeta(designerWindow.selectedTemplateKey).shortLabel
+            currentPageIndex: designerWindow.currentPageIndex
+            currentPageTitle: designerWindow.currentPageTitle
+            currentPageTemplateLabel: designerWindow.currentPageTemplateLabel
+            selectedLibraryKind: designerWindow.selectedLibraryKind
+            selectedLibraryLabel: designerWindow.selectedLibraryLabel
+            selectedLibraryCategory: designerWindow.selectedLibraryCategory
+            selectedLibraryDetail: designerWindow.selectedLibraryDetail
+            selectedLibrarySourceType: designerWindow.selectedLibrarySourceType
+            selectedLibraryAssetFile: designerWindow.selectedLibraryAssetFile
+            selectedLibraryFill: designerWindow.selectedLibraryFill
+            selectedAssetIndex: designerWindow.selectedAssetIndex
+            selectedItem: designerWindow.selectedItem
+            projectTags: designerWindow.projectTags
+            canvasItemsLayer: canvasItemsLayer
+            p0PresetConfigs: designerWindow.p0PresetConfigs
+            p0OverviewPresetConfigs: designerWindow.p0OverviewPresetConfigs
+            p0VideoPresetConfigs: designerWindow.p0VideoPresetConfigs
+            panelAltColor: designerWindow.panelAlt
+            panelSoftColor: designerWindow.panelSoft
+            highlightColor: designerWindow.highlight
+            onSectionSelected: function(sectionKey) {
+                designerWindow.activeSidebarSection = sectionKey
+                designerWindow.leftPanelVisible = true
+            }
+            onTogglePanelRequested: designerWindow.leftPanelVisible = !designerWindow.leftPanelVisible
+            onNewProjectRequested: designerWindow.resetProject()
+            onOpenProjectRequested: designerWindow.openProject()
+            onSaveProjectRequested: designerWindow.saveProject()
+            onSelectedTemplateKeyChangedByUser: function(templateKey) {
+                designerWindow.selectedTemplateKey = templateKey
+            }
+            onCreateTemplatePageRequested: designerWindow.addPageFromTemplate(designerWindow.selectedTemplateKey)
+            onBuildOverviewStarterRequested: designerWindow.buildOverviewP0StarterOnCurrentPage()
+            onBuildVideoStarterRequested: designerWindow.buildVideoP0StarterOnCurrentPage()
+            onBuildOverviewAssemblyRequested: designerWindow.buildOverviewP0AssemblyOnCurrentPage()
+            onBuildVideoAssemblyRequested: designerWindow.buildVideoP0AssemblyOnCurrentPage()
+            onBuildProcessStarterRequested: designerWindow.buildP0StarterOnCurrentPage()
+            onBuildProcessAssemblyRequested: designerWindow.buildP0AssemblyOnCurrentPage()
+            onSelectLibraryEntry: function(kind, label, fill, category, detail, sourceType, assetFile) {
+                designerWindow.selectLibraryEntry(kind, label, fill, category, detail, sourceType, assetFile)
+            }
+            onInsertSelectedLibraryItem: designerWindow.insertSelectedLibraryItem()
+            onUpdatePresetConfig: function(presetKind, key, value) {
+                designerWindow.updatePresetConfig(presetKind, key, value)
+            }
+            onBuildVideoP0AssemblyOnCurrentPage: designerWindow.buildVideoP0AssemblyOnCurrentPage()
+            onRebuildOverviewP0AssemblyFromPresetDefaults: designerWindow.rebuildOverviewP0AssemblyFromPresetDefaults()
+            onRebuildP0AssemblyFromPresetDefaults: designerWindow.rebuildP0AssemblyFromPresetDefaults()
+            onSwitchPage: function(index) {
+                designerWindow.switchPage(index)
+            }
+            onSelectCanvasItem: function(item, message) {
+                designerWindow.selectCanvasItem(item, message)
+            }
+            onAssetUrl: function(file) {
+                return designerWindow.assetUrl(file)
             }
         }
 

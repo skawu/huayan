@@ -30,9 +30,15 @@ powershell -ExecutionPolicy Bypass -File .\tools\validation\Invoke-MvpRegression
 powershell -ExecutionPolicy Bypass -File .\tools\product\Invoke-ProductPipeline.ps1 -BuildDir build -BuildType Debug
 ```
 
-流水线默认串起 configure、build、install、Designer smoke、Runtime smoke、MVP regression、encoding check 和 ZIP package。
+流水线默认串起 configure、build、install、Designer smoke、Runtime smoke、MVP regression、encoding check、ZIP package 和 git 状态检查。
 
-## 6. 正式样例位置
+## 6. 干净仓库检查
+
+- **脚本化检查**：`tools/product/Invoke-ProductPipeline.ps1` 末尾会自动检查 git 状态
+- **要求**：每次 commit + push 后仓库必须干净
+- **验证命令**：`git status --short --branch`
+
+## 7. 正式样例位置
 - 正式回归样例：`examples/projects/regression/mvp-configuration-loop.huayan.json`
 - 正式 V1 样例目录：`examples/projects/v1/`
 - 实验样例目录：`examples/projects/experimental/`

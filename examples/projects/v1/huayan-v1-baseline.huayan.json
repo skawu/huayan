@@ -82,6 +82,27 @@
         "value": 1.2,
         "description": "系统压力",
         "isValid": true
+      },
+      {
+        "name": "production_rate",
+        "dataType": "double",
+        "value": 85.6,
+        "description": "生产速率",
+        "isValid": true
+      },
+      {
+        "name": "efficiency",
+        "dataType": "double",
+        "value": 92.3,
+        "description": "设备效率",
+        "isValid": true
+      },
+      {
+        "name": "uptime_hours",
+        "dataType": "double",
+        "value": 124.5,
+        "description": "运行时间",
+        "isValid": true
       }
     ],
     "pages": [

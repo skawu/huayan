@@ -138,6 +138,11 @@ try {
         }
     }
 
+    # 检查 git 状态
+    $gitStatus = git status --short --branch
+    $gitStatusOutput = $gitStatus -join "`n"
+    $isGitClean = ($gitStatus | Where-Object { $_ -match '^\?\?' -or $_ -match '^[MADRCU]' }).Count -eq 0
+
     [pscustomobject]@{
         BuildDir = $resolvedBuildDir
         InstallRoot = $resolvedInstallDir
@@ -150,6 +155,10 @@ try {
         PackagePath = if ($packageFile) { $packageFile.FullName } else { "" }
         PackageCheck = $packageCheck
         Installer = $installerResult
+        GitStatus = [pscustomobject]@{
+            Clean = $isGitClean
+            StatusOutput = $gitStatusOutput
+        }
         Summary = [pscustomobject]@{
             DesignerAlive = [bool]$designerResult.AliveAfterWait
             RuntimeAlive = [bool]$runtimeResult.AliveAfterWait
@@ -160,10 +169,10 @@ try {
             PackageGenerated = ($null -ne $packageFile)
             PackageCheckPassed = ($packageCheck.Checked -and $packageCheck.HasDesignerExe -and $packageCheck.HasRuntimeExe -and $packageCheck.HasQmlRoot -and $packageCheck.HasPlatformPlugin)
             InstallerGenerated = [bool]$installerResult.Generated
+            GitStatusClean = $isGitClean
         }
     } | ConvertTo-Json -Depth 8
-}
-finally {
+} finally {
     $env:PATH = $originalPath
     $env:CMAKE_PREFIX_PATH = $originalCMakePrefixPath
 }

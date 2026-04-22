@@ -72,6 +72,7 @@ This document connects three views: Business Architecture, Technical Architectur
 | Designer status bar | designer/qml/components/DesignerStatusBar.qml | Formal (PR-BM拆出) |
 | Designer side nav panel | designer/qml/components/DesignerSideNavPanel.qml | Formal (PR-BM拆出) |
 | Designer inspector panel | designer/qml/components/DesignerInspectorPanel.qml | Formal (PR-BO拆出) |
+| Designer left panel | designer/qml/components/DesignerLeftPanel.qml | Formal (PR-BP拆出) |
 | Designer template entry | designer/qml/components/DesignerTemplateEntryPanel.qml | Formal |
 | Designer bindings/actions | designer/qml/components/DesignerBindingsActionsPanel.qml | Formal |
 | Designer bottom panel | designer/qml/components/DesignerBottomPanel.qml | Formal |
@@ -189,7 +190,34 @@ This document connects three views: Business Architecture, Technical Architectur
 2. **Build directory cleanup**: Old build subdirectories removed
 3. **No temporary files**: All temporary/debug files removed
 
-## 6. Import Stability Improvements
+## 6. PR-BP Migration Resolved Breakpoints
+
+### 6.1 Designer Shell Extraction
+
+1. **DesignerLeftPanel**: Extracted from DesignerShell.qml → `designer/qml/components/DesignerLeftPanel.qml`
+2. **DesignerShell.qml**: Now uses `DesignerComponents.DesignerLeftPanel` instead of inline code
+
+### 6.2 Overview/Video QMLDIR Module Imports
+
+1. **QMLDIR updates**: Updated `runtime/qml/components/overview/qmldir` and `runtime/qml/components/video/qmldir`
+2. **Template imports**: Modified `IndustrialOverviewP0Template.qml` and `IndustrialVideoP0Template.qml` to use module imports instead of relative paths
+
+### 6.3 Clean Repository Check Scripting
+
+1. **Pipeline integration**: Added git status check at the end of `tools/product/Invoke-ProductPipeline.ps1`
+2. **Automated verification**: Ensures clean repository status after pipeline execution
+
+### 6.4 V1 Sample Project Further Enhancement
+
+1. **Additional tags**: Added `production_rate`, `efficiency`, `uptime_hours` to enrich bindingModels
+
+### 6.5 Runtime Legacy Reduction
+
+1. **IndustrialVideoP0JointBand**: Migrated from `runtime/qml/components/legacy/` → `runtime/qml/components/video/IndustrialVideoP0JointBand.qml`
+2. **QMLDIR update**: Added IndustrialVideoP0JointBand to `runtime/qml/components/video/qmldir`
+3. **Template update**: Modified `IndustrialVideoP0Template.qml` to use VideoComponents import instead of IndustrialComponents
+
+## 7. Import Stability Improvements
 
 ### Before PR-BO
 

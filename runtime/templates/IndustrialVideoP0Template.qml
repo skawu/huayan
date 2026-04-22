@@ -1,8 +1,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../components" as IndustrialComponents
-import "../qml/components/video" as VideoComponents
+import Huayan.Runtime.Legacy as IndustrialComponents
+import Huayan.Runtime.Video as VideoComponents
 
 Item {
     id: root
@@ -80,7 +80,7 @@ Item {
         alarmRows: root.alarmRows
     }
 
-    IndustrialComponents.IndustrialVideoP0JointBand {
+    VideoComponents.IndustrialVideoP0JointBand {
         x: 34
         y: 850
         width: 2126
