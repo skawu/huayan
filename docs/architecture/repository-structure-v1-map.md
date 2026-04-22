@@ -1,82 +1,144 @@
 # 华颜 V1 仓库结构地图
 
-## 1. 当前正式路径
-- `designer/src/`：Designer C++ 入口与桥接控制器。
-- `designer/qml/app/`：Designer 正式活跃 QML root。
-- `designer/qml/components/`：Designer 活跃组件与面板区块。
-- `runtime/src/`：Runtime C++ 入口。
-- `runtime/qml/app/`：Runtime 正式活跃 QML root 与场景分发辅助。
-- `runtime/qml/components/`：Runtime 正式活跃组件目录（含 base/、phase2/、overview/、video/、legacy/）。
-- `runtime/qml/theme/`：Runtime 令牌入口。
-- `shared/`：Designer / Runtime 共用核心代码、元数据、共享令牌、公共资源。
-- `examples/projects/regression/`：正式回归样例。
-- `examples/projects/v1/`：**PR-BL 新增** V1 基线样例工程目录。
-- `tools/product/`：本地构建、产品流水线、package 入口。
-- `tools/validation/`：smoke、regression、encoding check。
+## 1. 目标
 
-## 2. 兼容保留路径（只减不增）
-- `src/DesignerShell.qml`：Designer 兼容壳，仍承载历史实现，但不再视为正式活跃 root。
-- `runtime/RuntimeShell.qml`：Runtime 兼容壳，仍保留入口兼容价值。
+这份地图只回答三件事：
 
-## 3. 待退役路径（legacy only，DEPRECATED）
+1. 哪些目录已经是 V1 的正式主路径
+2. 哪些目录只是兼容保留路径
+3. 下一轮应该优先迁什么
 
-### runtime/components/ - DEPRECATED， 只减不增
+## 2. 已正式路径
 
-**重要约束**：`runtime/components/` 目录从 PR-BL 起正式标记为 DEPRECATED，**只减不增**。
+### 2.1 Designer
 
-- 不再向此目录新增任何活跃组件。
-- 残留组件按活跃度逐步迁移到 `runtime/qml/components/legacy/` 或对应的功能子目录。
-- PR-BL 已将 `IndustrialStatusCard` 迁移到 `runtime/qml/components/legacy/`。
-- `IndustrialRegionPanel` 已在更早阶段迁移到 `runtime/qml/components/legacy/`。
+- `designer/src/`
+- `designer/qml/app/`
+- `designer/qml/components/`
 
-### src/ - 持续压缩
+说明：
 
-- `src/` 下历史 QML / 旧结构继续压缩，逐步归入 `designer/qml/` 正式路径。
+- `designer/src/` 承担 C++ 入口与桥接控制器
+- `designer/qml/app/` 承担正式 QML app root
+- `designer/qml/components/` 承担可持续拆壳后的活跃区块
 
-## 4. 本轮 PR-BL 真实迁移
+### 2.2 Runtime
 
-1. `runtime/components/IndustrialStatusCard.qml` → `runtime/qml/components/legacy/IndustrialStatusCard.qml`
-2. `IndustrialOverviewMainRegion.qml` import 路径更新：从 `../../../components` 改为 `../../../qml/components/legacy`
-3. `examples/projects/v1/huayan-v1-baseline.huayan.json` **新增**：包含 3 张 P0 页面（总览、视频监控、详情控制）的正式 V1 样例工程
+- `runtime/src/`
+- `runtime/qml/app/`
+- `runtime/qml/components/base/`
+- `runtime/qml/components/phase2/`
+- `runtime/qml/components/overview/`
+- `runtime/qml/components/video/`
+- `runtime/qml/components/legacy/`
+- `runtime/qml/theme/`
+- `runtime/templates/`
 
-## 5. 下一轮迁移优先级
+说明：
 
-1. 继续把 `runtime/components/` 中活跃组件迁移到 `runtime/qml/components/{subdir}/` 或 `runtime/qml/components/legacy/`
-2. 创建 qmldir 模块化导入，减少 `../../../` 深层相对路径
-3. 继续压缩 `src/DesignerShell.qml` 历史实现，把活跃区块迁到 `designer/qml/components/`
-4. 继续扩充 `examples/projects/v1/` V1 样例工程内容
+- `runtime/qml/components/legacy/` 虽然名字带 legacy，但已经是当前承接旧工业组件迁移的正式过渡目录
+- `runtime/components/` 不再是主路径
 
-## 6. examples/projects 边界
-- `examples/projects/regression/`：正式回归样例，服务 smoke/regression/pipeline。
-- `examples/projects/v1/`：**正式 V1 交付样例目录**，PR-BL 已落正式文件。
-- `examples/projects/experimental/`：临时或实验性样例目录。
+### 2.3 Shared / Core
 
-## 7. tools 边界
-- `tools/product/`：负责 configure/build/install/package/pipeline 编排。
-- `tools/validation/`：负责 smoke、regression、encoding 等验证动作。
-- `tools/validation/core/`：验证脚本共用函数与内部辅助。
-- `tools/validation/regression/`：正式回归实现。
-- `tools/validation/smoke/`：Designer / Runtime 短时验证（含 offscreen 平台支持）。
+- `shared/core/project/`
+- `shared/core/metadata/`
+- `shared/designtokens/`
 
-## 8. legacy 只减不增约束
+### 2.4 样例与工具
 
-### runtime/components/ DEPRECATED
+- `examples/projects/regression/`
+- `examples/projects/v1/`
+- `examples/projects/experimental/`
+- `tools/product/`
+- `tools/validation/`
+- `tools/validation/core/`
+- `tools/validation/smoke/`
+- `tools/validation/regression/`
 
-| 约束 | 说明 |
-|------|------|
-| 不新增 | 禁止向 `runtime/components/` 添加任何新组件 |
-| 只迁移 | 残留组件只迁移出，不原地修改 |
-| 最终目标 | 此目录在 V2 前清空或仅保留极少量已退役组件占位 |
+## 3. 兼容保留路径
 
-### src/ 只减不增
+- `src/DesignerShell.qml`
+- `runtime/RuntimeShell.qml`
 
-| 约束 | 说明 |
-|------|------|
-| 不新增 | 禁止向 `src/` 添加任何新文件 |
-| 持续压缩 | 活跃区块继续迁移到 `designer/qml/` |
-| 最终目标 | `src/` 仅保留最小兼容层，不承载活跃业务逻辑 |
+说明：
 
-## 9. PR-BL 架构文档更新
+- 这两条路径仍保留入口兼容价值
+- 但都不应继续承载新的大块活跃实现
 
-- **新增** `business-tech-directory-mapping-v1.md`：业务架构 / 技术架构 / 目录结构三者映射闭环文档，明确了每个业务域对应的技术层和目录
-- **更新** `repository-structure-v1-map.md`：新增 legacy 只减不增约束节、本轮迁移清单、下一轮优先级
+## 4. 待退役路径
+
+- `runtime/components/`
+- `src/` 下除兼容壳外的历史 QML 路径
+
+约束：
+
+- `runtime/components/` 从现在开始只减不增
+- `src/` 只允许继续拆出，不允许回填新的活跃区块
+
+## 5. 本轮 PR-BM 的真实结构收口
+
+### 5.1 Designer 壳层继续缩薄
+
+本轮已拆出并接入正式路径：
+
+- `designer/qml/components/DesignerHeaderToolBar.qml`
+- `designer/qml/components/DesignerSideNavPanel.qml`
+- `designer/qml/components/DesignerStatusBar.qml`
+
+`src/DesignerShell.qml` 不再内联头部栏、侧边导航和状态栏实现。
+
+### 5.2 Runtime 活跃链路继续摆脱旧路径
+
+本轮已迁移：
+
+- `runtime/components/IndustrialMetricCard.qml`
+  - → `runtime/qml/components/legacy/IndustrialMetricCard.qml`
+- `runtime/components/IndustrialSummaryStrip.qml`
+  - → `runtime/qml/components/legacy/IndustrialSummaryStrip.qml`
+
+同时：
+
+- `IndustrialOverviewTemplate.qml`
+- `IndustrialDetailTemplate.qml`
+- `IndustrialVideoTemplate.qml`
+- `IndustrialProcessTemplate.qml`
+
+已开始改为优先使用 `LegacyComponents`，不再直接从旧 `runtime/components/` 拉这两个组件。
+
+### 5.3 导入链稳定化推进
+
+本轮继续统一：
+
+- `runtime/qml/components/legacy/qmldir`
+- `runtime/qml/components/overview/qmldir`
+- `runtime/qml/components/video/qmldir`
+
+并让 overview / video 活跃组件继续优先走 `../../legacy` 或同层 `qmldir`，减少深层相对路径范围。
+
+### 5.4 正式 V1 样例不再占位
+
+正式样例路径：
+
+- `examples/projects/v1/huayan-v1-baseline.huayan.json`
+
+该样例已经明确 3 张 P0 页角色，并保留结构化 `bindingModels` / `actionModels`。
+
+## 6. 哪些路径已经成为主路径
+
+1. `designer/qml/components/` 已经成为 Designer 拆壳主路径
+2. `runtime/qml/components/legacy/` 已经成为 Runtime 历史工业组件的正式过渡主路径
+3. `examples/projects/v1/` 已经成为正式 V1 样例主路径
+4. `tools/validation/regression/` 已经成为回归实现主路径
+
+## 7. 哪些兼容/legacy 路径仍在拖慢 V1 交付
+
+1. `src/DesignerShell.qml` 仍然过大
+2. `runtime/components/` 仍残留一批活跃旧组件
+3. 部分模板仍需要通过兼容层才能跑通，不是最终稳定模块边界
+
+## 8. 下一轮迁移优先级
+
+1. 继续从 `src/DesignerShell.qml` 拆 Inspector / 资源区 / 左侧主面板
+2. 继续迁移 `runtime/components/IndustrialEventList.qml`、`IndustrialTrendPanel.qml`、`IndustrialStatusLight.qml` 等高频组件
+3. 继续把正式 V1 样例接入更明确的验证链，避免只在 Runtime 临时命令下验证

@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "../components" as IndustrialComponents
+import "../qml/components/legacy" as LegacyComponents
 
 Item {
     id: root
@@ -38,7 +39,7 @@ Item {
 
     anchors.fill: parent
 
-    IndustrialComponents.IndustrialPageHeader {
+    LegacyComponents.IndustrialPageHeader {
         x: 32
         y: 24
         width: parent.width - 64
@@ -58,7 +59,7 @@ Item {
     Repeater {
         model: root.metricCards
 
-        delegate: IndustrialComponents.IndustrialMetricCard {
+        delegate: LegacyComponents.IndustrialMetricCard {
             required property var modelData
             x: modelData.x
             y: modelData.y
@@ -75,7 +76,7 @@ Item {
         }
     }
 
-    IndustrialComponents.IndustrialRegionPanel {
+    LegacyComponents.IndustrialRegionPanel {
         x: 36
         y: 288
         width: 1280
@@ -105,7 +106,7 @@ Item {
                         { title: "Heat Loop", value: "Normal", tone: root.theme.themeAccent }
                     ]
 
-                    delegate: IndustrialComponents.IndustrialStatusCard {
+                    delegate: LegacyComponents.IndustrialStatusCard {
                         required property var modelData
                         width: parent.width
                         height: 112
@@ -186,7 +187,7 @@ Item {
         Repeater {
             model: root.summaryCards
 
-            delegate: IndustrialComponents.IndustrialStatusCard {
+            delegate: LegacyComponents.IndustrialStatusCard {
                 required property var modelData
                 width: parent.width
                 height: 92
@@ -212,7 +213,7 @@ Item {
         }
     }
 
-    IndustrialComponents.IndustrialSummaryStrip {
+    LegacyComponents.IndustrialSummaryStrip {
         x: 36
         y: 838
         width: 2126

@@ -3050,110 +3050,41 @@ ApplicationWindow {
         }
     }
 
-    header: ToolBar {
-        padding: 0
-        implicitHeight: 52
-        background: Rectangle {
-            color: Qt.darker(panel, 1.12)
-            border.width: 1
-            border.color: border
-        }
-
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 12
-            anchors.rightMargin: 12
-            spacing: 6
-
-            ToolbarButton { text: "New"; implicitWidth: 62; onClicked: designerWindow.resetProject() }
-            ToolbarButton { text: "Open"; implicitWidth: 62; onClicked: designerWindow.openProject() }
-            ToolbarButton { text: "Save"; implicitWidth: 62; onClicked: saveProject() }
-
-            Rectangle {
-                implicitWidth: 1
-                implicitHeight: 24
-                color: border
-            }
-
-            Label {
-                text: projectDirty ? (currentProjectName + " *") : currentProjectName
-                color: ink
-                font.pixelSize: 13
-                font.bold: true
-                font.family: headingFont
-            }
-
-            Label {
-                text: currentProjectFile.length > 0 ? currentProjectFile : "Unsaved workspace"
-                color: mutedInk
-                font.pixelSize: 11
-                font.family: bodyFont
-                elide: Text.ElideMiddle
-                Layout.preferredWidth: 240
-            }
-
-            Rectangle {
-                radius: 10
-                color: panelAlt
-                border.width: 1
-                border.color: border
-                implicitHeight: 28
-                implicitWidth: 138
-
-                Text {
-                    anchors.centerIn: parent
-                    text: "Page  " + currentPageTitle
-                    color: ink
-                    font.pixelSize: 11
-                    font.family: bodyFont
-                }
-            }
-
-            Item { Layout.fillWidth: true }
-
-            StyledComboBox {
-                id: themeComboBox
-                implicitWidth: 134
-                model: ["Ocean", "Control Room", "Slate"]
-                currentIndex: themeIndex
-                onActivated: themeIndex = currentIndex
-            }
-
-            ToolbarButton {
-                text: leftPanelVisible ? "Hide Left" : "Show Left"
-                implicitWidth: 88
-                onClicked: leftPanelVisible = !leftPanelVisible
-            }
-            ToolbarButton {
-                text: rightPanelVisible ? "Hide Right" : "Show Right"
-                implicitWidth: 90
-                onClicked: rightPanelVisible = !rightPanelVisible
-            }
-        }
+    header: DesignerComponents.DesignerHeaderToolBar {
+        currentProjectName: designerWindow.currentProjectName
+        currentProjectFile: designerWindow.currentProjectFile
+        currentPageTitle: designerWindow.currentPageTitle
+        projectDirty: designerWindow.projectDirty
+        themeIndex: designerWindow.themeIndex
+        leftPanelVisible: designerWindow.leftPanelVisible
+        rightPanelVisible: designerWindow.rightPanelVisible
+        panelColor: designerWindow.panel
+        panelAltColor: designerWindow.panelAlt
+        panelSoftColor: designerWindow.panelSoft
+        borderColor: designerWindow.border
+        highlightColor: designerWindow.highlight
+        inkColor: designerWindow.ink
+        mutedInkColor: designerWindow.mutedInk
+        headingFontFamily: designerWindow.headingFont
+        bodyFontFamily: designerWindow.bodyFont
+        onNewProjectRequested: designerWindow.resetProject()
+        onOpenProjectRequested: designerWindow.openProject()
+        onSaveProjectRequested: designerWindow.saveProject()
+        onThemeSelectionChanged: function(index) { designerWindow.themeIndex = index }
+        onToggleLeftPanelRequested: designerWindow.leftPanelVisible = !designerWindow.leftPanelVisible
+        onToggleRightPanelRequested: designerWindow.rightPanelVisible = !designerWindow.rightPanelVisible
     }
 
-    footer: Rectangle {
-        height: 28
-        color: "#0b1219"
-        border.width: 1
-        border.color: "#162633"
-
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 10
-            anchors.rightMargin: 10
-            spacing: 12
-
-            Label { text: currentTool === "select" ? "Mode  Select" : "Mode  Pan"; color: "#dce7ef"; font.pixelSize: 11; font.family: monoFont }
-            Label { text: "Zoom  " + canvasZoom + "%"; color: "#9fb3c8"; font.pixelSize: 11; font.family: monoFont }
-            Label { text: "Page  " + currentPageTitle; color: "#9fb3c8"; font.pixelSize: 11; font.family: monoFont }
-            Label { text: "Template  " + currentPageTemplateLabel; color: "#9fb3c8"; font.pixelSize: 11; font.family: monoFont }
-            Label { text: "Insert  " + (selectedLibraryLabel.length > 0 ? selectedLibraryLabel : "None"); color: "#9fb3c8"; font.pixelSize: 11; font.family: monoFont }
-            Label { text: "Selection  " + selectedObjectSummary; color: "#9fb3c8"; font.pixelSize: 11; font.family: monoFont }
-            Item { Layout.fillWidth: true }
-            Label { text: projectDirty ? "Dirty" : "Saved"; color: projectDirty ? "#fbbf24" : "#7dd3a7"; font.pixelSize: 11; font.bold: true; font.family: monoFont }
-            Label { text: statusMessage; color: "#dce7ef"; font.pixelSize: 11; font.family: monoFont }
-        }
+    footer: DesignerComponents.DesignerStatusBar {
+        currentTool: designerWindow.currentTool
+        canvasZoom: designerWindow.canvasZoom
+        currentPageTitle: designerWindow.currentPageTitle
+        currentPageTemplateLabel: designerWindow.currentPageTemplateLabel
+        selectedLibraryLabel: designerWindow.selectedLibraryLabel
+        selectedObjectSummary: designerWindow.selectedObjectSummary
+        projectDirty: designerWindow.projectDirty
+        statusMessage: designerWindow.statusMessage
+        monoFontFamily: designerWindow.monoFont
     }
 
     RowLayout {
@@ -3171,81 +3102,23 @@ ApplicationWindow {
                 anchors.fill: parent
                 spacing: 0
 
-                Rectangle {
+                DesignerComponents.DesignerSideNavPanel {
                     Layout.preferredWidth: 58
                     Layout.fillHeight: true
-                    color: Qt.darker(panel, 1.1)
-                    border.width: 1
-                    border.color: border
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 8
-                        spacing: 8
-
-                        Repeater {
-                            model: [
-                                { key: "project", shortLabel: "P", label: "Project" },
-                                { key: "library", shortLabel: "L", label: "Library" },
-                                { key: "layers", shortLabel: "Y", label: "Layers" },
-                                { key: "resources", shortLabel: "R", label: "Resources" },
-                                { key: "outline", shortLabel: "O", label: "Outline" },
-                                { key: "preview", shortLabel: "V", label: "Preview" }
-                            ]
-
-                            delegate: Rectangle {
-                                required property var modelData
-                                Layout.fillWidth: true
-                                implicitHeight: 42
-                                radius: 10
-                                color: activeSidebarSection === modelData.key ? Qt.darker(accentSoft, 1.03) : "transparent"
-                                border.width: 1
-                                border.color: activeSidebarSection === modelData.key ? accent : "transparent"
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: modelData.shortLabel
-                                    color: activeSidebarSection === modelData.key ? accent : mutedInk
-                                    font.pixelSize: 14
-                                    font.bold: true
-                                    font.family: headingFont
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    onClicked: {
-                                        activeSidebarSection = modelData.key
-                                        leftPanelVisible = true
-                                    }
-                                }
-                            }
-                        }
-
-                        Item { Layout.fillHeight: true }
-
-                        Rectangle {
-                            Layout.fillWidth: true
-                            implicitHeight: 42
-                            radius: 10
-                            color: "transparent"
-                            border.width: 1
-                            border.color: border
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: leftPanelVisible ? "<" : ">"
-                                color: mutedInk
-                                font.pixelSize: 14
-                                font.bold: true
-                            }
-
-                            MouseArea {
-                                anchors.fill: parent
-                                onClicked: leftPanelVisible = !leftPanelVisible
-                            }
-                        }
+                    activeSection: designerWindow.activeSidebarSection
+                    panelExpanded: designerWindow.leftPanelVisible
+                    accentColor: designerWindow.accent
+                    accentSoftColor: designerWindow.accentSoft
+                    panelColor: designerWindow.panel
+                    borderColor: designerWindow.border
+                    inkColor: designerWindow.ink
+                    mutedInkColor: designerWindow.mutedInk
+                    headingFontFamily: designerWindow.headingFont
+                    onSectionSelected: function(sectionKey) {
+                        designerWindow.activeSidebarSection = sectionKey
+                        designerWindow.leftPanelVisible = true
                     }
+                    onTogglePanelRequested: designerWindow.leftPanelVisible = !designerWindow.leftPanelVisible
                 }
 
                 Rectangle {
@@ -3295,7 +3168,7 @@ ApplicationWindow {
                                 }
 
                                 DesignerComponents.DesignerTemplateEntryPanel {
-                                    templateModel: designerWindow.templateModel
+                                    templateModel: templateModel
                                     selectedTemplateKey: designerWindow.selectedTemplateKey
                                     selectedTemplateLabel: designerWindow.templateLabel(designerWindow.selectedTemplateKey)
                                     selectedTemplateDescription: designerWindow.templateMeta(designerWindow.selectedTemplateKey).description

@@ -1,11 +1,11 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../../../components" as IndustrialComponents
+import "../legacy" as LegacyComponents
 import "../../theme" as Theme
 import "../phase2" as Phase2
 
-IndustrialComponents.IndustrialPanelSurface {
+LegacyComponents.IndustrialPanelSurface {
     id: root
 
     property var theme
@@ -104,7 +104,7 @@ IndustrialComponents.IndustrialPanelSurface {
         }
     }
 
-    IndustrialComponents.IndustrialSideStatusPanel {
+    LegacyComponents.IndustrialSideStatusPanel {
         width: parent.width
         height: 202
         title: "Area Status Matrix"
@@ -115,7 +115,7 @@ IndustrialComponents.IndustrialPanelSurface {
         mutedTextColor: root.tokens.colorTextSecondary
     }
 
-    IndustrialComponents.IndustrialAlarmTable {
+    LegacyComponents.IndustrialAlarmTable {
         width: parent.width
         height: 330
         title: "Priority Alarm / Event Queue"

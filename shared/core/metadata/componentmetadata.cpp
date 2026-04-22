@@ -224,7 +224,7 @@ void ComponentMetadataRegistry::registerBuiltins()
         QStringLiteral("工业指标卡"),
         QStringLiteral("KPI / Summary"),
         QStringLiteral("P0 Overview"),
-        QStringLiteral("runtime/components/IndustrialMetricCard.qml"),
+        QStringLiteral("runtime/qml/components/legacy/IndustrialMetricCard.qml"),
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("Throughput")},
             {QStringLiteral("value"), QStringLiteral("820")},
@@ -328,7 +328,7 @@ void ComponentMetadataRegistry::registerBuiltins()
         QStringLiteral("工业摘要信息带"),
         QStringLiteral("Summary Strip"),
         QStringLiteral("P0 Overview"),
-        QStringLiteral("runtime/components/IndustrialSummaryStrip.qml"),
+        QStringLiteral("runtime/qml/components/legacy/IndustrialSummaryStrip.qml"),
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("Operations Summary")},
             {QStringLiteral("items"), QVariantList{}},

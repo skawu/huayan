@@ -4,8 +4,12 @@
         <file>src/DesignerShell.qml</file>
         <file>designer/qml/components/DesignerBindingsActionsPanel.qml</file>
         <file>designer/qml/components/DesignerBottomPanel.qml</file>
+        <file>designer/qml/components/DesignerCanvasToolbar.qml</file>
+        <file>designer/qml/components/DesignerHeaderToolBar.qml</file>
         <file>designer/qml/components/DesignerInfoCard.qml</file>
         <file>designer/qml/components/DesignerPresetStatusCards.qml</file>
+        <file>designer/qml/components/DesignerSideNavPanel.qml</file>
+        <file>designer/qml/components/DesignerStatusBar.qml</file>
         <file>designer/qml/components/DesignerTemplateEntryPanel.qml</file>
         <file>runtime/qml/app/RuntimeApp.qml</file>
         <file>runtime/qml/app/RuntimeTemplateResolver.js</file>
@@ -64,12 +68,23 @@
         <file>runtime/components/IndustrialVideoP0JointBand.qml</file>
         <file>runtime/qml/components/RuntimeValidationStage.qml</file>
         <file>runtime/qml/components/RuntimeSceneViewport.qml</file>
-        <file>runtime/components/IndustrialPageHeader.qml</file>
-        <file>runtime/components/IndustrialMetricCard.qml</file>
-        <file>runtime/components/IndustrialPanelSurface.qml</file>
-        <file>runtime/components/IndustrialStatusCard.qml</file>
+        <file>runtime/qml/components/legacy/IndustrialPanelSurface.qml</file>
+        <file>runtime/qml/components/legacy/IndustrialPageHeader.qml</file>
+        <file>runtime/qml/components/legacy/IndustrialStatusCard.qml</file>
+        <file>runtime/qml/components/legacy/IndustrialStatusLight.qml</file>
+        <file>runtime/qml/components/legacy/IndustrialConveyorSegment.qml</file>
+        <file>runtime/qml/components/legacy/IndustrialEquipmentBlock.qml</file>
+        <file>runtime/qml/components/legacy/IndustrialFlowConnector.qml</file>
+        <file>runtime/qml/components/legacy/IndustrialSiloUnit.qml</file>
+        <file>runtime/qml/components/legacy/IndustrialRegionPanel.qml</file>
+        <file>runtime/qml/components/legacy/IndustrialVideoTile.qml</file>
+        <file>runtime/qml/components/legacy/IndustrialAlarmTable.qml</file>
+        <file>runtime/qml/components/legacy/IndustrialEventList.qml</file>
+        <file>runtime/qml/components/legacy/IndustrialMetricCard.qml</file>
+        <file>runtime/qml/components/legacy/IndustrialSideStatusPanel.qml</file>
+        <file>runtime/qml/components/legacy/qmldir</file>
         <file>runtime/components/IndustrialEventList.qml</file>
-        <file>runtime/components/IndustrialSummaryStrip.qml</file>
+        <file>runtime/qml/components/legacy/IndustrialSummaryStrip.qml</file>
         <file>runtime/components/IndustrialStatusLight.qml</file>
         <file>runtime/components/IndustrialConveyorSegment.qml</file>
         <file>runtime/components/IndustrialEquipmentBlock.qml</file>

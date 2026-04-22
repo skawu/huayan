@@ -4,6 +4,7 @@ param(
         "docs/product/business-architecture-v1.md",
         "docs/architecture/v1-delivery-workstreams.md",
         "docs/architecture/technical-architecture-v1.md",
+        "docs/architecture/business-tech-directory-mapping-v1.md",
         "docs/architecture/repository-structure-v1-map.md",
         "docs/developer/developer-quickstart.md",
         "docs/developer/v1-build-run-package-guide.md",
@@ -17,6 +18,7 @@ param(
         "docs/product/configuration-mvp-phase-3.md",
         "examples/projects/README.md",
         "examples/projects/v1/README.md",
+        "examples/projects/v1/huayan-v1-baseline.huayan.json",
         "examples/projects/experimental/README.md",
         "examples/projects/regression/mvp-configuration-loop.huayan.json"
     )
@@ -33,6 +35,7 @@ $requiredByFile = @{
     "docs/product/business-architecture-v1.md" = @("Runtime", "IEC 61499", "SCADA", "V1")
     "docs/architecture/v1-delivery-workstreams.md" = @("Qt 6", "Designer", "Runtime", "IEC 61499")
     "docs/architecture/technical-architecture-v1.md" = @("ProjectDocument", "Metadata Registry", "designer/qml/app", "runtime/qml/app")
+    "docs/architecture/business-tech-directory-mapping-v1.md" = @("designer/qml/components", "runtime/qml/components/legacy", "ProjectDocument", "BindingModel")
     "docs/architecture/repository-structure-v1-map.md" = @("designer/qml", "runtime/qml", "tools/product", "examples/projects/regression")
     "docs/developer/developer-quickstart.md" = @("Invoke-LocalBuild.ps1", "Invoke-ProductPipeline.ps1", "Invoke-EncodingCheck.ps1")
     "docs/developer/v1-build-run-package-guide.md" = @("install", "package", "smoke", "regression")
@@ -45,7 +48,8 @@ $requiredByFile = @{
     "docs/product/mvp-sample-project.md" = @("bindingModels", "actionModels", "Runtime", "Designer")
     "docs/product/configuration-mvp-phase-3.md" = @("MVP Phase 3", "binding", "action", "regression")
     "examples/projects/README.md" = @("regression/", "v1/", "experimental/")
-    "examples/projects/v1/README.md" = @("V1", "README")
+    "examples/projects/v1/README.md" = @("V1", "huayan-v1-baseline.huayan.json", "Runtime")
+    "examples/projects/v1/huayan-v1-baseline.huayan.json" = @("""page-overview""", """page-video""", """page-detail""", """bindingModels""", """actionModels""")
     "examples/projects/experimental/README.md" = @("experimental", "README")
     "examples/projects/regression/mvp-configuration-loop.huayan.json" = @("""bindingModels""", """actionModels""", """IndustrialStatusCard""", """setProperty""")
 }

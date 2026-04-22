@@ -14,6 +14,13 @@ Rectangle {
     property string selectedTemplateLabel: ""
     property string selectedTemplateDescription: ""
     property string selectedTemplateShortLabel: ""
+    property color panelAltColor: tokens.colorBgPanelAlt
+    property color panelColor: tokens.colorBgPanel
+    property color panelSoftColor: tokens.colorBorderSoft
+    property color borderColor: tokens.colorBorder
+    property color highlightColor: tokens.colorAccent
+    property color inkColor: tokens.colorTextPrimary
+    property color mutedInkColor: tokens.colorTextSecondary
     property string headingFontFamily: "Bahnschrift"
     property string bodyFontFamily: "Segoe UI"
 
@@ -29,9 +36,9 @@ Rectangle {
     Layout.fillWidth: true
     implicitHeight: 134
     radius: tokens.radiusMd
-    color: tokens.colorBgPanelAlt
+    color: root.panelAltColor
     border.width: tokens.borderThin
-    border.color: tokens.colorBorder
+    border.color: root.borderColor
 
     component ActionButton: Button {
         id: actionButton
@@ -41,7 +48,7 @@ Rectangle {
 
         contentItem: Text {
             text: actionButton.text
-            color: actionButton.enabled ? tokens.colorTextPrimary : tokens.colorTextSecondary
+            color: actionButton.enabled ? root.inkColor : root.mutedInkColor
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             font.pixelSize: tokens.fontSm
@@ -51,9 +58,9 @@ Rectangle {
 
         background: Rectangle {
             radius: tokens.radiusMd
-            color: actionButton.hovered ? Qt.lighter(tokens.colorBorderSoft, 1.05) : tokens.colorBgPanel
+            color: actionButton.hovered ? Qt.lighter(root.panelSoftColor, 1.05) : root.panelColor
             border.width: tokens.borderThin
-            border.color: actionButton.enabled ? tokens.colorBorder : "#162634"
+            border.color: actionButton.enabled ? root.borderColor : "#162634"
         }
     }
 
@@ -64,7 +71,7 @@ Rectangle {
 
         Text {
             text: "从模板创建页面"
-            color: root.tokens.colorTextPrimary
+            color: root.inkColor
             font.pixelSize: tokens.fontSm
             font.bold: true
             font.family: root.headingFontFamily
@@ -72,7 +79,7 @@ Rectangle {
 
         Text {
             text: root.selectedTemplateLabel + "  |  " + root.selectedTemplateDescription
-            color: root.tokens.colorTextSecondary
+            color: root.mutedInkColor
             font.pixelSize: tokens.fontXs
             wrapMode: Text.WordWrap
             font.family: root.bodyFontFamily
@@ -94,14 +101,14 @@ Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: 28
                     radius: tokens.radiusSm
-                    color: root.selectedTemplateKey === key ? root.tokens.colorBorderSoft : root.tokens.colorBgPanel
+                    color: root.selectedTemplateKey === key ? root.panelSoftColor : root.panelColor
                     border.width: tokens.borderThin
-                    border.color: root.selectedTemplateKey === key ? root.tokens.colorAccent : root.tokens.colorBorder
+                    border.color: root.selectedTemplateKey === key ? root.highlightColor : root.borderColor
 
                     Text {
                         anchors.centerIn: parent
                         text: templateChip.shortLabel
-                        color: root.selectedTemplateKey === templateChip.key ? root.tokens.colorTextPrimary : root.tokens.colorTextSecondary
+                        color: root.selectedTemplateKey === templateChip.key ? root.inkColor : root.mutedInkColor
                         font.pixelSize: tokens.fontXs
                         font.bold: root.selectedTemplateKey === templateChip.key
                         font.family: root.bodyFontFamily

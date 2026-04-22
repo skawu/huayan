@@ -3,12 +3,13 @@
   "documentType": "huayan-project",
   "storageFormat": "json",
   "metadata": {
-    "sample": "v1-baseline",
-    "description": "鍗庨 V1 鍩虹嚎鏍蜂緥宸ョ▼"
+    "sample": "huayan-v1-baseline",
+    "description": "华颜 V1 正式交付样例工程",
+    "sampleRole": "v1-formal"
   },
   "project": {
     "projectId": "huayan-v1-baseline",
-    "name": "鍗庨 V1 鍩虹嚎宸ョ▼",
+    "name": "华颜 V1 正式样例工程",
     "entryPageId": "page-overview",
     "schemaVersion": "1.0.0",
     "designResolution": {
@@ -23,51 +24,38 @@
       {
         "name": "plant_status",
         "dataType": "string",
-        "value": "杩愯",
-        "description": "鍏ㄥ満鐘舵€?,
+        "value": "稳定运行",
+        "description": "全场运行状态",
         "isValid": true
       },
       {
         "name": "alarm_count",
         "dataType": "int",
-        "value": 0,
-        "description": "鍛婅鏁伴噺",
+        "value": 2,
+        "description": "当前告警数量",
         "isValid": true
       },
       {
         "name": "motor_speed",
         "dataType": "double",
         "value": 1450.0,
-        "description": "鐢垫満杞€?,
+        "description": "主驱电机转速",
         "isValid": true
       },
       {
-        "name": "valve_position",
-        "dataType": "double",
-        "value": 75.5,
-        "description": "闃€闂ㄥ紑搴?,
-        "isValid": true
-      },
-      {
-        "name": "tank_level",
-        "dataType": "double",
-        "value": 68.2,
-        "description": "缃愪綋娑蹭綅",
-        "isValid": true
-      },
-      {
-        "name": "energy_kwh",
-        "dataType": "double",
-        "value": 1247.8,
-        "description": "鑳借€楃疮璁?,
+        "name": "loop_writeback",
+        "dataType": "string",
+        "value": "待写回",
+        "description": "动作回写结果",
         "isValid": true
       }
     ],
     "pages": [
       {
         "id": "page-overview",
-        "title": "V1 鎬昏",
+        "title": "P0-01 集控总览",
         "templateType": "industrial-overview",
+        "role": "V1 关键界面：全场调度总览、KPI 汇总、状态与告警总览",
         "width": 1920,
         "height": 1080,
         "background": {
@@ -75,70 +63,103 @@
         },
         "items": [
           {
-            "id": "header-section-1",
+            "id": "overview-header-1",
             "type": "IndustrialOverviewHeaderSection",
-            "x": 0,
-            "y": 0,
-            "width": 1920,
-            "height": 80,
+            "x": 48,
+            "y": 36,
+            "width": 1824,
+            "height": 120,
             "zIndex": 0,
             "visible": true,
             "properties": {
-              "title": "鍏ㄥ満鐩戞帶鎬昏",
-              "subtitle": "V1 Baseline",
-              "plantStatus": "杩愯",
-              "libraryCategory": "Overview Headers"
-            }
+              "title": "华颜 V1 集控总览",
+              "subtitle": "调度中心 / 告警总览 / KPI 汇总",
+              "sectionTag": "OVERVIEW"
+            },
+            "bindingModels": [
+              {
+                "id": "binding-overview-header-tag",
+                "sourceType": "tag",
+                "sourceRef": "plant_status",
+                "sourcePath": "value",
+                "targetProperty": "sectionTag",
+                "transformExpression": "",
+                "enabled": true,
+                "options": {
+                  "valueType": "string"
+                }
+              }
+            ],
+            "actionModels": []
           },
           {
-            "id": "kpi-band-1",
-            "type": "IndustrialOverviewKpiBand",
-            "x": 0,
-            "y": 80,
-            "width": 1920,
-            "height": 100,
-            "zIndex": 0,
+            "id": "overview-summary-1",
+            "type": "IndustrialSummaryStrip",
+            "x": 48,
+            "y": 184,
+            "width": 1824,
+            "height": 180,
+            "zIndex": 1,
             "visible": true,
             "properties": {
-              "libraryCategory": "Overview KPIs"
-            }
+              "items": [
+                {
+                  "title": "生产状态",
+                  "tone": "#2dc6ff",
+                  "description": "总览页承担 V1 调度总入口、KPI 汇总与跨区域状态态势。"
+                },
+                {
+                  "title": "监控重点",
+                  "tone": "#33c7a5",
+                  "description": "实施与运维用户可从这里快速跳转到视频联控页与详情控制页。"
+                },
+                {
+                  "title": "告警摘要",
+                  "tone": "#f6ad55",
+                  "description": "正式样例保留结构化 bindingModels 与 actionModels，作为交付演示与回归基线。"
+                }
+              ],
+              "blockSpacing": 16
+            },
+            "bindingModels": [],
+            "actionModels": []
           },
           {
-            "id": "main-region-1",
-            "type": "IndustrialOverviewMainRegion",
-            "x": 0,
-            "y": 180,
-            "width": 1920,
-            "height": 700,
-            "zIndex": 0,
+            "id": "overview-status-card-1",
+            "type": "IndustrialStatusCard",
+            "x": 48,
+            "y": 404,
+            "width": 300,
+            "height": 132,
+            "zIndex": 2,
             "visible": true,
             "properties": {
-              "title": "涓荤洃鎺у尯",
-              "subtitle": "鍏ㄥ満璋冨害涓績",
-              "libraryCategory": "Overview Regions"
-            }
-          },
-          {
-            "id": "summary-rail-1",
-            "type": "IndustrialOverviewSummaryRail",
-            "x": 0,
-            "y": 880,
-            "width": 1920,
-            "height": 200,
-            "zIndex": 0,
-            "visible": true,
-            "properties": {
-              "title": "Operations State Rail",
-              "subtitle": "State priority / alarm queue / event posture",
-              "libraryCategory": "Overview Summary"
-            }
+              "title": "全场状态",
+              "value": "待更新"
+            },
+            "bindingModels": [
+              {
+                "id": "binding-overview-status-value",
+                "sourceType": "tag",
+                "sourceRef": "plant_status",
+                "sourcePath": "value",
+                "targetProperty": "value",
+                "transformExpression": "",
+                "enabled": true,
+                "options": {
+                  "valueType": "string"
+                }
+              }
+            ],
+            "actionModels": []
           }
         ]
       },
       {
         "id": "page-video",
-        "title": "V1 瑙嗛鐩戞帶",
+        "title": "P0-02 联合视频监控",
         "templateType": "video-p0",
+        "role": "V1 关键界面：联合视频监控、状态侧栏、事件与告警联动",
         "width": 1920,
         "height": 1080,
         "background": {
@@ -148,52 +169,76 @@
           {
             "id": "video-header-1",
             "type": "IndustrialVideoP0HeaderSection",
-            "x": 0,
-            "y": 0,
-            "width": 1920,
-            "height": 80,
+            "x": 48,
+            "y": 36,
+            "width": 1824,
+            "height": 120,
             "zIndex": 0,
             "visible": true,
             "properties": {
-              "title": "瑙嗛鐩戞帶澧?,
-              "subtitle": "V1 Baseline",
-              "libraryCategory": "Video Headers"
-            }
+              "title": "联合视频监控",
+              "subtitle": "主视频墙 / 运行侧栏 / 事件联控"
+            },
+            "bindingModels": [],
+            "actionModels": []
           },
           {
-            "id": "video-wall-1",
-            "type": "IndustrialVideoP0WallSection",
-            "x": 0,
-            "y": 80,
-            "width": 1920,
-            "height": 700,
-            "zIndex": 0,
-            "visible": true,
-            "properties": {
-              "libraryCategory": "Video Walls"
-            }
-          },
-          {
-            "id": "operations-rail-1",
+            "id": "video-operations-rail-1",
             "type": "IndustrialVideoP0OperationsRail",
-            "x": 0,
-            "y": 780,
-            "width": 1920,
-            "height": 300,
-            "zIndex": 0,
+            "x": 1248,
+            "y": 184,
+            "width": 624,
+            "height": 760,
+            "zIndex": 1,
             "visible": true,
             "properties": {
-              "title": "Operations Rail",
-              "subtitle": "Joint band / video analytics",
-              "libraryCategory": "Video Operations"
-            }
+              "monitorItems": [
+                {
+                  "title": "主线监控",
+                  "status": "在线",
+                  "note": "摄像头 01 / 02 / 03"
+                },
+                {
+                  "title": "堆取料区",
+                  "status": "关注",
+                  "note": "夜班巡检待确认"
+                }
+              ],
+              "eventItems": [
+                {
+                  "line": "09:16  视频切换到堆场 02",
+                  "tone": "#2dc6ff"
+                },
+                {
+                  "line": "09:20  联合监控确认告警窗口",
+                  "tone": "#f6ad55"
+                }
+              ],
+              "alarmRows": [
+                {
+                  "time": "09:11",
+                  "tag": "CAM-03",
+                  "message": "摄像头抖动恢复",
+                  "state": "normal"
+                },
+                {
+                  "time": "09:18",
+                  "tag": "YARD-02",
+                  "message": "夜班巡检待确认",
+                  "state": "alarm"
+                }
+              ]
+            },
+            "bindingModels": [],
+            "actionModels": []
           }
         ]
       },
       {
         "id": "page-detail",
-        "title": "V1 璇︽儏鎺у埗",
+        "title": "P0-03 设备详情控制",
         "templateType": "industrial-detail",
+        "role": "V1 关键界面：设备详情、状态回写、运行参数与控制动作验证",
         "width": 1920,
         "height": 1080,
         "background": {
@@ -201,50 +246,75 @@
         },
         "items": [
           {
-            "id": "page-header-1",
-            "type": "IndustrialPageHeader",
-            "x": 0,
-            "y": 0,
-            "width": 1920,
-            "height": 80,
+            "id": "detail-status-card-1",
+            "type": "IndustrialStatusCard",
+            "x": 84,
+            "y": 96,
+            "width": 320,
+            "height": 140,
             "zIndex": 0,
             "visible": true,
             "properties": {
-              "title": "V1 璇︽儏鎺у埗",
-              "subtitle": "璁惧鐩戞帶涓庢帶鍒?,
-              "libraryCategory": "Detail Headers"
-            }
+              "title": "主驱转速",
+              "value": "0"
+            },
+            "bindingModels": [
+              {
+                "id": "binding-detail-speed",
+                "sourceType": "tag",
+                "sourceRef": "motor_speed",
+                "sourcePath": "value",
+                "targetProperty": "value",
+                "transformExpression": "",
+                "enabled": true,
+                "options": {
+                  "valueType": "number"
+                }
+              }
+            ],
+            "actionModels": [
+              {
+                "id": "action-detail-writeback",
+                "type": "writeTag",
+                "title": "回写运行结果",
+                "trigger": "valueChanged",
+                "enabled": true,
+                "parameters": {
+                  "tag": "loop_writeback",
+                  "useSignalValue": true
+                }
+              }
+            ]
           },
           {
-            "id": "metric-cards-1",
+            "id": "detail-metric-1",
             "type": "IndustrialMetricCard",
-            "x": 96,
-            "y": 100,
-            "width": 260,
-            "height": 120,
-            "zIndex": 0,
+            "x": 432,
+            "y": 96,
+            "width": 280,
+            "height": 140,
+            "zIndex": 1,
             "visible": true,
             "properties": {
-              "title": "鐢垫満杞€?,
-              "value": "1450.0",
-              "unit": "RPM",
-              "statusText": "姝ｅ父",
-              "libraryCategory": "Detail Metrics"
-            }
-          },
-          {
-            "id": "event-list-1",
-            "type": "IndustrialEventList",
-            "x": 96,
-            "y": 240,
-            "width": 820,
-            "height": 400,
-            "zIndex": 0,
-            "visible": true,
-            "properties": {
-              "title": "浜嬩欢鍒楄〃",
-              "libraryCategory": "Detail Events"
-            }
+              "title": "当前告警",
+              "value": "2",
+              "unit": "条"
+            },
+            "bindingModels": [
+              {
+                "id": "binding-detail-alarm-count",
+                "sourceType": "tag",
+                "sourceRef": "alarm_count",
+                "sourcePath": "value",
+                "targetProperty": "value",
+                "transformExpression": "",
+                "enabled": true,
+                "options": {
+                  "valueType": "number"
+                }
+              }
+            ],
+            "actionModels": []
           }
         ]
       }

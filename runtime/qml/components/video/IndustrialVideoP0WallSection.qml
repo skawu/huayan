@@ -1,8 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-
-import "../../../components" as IndustrialComponents
+import "../legacy" as LegacyComponents
 
 Item {
     id: root
@@ -16,7 +15,7 @@ Item {
 
     anchors.fill: parent
 
-    IndustrialComponents.IndustrialPanelSurface {
+    LegacyComponents.IndustrialPanelSurface {
         anchors.fill: parent
         title: "Joint Video Wall"
         subtitle: "line watch / crusher watch / split watch / dispatch coordination"
@@ -75,7 +74,7 @@ Item {
             width: parent.width
             height: 548
 
-            IndustrialComponents.IndustrialVideoTile {
+            LegacyComponents.IndustrialVideoTile {
                 x: 0
                 y: 0
                 width: 820
@@ -90,7 +89,7 @@ Item {
                 mutedTextColor: root.theme.themeMuted
             }
 
-            IndustrialComponents.IndustrialVideoTile {
+            LegacyComponents.IndustrialVideoTile {
                 x: 0
                 y: 280
                 width: 820
@@ -105,7 +104,7 @@ Item {
                 mutedTextColor: root.theme.themeMuted
             }
 
-            IndustrialComponents.IndustrialVideoTile {
+            LegacyComponents.IndustrialVideoTile {
                 x: 842
                 y: 0
                 width: 540
@@ -120,7 +119,7 @@ Item {
                 mutedTextColor: root.theme.themeMuted
             }
 
-            IndustrialComponents.IndustrialVideoTile {
+            LegacyComponents.IndustrialVideoTile {
                 x: 842
                 y: 248
                 width: 260
@@ -135,7 +134,7 @@ Item {
                 mutedTextColor: root.theme.themeMuted
             }
 
-            IndustrialComponents.IndustrialVideoTile {
+            LegacyComponents.IndustrialVideoTile {
                 x: 1122
                 y: 248
                 width: 260
@@ -169,7 +168,7 @@ Item {
                         width: 54
                         height: 54
                         anchors.verticalCenter: parent.verticalCenter
-                        source: "../assets/icons/monitoring/camera-cctv-realistic.svg"
+                        source: "qrc:/runtime/assets/icons/monitoring/camera-cctv-realistic.svg"
                         fillMode: Image.PreserveAspectFit
                     }
 

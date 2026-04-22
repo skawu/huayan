@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "../components" as IndustrialComponents
+import "../qml/components/legacy" as LegacyComponents
 
 Item {
     id: root
@@ -147,7 +148,7 @@ Item {
         }
     }
 
-    IndustrialComponents.IndustrialSummaryStrip {
+    LegacyComponents.IndustrialSummaryStrip {
         x: 36
         y: 838
         width: 2126
