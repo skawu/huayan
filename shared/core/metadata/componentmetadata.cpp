@@ -116,7 +116,7 @@ void ComponentMetadataRegistry::registerBuiltins()
         QStringLiteral("工业输送段"),
         QStringLiteral("Main Conveyor"),
         QStringLiteral("P0 Process"),
-        QStringLiteral("runtime/components/IndustrialConveyorSegment.qml"),
+        QStringLiteral("runtime/qml/components/process/IndustrialConveyorSegment.qml"),
         QVariantMap{
             {QStringLiteral("label"), QStringLiteral("CV-01")},
             {QStringLiteral("active"), true}
@@ -140,7 +140,7 @@ void ComponentMetadataRegistry::registerBuiltins()
         QStringLiteral("工业设备块"),
         QStringLiteral("Crusher Unit"),
         QStringLiteral("P0 Process"),
-        QStringLiteral("runtime/components/IndustrialEquipmentBlock.qml"),
+        QStringLiteral("runtime/qml/components/process/IndustrialEquipmentBlock.qml"),
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("CR-01")},
             {QStringLiteral("statusText"), QStringLiteral("Running")}
@@ -163,7 +163,7 @@ void ComponentMetadataRegistry::registerBuiltins()
         QStringLiteral("工业筒仓单元"),
         QStringLiteral("Storage Bin"),
         QStringLiteral("P0 Process"),
-        QStringLiteral("runtime/components/IndustrialSiloUnit.qml"),
+        QStringLiteral("runtime/qml/components/process/IndustrialSiloUnit.qml"),
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("Silo A")},
             {QStringLiteral("levelText"), QStringLiteral("68%")}
@@ -277,7 +277,7 @@ void ComponentMetadataRegistry::registerBuiltins()
         QStringLiteral("工业流程连接段"),
         QStringLiteral("Transfer Chute"),
         QStringLiteral("P0 Process"),
-        QStringLiteral("runtime/components/IndustrialFlowConnector.qml"),
+        QStringLiteral("runtime/qml/components/process/IndustrialFlowConnector.qml"),
         QVariantMap{
             {QStringLiteral("label"), QStringLiteral("CH-01")},
             {QStringLiteral("active"), true}
