@@ -1,20 +1,28 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
+import "../components" as DesignerComponents
 
 Rectangle {
     id: root
 
     readonly property alias canvasViewportItem: canvasViewport
     readonly property alias canvasDropZoneItem: canvasDropZone
+    readonly property alias canvasItemsLayerItem: canvasItemsLayer
 
     property string currentPageTitle: ""
     property string currentPageTemplateLabel: ""
+    property int currentPageIndex: 0
     property var selectedItem: null
+    property string selectedItemNodeLabel: selectedItem && selectedItem.nodeLabel ? selectedItem.nodeLabel : ""
     property string currentTool: "select"
     property bool selectedLibraryActive: false
     property bool bottomPanelVisible: true
+    property string activeBottomPanel: "output"
+    property string bottomPanelTitle: "Output"
+    property string bottomPanelText: ""
     property int canvasZoom: 100
     property real canvasPanX: 0
     property real canvasPanY: 0
@@ -25,16 +33,28 @@ Rectangle {
     property color canvasGrid: "#193750"
     property color canvasFrame: "#234560"
     property color panel: "#101a26"
+    property color panelColor: panel
     property color panelAlt: "#162332"
+    property color panelAltColor: panelAlt
+    property color panelSoftColor: panelAlt
     property color border: "#23425f"
+    property color borderColor: border
     property color ink: "#e6f0fb"
+    property color inkColor: ink
     property color mutedInk: "#8da5bf"
+    property color mutedInkColor: mutedInk
     property color accent: "#20c997"
+    property color accentColor: accent
+    property color highlightColor: accent
     property string headingFont: "Bahnschrift"
+    property string headingFontFamily: headingFont
     property string bodyFont: "Segoe UI"
+    property string bodyFontFamily: bodyFont
     property string monoFont: "Cascadia Mono"
+    property string monoFontFamily: monoFont
     property var pageModel: []
     property var layerModel: []
+    property int layerCount: Array.isArray(layerModel) ? layerModel.length : ((layerModel && layerModel.count !== undefined) ? layerModel.count : 0)
     property var canvasItemsLayer: null
     property string selectedObjectSummary: ""
 

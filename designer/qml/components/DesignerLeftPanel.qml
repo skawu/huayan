@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "../components" as DesignerComponents
 
 Rectangle {
     id: leftPanel
@@ -502,36 +503,36 @@ Rectangle {
     }
 
     // External properties and signals
-    property alias templateModel: templateModel
-    property alias pageModel: pageModel
-    property alias layerModel: layerModel
-    property alias libraryModel: libraryModel
-    property alias assetModel: assetModel
-    property alias selectedTemplateKey: selectedTemplateKey
-    property alias selectedTemplateLabel: selectedTemplateLabel
-    property alias selectedTemplateDescription: selectedTemplateDescription
-    property alias selectedTemplateShortLabel: selectedTemplateShortLabel
-    property alias currentPageIndex: currentPageIndex
-    property alias currentPageTitle: currentPageTitle
+    property var templateModel
+    property var pageModel
+    property var layerModel
+    property var libraryModel
+    property var assetModel
+    property string selectedTemplateKey: ""
+    property string selectedTemplateLabel: ""
+    property string selectedTemplateDescription: ""
+    property string selectedTemplateShortLabel: ""
+    property int currentPageIndex: -1
+    property string currentPageTitle: ""
     property string currentPageTemplateKey: ""
-    property alias currentPageTemplateLabel: currentPageTemplateLabel
-    property alias selectedLibraryKind: selectedLibraryKind
-    property alias selectedLibraryLabel: selectedLibraryLabel
-    property alias selectedLibraryCategory: selectedLibraryCategory
-    property alias selectedLibraryDetail: selectedLibraryDetail
-    property alias selectedLibrarySourceType: selectedLibrarySourceType
-    property alias selectedLibraryAssetFile: selectedLibraryAssetFile
-    property alias selectedLibraryFill: selectedLibraryFill
-    property alias selectedAssetIndex: selectedAssetIndex
-    property alias selectedItem: selectedItem
-    property alias projectTags: projectTags
-    property alias canvasItemsLayer: canvasItemsLayer
-    property alias p0PresetConfigs: p0PresetConfigs
-    property alias p0OverviewPresetConfigs: p0OverviewPresetConfigs
-    property alias p0VideoPresetConfigs: p0VideoPresetConfigs
-    property alias panelAltColor: panelAltColor
-    property alias panelSoftColor: panelSoftColor
-    property alias highlightColor: highlightColor
+    property string currentPageTemplateLabel: ""
+    property string selectedLibraryKind: ""
+    property string selectedLibraryLabel: ""
+    property string selectedLibraryCategory: ""
+    property string selectedLibraryDetail: ""
+    property string selectedLibrarySourceType: ""
+    property string selectedLibraryAssetFile: ""
+    property color selectedLibraryFill: "transparent"
+    property int selectedAssetIndex: -1
+    property var selectedItem
+    property var projectTags: []
+    property var canvasItemsLayer
+    property var p0PresetConfigs
+    property var p0OverviewPresetConfigs
+    property var p0VideoPresetConfigs
+    property color panelAltColor: "#0d1621"
+    property color panelSoftColor: "#152534"
+    property color highlightColor: "#2f9cff"
 
     signal newProjectRequested()
     signal openProjectRequested()

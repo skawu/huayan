@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "../base"
 import "../../theme" as Theme
 
 HyPanelContainer {

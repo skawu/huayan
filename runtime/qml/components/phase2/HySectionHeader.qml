@@ -1,6 +1,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Layouts
+import "../base"
 import "../../theme" as Theme
 
 HyPanelContainer {
@@ -20,15 +22,14 @@ HyPanelContainer {
 
     implicitHeight: 52
 
-    Row {
+    RowLayout {
         anchors.fill: parent
         anchors.leftMargin: root.tokens.spaceLg
         anchors.rightMargin: root.tokens.spaceLg
-        anchors.verticalCenter: parent.verticalCenter
         spacing: root.tokens.spaceMd
 
         Column {
-            anchors.verticalCenter: parent.verticalCenter
+            Layout.alignment: Qt.AlignVCenter
             spacing: 2
 
             Text {
@@ -52,7 +53,7 @@ HyPanelContainer {
 
         Text {
             visible: root.actionLabel.length > 0
-            anchors.verticalCenter: parent.verticalCenter
+            Layout.alignment: Qt.AlignVCenter
             text: root.actionLabel
             color: root.actionColor
             font.pixelSize: root.tokens.fontSm

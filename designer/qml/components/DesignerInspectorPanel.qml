@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 
 Rectangle {
@@ -38,8 +39,8 @@ Rectangle {
     property string bodyFontFamily: "Segoe UI"
 
     signal hideRequested()
-    signal currentProjectNameChanged(string name)
-    signal themeIndexChanged(int index)
+    signal projectNameChangedByUser(string name)
+    signal themeSelectionChangedByUser(int index)
     signal addProjectTag()
     signal removeSelectedProjectTag()
     signal updateSelectedProjectTag(string fieldName, string fieldValue)

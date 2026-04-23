@@ -138,9 +138,7 @@ RowLayout {
         headingFontFamily: root.designerContext.headingFont
         bodyFontFamily: root.designerContext.bodyFont
         monoFontFamily: root.designerContext.monoFont
-        onSwitchPageRequested: function(index) { root.designerContext.switchPage(index) }
-        onAddPageRequested: root.designerContext.addPage()
-        onRemoveCurrentPageRequested: root.designerContext.removeCurrentPage()
+        onSwitchPage: function(index) { root.designerContext.switchPage(index) }
         onInsertRequested: root.designerContext.insertSelectedLibraryItem()
         onToggleToolRequested: root.designerContext.currentTool = root.designerContext.currentTool === "select" ? "pan" : "select"
         onFitCanvasRequested: root.designerContext.fitCanvasToViewport()
@@ -152,15 +150,6 @@ RowLayout {
         onSendToBackRequested: root.designerContext.moveSelectedInZ(-1)
         onDuplicateRequested: root.designerContext.duplicateSelected()
         onDeleteRequested: root.designerContext.removeSelected()
-        onClearSelectionRequested: root.designerContext.clearSelection()
-        onPanDeltaRequested: function(deltaX, deltaY) {
-            root.designerContext.canvasPanX += deltaX
-            root.designerContext.canvasPanY += deltaY
-        }
-        onWheelZoomRequested: function(delta) {
-            root.designerContext.canvasZoom = Math.max(25, Math.min(300, root.designerContext.canvasZoom + delta))
-        }
-        onHideBottomPanelRequested: root.designerContext.bottomPanelVisible = false
     }
 
     DesignerInspectorPanel {
@@ -196,11 +185,11 @@ RowLayout {
         headingFontFamily: root.designerContext.headingFont
         bodyFontFamily: root.designerContext.bodyFont
         onHideRequested: root.designerContext.rightPanelVisible = false
-        onCurrentProjectNameChanged: function(name) {
+        onProjectNameChangedByUser: function(name) {
             root.designerContext.currentProjectName = name
             root.designerContext.projectDirty = true
         }
-        onThemeIndexChanged: function(index) { root.designerContext.themeIndex = index }
+        onThemeSelectionChangedByUser: function(index) { root.designerContext.themeIndex = index }
         onAddProjectTag: root.designerContext.addProjectTag()
         onRemoveSelectedProjectTag: root.designerContext.removeSelectedProjectTag()
         onUpdateSelectedProjectTag: function(fieldName, fieldValue) { root.designerContext.updateSelectedProjectTag(fieldName, fieldValue) }

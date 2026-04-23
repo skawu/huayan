@@ -1,42 +1,30 @@
 # 华颜 V1 发布资产清单
 
-## 1. 发布资产范围
+## 当前版本
 
-华颜 V1 的发布资产包括：
+- 版本号：`V1.0.0.0`
+- 截图目录：`docs/release/screenshots/v1.0.0.0/`
+- 正式样例工程：`examples/projects/v1/huayan-v1-baseline.huayan.json`
 
-- install 后正式 exe
-- ZIP 包
-- 正式样例工程
-- 当前版本真实截图
+## 必备资产
 
-## 2. V1.0.0.0 当前截图目录
+- install 后的 `SCADADesigner.exe`
+- install 后的 `SCADARuntime.exe`
+- ZIP 发布包
+- 正式 V1 样例工程
+- 当前版本真实可视界面截图
 
-正式截图目录：
-
-- `docs/release/screenshots/v1.0.0.0/`
-
-当前版本要求至少包含：
+## 当前版本截图清单
 
 1. `01-designer-main.png`
 2. `02-runtime-main.png`
 3. `03-runtime-v1-overview.png`
 4. `04-runtime-v1-video.png`
 5. `05-runtime-v1-detail.png`
+6. `06-runtime-v1-sample-loaded.png`
 
-其中至少一张必须来自正式 V1 样例工程 `examples/projects/v1/huayan-v1-baseline.huayan.json` 的真实加载结果。
+## 截图要求
 
-## 3. 截图质量要求
-
-- 来源：当前版本正式 exe 可视界面
-- 形式：PNG
-- 内容：不得使用历史图、占位图、offscreen 图
-- 分辨率：以当前本机真实窗口为准，要求清晰可读
-
-## 4. 交付校验
-
-发布前必须同时确认：
-
-- Designer 正式 exe 可视界面可见
-- Runtime 正式 exe 可视界面可见
-- Runtime 可加载正式 V1 样例
-- 截图目录已更新为当前版本真实截图
+- 必须来自当前版本正式 exe 的真实可视界面
+- 不接受历史图、占位图、offscreen 图
+- Runtime 截图必须覆盖正式 V1 样例加载结果
