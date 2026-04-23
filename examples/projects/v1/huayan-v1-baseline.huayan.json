@@ -22,36 +22,174 @@
       "designerThemeIndex": 0
     },
     "tags": [
-      { "name": "plant_status", "dataType": "string", "value": "稳定运行", "description": "全场运行状态", "isValid": true },
-      { "name": "alarm_count", "dataType": "int", "value": 2, "description": "当前告警数量", "isValid": true },
-      { "name": "motor_speed", "dataType": "double", "value": 1450.0, "description": "主驱电机转速", "isValid": true },
-      { "name": "tank_level", "dataType": "double", "value": 68.2, "description": "原料仓料位", "isValid": true },
-      { "name": "dispatch_mode", "dataType": "string", "value": "联调巡检", "description": "当前调度模式", "isValid": true },
-      { "name": "camera_focus", "dataType": "string", "value": "破碎站联动复核", "description": "视频关注焦点", "isValid": true },
-      { "name": "energy_kwh", "dataType": "double", "value": 1247.8, "description": "本班次累计能耗", "isValid": true },
-      { "name": "response_owner", "dataType": "string", "value": "中控一班", "description": "当前响应班组", "isValid": true },
-      { "name": "loop_writeback", "dataType": "string", "value": "待写回", "description": "动作写回目标", "isValid": true },
-      { "name": "silo_route", "dataType": "string", "value": "Route-A", "description": "当前有效储运路线", "isValid": true },
-      { "name": "dispatch_window", "dataType": "string", "value": "夜班装车窗口", "description": "当前发运窗口", "isValid": true },
-      { "name": "camera_latency", "dataType": "double", "value": 0.8, "description": "联合监控链路时延", "isValid": true },
-      { "name": "energy_shift_target", "dataType": "double", "value": 1320.0, "description": "班次能耗目标", "isValid": true },
-      { "name": "operator_shift_note", "dataType": "string", "value": "夜班维持双路并行监视", "description": "值班说明", "isValid": true },
-      { "name": "production_rate", "dataType": "double", "value": 85.6, "description": "生产速率", "isValid": true },
-      { "name": "efficiency", "dataType": "double", "value": 92.3, "description": "设备效率", "isValid": true },
-      { "name": "uptime_hours", "dataType": "double", "value": 124.5, "description": "运行时间", "isValid": true },
-      { "name": "temperature", "dataType": "double", "value": 38.2, "description": "设备温度", "isValid": true },
-      { "name": "pressure", "dataType": "double", "value": 1.2, "description": "系统压力", "isValid": true },
-      { "name": "vibration", "dataType": "double", "value": 0.5, "description": "振动值", "isValid": true }
+      {
+        "name": "plant_status",
+        "dataType": "string",
+        "value": "稳定运行",
+        "description": "全场运行状态",
+        "isValid": true
+      },
+      {
+        "name": "dispatch_mode",
+        "dataType": "string",
+        "value": "联调巡检",
+        "description": "当前调度模式",
+        "isValid": true
+      },
+      {
+        "name": "response_owner",
+        "dataType": "string",
+        "value": "中控一班",
+        "description": "当前响应班组",
+        "isValid": true
+      },
+      {
+        "name": "alarm_count",
+        "dataType": "int",
+        "value": 2,
+        "description": "待处理告警数量",
+        "isValid": true
+      },
+      {
+        "name": "throughput_tph",
+        "dataType": "double",
+        "value": 85.6,
+        "description": "当前小时产量",
+        "isValid": true
+      },
+      {
+        "name": "energy_kwh",
+        "dataType": "double",
+        "value": 1247.8,
+        "description": "本班次累计能耗",
+        "isValid": true
+      },
+      {
+        "name": "camera_focus",
+        "dataType": "string",
+        "value": "破碎站联动复核",
+        "description": "当前视频关注焦点",
+        "isValid": true
+      },
+      {
+        "name": "camera_latency",
+        "dataType": "double",
+        "value": 0.8,
+        "description": "联合监控链路时延",
+        "isValid": true
+      },
+      {
+        "name": "loop_writeback",
+        "dataType": "string",
+        "value": "待写回",
+        "description": "动作写回目标",
+        "isValid": true
+      },
+      {
+        "name": "overview_summary_items",
+        "dataType": "array",
+        "value": [
+          {
+            "title": "告警",
+            "description": "2 条待复核，优先处理破碎站粉尘告警",
+            "tone": "#ffb347"
+          },
+          {
+            "title": "调度",
+            "description": "联调巡检窗口已切到夜班计划",
+            "tone": "#4eb2ff"
+          },
+          {
+            "title": "班组",
+            "description": "中控一班负责当前总览监控与回写确认",
+            "tone": "#20c997"
+          }
+        ],
+        "description": "总览底部运营摘要",
+        "isValid": true
+      },
+      {
+        "name": "video_monitor_items",
+        "dataType": "array",
+        "value": [
+          {
+            "title": "主输送线",
+            "value": "6 路在线",
+            "note": "视频联动稳定",
+            "tone": "#20c997"
+          },
+          {
+            "title": "关注焦点",
+            "value": "破碎站复核",
+            "note": "等待班组确认",
+            "tone": "#ffb347"
+          },
+          {
+            "title": "调度模式",
+            "value": "联调巡检",
+            "note": "夜班窗口已切换",
+            "tone": "#4eb2ff"
+          }
+        ],
+        "description": "视频页侧栏监控项",
+        "isValid": true
+      },
+      {
+        "name": "video_event_items",
+        "dataType": "array",
+        "value": [
+          {
+            "line": "18:24  破碎站粉尘阈值触发，等待视频复核",
+            "tone": "#ffb347"
+          },
+          {
+            "line": "18:26  5 号相机链路恢复",
+            "tone": "#4eb2ff"
+          },
+          {
+            "line": "18:31  装车窗口进入夜班模式",
+            "tone": "#20c997"
+          }
+        ],
+        "description": "视频页事件队列",
+        "isValid": true
+      },
+      {
+        "name": "video_alarm_rows",
+        "dataType": "array",
+        "value": [
+          {
+            "time": "18:24",
+            "tag": "CR-02",
+            "message": "粉尘阈值超限，等待视频复核",
+            "state": "alarm"
+          },
+          {
+            "time": "18:27",
+            "tag": "CAM-05",
+            "message": "链路恢复，等待班组确认",
+            "state": "normal"
+          },
+          {
+            "time": "18:31",
+            "tag": "GATE-01",
+            "message": "装车窗口进入夜班模式",
+            "state": "normal"
+          }
+        ],
+        "description": "视频页告警表",
+        "isValid": true
+      }
     ],
     "pages": [
       {
         "id": "page-overview",
         "title": "P0-01 集控总览",
-        "templateType": "industrial-overview",
-        "role": "V1 首屏总览，承接全场状态、KPI 摘要、调度姿态和告警焦点，是正式样例主入口。",
         "width": 1920,
         "height": 1080,
-        "background": { "color": "#08111b" },
+        "background": {
+          "color": "#08111b"
+        },
         "items": [
           {
             "id": "overview-header-1",
@@ -59,72 +197,130 @@
             "x": 0,
             "y": 0,
             "width": 1920,
-            "height": 80,
-            "zIndex": 0,
-            "visible": true,
+            "height": 96,
             "properties": {
               "title": "华颜 V1 集控总览",
-              "subtitle": "中控总览 / 调度摘要 / 告警联动",
-              "plantStatus": "稳定运行",
+              "subtitle": "调度摘要 / 全场状态 / 运营焦点",
               "sectionTag": "V1 OVERVIEW"
             },
             "bindingModels": [
-              { "widgetId": "overview-header-1", "property": "plantStatus", "tag": "plant_status", "valueType": "string" },
-              { "widgetId": "overview-header-1", "property": "subtitle", "tag": "dispatch_mode", "valueType": "string" }
+              {
+                "id": "bind-overview-header-title",
+                "sourceType": "tag",
+                "sourceRef": "plant_status",
+                "sourcePath": "value",
+                "targetProperty": "title",
+                "enabled": true,
+                "options": {
+                  "fallback": "华颜 V1 集控总览",
+                  "valueType": "string"
+                }
+              },
+              {
+                "id": "bind-overview-header-subtitle",
+                "sourceType": "tag",
+                "sourceRef": "dispatch_mode",
+                "sourcePath": "value",
+                "targetProperty": "subtitle",
+                "enabled": true,
+                "options": {
+                  "fallback": "调度摘要 / 全场状态 / 运营焦点",
+                  "valueType": "string"
+                }
+              }
             ],
             "actionModels": []
           },
           {
-            "id": "overview-summary-1",
+            "id": "overview-metric-throughput",
+            "type": "IndustrialMetricCard",
+            "x": 96,
+            "y": 144,
+            "width": 280,
+            "height": 136,
+            "properties": {
+              "title": "当前产量",
+              "value": "85.6",
+              "unit": "t/h"
+            },
+            "bindingModels": [
+              {
+                "id": "bind-overview-throughput",
+                "sourceType": "tag",
+                "sourceRef": "throughput_tph",
+                "sourcePath": "value",
+                "targetProperty": "value",
+                "enabled": true,
+                "options": {
+                  "fallback": 85.6,
+                  "valueType": "number"
+                }
+              }
+            ],
+            "actionModels": []
+          },
+          {
+            "id": "overview-status-main",
+            "type": "IndustrialStatusCard",
+            "x": 404,
+            "y": 144,
+            "width": 280,
+            "height": 136,
+            "properties": {
+              "title": "主状态",
+              "value": "稳定运行"
+            },
+            "bindingModels": [
+              {
+                "id": "bind-overview-main-status",
+                "sourceType": "tag",
+                "sourceRef": "plant_status",
+                "sourcePath": "value",
+                "targetProperty": "value",
+                "enabled": true,
+                "options": {
+                  "fallback": "稳定运行",
+                  "valueType": "string"
+                }
+              }
+            ],
+            "actionModels": []
+          },
+          {
+            "id": "overview-summary-strip",
             "type": "IndustrialSummaryStrip",
             "x": 96,
             "y": 904,
-            "width": 760,
-            "height": 92,
-            "zIndex": 1,
-            "visible": true,
+            "width": 980,
+            "height": 112,
             "properties": {
-              "title": "总览值守摘要",
-              "items": [
-                { "label": "告警", "value": "2 条待复核" },
-                { "label": "调度", "value": "联调巡检" },
-                { "label": "班组", "value": "中控一班" },
-                { "label": "窗口", "value": "夜班装车窗口" },
-                { "label": "生产", "value": "85.6 t/h" },
-                { "label": "效率", "value": "92.3%" }
-              ]
+              "items": []
             },
             "bindingModels": [
-              { "widgetId": "overview-summary-1", "property": "summaryValue", "tag": "alarm_count", "valueType": "int" },
-              { "widgetId": "overview-summary-1", "property": "items", "tag": "operator_shift_note", "valueType": "string" },
-              { "widgetId": "overview-summary-1", "property": "productionRate", "tag": "production_rate", "valueType": "double" },
-              { "widgetId": "overview-summary-1", "property": "efficiency", "tag": "efficiency", "valueType": "double" }
+              {
+                "id": "bind-overview-summary-items",
+                "sourceType": "tag",
+                "sourceRef": "overview_summary_items",
+                "sourcePath": "value",
+                "targetProperty": "items",
+                "enabled": true,
+                "options": {
+                  "fallback": [],
+                  "valueType": "array"
+                }
+              }
             ],
             "actionModels": [
-              { "widgetId": "overview-summary-1", "trigger": "summaryClicked", "type": "switchPage", "pageId": "page-video" },
-              { "widgetId": "overview-summary-1", "trigger": "detailClicked", "type": "switchPage", "pageId": "page-detail" }
-            ]
-          },
-          {
-            "id": "overview-status-card-1",
-            "type": "IndustrialStatusCard",
-            "x": 1460,
-            "y": 172,
-            "width": 320,
-            "height": 328,
-            "zIndex": 1,
-            "visible": true,
-            "properties": {
-              "title": "联动值守状态",
-              "value": "稳定运行",
-              "statusText": "中控一班值守"
-            },
-            "bindingModels": [
-              { "widgetId": "overview-status-card-1", "property": "value", "tag": "plant_status", "valueType": "string" },
-              { "widgetId": "overview-status-card-1", "property": "statusText", "tag": "response_owner", "valueType": "string" }
-            ],
-            "actionModels": [
-              { "widgetId": "overview-status-card-1", "trigger": "valueClicked", "type": "switchPage", "pageId": "page-detail" }
+              {
+                "id": "action-overview-open-video",
+                "type": "switchPage",
+                "title": "切换到联合监控页",
+                "trigger": "openSummary",
+                "enabled": true,
+                "parameters": {
+                  "pageId": "page-video"
+                }
+              }
             ]
           }
         ]
@@ -132,11 +328,11 @@
       {
         "id": "page-video",
         "title": "P0-02 联合视频监控",
-        "templateType": "video-p0",
-        "role": "V1 联合视频页，承接视频墙、事件核验、联合值守和调度处置，是正式样例联动核验入口。",
         "width": 1920,
         "height": 1080,
-        "background": { "color": "#08111b" },
+        "background": {
+          "color": "#08111b"
+        },
         "items": [
           {
             "id": "video-header-1",
@@ -145,14 +341,64 @@
             "y": 24,
             "width": 1852,
             "height": 88,
-            "zIndex": 0,
-            "visible": true,
             "properties": {
               "title": "P0 联合视频监控",
-              "subtitle": "视频墙 / 告警核验 / 调度处置"
+              "subtitle": "视频主墙 / 告警核验 / 联合值守"
             },
             "bindingModels": [
-              { "widgetId": "video-header-1", "property": "subtitle", "tag": "camera_focus", "valueType": "string" }
+              {
+                "id": "bind-video-header-title",
+                "sourceType": "tag",
+                "sourceRef": "camera_focus",
+                "sourcePath": "value",
+                "targetProperty": "title",
+                "enabled": true,
+                "options": {
+                  "fallback": "P0 联合视频监控",
+                  "valueType": "string"
+                }
+              }
+            ],
+            "actionModels": []
+          },
+          {
+            "id": "video-wall-tile-1",
+            "type": "IndustrialVideoTile",
+            "x": 64,
+            "y": 144,
+            "width": 428,
+            "height": 272,
+            "properties": {
+              "title": "主输送线 01",
+              "statusText": "在线",
+              "footerText": "视频联动稳定",
+              "state": "online"
+            },
+            "bindingModels": [
+              {
+                "id": "bind-video-tile-status",
+                "sourceType": "tag",
+                "sourceRef": "plant_status",
+                "sourcePath": "value",
+                "targetProperty": "statusText",
+                "enabled": true,
+                "options": {
+                  "fallback": "在线",
+                  "valueType": "string"
+                }
+              },
+              {
+                "id": "bind-video-tile-footer",
+                "sourceType": "tag",
+                "sourceRef": "camera_focus",
+                "sourcePath": "value",
+                "targetProperty": "footerText",
+                "enabled": true,
+                "options": {
+                  "fallback": "视频联动稳定",
+                  "valueType": "string"
+                }
+              }
             ],
             "actionModels": []
           },
@@ -161,103 +407,130 @@
             "type": "IndustrialVideoP0OperationsRail",
             "x": 1544,
             "y": 136,
-            "width": 618,
+            "width": 312,
             "height": 694,
-            "zIndex": 1,
-            "visible": true,
             "properties": {
-              "monitorItems": [
-                { "title": "主输送线", "value": "6 路在线", "note": "视频墙联动稳定", "tone": "#20c997" },
-                { "title": "告警关注", "value": "破碎站联动复核", "note": "待复核 2 条", "tone": "#ffb347" },
-                { "title": "调度模式", "value": "联调巡检", "note": "中控一班值守", "tone": "#4eb2ff" }
-              ],
-              "eventItems": [
-                { "line": "18:24  破碎站粉尘阈值触发", "tone": "#ffb347" },
-                { "line": "18:26  5 号相机链路恢复", "tone": "#4eb2ff" },
-                { "line": "18:29  调度闸口恢复放行", "tone": "#20c997" },
-                { "line": "18:34  视频链路延迟回到阈值内", "tone": "#20c997" }
-              ],
-              "alarmRows": [
-                { "time": "18:24", "tag": "CR-02", "message": "粉尘阈值超限，待视频复核", "state": "alarm" },
-                { "time": "18:27", "tag": "CAM-05", "message": "链路恢复，等待确认", "state": "normal" },
-                { "time": "18:31", "tag": "GATE-01", "message": "装车窗口进入夜班模式", "state": "normal" }
-              ]
+              "monitorItems": [],
+              "eventItems": [],
+              "alarmRows": []
             },
             "bindingModels": [
-              { "widgetId": "video-operations-rail-1", "property": "dispatchMode", "tag": "dispatch_mode", "valueType": "string" },
-              { "widgetId": "video-operations-rail-1", "property": "cameraFocus", "tag": "camera_focus", "valueType": "string" },
-              { "widgetId": "video-operations-rail-1", "property": "latency", "tag": "camera_latency", "valueType": "double" }
+              {
+                "id": "bind-video-rail-monitor-items",
+                "sourceType": "tag",
+                "sourceRef": "video_monitor_items",
+                "sourcePath": "value",
+                "targetProperty": "monitorItems",
+                "enabled": true,
+                "options": {
+                  "fallback": [],
+                  "valueType": "array"
+                }
+              },
+              {
+                "id": "bind-video-rail-event-items",
+                "sourceType": "tag",
+                "sourceRef": "video_event_items",
+                "sourcePath": "value",
+                "targetProperty": "eventItems",
+                "enabled": true,
+                "options": {
+                  "fallback": [],
+                  "valueType": "array"
+                }
+              },
+              {
+                "id": "bind-video-rail-alarm-rows",
+                "sourceType": "tag",
+                "sourceRef": "video_alarm_rows",
+                "sourcePath": "value",
+                "targetProperty": "alarmRows",
+                "enabled": true,
+                "options": {
+                  "fallback": [],
+                  "valueType": "array"
+                }
+              }
             ],
             "actionModels": [
-              { "widgetId": "video-operations-rail-1", "trigger": "alarmClicked", "type": "switchPage", "pageId": "page-detail" },
-              { "widgetId": "video-operations-rail-1", "trigger": "railConfirmed", "type": "writeTag", "parameters": { "tag": "loop_writeback", "value": "视频联动已确认" } }
+              {
+                "id": "action-video-rail-writeback",
+                "type": "writeTag",
+                "title": "写回联调确认",
+                "trigger": "openOperationsRail",
+                "enabled": true,
+                "parameters": {
+                  "tag": "loop_writeback",
+                  "value": "已从视频联动侧栏发起确认"
+                }
+              }
             ]
           }
         ]
       },
       {
         "id": "page-detail",
-        "title": "P0-03 设备详情控制",
-        "templateType": "detail",
-        "role": "V1 设备详情页，承接设备状态、指标细节和动作写回，是正式样例处置入口。",
+        "title": "P0-03 设备详情与处置",
         "width": 1920,
         "height": 1080,
-        "background": { "color": "#0a1521" },
+        "background": {
+          "color": "#0a1521"
+        },
         "items": [
           {
             "id": "detail-status-card-1",
             "type": "IndustrialStatusCard",
             "x": 92,
             "y": 206,
-            "width": 220,
-            "height": 116,
-            "zIndex": 1,
-            "visible": true,
+            "width": 260,
+            "height": 132,
             "properties": {
-              "title": "主驱状态",
-              "value": "1450 rpm",
-              "statusText": "待写回"
+              "title": "联调写回",
+              "value": "待写回"
             },
             "bindingModels": [
-              { "widgetId": "detail-status-card-1", "property": "value", "tag": "motor_speed", "valueType": "double" },
-              { "widgetId": "detail-status-card-1", "property": "statusText", "tag": "loop_writeback", "valueType": "string" },
-              { "widgetId": "detail-status-card-1", "property": "title", "tag": "silo_route", "valueType": "string" }
-            ],
-            "actionModels": [
               {
-                "widgetId": "detail-status-card-1",
-                "trigger": "valueChanged",
-                "type": "writeTag",
-                "parameters": {
-                  "tag": "loop_writeback",
-                  "useSignalValue": true
+                "id": "bind-detail-loop-writeback",
+                "sourceType": "tag",
+                "sourceRef": "loop_writeback",
+                "sourcePath": "value",
+                "targetProperty": "value",
+                "enabled": true,
+                "options": {
+                  "fallback": "待写回",
+                  "valueType": "string"
                 }
               }
-            ]
+            ],
+            "actionModels": []
           },
           {
-            "id": "detail-metric-1",
+            "id": "detail-metric-energy",
             "type": "IndustrialMetricCard",
-            "x": 336,
+            "x": 384,
             "y": 206,
-            "width": 220,
-            "height": 116,
-            "zIndex": 1,
-            "visible": true,
+            "width": 260,
+            "height": 132,
             "properties": {
               "title": "本班次能耗",
-              "unit": "kWh",
-              "value": 1247.8
+              "value": "1247.8",
+              "unit": "kWh"
             },
             "bindingModels": [
-              { "widgetId": "detail-metric-1", "property": "value", "tag": "energy_kwh", "valueType": "double" },
-              { "widgetId": "detail-metric-1", "property": "title", "tag": "dispatch_mode", "valueType": "string" },
-              { "widgetId": "detail-metric-1", "property": "targetValue", "tag": "energy_shift_target", "valueType": "double" }
+              {
+                "id": "bind-detail-energy",
+                "sourceType": "tag",
+                "sourceRef": "energy_kwh",
+                "sourcePath": "value",
+                "targetProperty": "value",
+                "enabled": true,
+                "options": {
+                  "fallback": 1247.8,
+                  "valueType": "number"
+                }
+              }
             ],
-            "actionModels": [
-              { "widgetId": "detail-metric-1", "trigger": "cardClicked", "type": "switchPage", "pageId": "page-overview" },
-              { "widgetId": "detail-metric-1", "trigger": "targetAdjusted", "type": "setProperty", "property": "statusText", "value": "班次目标已更新" }
-            ]
+            "actionModels": []
           }
         ]
       }

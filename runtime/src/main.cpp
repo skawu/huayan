@@ -14,6 +14,7 @@
 
 #include "core/services/itagservice.h"
 #include "core/services/mocktagservice.h"
+#include "core/services/runtimedatabridge.h"
 #include "core/services/statictagservice.h"
 #include "core/services/tagservicefactory.h"
 #include "core/project/projectdocument.h"
@@ -135,7 +136,10 @@ int main(int argc, char *argv[])
     qmlRegisterType<MockTagService>("Huayan.SCADA", 1, 0, "MockTagService");
     qmlRegisterType<StaticTagService>("Huayan.SCADA", 1, 0, "StaticTagService");
 
+    auto *runtimeDataBridge = new RuntimeDataBridge(tagService, &app);
+
     engine.rootContext()->setContextProperty("tagManager", tagService);
+    engine.rootContext()->setContextProperty("runtimeDataBridge", runtimeDataBridge);
     engine.rootContext()->setContextProperty("widgetFactory", &widgetFactory);
     engine.rootContext()->setContextProperty("projectDocument", projectDocument);
     

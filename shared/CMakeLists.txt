@@ -9,6 +9,8 @@ add_library(HuayanShared STATIC
     core/services/itagservice.h
     core/services/mocktagservice.cpp
     core/services/mocktagservice.h
+    core/services/runtimedatabridge.cpp
+    core/services/runtimedatabridge.h
     core/services/statictagservice.cpp
     core/services/statictagservice.h
     core/services/tagservicefactory.cpp

@@ -20,7 +20,9 @@ Item {
     property real userZoom: 1.0
     property real panX: 0
     property real panY: 0
-    readonly property var tagSignalSourceRef: (typeof tagManager !== "undefined" && tagManager) ? tagManager : null
+    readonly property var tagSignalSourceRef: (typeof runtimeDataBridge !== "undefined" && runtimeDataBridge)
+                                              ? runtimeDataBridge
+                                              : ((typeof tagManager !== "undefined" && tagManager) ? tagManager : null)
     readonly property var tagServiceRef: tagSignalSourceRef
                                          ? tagSignalSourceRef
                                          : ({
