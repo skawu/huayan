@@ -8,7 +8,10 @@ param(
         "docs/architecture/business-tech-directory-mapping-v1.md",
         "docs/architecture/repository-structure-v1-map.md",
         "docs/developer/developer-quickstart.md",
+        "docs/developer/vscode-cmake-workflow.md",
         "docs/developer/v1-build-run-package-guide.md",
+        "docs/developer/secondary-development-guide-v1.md",
+        "docs/user/user-manual-v1-outline.md",
         "docs/design/product-design-system-v1.md",
         "docs/design/brand-system-v1.md",
         "docs/design/design-tokens-v1.md",
@@ -70,7 +73,10 @@ $requiredByFile = @{
     "docs/architecture/business-tech-directory-mapping-v1.md" = @("designer/qml/app", "runtime/qml/components/common", "ProjectDocument", "examples/projects/v1")
     "docs/architecture/repository-structure-v1-map.md" = @("designer/qml", "runtime/qml", "tools/product", "examples/projects/regression")
     "docs/developer/developer-quickstart.md" = @("Invoke-LocalBuild.ps1", "Invoke-ProductPipeline.ps1", "examples/projects/v1", "examples/projects/regression")
+    "docs/developer/vscode-cmake-workflow.md" = @("VSCode", "Ctrl+Shift+P", "CMake:", "build/", "CMake Tools")
     "docs/developer/v1-build-run-package-guide.md" = @("install", "package", "smoke", "regression")
+    "docs/developer/secondary-development-guide-v1.md" = @("metadata", "runtimeEntry", "BindingModel", "ActionModel", "ProjectDocument")
+    "docs/user/user-manual-v1-outline.md" = @("Designer", "Runtime", "huayan-v1-baseline.huayan.json", "FAQ", "V1")
     "docs/design/product-design-system-v1.md" = @("V1", "HySharedDesignTokens.qml", "HyDesignTokens.qml", "Huayan SCADA")
     "docs/design/brand-system-v1.md" = @("Huayan SCADA", "Designer", "Runtime")
     "docs/design/design-tokens-v1.md" = @("HyDesignTokens.qml", "HySharedDesignTokens.qml", "spaceMd", "fontMd")
