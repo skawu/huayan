@@ -340,8 +340,25 @@ int main(int argc, char *argv[]) {
         return -1;
     }
 
+    // Ensure the window is visible
+    QObject *rootObject = engine.rootObjects().constFirst();
+    if (rootObject) {
+        // Try to cast to QWindow and show it
+        QWindow *window = qobject_cast<QWindow*>(rootObject);
+        if (window) {
+            window->show();
+            qInfo() << "Designer window shown successfully";
+        } else {
+            // If not a QWindow, check if it has a 'show' method
+            if (QMetaObject::invokeMethod(rootObject, "show")) {
+                qInfo() << "Designer window shown via show() method";
+            } else {
+                qInfo() << "Designer root object is not a window and has no show() method";
+            }
+        }
+    }
+
     if (parser.isSet(QStringLiteral("automation-save"))) {
-        QObject *rootObject = engine.rootObjects().constFirst();
         QTimer::singleShot(0, rootObject, [rootObject]() {
             QMetaObject::invokeMethod(rootObject, "runAutomationScenarioIfRequested");
         });

@@ -29,6 +29,8 @@
 ## 5. 发布与交付
 
 - `docs/release/release-gates-v1.md`
+- `docs/release/release-assets-v1.md`
+- `docs/release/screenshots/v1.0.0.0/`
 - `tools/product/Invoke-ProductPipeline.ps1`
 
 ## 6. 样例工程

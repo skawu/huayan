@@ -151,6 +151,24 @@ int main(int argc, char *argv[])
         qWarning() << "Failed to load QML file:" << url.toString();
         return -1;
     }
+
+    // Ensure the window is visible
+    QObject *rootObject = engine.rootObjects().constFirst();
+    if (rootObject) {
+        // Try to cast to QWindow and show it
+        QWindow *window = qobject_cast<QWindow*>(rootObject);
+        if (window) {
+            window->show();
+            qInfo() << "Runtime window shown successfully";
+        } else {
+            // If not a QWindow, check if it has a 'show' method
+            if (QMetaObject::invokeMethod(rootObject, "show")) {
+                qInfo() << "Runtime window shown via show() method";
+            } else {
+                qInfo() << "Runtime root object is not a window and has no show() method";
+            }
+        }
+    }
     
     qInfo() << "SCADA Runtime started successfully from" << url;
     return app.exec();
