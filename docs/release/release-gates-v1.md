@@ -205,3 +205,10 @@
 1. 禁止向已封版分支添加新功能
 2. 禁止修改已封版的代码（除非紧急缺陷修复）
 3. 禁止降低验收标准
+
+## 8. PR-BT 文档主线的工程验收对齐
+
+- 文档主线验收不能只停留在文档齐备，必须补齐顶层 `build/` 的真实 configure、build、install。
+- Designer 验收必须通过 install 后 smoke 脚本完成。
+- Runtime 验收必须同时覆盖普通 smoke 和正式 V1 样例 `examples/projects/v1/huayan-v1-baseline.huayan.json` 的真实加载。
+- 产品流水线、ZIP package、编码检查仍属于文档主线验收的一部分，不能省略。

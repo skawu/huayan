@@ -114,6 +114,14 @@
 ## 15. 文档结构
 
 ```
+
+## 17. 工程验收基线
+
+- 顶层工程验收统一使用顶层 `build/`，不再接受 `build/xxx` 子目录作为正式验收路径。
+- 正式构建链：`cmake -S . -B build`、`cmake --build build --parallel 4`、`cmake --install build`。
+- 正式运行链：`tools/validation/smoke/Invoke-DesignerSmoke.ps1`、`tools/validation/smoke/Invoke-RuntimeSmoke.ps1`。
+- 正式样例验收链：Runtime 必须能加载 `examples/projects/v1/huayan-v1-baseline.huayan.json`。
+- 正式交付链：`tools/product/Invoke-ProductPipeline.ps1`、ZIP package、编码检查。
 docs/
 ├── documentation-map.md      # 本文档 - 文档导航
 ├── product/                  # 产品文档
