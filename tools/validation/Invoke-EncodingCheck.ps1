@@ -5,6 +5,7 @@ param(
         "docs/architecture/v1-delivery-workstreams.md",
         "docs/architecture/technical-architecture-v1.md",
         "docs/architecture/business-tech-directory-mapping-v1.md",
+        "docs/architecture/structure-migration-audit-pr-bs.md",
         "docs/architecture/repository-structure-v1-map.md",
         "docs/developer/developer-quickstart.md",
         "docs/developer/v1-build-run-package-guide.md",
@@ -65,6 +66,7 @@ $requiredByFile = @{
     "docs/architecture/v1-delivery-workstreams.md" = @("Qt 6", "Designer", "Runtime", "IEC 61499")
     "docs/architecture/technical-architecture-v1.md" = @("ProjectDocument", "Metadata Registry", "designer/qml/app", "runtime/qml/app")
     "docs/architecture/business-tech-directory-mapping-v1.md" = @("designer/qml/app", "runtime/qml/components/common", "ProjectDocument", "examples/projects/v1")
+    "docs/architecture/structure-migration-audit-pr-bs.md" = @("runtime/components/", "runtime/qml/components/legacy/", "tests/", "HyRuntimeApp.qml")
     "docs/architecture/repository-structure-v1-map.md" = @("designer/qml", "runtime/qml", "tools/product", "examples/projects/regression")
     "docs/developer/developer-quickstart.md" = @("Invoke-LocalBuild.ps1", "Invoke-ProductPipeline.ps1", "examples/projects/v1", "examples/projects/regression")
     "docs/developer/v1-build-run-package-guide.md" = @("install", "package", "smoke", "regression")

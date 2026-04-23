@@ -11,7 +11,7 @@
 ## 2. 正式样例
 
 - V1 正式样例：`examples/projects/v1/huayan-v1-baseline.huayan.json`
-- Regression 样例：`examples/projects/regression/mvp-configuration-loop.huayan.json`
+- regression 样例：`examples/projects/regression/mvp-configuration-loop.huayan.json`
 
 ## 3. 开发与交付入口
 
@@ -19,12 +19,13 @@
 - 产品流水线入口：`tools/product/Invoke-ProductPipeline.ps1`
 - 验证脚本入口：`tools/validation/`
 
-## 4. 目录治理结论
+## 4. 标准流程
 
-- `src/` 已完全清除
-- `src/` 已退出正式结构
-- `runtime/components/` 已退出正式结构
-- `runtime/qml/components/legacy/` 已退出正式结构
-- 顶层 `qml/` 已退出正式结构
+1. `configure`
+2. `build`
+3. `install`
+4. `smoke`
+5. `regression`
+6. `package`
 
-后续所有活跃实现只能进入正式目录，不再向旧路径回填。
+后续所有活跃实现只进入正式目录，不再回填旧路径。

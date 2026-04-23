@@ -15,12 +15,14 @@
 - Samples：`examples/projects/v1/`、`examples/projects/regression/`
 - Tools：`tools/product/`、`tools/validation/`
 
-## 3. 开发者最小路径
+## 3. 新开发者最小路径
 
 1. 先阅读 `docs/product/v1-commercial-scada-definition.md`
 2. 再阅读 `docs/architecture/technical-architecture-v1.md`
 3. 再阅读 `docs/developer/v1-build-run-package-guide.md`
-4. 优先在正式路径上改动，不要向历史路径回灌实现
+4. 本地构建优先使用 `tools/product/Invoke-LocalBuild.ps1`
+5. 产品流水线优先使用 `tools/product/Invoke-ProductPipeline.ps1`
+6. 所有验证统一从 `tools/validation/` 进入，不要手拼零散命令
 
 ## 4. 样例工程
 

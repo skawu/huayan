@@ -1,10 +1,13 @@
-﻿pragma ComponentBehavior: Bound
+pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
 
 Rectangle {
     id: root
+
+    readonly property alias canvasViewportItem: canvasViewport
+    readonly property alias canvasDropZoneItem: canvasDropZone
 
     property string currentPageTitle: ""
     property string currentPageTemplateLabel: ""
