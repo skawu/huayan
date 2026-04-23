@@ -2,13 +2,17 @@
 #include <QCommandLineOption>
 #include <QCommandLineParser>
 #include <QDir>
+#include <QFile>
 #include <QGuiApplication>
 #include <QDebug>
 #include <QIcon>
+#include <QQuickWindow>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QTimer>
+#include <QTextStream>
 #include <QVariantList>
+#include <QtGui/QWindow>
 #include <memory>
 
 #include "core/services/itagservice.h"
@@ -19,7 +23,20 @@
 #include "projectdocumentcontroller.h"
 
 int main(int argc, char *argv[]) {
+    QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
     QGuiApplication app(argc, argv);
+
+    const QString startupLogPath = QDir::temp().filePath(QStringLiteral("huayan-designer-startup.log"));
+    auto appendStartupLog = [&startupLogPath](const QString &message) {
+        QFile file(startupLogPath);
+        if (file.open(QIODevice::Append | QIODevice::Text)) {
+            QTextStream stream(&file);
+            stream << message << Qt::endl;
+        }
+    };
+    QFile::remove(startupLogPath);
+    appendStartupLog(QStringLiteral("designer startup"));
 
     app.setApplicationName("Huayan SCADA Designer");
     app.setApplicationVersion("V1.0.0.0");
@@ -314,6 +331,11 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("designerAutomation", designerAutomation);
     engine.addImportPath(QStringLiteral("qrc:/"));
     engine.addImportPath(QStringLiteral(":/"));
+    QObject::connect(&engine, &QQmlApplicationEngine::warnings, &app, [&appendStartupLog](const QList<QQmlError> &warnings) {
+        for (const QQmlError &warning : warnings) {
+            appendStartupLog(QStringLiteral("qml warning: %1").arg(warning.toString()));
+        }
+    });
 
     const QString appDir = QCoreApplication::applicationDirPath();
     engine.addImportPath(appDir);
@@ -333,9 +355,11 @@ int main(int argc, char *argv[]) {
 
     qInfo() << "Launching designer from" << url;
     qInfo() << "Application directory:" << QDir::toNativeSeparators(appDir);
+    appendStartupLog(QStringLiteral("engine load begin: %1").arg(url.toString()));
     engine.load(url);
 
     if (engine.rootObjects().isEmpty()) {
+        appendStartupLog(QStringLiteral("engine root object empty"));
         qCritical() << "Failed to load designer UI:" << url;
         return -1;
     }
@@ -347,16 +371,26 @@ int main(int argc, char *argv[]) {
         QWindow *window = qobject_cast<QWindow*>(rootObject);
         if (window) {
             window->show();
+            appendStartupLog(QStringLiteral("designer window shown"));
             qInfo() << "Designer window shown successfully";
         } else {
             // If not a QWindow, check if it has a 'show' method
             if (QMetaObject::invokeMethod(rootObject, "show")) {
+                appendStartupLog(QStringLiteral("designer root object shown via invokeMethod"));
                 qInfo() << "Designer window shown via show() method";
             } else {
+                appendStartupLog(QStringLiteral("designer root object missing show method"));
                 qInfo() << "Designer root object is not a window and has no show() method";
             }
         }
     }
+
+    QObject::connect(&app, &QGuiApplication::lastWindowClosed, &app, [&appendStartupLog]() {
+        appendStartupLog(QStringLiteral("designer lastWindowClosed"));
+    });
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [&appendStartupLog]() {
+        appendStartupLog(QStringLiteral("designer aboutToQuit"));
+    });
 
     if (parser.isSet(QStringLiteral("automation-save"))) {
         QTimer::singleShot(0, rootObject, [rootObject]() {

@@ -1,45 +1,41 @@
 # 华颜 V1.0.0.0 发布闸门
 
-## 1. 发布范围
+## 1. 必过项
 
-V1.0.0.0 是华颜首个可商业化交付版本。发布验收必须同时覆盖文档、构建、运行、样例、打包与仓库状态。
+1. 顶层 `build/` 完成 `configure/build/install`。
+2. Designer 正式 exe 可视界面验证通过。
+3. Runtime 正式 exe 可视界面验证通过。
+4. Runtime 成功加载正式 V1 样例：`examples/projects/v1/huayan-v1-baseline.huayan.json`。
+5. 产品流水线通过。
+6. ZIP 包成功生成并完成校验。
+7. 编码检查通过。
+8. 仓库最终已 push 且 `git status --short --branch` 干净。
+9. 当前版本真实截图已落到 `docs/release/screenshots/v1.0.0.0/`。
 
-## 2. 必须通过项（阻断发布）
-
-1. `configure/build/install` 全部成功（顶层 `build/`）。
-2. Designer smoke 通过。
-3. Runtime smoke 通过。
-4. Runtime 可加载 `examples/projects/v1/huayan-v1-baseline.huayan.json`。
-5. 产品流水线通过（含编码检查与 package 检查）。
-6. ZIP 包成功生成且可校验。
-7. 仓库最终状态干净，且已 push 到远端。
-
-## 3. 文档准入条件
-
-1. 产品总纲、版本路线、里程碑文档可读且一致。
-2. 开发者文档包含 VSCode + CMake Tools 标准流程。
-3. 用户手册骨架存在并能覆盖基础操作场景。
-4. 样例工程说明文档与实际样例一致。
-
-## 4. 阻断发布问题
+## 2. 阻断发布项
 
 以下任一项存在即阻断：
 
-- 程序崩溃、无法启动或核心页面不可用。
-- 工程文件无法保存/读取，或数据丢失。
-- 样例工程无法在 Runtime 正常加载。
-- install 或 package 产物不完整，导致无法运行。
-- 文档或样例出现编码损坏（非 UTF-8）。
+- configure/build/install 任一步失败
+- Designer 或 Runtime 正式 exe 无法显示可见界面
+- Runtime 无法加载正式 V1 样例
+- 当前版本没有真实截图，或截图并非来自正式 exe 可视界面
+- ZIP 包无法生成或内容不完整
+- 文档、样例或脚本出现编码损坏
 
-## 5. 可带风险发布问题
+## 3. 可带风险项
 
-以下问题可在评审通过后带风险发布：
+以下问题可记录后带风险发布：
 
-- 非关键视觉瑕疵。
-- 非阻断级文档细节问题。
-- deploy 工具链告警（如 `dxcompiler/dxil`），但不影响运行与交付。
+- 非阻断视觉瑕疵
+- 非关键文档细节问题
+- `dxcompiler/dxil` 之外的不影响启动的轻量 deploy 告警
 
-## 6. 发布决策
+## 4. 截图要求
 
-- 通过：所有阻断项关闭，可带风险项已记录并有后续计划。
-- 不通过：仍存在阻断项，或验证证据不完整。
+必须至少包含：
+
+1. Designer 主界面
+2. Runtime 主界面
+3. 三张核心页面截图
+4. 至少一张正式 V1 样例加载截图

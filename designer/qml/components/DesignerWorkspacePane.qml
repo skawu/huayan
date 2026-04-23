@@ -46,7 +46,6 @@ RowLayout {
         currentPageTitle: root.designerContext.currentPageTitle
         currentPageTemplateKey: root.designerContext.currentPageTemplateKey
         currentPageTemplateLabel: root.designerContext.currentPageTemplateLabel
-        currentPageTemplateKey: root.designerContext.currentPageTemplateKey
         selectedLibraryKind: root.designerContext.selectedLibraryKind
         selectedLibraryLabel: root.designerContext.selectedLibraryLabel
         selectedLibraryCategory: root.designerContext.selectedLibraryCategory

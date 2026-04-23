@@ -1,11 +1,16 @@
 #include <QGuiApplication>
 #include <QCommandLineOption>
 #include <QCommandLineParser>
+#include <QFile>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QIcon>
+#include <QQuickWindow>
 #include <QCoreApplication>
 #include <QDebug>
+#include <QDir>
+#include <QTextStream>
+#include <QtGui/QWindow>
 
 #include "core/services/itagservice.h"
 #include "core/services/mocktagservice.h"
@@ -26,7 +31,19 @@
 
 int main(int argc, char *argv[])
 {
+    QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
     QGuiApplication app(argc, argv);
+    const QString startupLogPath = QDir::temp().filePath(QStringLiteral("huayan-runtime-startup.log"));
+    auto appendStartupLog = [&startupLogPath](const QString &message) {
+        QFile file(startupLogPath);
+        if (file.open(QIODevice::Append | QIODevice::Text)) {
+            QTextStream stream(&file);
+            stream << message << Qt::endl;
+        }
+    };
+    QFile::remove(startupLogPath);
+    appendStartupLog(QStringLiteral("runtime startup"));
     
     // 设置应用程序属性
     app.setApplicationName("Huayan SCADA Runtime");
@@ -131,8 +148,9 @@ int main(int argc, char *argv[])
     engine.addImportPath(appDir);
     engine.addImportPath(appDir + QStringLiteral("/qml"));
     // 连接引擎错误信号
-    QObject::connect(&engine, &QQmlApplicationEngine::warnings, [](const QList<QQmlError> &warnings) {
+    QObject::connect(&engine, &QQmlApplicationEngine::warnings, &app, [&appendStartupLog](const QList<QQmlError> &warnings) {
         for (const QQmlError &warning : warnings) {
+            appendStartupLog(QStringLiteral("qml warning: %1").arg(warning.toString()));
             qWarning() << "QML Warning:" << warning.toString();
         }
     });
@@ -148,6 +166,7 @@ int main(int argc, char *argv[])
     engine.load(url);
 
     if (engine.rootObjects().isEmpty()) {
+        appendStartupLog(QStringLiteral("engine root object empty"));
         qWarning() << "Failed to load QML file:" << url.toString();
         return -1;
     }
@@ -159,16 +178,25 @@ int main(int argc, char *argv[])
         QWindow *window = qobject_cast<QWindow*>(rootObject);
         if (window) {
             window->show();
+            appendStartupLog(QStringLiteral("runtime window shown"));
             qInfo() << "Runtime window shown successfully";
         } else {
             // If not a QWindow, check if it has a 'show' method
             if (QMetaObject::invokeMethod(rootObject, "show")) {
+                appendStartupLog(QStringLiteral("runtime root object shown via invokeMethod"));
                 qInfo() << "Runtime window shown via show() method";
             } else {
+                appendStartupLog(QStringLiteral("runtime root object missing show method"));
                 qInfo() << "Runtime root object is not a window and has no show() method";
             }
         }
     }
+    QObject::connect(&app, &QGuiApplication::lastWindowClosed, &app, [&appendStartupLog]() {
+        appendStartupLog(QStringLiteral("runtime lastWindowClosed"));
+    });
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [&appendStartupLog]() {
+        appendStartupLog(QStringLiteral("runtime aboutToQuit"));
+    });
     
     qInfo() << "SCADA Runtime started successfully from" << url;
     return app.exec();

@@ -24,6 +24,34 @@ add_subdirectory(shared)
 add_subdirectory(designer)
 add_subdirectory(runtime)
 
+if(WIN32)
+    set(HUAYAN_D3D_HELPER_SEARCH_ROOTS
+        "C:/Program Files/Microsoft VS Code"
+        "C:/Program Files/Trae CN"
+    )
+
+    foreach(_huayan_d3d_file IN ITEMS dxcompiler.dll dxil.dll)
+        set(_huayan_d3d_source "")
+        foreach(_huayan_d3d_root IN LISTS HUAYAN_D3D_HELPER_SEARCH_ROOTS)
+            file(GLOB_RECURSE _huayan_d3d_matches "${_huayan_d3d_root}/*/${_huayan_d3d_file}")
+            if(NOT _huayan_d3d_matches)
+                file(GLOB _huayan_d3d_matches "${_huayan_d3d_root}/${_huayan_d3d_file}")
+            endif()
+            list(LENGTH _huayan_d3d_matches _huayan_d3d_count)
+            if(_huayan_d3d_count GREATER 0)
+                list(GET _huayan_d3d_matches 0 _huayan_d3d_source)
+                break()
+            endif()
+        endforeach()
+
+        if(_huayan_d3d_source)
+            install(FILES "${_huayan_d3d_source}" DESTINATION ${CMAKE_INSTALL_BINDIR})
+        else()
+            message(WARNING "Huayan did not find ${_huayan_d3d_file}; visible Qt Quick launch may still depend on external deployment.")
+        endif()
+    endforeach()
+endif()
+
 set(CPACK_PACKAGE_NAME "HuayanSCADA")
 set(CPACK_PACKAGE_VENDOR "Huayan")
 set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
