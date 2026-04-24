@@ -32,7 +32,6 @@
 ## 发布
 - `docs/release/release-assets-v1.md`
 - `docs/release/release-gates-v1.md`
-- `docs/release/screenshots/v1.0.0.0/`
 
 ## 样例
 - 正式 V1 样例：`examples/projects/v1/huayan-v1-baseline.huayan.json`
