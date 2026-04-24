@@ -1,8 +1,11 @@
 # 文档导航
 
+本文件为仓库文档索引入口：`documentation-map.md`。
+
 ## 产品
 
 - `docs/product/product-master-design-v1.md`
+- `docs/product/product-vision-and-target-state-v1.md`
 - `docs/product/v1-commercial-scada-definition.md`
 
 ## 架构
@@ -10,6 +13,8 @@
 - `docs/architecture/technical-architecture-v1.md`
 - `docs/architecture/v1-delivery-workstreams.md`
 - `docs/architecture/repository-structure-v1-map.md`
+- `docs/architecture/system-architecture-v1.md`
+- `docs/architecture/device-connectivity-and-protocol-strategy-v1.md`
 
 ## 设计
 

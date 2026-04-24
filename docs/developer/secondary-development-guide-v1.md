@@ -1,261 +1,98 @@
-# 华颜 V1 二次开发指南
+# 华颜 V1 二次开发指南（最小可执行版）
 
-## 1. 概述
+## 1. 目标
 
-本文档旨在为华颜 V1 开源工业 SCADA 系统的二次开发提供指导，包括系统架构、开发环境搭建、代码结构、扩展点等内容。
+本文档面向二次开发者，说明 V1.0.0.0 的正式扩展入口与边界，避免沿用历史临时路径。
 
-## 2. 系统架构
+## 2. 正式入口
 
-华颜 V1 采用分层架构，主要包括以下几层：
+- Designer C++ 入口：`designer/src/designer_entry.cpp`
+- Designer QML root：`designer/qml/app/HyDesignerApp.qml`
+- Runtime C++ 入口：`runtime/src/main.cpp`
+- Runtime QML root：`runtime/qml/app/HyRuntimeApp.qml`
 
-### 2.1 Designer 层
+## 3. 核心主链
 
-- 负责工程编辑、样例打开/保存、组件插入、属性编辑
-- 产出 `ProjectDocument`
-- 不直接承担设备接入逻辑
+### 3.1 工程模型主链
 
-### 2.2 Runtime 层
+`ProjectDocument -> ProjectModel/PageModel/WidgetInstanceModel -> Designer/Runtime`
 
-- 负责页面渲染、BindingModel/ActionModel 执行
-- 读取 `ProjectDocument`
-- 通过 `RuntimeDataBridge` 统一读取/写回点位
+### 3.2 结构化模型主链
 
-### 2.3 Shared/Core 层
+- 绑定模型：`BindingModel`
+- 动作模型：`ActionModel`
 
-- ProjectDocument / ProjectModel / PageModel / WidgetInstanceModel
-- ComponentMetadata / WidgetFactory
-- TagService / RuntimeDataBridge
+Designer 保存与 Runtime 读取均优先走 `BindingModel` / `ActionModel`，并保留旧字段兼容回退。
 
-### 2.4 未来设备接入层
+### 3.3 运行时数据主链
 
-- 当前版本只立边界，不实现真实协议
-- 未来 OPC UA / Modbus TCP / 其它协议适配器统一接在 Runtime 数据桥接层之下
+`ITagService -> RuntimeDataBridge -> HyRuntimeScene(binding/action) -> 组件显示`
 
-## 3. 开发环境搭建
+约束：
 
-### 3.1 依赖项
+1. QML 不直接连接设备或协议实现
+2. 协议层后续接在 `ITagService` 实现层
+3. 运行态点位统一经由 `RuntimeDataBridge` 访问
 
-- Qt 6.8.3 或更高版本
-- CMake 3.20 或更高版本
-- C++17 兼容的编译器
-- Git
+## 4. 如何新增组件
 
-### 3.2 环境配置
+1. 在正式组件目录新增 QML（`designer/qml/components/` 或 `runtime/qml/components/`）
+2. 更新 `qmldir` 与 `resources.qrc`
+3. 在 `shared/core/metadata/componentmetadata.cpp` 注册 metadata
+4. 补齐 `runtimeEntry/defaultProperties/editableProperties/bindableProperties/actions`
+5. 使用正式样例工程验证运行路径
 
-1. **安装 Qt**：从 Qt 官网下载并安装 Qt 6.8.3，选择 MinGW 或 MSVC 编译器
-2. **安装 CMake**：从 CMake 官网下载并安装 CMake 3.20 或更高版本
-3. **安装 Git**：从 Git 官网下载并安装 Git
-4. **克隆代码**：使用 Git 克隆华颜 V1 代码库
-5. **配置环境变量**：将 Qt 和 CMake 的 bin 目录添加到系统环境变量
+## 5. 如何接入 Runtime 渲染
 
-### 3.3 构建项目
+1. 在 metadata 注册 `runtimeEntry`
+2. 确保 Runtime 可按 `runtimeEntry` 创建实例
+3. binding/action 通过 `bindingModels/actionModels` 生效
+4. `writeTag` 必须通过 `RuntimeDataBridge -> ITagService`
 
-```bash
-# 清理旧的构建目录
-rm -rf build
+## 6. 样例工程接入
 
-# 配置项目
-cmake -B build -S . -G "Visual Studio 17 2022" -A x64
+正式样例路径：
 
-# 构建项目
-cmake --build build
+- `examples/projects/v1/huayan-v1-baseline.huayan.json`
 
-# 安装项目
-cmake --install build
-```
+接入要求：
 
-## 4. 代码结构
+1. 至少一组业务 tags
+2. 至少一组 `bindingModels`
+3. 至少一组 `actionModels`
+4. Runtime 可通过 `--project` 直接加载
 
-### 4.1 主要目录
+## 7. 新测试目录基线
 
-| 目录 | 说明 |
-| --- | --- |
-| `designer/` | Designer 模块，负责工程编辑 |
-| `runtime/` | Runtime 模块，负责页面渲染 |
-| `shared/` | 共享模块，包含核心服务和数据模型 |
-| `examples/` | 示例工程和样例 |
-| `docs/` | 文档 |
-| `tests/` | 测试代码 |
-| `tools/` | 工具脚本 |
+当前测试目录：
 
-### 4.2 核心服务
+- `tests/README.md`
+- `tests/smoke/README.md`
+- `tests/smoke/Invoke-MinimalBaseline.ps1`
+- `tests/unit/test_runtimedatabridge.cpp`
 
-| 服务 | 说明 | 位置 |
-| --- | --- | --- |
-| ITagService | 点位数据管理与订阅分发 | `shared/core/services/itagservice.h` |
-| RuntimeDataBridge | 为 Runtime/QML 提供统一的数据访问入口 | `shared/core/services/runtimedatabridge.h` |
-| MockTagService | 模拟点位服务，用于测试 | `shared/core/services/mocktagservice.h` |
-| StaticTagService | 静态点位服务，从文件或项目中加载点位 | `shared/core/services/statictagservice.h` |
-| TagServiceFactory | 点位服务工厂，根据配置创建不同的点位服务 | `shared/core/services/tagservicefactory.h` |
+说明：旧测试目录已退役，新目录以“可执行最小基线 + 逐步扩展”为原则。
 
-### 4.3 数据模型
+## 8. 构建与验证基线（仅顶层 build）
 
-| 模型 | 说明 | 位置 |
-| --- | --- | --- |
-| ProjectDocument | 工程文档，包含完整的工程信息 | `shared/core/project/projectdocument.h` |
-| ProjectModel | 工程模型，包含工程的基本信息和页面 | `shared/core/project/projectmodel.h` |
-| PageModel | 页面模型，包含页面的基本信息和组件 | `shared/core/project/pagemodel.h` |
-| WidgetInstanceModel | 组件实例模型，包含组件的基本信息和属性 | `shared/core/project/widgetinstancemodel.h` |
-| ComponentMetadata | 组件元数据，包含组件的描述和属性 | `shared/core/metadata/componentmetadata.h` |
+1. `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_PREFIX_PATH=C:/Qt/6.8.3/mingw_64`
+2. `cmake --build build --parallel 4`
+3. `cmake --install build`
+4. `tools/validation/smoke/Invoke-DesignerSmoke.ps1`
+5. `tools/validation/smoke/Invoke-RuntimeSmoke.ps1`
+6. `tools/product/Invoke-ProductPipeline.ps1`
 
-## 5. 扩展点
+## 9. 扩展边界
 
-### 5.1 组件扩展
+当前允许：
 
-1. **创建新组件**：在 `designer/qml/components` 目录下创建新的 QML 组件
-2. **注册组件**：在 `shared/core/metadata/componentmetadata.cpp` 中注册组件元数据
-3. **添加到组件库**：在 Designer 的组件库中添加新组件
+1. 组件扩展
+2. metadata 扩展
+3. Runtime 数据桥接层扩展
+4. 正式样例工程扩展
 
-### 5.2 服务扩展
+当前不做：
 
-1. **实现新的点位服务**：继承 `ITagService` 接口，实现新的点位服务
-2. **注册点位服务**：在 `TagServiceFactory` 中注册新的点位服务
-3. **实现协议适配器**：在未来设备接入层中实现新的协议适配器
-
-### 5.3 页面模板扩展
-
-1. **创建新模板**：在 `runtime/qml/templates` 目录下创建新的页面模板
-2. **注册模板**：在 `RuntimeTemplateResolver.js` 中注册新的模板
-
-## 6. 数据桥接使用指南
-
-### 6.1 RuntimeDataBridge 概述
-
-`RuntimeDataBridge` 是连接 QML 界面与点位服务的桥梁，为 QML 提供统一的数据访问入口。它具有以下功能：
-
-- 点位值的内存态管理
-- 基础订阅/读取接口
-- 给 Runtime/QML 提供统一访问入口
-- 隔离设备协议层
-
-### 6.2 在 QML 中使用 RuntimeDataBridge
-
-```qml
-// 检查 runtimeDataBridge 是否可用
-readonly property var tagSignalSourceRef: (typeof runtimeDataBridge !== "undefined" && runtimeDataBridge)
-                                          ? runtimeDataBridge
-                                          : ((typeof tagManager !== "undefined" && tagManager) ? tagManager : null)
-
-// 使用 runtimeDataBridge 获取点位值
-function syncTagValue(target) {
-    if (!target || !target.tagName || !tagServiceRef || !"tagValue" in target) {
-        return
-    }
-
-    if (tagServiceRef.hasTag(target.tagName)) {
-        target.tagValue = tagServiceRef.getTagValue(target.tagName)
-    }
-}
-
-// 监听点位值变化
-Connections {
-    target: sceneRoot.tagSignalSourceRef ? sceneRoot.tagSignalSourceRef : null
-    ignoreUnknownSignals: true
-
-    function onTagValueChanged(name, newValue) {
-        // 处理点位值变化
-    }
-}
-```
-
-### 6.3 在 C++ 中使用 RuntimeDataBridge
-
-```cpp
-// 创建点位服务
-ITagService *tagService = new MockTagService(&app);
-
-// 创建 RuntimeDataBridge
-RuntimeDataBridge *runtimeDataBridge = new RuntimeDataBridge(tagService, &app);
-
-// 将 runtimeDataBridge 设置为 QML 上下文属性
-engine.rootContext()->setContextProperty("runtimeDataBridge", runtimeDataBridge);
-
-// 使用 runtimeDataBridge 获取点位值
-QVariant value = runtimeDataBridge->getTagValue("test_tag");
-
-// 更新点位值
-runtimeDataBridge->updateTagValue("test_tag", 123);
-```
-
-## 7. 测试指南
-
-### 7.1 测试目录结构
-
-```
-tests/
-├── unit/             # 单元测试
-├── integration/      # 集成测试
-├── e2e/              # 端到端测试
-└── README.md         # 测试目录说明
-```
-
-### 7.2 运行测试
-
-```bash
-# 运行单元测试
-cd build
-cmake --build . --target unit_tests
-ctest -R unit_tests
-
-# 运行集成测试
-cd build
-cmake --build . --target integration_tests
-ctest -R integration_tests
-
-# 运行端到端测试
-cd tools/test
-./run_e2e_tests.sh
-```
-
-### 7.3 编写测试
-
-1. **单元测试**：测试单个函数或类的功能，确保其行为符合预期
-2. **集成测试**：测试多个模块之间的交互，确保它们能够正确协作
-3. **端到端测试**：测试完整的用户场景，确保系统能够正常工作
-
-## 8. 常见问题与解决方案
-
-### 8.1 构建问题
-
-- **Qt 未找到**：确保 Qt 环境变量已正确配置，或在 CMake 命令中指定 Qt 路径
-- **编译器不兼容**：确保使用的编译器与 Qt 版本兼容
-- **依赖项缺失**：确保所有依赖项都已正确安装
-
-### 8.2 运行问题
-
-- **QML 组件未找到**：确保 QML 文件路径正确，或在 QML 导入路径中添加正确的路径
-- **点位服务初始化失败**：检查点位服务配置是否正确，或尝试使用不同的点位服务
-- **设备连接失败**：检查设备地址、端口、协议类型等配置是否正确
-
-### 8.3 扩展问题
-
-- **组件注册失败**：确保组件元数据注册正确，且组件文件路径存在
-- **服务注册失败**：确保在 TagServiceFactory 中正确注册了新的点位服务
-- **模板解析失败**：确保在 RuntimeTemplateResolver.js 中正确注册了新的模板
-
-## 9. 最佳实践
-
-### 9.1 代码规范
-
-- 遵循 Qt 代码风格
-- 使用 C++17 特性
-- 避免使用废弃的 API
-- 确保代码可读性和可维护性
-
-### 9.2 性能优化
-
-- 减少 QML 中的绑定数量
-- 合理使用缓存
-- 避免在主线程中执行耗时操作
-- 优化数据采集频率
-
-### 9.3 安全最佳实践
-
-- 避免在 QML 中直接处理敏感数据
-- 验证所有用户输入
-- 使用加密通信
-- 限制设备访问权限
-
-## 10. 结论
-
-华颜 V1 开源工业 SCADA 系统提供了灵活、可扩展的架构，支持二次开发和定制。通过本文档的指导，您可以快速上手华颜 V1 的开发，实现自己的功能扩展和定制需求。
+1. 真实协议栈实现
+2. IEC 61499 / 4diac 功能接入
+3. 脱离 `ProjectDocument` 的旁路实现
