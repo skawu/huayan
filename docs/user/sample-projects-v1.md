@@ -42,3 +42,14 @@
 ## 6. 回归入口
 - 批量样例验证脚本：`tools/validation/regression/Invoke-V1SampleProjects.ps1`
 - 该脚本会遍历主样例与 5 个场景样例并执行 Runtime 加载验证。
+
+## 7. package 内样例路径
+1. `README_CN.md`：发布包快速开始入口。
+2. `examples/projects/v1/huayan-v1-baseline.huayan.json`：V1 主样例。
+3. `examples/projects/v1/scenarios/*.huayan.json`：5 个场景样例。
+4. `docs/user/sample-projects-v1.md`：本说明文件。
+
+## 8. 本轮场景增强
+1. `conveyor-line-monitoring.huayan.json`：补强主线状态、告警确认动作与摘要联动。
+2. `pump-station-monitoring.huayan.json`：补强压力/流量字段绑定与确认写标动作。
+3. `power-environment-monitoring.huayan.json`：补强配电环境标签、告警与动作链。

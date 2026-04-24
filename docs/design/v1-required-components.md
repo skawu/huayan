@@ -23,10 +23,19 @@ V1.0.0.0 目标不是补齐所有高级控件，而是覆盖常见工业监控�
 | 趋势/曲线占位 / Trend Panel | `IndustrialTrendPanel` | Done | 支持趋势占位与摘要值 |
 | 数据字段对 / Labeled Value | `HyLabeledValue`（本轮新增） | Done | 最小字段对展示能力 |
 
-## 3. 本轮补齐项
-1. 新增 `HyActionEntry`，补齐最小“操作入口”控件。
-2. 新增 `HyLabeledValue`，补齐最小“字段对”控件。
-3. 两者已进入 `runtime/qml/components/common/` 正式路径并注册到 `qmldir/resources.qrc`。
+## 3. 本轮补齐项（PR-CC）
+1. `HyActionEntry` 完成可用化 Phase 1：
+   - 支持 `label / statusText / actionId / actionName / disabled`
+   - 支持 hover/pressed/disabled 基础反馈
+2. `HyLabeledValue` 完成可用化 Phase 1：
+   - 支持 `label / value / unit / status / emphasis`
+   - 支持状态点颜色与数值强调显示
+3. 两者已进入 `runtime/qml/components/common/` 正式路径并注册到 `ComponentMetadata`。
+4. 场景样例已接入：
+   - `conveyor-line-monitoring.huayan.json`
+   - `pump-station-monitoring.huayan.json`
+   - `power-environment-monitoring.huayan.json`
+5. Designer Library 已可识别 `IndustrialActionEntry` 与 `IndustrialLabeledValue`。
 
 ## 4. 后续收口方向
 1. 按场景样例持续提升 `Equipment/Conveyor/Silo/Connector` 的模板覆盖率。

@@ -22,15 +22,22 @@
 1. Product pipeline 通过。
 2. ZIP package 生成成功。
 3. ZIP 内必须包含：
+   - `README_CN.md`（或 `docs/user/quick-start-from-package-v1.md`）
    - `examples/projects/v1/huayan-v1-baseline.huayan.json`
    - `examples/projects/v1/scenarios/*.huayan.json`
    - `docs/user/sample-projects-v1.md`
+   - `docs/user/quick-start-from-package-v1.md`
 4. 编码检查通过（UTF-8 无 BOM）。
 5. 最终提交已 push，且 `git status --short --branch` 干净。
 
-## 5. 阻断项
+## 5. 安装器判定（V1.0.0.0）
+1. ZIP package 为必需发布形态。
+2. NSIS installer 在当前版本不是阻断项。
+3. 如果构建环境缺少 `makensis`，必须在发布说明中明确“已提供 ZIP，NSIS 后续补齐”。
+
+## 6. 阻断项
 1. 样例数量不足或样例加载失败。
-2. ZIP 缺少主样例/场景样例/样例说明。
+2. ZIP 缺少 quick start / 主样例 / 场景样例 / 样例说明任一项。
 3. build/install/pipeline/package 任一失败。
 4. 文档或样例出现乱码、JSON 非法。
 5. 最终未 push 或仓库不干净。

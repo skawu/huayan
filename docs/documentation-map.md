@@ -28,6 +28,7 @@
 
 ## 用户
 - `docs/user/user-manual-v1-outline.md`
+- `docs/user/quick-start-from-package-v1.md`
 - `docs/user/sample-projects-v1.md`
 
 ## 发布
