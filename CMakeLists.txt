@@ -24,6 +24,17 @@ add_subdirectory(shared)
 add_subdirectory(designer)
 add_subdirectory(runtime)
 
+# V1 正式样例与用户说明进入安装/打包产物，保证开箱即用。
+install(
+    DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/examples/projects/v1"
+    DESTINATION "examples/projects"
+)
+
+install(
+    FILES "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/sample-projects-v1.md"
+    DESTINATION "docs/user"
+)
+
 if(WIN32)
     set(HUAYAN_D3D_HELPER_SEARCH_ROOTS
         "C:/Program Files/Microsoft VS Code"

@@ -4,7 +4,7 @@
 #
 param(
     [string]$BuildDir = "build",
-    [string]$ProjectPath = "examples/projects/regression/mvp-configuration-loop.huayan.json",
+    [string]$ProjectPath = "examples/projects/v1/huayan-v1-baseline.huayan.json",
     [string]$Generator = "Ninja",
     [string]$BuildType = "Debug",
     [string]$QtPrefixPath = "C:/Qt/6.8.3/mingw_64",
@@ -74,6 +74,7 @@ try {
     $designerResult = & (Join-Path $repoRoot "tools/validation/smoke/Invoke-DesignerSmoke.ps1") -InstallRoot $installArgument | ConvertFrom-Json
     $runtimeResult = & (Join-Path $repoRoot "tools/validation/smoke/Invoke-RuntimeSmoke.ps1") -InstallRoot $installArgument -ProjectPath $ProjectPath | ConvertFrom-Json
     $regressionResult = & (Join-Path $repoRoot "tools/validation/regression/Invoke-MvpRegression.ps1") -InstallRoot $installArgument -ProjectPath $ProjectPath | ConvertFrom-Json
+    $v1SampleResult = & (Join-Path $repoRoot "tools/validation/regression/Invoke-V1SampleProjects.ps1") -InstallRoot $installArgument | ConvertFrom-Json
     $encodingCheckResult = & (Join-Path $repoRoot "tools/validation/Invoke-EncodingCheck.ps1") | ConvertFrom-Json
 
     Invoke-Step -Name "package" -ScriptBlock {
@@ -88,6 +89,10 @@ try {
         HasRuntimeExe = $false
         HasQmlRoot = $false
         HasPlatformPlugin = $false
+        HasV1BaselineProject = $false
+        HasScenarioDirectory = $false
+        ScenarioFileCount = 0
+        HasSampleGuide = $false
     }
 
     if ($packageFile) {
@@ -108,6 +113,10 @@ try {
                 HasRuntimeExe = (Test-Path $runtimePath)
                 HasQmlRoot = (Test-Path $qmlPath)
                 HasPlatformPlugin = (Test-Path $platformPath)
+                HasV1BaselineProject = (Test-Path (Join-Path $packageRoot.FullName "examples/projects/v1/huayan-v1-baseline.huayan.json"))
+                HasScenarioDirectory = (Test-Path (Join-Path $packageRoot.FullName "examples/projects/v1/scenarios"))
+                ScenarioFileCount = @(Get-ChildItem -Path (Join-Path $packageRoot.FullName "examples/projects/v1/scenarios") -Filter "*.huayan.json" -File -ErrorAction SilentlyContinue).Count
+                HasSampleGuide = (Test-Path (Join-Path $packageRoot.FullName "docs/user/sample-projects-v1.md"))
             }
         }
     }
@@ -152,6 +161,7 @@ try {
         DesignerSmoke = $designerResult
         RuntimeSmoke = $runtimeResult
         Regression = $regressionResult
+        V1Samples = $v1SampleResult
         EncodingCheck = $encodingCheckResult
         PackagePath = if ($packageFile) { $packageFile.FullName } else { "" }
         PackageCheck = $packageCheck
@@ -165,10 +175,12 @@ try {
             RuntimeAlive = [bool]$runtimeResult.AliveAfterWait
             RegressionDesignerCompleted = [bool]$regressionResult.Summary.RegressionDesignerCompleted
             RegressionRuntimeAlive = [bool]$regressionResult.Summary.RegressionRuntimeAlive
+            V1SamplesPassed = [bool]$v1SampleResult.Summary.Passed
+            V1ScenarioCount = [int]$v1SampleResult.Summary.ScenarioProjects
             EncodingCheckPassed = [bool]$encodingCheckResult.Summary.Passed
             DeployCheckPassed = ($deployCheck.HasDesignerExe -and $deployCheck.HasRuntimeExe -and $deployCheck.HasQmlRoot -and $deployCheck.HasPlatformPlugin)
             PackageGenerated = ($null -ne $packageFile)
-            PackageCheckPassed = ($packageCheck.Checked -and $packageCheck.HasDesignerExe -and $packageCheck.HasRuntimeExe -and $packageCheck.HasQmlRoot -and $packageCheck.HasPlatformPlugin)
+            PackageCheckPassed = ($packageCheck.Checked -and $packageCheck.HasDesignerExe -and $packageCheck.HasRuntimeExe -and $packageCheck.HasQmlRoot -and $packageCheck.HasPlatformPlugin -and $packageCheck.HasV1BaselineProject -and $packageCheck.HasScenarioDirectory -and $packageCheck.ScenarioFileCount -ge 5 -and $packageCheck.HasSampleGuide)
             InstallerGenerated = [bool]$installerResult.Generated
             GitStatusClean = $isGitClean
         }

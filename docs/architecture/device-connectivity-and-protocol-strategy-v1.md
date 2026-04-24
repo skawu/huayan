@@ -1,28 +1,21 @@
 # 华颜 V1 设备连接与协议策略
 
-## 1. V1 范围边界
-V1.0.0.0 不实现真实设备协议驱动。  
-当前阶段重点是把运行态数据入口边界稳定下来。
+## 1. V1 当前范围
+1. V1 不实现真实设备协议驱动。
+2. V1 先完成 RuntimeDataBridge 作为运行态数据入口。
+3. 样例工程通过 `tags` + `bindingModels` + `actionModels` 验证数据链路。
 
-## 2. 当前数据入口策略
-1. `ProjectDocument.tags` 作为样例与工程的 tag 来源。
-2. Runtime 启动后由 `ITagService` 承载 tag 生命周期。
-3. `RuntimeDataBridge` 对外提供统一读写入口。
-4. QML 仅通过 `runtimeDataBridge` 读写数据。
+## 2. 当前数据桥接能力
+1. RuntimeDataBridge 管理 tags 内存态。
+2. 支持 `string/number/bool/array/object` 基础类型。
+3. 支持 `sourcePath` 路径读取（如 `value.title`、`value.0.message`）。
+4. Runtime 页面通过 bridge 驱动字段显示与动作回写。
 
-## 3. RuntimeDataBridge 当前能力
-1. 支持 `string/number/bool/array/object` 类型 tag。
-2. 支持 `readTagValue(name, sourcePath, fallback)` 路径读取。
-3. 支持 `updateTagValue(name, value)` 回写。
-4. 支持变更信号回调，驱动绑定更新。
+## 3. 边界原则
+1. QML 层不直接连接设备。
+2. 协议接入层必须位于 RuntimeDataBridge 下游。
+3. 协议层输出统一 tag 数据后再由 bridge 提供给上层。
 
-## 4. V1 样例对齐策略
-正式样例 `examples/projects/v1/huayan-v1-baseline.huayan.json` 中：
-1. `bindingModels.sourceRef` 对齐 bridge 管理的 tags。
-2. `bindingModels.sourcePath` 覆盖 `value` 与对象路径（如 `value.title`）。
-3. `actionModels` 中 `writeTag` 走统一回写路径。
-
-## 5. 未来协议层位置（后续版本）
-1. 协议适配器放在 `ITagService` 的具体实现层。
-2. `RuntimeDataBridge` 保持稳定对上接口，不把协议细节暴露给 QML。
-3. QML 侧模型与页面配置保持不变，减少协议替换成本。
+## 4. 后续方向（非本轮）
+1. 在 bridge 下游增加协议适配器（如 Modbus/MQTT 等）。
+2. 保持上层页面/组件不感知具体协议实现。

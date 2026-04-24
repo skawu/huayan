@@ -1,0 +1,103 @@
+{
+  "documentVersion": "1.0.0",
+  "documentType": "huayan-project",
+  "storageFormat": "json",
+  "metadata": {
+    "sample": "conveyor-line-monitoring",
+    "sampleRole": "v1-scenario",
+    "scenarioType": "process-monitoring",
+    "description": "输送线/转载/破碎联动监控场景",
+    "productVersion": "V1.0.0.0"
+  },
+  "project": {
+    "projectId": "scenario-conveyor-line-monitoring",
+    "name": "输送线联动监控",
+    "entryPageId": "page-conveyor",
+    "schemaVersion": "1.0.0",
+    "designResolution": {
+      "width": 1920,
+      "height": 1080
+    },
+    "tags": [
+      { "name": "line_header_payload", "dataType": "object", "value": { "title": "输送线联动监控", "subtitle": "主线输送 / 转载落料 / 破碎协同" } },
+      { "name": "line_speed", "dataType": "double", "value": 3.2 },
+      { "name": "line_status", "dataType": "string", "value": "运行中" },
+      { "name": "line_alarm_rows", "dataType": "array", "value": [
+        { "time": "09:14", "tag": "CV-01", "message": "转载点粉尘阈值接近上限", "state": "alarm" },
+        { "time": "09:17", "tag": "CR-01", "message": "破碎机振动恢复正常", "state": "normal" }
+      ] },
+      { "name": "line_summary_items", "dataType": "array", "value": [
+        { "title": "主线", "description": "主线速度 3.2 m/s，负荷稳定", "tone": "#4eb2ff" },
+        { "title": "转载", "description": "转载落料口在线，待班组复核", "tone": "#ffb347" },
+        { "title": "破碎", "description": "破碎段联锁正常", "tone": "#20c997" }
+      ] },
+      { "name": "line_ack", "dataType": "string", "value": "待确认" }
+    ],
+    "pages": [
+      {
+        "id": "page-conveyor",
+        "title": "输送线联动监控页",
+        "role": "conveyor-main-monitoring",
+        "templateType": "process",
+        "width": 1920,
+        "height": 1080,
+        "background": { "color": "#08111b" },
+        "items": [
+          {
+            "id": "conveyor-header",
+            "type": "IndustrialOverviewHeaderSection",
+            "x": 48, "y": 36, "width": 1824, "height": 96,
+            "properties": { "title": "输送线联动监控", "subtitle": "主线输送 / 转载落料 / 破碎协同", "sectionTag": "SCENARIO-01" },
+            "bindingModels": [
+              { "id": "bind-conveyor-header-title", "sourceType": "tag", "sourceRef": "line_header_payload", "sourcePath": "value.title", "targetProperty": "title", "enabled": true, "options": { "fallback": "输送线联动监控", "valueType": "string" } },
+              { "id": "bind-conveyor-header-subtitle", "sourceType": "tag", "sourceRef": "line_header_payload", "sourcePath": "value.subtitle", "targetProperty": "subtitle", "enabled": true, "options": { "fallback": "主线输送 / 转载落料 / 破碎协同", "valueType": "string" } }
+            ],
+            "actionModels": []
+          },
+          {
+            "id": "conveyor-speed-card",
+            "type": "IndustrialMetricCard",
+            "x": 72, "y": 176, "width": 320, "height": 152,
+            "properties": { "title": "主线速度", "value": "3.2", "unit": "m/s" },
+            "bindingModels": [
+              { "id": "bind-conveyor-speed", "sourceType": "tag", "sourceRef": "line_speed", "sourcePath": "value", "targetProperty": "value", "enabled": true, "options": { "fallback": 3.2, "valueType": "number" } }
+            ],
+            "actionModels": []
+          },
+          {
+            "id": "conveyor-status-card",
+            "type": "IndustrialStatusCard",
+            "x": 420, "y": 176, "width": 320, "height": 152,
+            "properties": { "title": "主线状态", "value": "运行中" },
+            "bindingModels": [
+              { "id": "bind-conveyor-status", "sourceType": "tag", "sourceRef": "line_status", "sourcePath": "value", "targetProperty": "value", "enabled": true, "options": { "fallback": "运行中", "valueType": "string" } }
+            ],
+            "actionModels": []
+          },
+          {
+            "id": "conveyor-alarm-table",
+            "type": "IndustrialAlarmTable",
+            "x": 72, "y": 360, "width": 860, "height": 280,
+            "properties": { "title": "转载/破碎告警" },
+            "bindingModels": [
+              { "id": "bind-conveyor-alarm-rows", "sourceType": "tag", "sourceRef": "line_alarm_rows", "sourcePath": "value", "targetProperty": "rows", "enabled": true, "options": { "fallback": [], "valueType": "array" } }
+            ],
+            "actionModels": []
+          },
+          {
+            "id": "conveyor-summary-strip",
+            "type": "IndustrialSummaryStrip",
+            "x": 72, "y": 676, "width": 1240, "height": 180,
+            "properties": { "items": [] },
+            "bindingModels": [
+              { "id": "bind-conveyor-summary-items", "sourceType": "tag", "sourceRef": "line_summary_items", "sourcePath": "value", "targetProperty": "items", "enabled": true, "options": { "fallback": [], "valueType": "array" } }
+            ],
+            "actionModels": [
+              { "id": "action-conveyor-ack", "type": "writeTag", "title": "确认主线摘要", "trigger": "openSummary", "enabled": true, "parameters": { "tag": "line_ack", "value": "输送线场景已确认" } }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,32 +1,33 @@
-# 华颜 V1 必需基础组件
+# 华颜 V1.0.0.0 基础控件覆盖清单
 
-## 1. 基础壳组件
+## 1. 覆盖目标
+V1.0.0.0 目标不是补齐所有高级控件，而是覆盖常见工业监控页面的基础组合能力。
 
-- `HyPanelContainer`
-- `HyInfoCard`
-- `HyStatusBadge`
-- `HyAlertStripItem`
-- `HyMetricCardBase`
+## 2. 控件清单与状态
 
-## 2. Runtime 公共组件
+| 类型 | 代表组件 | 状态 | 备注 |
+| --- | --- | --- | --- |
+| 页面标题 / Header | `IndustrialOverviewHeaderSection`、`IndustrialVideoP0HeaderSection` | Done | 主样例与场景样例已使用 |
+| 指标卡 / Metric Card | `IndustrialMetricCard` | Done | 支持数值展示 |
+| 状态卡 / Status Card | `IndustrialStatusCard` | Done | 支持状态文本展示 |
+| 状态灯 / Status Light | `IndustrialStatusLight` | Done | 已在组件库可用 |
+| 告警表 / Alarm Table | `IndustrialAlarmTable` | Done | 支持 `rows` 数组驱动 |
+| 汇总条 / Summary Strip | `IndustrialSummaryStrip` | Done | 支持数组摘要项 |
+| 信息面板 / Panel Surface | `IndustrialPanelSurface` | Done | 作为容器基类可用 |
+| 视频块 / Video Tile | `IndustrialVideoTile` | Done | 视频联合场景已使用 |
+| 设备块 / Equipment Block | `IndustrialEquipmentBlock` | In Progress | 已有组件，场景覆盖待增加 |
+| 输送线 / Conveyor Segment | `IndustrialConveyorSegment` | In Progress | 已有组件，后续增强交互 |
+| 料仓/罐体 / Silo Unit | `IndustrialSiloUnit` | In Progress | 已有组件，后续增强属性 |
+| 流程连接 / Flow Connector | `IndustrialFlowConnector` | In Progress | 已有组件，后续补模板覆盖 |
+| 操作按钮 / Action Entry | `HyActionEntry`（本轮新增） | Done | 最小可用交互入口 |
+| 趋势/曲线占位 / Trend Panel | `IndustrialTrendPanel` | Done | 支持趋势占位与摘要值 |
+| 数据字段对 / Labeled Value | `HyLabeledValue`（本轮新增） | Done | 最小字段对展示能力 |
 
-- `HyPageHeader`
-- `HyMetricCard`
-- `HyAlarmTable`
-- `HyPanelSurface`
-- `HyStatusCard`
-- `HyStatusLight`
-- `HySummaryStrip`
+## 3. 本轮补齐项
+1. 新增 `HyActionEntry`，补齐最小“操作入口”控件。
+2. 新增 `HyLabeledValue`，补齐最小“字段对”控件。
+3. 两者已进入 `runtime/qml/components/common/` 正式路径并注册到 `qmldir/resources.qrc`。
 
-## 3. Designer 正式组件
-
-- `DesignerWorkspacePane`
-- `DesignerCanvasPanel`
-- `DesignerInspectorPanel`
-- `DesignerBindingsActionsPanel`
-
-## 4. 命名收口策略
-
-- 正式公共基础组件优先向 `Hy*` 收口
-- 元数据与样例工程里的 `Industrial*` 暂时保留为兼容 kind
-- 后续继续把核心活跃实现逐步迁到统一品牌命名
+## 4. 后续收口方向
+1. 按场景样例持续提升 `Equipment/Conveyor/Silo/Connector` 的模板覆盖率。
+2. 继续把常见字段编辑与操作模式映射到组件元数据。

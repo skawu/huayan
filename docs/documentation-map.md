@@ -1,11 +1,10 @@
 # 文档导航（documentation-map.md）
 
 ## 产品
-- `docs/product/v1-commercial-scada-definition.md`
-- `docs/product/product-master-design-v1.md`
 - `docs/product/product-vision-and-target-state-v1.md`
 - `docs/product/v1-feature-list.md`
 - `docs/product/version-roadmap-v1.md`
+- `docs/product/epics-and-milestones-v1.md`
 
 ## 架构
 - `docs/architecture/technical-architecture-v1.md`
@@ -17,6 +16,7 @@
 
 ## 设计
 - `docs/design/product-design-system-v1.md`
+- `docs/design/design-tokens-v1.md`
 - `docs/design/component-library-phase-2.md`
 - `docs/design/v1-required-components.md`
 
@@ -28,13 +28,15 @@
 
 ## 用户
 - `docs/user/user-manual-v1-outline.md`
+- `docs/user/sample-projects-v1.md`
 
 ## 发布
 - `docs/release/release-assets-v1.md`
 - `docs/release/release-gates-v1.md`
 
-## 样例
-- 正式 V1 样例：`examples/projects/v1/huayan-v1-baseline.huayan.json`
+## 样例工程
+- 主样例：`examples/projects/v1/huayan-v1-baseline.huayan.json`
+- 场景样例目录：`examples/projects/v1/scenarios/`
 - 回归样例：`examples/projects/regression/mvp-configuration-loop.huayan.json`
 
 ## 过程归档

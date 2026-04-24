@@ -5,12 +5,19 @@
   "metadata": {
     "sample": "huayan-v1-baseline",
     "sampleRole": "v1-formal",
-    "description": "华颜 V1 正式样例工程",
-    "productVersion": "V1.0.0.0"
+    "description": "华颜 V1 正式主样例工程",
+    "productVersion": "V1.0.0.0",
+    "scenarioRefs": [
+      "examples/projects/v1/scenarios/conveyor-line-monitoring.huayan.json",
+      "examples/projects/v1/scenarios/pump-station-monitoring.huayan.json",
+      "examples/projects/v1/scenarios/silo-storage-monitoring.huayan.json",
+      "examples/projects/v1/scenarios/video-joint-monitoring.huayan.json",
+      "examples/projects/v1/scenarios/power-environment-monitoring.huayan.json"
+    ]
   },
   "project": {
     "projectId": "huayan-v1-baseline",
-    "name": "华颜 V1.0.0.0 正式样例工程",
+    "name": "华颜 V1.0.0.0 正式主样例",
     "entryPageId": "page-overview",
     "schemaVersion": "1.0.0",
     "designResolution": {
@@ -23,60 +30,39 @@
     },
     "tags": [
       {
-        "name": "plant_status",
-        "dataType": "string",
-        "value": "稳定运行",
-        "description": "全场运行状态",
-        "isValid": true
-      },
-      {
         "name": "dispatch_mode",
         "dataType": "string",
-        "value": "联调巡检",
-        "description": "当前调度模式",
-        "isValid": true
+        "value": "联合巡检"
       },
       {
-        "name": "alarm_count",
-        "dataType": "int",
-        "value": 2,
-        "description": "待处理告警数量",
-        "isValid": true
+        "name": "plant_status",
+        "dataType": "string",
+        "value": "稳定运行"
       },
       {
         "name": "throughput_tph",
         "dataType": "double",
-        "value": 85.6,
-        "description": "当前小时产量",
-        "isValid": true
+        "value": 85.6
       },
       {
         "name": "energy_kwh",
         "dataType": "double",
-        "value": 1247.8,
-        "description": "本班次累计能耗",
-        "isValid": true
+        "value": 1247.8
       },
       {
         "name": "camera_focus",
         "dataType": "string",
-        "value": "破碎站复核",
-        "description": "视频关注焦点",
-        "isValid": true
+        "value": "破碎站入口"
       },
       {
         "name": "camera_tile_visible",
         "dataType": "bool",
-        "value": true,
-        "description": "视频卡片可见状态",
-        "isValid": true
+        "value": true
       },
       {
         "name": "loop_writeback",
         "dataType": "string",
-        "value": "待确认",
-        "description": "动作回写状态",
-        "isValid": true
+        "value": "待确认"
       },
       {
         "name": "overview_header_payload",
@@ -84,32 +70,28 @@
         "value": {
           "title": "华颜 V1 集控总览",
           "subtitle": "调度摘要 / 全场状态 / 运行焦点"
-        },
-        "description": "总览头部对象数据",
-        "isValid": true
+        }
       },
       {
         "name": "overview_summary_items",
         "dataType": "array",
         "value": [
           {
-            "title": "告警",
-            "description": "2 条待复核，优先处理破碎站粉尘告警",
-            "tone": "#ffb347"
-          },
-          {
             "title": "调度",
-            "description": "联调巡检窗口已切换到夜班计划",
+            "description": "联合巡检窗口已开启",
             "tone": "#4eb2ff"
           },
           {
-            "title": "班组",
-            "description": "中控一班负责总览监控与回写确认",
+            "title": "告警",
+            "description": "2 条待复核，优先处理破碎站",
+            "tone": "#ffb347"
+          },
+          {
+            "title": "值守",
+            "description": "中控一班在线值守",
             "tone": "#20c997"
           }
-        ],
-        "description": "总览底部运营摘要",
-        "isValid": true
+        ]
       },
       {
         "name": "video_monitor_items",
@@ -125,9 +107,7 @@
             "value": "待复核",
             "tone": "#ffb347"
           }
-        ],
-        "description": "视频页侧栏监控摘要",
-        "isValid": true
+        ]
       },
       {
         "name": "video_alarm_rows",
@@ -145,15 +125,40 @@
             "message": "链路恢复，等待班组确认",
             "state": "normal"
           }
-        ],
-        "description": "视频页告警表",
-        "isValid": true
+        ]
+      },
+      {
+        "name": "joint_band_items",
+        "dataType": "array",
+        "value": [
+          {
+            "title": "调度",
+            "description": "夜班调度计划已生效",
+            "tone": "#4eb2ff"
+          },
+          {
+            "title": "告警",
+            "description": "优先核验 CAM-05",
+            "tone": "#ff6f6f"
+          },
+          {
+            "title": "现场",
+            "description": "巡检通道已开启",
+            "tone": "#20c997"
+          },
+          {
+            "title": "值守",
+            "description": "中控一班在线",
+            "tone": "#4eb2ff"
+          }
+        ]
       }
     ],
     "pages": [
       {
         "id": "page-overview",
         "title": "P0-01 集控总览",
+        "role": "global-overview",
         "templateType": "overview-p0",
         "width": 1920,
         "height": 1080,
@@ -230,6 +235,59 @@
             "actionModels": []
           },
           {
+            "id": "overview-status-dispatch",
+            "type": "IndustrialStatusCard",
+            "x": 404,
+            "y": 144,
+            "width": 280,
+            "height": 136,
+            "properties": {
+              "title": "调度模式",
+              "value": "联合巡检"
+            },
+            "bindingModels": [
+              {
+                "id": "bind-overview-dispatch",
+                "sourceType": "tag",
+                "sourceRef": "dispatch_mode",
+                "sourcePath": "value",
+                "targetProperty": "value",
+                "enabled": true,
+                "options": {
+                  "fallback": "联合巡检",
+                  "valueType": "string"
+                }
+              }
+            ],
+            "actionModels": []
+          },
+          {
+            "id": "overview-alarm-table",
+            "type": "IndustrialAlarmTable",
+            "x": 96,
+            "y": 312,
+            "width": 880,
+            "height": 260,
+            "properties": {
+              "title": "关键告警"
+            },
+            "bindingModels": [
+              {
+                "id": "bind-overview-alarms",
+                "sourceType": "tag",
+                "sourceRef": "video_alarm_rows",
+                "sourcePath": "value",
+                "targetProperty": "rows",
+                "enabled": true,
+                "options": {
+                  "fallback": [],
+                  "valueType": "array"
+                }
+              }
+            ],
+            "actionModels": []
+          },
+          {
             "id": "overview-summary-strip",
             "type": "IndustrialSummaryStrip",
             "x": 96,
@@ -271,6 +329,7 @@
       {
         "id": "page-video",
         "title": "P0-02 联合视频监控",
+        "role": "joint-video-monitoring",
         "templateType": "video-p0",
         "width": 1920,
         "height": 1080,
@@ -410,12 +469,39 @@
                 }
               }
             ]
+          },
+          {
+            "id": "video-joint-band-1",
+            "type": "IndustrialVideoP0JointBand",
+            "x": 64,
+            "y": 842,
+            "width": 1792,
+            "height": 206,
+            "properties": {
+              "items": []
+            },
+            "bindingModels": [
+              {
+                "id": "bind-video-joint-band-items",
+                "sourceType": "tag",
+                "sourceRef": "joint_band_items",
+                "sourcePath": "value",
+                "targetProperty": "items",
+                "enabled": true,
+                "options": {
+                  "fallback": [],
+                  "valueType": "array"
+                }
+              }
+            ],
+            "actionModels": []
           }
         ]
       },
       {
         "id": "page-detail",
         "title": "P0-03 设备详情与处置",
+        "role": "detail-disposal",
         "templateType": "detail",
         "width": 1920,
         "height": 1080,
@@ -469,6 +555,34 @@
                 "sourceRef": "energy_kwh",
                 "sourcePath": "value",
                 "targetProperty": "value",
+                "enabled": true,
+                "options": {
+                  "fallback": 1247.8,
+                  "valueType": "number"
+                }
+              }
+            ],
+            "actionModels": []
+          },
+          {
+            "id": "detail-trend-panel-1",
+            "type": "IndustrialTrendPanel",
+            "x": 92,
+            "y": 388,
+            "width": 552,
+            "height": 220,
+            "properties": {
+              "title": "能耗趋势",
+              "summaryValue": "1247.8",
+              "summaryLabel": "kWh"
+            },
+            "bindingModels": [
+              {
+                "id": "bind-detail-trend-summary",
+                "sourceType": "tag",
+                "sourceRef": "energy_kwh",
+                "sourcePath": "value",
+                "targetProperty": "summaryValue",
                 "enabled": true,
                 "options": {
                   "fallback": 1247.8,

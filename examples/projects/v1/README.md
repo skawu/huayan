@@ -1,13 +1,13 @@
 # 华颜 V1 正式样例目录
 
-本目录只放正式 V1 交付样例，不放回归样例，也不放实验样例。
+本目录用于 V1.0.0.0 的正式样例资产，分为两类：
 
-当前正式样例：
-
-- `huayan-v1-baseline.huayan.json`
+- 主样例：`huayan-v1-baseline.huayan.json`
+- 场景样例：`scenarios/*.huayan.json`（不少于 5 个工业场景）
 
 使用规则：
 
-1. Runtime install 后目录必须能直接加载该样例。
-2. Designer 若支持直接打开，也应以该样例作为正式 V1 演示与编辑基线。
-3. 新增样例必须说明业务角色、页面角色和交付用途，禁止再放占位文件。
+1. Runtime install 后目录必须能直接加载这些样例。
+2. Designer 支持打开时，优先以主样例和场景样例作为演示与编辑基线。
+3. 本目录不放 regression/experimental 样例。
+4. 场景样例的批量验证入口为 `tools/validation/regression/Invoke-V1SampleProjects.ps1`。

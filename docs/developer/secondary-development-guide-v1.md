@@ -1,46 +1,33 @@
-# 华颜 V1 二次开发指南
+# 华颜 V1 二次开发指南（骨架）
 
-## 1. 核心对象关系
-1. 工程主链：`ProjectDocument -> ProjectModel -> PageModel -> WidgetInstanceModel`
-2. 绑定与动作模型：`BindingModel` / `ActionModel`
-3. 运行时数据链：`ITagService -> RuntimeDataBridge`
-4. 组件定义链：`metadata -> runtimeEntry -> Runtime component`
+## 1. 关键结构
+1. ProjectDocument：工程文件主模型。
+2. Metadata Registry：组件元数据注册。
+3. RuntimeDataBridge：运行态 tags 统一读写。
+4. Designer / Runtime：分别负责编辑与运行。
 
-## 2. 正式入口
-1. Designer C++：`designer/src/designer_entry.cpp`
-2. Designer QML root：`designer/qml/app/HyDesignerApp.qml`
-3. Runtime C++：`runtime/src/main.cpp`
-4. Runtime QML root：`runtime/qml/app/HyRuntimeApp.qml`
+## 2. 新增组件的最小路径
+1. 在正式 QML 目录新增组件文件（如 `runtime/qml/components/common/`）。
+2. 更新 `qmldir` 与 `resources.qrc`。
+3. 在 metadata 注册组件类型与 `runtimeEntry`。
+4. 为组件声明默认属性、可编辑属性、可绑定属性、动作定义。
 
-## 3. ProjectDocument 工程链
-1. 打开工程：`ProjectDocumentController::loadProject()`
-2. 保存工程：`ProjectDocumentController::saveProject()`
-3. Runtime 加载：`--project <file>` 后读取 `ProjectDocument`
+## 3. 工程模型关系
+1. `ProjectDocument` 里包含 `pages / items / tags`。
+2. 每个 item 可声明 `BindingModel` 与 `ActionModel`。
+3. Runtime 优先消费结构化 `BindingModel / ActionModel`，并保持兼容回退。
 
-## 4. RuntimeDataBridge 使用要点
-1. QML 不直连设备，统一经由 `runtimeDataBridge`。
-2. `runtimeDataBridge.readTagValue(name, sourcePath, fallback)` 支持路径读取。
-3. `runtimeDataBridge.updateTagValue(name, value)` 统一写回。
-4. `BindingModel.sourceRef + sourcePath` 与 tags 对齐。
+## 4. RuntimeDataBridge 接入点
+1. Runtime 读取 `tags` 后交给 bridge 管理。
+2. 组件字段通过 `bindingModels.sourceRef/sourcePath` 从 bridge 取值。
+3. 动作（如 `writeTag`）通过 bridge 更新 tag。
 
-## 5. 组件 metadata 接入
-新增组件时需在 `ComponentMetadataRegistry` 注册：
-1. `type/title/category/designerGroup`
-2. `runtimeEntry`
-3. `defaultProperties/editableProperties`
-4. `bindableProperties/actions`
+## 5. 样例接入
+1. 主样例：`examples/projects/v1/huayan-v1-baseline.huayan.json`
+2. 场景样例：`examples/projects/v1/scenarios/*.huayan.json`
+3. 批量验证：`tools/validation/regression/Invoke-V1SampleProjects.ps1`
 
-## 6. 最小闭环验证
-1. Designer 打开正式样例：`examples/projects/v1/huayan-v1-baseline.huayan.json`
-2. 保存到新路径（闭环产物）
-3. Runtime 用 `--project` 加载保存产物
-4. 验证字段：
-   - pages
-   - items
-   - tags
-   - bindingModels
-   - actionModels
-
-## 7. 回归入口
-1. `tools/validation/regression/Invoke-ProjectOpenSaveRuntimeLoop.ps1`
-2. `tools/validation/regression/Invoke-V1RuntimeDataBridgeCheck.ps1`
+## 6. 本地构建与验证基线
+1. 顶层 `build/` 执行 configure/build/install。
+2. 执行 Designer/Runtime smoke。
+3. 执行样例批量验证与编码检查。

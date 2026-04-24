@@ -40,6 +40,8 @@
         <file>runtime/qml/components/common/HyStatusCard.qml</file>
         <file>runtime/qml/components/common/HyStatusLight.qml</file>
         <file>runtime/qml/components/common/HySummaryStrip.qml</file>
+        <file>runtime/qml/components/common/HyActionEntry.qml</file>
+        <file>runtime/qml/components/common/HyLabeledValue.qml</file>
         <file>runtime/qml/components/common/IndustrialTrendPanel.qml</file>
         <file>runtime/qml/components/common/qmldir</file>
         <file>runtime/qml/components/RuntimeSceneViewport.qml</file>

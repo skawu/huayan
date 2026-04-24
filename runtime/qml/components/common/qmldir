@@ -17,3 +17,7 @@ HyStatusLight 1.0 HyStatusLight.qml
 IndustrialSummaryStrip 1.0 HySummaryStrip.qml
 HySummaryStrip 1.0 HySummaryStrip.qml
 IndustrialTrendPanel 1.0 IndustrialTrendPanel.qml
+IndustrialActionEntry 1.0 HyActionEntry.qml
+HyActionEntry 1.0 HyActionEntry.qml
+IndustrialLabeledValue 1.0 HyLabeledValue.qml
+HyLabeledValue 1.0 HyLabeledValue.qml

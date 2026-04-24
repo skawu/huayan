@@ -1,6 +1,6 @@
 param(
     [string]$InstallRoot = "build/install",
-    [string]$ProjectPath = "examples/projects/regression/mvp-configuration-loop.huayan.json",
+    [string]$ProjectPath = "examples/projects/v1/huayan-v1-baseline.huayan.json",
     [int]$DurationSeconds = 2
 )
 
