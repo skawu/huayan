@@ -31,3 +31,41 @@
 1. 顶层 `build/` 执行 configure/build/install。
 2. 执行 Designer/Runtime smoke。
 3. 执行样例批量验证与编码检查。
+
+## 7. 属性编辑与 ProjectDocument / Metadata 的关系
+
+### 7.1 组件元数据（ComponentMetadata）
+
+组件元数据定义了组件的属性、绑定和动作，它包括：
+
+- **defaultProperties**：组件的默认属性值
+- **editableProperties**：可在 Designer 中编辑的属性
+- **bindableProperties**：可绑定到 tag 的属性
+- **actions**：组件支持的动作
+
+### 7.2 属性编辑流程
+
+1. **选择组件**：在 Designer 中选择一个组件
+2. **加载元数据**：根据组件类型加载对应的 ComponentMetadata
+3. **显示属性**：在 Inspector 面板中显示可编辑的属性
+4. **编辑属性**：用户修改属性值
+5. **更新 ProjectDocument**：将修改后的属性写回 ProjectDocument
+6. **保存工程**：将 ProjectDocument 保存为 .huayan.json 文件
+
+### 7.3 属性编辑与运行时的关系
+
+- **Designer 编辑**：修改组件的属性，这些属性会被保存在 ProjectDocument 中
+- **Runtime 加载**：Runtime 从 ProjectDocument 加载组件属性，并使用这些属性初始化组件
+- **数据绑定**：组件的某些属性可能会被绑定到 tag，RuntimeDataBridge 会实时更新这些属性值
+
+### 7.4 示例：编辑 HyLabeledValue 的属性
+
+1. **在 Designer 中选择 HyLabeledValue 组件**
+2. **在 Inspector 面板中编辑以下属性**：
+   - label：字段标签
+   - value：字段值
+   - unit：单位
+   - status：状态（normal/warning/alarm）
+3. **保存工程**：属性会被写回 ProjectDocument
+4. **Runtime 加载**：组件会显示编辑后的属性值
+5. **数据绑定**：如果 value 或 status 绑定到了 tag，RuntimeDataBridge 会实时更新这些值

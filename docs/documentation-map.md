@@ -1,10 +1,21 @@
 # 文档导航（documentation-map.md）
 
-## 产品
+## 产品规划与路线图
+- `docs/product/product-roadmap.md` ⭐ **长期愿景与演进路线（新增）**
+- `docs/product/product-vision-and-target-state-v1.md`
+- `docs/product/version-roadmap-v1.md`
+- `docs/release/version-scope/` ⭐ **版本范围文档目录（新增）**
+  - `v1.0.0.0.md`
+  - `v1.1.md`
+  - `v1.2.md`
+  - `v2.0.md`
+
+## 产品管理
 - `docs/product/product-vision-and-target-state-v1.md`
 - `docs/product/v1-feature-list.md`
-- `docs/product/version-roadmap-v1.md`
 - `docs/product/epics-and-milestones-v1.md`
+- `docs/product/requirement-intake-guide.md` ⭐ **外部需求输入机制（新增）**
+- `docs/product/backlog.md` ⭐ **产品 Backlog（新增）**
 
 ## 架构
 - `docs/architecture/technical-architecture-v1.md`

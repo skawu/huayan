@@ -11,12 +11,16 @@
 
 ## 3. 工程打开与保存
 1. 在 Designer 中打开 `.huayan.json` 工程。
-2. 修改页面、组件、绑定或动作配置。
+2. **编辑基础属性**：
+   - 选择组件，在 Inspector 面板中编辑属性
+   - 支持编辑 label、value、unit、status 等基础属性
+   - 支持编辑 actionName/actionId 等操作属性
 3. 保存工程到指定路径，生成 `ProjectDocument`。
 
 ## 4. Runtime 加载工程
 1. 使用 `--project` 加载工程。
 2. 验证页面切换、字段显示与动作行为。
+3. 验证编辑后的属性能正确显示。
 
 ## 5. 正式样例使用
 1. 主样例：`examples/projects/v1/huayan-v1-baseline.huayan.json`

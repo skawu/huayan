@@ -1,0 +1,99 @@
+name: 🎯 场景需求
+description: 提出一个工业场景需求或样例建议
+labels: [type-scenario]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢您提出场景需求！请详细描述您想要解决的工业场景。
+  
+  - type: textarea
+    id: scenario_name
+    attributes:
+      label: 场景名称
+      description: 给这个场景起一个清晰的名称
+      placeholder: "例如：泵站实时监控系统"
+    validations:
+      required: true
+  
+  - type: textarea
+    id: industry
+    attributes:
+      label: 行业领域
+      description: 描述所属的行业与细分领域
+      placeholder: "例如：水务行业 - 供水泵站 - 实时监控"
+    validations:
+      required: true
+  
+  - type: textarea
+    id: description
+    attributes:
+      label: 场景描述
+      description: 详细描述这个工业场景的业务流程
+      placeholder: |
+        工人通过监控系统查看泵站的实时状态，包括：
+        - 各泵的运行状态（启停、转速）
+        - 进出口压力、流量、温度等参数
+        - 告警信息与历史事件
+    validations:
+      required: true
+  
+  - type: textarea
+    id: expected_pages
+    attributes:
+      label: 期望的页面效果
+      description: 描述您期望在华颜中看到的页面设计
+      placeholder: |
+        总览页：展示 5 个泵的运行状态卡片
+        详情页：单个泵的详细参数与控制按钮
+        告警页：告警历史与处理记录
+    validations:
+      required: true
+  
+  - type: textarea
+    id: data_sources
+    attributes:
+      label: 涉及的数据源与设备
+      description: 列出需要接入的协议、设备品牌和数量
+      placeholder: |
+        - OPC-UA 服务器 1 台（主控制系统）
+        - Modbus RTU 5 个泵的本地控制器
+        - 总计 100+ 数据点
+    validations:
+      required: true
+  
+  - type: textarea
+    id: relation
+    attributes:
+      label: 与现有样例的关系
+      description: 此场景是否与现有样例相关或可改进现有样例
+      placeholder: "可基于现有的泵站样例改进"
+  
+  - type: dropdown
+    id: priority
+    attributes:
+      label: 优先级建议
+      description: 您认为此场景的优先级
+      options:
+        - 低（研究用途）
+        - 中（有一定需求）
+        - 高（多个用户需要）
+  
+  - type: dropdown
+    id: target_version
+    attributes:
+      label: 建议纳入的版本
+      description: 您认为此场景应该在哪个版本实现
+      options:
+        - V1.0.0.0（已发布）
+        - V1.1
+        - V1.2
+        - V2.0
+        - 后续版本
+  
+  - type: textarea
+    id: additional
+    attributes:
+      label: 其他信息
+      description: 任何其他相关信息或参考资料
+      placeholder: "例如：参考某个实际工程的设计"

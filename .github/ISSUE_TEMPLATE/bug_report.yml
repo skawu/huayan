@@ -1,0 +1,91 @@
+name: 🐛 缺陷报告
+description: 报告 Designer 或 Runtime 中的缺陷与异常
+labels: [type-bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢您的反馈！请尽量详细地描述缺陷，帮助我们快速定位问题。
+  
+  - type: textarea
+    id: description
+    attributes:
+      label: 缺陷描述
+      description: 简洁描述缺陷现象与期望行为的区别
+      placeholder: "例如：打开大工程时 Designer 响应缓慢"
+    validations:
+      required: true
+  
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 清楚地列出复现缺陷的步骤
+      placeholder: |
+        1. 打开项目 XXX.huayan.json
+        2. 点击组件库中的 HyMetricCard
+        3. ...
+        结果：应用卡死
+    validations:
+      required: true
+  
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为
+      description: 描述您期望的正确行为
+      placeholder: "应该在 2 秒内加载完成"
+    validations:
+      required: true
+  
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际行为
+      description: 描述实际发生的行为
+      placeholder: "加载需要 10 秒，UI 无响应"
+    validations:
+      required: true
+  
+  - type: dropdown
+    id: severity
+    attributes:
+      label: 严重程度
+      description: 此缺陷的严重程度
+      options:
+        - 🔴 关键（无法使用基本功能）
+        - 🟠 高（严重降低效率）
+        - 🟡 中（有明显影响）
+        - 🟢 低（轻微影响或视觉问题）
+    validations:
+      required: true
+  
+  - type: textarea
+    id: environment
+    attributes:
+      label: 环境信息
+      description: 提供您的系统环境信息
+      placeholder: |
+        - 操作系统：Windows 11 / Ubuntu 22.04
+        - 华颜版本：V1.0.0.0
+        - 工程文件：[附件或路径]
+    validations:
+      required: true
+  
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志与附件
+      description: 粘贴相关日志或附加截图、工程文件
+      placeholder: "粘贴日志内容，或描述如何获取"
+  
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: 检查清单
+      options:
+        - label: 我已搜索现有 Issue，确认这不是重复报告
+          required: true
+        - label: 我提供了完整的复现步骤
+          required: true
+        - label: 我提供了环境信息

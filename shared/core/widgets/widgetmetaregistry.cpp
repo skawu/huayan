@@ -67,10 +67,11 @@ void WidgetMetaRegistry::registerWidget(const WidgetMeta &meta)
 
 void WidgetMetaRegistry::registerBuiltins()
 {
+    // 数据展示
     registerWidget(makeWidgetMeta(
         QStringLiteral("TextLabel"),
         QStringLiteral("Text Label"),
-        QStringLiteral("Basic"),
+        QStringLiteral("数据展示"),
         QStringLiteral("BasicComponents"),
         QStringLiteral("TextLabel"),
         200.0,
@@ -87,21 +88,67 @@ void WidgetMetaRegistry::registerBuiltins()
     ));
 
     registerWidget(makeWidgetMeta(
-        QStringLiteral("PushButton"),
-        QStringLiteral("Push Button"),
-        QStringLiteral("Basic"),
-        QStringLiteral("BasicComponents"),
-        QStringLiteral("PushButton"),
-        120.0,
-        40.0,
-        QVariantMap{{QStringLiteral("text"), QStringLiteral("Button")}},
-        QVariantMap{{QStringLiteral("text"), QStringLiteral("string")}}
+        QStringLiteral("Gauge"),
+        QStringLiteral("Gauge"),
+        QStringLiteral("数据展示"),
+        QStringLiteral("IndustrialComponents"),
+        QStringLiteral("Gauge"),
+        200.0,
+        200.0,
+        QVariantMap{
+            {QStringLiteral("value"), 0.0},
+            {QStringLiteral("label"), QStringLiteral("Gauge")}
+        },
+        QVariantMap{
+            {QStringLiteral("value"), QStringLiteral("number")},
+            {QStringLiteral("label"), QStringLiteral("string")},
+            {QStringLiteral("tagName"), QStringLiteral("string")}
+        }
     ));
 
     registerWidget(makeWidgetMeta(
+        QStringLiteral("TrendChart"),
+        QStringLiteral("Trend Chart"),
+        QStringLiteral("数据展示"),
+        QStringLiteral("ChartComponents"),
+        QStringLiteral("TrendChart"),
+        400.0,
+        300.0,
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("Trend Chart")},
+            {QStringLiteral("data"), QVariantList{}}
+        },
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("string")},
+            {QStringLiteral("data"), QStringLiteral("array")}
+        }
+    ));
+
+    registerWidget(makeWidgetMeta(
+        QStringLiteral("BarChart"),
+        QStringLiteral("Bar Chart"),
+        QStringLiteral("数据展示"),
+        QStringLiteral("ChartComponents"),
+        QStringLiteral("BarChart"),
+        400.0,
+        300.0,
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("Bar Chart")},
+            {QStringLiteral("values"), QVariantList{0, 0, 0, 0}},
+            {QStringLiteral("categories"), QVariantList{}}
+        },
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("string")},
+            {QStringLiteral("values"), QStringLiteral("array")},
+            {QStringLiteral("categories"), QStringLiteral("array")}
+        }
+    ));
+
+    // 状态反馈
+    registerWidget(makeWidgetMeta(
         QStringLiteral("Indicator"),
         QStringLiteral("Indicator"),
-        QStringLiteral("Basic"),
+        QStringLiteral("状态反馈"),
         QStringLiteral("BasicComponents"),
         QStringLiteral("Indicator"),
         50.0,
@@ -114,9 +161,53 @@ void WidgetMetaRegistry::registerBuiltins()
     ));
 
     registerWidget(makeWidgetMeta(
+        QStringLiteral("IndustrialIndicator"),
+        QStringLiteral("Industrial Indicator"),
+        QStringLiteral("状态反馈"),
+        QStringLiteral("IndustrialComponents"),
+        QStringLiteral("IndustrialIndicator"),
+        60.0,
+        60.0,
+        QVariantMap{
+            {QStringLiteral("value"), false},
+            {QStringLiteral("label"), QStringLiteral("Indicator")}
+        },
+        QVariantMap{
+            {QStringLiteral("value"), QStringLiteral("bool")},
+            {QStringLiteral("label"), QStringLiteral("string")}
+        }
+    ));
+
+    // 操作入口
+    registerWidget(makeWidgetMeta(
+        QStringLiteral("PushButton"),
+        QStringLiteral("Push Button"),
+        QStringLiteral("操作入口"),
+        QStringLiteral("BasicComponents"),
+        QStringLiteral("PushButton"),
+        120.0,
+        40.0,
+        QVariantMap{{QStringLiteral("text"), QStringLiteral("Button")}},
+        QVariantMap{{QStringLiteral("text"), QStringLiteral("string")}}
+    ));
+
+    registerWidget(makeWidgetMeta(
+        QStringLiteral("IndustrialButton"),
+        QStringLiteral("Industrial Button"),
+        QStringLiteral("操作入口"),
+        QStringLiteral("IndustrialComponents"),
+        QStringLiteral("IndustrialButton"),
+        120.0,
+        60.0,
+        QVariantMap{{QStringLiteral("label"), QStringLiteral("Industrial Button")}},
+        QVariantMap{{QStringLiteral("label"), QStringLiteral("string")}}
+    ));
+
+    // 工业设备
+    registerWidget(makeWidgetMeta(
         QStringLiteral("Valve"),
         QStringLiteral("Valve"),
-        QStringLiteral("Industrial"),
+        QStringLiteral("工业设备"),
         QStringLiteral("IndustrialComponents"),
         QStringLiteral("Valve"),
         100.0,
@@ -133,7 +224,7 @@ void WidgetMetaRegistry::registerBuiltins()
     registerWidget(makeWidgetMeta(
         QStringLiteral("Tank"),
         QStringLiteral("Tank"),
-        QStringLiteral("Industrial"),
+        QStringLiteral("工业设备"),
         QStringLiteral("IndustrialComponents"),
         QStringLiteral("Tank"),
         120.0,
@@ -152,7 +243,7 @@ void WidgetMetaRegistry::registerBuiltins()
     registerWidget(makeWidgetMeta(
         QStringLiteral("Motor"),
         QStringLiteral("Motor"),
-        QStringLiteral("Industrial"),
+        QStringLiteral("工业设备"),
         QStringLiteral("IndustrialComponents"),
         QStringLiteral("Motor"),
         120.0,
@@ -169,7 +260,7 @@ void WidgetMetaRegistry::registerBuiltins()
     registerWidget(makeWidgetMeta(
         QStringLiteral("Pump"),
         QStringLiteral("Pump"),
-        QStringLiteral("Industrial"),
+        QStringLiteral("工业设备"),
         QStringLiteral("IndustrialComponents"),
         QStringLiteral("Pump"),
         120.0,
@@ -180,93 +271,6 @@ void WidgetMetaRegistry::registerBuiltins()
         QVariantMap{
             {QStringLiteral("running"), QStringLiteral("bool")},
             {QStringLiteral("tagName"), QStringLiteral("string")}
-        }
-    ));
-
-    registerWidget(makeWidgetMeta(
-        QStringLiteral("Gauge"),
-        QStringLiteral("Gauge"),
-        QStringLiteral("Industrial"),
-        QStringLiteral("IndustrialComponents"),
-        QStringLiteral("Gauge"),
-        200.0,
-        200.0,
-        QVariantMap{
-            {QStringLiteral("value"), 0.0},
-            {QStringLiteral("label"), QStringLiteral("Gauge")}
-        },
-        QVariantMap{
-            {QStringLiteral("value"), QStringLiteral("number")},
-            {QStringLiteral("label"), QStringLiteral("string")},
-            {QStringLiteral("tagName"), QStringLiteral("string")}
-        }
-    ));
-
-    registerWidget(makeWidgetMeta(
-        QStringLiteral("IndustrialButton"),
-        QStringLiteral("Industrial Button"),
-        QStringLiteral("Industrial"),
-        QStringLiteral("IndustrialComponents"),
-        QStringLiteral("IndustrialButton"),
-        120.0,
-        60.0,
-        QVariantMap{{QStringLiteral("label"), QStringLiteral("Industrial Button")}},
-        QVariantMap{{QStringLiteral("label"), QStringLiteral("string")}}
-    ));
-
-    registerWidget(makeWidgetMeta(
-        QStringLiteral("IndustrialIndicator"),
-        QStringLiteral("Industrial Indicator"),
-        QStringLiteral("Industrial"),
-        QStringLiteral("IndustrialComponents"),
-        QStringLiteral("IndustrialIndicator"),
-        60.0,
-        60.0,
-        QVariantMap{
-            {QStringLiteral("value"), false},
-            {QStringLiteral("label"), QStringLiteral("Indicator")}
-        },
-        QVariantMap{
-            {QStringLiteral("value"), QStringLiteral("bool")},
-            {QStringLiteral("label"), QStringLiteral("string")}
-        }
-    ));
-
-    registerWidget(makeWidgetMeta(
-        QStringLiteral("TrendChart"),
-        QStringLiteral("Trend Chart"),
-        QStringLiteral("Chart"),
-        QStringLiteral("ChartComponents"),
-        QStringLiteral("TrendChart"),
-        400.0,
-        300.0,
-        QVariantMap{
-            {QStringLiteral("title"), QStringLiteral("Trend Chart")},
-            {QStringLiteral("data"), QVariantList{}}
-        },
-        QVariantMap{
-            {QStringLiteral("title"), QStringLiteral("string")},
-            {QStringLiteral("data"), QStringLiteral("array")}
-        }
-    ));
-
-    registerWidget(makeWidgetMeta(
-        QStringLiteral("BarChart"),
-        QStringLiteral("Bar Chart"),
-        QStringLiteral("Chart"),
-        QStringLiteral("ChartComponents"),
-        QStringLiteral("BarChart"),
-        400.0,
-        300.0,
-        QVariantMap{
-            {QStringLiteral("title"), QStringLiteral("Bar Chart")},
-            {QStringLiteral("values"), QVariantList{0, 0, 0, 0}},
-            {QStringLiteral("categories"), QVariantList{}}
-        },
-        QVariantMap{
-            {QStringLiteral("title"), QStringLiteral("string")},
-            {QStringLiteral("values"), QStringLiteral("array")},
-            {QStringLiteral("categories"), QStringLiteral("array")}
         }
     ));
 }

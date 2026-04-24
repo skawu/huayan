@@ -9,22 +9,25 @@
 
 | 功能项 | 完成标准 | 当前状态 |
 | --- | --- | --- |
-| 工程打开 | Designer 可打开 `.huayan.json` 工程 | In Progress |
-| 工程保存 | Designer 可保存工程且结构合法 | In Progress |
+| 工程打开 | Designer 可打开 `.huayan.json` 工程 | Done |
+| 工程保存 | Designer 可保存工程且结构合法 | Done |
 | Runtime 加载工程 | Runtime 支持 `--project` 加载工程并显示页面 | Done |
 | RuntimeDataBridge 最小数据链 | Runtime 通过 bridge 统一读取 tags，QML 不直连设备 | Done |
 | RuntimeDataBridge 数据展示增强 | 支持 `string/number/bool/array/object` 与 `sourcePath` 读取 | Done |
 | V1 样例数据驱动可见化 | 至少一组组件字段由运行态 tag 驱动并可验证 | Done |
 | 三张核心 P0 页面 | 总览/视频/详情可运行 | Done |
-| 基础组件集 | 基础控件清单可查，主链组件可复用 | In Progress |
+| 基础组件集 | 基础控件清单可查，主链组件可复用 | Done |
 | 5 个工业场景样例 | `examples/projects/v1/scenarios/` 下不少于 5 个可加载工程 | Done |
 | 样例进入 package | ZIP 内包含主样例、场景样例与样例说明 | Done |
 | package 快速开始说明 | ZIP 根目录含 `README_CN.md`，并可引导启动与样例加载 | Done |
 | 构建/install/ZIP | 顶层 `build/` 可完成 configure/build/install/package | Done |
 | 正式 exe 可视启动 | Designer 与 Runtime 正式 exe 可启动 | Done |
-| 用户手册与样例说明 | 用户文档含样例打开、运行说明 | In Progress |
-| 二次开发文档骨架 | 二开文档包含 ProjectDocument/Metadata/Bridge 关系 | In Progress |
+| 用户手册与样例说明 | 用户文档含样例打开、运行说明 | Done |
+| 二次开发文档骨架 | 二开文档包含 ProjectDocument/Metadata/Bridge 关系 | Done |
 | 最小测试/回归入口 | 至少有工程闭环与样例批量验证入口 | Done |
+| Designer 基础属性编辑 | Inspector 支持编辑组件基础属性 | Done |
+| 场景样例可编辑闭环 | 打开样例 → 编辑属性 → 保存 → Runtime 加载 | Done |
+| 保存后 Runtime 加载 | 保存的工程可被 Runtime 正确加载 | Done |
 
 ## 3. 本轮功能包完成标准（PR-CC）
 1. 发布包包含 quick start、主样例、5 个场景样例、样例说明。

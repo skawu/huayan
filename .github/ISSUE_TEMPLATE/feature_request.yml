@@ -1,0 +1,112 @@
+name: ✨ 功能需求
+description: 建议 Designer 或 Runtime 的新功能改进
+labels: [type-feature]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢您提出功能建议！请清晰描述您需要的功能。
+  
+  - type: dropdown
+    id: feature_area
+    attributes:
+      label: 功能领域
+      description: 此功能属于 Designer 还是 Runtime
+      options:
+        - Designer（编辑工具）
+        - Runtime（运行时）
+        - 两者
+        - 其他
+    validations:
+      required: true
+  
+  - type: textarea
+    id: feature_name
+    attributes:
+      label: 功能名称
+      description: 清晰的功能名称
+      placeholder: "例如：撤销/重做功能"
+    validations:
+      required: true
+  
+  - type: textarea
+    id: problem
+    attributes:
+      label: 当前问题
+      description: 描述为什么需要这个功能
+      placeholder: |
+        当前 Designer 中配置错误后无法撤销，
+        用户需要重新配置整个组件，效率很低。
+    validations:
+      required: true
+  
+  - type: textarea
+    id: expected_behavior
+    attributes:
+      label: 期望的功能行为
+      description: 详细描述功能应该如何工作
+      placeholder: |
+        1. 用户在 Designer 中做任何修改时自动记录
+        2. 提供 Ctrl+Z（撤销）和 Ctrl+Y（重做）快捷键
+        3. 支持无限次撤销/重做（受内存限制）
+        4. 菜单中显示撤销/重做选项
+    validations:
+      required: true
+  
+  - type: textarea
+    id: use_cases
+    attributes:
+      label: 典型使用场景
+      description: 列出此功能的使用场景
+      placeholder: |
+        1. 误删组件后快速撤销
+        2. 尝试多种方案时快速切换
+        3. 批量修改后部分回退
+    validations:
+      required: true
+  
+  - type: textarea
+    id: reference
+    attributes:
+      label: 参考实现
+      description: 参考其他工具或项目的实现
+      placeholder: "Figma 中的撤销/重做实现"
+  
+  - type: dropdown
+    id: priority
+    attributes:
+      label: 优先级建议
+      description: 您认为此功能的优先级
+      options:
+        - 低（Nice to have）
+        - 中（有实用价值）
+        - 高（核心功能）
+  
+  - type: dropdown
+    id: target_version
+    attributes:
+      label: 建议纳入的版本
+      description: 您认为此功能应该在哪个版本实现
+      options:
+        - V1.0.0.0（已发布）
+        - V1.1
+        - V1.2
+        - V2.0
+        - 后续版本
+  
+  - type: textarea
+    id: acceptance_criteria
+    attributes:
+      label: 验收标准
+      description: 此功能应该如何验证完成
+      placeholder: |
+        - [ ] 撤销/重做快捷键正常工作
+        - [ ] 菜单选项可用
+        - [ ] 支持无限次撤销
+        - [ ] 性能良好（< 100ms 响应）
+  
+  - type: textarea
+    id: additional
+    attributes:
+      label: 其他信息
+      description: 任何其他相关信息或建议
