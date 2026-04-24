@@ -6,7 +6,7 @@
     "sample": "pump-station-monitoring",
     "sampleRole": "v1-scenario",
     "scenarioType": "water-pump-station",
-    "description": "泵站压力流量与告警联动监控",
+    "description": "泵站压力、流量与告警联动监控场景",
     "productVersion": "V1.0.0.0"
   },
   "project": {
@@ -23,16 +23,19 @@
       { "name": "pump_flow_rate", "dataType": "double", "value": 428.5 },
       { "name": "pump_pressure", "dataType": "double", "value": 1.62 },
       { "name": "pump_state", "dataType": "string", "value": "主泵运行" },
+      { "name": "pump_command_state", "dataType": "string", "value": "待确认" },
       { "name": "pump_alarm_rows", "dataType": "array", "value": [
         { "time": "10:22", "tag": "P-01", "message": "出口压力波动超限", "state": "alarm" },
         { "time": "10:25", "tag": "P-02", "message": "备用泵待命中", "state": "normal" }
       ] },
       { "name": "pump_summary_items", "dataType": "array", "value": [
-        { "title": "流量", "description": "当前 428.5 m³/h", "tone": "#4eb2ff" },
+        { "title": "流量", "description": "当前 428.5 m3/h", "tone": "#4eb2ff" },
         { "title": "压力", "description": "出口 1.62 MPa", "tone": "#20c997" },
         { "title": "调度", "description": "夜班巡检窗口进行中", "tone": "#ffb347" }
       ] },
-      { "name": "pump_ack", "dataType": "string", "value": "待确认" }
+      { "name": "pump_ack", "dataType": "string", "value": "待确认" },
+      { "name": "pump_efficiency", "dataType": "double", "value": 94.1 },
+      { "name": "pump_mode", "dataType": "string", "value": "自动稳压" }
     ],
     "pages": [
       {
@@ -59,7 +62,7 @@
             "id": "pump-flow-card",
             "type": "IndustrialMetricCard",
             "x": 72, "y": 176, "width": 300, "height": 148,
-            "properties": { "title": "瞬时流量", "value": "428.5", "unit": "m³/h" },
+            "properties": { "title": "瞬时流量", "value": "428.5", "unit": "m3/h" },
             "bindingModels": [
               { "id": "bind-pump-flow", "sourceType": "tag", "sourceRef": "pump_flow_rate", "sourcePath": "value", "targetProperty": "value", "enabled": true, "options": { "fallback": 428.5, "valueType": "number" } }
             ],
@@ -76,9 +79,39 @@
             "actionModels": []
           },
           {
+            "id": "pump-pressure-labeled",
+            "type": "IndustrialLabeledValue",
+            "x": 720, "y": 204, "width": 280, "height": 66,
+            "properties": { "label": "压力快照", "value": "--", "unit": "MPa", "status": "normal", "emphasis": true },
+            "bindingModels": [
+              { "id": "bind-pump-pressure-labeled", "sourceType": "tag", "sourceRef": "pump_pressure", "sourcePath": "value", "targetProperty": "value", "enabled": true, "options": { "fallback": 1.62, "valueType": "number" } }
+            ],
+            "actionModels": []
+          },
+          {
+            "id": "pump-action-entry",
+            "type": "IndustrialActionEntry",
+            "x": 720, "y": 280, "width": 280, "height": 104,
+            "properties": {
+              "label": "确认泵站告警",
+              "hint": "写入确认标签",
+              "statusText": "待确认",
+              "actionId": "pump-ack-action",
+              "actionName": "pump_ack",
+              "disabled": false
+            },
+            "bindingModels": [
+              { "id": "bind-pump-command-state", "sourceType": "tag", "sourceRef": "pump_command_state", "sourcePath": "value", "targetProperty": "statusText", "enabled": true, "options": { "fallback": "待确认", "valueType": "string" } }
+            ],
+            "actionModels": [
+              { "id": "action-pump-entry-ack", "type": "writeTag", "title": "确认泵站告警", "trigger": "actionTriggered", "enabled": true, "parameters": { "tag": "pump_ack", "value": "已确认" } },
+              { "id": "action-pump-entry-state", "type": "writeTag", "title": "更新动作状态", "trigger": "actionTriggered", "enabled": true, "parameters": { "tag": "pump_command_state", "value": "已确认" } }
+            ]
+          },
+          {
             "id": "pump-state-card",
             "type": "IndustrialStatusCard",
-            "x": 720, "y": 176, "width": 300, "height": 148,
+            "x": 1040, "y": 176, "width": 300, "height": 148,
             "properties": { "title": "泵组状态", "value": "主泵运行" },
             "bindingModels": [
               { "id": "bind-pump-state", "sourceType": "tag", "sourceRef": "pump_state", "sourcePath": "value", "targetProperty": "value", "enabled": true, "options": { "fallback": "主泵运行", "valueType": "string" } }
@@ -104,7 +137,7 @@
               { "id": "bind-pump-summary", "sourceType": "tag", "sourceRef": "pump_summary_items", "sourcePath": "value", "targetProperty": "items", "enabled": true, "options": { "fallback": [], "valueType": "array" } }
             ],
             "actionModels": [
-              { "id": "action-pump-ack", "type": "writeTag", "title": "确认泵站摘要", "trigger": "openSummary", "enabled": true, "parameters": { "tag": "pump_ack", "value": "泵站场景已确认" } }
+              { "id": "action-pump-ack", "type": "writeTag", "title": "确认泵站摘要", "trigger": "openSummary", "enabled": true, "parameters": { "tag": "pump_command_state", "value": "已确认" } }
             ]
           }
         ]
