@@ -20,6 +20,9 @@ public:
     Q_INVOKABLE bool hasTag(const QString &name) const;
     Q_INVOKABLE QVariant getTagValue(const QString &name) const;
     Q_INVOKABLE QVariantMap getTagInfo(const QString &name) const;
+    Q_INVOKABLE QVariant readTagValue(const QString &name,
+                                      const QString &sourcePath = QStringLiteral("value"),
+                                      const QVariant &fallback = QVariant()) const;
     Q_INVOKABLE QStringList getAllTags() const;
     Q_INVOKABLE bool updateTagValue(const QString &name, const QVariant &value);
     Q_INVOKABLE QVariantMap snapshot() const;
@@ -37,6 +40,13 @@ private slots:
 private:
     void syncAllTags();
     void syncSingleTag(const QString &name);
+    QVariant resolveValueByPath(const QVariantMap &tagInfo,
+                                const QString &sourcePath,
+                                const QVariant &fallback) const;
+    QVariant extractByPath(const QVariant &root,
+                           const QStringList &segments,
+                           const QVariant &fallback) const;
+    void logTagTypeSummary() const;
 
     ITagService *m_tagService = nullptr;
     QHash<QString, QVariantMap> m_tagCache;

@@ -65,10 +65,27 @@
         "isValid": true
       },
       {
+        "name": "camera_tile_visible",
+        "dataType": "bool",
+        "value": true,
+        "description": "视频卡片可见状态",
+        "isValid": true
+      },
+      {
         "name": "loop_writeback",
         "dataType": "string",
         "value": "待确认",
         "description": "动作回写状态",
+        "isValid": true
+      },
+      {
+        "name": "overview_header_payload",
+        "dataType": "object",
+        "value": {
+          "title": "华颜 V1 集控总览",
+          "subtitle": "调度摘要 / 全场状态 / 运行焦点"
+        },
+        "description": "总览头部对象数据",
         "isValid": true
       },
       {
@@ -87,11 +104,29 @@
           },
           {
             "title": "班组",
-            "description": "中控一班负责当前总览监控与回写确认",
+            "description": "中控一班负责总览监控与回写确认",
             "tone": "#20c997"
           }
         ],
         "description": "总览底部运营摘要",
+        "isValid": true
+      },
+      {
+        "name": "video_monitor_items",
+        "dataType": "array",
+        "value": [
+          {
+            "label": "主线 01",
+            "value": "在线",
+            "tone": "#20c997"
+          },
+          {
+            "label": "料仓 A",
+            "value": "待复核",
+            "tone": "#ffb347"
+          }
+        ],
+        "description": "视频页侧栏监控摘要",
         "isValid": true
       },
       {
@@ -135,15 +170,15 @@
             "height": 96,
             "properties": {
               "title": "华颜 V1 集控总览",
-              "subtitle": "调度摘要 / 全场状态 / 运营焦点",
+              "subtitle": "调度摘要 / 全场状态 / 运行焦点",
               "sectionTag": "V1 OVERVIEW"
             },
             "bindingModels": [
               {
                 "id": "bind-overview-header-title",
                 "sourceType": "tag",
-                "sourceRef": "plant_status",
-                "sourcePath": "value",
+                "sourceRef": "overview_header_payload",
+                "sourcePath": "value.title",
                 "targetProperty": "title",
                 "enabled": true,
                 "options": {
@@ -154,12 +189,12 @@
               {
                 "id": "bind-overview-header-subtitle",
                 "sourceType": "tag",
-                "sourceRef": "dispatch_mode",
-                "sourcePath": "value",
+                "sourceRef": "overview_header_payload",
+                "sourcePath": "value.subtitle",
                 "targetProperty": "subtitle",
                 "enabled": true,
                 "options": {
-                  "fallback": "调度摘要 / 全场状态 / 运营焦点",
+                  "fallback": "调度摘要 / 全场状态 / 运行焦点",
                   "valueType": "string"
                 }
               }
@@ -281,7 +316,8 @@
               "title": "主输送线 01",
               "statusText": "在线",
               "footerText": "视频联动稳定",
-              "state": "online"
+              "state": "online",
+              "visible": true
             },
             "bindingModels": [
               {
@@ -307,6 +343,18 @@
                   "fallback": "视频联动稳定",
                   "valueType": "string"
                 }
+              },
+              {
+                "id": "bind-video-tile-visible",
+                "sourceType": "tag",
+                "sourceRef": "camera_tile_visible",
+                "sourcePath": "value",
+                "targetProperty": "visible",
+                "enabled": true,
+                "options": {
+                  "fallback": true,
+                  "valueType": "bool"
+                }
               }
             ],
             "actionModels": []
@@ -319,9 +367,23 @@
             "width": 312,
             "height": 694,
             "properties": {
+              "monitorItems": [],
+              "eventItems": [],
               "alarmRows": []
             },
             "bindingModels": [
+              {
+                "id": "bind-video-rail-monitor-items",
+                "sourceType": "tag",
+                "sourceRef": "video_monitor_items",
+                "sourcePath": "value",
+                "targetProperty": "monitorItems",
+                "enabled": true,
+                "options": {
+                  "fallback": [],
+                  "valueType": "array"
+                }
+              },
               {
                 "id": "bind-video-rail-alarm-rows",
                 "sourceType": "tag",

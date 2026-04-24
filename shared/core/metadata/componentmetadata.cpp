@@ -442,7 +442,8 @@ void ComponentMetadataRegistry::registerBuiltins()
             {QStringLiteral("sectionTag"), QStringLiteral("string")}
         },
         QVariantMap{
-            {QStringLiteral("title"), QStringLiteral("tag")}
+            {QStringLiteral("title"), QStringLiteral("tag")},
+            {QStringLiteral("subtitle"), QStringLiteral("tag")}
         },
         QVariantMap{
             {QStringLiteral("openOverview"), QStringLiteral("page")}

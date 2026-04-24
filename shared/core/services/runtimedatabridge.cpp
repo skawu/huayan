@@ -3,6 +3,8 @@
 #include "itagservice.h"
 
 #include <QDebug>
+#include <QMetaType>
+#include <QVariantList>
 
 RuntimeDataBridge::RuntimeDataBridge(ITagService *tagService, QObject *parent)
     : QObject(parent)
@@ -23,6 +25,7 @@ RuntimeDataBridge::RuntimeDataBridge(ITagService *tagService, QObject *parent)
             this, &RuntimeDataBridge::handleTagRemoved);
 
     qInfo() << "RuntimeDataBridge initialized with" << m_tagCache.size() << "tag(s)";
+    logTagTypeSummary();
 }
 
 bool RuntimeDataBridge::hasTag(const QString &name) const
@@ -38,6 +41,17 @@ QVariant RuntimeDataBridge::getTagValue(const QString &name) const
 QVariantMap RuntimeDataBridge::getTagInfo(const QString &name) const
 {
     return m_tagCache.value(name);
+}
+
+QVariant RuntimeDataBridge::readTagValue(const QString &name,
+                                         const QString &sourcePath,
+                                         const QVariant &fallback) const
+{
+    if (!m_tagCache.contains(name)) {
+        return fallback;
+    }
+
+    return resolveValueByPath(m_tagCache.value(name), sourcePath, fallback);
 }
 
 QStringList RuntimeDataBridge::getAllTags() const
@@ -118,4 +132,99 @@ void RuntimeDataBridge::syncSingleTag(const QString &name)
     }
 
     m_tagCache.insert(name, info);
+}
+
+QVariant RuntimeDataBridge::resolveValueByPath(const QVariantMap &tagInfo,
+                                               const QString &sourcePath,
+                                               const QVariant &fallback) const
+{
+    if (sourcePath.isEmpty() || sourcePath == QStringLiteral("value")) {
+        return tagInfo.value(QStringLiteral("value"), fallback);
+    }
+
+    const QStringList pathSegments = sourcePath.split('.', Qt::SkipEmptyParts);
+    if (pathSegments.isEmpty()) {
+        return tagInfo.value(QStringLiteral("value"), fallback);
+    }
+
+    return extractByPath(tagInfo, pathSegments, fallback);
+}
+
+QVariant RuntimeDataBridge::extractByPath(const QVariant &root,
+                                          const QStringList &segments,
+                                          const QVariant &fallback) const
+{
+    QVariant current = root;
+    for (const QString &segment : segments) {
+        if (current.metaType().id() == QMetaType::QVariantMap) {
+            const QVariantMap map = current.toMap();
+            if (!map.contains(segment)) {
+                return fallback;
+            }
+            current = map.value(segment);
+            continue;
+        }
+
+        if (current.metaType().id() == QMetaType::QVariantList) {
+            bool ok = false;
+            const int index = segment.toInt(&ok);
+            const QVariantList list = current.toList();
+            if (!ok || index < 0 || index >= list.size()) {
+                return fallback;
+            }
+            current = list.at(index);
+            continue;
+        }
+
+        return fallback;
+    }
+
+    return current.isValid() ? current : fallback;
+}
+
+void RuntimeDataBridge::logTagTypeSummary() const
+{
+    int stringCount = 0;
+    int numberCount = 0;
+    int boolCount = 0;
+    int arrayCount = 0;
+    int objectCount = 0;
+    int otherCount = 0;
+
+    for (auto it = m_tagCache.cbegin(); it != m_tagCache.cend(); ++it) {
+        const QVariant value = it.value().value(QStringLiteral("value"));
+        switch (value.metaType().id()) {
+        case QMetaType::QString:
+            ++stringCount;
+            break;
+        case QMetaType::Int:
+        case QMetaType::UInt:
+        case QMetaType::LongLong:
+        case QMetaType::ULongLong:
+        case QMetaType::Double:
+        case QMetaType::Float:
+            ++numberCount;
+            break;
+        case QMetaType::Bool:
+            ++boolCount;
+            break;
+        case QMetaType::QVariantList:
+            ++arrayCount;
+            break;
+        case QMetaType::QVariantMap:
+            ++objectCount;
+            break;
+        default:
+            ++otherCount;
+            break;
+        }
+    }
+
+    qInfo() << "RuntimeDataBridge tag type summary"
+            << "string:" << stringCount
+            << "number:" << numberCount
+            << "bool:" << boolCount
+            << "array:" << arrayCount
+            << "object:" << objectCount
+            << "other:" << otherCount;
 }

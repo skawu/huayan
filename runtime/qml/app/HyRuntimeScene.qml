@@ -308,7 +308,30 @@ Item {
             return String(rawValue)
         }
 
+        if (valueType === "array") {
+            return Array.isArray(rawValue) ? rawValue : []
+        }
+
+        if (valueType === "object") {
+            return (rawValue && typeof rawValue === "object" && !Array.isArray(rawValue)) ? rawValue : ({})
+        }
+
         return rawValue
+    }
+
+    function resolveRuntimeBindingValue(bindingSpec) {
+        if (!bindingSpec || !bindingSpec.tag || !tagServiceRef || !tagServiceRef.hasTag(bindingSpec.tag)) {
+            return undefined
+        }
+
+        if (tagSignalSourceRef && typeof tagSignalSourceRef.readTagValue === "function") {
+            return tagSignalSourceRef.readTagValue(
+                        bindingSpec.tag,
+                        bindingSpec.sourcePath || "value",
+                        bindingSpec.fallback)
+        }
+
+        return tagServiceRef.getTagValue(bindingSpec.tag)
     }
 
     function applyBindingValue(target, propertyName, bindingSpec, rawValue) {
@@ -375,8 +398,9 @@ Item {
                 bindingSpec: bindingSpec
             })
 
-            if (tagServiceRef && tagServiceRef.hasTag(bindingSpec.tag)) {
-                applyBindingValue(target, propertyName, bindingSpec, tagServiceRef.getTagValue(bindingSpec.tag))
+            const runtimeValue = resolveRuntimeBindingValue(bindingSpec)
+            if (runtimeValue !== undefined) {
+                applyBindingValue(target, propertyName, bindingSpec, runtimeValue)
             } else if (bindingSpec.fallback !== undefined) {
                 applyBindingValue(target, propertyName, bindingSpec, bindingSpec.fallback)
             }
@@ -652,11 +676,12 @@ Item {
             for (let i = 0; i < boundTargets.length; ++i) {
                 const bindingTarget = boundTargets[i]
                 if (bindingTarget && bindingTarget.target) {
+                    const resolvedValue = sceneRoot.resolveRuntimeBindingValue(bindingTarget.bindingSpec)
                     sceneRoot.applyBindingValue(
                         bindingTarget.target,
                         bindingTarget.propertyName,
                         bindingTarget.bindingSpec,
-                        newValue
+                        resolvedValue !== undefined ? resolvedValue : newValue
                     )
                 }
             }

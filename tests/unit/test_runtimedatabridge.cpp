@@ -3,6 +3,7 @@
 
 #include "core/services/mocktagservice.h"
 #include "core/services/runtimedatabridge.h"
+#include "core/services/statictagservice.h"
 
 class TestRuntimeDataBridge : public QObject
 {
@@ -124,6 +125,47 @@ private slots:
         // 测试信号是否触发
         QCOMPARE(changedTag, QString("test_tag"));
         QCOMPARE(changedValue, QVariant(789));
+    }
+
+    void testReadTagValueWithSourcePath()
+    {
+        StaticTagService tagService;
+        const QVariantList tags = {
+            QVariantMap{
+                {QStringLiteral("name"), QStringLiteral("overview_header_payload")},
+                {QStringLiteral("dataType"), QStringLiteral("object")},
+                {QStringLiteral("value"), QVariantMap{
+                     {QStringLiteral("title"), QStringLiteral("V1 Overview")},
+                     {QStringLiteral("subtitle"), QStringLiteral("Data Bridge Driven")}
+                 }}
+            },
+            QVariantMap{
+                {QStringLiteral("name"), QStringLiteral("camera_tile_visible")},
+                {QStringLiteral("dataType"), QStringLiteral("bool")},
+                {QStringLiteral("value"), true}
+            },
+            QVariantMap{
+                {QStringLiteral("name"), QStringLiteral("video_alarm_rows")},
+                {QStringLiteral("dataType"), QStringLiteral("array")},
+                {QStringLiteral("value"), QVariantList{
+                     QVariantMap{
+                         {QStringLiteral("time"), QStringLiteral("18:24")},
+                         {QStringLiteral("state"), QStringLiteral("alarm")}
+                     }
+                 }}
+            }
+        };
+        QString loadError;
+        QVERIFY2(tagService.loadFromVariantList(tags, &loadError), qPrintable(loadError));
+
+        RuntimeDataBridge bridge(&tagService);
+
+        QCOMPARE(bridge.readTagValue("overview_header_payload", "value.title").toString(), QString("V1 Overview"));
+        QCOMPARE(bridge.readTagValue("camera_tile_visible", "value").toBool(), true);
+        QCOMPARE(bridge.readTagValue("video_alarm_rows", "value.0.state").toString(), QString("alarm"));
+
+        const QVariant fallback = bridge.readTagValue("overview_header_payload", "value.notFound", QString("fallback"));
+        QCOMPARE(fallback.toString(), QString("fallback"));
     }
 };
 

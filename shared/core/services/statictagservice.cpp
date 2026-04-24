@@ -39,9 +39,9 @@ bool StaticTagService::updateTagValue(const QString &name, const QVariant &value
         return false;
     }
 
-    it->value = value;
+    it->value = normalizeValueForType(it->dataType, value);
     it->lastUpdate = QDateTime::currentDateTimeUtc();
-    emit tagValueChanged(name, value);
+    emit tagValueChanged(name, it->value);
     return true;
 }
 
@@ -157,9 +157,10 @@ bool StaticTagService::loadFromVariantList(const QVariantList &tags, QString *er
         info.description = tagObject.value("description").toString();
         info.isValid = tagObject.value("isValid", true).toBool();
         info.lastUpdate = QDateTime::currentDateTimeUtc();
-        info.value = tagObject.contains("value")
+        const QVariant rawValue = tagObject.contains("value")
             ? tagObject.value("value")
             : defaultValueForType(info.dataType);
+        info.value = normalizeValueForType(info.dataType, rawValue);
         parsedTags.append(info);
     }
 
@@ -216,7 +217,36 @@ QVariant StaticTagService::defaultValueForType(const QString &dataType) const
     if (dataType == "string") {
         return QString();
     }
+    if (dataType == "array") {
+        return QVariantList{};
+    }
+    if (dataType == "object") {
+        return QVariantMap{};
+    }
     return 0.0;
+}
+
+QVariant StaticTagService::normalizeValueForType(const QString &dataType, const QVariant &value) const
+{
+    if (dataType == "int") {
+        return value.toInt();
+    }
+    if (dataType == "double" || dataType == "float" || dataType == "number") {
+        return value.toDouble();
+    }
+    if (dataType == "bool") {
+        return value.toBool();
+    }
+    if (dataType == "string") {
+        return value.toString();
+    }
+    if (dataType == "array") {
+        return value.canConvert<QVariantList>() ? value.toList() : QVariantList{};
+    }
+    if (dataType == "object") {
+        return value.canConvert<QVariantMap>() ? value.toMap() : QVariantMap{};
+    }
+    return value;
 }
 
 bool StaticTagService::replaceTags(const QList<TagInfo> &tags)

@@ -39,6 +39,7 @@ public:
 private:
     QVariant convertValue(const QString &dataType, const QJsonValue &value) const;
     QVariant defaultValueForType(const QString &dataType) const;
+    QVariant normalizeValueForType(const QString &dataType, const QVariant &value) const;
     bool replaceTags(const QList<TagInfo> &tags);
 
     QMap<QString, TagInfo> m_tags;

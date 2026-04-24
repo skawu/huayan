@@ -1,100 +1,64 @@
 # 华颜 V1 系统架构
 
 ## 1. 架构目标
-
-华颜 V1.0.0.0 是桌面型工业 SCADA 产品，不是页面原型。当前系统架构要同时满足：
-
-1. Designer 与 Runtime 职责清晰
-2. ProjectDocument 作为正式工程文件主链
-3. QML 不直接连接真实设备
-4. Runtime 通过统一数据桥接层消费运行态点位
-5. 后续协议层可在不破坏 QML 的前提下接入
+华颜 V1.0.0.0 的系统架构目标是建立可长期维护的运行主链：
+1. Designer 与 Runtime 职责清晰分离。
+2. `ProjectDocument` 作为统一工程文件主链。
+3. QML 不直接连接设备或协议。
+4. Runtime 通过 `RuntimeDataBridge` 统一读取和分发 tags。
+5. 后续协议层接在桥接层下游，不破坏现有 QML 结构。
 
 ## 2. 顶层分层
-
 ### 2.1 Designer 层
-
-- 负责工程编辑、样例打开/保存、组件插入、属性编辑
-- 产出 `ProjectDocument`
-- 不直接承担设备接入逻辑
+- 负责工程编辑、工程打开/保存、组件与属性编辑。
+- 输出统一 `ProjectDocument`。
 
 ### 2.2 Runtime 层
-
-- 负责页面渲染、BindingModel/ActionModel 执行
-- 读取 `ProjectDocument`
-- 通过 `RuntimeDataBridge` 统一读取/写回点位
+- 负责页面渲染、`BindingModel/ActionModel` 执行。
+- 加载 `ProjectDocument` 后创建运行实例。
+- 通过 `runtimeDataBridge` 暴露运行态 tags。
 
 ### 2.3 Shared/Core 层
+- 包含 `ProjectDocument`、模型对象、Metadata Registry。
+- 包含 `ITagService` 与 `RuntimeDataBridge` 数据桥接能力。
 
-- ProjectDocument / ProjectModel / PageModel / WidgetInstanceModel
-- ComponentMetadata / WidgetFactory
-- TagService / RuntimeDataBridge
+### 2.4 协议扩展层（后续）
+- 当前位置仅定义边界，不做真实协议实现。
+- 后续 OPC UA / Modbus TCP / 其他协议适配器接入 `ITagService` 实现层。
 
-### 2.4 未来设备接入层
-
-- 当前版本只立边界，不实现真实协议
-- 未来 OPC UA / Modbus TCP / 其它协议适配器统一接在 Runtime 数据桥接层之下
-
-## 3. 运行时数据主链
-
-当前正式主链：
+## 3. RuntimeDataBridge 数据主链
+当前正式链路：
 
 ```text
-ProjectDocument
-  -> Runtime
+ProjectDocument.tags
+  -> ITagService (StaticTagService / MockTagService)
   -> RuntimeDataBridge
-  -> ITagService
-  -> QML Binding / Action 执行
+  -> HyRuntimeScene binding/action
+  -> Runtime QML components
 ```
 
-说明：
-
-1. `ITagService` 负责点位注册、读写、通知
-2. `RuntimeDataBridge` 负责运行态缓存、统一订阅入口、QML 可访问边界
-3. QML 只读取 `runtimeDataBridge` 暴露的点位值，不直接访问设备协议
+本轮增强点：
+1. `RuntimeDataBridge` 增加 `readTagValue(name, sourcePath, fallback)`。
+2. 支持按 `sourcePath` 读取对象/数组路径（如 `value.title`、`value.0`）。
+3. 初始化输出 tag 类型统计日志，便于验证数据覆盖。
+4. `HyRuntimeScene` 在绑定执行时优先通过桥接层读取路径值并应用。
 
 ## 4. QML 与设备边界
+1. QML 只消费 `runtimeDataBridge` 暴露的数据，不直连设备。
+2. `BindingModel` 通过 `sourceRef + sourcePath` 读取运行态值。
+3. `ActionModel` 的 `writeTag` 通过桥接层回写到 tag service。
 
-### 4.1 当前原则
+## 5. V1 样例在架构中的作用
+正式样例：`examples/projects/v1/huayan-v1-baseline.huayan.json`
 
-- QML 不直接建 socket
-- QML 不直接访问 OPC UA / Modbus / PLC
-- QML 只消费运行态点位、属性和动作
+作用：
+1. 验证 `ProjectDocument` 加载链。
+2. 验证 `RuntimeDataBridge` 对 `string/number/bool/array/object` 的数据消费。
+3. 验证 `bindingModels` 与 `actionModels` 的运行态生效。
 
-### 4.2 当前最小实现
+## 6. 测试与回归入口
+1. `tools/validation/regression/Invoke-ProjectOpenSaveRuntimeLoop.ps1`
+2. `tools/validation/regression/Invoke-V1RuntimeDataBridgeCheck.ps1`
+3. `tools/product/Invoke-ProductPipeline.ps1`
 
-- `runtime/src/main.cpp` 初始化 `ITagService`
-- `RuntimeDataBridge` 包装 `ITagService`
-- `runtime/qml/app/HyRuntimeScene.qml` 优先通过 `runtimeDataBridge` 完成 binding/action 的读取与写回
-
-## 5. 正式样例工程在系统中的位置
-
-正式 V1 样例：
-
-- `examples/projects/v1/huayan-v1-baseline.huayan.json`
-
-它承担三件事：
-
-1. 验证 ProjectDocument 主链
-2. 验证 RuntimeDataBridge 对点位值的消费
-3. 验证 release / smoke / package 的正式样例输入
-
-## 6. 测试与验证位置
-
-### 6.1 正式验证脚本
-
-- `tools/validation/`
-- `tools/product/`
-
-### 6.2 新测试目录
-
-- `tests/`
-- `tests/smoke/Invoke-MinimalBaseline.ps1`
-
-这套结构负责把“目录存在但不可用”的旧测试状态，收口成当前正式最小可执行基线。
-
-## 7. 当前未完成但已立边界的部分
-
-1. 真实协议适配层尚未实现
-2. RuntimeDataBridge 目前仍以上层静态/样例点位为主
-3. 更深的数据质量、时间戳、批量订阅能力留到后续阶段扩展
+以上入口用于覆盖工程闭环与桥接数据链最小回归。
