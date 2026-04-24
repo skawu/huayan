@@ -31,8 +31,16 @@ install(
 )
 
 install(
-    FILES "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/sample-projects-v1.md"
+    FILES
+        "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/sample-projects-v1.md"
+        "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/quick-start-from-package-v1.md"
     DESTINATION "docs/user"
+)
+
+install(
+    FILES "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/quick-start-from-package-v1.md"
+    DESTINATION "."
+    RENAME "README_CN.md"
 )
 
 if(WIN32)

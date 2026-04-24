@@ -93,6 +93,7 @@ try {
         HasScenarioDirectory = $false
         ScenarioFileCount = 0
         HasSampleGuide = $false
+        HasQuickStart = $false
     }
 
     if ($packageFile) {
@@ -117,6 +118,7 @@ try {
                 HasScenarioDirectory = (Test-Path (Join-Path $packageRoot.FullName "examples/projects/v1/scenarios"))
                 ScenarioFileCount = @(Get-ChildItem -Path (Join-Path $packageRoot.FullName "examples/projects/v1/scenarios") -Filter "*.huayan.json" -File -ErrorAction SilentlyContinue).Count
                 HasSampleGuide = (Test-Path (Join-Path $packageRoot.FullName "docs/user/sample-projects-v1.md"))
+                HasQuickStart = (Test-Path (Join-Path $packageRoot.FullName "README_CN.md")) -or (Test-Path (Join-Path $packageRoot.FullName "docs/user/quick-start-from-package-v1.md"))
             }
         }
     }
@@ -180,7 +182,7 @@ try {
             EncodingCheckPassed = [bool]$encodingCheckResult.Summary.Passed
             DeployCheckPassed = ($deployCheck.HasDesignerExe -and $deployCheck.HasRuntimeExe -and $deployCheck.HasQmlRoot -and $deployCheck.HasPlatformPlugin)
             PackageGenerated = ($null -ne $packageFile)
-            PackageCheckPassed = ($packageCheck.Checked -and $packageCheck.HasDesignerExe -and $packageCheck.HasRuntimeExe -and $packageCheck.HasQmlRoot -and $packageCheck.HasPlatformPlugin -and $packageCheck.HasV1BaselineProject -and $packageCheck.HasScenarioDirectory -and $packageCheck.ScenarioFileCount -ge 5 -and $packageCheck.HasSampleGuide)
+            PackageCheckPassed = ($packageCheck.Checked -and $packageCheck.HasDesignerExe -and $packageCheck.HasRuntimeExe -and $packageCheck.HasQmlRoot -and $packageCheck.HasPlatformPlugin -and $packageCheck.HasV1BaselineProject -and $packageCheck.HasScenarioDirectory -and $packageCheck.ScenarioFileCount -ge 5 -and $packageCheck.HasSampleGuide -and $packageCheck.HasQuickStart)
             InstallerGenerated = [bool]$installerResult.Generated
             GitStatusClean = $isGitClean
         }
