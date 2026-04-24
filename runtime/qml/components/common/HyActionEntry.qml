@@ -5,27 +5,36 @@ import QtQuick
 Rectangle {
     id: root
 
-    property string text: "执行"
+    property string label: "执行"
+    property string text: label
     property string hint: ""
+    property string statusText: ""
+    property string actionId: ""
+    property string actionName: ""
+    property bool disabled: false
     property color accentColor: "#2dc6ff"
     property color panelColor: "#102637"
     property color lineColor: "#214767"
     property color textColor: "#dbe8f2"
     property color mutedTextColor: "#7e97ac"
+    property color disabledColor: "#3e4a55"
+    property color hoverColor: "#153246"
+    property color pressedColor: "#1d425e"
 
     signal actionTriggered()
 
     radius: 12
-    color: panelColor
+    color: mouseArea.pressed ? pressedColor : (mouseArea.containsMouse && !disabled ? hoverColor : panelColor)
     border.width: 1
-    border.color: lineColor
+    border.color: disabled ? disabledColor : lineColor
+    opacity: disabled ? 0.7 : 1.0
 
     Column {
         anchors.centerIn: parent
-        spacing: 4
+        spacing: 3
 
         Text {
-            text: root.text
+            text: root.label
             color: root.textColor
             font.pixelSize: 14
             font.bold: true
@@ -39,6 +48,14 @@ Rectangle {
             font.pixelSize: 11
             horizontalAlignment: Text.AlignHCenter
         }
+
+        Text {
+            visible: root.statusText.length > 0
+            text: root.statusText
+            color: root.mutedTextColor
+            font.pixelSize: 10
+            horizontalAlignment: Text.AlignHCenter
+        }
     }
 
     Rectangle {
@@ -47,15 +64,15 @@ Rectangle {
         anchors.bottom: parent.bottom
         width: 4
         radius: 4
-        color: root.accentColor
-        opacity: 0.9
+        color: root.disabled ? root.disabledColor : root.accentColor
+        opacity: root.disabled ? 0.5 : 0.9
     }
 
     MouseArea {
+        id: mouseArea
         anchors.fill: parent
         hoverEnabled: true
-        onEntered: root.opacity = 0.95
-        onExited: root.opacity = 1.0
+        enabled: !root.disabled
         onClicked: root.actionTriggered()
     }
 }

@@ -531,6 +531,10 @@ ApplicationWindow {
         case "IndustrialAlarmTable":
         case "IndustrialEventList":
             return "warning-triangle.svg"
+        case "IndustrialActionEntry":
+            return "flow-arrow.svg"
+        case "IndustrialLabeledValue":
+            return "gauge.svg"
         case "VideoTile":
         case "IndustrialVideoTile":
             return "video-frame.svg"
@@ -571,6 +575,10 @@ ApplicationWindow {
         case "TrendPanel":
         case "IndustrialTrendPanel":
             return { width: 300, height: 170 }
+        case "IndustrialActionEntry":
+            return { width: 220, height: 100 }
+        case "IndustrialLabeledValue":
+            return { width: 280, height: 66 }
         case "SideStatusPanel":
         case "IndustrialSideStatusPanel":
             return { width: 280, height: 240 }
@@ -674,6 +682,8 @@ ApplicationWindow {
                 || kind === "IndustrialVideoTile"
                 || kind === "IndustrialMetricCard"
                 || kind === "IndustrialAlarmTable"
+                || kind === "IndustrialActionEntry"
+                || kind === "IndustrialLabeledValue"
     }
 
     function metadataFill(categoryName) {

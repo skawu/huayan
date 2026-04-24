@@ -8,11 +8,22 @@ Rectangle {
     property string label: "字段"
     property string value: "--"
     property string unit: ""
+    property string status: "normal"
+    property bool emphasis: false
     property color panelColor: "#0d1d2b"
     property color lineColor: "#214767"
     property color labelColor: "#7e97ac"
-    property color valueColor: "#dbe8f2"
+    property color valueColor: emphasis ? "#ffffff" : "#dbe8f2"
     property color unitColor: "#2dc6ff"
+    readonly property color statusColor: {
+        if (status === "alarm") {
+            return "#ff6f6f"
+        }
+        if (status === "warning") {
+            return "#ffb24d"
+        }
+        return "#4bd6a3"
+    }
 
     radius: 10
     color: panelColor
@@ -25,7 +36,7 @@ Rectangle {
         spacing: 8
 
         Text {
-            width: Math.max(parent.width * 0.4, 90)
+            width: Math.max(parent.width * 0.36, 90)
             anchors.verticalCenter: parent.verticalCenter
             text: root.label
             color: root.labelColor
@@ -34,11 +45,11 @@ Rectangle {
         }
 
         Text {
-            width: Math.max(parent.width * 0.4, 80)
+            width: Math.max(parent.width * 0.42, 80)
             anchors.verticalCenter: parent.verticalCenter
             text: root.value
             color: root.valueColor
-            font.pixelSize: 14
+            font.pixelSize: emphasis ? 16 : 14
             font.bold: true
             horizontalAlignment: Text.AlignRight
             elide: Text.ElideRight
@@ -53,6 +64,15 @@ Rectangle {
             font.pixelSize: 11
             horizontalAlignment: Text.AlignRight
             elide: Text.ElideRight
+        }
+
+        Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            width: 8
+            height: 8
+            radius: 4
+            color: root.statusColor
+            visible: root.status.length > 0
         }
     }
 }

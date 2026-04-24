@@ -351,6 +351,71 @@ void ComponentMetadataRegistry::registerBuiltins()
     ));
 
     registerMetadata(makeComponentMetadata(
+        QStringLiteral("IndustrialActionEntry"),
+        QStringLiteral("操作入口"),
+        QStringLiteral("Action / Command"),
+        QStringLiteral("V1 Common"),
+        QStringLiteral("runtime/qml/components/common/HyActionEntry.qml"),
+        QVariantMap{
+            {QStringLiteral("label"), QStringLiteral("执行确认")},
+            {QStringLiteral("hint"), QStringLiteral("点击触发动作")},
+            {QStringLiteral("statusText"), QStringLiteral("ready")},
+            {QStringLiteral("actionId"), QStringLiteral("action-confirm")},
+            {QStringLiteral("actionName"), QStringLiteral("confirm")},
+            {QStringLiteral("disabled"), false}
+        },
+        QVariantMap{
+            {QStringLiteral("label"), QStringLiteral("string")},
+            {QStringLiteral("hint"), QStringLiteral("string")},
+            {QStringLiteral("statusText"), QStringLiteral("string")},
+            {QStringLiteral("actionId"), QStringLiteral("string")},
+            {QStringLiteral("actionName"), QStringLiteral("string")},
+            {QStringLiteral("disabled"), QStringLiteral("bool")}
+        },
+        QVariantMap{
+            {QStringLiteral("statusText"), QStringLiteral("tag")},
+            {QStringLiteral("disabled"), QStringLiteral("bool")}
+        },
+        QVariantMap{
+            {QStringLiteral("actionTriggered"), QVariantMap{
+                {QStringLiteral("type"), QStringLiteral("writeTag")}
+            }}
+        }
+    ));
+
+    registerMetadata(makeComponentMetadata(
+        QStringLiteral("IndustrialLabeledValue"),
+        QStringLiteral("字段值对"),
+        QStringLiteral("Data Pair"),
+        QStringLiteral("V1 Common"),
+        QStringLiteral("runtime/qml/components/common/HyLabeledValue.qml"),
+        QVariantMap{
+            {QStringLiteral("label"), QStringLiteral("字段")},
+            {QStringLiteral("value"), QStringLiteral("--")},
+            {QStringLiteral("unit"), QStringLiteral("")},
+            {QStringLiteral("status"), QStringLiteral("normal")},
+            {QStringLiteral("emphasis"), false}
+        },
+        QVariantMap{
+            {QStringLiteral("label"), QStringLiteral("string")},
+            {QStringLiteral("value"), QStringLiteral("string")},
+            {QStringLiteral("unit"), QStringLiteral("string")},
+            {QStringLiteral("status"), QStringLiteral("choice:normal|warning|alarm")},
+            {QStringLiteral("emphasis"), QStringLiteral("bool")}
+        },
+        QVariantMap{
+            {QStringLiteral("value"), QStringLiteral("tag")},
+            {QStringLiteral("status"), QStringLiteral("tag")}
+        },
+        QVariantMap{
+            {QStringLiteral("openSource"), QVariantMap{
+                {QStringLiteral("type"), QStringLiteral("switchPage")},
+                {QStringLiteral("pageId"), QStringLiteral("detail-p0-page")}
+            }}
+        }
+    ));
+
+    registerMetadata(makeComponentMetadata(
         QStringLiteral("IndustrialOverviewSummaryRail"),
         QStringLiteral("总览状态侧栏"),
         QStringLiteral("Status / Alarm Rails"),
