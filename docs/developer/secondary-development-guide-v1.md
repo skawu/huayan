@@ -1,98 +1,50 @@
-# 华颜 V1 二次开发指南（最小可执行版）
+# 华颜 V1 二次开发指南
 
-## 1. 目标
-
-本文档面向二次开发者，说明 V1.0.0.0 的正式扩展入口与边界，避免沿用历史临时路径。
+## 1. 核心对象关系
+1. 工程主链：`ProjectDocument -> ProjectModel -> PageModel -> WidgetInstanceModel`
+2. 绑定与动作：`BindingModel` / `ActionModel`
+3. 运行时数据：`ITagService -> RuntimeDataBridge`
+4. 组件定义：`ComponentMetadata` + `runtimeEntry`
 
 ## 2. 正式入口
+1. Designer C++：`designer/src/designer_entry.cpp`
+2. Designer QML root：`designer/qml/app/HyDesignerApp.qml`
+3. Runtime C++：`runtime/src/main.cpp`
+4. Runtime QML root：`runtime/qml/app/HyRuntimeApp.qml`
 
-- Designer C++ 入口：`designer/src/designer_entry.cpp`
-- Designer QML root：`designer/qml/app/HyDesignerApp.qml`
-- Runtime C++ 入口：`runtime/src/main.cpp`
-- Runtime QML root：`runtime/qml/app/HyRuntimeApp.qml`
+## 3. 工程打开/保存链
+1. `ProjectDocumentController::loadProject()` 负责读取工程。
+2. `ProjectDocumentController::saveProject()` 负责写入工程。
+3. Designer 中编辑结果回写 `ProjectDocument` 后保存。
 
-## 3. 核心主链
+## 4. Runtime 加载链
+1. Runtime 通过 `--project <file>` 加载工程。
+2. 优先识别 `ProjectDocument` 结构。
+3. `runtimeEntry + properties + bindingModels + actionModels` 进入运行态解析。
 
-### 3.1 工程模型主链
+## 5. RuntimeDataBridge 边界
+1. QML 不直接连接设备协议。
+2. Runtime 通过 `runtimeDataBridge` 读写标签值。
+3. `bindingModels.sourceRef` 对齐 tags，`writeTag` 动作走桥接层。
 
-`ProjectDocument -> ProjectModel/PageModel/WidgetInstanceModel -> Designer/Runtime`
+## 6. Metadata 接入
+1. 新组件需在 metadata 注册：
+   - type/title/category
+   - runtimeEntry
+   - defaultProperties
+   - editableProperties
+   - bindableProperties
+   - actions
+2. Designer 与 Runtime 以 metadata 为主链，保留兼容回退。
 
-### 3.2 结构化模型主链
+## 7. 最小闭环验证路径
+1. Designer 打开正式样例：`examples/projects/v1/huayan-v1-baseline.huayan.json`
+2. 保存到新路径（闭环产物）
+3. Runtime 用 `--project` 加载该保存产物
+4. 确认 `pages/items/tags/bindingModels/actionModels` 保留
 
-- 绑定模型：`BindingModel`
-- 动作模型：`ActionModel`
-
-Designer 保存与 Runtime 读取均优先走 `BindingModel` / `ActionModel`，并保留旧字段兼容回退。
-
-### 3.3 运行时数据主链
-
-`ITagService -> RuntimeDataBridge -> HyRuntimeScene(binding/action) -> 组件显示`
-
-约束：
-
-1. QML 不直接连接设备或协议实现
-2. 协议层后续接在 `ITagService` 实现层
-3. 运行态点位统一经由 `RuntimeDataBridge` 访问
-
-## 4. 如何新增组件
-
-1. 在正式组件目录新增 QML（`designer/qml/components/` 或 `runtime/qml/components/`）
-2. 更新 `qmldir` 与 `resources.qrc`
-3. 在 `shared/core/metadata/componentmetadata.cpp` 注册 metadata
-4. 补齐 `runtimeEntry/defaultProperties/editableProperties/bindableProperties/actions`
-5. 使用正式样例工程验证运行路径
-
-## 5. 如何接入 Runtime 渲染
-
-1. 在 metadata 注册 `runtimeEntry`
-2. 确保 Runtime 可按 `runtimeEntry` 创建实例
-3. binding/action 通过 `bindingModels/actionModels` 生效
-4. `writeTag` 必须通过 `RuntimeDataBridge -> ITagService`
-
-## 6. 样例工程接入
-
-正式样例路径：
-
-- `examples/projects/v1/huayan-v1-baseline.huayan.json`
-
-接入要求：
-
-1. 至少一组业务 tags
-2. 至少一组 `bindingModels`
-3. 至少一组 `actionModels`
-4. Runtime 可通过 `--project` 直接加载
-
-## 7. 新测试目录基线
-
-当前测试目录：
-
-- `tests/README.md`
-- `tests/smoke/README.md`
-- `tests/smoke/Invoke-MinimalBaseline.ps1`
-- `tests/unit/test_runtimedatabridge.cpp`
-
-说明：旧测试目录已退役，新目录以“可执行最小基线 + 逐步扩展”为原则。
-
-## 8. 构建与验证基线（仅顶层 build）
-
-1. `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_PREFIX_PATH=C:/Qt/6.8.3/mingw_64`
-2. `cmake --build build --parallel 4`
-3. `cmake --install build`
-4. `tools/validation/smoke/Invoke-DesignerSmoke.ps1`
-5. `tools/validation/smoke/Invoke-RuntimeSmoke.ps1`
-6. `tools/product/Invoke-ProductPipeline.ps1`
-
-## 9. 扩展边界
-
-当前允许：
-
-1. 组件扩展
-2. metadata 扩展
-3. Runtime 数据桥接层扩展
-4. 正式样例工程扩展
-
-当前不做：
-
-1. 真实协议栈实现
-2. IEC 61499 / 4diac 功能接入
-3. 脱离 `ProjectDocument` 的旁路实现
+## 8. 测试与验证基线
+1. `tests/README.md`
+2. `tests/smoke/Invoke-MinimalBaseline.ps1`
+3. `tests/unit/test_runtimedatabridge.cpp`
+4. `tools/validation/regression/Invoke-ProjectOpenSaveRuntimeLoop.ps1`

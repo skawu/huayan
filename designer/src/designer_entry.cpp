@@ -59,6 +59,11 @@ int main(int argc, char *argv[]) {
         QStringLiteral("file")
     ));
     parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("automation-open"),
+        QStringLiteral("Automation-only: open a project document from the given file path."),
+        QStringLiteral("file")
+    ));
+    parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("automation-save"),
         QStringLiteral("Automation-only: save a project document to the given file path and exit."),
         QStringLiteral("file")
@@ -141,6 +146,7 @@ int main(int argc, char *argv[]) {
 
     if (parser.isSet(QStringLiteral("automation-save"))) {
         const QString savePath = parser.value(QStringLiteral("automation-save"));
+        const QString openPath = parser.value(QStringLiteral("automation-open"));
         const QString templateKey = parser.value(QStringLiteral("automation-template"));
         const QString componentKind = parser.value(QStringLiteral("automation-component"));
         const QString fieldName = parser.value(QStringLiteral("automation-field"));
@@ -152,6 +158,23 @@ int main(int argc, char *argv[]) {
         const QString actionTarget = parser.value(QStringLiteral("automation-action-target"));
         const QString actionProperty = parser.value(QStringLiteral("automation-action-property"));
         const QString actionValue = parser.value(QStringLiteral("automation-action-value"));
+
+        if (!openPath.isEmpty()) {
+            const QVariantMap openedDocument = projectDocumentController.loadProject(openPath);
+            const QVariantMap openedProject = openedDocument.value(QStringLiteral("project")).toMap();
+            if (!openedProject.contains(QStringLiteral("schemaVersion"))) {
+                qCritical() << "Automation open failed:" << projectDocumentController.lastError();
+                return 1;
+            }
+
+            if (!projectDocumentController.saveProject(savePath, openedDocument)) {
+                qCritical() << "Automation save failed:" << projectDocumentController.lastError();
+                return 1;
+            }
+
+            qInfo() << "Automation open/save completed from" << openPath << "to" << savePath;
+            return 0;
+        }
 
         QVariantMap metadata = projectDocumentController.componentMetadataFor(componentKind);
         QVariantMap defaultProperties = metadata.value(QStringLiteral("defaultProperties")).toMap();

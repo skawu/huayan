@@ -4,8 +4,8 @@
   "storageFormat": "json",
   "metadata": {
     "sample": "huayan-v1-baseline",
-    "description": "华颜 V1 正式交付样例工程",
     "sampleRole": "v1-formal",
+    "description": "华颜 V1 正式样例工程",
     "productVersion": "V1.0.0.0"
   },
   "project": {
@@ -37,13 +37,6 @@
         "isValid": true
       },
       {
-        "name": "response_owner",
-        "dataType": "string",
-        "value": "中控一班",
-        "description": "当前响应班组",
-        "isValid": true
-      },
-      {
         "name": "alarm_count",
         "dataType": "int",
         "value": 2,
@@ -67,22 +60,15 @@
       {
         "name": "camera_focus",
         "dataType": "string",
-        "value": "破碎站联动复核",
-        "description": "当前视频关注焦点",
-        "isValid": true
-      },
-      {
-        "name": "camera_latency",
-        "dataType": "double",
-        "value": 0.8,
-        "description": "联合监控链路时延",
+        "value": "破碎站复核",
+        "description": "视频关注焦点",
         "isValid": true
       },
       {
         "name": "loop_writeback",
         "dataType": "string",
-        "value": "待写回",
-        "description": "动作写回目标",
+        "value": "待确认",
+        "description": "动作回写状态",
         "isValid": true
       },
       {
@@ -96,7 +82,7 @@
           },
           {
             "title": "调度",
-            "description": "联调巡检窗口已切到夜班计划",
+            "description": "联调巡检窗口已切换到夜班计划",
             "tone": "#4eb2ff"
           },
           {
@@ -106,52 +92,6 @@
           }
         ],
         "description": "总览底部运营摘要",
-        "isValid": true
-      },
-      {
-        "name": "video_monitor_items",
-        "dataType": "array",
-        "value": [
-          {
-            "title": "主输送线",
-            "value": "6 路在线",
-            "note": "视频联动稳定",
-            "tone": "#20c997"
-          },
-          {
-            "title": "关注焦点",
-            "value": "破碎站复核",
-            "note": "等待班组确认",
-            "tone": "#ffb347"
-          },
-          {
-            "title": "调度模式",
-            "value": "联调巡检",
-            "note": "夜班窗口已切换",
-            "tone": "#4eb2ff"
-          }
-        ],
-        "description": "视频页侧栏监控项",
-        "isValid": true
-      },
-      {
-        "name": "video_event_items",
-        "dataType": "array",
-        "value": [
-          {
-            "line": "18:24  破碎站粉尘阈值触发，等待视频复核",
-            "tone": "#ffb347"
-          },
-          {
-            "line": "18:26  5 号相机链路恢复",
-            "tone": "#4eb2ff"
-          },
-          {
-            "line": "18:31  装车窗口进入夜班模式",
-            "tone": "#20c997"
-          }
-        ],
-        "description": "视频页事件队列",
         "isValid": true
       },
       {
@@ -169,12 +109,6 @@
             "tag": "CAM-05",
             "message": "链路恢复，等待班组确认",
             "state": "normal"
-          },
-          {
-            "time": "18:31",
-            "tag": "GATE-01",
-            "message": "装车窗口进入夜班模式",
-            "state": "normal"
           }
         ],
         "description": "视频页告警表",
@@ -185,6 +119,7 @@
       {
         "id": "page-overview",
         "title": "P0-01 集控总览",
+        "templateType": "overview-p0",
         "width": 1920,
         "height": 1080,
         "background": {
@@ -260,33 +195,6 @@
             "actionModels": []
           },
           {
-            "id": "overview-status-main",
-            "type": "IndustrialStatusCard",
-            "x": 404,
-            "y": 144,
-            "width": 280,
-            "height": 136,
-            "properties": {
-              "title": "主状态",
-              "value": "稳定运行"
-            },
-            "bindingModels": [
-              {
-                "id": "bind-overview-main-status",
-                "sourceType": "tag",
-                "sourceRef": "plant_status",
-                "sourcePath": "value",
-                "targetProperty": "value",
-                "enabled": true,
-                "options": {
-                  "fallback": "稳定运行",
-                  "valueType": "string"
-                }
-              }
-            ],
-            "actionModels": []
-          },
-          {
             "id": "overview-summary-strip",
             "type": "IndustrialSummaryStrip",
             "x": 96,
@@ -328,6 +236,7 @@
       {
         "id": "page-video",
         "title": "P0-02 联合视频监控",
+        "templateType": "video-p0",
         "width": 1920,
         "height": 1080,
         "background": {
@@ -410,35 +319,9 @@
             "width": 312,
             "height": 694,
             "properties": {
-              "monitorItems": [],
-              "eventItems": [],
               "alarmRows": []
             },
             "bindingModels": [
-              {
-                "id": "bind-video-rail-monitor-items",
-                "sourceType": "tag",
-                "sourceRef": "video_monitor_items",
-                "sourcePath": "value",
-                "targetProperty": "monitorItems",
-                "enabled": true,
-                "options": {
-                  "fallback": [],
-                  "valueType": "array"
-                }
-              },
-              {
-                "id": "bind-video-rail-event-items",
-                "sourceType": "tag",
-                "sourceRef": "video_event_items",
-                "sourcePath": "value",
-                "targetProperty": "eventItems",
-                "enabled": true,
-                "options": {
-                  "fallback": [],
-                  "valueType": "array"
-                }
-              },
               {
                 "id": "bind-video-rail-alarm-rows",
                 "sourceType": "tag",
@@ -471,6 +354,7 @@
       {
         "id": "page-detail",
         "title": "P0-03 设备详情与处置",
+        "templateType": "detail",
         "width": 1920,
         "height": 1080,
         "background": {
@@ -485,8 +369,8 @@
             "width": 260,
             "height": 132,
             "properties": {
-              "title": "联调写回",
-              "value": "待写回"
+              "title": "联调回写",
+              "value": "待确认"
             },
             "bindingModels": [
               {
@@ -497,7 +381,7 @@
                 "targetProperty": "value",
                 "enabled": true,
                 "options": {
-                  "fallback": "待写回",
+                  "fallback": "待确认",
                   "valueType": "string"
                 }
               }

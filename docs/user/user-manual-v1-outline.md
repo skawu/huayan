@@ -1,49 +1,41 @@
-# 华颜 V1 用户手册（骨架）
+# 华颜 V1 用户手册骨架
 
 ## 1. 产品简介
-
-- 华颜 V1 的目标与使用范围
-- Designer 与 Runtime 的关系
+1. 华颜 V1 是开源工业 SCADA 第一版（V1.0.0.0）。
+2. 包含 Designer（工程编辑）和 Runtime（工程运行）两个主程序。
 
 ## 2. 安装与启动
-
-- 安装包获取方式
-- Designer 启动方式
-- Runtime 启动方式
+1. 按发布包说明完成安装。
+2. 启动 Designer：`SCADADesigner.exe`。
+3. 启动 Runtime：`SCADARuntime.exe --project <工程文件>`。
 
 ## 3. Designer 基本使用
+1. 新建或打开工程。
+2. 插入组件并调整属性。
+3. 配置 tags、bindingModels、actionModels。
 
-- 新建/打开工程
-- 页面切换与组件插入
-- 属性编辑与保存
+## 4. 工程打开与保存
+1. 打开工程：选择 `.huayan.json` 文件。
+2. 保存工程：保存到指定路径，输出 `ProjectDocument`。
+3. 保存后工程至少应包含：
+   - pages
+   - items
+   - tags
+   - bindingModels
+   - actionModels
 
-## 4. Runtime 基本使用
-
-- 加载工程
-- 页面切换
-- 监控信息查看
-
-## 5. 打开工程 / 保存工程
-
-- 工程文件结构说明（用户视角）
-- 保存与版本管理建议
+## 5. Runtime 基本使用
+1. 使用 `--project` 加载工程文件。
+2. 进入页面运行态查看。
+3. 验证页面渲染与数据更新是否正常。
 
 ## 6. 加载正式 V1 样例
+1. 样例路径：`examples/projects/v1/huayan-v1-baseline.huayan.json`。
+2. 推荐验证：
+   - Designer 打开样例并保存副本。
+   - Runtime 加载保存副本并运行。
 
-- 样例路径：`examples/projects/v1/huayan-v1-baseline.huayan.json`
-- 在 Runtime 中加载步骤
-
-## 7. 基本组态与监控操作
-
-- 组件配置基础
-- 常用监控信息查看
-- 基本告警与状态识别
-
-## 8. 常见问题（占位）
-
-- 启动失败
-- 工程加载失败
-- 页面显示异常
-- 样例运行异常
-
-> FAQ 将在 V1.0.0.0 正式用户手册中补全。
+## 7. FAQ
+1. 工程文件无法打开怎么办？
+2. Runtime 启动后页面未显示怎么办？
+3. 保存后工程结构缺字段怎么办？
