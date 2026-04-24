@@ -14,6 +14,7 @@ param(
         "docs/developer/v1-build-run-package-guide.md",
         "docs/developer/secondary-development-guide-v1.md",
         "docs/user/user-manual-v1-outline.md",
+        "docs/user/quick-start-from-package-v1.md",
         "docs/user/sample-projects-v1.md",
         "docs/design/product-design-system-v1.md",
         "docs/design/brand-system-v1.md",
@@ -91,6 +92,7 @@ $requiredByFile = @{
     "docs/developer/v1-build-run-package-guide.md" = @("install", "package", "smoke", "regression")
     "docs/developer/secondary-development-guide-v1.md" = @("metadata", "runtimeEntry", "BindingModel", "ActionModel", "ProjectDocument")
     "docs/user/user-manual-v1-outline.md" = @("Designer", "Runtime", "huayan-v1-baseline.huayan.json", "V1.0.0.0")
+    "docs/user/quick-start-from-package-v1.md" = @("SCADADesigner.exe", "SCADARuntime.exe", "examples/projects/v1/scenarios", "README_CN.md")
     "docs/user/sample-projects-v1.md" = @("scenarios", "Invoke-V1SampleProjects.ps1", "RuntimeDataBridge", "bindingModels")
     "docs/design/product-design-system-v1.md" = @("V1", "HySharedDesignTokens.qml", "HyDesignTokens.qml", "Huayan SCADA")
     "docs/design/brand-system-v1.md" = @("Huayan SCADA", "Designer", "Runtime")
@@ -132,7 +134,7 @@ $requiredByFile = @{
     "runtime/templates/IndustrialVideoP0Template.qml" = @("VideoComponents", "IndustrialVideoP0HeaderSection", "IndustrialVideoP0JointBand")
     "runtime/qml/components/video/IndustrialVideoP0JointBand.qml" = @("JOINT MONITOR BAND", "dispatch", "field", "tone")
     "tools/validation/Invoke-EncodingCheck.ps1" = @("DesignerCanvasPanel.qml", "IndustrialVideoP0JointBand.qml", "FilesChecked", "utf8Valid")
-    "tools/validation/regression/Invoke-V1SampleProjects.ps1" = @("ScenarioProjects", "BindingCount", "ActionCount", "Invoke-RuntimeSmoke.ps1")
+    "tools/validation/regression/Invoke-V1SampleProjects.ps1" = @("ScenarioProjects", "ActionEntryCount", "LabeledValueCount", "Invoke-RuntimeSmoke.ps1")
     "examples/projects/README.md" = @("regression/", "v1/", "experimental/")
     "examples/projects/v1/README.md" = @("V1.0.0.0", "huayan-v1-baseline.huayan.json", "scenarios", "Invoke-V1SampleProjects.ps1")
     "examples/projects/v1/scenarios/README.md" = @("conveyor-line-monitoring", "pump-station-monitoring", "video-joint-monitoring")
