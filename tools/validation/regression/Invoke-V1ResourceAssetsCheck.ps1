@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     华颜 V1 共享资源资产完整性检查
 .DESCRIPTION
@@ -7,7 +7,7 @@
 #>
 
 $ErrorActionPreference = "Stop"
-$rootDir = Split-Path -Path $PSScriptRoot -Parent | Split-Path -Path $PSScriptRoot -Parent | Split-Path -Parent
+$rootDir = Split-Path -Path (Split-Path -Path (Split-Path -Path $PSScriptRoot -Parent) -Parent) -Parent
 $sharedResourcesDir = Join-Path $rootDir "shared\resources"
 $scenariosDir = Join-Path $rootDir "examples\projects\v1\scenarios"
 $qrcFile = Join-Path $rootDir "resources.qrc"
@@ -26,7 +26,7 @@ function Check-Step {
     }
 }
 
-Write-Host "===== V1 共享资源资产完整性检查 =====" -ForegroundColor Cyan
+Write-Host "===== V1 Resource Assets Check =====" -ForegroundColor Cyan
 Write-Host ""
 
 # 1. shared/resources/ 目录存在
@@ -167,12 +167,12 @@ foreach ($dir in $resourceDirs) {
 }
 Check-Step -name "资源文件命名符合规范前缀" -block {
     if ($nonStandardFiles.Count -gt 0) {
-        Write-Host "  警告 - 以下文件命名不符合规范: $($nonStandardFiles -join ', ')" -ForegroundColor Yellow
+        Write-Host "  Warning - non-standard naming: $($nonStandardFiles -join ', ')" -ForegroundColor Yellow
     }
 }
 
 Write-Host ""
-Write-Host "===== 检查完成 =====" -ForegroundColor Cyan
-Write-Host "通过: $passed, 失败: $failed"
-if ($failed -gt 0) { throw "存在 $failed 项检查未通过" }
-Write-Host "所有检查通过" -ForegroundColor Green
+Write-Host "===== Check Complete =====" -ForegroundColor Cyan
+Write-Host "Passed: $passed, Failed: $failed"
+if ($failed -gt 0) { throw "$failed check(s) failed" }
+Write-Host "All checks passed" -ForegroundColor Green

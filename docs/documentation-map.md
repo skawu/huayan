@@ -25,6 +25,7 @@
 - `docs/user/first-hour-experience-v1.md`
 - `docs/user/sample-projects-v1.md`
 - `docs/user/user-manual-v1-outline.md`
+- `examples/projects/v1/scenarios/`
 
 ## 开发者文档
 - `docs/developer/developer-quickstart.md`
