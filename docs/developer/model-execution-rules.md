@@ -49,19 +49,22 @@
 ```powershell
 # Smoke 测试
 powershell -ExecutionPolicy Bypass -File tools/validation/smoke/Invoke-DesignerSmoke.ps1 -InstallRoot build/install
-powershell -ExecutionPolicy Bypass -File tools/validation/smoke/Invoke-RuntimeSmoke.ps1 -InstallRoot build/install -ProjectPath examples/projects/v1/huayan-v1-baseline.huayan.json
+powershell -ExecutionPolicy Bypass -File tools/validation/smoke/Invoke-RuntimeSmoke.ps1 -InstallRoot build/install -ProjectPath examples/projects/v1/huayan-v1-baseline.hy
 
 # 回归测试
 powershell -ExecutionPolicy Bypass -File tools/validation/regression/Invoke-V1SampleProjects.ps1 -InstallRoot build/install
 powershell -ExecutionPolicy Bypass -File tools/validation/regression/Invoke-V1RuntimeDataBridgeCheck.ps1
 powershell -ExecutionPolicy Bypass -File tools/validation/regression/Invoke-V1ScenarioEditLoop.ps1
 
+# Windows 部署布局检查
+powershell -ExecutionPolicy Bypass -File tools/validation/regression/Invoke-WindowsDeployLayoutCheck.ps1 -InstallRoot build/install -PackageRoot build
+
 # 资源与编码检查
 powershell -ExecutionPolicy Bypass -File tools/validation/regression/Invoke-V1ResourceAssetsCheck.ps1
 powershell -ExecutionPolicy Bypass -File tools/validation/Invoke-EncodingCheck.ps1
 
 # 产品流水线
-powershell -ExecutionPolicy Bypass -File tools/product/Invoke-ProductPipeline.ps1 -BuildDir build -ProjectPath examples/projects/v1/huayan-v1-baseline.huayan.json
+powershell -ExecutionPolicy Bypass -File tools/product/Invoke-ProductPipeline.ps1 -BuildDir build -ProjectPath examples/projects/v1/huayan-v1-baseline.hy
 ```
 
 ## 2.4 分支与 PR 规则

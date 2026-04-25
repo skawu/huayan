@@ -7,7 +7,7 @@
 1. 顶层 `build/` 可完成 `configure / build / install`。
 2. Designer 正式 exe 启动并通过 smoke。
 3. Runtime 正式 exe 启动并通过 smoke。
-4. Runtime 可加载主样例：`examples/projects/v1/huayan-v1-baseline.huayan.json`。
+4. Runtime 可加载主样例：`examples/projects/v1/huayan-v1-baseline.hy`。
 5. 工程闭环验证通过（Designer 保存后，Runtime 可加载保存结果）。
 
 ## 3. 样例准入（PR-CB）
@@ -23,8 +23,8 @@
 2. ZIP package 生成成功。
 3. ZIP 内必须包含：
    - `README_CN.md`（或 `docs/user/quick-start-from-package-v1.md`）
-   - `examples/projects/v1/huayan-v1-baseline.huayan.json`
-   - `examples/projects/v1/scenarios/*.huayan.json`
+   - `examples/projects/v1/huayan-v1-baseline.hy`
+   - `examples/projects/v1/scenarios/*.hy`
    - `docs/user/sample-projects-v1.md`
    - `docs/user/quick-start-from-package-v1.md`
 4. 编码检查通过（UTF-8 无 BOM）。

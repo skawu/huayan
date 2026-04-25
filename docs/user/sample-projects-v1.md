@@ -1,7 +1,7 @@
 # 华颜 V1 样例工程说明
 
 ## 1. 主样例
-- 路径：`examples/projects/v1/huayan-v1-baseline.huayan.json`
+- 路径：`examples/projects/v1/huayan-v1-baseline.hy`
 - 作用：作为 V1 主样例，覆盖三张核心 P0 页面。
 - 关注点：
   - 页面角色划分（总览 / 视频联合监控 / 详情处置）。
@@ -11,27 +11,27 @@
 ## 2. 场景样例（5 个）
 
 ### 2.1 输送线监控
-- 路径：`examples/projects/v1/scenarios/conveyor-line-monitoring.huayan.json`
+- 路径：`examples/projects/v1/scenarios/conveyor-line-monitoring.hy`
 - 使用资源：`dev_conveyor.svg`、`dev_crusher.svg`、`dev_silo.svg`、`ic_alarm.svg`
 - 适合观察：输送线主链路设备状态、破碎入口工况、告警联动响应
 
 ### 2.2 泵站监控
-- 路径：`examples/projects/v1/scenarios/pump-station-monitoring.huayan.json`
+- 路径：`examples/projects/v1/scenarios/pump-station-monitoring.hy`
 - 使用资源：`dev_pump.svg`、`dev_motor.svg`、`dev_valve.svg`、`ic_alarm.svg`
 - 适合观察：泵站压力与流量指标、设备运行状态、告警确认流程
 
 ### 2.3 料仓储存监控
-- 路径：`examples/projects/v1/scenarios/silo-storage-monitoring.huayan.json`
+- 路径：`examples/projects/v1/scenarios/silo-storage-monitoring.hy`
 - 使用资源：`dev_silo.svg`、`dev_conveyor.svg`、`ic_status_normal.svg`
 - 适合观察：料仓储位状态、温度与料位指标、给料状态展示
 
 ### 2.4 视频联合监控
-- 路径：`examples/projects/v1/scenarios/video-joint-monitoring.huayan.json`
+- 路径：`examples/projects/v1/scenarios/video-joint-monitoring.hy`
 - 使用资源：`dev_camera.svg`、`ic_alarm.svg`、`ic_status_normal.svg`、`ph_video.svg`
 - 适合观察：视频墙布局、视频信号占位、告警核验联动
 
 ### 2.5 配电与环境监控
-- 路径：`examples/projects/v1/scenarios/power-environment-monitoring.huayan.json`
+- 路径：`examples/projects/v1/scenarios/power-environment-monitoring.hy`
 - 使用资源：`dev_fan.svg`、`dev_gauge.svg`、`dev_sensor.svg`、`ic_alarm.svg`
 - 适合观察：配电参数监控、环境温湿度指标、设备告警联动
 
@@ -43,7 +43,7 @@
 
 ## 3. 用 Designer 打开并编辑
 1. 启动 Designer。
-2. 打开任一 `.huayan.json` 样例工程。
+2. 打开任一 `.hy` 样例工程（旧 `.huayan.json` 格式仍兼容）。
 3. 选中组件，在 Inspector 编辑基础属性。
 4. 保存为新工程文件。
 

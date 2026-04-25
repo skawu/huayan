@@ -4,7 +4,7 @@
 #
 param(
     [string]$BuildDir = "build",
-    [string]$ProjectPath = "examples/projects/v1/huayan-v1-baseline.huayan.json",
+    [string]$ProjectPath = "examples/projects/v1/huayan-v1-baseline.hy",
     [string]$BuildType = "Release",
     [string]$QtPrefixPath = "C:/Qt/6.8.3/mingw_64",
     [switch]$EnableInstallerPackage
@@ -114,9 +114,9 @@ try {
                 HasRuntimeExe = (Test-Path $runtimePath)
                 HasQmlRoot = (Test-Path $qmlPath)
                 HasPlatformPlugin = (Test-Path $platformPath)
-                HasV1BaselineProject = (Test-Path (Join-Path $packageRoot.FullName "examples/projects/v1/huayan-v1-baseline.huayan.json"))
+                HasV1BaselineProject = (Test-Path (Join-Path $packageRoot.FullName "examples/projects/v1/huayan-v1-baseline.hy"))
                 HasScenarioDirectory = (Test-Path (Join-Path $packageRoot.FullName "examples/projects/v1/scenarios"))
-                ScenarioFileCount = @(Get-ChildItem -Path (Join-Path $packageRoot.FullName "examples/projects/v1/scenarios") -Filter "*.huayan.json" -File -ErrorAction SilentlyContinue).Count
+                ScenarioFileCount = @(Get-ChildItem -Path (Join-Path $packageRoot.FullName "examples/projects/v1/scenarios") -Filter "*.hy" -File -ErrorAction SilentlyContinue).Count
                 HasSampleGuide = (Test-Path (Join-Path $packageRoot.FullName "docs/user/sample-projects-v1.md"))
                 HasQuickStart = (Test-Path (Join-Path $packageRoot.FullName "README_CN.md")) -or (Test-Path (Join-Path $packageRoot.FullName "docs/user/quick-start-from-package-v1.md"))
                 HasFirstHourGuide = (Test-Path (Join-Path $packageRoot.FullName "docs/user/first-hour-experience-v1.md"))

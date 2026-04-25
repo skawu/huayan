@@ -23,8 +23,8 @@
 3. 动作（如 `writeTag`）通过 bridge 更新 tag。
 
 ## 5. 样例接入
-1. 主样例：`examples/projects/v1/huayan-v1-baseline.huayan.json`
-2. 场景样例：`examples/projects/v1/scenarios/*.huayan.json`
+1. 主样例：`examples/projects/v1/huayan-v1-baseline.hy`
+2. 场景样例：`examples/projects/v1/scenarios/*.hy`
 3. 批量验证：`tools/validation/regression/Invoke-V1SampleProjects.ps1`
 
 ## 6. 本地构建与验证基线

@@ -1,6 +1,6 @@
 param(
     [string]$InstallRoot = "build/install",
-    [string]$ScenarioPath = "examples/projects/v1/scenarios/pump-station-monitoring.huayan.json",
+    [string]$ScenarioPath = "examples/projects/v1/scenarios/pump-station-monitoring.hy",
     [string]$OutputProjectPath = "",
     [int]$DurationSeconds = 2
 )
@@ -15,7 +15,7 @@ $resolvedScenarioPath = (Resolve-Path (Join-Path $repoRoot $ScenarioPath)).Path
 
 if ([string]::IsNullOrWhiteSpace($OutputProjectPath)) {
     $scenarioName = [System.IO.Path]::GetFileNameWithoutExtension($resolvedScenarioPath)
-    $OutputProjectPath = "build/loop/$scenarioName-edited.huayan.json"
+    $OutputProjectPath = "build/loop/$scenarioName-edited.hy"
 }
 
 $resolvedOutputProjectPath = Join-Path $repoRoot $OutputProjectPath

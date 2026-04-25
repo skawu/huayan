@@ -36,7 +36,7 @@ Huayan is an open-source industrial SCADA (Supervisory Control and Data Acquisit
 powershell -ExecutionPolicy Bypass -File tools/product/Invoke-V1Build.ps1
 
 # Product pipeline (for validation and packaging)
-powershell -ExecutionPolicy Bypass -File tools/product/Invoke-ProductPipeline.ps1 -BuildDir build -ProjectPath examples/projects/v1/huayan-v1-baseline.huayan.json
+powershell -ExecutionPolicy Bypass -File tools/product/Invoke-ProductPipeline.ps1 -BuildDir build -ProjectPath examples/projects/v1/huayan-v1-baseline.hy
 ```
 
 ## Prohibited Build Commands
@@ -49,13 +49,13 @@ powershell -ExecutionPolicy Bypass -File tools/product/Invoke-ProductPipeline.ps
 
 ## Sample Projects
 
-- **V1 Main Sample**: `examples/projects/v1/huayan-v1-baseline.huayan.json`
+- **V1 Main Sample**: `examples/projects/v1/huayan-v1-baseline.hy`
 - **Scenario Samples**:
-  - `examples/projects/v1/scenarios/conveyor-line-monitoring.huayan.json`
-  - `examples/projects/v1/scenarios/pump-station-monitoring.huayan.json`
-  - `examples/projects/v1/scenarios/silo-storage-monitoring.huayan.json`
-  - `examples/projects/v1/scenarios/video-joint-monitoring.huayan.json`
-  - `examples/projects/v1/scenarios/power-environment-monitoring.huayan.json`
+  - `examples/projects/v1/scenarios/conveyor-line-monitoring.hy`
+  - `examples/projects/v1/scenarios/pump-station-monitoring.hy`
+  - `examples/projects/v1/scenarios/silo-storage-monitoring.hy`
+  - `examples/projects/v1/scenarios/video-joint-monitoring.hy`
+  - `examples/projects/v1/scenarios/power-environment-monitoring.hy`
 
 ## Starting from Package
 
@@ -68,7 +68,7 @@ After extracting the release package:
 
 2. **Start Runtime with main sample**:
    ```
-   bin/SCADARuntime.exe --project examples/projects/v1/huayan-v1-baseline.huayan.json
+   bin/SCADARuntime.exe --project examples/projects/v1/huayan-v1-baseline.hy
    ```
 
 ## Documentation Navigation

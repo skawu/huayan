@@ -106,11 +106,11 @@ Check-Step -name "resources.qrc 包含 shared/resources 条目" -block {
 
 # 5. 5 个场景样例引用 shared/resources/
 $scenarioFiles = @(
-    "conveyor-line-monitoring.huayan.json",
-    "pump-station-monitoring.huayan.json",
-    "silo-storage-monitoring.huayan.json",
-    "video-joint-monitoring.huayan.json",
-    "power-environment-monitoring.huayan.json"
+    "conveyor-line-monitoring.hy",
+    "pump-station-monitoring.hy",
+    "silo-storage-monitoring.hy",
+    "video-joint-monitoring.hy",
+    "power-environment-monitoring.hy"
 )
 foreach ($sfile in $scenarioFiles) {
     Check-Step -name "场景样例 $sfile 存在" -block {

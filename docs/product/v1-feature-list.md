@@ -14,7 +14,7 @@
 ## 3. V1.0.0.0 必做功能与状态
 | 功能项 | 完成标准 | 状态 |
 | --- | --- | --- |
-| 工程打开 | Designer 可打开 `.huayan.json` 工程 | Done |
+| 工程打开 | Designer 可打开 `.hy` 工程（兼容旧 `.huayan.json`） | Done |
 | 工程保存 | Designer 可保存工程且结构合法 | Done |
 | Runtime 加载工程 | Runtime 支持 `--project` 加载并显示页面 | Done |
 | RuntimeDataBridge 最小数据链 | Runtime 通过 bridge 统一读取 tags，QML 不直连设备 | Done |

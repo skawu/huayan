@@ -8,18 +8,18 @@
 2. 在发布包根目录确认以下路径存在：
 - `bin/SCADADesigner.exe`
 - `bin/SCADARuntime.exe`
-- `examples/projects/v1/huayan-v1-baseline.huayan.json`
+- `examples/projects/v1/huayan-v1-baseline.hy`
 - `examples/projects/v1/scenarios/`
 
 ## 1. 启动 Designer
 1. 运行 `bin/SCADADesigner.exe`。
-2. 打开工程：`examples/projects/v1/huayan-v1-baseline.huayan.json`。
+2. 打开工程：`examples/projects/v1/huayan-v1-baseline.hy`。
 3. 确认左侧 Library 与右侧 Inspector 正常显示。
 
 ## 2. 打开场景样例
 1. 在 Designer 中打开场景样例（建议先选其一）：
-- `examples/projects/v1/scenarios/pump-station-monitoring.huayan.json`
-- `examples/projects/v1/scenarios/conveyor-line-monitoring.huayan.json`
+- `examples/projects/v1/scenarios/pump-station-monitoring.hy`
+- `examples/projects/v1/scenarios/conveyor-line-monitoring.hy`
 2. 观察页面中的 `IndustrialMetricCard`、`IndustrialStatusCard`、`IndustrialActionEntry`、`IndustrialLabeledValue`。
 
 ## 3. 选择组件并修改属性
@@ -38,7 +38,7 @@
 
 ## 4. 保存为新工程
 1. 使用“另存为”保存到新路径，例如：
-- `examples/projects/v1/scenarios/pump-station-monitoring-edited.huayan.json`
+- `examples/projects/v1/scenarios/pump-station-monitoring-edited.hy`
 2. 确认保存后的工程包含：
 - `pages`
 - `items`
@@ -50,7 +50,7 @@
 1. 运行命令：
 
 ```powershell
-bin/SCADARuntime.exe --project examples/projects/v1/scenarios/pump-station-monitoring-edited.huayan.json
+bin/SCADARuntime.exe --project examples/projects/v1/scenarios/pump-station-monitoring-edited.hy
 ```
 
 2. 确认 Runtime 界面可见，并验证：

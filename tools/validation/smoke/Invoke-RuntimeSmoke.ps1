@@ -1,7 +1,7 @@
 # 注意：本脚本默认不生成截图。如需截图，请使用 -CaptureScreenshot 参数（当前未实现）。
 param(
     [string]$InstallRoot = "build/install",
-    [string]$ProjectPath = "examples/projects/v1/huayan-v1-baseline.huayan.json",
+    [string]$ProjectPath = "examples/projects/v1/huayan-v1-baseline.hy",
     [int]$DurationSeconds = 2
 )
 

@@ -1,6 +1,6 @@
 param(
     [string]$InstallRoot = "build/install",
-    [string]$BaselineProject = "examples/projects/v1/huayan-v1-baseline.huayan.json",
+    [string]$BaselineProject = "examples/projects/v1/huayan-v1-baseline.hy",
     [string]$ScenarioRoot = "examples/projects/v1/scenarios",
     [int]$DurationSeconds = 2
 )
@@ -13,7 +13,7 @@ $ErrorActionPreference = "Stop"
 $repoRoot = Resolve-HuayanRoot
 $scenarioDirectory = Resolve-Path (Join-Path $repoRoot $ScenarioRoot)
 
-$scenarioFiles = Get-ChildItem -Path $scenarioDirectory -Filter "*.huayan.json" -File | Sort-Object Name
+$scenarioFiles = Get-ChildItem -Path $scenarioDirectory -Filter "*.hy" -File | Sort-Object Name
 if ($scenarioFiles.Count -lt 5) {
     throw "V1 场景样例不足 5 个：$($scenarioFiles.Count)"
 }

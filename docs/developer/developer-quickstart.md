@@ -42,8 +42,8 @@
 
 ## 5. 样例工程
 
-- 正式 V1 样例：`examples/projects/v1/huayan-v1-baseline.huayan.json`
-- 回归样例：`examples/projects/regression/mvp-configuration-loop.huayan.json`
+- 正式 V1 样例：`examples/projects/v1/huayan-v1-baseline.hy`
+- 回归样例：`examples/projects/regression/mvp-configuration-loop.hy`
 
 ## 6. 相关文档
 

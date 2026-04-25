@@ -36,7 +36,7 @@
 powershell -ExecutionPolicy Bypass -File tools/product/Invoke-V1Build.ps1
 
 # 产品流水线（用于验证和打包）
-powershell -ExecutionPolicy Bypass -File tools/product/Invoke-ProductPipeline.ps1 -BuildDir build -ProjectPath examples/projects/v1/huayan-v1-baseline.huayan.json
+powershell -ExecutionPolicy Bypass -File tools/product/Invoke-ProductPipeline.ps1 -BuildDir build -ProjectPath examples/projects/v1/huayan-v1-baseline.hy
 ```
 
 ## 禁止的构建命令
@@ -49,13 +49,13 @@ powershell -ExecutionPolicy Bypass -File tools/product/Invoke-ProductPipeline.ps
 
 ## 样例工程
 
-- **V1 主样例**：`examples/projects/v1/huayan-v1-baseline.huayan.json`
+- **V1 主样例**：`examples/projects/v1/huayan-v1-baseline.hy`
 - **场景样例**：
-  - `examples/projects/v1/scenarios/conveyor-line-monitoring.huayan.json`
-  - `examples/projects/v1/scenarios/pump-station-monitoring.huayan.json`
-  - `examples/projects/v1/scenarios/silo-storage-monitoring.huayan.json`
-  - `examples/projects/v1/scenarios/video-joint-monitoring.huayan.json`
-  - `examples/projects/v1/scenarios/power-environment-monitoring.huayan.json`
+  - `examples/projects/v1/scenarios/conveyor-line-monitoring.hy`
+  - `examples/projects/v1/scenarios/pump-station-monitoring.hy`
+  - `examples/projects/v1/scenarios/silo-storage-monitoring.hy`
+  - `examples/projects/v1/scenarios/video-joint-monitoring.hy`
+  - `examples/projects/v1/scenarios/power-environment-monitoring.hy`
 
 ## 从发布包启动
 
@@ -68,7 +68,7 @@ powershell -ExecutionPolicy Bypass -File tools/product/Invoke-ProductPipeline.ps
 
 2. **启动 Runtime 并加载主样例**：
    ```
-   bin/SCADARuntime.exe --project examples/projects/v1/huayan-v1-baseline.huayan.json
+   bin/SCADARuntime.exe --project examples/projects/v1/huayan-v1-baseline.hy
    ```
 
 ## 文档导航
