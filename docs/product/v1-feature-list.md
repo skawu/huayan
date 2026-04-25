@@ -27,7 +27,13 @@
 | 用户手册骨架 | 用户文档包含样例打开与运行入口 | Done |
 | 二次开发文档骨架 | 包含 ProjectDocument/Metadata/Bridge 关系 | Done |
 | 最小测试基线 | 回归脚本可覆盖主样例与场景样例加载 | Done |
-| 场景编辑闭环自动化 | 场景打开→保存→Runtime 加载闭环脚本稳定通过 | In Progress |
+| 场景编辑闭环自动化 | 场景打开→保存→Runtime 加载闭环脚本稳定通过 | Done |
+| **共享资源体系收口** | shared/resources/ 主路径确立，命名规范统一，Designer/Runtime 共用 | Done |
+| **第一批正式基础资源** | 20 个基础图标、10 个工业设备图标、5 个占位图、3 个背景、3 个流程资源 | Done |
+| **共享组件接入正式资源** | 状态类/告警类/设备类/视频类组件全部接入 shared/resources/ | Done |
+| **5 个场景样例视觉质量** | 每个样例使用正式资源，统一风格，无粗糙占位 | Done |
+| **资源体系文档** | resource-system-v1.md、icon-and-asset-guidelines-v1.md | Done |
+| **资源入包验证** | Invoke-V1ResourceAssetsCheck.ps1 检查资源完整性与引用正确性 | Done |
 
 ## 4. 本版不做内容
 1. 第四张页面与无边界页面扩张。

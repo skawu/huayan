@@ -17,6 +17,8 @@
 - `docs/design/product-design-system-v1.md`
 - `docs/design/component-library-phase-2.md`
 - `docs/design/v1-required-components.md`
+- `docs/design/resource-system-v1.md`
+- `docs/design/icon-and-asset-guidelines-v1.md`
 
 ## 用户文档
 - `docs/user/quick-start-from-package-v1.md`

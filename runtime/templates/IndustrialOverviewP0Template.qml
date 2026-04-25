@@ -22,9 +22,9 @@ Item {
     ]
 
     readonly property var sideStatusItems: [
-        { title: "Mainline Cluster", value: "8 / 9 Online", note: "Conveying stable", tone: root.theme.themeSuccess, iconSource: "../assets/icons/belt-conveyor-realistic.svg" },
-        { title: "Storage Zone", value: "2 Bin Ready", note: "Dispatch enabled", tone: root.theme.themeAccent, iconSource: "../assets/icons/silo-realistic.svg" },
-        { title: "Safety Monitor", value: "3 Alert", note: "Inspection pending", tone: root.theme.themeWarning, iconSource: "../assets/icons/monitoring/warning-triangle.svg" }
+        { title: "Mainline Cluster", value: "8 / 9 Online", note: "Conveying stable", tone: root.theme.themeSuccess, iconSource: "qrc:/shared/resources/devices/dev_conveyor.svg" },
+        { title: "Storage Zone", value: "2 Bin Ready", note: "Dispatch enabled", tone: root.theme.themeAccent, iconSource: "qrc:/shared/resources/devices/dev_silo.svg" },
+        { title: "Safety Monitor", value: "3 Alert", note: "Inspection pending", tone: root.theme.themeWarning, iconSource: "qrc:/shared/resources/icons/ic_alarm.svg" }
     ]
 
     readonly property var alarmRows: [

@@ -4,21 +4,42 @@
 - 路径：`examples/projects/v1/huayan-v1-baseline.huayan.json`
 - 作用：作为 V1 主样例，覆盖三张核心 P0 页面。
 - 关注点：
-- 页面角色划分（总览 / 视频联合监控 / 详情处置）。
-- `tags / bindingModels / actionModels` 的最小闭环。
-- RuntimeDataBridge 驱动的基础数据展示链。
+  - 页面角色划分（总览 / 视频联合监控 / 详情处置）。
+  - `tags / bindingModels / actionModels` 的最小闭环。
+  - RuntimeDataBridge 驱动的基础数据展示链。
 
 ## 2. 场景样例（5 个）
-1. `examples/projects/v1/scenarios/conveyor-line-monitoring.huayan.json`
-2. `examples/projects/v1/scenarios/pump-station-monitoring.huayan.json`
-3. `examples/projects/v1/scenarios/silo-storage-monitoring.huayan.json`
-4. `examples/projects/v1/scenarios/video-joint-monitoring.huayan.json`
-5. `examples/projects/v1/scenarios/power-environment-monitoring.huayan.json`
+
+### 2.1 输送线监控
+- 路径：`examples/projects/v1/scenarios/conveyor-line-monitoring.huayan.json`
+- 使用资源：`dev_conveyor.svg`、`dev_crusher.svg`、`dev_silo.svg`、`ic_alarm.svg`
+- 适合观察：输送线主链路设备状态、破碎入口工况、告警联动响应
+
+### 2.2 泵站监控
+- 路径：`examples/projects/v1/scenarios/pump-station-monitoring.huayan.json`
+- 使用资源：`dev_pump.svg`、`dev_motor.svg`、`dev_valve.svg`、`ic_alarm.svg`
+- 适合观察：泵站压力与流量指标、设备运行状态、告警确认流程
+
+### 2.3 料仓储存监控
+- 路径：`examples/projects/v1/scenarios/silo-storage-monitoring.huayan.json`
+- 使用资源：`dev_silo.svg`、`dev_conveyor.svg`、`ic_status_normal.svg`
+- 适合观察：料仓储位状态、温度与料位指标、给料状态展示
+
+### 2.4 视频联合监控
+- 路径：`examples/projects/v1/scenarios/video-joint-monitoring.huayan.json`
+- 使用资源：`dev_camera.svg`、`ic_alarm.svg`、`ic_status_normal.svg`、`ph_video.svg`
+- 适合观察：视频墙布局、视频信号占位、告警核验联动
+
+### 2.5 配电与环境监控
+- 路径：`examples/projects/v1/scenarios/power-environment-monitoring.huayan.json`
+- 使用资源：`dev_fan.svg`、`dev_gauge.svg`、`dev_sensor.svg`、`ic_alarm.svg`
+- 适合观察：配电参数监控、环境温湿度指标、设备告警联动
 
 每个场景样例至少包含：
 - 项目名与页面角色。
 - `tags`、`items`、`bindingModels`、`actionModels`。
 - 至少 5 个组件实例、3 条绑定、1 条动作。
+- 所有组件使用 `shared/resources/` 下的正式资源。
 
 ## 3. 用 Designer 打开并编辑
 1. 启动 Designer。
@@ -33,7 +54,7 @@
 
 ## 5. 场景编辑闭环验证
 - 脚本：`tools/validation/regression/Invoke-V1ScenarioEditLoop.ps1`
-- 用途：执行“打开场景 -> 编辑/保存 -> Runtime 加载”的闭环验证。
+- 用途：执行"打开场景 -> 编辑/保存 -> Runtime 加载"的闭环验证。
 
 ## 6. 样例关系说明
 1. 主样例用于整体流程与页面角色验证。
