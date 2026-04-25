@@ -49,10 +49,19 @@ install(TARGETS SCADARuntime
     BUNDLE DESTINATION .
 )
 
-qt_generate_deploy_qml_app_script(
-    TARGET SCADARuntime
-    OUTPUT_SCRIPT runtime_deploy_script
-    NO_UNSUPPORTED_PLATFORM_ERROR
+# 手动部署 QML 组件，避免 qt.conf 路径问题
+install(
+    DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../shared/qml"
+    DESTINATION "."
+    PATTERN "*.qml" PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
+    PATTERN "qmldir" PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
 )
 
-install(SCRIPT ${runtime_deploy_script})
+# 手动创建 qt.conf 文件
+if(WIN32)
+    install(
+        CODE "
+            file(WRITE \"${CMAKE_INSTALL_PREFIX}/bin/qt.conf\" \"[Paths]\\nPrefix = ..\\n\")
+        "
+    )
+endif()

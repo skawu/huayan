@@ -45,13 +45,22 @@ install(TARGETS SCADADesigner
     BUNDLE DESTINATION .
 )
 
-qt_generate_deploy_qml_app_script(
-    TARGET SCADADesigner
-    OUTPUT_SCRIPT designer_deploy_script
-    NO_UNSUPPORTED_PLATFORM_ERROR
+# 手动部署 QML 组件，避免 qt.conf 路径问题
+install(
+    DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../shared/qml"
+    DESTINATION "."
+    PATTERN "*.qml" PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
+    PATTERN "qmldir" PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
 )
 
-install(SCRIPT ${designer_deploy_script})
+# 手动创建 qt.conf 文件
+if(WIN32)
+    install(
+        CODE "
+            file(WRITE \"${CMAKE_INSTALL_PREFIX}/bin/qt.conf\" \"[Paths]\\nPrefix = ..\\n\")
+        "
+    )
+endif()
 
 # Designer 入口直接 import QtQuick.Dialogs，当前 qrc 根路径下
 # 的 import 扫描在 install 阶段不会稳定把该模块带进来。

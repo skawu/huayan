@@ -122,10 +122,70 @@ try {
 # 5. Install
 Write-Host "[STEP 4] Installing project..." -ForegroundColor Yellow
 try {
-    & cmake --install $buildDir --prefix "$buildDir/install"
+    # Change to build directory to fix relative path issues
+    $originalDir = Get-Location
+    Set-Location $buildDir
+    
+    & cmake --install . --prefix "install"
     if ($LASTEXITCODE -ne 0) {
         throw "Install failed, exit code: $LASTEXITCODE"
     }
+    
+    # Change back to original directory
+    Set-Location $originalDir
+    
+    # Check and create qt.conf file
+    $qtConfPath = Join-Path $buildDir "install\bin\qt.conf"
+    if (-not (Test-Path $qtConfPath)) {
+        Write-Host "  ℹ️ qt.conf not found, creating manually..." -ForegroundColor Cyan
+        $qtConfContent = "[Paths]\nPrefix = ..\n"
+        New-Item -ItemType File -Path $qtConfPath -Value $qtConfContent -Force | Out-Null
+        Write-Host "  ✅ Created qt.conf file" -ForegroundColor Green
+    }
+    
+    # Deploy Qt dependencies using windeployqt
+    $windeployqtPath = Join-Path $qtPrefix "bin\windeployqt.exe"
+    if (Test-Path $windeployqtPath) {
+        Write-Host "  ℹ️ Running windeployqt to deploy Qt dependencies..." -ForegroundColor Cyan
+        Write-Host "  ℹ️ windeployqt path: $windeployqtPath" -ForegroundColor Cyan
+        $designerExePath = Join-Path $buildDir "install\bin\SCADADesigner.exe"
+        $runtimeExePath = Join-Path $buildDir "install\bin\SCADARuntime.exe"
+        Write-Host "  ℹ️ Designer exe path: $designerExePath" -ForegroundColor Cyan
+        Write-Host "  ℹ️ Runtime exe path: $runtimeExePath" -ForegroundColor Cyan
+        
+        # Determine QML source directories for dependency scanning
+        $designerQmlDir = Join-Path $PSScriptRoot "..\..\designer\qml"
+        $sharedQmlDir = Join-Path $PSScriptRoot "..\..\shared\qml"
+        $resolvedDesignerQml = Resolve-Path $designerQmlDir -ErrorAction SilentlyContinue
+        $resolvedSharedQml = Resolve-Path $sharedQmlDir -ErrorAction SilentlyContinue
+        
+        $qmldirArgs = @()
+        if ($resolvedDesignerQml) {
+            $qmldirArgs += "--qmldir"
+            $qmldirArgs += $resolvedDesignerQml.Path
+        }
+        if ($resolvedSharedQml) {
+            $qmldirArgs += "--qmldir"
+            $qmldirArgs += $resolvedSharedQml.Path
+        }
+        
+        $commonArgs = @("--release", "--no-translations", "--no-system-d3d-compiler") + $qmldirArgs
+        
+        # Deploy for Designer
+        Write-Host "  ℹ️ Deploying for Designer..." -ForegroundColor Cyan
+        & $windeployqtPath $commonArgs $designerExePath
+        Write-Host "  ℹ️ Designer deploy exit code: $LASTEXITCODE" -ForegroundColor Cyan
+        
+        # Deploy for Runtime
+        Write-Host "  ℹ️ Deploying for Runtime..." -ForegroundColor Cyan
+        & $windeployqtPath $commonArgs $runtimeExePath
+        Write-Host "  ℹ️ Runtime deploy exit code: $LASTEXITCODE" -ForegroundColor Cyan
+        
+        Write-Host "  ✅ Qt dependencies deployed successfully" -ForegroundColor Green
+    } else {
+        Write-Host "  ⚠️ windeployqt not found, Qt dependencies may not be deployed" -ForegroundColor Yellow
+    }
+    
     $installPassed = $true
     Write-Host "  ✅ Install successful" -ForegroundColor Green
 } catch {

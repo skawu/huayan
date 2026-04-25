@@ -8,8 +8,11 @@ include(GNUInstallDirs)
 
 # 默认安装前缀收口到构建目录内，避免未显式指定时落到系统目录。
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
-    set(CMAKE_INSTALL_PREFIX "${CMAKE_BINARY_DIR}/install" CACHE PATH "Huayan 默认安装目录" FORCE)
+    set(CMAKE_INSTALL_PREFIX "${CMAKE_CURRENT_BINARY_DIR}/install" CACHE PATH "Huayan 默认安装目录" FORCE)
 endif()
+
+# 确保使用绝对路径
+get_filename_component(CMAKE_INSTALL_PREFIX "${CMAKE_INSTALL_PREFIX}" ABSOLUTE CACHE)
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS
     Core Quick QuickControls2 Network Sql Charts
@@ -43,6 +46,9 @@ install(
     DESTINATION "."
     RENAME "README_CN.md"
 )
+
+
+
 
 if(WIN32)
     set(HUAYAN_D3D_HELPER_SEARCH_ROOTS
