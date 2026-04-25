@@ -368,8 +368,11 @@ int main(int argc, char *argv[]) {
         &engine,
         &QQmlApplicationEngine::objectCreated,
         &app,
-        [url](QObject *obj, const QUrl &objUrl) {
+        [url, &appendStartupLog](QObject *obj, const QUrl &objUrl) {
+            QString msg = QStringLiteral("objectCreated: obj=%1 url=%2").arg(reinterpret_cast<quintptr>(obj), 0, 16).arg(objUrl.toString());
+            appendStartupLog(msg);
             if (!obj && objUrl == url) {
+                appendStartupLog(QStringLiteral("objectCreated failed for root url, collecting engine errors"));
                 QCoreApplication::exit(-1);
             }
         },
