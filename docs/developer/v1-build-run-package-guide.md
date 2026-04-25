@@ -15,9 +15,10 @@
 
 ## 3. 推荐入口
 
-- 本地构建：`tools/product/Invoke-LocalBuild.ps1`
+- 本地构建：`tools/product/Invoke-V1Build.ps1`
 - 产品流水线：`tools/product/Invoke-ProductPipeline.ps1`
 - 验证脚本：`tools/validation/`
+- 模型执行规则：`docs/developer/model-execution-rules.md`
 
 ## 4. VSCode 工作流
 

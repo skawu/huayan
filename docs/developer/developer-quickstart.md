@@ -33,9 +33,10 @@
 
 ## 4. 脚本工作流（自动化与回归）
 
-- 本地构建推荐入口：`tools/product/Invoke-LocalBuild.ps1`
+- 本地构建推荐入口：`tools/product/Invoke-V1Build.ps1`
 - 产品流水线入口：`tools/product/Invoke-ProductPipeline.ps1`
 - 验证脚本入口：`tools/validation/`
+- 模型执行规则：`docs/developer/model-execution-rules.md`
 
 说明：脚本工作流不替代最基础 IDE 工作流，而是用于批量验证、回归和交付链检查。
 

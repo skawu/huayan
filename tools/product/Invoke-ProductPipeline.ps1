@@ -5,8 +5,7 @@
 param(
     [string]$BuildDir = "build",
     [string]$ProjectPath = "examples/projects/v1/huayan-v1-baseline.huayan.json",
-    [string]$Generator = "Ninja",
-    [string]$BuildType = "Debug",
+    [string]$BuildType = "Release",
     [string]$QtPrefixPath = "C:/Qt/6.8.3/mingw_64",
     [switch]$EnableInstallerPackage
 )
@@ -40,7 +39,7 @@ try {
         $configureArgs = @(
             "-S", $repoRoot,
             "-B", $resolvedBuildDir,
-            "-G", $Generator,
+            "-G", "Ninja",
             "-DCMAKE_BUILD_TYPE=$BuildType",
             "-DCMAKE_PREFIX_PATH=$QtPrefixPath"
         )

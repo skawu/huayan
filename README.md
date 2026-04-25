@@ -1,6 +1,6 @@
 # Huayan SCADA
 
-Huayan SCADA is the V1 commercial industrial SCADA product baseline for Huayan.
+Huayan SCADA is the V1 open-source industrial SCADA product baseline for Huayan.
 
 ## Formal Roots
 

@@ -1,6 +1,6 @@
 # 华颜 SCADA
 
-华颜 SCADA 是面向 V1 商业化交付的工业 SCADA 产品基线。
+华颜 SCADA 是面向 V1 开源发布的工业 SCADA 产品基线。
 
 ## 正式入口
 
