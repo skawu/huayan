@@ -1,0 +1,3 @@
+module Huayan.Shared.Components.Equipment
+IndustrialEquipmentBlock 1.0 IndustrialEquipmentBlock.qml
+IndustrialSiloUnit 1.0 IndustrialSiloUnit.qml

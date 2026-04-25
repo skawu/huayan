@@ -1,0 +1,3 @@
+module Huayan.Shared.Components.Status
+HyStatusCard 1.0 HyStatusCard.qml
+HyStatusLight 1.0 HyStatusLight.qml
