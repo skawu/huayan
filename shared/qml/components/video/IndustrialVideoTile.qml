@@ -11,11 +11,10 @@ Rectangle {
     property string state: "online"
     property int alarmCount: 0
     property bool hasSignal: true
-    property url frameSource: "qrc:/shared/resources/placeholders/video-frame.svg"
-    property url cameraIconSource: "qrc:/shared/resources/devices/camera-cctv-realistic.svg"
-    property url badgeIconSource: state === "alarm"
-                                  ? "qrc:/shared/resources/icons/alert/alert-badge.svg"
-                                  : "qrc:/shared/resources/icons/status/status-node.svg"
+    property url frameSource: "qrc:/shared/resources/placeholders/ph_video.svg"
+    property url cameraIconSource: "qrc:/shared/resources/devices/dev_camera.svg"
+    property url alertBadgeSource: "qrc:/shared/resources/icons/ic_alarm.svg"
+    property url statusNodeSource: "qrc:/shared/resources/icons/ic_status_normal.svg"
     property color panelColor: "#102637"
     property color lineColor: "#214767"
     property color textColor: "#dbe8f2"
@@ -63,7 +62,7 @@ Rectangle {
             Image {
                 width: 20
                 height: 20
-                source: root.badgeIconSource
+                source: root.alertBadgeSource
                 fillMode: Image.PreserveAspectFit
             }
 

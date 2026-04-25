@@ -69,32 +69,48 @@
         <file>runtime/qml/components/video/IndustrialVideoP0OperationsRail.qml</file>
         <file>runtime/qml/components/video/IndustrialVideoTile.qml</file>
         <file>runtime/qml/components/video/qmldir</file>
-        <file>shared/resources/process/conveyor.svg</file>
-        <file>shared/resources/process/belt-conveyor-realistic.svg</file>
-        <file>shared/resources/devices/silo.svg</file>
-        <file>shared/resources/devices/silo-realistic.svg</file>
-        <file>shared/resources/devices/motor.svg</file>
-        <file>shared/resources/devices/motor-realistic.svg</file>
-        <file>shared/resources/devices/crusher.svg</file>
-        <file>shared/resources/devices/crusher-realistic.svg</file>
-        <file>shared/resources/icons/status/status-node.svg</file>
-        <file>shared/resources/devices/camera.svg</file>
-        <file>shared/resources/devices/camera-cctv-realistic.svg</file>
-        <file>shared/resources/icons/status/gauge.svg</file>
-        <file>shared/resources/process/flow-arrow.svg</file>
-        <file>shared/resources/devices/valve.svg</file>
-        <file>shared/resources/devices/valve-realistic.svg</file>
-        <file>shared/resources/devices/pump.svg</file>
-        <file>shared/resources/devices/pump-realistic.svg</file>
-        <file>shared/resources/devices/fan.svg</file>
-        <file>shared/resources/devices/fan-realistic.svg</file>
-        <file>shared/resources/devices/feeder-realistic.svg</file>
-        <file>shared/resources/process/chute-realistic.svg</file>
-        <file>shared/resources/icons/alert/warning-triangle.svg</file>
-        <file>shared/resources/icons/alert/alert-badge.svg</file>
-        <file>shared/resources/placeholders/video-frame.svg</file>
-        <file>shared/resources/process/trend-line.svg</file>
-        <file>shared/resources/process/panel-divider.svg</file>
+        <file>shared/resources/icons/ic_alarm.svg</file>
+        <file>shared/resources/icons/ic_alarm_ack.svg</file>
+        <file>shared/resources/icons/ic_device_online.svg</file>
+        <file>shared/resources/icons/ic_device_offline.svg</file>
+        <file>shared/resources/icons/ic_status_normal.svg</file>
+        <file>shared/resources/icons/ic_status_abnormal.svg</file>
+        <file>shared/resources/icons/ic_play.svg</file>
+        <file>shared/resources/icons/ic_pause.svg</file>
+        <file>shared/resources/icons/ic_video.svg</file>
+        <file>shared/resources/icons/ic_trend.svg</file>
+        <file>shared/resources/icons/ic_history.svg</file>
+        <file>shared/resources/icons/ic_settings.svg</file>
+        <file>shared/resources/icons/ic_user.svg</file>
+        <file>shared/resources/icons/ic_project.svg</file>
+        <file>shared/resources/icons/ic_save.svg</file>
+        <file>shared/resources/icons/ic_open.svg</file>
+        <file>shared/resources/icons/ic_refresh.svg</file>
+        <file>shared/resources/icons/ic_search.svg</file>
+        <file>shared/resources/icons/ic_zoom_in.svg</file>
+        <file>shared/resources/icons/ic_zoom_out.svg</file>
+        <file>shared/resources/icons/huayan_app_logo.svg</file>
+        <file>shared/resources/devices/dev_camera.svg</file>
+        <file>shared/resources/devices/dev_silo.svg</file>
+        <file>shared/resources/devices/dev_motor.svg</file>
+        <file>shared/resources/devices/dev_crusher.svg</file>
+        <file>shared/resources/devices/dev_fan.svg</file>
+        <file>shared/resources/devices/dev_valve.svg</file>
+        <file>shared/resources/devices/dev_pump.svg</file>
+        <file>shared/resources/devices/dev_conveyor.svg</file>
+        <file>shared/resources/devices/dev_sensor.svg</file>
+        <file>shared/resources/devices/dev_gauge.svg</file>
+        <file>shared/resources/process/proc_flow_arrow.svg</file>
+        <file>shared/resources/process/proc_divider.svg</file>
+        <file>shared/resources/process/proc_connector.svg</file>
+        <file>shared/resources/placeholders/ph_video.svg</file>
+        <file>shared/resources/placeholders/ph_trend_bg.svg</file>
+        <file>shared/resources/placeholders/ph_no_data.svg</file>
+        <file>shared/resources/placeholders/ph_empty_alarm.svg</file>
+        <file>shared/resources/placeholders/ph_empty_page.svg</file>
+        <file>shared/resources/backgrounds/bg_dark_panel.svg</file>
+        <file>shared/resources/backgrounds/bg_card_texture.svg</file>
+        <file>shared/resources/backgrounds/bg_monitor_deco.svg</file>
         <file>runtime/qml/components/video/IndustrialVideoP0JointBand.qml</file>
         <file>runtime/templates/IndustrialOverviewTemplate.qml</file>
         <file>runtime/templates/IndustrialOverviewP0Template.qml</file>
@@ -103,7 +119,6 @@
         <file>runtime/templates/IndustrialVideoTemplate.qml</file>
         <file>runtime/templates/IndustrialVideoP0Template.qml</file>
         <file>docs/design/industrial-asset-guidelines.md</file>
-        <file>shared/resources/icons/huayan_app_logo.svg</file>
         <file>shared/qml/theme/HySharedDesignTokens.qml</file>
     </qresource>
 </RCC>

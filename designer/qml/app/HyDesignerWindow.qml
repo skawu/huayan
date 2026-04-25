@@ -471,25 +471,26 @@ ApplicationWindow {
     }
 
     function assetRelativePath(fileName) {
-        var devices = ["camera.svg", "camera-cctv-realistic.svg", "silo.svg", "silo-realistic.svg",
-            "motor.svg", "motor-realistic.svg", "crusher.svg", "crusher-realistic.svg",
-            "fan.svg", "fan-realistic.svg", "feeder-realistic.svg",
-            "valve.svg", "valve-realistic.svg", "pump.svg", "pump-realistic.svg"]
-        var processIcons = ["conveyor.svg", "belt-conveyor-realistic.svg", "chute-realistic.svg",
-            "flow-arrow.svg", "trend-line.svg", "panel-divider.svg"]
-        var statusIcons = ["status-node.svg", "gauge.svg"]
-        var alertIcons = ["alert-badge.svg", "warning-triangle.svg"]
-        var placeholders = ["video-frame.svg"]
+        var devices = ["dev_camera.svg", "dev_silo.svg", "dev_motor.svg", "dev_crusher.svg",
+            "dev_fan.svg", "dev_valve.svg", "dev_pump.svg", "dev_conveyor.svg", "dev_sensor.svg", "dev_gauge.svg"]
+        var processIcons = ["proc_flow_arrow.svg", "proc_divider.svg", "proc_connector.svg"]
+        var icons = ["ic_alarm.svg", "ic_alarm_ack.svg", "ic_device_online.svg", "ic_device_offline.svg",
+            "ic_status_normal.svg", "ic_status_abnormal.svg", "ic_play.svg", "ic_pause.svg",
+            "ic_video.svg", "ic_trend.svg", "ic_history.svg", "ic_settings.svg",
+            "ic_user.svg", "ic_project.svg", "ic_save.svg", "ic_open.svg",
+            "ic_refresh.svg", "ic_search.svg", "ic_zoom_in.svg", "ic_zoom_out.svg"]
+        var placeholders = ["ph_video.svg", "ph_trend_bg.svg", "ph_no_data.svg", "ph_empty_alarm.svg", "ph_empty_page.svg"]
+        var backgrounds = ["bg_dark_panel.svg", "bg_card_texture.svg", "bg_monitor_deco.svg"]
         if (devices.indexOf(fileName) >= 0)
             return "../../shared/resources/devices/" + fileName
         if (processIcons.indexOf(fileName) >= 0)
             return "../../shared/resources/process/" + fileName
-        if (statusIcons.indexOf(fileName) >= 0)
-            return "../../shared/resources/icons/status/" + fileName
-        if (alertIcons.indexOf(fileName) >= 0)
-            return "../../shared/resources/icons/alert/" + fileName
+        if (icons.indexOf(fileName) >= 0)
+            return "../../shared/resources/icons/" + fileName
         if (placeholders.indexOf(fileName) >= 0)
             return "../../shared/resources/placeholders/" + fileName
+        if (backgrounds.indexOf(fileName) >= 0)
+            return "../../shared/resources/backgrounds/" + fileName
         return "../../shared/resources/devices/" + fileName
     }
 
@@ -505,51 +506,51 @@ ApplicationWindow {
         switch (kind) {
         case "Conveyor":
         case "IndustrialConveyorSegment":
-            return "belt-conveyor-realistic.svg"
+            return "dev_conveyor.svg"
         case "Silo":
         case "IndustrialSiloUnit":
         case "Tank":
-            return "silo-realistic.svg"
+            return "dev_silo.svg"
         case "EquipmentBlock":
         case "IndustrialEquipmentBlock":
-            return "crusher-realistic.svg"
+            return "dev_crusher.svg"
         case "Feeder":
-            return "feeder-realistic.svg"
+            return "dev_conveyor.svg"
         case "FlowConnector":
         case "IndustrialFlowConnector":
-            return "flow-arrow.svg"
+            return "proc_flow_arrow.svg"
         case "StatusLight":
         case "IndustrialStatusLight":
         case "Indicator":
         case "IndustrialIndicator":
         case "StatusCard":
         case "IndustrialStatusCard":
-            return "status-node.svg"
+            return "ic_status_normal.svg"
         case "Pump":
-            return "pump-realistic.svg"
+            return "dev_pump.svg"
         case "Valve":
-            return "valve-realistic.svg"
+            return "dev_valve.svg"
         case "Motor":
-            return "motor-realistic.svg"
+            return "dev_motor.svg"
         case "Gauge":
         case "MetricCard":
         case "IndustrialMetricCard":
-            return "gauge.svg"
+            return "dev_gauge.svg"
         case "TrendPanel":
         case "IndustrialTrendPanel":
         case "TrendChart":
-            return "trend-line.svg"
+            return "proc_flow_arrow.svg"
         case "EventTable":
         case "IndustrialAlarmTable":
         case "IndustrialEventList":
-            return "warning-triangle.svg"
+            return "ic_alarm.svg"
         case "IndustrialActionEntry":
-            return "flow-arrow.svg"
+            return "proc_flow_arrow.svg"
         case "IndustrialLabeledValue":
-            return "gauge.svg"
+            return "dev_gauge.svg"
         case "VideoTile":
         case "IndustrialVideoTile":
-            return "video-frame.svg"
+            return "ph_video.svg"
         case "PageHeader":
         case "IndustrialPageHeader":
         case "SummaryStrip":
@@ -558,7 +559,7 @@ ApplicationWindow {
         case "IndustrialSideStatusPanel":
         case "RegionPanel":
         case "IndustrialRegionPanel":
-            return "panel-divider.svg"
+            return "proc_divider.svg"
         default:
             return ""
         }
