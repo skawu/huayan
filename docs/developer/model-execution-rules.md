@@ -64,6 +64,25 @@ powershell -ExecutionPolicy Bypass -File tools/validation/Invoke-EncodingCheck.p
 powershell -ExecutionPolicy Bypass -File tools/product/Invoke-ProductPipeline.ps1 -BuildDir build -ProjectPath examples/projects/v1/huayan-v1-baseline.huayan.json
 ```
 
+## 2.4 分支与 PR 规则
+1. 执行任务前必须确认当前分支：`git branch --show-current`。
+2. 非明确要求不要直接 push main。
+3. 日常开发必须优先使用分支，分支命名规范见 `docs/developer/branch-and-pr-workflow.md`。
+4. 每个分支必须关联 GitHub Issue。
+5. PR 合并前必须给出完整验证链结果。
+6. 禁止无 Issue 的大规模变更。
+7. 禁止一个 PR 混入无关改动。
+8. 多模型并行开发时，每个任务独立分支。
+9. main 只接受通过验证的合并。
+10. 如果任务被明确授权直接推 main，最终报告必须说明原因。
+
+### 2.5 截图规则
+1. 自动化 smoke / regression 测试默认不生成截图。
+2. 截图只允许通过显式参数 `-CaptureScreenshot` 生成。
+3. 截图必须只包含产品窗口内容，不得包含桌面、IDE、本机路径、用户名、终端命令、个人信息或无关窗口。
+4. 不合格截图不得入库。
+5. 详细规则见 `docs/release/screenshot-and-visual-evidence-policy.md`。
+
 ## 3. 任务最终报告要求
 
 ### 3.1 必须包含内容
@@ -77,7 +96,7 @@ powershell -ExecutionPolicy Bypass -File tools/product/Invoke-ProductPipeline.ps
 
 ### 3.2 报告格式
 ```
-1. 新 commit SHA
+1. 新 commit SHA（完整 40 位，合法十六进制）
 2. 本轮一句话结论
 3. 本轮 commit 列表
 4. 静态检查是否通过
@@ -85,10 +104,16 @@ powershell -ExecutionPolicy Bypass -File tools/product/Invoke-ProductPipeline.ps
 6. Designer 验证是否通过
 7. 当前还差什么（最多 3 条）
 8. 是否可进入下一轮
-9. 构建层验证结果
-10. 运行层验证结果
-11. 交付层验证结果
-12. git status 输出
+9. License 口径如何修正
+10. Windows install/package 启动路径如何强验收
+11. branch-and-pr-workflow.md 落了什么
+12. screenshot-and-visual-evidence-policy.md 落了什么
+13. 自动化测试是否仍会默认截图
+14. 本轮创建或建议了哪些 GitHub Issue
+15. 构建层验证结果是什么
+16. 运行层验证结果是什么
+17. 交付层验证结果是什么
+18. git status --short --branch 的最终实际输出是什么
 ```
 
 ## 4. 常见问题处理

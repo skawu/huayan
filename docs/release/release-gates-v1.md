@@ -35,7 +35,17 @@
 2. NSIS installer 在当前版本不是阻断项。
 3. 如果构建环境缺少 `makensis`，必须在发布说明中明确“已提供 ZIP，NSIS 后续补齐”。
 
-## 6. 阻断项
+## 6. 截图资产准入规则
+
+1. 所有入库截图必须符合 `docs/release/screenshot-and-visual-evidence-policy.md` 规范。
+2. 自动化 smoke / regression 测试默认不生成截图。
+3. 截图只允许在 release 视觉资产验收任务中生成。
+4. 截图必须只包含产品窗口内容，不得包含桌面、IDE、本机路径、用户名、终端命令、个人信息或无关窗口。
+5. 不合格截图不得入库。
+6. 截图入库前必须经过人工审核。
+7. 临时调试截图必须放在 `build/` 或临时目录，不得提交。
+
+## 7. 阻断项
 1. 样例数量不足或样例加载失败。
 2. ZIP 缺少 quick start / 主样例 / 场景样例 / 样例说明任一项。
 3. build/install/pipeline/package 任一失败。

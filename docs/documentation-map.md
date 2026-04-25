@@ -31,11 +31,14 @@
 - `docs/developer/developer-quickstart.md`
 - `docs/developer/v1-build-run-package-guide.md`
 - `docs/developer/secondary-development-guide-v1.md`
+- `docs/developer/branch-and-pr-workflow.md`
+- `docs/developer/model-execution-rules.md`
 
 ## 发布文档
 - `docs/release/release-gates-v1.md`
 - `docs/release/release-assets-v1.md`
 - `docs/release/version-scope/v1.0.0.0.md`
+- `docs/release/screenshot-and-visual-evidence-policy.md`
 
 ## 过程归档
 - `docs/archive/process/`
