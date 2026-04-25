@@ -34,6 +34,7 @@ install(
     FILES
         "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/sample-projects-v1.md"
         "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/quick-start-from-package-v1.md"
+        "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/first-hour-experience-v1.md"
     DESTINATION "docs/user"
 )
 
