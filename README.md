@@ -81,6 +81,7 @@ After extracting the release package:
 - **Developer Documentation**:
   - Developer Quickstart: `docs/developer/developer-quickstart.md`
   - Model Execution Rules: `docs/developer/model-execution-rules.md`
+  - Branch and PR Workflow: `docs/developer/branch-and-pr-workflow.md`
 
 - **Product Documentation**:
   - Product Roadmap: `docs/product/product-roadmap.md`
@@ -120,4 +121,4 @@ Contributions are welcome! Please:
 
 ## License
 
-Huayan is released under the MIT License.
+Huayan is released under the Apache License 2.0.

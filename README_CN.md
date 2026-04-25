@@ -81,6 +81,7 @@ powershell -ExecutionPolicy Bypass -File tools/product/Invoke-ProductPipeline.ps
 - **开发者文档**：
   - 开发者快速上手：`docs/developer/developer-quickstart.md`
   - 模型执行规则：`docs/developer/model-execution-rules.md`
+  - 分支与 PR 工作流：`docs/developer/branch-and-pr-workflow.md`
 
 - **产品文档**：
   - 产品路线图：`docs/product/product-roadmap.md`
@@ -120,4 +121,4 @@ powershell -ExecutionPolicy Bypass -File tools/product/Invoke-ProductPipeline.ps
 
 ## 许可证
 
-华颜以 MIT 许可证发布。
+华颜以 Apache License 2.0 发布。
