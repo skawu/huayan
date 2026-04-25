@@ -686,13 +686,30 @@ ApplicationWindow {
                 || kind === "IndustrialLabeledValue"
     }
 
+    function normalizeMetadataCategory(categoryName) {
+        if (categoryName === "KPI / Summary" || categoryName === "Summary Strip" || categoryName === "Data Pair" || categoryName === "数据展示") return "数据展示"
+        if (categoryName === "Monitoring Blocks" || categoryName === "状态反馈") return "状态反馈"
+        if (categoryName === "Action / Command" || categoryName === "操作入口") return "操作入口"
+        if (categoryName === "Alarm / Event" || categoryName === "告警/列表") return "告警/列表"
+        if (categoryName === "Video Wall" || categoryName === "视频/监控") return "视频/监控"
+        if (categoryName === "Main Conveyor" || categoryName === "Crusher Unit" || categoryName === "Storage Bin" || categoryName === "Transfer Chute" || categoryName === "Route Marker" || categoryName === "工业设备") return "工业设备"
+        return categoryName
+    }
+
     function metadataFill(categoryName) {
+        categoryName = normalizeMetadataCategory(categoryName)
         if (categoryName === "Main Conveyor") return "#4ed4bf"
         if (categoryName === "Crusher Unit") return "#ff9966"
         if (categoryName === "Storage Bin") return "#5dc6ff"
         if (categoryName === "Video Wall") return "#5d9fff"
         if (categoryName === "KPI / Summary") return "#2ec5ff"
         if (categoryName === "Alarm / Event") return "#ffb347"
+        if (categoryName === "数据展示") return "#2ec5ff"
+        if (categoryName === "状态反馈") return "#2fd6a7"
+        if (categoryName === "操作入口") return "#24c996"
+        if (categoryName === "告警/列表") return "#ffb347"
+        if (categoryName === "视频/监控") return "#5d9fff"
+        if (categoryName === "工业设备") return "#4ed4bf"
         return "#4eb2ff"
     }
 
@@ -705,7 +722,7 @@ ApplicationWindow {
         for (var i = 0; i < componentMetadataCatalog.length; ++i) {
             var entry = componentMetadataCatalog[i]
             entries.push({
-                category: entry.category || "Metadata",
+                category: normalizeMetadataCategory(entry.category || "Metadata"),
                 kind: entry.type,
                 label: entry.title,
                 fill: metadataFill(entry.category || ""),
@@ -1830,7 +1847,7 @@ ApplicationWindow {
         var editable = metadata && metadata.editableProperties ? metadata.editableProperties : ({})
         var defaults = metadata && metadata.defaultProperties ? metadata.defaultProperties : ({})
         var supported = ["string", "bool", "int", "number", "double", "array"]
-        var preferredOrder = ["title", "label", "statusText", "subtitle", "sectionTag", "cardWidth", "cardHeight", "cardSpacing"]
+        var preferredOrder = ["title", "label", "value", "unit", "statusText", "status", "severity", "subtitle", "sectionTag", "actionId", "actionName", "cardWidth", "cardHeight", "cardSpacing"]
         var result = []
         var keys = []
 
@@ -1877,14 +1894,17 @@ ApplicationWindow {
     }
 
     function metadataFieldGroupKey(fieldName, fieldType) {
-        if (fieldName === "title" || fieldName === "label" || fieldName === "subtitle" || fieldName === "sectionTag" || fieldName === "statusText") {
+        if (fieldName === "title" || fieldName === "label" || fieldName === "subtitle" || fieldName === "sectionTag" || fieldName === "statusText" || fieldName === "hint") {
             return "text"
         }
-        if (fieldName === "cardWidth" || fieldName === "cardHeight" || fieldName === "cardSpacing") {
+        if (fieldName === "cardWidth" || fieldName === "cardHeight" || fieldName === "cardSpacing" || fieldName === "unit") {
             return "layout"
         }
-        if (fieldType === "bool") {
+        if (fieldName === "status" || fieldName === "severity" || fieldName === "state" || fieldName === "disabled" || fieldName === "emphasis" || fieldType === "bool") {
             return "status"
+        }
+        if (fieldName === "actionId" || fieldName === "actionName") {
+            return "action"
         }
         return "basic"
     }
@@ -1904,7 +1924,7 @@ ApplicationWindow {
 
     function metadataEditableFieldGroups(metadata) {
         var fields = metadataEditableFields(metadata)
-        var groupOrder = ["basic", "text", "layout", "status"]
+        var groupOrder = ["basic", "text", "layout", "status", "action"]
         var grouped = []
         var groupMap = ({})
 
@@ -2234,6 +2254,77 @@ ApplicationWindow {
             return "摘要标签"
         }
         return fieldName
+    }
+
+    // PR-CE: 覆盖旧映射，保证 Inspector 字段和分组可读且可扩展。
+    function metadataFieldGroupLabel(groupKey) {
+        if (groupKey === "text") {
+            return "文本"
+        }
+        if (groupKey === "layout") {
+            return "布局"
+        }
+        if (groupKey === "status") {
+            return "状态"
+        }
+        if (groupKey === "action") {
+            return "动作"
+        }
+        return "基础"
+    }
+
+    function metadataDisplayLabel(fieldName) {
+        var labels = ({
+            "title": "标题",
+            "label": "标签",
+            "value": "值",
+            "unit": "单位",
+            "hint": "提示",
+            "statusText": "状态文本",
+            "status": "状态",
+            "severity": "严重级别",
+            "subtitle": "副标题",
+            "sectionTag": "分区标签",
+            "actionId": "动作ID",
+            "actionName": "动作名称",
+            "cardWidth": "卡片宽度",
+            "cardHeight": "卡片高度",
+            "cardSpacing": "卡片间距",
+            "items": "条目列表",
+            "rows": "行数据",
+            "trend": "趋势",
+            "emphasis": "强调",
+            "summaryValue": "摘要值",
+            "summaryLabel": "摘要标签"
+        })
+        return labels[fieldName] ? labels[fieldName] : metadataFieldLabel(fieldName)
+    }
+
+    function metadataFieldLabel(fieldName) {
+        var labels = ({
+            "title": "标题",
+            "label": "标签",
+            "value": "值",
+            "unit": "单位",
+            "hint": "提示",
+            "statusText": "状态文本",
+            "status": "状态",
+            "severity": "严重级别",
+            "subtitle": "副标题",
+            "sectionTag": "分区标签",
+            "actionId": "动作ID",
+            "actionName": "动作名称",
+            "cardWidth": "卡片宽度",
+            "cardHeight": "卡片高度",
+            "cardSpacing": "卡片间距",
+            "items": "条目列表",
+            "rows": "行数据",
+            "trend": "趋势",
+            "emphasis": "强调",
+            "summaryValue": "摘要值",
+            "summaryLabel": "摘要标签"
+        })
+        return labels[fieldName] ? labels[fieldName] : fieldName
     }
 
     function deriveBindingModels(bindingMap, existingModels, widgetId) {
@@ -2941,6 +3032,46 @@ ApplicationWindow {
 
 
 
+
+    // PR-CE：最终覆盖 Inspector 字段标签与分组映射。
+    function metadataFieldGroupLabel(groupKey) {
+        if (groupKey === "text") return "文本"
+        if (groupKey === "layout") return "布局"
+        if (groupKey === "status") return "状态"
+        if (groupKey === "action") return "动作"
+        return "基础"
+    }
+
+    function metadataFieldLabel(fieldName) {
+        var labels = ({
+            "title": "标题",
+            "label": "标签",
+            "value": "值",
+            "unit": "单位",
+            "hint": "提示",
+            "statusText": "状态文本",
+            "status": "状态",
+            "severity": "严重级别",
+            "subtitle": "副标题",
+            "sectionTag": "分区标签",
+            "actionId": "动作ID",
+            "actionName": "动作名称",
+            "cardWidth": "卡片宽度",
+            "cardHeight": "卡片高度",
+            "cardSpacing": "卡片间距",
+            "items": "条目列表",
+            "rows": "行数据",
+            "trend": "趋势",
+            "emphasis": "强调",
+            "summaryValue": "摘要值",
+            "summaryLabel": "摘要标签"
+        })
+        return labels[fieldName] ? labels[fieldName] : fieldName
+    }
+
+    function metadataDisplayLabel(fieldName) {
+        return metadataFieldLabel(fieldName)
+    }
 
     header: DesignerComponents.DesignerHeaderToolBar {
         currentProjectName: designerWindow.currentProjectName
