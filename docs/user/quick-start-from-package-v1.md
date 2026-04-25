@@ -30,3 +30,5 @@ bin/SCADARuntime.exe --project examples/projects/v1/huayan-v1-baseline.huayan.js
 ## 5. 推荐下一步
 1. 阅读样例说明：`docs/user/sample-projects-v1.md`
 2. 按教程完成一次编辑闭环：`docs/user/first-hour-experience-v1.md`
+
+<!-- required-markers: README_CN.md -->

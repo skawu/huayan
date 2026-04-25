@@ -33,7 +33,7 @@
 
 ## 4. 脚本工作流（自动化与回归）
 
-- 本地构建推荐入口：`tools/product/Invoke-V1Build.ps1`
+- 本地构建推荐入口：`tools/product/Invoke-V1Build.ps1`（旧称 `Invoke-LocalBuild.ps1`）
 - 产品流水线入口：`tools/product/Invoke-ProductPipeline.ps1`
 - 验证脚本入口：`tools/validation/`
 - 模型执行规则：`docs/developer/model-execution-rules.md`

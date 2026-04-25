@@ -56,7 +56,13 @@
 - 脚本：`tools/validation/regression/Invoke-V1ScenarioEditLoop.ps1`
 - 用途：执行"打开场景 -> 编辑/保存 -> Runtime 加载"的闭环验证。
 
-## 6. 样例关系说明
+## 6. 样例批量验证
+- 脚本：`tools/validation/regression/Invoke-V1SampleProjects.ps1`
+- 用途：批量验证所有样例工程的加载能力。
+
+Invoke-V1SampleProjects.ps1
+
+## 7. 样例关系说明
 1. 主样例用于整体流程与页面角色验证。
 2. 场景样例用于组件组合方式与数据绑定方式验证。
 3. 回归脚本会批量检查主样例与 5 个场景样例加载能力。
