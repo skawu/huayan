@@ -69,32 +69,32 @@
         <file>runtime/qml/components/video/IndustrialVideoP0OperationsRail.qml</file>
         <file>runtime/qml/components/video/IndustrialVideoTile.qml</file>
         <file>runtime/qml/components/video/qmldir</file>
-        <file>runtime/assets/icons/conveyor.svg</file>
-        <file>runtime/assets/icons/belt-conveyor-realistic.svg</file>
-        <file>runtime/assets/icons/silo.svg</file>
-        <file>runtime/assets/icons/silo-realistic.svg</file>
-        <file>runtime/assets/icons/motor.svg</file>
-        <file>runtime/assets/icons/motor-realistic.svg</file>
-        <file>runtime/assets/icons/crusher.svg</file>
-        <file>runtime/assets/icons/crusher-realistic.svg</file>
-        <file>runtime/assets/icons/monitoring/status-node.svg</file>
-        <file>runtime/assets/icons/camera.svg</file>
-        <file>runtime/assets/icons/monitoring/camera-cctv-realistic.svg</file>
-        <file>runtime/assets/icons/gauge.svg</file>
-        <file>runtime/assets/icons/flow-arrow.svg</file>
-        <file>runtime/assets/icons/valve.svg</file>
-        <file>runtime/assets/icons/valve-realistic.svg</file>
-        <file>runtime/assets/icons/pump.svg</file>
-        <file>runtime/assets/icons/pump-realistic.svg</file>
-        <file>runtime/assets/icons/fan.svg</file>
-        <file>runtime/assets/icons/fan-realistic.svg</file>
-        <file>runtime/assets/icons/feeder-realistic.svg</file>
-        <file>runtime/assets/icons/chute-realistic.svg</file>
-        <file>runtime/assets/icons/monitoring/warning-triangle.svg</file>
-        <file>runtime/assets/icons/monitoring/alert-badge.svg</file>
-        <file>runtime/assets/icons/monitoring/video-frame.svg</file>
-        <file>runtime/assets/icons/trend-line.svg</file>
-        <file>runtime/assets/icons/panel-divider.svg</file>
+        <file>shared/resources/process/conveyor.svg</file>
+        <file>shared/resources/process/belt-conveyor-realistic.svg</file>
+        <file>shared/resources/devices/silo.svg</file>
+        <file>shared/resources/devices/silo-realistic.svg</file>
+        <file>shared/resources/devices/motor.svg</file>
+        <file>shared/resources/devices/motor-realistic.svg</file>
+        <file>shared/resources/devices/crusher.svg</file>
+        <file>shared/resources/devices/crusher-realistic.svg</file>
+        <file>shared/resources/icons/status/status-node.svg</file>
+        <file>shared/resources/devices/camera.svg</file>
+        <file>shared/resources/devices/camera-cctv-realistic.svg</file>
+        <file>shared/resources/icons/status/gauge.svg</file>
+        <file>shared/resources/process/flow-arrow.svg</file>
+        <file>shared/resources/devices/valve.svg</file>
+        <file>shared/resources/devices/valve-realistic.svg</file>
+        <file>shared/resources/devices/pump.svg</file>
+        <file>shared/resources/devices/pump-realistic.svg</file>
+        <file>shared/resources/devices/fan.svg</file>
+        <file>shared/resources/devices/fan-realistic.svg</file>
+        <file>shared/resources/devices/feeder-realistic.svg</file>
+        <file>shared/resources/process/chute-realistic.svg</file>
+        <file>shared/resources/icons/alert/warning-triangle.svg</file>
+        <file>shared/resources/icons/alert/alert-badge.svg</file>
+        <file>shared/resources/placeholders/video-frame.svg</file>
+        <file>shared/resources/process/trend-line.svg</file>
+        <file>shared/resources/process/panel-divider.svg</file>
         <file>runtime/qml/components/video/IndustrialVideoP0JointBand.qml</file>
         <file>runtime/templates/IndustrialOverviewTemplate.qml</file>
         <file>runtime/templates/IndustrialOverviewP0Template.qml</file>

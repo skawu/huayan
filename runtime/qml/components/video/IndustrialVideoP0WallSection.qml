@@ -168,7 +168,7 @@ Item {
                         width: 54
                         height: 54
                         anchors.verticalCenter: parent.verticalCenter
-                        source: "qrc:/runtime/assets/icons/monitoring/camera-cctv-realistic.svg"
+                        source: "qrc:/shared/resources/devices/camera-cctv-realistic.svg"
                         fillMode: Image.PreserveAspectFit
                     }
 

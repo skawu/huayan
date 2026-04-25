@@ -471,14 +471,26 @@ ApplicationWindow {
     }
 
     function assetRelativePath(fileName) {
-        if (fileName === "camera-cctv-realistic.svg"
-                || fileName === "video-frame.svg"
-                || fileName === "status-node.svg"
-                || fileName === "alert-badge.svg"
-                || fileName === "warning-triangle.svg") {
-            return "../runtime/assets/icons/monitoring/" + fileName
-        }
-        return "../runtime/assets/icons/" + fileName
+        var devices = ["camera.svg", "camera-cctv-realistic.svg", "silo.svg", "silo-realistic.svg",
+            "motor.svg", "motor-realistic.svg", "crusher.svg", "crusher-realistic.svg",
+            "fan.svg", "fan-realistic.svg", "feeder-realistic.svg",
+            "valve.svg", "valve-realistic.svg", "pump.svg", "pump-realistic.svg"]
+        var processIcons = ["conveyor.svg", "belt-conveyor-realistic.svg", "chute-realistic.svg",
+            "flow-arrow.svg", "trend-line.svg", "panel-divider.svg"]
+        var statusIcons = ["status-node.svg", "gauge.svg"]
+        var alertIcons = ["alert-badge.svg", "warning-triangle.svg"]
+        var placeholders = ["video-frame.svg"]
+        if (devices.indexOf(fileName) >= 0)
+            return "../../shared/resources/devices/" + fileName
+        if (processIcons.indexOf(fileName) >= 0)
+            return "../../shared/resources/process/" + fileName
+        if (statusIcons.indexOf(fileName) >= 0)
+            return "../../shared/resources/icons/status/" + fileName
+        if (alertIcons.indexOf(fileName) >= 0)
+            return "../../shared/resources/icons/alert/" + fileName
+        if (placeholders.indexOf(fileName) >= 0)
+            return "../../shared/resources/placeholders/" + fileName
+        return "../../shared/resources/devices/" + fileName
     }
 
     function assetUrl(fileName) {
