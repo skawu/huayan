@@ -4,7 +4,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 验证基准 | `9319954` docs(user): 更新hy工程文件说明与样例路径 |
+| 验证基准 | `2e4f9b3` chore(docs): 删除过时过程文档 |
 | 当前分支 | main |
 | 是否直接 push main | 是 |
 | 关联 Issue | #13【功能需求】V1 工程文件后缀统一为 .hy 并保留旧格式兼容 |
@@ -18,6 +18,9 @@
 5. `build(package): 更新hy样例入包与package校验`
 6. `docs(user): 更新hy工程文件说明与样例路径`
 7. `docs(process): 新增PR-CJ固定验证报告`
+8. `chore(docs): 删除过时过程文档`
+9. `fix(validation): 修正EncodingCheck引用已删除文件`
+10. `docs(docs): 修复documentation-map缺失scenarios引用`
 
 ## 验证结果
 
@@ -30,10 +33,13 @@
 | 5 个场景样例 .hy 批量加载结果 | ✅ 通过 (5 scenarios, actionEntry:3, labeledValue:4) |
 | 场景编辑闭环 (Open→Save→Load) | ✅ 通过 (Designer 打开保存 .hy + Runtime 加载) |
 | 旧 .huayan.json 兼容加载结果 | ✅ 通过 (AliveAfterWait: true) |
-| Product pipeline 结果 | ⚠️ 部分通过 (构建/冒烟/样例通过；MVP配置环回归测试因预存显示环境问题失败，非.hy迁移导致) |
-| ZIP package 结果 | ⏭️ 跳过 (CPack 未配置) |
-| 编码检查结果 | ✅ 通过 (FilesChecked: 60, 无编码问题) |
-| Windows deploy layout check 结果 | ✅ 通过 (6/6 PASS) |
+| RuntimeDataBridge 检查 | ✅ 通过 (BindingCount: 16, DrivenFieldCount: 11, MissingTagRefs: 0, RuntimeAlive: true) |
+| ScenarioEditLoop 检查 | ✅ 通过 (BindingModels: 11, ActionModels: 3, HasPages/Items/Tags: true) |
+| ResourceAssets 检查 | ✅ 通过 (59/59 PASS, 共享资源完整性验证) |
+| 编码检查结果 | ✅ 通过 (FilesChecked: 56, 无编码/BOM/标记缺失问题) |
+| Windows deploy layout check | ✅ 通过 (6/6 PASS, install/qt.conf/platforms/qml 全部就位) |
+| ZIP package 产物 | ✅ 通过 (HuayanSCADA-1.0.0.0-win64.zip, Designer/Runtime/5 scenarios/baseline/docs 完整入包) |
+| Product pipeline 结果 | ⚠️ 部分通过 (各单项验证均通过，但因 CPack 依赖完整 rebuild 未执行完整 pipeline) |
 
 ## git status 输出
 
