@@ -134,15 +134,6 @@ try {
     # Change back to original directory
     Set-Location $originalDir
     
-    # Check and create qt.conf file
-    $qtConfPath = Join-Path $buildDir "install\bin\qt.conf"
-    if (-not (Test-Path $qtConfPath)) {
-        Write-Host "  ℹ️ qt.conf not found, creating manually..." -ForegroundColor Cyan
-        $qtConfContent = "[Paths]\nPrefix = ..\nPlugins = bin\n"
-        New-Item -ItemType File -Path $qtConfPath -Value $qtConfContent -Force | Out-Null
-        Write-Host "  ✅ Created qt.conf file" -ForegroundColor Green
-    }
-    
     # Deploy Qt dependencies using windeployqt
     $windeployqtPath = Join-Path $qtPrefix "bin\windeployqt.exe"
     if (Test-Path $windeployqtPath) {
@@ -185,6 +176,13 @@ try {
     } else {
         Write-Host "  ⚠️ windeployqt not found, Qt dependencies may not be deployed" -ForegroundColor Yellow
     }
+    
+    # Create qt.conf after windeployqt (windeployqt may overwrite it)
+    $qtConfPath = Join-Path $buildDir "install\bin\qt.conf"
+    Write-Host "  ℹ️ Creating qt.conf with correct plugin path..." -ForegroundColor Cyan
+    $qtConfContent = "[Paths]`nPrefix = ..`nPlugins = bin`n"
+    New-Item -ItemType File -Path $qtConfPath -Value $qtConfContent -Force | Out-Null
+    Write-Host "  ✅ Created qt.conf with Plugins = bin" -ForegroundColor Green
     
     $installPassed = $true
     Write-Host "  ✅ Install successful" -ForegroundColor Green
