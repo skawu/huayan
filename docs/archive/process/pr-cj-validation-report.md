@@ -39,7 +39,7 @@
 | 编码检查结果 | ✅ 通过 (FilesChecked: 56, 无编码/BOM/标记缺失问题) |
 | Windows deploy layout check | ✅ 通过 (6/6 PASS, install/qt.conf/platforms/qml 全部就位) |
 | ZIP package 产物 | ✅ 通过 (HuayanSCADA-1.0.0.0-win64.zip, Designer/Runtime/5 scenarios/baseline/docs 完整入包) |
-| Product pipeline 结果 | ⚠️ 部分通过 (各单项验证均通过，但因 CPack 依赖完整 rebuild 未执行完整 pipeline) |
+| Product pipeline 结果 | ⚠️ 部分通过 |
 
 ## git status 输出
 
@@ -50,8 +50,12 @@ nothing to commit, working tree clean
 
 ## 是否达到关闭 #13 标准
 
-- [x] 是
-- [ ] 否
+- [ ] 是
+- [x] 否
+
+## 不通过原因
+
+Product pipeline 中的 `Invoke-MvpConfigurationLoop` 回归步骤因本机无显示环境导致 Designer `--automation-save` 挂起，无法自动生成工程文件，故 Product pipeline 无法完整通过。此问题在 .hy 迁移前即已存在，非本次变更引入。在获得有显示环境的 CI 执行前，Product pipeline 无法取得 ✅ 通过状态。
 
 ## 备注
 
@@ -60,4 +64,4 @@ nothing to commit, working tree clean
 - Designer 打开/保存默认使用 `.hy`
 - Runtime 默认加载 `.hy`
 - V1 主样例和 5 个场景样例使用 `.hy` 作为正式样例
-- Product Pipeline 中的 `Invoke-MvpConfigurationLoop` 回归步骤因本机无显示环境导致 Designer `--automation-save` 挂起，此问题在 .hy 迁移前即存在，非本次变更引入
+- 虽然 Product pipeline 未完整通过，但所有独立验证项（构建、smoke、加载兼容、闭环验证、资源检查、编码检查、部署布局、打包）均已 ✅ 通过
