@@ -52,14 +52,14 @@ param(
         "examples/projects/README.md",
         "examples/projects/v1/README.md",
         "examples/projects/v1/scenarios/README.md",
-        "examples/projects/v1/huayan-v1-baseline.huayan.json",
-        "examples/projects/v1/scenarios/conveyor-line-monitoring.huayan.json",
-        "examples/projects/v1/scenarios/pump-station-monitoring.huayan.json",
-        "examples/projects/v1/scenarios/silo-storage-monitoring.huayan.json",
-        "examples/projects/v1/scenarios/video-joint-monitoring.huayan.json",
-        "examples/projects/v1/scenarios/power-environment-monitoring.huayan.json",
+        "examples/projects/v1/huayan-v1-baseline.hy",
+        "examples/projects/v1/scenarios/conveyor-line-monitoring.hy",
+        "examples/projects/v1/scenarios/pump-station-monitoring.hy",
+        "examples/projects/v1/scenarios/silo-storage-monitoring.hy",
+        "examples/projects/v1/scenarios/video-joint-monitoring.hy",
+        "examples/projects/v1/scenarios/power-environment-monitoring.hy",
         "examples/projects/experimental/README.md",
-        "examples/projects/regression/mvp-configuration-loop.huayan.json"
+        "examples/projects/regression/mvp-configuration-loop.hy"
     )
 )
 
@@ -83,7 +83,7 @@ $requiredByFile = @{
     "docs/developer/vscode-cmake-workflow.md" = @("VSCode", "Ctrl+Shift+P", "CMake:", "build/", "CMake Tools")
     "docs/developer/v1-build-run-package-guide.md" = @("install", "package", "smoke", "regression")
     "docs/developer/secondary-development-guide-v1.md" = @("metadata", "runtimeEntry", "BindingModel", "ActionModel", "ProjectDocument")
-    "docs/user/user-manual-v1-outline.md" = @("Designer", "Runtime", "huayan-v1-baseline.huayan.json", "V1.0.0.0")
+    "docs/user/user-manual-v1-outline.md" = @("Designer", "Runtime", "huayan-v1-baseline.hy", "V1.0.0.0")
     "docs/user/quick-start-from-package-v1.md" = @("SCADADesigner.exe", "SCADARuntime.exe", "examples/projects/v1/scenarios", "README_CN.md")
     "docs/user/sample-projects-v1.md" = @("scenarios", "Invoke-V1SampleProjects.ps1", "RuntimeDataBridge", "bindingModels")
     "docs/design/product-design-system-v1.md" = @("V1", "HySharedDesignTokens.qml", "HyDesignTokens.qml", "Huayan SCADA")
@@ -120,16 +120,16 @@ $requiredByFile = @{
     "tools/validation/Invoke-EncodingCheck.ps1" = @("DesignerCanvasPanel.qml", "IndustrialVideoP0JointBand.qml", "FilesChecked", "utf8Valid")
     "tools/validation/regression/Invoke-V1SampleProjects.ps1" = @("ScenarioProjects", "ActionEntryCount", "LabeledValueCount", "Invoke-RuntimeSmoke.ps1")
     "examples/projects/README.md" = @("regression/", "v1/", "experimental/")
-    "examples/projects/v1/README.md" = @("V1.0.0.0", "huayan-v1-baseline.huayan.json", "scenarios", "Invoke-V1SampleProjects.ps1")
+    "examples/projects/v1/README.md" = @("V1.0.0.0", "huayan-v1-baseline.hy", "scenarios", "Invoke-V1SampleProjects.ps1")
     "examples/projects/v1/scenarios/README.md" = @("conveyor-line-monitoring", "pump-station-monitoring", "video-joint-monitoring")
-    "examples/projects/v1/huayan-v1-baseline.huayan.json" = @("""page-overview""", """page-video""", """page-detail""", """bindingModels""", """actionModels""", """dispatch_mode""", """scenarioRefs""")
-    "examples/projects/v1/scenarios/conveyor-line-monitoring.huayan.json" = @("""bindingModels""", """actionModels""", """line_alarm_rows""", """IndustrialSummaryStrip""")
-    "examples/projects/v1/scenarios/pump-station-monitoring.huayan.json" = @("""bindingModels""", """actionModels""", """pump_alarm_rows""", """IndustrialAlarmTable""")
-    "examples/projects/v1/scenarios/silo-storage-monitoring.huayan.json" = @("""bindingModels""", """actionModels""", """silo_alarm_rows""", """IndustrialStatusCard""")
-    "examples/projects/v1/scenarios/video-joint-monitoring.huayan.json" = @("""bindingModels""", """actionModels""", """video_monitor_items""", """IndustrialVideoP0OperationsRail""")
-    "examples/projects/v1/scenarios/power-environment-monitoring.huayan.json" = @("""bindingModels""", """actionModels""", """power_alarm_rows""", """IndustrialMetricCard""")
+    "examples/projects/v1/huayan-v1-baseline.hy" = @("""page-overview""", """page-video""", """page-detail""", """bindingModels""", """actionModels""", """dispatch_mode""", """scenarioRefs""")
+    "examples/projects/v1/scenarios/conveyor-line-monitoring.hy" = @("""bindingModels""", """actionModels""", """line_alarm_rows""", """IndustrialSummaryStrip""")
+    "examples/projects/v1/scenarios/pump-station-monitoring.hy" = @("""bindingModels""", """actionModels""", """pump_alarm_rows""", """IndustrialAlarmTable""")
+    "examples/projects/v1/scenarios/silo-storage-monitoring.hy" = @("""bindingModels""", """actionModels""", """silo_alarm_rows""", """IndustrialStatusCard""")
+    "examples/projects/v1/scenarios/video-joint-monitoring.hy" = @("""bindingModels""", """actionModels""", """video_monitor_items""", """IndustrialVideoP0OperationsRail""")
+    "examples/projects/v1/scenarios/power-environment-monitoring.hy" = @("""bindingModels""", """actionModels""", """power_alarm_rows""", """IndustrialMetricCard""")
     "examples/projects/experimental/README.md" = @("experimental", "README")
-    "examples/projects/regression/mvp-configuration-loop.huayan.json" = @("""bindingModels""", """actionModels""", """IndustrialStatusCard""", """setProperty""")
+    "examples/projects/regression/mvp-configuration-loop.hy" = @("""bindingModels""", """actionModels""", """IndustrialStatusCard""", """setProperty""")
 }
 
 $results = @()

@@ -16,7 +16,7 @@ $runtimeExe = Join-Path $resolvedInstallRoot "bin/SCADARuntime.exe"
 
 if ([string]::IsNullOrWhiteSpace($OutputProjectPath)) {
     $buildRoot = Split-Path -Parent $resolvedInstallRoot
-    $resolvedOutputProjectPath = Join-Path $buildRoot "loop\\mvp-configuration-loop.generated.huayan.json"
+    $resolvedOutputProjectPath = Join-Path $buildRoot "loop\\mvp-configuration-loop.generated.hy"
 } else {
     $resolvedOutputProjectPath = Join-Path $repoRoot $OutputProjectPath
 }

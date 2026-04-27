@@ -1,6 +1,6 @@
 param(
     [string]$InstallRoot = "build/install",
-    [string]$SourceProjectPath = "examples/projects/v1/huayan-v1-baseline.huayan.json",
+    [string]$SourceProjectPath = "examples/projects/v1/huayan-v1-baseline.hy",
     [string]$OutputProjectPath = "",
     [int]$DurationSeconds = 2
 )
@@ -18,7 +18,7 @@ $resolvedSourceProjectPath = (Resolve-Path (Join-Path $repoRoot $SourceProjectPa
 
 if ([string]::IsNullOrWhiteSpace($OutputProjectPath)) {
     $buildRoot = Split-Path -Parent $resolvedInstallRoot
-    $resolvedOutputProjectPath = Join-Path $buildRoot "loop\\v1-open-save-runtime-loop.huayan.json"
+    $resolvedOutputProjectPath = Join-Path $buildRoot "loop\\v1-open-save-runtime-loop.hy"
 } else {
     $resolvedOutputProjectPath = Join-Path $repoRoot $OutputProjectPath
 }
