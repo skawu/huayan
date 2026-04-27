@@ -50,7 +50,7 @@ try {
 
     if ($Smoke) {
         & (Join-Path $repoRoot "tools/validation/smoke/Invoke-DesignerSmoke.ps1") -InstallRoot (Join-Path $BuildDir "install") | Out-Null
-        & (Join-Path $repoRoot "tools/validation/smoke/Invoke-RuntimeSmoke.ps1") -InstallRoot (Join-Path $BuildDir "install") -ProjectPath "examples/projects/v1/huayan-v1-baseline.huayan.json" | Out-Null
+        & (Join-Path $repoRoot "tools/validation/smoke/Invoke-RuntimeSmoke.ps1") -InstallRoot (Join-Path $BuildDir "install") -ProjectPath "examples/projects/v1/huayan-v1-baseline.hy" | Out-Null
     }
 }
 finally {
