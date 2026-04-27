@@ -116,6 +116,9 @@ Testing/
 *.swp
 *.swo
 
+# 旧格式工程文件（保留磁盘兼容，不再跟踪）
+*.huayan.json
+
 # IDE配置
 .vscode/
 .idea/
