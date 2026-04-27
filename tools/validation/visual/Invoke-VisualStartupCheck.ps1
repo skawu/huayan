@@ -128,15 +128,15 @@ function Test-StartupLogForErrors {
         "QML fatal",
         "duplicate method"
     )
-    $foundErrors = @()
+    $foundErrors = New-Object System.Collections.ArrayList
     foreach ($line in $LogLines) {
         foreach ($pattern in $criticalPatterns) {
             if ($line -match $pattern) {
-                $foundErrors += $line
+                [void]$foundErrors.Add($line)
             }
         }
     }
-    return $foundErrors
+    return ,$foundErrors
 }
 
 Write-Host "===== Visual Startup Validation =====" -ForegroundColor Cyan
@@ -163,7 +163,7 @@ $installDesignerHandle = [IntPtr]::Zero
 $installDesignerAlive = $false
 $installDesignerStdOut = ""
 $installDesignerStdErr = ""
-$installDesignerErrors = @()
+$installDesignerErrors = New-Object System.Collections.ArrayList
 
 if (Test-Path $installDesignerExe) {
     try {
@@ -188,9 +188,9 @@ if (Test-Path $installDesignerExe) {
 }
 
 $installDesignerVisible = $installDesignerAlive -and ($installDesignerHandle -ne [IntPtr]::Zero)
-$installDesignerCriticalErrors = ($installDesignerErrors.Count -gt 0)
+$installDesignerCriticalErrors = ($null -ne $installDesignerErrors -and $installDesignerErrors.Count -gt 0)
 Write-Host "  Alive: $installDesignerAlive, Handle: $installDesignerHandle, Visible: $installDesignerVisible" -ForegroundColor $(if ($installDesignerVisible) { "Green" } else { "Red" })
-if ($installDesignerErrors.Count -gt 0) {
+if ($null -ne $installDesignerErrors -and $installDesignerErrors.Count -gt 0) {
     Write-Host "  Critical errors found in startup log:" -ForegroundColor Red
     $installDesignerErrors | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
     $errors += "Install Designer: startup critical errors found"
@@ -205,7 +205,7 @@ $installRuntimeHandle = [IntPtr]::Zero
 $installRuntimeAlive = $false
 $installRuntimeStdOut = ""
 $installRuntimeStdErr = ""
-$installRuntimeErrors = @()
+$installRuntimeErrors = New-Object System.Collections.ArrayList
 
 if (Test-Path $installRuntimeExe) {
     try {
@@ -230,9 +230,9 @@ if (Test-Path $installRuntimeExe) {
 }
 
 $installRuntimeVisible = $installRuntimeAlive -and ($installRuntimeHandle -ne [IntPtr]::Zero)
-$installRuntimeCriticalErrors = ($installRuntimeErrors.Count -gt 0)
+$installRuntimeCriticalErrors = ($null -ne $installRuntimeErrors -and $installRuntimeErrors.Count -gt 0)
 Write-Host "  Alive: $installRuntimeAlive, Handle: $installRuntimeHandle, Visible: $installRuntimeVisible" -ForegroundColor $(if ($installRuntimeVisible) { "Green" } else { "Red" })
-if ($installRuntimeErrors.Count -gt 0) {
+if ($null -ne $installRuntimeErrors -and $installRuntimeErrors.Count -gt 0) {
     Write-Host "  Critical errors found in startup log:" -ForegroundColor Red
     $installRuntimeErrors | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
     $errors += "Install Runtime: startup critical errors found"
@@ -251,8 +251,8 @@ $packageDesignerStdOut = ""
 $packageRuntimeStdOut = ""
 $packageDesignerStdErr = ""
 $packageRuntimeStdErr = ""
-$packageDesignerErrors = @()
-$packageRuntimeErrors = @()
+$packageDesignerErrors = New-Object System.Collections.ArrayList
+$packageRuntimeErrors = New-Object System.Collections.ArrayList
 
 if (-not $packageFile) {
     $errors += "Package: No ZIP package found"
@@ -264,12 +264,14 @@ if (-not $packageFile) {
         Remove-Item $checkRoot -Recurse -Force
     }
     Expand-Archive -Path $packageFile.FullName -DestinationPath $checkRoot -Force
-    $packageExtractRoot = Get-ChildItem -Path $checkRoot -Directory | Select-Object -First 1
+    # ZIP is packaged from install root directly, so checkRoot IS the package root
+    $pkgRoot = $checkRoot
 
-    if (-not $packageExtractRoot) {
-        $errors += "Package: Cannot find extracted root directory"
+    if (-not (Test-Path (Join-Path $pkgRoot "bin"))) {
+        [void]$errors.Add("Package: Cannot find bin/ in extracted root directory")
+        Write-Host "[FAIL] No bin/ directory found in ZIP extraction" -ForegroundColor Red
     } else {
-        $pkgRoot = $packageExtractRoot.FullName
+        Write-Host "  Extracted at: $pkgRoot" -ForegroundColor Gray
 
         # Package Designer
         $packageDesignerExe = Join-Path $pkgRoot "bin\SCADADesigner.exe"
@@ -296,7 +298,7 @@ if (-not $packageFile) {
             $errors += "Package Designer: executable not found at $packageDesignerExe"
         }
         Write-Host "  Alive: $pkgDesignerAlive, Handle: $packageDesignerHandle, Visible: $packageDesignerVisible" -ForegroundColor $(if ($packageDesignerVisible) { "Green" } else { "Red" })
-        if ($packageDesignerErrors.Count -gt 0) {
+        if ($null -ne $packageDesignerErrors -and $packageDesignerErrors.Count -gt 0) {
             Write-Host "  Critical errors:" -ForegroundColor Red
             $packageDesignerErrors | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
             $errors += "Package Designer: startup critical errors found"
@@ -328,7 +330,7 @@ if (-not $packageFile) {
             $errors += "Package Runtime: executable not found at $packageRuntimeExe"
         }
         Write-Host "  Alive: $pkgRuntimeAlive, Handle: $packageRuntimeHandle, Visible: $packageRuntimeVisible" -ForegroundColor $(if ($packageRuntimeVisible) { "Green" } else { "Red" })
-        if ($packageRuntimeErrors.Count -gt 0) {
+        if ($null -ne $packageRuntimeErrors -and $packageRuntimeErrors.Count -gt 0) {
             Write-Host "  Critical errors:" -ForegroundColor Red
             $packageRuntimeErrors | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
             $errors += "Package Runtime: startup critical errors found"

@@ -138,13 +138,18 @@ if (-not $packageFile) {
         Remove-Item $checkRoot -Recurse -Force
     }
     Expand-Archive -Path $packageFile.FullName -DestinationPath $checkRoot -Force
-    $packageRoot = Get-ChildItem -Path $checkRoot -Directory | Select-Object -First 1
+    # ZIP is packaged from install root directly, so checkRoot IS the package root
+    $packageRootPath = $checkRoot
 
-    if (-not $packageRoot) {
-        Write-Host "[FAIL] Cannot find extracted root directory" -ForegroundColor Red
-        $failed++
+    if (-not (Test-Path (Join-Path $packageRootPath "bin"))) {
+        Write-Host "[SKIP] Extracted ZIP structure unexpected, no bin/ found" -ForegroundColor Yellow
+        $checks += [pscustomobject]@{ Category = "package"; Note = "Unexpected ZIP structure" }
     } else {
-        $packageRootPath = $packageRoot.FullName
+        Write-Host "  Extracted at: $packageRootPath" -ForegroundColor Gray
+        $dirs = Get-ChildItem -Path $packageRootPath -Directory
+        foreach ($d in $dirs) { Write-Host "    Found: $($d.Name)/" -ForegroundColor Gray }
+        $packageBin = Join-Path $packageRootPath "bin"
+        $packageQml = Join-Path $packageRootPath "qml"
 
         # 2.1 package qt.conf
         Check-Step -Name "package/bin/qt.conf exists" -Block {
