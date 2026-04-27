@@ -1,15 +1,15 @@
-<#
+﻿<#
 .SYNOPSIS
-    Windows 部署布局强验收脚本
+    Windows deploy layout validation script
 .DESCRIPTION
-    检查 install 目录和 package 解压后的关键部署文件：
+    Check install directory and package for key deployment files:
     - qt.conf
     - plugins/platforms/qwindows.dll
-    - qml/QtQuick 模块
+    - qml/QtQuick modules
 .PARAMETER InstallRoot
-    安装根目录，默认 build/install
+    Install root directory, default build/install
 .PARAMETER PackageRoot
-    构建根目录（包含 ZIP 包），默认 build
+    Build root directory (contains ZIP), default build
 #>
 
 param(
@@ -50,48 +50,48 @@ Write-Host "PackageRoot: $resolvedPackageRoot" -ForegroundColor Cyan
 Write-Host ""
 
 # ============================================================
-# 1. Install 目录检查
+# 1. Install directory checks
 # ============================================================
 Write-Host "--- Install Directory Checks ---" -ForegroundColor Yellow
 
 # 1.1 qt.conf
-Check-Step -Name "install/bin/qt.conf 存在" -Block {
+Check-Step -Name "install/bin/qt.conf exists" -Block {
     $path = Join-Path $resolvedInstallRoot "bin/qt.conf"
-    if (-not (Test-Path $path)) { throw "文件不存在: $path" }
+    if (-not (Test-Path $path)) { throw "File not found: $path" }
 }
 
 # 1.2 qwindows.dll
-Check-Step -Name "install/plugins/platforms/qwindows.dll 存在" -Block {
-    $path = Join-Path $resolvedInstallRoot "plugins/platforms/qwindows.dll"
-    if (-not (Test-Path $path)) { throw "文件不存在: $path" }
+Check-Step -Name "install/bin/platforms/qwindows.dll exists" -Block {
+    $path = Join-Path $resolvedInstallRoot "bin/platforms/qwindows.dll"
+    if (-not (Test-Path $path)) { throw "File not found: $path" }
 }
 
-# 1.3 QtQuick 根目录
-Check-Step -Name "install/bin/qml/QtQuick 存在" -Block {
+# 1.3 QtQuick root
+Check-Step -Name "install/bin/qml/QtQuick exists" -Block {
     $path = Join-Path $resolvedInstallRoot "bin/qml/QtQuick"
-    if (-not (Test-Path $path)) { throw "目录不存在: $path" }
+    if (-not (Test-Path $path)) { throw "Directory not found: $path" }
 }
 
 # 1.4 QtQuick.Controls
-Check-Step -Name "install/bin/qml/QtQuick/Controls 存在" -Block {
+Check-Step -Name "install/bin/qml/QtQuick/Controls exists" -Block {
     $path = Join-Path $resolvedInstallRoot "bin/qml/QtQuick/Controls"
-    if (-not (Test-Path $path)) { throw "目录不存在: $path" }
+    if (-not (Test-Path $path)) { throw "Directory not found: $path" }
 }
 
 # 1.5 QtQuick.Layouts
-Check-Step -Name "install/bin/qml/QtQuick/Layouts 存在" -Block {
+Check-Step -Name "install/bin/qml/QtQuick/Layouts exists" -Block {
     $path = Join-Path $resolvedInstallRoot "bin/qml/QtQuick/Layouts"
-    if (-not (Test-Path $path)) { throw "目录不存在: $path" }
+    if (-not (Test-Path $path)) { throw "Directory not found: $path" }
 }
 
 # 1.6 QtQuick.Window
-Check-Step -Name "install/bin/qml/QtQuick/Window 存在" -Block {
+Check-Step -Name "install/bin/qml/QtQuick/Window exists" -Block {
     $path = Join-Path $resolvedInstallRoot "bin/qml/QtQuick/Window"
-    if (-not (Test-Path $path)) { throw "目录不存在: $path" }
+    if (-not (Test-Path $path)) { throw "Directory not found: $path" }
 }
 
 # ============================================================
-# 2. Package 解压检查
+# 2. Package extraction checks
 # ============================================================
 Write-Host ""
 Write-Host "--- Package Directory Checks ---" -ForegroundColor Yellow
@@ -99,7 +99,7 @@ Write-Host "--- Package Directory Checks ---" -ForegroundColor Yellow
 $packageFile = Get-ChildItem -Path $resolvedPackageRoot -Filter "*.zip" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 
 if (-not $packageFile) {
-    Write-Host "[SKIP] 未找到 ZIP 包，跳过 package 检查" -ForegroundColor Yellow
+    Write-Host "[SKIP] No ZIP package found, skipping package checks" -ForegroundColor Yellow
     $checks += [pscustomobject]@{ Category = "package"; Note = "No ZIP found" }
 } else {
     $checkRoot = Join-Path $resolvedPackageRoot "package-layout-check"
@@ -110,45 +110,45 @@ if (-not $packageFile) {
     $packageRoot = Get-ChildItem -Path $checkRoot -Directory | Select-Object -First 1
 
     if (-not $packageRoot) {
-        Write-Host "[FAIL] 无法找到解压后的根目录" -ForegroundColor Red
+        Write-Host "[FAIL] Cannot find extracted root directory" -ForegroundColor Red
         $failed++
     } else {
         $packageRootPath = $packageRoot.FullName
 
         # 2.1 package qt.conf
-        Check-Step -Name "package/bin/qt.conf 存在" -Block {
+        Check-Step -Name "package/bin/qt.conf exists" -Block {
             $path = Join-Path $packageRootPath "bin/qt.conf"
-            if (-not (Test-Path $path)) { throw "文件不存在: $path" }
+            if (-not (Test-Path $path)) { throw "File not found: $path" }
         }
 
         # 2.2 package qwindows.dll
-        Check-Step -Name "package/plugins/platforms/qwindows.dll 存在" -Block {
-            $path = Join-Path $packageRootPath "plugins/platforms/qwindows.dll"
-            if (-not (Test-Path $path)) { throw "文件不存在: $path" }
+        Check-Step -Name "package/bin/platforms/qwindows.dll exists" -Block {
+            $path = Join-Path $packageRootPath "bin/platforms/qwindows.dll"
+            if (-not (Test-Path $path)) { throw "File not found: $path" }
         }
 
-        # 2.3 package QtQuick 根目录
-        Check-Step -Name "package/bin/qml/QtQuick 存在" -Block {
+        # 2.3 package QtQuick root
+        Check-Step -Name "package/bin/qml/QtQuick exists" -Block {
             $path = Join-Path $packageRootPath "bin/qml/QtQuick"
-            if (-not (Test-Path $path)) { throw "目录不存在: $path" }
+            if (-not (Test-Path $path)) { throw "Directory not found: $path" }
         }
 
         # 2.4 package QtQuick.Controls
-        Check-Step -Name "package/bin/qml/QtQuick/Controls 存在" -Block {
+        Check-Step -Name "package/bin/qml/QtQuick/Controls exists" -Block {
             $path = Join-Path $packageRootPath "bin/qml/QtQuick/Controls"
-            if (-not (Test-Path $path)) { throw "目录不存在: $path" }
+            if (-not (Test-Path $path)) { throw "Directory not found: $path" }
         }
 
         # 2.5 package QtQuick.Layouts
-        Check-Step -Name "package/bin/qml/QtQuick/Layouts 存在" -Block {
+        Check-Step -Name "package/bin/qml/QtQuick/Layouts exists" -Block {
             $path = Join-Path $packageRootPath "bin/qml/QtQuick/Layouts"
-            if (-not (Test-Path $path)) { throw "目录不存在: $path" }
+            if (-not (Test-Path $path)) { throw "Directory not found: $path" }
         }
 
         # 2.6 package QtQuick.Window
-        Check-Step -Name "package/bin/qml/QtQuick/Window 存在" -Block {
+        Check-Step -Name "package/bin/qml/QtQuick/Window exists" -Block {
             $path = Join-Path $packageRootPath "bin/qml/QtQuick/Window"
-            if (-not (Test-Path $path)) { throw "目录不存在: $path" }
+            if (-not (Test-Path $path)) { throw "Directory not found: $path" }
         }
     }
 
