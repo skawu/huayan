@@ -290,7 +290,7 @@ ApplicationWindow {
     FileDialog {
         id: openProjectDialog
         title: "Open Project"
-        nameFilters: ["Huayan Project (*.huayan.json)", "JSON files (*.json)"]
+        nameFilters: ["Huayan Project (*.hy)", "Legacy Huayan JSON (*.huayan.json)", "JSON files (*.json)"]
 
         onAccepted: designerWindow.openProjectFromPath(selectedFile)
     }
@@ -299,8 +299,8 @@ ApplicationWindow {
         id: saveProjectDialog
         title: "Save Project"
         fileMode: FileDialog.SaveFile
-        defaultSuffix: "json"
-        nameFilters: ["Huayan Project (*.huayan.json)", "JSON files (*.json)"]
+        defaultSuffix: "hy"
+        nameFilters: ["Huayan Project (*.hy)", "Legacy Huayan JSON (*.huayan.json)", "JSON files (*.json)"]
 
         onAccepted: designerWindow.saveProjectToPath(selectedFile)
     }
