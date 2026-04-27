@@ -19,13 +19,9 @@ param(
         "docs/design/product-design-system-v1.md",
         "docs/design/brand-system-v1.md",
         "docs/design/design-tokens-v1.md",
-        "docs/design/component-library-phase-1.md",
-        "docs/design/component-library-phase-2.md",
         "docs/design/v1-required-components.md",
         "docs/design/resource-system-v1.md",
         "docs/design/icon-and-asset-guidelines-v1.md",
-        "docs/product/mvp-sample-project.md",
-        "docs/archive/process/configuration-mvp-phase-3.md",
         "docs/release/release-gates-v1.md",
         "designer/qml/app/HyDesignerWindow.qml",
         "designer/qml/app/HyDesignerApp.qml",
@@ -89,13 +85,9 @@ $requiredByFile = @{
     "docs/design/product-design-system-v1.md" = @("V1", "HySharedDesignTokens.qml", "HyDesignTokens.qml", "Huayan SCADA")
     "docs/design/brand-system-v1.md" = @("Huayan SCADA", "Designer", "Runtime")
     "docs/design/design-tokens-v1.md" = @("HyDesignTokens.qml", "HySharedDesignTokens.qml", "spaceMd", "fontMd")
-    "docs/design/component-library-phase-1.md" = @("HyPanelContainer", "HyMetricCardBase", "Header + KPI")
-    "docs/design/component-library-phase-2.md" = @("DesignerBindingsActionsPanel", "IndustrialVideoP0OperationsRail", "runtime/qml/components/video")
     "docs/design/v1-required-components.md" = @("IndustrialAlarmTable", "IndustrialStatusCard", "HyActionEntry", "HyLabeledValue")
     "docs/design/resource-system-v1.md" = @("shared/resources/", "ic_", "dev_", "ph_", "bg_", "proc_")
     "docs/design/icon-and-asset-guidelines-v1.md" = @("ic_", "dev_", "ph_", "SVG", "icon")
-    "docs/product/mvp-sample-project.md" = @("bindingModels", "actionModels", "Runtime", "Designer")
-    "docs/archive/process/configuration-mvp-phase-3.md" = @("MVP Phase 3", "binding", "action", "regression")
     "docs/release/release-gates-v1.md" = @("V1.0.0.0", "v1-feature-list.md", "Invoke-V1SampleProjects.ps1", "sample-projects-v1.md")
     "designer/qml/app/HyDesignerWindow.qml" = @("DesignerWorkspacePane", "canvasViewportRef", "canvasDropZoneRef", "canvasItemsLayerRef")
     "designer/qml/app/HyDesignerApp.qml" = @("HyDesignerWindow", "Huayan SCADA Designer")

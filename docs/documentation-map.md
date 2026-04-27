@@ -53,6 +53,7 @@
 - `docs/user/first-hour-experience-v1.md` - 首个体验小时
 - `docs/user/sample-projects-v1.md` - V1 样例工程
 - `docs/user/user-manual-v1-outline.md` - V1 用户手册大纲
+- `examples/projects/v1/scenarios/` - V1 场景样例工程
 
 ## 开发者文档
 - `docs/developer/developer-quickstart.md` - 开发者快速上手
