@@ -138,7 +138,7 @@ try {
     $qtConfPath = Join-Path $buildDir "install\bin\qt.conf"
     if (-not (Test-Path $qtConfPath)) {
         Write-Host "  ℹ️ qt.conf not found, creating manually..." -ForegroundColor Cyan
-        $qtConfContent = "[Paths]\nPrefix = ..\n"
+        $qtConfContent = "[Paths]\nPrefix = ..\nPlugins = bin\n"
         New-Item -ItemType File -Path $qtConfPath -Value $qtConfContent -Force | Out-Null
         Write-Host "  ✅ Created qt.conf file" -ForegroundColor Green
     }
