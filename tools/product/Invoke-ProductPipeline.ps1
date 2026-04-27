@@ -64,8 +64,9 @@ try {
         Checked = $true
         HasDesignerExe = (Test-Path (Join-Path $resolvedInstallDir "bin/SCADADesigner.exe"))
         HasRuntimeExe = (Test-Path (Join-Path $resolvedInstallDir "bin/SCADARuntime.exe"))
-        HasQmlRoot = (Test-Path (Join-Path $resolvedInstallDir "qml"))
-        HasPlatformPlugin = (Test-Path (Join-Path $resolvedInstallDir "plugins/platforms/qwindows.dll"))
+        HasQtConf = (Test-Path (Join-Path $resolvedInstallDir "bin/qt.conf"))
+        HasQmlRoot = (Test-Path (Join-Path $resolvedInstallDir "bin/qml"))
+        HasPlatformPlugin = (Test-Path (Join-Path $resolvedInstallDir "bin/platforms/qwindows.dll"))
         HasDxCompiler = (Test-Path (Join-Path $resolvedInstallDir "bin/dxcompiler.dll"))
         HasDxil = (Test-Path (Join-Path $resolvedInstallDir "bin/dxil.dll"))
     }
@@ -106,8 +107,8 @@ try {
         if ($packageRoot) {
             $designerPath = Join-Path $packageRoot.FullName "bin/SCADADesigner.exe"
             $runtimePath = Join-Path $packageRoot.FullName "bin/SCADARuntime.exe"
-            $qmlPath = Join-Path $packageRoot.FullName "qml"
-            $platformPath = Join-Path $packageRoot.FullName "plugins/platforms/qwindows.dll"
+            $qmlPath = Join-Path $packageRoot.FullName "bin/qml"
+            $platformPath = Join-Path $packageRoot.FullName "bin/platforms/qwindows.dll"
             $packageCheck = [pscustomobject]@{
                 Checked = $true
                 HasDesignerExe = (Test-Path $designerPath)
