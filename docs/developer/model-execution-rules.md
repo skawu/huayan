@@ -152,6 +152,18 @@ powershell -ExecutionPolicy Bypass -File tools/product/Invoke-ProductPipeline.ps
 - **所有验证者**：确保完整执行验证链
 - **GitHub Issue #14**：本规则用于关闭 #14 工程治理问题
 
+## 7. DeepSeek / Trae 并行执行边界
+
+- DeepSeek 负责 main 主线集成、P0 发布阻断、完整验证链、可视化启动、Product pipeline、PR 合并审查。
+- Trae 负责功能分支、文档分支、低风险任务。
+- Trae 不允许直接 push main。
+- Trae 分支完成只代表功能分支完成，不代表可合并 main。
+- PR 创建完成不代表 Issue 可关闭。
+- Issue 关闭必须由负责人从 GitHub 审查后决定。
+- 任务下发必须明确：执行模型、分支名、关联 Issue、目标版本、是否允许直接推 main、最低验证要求。
+- 目标版本必须使用四级格式，例如 V1.0.0.0。
+- main 合并前必须由 DeepSeek 或主线集成任务执行完整验证。
+
 ---
 
 **注意**：本规则自 V1.0.0.0 起生效，后续版本如有变更将同步更新。
