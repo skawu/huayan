@@ -50,7 +50,7 @@
 3. **显示属性**：在 Inspector 面板中显示可编辑的属性
 4. **编辑属性**：用户修改属性值
 5. **更新 ProjectDocument**：将修改后的属性写回 ProjectDocument
-6. **保存工程**：将 ProjectDocument 保存为 .huayan.json 文件
+6. **保存工程**：将 ProjectDocument 保存为 .hy 文件
 
 ### 7.3 属性编辑与运行时的关系
 

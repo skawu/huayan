@@ -2,8 +2,8 @@
 
 本目录用于 V1.0.0.0 的正式样例资产，分为两类：
 
-- 主样例：`huayan-v1-baseline.huayan.json`
-- 场景样例：`scenarios/*.huayan.json`（不少于 5 个工业场景）
+- 主样例：`huayan-v1-baseline.hy`
+- 场景样例：`scenarios/*.hy`（不少于 5 个工业场景）
 
 使用规则：
 

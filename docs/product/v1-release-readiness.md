@@ -38,7 +38,7 @@
 
 ### 2.3 样例工程
 
-- ✅ `examples/projects/v1/huayan-v1-baseline.huayan.json` 已提升为正式交付样例
+- ✅ `examples/projects/v1/huayan-v1-baseline.hy` 已提升为正式交付样例
 - ✅ 包含 3 张 P0 页面：集控总览、联合视频监控、设备详情控制
 - ✅ 已添加结构化的 `bindingModels` 和 `actionModels`
 - ✅ 已添加工业场景的 tags，如生产速率、设备效率、运行时间等

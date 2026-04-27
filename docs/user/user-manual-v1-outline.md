@@ -10,7 +10,7 @@
 3. 启动 Runtime：`bin/SCADARuntime.exe --project <工程路径>`。
 
 ## 3. 工程打开与保存
-1. 在 Designer 中打开 `.huayan.json` 工程。
+1. 在 Designer 中打开 `.hy` 工程（旧 `.huayan.json` 格式仍兼容）。
 2. 选中组件后在 Inspector 编辑基础属性。
 3. 保存工程到新路径，生成可复用工程文件。
 
@@ -19,8 +19,8 @@
 2. 验证页面、数据绑定和动作行为是否生效。
 
 ## 5. V1 样例工程
-1. 主样例：`examples/projects/v1/huayan-v1-baseline.huayan.json`。
-2. 场景样例：`examples/projects/v1/scenarios/*.huayan.json`。
+1. 主样例：`examples/projects/v1/huayan-v1-baseline.hy`。
+2. 场景样例：`examples/projects/v1/scenarios/*.hy`。
 3. 详细说明见：`docs/user/sample-projects-v1.md`。
 
 ## 6. 第一小时体验

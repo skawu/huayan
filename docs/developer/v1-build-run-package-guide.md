@@ -10,8 +10,8 @@
 
 ## 2. 样例工程
 
-- V1 正式样例：`examples/projects/v1/huayan-v1-baseline.huayan.json`
-- regression 样例：`examples/projects/regression/mvp-configuration-loop.huayan.json`
+- V1 正式样例：`examples/projects/v1/huayan-v1-baseline.hy`
+- regression 样例：`examples/projects/regression/mvp-configuration-loop.hy`
 
 ## 3. 推荐入口
 

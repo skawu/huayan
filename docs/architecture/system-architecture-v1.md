@@ -19,6 +19,6 @@
 4. Runtime 结合 metadata + RuntimeDataBridge 驱动组件字段与动作。
 
 ## 4. V1 样例链路
-1. 主样例：`examples/projects/v1/huayan-v1-baseline.huayan.json`
-2. 场景样例：`examples/projects/v1/scenarios/*.huayan.json`
+1. 主样例：`examples/projects/v1/huayan-v1-baseline.hy`
+2. 场景样例：`examples/projects/v1/scenarios/*.hy`
 3. 批量验证：`tools/validation/regression/Invoke-V1SampleProjects.ps1`

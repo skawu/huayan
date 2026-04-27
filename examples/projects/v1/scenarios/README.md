@@ -2,11 +2,11 @@
 
 当前目录包含 V1.0.0.0 的工业场景参考工程：
 
-1. `conveyor-line-monitoring.huayan.json`：输送线/转载/破碎联动监控
-2. `pump-station-monitoring.huayan.json`：泵站压力流量监控
-3. `silo-storage-monitoring.huayan.json`：料仓储存与出料监控
-4. `video-joint-monitoring.huayan.json`：视频联合监控与告警核验
-5. `power-environment-monitoring.huayan.json`：配电与环境状态监控
+1. `conveyor-line-monitoring.hy`：输送线/转载/破碎联动监控
+2. `pump-station-monitoring.hy`：泵站压力流量监控
+3. `silo-storage-monitoring.hy`：料仓储存与出料监控
+4. `video-joint-monitoring.hy`：视频联合监控与告警核验
+5. `power-environment-monitoring.hy`：配电与环境状态监控
 
 约束：
 

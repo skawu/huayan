@@ -23,7 +23,7 @@ Original smoke scripts used WindowStyle=Hidden to hide windows, but did not conf
 
 ### Invoke-RuntimeSmoke.ps1
 - Launches SCADARuntime.exe
-- Arguments: --project examples/projects/regression/mvp-configuration-loop.huayan.json
+- Arguments: --project examples/projects/regression/mvp-configuration-loop.hy
 - Working directory: installRoot
 - Wait duration: 2 seconds default
 - Environment: QT_QUICK_CONTROLS_STYLE=Basic
