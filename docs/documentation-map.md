@@ -1,44 +1,79 @@
 # 文档导航
 
-## 产品规划
-- `docs/product/product-roadmap.md`
-- `docs/product/version-roadmap-v1.md`
-- `docs/product/v1-feature-list.md`
-- `docs/product/backlog.md`
+## 项目入口
+- `README.md` - 项目简介（英文）
+- `README_CN.md` - 项目简介（中文）
+- `LICENSE` - 开源许可
 
-## 架构
-- `docs/architecture/system-architecture-v1.md`
-- `docs/architecture/technical-architecture-v1.md`
-- `docs/architecture/device-connectivity-and-protocol-strategy-v1.md`
-- `docs/architecture/v1-delivery-workstreams.md`
-- `docs/architecture/repository-structure-v1-map.md`
+## 产品与路线图
+- `docs/product/product-roadmap.md` - 产品路线图总览
+- `docs/product/v1-feature-list.md` - V1 功能清单
+- `docs/product/version-roadmap-v1.md` - V1 版本路线图
+- `docs/product/epics-and-milestones-v1.md` - V1 Epic 与里程碑
+- `docs/product/product-master-design-v1.md` - V1 产品总体设计
+- `docs/product/requirement-intake-guide.md` - 需求接入指南
+- `docs/product/backlog.md` - 产品待办事项
+- `docs/product/v1-release-readiness.md` - V1 发布就绪检查
 
-## 设计与组件
-- `docs/design/product-design-system-v1.md`
-- `docs/design/component-library-phase-2.md`
-- `docs/design/v1-required-components.md`
-- `docs/design/resource-system-v1.md`
-- `docs/design/icon-and-asset-guidelines-v1.md`
+## 架构设计
+- `docs/architecture/system-architecture-v1.md` - V1 系统架构
+- `docs/architecture/technical-architecture-v1.md` - V1 技术架构
+- `docs/architecture/business-architecture-v1.md` - V1 业务架构
+- `docs/architecture/device-connectivity-and-protocol-strategy-v1.md` - 设备连接与协议策略
+- `docs/architecture/project-model-v1.md` - V1 工程模型
+- `docs/architecture/project-loading.md` - 工程加载机制
+- `docs/architecture/runtime-bindings.md` - 运行时绑定
+- `docs/architecture/runtime-actions.md` - 运行时动作
+- `docs/architecture/runtime-page-assembly.md` - 运行时页面组装
+- `docs/architecture/component-catalog.md` - 组件目录
+- `docs/architecture/widget-meta-and-factory.md` - Widget 元信息与工厂
+- `docs/architecture/tag-service-backends.md` - 标签服务后端
+- `docs/architecture/core-services.md` - 核心服务
+- `docs/architecture/naming-conventions.md` - 命名约定
+- `docs/architecture/repository-structure-v1-map.md` - V1 仓库结构映射
+- `docs/architecture/business-tech-directory-mapping-v1.md` - V1 业务技术目录映射
+- `docs/architecture/v1-delivery-workstreams.md` - V1 交付工作流
+- `docs/architecture/platform-workstreams-v1.md` - V1 平台工作流
+- `docs/architecture/v1-platform-backbone.md` - V1 平台骨架
+- `docs/architecture/document-encoding-policy.md` - 文档编码策略
+- `docs/architecture/application-entry-and-launch-flow.md` - 应用入口与启动流程
+
+## 设计系统与资源
+- `docs/design/brand-system-v1.md` - V1 品牌体系
+- `docs/design/design-tokens-v1.md` - 设计 Token
+- `docs/design/product-design-system-v1.md` - 产品设计系统
+- `docs/design/product-visual-baseline.md` - 产品视觉基线
+- `docs/design/resource-system-v1.md` - V1 资源体系
+- `docs/design/icon-and-asset-guidelines-v1.md` - 图标与资源指南
+- `docs/design/industrial-asset-guidelines.md` - 工业资产指南
+- `docs/design/v1-required-components.md` - V1 必需组件清单
 
 ## 用户文档
-- `docs/user/quick-start-from-package-v1.md`
-- `docs/user/first-hour-experience-v1.md`
-- `docs/user/sample-projects-v1.md`
-- `docs/user/user-manual-v1-outline.md`
-- `examples/projects/v1/scenarios/`
+- `docs/user/quick-start-from-package-v1.md` - V1 快速上手（从安装包）
+- `docs/user/first-hour-experience-v1.md` - 首个体验小时
+- `docs/user/sample-projects-v1.md` - V1 样例工程
+- `docs/user/user-manual-v1-outline.md` - V1 用户手册大纲
 
 ## 开发者文档
-- `docs/developer/developer-quickstart.md`
-- `docs/developer/v1-build-run-package-guide.md`
-- `docs/developer/secondary-development-guide-v1.md`
-- `docs/developer/branch-and-pr-workflow.md`
-- `docs/developer/model-execution-rules.md`
+- `docs/developer/developer-quickstart.md` - 开发者快速上手
+- `docs/developer/v1-build-run-package-guide.md` - V1 构建运行打包指南
+- `docs/developer/vscode-cmake-workflow.md` - VS Code CMake 工作流
+- `docs/developer/secondary-development-guide-v1.md` - V1 二次开发指南
+- `docs/developer/model-execution-rules.md` - 模型执行规则
+- `docs/developer/branch-and-pr-workflow.md` - 分支与 PR 工作流
 
-## 发布文档
-- `docs/release/release-gates-v1.md`
-- `docs/release/release-assets-v1.md`
-- `docs/release/version-scope/v1.0.0.0.md`
-- `docs/release/screenshot-and-visual-evidence-policy.md`
+## 发布与版本
+- `docs/release/release-gates-v1.md` - V1 发布门禁
+- `docs/release/release-assets-v1.md` - 发布产物说明
+- `docs/release/screenshot-and-visual-evidence-policy.md` - 截图与视觉证据策略
+- `docs/release/version-scope/v1.0.0.0.md` - v1.0.0.0 版本范围
+- `docs/release/version-scope/v1.2.md` - v1.2 版本范围
+- `docs/release/version-scope/v2.0.md` - v2.0 版本范围
 
-## 过程归档
-- `docs/archive/process/`
+## Schema
+- `docs/schema/project-schema.md` - 工程 Schema
+- `docs/schema/page-schema.md` - 页面 Schema
+
+## 归档与事故记录
+- `docs/archive/process/pr-cj-validation-report.md` - PR-CJ 验证报告
+- `docs/archive/process/release-screenshot-asset-incident-pr-bz.md` - 发布截图资产事故记录
