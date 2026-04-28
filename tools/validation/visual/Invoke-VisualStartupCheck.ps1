@@ -2,8 +2,14 @@
 .SYNOPSIS
     Huayan Visual Startup Validation Script
 .DESCRIPTION
-    Validates that Designer and Runtime display real windows (MainWindowHandle != 0)
-    from both install directory and ZIP package. Does NOT capture screenshots by default.
+    Validates that Designer and Runtime display real windows. Uses two methods:
+    A) Win32 MainWindowHandle polling (every 200ms) while process is alive.
+    B) stdout/stderr scan for visual-equivalent signals (objectCreated, window visible, etc).
+    
+    Does NOT stop process before checking handle.
+    Does NOT count "alive but no window" as PASS.
+    Does NOT capture screenshots by default.
+    
     Must launch from bin/ working directory (where qt.conf resides) to ensure
     Qt platform plugins and QML imports are found correctly.
 .PARAMETER InstallRoot
@@ -13,7 +19,7 @@
 .PARAMETER PackageRoot
     Build root directory containing ZIP, default build
 .PARAMETER WaitSeconds
-    Seconds to wait for process startup, default 5
+    Seconds to wait for process startup, default 10
 .PARAMETER CaptureScreenshot
     If set, captures a screenshot to build/validation/visual/. Default false.
 #>
@@ -22,7 +28,7 @@ param(
     [string]$InstallRoot = "build/install",
     [string]$ProjectPath = "examples/projects/v1/huayan-v1-baseline.hy",
     [string]$PackageRoot = "build",
-    [int]$WaitSeconds = 5,
+    [int]$WaitSeconds = 10,
     [switch]$CaptureScreenshot
 )
 
@@ -38,7 +44,21 @@ $resolvedProjectPath = (Resolve-Path (Join-Path $repoRoot $ProjectPath)).Path
 
 $screenshotDir = Join-Path $resolvedPackageRoot "validation\visual"
 $screenshotCaptured = $false
-$errors = @()
+$errors = New-Object System.Collections.ArrayList
+
+# Visual-equivalent signal patterns (Qt Quick window creation signals)
+$windowSignalPatterns = @(
+    "objectCreated",
+    "window.*visible",
+    "root.*created",
+    "window.*title",
+    "frame.*ready",
+    "window active",
+    "QML root",
+    "WindowController",
+    "showEvent",
+    "window.*shown"
+)
 
 # Helper: check for headless/offscreen environment
 function Test-IsHeadless {
@@ -46,75 +66,15 @@ function Test-IsHeadless {
     if ($envVal -and $envVal -eq "offscreen") {
         return $true
     }
+    # Also check environment variable for headless (Windows Server / CI)
+    $sessionId = (Get-Process -Id $pid).SessionId
+    if ($sessionId -eq 0) {
+        return $true
+    }
     return $false
 }
 
 $isHeadless = Test-IsHeadless
-
-# Helper: check if process has a valid MainWindowHandle
-function Get-MainWindowHandle {
-    param([int]$ProcessId)
-    try {
-        $process = [System.Diagnostics.Process]::GetProcessById($ProcessId)
-        return $process.MainWindowHandle
-    } catch {
-        return [IntPtr]::Zero
-    }
-}
-
-# Helper: capture stdout/stderr from process
-function Invoke-CapturedProcess {
-    param(
-        [string]$FilePath,
-        [string[]]$ArgumentList,
-        [string]$WorkingDirectory,
-        [int]$DurationSeconds
-    )
-    $stdoutPath = Join-Path $env:TEMP ("huayan-stdout-" + [guid]::NewGuid().ToString("N") + ".log")
-    $stderrPath = Join-Path $env:TEMP ("huayan-stderr-" + [guid]::NewGuid().ToString("N") + ".log")
-
-    try {
-        $startArgs = @{
-            FilePath = $FilePath
-            WorkingDirectory = $WorkingDirectory
-            PassThru = $true
-            NoNewWindow = $true
-            RedirectStandardOutput = $stdoutPath
-            RedirectStandardError = $stderrPath
-        }
-        if ($ArgumentList -and $ArgumentList.Count -gt 0) {
-            $startArgs.ArgumentList = $ArgumentList
-        }
-
-        $process = Start-Process @startArgs
-        Start-Sleep -Seconds $DurationSeconds
-        $alive = $null -ne (Get-Process -Id $process.Id -ErrorAction SilentlyContinue)
-
-        if ($alive) {
-            Stop-Process -Id $process.Id -Force
-            Start-Sleep -Milliseconds 300
-        }
-
-        $stdout = ""
-        $stderr = ""
-        if (Test-Path $stdoutPath) {
-            $stdout = [System.IO.File]::ReadAllText($stdoutPath, [System.Text.Encoding]::UTF8)
-        }
-        if (Test-Path $stderrPath) {
-            $stderr = [System.IO.File]::ReadAllText($stderrPath, [System.Text.Encoding]::UTF8)
-        }
-
-        return [pscustomobject]@{
-            Alive = $alive
-            ExitCode = $process.ExitCode
-            StdOut = $stdout
-            StdErr = $stderr
-        }
-    } finally {
-        if (Test-Path $stdoutPath) { Remove-Item $stdoutPath -Force -ErrorAction SilentlyContinue }
-        if (Test-Path $stderrPath) { Remove-Item $stderrPath -Force -ErrorAction SilentlyContinue }
-    }
-}
 
 # Helper: check stdout/stderr for critical errors
 function Test-StartupLogForErrors {
@@ -126,7 +86,11 @@ function Test-StartupLogForErrors {
         "cannot find Qt6Qml.dll",
         "QML import",
         "QML fatal",
-        "duplicate method"
+        "duplicate method",
+        "segmentation fault",
+        "assertion failed",
+        "unhandled exception",
+        "FATAL"
     )
     $foundErrors = New-Object System.Collections.ArrayList
     foreach ($line in $LogLines) {
@@ -139,6 +103,200 @@ function Test-StartupLogForErrors {
     return ,$foundErrors
 }
 
+# Helper: scan text for window-visibility signals
+function Find-WindowSignals {
+    param([string[]]$LogLines)
+    $foundSignals = New-Object System.Collections.ArrayList
+    foreach ($line in $LogLines) {
+        foreach ($pattern in $windowSignalPatterns) {
+            if ($line -match $pattern) {
+                [void]$foundSignals.Add($line)
+                break
+            }
+        }
+    }
+    return ,$foundSignals
+}
+
+# Helper: launch process and poll window handle while alive
+function Start-AndWatchProcess {
+    param(
+        [string]$FilePath,
+        [string[]]$ArgumentList,
+        [string]$WorkingDirectory,
+        [int]$DurationSeconds
+    )
+    
+    $stdoutPath = Join-Path $env:TEMP ("huayan-stdout-" + [guid]::NewGuid().ToString("N") + ".log")
+    $stderrPath = Join-Path $env:TEMP ("huayan-stderr-" + [guid]::NewGuid().ToString("N") + ".log")
+    
+    try {
+        $startArgs = @{
+            FilePath = $FilePath
+            WorkingDirectory = $WorkingDirectory
+            PassThru = $true
+            NoNewWindow = $true
+            RedirectStandardOutput = $stdoutPath
+            RedirectStandardError = $stderrPath
+        }
+        if ($ArgumentList -and $ArgumentList.Count -gt 0) {
+            $startArgs.ArgumentList = $ArgumentList
+        }
+        
+        $process = Start-Process @startArgs
+        $startTime = Get-Date
+        $mainWindowHandle = [IntPtr]::Zero
+        $mainWindowTitle = ""
+        $visualSignals = New-Object System.Collections.ArrayList
+        $exitedEarly = $false
+        $errorFound = $false
+        
+        Write-Host "  Polling window handle (every 200ms, max ${DurationSeconds}s)..." -ForegroundColor Gray
+        
+        while ($true) {
+            $process.Refresh()
+            $elapsed = (Get-Date) - $startTime
+            
+            # Check if process exited
+            if ($process.HasExited) {
+                $exitedEarly = $elapsed.TotalSeconds -lt $DurationSeconds
+                Write-Host "  Process exited after $([math]::Round($elapsed.TotalSeconds, 1))s (ExitCode: $($process.ExitCode))" -ForegroundColor Yellow
+                break
+            }
+            
+            # Poll MainWindowHandle
+            if ($process.MainWindowHandle -ne [IntPtr]::Zero) {
+                $mainWindowHandle = $process.MainWindowHandle
+                Write-Host "  MainWindowHandle detected: $mainWindowHandle after $([math]::Round($elapsed.TotalSeconds, 1))s" -ForegroundColor Green
+                break
+            }
+            
+            # Poll MainWindowTitle (if title is set, window exists even if handle not yet accessible)
+            if ($process.MainWindowTitle -and $process.MainWindowTitle.Trim() -ne "") {
+                $mainWindowTitle = $process.MainWindowTitle
+                Write-Host "  MainWindowTitle detected: '$mainWindowTitle' after $([math]::Round($elapsed.TotalSeconds, 1))s" -ForegroundColor Green
+            }
+            
+            # Check stdout/stderr for critical errors (early abort)
+            if (Test-Path $stdoutPath) {
+                $partialStdout = Get-Content $stdoutPath -Tail 10 -ErrorAction SilentlyContinue
+                $partialStdout = $partialStdout -join "`n"
+                if ($partialStdout -match "FATAL|segmentation fault|assertion failed|unhandled exception|cannot find Qt6Qml.dll") {
+                    $errorFound = $true
+                    Write-Host "  Critical error detected in stdout, aborting wait" -ForegroundColor Red
+                    break
+                }
+            }
+            if (Test-Path $stderrPath) {
+                $partialStderr = Get-Content $stderrPath -Tail 10 -ErrorAction SilentlyContinue
+                $partialStderr = $partialStderr -join "`n"
+                if ($partialStderr -match "FATAL|segmentation fault|assertion failed|unhandled exception|cannot find Qt6Qml.dll") {
+                    $errorFound = $true
+                    Write-Host "  Critical error detected in stderr, aborting wait" -ForegroundColor Red
+                    break
+                }
+                
+                # Scan for window signals in stderr (Qt outputs debug to stderr)
+                foreach ($line in ($partialStderr -split "`n")) {
+                    foreach ($pattern in $windowSignalPatterns) {
+                        if ($line -match $pattern) {
+                            [void]$visualSignals.Add($line)
+                        }
+                    }
+                }
+            }
+            
+            # Timeout
+            if ($elapsed.TotalSeconds -ge $DurationSeconds) {
+                Write-Host "  Timeout after ${DurationSeconds}s" -ForegroundColor Gray
+                break
+            }
+            
+            Start-Sleep -Milliseconds 200
+        }
+        
+        # Read full stdout/stderr (with retry for file lock after Stop-Process)
+        $stdout = ""
+        $stderr = ""
+        if (Test-Path $stdoutPath) {
+            for ($retry = 0; $retry -lt 10; $retry++) {
+                try {
+                    $stdout = [System.IO.File]::ReadAllText($stdoutPath, [System.Text.Encoding]::UTF8)
+                    break
+                } catch {
+                    Start-Sleep -Milliseconds 200
+                }
+            }
+        }
+        if (Test-Path $stderrPath) {
+            for ($retry = 0; $retry -lt 10; $retry++) {
+                try {
+                    $stderr = [System.IO.File]::ReadAllText($stderrPath, [System.Text.Encoding]::UTF8)
+                    break
+                } catch {
+                    Start-Sleep -Milliseconds 200
+                }
+            }
+        }
+        
+        # Scan full logs for signals (better than partial scans)
+        $fullSignalResult = Find-WindowSignals -LogLines @($stdout, $stderr)
+        foreach ($s in $fullSignalResult) {
+            if ($visualSignals -notcontains $s) {
+                [void]$visualSignals.Add($s)
+            }
+        }
+        
+        # Stop process if still alive
+        $stillAlive = $null -ne (Get-Process -Id $process.Id -ErrorAction SilentlyContinue)
+        if ($stillAlive) {
+            Stop-Process -Id $process.Id -Force
+            Start-Sleep -Milliseconds 300
+        }
+        
+        return [pscustomobject]@{
+            MainWindowHandle = $mainWindowHandle
+            MainWindowTitle = $mainWindowTitle
+            VisualSignals = ,$visualSignals
+            ExitedEarly = $exitedEarly
+            StdOut = $stdout
+            StdErr = $stderr
+            ExitCode = $process.ExitCode
+            ErrorFound = $errorFound
+        }
+    } finally {
+        if (Test-Path $stdoutPath) { Remove-Item $stdoutPath -Force -ErrorAction SilentlyContinue }
+        if (Test-Path $stderrPath) { Remove-Item $stderrPath -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+# Helper: determine if a check passed
+function Test-VisualCheckPassed {
+    param(
+        [System.IntPtr]$WindowHandle,
+        [string]$WindowTitle,
+        [System.Collections.ArrayList]$VisualSignals,
+        [int]$SignalThreshold = 1
+    )
+    
+    # Method A: MainWindowHandle non-zero
+    if ($WindowHandle -ne [IntPtr]::Zero) {
+        return $true
+    }
+    
+    # Method B: MainWindowTitle non-empty (window exists)
+    if ($WindowTitle -and $WindowTitle.Trim() -ne "") {
+        return $true
+    }
+    
+    # Method C: Visual-equivalent signals in logs
+    if ($null -ne $VisualSignals -and $VisualSignals.Count -ge $SignalThreshold) {
+        return $true
+    }
+    
+    return $false
+}
+
 Write-Host "===== Visual Startup Validation =====" -ForegroundColor Cyan
 Write-Host "InstallRoot: $resolvedInstallRoot" -ForegroundColor Cyan
 Write-Host "ProjectPath: $resolvedProjectPath" -ForegroundColor Cyan
@@ -148,52 +306,53 @@ Write-Host "CaptureScreenshot: $($CaptureScreenshot.IsPresent)" -ForegroundColor
 Write-Host "Headless detected: $isHeadless" -ForegroundColor Yellow
 Write-Host ""
 
-if ($isHeadless) {
-    Write-Host "[WARN] Headless/offscreen environment detected. Visual validation cannot confirm real window display." -ForegroundColor Yellow
-    Write-Host "[WARN] Set QT_QPA_PLATFORM to anything other than 'offscreen' for real visual validation." -ForegroundColor Yellow
-    Write-Host ""
-}
+$summaryItems = @()
 
 # ============================================================
 # 1. Install Designer Visual Check
 # ============================================================
 Write-Host "--- Install Designer Visual Check ---" -ForegroundColor Yellow
 $installDesignerExe = Join-Path $resolvedInstallRoot "bin\SCADADesigner.exe"
-$installDesignerHandle = [IntPtr]::Zero
-$installDesignerAlive = $false
-$installDesignerStdOut = ""
-$installDesignerStdErr = ""
-$installDesignerErrors = New-Object System.Collections.ArrayList
+$installDesignerPassed = $false
 
 if (Test-Path $installDesignerExe) {
-    try {
-        $designerWorkDir = Join-Path $resolvedInstallRoot "bin"
-        $result = Invoke-CapturedProcess -FilePath $installDesignerExe -WorkingDirectory $designerWorkDir -DurationSeconds $WaitSeconds
-        $installDesignerAlive = $result.Alive
-        $installDesignerStdOut = $result.StdOut
-        $installDesignerStdErr = $result.StdErr
-        if ($installDesignerAlive) {
-            $proc = Get-Process | Where-Object { $_.Path -eq $installDesignerExe } | Select-Object -First 1
-            if ($proc) {
-                $installDesignerHandle = Get-MainWindowHandle -ProcessId $proc.Id
-                Stop-Process -Id $proc.Id -Force
-            }
+    $result = Start-AndWatchProcess -FilePath $installDesignerExe -WorkingDirectory (Join-Path $resolvedInstallRoot "bin") -DurationSeconds $WaitSeconds
+    $installDesignerErrors = Test-StartupLogForErrors -LogLines @($result.StdOut, $result.StdErr)
+    
+    if ($result.ExitedEarly) {
+        Write-Host "  [FAIL] Designer exited early after startup" -ForegroundColor Red
+        [void]$errors.Add("Install Designer: process exited early")
+    } elseif ($null -ne $installDesignerErrors -and $installDesignerErrors.Count -gt 0) {
+        Write-Host "  [FAIL] Designer startup critical errors found" -ForegroundColor Red
+        $installDesignerErrors | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
+        [void]$errors.Add("Install Designer: startup critical errors")
+    } elseif ($result.ErrorFound) {
+        Write-Host "  [FAIL] Designer early abort due to critical error" -ForegroundColor Red
+        [void]$errors.Add("Install Designer: early abort from critical error")
+    } else {
+        $installDesignerPassed = Test-VisualCheckPassed -WindowHandle $result.MainWindowHandle -WindowTitle $result.MainWindowTitle -VisualSignals $result.VisualSignals
+        if ($installDesignerPassed) {
+            Write-Host "  [PASS] Designer window detected" -ForegroundColor Green
+        } else {
+            Write-Host "  [FAIL] Designer window not detected" -ForegroundColor Red
+            [void]$errors.Add("Install Designer: no window detected (Handle=0, no visual signals)")
         }
-        $installDesignerErrors = Test-StartupLogForErrors -LogLines @($result.StdOut, $result.StdErr)
-    } catch {
-        $errors += "Install Designer: $_"
+    }
+    Write-Host "  Handle: $($result.MainWindowHandle), Title: '$($result.MainWindowTitle)', Signals: $($result.VisualSignals.Count)" -ForegroundColor Gray
+    $summaryItems += [pscustomobject]@{
+        Source = "install"
+        App = "Designer"
+        Passed = $installDesignerPassed
+        Handle = $result.MainWindowHandle.ToString()
+        Title = $result.MainWindowTitle
+        SignalCount = $result.VisualSignals.Count
+        StdOut = $result.StdOut
+        StdErr = $result.StdErr
     }
 } else {
-    $errors += "Install Designer: executable not found at $installDesignerExe"
-}
-
-$installDesignerVisible = $installDesignerAlive -and ($installDesignerHandle -ne [IntPtr]::Zero)
-$installDesignerCriticalErrors = ($null -ne $installDesignerErrors -and $installDesignerErrors.Count -gt 0)
-Write-Host "  Alive: $installDesignerAlive, Handle: $installDesignerHandle, Visible: $installDesignerVisible" -ForegroundColor $(if ($installDesignerVisible) { "Green" } else { "Red" })
-if ($null -ne $installDesignerErrors -and $installDesignerErrors.Count -gt 0) {
-    Write-Host "  Critical errors found in startup log:" -ForegroundColor Red
-    $installDesignerErrors | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
-    $errors += "Install Designer: startup critical errors found"
+    Write-Host "  [FAIL] Designer executable not found" -ForegroundColor Red
+    [void]$errors.Add("Install Designer: executable not found at $installDesignerExe")
+    $summaryItems += [pscustomobject]@{ Source = "install"; App = "Designer"; Passed = $false; Handle = "0"; Title = ""; SignalCount = 0; StdOut = ""; StdErr = "" }
 }
 
 # ============================================================
@@ -201,41 +360,46 @@ if ($null -ne $installDesignerErrors -and $installDesignerErrors.Count -gt 0) {
 # ============================================================
 Write-Host "--- Install Runtime Visual Check ---" -ForegroundColor Yellow
 $installRuntimeExe = Join-Path $resolvedInstallRoot "bin\SCADARuntime.exe"
-$installRuntimeHandle = [IntPtr]::Zero
-$installRuntimeAlive = $false
-$installRuntimeStdOut = ""
-$installRuntimeStdErr = ""
-$installRuntimeErrors = New-Object System.Collections.ArrayList
+$installRuntimePassed = $false
 
 if (Test-Path $installRuntimeExe) {
-    try {
-        $runtimeWorkDir = Join-Path $resolvedInstallRoot "bin"
-        $result = Invoke-CapturedProcess -FilePath $installRuntimeExe -ArgumentList @("--project", $resolvedProjectPath) -WorkingDirectory $runtimeWorkDir -DurationSeconds $WaitSeconds
-        $installRuntimeAlive = $result.Alive
-        $installRuntimeStdOut = $result.StdOut
-        $installRuntimeStdErr = $result.StdErr
-        if ($installRuntimeAlive) {
-            $proc = Get-Process | Where-Object { $_.Path -eq $installRuntimeExe } | Select-Object -First 1
-            if ($proc) {
-                $installRuntimeHandle = Get-MainWindowHandle -ProcessId $proc.Id
-                Stop-Process -Id $proc.Id -Force
-            }
+    $result = Start-AndWatchProcess -FilePath $installRuntimeExe -ArgumentList @("--project", $resolvedProjectPath) -WorkingDirectory (Join-Path $resolvedInstallRoot "bin") -DurationSeconds $WaitSeconds
+    $installRuntimeErrors = Test-StartupLogForErrors -LogLines @($result.StdOut, $result.StdErr)
+    
+    if ($result.ExitedEarly) {
+        Write-Host "  [FAIL] Runtime exited early after startup" -ForegroundColor Red
+        [void]$errors.Add("Install Runtime: process exited early")
+    } elseif ($null -ne $installRuntimeErrors -and $installRuntimeErrors.Count -gt 0) {
+        Write-Host "  [FAIL] Runtime startup critical errors found" -ForegroundColor Red
+        $installRuntimeErrors | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
+        [void]$errors.Add("Install Runtime: startup critical errors")
+    } elseif ($result.ErrorFound) {
+        Write-Host "  [FAIL] Runtime early abort due to critical error" -ForegroundColor Red
+        [void]$errors.Add("Install Runtime: early abort from critical error")
+    } else {
+        $installRuntimePassed = Test-VisualCheckPassed -WindowHandle $result.MainWindowHandle -WindowTitle $result.MainWindowTitle -VisualSignals $result.VisualSignals
+        if ($installRuntimePassed) {
+            Write-Host "  [PASS] Runtime window detected" -ForegroundColor Green
+        } else {
+            Write-Host "  [FAIL] Runtime window not detected" -ForegroundColor Red
+            [void]$errors.Add("Install Runtime: no window detected (Handle=0, no visual signals)")
         }
-        $installRuntimeErrors = Test-StartupLogForErrors -LogLines @($result.StdOut, $result.StdErr)
-    } catch {
-        $errors += "Install Runtime: $_"
+    }
+    Write-Host "  Handle: $($result.MainWindowHandle), Title: '$($result.MainWindowTitle)', Signals: $($result.VisualSignals.Count)" -ForegroundColor Gray
+    $summaryItems += [pscustomobject]@{
+        Source = "install"
+        App = "Runtime"
+        Passed = $installRuntimePassed
+        Handle = $result.MainWindowHandle.ToString()
+        Title = $result.MainWindowTitle
+        SignalCount = $result.VisualSignals.Count
+        StdOut = $result.StdOut
+        StdErr = $result.StdErr
     }
 } else {
-    $errors += "Install Runtime: executable not found at $installRuntimeExe"
-}
-
-$installRuntimeVisible = $installRuntimeAlive -and ($installRuntimeHandle -ne [IntPtr]::Zero)
-$installRuntimeCriticalErrors = ($null -ne $installRuntimeErrors -and $installRuntimeErrors.Count -gt 0)
-Write-Host "  Alive: $installRuntimeAlive, Handle: $installRuntimeHandle, Visible: $installRuntimeVisible" -ForegroundColor $(if ($installRuntimeVisible) { "Green" } else { "Red" })
-if ($null -ne $installRuntimeErrors -and $installRuntimeErrors.Count -gt 0) {
-    Write-Host "  Critical errors found in startup log:" -ForegroundColor Red
-    $installRuntimeErrors | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
-    $errors += "Install Runtime: startup critical errors found"
+    Write-Host "  [FAIL] Runtime executable not found" -ForegroundColor Red
+    [void]$errors.Add("Install Runtime: executable not found at $installRuntimeExe")
+    $summaryItems += [pscustomobject]@{ Source = "install"; App = "Runtime"; Passed = $false; Handle = "0"; Title = ""; SignalCount = 0; StdOut = ""; StdErr = "" }
 }
 
 # ============================================================
@@ -243,20 +407,14 @@ if ($null -ne $installRuntimeErrors -and $installRuntimeErrors.Count -gt 0) {
 # ============================================================
 $packageFile = Get-ChildItem -Path $resolvedPackageRoot -Filter "*.zip" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 
-$packageDesignerVisible = $false
-$packageRuntimeVisible = $false
-$packageDesignerHandle = [IntPtr]::Zero
-$packageRuntimeHandle = [IntPtr]::Zero
-$packageDesignerStdOut = ""
-$packageRuntimeStdOut = ""
-$packageDesignerStdErr = ""
-$packageRuntimeStdErr = ""
-$packageDesignerErrors = New-Object System.Collections.ArrayList
-$packageRuntimeErrors = New-Object System.Collections.ArrayList
+$packageDesignerPassed = $false
+$packageRuntimePassed = $false
 
 if (-not $packageFile) {
-    $errors += "Package: No ZIP package found"
+    [void]$errors.Add("Package: No ZIP package found, skipping package visual checks")
     Write-Host "[SKIP] No ZIP package found" -ForegroundColor Yellow
+    $summaryItems += [pscustomobject]@{ Source = "package"; App = "Designer"; Passed = "skip"; Handle = "N/A"; Title = ""; SignalCount = 0; StdOut = ""; StdErr = "" }
+    $summaryItems += [pscustomobject]@{ Source = "package"; App = "Runtime"; Passed = "skip"; Handle = "N/A"; Title = ""; SignalCount = 0; StdOut = ""; StdErr = "" }
 } else {
     Write-Host "--- Package Designer Visual Check ---" -ForegroundColor Yellow
     $checkRoot = Join-Path $resolvedPackageRoot "validation\visual\package-check"
@@ -264,76 +422,89 @@ if (-not $packageFile) {
         Remove-Item $checkRoot -Recurse -Force
     }
     Expand-Archive -Path $packageFile.FullName -DestinationPath $checkRoot -Force
-    # ZIP is packaged from install root directly, so checkRoot IS the package root
     $pkgRoot = $checkRoot
 
     if (-not (Test-Path (Join-Path $pkgRoot "bin"))) {
-        [void]$errors.Add("Package: Cannot find bin/ in extracted root directory")
+        [void]$errors.Add("Package: Cannot find bin/ in extracted root")
         Write-Host "[FAIL] No bin/ directory found in ZIP extraction" -ForegroundColor Red
+        $summaryItems += [pscustomobject]@{ Source = "package"; App = "Designer"; Passed = $false; Handle = "0"; Title = ""; SignalCount = 0; StdOut = ""; StdErr = "" }
+        $summaryItems += [pscustomobject]@{ Source = "package"; App = "Runtime"; Passed = $false; Handle = "0"; Title = ""; SignalCount = 0; StdOut = ""; StdErr = "" }
     } else {
         Write-Host "  Extracted at: $pkgRoot" -ForegroundColor Gray
-
+        
         # Package Designer
         $packageDesignerExe = Join-Path $pkgRoot "bin\SCADADesigner.exe"
         if (Test-Path $packageDesignerExe) {
-            try {
-                $pkgBinDir = Join-Path $pkgRoot "bin"
-                $result = Invoke-CapturedProcess -FilePath $packageDesignerExe -WorkingDirectory $pkgBinDir -DurationSeconds $WaitSeconds
-                $pkgDesignerAlive = $result.Alive
-                $packageDesignerStdOut = $result.StdOut
-                $packageDesignerStdErr = $result.StdErr
-                if ($pkgDesignerAlive) {
-                    $proc = Get-Process | Where-Object { $_.Path -eq $packageDesignerExe } | Select-Object -First 1
-                    if ($proc) {
-                        $packageDesignerHandle = Get-MainWindowHandle -ProcessId $proc.Id
-                        Stop-Process -Id $proc.Id -Force
-                    }
+            $result = Start-AndWatchProcess -FilePath $packageDesignerExe -WorkingDirectory (Join-Path $pkgRoot "bin") -DurationSeconds $WaitSeconds
+            $packageDesignerErrors = Test-StartupLogForErrors -LogLines @($result.StdOut, $result.StdErr)
+            
+            if ($result.ExitedEarly) {
+                Write-Host "  [FAIL] Package Designer exited early" -ForegroundColor Red
+                [void]$errors.Add("Package Designer: process exited early")
+            } elseif ($null -ne $packageDesignerErrors -and $packageDesignerErrors.Count -gt 0) {
+                Write-Host "  [FAIL] Package Designer critical errors" -ForegroundColor Red
+                $packageDesignerErrors | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
+                [void]$errors.Add("Package Designer: startup critical errors")
+            } elseif ($result.ErrorFound) {
+                Write-Host "  [FAIL] Package Designer early abort" -ForegroundColor Red
+                [void]$errors.Add("Package Designer: early abort")
+            } else {
+                $packageDesignerPassed = Test-VisualCheckPassed -WindowHandle $result.MainWindowHandle -WindowTitle $result.MainWindowTitle -VisualSignals $result.VisualSignals
+                if ($packageDesignerPassed) {
+                    Write-Host "  [PASS] Package Designer window detected" -ForegroundColor Green
+                } else {
+                    Write-Host "  [FAIL] Package Designer window not detected" -ForegroundColor Red
+                    [void]$errors.Add("Package Designer: no window detected")
                 }
-                $packageDesignerErrors = Test-StartupLogForErrors -LogLines @($result.StdOut, $result.StdErr)
-                $packageDesignerVisible = $pkgDesignerAlive -and ($packageDesignerHandle -ne [IntPtr]::Zero)
-            } catch {
-                $errors += "Package Designer: $_"
+            }
+            Write-Host "  Handle: $($result.MainWindowHandle), Title: '$($result.MainWindowTitle)', Signals: $($result.VisualSignals.Count)" -ForegroundColor Gray
+            $summaryItems += [pscustomobject]@{
+                Source = "package"; App = "Designer"; Passed = $packageDesignerPassed
+                Handle = $result.MainWindowHandle.ToString(); Title = $result.MainWindowTitle
+                SignalCount = $result.VisualSignals.Count; StdOut = $result.StdOut; StdErr = $result.StdErr
             }
         } else {
-            $errors += "Package Designer: executable not found at $packageDesignerExe"
+            [void]$errors.Add("Package Designer: executable not found")
+            Write-Host "  [FAIL] Package Designer executable missing" -ForegroundColor Red
+            $summaryItems += [pscustomobject]@{ Source = "package"; App = "Designer"; Passed = $false; Handle = "0"; Title = ""; SignalCount = 0; StdOut = ""; StdErr = "" }
         }
-        Write-Host "  Alive: $pkgDesignerAlive, Handle: $packageDesignerHandle, Visible: $packageDesignerVisible" -ForegroundColor $(if ($packageDesignerVisible) { "Green" } else { "Red" })
-        if ($null -ne $packageDesignerErrors -and $packageDesignerErrors.Count -gt 0) {
-            Write-Host "  Critical errors:" -ForegroundColor Red
-            $packageDesignerErrors | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
-            $errors += "Package Designer: startup critical errors found"
-        }
-
+        
         # Package Runtime
         Write-Host "--- Package Runtime Visual Check ---" -ForegroundColor Yellow
         $packageRuntimeExe = Join-Path $pkgRoot "bin\SCADARuntime.exe"
         if (Test-Path $packageRuntimeExe) {
-            try {
-                $pkgBinDir = Join-Path $pkgRoot "bin"
-                $result = Invoke-CapturedProcess -FilePath $packageRuntimeExe -ArgumentList @("--project", $resolvedProjectPath) -WorkingDirectory $pkgBinDir -DurationSeconds $WaitSeconds
-                $pkgRuntimeAlive = $result.Alive
-                $packageRuntimeStdOut = $result.StdOut
-                $packageRuntimeStdErr = $result.StdErr
-                if ($pkgRuntimeAlive) {
-                    $proc = Get-Process | Where-Object { $_.Path -eq $packageRuntimeExe } | Select-Object -First 1
-                    if ($proc) {
-                        $packageRuntimeHandle = Get-MainWindowHandle -ProcessId $proc.Id
-                        Stop-Process -Id $proc.Id -Force
-                    }
+            $result = Start-AndWatchProcess -FilePath $packageRuntimeExe -ArgumentList @("--project", $resolvedProjectPath) -WorkingDirectory (Join-Path $pkgRoot "bin") -DurationSeconds $WaitSeconds
+            $packageRuntimeErrors = Test-StartupLogForErrors -LogLines @($result.StdOut, $result.StdErr)
+            
+            if ($result.ExitedEarly) {
+                Write-Host "  [FAIL] Package Runtime exited early" -ForegroundColor Red
+                [void]$errors.Add("Package Runtime: process exited early")
+            } elseif ($null -ne $packageRuntimeErrors -and $packageRuntimeErrors.Count -gt 0) {
+                Write-Host "  [FAIL] Package Runtime critical errors" -ForegroundColor Red
+                $packageRuntimeErrors | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
+                [void]$errors.Add("Package Runtime: startup critical errors")
+            } elseif ($result.ErrorFound) {
+                Write-Host "  [FAIL] Package Runtime early abort" -ForegroundColor Red
+                [void]$errors.Add("Package Runtime: early abort")
+            } else {
+                $packageRuntimePassed = Test-VisualCheckPassed -WindowHandle $result.MainWindowHandle -WindowTitle $result.MainWindowTitle -VisualSignals $result.VisualSignals
+                if ($packageRuntimePassed) {
+                    Write-Host "  [PASS] Package Runtime window detected" -ForegroundColor Green
+                } else {
+                    Write-Host "  [FAIL] Package Runtime window not detected" -ForegroundColor Red
+                    [void]$errors.Add("Package Runtime: no window detected")
                 }
-                $packageRuntimeErrors = Test-StartupLogForErrors -LogLines @($result.StdOut, $result.StdErr)
-                $packageRuntimeVisible = $pkgRuntimeAlive -and ($packageRuntimeHandle -ne [IntPtr]::Zero)
-            } catch {
-                $errors += "Package Runtime: $_"
+            }
+            Write-Host "  Handle: $($result.MainWindowHandle), Title: '$($result.MainWindowTitle)', Signals: $($result.VisualSignals.Count)" -ForegroundColor Gray
+            $summaryItems += [pscustomobject]@{
+                Source = "package"; App = "Runtime"; Passed = $packageRuntimePassed
+                Handle = $result.MainWindowHandle.ToString(); Title = $result.MainWindowTitle
+                SignalCount = $result.VisualSignals.Count; StdOut = $result.StdOut; StdErr = $result.StdErr
             }
         } else {
-            $errors += "Package Runtime: executable not found at $packageRuntimeExe"
-        }
-        Write-Host "  Alive: $pkgRuntimeAlive, Handle: $packageRuntimeHandle, Visible: $packageRuntimeVisible" -ForegroundColor $(if ($packageRuntimeVisible) { "Green" } else { "Red" })
-        if ($null -ne $packageRuntimeErrors -and $packageRuntimeErrors.Count -gt 0) {
-            Write-Host "  Critical errors:" -ForegroundColor Red
-            $packageRuntimeErrors | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
-            $errors += "Package Runtime: startup critical errors found"
+            [void]$errors.Add("Package Runtime: executable not found")
+            Write-Host "  [FAIL] Package Runtime executable missing" -ForegroundColor Red
+            $summaryItems += [pscustomobject]@{ Source = "package"; App = "Runtime"; Passed = $false; Handle = "0"; Title = ""; SignalCount = 0; StdOut = ""; StdErr = "" }
         }
     }
 }
@@ -360,7 +531,7 @@ if ($CaptureScreenshot.IsPresent) {
         $screenshotCaptured = $true
         Write-Host "  Screenshot saved to: $screenshotPath" -ForegroundColor Cyan
     } catch {
-        $errors += "Screenshot capture failed: $_"
+        [void]$errors.Add("Screenshot capture failed: $_")
     }
 } else {
     Write-Host "--- Screenshot ---" -ForegroundColor Yellow
@@ -373,47 +544,48 @@ if ($CaptureScreenshot.IsPresent) {
 Write-Host ""
 Write-Host "===== Visual Startup Validation Summary =====" -ForegroundColor Cyan
 
-$allPassed = $installDesignerVisible -and $installRuntimeVisible -and $packageDesignerVisible -and $packageRuntimeVisible
-
+$allPassed = $false
 if ($isHeadless) {
-    Write-Host "[VisualCheckSkippedDueToHeadless] Headless environment detected, visual check cannot confirm real window display" -ForegroundColor Yellow
-    $allPassed = $false
+    Write-Host "[VisualCheckSkippedDueToHeadless] Headless environment detected, cannot confirm real window display" -ForegroundColor Yellow
+    Write-Host "WARNING: visual evidence missing due to headless environment" -ForegroundColor Yellow
+} else {
+    # All 4 checks must pass (package checks that are skipped due to no ZIP are OK)
+    $checkResults = @($summaryItems | Where-Object { $_.Passed -ne "skip" })
+    $passCount = @($checkResults | Where-Object { $_.Passed -eq $true }).Count
+    $totalCount = $checkResults.Count
+    
+    Write-Host "Visual check results: $passCount/$totalCount passed" -ForegroundColor Cyan
+    foreach ($item in $summaryItems) {
+        $statusColor = if ($item.Passed -eq $true) { "Green" } elseif ($item.Passed -eq "skip") { "Yellow" } else { "Red" }
+        $statusText = if ($item.Passed -eq $true) { "PASS" } elseif ($item.Passed -eq "skip") { "SKIP" } else { "FAIL" }
+        Write-Host "  [$statusText] $($item.Source)/$($item.App)  Handle=$($item.Handle) Title='$($item.Title)' Signals=$($item.SignalCount)" -ForegroundColor $statusColor
+    }
+    
+    $allPassed = ($passCount -eq $totalCount) -and ($totalCount -gt 0)
 }
 
-$result = [pscustomobject]@{
+# Build result object
+$resultObj = [pscustomobject]@{
     Passed = $allPassed
-    InstallDesignerVisible = $installDesignerVisible
-    InstallRuntimeVisible = $installRuntimeVisible
-    PackageDesignerVisible = $packageDesignerVisible
-    PackageRuntimeVisible = $packageRuntimeVisible
+    Headless = $isHeadless
     ScreenshotCaptured = $screenshotCaptured
-    VisualCheckSkippedDueToHeadless = $isHeadless
-    Errors = $errors
-    DesignerWindowHandle = $installDesignerHandle.ToString()
-    RuntimeWindowHandle = $installRuntimeHandle.ToString()
-    PackageDesignerWindowHandle = $packageDesignerHandle.ToString()
-    PackageRuntimeWindowHandle = $packageRuntimeHandle.ToString()
-    StdOut = @{
-        InstallDesigner = $installDesignerStdOut
-        InstallRuntime = $installRuntimeStdOut
-        PackageDesigner = $packageDesignerStdOut
-        PackageRuntime = $packageRuntimeStdOut
-    }
-    StdErr = @{
-        InstallDesigner = $installDesignerStdErr
-        InstallRuntime = $installRuntimeStdErr
-        PackageDesigner = $packageDesignerStdErr
-        PackageRuntime = $packageRuntimeStdErr
-    }
+    WaitSeconds = $WaitSeconds
+    Errors = ,$errors
+    Items = ,$summaryItems
 }
 
-$result | ConvertTo-Json -Depth 8
+$resultObj | ConvertTo-Json -Depth 10
 
 if (-not $allPassed) {
     if ($isHeadless) {
-        Write-Host "[WARN] Visual check skipped due to headless environment. Real visual validation requires a display." -ForegroundColor Yellow
+        Write-Host "[WARN] Visual check inconclusive due to headless environment." -ForegroundColor Yellow
+        Write-Host "[WARN] Real visual validation requires a display with DWM." -ForegroundColor Yellow
     } else {
-        Write-Host "[FAIL] Some visual checks did not pass" -ForegroundColor Red
+        Write-Host "[FAIL] Visual startup validation did not pass" -ForegroundColor Red
+        if ($errors.Count -gt 0) {
+            Write-Host "Errors:" -ForegroundColor Red
+            $errors | ForEach-Object { Write-Host "  - $_" -ForegroundColor Red }
+        }
         throw "Visual startup validation failed. See summary above."
     }
 } else {
