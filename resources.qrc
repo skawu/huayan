@@ -19,6 +19,7 @@
         <file>designer/qml/components/DesignerStyledComponents.qml</file>
         <file>designer/qml/components/DesignerTemplateEntryPanel.qml</file>
         <file>designer/qml/components/DesignerWorkspacePane.qml</file>
+        <file>runtime/qml/app/HyErrorPage.qml</file>
         <file>runtime/qml/app/HyRuntimeApp.qml</file>
         <file>runtime/qml/app/RuntimeTemplateResolver.js</file>
         <file>runtime/qml/app/HyRuntimeWindow.qml</file>
@@ -120,5 +121,28 @@
         <file>runtime/templates/IndustrialVideoP0Template.qml</file>
         <file>docs/design/industrial-asset-guidelines.md</file>
         <file>shared/qml/theme/HySharedDesignTokens.qml</file>
+        <!-- shared/qml/components/ - 修复包装器导入路径 -->
+        <file>shared/qml/components/alarm/HyAlarmTable.qml</file>
+        <file>shared/qml/components/alarm/qmldir</file>
+        <file>shared/qml/components/base/HyPanelSurface.qml</file>
+        <file>shared/qml/components/base/qmldir</file>
+        <file>shared/qml/components/display/HyLabeledValue.qml</file>
+        <file>shared/qml/components/display/HyMetricCard.qml</file>
+        <file>shared/qml/components/display/HyPageHeader.qml</file>
+        <file>shared/qml/components/display/HySummaryStrip.qml</file>
+        <file>shared/qml/components/display/qmldir</file>
+        <file>shared/qml/components/equipment/IndustrialEquipmentBlock.qml</file>
+        <file>shared/qml/components/equipment/IndustrialSiloUnit.qml</file>
+        <file>shared/qml/components/equipment/qmldir</file>
+        <file>shared/qml/components/input/HyActionEntry.qml</file>
+        <file>shared/qml/components/input/qmldir</file>
+        <file>shared/qml/components/process/IndustrialConveyorSegment.qml</file>
+        <file>shared/qml/components/process/IndustrialFlowConnector.qml</file>
+        <file>shared/qml/components/process/qmldir</file>
+        <file>shared/qml/components/status/HyStatusCard.qml</file>
+        <file>shared/qml/components/status/HyStatusLight.qml</file>
+        <file>shared/qml/components/status/qmldir</file>
+        <file>shared/qml/components/video/IndustrialVideoTile.qml</file>
+        <file>shared/qml/components/video/qmldir</file>
     </qresource>
 </RCC>

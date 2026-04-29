@@ -13,6 +13,7 @@ Item {
     property color panelColor: "#112437"
     property color lineColor: "#214767"
     property color textColor: "#dbe8f2"
+    property color mutedTextColor: "#7e97ac"
 
     width: 220
     height: 70

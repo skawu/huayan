@@ -28,6 +28,11 @@
  * 
  * 实现了SCADA运行时的应用程序入口点，初始化监控环境
  * 注册监控相关类型，设置数据绑定，启动运行时应用
+ * 
+ * 启动状态机（由 HyRuntimeApp.qml 管理）：
+ *   welcome  →  loading  →  running
+ *                              ↓
+ *                           error
  */
 
 int main(int argc, char *argv[])
@@ -81,22 +86,22 @@ int main(int argc, char *argv[])
     ProjectDocument document;
     ProjectModel project;
     bool projectLoaded = false;
+    QString projectErrorMessage;
     if (parser.isSet(QStringLiteral("project"))) {
-        QString errorMessage;
         const QString projectPath = parser.value(QStringLiteral("project"));
-        if (ProjectFileReader::readProjectDocument(projectPath, &document, &errorMessage)) {
+        if (ProjectFileReader::readProjectDocument(projectPath, &document, &projectErrorMessage)) {
             projectLoaded = true;
             project = document.project;
             projectDocument = document.toVariantMap();
             qInfo() << "Loaded runtime project document from" << projectPath
                     << "with" << project.pages.size() << "page(s)";
-        } else if (ProjectFileReader::readProject(projectPath, &project, &errorMessage)) {
+        } else if (ProjectFileReader::readProject(projectPath, &project, &projectErrorMessage)) {
             projectLoaded = true;
             projectDocument = project.toVariantMap();
             qInfo() << "Loaded runtime project legacy format from" << projectPath
                     << "with" << project.pages.size() << "page(s)";
         } else {
-            qWarning() << "Failed to load runtime project from" << projectPath << ":" << errorMessage;
+            qWarning() << "Failed to load runtime project from" << projectPath << ":" << projectErrorMessage;
         }
     }
 
@@ -159,20 +164,32 @@ int main(int argc, char *argv[])
         }
     });
 
-    // 加载主QML文件
+    // 加载主QML文件（HyRuntimeApp.qml 内部管理 welcome/loading/running/error 状态机）
+    // 注意：不使用 objectCreated 信号连接 exit(-1)，因为 rootObjects().isEmpty()
+    // 已同步处理加载失败。若主页面加载失败，加载 ErrorPage 保持显示；
+    // 仅当 ErrorPage 也失败时才 return -1 退出。
     const QUrl url(QStringLiteral("qrc:/runtime/qml/app/HyRuntimeApp.qml"));
-    QObject::connect(&engine, &QQmlApplicationEngine::objectCreated,
-                     &app, [url](QObject *obj, const QUrl &objUrl) {
-        if (!obj && url == objUrl)
-            QCoreApplication::exit(-1);
-    }, Qt::QueuedConnection);
-    
     engine.load(url);
 
     if (engine.rootObjects().isEmpty()) {
         appendStartupLog(QStringLiteral("engine root object empty"));
         qWarning() << "Failed to load QML file:" << url.toString();
-        return -1;
+        // 尝试加载独立错误页作为最后兜底
+        const QUrl errorUrl(QStringLiteral("qrc:/runtime/qml/app/HyErrorPage.qml"));
+        engine.load(errorUrl);
+        if (engine.rootObjects().isEmpty()) {
+            appendStartupLog(QStringLiteral("error page also failed to load"));
+            qWarning() << "Failed to load error page QML:" << errorUrl.toString();
+            return -1;
+        }
+        QObject *errorRoot = engine.rootObjects().constFirst();
+        QWindow *errorWindow = qobject_cast<QWindow*>(errorRoot);
+        if (errorWindow) {
+            errorWindow->show();
+            appendStartupLog(QStringLiteral("error page window shown"));
+        }
+        // ErrorPage 显示成功，进入事件循环保持窗口可见
+        qInfo() << "Error page displayed, entering event loop";
     }
 
     // Ensure the window is visible

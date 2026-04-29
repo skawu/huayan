@@ -63,6 +63,15 @@
 - `docs/developer/model-execution-rules.md` - 模型执行规则
 - `docs/developer/branch-and-pr-workflow.md` - 分支与 PR 工作流
 
+## 验证脚本
+- `tools/validation/smoke/Invoke-DesignerSmoke.ps1` - Designer smoke 测试
+- `tools/validation/smoke/Invoke-RuntimeSmoke.ps1` - Runtime smoke 测试
+- `tools/validation/regression/Invoke-MvpRegression.ps1` - MVP 回归验证
+- `tools/validation/regression/Invoke-V1SampleProjects.ps1` - V1 样例工程批量验证
+- `tools/validation/regression/Invoke-WindowsDeployLayoutCheck.ps1` - Windows 部署布局检查
+- `tools/validation/visual/Invoke-VisualStartupCheck.ps1` - 可视化启动验收
+- `tools/validation/Invoke-EncodingCheck.ps1` - 编码检查
+
 ## 发布与版本
 - `docs/release/release-gates-v1.md` - V1 发布门禁
 - `docs/release/release-assets-v1.md` - 发布产物说明
@@ -77,4 +86,5 @@
 
 ## 归档与事故记录
 - `docs/archive/process/pr-cj-validation-report.md` - PR-CJ 验证报告
+- `docs/archive/process/pr-cl-validation-report.md` - PR-CL 验证报告
 - `docs/archive/process/release-screenshot-asset-incident-pr-bz.md` - 发布截图资产事故记录

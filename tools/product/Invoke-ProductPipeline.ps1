@@ -58,6 +58,45 @@ try {
         }
         cmake --install $resolvedBuildDir
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+        # Deploy Qt dependencies using windeployqt
+        $windeployqtPath = Join-Path $QtPrefixPath "bin/windeployqt.exe"
+        if (Test-Path $windeployqtPath) {
+            # Determine QML source directories for dependency scanning
+            $designerQmlDir = Join-Path $repoRoot "designer\qml"
+            $sharedQmlDir = Join-Path $repoRoot "shared\qml"
+            $runtimeQmlDir = Join-Path $repoRoot "runtime\qml"
+            $resolvedDesignerQml = Resolve-Path $designerQmlDir -ErrorAction SilentlyContinue
+            $resolvedSharedQml = Resolve-Path $sharedQmlDir -ErrorAction SilentlyContinue
+            $resolvedRuntimeQml = Resolve-Path $runtimeQmlDir -ErrorAction SilentlyContinue
+
+            $qmldirArgs = @()
+            if ($resolvedDesignerQml) {
+                $qmldirArgs += "--qmldir"
+                $qmldirArgs += $resolvedDesignerQml.Path
+            }
+            if ($resolvedSharedQml) {
+                $qmldirArgs += "--qmldir"
+                $qmldirArgs += $resolvedSharedQml.Path
+            }
+            if ($resolvedRuntimeQml) {
+                $qmldirArgs += "--qmldir"
+                $qmldirArgs += $resolvedRuntimeQml.Path
+            }
+
+            $commonArgs = @("--release", "--no-translations", "--no-system-d3d-compiler") + $qmldirArgs
+
+            # Deploy for Designer
+            & $windeployqtPath $commonArgs (Join-Path $resolvedInstallDir "bin/SCADADesigner.exe")
+
+            # Deploy for Runtime
+            & $windeployqtPath $commonArgs (Join-Path $resolvedInstallDir "bin/SCADARuntime.exe")
+        }
+
+        # Create qt.conf
+        $qtConfPath = Join-Path $resolvedInstallDir "bin/qt.conf"
+        $qtConfContent = "[Paths]`nPrefix = ..`nPlugins = bin`n"
+        New-Item -ItemType File -Path $qtConfPath -Value $qtConfContent -Force | Out-Null
     } | Out-Null
 
     $deployCheck = [pscustomobject]@{
@@ -67,8 +106,6 @@ try {
         HasQtConf = (Test-Path (Join-Path $resolvedInstallDir "bin/qt.conf"))
         HasQmlRoot = (Test-Path (Join-Path $resolvedInstallDir "bin/qml"))
         HasPlatformPlugin = (Test-Path (Join-Path $resolvedInstallDir "bin/platforms/qwindows.dll"))
-        HasDxCompiler = (Test-Path (Join-Path $resolvedInstallDir "bin/dxcompiler.dll"))
-        HasDxil = (Test-Path (Join-Path $resolvedInstallDir "bin/dxil.dll"))
     }
 
     $designerResult = & (Join-Path $repoRoot "tools/validation/smoke/Invoke-DesignerSmoke.ps1") -InstallRoot $installArgument | ConvertFrom-Json
@@ -78,8 +115,35 @@ try {
     $encodingCheckResult = & (Join-Path $repoRoot "tools/validation/Invoke-EncodingCheck.ps1") | ConvertFrom-Json
 
     Invoke-Step -Name "package" -ScriptBlock {
-        cpack --config (Join-Path $resolvedBuildDir "CPackConfig.cmake") -G ZIP -B $resolvedBuildDir
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        # Use Compress-Archive from install directory (includes windeployqt deployed Qt DLLs)
+        $packageDir = Join-Path $resolvedBuildDir "package"
+        if (Test-Path $packageDir) {
+            Remove-Item $packageDir -Recurse -Force
+        }
+        New-Item -ItemType Directory -Path $packageDir -Force | Out-Null
+
+        # Copy install contents to package directory
+        Copy-Item -Path "$resolvedInstallDir\*" -Destination $packageDir -Recurse -Force
+
+        # Copy docs and examples
+        $packageDocsDir = Join-Path $packageDir "docs"
+        if (-not (Test-Path $packageDocsDir)) {
+            New-Item -ItemType Directory -Path $packageDocsDir -Force | Out-Null
+        }
+        Copy-Item -Path (Join-Path $repoRoot "README_CN.md") -Destination $packageDir -Force -ErrorAction SilentlyContinue
+        Copy-Item -Path (Join-Path $repoRoot "README.md") -Destination $packageDir -Force -ErrorAction SilentlyContinue
+        Copy-Item -Path (Join-Path $repoRoot "docs/user") -Destination $packageDocsDir -Recurse -Force -ErrorAction SilentlyContinue
+        Copy-Item -Path (Join-Path $repoRoot "examples") -Destination $packageDir -Recurse -Force -ErrorAction SilentlyContinue
+
+        # Create ZIP
+        $zipName = "HuayanSCADA-1.0.0.0-win64.zip"
+        $zipPath = Join-Path $resolvedBuildDir $zipName
+        Compress-Archive -Path "$packageDir\*" -DestinationPath $zipPath -Force
+
+        # Cleanup temporary package directory
+        if (Test-Path $packageDir) {
+            Remove-Item $packageDir -Recurse -Force
+        }
     } | Out-Null
 
     $packageFile = Get-ChildItem -Path $resolvedBuildDir -Filter "*.zip" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
@@ -152,7 +216,6 @@ try {
     }
 
     # 检查 git 状态
-    $gitStatus = @(git status --short --branch)
     $gitStatus = @(git status --short --branch)
     $gitStatusOutput = $gitStatus -join "`n"
     $isGitClean = @($gitStatus | Where-Object { $_ -match '^\?\?' -or $_ -match '^[MADRCU]' }).Count -eq 0

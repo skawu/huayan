@@ -18,7 +18,15 @@
    - 1 条动作
 3. `tools/validation/regression/Invoke-V1SampleProjects.ps1` 批量验证通过。
 
-## 4. 交付准入
+## 4. 可视化启动准入
+1. `tools/validation/visual/Invoke-VisualStartupCheck.ps1` 通过（MainWindowHandle 非 0，无启动关键错误）。
+2. install 目录下的 Designer 启动后可见窗口（MainWindowHandle 非 0）。
+3. install 目录下的 Runtime 启动后可见窗口（MainWindowHandle 非 0）。
+4. ZIP 解压目录下的 Designer 启动后可见窗口（MainWindowHandle 非 0）。
+5. ZIP 解压目录下的 Runtime 启动后可见窗口（MainWindowHandle 非 0）。
+6. 可视化启动验收默认不截图，截图仅通过 `-CaptureScreenshot` 参数启用。
+
+## 5. 交付准入
 1. Product pipeline 通过。
 2. ZIP package 生成成功。
 3. ZIP 内必须包含：
@@ -30,12 +38,12 @@
 4. 编码检查通过（UTF-8 无 BOM）。
 5. 最终提交已 push，且 `git status --short --branch` 干净。
 
-## 5. 安装器判定（V1.0.0.0）
+## 6. 安装器判定（V1.0.0.0）
 1. ZIP package 为必需发布形态。
 2. NSIS installer 在当前版本不是阻断项。
-3. 如果构建环境缺少 `makensis`，必须在发布说明中明确“已提供 ZIP，NSIS 后续补齐”。
+3. 如果构建环境缺少 `makensis`，必须在发布说明中明确"已提供 ZIP，NSIS 后续补齐"。
 
-## 6. 截图资产准入规则
+## 7. 截图资产准入规则
 
 1. 所有入库截图必须符合 `docs/release/screenshot-and-visual-evidence-policy.md` 规范。
 2. 自动化 smoke / regression 测试默认不生成截图。
@@ -45,9 +53,15 @@
 6. 截图入库前必须经过人工审核。
 7. 临时调试截图必须放在 `build/` 或临时目录，不得提交。
 
-## 7. 阻断项
+## 8. Qt 核心 DLL 部署完整性
+1. `tools/validation/regression/Invoke-WindowsDeployLayoutCheck.ps1` 通过（检查 Qt6Core.dll、Qt6Gui.dll、Qt6Qml.dll、Qt6Quick.dll、Qt6Network.dll、platforms/qwindows.dll、qml/QtQuick/*）。
+2. install 目录和 ZIP 解压目录均通过检查。
+
+## 9. 阻断项
 1. 样例数量不足或样例加载失败。
 2. ZIP 缺少 quick start / 主样例 / 场景样例 / 样例说明任一项。
 3. build/install/pipeline/package 任一失败。
 4. 文档或样例出现乱码、JSON 非法。
 5. 最终未 push 或仓库不干净。
+6. Qt6Qml.dll 缺失，导致 Designer/Runtime 启动失败。
+7. 可视化启动验收未通过。
