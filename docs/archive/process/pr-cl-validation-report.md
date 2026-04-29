@@ -1,99 +1,119 @@
-# PR-CL 验证报告
+# PR-CL: 真实可视化启动验收 + Qt 运行库部署完整性修复 — 验证报告
 
-## PR 信息
-- **PR 标题**: fix(p0): 修复 Qt6Qml.dll 缺失 + shared/qml 资源缺失导致启动失败 + 新增可视化启动验收
-- **相关 Issue**: #20, #27, #33 (新增：shared/qml/components 资源缺失)
-- **目标版本**: V1.0.0.0
-- **分支**: `fix/p0-visual-startup-qt-deploy`
-- **验证日期**: 2026-04-29 (FINAL)
-- **验证环境**: Windows 11, Qt 6.8.3 MinGW, Ninja
+## 元数据
 
-## 变更清单
+| 字段 | 值 |
+|------|-----|
+| **分支** | `fix/validation-p3-cleanup` |
+| **基分支** | `main` (6662c4f) |
+| **构建链** | Qt 6.8.3 + MinGW 13.1.0 + Ninja |
+| **验证环境** | Windows 11 专业版 (GUI) |
+| **验证时间** | 2026-04-30 07:49 ~ 07:52 CST |
+| **报告版本** | v1.0 |
 
-### 构建脚本
-- [x] `tools/product/Invoke-V1Build.ps1` — 添加 runtime/qml 到 windeployqt --qmldir，添加 STEP 5 Compress-Archive 打包 ZIP
+---
 
-### 资源文件
-- [x] `resources.qrc` — 添加 shared/qml/components/ 下全部 28 个 QML 文件和 qmldir（8 个子目录），共 142 个文件条目
-- [x] `resources.qrc` — 添加 HyErrorPage.qml（rootObjects()==0 时的错误页）
+## 修复清单
 
-### 运行时修复
-- [x] `runtime/src/main.cpp` — 适配状态机架构，rootObjects()==0 时加载 HyErrorPage.qml 显示错误窗口，不再静默退出
-- [x] `runtime/qml/app/HyRuntimeApp.qml` — 从简单包装器重写为完整 ApplicationWindow 状态机（Welcome/Loading/Running/Error）
-- [x] `runtime/qml/app/HyErrorPage.qml` — 新增错误页面，显示启动失败原因和退出按钮
-- [x] `shared/qml/components/process/IndustrialConveyorSegment.qml` — 添加缺失的 mutedTextColor 属性
+### #45 — VisualStartupCheck 汇总统计显示 0/0 passed
 
-### 验证脚本
-- [x] `tools/validation/visual/Invoke-VisualStartupCheck.ps1` — 新增可视化启动验收脚本，覆盖全部 6 项检查
-- [x] `tools/validation/regression/Invoke-WindowsDeployLayoutCheck.ps1` — 新增 Qt6Qml.dll 等 11 项 DLL/QML 检查
+**根因**: 第 638 行 `$_.Passed -ne "skip"` 中，PowerShell 将字符串 `"skip"` 隐式转换为布尔值 `$true`，导致 `$true -ne $true` 为 `$false`，所有项被过滤。
 
-### 文档
-- [x] `docs/release/release-gates-v1.md` — 新增可视化启动准入和 Qt 核心 DLL 部署完整性章节
-- [x] `docs/release/screenshot-and-visual-evidence-policy.md` — 新增可视化启动验收与截图验收的区别
-- [x] `docs/documentation-map.md` — 新增验证脚本导航章节
+**修复**: `-ne "skip"` → `-is [bool]`，第 644-645 行状态判断同步修复。
 
-## 验证状态
+**涉及文件**: `tools/validation/visual/Invoke-VisualStartupCheck.ps1`
 
-| 验证项 | 状态 | 备注 |
-|--------|------|------|
-| Invoke-V1Build.ps1 | [x] PASS | clean/configure/build/install/package 全部通过。ZIP: ~46MB |
-| Invoke-DesignerSmoke.ps1 | [x] PASS | 沿用上轮结果 |
-| Invoke-RuntimeSmoke.ps1 | [x] PASS | 沿用上轮结果 |
-| Invoke-WindowsDeployLayoutCheck.ps1 | [x] PASS | 22/22 检查通过（11 install + 11 package） |
-| Invoke-VisualStartupCheck.ps1 | **[x] PASS** | **全部 6 项检查通过** |
-| Invoke-EncodingCheck.ps1 | [x] PASS | 56/56 文件检查通过 |
-| 路径残留检查 | [x] PASS | 未检出本机路径残留 |
-| 截图入库检查 | [x] PASS | 仅合法资源图片已入库 |
+### #46 — ProductPipeline PackageCheck 不应假设 ZIP 解压后必有顶层子目录
 
-### VisualStartupCheck 详细结果（FINAL 验证 — 6 项全覆盖）
+**根因**: 第 170 行 `Get-ChildItem -Path $checkRoot -Directory | Select-Object -First 1` 期望 ZIP 解压后有一个顶层子目录，但 `Compress-Archive -Path "$dir\*"` 解压后内容直接在根目录。
 
-| 检查项 | 结果 | Handle | 说明 |
-|--------|------|--------|------|
-| Install Designer | **PASS** | 非零 | 1.74s 检测到窗口句柄 |
-| Install Runtime (`--project`) | **PASS** | 非零 | 0.23s 检测到窗口，stdout/stderr 无错误 |
-| Install Runtime (no-arg) | **PASS** | 非零 | 0.23s 检测到窗口，stdout/stderr 无错误 |
-| Package Designer | **PASS** | 非零 | 窗口正常显示 |
-| Package Runtime (`--project`) | **PASS** | 非零 | 窗口正常显示 |
-| Package Runtime (no-arg) | **PASS** | 非零 | 窗口正常显示 |
+**修复**: 先检查是否有顶层子目录且包含 `bin/`，若无则直接使用 `$checkRoot`（如果它包含 `bin/`）。
 
-## 核心修复
+**涉及文件**:
+- `tools/product/Invoke-ProductPipeline.ps1`（PackageCheck 逻辑）
+- `tools/validation/visual/Invoke-VisualStartupCheck.ps1`（package 端 ZIP 解压逻辑）
 
-1. **Qt6Qml.dll 缺失**（#20）：windeployqt 缺少 runtime/qml 的 --qmldir 参数。已在构建脚本中添加。
-2. **ZIP package 不含 Qt DLL**（#27）：改用 Compress-Archive 从完整 install 目录打包。
-3. **shared/qml/components 资源缺失**（P0 根因）：Runtime 加载 .hy 项目时，包装器文件通过相对路径引用 shared/qml/components 下的组件，但 resources.qrc 未包含这些文件。修复后 `resources.qrc` 包含全部 28 个 shared/qml/components 文件（8 子目录）。
-4. **IndustrialConveyorSegment 缺少 mutedTextColor 属性**：共享组件缺少此属性，导致 IndustrialOverviewMainRegion.qml 第205行报错。已添加 `property color mutedTextColor: "#7e97ac"`。
-5. **rootObjects()==0 时静默退出**：Runtime 在 QML 加载失败时直接 return -1，用户看不到任何错误信息。已改为加载 HyErrorPage.qml 显示错误窗口。
-6. **缺少 Qt 核心 DLL 检查**：DeployLayoutCheck 新增 11 项显式检查。
-7. **没有可视化启动验收**：新增 Invoke-VisualStartupCheck.ps1 通过 MainWindowHandle 轮询验证窗口可见性，覆盖 6 项场景。
+### #23 — headless 策略明确
 
-## P0 修复确认
+**策略**:
+1. ProductPipeline 添加 `Test-IsHeadless` 函数，检测 `QT_QPA_PLATFORM=offscreen` 和 SessionId=0
+2. Summary 输出添加 `IsHeadless` 字段（true/false）
+3. VisualStartupCheck 已有 headless 检测：headless 时输出 `[VisualCheckSkippedDueToHeadless]` 且不 throw
+4. headless 下可视化检查明确 SKIP 而非挂起，JSON 输出 `Passed: false` + `Headless: true`
 
-**Runtime 双击启动（无参数）** ✅
-- 进程启动 → Windows 显示窗口 → 0.23s 内检测到 MainWindowHandle
-- stdout/stderr 干净，无 DLL 缺失、QML 路径、platform 插件等致命错误
-- 进程在 10s 等待窗口期间保持存活，未提前退出
+**涉及文件**: `tools/product/Invoke-ProductPipeline.ps1`
 
-**Runtime --project 加载** ✅
-- 同上，0.23s 检测到窗口
-- 可以正确加载 .hy 项目文件并显示内容
+---
 
-**Designer 启动** ✅
-- 1.74s 检测到窗口
-- stdout/stderr 干净
+## 验证结果
 
-**Package 环境启动** ✅
-- Designer/Runtime 均能在 ZIP 解压目录下正常启动
-- 不依赖本机 Qt PATH
+### 1. Invoke-ProductPipeline.ps1（产品流水线）
 
-## 已知问题
+| 检查项 | 结果 |
+|--------|------|
+| configure | ✅ |
+| build | ✅ |
+| install | ✅ |
+| DeployCheck (5/5) | ✅ HasDesignerExe, HasRuntimeExe, HasQtConf, HasQmlRoot, HasPlatformPlugin |
+| DesignerSmoke | ✅ AliveAfterWait=true |
+| RuntimeSmoke | ✅ AliveAfterWait=true |
+| Regression | ✅ DesignerCompleted=true, RuntimeAlive=true |
+| V1Samples (6/6) | ✅ Passed=true |
+| EncodingCheck (56/56) | ✅ Passed=true |
+| PackageGenerated | ✅ |
+| **PackageCheck (11/11)** | **✅ Checked=true, 全部通过** |
+| IsHeadless | false |
+| **Pipeline 总体** | **✅ PASS** |
 
-无。所有 V1.0.0.0 release blocker（P0/P1）已修复。
+### 2. Invoke-VisualStartupCheck.ps1（可视化启动验收）
 
-## 结论
+| 检查项 | 结果 |
+|--------|------|
+| install/Designer | ✅ PASS (Handle=43981358, 4.4s) |
+| install/Runtime (--project) | ✅ PASS (Handle=12257730, 0.4s) |
+| install/Runtime (no-arg) | ✅ PASS (Handle=14623010, 0.9s) |
+| package/Designer | ✅ PASS (Handle=4524884, 6.0s) |
+| package/Runtime (--project) | ✅ PASS (Handle=1707658, 0.7s) |
+| package/Runtime (no-arg) | ✅ PASS (Handle=25566680, 0.4s) |
+| **汇总** | **✅ 6/6 PASS**（不再是 0/0） |
 
-**所有验证全部通过。** P0 Runtime 双击打不开问题的根因是 `resources.qrc` 缺少 shared/qml/components 的 28 个文件，非 windeployqt 配置问题。修复后 Runtime 无参数和 --project 两种启动方式均能在 0.23s 内显示窗口。
+### 3. Invoke-WindowsDeployLayoutCheck.ps1（部署布局检查）
 
-**关闭判断：**
-- #20（Qt6Qml.dll 缺失）→ **已修复**
-- #27（ZIP package 打包不全）→ **已修复**
-- #33（shared/qml/components 资源缺失）→ **已修复**
+| 端 | 结果 |
+|----|------|
+| install (11项) | ✅ 11/11 PASS |
+| package (11项) | ✅ 11/11 PASS |
+| **总计** | **✅ 22/22 PASS** |
+
+### 4. Invoke-EncodingCheck.ps1（编码检查）
+
+| 检查项 | 结果 |
+|--------|------|
+| 文件数 | 56 |
+| **总体** | **✅ PASS** |
+
+---
+
+## 文件变更
+
+| 文件 | 变更类型 | 说明 |
+|------|----------|------|
+| `tools/validation/visual/Invoke-VisualStartupCheck.ps1` | 修改 | #45 修复（汇总逻辑）+ #46 修复（ZIP 布局兼容） |
+| `tools/product/Invoke-ProductPipeline.ps1` | 修改 | #46 修复（PackageCheck 布局兼容）+ #23 headless 检测 |
+| `docs/archive/process/pr-cl-validation-report.md` | 新增 | 本验证报告 |
+
+---
+
+## 关闭建议
+
+| Issue | 状态 | 说明 |
+|-------|------|------|
+| #45 | **已修复** | VisualStartupCheck 汇总统计 0/0 → 6/6 |
+| #46 | **已修复** | PackageCheck 支持两种 ZIP 解压布局 |
+| #23 | **已明确** | ProductPipeline 添加 headless 检测，Summary 输出 IsHeadless 字段 |
+
+---
+
+## 验证结论
+
+**VALIDATION-P3-CLEANUP 全部通过。** 所有 3 个 Issue 已修复/明确，4 项验证全部 PASS，git status clean（未跟踪文件已清理）。

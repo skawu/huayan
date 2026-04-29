@@ -24,6 +24,21 @@ $originalCMakePrefixPath = $env:CMAKE_PREFIX_PATH
 $env:PATH = "C:\Qt\Tools\mingw1310_64\bin;C:\Qt\Tools\Ninja;$originalPath"
 $env:CMAKE_PREFIX_PATH = $QtPrefixPath
 
+# Detect headless/offscreen environment (no GUI display)
+function Test-IsHeadless {
+    $envVal = [Environment]::GetEnvironmentVariable("QT_QPA_PLATFORM", "Process")
+    if ($envVal -and $envVal -eq "offscreen") {
+        return $true
+    }
+    $sessionId = (Get-Process -Id $pid).SessionId
+    if ($sessionId -eq 0) {
+        return $true
+    }
+    return $false
+}
+
+$isHeadless = Test-IsHeadless
+
 function Invoke-Step {
     param(
         [Parameter(Mandatory = $true)][string]$Name,
@@ -167,7 +182,20 @@ try {
             Remove-Item $checkRoot -Recurse -Force
         }
         Expand-Archive -Path $packageFile.FullName -DestinationPath $checkRoot -Force
+
+        # Determine package root: support two ZIP layouts:
+        #   A) ZIP root contains a top-level product directory (e.g. HuayanSCADA-1.0.0.0/)
+        #   B) ZIP root directly contains bin/docs/examples (from Compress-Archive -Path "$dir\*")
         $packageRoot = Get-ChildItem -Path $checkRoot -Directory | Select-Object -First 1
+        if (-not $packageRoot -or -not (Test-Path (Join-Path $packageRoot.FullName "bin"))) {
+            # Layout B: no top-level subdirectory, or subdirectory doesn't have bin/
+            # Use checkRoot directly if it contains bin/
+            if (Test-Path (Join-Path $checkRoot "bin")) {
+                $packageRoot = Get-Item $checkRoot
+            } else {
+                $packageRoot = $null
+            }
+        }
         if ($packageRoot) {
             $designerPath = Join-Path $packageRoot.FullName "bin/SCADADesigner.exe"
             $runtimePath = Join-Path $packageRoot.FullName "bin/SCADARuntime.exe"
@@ -238,6 +266,7 @@ try {
             StatusOutput = $gitStatusOutput
         }
         Summary = [pscustomobject]@{
+            IsHeadless = $isHeadless
             DesignerAlive = [bool]$designerResult.AliveAfterWait
             RuntimeAlive = [bool]$runtimeResult.AliveAfterWait
             RegressionDesignerCompleted = [bool]$regressionResult.Summary.RegressionDesignerCompleted

@@ -469,9 +469,20 @@ if (-not $packageFile) {
         Remove-Item $checkRoot -Recurse -Force
     }
     Expand-Archive -Path $packageFile.FullName -DestinationPath $checkRoot -Force
-    $pkgRoot = $checkRoot
 
-    if (-not (Test-Path (Join-Path $pkgRoot "bin"))) {
+    # Determine package root: support two ZIP layouts:
+    #   A) ZIP root contains a top-level product directory (e.g. HuayanSCADA-1.0.0.0/)
+    #   B) ZIP root directly contains bin/docs/examples (from Compress-Archive -Path "$dir\*")
+    $pkgRoot = Get-ChildItem -Path $checkRoot -Directory | Select-Object -First 1
+    if (-not $pkgRoot -or -not (Test-Path (Join-Path $pkgRoot.FullName "bin"))) {
+        if (Test-Path (Join-Path $checkRoot "bin")) {
+            $pkgRoot = Get-Item $checkRoot
+        } else {
+            $pkgRoot = $null
+        }
+    }
+
+    if (-not $pkgRoot -or -not (Test-Path (Join-Path $pkgRoot.FullName "bin"))) {
         [void]$errors.Add("Package: Cannot find bin/ in extracted root")
         Write-Host "[FAIL] No bin/ directory found in ZIP extraction" -ForegroundColor Red
         $summaryItems += [pscustomobject]@{ Source = "package"; App = "Designer"; Passed = $false; Handle = "0"; Title = ""; SignalCount = 0; StdOut = ""; StdErr = "" }
@@ -634,15 +645,15 @@ if ($isHeadless) {
     Write-Host "[VisualCheckSkippedDueToHeadless] Headless environment detected, cannot confirm real window display" -ForegroundColor Yellow
     Write-Host "WARNING: visual evidence missing due to headless environment" -ForegroundColor Yellow
 } else {
-    # All 4 checks must pass (package checks that are skipped due to no ZIP are OK)
-    $checkResults = @($summaryItems | Where-Object { $_.Passed -ne "skip" })
+    # Filter out skipped items (Passed is string "skip") and count only boolean results
+    $checkResults = @($summaryItems | Where-Object { $_.Passed -is [bool] })
     $passCount = @($checkResults | Where-Object { $_.Passed -eq $true }).Count
     $totalCount = $checkResults.Count
     
     Write-Host "Visual check results: $passCount/$totalCount passed" -ForegroundColor Cyan
     foreach ($item in $summaryItems) {
-        $statusColor = if ($item.Passed -eq $true) { "Green" } elseif ($item.Passed -eq "skip") { "Yellow" } else { "Red" }
-        $statusText = if ($item.Passed -eq $true) { "PASS" } elseif ($item.Passed -eq "skip") { "SKIP" } else { "FAIL" }
+        $statusColor = if ($item.Passed -eq $true) { "Green" } elseif ($item.Passed -is [string]) { "Yellow" } else { "Red" }
+        $statusText = if ($item.Passed -eq $true) { "PASS" } elseif ($item.Passed -is [string]) { "SKIP" } else { "FAIL" }
         Write-Host "  [$statusText] $($item.Source)/$($item.App)  Handle=$($item.Handle) Title='$($item.Title)' Signals=$($item.SignalCount)" -ForegroundColor $statusColor
     }
     
