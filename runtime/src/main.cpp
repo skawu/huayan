@@ -165,16 +165,10 @@ int main(int argc, char *argv[])
     });
 
     // 加载主QML文件（HyRuntimeApp.qml 内部管理 welcome/loading/running/error 状态机）
+    // 注意：不使用 objectCreated 信号连接 exit(-1)，因为 rootObjects().isEmpty()
+    // 已同步处理加载失败。若主页面加载失败，加载 ErrorPage 保持显示；
+    // 仅当 ErrorPage 也失败时才 return -1 退出。
     const QUrl url(QStringLiteral("qrc:/runtime/qml/app/HyRuntimeApp.qml"));
-    QObject::connect(&engine, &QQmlApplicationEngine::objectCreated,
-                     &app, [url, &appendStartupLog, &projectErrorMessage](QObject *obj, const QUrl &objUrl) {
-        if (!obj && url == objUrl) {
-            appendStartupLog(QStringLiteral("runtime app qml failed to load"));
-            qWarning() << "Failed to load RuntimeApp QML:" << url.toString();
-            QCoreApplication::exit(-1);
-        }
-    }, Qt::QueuedConnection);
-    
     engine.load(url);
 
     if (engine.rootObjects().isEmpty()) {
@@ -194,6 +188,8 @@ int main(int argc, char *argv[])
             errorWindow->show();
             appendStartupLog(QStringLiteral("error page window shown"));
         }
+        // ErrorPage 显示成功，进入事件循环保持窗口可见
+        qInfo() << "Error page displayed, entering event loop";
     }
 
     // Ensure the window is visible

@@ -2,7 +2,7 @@
 
 ## PR 信息
 - **PR 标题**: fix(p0): 修复 Qt6Qml.dll 缺失 + shared/qml 资源缺失导致启动失败 + 新增可视化启动验收
-- **相关 Issue**: #20, #27, #28 (新增：shared/qml/components 资源缺失)
+- **相关 Issue**: #20, #27, #33 (新增：shared/qml/components 资源缺失)
 - **目标版本**: V1.0.0.0
 - **分支**: `fix/p0-visual-startup-qt-deploy`
 - **验证日期**: 2026-04-29 (FINAL)
@@ -96,4 +96,4 @@
 **关闭判断：**
 - #20（Qt6Qml.dll 缺失）→ **已修复**
 - #27（ZIP package 打包不全）→ **已修复**
-- #28（shared/qml/components 资源缺失）→ **已修复**
+- #33（shared/qml/components 资源缺失）→ **已修复**
