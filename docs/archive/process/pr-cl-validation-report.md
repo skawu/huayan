@@ -18,7 +18,8 @@
 - [x] `resources.qrc` — 添加 HyErrorPage.qml（rootObjects()==0 时的错误页）
 
 ### 运行时修复
-- [x] `runtime/src/main.cpp` — rootObjects()==0 时加载 HyErrorPage.qml 显示错误窗口，不再静默退出
+- [x] `runtime/src/main.cpp` — 适配状态机架构，rootObjects()==0 时加载 HyErrorPage.qml 显示错误窗口，不再静默退出
+- [x] `runtime/qml/app/HyRuntimeApp.qml` — 从简单包装器重写为完整 ApplicationWindow 状态机（Welcome/Loading/Running/Error）
 - [x] `runtime/qml/app/HyErrorPage.qml` — 新增错误页面，显示启动失败原因和退出按钮
 - [x] `shared/qml/components/process/IndustrialConveyorSegment.qml` — 添加缺失的 mutedTextColor 属性
 
