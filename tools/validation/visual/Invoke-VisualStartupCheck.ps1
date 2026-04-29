@@ -356,40 +356,40 @@ if (Test-Path $installDesignerExe) {
 }
 
 # ============================================================
-# 2. Install Runtime Visual Check
+# 2. Install Runtime Visual Check (--project)
 # ============================================================
-Write-Host "--- Install Runtime Visual Check ---" -ForegroundColor Yellow
+Write-Host "--- Install Runtime Visual Check (--project) ---" -ForegroundColor Yellow
 $installRuntimeExe = Join-Path $resolvedInstallRoot "bin\SCADARuntime.exe"
-$installRuntimePassed = $false
+$installRuntimeProjectPassed = $false
 
 if (Test-Path $installRuntimeExe) {
     $result = Start-AndWatchProcess -FilePath $installRuntimeExe -ArgumentList @("--project", $resolvedProjectPath) -WorkingDirectory (Join-Path $resolvedInstallRoot "bin") -DurationSeconds $WaitSeconds
     $installRuntimeErrors = Test-StartupLogForErrors -LogLines @($result.StdOut, $result.StdErr)
     
     if ($result.ExitedEarly) {
-        Write-Host "  [FAIL] Runtime exited early after startup" -ForegroundColor Red
-        [void]$errors.Add("Install Runtime: process exited early")
+        Write-Host "  [FAIL] Runtime (--project) exited early after startup" -ForegroundColor Red
+        [void]$errors.Add("Install Runtime (--project): process exited early")
     } elseif ($null -ne $installRuntimeErrors -and $installRuntimeErrors.Count -gt 0) {
-        Write-Host "  [FAIL] Runtime startup critical errors found" -ForegroundColor Red
+        Write-Host "  [FAIL] Runtime (--project) startup critical errors found" -ForegroundColor Red
         $installRuntimeErrors | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
-        [void]$errors.Add("Install Runtime: startup critical errors")
+        [void]$errors.Add("Install Runtime (--project): startup critical errors")
     } elseif ($result.ErrorFound) {
-        Write-Host "  [FAIL] Runtime early abort due to critical error" -ForegroundColor Red
-        [void]$errors.Add("Install Runtime: early abort from critical error")
+        Write-Host "  [FAIL] Runtime (--project) early abort due to critical error" -ForegroundColor Red
+        [void]$errors.Add("Install Runtime (--project): early abort from critical error")
     } else {
-        $installRuntimePassed = Test-VisualCheckPassed -WindowHandle $result.MainWindowHandle -WindowTitle $result.MainWindowTitle -VisualSignals $result.VisualSignals
-        if ($installRuntimePassed) {
-            Write-Host "  [PASS] Runtime window detected" -ForegroundColor Green
+        $installRuntimeProjectPassed = Test-VisualCheckPassed -WindowHandle $result.MainWindowHandle -WindowTitle $result.MainWindowTitle -VisualSignals $result.VisualSignals
+        if ($installRuntimeProjectPassed) {
+            Write-Host "  [PASS] Runtime (--project) window detected" -ForegroundColor Green
         } else {
-            Write-Host "  [FAIL] Runtime window not detected" -ForegroundColor Red
-            [void]$errors.Add("Install Runtime: no window detected (Handle=0, no visual signals)")
+            Write-Host "  [FAIL] Runtime (--project) window not detected" -ForegroundColor Red
+            [void]$errors.Add("Install Runtime (--project): no window detected (Handle=0, no visual signals)")
         }
     }
     Write-Host "  Handle: $($result.MainWindowHandle), Title: '$($result.MainWindowTitle)', Signals: $($result.VisualSignals.Count)" -ForegroundColor Gray
     $summaryItems += [pscustomobject]@{
         Source = "install"
-        App = "Runtime"
-        Passed = $installRuntimePassed
+        App = "Runtime (--project)"
+        Passed = $installRuntimeProjectPassed
         Handle = $result.MainWindowHandle.ToString()
         Title = $result.MainWindowTitle
         SignalCount = $result.VisualSignals.Count
@@ -399,22 +399,69 @@ if (Test-Path $installRuntimeExe) {
 } else {
     Write-Host "  [FAIL] Runtime executable not found" -ForegroundColor Red
     [void]$errors.Add("Install Runtime: executable not found at $installRuntimeExe")
-    $summaryItems += [pscustomobject]@{ Source = "install"; App = "Runtime"; Passed = $false; Handle = "0"; Title = ""; SignalCount = 0; StdOut = ""; StdErr = "" }
+    $summaryItems += [pscustomobject]@{ Source = "install"; App = "Runtime (--project)"; Passed = $false; Handle = "0"; Title = ""; SignalCount = 0; StdOut = ""; StdErr = "" }
 }
 
 # ============================================================
-# 3. Package Visual Checks
+# 3. Install Runtime Visual Check (no-arg / double-click)
+# ============================================================
+Write-Host "--- Install Runtime Visual Check (no-arg) ---" -ForegroundColor Yellow
+$installRuntimeNoArgPassed = $false
+
+if (Test-Path $installRuntimeExe) {
+    $result = Start-AndWatchProcess -FilePath $installRuntimeExe -WorkingDirectory (Join-Path $resolvedInstallRoot "bin") -DurationSeconds $WaitSeconds
+    $installRuntimeNoArgErrors = Test-StartupLogForErrors -LogLines @($result.StdOut, $result.StdErr)
+    
+    if ($result.ExitedEarly) {
+        Write-Host "  [FAIL] Runtime (no-arg) exited early after startup" -ForegroundColor Red
+        [void]$errors.Add("Install Runtime (no-arg): process exited early")
+    } elseif ($null -ne $installRuntimeNoArgErrors -and $installRuntimeNoArgErrors.Count -gt 0) {
+        Write-Host "  [FAIL] Runtime (no-arg) startup critical errors found" -ForegroundColor Red
+        $installRuntimeNoArgErrors | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
+        [void]$errors.Add("Install Runtime (no-arg): startup critical errors")
+    } elseif ($result.ErrorFound) {
+        Write-Host "  [FAIL] Runtime (no-arg) early abort due to critical error" -ForegroundColor Red
+        [void]$errors.Add("Install Runtime (no-arg): early abort from critical error")
+    } else {
+        $installRuntimeNoArgPassed = Test-VisualCheckPassed -WindowHandle $result.MainWindowHandle -WindowTitle $result.MainWindowTitle -VisualSignals $result.VisualSignals
+        if ($installRuntimeNoArgPassed) {
+            Write-Host "  [PASS] Runtime (no-arg) window detected" -ForegroundColor Green
+        } else {
+            Write-Host "  [FAIL] Runtime (no-arg) window not detected" -ForegroundColor Red
+            [void]$errors.Add("Install Runtime (no-arg): no window detected (Handle=0, no visual signals)")
+        }
+    }
+    Write-Host "  Handle: $($result.MainWindowHandle), Title: '$($result.MainWindowTitle)', Signals: $($result.VisualSignals.Count)" -ForegroundColor Gray
+    $summaryItems += [pscustomobject]@{
+        Source = "install"
+        App = "Runtime (no-arg)"
+        Passed = $installRuntimeNoArgPassed
+        Handle = $result.MainWindowHandle.ToString()
+        Title = $result.MainWindowTitle
+        SignalCount = $result.VisualSignals.Count
+        StdOut = $result.StdOut
+        StdErr = $result.StdErr
+    }
+} else {
+    Write-Host "  [FAIL] Runtime executable not found" -ForegroundColor Red
+    [void]$errors.Add("Install Runtime (no-arg): executable not found at $installRuntimeExe")
+    $summaryItems += [pscustomobject]@{ Source = "install"; App = "Runtime (no-arg)"; Passed = $false; Handle = "0"; Title = ""; SignalCount = 0; StdOut = ""; StdErr = "" }
+}
+# ============================================================
+# 4. Package Visual Checks
 # ============================================================
 $packageFile = Get-ChildItem -Path $resolvedPackageRoot -Filter "*.zip" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 
 $packageDesignerPassed = $false
-$packageRuntimePassed = $false
+$packageRuntimeProjectPassed = $false
+$packageRuntimeNoArgPassed = $false
 
 if (-not $packageFile) {
     [void]$errors.Add("Package: No ZIP package found, skipping package visual checks")
     Write-Host "[SKIP] No ZIP package found" -ForegroundColor Yellow
     $summaryItems += [pscustomobject]@{ Source = "package"; App = "Designer"; Passed = "skip"; Handle = "N/A"; Title = ""; SignalCount = 0; StdOut = ""; StdErr = "" }
-    $summaryItems += [pscustomobject]@{ Source = "package"; App = "Runtime"; Passed = "skip"; Handle = "N/A"; Title = ""; SignalCount = 0; StdOut = ""; StdErr = "" }
+    $summaryItems += [pscustomobject]@{ Source = "package"; App = "Runtime (--project)"; Passed = "skip"; Handle = "N/A"; Title = ""; SignalCount = 0; StdOut = ""; StdErr = "" }
+    $summaryItems += [pscustomobject]@{ Source = "package"; App = "Runtime (no-arg)"; Passed = "skip"; Handle = "N/A"; Title = ""; SignalCount = 0; StdOut = ""; StdErr = "" }
 } else {
     Write-Host "--- Package Designer Visual Check ---" -ForegroundColor Yellow
     $checkRoot = Join-Path $resolvedPackageRoot "validation\visual\package-check"
@@ -428,7 +475,8 @@ if (-not $packageFile) {
         [void]$errors.Add("Package: Cannot find bin/ in extracted root")
         Write-Host "[FAIL] No bin/ directory found in ZIP extraction" -ForegroundColor Red
         $summaryItems += [pscustomobject]@{ Source = "package"; App = "Designer"; Passed = $false; Handle = "0"; Title = ""; SignalCount = 0; StdOut = ""; StdErr = "" }
-        $summaryItems += [pscustomobject]@{ Source = "package"; App = "Runtime"; Passed = $false; Handle = "0"; Title = ""; SignalCount = 0; StdOut = ""; StdErr = "" }
+        $summaryItems += [pscustomobject]@{ Source = "package"; App = "Runtime (--project)"; Passed = $false; Handle = "0"; Title = ""; SignalCount = 0; StdOut = ""; StdErr = "" }
+        $summaryItems += [pscustomobject]@{ Source = "package"; App = "Runtime (no-arg)"; Passed = $false; Handle = "0"; Title = ""; SignalCount = 0; StdOut = ""; StdErr = "" }
     } else {
         Write-Host "  Extracted at: $pkgRoot" -ForegroundColor Gray
         
@@ -469,48 +517,85 @@ if (-not $packageFile) {
             $summaryItems += [pscustomobject]@{ Source = "package"; App = "Designer"; Passed = $false; Handle = "0"; Title = ""; SignalCount = 0; StdOut = ""; StdErr = "" }
         }
         
-        # Package Runtime
-        Write-Host "--- Package Runtime Visual Check ---" -ForegroundColor Yellow
+        # Package Runtime (--project)
+        Write-Host "--- Package Runtime Visual Check (--project) ---" -ForegroundColor Yellow
         $packageRuntimeExe = Join-Path $pkgRoot "bin\SCADARuntime.exe"
         if (Test-Path $packageRuntimeExe) {
             $result = Start-AndWatchProcess -FilePath $packageRuntimeExe -ArgumentList @("--project", $resolvedProjectPath) -WorkingDirectory (Join-Path $pkgRoot "bin") -DurationSeconds $WaitSeconds
             $packageRuntimeErrors = Test-StartupLogForErrors -LogLines @($result.StdOut, $result.StdErr)
             
             if ($result.ExitedEarly) {
-                Write-Host "  [FAIL] Package Runtime exited early" -ForegroundColor Red
-                [void]$errors.Add("Package Runtime: process exited early")
+                Write-Host "  [FAIL] Package Runtime (--project) exited early" -ForegroundColor Red
+                [void]$errors.Add("Package Runtime (--project): process exited early")
             } elseif ($null -ne $packageRuntimeErrors -and $packageRuntimeErrors.Count -gt 0) {
-                Write-Host "  [FAIL] Package Runtime critical errors" -ForegroundColor Red
+                Write-Host "  [FAIL] Package Runtime (--project) critical errors" -ForegroundColor Red
                 $packageRuntimeErrors | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
-                [void]$errors.Add("Package Runtime: startup critical errors")
+                [void]$errors.Add("Package Runtime (--project): startup critical errors")
             } elseif ($result.ErrorFound) {
-                Write-Host "  [FAIL] Package Runtime early abort" -ForegroundColor Red
-                [void]$errors.Add("Package Runtime: early abort")
+                Write-Host "  [FAIL] Package Runtime (--project) early abort" -ForegroundColor Red
+                [void]$errors.Add("Package Runtime (--project): early abort")
             } else {
-                $packageRuntimePassed = Test-VisualCheckPassed -WindowHandle $result.MainWindowHandle -WindowTitle $result.MainWindowTitle -VisualSignals $result.VisualSignals
-                if ($packageRuntimePassed) {
-                    Write-Host "  [PASS] Package Runtime window detected" -ForegroundColor Green
+                $packageRuntimeProjectPassed = Test-VisualCheckPassed -WindowHandle $result.MainWindowHandle -WindowTitle $result.MainWindowTitle -VisualSignals $result.VisualSignals
+                if ($packageRuntimeProjectPassed) {
+                    Write-Host "  [PASS] Package Runtime (--project) window detected" -ForegroundColor Green
                 } else {
-                    Write-Host "  [FAIL] Package Runtime window not detected" -ForegroundColor Red
-                    [void]$errors.Add("Package Runtime: no window detected")
+                    Write-Host "  [FAIL] Package Runtime (--project) window not detected" -ForegroundColor Red
+                    [void]$errors.Add("Package Runtime (--project): no window detected")
                 }
             }
             Write-Host "  Handle: $($result.MainWindowHandle), Title: '$($result.MainWindowTitle)', Signals: $($result.VisualSignals.Count)" -ForegroundColor Gray
             $summaryItems += [pscustomobject]@{
-                Source = "package"; App = "Runtime"; Passed = $packageRuntimePassed
+                Source = "package"; App = "Runtime (--project)"; Passed = $packageRuntimeProjectPassed
                 Handle = $result.MainWindowHandle.ToString(); Title = $result.MainWindowTitle
                 SignalCount = $result.VisualSignals.Count; StdOut = $result.StdOut; StdErr = $result.StdErr
             }
         } else {
             [void]$errors.Add("Package Runtime: executable not found")
             Write-Host "  [FAIL] Package Runtime executable missing" -ForegroundColor Red
-            $summaryItems += [pscustomobject]@{ Source = "package"; App = "Runtime"; Passed = $false; Handle = "0"; Title = ""; SignalCount = 0; StdOut = ""; StdErr = "" }
+            $summaryItems += [pscustomobject]@{ Source = "package"; App = "Runtime (--project)"; Passed = $false; Handle = "0"; Title = ""; SignalCount = 0; StdOut = ""; StdErr = "" }
+        }
+        
+        # Package Runtime (no-arg)
+        Write-Host "--- Package Runtime Visual Check (no-arg) ---" -ForegroundColor Yellow
+        if (Test-Path $packageRuntimeExe) {
+            $result = Start-AndWatchProcess -FilePath $packageRuntimeExe -WorkingDirectory (Join-Path $pkgRoot "bin") -DurationSeconds $WaitSeconds
+            $packageRuntimeNoArgErrors = Test-StartupLogForErrors -LogLines @($result.StdOut, $result.StdErr)
+            
+            if ($result.ExitedEarly) {
+                Write-Host "  [FAIL] Package Runtime (no-arg) exited early" -ForegroundColor Red
+                [void]$errors.Add("Package Runtime (no-arg): process exited early")
+            } elseif ($null -ne $packageRuntimeNoArgErrors -and $packageRuntimeNoArgErrors.Count -gt 0) {
+                Write-Host "  [FAIL] Package Runtime (no-arg) critical errors" -ForegroundColor Red
+                $packageRuntimeNoArgErrors | ForEach-Object { Write-Host "    $_" -ForegroundColor Red }
+                [void]$errors.Add("Package Runtime (no-arg): startup critical errors")
+            } elseif ($result.ErrorFound) {
+                Write-Host "  [FAIL] Package Runtime (no-arg) early abort" -ForegroundColor Red
+                [void]$errors.Add("Package Runtime (no-arg): early abort")
+            } else {
+                $packageRuntimeNoArgPassed = Test-VisualCheckPassed -WindowHandle $result.MainWindowHandle -WindowTitle $result.MainWindowTitle -VisualSignals $result.VisualSignals
+                if ($packageRuntimeNoArgPassed) {
+                    Write-Host "  [PASS] Package Runtime (no-arg) window detected" -ForegroundColor Green
+                } else {
+                    Write-Host "  [FAIL] Package Runtime (no-arg) window not detected" -ForegroundColor Red
+                    [void]$errors.Add("Package Runtime (no-arg): no window detected")
+                }
+            }
+            Write-Host "  Handle: $($result.MainWindowHandle), Title: '$($result.MainWindowTitle)', Signals: $($result.VisualSignals.Count)" -ForegroundColor Gray
+            $summaryItems += [pscustomobject]@{
+                Source = "package"; App = "Runtime (no-arg)"; Passed = $packageRuntimeNoArgPassed
+                Handle = $result.MainWindowHandle.ToString(); Title = $result.MainWindowTitle
+                SignalCount = $result.VisualSignals.Count; StdOut = $result.StdOut; StdErr = $result.StdErr
+            }
+        } else {
+            [void]$errors.Add("Package Runtime (no-arg): executable not found")
+            Write-Host "  [FAIL] Package Runtime (no-arg) executable missing" -ForegroundColor Red
+            $summaryItems += [pscustomobject]@{ Source = "package"; App = "Runtime (no-arg)"; Passed = $false; Handle = "0"; Title = ""; SignalCount = 0; StdOut = ""; StdErr = "" }
         }
     }
 }
 
 # ============================================================
-# 4. Screenshot (if explicitly requested)
+# 5. Screenshot (if explicitly requested)
 # ============================================================
 if ($CaptureScreenshot.IsPresent) {
     Write-Host "--- Screenshot ---" -ForegroundColor Yellow
@@ -539,7 +624,7 @@ if ($CaptureScreenshot.IsPresent) {
 }
 
 # ============================================================
-# 5. Summary
+# 6. Summary
 # ============================================================
 Write-Host ""
 Write-Host "===== Visual Startup Validation Summary =====" -ForegroundColor Cyan

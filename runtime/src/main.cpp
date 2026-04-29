@@ -172,7 +172,22 @@ int main(int argc, char *argv[])
     if (engine.rootObjects().isEmpty()) {
         appendStartupLog(QStringLiteral("engine root object empty"));
         qWarning() << "Failed to load QML file:" << url.toString();
-        return -1;
+        // Instead of silent exit, show an error page to the user
+        // Load a minimal error QML that displays the failure reason
+        const QUrl errorUrl(QStringLiteral("qrc:/runtime/qml/app/HyErrorPage.qml"));
+        engine.load(errorUrl);
+        if (engine.rootObjects().isEmpty()) {
+            appendStartupLog(QStringLiteral("error page also failed to load"));
+            qWarning() << "Failed to load error page QML:" << errorUrl.toString();
+            return -1;
+        }
+        // Show the error window
+        QObject *errorRoot = engine.rootObjects().constFirst();
+        QWindow *errorWindow = qobject_cast<QWindow*>(errorRoot);
+        if (errorWindow) {
+            errorWindow->show();
+            appendStartupLog(QStringLiteral("error page window shown"));
+        }
     }
 
     // Ensure the window is visible

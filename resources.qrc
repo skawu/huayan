@@ -19,6 +19,7 @@
         <file>designer/qml/components/DesignerStyledComponents.qml</file>
         <file>designer/qml/components/DesignerTemplateEntryPanel.qml</file>
         <file>designer/qml/components/DesignerWorkspacePane.qml</file>
+        <file>runtime/qml/app/HyErrorPage.qml</file>
         <file>runtime/qml/app/HyRuntimeApp.qml</file>
         <file>runtime/qml/app/RuntimeTemplateResolver.js</file>
         <file>runtime/qml/app/HyRuntimeWindow.qml</file>
