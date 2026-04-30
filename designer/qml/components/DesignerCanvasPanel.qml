@@ -12,6 +12,7 @@ Rectangle {
     readonly property alias canvasDropZoneItem: canvasDropZone
     readonly property alias canvasItemsLayerItem: canvasItemsLayer
 
+    property bool hasProject: false
     property string currentPageTitle: ""
     property string currentPageTemplateLabel: ""
     property int currentPageIndex: 0
@@ -182,6 +183,50 @@ Rectangle {
             }
 
             Item {
+                id: emptyStateOverlay
+                anchors.fill: parent
+                visible: !root.hasProject
+
+                ColumnLayout {
+                    anchors.centerIn: parent
+                    spacing: 16
+
+                    Rectangle {
+                        implicitWidth: 64
+                        implicitHeight: 64
+                        radius: 16
+                        color: accent
+                        opacity: 0.15
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "▣"
+                            color: accent
+                            font.pixelSize: 28
+                            font.bold: true
+                        }
+                    }
+
+                    Text {
+                        text: "No Project"
+                        color: ink
+                        font.pixelSize: 18
+                        font.bold: true
+                        font.family: headingFont
+                        Layout.alignment: Qt.AlignHCenter
+                    }
+
+                    Text {
+                        text: "Open or create a project to start designing."
+                        color: mutedInk
+                        font.pixelSize: 12
+                        font.family: bodyFont
+                        Layout.alignment: Qt.AlignHCenter
+                    }
+                }
+            }
+
+            Item {
                 id: canvasDropZone
                 width: currentPageWidth
                 height: currentPageHeight
@@ -189,6 +234,7 @@ Rectangle {
                 transformOrigin: Item.TopLeft
                 x: Math.round((canvasViewport.width - width * scale) / 2 + canvasPanX)
                 y: Math.round((canvasViewport.height - height * scale) / 2 + canvasPanY)
+                visible: root.hasProject
 
                 Rectangle {
                     anchors.fill: parent

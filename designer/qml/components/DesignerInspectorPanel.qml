@@ -8,6 +8,7 @@ Rectangle {
     id: root
 
     property bool panelVisible: true
+    property bool hasProject: false
     property string activeTab: "Properties"
     property string currentProjectName: ""
     property int themeIndex: 0
@@ -65,8 +66,52 @@ Rectangle {
     border.width: 1
     border.color: root.borderColor
 
+    Item {
+        anchors.fill: parent
+        visible: !root.hasProject
+
+        ColumnLayout {
+            anchors.centerIn: parent
+            spacing: 12
+
+            Rectangle {
+                implicitWidth: 48
+                implicitHeight: 48
+                radius: 12
+                color: root.accentColor
+                opacity: 0.15
+
+                Text {
+                    anchors.centerIn: parent
+                    text: "ⓘ"
+                    color: root.accentColor
+                    font.pixelSize: 22
+                    font.bold: true
+                }
+            }
+
+            Text {
+                text: "Inspector"
+                color: root.inkColor
+                font.pixelSize: 14
+                font.bold: true
+                font.family: root.headingFontFamily
+                Layout.alignment: Qt.AlignHCenter
+            }
+
+            Text {
+                text: "Open a project to access inspector features."
+                color: root.mutedInkColor
+                font.pixelSize: 11
+                font.family: root.bodyFontFamily
+                Layout.alignment: Qt.AlignHCenter
+            }
+        }
+    }
+
     ScrollView {
         anchors.fill: parent
+        visible: root.hasProject
 
         ColumnLayout {
             width: parent.width

@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Window
+import "../components" as RuntimeComponents
 
 ApplicationWindow {
     id: runtimeWindow
@@ -10,6 +11,17 @@ ApplicationWindow {
     height: 800
     visible: true
     color: "#081119"
+
+    property string runtimeState: "welcome"
+    property string runtimeStatus: "normal"
+    property int activeAlarmCount: 0
+    property bool dataConnected: true
+    property string errorTitle: ""
+    property string errorPath: ""
+    property string errorReason: ""
+    property string errorDetails: ""
+    property string errorLogPath: ""
+    property string projectFilePath: ""
 
     readonly property bool previewMode: typeof projectDocument === "undefined"
     readonly property var activeProjectModel: activeProjectDocument && activeProjectDocument.project ? activeProjectDocument.project : activeProjectDocument
@@ -88,6 +100,217 @@ ApplicationWindow {
                                            ? previewProjectDocument
                                            : ((typeof projectDocument !== "undefined") ? projectDocument : ({}))
 
+    function automationArgumentValue(flagName) {
+        var args = Qt.application.arguments || []
+        for (var i = 0; i < args.length - 1; ++i) {
+            if (args[i] === flagName) {
+                return args[i + 1]
+            }
+        }
+        return ""
+    }
+
+    function tryLoadProject(filePath) {
+        runtimeState = "loading"
+        projectFilePath = filePath
+
+        try {
+            if (filePath.length > 0) {
+                runtimeState = "running"
+            } else {
+                runtimeState = "welcome"
+            }
+        } catch (e) {
+            errorTitle = "加载失败"
+            errorPath = filePath
+            errorReason = e.message || "未知错误"
+            errorDetails = "项目文件加载过程中发生错误，请检查文件路径是否正确。"
+            runtimeState = "error"
+        }
+    }
+
+    function enterWelcome() {
+        runtimeState = "welcome"
+        projectFilePath = ""
+    }
+
+    function exitRuntime() {
+        Qt.quit()
+    }
+
+    StackView {
+        id: mainStack
+        anchors.fill: parent
+        initialItem: welcomePage
+
+        Component {
+            id: welcomePage
+
+            RuntimeComponents.RuntimeWelcomePage {
+                anchors.fill: parent
+                onOpenProjectRequested: {
+                    var filePath = automationArgumentValue("--project")
+                    if (filePath.length > 0) {
+                        tryLoadProject(filePath)
+                    } else {
+                        tryLoadProject("examples/projects/v1/huayan-v1-baseline.hy")
+                    }
+                }
+                onOpenSampleRequested: {
+                    tryLoadProject("examples/projects/v1/huayan-v1-baseline.hy")
+                }
+                onOpenRecentRequested: function(filePath) {
+                    tryLoadProject(filePath)
+                }
+                onViewLogsRequested: {
+                }
+                onExitRequested: {
+                    exitRuntime()
+                }
+            }
+        }
+
+        Component {
+            id: runningPage
+
+            Item {
+                anchors.fill: parent
+
+                HyRuntimeScene {
+                    id: runtimeScene
+                    anchors.fill: parent
+                    anchors.bottomMargin: 28
+                    projectDocument: runtimeWindow.activeProjectDocument
+                    validationMode: runtimeWindow.previewMode
+                    visible: runtimeWindow.hasActivePages
+                }
+
+                Timer {
+                    interval: 300
+                    running: runtimeWindow.previewMode
+                    repeat: false
+                    onTriggered: runtimeScene.resetView()
+                }
+
+                Rectangle {
+                    visible: runtimeWindow.previewMode
+                    anchors.top: parent.top
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.topMargin: 24
+                    radius: 12
+                    color: "#66112536"
+                    border.width: 1
+                    border.color: "#2e6288"
+                    implicitWidth: 220
+                    implicitHeight: 38
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "Industrial Layout Preview"
+                        color: "#dbe8f2"
+                        font.pixelSize: 13
+                        font.bold: true
+                    }
+                }
+
+                Rectangle {
+                    visible: runtimeWindow.previewMode
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.topMargin: 24
+                    anchors.leftMargin: 24
+                    radius: 8
+                    color: "#66112536"
+                    border.width: 1
+                    border.color: "#2e6288"
+                    implicitWidth: 140
+                    implicitHeight: 28
+
+                    Row {
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        spacing: 8
+
+                        Repeater {
+                            model: [1, 2, 3, 4, 5, 6]
+
+                            delegate: Rectangle {
+                                implicitWidth: 18
+                                implicitHeight: 18
+                                radius: 6
+                                color: "#1e3a52"
+                                border.width: 1
+                                border.color: "#3a6a8f"
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: modelData
+                                    color: "#8eb8d8"
+                                    font.pixelSize: 11
+                                    font.bold: true
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: {
+                                        var pageIds = ["overview-page", "process-page", "detail-page", "video-page", "overview-p0-page", "video-p0-page"]
+                                        runtimeScene.selectPage(pageIds[modelData - 1])
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                RuntimeComponents.RuntimeStatusBar {
+                    anchors.bottom: parent.bottom
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    status: runtimeWindow.runtimeStatus
+                    alarmCount: runtimeWindow.activeAlarmCount
+                    dataConnected: runtimeWindow.dataConnected
+                    projectName: runtimeWindow.activeProjectDocument ? (runtimeWindow.activeProjectDocument.name || "") : ""
+                    currentPage: runtimeScene.currentPageTitle
+                }
+            }
+        }
+
+        Component {
+            id: errorPage
+
+            RuntimeComponents.RuntimeErrorPage {
+                anchors.fill: parent
+                errorTitle: runtimeWindow.errorTitle
+                errorPath: runtimeWindow.errorPath
+                errorReason: runtimeWindow.errorReason
+                errorDetails: runtimeWindow.errorDetails
+                errorLogPath: runtimeWindow.errorLogPath
+                onBackRequested: enterWelcome()
+                onExitRequested: exitRuntime()
+            }
+        }
+    }
+
+    Connections {
+        target: runtimeWindow
+        function onRuntimeStateChanged() {
+            if (runtimeState === "welcome") {
+                mainStack.replace(welcomePage)
+            } else if (runtimeState === "running") {
+                mainStack.replace(runningPage)
+            } else if (runtimeState === "error") {
+                mainStack.replace(errorPage)
+            }
+        }
+    }
+
+    Component.onCompleted: {
+        var projectArg = automationArgumentValue("--project")
+        if (projectArg.length > 0) {
+            tryLoadProject(projectArg)
+        }
+    }
+
     Shortcut {
         sequence: StandardKey.Cancel
         onActivated: runtimeWindow.visibility = runtimeWindow.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen
@@ -105,114 +328,80 @@ ApplicationWindow {
 
     Shortcut {
         sequence: "+"
-        onActivated: runtimeScene.zoomIn()
+        enabled: runtimeState === "running"
+        onActivated: runtimeScene ? runtimeScene.zoomIn() : {}
     }
 
     Shortcut {
         sequence: "-"
-        onActivated: runtimeScene.zoomOut()
+        enabled: runtimeState === "running"
+        onActivated: runtimeScene ? runtimeScene.zoomOut() : {}
     }
 
     Shortcut {
         sequence: "0"
-        onActivated: runtimeScene.resetView()
+        enabled: runtimeState === "running"
+        onActivated: runtimeScene ? runtimeScene.resetView() : {}
     }
 
     Shortcut {
         sequence: "Left"
-        onActivated: runtimeScene.panBy(40, 0)
+        enabled: runtimeState === "running"
+        onActivated: runtimeScene ? runtimeScene.panBy(40, 0) : {}
     }
 
     Shortcut {
         sequence: "Right"
-        onActivated: runtimeScene.panBy(-40, 0)
+        enabled: runtimeState === "running"
+        onActivated: runtimeScene ? runtimeScene.panBy(-40, 0) : {}
     }
 
     Shortcut {
         sequence: "Up"
-        onActivated: runtimeScene.panBy(0, 40)
+        enabled: runtimeState === "running"
+        onActivated: runtimeScene ? runtimeScene.panBy(0, 40) : {}
     }
 
     Shortcut {
         sequence: "Down"
-        onActivated: runtimeScene.panBy(0, -40)
+        enabled: runtimeState === "running"
+        onActivated: runtimeScene ? runtimeScene.panBy(0, -40) : {}
     }
 
     Shortcut {
         sequence: "1"
-        enabled: runtimeWindow.previewMode
-        onActivated: runtimeScene.selectPage("overview-page")
+        enabled: runtimeState === "running" && runtimeWindow.previewMode
+        onActivated: runtimeScene ? runtimeScene.selectPage("overview-page") : {}
     }
 
     Shortcut {
         sequence: "2"
-        enabled: runtimeWindow.previewMode
-        onActivated: runtimeScene.selectPage("process-page")
+        enabled: runtimeState === "running" && runtimeWindow.previewMode
+        onActivated: runtimeScene ? runtimeScene.selectPage("process-page") : {}
     }
 
     Shortcut {
         sequence: "3"
-        enabled: runtimeWindow.previewMode
-        onActivated: runtimeScene.selectPage("detail-page")
+        enabled: runtimeState === "running" && runtimeWindow.previewMode
+        onActivated: runtimeScene ? runtimeScene.selectPage("detail-page") : {}
     }
 
     Shortcut {
         sequence: "4"
-        enabled: runtimeWindow.previewMode
-        onActivated: runtimeScene.selectPage("video-page")
+        enabled: runtimeState === "running" && runtimeWindow.previewMode
+        onActivated: runtimeScene ? runtimeScene.selectPage("video-page") : {}
     }
 
     Shortcut {
         sequence: "5"
-        enabled: runtimeWindow.previewMode
-        onActivated: runtimeScene.selectPage("overview-p0-page")
+        enabled: runtimeState === "running" && runtimeWindow.previewMode
+        onActivated: runtimeScene ? runtimeScene.selectPage("overview-p0-page") : {}
     }
 
     Shortcut {
         sequence: "6"
-        enabled: runtimeWindow.previewMode
-        onActivated: runtimeScene.selectPage("video-p0-page")
-    }
-
-    HyRuntimeScene {
-        id: runtimeScene
-        anchors.fill: parent
-        projectDocument: runtimeWindow.activeProjectDocument
-        validationMode: runtimeWindow.previewMode
-        visible: runtimeWindow.hasActivePages
-    }
-
-    Timer {
-        interval: 300
-        running: runtimeWindow.previewMode
-        repeat: false
-        onTriggered: runtimeScene.resetView()
-    }
-
-    Rectangle {
-        anchors.fill: parent
-        visible: !runtimeWindow.hasActivePages
-        color: "#081119"
-
-        Column {
-            anchors.centerIn: parent
-            spacing: 10
-
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: "No runtime page"
-                color: "#d7e3ef"
-                font.pixelSize: 28
-                font.bold: true
-            }
-
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: "Load a project to start playback."
-                color: "#7f95aa"
-                font.pixelSize: 14
-            }
-        }
+        enabled: runtimeState === "running" && runtimeWindow.previewMode
+        onActivated: runtimeScene ? runtimeScene.selectPage("video-p0-page") : {}
     }
 
     Item {
@@ -236,117 +425,6 @@ ApplicationWindow {
                 text: "Diagnostics overlay"
                 color: "#dfeaf4"
                 font.pixelSize: 14
-            }
-        }
-    }
-
-    Rectangle {
-        visible: runtimeWindow.previewMode
-        anchors.top: parent.top
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.topMargin: 24
-        radius: 12
-        color: "#66112536"
-        border.width: 1
-        border.color: "#2e6288"
-        implicitWidth: 220
-        implicitHeight: 38
-
-        Text {
-            anchors.centerIn: parent
-            text: "Industrial Layout Preview"
-            color: "#dbe8f2"
-            font.pixelSize: 13
-            font.bold: true
-        }
-    }
-
-    Rectangle {
-        visible: runtimeWindow.previewMode
-        anchors.top: parent.top
-        anchors.right: parent.right
-        anchors.topMargin: 24
-        anchors.rightMargin: 24
-        radius: 14
-        color: "#66112536"
-        border.width: 1
-        border.color: "#2e6288"
-        implicitWidth: pageSelectorRow.implicitWidth + 24
-        implicitHeight: 44
-
-        Row {
-            id: pageSelectorRow
-            anchors.centerIn: parent
-            spacing: 8
-
-            Repeater {
-                model: runtimeWindow.previewPages
-
-                delegate: Rectangle {
-                    id: pageOption
-                    required property var modelData
-
-                    readonly property bool selected: runtimeScene.currentPage && runtimeScene.currentPage.id === modelData.id
-
-                    width: 84
-                    height: 26
-                    radius: 10
-                    color: selected ? "#143a54" : "#0d1d2b"
-                    border.width: 1
-                    border.color: selected ? "#2dc6ff" : "#214767"
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: pageOption.modelData.label
-                        color: pageOption.selected ? "#dbe8f2" : "#7e97ac"
-                        font.pixelSize: 11
-                        font.bold: pageOption.selected
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: runtimeScene.selectPage(pageOption.modelData.id)
-                    }
-                }
-            }
-        }
-    }
-
-    Rectangle {
-        visible: runtimeWindow.previewMode
-        anchors.left: parent.left
-        anchors.bottom: parent.bottom
-        anchors.leftMargin: 24
-        anchors.bottomMargin: 24
-        radius: 12
-        color: "#8a0c1926"
-        border.width: 1
-        border.color: "#2e6288"
-        implicitWidth: 360
-        implicitHeight: 72
-
-        Column {
-            anchors.fill: parent
-            anchors.margins: 12
-            spacing: 4
-
-            Text {
-                text: "Viewport  " + Math.round(runtimeScene.designWidth) + "x" + Math.round(runtimeScene.designHeight)
-                color: "#dbe8f2"
-                font.pixelSize: 12
-                font.bold: true
-            }
-
-            Text {
-                text: "Page  " + (runtimeScene.currentPageTitle || "None") + "   Zoom  " + Math.round(runtimeScene.userZoom * 100) + "%   Pan  " + Math.round(runtimeScene.panX) + ", " + Math.round(runtimeScene.panY)
-                color: "#94afc3"
-                font.pixelSize: 12
-            }
-
-            Text {
-                text: "Overview / P0 flow / detail / video / P0 video templates active"
-                color: "#7bc7ff"
-                font.pixelSize: 11
             }
         }
     }
