@@ -13,6 +13,7 @@ Rectangle {
     property color borderColor: "#214767"
     property color inkColor: "#dbe8f2"
     property color mutedInkColor: "#7e97ac"
+    property color highlightColor: "#2dc6ff"
     property string headingFontFamily: "Bahnschrift"
     property string bodyFontFamily: "Segoe UI"
 
@@ -20,8 +21,19 @@ Rectangle {
     property string errorPath: ""
     property string errorReason: "未知错误"
     property string errorDetails: ""
+    property string errorLogPath: ""
 
     signal backRequested()
+    signal exitRequested()
+
+    function copyErrorDetails() {
+        var text = "Error: " + root.errorTitle + "\n" +
+                   "Path: " + root.errorPath + "\n" +
+                   "Reason: " + root.errorReason + "\n" +
+                   "Details: " + root.errorDetails + "\n" +
+                   "Log: " + root.errorLogPath
+        Qt.clipboard.text = text
+    }
 
     color: panelColor
 
@@ -35,7 +47,7 @@ Rectangle {
         ColumnLayout {
             Layout.alignment: Qt.AlignHCenter
             spacing: 16
-            Layout.preferredWidth: 400
+            Layout.preferredWidth: 480
 
             Rectangle {
                 implicitWidth: 64
@@ -122,7 +134,7 @@ Rectangle {
                         spacing: 4
 
                         Text {
-                            text: "详情："
+                            text: "技术详情："
                             color: mutedInkColor
                             font.pixelSize: 12
                             font.family: bodyFontFamily
@@ -130,7 +142,7 @@ Rectangle {
                         }
 
                         Text {
-                            text: root.errorDetails
+                            text: root.errorDetails.length > 0 ? root.errorDetails : "无详细信息"
                             color: inkColor
                             font.pixelSize: 11
                             font.family: bodyFontFamily
@@ -139,27 +151,109 @@ Rectangle {
                             textFormat: Text.RichText
                         }
                     }
+
+                    RowLayout {
+                        spacing: 8
+
+                        Text {
+                            text: "日志位置："
+                            color: mutedInkColor
+                            font.pixelSize: 12
+                            font.family: bodyFontFamily
+                            font.bold: true
+                        }
+
+                        Text {
+                            text: root.errorLogPath.length > 0 ? root.errorLogPath : "(日志未记录)"
+                            color: highlightColor
+                            font.pixelSize: 11
+                            font.family: bodyFontFamily
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                        }
+                    }
                 }
             }
 
-            Rectangle {
-                implicitWidth: 160
-                implicitHeight: 44
-                radius: 10
-                color: accentColor
+            RowLayout {
+                spacing: 12
 
-                Text {
-                    anchors.centerIn: parent
-                    text: "返回"
-                    color: "#08111b"
-                    font.pixelSize: 14
-                    font.family: bodyFontFamily
-                    font.bold: true
+                Rectangle {
+                    implicitWidth: 140
+                    implicitHeight: 44
+                    radius: 10
+                    color: panelAltColor
+                    border.width: 1
+                    border.color: borderColor
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "返回欢迎页"
+                        color: inkColor
+                        font.pixelSize: 13
+                        font.family: bodyFontFamily
+                        font.bold: true
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onEntered: parent.border.color = highlightColor
+                        onExited: parent.border.color = borderColor
+                        onClicked: root.backRequested()
+                    }
                 }
 
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: root.backRequested()
+                Rectangle {
+                    implicitWidth: 140
+                    implicitHeight: 44
+                    radius: 10
+                    color: panelAltColor
+                    border.width: 1
+                    border.color: borderColor
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "退出应用"
+                        color: accentColor
+                        font.pixelSize: 13
+                        font.family: bodyFontFamily
+                        font.bold: true
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onEntered: parent.border.color = accentColor
+                        onExited: parent.border.color = borderColor
+                        onClicked: root.exitRequested()
+                    }
+                }
+
+                Rectangle {
+                    implicitWidth: 140
+                    implicitHeight: 44
+                    radius: 10
+                    color: panelAltColor
+                    border.width: 1
+                    border.color: borderColor
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "复制详情"
+                        color: highlightColor
+                        font.pixelSize: 13
+                        font.family: bodyFontFamily
+                        font.bold: true
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onEntered: parent.border.color = highlightColor
+                        onExited: parent.border.color = borderColor
+                        onClicked: root.copyErrorDetails()
+                    }
                 }
             }
         }

@@ -7,6 +7,7 @@ RowLayout {
     id: root
 
     property var designerContext: null
+    property bool hasProject: false
     property var templateModel: null
     property var pageModel: null
     property var layerModel: null
@@ -106,6 +107,7 @@ RowLayout {
         id: canvasPanel
         Layout.fillWidth: true
         Layout.fillHeight: true
+        hasProject: root.hasProject
         pageModel: root.pageModel
         currentPageIndex: root.designerContext.currentPageIndex
         currentPageTitle: root.designerContext.currentPageTitle
@@ -156,6 +158,7 @@ RowLayout {
         Layout.preferredWidth: root.designerContext.rightPanelVisible ? 324 : 58
         Layout.fillHeight: true
         panelVisible: root.designerContext.rightPanelVisible
+        hasProject: root.hasProject
         currentProjectName: root.designerContext.currentProjectName
         themeIndex: root.designerContext.themeIndex
         projectTags: root.designerContext.projectTags

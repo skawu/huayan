@@ -2977,6 +2977,7 @@ ApplicationWindow {
         selectedLibraryLabel: designerWindow.selectedLibraryLabel
         selectedObjectSummary: designerWindow.selectedObjectSummary
         projectDirty: designerWindow.projectDirty
+        hasProject: designerWindow.designerState !== "welcome"
         statusMessage: designerWindow.statusMessage
         monoFontFamily: designerWindow.monoFont
     }
@@ -2985,6 +2986,7 @@ ApplicationWindow {
         id: workspacePane
         anchors.fill: parent
         designerContext: designerWindow
+        hasProject: designerWindow.designerState !== "welcome"
         templateModel: templateModel
         pageModel: pageModel
         layerModel: layerModel
