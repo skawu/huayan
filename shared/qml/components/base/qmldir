@@ -1,2 +1,5 @@
 module Huayan.Shared.Components.Base
 HyPanelSurface 1.0 HyPanelSurface.qml
+HyPanel 1.0 HyPanel.qml
+HyCard 1.0 HyCard.qml
+HyButton 1.0 HyButton.qml

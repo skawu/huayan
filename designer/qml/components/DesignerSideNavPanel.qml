@@ -30,31 +30,45 @@ Rectangle {
 
         Repeater {
             model: [
-                { key: "project", shortLabel: "工", label: "工程" },
-                { key: "library", shortLabel: "库", label: "组件库" },
-                { key: "layers", shortLabel: "层", label: "图层" },
-                { key: "resources", shortLabel: "资", label: "资源" },
-                { key: "outline", shortLabel: "纲", label: "结构" },
-                { key: "preview", shortLabel: "预", label: "预览" }
+                { key: "project", label: "工程管理", icon: "▣" },
+                { key: "library", label: "组件库", icon: "◉" },
+                { key: "layers", label: "图层管理", icon: "◈" },
+                { key: "resources", label: "资源管理", icon: "◎" },
+                { key: "outline", label: "页面结构", icon: "▤" },
+                { key: "preview", label: "预览模式", icon: "▥" }
             ]
 
             delegate: Rectangle {
                 id: sideNavItem
                 required property var modelData
                 Layout.fillWidth: true
-                implicitHeight: 42
+                implicitHeight: 44
                 radius: 10
                 color: root.activeSection === modelData.key ? Qt.darker(root.accentSoftColor, 1.03) : "transparent"
                 border.width: 1
                 border.color: root.activeSection === modelData.key ? root.accentColor : "transparent"
 
-                Text {
-                    anchors.centerIn: parent
-                    text: sideNavItem.modelData.shortLabel
-                    color: root.activeSection === sideNavItem.modelData.key ? root.accentColor : root.mutedInkColor
-                    font.pixelSize: 14
-                    font.bold: true
-                    font.family: root.headingFontFamily
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 12
+                    spacing: 10
+
+                    Text {
+                        text: sideNavItem.modelData.icon
+                        color: root.activeSection === sideNavItem.modelData.key ? root.accentColor : root.mutedInkColor
+                        font.pixelSize: 16
+                        font.bold: true
+                    }
+
+                    Text {
+                        text: sideNavItem.modelData.label
+                        color: root.activeSection === sideNavItem.modelData.key ? root.accentColor : root.mutedInkColor
+                        font.pixelSize: 12
+                        font.family: root.headingFontFamily
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignLeft
+                    }
                 }
 
                 MouseArea {
