@@ -86,5 +86,5 @@
 
 ## 归档与事故记录
 - `docs/archive/process/pr-cj-validation-report.md` - PR-CJ 验证报告
-- `docs/archive/process/pr-cl-validation-report.md` - PR-CL 验证报告
+- `docs/archive/process/validation-p3-cleanup-report.md` - PR-CL 验证报告（validation-p3-cleanup）
 - `docs/archive/process/release-screenshot-asset-incident-pr-bz.md` - 发布截图资产事故记录
