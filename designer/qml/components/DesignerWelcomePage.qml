@@ -1,0 +1,214 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+Rectangle {
+    id: root
+
+    property color panelColor: "#0d1d2b"
+    property color panelAltColor: "#132332"
+    property color accentColor: "#2dc6ff"
+    property color borderColor: "#214767"
+    property color inkColor: "#dbe8f2"
+    property color mutedInkColor: "#7e97ac"
+    property string headingFontFamily: "Bahnschrift"
+    property string bodyFontFamily: "Segoe UI"
+
+    signal newProjectRequested()
+    signal openProjectRequested()
+    signal openSampleRequested()
+    signal openRecentRequested(string filePath)
+    signal runProjectRequested()
+
+    color: Qt.darker(panelColor, 1.08)
+
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: 48
+        spacing: 32
+
+        ColumnLayout {
+            Layout.alignment: Qt.AlignHCenter
+            spacing: 8
+
+            Text {
+                text: "Huayan SCADA"
+                color: accentColor
+                font.pixelSize: 42
+                font.bold: true
+                font.family: headingFontFamily
+                letterSpacing: 2
+            }
+
+            Text {
+                text: "V1.0.0.0"
+                color: mutedInkColor
+                font.pixelSize: 16
+                font.family: bodyFontFamily
+            }
+        }
+
+        Item { Layout.fillHeight: true }
+
+        ColumnLayout {
+            Layout.alignment: Qt.AlignHCenter
+            spacing: 12
+            Layout.preferredWidth: 320
+
+            component WelcomeButton: Rectangle {
+                id: btn
+                required property string label
+                required property string iconName
+                implicitWidth: 320
+                implicitHeight: 52
+                radius: 12
+                color: panelAltColor
+                border.width: 1
+                border.color: btn.hovered ? accentColor : borderColor
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.margins: 16
+                    spacing: 12
+
+                    Rectangle {
+                        implicitWidth: 24
+                        implicitHeight: 24
+                        radius: 6
+                        color: accentColor
+                        opacity: 0.2
+                    }
+
+                    Text {
+                        text: btn.label
+                        color: inkColor
+                        font.pixelSize: 15
+                        font.family: bodyFontFamily
+                        font.bold: true
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignLeft
+                    }
+
+                    Text {
+                        text: "→"
+                        color: mutedInkColor
+                        font.pixelSize: 16
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onClicked: {
+                        if (btn.label === "新建工程") root.newProjectRequested()
+                        else if (btn.label === "打开工程") root.openProjectRequested()
+                        else if (btn.label === "打开样例") root.openSampleRequested()
+                        else if (btn.label === "运行当前工程") root.runProjectRequested()
+                    }
+                }
+            }
+
+            WelcomeButton { label: "新建工程" }
+            WelcomeButton { label: "打开工程" }
+            WelcomeButton { label: "打开样例" }
+
+            Rectangle {
+                implicitHeight: 1
+                Layout.fillWidth: true
+                color: borderColor
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Text {
+                    text: "最近工程"
+                    color: mutedInkColor
+                    font.pixelSize: 12
+                    font.family: bodyFontFamily
+                }
+
+                Repeater {
+                    model: [
+                        { name: "huayan-v1-baseline.hy", path: "examples/projects/v1/" },
+                        { name: "conveyor-line-monitoring.hy", path: "examples/projects/v1/scenarios/" },
+                        { name: "power-environment-monitoring.hy", path: "examples/projects/v1/scenarios/" }
+                    ]
+
+                    delegate: Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 40
+                        radius: 8
+                        color: "transparent"
+                        border.width: 0
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.margins: 12
+                            spacing: 8
+
+                            Rectangle {
+                                implicitWidth: 4
+                                implicitHeight: 4
+                                radius: 2
+                                color: accentColor
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+
+                                Text {
+                                    text: modelData.name
+                                    color: inkColor
+                                    font.pixelSize: 13
+                                    font.family: bodyFontFamily
+                                }
+
+                                Text {
+                                    text: modelData.path
+                                    color: mutedInkColor
+                                    font.pixelSize: 11
+                                    font.family: bodyFontFamily
+                                }
+                            }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onEntered: parent.color = panelAltColor
+                            onExited: parent.color = "transparent"
+                            onClicked: root.openRecentRequested(modelData.path + modelData.name)
+                        }
+                    }
+                }
+
+                Rectangle {
+                    implicitHeight: 1
+                    Layout.fillWidth: true
+                    color: borderColor
+                }
+
+                WelcomeButton { label: "运行当前工程" }
+            }
+        }
+
+        Item { Layout.fillHeight: true }
+
+        ColumnLayout {
+            Layout.alignment: Qt.AlignHCenter
+            spacing: 4
+
+            Text {
+                text: "开源透明 · 本地优先 · 跨平台"
+                color: mutedInkColor
+                font.pixelSize: 11
+                font.family: bodyFontFamily
+            }
+        }
+    }
+}

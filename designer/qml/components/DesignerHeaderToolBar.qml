@@ -27,6 +27,7 @@ ToolBar {
     signal newProjectRequested()
     signal openProjectRequested()
     signal saveProjectRequested()
+    signal runProjectRequested()
     signal themeSelectionChanged(int index)
     signal toggleLeftPanelRequested()
     signal toggleRightPanelRequested()
@@ -148,6 +149,7 @@ ToolBar {
         HeaderButton { text: "新建"; implicitWidth: 62; onClicked: root.newProjectRequested() }
         HeaderButton { text: "打开"; implicitWidth: 62; onClicked: root.openProjectRequested() }
         HeaderButton { text: "保存"; implicitWidth: 62; onClicked: root.saveProjectRequested() }
+        HeaderButton { text: "运行"; implicitWidth: 62; onClicked: root.runProjectRequested() }
 
         Rectangle {
             implicitWidth: 1

@@ -1,4 +1,4 @@
-<RCC>
+﻿<RCC>
     <qresource prefix="/">
         <file>designer/qml/app/HyDesignerApp.qml</file>
         <file>designer/qml/app/HyDesignerWindow.qml</file>
@@ -19,6 +19,7 @@
         <file>designer/qml/components/DesignerStyledComponents.qml</file>
         <file>designer/qml/components/DesignerTemplateEntryPanel.qml</file>
         <file>designer/qml/components/DesignerWorkspacePane.qml</file>
+        <file>designer/qml/components/DesignerWelcomePage.qml</file>
         <file>runtime/qml/app/HyErrorPage.qml</file>
         <file>runtime/qml/app/HyRuntimeApp.qml</file>
         <file>runtime/qml/app/RuntimeTemplateResolver.js</file>
@@ -47,6 +48,8 @@
         <file>runtime/qml/components/common/qmldir</file>
         <file>runtime/qml/components/RuntimeSceneViewport.qml</file>
         <file>runtime/qml/components/RuntimeValidationStage.qml</file>
+        <file>runtime/qml/components/RuntimeWelcomePage.qml</file>
+        <file>runtime/qml/components/RuntimeErrorPage.qml</file>
         <file>runtime/qml/components/overview/IndustrialOverviewHeaderSection.qml</file>
         <file>runtime/qml/components/overview/IndustrialOverviewKpiBand.qml</file>
         <file>runtime/qml/components/overview/IndustrialOverviewMainRegion.qml</file>
@@ -121,7 +124,11 @@
         <file>runtime/templates/IndustrialVideoP0Template.qml</file>
         <file>docs/design/industrial-asset-guidelines.md</file>
         <file>shared/qml/theme/HySharedDesignTokens.qml</file>
-        <!-- shared/qml/components/ - 修复包装器导入路径 -->
+        <file>shared/qml/theme/ThemeTokens.qml</file>
+        <file>shared/qml/components/base/HyPanel.qml</file>
+        <file>shared/qml/components/base/HyCard.qml</file>
+        <file>shared/qml/components/base/HyButton.qml</file>
+        <!-- shared/qml/components/ - 淇鍖呰鍣ㄥ鍏ヨ矾寰?-->
         <file>shared/qml/components/alarm/HyAlarmTable.qml</file>
         <file>shared/qml/components/alarm/qmldir</file>
         <file>shared/qml/components/base/HyPanelSurface.qml</file>
