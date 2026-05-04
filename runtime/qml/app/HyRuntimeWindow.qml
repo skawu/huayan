@@ -5,7 +5,7 @@ import QtQuick.Controls
 import QtQuick.Window
 import "../components" as RuntimeComponents
 
-ApplicationWindow {
+Window {
     id: runtimeWindow
     width: 1280
     height: 800
@@ -22,8 +22,9 @@ ApplicationWindow {
     property string errorDetails: ""
     property string errorLogPath: ""
     property string projectFilePath: ""
+    property var projectDocument: ({})
 
-    readonly property bool previewMode: typeof projectDocument === "undefined"
+    readonly property bool previewMode: typeof projectDocument === "undefined" || !projectDocument || Object.keys(projectDocument).length === 0
     readonly property var activeProjectModel: activeProjectDocument && activeProjectDocument.project ? activeProjectDocument.project : activeProjectDocument
     readonly property bool hasActivePages: !!(activeProjectModel && activeProjectModel.pages && activeProjectModel.pages.length > 0)
     readonly property bool overlaysEnabled: false
@@ -235,6 +236,7 @@ ApplicationWindow {
                             model: [1, 2, 3, 4, 5, 6]
 
                             delegate: Rectangle {
+                                required property int modelData
                                 implicitWidth: 18
                                 implicitHeight: 18
                                 radius: 6
@@ -244,7 +246,7 @@ ApplicationWindow {
 
                                 Text {
                                     anchors.centerIn: parent
-                                    text: modelData
+                                    text: parent.modelData
                                     color: "#8eb8d8"
                                     font.pixelSize: 11
                                     font.bold: true
@@ -254,7 +256,7 @@ ApplicationWindow {
                                     anchors.fill: parent
                                     onClicked: {
                                         var pageIds = ["overview-page", "process-page", "detail-page", "video-page", "overview-p0-page", "video-p0-page"]
-                                        runtimeScene.selectPage(pageIds[modelData - 1])
+                                        runtimeScene.selectPage(pageIds[parent.modelData - 1])
                                     }
                                 }
                             }

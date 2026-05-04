@@ -39,7 +39,7 @@ Rectangle {
                 font.pixelSize: 42
                 font.bold: true
                 font.family: headingFontFamily
-                letterSpacing: 2
+                font.letterSpacing: 2
             }
 
             Text {

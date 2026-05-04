@@ -81,12 +81,11 @@ Rectangle {
                 color: panelAltColor
                 border.width: 1
                 border.color: borderColor
-                padding: 16
-                spacing: 12
 
                 ColumnLayout {
                     anchors.fill: parent
-                    spacing: 10
+                    anchors.margins: 16
+                    spacing: 12
 
                     RowLayout {
                         spacing: 8
