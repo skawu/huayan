@@ -1,4 +1,4 @@
-﻿<RCC>
+<RCC>
     <qresource prefix="/">
         <file>designer/qml/app/HyDesignerApp.qml</file>
         <file>designer/qml/app/HyDesignerWindow.qml</file>
@@ -154,4 +154,3 @@
         <file>shared/qml/components/video/qmldir</file>
     </qresource>
 </RCC>
-

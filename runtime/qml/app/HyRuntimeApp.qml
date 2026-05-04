@@ -197,10 +197,7 @@ ApplicationWindow {
     // ============================================================
     HyRuntimeWindow {
         id: runtimeWindow
-        x: 0
-        y: 0
-        width: root.width
-        height: root.height
+        anchors.fill: parent
         visible: root.appState === 2
         projectDocument: root.projectDocument
     }

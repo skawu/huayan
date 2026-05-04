@@ -5,12 +5,10 @@ import QtQuick.Controls
 import QtQuick.Window
 import "../components" as RuntimeComponents
 
-Window {
+Item {
     id: runtimeWindow
     width: 1280
     height: 800
-    visible: true
-    color: "#081119"
 
     property string runtimeState: "welcome"
     property string runtimeStatus: "normal"
@@ -143,6 +141,34 @@ Window {
         id: mainStack
         anchors.fill: parent
         initialItem: welcomePage
+        replaceEnter: Transition {
+            PropertyAnimation {
+                property: "opacity"
+                from: 0
+                to: 1
+                duration: 300
+            }
+            PropertyAnimation {
+                property: "scale"
+                from: 0.95
+                to: 1
+                duration: 300
+            }
+        }
+        replaceExit: Transition {
+            PropertyAnimation {
+                property: "opacity"
+                from: 1
+                to: 0
+                duration: 300
+            }
+            PropertyAnimation {
+                property: "scale"
+                from: 1
+                to: 0.95
+                duration: 300
+            }
+        }
 
         Component {
             id: welcomePage
@@ -236,7 +262,6 @@ Window {
                             model: [1, 2, 3, 4, 5, 6]
 
                             delegate: Rectangle {
-                                required property int modelData
                                 implicitWidth: 18
                                 implicitHeight: 18
                                 radius: 6
@@ -246,7 +271,7 @@ Window {
 
                                 Text {
                                     anchors.centerIn: parent
-                                    text: parent.modelData
+                                    text: modelData
                                     color: "#8eb8d8"
                                     font.pixelSize: 11
                                     font.bold: true
@@ -256,7 +281,7 @@ Window {
                                     anchors.fill: parent
                                     onClicked: {
                                         var pageIds = ["overview-page", "process-page", "detail-page", "video-page", "overview-p0-page", "video-p0-page"]
-                                        runtimeScene.selectPage(pageIds[parent.modelData - 1])
+                                        runtimeScene.selectPage(pageIds[modelData - 1])
                                     }
                                 }
                             }
@@ -315,12 +340,18 @@ Window {
 
     Shortcut {
         sequence: StandardKey.Cancel
-        onActivated: runtimeWindow.visibility = runtimeWindow.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen
+        onActivated: {
+            var w = runtimeWindow.Window.window
+            if (w) w.visibility = w.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen
+        }
     }
 
     Shortcut {
         sequence: "F11"
-        onActivated: runtimeWindow.visibility = runtimeWindow.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen
+        onActivated: {
+            var w = runtimeWindow.Window.window
+            if (w) w.visibility = w.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen
+        }
     }
 
     Shortcut {

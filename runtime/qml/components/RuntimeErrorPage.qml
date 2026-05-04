@@ -85,7 +85,7 @@ Rectangle {
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: 16
-                    spacing: 12
+                    spacing: 10
 
                     RowLayout {
                         spacing: 8
