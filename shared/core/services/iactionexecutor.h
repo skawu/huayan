@@ -35,8 +35,8 @@ class IActionExecutor : public QObject
     Q_OBJECT
 
 public:
-    explicit IActionExecutor(QObject *parent = nullptr);
-    ~IActionExecutor() override;
+    explicit IActionExecutor(QObject *parent = nullptr) : QObject(parent) {}
+    ~IActionExecutor() override = default;
 
     /// @brief 注册动作（连接控件信号到执行器）
     /// @param actions  动作模型数据列表（每个元素为 QVariantMap 格式的 ActionModel）

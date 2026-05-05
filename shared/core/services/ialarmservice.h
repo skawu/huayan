@@ -93,8 +93,8 @@ class IAlarmService : public QObject
     Q_OBJECT
 
 public:
-    explicit IAlarmService(QObject *parent = nullptr);
-    ~IAlarmService() override;
+    explicit IAlarmService(QObject *parent = nullptr) : QObject(parent) {}
+    ~IAlarmService() override = default;
 
     // ── 告警查询 ─────────────────────────────────────────────
 

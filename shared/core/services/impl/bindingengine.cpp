@@ -165,11 +165,11 @@ void BindingEngine::refreshBindingsForObject(QObject *target)
 void BindingEngine::suspendAll()
 {
     m_suspended = true;
-    qDebug() << "BindingEngine: suspended (skeleton: no-op)";
+    qDebug() << "BindingEngine: suspended";
 }
 
 void BindingEngine::resumeAll()
 {
     m_suspended = false;
-    qDebug() << "BindingEngine: resumed (skeleton: no-op)";
+    qDebug() << "BindingEngine: resumed";
 }
