@@ -5,11 +5,7 @@
 #include <QString>
 #include <QVariant>
 #include <QJsonObject>
-
-//
-// 前向声明
-//
-struct BindingModel;
+#include <QList>
 
 /// @brief BindingEngine 接口
 ///
@@ -28,6 +24,9 @@ struct BindingModel;
 /// - 多源绑定 → V1.2+
 /// - 回写 tag → 属于 Action 范畴
 ///
+/// 注意：BindingModel 为 V1.1 新增的结构化模型类型，在实现层定义。
+///       接口层使用 QVariantMap 传递 BindingModel 数据，避免对 incomplete type 的依赖。
+///
 class IBindingEngine : public QObject
 {
     Q_OBJECT
@@ -37,15 +36,15 @@ public:
     ~IBindingEngine() override;
 
     /// @brief 注册单个绑定
-    /// @param binding  绑定模型（结构化 BindingModel）
+    /// @param binding  绑定模型数据（QVariantMap 格式的 BindingModel）
     /// @param target   目标控件指针
     /// @return true 注册成功
-    Q_INVOKABLE virtual bool registerBinding(const BindingModel &binding, QObject *target) = 0;
+    Q_INVOKABLE virtual bool registerBinding(const QVariantMap &binding, QObject *target) = 0;
 
     /// @brief 批量注册绑定
-    /// @param bindings 绑定模型列表
+    /// @param bindings 绑定模型数据列表（每个元素为 QVariantMap 格式的 BindingModel）
     /// @param target   目标控件指针
-    Q_INVOKABLE virtual void registerBindings(const QList<BindingModel> &bindings, QObject *target) = 0;
+    Q_INVOKABLE virtual void registerBindings(const QVariantList &bindings, QObject *target) = 0;
 
     /// @brief 注销指定绑定
     /// @param bindingId 绑定唯一标识

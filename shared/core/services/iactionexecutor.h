@@ -7,10 +7,6 @@
 #include <QJsonObject>
 #include <QList>
 
-//
-// 前向声明
-//
-struct ActionModel;
 class ITagService;
 
 /// @brief Action 执行器接口
@@ -31,6 +27,9 @@ class ITagService;
 /// - 循环/定时触发 → V1.2+
 /// - 脚本动作 → V2.0+
 ///
+/// 注意：ActionModel 为 V1.1 新增的结构化模型类型，在实现层定义。
+///       接口层使用 QVariantMap 传递 ActionModel 数据，避免对 incomplete type 的依赖。
+///
 class IActionExecutor : public QObject
 {
     Q_OBJECT
@@ -40,9 +39,9 @@ public:
     ~IActionExecutor() override;
 
     /// @brief 注册动作（连接控件信号到执行器）
-    /// @param actions  动作模型列表
+    /// @param actions  动作模型数据列表（每个元素为 QVariantMap 格式的 ActionModel）
     /// @param source   触发信号的控件指针
-    Q_INVOKABLE virtual void registerActions(const QList<ActionModel> &actions, QObject *source) = 0;
+    Q_INVOKABLE virtual void registerActions(const QVariantList &actions, QObject *source) = 0;
 
     /// @brief 注销某个控件上的所有动作
     /// @param source 触发信号的控件指针
