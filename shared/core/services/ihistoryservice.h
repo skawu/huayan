@@ -81,8 +81,8 @@ class IHistoryService : public QObject
     Q_OBJECT
 
 public:
-    explicit IHistoryService(QObject *parent = nullptr);
-    ~IHistoryService() override;
+    explicit IHistoryService(QObject *parent = nullptr) : QObject(parent) {}
+    ~IHistoryService() override = default;
 
     // ── 历史数据查询 ─────────────────────────────────────────
 

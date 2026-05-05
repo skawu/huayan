@@ -32,8 +32,8 @@ class IProtocolAdapter : public QObject
     Q_OBJECT
 
 public:
-    explicit IProtocolAdapter(QObject *parent = nullptr);
-    ~IProtocolAdapter() override;
+    explicit IProtocolAdapter(QObject *parent = nullptr) : QObject(parent) {}
+    ~IProtocolAdapter() override = default;
 
     // ── 生命周期 ─────────────────────────────────────────────
 

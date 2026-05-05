@@ -32,8 +32,8 @@ class IBindingEngine : public QObject
     Q_OBJECT
 
 public:
-    explicit IBindingEngine(QObject *parent = nullptr);
-    ~IBindingEngine() override;
+    explicit IBindingEngine(QObject *parent = nullptr) : QObject(parent) {}
+    ~IBindingEngine() override = default;
 
     /// @brief 注册单个绑定
     /// @param binding  绑定模型数据（QVariantMap 格式的 BindingModel）
