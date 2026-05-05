@@ -21,6 +21,8 @@ add_library(HuayanShared STATIC
     core/services/ialarmservice.h
     core/services/ihistoryservice.h
     core/services/iauthservice.h
+    core/services/impl/bindingengine.cpp
+    core/services/impl/bindingengine.h
     core/project/projectmodel.cpp
     core/project/projectmodel.h
     core/project/projectdocument.cpp
