@@ -209,7 +209,7 @@ Rectangle {
             Item {
                 visible: root.panelVisible
                 Layout.fillWidth: true
-                Layout.preferredHeight: 200
+                Layout.preferredHeight: root.activeTab === "Properties" ? 300 : 200
 
                 Rectangle {
                     anchors.fill: parent
@@ -218,32 +218,212 @@ Rectangle {
                     border.width: 1
                     border.color: root.borderColor
 
-                    Text {
-                        anchors.centerIn: parent
-                        text: "Properties Panel"
-                        color: root.mutedInkColor
-                        font.pixelSize: 12
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        visible: root.activeTab === "Properties"
+                        spacing: 8
+
+                        Text {
+                            text: "Properties"
+                            color: root.inkColor
+                            font.pixelSize: 14
+                            font.bold: true
+                            font.family: root.headingFontFamily
+                        }
+
+                        Text {
+                            text: "Select an element to view its properties."
+                            color: root.mutedInkColor
+                            font.pixelSize: 11
+                            font.family: root.bodyFontFamily
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.topMargin: 40
+                        }
                     }
-                }
-            }
 
-            Item {
-                visible: root.panelVisible
-                Layout.fillWidth: true
-                Layout.preferredHeight: 200
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        visible: root.activeTab === "Bindings"
+                        spacing: 12
 
-                Rectangle {
-                    anchors.fill: parent
-                    radius: 12
-                    color: root.panelAltColor
-                    border.width: 1
-                    border.color: root.borderColor
+                        RowLayout {
+                            Layout.fillWidth: true
 
-                    Text {
-                        anchors.centerIn: parent
-                        text: "Bindings & Actions Panel"
-                        color: root.mutedInkColor
-                        font.pixelSize: 12
+                            Text {
+                                text: "Bindings"
+                                color: root.inkColor
+                                font.pixelSize: 14
+                                font.bold: true
+                                font.family: root.headingFontFamily
+                            }
+
+                            Item { Layout.fillWidth: true }
+
+                            Rectangle {
+                                implicitWidth: 70
+                                implicitHeight: 28
+                                radius: 8
+                                color: root.highlightColor
+                                border.width: 1
+                                border.color: root.highlightColor
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "Add +"
+                                    color: "#08111b"
+                                    font.pixelSize: 11
+                                    font.bold: true
+                                    font.family: root.bodyFontFamily
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: {
+                                        root.clearBindingEditorRequested()
+                                    }
+                                }
+                            }
+                        }
+
+                        Text {
+                            text: "Bind element properties to data sources."
+                            color: root.mutedInkColor
+                            font.pixelSize: 11
+                            font.family: root.bodyFontFamily
+                            wrapMode: Text.Wrap
+                        }
+
+                        Item { Layout.fillHeight: true }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignHCenter
+                            spacing: 8
+                            visible: false
+
+                            Text {
+                                text: "No bindings yet"
+                                color: root.inkColor
+                                font.pixelSize: 12
+                                font.bold: true
+                                font.family: root.headingFontFamily
+                                Layout.alignment: Qt.AlignHCenter
+                            }
+
+                            Text {
+                                text: "Click Add to create a binding."
+                                color: root.mutedInkColor
+                                font.pixelSize: 10
+                                font.family: root.bodyFontFamily
+                                Layout.alignment: Qt.AlignHCenter
+                            }
+                        }
+                    }
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        visible: root.activeTab === "Actions"
+                        spacing: 12
+
+                        RowLayout {
+                            Layout.fillWidth: true
+
+                            Text {
+                                text: "Actions"
+                                color: root.inkColor
+                                font.pixelSize: 14
+                                font.bold: true
+                                font.family: root.headingFontFamily
+                            }
+
+                            Item { Layout.fillWidth: true }
+
+                            Rectangle {
+                                implicitWidth: 70
+                                implicitHeight: 28
+                                radius: 8
+                                color: root.accentColor
+                                border.width: 1
+                                border.color: root.accentColor
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "Add +"
+                                    color: "#08111b"
+                                    font.pixelSize: 11
+                                    font.bold: true
+                                    font.family: root.bodyFontFamily
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    onClicked: {
+                                        root.clearActionEditorRequested()
+                                    }
+                                }
+                            }
+                        }
+
+                        Text {
+                            text: "Define actions triggered by user interactions."
+                            color: root.mutedInkColor
+                            font.pixelSize: 11
+                            font.family: root.bodyFontFamily
+                            wrapMode: Text.Wrap
+                        }
+
+                        Item { Layout.fillHeight: true }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignHCenter
+                            spacing: 8
+                            visible: false
+
+                            Text {
+                                text: "No actions yet"
+                                color: root.inkColor
+                                font.pixelSize: 12
+                                font.bold: true
+                                font.family: root.headingFontFamily
+                                Layout.alignment: Qt.AlignHCenter
+                            }
+
+                            Text {
+                                text: "Click Add to create an action."
+                                color: root.mutedInkColor
+                                font.pixelSize: 10
+                                font.family: root.bodyFontFamily
+                                Layout.alignment: Qt.AlignHCenter
+                            }
+                        }
+                    }
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        visible: root.activeTab === "Layout"
+                        spacing: 8
+
+                        Text {
+                            text: "Layout"
+                            color: root.inkColor
+                            font.pixelSize: 14
+                            font.bold: true
+                            font.family: root.headingFontFamily
+                        }
+
+                        Text {
+                            text: "Adjust element position and size."
+                            color: root.mutedInkColor
+                            font.pixelSize: 11
+                            font.family: root.bodyFontFamily
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.topMargin: 40
+                        }
                     }
                 }
             }
