@@ -15,8 +15,10 @@ endif()
 get_filename_component(CMAKE_INSTALL_PREFIX "${CMAKE_INSTALL_PREFIX}" ABSOLUTE CACHE)
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS
-    Core Quick QuickControls2 Network Sql Charts
+    Core Quick QuickControls2 Network Sql Charts Test
 )
+
+include(CTest)
 
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
@@ -26,6 +28,9 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 add_subdirectory(shared)
 add_subdirectory(designer)
 add_subdirectory(runtime)
+if(BUILD_TESTING)
+    add_subdirectory(tests)
+endif()
 
 # V1 正式样例与用户说明进入安装/打包产物，保证开箱即用。
 install(
