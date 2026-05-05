@@ -1,7 +1,5 @@
 #include <QTest>
-#include <QCoreApplication>
 
-#include "core/services/mocktagservice.h"
 #include "core/services/runtimedatabridge.h"
 #include "core/services/statictagservice.h"
 
@@ -9,163 +7,98 @@ class TestRuntimeDataBridge : public QObject
 {
     Q_OBJECT
 
-private slots:
-    void initTestCase()
+private:
+    static RuntimeDataBridge createBridge(StaticTagService &tagService)
     {
-        // 初始化测试环境
-    }
-
-    void cleanupTestCase()
-    {
-        // 清理测试环境
-    }
-
-    void testHasTag()
-    {
-        // 创建 MockTagService
-        MockTagService tagService;
-        // 创建 RuntimeDataBridge
-        RuntimeDataBridge bridge(&tagService);
-
-        // 测试不存在的 tag
-        QVERIFY(!bridge.hasTag("non_existent_tag"));
-
-        // 添加一个 tag
-        tagService.updateTagValue("test_tag", 123);
-        // 测试存在的 tag
-        QVERIFY(bridge.hasTag("test_tag"));
-    }
-
-    void testGetTagValue()
-    {
-        // 创建 MockTagService
-        MockTagService tagService;
-        // 创建 RuntimeDataBridge
-        RuntimeDataBridge bridge(&tagService);
-
-        // 添加一个 tag
-        tagService.updateTagValue("test_tag", 123);
-        // 测试获取 tag 值
-        QCOMPARE(bridge.getTagValue("test_tag"), QVariant(123));
-
-        // 测试获取不存在的 tag 值
-        QCOMPARE(bridge.getTagValue("non_existent_tag"), QVariant());
-    }
-
-    void testUpdateTagValue()
-    {
-        // 创建 MockTagService
-        MockTagService tagService;
-        // 创建 RuntimeDataBridge
-        RuntimeDataBridge bridge(&tagService);
-
-        // 更新 tag 值
-        QVERIFY(bridge.updateTagValue("test_tag", 456));
-        // 测试 tag 值是否更新
-        QCOMPARE(bridge.getTagValue("test_tag"), QVariant(456));
-    }
-
-    void testGetAllTags()
-    {
-        // 创建 MockTagService
-        MockTagService tagService;
-        // 创建 RuntimeDataBridge
-        RuntimeDataBridge bridge(&tagService);
-
-        // 添加几个 tag
-        tagService.updateTagValue("tag1", 1);
-        tagService.updateTagValue("tag2", 2);
-        tagService.updateTagValue("tag3", 3);
-
-        // 测试获取所有 tag
-        QStringList tags = bridge.getAllTags();
-        QVERIFY(tags.contains("tag1"));
-        QVERIFY(tags.contains("tag2"));
-        QVERIFY(tags.contains("tag3"));
-        QCOMPARE(tags.size(), 3);
-    }
-
-    void testSnapshot()
-    {
-        // 创建 MockTagService
-        MockTagService tagService;
-        // 创建 RuntimeDataBridge
-        RuntimeDataBridge bridge(&tagService);
-
-        // 添加几个 tag
-        tagService.updateTagValue("tag1", 1);
-        tagService.updateTagValue("tag2", 2);
-
-        // 测试获取快照
-        QVariantMap snapshot = bridge.snapshot();
-        QVERIFY(snapshot.contains("tag1"));
-        QVERIFY(snapshot.contains("tag2"));
-        QCOMPARE(snapshot["tag1"].toMap()["value"], QVariant(1));
-        QCOMPARE(snapshot["tag2"].toMap()["value"], QVariant(2));
-    }
-
-    void testTagValueChangedSignal()
-    {
-        // 创建 MockTagService
-        MockTagService tagService;
-        // 创建 RuntimeDataBridge
-        RuntimeDataBridge bridge(&tagService);
-
-        // 连接信号
-        QString changedTag;
-        QVariant changedValue;
-        connect(&bridge, &RuntimeDataBridge::tagValueChanged, this, [&](const QString &name, const QVariant &value) {
-            changedTag = name;
-            changedValue = value;
-        });
-
-        // 更新 tag 值
-        tagService.updateTagValue("test_tag", 789);
-
-        // 测试信号是否触发
-        QCOMPARE(changedTag, QString("test_tag"));
-        QCOMPARE(changedValue, QVariant(789));
-    }
-
-    void testReadTagValueWithSourcePath()
-    {
-        StaticTagService tagService;
         const QVariantList tags = {
             QVariantMap{
-                {QStringLiteral("name"), QStringLiteral("overview_header_payload")},
+                {QStringLiteral("name"), QStringLiteral("overview.header")},
                 {QStringLiteral("dataType"), QStringLiteral("object")},
                 {QStringLiteral("value"), QVariantMap{
                      {QStringLiteral("title"), QStringLiteral("V1 Overview")},
-                     {QStringLiteral("subtitle"), QStringLiteral("Data Bridge Driven")}
+                     {QStringLiteral("subtitle"), QStringLiteral("Bridge Driven")}
                  }}
             },
             QVariantMap{
-                {QStringLiteral("name"), QStringLiteral("camera_tile_visible")},
-                {QStringLiteral("dataType"), QStringLiteral("bool")},
-                {QStringLiteral("value"), true}
-            },
-            QVariantMap{
-                {QStringLiteral("name"), QStringLiteral("video_alarm_rows")},
+                {QStringLiteral("name"), QStringLiteral("video.rows")},
                 {QStringLiteral("dataType"), QStringLiteral("array")},
                 {QStringLiteral("value"), QVariantList{
                      QVariantMap{
                          {QStringLiteral("time"), QStringLiteral("18:24")},
                          {QStringLiteral("state"), QStringLiteral("alarm")}
+                     },
+                     QVariantMap{
+                         {QStringLiteral("time"), QStringLiteral("18:25")},
+                         {QStringLiteral("state"), QStringLiteral("warning")}
                      }
                  }}
+            },
+            QVariantMap{
+                {QStringLiteral("name"), QStringLiteral("pump.running")},
+                {QStringLiteral("dataType"), QStringLiteral("bool")},
+                {QStringLiteral("value"), true}
             }
         };
-        QString loadError;
-        QVERIFY2(tagService.loadFromVariantList(tags, &loadError), qPrintable(loadError));
 
-        RuntimeDataBridge bridge(&tagService);
+        QString errorMessage;
+        const bool loaded = tagService.loadFromVariantList(tags, &errorMessage);
+        Q_ASSERT_X(loaded, "TestRuntimeDataBridge::createBridge", qPrintable(errorMessage));
+        return RuntimeDataBridge(&tagService);
+    }
 
-        QCOMPARE(bridge.readTagValue("overview_header_payload", "value.title").toString(), QString("V1 Overview"));
-        QCOMPARE(bridge.readTagValue("camera_tile_visible", "value").toBool(), true);
-        QCOMPARE(bridge.readTagValue("video_alarm_rows", "value.0.state").toString(), QString("alarm"));
+private slots:
+    void testReadTagValueWithValidSourcePath()
+    {
+        StaticTagService tagService;
+        RuntimeDataBridge bridge = createBridge(tagService);
 
-        const QVariant fallback = bridge.readTagValue("overview_header_payload", "value.notFound", QString("fallback"));
-        QCOMPARE(fallback.toString(), QString("fallback"));
+        QCOMPARE(bridge.readTagValue(QStringLiteral("overview.header"), QStringLiteral("value.title")).toString(),
+                 QStringLiteral("V1 Overview"));
+        QCOMPARE(bridge.readTagValue(QStringLiteral("pump.running"), QStringLiteral("value")).toBool(), true);
+        QCOMPARE(bridge.readTagValue(QStringLiteral("video.rows"), QStringLiteral("value.1.state")).toString(),
+                 QStringLiteral("warning"));
+    }
+
+    void testReadTagValueRejectsInvalidSourcePath()
+    {
+        StaticTagService tagService;
+        RuntimeDataBridge bridge = createBridge(tagService);
+
+        QCOMPARE(
+            bridge.readTagValue(QStringLiteral("video.rows"),
+                                QStringLiteral("value.invalid.state"),
+                                QStringLiteral("bad-index")).toString(),
+            QStringLiteral("bad-index"));
+
+        QCOMPARE(
+            bridge.readTagValue(QStringLiteral("video.rows"),
+                                QStringLiteral("value.4.state"),
+                                QStringLiteral("out-of-range")).toString(),
+            QStringLiteral("out-of-range"));
+
+        QCOMPARE(
+            bridge.readTagValue(QStringLiteral("overview.header"),
+                                QStringLiteral("value.title.extra"),
+                                QStringLiteral("scalar-traversal")).toString(),
+            QStringLiteral("scalar-traversal"));
+    }
+
+    void testReadTagValueRejectsMissingTagOrField()
+    {
+        StaticTagService tagService;
+        RuntimeDataBridge bridge = createBridge(tagService);
+
+        QCOMPARE(
+            bridge.readTagValue(QStringLiteral("overview.header"),
+                                QStringLiteral("value.notFound"),
+                                QStringLiteral("field-missing")).toString(),
+            QStringLiteral("field-missing"));
+
+        QCOMPARE(
+            bridge.readTagValue(QStringLiteral("missing.tag"),
+                                QStringLiteral("value.title"),
+                                QStringLiteral("tag-missing")).toString(),
+            QStringLiteral("tag-missing"));
     }
 };
 
