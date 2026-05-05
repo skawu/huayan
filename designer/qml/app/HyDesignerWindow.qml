@@ -2982,16 +2982,95 @@ ApplicationWindow {
         monoFontFamily: designerWindow.monoFont
     }
 
-    DesignerComponents.DesignerWorkspacePane {
-        id: workspacePane
+    StackView {
+        id: mainStack
         anchors.fill: parent
-        designerContext: designerWindow
-        hasProject: designerWindow.designerState !== "welcome"
-        templateModel: templateModel
-        pageModel: pageModel
-        layerModel: layerModel
-        libraryModel: libraryModel
-        assetModel: assetModel
+        initialItem: designerState === "welcome" ? welcomePage : editorPage
+        replaceEnter: Transition {
+            PropertyAnimation {
+                property: "opacity"
+                from: 0
+                to: 1
+                duration: 300
+            }
+            PropertyAnimation {
+                property: "scale"
+                from: 0.95
+                to: 1
+                duration: 300
+            }
+        }
+        replaceExit: Transition {
+            PropertyAnimation {
+                property: "opacity"
+                from: 1
+                to: 0
+                duration: 300
+            }
+            PropertyAnimation {
+                property: "scale"
+                from: 1
+                to: 0.95
+                duration: 300
+            }
+        }
+
+        Component {
+            id: welcomePage
+
+            DesignerComponents.DesignerWelcomePage {
+                anchors.fill: parent
+                panelColor: designerWindow.panel
+                panelAltColor: designerWindow.panelAlt
+                accentColor: designerWindow.accent
+                borderColor: designerWindow.border
+                inkColor: designerWindow.ink
+                mutedInkColor: designerWindow.mutedInk
+                headingFontFamily: designerWindow.headingFont
+                bodyFontFamily: designerWindow.bodyFont
+
+                onNewProjectRequested: designerWindow.resetProject()
+                onOpenProjectRequested: designerWindow.openProject()
+                onOpenSampleRequested: {
+                    openProjectFromPath("file:///examples/projects/v1/huayan-v1-baseline.hy")
+                }
+                onOpenRecentRequested: function(filePath) {
+                    openProjectFromPath("file:///" + filePath)
+                }
+                onRunProjectRequested: {
+                    if (currentProjectFile.length > 0) {
+                        statusMessage = "Running project..."
+                    }
+                }
+            }
+        }
+
+        Component {
+            id: editorPage
+
+            DesignerComponents.DesignerWorkspacePane {
+                id: workspacePane
+                anchors.fill: parent
+                designerContext: designerWindow
+                hasProject: designerWindow.designerState !== "welcome"
+                templateModel: templateModel
+                pageModel: pageModel
+                layerModel: layerModel
+                libraryModel: libraryModel
+                assetModel: assetModel
+            }
+        }
+    }
+
+    Connections {
+        target: designerWindow
+        function onDesignerStateChanged() {
+            if (designerState === "welcome") {
+                mainStack.replace(welcomePage)
+            } else {
+                mainStack.replace(editorPage)
+            }
+        }
     }
 
 }

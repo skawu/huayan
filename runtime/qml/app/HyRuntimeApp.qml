@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Window
 import QtQuick.Controls
+import QtQuick.Layouts
 
 /**
  * @file HyRuntimeApp.qml
@@ -38,30 +39,30 @@ ApplicationWindow {
         Error
     }
 
-    property int appState: RuntimeApp.State.Welcome
+    property int appState: 0
     property string errorMessage: ""
-    property var projectDocument: typeof projectDocument !== "undefined" ? projectDocument : ({})
+    property var projectDocument: ({})
 
     // ============================================================
     // 状态切换
     // ============================================================
     function enterWelcome() {
-        appState = RuntimeApp.State.Welcome
+        appState = 0
         errorMessage = ""
     }
 
     function enterLoading() {
-        appState = RuntimeApp.State.Loading
+        appState = 1
         errorMessage = ""
     }
 
     function enterRunning() {
-        appState = RuntimeApp.State.Running
+        appState = 2
         errorMessage = ""
     }
 
     function enterError(msg) {
-        appState = RuntimeApp.State.Error
+        appState = 3
         errorMessage = msg || "Unknown error"
         console.warn("RuntimeApp entered error state:", errorMessage)
     }
@@ -93,7 +94,7 @@ ApplicationWindow {
     // ============================================================
     Rectangle {
         anchors.fill: parent
-        visible: root.appState === RuntimeApp.State.Welcome
+        visible: root.appState === 0
         color: "#081119"
 
         Column {
@@ -170,7 +171,7 @@ ApplicationWindow {
     // ============================================================
     Rectangle {
         anchors.fill: parent
-        visible: root.appState === RuntimeApp.State.Loading
+        visible: root.appState === 1
         color: "#081119"
 
         Column {
@@ -197,7 +198,7 @@ ApplicationWindow {
     HyRuntimeWindow {
         id: runtimeWindow
         anchors.fill: parent
-        visible: root.appState === RuntimeApp.State.Running
+        visible: root.appState === 2
         projectDocument: root.projectDocument
     }
 
@@ -206,7 +207,7 @@ ApplicationWindow {
     // ============================================================
     Rectangle {
         anchors.fill: parent
-        visible: root.appState === RuntimeApp.State.Error
+        visible: root.appState === 3
         color: "#1a1a2e"
 
         ColumnLayout {

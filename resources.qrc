@@ -1,4 +1,4 @@
-﻿<RCC>
+<RCC>
     <qresource prefix="/">
         <file>designer/qml/app/HyDesignerApp.qml</file>
         <file>designer/qml/app/HyDesignerWindow.qml</file>
@@ -50,6 +50,7 @@
         <file>runtime/qml/components/RuntimeValidationStage.qml</file>
         <file>runtime/qml/components/RuntimeWelcomePage.qml</file>
         <file>runtime/qml/components/RuntimeErrorPage.qml</file>
+        <file>runtime/qml/components/RuntimeStatusBar.qml</file>
         <file>runtime/qml/components/overview/IndustrialOverviewHeaderSection.qml</file>
         <file>runtime/qml/components/overview/IndustrialOverviewKpiBand.qml</file>
         <file>runtime/qml/components/overview/IndustrialOverviewMainRegion.qml</file>

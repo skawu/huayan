@@ -39,7 +39,7 @@ Rectangle {
                 font.pixelSize: 36
                 font.bold: true
                 font.family: headingFontFamily
-                letterSpacing: 2
+                font.letterSpacing: 2
             }
 
             Text {
@@ -129,40 +129,50 @@ Rectangle {
                         { name: "power-environment-monitoring.hy", path: "examples/projects/v1/scenarios/" }
                     ]
 
-                    delegate: Rectangle {
+                    delegate: Item {
+                        id: delegateItem
+                        required property var modelData
                         Layout.fillWidth: true
                         implicitHeight: 36
-                        radius: 6
-                        color: "transparent"
 
-                        RowLayout {
+                        Rectangle {
                             anchors.fill: parent
-                            anchors.margins: 10
-                            spacing: 8
+                            radius: 6
+                            color: "transparent"
 
-                            Rectangle {
-                                implicitWidth: 3
-                                implicitHeight: 3
-                                radius: 1.5
-                                color: accentColor
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.margins: 10
+                                spacing: 8
+
+                                Rectangle {
+                                    implicitWidth: 3
+                                    implicitHeight: 3
+                                    radius: 1.5
+                                    color: accentColor
+                                }
+
+                                Text {
+                                    text: delegateItem.modelData ? delegateItem.modelData.name : ""
+                                    color: inkColor
+                                    font.pixelSize: 12
+                                    font.family: bodyFontFamily
+                                    Layout.fillWidth: true
+                                    horizontalAlignment: Text.AlignLeft
+                                }
                             }
 
-                            Text {
-                                text: modelData.name
-                                color: inkColor
-                                font.pixelSize: 12
-                                font.family: bodyFontFamily
-                                Layout.fillWidth: true
-                                horizontalAlignment: Text.AlignLeft
+                            MouseArea {
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onEntered: parent.color = panelAltColor
+                                onExited: parent.color = "transparent"
+                                onClicked: {
+                                    if (delegateItem.modelData) {
+                                        root.openRecentRequested(delegateItem.modelData.path + delegateItem.modelData.name)
+                                    }
+                                }
                             }
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            onEntered: parent.color = panelAltColor
-                            onExited: parent.color = "transparent"
-                            onClicked: root.openRecentRequested(modelData.path + modelData.name)
                         }
                     }
                 }

@@ -5,12 +5,10 @@ import QtQuick.Controls
 import QtQuick.Window
 import "../components" as RuntimeComponents
 
-ApplicationWindow {
+Item {
     id: runtimeWindow
     width: 1280
     height: 800
-    visible: true
-    color: "#081119"
 
     property string runtimeState: "welcome"
     property string runtimeStatus: "normal"
@@ -22,8 +20,9 @@ ApplicationWindow {
     property string errorDetails: ""
     property string errorLogPath: ""
     property string projectFilePath: ""
+    property var projectDocument: ({})
 
-    readonly property bool previewMode: typeof projectDocument === "undefined"
+    readonly property bool previewMode: typeof projectDocument === "undefined" || !projectDocument || Object.keys(projectDocument).length === 0
     readonly property var activeProjectModel: activeProjectDocument && activeProjectDocument.project ? activeProjectDocument.project : activeProjectDocument
     readonly property bool hasActivePages: !!(activeProjectModel && activeProjectModel.pages && activeProjectModel.pages.length > 0)
     readonly property bool overlaysEnabled: false
@@ -142,6 +141,34 @@ ApplicationWindow {
         id: mainStack
         anchors.fill: parent
         initialItem: welcomePage
+        replaceEnter: Transition {
+            PropertyAnimation {
+                property: "opacity"
+                from: 0
+                to: 1
+                duration: 300
+            }
+            PropertyAnimation {
+                property: "scale"
+                from: 0.95
+                to: 1
+                duration: 300
+            }
+        }
+        replaceExit: Transition {
+            PropertyAnimation {
+                property: "opacity"
+                from: 1
+                to: 0
+                duration: 300
+            }
+            PropertyAnimation {
+                property: "scale"
+                from: 1
+                to: 0.95
+                duration: 300
+            }
+        }
 
         Component {
             id: welcomePage
@@ -313,12 +340,18 @@ ApplicationWindow {
 
     Shortcut {
         sequence: StandardKey.Cancel
-        onActivated: runtimeWindow.visibility = runtimeWindow.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen
+        onActivated: {
+            var w = runtimeWindow.Window.window
+            if (w) w.visibility = w.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen
+        }
     }
 
     Shortcut {
         sequence: "F11"
-        onActivated: runtimeWindow.visibility = runtimeWindow.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen
+        onActivated: {
+            var w = runtimeWindow.Window.window
+            if (w) w.visibility = w.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen
+        }
     }
 
     Shortcut {
