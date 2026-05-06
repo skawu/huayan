@@ -1,79 +1,116 @@
-# Huayan SCADA V1.1.0.0 PRD：Designer Action UI
+# Huayan SCADA V1.1.0.0 PRD：Designer Action UI（模型驱动版）
 
 目标版本：V1.1.0.0
 
 文档状态：PRD 草案，供负责人审查与研发排期使用。
 
-边界说明：
-- 不回压 V1.0.0.0 发布。
-- V1.1.0.0 聚焦基础工业能力最小闭环。
-- 不将 Huayan 包装为完整工业现场 SCADA。
+## 1. 产品定位
 
-## 背景
-Huayan 工程模型中已有 actionModels，但 Designer 缺少动作编辑界面。用户无法在 Designer 中配置按钮、动作入口、确认动作或模拟控制请求，只能依赖样例 JSON。
+Action UI 不是“按钮点击后做什么”的控件行为配置，而是 **事件触发链定义器**。
 
-## 目标
-建立 Designer Inspector 的 Actions Tab 最小闭环，让用户可以为选中组件配置基础动作，并保存到 `.hy` 工程，Runtime 加载后可展示动作入口或执行模拟动作处理。
+它定义的是：
 
-## 用户场景
-用户选中一个工业按钮，在 Actions Tab 中配置“启动 1# 泵”动作，设置 actionId、actionName、target、confirmRequired 和 payload，保存工程后 Runtime 中显示动作入口并可触发模拟日志。
+```text
+trigger event → command/action model → confirmation / payload / target → runtime dispatcher → result / log / state feedback
+```
 
-## 功能范围
-### Actions Tab
+用户在 Designer 中编辑的是工程级事件链，而不是单个按钮的私有行为。
+
+## 2. 背景
+
+Huayan 工程模型已有 actionModels，但 Designer 缺少事件触发链编辑能力。当前用户只能依赖样例 JSON，无法在设计阶段明确动作从哪里触发、目标是谁、是否需要确认、payload 如何描述、Runtime 如何接收。
+
+## 3. 用户场景
+
+用户选中“启动 1# 泵”动作入口，在 Actions Tab 中定义：
+
+```text
+Trigger: click
+Action: start_pump_01
+Target: pump_01
+Payload: { command: start }
+Confirm: true
+```
+
+保存后工程中形成 actionModel。Runtime 加载工程后，点击动作入口会发出结构化事件，由 Runtime action dispatcher 处理，并输出模拟日志或状态反馈。
+
+## 4. 功能范围
+
+### 4.1 事件触发链列表
+
 - Inspector 增加 Actions Tab。
-- 选中组件后显示该组件相关动作。
-- 支持新增、编辑、删除 action。
-- 支持空状态：未选中组件、当前组件暂无动作。
+- 选中组件后显示与该组件相关的事件触发链。
+- 支持新增、编辑、删除 actionModel。
+- 支持空状态：未选中组件、当前组件暂无事件链。
 
-### 基础字段
-- actionId
-- actionName
-- targetItemId
-- target
-- payload
-- confirmRequired
-- description
+### 4.2 Trigger 定义
 
-### 确认动作
-- confirmRequired 为 true 时，Runtime 侧应显示确认提示或确认占位。
-- 危险动作必须有明确标识，但 V1.1.0.0 不做权限系统。
+- 支持基础触发类型：click。
+- 预留 valueChanged、doubleClick、contextMenu 等后续类型。
+- Trigger 必须与 targetItemId 绑定。
 
-### 工程写回
-- 编辑结果写回 ProjectDocument 的 actionModels。
-- 保存 `.hy` 后 Runtime 可读取动作定义。
+### 4.3 Action 定义
 
-## 不做什么
-- 不做完整脚本语言。
+- 支持 actionId、actionName、description。
+- 支持 target、payload、confirmRequired。
+- 支持危险动作标记，但 V1.1.0.0 不做权限系统。
+
+### 4.4 Runtime 分发边界
+
+- Runtime 不直接执行真实设备控制。
+- Runtime 接收 actionModel 后进入模拟 dispatcher、日志输出或后续服务接口。
+- QML 不直接写设备协议。
+
+### 4.5 工程写回
+
+- 编辑结果写回 ProjectDocument.actionModels。
+- 保存 `.hy` 后 Runtime 可读取事件触发链。
+
+## 5. 不做什么
+
 - 不做真实设备写入控制。
 - 不做安全联锁。
 - 不做权限审批。
+- 不做完整脚本语言。
 - 不做复杂工作流引擎。
+- 不做生产级控制闭环。
 
-## 数据模型要求
+## 6. 数据模型示例
+
 ```json
 {
   "id": "action_start_pump_01",
-  "targetItemId": "pump_start_button",
-  "actionName": "启动 1# 泵",
-  "target": "pump_01",
-  "payload": {"command": "start"},
-  "confirmRequired": true
+  "trigger": {
+    "itemId": "pump_start_button",
+    "event": "click"
+  },
+  "command": {
+    "name": "启动 1# 泵",
+    "target": "pump_01",
+    "payload": { "command": "start" }
+  },
+  "confirmRequired": true,
+  "enabled": true
 }
 ```
 
-## 验收标准
-- Designer 可新增至少 1 条 action。
-- Designer 可编辑和删除已有 action。
-- 保存后的 `.hy` 包含更新后的 actionModels。
+## 7. 验收标准
+
+- Designer 可新增至少 1 条事件触发链 actionModel。
+- Designer 可编辑和删除已有 actionModel。
+- 保存后的 `.hy` 包含 trigger、command、target、payload 和 confirmRequired。
 - Runtime 加载保存产物后动作入口可见。
 - confirmRequired 动作显示确认提示或确认占位。
-- 触发动作后至少能输出模拟日志或状态反馈。
+- 触发动作后至少输出结构化模拟日志或状态反馈。
+- Action UI 不把行为写死在按钮 QML 内。
 - 场景编辑闭环脚本覆盖至少 1 条 action 新增或编辑。
 - 不影响 V1.0.0.0 已有样例加载。
 
-## 建议执行模型
-- Trae：Actions Tab UI、工程写回、Runtime 入口展示。
-- DeepSeek：动作模型边界、风险控制、PR 审查。
+## 8. 建议执行模型
 
-## 建议分支
+- Trae：实现 Actions Tab、事件链编辑、工程写回、Runtime 入口展示。
+- DeepSeek：审查事件链模型、控制边界和 PR 质量。
+
+## 9. 建议分支
+
 `feature/v1.1-designer-action-ui`
