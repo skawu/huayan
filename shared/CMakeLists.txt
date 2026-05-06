@@ -25,6 +25,8 @@ add_library(HuayanShared STATIC
     core/services/impl/bindingengine.h
     core/services/impl/actionexecutor.cpp
     core/services/impl/actionexecutor.h
+    core/services/impl/flowruntime.cpp
+    core/services/impl/flowruntime.h
     core/project/projectmodel.cpp
     core/project/projectmodel.h
     core/project/projectdocument.cpp
