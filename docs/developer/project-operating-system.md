@@ -1,217 +1,181 @@
-# Huayan 项目操作系统
+# Huayan 项目级执行系统
 
-> 版本：V1.0
-> 最后更新：2026-05-06
-
----
+目标版本：V1.1.0.0 起适用  
+文档目的：降低聊天调度成本，让项目负责人、新聊天窗口、新 AI、新执行者可以按同一套规则推进项目。
 
 ## 1. Epic 机制
 
-### 1.1 什么是 Epic
+Epic 是 Huayan 的项目级执行单元，不等同于单个功能点。
 
-Epic 是 Huayan 项目的顶层工作单元，对应一个版本中的重大功能领域。每个 Epic 包含多个任务（Task），任务对应 Git 分支和 PR。
+V1.1.0.0 当前采用 4 个主 Epic：
 
-### 1.2 Epic 生命周期
+| Epic | 文档 | 目标 |
+|---|---|---|
+| DataFlow | `docs/epics/epic-v1.1-dataflow.md` | 建立 Binding/DataFlow 最小闭环 |
+| EventFlow | `docs/epics/epic-v1.1-eventflow.md` | 建立 Action/EventFlow 最小闭环 |
+| Industrial UI | `docs/epics/epic-v1.1-industrial-ui.md` | 建立工业设计系统和模型可视化表达 |
+| CI Governance | `docs/epics/epic-v1.1-ci-governance.md` | 建立 CI、GUI 验收、执行者治理 |
 
+Epic 推进顺序：
+
+```text
+PRD / Roadmap
+  → Design / Handoff
+  → Architecture Skeleton
+  → Minimum Runtime Loop
+  → UI Integration
+  → Samples / Verification
+  → Closeout
 ```
-规划 → 开发中 → 验收 → 完成
- 📋     🔄       🔍     ✅
-```
-
-| 阶段 | 说明 |
-|------|------|
-| 📋 规划 | Epic 范围已定义，任务已分解，待开始执行 |
-| 🔄 开发中 | 至少一个任务正在开发 |
-| 🔍 验收中 | 所有任务已完成，正在进行集成验收 |
-| ✅ 已完成 | 所有验收标准已满足，Epic 关闭 |
-
-### 1.3 Epic 文档
-
-每个 Epic 有独立文档在 `docs/epics/` 目录：
-
-```
-docs/epics/
-├── epic-v1.1-dataflow.md        # 数据流引擎
-├── epic-v1.1-eventflow.md       # 事件流机制
-├── epic-v1.1-industrial-ui.md   # 工业 UI 升级
-└── epic-v1.1-ci-governance.md   # CI 治理
-```
-
-### 1.4 Epic 模板
-
-每个 Epic 文档包含：
-- **概述**：Epic 目标和范围
-- **范围**：包含/不包含的内容
-- **任务分解**：任务列表（关联分支和状态）
-- **依赖**：前置依赖
-- **验收标准**：完成条件清单
-
----
 
 ## 2. 执行者 Owner 制
 
-### 2.1 Owner 职责
+每个 Epic、PR、任务必须有 Owner。
 
-每个 Epic 和任务必须有明确的 Owner：
+| Owner | 负责内容 |
+|---|---|
+| PM Owner | 版本边界、PRD、Epic 拆分、验收口径 |
+| UI/UX Owner | 设计语言、页面结构、状态机、交互说明 |
+| Trae Owner | 代码实现、QML/C++/CMake、验证脚本 |
+| DeepSeek Owner | 架构审查、PR 复核、CI/headless 治理 |
+| 项目负责人 | 合并判断、Issue 关闭、发布节奏 |
 
-| 角色 | 职责 |
-|------|------|
-| **Epic Owner** | 负责 Epic 整体进度、质量、验收 |
-| **Task Owner** | 负责单个任务的实现、测试、PR |
+Owner 规则：
 
-### 2.2 Owner 分配原则
-
-- DeepSeek：主线集成、架构决策、完整验证、PR 合并
-- Trae：功能分支、文档分支、低风险任务
-- 复杂任务可双人协作（DeepSeek 审查 + Trae 执行）
-
-### 2.3 交接规则
-
-- Owner 变更必须在 Epic 文档中更新
-- 新 Owner 必须阅读 `docs/developer/new-chat-handoff.md`
-
----
+- 一个 PR 必须有明确 Owner。
+- Owner 不等于唯一执行者，但必须对交付质量负责。
+- Owner 变更必须在 PR 或 Epic 文档中说明。
+- AI 执行者必须遵守 Project Brain 和本执行系统。
 
 ## 3. PR 批处理机制
 
-### 3.1 批处理原则
+PR 应按“可审查批次”组织，而不是按聊天长度组织。
 
-- 每个 PR 只做一件事（单一职责）
-- 相关变更可合并为一个 PR（如文档 + 代码）
-- 无关变更必须分 PR
+推荐批次：
 
-### 3.2 PR 大小控制
+| 批次 | 内容 | 示例 |
+|---|---|---|
+| Docs Batch | 只改文档 | PRD、Roadmap、治理规则 |
+| Design Batch | 只改设计说明或轻量原型 | HIFI handoff、状态机设计 |
+| Skeleton Batch | 只搭骨架 | RuntimeGraph、ActionExecutor skeleton |
+| Feature Batch | 完成一个最小闭环 | DataFlow UI + 保存 + Runtime 消费 |
+| Verification Batch | 验证脚本和验收报告 | CI、GUI、package 验证 |
 
-| PR 类型 | 建议文件数 | 建议行数 |
-|---------|-----------|---------|
-| 文档 | 1-5 个文件 | < 500 行 |
-| 功能 | 3-10 个文件 | < 1000 行 |
-| 重构 | 5-20 个文件 | < 2000 行 |
-| Epic 集成 | 10-30 个文件 | < 3000 行 |
+规则：
 
-### 3.3 PR 批处理流程
-
-```
-1. 创建分支 → 2. 开发 → 3. 自测 → 4. 创建 PR → 5. CI → 6. 审查 → 7. 合并
-```
-
----
+- 一个 PR 只做一个批次目标。
+- 不在 docs PR 中夹带代码。
+- 不在功能 PR 中夹带大范围规划文档。
+- 不在 GUI PR 中夹带无关重构。
+- 已合并 PR 不追加修改，使用 follow-up PR。
 
 ## 4. CI / GUI 验收分工
 
-### 4.1 CI 验收（自动化）
+### 4.1 CI 负责
 
-| 检查项 | 触发条件 | 负责 |
-|--------|---------|------|
-| 路径分类 | 所有 PR | GitHub Actions |
-| 文档检查 | docs-only PR | GitHub Actions |
-| QML 轻量构建 | qml-only PR | GitHub Actions |
-| 标准构建 | shared-core / default PR | GitHub Actions |
-| 全流水线 | runtime PR | GitHub Actions |
+- 路径分类。
+- docs-only 文档检查。
+- qml-only 轻量构建。
+- shared-core / default 双平台构建。
+- runtime / release 全流水线。
+- 基础 smoke 或单元测试。
 
-### 4.2 GUI 验收（人工）
+### 4.2 GUI 宿主机验收负责
 
-- 仅**明确指定**的 GUI 任务需要 GUI 验收
-- GUI 验收由 DeepSeek 或负责人执行
-- 验收内容包括：启动 Designer/Runtime、验证界面交互、截图
-- 非 GUI 任务不因本机无法启动 GUI 而阻塞
+CI 不能替代 GUI 真实体验。
 
-### 4.3 验收标准
+涉及以下内容必须做宿主机验收：
 
-| 验收类型 | 通过条件 |
-|---------|---------|
-| CI | 所有 check 通过（success/skipped） |
-| GUI | 功能正常、界面无异常、截图合规 |
-| 代码审查 | 无架构问题、无安全漏洞、风格一致 |
+- Designer 启动和首屏。
+- Inspector / Binding UI / Action UI。
+- Runtime 无参数启动。
+- Runtime `--project` 启动。
+- install/package 解压运行。
+- QML import、Qt DLL、platform plugin、resources。
+- 样例工程可视化加载。
 
----
+### 4.3 PASS / FAIL / SKIP
+
+| 状态 | 定义 |
+|---|---|
+| PASS | 已执行并满足验收标准 |
+| FAIL | 已执行但不满足标准 |
+| SKIP | 当前环境不具备执行条件，必须说明原因，不等于 PASS |
+
+禁止：
+
+- CI 未完成时声明 success。
+- 把 SKIP 写成 PASS。
+- headless 挂起。
+- 用 headless 替代 GUI 宿主机验收。
 
 ## 5. 分支生命周期
 
-### 5.1 分支命名
-
-```
-<type>/<description>
-```
-
-| 类型 | 用途 | 示例 |
-|------|------|------|
-| `feature/` | 功能开发 | `feature/v1.1-binding-engine-impl` |
-| `docs/` | 文档变更 | `docs/project-operating-system` |
-| `fix/` | 缺陷修复 | `fix/designer-crash-on-load` |
-| `refactor/` | 重构 | `refactor/binding-engine-api` |
-
-### 5.2 分支生命周期
-
-```
-创建 → 开发 → PR → 合并 → 删除
+```text
+从最新 main 创建分支
+  → 提交限定范围变更
+  → 创建 PR
+  → 等 CI
+  → 如需 GUI 验收则补充宿主机结果
+  → 审查
+  → 合并 / 修改 / 关闭
 ```
 
-| 阶段 | 操作 | 说明 |
-|------|------|------|
-| 创建 | `git checkout -b <branch>` | 从 main 创建 |
-| 开发 | 多次 commit | 保持 commit 清晰 |
-| PR | 创建 Pull Request | 通过 GitHub Web UI |
-| 合并 | Squash merge | 保持 main 历史清晰 |
-| 删除 | 删除远程分支 | PR 合并后清理 |
+分支规则：
 
-### 5.3 分支同步
-
-```bash
-git fetch origin main --prune
-git rebase origin/main
-# 解决冲突
-git push --force-with-lease
-```
-
----
+- 分支必须基于最新 main。
+- PR 合并前 behind 必须为 0，除非负责人明确允许。
+- rebase 后可 force push，但只允许保留本任务范围内变更。
+- 不允许直接推 main。
+- 不允许长期堆积多个无关任务。
 
 ## 6. 交付格式模板
 
-每个任务完成报告必须使用以下格式：
+每次任务完成必须回复：
 
-```
-1. PR 编号：#NN
-2. PR URL：https://github.com/skawu/huayan/pull/NN
-3. head commit：<完整 40 位 SHA>
-4. changed files：
-   - <file1>
-   - <file2>
-5. CI conclusion：✅ success / ❌ failure
-6. git status：clean
+```text
+- 分支：<branch>
+- commit：<head sha>
+- PR：#<number>
+- CI 结论：success / failure / in_progress / queued / skipped
+- ahead/behind：ahead <n> / behind <n>
+- changed files：
+  - <file>
+- git status：clean / not clean
 ```
 
----
+如果 CI 未完成，必须写 `in_progress` 或 `queued`，不得写 success。
 
 ## 7. 新聊天接手流程
 
-详见 `docs/developer/new-chat-handoff.md`。
+新聊天窗口、新 AI、新执行者接手时，按此顺序：
 
----
+1. 阅读 `docs/developer/new-chat-handoff.md`。
+2. 阅读 `docs/project-brain/current-state.md`。
+3. 阅读 `docs/project-brain/technical-baseline.md`。
+4. 阅读当前任务关联 Epic。
+5. 读取当前 PR / Issue / 分支状态。
+6. 判断是否允许改仓库。
+7. 判断是否需要 PR、CI、GUI 验收。
+8. 执行任务。
+9. 按交付格式输出结果。
 
-## 8. 文档体系
+## 8. 项目执行系统文件地图
 
-```
-docs/
-├── project-brain/               # 项目大脑（核心知识）
-│   ├── vision.md                # 项目愿景
-│   ├── technical-baseline.md    # 技术基线
-│   ├── current-state.md         # 当前状态
-│   └── ai-executor-rules.md     # AI 执行者规则
-├── epics/                       # Epic 定义
-│   ├── epic-v1.1-dataflow.md
-│   ├── epic-v1.1-eventflow.md
-│   ├── epic-v1.1-industrial-ui.md
-│   └── epic-v1.1-ci-governance.md
-├── developer/                   # 开发者文档
-│   ├── project-operating-system.md   # ← 本文档
-│   ├── new-chat-handoff.md           # 新聊天接手流程
-│   ├── model-execution-rules.md      # 模型执行规则
-│   ├── executor-workflow-standard.md # 执行者工作流标准
-│   ├── branch-and-pr-workflow.md     # 分支与 PR 工作流
-│   └── ci-workflow-guide.md          # CI 工作流指南
-├── architecture/                # 架构文档
-├── design/                      # 设计文档
-├── user/                        # 用户文档
-└── release/                     # 发布文档
+```text
+docs/project-brain/
+  vision.md
+  technical-baseline.md
+  current-state.md
+  ai-executor-rules.md
+
+docs/epics/
+  epic-v1.1-dataflow.md
+  epic-v1.1-eventflow.md
+  epic-v1.1-industrial-ui.md
+  epic-v1.1-ci-governance.md
+
+docs/developer/
+  project-operating-system.md
+  new-chat-handoff.md
 ```
