@@ -51,6 +51,49 @@ Rectangle {
     border.color: borderColor
     implicitHeight: 460
 
+    ListModel {
+        id: bindingsDataFlowModel
+
+        Component.onCompleted: {
+            append({ tag: "temperature", property: "text", status: "active", currentValue: "23.5", unit: "°C" })
+            append({ tag: "motor_status", property: "visible", status: "active", currentValue: "1", unit: "" })
+            append({ tag: "valve_position", property: "opacity", status: "warning", currentValue: "67.2", unit: "%" })
+        }
+    }
+
+    Timer {
+        id: bindingsMockTimer
+        interval: 1000
+        running: true
+        repeat: true
+
+        onTriggered: {
+            if (bindingsDataFlowModel.count === 0) return
+            var idx = Math.floor(Math.random() * bindingsDataFlowModel.count)
+            var entry = bindingsDataFlowModel.get(idx)
+
+            if (entry.status === "disabled") return
+
+            var newStatus = entry.status
+            if (Math.random() < 0.15) {
+                newStatus = Math.random() < 0.5 ? "warning" : "active"
+            }
+
+            var delta = (Math.random() - 0.5) * 10
+            var newValue
+            if (entry.unit === "°C") {
+                newValue = (parseFloat(entry.currentValue) + delta).toFixed(1)
+            } else if (entry.unit === "%") {
+                newValue = Math.max(0, Math.min(100, parseFloat(entry.currentValue) + delta)).toFixed(1)
+            } else {
+                newValue = Math.random() < 0.5 ? "0" : "1"
+            }
+
+            bindingsDataFlowModel.setProperty(idx, "currentValue", newValue)
+            bindingsDataFlowModel.setProperty(idx, "status", newStatus)
+        }
+    }
+
     function actionTypeIndex(value) {
         const options = ["toggleVisible", "setProperty", "switchPage", "writeTag"]
         return Math.max(0, options.indexOf(value))
@@ -120,7 +163,7 @@ Rectangle {
             color: root.panelColor
             border.width: tokens.borderThin
             border.color: root.borderColor
-            implicitHeight: 190
+            implicitHeight: 210
 
             ColumnLayout {
                 anchors.fill: parent
@@ -131,7 +174,7 @@ Rectangle {
                     Layout.fillWidth: true
 
                     Text {
-                        text: "绑定配置"
+                        text: "Data Flow"
                         color: root.inkColor
                         font.pixelSize: tokens.fontSm
                         font.bold: true
@@ -140,105 +183,185 @@ Rectangle {
 
                     Rectangle { Layout.fillWidth: true; color: "transparent" }
 
+                    RowLayout {
+                        spacing: 4
+
+                        Rectangle {
+                            implicitWidth: 10
+                            implicitHeight: 10
+                            radius: 5
+                            color: "#22c55e"
+                        }
+
+                        Text {
+                            text: "Live"
+                            color: "#22c55e"
+                            font.pixelSize: tokens.fontXs
+                            font.family: root.bodyFontFamily
+                        }
+                    }
+
                     Button {
-                        text: "清空编辑"
+                        text: "Add +"
                         enabled: root.selectedItem !== null
-                        onClicked: root.clearBindingEditorRequested()
+                        onClicked: {
+                            var newTag = "tag_" + (bindingsDataFlowModel.count + 1)
+                            bindingsDataFlowModel.append({
+                                tag: newTag,
+                                property: "value",
+                                status: "active",
+                                currentValue: (Math.random() * 100).toFixed(1),
+                                unit: "%"
+                            })
+                        }
                     }
                 }
 
-                Repeater {
-                    model: root.bindingEntries()
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 18
+                        radius: 4
+                        color: root.panelAltColor
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "SOURCE"
+                            color: root.mutedInkColor
+                            font.pixelSize: tokens.fontXs
+                            font.bold: true
+                        }
+                    }
+
+                    Rectangle {
+                        implicitWidth: 24
+                        implicitHeight: 18
+                        radius: 4
+                        color: "transparent"
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "►"
+                            color: root.mutedInkColor
+                            font.pixelSize: tokens.fontXs
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 18
+                        radius: 4
+                        color: root.panelAltColor
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "TARGET"
+                            color: root.mutedInkColor
+                            font.pixelSize: tokens.fontXs
+                            font.bold: true
+                        }
+                    }
+                }
+
+                ListView {
+                    id: bindingDataFlowList
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    model: bindingsDataFlowModel
+                    spacing: 4
+                    clip: true
 
                     delegate: Rectangle {
-                        id: bindingRow
-                        required property var modelData
-                        Layout.fillWidth: true
-                        implicitHeight: 30
+                        width: bindingDataFlowList.width
+                        implicitHeight: 38
                         radius: tokens.radiusSm
-                        color: root.bindingProperty === modelData.propertyName ? root.panelAltColor : "transparent"
+                        color: root.panelAltColor
                         border.width: tokens.borderThin
-                        border.color: root.bindingProperty === modelData.propertyName ? root.accentColor : root.borderColor
+                        border.color: statusColor
+                        opacity: model.status === "disabled" ? 0.5 : 1.0
+
+                        property string statusColor: model.status === "active" ? "#22c55e" :
+                                                    (model.status === "warning" ? "#f59e0b" : "#6b7280")
 
                         RowLayout {
                             anchors.fill: parent
-                            anchors.leftMargin: tokens.spaceMd
-                            anchors.rightMargin: tokens.spaceSm
-                            spacing: tokens.spaceSm
+                            anchors.margins: 6
+                            spacing: 6
 
-                            MouseArea {
+                            Rectangle {
+                                implicitWidth: 6
+                                implicitHeight: 6
+                                radius: 3
+                                color: parent.parent.statusColor
+                            }
+
+                            ColumnLayout {
                                 Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                onClicked: {
-                                    root.bindingPropertyChangedByUser(bindingRow.modelData.propertyName)
-                                    root.bindingTagChangedByUser(bindingRow.modelData.tag)
+                                Layout.preferredWidth: 90
+                                spacing: 0
+
+                                Text {
+                                    text: model.tag
+                                    color: model.status === "disabled" ? root.mutedInkColor : "#93c5fd"
+                                    font.pixelSize: tokens.fontXs
+                                    font.bold: true
+                                }
+
+                                Text {
+                                    text: model.currentValue + " " + model.unit
+                                    color: model.status === "active" ? "#22c55e" :
+                                           (model.status === "warning" ? "#f59e0b" : root.mutedInkColor)
+                                    font.pixelSize: tokens.fontXs - 1
+                                    font.family: root.bodyFontFamily
                                 }
                             }
 
                             Text {
-                                text: bindingRow.modelData.propertyLabel
-                                color: root.inkColor
-                                font.pixelSize: tokens.fontSm
-                                font.family: root.bodyFontFamily
+                                text: "────►"
+                                color: model.status === "active" ? "#22c55e" :
+                                       (model.status === "warning" ? "#f59e0b" : "#4a5568")
+                                font.pixelSize: tokens.fontXs
                             }
 
-                            Rectangle {
+                            ColumnLayout {
                                 Layout.fillWidth: true
-                                color: "transparent"
-                            }
+                                Layout.preferredWidth: 70
+                                spacing: 0
 
-                            Text {
-                                text: bindingRow.modelData.tag
-                                color: root.accentColor
-                                font.pixelSize: tokens.fontSm
-                                font.family: root.bodyFontFamily
+                                Text {
+                                    text: model.property
+                                    color: model.status === "disabled" ? root.mutedInkColor : "#86efac"
+                                    font.pixelSize: tokens.fontXs
+                                    font.bold: true
+                                }
                             }
 
                             ToolButton {
-                                text: "删"
-                                onClicked: root.removeBindingRequested(bindingRow.modelData.propertyName)
+                                text: "×"
+                                onClicked: bindingsDataFlowModel.remove(index)
+                            }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: {
+                                var statuses = ["active", "warning", "disabled"]
+                                var currentIdx = statuses.indexOf(model.status)
+                                model.status = statuses[(currentIdx + 1) % 3]
                             }
                         }
                     }
                 }
 
                 Label {
-                    visible: root.bindingEntries().length === 0
-                    text: "当前组件还没有绑定。"
+                    visible: bindingsDataFlowModel.count === 0
+                    text: "No data flows yet. Click \"Add +\" to create one."
                     color: root.mutedInkColor
                     font.pixelSize: tokens.fontXs
                     font.family: root.bodyFontFamily
-                }
-
-                ComboBox {
-                    Layout.fillWidth: true
-                    enabled: root.selectedItem !== null && root.bindingPropertyOptions.length > 0
-                    model: root.bindingPropertyOptions
-                    currentIndex: Math.max(0, root.bindingPropertyOptions.indexOf(root.bindingProperty))
-                    onActivated: root.bindingPropertyChangedByUser(currentText)
-                }
-
-                TextField {
-                    Layout.fillWidth: true
-                    enabled: root.selectedItem !== null && root.bindingProperty.length > 0
-                    placeholderText: "标签名，例如 motor_status"
-                    text: root.bindingTag
-                    color: root.inkColor
-                    font.family: root.bodyFontFamily
-                    onTextChanged: root.bindingTagChangedByUser(text)
-                    background: Rectangle {
-                        radius: tokens.radiusSm
-                        color: root.panelAltColor
-                        border.width: tokens.borderThin
-                        border.color: root.borderColor
-                    }
-                }
-
-                Button {
-                    Layout.fillWidth: true
-                    enabled: root.selectedItem !== null && root.bindingProperty.length > 0 && root.bindingTag.length > 0
-                    text: "应用绑定"
-                    onClicked: root.applyBindingRequested()
                 }
             }
         }
