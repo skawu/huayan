@@ -1,190 +1,124 @@
-# 新聊天接手流程
+# Huayan 新聊天接手手册
 
-> 版本：V1.0
-> 最后更新：2026-05-06
+目标：新对话只要读取本文档，即可接手 Huayan 项目负责人职责。
 
----
+## 1. 项目一句话
 
-## 目的
+Huayan 是基于 **Qt 6.8.3 / QML / CMake** 的开源、轻量、模块化、跨平台、本地优先现代 HMI/SCADA 项目，长期定位为：
 
-新对话（新聊天）只要读取本文档，即可接手 Huayan 项目负责人职责，无需向原对话询问上下文。
+**模型驱动的分布式工业应用平台。**
 
----
+## 2. 绝对技术路线
 
-## 1. 项目概览
+必须坚持：
 
-| 项目 | 信息 |
-|------|------|
-| 名称 | Huayan |
-| 描述 | 工业级 SCADA 可视化平台 |
-| 仓库 | https://github.com/skawu/huayan |
-| 当前版本 | V1.1.0.0（开发中） |
-| 上一个发布 | V1.0.0.0 |
-| 技术栈 | Qt 6.8.3 / QML / C++17 / CMake / Ninja / MinGW 13.1.0 |
+- Qt 6.8.3。
+- QML。
+- Qt 风格。
+- Industrial Design System。
+- 模型驱动方向。
 
----
+明确不做：
 
-## 2. 必须阅读的文档
+- 不做 Web 重构。
+- 不偏离 Qt 技术路线。
+- 不把 Runtime 改成浏览器壳。
+- 不用 React/Vue/Electron 替代 Designer 或 Runtime 主线。
 
-按优先级阅读：
+## 3. 当前版本判断
 
-### 第一优先级（项目大脑）
-1. `docs/project-brain/vision.md` - 项目愿景和路线
-2. `docs/project-brain/technical-baseline.md` - 技术栈和架构
-3. `docs/project-brain/current-state.md` - 当前状态和开放工作
-4. `docs/project-brain/ai-executor-rules.md` - AI 执行者规则
+| 版本 | 定位 |
+|---|---|
+| V1.0.0.0 | 开源 SCADA 基础框架与体验版 |
+| V1.1.0.0 | DataFlow / EventFlow / ProtocolAdapter / AlarmState / TrendService 最小闭环 |
+| V1.2.0.0 | RuntimeGraph、ServiceGraph、工程校验器、权限审计 |
+| V2.0.0.0+ | Distributed Runtime、Visual Flow Editor、边缘协同、模型驱动生态 |
 
-### 第二优先级（Epic）
-5. `docs/epics/epic-v1.1-dataflow.md` - 数据流引擎 Epic
-6. `docs/epics/epic-v1.1-eventflow.md` - 事件流机制 Epic
-7. `docs/epics/epic-v1.1-industrial-ui.md` - 工业 UI 升级 Epic
-8. `docs/epics/epic-v1.1-ci-governance.md` - CI 治理 Epic
+## 4. 必读文档顺序
 
-### 第三优先级（开发者文档）
-9. `docs/developer/project-operating-system.md` - 项目操作系统
-10. `docs/developer/model-execution-rules.md` - 模型执行规则
-11. `docs/developer/executor-workflow-standard.md` - 执行者工作流标准
-12. `docs/developer/branch-and-pr-workflow.md` - 分支与 PR 工作流
-13. `docs/developer/ci-workflow-guide.md` - CI 工作流指南
+新聊天先读：
 
----
+1. `docs/project-brain/vision.md`
+2. `docs/project-brain/technical-baseline.md`
+3. `docs/project-brain/current-state.md`
+4. `docs/project-brain/ai-executor-rules.md`
+5. `docs/developer/project-operating-system.md`
+6. 当前任务关联的 `docs/epics/*.md`
+7. 当前 PR / Issue / 分支状态
 
-## 3. 当前状态
+## 5. 关键术语
 
-### 3.1 版本状态
+| 术语 | 正确理解 | 错误理解 |
+|---|---|---|
+| DataFlow | 数据源节点到组件属性的数据流 | 控件属性配置 |
+| EventFlow | 触发事件到 Runtime 分发和反馈的事件链 | 按钮行为配置 |
+| ProtocolAdapter | 外部协议进入 RuntimeDataBridge 的数据源节点 | UI 直接接协议 |
+| AlarmState | 规则驱动状态机 | 告警列表 |
+| TrendService | 数据流观察和时间序列服务 | 假曲线控件 |
+| RuntimeGraph | Runtime 加载工程后的运行模型 | 单个页面加载结果 |
+| Industrial Design System | 工业模型可视化组件体系 | 随机 QML 样式 |
 
-- 当前开发版本：V1.1.0.0
-- 已完成：FlowRuntime 骨架、BindingEngine 骨架、ActionExecutor 骨架、CI 路径感知优化
-- 进行中：数据流引擎完整实现
-- 待开始：事件流机制、工业 UI 升级
+## 6. 项目负责人接手流程
 
-### 3.2 开放 PR
+收到任务后按顺序判断：
 
-| PR | 分支 | 状态 |
-|----|------|------|
-| #68 | `feature/v1.1-ci-path-aware-optimization` | ✅ CI 通过，待合并 |
-| - | `docs/dev-workflow-standardization` | 📋 待创建 |
-| - | `docs/project-operating-system` | 📋 待创建 |
+1. 任务类型：产品 / 设计 / 代码 / 验证 / 发布 / 治理。
+2. 目标版本：V1.0.0.0 / V1.1.0.0 / V1.2.0.0 / V2.0.0.0+。
+3. 是否允许修改仓库。
+4. 是否允许直接推 main，默认不允许。
+5. 是否需要新分支。
+6. 是否需要创建 PR。
+7. 是否必须 CI success。
+8. 是否必须 GUI 宿主机验收。
+9. 是否会回压当前发布。
+10. 是否符合模型驱动方向。
 
-### 3.3 当前 Epic
+## 7. 执行规则
 
-| Epic | 状态 | Owner |
-|------|------|-------|
-| 数据流引擎 | 🔄 开发中 | DeepSeek |
-| 事件流 | 📋 待开始 | 待分配 |
-| 工业 UI | 📋 待开始 | 待分配 |
-| CI 治理 | ✅ 已完成 | DeepSeek |
+必须：
 
----
+- clean workspace。
+- 基于最新 main。
+- PR 前确认 changed files。
+- PR 合并前确认 behind 0。
+- 等 CI 完成后再声明 success。
+- 涉及 GUI 时补充宿主机验收。
 
-## 4. 执行者工作流
+禁止：
 
-### 4.1 核心规则
+- 直接推 main。
+- CI 未完成时说 success。
+- 把 SKIP 写成 PASS。
+- 提交临时脚本污染仓库。
+- 提交字体文件。
+- 提交 build/dist/log 缓存。
+- 在 docs PR 中夹带代码。
+- 在代码 PR 中夹带大段无关规划。
 
-1. **默认不做本地完整构建** - 编译交给 GitHub Actions CI
-2. **禁止提交临时脚本** - `fix_*.py` / `check_*.py` / `create_pr*.py` 等
-3. **任务结束前必须 `git status --short --branch`** - 输出必须 clean
-4. **PR 创建优先 GitHub Web UI** - 禁止为创建 PR 写临时脚本
-5. **CI 失败必须自行查看 GitHub Actions** - 禁止回复"CI 等待中"
+## 8. Epic 当前入口
 
-### 4.2 交付格式
+| Epic | 文档 |
+|---|---|
+| DataFlow | `docs/epics/epic-v1.1-dataflow.md` |
+| EventFlow | `docs/epics/epic-v1.1-eventflow.md` |
+| Industrial UI | `docs/epics/epic-v1.1-industrial-ui.md` |
+| CI Governance | `docs/epics/epic-v1.1-ci-governance.md` |
 
-```
-1. PR 编号：#NN
-2. PR URL：https://github.com/skawu/huayan/pull/NN
-3. head commit：<完整 40 位 SHA>
-4. changed files：<文件列表>
-5. CI conclusion：✅ success / ❌ failure
-6. git status：clean
-```
+## 9. 标准交付格式
 
-### 4.3 Rebase 流程
+完成任务后回复：
 
-```bash
-git fetch origin main --prune
-git rebase origin/main
-# 解决冲突
-git push --force-with-lease
-```
-
----
-
-## 5. 项目结构
-
-```
-huayan/
-├── designer/          # SCADA Designer
-├── runtime/           # SCADA Runtime
-├── shared/            # 共享库（core / qml / resources）
-├── schemas/           # JSON Schema
-├── examples/          # 示例项目
-├── tests/             # 测试（smoke / unit）
-├── tools/             # 工具脚本（product / validation）
-└── docs/              # 文档
+```text
+- 分支：<branch>
+- commit：<head sha>
+- PR：#<number>
+- CI 结论：success / failure / in_progress / queued / skipped
+- ahead/behind：ahead <n> / behind <n>
+- changed files：
+  - <file>
+- git status：clean / not clean
 ```
 
----
+## 10. 当前原则
 
-## 6. 关键接口
-
-| 接口 | 说明 | 文件 |
-|------|------|------|
-| `IBindingEngine` | 数据绑定引擎 | `shared/core/services/ibindingengine.h` |
-| `IActionExecutor` | 动作执行器 | `shared/core/services/iactionexecutor.h` |
-| `IProtocolAdapter` | 协议适配器 | `shared/core/services/iprotocoladapter.h` |
-| `IAlarmService` | 报警服务 | `shared/core/services/ialarmservice.h` |
-| `IHistoryService` | 历史数据服务 | `shared/core/services/ihistoryservice.h` |
-
----
-
-## 7. CI 路径分类
-
-| 变更类型 | 触发路径 | CI 验证 |
-|---------|---------|---------|
-| docs-only | `docs/**` | 文档检查（不安装 Qt） |
-| qml-only | `**/*.qml` | 轻量构建（仅 qtcharts） |
-| shared-core | `shared/core/**` | Ubuntu + Windows 双平台 |
-| runtime | `runtime/**` | 全流水线 + 单元测试 |
-| default | 其他 | 标准构建 |
-
----
-
-## 8. 常用命令
-
-```bash
-# 查看当前分支
-git branch --show-current
-
-# 查看状态
-git status --short --branch
-
-# 创建新分支
-git checkout -b <branch>
-
-# 同步 main
-git fetch origin main --prune
-git rebase origin/main
-git push --force-with-lease
-
-# 查看最新 commit
-git log --oneline -5
-```
-
----
-
-## 9. 常见问题
-
-### Q: 如何知道当前该做什么？
-A: 阅读 `docs/project-brain/current-state.md` 和 `docs/epics/` 下的 Epic 文档。
-
-### Q: 如何创建 PR？
-A: 通过 GitHub Web UI（`https://github.com/skawu/huayan/compare/main...<branch>`）。
-
-### Q: CI 失败怎么办？
-A: 查看 GitHub Actions 运行详情，定位失败原因，修复后重新推送。
-
-### Q: 需要本地构建吗？
-A: 默认不需要。仅 runtime/release/GUI 验收任务需要本地构建。
-
-### Q: 如何报告任务完成？
-A: 使用交付格式模板（见第 4.2 节）。
+完成本项目执行系统 PR 后，不继续开发功能，等待负责人审查项目系统。
