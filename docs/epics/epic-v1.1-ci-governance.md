@@ -1,52 +1,57 @@
-# Epic: V1.1 CI 治理
+# Epic：V1.1.0.0 CI 与项目治理
 
-> 状态：✅ 已完成
-> 目标版本：V1.1.0.0
-> 负责人：DeepSeek
+## 1. Epic 目标
 
----
+建立 Huayan V1.1.0.0 的 CI / GUI 验收和项目治理机制，降低聊天调度成本，让新执行者可以按统一规则推进任务。
 
-## 概述
+## 2. 产品价值
 
-优化 Huayan CI/CD 流水线，建立路径感知的 PR 验证机制，提升 CI 效率和开发体验。
+- docs-only PR 不再触发完整 Qt build。
+- 代码 PR 仍保持必要构建质量门禁。
+- GUI 验收从 CI 中明确拆分出来。
+- 新聊天可通过 Project Brain 和 New Chat Handoff 快速接手。
 
-## 范围
+## 3. 范围
 
-### 包含
-- 路径感知 CI 分类
-- 多平台构建矩阵
-- 文档检查自动化
-- CI 工作流文档
-- 执行者工作流标准
+P0：
 
-### 不包含
-- 部署流水线（V1.2 规划）
-- 自动化发布（V1.2 规划）
+- 路径感知 CI。
+- docs-only 文档检查。
+- PR 类型和验证要求。
+- clean workspace 规则。
+- rebase / force push 规则。
+- CI success 规则。
+- GUI 宿主机验收规则。
 
-## 任务分解
+P1：
 
-| 任务 | 分支 | 状态 |
-|------|------|------|
-| CI 路径感知优化 | `feature/v1.1-ci-path-aware-optimization` | ✅ 已完成（PR #68） |
-| CI 工作流文档 | `feature/v1.1-ci-path-aware-optimization` | ✅ 已完成（PR #68） |
-| 执行者工作流标准 | `docs/dev-workflow-standardization` | 📋 待创建 PR |
-| 项目操作系统 | `docs/project-operating-system` | 📋 待创建 PR |
+- 执行者 Owner 制。
+- Epic 批处理机制。
+- 标准交付格式模板。
+- 新聊天接手流程。
 
-## 成果
+不做：
 
-- PR #68: CI 路径感知优化（已合并）
-- `docs/developer/ci-workflow-guide.md` - CI 工作流指南
-- `docs/developer/executor-workflow-standard.md` - 执行者工作流标准
-- `docs/project-brain/` - 项目大脑文档体系
-- `docs/developer/project-operating-system.md` - 项目操作系统文档
-- `docs/developer/new-chat-handoff.md` - 新聊天接手流程
+- 自动发布。
+- 绕过 PR 直接合并。
+- 用 SKIP 伪装 PASS。
 
-## 验收标准
+## 4. 依赖
 
-- [x] CI 按路径分类执行不同验证
-- [x] docs-only PR 跳过 Qt 构建
-- [x] qml-only PR 跑轻量构建
-- [x] shared/core PR 跑双平台构建
-- [x] runtime PR 跑全流水线
-- [x] CI 工作流有文档说明
-- [x] 执行者工作流有标准规范
+- GitHub Actions 路径感知 CI。
+- Project Brain 文档。
+- Project Operating System 文档。
+
+## 5. Owner 建议
+
+- PM Owner：治理规则、合并顺序和交付模板。
+- DeepSeek Owner：CI/headless 策略审查。
+- Trae Owner：如涉及脚本和 workflow，实现并验证。
+
+## 6. 验收标准
+
+- docs-only PR 只跑文档检查。
+- qml-only / shared-core / runtime PR 按路径分类进入对应流水线。
+- AI 执行规则明确包含 clean workspace、CI success、rebase、GUI 验收。
+- 新聊天读取 `docs/developer/new-chat-handoff.md` 后可接手负责人职责。
+- CI success。
