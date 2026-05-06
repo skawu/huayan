@@ -1,145 +1,142 @@
-# Huayan SCADA 产品长期愿景与版本路线图
+# Huayan SCADA 产品长期愿景与版本路线图（模型驱动版）
 
-## 1. 产品定位
+## 1. 长期定位
 
-Huayan SCADA 是开源、轻量、模块化、跨平台、本地优先的现代 HMI/SCADA 基础平台。
+Huayan 的长期定位不是传统 SCADA 功能堆砌，而是：
 
-当前发布收口目标 **V1.0.0.0**，发布准入中。不能包装成完整工业现场 SCADA，而应明确定位为：**开源 SCADA 基础框架与体验版**。
+**模型驱动的分布式工业应用平台。**
 
-V1.0.0.0 的价值不是承诺现场投产，而是证明以下最小闭环成立：Designer / Runtime / `.hy` 工程 / 样例 / 共享组件 / RuntimeDataBridge / install/package / 可视化启动验收。
+Huayan 仍然面向 HMI/SCADA 场景，但产品主线不再是简单叠加“画面、协议、告警、趋势、权限”等孤立功能，而是围绕工业应用模型展开：
 
-## 2. 版本边界
+```text
+工程模型 → 数据流模型 → 事件流模型 → 服务图模型 → 分布式运行模型 → 工业应用生态
+```
 
-### 2.1 V1.0.0.0：开源 SCADA 基础框架与体验版
+在这个定位下：
 
-**必须做到：**
+- Binding UI 不是配置控件属性，而是定义 DataFlow。
+- Action UI 不是配置按钮行为，而是定义 EventFlow。
+- Modbus / MQTT 不是孤立协议接入，而是 ProtocolAdapter 数据源节点。
+- Alarm 不是告警列表，而是规则驱动的 AlarmState 状态机。
+- Trend 不是曲线控件，而是面向 DataFlow 的时间序列服务。
 
-- 开箱可运行。
-- Designer/Runtime 工程闭环。
-- `.hy` 工程文件。
-- 5 个工业场景样例。
-- 基础共享组件和资源体系。
-- RuntimeDataBridge 静态/模拟数据链。
+## 2. V1.0.0.0：基础框架与体验版
+
+V1.0.0.0 定位为：**开源 SCADA 基础框架与体验版**。
+
+V1.0.0.0 的目标是证明最小工程闭环成立：
+
+- Designer / Runtime 可运行。
+- `.hy` 工程文件可打开、保存、加载。
+- RuntimeDataBridge 可以驱动画面。
+- 共享组件和资源体系可复用。
+- 样例工程可展示基础工业画面。
 - install/package 可运行。
-- 可视化启动验收。
-- 基础质量验证链。
-- Runtime 无参数/双击启动必须有可见窗口、欢迎页、样例入口、工程选择页或明确错误提示，不能静默退出。
-- Designer 首屏不能空白，必须体现基础工程入口和 V1.0.0.0 体验版定位。
+- 可视化启动验收可执行。
 
-**明确不承诺：**
+V1.0.0.0 不承诺完整工业现场 SCADA，不承诺真实现场投产能力。
 
-- 完整工业现场可投产。
-- 真实协议全量支持。
-- 完整告警历史系统。
-- 权限/审计。
-- Web/mobile。
-- AI、预测性维护、云边协同、分布式集群。
+## 3. V1.1.0.0：模型驱动最小闭环
 
-**发布前阻断项：**
+V1.1.0.0 不再以传统 SCADA 功能清单为主线，而是建立第一批模型驱动能力闭环。
 
-- Runtime install/package 无参数启动失败。
-- Runtime install/package `--project` 加载 `.hy` 失败。
-- Designer install/package 启动失败或首屏空白。
-- shared/qml、resources.qrc 或 Qt 运行库部署不完整。
-- 5 个工业场景样例缺失或不可加载。
-- Product pipeline、编码检查、部署检查、可视化启动验收未通过或报告不真实。
+### 3.1 DataFlow 最小闭环
 
-### 2.2 V1.1.0.0：真实数据接入与工程体验增强
+对应能力：Binding UI、BindingEngine、RuntimeDataBridge。
 
-**新增能力方向：**
+目标：
 
-- Designer 绑定/动作编辑 UI。
-- Modbus TCP 最小闭环。
-- MQTT 最小闭环。
-- 告警服务最小闭环。
-- 历史趋势最小闭环。
-- Linux/ARM64 Runtime 验证。
-- Runtime 分离部署基线。
-- 最近工程、工程选择器、启动器、工程校验器。
-- 共享资源引用规则增强，避免本机绝对路径和脆弱相对路径。
-- 常用数据展示、告警、控制输入、趋势组件补齐。
+```text
+DataSourceNode / Tag / sourcePath → DataFlow → ComponentProperty
+```
 
-### 2.3 V1.2.0.0：工程治理、权限审计与 Web 原型
+验收方向：Designer 可定义数据流，Runtime 可消费数据流，组件属性由模型驱动而非手写 QML 私有逻辑驱动。
 
-**新增能力方向：**
+### 3.2 EventFlow 最小闭环
 
-- 用户/角色/权限。
-- 操作审计。
-- Web 访问原型或 Web Runtime 骨架。
-- 协议插件框架。
-- 更多行业模板。
-- 更完整测试体系。
-- 工程迁移器、工程修复向导、schema 兼容增强。
-- 行业模板组件包、触控模式、大屏模式。
+对应能力：Action UI、ActionExecutor、Runtime dispatcher。
 
-### 2.4 V2.0.0.0+：现代 SCADA 平台化能力
+目标：
 
-**长期方向：**
+```text
+TriggerEvent → ActionModel → RuntimeDispatcher → Result / Log / State Feedback
+```
 
-- Web/mobile 成熟。
-- 多节点部署。
-- 云边协同。
-- 数据平台/消息总线。
-- AI 辅助异常检测、预测性维护、能源优化、质量预测。
-- 插件生态和社区扩展。
+验收方向：Designer 可定义事件触发链，Runtime 可注册、触发、模拟执行并输出结构化结果。
 
-> AI、云边协同、分布式集群不属于 V1.0.0.0 承诺，只能作为 V2.0.0.0+ 路线图方向。
+### 3.3 ProtocolAdapter 最小闭环
 
-## 3. 设计系统与工业组件库路线
+对应能力：Modbus TCP、MQTT。
 
-### V1.0.0.0
+目标：
 
-- 固化组件分类和设计系统文档。
-- 保证样例所需组件可用且风格统一。
-- 建立基础 UI、状态、告警、工业设备、数据展示组件的最小集合。
-- 不承诺 50+ 组件全部完成。
+```text
+ExternalDevice / Broker → ProtocolAdapter → DataSourceNode → RuntimeDataBridge
+```
 
-### V1.1.0.0
+验收方向：Modbus TCP 与 MQTT 作为可替换数据源节点进入统一 DataFlow，而不是让 UI 直接连接协议。
 
-- 补齐常用数据展示、告警、控制输入、趋势组件。
-- Designer 可编辑属性完善。
-- 组件 metadata、默认数据、Runtime 绑定行为逐步稳定。
+### 3.4 AlarmState 最小闭环
 
-### V1.2.0.0
+对应能力：AlarmService。
 
-- 行业模板组件包。
-- 触控模式与大屏模式。
-- 组件成熟度分级：占位 / 可展示 / 可绑定 / 可编辑 / 可生产使用。
+目标：
 
-## 4. 工程生命周期与 Runtime 启动体验路线
+```text
+RuleDefinition + TagValue → AlarmStateMachine → Active / Acknowledged / Cleared
+```
 
-### V1.0.0.0
+验收方向：告警由规则驱动状态机产生，而不是静态告警列表或 UI 占位。
 
-- Designer 支持打开、编辑、保存 `.hy` 工程。
-- Runtime 支持 `--project <path>` 加载 `.hy` 工程。
-- Runtime 无参数/双击启动不能静默失败。
-- Runtime 加载失败必须输出可读错误：工程路径、JSON 解析、QML import、Qt 依赖、资源缺失。
-- install 和 ZIP 解压目录均必须通过 Designer/Runtime 可视化启动验收。
+### 3.5 TrendService 最小闭环
 
-### V1.1.0.0
+对应能力：趋势采样、内存时间序列、趋势组件。
 
-- Designer 增加新建工程、最近工程、工程保存提示。
-- Runtime 增加工程启动器或最近工程选择体验。
-- 建立 Runtime bundle / publish manifest 草案。
-- 增强工程资源引用规则。
+目标：
 
-### V1.2.0.0
+```text
+DataFlow / TagValue → SamplingPolicy → TimeSeriesBuffer → TrendView
+```
 
-- 工程发布包、目标平台选择、Runtime 独立部署体验。
-- 工程迁移、版本兼容、schema 校验、修复向导。
+验收方向：趋势数据来自统一数据流采样，而不是组件内部模拟曲线。
 
-## 5. 工业 4.0 与 AI 时代能力原则
+## 4. V1.2.0.0：运行模型增强与工程治理
 
-- AI 不作为 V1.0.0.0 功能承诺。
-- 先完成稳定数据链、协议接入、历史数据和告警事件，再引入 AI。
-- AI 能力应以开放接口和可替换模型为基础。
-- 预测、优化和推荐必须可解释、可追踪、可回滚。
-- 自动控制必须区分建议、半自动、自动执行三级模式，并保留人工确认和审计。
+V1.2.0.0 重点不是继续堆 UI 功能，而是让工程模型更可靠、可验证、可治理。
 
-## 6. 路线图维护规则
+核心方向：
 
-- 正式版本号必须使用四级格式。
-- main 是稳定主线。
-- 功能分支完成不等于可合并 main。
-- PR 创建不等于 Issue 可关闭。
-- V1.0.0.0 的发布收口判断以 Product pipeline、可视化启动验收、install/package 验证、样例验证和项目负责人 GitHub 审查为准。
+- **ServiceGraph**：描述 DataFlow、EventFlow、ProtocolAdapter、AlarmState、TrendService 之间的服务依赖关系。
+- **工程校验器**：校验 `.hy` 工程中的节点、边、tag、sourcePath、action、alarm rule、service dependency。
+- **运行模型增强**：Runtime 加载工程后形成可诊断的运行模型，而不是只加载页面。
+- **权限审计**：为 EventFlow、AlarmState、操作确认和后续控制动作提供权限与审计基础。
+- **工程迁移与兼容**：schemaVersion、模型迁移、错误修复建议。
+
+## 5. V2.0.0.0+：分布式工业应用生态
+
+V2.0.0.0+ 的方向是平台化，而不是单机 SCADA 功能集合。
+
+长期方向：
+
+- **Distributed Runtime**：多个 Runtime 节点协同运行工程模型。
+- **Visual Flow Editor**：可视化编辑 DataFlow、EventFlow、AlarmState、ServiceGraph。
+- **边缘协同**：工程模型在工程师工作站、边缘网关、工控机、嵌入式设备之间分发和运行。
+- **模型驱动工业应用生态**：组件、协议适配器、服务节点、行业模板以模型契约扩展。
+- **可观测与诊断**：运行模型、数据流、事件流、状态机可观测。
+- **开放集成**：面向外部系统提供稳定模型接口和运行接口。
+
+## 6. 长期兼容方向
+
+Huayan 不把某个工业标准作为当前产品卖点。
+
+未来可研究工业标准模型导入/导出能力，使 Huayan 工程模型能够与外部工业建模工具、工程文件或行业标准模型进行互操作。
+
+该方向应作为长期兼容能力研究，不作为 V1.1.0.0 或 V1.2.0.0 的发布承诺。
+
+## 7. 路线图维护规则
+
+- 正式版本号必须使用四级格式：V1.0.0.0、V1.1.0.0、V1.2.0.0、V2.0.0.0。
+- V1.0.0.0 不包装为完整工业现场 SCADA。
+- V1.1.0.0 不以功能堆砌为主线，必须围绕 DataFlow / EventFlow / ProtocolAdapter / AlarmState / TrendService 组织。
+- V1.2.0.0 必须围绕 ServiceGraph、工程校验器、运行模型增强、权限审计推进。
+- V2.0.0.0+ 必须服务于分布式 Runtime、可视化流编辑、边缘协同和模型驱动生态。
