@@ -1,49 +1,62 @@
-# Epic: V1.1 数据流引擎
+# Epic：V1.1.0.0 DataFlow 最小闭环
 
-> 状态：🔄 开发中
-> 目标版本：V1.1.0.0
-> 负责人：DeepSeek
+## 1. Epic 目标
 
----
+建立 Huayan V1.1.0.0 的 DataFlow 最小闭环。
 
-## 概述
+DataFlow 不是控件属性配置，而是工程模型中的数据流定义：
 
-构建 Huayan 核心数据流引擎，实现从数据源到 UI 绑定的完整数据通路。
+```text
+DataSourceNode / Tag / sourcePath → Transform / Fallback → ComponentProperty
+```
 
-## 范围
+## 2. 产品价值
 
-### 包含
-- BindingEngine 完整实现
-- ActionExecutor 完整实现
-- FlowRuntime 数据流编排
-- 数据绑定 QML 组件
-- 单元测试 + 集成测试
+- 让 Designer 编辑的是数据流模型，而不是 QML 私有状态。
+- 让 RuntimeDataBridge 成为统一数据消费入口。
+- 为 ProtocolAdapter、AlarmState、TrendService 提供共同数据基础。
 
-### 不包含
-- 事件流机制（见 `epic-v1.1-eventflow.md`）
-- 协议适配器（V1.2 规划）
+## 3. 范围
 
-## 任务分解
+P0：
 
-| 任务 | 分支 | 状态 |
-|------|------|------|
-| BindingEngine 骨架 | `feature/v1.1-binding-engine-skeleton` | ✅ 已完成 |
-| ActionExecutor 骨架 | `feature/v1.1-action-executor-skeleton` | ✅ 已完成 |
-| FlowRuntime Wireup | `feature/v1.1-flow-runtime-wireup` | ✅ 已完成 |
-| BindingEngine 完整实现 | `feature/v1.1-binding-engine-impl` | 📋 待开始 |
-| ActionExecutor 完整实现 | `feature/v1.1-action-executor-impl` | 📋 待开始 |
-| 数据流集成测试 | `feature/v1.1-dataflow-integration` | 📋 待开始 |
+- Binding UI 以 DataFlow 方式呈现。
+- 支持 source、target、fallback、enabled。
+- 保存到 ProjectDocument / `.hy`。
+- Runtime 加载后可驱动组件属性。
 
-## 依赖
+P1：
 
-- CI 路径感知优化（PR #68）✅
-- 执行者工作流标准 📋
+- sourcePath 校验。
+- 数据质量状态展示。
+- 基础 transform / scale。
+- 错误定位到具体 DataFlow。
 
-## 验收标准
+不做：
 
-- [ ] BindingEngine 通过单元测试
-- [ ] ActionExecutor 通过单元测试
-- [ ] FlowRuntime 可编排完整数据流
-- [ ] Designer 中可配置数据绑定
-- [ ] Runtime 中数据绑定实时生效
-- [ ] CI 全流水线通过
+- 复杂表达式引擎。
+- 脚本绑定。
+- 多 tag 聚合计算。
+- UI 直接连接协议。
+
+## 4. 依赖
+
+- ProjectDocument。
+- RuntimeDataBridge。
+- shared QML components。
+- Component metadata。
+
+## 5. Owner 建议
+
+- PM Owner：定义 DataFlow 边界和验收。
+- Trae Owner：实现 Binding UI 和运行闭环。
+- DeepSeek Owner：模型审查和 PR 复核。
+
+## 6. 验收标准
+
+- 至少创建 1 条 DataFlow。
+- 保存后 `.hy` 包含 source、target、fallback。
+- Runtime 加载后目标组件属性被数据驱动。
+- 缺 tag、缺 target、sourcePath 错误时有提示。
+- CI success。
+- 涉及 GUI 的 PR 需宿主机 Designer / Runtime 验收。
