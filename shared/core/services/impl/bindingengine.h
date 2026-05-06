@@ -5,15 +5,15 @@
 #include <QMap>
 #include <QSet>
 
-/// @brief BindingEngine 最小骨架实现
+/// @brief BindingEngine 最小闭环实现
 ///
-/// V1.1 骨架实现，仅提供存储和日志能力，不做真实数据流对接。
+/// V1.1 最小闭环实现，支持 register → refresh 的完整执行流程。
 ///
 /// 实现状态：
-/// - registerBinding / registerBindings：存储 QVariantMap / QVariantList
+/// - registerBinding / registerBindings：存储 QVariantMap（含 sourcePath / property）
 /// - unregisterBinding / unregisterBindingsForObject：移除存储
-/// - refreshBinding / refreshBindingsForObject：仅打日志（qDebug）
-/// - suspendAll / resumeAll：空实现
+/// - refreshBinding / refreshBindingsForObject：模拟执行（打印 sourcePath，模拟 setProperty）
+/// - suspendAll / resumeAll：暂停/恢复控制
 ///
 /// V1.1 不纳入：
 /// - 对接 ITagService 数据流 → V1.2+

@@ -96,6 +96,11 @@ void BindingEngine::unregisterBindingsForObject(QObject *target)
 
 void BindingEngine::refreshBinding(const QString &bindingId)
 {
+    if (m_suspended) {
+        qDebug() << "BindingEngine::refreshBinding: suspended, skipping" << bindingId;
+        return;
+    }
+
     auto it = m_bindings.find(bindingId);
     if (it == m_bindings.end()) {
         qWarning() << "BindingEngine::refreshBinding: binding not found:" << bindingId;
@@ -103,12 +108,37 @@ void BindingEngine::refreshBinding(const QString &bindingId)
     }
 
     const BindingEntry &entry = it.value();
-    const QString tagName = entry.binding.value("tagName").toString();
+    const QVariantMap &b = entry.binding;
 
-    qDebug() << "BindingEngine::refreshBinding:"
-             << "bindingId =" << bindingId
-             << "tagName =" << tagName
-             << "(skeleton: no-op, real refresh in V1.2+)";
+    const QString sourcePath = b.value("sourcePath").toString();
+    const QString property   = b.value("property").toString();
+    const QString tagName    = b.value("tagName").toString();
+    const QVariant fallback  = b.value("fallback");
+
+    // ── 模拟执行：打印 sourcePath，模拟写入 ─────────────────
+    qDebug().noquote()
+        << "[BindingEngine] refreshBinding:"
+        << "id =" << bindingId
+        << "tag =" << tagName
+        << "sourcePath =" << sourcePath
+        << "property =" << property;
+
+    // 模拟从数据源读取值（当前使用 fallback 模拟）
+    QVariant simulatedValue = fallback.isValid() ? fallback : QVariant("__mock__");
+
+    // 模拟写入目标控件属性
+    if (entry.target && !property.isEmpty()) {
+        entry.target->setProperty(property.toUtf8().constData(), simulatedValue);
+        qDebug().noquote()
+            << "[BindingEngine]  >> wrote to target:"
+            << "property =" << property
+            << "value =" << simulatedValue;
+    } else {
+        qDebug().noquote()
+            << "[BindingEngine]  >> (no target property to write)";
+    }
+
+    emit bindingUpdated(bindingId, tagName, simulatedValue);
 }
 
 void BindingEngine::refreshBindingsForObject(QObject *target)
@@ -135,11 +165,11 @@ void BindingEngine::refreshBindingsForObject(QObject *target)
 void BindingEngine::suspendAll()
 {
     m_suspended = true;
-    qDebug() << "BindingEngine: suspended (skeleton: no-op)";
+    qDebug() << "BindingEngine: suspended";
 }
 
 void BindingEngine::resumeAll()
 {
     m_suspended = false;
-    qDebug() << "BindingEngine: resumed (skeleton: no-op)";
+    qDebug() << "BindingEngine: resumed";
 }
