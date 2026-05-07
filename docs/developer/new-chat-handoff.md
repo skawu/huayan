@@ -25,14 +25,18 @@ Huayan 是基于 **Qt 6.8.3 / QML / CMake** 的开源、轻量、模块化、跨
 - 不把 Runtime 改成浏览器壳。
 - 不用 React/Vue/Electron 替代 Designer 或 Runtime 主线。
 
-## 3. 当前版本判断
+## 3. GitHub 是事实源
 
-| 版本 | 定位 |
-|---|---|
-| V1.0.0.0 | 开源 SCADA 基础框架与体验版 |
-| V1.1.0.0 | DataFlow / EventFlow / ProtocolAdapter / AlarmState / TrendService 最小闭环 |
-| V1.2.0.0 | RuntimeGraph、ServiceGraph、工程校验器、权限审计 |
-| V2.0.0.0+ | Distributed Runtime、Visual Flow Editor、边缘协同、模型驱动生态 |
+当前项目执行系统要求：
+
+- open PR 来自 GitHub。
+- open Issue 来自 GitHub。
+- latest main 来自 Git commit。
+- CI 状态来自 GitHub Actions。
+- remote branches 来自 GitHub branch API。
+- stale 状态来自 updatedAt + review policy。
+
+AI 不应只依赖聊天历史。
 
 ## 4. 必读文档顺序
 
@@ -41,37 +45,46 @@ Huayan 是基于 **Qt 6.8.3 / QML / CMake** 的开源、轻量、模块化、跨
 1. `docs/project-brain/vision.md`
 2. `docs/project-brain/technical-baseline.md`
 3. `docs/project-brain/current-state.md`
-4. `docs/project-brain/ai-executor-rules.md`
+4. `docs/developer/ai-engineering-automation.md`
 5. `docs/developer/project-operating-system.md`
 6. 当前任务关联的 `docs/epics/*.md`
-7. 当前 PR / Issue / 分支状态
+7. 当前 PR / Issue / workflow 状态
+8. remote branch 状态
 
-## 5. 关键术语
+## 5. AI 接手流程
 
-| 术语 | 正确理解 | 错误理解 |
-|---|---|---|
-| DataFlow | 数据源节点到组件属性的数据流 | 控件属性配置 |
-| EventFlow | 触发事件到 Runtime 分发和反馈的事件链 | 按钮行为配置 |
-| ProtocolAdapter | 外部协议进入 RuntimeDataBridge 的数据源节点 | UI 直接接协议 |
-| AlarmState | 规则驱动状态机 | 告警列表 |
-| TrendService | 数据流观察和时间序列服务 | 假曲线控件 |
-| RuntimeGraph | Runtime 加载工程后的运行模型 | 单个页面加载结果 |
-| Industrial Design System | 工业模型可视化组件体系 | 随机 QML 样式 |
+收到任务后：
 
-## 6. 项目负责人接手流程
+1. 读取 current-state.md
+2. 检查 open PR
+3. 检查 open Issue
+4. 检查 remote branches
+5. 检查 stale branches
+6. 检查 orphan branches
+7. 检查 CI workflow 状态
+8. 判断当前 Epic
+9. 建立执行计划
 
-收到任务后按顺序判断：
+目标：
 
-1. 任务类型：产品 / 设计 / 代码 / 验证 / 发布 / 治理。
-2. 目标版本：V1.0.0.0 / V1.1.0.0 / V1.2.0.0 / V2.0.0.0+。
-3. 是否允许修改仓库。
-4. 是否允许直接推 main，默认不允许。
-5. 是否需要新分支。
-6. 是否需要创建 PR。
-7. 是否必须 CI success。
-8. 是否必须 GUI 宿主机验收。
-9. 是否会回压当前发布。
-10. 是否符合模型驱动方向。
+- 不需要用户手动说明当前 PR
+- 不需要用户手动说明当前目标
+- AI 可快速建立上下文
+
+## 6. PR Batch Review 固定格式
+
+```text
+- PR:
+- Branch:
+- Compare main: ahead <n> / behind <n>
+- CI conclusion:
+- GUI host verification:
+- Changed files:
+- Epic:
+- Branch lifecycle:
+- Merge decision:
+- Reason:
+```
 
 ## 7. 执行规则
 
@@ -83,42 +96,19 @@ Huayan 是基于 **Qt 6.8.3 / QML / CMake** 的开源、轻量、模块化、跨
 - PR 合并前确认 behind 0。
 - 等 CI 完成后再声明 success。
 - 涉及 GUI 时补充宿主机验收。
+- 检查 stale branch 与 orphan branch。
 
 禁止：
 
 - 直接推 main。
 - CI 未完成时说 success。
 - 把 SKIP 写成 PASS。
-- 提交临时脚本污染仓库。
-- 提交字体文件。
+- 长期保留无 open PR 的 feature/fix/docs/test/release 分支。
 - 提交 build/dist/log 缓存。
 - 在 docs PR 中夹带代码。
-- 在代码 PR 中夹带大段无关规划。
 
-## 8. Epic 当前入口
+## 8. 当前原则
 
-| Epic | 文档 |
-|---|---|
-| DataFlow | `docs/epics/epic-v1.1-dataflow.md` |
-| EventFlow | `docs/epics/epic-v1.1-eventflow.md` |
-| Industrial UI | `docs/epics/epic-v1.1-industrial-ui.md` |
-| CI Governance | `docs/epics/epic-v1.1-ci-governance.md` |
+当前阶段优先建设 AI Engineering Automation System。
 
-## 9. 标准交付格式
-
-完成任务后回复：
-
-```text
-- 分支：<branch>
-- commit：<head sha>
-- PR：#<number>
-- CI 结论：success / failure / in_progress / queued / skipped
-- ahead/behind：ahead <n> / behind <n>
-- changed files：
-  - <file>
-- git status：clean / not clean
-```
-
-## 10. 当前原则
-
-完成本项目执行系统 PR 后，不继续开发功能，等待负责人审查项目系统。
+Qt/QML 主线与模型驱动方向不改变。

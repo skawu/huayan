@@ -1,0 +1,50 @@
+name: Project State Sync
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "30 0 * * *"
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+  actions: read
+
+jobs:
+  sync-project-state:
+    name: Generate project state summary
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Generate project state summary
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          ./tools/project/Sync-ProjectState.ps1 \
+            -Repository "${{ github.repository }}" \
+            -OutputPath ".project-state/project-state-summary.md" \
+            -MaxIssues 100 \
+            -MaxPullRequests 50 \
+            -StaleBranchDays 30
+
+      - name: Append summary to workflow job
+        shell: bash
+        run: |
+          echo "## Branch Lifecycle Summary" >> "$GITHUB_STEP_SUMMARY"
+          grep -n "## Branch Lifecycle Summary" -A 120 .project-state/project-state-summary.md >> "$GITHUB_STEP_SUMMARY" || true
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Full Project State Summary" >> "$GITHUB_STEP_SUMMARY"
+          cat .project-state/project-state-summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload project state artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: project-state-summary
+          path: .project-state/project-state-summary.md
+          retention-days: 14
