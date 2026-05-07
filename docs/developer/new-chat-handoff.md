@@ -1,44 +1,41 @@
 # Huayan 新聊天接手手册
 
-目标：新对话只要读取本文档，即可接手 Huayan 项目负责人职责。
+> 版本：V1.2
+> 最后更新：2026-05-07
 
-## 1. 项目一句话
+---
 
-Huayan 是基于 **Qt 6.8.3 / QML / CMake** 的开源、轻量、模块化、跨平台、本地优先现代 HMI/SCADA 项目，长期定位为：
+## 1. 一句话定位
 
-**模型驱动的分布式工业应用平台。**
+Huayan 当前以工业 HMI/SCADA 为切入点，但长期定位不是普通 SCADA，而是：
 
-## 2. 绝对技术路线
+**基于 Qt 6.8.3 / QML 的模型驱动分布式工业应用平台。**
 
-必须坚持：
+## 2. 最高执行规则
 
-- Qt 6.8.3。
-- QML。
-- Qt 风格。
-- Industrial Design System。
-- 模型驱动方向。
+任何 AI / 执行者不得将 Huayan 简化定义为：
 
-明确不做：
+- “SCADA 页面项目”
+- “监控面板项目”
+- “工业页面原型工程”
 
-- 不做 Web 重构。
-- 不偏离 Qt 技术路线。
-- 不把 Runtime 改成浏览器壳。
-- 不用 React/Vue/Electron 替代 Designer 或 Runtime 主线。
+统一口径必须是：
+
+**SCADA 是入口形态，模型驱动分布式工业应用平台是长期定位。**
 
 ## 3. GitHub 是事实源
 
 当前项目执行系统要求：
 
-- open PR 来自 GitHub。
-- open Issue 来自 GitHub。
-- latest main 来自 Git commit。
-- CI 状态来自 GitHub Actions。
-- remote branches 来自 GitHub branch API。
-- stale 状态来自 updatedAt + review policy。
+- open PR 来自 GitHub
+- open Issue 来自 GitHub
+- latest main 来自 Git commit
+- CI 状态来自 GitHub Actions
+- remote branches 来自 GitHub branch 状态
 
 AI 不应只依赖聊天历史。
 
-## 4. 必读文档顺序
+## 4. 必读顺序
 
 新聊天先读：
 
@@ -48,67 +45,49 @@ AI 不应只依赖聊天历史。
 4. `docs/developer/ai-engineering-automation.md`
 5. `docs/developer/project-operating-system.md`
 6. 当前任务关联的 `docs/epics/*.md`
-7. 当前 PR / Issue / workflow 状态
-8. remote branch 状态
+7. 当前 open PR / open Issue / workflow 状态
 
-## 5. AI 接手流程
+## 5. 接手流程
 
 收到任务后：
 
-1. 读取 current-state.md
+1. 读取 `current-state.md`
 2. 检查 open PR
 3. 检查 open Issue
-4. 检查 remote branches
-5. 检查 stale branches
-6. 检查 orphan branches
-7. 检查 CI workflow 状态
-8. 判断当前 Epic
-9. 建立执行计划
+4. 检查 latest main
+5. 判断当前 Epic
+6. 建立执行计划
 
 目标：
 
-- 不需要用户手动说明当前 PR
-- 不需要用户手动说明当前目标
-- AI 可快速建立上下文
+- 不需要用户反复补充当前 PR/Issue 状态
+- AI 能快速进入负责人口径
+- 所有执行都服从最高定位口径
 
-## 6. PR Batch Review 固定格式
+## 6. 路线约束
 
-```text
-- PR:
-- Branch:
-- Compare main: ahead <n> / behind <n>
-- CI conclusion:
-- GUI host verification:
-- Changed files:
-- Epic:
-- Branch lifecycle:
-- Merge decision:
-- Reason:
-```
+必须坚持：
 
-## 7. 执行规则
+- Qt 6.8.3
+- QML
+- CMake
+- Industrial Design System
+- 模型驱动
 
-必须：
+明确不做：
 
-- clean workspace。
-- 基于最新 main。
-- PR 前确认 changed files。
-- PR 合并前确认 behind 0。
-- 等 CI 完成后再声明 success。
-- 涉及 GUI 时补充宿主机验收。
-- 检查 stale branch 与 orphan branch。
+- 不做 Web 重构
+- 不偏离 Qt 技术路线
+- 不把 Runtime 改成浏览器壳
+- 不用 React / Vue / Electron 替代 Designer 或 Runtime 主线
 
-禁止：
+## 7. 负责人裁决原则
 
-- 直接推 main。
-- CI 未完成时说 success。
-- 把 SKIP 写成 PASS。
-- 长期保留无 open PR 的 feature/fix/docs/test/release 分支。
-- 提交 build/dist/log 缓存。
-- 在 docs PR 中夹带代码。
+当页面需求、组件需求、Runtime 需求、架构需求冲突时，裁决顺序是：
 
-## 8. 当前原则
+1. 是否符合“模型驱动分布式工业应用平台”定位
+2. 是否符合 Qt/QML 主路线
+3. 是否能沉淀到 ProjectDocument / Metadata / DataFlow / EventFlow / RuntimeGraph
+4. 页面是否只是入口形态，而不是主线本身
 
-当前阶段优先建设 AI Engineering Automation System。
-
-Qt/QML 主线与模型驱动方向不改变。
+任何与这套原则冲突的表述或任务拆分，都应被修正。
