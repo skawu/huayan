@@ -152,7 +152,37 @@ Project State Sync 必须输出：
 | stale branch | >30 天无更新 | delete / manual review |
 | mergeable=false | 长期未处理 | rebase review |
 
-## 10. 自动化边界
+## 10. AI Engineering Automation Roadmap
+
+### V1 可用级（当前 PR #74）
+
+- PR / Issue / CI / Epic / Branch 状态汇总。
+- PR Batch Review 固定格式。
+- Branch Lifecycle Summary。
+- new-chat-handoff 接手入口。
+
+### V2 增强级（后续）
+
+等 V1 运行稳定后启动，不在本次 PR 中实现。
+
+V2 范围：
+
+- 自动更新 `current-state.md`。
+- 自动生成 Issue 去重建议。
+- 自动生成 Epic 进度。
+- 自动生成 PR Review 建议。
+
+### V3 高自动化级（长期）
+
+- 自动关闭 Issue。
+- 自动删除分支。
+- 自动打 label。
+- 自动创建 Issue。
+- 自动合并 PR。
+
+V2 / V3 是后续路线，不得遗忘；但当前 V1.1.0.0 主线优先恢复产品开发。
+
+## 11. 自动化边界
 
 当前系统只负责：
 
