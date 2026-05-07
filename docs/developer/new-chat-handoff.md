@@ -33,6 +33,7 @@ Huayan 是基于 **Qt 6.8.3 / QML / CMake** 的开源、轻量、模块化、跨
 - open Issue 来自 GitHub。
 - latest main 来自 Git commit。
 - CI 状态来自 GitHub Actions。
+- remote branches 来自 GitHub branch API。
 - stale 状态来自 updatedAt + review policy。
 
 AI 不应只依赖聊天历史。
@@ -48,6 +49,7 @@ AI 不应只依赖聊天历史。
 5. `docs/developer/project-operating-system.md`
 6. 当前任务关联的 `docs/epics/*.md`
 7. 当前 PR / Issue / workflow 状态
+8. remote branch 状态
 
 ## 5. AI 接手流程
 
@@ -56,10 +58,12 @@ AI 不应只依赖聊天历史。
 1. 读取 current-state.md
 2. 检查 open PR
 3. 检查 open Issue
-4. 检查 CI workflow 状态
-5. 判断当前 Epic
-6. 判断 stale PR / stale Issue
-7. 建立执行计划
+4. 检查 remote branches
+5. 检查 stale branches
+6. 检查 orphan branches
+7. 检查 CI workflow 状态
+8. 判断当前 Epic
+9. 建立执行计划
 
 目标：
 
@@ -77,6 +81,7 @@ AI 不应只依赖聊天历史。
 - GUI host verification:
 - Changed files:
 - Epic:
+- Branch lifecycle:
 - Merge decision:
 - Reason:
 ```
@@ -91,12 +96,14 @@ AI 不应只依赖聊天历史。
 - PR 合并前确认 behind 0。
 - 等 CI 完成后再声明 success。
 - 涉及 GUI 时补充宿主机验收。
+- 检查 stale branch 与 orphan branch。
 
 禁止：
 
 - 直接推 main。
 - CI 未完成时说 success。
 - 把 SKIP 写成 PASS。
+- 长期保留无 open PR 的 feature/fix/docs/test/release 分支。
 - 提交 build/dist/log 缓存。
 - 在 docs PR 中夹带代码。
 
