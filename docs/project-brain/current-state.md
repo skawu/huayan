@@ -1,6 +1,6 @@
 # Huayan Project Brain：当前状态
 
-> 版本：V1.1
+> 版本：V1.2
 > 最后更新：2026-05-07
 
 ---
@@ -9,75 +9,57 @@
 
 | 项目 | 状态 |
 |---|---|
-| latest main | `5b52d96f2f04bbb6e062f95f434e49abea736af7` |
+| latest main | `99a186279350007ac3f0b692fad4d17ab6be4374` |
 | 当前开发版本 | V1.1.0.0 |
 | 上一个基础版本 | V1.0.0.0 |
-| 当前项目系统 | Project Brain + Project Operating System 已合入 main |
-| 当前主线方向 | 模型驱动的分布式工业应用平台 |
+| 当前项目系统 | Project Brain + Project Operating System + AI Engineering Automation 已进入主线 |
+| 当前主线方向 | 模型驱动分布式工业应用平台 |
 
-## 2. 固定技术路线
+## 2. 最高定位口径
 
-- Qt 6.8.3。
-- QML。
-- CMake。
-- Qt 风格。
-- Industrial Design System。
-- 本地优先。
-- 模型驱动。
+Huayan 当前以工业 HMI/SCADA 为切入点，但长期定位不是普通 SCADA，而是：
+
+**基于 Qt 6.8.3 / QML 的模型驱动分布式工业应用平台。**
+
+执行层必须据此理解当前工作：
+
+- SCADA 页面、监控界面、告警界面只是入口形态
+- Designer / Runtime / Metadata / ProjectDocument / DataFlow / EventFlow 才是主平台能力
+- 不允许把项目再次收窄成“页面项目”或“面板项目”
+
+## 3. 固定技术路线
+
+- Qt 6.8.3
+- QML
+- CMake
+- Qt 风格
+- Industrial Design System
+- 本地优先
+- 模型驱动
 
 明确不做：
 
-- 不做 Web 重构。
-- 不偏离 Qt 技术路线。
-- 不让 QML 组件直接连接真实协议。
-- 不用传统 SCADA 功能堆砌替代模型驱动路线。
+- 不做 Web 重构
+- 不偏离 Qt 技术路线
+- 不让 QML 组件直接连接真实协议
+- 不用传统 SCADA 功能堆砌替代模型驱动路线
 
-## 3. AI Engineering Automation
+## 4. AI Engineering Automation
 
 | 模块 | 状态 |
 |---|---|
-| project-state-sync workflow | 建立中 |
-| Sync-ProjectState.ps1 | 建立中 |
+| project-state-sync workflow | 建设中 |
+| Sync-ProjectState.ps1 | 建设中 |
 | GitHub-as-source-of-truth | 已建立 |
 | PR Batch Review Template | 已建立 |
-| AI handoff automation | 建立中 |
+| AI handoff automation | 建设中 |
 
 自动化目标：
 
-- 新 AI 可快速接手。
-- GitHub 成为事实源。
-- current-state.md 可由脚本辅助更新。
-- PR Batch Review 使用固定模板。
-
-## 4. AI Engineering Automation Roadmap
-
-### V1 可用级（当前 PR #74）
-
-- PR / Issue / CI / Epic / Branch 状态汇总。
-- PR Batch Review 固定格式。
-- Branch Lifecycle Summary。
-- new-chat-handoff 接手入口。
-
-### V2 增强级（后续）
-
-等 V1 运行稳定后启动，不在当前 PR 中实现。
-
-V2 范围：
-
-- 自动更新 current-state.md。
-- 自动生成 Issue 去重建议。
-- 自动生成 Epic 进度。
-- 自动生成 PR Review 建议。
-
-### V3 高自动化级（长期）
-
-- 自动关闭 Issue。
-- 自动删除分支。
-- 自动打 label。
-- 自动创建 Issue。
-- 自动合并 PR。
-
-V2 / V3 是后续路线，不得遗忘；但当前 V1.1.0.0 主线优先恢复产品开发。
+- 新 AI 可快速接手
+- GitHub 成为事实源
+- current-state.md 可由脚本辅助更新
+- PR Batch Review 使用固定模板
 
 ## 5. V1.1.0.0 当前主 Epic
 
@@ -88,7 +70,19 @@ V2 / V3 是后续路线，不得遗忘；但当前 V1.1.0.0 主线优先恢复�
 | Industrial UI | `docs/epics/epic-v1.1-industrial-ui.md` | 主线执行入口 |
 | CI Governance | `docs/epics/epic-v1.1-ci-governance.md` | 已建立执行规则，持续治理 |
 
-## 6. 新执行者接手原则
+## 6. 当前执行约束
+
+任何 AI / 执行者不得将 Huayan 定义为：
+
+- SCADA 页面项目
+- 监控面板项目
+- 仅靠页面样机推进的前端工程
+
+统一解释必须是：
+
+**Huayan 当前用工业 HMI/SCADA 场景切入，但主线目标是模型驱动分布式工业应用平台。**
+
+## 7. 新执行者接手原则
 
 新聊天窗口、新 AI、新执行者必须先读：
 

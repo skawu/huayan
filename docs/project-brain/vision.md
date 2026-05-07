@@ -1,93 +1,93 @@
 # Huayan Project Brain：愿景
 
-> 版本：V1.1
+> 版本：V1.2
 > 最后更新：2026-05-07
 
 ---
 
-## 1. 长期定位
+## 1. 最高定位
 
-Huayan 是基于 **Qt 6.8.3 / QML / CMake** 的开源、轻量、模块化、跨平台、本地优先现代 HMI/SCADA 项目，长期定位为：
+Huayan 当前以工业 HMI/SCADA 为切入点。
 
-**模型驱动的分布式工业应用平台。**
+Huayan 的长期定位不是普通 SCADA，也不是监控面板集合，而是：
 
-Huayan 不以传统 SCADA 功能堆砌作为主线，而以工程模型、运行模型、数据流、事件流、服务图和工业设计系统作为核心资产。
+**基于 Qt 6.8.3 / QML 的模型驱动分布式工业应用平台。**
 
-## 2. 技术路线边界
+HMI/SCADA 是当前最直接的入口形态，用于承载页面、监控、告警、趋势、运行态交互与工程配置；但这些只是平台能力的首个落点，不是 Huayan 的最终边界。
+
+## 2. 项目边界
+
+Huayan 不是下列任一项目的别名：
+
+- 不是“SCADA 页面项目”
+- 不是“监控面板项目”
+- 不是“只做若干工业页面的原型工程”
+- 不是“只提供控件拼装的 QML UI 工程”
+
+Huayan 要解决的是：
+
+- 工程模型定义
+- 运行模型消费
+- 组件元数据统一
+- 数据流与事件流
+- 协议接入边界
+- Designer / Runtime 双端协作
+- 分布式工业应用的长期演进能力
+
+## 3. 固定技术路线
 
 必须坚持：
 
-- Qt 6.8.3。
-- QML。
-- CMake。
-- Qt 风格。
-- Industrial Design System。
-- 本地优先。
-- 模型驱动。
+- Qt 6.8.3
+- QML
+- CMake
+- Qt 风格
+- Industrial Design System
+- 本地优先
+- 模型驱动
 
 明确不做：
 
-- 不做 Web 重构。
-- 不偏离 Qt 技术路线。
-- 不把 Designer 改成 Web 应用。
-- 不把 Runtime 改成浏览器壳。
-- 不用 React / Vue / Electron 替代 Designer 或 Runtime 主线。
+- 不做 Web 重构
+- 不偏离 Qt 技术路线
+- 不把 Designer 改成 Web 应用
+- 不把 Runtime 改成浏览器壳
+- 不用 React / Vue / Electron 替代 Designer 或 Runtime 主线
+- 不让 QML 组件直接连接真实协议
 
-Web、远程访问、云边协同等方向未来只能作为可选扩展或集成能力研究，不能改变 Qt/QML 主线。
+## 4. 长期路线
 
-## 3. 模型驱动主线
-
-Huayan 的核心演进路径：
+Huayan 的长期演进主线是：
 
 ```text
 ProjectDocument
-  → DataFlow
-  → EventFlow
-  → ProtocolAdapter
-  → AlarmState
-  → TrendService
-  → RuntimeGraph
-  → ServiceGraph
-  → Distributed Runtime
+  -> Metadata
+  -> DataFlow
+  -> EventFlow
+  -> ProtocolAdapter
+  -> AlarmState
+  -> TrendService
+  -> RuntimeGraph
+  -> ServiceGraph
+  -> Distributed Runtime
 ```
 
-关键术语：
+这意味着：
 
-| 术语 | 正确理解 | 错误理解 |
-|---|---|---|
-| DataFlow | 数据源节点到组件属性的数据流 | 控件属性配置 |
-| EventFlow | 触发事件到 Runtime 分发和反馈的事件链 | 按钮行为配置 |
-| ProtocolAdapter | 外部协议进入 RuntimeDataBridge 的数据源节点 | UI 直接接协议 |
-| AlarmState | 规则驱动状态机 | 告警列表 |
-| TrendService | 数据流观察和时间序列服务 | 假曲线控件 |
-| RuntimeGraph | Runtime 加载工程后的运行模型 | 单个页面加载结果 |
-| Industrial Design System | 工业模型可视化组件体系 | 随机 QML 样式 |
+- 页面只是模型与组件能力的呈现结果
+- SCADA 是平台落地的第一入口
+- 平台最终目标是支撑更多工业应用形态，而不止监控页面
 
-## 4. 版本路线
+## 5. 执行规则
 
-| 版本 | 定位 | 重点 |
-|---|---|---|
-| V1.0.0.0 | 开源 SCADA 基础框架与体验版 | Designer / Runtime / `.hy` / 样例 / package 可运行 |
-| V1.1.0.0 | 模型驱动最小闭环 | DataFlow / EventFlow / ProtocolAdapter / AlarmState / TrendService |
-| V1.2.0.0 | 运行模型增强与工程治理 | RuntimeGraph / ServiceGraph / 工程校验器 / 权限审计 |
-| V2.0.0.0+ | 分布式工业应用平台 | Distributed Runtime / Visual Flow Editor / 边缘协同 / 模型驱动生态 |
+任何 AI / 执行者不得将 Huayan 简化定义为：
 
-## 5. 决策原则
+- “SCADA 页面项目”
+- “监控面板项目”
+- “若干工业页面集合”
 
-所有新需求必须回答：
+统一口径必须是：
 
-1. 是否符合 Qt/QML 技术路线。
-2. 是否符合模型驱动方向。
-3. 是否沉淀为 ProjectDocument / RuntimeGraph 可识别的模型。
-4. 是否需要 Designer 可视化编辑。
-5. 是否需要 Runtime 可诊断运行。
-6. 是否需要 CI 或 GUI 宿主机验收。
-7. 是否会把项目拉回传统 SCADA 功能堆砌。
+**Huayan 当前以工业 HMI/SCADA 为切入点，但长期定位是基于 Qt 6.8.3 / QML 的模型驱动分布式工业应用平台。**
 
-## 6. 长期兼容方向
-
-Huayan 当前不把某个工业标准作为产品卖点。
-
-未来可研究工业标准模型导入/导出能力，以提升与外部工业建模工具、工程文件和行业生态的互操作性。
-
-该方向属于长期研究，不作为 V1.1.0.0 或 V1.2.0.0 发布承诺。
+若后续需求、PR、Issue、文档与此口径冲突，应以本定位为准进行裁决。
