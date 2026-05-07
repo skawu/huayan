@@ -1,6 +1,6 @@
 # Huayan 新聊天接手手册
 
-> 版本：V1.2
+> 版本：V1.3
 > 最后更新：2026-05-07
 
 ---
@@ -39,13 +39,15 @@ AI 不应只依赖聊天历史。
 
 新聊天先读：
 
-1. `docs/project-brain/vision.md`
-2. `docs/project-brain/technical-baseline.md`
-3. `docs/project-brain/current-state.md`
-4. `docs/developer/ai-engineering-automation.md`
-5. `docs/developer/project-operating-system.md`
-6. 当前任务关联的 `docs/epics/*.md`
-7. 当前 open PR / open Issue / workflow 状态
+1. `docs/project-brain/project-constitution.md`
+2. `docs/project-brain/vision.md`
+3. `docs/project-brain/technical-baseline.md`
+4. `docs/project-brain/current-state.md`
+5. `docs/developer/project-acceleration-rules.md`
+6. `docs/developer/ai-engineering-automation.md`
+7. `docs/developer/project-operating-system.md`
+8. 当前任务关联的 `docs/epics/*.md`
+9. 当前 open PR / open Issue / workflow 状态
 
 ## 5. 接手流程
 
@@ -56,7 +58,8 @@ AI 不应只依赖聊天历史。
 3. 检查 open Issue
 4. 检查 latest main
 5. 判断当前 Epic
-6. 建立执行计划
+6. 判断任务状态：drafted / reviewing / ready-to-merge / merged-main / closed
+7. 建立执行计划
 
 目标：
 
@@ -64,7 +67,22 @@ AI 不应只依赖聊天历史。
 - AI 能快速进入负责人口径
 - 所有执行都服从最高定位口径
 
-## 6. 路线约束
+## 6. 完成定义
+
+Huayan 只承认：
+
+```text
+merged-main = 完成
+```
+
+以下状态不得说成完成：
+
+- 已写入分支
+- 已创建 PR
+- CI success 但未合并
+- 文档存在于 feature branch
+
+## 7. 路线约束
 
 必须坚持：
 
@@ -81,7 +99,23 @@ AI 不应只依赖聊天历史。
 - 不把 Runtime 改成浏览器壳
 - 不用 React / Vue / Electron 替代 Designer 或 Runtime 主线
 
-## 7. 负责人裁决原则
+## 8. PR Batch Review 固定格式
+
+```text
+- PR:
+- Branch:
+- Compare main: ahead <n> / behind <n>
+- CI conclusion:
+- GUI host verification:
+- Changed files:
+- Epic:
+- Task status: drafted / reviewing / ready-to-merge / merged-main / closed
+- Branch lifecycle:
+- Merge decision:
+- Reason:
+```
+
+## 9. 负责人裁决原则
 
 当页面需求、组件需求、Runtime 需求、架构需求冲突时，裁决顺序是：
 
@@ -91,3 +125,25 @@ AI 不应只依赖聊天历史。
 4. 页面是否只是入口形态，而不是主线本身
 
 任何与这套原则冲突的表述或任务拆分，都应被修正。
+
+## 10. 执行规则
+
+必须：
+
+- clean workspace
+- 基于最新 main
+- PR 前确认 changed files
+- PR 合并前确认 behind 0
+- 等 CI 完成后再声明 success
+- 涉及 GUI 时补充宿主机验收
+- 区分 drafted / reviewing / ready-to-merge / merged-main / closed
+
+禁止：
+
+- 直接推 main
+- CI 未完成时说 success
+- 把 SKIP 写成 PASS
+- 把 ready-to-merge 说成完成
+- 长期保留无 open PR 的 feature/fix/docs/test/release 分支
+- 提交 build/dist/log 缓存
+- 在 docs PR 中夹带代码
