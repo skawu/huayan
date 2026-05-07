@@ -1,42 +1,93 @@
-# Huayan 项目愿景
+# Huayan Project Brain：愿景
 
-> 版本：V1.0
-> 最后更新：2026-05-06
+> 版本：V1.1
+> 最后更新：2026-05-07
 
 ---
 
-## 使命
+## 1. 长期定位
 
-构建工业级 SCADA 可视化平台，让工业现场数据以直观、实时、可靠的方式呈现。
+Huayan 是基于 **Qt 6.8.3 / QML / CMake** 的开源、轻量、模块化、跨平台、本地优先现代 HMI/SCADA 项目，长期定位为：
 
-## 愿景
+**模型驱动的分布式工业应用平台。**
 
-- **开发者友好**：基于 QML 的现代化 UI 框架，降低工业 HMI 开发门槛
-- **数据驱动**：以数据流为核心，支持灵活的绑定引擎和动作执行器
-- **跨平台**：一次开发，多平台部署（Windows / Linux / 嵌入式）
-- **可扩展**：插件化架构，支持协议适配器和自定义组件
+Huayan 不以传统 SCADA 功能堆砌作为主线，而以工程模型、运行模型、数据流、事件流、服务图和工业设计系统作为核心资产。
 
-## 核心价值
+## 2. 技术路线边界
 
-| 价值 | 说明 |
-|------|------|
-| 实时性 | 毫秒级数据刷新，满足工业现场要求 |
-| 可靠性 | 完善的错误处理和状态恢复机制 |
-| 易用性 | 可视化 Designer 拖拽式编辑 |
-| 开放性 | 标准协议接口，支持第三方集成 |
+必须坚持：
 
-## 目标用户
+- Qt 6.8.3。
+- QML。
+- CMake。
+- Qt 风格。
+- Industrial Design System。
+- 本地优先。
+- 模型驱动。
 
-- 工业自动化工程师
-- SCADA 系统集成商
-- 设备制造商
-- 物联网平台开发者
+明确不做：
 
-## 版本路线
+- 不做 Web 重构。
+- 不偏离 Qt 技术路线。
+- 不把 Designer 改成 Web 应用。
+- 不把 Runtime 改成浏览器壳。
+- 不用 React / Vue / Electron 替代 Designer 或 Runtime 主线。
 
-| 版本 | 重点 | 状态 |
-|------|------|------|
-| V1.0.0.0 | 基础 SCADA Designer + Runtime | ✅ 已发布 |
-| V1.1.0.0 | 数据流引擎 + 事件流 + 工业 UI | 🔄 开发中 |
-| V1.2.0.0 | 插件系统 + 协议扩展 | 📋 规划中 |
-| V2.0.0.0 | 云边协同 + Web 组态 | 📋 规划中 |
+Web、远程访问、云边协同等方向未来只能作为可选扩展或集成能力研究，不能改变 Qt/QML 主线。
+
+## 3. 模型驱动主线
+
+Huayan 的核心演进路径：
+
+```text
+ProjectDocument
+  → DataFlow
+  → EventFlow
+  → ProtocolAdapter
+  → AlarmState
+  → TrendService
+  → RuntimeGraph
+  → ServiceGraph
+  → Distributed Runtime
+```
+
+关键术语：
+
+| 术语 | 正确理解 | 错误理解 |
+|---|---|---|
+| DataFlow | 数据源节点到组件属性的数据流 | 控件属性配置 |
+| EventFlow | 触发事件到 Runtime 分发和反馈的事件链 | 按钮行为配置 |
+| ProtocolAdapter | 外部协议进入 RuntimeDataBridge 的数据源节点 | UI 直接接协议 |
+| AlarmState | 规则驱动状态机 | 告警列表 |
+| TrendService | 数据流观察和时间序列服务 | 假曲线控件 |
+| RuntimeGraph | Runtime 加载工程后的运行模型 | 单个页面加载结果 |
+| Industrial Design System | 工业模型可视化组件体系 | 随机 QML 样式 |
+
+## 4. 版本路线
+
+| 版本 | 定位 | 重点 |
+|---|---|---|
+| V1.0.0.0 | 开源 SCADA 基础框架与体验版 | Designer / Runtime / `.hy` / 样例 / package 可运行 |
+| V1.1.0.0 | 模型驱动最小闭环 | DataFlow / EventFlow / ProtocolAdapter / AlarmState / TrendService |
+| V1.2.0.0 | 运行模型增强与工程治理 | RuntimeGraph / ServiceGraph / 工程校验器 / 权限审计 |
+| V2.0.0.0+ | 分布式工业应用平台 | Distributed Runtime / Visual Flow Editor / 边缘协同 / 模型驱动生态 |
+
+## 5. 决策原则
+
+所有新需求必须回答：
+
+1. 是否符合 Qt/QML 技术路线。
+2. 是否符合模型驱动方向。
+3. 是否沉淀为 ProjectDocument / RuntimeGraph 可识别的模型。
+4. 是否需要 Designer 可视化编辑。
+5. 是否需要 Runtime 可诊断运行。
+6. 是否需要 CI 或 GUI 宿主机验收。
+7. 是否会把项目拉回传统 SCADA 功能堆砌。
+
+## 6. 长期兼容方向
+
+Huayan 当前不把某个工业标准作为产品卖点。
+
+未来可研究工业标准模型导入/导出能力，以提升与外部工业建模工具、工程文件和行业生态的互操作性。
+
+该方向属于长期研究，不作为 V1.1.0.0 或 V1.2.0.0 发布承诺。
