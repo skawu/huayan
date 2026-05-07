@@ -2,7 +2,8 @@ param(
     [string]$Repository = "skawu/huayan",
     [string]$OutputPath = ".project-state/project-state-summary.md",
     [int]$MaxIssues = 100,
-    [int]$MaxPullRequests = 50
+    [int]$MaxPullRequests = 50,
+    [int]$StaleBranchDays = 30
 )
 
 Set-StrictMode -Version Latest
@@ -67,6 +68,39 @@ function Get-WorkflowRuns {
     )
 }
 
+function Get-RemoteBranches {
+    $branches = Invoke-GhJson @(
+        "api",
+        "repos/$Repository/branches?per_page=100"
+    )
+
+    if (-not $branches) {
+        return @()
+    }
+
+    return @($branches)
+}
+
+function Get-BranchCommit {
+    param([string]$CommitSha)
+
+    Invoke-GhJson @(
+        "api",
+        "repos/$Repository/commits/$CommitSha"
+    )
+}
+
+function Get-BranchCompareToMain {
+    param([string]$BranchName)
+
+    $escapedBranch = $BranchName -replace "#", "%23"
+
+    Invoke-GhJson @(
+        "api",
+        "repos/$Repository/compare/main...$escapedBranch"
+    )
+}
+
 function Get-EpicSuggestion {
     param([string]$Title)
 
@@ -104,12 +138,116 @@ function Get-StaleItems {
     }
 }
 
+function Get-BranchLifecycleDecision {
+    param(
+        [string]$BranchName,
+        [bool]$HasOpenPr,
+        [bool]$IsMergedToMain,
+        [bool]$IsStale,
+        [int]$AheadBy
+    )
+
+    if ($BranchName -eq "main") {
+        return "保留：main 永久保留"
+    }
+
+    if ($HasOpenPr) {
+        return "保留：open PR 分支"
+    }
+
+    if ($BranchName -match "^release/") {
+        return "需人工确认：release 分支应优先由 tag 替代"
+    }
+
+    if ($IsMergedToMain -and $AheadBy -eq 0) {
+        return "建议删除：已合并且无 open PR"
+    }
+
+    if ($IsStale -and $AheadBy -eq 0) {
+        return "建议删除：长期未更新且无未合并提交"
+    }
+
+    if ($IsStale) {
+        return "需人工确认：长期未更新但可能存在未合并提交"
+    }
+
+    if ($BranchName -match "^(feature|fix|docs|test|chore)/") {
+        return "需人工确认：无 open PR 的工作分支"
+    }
+
+    return "保留：未命中清理规则"
+}
+
 Assert-GitHubCli
 
 $mainCommit = Get-LatestMainSha
 $pullRequests = Get-OpenPullRequests
 $issues = Get-OpenIssues
 $workflowRuns = Get-WorkflowRuns
+$remoteBranches = Get-RemoteBranches
+
+$openPrBranchMap = @{}
+foreach ($pr in $pullRequests) {
+    if ($pr.headRefName) {
+        $openPrBranchMap[$pr.headRefName] = $pr
+    }
+}
+
+$branchSummaries = @()
+$branchStaleThreshold = (Get-Date).AddDays(-$StaleBranchDays)
+
+foreach ($branch in $remoteBranches) {
+    $name = $branch.name
+    $sha = $branch.commit.sha
+    $hasOpenPr = $openPrBranchMap.ContainsKey($name)
+    $commitDate = $null
+    $aheadBy = 0
+    $behindBy = 0
+    $compareStatus = "unknown"
+
+    try {
+        $branchCommit = Get-BranchCommit -CommitSha $sha
+        $commitDate = [DateTime]$branchCommit.commit.committer.date
+    }
+    catch {
+        $commitDate = $null
+    }
+
+    if ($name -ne "main") {
+        try {
+            $compare = Get-BranchCompareToMain -BranchName $name
+            $aheadBy = [int]$compare.ahead_by
+            $behindBy = [int]$compare.behind_by
+            $compareStatus = $compare.status
+        }
+        catch {
+            $compareStatus = "unknown"
+        }
+    }
+
+    $isStale = $false
+    if ($commitDate) {
+        $isStale = $commitDate -lt $branchStaleThreshold
+    }
+
+    $isMergedToMain = ($name -ne "main" -and $aheadBy -eq 0 -and ($compareStatus -eq "behind" -or $compareStatus -eq "identical"))
+    $isOrphan = ($name -ne "main" -and -not $hasOpenPr)
+    $decision = Get-BranchLifecycleDecision -BranchName $name -HasOpenPr $hasOpenPr -IsMergedToMain $isMergedToMain -IsStale $isStale -AheadBy $aheadBy
+
+    $branchSummaries += [pscustomobject]@{
+        Name = $name
+        Sha = $sha
+        UpdatedAt = $commitDate
+        HasOpenPr = $hasOpenPr
+        AheadBy = $aheadBy
+        BehindBy = $behindBy
+        CompareStatus = $compareStatus
+        IsMergedToMain = $isMergedToMain
+        IsStale = $isStale
+        IsOrphan = $isOrphan
+        Decision = $decision
+    }
+}
 
 $issueGroups = @{}
 
@@ -132,6 +270,9 @@ foreach ($issue in $issues) {
 
 $stalePrs = Get-StaleItems -Items $pullRequests
 $staleIssues = Get-StaleItems -Items $issues
+$mergedBranches = $branchSummaries | Where-Object { $_.IsMergedToMain -and $_.Name -ne "main" }
+$staleBranches = $branchSummaries | Where-Object { $_.IsStale -and $_.Name -ne "main" }
+$orphanBranches = $branchSummaries | Where-Object { $_.IsOrphan }
 
 $outputDirectory = Split-Path -Parent $OutputPath
 if ($outputDirectory -and -not (Test-Path $outputDirectory)) {
@@ -201,6 +342,53 @@ foreach ($run in $workflowRuns) {
 }
 
 $lines += ""
+$lines += "## Branch Lifecycle Summary"
+$lines += ""
+$lines += "| Branch | Open PR | Ahead | Behind | Merged to main | Stale | Orphan | Recommendation |"
+$lines += "|---|---:|---:|---:|---:|---:|---:|---|"
+
+foreach ($branch in ($branchSummaries | Sort-Object Name)) {
+    $lines += "| ``$($branch.Name)`` | $($branch.HasOpenPr) | $($branch.AheadBy) | $($branch.BehindBy) | $($branch.IsMergedToMain) | $($branch.IsStale) | $($branch.IsOrphan) | $($branch.Decision) |"
+}
+
+$lines += ""
+$lines += "### 已合并但未删除的分支"
+
+if ($mergedBranches.Count -eq 0) {
+    $lines += "- 未发现。"
+}
+else {
+    foreach ($branch in $mergedBranches) {
+        $lines += "- ``$($branch.Name)``：$($branch.Decision)"
+    }
+}
+
+$lines += ""
+$lines += "### 长期未更新分支"
+
+if ($staleBranches.Count -eq 0) {
+    $lines += "- 未发现。"
+}
+else {
+    foreach ($branch in $staleBranches) {
+        $updated = if ($branch.UpdatedAt) { $branch.UpdatedAt.ToString("yyyy-MM-dd") } else { "unknown" }
+        $lines += "- ``$($branch.Name)``：updated=$updated；$($branch.Decision)"
+    }
+}
+
+$lines += ""
+$lines += "### 无 open PR 对应的孤立分支"
+
+if ($orphanBranches.Count -eq 0) {
+    $lines += "- 未发现。"
+}
+else {
+    foreach ($branch in $orphanBranches) {
+        $lines += "- ``$($branch.Name)``：$($branch.Decision)"
+    }
+}
+
+$lines += ""
 $lines += "## Epic Status Suggestions"
 $lines += ""
 $lines += "| Epic | Suggested Action |"
@@ -246,6 +434,7 @@ $lines += '- CI conclusion:'
 $lines += '- GUI host verification:'
 $lines += '- Changed files:'
 $lines += '- Epic:'
+$lines += '- Branch lifecycle:'
 $lines += '- Merge decision:'
 $lines += '- Reason:'
 $lines += '```'
