@@ -3,8 +3,6 @@ name: Project State Sync
 on:
   workflow_dispatch:
   schedule:
-    # Daily at 00:30 UTC. The generated summary is an artifact and job summary;
-    # it does not auto-commit to main.
     - cron: "30 0 * * *"
 
 permissions:
@@ -17,6 +15,7 @@ jobs:
   sync-project-state:
     name: Generate project state summary
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -31,11 +30,16 @@ jobs:
             -Repository "${{ github.repository }}" \
             -OutputPath ".project-state/project-state-summary.md" \
             -MaxIssues 100 \
-            -MaxPullRequests 50
+            -MaxPullRequests 50 \
+            -StaleBranchDays 30
 
       - name: Append summary to workflow job
         shell: bash
         run: |
+          echo "## Branch Lifecycle Summary" >> "$GITHUB_STEP_SUMMARY"
+          grep -n "## Branch Lifecycle Summary" -A 120 .project-state/project-state-summary.md >> "$GITHUB_STEP_SUMMARY" || true
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Full Project State Summary" >> "$GITHUB_STEP_SUMMARY"
           cat .project-state/project-state-summary.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload project state artifact
