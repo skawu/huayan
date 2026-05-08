@@ -47,6 +47,7 @@
 
 ## 6. 相关文档
 
+- `docs/developer/cmake-build-and-install.md`
 - `docs/developer/vscode-cmake-workflow.md`
 - `docs/developer/v1-build-run-package-guide.md`
 - `docs/developer/secondary-development-guide-v1.md`

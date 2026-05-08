@@ -6,6 +6,12 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 include(GNUInstallDirs)
 
+if(DEFINED ENV{QTDIR})
+    list(PREPEND CMAKE_PREFIX_PATH "$ENV{QTDIR}")
+elseif(WIN32 AND EXISTS "C:/Qt/6.8.3/mingw_64")
+    list(PREPEND CMAKE_PREFIX_PATH "C:/Qt/6.8.3/mingw_64")
+endif()
+
 # 默认安装前缀收口到构建目录内，避免未显式指定时落到系统目录。
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
     set(CMAKE_INSTALL_PREFIX "${CMAKE_CURRENT_BINARY_DIR}/install" CACHE PATH "Huayan 默认安装目录" FORCE)
@@ -46,37 +52,6 @@ install(
     DESTINATION "."
     RENAME "README_CN.md"
 )
-
-
-
-
-if(WIN32)
-    set(HUAYAN_D3D_HELPER_SEARCH_ROOTS
-        "C:/Program Files/Microsoft VS Code"
-        "C:/Program Files/Trae CN"
-    )
-
-    foreach(_huayan_d3d_file IN ITEMS dxcompiler.dll dxil.dll)
-        set(_huayan_d3d_source "")
-        foreach(_huayan_d3d_root IN LISTS HUAYAN_D3D_HELPER_SEARCH_ROOTS)
-            file(GLOB_RECURSE _huayan_d3d_matches "${_huayan_d3d_root}/*/${_huayan_d3d_file}")
-            if(NOT _huayan_d3d_matches)
-                file(GLOB _huayan_d3d_matches "${_huayan_d3d_root}/${_huayan_d3d_file}")
-            endif()
-            list(LENGTH _huayan_d3d_matches _huayan_d3d_count)
-            if(_huayan_d3d_count GREATER 0)
-                list(GET _huayan_d3d_matches 0 _huayan_d3d_source)
-                break()
-            endif()
-        endforeach()
-
-        if(_huayan_d3d_source)
-            install(FILES "${_huayan_d3d_source}" DESTINATION ${CMAKE_INSTALL_BINDIR})
-        else()
-            message(WARNING "Huayan did not find ${_huayan_d3d_file}; visible Qt Quick launch may still depend on external deployment.")
-        endif()
-    endforeach()
-endif()
 
 set(CPACK_PACKAGE_NAME "HuayanSCADA")
 set(CPACK_PACKAGE_VENDOR "Huayan")
