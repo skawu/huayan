@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 540" role="img" aria-label="Huayan Runtime side navigation">
+  <rect x="1" y="1" width="94" height="538" rx="18" fill="#0F1621" stroke="#223044" stroke-width="2"/>
+  <rect x="16" y="24" width="64" height="52" rx="14" fill="#12395C" stroke="#1EA7FF"/>
+  <circle cx="48" cy="50" r="12" fill="#1EA7FF" opacity="0.25" stroke="#1EA7FF"/>
+  <path d="M34 116h28M34 160h28M34 204h28M34 248h28M34 292h28M34 336h28" stroke="#9FB0C4" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="48" cy="116" r="14" fill="#141E2B" stroke="#223044"/>
+  <circle cx="48" cy="160" r="14" fill="#141E2B" stroke="#223044"/>
+  <circle cx="48" cy="204" r="14" fill="#141E2B" stroke="#223044"/>
+  <circle cx="48" cy="248" r="14" fill="#141E2B" stroke="#223044"/>
+  <circle cx="48" cy="292" r="14" fill="#141E2B" stroke="#223044"/>
+  <circle cx="48" cy="336" r="14" fill="#141E2B" stroke="#223044"/>
+  <rect x="24" y="468" width="48" height="34" rx="10" fill="#151A22" stroke="#6B7280"/>
+</svg>
