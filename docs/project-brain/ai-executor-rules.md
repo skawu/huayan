@@ -1,7 +1,7 @@
 # AI 执行者规则
 
-> 版本：V1.0
-> 最后更新：2026-05-06
+> 版本：V1.1
+> 最后更新：2026-05-08
 
 ---
 
@@ -11,69 +11,65 @@ Huayan 项目使用两类 AI 执行者：
 
 | 执行者 | 职责 | 权限 |
 |--------|------|------|
-| **DeepSeek** | main 主线集成、P0 发布阻断、完整验证链、PR 合并审查 | 可操作 main |
-| **Trae** | 功能分支、文档分支、低风险任务 | 不可直接 push main |
+| DeepSeek | main 主线集成、P0 发布阻断、完整验证链、PR 合并审查 | 可操作 main |
+| Trae | 功能分支、文档分支、低风险任务 | 不可直接 push main |
 
 ## 2. 核心规则
 
-### 2.1 构建
-- 默认不做本地完整构建，编译交给 GitHub Actions CI
-- 仅 runtime / release / GUI 验收任务允许本地构建
+- 默认不做本地完整构建，编译交给 GitHub Actions CI。
+- 仅 runtime / release / GUI 验收任务允许本地构建。
+- 任务结束前必须确认工作区 clean。
+- PR 创建优先使用 GitHub Web UI 或 `gh` CLI。
+- 分支落后 main 时必须 rebase 或等效重建。
+- CI 失败时必须查看 GitHub Actions 并自行修复。
 
-### 2.2 临时文件
-- 禁止提交：`fix_*.py` / `check_*.py` / `create_pr*.py` / `ci_status.txt` / `pr_result.txt` / `ninja_stderr.txt` / `task_progress_checklist.md`
-- 任务结束前必须删除所有临时文件
+## 3. 正式视觉资产处理规则
 
-### 2.3 Git 状态
-- 任务结束前必须执行 `git status --short --branch`
-- 输出不能有 `??` / `modified` / `untracked`
+AI 执行者不得笼统拒绝图片资源。Huayan 允许正式工业视觉资产入库，但禁止宿主机环境污染和临时测试图片入库。
 
-### 2.4 PR 创建
-- 优先 GitHub Web UI
-- 允许 `gh` CLI
-- 禁止为创建 PR 写临时脚本
+允许提交：SVG 图标、工业状态图、HUD 叠加元素、告警状态视觉、高保真组件图、煤矿综采场景视觉元素、Runtime 状态表达资产、必要 PNG 正式 UI 资源。
 
-### 2.5 Rebase
-```bash
-git fetch origin main --prune
-git rebase origin/main
-# 解决冲突
-git push --force-with-lease
-```
+禁止提交：宿主机环境截图、个人敏感信息、桌面 / 任务栏 / 浏览器标签、本机路径 / 用户名、无关图片、临时测试截图、风格混乱且无明确用途的生成图片。
 
-### 2.6 CI 失败
-- 执行者必须自己查看 GitHub Actions
-- 自行修复后再回复
-- 禁止回复"CI 等待中"
+正式资产建议目录：
 
-## 3. 交付格式
+- `assets/ui/industrial/`
+- `assets/ui/icons/`
+- `assets/ui/status/`
+- `assets/ui/hud/`
+- `assets/ui/device/`
+
+格式要求：优先 SVG；PNG 仅用于特殊纹理、背景、HUD 特效或不适合矢量化内容。
+
+任何视觉资产 PR 必须说明：资产用途、资产目录、是否含敏感信息：否、是否含宿主机环境：否、QML 接入建议。
+
+## 4. 交付格式
 
 每个任务完成报告必须包含：
 
+```text
+1. PR 编号
+2. PR URL
+3. head commit
+4. changed files
+5. CI conclusion
+6. git status
 ```
-1. PR 编号：#NN
-2. PR URL：https://github.com/skawu/huayan/pull/NN
-3. head commit：<完整 40 位 SHA>
-4. changed files：<文件列表>
-5. CI conclusion：✅ success / ❌ failure
-6. git status：clean
-```
 
-## 4. 禁止行为
+## 5. 禁止行为
 
-- ❌ 自行猜测构建命令
-- ❌ 随意切换生成器
-- ❌ 使用子构建目录
-- ❌ 混用 make/nmake 与 Ninja
-- ❌ 跳过验证步骤
-- ❌ 无 Issue 的大规模变更
-- ❌ 一个 PR 混入无关改动
-- ❌ 提交截图/字体/本机日志
-- ❌ 提交 token / 自动化脚本到 `tools/`
+- 自行猜测构建命令。
+- 随意切换生成器。
+- 使用子构建目录。
+- 混用 make/nmake 与 Ninja。
+- 跳过验证步骤。
+- 无 Issue 的大规模变更。
+- 一个 PR 混入无关改动。
+- 提交临时脚本、宿主机环境截图、临时测试截图或含私人信息图片。
 
-## 5. 参考文档
+## 6. 参考文档
 
-- `docs/developer/model-execution-rules.md` - 模型执行规则
-- `docs/developer/executor-workflow-standard.md` - 执行者工作流标准
-- `docs/developer/branch-and-pr-workflow.md` - 分支与 PR 工作流
-- `docs/developer/ci-workflow-guide.md` - CI 工作流指南
+- `docs/developer/model-execution-rules.md` - 模型执行规则。
+- `docs/developer/executor-workflow-standard.md` - 执行者工作流标准。
+- `docs/developer/branch-and-pr-workflow.md` - 分支与 PR 工作流。
+- `docs/developer/ci-workflow-guide.md` - CI 工作流指南。
