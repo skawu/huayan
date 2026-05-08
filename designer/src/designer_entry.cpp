@@ -363,6 +363,7 @@ int main(int argc, char *argv[]) {
     const QString appDir = QCoreApplication::applicationDirPath();
     engine.addImportPath(appDir);
     engine.addImportPath(appDir + QStringLiteral("/qml"));
+    engine.addImportPath(QDir(appDir).filePath(QStringLiteral("../qml")));
     const QUrl url(QStringLiteral("qrc:/designer/qml/app/HyDesignerApp.qml"));
     QObject::connect(
         &engine,

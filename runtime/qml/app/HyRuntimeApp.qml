@@ -41,7 +41,9 @@ ApplicationWindow {
 
     property int appState: 0
     property string errorMessage: ""
-    property var projectDocument: ({})
+    property var projectDocument: (typeof runtimeProjectDocument !== "undefined" && runtimeProjectDocument)
+                                  ? runtimeProjectDocument
+                                  : ({})
 
     // ============================================================
     // 状态切换

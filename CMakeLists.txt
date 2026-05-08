@@ -33,6 +33,13 @@ add_subdirectory(shared)
 add_subdirectory(designer)
 add_subdirectory(runtime)
 
+# ── 单元测试（V1.1 Model-Driven）─────────────────────────────
+option(BUILD_TESTS "Build unit tests" ON)
+if(BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests/unit)
+endif()
+
 # V1 正式样例与用户说明进入安装/打包产物，保证开箱即用。
 install(
     DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/examples/projects/v1"
