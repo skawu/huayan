@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Huayan runtime node icon">
+  <rect x="14" y="10" width="36" height="44" rx="8" fill="#0F1621" stroke="#223044" stroke-width="2"/>
+  <rect x="20" y="17" width="24" height="7" rx="2" fill="#141E2B" stroke="#1EA7FF" stroke-width="1.5"/>
+  <rect x="20" y="29" width="24" height="7" rx="2" fill="#141E2B" stroke="#22C55E" stroke-width="1.5"/>
+  <rect x="20" y="41" width="24" height="7" rx="2" fill="#141E2B" stroke="#6B7280" stroke-width="1.5"/>
+  <circle cx="48" cy="20.5" r="3" fill="#1EA7FF"/>
+  <circle cx="48" cy="32.5" r="3" fill="#22C55E"/>
+  <circle cx="48" cy="44.5" r="3" fill="#6B7280"/>
+</svg>

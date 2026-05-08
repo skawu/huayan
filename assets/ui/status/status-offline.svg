@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Huayan status offline">
+  <circle id="status-shape" cx="32" cy="32" r="21" fill="#151A22" stroke="#6B7280" stroke-width="3" stroke-dasharray="5 4"/>
+  <path id="status-icon" d="M19 32h26" stroke="#9FB0C4" stroke-width="4" stroke-linecap="round"/>
+  <path d="M18 18l28 28" stroke="#6B7280" stroke-width="3" stroke-linecap="round"/>
+</svg>
