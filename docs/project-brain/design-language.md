@@ -118,7 +118,27 @@ ProjectDocument → RuntimeGraph → DataFlow / EventFlow / Services → QML Vie
 - 避免过度装饰。
 - 避免纯文字堆砌。
 
-## 6. 评审标准
+## 6. 正式工业视觉资产入库规则
+
+Huayan 不再笼统禁止图片资源。正式工业视觉资产是 Industrial Design System、Industrial Runtime、Scene Runtime 和 Industrial Credibility 的组成部分。
+
+允许入库：SVG 图标、工业状态图、HUD 叠加元素、告警状态视觉、高保真组件图、煤矿综采场景视觉元素、Runtime 状态表达资产、必要 PNG 正式 UI 资源。
+
+禁止入库：宿主机环境截图、个人敏感信息、桌面 / 任务栏 / 浏览器标签、本机路径 / 用户名、无关图片、临时测试截图、风格混乱且无明确用途的生成图片。
+
+正式资产建议目录：
+
+- `assets/ui/industrial/`
+- `assets/ui/icons/`
+- `assets/ui/status/`
+- `assets/ui/hud/`
+- `assets/ui/device/`
+
+格式规则：优先 SVG；PNG 仅用于特殊纹理、背景、HUD 特效或不适合矢量化内容。
+
+任何视觉资产 PR 必须说明：资产用途、资产目录、是否含敏感信息：否、是否含宿主机环境：否、QML 接入建议。
+
+## 7. 评审标准
 
 设计文档或 UI PR 必须回答：
 
@@ -129,3 +149,4 @@ ProjectDocument → RuntimeGraph → DataFlow / EventFlow / Services → QML Vie
 5. 错误状态如何显示。
 6. 是否符合 Qt/QML 技术路线。
 7. 是否能被 Trae 直接实现。
+8. 若包含视觉资产，是否满足正式资产入库规则。
