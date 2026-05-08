@@ -1,0 +1,43 @@
+# Huayan AI Project Entry
+
+project: Huayan SCADA
+language: zh-CN-first
+version-format: Vx.x.x.x
+
+highest-positioning: |
+  Huayan 当前以工业 HMI/SCADA 为切入点，长期是基于 Qt 6.8.3 / QML 的模型驱动分布式工业应用平台。
+
+technical-line:
+  - Qt 6.8.3
+  - QML
+  - CMake
+  - C++
+  - Industrial Design System
+  - 本地优先
+  - 模型驱动
+
+forbidden-drift:
+  - 不做 Web 重构
+  - 不把 Runtime 改成浏览器壳
+  - 不用 React / Vue / Electron 替代 Designer 或 Runtime 主线
+  - 不把 Huayan 简化为普通 SCADA 页面项目
+  - 不把 Runtime 后台化或 dashboard 化
+
+source-of-truth:
+  - latest main
+  - open PR
+  - open Issue
+  - CI 状态
+  - remote branches
+  - docs/project-brain/current-state.md
+
+role-entry:
+  project-owner: docs/roles/project-owner.md
+  product-manager: docs/roles/product-manager.md
+  uiux-designer: docs/roles/uiux-designer.md
+  architect: docs/roles/architect.md
+  developer: docs/roles/developer.md
+  reviewer: docs/roles/reviewer.md
+  release-manager: docs/roles/release-manager.md
+
+onboarding: docs/developer/role-based-ai-onboarding.md
