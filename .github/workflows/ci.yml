@@ -5,15 +5,16 @@
 # 策略：根据 PR 变更路径选择不同的验证路径，避免不必要的完整构建。
 #
 # 路径分类：
-#   docs-only:    仅 docs/ 目录变更 → 只做文档检查，不跑 Qt build
+#   docs-assets-only: 仅 docs/ 与 assets/ui/ 目录变更 → 只做文档与 SVG/XML 检查，不跑 Qt build
 #   qml-only:     仅 qml/ 文件变更 → 轻量构建（仅 Ubuntu）
-#   shared-core:  shared/core/ 变更 → Ubuntu + Windows 双平台构建
-#   runtime:      runtime/ 或 release 相关变更 → 全流水线
-#   default:      其他变更（如 designer/）→ 标准双平台构建
+#   shared-core:  shared/core/ 变更 → Ubuntu + Windows 标准双平台构建
+#   runtime:      runtime/ 变更 → Ubuntu + Windows 标准双平台构建
+#   release-deploy: release/ 或 deploy/ 相关变更 → 全流水线
+#   default:      其他变更 → 仅完成路径分类
 #
 # 路径优先级（从低到高匹配）：
-#   docs-only < qml-only < shared-core < runtime
-#   即 runtime 变更会覆盖 docs-only 分类，确保关键路径走完整验证。
+#   docs-assets-only < qml-only < shared-core/runtime < release-deploy
+#   即 release/deploy 变更会覆盖 docs-assets-only 分类，确保发布路径走完整验证。
 #
 # =============================================================================
 
@@ -52,15 +53,21 @@ jobs:
           echo "Changed files: $CHANGED"
 
           # 初始化分类标志
-          IS_DOCS_ONLY=true
+          IS_DOCS_ASSETS_ONLY=true
           IS_QML_ONLY=true
           IS_SHARED_CORE=false
           IS_RUNTIME=false
+          IS_RELEASE_DEPLOY=false
 
           IFS=',' read -ra FILES <<< "$CHANGED"
           for file in "${FILES[@]}"; do
-            # runtime/ 或 release 相关 → runtime 类别
-            if [[ "$file" == runtime/* ]] || [[ "$file" == release/* ]] || [[ "$file" == .github/workflows/* ]]; then
+            # release/ 或 deploy/ 相关 → release-deploy 类别
+            if [[ "$file" == release/* ]] || [[ "$file" == deploy/* ]]; then
+              IS_RELEASE_DEPLOY=true
+            fi
+
+            # runtime/ → runtime 类别（标准双平台构建）
+            if [[ "$file" == runtime/* ]] && [[ "$file" != *.qml ]]; then
               IS_RUNTIME=true
             fi
 
@@ -69,9 +76,9 @@ jobs:
               IS_SHARED_CORE=true
             fi
 
-            # 非 docs/ 文件 → 不是 docs-only
-            if [[ "$file" != docs/* ]]; then
-              IS_DOCS_ONLY=false
+            # 非 docs/ 或 assets/ui/ 文件 → 不是 docs-assets-only
+            if [[ "$file" != docs/* ]] && [[ "$file" != assets/ui/* ]]; then
+              IS_DOCS_ASSETS_ONLY=false
             fi
 
             # 非 qml 文件 → 不是 qml-only
@@ -80,15 +87,17 @@ jobs:
             fi
           done
 
-          # 按优先级确定最终类别（runtime > shared-core > qml-only > docs-only）
-          if [ "$IS_RUNTIME" = true ]; then
+          # 按优先级确定最终类别（release-deploy > runtime > shared-core > qml-only > docs-assets-only）
+          if [ "$IS_RELEASE_DEPLOY" = true ]; then
+            CATEGORY="release-deploy"
+          elif [ "$IS_RUNTIME" = true ]; then
             CATEGORY="runtime"
           elif [ "$IS_SHARED_CORE" = true ]; then
             CATEGORY="shared-core"
           elif [ "$IS_QML_ONLY" = true ]; then
             CATEGORY="qml-only"
-          elif [ "$IS_DOCS_ONLY" = true ]; then
-            CATEGORY="docs-only"
+          elif [ "$IS_DOCS_ASSETS_ONLY" = true ]; then
+            CATEGORY="docs-assets-only"
           else
             CATEGORY="default"
           fi
@@ -96,11 +105,11 @@ jobs:
           echo "category=$CATEGORY" >> $GITHUB_OUTPUT
           echo "Classified as: $CATEGORY"
 
-  # ── 文档检查（docs-only）─────────────────────────────────────────────────
+  # ── 文档与资产检查（docs-assets-only）───────────────────────────────────
   docs-check:
-    name: 文档检查
+    name: 文档与资产检查
     needs: classify
-    if: needs.classify.outputs.category == 'docs-only'
+    if: needs.classify.outputs.category == 'docs-assets-only'
     runs-on: ubuntu-latest
     steps:
       - name: 检出代码
@@ -108,14 +117,45 @@ jobs:
 
       - name: 检查 Markdown 文件
         run: |
-          echo "Running docs-only validation..."
+          echo "Running docs-assets-only validation..."
           # 检查所有 .md 文件是否存在
           MD_FILES=$(find docs/ -name "*.md" 2>/dev/null | wc -l)
           echo "Found $MD_FILES markdown files in docs/"
           if [ "$MD_FILES" -eq 0 ]; then
             echo "Warning: No markdown files found in docs/"
           fi
-          echo "Docs-only check passed!"
+
+      - name: 校验 SVG/XML 文件
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import sys
+          import xml.etree.ElementTree as ET
+
+          roots = [Path("docs"), Path("assets/ui")]
+          files = []
+          for root in roots:
+              if root.exists():
+                  files.extend(
+                      path for path in root.rglob("*")
+                      if path.suffix.lower() in {".svg", ".xml"}
+                  )
+
+          print(f"Found {len(files)} SVG/XML files under docs/ and assets/ui/")
+          failed = False
+          for path in files:
+              try:
+                  ET.parse(path)
+              except ET.ParseError as exc:
+                  print(f"XML parse failed: {path}: {exc}", file=sys.stderr)
+                  failed = True
+
+          if failed:
+              sys.exit(1)
+
+          print("SVG/XML validation passed!")
+          PY
 
   # ── QML 轻量构建（qml-only）─────────────────────────────────────────────
   qml-build:
@@ -161,11 +201,11 @@ jobs:
           test -f build/install/README_CN.md
           echo "Install layout check passed."
 
-  # ── 标准双平台构建（shared-core / default）─────────────────────────────
+  # ── 标准双平台构建（shared-core / runtime）────────────────────────────
   standard-build:
     name: 标准构建 (${{ matrix.os }})
     needs: classify
-    if: needs.classify.outputs.category == 'shared-core' || needs.classify.outputs.category == 'default'
+    if: needs.classify.outputs.category == 'shared-core' || needs.classify.outputs.category == 'runtime'
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -248,11 +288,11 @@ jobs:
           path: build/
           retention-days: 7
 
-  # ── 全流水线（runtime）───────────────────────────────────────────────────
+  # ── 全流水线（release-deploy）──────────────────────────────────────────
   full-pipeline:
     name: 全流水线 (${{ matrix.os }})
     needs: classify
-    if: needs.classify.outputs.category == 'runtime'
+    if: needs.classify.outputs.category == 'release-deploy'
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
