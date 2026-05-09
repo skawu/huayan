@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 48">
+  <rect x="4" y="4" width="120" height="40" rx="12" fill="#141E2B" stroke="#9FB0C4" stroke-width="2"/>
+  <circle cx="25" cy="24" r="8" fill="#9FB0C4" opacity="0.25" stroke="#9FB0C4"/>
+  <path d="M20 24l4 4 9-10" fill="none" stroke="#E6EEF7" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="44" y="29" font-family="Arial, sans-serif" font-size="13" fill="#E6EEF7">ACK</text>
+</svg>
