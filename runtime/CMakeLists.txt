@@ -49,7 +49,6 @@ install(TARGETS SCADARuntime
     BUNDLE DESTINATION .
 )
 
-# 手动部署 QML 组件，避免 qt.conf 路径问题
 install(
     DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../shared/qml"
     DESTINATION "."
@@ -57,11 +56,22 @@ install(
     PATTERN "qmldir" PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
 )
 
-# 手动创建 qt.conf 文件
-if(WIN32)
-    install(
-        CODE "
-            file(WRITE \"${CMAKE_INSTALL_PREFIX}/bin/qt.conf\" \"[Paths]\\nPrefix = ..\\n\")
-        "
-    )
+qt_generate_deploy_script(
+    TARGET SCADARuntime
+    OUTPUT_SCRIPT huayan_runtime_deploy_script
+    CONTENT "
+set(_huayan_deploy_tool_options \"\")
+if(__QT_DEPLOY_SYSTEM_NAME STREQUAL \"Windows\")
+    list(APPEND _huayan_deploy_tool_options --qmldir [[${CMAKE_CURRENT_SOURCE_DIR}/..]])
 endif()
+
+qt_deploy_runtime_dependencies(
+    EXECUTABLE $<TARGET_FILE:SCADARuntime>
+    PLUGINS_DIR .
+    QML_DIR qml
+    GENERATE_QT_CONF
+    DEPLOY_TOOL_OPTIONS \${_huayan_deploy_tool_options}
+)
+"
+)
+install(SCRIPT ${huayan_runtime_deploy_script})

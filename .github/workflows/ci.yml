@@ -150,13 +150,16 @@ jobs:
       - name: 构建项目
         run: cmake --build build --config Release --parallel
 
-      - name: 验证构建
+      - name: 安装项目
+        run: cmake --install build --config Release
+
+      - name: 验证安装目录
         run: |
-          if [ -f build/huayan ] || [ -f build/huayan.exe ]; then
-            echo "QML lightweight build succeeded!"
-          else
-            echo "Build completed (output check skipped)"
-          fi
+          test -f build/install/bin/SCADADesigner
+          test -f build/install/bin/SCADARuntime
+          test -d build/install/examples/projects/v1
+          test -f build/install/README_CN.md
+          echo "Install layout check passed."
 
   # ── 标准双平台构建（shared-core / default）─────────────────────────────
   standard-build:
@@ -208,23 +211,34 @@ jobs:
       - name: 构建项目
         run: cmake --build build --config Release --parallel
 
-      - name: 运行测试 (Linux)
+      - name: 安装项目
+        run: cmake --install build --config Release
+
+      - name: 验证安装目录 (Linux)
         if: matrix.os == 'ubuntu-latest'
         run: |
-          if [ -f build/huayan ] || [ -f build/huayan.exe ]; then
-            echo "构建成功完成"
-          else
-            echo "可执行文件未找到，但构建可能仍在进行中"
-          fi
+          test -f build/install/bin/SCADADesigner
+          test -f build/install/bin/SCADARuntime
+          test -d build/install/examples/projects/v1
+          test -f build/install/README_CN.md
+          echo "Linux install layout check passed."
 
-      - name: 运行测试 (Windows)
+      - name: 验证安装目录 (Windows)
         if: matrix.os == 'windows-latest'
         run: |
-          if (Test-Path "build\huayan.exe") {
-            Write-Host "构建成功完成"
-          } else {
-            Write-Host "可执行文件未找到"
+          $required = @(
+            "build\install\bin\SCADADesigner.exe",
+            "build\install\bin\SCADARuntime.exe",
+            "build\install\platforms\qwindows.dll",
+            "build\install\examples\projects\v1",
+            "build\install\README_CN.md"
+          )
+          foreach ($path in $required) {
+            if (-not (Test-Path $path)) {
+              throw "Missing install artifact: $path"
+            }
           }
+          Write-Host "Windows install layout check passed."
         shell: pwsh
 
       - name: 上传构建产物
@@ -284,23 +298,34 @@ jobs:
       - name: 构建项目
         run: cmake --build build --config Release --parallel
 
-      - name: 运行测试 (Linux)
+      - name: 安装项目
+        run: cmake --install build --config Release
+
+      - name: 验证安装目录 (Linux)
         if: matrix.os == 'ubuntu-latest'
         run: |
-          if [ -f build/huayan ] || [ -f build/huayan.exe ]; then
-            echo "构建成功完成"
-          else
-            echo "可执行文件未找到，但构建可能仍在进行中"
-          fi
+          test -f build/install/bin/SCADADesigner
+          test -f build/install/bin/SCADARuntime
+          test -d build/install/examples/projects/v1
+          test -f build/install/README_CN.md
+          echo "Linux install layout check passed."
 
-      - name: 运行测试 (Windows)
+      - name: 验证安装目录 (Windows)
         if: matrix.os == 'windows-latest'
         run: |
-          if (Test-Path "build\huayan.exe") {
-            Write-Host "构建成功完成"
-          } else {
-            Write-Host "可执行文件未找到"
+          $required = @(
+            "build\install\bin\SCADADesigner.exe",
+            "build\install\bin\SCADARuntime.exe",
+            "build\install\platforms\qwindows.dll",
+            "build\install\examples\projects\v1",
+            "build\install\README_CN.md"
+          )
+          foreach ($path in $required) {
+            if (-not (Test-Path $path)) {
+              throw "Missing install artifact: $path"
+            }
           }
+          Write-Host "Windows install layout check passed."
         shell: pwsh
 
       - name: 上传构建产物
