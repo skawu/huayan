@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320">
+  <rect width="640" height="320" fill="#0B0F14"/>
+  <g stroke="#223044" stroke-width="1" opacity="0.75">
+    <path d="M40 40h560M40 90h560M40 140h560M40 190h560M40 240h560M40 290h560"/>
+    <path d="M40 40v250M120 40v250M200 40v250M280 40v250M360 40v250M440 40v250M520 40v250M600 40v250"/>
+  </g>
+  <g stroke="#334155" stroke-width="2" opacity="0.9">
+    <path d="M40 290h560M40 40v250"/>
+  </g>
+</svg>
