@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 28">
+  <rect x="0" y="0" width="120" height="28" rx="6" fill="#0F1621" stroke="#223044"/>
+  <circle cx="14" cy="14" r="6" fill="#1EA7FF"/>
+  <text x="28" y="18" font-family="Arial, sans-serif" font-size="12" fill="#E6EEF7">Pressure Out</text>
+</svg>
