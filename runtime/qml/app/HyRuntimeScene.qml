@@ -36,6 +36,15 @@ Item {
                                                   widgetMeta: function() { return null },
                                                   componentMetadata: function() { return ({}) }
                                               })
+    readonly property var bindingEngineRef: (typeof bindingEngine !== "undefined" && bindingEngine)
+                                            ? bindingEngine
+                                            : null
+    readonly property var actionExecutorRef: (typeof actionExecutor !== "undefined" && actionExecutor)
+                                             ? actionExecutor
+                                             : null
+    readonly property var flowRuntimeRef: (typeof flowRuntime !== "undefined" && flowRuntime)
+                                          ? flowRuntime
+                                          : null
     property color pageColor: {
         if (currentPage && currentPage.background && currentPage.background.color) {
             return currentPage.background.color
@@ -397,6 +406,20 @@ Item {
                 propertyName: propertyName,
                 bindingSpec: bindingSpec
             })
+
+            // ── 注册到 C++ BindingEngine ─────────────────────
+            if (sceneRoot.bindingEngineRef) {
+                const cppBinding = ({
+                    "id": bindingSpec.modelId || (target.objectName + "." + propertyName),
+                    "tagName": bindingSpec.tag,
+                    "sourceRef": bindingSpec.tag,
+                    "sourcePath": bindingSpec.sourcePath,
+                    "property": propertyName,
+                    "fallback": bindingSpec.fallback,
+                    "valueType": bindingSpec.valueType || ""
+                })
+                sceneRoot.bindingEngineRef.registerBinding(cppBinding, target)
+            }
 
             const runtimeValue = resolveRuntimeBindingValue(bindingSpec)
             if (runtimeValue !== undefined) {

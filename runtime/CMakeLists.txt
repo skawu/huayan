@@ -62,7 +62,11 @@ qt_generate_deploy_script(
     CONTENT "
 set(_huayan_deploy_tool_options \"\")
 if(__QT_DEPLOY_SYSTEM_NAME STREQUAL \"Windows\")
-    list(APPEND _huayan_deploy_tool_options --qmldir [[${CMAKE_CURRENT_SOURCE_DIR}/..]])
+    list(APPEND _huayan_deploy_tool_options
+        --qmldir [[${CMAKE_CURRENT_SOURCE_DIR}/qml]]
+        --qmldir [[${CMAKE_CURRENT_SOURCE_DIR}/templates]]
+        --qmldir [[${CMAKE_CURRENT_SOURCE_DIR}/../shared/qml]]
+    )
 endif()
 
 qt_deploy_runtime_dependencies(
@@ -71,6 +75,12 @@ qt_deploy_runtime_dependencies(
     QML_DIR qml
     GENERATE_QT_CONF
     DEPLOY_TOOL_OPTIONS \${_huayan_deploy_tool_options}
+)
+
+qt_deploy_qml_imports(
+    TARGET SCADARuntime
+    QML_DIR qml
+    PLUGINS_DIR .
 )
 "
 )

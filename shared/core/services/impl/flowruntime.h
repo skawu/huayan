@@ -7,27 +7,20 @@
 
 class BindingEngine;
 class ActionExecutor;
+class RuntimeDataBridge;
 
-/// @brief FlowRuntime 流式运行链
+/// @brief FlowRuntime 数据流运行时
 ///
-/// V1.1 最小"流式运行链"实现，串联 BindingEngine 和 ActionExecutor。
+/// V1.1 数据流运行时实现，串联 BindingEngine 和 ActionExecutor。
 ///
 /// 数据流：
-///   BindingEngine::bindingUpdated → FlowRuntime → ActionExecutor::executeAction
-///
-/// Mock Flow：
-///   temperature → binding update → setProperty
+///   TagService → RuntimeDataBridge → BindingEngine → UI Property
+///   UI Event → ActionExecutor → RuntimeDataBridge → TagService
 ///
 /// V1.1 范围：
-/// - 持有 BindingEngine* 和 ActionExecutor* 指针
-/// - 连接 bindingUpdated → executeAction
-/// - 提供 startMockFlow() 方法启动模拟链路
-/// - 使用 [Binding] [Flow] [Action] 标签输出完整链路日志
-///
-/// V1.1 不纳入：
-/// - 对接 UI → V1.2+
-/// - 对接真实协议 → V1.2+
-/// - 条件/延迟执行 → V1.2+
+/// - 持有 BindingEngine*、ActionExecutor*、RuntimeDataBridge* 指针
+/// - 连接 RuntimeDataBridge::tagValueChanged → BindingEngine::refreshBinding
+/// - 提供 initialize() 完成初始化设置
 ///
 class FlowRuntime : public QObject
 {
@@ -36,23 +29,36 @@ class FlowRuntime : public QObject
 public:
     explicit FlowRuntime(BindingEngine *bindingEngine,
                          ActionExecutor *actionExecutor,
+                         RuntimeDataBridge *dataBridge,
                          QObject *parent = nullptr);
     ~FlowRuntime() override;
 
-    /// @brief 启动 Mock Flow：模拟 temperature 数据变化 → binding update → setProperty
-    /// @param bindingId  绑定标识
-    /// @param actionId   动作标识
-    void startMockFlow(const QString &bindingId, const QString &actionId);
+    /// @brief 初始化数据流运行时
+    /// 设置服务指针并连接信号
+    Q_INVOKABLE bool initialize();
+
+    /// @brief 获取 BindingEngine 指针
+    BindingEngine *bindingEngine() const { return m_bindingEngine; }
+
+    /// @brief 获取 ActionExecutor 指针
+    ActionExecutor *actionExecutor() const { return m_actionExecutor; }
+
+    /// @brief 获取 RuntimeDataBridge 指针
+    RuntimeDataBridge *dataBridge() const { return m_dataBridge; }
+
+signals:
+    /// @brief 数据流运行时状态更新
+    void flowStatus(const QString &message);
 
 private slots:
-    /// @brief 处理 BindingEngine::bindingUpdated 信号，触发 ActionExecutor::executeAction
-    void onBindingUpdated(const QString &bindingId,
-                          const QString &tagName,
-                          const QVariant &value);
+    /// @brief 处理 RuntimeDataBridge tagValueChanged 信号
+    /// 自动刷新匹配的绑定
+    void onTagValueChanged(const QString &tagName, const QVariant &newValue);
 
 private:
-    BindingEngine   *m_bindingEngine;   ///< 绑定引擎（非拥有）
-    ActionExecutor  *m_actionExecutor;  ///< 动作执行器（非拥有）
+    BindingEngine      *m_bindingEngine;
+    ActionExecutor     *m_actionExecutor;
+    RuntimeDataBridge  *m_dataBridge;
 };
 
 #endif // HUAYAN_CORE_SERVICES_IMPL_FLOWRUNTIME_H

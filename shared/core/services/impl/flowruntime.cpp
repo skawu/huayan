@@ -1,113 +1,91 @@
 #include "flowruntime.h"
 #include "bindingengine.h"
 #include "actionexecutor.h"
+#include "../runtimedatabridge.h"
 #include <QDebug>
 
 FlowRuntime::FlowRuntime(BindingEngine *bindingEngine,
                          ActionExecutor *actionExecutor,
+                         RuntimeDataBridge *dataBridge,
                          QObject *parent)
     : QObject(parent)
     , m_bindingEngine(bindingEngine)
     , m_actionExecutor(actionExecutor)
+    , m_dataBridge(dataBridge)
 {
-    // ── 串联 BindingEngine → ActionExecutor ──────────────────
-    // 当 BindingEngine 完成绑定刷新后，自动触发 ActionExecutor 执行对应动作
-    connect(m_bindingEngine, &BindingEngine::bindingUpdated,
-            this, &FlowRuntime::onBindingUpdated);
-
     qDebug().noquote()
-        << "[FlowRuntime] initialized:"
+        << "[FlowRuntime] created:"
         << "bindingEngine =" << m_bindingEngine
-        << "actionExecutor =" << m_actionExecutor;
+        << "actionExecutor =" << m_actionExecutor
+        << "dataBridge =" << m_dataBridge;
 }
 
 FlowRuntime::~FlowRuntime() = default;
 
-void FlowRuntime::startMockFlow(const QString &bindingId, const QString &actionId)
+bool FlowRuntime::initialize()
 {
-    qDebug().noquote()
-        << "\n=== [Flow] Mock Flow Start ==="
-        << "\n[Flow] bindingId =" << bindingId
-        << "\n[Flow] actionId  =" << actionId
-        << "\n[Flow] Step 1: Simulating temperature data change...";
+    if (!m_bindingEngine) {
+        qWarning() << "[FlowRuntime] initialize: bindingEngine is null";
+        return false;
+    }
+    if (!m_actionExecutor) {
+        qWarning() << "[FlowRuntime] initialize: actionExecutor is null";
+        return false;
+    }
+    if (!m_dataBridge) {
+        qWarning() << "[FlowRuntime] initialize: dataBridge is null";
+        return false;
+    }
 
-    // ── Step 1: 注册模拟绑定 ─────────────────────────────────
-    // 模拟 Designer 配置的绑定：temperature tag → 控件属性
-    QVariantMap mockBinding;
-    mockBinding["id"]         = bindingId;
-    mockBinding["sourcePath"] = "tags.temperature";
-    mockBinding["tagName"]    = "temperature";
-    mockBinding["property"]   = "text";
-    mockBinding["fallback"]   = 25.0;  // 模拟温度值
+    // ── 设置服务间依赖 ─────────────────────────────────────
+    m_bindingEngine->setDataBridge(m_dataBridge);
+    m_actionExecutor->setDataBridge(m_dataBridge);
 
-    // 使用 this 作为模拟目标控件
-    m_bindingEngine->registerBinding(mockBinding, this);
+    // ── 连接 RuntimeDataBridge → BindingEngine ─────────────
+    // 当 tag 值变化时，自动刷新绑定
+    connect(m_dataBridge, &RuntimeDataBridge::tagValueChanged,
+            this, &FlowRuntime::onTagValueChanged);
 
-    qDebug().noquote()
-        << "[Flow] Step 2: Registered binding" << bindingId
-        << "(temperature → text property)";
-
-    // ── Step 2: 注册模拟动作 ─────────────────────────────────
-    // 模拟 Designer 配置的动作：binding 更新后执行 setProperty
-    QVariantMap mockAction;
-    mockAction["id"]   = actionId;
-    mockAction["type"] = "setProperty";
-    QVariantMap params;
-    params["target"]   = "mockWidget";
-    params["property"] = "color";
-    params["value"]    = "#FF0000";  // 模拟红色
-    mockAction["params"] = params;
-
-    QVariantList actions;
-    actions.append(mockAction);
-    m_actionExecutor->registerActions(actions, this);
+    emit flowStatus("FlowRuntime initialized: data flow ready");
 
     qDebug().noquote()
-        << "[Flow] Step 3: Registered action" << actionId
-        << "(setProperty: mockWidget.color → #FF0000)";
-
-    // ── Step 3: 触发绑定刷新 ─────────────────────────────────
-    // 模拟 temperature 数据变化，触发 BindingEngine 刷新
-    qDebug().noquote()
-        << "[Flow] Step 4: Triggering binding refresh...";
-
-    m_bindingEngine->refreshBinding(bindingId);
-
-    qDebug().noquote()
-        << "[Flow] Step 5: Binding refresh triggered,"
-        << "waiting for ActionExecutor callback...\n";
+        << "[FlowRuntime] initialized:"
+        << "tagValueChanged → refreshBindings connected";
+    return true;
 }
 
-void FlowRuntime::onBindingUpdated(const QString &bindingId,
-                                    const QString &tagName,
-                                    const QVariant &value)
+void FlowRuntime::onTagValueChanged(const QString &tagName, const QVariant &newValue)
 {
-    qDebug().noquote()
-        << "\n--- [Flow] Bridge: Binding → Action ---";
+    Q_UNUSED(newValue);
 
-    // ── [Binding] 阶段日志 ───────────────────────────────────
-    qDebug().noquote()
-        << "[Binding] bindingUpdated:"
-        << "id =" << bindingId
-        << "tag =" << tagName
-        << "value =" << value;
+    if (!m_bindingEngine) {
+        return;
+    }
 
-    // ── [Flow] 阶段日志 ──────────────────────────────────────
-    qDebug().noquote()
-        << "[Flow] Routing binding update to action executor...";
+    // 查找绑定到该 tag 的所有 bindingId 并刷新
+    const QStringList allBindingIds = m_bindingEngine->bindingIds();
+    int refreshedCount = 0;
 
-    // ── [Action] 阶段：触发 ActionExecutor ───────────────────
-    // 根据 tagName 查找对应的 actionId 并执行
-    // V1.1 简化实现：使用 tagName 作为 actionId 的查找依据
-    // V1.2+ 将引入完整的 binding → action 映射表
-    const QString actionId = QString("action_%1").arg(tagName);
+    for (const QString &bindingId : allBindingIds) {
+        const QVariantMap config = m_bindingEngine->bindingConfig(bindingId);
+        if (config.isEmpty()) {
+            continue;
+        }
 
-    qDebug().noquote()
-        << "[Action] Executing action for tag:" << tagName
-        << "actionId:" << actionId;
+        // 匹配 tagName（支持 tagName 和 sourceRef 字段）
+        const QString boundTagName = config.value("tagName").toString();
+        const QString sourceRef = config.value("sourceRef").toString();
 
-    m_actionExecutor->executeAction(actionId, value);
+        if (boundTagName == tagName || sourceRef == tagName) {
+            m_bindingEngine->refreshBinding(bindingId);
+            ++refreshedCount;
+        }
+    }
 
-    qDebug().noquote()
-        << "--- [Flow] Bridge: Binding → Action Complete ---\n";
+    if (refreshedCount > 0) {
+        qDebug().noquote()
+            << "[FlowRuntime] tagValueChanged:"
+            << "tag =" << tagName
+            << "refreshed" << refreshedCount << "bindings";
+    }
 }

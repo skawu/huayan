@@ -17,6 +17,9 @@
 #include "core/services/runtimedatabridge.h"
 #include "core/services/statictagservice.h"
 #include "core/services/tagservicefactory.h"
+#include "core/services/impl/bindingengine.h"
+#include "core/services/impl/actionexecutor.h"
+#include "core/services/impl/flowruntime.h"
 #include "core/project/projectdocument.h"
 #include "core/project/projectfilereader.h"
 #include "core/project/projecttagmodel.h"
@@ -141,12 +144,35 @@ int main(int argc, char *argv[])
     qmlRegisterType<MockTagService>("Huayan.SCADA", 1, 0, "MockTagService");
     qmlRegisterType<StaticTagService>("Huayan.SCADA", 1, 0, "StaticTagService");
 
+    // ── 创建核心服务：RuntimeDataBridge ──────────────────────
     auto *runtimeDataBridge = new RuntimeDataBridge(tagService, &app);
+
+    // ── 创建核心服务：BindingEngine（数据流入口）─────────────
+    auto *bindingEngine = new BindingEngine(&app);
+    bindingEngine->setDataBridge(runtimeDataBridge);
+
+    // ── 创建核心服务：ActionExecutor（事件流出口）────────────
+    auto *actionExecutor = new ActionExecutor(&app);
+    actionExecutor->setDataBridge(runtimeDataBridge);
+
+    // ── 创建核心服务：FlowRuntime（数据流运行时调度）─────────
+    auto *flowRuntime = new FlowRuntime(bindingEngine, actionExecutor, runtimeDataBridge, &app);
+    flowRuntime->initialize();
+
+    qInfo() << "Core services initialized:"
+            << "RuntimeDataBridge =" << runtimeDataBridge
+            << "BindingEngine =" << bindingEngine
+            << "ActionExecutor =" << actionExecutor
+            << "FlowRuntime =" << flowRuntime;
 
     engine.rootContext()->setContextProperty("tagManager", tagService);
     engine.rootContext()->setContextProperty("runtimeDataBridge", runtimeDataBridge);
+    engine.rootContext()->setContextProperty("bindingEngine", bindingEngine);
+    engine.rootContext()->setContextProperty("actionExecutor", actionExecutor);
+    engine.rootContext()->setContextProperty("flowRuntime", flowRuntime);
     engine.rootContext()->setContextProperty("widgetFactory", &widgetFactory);
     engine.rootContext()->setContextProperty("projectDocument", projectDocument);
+    engine.rootContext()->setContextProperty("runtimeProjectDocument", projectDocument);
     
     // 设置QML导入路径
     engine.addImportPath(QStringLiteral("qrc:/"));
@@ -156,6 +182,7 @@ int main(int argc, char *argv[])
     const QString appDir = QCoreApplication::applicationDirPath();
     engine.addImportPath(appDir);
     engine.addImportPath(appDir + QStringLiteral("/qml"));
+    engine.addImportPath(QDir(appDir).filePath(QStringLiteral("../qml")));
     // 连接引擎错误信号
     QObject::connect(&engine, &QQmlApplicationEngine::warnings, &app, [&appendStartupLog](const QList<QQmlError> &warnings) {
         for (const QQmlError &warning : warnings) {
@@ -165,9 +192,6 @@ int main(int argc, char *argv[])
     });
 
     // 加载主QML文件（HyRuntimeApp.qml 内部管理 welcome/loading/running/error 状态机）
-    // 注意：不使用 objectCreated 信号连接 exit(-1)，因为 rootObjects().isEmpty()
-    // 已同步处理加载失败。若主页面加载失败，加载 ErrorPage 保持显示；
-    // 仅当 ErrorPage 也失败时才 return -1 退出。
     const QUrl url(QStringLiteral("qrc:/runtime/qml/app/HyRuntimeApp.qml"));
     engine.load(url);
 
@@ -188,21 +212,18 @@ int main(int argc, char *argv[])
             errorWindow->show();
             appendStartupLog(QStringLiteral("error page window shown"));
         }
-        // ErrorPage 显示成功，进入事件循环保持窗口可见
         qInfo() << "Error page displayed, entering event loop";
     }
 
     // Ensure the window is visible
     QObject *rootObject = engine.rootObjects().constFirst();
     if (rootObject) {
-        // Try to cast to QWindow and show it
         QWindow *window = qobject_cast<QWindow*>(rootObject);
         if (window) {
             window->show();
             appendStartupLog(QStringLiteral("runtime window shown"));
             qInfo() << "Runtime window shown successfully";
         } else {
-            // If not a QWindow, check if it has a 'show' method
             if (QMetaObject::invokeMethod(rootObject, "show")) {
                 appendStartupLog(QStringLiteral("runtime root object shown via invokeMethod"));
                 qInfo() << "Runtime window shown via show() method";
