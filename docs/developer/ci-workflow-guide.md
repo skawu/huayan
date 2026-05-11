@@ -10,10 +10,10 @@
 |------|---------|---------|---------|
 | `docs-assets-only` | 仅变更 `docs/` 或 `assets/ui/` 目录 | Markdown 文件检查 + SVG/XML 基础校验 | ~30s |
 | `qml-only` | 仅变更 `.qml` 或 `qml/` 文件 | Ubuntu 轻量构建 + install 验证（仅 Qt Charts） | ~5min |
-| `shared-core` | 变更 `shared/core/` 目录 | Ubuntu + Windows 双平台构建 + install 验证 | ~15min |
-| `runtime` | 变更 `runtime/` 目录 | Ubuntu + Windows 标准双平台构建 + install 验证 | ~15min |
-| `release-deploy` | 变更 `release/` 或 `deploy/` 目录 | 全流水线（双平台 build/install + 单元测试） | ~20min |
-| `default` | 其他变更 | 仅完成路径分类 | ~30s |
+| `shared-core` | 变更 `shared/core/` 目录 | Ubuntu + Windows 双平台构建 + CTest + install 验证 | ~15min |
+| `runtime` | 变更 `runtime/` 目录 | Ubuntu + Windows 标准双平台构建 + CTest + install 验证 | ~15min |
+| `release-deploy` | 变更 `release/` 或 `deploy/` 目录 | 全流水线（双平台 build/CTest/install） | ~20min |
+| `default` | 其他变更 | Ubuntu + Windows 标准构建 + CTest + install 验证 | ~15min |
 
 ## 路径优先级
 
@@ -57,9 +57,11 @@ release-deploy > runtime > shared-core > qml-only > docs-assets-only
 
 ### 4. 标准双平台构建 (`standard-build`)
 
-- **触发条件**: `category == 'shared-core'` 或 `category == 'runtime'`
+- **触发条件**: `category == 'shared-core'`、`category == 'runtime'` 或 `category == 'default'`
 - **运行环境**: Ubuntu latest + Windows latest
 - **Qt 模块**: 完整安装（含 serialbus、serialport、charts、3d 等）
+- **单元测试**: 执行 `ctest --test-dir build -C Release --output-on-failure`
+- **构建缓存**: 使用 `actions/cache@v4` 缓存 `build/` 下的 CMake 配置与编译中间产物，不缓存 `build/install`
 - **安装验证**: 执行 `cmake --install build --config Release`；Windows 额外检查 `platforms/qwindows.dll`
 - **上传构建产物**
 
@@ -68,16 +70,47 @@ release-deploy > runtime > shared-core > qml-only > docs-assets-only
 - **触发条件**: `category == 'release-deploy'`
 - **运行环境**: Ubuntu latest + Windows latest
 - **Qt 模块**: 完整安装
+- **单元测试**: 执行 `ctest --test-dir build -C Release --output-on-failure`
+- **构建缓存**: 与 `standard-build` 使用相同的 CMake 构建缓存策略
 - **安装验证**: 执行 `cmake --install build --config Release`；Windows 额外检查 `platforms/qwindows.dll`
-- **额外步骤**: 运行单元测试（`ctest`）
 - **上传构建产物**
 
 ## CI 性能说明
 
 - `docs-assets-only` 是最低成本路径，只运行路径分类、文档检查和 SVG/XML 基础校验，不安装 Qt，也不会触发 Ubuntu/Windows 标准构建。
 - `qml-only` 只运行 Ubuntu 轻量构建，用于快速验证 QML 变更，不触发 Windows 构建。
-- `shared/core/` 与 `runtime/` 变更才进入 Ubuntu + Windows 标准构建。
+- `shared/core/`、`runtime/` 与 `default` 变更进入 Ubuntu + Windows 标准构建，并运行 CTest，避免默认分类跳过核心代码验证。
 - `release/` 与 `deploy/` 变更才进入 full-pipeline，避免普通开发 PR 承担发布流水线成本。
+
+## CTest 基线
+
+CI 使用 `HUAYAN_BUILD_TESTS` CMake 选项控制单元测试构建，默认开启。需要显式关闭时使用：
+
+```bash
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DHUAYAN_BUILD_TESTS=OFF
+```
+
+当前 CTest 基线覆盖：
+
+- `test_runtimedatabridge`
+- `test_bindingengine`
+- `test_projectfilereader`
+- `test_statictagservice`
+
+测试由 CMake 注册，并通过 CTest 设置 `QT_QPA_PLATFORM=offscreen`，保证 Ubuntu headless CI 不依赖宿主机显示环境。
+
+#21 的 CTest 状态为“部分完成”：基础模型、工程读取、静态 Tag 服务、Binding/DataFlow 主路径已经进入 CTest，但仍需要持续扩展 Runtime GUI smoke、ProtocolAdapter、EventFlow、安装产物运行态与跨平台回归测试。
+
+## 构建缓存策略
+
+标准构建和全流水线使用两层缓存：
+
+- Qt 安装缓存：`jurplel/install-qt-action` 的 `cache: true` 复用 Qt 6.8.3 与模块下载结果。
+- CMake 构建缓存：`actions/cache@v4` 复用 `build/` 下的 CMake 配置文件、目标目录、对象文件与 `build/bin` 中间结果，加快重复 PR 构建。
+
+CMake 缓存 key 包含运行系统、CI 分类、缓存版本和 CMake/源码路径 hash。源码变更会生成新 key，同时通过 restore key 回退到同平台最近缓存，让 CMake 自行判定哪些目标需要重编。
+
+缓存范围不包含 `build/install`，避免把 Qt deploy 后的安装产物作为缓存输入，也避免缓存膨胀。需要强制刷新缓存时，递增 workflow 顶层的 `HUAYAN_CMAKE_CACHE_VERSION`。
 
 ## 构建目录规则
 
@@ -86,6 +119,7 @@ CI 和本地开发统一只使用顶层 `build/`：
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release --parallel
+ctest --test-dir build -C Release --output-on-failure
 cmake --install build --config Release
 ```
 

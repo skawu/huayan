@@ -1,40 +1,32 @@
-# ── Huayan Unit Tests (V1.1 Model-Driven) ─────────────────────
+# Huayan Unit Tests
 #
-# 单元测试使用 Qt6::Test 框架，链接 HuayanShared 静态库。
+# Tests use Qt6::Test and link against the shared Huayan core library.
 
-# 查找 Qt Test 组件
 find_package(Qt6 REQUIRED COMPONENTS Test)
 
-# ── test_runtimedatabridge ────────────────────────────────────
-add_executable(test_runtimedatabridge
-    test_runtimedatabridge.cpp
-)
-target_link_libraries(test_runtimedatabridge
-    PRIVATE
-    HuayanShared
-    Qt6::Test
-)
-target_include_directories(test_runtimedatabridge
-    PRIVATE
-    ${CMAKE_SOURCE_DIR}/shared
-)
-add_test(NAME test_runtimedatabridge
-    COMMAND test_runtimedatabridge
-)
+function(huayan_add_unit_test target source)
+    add_executable(${target}
+        ${source}
+    )
+    target_link_libraries(${target}
+        PRIVATE
+        HuayanShared
+        Qt6::Test
+    )
+    target_include_directories(${target}
+        PRIVATE
+        ${CMAKE_SOURCE_DIR}/shared
+    )
+    add_test(NAME ${target}
+        COMMAND ${target}
+    )
+    set_tests_properties(${target}
+        PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
+endfunction()
 
-# ── test_bindingengine ────────────────────────────────────────
-add_executable(test_bindingengine
-    test_bindingengine.cpp
-)
-target_link_libraries(test_bindingengine
-    PRIVATE
-    HuayanShared
-    Qt6::Test
-)
-target_include_directories(test_bindingengine
-    PRIVATE
-    ${CMAKE_SOURCE_DIR}/shared
-)
-add_test(NAME test_bindingengine
-    COMMAND test_bindingengine
-)
+huayan_add_unit_test(test_runtimedatabridge test_runtimedatabridge.cpp)
+huayan_add_unit_test(test_bindingengine test_bindingengine.cpp)
+huayan_add_unit_test(test_projectfilereader test_projectfilereader.cpp)
+huayan_add_unit_test(test_statictagservice test_statictagservice.cpp)
