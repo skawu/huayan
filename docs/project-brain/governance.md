@@ -110,3 +110,55 @@ create branch from latest main
 - 未说明用途的工具脚本。
 
 如果确需提交验证脚本，必须放在明确目录并说明用途、执行方式和清理规则。
+
+## 8. AI GitHub 写操作治理
+
+Huayan 默认采用：
+
+```text
+先审查、后方案、再集中确认、最后批量执行
+```
+
+GitHub 写操作必须遵守集中确认机制：
+
+- AI 默认先读取、审查、分析和整理方案。
+- 涉及创建/修改/关闭 Issue、PR、文件、分支、评论、标签、合并等写操作时，必须先形成拟执行 GitHub 操作清单。
+- 用户一次性确认后，再集中执行。
+- 禁止在分析过程中零散触发多个 GitHub 写入确认。
+- 执行完成后必须输出 PR / Issue / commit / CI / git status 等追踪信息。
+
+## 9. 角色对话记录与 AI Traceability
+
+Huayan 是 AI 工程项目。为了追溯项目跑偏原因、分析角色效率和复盘多 AI 协同质量，关键角色对话和执行结果必须按规则记录。
+
+规则文档：
+
+```text
+docs/developer/role-conversation-record-policy.md
+```
+
+记录目录：
+
+```text
+docs/records/
+```
+
+适用角色：
+
+- Project Owner / 项目负责人
+- Product Manager / 产品经理
+- UI/UX Designer / UI/UX 设计师
+- Architect / 架构师
+- Developer / 开发者
+- Reviewer / 评审者
+- Release Manager / 发布负责人
+
+记录用途：
+
+- 追溯项目跑偏原因。
+- 判断哪个角色或执行者导致偏差。
+- 分析任务响应质量和效率。
+- 复盘 PR / Issue / Batch 的执行过程。
+- 保留长期 AI 工程记忆。
+
+注意：角色记录不是项目事实源。项目状态判断优先级仍为 GitHub open PR / Issue、origin/main、current-state.md、new-chat-handoff.md。角色记录用于解释过程和责任。
