@@ -1,0 +1,33 @@
+name: AI Governance Check
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  dry-run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Check tool availability
+        run: |
+          if [ ! -d tools/ai-governance ]; then
+            echo "AI governance tools are not present in this branch yet; skeleton workflow exits safely."
+            exit 0
+          fi
+      - name: Classify PR
+        run: python tools/ai-governance/classify_pr.py --pr "${{ github.event.pull_request.number || 0 }}" --output json
+      - name: Check merge gate
+        run: python tools/ai-governance/check_merge_gate.py --pr "${{ github.event.pull_request.number || 0 }}" --output json
+
