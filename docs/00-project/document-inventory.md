@@ -1,0 +1,34 @@
+# Huayan ??????
+
+> Status: active  
+> Scope: document governance migration V1  
+
+?????`canonical`?`active`?`reference`?`superseded`?`historical`?`obsolete-candidate`????????`keep`?`migrate`?`copy-then-deprecate`?`archive`?`review-before-delete`?
+
+| ??? | ???? | ???? | ????? | ???? | ???? | ?? |
+| --- | --- | --- | --- | --- | --- | --- |
+| `README.md` | ?????? | active | `README.md` | keep | ? | ?????? |
+| `.ai-project` | AI ????? | reference | `docs/08-records/ai-project/` | review-before-delete | ?? | ?????? |
+| `docs/project-brain/vision.md` | ???? | reference | `docs/00-project/project-positioning.md` | copy-then-deprecate | `docs/00-project/project-positioning.md` | ?????? |
+| `docs/project-brain/project-constitution.md` | ???? | canonical | `docs/00-project/project-constitution.md` | migrate | `docs/00-project/project-constitution.md` | ????? |
+| `docs/project-brain/current-state.md` | ???? | canonical | `docs/00-project/current-state.md` | migrate | `docs/00-project/current-state.md` | ?? GitHub ?? |
+| `docs/project-brain/technical-baseline.md` | ???? | reference | `docs/02-architecture/technical-baseline.md` | copy-then-deprecate | ??? | ?? Qt/QML/CMake/C++ |
+| `docs/project-brain/product-strategy.md` | ???? | reference | `docs/01-product/product-strategy.md` | copy-then-deprecate | ??? | ?????? |
+| `docs/project-brain/product-philosophy.md` | ???? | reference | `docs/01-product/product-philosophy.md` | copy-then-deprecate | ??? | ?????? |
+| `docs/project-brain/industrial-visual-strategy.md` | ?????? | reference | `docs/03-design/industrial-visual-strategy.md` | copy-then-deprecate | ??? | Industrial Design System ?? |
+| `docs/project-brain/audits/` | ???? | historical | `docs/07-audits/` | migrate | `docs/07-audits/` | ????????? |
+| `docs/developer/new-chat-handoff.md` | ? AI ???? | superseded | `docs/05-ai-project-os/new-chat-handoff.md` | copy-then-deprecate | `docs/05-ai-project-os/new-chat-handoff.md` | PR-4 ????? |
+| `docs/developer/pr-merge-gate.md` | PR ???? | active | `docs/04-development/pr-merge-gate.md` | copy-then-deprecate | `docs/04-development/pr-merge-gate.md` | merged-main ???? |
+| `docs/developer/project-operating-system.md` | ?????? | reference | `docs/05-ai-project-os/ai-project-os.md` | copy-then-deprecate | `docs/05-ai-project-os/ai-project-os.md` | AI Project OS ?? |
+| `docs/developer/ai-engineering-automation.md` | AI ????? | reference | `docs/05-ai-project-os/governance-engine.md` | copy-then-deprecate | `docs/05-ai-project-os/governance-engine.md` | ???????? |
+| `docs/developer/` | ?????? | active | `docs/04-development/` | migrate | `docs/04-development/README.md` | ???? |
+| `docs/epics/` | Epic ?? | active | `docs/06-epics/` | migrate | `docs/06-epics/README.md` | ???????? |
+| `docs/roles/` | AI/?????? | active | `docs/05-ai-project-os/role-skills.md` | copy-then-deprecate | `docs/05-ai-project-os/role-skills.md` | ??????? |
+| `docs/records/` | ???? | historical | `docs/08-records/` | migrate | `docs/08-records/README.md` | ???? |
+| `docs/design/` | ??????? | active | `docs/03-design/` | migrate | `docs/03-design/README.md` | ??????? |
+| `docs/product/` | ?????PRD?Backlog | active | `docs/01-product/` | migrate | `docs/01-product/README.md` | ?????? |
+| `docs/user/` | ??????? | active | `docs/01-product/user/` | migrate | ??? | ?????????? |
+
+## ????
+
+`project-brain` ????? AI ???????????????????`docs/00-project/` ???????????????????????????
