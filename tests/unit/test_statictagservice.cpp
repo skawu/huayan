@@ -1,0 +1,123 @@
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QFile>
+#include <QTest>
+
+#include "core/services/statictagservice.h"
+
+class TestStaticTagService : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void registerAndUpdateTypedTags()
+    {
+        StaticTagService service;
+        QSignalSpy addedSpy(&service, &StaticTagService::tagAdded);
+        QSignalSpy changedSpy(&service, &StaticTagService::tagValueChanged);
+
+        QVERIFY(service.registerTag(QStringLiteral("line.speed"), QStringLiteral("double")));
+        QVERIFY(service.registerTag(QStringLiteral("line.running"), QStringLiteral("bool")));
+        QVERIFY(!service.registerTag(QStringLiteral("line.speed"), QStringLiteral("double")));
+
+        QVERIFY(service.updateTagValue(QStringLiteral("line.speed"), QStringLiteral("87.5")));
+        QVERIFY(service.updateTagValue(QStringLiteral("line.running"), 1));
+
+        QCOMPARE(service.getTagValue(QStringLiteral("line.speed")).toDouble(), 87.5);
+        QCOMPARE(service.getTagValue(QStringLiteral("line.running")).toBool(), true);
+        QCOMPARE(addedSpy.count(), 2);
+        QVERIFY(changedSpy.count() >= 4);
+
+        const QVariantMap info = service.getTagInfo(QStringLiteral("line.speed"));
+        QCOMPARE(info.value(QStringLiteral("name")).toString(), QStringLiteral("line.speed"));
+        QCOMPARE(info.value(QStringLiteral("dataType")).toString(), QStringLiteral("double"));
+    }
+
+    void loadVariantListSupportsObjectsAndArrays()
+    {
+        StaticTagService service;
+        QVariantList rows;
+        rows.append(QVariantMap{
+            {QStringLiteral("name"), QStringLiteral("overview.title")},
+            {QStringLiteral("dataType"), QStringLiteral("string")},
+            {QStringLiteral("value"), QStringLiteral("Line Overview")},
+            {QStringLiteral("description"), QStringLiteral("title")}
+        });
+        rows.append(QVariantMap{
+            {QStringLiteral("name"), QStringLiteral("alarm.rows")},
+            {QStringLiteral("dataType"), QStringLiteral("array")},
+            {QStringLiteral("value"), QVariantList{QStringLiteral("A1"), QStringLiteral("A2")}}
+        });
+        rows.append(QVariantMap{
+            {QStringLiteral("name"), QStringLiteral("line.payload")},
+            {QStringLiteral("dataType"), QStringLiteral("object")},
+            {QStringLiteral("value"), QVariantMap{{QStringLiteral("state"), QStringLiteral("normal")}}}
+        });
+
+        QString errorMessage;
+        QVERIFY2(service.loadFromVariantList(rows, &errorMessage), qPrintable(errorMessage));
+        QCOMPARE(service.getAllTags().size(), 3);
+        QCOMPARE(service.getTagValue(QStringLiteral("overview.title")).toString(), QStringLiteral("Line Overview"));
+        QCOMPARE(service.getTagValue(QStringLiteral("alarm.rows")).toList().size(), 2);
+        QCOMPARE(service.getTagValue(QStringLiteral("line.payload")).toMap().value(QStringLiteral("state")).toString(),
+                 QStringLiteral("normal"));
+    }
+
+    void loadFromFileAndReload()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString filePath = dir.filePath(QStringLiteral("tags.json"));
+
+        QFile file(filePath);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        file.write(R"({
+            "tags": [
+                { "name": "pump.value", "dataType": "int", "value": 12 },
+                { "name": "pump.status", "dataType": "string", "value": "idle" }
+            ]
+        })");
+        file.close();
+
+        StaticTagService service;
+        QString errorMessage;
+        QVERIFY2(service.loadFromFile(filePath, &errorMessage), qPrintable(errorMessage));
+        QCOMPARE(service.sourcePath(), filePath);
+        QCOMPARE(service.getTagValue(QStringLiteral("pump.value")).toInt(), 12);
+
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        file.write(R"({
+            "tags": [
+                { "name": "pump.value", "dataType": "int", "value": 24 }
+            ]
+        })");
+        file.close();
+
+        QVERIFY(service.reload());
+        QCOMPARE(service.getTagValue(QStringLiteral("pump.value")).toInt(), 24);
+        QVERIFY(!service.hasTag(QStringLiteral("pump.status")));
+    }
+
+    void rejectsInvalidSources()
+    {
+        StaticTagService service;
+        QString errorMessage;
+
+        QVERIFY(!service.loadFromVariantList({QVariantMap{{QStringLiteral("dataType"), QStringLiteral("double")}}},
+                                             &errorMessage));
+        QVERIFY(errorMessage.contains(QStringLiteral("missing a valid name")));
+
+        QVERIFY(!service.loadFromVariantList({
+            QVariantMap{{QStringLiteral("name"), QStringLiteral("dup")}},
+            QVariantMap{{QStringLiteral("name"), QStringLiteral("dup")}}
+        }, &errorMessage));
+        QVERIFY(errorMessage.contains(QStringLiteral("duplicate")));
+
+        QVERIFY(!service.loadFromFile(QStringLiteral("does-not-exist.json"), &errorMessage));
+        QVERIFY(errorMessage.contains(QStringLiteral("does not exist")));
+    }
+};
+
+QTEST_MAIN(TestStaticTagService)
+
+#include "test_statictagservice.moc"

@@ -34,8 +34,8 @@ add_subdirectory(designer)
 add_subdirectory(runtime)
 
 # ── 单元测试（V1.1 Model-Driven）─────────────────────────────
-option(BUILD_TESTS "Build unit tests" ON)
-if(BUILD_TESTS)
+option(HUAYAN_BUILD_TESTS "Build Huayan unit tests" ON)
+if(HUAYAN_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests/unit)
 endif()

@@ -10,7 +10,7 @@
 #   shared-core:  shared/core/ 变更 → Ubuntu + Windows 标准双平台构建
 #   runtime:      runtime/ 变更 → Ubuntu + Windows 标准双平台构建
 #   release-deploy: release/ 或 deploy/ 相关变更 → 全流水线
-#   default:      其他变更 → 仅完成路径分类
+#   default:      其他变更 → Ubuntu + Windows 标准构建 + CTest
 #
 # 路径优先级（从低到高匹配）：
 #   docs-assets-only < qml-only < shared-core/runtime < release-deploy
@@ -19,6 +19,9 @@
 # =============================================================================
 
 name: CI/CD 流水线
+
+env:
+  HUAYAN_CMAKE_CACHE_VERSION: v1
 
 on:
   push:
@@ -184,7 +187,7 @@ jobs:
           sudo apt-get install -y build-essential cmake libgl1-mesa-dev libxcb-cursor0 libxkbcommon-dev
 
       - name: 配置 CMake
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DHUAYAN_BUILD_TESTS=ON -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
         shell: bash
 
       - name: 构建项目
@@ -205,7 +208,7 @@ jobs:
   standard-build:
     name: 标准构建 (${{ matrix.os }})
     needs: classify
-    if: needs.classify.outputs.category == 'shared-core' || needs.classify.outputs.category == 'runtime'
+    if: needs.classify.outputs.category == 'shared-core' || needs.classify.outputs.category == 'runtime' || needs.classify.outputs.category == 'default'
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -236,20 +239,43 @@ jobs:
         run: |
           choco install make
 
+      - name: 还原 CMake 构建缓存
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/CMakeCache.txt
+            build/CMakeFiles
+            build/*.cmake
+            build/*.sln
+            build/*.vcxproj
+            build/CTestTestfile.cmake
+            build/shared
+            build/designer
+            build/runtime
+            build/tests
+            build/bin
+          key: huayan-cmake-${{ runner.os }}-${{ matrix.os }}-${{ needs.classify.outputs.category }}-${{ env.HUAYAN_CMAKE_CACHE_VERSION }}-${{ hashFiles('CMakeLists.txt', '**/CMakeLists.txt', 'shared/**', 'designer/**', 'runtime/**', 'tests/**', 'resources.qrc') }}
+          restore-keys: |
+            huayan-cmake-${{ runner.os }}-${{ matrix.os }}-${{ needs.classify.outputs.category }}-${{ env.HUAYAN_CMAKE_CACHE_VERSION }}-
+            huayan-cmake-${{ runner.os }}-${{ matrix.os }}-
+
       - name: 配置 CMake (Linux)
         if: matrix.os == 'ubuntu-latest'
         run: |
-          cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DHUAYAN_BUILD_TESTS=ON -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
         shell: bash
 
       - name: 配置 CMake (Windows)
         if: matrix.os == 'windows-latest'
         run: |
-          cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DHUAYAN_BUILD_TESTS=ON -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
         shell: pwsh
 
       - name: 构建项目
         run: cmake --build build --config Release --parallel
+
+      - name: 运行 CTest
+        run: ctest --test-dir build -C Release --output-on-failure
 
       - name: 安装项目
         run: cmake --install build --config Release
@@ -323,20 +349,43 @@ jobs:
         run: |
           choco install make
 
+      - name: 还原 CMake 构建缓存
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/CMakeCache.txt
+            build/CMakeFiles
+            build/*.cmake
+            build/*.sln
+            build/*.vcxproj
+            build/CTestTestfile.cmake
+            build/shared
+            build/designer
+            build/runtime
+            build/tests
+            build/bin
+          key: huayan-cmake-${{ runner.os }}-${{ matrix.os }}-${{ needs.classify.outputs.category }}-${{ env.HUAYAN_CMAKE_CACHE_VERSION }}-${{ hashFiles('CMakeLists.txt', '**/CMakeLists.txt', 'shared/**', 'designer/**', 'runtime/**', 'tests/**', 'resources.qrc') }}
+          restore-keys: |
+            huayan-cmake-${{ runner.os }}-${{ matrix.os }}-${{ needs.classify.outputs.category }}-${{ env.HUAYAN_CMAKE_CACHE_VERSION }}-
+            huayan-cmake-${{ runner.os }}-${{ matrix.os }}-
+
       - name: 配置 CMake (Linux)
         if: matrix.os == 'ubuntu-latest'
         run: |
-          cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DHUAYAN_BUILD_TESTS=ON -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
         shell: bash
 
       - name: 配置 CMake (Windows)
         if: matrix.os == 'windows-latest'
         run: |
-          cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DHUAYAN_BUILD_TESTS=ON -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
         shell: pwsh
 
       - name: 构建项目
         run: cmake --build build --config Release --parallel
+
+      - name: 运行 CTest
+        run: ctest --test-dir build -C Release --output-on-failure
 
       - name: 安装项目
         run: cmake --install build --config Release
@@ -375,13 +424,3 @@ jobs:
           path: build/
           retention-days: 7
 
-      # 全流水线额外步骤：运行单元测试（如果存在）
-      - name: 运行单元测试
-        if: matrix.os == 'ubuntu-latest'
-        run: |
-          if [ -d build/tests ]; then
-            cd build
-            ctest --output-on-failure || true
-          else
-            echo "单元测试目录不存在，跳过"
-          fi
