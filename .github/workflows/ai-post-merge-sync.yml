@@ -1,4 +1,4 @@
-name: AI Post Merge Sync
+﻿name: AI Post Merge Sync
 
 on:
   pull_request:
@@ -15,19 +15,15 @@ defaults:
 
 jobs:
   dry-run:
+    if: github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.x'
-      - name: Check tool availability
-        run: |
-          if [ ! -d tools/ai-governance ]; then
-            echo "AI governance tools are not present in this branch yet; skeleton workflow exits safely."
-            exit 0
-          fi
+      - name: Explain safe skeleton
+        run: echo "Dry-run only. This workflow does not directly write current-state files."
       - name: Dry-run current-state sync
-        if: github.event.pull_request.merged == true
+        if: ${{ hashFiles('tools/ai-governance/sync_current_state.py') != '' }}
         run: python tools/ai-governance/sync_current_state.py --dry-run --output json
-

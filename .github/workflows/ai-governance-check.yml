@@ -1,4 +1,4 @@
-name: AI Governance Check
+﻿name: AI Governance Check
 
 on:
   pull_request:
@@ -20,14 +20,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.x'
-      - name: Check tool availability
-        run: |
-          if [ ! -d tools/ai-governance ]; then
-            echo "AI governance tools are not present in this branch yet; skeleton workflow exits safely."
-            exit 0
-          fi
+      - name: Explain safe skeleton
+        run: echo "Dry-run only. This workflow only runs checks when AI governance tools are present."
       - name: Classify PR
-        run: python tools/ai-governance/classify_pr.py --pr "${{ github.event.pull_request.number || 0 }}" --output json
+        if: ${{ hashFiles('tools/ai-governance/classify_pr.py') != '' }}
+        run: python tools/ai-governance/classify_pr.py --pr "${{ github.event.pull_request.number }}" --output json
       - name: Check merge gate
-        run: python tools/ai-governance/check_merge_gate.py --pr "${{ github.event.pull_request.number || 0 }}" --output json
-
+        if: ${{ hashFiles('tools/ai-governance/check_merge_gate.py') != '' }}
+        run: python tools/ai-governance/check_merge_gate.py --pr "${{ github.event.pull_request.number }}" --output json

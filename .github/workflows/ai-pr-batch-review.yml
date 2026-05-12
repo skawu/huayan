@@ -1,4 +1,4 @@
-name: AI PR Batch Review
+﻿name: AI PR Batch Review
 
 on:
   workflow_dispatch:
@@ -17,9 +17,5 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.x'
       - name: Batch review prompt
         run: echo "Dry-run only: review open PR batch manually. This workflow does not merge PRs."
-
