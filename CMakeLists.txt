@@ -32,6 +32,8 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS
 set(HUAYAN_WINDOWS_QT_QUICK_DEPLOY_LIBRARIES "")
 if(WIN32)
     find_package(Qt6 6.8 REQUIRED COMPONENTS
+        QuickDialogs2QuickImpl
+        QuickDialogs2Utils
         QuickControls2Basic
         QuickControls2BasicStyleImpl
         QuickControls2FluentWinUI3StyleImpl
@@ -48,6 +50,8 @@ if(WIN32)
     )
 
     list(APPEND HUAYAN_WINDOWS_QT_QUICK_DEPLOY_LIBRARIES
+        $<TARGET_FILE:Qt6::QuickDialogs2QuickImpl>
+        $<TARGET_FILE:Qt6::QuickDialogs2Utils>
         $<TARGET_FILE:Qt6::QuickControls2>
         $<TARGET_FILE:Qt6::QuickControls2Basic>
         $<TARGET_FILE:Qt6::QuickControls2BasicStyleImpl>
