@@ -1,0 +1,104 @@
+name: Product Task
+about: Create a product planning or product requirement task for Huayan
+labels: ["ai-ready", "area-product"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this template for product planning, roadmap, positioning, requirement definition, competitive analysis and product handoff tasks.
+
+  - type: input
+    id: target_version
+    attributes:
+      label: Target version
+      description: Use four-level version number when applicable, for example V1.1.0.0.
+      placeholder: V1.1.0.0
+    validations:
+      required: true
+
+  - type: textarea
+    id: background
+    attributes:
+      label: Background problem
+      description: What problem does this task solve?
+      placeholder: Describe the product or planning problem.
+    validations:
+      required: true
+
+  - type: textarea
+    id: target_users
+    attributes:
+      label: Target users / scenarios
+      description: Who is affected and in what scenario?
+      placeholder: Describe target users and usage scenarios.
+    validations:
+      required: true
+
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What should be achieved?
+      placeholder: Define the expected outcome.
+    validations:
+      required: true
+
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: What is included?
+      placeholder: List included scope.
+    validations:
+      required: true
+
+  - type: textarea
+    id: non_scope
+    attributes:
+      label: Non-scope
+      description: What is explicitly not included?
+      placeholder: List excluded scope.
+    validations:
+      required: true
+
+  - type: textarea
+    id: context_refs
+    attributes:
+      label: context_refs
+      description: Required context files. AI must read these before execution.
+      value: |
+        - docs/ai-governance/PROJECT_CONTEXT.md
+        - docs/ai-governance/AI_WORKFLOW.md
+        - docs/ai-governance/DECISION_LOG.md
+        - docs/ai-governance/ACCEPTANCE_STANDARD.md
+    validations:
+      required: true
+
+  - type: textarea
+    id: deliverables
+    attributes:
+      label: Deliverables
+      description: Where should results be written?
+      placeholder: Issue comment / docs/product/... / PR
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: How will this task be accepted?
+      placeholder: List measurable acceptance criteria.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options:
+        - priority-p0
+        - priority-p1
+        - priority-p2
+    validations:
+      required: true
