@@ -109,6 +109,8 @@ ApplicationWindow {
     property var currentProjectDocument: ({})
     property string inspectorBindingProperty: ""
     property string inspectorBindingTag: ""
+    property string inspectorBindingSourcePath: ""
+    property string inspectorBindingFallback: ""
     property string inspectorActionTrigger: ""
     property string inspectorActionType: "setProperty"
     property string inspectorActionTarget: ""
@@ -2121,6 +2123,8 @@ ApplicationWindow {
         inspectorBindingProperty = propertyName || ""
         var currentBinding = currentBindingFor(inspectorBindingProperty)
         inspectorBindingTag = currentBinding && currentBinding.tag ? String(currentBinding.tag) : ""
+        inspectorBindingSourcePath = currentBinding && currentBinding.sourcePath ? String(currentBinding.sourcePath) : ""
+        inspectorBindingFallback = currentBinding && currentBinding.fallbackValue !== undefined ? String(currentBinding.fallbackValue) : ""
     }
 
     function setInspectorActionTrigger(triggerName) {
@@ -2136,6 +2140,8 @@ ApplicationWindow {
         if (!selectedItem) {
             inspectorBindingProperty = ""
             inspectorBindingTag = ""
+            inspectorBindingSourcePath = ""
+            inspectorBindingFallback = ""
             return
         }
 
@@ -2145,6 +2151,8 @@ ApplicationWindow {
             inspectorBindingProperty = ""
         }
         inspectorBindingTag = ""
+        inspectorBindingSourcePath = ""
+        inspectorBindingFallback = ""
     }
 
     function clearInspectorActionEditor() {
@@ -2391,6 +2399,8 @@ ApplicationWindow {
 
         selectedItem.nodeData.bindings[inspectorBindingProperty] = {
             tag: inspectorBindingTag,
+            sourcePath: inspectorBindingSourcePath,
+            fallbackValue: inspectorBindingFallback,
             valueType: metadataBindableValueType(selectedComponentMetadata, inspectorBindingProperty)
         }
         selectedItem.nodeData.bindingModels = deriveBindingModels(selectedItem.nodeData.bindings, selectedItem.nodeData.bindingModels || [], selectedItem.nodeId)
