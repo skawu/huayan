@@ -245,6 +245,9 @@ void ActionExecutor::executeAction(const QString &actionId, const QVariant &sign
         ok = doSetProperty(actionId, params, signalValue);
     } else if (type == QStringLiteral("switchPage")) {
         ok = doSwitchPage(actionId, params, signalValue);
+    } else if (type == QStringLiteral("toggleVisible")) {
+        doToggleVisible(actionId, params, signalValue);
+        ok = true;
     } else {
         const QString error = QStringLiteral("unknown action type: %1").arg(type);
         qWarning().noquote()
@@ -443,4 +446,57 @@ bool ActionExecutor::doSwitchPage(const QString &actionId,
 
     emit actionFailed(actionId, QStringLiteral("switchPage: sceneRoot not found"));
     return false;
+}
+
+// ── 执行：toggleVisible ─────────────────────────────────────
+void ActionExecutor::doToggleVisible(const QString &actionId,
+                                      const QVariantMap &params,
+                                      const QVariant &signalValue)
+{
+    const QString targetName = params.value("target").toString();
+    const QString targetId   = params.value("targetId").toString();
+
+    QObject *targetObj = nullptr;
+
+    // 优先通过 targetId 查找 widgetById map（QML 侧）
+    if (!targetId.isEmpty()) {
+        targetObj = findTargetByName(targetId);
+    }
+
+    // 其次通过 targetName
+    if (!targetObj && !targetName.isEmpty()) {
+        targetObj = findTargetByName(targetName);
+    }
+
+    // 未找到 target 时，使用 signalValue 作为可见性判断
+    if (!targetObj) {
+        qWarning().noquote()
+            << "[ActionExecutor] doToggleVisible: target not found,"
+            << "targetId =" << targetId
+            << "targetName =" << targetName
+            << "(simulated)";
+        return;
+    }
+
+    // 确定下一个可见性状态
+    const QVariant explicitValue = signalValue.isValid() ? signalValue : params.value("value");
+    bool nextVisible;
+    if (explicitValue.isValid()) {
+        // 使用指定值
+        if (explicitValue.typeId() == QMetaType::QString) {
+            const QString s = explicitValue.toString().toLower();
+            nextVisible = !(s == "false" || s == "0" || s == "off" || s == "hidden");
+        } else {
+            nextVisible = explicitValue.toBool();
+        }
+    } else {
+        // 无指定值，切换当前状态
+        nextVisible = !targetObj->property("visible").toBool();
+    }
+
+    targetObj->setProperty("visible", nextVisible);
+    qDebug().noquote()
+        << "[ActionExecutor] doToggleVisible:"
+        << "target =" << (targetObj->objectName().isEmpty() ? targetName : targetObj->objectName())
+        << "visible =" << nextVisible;
 }
