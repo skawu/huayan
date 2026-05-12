@@ -63,7 +63,7 @@ release-deploy > runtime > shared-core > qml-only > docs-assets-only
 - **单元测试**: 执行 `ctest --test-dir build -C Release --output-on-failure`
 - **构建缓存**: 使用 `actions/cache@v4` 缓存 `build/` 下的 CMake 配置与编译中间产物，不缓存 `build/install`
 - **安装验证**: 执行 `cmake --install build --config Release`；Windows 额外检查 `platforms/qwindows.dll`
-- **上传构建产物**
+- **上传构建产物**: 仅非 PR 事件上传，普通 PR 跳过 artifact 压缩和上传
 
 ### 5. 全流水线 (`full-pipeline`)
 
@@ -73,7 +73,7 @@ release-deploy > runtime > shared-core > qml-only > docs-assets-only
 - **单元测试**: 执行 `ctest --test-dir build -C Release --output-on-failure`
 - **构建缓存**: 与 `standard-build` 使用相同的 CMake 构建缓存策略
 - **安装验证**: 执行 `cmake --install build --config Release`；Windows 额外检查 `platforms/qwindows.dll`
-- **上传构建产物**
+- **上传构建产物**: 仅非 PR 事件上传，普通 PR 跳过 artifact 压缩和上传
 
 ## CI 性能说明
 
@@ -103,14 +103,22 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release -DHUAYAN_BUILD_TESTS=OFF
 
 ## 构建缓存策略
 
-标准构建和全流水线使用两层缓存：
+标准构建和全流水线使用多层缓存：
 
 - Qt 安装缓存：`jurplel/install-qt-action` 的 `cache: true` 复用 Qt 6.8.3 与模块下载结果。
+- APT 依赖缓存：Ubuntu job 先检查 `build-essential`、`cmake`、OpenGL/XCB 相关包是否已安装；缺失时使用 `actions/cache@v4` 缓存的 `.deb` 包作为下载缓存。
+- ccache 编译缓存：Ubuntu job 使用 `CMAKE_CXX_COMPILER_LAUNCHER=ccache` 缓存 C++ 编译结果，热缓存时减少重复编译耗时。
 - CMake 构建缓存：`actions/cache@v4` 复用 `build/` 下的 CMake 配置文件、目标目录、对象文件与 `build/bin` 中间结果，加快重复 PR 构建。
 
 CMake 缓存 key 包含运行系统、CI 分类、缓存版本和 CMake/源码路径 hash。源码变更会生成新 key，同时通过 restore key 回退到同平台最近缓存，让 CMake 自行判定哪些目标需要重编。
 
-缓存范围不包含 `build/install`，避免把 Qt deploy 后的安装产物作为缓存输入，也避免缓存膨胀。需要强制刷新缓存时，递增 workflow 顶层的 `HUAYAN_CMAKE_CACHE_VERSION`。
+缓存范围不包含 `build/install`，避免把 Qt deploy 后的安装产物作为缓存输入，也避免缓存膨胀。需要强制刷新缓存时，递增 workflow 顶层的 `HUAYAN_CMAKE_CACHE_VERSION`、`HUAYAN_APT_CACHE_VERSION` 或 `HUAYAN_CCACHE_CACHE_VERSION`。
+
+Windows 标准构建不再执行 `choco install make`。当前 CMake 使用 GitHub runner 自带的 Visual Studio/MSVC 生成器，额外安装 `make` 不参与构建，只会增加标准构建耗时。
+
+注意：GitHub hosted runner 是临时机器，APT cache 只能复用下载包，不能把已经安装进系统的 dpkg 状态跨 job 持久化。因此 Ubuntu 首次或缺包时仍需要安装到当前 runner；优化目标是跳过已存在依赖并减少重复下载时间。
+
+PR 场景默认不上传 `build/` artifact；构建产物上传保留给 push/main 或 release/deploy 场景，避免普通 PR 在验证完成后继续承担压缩和上传 `build/` 目录的固定耗时。
 
 ## 构建目录规则
 
