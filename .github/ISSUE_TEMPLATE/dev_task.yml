@@ -1,0 +1,114 @@
+name: Development Task
+about: Create a development, runtime, build, test or engineering task for Huayan
+labels: ["ai-ready"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this template for implementation, bug fixing, runtime, Designer, Qt/QML, CMake, packaging, test and CI tasks.
+        AI should create a branch and PR unless explicitly authorized otherwise.
+
+  - type: input
+    id: target_version
+    attributes:
+      label: Target version
+      description: Use four-level version number when applicable, for example V1.0.0.0 or V1.1.0.0.
+      placeholder: V1.1.0.0
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / bug / engineering need
+      description: What needs to be fixed or implemented?
+      placeholder: Describe the technical problem.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected_behavior
+    attributes:
+      label: Expected behavior
+      description: What should happen after this task is complete?
+      placeholder: Describe expected behavior.
+    validations:
+      required: true
+
+  - type: textarea
+    id: affected_area
+    attributes:
+      label: Affected area
+      description: Which modules are likely affected?
+      placeholder: Runtime / Designer / QML resources / CMake / install package / tests / etc.
+    validations:
+      required: true
+
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: What is included?
+      placeholder: List included engineering scope.
+    validations:
+      required: true
+
+  - type: textarea
+    id: non_scope
+    attributes:
+      label: Non-scope
+      description: What must not be changed?
+      placeholder: List excluded scope and unrelated refactoring to avoid.
+    validations:
+      required: true
+
+  - type: textarea
+    id: context_refs
+    attributes:
+      label: context_refs
+      description: Required context files. AI must read these before execution.
+      value: |
+        - docs/ai-governance/PROJECT_CONTEXT.md
+        - docs/ai-governance/AI_WORKFLOW.md
+        - docs/ai-governance/DECISION_LOG.md
+        - docs/ai-governance/ACCEPTANCE_STANDARD.md
+    validations:
+      required: true
+
+  - type: textarea
+    id: validation
+    attributes:
+      label: Required validation
+      description: What validation must be performed or reported?
+      placeholder: Build / test / runtime startup / install structure / manual verification / etc.
+    validations:
+      required: true
+
+  - type: textarea
+    id: deliverables
+    attributes:
+      label: Deliverables
+      description: Where should results be written?
+      placeholder: PR / Issue comment / docs update / test result
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: How will this development task be accepted?
+      placeholder: List measurable acceptance criteria.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options:
+        - priority-p0
+        - priority-p1
+        - priority-p2
+    validations:
+      required: true
