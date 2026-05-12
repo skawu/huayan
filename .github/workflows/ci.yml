@@ -22,6 +22,9 @@ name: CI/CD 流水线
 
 env:
   HUAYAN_CMAKE_CACHE_VERSION: v1
+  HUAYAN_APT_CACHE_VERSION: v1
+  HUAYAN_CCACHE_CACHE_VERSION: v1
+  HUAYAN_SCCACHE_CACHE_VERSION: v1
 
 on:
   push:
@@ -181,17 +184,63 @@ jobs:
           dir: ${{ github.workspace }}/qt
           cache: true
 
+      - name: 还原 APT 依赖缓存
+        uses: actions/cache@v4
+        with:
+          path: .cache/apt/archives
+          key: huayan-apt-${{ runner.os }}-${{ env.HUAYAN_APT_CACHE_VERSION }}
+          restore-keys: |
+            huayan-apt-${{ runner.os }}-${{ env.HUAYAN_APT_CACHE_VERSION }}-
+            huayan-apt-${{ runner.os }}-
+
       - name: 安装依赖
         run: |
+          set -euo pipefail
+          packages=(build-essential cmake ccache libgl1-mesa-dev libxcb-cursor0 libxkbcommon-dev)
+          missing=()
+          for package in "${packages[@]}"; do
+            if ! dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q "install ok installed"; then
+              missing+=("$package")
+            fi
+          done
+
+          if [ "${#missing[@]}" -eq 0 ]; then
+            echo "All Ubuntu dependencies are already installed."
+            exit 0
+          fi
+
+          mkdir -p "$PWD/.cache/apt/archives/partial"
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake libgl1-mesa-dev libxcb-cursor0 libxkbcommon-dev
+          sudo apt-get install -y --no-install-recommends \
+            -o Dir::Cache::archives="$PWD/.cache/apt/archives" \
+            "${missing[@]}"
+          sudo chmod -R a+rX "$PWD/.cache/apt/archives"
+
+      - name: 还原 ccache 编译缓存
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: huayan-ccache-${{ runner.os }}-qml-${{ env.HUAYAN_CCACHE_CACHE_VERSION }}-${{ hashFiles('CMakeLists.txt', '**/CMakeLists.txt', 'shared/**', 'designer/**', 'runtime/**', 'qml/**', 'resources.qrc') }}
+          restore-keys: |
+            huayan-ccache-${{ runner.os }}-qml-${{ env.HUAYAN_CCACHE_CACHE_VERSION }}-
+            huayan-ccache-${{ runner.os }}-
+
+      - name: 配置 ccache
+        run: |
+          ccache --set-config=max_size=500M
+          ccache --zero-stats
+        shell: bash
 
       - name: 配置 CMake
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DHUAYAN_BUILD_TESTS=ON -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DHUAYAN_BUILD_TESTS=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
         shell: bash
 
       - name: 构建项目
         run: cmake --build build --config Release --parallel
+
+      - name: 输出 ccache 统计
+        run: ccache --show-stats
+        shell: bash
 
       - name: 安装项目
         run: cmake --install build --config Release
@@ -228,16 +277,89 @@ jobs:
           dir: ${{ github.workspace }}/qt
           cache: true
 
+      - name: 还原 APT 依赖缓存
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/cache@v4
+        with:
+          path: .cache/apt/archives
+          key: huayan-apt-${{ runner.os }}-${{ env.HUAYAN_APT_CACHE_VERSION }}
+          restore-keys: |
+            huayan-apt-${{ runner.os }}-${{ env.HUAYAN_APT_CACHE_VERSION }}-
+            huayan-apt-${{ runner.os }}-
+
       - name: 安装依赖 (Ubuntu)
         if: matrix.os == 'ubuntu-latest'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential cmake libgl1-mesa-dev libxcb-cursor0 libxkbcommon-dev libxcb-cursor0
+          set -euo pipefail
+          packages=(build-essential cmake ccache libgl1-mesa-dev libxcb-cursor0 libxkbcommon-dev)
+          missing=()
+          for package in "${packages[@]}"; do
+            if ! dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q "install ok installed"; then
+              missing+=("$package")
+            fi
+          done
 
-      - name: 安装依赖 (Windows)
+          if [ "${#missing[@]}" -eq 0 ]; then
+            echo "All Ubuntu dependencies are already installed."
+            exit 0
+          fi
+
+          mkdir -p "$PWD/.cache/apt/archives/partial"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            -o Dir::Cache::archives="$PWD/.cache/apt/archives" \
+            "${missing[@]}"
+          sudo chmod -R a+rX "$PWD/.cache/apt/archives"
+
+      - name: 验证构建工具 (Windows)
         if: matrix.os == 'windows-latest'
         run: |
-          choco install make
+          cmake --version
+        shell: pwsh
+
+      - name: 安装 sccache (Windows)
+        if: matrix.os == 'windows-latest'
+        run: |
+          choco install sccache --yes --no-progress
+          sccache --version
+        shell: pwsh
+
+      - name: 还原 sccache 编译缓存
+        if: matrix.os == 'windows-latest'
+        uses: actions/cache@v4
+        with:
+          path: .cache/sccache
+          key: huayan-sccache-${{ runner.os }}-${{ needs.classify.outputs.category }}-${{ env.HUAYAN_SCCACHE_CACHE_VERSION }}-${{ hashFiles('CMakeLists.txt', '**/CMakeLists.txt', 'shared/**', 'designer/**', 'runtime/**', 'tests/**', 'resources.qrc') }}
+          restore-keys: |
+            huayan-sccache-${{ runner.os }}-${{ needs.classify.outputs.category }}-${{ env.HUAYAN_SCCACHE_CACHE_VERSION }}-
+            huayan-sccache-${{ runner.os }}-
+
+      - name: 配置 sccache
+        if: matrix.os == 'windows-latest'
+        env:
+          SCCACHE_DIR: ${{ github.workspace }}\.cache\sccache
+        run: |
+          New-Item -ItemType Directory -Force -Path $env:SCCACHE_DIR | Out-Null
+          sccache --stop-server 2>$null
+          sccache --zero-stats
+        shell: pwsh
+
+      - name: 还原 ccache 编译缓存
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: huayan-ccache-${{ runner.os }}-${{ needs.classify.outputs.category }}-${{ env.HUAYAN_CCACHE_CACHE_VERSION }}-${{ hashFiles('CMakeLists.txt', '**/CMakeLists.txt', 'shared/**', 'designer/**', 'runtime/**', 'tests/**', 'resources.qrc') }}
+          restore-keys: |
+            huayan-ccache-${{ runner.os }}-${{ needs.classify.outputs.category }}-${{ env.HUAYAN_CCACHE_CACHE_VERSION }}-
+            huayan-ccache-${{ runner.os }}-
+
+      - name: 配置 ccache
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          ccache --set-config=max_size=750M
+          ccache --zero-stats
+        shell: bash
 
       - name: 还原 CMake 构建缓存
         uses: actions/cache@v4
@@ -262,17 +384,33 @@ jobs:
       - name: 配置 CMake (Linux)
         if: matrix.os == 'ubuntu-latest'
         run: |
-          cmake -B build -DCMAKE_BUILD_TYPE=Release -DHUAYAN_BUILD_TESTS=ON -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DHUAYAN_BUILD_TESTS=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
         shell: bash
 
       - name: 配置 CMake (Windows)
         if: matrix.os == 'windows-latest'
+        env:
+          SCCACHE_DIR: ${{ github.workspace }}\.cache\sccache
         run: |
-          cmake -B build -DCMAKE_BUILD_TYPE=Release -DHUAYAN_BUILD_TESTS=ON -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DHUAYAN_BUILD_TESTS=ON -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
         shell: pwsh
 
       - name: 构建项目
+        env:
+          SCCACHE_DIR: ${{ github.workspace }}\.cache\sccache
         run: cmake --build build --config Release --parallel
+
+      - name: 输出 ccache 统计
+        if: matrix.os == 'ubuntu-latest'
+        run: ccache --show-stats
+        shell: bash
+
+      - name: 输出 sccache 统计
+        if: matrix.os == 'windows-latest'
+        env:
+          SCCACHE_DIR: ${{ github.workspace }}\.cache\sccache
+        run: sccache --show-stats
+        shell: pwsh
 
       - name: 运行 CTest
         run: ctest --test-dir build -C Release --output-on-failure
@@ -308,6 +446,7 @@ jobs:
         shell: pwsh
 
       - name: 上传构建产物
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: huayan-scada-${{ matrix.os }}
@@ -338,16 +477,89 @@ jobs:
           dir: ${{ github.workspace }}/qt
           cache: true
 
+      - name: 还原 APT 依赖缓存
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/cache@v4
+        with:
+          path: .cache/apt/archives
+          key: huayan-apt-${{ runner.os }}-${{ env.HUAYAN_APT_CACHE_VERSION }}
+          restore-keys: |
+            huayan-apt-${{ runner.os }}-${{ env.HUAYAN_APT_CACHE_VERSION }}-
+            huayan-apt-${{ runner.os }}-
+
       - name: 安装依赖 (Ubuntu)
         if: matrix.os == 'ubuntu-latest'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential cmake libgl1-mesa-dev libxcb-cursor0 libxkbcommon-dev libxcb-cursor0
+          set -euo pipefail
+          packages=(build-essential cmake ccache libgl1-mesa-dev libxcb-cursor0 libxkbcommon-dev)
+          missing=()
+          for package in "${packages[@]}"; do
+            if ! dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q "install ok installed"; then
+              missing+=("$package")
+            fi
+          done
 
-      - name: 安装依赖 (Windows)
+          if [ "${#missing[@]}" -eq 0 ]; then
+            echo "All Ubuntu dependencies are already installed."
+            exit 0
+          fi
+
+          mkdir -p "$PWD/.cache/apt/archives/partial"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            -o Dir::Cache::archives="$PWD/.cache/apt/archives" \
+            "${missing[@]}"
+          sudo chmod -R a+rX "$PWD/.cache/apt/archives"
+
+      - name: 验证构建工具 (Windows)
         if: matrix.os == 'windows-latest'
         run: |
-          choco install make
+          cmake --version
+        shell: pwsh
+
+      - name: 安装 sccache (Windows)
+        if: matrix.os == 'windows-latest'
+        run: |
+          choco install sccache --yes --no-progress
+          sccache --version
+        shell: pwsh
+
+      - name: 还原 sccache 编译缓存
+        if: matrix.os == 'windows-latest'
+        uses: actions/cache@v4
+        with:
+          path: .cache/sccache
+          key: huayan-sccache-${{ runner.os }}-${{ needs.classify.outputs.category }}-${{ env.HUAYAN_SCCACHE_CACHE_VERSION }}-${{ hashFiles('CMakeLists.txt', '**/CMakeLists.txt', 'shared/**', 'designer/**', 'runtime/**', 'tests/**', 'resources.qrc') }}
+          restore-keys: |
+            huayan-sccache-${{ runner.os }}-${{ needs.classify.outputs.category }}-${{ env.HUAYAN_SCCACHE_CACHE_VERSION }}-
+            huayan-sccache-${{ runner.os }}-
+
+      - name: 配置 sccache
+        if: matrix.os == 'windows-latest'
+        env:
+          SCCACHE_DIR: ${{ github.workspace }}\.cache\sccache
+        run: |
+          New-Item -ItemType Directory -Force -Path $env:SCCACHE_DIR | Out-Null
+          sccache --stop-server 2>$null
+          sccache --zero-stats
+        shell: pwsh
+
+      - name: 还原 ccache 编译缓存
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: huayan-ccache-${{ runner.os }}-${{ needs.classify.outputs.category }}-${{ env.HUAYAN_CCACHE_CACHE_VERSION }}-${{ hashFiles('CMakeLists.txt', '**/CMakeLists.txt', 'shared/**', 'designer/**', 'runtime/**', 'tests/**', 'resources.qrc') }}
+          restore-keys: |
+            huayan-ccache-${{ runner.os }}-${{ needs.classify.outputs.category }}-${{ env.HUAYAN_CCACHE_CACHE_VERSION }}-
+            huayan-ccache-${{ runner.os }}-
+
+      - name: 配置 ccache
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          ccache --set-config=max_size=750M
+          ccache --zero-stats
+        shell: bash
 
       - name: 还原 CMake 构建缓存
         uses: actions/cache@v4
@@ -372,17 +584,33 @@ jobs:
       - name: 配置 CMake (Linux)
         if: matrix.os == 'ubuntu-latest'
         run: |
-          cmake -B build -DCMAKE_BUILD_TYPE=Release -DHUAYAN_BUILD_TESTS=ON -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DHUAYAN_BUILD_TESTS=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
         shell: bash
 
       - name: 配置 CMake (Windows)
         if: matrix.os == 'windows-latest'
+        env:
+          SCCACHE_DIR: ${{ github.workspace }}\.cache\sccache
         run: |
-          cmake -B build -DCMAKE_BUILD_TYPE=Release -DHUAYAN_BUILD_TESTS=ON -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DHUAYAN_BUILD_TESTS=ON -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
         shell: pwsh
 
       - name: 构建项目
+        env:
+          SCCACHE_DIR: ${{ github.workspace }}\.cache\sccache
         run: cmake --build build --config Release --parallel
+
+      - name: 输出 ccache 统计
+        if: matrix.os == 'ubuntu-latest'
+        run: ccache --show-stats
+        shell: bash
+
+      - name: 输出 sccache 统计
+        if: matrix.os == 'windows-latest'
+        env:
+          SCCACHE_DIR: ${{ github.workspace }}\.cache\sccache
+        run: sccache --show-stats
+        shell: pwsh
 
       - name: 运行 CTest
         run: ctest --test-dir build -C Release --output-on-failure
@@ -418,6 +646,7 @@ jobs:
         shell: pwsh
 
       - name: 上传构建产物
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: huayan-scada-full-${{ matrix.os }}
