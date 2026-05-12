@@ -8,7 +8,12 @@ endif()
 include(GNUInstallDirs)
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS
-    Core Quick QuickControls2 QuickDialogs2 Network
+    Core Quick
+    QuickControls2
+    QuickTemplates2
+    QuickLayouts
+    QuickDialogs2
+    Network
 )
 
 set(CMAKE_AUTOMOC ON)
@@ -35,6 +40,8 @@ target_link_libraries(SCADADesigner PRIVATE
     Qt6::Core
     Qt6::Quick
     Qt6::QuickControls2
+    Qt6::QuickTemplates2
+    Qt6::QuickLayouts
     Qt6::QuickDialogs2
     Qt6::Network
     HuayanShared

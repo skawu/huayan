@@ -146,6 +146,9 @@ Item {
         for (let i = 0; i < runtimeWidgets.length; ++i) {
             const widget = runtimeWidgets[i]
             if (widget) {
+                if (actionExecutorRef) {
+                    actionExecutorRef.unregisterActions(widget)
+                }
                 widget.destroy()
             }
         }
@@ -517,8 +520,9 @@ Item {
             }
 
             const actionSpec = Object.assign({}, actionModel.parameters || {})
-            if (actionModel.type && actionModel.type.length > 0) {
-                actionSpec.type = actionModel.type
+            const actionType = actionModel.type || actionModel.actionType || ""
+            if (actionType.length > 0) {
+                actionSpec.type = actionType
             }
             actionSpec.__fromStructuredModel = true
             actionSpec.__modelId = actionModel.id || ""
@@ -667,9 +671,29 @@ Item {
                 continue
             }
 
+            const executorActions = []
+            for (let preparedIndex = 0; preparedIndex < preparedActions.length; ++preparedIndex) {
+                const preparedAction = preparedActions[preparedIndex]
+                const actionId = preparedAction.id
+                                 || preparedAction.actionId
+                                 || preparedAction.__modelId
+                                 || ((itemData.id || "runtime-widget") + "." + signalName + "." + preparedIndex)
+                preparedAction.id = actionId
+                executorActions.push(preparedAction)
+            }
+
+            if (actionExecutorRef) {
+                actionExecutorRef.registerActions(executorActions, target)
+            }
+
             signalRef.connect(function(signalValue) {
-                for (let i = 0; i < preparedActions.length; ++i) {
-                    executeAction(preparedActions[i], signalValue, target)
+                for (let i = 0; i < executorActions.length; ++i) {
+                    const actionSpec = executorActions[i]
+                    if (actionExecutorRef) {
+                        actionExecutorRef.executeAction(actionSpec.id, signalValue)
+                    } else {
+                        executeAction(actionSpec, signalValue, target)
+                    }
                 }
             })
         }

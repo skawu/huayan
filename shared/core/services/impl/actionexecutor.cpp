@@ -1,10 +1,93 @@
 #include "actionexecutor.h"
+
 #include "../runtimedatabridge.h"
+
 #include <QDebug>
 #include <QGuiApplication>
-#include <QWindow>
-#include <QQuickWindow>
+#include <QMetaObject>
 #include <QQuickItem>
+#include <QQuickWindow>
+#include <QUuid>
+#include <QWindow>
+
+namespace {
+
+QString firstString(const QVariantMap &map, std::initializer_list<const char *> keys)
+{
+    for (const char *key : keys) {
+        const QString value = map.value(QString::fromLatin1(key)).toString();
+        if (!value.isEmpty()) {
+            return value;
+        }
+    }
+    return QString();
+}
+
+QVariantMap normalizedParams(const QVariantMap &action)
+{
+    QVariantMap params = action.value(QStringLiteral("params")).toMap();
+    if (params.isEmpty()) {
+        params = action.value(QStringLiteral("parameters")).toMap();
+    }
+
+    static const QSet<QString> reservedKeys = {
+        QStringLiteral("id"),
+        QStringLiteral("actionId"),
+        QStringLiteral("__modelId"),
+        QStringLiteral("type"),
+        QStringLiteral("title"),
+        QStringLiteral("trigger"),
+        QStringLiteral("enabled"),
+        QStringLiteral("params"),
+        QStringLiteral("parameters")
+    };
+
+    for (auto it = action.cbegin(); it != action.cend(); ++it) {
+        if (!reservedKeys.contains(it.key()) && !params.contains(it.key())) {
+            params.insert(it.key(), it.value());
+        }
+    }
+
+    return params;
+}
+
+QVariant selectedActionValue(const QVariantMap &params, const QVariant &signalValue)
+{
+    const bool useSignalValue = params.value(QStringLiteral("useSignalValue"), false).toBool();
+    if (useSignalValue && signalValue.isValid()) {
+        return signalValue;
+    }
+    if (params.contains(QStringLiteral("value"))) {
+        return params.value(QStringLiteral("value"));
+    }
+    return signalValue;
+}
+
+QObject *findChildByObjectName(QObject *root, const QString &objectName)
+{
+    if (!root || objectName.isEmpty()) {
+        return nullptr;
+    }
+    if (root->objectName() == objectName) {
+        return root;
+    }
+    return root->findChild<QObject *>(objectName);
+}
+
+QObject *findSceneRootNear(QObject *source)
+{
+    for (QObject *current = source; current; current = current->parent()) {
+        if (current->objectName() == QStringLiteral("sceneRoot")) {
+            return current;
+        }
+        if (QObject *sceneRoot = current->findChild<QObject *>(QStringLiteral("sceneRoot"))) {
+            return sceneRoot;
+        }
+    }
+    return nullptr;
+}
+
+} // namespace
 
 ActionExecutor::ActionExecutor(QObject *parent)
     : IActionExecutor(parent)
@@ -16,49 +99,70 @@ ActionExecutor::~ActionExecutor() = default;
 void ActionExecutor::setDataBridge(RuntimeDataBridge *dataBridge)
 {
     m_dataBridge = dataBridge;
-    qDebug().noquote()
-        << "[ActionExecutor] RuntimeDataBridge set:" << (m_dataBridge ? "connected" : "null");
+    qInfo().noquote()
+        << "[EventFlow] dataBridge"
+        << (m_dataBridge ? "connected" : "null");
 }
 
 void ActionExecutor::registerActions(const QVariantList &actions, QObject *source)
 {
     if (!source) {
-        qWarning() << "ActionExecutor::registerActions: source is null";
+        qWarning().noquote() << "[EventFlow] registerActions failed: source is null";
         return;
     }
 
     int successCount = 0;
-    for (const QVariant &v : actions) {
-        const QVariantMap action = v.toMap();
-        const QString actionId = action.value("id").toString();
-
+    for (const QVariant &value : actions) {
+        const QVariantMap rawAction = value.toMap();
+        QString actionId = firstString(rawAction, {"id", "actionId", "__modelId"});
         if (actionId.isEmpty()) {
-            qWarning() << "ActionExecutor::registerActions: action id is empty, skipping";
+            actionId = QStringLiteral("runtime-action-%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
+        }
+
+        const QString type = firstString(rawAction, {"type", "actionType"});
+        if (type.isEmpty()) {
+            qWarning().noquote()
+                << "[EventFlow] registerActions skipped: action type is empty"
+                << "id =" << actionId;
             continue;
         }
 
         if (m_actions.contains(actionId)) {
-            qWarning() << "ActionExecutor::registerActions: duplicate action id:" << actionId;
+            qWarning().noquote()
+                << "[EventFlow] registerActions skipped: duplicate action"
+                << "id =" << actionId;
             continue;
         }
 
-        m_actions.insert(actionId, {action, source});
+        QVariantMap normalizedAction;
+        normalizedAction.insert(QStringLiteral("id"), actionId);
+        normalizedAction.insert(QStringLiteral("type"), type);
+        normalizedAction.insert(QStringLiteral("params"), normalizedParams(rawAction));
+
+        m_actions.insert(actionId, {normalizedAction, source});
         m_sourceIndex[source].insert(actionId);
         ++successCount;
 
-        qDebug() << "ActionExecutor: registered action" << actionId
-                 << "type =" << action.value("type").toString()
-                 << "for source" << source;
+        qInfo().noquote()
+            << "[EventFlow] actionRegistered"
+            << "id =" << actionId
+            << "type =" << type
+            << "source =" << source;
     }
 
-    qDebug() << "ActionExecutor: registered" << successCount
-             << "of" << actions.size() << "actions for source" << source;
+    if (successCount > 0) {
+        connect(source, &QObject::destroyed, this, &ActionExecutor::unregisterActions, Qt::UniqueConnection);
+    }
+
+    qInfo().noquote()
+        << "[EventFlow] registerActions"
+        << "registered =" << successCount
+        << "requested =" << actions.size();
 }
 
 void ActionExecutor::unregisterActions(QObject *source)
 {
     if (!source) {
-        qWarning() << "ActionExecutor::unregisterActions: source is null";
         return;
     }
 
@@ -73,15 +177,19 @@ void ActionExecutor::unregisterActions(QObject *source)
     }
     m_sourceIndex.erase(it);
 
-    qDebug() << "ActionExecutor: unregistered" << actionIds.size()
-             << "actions for source" << source;
+    qInfo().noquote()
+        << "[EventFlow] unregisterActions"
+        << "count =" << actionIds.size()
+        << "source =" << source;
 }
 
 void ActionExecutor::unregisterAction(const QString &actionId)
 {
     auto it = m_actions.find(actionId);
     if (it == m_actions.end()) {
-        qWarning() << "ActionExecutor::unregisterAction: action not found:" << actionId;
+        qWarning().noquote()
+            << "[EventFlow] unregisterAction skipped: action not found"
+            << "id =" << actionId;
         return;
     }
 
@@ -94,63 +202,80 @@ void ActionExecutor::unregisterAction(const QString &actionId)
     }
 
     m_actions.erase(it);
-    qDebug() << "ActionExecutor: unregistered action" << actionId;
+    qInfo().noquote() << "[EventFlow] actionUnregistered id =" << actionId;
 }
 
 void ActionExecutor::executeAction(const QString &actionId, const QVariant &signalValue)
 {
     if (m_suspended) {
-        qDebug() << "ActionExecutor::executeAction: suspended, skipping" << actionId;
+        qWarning().noquote()
+            << "[EventFlow] actionSkipped"
+            << "id =" << actionId
+            << "reason = suspended";
+        emit actionFailed(actionId, QStringLiteral("executor suspended"));
         return;
     }
 
     auto it = m_actions.find(actionId);
     if (it == m_actions.end()) {
-        qWarning() << "ActionExecutor::executeAction: action not found:" << actionId;
-        emit actionFailed(actionId, "action not found");
+        qWarning().noquote()
+            << "[EventFlow] actionFailed"
+            << "id =" << actionId
+            << "reason = action not found";
+        emit actionFailed(actionId, QStringLiteral("action not found"));
         return;
     }
 
     const ActionEntry &entry = it.value();
     const QVariantMap &action = entry.action;
-    const QString type = action.value("type").toString();
-    const QVariantMap params = action.value("params").toMap();
+    const QString type = action.value(QStringLiteral("type")).toString();
+    const QVariantMap params = action.value(QStringLiteral("params")).toMap();
 
-    qDebug().noquote()
-        << "[ActionExecutor] executeAction:"
+    qInfo().noquote()
+        << "[EventFlow] actionExecuting"
         << "id =" << actionId
         << "type =" << type
-        << "source =" << entry.source;
-
+        << "signalValue =" << signalValue;
     emit actionExecuting(actionId, type);
 
-    // ── 根据类型执行 ─────────────────────────────────────
-    if (type == "writeTag") {
-        doWriteTag(actionId, params, signalValue);
-    } else if (type == "setProperty") {
-        doSetProperty(actionId, params, signalValue);
-    } else if (type == "switchPage") {
-        doSwitchPage(actionId, params, signalValue);
+    bool ok = false;
+    if (type == QStringLiteral("writeTag")) {
+        ok = doWriteTag(actionId, params, signalValue);
+    } else if (type == QStringLiteral("setProperty")) {
+        ok = doSetProperty(actionId, params, signalValue);
+    } else if (type == QStringLiteral("switchPage")) {
+        ok = doSwitchPage(actionId, params, signalValue);
     } else {
+        const QString error = QStringLiteral("unknown action type: %1").arg(type);
         qWarning().noquote()
-            << "[ActionExecutor]  >> unknown action type:" << type;
-        emit actionFailed(actionId, "unknown action type: " + type);
+            << "[EventFlow] actionFailed"
+            << "id =" << actionId
+            << "reason =" << error;
+        emit actionFailed(actionId, error);
         return;
     }
 
+    if (!ok) {
+        return;
+    }
+
+    qInfo().noquote()
+        << "[EventFlow] actionExecuted"
+        << "id =" << actionId
+        << "type =" << type;
     emit actionExecuted(actionId, type);
 }
 
 void ActionExecutor::suspendAll()
 {
     m_suspended = true;
-    qDebug() << "ActionExecutor: suspended";
+    qInfo().noquote() << "[EventFlow] suspended";
 }
 
 void ActionExecutor::resumeAll()
 {
     m_suspended = false;
-    qDebug() << "ActionExecutor: resumed";
+    qInfo().noquote() << "[EventFlow] resumed";
 }
 
 QObject *ActionExecutor::findTargetByName(const QString &targetName) const
@@ -161,173 +286,161 @@ QObject *ActionExecutor::findTargetByName(const QString &targetName) const
 
     const auto windows = QGuiApplication::allWindows();
     for (QWindow *window : windows) {
-        QQuickWindow *quickWin = qobject_cast<QQuickWindow *>(window);
-        if (quickWin) {
-            // 在 QQuickWindow 中查找指定 objectName 的子对象
-            QObject *target = quickWin->findChild<QObject *>(targetName);
-            if (target) {
-                return target;
-            }
+        QQuickWindow *quickWindow = qobject_cast<QQuickWindow *>(window);
+        if (!quickWindow) {
+            continue;
+        }
+        if (QObject *target = quickWindow->findChild<QObject *>(targetName)) {
+            return target;
         }
     }
     return nullptr;
 }
 
-// ── 执行：writeTag ──────────────────────────────────────────
-void ActionExecutor::doWriteTag(const QString &actionId,
-                                 const QVariantMap &params,
-                                 const QVariant &signalValue)
+bool ActionExecutor::doWriteTag(const QString &actionId,
+                                const QVariantMap &params,
+                                const QVariant &signalValue)
 {
-    const QString tagName = params.value("tagName").toString();
-    const QVariant value  = signalValue.isValid() ? signalValue : params.value("value");
+    const QString tagName = firstString(params, {"tagName", "tag", "sourceRef"});
+    const QVariant value = selectedActionValue(params, signalValue);
 
     if (tagName.isEmpty()) {
-        qWarning().noquote()
-            << "[ActionExecutor] doWriteTag: tagName is empty, actionId =" << actionId;
-        emit actionFailed(actionId, "writeTag: tagName is empty");
-        return;
+        emit actionFailed(actionId, QStringLiteral("writeTag: tagName is empty"));
+        return false;
     }
 
-    if (m_dataBridge) {
-        bool ok = m_dataBridge->updateTagValue(tagName, value);
-        qDebug().noquote()
-            << "[ActionExecutor] doWriteTag:"
-            << "tag =" << tagName
-            << "value =" << value
-            << "result =" << (ok ? "success" : "failed");
-        if (!ok) {
-            emit actionFailed(actionId, "writeTag: failed to update tag: " + tagName);
-        }
-    } else {
-        qWarning().noquote()
-            << "[ActionExecutor] doWriteTag: no RuntimeDataBridge,"
-            << "tag =" << tagName
-            << "value =" << value
-            << "(simulated)";
+    if (!m_dataBridge) {
+        emit actionFailed(actionId, QStringLiteral("writeTag: RuntimeDataBridge is null"));
+        return false;
     }
+
+    const bool ok = m_dataBridge->updateTagValue(tagName, value);
+    qInfo().noquote()
+        << "[EventFlow] writeTag"
+        << "actionId =" << actionId
+        << "tag =" << tagName
+        << "value =" << value
+        << "result =" << (ok ? "success" : "failed");
+    if (!ok) {
+        emit actionFailed(actionId, QStringLiteral("writeTag: failed to update tag: %1").arg(tagName));
+    }
+    return ok;
 }
 
-// ── 执行：setProperty ───────────────────────────────────────
-void ActionExecutor::doSetProperty(const QString &actionId,
-                                    const QVariantMap &params,
-                                    const QVariant &signalValue)
-{
-    const QString targetName = params.value("target").toString();
-    const QString property   = params.value("property").toString();
-    const QVariant value     = signalValue.isValid() ? signalValue : params.value("value");
-
-    if (property.isEmpty()) {
-        qWarning().noquote()
-            << "[ActionExecutor] doSetProperty: property is empty, actionId =" << actionId;
-        emit actionFailed(actionId, "setProperty: property is empty");
-        return;
-    }
-
-    QObject *targetObj = nullptr;
-
-    // 优先通过 targetName 查找
-    if (!targetName.isEmpty()) {
-        targetObj = findTargetByName(targetName);
-    }
-
-    // 未找到 target 时，使用 source 控件
-    if (!targetObj) {
-        auto it = m_actions.find(actionId);
-        if (it != m_actions.end()) {
-            targetObj = it.value().source;
-        }
-    }
-
-    if (targetObj) {
-        targetObj->setProperty(property.toUtf8().constData(), value);
-        qDebug().noquote()
-            << "[ActionExecutor] doSetProperty:"
-            << "target =" << (targetObj->objectName().isEmpty() ? targetName : targetObj->objectName())
-            << "property =" << property
-            << "value =" << value;
-    } else {
-        qWarning().noquote()
-            << "[ActionExecutor] doSetProperty: target not found:"
-            << "targetName =" << targetName
-            << "(simulated)";
-    }
-}
-
-// ── 执行：switchPage ────────────────────────────────────────
-void ActionExecutor::doSwitchPage(const QString &actionId,
+bool ActionExecutor::doSetProperty(const QString &actionId,
                                    const QVariantMap &params,
                                    const QVariant &signalValue)
 {
-    const QString pageId   = params.value("pageId").toString();
-    const QString pageName = params.value("pageName").toString();
+    const QString targetName = firstString(params, {"target", "targetId", "objectName"});
+    const QString property = firstString(params, {"property", "targetProperty"});
+    const QVariant value = selectedActionValue(params, signalValue);
 
-    if (pageId.isEmpty() && pageName.isEmpty()) {
-        qWarning().noquote()
-            << "[ActionExecutor] doSwitchPage: pageId and pageName are empty, actionId =" << actionId;
-        emit actionFailed(actionId, "switchPage: pageId is empty");
-        return;
+    if (property.isEmpty()) {
+        emit actionFailed(actionId, QStringLiteral("setProperty: property is empty"));
+        return false;
     }
 
+    QObject *targetObject = nullptr;
+    if (!targetName.isEmpty()) {
+        targetObject = findTargetByName(targetName);
+    }
+
+    auto it = m_actions.find(actionId);
+    if (!targetObject && it != m_actions.end()) {
+        QObject *source = it.value().source;
+        targetObject = targetName.isEmpty() ? source : findChildByObjectName(source, targetName);
+        if (!targetObject) {
+            targetObject = source;
+        }
+    }
+
+    if (!targetObject) {
+        emit actionFailed(actionId, QStringLiteral("setProperty: target not found: %1").arg(targetName));
+        return false;
+    }
+
+    const bool ok = targetObject->setProperty(property.toUtf8().constData(), value);
+    qInfo().noquote()
+        << "[EventFlow] setProperty"
+        << "actionId =" << actionId
+        << "target =" << (targetObject->objectName().isEmpty() ? targetName : targetObject->objectName())
+        << "property =" << property
+        << "value =" << value
+        << "result =" << (ok ? "success" : "failed");
+    if (!ok) {
+        emit actionFailed(actionId, QStringLiteral("setProperty: failed to set property: %1").arg(property));
+    }
+    return ok;
+}
+
+bool ActionExecutor::doSwitchPage(const QString &actionId,
+                                  const QVariantMap &params,
+                                  const QVariant &signalValue)
+{
+    Q_UNUSED(signalValue);
+
+    const QString pageId = firstString(params, {"pageId", "page", "targetPageId"});
+    const QString pageName = params.value(QStringLiteral("pageName")).toString();
     const QString targetPageId = !pageId.isEmpty() ? pageId : pageName;
 
-    // 遍历所有顶层窗口，查找 sceneRoot 并调用 selectPage
+    if (targetPageId.isEmpty()) {
+        emit actionFailed(actionId, QStringLiteral("switchPage: pageId is empty"));
+        return false;
+    }
+
+    auto invokeSelectPage = [&](QObject *sceneRoot) -> bool {
+        if (!sceneRoot) {
+            return false;
+        }
+        const bool invoked = QMetaObject::invokeMethod(sceneRoot,
+                                                       "selectPage",
+                                                       Qt::DirectConnection,
+                                                       Q_ARG(QString, targetPageId));
+        if (invoked) {
+            qInfo().noquote()
+                << "[EventFlow] switchPage"
+                << "actionId =" << actionId
+                << "pageId =" << targetPageId
+                << "result = success";
+        }
+        return invoked;
+    };
+
+    auto it = m_actions.find(actionId);
+    if (it != m_actions.end() && invokeSelectPage(findSceneRootNear(it.value().source))) {
+        return true;
+    }
+
     const auto windows = QGuiApplication::allWindows();
     for (QWindow *window : windows) {
-        QQuickWindow *quickWin = qobject_cast<QQuickWindow *>(window);
-        if (!quickWin) {
+        QQuickWindow *quickWindow = qobject_cast<QQuickWindow *>(window);
+        if (!quickWindow || !quickWindow->contentItem()) {
             continue;
         }
 
-        // 从 contentItem 开始递归查找 sceneRoot
-        QQuickItem *contentItem = quickWin->contentItem();
-        if (!contentItem) {
-            continue;
+        QObject *sceneRoot = quickWindow->contentItem()->findChild<QObject *>(QStringLiteral("sceneRoot"));
+        if (!sceneRoot && quickWindow->contentItem()->objectName() == QStringLiteral("sceneRoot")) {
+            sceneRoot = quickWindow->contentItem();
         }
-
-        QObject *sceneRoot = contentItem->findChild<QObject *>("sceneRoot");
-        if (!sceneRoot) {
-            // 可能 sceneRoot 就是 contentItem 本身或父级
-            if (contentItem->objectName() == "sceneRoot") {
-                sceneRoot = contentItem;
-            }
-        }
-
-        if (sceneRoot) {
-            QMetaObject::invokeMethod(sceneRoot, "selectPage",
-                                      Qt::DirectConnection,
-                                      Q_ARG(QString, targetPageId));
-            qDebug().noquote()
-                << "[ActionExecutor] doSwitchPage:"
-                << "pageId =" << targetPageId;
-            return;
+        if (invokeSelectPage(sceneRoot)) {
+            return true;
         }
     }
 
-    // 查找顶层 root QObject（通过 QObject::parent 遍历）
     for (QWindow *window : windows) {
-        QQuickWindow *quickWin = qobject_cast<QQuickWindow *>(window);
-        if (!quickWin) {
+        QQuickWindow *quickWindow = qobject_cast<QQuickWindow *>(window);
+        if (!quickWindow) {
             continue;
         }
 
-        // 遍历所有 children 查找 sceneRoot
-        const auto children = quickWin->findChildren<QObject *>();
+        const auto children = quickWindow->findChildren<QObject *>();
         for (QObject *child : children) {
-            if (child->objectName() == "sceneRoot") {
-                QMetaObject::invokeMethod(child, "selectPage",
-                                          Qt::DirectConnection,
-                                          Q_ARG(QString, targetPageId));
-                qDebug().noquote()
-                    << "[ActionExecutor] doSwitchPage (fallback):"
-                    << "pageId =" << targetPageId;
-                return;
+            if (child->objectName() == QStringLiteral("sceneRoot") && invokeSelectPage(child)) {
+                return true;
             }
         }
     }
 
-    qWarning().noquote()
-        << "[ActionExecutor] doSwitchPage: sceneRoot not found,"
-        << "pageId =" << pageId
-        << "pageName =" << pageName
-        << "(simulated)";
+    emit actionFailed(actionId, QStringLiteral("switchPage: sceneRoot not found"));
+    return false;
 }

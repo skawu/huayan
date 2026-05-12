@@ -262,6 +262,8 @@ Item {
                             model: [1, 2, 3, 4, 5, 6]
 
                             delegate: Rectangle {
+                                required property int modelData
+
                                 implicitWidth: 18
                                 implicitHeight: 18
                                 radius: 6

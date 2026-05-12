@@ -11,6 +11,9 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS
     Core
     Quick
     QuickControls2
+    QuickTemplates2
+    QuickLayouts
+    QuickDialogs2
     Network
     Sql
     Charts
@@ -38,6 +41,9 @@ target_link_libraries(SCADARuntime PRIVATE
     Qt6::Core
     Qt6::Quick
     Qt6::QuickControls2
+    Qt6::QuickTemplates2
+    Qt6::QuickLayouts
+    Qt6::QuickDialogs2
     Qt6::Network
     Qt6::Sql
     Qt6::Charts
