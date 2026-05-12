@@ -54,9 +54,9 @@ private:
     };
 
     /// @brief 执行指定类型的动作
-    void doWriteTag(const QString &actionId, const QVariantMap &params, const QVariant &signalValue);
-    void doSetProperty(const QString &actionId, const QVariantMap &params, const QVariant &signalValue);
-    void doSwitchPage(const QString &actionId, const QVariantMap &params, const QVariant &signalValue);
+    bool doWriteTag(const QString &actionId, const QVariantMap &params, const QVariant &signalValue);
+    bool doSetProperty(const QString &actionId, const QVariantMap &params, const QVariant &signalValue);
+    bool doSwitchPage(const QString &actionId, const QVariantMap &params, const QVariant &signalValue);
 
     /// @brief 通过 objectName 查找目标控件
     QObject *findTargetByName(const QString &targetName) const;
