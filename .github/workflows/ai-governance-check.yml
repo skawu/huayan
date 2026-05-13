@@ -1,0 +1,30 @@
+﻿name: AI Governance Check
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  dry-run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Explain safe skeleton
+        run: echo "Dry-run only. This workflow only runs checks when AI governance tools are present."
+      - name: Classify PR
+        if: ${{ hashFiles('tools/ai-governance/classify_pr.py') != '' }}
+        run: python tools/ai-governance/classify_pr.py --pr "${{ github.event.pull_request.number }}" --output json
+      - name: Check merge gate
+        if: ${{ hashFiles('tools/ai-governance/check_merge_gate.py') != '' }}
+        run: python tools/ai-governance/check_merge_gate.py --pr "${{ github.event.pull_request.number }}" --output json
