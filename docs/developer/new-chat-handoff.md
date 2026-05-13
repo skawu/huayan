@@ -1,3 +1,7 @@
+> Status: superseded-entry  
+> New canonical handoff: docs/05-ai-project-os/new-chat-handoff.md  
+> This file is kept for backward compatibility during document governance migration.  
+
 # Huayan 新聊天接手手册
 
 > 版本：V1.6  
