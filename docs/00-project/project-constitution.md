@@ -1,4 +1,4 @@
-# Huayan ????
+# Huayan Project Constitution
 
 > Status: canonical  
 > Source: `docs/project-brain/project-constitution.md`  
