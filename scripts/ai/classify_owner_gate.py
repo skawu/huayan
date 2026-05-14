@@ -119,7 +119,16 @@ def _build_notification_body(
             "4. 暂停任务",
             "5. 转人工处理",
             "",
-            "GitHub 链接：",
+            "可复制 GitHub 指令模板（请在对应 Issue / PR 评论区回复）：",
+            "```text",
+            "/approve      同意继续",
+            "/rework       要求返工",
+            "/pause        暂停任务",
+            "/scope-change 调整范围",
+            "/human        转人工处理",
+            "```",
+            "",
+            "GitHub 处理入口：",
             target_url,
         ]
     )

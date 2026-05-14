@@ -87,6 +87,18 @@ Owner 已明确预算有限，Owner Gate 通知流程必须服务于低成本治
 <!-- huayan:owner-gate-wecom-notified:v1 -->
 ```
 
+审计评论同时写入负责人可复制的 GitHub 指令模板：
+
+```text
+/approve      同意继续
+/rework       要求返工
+/pause        暂停任务
+/scope-change 调整范围
+/human        转人工处理
+```
+
+企业微信通知只负责提醒和提供 GitHub 处理入口。负责人裁决必须回到 GitHub Issue / PR 评论区完成，以保留审计链路。本轮不解析这些命令，不实现企业微信回调服务，不实现 huayan-bot。
+
 同一个 Issue / PR + 同一个 `gate_type` 默认不会重复通知。`workflow_dispatch` 手动触发时也遵守去重逻辑；只有 `reason` 中明确包含 `force` 时才允许重新通知并追加审计记录。
 
 ## 安全边界
