@@ -1,0 +1,18 @@
+name: Text Encoding Check
+
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+
+jobs:
+  text-encoding-check:
+    name: Text encoding and garbled text guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run text encoding check
+        run: python tools/ai-governance/check_text_encoding.py
