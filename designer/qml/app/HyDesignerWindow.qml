@@ -2228,11 +2228,16 @@ ApplicationWindow {
                 bindingModel.sourceRef = bindingValue
             } else if (bindingValue && typeof bindingValue === "object") {
                 bindingModel.sourceRef = bindingValue.tag || ""
+                bindingModel.sourcePath = bindingValue.sourcePath || "value"
                 if (bindingValue.enabled !== undefined) {
                     bindingModel.enabled = bindingValue.enabled !== false
                 }
                 var nextOptions = {}
-                if (bindingValue.fallback !== undefined) {
+                if (bindingValue.fallbackValue !== undefined) {
+                    nextOptions.fallbackValue = bindingValue.fallbackValue
+                    nextOptions.fallback = bindingValue.fallbackValue
+                } else if (bindingValue.fallback !== undefined) {
+                    nextOptions.fallbackValue = bindingValue.fallback
                     nextOptions.fallback = bindingValue.fallback
                 }
                 if (bindingValue.valueType !== undefined) {
@@ -2306,7 +2311,12 @@ ApplicationWindow {
 
             bindingMap[bindingModel.targetProperty] = {
                 tag: bindingModel.sourceRef || "",
-                fallback: bindingModel.options ? bindingModel.options.fallback : undefined,
+                sourcePath: bindingModel.sourcePath || "value",
+                fallbackValue: bindingModel.options
+                               ? (bindingModel.options.fallbackValue !== undefined
+                                  ? bindingModel.options.fallbackValue
+                                  : bindingModel.options.fallback)
+                               : undefined,
                 valueType: bindingModel.options ? bindingModel.options.valueType : undefined
             }
         }
@@ -2478,7 +2488,7 @@ ApplicationWindow {
         statusMessage = "已删除动作：" + triggerName
     }
 
-    function applyAutomationBinding(bindingProperty, bindingTag) {
+    function applyAutomationBinding(bindingProperty, bindingTag, bindingSourcePath) {
         if (!selectedItem || bindingProperty.length === 0 || bindingTag.length === 0) {
             return
         }
@@ -2489,6 +2499,7 @@ ApplicationWindow {
 
         selectedItem.nodeData.bindings[bindingProperty] = {
             tag: bindingTag,
+            sourcePath: bindingSourcePath && bindingSourcePath.length > 0 ? bindingSourcePath : "value",
             valueType: metadataBindableValueType(projectDocumentControllerRef.componentMetadataFor(selectedItem.nodeKind), bindingProperty)
         }
         selectedItem.nodeData.bindingModels = deriveBindingModels(selectedItem.nodeData.bindings, selectedItem.nodeData.bindingModels || [], selectedItem.nodeId)
@@ -2864,6 +2875,7 @@ ApplicationWindow {
         var fieldValue = designerAutomationRef && designerAutomationRef.fieldValue ? designerAutomationRef.fieldValue : automationArgumentValue("--automation-value")
         var bindingProperty = designerAutomationRef && designerAutomationRef.bindingProperty ? String(designerAutomationRef.bindingProperty) : automationArgumentValue("--automation-binding-property")
         var bindingTag = designerAutomationRef && designerAutomationRef.bindingTag ? String(designerAutomationRef.bindingTag) : automationArgumentValue("--automation-binding-tag")
+        var bindingSourcePath = designerAutomationRef && designerAutomationRef.bindingSourcePath ? String(designerAutomationRef.bindingSourcePath) : automationArgumentValue("--automation-binding-source-path")
         var actionTrigger = designerAutomationRef && designerAutomationRef.actionTrigger ? String(designerAutomationRef.actionTrigger) : automationArgumentValue("--automation-action-trigger")
         var actionType = designerAutomationRef && designerAutomationRef.actionType ? String(designerAutomationRef.actionType) : automationArgumentValue("--automation-action-type")
         var actionTarget = designerAutomationRef && designerAutomationRef.actionTarget ? String(designerAutomationRef.actionTarget) : automationArgumentValue("--automation-action-target")
@@ -2893,7 +2905,7 @@ ApplicationWindow {
         }
 
         if (bindingProperty.length > 0 && bindingTag.length > 0) {
-            applyAutomationBinding(bindingProperty, bindingTag)
+            applyAutomationBinding(bindingProperty, bindingTag, bindingSourcePath)
         }
 
         if (actionTrigger.length > 0 && actionType.length > 0) {
