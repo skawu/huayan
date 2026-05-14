@@ -3,7 +3,7 @@
 
 This guard is intentionally conservative for Huayan docs. It fails on:
 - Unicode replacement character.
-- High-density question marks such as ???? in Markdown/docs text.
+- High-density question marks in Markdown/docs text.
 - Common UTF-8 mojibake fragments.
 
 The check is designed for CI and local dry-run usage.
@@ -12,6 +12,7 @@ The check is designed for CI and local dry-run usage.
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -33,6 +34,8 @@ DEFAULT_ROOTS = [
     ".github/workflows",
     "schemas",
 ]
+
+QUESTION_MARK_RUN = re.compile(r"\?{4,}")
 
 MOJIBAKE_MARKERS = [
     "\ufffd",
@@ -70,7 +73,7 @@ def check_file(path: Path) -> list[str]:
         return [f"{path}: UTF-8 decode failed: {exc}"]
 
     for line_no, line in enumerate(text.splitlines(), start=1):
-        if "????" in line:
+        if QUESTION_MARK_RUN.search(line):
             errors.append(f"{path}:{line_no}: high-density question marks: {line.strip()[:160]}")
         for marker in MOJIBAKE_MARKERS:
             if marker in line:
