@@ -63,6 +63,20 @@ def _record_comment(repo: str, number: str, gate_type: str, target_url: str) -> 
             f"- notified_at: {notified_at}",
             "- notification_channel: wecom",
             f"- target_url: {target_url}",
+            "",
+            "## 负责人处理方式",
+            "",
+            "负责人可在本 Issue / PR 下回复：",
+            "",
+            "```text",
+            "/approve      同意继续",
+            "/rework       要求返工",
+            "/pause        暂停任务",
+            "/scope-change 调整范围",
+            "/human        转人工处理",
+            "```",
+            "",
+            "本轮只写入可复制指令模板，不解析命令，不实现企业微信回调服务。",
         ]
     )
     _run_gh(

@@ -3,7 +3,8 @@
 ```text
 【Huayan｜{notification_title}】
 
-类型：{gate_type}
+项目名：Huayan
+通知类型：{notification_title}
 对象：{target_type} #{target_number}
 标题：{title}
 当前标签：{labels}
@@ -19,7 +20,14 @@ AI 判断摘要：
 4. 暂停任务
 5. 转人工处理
 
-GitHub 链接：
+可复制 GitHub 指令模板（请在对应 Issue / PR 评论区回复）：
+/approve      同意继续
+/rework       要求返工
+/pause        暂停任务
+/scope-change 调整范围
+/human        转人工处理
+
+GitHub 处理入口：
 {target_url}
 ```
 
@@ -28,7 +36,8 @@ GitHub 链接：
 ```text
 【Huayan｜需要负责人决策】
 
-类型：产品方向确认
+项目名：Huayan
+通知类型：产品方向确认
 对象：Issue #123
 标题：V1.1.0.0 绑定编辑器交互方案确认
 当前标签：needs-product-direction, product:decision
@@ -44,6 +53,13 @@ AI 判断摘要：
 4. 暂停任务
 5. 转人工处理
 
-GitHub 链接：
+可复制 GitHub 指令模板（请在对应 Issue / PR 评论区回复）：
+/approve      同意继续
+/rework       要求返工
+/pause        暂停任务
+/scope-change 调整范围
+/human        转人工处理
+
+GitHub 处理入口：
 https://github.com/skawu/huayan/issues/123
 ```
