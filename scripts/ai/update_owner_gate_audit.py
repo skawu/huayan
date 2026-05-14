@@ -31,11 +31,15 @@ def _list_comments(repo: str, number: str) -> list[dict]:
             "api",
             f"repos/{repo}/issues/{number}/comments",
             "--paginate",
+            "--slurp",
         ]
     )
     if not output.strip():
         return []
-    return json.loads(output)
+    data = json.loads(output)
+    if data and all(isinstance(page, list) for page in data):
+        return [comment for page in data for comment in page]
+    return data
 
 
 def _has_existing_gate(comments: list[dict], gate_type: str) -> bool:

@@ -33,6 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      WECHAT_WORK_BOT_WEBHOOK: ${{ secrets.WECHAT_WORK_BOT_WEBHOOK }}
       WECOM_WEBHOOK_URL: ${{ secrets.WECOM_WEBHOOK_URL }}
       WECOM_MENTION_MOBILE: ${{ secrets.WECOM_MENTION_MOBILE }}
     steps:
@@ -69,7 +70,11 @@ jobs:
             echo "target_number=${{ inputs.target_number }}" >> "$GITHUB_OUTPUT"
             echo "event_label=" >> "$GITHUB_OUTPUT"
             echo "manual=true" >> "$GITHUB_OUTPUT"
-            echo "reason=${{ inputs.reason }}" >> "$GITHUB_OUTPUT"
+            {
+              echo "reason<<HUAYAN_OWNER_GATE_REASON"
+              printf '%s\n' "${{ inputs.reason }}"
+              echo "HUAYAN_OWNER_GATE_REASON"
+            } >> "$GITHUB_OUTPUT"
           fi
 
       - name: Fetch target metadata
@@ -95,6 +100,8 @@ jobs:
       - name: Classify owner gate
         id: classify
         shell: bash
+        env:
+          OWNER_GATE_REASON: ${{ steps.target.outputs.reason }}
         run: |
           set -euo pipefail
 
@@ -113,7 +120,7 @@ jobs:
             --body-file body.md \
             --labels "$(cat labels.json)" \
             --event-label "${{ steps.target.outputs.event_label }}" \
-            --reason "${{ steps.target.outputs.reason }}" \
+            --reason "$OWNER_GATE_REASON" \
             --target-url "$URL" \
             $MANUAL_FLAG > classification.json
 
@@ -136,6 +143,8 @@ jobs:
         if: steps.classify.outputs.should_notify == 'true'
         id: dedupe
         shell: bash
+        env:
+          OWNER_GATE_REASON: ${{ steps.target.outputs.reason }}
         run: |
           set -euo pipefail
           URL="$(python -c 'import json; print(json.load(open("target-meta.json", encoding="utf-8"))["url"])')"
@@ -145,7 +154,7 @@ jobs:
             --target-number "${{ steps.target.outputs.target_number }}" \
             --gate-type "${{ steps.classify.outputs.gate_type }}" \
             --target-url "$URL" \
-            --reason "${{ steps.target.outputs.reason }}" \
+            --reason "$OWNER_GATE_REASON" \
             --mode check > dedupe.json
 
           SHOULD_SKIP="$(python -c 'import json; print(str(json.load(open("dedupe.json", encoding="utf-8"))["should_skip"]).lower())')"
@@ -161,8 +170,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -z "${WECOM_WEBHOOK_URL:-}" ]]; then
-            echo "WECOM_WEBHOOK_URL is not configured. Add it in Settings -> Secrets and variables -> Actions." >&2
+          if [[ -z "${WECHAT_WORK_BOT_WEBHOOK:-}" && -z "${WECOM_WEBHOOK_URL:-}" ]]; then
+            echo "WECHAT_WORK_BOT_WEBHOOK is not configured. Add it in Settings -> Secrets and variables -> Actions." >&2
+            echo "WECOM_WEBHOOK_URL is accepted only as a compatibility fallback." >&2
             exit 2
           fi
 
@@ -181,6 +191,8 @@ jobs:
       - name: Write audit comment
         if: steps.classify.outputs.should_notify == 'true' && steps.dedupe.outputs.should_skip != 'true'
         shell: bash
+        env:
+          OWNER_GATE_REASON: ${{ steps.target.outputs.reason }}
         run: |
           set -euo pipefail
           URL="$(python -c 'import json; print(json.load(open("target-meta.json", encoding="utf-8"))["url"])')"
@@ -190,5 +202,5 @@ jobs:
             --target-number "${{ steps.target.outputs.target_number }}" \
             --gate-type "${{ steps.classify.outputs.gate_type }}" \
             --target-url "$URL" \
-            --reason "${{ steps.target.outputs.reason }}" \
+            --reason "$OWNER_GATE_REASON" \
             --mode record

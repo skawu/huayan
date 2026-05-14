@@ -39,6 +39,23 @@ owner_gates:
       - acceptance:ready
       - ai:accepted
 
+  governance_sensitive_change:
+    title: "治理敏感变更确认"
+    severity: "critical"
+    labels:
+      - workflow:permission-change
+      - governance:bulk-change
+      - governance:milestone-change
+      - git:delete-branch
+      - security:sensitive-config
+
+  budget_guardrail:
+    title: "AI 预算门禁确认"
+    severity: "high"
+    labels:
+      - budget:exceeded
+      - ai:budget-limit
+
 silent_labels:
   - ai:plan
   - ai:ready

@@ -100,25 +100,26 @@ def _build_notification_body(
     display_type = "PR" if target_type == "pr" else "Issue"
     return "\n".join(
         [
-            f"[Huayan | {notification_title}]",
+            f"【Huayan｜{notification_title}】",
             "",
-            f"Type: {gate_type}",
-            f"Target: {display_type} #{target_number}",
-            f"Title: {title}",
-            f"Labels: {', '.join(labels) if labels else 'none'}",
-            f"Reason: {gate_reason}",
+            "项目名：Huayan",
+            f"通知类型：{notification_title}",
+            f"对象：{display_type} #{target_number}",
+            f"标题：{title}",
+            f"当前标签：{', '.join(labels) if labels else '无'}",
+            f"触发原因：{gate_reason}",
             "",
-            "AI summary:",
-            "This target matches an Owner Gate rule and requires owner attention before AI continues beyond the gate.",
+            "AI 判断摘要：",
+            "该对象命中 Owner Gate 规则，属于普通 AI 静默自治不应越权推进的关键节点，需要负责人确认。",
             "",
-            "Suggested owner actions:",
-            "1. Approve continue",
-            "2. Request rework",
-            "3. Change scope",
-            "4. Pause task",
-            "5. Hand off to human",
+            "建议负责人处理方式：",
+            "1. 同意继续",
+            "2. 要求返工",
+            "3. 调整范围",
+            "4. 暂停任务",
+            "5. 转人工处理",
             "",
-            "GitHub link:",
+            "GitHub 链接：",
             target_url,
         ]
     )
@@ -138,7 +139,7 @@ def classify(args: argparse.Namespace) -> dict:
         if event_label in gate_labels and event_label not in matched:
             matched.append(event_label)
         if matched:
-            gate_reason = f"Matched Owner Gate labels: {', '.join(matched)}"
+            gate_reason = f"命中 Owner Gate 标签：{', '.join(matched)}"
             notification_title = gate.get("title", "Owner attention required")
             return {
                 "should_notify": True,
@@ -161,16 +162,16 @@ def classify(args: argparse.Namespace) -> dict:
 
     if args.manual and reason:
         gate_type = "manual"
-        gate_reason = f"workflow_dispatch manual trigger: {reason}"
+        gate_reason = f"workflow_dispatch 手动触发：{reason}"
         return {
             "should_notify": True,
             "gate_type": gate_type,
             "gate_reason": gate_reason,
             "severity": "manual",
             "silent_reason": "",
-            "notification_title": "Manual notification",
+            "notification_title": "手动通知",
             "notification_body": _build_notification_body(
-                notification_title="Manual notification",
+                notification_title="手动通知",
                 gate_type=gate_type,
                 target_type=args.target_type,
                 target_number=args.target_number,
@@ -183,7 +184,7 @@ def classify(args: argparse.Namespace) -> dict:
 
     silent = sorted(label_set & set(policy["silent_labels"]))
     silent_reason = (
-        f"Only silent labels matched: {', '.join(silent)}" if silent else "No Owner Gate label matched"
+        f"仅命中静默标签：{', '.join(silent)}" if silent else "未命中 Owner Gate 标签"
     )
     return {
         "should_notify": False,

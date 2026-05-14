@@ -36,11 +36,18 @@ def main() -> int:
     parser.add_argument("--message-file", required=True)
     args = parser.parse_args()
 
-    webhook_url = os.environ.get("WECOM_WEBHOOK_URL", "").strip()
+    webhook_url = (
+        os.environ.get("WECHAT_WORK_BOT_WEBHOOK", "").strip()
+        or os.environ.get("WECOM_WEBHOOK_URL", "").strip()
+    )
     mention_mobile = os.environ.get("WECOM_MENTION_MOBILE", "").strip()
 
     if not webhook_url:
-        print("WECOM_WEBHOOK_URL is not configured.", file=sys.stderr)
+        print(
+            "WECHAT_WORK_BOT_WEBHOOK is not configured. "
+            "WECOM_WEBHOOK_URL is accepted only as a compatibility fallback.",
+            file=sys.stderr,
+        )
         return 2
 
     message = open(args.message_file, "r", encoding="utf-8").read()
