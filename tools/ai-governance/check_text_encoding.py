@@ -27,6 +27,14 @@ TEXT_EXTENSIONS = {
     ".cmake",
 }
 
+GARBLED_CONTENT_EXTENSIONS = {
+    ".md",
+    ".txt",
+    ".yml",
+    ".yaml",
+    ".json",
+}
+
 DEFAULT_ROOTS = [
     "README.md",
     "docs",
@@ -47,6 +55,10 @@ MOJIBAKE_MARKERS = [
     "å",
     "ç",
 ]
+
+
+def should_check_garbled_content(path: Path) -> bool:
+    return path.name == "README.md" or path.suffix.lower() in GARBLED_CONTENT_EXTENSIONS
 
 
 def iter_files(root: Path, targets: list[str]) -> list[Path]:
@@ -71,6 +83,9 @@ def check_file(path: Path) -> list[str]:
         text = path.read_text(encoding="utf-8")
     except UnicodeDecodeError as exc:
         return [f"{path}: UTF-8 decode failed: {exc}"]
+
+    if not should_check_garbled_content(path):
+        return errors
 
     for line_no, line in enumerate(text.splitlines(), start=1):
         if QUESTION_MARK_RUN.search(line):

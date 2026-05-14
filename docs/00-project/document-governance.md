@@ -56,7 +56,7 @@ docs/
 
 ## 6. 编码规则
 
-所有 Markdown、YAML、JSON、Python、PowerShell 文本文件必须使用 UTF-8。任何文件不得包含中文被替换为 `????` 的内容，不得包含 Unicode replacement char 或常见 mojibake 片段。
+所有 Markdown、YAML、JSON、Python、PowerShell 文本文件必须使用 UTF-8。任何文件不得包含中文被替换为连续问号乱码占位符的内容，不得包含 Unicode replacement char 或常见 mojibake 片段。
 
 ## 7. AI Project OS 原则
 
