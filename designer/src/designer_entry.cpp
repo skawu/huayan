@@ -99,6 +99,12 @@ int main(int argc, char *argv[]) {
         QStringLiteral("tag")
     ));
     parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("automation-binding-source-path"),
+        QStringLiteral("Automation-only: sourcePath used together with --automation-binding-property."),
+        QStringLiteral("sourcePath"),
+        QStringLiteral("value")
+    ));
+    parser.addOption(QCommandLineOption(
         QStringList() << QStringLiteral("automation-action-trigger"),
         QStringLiteral("Automation-only: add an action bound to the given signal trigger."),
         QStringLiteral("trigger")
@@ -153,6 +159,7 @@ int main(int argc, char *argv[]) {
         const QString fieldValue = parser.value(QStringLiteral("automation-value"));
         const QString bindingProperty = parser.value(QStringLiteral("automation-binding-property"));
         const QString bindingTag = parser.value(QStringLiteral("automation-binding-tag"));
+        const QString bindingSourcePath = parser.value(QStringLiteral("automation-binding-source-path"));
         const QString actionTrigger = parser.value(QStringLiteral("automation-action-trigger"));
         const QString actionType = parser.value(QStringLiteral("automation-action-type"));
         const QString actionTarget = parser.value(QStringLiteral("automation-action-target"));
@@ -196,6 +203,7 @@ int main(int argc, char *argv[]) {
 
             QVariantMap weakBinding;
             weakBinding.insert(QStringLiteral("tag"), bindingTag);
+            weakBinding.insert(QStringLiteral("sourcePath"), bindingSourcePath.isEmpty() ? QStringLiteral("value") : bindingSourcePath);
             weakBinding.insert(QStringLiteral("valueType"), valueType);
             weakBindings.insert(bindingProperty, weakBinding);
 
@@ -203,7 +211,7 @@ int main(int argc, char *argv[]) {
             bindingModel.insert(QStringLiteral("id"), componentKind.toLower() + QStringLiteral("-binding-") + bindingProperty);
             bindingModel.insert(QStringLiteral("sourceType"), QStringLiteral("tag"));
             bindingModel.insert(QStringLiteral("sourceRef"), bindingTag);
-            bindingModel.insert(QStringLiteral("sourcePath"), QStringLiteral("value"));
+            bindingModel.insert(QStringLiteral("sourcePath"), bindingSourcePath.isEmpty() ? QStringLiteral("value") : bindingSourcePath);
             bindingModel.insert(QStringLiteral("targetProperty"), bindingProperty);
             bindingModel.insert(QStringLiteral("transformExpression"), QStringLiteral(""));
             bindingModel.insert(QStringLiteral("enabled"), true);
@@ -341,6 +349,7 @@ int main(int argc, char *argv[]) {
         designerAutomation.insert(QStringLiteral("fieldValue"), parser.value(QStringLiteral("automation-value")));
         designerAutomation.insert(QStringLiteral("bindingProperty"), parser.value(QStringLiteral("automation-binding-property")));
         designerAutomation.insert(QStringLiteral("bindingTag"), parser.value(QStringLiteral("automation-binding-tag")));
+        designerAutomation.insert(QStringLiteral("bindingSourcePath"), parser.value(QStringLiteral("automation-binding-source-path")));
         designerAutomation.insert(QStringLiteral("actionTrigger"), parser.value(QStringLiteral("automation-action-trigger")));
         designerAutomation.insert(QStringLiteral("actionType"), parser.value(QStringLiteral("automation-action-type")));
         designerAutomation.insert(QStringLiteral("actionTarget"), parser.value(QStringLiteral("automation-action-target")));

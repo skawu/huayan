@@ -22,6 +22,8 @@ Rectangle {
     property var bindingPropertyOptions: []
     property string bindingProperty: ""
     property string bindingTag: ""
+    property string bindingSourcePath: ""
+    property string bindingFallback: ""
     property var actionTriggerOptions: []
     property string actionTrigger: ""
     property string actionType: ""
@@ -50,6 +52,8 @@ Rectangle {
     signal selectedItemLabelChanged(string label)
     signal bindingPropertyChangedByUser(string propertyName)
     signal bindingTagChangedByUser(string tagName)
+    signal bindingSourcePathChangedByUser(string sourcePath)
+    signal bindingFallbackChangedByUser(string fallbackValue)
     signal applyBindingRequested()
     signal removeBindingRequested(string propertyName)
     signal clearBindingEditorRequested()
@@ -80,7 +84,7 @@ Rectangle {
     Timer {
         id: mockRuntimeTimer
         interval: 1000
-        running: true
+        running: false
         repeat: true
 
         onTriggered: {
@@ -313,6 +317,204 @@ Rectangle {
                         anchors.fill: parent
                         anchors.margins: 12
                         visible: root.activeTab === "Bindings"
+                        spacing: 8
+
+                        RowLayout {
+                            Layout.fillWidth: true
+
+                            Text {
+                                text: "Bindings"
+                                color: root.inkColor
+                                font.pixelSize: 14
+                                font.bold: true
+                                font.family: root.headingFontFamily
+                            }
+
+                            Item { Layout.fillWidth: true }
+
+                            Button {
+                                text: "Clear"
+                                enabled: root.selectedItem !== null
+                                onClicked: root.clearBindingEditorRequested()
+                            }
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: root.selectedItem ? ("Target: " + root.selectedItem.nodeLabel) : "Select a component before editing bindings."
+                            color: root.mutedInkColor
+                            font.pixelSize: 11
+                            font.family: root.bodyFontFamily
+                            wrapMode: Text.WordWrap
+                        }
+
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: 2
+                            columnSpacing: 8
+                            rowSpacing: 6
+
+                            Text {
+                                text: "Property"
+                                color: root.mutedInkColor
+                                font.pixelSize: 10
+                                font.family: root.bodyFontFamily
+                            }
+
+                            ComboBox {
+                                Layout.fillWidth: true
+                                enabled: root.selectedItem !== null && root.bindingPropertyOptions.length > 0
+                                model: root.bindingPropertyOptions
+                                currentIndex: Math.max(0, root.bindingPropertyOptions.indexOf(root.bindingProperty))
+                                onActivated: root.bindingPropertyChangedByUser(currentText)
+                            }
+
+                            Text {
+                                text: "Tag"
+                                color: root.mutedInkColor
+                                font.pixelSize: 10
+                                font.family: root.bodyFontFamily
+                            }
+
+                            ComboBox {
+                                Layout.fillWidth: true
+                                enabled: root.selectedItem !== null && root.projectTagNames().length > 0
+                                model: root.projectTagNames()
+                                currentIndex: Math.max(0, root.projectTagNames().indexOf(root.bindingTag))
+                                onActivated: root.bindingTagChangedByUser(currentText)
+                            }
+
+                            Text {
+                                text: "sourcePath"
+                                color: root.mutedInkColor
+                                font.pixelSize: 10
+                                font.family: root.bodyFontFamily
+                            }
+
+                            TextField {
+                                Layout.fillWidth: true
+                                enabled: root.selectedItem !== null
+                                text: root.bindingSourcePath
+                                placeholderText: "value"
+                                color: root.inkColor
+                                font.pixelSize: 11
+                                font.family: root.monoFontFamily
+                                onTextEdited: root.bindingSourcePathChangedByUser(text)
+                            }
+
+                            Text {
+                                text: "Fallback"
+                                color: root.mutedInkColor
+                                font.pixelSize: 10
+                                font.family: root.bodyFontFamily
+                            }
+
+                            TextField {
+                                Layout.fillWidth: true
+                                enabled: root.selectedItem !== null
+                                text: root.bindingFallback
+                                placeholderText: "optional"
+                                color: root.inkColor
+                                font.pixelSize: 11
+                                font.family: root.bodyFontFamily
+                                onTextEdited: root.bindingFallbackChangedByUser(text)
+                            }
+                        }
+
+                        Button {
+                            Layout.fillWidth: true
+                            enabled: root.selectedItem !== null && root.bindingProperty.length > 0 && root.bindingTag.length > 0
+                            text: root.bindingFor(root.bindingProperty) ? "Update binding" : "Add binding"
+                            onClicked: root.applyBindingRequested()
+                        }
+
+                        Text {
+                            text: "Existing bindings"
+                            color: root.mutedInkColor
+                            font.pixelSize: 10
+                            font.bold: true
+                            font.family: root.bodyFontFamily
+                            visible: root.bindingEntries().length > 0
+                        }
+
+                        ListView {
+                            id: bindingList
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            model: root.bindingEntries()
+                            spacing: 6
+                            clip: true
+
+                            delegate: Rectangle {
+                                id: bindingDelegate
+                                required property var modelData
+
+                                width: bindingList.width
+                                implicitHeight: 52
+                                radius: 8
+                                color: root.bindingProperty === bindingDelegate.modelData.propertyName ? root.panelSoftColor : root.panelColor
+                                border.width: 1
+                                border.color: root.bindingProperty === bindingDelegate.modelData.propertyName ? root.highlightColor : root.borderColor
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.margins: 8
+                                    spacing: 8
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+
+                                        Text {
+                                            text: bindingDelegate.modelData.propertyName + " <- " + bindingDelegate.modelData.tag
+                                            color: root.inkColor
+                                            font.pixelSize: 12
+                                            font.bold: true
+                                            font.family: root.bodyFontFamily
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Text {
+                                            text: "sourcePath: " + (bindingDelegate.modelData.sourcePath || "value")
+                                            color: root.mutedInkColor
+                                            font.pixelSize: 10
+                                            font.family: root.monoFontFamily
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    Button {
+                                        text: "Edit"
+                                        onClicked: {
+                                            root.bindingPropertyChangedByUser(bindingDelegate.modelData.propertyName)
+                                            root.bindingTagChangedByUser(bindingDelegate.modelData.tag)
+                                            root.bindingSourcePathChangedByUser(bindingDelegate.modelData.sourcePath || "value")
+                                            root.bindingFallbackChangedByUser(bindingDelegate.modelData.fallbackValue || "")
+                                        }
+                                    }
+
+                                    Button {
+                                        text: "Delete"
+                                        onClicked: root.removeBindingRequested(bindingDelegate.modelData.propertyName)
+                                    }
+                                }
+                            }
+                        }
+
+                        Text {
+                            visible: root.selectedItem !== null && root.bindingEntries().length === 0
+                            text: "No bindings on this component yet."
+                            color: root.mutedInkColor
+                            font.pixelSize: 11
+                            font.family: root.bodyFontFamily
+                            Layout.alignment: Qt.AlignHCenter
+                        }
+                    }
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        visible: false
                         spacing: 10
 
                         RowLayout {
@@ -566,5 +768,42 @@ Rectangle {
                 }
             }
         }
+    }
+
+    function projectTagNames() {
+        const names = []
+        for (let i = 0; i < root.projectTags.length; ++i) {
+            const tag = root.projectTags[i]
+            if (tag && tag.name) {
+                names.push(String(tag.name))
+            }
+        }
+        return names
+    }
+
+    function bindingFor(propertyName) {
+        if (!root.selectedItem || !root.selectedItem.nodeData || !root.selectedItem.nodeData.bindings || !propertyName) {
+            return null
+        }
+        return root.selectedItem.nodeData.bindings[propertyName] || null
+    }
+
+    function bindingEntries() {
+        if (!root.selectedItem || !root.selectedItem.nodeData || !root.selectedItem.nodeData.bindings) {
+            return []
+        }
+
+        const entries = []
+        const bindingMap = root.selectedItem.nodeData.bindings
+        for (let propertyName in bindingMap) {
+            const bindingValue = bindingMap[propertyName]
+            entries.push({
+                propertyName: propertyName,
+                tag: bindingValue && bindingValue.tag ? String(bindingValue.tag) : "",
+                sourcePath: bindingValue && bindingValue.sourcePath ? String(bindingValue.sourcePath) : "value",
+                fallbackValue: bindingValue && bindingValue.fallbackValue !== undefined ? String(bindingValue.fallbackValue) : ""
+            })
+        }
+        return entries
     }
 }
