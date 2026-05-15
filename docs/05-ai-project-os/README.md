@@ -1,17 +1,24 @@
-# 05-ai-project-os
+# Huayan AI Project OS
 
-本目录存放 Huayan AI Project OS 相关文档，用于规范全 AI 项目的接手、治理、审计、Action Plan 和人工确认流程。
+Huayan AI Project OS 是 Huayan 项目的智能协作开发规范入口。
 
-## 主要文件
+## 文档层级
 
-- `new-chat-handoff.md`：新 AI / 新聊天接手项目的最小流程。
-- `ai-project-os.md`：AI Project OS 的总体设计。
-- `role-skills.md`：AI 角色与能力边界。
-- `governance-engine.md`：治理规则、检查项和状态判断。
-- `action-dispatcher.md`：Action Plan 与 GitHub 写操作确认机制。
-- `memory-and-audit.md`：项目记忆、审计归档和追溯机制。
-- `rfc-process.md`：重大治理变更的 RFC 流程。
+1. `AGENTS.md`：统一接手入口。
+2. `docs/05-ai-project-os/README.md`：流程规范说明。
+3. `docs/05-ai-project-os/ai-project-os.md`：执行规则正文。
+4. `docs/05-ai-project-os/new-chat-handoff.md`：当前状态交接。
+5. `docs/04-development/agent-runtime-profiles.md`：Agent Runtime Profile。
+6. GitHub Issue / PR：具体任务事实源。
 
-## 原则
+## 基本流程
 
-AI Project OS V1 以 GitHub 为事实源，工具默认 dry-run，不自动合并 PR、不删除分支、不关闭 Issue、不直接写 main。任何 GitHub 写操作都必须先形成 Action Plan，并经过用户确认。
+初始化 → 读取 Issue → 回写计划 → 创建分支 → 修改与验证 → 创建 PR → 合入 main → 源分支收口 → 回写完成状态。
+
+## 完成口径
+
+`Issue completed = PR merged-main + source branch deleted or keep reason written`
+
+## Profile 结构
+
+统一流程规范适用于所有智能体。具体工具的安装、启动、模型、成本和操作差异由 Agent Runtime Profile 说明。
