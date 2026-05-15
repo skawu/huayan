@@ -27,7 +27,7 @@ jobs:
           # Required AI governance fields per DoD Gate / Owner Review Gate
           check_field() {
             field_label="$1"
-            if ! echo "$PR_BODY" | grep -qi "$field_label"; then
+            if ! printf '%s' "$PR_BODY" | grep -qi "$field_label"; then
               MISSING="$MISSING  - $field_label\n"
             fi
           }
@@ -43,17 +43,15 @@ jobs:
           check_field "源分支收口"
 
           if [ -n "$MISSING" ]; then
-            echo "::warning::PR 缺少以下 AI 治理规范字段："
-            echo -e "$MISSING"
-            echo ""
-            echo "AI Agent / Worker 创建 PR 时必须填写所有 AI 治理规范字段。"
-            echo "请参考 .github/PULL_REQUEST_TEMPLATE.md 补齐缺失字段。"
-            echo ""
-            echo "PR 未通过 AI Governance Check。阻塞合并。"
+            printf '::warning::PR 缺少以下 AI 治理规范字段：\n'
+            printf '%b' "$MISSING"
+            printf '\nAI Agent / Worker 创建 PR 时必须填写所有 AI 治理规范字段。\n'
+            printf '请参考 .github/PULL_REQUEST_TEMPLATE.md 补齐缺失字段。\n'
+            printf '\nPR 未通过 AI Governance Check。阻塞合并。\n'
             exit 1
           fi
 
-          echo "AI Governance Check 通过。所有必需字段已填写。"
+          printf 'AI Governance Check 通过。所有必需字段已填写。\n'
   dry-run:
     runs-on: ubuntu-latest
     steps:
