@@ -24,12 +24,18 @@ forbidden-drift:
   - 不把 Runtime 后台化或 dashboard 化
 
 source-of-truth:
-  - latest main
-  - open PR
-  - open Issue
-  - CI 状态
-  - remote branches
-  - docs/project-brain/current-state.md
+  - GitHub latest main
+  - GitHub open PR
+  - GitHub open Issue
+  - GitHub Actions CI 状态
+  - GitHub remote branches
+  - GitHub merged PR / closed PR
+  - docs/04-development/audit-system.md
+
+state-policy:
+  - 项目状态通过 GitHub 实时查询
+  - 审计制度定义 L0-L6 审计触发规则
+  - 重大审计报告归档到 docs/07-audits/
 
 role-entry:
   project-owner: docs/roles/project-owner.md
@@ -40,4 +46,4 @@ role-entry:
   reviewer: docs/roles/reviewer.md
   release-manager: docs/roles/release-manager.md
 
-onboarding: docs/developer/role-based-ai-onboarding.md
+onboarding: docs/05-ai-project-os/new-chat-handoff.md
