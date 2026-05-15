@@ -10,7 +10,7 @@
 2. `docs/00-project/project-constitution.md`
 3. `docs/00-project/current-state.md`
 4. `docs/05-ai-project-os/new-chat-handoff.md`
-5. `docs/04-development/pr-merge-gate.md`
+5. `docs/04-development/audit-system.md`
 6. 当前任务关联的 `docs/06-epics/*.md`
 7. GitHub open PR / open Issue / CI / latest main
 
