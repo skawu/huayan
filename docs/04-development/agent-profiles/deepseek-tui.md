@@ -10,6 +10,8 @@ DeepSeek TUI 是 Huayan 当前优先使用的低成本本地 AI 开发辅助工�
 - `docs/05-ai-project-os/README.md`
 - `docs/05-ai-project-os/ai-project-os.md`
 
+DeepSeek TUI 不是 Project Owner，不做产品方向、关键技术路线和最终验收裁决。
+
 ## 2. 适合任务
 
 - 中文需求理解。
@@ -19,6 +21,7 @@ DeepSeek TUI 是 Huayan 当前优先使用的低成本本地 AI 开发辅助工�
 - QML / C++ 小范围修改辅助。
 - 本地验证结果分析。
 - PR 描述与执行结果整理。
+- GitHub 执行结果回写。
 
 ## 3. 不适合任务
 
@@ -28,27 +31,44 @@ DeepSeek TUI 是 Huayan 当前优先使用的低成本本地 AI 开发辅助工�
 - 高风险自动化决策。
 - 跨范围批量重构。
 
-## 4. 环境要求
+## 4. 必备环境
 
-DeepSeek TUI 的 Windows + Qt 开发环境按以下文档执行：
+- Windows 10 或 Windows 11。
+- Git。
+- GitHub CLI。
+- PowerShell 7。
+- Python 3.12 或更高版本。
+- CMake 3.25 或更高版本。
+- Ninja 1.11 或更高版本。
+- Qt 6.8.3。
+- MSVC 2022 或 MinGW 13.1.0。
+- DeepSeek TUI。
+
+## 5. 推荐工作区
 
 ```text
-docs/04-development/deepseek-tui-development-environment.md
+F:\workspace\scada\huayan
+F:\workspace\scada\huayan-artifacts
+F:\workspace\scada\huayan-cache
 ```
 
-必须记录：
+## 6. 环境锁定信息
 
-- 安装来源。
-- 版本。
-- 启动命令。
-- 模型名称。
-- 服务地址。
-- 配置路径。
-- 仓库路径。
+本机操作者需要记录以下信息：
+
+```text
+DeepSeek TUI 安装来源：
+DeepSeek TUI 版本：
+启动命令：
+模型名称：
+服务地址：
+配置文件路径：
+仓库路径：
+```
 
 私密配置值不得写入仓库。
 
-## 5. 接手流程
+## 7. 接手流程
 
 DeepSeek TUI 启动后必须先读取：
 
@@ -56,10 +76,29 @@ DeepSeek TUI 启动后必须先读取：
 2. `docs/05-ai-project-os/README.md`
 3. `docs/05-ai-project-os/ai-project-os.md`
 4. `docs/05-ai-project-os/new-chat-handoff.md`
-5. `docs/04-development/agent-profiles/deepseek-tui.md`
-6. 当前 GitHub Issue 或 PR
+5. `docs/04-development/agent-runtime-profiles.md`
+6. `docs/04-development/agent-profiles/deepseek-tui.md`
+7. 当前 GitHub Issue 或 PR
 
-## 6. 工作方式
+## 8. 本机操作者与 DeepSeek TUI 分工
+
+本机操作者负责：
+
+- 安装工具。
+- 登录本机开发环境需要的服务。
+- 记录本机版本。
+- 执行本地验证命令。
+
+DeepSeek TUI 负责：
+
+- 读取 GitHub Issue 或 PR。
+- 生成执行计划。
+- 辅助修改文件。
+- 分析验证输出。
+- 整理 PR 文本。
+- 将结果回写 GitHub。
+
+## 9. 工作方式
 
 DeepSeek TUI 必须从 GitHub Issue / PR 获取正式任务。
 
@@ -71,7 +110,15 @@ Issue -> plan -> branch -> change -> verify -> PR -> review -> merged-main -> br
 
 修改文件前必须回写执行计划。执行结果必须回写 GitHub。
 
-## 7. 验证要求
+## 10. 基础命令
+
+```powershell
+gh auth status
+git status
+gh issue list --repo skawu/huayan --state open
+```
+
+## 11. 验证要求
 
 文档变更：
 
@@ -94,7 +141,9 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-## 8. 完成口径
+## 12. 完成口径
+
+DeepSeek TUI 必须使用项目统一完成口径：
 
 ```text
 Issue completed = PR merged-main + source branch deleted or keep reason written
