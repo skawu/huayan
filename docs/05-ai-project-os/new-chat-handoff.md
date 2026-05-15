@@ -168,6 +168,23 @@ AI 涉及 GitHub 写操作时，必须先形成操作清单。用户确认后，
 
 执行者切换时，新 Runtime 必须重新读取接手流程文档，不得跳过 Intake Check。
 
+## 事实源优先级
+
+GitHub 当前状态是最高事实源。`docs/00-project/current-state.md` 是历史参考文档，不一定反映当前实时状态。
+
+如果 current-state.md 与 GitHub 当前最新 main / open PR / open Issue / CI 状态不一致，**必须以 GitHub 为准**，并优先报告差异。
+
+AI Agent 接手时不得仅依赖 current-state.md 判断 P0 阻断、任务进度或分支状态。
+
+## Owner Gate 企业微信通知
+
+所有 AI / Agent / Worker（DeepSeek TUI、Claude Code、Trae、Codex、Rule Worker 等）需要负责人协调、裁决、验收或授权时，必须触发企业微信 Owner Gate 通知。
+
+- 触发条件见本文「Owner Gate」节。
+- 通知通过 GitHub Actions workflow `owner-gate-wecom-notify.yml` 执行。
+- 不得只在聊天中等待人工转发。
+- 通知内容不得包含 Secret、Token 或私密配置。
+
 ## P0 阻断处理
 
 如果存在 P0 阻断，例如文档乱码、CI 阻断、构建失败、主线状态不一致，应优先处理 P0 阻断，不得继续扩大功能范围。
