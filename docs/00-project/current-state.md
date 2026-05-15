@@ -1,8 +1,10 @@
 # Huayan 当前状态
 
-> Status: canonical  
+> Status: historical-reference  
 > Last updated: 2026-05-13  
-> Sync rule: GitHub latest `main`, open PR, open Issue, and CI are the operational source of truth.
+> GitHub 实时状态优先声明：本文档仅作历史参考，不作为最高事实源。  
+> 如果本文档与 GitHub 当前 latest `main`、open PR、open Issue 或 CI 状态不一致，**必须以 GitHub 实时状态为准**。  
+> AI Agent 接手时不得仅依赖本文档判断 P0 阻断、任务进度或分支状态。
 
 ## 1. 当前主线状态
 

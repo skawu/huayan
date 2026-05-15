@@ -120,7 +120,33 @@ V1 不引入外部数据库，不引入重型工作流平台，不自动合并 P
 
 ---
 
-## 11. Issue Intake 标签规则
+## 11. Issue 正文当前有效裁决区
+
+为避免新 AI 只读旧正文或旧评论导致按过期裁决执行，Issue 正文顶部应设"当前有效裁决"区。
+
+### 格式
+
+```markdown
+## 当前有效裁决
+
+> 状态：<accepted / partial / rework-required / blocked / scope-change>
+> 最新裁决来源：<评论时间戳或评论链接>
+> 裁决内容摘要：<一句话说明当前有效裁决>
+
+---
+
+<以下为原始 Issue 正文>
+```
+
+### 维护规则
+
+- 当 Project Owner 或 Project Owner 代理在评论中发布新裁决覆盖旧正文或旧评论时，执行者必须同步更新 Issue 正文顶部的"当前有效裁决"区。
+- 旧裁决评论应保留，但可在正文中标记为 superseded。
+- 如无有效裁决，此区可省略。
+
+---
+
+## 12. Issue Intake 标签规则
 
 Issue 领取前必须检查以下标签。未满足则不可领取，需在 Issue 中回写阻断原因。
 
@@ -153,7 +179,7 @@ AI 领取前必须输出 Intake 检查清单：
 
 ---
 
-## 12. 治理类任务替代执行流程
+## 13. 治理类任务替代执行流程
 
 不修改仓库文件、只修改 GitHub Issue 元数据（如标题修复、标签补齐、评论更新）的治理任务，不强制创建代码 PR。
 
@@ -206,7 +232,7 @@ Intake → 执行计划（需回写 Issue）→ 操作清单（需审批）→ �
 
 ---
 
-## 13. Project Owner 复核后下一步规则
+## 14. Project Owner 复核后下一步规则
 
 Project Owner 或 Project Owner 代理在复核 Issue / PR 后，必须在评论中明确给出执行者下一步动作。
 
@@ -242,7 +268,7 @@ Project Owner 或 Project Owner 代理在复核 Issue / PR 后，必须在评论
 
 ---
 
-## 14. Owner Gate 企业微信通知规则
+## 15. Owner Gate 企业微信通知规则
 
 企业微信是 Huayan Owner Gate 的正式通知通道。所有需要负责人协调、裁决、授权、验收的事项，都必须进入企业微信通知链路。
 
