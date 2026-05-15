@@ -36,11 +36,14 @@ public:
     Q_INVOKABLE bool reload();
     Q_INVOKABLE QString sourcePath() const;
 
+    static QStringList allowedDataTypes();
+    static bool isValidDataType(const QString &dataType);
+
 private:
     QVariant convertValue(const QString &dataType, const QJsonValue &value) const;
     QVariant defaultValueForType(const QString &dataType) const;
     QVariant normalizeValueForType(const QString &dataType, const QVariant &value) const;
-    bool replaceTags(const QList<TagInfo> &tags);
+    bool replaceTags(const QList<TagInfo> &tags, QString *conflictName = nullptr);
 
     QMap<QString, TagInfo> m_tags;
     QString m_sourcePath;

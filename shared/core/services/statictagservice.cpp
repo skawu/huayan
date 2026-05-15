@@ -5,6 +5,26 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 
+QStringList StaticTagService::allowedDataTypes()
+{
+    return {
+        QStringLiteral("number"),
+        QStringLiteral("double"),
+        QStringLiteral("float"),
+        QStringLiteral("int"),
+        QStringLiteral("bool"),
+        QStringLiteral("string"),
+        QStringLiteral("array"),
+        QStringLiteral("object"),
+        QStringLiteral("status")
+    };
+}
+
+bool StaticTagService::isValidDataType(const QString &dataType)
+{
+    return allowedDataTypes().contains(dataType);
+}
+
 StaticTagService::StaticTagService(QObject *parent)
     : ITagService(parent)
 {
@@ -15,6 +35,12 @@ StaticTagService::~StaticTagService() = default;
 bool StaticTagService::registerTag(const QString &name, const QString &dataType)
 {
     if (name.isEmpty() || m_tags.contains(name)) {
+        return false;
+    }
+
+    if (!isValidDataType(dataType)) {
+        qWarning("StaticTagService::registerTag: unknown dataType '%s' for tag '%s'",
+                 qPrintable(dataType), qPrintable(name));
         return false;
     }
 
@@ -151,9 +177,18 @@ bool StaticTagService::loadFromVariantList(const QVariantList &tags, QString *er
             return false;
         }
 
+        const QString dataType = tagObject.value("dataType", QStringLiteral("double")).toString();
+        if (!isValidDataType(dataType)) {
+            if (errorMessage) {
+                *errorMessage = QString("Tag entry at index %1 has unknown dataType '%2'.")
+                    .arg(index).arg(dataType);
+            }
+            return false;
+        }
+
         TagInfo info;
         info.name = name;
-        info.dataType = tagObject.value("dataType", QStringLiteral("double")).toString();
+        info.dataType = dataType;
         info.description = tagObject.value("description").toString();
         info.isValid = tagObject.value("isValid", true).toBool();
         info.lastUpdate = QDateTime::currentDateTimeUtc();
@@ -164,9 +199,14 @@ bool StaticTagService::loadFromVariantList(const QVariantList &tags, QString *er
         parsedTags.append(info);
     }
 
-    if (!replaceTags(parsedTags)) {
+    QString conflictName;
+    if (!replaceTags(parsedTags, &conflictName)) {
         if (errorMessage) {
-            *errorMessage = QStringLiteral("Tag source contains duplicate tag names.");
+            if (!conflictName.isEmpty()) {
+                *errorMessage = QString("Duplicate tag name found: '%1'.").arg(conflictName);
+            } else {
+                *errorMessage = QStringLiteral("Tag source contains duplicate tag names.");
+            }
         }
         return false;
     }
@@ -223,7 +263,10 @@ QVariant StaticTagService::defaultValueForType(const QString &dataType) const
     if (dataType == "object") {
         return QVariantMap{};
     }
-    return 0.0;
+    if (dataType == "status") {
+        return QStringLiteral("unknown");
+    }
+    return QVariant();
 }
 
 QVariant StaticTagService::normalizeValueForType(const QString &dataType, const QVariant &value) const
@@ -246,14 +289,20 @@ QVariant StaticTagService::normalizeValueForType(const QString &dataType, const 
     if (dataType == "object") {
         return value.canConvert<QVariantMap>() ? value.toMap() : QVariantMap{};
     }
-    return value;
+    if (dataType == "status") {
+        return value.toString();
+    }
+    return QVariant();
 }
 
-bool StaticTagService::replaceTags(const QList<TagInfo> &tags)
+bool StaticTagService::replaceTags(const QList<TagInfo> &tags, QString *conflictName)
 {
     QMap<QString, TagInfo> replacement;
     for (const TagInfo &tag : tags) {
         if (replacement.contains(tag.name)) {
+            if (conflictName) {
+                *conflictName = tag.name;
+            }
             return false;
         }
         replacement.insert(tag.name, tag);
