@@ -7,6 +7,7 @@ body:
       value: |
         Use this template for Huayan Designer, Runtime, Inspector, component, interaction, visual style and high-fidelity UI/UX tasks.
         Design work must be product-grade and state-level, not only conceptual text.
+        AI must write execution plan and results back to this Issue. Chat is not a task source.
 
   - type: input
     id: target_version
@@ -100,6 +101,17 @@ body:
       label: Acceptance criteria
       description: How will this design task be accepted?
       placeholder: State coverage / interaction clarity / developer handoff / visual quality / etc.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: owner_gate
+    attributes:
+      label: 是否触发 Owner Gate
+      description: 此任务是否涉及产品定位、技术路线、大范围重构、权限变更等需要 Project Owner 裁决？
+      options:
+        - "否（AI 可自主执行）"
+        - "是（需 Project Owner 裁决后才能执行）"
     validations:
       required: true
 

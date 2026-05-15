@@ -5,7 +5,7 @@
 # 策略：根据 PR 变更路径选择不同的验证路径，避免不必要的完整构建。
 #
 # 路径分类：
-#   docs-assets-only: 仅 docs/ 与 assets/ui/ 目录变更 → 只做文档与 SVG/XML 检查，不跑 Qt build
+#   docs-assets-only: 仅 docs/ .github/ tools/ schemas/ assets/ui/ 或 README.md → 只做文档与 SVG/XML 检查，不跑 Qt build
 #   qml-only:     仅 qml/ 文件变更 → 轻量构建（仅 Ubuntu）
 #   shared-core:  shared/core/ 变更 → Ubuntu + Windows 标准双平台构建
 #   runtime:      runtime/ 变更 → Ubuntu + Windows 标准双平台构建
@@ -47,9 +47,7 @@ jobs:
 
       - name: 获取变更文件列表
         id: changed-files
-        uses: tj-actions/changed-files@v45
-        with:
-          separator: ","
+        run: echo "all=$(git diff --name-only ${{ github.event.pull_request.base.sha || 'HEAD~1' }} HEAD | tr '\n' ',' | sed 's/,$//')" >> "$GITHUB_OUTPUT"
 
       - name: 分类变更路径
         id: set-category
@@ -82,8 +80,8 @@ jobs:
               IS_SHARED_CORE=true
             fi
 
-            # 非 docs/ 或 assets/ui/ 文件 → 不是 docs-assets-only
-            if [[ "$file" != docs/* ]] && [[ "$file" != assets/ui/* ]]; then
+            # 非文档/治理/工具目录文件 → 不是 docs-assets-only
+            if [[ "$file" != docs/* ]] && [[ "$file" != .github/* ]] && [[ "$file" != tools/* ]] && [[ "$file" != schemas/* ]] && [[ "$file" != assets/ui/* ]] && [[ "$file" != "README.md" ]]; then
               IS_DOCS_ASSETS_ONLY=false
             fi
 
@@ -652,4 +650,3 @@ jobs:
           name: huayan-scada-full-${{ matrix.os }}
           path: build/
           retention-days: 7
-
