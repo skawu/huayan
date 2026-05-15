@@ -111,10 +111,75 @@ private slots:
             QVariantMap{{QStringLiteral("name"), QStringLiteral("dup")}},
             QVariantMap{{QStringLiteral("name"), QStringLiteral("dup")}}
         }, &errorMessage));
-        QVERIFY(errorMessage.contains(QStringLiteral("duplicate")));
+        QVERIFY(errorMessage.contains(QStringLiteral("Duplicate")));
 
         QVERIFY(!service.loadFromFile(QStringLiteral("does-not-exist.json"), &errorMessage));
         QVERIFY(errorMessage.contains(QStringLiteral("does not exist")));
+    }
+
+    void rejectsUnknownDataTypeInRegister()
+    {
+        StaticTagService service;
+        QVERIFY(!service.registerTag(QStringLiteral("test.tag"), QStringLiteral("unknown_type")));
+        QVERIFY(!service.hasTag(QStringLiteral("test.tag")));
+    }
+
+    void rejectsUnknownDataTypeInLoad()
+    {
+        StaticTagService service;
+        QString errorMessage;
+        QVariantList rows;
+        rows.append(QVariantMap{
+            {QStringLiteral("name"), QStringLiteral("bad.tag")},
+            {QStringLiteral("dataType"), QStringLiteral("nonexistent")}
+        });
+        QVERIFY(!service.loadFromVariantList(rows, &errorMessage));
+        QVERIFY(errorMessage.contains(QStringLiteral("unknown")));
+    }
+
+    void duplicateTagReportsSpecificName()
+    {
+        StaticTagService service;
+        QString errorMessage;
+        QVariantList rows;
+        rows.append(QVariantMap{
+            {QStringLiteral("name"), QStringLiteral("conflict.tag")},
+            {QStringLiteral("dataType"), QStringLiteral("double")}
+        });
+        rows.append(QVariantMap{
+            {QStringLiteral("name"), QStringLiteral("conflict.tag")},
+            {QStringLiteral("dataType"), QStringLiteral("string")}
+        });
+        QVERIFY(!service.loadFromVariantList(rows, &errorMessage));
+        QVERIFY(errorMessage.contains(QStringLiteral("conflict.tag")));
+    }
+
+    void supportsStatusDataType()
+    {
+        StaticTagService service;
+        QVERIFY(service.registerTag(QStringLiteral("machine.state"), QStringLiteral("status")));
+        QVERIFY(service.updateTagValue(QStringLiteral("machine.state"), QStringLiteral("running")));
+        QCOMPARE(service.getTagValue(QStringLiteral("machine.state")).toString(), QStringLiteral("running"));
+
+        const QVariantMap info = service.getTagInfo(QStringLiteral("machine.state"));
+        QCOMPARE(info.value(QStringLiteral("dataType")).toString(), QStringLiteral("status"));
+
+        StaticTagService service2;
+        QVERIFY(service2.registerTag(QStringLiteral("new.machine"), QStringLiteral("status")));
+        QCOMPARE(service2.getTagValue(QStringLiteral("new.machine")).toString(), QStringLiteral("unknown"));
+    }
+
+    void dataTypeWhitelistIncludesExpectedTypes()
+    {
+        const QStringList types = StaticTagService::allowedDataTypes();
+        QVERIFY(types.contains(QStringLiteral("number")));
+        QVERIFY(types.contains(QStringLiteral("double")));
+        QVERIFY(types.contains(QStringLiteral("int")));
+        QVERIFY(types.contains(QStringLiteral("bool")));
+        QVERIFY(types.contains(QStringLiteral("string")));
+        QVERIFY(types.contains(QStringLiteral("array")));
+        QVERIFY(types.contains(QStringLiteral("object")));
+        QVERIFY(types.contains(QStringLiteral("status")));
     }
 };
 
