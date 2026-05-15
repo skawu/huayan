@@ -117,3 +117,166 @@ V1 不引入外部数据库，不引入重型工作流平台，不自动合并 P
 ```
 
 详细执行过程、变更清单、验证日志、审计结论必须写入 GitHub。
+
+---
+
+## 11. Issue Intake 标签规则
+
+Issue 领取前必须检查以下标签。未满足则不可领取，需在 Issue 中回写阻断原因。
+
+| 规则 | 说明 | 阶段 |
+|------|------|------|
+| 必须 open | Issue 非 open 不可领取 | 硬性 |
+| 必须具有 priority 标签 | P0/P1/P2/P3 | 硬性 |
+| 必须具有 area 标签 | 标明所属领域 | 硬性 |
+| 必须具有 type 标签 | feature/fix/docs/governance 等 | 硬性 |
+| 必须具有 target 标签 | 对应 #143 版本体系 | 硬性 |
+| 建议具有 epic 标签 | 标示所属 Epic。缺失时不阻断，但建议补齐 | recommended |
+| 必须具有明确验收标准 | Issue 正文中定义 | 硬性 |
+| 无 Project Owner 暂停指令 | 如 Issue 评论中有暂停声明，不得领取 | 硬性 |
+| 无未处理 Owner Gate | 需等待裁决的 Issue 不可领取 | 硬性 |
+| 无同一任务的 open PR | 已有 open PR 不可重复领取 | 硬性 |
+
+AI 领取前必须输出 Intake 检查清单：
+
+```text
+## AI 任务领取检查
+
+- Issue：#<number>
+- 是否 open：
+- 标签是否完整：
+- 验收标准是否明确：
+- 是否已有 open PR：
+- 是否需要 Owner Gate：
+- 结论：可领取 / blocked
+```
+
+---
+
+## 12. 治理类任务替代执行流程
+
+不修改仓库文件、只修改 GitHub Issue 元数据（如标题修复、标签补齐、评论更新）的治理任务，不强制创建代码 PR。
+
+替代执行流程：
+
+```text
+Intake → 执行计划（需回写 Issue）→ 操作清单（需审批）→ 执行 → 结果回写 + 抽检清单 + PO 代理复核
+```
+
+### 执行计划
+
+```text
+## AI 执行计划
+
+- 任务来源：#<number>
+- 执行角色：Huayan AI Development Worker
+- 当前状态：planning
+- 操作范围：
+- 不做范围：
+- 预计操作命令：
+- 是否需要 Project Owner 裁决：
+```
+
+### 操作清单
+
+执行前必须输出操作清单，列出每条操作的 Issue 编号、修改内容和命令。操作清单需经审批后方可执行。
+
+### 结果回写
+
+执行后必须回写：
+
+```text
+## AI 执行结果
+
+- 执行状态：completed / partial / blocked
+- 操作 Issue 数量：
+- 成功数量：
+- 失败数量：
+- 失败原因：
+- 是否修改业务代码：否
+- 抽检清单：
+- 是否需要 Project Owner 复核：
+```
+
+### 与代码 PR 关系
+
+- 治理任务不创建代码 PR。
+- 治理任务的完成口吻为：操作清单全部执行 + 结果回写 + PO 复核通过 = completed。
+- 不可混入代码修改；如需代码修改，必须走标准 PR 流程。
+
+---
+
+## 13. Project Owner 复核后下一步规则
+
+Project Owner 或 Project Owner 代理在复核 Issue / PR 后，必须在评论中明确给出执行者下一步动作。
+
+### 下一步动作枚举
+
+| 动作 | 含义 |
+|------|------|
+| 继续（continue） | 当前方向正确，继续执行 |
+| 返工（rework） | 存在问题，需返工后重新复核 |
+| 收口（closeout） | 当前工作可通过，准备关闭 |
+| 停止（stop） | 暂停或停止该任务 |
+| 等待裁决（await-owner-gate） | 需要更高层裁决 |
+| 转交（handoff） | 转交给其他 AI Runtime 或人工执行 |
+
+### 复核评论模板
+
+```text
+## Project Owner 复核结论
+
+状态：accepted / partial / rework-required / blocked / scope-change
+
+已复核内容：
+- <复核发现>
+
+下一步：continue / rework / closeout / stop / await-owner-gate / handoff
+```
+
+### 执行者义务
+
+- 执行者必须回到 GitHub 读取最新 Issue / PR 评论。
+- 不得只依赖聊天中的转述。
+- 收到新下一步后必须在本 Issue / PR 回写确认。
+
+---
+
+## 14. Owner Gate 企业微信通知规则
+
+企业微信是 Huayan Owner Gate 的正式通知通道。所有需要负责人协调、裁决、授权、验收的事项，都必须进入企业微信通知链路。
+
+### 通知触发条件
+
+以下情况必须触发企业微信通知：
+
+- AI 需要负责人裁决（产品方向、技术路线、高风险变更）。
+- AI 遇到阻断需负责人介入。
+- PR 进入 ready-to-merge 需负责人最终验收。
+- 审计发现 P0 阻断。
+- 批量操作（删除分支、关闭 Issue）需授权。
+- 凭据、Webhook、Token 相关变更。
+
+### 通知消息模板
+
+```text
+项目：Huayan SCADA
+对象：Issue #<number> / PR #<number>
+状态：await-owner-review / blocked / ready-to-merge
+原因摘要：<一句话说明>
+GitHub 链接：<url>
+所需动作：<需要负责人执行的具体动作>
+```
+
+### 失败降级
+
+当企业微信通知不可达时：
+
+1. 在 Issue / PR 评论中显式标记 `owner-gate-required`。
+2. 如已部署 GitHub Actions 通知 workflow，确保 workflow 失败时不阻塞流程，只记录失败日志。
+3. 在服务器 Runner 未部署前，至少应先在 Issue / PR 中明确通知触发条件与消息模板。
+
+### 安全约束
+
+- 通知内容不得包含 Secret、Token 或私密配置。
+- 企业微信 Webhook 地址必须通过 GitHub Actions Secret 传入，不得写入仓库代码。
