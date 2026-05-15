@@ -1,4 +1,4 @@
-﻿name: AI Branch Lifecycle
+name: AI Branch Lifecycle
 
 on:
   workflow_dispatch:

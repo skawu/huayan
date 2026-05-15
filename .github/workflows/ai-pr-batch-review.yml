@@ -1,4 +1,4 @@
-﻿name: AI PR Batch Review
+name: AI PR Batch Review
 
 on:
   workflow_dispatch:
