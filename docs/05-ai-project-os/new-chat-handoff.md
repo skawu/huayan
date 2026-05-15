@@ -7,16 +7,8 @@
 ## 最小读取入口
 
 1. `AGENTS.md`
-2. `docs/00-project/project-positioning.md`
-3. `docs/00-project/project-constitution.md`
-4. `docs/00-project/current-state.md`
-5. `docs/05-ai-project-os/README.md`
-6. `docs/05-ai-project-os/ai-project-os.md`
-7. `docs/05-ai-project-os/new-chat-handoff.md`（本文）
-8. `docs/04-development/audit-system.md`
-9. `docs/04-development/agent-profiles/<your-profile>.md`
-10. 当前任务关联的 `docs/06-epics/*.md`
-11. GitHub open PR / open Issue / CI / latest main
+2. `docs/05-ai-project-os/agent-handoff-index.md`（统一接手索引）
+3. GitHub open PR / open Issue / CI / latest main
 
 ## AI 任务源
 
