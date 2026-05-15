@@ -148,3 +148,33 @@ DeepSeek TUI 必须使用项目统一完成口径：
 ```text
 Issue completed = PR merged-main + source branch deleted or keep reason written
 ```
+
+## 13. 替代执行路径
+
+当 DeepSeek TUI 不可用或超出适合任务范围时，以下 Runtime 可作为替代：
+
+| Runtime | 用途 | 触发条件 |
+|---------|------|----------|
+| Trae | IDE 型本地开发辅助、QML/C++ 代码阅读 | DeepSeek TUI 不适合大范围代码阅读 |
+| Claude Code | 本地 Agentic 开发、复杂多文件重构 | 正式接入后可用 |
+| Codex | GitHub Issue/PR 型任务执行 | 额度充足时可用 |
+
+执行者切换规则：
+
+- 新 Runtime 必须从 `AGENTS.md` 重新读取接手流程。
+- 新 Runtime 必须输出接手校验报告。
+- 新 Runtime 不得跳过 Intake Check 直接开发。
+- 执行结果必须回写同一 Issue / PR。
+
+## 14. 禁止事项
+
+DeepSeek TUI 不得执行以下操作：
+
+- 直接推 main。
+- 自动 merge PR。
+- 自动删除分支。
+- 自动关闭 Issue。
+- 跳过 Intake Check 直接开发。
+- 读取或泄露 Secret、Token、凭据。
+- 使用聊天记录替代 GitHub 审计记录。
+- 在无 Issue 的情况下进行大规模变更。

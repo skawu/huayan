@@ -6,7 +6,8 @@ body:
     attributes:
       value: |
         感谢您提出功能建议！请清晰描述您需要的功能。
-  
+        AI Agent 必须从 GitHub Issue 获取任务，不能从聊天直接执行。AI 执行结果必须回写本 Issue。
+
   - type: dropdown
     id: feature_area
     attributes:
@@ -104,7 +105,18 @@ body:
         - [ ] 菜单选项可用
         - [ ] 支持无限次撤销
         - [ ] 性能良好（< 100ms 响应）
-  
+
+  - type: dropdown
+    id: owner_gate
+    attributes:
+      label: 是否触发 Owner Gate
+      description: 此需求是否涉及产品定位、技术路线、大范围重构、权限变更等需要 Project Owner 裁决？
+      options:
+        - "否（AI 可自主执行）"
+        - "是（需 Project Owner 裁决后才能执行）"
+    validations:
+      required: true
+
   - type: textarea
     id: additional
     attributes:

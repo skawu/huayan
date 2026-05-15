@@ -6,6 +6,7 @@ body:
     attributes:
       value: |
         Use this template for product planning, roadmap, positioning, requirement definition, competitive analysis and product handoff tasks.
+        AI must write execution plan and results back to this Issue. Chat is not a task source.
 
   - type: input
     id: target_version
@@ -89,6 +90,17 @@ body:
       label: Acceptance criteria
       description: How will this task be accepted?
       placeholder: List measurable acceptance criteria.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: owner_gate
+    attributes:
+      label: 是否触发 Owner Gate
+      description: 此任务是否涉及产品定位、技术路线、大范围重构、权限变更等需要 Project Owner 裁决？
+      options:
+        - "否（AI 可自主执行）"
+        - "是（需 Project Owner 裁决后才能执行）"
     validations:
       required: true
 

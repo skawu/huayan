@@ -6,6 +6,7 @@ body:
     attributes:
       value: |
         Use this template to review an Issue, PR, document, design proposal or delivery result.
+        AI must write review results back to this Issue. Chat is not a task source.
 
   - type: input
     id: target_object
@@ -57,6 +58,17 @@ body:
         - Evidence reviewed
         - Unmet criteria, if any
         - Required next action
+    validations:
+      required: true
+
+  - type: dropdown
+    id: owner_gate
+    attributes:
+      label: 是否触发 Owner Gate
+      description: 此审查是否涉及产品定位、技术路线、大范围重构、权限变更等需要 Project Owner 裁决？
+      options:
+        - "否（AI 可自主执行）"
+        - "是（需 Project Owner 裁决后才能执行）"
     validations:
       required: true
 
