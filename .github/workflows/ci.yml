@@ -47,7 +47,7 @@ jobs:
 
       - name: 获取变更文件列表
         id: changed-files
-        run: echo "all=$(git diff --name-only origin/main HEAD | tr '\n' ',' | sed 's/,$//')" >> "$GITHUB_OUTPUT"
+        run: echo "all=$(git diff --name-only ${{ github.event.pull_request.base.sha || 'HEAD~1' }} HEAD | tr '\n' ',' | sed 's/,$//')" >> "$GITHUB_OUTPUT"
 
       - name: 分类变更路径
         id: set-category
