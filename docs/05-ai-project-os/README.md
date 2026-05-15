@@ -15,7 +15,7 @@ AGENTS.md
 标准接手指令为：
 
 ```text
-请打开 GitHub 仓库 skawu/huayan，先读取根目录 AGENTS.md，并按其中的 Huayan AI Agent 接手流程初始化角色、加载 Skills、读取项目文档、从 GitHub Issue 任务池领取任务、执行开发、创建 PR、回写结果；除 Owner Gate 外不要打扰负责人。
+请打开 GitHub 仓库 skawu/huayan，先读取根目录 AGENTS.md，再读取 docs/05-ai-project-os/agent-handoff-index.md，按接手索引完成初始化、领取任务、执行开发、创建 PR、回写结果；除 Owner Gate 外不要打扰负责人。
 ```
 
 ---
@@ -65,6 +65,7 @@ Huayan AI Project OS 使用分层文档结构。每类文档只承担一个职�
 ```mermaid
 flowchart TD
     A[AGENTS.md<br/>统一 AI 接手入口]
+    I[docs/05-ai-project-os/agent-handoff-index.md<br/>统一接手索引]
     B[docs/05-ai-project-os/README.md<br/>AI 流程规范说明]
     C[docs/05-ai-project-os/ai-project-os.md<br/>AI 执行规则正文]
     D[docs/05-ai-project-os/new-chat-handoff.md<br/>当前项目状态交接]
@@ -72,14 +73,30 @@ flowchart TD
     F[GitHub Issue / PR<br/>具体任务事实源]
     G[docs/07-audits / docs/08-records<br/>审计与过程记录]
 
-    A --> B
-    B --> C
-    B --> D
-    B --> E
+    A --> I
+    I --> B
+    I --> C
+    I --> D
+    I --> E
     C --> F
     D --> F
     F --> G
 ```
+
+### 3.0 `docs/05-ai-project-os/agent-handoff-index.md`
+
+`agent-handoff-index.md` 是 AI Agent 接手后的统一接手索引。
+
+新 AI 首次接手时应先读 `AGENTS.md`，然后就读接手索引。
+
+接手索引列出：
+- 必读文档清单与读取顺序。
+- 不可漂移项目原则。
+- 角色边界。
+- 初始化报告格式。
+- Issue Intake 与执行流程入口。
+
+接手索引不替代 `docs/05-ai-project-os/README.md`、`ai-project-os.md` 或 `new-chat-handoff.md` 的详细内容，只做路标。
 
 ### 3.1 `AGENTS.md`
 
