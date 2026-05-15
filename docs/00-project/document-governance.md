@@ -5,7 +5,7 @@
 
 ## 1. 背景
 
-Huayan 已进入全 AI 协作开发阶段。Project Brain、PR Merge Gate、AI Project OS、审计记录和执行规则不断增加，如果没有统一文档治理，新的 AI 执行者容易读取旧入口、误判项目定位或重复执行已完成任务。
+Huayan 已进入全 AI 协作开发阶段。Project Brain、AI Project OS、审计制度、审计记录和执行规则不断增加，如果没有统一文档治理，新的 AI 执行者容易读取旧入口、误判项目定位或重复执行已完成任务。
 
 本规则用于统一 `docs/` 目录职责、文档状态、迁移方式、归档策略和 AI 接手入口。
 
@@ -24,11 +24,11 @@ Huayan 已进入全 AI 协作开发阶段。Project Brain、PR Merge Gate、AI P
 
 ```text
 docs/
-  00-project/        项目定位、宪章、当前状态、决策记录
+  00-project/        项目定位、宪章、决策记录、文档治理
   01-product/        产品规划、PRD、用户材料
   02-architecture/   架构、模型、运行时和技术基线
   03-design/         工业设计系统、UI/UX、组件规范
-  04-development/    开发规则、PR 门禁、构建验证
+  04-development/    开发规则、审计制度、构建验证
   05-ai-project-os/  AI Project OS、接手规则、治理自动化
   06-epics/          Epic 级任务入口
   07-audits/         审计报告和专项复盘
@@ -42,11 +42,16 @@ docs/
 
 1. `docs/00-project/project-positioning.md`
 2. `docs/00-project/project-constitution.md`
-3. `docs/00-project/current-state.md`
-4. `docs/05-ai-project-os/new-chat-handoff.md`
-5. `docs/04-development/pr-merge-gate.md`
-6. 当前任务关联的 `docs/06-epics/*.md`
-7. GitHub open PR / open Issue / CI / latest main
+3. `docs/05-ai-project-os/new-chat-handoff.md`
+4. `docs/04-development/audit-system.md`
+5. 当前任务关联的 `docs/06-epics/*.md`
+6. GitHub latest main
+7. GitHub open PR / merged PR / closed PR
+8. GitHub open Issue / closed Issue
+9. GitHub Actions CI 状态
+10. GitHub remote branches
+
+项目当前状态不再由手工状态文件维护。GitHub 实时状态是事实源。
 
 ## 5. 归档规则
 
