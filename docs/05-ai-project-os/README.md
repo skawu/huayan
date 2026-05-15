@@ -2,13 +2,17 @@
 
 ## 1. 总则
 
-Huayan AI Project OS 是 Huayan 项目的 AI 协作开发规范，用于统一 AI Agent、大模型、智能体、本地 AI 开发工具和自动化 Worker 参与 Huayan 项目开发时的角色边界、任务来源、执行流程、验证要求、PR 收口和负责人门禁。
+Huayan AI Project OS 是 Huayan 项目的 AI 协作开发规范，用于统一 AI Agent、大模型、智能体、本地 AI 开发工具和自动化 Worker 参与项目开发时的角色边界、任务来源、执行流程、验证要求、PR 收口和负责人门禁。
 
 Huayan 项目的 AI 开发流程以 GitHub 为事实源，以 Issue / PR 为任务与执行载体，以 Project Owner 为最终裁决角色，以 `merged-main` 为主线完成口径。
 
-任意 AI Agent 接手 Huayan 项目时，必须首先读取仓库根目录 `AGENTS.md`。
+任意 AI Agent 接手 Huayan 项目时，必须首先读取仓库根目录：
 
-标准接手指令：
+```text
+AGENTS.md
+```
+
+标准接手指令为：
 
 ```text
 请打开 GitHub 仓库 skawu/huayan，先读取根目录 AGENTS.md，并按其中的 Huayan AI Agent 接手流程初始化角色、加载 Skills、读取项目文档、从 GitHub Issue 任务池领取任务、执行开发、创建 PR、回写结果；除 Owner Gate 外不要打扰负责人。
@@ -20,22 +24,24 @@ Huayan 项目的 AI 开发流程以 GitHub 为事实源，以 Issue / PR 为任�
 
 ```mermaid
 flowchart TD
-    Owner[Project Owner]
-    GitHub[GitHub Issue / PR / CI / Docs]
-    Agent[AI Agent / Worker]
-    Docs[Project Documents]
-    Issue[Issue Task Pool]
-    Plan[Execution Plan]
-    Branch[Work Branch]
-    Change[Code or Docs Change]
-    Verify[Verification]
-    PR[Pull Request]
-    Merge[merged-main]
-    Cleanup[Branch Cleanup]
-    Done[completed]
+    Owner[Project Owner<br/>产品方向 / 关键决策 / 最终验收]
+    GitHub[GitHub<br/>Issue / PR / CI / Docs / Audit]
+    Agent[AI Agent / Worker<br/>DeepSeek TUI / Other Agent Runtime]
+    Docs[Project Documents<br/>AGENTS / AI OS / Handoff / Dev Env]
+    Issue[GitHub Issue<br/>任务池]
+    Plan[Execution Plan<br/>执行计划]
+    Branch[Feature Branch<br/>开发分支]
+    Change[Code or Docs Change<br/>代码/文档修改]
+    Verify[Local & CI Verification<br/>本地验证 / CI]
+    PR[Pull Request<br/>PR 审查]
+    Merge[merged-main<br/>合并主线]
+    Cleanup[Branch Cleanup<br/>源分支删除或保留理由]
+    Done[completed<br/>任务完成]
 
-    Agent --> Docs
-    Docs --> Issue
+    Agent --> AGENTS[AGENTS.md]
+    AGENTS --> Docs
+    Docs --> Agent
+    Agent --> Issue
     Issue --> Plan
     Plan --> Branch
     Branch --> Change
@@ -45,7 +51,9 @@ flowchart TD
     Merge --> Cleanup
     Cleanup --> Done
     Done --> GitHub
+
     Owner -.Owner Gate.-> GitHub
+    GitHub -.Owner Gate Notice.-> Owner
 ```
 
 ---
@@ -56,13 +64,13 @@ Huayan AI Project OS 使用分层文档结构。每类文档只承担一个职�
 
 ```mermaid
 flowchart TD
-    A[AGENTS.md]
-    B[docs/05-ai-project-os/README.md]
-    C[docs/05-ai-project-os/ai-project-os.md]
-    D[docs/05-ai-project-os/new-chat-handoff.md]
-    E[docs/04-development/agent-runtime-profiles.md]
-    F[GitHub Issue / PR]
-    G[docs/07-audits / docs/08-records]
+    A[AGENTS.md<br/>统一 AI 接手入口]
+    B[docs/05-ai-project-os/README.md<br/>AI 流程规范说明]
+    C[docs/05-ai-project-os/ai-project-os.md<br/>AI 执行规则正文]
+    D[docs/05-ai-project-os/new-chat-handoff.md<br/>当前项目状态交接]
+    E[docs/04-development/deepseek-tui-development-environment.md<br/>DeepSeek TUI 开发环境 Profile]
+    F[GitHub Issue / PR<br/>具体任务事实源]
+    G[docs/07-audits / docs/08-records<br/>审计与过程记录]
 
     A --> B
     B --> C
@@ -75,27 +83,78 @@ flowchart TD
 
 ### 3.1 `AGENTS.md`
 
-`AGENTS.md` 是任意 AI Agent 接手 Huayan 项目的统一入口，定义最短接手路径、默认角色、必读文档、标准流程、完成口径和聊天通知规则。
+`AGENTS.md` 是任意 AI Agent 接手 Huayan 项目的统一入口。
+
+它定义：
+
+- 标准接手指令。
+- 默认角色。
+- 必读文档。
+- 必须加载的 Skills。
+- 标准执行流程。
+- `completed` 定义。
+- Owner Gate 触发条件。
+- 聊天通知规则。
 
 ### 3.2 `docs/05-ai-project-os/README.md`
 
-本文是 Huayan AI Project OS 的流程规范说明文档，定义 AI 协作开发总体架构、文档层级、角色边界、标准开发流程、Owner Gate、completed Gate 和 Agent Runtime Profile 的职责边界。
+本文是 Huayan AI Project OS 的流程规范说明文档。
+
+它定义：
+
+- AI 协作开发总体架构。
+- 文档层级。
+- 角色边界。
+- 标准开发流程。
+- Owner Gate。
+- completed Gate。
+- 文档之间的职责关系。
 
 ### 3.3 `docs/05-ai-project-os/ai-project-os.md`
 
-该文档是 AI 执行规则正文，固化 AI 执行规则、Skills、DoD Gate、Owner Review Gate、Branch Lifecycle Gate、禁止事项和回写规则。
+该文档是 AI 执行规则正文。
+
+它固化：
+
+- AI 执行硬规则。
+- Skills 定义。
+- DoD Gate。
+- Owner Review Gate。
+- Branch Lifecycle Gate。
+- 禁止事项。
+- 回写规则。
 
 ### 3.4 `docs/05-ai-project-os/new-chat-handoff.md`
 
-该文档是当前项目状态交接文档，记录当前目标版本、主线任务、open PR、blocked 项、优先级和当前允许与暂停事项。
+该文档是当前项目状态交接文档。
 
-### 3.5 `docs/04-development/agent-runtime-profiles.md`
+它记录：
 
-该文档说明具体 Agent Runtime Profile 的分层结构和职责边界。Agent Runtime Profile 只说明具体工具的安装、启动、配置、适用任务、成本边界和本地操作差异，不覆盖本文定义的统一流程、Owner Gate、completed Gate 和 PR 规则。
+- 当前目标版本。
+- 当前主线任务。
+- 当前 open PR。
+- 当前 blocked 项。
+- 当前优先级。
+- 当前允许与禁止事项。
+
+### 3.5 `docs/04-development/deepseek-tui-development-environment.md`
+
+该文档是 DeepSeek TUI 开发环境 Profile。
+
+它定义：
+
+- Windows 开发环境。
+- Qt / CMake / Ninja / GitHub CLI 等工具链。
+- DeepSeek TUI 安装与版本锁定。
+- 本机操作者与 AI Agent 的分工。
+- 本地验证命令。
+- Issue 到 PR 的实际操作步骤。
 
 ---
 
 ## 4. AI Agent 角色体系
+
+### 4.1 默认角色
 
 Huayan 项目中的默认 AI 角色为：
 
@@ -111,11 +170,20 @@ AI Development Worker 可以执行：
 - 阅读项目文档和代码。
 - 生成执行计划。
 - 修改文档、QML、C++、脚本或 workflow。
-- 运行或解释构建、CTest、smoke、ProductPipeline。
+- 运行或解释构建、测试、smoke、ProductPipeline。
 - 创建 PR。
 - 回写执行结果、验证结果和阻断原因。
 
-AI Development Worker 不承担产品方向、关键技术路线和最终验收裁决。
+AI Development Worker 不得执行：
+
+- 直接推送 `main`。
+- 自动合并 PR。
+- 自动关闭 Issue。
+- 自动删除分支。
+- 替代 Project Owner 做产品方向裁决。
+- 替代 Project Owner 做关键技术路线裁决。
+- 替代 Project Owner 做最终验收。
+- 将聊天内容作为正式任务来源。
 
 ---
 
@@ -151,7 +219,7 @@ AI Agent 接手 Huayan 项目时必须加载以下 Skills。
 | Coding Skill | 执行代码、文档、脚本、workflow 修改 |
 | Validation Skill | 运行或解释构建、CTest、smoke、ProductPipeline 和样例验证 |
 | PR Skill | 创建 PR，写清关联 Issue、变更范围、不做范围、验证结果和风险 |
-| Branch Lifecycle Skill | 确保 PR 合并后源分支收口，或写明保留理由 |
+| Branch Lifecycle Skill | 确保 PR 合并后删除源分支，或写明保留理由 |
 | Owner Gate Skill | 判断是否需要 Project Owner 裁决 |
 | Audit Skill | 将计划、结果、验证、阻断和完成结论回写 GitHub |
 
@@ -165,15 +233,15 @@ AI Agent 接手 Huayan 项目时必须加载以下 Skills。
 
 ```mermaid
 flowchart TD
-    A[Start]
-    B[Read AGENTS.md]
-    C[Read AI Project OS Docs]
-    D[Load Skills]
-    E[Check Repo State]
-    F[Read Current Handoff]
-    G[Summarize Role Boundary]
-    H[Output Initialization Report]
-    I[Ready for Issue Intake]
+    A[Start<br/>新 AI 接手]
+    B[Read AGENTS.md<br/>读取统一入口]
+    C[Read AI Project OS Docs<br/>读取 AI 流程规范]
+    D[Load Skills<br/>加载 Skills]
+    E[Check Repo State<br/>确认仓库/分支/工作区状态]
+    F[Read Current Handoff<br/>读取当前项目状态]
+    G[Summarize Role Boundary<br/>确认角色边界]
+    H[Output Initialization Report<br/>输出初始化确认]
+    I[Ready for Issue Intake<br/>允许进入任务领取]
 
     A --> B --> C --> D --> E --> F --> G --> H --> I
 ```
@@ -206,21 +274,21 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A[Issue Intake]
-    B{Issue 可领取?}
-    C[Write Intake Check]
-    D[Write Execution Plan]
-    E[Create Branch]
-    F[Modify Files]
-    G[Local Verification]
-    H{验证通过?}
-    I[Create PR]
-    J[CI / Review]
+    A[Issue Intake<br/>读取 GitHub Issue]
+    B{Issue 是否可领取}
+    C[Write Intake Check<br/>回写任务领取检查]
+    D[Write Execution Plan<br/>回写执行计划]
+    E[Create Branch<br/>创建分支]
+    F[Modify Files<br/>修改文件]
+    G[Local Verification<br/>本地验证]
+    H{验证是否通过}
+    I[Create PR<br/>创建 PR]
+    J[CI / Review<br/>CI 与审查]
     K{Owner Gate?}
-    L[Project Owner Decision]
-    M[Merge to main]
-    N[Branch Cleanup]
-    O[Write Completed Result]
+    L[Project Owner Decision<br/>负责人裁决]
+    M[Merge to main<br/>merged-main]
+    N[Branch Cleanup<br/>删除源分支或写明保留理由]
+    O[Write Completed Result<br/>回写 completed]
     Stop[blocked / partial]
 
     A --> B
@@ -275,6 +343,8 @@ Issue 不满足条件时，AI 只能回写 blocked，不得直接开发。
 
 AI 修改任何文件前，必须先向 Issue 回写执行计划。
 
+执行计划格式：
+
 ```text
 ## AI 执行计划
 
@@ -300,9 +370,20 @@ AI 修改任何文件前，必须先向 Issue 回写执行计划。
 
 所有开发必须基于最新 `main` 创建分支。
 
-允许的分支前缀为：`feature/`、`fix/`、`docs/`、`test/`、`build/`、`chore/`。
+允许的分支前缀：
 
-分支必须关联 Issue。禁止无 Issue 分支。禁止长期保留无理由分支。
+| 类型 | 前缀 |
+|---|---|
+| 新功能 | `feature/` |
+| 修复 | `fix/` |
+| 文档 | `docs/` |
+| 测试 | `test/` |
+| 构建 | `build/` |
+| 普通维护 | `chore/` |
+
+分支必须关联 Issue。  
+禁止无 Issue 分支。  
+禁止长期保留无理由分支。
 
 ---
 
@@ -321,6 +402,8 @@ AI 修改文件必须遵守：
 ---
 
 ## 13. 验证规则
+
+AI 必须根据变更类型执行验证。
 
 | 变更类型 | 最小验证 |
 |---|---|
@@ -367,7 +450,7 @@ PR 未合并前，对应 Issue 不得声明 completed。
 - 关键技术路线变化。
 - 大范围重构。
 - workflow 权限变化。
-- 通知链路相关变更。
+- 凭据、Webhook、Token、通知链路相关变更。
 - 发布阻塞。
 - 最终验收。
 - 删除分支或关闭大量 Issue。
@@ -411,6 +494,8 @@ ready-for-review
 
 执行结果必须写回 GitHub。
 
+标准回写格式：
+
 ```text
 ## AI 执行结果
 
@@ -436,23 +521,34 @@ ready-for-review
 
 ---
 
-## 18. Agent Runtime Profile
+## 18. DeepSeek TUI Profile
 
-Huayan AI Project OS 使用统一流程规范与 Agent Runtime Profile 的两层结构。
+DeepSeek TUI 是 Huayan 当前推荐的低成本本地 AI 开发执行环境。
 
-统一流程规范定义所有 AI Agent 必须遵守的任务来源、执行流程、PR 门禁、Owner Gate、completed Gate 和回写规则。
+DeepSeek TUI 必须服从本文定义的 AI Project OS 流程。
 
-Agent Runtime Profile 仅定义某一类 AI 工具的安装、配置、启动方式、能力边界、成本限制和本地操作差异，不得覆盖统一流程规范。
+DeepSeek TUI 的环境配置、版本锁定、本机操作者与 AI 分工、验证命令由以下文档负责：
 
-已实际用于 Huayan 开发的 Agent 必须建立 Profile 文档。DeepSeek TUI 是 Huayan 当前推荐的低成本本地 AI 开发执行环境，必须服从本文定义的 AI Project OS 流程。
+```text
+docs/04-development/deepseek-tui-development-environment.md
+```
+
+DeepSeek TUI 不拥有特殊权限，不得绕过 `AGENTS.md`、Issue、PR、Owner Gate 或 completed Gate。
 
 ---
 
 ## 19. 过程记录
 
-过程记录、审计报告、执行日志归档于 `docs/07-audits/` 和 `docs/08-records/`。
+过程记录、审计报告、执行日志归档于：
 
-过程记录必须明确日期、对象、执行状态和事实来源。过程记录不得替代正式规范。
+```text
+docs/07-audits/
+docs/08-records/
+```
+
+过程记录必须明确日期、对象、执行状态和事实来源。
+
+过程记录不得替代正式规范。
 
 ---
 
@@ -460,6 +556,12 @@ Agent Runtime Profile 仅定义某一类 AI 工具的安装、配置、启动方
 
 本文为 Huayan AI Project OS 的正式流程规范。
 
-修改本文必须通过 GitHub Issue 和 PR，说明变更原因，说明是否影响 AI 接手流程，并经 Project Owner 审核后合并。
+修改本文必须：
+
+- 通过 GitHub Issue。
+- 通过 PR。
+- 说明变更原因。
+- 说明是否影响 AI 接手流程。
+- 经 Project Owner 审核后合并。
 
 Issue 评论、聊天内容、临时说明不得覆盖本文。
