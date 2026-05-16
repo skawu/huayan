@@ -34,13 +34,25 @@ def _post_json(webhook_url: str, payload: dict) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--message-file", required=True)
+    parser.add_argument("--dry-run", action="store_true", help="Render payload to stdout instead of sending")
     args = parser.parse_args()
 
+    mention_mobile = os.environ.get("WECOM_MENTION_MOBILE", "").strip()
+
+    message = open(args.message_file, "r", encoding="utf-8").read()
+    markdown_payload = {"msgtype": "markdown", "markdown": {"content": message}}
+
+    if args.dry_run:
+        print("=== DRY RUN: WeCom markdown payload ===")
+        print(json.dumps(markdown_payload, ensure_ascii=False, indent=2))
+        print("=== END DRY RUN ===")
+        return 0
+
     webhook_url = (
-        os.environ.get("WECHAT_WORK_BOT_WEBHOOK", "").strip()
+        os.environ.get("WECOM_OWNER_GATE_WEBHOOK", "").strip()
+        or os.environ.get("WECHAT_WORK_BOT_WEBHOOK", "").strip()
         or os.environ.get("WECOM_WEBHOOK_URL", "").strip()
     )
-    mention_mobile = os.environ.get("WECOM_MENTION_MOBILE", "").strip()
 
     if not webhook_url:
         print(
@@ -49,9 +61,6 @@ def main() -> int:
             file=sys.stderr,
         )
         return 2
-
-    message = open(args.message_file, "r", encoding="utf-8").read()
-    markdown_payload = {"msgtype": "markdown", "markdown": {"content": message}}
 
     try:
         result = _post_json(webhook_url, markdown_payload)

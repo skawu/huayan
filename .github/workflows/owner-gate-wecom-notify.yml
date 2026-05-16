@@ -33,6 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      WECOM_OWNER_GATE_WEBHOOK: ${{ secrets.WECOM_OWNER_GATE_WEBHOOK }}
       WECHAT_WORK_BOT_WEBHOOK: ${{ secrets.WECHAT_WORK_BOT_WEBHOOK }}
       WECOM_WEBHOOK_URL: ${{ secrets.WECOM_WEBHOOK_URL }}
       WECOM_MENTION_MOBILE: ${{ secrets.WECOM_MENTION_MOBILE }}
@@ -170,9 +171,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -z "${WECHAT_WORK_BOT_WEBHOOK:-}" && -z "${WECOM_WEBHOOK_URL:-}" ]]; then
-            echo "WECHAT_WORK_BOT_WEBHOOK is not configured. Add it in Settings -> Secrets and variables -> Actions." >&2
-            echo "WECOM_WEBHOOK_URL is accepted only as a compatibility fallback." >&2
+          if [[ -z "${WECOM_OWNER_GATE_WEBHOOK:-}" && -z "${WECHAT_WORK_BOT_WEBHOOK:-}" && -z "${WECOM_WEBHOOK_URL:-}" ]]; then
+            echo "WECOM_OWNER_GATE_WEBHOOK is not configured. Add it in Settings -> Secrets and variables -> Actions." >&2
+            echo "WECHAT_WORK_BOT_WEBHOOK and WECOM_WEBHOOK_URL are accepted as fallback." >&2
             exit 2
           fi
 
