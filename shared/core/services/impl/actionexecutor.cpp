@@ -245,6 +245,8 @@ void ActionExecutor::executeAction(const QString &actionId, const QVariant &sign
         ok = doSetProperty(actionId, params, signalValue);
     } else if (type == QStringLiteral("switchPage")) {
         ok = doSwitchPage(actionId, params, signalValue);
+    } else if (type == QStringLiteral("toggleVisible")) {
+        ok = doToggleVisible(actionId, params, signalValue);
     } else {
         const QString error = QStringLiteral("unknown action type: %1").arg(type);
         qWarning().noquote()
@@ -443,4 +445,61 @@ bool ActionExecutor::doSwitchPage(const QString &actionId,
 
     emit actionFailed(actionId, QStringLiteral("switchPage: sceneRoot not found"));
     return false;
+}
+
+// ── 执行：toggleVisible ─────────────────────────────────────
+bool ActionExecutor::doToggleVisible(const QString &actionId,
+                                     const QVariantMap &params,
+                                     const QVariant &signalValue)
+{
+    const QString targetName = params.value("target").toString();
+    const QString targetId   = params.value("targetId").toString();
+
+    QObject *targetObj = nullptr;
+
+    // 优先通过 targetId 查找 widgetById map（QML 侧）
+    if (!targetId.isEmpty()) {
+        targetObj = findTargetByName(targetId);
+    }
+
+    // 其次通过 targetName
+    if (!targetObj && !targetName.isEmpty()) {
+        targetObj = findTargetByName(targetName);
+    }
+
+    // 未找到 target 时报错返回
+    if (!targetObj) {
+        const QString error = QStringLiteral("toggleVisible: target not found: targetId=%1 targetName=%2")
+            .arg(targetId, targetName);
+        qWarning().noquote() << "[ActionExecutor]" << error;
+        emit actionFailed(actionId, error);
+        return false;
+    }
+
+    // 确定下一个可见性状态，复用 selectedActionValue 保持与 setProperty 一致的取值契约
+    const QVariant resolvedValue = selectedActionValue(params, signalValue);
+    bool nextVisible;
+    if (resolvedValue.isValid()) {
+        if (resolvedValue.typeId() == QMetaType::QString) {
+            const QString s = resolvedValue.toString().toLower();
+            nextVisible = !(s == "false" || s == "0" || s == "off" || s == "hidden");
+        } else {
+            nextVisible = resolvedValue.toBool();
+        }
+    } else {
+        nextVisible = !targetObj->property("visible").toBool();
+    }
+
+    const bool ok = targetObj->setProperty("visible", nextVisible);
+    if (!ok) {
+        const QString error = QStringLiteral("toggleVisible: setProperty failed: visible=%1").arg(nextVisible);
+        qWarning().noquote() << "[ActionExecutor]" << error;
+        emit actionFailed(actionId, error);
+        return false;
+    }
+    qDebug().noquote()
+        << "[ActionExecutor] doToggleVisible:"
+        << "target =" << (targetObj->objectName().isEmpty() ? targetName : targetObj->objectName())
+        << "visible =" << nextVisible;
+    return true;
 }

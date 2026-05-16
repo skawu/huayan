@@ -73,6 +73,38 @@
               ]
             }
           },
+          "bindingModels": {
+            "type": "array",
+            "description": "结构化数据流模型（V0.1.0.0+）",
+            "items": {
+              "type": "object",
+              "required": ["id", "sourceType", "sourceRef", "sourcePath", "targetProperty"],
+              "properties": {
+                "id": { "type": "string" },
+                "sourceType": {
+                  "type": "string",
+                  "enum": ["tag"]
+                },
+                "sourceRef": { "type": "string" },
+                "sourcePath": { "type": "string", "default": "value" },
+                "targetProperty": { "type": "string" },
+                "enabled": { "type": "boolean", "default": true },
+                "options": {
+                  "type": "object",
+                  "properties": {
+                    "fallback": {},
+                    "valueType": {
+                      "type": "string",
+                      "enum": ["bool", "number", "string", "array", "object"]
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "transformExpression": { "type": "string" }
+              },
+              "additionalProperties": false
+            }
+          },
           "actions": {
             "type": "object",
             "additionalProperties": {
@@ -115,6 +147,39 @@
                   }
                 }
               ]
+            }
+          },
+          "actionModels": {
+            "type": "array",
+            "description": "结构化事件流模型（V0.1.0.0+）",
+            "items": {
+              "type": "object",
+              "required": ["id", "type", "trigger"],
+              "properties": {
+                "id": { "type": "string" },
+                "type": {
+                  "type": "string",
+                  "enum": ["writeTag", "setProperty", "switchPage", "toggleVisible"]
+                },
+                "title": { "type": "string" },
+                "trigger": { "type": "string" },
+                "enabled": { "type": "boolean", "default": true },
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "tag": { "type": "string" },
+                    "tagName": { "type": "string" },
+                    "value": {},
+                    "useSignalValue": { "type": "boolean" },
+                    "targetId": { "type": "string" },
+                    "property": { "type": "string" },
+                    "pageId": { "type": "string" },
+                    "pageName": { "type": "string" }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
             }
           }
         },
