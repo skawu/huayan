@@ -75,7 +75,7 @@
           },
           "bindingModels": {
             "type": "array",
-            "description": "结构化数据流模型（V1.1+）",
+            "description": "结构化数据流模型（V0.1.0.0+）",
             "items": {
               "type": "object",
               "required": ["id", "sourceType", "sourceRef", "sourcePath", "targetProperty"],
@@ -151,7 +151,7 @@
           },
           "actionModels": {
             "type": "array",
-            "description": "结构化事件流模型（V1.1+）",
+            "description": "结构化事件流模型（V0.1.0.0+）",
             "items": {
               "type": "object",
               "required": ["id", "type", "trigger"],
