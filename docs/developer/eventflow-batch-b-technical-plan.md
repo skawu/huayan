@@ -1,6 +1,6 @@
 # EventFlow Batch B 技术方案与接口收口
 
-> 目标版本：V1.1.0.0  
+> 目标版本：V0.1.0.0  
 > 关联 Epic：`docs/epics/epic-v1.1-eventflow.md`  
 > 前置依赖：Batch A DataFlow 闭环（feature/v1.1-model-driven-batch-a）  
 > 状态：技术方案已确认，待实现
@@ -110,11 +110,11 @@ QML signal → C++ ActionExecutor.executeAction()
 
 - 默认使用 QML 直通路径（性能优先）
 - 当 `flowRuntime` 和 `actionExecutorRef` 可用时，注册到 C++ 层
-- V1.1 以 QML 路径为主，C++ 路径为结构化扩展
+- V0.1.0.0 以 QML 路径为主，C++ 路径为结构化扩展
 
 ## 5. Batch B 不纳入范围
 
-明确推迟到 V1.2+：
+明确推迟到 V0.2.0.0+：
 
 | 功能 | 原因 |
 |------|------|
@@ -157,4 +157,4 @@ Batch B (EventFlow 闭环)
   └── Runtime: UI signal → tag/property/page
 ```
 
-两个 Batch 合并后形成 DataFlow + EventFlow 双层闭环，满足 V1.1 最小模型驱动需求。
+两个 Batch 合并后形成 DataFlow + EventFlow 双层闭环，满足 V0.1.0.0 最小模型驱动需求。

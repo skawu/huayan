@@ -1,6 +1,6 @@
 # ProtocolAdapter / RuntimeDataBridge 最小数据入口方案
 
-> 目标版本：V1.1.0.0  
+> 目标版本：V0.1.0.0  
 > 状态：技术方案确认  
 > 关联架构：RuntimeDataBridge ← ProtocolAdapter ← 外部协议数据源
 
@@ -116,15 +116,15 @@ class SimulatorAdapter : public ProtocolAdapter {
 
 ## 4. RuntimeDataBridge 的扩展可能性
 
-虽然 RuntimeDataBridge 对 ProtocolAdapter 零修改，但 V1.2+ 可考虑以下扩展：
+虽然 RuntimeDataBridge 对 ProtocolAdapter 零修改，但 V0.2.0.0+ 可考虑以下扩展：
 
 | 扩展点 | 范围 | 用途 |
 |--------|------|------|
-| `sourceQuality(name)` | V1.2+ | 返回数据质量（good/bad/uncertain） |
-| `sourceTimestamp(name)` | V1.2+ | 返回数据时间戳 |
-| `setAdapter(name, adapter)` | V1.2+ | 多数据源切换（Static → Protocol） |
+| `sourceQuality(name)` | V0.2.0.0+ | 返回数据质量（good/bad/uncertain） |
+| `sourceTimestamp(name)` | V0.2.0.0+ | 返回数据时间戳 |
+| `setAdapter(name, adapter)` | V0.2.0.0+ | 多数据源切换（Static → Protocol） |
 
-### V1.1 不做：
+### V0.1.0.0 不做：
 
 - 多数据源合并
 - 数据质量标记
@@ -174,13 +174,13 @@ QML UI Property
 
 ## 6. 实施路线
 
-### Phase 1（V1.1 内完成）
+### Phase 1（V0.1.0.0 内完成）
 1. 定义 `ProtocolAdapter` 抽象接口类（继承 ITagService）
 2. 实现 `SimulatorAdapter`（模拟数据变化，用于验证）
 3. 在 `RuntimeDataBridge` 测试中验证 `SimulatorAdapter` 可替换 `StaticTagService`
 4. 文档确认（本文档）
 
-### Phase 2（V1.2+）
+### Phase 2（V0.2.0.0+）
 1. 实现 `ModbusAdapter`（基于 libmodbus）
 2. 实现 `MQTTAdapter`（基于 Qt MQTT 或 paho）
 3. Designer 协议配置 UI

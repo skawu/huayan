@@ -476,15 +476,15 @@ bool ActionExecutor::doToggleVisible(const QString &actionId,
         return false;
     }
 
-    // 确定下一个可见性状态
-    const QVariant explicitValue = signalValue.isValid() ? signalValue : params.value("value");
+    // 确定下一个可见性状态，复用 selectedActionValue 保持与 setProperty 一致的取值契约
+    const QVariant resolvedValue = selectedActionValue(params, signalValue);
     bool nextVisible;
-    if (explicitValue.isValid()) {
-        if (explicitValue.typeId() == QMetaType::QString) {
-            const QString s = explicitValue.toString().toLower();
+    if (resolvedValue.isValid()) {
+        if (resolvedValue.typeId() == QMetaType::QString) {
+            const QString s = resolvedValue.toString().toLower();
             nextVisible = !(s == "false" || s == "0" || s == "off" || s == "hidden");
         } else {
-            nextVisible = explicitValue.toBool();
+            nextVisible = resolvedValue.toBool();
         }
     } else {
         nextVisible = !targetObj->property("visible").toBool();
