@@ -37,6 +37,7 @@ bool MockTagService::registerTag(const QString &name, const QString &dataType)
     info.dataType = dataType;
     info.isValid = true;
     info.lastUpdate = QDateTime::currentDateTime();
+    info.quality = TagQuality::Unknown;
     info.description = QString("Auto-generated tag: %1").arg(name);
 
     if (dataType == "double") {
@@ -57,18 +58,59 @@ bool MockTagService::registerTag(const QString &name, const QString &dataType)
 
 bool MockTagService::updateTagValue(const QString &name, const QVariant &value)
 {
+    return updateTagValueWithQuality(name, value, TagQuality::Good);
+}
+
+bool MockTagService::updateTagValueWithQuality(const QString &name, const QVariant &value, TagQuality quality)
+{
     if (!m_tags.contains(name)) {
         qDebug() << "Tag not found:" << name;
         return false;
     }
 
     TagInfo &tagInfo = m_tags[name];
+    TagQuality oldQuality = tagInfo.quality;
     tagInfo.value = value;
+    tagInfo.quality = quality;
     tagInfo.lastUpdate = QDateTime::currentDateTime();
 
     emit tagValueChanged(name, value);
-    qDebug() << "Updated tag:" << name << "value:" << value;
+    if (oldQuality != quality) {
+        emit tagQualityChanged(name, quality, tagQualityToString(quality));
+        qDebug() << "Tag quality changed:" << name
+                 << tagQualityToString(oldQuality) << "->" << tagQualityToString(quality);
+    }
+    qDebug() << "Updated tag:" << name << "value:" << value << "quality:" << tagQualityToString(quality);
     return true;
+}
+
+bool MockTagService::updateTagQuality(const QString &name, TagQuality quality)
+{
+    if (!m_tags.contains(name)) {
+        return false;
+    }
+
+    TagInfo &tagInfo = m_tags[name];
+    TagQuality oldQuality = tagInfo.quality;
+    if (oldQuality == quality) {
+        return true;
+    }
+
+    tagInfo.quality = quality;
+    tagInfo.lastUpdate = QDateTime::currentDateTime();
+    emit tagQualityChanged(name, quality, tagQualityToString(quality));
+    qDebug() << "Tag quality changed:" << name
+             << tagQualityToString(oldQuality) << "->" << tagQualityToString(quality);
+    return true;
+}
+
+QString MockTagService::getTagQuality(const QString &name) const
+{
+    auto it = m_tags.constFind(name);
+    if (it == m_tags.constEnd()) {
+        return QString();
+    }
+    return tagQualityToString(it->quality);
 }
 
 QVariant MockTagService::getTagValue(const QString &name) const
@@ -89,6 +131,7 @@ QVariantMap MockTagService::getTagInfo(const QString &name) const
     info["dataType"] = it->dataType;
     info["lastUpdate"] = it->lastUpdate;
     info["isValid"] = it->isValid;
+    info["quality"] = tagQualityToString(it->quality);
     info["description"] = it->description;
     return info;
 }
