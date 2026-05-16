@@ -3,6 +3,8 @@ add_library(HuayanShared STATIC
     core/project/actionmodel.h
     core/project/bindingmodel.cpp
     core/project/bindingmodel.h
+    core/project/datasourcenode.cpp
+    core/project/datasourcenode.h
     core/metadata/componentmetadata.cpp
     core/metadata/componentmetadata.h
     core/services/itagservice.cpp
