@@ -38,7 +38,8 @@ jobs:
         id: changed
         if: github.event_name == 'pull_request'
         run: |
-          FILES=$(git diff --name-only "${{ github.event.pull_request.base.sha }}" HEAD | tr '\n' ',' | sed 's/,$//')
+          git fetch origin "${{ github.base_ref }}" --depth=1
+          FILES=$(git diff --name-only "origin/${{ github.base_ref }}"...HEAD | tr '\n' ',' | sed 's/,$//')
           echo "files=$FILES" >> "$GITHUB_OUTPUT"
           echo "Changed files: $FILES"
 
