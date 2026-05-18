@@ -61,11 +61,25 @@ def dry_run_render(payload: dict) -> None:
     print("#" * 60)
 
 
+def resolve_webhook_url() -> str:
+    """按优先级读取企业微信 webhook。"""
+    return (
+        os.environ.get("WECOM_OWNER_GATE_WEBHOOK")
+        or os.environ.get("WECHAT_WORK_BOT_WEBHOOK")
+        or os.environ.get("WECOM_WEBHOOK_URL")
+        or ""
+    )
+
+
 def send_notification(payload: dict) -> bool:
     """发送 markdown 消息到企业微信 webhook。"""
-    webhook_url = os.environ.get("WECOM_OWNER_GATE_WEBHOOK")
+    webhook_url = resolve_webhook_url()
     if not webhook_url:
-        print("ERROR: 环境变量 WECOM_OWNER_GATE_WEBHOOK 未设置。", file=sys.stderr)
+        print(
+            "ERROR: WECOM_OWNER_GATE_WEBHOOK is not configured. "
+            "Fallbacks WECHAT_WORK_BOT_WEBHOOK / WECOM_WEBHOOK_URL are also empty.",
+            file=sys.stderr,
+        )
         return False
 
     data = json.dumps(payload).encode("utf-8")
@@ -106,7 +120,7 @@ def main() -> int:
                         help="实际发送消息")
     parser.add_argument("--project", default="Huayan",
                         help="项目名称（默认: Huayan）")
-    parser.add_argument("--object", required=True,
+    parser.add_argument("--object", default="dry-run",
                         help="通知对象，例如 PR #126 / Issue #119")
     parser.add_argument("--status", default="pending",
                         choices=["pending", "blocked", "ready", "completed"],
@@ -115,8 +129,7 @@ def main() -> int:
                         help="触发原因说明")
     parser.add_argument("--url", default="",
                         help="GitHub 链接")
-    parser.add_argument("--action", default="review",
-                        choices=["review", "decision", "test"],
+    parser.add_argument("--action", default="review", choices=["review", "approve", "reject", "notify"],
                         help="期望操作")
 
     args = parser.parse_args()

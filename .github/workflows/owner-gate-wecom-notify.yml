@@ -7,21 +7,38 @@ on:
     types: [labeled, ready_for_review]
   workflow_dispatch:
     inputs:
-      target_type:
-        description: "issue or pr"
+      object:
+        description: "通知对象（如 PR #126 / Issue #119）"
         required: true
+        default: ""
+      status:
+        description: "当前状态"
+        required: true
+        default: "pending"
         type: choice
         options:
-          - issue
-          - pr
-      target_number:
-        description: "Issue or PR number"
-        required: true
-        type: string
+          - pending
+          - blocked
+          - ready
+          - completed
       reason:
-        description: "Notification reason"
+        description: "触发原因说明"
         required: false
-        type: string
+        default: ""
+      url:
+        description: "GitHub 链接"
+        required: false
+        default: ""
+      action:
+        description: "期望操作"
+        required: true
+        default: "review"
+        type: choice
+        options:
+          - review
+          - approve
+          - reject
+          - notify
 
 permissions:
   contents: read
@@ -36,172 +53,84 @@ jobs:
       WECOM_OWNER_GATE_WEBHOOK: ${{ secrets.WECOM_OWNER_GATE_WEBHOOK }}
       WECHAT_WORK_BOT_WEBHOOK: ${{ secrets.WECHAT_WORK_BOT_WEBHOOK }}
       WECOM_WEBHOOK_URL: ${{ secrets.WECOM_WEBHOOK_URL }}
-      WECOM_MENTION_MOBILE: ${{ secrets.WECOM_MENTION_MOBILE }}
     steps:
-      - name: Checkout default branch scripts
+      - name: Checkout
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
 
-      - name: Resolve target
-        id: target
+      - name: Detect event context
+        id: context
         shell: bash
         run: |
           set -euo pipefail
 
-          if [[ "${{ github.event_name }}" == "issues" ]]; then
-            echo "target_type=issue" >> "$GITHUB_OUTPUT"
-            echo "target_number=${{ github.event.issue.number }}" >> "$GITHUB_OUTPUT"
-            echo "event_label=${{ github.event.label.name }}" >> "$GITHUB_OUTPUT"
-            echo "manual=false" >> "$GITHUB_OUTPUT"
-            echo "reason=" >> "$GITHUB_OUTPUT"
-          elif [[ "${{ github.event_name }}" == "pull_request_target" ]]; then
-            echo "target_type=pr" >> "$GITHUB_OUTPUT"
-            echo "target_number=${{ github.event.pull_request.number }}" >> "$GITHUB_OUTPUT"
-            if [[ "${{ github.event.action }}" == "labeled" ]]; then
-              echo "event_label=${{ github.event.label.name }}" >> "$GITHUB_OUTPUT"
-            else
-              echo "event_label=ready_for_review" >> "$GITHUB_OUTPUT"
-            fi
-            echo "manual=false" >> "$GITHUB_OUTPUT"
-            echo "reason=" >> "$GITHUB_OUTPUT"
-          else
-            echo "target_type=${{ inputs.target_type }}" >> "$GITHUB_OUTPUT"
-            echo "target_number=${{ inputs.target_number }}" >> "$GITHUB_OUTPUT"
-            echo "event_label=" >> "$GITHUB_OUTPUT"
-            echo "manual=true" >> "$GITHUB_OUTPUT"
-            {
-              echo "reason<<HUAYAN_OWNER_GATE_REASON"
-              printf '%s\n' "${{ inputs.reason }}"
-              echo "HUAYAN_OWNER_GATE_REASON"
-            } >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Fetch target metadata
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          gh api "repos/${{ github.repository }}/issues/${{ steps.target.outputs.target_number }}" > target.json
-
-          python - <<'PY'
-          import json
-          data = json.load(open("target.json", encoding="utf-8"))
-          labels = [{"name": item["name"]} for item in data.get("labels", [])]
-          open("labels.json", "w", encoding="utf-8").write(json.dumps(labels, ensure_ascii=False))
-          open("body.md", "w", encoding="utf-8").write(data.get("body") or "")
-          meta = {
-              "title": data.get("title") or "",
-              "url": data.get("html_url") or "",
+          normalize_status() {
+            local raw="${1:-}"
+            case "$raw" in
+              blocked|owner-gate-required|needs-owner-decision|needs-owner-review)
+                echo "blocked"
+                ;;
+              ready|ready-for-review|acceptance:ready|ready_for_review)
+                echo "ready"
+                ;;
+              completed|done|merged|closed)
+                echo "completed"
+                ;;
+              *)
+                echo "pending"
+                ;;
+            esac
           }
-          open("target-meta.json", "w", encoding="utf-8").write(json.dumps(meta, ensure_ascii=False))
-          PY
 
-      - name: Classify owner gate
-        id: classify
-        shell: bash
-        env:
-          OWNER_GATE_REASON: ${{ steps.target.outputs.reason }}
-        run: |
-          set -euo pipefail
-
-          TITLE="$(python -c 'import json; print(json.load(open("target-meta.json", encoding="utf-8"))["title"])')"
-          URL="$(python -c 'import json; print(json.load(open("target-meta.json", encoding="utf-8"))["url"])')"
-          MANUAL_FLAG=""
-          if [[ "${{ steps.target.outputs.manual }}" == "true" ]]; then
-            MANUAL_FLAG="--manual"
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            OBJECT="${{ inputs.object }}"
+            STATUS="${{ inputs.status }}"
+            REASON="${{ inputs.reason }}"
+            URL="${{ inputs.url }}"
+            ACTION="${{ inputs.action }}"
+          elif [[ "${{ github.event_name }}" == "issues" ]]; then
+            OBJECT="Issue #${{ github.event.issue.number }}"
+            RAW_STATUS="${{ github.event.label.name }}"
+            STATUS="$(normalize_status "$RAW_STATUS")"
+            REASON="Issue labeled: $RAW_STATUS"
+            URL="${{ github.event.issue.html_url }}"
+            ACTION="review"
+          elif [[ "${{ github.event_name }}" == "pull_request_target" ]]; then
+            OBJECT="PR #${{ github.event.pull_request.number }}"
+            RAW_STATUS="${{ github.event.action }}"
+            if [[ "${{ github.event.action }}" == "labeled" ]]; then
+              RAW_STATUS="${{ github.event.label.name }}"
+              REASON="PR labeled: $RAW_STATUS"
+            else
+              REASON="PR event: $RAW_STATUS"
+            fi
+            STATUS="$(normalize_status "$RAW_STATUS")"
+            URL="${{ github.event.pull_request.html_url }}"
+            ACTION="review"
           fi
+          {
+            echo "object=$OBJECT"
+            echo "status=$STATUS"
+            echo "reason=$REASON"
+            echo "url=$URL"
+            echo "action=$ACTION"
+          } >> "$GITHUB_OUTPUT"
 
-          python scripts/ai/classify_owner_gate.py \
-            --policy .github/ai-governance/owner-gate-policy.yml \
-            --target-type "${{ steps.target.outputs.target_type }}" \
-            --target-number "${{ steps.target.outputs.target_number }}" \
-            --title "$TITLE" \
-            --body-file body.md \
-            --labels "$(cat labels.json)" \
-            --event-label "${{ steps.target.outputs.event_label }}" \
-            --reason "$OWNER_GATE_REASON" \
-            --target-url "$URL" \
-            $MANUAL_FLAG > classification.json
-
-          SHOULD_NOTIFY="$(python -c 'import json; print(str(json.load(open("classification.json", encoding="utf-8"))["should_notify"]).lower())')"
-          GATE_TYPE="$(python -c 'import json; print(json.load(open("classification.json", encoding="utf-8")).get("gate_type", ""))')"
-
-          echo "should_notify=$SHOULD_NOTIFY" >> "$GITHUB_OUTPUT"
-          echo "gate_type=$GATE_TYPE" >> "$GITHUB_OUTPUT"
-
-          if [[ "$SHOULD_NOTIFY" != "true" ]]; then
-            python -c 'import json; print(json.load(open("classification.json", encoding="utf-8")).get("silent_reason", "silent"))'
-          fi
-
-      - name: Stop for silent event
-        if: steps.classify.outputs.should_notify != 'true'
-        shell: bash
-        run: echo "Not an owner gate event. No notification sent."
-
-      - name: Check audit dedupe
-        if: steps.classify.outputs.should_notify == 'true'
-        id: dedupe
-        shell: bash
-        env:
-          OWNER_GATE_REASON: ${{ steps.target.outputs.reason }}
-        run: |
-          set -euo pipefail
-          URL="$(python -c 'import json; print(json.load(open("target-meta.json", encoding="utf-8"))["url"])')"
-
-          python scripts/ai/update_owner_gate_audit.py \
-            --repo "${{ github.repository }}" \
-            --target-number "${{ steps.target.outputs.target_number }}" \
-            --gate-type "${{ steps.classify.outputs.gate_type }}" \
-            --target-url "$URL" \
-            --reason "$OWNER_GATE_REASON" \
-            --mode check > dedupe.json
-
-          SHOULD_SKIP="$(python -c 'import json; print(str(json.load(open("dedupe.json", encoding="utf-8"))["should_skip"]).lower())')"
-          echo "should_skip=$SHOULD_SKIP" >> "$GITHUB_OUTPUT"
-
-      - name: Stop for duplicate owner gate
-        if: steps.classify.outputs.should_notify == 'true' && steps.dedupe.outputs.should_skip == 'true'
-        shell: bash
-        run: echo "Owner gate notification already recorded. No duplicate notification sent."
-
-      - name: Validate WeCom secret
-        if: steps.classify.outputs.should_notify == 'true' && steps.dedupe.outputs.should_skip != 'true'
+      - name: Send WeCom notification
         shell: bash
         run: |
           set -euo pipefail
           if [[ -z "${WECOM_OWNER_GATE_WEBHOOK:-}" && -z "${WECHAT_WORK_BOT_WEBHOOK:-}" && -z "${WECOM_WEBHOOK_URL:-}" ]]; then
-            echo "WECOM_OWNER_GATE_WEBHOOK is not configured. Add it in Settings -> Secrets and variables -> Actions." >&2
-            echo "WECHAT_WORK_BOT_WEBHOOK and WECOM_WEBHOOK_URL are accepted as fallback." >&2
-            exit 2
+            echo "WECOM_OWNER_GATE_WEBHOOK is not configured. Set it in Settings -> Secrets."
+            exit 1
           fi
-
-      - name: Send WeCom notification
-        if: steps.classify.outputs.should_notify == 'true' && steps.dedupe.outputs.should_skip != 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          python - <<'PY'
-          import json
-          data = json.load(open("classification.json", encoding="utf-8"))
-          open("notification.md", "w", encoding="utf-8").write(data["notification_body"])
-          PY
-          python scripts/ai/send_wecom_notification.py --message-file notification.md
-
-      - name: Write audit comment
-        if: steps.classify.outputs.should_notify == 'true' && steps.dedupe.outputs.should_skip != 'true'
-        shell: bash
-        env:
-          OWNER_GATE_REASON: ${{ steps.target.outputs.reason }}
-        run: |
-          set -euo pipefail
-          URL="$(python -c 'import json; print(json.load(open("target-meta.json", encoding="utf-8"))["url"])')"
-
-          python scripts/ai/update_owner_gate_audit.py \
-            --repo "${{ github.repository }}" \
-            --target-number "${{ steps.target.outputs.target_number }}" \
-            --gate-type "${{ steps.classify.outputs.gate_type }}" \
-            --target-url "$URL" \
-            --reason "$OWNER_GATE_REASON" \
-            --mode record
+          python scripts/ai/notify_wecom_owner_gate.py \
+            --no-dry-run \
+            --project "Huayan" \
+            --object "${{ steps.context.outputs.object }}" \
+            --status "${{ steps.context.outputs.status }}" \
+            --reason "${{ steps.context.outputs.reason }}" \
+            --url "${{ steps.context.outputs.url }}" \
+            --action "${{ steps.context.outputs.action }}"
