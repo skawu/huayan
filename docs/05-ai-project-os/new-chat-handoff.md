@@ -16,6 +16,17 @@ GitHub Issue / PR 是 AI Agent 的唯一正式任务源。聊天内容不是任�
 
 AI Agent 只能从 GitHub Issue 领取任务。任意 AI Agent 不得从聊天长文直接执行任务。
 
+聊天中对 AI Worker 的正确通知只能是 GitHub 指针，例如：
+
+```text
+#236 已更新。
+请按 Huayan AI 开发规范从 GitHub Issue #236 领取当前任务。
+不要以本聊天内容作为任务源。
+领取后在 GitHub 回写 claimed / plan / result。
+```
+
+禁止在聊天中向 AI Worker 发送完整任务正文、详细步骤、验收标准或停止条件；这些内容必须先写入 GitHub Issue / PR。
+
 可领取 Issue 必须满足：
 
 - Issue 为 open。
@@ -28,6 +39,28 @@ AI Agent 只能从 GitHub Issue 领取任务。任意 AI Agent 不得从聊天�
 - 无 Project Owner 暂停指令。
 - 无未处理 Owner Gate。
 - 无同一任务的 open PR 正在处理。
+
+## GitHub 状态检查边界
+
+AI Agent 接手时必须扫描 GitHub 当前状态，但不要求逐字读取全部历史 PR。
+
+必须执行：
+
+- 列出当前 open Issue。
+- 列出当前 open PR。
+- 检查 latest main。
+- 检查与当前任务相关的 CI / workflow 状态。
+- 完整读取当前领取 Issue。
+- 完整读取当前任务关联 PR。
+- 完整读取当前任务的前置依赖 PR、阻塞 PR或同范围 open PR。
+
+不要求执行：
+
+- 逐字读取所有 closed PR。
+- 逐字读取所有历史 Issue。
+- 逐字读取与当前任务无关的 open PR diff。
+
+如果 open PR 数量较多，AI Agent 应先输出 PR 状态摘要，再按任务依赖选择需要完整读取的 PR。
 
 ## AI 执行边界
 
@@ -131,6 +164,8 @@ PR 合并前必须通过 Owner Review Gate：
 - [ ] 未触发 Owner Gate，或 Owner Gate 已获裁决。
 - [ ] 源分支收口计划已写明。
 
+> 临时例外：当 GitHub Actions 额度不足或流水线不可用时，Project Owner 或 Project Owner 代理可以使用人工复核门禁替代 CI 门禁。人工复核结论必须写入 PR，并说明复核证据、风险边界和后续验证要求。
+
 ## 写操作规则
 
 AI 涉及 GitHub 写操作时，必须先形成操作清单。用户确认后，才能集中执行。
@@ -143,6 +178,7 @@ AI 涉及 GitHub 写操作时，必须先形成操作清单。用户确认后，
 #<Issue> ready，请 Project Owner 到 GitHub 查看。
 #<Issue> blocked，请 Project Owner 到 GitHub 查看阻断原因。
 #<PR> ready for review，请 Project Owner 到 GitHub 审核。
+#<Issue> 已更新，请 AI Worker 按 Huayan AI 开发规范从 GitHub 领取任务。
 ```
 
 详细计划、验证结果、阻断原因必须进入 GitHub Issue / PR。
