@@ -2,13 +2,15 @@
 
 > Status: canonical
 > Scope: AI 执行者、Project Owner 代理、DeepSeek TUI、Codex、规则 Worker、本地操作者
-> Sources: #121, #122, #142, #143, #209-#216, #220-#221, #229, #231, #236, #245, #247, #275, #278, #284, #294
+> Sources: #121, #122, #142, #143, #209-#216, #220-#221, #229, #231, #236, #245, #247, #275, #278, #284, #294, Project Owner latest rulings
 
 本规范从 Huayan 项目既有 Issue、PR 评论、Owner 裁决和执行返工中重新收集、归并、去重而来。后续 AI 执行不得只读某个 Issue 的旧正文，必须以本规范、AGENTS.md、AI Project OS、当前 Issue 最新裁决和 GitHub 实时状态共同判断。
 
 ## 1. 项目定义
 
 Huayan 是模型驱动工业应用平台。
+
+对外中文名称使用“华颜软件”，英文名称使用“Huayan Software”。
 
 SCADA/HMI 只是 Huayan 在工业应用中的运行展示、监控交互和工程交付形态之一，不是项目上位定义。
 
@@ -38,7 +40,7 @@ SCADA/HMI 只是 Huayan 在工业应用中的运行展示、监控交互和工�
 - current-state.md 只作历史参考，以 GitHub 实时状态为准。
 - 旧 Issue 正文如被后续裁决覆盖，必须查看“当前有效裁决”区或最新评论。
 
-## 4. Issue 标题与模板规则
+## 4. Issue 标题、模板与 milestone 规则
 
 Issue 标题统一三段式：
 
@@ -59,12 +61,24 @@ V0.0.0.1 / V0.1.0.0 / V0.2.0.0 / V0.3.0.0 / V1.0.0.0 / V2.0.0.0 / V3.0.0.0
 
 Issue 正文必须使用项目现有 Issue 模板字段或等价字段，不得自创不可复核格式。
 
+所有 Issue 必须绑定 milestone。No Milestone 只能作为临时异常池，不能作为正常任务池。
+
+Milestone 规则：
+
+- Issue Intake 时必须检查 milestone。
+- 无 milestone 的 Issue 不得领取开发，只能领取治理分派任务。
+- 目标版本字段、Issue 标题目标版本和 GitHub milestone 必须一致或有明确裁决说明。
+- 批量补 milestone 属于治理类批量任务，必须按不会产生合并冲突的方式执行，并在完成后抽检。
+- Project Owner / Project Owner 代理应定期清理 No Milestone 队列。
+
 ## 5. Issue Intake 规则
 
 领取前必须检查：
 
 - Issue 是否 open。
 - priority / area / type / target 标签是否完整。
+- milestone 是否存在。
+- target 版本、标题版本和 milestone 是否一致。
 - 是否有明确验收标准。
 - 是否已有 open PR。
 - 是否存在未处理 Owner Gate。
@@ -134,6 +148,7 @@ Atomic Task 必须满足：
 
 - 同一 PR 内分别补充 PR 模板、Issue 模板、DeepSeek Profile、branch-cleanup 文档。
 - 批量抽查 closed Issue 评论链后，只更新追溯矩阵的新增行。
+- 批量补齐无 milestone Issue 的 milestone，只修改 Issue 元数据，不修改仓库文件。
 - 多个 Issue 模板追加相同 Atomic Task Gate 提示，且不改动原字段语义。
 
 禁止的批量任务：
@@ -155,26 +170,55 @@ Atomic Task 必须满足：
 - Mergeability check before merge:
 ```
 
-## 9. 执行者职责边界
+## 9. PO 代理与 worker 批量交付规则
+
+PO 代理负责顶层规划、任务拆分、批量交付包、裁决和验收；worker 负责领取被确认的 Atomic Task 批量执行。
+
+目标是降低 PO 协调工作量，而不是让 PO 在聊天中逐条转发任务。
+
+PO 代理交给 worker 的批量任务包必须包含：
+
+- Batch ID 或关联 Issue。
+- 本批任务目标。
+- 子任务清单。
+- 每个子任务的 Issue 编号、目标版本、milestone、范围、不做范围。
+- 文件或元数据操作边界。
+- 冲突规避策略。
+- 本地验证或人工 checklist。
+- 完成后通知方式。
+
+worker 完成批量任务后必须：
+
+- 在 GitHub 回写每个子任务执行结果。
+- 标记未完成、blocked 或 needs-owner-gate 项。
+- 汇总本批次完成情况。
+- 通过企业微信通知 PO。
+
+企业微信通知必须包含：项目、Batch ID、完成摘要、失败/阻断项、GitHub 链接和需要 PO 动作。不得包含 Secret、Token 或 Webhook。
+
+## 10. 执行者职责边界
 
 Project Owner / Project Owner 代理：
 
 - 顶层设计、WBS、裁决、排序、验收、合并判断。
 - 判断 Actions 失败是否可由本地验证替代。
 - 合并后触发源分支删除或创建 branch-cleanup 任务。
+- 向 worker 交付不会产生合并冲突的批量任务包。
 
 DeepSeek TUI：
 
 - 执行被确认的 Atomic Task。
+- 执行 PO 代理交付的批量任务包。
 - 不跟随代理即时工作流。
 - 不领取 Epic / Parent / Roadmap / 发布门槛任务。
 - 不扩大范围；遇到高风险或边界不清时回写 blocked。
+- 批量任务完成后通过企业微信通知 PO。
 
 Codex / 其他 AI：
 
 - 可做代码、文档、预研或规则任务，但必须遵守 Issue Intake、Atomic Task Gate、Owner Gate、本地验证和无合并冲突批量任务规则。
 
-## 10. 分支与 PR 生命周期
+## 11. 分支与 PR 生命周期
 
 - 不得直接推 main。
 - 每个开发分支必须关联 Issue 或明确治理任务。
@@ -190,7 +234,7 @@ Codex / 其他 AI：
 Issue completed = PR merged-main + source branch deleted + result written back
 ```
 
-## 11. PR Body 必填内容
+## 12. PR Body 必填内容
 
 PR body 至少包含：
 
@@ -207,7 +251,7 @@ PR body 至少包含：
 - merged-main 状态。
 - 源分支收口说明。
 
-## 12. 本地验证优先
+## 13. 本地验证优先
 
 在 Huayan 未定版开源前，GitHub Actions 受私有仓库额度限制，不能作为唯一硬门禁。
 
@@ -230,7 +274,7 @@ Actions 失败必须分类：
 
 如果本地 Qt / CMake / Secret / 设备环境不可用，必须写 blocked 或 skip-real-send，不得伪造通过。
 
-## 13. Owner Gate
+## 14. Owner Gate
 
 以下必须 Owner Gate：
 
@@ -245,9 +289,9 @@ Actions 失败必须分类：
 - 发布阻塞。
 - 最终验收。
 
-企业微信是通知通道之一，但不得只依赖 GitHub Actions。必须保留本地/DeepSeek TUI 可执行的通知路径，真实发送只能从环境变量读取 webhook，禁止写入仓库。
+企业微信是正式通知通道之一，但不得只依赖 GitHub Actions。必须保留本地/DeepSeek TUI 可执行的通知路径，真实发送只能从环境变量读取 webhook，禁止写入仓库。
 
-## 14. 治理类任务替代流程
+## 15. 治理类任务替代流程
 
 不修改仓库文件、只修改 GitHub Issue 元数据的治理任务，可不走代码 PR，但必须走替代流程：
 
@@ -257,7 +301,7 @@ Intake → Atomic Task Gate 或治理授权 → 执行计划 → 操作清单 �
 
 不可混入业务代码。需要代码修改时，必须重新走标准 PR 流程。
 
-## 15. 资产、依赖与开源边界
+## 16. 资产、依赖与开源边界
 
 - 禁止提交未授权第三方商业素材。
 - 素材必须登记来源、授权、用途和是否可开源。
@@ -265,7 +309,7 @@ Intake → Atomic Task Gate 或治理授权 → 执行计划 → 操作清单 �
 - 开源核心、行业应用包、私有资产必须区分。
 - 私有素材不得混入开源核心目录。
 
-## 16. 预研任务规则
+## 17. 预研任务规则
 
 预研任务不得伪装成实现完成。
 
@@ -277,7 +321,7 @@ Intake → Atomic Task Gate 或治理授权 → 执行计划 → 操作清单 �
 - 后续拆分建议。
 - 是否进入实现的 Owner Gate 判断。
 
-## 17. 风险与回滚
+## 18. 风险与回滚
 
 AI 发现以下问题必须登记或回写风险：
 
@@ -290,8 +334,10 @@ AI 发现以下问题必须登记或回写风险：
 - 分支堆积。
 - 文档多于可运行能力。
 - 批量任务未做冲突规避。
+- No Milestone Issue 堆积。
+- worker 完成批量任务后未通知 PO。
 
-## 18. 最小聊天格式
+## 19. 最小聊天格式
 
 聊天只输出：
 
