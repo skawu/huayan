@@ -2,7 +2,7 @@
 
 > Status: canonical
 > Scope: AI 执行者、Project Owner 代理、DeepSeek TUI、Codex、规则 Worker、本地操作者
-> Sources: #121, #122, #142, #143, #209-#216, #229, #231, #236, #245, #247, #275, #278, #284, #294
+> Sources: #121, #122, #142, #143, #209-#216, #220-#221, #229, #231, #236, #245, #247, #275, #278, #284, #294
 
 本规范从 Huayan 项目既有 Issue、PR 评论、Owner 裁决和执行返工中重新收集、归并、去重而来。后续 AI 执行不得只读某个 Issue 的旧正文，必须以本规范、AGENTS.md、AI Project OS、当前 Issue 最新裁决和 GitHub 实时状态共同判断。
 
@@ -117,7 +117,45 @@ Atomic Task 必须满足：
 - 同时包含模型定义和 UI 实现。
 - 同时包含功能实现和行业模板。
 
-## 8. 执行者职责边界
+## 8. 无合并冲突批量任务规则
+
+批量任务可以执行，但必须以“不会产生合并冲突”为硬约束。
+
+批量任务只允许在以下条件同时满足时进入执行：
+
+- 每个子任务都能被识别为 Atomic Task 或治理授权项。
+- 每个子任务的文件范围或文档段落范围明确。
+- 子任务之间不修改同一文件的同一段落。
+- 不与当前 open PR 修改同一高风险文件段落。
+- 批量任务开始前记录批量清单、文件范围、冲突规避策略。
+- 批量任务结束前重新检查 PR mergeable 状态。
+
+允许的无冲突批量任务示例：
+
+- 同一 PR 内分别补充 PR 模板、Issue 模板、DeepSeek Profile、branch-cleanup 文档。
+- 批量抽查 closed Issue 评论链后，只更新追溯矩阵的新增行。
+- 多个 Issue 模板追加相同 Atomic Task Gate 提示，且不改动原字段语义。
+
+禁止的批量任务：
+
+- 多个 Agent 同时修改同一个文档核心段落。
+- 同一批次混入业务代码、workflow 权限、文档治理和资源迁移。
+- 在未检查 open PR 的情况下批量改动模板、构建脚本或 Runtime 主路径。
+- 用“批量任务”绕过 Owner Gate、Atomic Task Gate 或本地验证。
+
+批量任务 PR Body 必须包含：
+
+```markdown
+## Non-conflicting batch work
+
+- Batch scope:
+- File/section ownership:
+- Conflict avoidance:
+- Open PR overlap check:
+- Mergeability check before merge:
+```
+
+## 9. 执行者职责边界
 
 Project Owner / Project Owner 代理：
 
@@ -134,9 +172,9 @@ DeepSeek TUI：
 
 Codex / 其他 AI：
 
-- 可做代码、文档、预研或规则任务，但必须遵守 Issue Intake、Atomic Task Gate、Owner Gate 和本地验证规则。
+- 可做代码、文档、预研或规则任务，但必须遵守 Issue Intake、Atomic Task Gate、Owner Gate、本地验证和无合并冲突批量任务规则。
 
-## 9. 分支与 PR 生命周期
+## 10. 分支与 PR 生命周期
 
 - 不得直接推 main。
 - 每个开发分支必须关联 Issue 或明确治理任务。
@@ -152,7 +190,7 @@ Codex / 其他 AI：
 Issue completed = PR merged-main + source branch deleted + result written back
 ```
 
-## 10. PR Body 必填内容
+## 11. PR Body 必填内容
 
 PR body 至少包含：
 
@@ -161,6 +199,7 @@ PR body 至少包含：
 - 变更范围。
 - 不做范围。
 - Atomic Task Gate 结论。
+- Non-conflicting batch work 结论（如为批量任务）。
 - 本地验证命令。
 - 本地验证结果。
 - Actions 失败分类（如有）。
@@ -168,7 +207,7 @@ PR body 至少包含：
 - merged-main 状态。
 - 源分支收口说明。
 
-## 11. 本地验证优先
+## 12. 本地验证优先
 
 在 Huayan 未定版开源前，GitHub Actions 受私有仓库额度限制，不能作为唯一硬门禁。
 
@@ -191,7 +230,7 @@ Actions 失败必须分类：
 
 如果本地 Qt / CMake / Secret / 设备环境不可用，必须写 blocked 或 skip-real-send，不得伪造通过。
 
-## 12. Owner Gate
+## 13. Owner Gate
 
 以下必须 Owner Gate：
 
@@ -208,7 +247,7 @@ Actions 失败必须分类：
 
 企业微信是通知通道之一，但不得只依赖 GitHub Actions。必须保留本地/DeepSeek TUI 可执行的通知路径，真实发送只能从环境变量读取 webhook，禁止写入仓库。
 
-## 13. 治理类任务替代流程
+## 14. 治理类任务替代流程
 
 不修改仓库文件、只修改 GitHub Issue 元数据的治理任务，可不走代码 PR，但必须走替代流程：
 
@@ -218,7 +257,7 @@ Intake → Atomic Task Gate 或治理授权 → 执行计划 → 操作清单 �
 
 不可混入业务代码。需要代码修改时，必须重新走标准 PR 流程。
 
-## 14. 资产、依赖与开源边界
+## 15. 资产、依赖与开源边界
 
 - 禁止提交未授权第三方商业素材。
 - 素材必须登记来源、授权、用途和是否可开源。
@@ -226,7 +265,7 @@ Intake → Atomic Task Gate 或治理授权 → 执行计划 → 操作清单 �
 - 开源核心、行业应用包、私有资产必须区分。
 - 私有素材不得混入开源核心目录。
 
-## 15. 预研任务规则
+## 16. 预研任务规则
 
 预研任务不得伪装成实现完成。
 
@@ -238,7 +277,7 @@ Intake → Atomic Task Gate 或治理授权 → 执行计划 → 操作清单 �
 - 后续拆分建议。
 - 是否进入实现的 Owner Gate 判断。
 
-## 16. 风险与回滚
+## 17. 风险与回滚
 
 AI 发现以下问题必须登记或回写风险：
 
@@ -250,8 +289,9 @@ AI 发现以下问题必须登记或回写风险：
 - 未授权素材或依赖。
 - 分支堆积。
 - 文档多于可运行能力。
+- 批量任务未做冲突规避。
 
-## 17. 最小聊天格式
+## 18. 最小聊天格式
 
 聊天只输出：
 
