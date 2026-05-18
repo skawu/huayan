@@ -37,8 +37,9 @@ void RuntimeDataBridge::connectProtocolQuality(QObject *adapter)
 
 void RuntimeDataBridge::handleTagQualityReceived(const QString &tagName, int quality, const QString &)
 {
-    // 范围校验：确保 quality 在有效枚举范围内
-    if (quality < 0 || quality > static_cast<int>(TagQuality::Unknown)) {
+    // 范围校验：确保 quality 在 TagQuality 有效枚举范围内。
+    if (quality < static_cast<int>(TagQuality::Good)
+        || quality > static_cast<int>(TagQuality::Disconnected)) {
         quality = static_cast<int>(TagQuality::Unknown);
     }
     const TagQuality q = static_cast<TagQuality>(quality);
@@ -47,7 +48,7 @@ void RuntimeDataBridge::handleTagQualityReceived(const QString &tagName, int qua
         return;
     }
 
-    // 同步本地缓存：如果 tag 已在缓存中，更新 quality 字段
+    // 同步本地缓存：如果 tag 已在缓存中，更新 quality 字段。
     auto it = m_tagCache.find(tagName);
     if (it != m_tagCache.end()) {
         it->insert(QStringLiteral("quality"), quality);
