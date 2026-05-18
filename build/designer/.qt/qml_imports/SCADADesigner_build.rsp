@@ -1,9 +1,0 @@
--rootPath
-/home/hdzk/workspace/scada/huayan/designer
--cmake-output
--output-file
-/home/hdzk/workspace/scada/huayan/build/designer/.qt/qml_imports/SCADADesigner_build.cmake
--importPath
-/home/hdzk/workspace/scada/huayan/build/designer
--importPath
-/opt/Qt/6.8.3/gcc_64/qml

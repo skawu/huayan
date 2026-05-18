@@ -1,9 +1,0 @@
--rootPath
-/home/hdzk/workspace/scada/huayan/runtime
--cmake-output
--output-file
-/home/hdzk/workspace/scada/huayan/build/runtime/.qt/qml_imports/SCADARuntime_conf.cmake
--importPath
-/home/hdzk/workspace/scada/huayan/build/runtime
--importPath
-/opt/Qt/6.8.3/gcc_64/qml
