@@ -6,7 +6,7 @@
 
 ## 概述
 
-本目录包含 Huayan Runtime 最小演示工程，用于证明 ProjectDocument → Runtime → DataFlow / EventFlow 的最小闭环可用。
+本目录包含 Huayan Runtime 最小演示工程，用于验证 ProjectDocument → Runtime → DataFlow 的最小闭环。
 
 ## 使用方式
 
@@ -29,15 +29,18 @@ runtime-minimal/
 
 ## 演示范围
 
-- ProjectDocument 加载
-- Tag 数据驱动 UI 属性（DataFlow）
-- 按钮触发动作（EventFlow）
-- 模拟数据源（通过 MockTagService）
-- Runtime 可独立运行
+- V0.1 schema 下的 ProjectDocument 加载
+- Tag 数据驱动 UI 属性（DataFlow：tag → BindingModel → UI property）
+- 模拟数据源（MockTagService + simulated_points.json，详见 #274）
+- Runtime 可独立加载并显示最少页面
+
+## 当前未包含
+
+- EventFlow actionModels：当前示例仅演示 DataFlow（tag → property 单向绑定），未包含动作触发。后续可结合 #150/#148 扩展。
+- quality 状态 UI 显示：quality 信号已在 #244/#245 实现消费链路，UI 质量状态渲染为后续任务。
 
 ## 依赖
 
 - #274 Runtime 模拟数据源测试框架
 - #245 quality 消费链路
 - #244 ModbusAdapter
-- #239 libmodbus 子模组
