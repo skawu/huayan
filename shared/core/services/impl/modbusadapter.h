@@ -32,7 +32,7 @@ public:
 
 signals:
     void pollCycleCompleted(int pointCount, int successCount);
-    void tagQualityReceived(const QString &tagName, DataQuality quality, const QString &description);
+    void tagQualityReceived(const QString &tagName, int quality, const QString &description);
 
 private slots:
     void onPollTimer();

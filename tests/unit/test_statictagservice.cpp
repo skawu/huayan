@@ -4,6 +4,7 @@
 #include <QTest>
 
 #include "core/services/statictagservice.h"
+#include "core/services/tagquality.h"
 
 class TestStaticTagService : public QObject
 {
@@ -180,6 +181,33 @@ private slots:
         QVERIFY(types.contains(QStringLiteral("array")));
         QVERIFY(types.contains(QStringLiteral("object")));
         QVERIFY(types.contains(QStringLiteral("status")));
+    }
+
+    // ── Quality 测试 ──────────────────────────────────────────
+
+    void testUpdateTagQualityThenGetTagInfo()
+    {
+        StaticTagService service;
+        service.registerTag(QStringLiteral("quality.test"), QStringLiteral("double"));
+        service.updateTagValue(QStringLiteral("quality.test"), 42.0);
+
+        // 初始 quality 应为 Unknown
+        QVariantMap info = service.getTagInfo(QStringLiteral("quality.test"));
+        QVERIFY(info.contains(QStringLiteral("quality")));
+        // 写入质量
+        service.updateTagQuality(QStringLiteral("quality.test"), TagQuality::Bad);
+        info = service.getTagInfo(QStringLiteral("quality.test"));
+        QCOMPARE(info.value(QStringLiteral("quality")).toInt(), static_cast<int>(TagQuality::Bad));
+    }
+
+    void testUpdateTagValueWithQualityReadsValueAndQuality()
+    {
+        StaticTagService service;
+        service.registerTag(QStringLiteral("quality.both"), QStringLiteral("double"));
+
+        service.updateTagValueWithQuality(QStringLiteral("quality.both"), QVariant(99.9), TagQuality::Good);
+        QCOMPARE(service.getTagValue(QStringLiteral("quality.both")).toDouble(), 99.9);
+        QCOMPARE(service.getTagQuality(QStringLiteral("quality.both")), QString::number(static_cast<int>(TagQuality::Good)));
     }
 };
 

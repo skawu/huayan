@@ -95,7 +95,7 @@ bool ModbusAdapter::ensureConnected() { return m_connected || connect(); }
 void ModbusAdapter::emitTagValueWithQuality(const QString &tagName, const QVariant &value, DataQuality quality)
 {
     emit tagValueReceived(tagName, value);
-    emit tagQualityReceived(tagName, quality, QString());
+    emit tagQualityReceived(tagName, static_cast<int>(quality), QString());
 }
 
 /// @brief 处理 libmodbus 返回值 -1：重置连接状态以便下一轮重连
