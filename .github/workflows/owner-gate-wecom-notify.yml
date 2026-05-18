@@ -65,6 +65,25 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
+          normalize_status() {
+            local raw="${1:-}"
+            case "$raw" in
+              blocked|owner-gate-required|needs-owner-decision|needs-owner-review)
+                echo "blocked"
+                ;;
+              ready|ready-for-review|acceptance:ready|ready_for_review)
+                echo "ready"
+                ;;
+              completed|done|merged|closed)
+                echo "completed"
+                ;;
+              *)
+                echo "pending"
+                ;;
+            esac
+          }
+
           if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
             OBJECT="${{ inputs.object }}"
             STATUS="${{ inputs.status }}"
@@ -73,14 +92,21 @@ jobs:
             ACTION="${{ inputs.action }}"
           elif [[ "${{ github.event_name }}" == "issues" ]]; then
             OBJECT="Issue #${{ github.event.issue.number }}"
-            STATUS="${{ github.event.label.name }}"
-            REASON="Issue labeled: ${{ github.event.label.name }}"
+            RAW_STATUS="${{ github.event.label.name }}"
+            STATUS="$(normalize_status "$RAW_STATUS")"
+            REASON="Issue labeled: $RAW_STATUS"
             URL="${{ github.event.issue.html_url }}"
             ACTION="review"
           elif [[ "${{ github.event_name }}" == "pull_request_target" ]]; then
             OBJECT="PR #${{ github.event.pull_request.number }}"
-            STATUS="${{ github.event.action }}"
-            REASON="PR event: ${{ github.event.action }}"
+            RAW_STATUS="${{ github.event.action }}"
+            if [[ "${{ github.event.action }}" == "labeled" ]]; then
+              RAW_STATUS="${{ github.event.label.name }}"
+              REASON="PR labeled: $RAW_STATUS"
+            else
+              REASON="PR event: $RAW_STATUS"
+            fi
+            STATUS="$(normalize_status "$RAW_STATUS")"
             URL="${{ github.event.pull_request.html_url }}"
             ACTION="review"
           fi
