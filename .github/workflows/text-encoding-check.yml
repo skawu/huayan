@@ -9,6 +9,10 @@ on:
 env:
   LANG: C.UTF-8
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   text-encoding-check:
     name: Text encoding and garbled text guard
@@ -16,6 +20,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Check for UTF-8 BOM in workflow files
         run: |
@@ -28,5 +34,18 @@ jobs:
           done
           exit $FAILED
 
-      - name: Run text encoding check
+      - name: Determine changed files for PR
+        id: changed
+        if: github.event_name == 'pull_request'
+        run: |
+          FILES=$(git diff --name-only "${{ github.event.pull_request.base.sha }}" HEAD | tr '\n' ',' | sed 's/,$//')
+          echo "files=$FILES" >> "$GITHUB_OUTPUT"
+          echo "Changed files: $FILES"
+
+      - name: Run text encoding check for PR changed files
+        if: github.event_name == 'pull_request'
+        run: python tools/ai-governance/check_text_encoding.py --changed-files "${{ steps.changed.outputs.files }}"
+
+      - name: Run full text encoding check on main push
+        if: github.event_name != 'pull_request'
         run: python tools/ai-governance/check_text_encoding.py
