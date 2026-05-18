@@ -6,7 +6,7 @@
 ## 接手总流程
 
 ```text
-AGENTS.md → 接手索引（本文）→ 必读文档 → 项目原则 → GitHub 状态检查 → 输出初始化报告 → Issue Intake → Atomic Task Gate → 本地验证 → PR → merged-main → 源分支删除
+AGENTS.md → 接手索引（本文）→ AI 开发规范 → 项目原则 → GitHub 状态检查 → 输出初始化报告 → Issue Intake → Atomic Task Gate → 本地验证 → PR → merged-main → 源分支删除
 ```
 
 ---
@@ -15,7 +15,7 @@ AGENTS.md → 接手索引（本文）→ 必读文档 → 项目原则 → GitH
 
 仓库根目录 `AGENTS.md` 是所有 AI Agent 的统一接手入口。
 
-完成标准：已读取 AGENTS.md，理解项目定义、Atomic Task Gate、本地验证优先、Actions 失败分类、源分支删除必选规则与完成定义。
+完成标准：已读取 AGENTS.md，理解项目定义、AI 开发规范、Atomic Task Gate、本地验证优先、Actions 失败分类、源分支删除必选规则与完成定义。
 
 ---
 
@@ -26,17 +26,18 @@ AGENTS.md → 接手索引（本文）→ 必读文档 → 项目原则 → GitH
 | 序号 | 文件路径 | 用途 | 耗时 |
 |------|----------|------|------|
 | 1 | AGENTS.md | 统一接手入口、项目定义、必选规则、完成定义 | 1min |
-| 2 | docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md | Atomic Task、本地验证、Actions 失败分类、分支删除必选规则 | 3min |
-| 3 | docs/05-ai-project-os/README.md | AI 协作开发总体架构、角色边界、流程概览 | 3min |
-| 4 | docs/05-ai-project-os/ai-project-os.md | AI 执行硬规则、DoD Gate、禁止事项 | 3min |
-| 5 | docs/05-ai-project-os/new-chat-handoff.md | 当前项目交接、任务源规则、写操作规则、Owner Gate 通知 | 5min |
-| 6 | docs/04-development/agent-runtime-profiles.md | Runtime Profile 目录与统一规则 | 1min |
-| 7 | docs/04-development/audit-system.md | 审计层级 L0-L6、触发条件与输出要求 | 3min |
-| 8 | docs/00-project/project-positioning.md | 项目长期定位、固定技术路线 | 1min |
-| 9 | docs/00-project/project-constitution.md | 不可漂移原则（Qt/QML 主线、Runtime First、模型驱动、煤矿优先） | 3min |
-| 10 | docs/00-project/current-state.md | 当前版本、主线状态、P0 阻断（仅作参考，以 GitHub 实时状态为准） | 2min |
+| 2 | docs/05-ai-project-os/ai-development-standard.md | 从 Issue / PR / Owner 裁决抽取重构后的 AI 开发总规范 | 5min |
+| 3 | docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md | Atomic Task、本地验证、Actions 失败分类、分支删除必选规则 | 3min |
+| 4 | docs/05-ai-project-os/README.md | AI 协作开发总体架构、角色边界、流程概览 | 3min |
+| 5 | docs/05-ai-project-os/ai-project-os.md | AI 执行硬规则、DoD Gate、禁止事项 | 3min |
+| 6 | docs/05-ai-project-os/new-chat-handoff.md | 当前项目交接、任务源规则、写操作规则、Owner Gate 通知 | 5min |
+| 7 | docs/04-development/agent-runtime-profiles.md | Runtime Profile 目录与统一规则 | 1min |
+| 8 | docs/04-development/audit-system.md | 审计层级 L0-L6、触发条件与输出要求 | 3min |
+| 9 | docs/00-project/project-positioning.md | 项目长期定位、固定技术路线 | 1min |
+| 10 | docs/00-project/project-constitution.md | 不可漂移原则（Qt/QML 主线、Runtime First、模型驱动、煤矿优先） | 3min |
+| 11 | docs/00-project/current-state.md | 当前版本、主线状态、P0 阻断（仅作参考，以 GitHub 实时状态为准） | 2min |
 
-总耗时：约 20-25 分钟。
+总耗时：约 25-30 分钟。
 
 ---
 
@@ -130,6 +131,7 @@ Issue completed = PR merged-main + source branch deleted + result written back
 
 ## 相关文档
 
+- docs/05-ai-project-os/ai-development-standard.md — AI 开发总规范
 - docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md — Atomic Task、本地验证、分支清理必选规则
 - docs/04-development/agent-profiles/ — 各 Runtime 具体 Profile
 - docs/05-ai-project-os/README.md — AI Project OS 流程规范
