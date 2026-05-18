@@ -25,6 +25,8 @@
 | #212 | 新 AI 接手初始化、标签缺失、裁决覆盖链、治理任务替代流程等系统性问题 | Issue Intake、当前有效裁决、治理类任务替代流程 |
 | #215 | open Issue 标签基线 | Issue Intake 标签检查 |
 | #216 | 当前有效裁决区规范 | 当前有效裁决区 |
+| #217 comments | 已通过 #223 合入治理类任务替代执行流程，并在评论链确认 completed | 治理类任务替代流程 |
+| #218 | current-state.md 降级为参考源 | GitHub 实时状态优先 |
 
 ## 3. Atomic Task 与任务粒度
 
@@ -34,12 +36,14 @@
 | #284 | 明确 Atomic Task 粒度门禁，避免 DeepSeek TUI 频繁被打回 | Atomic Task Gate、必须拆分信号 |
 | #245 | 可执行 Issue 示例：一个目标、一个主链路、明确不做范围、本地验证命令 | Atomic Task 模板与 DoD |
 | #278 | 可执行治理任务示例：本地通知路径、dry-run、secret 边界 | Owner Gate、本地验证、Secret 安全 |
+| Project Owner 最新裁决 | work 必须按不会产生合并冲突的批量任务执行 | 无合并冲突批量任务规则 |
 
 ## 4. 执行者职责与队列治理
 
 | 来源 | 抽取规则 | 进入规范 |
 |------|----------|----------|
 | #121 | DeepSeek TUI 标准二次开发环境、Issue→PR→本地验证→回写流程 | 执行者职责、本地验证 |
+| #213 comments | 已通过 #223 合入 Project Owner 复核后下一步回流规则，并在评论链确认 completed | 回流规则、最小聊天格式 |
 | #236 | Project Owner 代理裁决队列、DeepSeek TUI 不停留在聊天、分支清理队列 | 执行者职责、分支清理、最小聊天格式 |
 | #247 | DeepSeek 不跟随代理即时任务，而服从整体 WBS | 执行者职责边界 |
 
@@ -48,6 +52,7 @@
 | 来源 | 抽取规则 | 进入规范 |
 |------|----------|----------|
 | #122 | PR 合并与源分支清理硬门禁 | 分支与 PR 生命周期 |
+| #220 comments | 已执行 merged-main 分支扫描、删除和回写闭环 | Branch Cleanup 执行说明 |
 | #236 | 合并后源分支删除由执行队列处理并回写 | 分支与 PR 生命周期 |
 | #245 | PR body 必须包含 source branch closeout | PR Body 必填内容 |
 | Project Owner 最新裁决 | 合并后源分支删除是必选项，不再允许 keep reason 作为默认完成口径 | 完成定义、Branch Cleanup Task |
@@ -58,6 +63,7 @@
 |------|----------|----------|
 | #121 | 本地开发环境必须记录构建与验证链 | 本地验证优先 |
 | #155 | CMake / CTest 最小测试基线 | 本地验证优先 |
+| #221 comments | 已通过 #223 合入 Issue Intake 标签规则，并确认源分支已删除 | Issue Intake、完成闭环 |
 | #275 | GitHub Actions 额度不足，需要区分轻量门禁、完整构建和本地验证 | 本地验证优先、Actions 失败分类 |
 | #278 | Owner Gate 通知不能只依赖 GitHub Actions | Owner Gate、本地执行路径 |
 | Project Owner 最新裁决 | 未定版开源前不要依赖 CI，当前私有仓库 Actions 一定失败或不稳定 | Actions 非唯一硬门禁 |
@@ -66,6 +72,8 @@
 
 | 来源 | 抽取规则 | 进入规范 |
 |------|----------|----------|
+| #117 | Owner Gate 企业微信通知可操作化增强，GitHub 留痕闭环 | Owner Gate 通知处理方式 |
+| #219 | Owner Gate 企业微信通知触发规则与消息模板 | Owner Gate 通知模板 |
 | #231 | 企业微信通知最小闭环、Secret 不入库 | Owner Gate、Secret 安全 |
 | #278 | Actions 不可用时本地/DeepSeek TUI 可执行通知命令 | Owner Gate、本地通知路径 |
 | #236 | Owner Gate 异步通知，不立即阻塞整个队列 | Owner Gate、执行队列 |
@@ -90,8 +98,5 @@
 
 以下规则已识别，但建议后续再拆单独 Atomic Task 完善：
 
-- Issue 模板 YAML 中自动提示 Atomic Task Gate。
-- PR 模板中强制加入本地验证与 Actions 失败分类字段。
-- branch-cleanup 独立脚本或 gh 命令说明。
-- DeepSeek TUI 本地开发环境文档与最新 AI 开发规范同步。
-- current-state.md 增加“仅供参考，以 GitHub 实时状态为准”的明显提示。
+- branch-cleanup 自动脚本可在后续实现，本 PR 先固化人工/gh 执行说明。
+- current-state.md 顶部提示可后续单独补丁同步。
