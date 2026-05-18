@@ -1,4 +1,6 @@
 #include "modbusadapter.h"
+#include "../tagquality.h"
+
 #include <QDebug>
 
 extern "C" {
@@ -6,6 +8,19 @@ extern "C" {
 }
 
 static constexpr int MAX_REGISTER_QUANTITY = 125;
+
+static int toTagQualityInt(DataQuality quality)
+{
+    switch (quality) {
+    case DataQuality::Good:
+        return static_cast<int>(TagQuality::Good);
+    case DataQuality::Bad:
+        return static_cast<int>(TagQuality::Bad);
+    case DataQuality::Uncertain:
+        return static_cast<int>(TagQuality::Stale);
+    }
+    return static_cast<int>(TagQuality::Unknown);
+}
 
 ModbusAdapter::ModbusAdapter(QObject *parent)
     : IProtocolAdapter(parent)
@@ -95,7 +110,7 @@ bool ModbusAdapter::ensureConnected() { return m_connected || connect(); }
 void ModbusAdapter::emitTagValueWithQuality(const QString &tagName, const QVariant &value, DataQuality quality)
 {
     emit tagValueReceived(tagName, value);
-    emit tagQualityReceived(tagName, static_cast<int>(quality), QString());
+    emit tagQualityReceived(tagName, toTagQualityInt(quality), QString());
 }
 
 /// @brief 处理 libmodbus 返回值 -1：重置连接状态以便下一轮重连
