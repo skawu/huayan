@@ -14,12 +14,14 @@ Required reading order:
 
 1. `AGENTS.md`
 2. `docs/05-ai-project-os/agent-handoff-index.md`（统一接手索引）
-3. `docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md`
-4. Current GitHub Issue or PR
+3. `docs/05-ai-project-os/ai-development-standard.md`
+4. `docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md`
+5. Current GitHub Issue or PR
 
 Mandatory rules:
 
 - Huayan is a model-driven industrial application platform, not a SCADA/HMI platform.
+- `docs/05-ai-project-os/ai-development-standard.md` is the consolidated AI development standard extracted from project Issues and Owner rulings.
 - Only Atomic Tasks can be implemented directly.
 - Before opening or updating a PR, write local validation results back to GitHub.
 - GitHub Actions may fail because this is a private repository with limited quota; classify Actions failures instead of treating all failures as code failures.
