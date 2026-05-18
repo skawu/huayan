@@ -32,6 +32,7 @@
 | schemaVersion | project.schemaVersion | 工程 schema 版本 | `1.0.0` |
 | documentVersion | 顶层 | 文档格式版本 | `1.0.0` |
 | appVersion | project.appVersion | 创建工程的应用版本 | `0.1.0.0` |
+| projectVersion | project.projectVersion | 工程自身版本 | `0.1.0.0` |
 
 ## 3. ProjectModel 字段
 
@@ -42,10 +43,13 @@
 | entryPageId | string | ✅ | 启动页 ID | 读写 | 读取 |
 | designResolution | object | ✅ | `{width, height}` | 读写 | 读取 |
 | schemaVersion | string | ✅ | schema 版本 | 创建 | 读取 |
+| projectVersion | string | | 工程版本 | 读写 | 读取 |
 | appVersion | string | | 应用版本 | 创建 | 读取 |
 | tags | array | | Tag 定义列表 | 读写 | 读取 |
 | pages | array | ✅ | 页面列表 | 读写 | 读取 |
 | dataSources | array | | 数据源配置 | 读写 | 读取 |
+| alarms | array | | 告警规则，V0.1 可为空 | 读写 | 读取 |
+| trends | array | | 趋势配置，V0.1 可为空 | 读写 | 读取 |
 | theme | object | | 主题配置 | 读写 | 读取 |
 
 ## 4. Project Metadata
@@ -70,7 +74,7 @@ ProjectDocument
   ├── metadata         文档元数据
   └── project          ProjectModel
         ├── projectId / name / entryPageId
-        ├── schemaVersion / appVersion
+        ├── schemaVersion / projectVersion / appVersion
         ├── designResolution
         ├── theme
         ├── tags[]              Tag 定义
@@ -86,14 +90,28 @@ ProjectDocument
         │                       ├── bindingModels[] 结构化绑定
         │                       ├── actions         弱结构动作
         │                       └── actionModels[]  结构化动作
-        └── dataSources[]      数据源配置
-              └── dataSource    单个数据源
-                    ├── type / id / label
-                    ├── config  协议配置
-                    └── tagMappings[]
+        ├── dataSources[]      数据源配置
+        │     └── dataSource    单个数据源
+        │           ├── type / id / label
+        │           ├── config  协议配置
+        │           └── tagMappings[]
+        ├── alarms[]           告警规则，引用 tag / binding / action
+        └── trends[]           趋势配置，引用 tag / dataSource
 ```
 
-## 6. ID / 引用规则
+## 6. DataFlow / EventFlow / RuntimeGraph 表达边界
+
+ProjectDocument 是工程模型事实源，但不要求在 V0.1.0.0 内形成独立的完整图数据库或复杂流程引擎。
+
+| 模型 | ProjectDocument 中的表达 | Runtime 使用方式 | V0.1 边界 |
+|------|--------------------------|------------------|-----------|
+| DataFlow | 由 `tags[]`、`dataSources[]`、`tagMappings[]`、`bindingModels[]` 共同表达 | RuntimeDataBridge / BindingEngine 读取并驱动 UI 属性 | 支持 tag value / quality 到 Runtime 的最小链路 |
+| EventFlow | 由 `actionModels[]` 与组件触发事件表达 | ActionDispatcher 消费动作并写 tag 或调用服务 | 支持最小 UI 事件到动作执行闭环 |
+| RuntimeGraph | Runtime 加载 ProjectDocument 后生成的运行期连接关系 | Runtime 内部构建，不直接作为 V0.1 持久化主模型 | V0.1 只要求可由 ProjectDocument 推导，不要求单独存储 |
+| AlarmFlow | 由 `alarms[]` 引用 tag / condition / action | Runtime 后续消费 | V0.1 可为空或作为后续扩展字段 |
+| TrendFlow | 由 `trends[]` 引用 tag / sampling / retention | Runtime 后续消费 | V0.1 可为空或作为后续扩展字段 |
+
+## 7. ID / 引用规则
 
 - `projectId`：UUID v4 或 slug（`huayan-v1-baseline`）
 - `page.id`：`page-<n>` 或 `page-<slug>`
@@ -101,9 +119,18 @@ ProjectDocument
 - `actionModel.id`：`<item-id>-action-<trigger>`
 - `bindingModel.id`：`<item-id>-binding-<property>`
 - `dataSource.id`：`<type>-<n>`
+- `alarm.id`：`alarm-<tag-or-domain>-<n>`
+- `trend.id`：`trend-<tag-or-domain>-<n>`
 - `tag.name`：蛇形命名（`temperature`、`motor_status`）
 
-## 7. Designer / Runtime 边界
+引用规则：
+
+- `bindingModel.sourceRef` 引用 `tag.name` 或数据源输出。
+- `actionModel.targetRef` 引用 `tag.name`、服务 ID 或组件 ID。
+- `dataSource.tagMappings[].tagName` 必须引用已定义 tag，或在加载时由 ProjectValidator 标记为待补齐。
+- `alarms[].sourceRef` 与 `trends[].sourceRef` 优先引用 `tag.name`。
+
+## 8. Designer / Runtime 边界
 
 | 领域 | Designer | Runtime |
 |------|----------|---------|
@@ -115,9 +142,11 @@ ProjectDocument
 | actions/actionModels | 编辑 | 消费执行 |
 | tags | 编辑 | 读取 + 更新值 |
 | dataSources | 编辑 | 读取 + 连接 |
+| alarms | 编辑规则 | V0.1 可忽略或只读 |
+| trends | 编辑配置 | V0.1 可忽略或只读 |
 | theme | 编辑 | 读取 |
 
-## 8. 最小工程示例
+## 9. 最小工程示例
 
 ```json
 {
@@ -126,12 +155,23 @@ ProjectDocument
   "storageFormat": "json",
   "project": {
     "schemaVersion": "1.0.0",
+    "projectVersion": "0.1.0.0",
     "projectId": "minimal-demo",
     "name": "Minimal Demo",
     "entryPageId": "page-main",
     "designResolution": { "width": 1920, "height": 1080 },
     "tags": [
-      { "name": "temperature", "dataType": "double", "value": 23.5 }
+      { "name": "temperature", "dataType": "double", "value": 23.5, "quality": 0 }
+    ],
+    "dataSources": [
+      {
+        "id": "static-1",
+        "type": "static",
+        "label": "Static Demo",
+        "tagMappings": [
+          { "tagName": "temperature", "sourcePath": "value" }
+        ]
+      }
     ],
     "pages": [
       {
@@ -153,11 +193,14 @@ ProjectDocument
                 "sourcePath": "value",
                 "targetProperty": "value"
               }
-            ]
+            ],
+            "actionModels": []
           }
         ]
       }
     ],
+    "alarms": [],
+    "trends": [],
     "theme": {}
   },
   "metadata": {
@@ -168,7 +211,7 @@ ProjectDocument
 }
 ```
 
-## 9. 关联 Issue
+## 10. 关联 Issue
 
 - #247 WBS 总索引
 - #260 技术架构规划
