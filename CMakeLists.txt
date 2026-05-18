@@ -77,6 +77,7 @@ set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
+add_subdirectory(third_party/libmodbus)
 add_subdirectory(shared)
 add_subdirectory(designer)
 add_subdirectory(runtime)
