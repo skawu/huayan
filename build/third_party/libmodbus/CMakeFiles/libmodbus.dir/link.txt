@@ -1,0 +1,2 @@
+/usr/bin/ar qc liblibmodbus.a CMakeFiles/libmodbus.dir/libmodbus_autogen/mocs_compilation.cpp.o CMakeFiles/libmodbus.dir/src/modbus.c.o CMakeFiles/libmodbus.dir/src/modbus-data.c.o CMakeFiles/libmodbus.dir/src/modbus-tcp.c.o CMakeFiles/libmodbus.dir/src/modbus-rtu.c.o
+/usr/bin/ranlib liblibmodbus.a

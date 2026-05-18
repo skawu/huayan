@@ -1,0 +1,388 @@
+{
+	"BUILD_DIR" : "/home/hdzk/workspace/scada/huayan/build/shared/HuayanShared_autogen",
+	"CMAKE_BINARY_DIR" : "/home/hdzk/workspace/scada/huayan/build",
+	"CMAKE_CURRENT_BINARY_DIR" : "/home/hdzk/workspace/scada/huayan/build/shared",
+	"CMAKE_CURRENT_SOURCE_DIR" : "/home/hdzk/workspace/scada/huayan/shared",
+	"CMAKE_EXECUTABLE" : "/usr/bin/cmake",
+	"CMAKE_LIST_FILES" : [ "/home/hdzk/workspace/scada/huayan/shared/CMakeLists.txt" ],
+	"CMAKE_SOURCE_DIR" : "/home/hdzk/workspace/scada/huayan",
+	"DEP_FILE" : "",
+	"DEP_FILE_RULE_NAME" : "",
+	"HEADERS" : 
+	[
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/metadata/componentmetadata.h",
+			"MU",
+			"K7XRIOB6IY/moc_componentmetadata.cpp",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/project/actionmodel.h",
+			"MU",
+			"7SJYYFGINV/moc_actionmodel.cpp",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/project/bindingmodel.h",
+			"MU",
+			"7SJYYFGINV/moc_bindingmodel.cpp",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/project/datasourcenode.h",
+			"MU",
+			"7SJYYFGINV/moc_datasourcenode.cpp",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/project/pagemodel.h",
+			"MU",
+			"7SJYYFGINV/moc_pagemodel.cpp",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/project/projectdocument.h",
+			"MU",
+			"7SJYYFGINV/moc_projectdocument.cpp",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/project/projectfilereader.h",
+			"MU",
+			"7SJYYFGINV/moc_projectfilereader.cpp",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/project/projectmodel.h",
+			"MU",
+			"7SJYYFGINV/moc_projectmodel.cpp",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/project/projecttagmodel.h",
+			"MU",
+			"7SJYYFGINV/moc_projecttagmodel.cpp",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/project/widgetinstancemodel.h",
+			"MU",
+			"7SJYYFGINV/moc_widgetinstancemodel.cpp",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/services/iactionexecutor.h",
+			"MU",
+			"RIZZCN5Q4D/moc_iactionexecutor.cpp",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/services/ialarmservice.h",
+			"MU",
+			"RIZZCN5Q4D/moc_ialarmservice.cpp",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/services/iauthservice.h",
+			"MU",
+			"RIZZCN5Q4D/moc_iauthservice.cpp",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/services/ibindingengine.h",
+			"MU",
+			"RIZZCN5Q4D/moc_ibindingengine.cpp",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/services/ihistoryservice.h",
+			"MU",
+			"RIZZCN5Q4D/moc_ihistoryservice.cpp",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/services/impl/actionexecutor.h",
+			"MU",
+			"GJIBT3UTHV/moc_actionexecutor.cpp",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/services/impl/bindingengine.h",
+			"MU",
+			"GJIBT3UTHV/moc_bindingengine.cpp",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/services/impl/flowruntime.h",
+			"MU",
+			"GJIBT3UTHV/moc_flowruntime.cpp",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/services/impl/modbusadapter.h",
+			"MU",
+			"GJIBT3UTHV/moc_modbusadapter.cpp",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/services/iprotocoladapter.h",
+			"MU",
+			"RIZZCN5Q4D/moc_iprotocoladapter.cpp",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/services/itagservice.h",
+			"MU",
+			"RIZZCN5Q4D/moc_itagservice.cpp",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/services/mocktagservice.h",
+			"MU",
+			"RIZZCN5Q4D/moc_mocktagservice.cpp",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/services/runtimedatabridge.h",
+			"MU",
+			"RIZZCN5Q4D/moc_runtimedatabridge.cpp",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/services/statictagservice.h",
+			"MU",
+			"RIZZCN5Q4D/moc_statictagservice.cpp",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/services/tagservicefactory.h",
+			"MU",
+			"RIZZCN5Q4D/moc_tagservicefactory.cpp",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/widgets/widgetfactory.h",
+			"MU",
+			"OTOKCX6FFT/moc_widgetfactory.cpp",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/widgets/widgetmeta.h",
+			"MU",
+			"OTOKCX6FFT/moc_widgetmeta.cpp",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/widgets/widgetmetaregistry.h",
+			"MU",
+			"OTOKCX6FFT/moc_widgetmetaregistry.cpp",
+			null
+		]
+	],
+	"HEADER_EXTENSIONS" : [ "h", "hh", "h++", "hm", "hpp", "hxx", "in", "txx" ],
+	"INCLUDE_DIR" : "/home/hdzk/workspace/scada/huayan/build/shared/HuayanShared_autogen/include",
+	"MOC_COMPILATION_FILE" : "/home/hdzk/workspace/scada/huayan/build/shared/HuayanShared_autogen/mocs_compilation.cpp",
+	"MOC_DEFINITIONS" : 
+	[
+		"QT_CHARTS_LIB",
+		"QT_CORE_LIB",
+		"QT_GUI_LIB",
+		"QT_NETWORK_LIB",
+		"QT_NO_DEBUG",
+		"QT_OPENGLWIDGETS_LIB",
+		"QT_OPENGL_LIB",
+		"QT_QMLINTEGRATION_LIB",
+		"QT_QMLMETA_LIB",
+		"QT_QMLMODELS_LIB",
+		"QT_QMLWORKERSCRIPT_LIB",
+		"QT_QML_LIB",
+		"QT_QUICKCONTROLS2_LIB",
+		"QT_QUICK_LIB",
+		"QT_SQL_LIB",
+		"QT_WIDGETS_LIB"
+	],
+	"MOC_DEPEND_FILTERS" : 
+	[
+		[
+			"Q_PLUGIN_METADATA",
+			"[\n][ \t]*Q_PLUGIN_METADATA[ \t]*\\([^\\)]*FILE[ \t]*\"([^\"]+)\""
+		]
+	],
+	"MOC_INCLUDES" : 
+	[
+		"/home/hdzk/workspace/scada/huayan/shared",
+		"/home/hdzk/workspace/scada/huayan/third_party/libmodbus/src",
+		"/opt/Qt/6.8.3/gcc_64/include/QtCore",
+		"/opt/Qt/6.8.3/gcc_64/include",
+		"/opt/Qt/6.8.3/gcc_64/mkspecs/linux-g++",
+		"/opt/Qt/6.8.3/gcc_64/include/QtQuick",
+		"/opt/Qt/6.8.3/gcc_64/include/QtGui",
+		"/opt/Qt/6.8.3/gcc_64/include/QtQml",
+		"/opt/Qt/6.8.3/gcc_64/include/QtQmlIntegration",
+		"/opt/Qt/6.8.3/gcc_64/include/QtNetwork",
+		"/opt/Qt/6.8.3/gcc_64/include/QtQmlMeta",
+		"/opt/Qt/6.8.3/gcc_64/include/QtQmlModels",
+		"/opt/Qt/6.8.3/gcc_64/include/QtQmlWorkerScript",
+		"/opt/Qt/6.8.3/gcc_64/include/QtOpenGL",
+		"/opt/Qt/6.8.3/gcc_64/include/QtQuickControls2",
+		"/opt/Qt/6.8.3/gcc_64/include/QtSql",
+		"/opt/Qt/6.8.3/gcc_64/include/QtCharts",
+		"/opt/Qt/6.8.3/gcc_64/include/QtWidgets",
+		"/opt/Qt/6.8.3/gcc_64/include/QtOpenGLWidgets",
+		"/usr/include",
+		"/usr/include/c++/11",
+		"/usr/include/x86_64-linux-gnu/c++/11",
+		"/usr/include/c++/11/backward",
+		"/usr/lib/gcc/x86_64-linux-gnu/11/include",
+		"/usr/local/include",
+		"/usr/include/x86_64-linux-gnu"
+	],
+	"MOC_MACRO_NAMES" : 
+	[
+		"Q_OBJECT",
+		"Q_GADGET",
+		"Q_NAMESPACE",
+		"Q_NAMESPACE_EXPORT",
+		"Q_GADGET_EXPORT",
+		"Q_ENUM_NS"
+	],
+	"MOC_OPTIONS" : [],
+	"MOC_PATH_PREFIX" : false,
+	"MOC_PREDEFS_CMD" : 
+	[
+		"/usr/bin/c++",
+		"-dM",
+		"-E",
+		"-c",
+		"/usr/share/cmake-3.22/Modules/CMakeCXXCompilerABI.cpp"
+	],
+	"MOC_PREDEFS_FILE" : "/home/hdzk/workspace/scada/huayan/build/shared/HuayanShared_autogen/moc_predefs.h",
+	"MOC_RELAXED_MODE" : false,
+	"MOC_SKIP" : [],
+	"MULTI_CONFIG" : false,
+	"PARALLEL" : 8,
+	"PARSE_CACHE_FILE" : "/home/hdzk/workspace/scada/huayan/build/shared/CMakeFiles/HuayanShared_autogen.dir/ParseCache.txt",
+	"QT_MOC_EXECUTABLE" : "/opt/Qt/6.8.3/gcc_64/libexec/moc",
+	"QT_UIC_EXECUTABLE" : "/opt/Qt/6.8.3/gcc_64/libexec/uic",
+	"QT_VERSION_MAJOR" : 6,
+	"QT_VERSION_MINOR" : 8,
+	"SETTINGS_FILE" : "/home/hdzk/workspace/scada/huayan/build/shared/CMakeFiles/HuayanShared_autogen.dir/AutogenUsed.txt",
+	"SOURCES" : 
+	[
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/metadata/componentmetadata.cpp",
+			"MU",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/project/actionmodel.cpp",
+			"MU",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/project/bindingmodel.cpp",
+			"MU",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/project/datasourcenode.cpp",
+			"MU",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/project/pagemodel.cpp",
+			"MU",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/project/projectdocument.cpp",
+			"MU",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/project/projectfilereader.cpp",
+			"MU",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/project/projectmodel.cpp",
+			"MU",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/project/projecttagmodel.cpp",
+			"MU",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/project/widgetinstancemodel.cpp",
+			"MU",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/services/impl/actionexecutor.cpp",
+			"MU",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/services/impl/bindingengine.cpp",
+			"MU",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/services/impl/flowruntime.cpp",
+			"MU",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/services/impl/modbusadapter.cpp",
+			"MU",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/services/itagservice.cpp",
+			"MU",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/services/mocktagservice.cpp",
+			"MU",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/services/runtimedatabridge.cpp",
+			"MU",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/services/statictagservice.cpp",
+			"MU",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/services/tagservicefactory.cpp",
+			"MU",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/widgets/widgetfactory.cpp",
+			"MU",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/widgets/widgetmeta.cpp",
+			"MU",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/shared/core/widgets/widgetmetaregistry.cpp",
+			"MU",
+			null
+		]
+	],
+	"UIC_OPTIONS" : [],
+	"UIC_SEARCH_PATHS" : [],
+	"UIC_SKIP" : [],
+	"UIC_UI_FILES" : [],
+	"VERBOSITY" : 0
+}

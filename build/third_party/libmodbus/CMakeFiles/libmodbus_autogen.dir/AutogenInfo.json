@@ -1,0 +1,124 @@
+{
+	"BUILD_DIR" : "/home/hdzk/workspace/scada/huayan/build/third_party/libmodbus/libmodbus_autogen",
+	"CMAKE_BINARY_DIR" : "/home/hdzk/workspace/scada/huayan/build",
+	"CMAKE_CURRENT_BINARY_DIR" : "/home/hdzk/workspace/scada/huayan/build/third_party/libmodbus",
+	"CMAKE_CURRENT_SOURCE_DIR" : "/home/hdzk/workspace/scada/huayan/third_party/libmodbus",
+	"CMAKE_EXECUTABLE" : "/usr/bin/cmake",
+	"CMAKE_LIST_FILES" : 
+	[
+		"/home/hdzk/workspace/scada/huayan/third_party/libmodbus/CMakeLists.txt",
+		"/home/hdzk/workspace/scada/huayan/build/CMakeFiles/3.22.1/CMakeCCompiler.cmake",
+		"/usr/share/cmake-3.22/Modules/CMakeCInformation.cmake",
+		"/usr/share/cmake-3.22/Modules/CMakeLanguageInformation.cmake",
+		"/usr/share/cmake-3.22/Modules/Compiler/GNU-C.cmake",
+		"/usr/share/cmake-3.22/Modules/Compiler/GNU.cmake",
+		"/usr/share/cmake-3.22/Modules/Platform/Linux-GNU-C.cmake",
+		"/usr/share/cmake-3.22/Modules/Platform/Linux-GNU.cmake",
+		"/usr/share/cmake-3.22/Modules/CMakeCommonLanguageInclude.cmake"
+	],
+	"CMAKE_SOURCE_DIR" : "/home/hdzk/workspace/scada/huayan",
+	"DEP_FILE" : "",
+	"DEP_FILE_RULE_NAME" : "",
+	"HEADERS" : 
+	[
+		[
+			"/home/hdzk/workspace/scada/huayan/third_party/libmodbus/src/modbus-rtu.h",
+			"MU",
+			"UVLADIE3JM/moc_modbus-rtu.cpp",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/third_party/libmodbus/src/modbus-tcp.h",
+			"MU",
+			"UVLADIE3JM/moc_modbus-tcp.cpp",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/third_party/libmodbus/src/modbus.h",
+			"MU",
+			"UVLADIE3JM/moc_modbus.cpp",
+			null
+		]
+	],
+	"HEADER_EXTENSIONS" : [ "h", "hh", "h++", "hm", "hpp", "hxx", "in", "txx" ],
+	"INCLUDE_DIR" : "/home/hdzk/workspace/scada/huayan/build/third_party/libmodbus/libmodbus_autogen/include",
+	"MOC_COMPILATION_FILE" : "/home/hdzk/workspace/scada/huayan/build/third_party/libmodbus/libmodbus_autogen/mocs_compilation.cpp",
+	"MOC_DEFINITIONS" : [],
+	"MOC_DEPEND_FILTERS" : 
+	[
+		[
+			"Q_PLUGIN_METADATA",
+			"[\n][ \t]*Q_PLUGIN_METADATA[ \t]*\\([^\\)]*FILE[ \t]*\"([^\"]+)\""
+		]
+	],
+	"MOC_INCLUDES" : 
+	[
+		"/home/hdzk/workspace/scada/huayan/third_party/libmodbus/src",
+		"/home/hdzk/workspace/scada/huayan/third_party/libmodbus",
+		"/usr/include/c++/11",
+		"/usr/include/x86_64-linux-gnu/c++/11",
+		"/usr/include/c++/11/backward",
+		"/usr/lib/gcc/x86_64-linux-gnu/11/include",
+		"/usr/local/include",
+		"/usr/include/x86_64-linux-gnu",
+		"/usr/include"
+	],
+	"MOC_MACRO_NAMES" : 
+	[
+		"Q_OBJECT",
+		"Q_GADGET",
+		"Q_NAMESPACE",
+		"Q_NAMESPACE_EXPORT",
+		"Q_GADGET_EXPORT",
+		"Q_ENUM_NS"
+	],
+	"MOC_OPTIONS" : [],
+	"MOC_PATH_PREFIX" : false,
+	"MOC_PREDEFS_CMD" : 
+	[
+		"/usr/bin/c++",
+		"-dM",
+		"-E",
+		"-c",
+		"/usr/share/cmake-3.22/Modules/CMakeCXXCompilerABI.cpp"
+	],
+	"MOC_PREDEFS_FILE" : "/home/hdzk/workspace/scada/huayan/build/third_party/libmodbus/libmodbus_autogen/moc_predefs.h",
+	"MOC_RELAXED_MODE" : false,
+	"MOC_SKIP" : [],
+	"MULTI_CONFIG" : false,
+	"PARALLEL" : 8,
+	"PARSE_CACHE_FILE" : "/home/hdzk/workspace/scada/huayan/build/third_party/libmodbus/CMakeFiles/libmodbus_autogen.dir/ParseCache.txt",
+	"QT_MOC_EXECUTABLE" : "/opt/Qt/6.8.3/gcc_64/libexec/moc",
+	"QT_UIC_EXECUTABLE" : "/opt/Qt/6.8.3/gcc_64/libexec/uic",
+	"QT_VERSION_MAJOR" : 6,
+	"QT_VERSION_MINOR" : 8,
+	"SETTINGS_FILE" : "/home/hdzk/workspace/scada/huayan/build/third_party/libmodbus/CMakeFiles/libmodbus_autogen.dir/AutogenUsed.txt",
+	"SOURCES" : 
+	[
+		[
+			"/home/hdzk/workspace/scada/huayan/third_party/libmodbus/src/modbus-data.c",
+			"MU",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/third_party/libmodbus/src/modbus-rtu.c",
+			"MU",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/third_party/libmodbus/src/modbus-tcp.c",
+			"MU",
+			null
+		],
+		[
+			"/home/hdzk/workspace/scada/huayan/third_party/libmodbus/src/modbus.c",
+			"MU",
+			null
+		]
+	],
+	"UIC_OPTIONS" : [],
+	"UIC_SEARCH_PATHS" : [],
+	"UIC_SKIP" : [],
+	"UIC_UI_FILES" : [],
+	"VERBOSITY" : 0
+}

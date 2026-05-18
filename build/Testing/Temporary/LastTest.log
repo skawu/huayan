@@ -1,0 +1,610 @@
+Start testing: May 18 10:35 CST
+----------------------------------------------------------
+1/7 Testing: test_runtimedatabridge
+1/7 Test: test_runtimedatabridge
+Command: "/home/hdzk/workspace/scada/huayan/build/bin/test_runtimedatabridge"
+Directory: /home/hdzk/workspace/scada/huayan/build/tests/unit
+"test_runtimedatabridge" start time: May 18 10:35 CST
+Output:
+----------------------------------------------------------
+********* Start testing of TestRuntimeDataBridge *********
+Config: Using QtTest library 6.8.3, Qt 6.8.3 (x86_64-little_endian-lp64 shared (dynamic) release build; by GCC 10.3.1 20210422 (Red Hat 10.3.1-1)), ubuntu 22.04
+PASS   : TestRuntimeDataBridge::initTestCase()
+QDEBUG : TestRuntimeDataBridge::testHasTag() Registered tag: "temperature" type: "double"
+QDEBUG : TestRuntimeDataBridge::testHasTag() Registered tag: "pressure" type: "double"
+QDEBUG : TestRuntimeDataBridge::testHasTag() Registered tag: "flow_rate" type: "double"
+QDEBUG : TestRuntimeDataBridge::testHasTag() Registered tag: "motor_status" type: "string"
+QDEBUG : TestRuntimeDataBridge::testHasTag() Registered tag: "valve_position" type: "int"
+QDEBUG : TestRuntimeDataBridge::testHasTag() MockTagService initialized with 5 tags
+QINFO  : TestRuntimeDataBridge::testHasTag() RuntimeDataBridge initialized with 5 tag(s)
+QINFO  : TestRuntimeDataBridge::testHasTag() RuntimeDataBridge tag type summary string: 1 number: 4 bool: 0 array: 0 object: 0 other: 0
+QDEBUG : TestRuntimeDataBridge::testHasTag() Registered tag: "test_tag" type: "int"
+QDEBUG : TestRuntimeDataBridge::testHasTag() Tag quality changed: "test_tag" "unknown" -> "good"
+QDEBUG : TestRuntimeDataBridge::testHasTag() Updated tag: "test_tag" value: QVariant(int, 123) quality: "good"
+PASS   : TestRuntimeDataBridge::testHasTag()
+QDEBUG : TestRuntimeDataBridge::testGetTagValue() Registered tag: "temperature" type: "double"
+QDEBUG : TestRuntimeDataBridge::testGetTagValue() Registered tag: "pressure" type: "double"
+QDEBUG : TestRuntimeDataBridge::testGetTagValue() Registered tag: "flow_rate" type: "double"
+QDEBUG : TestRuntimeDataBridge::testGetTagValue() Registered tag: "motor_status" type: "string"
+QDEBUG : TestRuntimeDataBridge::testGetTagValue() Registered tag: "valve_position" type: "int"
+QDEBUG : TestRuntimeDataBridge::testGetTagValue() MockTagService initialized with 5 tags
+QINFO  : TestRuntimeDataBridge::testGetTagValue() RuntimeDataBridge initialized with 5 tag(s)
+QINFO  : TestRuntimeDataBridge::testGetTagValue() RuntimeDataBridge tag type summary string: 1 number: 4 bool: 0 array: 0 object: 0 other: 0
+QDEBUG : TestRuntimeDataBridge::testGetTagValue() Registered tag: "test_tag" type: "int"
+QDEBUG : TestRuntimeDataBridge::testGetTagValue() Tag quality changed: "test_tag" "unknown" -> "good"
+QDEBUG : TestRuntimeDataBridge::testGetTagValue() Updated tag: "test_tag" value: QVariant(int, 123) quality: "good"
+PASS   : TestRuntimeDataBridge::testGetTagValue()
+QDEBUG : TestRuntimeDataBridge::testUpdateTagValue() Registered tag: "temperature" type: "double"
+QDEBUG : TestRuntimeDataBridge::testUpdateTagValue() Registered tag: "pressure" type: "double"
+QDEBUG : TestRuntimeDataBridge::testUpdateTagValue() Registered tag: "flow_rate" type: "double"
+QDEBUG : TestRuntimeDataBridge::testUpdateTagValue() Registered tag: "motor_status" type: "string"
+QDEBUG : TestRuntimeDataBridge::testUpdateTagValue() Registered tag: "valve_position" type: "int"
+QDEBUG : TestRuntimeDataBridge::testUpdateTagValue() MockTagService initialized with 5 tags
+QINFO  : TestRuntimeDataBridge::testUpdateTagValue() RuntimeDataBridge initialized with 5 tag(s)
+QINFO  : TestRuntimeDataBridge::testUpdateTagValue() RuntimeDataBridge tag type summary string: 1 number: 4 bool: 0 array: 0 object: 0 other: 0
+QDEBUG : TestRuntimeDataBridge::testUpdateTagValue() Registered tag: "test_tag" type: "int"
+QDEBUG : TestRuntimeDataBridge::testUpdateTagValue() Tag quality changed: "test_tag" "unknown" -> "good"
+QDEBUG : TestRuntimeDataBridge::testUpdateTagValue() Updated tag: "test_tag" value: QVariant(int, 456) quality: "good"
+PASS   : TestRuntimeDataBridge::testUpdateTagValue()
+QDEBUG : TestRuntimeDataBridge::testGetAllTags() Registered tag: "temperature" type: "double"
+QDEBUG : TestRuntimeDataBridge::testGetAllTags() Registered tag: "pressure" type: "double"
+QDEBUG : TestRuntimeDataBridge::testGetAllTags() Registered tag: "flow_rate" type: "double"
+QDEBUG : TestRuntimeDataBridge::testGetAllTags() Registered tag: "motor_status" type: "string"
+QDEBUG : TestRuntimeDataBridge::testGetAllTags() Registered tag: "valve_position" type: "int"
+QDEBUG : TestRuntimeDataBridge::testGetAllTags() MockTagService initialized with 5 tags
+QINFO  : TestRuntimeDataBridge::testGetAllTags() RuntimeDataBridge initialized with 5 tag(s)
+QINFO  : TestRuntimeDataBridge::testGetAllTags() RuntimeDataBridge tag type summary string: 1 number: 4 bool: 0 array: 0 object: 0 other: 0
+QDEBUG : TestRuntimeDataBridge::testGetAllTags() Registered tag: "tag1" type: "int"
+QDEBUG : TestRuntimeDataBridge::testGetAllTags() Tag quality changed: "tag1" "unknown" -> "good"
+QDEBUG : TestRuntimeDataBridge::testGetAllTags() Updated tag: "tag1" value: QVariant(int, 1) quality: "good"
+QDEBUG : TestRuntimeDataBridge::testGetAllTags() Registered tag: "tag2" type: "int"
+QDEBUG : TestRuntimeDataBridge::testGetAllTags() Tag quality changed: "tag2" "unknown" -> "good"
+QDEBUG : TestRuntimeDataBridge::testGetAllTags() Updated tag: "tag2" value: QVariant(int, 2) quality: "good"
+QDEBUG : TestRuntimeDataBridge::testGetAllTags() Registered tag: "tag3" type: "int"
+QDEBUG : TestRuntimeDataBridge::testGetAllTags() Tag quality changed: "tag3" "unknown" -> "good"
+QDEBUG : TestRuntimeDataBridge::testGetAllTags() Updated tag: "tag3" value: QVariant(int, 3) quality: "good"
+PASS   : TestRuntimeDataBridge::testGetAllTags()
+QDEBUG : TestRuntimeDataBridge::testSnapshot() Registered tag: "temperature" type: "double"
+QDEBUG : TestRuntimeDataBridge::testSnapshot() Registered tag: "pressure" type: "double"
+QDEBUG : TestRuntimeDataBridge::testSnapshot() Registered tag: "flow_rate" type: "double"
+QDEBUG : TestRuntimeDataBridge::testSnapshot() Registered tag: "motor_status" type: "string"
+QDEBUG : TestRuntimeDataBridge::testSnapshot() Registered tag: "valve_position" type: "int"
+QDEBUG : TestRuntimeDataBridge::testSnapshot() MockTagService initialized with 5 tags
+QINFO  : TestRuntimeDataBridge::testSnapshot() RuntimeDataBridge initialized with 5 tag(s)
+QINFO  : TestRuntimeDataBridge::testSnapshot() RuntimeDataBridge tag type summary string: 1 number: 4 bool: 0 array: 0 object: 0 other: 0
+QDEBUG : TestRuntimeDataBridge::testSnapshot() Registered tag: "tag1" type: "int"
+QDEBUG : TestRuntimeDataBridge::testSnapshot() Tag quality changed: "tag1" "unknown" -> "good"
+QDEBUG : TestRuntimeDataBridge::testSnapshot() Updated tag: "tag1" value: QVariant(int, 1) quality: "good"
+QDEBUG : TestRuntimeDataBridge::testSnapshot() Registered tag: "tag2" type: "int"
+QDEBUG : TestRuntimeDataBridge::testSnapshot() Tag quality changed: "tag2" "unknown" -> "good"
+QDEBUG : TestRuntimeDataBridge::testSnapshot() Updated tag: "tag2" value: QVariant(int, 2) quality: "good"
+PASS   : TestRuntimeDataBridge::testSnapshot()
+QDEBUG : TestRuntimeDataBridge::testTagValueChangedSignal() Registered tag: "temperature" type: "double"
+QDEBUG : TestRuntimeDataBridge::testTagValueChangedSignal() Registered tag: "pressure" type: "double"
+QDEBUG : TestRuntimeDataBridge::testTagValueChangedSignal() Registered tag: "flow_rate" type: "double"
+QDEBUG : TestRuntimeDataBridge::testTagValueChangedSignal() Registered tag: "motor_status" type: "string"
+QDEBUG : TestRuntimeDataBridge::testTagValueChangedSignal() Registered tag: "valve_position" type: "int"
+QDEBUG : TestRuntimeDataBridge::testTagValueChangedSignal() MockTagService initialized with 5 tags
+QINFO  : TestRuntimeDataBridge::testTagValueChangedSignal() RuntimeDataBridge initialized with 5 tag(s)
+QINFO  : TestRuntimeDataBridge::testTagValueChangedSignal() RuntimeDataBridge tag type summary string: 1 number: 4 bool: 0 array: 0 object: 0 other: 0
+QDEBUG : TestRuntimeDataBridge::testTagValueChangedSignal() Registered tag: "test_tag" type: "int"
+QDEBUG : TestRuntimeDataBridge::testTagValueChangedSignal() Tag quality changed: "test_tag" "unknown" -> "good"
+QDEBUG : TestRuntimeDataBridge::testTagValueChangedSignal() Updated tag: "test_tag" value: QVariant(int, 789) quality: "good"
+PASS   : TestRuntimeDataBridge::testTagValueChangedSignal()
+QINFO  : TestRuntimeDataBridge::testReadTagValueWithSourcePath() RuntimeDataBridge initialized with 3 tag(s)
+QINFO  : TestRuntimeDataBridge::testReadTagValueWithSourcePath() RuntimeDataBridge tag type summary string: 0 number: 0 bool: 1 array: 1 object: 1 other: 0
+PASS   : TestRuntimeDataBridge::testReadTagValueWithSourcePath()
+PASS   : TestRuntimeDataBridge::cleanupTestCase()
+Totals: 9 passed, 0 failed, 0 skipped, 0 blacklisted, 3ms
+********* Finished testing of TestRuntimeDataBridge *********
+<end of output>
+Test time =   0.04 sec
+----------------------------------------------------------
+Test Passed.
+"test_runtimedatabridge" end time: May 18 10:35 CST
+"test_runtimedatabridge" time elapsed: 00:00:00
+----------------------------------------------------------
+
+2/7 Testing: test_bindingengine
+2/7 Test: test_bindingengine
+Command: "/home/hdzk/workspace/scada/huayan/build/bin/test_bindingengine"
+Directory: /home/hdzk/workspace/scada/huayan/build/tests/unit
+"test_bindingengine" start time: May 18 10:35 CST
+Output:
+----------------------------------------------------------
+********* Start testing of TestBindingEngine *********
+Config: Using QtTest library 6.8.3, Qt 6.8.3 (x86_64-little_endian-lp64 shared (dynamic) release build; by GCC 10.3.1 20210422 (Red Hat 10.3.1-1)), ubuntu 22.04
+QDEBUG : TestBindingEngine::initTestCase() Registered tag: "temperature" type: "double"
+QDEBUG : TestBindingEngine::initTestCase() Registered tag: "pressure" type: "double"
+QDEBUG : TestBindingEngine::initTestCase() Registered tag: "flow_rate" type: "double"
+QDEBUG : TestBindingEngine::initTestCase() Registered tag: "motor_status" type: "string"
+QDEBUG : TestBindingEngine::initTestCase() Registered tag: "valve_position" type: "int"
+QDEBUG : TestBindingEngine::initTestCase() MockTagService initialized with 5 tags
+QINFO  : TestBindingEngine::initTestCase() RuntimeDataBridge initialized with 5 tag(s)
+QINFO  : TestBindingEngine::initTestCase() RuntimeDataBridge tag type summary string: 1 number: 4 bool: 0 array: 0 object: 0 other: 0
+QDEBUG : TestBindingEngine::initTestCase() [BindingEngine] RuntimeDataBridge set: connected
+PASS   : TestBindingEngine::initTestCase()
+QDEBUG : TestBindingEngine::testRegisterBindingReadsData() Registered tag: "test.text" type: "string"
+QDEBUG : TestBindingEngine::testRegisterBindingReadsData() Tag quality changed: "test.text" "unknown" -> "good"
+QDEBUG : TestBindingEngine::testRegisterBindingReadsData() Updated tag: "test.text" value: QVariant(QString, "hello") quality: "good"
+QDEBUG : TestBindingEngine::testRegisterBindingReadsData() Registered tag: "test.visible" type: "bool"
+QDEBUG : TestBindingEngine::testRegisterBindingReadsData() Tag quality changed: "test.visible" "unknown" -> "good"
+QDEBUG : TestBindingEngine::testRegisterBindingReadsData() Updated tag: "test.visible" value: QVariant(bool, true) quality: "good"
+QDEBUG : TestBindingEngine::testRegisterBindingReadsData() Registered tag: "test.value" type: "double"
+QDEBUG : TestBindingEngine::testRegisterBindingReadsData() Tag quality changed: "test.value" "unknown" -> "good"
+QDEBUG : TestBindingEngine::testRegisterBindingReadsData() Updated tag: "test.value" value: QVariant(double, 42.5) quality: "good"
+QDEBUG : TestBindingEngine::testRegisterBindingReadsData() Registered tag: "test.color" type: "string"
+QDEBUG : TestBindingEngine::testRegisterBindingReadsData() Tag quality changed: "test.color" "unknown" -> "good"
+QDEBUG : TestBindingEngine::testRegisterBindingReadsData() Updated tag: "test.color" value: QVariant(QString, "#ff0000") quality: "good"
+QDEBUG : TestBindingEngine::testRegisterBindingReadsData() Registered tag: "test.opacity" type: "double"
+QDEBUG : TestBindingEngine::testRegisterBindingReadsData() Tag quality changed: "test.opacity" "unknown" -> "good"
+QDEBUG : TestBindingEngine::testRegisterBindingReadsData() Updated tag: "test.opacity" value: QVariant(double, 0.8) quality: "good"
+QDEBUG : TestBindingEngine::testRegisterBindingReadsData() [BindingEngine] registered binding binding_1 for target QObject(0x7fffb9a0a660, name = testTarget) tagName = test.text property = text sourcePath = value
+QDEBUG : TestBindingEngine::testRegisterBindingReadsData() [BindingEngine] refreshBinding: id = binding_1 tag = test.text sourcePath = value property = text value = QVariant(QString, hello) (from RuntimeDataBridge)
+QDEBUG : TestBindingEngine::testRegisterBindingReadsData() [BindingEngine]  >> setProperty: target = QObject(0x7fffb9a0a660, name = testTarget) property = text value = QVariant(QString, hello)
+QDEBUG : TestBindingEngine::testRegisterBindingReadsData() BindingEngine: unregistered binding "binding_1"
+PASS   : TestBindingEngine::testRegisterBindingReadsData()
+QDEBUG : TestBindingEngine::testBindingUpdatedSignal() Tag already exists: "test.text"
+QDEBUG : TestBindingEngine::testBindingUpdatedSignal() Updated tag: "test.text" value: QVariant(QString, "hello") quality: "good"
+QDEBUG : TestBindingEngine::testBindingUpdatedSignal() Tag already exists: "test.visible"
+QDEBUG : TestBindingEngine::testBindingUpdatedSignal() Updated tag: "test.visible" value: QVariant(bool, true) quality: "good"
+QDEBUG : TestBindingEngine::testBindingUpdatedSignal() Tag already exists: "test.value"
+QDEBUG : TestBindingEngine::testBindingUpdatedSignal() Updated tag: "test.value" value: QVariant(double, 42.5) quality: "good"
+QDEBUG : TestBindingEngine::testBindingUpdatedSignal() Tag already exists: "test.color"
+QDEBUG : TestBindingEngine::testBindingUpdatedSignal() Updated tag: "test.color" value: QVariant(QString, "#ff0000") quality: "good"
+QDEBUG : TestBindingEngine::testBindingUpdatedSignal() Tag already exists: "test.opacity"
+QDEBUG : TestBindingEngine::testBindingUpdatedSignal() Updated tag: "test.opacity" value: QVariant(double, 0.8) quality: "good"
+QDEBUG : TestBindingEngine::testBindingUpdatedSignal() [BindingEngine] registered binding signal_binding for target QObject(0x7fffb9a0a5d0, name = signalTarget) tagName = test.value property = value sourcePath = value
+QDEBUG : TestBindingEngine::testBindingUpdatedSignal() [BindingEngine] refreshBinding: id = signal_binding tag = test.value sourcePath = value property = value value = QVariant(double, 42.5) (from RuntimeDataBridge)
+QDEBUG : TestBindingEngine::testBindingUpdatedSignal() [BindingEngine]  >> setProperty: target = QObject(0x7fffb9a0a5d0, name = signalTarget) property = value value = QVariant(double, 42.5)
+QDEBUG : TestBindingEngine::testBindingUpdatedSignal() BindingEngine: unregistered binding "signal_binding"
+PASS   : TestBindingEngine::testBindingUpdatedSignal()
+QDEBUG : TestBindingEngine::testRefreshBinding() Tag already exists: "test.text"
+QDEBUG : TestBindingEngine::testRefreshBinding() Updated tag: "test.text" value: QVariant(QString, "hello") quality: "good"
+QDEBUG : TestBindingEngine::testRefreshBinding() Tag already exists: "test.visible"
+QDEBUG : TestBindingEngine::testRefreshBinding() Updated tag: "test.visible" value: QVariant(bool, true) quality: "good"
+QDEBUG : TestBindingEngine::testRefreshBinding() Tag already exists: "test.value"
+QDEBUG : TestBindingEngine::testRefreshBinding() Updated tag: "test.value" value: QVariant(double, 42.5) quality: "good"
+QDEBUG : TestBindingEngine::testRefreshBinding() Tag already exists: "test.color"
+QDEBUG : TestBindingEngine::testRefreshBinding() Updated tag: "test.color" value: QVariant(QString, "#ff0000") quality: "good"
+QDEBUG : TestBindingEngine::testRefreshBinding() Tag already exists: "test.opacity"
+QDEBUG : TestBindingEngine::testRefreshBinding() Updated tag: "test.opacity" value: QVariant(double, 0.8) quality: "good"
+QDEBUG : TestBindingEngine::testRefreshBinding() [BindingEngine] registered binding refresh_binding for target QObject(0x7fffb9a0a6a0, name = refreshTarget) tagName = test.value property = value sourcePath = value
+QDEBUG : TestBindingEngine::testRefreshBinding() [BindingEngine] refreshBinding: id = refresh_binding tag = test.value sourcePath = value property = value value = QVariant(double, 42.5) (from RuntimeDataBridge)
+QDEBUG : TestBindingEngine::testRefreshBinding() [BindingEngine]  >> setProperty: target = QObject(0x7fffb9a0a6a0, name = refreshTarget) property = value value = QVariant(double, 42.5)
+QDEBUG : TestBindingEngine::testRefreshBinding() Updated tag: "test.value" value: QVariant(double, 99.9) quality: "good"
+QDEBUG : TestBindingEngine::testRefreshBinding() [BindingEngine] refreshBinding: id = refresh_binding tag = test.value sourcePath = value property = value value = QVariant(double, 99.9) (from RuntimeDataBridge)
+QDEBUG : TestBindingEngine::testRefreshBinding() [BindingEngine]  >> setProperty: target = QObject(0x7fffb9a0a6a0, name = refreshTarget) property = value value = QVariant(double, 99.9)
+QDEBUG : TestBindingEngine::testRefreshBinding() BindingEngine: unregistered binding "refresh_binding"
+PASS   : TestBindingEngine::testRefreshBinding()
+QDEBUG : TestBindingEngine::testRefreshBindingsForObject() Tag already exists: "test.text"
+QDEBUG : TestBindingEngine::testRefreshBindingsForObject() Updated tag: "test.text" value: QVariant(QString, "hello") quality: "good"
+QDEBUG : TestBindingEngine::testRefreshBindingsForObject() Tag already exists: "test.visible"
+QDEBUG : TestBindingEngine::testRefreshBindingsForObject() Updated tag: "test.visible" value: QVariant(bool, true) quality: "good"
+QDEBUG : TestBindingEngine::testRefreshBindingsForObject() Tag already exists: "test.value"
+QDEBUG : TestBindingEngine::testRefreshBindingsForObject() Updated tag: "test.value" value: QVariant(double, 42.5) quality: "good"
+QDEBUG : TestBindingEngine::testRefreshBindingsForObject() Tag already exists: "test.color"
+QDEBUG : TestBindingEngine::testRefreshBindingsForObject() Updated tag: "test.color" value: QVariant(QString, "#ff0000") quality: "good"
+QDEBUG : TestBindingEngine::testRefreshBindingsForObject() Tag already exists: "test.opacity"
+QDEBUG : TestBindingEngine::testRefreshBindingsForObject() Updated tag: "test.opacity" value: QVariant(double, 0.8) quality: "good"
+QDEBUG : TestBindingEngine::testRefreshBindingsForObject() [BindingEngine] registered binding batch_1 for target QObject(0x7fffb9a0a680, name = batchTarget) tagName = test.text property = text sourcePath = value
+QDEBUG : TestBindingEngine::testRefreshBindingsForObject() [BindingEngine] refreshBinding: id = batch_1 tag = test.text sourcePath = value property = text value = QVariant(QString, hello) (from RuntimeDataBridge)
+QDEBUG : TestBindingEngine::testRefreshBindingsForObject() [BindingEngine]  >> setProperty: target = QObject(0x7fffb9a0a680, name = batchTarget) property = text value = QVariant(QString, hello)
+QDEBUG : TestBindingEngine::testRefreshBindingsForObject() [BindingEngine] registered binding batch_2 for target QObject(0x7fffb9a0a680, name = batchTarget) tagName = test.value property = value sourcePath = value
+QDEBUG : TestBindingEngine::testRefreshBindingsForObject() [BindingEngine] refreshBinding: id = batch_2 tag = test.value sourcePath = value property = value value = QVariant(double, 42.5) (from RuntimeDataBridge)
+QDEBUG : TestBindingEngine::testRefreshBindingsForObject() [BindingEngine]  >> setProperty: target = QObject(0x7fffb9a0a680, name = batchTarget) property = value value = QVariant(double, 42.5)
+QDEBUG : TestBindingEngine::testRefreshBindingsForObject() Updated tag: "test.text" value: QVariant(QString, "world") quality: "good"
+QDEBUG : TestBindingEngine::testRefreshBindingsForObject() Updated tag: "test.value" value: QVariant(double, 100) quality: "good"
+QDEBUG : TestBindingEngine::testRefreshBindingsForObject() [BindingEngine] refreshBinding: id = batch_1 tag = test.text sourcePath = value property = text value = QVariant(QString, world) (from RuntimeDataBridge)
+QDEBUG : TestBindingEngine::testRefreshBindingsForObject() [BindingEngine]  >> setProperty: target = QObject(0x7fffb9a0a680, name = batchTarget) property = text value = QVariant(QString, world)
+QDEBUG : TestBindingEngine::testRefreshBindingsForObject() [BindingEngine] refreshBinding: id = batch_2 tag = test.value sourcePath = value property = value value = QVariant(double, 100) (from RuntimeDataBridge)
+QDEBUG : TestBindingEngine::testRefreshBindingsForObject() [BindingEngine]  >> setProperty: target = QObject(0x7fffb9a0a680, name = batchTarget) property = value value = QVariant(double, 100)
+QDEBUG : TestBindingEngine::testRefreshBindingsForObject() BindingEngine::refreshBindingsForObject: refreshed 2 bindings for target QObject(0x7fffb9a0a680, name = "batchTarget")
+QDEBUG : TestBindingEngine::testRefreshBindingsForObject() BindingEngine: unregistered binding "batch_1"
+QDEBUG : TestBindingEngine::testRefreshBindingsForObject() BindingEngine: unregistered binding "batch_2"
+PASS   : TestBindingEngine::testRefreshBindingsForObject()
+QDEBUG : TestBindingEngine::testFivePropertyTypes() Tag already exists: "test.text"
+QDEBUG : TestBindingEngine::testFivePropertyTypes() Updated tag: "test.text" value: QVariant(QString, "hello") quality: "good"
+QDEBUG : TestBindingEngine::testFivePropertyTypes() Tag already exists: "test.visible"
+QDEBUG : TestBindingEngine::testFivePropertyTypes() Updated tag: "test.visible" value: QVariant(bool, true) quality: "good"
+QDEBUG : TestBindingEngine::testFivePropertyTypes() Tag already exists: "test.value"
+QDEBUG : TestBindingEngine::testFivePropertyTypes() Updated tag: "test.value" value: QVariant(double, 42.5) quality: "good"
+QDEBUG : TestBindingEngine::testFivePropertyTypes() Tag already exists: "test.color"
+QDEBUG : TestBindingEngine::testFivePropertyTypes() Updated tag: "test.color" value: QVariant(QString, "#ff0000") quality: "good"
+QDEBUG : TestBindingEngine::testFivePropertyTypes() Tag already exists: "test.opacity"
+QDEBUG : TestBindingEngine::testFivePropertyTypes() Updated tag: "test.opacity" value: QVariant(double, 0.8) quality: "good"
+QDEBUG : TestBindingEngine::testFivePropertyTypes() [BindingEngine] registered binding p_text for target QObject(0x7fffb9a0a5a0, name = fivePropsTarget) tagName = test.text property = text sourcePath = value
+QDEBUG : TestBindingEngine::testFivePropertyTypes() [BindingEngine] refreshBinding: id = p_text tag = test.text sourcePath = value property = text value = QVariant(QString, hello) (from RuntimeDataBridge)
+QDEBUG : TestBindingEngine::testFivePropertyTypes() [BindingEngine]  >> setProperty: target = QObject(0x7fffb9a0a5a0, name = fivePropsTarget) property = text value = QVariant(QString, hello)
+QDEBUG : TestBindingEngine::testFivePropertyTypes() [BindingEngine] registered binding p_visible for target QObject(0x7fffb9a0a5a0, name = fivePropsTarget) tagName = test.visible property = visible sourcePath = value
+QDEBUG : TestBindingEngine::testFivePropertyTypes() [BindingEngine] refreshBinding: id = p_visible tag = test.visible sourcePath = value property = visible value = QVariant(bool, true) (from RuntimeDataBridge)
+QDEBUG : TestBindingEngine::testFivePropertyTypes() [BindingEngine]  >> setProperty: target = QObject(0x7fffb9a0a5a0, name = fivePropsTarget) property = visible value = QVariant(bool, true)
+QDEBUG : TestBindingEngine::testFivePropertyTypes() [BindingEngine] registered binding p_value for target QObject(0x7fffb9a0a5a0, name = fivePropsTarget) tagName = test.value property = value sourcePath = value
+QDEBUG : TestBindingEngine::testFivePropertyTypes() [BindingEngine] refreshBinding: id = p_value tag = test.value sourcePath = value property = value value = QVariant(double, 42.5) (from RuntimeDataBridge)
+QDEBUG : TestBindingEngine::testFivePropertyTypes() [BindingEngine]  >> setProperty: target = QObject(0x7fffb9a0a5a0, name = fivePropsTarget) property = value value = QVariant(double, 42.5)
+QDEBUG : TestBindingEngine::testFivePropertyTypes() [BindingEngine] registered binding p_color for target QObject(0x7fffb9a0a5a0, name = fivePropsTarget) tagName = test.color property = color sourcePath = value
+QDEBUG : TestBindingEngine::testFivePropertyTypes() [BindingEngine] refreshBinding: id = p_color tag = test.color sourcePath = value property = color value = QVariant(QString, #ff0000) (from RuntimeDataBridge)
+QDEBUG : TestBindingEngine::testFivePropertyTypes() [BindingEngine]  >> setProperty: target = QObject(0x7fffb9a0a5a0, name = fivePropsTarget) property = color value = QVariant(QString, #ff0000)
+QDEBUG : TestBindingEngine::testFivePropertyTypes() [BindingEngine] registered binding p_opacity for target QObject(0x7fffb9a0a5a0, name = fivePropsTarget) tagName = test.opacity property = opacity sourcePath = value
+QDEBUG : TestBindingEngine::testFivePropertyTypes() [BindingEngine] refreshBinding: id = p_opacity tag = test.opacity sourcePath = value property = opacity value = QVariant(double, 0.8) (from RuntimeDataBridge)
+QDEBUG : TestBindingEngine::testFivePropertyTypes() [BindingEngine]  >> setProperty: target = QObject(0x7fffb9a0a5a0, name = fivePropsTarget) property = opacity value = QVariant(double, 0.8)
+QDEBUG : TestBindingEngine::testFivePropertyTypes() BindingEngine: registered 5 of 5 bindings for target QObject(0x7fffb9a0a5a0, name = "fivePropsTarget")
+QDEBUG : TestBindingEngine::testFivePropertyTypes() BindingEngine: unregistered binding "p_color"
+QDEBUG : TestBindingEngine::testFivePropertyTypes() BindingEngine: unregistered binding "p_opacity"
+QDEBUG : TestBindingEngine::testFivePropertyTypes() BindingEngine: unregistered binding "p_text"
+QDEBUG : TestBindingEngine::testFivePropertyTypes() BindingEngine: unregistered binding "p_value"
+QDEBUG : TestBindingEngine::testFivePropertyTypes() BindingEngine: unregistered binding "p_visible"
+PASS   : TestBindingEngine::testFivePropertyTypes()
+QDEBUG : TestBindingEngine::testSourcePathResolution() Tag already exists: "test.text"
+QDEBUG : TestBindingEngine::testSourcePathResolution() Updated tag: "test.text" value: QVariant(QString, "hello") quality: "good"
+QDEBUG : TestBindingEngine::testSourcePathResolution() Tag already exists: "test.visible"
+QDEBUG : TestBindingEngine::testSourcePathResolution() Updated tag: "test.visible" value: QVariant(bool, true) quality: "good"
+QDEBUG : TestBindingEngine::testSourcePathResolution() Tag already exists: "test.value"
+QDEBUG : TestBindingEngine::testSourcePathResolution() Updated tag: "test.value" value: QVariant(double, 42.5) quality: "good"
+QDEBUG : TestBindingEngine::testSourcePathResolution() Tag already exists: "test.color"
+QDEBUG : TestBindingEngine::testSourcePathResolution() Updated tag: "test.color" value: QVariant(QString, "#ff0000") quality: "good"
+QDEBUG : TestBindingEngine::testSourcePathResolution() Tag already exists: "test.opacity"
+QDEBUG : TestBindingEngine::testSourcePathResolution() Updated tag: "test.opacity" value: QVariant(double, 0.8) quality: "good"
+QINFO  : TestBindingEngine::testSourcePathResolution() RuntimeDataBridge initialized with 1 tag(s)
+QINFO  : TestBindingEngine::testSourcePathResolution() RuntimeDataBridge tag type summary string: 0 number: 0 bool: 0 array: 0 object: 1 other: 0
+QDEBUG : TestBindingEngine::testSourcePathResolution() [BindingEngine] RuntimeDataBridge set: connected
+QDEBUG : TestBindingEngine::testSourcePathResolution() [BindingEngine] registered binding sensor_binding for target QObject(0x7fffb9a0a4c0, name = sensorTarget) tagName = sensor_data property = temperature sourcePath = value.temperature
+QDEBUG : TestBindingEngine::testSourcePathResolution() [BindingEngine] refreshBinding: id = sensor_binding tag = sensor_data sourcePath = value.temperature property = temperature value = QVariant(double, 36.5) (from RuntimeDataBridge)
+QDEBUG : TestBindingEngine::testSourcePathResolution() [BindingEngine]  >> setProperty: target = QObject(0x7fffb9a0a4c0, name = sensorTarget) property = temperature value = QVariant(double, 36.5)
+PASS   : TestBindingEngine::testSourcePathResolution()
+QDEBUG : TestBindingEngine::testSuspendAndResume() Tag already exists: "test.text"
+QDEBUG : TestBindingEngine::testSuspendAndResume() Updated tag: "test.text" value: QVariant(QString, "hello") quality: "good"
+QDEBUG : TestBindingEngine::testSuspendAndResume() Tag already exists: "test.visible"
+QDEBUG : TestBindingEngine::testSuspendAndResume() Updated tag: "test.visible" value: QVariant(bool, true) quality: "good"
+QDEBUG : TestBindingEngine::testSuspendAndResume() Tag already exists: "test.value"
+QDEBUG : TestBindingEngine::testSuspendAndResume() Updated tag: "test.value" value: QVariant(double, 42.5) quality: "good"
+QDEBUG : TestBindingEngine::testSuspendAndResume() Tag already exists: "test.color"
+QDEBUG : TestBindingEngine::testSuspendAndResume() Updated tag: "test.color" value: QVariant(QString, "#ff0000") quality: "good"
+QDEBUG : TestBindingEngine::testSuspendAndResume() Tag already exists: "test.opacity"
+QDEBUG : TestBindingEngine::testSuspendAndResume() Updated tag: "test.opacity" value: QVariant(double, 0.8) quality: "good"
+QDEBUG : TestBindingEngine::testSuspendAndResume() [BindingEngine] registered binding suspend_binding for target QObject(0x7fffb9a0a6a0, name = suspendTarget) tagName = test.value property = value sourcePath = value
+QDEBUG : TestBindingEngine::testSuspendAndResume() [BindingEngine] refreshBinding: id = suspend_binding tag = test.value sourcePath = value property = value value = QVariant(double, 42.5) (from RuntimeDataBridge)
+QDEBUG : TestBindingEngine::testSuspendAndResume() [BindingEngine]  >> setProperty: target = QObject(0x7fffb9a0a6a0, name = suspendTarget) property = value value = QVariant(double, 42.5)
+QDEBUG : TestBindingEngine::testSuspendAndResume() BindingEngine: suspended
+QDEBUG : TestBindingEngine::testSuspendAndResume() Updated tag: "test.value" value: QVariant(double, 77.7) quality: "good"
+QDEBUG : TestBindingEngine::testSuspendAndResume() BindingEngine::refreshBinding: suspended, skipping "suspend_binding"
+QDEBUG : TestBindingEngine::testSuspendAndResume() BindingEngine: resumed
+QDEBUG : TestBindingEngine::testSuspendAndResume() [BindingEngine] refreshBinding: id = suspend_binding tag = test.value sourcePath = value property = value value = QVariant(double, 77.7) (from RuntimeDataBridge)
+QDEBUG : TestBindingEngine::testSuspendAndResume() [BindingEngine]  >> setProperty: target = QObject(0x7fffb9a0a6a0, name = suspendTarget) property = value value = QVariant(double, 77.7)
+QDEBUG : TestBindingEngine::testSuspendAndResume() BindingEngine: unregistered binding "suspend_binding"
+PASS   : TestBindingEngine::testSuspendAndResume()
+QDEBUG : TestBindingEngine::testDuplicateBindingRejected() Tag already exists: "test.text"
+QDEBUG : TestBindingEngine::testDuplicateBindingRejected() Updated tag: "test.text" value: QVariant(QString, "hello") quality: "good"
+QDEBUG : TestBindingEngine::testDuplicateBindingRejected() Tag already exists: "test.visible"
+QDEBUG : TestBindingEngine::testDuplicateBindingRejected() Updated tag: "test.visible" value: QVariant(bool, true) quality: "good"
+QDEBUG : TestBindingEngine::testDuplicateBindingRejected() Tag already exists: "test.value"
+QDEBUG : TestBindingEngine::testDuplicateBindingRejected() Updated tag: "test.value" value: QVariant(double, 42.5) quality: "good"
+QDEBUG : TestBindingEngine::testDuplicateBindingRejected() Tag already exists: "test.color"
+QDEBUG : TestBindingEngine::testDuplicateBindingRejected() Updated tag: "test.color" value: QVariant(QString, "#ff0000") quality: "good"
+QDEBUG : TestBindingEngine::testDuplicateBindingRejected() Tag already exists: "test.opacity"
+QDEBUG : TestBindingEngine::testDuplicateBindingRejected() Updated tag: "test.opacity" value: QVariant(double, 0.8) quality: "good"
+QDEBUG : TestBindingEngine::testDuplicateBindingRejected() [BindingEngine] registered binding dup_binding for target QObject(0x7fffb9a0a690) tagName = test.value property = value sourcePath = value
+QDEBUG : TestBindingEngine::testDuplicateBindingRejected() [BindingEngine] refreshBinding: id = dup_binding tag = test.value sourcePath = value property = value value = QVariant(double, 42.5) (from RuntimeDataBridge)
+QDEBUG : TestBindingEngine::testDuplicateBindingRejected() [BindingEngine]  >> setProperty: target = QObject(0x7fffb9a0a690) property = value value = QVariant(double, 42.5)
+QWARN  : TestBindingEngine::testDuplicateBindingRejected() BindingEngine::registerBinding: duplicate binding id: "dup_binding"
+QDEBUG : TestBindingEngine::testDuplicateBindingRejected() BindingEngine: unregistered binding "dup_binding"
+PASS   : TestBindingEngine::testDuplicateBindingRejected()
+QDEBUG : TestBindingEngine::testUnregisterBinding() Tag already exists: "test.text"
+QDEBUG : TestBindingEngine::testUnregisterBinding() Updated tag: "test.text" value: QVariant(QString, "hello") quality: "good"
+QDEBUG : TestBindingEngine::testUnregisterBinding() Tag already exists: "test.visible"
+QDEBUG : TestBindingEngine::testUnregisterBinding() Updated tag: "test.visible" value: QVariant(bool, true) quality: "good"
+QDEBUG : TestBindingEngine::testUnregisterBinding() Tag already exists: "test.value"
+QDEBUG : TestBindingEngine::testUnregisterBinding() Updated tag: "test.value" value: QVariant(double, 42.5) quality: "good"
+QDEBUG : TestBindingEngine::testUnregisterBinding() Tag already exists: "test.color"
+QDEBUG : TestBindingEngine::testUnregisterBinding() Updated tag: "test.color" value: QVariant(QString, "#ff0000") quality: "good"
+QDEBUG : TestBindingEngine::testUnregisterBinding() Tag already exists: "test.opacity"
+QDEBUG : TestBindingEngine::testUnregisterBinding() Updated tag: "test.opacity" value: QVariant(double, 0.8) quality: "good"
+QDEBUG : TestBindingEngine::testUnregisterBinding() [BindingEngine] registered binding unreg_binding for target QObject(0x7fffb9a0a6a0) tagName = test.value property = value sourcePath = value
+QDEBUG : TestBindingEngine::testUnregisterBinding() [BindingEngine] refreshBinding: id = unreg_binding tag = test.value sourcePath = value property = value value = QVariant(double, 42.5) (from RuntimeDataBridge)
+QDEBUG : TestBindingEngine::testUnregisterBinding() [BindingEngine]  >> setProperty: target = QObject(0x7fffb9a0a6a0) property = value value = QVariant(double, 42.5)
+QDEBUG : TestBindingEngine::testUnregisterBinding() BindingEngine: unregistered binding "unreg_binding"
+PASS   : TestBindingEngine::testUnregisterBinding()
+QDEBUG : TestBindingEngine::testUnregisterBindingsForObject() Tag already exists: "test.text"
+QDEBUG : TestBindingEngine::testUnregisterBindingsForObject() Updated tag: "test.text" value: QVariant(QString, "hello") quality: "good"
+QDEBUG : TestBindingEngine::testUnregisterBindingsForObject() Tag already exists: "test.visible"
+QDEBUG : TestBindingEngine::testUnregisterBindingsForObject() Updated tag: "test.visible" value: QVariant(bool, true) quality: "good"
+QDEBUG : TestBindingEngine::testUnregisterBindingsForObject() Tag already exists: "test.value"
+QDEBUG : TestBindingEngine::testUnregisterBindingsForObject() Updated tag: "test.value" value: QVariant(double, 42.5) quality: "good"
+QDEBUG : TestBindingEngine::testUnregisterBindingsForObject() Tag already exists: "test.color"
+QDEBUG : TestBindingEngine::testUnregisterBindingsForObject() Updated tag: "test.color" value: QVariant(QString, "#ff0000") quality: "good"
+QDEBUG : TestBindingEngine::testUnregisterBindingsForObject() Tag already exists: "test.opacity"
+QDEBUG : TestBindingEngine::testUnregisterBindingsForObject() Updated tag: "test.opacity" value: QVariant(double, 0.8) quality: "good"
+QDEBUG : TestBindingEngine::testUnregisterBindingsForObject() [BindingEngine] registered binding obj_1 for target QObject(0x7fffb9a0a6a0) tagName = test.text property = text sourcePath = value
+QDEBUG : TestBindingEngine::testUnregisterBindingsForObject() [BindingEngine] refreshBinding: id = obj_1 tag = test.text sourcePath = value property = text value = QVariant(QString, hello) (from RuntimeDataBridge)
+QDEBUG : TestBindingEngine::testUnregisterBindingsForObject() [BindingEngine]  >> setProperty: target = QObject(0x7fffb9a0a6a0) property = text value = QVariant(QString, hello)
+QDEBUG : TestBindingEngine::testUnregisterBindingsForObject() [BindingEngine] registered binding obj_2 for target QObject(0x7fffb9a0a6a0) tagName = test.value property = value sourcePath = value
+QDEBUG : TestBindingEngine::testUnregisterBindingsForObject() [BindingEngine] refreshBinding: id = obj_2 tag = test.value sourcePath = value property = value value = QVariant(double, 42.5) (from RuntimeDataBridge)
+QDEBUG : TestBindingEngine::testUnregisterBindingsForObject() [BindingEngine]  >> setProperty: target = QObject(0x7fffb9a0a6a0) property = value value = QVariant(double, 42.5)
+QDEBUG : TestBindingEngine::testUnregisterBindingsForObject() BindingEngine: unregistered 2 bindings for target QObject(0x7fffb9a0a6a0)
+PASS   : TestBindingEngine::testUnregisterBindingsForObject()
+QDEBUG : TestBindingEngine::testNullTargetRejected() Tag already exists: "test.text"
+QDEBUG : TestBindingEngine::testNullTargetRejected() Updated tag: "test.text" value: QVariant(QString, "hello") quality: "good"
+QDEBUG : TestBindingEngine::testNullTargetRejected() Tag already exists: "test.visible"
+QDEBUG : TestBindingEngine::testNullTargetRejected() Updated tag: "test.visible" value: QVariant(bool, true) quality: "good"
+QDEBUG : TestBindingEngine::testNullTargetRejected() Tag already exists: "test.value"
+QDEBUG : TestBindingEngine::testNullTargetRejected() Updated tag: "test.value" value: QVariant(double, 42.5) quality: "good"
+QDEBUG : TestBindingEngine::testNullTargetRejected() Tag already exists: "test.color"
+QDEBUG : TestBindingEngine::testNullTargetRejected() Updated tag: "test.color" value: QVariant(QString, "#ff0000") quality: "good"
+QDEBUG : TestBindingEngine::testNullTargetRejected() Tag already exists: "test.opacity"
+QDEBUG : TestBindingEngine::testNullTargetRejected() Updated tag: "test.opacity" value: QVariant(double, 0.8) quality: "good"
+QWARN  : TestBindingEngine::testNullTargetRejected() BindingEngine::registerBinding: target is null
+PASS   : TestBindingEngine::testNullTargetRejected()
+QDEBUG : TestBindingEngine::testEmptyBindingIdRejected() Tag already exists: "test.text"
+QDEBUG : TestBindingEngine::testEmptyBindingIdRejected() Updated tag: "test.text" value: QVariant(QString, "hello") quality: "good"
+QDEBUG : TestBindingEngine::testEmptyBindingIdRejected() Tag already exists: "test.visible"
+QDEBUG : TestBindingEngine::testEmptyBindingIdRejected() Updated tag: "test.visible" value: QVariant(bool, true) quality: "good"
+QDEBUG : TestBindingEngine::testEmptyBindingIdRejected() Tag already exists: "test.value"
+QDEBUG : TestBindingEngine::testEmptyBindingIdRejected() Updated tag: "test.value" value: QVariant(double, 42.5) quality: "good"
+QDEBUG : TestBindingEngine::testEmptyBindingIdRejected() Tag already exists: "test.color"
+QDEBUG : TestBindingEngine::testEmptyBindingIdRejected() Updated tag: "test.color" value: QVariant(QString, "#ff0000") quality: "good"
+QDEBUG : TestBindingEngine::testEmptyBindingIdRejected() Tag already exists: "test.opacity"
+QDEBUG : TestBindingEngine::testEmptyBindingIdRejected() Updated tag: "test.opacity" value: QVariant(double, 0.8) quality: "good"
+QWARN  : TestBindingEngine::testEmptyBindingIdRejected() BindingEngine::registerBinding: binding id is empty
+PASS   : TestBindingEngine::testEmptyBindingIdRejected()
+QDEBUG : TestBindingEngine::testTagNameResolution() Tag already exists: "test.text"
+QDEBUG : TestBindingEngine::testTagNameResolution() Updated tag: "test.text" value: QVariant(QString, "hello") quality: "good"
+QDEBUG : TestBindingEngine::testTagNameResolution() Tag already exists: "test.visible"
+QDEBUG : TestBindingEngine::testTagNameResolution() Updated tag: "test.visible" value: QVariant(bool, true) quality: "good"
+QDEBUG : TestBindingEngine::testTagNameResolution() Tag already exists: "test.value"
+QDEBUG : TestBindingEngine::testTagNameResolution() Updated tag: "test.value" value: QVariant(double, 42.5) quality: "good"
+QDEBUG : TestBindingEngine::testTagNameResolution() Tag already exists: "test.color"
+QDEBUG : TestBindingEngine::testTagNameResolution() Updated tag: "test.color" value: QVariant(QString, "#ff0000") quality: "good"
+QDEBUG : TestBindingEngine::testTagNameResolution() Tag already exists: "test.opacity"
+QDEBUG : TestBindingEngine::testTagNameResolution() Updated tag: "test.opacity" value: QVariant(double, 0.8) quality: "good"
+QDEBUG : TestBindingEngine::testTagNameResolution() [BindingEngine] registered binding ref_binding for target QObject(0x7fffb9a0a680, name = tagResolveTarget) tagName = test.text property = text sourcePath = value
+QDEBUG : TestBindingEngine::testTagNameResolution() [BindingEngine] refreshBinding: id = ref_binding tag = test.text sourcePath = value property = text value = QVariant(QString, hello) (from RuntimeDataBridge)
+QDEBUG : TestBindingEngine::testTagNameResolution() [BindingEngine]  >> setProperty: target = QObject(0x7fffb9a0a680, name = tagResolveTarget) property = text value = QVariant(QString, hello)
+QDEBUG : TestBindingEngine::testTagNameResolution() BindingEngine: unregistered binding "ref_binding"
+PASS   : TestBindingEngine::testTagNameResolution()
+QDEBUG : TestBindingEngine::testBindingFailedSignal() Tag already exists: "test.text"
+QDEBUG : TestBindingEngine::testBindingFailedSignal() Updated tag: "test.text" value: QVariant(QString, "hello") quality: "good"
+QDEBUG : TestBindingEngine::testBindingFailedSignal() Tag already exists: "test.visible"
+QDEBUG : TestBindingEngine::testBindingFailedSignal() Updated tag: "test.visible" value: QVariant(bool, true) quality: "good"
+QDEBUG : TestBindingEngine::testBindingFailedSignal() Tag already exists: "test.value"
+QDEBUG : TestBindingEngine::testBindingFailedSignal() Updated tag: "test.value" value: QVariant(double, 42.5) quality: "good"
+QDEBUG : TestBindingEngine::testBindingFailedSignal() Tag already exists: "test.color"
+QDEBUG : TestBindingEngine::testBindingFailedSignal() Updated tag: "test.color" value: QVariant(QString, "#ff0000") quality: "good"
+QDEBUG : TestBindingEngine::testBindingFailedSignal() Tag already exists: "test.opacity"
+QDEBUG : TestBindingEngine::testBindingFailedSignal() Updated tag: "test.opacity" value: QVariant(double, 0.8) quality: "good"
+QDEBUG : TestBindingEngine::testBindingFailedSignal() [BindingEngine] registered binding fail_binding for target QObject(0x7fffb9a0a610, name = failTarget) tagName = nonexistent.tag property = text sourcePath = value
+QDEBUG : TestBindingEngine::testBindingFailedSignal() [BindingEngine] refreshBinding: id = fail_binding tag = nonexistent.tag sourcePath = value property = text value = QVariant(Invalid) (from RuntimeDataBridge)
+QDEBUG : TestBindingEngine::testBindingFailedSignal() [BindingEngine]  >> setProperty: target = QObject(0x7fffb9a0a610, name = failTarget) property = text value = QVariant(Invalid)
+QDEBUG : TestBindingEngine::testBindingFailedSignal() BindingEngine: unregistered binding "fail_binding"
+PASS   : TestBindingEngine::testBindingFailedSignal()
+QDEBUG : TestBindingEngine::testFallbackWithoutDataBridge() Tag already exists: "test.text"
+QDEBUG : TestBindingEngine::testFallbackWithoutDataBridge() Updated tag: "test.text" value: QVariant(QString, "hello") quality: "good"
+QDEBUG : TestBindingEngine::testFallbackWithoutDataBridge() Tag already exists: "test.visible"
+QDEBUG : TestBindingEngine::testFallbackWithoutDataBridge() Updated tag: "test.visible" value: QVariant(bool, true) quality: "good"
+QDEBUG : TestBindingEngine::testFallbackWithoutDataBridge() Tag already exists: "test.value"
+QDEBUG : TestBindingEngine::testFallbackWithoutDataBridge() Updated tag: "test.value" value: QVariant(double, 42.5) quality: "good"
+QDEBUG : TestBindingEngine::testFallbackWithoutDataBridge() Tag already exists: "test.color"
+QDEBUG : TestBindingEngine::testFallbackWithoutDataBridge() Updated tag: "test.color" value: QVariant(QString, "#ff0000") quality: "good"
+QDEBUG : TestBindingEngine::testFallbackWithoutDataBridge() Tag already exists: "test.opacity"
+QDEBUG : TestBindingEngine::testFallbackWithoutDataBridge() Updated tag: "test.opacity" value: QVariant(double, 0.8) quality: "good"
+QDEBUG : TestBindingEngine::testFallbackWithoutDataBridge() [BindingEngine] registered binding fallback_binding for target QObject(0x7fffb9a0a650, name = fallbackTarget) tagName = some.tag property = text sourcePath = value
+QDEBUG : TestBindingEngine::testFallbackWithoutDataBridge() [BindingEngine] refreshBinding: id = fallback_binding property = text value = QVariant(QString, default_value) (mock, no RuntimeDataBridge)
+QDEBUG : TestBindingEngine::testFallbackWithoutDataBridge() [BindingEngine]  >> setProperty: target = QObject(0x7fffb9a0a650, name = fallbackTarget) property = text value = QVariant(QString, default_value)
+PASS   : TestBindingEngine::testFallbackWithoutDataBridge()
+PASS   : TestBindingEngine::cleanupTestCase()
+Totals: 17 passed, 0 failed, 0 skipped, 0 blacklisted, 6ms
+********* Finished testing of TestBindingEngine *********
+<end of output>
+Test time =   0.04 sec
+----------------------------------------------------------
+Test Passed.
+"test_bindingengine" end time: May 18 10:35 CST
+"test_bindingengine" time elapsed: 00:00:00
+----------------------------------------------------------
+
+3/7 Testing: test_projectfilereader
+3/7 Test: test_projectfilereader
+Command: "/home/hdzk/workspace/scada/huayan/build/bin/test_projectfilereader"
+Directory: /home/hdzk/workspace/scada/huayan/build/tests/unit
+"test_projectfilereader" start time: May 18 10:35 CST
+Output:
+----------------------------------------------------------
+********* Start testing of TestProjectFileReader *********
+Config: Using QtTest library 6.8.3, Qt 6.8.3 (x86_64-little_endian-lp64 shared (dynamic) release build; by GCC 10.3.1 20210422 (Red Hat 10.3.1-1)), ubuntu 22.04
+PASS   : TestProjectFileReader::initTestCase()
+PASS   : TestProjectFileReader::readProjectDocumentWrapper()
+PASS   : TestProjectFileReader::readLegacyProjectAsDocument()
+PASS   : TestProjectFileReader::writeAndReadProjectDocumentRoundTrip()
+PASS   : TestProjectFileReader::invalidInputReportsError()
+PASS   : TestProjectFileReader::cleanupTestCase()
+Totals: 6 passed, 0 failed, 0 skipped, 0 blacklisted, 2ms
+********* Finished testing of TestProjectFileReader *********
+<end of output>
+Test time =   0.03 sec
+----------------------------------------------------------
+Test Passed.
+"test_projectfilereader" end time: May 18 10:35 CST
+"test_projectfilereader" time elapsed: 00:00:00
+----------------------------------------------------------
+
+4/7 Testing: test_statictagservice
+4/7 Test: test_statictagservice
+Command: "/home/hdzk/workspace/scada/huayan/build/bin/test_statictagservice"
+Directory: /home/hdzk/workspace/scada/huayan/build/tests/unit
+"test_statictagservice" start time: May 18 10:35 CST
+Output:
+----------------------------------------------------------
+********* Start testing of TestStaticTagService *********
+Config: Using QtTest library 6.8.3, Qt 6.8.3 (x86_64-little_endian-lp64 shared (dynamic) release build; by GCC 10.3.1 20210422 (Red Hat 10.3.1-1)), ubuntu 22.04
+PASS   : TestStaticTagService::initTestCase()
+PASS   : TestStaticTagService::registerAndUpdateTypedTags()
+PASS   : TestStaticTagService::loadVariantListSupportsObjectsAndArrays()
+PASS   : TestStaticTagService::loadFromFileAndReload()
+PASS   : TestStaticTagService::rejectsInvalidSources()
+QWARN  : TestStaticTagService::rejectsUnknownDataTypeInRegister() StaticTagService::registerTag: unknown dataType 'unknown_type' for tag 'test.tag'
+PASS   : TestStaticTagService::rejectsUnknownDataTypeInRegister()
+PASS   : TestStaticTagService::rejectsUnknownDataTypeInLoad()
+PASS   : TestStaticTagService::duplicateTagReportsSpecificName()
+PASS   : TestStaticTagService::supportsStatusDataType()
+PASS   : TestStaticTagService::dataTypeWhitelistIncludesExpectedTypes()
+PASS   : TestStaticTagService::cleanupTestCase()
+Totals: 11 passed, 0 failed, 0 skipped, 0 blacklisted, 20ms
+********* Finished testing of TestStaticTagService *********
+<end of output>
+Test time =   0.06 sec
+----------------------------------------------------------
+Test Passed.
+"test_statictagservice" end time: May 18 10:35 CST
+"test_statictagservice" time elapsed: 00:00:00
+----------------------------------------------------------
+
+5/7 Testing: test_actionexecutor
+5/7 Test: test_actionexecutor
+Command: "/home/hdzk/workspace/scada/huayan/build/bin/test_actionexecutor"
+Directory: /home/hdzk/workspace/scada/huayan/build/tests/unit
+"test_actionexecutor" start time: May 18 10:35 CST
+Output:
+----------------------------------------------------------
+********* Start testing of TestActionExecutor *********
+Config: Using QtTest library 6.8.3, Qt 6.8.3 (x86_64-little_endian-lp64 shared (dynamic) release build; by GCC 10.3.1 20210422 (Red Hat 10.3.1-1)), ubuntu 22.04
+PASS   : TestActionExecutor::initTestCase()
+QDEBUG : TestActionExecutor::testWriteTagUsesSignalValue() Registered tag: "temperature" type: "double"
+QDEBUG : TestActionExecutor::testWriteTagUsesSignalValue() Registered tag: "pressure" type: "double"
+QDEBUG : TestActionExecutor::testWriteTagUsesSignalValue() Registered tag: "flow_rate" type: "double"
+QDEBUG : TestActionExecutor::testWriteTagUsesSignalValue() Registered tag: "motor_status" type: "string"
+QDEBUG : TestActionExecutor::testWriteTagUsesSignalValue() Registered tag: "valve_position" type: "int"
+QDEBUG : TestActionExecutor::testWriteTagUsesSignalValue() MockTagService initialized with 5 tags
+QDEBUG : TestActionExecutor::testWriteTagUsesSignalValue() Registered tag: "operator.command" type: "string"
+QINFO  : TestActionExecutor::testWriteTagUsesSignalValue() RuntimeDataBridge initialized with 6 tag(s)
+QINFO  : TestActionExecutor::testWriteTagUsesSignalValue() RuntimeDataBridge tag type summary string: 2 number: 4 bool: 0 array: 0 object: 0 other: 0
+QINFO  : TestActionExecutor::testWriteTagUsesSignalValue() [EventFlow] dataBridge connected
+QINFO  : TestActionExecutor::testWriteTagUsesSignalValue() [EventFlow] actionRegistered id = write-command type = writeTag source = RuntimeTargetObject(0x7ffc3c481d20)
+QINFO  : TestActionExecutor::testWriteTagUsesSignalValue() [EventFlow] registerActions registered = 1 requested = 1
+QINFO  : TestActionExecutor::testWriteTagUsesSignalValue() [EventFlow] actionExecuting id = write-command type = writeTag signalValue = QVariant(QString, start)
+QDEBUG : TestActionExecutor::testWriteTagUsesSignalValue() Tag quality changed: "operator.command" "unknown" -> "good"
+QDEBUG : TestActionExecutor::testWriteTagUsesSignalValue() Updated tag: "operator.command" value: QVariant(QString, "start") quality: "good"
+QINFO  : TestActionExecutor::testWriteTagUsesSignalValue() [EventFlow] writeTag actionId = write-command tag = operator.command value = QVariant(QString, start) result = success
+QINFO  : TestActionExecutor::testWriteTagUsesSignalValue() [EventFlow] actionExecuted id = write-command type = writeTag
+QINFO  : TestActionExecutor::testWriteTagUsesSignalValue() [EventFlow] unregisterActions count = 1 source = QObject(0x7ffc3c481d20)
+PASS   : TestActionExecutor::testWriteTagUsesSignalValue()
+QINFO  : TestActionExecutor::testSetPropertyUpdatesTarget() [EventFlow] actionRegistered id = set-card-text type = setProperty source = RuntimeTargetObject(0x7ffc3c481d20, name = target-card)
+QINFO  : TestActionExecutor::testSetPropertyUpdatesTarget() [EventFlow] registerActions registered = 1 requested = 1
+QINFO  : TestActionExecutor::testSetPropertyUpdatesTarget() [EventFlow] actionExecuting id = set-card-text type = setProperty signalValue = QVariant(Invalid)
+QINFO  : TestActionExecutor::testSetPropertyUpdatesTarget() [EventFlow] setProperty actionId = set-card-text target = target-card property = text value = QVariant(QString, acknowledged) result = success
+QINFO  : TestActionExecutor::testSetPropertyUpdatesTarget() [EventFlow] actionExecuted id = set-card-text type = setProperty
+QINFO  : TestActionExecutor::testSetPropertyUpdatesTarget() [EventFlow] unregisterActions count = 1 source = QObject(0x7ffc3c481d20, name = target-card)
+PASS   : TestActionExecutor::testSetPropertyUpdatesTarget()
+QINFO  : TestActionExecutor::testSwitchPageInvokesRuntimeScene() [EventFlow] actionRegistered id = switch-detail type = switchPage source = RuntimeTargetObject(0x7ffc3c481d20)
+QINFO  : TestActionExecutor::testSwitchPageInvokesRuntimeScene() [EventFlow] registerActions registered = 1 requested = 1
+QINFO  : TestActionExecutor::testSwitchPageInvokesRuntimeScene() [EventFlow] actionExecuting id = switch-detail type = switchPage signalValue = QVariant(Invalid)
+QINFO  : TestActionExecutor::testSwitchPageInvokesRuntimeScene() [EventFlow] switchPage actionId = switch-detail pageId = detail-page result = success
+QINFO  : TestActionExecutor::testSwitchPageInvokesRuntimeScene() [EventFlow] actionExecuted id = switch-detail type = switchPage
+QINFO  : TestActionExecutor::testSwitchPageInvokesRuntimeScene() [EventFlow] unregisterActions count = 1 source = QObject(0x7ffc3c481d20)
+PASS   : TestActionExecutor::testSwitchPageInvokesRuntimeScene()
+QDEBUG : TestActionExecutor::testFailureDoesNotEmitExecuted() Registered tag: "temperature" type: "double"
+QDEBUG : TestActionExecutor::testFailureDoesNotEmitExecuted() Registered tag: "pressure" type: "double"
+QDEBUG : TestActionExecutor::testFailureDoesNotEmitExecuted() Registered tag: "flow_rate" type: "double"
+QDEBUG : TestActionExecutor::testFailureDoesNotEmitExecuted() Registered tag: "motor_status" type: "string"
+QDEBUG : TestActionExecutor::testFailureDoesNotEmitExecuted() Registered tag: "valve_position" type: "int"
+QDEBUG : TestActionExecutor::testFailureDoesNotEmitExecuted() MockTagService initialized with 5 tags
+QINFO  : TestActionExecutor::testFailureDoesNotEmitExecuted() RuntimeDataBridge initialized with 5 tag(s)
+QINFO  : TestActionExecutor::testFailureDoesNotEmitExecuted() RuntimeDataBridge tag type summary string: 1 number: 4 bool: 0 array: 0 object: 0 other: 0
+QINFO  : TestActionExecutor::testFailureDoesNotEmitExecuted() [EventFlow] dataBridge connected
+QINFO  : TestActionExecutor::testFailureDoesNotEmitExecuted() [EventFlow] actionRegistered id = write-missing type = writeTag source = RuntimeTargetObject(0x7ffc3c481d20)
+QINFO  : TestActionExecutor::testFailureDoesNotEmitExecuted() [EventFlow] registerActions registered = 1 requested = 1
+QINFO  : TestActionExecutor::testFailureDoesNotEmitExecuted() [EventFlow] actionExecuting id = write-missing type = writeTag signalValue = QVariant(Invalid)
+QDEBUG : TestActionExecutor::testFailureDoesNotEmitExecuted() Tag not found: "missing.tag"
+QINFO  : TestActionExecutor::testFailureDoesNotEmitExecuted() [EventFlow] writeTag actionId = write-missing tag = missing.tag value = QVariant(int, 1) result = failed
+QINFO  : TestActionExecutor::testFailureDoesNotEmitExecuted() [EventFlow] unregisterActions count = 1 source = QObject(0x7ffc3c481d20)
+PASS   : TestActionExecutor::testFailureDoesNotEmitExecuted()
+PASS   : TestActionExecutor::cleanupTestCase()
+Totals: 6 passed, 0 failed, 0 skipped, 0 blacklisted, 2ms
+********* Finished testing of TestActionExecutor *********
+<end of output>
+Test time =   0.04 sec
+----------------------------------------------------------
+Test Passed.
+"test_actionexecutor" end time: May 18 10:35 CST
+"test_actionexecutor" time elapsed: 00:00:00
+----------------------------------------------------------
+
+6/7 Testing: test_datasourcenode
+6/7 Test: test_datasourcenode
+Command: "/home/hdzk/workspace/scada/huayan/build/bin/test_datasourcenode"
+Directory: /home/hdzk/workspace/scada/huayan/build/tests/unit
+"test_datasourcenode" start time: May 18 10:35 CST
+Output:
+----------------------------------------------------------
+********* Start testing of TestDataSourceNode *********
+Config: Using QtTest library 6.8.3, Qt 6.8.3 (x86_64-little_endian-lp64 shared (dynamic) release build; by GCC 10.3.1 20210422 (Red Hat 10.3.1-1)), ubuntu 22.04
+PASS   : TestDataSourceNode::initTestCase()
+PASS   : TestDataSourceNode::testDefaultConstruction()
+PASS   : TestDataSourceNode::testToFromJsonRoundTrip()
+PASS   : TestDataSourceNode::testToFromVariantMap()
+PASS   : TestDataSourceNode::testIsValidType()
+PASS   : TestDataSourceNode::testSupportedTypes()
+PASS   : TestDataSourceNode::testListFromJsonEmpty()
+PASS   : TestDataSourceNode::testListRoundTrip()
+PASS   : TestDataSourceNode::testDisabledNode()
+PASS   : TestDataSourceNode::testConfigPreservesNestedValues()
+PASS   : TestDataSourceNode::cleanupTestCase()
+Totals: 11 passed, 0 failed, 0 skipped, 0 blacklisted, 1ms
+********* Finished testing of TestDataSourceNode *********
+<end of output>
+Test time =   0.03 sec
+----------------------------------------------------------
+Test Passed.
+"test_datasourcenode" end time: May 18 10:35 CST
+"test_datasourcenode" time elapsed: 00:00:00
+----------------------------------------------------------
+
+7/7 Testing: test_tagquality
+7/7 Test: test_tagquality
+Command: "/home/hdzk/workspace/scada/huayan/build/bin/test_tagquality"
+Directory: /home/hdzk/workspace/scada/huayan/build/tests/unit
+"test_tagquality" start time: May 18 10:35 CST
+Output:
+----------------------------------------------------------
+********* Start testing of TestTagQuality *********
+Config: Using QtTest library 6.8.3, Qt 6.8.3 (x86_64-little_endian-lp64 shared (dynamic) release build; by GCC 10.3.1 20210422 (Red Hat 10.3.1-1)), ubuntu 22.04
+QDEBUG : TestTagQuality::initTestCase() Registered tag: "temperature" type: "double"
+QDEBUG : TestTagQuality::initTestCase() Registered tag: "pressure" type: "double"
+QDEBUG : TestTagQuality::initTestCase() Registered tag: "flow_rate" type: "double"
+QDEBUG : TestTagQuality::initTestCase() Registered tag: "motor_status" type: "string"
+QDEBUG : TestTagQuality::initTestCase() Registered tag: "valve_position" type: "int"
+QDEBUG : TestTagQuality::initTestCase() MockTagService initialized with 5 tags
+QDEBUG : TestTagQuality::initTestCase() Registered tag: "test.temp" type: "double"
+QDEBUG : TestTagQuality::initTestCase() Registered tag: "test.pressure" type: "double"
+PASS   : TestTagQuality::initTestCase()
+PASS   : TestTagQuality::testInitialQualityIsUnknown()
+QDEBUG : TestTagQuality::testUpdateValueSetsGoodQuality() Tag quality changed: "test.temp" "unknown" -> "good"
+QDEBUG : TestTagQuality::testUpdateValueSetsGoodQuality() Updated tag: "test.temp" value: QVariant(double, 25.5) quality: "good"
+PASS   : TestTagQuality::testUpdateValueSetsGoodQuality()
+QDEBUG : TestTagQuality::testUpdateValueWithQuality() Updated tag: "test.temp" value: QVariant(double, 30) quality: "good"
+QDEBUG : TestTagQuality::testUpdateValueWithQuality() Updated tag: "test.temp" value: QVariant(double, 30) quality: "good"
+PASS   : TestTagQuality::testUpdateValueWithQuality()
+QDEBUG : TestTagQuality::testUpdateTagQualityDirectly() Tag quality changed: "test.pressure" "unknown" -> "stale"
+PASS   : TestTagQuality::testUpdateTagQualityDirectly()
+QDEBUG : TestTagQuality::testQualityStateTransitions() Tag quality changed: "test.temp" "good" -> "bad"
+QDEBUG : TestTagQuality::testQualityStateTransitions() Updated tag: "test.temp" value: QVariant(double, 30) quality: "bad"
+QDEBUG : TestTagQuality::testQualityStateTransitions() Tag quality changed: "test.temp" "bad" -> "disconnected"
+QDEBUG : TestTagQuality::testQualityStateTransitions() Tag quality changed: "test.temp" "disconnected" -> "good"
+QDEBUG : TestTagQuality::testQualityStateTransitions() Updated tag: "test.temp" value: QVariant(double, 30) quality: "good"
+PASS   : TestTagQuality::testQualityStateTransitions()
+PASS   : TestTagQuality::testStringConversions()
+QDEBUG : TestTagQuality::testGetTagInfoIncludesQuality() Tag quality changed: "test.pressure" "stale" -> "good"
+QDEBUG : TestTagQuality::testGetTagInfoIncludesQuality() Updated tag: "test.pressure" value: QVariant(double, 101.3) quality: "good"
+PASS   : TestTagQuality::testGetTagInfoIncludesQuality()
+PASS   : TestTagQuality::testQualityForNonexistentTag()
+PASS   : TestTagQuality::testTagQualityEventStructure()
+PASS   : TestTagQuality::cleanupTestCase()
+Totals: 11 passed, 0 failed, 0 skipped, 0 blacklisted, 1ms
+********* Finished testing of TestTagQuality *********
+<end of output>
+Test time =   0.04 sec
+----------------------------------------------------------
+Test Passed.
+"test_tagquality" end time: May 18 10:35 CST
+"test_tagquality" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: May 18 10:35 CST

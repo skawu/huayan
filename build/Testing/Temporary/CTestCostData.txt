@@ -1,0 +1,8 @@
+test_runtimedatabridge 3 0.0139994
+test_bindingengine 3 0.0140461
+test_projectfilereader 3 0.00990325
+test_statictagservice 3 0.0185994
+test_actionexecutor 3 0.0124767
+test_datasourcenode 3 0.00933479
+test_tagquality 3 0.0127748
+---
