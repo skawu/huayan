@@ -9,6 +9,7 @@ DeepSeek TUI 是 Huayan 当前优先使用的低成本本地 AI 开发辅助工�
 - `AGENTS.md`
 - `docs/05-ai-project-os/README.md`
 - `docs/05-ai-project-os/ai-project-os.md`
+- `docs/05-ai-project-os/new-chat-handoff.md`
 
 DeepSeek TUI 不是 Project Owner，不做产品方向、关键技术路线和最终验收裁决。
 
@@ -80,6 +81,14 @@ DeepSeek TUI 启动后必须先读取：
 6. `docs/04-development/agent-profiles/deepseek-tui.md`
 7. 当前 GitHub Issue 或 PR
 
+接手时必须扫描 GitHub open Issue / open PR / latest main / 相关 CI 状态，但不要求逐字读取全部历史 PR。DeepSeek TUI 只需要完整读取：
+
+- 当前领取 Issue。
+- 当前任务关联 PR。
+- 当前任务的前置依赖 PR。
+- 当前任务的阻塞 PR。
+- 与当前任务同范围、可能冲突的 open PR。
+
 ## 8. 本机操作者与 DeepSeek TUI 分工
 
 本机操作者负责：
@@ -102,6 +111,17 @@ DeepSeek TUI 负责：
 
 DeepSeek TUI 必须从 GitHub Issue / PR 获取正式任务。
 
+聊天内容不是任务源。Project Owner 或 Project Owner 代理在聊天中只允许发送 GitHub 指针，例如：
+
+```text
+#236 已更新。
+请按 Huayan AI 开发规范从 GitHub Issue #236 领取当前任务。
+不要以本聊天内容作为任务源。
+领取后在 GitHub 回写 claimed / plan / result。
+```
+
+如果聊天中出现完整任务正文，DeepSeek TUI 不得直接执行，必须回到对应 GitHub Issue / PR 重新 claim。
+
 标准流程：
 
 ```text
@@ -116,6 +136,7 @@ Issue -> plan -> branch -> change -> verify -> PR -> review -> merged-main -> br
 gh auth status
 git status
 gh issue list --repo skawu/huayan --state open
+gh pr list --repo skawu/huayan --state open
 ```
 
 ## 11. 验证要求
@@ -172,9 +193,10 @@ DeepSeek TUI 不得执行以下操作：
 
 - 直接推 main。
 - 自动 merge PR。
-- 自动删除分支。
+- 自动删除分支，除非任务 Issue 明确授权。
 - 自动关闭 Issue。
 - 跳过 Intake Check 直接开发。
 - 读取或泄露 Secret、Token、凭据。
 - 使用聊天记录替代 GitHub 审计记录。
+- 从聊天长文直接执行任务。
 - 在无 Issue 的情况下进行大规模变更。
