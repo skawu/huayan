@@ -200,3 +200,24 @@ DeepSeek TUI 不得执行以下操作：
 - 使用聊天记录替代 GitHub 审计记录。
 - 从聊天长文直接执行任务。
 - 在无 Issue 的情况下进行大规模变更。
+
+### Owner Gate 本地通知
+
+当 GitHub Actions 不可用时，执行本地通知：
+
+```bash
+# dry-run 测试（无需 webhook）
+python scripts/ai/notify_wecom_owner_gate.py --dry-run
+
+# 真实发送（需设置 WECOM_OWNER_GATE_WEBHOOK 环境变量）
+python scripts/ai/notify_wecom_owner_gate.py \
+  --no-dry-run \
+  --project Huayan \
+  --object "PR #245" \
+  --status blocked \
+  --reason "Owner Gate required" \
+  --url "https://github.com/skawu/huayan/pull/245" \
+  --action review
+```
+
+通知场景：Issue/PR 标记 Owner Gate、复核完成、阻断、需要人工验收。
