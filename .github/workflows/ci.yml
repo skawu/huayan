@@ -33,17 +33,8 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             API="https://api.github.com/repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files?per_page=100"
-            FILES=$(python - <<'PY'
-          import json, os, urllib.request
-          req = urllib.request.Request(os.environ['API'], headers={
-              'Accept': 'application/vnd.github+json',
-              'Authorization': f"Bearer {os.environ['GH_TOKEN']}",
-          })
-          with urllib.request.urlopen(req) as resp:
-              data = json.load(resp)
-          print(','.join(item['filename'] for item in data))
-          PY
-            )
+            JSON=$(curl -fsSL -H "Accept: application/vnd.github+json" -H "Authorization: Bearer $GH_TOKEN" "$API")
+            FILES=$(printf '%s' "$JSON" | python -c "import json,sys; print(','.join(i['filename'] for i in json.load(sys.stdin)))")
           else
             BASE="${{ github.event.before }}"
             if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
@@ -120,24 +111,7 @@ jobs:
           find docs -name '*.md' -print | head -20 || true
       - name: Validate SVG/XML files under docs and assets/ui
         run: |
-          python - <<'PY'
-          from pathlib import Path
-          import sys
-          import xml.etree.ElementTree as ET
-          failed = False
-          for root in (Path('docs'), Path('assets/ui')):
-              if not root.exists():
-                  continue
-              for path in root.rglob('*'):
-                  if path.suffix.lower() not in {'.svg', '.xml'}:
-                      continue
-                  try:
-                      ET.parse(path)
-                  except ET.ParseError as exc:
-                      print(f'XML parse failed: {path}: {exc}', file=sys.stderr)
-                      failed = True
-          raise SystemExit(1 if failed else 0)
-          PY
+          python -c "from pathlib import Path; import xml.etree.ElementTree as ET; [ET.parse(p) for r in (Path('docs'), Path('assets/ui')) if r.exists() for p in r.rglob('*') if p.suffix.lower() in {'.svg','.xml'}]"
 
   build-smoke:
     name: 代码变更构建入口
