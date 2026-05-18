@@ -67,8 +67,36 @@ bool StaticTagService::updateTagValue(const QString &name, const QVariant &value
 
     it->value = normalizeValueForType(it->dataType, value);
     it->lastUpdate = QDateTime::currentDateTimeUtc();
+    it->quality = TagQuality::Good;
     emit tagValueChanged(name, it->value);
     return true;
+}
+
+bool StaticTagService::updateTagValueWithQuality(const QString &name, const QVariant &value, TagQuality quality)
+{
+    auto it = m_tags.find(name);
+    if (it == m_tags.end()) return false;
+    it->value = normalizeValueForType(it->dataType, value);
+    it->quality = quality;
+    it->lastUpdate = QDateTime::currentDateTimeUtc();
+    emit tagValueChanged(name, it->value);
+    return true;
+}
+
+bool StaticTagService::updateTagQuality(const QString &name, TagQuality quality)
+{
+    auto it = m_tags.find(name);
+    if (it == m_tags.end()) return false;
+    if (it->quality == quality) return true;
+    it->quality = quality;
+    it->lastUpdate = QDateTime::currentDateTimeUtc();
+    return true;
+}
+
+QString StaticTagService::getTagQuality(const QString &name) const
+{
+    auto it = m_tags.find(name);
+    return (it != m_tags.end()) ? QString::number(static_cast<int>(it->quality)) : QString();
 }
 
 QVariant StaticTagService::getTagValue(const QString &name) const
@@ -89,6 +117,7 @@ QVariantMap StaticTagService::getTagInfo(const QString &name) const
     info["dataType"] = it->dataType;
     info["lastUpdate"] = it->lastUpdate;
     info["isValid"] = it->isValid;
+    info["quality"] = static_cast<int>(it->quality);
     info["description"] = it->description;
     return info;
 }

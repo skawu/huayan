@@ -28,6 +28,18 @@ RuntimeDataBridge::RuntimeDataBridge(ITagService *tagService, QObject *parent)
     logTagTypeSummary();
 }
 
+void RuntimeDataBridge::connectProtocolQuality(QObject *adapter)
+{
+    if (!adapter) return;
+    QObject::connect(adapter, SIGNAL(tagQualityReceived(QString,int,QString)),
+                     this, SLOT(handleTagQualityReceived(QString,int,QString)));
+}
+
+void RuntimeDataBridge::handleTagQualityReceived(const QString &tagName, int quality, const QString &)
+{
+    m_tagService->updateTagQuality(tagName, static_cast<TagQuality>(quality));
+}
+
 bool RuntimeDataBridge::hasTag(const QString &name) const
 {
     return m_tagCache.contains(name);

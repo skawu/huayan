@@ -1,6 +1,7 @@
 #ifndef HUAYAN_CORE_SERVICES_STATICTAGSERVICE_H
 #define HUAYAN_CORE_SERVICES_STATICTAGSERVICE_H
 
+#include "tagquality.h"
 #include "itagservice.h"
 
 #include <QDateTime>
@@ -17,6 +18,7 @@ public:
         QVariant value;
         QString dataType;
         QDateTime lastUpdate;
+        TagQuality quality = TagQuality::Unknown;
         bool isValid;
         QString description;
     };
@@ -28,6 +30,9 @@ public:
     bool updateTagValue(const QString &name, const QVariant &value) override;
     QVariant getTagValue(const QString &name) const override;
     QVariantMap getTagInfo(const QString &name) const override;
+    bool updateTagValueWithQuality(const QString &name, const QVariant &value, TagQuality quality) override;
+    bool updateTagQuality(const QString &name, TagQuality quality) override;
+    QString getTagQuality(const QString &name) const override;
     bool hasTag(const QString &name) const override;
     QStringList getAllTags() const override;
 
