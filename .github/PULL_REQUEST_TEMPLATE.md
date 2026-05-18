@@ -18,6 +18,24 @@ Refs #<number>
 
 <!-- 明确哪些不在本次变更范围内 -->
 
+### Atomic Task Gate
+
+- [ ] Issue 已分类为 Atomic Task，或已获得治理授权。
+- [ ] 目标单一，一个 PR 可完成。
+- [ ] 前置依赖明确；无依赖写 none。
+- [ ] 不跨模型 / Runtime / UI / 协议 / 部署多个层级。
+- [ ] 如不是 Atomic Task，已回写 `needs-splitting`，本 PR 不继续扩大实现。
+
+### Non-conflicting batch work
+
+<!-- 若本 PR 是批量任务，必须填写；非批量任务写 N/A。 -->
+
+- **Batch scope**：
+- **File/section ownership**：
+- **Conflict avoidance**：
+- **Open PR overlap check**：
+- **Mergeability check before merge**：
+
 ### DoD Gate
 
 - [ ] PR 关联 GitHub Issue。
@@ -31,26 +49,36 @@ Refs #<number>
 - [ ] 是否需要 Project Owner 裁决：是 / 否
 - [ ] 如需要，Owner Gate 是否已获裁决：是 / 否
 - [ ] 是否修改业务代码：是 / 否
-- [ ] 是否影响 V1.0.0.0：是 / 否
+- [ ] 是否影响当前目标版本：是 / 否
 
-### 验证
+### 本地验证
 
 - **验证命令**：
 <!-- 例如：git diff --check / python tools/ai-governance/check_text_encoding.py / pwsh tools/product/Invoke-V1Build.ps1 -->
 
 - **验证结果**：
-<!-- 粘贴验证命令的实际输出 -->
+<!-- 粘贴验证命令的实际输出；如无法执行，写 blocked / skip reason，不得伪造通过。 -->
+
+### Actions / CI 分类
 
 - **CI 状态**：
-<!-- CI run 链接及状态 -->
+<!-- CI run 链接及状态；如无 CI 或 Actions 不可用，写 N/A。 -->
+
+- **Actions 失败分类**：
+<!-- N/A / quota-limited / ci-baseline-failure / environment-failure / code-failure -->
+
+- **是否阻止合并**：
+<!-- 只有 code-failure 默认阻止合并；其它类型需结合本地验证和 Owner 裁决。 -->
 
 ### 完成定义
 
-- **merged-main 完成口径**：`Issue completed = PR merged-main + source branch deleted or keep reason written`
+- **merged-main 完成口径**：`Issue completed = PR merged-main + source branch deleted + result written back`
 
 ### 源分支收口计划
 
-<!-- merge 后删除源分支 / 保留理由与保留期限 -->
+- **source branch**：
+- **merge 后动作**：删除源分支
+- **若无法删除**：必须创建或领取 branch-cleanup Atomic Task，并回写 GitHub
 
 ### 额外说明
 
