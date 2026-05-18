@@ -7,6 +7,7 @@
 #include <QMap>
 #include <QTimer>
 #include <QVariantMap>
+#include <vector>
 
 struct _modbus;
 
@@ -31,6 +32,7 @@ public:
 
 signals:
     void pollCycleCompleted(int pointCount, int successCount);
+    void tagQualityReceived(const QString &tagName, DataQuality quality, const QString &description);
 
 private slots:
     void onPollTimer();
@@ -47,10 +49,11 @@ private:
     };
 
     bool ensureConnected();
-    bool readHoldingRegisters(const TagPoint &point, uint16_t *dest);
-    bool readInputRegisters(const TagPoint &point, uint16_t *dest);
-    bool readCoils(const TagPoint &point, uint8_t *dest);
-    QVariant convertRawValue(const uint16_t *raw, int count, const TagPoint &point) const;
+    bool readHoldingRegisters(const TagPoint &point, std::vector<uint16_t> &dest);
+    bool readInputRegisters(const TagPoint &point, std::vector<uint16_t> &dest);
+    bool readCoils(const TagPoint &point, std::vector<uint8_t> &dest);
+    QVariant convertRawValue(const std::vector<uint16_t> &raw, const TagPoint &point) const;
+    void emitTagValueWithQuality(const QString &tagName, const QVariant &value, DataQuality quality);
 
     struct _modbus *m_ctx = nullptr;
     QTimer *m_pollTimer = nullptr;

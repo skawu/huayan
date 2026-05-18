@@ -33,7 +33,7 @@ void ModbusAdapter::configure(const QVariantMap &config)
         const QVariantMap mapping = m.toMap();
         TagPoint point;
         point.address = mapping.value(QStringLiteral("address"), 0).toInt();
-        point.quantity = mapping.value(QStringLiteral("quantity"), 1).toInt();
+        point.quantity = qMax(1, mapping.value(QStringLiteral("quantity"), 1).toInt());
         point.slaveId = mapping.value(QStringLiteral("slaveId"), 1).toInt();
         point.registerType = mapping.value(QStringLiteral("registerType"), QStringLiteral("holding")).toString();
         point.dataType = mapping.value(QStringLiteral("dataType"), QStringLiteral("uint16")).toString();
@@ -64,16 +64,20 @@ bool ModbusAdapter::connect()
         return false;
     }
     ::modbus_set_slave(m_ctx, 1);
-    struct timeval tv; tv.tv_sec = m_timeoutMs / 1000; tv.tv_usec = (m_timeoutMs % 1000) * 1000;
+    struct timeval tv;
+    tv.tv_sec = m_timeoutMs / 1000;
+    tv.tv_usec = (m_timeoutMs % 1000) * 1000;
     ::modbus_set_response_timeout(m_ctx, tv.tv_sec, tv.tv_usec);
 
     if (::modbus_connect(m_ctx) == -1) {
         const QString err = QString::fromUtf8(::modbus_strerror(errno));
         ::modbus_free(m_ctx); m_ctx = nullptr; m_connecting = false;
-        emit connectionError(err); return false;
+        emit connectionError(err);
+        return false;
     }
     m_connected = true; m_connecting = false; m_consecutiveErrors = 0;
-    emit connected(); return true;
+    emit connected();
+    return true;
 }
 
 void ModbusAdapter::disconnect()
@@ -86,29 +90,69 @@ void ModbusAdapter::disconnect()
 bool ModbusAdapter::isConnected() const { return m_connected; }
 bool ModbusAdapter::ensureConnected() { return m_connected || connect(); }
 
+void ModbusAdapter::emitTagValueWithQuality(const QString &tagName, const QVariant &value, DataQuality quality)
+{
+    emit tagValueReceived(tagName, value);
+    emit tagQualityReceived(tagName, quality, QString());
+}
+
 bool ModbusAdapter::readTag(const QString &tagName)
 {
     auto it = m_points.find(tagName);
-    if (it == m_points.end()) return false;
-    if (!ensureConnected()) return false;
+    if (it == m_points.end()) {
+        emitTagValueWithQuality(tagName, QVariant(), DataQuality::Bad);
+        return false;
+    }
+
+    if (!ensureConnected()) {
+        emitTagValueWithQuality(tagName, QVariant(), DataQuality::Bad);
+        return false;
+    }
 
     const TagPoint &point = it.value();
     ::modbus_set_slave(m_ctx, point.slaveId);
-    uint16_t raw[4] = {0}; bool ok = false;
 
-    if (point.registerType == QStringLiteral("holding"))
-        ok = (::modbus_read_registers(m_ctx, point.address, point.quantity, raw) != -1);
-    else if (point.registerType == QStringLiteral("input"))
-        ok = (::modbus_read_input_registers(m_ctx, point.address, point.quantity, raw) != -1);
-    else if (point.registerType == QStringLiteral("coil")) {
-        uint8_t coil = 0;
-        ok = (::modbus_read_bits(m_ctx, point.address, point.quantity, &coil) != -1);
-        if (ok) emit tagValueReceived(tagName, QVariant(coil ? 1 : 0));
-        return ok;
+    if (point.registerType == QStringLiteral("coil")) {
+        std::vector<uint8_t> coilBuf(static_cast<size_t>(point.quantity));
+        if (::modbus_read_bits(m_ctx, point.address, point.quantity, coilBuf.data()) == -1) {
+            emitTagValueWithQuality(tagName, QVariant(), DataQuality::Bad);
+            return false;
+        }
+        emitTagValueWithQuality(tagName, QVariant(coilBuf[0] ? 1 : 0), DataQuality::Good);
+        return true;
     }
 
-    if (ok) emit tagValueReceived(tagName, convertRawValue(raw, point.quantity, point));
+    std::vector<uint16_t> buf(static_cast<size_t>(point.quantity));
+    bool ok = false;
+    if (point.registerType == QStringLiteral("holding"))
+        ok = (::modbus_read_registers(m_ctx, point.address, point.quantity, buf.data()) != -1);
+    else if (point.registerType == QStringLiteral("input"))
+        ok = (::modbus_read_input_registers(m_ctx, point.address, point.quantity, buf.data()) != -1);
+
+    if (ok) {
+        emitTagValueWithQuality(tagName, convertRawValue(buf, point), DataQuality::Good);
+    } else {
+        emitTagValueWithQuality(tagName, QVariant(), DataQuality::Bad);
+    }
     return ok;
+}
+
+bool ModbusAdapter::readHoldingRegisters(const TagPoint &point, std::vector<uint16_t> &dest)
+{
+    dest.resize(static_cast<size_t>(point.quantity));
+    return ::modbus_read_registers(m_ctx, point.address, point.quantity, dest.data()) != -1;
+}
+
+bool ModbusAdapter::readInputRegisters(const TagPoint &point, std::vector<uint16_t> &dest)
+{
+    dest.resize(static_cast<size_t>(point.quantity));
+    return ::modbus_read_input_registers(m_ctx, point.address, point.quantity, dest.data()) != -1;
+}
+
+bool ModbusAdapter::readCoils(const TagPoint &point, std::vector<uint8_t> &dest)
+{
+    dest.resize(static_cast<size_t>(point.quantity));
+    return ::modbus_read_bits(m_ctx, point.address, point.quantity, dest.data()) != -1;
 }
 
 bool ModbusAdapter::writeTag(const QString &tagName, const QVariant &value)
@@ -130,25 +174,27 @@ bool ModbusAdapter::writeTag(const QString &tagName, const QVariant &value)
     return ok;
 }
 
-QVariant ModbusAdapter::convertRawValue(const uint16_t *raw, int count, const TagPoint &point) const
+QVariant ModbusAdapter::convertRawValue(const std::vector<uint16_t> &raw, const TagPoint &point) const
 {
-    Q_UNUSED(count);
+    if (raw.empty()) return QVariant(0);
+    const uint16_t *r = raw.data();
+
     if (point.dataType == QStringLiteral("uint16"))
-        return QVariant(raw[0] * point.scale + point.offset);
+        return QVariant(r[0] * point.scale + point.offset);
     if (point.dataType == QStringLiteral("int16"))
-        return QVariant(static_cast<double>(static_cast<int16_t>(raw[0])) * point.scale + point.offset);
-    if (point.dataType == QStringLiteral("float32") && count >= 2) {
-        uint32_t u32 = (static_cast<uint32_t>(raw[0]) << 16) | raw[1]; float f;
+        return QVariant(static_cast<double>(static_cast<int16_t>(r[0])) * point.scale + point.offset);
+    if (point.dataType == QStringLiteral("float32") && raw.size() >= 2) {
+        uint32_t u32 = (static_cast<uint32_t>(r[0]) << 16) | r[1]; float f;
         memcpy(&f, &u32, sizeof(f));
         return QVariant(static_cast<double>(f) * point.scale + point.offset);
     }
-    if ((point.dataType == QStringLiteral("uint32") || point.dataType == QStringLiteral("int32")) && count >= 2) {
-        uint32_t u32 = (static_cast<uint32_t>(raw[0]) << 16) | raw[1];
+    if ((point.dataType == QStringLiteral("uint32") || point.dataType == QStringLiteral("int32")) && raw.size() >= 2) {
+        uint32_t u32 = (static_cast<uint32_t>(r[0]) << 16) | r[1];
         if (point.dataType == QStringLiteral("int32"))
             return QVariant(static_cast<double>(static_cast<int32_t>(u32)) * point.scale + point.offset);
         return QVariant(static_cast<double>(u32) * point.scale + point.offset);
     }
-    return QVariant(raw[0]);
+    return QVariant(r[0]);
 }
 
 void ModbusAdapter::startPolling() { m_pollTimer->start(m_pollingIntervalMs); }
@@ -157,7 +203,12 @@ void ModbusAdapter::stopPolling() { m_pollTimer->stop(); }
 void ModbusAdapter::onPollTimer()
 {
     if (m_points.isEmpty()) return;
-    if (!ensureConnected()) { emit pollCycleCompleted(m_points.size(), 0); return; }
+    if (!ensureConnected()) {
+        for (auto it = m_points.constBegin(); it != m_points.constEnd(); ++it)
+            emitTagValueWithQuality(it.key(), QVariant(), DataQuality::Bad);
+        emit pollCycleCompleted(m_points.size(), 0);
+        return;
+    }
     int ok = 0;
     for (auto it = m_points.constBegin(); it != m_points.constEnd(); ++it)
         if (readTag(it.key())) ok++;
