@@ -180,3 +180,27 @@ AI Agent 接手时不得仅依赖 current-state.md 判断 P0 阻断、任务进�
 ## P0 阻断处理
 
 如果存在 P0 阻断，例如文档乱码、CI 阻断、构建失败、主线状态不一致，应优先处理 P0 阻断，不得继续扩大功能范围。
+
+### 本地 Owner Gate 通知
+
+GitHub Actions 额度不足时，DeepSeek TUI 或本机操作者可执行本地通知命令：
+
+```bash
+python scripts/ai/notify_wecom_owner_gate.py \
+  --no-dry-run \
+  --project "Huayan" \
+  --object "PR #245" \
+  --status "blocked" \
+  --reason "Owner Gate required" \
+  --url "https://github.com/skawu/huayan/pull/245" \
+  --action "review"
+```
+
+前置条件：
+- 设置环境变量 `WECOM_OWNER_GATE_WEBHOOK`（或 `WECHAT_WORK_BOT_WEBHOOK` 作为后备）
+- Webhook 仅通过环境变量注入，不写入仓库
+
+测试 dry-run（无需 webhook）：
+```bash
+python scripts/ai/notify_wecom_owner_gate.py --dry-run
+```
