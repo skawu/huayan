@@ -19,7 +19,7 @@
       "items": [
         {
           "id": "card-temp",
-          "type": "HyMetricCard",
+          "type": "IndustrialMetricCard",
           "x": 20, "y": 20, "width": 240, "height": 120,
           "properties": { "title": "温度", "value": "23.5", "unit": "°C" },
           "bindingModels": [
@@ -34,7 +34,7 @@
         },
         {
           "id": "card-pressure",
-          "type": "HyMetricCard",
+          "type": "IndustrialMetricCard",
           "x": 280, "y": 20, "width": 240, "height": 120,
           "properties": { "title": "压力", "value": "0.8", "unit": "MPa" },
           "bindingModels": [
@@ -49,7 +49,7 @@
         },
         {
           "id": "card-motor",
-          "type": "HyStatusCard",
+          "type": "IndustrialStatusCard",
           "x": 540, "y": 20, "width": 240, "height": 120,
           "properties": { "title": "电机状态", "status": "运行" },
           "bindingModels": [
