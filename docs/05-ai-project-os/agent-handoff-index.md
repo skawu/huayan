@@ -6,7 +6,7 @@
 ## 接手总流程
 
 ```text
-AGENTS.md → 接手索引（本文）→ 必读文档 → 项目原则 → GitHub 状态检查 → 输出初始化报告 → Issue Intake → 执行
+AGENTS.md → 接手索引（本文）→ 必读文档 → 项目原则 → GitHub 状态检查 → 输出初始化报告 → Issue Intake → Atomic Task Gate → 本地验证 → PR → merged-main → 源分支删除
 ```
 
 ---
@@ -15,7 +15,7 @@ AGENTS.md → 接手索引（本文）→ 必读文档 → 项目原则 → GitH
 
 仓库根目录 `AGENTS.md` 是所有 AI Agent 的统一接手入口。
 
-完成标准：已读取 AGENTS.md，理解标准接手指令与完成定义。
+完成标准：已读取 AGENTS.md，理解项目定义、Atomic Task Gate、本地验证优先、Actions 失败分类、源分支删除必选规则与完成定义。
 
 ---
 
@@ -25,15 +25,16 @@ AGENTS.md → 接手索引（本文）→ 必读文档 → 项目原则 → GitH
 
 | 序号 | 文件路径 | 用途 | 耗时 |
 |------|----------|------|------|
-| 1 | AGENTS.md | 统一接手入口、标准指令、完成定义 | 1min |
-| 2 | docs/05-ai-project-os/README.md | AI 协作开发总体架构、角色边界、流程概览 | 3min |
-| 3 | docs/05-ai-project-os/ai-project-os.md | AI 执行硬规则、DoD Gate、禁止事项 | 3min |
-| 4 | docs/05-ai-project-os/new-chat-handoff.md | 当前项目交接、任务源规则、写操作规则、Owner Gate 通知 | 5min |
-| 5 | docs/04-development/agent-runtime-profiles.md | Runtime Profile 目录与统一规则 | 1min |
-| 6 | docs/04-development/audit-system.md | 审计层级 L0-L6、触发条件与输出要求 | 3min |
-| 7 | docs/00-project/project-positioning.md | 项目长期定位、固定技术路线 | 1min |
-| 8 | docs/00-project/project-constitution.md | 不可漂移原则（Qt/QML 主线、Runtime First、模型驱动、煤矿优先） | 3min |
-| 9 | docs/00-project/current-state.md | 当前版本、主线状态、P0 阻断（仅作参考，以 GitHub 实时状态为准） | 2min |
+| 1 | AGENTS.md | 统一接手入口、项目定义、必选规则、完成定义 | 1min |
+| 2 | docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md | Atomic Task、本地验证、Actions 失败分类、分支删除必选规则 | 3min |
+| 3 | docs/05-ai-project-os/README.md | AI 协作开发总体架构、角色边界、流程概览 | 3min |
+| 4 | docs/05-ai-project-os/ai-project-os.md | AI 执行硬规则、DoD Gate、禁止事项 | 3min |
+| 5 | docs/05-ai-project-os/new-chat-handoff.md | 当前项目交接、任务源规则、写操作规则、Owner Gate 通知 | 5min |
+| 6 | docs/04-development/agent-runtime-profiles.md | Runtime Profile 目录与统一规则 | 1min |
+| 7 | docs/04-development/audit-system.md | 审计层级 L0-L6、触发条件与输出要求 | 3min |
+| 8 | docs/00-project/project-positioning.md | 项目长期定位、固定技术路线 | 1min |
+| 9 | docs/00-project/project-constitution.md | 不可漂移原则（Qt/QML 主线、Runtime First、模型驱动、煤矿优先） | 3min |
+| 10 | docs/00-project/current-state.md | 当前版本、主线状态、P0 阻断（仅作参考，以 GitHub 实时状态为准） | 2min |
 
 总耗时：约 20-25 分钟。
 
@@ -41,10 +42,9 @@ AGENTS.md → 接手索引（本文）→ 必读文档 → 项目原则 → GitH
 
 ## 第三步：理解项目不可漂移原则
 
-来源于 project-constitution.md，是所有执行的底线：
-
+- Huayan 是模型驱动工业应用平台，不是 SCADA/HMI 平台。
 - Qt 6.8.3 / QML 主线不可漂移 — 不允许 Web / Electron / React / Vue 重构。
-- Runtime First 不可漂移 — 最终产品价值在 Runtime，Designer 是编辑器。
+- Runtime First 不可漂移 — 最终产品价值在 Runtime，Designer 是工程模型编辑器。
 - 模型驱动不可漂移 — DataFlow、EventFlow、ProtocolAdapter、AlarmState、TrendService、RuntimeGraph。
 - 工业可信度不可漂移 — 看起来、运行起来都像真实工业系统。
 - 禁止后台化不可漂移 — 不得做成深色后台管理系统或控件堆叠 Demo。
@@ -62,17 +62,17 @@ AGENTS.md → 接手索引（本文）→ 必读文档 → 项目原则 → GitH
 - 阅读项目文档和代码。
 - 生成执行计划。
 - 修改文档、QML、C++、脚本或 workflow。
-- 运行或解释构建、测试、smoke 验证。
+- 运行或解释本地构建、测试、smoke 验证。
 - 创建 PR。
 - 回写执行结果、验证结果和阻断原因。
-- 批量 Issue 元数据操作（标签、标题修复，按治理任务替代执行流程）。
+- 被明确指派时执行 branch-cleanup Atomic Task。
 
 ### 不得执行
 
 - 直接推送 main。
 - 自动合并 PR。
 - 自动关闭 Issue。
-- 自动删除分支（除非任务明确授权）。
+- 自动删除分支（除非任务明确授权或属于 merged PR branch-cleanup Atomic Task）。
 - 替代 Project Owner 做产品方向裁决。
 - 替代 Project Owner 做关键技术路线裁决。
 - 替代 Project Owner 做最终验收。
@@ -80,11 +80,13 @@ AGENTS.md → 接手索引（本文）→ 必读文档 → 项目原则 → GitH
 
 ---
 
-## 第五步：检查 GitHub 当前状态
+## 第五步：GitHub Actions 与本地验证
 
-以 GitHub 实时状态为最高事实源。
+当前仓库为私有仓库，GitHub Actions 额度受限。
 
-注意：docs/00-project/current-state.md 仅作历史参考，如果与 GitHub 不一致，以 GitHub 为准。
+在项目未定版开源前，验收优先使用本地构建、CTest、smoke 和人工 checklist。Actions 失败必须分类为：`quota-limited`、`ci-baseline-failure`、`environment-failure` 或 `code-failure`。
+
+只有真实 `code-failure` 可直接阻止代码合并。
 
 ---
 
@@ -96,18 +98,20 @@ AGENTS.md → 接手索引（本文）→ 必读文档 → 项目原则 → GitH
 
 ---
 
-## 第七步：Issue Intake 与执行
+## 第七步：Issue Intake 与 Atomic Task Gate
 
-从 GitHub Issue 任务池领取任务。
+从 GitHub Issue 任务池领取任务前，必须先执行 Atomic Task Gate。
 
-治理类任务（不修改仓库文件）按替代执行流程执行。
+每个 Issue 必须先分类为：Epic / Parent Task / Atomic Task / needs-splitting。
+
+只有 Atomic Task 可以直接领取。不满足时必须回写 `needs-splitting`，不得猜测、扩写或直接开发。
 
 ---
 
 ## 标准执行流程
 
 ```text
-Issue Intake → Intake Check → Execution Plan → Branch → Change → Verify → PR → Review → merged-main → Branch Cleanup → completed
+Issue Intake → Atomic Task Gate → Intake Check → Execution Plan → Branch → Change → Local Verify → PR → Review → merged-main → Source Branch Deleted → completed
 ```
 
 每一步必须回写 GitHub Issue 评论。
@@ -117,13 +121,16 @@ Issue Intake → Intake Check → Execution Plan → Branch → Change → Verif
 ## 完成定义
 
 ```text
-Issue completed = PR merged-main + source branch deleted or keep reason written
+Issue completed = PR merged-main + source branch deleted + result written back
 ```
+
+缺少源分支删除，不得 completed。
 
 ---
 
 ## 相关文档
 
+- docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md — Atomic Task、本地验证、分支清理必选规则
 - docs/04-development/agent-profiles/ — 各 Runtime 具体 Profile
 - docs/05-ai-project-os/README.md — AI Project OS 流程规范
 - docs/05-ai-project-os/ai-project-os.md — AI 执行硬规则
