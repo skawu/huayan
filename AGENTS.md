@@ -34,6 +34,14 @@ An Atomic Task must have:
 
 If an Issue is not atomic, the agent must write `needs-splitting` back to GitHub and stop instead of guessing or expanding the scope.
 
+GitHub Actions policy:
+
+This is a private repository with limited GitHub Actions quota. A GitHub Actions failure caused by quota, unavailable runner, or known CI baseline instability must be classified separately from code failure. Do not block Product Owner judgment or merged-main decisions only because Actions are quota-limited. Always write whether the failure is `code-failure`, `ci-baseline-failure`, `quota-limited`, or `environment-failure`.
+
+Branch cleanup policy:
+
+After a PR is merged into `main`, the source branch must be deleted. This is mandatory. If the Product Owner cannot delete the branch, an AI executor must create or take a branch-cleanup task and delete it. Leaving merged source branches behind is not allowed unless a keep reason is written in the PR.
+
 Completion rule:
 
 `Issue completed = PR merged-main + source branch deleted or keep reason written`
