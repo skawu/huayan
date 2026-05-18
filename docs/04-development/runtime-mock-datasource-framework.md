@@ -61,8 +61,8 @@ RuntimeDataBridge 的 `connectProtocolQuality()` 方法可在上层对接后消�
 # 运行 quality 链路测试
 ctest --test-dir build --output-on-failure -R "test_tagquality|test_statictagservice|test_runtimedatabridge"
 
-# schema 校验
-python tools/validation/validate_json.py --schema schemas/tag-service-config.schema.json --data assets/data/simulated_points.json || echo "schema validation optional for this config format"
+# JSON 语法校验
+python3 -c "import json; json.load(open('assets/data/simulated_points.json'))" && echo "JSON valid"
 ```
 
 ## 当前能力说明
