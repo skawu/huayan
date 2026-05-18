@@ -87,6 +87,12 @@ signals:
     /// @param value   点位值
     void tagValueReceived(const QString &tagName, const QVariant &value);
 
+    /// @brief 数据质量变化
+    /// @param tagName    tag 名称
+    /// @param quality    数据质量
+    /// @param description 质量描述
+    void tagQualityReceived(const QString &tagName, int quality, const QString &description);
+
     /// @brief 写入结果
     /// @param tagName tag 名称
     /// @param success 是否成功

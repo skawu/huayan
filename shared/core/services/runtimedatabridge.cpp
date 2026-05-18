@@ -28,6 +28,33 @@ RuntimeDataBridge::RuntimeDataBridge(ITagService *tagService, QObject *parent)
     logTagTypeSummary();
 }
 
+void RuntimeDataBridge::connectProtocolQuality(QObject *adapter)
+{
+    if (!adapter) return;
+    QObject::connect(adapter, SIGNAL(tagQualityReceived(QString,int,QString)),
+                     this, SLOT(handleTagQualityReceived(QString,int,QString)));
+}
+
+void RuntimeDataBridge::handleTagQualityReceived(const QString &tagName, int quality, const QString &)
+{
+    // 范围校验：确保 quality 在 TagQuality 有效枚举范围内。
+    if (quality < static_cast<int>(TagQuality::Good)
+        || quality > static_cast<int>(TagQuality::Disconnected)) {
+        quality = static_cast<int>(TagQuality::Unknown);
+    }
+    const TagQuality q = static_cast<TagQuality>(quality);
+
+    if (!m_tagService->updateTagQuality(tagName, q)) {
+        return;
+    }
+
+    // 同步本地缓存：如果 tag 已在缓存中，更新 quality 字段。
+    auto it = m_tagCache.find(tagName);
+    if (it != m_tagCache.end()) {
+        it->insert(QStringLiteral("quality"), quality);
+    }
+}
+
 bool RuntimeDataBridge::hasTag(const QString &name) const
 {
     return m_tagCache.contains(name);

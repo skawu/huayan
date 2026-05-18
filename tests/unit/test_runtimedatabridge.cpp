@@ -4,6 +4,7 @@
 #include "core/services/mocktagservice.h"
 #include "core/services/runtimedatabridge.h"
 #include "core/services/statictagservice.h"
+#include "core/services/tagquality.h"
 
 class TestRuntimeDataBridge : public QObject
 {
@@ -177,6 +178,45 @@ private slots:
 
         const QVariant fallback = bridge.readTagValue("overview_header_payload", "value.notFound", QString("fallback"));
         QCOMPARE(fallback.toString(), QString("fallback"));
+    }
+    void testQualityCacheSyncViaSignal()
+    {
+        StaticTagService tagService;
+        tagService.registerTag(QStringLiteral("quality.check"), QStringLiteral("double"));
+        tagService.updateTagValue(QStringLiteral("quality.check"), 50.0);
+
+        RuntimeDataBridge bridge(&tagService);
+        QVariantMap info = bridge.getTagInfo(QStringLiteral("quality.check"));
+        QVERIFY(!info.isEmpty());
+
+        // 通过元对象调用 quality 处理，模拟协议适配器 quality 信号。
+        QMetaObject::invokeMethod(&bridge, "handleTagQualityReceived",
+            Qt::DirectConnection,
+            Q_ARG(QString, QStringLiteral("quality.check")),
+            Q_ARG(int, static_cast<int>(TagQuality::Bad)),
+            Q_ARG(QString, QString()));
+
+        // TagService 与 RuntimeDataBridge 缓存均应保存 quality。
+        QCOMPARE(tagService.getTagQuality(QStringLiteral("quality.check")), QString::number(static_cast<int>(TagQuality::Bad)));
+        info = bridge.getTagInfo(QStringLiteral("quality.check"));
+        QCOMPARE(info.value(QStringLiteral("quality")).toInt(), static_cast<int>(TagQuality::Bad));
+        const QVariantMap snapshotInfo = bridge.snapshot().value(QStringLiteral("quality.check")).toMap();
+        QCOMPARE(snapshotInfo.value(QStringLiteral("quality")).toInt(), static_cast<int>(TagQuality::Bad));
+    }
+
+    void testQualityWithOutOfRangeValue()
+    {
+        StaticTagService tagService;
+        tagService.registerTag(QStringLiteral("quality.clamp"), QStringLiteral("double"));
+        RuntimeDataBridge bridge(&tagService);
+
+        // 发送越界 quality 值（999），应被钳位为 Unknown
+        QMetaObject::invokeMethod(&bridge, "handleTagQualityReceived",
+            Qt::DirectConnection,
+            Q_ARG(QString, QStringLiteral("quality.clamp")),
+            Q_ARG(int, 999),
+            Q_ARG(QString, QString()));
+        QCOMPARE(tagService.getTagQuality(QStringLiteral("quality.clamp")), QString::number(static_cast<int>(TagQuality::Unknown)));
     }
 };
 

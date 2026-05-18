@@ -3,6 +3,7 @@
 
 #include <QObject>
 #include <QHash>
+#include <QPointer>
 #include <QString>
 #include <QStringList>
 #include <QVariant>
@@ -13,6 +14,7 @@ class ITagService;
 class RuntimeDataBridge : public QObject
 {
     Q_OBJECT
+    friend class IProtocolAdapter;
 
 public:
     explicit RuntimeDataBridge(ITagService *tagService, QObject *parent = nullptr);
@@ -27,6 +29,9 @@ public:
     Q_INVOKABLE bool updateTagValue(const QString &name, const QVariant &value);
     Q_INVOKABLE QVariantMap snapshot() const;
 
+    /// @brief 连接协议适配器的质量信号到 TagService
+    Q_INVOKABLE void connectProtocolQuality(QObject *adapter);
+
 signals:
     void tagValueChanged(const QString &name, const QVariant &newValue);
     void tagAdded(const QString &name);
@@ -36,6 +41,7 @@ private slots:
     void handleTagValueChanged(const QString &name, const QVariant &newValue);
     void handleTagAdded(const QString &name);
     void handleTagRemoved(const QString &name);
+    void handleTagQualityReceived(const QString &tagName, int quality, const QString &description);
 
 private:
     void syncAllTags();
