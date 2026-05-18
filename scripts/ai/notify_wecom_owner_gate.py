@@ -106,7 +106,7 @@ def main() -> int:
                         help="实际发送消息")
     parser.add_argument("--project", default="Huayan",
                         help="项目名称（默认: Huayan）")
-    parser.add_argument("--object", required=True,
+    parser.add_argument("--object", default="dry-run",
                         help="通知对象，例如 PR #126 / Issue #119")
     parser.add_argument("--status", default="pending",
                         choices=["pending", "blocked", "ready", "completed"],
@@ -115,8 +115,7 @@ def main() -> int:
                         help="触发原因说明")
     parser.add_argument("--url", default="",
                         help="GitHub 链接")
-    parser.add_argument("--action", default="review",
-                        choices=["review", "decision", "test"],
+    parser.add_argument("--action", default="review", choices=["review", "approve", "reject", "notify"],
                         help="期望操作")
 
     args = parser.parse_args()
