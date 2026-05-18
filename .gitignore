@@ -1,2 +1,4 @@
 build/
 *.pyc
+nul
+scripts/ai/__pycache__/
