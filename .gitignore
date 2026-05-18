@@ -1,4 +1,147 @@
+# Qt 项目忽略规则
 build/
-*.pyc
-nul
-scripts/ai/__pycache__/
+bin/
+SCADASystemQml/
+*.pro.user
+*.pro.user.*
+*.qmake.stash
+Makefile*
+!Makefile.*
+*.moc
+*.moc.cpp
+*.o
+*.obj
+*.ui.h
+*.gch
+*.autosave
+*.orig.*
+*.qm
+.qmake.cache
+.qmake.stash
+.moc/
+.rcc/
+.qt/
+.qtc_clangd/
+.cxx/
+qmltypes/
+meta_types/
+
+# 编译产物
+*.so
+*.dll
+*.dylib
+*.lib
+*.a
+
+# CMake 生成的文件
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+install_manifest.txt
+
+# Generated CMake files
+**/cmake_install.cmake
+**/CMakeFiles/
+Makefile
+CPackConfig.cmake
+CPackSourceConfig.cmake
+*.cmake
+
+# QML 插件产物
+qml/plugins/**/*.so
+qml/plugins/**/*.dll
+qml/plugins/**/*.dylib
+qml/plugins/**/.rcc/
+qml/plugins/**/.qt/
+qml/plugins/**/meta_types/
+qml/plugins/**/qmltypes/
+qml/plugins/**/*plugin_*Plugin.cpp
+qml/plugins/**/*plugin_*Plugin_in.cpp
+qml/plugins/**/*.qmltypes
+qml/plugins/**/*_qml_module_dir_map.qrc
+qml/plugins/**/*_autogen/
+qml/plugins/**/*qmltyperegistrations.cpp
+*plugin_*Plugin.cpp
+*plugin_*Plugin_in.cpp
+
+# IDE 相关
+.idea/
+.vscode/
+.qtcreator/
+*.swp
+*.swo
+*~
+
+# 系统文件
+.DS_Store
+Thumbs.db
+
+# 日志文件
+*.log
+logs/
+
+# 临时文件
+temp/
+tmp/
+
+# 配置文件（如果包含敏感信息）
+# 注意：如果配置文件不包含敏感信息，可移除以下规则
+config/
+*.ini
+*.conf
+
+# 构建输出目录
+/build/
+/bin/
+
+# 临时文件
+*.tmp
+*.log
+*.bak
+
+# CMake生成的文件
+CMakeCache.txt
+CMakeFiles/
+Makefile
+cmake_install.cmake
+compile_commands.json
+.ninja_log
+.ninja_deps
+build.ninja
+CTestTestfile.cmake
+Testing/
+
+# 编辑器备份文件
+*~
+*.swp
+*.swo
+
+# 旧格式工程文件（保留磁盘兼容，不再跟踪）
+*.huayan.json
+
+# IDE配置
+.vscode/
+.idea/
+*.user# 临时/调试输出（自动添加）
+*.so.disabled
+qmllint_*.txt
+qmllint*.txt
+run_log.txt
+
+# Local designer build workdirs
+build-designer-check/
+build-designer-ninja/
+build-designer-staticcheck/
+
+# Local helper scripts
+deploy_windows_qt.bat
+run_designer_windows.bat
+
+# Local designer build workdirs
+build-designer-check/
+build-designer-ninja/
+build-designer-staticcheck/
+
+# Local helper scripts
+deploy_windows_qt.bat
+run_designer_windows.bat
