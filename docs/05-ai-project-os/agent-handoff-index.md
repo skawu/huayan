@@ -6,7 +6,7 @@
 ## 接手总流程
 
 ```text
-AGENTS.md → 接手索引（本文）→ 必读文档 → 项目原则 → GitHub 状态检查 → 输出初始化报告 → Issue Intake → 执行
+AGENTS.md → 接手索引（本文）→ 必读文档 → 项目原则 → GitHub 状态检查 → 输出初始化报告 → Issue Intake → Atomic Task Gate → 执行
 ```
 
 ---
@@ -15,7 +15,7 @@ AGENTS.md → 接手索引（本文）→ 必读文档 → 项目原则 → GitH
 
 仓库根目录 `AGENTS.md` 是所有 AI Agent 的统一接手入口。
 
-完成标准：已读取 AGENTS.md，理解标准接手指令与完成定义。
+完成标准：已读取 AGENTS.md，理解标准接手指令、项目定义、Atomic Task Gate 与完成定义。
 
 ---
 
@@ -25,9 +25,9 @@ AGENTS.md → 接手索引（本文）→ 必读文档 → 项目原则 → GitH
 
 | 序号 | 文件路径 | 用途 | 耗时 |
 |------|----------|------|------|
-| 1 | AGENTS.md | 统一接手入口、标准指令、完成定义 | 1min |
+| 1 | AGENTS.md | 统一接手入口、项目定义、Atomic Task Gate、完成定义 | 1min |
 | 2 | docs/05-ai-project-os/README.md | AI 协作开发总体架构、角色边界、流程概览 | 3min |
-| 3 | docs/05-ai-project-os/ai-project-os.md | AI 执行硬规则、DoD Gate、禁止事项 | 3min |
+| 3 | docs/05-ai-project-os/ai-project-os.md | AI 执行硬规则、Atomic Task Gate、DoD Gate、禁止事项 | 3min |
 | 4 | docs/05-ai-project-os/new-chat-handoff.md | 当前项目交接、任务源规则、写操作规则、Owner Gate 通知 | 5min |
 | 5 | docs/04-development/agent-runtime-profiles.md | Runtime Profile 目录与统一规则 | 1min |
 | 6 | docs/04-development/audit-system.md | 审计层级 L0-L6、触发条件与输出要求 | 3min |
@@ -43,8 +43,9 @@ AGENTS.md → 接手索引（本文）→ 必读文档 → 项目原则 → GitH
 
 来源于 project-constitution.md，是所有执行的底线：
 
+- Huayan 是模型驱动工业应用平台，不是 SCADA/HMI 平台；SCADA/HMI 只是运行展示、监控交互和工程交付形态之一。
 - Qt 6.8.3 / QML 主线不可漂移 — 不允许 Web / Electron / React / Vue 重构。
-- Runtime First 不可漂移 — 最终产品价值在 Runtime，Designer 是编辑器。
+- Runtime First 不可漂移 — 最终产品价值在 Runtime，Designer 是工程模型编辑器。
 - 模型驱动不可漂移 — DataFlow、EventFlow、ProtocolAdapter、AlarmState、TrendService、RuntimeGraph。
 - 工业可信度不可漂移 — 看起来、运行起来都像真实工业系统。
 - 禁止后台化不可漂移 — 不得做成深色后台管理系统或控件堆叠 Demo。
@@ -96,18 +97,50 @@ AGENTS.md → 接手索引（本文）→ 必读文档 → 项目原则 → GitH
 
 ---
 
-## 第七步：Issue Intake 与执行
+## 第七步：Issue Intake 与 Atomic Task Gate
 
-从 GitHub Issue 任务池领取任务。
+从 GitHub Issue 任务池领取任务前，必须先执行 Atomic Task Gate。
 
-治理类任务（不修改仓库文件）按替代执行流程执行。
+### 任务类型分类
+
+每个 Issue 必须先分类为：
+
+- `Epic`
+- `Parent Task`
+- `Atomic Task`
+- `needs-splitting`
+
+### 不得直接领取
+
+以下任务不得直接开发：
+
+- Roadmap / Epic。
+- WBS 总索引。
+- 业务架构规划。
+- 技术架构规划。
+- 版本发布门槛。
+- 同时包含模型、Runtime、UI、协议、文档、测试、部署的混合任务。
+
+### Atomic Task 标准
+
+只有同时满足以下条件，才可领取：
+
+- 一个目标。
+- 一个主模块或明确文件组。
+- 一个 PR 可完成。
+- 明确不做范围。
+- 有验证命令或 checklist。
+- 有完成口径。
+- 不跨模型、Runtime、UI、协议、部署多个层级。
+
+不满足时必须在 Issue 回写 `needs-splitting`，不得猜测、扩写或直接开发。
 
 ---
 
 ## 标准执行流程
 
 ```text
-Issue Intake → Intake Check → Execution Plan → Branch → Change → Verify → PR → Review → merged-main → Branch Cleanup → completed
+Issue Intake → Atomic Task Gate → Intake Check → Execution Plan → Branch → Change → Verify → PR → Review → merged-main → Branch Cleanup → completed
 ```
 
 每一步必须回写 GitHub Issue 评论。
