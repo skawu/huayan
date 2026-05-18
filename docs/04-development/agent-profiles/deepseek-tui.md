@@ -7,6 +7,9 @@ DeepSeek TUI 是 Huayan 当前优先使用的低成本本地 AI 开发辅助工�
 它必须服从：
 
 - `AGENTS.md`
+- `docs/05-ai-project-os/agent-handoff-index.md`
+- `docs/05-ai-project-os/ai-development-standard.md`
+- `docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md`
 - `docs/05-ai-project-os/README.md`
 - `docs/05-ai-project-os/ai-project-os.md`
 - `docs/05-ai-project-os/new-chat-handoff.md`
@@ -23,6 +26,7 @@ DeepSeek TUI 不是 Project Owner，不做产品方向、关键技术路线和�
 - 本地验证结果分析。
 - PR 描述与执行结果整理。
 - GitHub 执行结果回写。
+- 被明确授权后的 branch-cleanup Atomic Task。
 
 ## 3. 不适合任务
 
@@ -31,6 +35,7 @@ DeepSeek TUI 不是 Project Owner，不做产品方向、关键技术路线和�
 - 最终验收。
 - 高风险自动化决策。
 - 跨范围批量重构。
+- 跟随聊天中的代理即时工作流直接开发。
 
 ## 4. 必备环境
 
@@ -74,12 +79,15 @@ DeepSeek TUI 版本：
 DeepSeek TUI 启动后必须先读取：
 
 1. `AGENTS.md`
-2. `docs/05-ai-project-os/README.md`
-3. `docs/05-ai-project-os/ai-project-os.md`
-4. `docs/05-ai-project-os/new-chat-handoff.md`
-5. `docs/04-development/agent-runtime-profiles.md`
-6. `docs/04-development/agent-profiles/deepseek-tui.md`
-7. 当前 GitHub Issue 或 PR
+2. `docs/05-ai-project-os/agent-handoff-index.md`
+3. `docs/05-ai-project-os/ai-development-standard.md`
+4. `docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md`
+5. `docs/05-ai-project-os/README.md`
+6. `docs/05-ai-project-os/ai-project-os.md`
+7. `docs/05-ai-project-os/new-chat-handoff.md`
+8. `docs/04-development/agent-runtime-profiles.md`
+9. `docs/04-development/agent-profiles/deepseek-tui.md`
+10. 当前 GitHub Issue 或 PR
 
 接手时必须扫描 GitHub open Issue / open PR / latest main / 相关 CI 状态，但不要求逐字读取全部历史 PR。DeepSeek TUI 只需要完整读取：
 
@@ -101,6 +109,8 @@ DeepSeek TUI 启动后必须先读取：
 DeepSeek TUI 负责：
 
 - 读取 GitHub Issue 或 PR。
+- 执行 Issue Intake 与 Atomic Task Gate。
+- 对批量任务记录文件/段落归属与冲突规避策略。
 - 生成执行计划。
 - 辅助修改文件。
 - 分析验证输出。
@@ -125,12 +135,38 @@ DeepSeek TUI 必须从 GitHub Issue / PR 获取正式任务。
 标准流程：
 
 ```text
-Issue -> plan -> branch -> change -> verify -> PR -> review -> merged-main -> branch cleanup -> completed
+Issue -> Intake -> Atomic Task Gate -> plan -> branch -> change -> local verify -> PR -> review -> merged-main -> source branch deleted -> completed
 ```
 
 修改文件前必须回写执行计划。执行结果必须回写 GitHub。
 
-## 10. 基础命令
+## 10. 无合并冲突批量任务
+
+DeepSeek TUI 执行批量任务时，必须先确认本批任务不会产生合并冲突。
+
+必须回写：
+
+```markdown
+## Non-conflicting batch work
+
+- Batch scope:
+- File/section ownership:
+- Conflict avoidance:
+- Open PR overlap check:
+- Mergeability check before merge:
+```
+
+禁止把以下内容混入同一批次：
+
+- 业务代码修改。
+- workflow 权限变更。
+- 文档治理。
+- 资源迁移。
+- Runtime 主路径重构。
+
+如果发现同文件同段落冲突风险，必须停下并回写 blocked / needs-splitting。
+
+## 11. 基础命令
 
 ```powershell
 gh auth status
@@ -139,7 +175,7 @@ gh issue list --repo skawu/huayan --state open
 gh pr list --repo skawu/huayan --state open
 ```
 
-## 11. 验证要求
+## 12. 验证要求
 
 文档变更：
 
@@ -162,15 +198,27 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-## 12. 完成口径
+## 13. 完成口径
 
 DeepSeek TUI 必须使用项目统一完成口径：
 
 ```text
-Issue completed = PR merged-main + source branch deleted or keep reason written
+Issue completed = PR merged-main + source branch deleted + result written back
 ```
 
-## 13. 替代执行路径
+缺少源分支删除，不得 completed。
+
+## 14. Branch Cleanup
+
+当 PR 已 merged-main 但 source branch 仍存在时，DeepSeek TUI 可在明确授权后执行 branch-cleanup Atomic Task。
+
+执行说明见：
+
+```text
+docs/05-ai-project-os/branch-cleanup.md
+```
+
+## 15. 替代执行路径
 
 当 DeepSeek TUI 不可用或超出适合任务范围时，以下 Runtime 可作为替代：
 
@@ -187,13 +235,13 @@ Issue completed = PR merged-main + source branch deleted or keep reason written
 - 新 Runtime 不得跳过 Intake Check 直接开发。
 - 执行结果必须回写同一 Issue / PR。
 
-## 14. 禁止事项
+## 16. 禁止事项
 
 DeepSeek TUI 不得执行以下操作：
 
 - 直接推 main。
 - 自动 merge PR。
-- 自动删除分支，除非任务 Issue 明确授权。
+- 自动删除分支，除非任务 Issue 明确授权或属于 merged-main branch-cleanup Atomic Task。
 - 自动关闭 Issue。
 - 跳过 Intake Check 直接开发。
 - 读取或泄露 Secret、Token、凭据。
@@ -201,7 +249,7 @@ DeepSeek TUI 不得执行以下操作：
 - 从聊天长文直接执行任务。
 - 在无 Issue 的情况下进行大规模变更。
 
-### Owner Gate 本地通知
+## 17. Owner Gate 本地通知
 
 当 GitHub Actions 不可用时，执行本地通知：
 
