@@ -79,7 +79,7 @@ AI 执行者领取任何 Issue 前，必须先执行 Atomic Task Gate。该门�
 
 - 一个目标。
 - 一个主模块或明确文件组。
-- 一个前置依赖。
+- 前置依赖明确；如无前置依赖，必须写明 `none`。
 - 一个 PR 可完成。
 - 一个本地验证命令或人工验证 checklist。
 - 明确不做范围。
@@ -114,6 +114,7 @@ AI 执行者领取任何 Issue 前，必须先执行 Atomic Task Gate。该门�
 - 初步类型：Epic / Parent Task / Atomic Task / needs-splitting
 - 是否一个目标：yes / no
 - 是否一个主模块或明确文件组：yes / no
+- 前置依赖是否明确：yes / none / no
 - 是否一个 PR 可完成：yes / no
 - 是否有明确不做范围：yes / no
 - 是否有验证命令或 checklist：yes / no
