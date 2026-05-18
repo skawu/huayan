@@ -29,6 +29,8 @@ add_library(HuayanShared STATIC
     core/services/impl/actionexecutor.h
     core/services/impl/flowruntime.cpp
     core/services/impl/flowruntime.h
+    core/services/impl/modbusadapter.cpp
+    core/services/impl/modbusadapter.h
     core/project/projectmodel.cpp
     core/project/projectmodel.h
     core/project/projectdocument.cpp
@@ -63,4 +65,6 @@ target_link_libraries(HuayanShared
     Qt6::Network
     Qt6::Sql
     Qt6::Charts
+    PUBLIC
+    libmodbus
 )
