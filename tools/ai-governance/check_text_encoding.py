@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
 """Check repository text files for garbled or mojibake content.
 
-This guard is intentionally conservative for Huayan docs. It fails on:
-- Unicode replacement character.
-- High-density question marks in Markdown/docs text.
-- Common UTF-8 mojibake fragments.
-
-The check is designed for CI and local dry-run usage.
+For pull requests, pass changed files explicitly to avoid blocking unrelated
+PRs on historic repository text. For push/main, running without arguments keeps
+the full baseline scan.
 """
 
 from __future__ import annotations
@@ -44,17 +41,7 @@ DEFAULT_ROOTS = [
 ]
 
 QUESTION_MARK_RUN = re.compile(r"\?{4,}")
-
-MOJIBAKE_MARKERS = [
-    "\ufffd",
-    "Ã",
-    "Â",
-    "â€",
-    "ä¸",
-    "æ",
-    "å",
-    "ç",
-]
+MOJIBAKE_MARKERS = ["\ufffd", "Ã", "Â", "â€", "ä¸", "æ", "å", "ç"]
 
 
 def should_check_garbled_content(path: Path) -> bool:
@@ -64,6 +51,8 @@ def should_check_garbled_content(path: Path) -> bool:
 def iter_files(root: Path, targets: list[str]) -> list[Path]:
     files: list[Path] = []
     for target in targets:
+        if not target:
+            continue
         path = root / target
         if not path.exists():
             continue
@@ -96,13 +85,22 @@ def check_file(path: Path) -> list[str]:
     return errors
 
 
+def expand_changed_files_arg(value: str) -> list[str]:
+    return [item.strip() for item in value.split(",") if item.strip()]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Check Huayan text files for garbled content.")
-    parser.add_argument("paths", nargs="*", default=DEFAULT_ROOTS, help="Files or directories to check")
+    parser.add_argument("paths", nargs="*", default=None, help="Files or directories to check")
+    parser.add_argument("--changed-files", default="", help="Comma-separated changed files from CI path classification")
     args = parser.parse_args()
 
+    targets = expand_changed_files_arg(args.changed_files)
+    if not targets:
+        targets = args.paths if args.paths else DEFAULT_ROOTS
+
     root = Path.cwd()
-    files = iter_files(root, args.paths)
+    files = iter_files(root, targets)
     errors: list[str] = []
     for path in files:
         errors.extend(check_file(path))
