@@ -5,6 +5,8 @@ extern "C" {
 #include <modbus.h>
 }
 
+static constexpr int MAX_REGISTER_QUANTITY = 125;
+
 ModbusAdapter::ModbusAdapter(QObject *parent)
     : IProtocolAdapter(parent)
     , m_pollTimer(new QTimer(this))
@@ -33,7 +35,7 @@ void ModbusAdapter::configure(const QVariantMap &config)
         const QVariantMap mapping = m.toMap();
         TagPoint point;
         point.address = mapping.value(QStringLiteral("address"), 0).toInt();
-        point.quantity = qMax(1, mapping.value(QStringLiteral("quantity"), 1).toInt());
+        point.quantity = qBound(1, mapping.value(QStringLiteral("quantity"), 1).toInt(), MAX_REGISTER_QUANTITY);
         point.slaveId = mapping.value(QStringLiteral("slaveId"), 1).toInt();
         point.registerType = mapping.value(QStringLiteral("registerType"), QStringLiteral("holding")).toString();
         point.dataType = mapping.value(QStringLiteral("dataType"), QStringLiteral("uint16")).toString();
@@ -96,6 +98,7 @@ void ModbusAdapter::emitTagValueWithQuality(const QString &tagName, const QVaria
     emit tagQualityReceived(tagName, quality, QString());
 }
 
+/// @brief 处理 libmodbus 返回值 -1：重置连接状态以便下一轮重连
 bool ModbusAdapter::readTag(const QString &tagName)
 {
     auto it = m_points.find(tagName);
@@ -112,47 +115,32 @@ bool ModbusAdapter::readTag(const QString &tagName)
     const TagPoint &point = it.value();
     ::modbus_set_slave(m_ctx, point.slaveId);
 
+    bool ok = false;
+
     if (point.registerType == QStringLiteral("coil")) {
         std::vector<uint8_t> coilBuf(static_cast<size_t>(point.quantity));
-        if (::modbus_read_bits(m_ctx, point.address, point.quantity, coilBuf.data()) == -1) {
-            emitTagValueWithQuality(tagName, QVariant(), DataQuality::Bad);
-            return false;
+        ok = (::modbus_read_bits(m_ctx, point.address, point.quantity, coilBuf.data()) != -1);
+        if (ok) {
+            emitTagValueWithQuality(tagName, QVariant(coilBuf[0] ? 1 : 0), DataQuality::Good);
         }
-        emitTagValueWithQuality(tagName, QVariant(coilBuf[0] ? 1 : 0), DataQuality::Good);
-        return true;
+    } else {
+        std::vector<uint16_t> buf(static_cast<size_t>(point.quantity));
+        if (point.registerType == QStringLiteral("holding"))
+            ok = (::modbus_read_registers(m_ctx, point.address, point.quantity, buf.data()) != -1);
+        else if (point.registerType == QStringLiteral("input"))
+            ok = (::modbus_read_input_registers(m_ctx, point.address, point.quantity, buf.data()) != -1);
+
+        if (ok) {
+            emitTagValueWithQuality(tagName, convertRawValue(buf, point), DataQuality::Good);
+        }
     }
 
-    std::vector<uint16_t> buf(static_cast<size_t>(point.quantity));
-    bool ok = false;
-    if (point.registerType == QStringLiteral("holding"))
-        ok = (::modbus_read_registers(m_ctx, point.address, point.quantity, buf.data()) != -1);
-    else if (point.registerType == QStringLiteral("input"))
-        ok = (::modbus_read_input_registers(m_ctx, point.address, point.quantity, buf.data()) != -1);
-
-    if (ok) {
-        emitTagValueWithQuality(tagName, convertRawValue(buf, point), DataQuality::Good);
-    } else {
+    if (!ok) {
         emitTagValueWithQuality(tagName, QVariant(), DataQuality::Bad);
+        // 传输错误 → 清理连接状态，允许下一轮 onPollTimer 重连
+        disconnect();
     }
     return ok;
-}
-
-bool ModbusAdapter::readHoldingRegisters(const TagPoint &point, std::vector<uint16_t> &dest)
-{
-    dest.resize(static_cast<size_t>(point.quantity));
-    return ::modbus_read_registers(m_ctx, point.address, point.quantity, dest.data()) != -1;
-}
-
-bool ModbusAdapter::readInputRegisters(const TagPoint &point, std::vector<uint16_t> &dest)
-{
-    dest.resize(static_cast<size_t>(point.quantity));
-    return ::modbus_read_input_registers(m_ctx, point.address, point.quantity, dest.data()) != -1;
-}
-
-bool ModbusAdapter::readCoils(const TagPoint &point, std::vector<uint8_t> &dest)
-{
-    dest.resize(static_cast<size_t>(point.quantity));
-    return ::modbus_read_bits(m_ctx, point.address, point.quantity, dest.data()) != -1;
 }
 
 bool ModbusAdapter::writeTag(const QString &tagName, const QVariant &value)
@@ -169,6 +157,10 @@ bool ModbusAdapter::writeTag(const QString &tagName, const QVariant &value)
         ok = ::modbus_write_bit(m_ctx, point.address, value.toBool() ? 1 : 0) != -1;
     else if (point.registerType == QStringLiteral("holding"))
         ok = ::modbus_write_register(m_ctx, point.address, static_cast<uint16_t>(value.toUInt())) != -1;
+
+    if (!ok) {
+        disconnect();  // 传输错误 → 清理连接状态
+    }
 
     emit tagValueWritten(tagName, ok);
     return ok;
