@@ -2,7 +2,7 @@
 
 本文件是 Huayan 项目所有 AI 角色的强制入口。任何 deepseek-tui、Claude Code、Codex、DeepSeek、规则 Worker、本地 Worker 在 Huayan 中执行任务前，都必须先遵守本规范。
 
-AI Project OS 是围绕 GitHub 事实源、Issue 任务池、PR 门禁、审计归档和人工确认机制建立的轻量治理框架。
+AI Project OS 是围绕 GitHub 事实源、Issue 任务池、Atomic Task Gate、PR 门禁、审计归档和人工确认机制建立的轻量治理框架。
 
 ## 1. 事实源
 
@@ -23,10 +23,19 @@ AI 任务必须来自：
 
 不得来自未入库聊天长文、私下口头指令、未回写 GitHub 的临时计划、未经审查的本地 Skill 或外部 Skill。
 
-## 3. AI 执行流程
+## 3. 项目定义
+
+Huayan 是模型驱动工业应用平台。
+
+SCADA/HMI 只是 Huayan 在工业应用中的运行展示、监控交互和工程交付形态之一，不能作为项目上位定义。
+
+所有 AI 执行者必须围绕模型驱动工业应用展开判断：ProjectDocument、DataFlow、EventFlow、ProtocolAdapter、AlarmState、TrendService、RuntimeGraph、ServiceGraph、ProjectGraph、行业应用包和 Runtime 运行能力。
+
+## 4. AI 执行流程
 
 ```text
 读取 Issue / PR
+  -> Atomic Task Gate
   -> 检查标签、范围、验收标准
   -> 判断 Owner Gate
   -> 回写执行计划
@@ -39,13 +48,89 @@ AI 任务必须来自：
   -> merged-main 后才算实现完成
 ```
 
-## 4. DoD Gate
+## 5. Atomic Task Gate
+
+AI 执行者领取任何 Issue 前，必须先执行 Atomic Task Gate。该门禁用于避免任务过大、范围混杂、反复返工和多轮打回。
+
+### 5.1 任务类型
+
+每个 Issue 必须先分类为以下之一：
+
+- `Epic`
+- `Parent Task`
+- `Atomic Task`
+- `needs-splitting`
+
+### 5.2 不允许直接开发的任务
+
+以下任务不得直接开发：
+
+- Roadmap / Epic。
+- WBS 总索引。
+- 业务架构规划。
+- 技术架构规划。
+- 版本发布门槛。
+- 需要拆分多个模块的 Parent Task。
+- 同时包含模型、Runtime、UI、协议、文档、测试、部署的混合任务。
+
+### 5.3 Atomic Task 必须满足
+
+一个 Atomic Task 必须同时满足：
+
+- 一个目标。
+- 一个主模块或明确文件组。
+- 一个前置依赖。
+- 一个 PR 可完成。
+- 一个本地验证命令或人工验证 checklist。
+- 明确不做范围。
+- 明确完成口径。
+- 不跨越模型、Runtime、UI、协议、部署多个层级。
+
+### 5.4 建议粒度
+
+- 文档任务：1 个文档或 1 张映射表。
+- C++ / QML 任务：1 个服务、1 个模型、1 个 adapter、1 个页面状态或 1 条 Runtime 链路。
+- 示例任务：1 个示例工程或 1 个 checklist。
+- CI 任务：1 个 workflow 或 1 个门禁脚本。
+- 行业模板任务：1 个行业场景的 README / tags / pages / validation 骨架，不做高保真实现。
+
+### 5.5 必须拆分的信号
+
+如果 Issue 出现以下情况，执行者必须回写 `needs-splitting`，不得直接开发：
+
+- 标题含“规划 / 路线图 / 架构 / 总索引 / 发布门槛”。
+- 验收标准超过 8 条且涉及多个模块。
+- 同时改 C++、QML、docs、workflow、examples。
+- 同时包含协议接入和 Runtime 消费。
+- 同时包含模型定义和 UI 实现。
+- 同时包含功能实现和行业模板。
+
+### 5.6 Gate 输出模板
+
+```text
+## Atomic Task Gate
+
+- Issue：#<number>
+- 初步类型：Epic / Parent Task / Atomic Task / needs-splitting
+- 是否一个目标：yes / no
+- 是否一个主模块或明确文件组：yes / no
+- 是否一个 PR 可完成：yes / no
+- 是否有明确不做范围：yes / no
+- 是否有验证命令或 checklist：yes / no
+- 是否跨模型/Runtime/UI/协议/部署多个层级：yes / no
+- 结论：可领取 / needs-splitting / blocked
+```
+
+只有结论为 `可领取` 时，才能进入执行计划。
+
+## 6. DoD Gate
 
 `completed` 只能表示该任务通过 Definition of Done Gate，不代表代码已经完成上线。
 
 DoD Gate 至少包括：
 
 - 任务来源清晰，关联 Issue / PR。
+- 通过 Atomic Task Gate 或已被 Project Owner / Project Owner 代理明确授权。
 - 变更范围与不做范围明确。
 - 验证方式明确。
 - 结果回写 GitHub。
@@ -54,7 +139,7 @@ DoD Gate 至少包括：
 - 未自动 merge。
 - 未自动批量关闭 Issue。
 
-## 5. Owner Review Gate
+## 7. Owner Review Gate
 
 以下情况必须进入 Owner Review Gate：
 
@@ -71,14 +156,14 @@ DoD Gate 至少包括：
 - 发布阻塞。
 - 最终验收。
 
-## 6. merged-main 完成定义
+## 8. merged-main 完成定义
 
 - Issue 标记 `completed` 不等于实现完成。
 - PR open 不等于实现完成。
 - PR approved 不等于实现完成。
 - 只有目标 PR 合并到 `main`，且验证结果回写，才能称为 `merged-main` 完成。
 
-## 7. Codex 不可用替代路径
+## 9. Codex 不可用替代路径
 
 Codex 额度不足、不可用或响应不稳定时，不得阻塞 Huayan 主流程。
 
@@ -90,7 +175,7 @@ Codex 额度不足、不可用或响应不稳定时，不得阻塞 Huayan 主流
 - GitHub Actions：事件入口、检查与审计。
 - 本地工作站：Qt / GUI / Runtime / ProductPipeline 验证。
 
-## 8. 禁止行为
+## 10. 禁止行为
 
 - 禁止直接推 main。
 - 禁止自动 merge PR。
@@ -101,14 +186,16 @@ Codex 额度不足、不可用或响应不稳定时，不得阻塞 Huayan 主流
 - 禁止未审查第三方 Skill。
 - 禁止用 Web / Electron / React / Vue 替代 Qt/QML 主线。
 - 禁止把聊天总结当成 GitHub 审计记录。
+- 禁止把 Huayan 定义为 SCADA/HMI 平台。
+- 禁止跳过 Atomic Task Gate 直接开发。
 
-## 9. V1 范围
+## 11. V1 范围
 
 AI Project OS V1 采用 GitHub、Markdown、YAML / JSON、Python dry-run 工具、GitHub Actions 和 Owner Gate。
 
 V1 不引入外部数据库，不引入重型工作流平台，不自动合并 PR，不自动删除分支，不自动批量关闭 Issue，不直接写 main。
 
-## 10. 聊天输出格式
+## 12. 聊天输出格式
 
 ```text
 状态：...
@@ -120,7 +207,7 @@ V1 不引入外部数据库，不引入重型工作流平台，不自动合并 P
 
 ---
 
-## 11. Issue 正文当前有效裁决区
+## 13. Issue 正文当前有效裁决区
 
 为避免新 AI 只读旧正文或旧评论导致按过期裁决执行，Issue 正文顶部应设"当前有效裁决"区。
 
@@ -146,7 +233,7 @@ V1 不引入外部数据库，不引入重型工作流平台，不自动合并 P
 
 ---
 
-## 12. Issue Intake 标签规则
+## 14. Issue Intake 标签规则
 
 Issue 领取前必须检查以下标签。未满足则不可领取，需在 Issue 中回写阻断原因。
 
@@ -159,6 +246,7 @@ Issue 领取前必须检查以下标签。未满足则不可领取，需在 Issu
 | 必须具有 target 标签 | 对应 #143 版本体系 | 硬性 |
 | 建议具有 epic 标签 | 标示所属 Epic。缺失时不阻断，但建议补齐 | recommended |
 | 必须具有明确验收标准 | Issue 正文中定义 | 硬性 |
+| 必须通过 Atomic Task Gate | 非 Atomic Task 不得直接开发 | 硬性 |
 | 无 Project Owner 暂停指令 | 如 Issue 评论中有暂停声明，不得领取 | 硬性 |
 | 无未处理 Owner Gate | 需等待裁决的 Issue 不可领取 | 硬性 |
 | 无同一任务的 open PR | 已有 open PR 不可重复领取 | 硬性 |
@@ -171,22 +259,23 @@ AI 领取前必须输出 Intake 检查清单：
 - Issue：#<number>
 - 是否 open：
 - 标签是否完整：
+- 是否通过 Atomic Task Gate：
 - 验收标准是否明确：
 - 是否已有 open PR：
 - 是否需要 Owner Gate：
-- 结论：可领取 / blocked
+- 结论：可领取 / blocked / needs-splitting
 ```
 
 ---
 
-## 13. 治理类任务替代执行流程
+## 15. 治理类任务替代执行流程
 
 不修改仓库文件、只修改 GitHub Issue 元数据（如标题修复、标签补齐、评论更新）的治理任务，不强制创建代码 PR。
 
 替代执行流程：
 
 ```text
-Intake → 执行计划（需回写 Issue）→ 操作清单（需审批）→ 执行 → 结果回写 + 抽检清单 + PO 代理复核
+Intake → Atomic Task Gate 或治理授权 → 执行计划（需回写 Issue）→ 操作清单（需审批）→ 执行 → 结果回写 + 抽检清单 + PO 代理复核
 ```
 
 ### 执行计划
@@ -232,7 +321,7 @@ Intake → 执行计划（需回写 Issue）→ 操作清单（需审批）→ �
 
 ---
 
-## 14. Project Owner 复核后下一步规则
+## 16. Project Owner 复核后下一步规则
 
 Project Owner 或 Project Owner 代理在复核 Issue / PR 后，必须在评论中明确给出执行者下一步动作。
 
@@ -268,7 +357,7 @@ Project Owner 或 Project Owner 代理在复核 Issue / PR 后，必须在评论
 
 ---
 
-## 15. Owner Gate 企业微信通知规则
+## 17. Owner Gate 企业微信通知规则
 
 企业微信是 Huayan Owner Gate 的正式通知通道。所有需要负责人协调、裁决、授权、验收的事项，都必须进入企业微信通知链路。
 
@@ -286,7 +375,7 @@ Project Owner 或 Project Owner 代理在复核 Issue / PR 后，必须在评论
 ### 通知消息模板
 
 ```text
-项目：Huayan SCADA
+项目：Huayan
 对象：Issue #<number> / PR #<number>
 状态：await-owner-review / blocked / ready-to-merge
 原因摘要：<一句话说明>
