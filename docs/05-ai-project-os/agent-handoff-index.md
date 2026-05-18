@@ -50,7 +50,7 @@ AGENTS.md → 接手索引（本文）→ AI 开发规范 → 项目原则 → G
 - 模型驱动不可漂移 — DataFlow、EventFlow、ProtocolAdapter、AlarmState、TrendService、RuntimeGraph。
 - 工业可信度不可漂移 — 看起来、运行起来都像真实工业系统。
 - 禁止后台化不可漂移 — 不得做成深色后台管理系统或控件堆叠 Demo。
-- 煤矿优先不可遗忘 — 综采、综掘、皮带、配电、视频融合和应急通信。
+- 煤矿优先不可遗忘 — 综采、综掘、皮带、泵站、配电、视频融合和应急通信。
 
 ---
 
