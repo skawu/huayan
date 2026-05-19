@@ -27,10 +27,13 @@
 | `in-progress` | worker 正在执行 | worker |
 | `ready-for-review` | worker 已提交所有 PR，等待代理复核 | worker → 代理 |
 | `partial-rework-required` | 代理复核发现需返工 | 代理 |
-| `completed` | 全批通过并收口 | 代理复核后闭环 |
+| `partial / rework-required` | 与 `partial-rework-required` 等价，两种写法均可 | 代理 |
+| `closure-ready` | 全批通过，准备收口 | worker 回写 |
+| `completed` | 全批通过并收口 | 仅 Project Owner 代理 |
 | `blocked` | 遇到停止条件无法继续 | worker |
 
 > 注意：draft-planned 状态的 Batch 不可领取。worker 只可领取 `ready-for-worker` 状态的 Batch。
+> 注意：`completed` 只能由 Project Owner 代理回写。worker 最多回写 `closure-ready`。
 
 ---
 
@@ -143,7 +146,8 @@ PO 代理复核回复必须包含：
 4. PO 代理复核各 PR
 5. 如需要返工，worker 修复并在 #236 回写状态
 6. PO 代理确认所有 PR 合并 + 源分支删除
-7. worker 在 #236 回写 batch status = completed
+7. worker 在 #236 回写 batch status = closure-ready（若所有 PR 已合并收口）
+8. PO 代理确认后回写 batch status = completed
 
 ---
 
@@ -158,7 +162,34 @@ Batch 规模不按固定任务数量限制，而按以下原则决定：
 
 ---
 
-## 8. 与现有规范的关系
+## 8. PO 代理批处理自我约束
+
+PO 代理在批处理时应遵守以下约束：
+
+1. **同一轮处理到批次终态** — 复核时不得只回复"XX 可以继续处理"，应在当前轮尽最大能力完成可执行的复核操作（接受、要求返工或阻止），并给出明确的批次终态。
+2. **不得仅预告动作** — 不得以"下一步可继续处理 #xxx" 作为批处理中间态结束。应在本轮输出完整的复核结论。
+3. **单项闭环** — 对单个 PR 的复核应在同一评论中给出所有需返工项，不得分批给出（避免 worker 多轮 ping-pong）。
+4. **批次终态输出** — 复核完成后必须在同一评论中输出批次终态：ready-to-merge（全部接受）、rework-required（有返工项）、blocked（阻断）。
+
+---
+
+## 9. 复核后下一步指针规则
+
+PO 代理完成批次复核后，必须在同一评论中给出 worker 下一步指针：
+
+| 情况 | 指针 |
+|------|------|
+| 批次全部接受，PR 已合并 | "下一批：按队列顺序开放，或等待 PO 确认" |
+| 批次全部接受，PR 待合并 | "等待合并后清理源分支，然后下一批" |
+| 批次有返工项 | "返工完成后重新 ready-for-review，PO 代理安排下一次复核" |
+| 批次阻断 | "已阻止，不继续" |
+| 不能发布下一批 | "批次已完成，当前不开放下一批，原因：<...>" |
+
+PO 代理不得以无下一步指示结束批次复核。
+
+---
+
+## 10. 与现有规范的关系
 
 - 本规范补充 `docs/05-ai-project-os/ai-development-standard.md` 中关于协作流程的部分
 - Batch 任务仍需遵守 Atomic Task 粒度门禁
