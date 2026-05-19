@@ -58,13 +58,7 @@ These licenses may be acceptable only after the link model, distribution model, 
 - EPL-2.0
 - Unicode / ICU-style licenses
 
-Conditional dependencies must document:
-
-- dynamic or static linking mode,
-- whether the dependency is bundled in release packages,
-- whether users can replace the library,
-- source redistribution or notice obligations,
-- whether a non-copyleft alternative exists.
+Conditional dependencies must document dynamic/static linking mode, release packaging status, user replaceability, source redistribution or notice obligations, and replacement options.
 
 ### 3.3 Requires Owner Gate
 
@@ -94,15 +88,7 @@ These must not enter the Apache-2.0 core by default:
 
 Qt modules are not automatically acceptable just because the project uses Qt.
 
-Before adding a Qt module, record:
-
-- Qt module name,
-- CMake component name,
-- QML import name if applicable,
-- license terms for the exact Qt version used by Huayan,
-- whether it is required at runtime or only for tools,
-- whether it is packaged in Windows / Linux artifacts,
-- replacement or self-developed alternative if the module is GPL-only or Commercial-only.
+Before adding a Qt module, record Qt module name, CMake component, QML import if any, exact Qt version license terms, runtime/build usage, release packaging impact, and replacement strategy when the module is GPL-only or Commercial-only.
 
 ### 4.1 Qt modules currently allowed in principle after registration
 
@@ -205,13 +191,23 @@ This section records dependencies visible from the current repository state and 
 - Risk: individual modules may be GPL-only or Commercial-only.
 - Required action: keep a Qt module allowlist / blocklist in dependency records.
 
+### Qt Charts
+
+- Category: currently visible high-risk Qt module / runtime link path before remediation.
+- Integration method observed before remediation: CMake `Charts` component and `Qt6::Charts` link references.
+- Review status: blocked for the Apache-2.0 open-source core unless a compliant alternative path is approved.
+- Remediation status: #344 / PR #354 removes Qt Charts from the current build chain. This dependency must remain recorded until the removal PR is merged and verified.
+- Replacement option: self-developed Qt Quick / QML trend rendering or another dependency that passes this review gate.
+- Owner Gate required: yes if anyone proposes reintroducing Qt Charts.
+
 ### libmodbus
 
-- Category: optional protocol dependency.
-- Integration method: Git submodule under `third_party/libmodbus`.
-- Review status: requires dedicated license, version pin, and link-mode review.
+- Category: existing linked protocol dependency, not optional in the current visible CMake baseline.
+- Integration method: Git submodule under `third_party/libmodbus`; added by top-level CMake and linked from `HuayanShared`.
+- Review status: conditionally allowed only after dedicated license, version pin, link-mode, packaging, replaceability, and notice review.
 - Related task: #346.
 - Risk: LGPL obligations must be documented before release packaging.
+- Required action: either keep it as a registered linked dependency with LGPL compliance records, or add an explicit build option that makes it optional.
 
 ### PostgreSQL
 
