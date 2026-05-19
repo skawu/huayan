@@ -1,0 +1,125 @@
+# AI Token 成本控制与质量保障规范
+
+> Status: canonical
+> Maintainer: Project Owner
+> Last updated: 2026-05-19
+> 关联：#355
+
+## 概述
+
+Huayan AI 开发规范通过统一接手、Atomic Task Gate、本地验证、PR 和回写保障质量，但在执行中存在 Token 成本膨胀风险。
+
+本规范的目标是在 **不降低质量门禁** 的前提下，减少重复阅读、无效展开和低价值大模型调用。
+
+### 核心原则
+
+1. **质量门禁不降级** — Atomic Task Gate、本地验证、PR、Owner Gate、merged-main + branch deleted 完成定义均不得因成本控制被削弱。
+2. **Token 成本可预算** — 每个任务在 Intake 时标注 `token-budget`，控制上下文范围和模型选择。
+3. **开发效率不下降** — 分层读取、Context Pack 和短格式回写减少低价值上下文消耗，不拖慢开发节奏。
+
+---
+
+## Token Budget 规则
+
+每个任务在 Issue Intake 时标注 `token-budget`：
+
+| Budget | 任务类型 | 上下文范围 | 模型选择 |
+|--------|----------|-----------|----------|
+| S | 文案、README、官网、简单文档 | Context Pack + 当前 Issue | 小模型优先 |
+| M | 单文件 QML/CMake 修改、单 Issue 修复 | Context Pack + 相关源码 | 小模型 / 中模型 |
+| L | 跨模块功能、多文件新增、协议适配 | Context Pack + 相关规范 | 强模型 |
+| XL | 架构决策、技术路线、法务安全 | 完整规范 + 全部相关文档 | 强模型 |
+
+### 适用条件
+
+- **S**：不涉及架构变更、不修改业务逻辑、仅文本 / 文档 / 配置。
+- **M**：修改 1-3 个文件，不涉及跨模块依赖、不引入新框架。
+- **L**：修改 4+ 文件，涉及跨模块调用、引入新接口或适配器。
+- **XL**：影响项目定位、路线图、安全策略、对外协议或治理规范。
+
+### Token Budget 不得降低质量门禁
+
+无论 token-budget 为何级别，以下门禁均不得取消：
+
+- Atomic Task Gate
+- 本地验证（或明确说明 blocked / skip 原因）
+- PR（文档类治理任务允许按治理替代流程执行）
+- Owner Gate（如 Issue 标注）
+- merged-main + source branch deleted 完成定义
+
+---
+
+## 模型分级使用原则
+
+| 级别 | 适用 Budget | 说明 |
+|------|------------|------|
+| 小模型 | S, M | 轻量推理：文案、格式化、简单代码生成、确定性转换 |
+| 中模型 | M, L | 一般推理：多文件修改、测试编写、bug 分析 |
+| 强模型 | L, XL | 复杂推理：架构设计、跨模块分析、安全审查、技术路线判断 |
+
+- **脚本优先**：确定性任务（格式化、校验、批量替换）优先使用本地脚本而非大模型。
+- **小模型优先**：S/M 级别任务优先使用小模型，仅当推理质量不足时升级。
+- **强模型专事专用**：XL 级别任务必须使用强模型并记录决策理由。
+
+---
+
+## GitHub 回写短格式
+
+为减少低价值长文本消耗，回写采用短格式：
+
+### Issue Intake
+
+```
+## 任务领取
+Batch: <ID> Phase <N>
+状态：claimed
+token-budget: S/M/L/XL
+计划：<3-5 条，每条不超过一行>
+```
+
+### 执行结果
+
+```
+## 执行结果
+PR：#<N>
+token-budget: S/M/L/XL
+变更范围：<3 行以内>
+验证：<1 行>
+等待 PO 代理复核。
+```
+
+### 自复核
+
+```
+## Worker self-review
+- Status: passed
+- Token budget check: ✅ / ⚠️ / ❌
+- Scope check: ✅
+- Non-scope check: ✅
+- Validation check: ✅
+- Known risks: <1 行>
+```
+
+### Batch 结果
+
+```
+## Batch Result
+- Batch ID: <ID>
+- Status: ready-for-review / completed
+- token-budget: S/M/L/XL
+- PRs: #N (scope), #M (scope)
+- Validation: <1 行>
+- Next action: <1 行>
+```
+
+---
+
+## 质量门禁不可取消条款
+
+以下门禁在任何 token-budget 级别下均不可取消或弱化：
+
+1. **Atomic Task Gate** — 每个任务只有一个明确目标，一个 PR 可完成，有可验证的完成标准。
+2. **本地验证** — 必须执行或明确 skip / blocked 原因。
+3. **PR** — 代码变更必须通过 PR 提交，治理任务可按治理替代流程。
+4. **Owner Gate** — 标注 Owner Gate 的 Issue 必须经 PO 裁决后才能执行或关闭。
+5. **完成定义** — `Issue completed = PR merged-main + source branch deleted + result written back`。

@@ -10,13 +10,18 @@ Start instruction:
 
 Open `skawu/huayan`, read this file first, then read `docs/05-ai-project-os/agent-handoff-index.md`, initialize as `Huayan AI Development Worker`, read the current GitHub Issue or PR, write a plan, work on a branch, verify changes locally, create a PR, and write results back to GitHub.
 
-Required reading order:
+Required reading order (standard tasks — read Context Pack; high-risk tasks read full stack):
 
 1. `AGENTS.md`
 2. `docs/05-ai-project-os/agent-handoff-index.md`（统一接手索引）
-3. `docs/05-ai-project-os/ai-development-standard.md`
-4. `docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md`
-5. Current GitHub Issue or PR
+3. `docs/05-ai-project-os/huayan-agent-context-pack.md`（Agent Context Pack — 普通任务默认入口）
+4. Current GitHub Issue or PR
+
+For token-budget L/XL (high-risk tasks), also read:
+- `docs/05-ai-project-os/ai-development-standard.md`
+- `docs/05-ai-project-os/ai-token-cost-control.md`
+- `docs/05-ai-project-os/batch-pipeline-self-review-protocol.md`
+- `docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md`
 
 Mandatory rules:
 
