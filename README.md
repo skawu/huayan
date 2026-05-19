@@ -1,107 +1,285 @@
 # Huayan Software
 
-华颜软件（Huayan Software）是一个开源、轻量、本地优先，面向工业应用构建、边缘运行和工程交付场景的模型驱动工业应用平台。
+> 华颜软件 — 开源、轻量、本地优先的模型驱动工业应用平台
 
-它面向工业设备监控、边缘可视化、工程样例验证、教学学习和二次开发场景，提供从工程设计到运行展示的基础能力。
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-Huayan 的重点不是复制传统大型 SCADA 的全部功能，而是通过工程模型、数据流、事件流、运行时和工业组件体系，构建可扩展、可本地运行的工业应用基础。
+English | [简体中文](README_CN.md)
 
-## 主要能力
+---
 
-- **Designer**：用于创建和编辑工业应用工程。
-- **Runtime**：用于加载工程并运行工业监控画面。
-- **工程文件**：使用 `.hy` 文件保存工程结构。
-- **工程模型**：以 ProjectDocument 描述页面、组件、数据绑定和动作等内容。
-- **数据桥接**：通过 RuntimeDataBridge 将工程数据传递给 Runtime 画面。
-- **组件与资源**：提供基础工业界面组件、共享 QML 组件和资源目录。
-- **样例工程**：提供主样例和多个工业场景样例，便于快速体验。
+## Contents
 
-## 适合的使用场景
+- [What is Huayan](#what-is-huayan)
+- [Why Huayan](#why-huayan)
+- [Design Principles](#design-principles)
+- [Architecture](#architecture)
+- [ProjectDocument Model](#projectdocument-model)
+- [Quickstart](#quickstart)
+- [Examples](#examples)
+- [Current Validation Status](#current-validation-status)
+- [What Is Not in the Current Version](#what-is-not-in-the-current-version)
+- [Roadmap](#roadmap)
+- [Documentation](#documentation)
+- [License](#license)
 
-- 工业应用原型验证。
-- 中小型工业可视化项目的二次开发。
-- 边缘设备或本地运行环境中的监控界面。
-- 工业软件教学、培训和研究。
-- 面向煤矿、泵站、输送线、仓储、视频联动等场景的早期验证。
+---
 
-## 当前边界
+## What is Huayan
 
-Huayan 仍在持续开发中。当前版本适合作为开源模型驱动工业应用平台的基础框架和体验版本使用。
+Huayan is an open-source, lightweight, local-first, **model-driven industrial application platform**.
 
-当前不应将 Huayan 直接视为成熟商业 SCADA 的完整替代品，也不应直接用于未经验证的工业现场投产环境。
+It provides the foundational capabilities for building, running, and delivering industrial applications — from device monitoring and edge visualization to engineering validation and education.
 
-## 快速构建
+Huayan is **not** a traditional SCADA/HMI platform, not a web dashboard, not an Electron app. SCADA/HMI is one runtime visualization and delivery form within Huayan, not its top-level definition.
 
-项目使用 CMake 构建。默认构建目录为根目录下的 `build/`。
+### Current Status
+
+Huayan is under active development. The current version is suitable as a foundational framework and experience release for the open-source model-driven industrial application platform. It should not be used directly in unverified production environments.
+
+---
+
+## Why Huayan
+
+- **Model-driven, not UI-first** — The engineering model (ProjectDocument) is the single source of truth, not a visual designer file.
+- **Local-first** — No cloud dependency. Designer and Runtime run locally.
+- **Protocol-agnostic** — Data sources connect through ProtocolAdapter interfaces, not hard-coded drivers.
+- **QML/C++ native** — Qt 6 / QML / C++ / CMake stack delivers native performance and cross-platform support.
+- **Industry-ready schema** — Tags, bindings, actions, data sources, and pages are defined in a structured JSON model.
+- **SCADA use case included** — Huayan can be used for SCADA/HMI visualization, but that's one application, not the platform definition.
+
+---
+
+## Design Principles
+
+1. **Model-driven, not UI-first** — The engineering model (ProjectDocument) is the single source of truth. UI is derived from the model, not the reverse.
+2. **Local-first** — No cloud dependency. Designer and Runtime run locally with full capability.
+3. **Runtime First** — The Runtime is the ultimate carrier of product value. Designer is a model editor, not the primary delivery vehicle.
+4. **Protocol isolation** — Data sources connect through a common ProtocolAdapter interface. QML never connects directly to devices.
+5. **DataFlow + EventFlow** — Runtime is architected around two orthogonal flows: data (tag → binding → UI) and events (UI action → executor).
+6. **Industrial component model** — UI components are metadata-driven, registered through a type system, and reusable across projects.
+
+---
+
+## Architecture
+
+```
+┌──────────────────────────────────────────────────────────┐
+│                     Designer                              │
+│         Creates and edits .hy project files               │
+└──────────────────────┬───────────────────────────────────┘
+                       │ .hy (ProjectDocument JSON)
+                       ▼
+┌──────────────────────────────────────────────────────────┐
+│                     Runtime                                │
+│                                                           │
+│  ┌──────────────┐    ┌────────────────────────────────┐   │
+│  │  Page Engine  │    │        Data Sources             │   │
+│  │  (QML scene)  │    │  ┌──────────┐ ┌────────────┐  │   │
+│  │               │    │  │ Modbus   │ │ Mock       │  │   │
+│  │  bindings ────┼────┼──┤ Adapter  │ │ TagService │  │   │
+│  │  actions ─────┼────┼──┤          │ │            │  │   │
+│  │               │    │  └──────────┘ └────────────┘  │   │
+│  └───────────────┘    └──────────┬─────────────────────┘   │
+│                                  │                          │
+│  ┌───────────────────────────────▼──────────────────────┐   │
+│  │                 RuntimeDataBridge                     │   │
+│  │        Routes tag values + quality to consumers       │   │
+│  └───────────────────────┬──────────────────────────────┘   │
+│                          │                                  │
+│  ┌───────────────────────▼──────────────────────────────┐   │
+│  │                 TagService                            │   │
+│  │       Stores and manages tag values + quality         │   │
+│  └───────────────────────┬──────────────────────────────┘   │
+│                          │                                  │
+│  ┌───────────────────────▼──────────────────────────────┐   │
+│  │              BindingEngine                            │   │
+│  │       Synchronizes tag values → UI properties         │   │
+│  └───────────────────────────────────────────────────────┘   │
+│                                                           │
+│  ┌──────────────────────────────────────────────────────┐   │
+│  │             ActionExecutor                            │   │
+│  │       Executes setValue / navigate / emitEvent        │   │
+│  └───────────────────────────────────────────────────────┘   │
+└──────────────────────────────────────────────────────────────┘
+```
+
+### Data Flow
+
+```
+Tag / Protocol Adapter → tagValueReceived
+    → RuntimeDataBridge → TagService (tag + quality)
+    → BindingEngine → UI Property (DataFlow)
+
+UI Event (click / change) → ActionModel → ActionExecutor
+    → writeTag / switchPage / structured log (EventFlow)
+```
+
+---
+
+## ProjectDocument Model
+
+Huayan projects use `.hy` files in JSON format. The ProjectDocument is the single source of truth describing tags, pages, bindings, and actions.
+
+Minimal example (current schema V0.1):
+
+```json
+{
+  "schemaVersion": "1.0.0",
+  "projectId": "minimal-demo",
+  "name": "Runtime Minimal Demo",
+  "entryPageId": "page-main",
+  "designResolution": { "width": 1280, "height": 720 },
+  "tags": [
+    { "name": "temperature", "dataType": "double", "value": 23.5 },
+    { "name": "motor_status", "dataType": "string", "value": "停止" }
+  ],
+  "pages": [
+    {
+      "id": "page-main",
+      "title": "Main",
+      "items": [
+        {
+          "id": "card-temp",
+          "type": "IndustrialMetricCard",
+          "properties": { "title": "Temperature", "value": "23.5" },
+          "bindingModels": [
+            {
+              "id": "bind-temp",
+              "sourceType": "tag",
+              "sourceRef": "temperature",
+              "sourcePath": "value",
+              "targetProperty": "value"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+Full spec: `docs/03-architecture/project-document-model.md`
+
+---
+
+## Quickstart
+
+### For Evaluators (pre-built binary)
 
 ```bash
-cmake -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --config Release --parallel
-cmake --install build --config Release
+# Linux (requires Qt 6.8+)
+./build/install/bin/SCADADesigner
+./build/install/bin/SCADARuntime --project examples/projects/v1/huayan-v1-baseline.hy
 ```
 
-## 安装后运行
+> Note: Pre-built binaries are not yet distributed. Build from source using the Developer Quickstart below.
 
-Windows：
+### For Developers
 
-```powershell
-build\install\bin\SCADADesigner.exe
-build\install\bin\SCADARuntime.exe --project examples\projects\v1\huayan-v1-baseline.hy
-```
+**Prerequisites:**
+- CMake 3.22+
+- Qt 6.8.3 (Linux) or Qt 6.8+ (Windows)
+- C/C++ compiler (gcc / Clang / MSVC)
+- libmodbus v3.1.12 (included as git submodule)
 
-Linux：
-
+**Build:**
 ```bash
-build/install/bin/SCADADesigner
-build/install/bin/SCADARuntime --project examples/projects/v1/huayan-v1-baseline.hy
+git clone --recursive https://github.com/skawu/huayan.git
+cd huayan
+cmake -B build -DCMAKE_PREFIX_PATH=/opt/Qt/6.8.3/gcc_64 -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
 ```
 
-## 示例工程
-
-主样例：
-
-```text
-examples/projects/v1/huayan-v1-baseline.hy
+**Run tests:**
+```bash
+ctest --test-dir build --output-on-failure
 ```
 
-工业场景样例：
-
-```text
-examples/projects/v1/scenarios/conveyor-line-monitoring.hy
-examples/projects/v1/scenarios/pump-station-monitoring.hy
-examples/projects/v1/scenarios/silo-storage-monitoring.hy
-examples/projects/v1/scenarios/video-joint-monitoring.hy
-examples/projects/v1/scenarios/power-environment-monitoring.hy
+**Run Runtime with demo project:**
+```bash
+./build/bin/SCADARuntime --project examples/runtime-minimal/minimal-demo.hy
 ```
 
-## 文档
+Detailed build guide: `docs/developer/cmake-build-and-install.md`
 
-用户文档：
+---
 
-- `docs/user/quick-start-from-package-v1.md`
-- `docs/user/first-hour-experience-v1.md`
-- `docs/user/sample-projects-v1.md`
+## Examples
 
-开发者文档：
+| Directory | Description |
+|-----------|-------------|
+| `examples/projects/v1/` | V1 baseline project (full feature demo) |
+| `examples/runtime-minimal/` | Minimal Runtime demo (V0.1 schema) |
+| `examples/projects/industry/` | Industry scenario templates (planning stage) |
 
-- `docs/developer/developer-quickstart.md`
-- `docs/developer/cmake-build-and-install.md`
-- `docs/developer/ci-workflow-guide.md`
+Industry scenarios covered (planning stage): coal mine, power grid, energy management, oil & gas, security surveillance, factory production line, steel, chemical, water, transportation.
 
-产品与设计文档：
+---
 
-- `docs/product/product-roadmap.md`
-- `docs/product/v1-feature-list.md`
-- `docs/design/`
+## Current Validation Status
 
-项目治理与研发过程文档位于：
+**Local validation is the primary verification method.** GitHub Actions quota is currently limited.
 
-- `docs/project-brain/`
-- `docs/developer/`
-- `docs/epics/`
+| Check | Status | Method |
+|-------|--------|--------|
+| Build (cmake --build) | ✅ Passes (on Linux, Qt 6.8.3) | Local |
+| CTest | ✅ 7/7 test executables passed | `ctest --output-on-failure` |
+| Text encoding check | ✅ Passes | `check_text_encoding.py` |
+| CI (GitHub Actions) | ⚠️ Limited quota | Only critical PRs |
+| Pre-built binary distribution | ❌ Not yet | — |
 
-这些文档主要服务于项目维护、版本规划和开发协作，不作为 README 的对外产品介绍内容。
+Current CTest executables:
+- **test_bindingengine** — binding registration, refresh, diagnostics, fallback
+- **test_statictagservice** — tag CRUD, type validation, quality
+- **test_runtimedatabridge** — tag read/write, snapshot, quality sync
+- **test_datasourcenode** — serialization, error handling
+- **test_tagquality** — enum mapping, signals, state transitions
+- **test_actionexecutor** — writeTag, setProperty, switchPage, failure paths
+- **test_projectfilereader** — document read/write, format compatibility
+
+---
+
+## What Is Not in the Current Version
+
+- **Real protocol connections** — ModbusAdapter code exists but no real device testing. Protocol integration requires the DataSourceNode → ProtocolAdapter → RuntimeDataBridge pipeline.
+- **Event bus** — EventFlow actions (emitEvent) currently output structured logs only.
+- **Designer action/binding editing UI** — Bindings and actions are edited in the .hy JSON file directly.
+- **High-fidelity industry UI components** — Basic industrial widgets (MetricCard, StatusCard) exist. Full industry template libraries are in planning.
+- **Web/Electron/React frontends** — Native Qt/QML only. No plans for web-based runtime.
+- **Production-grade alarm/trend/history services** — AlarmState and TrendService are defined as interfaces only.
+- **Cross-platform CI/CD** — Linux build verified; Windows and macOS builds are not CI-tested.
+
+---
+
+## Roadmap
+
+- **V0.1.0.0** (current focus): Runtime First minimal closed loop — ProjectDocument → DataFlow → EventFlow → ProtocolAdapter → Diagnostics
+- **V0.2.0.0**: Designer binding/action UI, alarm service, trend service
+- **V0.3.0.0**: Industry template library, advanced data sources
+- **V1.0.0.0**: Production-ready release with deployment, audit, role management
+
+Detailed roadmap: `docs/02-roadmap/v0.1-runtime-release-gate.md`
+
+---
+
+## Documentation
+
+| Audience | Document |
+|----------|----------|
+| All | `README.md` (this file) |
+| Evaluators | `docs/user/quick-start-from-package-v1.md` |
+| Developers | `docs/developer/developer-quickstart.md` |
+| Architecture | `docs/03-architecture/project-document-model.md` |
+| Build | `docs/developer/cmake-build-and-install.md` |
+| Tests | `tests/README.md` |
+| CI | `docs/04-development/ci-cost-and-trigger-strategy.md` |
+| AI Development | `AGENTS.md`, `docs/05-ai-project-os/` |
+
+---
 
 ## License
 
-Huayan is released under the Apache License 2.0.
+Huayan is released under the [Apache License 2.0](LICENSE).
+
+Maintainer / AI workflow entry: `AGENTS.md`
