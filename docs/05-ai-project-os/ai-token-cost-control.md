@@ -165,6 +165,6 @@ token-budget: S/M/L/XL
 
 1. **Atomic Task Gate** — 每个任务只有一个明确目标，一个 PR 可完成，有可验证的完成标准。
 2. **本地验证** — 必须执行或明确 skip / blocked 原因。
-3. **PR** — 代码变更必须通过 PR 提交，治理任务可按治理替代流程。
+3. **PR** — 仓库文件变更必须通过标准 PR 流程提交，不得跳过。仅 GitHub 元数据治理（标签、milestone、标题修正）可走替代流程。
 4. **Owner Gate** — 标注 Owner Gate 的 Issue 必须经 PO 裁决后才能执行或关闭。
 5. **完成定义** — `Issue completed = PR merged-main + source branch deleted + result written back`。

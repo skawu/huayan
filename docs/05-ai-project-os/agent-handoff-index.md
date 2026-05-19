@@ -21,20 +21,9 @@ AGENTS.md → 接手索引（本文）→ AI 开发规范 → 项目原则 → G
 
 ## 第二步：按顺序读取必读文档
 
-首次接手时，以下文档构成 Huayan 项目认知基础，必须全部读取。
-日常任务按 `token-budget` 分层读取（见 Agent Context Pack 的分层读取规则）。
+以下文档构成 Huayan 项目认知基础，**首次接手必须全部读取**。
 
-| 序号 | 文件路径 | 用途 | 耗时 |
-|------|----------|------|------|
-| 1 | AGENTS.md | 统一接手入口、项目定义、必选规则、完成定义 | 1min |
-| 2 | docs/05-ai-project-os/batch-pipeline-self-review-protocol.md | Batch Pipeline 协作规范、状态定义、自复核要求、收口流程（AGENTS.md 后读取） | 2min |
-| 3 | docs/05-ai-project-os/huayan-agent-context-pack.md | Agent Context Pack（普通任务默认压缩上下文入口） | 3min |
-| 4 | docs/05-ai-project-os/ai-development-standard.md | 从 Issue / PR / Owner 裁决抽取重构后的 AI 开发总规范 | 5min |
-| 5 | docs/05-ai-project-os/ai-token-cost-control.md | Token 成本控制与质量保障规范 | 3min |
-| 6 | docs/05-ai-project-os/po-human-forwarding-protocol.md | PO 只发 GitHub 指针、worker 与 PO 代理回 GitHub 执行/复核的最简协作流程 | 2min |
-| 7 | docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md | Atomic Task、本地验证、Actions 失败分类、分支删除必选规则 | 3min |
-
-首次接手需全部读取（按序号顺序）。日常任务按 token-budget 分层读取。
+> 日常任务按 token-budget 分层读取（S/M 读 Context Pack，L/XL 读完整规范），详见 `huayan-agent-context-pack.md` 的分层读取规则。
 
 | 序号 | 文件路径 | 用途 | 耗时 |
 |------|----------|------|------|
