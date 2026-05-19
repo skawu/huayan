@@ -31,7 +31,7 @@ Huayan is an open-source, lightweight, local-first, **model-driven industrial ap
 
 It provides the foundational capabilities for building, running, and delivering industrial applications — from device monitoring and edge visualization to engineering validation and education.
 
-Huayan is **not** a traditional SCADA/HMI platform, not a web dashboard, not an Electron app. SCADA/HMI is one runtime visualization and delivery form within Huayan, not its top-level definition.
+Huayan focuses on model-driven industrial application construction and delivery. Its SCADA/HMI visualization capability is one important delivery form within the platform.
 
 ### Current Status
 
@@ -41,12 +41,12 @@ Huayan is under active development. The current version is suitable as a foundat
 
 ## Why Huayan
 
-- **Model-driven, not UI-first** — The engineering model (ProjectDocument) is the single source of truth, not a visual designer file.
+- **Model-driven** — The engineering model (ProjectDocument) is the single source of truth. UI is derived from the model, not the reverse.
 - **Local-first** — No cloud dependency. Designer and Runtime run locally.
 - **Protocol-agnostic** — Data sources connect through ProtocolAdapter interfaces, not hard-coded drivers.
 - **QML/C++ native** — Qt 6 / QML / C++ / CMake stack delivers native performance and cross-platform support.
 - **Industry-ready schema** — Tags, bindings, actions, data sources, and pages are defined in a structured JSON model.
-- **SCADA use case included** — Huayan can be used for SCADA/HMI visualization, but that's one application, not the platform definition.
+- **SCADA/HMI visualization** — Huayan's Runtime provides SCADA/HMI visualization as a key industrial application delivery form.
 
 ---
 
