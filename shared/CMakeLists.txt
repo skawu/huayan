@@ -64,7 +64,6 @@ target_link_libraries(HuayanShared
     Qt6::QuickControls2
     Qt6::Network
     Qt6::Sql
-    Qt6::Charts
     PUBLIC
     libmodbus
 )
