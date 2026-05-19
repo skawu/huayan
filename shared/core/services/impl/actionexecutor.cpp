@@ -239,11 +239,11 @@ void ActionExecutor::executeAction(const QString &actionId, const QVariant &sign
     emit actionExecuting(actionId, type);
 
     bool ok = false;
-    if (type == QStringLiteral("writeTag")) {
+    if (type == QStringLiteral("writeTag") || type == QStringLiteral("setValue")) {
         ok = doWriteTag(actionId, params, signalValue);
     } else if (type == QStringLiteral("setProperty")) {
         ok = doSetProperty(actionId, params, signalValue);
-    } else if (type == QStringLiteral("switchPage")) {
+    } else if (type == QStringLiteral("switchPage") || type == QStringLiteral("navigate")) {
         ok = doSwitchPage(actionId, params, signalValue);
     } else if (type == QStringLiteral("toggleVisible")) {
         ok = doToggleVisible(actionId, params, signalValue);

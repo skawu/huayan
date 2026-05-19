@@ -521,7 +521,7 @@ Item {
 
             const actionSpec = Object.assign({}, actionModel.parameters || {})
             // 复制顶层字段到 actionSpec
-            actionSpec.type = actionModel.type || actionModel.actionType || actionSpec.type || ""
+            actionSpec.type = normalizeActionType(actionModel.type || actionModel.actionType || actionSpec.type || "")
             actionSpec.targetRef = actionModel.targetRef || actionSpec.targetRef || ""
             actionSpec.trigger = actionModel.trigger
             actionSpec.enabled = actionModel.enabled !== false
