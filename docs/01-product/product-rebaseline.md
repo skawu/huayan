@@ -97,10 +97,10 @@ Runtime 验证能力用于证明工程模型可以被本地加载、运行和验
 - EventFlow 验证
 - TagQuality 验证
 - ActionDispatcher 验证
-- Mock / Static / Modbus 数据源验证
+- Mock / Static 数据源验证
 - Runtime 诊断日志
 
-Runtime 验证是 Huayan 可信交付的底座。
+Runtime 验证是 Huayan 可信交付的底座。具体工业协议接入可以作为后续增强或专项验证进入 release gate，但不能在未经统一裁决时写成 V0.1 产品基线。
 
 ### 4.4 行业模板能力
 
@@ -172,7 +172,7 @@ V1.0：方向可承载，但需要系统化交付闭环、可运行行业样板�
 | 工程模型 | ProjectModel、ProjectDocument 规范、pages/tags/theme、bindingModels/actionModels 基础 | dataSources / alarms / trends 仍是规划扩展；缺 ProjectValidator；缺外层 ProjectDocument 包装实现 | AI 生成和交付校验缺少统一落点 | 不阻塞 V0.1；阻塞 V0.2 工程校验与 V0.3 AI 落地 |
 | DataFlow | RuntimeDataBridge、TagService、TagQuality、BindingEngine 基础可用 | dataSources 未进入当前持久化 schema；quality UI 与 binding 行为未系统化 | 数据源配置与运行链路仍有割裂 | 不阻塞 V0.1；影响 V0.2/V0.3 |
 | EventFlow | ActionExecutor、ActionDispatcher 最小闭环，支持写 tag / 切页 / 属性设置等基础动作 | emitEvent 尚非完整事件总线；动作权限、安全边界、预览与撤销机制不足 | AI 生成动作时缺少安全闭环 | 不阻塞 V0.1；阻塞 V0.3 AI Action 草案与 V1.0 安全交付 |
-| Runtime 验证 | Runtime 最小演示、模拟数据源、绑定诊断、ActionDispatcher、本地 CTest 基线已形成 | release gate 未刷新；Runtime smoke 命令与演示验收口径需统一 | 无法正式宣称 V0.1 发布/演示完成 | 阻塞 V0.1 正式收口，不阻塞 Re-baseline |
+| Runtime 验证 | Runtime 最小演示、模拟数据源、绑定诊断、ActionDispatcher、本地 CTest 基线已形成 | release gate 未刷新；Runtime smoke 命令与演示验收口径需统一；具体工业协议是否纳入基线需单独裁决 | 无法正式宣称 V0.1 发布/演示完成 | 阻塞 V0.1 正式收口，不阻塞 Re-baseline |
 | 行业模板 | 已有多行业目录和若干模板骨架 | 尚未形成可运行模板资产；缺行业对象/点位/页面/动作/告警统一模板 | 多行业平均铺开，缺主样板 | 不阻塞 V0.1；阻塞 V0.3 差异化验证 |
 | AI 能力 | 产品路线与任务池已形成，PR 已产生但 hold | Provider/Context/Tool/MVP 规范均需返工；不能早于 Re-baseline 合并 | AI 能力容易变成文档或聊天功能，不能进入工程闭环 | 不阻塞 V0.1；V0.3 前必须统一返工 |
 | 交付治理 | AI 开发规范、branch cleanup、PR self-review、Owner Gate 有基础 | 企业微信通知需稳定性确认；#325 有异常文件与规则冲突；缺交付报告模板 | 协作扩张时容易失控 | 不阻塞 V0.1 技术闭环；影响规模化协作与 V1.0 交付可信度 |
@@ -188,9 +188,11 @@ V1.0：方向可承载，但需要系统化交付闭环、可运行行业样板�
 - ProjectModel 最小表达。
 - DataFlow / EventFlow 最小闭环。
 - TagQuality / RuntimeDataBridge / ActionDispatcher。
-- Mock / Static / Modbus 基础验证。
+- Mock / Static 基础验证。
 - Runtime minimal demo 和本地测试基线。
 - release gate 与 main 最新事实保持一致。
+
+说明：具体工业协议接入、真实设备联调或协议级稳定性验证，不作为本 Product Re-baseline 的 V0.1 产品基线承诺；若 release gate 后续纳入某个协议，应在刷新任务中单独裁决并明确验证证据。
 
 ### V0.2.0.0：工程模型与交付能力增强
 
@@ -265,6 +267,8 @@ V0.1 release gate 必须刷新，但不在本任务中直接完成。刷新任�
 - #314 DataSourceNode 最小模型文档。
 - #315 ActionModel 最小 schema 文档。
 - #316 Runtime ActionDispatcher 最小闭环。
+
+同时，V0.1 release gate 刷新任务必须区分“已合并的技术探索/适配器代码”和“产品基线承诺”。任何具体工业协议是否进入 V0.1 验收门槛，必须单独列证据并由 Project Owner 裁决。
 
 ## 8. 任务池恢复原则
 
