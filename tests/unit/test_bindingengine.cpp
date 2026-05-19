@@ -9,6 +9,15 @@
 #include "core/services/runtimedatabridge.h"
 #include "core/services/impl/bindingengine.h"
 
+// 用于捕获 TypeMismatch 警告
+static bool g_typeMismatchWarningCaught = false;
+static void testMessageHandler(QtMsgType type, const QMessageLogContext &, const QString &msg)
+{
+    if (type == QtWarningMsg && msg.contains(QLatin1String("TypeMismatch"))) {
+        g_typeMismatchWarningCaught = true;
+    }
+}
+
 class TestBindingEngine : public QObject
 {
     Q_OBJECT
@@ -500,6 +509,38 @@ private slots:
             failSpy.clear();
             m_engine->unregisterBinding("diag_missing_tag");
         }
+    }
+
+    // ── 测试：TypeMismatch 类型不匹配警告（不阻断） ──────
+    void testTypeMismatchWarning()
+    {
+        // 安装消息处理钩子捕获 TypeMismatch 警告
+        g_typeMismatchWarningCaught = false;
+        qInstallMessageHandler(testMessageHandler);
+
+        QObject target;
+        target.setObjectName("typeMismatchTarget");
+        target.setProperty("visible", true);
+
+        // 使用 QObject::objectName（QString 元属性）
+        // 绑定一个 QVariant::List 值 → type mismatch（QString property != QVariantList）
+        // QVariant::List cannot convert to QString in Qt6
+        m_tagService->registerTag("test.list", "string");
+        m_tagService->updateTagValue("test.list", QVariantList{1, 2, 3});
+
+        QVariantMap b;
+        b["id"] = "type_mismatch_binding";
+        b["tagName"] = "test.list";
+        b["property"] = "objectName";  // QString 元属性，但值是 QVariantList
+        b["fallback"] = "fallback";
+
+        QSignalSpy failSpy(m_engine, &BindingEngine::bindingFailed);
+        QVERIFY(m_engine->registerBinding(b, &target));
+
+        // TypeMismatch 应产生 qWarning，但不触发 bindingFailed
+        QVERIFY2(g_typeMismatchWarningCaught, "TypeMismatch qWarning should have been emitted");
+        QCOMPARE(failSpy.size(), 0);
+        qInstallMessageHandler(nullptr);
     }
 };
 
