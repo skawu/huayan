@@ -62,6 +62,35 @@ AI ContextBuilder 负责将 Huayan 工程模型（ProjectDocument）打包为 LL
 | actionModelCount | int | | 动作模型数量 |
 | bindingModelCount | int | | 绑定模型数量 |
 
+### BindingSummary
+
+提供绑定模型的摘要，供 AI 理解 DataFlow：
+
+| 字段 | 类型 | 必需 | 说明 |
+|------|------|------|------|
+| id | string | ✅ | 绑定 ID |
+| sourceType | string | ✅ | 绑定源类型（`tag` / `expression`） |
+| sourceRef | string | | 绑定源引用（如 tag 名称） |
+| sourcePath | string | | 绑定源路径（如 `value`） |
+| targetProperty | string | ✅ | 目标 UI 属性 |
+| fallbackValue | string | | fallback 值 |
+| pageId | string | | 所在页面 ID |
+| itemId | string | | 所在组件 ID |
+
+### ActionSummary
+
+提供动作模型的摘要，供 AI 理解 EventFlow：
+
+| 字段 | 类型 | 必需 | 说明 |
+|------|------|------|------|
+| id | string | ✅ | 动作 ID |
+| trigger | string | ✅ | 触发事件（`click` / `change`） |
+| type | string | ✅ | 动作类型（`setValue` / `navigate` / `emitEvent`） |
+| targetRef | string | | 动作目标 |
+| valueOrPayload | string | | 动作参数摘要 |
+| pageId | string | | 所在页面 ID |
+| itemId | string | | 所在组件 ID |
+
 ### DataSourceSummary
 
 | 字段 | 类型 | 必需 | 说明 |
@@ -70,6 +99,15 @@ AI ContextBuilder 负责将 Huayan 工程模型（ProjectDocument）打包为 LL
 | type | string | ✅ | 数据源类型（static / mock / modbusTcp） |
 | name | string | | 数据源名称 |
 | tagMappingCount | int | | 点位映射数量 |
+
+### 截断规则
+
+当 BindingSummary / ActionSummary 数量较大时，按以下规则截断：
+
+- **上限**：每 page 最多输出前 20 个 binding / 10 个 action。超出部分记为 `+N more`。
+- **完整路径**：sourceRef 和 targetProperty 必须完整输出，不截断。
+- **优先保留**：有 fallbackValue、非 enabled=false 的绑定和动作优先输出。
+- **省略说明**：description / 注释字段在总量超出上限时可省略。
 
 ## 示例
 
@@ -95,7 +133,12 @@ AI ContextBuilder 负责将 Huayan 工程模型（ProjectDocument）打包为 LL
       "title": "Minimal Demo",
       "itemCount": 3,
       "actionModelCount": 0,
-      "bindingModelCount": 3
+      "bindingModelCount": 3,
+      "bindings": [
+        { "id": "bind-temp", "sourceType": "tag", "sourceRef": "temperature", "targetProperty": "value" },
+        { "id": "bind-pressure", "sourceType": "tag", "sourceRef": "pressure", "targetProperty": "value" },
+        { "id": "bind-motor", "sourceType": "tag", "sourceRef": "motor_status", "targetProperty": "status" }
+      ]
     }
   ],
   "systemPrompt": "你是一位 Huayan 工程助手。请根据以下工程上下文回答用户问题。",
