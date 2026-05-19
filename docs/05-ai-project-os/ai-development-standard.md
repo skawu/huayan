@@ -6,6 +6,9 @@
 
 本规范从 Huayan 项目既有 Issue、PR 评论、Owner 裁决和执行返工中重新收集、归并、去重而来。后续 AI 执行不得只读某个 Issue 的旧正文，必须以本规范、AGENTS.md、AI Project OS、当前 Issue 最新裁决和 GitHub 实时状态共同判断。
 
+> 协作流程：Batch Pipeline 与 Worker Self-review 规范见
+> `docs/05-ai-project-os/batch-pipeline-self-review-protocol.md`。
+>
 ## 1. 项目定义
 
 Huayan 是模型驱动工业应用平台。

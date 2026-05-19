@@ -26,17 +26,18 @@ AGENTS.md → 接手索引（本文）→ AI 开发规范 → 项目原则 → G
 | 序号 | 文件路径 | 用途 | 耗时 |
 |------|----------|------|------|
 | 1 | AGENTS.md | 统一接手入口、项目定义、必选规则、完成定义 | 1min |
-| 2 | docs/05-ai-project-os/ai-development-standard.md | 从 Issue / PR / Owner 裁决抽取重构后的 AI 开发总规范 | 5min |
-| 3 | docs/05-ai-project-os/po-human-forwarding-protocol.md | PO 只发 GitHub 指针、worker 与 PO 代理回 GitHub 执行/复核的最简协作流程 | 2min |
-| 4 | docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md | Atomic Task、本地验证、Actions 失败分类、分支删除必选规则 | 3min |
-| 5 | docs/05-ai-project-os/README.md | AI 协作开发总体架构、角色边界、流程概览 | 3min |
-| 6 | docs/05-ai-project-os/ai-project-os.md | AI 执行硬规则、DoD Gate、禁止事项 | 3min |
-| 7 | docs/05-ai-project-os/new-chat-handoff.md | 当前项目交接、任务源规则、写操作规则、Owner Gate 通知 | 5min |
-| 8 | docs/04-development/agent-runtime-profiles.md | Runtime Profile 目录与统一规则 | 1min |
-| 9 | docs/04-development/audit-system.md | 审计层级 L0-L6、触发条件与输出要求 | 3min |
-| 10 | docs/00-project/project-positioning.md | 项目长期定位、固定技术路线 | 1min |
-| 11 | docs/00-project/project-constitution.md | 不可漂移原则（Qt/QML 主线、Runtime First、模型驱动、煤矿优先） | 3min |
-| 12 | docs/00-project/current-state.md | 当前版本、主线状态、P0 阻断（仅作参考，以 GitHub 实时状态为准） | 2min |
+| 2 | docs/05-ai-project-os/batch-pipeline-self-review-protocol.md | Batch Pipeline 协作规范、状态定义、自复核要求、收口流程（AGENTS.md 后读取） | 2min |
+| 3 | docs/05-ai-project-os/ai-development-standard.md | 从 Issue / PR / Owner 裁决抽取重构后的 AI 开发总规范 | 5min |
+| 4 | docs/05-ai-project-os/po-human-forwarding-protocol.md | PO 只发 GitHub 指针、worker 与 PO 代理回 GitHub 执行/复核的最简协作流程 | 2min |
+| 5 | docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md | Atomic Task、本地验证、Actions 失败分类、分支删除必选规则 | 3min |
+| 6 | docs/05-ai-project-os/README.md | AI 协作开发总体架构、角色边界、流程概览 | 3min |
+| 7 | docs/05-ai-project-os/ai-project-os.md | AI 执行硬规则、DoD Gate、禁止事项 | 3min |
+| 8 | docs/05-ai-project-os/new-chat-handoff.md | 当前项目交接、任务源规则、写操作规则、Owner Gate 通知 | 5min |
+| 9 | docs/04-development/agent-runtime-profiles.md | Runtime Profile 目录与统一规则 | 1min |
+| 10 | docs/04-development/audit-system.md | 审计层级 L0-L6、触发条件与输出要求 | 3min |
+| 11 | docs/00-project/project-positioning.md | 项目长期定位、固定技术路线 | 1min |
+| 12 | docs/00-project/project-constitution.md | 不可漂移原则（Qt/QML 主线、Runtime First、模型驱动、煤矿优先） | 3min |
+| 13 | docs/00-project/current-state.md | 当前版本、主线状态、P0 阻断（仅作参考，以 GitHub 实时状态为准） | 2min |
 
 总耗时：约 25-30 分钟。
 
