@@ -26,15 +26,11 @@ Older development snapshots, experimental branches, local prototypes, and archiv
 
 Do not report exploitable vulnerability details in a public GitHub Issue, public PR comment, chat transcript, or public discussion.
 
-If you find a security issue, report it with the minimum information needed for maintainers to triage it safely:
+If GitHub private vulnerability reporting or GitHub Security Advisories is enabled for this repository, use that private channel first.
 
-- A concise description of the affected area.
-- Affected branch, release, commit, or package if known.
-- Impact assessment.
-- Safe reproduction notes, avoiding public exploit payloads where possible.
-- Whether the issue affects Runtime, Designer, project files, dependency governance, release packages, or deployment configuration.
+If no private reporting channel is currently enabled, a public GitHub Issue is only a non-sensitive notification path. The public Issue must contain no exploit payload, no secret, no production endpoint, no customer data, and no full reproduction details. Maintainers must then open an Owner Gate and provide a Project-Owner-approved private follow-up channel before requesting or receiving sensitive details.
 
-Until a private security contact or GitHub Security Advisory workflow is formally enabled, create a public GitHub Issue only with a non-exploitable summary such as:
+A safe public notification may look like this:
 
 ```text
 Security report: Runtime project loading issue
@@ -42,7 +38,15 @@ Security report: Runtime project loading issue
 A potentially security-sensitive issue exists in Runtime project loading. Details should not be discussed publicly. Maintainers should open a private security review path.
 ```
 
-If the issue involves credentials, secrets, tokens, real customer data, production connection strings, or deployable exploit details, do not paste those values into GitHub, documentation, logs, or chat.
+When a private follow-up channel is confirmed, provide only the minimum information needed for maintainers to triage safely:
+
+- A concise description of the affected area.
+- Affected branch, release, commit, or package if known.
+- Impact assessment.
+- Safe reproduction notes, avoiding public exploit payloads where possible.
+- Whether the issue affects Runtime, Designer, project files, dependency governance, release packages, or deployment configuration.
+
+If the issue involves credentials, secrets, tokens, real customer data, production connection strings, or deployable exploit details, do not paste those values into GitHub public issues, public documentation, public logs, or chat.
 
 ## Severity Levels
 
@@ -77,14 +81,15 @@ Low issues should be tracked and resolved according to project priority.
 Security reports should follow this process:
 
 1. Receive the report without asking the reporter to post exploitable details publicly.
-2. Classify the affected area and severity.
-3. Check whether the issue affects the latest `main`, a release candidate, or an older unsupported branch.
-4. Create or update a GitHub Issue with a non-sensitive summary and the proper labels.
-5. Use Owner Gate if the issue affects release readiness, credentials, workflow permissions, public disclosure, project direction, or a high-risk Runtime / Designer boundary.
-6. Prepare a fix or mitigation on a branch.
-7. Validate the fix locally and with the required checklist.
-8. Create a PR that references the tracking Issue without exposing exploit details.
-9. After the fix is merged, update the Issue with a safe summary, affected versions, mitigation status, and any follow-up tasks.
+2. If details are sensitive, confirm or create a private follow-up channel before requesting details.
+3. Classify the affected area and severity.
+4. Check whether the issue affects the latest `main`, a release candidate, or an older unsupported branch.
+5. Create or update a GitHub Issue with a non-sensitive summary and the proper labels.
+6. Use Owner Gate if the issue affects release readiness, credentials, workflow permissions, public disclosure, project direction, or a high-risk Runtime / Designer boundary.
+7. Prepare a fix or mitigation on a branch.
+8. Validate the fix locally and with the required checklist.
+9. Create a PR that references the tracking Issue without exposing exploit details.
+10. After the fix is merged, update the Issue with a safe summary, affected versions, mitigation status, and any follow-up tasks.
 
 ## AI Worker Rules
 
