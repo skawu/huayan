@@ -1,4 +1,4 @@
-﻿cmake_minimum_required(VERSION 3.22)
+cmake_minimum_required(VERSION 3.22)
 project(HuayanSCADA VERSION 1.0.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -26,7 +26,7 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS
     QuickTemplates2
     QuickLayouts
     QuickDialogs2
-    Network Sql Charts
+    Network Sql
 )
 
 set(HUAYAN_WINDOWS_QT_QUICK_DEPLOY_LIBRARIES "")
