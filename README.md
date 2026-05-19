@@ -1,6 +1,6 @@
 # Huayan Software
 
-> Huayan — an open-source, lightweight, local-first platform for model-driven industrial applications.
+> Huayan — a model-driven industrial application platform for industrial sites and engineering delivery.
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
@@ -27,7 +27,7 @@ English | [简体中文](README_CN.md)
 
 ## What is Huayan
 
-Huayan is an open-source, lightweight, local-first, **model-driven industrial application platform for industrial sites and engineering delivery**.
+Huayan is a **model-driven industrial application platform for industrial sites and engineering delivery**.
 
 It provides the foundational capabilities for building, running, validating, and delivering industrial applications through a structured engineering model, a local Runtime, reusable components, data flow, event flow, and verifiable project assets.
 
@@ -35,7 +35,7 @@ Runtime visualization is one delivery form inside Huayan. The top-level product 
 
 ### Current Status
 
-Huayan is under active development. The current version is suitable as a foundational framework and experience release. It should not be used directly in unverified production environments.
+Huayan is open-source, local-first, and under active development. The current version is suitable as a foundational framework and experience release. It should not be used directly in unverified production environments.
 
 ---
 
@@ -47,6 +47,7 @@ Huayan is under active development. The current version is suitable as a foundat
 - **DataFlow + EventFlow** — Runtime separates data updates from user or system events.
 - **Controlled data adaptation** — External data enters Runtime through controlled service boundaries. QML never connects directly to devices or external systems.
 - **Delivery-oriented** — Validation, diagnostics, examples, and documents are treated as part of the product, not as afterthoughts.
+- **Open-source** — Huayan is released under Apache License 2.0.
 
 ---
 
