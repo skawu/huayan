@@ -35,9 +35,9 @@ AGENTS.md → 接手索引（本文）→ AI 开发规范 → 项目原则 → G
 | 8 | docs/05-ai-project-os/new-chat-handoff.md | 当前项目交接、任务源规则、写操作规则、Owner Gate 通知 | 5min |
 | 9 | docs/04-development/agent-runtime-profiles.md | Runtime Profile 目录与统一规则 | 1min |
 | 10 | docs/04-development/audit-system.md | 审计层级 L0-L6、触发条件与输出要求 | 3min |
-| 10 | docs/00-project/project-positioning.md | 项目长期定位、固定技术路线 | 1min |
-| 11 | docs/00-project/project-constitution.md | 不可漂移原则（Qt/QML 主线、Runtime First、模型驱动、煤矿优先） | 3min |
-| 12 | docs/00-project/current-state.md | 当前版本、主线状态、P0 阻断（仅作参考，以 GitHub 实时状态为准） | 2min |
+| 11 | docs/00-project/project-positioning.md | 项目长期定位、固定技术路线 | 1min |
+| 12 | docs/00-project/project-constitution.md | 不可漂移原则（Qt/QML 主线、Runtime First、模型驱动、煤矿优先） | 3min |
+| 13 | docs/00-project/current-state.md | 当前版本、主线状态、P0 阻断（仅作参考，以 GitHub 实时状态为准） | 2min |
 
 总耗时：约 25-30 分钟。
 
