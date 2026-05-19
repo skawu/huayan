@@ -25,6 +25,7 @@ AGENTS.md → 接手索引（本文）→ AI 开发规范 → 项目原则 → G
 
 | 序号 | 文件路径 | 用途 | 耗时 |
 |------|----------|------|------|
+| 0 | docs/05-ai-project-os/batch-pipeline-self-review-protocol.md | Batch Pipeline 协作规范、状态定义、自复核要求、收口流程 | 2min |
 | 1 | AGENTS.md | 统一接手入口、项目定义、必选规则、完成定义 | 1min |
 | 2 | docs/05-ai-project-os/ai-development-standard.md | 从 Issue / PR / Owner 裁决抽取重构后的 AI 开发总规范 | 5min |
 | 3 | docs/05-ai-project-os/po-human-forwarding-protocol.md | PO 只发 GitHub 指针、worker 与 PO 代理回 GitHub 执行/复核的最简协作流程 | 2min |
