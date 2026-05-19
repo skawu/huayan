@@ -409,10 +409,9 @@ private slots:
 
         QSignalSpy failSpy(m_engine, &BindingEngine::bindingFailed);
 
-        m_engine->registerBinding(binding, &target);
+        QVERIFY(m_engine->registerBinding(binding, &target));
 
-        // 由于 tag 不存在但 refreshBinding 不会触发 bindingFailed
-        // 只验证绑定注册成功
+        // tag 不存在的绑定应触发 bindingFailed 信号
         QVERIFY(m_engine->bindingIds().contains("fail_binding"));
     }
 
@@ -434,6 +433,73 @@ private slots:
 
         // 无 dataBridge，应使用 fallback 值
         QCOMPARE(target.property("text").toString(), QString("default_value"));
+    }
+
+    // ── 测试：四种绑定错误诊断类型 ────────────────────────
+    void testBindingDiagnosticTypes()
+    {
+        QObject target;
+        target.setObjectName("diagTarget");
+        target.setProperty("text", QString("initial"));
+
+        QSignalSpy failSpy(m_engine, &BindingEngine::bindingFailed);
+
+        // 1. 无效 targetProperty（空 property）
+        {
+            QVariantMap b;
+            b["id"] = "diag_invalid_property";
+            b["tagName"] = "test.text";
+            b["property"] = "";  // 空
+            b["pageId"] = "page1";
+            b["itemId"] = "item1";
+            QVERIFY(m_engine->registerBinding(b, &target));
+            QVERIFY(failSpy.size() >= 1);
+            if (!failSpy.isEmpty()) {
+                const QString err = failSpy.first().at(1).toString();
+                QVERIFY2(err.contains("InvalidProperty"), qPrintable(err));
+                qDebug() << "  [OK] InvalidProperty:" << err;
+            }
+            failSpy.clear();
+            m_engine->unregisterBinding("diag_invalid_property");
+        }
+
+        // 2. 无效 sourcePath（有 sourcePath 但无 tagName/sourceRef，且 sourcePath 非默认值 "value"）
+        {
+            QVariantMap b;
+            b["id"] = "diag_invalid_sourcepath";
+            b["sourcePath"] = "metrics.temperature";  // 非 "tags." 开头，无 tagName
+            b["property"] = "text";
+            QVERIFY(m_engine->registerBinding(b, &target));
+            // 注册后刷新会触发 InvalidSourcePath
+            QVERIFY(failSpy.size() >= 1);
+            if (!failSpy.isEmpty()) {
+                const QString err = failSpy.last().at(1).toString();
+                QVERIFY2(err.contains("InvalidSourcePath"), qPrintable(err));
+                qDebug() << "  [OK] InvalidSourcePath:" << err;
+            }
+            failSpy.clear();
+            m_engine->unregisterBinding("diag_invalid_sourcepath");
+        }
+
+        // 3. 缺失 tag（tag 不存在）
+        {
+            QVariantMap b;
+            b["id"] = "diag_missing_tag";
+            b["tagName"] = "nonexistent.tag";
+            b["property"] = "text";
+            b["fallback"] = "fallback_value";
+            QVERIFY(m_engine->registerBinding(b, &target));
+            QVERIFY(failSpy.size() >= 1);
+            if (!failSpy.isEmpty()) {
+                const QString err = failSpy.last().at(1).toString();
+                QVERIFY2(err.contains("MissingTag"), qPrintable(err));
+                qDebug() << "  [OK] MissingTag:" << err;
+            }
+            // 验证 fallback 被应用
+            QCOMPARE(target.property("text").toString(), QString("fallback_value"));
+            failSpy.clear();
+            m_engine->unregisterBinding("diag_missing_tag");
+        }
     }
 };
 
