@@ -43,7 +43,7 @@ Huayan AI 开发规范通过统一接手、Atomic Task Gate、本地验证、PR 
 
 - Atomic Task Gate
 - 本地验证（或明确说明 blocked / skip 原因）
-- PR（文档类治理任务允许按治理替代流程执行）
+- PR（仓库文件变更必须使用标准 PR 流程，不得跳过）
 - Owner Gate（如 Issue 标注）
 - merged-main + source branch deleted 完成定义
 

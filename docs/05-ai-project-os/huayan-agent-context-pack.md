@@ -82,7 +82,7 @@ Issue Intake → token-budget 标注 → Atomic Task Gate 检查
     → Issue 回写完成
 ```
 
-治理类任务（文档、规范）可按治理替代流程：无需创建 Issue，直接 PR + 回写。
+所有仓库文件变更必须通过标准 PR 流程提交。治理类任务（文档、规范）允许在 PR body 中注明治理任务属性，仍须通过标准 PR + 回写流程。
 
 ---
 
