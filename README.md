@@ -1,6 +1,6 @@
 # Huayan Software
 
-> 华颜软件 — 开源、轻量、本地优先的模型驱动工业应用平台
+> Huayan — an open-source, lightweight, local-first platform for model-driven industrial applications.
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
@@ -27,101 +27,91 @@ English | [简体中文](README_CN.md)
 
 ## What is Huayan
 
-Huayan is an open-source, lightweight, local-first, **model-driven industrial application platform**.
+Huayan is an open-source, lightweight, local-first, **model-driven industrial application platform for industrial sites and engineering delivery**.
 
-It provides the foundational capabilities for building, running, and delivering industrial applications — from device monitoring and edge visualization to engineering validation and education.
+It provides the foundational capabilities for building, running, validating, and delivering industrial applications through a structured engineering model, a local Runtime, reusable components, data flow, event flow, and verifiable project assets.
 
-Huayan focuses on model-driven industrial application construction and delivery. Its SCADA/HMI visualization capability is one important delivery form within the platform.
+Runtime visualization is one delivery form inside Huayan. The top-level product direction is model-driven industrial application construction and engineering delivery.
 
 ### Current Status
 
-Huayan is under active development. The current version is suitable as a foundational framework and experience release for the open-source model-driven industrial application platform. It should not be used directly in unverified production environments.
+Huayan is under active development. The current version is suitable as a foundational framework and experience release. It should not be used directly in unverified production environments.
 
 ---
 
 ## Why Huayan
 
-- **Model-driven** — The engineering model (ProjectDocument) is the single source of truth. UI is derived from the model, not the reverse.
-- **Local-first** — No cloud dependency. Designer and Runtime run locally.
-- **Protocol-agnostic** — Data sources connect through ProtocolAdapter interfaces, not hard-coded drivers.
-- **QML/C++ native** — Qt 6 / QML / C++ / CMake stack delivers native performance and cross-platform support.
-- **Industry-ready schema** — Tags, bindings, actions, data sources, and pages are defined in a structured JSON model.
-- **SCADA/HMI visualization** — Huayan's Runtime provides SCADA/HMI visualization as a key industrial application delivery form.
+- **Model-driven** — The engineering model is the single source of truth. UI, data flow, event flow, and delivery assets must be derived from or validated against the model.
+- **Local-first** — Designer and Runtime run locally and do not require cloud services.
+- **Runtime First** — Runtime is the carrier of delivery value. Designer is a model editor, and Runtime proves whether a project can run.
+- **DataFlow + EventFlow** — Runtime separates data updates from user or system events.
+- **Controlled data adaptation** — External data enters Runtime through controlled service boundaries. QML never connects directly to devices or external systems.
+- **Delivery-oriented** — Validation, diagnostics, examples, and documents are treated as part of the product, not as afterthoughts.
 
 ---
 
 ## Design Principles
 
-1. **Model-driven, not UI-first** — The engineering model (ProjectDocument) is the single source of truth. UI is derived from the model, not the reverse.
-2. **Local-first** — No cloud dependency. Designer and Runtime run locally with full capability.
-3. **Runtime First** — The Runtime is the ultimate carrier of product value. Designer is a model editor, not the primary delivery vehicle.
-4. **Protocol isolation** — Data sources connect through a common ProtocolAdapter interface. QML never connects directly to devices.
-5. **DataFlow + EventFlow** — Runtime is architected around two orthogonal flows: data (tag → binding → UI) and events (UI action → executor).
-6. **Industrial component model** — UI components are metadata-driven, registered through a type system, and reusable across projects.
+1. **Model-driven, not UI-first** — ProjectDocument / ProjectModel is the engineering fact source.
+2. **Local-first** — Core engineering and Runtime verification should work without cloud dependency.
+3. **Runtime First** — A feature is not considered valuable unless Runtime can load, verify, or deliver it.
+4. **Data source isolation** — External data access is isolated behind services and adapters. QML does not directly access devices.
+5. **DataFlow + EventFlow** — Data changes and actions are modeled as separate flows.
+6. **Industrial component model** — Components are metadata-driven and reusable across projects.
+7. **Verifiable delivery** — Product claims must map to release gates, examples, tests, or explicit follow-up items.
 
 ---
 
 ## Architecture
 
-```
-┌──────────────────────────────────────────────────────────┐
-│                     Designer                              │
-│         Creates and edits .hy project files               │
-└──────────────────────┬───────────────────────────────────┘
-                       │ .hy (ProjectDocument JSON)
-                       ▼
-┌──────────────────────────────────────────────────────────┐
-│                     Runtime                                │
-│                                                           │
-│  ┌──────────────┐    ┌────────────────────────────────┐   │
-│  │  Page Engine  │    │        Data Sources             │   │
-│  │  (QML scene)  │    │  ┌──────────┐ ┌────────────┐  │   │
-│  │               │    │  │ Modbus   │ │ Mock       │  │   │
-│  │  bindings ────┼────┼──┤ Adapter  │ │ TagService │  │   │
-│  │  actions ─────┼────┼──┤          │ │            │  │   │
-│  │               │    │  └──────────┘ └────────────┘  │   │
-│  └───────────────┘    └──────────┬─────────────────────┘   │
-│                                  │                          │
-│  ┌───────────────────────────────▼──────────────────────┐   │
-│  │                 RuntimeDataBridge                     │   │
-│  │        Routes tag values + quality to consumers       │   │
-│  └───────────────────────┬──────────────────────────────┘   │
-│                          │                                  │
-│  ┌───────────────────────▼──────────────────────────────┐   │
-│  │                 TagService                            │   │
-│  │       Stores and manages tag values + quality         │   │
-│  └───────────────────────┬──────────────────────────────┘   │
-│                          │                                  │
-│  ┌───────────────────────▼──────────────────────────────┐   │
-│  │              BindingEngine                            │   │
-│  │       Synchronizes tag values → UI properties         │   │
-│  └───────────────────────────────────────────────────────┘   │
-│                                                           │
-│  ┌──────────────────────────────────────────────────────┐   │
-│  │             ActionExecutor                            │   │
-│  │       Executes setValue / navigate / emitEvent        │   │
-│  └───────────────────────────────────────────────────────┘   │
-└──────────────────────────────────────────────────────────────┘
+```text
+Designer
+  └─ creates / edits .hy project files
+        ↓
+ProjectDocument / ProjectModel
+  ├─ tags
+  ├─ pages / components
+  ├─ bindingModels
+  ├─ actionModels
+  └─ planned extensions: dataSources / alarms / trends
+        ↓
+Runtime
+  ├─ Project loader
+  ├─ RuntimeDataBridge
+  ├─ TagService
+  ├─ BindingEngine       tag value → UI property
+  ├─ ActionExecutor      UI event → action execution
+  └─ Mock / Static data  V0.1 validation baseline
 ```
 
 ### Data Flow
 
+```text
+Mock / Static data or controlled data adapter
+    → RuntimeDataBridge
+    → TagService
+    → BindingEngine
+    → UI Property
 ```
-Tag / Protocol Adapter → tagValueReceived
-    → RuntimeDataBridge → TagService (tag + quality)
-    → BindingEngine → UI Property (DataFlow)
 
-UI Event (click / change) → ActionModel → ActionExecutor
-    → writeTag / switchPage / structured log (EventFlow)
+### Event Flow
+
+```text
+UI Event
+    → ActionModel
+    → ActionExecutor
+    → writeTag / switchPage / structured log
 ```
+
+Concrete external data adapters may exist as technical exploration or follow-up inputs. They are not automatically part of the V0.1 product baseline unless explicitly listed in the release gate and approved by the Project Owner.
 
 ---
 
 ## ProjectDocument Model
 
-Huayan projects use `.hy` files in JSON format. The ProjectDocument is the single source of truth describing tags, pages, bindings, and actions.
+Huayan projects use `.hy` files in JSON format. ProjectDocument / ProjectModel is the fact source for tags, pages, bindings, and actions.
 
-Minimal example (current schema V0.1):
+Minimal example (current V0.1 schema):
 
 ```json
 {
@@ -132,7 +122,7 @@ Minimal example (current schema V0.1):
   "designResolution": { "width": 1280, "height": 720 },
   "tags": [
     { "name": "temperature", "dataType": "double", "value": 23.5 },
-    { "name": "motor_status", "dataType": "string", "value": "停止" }
+    { "name": "motor_status", "dataType": "string", "value": "stopped" }
   ],
   "pages": [
     {
@@ -165,25 +155,21 @@ Full spec: `docs/03-architecture/project-document-model.md`
 
 ## Quickstart
 
-### For Evaluators (pre-built binary)
+### For Evaluators
 
-```bash
-# Linux (requires Qt 6.8+)
-./build/install/bin/SCADADesigner
-./build/install/bin/SCADARuntime --project examples/projects/v1/huayan-v1-baseline.hy
-```
-
-> Note: Pre-built binaries are not yet distributed. Build from source using the Developer Quickstart below.
+Pre-built binaries are not yet distributed. Build from source using the developer path below.
 
 ### For Developers
 
 **Prerequisites:**
+
 - CMake 3.22+
-- Qt 6.8.3 (Linux) or Qt 6.8+ (Windows)
-- C/C++ compiler (gcc / Clang / MSVC)
-- libmodbus v3.1.12 (included as git submodule)
+- Qt 6.8.3 on Linux or Qt 6.8+ on Windows
+- C/C++ compiler: gcc, Clang, or MSVC
+- Git submodules initialized when needed
 
 **Build:**
+
 ```bash
 git clone --recursive https://github.com/skawu/huayan.git
 cd huayan
@@ -192,11 +178,13 @@ cmake --build build --parallel
 ```
 
 **Run tests:**
+
 ```bash
 ctest --test-dir build --output-on-failure
 ```
 
-**Run Runtime with demo project:**
+**Run Runtime with the minimal demo project:**
+
 ```bash
 ./build/bin/SCADARuntime --project examples/runtime-minimal/minimal-demo.hy
 ```
@@ -209,11 +197,11 @@ Detailed build guide: `docs/developer/cmake-build-and-install.md`
 
 | Directory | Description |
 |-----------|-------------|
-| `examples/projects/v1/` | V1 baseline project (full feature demo) |
-| `examples/runtime-minimal/` | Minimal Runtime demo (V0.1 schema) |
-| `examples/projects/industry/` | Industry scenario templates (planning stage) |
+| `examples/runtime-minimal/` | Minimal Runtime demo for the V0.1 validation baseline |
+| `examples/projects/v1/` | V1 baseline project and broader feature examples |
+| `examples/projects/industry/` | Industry scenario templates in planning stage |
 
-Industry scenarios covered (planning stage): coal mine, power grid, energy management, oil & gas, security surveillance, factory production line, steel, chemical, water, transportation.
+Planned industry scenarios include coal mine, power grid, energy management, oil and gas, security surveillance, factory production line, steel, chemical, water, and transportation.
 
 ---
 
@@ -223,13 +211,15 @@ Industry scenarios covered (planning stage): coal mine, power grid, energy manag
 
 | Check | Status | Method |
 |-------|--------|--------|
-| Build (cmake --build) | ✅ Passes (on Linux, Qt 6.8.3) | Local |
-| CTest | ✅ 7/7 test executables passed | `ctest --output-on-failure` |
-| Text encoding check | ✅ Passes | `check_text_encoding.py` |
-| CI (GitHub Actions) | ⚠️ Limited quota | Only critical PRs |
+| Runtime minimal release gate | ✅ Done, ready for demo / release review | `docs/02-roadmap/v0.1-runtime-release-gate.md` |
+| Build | ✅ Passes in maintained local environments | Local |
+| CTest | ✅ 7/7 test executables passed in latest local validation baseline | `ctest --output-on-failure` |
+| Text encoding check | ✅ Passes in latest local validation baseline | `check_text_encoding.py` |
+| CI | ⚠️ Limited quota | Critical PRs only |
 | Pre-built binary distribution | ❌ Not yet | — |
 
 Current CTest executables:
+
 - **test_bindingengine** — binding registration, refresh, diagnostics, fallback
 - **test_statictagservice** — tag CRUD, type validation, quality
 - **test_runtimedatabridge** — tag read/write, snapshot, quality sync
@@ -242,24 +232,24 @@ Current CTest executables:
 
 ## What Is Not in the Current Version
 
-- **Real protocol connections** — ModbusAdapter code exists but no real device testing. Protocol integration requires the DataSourceNode → ProtocolAdapter → RuntimeDataBridge pipeline.
-- **Event bus** — EventFlow actions (emitEvent) currently output structured logs only.
-- **Designer action/binding editing UI** — Bindings and actions are edited in the .hy JSON file directly.
-- **High-fidelity industry UI components** — Basic industrial widgets (MetricCard, StatusCard) exist. Full industry template libraries are in planning.
-- **Web/Electron/React frontends** — Native Qt/QML only. No plans for web-based runtime.
-- **Production-grade alarm/trend/history services** — AlarmState and TrendService are defined as interfaces only.
-- **Cross-platform CI/CD** — Linux build verified; Windows and macOS builds are not CI-tested.
+- **Concrete external data adapter product baseline** — Adapter code or dependencies may exist as technical exploration, but V0.1 is validated by Mock / Static data unless a later release gate explicitly says otherwise.
+- **Field commissioning or device-level stability validation** — Not part of the current release gate.
+- **Complete event bus** — EventFlow actions such as `emitEvent` are still limited to structured logs.
+- **Complete Designer binding/action editing UI** — Some editing may still require direct `.hy` JSON work.
+- **Complete industry template assets** — Current industry directories are planning assets, not fully runnable template packages.
+- **Production-grade alarm/trend/history services** — These remain follow-up capabilities.
+- **Cross-platform CI/CD matrix** — CI is constrained by quota and is not the only release gate.
 
 ---
 
 ## Roadmap
 
-- **V0.1.0.0** (current focus): Runtime First minimal closed loop — ProjectDocument → DataFlow → EventFlow → ProtocolAdapter → Diagnostics
-- **V0.2.0.0**: Designer binding/action UI, alarm service, trend service
-- **V0.3.0.0**: Industry template library, advanced data sources
-- **V1.0.0.0**: Production-ready release with deployment, audit, role management
+- **V0.1.0.0**: Runtime minimal trusted loop — ProjectModel / ProjectDocument → DataFlow → EventFlow → Mock / Static validation → Diagnostics.
+- **V0.2.0.0**: Engineering model and delivery capability enhancement — validation, diagnostics, logs, schema evolution, delivery package.
+- **V0.3.0.0**: Industry templates and AI Engineering Assistant MVP — one primary industry deepening, external model API access, context builder, tool registry, validation, and human confirmation.
+- **V1.0.0.0**: Demonstrable and trial-ready engineering delivery loop — Designer / Runtime experience, runnable industry template, delivery documents, runtime diagnostics, configurable AI API, audit and rollback.
 
-Detailed roadmap: `docs/02-roadmap/v0.1-runtime-release-gate.md`
+Detailed release gate: `docs/02-roadmap/v0.1-runtime-release-gate.md`
 
 ---
 
@@ -267,11 +257,11 @@ Detailed roadmap: `docs/02-roadmap/v0.1-runtime-release-gate.md`
 
 | Audience | Document |
 |----------|----------|
-| All | `README.md` (this file) |
-| Evaluators | `docs/user/quick-start-from-package-v1.md` |
-| Developers | `docs/developer/developer-quickstart.md` |
+| Product baseline | `docs/01-product/product-rebaseline.md` |
+| Release gate | `docs/02-roadmap/v0.1-runtime-release-gate.md` |
 | Architecture | `docs/03-architecture/project-document-model.md` |
 | Build | `docs/developer/cmake-build-and-install.md` |
+| Developers | `docs/developer/developer-quickstart.md` |
 | Tests | `tests/README.md` |
 | CI | `docs/04-development/ci-cost-and-trigger-strategy.md` |
 | AI Development | `AGENTS.md`, `docs/05-ai-project-os/` |
