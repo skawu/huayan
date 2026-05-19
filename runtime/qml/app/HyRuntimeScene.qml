@@ -520,16 +520,41 @@ Item {
             }
 
             const actionSpec = Object.assign({}, actionModel.parameters || {})
-            const actionType = actionModel.type || actionModel.actionType || ""
-            if (actionType.length > 0) {
-                actionSpec.type = actionType
-            }
+            // 复制顶层字段到 actionSpec
+            actionSpec.type = normalizeActionType(actionModel.type || actionModel.actionType || actionSpec.type || "")
+            actionSpec.targetRef = actionModel.targetRef || actionSpec.targetRef || ""
+            actionSpec.trigger = actionModel.trigger
+            actionSpec.enabled = actionModel.enabled !== false
             actionSpec.__fromStructuredModel = true
             actionSpec.__modelId = actionModel.id || ""
+            normalizeActionParams(actionSpec)
             actionMap[actionModel.trigger].push(actionSpec)
         }
 
         return actionMap
+    }
+
+    /// @brief 规范化 schema 动作类型到内部动作类型
+    function normalizeActionType(type) {
+        const typeMap = {
+            "setValue": "writeTag",
+            "navigate": "switchPage",
+            "emitEvent": "emitEvent"
+        }
+        return typeMap[type] || type
+    }
+
+    /// @brief 规范化 schema 参数：targetRef → 内部字段
+    function normalizeActionParams(spec) {
+        if (spec.targetRef && !spec.tag && !spec.pageId && !spec.property) {
+            const nt = normalizeActionType(spec.type)
+            if (nt === "writeTag") {
+                spec.tag = spec.targetRef
+            } else if (nt === "switchPage") {
+                spec.pageId = spec.targetRef
+            }
+        }
+        return spec
     }
 
     function metadataActionSpec(componentMeta, signalName) {
@@ -580,7 +605,23 @@ Item {
             return Boolean(rawValue)
         }
 
-        if (actionSpec.type === "writeTag") {
+        const normalizedType = normalizeActionType(actionSpec.type)
+
+        // emitEvent — 当前无事件总线，输出结构化日志
+        if (normalizedType === "emitEvent") {
+            const payload = {
+                eventType: actionSpec.eventType || "generic",
+                target: actionSpec.targetRef || "",
+                timestamp: new Date().toISOString(),
+                signal: signalValue !== undefined ? String(signalValue) : null,
+                source: sourceWidget ? sourceWidget.objectName : "",
+                modelId: actionSpec.__modelId || ""
+            }
+            console.log("[ActionDispatcher] ", JSON.stringify(payload))
+            return
+        }
+
+        if (normalizedType === "writeTag") {
             if (!actionSpec.tag || !tagServiceRef) {
                 return
             }
@@ -593,7 +634,7 @@ Item {
             return
         }
 
-        if (actionSpec.type === "setProperty") {
+        if (normalizedType === "setProperty") {
             const targetId = actionSpec.targetId || (sourceWidget ? sourceWidget.objectName : "")
             const target = widgetById[targetId] || sourceWidget
             if (!target || !actionSpec.property || !(actionSpec.property in target)) {
@@ -612,7 +653,7 @@ Item {
             return
         }
 
-        if (actionSpec.type === "toggleVisible") {
+        if (normalizedType === "toggleVisible") {
             const targetId = actionSpec.targetId || (sourceWidget ? sourceWidget.objectName : "")
             const target = widgetById[targetId] || sourceWidget
             if (!target || !("visible" in target)) {
@@ -627,7 +668,13 @@ Item {
             return
         }
 
-        if (actionSpec.type === "switchPage") {
+        if (normalizedType === "switchPage") {
+            const pageId = actionSpec.pageId || actionSpec.targetRef || ""
+            if (!pageId) {
+                console.warn("[ActionDispatcher] switchPage: no target specified")
+                return
+            }
+            actionSpec.pageId = pageId
             selectPage(actionSpec.pageId)
             if (actionSpec.__fromStructuredModel) {
                 console.log("Structured action executed", actionSpec.type, actionSpec.pageId)
