@@ -31,7 +31,7 @@ Huayan 是一个开源、轻量、本地优先的**模型驱动工业应用平�
 
 它提供构建、运行和交付工业应用的基础能力——从设备监控和边缘可视化到工程验证和教学。
 
-Huayan **不是**传统 SCADA/HMI 平台，不是 Web 后台，不是 Electron 应用。SCADA/HMI 只是 Huayan 内部的运行展示和交付形态之一，不是其顶层定义。
+Huayan 专注于模型驱动工业应用构建与交付。其 SCADA/HMI 可视化能力是平台内的重要交付形态之一。
 
 ### 当前版本状态
 
@@ -46,13 +46,13 @@ Huayan 处于活跃开发阶段。当前版本适合作为开源模型驱动工�
 - **协议无关** — 数据源通过 ProtocolAdapter 接口连接，非硬编码驱动。
 - **QML/C++ 原生** — Qt 6 / QML / C++ / CMake 栈提供原生性能和跨平台支持。
 - **工业就绪的 schema** — Tags、绑定、动作、数据源和页面均在结构化 JSON 模型中定义。
-- **包含 SCADA 用例** — Huayan 可用于 SCADA/HMI 可视化，但那是其中一种应用形态，不是平台定义。
+- **SCADA/HMI 可视化** — 作为 Huayan Runtime 的重要工业应用交付形态。
 
 ---
 
 ## 设计原则
 
-1. **模型驱动，而非 UI 优先** — 工程模型（ProjectDocument）是唯一事实源，UI 从模型导出而非相反。
+1. **模型驱动** — 工程模型（ProjectDocument）是唯一事实源，UI 从模型导出。
 2. **本地优先** — 无云依赖，Designer 和 Runtime 均在本地运行，完整功能离线可用。
 3. **Runtime First** — Runtime 是产品价值的最终载体。Designer 是模型编辑器，而非主要交付载体。
 4. **协议隔离** — 数据源通过 ProtocolAdapter 接口连接，QML 不直接连接设备。
