@@ -145,4 +145,3 @@ build-designer-staticcheck/
 # Local helper scripts
 deploy_windows_qt.bat
 run_designer_windows.bat
-nul
