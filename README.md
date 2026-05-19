@@ -52,12 +52,12 @@ Huayan is under active development. The current version is suitable as a foundat
 
 ## Design Principles
 
-1. **Runtime First** — The Runtime is the ultimate carrier of product value. Designer is a model editor, not the primary delivery vehicle.
-2. **Fact Source** — ProjectDocument is the engineering fact source. Data flows from tags → RuntimeDataBridge → BindingEngine → UI properties.
-3. **Protocol Isolation** — Protocol adapters (Modbus, mock, static) connect through a common IProtocolAdapter interface. QML never connects directly to devices.
-4. **Atomic Tasks** — Work is decomposed into atomic tasks, each independently reviewable and verifiable.
-5. **Local Validation Priority** — When GitHub Actions quota is unavailable, local build + CTest + manual review replaces CI gates.
-6. **No Scope Creep** — Each task has explicit scope and non-scope boundaries.
+1. **Model-driven, not UI-first** — The engineering model (ProjectDocument) is the single source of truth. UI is derived from the model, not the reverse.
+2. **Local-first** — No cloud dependency. Designer and Runtime run locally with full capability.
+3. **Runtime First** — The Runtime is the ultimate carrier of product value. Designer is a model editor, not the primary delivery vehicle.
+4. **Protocol isolation** — Data sources connect through a common ProtocolAdapter interface. QML never connects directly to devices.
+5. **DataFlow + EventFlow** — Runtime is architected around two orthogonal flows: data (tag → binding → UI) and events (UI action → executor).
+6. **Industrial component model** — UI components are metadata-driven, registered through a type system, and reusable across projects.
 
 ---
 
@@ -151,15 +151,6 @@ Minimal example (current schema V0.1):
               "sourcePath": "value",
               "targetProperty": "value"
             }
-          ],
-          "actionModels": [
-            {
-              "id": "action-reset",
-              "trigger": "click",
-              "type": "setValue",
-              "targetRef": "motor_status",
-              "parameters": { "value": "运行" }
-            }
           ]
         }
       ]
@@ -233,19 +224,19 @@ Industry scenarios covered (planning stage): coal mine, power grid, energy manag
 | Check | Status | Method |
 |-------|--------|--------|
 | Build (cmake --build) | ✅ Passes (on Linux, Qt 6.8.3) | Local |
-| CTest (7 tests, 64 cases) | ✅ 100% passed | `ctest --output-on-failure` |
+| CTest | ✅ 7/7 test executables passed | `ctest --output-on-failure` |
 | Text encoding check | ✅ Passes | `check_text_encoding.py` |
 | CI (GitHub Actions) | ⚠️ Limited quota | Only critical PRs |
 | Pre-built binary distribution | ❌ Not yet | — |
 
-Current CTest coverage:
-- **test_bindingengine**: 19 cases — binding registration, refresh, diagnostics, fallback
-- **test_statictagservice**: 13 cases — tag CRUD, type validation, quality
-- **test_runtimedatabridge**: 11 cases — tag read/write, snapshot, quality sync
-- **test_datasourcenode**: 11 cases — serialization, error handling
-- **test_tagquality**: 11 cases — enum mapping, signals, state transitions
-- **test_actionexecutor**: 6 cases — writeTag, setProperty, switchPage, failure paths
-- **test_projectfilereader**: 6 cases — document read/write, format compatibility
+Current CTest executables:
+- **test_bindingengine** — binding registration, refresh, diagnostics, fallback
+- **test_statictagservice** — tag CRUD, type validation, quality
+- **test_runtimedatabridge** — tag read/write, snapshot, quality sync
+- **test_datasourcenode** — serialization, error handling
+- **test_tagquality** — enum mapping, signals, state transitions
+- **test_actionexecutor** — writeTag, setProperty, switchPage, failure paths
+- **test_projectfilereader** — document read/write, format compatibility
 
 ---
 

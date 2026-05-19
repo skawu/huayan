@@ -52,12 +52,12 @@ Huayan 处于活跃开发阶段。当前版本适合作为开源模型驱动工�
 
 ## 设计原则
 
-1. **Runtime First** — Runtime 是产品价值的最终载体。Designer 是模型编辑器，而非主要交付载体。
-2. **事实源** — ProjectDocument 是工程事实源。数据流向：tags → RuntimeDataBridge → BindingEngine → UI 属性。
-3. **协议隔离** — 协议适配器（Modbus、mock、static）通过 IProtocolAdapter 接口连接。QML 不直接连接设备。
-4. **原子任务** — 工作分解为原子任务，每个任务独立可审查和验证。
-5. **本地验证优先** — GitHub Actions 额度不足时，本地构建 + CTest + 人工审核替代 CI 门禁。
-6. **不扩大范围** — 每个任务有明确的范围和不做范围边界。
+1. **模型驱动，而非 UI 优先** — 工程模型（ProjectDocument）是唯一事实源，UI 从模型导出而非相反。
+2. **本地优先** — 无云依赖，Designer 和 Runtime 均在本地运行，完整功能离线可用。
+3. **Runtime First** — Runtime 是产品价值的最终载体。Designer 是模型编辑器，而非主要交付载体。
+4. **协议隔离** — 数据源通过 ProtocolAdapter 接口连接，QML 不直接连接设备。
+5. **DataFlow + EventFlow** — Runtime 围绕两个正交流构建：数据流（tag → 绑定 → UI）和事件流（UI 动作 → 执行器）。
+6. **工业组件模型** — UI 组件通过元数据驱动、类型系统注册和跨工程复用。
 
 ---
 
@@ -102,6 +102,17 @@ Huayan 处于活跃开发阶段。当前版本适合作为开源模型驱动工�
 │  │      执行 setValue / navigate / emitEvent              │   │
 │  └───────────────────────────────────────────────────────┘   │
 └──────────────────────────────────────────────────────────────┘
+```
+
+### 数据流
+
+```
+Tag / Protocol Adapter → tagValueReceived
+    → RuntimeDataBridge → TagService (tag + quality)
+    → BindingEngine → UI 属性 (DataFlow)
+
+UI 事件 (click / change) → ActionModel → ActionExecutor
+    → writeTag / switchPage / 结构化日志 (EventFlow)
 ```
 
 ---
@@ -205,19 +216,19 @@ ctest --test-dir build --output-on-failure
 | 检查项 | 状态 | 方式 |
 |--------|------|------|
 | 构建（cmake --build） | ✅ 通过（Linux, Qt 6.8.3） | 本地 |
-| CTest（7 测试，64 用例） | ✅ 100% 通过 | `ctest --output-on-failure` |
+| CTest | ✅ 7/7 测试程序通过 | `ctest --output-on-failure` |
 | 文本编码检查 | ✅ 通过 | `check_text_encoding.py` |
 | CI（GitHub Actions） | ⚠️ 额度有限 | 仅关键 PR |
 | 预构建二进制分发 | ❌ 尚未 | — |
 
-当前 CTest 覆盖：
-- **test_bindingengine**: 19 用例 — 绑定注册/刷新/诊断/回退
-- **test_statictagservice**: 13 用例 — tag CRUD/类型校验/quality
-- **test_runtimedatabridge**: 11 用例 — tag 读写/快照/quality 同步
-- **test_datasourcenode**: 11 用例 — 序列化/错误处理
-- **test_tagquality**: 11 用例 — 枚举映射/信号/状态转移
-- **test_actionexecutor**: 6 用例 — writeTag/setProperty/switchPage
-- **test_projectfilereader**: 6 用例 — 文档读写/格式兼容
+当前 CTest 程序：
+- **test_bindingengine** — 绑定注册/刷新/诊断/回退
+- **test_statictagservice** — tag CRUD/类型校验/quality
+- **test_runtimedatabridge** — tag 读写/快照/quality 同步
+- **test_datasourcenode** — 序列化/错误处理
+- **test_tagquality** — 枚举映射/信号/状态转移
+- **test_actionexecutor** — writeTag/setProperty/switchPage
+- **test_projectfilereader** — 文档读写/格式兼容
 
 ---
 
