@@ -1,6 +1,7 @@
 #include "bindingengine.h"
 #include "../runtimedatabridge.h"
 #include <QDebug>
+#include <QMetaProperty>
 
 BindingEngine::BindingEngine(QObject *parent)
     : IBindingEngine(parent)
@@ -57,21 +58,40 @@ QString BindingEngine::resolveSourcePath(const QVariantMap &binding) const
     return sourcePath;
 }
 
+/// @brief 格式化诊断上下文前缀
+static QString diagnosticContext(const QVariantMap &binding)
+{
+    const QString pageId   = binding.value(QStringLiteral("pageId")).toString();
+    const QString itemId   = binding.value(QStringLiteral("itemId")).toString();
+    const QString bindId   = binding.value(QStringLiteral("id")).toString();
+    QString ctx;
+    if (!pageId.isEmpty())   ctx += QStringLiteral(" page=") + pageId;
+    if (!itemId.isEmpty())   ctx += QStringLiteral(" item=") + itemId;
+    if (!bindId.isEmpty())   ctx += QStringLiteral(" binding=") + bindId;
+    return ctx;
+}
+
 bool BindingEngine::registerBinding(const QVariantMap &binding, QObject *target)
 {
     if (!target) {
-        qWarning() << "BindingEngine::registerBinding: target is null";
+        qWarning().noquote()
+            << "[BindingEngine]" << diagnosticContext(binding)
+            << "registerBinding: target is null";
         return false;
     }
 
     const QString bindingId = binding.value("id").toString();
     if (bindingId.isEmpty()) {
-        qWarning() << "BindingEngine::registerBinding: binding id is empty";
+        qWarning().noquote()
+            << "[BindingEngine]" << diagnosticContext(binding)
+            << "registerBinding: binding id is empty";
         return false;
     }
 
     if (m_bindings.contains(bindingId)) {
-        qWarning() << "BindingEngine::registerBinding: duplicate binding id:" << bindingId;
+        qWarning().noquote()
+            << "[BindingEngine]" << diagnosticContext(binding)
+            << "registerBinding: duplicate binding id:" << bindingId;
         return false;
     }
 
@@ -80,6 +100,7 @@ bool BindingEngine::registerBinding(const QVariantMap &binding, QObject *target)
 
     qDebug().noquote()
         << "[BindingEngine] registered binding" << bindingId
+        << diagnosticContext(binding)
         << "for target" << target
         << "tagName =" << resolveTagName(binding)
         << "property =" << binding.value("property").toString()
@@ -167,10 +188,63 @@ void BindingEngine::refreshBinding(const QString &bindingId)
     const BindingEntry &entry = it.value();
     const QVariantMap &b = entry.binding;
     const QString property = b.value("property").toString();
-
     const QString tagName = resolveTagName(b);
     const QString sourcePath = resolveSourcePath(b);
     const QVariant fallback = b.value("fallback");
+    const QString pageId = b.value("pageId").toString();
+    const QString itemId = b.value("itemId").toString();
+
+    // ── 诊断 1：无效 targetProperty ──────────────────────────
+    if (property.isEmpty()) {
+        const QString error = QStringLiteral("InvalidProperty: targetProperty is empty");
+        qWarning().noquote()
+            << "[BindingEngine]" << diagnosticContext(b)
+            << error;
+        emit bindingFailed(bindingId, error);
+        return;
+    }
+
+    if (entry.target && !entry.target->dynamicPropertyNames().contains(property.toUtf8())) {
+        // 非标准属性，不是错误但有诊断提示（QObject::setProperty 会自动创建动态属性）
+        qDebug().noquote()
+            << "[BindingEngine]" << diagnosticContext(b)
+            << "DynamicProperty:" << property
+            << "(will be created dynamically)";
+    }
+
+    // ── 诊断 2：无效 sourcePath ──────────────────────────────
+    if (tagName.isEmpty() && !sourcePath.isEmpty() && sourcePath != QStringLiteral("value")) {
+        const QString error = QStringLiteral("InvalidSourcePath: cannot extract tag from sourcePath=")
+            + sourcePath;
+        qWarning().noquote()
+            << "[BindingEngine]" << diagnosticContext(b)
+            << error;
+        emit bindingFailed(bindingId, error);
+        return;
+    }
+
+    // ── 诊断 3：缺失 tag ─────────────────────────────────────
+    if (m_dataBridge && !tagName.isEmpty()) {
+        if (!m_dataBridge->hasTag(tagName)) {
+            const QString error = QStringLiteral("MissingTag: tag not found: ") + tagName;
+            qWarning().noquote()
+                << "[BindingEngine]" << diagnosticContext(b)
+                << "error =" << error;
+            emit bindingFailed(bindingId, error);
+
+            // 使用 fallback 值继续
+            if (fallback.isValid()) {
+                const bool ok = entry.target ? entry.target->setProperty(property.toUtf8().constData(), fallback) : false;
+                emit bindingUpdated(bindingId, tagName, fallback);
+                qDebug().noquote()
+                    << "[BindingEngine]  >> used fallback for" << bindingId
+                    << "property =" << property
+                    << "fallback =" << fallback
+                    << "ok =" << ok;
+            }
+            return;
+        }
+    }
 
     // ── 从 RuntimeDataBridge 读取真实数据 ────────────────────
     QVariant value;
@@ -179,7 +253,7 @@ void BindingEngine::refreshBinding(const QString &bindingId)
         value = m_dataBridge->readTagValue(tagName, sourcePath, fallback);
         qDebug().noquote()
             << "[BindingEngine] refreshBinding:"
-            << "id =" << bindingId
+            << diagnosticContext(b)
             << "tag =" << tagName
             << "sourcePath =" << sourcePath
             << "property =" << property
@@ -190,7 +264,7 @@ void BindingEngine::refreshBinding(const QString &bindingId)
         value = fallback.isValid() ? fallback : QVariant("__mock__");
         qDebug().noquote()
             << "[BindingEngine] refreshBinding:"
-            << "id =" << bindingId
+            << diagnosticContext(b)
             << "property =" << property
             << "value =" << value
             << "(mock, no RuntimeDataBridge)";
@@ -203,6 +277,26 @@ void BindingEngine::refreshBinding(const QString &bindingId)
             << "[BindingEngine]  >> setProperty: target =" << entry.target
             << "property =" << property
             << "value =" << value;
+    }
+
+    // ── 诊断 4：类型不匹配 ───────────────────────────────────
+    if (entry.target && !property.isEmpty()) {
+        const int propIndex = entry.target->metaObject()->indexOfProperty(property.toUtf8().constData());
+        if (propIndex >= 0) {
+            const QMetaProperty metaProp = entry.target->metaObject()->property(propIndex);
+            const QVariant::Type expectedType = static_cast<QVariant::Type>(metaProp.type());
+            if (expectedType != QVariant::Invalid && value.isValid()
+                && value.type() != expectedType
+                && !value.canConvert(static_cast<int>(expectedType))) {
+                const QString error = QStringLiteral("TypeMismatch: property=")
+                    + property + QStringLiteral(" expected=") + QString::number(expectedType)
+                    + QStringLiteral(" got=") + value.typeName();
+                qWarning().noquote()
+                    << "[BindingEngine]" << diagnosticContext(b)
+                    << "warn =" << error;
+                // 类型不匹配属于警告，不阻断绑定
+            }
+        }
     }
 
     // ── 发射 bindingUpdated 信号 ─────────────────────────────

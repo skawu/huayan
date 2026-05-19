@@ -9,6 +9,15 @@
 #include "core/services/runtimedatabridge.h"
 #include "core/services/impl/bindingengine.h"
 
+// 用于捕获 TypeMismatch 警告
+static bool g_typeMismatchWarningCaught = false;
+static void testMessageHandler(QtMsgType type, const QMessageLogContext &, const QString &msg)
+{
+    if (type == QtWarningMsg && msg.contains(QLatin1String("TypeMismatch"))) {
+        g_typeMismatchWarningCaught = true;
+    }
+}
+
 class TestBindingEngine : public QObject
 {
     Q_OBJECT
@@ -409,10 +418,9 @@ private slots:
 
         QSignalSpy failSpy(m_engine, &BindingEngine::bindingFailed);
 
-        m_engine->registerBinding(binding, &target);
+        QVERIFY(m_engine->registerBinding(binding, &target));
 
-        // 由于 tag 不存在但 refreshBinding 不会触发 bindingFailed
-        // 只验证绑定注册成功
+        // tag 不存在的绑定应触发 bindingFailed 信号
         QVERIFY(m_engine->bindingIds().contains("fail_binding"));
     }
 
@@ -434,6 +442,105 @@ private slots:
 
         // 无 dataBridge，应使用 fallback 值
         QCOMPARE(target.property("text").toString(), QString("default_value"));
+    }
+
+    // ── 测试：四种绑定错误诊断类型 ────────────────────────
+    void testBindingDiagnosticTypes()
+    {
+        QObject target;
+        target.setObjectName("diagTarget");
+        target.setProperty("text", QString("initial"));
+
+        QSignalSpy failSpy(m_engine, &BindingEngine::bindingFailed);
+
+        // 1. 无效 targetProperty（空 property）
+        {
+            QVariantMap b;
+            b["id"] = "diag_invalid_property";
+            b["tagName"] = "test.text";
+            b["property"] = "";  // 空
+            b["pageId"] = "page1";
+            b["itemId"] = "item1";
+            QVERIFY(m_engine->registerBinding(b, &target));
+            QVERIFY(failSpy.size() >= 1);
+            if (!failSpy.isEmpty()) {
+                const QString err = failSpy.first().at(1).toString();
+                QVERIFY2(err.contains("InvalidProperty"), qPrintable(err));
+                qDebug() << "  [OK] InvalidProperty:" << err;
+            }
+            failSpy.clear();
+            m_engine->unregisterBinding("diag_invalid_property");
+        }
+
+        // 2. 无效 sourcePath（有 sourcePath 但无 tagName/sourceRef，且 sourcePath 非默认值 "value"）
+        {
+            QVariantMap b;
+            b["id"] = "diag_invalid_sourcepath";
+            b["sourcePath"] = "metrics.temperature";  // 非 "tags." 开头，无 tagName
+            b["property"] = "text";
+            QVERIFY(m_engine->registerBinding(b, &target));
+            // 注册后刷新会触发 InvalidSourcePath
+            QVERIFY(failSpy.size() >= 1);
+            if (!failSpy.isEmpty()) {
+                const QString err = failSpy.last().at(1).toString();
+                QVERIFY2(err.contains("InvalidSourcePath"), qPrintable(err));
+                qDebug() << "  [OK] InvalidSourcePath:" << err;
+            }
+            failSpy.clear();
+            m_engine->unregisterBinding("diag_invalid_sourcepath");
+        }
+
+        // 3. 缺失 tag（tag 不存在）
+        {
+            QVariantMap b;
+            b["id"] = "diag_missing_tag";
+            b["tagName"] = "nonexistent.tag";
+            b["property"] = "text";
+            b["fallback"] = "fallback_value";
+            QVERIFY(m_engine->registerBinding(b, &target));
+            QVERIFY(failSpy.size() >= 1);
+            if (!failSpy.isEmpty()) {
+                const QString err = failSpy.last().at(1).toString();
+                QVERIFY2(err.contains("MissingTag"), qPrintable(err));
+                qDebug() << "  [OK] MissingTag:" << err;
+            }
+            // 验证 fallback 被应用
+            QCOMPARE(target.property("text").toString(), QString("fallback_value"));
+            failSpy.clear();
+            m_engine->unregisterBinding("diag_missing_tag");
+        }
+    }
+
+    // ── 测试：TypeMismatch 类型不匹配警告（不阻断） ──────
+    void testTypeMismatchWarning()
+    {
+        // 安装消息处理钩子捕获 TypeMismatch 警告
+        g_typeMismatchWarningCaught = false;
+        qInstallMessageHandler(testMessageHandler);
+
+        QObject target;
+        target.setObjectName("typeMismatchTarget");
+        target.setProperty("visible", true);
+
+        // 使用 QObject::objectName（QString 元属性）
+        // 绑定一个 QVariant::List 值 → type mismatch（QString property != QVariantList）
+        // QVariant::List cannot convert to QString in Qt6
+        m_tagService->registerTag("test.list", "string");
+        m_tagService->updateTagValue("test.list", QVariantList{1, 2, 3});
+
+        QVariantMap b;
+        b["id"] = "type_mismatch_binding";
+        b["tagName"] = "test.list";
+        b["property"] = "objectName";  // QString 元属性，但值是 QVariantList
+        b["fallback"] = "fallback";
+
+        QSignalSpy failSpy(m_engine, &BindingEngine::bindingFailed);
+        QVERIFY(m_engine->registerBinding(b, &target));
+
+        // TypeMismatch 应产生 qWarning，但不触发 bindingFailed
+        QVERIFY2(g_typeMismatchWarningCaught, "TypeMismatch qWarning should have been emitted");
+        QCOMPARE(failSpy.size(), 0);
+        qInstallMessageHandler(nullptr);
     }
 };
 
