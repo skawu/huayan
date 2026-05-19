@@ -74,18 +74,21 @@ AI ToolRegistry 定义 Huayan AI 工程助手可调用的工具（Tools）集合
 
 ### 3. add_page
 
-向工程添加一个新的页面。
+向工程添加一个新页面。工具返回 modelDraft，需经 schema 校验后人工确认生效。
 
 ```json
 {
   "name": "add_page",
-  "description": "向工程添加一个新页面",
+  "description": "向工程添加一个新页面。返回 modelDraft 草案，需经 schema 校验和人工确认",
   "parameters": {
     "type": "object",
-    "required": ["title"],
+    "required": ["id", "title"],
     "properties": {
-      "id": { "type": "string", "description": "页面 ID（可选，自动生成）" },
+      "id": { "type": "string", "description": "页面 ID，需符合页面命名规范" },
       "title": { "type": "string", "description": "页面标题" },
+      "width": { "type": "integer", "description": "页面宽度（px）", "default": 1280 },
+      "height": { "type": "integer", "description": "页面高度（px）", "default": 720 },
+      "background": { "type": "object", "description": "页面背景配置", "default": { "color": "#1a1a2e" } },
       "layoutColumns": { "type": "integer", "description": "列数", "default": 2 }
     }
   },
@@ -160,12 +163,18 @@ LLM → ToolRegistry → (function calling) → handler → result
 
 ## modelDraft 处理流程
 
-工具返回 `modelDraft` 类型的结果时：
+工具返回 `modelDraft` 类型的结果时，按以下流程处理：
 
 1. Agent 生成工程模型片段（JSON）
-2. schema 校验器检查 modelDraft 的格式
-3. modelDraft 暂存入 Runnable 工作区，不直接修改工程文件
-4. 人工确认后合并到工程文件
+2. modelDraft **apply 到工程副本**（不是直接写入当前工程文件）
+3. schema 校验器校验 **applied ProjectDocument** 的格式合规性
+4. 生成 diff 预览（AI 建议 vs 当前工程）
+5. modelDraft 暂存入 Runnable 工作区
+6. **人工确认** — 工程师审查 diff / JSON 后确认或拒绝
+7. 人工确认通过后，modelDraft 合并到工程文件
+
+> 注意：modelDraft envelope 本身不是 ProjectDocument，不能直接拿去校验 schema。
+> 必须先 apply 到工程副本再校验 applied ProjectDocument。apply 失败或校验不通过时，工具应返回错误信息和未修改的工程状态。
 
 ## 与 Provider Gateway / ContextBuilder 的关系
 
