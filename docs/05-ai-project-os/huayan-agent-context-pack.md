@@ -1,0 +1,110 @@
+# Huayan Agent Context Pack
+
+> Status: canonical
+> Maintainer: Project Owner
+> Last updated: 2026-05-19
+> 关联：#355
+
+## 概述
+
+Agent Context Pack 是所有 Huayan AI Agent 的默认压缩上下文入口。普通任务（token-budget S/M）只需读取 Context Pack，不再读取全部规范文档，从而降低 Token 成本。
+
+高风险任务（token-budget L/XL）仍需读取完整规范。
+
+Context Pack **仅作为默认上下文入口**，不替代现有完整规范。当完整规范内容与 Context Pack 不一致时，以完整规范为准。
+
+---
+
+## Context Pack 内容
+
+### 1. 项目定义
+
+Huayan 是**模型驱动工业应用平台**（不是传统 SCADA/HMI 平台）。
+
+- Qt 6 / QML / C++ / CMake 是固定技术主线。
+- Runtime First，Runtime 承载最终产品价值。
+- Designer 是工程模型编辑器，不是产品价值的唯一载体。
+- ProjectDocument（.hy 文件）是工程事实源。
+- 协议接入必须经过 ProtocolAdapter 链路，QML 禁止直连。
+- SCADA/HMI 是 Runtime 的一种交付形态，不是平台顶层定义。
+
+### 2. 开发规范
+
+- 每个 Issue 有明确范围和 Atomic Task Gate。
+- 变更必须通过 PR 提交，PR body 包含关联 Issue、变更范围、不做范围、验证。
+- 本地验证优先于 CI（Actions 额度有限时）。
+- 完成定义：Issue completed = PR merged-main + source branch deleted + result written back。
+
+### 3. 批量任务协作
+
+- Batch Task Package 在 #236 发布，worker 领取后在 #236 回写 claimed。
+- 每个子任务完成后必须先自复核再通知 PO 代理。
+- 自复核覆盖：scope / non-scope / PR body / validation / diff hygiene / known risks。
+- 批次终态：worker 最多回写 closure-ready，completed 仅 PO 代理回写。
+
+### 4. Token 成本控制
+
+- 每个任务在 Intake 时标注 token-budget: S/M/L/XL。
+- 质量门禁不降级（Atomic Task Gate、本地验证、PR、Owner Gate、完成定义）。
+- 脚本优先、小模型优先、强模型专事专用。
+- 回写使用短格式。
+
+### 5. 关键路径
+
+| R/📄/🔧 | 路径 | 说明 |
+|---------|------|------|
+| 📄 | AGENTS.md | AI 统一接手入口 |
+| 📄 | docs/05-ai-project-os/agent-handoff-index.md | AI 接手索引 |
+| 📄 | docs/05-ai-project-os/ai-development-standard.md | AI 开发总规范 |
+| 📄 | docs/05-ai-project-os/ai-token-cost-control.md | Token 成本控制规范 |
+| 📄 | docs/05-ai-project-os/batch-pipeline-self-review-protocol.md | Batch 协作与自复核规范 |
+| 📄 | docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md | Atomic Task 与本地验证 |
+| 📄 | README.md | 产品入口 |
+| R | runtime/ | Runtime 源码 |
+| R | shared/core/ | 核心服务与模型代码 |
+| R | tests/ | 测试目录 |
+| 🔧 | build.sh / build.bat | 构建脚本 |
+
+### 6. 禁止事项
+
+- 禁止把 Huayan 定义为单纯 SCADA/HMI 平台。
+- 禁止修改 workflow。
+- 禁止 QML 直连协议。
+- 禁止把 API Key / Secret 提交到仓库。
+- 禁止 AI 直接修改 Runtime 控制闭环。
+
+### 7. 变更流程
+
+```
+Issue Intake → token-budget 标注 → Atomic Task Gate 检查
+    → 创建分支 → 本地验证 → 创建 PR → 自复核
+    → PO 代理复核 → merged-main → source branch deleted
+    → Issue 回写完成
+```
+
+所有仓库文件变更必须通过标准 PR 流程提交。治理类任务（文档、规范）允许在 PR body 中注明治理任务属性，仍须通过标准 PR + 回写流程。
+
+---
+
+## 分层读取规则
+
+| Budget | 上下文 |
+|--------|--------|
+| S | Context Pack + 当前 Issue |
+| M | Context Pack + 相关源码文件 + 当前 Issue |
+| L | Context Pack + 相关规范文档 + 相关源码 + 当前 Issue |
+| XL | 完整规范（13 份文档）+ Issue 历史 + 相关源码 |
+
+### 首次接手
+
+首次接手 Huayan 的 AI Agent 仍需读取完整接手流程（AGENTS.md → 接手索引 → AI 开发规范 → Context Pack → 当前 Issue）。
+
+Context Pack 是首次接手后的日常任务默认入口，不能替代首次完整初始化。
+
+---
+
+## 与现有规范的关系
+
+- Context Pack 不替代 `AGENTS.md`、`ai-development-standard.md`、`agent-handoff-index.md` 等规范文档。
+- 当 Context Pack 与上述规范冲突时，以完整规范为准。
+- `AGENTS.md` 保持统一接手入口地位不变。
