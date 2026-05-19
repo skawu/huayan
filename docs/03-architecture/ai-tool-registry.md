@@ -17,6 +17,7 @@ AI ToolRegistry 定义 Huayan AI 工程助手可调用的工具（Tools）集合
 2. **可审计** — 每次工具调用记录工具名称、参数、调用者和结果。
 3. **可撤销** — 工具调用结果在被人工确认前应视为草案，支持回退。
 4. **无破坏性** — 工具不得直接修改运行中的 Runtime 控制闭环。
+5. **先应用后校验** — modelDraft envelope 不是 ProjectDocument，必须先 apply 到工程副本，再校验 applied ProjectDocument。
 
 ## 工具定义
 
@@ -74,27 +75,30 @@ AI ToolRegistry 定义 Huayan AI 工程助手可调用的工具（Tools）集合
 
 ### 3. add_page
 
-向工程添加一个新页面。工具返回 modelDraft，需经 schema 校验后人工确认生效。
+向工程添加一个新页面。工具返回 modelDraft，需 apply 到工程副本并通过 schema 校验后，才能人工确认生效。
 
 ```json
 {
   "name": "add_page",
-  "description": "向工程添加一个新页面。返回 modelDraft 草案，需经 schema 校验和人工确认",
+  "description": "向工程添加一个新页面。返回 modelDraft 草案，需 apply 到工程副本、校验 applied ProjectDocument 并人工确认",
   "parameters": {
     "type": "object",
     "required": ["id", "title"],
     "properties": {
       "id": { "type": "string", "description": "页面 ID，需符合页面命名规范" },
       "title": { "type": "string", "description": "页面标题" },
-      "width": { "type": "integer", "description": "页面宽度（px）", "default": 1280 },
-      "height": { "type": "integer", "description": "页面高度（px）", "default": 720 },
-      "background": { "type": "object", "description": "页面背景配置", "default": { "color": "#1a1a2e" } },
-      "layoutColumns": { "type": "integer", "description": "列数", "default": 2 }
+      "width": { "type": "integer", "description": "页面宽度（px），未传入时由 handler 生成默认值 1280", "default": 1280 },
+      "height": { "type": "integer", "description": "页面高度（px），未传入时由 handler 生成默认值 720", "default": 720 },
+      "background": { "type": "object", "description": "页面背景配置，未传入时由 handler 生成默认值", "default": { "color": "#1a1a2e" } },
+      "items": { "type": "array", "description": "页面组件数组，未传入时由 handler 生成空数组 []", "default": [] },
+      "layoutColumns": { "type": "integer", "description": "列数，仅作为布局建议，不属于当前 page schema 必需字段", "default": 2 }
     }
   },
   "returnType": "modelDraft"
 }
 ```
+
+add_page 的输入只强制要求 `id` / `title`。handler 生成的 page draft 必须包含当前 page schema 所需字段：`id`、`title`、`width`、`height`、`background`、`items`。其中 `width`、`height`、`background`、`items` 可以由 handler 使用确定性默认值补齐。
 
 ### 4. add_widget
 
@@ -120,15 +124,16 @@ AI ToolRegistry 定义 Huayan AI 工程助手可调用的工具（Tools）集合
 
 ### 5. validate_project
 
-验证当前工程草案的 schema 合规性。
+校验应用草案后的候选工程是否符合 ProjectDocument / ProjectModel schema。
 
 ```json
 {
   "name": "validate_project",
-  "description": "验证工程草案的 schema 合规性，返回校验报告",
+  "description": "校验 applied ProjectDocument 的 schema 合规性，返回校验报告；不直接校验 raw modelDraft envelope",
   "parameters": {
     "type": "object",
     "properties": {
+      "candidateProjectRef": { "type": "string", "description": "工程副本或候选 ProjectDocument 引用" },
       "strictMode": { "type": "boolean", "description": "严格模式", "default": false }
     }
   },
@@ -139,19 +144,23 @@ AI ToolRegistry 定义 Huayan AI 工程助手可调用的工具（Tools）集合
 ## 工具调用流程
 
 ```text
-LLM → ToolRegistry → (function calling) → handler → result
+LLM → ToolRegistry → function calling → handler → modelDraft / result
                        ↓
-                    ContextBuilder ← (更新上下文)
+                    apply to project copy
                        ↓
-                    Provider Gateway → LLM (next turn)
+                    validate applied ProjectDocument
+                       ↓
+                    diff preview + human confirmation
 ```
 
-1. Agent（LLM）识别需要执行的操作
-2. Agent 根据 ToolRegistry 中的工具定义生成 function_call
-3. ToolRegistry 校验参数（JSON Schema 校验）
-4. 校验通过后调用对应 handler
-5. handler 执行操作并返回结构化结果
-6. 结果返回给 LLM 进行后续推理
+1. Agent 识别需要执行的工程操作。
+2. Agent 根据 ToolRegistry 中的工具定义生成 function_call。
+3. ToolRegistry 校验参数。
+4. handler 生成 modelDraft 或结构化结果。
+5. modelDraft apply 到工程副本。
+6. validate_project 校验 applied ProjectDocument。
+7. 生成 diff 预览。
+8. 人工确认后才写入工程文件。
 
 ## 安全边界
 
@@ -183,7 +192,9 @@ ContextBuilder → Provider Gateway → LLM
                                        ↓
                                   ToolRegistry (function calling)
                                        ↓
-                                  handler → result → LLM (next turn)
+                                  handler → modelDraft / result
+                                       ↓
+                                  apply → validate → diff → confirm
 ```
 
 ## 当前状态
