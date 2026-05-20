@@ -212,6 +212,7 @@ ctest --test-dir build --output-on-failure
 
 | 读者 | 文档 |
 |------|------|
+| 文档中心 | `docs/README.md` |
 | 产品基线 | `docs/01-product/product-rebaseline.md` |
 | 发布门槛 | `docs/02-roadmap/v0.1-runtime-release-gate.md` |
 | 架构 | `docs/03-architecture/project-document-model.md` |

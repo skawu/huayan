@@ -260,6 +260,7 @@ Detailed release gate: `docs/02-roadmap/v0.1-runtime-release-gate.md`
 
 | Audience | Document |
 |----------|----------|
+| Documentation center | `docs/README.md` |
 | Product baseline | `docs/01-product/product-rebaseline.md` |
 | Release gate | `docs/02-roadmap/v0.1-runtime-release-gate.md` |
 | Architecture | `docs/03-architecture/project-document-model.md` |
