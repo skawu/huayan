@@ -104,6 +104,8 @@ Huayan is under active development. The current version is suitable as a foundat
 └──────────────────────────────────────────────────────────────┘
 ```
 
+> 注：上图为 V0.1 本地最小闭环架构示意。长期目标架构以 `docs/01-product/business-architecture.md`、`docs/03-architecture/technical-architecture.md` 和 `docs/03-architecture/runtime-frontend-backend-mqtt-architecture.md` 三份 canonical 架构文档为准。
+
 ### Data Flow
 
 ```
@@ -274,6 +276,11 @@ Detailed roadmap: `docs/02-roadmap/v0.1-runtime-release-gate.md`
 | Build | `docs/developer/cmake-build-and-install.md` |
 | Tests | `tests/README.md` |
 | CI | `docs/04-development/ci-cost-and-trigger-strategy.md` |
+| Architecture (canonical) | `docs/01-product/business-architecture.md` |
+| | `docs/03-architecture/technical-architecture.md` |
+| | `docs/03-architecture/runtime-frontend-backend-mqtt-architecture.md` |
+| Documentation Index | `docs/00-project/documentation-index.md` |
+| Documentation Audit | `docs/00-project/documentation-cleanup-audit.md` |
 | AI Development | `AGENTS.md`, `docs/05-ai-project-os/` |
 
 ---
