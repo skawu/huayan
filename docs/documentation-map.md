@@ -16,8 +16,8 @@
 - `docs/product/v1-release-readiness.md` - V1 发布就绪检查
 
 ## 架构设计
-- `docs/architecture/system-architecture-v1.md` - V1 系统架构
-- `docs/architecture/technical-architecture-v1.md` - V1 技术架构
+- `docs/archive/architecture/system-architecture-v1.md` - V1 系统架构
+- `docs/archive/architecture/technical-architecture-v1.md` - V1 技术架构
 - `docs/architecture/business-architecture-v1.md` - V1 业务架构
 - `docs/architecture/device-connectivity-and-protocol-strategy-v1.md` - 设备连接与协议策略
 - `docs/architecture/project-model-v1.md` - V1 工程模型
@@ -57,11 +57,11 @@
 
 ## 开发者文档
 - `docs/developer/developer-quickstart.md` - 开发者快速上手
-- `docs/developer/v1-build-run-package-guide.md` - V1 构建运行打包指南
+- `docs/archive/developer/v1-build-run-package-guide.md` - V1 构建运行打包指南
 - `docs/developer/vscode-cmake-workflow.md` - VS Code CMake 工作流
-- `docs/developer/secondary-development-guide-v1.md` - V1 二次开发指南
-- `docs/developer/model-execution-rules.md` - 模型执行规则
-- `docs/developer/branch-and-pr-workflow.md` - 分支与 PR 工作流
+- `docs/archive/developer/secondary-development-guide-v1.md` - V1 二次开发指南
+- `docs/04-development/model-execution-rules.md` - 模型执行规则
+- `docs/04-development/branch-and-pr-workflow.md` - 分支与 PR 工作流
 
 ## 验证脚本
 - `tools/validation/smoke/Invoke-DesignerSmoke.ps1` - Designer smoke 测试
