@@ -13,9 +13,10 @@ Open `skawu/huayan`, read this file first, then read `docs/05-ai-project-os/agen
 Required reading order (standard tasks — read Context Pack; high-risk tasks read full stack):
 
 1. `AGENTS.md`
-2. `docs/05-ai-project-os/agent-handoff-index.md`（统一接手索引）
-3. `docs/05-ai-project-os/huayan-agent-context-pack.md`（Agent Context Pack — 普通任务默认入口）
-4. Current GitHub Issue or PR
+2. `docs/README.md`（文档中心入口）
+3. `docs/05-ai-project-os/agent-handoff-index.md`（统一接手索引）
+4. `docs/05-ai-project-os/huayan-agent-context-pack.md`（Agent Context Pack — 普通任务默认入口）
+5. Current GitHub Issue or PR
 
 For token-budget L/XL (high-risk tasks), also read:
 - `docs/05-ai-project-os/ai-development-standard.md`
