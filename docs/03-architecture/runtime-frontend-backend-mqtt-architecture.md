@@ -1,4 +1,4 @@
-# Runtime Frontend / Backend / MQTT Architecture
+# Runtime Frontend / Backend / Communication Architecture
 
 > Status: canonical-draft
 > Maintainer: Project Owner
@@ -9,19 +9,22 @@
 
 Huayan is positioned as a model-driven industrial application platform for industrial sites and engineering delivery.
 
-Under this positioning, Runtime should not be treated as a single desktop process that owns all UI, business logic, protocol access and delivery behavior.
+Under this positioning, Runtime should not be treated as a single desktop process that owns all user interaction, business logic, protocol access and deployment behavior.
 
-The target Runtime architecture is:
+Project Owner confirmed the target Runtime direction:
 
 ```text
-Desktop Runtime UI = frontend / human interaction layer
+Runtime Frontend = human interaction layer
 Runtime Backend Services = business execution layer
-MQTT Broker = runtime message boundary for local or distributed profiles
+Communication Boundary = optional and deployment-profile dependent
 ProtocolAdapter Services = controlled external data access layer
 ProjectDocument = engineering fact source
+DeploymentProfile = how the runtime application is deployed
 ```
 
-This document defines the target direction and staged migration path. It does not mean the current V0.1 Runtime must immediately become a microservice system.
+MQTT is an important candidate communication method, but it is not the only or mandatory method.
+
+This document defines target direction and staged migration path. It does not mean the current V0.1 Runtime must immediately become a microservice system.
 
 ## 2. Architecture Goals
 
@@ -30,45 +33,49 @@ The Runtime architecture must support:
 - local demo and developer verification,
 - single-machine engineering delivery,
 - local multi-process deployment,
-- future distributed multi-node deployment,
-- clear UI/backend responsibility separation,
+- container-based backend deployment,
+- future K3S-assisted multi-node deployment,
+- clear frontend/backend responsibility separation,
+- PC desktop, tablet and mobile interaction clients,
 - isolated protocol adapters,
 - service diagnostics and auditability,
-- AI-assisted engineering without bypassing validation,
+- online commissioning and backend configuration through Designer,
+- AI-assisted analysis and diagnosis without runtime control authority,
 - deployment profiles that fit industrial sites.
 
 ## 3. Non-goals
 
 - Do not rewrite V0.1 into a distributed system.
 - Do not put real business execution inside QML.
-- Do not use MQTT as an untyped global string bus.
+- Do not make MQTT the only runtime communication mechanism before evaluation.
 - Do not introduce MQTT dependencies before dependency review.
 - Do not select a broker implementation in this document.
-- Do not claim field-ready distributed deployment before validation.
+- Do not claim K3S or distributed deployment is implemented.
+- Do not allow AI to directly execute runtime control actions.
 
 ## 4. Logical Architecture
 
 ```text
 ┌──────────────────────────────────────────────┐
-│ Runtime UI Frontend                           │
-│ - Qt/QML desktop shell                        │
-│ - pages / components / interaction            │
-│ - diagnostics view                            │
+│ Runtime Frontend(s)                           │
+│ - PC desktop UI                               │
+│ - tablet / mobile app                         │
+│ - kiosk / diagnostics console                 │
 └───────────────┬──────────────────────────────┘
-                │ UI commands / subscriptions
+                │ UI subscriptions / action requests
                 │
 ┌───────────────▼──────────────────────────────┐
-│ MQTT or Local Message Boundary                │
-│ - topic convention                            │
-│ - message schema                              │
-│ - QoS / retained / ack rules                  │
+│ Communication Boundary                        │
+│ - direct call / local IPC / local API          │
+│ - MQTT or other reviewed message mechanism     │
+│ - schema / ack / stale-data rules              │
 └───────────────┬──────────────────────────────┘
                 │
 ┌───────────────▼──────────────────────────────┐
 │ Runtime Backend Services                      │
 │ - Project / Tag / Binding / Action            │
 │ - Alarm / Trend / History                     │
-│ - Diagnostics / Audit                         │
+│ - Diagnostics / Audit / Deployment            │
 └───────────────┬──────────────────────────────┘
                 │
 ┌───────────────▼──────────────────────────────┐
@@ -81,34 +88,65 @@ The Runtime architecture must support:
 
 ## 5. Responsibility Split
 
-| Area | Runtime UI Frontend | Runtime Backend Services |
+| Area | Runtime Frontend | Runtime Backend Services |
 |---|---|---|
-| Page rendering | Owns | Provides model snapshot and updates |
-| Component interaction | Owns UI events | Validates and executes action requests |
-| Tag value display | Subscribes and renders | Owns values, quality, timestamp |
-| Protocol access | Not allowed | Adapter services only |
-| Alarm / trend logic | Displays | Owns rules, state, sampling |
-| History query | Displays result | Owns query boundary |
-| Diagnostics | Displays | Produces health and diagnostic records |
-| Audit | Displays or exports | Records actions and service events |
-| Secrets | Not allowed | Deployment profile / service config boundary |
+| Page rendering | owns | provides model snapshot and updates |
+| Component interaction | owns UI events | validates and executes action requests |
+| Tag value display | subscribes and renders | owns values, quality, timestamp and stale semantics |
+| Protocol access | not allowed | adapter services only |
+| Alarm / trend logic | displays | owns rules, state and sampling |
+| History query | displays result | owns query boundary |
+| Diagnostics | displays | produces health and diagnostic records |
+| Audit | displays or exports | records actions and service events |
+| Backend configuration | requested through Designer or controlled UI | validates and applies controlled configuration changes |
+| Deployment status | displays | owns deployment/service lifecycle state |
+| Secrets | not allowed | deployment profile / service config boundary |
 
-## 6. MQTT Boundary
+## 6. Designer Relationship
 
-MQTT is the preferred target boundary for local-multiprocess and distributed runtime profiles.
+Designer is not Runtime frontend. It is the engineering IDE.
 
-It should be used for:
+Designer must support:
+
+| Capability | Meaning |
+|---|---|
+| offline engineering | edit ProjectDocument, validate model, generate runtime package without field connection |
+| online commissioning | connect to backend services, inspect live status, verify data and actions |
+| backend configuration | update controlled backend configuration through validated model/profile changes |
+| application deployment | deploy Runtime frontend/backend package when target environment is prepared |
+| K3S assistance | help deploy application to prepared K3S environment in later stages |
+
+Designer must not silently modify a running backend outside validation, audit and rollback boundaries.
+
+## 7. Communication Boundary Options
+
+Communication between frontends and backend services, and between backend services themselves, is mandatory. The exact mechanism is profile-dependent.
+
+| Option | Suitable profile | Notes |
+|---|---|---|
+| direct call / in-process event | embedded-single-process | simplest V0.1 path |
+| local IPC | local-multiprocess | useful for same-machine high-frequency local communication |
+| local API | local/container deployment | useful for request/response configuration and management |
+| MQTT | local-multiprocess / distributed | useful for pub/sub data, status and multi-node expansion |
+| hybrid | practical deployment | likely combination of API + message bus |
+
+MQTT should be evaluated seriously, but not assumed as the only answer.
+
+## 8. MQTT Candidate Boundary
+
+MQTT is suitable for:
 
 - value updates,
 - quality updates,
 - alarm state updates,
-- command requests,
-- command acknowledgement,
+- command/action requests where ack is defined,
+- command/action acknowledgement,
 - service health,
 - diagnostics events,
-- runtime node status.
+- runtime node status,
+- AI analysis result publication when treated as data input.
 
-It should not be the main channel for:
+MQTT should not be the main channel for:
 
 - large project package transfer,
 - binary assets,
@@ -117,9 +155,9 @@ It should not be the main channel for:
 - hard real-time control,
 - arbitrary untyped RPC.
 
-## 7. Topic Convention Draft
+## 9. Topic Convention Draft
 
-Topic rules must be versioned and deployment-profile aware.
+If MQTT is selected for a deployment profile, topic rules must be versioned and deployment-profile aware.
 
 Draft convention:
 
@@ -132,6 +170,7 @@ huayan/{projectId}/{runtimeId}/alarms/{alarmId}/state
 huayan/{projectId}/{runtimeId}/services/{serviceName}/health
 huayan/{projectId}/{runtimeId}/diagnostics/events
 huayan/{projectId}/{runtimeId}/nodes/{nodeId}/status
+huayan/{projectId}/{runtimeId}/ai/{analysisId}/result
 ```
 
 Rules:
@@ -142,8 +181,9 @@ Rules:
 - tag topics are data updates, not command channels.
 - command requests must have acknowledgement topics.
 - service health topics must be observable by diagnostics.
+- AI analysis topics are data input topics, not control topics.
 
-## 8. Message Schema Draft
+## 10. Message Schema Draft
 
 All runtime messages should include common fields:
 
@@ -171,7 +211,8 @@ All runtime messages should include common fields:
     "tag": "pressure_out",
     "value": 1.25,
     "dataType": "double",
-    "quality": "Good"
+    "quality": "Good",
+    "stale": false
   }
 }
 ```
@@ -183,7 +224,7 @@ All runtime messages should include common fields:
   "schemaVersion": "1.0.0",
   "projectId": "demo-project",
   "runtimeId": "runtime-local",
-  "source": "RuntimeUI",
+  "source": "RuntimeFrontend",
   "timestamp": "2026-05-20T00:00:00Z",
   "payload": {
     "requestId": "req-001",
@@ -213,91 +254,146 @@ All runtime messages should include common fields:
 }
 ```
 
-## 9. QoS and Retained Draft Rules
+### AI Analysis Result Message
+
+```json
+{
+  "schemaVersion": "1.0.0",
+  "projectId": "demo-project",
+  "runtimeId": "runtime-local",
+  "source": "AIAnalysisService",
+  "timestamp": "2026-05-20T00:00:02Z",
+  "payload": {
+    "analysisId": "belt-anomaly-001",
+    "result": "possible_abnormal_load",
+    "confidence": 0.82,
+    "inputWindow": "last_5_minutes"
+  }
+}
+```
+
+AI analysis result is a data input. It does not execute runtime control.
+
+## 11. Stale Data and Consistency
+
+Industrial runtime data must explicitly handle stale data.
+
+Required concepts:
+
+- value timestamp,
+- source timestamp if available,
+- receive timestamp,
+- quality,
+- stale flag,
+- timeout policy,
+- retained-value policy,
+- reconnect behavior,
+- UI display rule for stale values,
+- action rule when required inputs are stale.
+
+This is one of the core reasons communication boundary must be designed before implementation.
+
+## 12. QoS and Retained Draft Rules for MQTT Profiles
 
 | Message type | Suggested QoS | Retained | Notes |
 |---|---:|---|---|
-| tag value | 0 or 1 | optional | retained may help UI late join, but must not hide stale values |
-| tag quality | 1 | yes | quality should be visible after UI reconnect |
+| tag value | 0 or 1 | optional | retained may help frontend late join, but must not hide stale values |
+| tag quality | 1 | yes | quality should be visible after reconnect |
 | action request | 1 | no | request must use requestId |
-| action ack | 1 | short-lived/no | ack should not be treated as long-term state |
+| action ack | 1 | no or short-lived | ack should not be treated as long-term state |
 | alarm state | 1 | yes | latest alarm state should be visible |
 | service health | 1 | yes | diagnostics needs latest health |
 | diagnostics event | 0 or 1 | no | stream-style events |
 | node status | 1 | yes | distributed profile needs latest status |
+| AI analysis result | 1 | optional | must be marked with timestamp and confidence |
 
 These are draft defaults and must be validated by implementation spikes.
 
-## 10. Deployment Profiles
+## 13. Deployment Profiles
 
-### 10.1 embedded-single-process
+### 13.1 embedded-single-process
 
 ```text
-Runtime UI + Backend Services in one process or one tightly coupled application
+Runtime frontend + backend services in one process or tightly coupled local modules
 ```
 
 Use for V0.1 minimal trusted loop, demos and local tests.
 
-### 10.2 local-multiprocess
+### 13.2 local-multiprocess
 
 ```text
-Runtime UI process
-Runtime Backend process
+Runtime frontend process
+Runtime backend process
 Adapter process if needed
-Local MQTT Broker
+Optional local communication service or broker
 ```
 
 Use for engineering delivery when service isolation and restartability are needed on one machine.
 
-### 10.3 distributed-multinode
+### 13.3 container-local
 
 ```text
-Runtime UI node(s)
-Backend service node(s)
-Adapter node(s)
-Shared or clustered MQTT broker
+Frontend application
+Backend service containers
+Adapter service containers
+Local service network
 ```
 
-Use for later industrial site deployment. Requires stronger security, service health, deployment profile and diagnostics.
+Use when backend lifecycle and dependencies need clearer isolation.
 
-## 11. Startup and Ownership
+### 13.4 k3s-multinode
+
+```text
+Frontend node(s)
+Backend service pods
+Adapter service pods
+Prepared K3S runtime environment
+Deployment profile managed by Designer or delivery tooling
+```
+
+Use for later multi-node industrial site deployment. This requires environment preparation, security model, diagnostics and deployment tooling.
+
+## 14. Startup and Ownership
 
 A deployment profile should define:
 
-- which process starts the broker,
-- which process loads ProjectDocument,
+- how the backend environment is prepared,
+- whether services are local processes or containers,
+- whether a broker is used,
+- which component loads ProjectDocument,
 - where deployment config is stored,
 - which services are mandatory,
 - how service health is checked,
-- how UI behaves when backend is unavailable,
-- how command timeout and ack failure are displayed,
-- where logs and audit records are stored.
+- how frontend behaves when backend is unavailable,
+- how action timeout and ack failure are displayed,
+- where logs and audit records are stored,
+- how Designer deploys or updates the application.
 
-These details are not fully decided yet and must become follow-up architecture tasks.
+These details require follow-up architecture tasks.
 
-## 12. Open Questions for Project Owner
-
-The following details need Project Owner confirmation before implementation tasks are opened:
-
-1. Should the local MQTT broker be embedded with Runtime package, shipped as an external service, or left to deployment configuration?
-2. Should Runtime UI be allowed to start/stop backend services, or only connect to them?
-3. Should the first local-multiprocess profile target desktop PC first, embedded Linux first, or both?
-4. Should command/action messages support request-response only, or also long-running operation progress?
-5. Which runtime services must be mandatory in V0.2 and which can remain planned?
-6. Is MQTT the only runtime message boundary, or should local IPC remain a first-class alternative for single-machine deployment?
-
-## 13. Version Roadmap
+## 15. Version Roadmap
 
 | Version | Architecture target |
 |---|---|
-| V0.1.0.0 | single-process or compact local runtime loop |
-| V0.2.0.0 | service boundary and message schema design |
-| V0.3.0.0 | local-multiprocess prototype or limited broker-backed spike |
+| V0.1.0.0 | compact local runtime loop |
+| V0.2.0.0 | service boundary and deployment profile design |
+| V0.3.0.0 | local multiprocess or container-local prototype |
 | V1.0.0.0 | stable local delivery profile and diagnostics |
-| V2.x | distributed runtime node and service profile |
+| V2.x | K3S-assisted and distributed runtime profile |
 
-## 14. Conclusion
+## 16. Open Questions
 
-Runtime should move toward frontend/backend separation. The desktop application should focus on human interaction and diagnostics. Backend services should own business execution. MQTT should be the target message boundary for local-multiprocess and distributed profiles.
+Remaining questions for later confirmation:
 
-The correct path is staged architecture migration, not immediate microservice rewriting.
+1. Which communication method should be used first for local multiprocess prototype: local API, local IPC, MQTT or hybrid?
+2. Which backend services must be mandatory in V0.2?
+3. Should Designer directly deploy to K3S, or generate deployment package consumed by a separate deployer?
+4. Which industrial data stale handling rule should be the default?
+5. How should mobile/tablet frontends authenticate and receive runtime data?
+6. Should AI analysis results be represented as normal tags, derived tags, or a separate analysis data model?
+
+## 17. Conclusion
+
+Runtime should move toward frontend/backend separation. Frontends should focus on human interaction. Backend services should own business execution. Communication boundary must be selected by deployment profile and evaluated technically.
+
+MQTT is an important candidate, especially for service pub/sub and distributed profiles, but it is not the only option. The correct path is staged architecture migration, not immediate microservice rewriting.
