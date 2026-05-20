@@ -84,10 +84,10 @@ The goal is not to delete documents immediately. The goal is to classify documen
 
 | Path / Group | Status | Recommended action | Notes |
 |---|---|---|---|
-| `docs/design/brand-system-v1.md` | active | keep | Design system can remain active if it does not redefine product architecture. |
-| `docs/design/product-design-system-v1.md` | active | keep | UI/visual reference; subordinate to business/technical architecture. |
-| `docs/design/v1.1-industrial-visual-asset-system.md` | active/draft | keep | Useful asset strategy; should not be read as product architecture. |
-| `docs/design/v1.1-protocol-alarm-hifi-handoff.md` | active/draft | keep | Handoff doc; should remain scoped to design task. |
+| `docs/06-design/brand-system-v1.md` | active | keep | Design system can remain active if it does not redefine product architecture. |
+| `docs/06-design/product-design-system-v1.md` | active | keep | UI/visual reference; subordinate to business/technical architecture. |
+| `docs/archive/design/v1.1-industrial-visual-asset-system.md` | active/draft | keep | Useful asset strategy; should not be read as product architecture. |
+| `docs/archive/design/v1.1-protocol-alarm-hifi-handoff.md` | active/draft | keep | Handoff doc; should remain scoped to design task. |
 | `docs/product/v1.1.0.0/prd/*.md` | active/draft | keep or update | PRDs remain useful as scoped feature docs, but must not override #370 architecture. |
 | `docs/schema/page-schema.md` | active | keep | Schema reference; should be cross-checked with ProjectDocument model later. |
 | `tests/README.md` | active | keep | Test docs. |
@@ -131,7 +131,7 @@ Phase 2 should be small PRs, not a single large cleanup PR.
 | project facts update | `docs/00-project/project-positioning.md`, `docs/00-project/project-constitution.md`, `docs/00-project/current-state.md` | medium |
 | agent docs update | `AGENTS.md`, `docs/05-ai-project-os/agent-handoff-index.md`, `docs/05-ai-project-os/huayan-agent-context-pack.md` | medium |
 | roadmap/release superseded headers | `docs/product/product-roadmap.md`, `docs/product/v1.1.0.0-backlog-normalized.md`, `docs/release/v1.0.0.0-*` | low |
-| PRD/design scoped headers | selected `docs/product/v1.1.0.0/prd/*.md`, selected `docs/design/*.md` | low/medium |
+| PRD/design scoped headers | selected `docs/product/v1.1.0.0/prd/*.md`, selected `docs/06-design/*.md`, archived `docs/archive/design/*.md` | low/medium |
 
 ## 11. Phase 1 Completion Criteria
 

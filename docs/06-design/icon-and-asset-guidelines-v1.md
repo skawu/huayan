@@ -63,4 +63,4 @@
 2. 文件名必须遵循命名规范（`ic_*`、`dev_*`、`ph_*`、`bg_*`、`proc_*`）。
 3. 新增资源必须在顶层 `resources.qrc` 中注册。
 4. 删除资源前必须确认无 QML 文件引用。
-5. 资源变更必须同步更新 `docs/design/resource-system-v1.md`。
+5. 资源变更必须同步更新 `docs/06-design/resource-system-v1.md`。

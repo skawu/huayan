@@ -39,14 +39,14 @@
 - `docs/architecture/application-entry-and-launch-flow.md` - 应用入口与启动流程
 
 ## 设计系统与资源
-- `docs/design/brand-system-v1.md` - V1 品牌体系
-- `docs/design/design-tokens-v1.md` - 设计 Token
-- `docs/design/product-design-system-v1.md` - 产品设计系统
-- `docs/design/product-visual-baseline.md` - 产品视觉基线
-- `docs/design/resource-system-v1.md` - V1 资源体系
-- `docs/design/icon-and-asset-guidelines-v1.md` - 图标与资源指南
-- `docs/design/industrial-asset-guidelines.md` - 工业资产指南
-- `docs/design/v1-required-components.md` - V1 必需组件清单
+- `docs/06-design/brand-system-v1.md` - V1 品牌体系
+- `docs/06-design/design-tokens-v1.md` - 设计 Token
+- `docs/06-design/product-design-system-v1.md` - 产品设计系统
+- `docs/06-design/product-visual-baseline.md` - 产品视觉基线
+- `docs/06-design/resource-system-v1.md` - V1 资源体系
+- `docs/06-design/icon-and-asset-guidelines-v1.md` - 图标与资源指南
+- `docs/06-design/industrial-asset-guidelines.md` - 工业资产指南
+- `docs/archive/design/v1-required-components.md` - V1 必需组件清单
 
 ## 用户文档
 - `docs/user/quick-start-from-package-v1.md` - V1 快速上手（从安装包）
