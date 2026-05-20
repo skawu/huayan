@@ -12,15 +12,15 @@
 | `docs/01-product/business-architecture.md` | 业务架构（canonical） |
 | `docs/02-roadmap/v0.1-runtime-release-gate.md` | V0.1 发布门禁 |
 
-## 本目录剩余文档
+## 本目录剩余文档（临时保留）
 
-以下文档保留在原位作为历史参考，但不作为当前事实源：
+以下文档暂时保留在原位，待 superseded 标记完全生效后移除：
 
-- `product-roadmap.md` — 已 superseded（#384）
-- `v1.1.0.0-backlog-normalized.md` — 已 superseded（#384）
-- `v1-commercial-scada-definition.md` — 已 superseded（#386）
-- `v1-feature-list.md` — 历史参考
-- 其余文档均为旧版本规划或 PRD 草案
+- `product-roadmap.md` — 已 superseded（#384），可迁移至 archive
+- `v1.1.0.0-backlog-normalized.md` — 已 superseded（#384），可迁移至 archive
+- `v1-commercial-scada-definition.md` — 已 superseded（#386），可迁移至 archive
+
+> 本目录为临时 superseded-directory。当前有效产品事实源请使用 `docs/01-product/` 和 `docs/02-roadmap/`。
 
 ## 已归档至 docs/archive/product/
 

@@ -29,7 +29,7 @@
 | product-master-design-v1.md | docs/product/product-master-design-v1.md | V1 主设计 |
 | product-vision-and-target-state-v1.md | docs/product/product-vision-and-target-state-v1.md | 旧愿景 |
 | requirement-intake-guide.md | docs/product/requirement-intake-guide.md | 旧需求导入指南 |
-| v1-feature-list.md | docs/product/v1-feature-list.md | V1 功能清单 |
+| v1-feature-list.md | docs/product/v1-feature-list.md | V1 功能清单（已由 product-rebaseline.md 替代） |
 | v1-reference-screen-replication-plan.md | docs/product/v1-reference-screen-replication-plan.md | 旧画面复制计划 |
 | v1-release-readiness.md | docs/product/v1-release-readiness.md | 旧发布就绪检查 |
 | version-roadmap-v1.md | docs/product/version-roadmap-v1.md | 旧版本路线图 |
