@@ -1,0 +1,21 @@
+{
+  "// 注意": "本文件为示例配置，单价需根据实际供应商账单更新。不提交 API Key / Secret。",
+  "model_pricing": {
+    "deepseek-v4-flash": {
+      "provider": "DeepSeek",
+      "input_price_per_1m": 0.14,
+      "output_price_per_1m": 0.28,
+      "currency": "USD",
+      "note": "DeepSeek V4 Flash 示例单价"
+    },
+    "deepseek-v4-pro": {
+      "provider": "DeepSeek",
+      "input_price_per_1m": 2.00,
+      "output_price_per_1m": 8.00,
+      "currency": "USD",
+      "note": "DeepSeek V4 Pro 示例单价"
+    }
+  },
+  "// 汇率说明": "美元兑人民币汇率，定期更新。更新时修改 usd_cny_rate 即可。",
+  "usd_cny_rate": 7.15
+}
