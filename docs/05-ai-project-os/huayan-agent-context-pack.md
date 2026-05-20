@@ -60,6 +60,10 @@ Huayan 是**模型驱动工业应用平台**（不是传统 SCADA/HMI 平台）�
 | 📄 | docs/05-ai-project-os/batch-pipeline-self-review-protocol.md | Batch 协作与自复核规范 |
 | 📄 | docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md | Atomic Task 与本地验证 |
 | 📄 | README.md | 产品入口 |
+| 📄 | docs/00-project/documentation-index.md | 文档索引 |
+| 📄 | docs/01-product/business-architecture.md | 业务架构（canonical） |
+| 📄 | docs/03-architecture/technical-architecture.md | 技术架构（canonical） |
+| 📄 | docs/03-architecture/runtime-frontend-backend-mqtt-architecture.md | Runtime MQTT 架构（canonical） |
 | R | runtime/ | Runtime 源码 |
 | R | shared/core/ | 核心服务与模型代码 |
 | R | tests/ | 测试目录 |
