@@ -69,9 +69,9 @@
 
 ## 5. 后续建议
 
-### 建议立即执行（不拆分）
+### 已执行
 
-1. `docs/product/v1-commercial-scada-definition.md`：添加 `Status: superseded` 或 `Status: scoped-reference` 头，标注该文档不能作为当前产品定位事实源。
+1. ✅ `docs/product/v1-commercial-scada-definition.md`：已添加 `Status: superseded` 头，标注为早期版本定义，指向当前 canonical 产品/架构文档。
 
 ### 建议拆分独立 Atomic Task
 

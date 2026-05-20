@@ -1,3 +1,11 @@
+> Status: superseded
+> 本文档为早期版本定义，将 Huayan 定位为工业 SCADA。
+> 当前产品定位请以以下文档为准：
+> - `docs/01-product/product-rebaseline.md`
+> - `docs/01-product/business-architecture.md`
+> - `docs/03-architecture/technical-architecture.md`
+>
+
 # 华颜 V1 开源版本工业 SCADA 定义
 
 ## 1. 产品定位
