@@ -1,6 +1,6 @@
 # Huayan Technical Architecture
 
-> Status: canonical-draft
+> Status: canonical
 > Maintainer: Project Owner
 > Last updated: 2026-05-20
 > Issue: #368
@@ -69,6 +69,64 @@ ProjectDocument remains the single engineering fact source.
 - Backend services own running data, service state, diagnostics and execution boundaries.
 - External data values are runtime state, not engineering fact.
 - Service configuration should be represented by ProjectDocument extension, deployment profile or controlled service config.
+
+
+## 6. Deployment Architecture
+
+### 部署拓扑
+
+```text
+单机模式 (V0.1):
+  ┌─────────────────────────────┐
+  │ Designer (IDE)              │
+  └──────┬──────────────────────┘
+         │ ProjectDocument (.hy)
+         ↓
+  ┌─────────────────────────────┐
+  │ Runtime (Frontend+Backend)  │
+  │  ├─ QML UI                  │
+  │  ├─ TagService              │
+  │  ├─ BindingEngine           │
+  │  ├─ ActionExecutor          │
+  │  └─ ProtocolAdapter         │
+  └─────────────────────────────┘
+
+分离模式:
+  ┌──────────┐    MQTT     ┌──────────────────┐
+  │ Frontend │ ←─────────→ │ Backend Services │
+  │ (QML UI) │   WebSocket │  ├─ TagService   │
+  └──────────┘             │  ├─ BindingEngine │
+                           │  ├─ ActionExecutor│
+                           │  ├─ ProtocolAdapter│
+                           │  └─ 可容器化      │
+                           └──────────────────┘
+
+K3S 集群模式:
+  ┌──────────┐             ┌──────────────────────┐
+  │ Frontend │──MQTT──→    │ K3S Cluster          │
+  │ (PC/Tab) │             │  ├─ TagService Pod   │
+  ├──────────┤             │  ├─ BindingEngine Pod │
+  │ Frontend │──MQTT──→    │  ├─ ActionExecutor   │
+  │ (Mobile) │             │  ├─ ProtocolAdapter  │
+  └──────────┘             │  └─ 容器化 Backend   │
+                           └──────────────────────┘
+```
+
+### 容器化策略
+
+- Runtime Backend Services 可容器化（Docker image）。
+- 单机模式 Frontend + Backend 同一进程，不引入容器开销。
+- 分离模式下 Backend 作为独立服务进程或容器运行。
+- K3S 模式下 Backend 服务分拆为多个 Pod，通过 K3S 内置 MQTT/NATS 通信。
+
+### 部署配置
+
+部署模式由配置文件决定，不通过修改代码切换。描述文件包含：
+- 部署模式（single / separated / k3s）
+- MQTT Broker 地址（分离/集群模式必需）
+- 容器镜像标签（容器化模式）
+- 存储与数据目录映射
+
 
 ## 5. Designer Architecture Role
 

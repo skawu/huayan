@@ -1,6 +1,6 @@
 # Huayan Business Architecture
 
-> Status: canonical-draft
+> Status: canonical
 > Maintainer: Project Owner
 > Last updated: 2026-05-20
 > Issue: #368
@@ -181,6 +181,34 @@ AI Engineering and Analysis
 | AI Provider / Context / Tool / MVP | #321 / #322 / #323 / #324 | Keep as V0.3 planning baseline; add runtime analysis boundary later |
 | Protocol strategy | #272 / #346 | Keep protocol dependencies under governance; do not overcommit V0.1 |
 | Deployment delivery | #276 | Must be reinterpreted through deployment profiles and container/K3S option |
+
+
+## 14. Architecture Baseline (V0.1)
+
+### 角色定义
+
+| 组件 | 角色 |
+|------|------|
+| Designer | 工业应用工程 IDE，负责工程模型编辑、页面布局、协议配置、部署编排、在线配置与环境诊断 |
+| Runtime Frontend | HMI 交互层（PC/Tablet/Mobile），负责数据呈现、操作交互、告警展示，不执行业务逻辑 |
+| Runtime Backend Services | 业务运行层，负责 Tag 服务、数据转发、Binding Engine、Action Executor、告警引擎、历史记录；可容器化部署 |
+| ProtocolAdapter | 受控外部数据接入层，运行在 Backend 侧；QML 不直接访问设备 |
+| AI Provider | AI 作为传感器和分析诊断服务接入，不参与运行控制 |
+
+### 部署模式
+
+| 模式 | 说明 |
+|------|------|
+| 单机 V0.1 | Runtime Frontend + Backend 同一进程，本地验证最小闭环 |
+| 分离部署 | Frontend 与 Backend 通过 MQTT/WebSocket 通信，Backend 可容器化运行 |
+| 多机/K3S | Backend 服务集群部署，Frontend 可独立运行在多个终端 |
+
+### AI 边界
+
+- AI 可用于工程模型辅助创建、配置建议、诊断分析。
+- AI 不参与 Runtime 运行控制（不写 tag、不执行动作、不切换页面）。
+- AI Provider 通过受控网关接入，不直接与 ProtocolAdapter 交互。
+
 
 ## 13. Non-goals
 

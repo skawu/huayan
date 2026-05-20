@@ -1,6 +1,6 @@
 # Runtime Frontend / Backend / Communication Architecture
 
-> Status: canonical-draft
+> Status: canonical
 > Maintainer: Project Owner
 > Last updated: 2026-05-20
 > Issue: #368
@@ -101,6 +101,46 @@ The Runtime architecture must support:
 | Backend configuration | requested through Designer or controlled UI | validates and applies controlled configuration changes |
 | Deployment status | displays | owns deployment/service lifecycle state |
 | Secrets | not allowed | deployment profile / service config boundary |
+
+
+## 7. Component Boundary (V0.1 Baseline)
+
+### Designer 边界
+
+- 工程模型编辑（ProjectDocument schema）。
+- 页面布局（QML 页面结构、组件放置）。
+- 协议配置（数据源节点、点位映射）。
+- 部署编排（部署模式选择、容器配置）。
+- 在线配置（运行态参数调整）。
+- 环境诊断（连接测试、日志查看）。
+- Designer **不做** Runtime 运行时页面渲染。
+
+### Runtime Frontend 边界
+
+- 数据呈现（绑定的 tag 值显示）。
+- 操作交互（按钮动作触发、页面切换）。
+- 告警展示（告警列表、告警确认）。
+- HMI 仅通过 Backend 获取数据，不直接访问设备。
+- Frontend **不做**业务逻辑计算、不对设备直接读写。
+
+### Runtime Backend Services 边界
+
+- TagService：tag 值管理、刷新、持久化。
+- BindingEngine：tag 值到 UI Property 的映射。
+- ActionExecutor：接收 UI 动作并转换到后端操作。
+- ProtocolAdapter：设备协议适配（Modbus 等）。
+- 告警引擎：条件判断与告警生成。
+- 历史记录：数据归档与趋势查询。
+- Backend **可容器化**，支持单机/多机/K3S 部署。
+- Backend **不直接渲染 UI**。
+
+### Communication 边界
+
+- 单机模式：Frontend 与 Backend 通过进程内调用通信。
+- 分离模式：通过 MQTT/WebSocket 通信，MQTT 消息定义需包含 topic 和 payload schema。
+- 集群模式：Backend 内部服务间通过 MQTT/NATS 通信，Frontend 连接 MQTT Broker。
+- MQTT 是首选的通信机制，但不是唯一默认总线。技术选型按部署模式和性能需求决定。
+
 
 ## 6. Designer Relationship
 
