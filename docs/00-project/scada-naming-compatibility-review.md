@@ -1,0 +1,84 @@
+# SCADA 命名兼容性审查
+
+> Status: draft
+> Maintainer: Project Owner
+> Last updated: 2026-05-20
+> 关联：#380
+
+## 审查目的
+
+仓库中仍存在 `scada` / `SCADA` 命名。本审查仅做事实记录与建议，不直接改名。
+
+## 审查范围
+
+文件名、脚本名、构建目标名、文档描述和用户入口中的 `scada` / `SCADA` 引用。
+
+---
+
+## 1. 文件 / 路径名称中的 SCADA
+
+| 位置 | 类型 | 说明 | 影响 |
+|------|------|------|------|
+| `scada_launcher.sh` | 根目录启动脚本 | 启动 Runtime 的便捷脚本 | 构建/启动脚本，用户可见 |
+| `docs/product/v1-commercial-scada-definition.md` | 产品文档 | 将 Huayan 定位为 SCADA | 文档误导风险 |
+| Designer binary: `SCADADesigner` | 构建产物 | CMake 定义的可执行文件名 | 用户入口 |
+| Runtime binary: `SCADARuntime` | 构建产物 | CMake 定义的可执行文件名 | 用户入口，最显著风险 |
+
+## 2. 文档正文中的 SCADA 引用
+
+大量文档在正文中引用 SCADA，包括：
+
+- `AGENTS.md`：声明"不是 SCADA/HMI 平台"
+- `docs/05-ai-project-os/ai-development-standard.md`：多处禁止性描述
+- `docs/00-project/project-positioning.md`：旧版定位含"以 HMI/SCADA 为切入点"（#376 已修复）
+- `docs/01-product/product-definition.md`：产品定位文档
+- `docs/04-development/agent-profiles/deepseek-tui.md`：代理 profile
+- 多个 audit / governance 文档：历史记录
+
+## 3. 构建与脚本中的 SCADA 引用
+
+| 位置 | 内容 |
+|------|------|
+| `CMakeLists.txt` | `set(SCADA_DESIGNER_NAME "SCADADesigner")` / `set(SCADA_RUNTIME_NAME "SCADARuntime")` |
+| `designer/CMakeLists.txt` | Designer 目标名含 SCADA |
+| `build.sh` / `clean.sh` | 构建脚本中引用 SCADA 路径 |
+| `designer/src/designer_entry.cpp` | 应用名称含 SCADA |
+
+## 4. 评估
+
+### 高风险项
+
+| 项 | 风险 | 建议 |
+|----|------|------|
+| `SCADADesigner` / `SCADARuntime` 二进制名 | 新用户可能误判 Huayan 为商业 SCADA 工具 | 后续改名，拆分独立 Atomic Task |
+| `docs/product/v1-commercial-scada-definition.md` | 文档标题和内容将 Huayan 定义为 SCADA | 后续改名或添加 superseded 标记 |
+| `scada_launcher.sh` | 用户可见的启动入口 | 后续改名，拆分独立 Atomic Task |
+
+### 中风险项
+
+| 项 | 风险 | 建议 |
+|----|------|------|
+| 文档正文中的 SCADA 引用 | 阅读者可能混淆定位 | 已在 #333/#376 等治理任务中逐步清理 |
+| CMakeLists.txt 目标名 | 仅构建时使用，不影响运行时用户 | 改名需修改 CMake，拆分独立 Atomic Task |
+
+### 低风险项
+
+| 项 | 风险 | 建议 |
+|----|------|------|
+| AGENTS.md / ai-development-standard.md 等规范文中"不是 SCADA"声明 | 属于必要澄清 | 保留 |
+
+## 5. 后续建议
+
+### 已执行
+
+1. ✅ `docs/product/v1-commercial-scada-definition.md`：已添加 `Status: superseded` 头，标注为早期版本定义，指向当前 canonical 产品/架构文档。
+
+### 建议拆分独立 Atomic Task
+
+2. **二进制改名**：`SCADADesigner` → `HyDesigner`，`SCADARuntime` → `HyRuntime`。需同时修改 CMake 目标名、入口文件和文档引用。
+3. **启动脚本改名**：`scada_launcher.sh` → `huayan_launcher.sh`。需同时修改脚本内容中的引用。
+4. **构建脚本清理**：`build.sh` / `clean.sh` 中 SCADA 引用路径更新。
+
+## 6. 结论
+
+Huayan 顶层定位仍是"面向工业现场与工程交付的模型驱动工业应用平台"。SCADA 命名是早期兼容性遗留，不影响当前项目定位，但建议有计划地逐步清理以减少新用户误解。
