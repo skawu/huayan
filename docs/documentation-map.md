@@ -73,9 +73,9 @@
 - `tools/validation/Invoke-EncodingCheck.ps1` - 编码检查
 
 ## 发布与版本
-- `docs/release/release-gates-v1.md` - V1 发布门禁
-- `docs/release/release-assets-v1.md` - 发布产物说明
-- `docs/release/screenshot-and-visual-evidence-policy.md` - 截图与视觉证据策略
+- `docs/07-release/release-gates-v1.md` - V1 发布门禁
+- `docs/07-release/release-assets-v1.md` - 发布产物说明
+- `docs/07-release/screenshot-and-visual-evidence-policy.md` - 截图与视觉证据策略
 - `docs/release/version-scope/v1.0.0.0.md` - v1.0.0.0 版本范围
 - `docs/release/version-scope/v1.2.md` - v1.2 版本范围
 - `docs/release/version-scope/v2.0.md` - v2.0 版本范围

@@ -20,6 +20,6 @@
 6. `README_CN.md` 或 `docs/user/quick-start-from-package-v1.md` 存在。
 
 ## 截图资产状态
-- 目录：`docs/release/screenshots/v1.0.0.0/`
+- 目录：`docs/07-release/screenshots/v1.0.0.0/`
 - 当前状态：待重新生成并人工审核通过后再纳入发布资产。
 - 原则：不提交包含本机隐私信息或与项目无关内容的截图。

@@ -58,7 +58,7 @@
 - 审核人确认截图符合内容规范后方可提交。
 
 ### 5.2 截图目录
-- 正式截图存放目录：`docs/release/assets/screenshots/`
+- 正式截图存放目录：`docs/07-release/assets/screenshots/`
 - 该目录只用于 release 合格资产。
 
 ### 5.3 临时截图
@@ -90,4 +90,4 @@
 ## 9. 引用
 
 本策略被以下文档引用：
-- `docs/release/release-gates-v1.md` — 发布准入规则
+- `docs/07-release/release-gates-v1.md` — 发布准入规则

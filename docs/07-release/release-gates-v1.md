@@ -45,7 +45,7 @@
 
 ## 7. 截图资产准入规则
 
-1. 所有入库截图必须符合 `docs/release/screenshot-and-visual-evidence-policy.md` 规范。
+1. 所有入库截图必须符合 `docs/07-release/screenshot-and-visual-evidence-policy.md` 规范。
 2. 自动化 smoke / regression 测试默认不生成截图。
 3. 截图只允许在 release 视觉资产验收任务中生成。
 4. 截图必须只包含产品窗口内容，不得包含桌面、IDE、本机路径、用户名、终端命令、个人信息或无关窗口。

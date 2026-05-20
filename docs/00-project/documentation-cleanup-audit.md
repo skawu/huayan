@@ -76,9 +76,9 @@ The goal is not to delete documents immediately. The goal is to classify documen
 | `docs/05-ai-project-os/huayan-agent-context-pack.md` | may not include #370 architecture re-baseline and documentation index. | update | Agent compressed context must point to new canonical docs. |
 | `docs/product/product-roadmap.md` | old product roadmap may conflict with #370 / product re-baseline. | add-superseded-header or merge-into-canonical | Should not be used as current roadmap unless reconciled. |
 | `docs/product/v1.1.0.0-backlog-normalized.md` | older backlog state may be mistaken for current execution queue. | add-superseded-header | Keep historical backlog, but prevent direct worker execution. |
-| `docs/release/v1.0.0.0-release-notes.md` | old release notes may suggest a completed released version. | add-superseded-header | Keep historical note, clarify current release authority is the release gate and GitHub state. |
-| `docs/release/v1.0.0.0-known-limitations.md` | old limitations may not match V0.1/V0.2 re-baseline. | add-superseded-header | Keep as historical release note unless revalidated. |
-| `docs/release/v1.0.0.0-final-verification.md` | old verification may be mistaken for current release decision. | add-superseded-header | Current release readiness must be derived from current release gate and main. |
+| `docs/archive/release/v1.0.0.0/v1.0.0.0-release-notes.md` | old release notes may suggest a completed released version. | add-superseded-header | Keep historical note, clarify current release authority is the release gate and GitHub state. |
+| `docs/archive/release/v1.0.0.0/v1.0.0.0-known-limitations.md` | old limitations may not match V0.1/V0.2 re-baseline. | add-superseded-header | Keep as historical release note unless revalidated. |
+| `docs/archive/release/v1.0.0.0/v1.0.0.0-final-verification.md` | old verification may be mistaken for current release decision. | add-superseded-header | Current release readiness must be derived from current release gate and main. |
 
 ## 6. Documents That Should Stay Active but Subordinate
 
