@@ -1,0 +1,14 @@
+{
+  "// 注意": "本文件为 DeepSeek TUI Token 预算闸门示例配置。阈值需根据实际消耗调整。",
+  "budget_limits": {
+    "S": { "max_input_tokens": 50000, "max_total_tokens": 100000, "model": "flash", "note": "文案/文档类治理任务" },
+    "M": { "max_input_tokens": 150000, "max_total_tokens": 300000, "model": "flash", "note": "单文件修改/单 Issue 修复" },
+    "L": { "max_input_tokens": 400000, "max_total_tokens": 800000, "model": "flash_or_pro", "note": "跨模块功能/多文件新增" },
+    "XL": { "max_input_tokens": 1000000, "max_total_tokens": 2000000, "model": "pro", "note": "架构决策/技术路线/安全审查" }
+  },
+  "model_pricing": {
+    "deepseek-v4-flash": { "input_price_per_1m": 0.14, "output_price_per_1m": 0.28 },
+    "deepseek-v4-pro": { "input_price_per_1m": 2.00, "output_price_per_1m": 8.00 }
+  },
+  "usd_cny_rate": 7.15
+}

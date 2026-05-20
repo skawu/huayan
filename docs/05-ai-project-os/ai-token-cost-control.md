@@ -19,6 +19,66 @@ Huayan AI 开发规范通过统一接手、Atomic Task Gate、本地验证、PR 
 
 ---
 
+## DeepSeek TUI Token 强制预算闸门
+
+本闸门将成本控制从"事后记录"升级为"执行前分级、执行中限额、执行后复盘"。
+
+### 预算阈值
+
+| Budget | max_input_tokens | max_total_tokens | 默认模型 |
+|--------|-----------------|-----------------|----------|
+| S | 50K | 100K | flash |
+| M | 150K | 300K | flash |
+| L | 400K | 800K | flash 或 pro |
+| XL | 1M | 2M | pro |
+
+详细配置见 `tools/ai-governance/token_budget.example.json`。
+
+### 执行前分级
+
+1. 每个任务在 Issue Intake 时必须标注 `token-budget`（S/M/L/XL）。
+2. S/M 任务只能读取 Context Pack + 当前 Issue/PR + 目标文件或 diff。
+3. L/XL 任务才允许读取完整规范文档。
+4. Batch Task Package 中必须标注 token-budget。
+
+### 执行中限额
+
+1. 默认优先使用低成本模型（flash）。
+2. 强模型（pro）仅在以下情况使用：L/XL 级别任务、前一次推理质量不足、明确的技术路线判断。
+3. 每次使用强模型必须在 cost_note 中说明原因。
+4. 上下文超过预算阈值（input_tokens > budget.max_input_tokens 或 total_tokens > budget.max_total_tokens）时，应执行超预算处理。
+
+### 超预算处理
+
+当 token 消耗即将或已经超过预算阈值时：
+
+1. 停止扩大上下文（不再读取额外文档）。
+2. 切换短格式回写（使用短格式模板代替完整模板）。
+3. 缩小问题范围或拆分任务。
+4. 必要时回写 `blocked: token-budget-exceeded` 并说明原因。
+5. 不得为降低 token 消耗跳过质量门禁。
+
+### 执行后复盘
+
+1. 任务完成后运行检查脚本记录实际消耗。
+2. 与预算阈值对比，确认是否超预算。
+3. 超预算时在 cost_note 中说明原因和后续改进措施。
+4. 示例：
+
+```bash
+python tools/ai-governance/check_ai_token_budget.py --input 50000 --output 10000 --model deepseek-v4-flash --budget M
+```
+
+### 检查脚本
+
+`tools/ai-governance/check_ai_token_budget.py` 提供可执行检查，根据 input_tokens / output_tokens / 模型单价 / 汇率计算人民币费用，并与预算阈值对比。脚本输出 `AI 成本报告 / AI Cost Report` 短格式。
+
+### 质量门禁
+
+成本闸门不得降低以下门禁：Atomic Task Gate、本地验证、PR、Owner Gate、branch cleanup 和 `merged-main + source branch deleted` 完成定义。
+
+---
+
 ## Token Budget 规则
 
 每个任务在 Issue Intake 时标注 `token-budget`：
