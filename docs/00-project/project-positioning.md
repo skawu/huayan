@@ -1,9 +1,9 @@
 # Huayan 项目定位
 
 > Status: canonical  
-> Sources: `README.md`, `docs/project-brain/vision.md`, `docs/project-brain/current-state.md`
+> Sources: `README.md`, `docs/01-product/business-architecture.md`, `docs/03-architecture/technical-architecture.md`
 
-Huayan 当前以工业 HMI/SCADA 为切入点，但长期定位不是普通 SCADA，而是基于 Qt 6.8.3 / QML 的模型驱动分布式工业应用平台。
+Huayan 是面向工业现场与工程交付的模型驱动工业应用平台，基于 Qt 6.8.3 / QML / C++ / CMake 技术栈。
 
 ## 固定技术路线
 

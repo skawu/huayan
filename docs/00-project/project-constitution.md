@@ -1,7 +1,7 @@
 # Huayan Project Constitution
 
-> Status: canonical  
-> Source: `docs/project-brain/project-constitution.md`  
+> Status: canonical
+> Source: `docs/00-project/documentation-index.md`
 
 # Huayan Project Constitution
 
