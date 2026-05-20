@@ -9,168 +9,191 @@
 
 Huayan is a model-driven industrial application platform for industrial sites and engineering delivery.
 
-Business architecture must therefore describe how industrial work is modeled, validated, operated, delivered, and reused. Runtime visualization is one delivery form, not the top-level business definition.
+Business architecture must describe how industrial work is modeled, validated, operated, delivered, diagnosed and reused. Runtime visualization is one delivery form, not the top-level business definition.
 
 ## 2. Business Goal
 
 Huayan turns industrial application delivery into a repeatable engineering production line:
 
 ```text
-Scenario → Engineering Model → Data / Event / Action → Runtime Verification → Diagnostics → Delivery Package → Reuse
+Scenario → Engineering Model → Configuration → Runtime Verification → Online Delivery → Diagnostics → Delivery Package → Reuse
 ```
 
-A feature should enter the product roadmap only when it can improve at least one of these links.
+A feature should enter the product roadmap only when it improves engineering modeling, runtime verification, field delivery, diagnostics, delivery evidence, or reusable industry assets.
 
-## 3. Target Users
+## 3. Business Architecture Decision
+
+Project Owner confirmed the following product direction:
+
+1. Designer is an industrial application engineering IDE, not Runtime frontend.
+2. Runtime separates user interaction from business execution.
+3. Frontends may include PC desktop UI, tablet app and mobile app.
+4. Backend services may run on the same machine, another machine or server.
+5. Backend services should generally be containerized; K3S may be considered for multi-node deployment.
+6. MQTT is one optional runtime communication method, not the only or mandatory method.
+7. Designer must support offline engineering and online commissioning/application scenarios.
+8. Designer should eventually support backend configuration and application deployment, especially when the runtime environment such as K3S has been prepared.
+9. AI does not participate in runtime control. It may be used as a sensor-like data source for business judgment and may analyze runtime/historical data for diagnosis and domain knowledge accumulation.
+
+## 4. Target Users
 
 | User group | Primary goal | Huayan value |
 |---|---|---|
-| Engineering developer | Build a runnable industrial application from requirements and point lists | Model-driven project creation and validation |
-| Automation engineer | Connect field data, define actions, verify behavior | DataFlow / EventFlow / diagnostic loop |
-| System integrator | Deliver repeatable industry solutions | Templates, delivery package, reusable assets |
-| Field commissioning engineer | Verify that the delivered system runs correctly | Runtime diagnostics, logs, quality state, checklists |
-| Industry solution team | Package repeatable domain knowledge | Industry model, point templates, pages, alarms, reports |
-| Platform extender | Add adapters, services, tools, and AI capabilities | Stable model and service boundaries |
+| Engineering developer | Build runnable industrial applications from requirements and point lists | model-driven project creation and validation |
+| Automation engineer | Configure data, actions and service behavior | DataFlow / EventFlow / backend service contracts |
+| System integrator | Deliver repeatable solutions across sites | templates, deployment profiles, delivery packages |
+| Field commissioning engineer | Validate online behavior and diagnose problems | Runtime diagnostics, logs, quality state, online configuration |
+| Operation and maintenance user | Observe site state and historical behavior | multi-terminal frontend, diagnostics, AI-assisted analysis |
+| Industry solution team | Package repeatable domain knowledge | industry objects, point templates, pages, alarms, reports |
+| Platform extender | Add adapters, services, tools and AI capability | stable model and service boundaries |
 
-## 4. Business Objects
+## 5. Business Objects
 
-Huayan business objects are organized around engineering delivery, not screen drawing.
+Huayan business objects are organized around engineering delivery and runtime operation.
 
 | Object | Meaning | Main owner |
 |---|---|---|
-| Project | Deliverable engineering unit | Designer / Backend Services |
-| ProjectDocument | Serialized fact source of the project | ProjectModel / Validator |
-| Page | Runtime interaction and display unit | Designer / Runtime UI |
-| Component | Reusable industrial interaction or display element | Component library |
-| Tag | Industrial data point or logical variable | TagService / Backend |
-| DataSource | Logical source of tag values | Backend / Adapter Service |
-| Binding | DataFlow from tag/model to UI property | Runtime UI + Backend contract |
-| Action | EventFlow from user/system event to command or model update | Runtime UI + Backend command service |
-| Alarm | State rule and notification object | Alarm service |
-| Trend / History | Time-series observation and replay object | History service |
+| Project | Deliverable engineering unit | Designer / ProjectService |
+| ProjectDocument | Serialized engineering fact source | ProjectModel / ProjectValidator |
+| DeploymentProfile | Defines single-machine, local multi-process or multi-node deployment | Designer / deployment tooling |
+| RuntimePackage | Deployable runtime artifact generated from project and profile | Designer / delivery tooling |
+| Page | Interaction and display unit | Designer / frontend |
+| Component | Reusable industrial UI or interaction element | component library |
+| FrontendApp | PC desktop, tablet or mobile interaction endpoint | Runtime UI / client apps |
+| Tag | Industrial data point or logical variable | TagService |
+| DataSource | Logical source of tag values | Backend / AdapterService |
+| Binding | DataFlow from data/model to frontend property | frontend + backend contract |
+| Action | EventFlow from user/system event to service request | ActionService |
+| Alarm | State rule and notification object | AlarmService |
+| Trend / History | Time-series observation and replay object | TrendService / HistoryService |
+| ServiceConfig | Backend service configuration | Designer / deployment profile |
 | User / Role | Permission and audit subject | Auth / Audit service |
-| Industry Template | Reusable domain package | Industry package team |
-| Delivery Package | Files, reports, validation logs, runtime profile | Delivery governance |
-| AI Draft | Assistant-generated proposal before validation | AI ToolRegistry / Validator |
+| Industry Template | Reusable domain package | industry package team |
+| Delivery Package | files, reports, validation logs, deployment profile | delivery governance |
+| AI Draft | assistant-generated proposal before validation | AI ToolRegistry / Validator |
+| AI Sensor Result | AI-generated analysis result exposed as data input, not control authority | AI analysis service / TagService boundary |
 
-## 5. Core Business Loop
+## 6. Core Business Loop
 
 ```text
 1. Define scenario and delivery goal
-2. Create or import point list and industry objects
+2. Select or create industry template
 3. Build ProjectDocument
-4. Configure pages, components, bindings, actions, alarms and trends
-5. Validate model consistency
-6. Run Runtime profile
-7. Verify DataFlow / EventFlow / diagnostics
-8. Export delivery assets and acceptance evidence
-9. Reuse the project as an industry template or package
+4. Configure pages, components, tags, bindings, actions, alarms and trends
+5. Configure backend services and deployment profile
+6. Validate model and deployment consistency
+7. Run offline simulation or online commissioning
+8. Deploy Runtime UI and backend services
+9. Verify DataFlow, EventFlow, diagnostics and audit evidence
+10. Export delivery assets
+11. Reuse the project as a template or industry package
 ```
 
-The loop must remain valid for local single-machine delivery and future distributed deployment.
+The same loop must work for offline design, online commissioning, single-machine deployment and future multi-node deployment.
 
-## 6. Product Capability Layers
+## 7. Offline and Online Designer Modes
+
+Designer must support two different business modes.
+
+| Mode | Purpose | Characteristics |
+|---|---|---|
+| Offline engineering | Build and validate a project without field connection | local model editing, mock/static data, schema validation, package generation |
+| Online commissioning | Connect to runtime backend for validation and configuration | service status, live data view, backend config update, deployment operation, diagnostics |
+
+Offline mode is the baseline for engineering creation. Online mode is required for field commissioning and later deployment management.
+
+## 8. Product Capability Layers
 
 | Layer | Responsibility | Examples |
 |---|---|---|
 | Engineering Model | Holds the project fact source | ProjectDocument, schema, ProjectValidator |
-| Engineering Authoring | Creates and edits the model | Designer, importers, template wizard, AI draft tools |
-| Runtime Interaction | Human-machine interaction and visual delivery | Desktop Runtime UI, kiosk mode, diagnostic view |
-| Runtime Backend | Executes business services | Tag, binding, action, alarm, trend, audit, history |
-| Data Access | Connects external systems through controlled boundaries | ProtocolAdapter Service, mock/static sources, future OPC UA / MQTT adapters |
-| Delivery Governance | Makes project delivery reviewable | checklist, logs, reports, version records |
-| Industry Assets | Packages reusable industry knowledge | point templates, pages, alarms, acceptance checklist |
-| AI Engineering | Assists generation, checking, and documentation | Provider Gateway, ContextBuilder, ToolRegistry, ResultValidator |
+| Engineering IDE | Creates, validates and packages the model | Designer, importers, templates, AI tools |
+| Runtime Frontend | Human interaction and visual delivery | PC desktop UI, tablet app, mobile app, kiosk view |
+| Runtime Backend | Executes business services | Tag, action, alarm, trend, history, audit, diagnostics |
+| Communication Boundary | Connects frontend/backend/services | local API, IPC, MQTT or other reviewed method |
+| Data Access | Controlled external data access | ProtocolAdapter service, mock/static sources, future protocol services |
+| Deployment | Runs backend and frontend in selected profile | local process, container, K3S, server deployment |
+| Delivery Governance | Makes delivery reviewable | checklist, logs, reports, version records |
+| Industry Assets | Packages reusable domain knowledge | point templates, pages, alarms, acceptance checklist |
+| AI Engineering | Assists generation, diagnosis and knowledge accumulation | Provider Gateway, ContextBuilder, ToolRegistry, analysis service |
 
-## 7. Designer, Runtime, Backend, Template, AI Relationship
+## 9. Designer, Runtime, Backend, Template and AI Relationship
 
 ```text
 Designer
   → edits ProjectDocument
+  → supports offline modeling and online commissioning
   → manages templates and project assets
-  → previews model consistency
+  → configures backend services and deployment profile
+  → may deploy applications when runtime environment is prepared
 
-Runtime UI
-  → loads a ProjectDocument or runtime package
+Runtime Frontend
+  → PC / tablet / mobile interaction endpoint
   → renders pages and components
   → sends user actions to backend services
-  → displays diagnostics and status
+  → displays diagnostics, alarm, trend and status
 
 Runtime Backend Services
-  → provide tag, action, alarm, trend, history, audit and adapter services
+  → provide tag, action, alarm, trend, history, audit, diagnostics and adapter services
   → own business execution boundaries
-  → expose controlled message/API contracts
+  → may run in containers on local machine, other machine or server
 
 Industry Templates
   → predefine objects, tags, pages, alarms, actions and delivery checklist
   → instantiate into ProjectDocument
 
-AI Engineering Assistant
-  → reads context
-  → proposes modelDraft
-  → requires apply → validate → diff → human confirmation
+AI Engineering and Analysis
+  → reads engineering and runtime context
+  → proposes modelDraft under validation flow
+  → analyzes runtime and historical data
+  → may expose analysis result as sensor-like data
+  → must not directly control runtime execution
 ```
 
-## 8. Open Core, Industry Package and Engineering Delivery Boundary
+## 10. Open Core, Industry Package and Engineering Delivery Boundary
 
 | Package | Scope | Should include | Should not include |
 |---|---|---|---|
-| Open core | Common model, Runtime baseline, Designer baseline, validation, docs | ProjectDocument, Runtime UI, local backend baseline, mock/static data, plugin contracts | Customer secrets, closed industry assets, commercial-only dependencies |
-| Industry package | Domain reusable assets | industry objects, templates, pages, alarms, checklists | core engine changes without upstreaming contracts |
-| Engineering delivery version | Project-specific deliverable | project files, deployment profile, validation reports, runtime package | hidden logic outside model and service contracts |
+| Open core | common model, Runtime baseline, Designer baseline, validation, docs | ProjectDocument, Runtime frontend baseline, local backend baseline, mock/static data, service contracts | customer secrets, closed industry assets, commercial-only dependencies |
+| Industry package | domain reusable assets | industry objects, templates, pages, alarms, checklist, reports | hidden logic outside model/service contracts |
+| Engineering delivery version | project-specific deliverable | project files, deployment profile, validation reports, runtime package | unrecorded service configuration or secrets |
+| Runtime deployment | running services and frontends | container/service profile, backend, frontend, diagnostics | unmanaged manual changes that cannot be traced to profile |
 
-## 9. Business Architecture Decision
-
-Huayan should not continue as a monolithic desktop-only application. The business architecture requires a clear split between:
-
-```text
-Authoring / Interaction Frontend
-Business Execution Backend
-Reusable Engineering Model
-Deployable Runtime Profile
-```
-
-This is necessary because the same engineering model must support:
-
-- local demo and development,
-- single-machine engineering delivery,
-- embedded edge deployment,
-- future multi-node industrial deployment,
-- AI-assisted generation and validation.
-
-## 10. Version Mapping
+## 11. Version Mapping
 
 | Version | Business objective |
 |---|---|
-| V0.1.0.0 | Runtime minimal trusted loop: load model, verify DataFlow/EventFlow, diagnostics with mock/static data |
-| V0.2.0.0 | Engineering model and delivery strengthening: validation, logs, schema evolution, delivery package |
-| V0.3.0.0 | Industry template and AI engineering assistant MVP |
-| V1.0.0.0 | Demonstrable engineering delivery loop with one runnable industry sample and delivery evidence |
-| V2.x | Service-oriented Runtime backend and industry package expansion |
-| V3.x | Distributed Runtime topology, cross-node DataFlow/EventFlow, advanced AI and IEC 61499 mapping |
+| V0.1.0.0 | Runtime minimal trusted loop: local model load, DataFlow/EventFlow, diagnostics with mock/static data |
+| V0.2.0.0 | engineering model and delivery strengthening: validation, logs, schema evolution, service boundary design |
+| V0.3.0.0 | industry template, AI engineering assistant MVP and optional local service prototype |
+| V1.0.0.0 | demonstrable engineering delivery loop with one runnable industry sample and delivery evidence |
+| V2.x | service-oriented Runtime backend, container deployment and industry package expansion |
+| V3.x | distributed Runtime topology, multi-node DataFlow/EventFlow, advanced AI and IEC 61499 mapping |
 
-## 11. Issue Pool Mapping
+## 12. Issue Pool Mapping
 
 | Business target | Existing issue anchor | Decision |
 |---|---|---|
-| Business architecture baseline | #259 / #368 | Complete through this architecture re-baseline |
-| Technical architecture baseline | #260 / #368 | Complete together with runtime split evaluation |
+| Business architecture baseline | #259 / #368 | Complete through architecture re-baseline |
+| Technical architecture baseline | #260 / #368 | Complete with runtime split evaluation |
 | Product definition | #265 / #334 | Keep as product baseline input |
 | V0.1 release gate | #338 | Keep V0.1 as minimal trusted loop, not distributed runtime |
-| AI Provider / Context / Tool / MVP | #321 / #322 / #323 / #324 | Keep as V0.3 planning baseline |
+| AI Provider / Context / Tool / MVP | #321 / #322 / #323 / #324 | Keep as V0.3 planning baseline; add runtime analysis boundary later |
 | Protocol strategy | #272 / #346 | Keep protocol dependencies under governance; do not overcommit V0.1 |
-| Deployment delivery | #276 | Must be reinterpreted through runtime deployment profiles |
+| Deployment delivery | #276 | Must be reinterpreted through deployment profiles and container/K3S option |
 
-## 12. Non-goals
+## 13. Non-goals
 
 - Do not define Huayan as a traditional HMI drawing tool.
-- Do not make AI a general chatbot detached from engineering models.
+- Do not make Designer the runtime frontend.
 - Do not place real business execution in QML.
+- Do not make MQTT the only communication mechanism without technical evaluation.
 - Do not make every service a distributed microservice in V0.1.
 - Do not write planned distributed capability as current implementation.
+- Do not allow AI to participate directly in runtime control.
 
-## 13. Architecture Baseline Conclusion
+## 14. Architecture Baseline Conclusion
 
-Business architecture requires Huayan to evolve from a desktop Runtime shell toward a model-driven engineering platform with separated interaction, backend business services, controlled data access, and deployable profiles.
+Business architecture requires Huayan to evolve toward an engineering IDE plus deployable runtime system: Designer owns modeling and delivery, frontends own interaction, backend services own business execution, deployment profiles decide single-machine or multi-node operation, and AI assists engineering and diagnosis without owning control.
 
-The immediate next step is not code refactoring. The immediate next step is to align the technical architecture and roadmap with this business structure, then split implementation tasks by version and deployment profile.
+The immediate next step is not code refactoring. The immediate next step is to align technical architecture and roadmap with this business structure, then split implementation tasks by version and deployment profile.
