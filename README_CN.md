@@ -85,6 +85,8 @@ Runtime
   └─ Mock / Static data  V0.1 验证基线
 ```
 
+> 注：上图为 V0.1 本地最小闭环架构示意。长期目标架构以 `docs/01-product/business-architecture.md`、`docs/03-architecture/technical-architecture.md` 和 `docs/03-architecture/runtime-frontend-backend-mqtt-architecture.md` 三份 canonical 架构文档为准。
+
 ### 数据流
 
 ```text
@@ -217,6 +219,11 @@ ctest --test-dir build --output-on-failure
 | 开发者 | `docs/developer/developer-quickstart.md` |
 | 测试 | `tests/README.md` |
 | CI | `docs/04-development/ci-cost-and-trigger-strategy.md` |
+| 架构（canonical） | `docs/01-product/business-architecture.md` |
+| | `docs/03-architecture/technical-architecture.md` |
+| | `docs/03-architecture/runtime-frontend-backend-mqtt-architecture.md` |
+| 文档索引 | `docs/00-project/documentation-index.md` |
+| 文档审计 | `docs/00-project/documentation-cleanup-audit.md` |
 | AI 开发 | `AGENTS.md`, `docs/05-ai-project-os/` |
 
 ---
