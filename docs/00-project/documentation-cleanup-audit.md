@@ -91,7 +91,7 @@ The goal is not to delete documents immediately. The goal is to classify documen
 | `docs/product/v1.1.0.0/prd/*.md` | active/draft | keep or update | PRDs remain useful as scoped feature docs, but must not override #370 architecture. |
 | `docs/schema/page-schema.md` | active | keep | Schema reference; should be cross-checked with ProjectDocument model later. |
 | `tests/README.md` | active | keep | Test docs. |
-| `docs/developer/*.md` | active | keep/update as needed | Build and developer docs should be checked separately. |
+| `docs/04-development/*.md`（部分，另见 docs/developer/ README） | active | keep/update as needed | Build and developer docs should be checked separately. |
 
 ## 7. Archive and Historical Material
 
