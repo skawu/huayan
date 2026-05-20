@@ -1,3 +1,11 @@
+> Status: scoped-reference
+> 本文档为特定功能的 PRD 或设计参考，不作为当前产品或技术架构事实源。
+> 如与 canonical 架构冲突，请以以下文档为准：
+> - `docs/00-project/documentation-index.md`
+> - `docs/01-product/business-architecture.md`
+> - `docs/03-architecture/technical-architecture.md`
+> - `docs/03-architecture/runtime-frontend-backend-mqtt-architecture.md`
+
 # 华颜产品设计系统 V1
 
 ## 1. 品牌口径
