@@ -114,6 +114,90 @@ token-budget: S/M/L/XL
 
 ---
 
+## AI 成本报告 / AI Cost Report
+
+Worker 在 Issue / Batch / PR 完成时，应记录本次任务的 AI 成本摘要。
+
+### 成本记录字段
+
+| 字段（中文） | 英文 key | 说明 |
+|-------------|----------|------|
+| 用量来源 | usage_source | `actual` / `estimated` / `unavailable` |
+| 使用模型 | model | 如 `deepseek-v4-flash` |
+| 输入 tokens | input_tokens |  |
+| 输出 tokens | output_tokens |  |
+| 总 tokens | total_tokens |  |
+| Token 预算 | token_budget | S / M / L / XL |
+| 单价来源 | unit_price_source | `config` / `manual` / `provider-export` / `unavailable` |
+| 预估美元费用 | usd_cost | input_tokens / 1M * input_price + output_tokens / 1M * output_price |
+| 美元人民币汇率 | usd_cny_rate | 来源见示例配置，不得硬编码固定值 |
+| 预估人民币费用 | cny_cost | usd_cost * usd_cny_rate |
+| 是否超预算 | over_budget | yes / no / unknown |
+| 说明 | cost_note | 超标原因、强模型使用原因等 |
+
+### 计算公式
+
+```text
+usd_cost = input_tokens / 1_000_000 * input_price_per_1m
+         + output_tokens / 1_000_000 * output_price_per_1m
+cny_cost = usd_cost * usd_cny_rate
+```
+
+### 单价来源
+
+模型单价参考示例配置 `tools/ai-governance/model_pricing.example.json`。单价不得散落在 Issue 评论中，应通过该示例配置或集中说明维护。
+
+`usd_cny_rate` 美元人民币汇率同样维护在该配置中，不得硬编码固定汇率。
+
+### Token 预算与实际消耗对比
+
+每次任务完成后，应记录 token_budget 与实际消耗的对比。如超标（实际消耗超过 budget 预估一个级别以上），应在 cost_note 中说明原因。
+
+### 模型分级使用记录
+
+如使用了强模型，应在 cost_note 中说明使用强模型的原因（如 L/XL 级别任务、前序推理质量不足等）。
+
+### 无法获得用量时的处理
+
+当 worker runtime 不暴露 usage 时（如第三方 API 不返回 usage 字段），必须回写 `usage_source: unavailable`，不得伪造 actual。
+
+### GitHub 短格式成本回写模板
+
+```markdown
+## AI 成本报告 / AI Cost Report
+
+- 用量来源 usage_source: actual / estimated / unavailable
+- 使用模型 model:
+- 输入 tokens input_tokens:
+- 输出 tokens output_tokens:
+- 总 tokens total_tokens:
+- Token 预算 token_budget: S / M / L / XL
+- 单价来源 unit_price_source: config / manual / provider-export / unavailable
+- 预估美元费用 usd_cost:
+- 美元人民币汇率 usd_cny_rate:
+- 预估人民币费用 cny_cost:
+- 是否超预算 over_budget: yes / no / unknown
+- 说明 cost_note:
+```
+
+Batch Result 短格式：
+
+```markdown
+- AI 成本：¥x.xx，usage_source=actual|estimated|unavailable，model=xxx，token_budget=S/M/L/XL
+```
+
+无法获得用量时：
+
+```markdown
+- AI 成本：unavailable，原因：worker runtime does not expose usage
+```
+
+### 成本统计与质量门禁
+
+成本统计结果仅用于治理和优化，不得因成本控制降低质量门禁。质量门禁违规次数继续保持在 0 次。
+
+---
+
 ## 成本降低评估报告
 
 规则实施后，必须输出 Token 成本降低评估报告，以量化效果并持续优化。
