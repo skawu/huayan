@@ -1,5 +1,14 @@
 # Huayan AI Project OS 开发流程规范
 
+> Status: canonical
+> Language: CN
+> Maintainer: Project Owner
+> Last updated: 2026-05-21
+> Pair: docs/05-ai-project-os/README_CN.md
+> Issue: #451
+
+本文件保留 `docs/05-ai-project-os/` 当前 canonical 规范正文。Phase C-1 仅补齐目录入口，不改写既有 AI Project OS 规则语义。
+
 ## 1. 总则
 
 Huayan AI Project OS 是 Huayan 项目的 AI 协作开发规范，用于统一 AI Agent、大模型、智能体、本地 AI 开发工具和自动化 Worker 参与项目开发时的角色边界、任务来源、执行流程、验证要求、PR 收口和负责人门禁。
@@ -398,8 +407,8 @@ AI 修改任何文件前，必须先向 Issue 回写执行计划。
 | 构建 | `build/` |
 | 普通维护 | `chore/` |
 
-分支必须关联 Issue。  
-禁止无 Issue 分支。  
+分支必须关联 Issue。
+禁止无 Issue 分支。
 禁止长期保留无理由分支。
 
 ---
