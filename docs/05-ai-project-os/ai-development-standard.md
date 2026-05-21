@@ -238,7 +238,8 @@ Issue completed = PR merged-main + source branch deleted + result written back
 ```
 
 
-## 11b. PR 范围门禁
+
+### PR 范围门禁
 
 PR 范围门禁独立于 PR Body 内容要求，是本规范的补充检测层。
 

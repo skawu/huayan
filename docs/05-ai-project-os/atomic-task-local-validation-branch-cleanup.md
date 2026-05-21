@@ -116,6 +116,10 @@ DeepSeek TUI：
 
 ## 8. 完成定义
 
+`Issue completed = PR merged-main + source branch deleted + result written back`
+
+缺少源分支删除，不得 completed。
+
 
 ## 9. PR 范围门禁
 
@@ -124,7 +128,6 @@ DeepSeek TUI：
 Worker 在 PR ready-for-review 前必须执行以下文件范围检查：
 
 ```bash
-# 查看 PR 涉及的全部变更文件
 git diff origin/main...HEAD --name-only
 ```
 
@@ -159,8 +162,3 @@ PR 的变更文件必须与 Issue scope 一致。超出范围的文件必须移�
 - docs 治理 PR 和 code 功能 PR 可以并行执行，但 PR 本身必须范围隔离。
 - code PR 不能混入 docs 治理变更（如旧目录状态头修改）。
 - docs PR 不能修改业务代码。
-
-
-`Issue completed = PR merged-main + source branch deleted + result written back`
-
-缺少源分支删除，不得 completed。
