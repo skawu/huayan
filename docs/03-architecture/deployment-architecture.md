@@ -10,9 +10,9 @@ Huayan 支持三种部署模式，由部署配置文件决定：
 
 | 模式 | 适用场景 | Frontend | Backend | 通信方式 |
 |------|----------|----------|---------|----------|
-| 单机 (single) | V0.1 本地验证兼容模式 | 同一进程 | 同一进程 (embedded) | 进程内调用 | Target: frontend-backend separated |
+| 单机 (single) | V0.1 本地验证兼容模式 | 同一进程 | 同一进程 (embedded) | 进程内调用 |
 | 分离 (separated) | 产线级部署（目标架构） | PC/Tablet/Mobile | 独立服务/容器 | MQTT/WebSocket |
-| 集群 (k3s) | 大型项目、高可用、多站点 | 多终端独立连接 | K3S 集群 Pod | K3S MQTT/NATS |
+| 集群 (k3s) | 大型项目、高可用、多站点 | 多终端独立连接 | K3S 集群 Pod | 通过部署的 MQTT/NATS/gRPC 服务通信 |
 
 ## 2. 单机模式 (V0.1 默认)
 
@@ -96,6 +96,7 @@ Runtime Backend 服务以 Pod 形式在 K3S 集群中运行，多 Frontend 通�
 - 服务间通信以 MQTT / NATS / gRPC 等协议连接，由部署配置决定；K3S 不提供内置 MQTT/NATS。
 - MQTT Broker 作为集群内服务或外部依赖，通过 deployment config 引用。
 - 适用于大型煤矿、电力、工厂等多站点监控。
+
 ## 5. 部署切换
 
 部署模式通过配置文件切换，不通过代码修改：
