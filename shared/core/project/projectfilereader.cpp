@@ -74,6 +74,19 @@ bool ProjectFileReader::readProjectDocument(const QString &filePath, ProjectDocu
         document->project = ProjectModel::fromJson(rootObject);
     }
 
+    // ── Minimal schema validation ──
+    const QString &sv = document->project.schemaVersion;
+    if (sv.isEmpty()) {
+        assignError(errorMessage, QStringLiteral("Missing or empty schemaVersion."));
+        return false;
+    }
+
+    const QString &pid = document->project.projectId;
+    if (pid.isEmpty()) {
+        assignError(errorMessage, QStringLiteral("Missing or empty projectId."));
+        return false;
+    }
+
     assignError(errorMessage, QString());
     return true;
 }

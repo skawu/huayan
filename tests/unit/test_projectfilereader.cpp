@@ -32,6 +32,9 @@ private slots:
     void writeAndReadProjectDocumentRoundTrip();
     void invalidInputReportsError();
     void missingRequiredFieldReportsError();
+    void testMissingSchemaVersionReportsError();
+    void testMissingProjectIdReportsError();
+    void testValidMinimalProjectPasses();
 };
 
 void TestProjectFileReader::readProjectDocumentWrapper()
@@ -187,6 +190,45 @@ void TestProjectFileReader::missingRequiredFieldReportsError()
     QString errorMessage;
     QVERIFY(!ProjectFileReader::readProjectDocument(filePath, &document, &errorMessage));
     QVERIFY(!errorMessage.isEmpty());
+}
+
+void TestProjectFileReader::testMissingSchemaVersionReportsError()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString filePath = dir.filePath(QStringLiteral("empty-schema.hy"));
+    copyTestData(QStringLiteral("empty_schema.json"), filePath);
+
+    ProjectDocument doc;
+    QString error;
+    QVERIFY(!ProjectFileReader::readProjectDocument(filePath, &doc, &error));
+    QVERIFY(error.contains(QStringLiteral("schemaVersion")));
+}
+
+void TestProjectFileReader::testMissingProjectIdReportsError()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString filePath = dir.filePath(QStringLiteral("no-id.hy"));
+    copyTestData(QStringLiteral("no_project_id.json"), filePath);
+
+    ProjectDocument doc;
+    QString error;
+    QVERIFY(!ProjectFileReader::readProjectDocument(filePath, &doc, &error));
+    QVERIFY(error.contains(QStringLiteral("projectId")));
+}
+
+void TestProjectFileReader::testValidMinimalProjectPasses()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString filePath = dir.filePath(QStringLiteral("valid.hy"));
+    copyTestData(QStringLiteral("valid_minimal.json"), filePath);
+
+    ProjectDocument doc;
+    QString error;
+    QVERIFY(ProjectFileReader::readProjectDocument(filePath, &doc, &error));
+    QCOMPARE(doc.project.projectId, QStringLiteral("valid-test"));
 }
 
 QTEST_MAIN(TestProjectFileReader)
