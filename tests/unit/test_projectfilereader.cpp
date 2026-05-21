@@ -26,6 +26,13 @@ private slots:
             "documentType": "huayan-project",
             "storageFormat": "json",
             "metadata": { "source": "unit-test" },
+            "deploymentProfile": {
+                "mode": "separated",
+                "mqtt_broker": "mqtt://localhost:1883",
+                "backend_image": "huayan/runtime-backend:v0.1",
+                "data_dir": "data",
+                "log_dir": "logs"
+            },
             "project": {
                 "schemaVersion": "1.1",
                 "projectId": "reader-test",
@@ -48,6 +55,11 @@ private slots:
                  qPrintable(errorMessage));
         QCOMPARE(document.documentVersion, QStringLiteral("1.1.0"));
         QCOMPARE(document.project.projectId, QStringLiteral("reader-test"));
+        QCOMPARE(document.deploymentProfile.mode, DeploymentProfile::Mode::Separated);
+        QCOMPARE(document.deploymentProfile.mqttBroker, QStringLiteral("mqtt://localhost:1883"));
+        QCOMPARE(document.deploymentProfile.backendImage, QStringLiteral("huayan/runtime-backend:v0.1"));
+        QCOMPARE(document.deploymentProfile.dataDir, QStringLiteral("data"));
+        QCOMPARE(document.deploymentProfile.logDir, QStringLiteral("logs"));
         QCOMPARE(document.project.tags.size(), 1);
         QCOMPARE(document.project.pages.size(), 1);
         QCOMPARE(document.metadata.value(QStringLiteral("source")).toString(), QStringLiteral("unit-test"));
@@ -81,7 +93,50 @@ private slots:
                  qPrintable(errorMessage));
         QCOMPARE(document.documentType, QStringLiteral("huayan-project"));
         QCOMPARE(document.project.projectId, QStringLiteral("legacy-project"));
+        QCOMPARE(document.deploymentProfile.mode, DeploymentProfile::Mode::Single);
         QCOMPARE(document.project.pages.first().id, QStringLiteral("overview"));
+    }
+
+    void readDeploymentAliasAsDocument()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+
+        const QString filePath = dir.filePath(QStringLiteral("deployment-alias.hy"));
+        QFile file(filePath);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        file.write(R"({
+            "documentVersion": "1.1.0",
+            "documentType": "huayan-project",
+            "storageFormat": "json",
+            "deployment": {
+                "mode": "k3s",
+                "mqtt_broker": "mqtt://broker:1883",
+                "backend_image": "huayan/backend:test",
+                "data_dir": "/var/lib/huayan",
+                "log_dir": "/var/log/huayan"
+            },
+            "project": {
+                "schemaVersion": "1.1",
+                "projectId": "deployment-alias",
+                "name": "Deployment Alias",
+                "entryPageId": "main",
+                "designResolution": { "width": 1280, "height": 720 },
+                "tags": [],
+                "pages": []
+            }
+        })");
+        file.close();
+
+        ProjectDocument document;
+        QString errorMessage;
+        QVERIFY2(ProjectFileReader::readProjectDocument(filePath, &document, &errorMessage),
+                 qPrintable(errorMessage));
+        QCOMPARE(document.deploymentProfile.mode, DeploymentProfile::Mode::K3s);
+        QCOMPARE(document.deploymentProfile.mqttBroker, QStringLiteral("mqtt://broker:1883"));
+        QCOMPARE(document.deploymentProfile.backendImage, QStringLiteral("huayan/backend:test"));
+        QCOMPARE(document.deploymentProfile.dataDir, QStringLiteral("/var/lib/huayan"));
+        QCOMPARE(document.deploymentProfile.logDir, QStringLiteral("/var/log/huayan"));
     }
 
     void writeAndReadProjectDocumentRoundTrip()
@@ -92,6 +147,11 @@ private slots:
         ProjectDocument source;
         source.documentVersion = QStringLiteral("1.1.0");
         source.metadata.insert(QStringLiteral("author"), QStringLiteral("ctest"));
+        source.deploymentProfile.mode = DeploymentProfile::Mode::Single;
+        source.deploymentProfile.mqttBroker = QStringLiteral("mqtt://localhost:1883");
+        source.deploymentProfile.backendImage = QStringLiteral("huayan/runtime-backend:v0.1");
+        source.deploymentProfile.dataDir = QStringLiteral("data");
+        source.deploymentProfile.logDir = QStringLiteral("logs");
         source.project.projectId = QStringLiteral("roundtrip");
         source.project.name = QStringLiteral("Round Trip");
         source.project.entryPageId = QStringLiteral("page-1");
@@ -115,10 +175,24 @@ private slots:
         QVERIFY2(ProjectFileReader::writeProjectDocument(filePath, source, &errorMessage),
                  qPrintable(errorMessage));
 
+        QFile writtenFile(filePath);
+        QVERIFY(writtenFile.open(QIODevice::ReadOnly));
+        const QJsonObject writtenRoot = QJsonDocument::fromJson(writtenFile.readAll()).object();
+        const QJsonObject writtenDeployment = writtenRoot.value(QStringLiteral("deploymentProfile")).toObject();
+        QVERIFY(writtenDeployment.contains(QStringLiteral("mqtt_broker")));
+        QVERIFY(writtenDeployment.contains(QStringLiteral("backend_image")));
+        QVERIFY(writtenDeployment.contains(QStringLiteral("data_dir")));
+        QVERIFY(writtenDeployment.contains(QStringLiteral("log_dir")));
+
         ProjectDocument loaded;
         QVERIFY2(ProjectFileReader::readProjectDocument(filePath, &loaded, &errorMessage),
                  qPrintable(errorMessage));
         QCOMPARE(loaded.project.projectId, source.project.projectId);
+        QCOMPARE(loaded.deploymentProfile.mode, DeploymentProfile::Mode::Single);
+        QCOMPARE(loaded.deploymentProfile.mqttBroker, source.deploymentProfile.mqttBroker);
+        QCOMPARE(loaded.deploymentProfile.backendImage, source.deploymentProfile.backendImage);
+        QCOMPARE(loaded.deploymentProfile.dataDir, source.deploymentProfile.dataDir);
+        QCOMPARE(loaded.deploymentProfile.logDir, source.deploymentProfile.logDir);
         QCOMPARE(loaded.project.pages.size(), 1);
         QCOMPARE(loaded.project.tags.first().value.toString(), QStringLiteral("running"));
     }

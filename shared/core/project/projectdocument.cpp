@@ -7,6 +7,7 @@ QJsonObject ProjectDocument::toJson() const
     json["documentType"] = documentType;
     json["storageFormat"] = storageFormat;
     json["project"] = project.toJson();
+    json["deploymentProfile"] = deploymentProfile.toJson();
     json["metadata"] = QJsonObject::fromVariantMap(metadata);
     return json;
 }
@@ -23,6 +24,10 @@ ProjectDocument ProjectDocument::fromJson(const QJsonObject &json)
     document.documentType = json.value("documentType").toString("huayan-project");
     document.storageFormat = json.value("storageFormat").toString("json");
     document.project = ProjectModel::fromJson(json.value("project").toObject());
+    const QJsonValue deploymentValue = json.contains("deploymentProfile")
+        ? json.value("deploymentProfile")
+        : json.value("deployment");
+    document.deploymentProfile = DeploymentProfile::fromJson(deploymentValue.toObject());
     document.metadata = json.value("metadata").toObject().toVariantMap();
     return document;
 }
