@@ -1,9 +1,11 @@
 # Huayan 文档治理标准
 
-> 状态：canonical-draft
-> 维护者：Project Owner
-> 更新时间：2026-05-20
-> 关联：#387
+> Status: canonical-draft
+> Language: CN
+> Maintainer: Project Owner
+> Last updated: 2026-05-21
+> Pair: docs/00-project/documentation-governance-standard_EN.md
+> 关联：#387、#443
 
 ## 1. 目标
 
@@ -14,9 +16,12 @@
 - 当前事实源唯一；
 - 文档目录结构稳定；
 - 历史文档不误导贡献者和 worker；
-- 中文、英文边界清晰；
+- 文档按用户角色和文档类别双入口组织；
+- 中文、英文成对维护，命名边界清晰；
 - 文档变更可审计、可回滚、可验证；
 - 新增文档必须归类，不能继续制造目录垃圾。
+
+文档信息架构和双语命名规则以 `docs/00-project/documentation-information-architecture_CN.md` / `docs/00-project/documentation-information-architecture_EN.md` 为准。
 
 ## 2. 上位原则
 
@@ -49,7 +54,7 @@ Huayan 的上位定位是：
 
 ## 4. 文档状态
 
-每篇文档顶部必须有状态头。
+每篇长期文档顶部必须有状态头。
 
 允许状态：
 
@@ -65,32 +70,55 @@ Huayan 的上位定位是：
 | archived | 已归档 | 否 |
 | delete-candidate | 删除候选 | 否 |
 
-推荐状态头格式：
+长期文档状态头格式：
 
 ```markdown
-> 状态：canonical
-> 维护者：Project Owner
-> 更新时间：YYYY-MM-DD
-> 替代关系：如适用
-> 关联：Issue / PR
+> Status: canonical / active / draft / archived / superseded
+> Language: CN / EN
+> Maintainer: Project Owner
+> Last updated: YYYY-MM-DD
+> Pair: <paired CN/EN document path>
+> Issue: #<number>（如适用）
 ```
 
-## 5. 语言规则
+## 5. 语言和命名规则
 
-默认规则：
+### 5.1 根目录 README 特例
 
-- `README.md` 使用英文。
-- `README_CN.md` 使用中文。
-- `docs/` 下 canonical、governance、product、architecture、roadmap、release、AI 协作文档默认使用中文。
-- 类名、文件名、目录名、命令、协议名、API 名称、英文缩写允许保留英文。
-- 不允许一篇中文文档中混入大段英文叙述。
+根目录 `README.md` 是 GitHub 默认渲染入口，固定为英文版，豁免 `_EN` 后缀。
+
+根目录中文入口固定为：
+
+```text
+README_CN.md
+```
+
+根目录不使用 `README_EN.md`，避免破坏 GitHub 默认阅读路径。
+
+### 5.2 docs README 特例
+
+`docs/README.md` 是 docs 目录在 GitHub 中的默认渲染入口，原则上使用英文，豁免 `_EN` 后缀。
+
+`docs/README_CN.md` 是中文文档中心入口。
+
+### 5.3 普通长期文档
+
+除 README 特例外，长期文档必须使用 CN / EN 后缀区分语言：
+
+```text
+<topic>_CN.md
+<topic>_EN.md
+```
+
+迁移期已有无后缀文档属于迁移债务，不得继续扩散；后续通过 Atomic Task 逐步重命名或补齐配对文档。
+
+### 5.4 内容语言边界
+
+- 中文文档正文使用中文；
+- 英文文档正文使用英文；
+- 类名、文件名、目录名、命令、协议名、API 名称、英文缩写允许保留英文；
+- 不允许一篇中文文档中混入大段英文叙述；
 - 不允许一篇英文文档中混入大段中文说明。
-- 未来如需英文镜像文档，统一放入 `docs/en/`，不得与中文 canonical 文档混排。
-
-例外：
-
-- 代码块、命令、路径、配置项可以保留原文。
-- 标准英文名称如 MQTT、Qt、QML、CMake、Runtime、Designer、ProjectDocument 可保留。
 
 ## 6. 目录规则
 
@@ -123,25 +151,49 @@ docs/records/
 docs/roles/
 docs/user/
 docs/07-audits/
+docs/08-records/
+docs/09-archive/
+docs/02-architecture/
+docs/03-design/
+docs/06-epics/
 ```
 
 迁移期允许这些目录暂时存在，但只允许做迁移、归档或删除，不允许继续新增长期内容。
 
 ## 7. 文档类型边界
 
-| 类型 | 应放目录 | 说明 |
-|---|---|---|
-| 项目定义、文档治理、当前状态 | `00-project/` | 项目级事实源和治理规则 |
-| 产品定位、业务架构、产品基线 | `01-product/` | 产品与业务事实源 |
-| roadmap、release gate、milestone | `02-roadmap/` | 当前路线与里程碑 |
-| 技术架构、Runtime、Designer、模型 | `03-architecture/` | 技术事实源 |
-| 开发、安全、依赖、测试、CI | `04-development/` | 工程开发规则 |
-| AI 协作、worker 规范、Batch | `05-ai-project-os/` | AI 项目操作系统 |
-| UI/UX、设计系统、视觉资产 | `06-design/` | 设计事实源与参考 |
-| release notes、发布检查 | `07-release/` | 发布记录和门禁 |
-| 历史资料 | `archive/` | 只读追溯，不作为事实源 |
+| 类型 | 应放目录 | 主要用户 | 说明 |
+|---|---|---|---|
+| 项目定义、文档治理、当前状态 | `00-project/` | Maintainer、PO、AI Agent | 项目级事实源和治理规则 |
+| 产品定位、业务架构、产品基线 | `01-product/` | PO、评估者、业务负责人 | 产品与业务事实源 |
+| roadmap、release gate、milestone | `02-roadmap/` | PO、Release Manager | 当前路线与里程碑 |
+| 技术架构、Runtime、Designer、模型 | `03-architecture/` | 架构师、开发者 | 技术事实源 |
+| 开发、安全、依赖、测试、CI | `04-development/` | 开发者、维护者 | 工程开发规则 |
+| AI 协作、worker 规范、Batch | `05-ai-project-os/` | AI Worker、PO Agent | AI 项目操作系统 |
+| UI/UX、设计系统、视觉资产 | `06-design/` | 设计师、产品、前端开发 | 设计事实源与参考 |
+| release notes、发布检查 | `07-release/` | QA、Release Manager、试用者 | 发布记录和门禁 |
+| 历史资料 | `archive/` | 维护者、审计追溯 | 只读追溯，不作为事实源 |
 
-## 8. 删除、归档、合并标准
+## 8. 用户入口规则
+
+根 README 与 docs README 必须同时提供：
+
+1. 按用户角色导航；
+2. 按文档类别导航。
+
+用户角色至少包括：
+
+- Evaluator / 评估者；
+- User / 试用者；
+- Product / PO / 业务负责人；
+- Architect / 技术负责人；
+- Developer / 贡献者；
+- Designer / UI/UX；
+- QA / Release Manager；
+- AI Worker / PO Agent；
+- Maintainer / Governance。
+
+## 9. 删除、归档、合并标准
 
 ### 必须归档
 
@@ -171,41 +223,44 @@ docs/07-audits/
 - 已在 README / AGENTS / Issue 中引用的文档；
 - 删除后会破坏链接的文档。
 
-## 9. 文档 PR 要求
+## 10. 文档 PR 要求
 
 每个文档 PR 必须写明：
 
 1. 关联 Issue。
 2. 文件清单。
-3. 变更类型：新增 / 更新 / 迁移 / 归档 / 删除。
+3. 变更类型：新增 / 更新 / 迁移 / 归档 / 删除 / 翻译 / 重命名。
 4. 事实源影响。
 5. worker 接手影响。
 6. broken link 检查结果。
 7. 语言一致性检查结果。
-8. 不做范围。
-9. source branch cleanup 计划。
+8. CN / EN 配对影响。
+9. 不做范围。
+10. source branch cleanup 计划。
 
-## 10. Atomic Task 要求
+## 11. Atomic Task 要求
 
 - 目录迁移任务必须单独 Issue、单独 PR。
 - 删除任务必须单独 Issue、单独 PR，逐项列明删除原因。
+- 翻译补齐任务必须单独 Issue 或同类文档小批次 PR。
 - 不允许一个 PR 同时迁移多个不相关目录。
 - 不允许文档目录重构和业务代码修改混在一起。
 - 不允许 worker 自行扩大删除范围。
 
-## 11. 防回归要求
+## 12. 防回归要求
 
 后续应建立脚本或检查项：
 
 - docs 目录白名单检查；
 - broken link 检查；
 - 文档状态头检查；
+- CN / EN 配对检查；
 - 中英文混写抽检；
 - 禁止新增未编号长期目录；
 - 禁止从 archive 文档创建 worker 执行任务。
 
-## 12. 当前执行裁决
+## 13. 当前执行裁决
 
 #387 是 Clean-room 重建任务。前一轮 #372 的 header 式治理只能作为历史过渡，不再作为最终文档治理方案。
 
-后续所有 docs 清理必须以本文档和 `documentation-target-tree.md`、`documentation-migration-plan.md` 为准。
+#443 是 #387 的信息架构与双语规则重基线。后续所有 docs 清理必须以本文档、`documentation-information-architecture_CN.md`、`documentation-target-tree.md`、`documentation-migration-plan.md` 为准。
