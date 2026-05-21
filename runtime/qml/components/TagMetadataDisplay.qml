@@ -114,6 +114,7 @@ Item {
         qualityLabel.text = "offline"
         timestampLabel.text = "—"
         sourceLabel.text = "—"
+        sequenceLabel.text = "—"
     }
 
     // ── UI ──
