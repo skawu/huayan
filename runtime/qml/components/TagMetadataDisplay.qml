@@ -8,8 +8,8 @@ import QtQuick.Layouts
  * 显示 tag 的以下元数据：
  * - 名称 / 值
  * - 质量状态 (fresh/good, stale, bad, offline, unknown)
- * - 时间戳
- * - 数据源
+ *   支持 quality 为字符串 ("good", "fresh", "stale", "bad") 或数字 (0-4)
+ * - 时间戳 / 数据源 / 序列号
  *
  * 入口：可通过 Runtime 调试面板或状态栏加载。
  * 关联：#428、#422、#410
@@ -24,9 +24,7 @@ Item {
 
     signal tagQualityChanged(string tagName, int quality, string description)
 
-    onTagNameChanged: {
-        updateDisplay()
-    }
+    onTagNameChanged: updateDisplay()
 
     Timer {
         interval: root.updateIntervalMs
@@ -35,50 +33,87 @@ Item {
         onTriggered: updateDisplay()
     }
 
+    /// Resolve quality state from dataBridge.getTagInfo().
+    /// Handles qualityState string, qualityString string, and numeric quality (0-4).
+    /// Returns { state: "fresh"|"stale"|"offline"|"unknown", label: "display text" }
+    function resolveQuality(info) {
+        var rawStr = (info.qualityState || info.qualityString || "").toString().toLowerCase().trim()
+        var rawNum = info.quality !== undefined ? Number(info.quality) : NaN
+
+        // Priority: string-based resolution
+        if (rawStr === "good" || rawStr === "fresh") {
+            return { state: "fresh", label: "fresh" }
+        }
+        if (rawStr === "stale") {
+            return { state: "stale", label: "stale" }
+        }
+        if (rawStr === "bad") {
+            return { state: "offline", label: "bad" }
+        }
+        if (rawStr === "offline" || rawStr === "disconnected") {
+            return { state: "offline", label: "offline" }
+        }
+        if (rawStr === "unknown") {
+            return { state: "unknown", label: "unknown" }
+        }
+        if (rawStr.length > 0) {
+            // Unrecognised string — display it raw as unknown
+            return { state: "unknown", label: rawStr }
+        }
+
+        // Fallback: numeric resolution (only when no string info)
+        if (!isNaN(rawNum) && rawNum >= 0 && rawNum <= 4) {
+            var code = Math.floor(rawNum)
+            if (code === 0) return { state: "fresh", label: "fresh" }
+            if (code === 1) return { state: "stale", label: "stale" }
+            if (code === 2) return { state: "offline", label: "bad" }
+            if (code === 3) return { state: "unknown", label: "unknown" }
+            if (code === 4) return { state: "offline", label: "offline" }
+        }
+
+        // No usable quality info at all
+        return { state: "unknown", label: "unknown" }
+    }
+
     function updateDisplay() {
         if (!root.dataBridge || root.tagName.length === 0) return
 
         var info = root.dataBridge.getTagInfo(root.tagName)
         if (Object.keys(info).length === 0) {
-            nameLabel.text = root.tagName
-            valueLabel.text = "—"
-            qualityIndicator.color = "#808080"
-            qualityLabel.text = "offline"
-            timestampLabel.text = "—"
-            sourceLabel.text = "—"
+            setOfflineDisplay()
             return
         }
 
         nameLabel.text = info.name || root.tagName
         valueLabel.text = info.value !== undefined ? String(info.value) : "—"
 
-        var qualityStr = info.qualityState || info.qualityString || ""
-        var qualityCode = info.quality !== undefined ? Number(info.quality) : -1
-
-        // Quality color coding
-        if (qualityStr === "good" || qualityCode === 0) {
+        var q = resolveQuality(info)
+        if (q.state === "fresh") {
             qualityIndicator.color = "#00cc66"
             qualityLabel.text = "fresh"
-        } else if (qualityStr === "stale" || qualityCode === 1) {
+        } else if (q.state === "stale") {
             qualityIndicator.color = "#ffaa00"
             qualityLabel.text = "stale"
-        } else if (qualityStr === "bad" || qualityCode === 2) {
+        } else if (q.state === "offline") {
             qualityIndicator.color = "#ff3333"
-            qualityLabel.text = "bad"
-        } else if (qualityStr === "unknown" || qualityCode === 3) {
-            qualityIndicator.color = "#808080"
-            qualityLabel.text = "unknown"
-        } else if (qualityStr === "offline" || qualityCode === 4 || qualityStr === "disconnected") {
-            qualityIndicator.color = "#ff3333"
-            qualityLabel.text = "offline"
+            qualityLabel.text = q.label  // "bad" or "offline"
         } else {
             qualityIndicator.color = "#808080"
-            qualityLabel.text = qualityStr || "unknown"
+            qualityLabel.text = q.label  // "unknown" or raw unrecognised string
         }
 
         timestampLabel.text = info.timestamp || info.lastUpdate || "—"
         sourceLabel.text = info.source || "—"
         sequenceLabel.text = info.sequence !== undefined ? String(info.sequence) : "—"
+    }
+
+    function setOfflineDisplay() {
+        nameLabel.text = root.tagName
+        valueLabel.text = "—"
+        qualityIndicator.color = "#808080"
+        qualityLabel.text = "offline"
+        timestampLabel.text = "—"
+        sourceLabel.text = "—"
     }
 
     // ── UI ──
