@@ -252,7 +252,7 @@ PR 范围门禁独立于 PR Body 内容要求，是本规范的补充检测层�
 | 变更文件自检 | `git diff origin/main...HEAD --name-only` |
 | changed files 口径 | 以 GitHub PR `Files changed` 为准 |
 | allowed files | 仅 Issue scope 范围内的文件 |
-| forbidden files | AGENTS.md / docs/05-ai-project-os/ / canonical 架构文档 / workflow / 非范围业务代码 |
+| forbidden files | 功能类 PR 禁止：AGENTS.md / docs/05-ai-project-os/ / canonical 架构文档 / workflow；治理或规范任务需 Issue 明确授权 |
 | 批次内 rebase | 前序 PR 合并后 rebase latest main |
 | 验证口径 | PR body 数据必须与实际 ctest 结果一致 |
 | docs/code 隔离 | PR 范围不混入 code 和 docs 变更 |

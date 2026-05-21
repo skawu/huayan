@@ -139,11 +139,11 @@ PR 的变更文件必须与 Issue scope 一致。超出范围的文件必须移�
 
 ### forbidden changed files
 
-以下文件禁止在功能类 PR 中修改：
+功能类 PR 禁止修改以下文件。治理或规范任务需 Issue 明确授权：
 
 - `AGENTS.md`
-- `docs/05-ai-project-os/`（除非 Issue 明确指定）
-- `docs/01-product/business-architecture.md`、`docs/03-architecture/technical-architecture.md`、`docs/03-architecture/runtime-frontend-backend-mqtt-architecture.md`（除非 Issue 为架构基线任务）
+- `docs/05-ai-project-os/`
+- `docs/01-product/business-architecture.md`、`docs/03-architecture/technical-architecture.md`、`docs/03-architecture/runtime-frontend-backend-mqtt-architecture.md`
 - 任何 workflow 文件（`.github/workflows/*.yml`）
 - 任何业务代码 `runtime/`、`designer/`、`shared/core/` 不可作为治理类任务范围
 
