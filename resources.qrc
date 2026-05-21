@@ -123,7 +123,7 @@
         <file>runtime/templates/IndustrialDetailTemplate.qml</file>
         <file>runtime/templates/IndustrialVideoTemplate.qml</file>
         <file>runtime/templates/IndustrialVideoP0Template.qml</file>
-        <file>docs/design/industrial-asset-guidelines.md</file>
+        <file>docs/06-design/industrial-asset-guidelines.md</file>
         <file>shared/qml/theme/HySharedDesignTokens.qml</file>
         <file>shared/qml/theme/ThemeTokens.qml</file>
         <file>shared/qml/components/base/HyPanel.qml</file>
