@@ -87,6 +87,7 @@ option(HUAYAN_BUILD_TESTS "Build Huayan unit tests" ON)
 if(HUAYAN_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests/unit)
+    add_subdirectory(tests/smoke)
 endif()
 
 if(WIN32)
