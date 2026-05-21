@@ -1,120 +1,150 @@
 # Huayan Documentation Index
 
 > Status: canonical-draft
+> Language: EN
 > Maintainer: Project Owner
-> Last updated: 2026-05-20
-> Issue: #372
+> Last updated: 2026-05-21
+> Pair: docs/00-project/documentation-index_CN.md
+> Issue: #443, #387
 
 ## 1. Purpose
 
-This document is the top-level documentation entry for Huayan after the architecture re-baseline.
+This document is the top-level documentation index for Huayan after the documentation information-architecture re-baseline.
 
-It prevents agents, contributors and maintainers from using outdated roadmap, current-state, release, queue or architecture documents as the current fact source.
+It prevents agents, contributors, and maintainers from using outdated roadmap, current-state, release, queue, architecture, or handoff documents as the current fact source.
 
-## 2. Highest Project Definition
+## 2. Highest project definition
 
 Huayan is a model-driven industrial application platform for industrial sites and engineering delivery.
 
-SCADA/HMI is only one runtime visualization, monitoring interaction and delivery form inside Huayan. It must not be used as the top-level definition.
+SCADA/HMI is only one runtime visualization, monitoring interaction, and delivery form inside Huayan. It must not be used as the top-level definition.
 
-## 3. Documentation Status Taxonomy
+## 3. Primary entries
 
-| Status | Meaning | Use rule |
+| Entry | Language | Purpose |
 |---|---|---|
-| canonical | Current fact source or binding project rule | Use as primary reference |
-| active | Current working document, but subordinate to canonical docs | Use with related canonical docs |
-| draft | Proposal or planning document not yet final | Do not treat as final decision |
-| superseded | Replaced by newer canonical or active document | Do not use as current fact source |
-| archived | Historical material kept for traceability | Do not use for current execution |
-| delete-candidate | Document likely invalid or redundant | Requires review before deletion |
+| `README.md` | EN | GitHub default root entry, role-based project overview |
+| `README_CN.md` | CN | Chinese root entry |
+| `docs/README.md` | EN | GitHub default documentation center entry |
+| `docs/README_CN.md` | CN | Chinese documentation center entry |
+| `AGENTS.md` | EN/CN mixed operational entry | AI agent unified entry |
 
-## 4. Current Canonical Reading Order
+## 4. Documentation classes
 
-### 4.1 Project and Product
+| Class | Directory | Audience |
+|---|---|---|
+| Project / Governance | `docs/00-project/` | Maintainer, PO, AI Agent |
+| Product / Business | `docs/01-product/` | PO, evaluator, business owner |
+| Roadmap / Planning | `docs/02-roadmap/` | PO, Release Manager, evaluator |
+| Architecture / Model | `docs/03-architecture/` | Architect, developer, AI Agent |
+| Development / Engineering | `docs/04-development/` | Developer, maintainer |
+| AI Project OS | `docs/05-ai-project-os/` | AI Worker, PO Agent, maintainer |
+| Design / UX / Assets | `docs/06-design/` | UI/UX, product, frontend developer |
+| Release / QA | `docs/07-release/` | QA, Release Manager, user |
+| Archive / Historical | `docs/archive/` | Maintainer, audit traceability |
 
-1. `README.md`
-2. `docs/01-product/product-rebaseline.md`
-3. `docs/01-product/business-architecture.md`
-4. `docs/03-architecture/technical-architecture.md`
-5. `docs/03-architecture/runtime-frontend-backend-mqtt-architecture.md`
+## 5. Current documentation governance set
 
-### 4.2 Engineering Model and Runtime
+| Area | Document |
+|---|---|
+| Information architecture and bilingual rules | `docs/00-project/documentation-information-architecture_EN.md` |
+| 信息架构与双语规则 | `docs/00-project/documentation-information-architecture_CN.md` |
+| Governance standard | `docs/00-project/documentation-governance-standard.md` |
+| Target tree | `docs/00-project/documentation-target-tree.md` |
+| Migration plan | `docs/00-project/documentation-migration-plan.md` |
+| Cleanup audit | `docs/00-project/documentation-cleanup-audit.md` |
+| Decision log | `docs/00-project/decision-log.md` |
+
+## 6. Current canonical reading order
+
+### 6.1 Evaluator / Product / Business
+
+1. `README.md` or `README_CN.md`
+2. `docs/README.md` or `docs/README_CN.md`
+3. `docs/01-product/product-rebaseline.md`
+4. `docs/01-product/business-architecture.md`
+5. `docs/02-roadmap/v0.1-runtime-release-gate.md`
+
+### 6.2 Architect / Developer
 
 1. `docs/03-architecture/project-document-model.md`
 2. `docs/03-architecture/technical-architecture.md`
 3. `docs/03-architecture/runtime-frontend-backend-mqtt-architecture.md`
-4. `docs/02-roadmap/v0.1-runtime-release-gate.md`
+4. `docs/04-development/local-build-test-baseline.md`
+5. `tests/README.md`
 
-### 4.3 AI Agent and Worker Onboarding
+### 6.3 AI Agent / Worker / PO Agent
 
 1. `AGENTS.md`
 2. `docs/05-ai-project-os/agent-handoff-index.md`
-3. `docs/05-ai-project-os/huayan-agent-context-pack.md`
-4. Current GitHub Issue or PR
+3. `docs/05-ai-project-os/po-worker-coordination-hard-gate.md`
+4. `docs/05-ai-project-os/huayan-agent-context-pack.md`
+5. Current GitHub Issue or PR
 
 For high-risk tasks, also read the full AI Project OS documents referenced by `AGENTS.md` and `agent-handoff-index.md`.
 
-### 4.4 Security and Dependency Governance
+### 6.4 QA / Release
 
-1. `SECURITY.md`
-2. `docs/04-development/DEPENDENCY_REVIEW.md`
-3. dependency-specific records under `docs/04-development/dependencies/`
-4. future `THIRD-PARTY-NOTICES.md` and SBOM records when added
+1. `docs/02-roadmap/v0.1-runtime-release-gate.md`
+2. `docs/07-release/`
+3. `docs/04-development/local-build-test-baseline.md`
+4. Release-specific validation reports when added
 
-## 5. Documents That Must Not Be Treated as Current Fact Source Alone
+## 7. Bilingual naming rules
 
-The following document classes are useful but cannot override the canonical set above:
+Root README exception:
 
-- historical current-state documents,
-- old release notes,
-- old product roadmap files,
-- old AI queue comments,
-- archived process records,
-- design handoff documents written before the architecture re-baseline,
-- PRD files for older scoped UI tasks.
+```text
+README.md       English GitHub default entry, exempt from _EN
+README_CN.md    Chinese root entry
+```
 
-They may still contain reusable context, but any conflict must be resolved in favor of current main, open GitHub Issues/PRs, and canonical documents.
+docs README exception:
 
-## 6. Current Canonical Architecture Set
+```text
+docs/README.md       English GitHub default docs entry, exempt from _EN
+docs/README_CN.md    Chinese docs entry
+```
 
-| Area | Canonical document |
-|---|---|
-| Product baseline | `docs/01-product/product-rebaseline.md` |
-| Business architecture | `docs/01-product/business-architecture.md` |
-| Technical architecture | `docs/03-architecture/technical-architecture.md` |
-| Runtime frontend/backend/communication architecture | `docs/03-architecture/runtime-frontend-backend-mqtt-architecture.md` |
-| V0.1 Runtime release gate | `docs/02-roadmap/v0.1-runtime-release-gate.md` |
-| Project model | `docs/03-architecture/project-document-model.md` |
-| AI Project OS | `AGENTS.md`, `docs/05-ai-project-os/` |
+Ordinary long-term documents:
 
-## 7. Current Known Re-baseline Decisions
+```text
+<topic>_CN.md
+<topic>_EN.md
+```
 
-- Designer is the industrial application engineering IDE, not Runtime frontend.
-- Designer must support offline modeling and future online commissioning/deployment scenarios.
-- Runtime separates frontend interaction from backend business execution.
-- Runtime frontends may include PC desktop, tablet and mobile clients.
-- Runtime backend services may run on the same machine, another machine or server.
-- Backend services may evolve toward container/K3S deployment profiles.
-- MQTT is an optional candidate communication mechanism, not the only default bus.
-- Industrial runtime data must explicitly handle quality, timestamp and stale-data semantics.
-- AI does not participate directly in Runtime control.
-- AI may assist engineering, diagnosis, runtime analysis, historical analysis and sensor-like data input.
+Existing unsuffixed long-term documents are migration debt and must be handled by future Atomic Tasks.
 
-## 8. Documentation Cleanup Rule
+## 8. Documents that must not be treated as current fact source alone
 
-No document should be deleted only because it is old. It must first be classified in `docs/00-project/documentation-cleanup-audit.md`.
+The following document classes may be useful for traceability but cannot override the canonical set above:
+
+- historical current-state documents;
+- old release notes;
+- old product roadmap files;
+- old AI queue comments;
+- archived process records;
+- design handoff documents written before the architecture re-baseline;
+- PRD files for older scoped UI tasks;
+- documents under old directories awaiting migration.
+
+## 9. Cleanup rule
+
+No document should be deleted only because it is old. It must first be classified by the documentation migration plan or a dedicated cleanup audit.
 
 Allowed actions:
 
-- keep,
-- update,
-- add-superseded-header,
-- move-to-archive,
-- merge-into-canonical,
+- keep;
+- update;
+- translate / pair;
+- rename;
+- move-to-target-directory;
+- move-to-archive;
+- merge-into-canonical;
 - delete-after-review.
 
 Worker cleanup tasks must be created as separate Atomic Tasks after the audit list is accepted.
 
-## 9. Completion Scope of This Document
+## 10. Completion scope of this document
 
-This document is Phase 1 of #372. It establishes the documentation entry and taxonomy. It does not itself move or delete old documents.
+This document indexes the documentation information-architecture baseline. It does not itself move, delete, or translate all old documents.
