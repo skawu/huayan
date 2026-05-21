@@ -1,6 +1,7 @@
 #ifndef HUAYAN_CORE_PROJECT_PROJECTDOCUMENT_H
 #define HUAYAN_CORE_PROJECT_PROJECTDOCUMENT_H
 
+#include "deploymentprofile.h"
 #include "projectmodel.h"
 
 #include <QJsonObject>
@@ -14,6 +15,7 @@ public:
     QString documentType = "huayan-project";
     QString storageFormat = "json";
     ProjectModel project;
+    DeploymentProfile deploymentProfile;
     QVariantMap metadata;
 
     QJsonObject toJson() const;
