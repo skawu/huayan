@@ -33,6 +33,17 @@ inline QString tagQualityToString(TagQuality q) {
     return QStringLiteral("unknown");
 }
 
+inline QString tagQualityState(TagQuality q) {
+    switch (q) {
+        case TagQuality::Good:         return QStringLiteral("fresh");
+        case TagQuality::Stale:        return QStringLiteral("stale");
+        case TagQuality::Bad:          return QStringLiteral("bad");
+        case TagQuality::Disconnected: return QStringLiteral("offline");
+        case TagQuality::Unknown:
+        default:                       return QStringLiteral("unknown");
+    }
+}
+
 /// @brief 从字符串解析 TagQuality
 inline TagQuality tagQualityFromString(const QString &s) {
     if (s == QStringLiteral("good")) return TagQuality::Good;

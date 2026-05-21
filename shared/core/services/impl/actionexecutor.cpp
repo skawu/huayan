@@ -74,6 +74,15 @@ QObject *findChildByObjectName(QObject *root, const QString &objectName)
     return root->findChild<QObject *>(objectName);
 }
 
+bool isUnsafeActionInputState(const QString &state)
+{
+    const QString normalized = state.trimmed().toLower();
+    return normalized == QStringLiteral("stale")
+        || normalized == QStringLiteral("bad")
+        || normalized == QStringLiteral("offline")
+        || normalized == QStringLiteral("disconnected");
+}
+
 QObject *findSceneRootNear(QObject *source)
 {
     for (QObject *current = source; current; current = current->parent()) {
@@ -314,6 +323,25 @@ bool ActionExecutor::doWriteTag(const QString &actionId,
     if (!m_dataBridge) {
         emit actionFailed(actionId, QStringLiteral("writeTag: RuntimeDataBridge is null"));
         return false;
+    }
+
+    const QString inputTagName = firstString(params, {"inputTag", "sourceTag", "guardTag"});
+    if (!inputTagName.isEmpty()) {
+        const QVariantMap inputInfo = m_dataBridge->getTagInfo(inputTagName);
+        if (inputInfo.isEmpty()) {
+            emit actionFailed(actionId, QStringLiteral("writeTag: input tag not found: %1").arg(inputTagName));
+            return false;
+        }
+
+        const QString qualityState = inputInfo.value(QStringLiteral("qualityState"),
+                                                     inputInfo.value(QStringLiteral("qualityString"),
+                                                                     inputInfo.value(QStringLiteral("quality")))).toString();
+        if (isUnsafeActionInputState(qualityState)) {
+            emit actionFailed(actionId,
+                              QStringLiteral("writeTag: input tag '%1' quality is %2")
+                                  .arg(inputTagName, qualityState));
+            return false;
+        }
     }
 
     const bool ok = m_dataBridge->updateTagValue(tagName, value);
