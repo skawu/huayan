@@ -1,16 +1,49 @@
-# 00-project
+# Huayan Project Governance Directory
 
-本目录存放 Huayan 项目的 canonical 项目文档，是新 AI、新负责人和执行者接手项目时的第一入口。
+> Status: canonical-draft
+> Language: EN
+> Maintainer: Project Owner
+> Last updated: 2026-05-21
+> Pair: docs/00-project/README_CN.md
+> Issue: #451
 
-## 主要文件
+This directory is the current entry for project facts, documentation governance, directory refactoring rules, and project-level decision records.
 
-- `project-positioning.md`：项目定位与固定技术路线。
-- `project-constitution.md`：项目宪章与不可漂移原则。
-- `current-state.md`：当前主线状态，必须以 GitHub 当前事实同步。
-- `decision-log.md`：项目关键治理和架构决策记录。
-- `document-governance.md`：文档治理规则。
-- `document-inventory.md`：文档盘点与迁移清单。
+## Who This Directory Serves
 
-## 使用要求
+- Maintainers who need current project-level facts and documentation rules.
+- Project Owner and governance workers who decide directory boundaries and migration order.
+- AI workers who need the current canonical documentation index before reading task Issues or PRs.
 
-新 AI 接手任务时，应先读取本目录的定位、宪章和当前状态，再读取任务关联 Epic、Issue、PR 和 CI 状态。聊天记录不是事实源，GitHub 当前状态才是事实源。
+## Directory Responsibility
+
+- Define documentation information architecture, target tree, and migration plan.
+- Record project-level positioning, constitution, decision logs, and documentation inventory.
+- Provide the canonical index for current documentation facts and governance baselines.
+
+## Recommended Starting Points
+
+| Document | Why read it |
+|---|---|
+| `documentation-index.md` | Current documentation index and reading order. |
+| `documentation-information-architecture_EN.md` | Audience, directory boundary, and bilingual maintenance rules. |
+| `documentation-governance-standard.md` | Status, lifecycle, and documentation governance baseline. |
+| `documentation-target-tree.md` | Target docs tree and directory responsibilities. |
+| `documentation-migration-plan.md` | Migration, archive, and deletion plan. |
+
+## What Should Not Go Here
+
+- Product requirements, PRD content, or market-facing roadmap details.
+- Technical implementation specs that belong in `../03-architecture/` or `../04-development/`.
+- Historical materials that should only be kept for traceability in `../archive/`.
+
+## Migration Relation
+
+- `docs/00-project/` is the target directory for current project and governance documents.
+- Legacy or overlapping materials from `docs/project-brain/` remain migration debt until a later atomic task moves, archives, or deletes them.
+- This task does not migrate or rename any existing project documents; it only closes the directory entry gap.
+
+## Archive Reminder
+
+- Archive materials are not current fact sources.
+- When a project or governance document becomes superseded, it should move to `../archive/` through a later atomic task instead of remaining a competing entry point.
