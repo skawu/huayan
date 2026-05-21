@@ -12,6 +12,32 @@ QString timestampString(const QDateTime &timestamp)
     return timestamp.toUTC().toString(Qt::ISODateWithMs);
 }
 
+TagQuality parseTagQuality(const QVariantMap &tagObject)
+{
+    const QVariant quality = tagObject.value(QStringLiteral("quality"));
+    if (quality.isValid()) {
+        bool ok = false;
+        const int numericQuality = quality.toInt(&ok);
+        if (ok
+            && numericQuality >= static_cast<int>(TagQuality::Good)
+            && numericQuality <= static_cast<int>(TagQuality::Disconnected)) {
+            return static_cast<TagQuality>(numericQuality);
+        }
+
+        const QString qualityText = quality.toString().trimmed().toLower();
+        if (!qualityText.isEmpty()) {
+            return tagQualityFromString(qualityText);
+        }
+    }
+
+    const QString qualityString = tagObject.value(QStringLiteral("qualityString")).toString().trimmed().toLower();
+    if (!qualityString.isEmpty()) {
+        return tagQualityFromString(qualityString);
+    }
+
+    return TagQuality::Unknown;
+}
+
 } // namespace
 
 QStringList StaticTagService::allowedDataTypes()
@@ -76,11 +102,15 @@ bool StaticTagService::updateTagValue(const QString &name, const QVariant &value
         return false;
     }
 
+    const TagQuality oldQuality = it->quality;
     it->value = normalizeValueForType(it->dataType, value);
     it->lastUpdate = QDateTime::currentDateTimeUtc();
     it->quality = TagQuality::Good;
     ++it->sequence;
     emit tagValueChanged(name, it->value);
+    if (oldQuality != it->quality) {
+        emit tagQualityChanged(name, it->quality, tagQualityToString(it->quality));
+    }
     return true;
 }
 
@@ -88,11 +118,15 @@ bool StaticTagService::updateTagValueWithQuality(const QString &name, const QVar
 {
     auto it = m_tags.find(name);
     if (it == m_tags.end()) return false;
+    const TagQuality oldQuality = it->quality;
     it->value = normalizeValueForType(it->dataType, value);
     it->quality = quality;
     it->lastUpdate = QDateTime::currentDateTimeUtc();
     ++it->sequence;
     emit tagValueChanged(name, it->value);
+    if (oldQuality != it->quality) {
+        emit tagQualityChanged(name, it->quality, tagQualityToString(it->quality));
+    }
     return true;
 }
 
@@ -104,6 +138,7 @@ bool StaticTagService::updateTagQuality(const QString &name, TagQuality quality)
     it->quality = quality;
     it->lastUpdate = QDateTime::currentDateTimeUtc();
     ++it->sequence;
+    emit tagQualityChanged(name, it->quality, tagQualityToString(it->quality));
     return true;
 }
 
@@ -244,7 +279,7 @@ bool StaticTagService::loadFromVariantList(const QVariantList &tags, QString *er
         info.source = tagObject.value("source", QStringLiteral("static")).toString();
         info.sequence = tagObject.value("sequence", 0).toULongLong();
         info.lastUpdate = QDateTime::currentDateTimeUtc();
-        info.quality = tagQualityFromString(tagObject.value("quality", QStringLiteral("unknown")).toString());
+        info.quality = parseTagQuality(tagObject);
         const QVariant rawValue = tagObject.contains("value")
             ? tagObject.value("value")
             : defaultValueForType(info.dataType);

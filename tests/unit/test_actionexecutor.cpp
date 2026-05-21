@@ -190,6 +190,55 @@ private slots:
         QCOMPARE(failedSpy.count(), 1);
         QVERIFY(failedSpy.takeFirst().at(1).toString().contains(QStringLiteral("stale")));
     }
+
+    void testWriteTagRejectsUnsafeInputTagAfterBridgeCacheWasCreated_data()
+    {
+        QTest::addColumn<int>("quality");
+        QTest::addColumn<QString>("expectedState");
+
+        QTest::newRow("stale") << static_cast<int>(TagQuality::Stale) << QStringLiteral("stale");
+        QTest::newRow("bad") << static_cast<int>(TagQuality::Bad) << QStringLiteral("bad");
+        QTest::newRow("disconnected") << static_cast<int>(TagQuality::Disconnected) << QStringLiteral("offline");
+    }
+
+    void testWriteTagRejectsUnsafeInputTagAfterBridgeCacheWasCreated()
+    {
+        QFETCH(int, quality);
+        QFETCH(QString, expectedState);
+
+        StaticTagService tagService;
+        QVERIFY(tagService.registerTag(QStringLiteral("operator.command"), QStringLiteral("string")));
+        QVERIFY(tagService.registerTag(QStringLiteral("sensor.input"), QStringLiteral("double")));
+        QVERIFY(tagService.updateTagValueWithQuality(QStringLiteral("sensor.input"), 42.0, TagQuality::Good));
+
+        RuntimeDataBridge dataBridge(&tagService);
+        QVERIFY(tagService.updateTagQuality(QStringLiteral("sensor.input"), static_cast<TagQuality>(quality)));
+
+        ActionExecutor executor;
+        RuntimeTargetObject source;
+        executor.setDataBridge(&dataBridge);
+
+        QVariantMap params;
+        params.insert(QStringLiteral("tag"), QStringLiteral("operator.command"));
+        params.insert(QStringLiteral("inputTag"), QStringLiteral("sensor.input"));
+        params.insert(QStringLiteral("value"), QStringLiteral("start"));
+
+        QVariantMap action;
+        action.insert(QStringLiteral("id"), QStringLiteral("write-from-unsafe-input"));
+        action.insert(QStringLiteral("type"), QStringLiteral("writeTag"));
+        action.insert(QStringLiteral("params"), params);
+
+        QSignalSpy executedSpy(&executor, &ActionExecutor::actionExecuted);
+        QSignalSpy failedSpy(&executor, &ActionExecutor::actionFailed);
+
+        executor.registerActions({action}, &source);
+        executor.executeAction(QStringLiteral("write-from-unsafe-input"));
+
+        QCOMPARE(tagService.getTagValue(QStringLiteral("operator.command")).toString(), QString());
+        QCOMPARE(executedSpy.count(), 0);
+        QCOMPARE(failedSpy.count(), 1);
+        QVERIFY(failedSpy.takeFirst().at(1).toString().contains(expectedState));
+    }
 };
 
 QTEST_MAIN(TestActionExecutor)

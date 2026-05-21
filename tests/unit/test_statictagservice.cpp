@@ -242,6 +242,24 @@ private slots:
         QCOMPARE(info.value(QStringLiteral("qualityState")).toString(), QStringLiteral("offline"));
         QCOMPARE(info.value(QStringLiteral("offline")).toBool(), true);
     }
+
+    void loadVariantListKeepsNumericQualityMetadata()
+    {
+        StaticTagService sourceService;
+        QVERIFY(sourceService.registerTag(QStringLiteral("metadata.reload"), QStringLiteral("double")));
+        QVERIFY(sourceService.updateTagValueWithQuality(QStringLiteral("metadata.reload"), 12.5, TagQuality::Stale));
+
+        const QVariantMap savedInfo = sourceService.getTagInfo(QStringLiteral("metadata.reload"));
+        StaticTagService reloadedService;
+        QString errorMessage;
+        QVERIFY2(reloadedService.loadFromVariantList({savedInfo}, &errorMessage), qPrintable(errorMessage));
+
+        const QVariantMap reloadedInfo = reloadedService.getTagInfo(QStringLiteral("metadata.reload"));
+        QCOMPARE(reloadedInfo.value(QStringLiteral("quality")).toInt(), static_cast<int>(TagQuality::Stale));
+        QCOMPARE(reloadedInfo.value(QStringLiteral("qualityString")).toString(), QStringLiteral("stale"));
+        QCOMPARE(reloadedInfo.value(QStringLiteral("qualityState")).toString(), QStringLiteral("stale"));
+        QCOMPARE(reloadedInfo.value(QStringLiteral("stale")).toBool(), true);
+    }
 };
 
 QTEST_MAIN(TestStaticTagService)
