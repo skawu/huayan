@@ -24,10 +24,13 @@
 | `README.md` | Huayan Software | active | EN | paired | Project | 外部访客、贡献者 | `repo-root` | yes | root README | low | keep | GitHub 默认英文入口特例。 |
 | `README_CN.md` | 华颜软件 | active | CN | paired | Project | 中文读者、贡献者 | `repo-root` | yes | root README | low | keep | 与 `README.md` 成对。 |
 | `AGENTS.md` | Huayan Agent Entry | active | EN | missing-CN | AI Project OS | AI worker、PO 代理 | `repo-root` | yes | root README | medium | update | 仓库统一 AI 接手入口；中文配对缺失。 |
-| `docs/README.md` | Huayan 文档中心 | canonical | CN | missing-EN | Project | 贡献者、worker | `docs/` | yes | root README | low | update | 当前文档中心入口；`docs/README_CN.md` 不存在。 |
+| `docs/README.md` | Huayan Documentation Center | canonical-draft | EN | paired | Project | 贡献者、worker | `docs/` | yes | root README | low | keep | 当前英文文档中心入口；与 `docs/README_CN.md` 成对。 |
+| `docs/README_CN.md` | Huayan 文档中心 | canonical-draft | CN | paired | Project | 中文贡献者、worker | `docs/` | yes | root README | low | keep | 当前中文文档中心入口；与 `docs/README.md` 成对。 |
 | `docs/documentation-map.md` | 文档导航 | unknown | CN | missing-EN | Project | 历史读者 | `docs/00-project/` | no | no | low | delete-candidate | 与 `docs/README.md`、`documentation-index.md` 职责重叠。 |
 | `docs/00-project/README.md` | 00-project | active | CN | missing-EN | Project | 新接手贡献者、worker | `docs/00-project/` | yes | category README | low | update | 目录级入口有效，但未见成对英文版本。 |
 | `docs/00-project/documentation-index.md` | Huayan Documentation Index | canonical-draft | EN | missing-CN | Project | PO、worker、贡献者 | `docs/00-project/` | yes | docs README | low | update | 当前为英文索引；与中文主文档体系存在语言不对称。 |
+| `docs/00-project/documentation-information-architecture_CN.md` | Huayan 文档信息架构与双语规范 | canonical-draft | CN | paired | Project | PO、治理 worker、贡献者 | `docs/00-project/` | yes | docs README | medium | keep | 当前中文分类与双语规则来源；与英文版成对。 |
+| `docs/00-project/documentation-information-architecture_EN.md` | Huayan Documentation Information Architecture and Bilingual Standard | canonical-draft | EN | paired | Project | PO、治理 worker、贡献者 | `docs/00-project/` | yes | docs README | medium | keep | 当前英文分类与双语规则来源；与中文版成对。 |
 | `docs/00-project/documentation-governance-standard.md` | Huayan 文档治理标准 | canonical-draft | CN | missing-EN | Project | PO、治理 worker | `docs/00-project/` | yes | docs README | medium | keep | 当前文档治理基线。 |
 | `docs/00-project/documentation-target-tree.md` | Huayan 文档目标目录结构 | canonical-draft | CN | missing-EN | Project | PO、治理 worker | `docs/00-project/` | yes | docs README | medium | keep | 定义目标树与目录职责。 |
 | `docs/00-project/documentation-migration-plan.md` | Huayan 文档迁移、归档与删除计划 | canonical-draft | CN | missing-EN | Project | PO、治理 worker | `docs/00-project/` | yes | docs README | medium | keep | 定义 Phase 迁移与清理计划。 |
@@ -49,6 +52,7 @@
 | `docs/05-ai-project-os/agent-handoff-index.md` | Huayan AI Agent 接手索引 | canonical | CN | missing-EN | AI Project OS | 新 AI worker | `docs/05-ai-project-os/` | yes | docs README | medium | keep | 当前接手索引。 |
 | `docs/05-ai-project-os/ai-development-standard.md` | Huayan AI 开发规范 | canonical | CN | missing-EN | AI Project OS | AI worker、PO 代理 | `docs/05-ai-project-os/` | yes | docs README | high | keep | 当前 AI 执行总规范。 |
 | `docs/05-ai-project-os/huayan-agent-context-pack.md` | Huayan Agent Context Pack | canonical | CN | missing-EN | AI Project OS | AI worker | `docs/05-ai-project-os/` | yes | docs README | medium | keep | 日常任务默认上下文入口。 |
+| `docs/05-ai-project-os/po-worker-coordination-hard-gate.md` | PO 代理与 worker 协调交互硬门禁 | canonical | CN | missing-EN | AI Project OS | PO、PO 代理、worker | `docs/05-ai-project-os/` | yes | docs README | high | keep | 当前 PO 代理与 worker 协调硬门禁规则。 |
 | `docs/05-ai-project-os/po-human-forwarding-protocol.md` | PO 人工转发指针规范 | canonical | CN | missing-EN | AI Project OS | PO、PO 代理、worker | `docs/05-ai-project-os/` | yes | category README | high | keep | 当前 GitHub 指针协作规范。 |
 | `docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md` | Atomic Task、Local Validation 与 Branch Cleanup 规范 | canonical | CN | missing-EN | AI Project OS | AI worker、PO 代理 | `docs/05-ai-project-os/` | yes | docs README | high | keep | 当前 Atomic Task / branch-cleanup 规则。 |
 | `docs/06-design/README.md` | docs/06-design/ — 设计系统与视觉规范 | canonical | CN | missing-EN | Design | 设计师、前端、产品 | `docs/06-design/` | yes | category README | low | keep | 当前设计目录入口。 |
@@ -81,14 +85,10 @@
 
 | Path / reference | Type | Observation | Suggested follow-up |
 |---|---|---|---|
-| `docs/README_CN.md` | missing expected pair | `docs/README.md` 目前没有 CN/EN 成对入口。 | `translate-pair` |
-| `docs/05-ai-project-os/po-worker-coordination-hard-gate.md` | missing referenced file | 远端 `AGENTS.md`、`agent-handoff-index.md` 已引用，但当前树中不存在该文件。 | `update` |
 | `docs/archive/README.md` | missing directory README | `docs/archive/` 目录存在，但缺少总入口 README。 | `update` |
-| `docs/00-project/documentation-information-architecture_CN.md` | missing classification source | `#446` 正文将其列为分类规则来源，但当前树中不存在。 | `update` |
-| `docs/00-project/documentation-information-architecture_EN.md` | missing classification source | `#446` 正文将其列为分类规则来源，但当前树中不存在。 | `update` |
 
 ## 已知风险
 
-- 远端 `AGENTS.md` 与当前树之间存在引用漂移，至少一个必读文档文件缺失。
+- 远端 `AGENTS.md`、`docs/README.md` 与当前树在本次盘点核对的必读文件上已对齐；剩余缺口主要是目录结构而非引用缺失。
 - 当前 docs 树同时存在目标树目录、旧迁移目录和编号冲突目录，目录/内容耦合风险仍为中高。
 - 多篇 canonical 或 canonical-draft 文档仍为 EN 单篇，CN/EN Pair 不完整。

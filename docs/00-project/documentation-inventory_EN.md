@@ -24,10 +24,13 @@ Coverage policy:
 | `README.md` | Huayan Software | active | EN | paired | Project | external visitors, contributors | `repo-root` | yes | root README | low | keep | GitHub default English entry exception. |
 | `README_CN.md` | 华颜软件 | active | CN | paired | Project | Chinese readers, contributors | `repo-root` | yes | root README | low | keep | Paired with `README.md`. |
 | `AGENTS.md` | Huayan Agent Entry | active | EN | missing-CN | AI Project OS | AI workers, PO agent | `repo-root` | yes | root README | medium | update | Unified AI onboarding entry at repo root; Chinese pair is missing. |
-| `docs/README.md` | Huayan 文档中心 | canonical | CN | missing-EN | Project | contributors, workers | `docs/` | yes | root README | low | update | Current documentation hub; `docs/README_CN.md` is missing. |
+| `docs/README.md` | Huayan Documentation Center | canonical-draft | EN | paired | Project | contributors, workers | `docs/` | yes | root README | low | keep | Current English documentation-hub entry; paired with `docs/README_CN.md`. |
+| `docs/README_CN.md` | Huayan 文档中心 | canonical-draft | CN | paired | Project | Chinese contributors, workers | `docs/` | yes | root README | low | keep | Current Chinese documentation-hub entry; paired with `docs/README.md`. |
 | `docs/documentation-map.md` | 文档导航 | unknown | CN | missing-EN | Project | historical readers | `docs/00-project/` | no | no | low | delete-candidate | Overlaps with `docs/README.md` and `documentation-index.md`. |
 | `docs/00-project/README.md` | 00-project | active | CN | missing-EN | Project | new contributors, workers | `docs/00-project/` | yes | category README | low | update | Valid category-level entry, but no English pair is present. |
 | `docs/00-project/documentation-index.md` | Huayan Documentation Index | canonical-draft | EN | missing-CN | Project | PO, workers, contributors | `docs/00-project/` | yes | docs README | low | update | Current index is English-only and asymmetric with the Chinese-first doc system. |
+| `docs/00-project/documentation-information-architecture_CN.md` | Huayan Documentation Information Architecture and Bilingual Standard | canonical-draft | CN | paired | Project | PO, governance workers, contributors | `docs/00-project/` | yes | docs README | medium | keep | Current Chinese classification and bilingual-rule source; paired with the English version. |
+| `docs/00-project/documentation-information-architecture_EN.md` | Huayan Documentation Information Architecture and Bilingual Standard | canonical-draft | EN | paired | Project | PO, governance workers, contributors | `docs/00-project/` | yes | docs README | medium | keep | Current English classification and bilingual-rule source; paired with the Chinese version. |
 | `docs/00-project/documentation-governance-standard.md` | Huayan 文档治理标准 | canonical-draft | CN | missing-EN | Project | PO, governance workers | `docs/00-project/` | yes | docs README | medium | keep | Current documentation governance baseline. |
 | `docs/00-project/documentation-target-tree.md` | Huayan 文档目标目录结构 | canonical-draft | CN | missing-EN | Project | PO, governance workers | `docs/00-project/` | yes | docs README | medium | keep | Defines the target tree and directory responsibilities. |
 | `docs/00-project/documentation-migration-plan.md` | Huayan 文档迁移、归档与删除计划 | canonical-draft | CN | missing-EN | Project | PO, governance workers | `docs/00-project/` | yes | docs README | medium | keep | Defines phase-based migration and cleanup work. |
@@ -49,6 +52,7 @@ Coverage policy:
 | `docs/05-ai-project-os/agent-handoff-index.md` | Huayan AI Agent 接手索引 | canonical | CN | missing-EN | AI Project OS | new AI workers | `docs/05-ai-project-os/` | yes | docs README | medium | keep | Current onboarding index. |
 | `docs/05-ai-project-os/ai-development-standard.md` | Huayan AI 开发规范 | canonical | CN | missing-EN | AI Project OS | AI workers, PO agent | `docs/05-ai-project-os/` | yes | docs README | high | keep | Current top-level AI execution standard. |
 | `docs/05-ai-project-os/huayan-agent-context-pack.md` | Huayan Agent Context Pack | canonical | CN | missing-EN | AI Project OS | AI workers | `docs/05-ai-project-os/` | yes | docs README | medium | keep | Default context entry for routine work. |
+| `docs/05-ai-project-os/po-worker-coordination-hard-gate.md` | PO Agent and Worker Coordination Hard Gate | canonical | CN | missing-EN | AI Project OS | PO, PO agent, workers | `docs/05-ai-project-os/` | yes | docs README | high | keep | Current hard-gate rule for PO-agent and worker coordination. |
 | `docs/05-ai-project-os/po-human-forwarding-protocol.md` | PO 人工转发指针规范 | canonical | CN | missing-EN | AI Project OS | PO, PO agent, workers | `docs/05-ai-project-os/` | yes | category README | high | keep | Current GitHub-pointer coordination protocol. |
 | `docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md` | Atomic Task、Local Validation 与 Branch Cleanup 规范 | canonical | CN | missing-EN | AI Project OS | AI workers, PO agent | `docs/05-ai-project-os/` | yes | docs README | high | keep | Current Atomic Task / branch-cleanup rules. |
 | `docs/06-design/README.md` | docs/06-design/ — 设计系统与视觉规范 | canonical | CN | missing-EN | Design | designers, frontend, product | `docs/06-design/` | yes | category README | low | keep | Current design-directory entry. |
@@ -81,14 +85,10 @@ Coverage policy:
 
 | Path / reference | Type | Observation | Suggested follow-up |
 |---|---|---|---|
-| `docs/README_CN.md` | missing expected pair | `docs/README.md` does not currently have a CN/EN paired entry. | `translate-pair` |
-| `docs/05-ai-project-os/po-worker-coordination-hard-gate.md` | missing referenced file | Remote `AGENTS.md` and `agent-handoff-index.md` already reference this file, but it does not exist in the current tree. | `update` |
 | `docs/archive/README.md` | missing directory README | `docs/archive/` exists but has no top-level README entry. | `update` |
-| `docs/00-project/documentation-information-architecture_CN.md` | missing classification source | `#446` lists this file as a classification rule source, but it is absent from the current tree. | `update` |
-| `docs/00-project/documentation-information-architecture_EN.md` | missing classification source | `#446` lists this file as a classification rule source, but it is absent from the current tree. | `update` |
 
 ## Known risks
 
-- Remote `AGENTS.md` and the current tree already show reference drift; at least one mandatory-reading file is missing.
+- Remote `AGENTS.md`, `docs/README.md`, and the current tree are aligned on the mandatory-reading files checked by this inventory; remaining gaps are structural rather than missing-reference facts.
 - The current docs tree still mixes target-tree directories, legacy migration directories, and numbering-conflict directories, so directory/content coupling risk remains medium to high.
 - Several canonical or canonical-draft documents are still EN-only and do not yet have complete CN/EN pairs.
