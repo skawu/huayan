@@ -3,13 +3,13 @@
 > Status: canonical
 > Maintainer: Project Owner
 > Last updated: 2026-05-21
-> 关联：#431、#435、#236、#317
+> 关联：#431、#435、#440、#236、#317
 
 ## 1. 目的
 
 本文固化 Huayan 中 Project Owner、Project Owner 代理、worker/Codex/DeepSeek TUI 之间的协调交互硬门禁。
 
-本门禁不替代 `po-human-forwarding-protocol.md`、`batch-pipeline-self-review-protocol.md`、`ai-development-standard.md`，而是把三类聊天转发模板、PO 代理工作状态输出模板和禁止事项集中为首次接手必读规则。
+本门禁不替代 `po-human-forwarding-protocol.md`、`batch-pipeline-self-review-protocol.md`、`ai-development-standard.md`，而是把三类聊天转发模板、PO 代理工作状态输出模板、worker 三行回复格式和禁止事项集中为首次接手必读规则。
 
 ## 2. 最高原则
 
@@ -17,11 +17,13 @@
 2. 聊天不是任务源，不能承载完整任务正文。
 3. PO 人工转发只传 GitHub 指针。
 4. worker 必须回 GitHub 读取完整任务，不能根据聊天长文执行。
-5. worker 必须先在 GitHub 回写 claimed / plan / result，再用聊天极简通知。
-6. PO 代理复核时必须回 GitHub 读取 Issue / PR / Batch Result / 评论，不得依据 worker 聊天汇报直接裁决。
-7. 未被 Project Owner 明确要求讨论、复盘、分析原因或比较方案时，PO 代理默认处于工作状态。
-8. 工作状态下，PO 代理输出必须服务于推进任务，不得长篇解释、开放式聊天或无休止与 PO 讨论。
-9. `completed` 只能由 PO 代理或 Project Owner 在完成定义满足后裁决；worker 最多回写 `closure-ready`。
+5. worker 必须先在 GitHub 回写 claimed / plan / result，再用聊天三行格式通知。
+6. worker 聊天回复只能包含 `状态 / 对象 / 下一步` 三个字段。
+7. worker 不得在聊天中展开结果、验证、命令输出、文件清单、执行明细或复盘说明。
+8. PO 代理复核时必须回 GitHub 读取 Issue / PR / Batch Result / 评论，不得依据 worker 聊天汇报直接裁决。
+9. 未被 Project Owner 明确要求讨论、复盘、分析原因或比较方案时，PO 代理默认处于工作状态。
+10. 工作状态下，PO 代理输出必须服务于推进任务，不得长篇解释、开放式聊天或无休止与 PO 讨论。
+11. `completed` 只能由 PO 代理或 Project Owner 在完成定义满足后裁决；worker 最多回写 `closure-ready`。
 
 ## 3. 禁止在聊天中下发的内容
 
@@ -55,15 +57,27 @@ PO、PO 代理或任何转发者不得在聊天中向 worker 发送以下内容�
 领取后在 GitHub 回写 claimed / plan / result。
 ```
 
-## 5. worker 给 PO 的合法聊天格式
+## 5. worker 给 PO 的唯一合法聊天格式
+
+worker 给 PO 的聊天回复只能使用以下三行格式：
 
 ```text
-状态：ready-for-review / blocked / closure-ready
-对象：#236 / Batch ID: <BATCH_ID> / PR #<N>
+状态：branch-cleanup-done / ready-for-review / blocked / closure-ready
+对象：#<Issue> / PR #<N> / Batch ID: <BATCH_ID>
 下一步：请 PO 代理到 GitHub 复核
 ```
 
-worker 不得把详细执行结果、长日志、验证明细或裁决请求只发在聊天中。详细结果必须先进入 GitHub。
+严格禁止在 worker 聊天回复中出现以下内容：
+
+- `结果：...`
+- `验证：...`
+- 命令输出或错误输出；
+- 文件清单；
+- 执行过程明细；
+- 长篇说明、总结或复盘；
+- 任何可替代 GitHub Issue / PR 回写的内容。
+
+上述详细内容必须写入 GitHub Issue / PR，聊天只负责通知 PO 代理去 GitHub 复核。
 
 ## 6. PO 发给 PO 代理的合法聊天格式
 
@@ -132,12 +146,12 @@ PO 代理不得只根据 worker 聊天汇报裁决。复核前必须检查：
 
 ## 11. docs Clean-room 恢复条件
 
-因 #431 / #435 用于修复 PO/worker 协调交互硬门禁，在相关治理任务未完成前，不继续扩大 #387 docs Clean-room 重构范围。
+因 #431 / #435 / #440 用于修复 PO/worker 协调交互硬门禁，在相关治理任务未完成前，不继续扩大 #387 docs Clean-room 重构范围。
 
 #387 后续恢复条件：
 
 ```text
-#431 / #435 PR merged-main + source branch deleted + result written back
+#431 / #435 / #440 PR merged-main + source branch deleted + result written back
 ```
 
 满足后，PO 代理才能继续安排 #387 / #236 中 docs Clean-room 后续复核或新批次。
