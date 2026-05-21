@@ -116,6 +116,51 @@ DeepSeek TUI：
 
 ## 8. 完成定义
 
+
+## 9. PR 范围门禁
+
+### 变更文件自检
+
+Worker 在 PR ready-for-review 前必须执行以下文件范围检查：
+
+```bash
+# 查看 PR 涉及的全部变更文件
+git diff origin/main...HEAD --name-only
+```
+
+以 GitHub PR 页面的 `Files changed` 为准，不只看本地 git diff。
+
+### allowed changed files
+
+PR 的变更文件必须与 Issue scope 一致。超出范围的文件必须移除。
+
+### forbidden changed files
+
+以下文件禁止在功能类 PR 中修改：
+
+- `AGENTS.md`
+- `docs/05-ai-project-os/`（除非 Issue 明确指定）
+- `docs/01-product/business-architecture.md`、`docs/03-architecture/technical-architecture.md`、`docs/03-architecture/runtime-frontend-backend-mqtt-architecture.md`（除非 Issue 为架构基线任务）
+- 任何 workflow 文件（`.github/workflows/*.yml`）
+- 任何业务代码 `runtime/`、`designer/`、`shared/core/` 不可作为治理类任务范围
+
+### 批次内按 merge 顺序 rebase
+
+批次任务中，每个 PR 应在前面 PR 合并后 rebase latest main 再请求复核。等待中的 PR 应在依赖 PR 合并后 rebase 以消除已合入 diff。
+
+### PR body 验证口径一致
+
+- PR body 验证结果必须与实际执行结果一致（如 ctest 实际通过/失败数）。
+- 不得写 `8/8 passed` 而实际只有 `7/8`。
+- 失败测试必须说明原因、是否为 pre-existing、后续追踪 Issue。
+
+### docs/code 并行但 PR 范围隔离
+
+- docs 治理 PR 和 code 功能 PR 可以并行执行，但 PR 本身必须范围隔离。
+- code PR 不能混入 docs 治理变更（如旧目录状态头修改）。
+- docs PR 不能修改业务代码。
+
+
 `Issue completed = PR merged-main + source branch deleted + result written back`
 
 缺少源分支删除，不得 completed。

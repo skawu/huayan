@@ -237,6 +237,25 @@ Codex / 其他 AI：
 Issue completed = PR merged-main + source branch deleted + result written back
 ```
 
+
+## 11b. PR 范围门禁
+
+PR 范围门禁独立于 PR Body 内容要求，是本规范的补充检测层。
+
+详见 `docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md` 第 9 节「PR 范围门禁」。
+
+核心规则速查：
+
+| 门禁 | 要求 |
+|------|------|
+| 变更文件自检 | `git diff origin/main...HEAD --name-only` |
+| changed files 口径 | 以 GitHub PR `Files changed` 为准 |
+| allowed files | 仅 Issue scope 范围内的文件 |
+| forbidden files | AGENTS.md / docs/05-ai-project-os/ / canonical 架构文档 / workflow / 非范围业务代码 |
+| 批次内 rebase | 前序 PR 合并后 rebase latest main |
+| 验证口径 | PR body 数据必须与实际 ctest 结果一致 |
+| docs/code 隔离 | PR 范围不混入 code 和 docs 变更 |
+
 ## 12. PR Body 必填内容
 
 PR body 至少包含：
