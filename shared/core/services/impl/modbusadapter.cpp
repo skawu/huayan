@@ -64,6 +64,17 @@ void ModbusAdapter::configure(const QVariantMap &config)
     }
 }
 
+void ModbusAdapter::setTestSocket(int fd)
+{
+    if (m_ctx) { ::modbus_free(m_ctx); m_ctx = nullptr; }
+    // Create a TCP context, then replace its socket with the test fd
+    m_ctx = ::modbus_new_tcp("127.0.0.1", 0);
+    if (m_ctx) {
+        ::modbus_set_socket(m_ctx, fd);
+        m_connected = true;
+    }
+}
+
 QString ModbusAdapter::adapterType() const { return QStringLiteral("modbusTcp"); }
 
 bool ModbusAdapter::connect()
