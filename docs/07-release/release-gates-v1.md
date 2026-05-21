@@ -1,7 +1,7 @@
 # 华颜 V1.0.0.0 发布准入门槛
 
 ## 1. 功能清单对齐
-发布前必须与 `docs/product/v1-feature-list.md` 对齐，确保 V1.0.0.0 必做项满足开箱即用目标。
+发布前必须与当前产品基线 `docs/01-product/product-rebaseline.md` 对齐，确保 V1.0.0.0 必做项满足开箱即用目标。
 
 ## 2. 工程与运行准入
 1. 顶层 `build/` 可完成 `configure / build / install`。
