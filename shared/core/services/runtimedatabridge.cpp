@@ -51,7 +51,7 @@ void RuntimeDataBridge::handleTagQualityReceived(const QString &tagName, int qua
     // 同步本地缓存：如果 tag 已在缓存中，更新 quality 字段。
     auto it = m_tagCache.find(tagName);
     if (it != m_tagCache.end()) {
-        it->insert(QStringLiteral("quality"), quality);
+        syncSingleTag(tagName);
     }
 }
 

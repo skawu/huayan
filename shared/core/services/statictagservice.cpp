@@ -5,6 +5,15 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 
+namespace {
+
+QString timestampString(const QDateTime &timestamp)
+{
+    return timestamp.toUTC().toString(Qt::ISODateWithMs);
+}
+
+} // namespace
+
 QStringList StaticTagService::allowedDataTypes()
 {
     return {
@@ -51,6 +60,8 @@ bool StaticTagService::registerTag(const QString &name, const QString &dataType)
     info.lastUpdate = QDateTime::currentDateTimeUtc();
     info.isValid = true;
     info.description = QString("Static tag: %1").arg(name);
+    info.source = QStringLiteral("static");
+    info.sequence = 0;
 
     m_tags.insert(name, info);
     emit tagAdded(name);
@@ -68,6 +79,7 @@ bool StaticTagService::updateTagValue(const QString &name, const QVariant &value
     it->value = normalizeValueForType(it->dataType, value);
     it->lastUpdate = QDateTime::currentDateTimeUtc();
     it->quality = TagQuality::Good;
+    ++it->sequence;
     emit tagValueChanged(name, it->value);
     return true;
 }
@@ -79,6 +91,7 @@ bool StaticTagService::updateTagValueWithQuality(const QString &name, const QVar
     it->value = normalizeValueForType(it->dataType, value);
     it->quality = quality;
     it->lastUpdate = QDateTime::currentDateTimeUtc();
+    ++it->sequence;
     emit tagValueChanged(name, it->value);
     return true;
 }
@@ -90,6 +103,7 @@ bool StaticTagService::updateTagQuality(const QString &name, TagQuality quality)
     if (it->quality == quality) return true;
     it->quality = quality;
     it->lastUpdate = QDateTime::currentDateTimeUtc();
+    ++it->sequence;
     return true;
 }
 
@@ -116,8 +130,15 @@ QVariantMap StaticTagService::getTagInfo(const QString &name) const
     info["value"] = it->value;
     info["dataType"] = it->dataType;
     info["lastUpdate"] = it->lastUpdate;
+    info["timestamp"] = timestampString(it->lastUpdate);
     info["isValid"] = it->isValid;
     info["quality"] = static_cast<int>(it->quality);
+    info["qualityString"] = tagQualityToString(it->quality);
+    info["qualityState"] = tagQualityState(it->quality);
+    info["stale"] = it->quality == TagQuality::Stale;
+    info["offline"] = it->quality == TagQuality::Disconnected;
+    info["source"] = it->source;
+    info["sequence"] = QVariant::fromValue<qulonglong>(it->sequence);
     info["description"] = it->description;
     return info;
 }
@@ -220,7 +241,10 @@ bool StaticTagService::loadFromVariantList(const QVariantList &tags, QString *er
         info.dataType = dataType;
         info.description = tagObject.value("description").toString();
         info.isValid = tagObject.value("isValid", true).toBool();
+        info.source = tagObject.value("source", QStringLiteral("static")).toString();
+        info.sequence = tagObject.value("sequence", 0).toULongLong();
         info.lastUpdate = QDateTime::currentDateTimeUtc();
+        info.quality = tagQualityFromString(tagObject.value("quality", QStringLiteral("unknown")).toString());
         const QVariant rawValue = tagObject.contains("value")
             ? tagObject.value("value")
             : defaultValueForType(info.dataType);

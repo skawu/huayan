@@ -19,6 +19,8 @@ public:
         QString dataType;
         QDateTime lastUpdate;
         TagQuality quality = TagQuality::Unknown;
+        QString source = QStringLiteral("static");
+        quint64 sequence = 0;
         bool isValid;
         QString description;
     };

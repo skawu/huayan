@@ -4,6 +4,7 @@
 #include "core/services/impl/actionexecutor.h"
 #include "core/services/mocktagservice.h"
 #include "core/services/runtimedatabridge.h"
+#include "core/services/statictagservice.h"
 
 class RuntimeTargetObject : public QObject
 {
@@ -154,6 +155,40 @@ private slots:
 
         QCOMPARE(executedSpy.count(), 0);
         QCOMPARE(failedSpy.count(), 1);
+    }
+
+    void testWriteTagRejectsStaleInputTag()
+    {
+        StaticTagService tagService;
+        QVERIFY(tagService.registerTag(QStringLiteral("operator.command"), QStringLiteral("string")));
+        QVERIFY(tagService.registerTag(QStringLiteral("sensor.input"), QStringLiteral("double")));
+        QVERIFY(tagService.updateTagValueWithQuality(QStringLiteral("sensor.input"), 42.0, TagQuality::Stale));
+
+        RuntimeDataBridge dataBridge(&tagService);
+        ActionExecutor executor;
+        RuntimeTargetObject source;
+        executor.setDataBridge(&dataBridge);
+
+        QVariantMap params;
+        params.insert(QStringLiteral("tag"), QStringLiteral("operator.command"));
+        params.insert(QStringLiteral("inputTag"), QStringLiteral("sensor.input"));
+        params.insert(QStringLiteral("value"), QStringLiteral("start"));
+
+        QVariantMap action;
+        action.insert(QStringLiteral("id"), QStringLiteral("write-from-stale-input"));
+        action.insert(QStringLiteral("type"), QStringLiteral("writeTag"));
+        action.insert(QStringLiteral("params"), params);
+
+        QSignalSpy executedSpy(&executor, &ActionExecutor::actionExecuted);
+        QSignalSpy failedSpy(&executor, &ActionExecutor::actionFailed);
+
+        executor.registerActions({action}, &source);
+        executor.executeAction(QStringLiteral("write-from-stale-input"));
+
+        QCOMPARE(tagService.getTagValue(QStringLiteral("operator.command")).toString(), QString());
+        QCOMPARE(executedSpy.count(), 0);
+        QCOMPARE(failedSpy.count(), 1);
+        QVERIFY(failedSpy.takeFirst().at(1).toString().contains(QStringLiteral("stale")));
     }
 };
 
