@@ -1,6 +1,7 @@
 # Huayan 新 AI 接手手册
 
 > Status: canonical
+> 关联：#431
 
 新 AI / 新聊天接手 Huayan 时，必须以 GitHub 当前状态为事实源，不得只依赖聊天记忆。
 
@@ -8,11 +9,12 @@
 
 1. `AGENTS.md`
 2. `docs/05-ai-project-os/agent-handoff-index.md`（统一接手索引）
-3. GitHub open PR / open Issue / CI / latest main
+3. `docs/05-ai-project-os/po-worker-coordination-hard-gate.md`（PO / worker 协调交互硬门禁）
+4. GitHub open PR / open Issue / CI / latest main
 
 ## AI 任务源
 
-GitHub Issue / PR 是 AI Agent 的唯一正式任务源。聊天内容不是任务源。
+GitHub Issue / PR / Batch Task Package 是 AI Agent 的唯一正式任务源。聊天内容不是任务源。
 
 AI Agent 只能从 GitHub Issue 领取任务。任意 AI Agent 不得从聊天长文直接执行任务。
 
@@ -20,12 +22,12 @@ AI Agent 只能从 GitHub Issue 领取任务。任意 AI Agent 不得从聊天�
 
 ```text
 #236 已更新。
-请按 Huayan AI 开发规范从 GitHub Issue #236 领取当前任务。
+请按 Huayan AI 开发规范从 GitHub Issue #236 领取 Batch ID: <BATCH_ID>。
 不要以本聊天内容作为任务源。
 领取后在 GitHub 回写 claimed / plan / result。
 ```
 
-禁止在聊天中向 AI Worker 发送完整任务正文、详细步骤、验收标准或停止条件；这些内容必须先写入 GitHub Issue / PR。
+禁止在聊天中向 AI Worker 发送完整任务正文、详细步骤、验收标准或停止条件；这些内容必须先写入 GitHub Issue / PR / Batch Task Package。
 
 可领取 Issue 必须满足：
 
@@ -39,6 +41,45 @@ AI Agent 只能从 GitHub Issue 领取任务。任意 AI Agent 不得从聊天�
 - 无 Project Owner 暂停指令。
 - 无未处理 Owner Gate。
 - 无同一任务的 open PR 正在处理。
+
+## PO / worker 协调聊天格式
+
+本节是 `po-worker-coordination-hard-gate.md` 的最小摘录。完整规则以该文档为准。
+
+### PO 给 worker
+
+```text
+#236 已更新。
+请按 Huayan AI 开发规范从 GitHub Issue #236 领取 Batch ID: <BATCH_ID>。
+不要以本聊天内容作为任务源。
+领取后在 GitHub 回写 claimed / plan / result。
+```
+
+### worker 给 PO
+
+```text
+状态：ready-for-review / blocked / closure-ready
+对象：#236 / Batch ID: <BATCH_ID> / PR #<N>
+下一步：请 PO 代理到 GitHub 复核
+```
+
+### PO 发给 PO 代理
+
+```text
+复核 #236 / Batch ID: <BATCH_ID>
+```
+
+### PO 代理回复 PO
+
+```text
+状态：accepted / completed / rework-required / partial / blocked
+对象：#<issue-or-pr> / Batch ID: <BATCH_ID>
+复核结果：<简要事实>
+下一步：<PO 应该转发给 worker 或无需动作>
+可转发给 worker：<一条 GitHub 指针；若无需转发则写 N/A>
+```
+
+`可转发给 worker` 只能是 GitHub 指针，不能包含完整任务正文、详细步骤、验收标准或停止条件。
 
 ## GitHub 状态检查边界
 
@@ -175,10 +216,9 @@ AI 涉及 GitHub 写操作时，必须先形成操作清单。用户确认后，
 执行结果必须写回 GitHub。聊天中只允许极简通知：
 
 ```text
-#<Issue> ready，请 Project Owner 到 GitHub 查看。
-#<Issue> blocked，请 Project Owner 到 GitHub 查看阻断原因。
-#<PR> ready for review，请 Project Owner 到 GitHub 审核。
-#<Issue> 已更新，请 AI Worker 按 Huayan AI 开发规范从 GitHub 领取任务。
+状态：ready-for-review / blocked / closure-ready
+对象：#<Issue> / PR #<N> / Batch ID: <BATCH_ID>
+下一步：请 PO 代理到 GitHub 复核
 ```
 
 详细计划、验证结果、阻断原因必须进入 GitHub Issue / PR。

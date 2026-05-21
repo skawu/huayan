@@ -3,8 +3,8 @@
 > Status: canonical
 > Source: #236 PO-to-worker Batch Task Package 试运行总结
 > Maintainer: Project Owner
-> Last updated: 2026-05-19
-> 关联：#317、#236
+> Last updated: 2026-05-21
+> 关联：#317、#236、#431
 
 ## 概述
 
@@ -12,6 +12,8 @@
 包括 Batch Task Package 格式、状态定义、领取规则、自复核要求和收口流程。
 
 本规范从 #236 多批次试运行经验中固化而来。
+
+PO / worker / PO 代理的聊天协调硬门禁见：`docs/05-ai-project-os/po-worker-coordination-hard-gate.md`。
 
 ---
 
@@ -43,6 +45,7 @@
 2. 领取时必须在 #236 回写 `claimed` 状态。
 3. 领取后不得参考聊天转述执行，以 GitHub Batch Task Package 为唯一任务源。
 4. 必须严格执行 Batch 定义的 Execution Order，不得跳过前置 Phase。
+5. 如果 PO 聊天转发中包含了任务正文、详细步骤、验收标准或停止条件，worker 必须忽略聊天正文，回 GitHub 读取事实源。
 
 ---
 
@@ -77,6 +80,14 @@
 
 自复核发现的问题必须自行修复后再通知 PO 代理。不得把明显问题留给 PO 代理发现。
 
+worker 通知 PO 时，聊天只允许使用极简格式：
+
+```text
+状态：ready-for-review / blocked / closure-ready
+对象：#236 / Batch ID: <BATCH_ID> / PR #<N>
+下一步：请 PO 代理到 GitHub 复核
+```
+
 ---
 
 ## 4. PR 真实性与合并规则
@@ -109,7 +120,7 @@ GitHub Actions 额度不足期间，允许进入人工复核门禁，不以 CI �
 
 ## 5. PO 代理复核回复格式
 
-PO 代理复核回复必须包含：
+PO 代理复核结果必须在对应 PR 或 Issue 中以 comment 形式回写，并包含：
 
 ```markdown
 ## Project Owner 代理复核结论
@@ -134,7 +145,17 @@ PO 代理复核回复必须包含：
 说明：（可选额外说明）
 ```
 
-复核结果必须在对应 PR 或 Issue 中以 comment 形式回写。
+PO 代理在聊天中回复 Project Owner 时，必须使用硬门禁格式：
+
+```text
+状态：accepted / completed / rework-required / partial / blocked
+对象：#<issue-or-pr> / Batch ID: <BATCH_ID>
+复核结果：<简要事实>
+下一步：<PO 应该转发给 worker 或无需动作>
+可转发给 worker：<一条 GitHub 指针；若无需转发则写 N/A>
+```
+
+`可转发给 worker` 只能是 GitHub 指针，不能包含完整任务正文、详细步骤、验收标准或停止条件。
 
 ---
 
@@ -170,20 +191,21 @@ PO 代理在批处理时应遵守以下约束：
 2. **不得仅预告动作** — 不得以"下一步可继续处理 #xxx" 作为批处理中间态结束。应在本轮输出完整的复核结论。
 3. **单项闭环** — 对单个 PR 的复核应在同一评论中给出所有需返工项，不得分批给出（避免 worker 多轮 ping-pong）。
 4. **批次终态输出** — 复核完成后必须在同一评论中输出批次终态：ready-to-merge（全部接受）、rework-required（有返工项）、blocked（阻断）。
+5. **不得依据聊天汇报裁决** — 复核必须回 GitHub 读取 Issue / PR / Batch Result / 评论，不能依据 worker 聊天长文直接裁决。
 
 ---
 
 ## 9. 复核后下一步指针规则
 
-PO 代理完成批次复核后，必须在同一评论中给出 worker 下一步指针：
+PO 代理完成批次复核后，必须在同一评论中给出 worker 下一步指针。
 
-| 情况 | 指针 |
-|------|------|
-| 批次全部接受，PR 已合并 | "下一批：按队列顺序开放，或等待 PO 确认" |
-| 批次全部接受，PR 待合并 | "等待合并后清理源分支，然后下一批" |
-| 批次有返工项 | "返工完成后重新 ready-for-review，PO 代理安排下一次复核" |
-| 批次阻断 | "已阻止，不继续" |
-| 不能发布下一批 | "批次已完成，当前不开放下一批，原因：<...>" |
+下一步指针只允许是 GitHub 指针，不得包含完整任务正文：
+
+```text
+#236 已更新。
+请按 Huayan AI 开发规范从 GitHub Issue #236 继续 Batch ID: <BATCH_ID>。
+不要以本聊天内容作为任务源。
+```
 
 PO 代理不得以无下一步指示结束批次复核。
 
@@ -192,5 +214,6 @@ PO 代理不得以无下一步指示结束批次复核。
 ## 10. 与现有规范的关系
 
 - 本规范补充 `docs/05-ai-project-os/ai-development-standard.md` 中关于协作流程的部分
+- 本规范受 `docs/05-ai-project-os/po-worker-coordination-hard-gate.md` 约束
 - Batch 任务仍需遵守 Atomic Task 粒度门禁
 - PO 代理权限以 Project Owner 授权为准
