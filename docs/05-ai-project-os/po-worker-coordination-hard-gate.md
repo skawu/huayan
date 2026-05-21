@@ -1,0 +1,134 @@
+# PO 代理与 worker 协调交互硬门禁
+
+> Status: canonical
+> Maintainer: Project Owner
+> Last updated: 2026-05-21
+> 关联：#431、#236、#317
+
+## 1. 目的
+
+本文固化 Huayan 中 Project Owner、Project Owner 代理、worker/Codex/DeepSeek TUI 之间的协调交互硬门禁。
+
+本门禁不替代 `po-human-forwarding-protocol.md`、`batch-pipeline-self-review-protocol.md`、`ai-development-standard.md`，而是把三类聊天转发模板和禁止事项集中为首次接手必读规则。
+
+## 2. 最高原则
+
+1. GitHub Issue / PR / Batch Task Package 是唯一事实源。
+2. 聊天不是任务源，不能承载完整任务正文。
+3. PO 人工转发只传 GitHub 指针。
+4. worker 必须回 GitHub 读取完整任务，不能根据聊天长文执行。
+5. worker 必须先在 GitHub 回写 claimed / plan / result，再用聊天极简通知。
+6. PO 代理复核时必须回 GitHub 读取 Issue / PR / Batch Result / 评论，不得依据 worker 聊天汇报直接裁决。
+7. `completed` 只能由 PO 代理或 Project Owner 在完成定义满足后裁决；worker 最多回写 `closure-ready`。
+
+## 3. 禁止在聊天中下发的内容
+
+PO、PO 代理或任何转发者不得在聊天中向 worker 发送以下内容作为任务源：
+
+- 完整任务正文；
+- 详细执行步骤；
+- 验收标准；
+- 停止条件；
+- 文件级修改清单；
+- 可直接替代 GitHub Issue / PR / Batch Package 的长文本；
+- 任何与 GitHub 当前事实源冲突的临时说明。
+
+上述内容必须先写入 GitHub Issue、PR、Review 评论或 #236 Batch Task Package。
+
+## 4. PO 给 worker 的合法聊天格式
+
+```text
+#236 已更新。
+请按 Huayan AI 开发规范从 GitHub Issue #236 领取 Batch ID: <BATCH_ID>。
+不要以本聊天内容作为任务源。
+领取后在 GitHub 回写 claimed / plan / result。
+```
+
+如不是 #236 批次任务，只允许发送等价 GitHub 指针：
+
+```text
+#<Issue> 已更新。
+请按 Huayan AI 开发规范从 GitHub Issue #<Issue> 领取任务。
+不要以本聊天内容作为任务源。
+领取后在 GitHub 回写 claimed / plan / result。
+```
+
+## 5. worker 给 PO 的合法聊天格式
+
+```text
+状态：ready-for-review / blocked / closure-ready
+对象：#236 / Batch ID: <BATCH_ID> / PR #<N>
+下一步：请 PO 代理到 GitHub 复核
+```
+
+worker 不得把详细执行结果、长日志、验证明细或裁决请求只发在聊天中。详细结果必须先进入 GitHub。
+
+## 6. PO 发给 PO 代理的合法聊天格式
+
+```text
+复核 #<Issue-or-PR>
+```
+
+如为批次复核：
+
+```text
+复核 #236 / Batch ID: <BATCH_ID>
+```
+
+PO 不需要替 worker 总结执行内容。PO 代理必须回 GitHub 读取最新事实源后裁决。
+
+## 7. PO 代理复核回复格式
+
+PO 代理在聊天中回复 Project Owner 时必须使用以下格式：
+
+```text
+状态：accepted / completed / rework-required / partial / blocked
+对象：#<issue-or-pr> / Batch ID: <BATCH_ID>
+复核结果：<简要事实>
+下一步：<PO 应该转发给 worker 或无需动作>
+可转发给 worker：<一条 GitHub 指针；若无需转发则写 N/A>
+```
+
+其中 `可转发给 worker` 只能是 GitHub 指针，不能包含完整任务正文、详细步骤、验收标准或停止条件。
+
+## 8. Batch Task Package 规则
+
+- worker 只领取 `ready-for-worker` 的 Batch。
+- worker 不领取 `draft-planned` 的 Batch。
+- worker 每次只领取一个 Batch。
+- worker 领取后必须在 GitHub 回写 `claimed`。
+- worker 自复核、自修后再通知 PO 代理复核。
+- worker 最多回写 `closure-ready`。
+- `completed` 只能由 PO 代理或 Project Owner 回写。
+
+## 9. PO 代理复核责任
+
+PO 代理不得只根据 worker 聊天汇报裁决。复核前必须检查：
+
+- 当前 Issue / Batch 是否为最新有效裁决；
+- PR 是否 merged-main；
+- source branch 是否删除或有保留理由；
+- PR body 是否真实补齐；
+- 验证结果是否写入 GitHub；
+- worker self-review 是否与事实一致；
+- 是否触发 Owner Gate；
+- 是否存在未解决 review thread 或 blocking risk。
+
+## 10. docs Clean-room 恢复条件
+
+因 #431 用于修复 PO/worker 协调交互硬门禁，在 #431 未完成前，不继续扩大 #387 docs Clean-room 重构范围。
+
+#387 后续恢复条件：
+
+```text
+#431 PR merged-main + source branch deleted + result written back
+```
+
+满足后，PO 代理才能继续安排 #387 / #236 中 docs Clean-room 后续复核或新批次。
+
+## 11. 与现有规范关系
+
+- 本文是 `po-human-forwarding-protocol.md` 的硬门禁补充。
+- 本文是 `batch-pipeline-self-review-protocol.md` 的聊天交互补充。
+- 本文不改变 Atomic Task Gate、Owner Gate、PR、Branch Cleanup、完成定义的原有规则语义。
+- 如本文与更完整的 AI 开发总规范冲突，以 Project Owner 最新裁决和完整规范为准。
