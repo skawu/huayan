@@ -1,6 +1,6 @@
 # Runtime Frontend / Backend / Communication Architecture
 
-> Status: canonical-draft
+> Status: canonical
 > Maintainer: Project Owner
 > Last updated: 2026-05-20
 > Issue: #368
@@ -102,6 +102,8 @@ The Runtime architecture must support:
 | Deployment status | displays | owns deployment/service lifecycle state |
 | Secrets | not allowed | deployment profile / service config boundary |
 
+
+
 ## 6. Designer Relationship
 
 Designer is not Runtime frontend. It is the engineering IDE.
@@ -117,8 +119,46 @@ Designer must support:
 | K3S assistance | help deploy application to prepared K3S environment in later stages |
 
 Designer must not silently modify a running backend outside validation, audit and rollback boundaries.
+## 7. Component Boundary (V0.1 Baseline)
 
-## 7. Communication Boundary Options
+### Designer 边界
+
+- 工程模型编辑（ProjectDocument schema）。
+- 页面布局（QML 页面结构、组件放置）。
+- 协议配置（数据源节点、点位映射）。
+- 部署编排（部署模式选择、容器配置）。
+- 在线配置（运行态参数调整）。
+- 环境诊断（连接测试、日志查看）。
+- Designer **不做** Runtime 运行时页面渲染。
+
+### Runtime Frontend 边界
+
+- 数据呈现（绑定的 tag 值显示）。
+- 操作交互（按钮动作触发、页面切换）。
+- 告警展示（告警列表、告警确认）。
+- HMI 仅通过 Backend 获取数据，不直接访问设备。
+- Frontend **不做**业务逻辑计算、不对设备直接读写。
+
+### Runtime Backend Services 边界
+
+- TagService：tag 值管理、刷新、持久化。
+- BindingEngine：tag 值到 UI Property 的映射。
+- ActionExecutor：接收 UI 动作并转换到后端操作。
+- ProtocolAdapter：设备协议适配（Modbus 等）。
+- 告警引擎：条件判断与告警生成。
+- 历史记录：数据归档与趋势查询。
+- Backend **可容器化**，支持单机/多机/K3S 部署。
+- Backend **不直接渲染 UI**。
+
+### Communication 边界
+
+- 单机模式：Frontend 与 Backend 通过进程内调用通信。
+- 分离模式：通过 MQTT/WebSocket 通信，MQTT 消息定义需包含 topic 和 payload schema。
+- 集群模式：Backend 内部服务间通过 MQTT/NATS 通信，Frontend 连接 MQTT Broker。
+- MQTT 是首选的通信机制，但不是唯一默认总线。技术选型按部署模式和性能需求决定。
+
+
+## 8. Communication Boundary Options
 
 Communication between frontends and backend services, and between backend services themselves, is mandatory. The exact mechanism is profile-dependent.
 
@@ -132,7 +172,7 @@ Communication between frontends and backend services, and between backend servic
 
 MQTT should be evaluated seriously, but not assumed as the only answer.
 
-## 8. MQTT Candidate Boundary
+## 9. MQTT Candidate Boundary
 
 MQTT is suitable for:
 
@@ -155,7 +195,7 @@ MQTT should not be the main channel for:
 - hard real-time control,
 - arbitrary untyped RPC.
 
-## 9. Topic Convention Draft
+## 10. Topic Convention Draft
 
 If MQTT is selected for a deployment profile, topic rules must be versioned and deployment-profile aware.
 
@@ -183,7 +223,7 @@ Rules:
 - service health topics must be observable by diagnostics.
 - AI analysis topics are data input topics, not control topics.
 
-## 10. Message Schema Draft
+## 11. Message Schema Draft
 
 All runtime messages should include common fields:
 
@@ -274,7 +314,16 @@ All runtime messages should include common fields:
 
 AI analysis result is a data input. It does not execute runtime control.
 
-## 11. Stale Data and Consistency
+## 12. Stale Data and Consistency
+### Data Timeliness Principles
+
+1. Tag value must carry timestamp, quality, source and sequence metadata.
+2. Frontend must distinguish fresh / stale / bad / offline values in display.
+3. Command, event and state must not share the same MQTT topic semantics.
+4. Backend owns data freshness and quality decisions; Frontend displays what Backend provides.
+5. When Backend connection is lost, Frontend should retain last known values and mark them as stale.
+6. Stale values must not be used as action input or written back to devices.
+
 
 Industrial runtime data must explicitly handle stale data.
 
@@ -293,7 +342,7 @@ Required concepts:
 
 This is one of the core reasons communication boundary must be designed before implementation.
 
-## 12. QoS and Retained Draft Rules for MQTT Profiles
+## 13. QoS and Retained Draft Rules for MQTT Profiles
 
 | Message type | Suggested QoS | Retained | Notes |
 |---|---:|---|---|
@@ -309,7 +358,7 @@ This is one of the core reasons communication boundary must be designed before i
 
 These are draft defaults and must be validated by implementation spikes.
 
-## 13. Deployment Profiles
+## 14. Deployment Profiles
 
 ### 13.1 embedded-single-process
 
@@ -353,7 +402,7 @@ Deployment profile managed by Designer or delivery tooling
 
 Use for later multi-node industrial site deployment. This requires environment preparation, security model, diagnostics and deployment tooling.
 
-## 14. Startup and Ownership
+## 15. Startup and Ownership
 
 A deployment profile should define:
 
@@ -371,7 +420,7 @@ A deployment profile should define:
 
 These details require follow-up architecture tasks.
 
-## 15. Version Roadmap
+## 16. Version Roadmap
 
 | Version | Architecture target |
 |---|---|
@@ -381,7 +430,7 @@ These details require follow-up architecture tasks.
 | V1.0.0.0 | stable local delivery profile and diagnostics |
 | V2.x | K3S-assisted and distributed runtime profile |
 
-## 16. Open Questions
+## 17. Open Questions
 
 Remaining questions for later confirmation:
 
@@ -392,7 +441,7 @@ Remaining questions for later confirmation:
 5. How should mobile/tablet frontends authenticate and receive runtime data?
 6. Should AI analysis results be represented as normal tags, derived tags, or a separate analysis data model?
 
-## 17. Conclusion
+## 18. Conclusion
 
 Runtime should move toward frontend/backend separation. Frontends should focus on human interaction. Backend services should own business execution. Communication boundary must be selected by deployment profile and evaluated technically.
 
