@@ -3,6 +3,7 @@
 
 #include "core/services/tagquality.h"
 #include "core/services/mocktagservice.h"
+#include "core/services/statictagservice.h"
 
 class TestTagQuality : public QObject
 {
@@ -116,6 +117,56 @@ private slots:
         QCOMPARE(m_tagService->getTagQuality("nonexistent"), QString());
         bool ok = m_tagService->updateTagQuality("nonexistent", TagQuality::Good);
         QVERIFY(!ok);
+    }
+
+
+    void testDataQualityToTagQualityMapping()
+    {
+        // DataQuality::Good → TagQuality::Good
+        QCOMPARE(dataQualityToTagQuality(DataQuality::Good), TagQuality::Good);
+        QCOMPARE(dataQualityToInt(DataQuality::Good), static_cast<int>(TagQuality::Good));
+
+        // DataQuality::Bad → TagQuality::Bad
+        QCOMPARE(dataQualityToTagQuality(DataQuality::Bad), TagQuality::Bad);
+        QCOMPARE(dataQualityToInt(DataQuality::Bad), static_cast<int>(TagQuality::Bad));
+
+        // DataQuality::Uncertain → TagQuality::Stale
+        QCOMPARE(dataQualityToTagQuality(DataQuality::Uncertain), TagQuality::Stale);
+        QCOMPARE(dataQualityToInt(DataQuality::Uncertain), static_cast<int>(TagQuality::Stale));
+    }
+
+    void testDataQualityConversionRoundTrip()
+    {
+        // DataQuality → TagQuality → toString consistency
+        QCOMPARE(tagQualityToString(dataQualityToTagQuality(DataQuality::Good)), QStringLiteral("good"));
+        QCOMPARE(tagQualityToString(dataQualityToTagQuality(DataQuality::Bad)), QStringLiteral("bad"));
+        QCOMPARE(tagQualityToString(dataQualityToTagQuality(DataQuality::Uncertain)), QStringLiteral("stale"));
+    }
+
+    void testQualityPropagationViaStaticTagService()
+    {
+        StaticTagService service;
+        service.registerTag(QStringLiteral("propagation.test"), QStringLiteral("double"));
+
+        // 初始状态：Unknown
+        QCOMPARE(service.getTagQuality(QStringLiteral("propagation.test")),
+                 QString::number(static_cast<int>(TagQuality::Unknown)));
+
+        // 正常更新 → Good
+        QSignalSpy qualitySpy(&service, &ITagService::tagQualityChanged);
+        service.updateTagValue(QStringLiteral("propagation.test"), 100.0);
+        QCOMPARE(service.getTagQuality(QStringLiteral("propagation.test")),
+                 QString::number(static_cast<int>(TagQuality::Good)));
+
+        // 直接设置质量 → Stale
+        service.updateTagQuality(QStringLiteral("propagation.test"), TagQuality::Stale);
+        QCOMPARE(service.getTagQuality(QStringLiteral("propagation.test")),
+                 QString::number(static_cast<int>(TagQuality::Stale)));
+
+        // getTagInfo 包含质量
+        QVariantMap info = service.getTagInfo(QStringLiteral("propagation.test"));
+        QVERIFY(info.contains(QStringLiteral("quality")));
+        QCOMPARE(info.value(QStringLiteral("quality")).toInt(), static_cast<int>(TagQuality::Stale));
     }
 
     void testTagQualityEventStructure()
