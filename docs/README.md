@@ -1,53 +1,121 @@
-# Huayan 文档中心
+# Huayan Documentation Center
 
-> Status: canonical
+> Status: canonical-draft
+> Language: EN
 > Maintainer: Project Owner
-> Last updated: 2026-05-20
+> Last updated: 2026-05-21
+> Pair: docs/README_CN.md
+> Issue: #443, #387
 
-## 文档治理
+This is the documentation center for Huayan.
 
-| 文档 | 说明 |
-|------|------|
-| `docs/README.md` | 本文档中心入口 |
-| `docs/00-project/documentation-index.md` | 文档完整索引 |
-| `docs/00-project/documentation-governance-standard.md` | 文档治理规范（目录白名单、状态头要求、链接检查） |
-| `docs/00-project/documentation-target-tree.md` | 文档目标树（完整目录结构与迁移状态） |
-| `docs/00-project/documentation-migration-plan.md` | 文档迁移计划（已完成的 7 个 Phase） |
+Huayan is a model-driven industrial application platform for industrial sites and engineering delivery. This documentation center is being rebuilt around user roles, document classes, and bilingual CN / EN document pairs.
 
-## 当前有效产品与架构
+[简体中文](README_CN.md)
 
-| 文档 | 说明 |
-|------|------|
-| `docs/01-product/product-definition.md` | 产品定义 |
-| `docs/01-product/product-rebaseline.md` | 产品重基线 |
-| `docs/01-product/business-architecture.md` | 业务架构（canonical） |
-| `docs/03-architecture/technical-architecture.md` | 技术架构（canonical） |
-| `docs/03-architecture/runtime-frontend-backend-mqtt-architecture.md` | Runtime MQTT 架构（canonical） |
-| `docs/02-roadmap/v0.1-runtime-release-gate.md` | V0.1 发布门禁 |
-| `docs/00-project/decision-log.md` | 项目决策日志 |
+---
 
-## 开发与构建
+## Find documents by audience
 
-| 文档 | 说明 |
-|------|------|
-| `docs/04-development/local-build-test-baseline.md` | 本地构建与 CTest 基线 |
-| `docs/developer/cmake-build-and-install.md` | CMake 构建说明（迁移期，保留在原位） |
-| `docs/developer/developer-quickstart.md` | 开发者快速上手（迁移期，保留在原位） |
-| `tests/README.md` | 测试说明 |
-| `docs/04-development/ci-cost-and-trigger-strategy.md` | CI 成本与触发策略 |
+| Audience | Start here | Purpose |
+|---|---|---|
+| Evaluator | `../README.md`, `01-product/`, `02-roadmap/` | Understand what Huayan is, current maturity, and release boundary |
+| User | `../README.md`, `07-release/`, `examples/` | Run examples and understand current limitations |
+| Product / PO / Business owner | `01-product/`, `02-roadmap/` | Product positioning, business architecture, roadmap, release gate |
+| Architect | `03-architecture/` | Technical architecture, model, Runtime / Designer boundaries |
+| Developer / Contributor | `04-development/`, `../tests/README.md` | Build, test, dependencies, security, CI, contribution workflow |
+| Designer / UI/UX | `06-design/` | Design system, UI/UX, visual assets, high-fidelity handoff |
+| QA / Release Manager | `07-release/`, `02-roadmap/` | Release checklist, validation, known limitations |
+| AI Worker / PO Agent | `../AGENTS.md`, `05-ai-project-os/` | Handoff, execution protocol, Batch, PO / worker coordination |
+| Maintainer / Governance | `00-project/` | Documentation governance, decisions, archive rules |
 
-## AI 治理与开发规范
+---
 
-| 文档 | 说明 |
-|------|------|
-| `AGENTS.md` | AI 统一接手入口 |
-| `docs/05-ai-project-os/agent-handoff-index.md` | AI 接手索引 |
-| `docs/05-ai-project-os/ai-development-standard.md` | AI 开发总规范 |
-| `docs/05-ai-project-os/huayan-agent-context-pack.md` | Agent Context Pack |
-| `docs/05-ai-project-os/ai-token-cost-control.md` | Token 成本控制规范 |
-| `docs/05-ai-project-os/batch-pipeline-self-review-protocol.md` | Batch 协作规范 |
-| `docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md` | Atomic Task 与本地验证 |
+## Find documents by class
 
-## 迁移状态
+| Class | Directory | Current role |
+|---|---|---|
+| Project / Governance | `00-project/` | Project facts, documentation governance, decisions, current state |
+| Product / Business | `01-product/` | Product positioning, business architecture, product boundaries |
+| Roadmap / Planning | `02-roadmap/` | Roadmap, milestone, release gate |
+| Architecture / Model | `03-architecture/` | Technical architecture, ProjectDocument, Runtime, Designer, protocol / data / event model |
+| Development / Engineering | `04-development/` | Build, test, dependency, security, CI, contribution rules |
+| AI Project OS | `05-ai-project-os/` | AI handoff, worker coordination, Batch, PO agent rules |
+| Design / UX / Assets | `06-design/` | Design system, UI/UX, visual assets |
+| Release / QA | `07-release/` | Release notes, release checklist, validation reports, known limitations |
+| Archive / Historical | `archive/` | Historical materials only; not current fact source |
 
-完整迁移清单见 `docs/00-project/documentation-migration-plan.md` 和 `docs/00-project/documentation-target-tree.md`。
+---
+
+## Current canonical governance documents
+
+| Document | Purpose |
+|---|---|
+| `00-project/documentation-information-architecture_EN.md` | Documentation classes, audiences, entry points, bilingual naming rules |
+| `00-project/documentation-information-architecture_CN.md` | Chinese pair of the information architecture standard |
+| `00-project/documentation-governance-standard.md` | Documentation governance, status, lifecycle, PR requirements |
+| `00-project/documentation-target-tree.md` | Target directory tree and directory responsibilities |
+| `00-project/documentation-migration-plan.md` | Migration, archive, deletion, bilingual completion plan |
+| `00-project/documentation-index.md` | Documentation index and canonical reading order |
+
+---
+
+## Current product and architecture facts
+
+| Document | Purpose |
+|---|---|
+| `01-product/product-definition.md` | Product definition |
+| `01-product/product-rebaseline.md` | Product re-baseline |
+| `01-product/business-architecture.md` | Business architecture |
+| `03-architecture/technical-architecture.md` | Technical architecture |
+| `03-architecture/runtime-frontend-backend-mqtt-architecture.md` | Runtime frontend / backend / MQTT architecture |
+| `02-roadmap/v0.1-runtime-release-gate.md` | V0.1 release gate |
+| `00-project/decision-log.md` | Project decision log |
+
+---
+
+## Current development and AI workflow entries
+
+| Document | Purpose |
+|---|---|
+| `04-development/local-build-test-baseline.md` | Local build and CTest baseline |
+| `04-development/ci-cost-and-trigger-strategy.md` | CI cost and trigger strategy |
+| `../tests/README.md` | Test documentation |
+| `../AGENTS.md` | AI unified entry |
+| `05-ai-project-os/agent-handoff-index.md` | AI agent handoff index |
+| `05-ai-project-os/huayan-agent-context-pack.md` | Agent Context Pack |
+| `05-ai-project-os/po-worker-coordination-hard-gate.md` | PO / worker coordination hard gate |
+
+---
+
+## Migration-period warning
+
+The following old directories may still exist during migration and must not be treated as current entry points:
+
+```text
+product/
+design/
+release/
+developer/
+architecture/
+project-brain/
+ai-governance/
+epics/
+records/
+roles/
+user/
+02-architecture/
+03-design/
+06-epics/
+07-audits/
+08-records/
+09-archive/
+```
+
+They are migration targets only. Current facts must come from the canonical directories listed above, current GitHub Issues / PRs, and the root README.
+
+---
+
+## Archive rule
+
+`archive/` is read-only historical material. It can support traceability, but it must not override canonical documents and must not be used by workers as a task source.
