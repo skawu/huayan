@@ -1,6 +1,6 @@
 # Huayan Technical Architecture
 
-> Status: canonical
+> Status: canonical-draft
 > Maintainer: Project Owner
 > Last updated: 2026-05-20
 > Issue: #368
@@ -69,64 +69,6 @@ ProjectDocument remains the single engineering fact source.
 - Backend services own running data, service state, diagnostics and execution boundaries.
 - External data values are runtime state, not engineering fact.
 - Service configuration should be represented by ProjectDocument extension, deployment profile or controlled service config.
-
-
-## 6. Deployment Architecture
-
-### 部署拓扑
-
-```text
-单机模式 (V0.1):
-  ┌─────────────────────────────┐
-  │ Designer (IDE)              │
-  └──────┬──────────────────────┘
-         │ ProjectDocument (.hy)
-         ↓
-  ┌─────────────────────────────┐
-  │ Runtime (Frontend+Backend)  │
-  │  ├─ QML UI                  │
-  │  ├─ TagService              │
-  │  ├─ BindingEngine           │
-  │  ├─ ActionExecutor          │
-  │  └─ ProtocolAdapter         │
-  └─────────────────────────────┘
-
-分离模式:
-  ┌──────────┐    MQTT     ┌──────────────────┐
-  │ Frontend │ ←─────────→ │ Backend Services │
-  │ (QML UI) │   WebSocket │  ├─ TagService   │
-  └──────────┘             │  ├─ BindingEngine │
-                           │  ├─ ActionExecutor│
-                           │  ├─ ProtocolAdapter│
-                           │  └─ 可容器化      │
-                           └──────────────────┘
-
-K3S 集群模式:
-  ┌──────────┐             ┌──────────────────────┐
-  │ Frontend │──MQTT──→    │ K3S Cluster          │
-  │ (PC/Tab) │             │  ├─ TagService Pod   │
-  ├──────────┤             │  ├─ BindingEngine Pod │
-  │ Frontend │──MQTT──→    │  ├─ ActionExecutor   │
-  │ (Mobile) │             │  ├─ ProtocolAdapter  │
-  └──────────┘             │  └─ 容器化 Backend   │
-                           └──────────────────────┘
-```
-
-### 容器化策略
-
-- Runtime Backend Services 可容器化（Docker image）。
-- 单机模式 Frontend + Backend 同一进程，不引入容器开销。
-- 分离模式下 Backend 作为独立服务进程或容器运行。
-- K3S 模式下 Backend 服务分拆为多个 Pod，通过 K3S 内置 MQTT/NATS 通信。
-
-### 部署配置
-
-部署模式由配置文件决定，不通过修改代码切换。描述文件包含：
-- 部署模式（single / separated / k3s）
-- MQTT Broker 地址（分离/集群模式必需）
-- 容器镜像标签（容器化模式）
-- 存储与数据目录映射
-
 
 ## 5. Designer Architecture Role
 
@@ -324,7 +266,64 @@ V0.1 remains focused on:
 - diagnostics and local tests,
 - Runtime minimal demo.
 
-## 15. Follow-up Issue Candidates
+## 15. Deployment Architecture
+
+### Target Architecture
+
+The target Runtime architecture is frontend-backend separated by contract:
+
+```
+┌──────────────┐         ┌─────────────────────┐
+│ Frontend     │  MQTT/  │ Backend Services    │
+│ (QML UI)     │  Socket │  ├─ TagService      │
+│ HMI only     │ ←─────→ │  ├─ BindingEngine   │
+│ No business  │         │  ├─ ActionExecutor  │
+│ logic        │         │  ├─ ProtocolAdapter │
+└──────────────┘         │  ├─ Alarm Engine    │
+                         │  └─ History Service │
+                         └─────────┬───────────┘
+                                   │ container / K3S
+                                   ↓
+                         ┌─────────────────────┐
+                         │ MQTT Broker         │
+                         │ (depends on config) │
+                         └─────────────────────┘
+```
+
+### V0.1 Compatibility: Single-Process Embedded Backend
+
+V0.1 maintains a single-process Runtime mode for local validation:
+
+```
+Runtime (single process)
+├── Frontend (QML UI)
+└── Backend Services (embedded — TagService, BindingEngine, ActionExecutor, ProtocolAdapter, Alarm, History)
+```
+
+This is a **compatibility implementation** (embedded backend mode), not the target architecture.
+Evolution: single-process → separated frontend/backend → containerized backend → K3S cluster.
+
+### Containerization
+
+- Backend Services designed for containerization.
+- Single-process mode: no container overhead.
+- Separated mode: Backend runs as independent process or container.
+- K3S mode: Backend services run as pods; MQTT Broker, NATS, Redis, DB are configured as cluster-internal or external services — K3S does not provide built-in MQTT/NATS.
+
+### Deployment Configuration
+
+Mode selected by config file:
+```
+{
+  "deployment": {
+    "mode": "single | separated | k3s",
+    "mqtt_broker": "tcp://192.168.1.100:1883",
+    "backend_image": "huayan/backend:0.1.0"
+  }
+}
+```
+
+## 16. Follow-up Issue Candidates
 
 1. Designer offline/online architecture specification.
 2. Runtime service boundary specification.
@@ -337,7 +336,7 @@ V0.1 remains focused on:
 9. Diagnostics and heartbeat contract.
 10. AI runtime analysis and sensor-like data boundary.
 
-## 16. Conclusion
+## 17. Conclusion
 
 The preferred technical direction is a separated engineering IDE, multi-terminal runtime frontend, service-oriented backend, and profile-based deployment architecture.
 

@@ -93,6 +93,25 @@ The same loop must work for offline design, online commissioning, single-machine
 
 ## 7. Offline and Online Designer Modes
 
+
+### Offline Designer
+
+- Edit project model (tags, pages, components, bindings, actions).
+- Configure protocol mappings (data source nodes, register maps).
+- Design page layout and component placement.
+- Configure deployment description (mode, MQTT broker, container image).
+- All offline operations are local — no connection to Runtime required.
+
+### Online Designer
+
+- Connect to a running Runtime (single-process, separated Backend or K3S).
+- View service status and diagnostic logs.
+- Send configuration changes to Backend via controlled channel.
+- Trigger deployment orchestration (e.g. update tag mapping, reload binding).
+- Online configuration changes must pass through Backend / Deployment API.
+- Designer must not bypass Runtime Backend to modify field devices or runtime control.
+
+
 Designer must support two different business modes.
 
 | Mode | Purpose | Characteristics |
@@ -183,6 +202,16 @@ AI Engineering and Analysis
 | Deployment delivery | #276 | Must be reinterpreted through deployment profiles and container/K3S option |
 
 
+## 13. Non-goals
+
+- Do not define Huayan as a traditional HMI drawing tool.
+- Do not make Designer the runtime frontend.
+- Do not place real business execution in QML.
+- Do not make MQTT the only communication mechanism without technical evaluation.
+- Do not make every service a distributed microservice in V0.1.
+- Do not write planned distributed capability as current implementation.
+- Do not allow AI to participate directly in runtime control.
+
 ## 14. Architecture Baseline (V0.1)
 
 ### 角色定义
@@ -210,17 +239,8 @@ AI Engineering and Analysis
 - AI Provider 通过受控网关接入，不直接与 ProtocolAdapter 交互。
 
 
-## 13. Non-goals
 
-- Do not define Huayan as a traditional HMI drawing tool.
-- Do not make Designer the runtime frontend.
-- Do not place real business execution in QML.
-- Do not make MQTT the only communication mechanism without technical evaluation.
-- Do not make every service a distributed microservice in V0.1.
-- Do not write planned distributed capability as current implementation.
-- Do not allow AI to participate directly in runtime control.
-
-## 14. Architecture Baseline Conclusion
+## 15. Architecture Baseline Conclusion
 
 Business architecture requires Huayan to evolve toward an engineering IDE plus deployable runtime system: Designer owns modeling and delivery, frontends own interaction, backend services own business execution, deployment profiles decide single-machine or multi-node operation, and AI assists engineering and diagnosis without owning control.
 
