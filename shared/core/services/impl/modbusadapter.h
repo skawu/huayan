@@ -27,6 +27,10 @@ public:
     void configure(const QVariantMap &config) override;
     QString adapterType() const override;
 
+    /// @brief Set a pre-connected socket for testing (bypasses network connect).
+    /// @param fd  TCP socket file descriptor
+    void setTestSocket(int fd);
+
     Q_INVOKABLE void startPolling();
     Q_INVOKABLE void stopPolling();
 

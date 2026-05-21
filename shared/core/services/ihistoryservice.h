@@ -8,6 +8,7 @@
 #include <QVariant>
 #include <QList>
 #include <QMap>
+#include "tagquality.h"
 
 // ─────────────────────────────────────────────────────────────
 //  趋势/历史数据模型
@@ -23,11 +24,7 @@ enum class SampleMode {
 };
 
 /// @brief 数据质量
-enum class DataQuality {
-    Good,
-    Bad,
-    Uncertain
-};
+
 
 /// @brief 数据点
 struct DataPoint {
