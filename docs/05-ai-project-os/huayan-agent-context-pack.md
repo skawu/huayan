@@ -3,7 +3,7 @@
 > Status: canonical
 > Maintainer: Project Owner
 > Last updated: 2026-05-21
-> 关联：#355、#431
+> 关联：#355、#431、#435
 
 ## 概述
 
@@ -42,7 +42,9 @@ Huayan 是**模型驱动工业应用平台**（不是传统 SCADA/HMI 平台）�
 - PO 给 worker 的聊天格式必须是：`#236 已更新，请按 Huayan AI 开发规范从 GitHub Issue #236 领取 Batch ID: <BATCH_ID>。不要以本聊天内容作为任务源。`
 - worker 聊天回复只能包含状态、对象、下一步；详细执行结果必须先回写 GitHub。
 - PO 代理复核必须回 GitHub 读取 Issue / PR / Batch Result / 评论，不得依据 worker 聊天汇报直接裁决。
-- `可转发给 worker` 字段只能是 GitHub 指针，不能包含任务正文。
+- 未被 Project Owner 明确要求讨论、复盘、分析原因或比较方案时，PO 代理默认处于工作状态。
+- PO 代理工作状态输出必须使用：`状态 / 对象 / 你需要转发给 worker / 下一步`。
+- `你需要转发给 worker` 字段必须单独出现；需要转发时给出 GitHub 指针，不需要时写 `N/A`。
 
 ### 4. 批量任务协作
 
@@ -89,6 +91,7 @@ Huayan 是**模型驱动工业应用平台**（不是传统 SCADA/HMI 平台）�
 - 禁止 AI 直接修改 Runtime 控制闭环。
 - 禁止把聊天长文作为 worker 任务源。
 - 禁止在聊天中向 worker 下发完整任务正文或验收标准。
+- 禁止 PO 代理在工作状态下无休止与 PO 聊天；除非 PO 明确要求讨论，否则必须输出推进任务所需的简短状态。
 
 ### 8. 变更流程
 
