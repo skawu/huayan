@@ -8,23 +8,6 @@
 
 ---
 
-## 目录
-
-- [什么是 Huayan](#什么是-huayan)
-- [为什么选择 Huayan](#为什么选择-huayan)
-- [设计原则](#设计原则)
-- [架构](#架构)
-- [ProjectDocument 模型](#projectdocument-模型)
-- [快速开始](#快速开始)
-- [示例](#示例)
-- [当前验证状态](#当前验证状态)
-- [当前版本不包含](#当前版本不包含)
-- [路线图](#路线图)
-- [文档](#文档)
-- [许可证](#许可证)
-
----
-
 ## 什么是 Huayan
 
 Huayan 是一个**面向工业现场与工程交付的模型驱动工业应用平台**。
@@ -33,21 +16,23 @@ Huayan 是一个**面向工业现场与工程交付的模型驱动工业应用�
 
 运行可视化是 Huayan 的一种交付形态。Huayan 的顶层产品方向是模型驱动工业应用构建与工程交付。
 
-### 当前版本状态
-
 Huayan 是开源、本地优先并处于活跃开发阶段的项目。当前版本适合作为基础框架和体验版本使用，不应直接用于未经验证的生产环境。
 
 ---
 
-## 为什么选择 Huayan
+## 按角色开始
 
-- **模型驱动** — 工程模型是唯一事实源，UI、数据流、事件流和交付资产都应从模型导出或被模型校验。
-- **本地优先** — Designer 和 Runtime 在本地运行，不依赖云服务。
-- **Runtime First** — Runtime 是交付价值的载体，Designer 是模型编辑器，Runtime 证明工程是否能运行。
-- **DataFlow + EventFlow** — Runtime 将数据更新与用户或系统事件分离建模。
-- **受控数据接入** — 外部数据通过受控服务边界进入 Runtime，QML 不直接连接现场系统。
-- **面向交付** — 验证、诊断、样例和文档都是产品的一部分。
-- **开源** — Huayan 以 Apache License 2.0 发布。
+| 用户角色 | 从这里开始 | 用途 |
+|---|---|---|
+| 评估者 | [什么是 Huayan](#什么是-huayan)、[路线图](#路线图)、[文档](#文档) | 了解定位、成熟度和版本边界 |
+| 试用者 | [快速开始](#快速开始)、[示例](#示例)、`docs/07-release/` | 构建、运行示例、理解当前限制 |
+| 产品 / PO / 业务负责人 | `docs/01-product/`、`docs/02-roadmap/` | 产品基线、业务架构、路线图、发布门禁 |
+| 架构师 | `docs/03-architecture/` | 技术架构、模型、Runtime / Designer 边界 |
+| 开发者 / 贡献者 | [快速开始](#快速开始)、`docs/04-development/`、`tests/README.md` | 构建、测试、依赖、安全、CI 指南 |
+| 设计师 / UI/UX | `docs/06-design/` | 设计系统、UI/UX、视觉资产 |
+| QA / 发布负责人 | `docs/07-release/`、`docs/02-roadmap/` | 发布检查、验证、已知限制 |
+| AI Worker / PO 代理 | `AGENTS.md`、`docs/05-ai-project-os/` | 接手、任务执行、Batch、PO / worker 协调 |
+| 维护者 / 治理负责人 | `docs/00-project/` | 文档治理、决策记录、归档规则 |
 
 ---
 
@@ -85,124 +70,80 @@ Runtime
   └─ Mock / Static data  V0.1 验证基线
 ```
 
-> 注：上图为 V0.1 本地最小闭环架构示意。长期目标架构以 `docs/01-product/business-architecture.md`、`docs/03-architecture/technical-architecture.md` 和 `docs/03-architecture/runtime-frontend-backend-mqtt-architecture.md` 三份 canonical 架构文档为准。
+长期目标架构以以下文档为准：
 
-### 数据流
-
-```text
-Mock / Static 数据或受控数据接入
-    → RuntimeDataBridge
-    → TagService
-    → BindingEngine
-    → UI 属性
-```
-
-### 事件流
-
-```text
-UI 事件
-    → ActionModel
-    → ActionExecutor
-    → writeTag / switchPage / 结构化日志
-```
-
-具体数据接入能力可以作为技术探索或后续版本输入存在。除非被 release gate 明确列入并由 Project Owner 裁决，否则它们不会自动成为 V0.1 产品基线的一部分。
-
----
-
-## ProjectDocument 模型
-
-Huayan 工程使用 `.hy` 文件（JSON 格式）。ProjectDocument / ProjectModel 是描述 tags、页面、绑定和动作的事实源。
-
-完整规范：`docs/03-architecture/project-document-model.md`
+- `docs/01-product/business-architecture.md`
+- `docs/03-architecture/technical-architecture.md`
+- `docs/03-architecture/runtime-frontend-backend-mqtt-architecture.md`
+- `docs/03-architecture/project-document-model.md`
 
 ---
 
 ## 快速开始
 
-### 体验者
-
-当前尚未分发预构建二进制，请按开发者路径从源码构建。
-
-### 开发者
-
-**前置条件：**
-
-- CMake 3.22+
-- Qt 6.8.3（Linux）或 Qt 6.8+（Windows）
-- C/C++ 编译器：gcc、Clang 或 MSVC
-- 需要时初始化 Git submodule
-
-**构建：**
+当前尚未分发预构建二进制，请从源码构建：
 
 ```bash
 git clone --recursive https://github.com/skawu/huayan.git
 cd huayan
 cmake -B build -DCMAKE_PREFIX_PATH=/opt/Qt/6.8.3/gcc_64 -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
-```
-
-**运行测试：**
-
-```bash
 ctest --test-dir build --output-on-failure
 ```
 
-**运行 Runtime 加载最小演示工程：**
+运行 Runtime 加载最小演示工程：
 
 ```bash
 ./build/bin/SCADARuntime --project examples/runtime-minimal/minimal-demo.hy
 ```
 
-详细构建说明：`docs/developer/cmake-build-and-install.md`
+开发者文档正在迁移到 `docs/04-development/`。迁移期间，部分旧构建文档可能仍位于 `docs/developer/`。
 
 ---
 
 ## 示例
 
 | 目录 | 说明 |
-|------|------|
+|---|---|
 | `examples/runtime-minimal/` | V0.1 验证基线的最小 Runtime 演示 |
 | `examples/projects/v1/` | V1 基线工程和更完整的功能样例 |
 | `examples/projects/industry/` | 规划阶段的行业场景模板 |
-
-规划中的行业场景：煤矿、电力、能源、油气、安防、工厂、钢铁、化工、水务、交通。
 
 ---
 
 ## 当前验证状态
 
-**本地验证是主要验证方式。** GitHub Actions 额度当前有限。
+本地验证是主要验证方式。GitHub Actions 额度当前有限。
 
 | 检查项 | 状态 | 方式 |
-|--------|------|------|
-| Runtime 最小发布门槛 | ✅ 已完成，可进入演示 / 发布评审 | `docs/02-roadmap/v0.1-runtime-release-gate.md` |
-| 构建 | ✅ 在维护者本地环境通过 | 本地 |
-| CTest | ✅ 最新本地验证基线中 7/7 测试程序通过 | `ctest --output-on-failure` |
-| 文本编码检查 | ✅ 最新本地验证基线中通过 | `check_text_encoding.py` |
-| CI | ⚠️ 额度有限 | 仅关键 PR |
-| 预构建二进制分发 | ❌ 尚未 | — |
+|---|---|---|
+| Runtime 最小发布门槛 | 已完成，可进入演示 / 发布评审 | `docs/02-roadmap/v0.1-runtime-release-gate.md` |
+| 构建 | 在维护者本地环境通过 | 本地 |
+| CTest | 最新本地验证基线中 7/7 测试程序通过 | `ctest --output-on-failure` |
+| 文本编码检查 | 最新本地验证基线中通过 | `check_text_encoding.py` |
+| CI | 额度有限 | 仅关键 PR |
+| 预构建二进制分发 | 尚未 | — |
 
 ---
 
 ## 当前版本不包含
 
-- **具体数据接入能力的产品基线** — 相关代码可以作为技术探索存在，但 V0.1 通过 Mock / Static 数据验证，除非后续 release gate 明确说明。
-- **现场联调或稳定性验证** — 不属于当前发布门槛。
-- **完整事件总线** — `emitEvent` 等 EventFlow 动作仍主要输出结构化日志。
-- **完整 Designer 绑定/动作编辑 UI** — 部分编辑仍可能需要直接修改 `.hy` JSON。
-- **完整行业模板资产** — 当前行业目录是规划资产，不是完整可运行模板包。
-- **生产级告警/趋势/历史服务** — 仍属于后续能力。
-- **跨平台 CI/CD 矩阵** — CI 受额度限制，不是唯一发布门槛。
+- 具体数据接入能力的产品基线。
+- 现场联调或设备级稳定性验证。
+- 完整事件总线。
+- 完整 Designer 绑定/动作编辑 UI。
+- 完整行业模板资产。
+- 生产级告警/趋势/历史服务。
+- 跨平台 CI/CD 矩阵。
 
 ---
 
 ## 路线图
 
-- **V0.1.0.0**：Runtime 最小可信闭环 — ProjectModel / ProjectDocument → DataFlow → EventFlow → Mock / Static 验证 → Diagnostics。
-- **V0.2.0.0**：工程模型与交付能力增强 — 校验、诊断、日志、schema 演进、交付包。
-- **V0.3.0.0**：行业模板与 AI 工程助手 MVP — 主行业做深、外部模型 API 接入、ContextBuilder、ToolRegistry、校验与人工确认。
-- **V1.0.0.0**：可演示和试用的工程交付闭环 — Designer / Runtime 体验、可运行行业模板、交付文档、运行诊断、可配置 AI API、审计和回滚。
+- **V0.1.0.0**：Runtime 最小可信闭环。
+- **V0.2.0.0**：工程模型与交付能力增强。
+- **V0.3.0.0**：行业模板与 AI 工程助手 MVP。
+- **V1.0.0.0**：可演示和试用的工程交付闭环。
 
 详细发布门槛：`docs/02-roadmap/v0.1-runtime-release-gate.md`
 
@@ -210,22 +151,32 @@ ctest --test-dir build --output-on-failure
 
 ## 文档
 
-| 读者 | 文档 |
-|------|------|
-| 文档中心 | `docs/README.md` |
-| 产品基线 | `docs/01-product/product-rebaseline.md` |
-| 发布门槛 | `docs/02-roadmap/v0.1-runtime-release-gate.md` |
-| 架构 | `docs/03-architecture/project-document-model.md` |
-| 构建 | `docs/developer/cmake-build-and-install.md` |
-| 开发者 | `docs/developer/developer-quickstart.md` |
-| 测试 | `tests/README.md` |
-| CI | `docs/04-development/ci-cost-and-trigger-strategy.md` |
-| 架构（canonical） | `docs/01-product/business-architecture.md` |
-| | `docs/03-architecture/technical-architecture.md` |
-| | `docs/03-architecture/runtime-frontend-backend-mqtt-architecture.md` |
-| 文档索引 | `docs/00-project/documentation-index.md` |
-| 文档审计 | `docs/00-project/documentation-cleanup-audit.md` |
-| AI 开发 | `AGENTS.md`, `docs/05-ai-project-os/` |
+文档中心：
+
+- 英文：`docs/README.md`
+- 中文：`docs/README_CN.md`
+
+当前文档治理与双语结构：
+
+- `docs/00-project/documentation-information-architecture_CN.md`
+- `docs/00-project/documentation-information-architecture_EN.md`
+- `docs/00-project/documentation-governance-standard.md`
+- `docs/00-project/documentation-target-tree.md`
+- `docs/00-project/documentation-migration-plan.md`
+
+主要文档类别：
+
+| 类别 | 目录 |
+|---|---|
+| Project / Governance | `docs/00-project/` |
+| Product / Business | `docs/01-product/` |
+| Roadmap / Planning | `docs/02-roadmap/` |
+| Architecture / Model | `docs/03-architecture/` |
+| Development / Engineering | `docs/04-development/` |
+| AI Project OS | `docs/05-ai-project-os/` |
+| Design / UX / Assets | `docs/06-design/` |
+| Release / QA | `docs/07-release/` |
+| Archive / Historical | `docs/archive/` |
 
 ---
 
