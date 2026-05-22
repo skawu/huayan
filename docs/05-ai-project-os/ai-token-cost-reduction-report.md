@@ -6,7 +6,7 @@
 > Last updated: 2026-05-22
 > Pair: N/A (this report is single-language by nature; bilingual pair deferred)
 > Related: #355, #358, #463, #465, #467
-> Data window: 2026-05-15 ~ 2026-05-22
+> Data window: 2026-05-15 ~ 2026-05-19
 > Data source: DeepSeek TUI session API usage log (worker local session)
 
 > **Context note**: This report is a rebaseline of the original PR #367 (2026-05-19).
@@ -30,7 +30,7 @@
 |------|-----|
 | Session total_tokens | 605,354,896 |
 | Session 总成本 | ~$6.29 USD（~¥44.92 CNY） |
-| 覆盖天数 | 8 天（May 15-22） |
+| 覆盖天数 | 5 天（May 15-19） |
 | 总消息数 | 1,090 |
 | 模型 | deepseek-v4-flash |
 
