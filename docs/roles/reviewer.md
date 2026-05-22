@@ -9,9 +9,9 @@ Reviewer 负责审查 PR 是否符合项目定位、Qt/QML 主线、模型驱动
 ## 2. 必读文档
 
 - `.ai-project`
-- `docs/developer/pr-merge-gate.md`
-- `docs/developer/project-acceleration-rules.md`
-- `docs/developer/new-chat-handoff.md`
+- `docs/04-development/pr-merge-gate.md`
+- `docs/05-ai-project-os/project-acceleration-rules.md`
+- `docs/05-ai-project-os/new-chat-handoff.md`
 - `docs/project-brain/project-constitution.md`
 - 当前 PR diff / changed files / CI 状态
 

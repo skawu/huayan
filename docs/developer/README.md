@@ -1,4 +1,7 @@
-# docs/developer/ — 旧开发文档目录（迁移期）
+# docs/developer/ - superseded developer directory
 
 > Status: superseded-directory
-> 当前构建/测试/CI/安全等开发规范已迁移至 `docs/04-development/`。AI 治理规范在 `docs/05-ai-project-os/`。
+> Do not add new developer or AI-governance content here.
+> Current development standards, build/test rules, and engineering workflow docs live in `docs/04-development/`.
+> Current AI collaboration, handoff, and governance docs live in `docs/05-ai-project-os/`.
+> Historical developer handoff, plans, and execution records live in `docs/archive/developer/`.

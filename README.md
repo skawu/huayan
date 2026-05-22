@@ -192,7 +192,7 @@ ctest --test-dir build --output-on-failure
 ./build/bin/SCADARuntime --project examples/runtime-minimal/minimal-demo.hy
 ```
 
-Detailed build guide: `docs/developer/cmake-build-and-install.md`
+Detailed build guide: `docs/04-development/cmake-build-and-install.md`
 
 ---
 
@@ -264,8 +264,8 @@ Detailed release gate: `docs/02-roadmap/v0.1-runtime-release-gate.md`
 | Product baseline | `docs/01-product/product-rebaseline.md` |
 | Release gate | `docs/02-roadmap/v0.1-runtime-release-gate.md` |
 | Architecture | `docs/03-architecture/project-document-model.md` |
-| Build | `docs/developer/cmake-build-and-install.md` |
-| Developers | `docs/developer/developer-quickstart.md` |
+| Build | `docs/04-development/cmake-build-and-install.md` |
+| Developers | `docs/04-development/developer-quickstart.md` |
 | Tests | `tests/README.md` |
 | CI | `docs/04-development/ci-cost-and-trigger-strategy.md` |
 | Architecture (canonical) | `docs/01-product/business-architecture.md` |

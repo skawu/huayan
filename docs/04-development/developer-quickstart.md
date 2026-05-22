@@ -36,7 +36,7 @@
 - 本地构建推荐入口：`tools/product/Invoke-V1Build.ps1`（旧称 `Invoke-LocalBuild.ps1`）
 - 产品流水线入口：`tools/product/Invoke-ProductPipeline.ps1`
 - 验证脚本入口：`tools/validation/`
-- 模型执行规则：`docs/developer/model-execution-rules.md`
+- 模型执行规则：`docs/04-development/model-execution-rules.md`
 
 说明：脚本工作流不替代最基础 IDE 工作流，而是用于批量验证、回归和交付链检查。
 
@@ -47,7 +47,7 @@
 
 ## 6. 相关文档
 
-- `docs/developer/cmake-build-and-install.md`
-- `docs/developer/vscode-cmake-workflow.md`
-- `docs/developer/v1-build-run-package-guide.md`
-- `docs/developer/secondary-development-guide-v1.md`
+- `docs/04-development/cmake-build-and-install.md`
+- `docs/04-development/vscode-cmake-workflow.md`
+- `docs/archive/developer/v1-build-run-package-guide.md`
+- `docs/archive/developer/secondary-development-guide-v1.md`

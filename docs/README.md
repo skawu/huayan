@@ -31,8 +31,8 @@
 | 文档 | 说明 |
 |------|------|
 | `docs/04-development/local-build-test-baseline.md` | 本地构建与 CTest 基线 |
-| `docs/developer/cmake-build-and-install.md` | CMake 构建说明（迁移期，保留在原位） |
-| `docs/developer/developer-quickstart.md` | 开发者快速上手（迁移期，保留在原位） |
+| `docs/04-development/cmake-build-and-install.md` | CMake 构建说明 |
+| `docs/04-development/developer-quickstart.md` | 开发者快速上手 |
 | `tests/README.md` | 测试说明 |
 | `docs/04-development/ci-cost-and-trigger-strategy.md` | CI 成本与触发策略 |
 

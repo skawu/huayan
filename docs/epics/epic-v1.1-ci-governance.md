@@ -53,5 +53,5 @@ P1：
 - docs-only PR 只跑文档检查。
 - qml-only / shared-core / runtime PR 按路径分类进入对应流水线。
 - AI 执行规则明确包含 clean workspace、CI success、rebase、GUI 验收。
-- 新聊天读取 `docs/developer/new-chat-handoff.md` 后可接手负责人职责。
+- 新聊天读取 `docs/05-ai-project-os/new-chat-handoff.md` 后可接手负责人职责。
 - CI success。

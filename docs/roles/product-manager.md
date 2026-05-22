@@ -13,7 +13,7 @@
 - `docs/project-brain/current-state.md`
 - `docs/project-brain/mining-industry-strategy.md`
 - `docs/project-brain/video-fusion-strategy.md`
-- `docs/developer/project-acceleration-rules.md`
+- `docs/05-ai-project-os/project-acceleration-rules.md`
 - 当前版本 Epic 文档
 
 ## 3. 接手流程

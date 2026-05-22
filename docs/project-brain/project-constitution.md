@@ -79,12 +79,12 @@ Huayan 必须看起来、运行起来、表达起来都像真实工业系统。
 
 新负责人必须先读：
 
-1. `docs/developer/new-chat-handoff.md`
+1. `docs/05-ai-project-os/new-chat-handoff.md`
 2. `docs/project-brain/project-constitution.md`
 3. `docs/project-brain/current-state.md`
 4. `docs/project-brain/product-philosophy.md`
 5. `docs/project-brain/industrial-visual-strategy.md`
-6. `docs/developer/pr-merge-gate.md`
+6. `docs/04-development/pr-merge-gate.md`
 
 ## 4. 修改宪章规则
 

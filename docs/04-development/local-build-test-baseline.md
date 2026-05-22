@@ -29,7 +29,7 @@ cmake --build build --parallel
 cmake --build build --parallel
 ```
 
-详细构建说明见 `docs/developer/cmake-build-and-install.md`。
+详细构建说明见 `docs/04-development/cmake-build-and-install.md`。
 
 ## CTest 运行
 
