@@ -301,6 +301,19 @@ Item {
                     projectName: runtimeWindow.activeProjectDocument ? (runtimeWindow.activeProjectDocument.name || "") : ""
                     currentPage: runtimeScene.currentPageTitle
                 }
+
+                RuntimeComponents.TagMetadataDisplay {
+                    id: tagMetaDisplay
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    anchors.rightMargin: 12
+                    anchors.bottomMargin: 40
+                    width: 280
+                    height: 120
+                    visible: runtimeState === "running"
+                    dataBridge: typeof runtimeDataBridge !== "undefined" ? runtimeDataBridge : null
+                    tagName: "temperature"
+                }
             }
         }
 
@@ -462,6 +475,7 @@ Item {
                 font.pixelSize: 14
             }
         }
+
     }
 
     Item {
