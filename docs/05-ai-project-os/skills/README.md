@@ -23,8 +23,13 @@ Current baseline:
 - `docs-migration`
 - `local-validation`
 - `issue-triage`
+- `context-pruning`
 
 Each skill must provide `SKILL.md` with YAML frontmatter and the required Huayan execution sections.
+
+Recommended pairing:
+
+- Use `context-pruning` before `branch-cleanup`, `pr-review`, `docs-migration`, `local-validation`, and `issue-triage` when the worker needs to keep context narrow without weakening GitHub fact checks or validation evidence.
 
 ## Relationship To Worker Profiles
 

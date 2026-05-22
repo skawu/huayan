@@ -21,6 +21,7 @@ This directory defines the minimal Huayan worker profile baseline for different 
 - Profiles define identity, authority boundary, default read path, and write-back rules.
 - Shared task skills live under `.agents/skills/`.
 - `docs/05-ai-project-os/skills/README.md` is the governance and mapping index for those shared skills.
+- All worker profiles may pair with `context-pruning` to keep task context narrow, but the skill does not change claim, validation, review, or write-back authority.
 
 ## Non-goals
 
