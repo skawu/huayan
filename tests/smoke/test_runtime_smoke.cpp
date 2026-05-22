@@ -41,6 +41,7 @@ private:
 private slots:
     void initTestCase();
     void testLoadMinimalProject();
+    void testLoadV01MinimalRuntimeProject();
     void testTagMetadataReadable();
     void testRuntimeDataBridgeWithStaticTags();
     void cleanupTestCase();
@@ -114,6 +115,52 @@ void TestRuntimeSmoke::testLoadMinimalProject()
     QCOMPARE(doc.project.tags[2].name, QStringLiteral("motor_status"));
     QCOMPARE(doc.project.tags[2].value.toString(), QStringLiteral("running"));
     QCOMPARE(doc.project.pages.size(), 1);
+}
+
+void TestRuntimeSmoke::testLoadV01MinimalRuntimeProject()
+{
+    const QString projectPath = QStringLiteral(HUAYAN_SOURCE_DIR)
+        + QStringLiteral("/examples/v0.1/minimal-runtime-project/minimal-runtime-project.hy");
+
+    QVERIFY2(QFile::exists(projectPath),
+             qPrintable(QStringLiteral("Project file not found: ") + projectPath));
+
+    ProjectDocument doc;
+    QString error;
+    QVERIFY2(ProjectFileReader::readProjectDocument(projectPath, &doc, &error),
+             qPrintable(error));
+
+    QCOMPARE(doc.project.projectId, QStringLiteral("minimal-runtime-project"));
+    QCOMPARE(doc.project.name, QStringLiteral("V0.1 Minimal Runtime Project"));
+    QCOMPARE(doc.project.entryPageId, QStringLiteral("page-overview"));
+
+    // Verify all 6 tags are present
+    auto findTag = [&](const QString &name) -> const TagModel* {
+        for (const auto &t : doc.project.tags)
+            if (t.name == name) return &t;
+        return nullptr;
+    };
+
+    const auto *temp = findTag(QStringLiteral("temperature"));
+    QVERIFY(temp != nullptr);
+    QCOMPARE(temp->dataType, QStringLiteral("double"));
+
+    const auto *pressure = findTag(QStringLiteral("pressure"));
+    QVERIFY(pressure != nullptr);
+    QCOMPARE(pressure->dataType, QStringLiteral("double"));
+
+    const auto *motor = findTag(QStringLiteral("motor_status"));
+    QVERIFY(motor != nullptr);
+    QCOMPARE(motor->dataType, QStringLiteral("string"));
+
+    QVERIFY(findTag(QStringLiteral("flow_rate")) != nullptr);
+    QVERIFY(findTag(QStringLiteral("vibration")) != nullptr);
+    QVERIFY(findTag(QStringLiteral("power_consumption")) != nullptr);
+
+    // Verify 1 page with 6 items
+    QCOMPARE(doc.project.pages.size(), 1);
+    QCOMPARE(doc.project.pages[0].id, QStringLiteral("page-overview"));
+    QCOMPARE(doc.project.pages[0].items.size(), 6);
 }
 
 void TestRuntimeSmoke::testTagMetadataReadable()
