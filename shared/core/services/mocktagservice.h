@@ -20,6 +20,8 @@ public:
         bool isValid;
         QString description;
         TagQuality quality = TagQuality::Unknown;
+        QString source = QStringLiteral("mock");
+        quint64 sequence = 0;
     };
 
     explicit MockTagService(QObject *parent = nullptr);

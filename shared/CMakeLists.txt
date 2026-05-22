@@ -1,4 +1,6 @@
 add_library(HuayanShared STATIC
+    core/project/deploymentprofile.cpp
+    core/project/deploymentprofile.h
     core/project/actionmodel.cpp
     core/project/actionmodel.h
     core/project/bindingmodel.cpp

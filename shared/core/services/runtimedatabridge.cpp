@@ -23,6 +23,10 @@ RuntimeDataBridge::RuntimeDataBridge(ITagService *tagService, QObject *parent)
             this, &RuntimeDataBridge::handleTagAdded);
     connect(m_tagService, &ITagService::tagRemoved,
             this, &RuntimeDataBridge::handleTagRemoved);
+    connect(m_tagService, &ITagService::tagQualityChanged,
+            this, [this](const QString &name, TagQuality, const QString &) {
+                syncSingleTag(name);
+            });
 
     qInfo() << "RuntimeDataBridge initialized with" << m_tagCache.size() << "tag(s)";
     logTagTypeSummary();
@@ -51,7 +55,7 @@ void RuntimeDataBridge::handleTagQualityReceived(const QString &tagName, int qua
     // 同步本地缓存：如果 tag 已在缓存中，更新 quality 字段。
     auto it = m_tagCache.find(tagName);
     if (it != m_tagCache.end()) {
-        it->insert(QStringLiteral("quality"), quality);
+        syncSingleTag(tagName);
     }
 }
 
@@ -67,6 +71,19 @@ QVariant RuntimeDataBridge::getTagValue(const QString &name) const
 
 QVariantMap RuntimeDataBridge::getTagInfo(const QString &name) const
 {
+    if (m_tagService && m_tagService->hasTag(name)) {
+        QVariantMap info = m_tagService->getTagInfo(name);
+        if (!info.isEmpty()) {
+            if (!info.contains(QStringLiteral("name"))) {
+                info.insert(QStringLiteral("name"), name);
+            }
+            if (!info.contains(QStringLiteral("value"))) {
+                info.insert(QStringLiteral("value"), m_tagService->getTagValue(name));
+            }
+            return info;
+        }
+    }
+
     return m_tagCache.value(name);
 }
 

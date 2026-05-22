@@ -209,6 +209,57 @@ private slots:
         QCOMPARE(service.getTagValue(QStringLiteral("quality.both")).toDouble(), 99.9);
         QCOMPARE(service.getTagQuality(QStringLiteral("quality.both")), QString::number(static_cast<int>(TagQuality::Good)));
     }
+
+    void tagValueMetadataTracksTimestampQualitySourceAndSequence()
+    {
+        StaticTagService service;
+        QVERIFY(service.registerTag(QStringLiteral("metadata.speed"), QStringLiteral("double")));
+
+        QVariantMap info = service.getTagInfo(QStringLiteral("metadata.speed"));
+        QVERIFY(info.contains(QStringLiteral("timestamp")));
+        QCOMPARE(info.value(QStringLiteral("qualityState")).toString(), QStringLiteral("unknown"));
+        QCOMPARE(info.value(QStringLiteral("source")).toString(), QStringLiteral("static"));
+        QCOMPARE(info.value(QStringLiteral("sequence")).toULongLong(), 0ULL);
+
+        QVERIFY(service.updateTagValueWithQuality(QStringLiteral("metadata.speed"), 12.5, TagQuality::Good));
+        info = service.getTagInfo(QStringLiteral("metadata.speed"));
+        QCOMPARE(info.value(QStringLiteral("value")).toDouble(), 12.5);
+        QCOMPARE(info.value(QStringLiteral("qualityString")).toString(), QStringLiteral("good"));
+        QCOMPARE(info.value(QStringLiteral("qualityState")).toString(), QStringLiteral("fresh"));
+        QCOMPARE(info.value(QStringLiteral("stale")).toBool(), false);
+        QCOMPARE(info.value(QStringLiteral("offline")).toBool(), false);
+        QCOMPARE(info.value(QStringLiteral("sequence")).toULongLong(), 1ULL);
+
+        QVERIFY(service.updateTagQuality(QStringLiteral("metadata.speed"), TagQuality::Stale));
+        info = service.getTagInfo(QStringLiteral("metadata.speed"));
+        QCOMPARE(info.value(QStringLiteral("qualityString")).toString(), QStringLiteral("stale"));
+        QCOMPARE(info.value(QStringLiteral("qualityState")).toString(), QStringLiteral("stale"));
+        QCOMPARE(info.value(QStringLiteral("stale")).toBool(), true);
+        QCOMPARE(info.value(QStringLiteral("sequence")).toULongLong(), 2ULL);
+
+        QVERIFY(service.updateTagQuality(QStringLiteral("metadata.speed"), TagQuality::Disconnected));
+        info = service.getTagInfo(QStringLiteral("metadata.speed"));
+        QCOMPARE(info.value(QStringLiteral("qualityState")).toString(), QStringLiteral("offline"));
+        QCOMPARE(info.value(QStringLiteral("offline")).toBool(), true);
+    }
+
+    void loadVariantListKeepsNumericQualityMetadata()
+    {
+        StaticTagService sourceService;
+        QVERIFY(sourceService.registerTag(QStringLiteral("metadata.reload"), QStringLiteral("double")));
+        QVERIFY(sourceService.updateTagValueWithQuality(QStringLiteral("metadata.reload"), 12.5, TagQuality::Stale));
+
+        const QVariantMap savedInfo = sourceService.getTagInfo(QStringLiteral("metadata.reload"));
+        StaticTagService reloadedService;
+        QString errorMessage;
+        QVERIFY2(reloadedService.loadFromVariantList({savedInfo}, &errorMessage), qPrintable(errorMessage));
+
+        const QVariantMap reloadedInfo = reloadedService.getTagInfo(QStringLiteral("metadata.reload"));
+        QCOMPARE(reloadedInfo.value(QStringLiteral("quality")).toInt(), static_cast<int>(TagQuality::Stale));
+        QCOMPARE(reloadedInfo.value(QStringLiteral("qualityString")).toString(), QStringLiteral("stale"));
+        QCOMPARE(reloadedInfo.value(QStringLiteral("qualityState")).toString(), QStringLiteral("stale"));
+        QCOMPARE(reloadedInfo.value(QStringLiteral("stale")).toBool(), true);
+    }
 };
 
 QTEST_MAIN(TestStaticTagService)

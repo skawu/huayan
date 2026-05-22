@@ -3,6 +3,15 @@
 #include <QDebug>
 #include <QRandomGenerator>
 
+namespace {
+
+QString timestampString(const QDateTime &timestamp)
+{
+    return timestamp.toUTC().toString(Qt::ISODateWithMs);
+}
+
+} // namespace
+
 MockTagService::MockTagService(QObject *parent)
     : ITagService(parent)
     , m_simulationTimer(new QTimer(this))
@@ -38,6 +47,8 @@ bool MockTagService::registerTag(const QString &name, const QString &dataType)
     info.isValid = true;
     info.lastUpdate = QDateTime::currentDateTime();
     info.quality = TagQuality::Unknown;
+    info.source = QStringLiteral("mock");
+    info.sequence = 0;
     info.description = QString("Auto-generated tag: %1").arg(name);
 
     if (dataType == "double") {
@@ -73,6 +84,7 @@ bool MockTagService::updateTagValueWithQuality(const QString &name, const QVaria
     tagInfo.value = value;
     tagInfo.quality = quality;
     tagInfo.lastUpdate = QDateTime::currentDateTime();
+    ++tagInfo.sequence;
 
     emit tagValueChanged(name, value);
     if (oldQuality != quality) {
@@ -98,6 +110,7 @@ bool MockTagService::updateTagQuality(const QString &name, TagQuality quality)
 
     tagInfo.quality = quality;
     tagInfo.lastUpdate = QDateTime::currentDateTime();
+    ++tagInfo.sequence;
     emit tagQualityChanged(name, quality, tagQualityToString(quality));
     qDebug() << "Tag quality changed:" << name
              << tagQualityToString(oldQuality) << "->" << tagQualityToString(quality);
@@ -130,8 +143,15 @@ QVariantMap MockTagService::getTagInfo(const QString &name) const
     info["value"] = it->value;
     info["dataType"] = it->dataType;
     info["lastUpdate"] = it->lastUpdate;
+    info["timestamp"] = timestampString(it->lastUpdate);
     info["isValid"] = it->isValid;
     info["quality"] = tagQualityToString(it->quality);
+    info["qualityString"] = tagQualityToString(it->quality);
+    info["qualityState"] = tagQualityState(it->quality);
+    info["stale"] = it->quality == TagQuality::Stale;
+    info["offline"] = it->quality == TagQuality::Disconnected;
+    info["source"] = it->source;
+    info["sequence"] = QVariant::fromValue<qulonglong>(it->sequence);
     info["description"] = it->description;
     return info;
 }

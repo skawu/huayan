@@ -1,17 +1,48 @@
-# 04-development
+# Huayan Development Directory
 
-本目录存放 Huayan 的开发规则、PR 门禁、构建验证、CI 规则、分支管理、审计制度和发布检查文档。
+> Status: canonical-draft
+> Language: EN
+> Maintainer: Project Owner
+> Last updated: 2026-05-21
+> Pair: docs/04-development/README_CN.md
+> Issue: #451
 
-## 内容范围
+This directory is the current entry for Huayan build, test, dependency, security, CI, and engineering validation rules.
 
-- PR Merge Gate。
-- 分支和 PR 工作流。
-- 构建、安装、验证和 CI 规则。
-- 代码质量、编码检查和回归验证要求。
-- 项目审计制度：`audit-system.md`。
+## Who This Directory Serves
 
-所有开发规则必须与 GitHub Issue、PR、CI、审计层级和 merged-main 完成口径保持一致。
+- Developers and contributors who need local build and test rules.
+- Maintainers and QA engineers who need security, dependency, and release-adjacent engineering gates.
+- AI workers who must verify changes locally before opening or updating PRs.
 
-## 必读文档
+## Directory Responsibility
 
-- `audit-system.md`：定义 L0-L6 审计层级、触发条件、输出要求、归档规则和发布审计要求。
+- Hold build, test, CI-cost, dependency-review, and engineering validation baselines.
+- Record development-environment and security-gate rules that directly affect implementation work.
+- Keep engineering workflow rules separate from AI coordination rules and architecture decisions.
+
+## Recommended Starting Points
+
+| Document | Why read it |
+|---|---|
+| `local-build-test-baseline.md` | Minimum local build and verification baseline. |
+| `ci-cost-and-trigger-strategy.md` | CI quota strategy and trigger discipline. |
+| `audit-system.md` | Audit levels, release-adjacent engineering gates, and evidence requirements. |
+| `data-components-security-baseline.md` | Security boundary for data-related components. |
+
+## What Should Not Go Here
+
+- Product positioning, roadmap priorities, or business architecture.
+- AI coordination policies that belong in `../05-ai-project-os/`.
+- Historical process reports that should move to `../archive/process/`.
+
+## Migration Relation
+
+- `docs/04-development/` is the target directory for current development and engineering rules.
+- Legacy directories such as `docs/developer/` and `docs/user/` remain migration debt and must not act as current default entries.
+- This task only closes the README entry gap and does not migrate engineering documents.
+
+## Archive Reminder
+
+- Historical validation reports and superseded engineering process material belong in `../archive/`, not beside current engineering baselines.
+- Archive content can support traceability but must not override current development rules in this directory.

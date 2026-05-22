@@ -34,6 +34,19 @@ ApplicationWindow {
     property int themeIndex: 0
     property string activeSidebarSection: "project"
     property bool bottomPanelVisible: true
+
+    /// @brief Offline/Online mode indicator.
+    /// V0.1 always runs in offline (local-design-only) mode.
+    /// Online deployment is a target architecture; set to true only when
+    /// a real online connection is established.
+    /// See: docs/03-architecture/runtime-frontend-backend-mqtt-architecture.md
+    ///      docs/01-product/business-architecture.md §7
+    property bool modeOnline: false
+    readonly property string modeStatusMessage: modeOnline
+        ? "Online — connected to Runtime Backend"
+        : "Offline — local design only"
+    readonly property color modeColor: modeOnline ? "#00cc66" : "#808080"
+
     property string activeBottomPanel: "output"
     property int canvasZoom: 100
     property real canvasPanX: 0
@@ -3081,6 +3094,60 @@ ApplicationWindow {
                 libraryModel: libraryModel
                 assetModel: assetModel
             }
+        }
+    }
+
+    /// ── Offline/Online status bar ──
+    Rectangle {
+        id: modeStatusBar
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: 20
+        color: "#0f1a25"
+        visible: designerState !== "welcome"
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 8
+            anchors.rightMargin: 8
+            spacing: 4
+
+            Rectangle {
+                width: 8
+                height: 8
+                radius: 4
+                color: modeColor
+            }
+
+            Text {
+                text: modeStatusMessage
+                color: "#808080"
+                font.pixelSize: 10
+                font.family: "Segoe UI"
+            }
+
+            Item { Layout.fillWidth: true }
+
+            Text {
+                text: "V0.1 — target: separated deployment"
+                color: "#505050"
+                font.pixelSize: 9
+                font.family: "Segoe UI"
+            }
+        }
+
+        ToolTip {
+            parent: modeStatusBar
+            visible: ma.containsMouse
+            text: "V0.1 operates in offline (local-design-only) mode.\nOnline mode requires Runtime Backend connection (V0.2+)."
+            delay: 300
+        }
+
+        MouseArea {
+            id: ma
+            anchors.fill: parent
+            hoverEnabled: true
         }
     }
 

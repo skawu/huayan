@@ -1,0 +1,58 @@
+---
+name: branch-cleanup
+description: Delete a merged PR source branch after verifying merged-main status, open PR usage, and GitHub write-back requirements for Huayan atomic branch-cleanup tasks.
+---
+
+## Purpose
+
+Provide a minimal, reusable procedure for Huayan branch-cleanup atomic tasks.
+
+## When to use
+
+- The current GitHub Issue is explicitly a branch-cleanup task.
+- A PR has already been merged into `main`.
+- The remaining work is to verify and delete the remote source branch.
+
+## Inputs
+
+- GitHub Issue number for the cleanup task.
+- Source Issue number.
+- Source PR number.
+- Source branch name.
+
+## Steps
+
+1. Read the cleanup Issue and use it as the only task source.
+2. Confirm the source PR is `MERGED` into `main`.
+3. Confirm the source branch is not used by any open PR.
+4. Confirm the remote source branch still exists.
+5. Delete the remote source branch.
+6. Re-check branch absence with both Git and GitHub API or equivalent GitHub CLI output.
+7. Write detailed result back to the cleanup Issue.
+
+## Validation
+
+- `gh pr view <pr> --json state,mergedAt,mergeCommit,headRefName,baseRefName`
+- `gh pr list --state open --head <branch>`
+- `git ls-remote --heads origin <branch>`
+- `gh api repos/<owner>/<repo>/branches/<branch>`
+
+## GitHub write-back
+
+- Write `claimed` to the cleanup Issue before execution.
+- Write `result` to the cleanup Issue after deletion and verification.
+- Chat reply stays in three lines only.
+
+## Forbidden
+
+- Do not modify code or docs.
+- Do not create a PR.
+- Do not close unrelated Issues.
+- Do not delete a branch before checking merged-main and open PR usage.
+
+## Blocked conditions
+
+- Source PR is not merged into `main`.
+- Source branch is still used by an open PR.
+- Branch deletion fails and the cause cannot be resolved safely.
+- The cleanup Issue conflicts with current GitHub facts.

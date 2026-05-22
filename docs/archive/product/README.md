@@ -27,9 +27,12 @@
 | epics-and-milestones-v1.md | docs/product/epics-and-milestones-v1.md | 旧史诗与里程碑 |
 | model-driven-vision.md | docs/product/model-driven-vision.md | 模型驱动愿景 |
 | product-master-design-v1.md | docs/product/product-master-design-v1.md | V1 主设计 |
+| product-roadmap.md | docs/product/product-roadmap.md | 历史产品路线图（superseded） |
 | product-vision-and-target-state-v1.md | docs/product/product-vision-and-target-state-v1.md | 旧愿景 |
 | requirement-intake-guide.md | docs/product/requirement-intake-guide.md | 旧需求导入指南 |
+| v1-commercial-scada-definition.md | docs/product/v1-commercial-scada-definition.md | 早期 SCADA 定义（superseded） |
 | v1-feature-list.md | docs/product/v1-feature-list.md | V1 功能清单（已由 product-rebaseline.md 替代） |
+| v1.1.0.0-backlog-normalized.md | docs/product/v1.1.0.0-backlog-normalized.md | V1.1 backlog 草案（superseded） |
 | v1-reference-screen-replication-plan.md | docs/product/v1-reference-screen-replication-plan.md | 旧画面复制计划 |
 | v1-release-readiness.md | docs/product/v1-release-readiness.md | 旧发布就绪检查 |
 | version-roadmap-v1.md | docs/product/version-roadmap-v1.md | 旧版本路线图 |

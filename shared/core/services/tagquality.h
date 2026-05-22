@@ -33,6 +33,17 @@ inline QString tagQualityToString(TagQuality q) {
     return QStringLiteral("unknown");
 }
 
+inline QString tagQualityState(TagQuality q) {
+    switch (q) {
+        case TagQuality::Good:         return QStringLiteral("fresh");
+        case TagQuality::Stale:        return QStringLiteral("stale");
+        case TagQuality::Bad:          return QStringLiteral("bad");
+        case TagQuality::Disconnected: return QStringLiteral("offline");
+        case TagQuality::Unknown:
+        default:                       return QStringLiteral("unknown");
+    }
+}
+
 /// @brief 从字符串解析 TagQuality
 inline TagQuality tagQualityFromString(const QString &s) {
     if (s == QStringLiteral("good")) return TagQuality::Good;
@@ -40,6 +51,36 @@ inline TagQuality tagQualityFromString(const QString &s) {
     if (s == QStringLiteral("bad")) return TagQuality::Bad;
     if (s == QStringLiteral("disconnected")) return TagQuality::Disconnected;
     return TagQuality::Unknown;
+}
+
+/// @brief 协议层数据质量枚举
+///
+/// 用于协议适配器与 Runtime 数据层之间的 quality 传递。
+/// 与 TagQuality 的映射关系由 dataQualityToTagQuality() 定义。
+///
+enum class DataQuality {
+    Good,       ///< 数据正常
+    Bad,        ///< 数据无效
+    Uncertain   ///< 数据不确定
+};
+
+/// @brief 将 DataQuality 映射为 TagQuality
+///
+/// 协议层（如 ModbusAdapter）使用 DataQuality 表示读取结果，
+/// 通过此函数映射到 TagQuality 进入 TagService。
+///
+inline TagQuality dataQualityToTagQuality(DataQuality dq) {
+    switch (dq) {
+        case DataQuality::Good:     return TagQuality::Good;
+        case DataQuality::Bad:      return TagQuality::Bad;
+        case DataQuality::Uncertain: return TagQuality::Stale;
+    }
+    return TagQuality::Unknown;
+}
+
+/// @brief 将 DataQuality 转为整数值（用于 signal 参数传递）
+inline int dataQualityToInt(DataQuality dq) {
+    return static_cast<int>(dataQualityToTagQuality(dq));
 }
 
 /// @brief Tag 数据质量变化事件
