@@ -1,16 +1,16 @@
 # PR-BZ：Release 截图资产问题处理记录
 
 ## 1. 本轮删除截图原因
-`docs/release/screenshots/` 下存在不合格截图，包含本机信息暴露风险，且部分内容与项目界面无关。
+`docs/07-release/screenshots/` 下存在不合格截图，包含本机信息暴露风险，且部分内容与项目界面无关。
 
 ## 2. 问题类型
 1. 可能暴露本机隐私信息（如本机路径、个人环境信息）。
 2. 截图内容与华颜产品界面不一致或包含非产品内容。
 
 ## 3. 当前处理方式
-1. 已删除 `docs/release/screenshots/v1.0.0.0/` 下全部不合格图片。
-2. 在 `docs/release/release-assets-v1.md` 标记截图状态为“待重新生成”。
-3. 在 `docs/release/release-gates-v1.md` 增加截图准入与阻断规则。
+1. 已删除 `docs/07-release/screenshots/v1.0.0.0/` 下全部不合格图片。
+2. 在 `docs/07-release/release-assets-v1.md` 标记截图状态为“待重新生成”。
+3. 在 `docs/07-release/release-gates-v1.md` 增加截图准入与阻断规则。
 
 ## 4. 删除范围说明
 本轮处理为从当前分支 HEAD 删除不合格截图文件。
