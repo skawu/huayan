@@ -176,6 +176,14 @@ flowchart TD
 - 本地验证命令。
 - Issue 到 PR 的实际操作步骤。
 
+### 3.6 `docs/05-ai-project-os/worker-profiles/README.md`
+
+This index defines the minimal Huayan worker profile baseline by runtime and role. It is an index layer for worker identity, boundary, read order, and GitHub write-back behavior.
+
+### 3.7 `docs/05-ai-project-os/skills/README.md`
+
+This index defines the Huayan shared skill governance and mapping entry. The first repo-discoverable shared skills are stored under `.agents/skills/`.
+
 ---
 
 ## 4. AI Agent 角色体系

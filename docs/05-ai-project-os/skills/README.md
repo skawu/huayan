@@ -1,38 +1,67 @@
-# Huayan deepseek-tui Skill Pack
+# Huayan Skills Governance And Mapping
 
-本目录保存 Huayan 项目专用 deepseek-tui Skill 的仓库审查版本。
+This directory is the governance and mapping entry for Huayan shared skills.
 
-目标：让 deepseek-tui / 本地 AI Worker 在 Huayan 项目中具备一致的任务来源、执行边界、Owner Gate、构建验证、PR 审查与回写规范。
+## Purpose
 
-## 使用原则
+- Keep skill governance, index, and runtime mapping in one place.
+- Keep repo-discoverable shared skill bodies under `.agents/skills/`.
+- Avoid creating multiple full copies of the same skill content.
 
-1. GitHub Issue / PR 是事实源，聊天不是事实源。
-2. Skill 只定义 Huayan 项目行为规则，不允许绕过 GitHub、Owner Gate 或 PR 审查。
-3. Skill 必须通过 PR 审查后才能同步到本机 `~/.deepseek/skills/`。
-4. 第一阶段禁止 YOLO 模式；Plan 模式允许，Agent 模式必须受审批与工作区边界限制。
-5. 不允许 Skill 要求自动 push main、自动 merge PR、自动删除分支、自动关闭大量 Issue、读取或泄露 Secret。
-6. 所有执行结果必须回写 GitHub Issue / PR，聊天只同步：状态、对象、下一步。
+## Shared Repo-level Skills
 
-## 第一批 Skill
+The first minimal shared skills baseline is stored in:
 
-- `huayan-ai-project-os`：AI 项目开发总规范。
-- `huayan-owner-gate`：Owner Gate 触发与停止规则。
-- `huayan-github-task-pool`：GitHub 任务池领取与回写规则。
-- `huayan-qt-build-verify`：Qt/QML 构建与验证规则。
-- `huayan-qml-cpp-style`：QML / C++ 风格与不可漂移约束。
-- `huayan-pr-review`：PR 审查规则。
-- `huayan-ci-triage`：CI / 构建失败归因规则。
-- `huayan-product-planner`：产品规划与任务拆分辅助规则。
-
-## 本机同步建议
-
-Windows PowerShell 示例：
-
-```powershell
-$repoSkills = "F:\workspace\scada\huayan\docs\05-ai-project-os\skills"
-$userSkills = "$env:USERPROFILE\.deepseek\skills"
-New-Item -ItemType Directory -Force $userSkills | Out-Null
-Copy-Item -Recurse -Force "$repoSkills\huayan-*" $userSkills
+```text
+.agents/skills/
 ```
 
-同步后，deepseek-tui 应优先使用这些 Huayan 专用 Skill，不使用未知来源第三方 Skill。
+Current baseline:
+
+- `branch-cleanup`
+- `pr-review`
+- `docs-migration`
+- `local-validation`
+- `issue-triage`
+
+Each skill must provide `SKILL.md` with YAML frontmatter and the required Huayan execution sections.
+
+## Relationship To Worker Profiles
+
+- Worker profiles live in `docs/05-ai-project-os/worker-profiles/`.
+- Profiles define role, authority boundary, default read path, and write-back rules.
+- Skills define reusable task procedures.
+
+## Why `.agents/skills/`
+
+- Codex supports `.agents/skills/` as a repo-level discoverable path.
+- opencode is compatible with `.agents/skills/`.
+- One shared repo entry reduces duplicated skill trees.
+
+## Why Not Mirror `.opencode/skills/`
+
+This baseline does not create a full `.opencode/skills/` copy because that would introduce another skill body source to keep in sync. If opencode-specific adaptation is needed later, it should be a minimal pointer layer rather than a second full mirror.
+
+## DeepSeek TUI Local Adaptation
+
+DeepSeek TUI loads skills from a user-local path such as `~/.deepseek/skills/`. The repository does not write to a user home directory. Instead, DeepSeek TUI workers can sync or link the shared repo skills from `.agents/skills/` into their local skill directory as a local setup action.
+
+Example PowerShell flow:
+
+```powershell
+$repoSkills = "F:\workspace\scada\codex\huayan\.agents\skills"
+$userSkills = "$env:USERPROFILE\.deepseek\skills"
+New-Item -ItemType Directory -Force $userSkills | Out-Null
+Copy-Item -Recurse -Force "$repoSkills\*" $userSkills
+```
+
+## Governance Boundary
+
+- This directory is an index and mapping layer.
+- It does not replace `AGENTS.md`.
+- It does not replace `docs/05-ai-project-os/ai-development-standard.md`.
+- It does not authorize non-atomic work.
+
+## Note On Existing Docs-native Skill Materials
+
+This batch establishes the minimal shared `.agents/skills/` baseline and the governance index only. It does not migrate or delete existing docs-native skill materials elsewhere under `docs/05-ai-project-os/skills/`.
