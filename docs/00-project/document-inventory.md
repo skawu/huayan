@@ -1,34 +1,33 @@
-# Huayan Document Inventory
+# Huayan 文档盘点清单
 
 > Status: active
 > Scope: document governance migration V1
 
-This file records the main document states, recommended destinations, and handling rules during Huayan document-governance migration.
+本文档记录 Huayan 文档治理迁移阶段的主要文档状态、建议去向和处理方式。
 
-## Status Definitions
+## 文档状态
 
-- `canonical`: current source of truth and execution entry
-- `active`: currently still in use
-- `reference`: reference material that may be cited but is not the sole source of truth
-- `superseded`: replaced by newer documentation
-- `historical`: historical record or audit material
-- `obsolete-candidate`: pending explicit retirement decision
+- `canonical`：当前事实源和执行入口。
+- `active`：当前仍在使用。
+- `reference`：参考资料，可引用但不是唯一事实源。
+- `superseded`：已被新文档替代。
+- `historical`：历史记录或审计材料。
+- `obsolete-candidate`：待确认废弃。
 
-## Migration Principles
+## 迁移原则
 
-1. `README.md` remains the repository entry.
-2. Core content from `docs/project-brain/vision.md` is carried by `docs/00-project/project-positioning.md`.
-3. Core content from `docs/project-brain/project-constitution.md` is carried by `docs/00-project/project-constitution.md`.
-4. Core content from `docs/project-brain/current-state.md` is carried by `docs/00-project/current-state.md`.
-5. Technical baselines, product strategy, design strategy, and historical audit material migrate later into the new classified directories.
-6. New AI handoff entry moved to `docs/05-ai-project-os/new-chat-handoff.md`.
-7. PR gates and development rules migrate into `docs/04-development/`.
-8. Epic documents migrate into `docs/06-epics/`.
-9. Audit reports migrate into `docs/07-audits/`.
-10. Execution records and state snapshots migrate into `docs/08-records/`.
-11. Superseded or historical documents migrate into `docs/09-archive/`.
-12. `docs/release/` is no longer a current release source; current release materials live in `docs/07-release/`, and historical version-scope or release materials are archived in `docs/archive/release/`.
+1. `README.md` 保持仓库首页入口。
+2. `docs/project-brain/vision.md` 的核心内容由 `docs/00-project/project-positioning.md` 承接。
+3. `docs/project-brain/project-constitution.md` 的核心内容由 `docs/00-project/project-constitution.md` 承接。
+4. `docs/project-brain/current-state.md` 的核心内容由 `docs/00-project/current-state.md` 承接。
+5. 技术基线、产品策略、设计策略和历史审计材料后续分批迁移到新的分类目录。
+6. 新 AI 接手入口迁移到 `docs/05-ai-project-os/new-chat-handoff.md`。
+7. PR 门禁和开发规则迁移到 `docs/04-development/`。
+8. Epic 文档迁移到 `docs/06-epics/`。
+9. 审计报告迁移到 `docs/07-audits/`。
+10. 执行记录和状态快照迁移到 `docs/08-records/`。
+11. 被替代或历史文档迁移到 `docs/09-archive/`。
 
-## Important Constraint
+## 重要约束
 
-Migration should follow a copy, verify, mark, and archive approach rather than silently removing old documents. GitHub current state, open PRs, open Issues, and CI state always take precedence over chat records.
+迁移过程应采用“复制、校验、标记、归档”的方式，不应直接移除旧文档。GitHub 当前状态、open PR、open Issue 和 CI 状态始终优先于聊天记录。
