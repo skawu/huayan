@@ -15,6 +15,10 @@ function(huayan_add_smoke_test target source)
         PRIVATE
         ${CMAKE_SOURCE_DIR}/shared
     )
+    target_compile_definitions(${target}
+        PRIVATE
+        HUAYAN_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+    )
     add_test(NAME ${target}
         COMMAND ${target}
     )
