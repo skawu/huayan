@@ -106,6 +106,7 @@ Developer documentation is being migrated to `docs/04-development/`. Existing tr
 | Directory | Description |
 |---|---|
 | `examples/runtime-minimal/` | Minimal Runtime demo for the V0.1 validation baseline |
+| `examples/v0.1/minimal-runtime-project/` | V0.1 fixed validation project used by smoke tests |
 | `examples/projects/v1/` | V1 baseline project and broader feature examples |
 | `examples/projects/industry/` | Industry scenario templates in planning stage |
 
@@ -119,8 +120,8 @@ Local validation is the primary verification method. GitHub Actions quota is cur
 |---|---|---|
 | Runtime minimal release gate | Done, ready for demo / release review | `docs/02-roadmap/v0.1-runtime-release-gate.md` |
 | Build | Passes in maintained local environments | Local |
-| CTest | 7/7 test executables passed in latest local validation baseline | `ctest --output-on-failure` |
-| Text encoding check | Passes in latest local validation baseline | `check_text_encoding.py` |
+| CTest | 9/9 passed in latest V0.1 local validation baseline | `ctest --test-dir build --output-on-failure` |
+| Text encoding check | Passes in latest local validation baseline | `python tools/ai-governance/check_text_encoding.py` |
 | CI | Limited quota | Critical PRs only |
 | Pre-built binary distribution | Not yet | — |
 
@@ -131,22 +132,22 @@ Local validation is the primary verification method. GitHub Actions quota is cur
 After building, run the unified V0.1 validation to quickly verify the release baseline:
 
 ```bash
-python tools/validation/validate_v0_1.py
+python tools/validation/validate_v0_1.py --build-dir build
 ```
 
 This validates:
 
-- **Build + smoke test** — CMake build and CTest registration.
-- **Text encoding** — `git diff --check` across all changed files.
-- **Example project** — loads `examples/v0.1/minimal-runtime-project/`.
-- **Release documents** — references release readiness and manual acceptance docs.
+- **PR diff hygiene** — `git diff origin/main...HEAD --check`.
+- **Text encoding** — `python tools/ai-governance/check_text_encoding.py`.
+- **Build + tests** — `cmake --build build --parallel` and `ctest --test-dir build --output-on-failure`.
+- **Smoke coverage** — the Runtime smoke test loads `examples/v0.1/minimal-runtime-project/`.
 
 ### Related resources
 
 | Resource | Description |
 |---|---|
 | `tools/validation/validate_v0_1.py` | Unified validation script (see #474) |
-| `examples/v0.1/minimal-runtime-project/` | V0.1 minimal example (6 tags, 1 page — see #472) |
+| `examples/v0.1/minimal-runtime-project/` | V0.1 fixed validation project (6 tags, 1 page — see #472) |
 | `docs/07-release/v0.1-release-readiness-checklist.md` | Release readiness checklist (#490) |
 | `docs/07-release/v0.1-manual-acceptance.md` | Designer/Runtime manual acceptance guide (#491) |
 
