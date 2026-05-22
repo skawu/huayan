@@ -19,6 +19,10 @@ Required reading order (standard tasks — read Context Pack; high-risk tasks re
 5. `docs/05-ai-project-os/huayan-agent-context-pack.md`（Agent Context Pack — 普通任务默认入口）
 6. Current GitHub Issue or PR
 
+Reference indexes for role and skill loading:
+- `docs/05-ai-project-os/worker-profiles/README.md`
+- `docs/05-ai-project-os/skills/README.md`
+
 For token-budget L/XL (high-risk tasks), also read:
 - `docs/05-ai-project-os/ai-development-standard.md`
 - `docs/05-ai-project-os/ai-token-cost-control.md`
