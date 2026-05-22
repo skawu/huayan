@@ -126,6 +126,34 @@ Local validation is the primary verification method. GitHub Actions quota is cur
 
 ---
 
+## V0.1 quick verification
+
+After building, run the unified V0.1 validation to quickly verify the release baseline:
+
+```bash
+python tools/validation/validate_v0_1.py
+```
+
+This validates:
+
+- **Build + smoke test** — CMake build and CTest registration.
+- **Text encoding** — `git diff --check` across all changed files.
+- **Example project** — loads `examples/v0.1/minimal-runtime-project/`.
+- **Release documents** — references release readiness and manual acceptance docs.
+
+### Related resources
+
+| Resource | Description |
+|---|---|
+| `tools/validation/validate_v0_1.py` | Unified validation script (see #474) |
+| `examples/v0.1/minimal-runtime-project/` | V0.1 minimal example (6 tags, 1 page — see #472) |
+| `docs/07-release/v0.1-release-readiness-checklist.md` | Release readiness checklist (#490) |
+| `docs/07-release/v0.1-manual-acceptance.md` | Designer/Runtime manual acceptance guide (#491) |
+
+For full details, see [docs/07-release/](docs/07-release/).
+
+---
+
 ## What is not in the current version
 
 - Concrete external data adapter product baseline.
