@@ -64,7 +64,7 @@
 | `docs/archive/design/README.md` | docs/archive/design/ — 归档设计交接文档 | archived | CN | archive-no-pair-required | Archive | 审计者、追溯读者 | `docs/archive/design/` | yes | no | low | keep | 归档说明清晰。 |
 | `docs/archive/product/README.md` | docs/archive/product/ — 归档产品文档 | archived | CN | archive-no-pair-required | Archive | 审计者、追溯读者 | `docs/archive/product/` | yes | no | low | keep | 归档说明清晰。 |
 | `docs/product/README.md` | docs/product/ — superseded-directory | superseded | CN | archive-no-pair-required | Product | 历史读者、治理 worker | `docs/01-product/` | no | no | low | keep | 当前仅保留过渡 README；剩余历史正文已迁入 `docs/archive/product/`。 |
-| `docs/design/README.md` | docs/design/ — 旧设计文档目录（迁移期） | superseded | CN | archive-no-pair-required | Design | 历史读者、治理 worker | `docs/06-design/` | no | no | low | move | superseded-directory。 |
+| `docs/design/README.md` | docs/design/ — superseded-directory | superseded | CN | archive-no-pair-required | Design | 历史读者、治理 worker | `docs/06-design/` | no | no | low | keep | 当前仅保留过渡 README；设计正文已在更早批次进入 `docs/06-design/` 或 `docs/archive/design/`。 |
 | `docs/release/README.md` | docs/release/ — 旧发布文档目录（迁移期） | superseded | CN | archive-no-pair-required | Release | 历史读者、治理 worker | `docs/07-release/` | no | no | low | move | superseded-directory。 |
 | `docs/developer/README.md` | docs/developer/ — 旧开发文档目录（迁移期） | superseded | CN | archive-no-pair-required | Development | 历史读者、治理 worker | `docs/04-development/` | no | no | medium | move | 与 `04-development/`、`05-ai-project-os/` 内容耦合。 |
 | `docs/architecture/README.md` | docs/architecture/ — 旧架构文档目录（迁移期） | superseded | CN | archive-no-pair-required | Architecture | 历史读者、治理 worker | `docs/03-architecture/` | no | no | medium | move | 与 `03-architecture/` canonical 架构并存。 |

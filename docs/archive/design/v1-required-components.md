@@ -31,7 +31,7 @@ V1.0.0.0 重点是"开箱可用"的基础控件组合能力，不追求一次性
 | 数据字段对 / Labeled Value | `HyLabeledValue` | Done | 已接入 shared/resources/ | 支持 `label/value/unit/status/emphasis` |
 
 ## 3. 资源接入说明
-所有组件使用的图标、占位图、背景等视觉资源均来自 `shared/resources/` 主路径，Designer 和 Runtime 共用同一套资源体系。具体资源映射见 `docs/design/resource-system-v1.md`。
+所有组件使用的图标、占位图、背景等视觉资源均来自 `shared/resources/` 主路径，Designer 和 Runtime 共用同一套资源体系。具体资源映射见 `docs/06-design/resource-system-v1.md`。
 
 ## 4. 与 Designer 同步
 1. metadata 可编辑字段覆盖以上关键属性。
