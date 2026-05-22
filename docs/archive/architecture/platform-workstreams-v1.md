@@ -131,7 +131,7 @@ untimeEntry 鍒涘缓瀹炰緥
 
 ### 褰撳墠鐘舵€?
 
-- 宸插缓绔?docs/architecture/iec61499-4diac-integration-roadmap-v1.md 璺嚎鍥?
+- 宸插缓绔?docs/archive/architecture/iec61499-4diac-integration-roadmap-v1.md 璺嚎鍥?
 - 鏄庣‘浜嗕笁闃舵闆嗘垚璺嚎锛堟灦鏋勯鍩?-> 鏁版嵁鏄犲皠灞?-> 杩愯鎬侀泦鎴愶級
 - 褰撳墠闃舵涓ユ牸涓嶅奖鍝嶄富绾挎帹杩?
 - PR-BI 淇濇寔"閲嶈浣嗕笉绱ф€?鐘舵€侊紝鏈柊澧?4diac 鍔熻兘寮€鍙?
