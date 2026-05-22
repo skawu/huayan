@@ -1,4 +1,6 @@
-# docs/release/ — 旧发布文档目录（迁移期）
+# docs/release/ - superseded release directory
 
 > Status: superseded-directory
-> 当前发布文档已迁移至 `docs/07-release/`。旧 V1.0.0.0 发布记录已归档至 `docs/archive/release/v1.0.0.0/`。
+> Do not add new release content here.
+> Current release facts and release governance live in `docs/07-release/`.
+> Historical version-scope planning and archived release materials live in `docs/archive/release/`.
