@@ -84,7 +84,7 @@ powershell -ExecutionPolicy Bypass -File tools/product/Invoke-ProductPipeline.ps
 2. 截图只允许通过显式参数 `-CaptureScreenshot` 生成。
 3. 截图必须只包含产品窗口内容，不得包含桌面、IDE、本机路径、用户名、终端命令、个人信息或无关窗口。
 4. 不合格截图不得入库。
-5. 详细规则见 `docs/release/screenshot-and-visual-evidence-policy.md`。
+5. 详细规则见 `docs/07-release/screenshot-and-visual-evidence-policy.md`。
 
 ## 3. 任务最终报告要求
 
