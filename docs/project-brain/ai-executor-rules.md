@@ -69,7 +69,7 @@ AI 执行者不得笼统拒绝图片资源。Huayan 允许正式工业视觉资�
 
 ## 6. 参考文档
 
-- `docs/developer/model-execution-rules.md` - 模型执行规则。
+- `docs/04-development/model-execution-rules.md` - 模型执行规则。
 - `docs/developer/executor-workflow-standard.md` - 执行者工作流标准。
-- `docs/developer/branch-and-pr-workflow.md` - 分支与 PR 工作流。
-- `docs/developer/ci-workflow-guide.md` - CI 工作流指南。
+- `docs/04-development/branch-and-pr-workflow.md` - 分支与 PR 工作流。
+- `docs/04-development/ci-workflow-guide.md` - CI 工作流指南。

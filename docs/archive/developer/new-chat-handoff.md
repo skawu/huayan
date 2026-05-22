@@ -48,9 +48,9 @@ AI 不应只依赖聊天历史。
 2. `docs/project-brain/vision.md`
 3. `docs/project-brain/technical-baseline.md`
 4. `docs/project-brain/current-state.md`
-5. `docs/developer/project-acceleration-rules.md`
-6. `docs/developer/ai-engineering-automation.md`
-7. `docs/developer/project-operating-system.md`
+5. `docs/05-ai-project-os/project-acceleration-rules.md`
+6. `docs/05-ai-project-os/ai-engineering-automation.md`
+7. `docs/archive/developer/project-operating-system.md`
 8. `docs/project-brain/audits/README.md`
 9. 当前任务关联的 `docs/epics/*.md`
 10. 当前 open PR / open Issue / workflow 状态

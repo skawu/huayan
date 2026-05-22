@@ -70,7 +70,7 @@ powershell -ExecutionPolicy Bypass -File tools/product/Invoke-ProductPipeline.ps
 ## 2.4 分支与 PR 规则
 1. 执行任务前必须确认当前分支：`git branch --show-current`。
 2. 非明确要求不要直接 push main。
-3. 日常开发必须优先使用分支，分支命名规范见 `docs/developer/branch-and-pr-workflow.md`。
+3. 日常开发必须优先使用分支，分支命名规范见 `docs/04-development/branch-and-pr-workflow.md`。
 4. 每个分支必须关联 GitHub Issue。
 5. PR 合并前必须给出完整验证链结果。
 6. 禁止无 Issue 的大规模变更。

@@ -141,7 +141,7 @@ QML signal → C++ ActionExecutor.executeAction()
 | `schemas/page.schema.json` | 新增 bindingModels + actionModels 定义 |
 | `shared/core/services/impl/actionexecutor.h` | 新增 doToggleVisible 声明 |
 | `shared/core/services/impl/actionexecutor.cpp` | 新增 doToggleVisible 实现 + executeAction 分支 |
-| `docs/developer/eventflow-batch-b-technical-plan.md` | **本文档** |
+| `docs/archive/developer/eventflow-batch-b-technical-plan.md` | **本文档** |
 
 ## 8. 与 Batch A 的关系
 

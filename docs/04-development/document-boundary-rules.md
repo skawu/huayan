@@ -74,7 +74,7 @@ GitHub 仓库简介应是一句话项目介绍。
 
 ## 5. 开发者文档
 
-路径：`docs/developer/`
+路径：`docs/04-development/`、`docs/05-ai-project-os/`
 
 面向开发者和执行者。
 

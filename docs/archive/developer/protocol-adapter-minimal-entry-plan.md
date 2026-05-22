@@ -202,4 +202,4 @@ QML UI Property
 | `shared/core/services/protocoladapter.h` | **新增** | ProtocolAdapter 抽象接口 |
 | `shared/core/services/impl/simulatoradapter.h` | **新增** | SimulatorAdapter 声明 |
 | `shared/core/services/impl/simulatoradapter.cpp` | **新增** | SimulatorAdapter 实现 |
-| `docs/developer/protocol-adapter-minimal-entry-plan.md` | **新增** | **本文档** |
+| `docs/archive/developer/protocol-adapter-minimal-entry-plan.md` | **新增** | **本文档** |

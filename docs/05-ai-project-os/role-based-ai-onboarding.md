@@ -43,7 +43,7 @@ Huayan 当前以工业 HMI/SCADA 为切入点，长期是基于 Qt 6.8.3 / QML �
 
 1. 读取 `.ai-project`。
 2. 读取对应角色文档。
-3. 读取 `docs/developer/new-chat-handoff.md`。
+3. 读取 `docs/05-ai-project-os/new-chat-handoff.md`。
 4. 读取 `docs/project-brain/current-state.md`。
 5. 检查 GitHub 当前状态。
 6. 判断任务状态。

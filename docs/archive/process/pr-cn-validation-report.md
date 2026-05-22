@@ -4,8 +4,8 @@
 - 状态：通过
 
 ## 修改文件
-1. docs/developer/branch-and-pr-workflow.md
-2. docs/developer/model-execution-rules.md
+1. docs/04-development/branch-and-pr-workflow.md
+2. docs/04-development/model-execution-rules.md
 3. docs/archive/process/pr-cn-validation-report.md
 
 ## 验证说明

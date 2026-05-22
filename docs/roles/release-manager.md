@@ -10,8 +10,8 @@ Release Manager 负责版本发布门禁、Release Notes、已知限制、CI / G
 
 - `.ai-project`
 - `docs/project-brain/release-philosophy.md`
-- `docs/developer/project-acceleration-rules.md`
-- `docs/developer/pr-merge-gate.md`
+- `docs/05-ai-project-os/project-acceleration-rules.md`
+- `docs/04-development/pr-merge-gate.md`
 - `docs/project-brain/current-state.md`
 - 当前目标版本 release 文档
 

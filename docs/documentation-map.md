@@ -56,9 +56,9 @@
 - `examples/projects/v1/scenarios/` - V1 场景样例工程
 
 ## 开发者文档
-- `docs/developer/developer-quickstart.md` - 开发者快速上手
+- `docs/04-development/developer-quickstart.md` - 开发者快速上手
 - `docs/archive/developer/v1-build-run-package-guide.md` - V1 构建运行打包指南
-- `docs/developer/vscode-cmake-workflow.md` - VS Code CMake 工作流
+- `docs/04-development/vscode-cmake-workflow.md` - VS Code CMake 工作流
 - `docs/archive/developer/secondary-development-guide-v1.md` - V1 二次开发指南
 - `docs/04-development/model-execution-rules.md` - 模型执行规则
 - `docs/04-development/branch-and-pr-workflow.md` - 分支与 PR 工作流

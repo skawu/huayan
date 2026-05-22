@@ -11,10 +11,10 @@
 1. `.ai-project`
 2. `docs/project-brain/project-constitution.md`
 3. `docs/project-brain/current-state.md`
-4. `docs/developer/new-chat-handoff.md`
-5. `docs/developer/project-acceleration-rules.md`
-6. `docs/developer/pr-merge-gate.md`
-7. `docs/developer/ai-engineering-automation.md`
+4. `docs/05-ai-project-os/new-chat-handoff.md`
+5. `docs/05-ai-project-os/project-acceleration-rules.md`
+6. `docs/04-development/pr-merge-gate.md`
+7. `docs/05-ai-project-os/ai-engineering-automation.md`
 
 ## 3. 接手流程
 
