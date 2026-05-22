@@ -34,7 +34,7 @@ Can be used as a fixed input for smoke tests and manual Runtime loading.
 ctest --test-dir build --tests-regex "ProjectFileReader"
 
 # Manual Runtime loading
-./build/runtime/HyRuntime --project examples/v0.1/minimal-runtime-project/minimal-runtime-project.hy
+./build/runtime/SCADARuntime --project examples/v0.1/minimal-runtime-project/minimal-runtime-project.hy
 
 # Smoke test (after #473)
 ctest --test-dir build --tests-regex "RuntimeSmoke"
