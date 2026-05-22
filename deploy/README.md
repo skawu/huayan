@@ -17,7 +17,7 @@ Huayan supports three deployment modes defined in the deployment architecture:
 |------|----------------|-------------|
 | **single** (single-process embedded) | ✅ Default for V0.1 | Runtime Frontend + Backend in one process |
 | **separated** (frontend/backend split) | 🔲 Placeholder — target architecture | MQTT-based split deployment |
-| **k3s** (Kuberenetes cluster) | 🔲 Placeholder — target architecture | High-availability cluster deployment |
+| **k3s** (Kubernetes cluster) | 🔲 Placeholder — target architecture | High-availability cluster deployment |
 
 ## V0.1 scope
 
