@@ -1,9 +1,18 @@
 # Huayan AI Token 成本降低评估报告
 
 > Status: blocked / data-insufficient
-> Related: #355, #358
-> Data window: 2026-05-15 ~ 2026-05-19
+> Language: CN (single-language governance report; CN/EN Pair is future debt)
+> Maintainer: Project Owner
+> Last updated: 2026-05-22
+> Pair: N/A (this report is single-language by nature; bilingual pair deferred)
+> Related: #355, #358, #463, #465, #467
+> Data window: 2026-05-15 ~ 2026-05-22
 > Data source: DeepSeek TUI session API usage log (worker local session)
+
+> **Context note**: This report is a rebaseline of the original PR #367 (2026-05-19).
+> Token-budget label governance (#467) and worker usage data export (#465 / #463) are
+> follow-up tracks that affect the completeness of this report's measurements.
+> The core conclusion — "cannot fabricate real token reduction data" — is preserved.
 
 ## 1. 数据口径
 
@@ -21,7 +30,7 @@
 |------|-----|
 | Session total_tokens | 605,354,896 |
 | Session 总成本 | ~$6.29 USD（~¥44.92 CNY） |
-| 覆盖天数 | 5 天（May 15-19） |
+| 覆盖天数 | 8 天（May 15-22） |
 | 总消息数 | 1,090 |
 | 模型 | deepseek-v4-flash |
 
@@ -71,9 +80,22 @@ session total_tokens 中包含大量"无效" token 消耗（系统提示词、co
 
 **在当前条件下（无 per-turn usage 导出），无法形成达标结论。**
 
-## 7. 建议
+## 7. 后续治理关系
+
+本报告与以下治理任务直接关联，这些任务完成前无法获得完整评估：
+
+| Issue | 说明 |
+|-------|------|
+| #463 | opencode worker 初始化问题清单 — 包含 token-budget 标签缺失等发现 |
+| #465 | worker profile / skills 治理方案 — 影响 usage 数据采集方式 |
+| #467 | 补齐 open Issue token-budget 与标签治理 — 提供任务级 budget 标注数据 |
+
+token-budget 标签治理完成后，才能将 Issue/PR 级 budget 标注与实际 usage 关联计算。
+
+## 8. 建议
 
 - 将本报告状态保持为 `blocked / data-insufficient`
 - 在 DeepSeek TUI 项目 side 增加 `deepseek usage export` 命令支持
+- 推进 #463 / #465 / #467 治理任务，为真实评估建立数据基础
 - 具备 per-turn usage 数据后，重新执行评估并更新本报告
 - 在此之前，token-budget 规则和 Context Pack 可按规范继续执行，但成本降低幅度不做量化承诺
