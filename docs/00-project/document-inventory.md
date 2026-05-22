@@ -1,6 +1,6 @@
 # Huayan 文档盘点清单
 
-> Status: active
+> Status: active  
 > Scope: document governance migration V1
 
 本文档记录 Huayan 文档治理迁移阶段的主要文档状态、建议去向和处理方式。
