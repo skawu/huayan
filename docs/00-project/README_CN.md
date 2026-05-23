@@ -40,7 +40,7 @@
 ## 与旧目录的迁移关系
 
 - `docs/00-project/` 是当前项目与治理文档的目标目录。
-- `docs/project-brain/` 中遗留或重叠的材料仍属于后续迁移债务，需由后续 Atomic Task 决定迁移、归档或删除。
+- `docs/project-brain/` 现已降级为过渡入口；有效文档已拆分到 `docs/00-project/`、`docs/01-product/`、`docs/02-roadmap/`、`docs/03-architecture/`、`docs/05-ai-project-os/` 与 `docs/archive/project-brain/`。
 - 本任务不迁移、不重命名现有项目文档，只补齐目录入口。
 
 ## Archive 提醒

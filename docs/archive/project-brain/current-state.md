@@ -72,7 +72,7 @@ Huayan 当前以工业 HMI/SCADA 为切入点，但长期定位不是普通 SCAD
 | GitHub-as-source-of-truth | 已建立 |
 | PR Batch Review Template | 已建立 |
 | AI handoff automation | 建设中 |
-| 审计归档机制 | 建设中，归档目录为 `docs/project-brain/audits/` |
+| 审计归档机制 | 建设中，归档目录为 `docs/archive/project-brain/audits/` |
 | GitHub 写操作集中确认机制 | 已纳入治理要求，需后续继续固化 |
 
 自动化目标：
@@ -98,7 +98,7 @@ Huayan 当前以工业 HMI/SCADA 为切入点，但长期定位不是普通 SCAD
 
 近期治理优先级：
 
-1. 所有重大审计报告必须归档到 `docs/project-brain/audits/`。
+1. 所有重大审计报告必须归档到 `docs/archive/project-brain/audits/`。
 2. 重大治理结论不得只停留在聊天记录中。
 3. 每次重大 PR 合并后，如影响主线状态，必须同步更新本文件。
 4. 新 AI / 新聊天接手时，不仅要读取 handoff 文档，还必须输出“接手校验报告”。
@@ -125,9 +125,9 @@ Huayan 当前以工业 HMI/SCADA 为切入点，但长期定位不是普通 SCAD
 
 1. `docs/developer/new-chat-handoff.md`
 2. `docs/developer/ai-engineering-automation.md`
-3. `docs/project-brain/current-state.md`
+3. `docs/archive/project-brain/current-state.md`
 4. `docs/developer/pr-merge-gate.md`
-5. `docs/project-brain/audits/README.md`
+5. `docs/archive/project-brain/audits/README.md`
 6. 当前任务关联 Epic
 7. 当前 open PR / open Issue 实时状态
 
