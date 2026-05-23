@@ -36,8 +36,8 @@ This directory is the current entry for Huayan roadmap, milestone, and release-g
 ## Migration Relation
 
 - `docs/02-roadmap/` is the target directory for current roadmap and release-gate facts.
-- Legacy directories such as `docs/epics/` and `docs/06-epics/` remain migration debt until a later cleanup task archives or removes them.
-- This task only closes the target-directory entry gap and does not migrate roadmap content.
+- `docs/epics/` has now been downgraded to a superseded transition entry; legacy epic materials moved to `docs/archive/epics/`.
+- `docs/06-epics/` still remains migration debt until a later cleanup task archives or removes it.
 
 ## Archive Reminder
 

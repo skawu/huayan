@@ -1,4 +1,6 @@
-# epics/ — 旧目录（迁移期）
+# epics/ — 旧 Epic 目录（迁移期）
 
 > Status: superseded-directory
-> 本目录处于迁移期。当前内容已由 canonical 文档替代或已归档。请参考 `docs/README.md` 或 `docs/00-project/documentation-index.md` 获取当前文档入口。
+> 不要在此目录新增 roadmap、milestone、release planning、任务队列或 Epic 事实源。
+> 当前有效路线图、版本边界与 release-gate 文档在 `docs/02-roadmap/`。
+> 历史 Epic、旧计划草稿与过期任务队列材料在 `docs/archive/epics/`。
