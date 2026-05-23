@@ -68,8 +68,8 @@ When AI starts a task, it should:
 1. Read the Issue body.
 2. Read Issue comments if relevant.
 3. Read every file listed in `context_refs`.
-4. Check `docs/ai-governance/DECISION_LOG.md`.
-5. Check `docs/ai-governance/ACCEPTANCE_STANDARD.md`.
+4. Check `docs/archive/ai-governance/DECISION_LOG.md`.
+5. Check `docs/archive/ai-governance/ACCEPTANCE_STANDARD.md`.
 6. Move status from `ai-ready` to `ai-running` when label operations are available.
 7. Add a short Issue comment: task accepted, scope understood, expected delivery type.
 
