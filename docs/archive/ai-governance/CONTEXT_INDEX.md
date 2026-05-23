@@ -8,11 +8,11 @@ Do not put long duplicated project content here. This index should only point to
 
 | File | Purpose | When to read |
 | --- | --- | --- |
-| `docs/ai-governance/PROJECT_CONTEXT.md` | Stable project identity, product positioning and core constraints | Before any Huayan task |
-| `docs/ai-governance/AI_WORKFLOW.md` | Required AI task-pool workflow | Before executing or reviewing AI work |
-| `docs/ai-governance/DECISION_LOG.md` | Confirmed decisions that must not be silently reversed | Before product/design/architecture changes |
-| `docs/ai-governance/ACCEPTANCE_STANDARD.md` | General acceptance standards | Before delivery and review |
-| `docs/ai-governance/REVIEW_CHECKLIST.md` | Owner/maintainer review checklist | During PR/Issue review |
+| `docs/archive/ai-governance/PROJECT_CONTEXT.md` | Stable project identity, product positioning and core constraints | Before any Huayan task |
+| `docs/archive/ai-governance/AI_WORKFLOW.md` | Required AI task-pool workflow | Before executing or reviewing AI work |
+| `docs/archive/ai-governance/DECISION_LOG.md` | Confirmed decisions that must not be silently reversed | Before product/design/architecture changes |
+| `docs/archive/ai-governance/ACCEPTANCE_STANDARD.md` | General acceptance standards | Before delivery and review |
+| `docs/archive/ai-governance/REVIEW_CHECKLIST.md` | Owner/maintainer review checklist | During PR/Issue review |
 
 ## 2. Product context
 
@@ -58,10 +58,10 @@ Example:
 
 ```markdown
 ## context_refs
-- docs/ai-governance/PROJECT_CONTEXT.md
-- docs/ai-governance/AI_WORKFLOW.md
-- docs/ai-governance/DECISION_LOG.md
-- docs/ai-governance/ACCEPTANCE_STANDARD.md
+- docs/archive/ai-governance/PROJECT_CONTEXT.md
+- docs/archive/ai-governance/AI_WORKFLOW.md
+- docs/archive/ai-governance/DECISION_LOG.md
+- docs/archive/ai-governance/ACCEPTANCE_STANDARD.md
 - docs/design/UI_STYLE_GUIDE.md
 ```
 
@@ -72,10 +72,10 @@ AI assistants must read all listed files before execution. If a listed file does
 ### Product task
 
 ```text
-docs/ai-governance/PROJECT_CONTEXT.md
-docs/ai-governance/AI_WORKFLOW.md
-docs/ai-governance/DECISION_LOG.md
-docs/ai-governance/ACCEPTANCE_STANDARD.md
+docs/archive/ai-governance/PROJECT_CONTEXT.md
+docs/archive/ai-governance/AI_WORKFLOW.md
+docs/archive/ai-governance/DECISION_LOG.md
+docs/archive/ai-governance/ACCEPTANCE_STANDARD.md
 ```
 
 Add product files when they exist.
@@ -83,10 +83,10 @@ Add product files when they exist.
 ### Design / UIUX task
 
 ```text
-docs/ai-governance/PROJECT_CONTEXT.md
-docs/ai-governance/AI_WORKFLOW.md
-docs/ai-governance/DECISION_LOG.md
-docs/ai-governance/ACCEPTANCE_STANDARD.md
+docs/archive/ai-governance/PROJECT_CONTEXT.md
+docs/archive/ai-governance/AI_WORKFLOW.md
+docs/archive/ai-governance/DECISION_LOG.md
+docs/archive/ai-governance/ACCEPTANCE_STANDARD.md
 docs/design/UI_STYLE_GUIDE.md
 docs/design/UX_PRINCIPLES.md
 ```
@@ -94,10 +94,10 @@ docs/design/UX_PRINCIPLES.md
 ### Development task
 
 ```text
-docs/ai-governance/PROJECT_CONTEXT.md
-docs/ai-governance/AI_WORKFLOW.md
-docs/ai-governance/DECISION_LOG.md
-docs/ai-governance/ACCEPTANCE_STANDARD.md
+docs/archive/ai-governance/PROJECT_CONTEXT.md
+docs/archive/ai-governance/AI_WORKFLOW.md
+docs/archive/ai-governance/DECISION_LOG.md
+docs/archive/ai-governance/ACCEPTANCE_STANDARD.md
 ```
 
 Add architecture or module-specific files depending on the task.
@@ -105,10 +105,10 @@ Add architecture or module-specific files depending on the task.
 ### Review / acceptance task
 
 ```text
-docs/ai-governance/AI_WORKFLOW.md
-docs/ai-governance/DECISION_LOG.md
-docs/ai-governance/ACCEPTANCE_STANDARD.md
-docs/ai-governance/REVIEW_CHECKLIST.md
+docs/archive/ai-governance/AI_WORKFLOW.md
+docs/archive/ai-governance/DECISION_LOG.md
+docs/archive/ai-governance/ACCEPTANCE_STANDARD.md
+docs/archive/ai-governance/REVIEW_CHECKLIST.md
 ```
 
 ## 7. Chat usage rule
@@ -116,7 +116,7 @@ docs/ai-governance/REVIEW_CHECKLIST.md
 When the project owner asks ChatGPT to execute a Huayan task, the preferred prompt is:
 
 ```text
-Execute Huayan Issue #<number>. Follow docs/ai-governance/AI_WORKFLOW.md. Write full results back to GitHub. Keep chat response short.
+Execute Huayan Issue #<number>. Follow docs/archive/ai-governance/AI_WORKFLOW.md. Write full results back to GitHub. Keep chat response short.
 ```
 
 The AI response in chat should not include the full deliverable unless explicitly requested.
