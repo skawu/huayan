@@ -22,8 +22,8 @@ GitHub 是事实源。
 | Workflow | `.github/workflows/project-state-sync.yml` | 定时或手动生成项目状态摘要 |
 | State Sync | `tools/project/Sync-ProjectState.ps1` | 读取 GitHub 状态并输出 Markdown 摘要 |
 | Project Brain | `docs/project-brain/current-state.md` | 当前项目状态入口 |
-| New Chat Handoff | `docs/developer/new-chat-handoff.md` | 新 AI 接手入口 |
-| Merge Gate | `docs/developer/pr-merge-gate.md` | PR 验收标准 |
+| New Chat Handoff | `docs/05-ai-project-os/new-chat-handoff.md` | 新 AI 接手入口 |
+| Merge Gate | `docs/04-development/pr-merge-gate.md` | PR 验收标准 |
 
 ## 3. Project State Sync
 
@@ -70,7 +70,7 @@ Workflow 触发方式：
 
 新聊天窗口或新 AI：
 
-1. 读取 `docs/developer/new-chat-handoff.md`
+1. 读取 `docs/05-ai-project-os/new-chat-handoff.md`
 2. 读取 `docs/project-brain/current-state.md`
 3. 读取最新 project-state summary
 4. 检查 open PR / Issue

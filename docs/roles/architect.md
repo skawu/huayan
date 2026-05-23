@@ -13,7 +13,7 @@
 - `docs/project-brain/runtime-first-doctrine.md`
 - `docs/project-brain/scene-runtime-architecture.md`
 - `docs/project-brain/project-constitution.md`
-- `docs/developer/pr-merge-gate.md`
+- `docs/04-development/pr-merge-gate.md`
 - 当前架构相关 PR / Issue
 
 ## 3. 接手流程

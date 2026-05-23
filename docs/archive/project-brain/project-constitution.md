@@ -77,14 +77,14 @@ Huayan 必须看起来、运行起来、表达起来都像真实工业系统。
 
 ## 3. 负责人接手要求
 
-新负责人必须先读：
+以下列表保留历史接手语境，仅用于追溯旧 Project Brain 宪章如何引用当前入口：
 
-1. `docs/developer/new-chat-handoff.md`
+1. `docs/05-ai-project-os/new-chat-handoff.md`
 2. `docs/archive/project-brain/project-constitution.md`
 3. `docs/archive/project-brain/current-state.md`
 4. `docs/01-product/product-philosophy.md`
 5. `docs/01-product/industrial-visual-strategy.md`
-6. `docs/developer/pr-merge-gate.md`
+6. `docs/04-development/pr-merge-gate.md`
 
 ## 4. 修改宪章规则
 

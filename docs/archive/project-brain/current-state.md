@@ -119,14 +119,14 @@ Huayan 当前以工业 HMI/SCADA 为切入点，但长期定位不是普通 SCAD
 
 **Huayan 当前用工业 HMI/SCADA 场景切入，但主线目标是模型驱动分布式工业应用平台。**
 
-## 9. 新执行者接手原则
+## 9. 历史接手参考（归档保留）
 
-新聊天窗口、新 AI、新执行者必须先读：
+以下列表保留历史接手语境，仅用于追溯旧 Project Brain 文档如何引用当前入口：
 
-1. `docs/developer/new-chat-handoff.md`
-2. `docs/developer/ai-engineering-automation.md`
+1. `docs/05-ai-project-os/new-chat-handoff.md`
+2. `docs/05-ai-project-os/ai-engineering-automation.md`
 3. `docs/archive/project-brain/current-state.md`
-4. `docs/developer/pr-merge-gate.md`
+4. `docs/04-development/pr-merge-gate.md`
 5. `docs/archive/project-brain/audits/README.md`
 6. 当前任务关联 Epic
 7. 当前 open PR / open Issue 实时状态

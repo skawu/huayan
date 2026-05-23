@@ -18,25 +18,25 @@
 ## 架构设计
 - `docs/archive/architecture/system-architecture-v1.md` - V1 系统架构
 - `docs/archive/architecture/technical-architecture-v1.md` - V1 技术架构
-- `docs/architecture/business-architecture-v1.md` - V1 业务架构
-- `docs/architecture/device-connectivity-and-protocol-strategy-v1.md` - 设备连接与协议策略
-- `docs/architecture/project-model-v1.md` - V1 工程模型
-- `docs/architecture/project-loading.md` - 工程加载机制
-- `docs/architecture/runtime-bindings.md` - 运行时绑定
-- `docs/architecture/runtime-actions.md` - 运行时动作
-- `docs/architecture/runtime-page-assembly.md` - 运行时页面组装
-- `docs/architecture/component-catalog.md` - 组件目录
-- `docs/architecture/widget-meta-and-factory.md` - Widget 元信息与工厂
-- `docs/architecture/tag-service-backends.md` - 标签服务后端
-- `docs/architecture/core-services.md` - 核心服务
-- `docs/architecture/naming-conventions.md` - 命名约定
-- `docs/architecture/repository-structure-v1-map.md` - V1 仓库结构映射
-- `docs/architecture/business-tech-directory-mapping-v1.md` - V1 业务技术目录映射
-- `docs/architecture/v1-delivery-workstreams.md` - V1 交付工作流
-- `docs/architecture/platform-workstreams-v1.md` - V1 平台工作流
-- `docs/architecture/v1-platform-backbone.md` - V1 平台骨架
-- `docs/architecture/document-encoding-policy.md` - 文档编码策略
-- `docs/architecture/application-entry-and-launch-flow.md` - 应用入口与启动流程
+- `docs/01-product/business-architecture.md` - V1 业务架构
+- `docs/03-architecture/device-connectivity-and-protocol-strategy-v1.md` - 设备连接与协议策略
+- `docs/03-architecture/project-model-v1.md` - V1 工程模型
+- `docs/03-architecture/project-loading.md` - 工程加载机制
+- `docs/03-architecture/runtime-bindings.md` - 运行时绑定
+- `docs/03-architecture/runtime-actions.md` - 运行时动作
+- `docs/03-architecture/runtime-page-assembly.md` - 运行时页面组装
+- `docs/03-architecture/component-catalog.md` - 组件目录
+- `docs/03-architecture/widget-meta-and-factory.md` - Widget 元信息与工厂
+- `docs/03-architecture/tag-service-backends.md` - 标签服务后端
+- `docs/03-architecture/core-services.md` - 核心服务
+- `docs/04-development/naming-conventions.md` - 命名约定
+- `docs/04-development/repository-structure-v1-map.md` - V1 仓库结构映射
+- `docs/04-development/business-tech-directory-mapping-v1.md` - V1 业务技术目录映射
+- `docs/archive/architecture/v1-delivery-workstreams.md` - V1 交付工作流
+- `docs/archive/architecture/platform-workstreams-v1.md` - V1 平台工作流
+- `docs/03-architecture/v1-platform-backbone.md` - V1 平台骨架
+- `docs/04-development/document-encoding-policy.md` - 文档编码策略
+- `docs/03-architecture/application-entry-and-launch-flow.md` - 应用入口与启动流程
 
 ## 设计系统与资源
 - `docs/06-design/brand-system-v1.md` - V1 品牌体系
@@ -56,9 +56,9 @@
 - `examples/projects/v1/scenarios/` - V1 场景样例工程
 
 ## 开发者文档
-- `docs/developer/developer-quickstart.md` - 开发者快速上手
+- `docs/04-development/developer-quickstart.md` - 开发者快速上手
 - `docs/archive/developer/v1-build-run-package-guide.md` - V1 构建运行打包指南
-- `docs/developer/vscode-cmake-workflow.md` - VS Code CMake 工作流
+- `docs/04-development/vscode-cmake-workflow.md` - VS Code CMake 工作流
 - `docs/archive/developer/secondary-development-guide-v1.md` - V1 二次开发指南
 - `docs/04-development/model-execution-rules.md` - 模型执行规则
 - `docs/04-development/branch-and-pr-workflow.md` - 分支与 PR 工作流
@@ -76,9 +76,9 @@
 - `docs/07-release/release-gates-v1.md` - V1 发布门禁
 - `docs/07-release/release-assets-v1.md` - 发布产物说明
 - `docs/07-release/screenshot-and-visual-evidence-policy.md` - 截图与视觉证据策略
-- `docs/release/version-scope/v1.0.0.0.md` - v1.0.0.0 版本范围
-- `docs/release/version-scope/v1.2.md` - v1.2 版本范围
-- `docs/release/version-scope/v2.0.md` - v2.0 版本范围
+- `docs/archive/release/version-scope/v1.0.0.0.md` - v1.0.0.0 版本范围
+- `docs/archive/release/version-scope/v1.2.md` - v1.2 版本范围
+- `docs/archive/release/version-scope/v2.0.md` - v2.0 版本范围
 
 ## Schema
 - `docs/schema/project-schema.md` - 工程 Schema

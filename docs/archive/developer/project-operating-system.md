@@ -150,7 +150,7 @@ CI 不能替代 GUI 真实体验。
 
 新聊天窗口、新 AI、新执行者接手时，按此顺序：
 
-1. 阅读 `docs/developer/new-chat-handoff.md`。
+1. 阅读 `docs/archive/developer/new-chat-handoff.md`。
 2. 阅读 `docs/project-brain/current-state.md`。
 3. 阅读 `docs/project-brain/technical-baseline.md`。
 4. 阅读当前任务关联 Epic。
@@ -175,7 +175,7 @@ docs/epics/
   epic-v1.1-industrial-ui.md
   epic-v1.1-ci-governance.md
 
-docs/developer/
+docs/archive/developer/
   project-operating-system.md
   new-chat-handoff.md
 ```

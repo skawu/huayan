@@ -12,7 +12,7 @@
 | R3 | Open PR 混乱 | 建立 PR 裁决表；#69 关闭；#57/#58/#59/#70 给出处理原则 | 执行中 |
 | R4 | Issue 重复 | 建立 Issue 去重表，后续按主入口关闭 duplicate | 执行中 |
 | R5 | V1.1 回退传统 SCADA | Merge Gate 强制 DataFlow/EventFlow/ProtocolAdapter/AlarmState/TrendService 术语 | 已处理 |
-| R6 | 缺少 Merge Gate | 新增 `docs/developer/pr-merge-gate.md` | 已处理 |
+| R6 | 缺少 Merge Gate | 新增 `docs/04-development/pr-merge-gate.md` | 已处理 |
 | R7 | 模型与代码骨架断裂 | 技术基线新增 RuntimeGraph 最小要求 | 已处理 |
 | R8 | UI 变成普通组件库 | Industrial UI PR 必须表达模型对象，不只是控件 | 已处理 |
 | R9 | V1.0 遗留污染 V1.1 | #23 转 CI Governance；#35 按 Runtime Launcher 或关闭处理 | 执行中 |

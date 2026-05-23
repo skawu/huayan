@@ -9,9 +9,9 @@
 ## 2. 必读文档
 
 - `.ai-project`
-- `docs/developer/new-chat-handoff.md`
-- `docs/developer/project-acceleration-rules.md`
-- `docs/developer/pr-merge-gate.md`
+- `docs/05-ai-project-os/new-chat-handoff.md`
+- `docs/05-ai-project-os/project-acceleration-rules.md`
+- `docs/04-development/pr-merge-gate.md`
 - `docs/project-brain/technical-baseline.md`
 - 当前任务对应 Issue / PR / Epic
 

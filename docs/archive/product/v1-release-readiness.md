@@ -45,9 +45,9 @@
 
 ### 2.4 文档更新
 
-- ✅ `docs/architecture/repository-structure-v1-map.md` 已更新，反映当前代码结构
-- ✅ `docs/architecture/business-tech-directory-mapping-v1.md` 已更新，反映业务技术目录映射
-- ✅ `docs/developer/v1-build-run-package-guide.md` 已更新，反映构建运行包指南
+- ✅ `docs/04-development/repository-structure-v1-map.md` 已更新，反映当前代码结构
+- ✅ `docs/04-development/business-tech-directory-mapping-v1.md` 已更新，反映业务技术目录映射
+- ✅ `docs/archive/developer/v1-build-run-package-guide.md` 已更新，反映构建运行包指南
 - ✅ `docs/product/v1-release-readiness.md` 已创建，反映首发交付准备状态
 
 ### 2.5 构建验证

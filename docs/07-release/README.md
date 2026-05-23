@@ -44,5 +44,6 @@ This directory is the current entry for Huayan release evidence, release assets,
 
 ## Archive Reminder
 
+- Historical version-scope planning files are archived in `docs/archive/release/version-scope/`.
 - `../archive/release/` is historical traceability only and is not a current release fact source.
 - If a release document is no longer part of the active release boundary, archive it in a later atomic task instead of keeping it as a competing current entry.
