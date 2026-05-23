@@ -1,14 +1,6 @@
-# 06-epics
+# 06-epics - 旧编号 Epic 目录（迁移期）
 
-本目录存放 Huayan 的 Epic 级任务入口。
-
-## 内容范围
-
-- DataFlow。
-- EventFlow。
-- Industrial UI。
-- ProtocolAdapter。
-- AlarmState / TrendService。
-- CI Governance。
-
-所有具体 Issue 应归属到明确 Epic，避免聊天直接驱动复杂任务。
+> Status: superseded-directory
+> 不要在此目录新增 roadmap、milestone、release planning、version planning、任务队列或 Epic 事实源。
+> 当前有效 roadmap、里程碑边界与 release-gate 文档在 `docs/02-roadmap/`。
+> 历史 Epic、旧任务队列、旧计划草稿与被 current roadmap / GitHub Issues 替代的材料应在 `docs/archive/epics/`。

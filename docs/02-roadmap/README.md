@@ -37,7 +37,7 @@ This directory is the current entry for Huayan roadmap, milestone, and release-g
 
 - `docs/02-roadmap/` is the target directory for current roadmap and release-gate facts.
 - `docs/epics/` has now been downgraded to a superseded transition entry; legacy epic materials moved to `docs/archive/epics/`.
-- `docs/06-epics/` still remains migration debt until a later cleanup task archives or removes it.
+- `docs/06-epics/` has now been downgraded to a superseded transition entry; it is no longer a current roadmap, queue, or Epic fact-source entry.
 
 ## Archive Reminder
 

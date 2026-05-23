@@ -37,7 +37,7 @@
 
 - `docs/02-roadmap/` 是当前路线图与发布门禁事实的目标目录。
 - `docs/epics/` 现已降级为过渡入口，旧 Epic 材料已迁入 `docs/archive/epics/`。
-- `docs/06-epics/` 仍属于后续迁移债务，需由后续清理任务归档或移除。
+- `docs/06-epics/` 现已降级为 superseded 过渡入口，不再作为当前 roadmap、队列或 Epic 事实源入口。
 
 ## Archive 提醒
 

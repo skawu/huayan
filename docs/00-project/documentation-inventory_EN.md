@@ -77,7 +77,7 @@ Coverage policy:
 | `docs/07-audits/README.md` | 07-audits | active | CN | missing-EN | Archive | auditors, governance workers | `docs/archive/` | no | no | medium | move | Numbering conflicts with the target tree. |
 | `docs/02-architecture/README.md` | 02-architecture | active | CN | missing-EN | Architecture | historical readers, governance workers | `docs/03-architecture/` | no | no | medium | move | Numbering conflicts with the target tree. |
 | `docs/03-design/README.md` | 03-design | active | CN | missing-EN | Design | historical readers, governance workers | `docs/06-design/` | no | no | medium | move | Numbering conflicts with the target tree. |
-| `docs/06-epics/README.md` | 06-epics | active | CN | missing-EN | Roadmap | historical readers, governance workers | `docs/archive/` | no | no | medium | archive | Numbering conflicts with the target tree. |
+| `docs/06-epics/README.md` | 06-epics - legacy numbered Epic directory (migration) | superseded | CN | archive-no-pair-required | Roadmap | historical readers, governance workers | `docs/02-roadmap/`, `docs/archive/epics/` | no | no | medium | archive | Now reduced to a superseded transition README only; current roadmap / release-gate entry is `docs/02-roadmap/`, and historical Epic or old queue material belongs in `docs/archive/epics/`. |
 | `docs/08-records/README.md` | 08-records | active | CN | missing-EN | Archive | historical readers, governance workers | `docs/archive/` | no | no | medium | move | Numbering conflicts with the target tree. |
 | `docs/09-archive/README.md` | 09-archive | active | CN | missing-EN | Archive | historical readers, governance workers | `docs/archive/` | no | no | low | move | Coexists with the target-tree `docs/archive/`. |
 
