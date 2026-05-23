@@ -24,8 +24,8 @@
 6. 新 AI 接手入口迁移到 `docs/05-ai-project-os/new-chat-handoff.md`。
 7. PR 门禁和开发规则迁移到 `docs/04-development/`。
 8. Epic 文档迁移到 `docs/06-epics/`。
-9. 审计报告迁移到 `docs/07-audits/`。
-10. 执行记录和状态快照迁移到 `docs/08-records/`。
+9. 审计报告迁移到 `docs/archive/audits/`。
+10. 执行记录和状态快照迁移到 `docs/archive/records/`。
 11. 被替代或历史文档迁移到 `docs/09-archive/`。
 
 ## 重要约束
