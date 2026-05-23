@@ -135,7 +135,7 @@ void TestRuntimeSmoke::testLoadV01MinimalRuntimeProject()
     QCOMPARE(doc.project.entryPageId, QStringLiteral("page-overview"));
 
     // Verify all 6 tags are present
-    auto findTag = [&](const QString &name) -> const TagModel* {
+    auto findTag = [&](const QString &name) -> const ProjectTagModel* {
         for (const auto &t : doc.project.tags)
             if (t.name == name) return &t;
         return nullptr;
