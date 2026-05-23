@@ -72,7 +72,7 @@
 | `docs/ai-governance/README.md` | ai-governance/ — 旧目录（迁移期） | superseded | CN | archive-no-pair-required | AI Project OS | 历史读者、治理 worker | `docs/05-ai-project-os/`、`docs/archive/ai-governance/` | no | no | high | archive | 仅保留过渡入口；当前 AI 协作文档已由 `05-ai-project-os/` 承担，旧 AI 治理资料已迁入 `docs/archive/ai-governance/`。 |
 | `docs/epics/README.md` | epics/ — 旧目录（迁移期） | superseded | CN | archive-no-pair-required | Roadmap | 历史读者、治理 worker | `docs/archive/` | no | no | medium | archive | 旧 epic 入口，不应作为当前队列。 |
 | `docs/records/README.md` | Huayan 角色记录目录 | active | CN | missing-EN | Archive | 历史读者、治理 worker | `docs/archive/` | no | no | medium | move | 当前命名与目标树不一致。 |
-| `docs/roles/README.md` | roles/ — 旧目录（迁移期） | superseded | CN | archive-no-pair-required | AI Project OS | 历史读者、治理 worker | `docs/archive/` | no | no | medium | archive | 角色说明与新 AI Project OS 可能重叠。 |
+| `docs/roles/README.md` | roles/ — 旧目录（迁移期） | superseded | CN | archive-no-pair-required | AI Project OS | 历史读者、治理 worker | `docs/05-ai-project-os/worker-profiles/`、`docs/05-ai-project-os/`、`docs/archive/roles/` | no | no | medium | archive | 当前 worker / PO agent profile 已由 `worker-profiles/` 承担；旧角色卡片已迁入 `docs/archive/roles/`。 |
 | `docs/user/README.md` | user/ — 旧目录（迁移期） | superseded | CN | archive-no-pair-required | Development | 历史读者、最终用户 | `docs/archive/` | no | no | medium | archive | 用户入口定位未重建。 |
 | `docs/07-audits/README.md` | 07-audits | active | CN | missing-EN | Archive | 审计者、治理 worker | `docs/archive/` | no | no | medium | move | 编号与目标树冲突。 |
 | `docs/02-architecture/README.md` | 02-architecture | active | CN | missing-EN | Architecture | 历史读者、治理 worker | `docs/03-architecture/` | no | no | medium | move | 与目标树编号冲突。 |

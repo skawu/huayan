@@ -1,4 +1,6 @@
-# roles/ — 旧目录（迁移期）
+# roles/ — 旧角色目录（迁移期）
 
 > Status: superseded-directory
-> 本目录处于迁移期。当前内容已由 canonical 文档替代或已归档。请参考 `docs/README.md` 或 `docs/00-project/documentation-index.md` 获取当前文档入口。
+> 不要在此目录新增 worker role、profile、协作职责或治理事实源。
+> 当前 AI worker / PO agent 运行时 profile 与协作边界文档在 `docs/05-ai-project-os/worker-profiles/` 和 `docs/05-ai-project-os/`。
+> 历史角色卡片、旧职责草稿与被 current AI Project OS / worker profile 文档替代的材料在 `docs/archive/roles/`。
