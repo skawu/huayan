@@ -26,6 +26,8 @@
 | 文档 | 作用 |
 |---|---|
 | `../02-roadmap/v0.1-runtime-release-gate.md` | 当前有效的发布门禁与最小闭环标准。 |
+| `v0.1-release-readiness-checklist.md` | V0.1 发布就绪检查清单 — 构建、测试、编码、验证检查项。 |
+| `v0.1-manual-acceptance.md` | V0.1 人工验收手册 — Designer/Runtime 启动、标签元数据、Offline/Online 验证。 |
 | `release-assets-v1.md` | 发布资产清单与打包支撑材料。 |
 | `screenshot-and-visual-evidence-policy.md` | 截图与视觉证据要求。 |
 | `release-gates-v1.md` | 保留用于对照与后续清理规划的旧发布门禁材料。 |

@@ -26,6 +26,8 @@ This directory is the current entry for Huayan release evidence, release assets,
 | Document | Why read it |
 |---|---|
 | `../02-roadmap/v0.1-runtime-release-gate.md` | Current active release gate and minimum closure criteria. |
+| `v0.1-release-readiness-checklist.md` | V0.1 release readiness checklist — build, test, encoding, validation checks. |
+| `v0.1-manual-acceptance.md` | V0.1 manual acceptance guide — Designer / Runtime startup, tag metadata, Offline/Online verification. |
 | `release-assets-v1.md` | Release asset checklist and packaging support material. |
 | `screenshot-and-visual-evidence-policy.md` | Screenshot and visual evidence expectations. |
 | `release-gates-v1.md` | Legacy release gate material kept for comparison and cleanup planning. |
