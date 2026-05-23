@@ -169,7 +169,7 @@ merged-main = 完成
 整改建议：
 
 ```text
-所有重大审计、阶段复盘、治理缺陷、AI 执行规范调整必须归档到 docs/project-brain/audits/。
+所有重大审计、阶段复盘、治理缺陷、AI 执行规范调整必须归档到 docs/archive/project-brain/audits/。
 ```
 
 ### 4.5 AI 写操作确认机制未完全制度化
@@ -276,7 +276,7 @@ AI Execution:
 
 当前状态：不足。
 
-建议将本目录 `docs/project-brain/audits/` 作为正式审计归档入口。
+建议将本目录 `docs/archive/project-brain/audits/` 作为正式审计归档入口。
 
 ---
 
@@ -300,7 +300,7 @@ AI Execution:
 
 ### P0：立即整改
 
-1. 建立 `docs/project-brain/audits/` 审计归档目录。
+1. 建立 `docs/archive/project-brain/audits/` 审计归档目录。
 2. 将本次 AI 大项目治理专项审计归档。
 3. 更新 `current-state.md`，反映最新 merged-main 状态。
 4. 执行 Branch Lifecycle Review。
@@ -329,8 +329,8 @@ AI Execution:
 建议新增：
 
 ```text
-docs/project-brain/audits/README.md
-docs/project-brain/audits/ai-project-governance-audit-2026-05-12.md
+docs/archive/project-brain/audits/README.md
+docs/archive/project-brain/audits/ai-project-governance-audit-2026-05-12.md
 ```
 
 建议后续补强：
@@ -340,20 +340,20 @@ docs/developer/ai-github-operation-policy.md
 docs/developer/new-chat-handoff.md
 docs/developer/project-operating-system.md
 docs/developer/pr-merge-gate.md
-docs/project-brain/current-state.md
+docs/archive/project-brain/current-state.md
 ```
 
 ---
 
 ## 9. 给项目负责人的正式需求
 
-请项目负责人将本次《Huayan 全 AI 大项目开发管理治理专项审计报告》归档到项目 `docs/project-brain/audits/` 目录，作为后续 AI 接手、项目复盘、治理整改和责任追溯的正式依据。
+请项目负责人将本次《Huayan 全 AI 大项目开发管理治理专项审计报告》归档到项目 `docs/archive/project-brain/audits/` 目录，作为后续 AI 接手、项目复盘、治理整改和责任追溯的正式依据。
 
 同时请补强以下治理要求：
 
-1. 所有重大审计报告必须归档到 `docs/project-brain/audits/`。
+1. 所有重大审计报告必须归档到 `docs/archive/project-brain/audits/`。
 2. 所有 AI 生成的重大治理结论不得只停留在聊天记录中。
-3. 每次重大 PR 合并后，如影响主线状态，必须同步更新 `docs/project-brain/current-state.md`。
+3. 每次重大 PR 合并后，如影响主线状态，必须同步更新 `docs/archive/project-brain/current-state.md`。
 4. 新 AI / 新聊天接手时，不仅要读取 handoff 文档，还必须输出“接手校验报告”。
 5. PR 模板需补充 AI 执行字段，包括执行角色、是否 AI 生成、是否经用户确认写入 GitHub。
 6. 每次阶段性推进后，应执行 Branch Lifecycle Review，清理已合并或过期分支。
@@ -366,7 +366,7 @@ docs/project-brain/current-state.md
 
 本治理需求完成标准：
 
-- [ ] 审计报告已归档到 `docs/project-brain/audits/`。
+- [ ] 审计报告已归档到 `docs/archive/project-brain/audits/`。
 - [ ] 审计目录 README 已建立。
 - [ ] GitHub Issue 已创建，用于追踪本次治理整改。
 - [ ] PR 已创建，不直接推 main。
