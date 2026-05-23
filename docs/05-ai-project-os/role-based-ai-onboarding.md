@@ -27,24 +27,23 @@ Huayan 当前以工业 HMI/SCADA 为切入点，长期是基于 Qt 6.8.3 / QML �
 - open Issue
 - CI 状态
 - remote branches
-- docs/project-brain/current-state.md
+- `docs/05-ai-project-os/new-chat-handoff.md`
 
 ## 5. 角色入口
 
-- 项目负责人：`docs/roles/project-owner.md`
-- 产品经理：`docs/roles/product-manager.md`
-- UI/UX 设计师：`docs/roles/uiux-designer.md`
-- 架构师：`docs/roles/architect.md`
-- 开发者：`docs/roles/developer.md`
-- Reviewer：`docs/roles/reviewer.md`
-- Release Manager：`docs/roles/release-manager.md`
+- AI worker 基线：`docs/05-ai-project-os/worker-profiles/base-worker-profile.md`
+- Codex Worker：`docs/05-ai-project-os/worker-profiles/codex-worker-profile.md`
+- DeepSeek TUI Worker：`docs/05-ai-project-os/worker-profiles/deepseek-tui-worker-profile.md`
+- OpenCode Worker：`docs/05-ai-project-os/worker-profiles/opencode-worker-profile.md`
+- PO Agent：`docs/05-ai-project-os/worker-profiles/po-agent-profile.md`
+- 历史角色卡片归档：`docs/archive/roles/`
 
 ## 6. 通用接手流程
 
 1. 读取 `.ai-project`。
-2. 读取对应角色文档。
+2. 读取对应 worker profile；如果只需要追溯旧角色口径，再读取 `docs/archive/roles/` 中对应历史角色卡片。
 3. 读取 `docs/05-ai-project-os/new-chat-handoff.md`。
-4. 读取 `docs/project-brain/current-state.md`。
+4. 读取 `docs/05-ai-project-os/new-chat-handoff.md`，并以 GitHub 当前状态为准。
 5. 检查 GitHub 当前状态。
 6. 判断任务状态。
 7. 输出角色化执行计划。
