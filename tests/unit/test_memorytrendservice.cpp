@@ -21,7 +21,7 @@ private slots:
     void cleanup();
 
     void testAddTrendConfigCreatesBuffer();
-    void testTagValueChangeRecordsDataPoint();
+    void testSampleTickRecordsDataPoint();
     void testQueryHistoryByTimeRange();
     void testQueryLatestReturnsNPoints();
     void testRingBufferCapDropsOldest();
@@ -34,6 +34,7 @@ private slots:
     void testQueryMultiHistory();
     void testUnconfiguredTagIgnored();
     void testSampleIntervalEnforced();
+    void testPeriodicSamplingWithoutTagChange();
 
 private:
     MockTagService *m_tagService = nullptr;
@@ -47,7 +48,6 @@ private:
 void TestMemoryTrendService::initTestCase()
 {
     m_tagService = new MockTagService(this);
-    // 注册测试 tag
     m_tagService->registerTag("trend.temp", "double");
     m_tagService->registerTag("trend.pressure", "double");
     m_tagService->registerTag("trend.flow", "double");
@@ -57,18 +57,16 @@ void TestMemoryTrendService::initTestCase()
 
 void TestMemoryTrendService::cleanupTestCase()
 {
-    // QTemporaryFile cleanup done by destructor
 }
 
 void TestMemoryTrendService::init()
 {
-    // 每个测试前添加趋势配置
     TrendConfig tempCfg;
     tempCfg.id = "cfg-temp";
     tempCfg.tagName = "trend.temp";
-    tempCfg.sampleIntervalMs = 0;
+    tempCfg.sampleIntervalMs = 0; // 0 = always sample on each sampleTick
     tempCfg.maxSamples = 100;
-    tempCfg.label = "温度趋势";
+    tempCfg.label = QStringLiteral("温度趋势");
     tempCfg.enabled = true;
     m_service->addTrendConfig(tempCfg);
 
@@ -77,7 +75,12 @@ void TestMemoryTrendService::init()
     pressCfg.tagName = "trend.pressure";
     pressCfg.sampleIntervalMs = 0;
     pressCfg.maxSamples = 50;
+    pressCfg.enabled = true;
     m_service->addTrendConfig(pressCfg);
+
+    // Set initial tag values so sampleTick has data to poll
+    m_tagService->updateTagValue("trend.temp", 0.0);
+    m_tagService->updateTagValue("trend.pressure", 0.0);
 }
 
 void TestMemoryTrendService::cleanup()
@@ -93,30 +96,31 @@ void TestMemoryTrendService::testAddTrendConfigCreatesBuffer()
 {
     QCOMPARE(m_service->trendConfigs().size(), 2);
 
-    // 验证缓冲区存在（即使还未采样）
+    // Buffer exists even before any sample tick
     auto points = m_service->queryLatest("trend.temp", 10);
     QCOMPARE(points.size(), 0);
 }
 
-void TestMemoryTrendService::testTagValueChangeRecordsDataPoint()
+void TestMemoryTrendService::testSampleTickRecordsDataPoint()
 {
-    QSignalSpy spy(m_service, &MemoryTrendService::newDataPoint);
-
     m_tagService->updateTagValue("trend.temp", 75.5);
-    QCOMPARE(spy.count(), 1);
+    m_service->sampleTick();
 
-    const auto point = spy.at(0).at(0).value<DataPoint>();
-    QCOMPARE(point.tagName, QStringLiteral("trend.temp"));
-    QCOMPARE(point.value, 75.5);
-    QCOMPARE(point.quality, DataQuality::Good);
-    QVERIFY(point.timestamp.isValid());
+    auto points = m_service->queryLatest("trend.temp", 10);
+    QCOMPARE(points.size(), 1);
+    QCOMPARE(points.first().tagName, QStringLiteral("trend.temp"));
+    QCOMPARE(points.first().value, 75.5);
+    QCOMPARE(points.first().quality, DataQuality::Good);
+    QVERIFY(points.first().timestamp.isValid());
 }
 
 void TestMemoryTrendService::testQueryHistoryByTimeRange()
 {
     const auto before = QDateTime::currentDateTime();
     m_tagService->updateTagValue("trend.temp", 50.0);
+    m_service->sampleTick();
     m_tagService->updateTagValue("trend.temp", 60.0);
+    m_service->sampleTick();
     const auto after = QDateTime::currentDateTime();
 
     auto all = m_service->queryHistory("trend.temp", before, after, SampleMode::Raw);
@@ -131,15 +135,14 @@ void TestMemoryTrendService::testQueryLatestReturnsNPoints()
 {
     for (int i = 0; i < 10; ++i) {
         m_tagService->updateTagValue("trend.temp", static_cast<double>(i));
+        m_service->sampleTick();
     }
 
     auto latest5 = m_service->queryLatest("trend.temp", 5);
     QCOMPARE(latest5.size(), 5);
-    // 最后 5 个值应为 5,6,7,8,9
     QCOMPARE(latest5.at(0).value, 5.0);
     QCOMPARE(latest5.at(4).value, 9.0);
 
-    // 请求超出范围时返回全部
     auto all = m_service->queryLatest("trend.temp", 100);
     QCOMPARE(all.size(), 10);
 }
@@ -147,25 +150,23 @@ void TestMemoryTrendService::testQueryLatestReturnsNPoints()
 void TestMemoryTrendService::testRingBufferCapDropsOldest()
 {
     const int maxSamples = 100;
-    // 使用独立 tag 避免 init() 中 cfg-pressure(maxSamples=50) 干扰
     m_tagService->registerTag("trend.cap_test", "double");
     TrendConfig cfg;
     cfg.id = "cfg-cap-test";
     cfg.tagName = "trend.cap_test";
-    cfg.sampleIntervalMs = 0; // 0 = bypass interval gate, test ring buffer independently
+    cfg.sampleIntervalMs = 0;
     cfg.maxSamples = maxSamples;
     cfg.enabled = true;
     m_service->addTrendConfig(cfg);
 
-    // 填充到超过上限
     for (int i = 0; i < maxSamples + 50; ++i) {
         m_tagService->updateTagValue("trend.cap_test", static_cast<double>(i));
+        m_service->sampleTick();
     }
 
     auto latestAll = m_service->queryLatest("trend.cap_test", maxSamples + 100);
     QCOMPARE(latestAll.size(), maxSamples);
 
-    // 验证最旧值已被丢弃（应当从 50 开始，不是 0）
     QCOMPARE(latestAll.first().value, 50.0);
     QCOMPARE(latestAll.last().value, maxSamples + 49.0);
 }
@@ -173,6 +174,7 @@ void TestMemoryTrendService::testRingBufferCapDropsOldest()
 void TestMemoryTrendService::testClearHistory()
 {
     m_tagService->updateTagValue("trend.temp", 100.0);
+    m_service->sampleTick();
 
     QSignalSpy spy(m_service, &MemoryTrendService::historyCleared);
 
@@ -182,7 +184,6 @@ void TestMemoryTrendService::testClearHistory()
     auto points = m_service->queryLatest("trend.temp", 10);
     QCOMPARE(points.size(), 0);
 
-    // 清除不存在的 tag 不应崩溃
     m_service->clearHistory("nonexistent");
 }
 
@@ -190,6 +191,7 @@ void TestMemoryTrendService::testClearAll()
 {
     m_tagService->updateTagValue("trend.temp", 1.0);
     m_tagService->updateTagValue("trend.pressure", 2.0);
+    m_service->sampleTick();
 
     QCOMPARE(m_service->trendConfigs().size(), 2);
     QCOMPARE(m_service->queryLatest("trend.temp", 10).size(), 1);
@@ -208,7 +210,9 @@ void TestMemoryTrendService::testExportToCsv()
     QVERIFY(tmpFile.open());
 
     m_tagService->updateTagValue("trend.temp", 50.0);
+    m_service->sampleTick();
     m_tagService->updateTagValue("trend.temp", 60.0);
+    m_service->sampleTick();
 
     const auto before = QDateTime::currentDateTime().addDays(-1);
     const auto after = QDateTime::currentDateTime().addDays(1);
@@ -223,7 +227,6 @@ void TestMemoryTrendService::testExportToCsv()
     QVERIFY(content.contains("trend.temp,50"));
     QVERIFY(content.contains("trend.temp,60"));
 
-    // 不存在的文件路径应返回 false（不可写目录）
     bool failResult = m_service->exportToCsv(
         "/nonexistent/dir/out.csv", {"trend.temp"}, before, after);
     QVERIFY(!failResult);
@@ -231,17 +234,17 @@ void TestMemoryTrendService::testExportToCsv()
 
 void TestMemoryTrendService::testNonNumericTagIgnored()
 {
-    // 非 double 类型的 tag 不应导致崩溃
     m_tagService->registerTag("trend.message", "string");
 
     TrendConfig cfg;
     cfg.id = "cfg-msg";
     cfg.tagName = "trend.message";
     cfg.maxSamples = 10;
+    cfg.enabled = true;
     m_service->addTrendConfig(cfg);
 
-    // string 值无法转为 double → 应被忽略，不记录
     m_tagService->updateTagValue("trend.message", QVariant("hello"));
+    m_service->sampleTick();
 
     auto points = m_service->queryLatest("trend.message", 10);
     QCOMPARE(points.size(), 0);
@@ -251,29 +254,28 @@ void TestMemoryTrendService::testMultipleTags()
 {
     m_tagService->updateTagValue("trend.temp", 10.0);
     m_tagService->updateTagValue("trend.pressure", 20.0);
-    m_tagService->updateTagValue("trend.flow", 30.0); // flow 没有配置趋势
+    m_tagService->updateTagValue("trend.flow", 30.0);
+    m_service->sampleTick();
 
     QCOMPARE(m_service->queryLatest("trend.temp", 10).size(), 1);
     QCOMPARE(m_service->queryLatest("trend.pressure", 10).size(), 1);
-    QCOMPARE(m_service->queryLatest("trend.flow", 10).size(), 0); // 未配置
+    QCOMPARE(m_service->queryLatest("trend.flow", 10).size(), 0);
 }
 
 void TestMemoryTrendService::testRemoveTrendConfig()
 {
     QCOMPARE(m_service->trendConfigs().size(), 2);
 
-    // 先采样再移除配置，验证缓冲区数据保留
     m_tagService->updateTagValue("trend.temp", 42.0);
+    m_service->sampleTick();
     QCOMPARE(m_service->queryLatest("trend.temp", 10).size(), 1);
 
     m_service->removeTrendConfig("cfg-temp");
     QCOMPARE(m_service->trendConfigs().size(), 1);
 
-    // 删除不存在的配置
     m_service->removeTrendConfig("nonexistent");
     QCOMPARE(m_service->trendConfigs().size(), 1);
 
-    // 缓冲区数据在配置移除后仍保留
     auto points = m_service->queryLatest("trend.temp", 10);
     QCOMPARE(points.size(), 1);
     QCOMPARE(points.first().value, 42.0);
@@ -283,6 +285,7 @@ void TestMemoryTrendService::testQueryMultiHistory()
 {
     m_tagService->updateTagValue("trend.temp", 1.0);
     m_tagService->updateTagValue("trend.pressure", 2.0);
+    m_service->sampleTick();
 
     const auto before = QDateTime::currentDateTime().addDays(-1);
     const auto after = QDateTime::currentDateTime().addDays(1);
@@ -291,7 +294,7 @@ void TestMemoryTrendService::testQueryMultiHistory()
         {"trend.temp", "trend.pressure", "trend.flow"},
         before, after, SampleMode::Raw);
 
-    QCOMPARE(results.size(), 2); // flow 未配置，不应包含
+    QCOMPARE(results.size(), 2);
     QCOMPARE(results.value("trend.temp").size(), 1);
     QCOMPARE(results.value("trend.pressure").size(), 1);
     QVERIFY(!results.contains("trend.flow"));
@@ -299,9 +302,9 @@ void TestMemoryTrendService::testQueryMultiHistory()
 
 void TestMemoryTrendService::testUnconfiguredTagIgnored()
 {
-    // 未通过 addTrendConfig 注册的 tag 应被忽略
     m_tagService->registerTag("unconfigured", "double");
     m_tagService->updateTagValue("unconfigured", 42.0);
+    m_service->sampleTick();
 
     auto points = m_service->queryLatest("unconfigured", 10);
     QCOMPARE(points.size(), 0);
@@ -318,23 +321,62 @@ void TestMemoryTrendService::testSampleIntervalEnforced()
     cfg.enabled = true;
     m_service->addTrendConfig(cfg);
 
-    QSignalSpy spy(m_service, &MemoryTrendService::newDataPoint);
-
     m_tagService->updateTagValue("trend.interval_test", 10.0);
-    QCOMPARE(spy.count(), 1);
+    m_service->sampleTick();
+    QCOMPARE(m_service->queryLatest("trend.interval_test", 10).size(), 1);
 
-    m_tagService->updateTagValue("trend.interval_test", 20.0);
-    QCOMPARE(spy.count(), 1);
+    // Rapid sampleTicks should NOT produce new samples (500ms gate)
+    m_tagService->updateTagValue("trend.interval_test", 10.0);
+    m_service->sampleTick();
+    m_service->sampleTick();
+    m_service->sampleTick();
+    QCOMPARE(m_service->queryLatest("trend.interval_test", 10).size(), 1);
 
+    // Wait past interval
     QTest::qSleep(600);
-
-    m_tagService->updateTagValue("trend.interval_test", 30.0);
-    QCOMPARE(spy.count(), 2);
+    m_tagService->updateTagValue("trend.interval_test", 20.0);
+    m_service->sampleTick();
+    QCOMPARE(m_service->queryLatest("trend.interval_test", 10).size(), 2);
 
     auto points = m_service->queryLatest("trend.interval_test", 100);
-    QCOMPARE(points.size(), 2);
     QCOMPARE(points.at(0).value, 10.0);
-    QCOMPARE(points.at(1).value, 30.0);
+    QCOMPARE(points.at(1).value, 20.0);
+}
+
+void TestMemoryTrendService::testPeriodicSamplingWithoutTagChange()
+{
+    // Prove that sampleTick() polls the current tag value even when no
+    // tagValueChanged signal fires — this is the key requirement for stable
+    // periodic sampling.
+    m_tagService->registerTag("trend.periodic_test", "double");
+    TrendConfig cfg;
+    cfg.id = "cfg-periodic";
+    cfg.tagName = "trend.periodic_test";
+    cfg.sampleIntervalMs = 200;
+    cfg.maxSamples = 100;
+    cfg.enabled = true;
+    m_service->addTrendConfig(cfg);
+
+    // Set a value and sample once
+    m_tagService->updateTagValue("trend.periodic_test", 100.0);
+    m_service->sampleTick();
+    QCOMPARE(m_service->queryLatest("trend.periodic_test", 10).size(), 1);
+
+    // Rapid ticks without value change — interval gate should hold at 1
+    m_service->sampleTick();
+    m_service->sampleTick();
+    m_service->sampleTick();
+    QCOMPARE(m_service->queryLatest("trend.periodic_test", 10).size(), 1);
+
+    // Wait past interval and sample — should poll current value (100.0)
+    // from ITagService without any updateTagValue call in between
+    QTest::qSleep(300);
+    m_service->sampleTick();
+    QCOMPARE(m_service->queryLatest("trend.periodic_test", 10).size(), 2);
+
+    auto points = m_service->queryLatest("trend.periodic_test", 10);
+    QCOMPARE(points.at(1).value, 100.0);
+    QCOMPARE(points.at(1).quality, DataQuality::Good);
 }
 
 QTEST_MAIN(TestMemoryTrendService)

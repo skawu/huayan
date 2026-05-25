@@ -52,15 +52,18 @@ MemoryTrendService::MemoryTrendService(ITagService *tagService, QObject *parent)
     : IHistoryService(parent)
     , m_tagService(tagService)
 {
-    if (m_tagService) {
-        connect(m_tagService, &ITagService::tagValueChanged,
-                this, &MemoryTrendService::onTagValueChanged);
-    }
+    m_sampleTimer = new QTimer(this);
+    m_sampleTimer->setTimerType(Qt::PreciseTimer);
+    connect(m_sampleTimer, &QTimer::timeout,
+            this, &MemoryTrendService::sampleTick);
 
     qDebug().noquote() << "[MemoryTrendService] created: tagService =" << m_tagService;
 }
 
-MemoryTrendService::~MemoryTrendService() = default;
+MemoryTrendService::~MemoryTrendService()
+{
+    stopSampleTimer();
+}
 
 // ── 数据查询 ─────────────────────────────────────────────
 
@@ -71,7 +74,6 @@ QList<DataPoint> MemoryTrendService::queryHistory(
     SampleMode mode)
 {
     Q_UNUSED(mode);
-    // V0.2 仅支持 Raw 模式，聚合模式（Average/Min/Max/Last）预留 V1.2+
     auto it = m_buffers.find(tagName);
     if (it == m_buffers.end()) {
         return {};
@@ -114,6 +116,7 @@ void MemoryTrendService::addTrendConfig(const TrendConfig &config)
         << "'interval=" << config.sampleIntervalMs
         << "maxSamples=" << config.maxSamples;
 
+    startSampleTimer();
     emit trendConfigChanged();
 }
 
@@ -137,11 +140,11 @@ void MemoryTrendService::removeTrendConfig(const QString &configId)
         return;
     }
 
-    // 不删除缓冲区以免丢失已有的数据；由 clearHistory 显式清理
     m_configs.erase(it);
     qDebug().noquote()
         << "[MemoryTrendService] removeTrendConfig: id='" << configId << "'";
 
+    stopSampleTimer();
     emit trendConfigChanged();
 }
 
@@ -168,7 +171,6 @@ bool MemoryTrendService::exportToCsv(
     QTextStream out(&file);
     out.setEncoding(QStringConverter::Utf8);
 
-    // CSV header
     out << "timestamp,tagName,value,quality\n";
 
     for (const auto &tagName : tagNames) {
@@ -203,8 +205,10 @@ void MemoryTrendService::clearHistory(const QString &tagName)
 
 void MemoryTrendService::clearAll()
 {
+    stopSampleTimer();
     m_buffers.clear();
     m_configs.clear();
+    m_lastSampleTimeByConfig.clear();
 
     emit historyCleared(QString());
     qDebug().noquote()
@@ -222,68 +226,74 @@ QList<DataPoint> MemoryTrendService::queryLatest(const QString &tagName, int cou
     return it->latest(count);
 }
 
-// ── 采样间隔门控 ─────────────────────────────────────────
+// ── 定时器管理 ──────────────────────────────────────────
 
-bool MemoryTrendService::hasIntervalElapsedAndUpdate(const QString &tagName, qint64 nowMs)
+void MemoryTrendService::startSampleTimer()
 {
-    bool anySatisfied = false;
-    for (auto &cfg : m_configs) {
-        if (cfg.tagName != tagName || !cfg.enabled) continue;
+    if (!m_sampleTimer->isActive()) {
+        m_sampleTimer->start(50); // 基底轮询间隔 50ms
+        qDebug().noquote() << "[MemoryTrendService] sampler started (50ms base tick)";
+    }
+}
 
+void MemoryTrendService::stopSampleTimer()
+{
+    if (m_configs.isEmpty()) {
+        m_sampleTimer->stop();
+        qDebug().noquote() << "[MemoryTrendService] sampler stopped (no configs)";
+    }
+}
+
+// ── 定时采样 ─────────────────────────────────────────────
+
+void MemoryTrendService::sampleTick()
+{
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+
+    for (const auto &cfg : m_configs) {
+        if (!cfg.enabled) continue;
+
+        // 检查采样间隔
         auto lastIt = m_lastSampleTimeByConfig.find(cfg.id);
         const bool neverSampled = (lastIt == m_lastSampleTimeByConfig.end());
         const bool intervalElapsed = neverSampled
             || cfg.sampleIntervalMs <= 0
-            || (nowMs - lastIt.value()) >= cfg.sampleIntervalMs;
+            || (now - lastIt.value()) >= cfg.sampleIntervalMs;
 
-        if (intervalElapsed) {
-            m_lastSampleTimeByConfig[cfg.id] = nowMs;
-            anySatisfied = true;
+        if (!intervalElapsed) continue;
+
+        // 从 ITagService 轮询当前值
+        if (!m_tagService) continue;
+        const QVariant value = m_tagService->getTagValue(cfg.tagName);
+
+        // 检查是否为数值类型
+        const int typeId = value.typeId();
+        if (typeId != QMetaType::Double && typeId != QMetaType::Float
+            && typeId != QMetaType::Int && typeId != QMetaType::UInt
+            && typeId != QMetaType::LongLong && typeId != QMetaType::ULongLong) {
+            continue;
+        }
+
+        m_lastSampleTimeByConfig[cfg.id] = now;
+
+        DataPoint point;
+        point.timestamp = QDateTime::fromMSecsSinceEpoch(now);
+        point.tagName = cfg.tagName;
+        point.value = value.toDouble();
+        point.quality = resolveDataQuality(cfg.tagName);
+
+        auto bufIt = m_buffers.find(cfg.tagName);
+        if (bufIt != m_buffers.end()) {
+            bufIt->append(point);
+            emit newDataPoint(point);
+
+            qDebug().noquote()
+                << "[MemoryTrendService] sampled: tag='" << cfg.tagName
+                << "'value=" << point.value
+                << "quality=" << static_cast<int>(point.quality)
+                << "bufferSize=" << bufIt->data.size();
         }
     }
-    return anySatisfied;
-}
-
-// ── Tag 值变化处理 ───────────────────────────────────────
-
-void MemoryTrendService::onTagValueChanged(const QString &tagName, const QVariant &newValue)
-{
-    auto bufIt = m_buffers.find(tagName);
-    if (bufIt == m_buffers.end()) {
-        return;
-    }
-
-    const int typeId = newValue.typeId();
-    if (typeId != QMetaType::Double && typeId != QMetaType::Float
-        && typeId != QMetaType::Int && typeId != QMetaType::UInt
-        && typeId != QMetaType::LongLong && typeId != QMetaType::ULongLong) {
-        return;
-    }
-
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    if (!hasIntervalElapsedAndUpdate(tagName, now)) {
-        qDebug().noquote()
-            << "[MemoryTrendService] skip (interval gate): tag='" << tagName << "'";
-        return;
-    }
-
-    const double value = newValue.toDouble();
-    m_lastValues[tagName] = value;
-
-    DataPoint point;
-    point.timestamp = QDateTime::fromMSecsSinceEpoch(now);
-    point.tagName = tagName;
-    point.value = value;
-    point.quality = resolveDataQuality(tagName);
-
-    bufIt->append(point);
-    emit newDataPoint(point);
-
-    qDebug().noquote()
-        << "[MemoryTrendService] sampled: tag='" << tagName
-        << "'value=" << value
-        << "quality=" << static_cast<int>(point.quality)
-        << "bufferSize=" << bufIt->data.size();
 }
 
 // ── 质量解析 ─────────────────────────────────────────────
