@@ -105,6 +105,32 @@ Possible future admission path:
 4. Decide whether to build a Huayan-owned adapter Skill instead of copying the upstream Skill.
 5. Validate against a narrow Huayan UI task, preferably a Qt/QML design-review task with screenshots or editable design assets.
 
+## External Skill Reference: Anthropic Skills
+
+`https://github.com/anthropics/skills` is an external reference source for Agent Skills organization patterns.
+
+Key reference facts (no third-party content copied):
+
+- Skills are organized as self-contained folders, each with a `SKILL.md` instruction file and metadata (YAML frontmatter).
+- The repository contains `skills/`, `spec/`, and `template/` reference directories.
+- Many example Skills carry an Apache-2.0 license.
+- Document-processing Skills (docx, pdf, pptx, xlsx) are source-available reference material, not fully open source — they must not be treated as freely copyable content.
+- All external Skills from this repository remain `reference-only` until separately reviewed through a dedicated Atomic Task with license, supply-chain, security, and maintainability checks.
+
+## Huayan Skill-Shaping Principles
+
+### Prefer small, task-shaped Skills over broad general Skills
+
+Huayan Skills must be narrow, single-purpose, and directly executable within a defined Issue scope. A Skill that covers multiple independent concerns should be decomposed into smaller Skills, each with a clear input, execution flow, output, and forbidden-use boundary. Broad Skills such as "Superpowers" are classified `reference-only` until decomposed.
+
+### Batch Task vs Atomic Task naming
+
+- An **Atomic Task** has a single goal, a single boundary, a single PR (or explicitly no PR), and can be accepted or rejected independently.
+- A **Batch Task** is a bounded collection of multiple explicit atomic items. It must list every item, its order, parallelism constraints, shared out-of-scope rules, and each item's completion criteria.
+- If a task contains only one executable item, it must be named **Atomic Task**, not Batch Task.
+- A Batch Task name must not be used as a reason for a worker to expand scope beyond the listed items.
+- Every item in a Batch Task still follows the Huayan completion definition: PR merged-main + source branch deleted + result written back.
+
 ## Recommended First Uses
 
 | Recommended status | Skills |
@@ -156,3 +182,4 @@ Any PR that adds or changes a helper Skill admission decision must include:
 This document establishes the evaluation and admission policy only.
 
 No external Skill is installed, enabled, vendored, copied, or approved for direct use by this task. The only immediately usable result is the governance rule for future Issue-driven evaluations.
+
