@@ -73,6 +73,38 @@ AlarmRule alarmRuleFromJson(const QJsonObject &json)
     rule.hysteresis= json.value(QStringLiteral("hysteresis")).toDouble(0.0);
     return rule;
 }
+
+QJsonObject trendConfigToJson(const TrendConfig &cfg)
+{
+    QJsonObject json;
+    json[QStringLiteral("id")]              = cfg.id;
+    json[QStringLiteral("tagName")]         = cfg.tagName;
+    json[QStringLiteral("label")]           = cfg.label;
+    json[QStringLiteral("sampleIntervalMs")]= cfg.sampleIntervalMs;
+    json[QStringLiteral("maxSamples")]      = cfg.maxSamples;
+    json[QStringLiteral("color")]           = cfg.color;
+    json[QStringLiteral("enabled")]         = cfg.enabled;
+    json[QStringLiteral("unit")]            = cfg.unit;
+    json[QStringLiteral("scaleMin")]        = cfg.scaleMin;
+    json[QStringLiteral("scaleMax")]        = cfg.scaleMax;
+    return json;
+}
+
+TrendConfig trendConfigFromJson(const QJsonObject &json)
+{
+    TrendConfig cfg;
+    cfg.id               = json.value(QStringLiteral("id")).toString();
+    cfg.tagName          = json.value(QStringLiteral("tagName")).toString();
+    cfg.label            = json.value(QStringLiteral("label")).toString();
+    cfg.sampleIntervalMs = json.value(QStringLiteral("sampleIntervalMs")).toInt(1000);
+    cfg.maxSamples       = json.value(QStringLiteral("maxSamples")).toInt(3600);
+    cfg.color            = json.value(QStringLiteral("color")).toString();
+    cfg.enabled          = json.value(QStringLiteral("enabled")).toBool(true);
+    cfg.unit             = json.value(QStringLiteral("unit")).toString();
+    cfg.scaleMin         = json.value(QStringLiteral("scaleMin")).toDouble(0.0);
+    cfg.scaleMax         = json.value(QStringLiteral("scaleMax")).toDouble(100.0);
+    return cfg;
+}
 }
 
 QJsonObject ProjectModel::toJson() const
@@ -99,6 +131,12 @@ QJsonObject ProjectModel::toJson() const
         alarmArray.append(alarmRuleToJson(rule));
     }
     json["alarmRules"] = alarmArray;
+
+    QJsonArray trendArray;
+    for (const TrendConfig &cfg : trendConfig) {
+        trendArray.append(trendConfigToJson(cfg));
+    }
+    json["trendConfig"] = trendArray;
 
     QJsonArray pageArray;
     for (const PageModel &page : pages) {
@@ -146,6 +184,13 @@ ProjectModel ProjectModel::fromJson(const QJsonObject &json)
     for (const QJsonValue &value : alarmArray) {
         if (value.isObject()) {
             model.alarmRules.append(alarmRuleFromJson(value.toObject()));
+        }
+    }
+
+    const QJsonArray trendArray = json.value(QStringLiteral("trendConfig")).toArray();
+    for (const QJsonValue &value : trendArray) {
+        if (value.isObject()) {
+            model.trendConfig.append(trendConfigFromJson(value.toObject()));
         }
     }
 
