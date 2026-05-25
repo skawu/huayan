@@ -32,7 +32,7 @@ docs/
   05-ai-project-os/  AI Project OS、接手规则、治理自动化
   06-epics/          Epic 级任务入口
   archive/audits/    审计报告和专项复盘
-  08-records/        执行记录、批次记录、状态快照
+  archive/records/   执行记录、批次记录、状态快照
   09-archive/        历史文档、被替代文档、归档材料
 ```
 
@@ -50,7 +50,7 @@ docs/
 
 ## 5. 归档规则
 
-重大审计、阶段复盘、执行偏差、分支生命周期审查、Issue/PR 治理审查必须进入 `docs/archive/audits/` 或 `docs/08-records/`，不得只停留在聊天记录中。
+重大审计、阶段复盘、执行偏差、分支生命周期审查、Issue/PR 治理审查必须进入 `docs/archive/audits/` 或 `docs/archive/records/`，不得只停留在聊天记录中。
 
 被替代文档不得直接删除，应进入 `docs/09-archive/superseded/`，并说明替代文档路径。
 

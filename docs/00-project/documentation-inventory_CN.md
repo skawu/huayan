@@ -78,7 +78,7 @@
 | `docs/02-architecture/README.md` | 02-architecture | active | CN | missing-EN | Architecture | 历史读者、治理 worker | `docs/03-architecture/` | no | no | medium | move | 与目标树编号冲突。 |
 | `docs/03-design/README.md` | 03-design | active | CN | missing-EN | Design | 历史读者、治理 worker | `docs/06-design/` | no | no | medium | move | 与目标树编号冲突。 |
 | `docs/06-epics/README.md` | 06-epics - 旧编号 Epic 目录（迁移期） | superseded | CN | archive-no-pair-required | Roadmap | 历史读者、治理 worker | `docs/02-roadmap/`、`docs/archive/epics/` | no | no | medium | archive | 当前只保留 superseded 过渡 README；current roadmap / release-gate 入口在 `docs/02-roadmap/`，历史 Epic 与旧队列材料进入 `docs/archive/epics/`。 |
-| `docs/08-records/README.md` | 08-records | active | CN | missing-EN | Archive | 历史读者、治理 worker | `docs/archive/` | no | no | medium | move | 与目标树编号冲突。 |
+| `docs/08-records/README.md` | 08-records - 旧执行记录目录（迁移期） | superseded | CN | archive-no-pair-required | Archive | 历史读者、治理 worker | `docs/archive/records/`、GitHub Issue / PR | no | no | medium | archive | 当前只保留 superseded 过渡 README；历史执行记录与状态快照进入 `docs/archive/records/`，当前任务事实源仍以 GitHub Issue / PR 为准。 |
 | `docs/09-archive/README.md` | 09-archive | active | CN | missing-EN | Archive | 历史读者、治理 worker | `docs/archive/` | no | no | low | move | 与目标树中的 `docs/archive/` 并存。 |
 
 ## 缺失或待核实入口
