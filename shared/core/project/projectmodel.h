@@ -4,6 +4,7 @@
 #include "pagemodel.h"
 #include "projecttagmodel.h"
 #include "../services/ialarmservice.h"
+#include "../services/ihistoryservice.h"
 
 #include <QJsonObject>
 #include <QList>
@@ -23,6 +24,7 @@ public:
     QList<PageModel> pages;
     QVariantMap theme;
     QList<AlarmRule> alarmRules;
+    QList<TrendConfig> trendConfig;
 
     QJsonObject toJson() const;
     QVariantMap toVariantMap() const;

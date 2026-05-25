@@ -30,6 +30,29 @@ QStringList validateAlarmRules(const QList<AlarmRule> &rules)
     }
     return errors;
 }
+
+QStringList validateTrendConfigs(const QList<TrendConfig> &configs)
+{
+    QStringList errors;
+    for (int i = 0; i < configs.size(); ++i) {
+        const auto &c = configs[i];
+        if (c.id.isEmpty()) {
+            errors.append(QStringLiteral("trendConfig[%1]: missing id").arg(i));
+        }
+        if (c.tagName.isEmpty()) {
+            errors.append(QStringLiteral("trendConfig[%1]: missing tagName").arg(i));
+        }
+        if (c.sampleIntervalMs < 100) {
+            errors.append(QStringLiteral("trendConfig[%1]: sampleIntervalMs=%2 is too low (minimum 100)")
+                          .arg(i).arg(c.sampleIntervalMs));
+        }
+        if (c.maxSamples < 10) {
+            errors.append(QStringLiteral("trendConfig[%1]: maxSamples=%2 is too low (minimum 10)")
+                          .arg(i).arg(c.maxSamples));
+        }
+    }
+    return errors;
+}
 }
 
 bool ProjectFileReader::readProject(const QString &filePath, ProjectModel *project, QString *errorMessage)
@@ -61,6 +84,12 @@ bool ProjectFileReader::readProject(const QString &filePath, ProjectModel *proje
     const QStringList ruleErrors = validateAlarmRules(project->alarmRules);
     if (!ruleErrors.isEmpty()) {
         assignError(errorMessage, ruleErrors.join(QStringLiteral("; ")));
+        return false;
+    }
+
+    const QStringList trendErrors = validateTrendConfigs(project->trendConfig);
+    if (!trendErrors.isEmpty()) {
+        assignError(errorMessage, trendErrors.join(QStringLiteral("; ")));
         return false;
     }
 
@@ -115,6 +144,12 @@ bool ProjectFileReader::readProjectDocument(const QString &filePath, ProjectDocu
     const QStringList ruleErrors = validateAlarmRules(document->project.alarmRules);
     if (!ruleErrors.isEmpty()) {
         assignError(errorMessage, ruleErrors.join(QStringLiteral("; ")));
+        return false;
+    }
+
+    const QStringList trendErrors = validateTrendConfigs(document->project.trendConfig);
+    if (!trendErrors.isEmpty()) {
+        assignError(errorMessage, trendErrors.join(QStringLiteral("; ")));
         return false;
     }
 
