@@ -87,6 +87,29 @@ bool ProjectFileReader::readProjectDocument(const QString &filePath, ProjectDocu
         return false;
     }
 
+    // ── Alarm rule diagnostics ──
+    QStringList ruleErrors;
+    const auto &rules = document->project.alarmRules;
+    for (int i = 0; i < rules.size(); ++i) {
+        const auto &r = rules[i];
+        if (r.id.isEmpty()) {
+            ruleErrors.append(QStringLiteral("alarmRules[%1]: missing id").arg(i));
+        }
+        if (r.tagName.isEmpty()) {
+            ruleErrors.append(QStringLiteral("alarmRules[%1]: missing tagName").arg(i));
+        }
+        if (r.threshold < -1e12 || r.threshold > 1e12) {
+            ruleErrors.append(QStringLiteral("alarmRules[%1]: threshold out of range").arg(i));
+        }
+        if (r.hysteresis < 0) {
+            ruleErrors.append(QStringLiteral("alarmRules[%1]: hysteresis cannot be negative").arg(i));
+        }
+    }
+    if (!ruleErrors.isEmpty()) {
+        assignError(errorMessage, ruleErrors.join(QStringLiteral("; ")));
+        return false;
+    }
+
     assignError(errorMessage, QString());
     return true;
 }

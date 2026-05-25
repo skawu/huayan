@@ -48,6 +48,33 @@
     },
     "theme": {
       "type": "object"
+    },
+    "alarmRules": {
+      "type": "array",
+      "description": "V0.2.0.0+ 告警规则列表",
+      "items": {
+        "type": "object",
+        "required": ["id", "tagName"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "tagName": { "type": "string", "minLength": 1 },
+          "condition": {
+            "type": "string",
+            "enum": [">", "<", ">=", "<=", "==", "!="],
+            "default": ">"
+          },
+          "threshold": { "type": "number", "default": 0 },
+          "priority": {
+            "type": "string",
+            "enum": ["low", "medium", "high", "critical"],
+            "default": "medium"
+          },
+          "message": { "type": "string" },
+          "enabled": { "type": "boolean", "default": true },
+          "hysteresis": { "type": "number", "minimum": 0, "default": 0 }
+        },
+        "additionalProperties": false
+      }
     }
   },
   "additionalProperties": false
