@@ -77,25 +77,63 @@
       }
     },
     "trendConfig": {
+      "$ref": "#/$defs/trendConfig"
+    },
+    "dataSources": {
       "type": "array",
-      "description": "V0.2.0.0+ 趋势采样配置列表",
+      "description": "V0.2.0.0+ 数据源配置列表",
       "items": {
-        "type": "object",
-        "required": ["id", "tagName"],
-        "properties": {
-          "id": { "type": "string", "minLength": 1 },
-          "tagName": { "type": "string", "minLength": 1 },
-          "label": { "type": "string" },
-          "sampleIntervalMs": { "type": "integer", "minimum": 100, "default": 1000 },
-          "maxSamples": { "type": "integer", "minimum": 10, "default": 3600 },
-          "color": { "type": "string" },
-          "enabled": { "type": "boolean", "default": true },
-          "unit": { "type": "string" },
-          "scaleMin": { "type": "number", "default": 0 },
-          "scaleMax": { "type": "number", "default": 100 }
-        },
-        "additionalProperties": false
+        "$ref": "#/$defs/dataSource"
       }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "dataSource": {
+      "type": "object",
+      "required": ["type", "id", "label"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["mock", "static", "modbusTcp", "modbusRtu", "mqtt", "opcua"]
+        },
+        "id": { "type": "string", "minLength": 1 },
+        "label": { "type": "string" },
+        "enabled": { "type": "boolean", "default": true },
+        "pollingIntervalMs": { "type": "integer", "minimum": 100, "default": 1000 },
+        "config": {
+          "type": "object",
+          "description": "协议特定配置，按 type 区分"
+        },
+        "tagMappings": {
+          "type": "array",
+          "description": "tag 映射表",
+          "items": {
+            "type": "object",
+            "properties": {
+              "tagName": { "type": "string" },
+              "topic": { "type": "string" },
+              "payloadPath": { "type": "string" },
+              "dataType": {
+                "type": "string",
+                "enum": ["string", "number", "boolean", "json"],
+                "default": "string"
+              },
+              "qos": {
+                "type": "integer",
+                "enum": [0, 1, 2],
+                "default": 1
+              },
+              "readOnly": { "type": "boolean", "default": false }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
     }
   },
   "additionalProperties": false
