@@ -31,6 +31,12 @@ Recommended pairing:
 
 - Use `context-pruning` before `branch-cleanup`, `pr-review`, `docs-migration`, `local-validation`, and `issue-triage` when the worker needs to keep context narrow without weakening GitHub fact checks or validation evidence.
 
+## Agent Development Helper Skills
+
+- `agent-development-skills-evaluation.md` defines the evaluation, admission classes, Owner Gate triggers, and use boundaries for Agent development helper Skills.
+- Helper Skills are not business Skills and do not replace GitHub Issue / PR workflow.
+- External Skills stay `reference-only` until a separate Atomic Task records license, supply-chain, security, and maintainability evidence.
+
 ## Relationship To Worker Profiles
 
 - Worker profiles live in `docs/05-ai-project-os/worker-profiles/`.
