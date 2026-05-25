@@ -77,7 +77,25 @@
       }
     },
     "trendConfig": {
-      "$ref": "#/$defs/trendConfig"
+      "type": "array",
+      "description": "V0.2.0.0+ 趋势采样配置列表",
+      "items": {
+        "type": "object",
+        "required": ["id", "tagName"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "tagName": { "type": "string", "minLength": 1 },
+          "label": { "type": "string" },
+          "sampleIntervalMs": { "type": "integer", "minimum": 100, "default": 1000 },
+          "maxSamples": { "type": "integer", "minimum": 10, "default": 3600 },
+          "color": { "type": "string" },
+          "enabled": { "type": "boolean", "default": true },
+          "unit": { "type": "string" },
+          "scaleMin": { "type": "number", "default": 0 },
+          "scaleMax": { "type": "number", "default": 100 }
+        },
+        "additionalProperties": false
+      }
     },
     "dataSources": {
       "type": "array",
@@ -89,6 +107,26 @@
   },
   "additionalProperties": false,
   "$defs": {
+    "trendConfig": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "tagName"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "tagName": { "type": "string", "minLength": 1 },
+          "label": { "type": "string" },
+          "sampleIntervalMs": { "type": "integer", "minimum": 100, "default": 1000 },
+          "maxSamples": { "type": "integer", "minimum": 10, "default": 3600 },
+          "color": { "type": "string" },
+          "enabled": { "type": "boolean", "default": true },
+          "unit": { "type": "string" },
+          "scaleMin": { "type": "number", "default": 0 },
+          "scaleMax": { "type": "number", "default": 100 }
+        },
+        "additionalProperties": false
+      }
+    },
     "dataSource": {
       "type": "object",
       "required": ["type", "id", "label"],
@@ -110,9 +148,10 @@
           "description": "tag 映射表",
           "items": {
             "type": "object",
+            "required": ["tagName", "topic"],
             "properties": {
-              "tagName": { "type": "string" },
-              "topic": { "type": "string" },
+              "tagName": { "type": "string", "minLength": 1 },
+              "topic": { "type": "string", "minLength": 1 },
               "payloadPath": { "type": "string" },
               "dataType": {
                 "type": "string",
@@ -124,7 +163,9 @@
                 "enum": [0, 1, 2],
                 "default": 1
               },
-              "readOnly": { "type": "boolean", "default": false }
+              "readOnly": { "type": "boolean", "default": false },
+              "writeTopic": { "type": "string", "description": "写入主题（可选）" },
+              "writePayloadTemplate": { "type": "string", "description": "写入消息模板（可选）" }
             },
             "additionalProperties": false
           }
@@ -133,8 +174,4 @@
       "additionalProperties": false
     }
   }
-}
-    }
-  },
-  "additionalProperties": false
 }

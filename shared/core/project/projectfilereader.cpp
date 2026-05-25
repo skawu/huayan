@@ -56,6 +56,10 @@ QStringList validateTrendConfigs(const QList<TrendConfig> &configs)
     return errors;
 }
 
+/// @brief MQTT 数据源结构完整性检查
+///
+/// 验证 MQTT 数据源的配置字段完整性，包括必填项和结构约束。
+/// 不验证：运行时连通性、消息质量、断线重连行为或实际 MQTT Broker 可达性。
 QStringList validateMqttDataSources(const QList<DataSourceNode> &nodes)
 {
     QStringList errors;

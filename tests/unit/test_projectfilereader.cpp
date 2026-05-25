@@ -35,6 +35,9 @@ private slots:
     void testMissingSchemaVersionReportsError();
     void testMissingProjectIdReportsError();
     void testValidMinimalProjectPasses();
+    void testMqttDataSourceValid();
+    void testMqttDataSourceMissingBrokerUrl();
+    void testMqttDataSourceMissingTagName();
 };
 
 void TestProjectFileReader::readProjectDocumentWrapper()
@@ -229,6 +232,48 @@ void TestProjectFileReader::testValidMinimalProjectPasses()
     QString error;
     QVERIFY(ProjectFileReader::readProjectDocument(filePath, &doc, &error));
     QCOMPARE(doc.project.projectId, QStringLiteral("valid-test"));
+}
+
+void TestProjectFileReader::testMqttDataSourceValid()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString filePath = dir.filePath(QStringLiteral("mqtt_valid.hy"));
+    copyTestData(QStringLiteral("mqtt_ds_valid.json"), filePath);
+
+    ProjectDocument doc;
+    QString error;
+    QVERIFY2(ProjectFileReader::readProjectDocument(filePath, &doc, &error),
+             qPrintable(error));
+    QCOMPARE(doc.project.projectId, QStringLiteral("mqtt-ds-test"));
+    QCOMPARE(doc.project.dataSources.size(), 1);
+    QCOMPARE(doc.project.dataSources[0].type, QStringLiteral("mqtt"));
+}
+
+void TestProjectFileReader::testMqttDataSourceMissingBrokerUrl()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString filePath = dir.filePath(QStringLiteral("mqtt_broken.hy"));
+    copyTestData(QStringLiteral("mqtt_ds_broken.json"), filePath);
+
+    ProjectDocument doc;
+    QString error;
+    QVERIFY(!ProjectFileReader::readProjectDocument(filePath, &doc, &error));
+    QVERIFY(error.contains(QStringLiteral("brokerUrl")));
+}
+
+void TestProjectFileReader::testMqttDataSourceMissingTagName()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString filePath = dir.filePath(QStringLiteral("mqtt_broken.hy"));
+    copyTestData(QStringLiteral("mqtt_ds_broken.json"), filePath);
+
+    ProjectDocument doc;
+    QString error;
+    QVERIFY(!ProjectFileReader::readProjectDocument(filePath, &doc, &error));
+    QVERIFY(error.contains(QStringLiteral("brokerUrl")));
 }
 
 QTEST_MAIN(TestProjectFileReader)

@@ -69,5 +69,6 @@
       "background": { "color": "#08111a" },
       "items": []
     }
-  ]
+  ],
+  "theme": {}
 }
