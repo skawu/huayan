@@ -35,6 +35,8 @@ add_library(HuayanShared STATIC
     core/services/impl/modbusadapter.h
     core/services/impl/alarmservice.cpp
     core/services/impl/alarmservice.h
+    core/services/impl/memorytrendservice.cpp
+    core/services/impl/memorytrendservice.h
     core/project/projectmodel.cpp
     core/project/projectmodel.h
     core/project/projectdocument.cpp
