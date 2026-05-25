@@ -717,4 +717,28 @@ void ComponentMetadataRegistry::registerBuiltins()
             {QStringLiteral("openSideStatus"), QStringLiteral("page")}
         }
     ));
+
+    registerMetadata(makeComponentMetadata(
+        QStringLiteral("HyPageHeader"),
+        QStringLiteral("页面标题栏"),
+        QStringLiteral("数据展示"),
+        QStringLiteral("V1 Common"),
+        QStringLiteral("shared/qml/components/display/HyPageHeader.qml"),
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("页面标题")},
+            {QStringLiteral("subtitle"), QStringLiteral("副标题说明")}
+        },
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("string")},
+            {QStringLiteral("subtitle"), QStringLiteral("string")},
+            {QStringLiteral("panelColor"), QStringLiteral("color")}
+        },
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("tag")},
+            {QStringLiteral("subtitle"), QStringLiteral("tag")}
+        },
+        QVariantMap{
+            {QStringLiteral("openHeader"), QStringLiteral("page")}
+        }
+    ));
 }
