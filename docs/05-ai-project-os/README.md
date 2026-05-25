@@ -80,7 +80,7 @@ flowchart TD
     D[docs/05-ai-project-os/new-chat-handoff.md<br/>当前项目状态交接]
     E[docs/04-development/deepseek-tui-development-environment.md<br/>DeepSeek TUI 开发环境 Profile]
     F[GitHub Issue / PR<br/>具体任务事实源]
-    G[docs/archive/audits / docs/archive/records<br/>审计与过程记录]
+    G[docs/archive/audits / docs/08-records<br/>审计与过程记录]
 
     A --> I
     I --> B
@@ -577,7 +577,7 @@ DeepSeek TUI 不拥有特殊权限，不得绕过 `AGENTS.md`、Issue、PR、Own
 
 ```text
 docs/archive/audits/
-docs/archive/records/
+docs/08-records/
 ```
 
 过程记录必须明确日期、对象、执行状态和事实来源。
