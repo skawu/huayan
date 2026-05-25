@@ -100,10 +100,13 @@ private:
         void clear();
     };
 
+    bool hasIntervalElapsedAndUpdate(const QString &tagName, qint64 nowMs);
+
     ITagService *m_tagService;                 ///< tag 服务（非拥有）
     QList<TrendConfig> m_configs;              ///< 趋势配置列表
     QMap<QString, RingBuffer> m_buffers;       ///< tagName → 环形缓冲区
     QMap<QString, double> m_lastValues;        ///< 最近值缓存 tagName → value
+    QHash<QString, qint64> m_lastSampleTimeByConfig;
 };
 
 #endif // HUAYAN_CORE_SERVICES_IMPL_MEMORYTRENDSERVICE_H

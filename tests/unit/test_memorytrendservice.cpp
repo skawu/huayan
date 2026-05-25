@@ -33,6 +33,7 @@ private slots:
     void testRemoveTrendConfig();
     void testQueryMultiHistory();
     void testUnconfiguredTagIgnored();
+    void testSampleIntervalEnforced();
 
 private:
     MockTagService *m_tagService = nullptr;
@@ -65,7 +66,7 @@ void TestMemoryTrendService::init()
     TrendConfig tempCfg;
     tempCfg.id = "cfg-temp";
     tempCfg.tagName = "trend.temp";
-    tempCfg.sampleIntervalMs = 1000;
+    tempCfg.sampleIntervalMs = 0;
     tempCfg.maxSamples = 100;
     tempCfg.label = "温度趋势";
     tempCfg.enabled = true;
@@ -74,7 +75,7 @@ void TestMemoryTrendService::init()
     TrendConfig pressCfg;
     pressCfg.id = "cfg-pressure";
     pressCfg.tagName = "trend.pressure";
-    pressCfg.sampleIntervalMs = 2000;
+    pressCfg.sampleIntervalMs = 0;
     pressCfg.maxSamples = 50;
     m_service->addTrendConfig(pressCfg);
 }
@@ -151,7 +152,7 @@ void TestMemoryTrendService::testRingBufferCapDropsOldest()
     TrendConfig cfg;
     cfg.id = "cfg-cap-test";
     cfg.tagName = "trend.cap_test";
-    cfg.sampleIntervalMs = 500;
+    cfg.sampleIntervalMs = 0; // 0 = bypass interval gate, test ring buffer independently
     cfg.maxSamples = maxSamples;
     cfg.enabled = true;
     m_service->addTrendConfig(cfg);
@@ -261,6 +262,10 @@ void TestMemoryTrendService::testRemoveTrendConfig()
 {
     QCOMPARE(m_service->trendConfigs().size(), 2);
 
+    // 先采样再移除配置，验证缓冲区数据保留
+    m_tagService->updateTagValue("trend.temp", 42.0);
+    QCOMPARE(m_service->queryLatest("trend.temp", 10).size(), 1);
+
     m_service->removeTrendConfig("cfg-temp");
     QCOMPARE(m_service->trendConfigs().size(), 1);
 
@@ -268,10 +273,10 @@ void TestMemoryTrendService::testRemoveTrendConfig()
     m_service->removeTrendConfig("nonexistent");
     QCOMPARE(m_service->trendConfigs().size(), 1);
 
-    // 缓冲区数据应保留
-    m_tagService->updateTagValue("trend.temp", 99.0);
+    // 缓冲区数据在配置移除后仍保留
     auto points = m_service->queryLatest("trend.temp", 10);
     QCOMPARE(points.size(), 1);
+    QCOMPARE(points.first().value, 42.0);
 }
 
 void TestMemoryTrendService::testQueryMultiHistory()
@@ -300,6 +305,36 @@ void TestMemoryTrendService::testUnconfiguredTagIgnored()
 
     auto points = m_service->queryLatest("unconfigured", 10);
     QCOMPARE(points.size(), 0);
+}
+
+void TestMemoryTrendService::testSampleIntervalEnforced()
+{
+    m_tagService->registerTag("trend.interval_test", "double");
+    TrendConfig cfg;
+    cfg.id = "cfg-interval-test";
+    cfg.tagName = "trend.interval_test";
+    cfg.sampleIntervalMs = 500;
+    cfg.maxSamples = 100;
+    cfg.enabled = true;
+    m_service->addTrendConfig(cfg);
+
+    QSignalSpy spy(m_service, &MemoryTrendService::newDataPoint);
+
+    m_tagService->updateTagValue("trend.interval_test", 10.0);
+    QCOMPARE(spy.count(), 1);
+
+    m_tagService->updateTagValue("trend.interval_test", 20.0);
+    QCOMPARE(spy.count(), 1);
+
+    QTest::qSleep(600);
+
+    m_tagService->updateTagValue("trend.interval_test", 30.0);
+    QCOMPARE(spy.count(), 2);
+
+    auto points = m_service->queryLatest("trend.interval_test", 100);
+    QCOMPARE(points.size(), 2);
+    QCOMPARE(points.at(0).value, 10.0);
+    QCOMPARE(points.at(1).value, 30.0);
 }
 
 QTEST_MAIN(TestMemoryTrendService)

@@ -222,17 +222,37 @@ QList<DataPoint> MemoryTrendService::queryLatest(const QString &tagName, int cou
     return it->latest(count);
 }
 
+// ── 采样间隔门控 ─────────────────────────────────────────
+
+bool MemoryTrendService::hasIntervalElapsedAndUpdate(const QString &tagName, qint64 nowMs)
+{
+    bool anySatisfied = false;
+    for (auto &cfg : m_configs) {
+        if (cfg.tagName != tagName || !cfg.enabled) continue;
+
+        auto lastIt = m_lastSampleTimeByConfig.find(cfg.id);
+        const bool neverSampled = (lastIt == m_lastSampleTimeByConfig.end());
+        const bool intervalElapsed = neverSampled
+            || cfg.sampleIntervalMs <= 0
+            || (nowMs - lastIt.value()) >= cfg.sampleIntervalMs;
+
+        if (intervalElapsed) {
+            m_lastSampleTimeByConfig[cfg.id] = nowMs;
+            anySatisfied = true;
+        }
+    }
+    return anySatisfied;
+}
+
 // ── Tag 值变化处理 ───────────────────────────────────────
 
 void MemoryTrendService::onTagValueChanged(const QString &tagName, const QVariant &newValue)
 {
-    // 如果该 tag 没有配置趋势，则忽略
-    auto it = m_buffers.find(tagName);
-    if (it == m_buffers.end()) {
+    auto bufIt = m_buffers.find(tagName);
+    if (bufIt == m_buffers.end()) {
         return;
     }
 
-    // 严格检查数值类型：canConvert<double> 在 Qt6 中对所有 QString 返回 true
     const int typeId = newValue.typeId();
     if (typeId != QMetaType::Double && typeId != QMetaType::Float
         && typeId != QMetaType::Int && typeId != QMetaType::UInt
@@ -240,23 +260,30 @@ void MemoryTrendService::onTagValueChanged(const QString &tagName, const QVarian
         return;
     }
 
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (!hasIntervalElapsedAndUpdate(tagName, now)) {
+        qDebug().noquote()
+            << "[MemoryTrendService] skip (interval gate): tag='" << tagName << "'";
+        return;
+    }
+
     const double value = newValue.toDouble();
     m_lastValues[tagName] = value;
 
     DataPoint point;
-    point.timestamp = QDateTime::currentDateTime();
+    point.timestamp = QDateTime::fromMSecsSinceEpoch(now);
     point.tagName = tagName;
     point.value = value;
     point.quality = resolveDataQuality(tagName);
 
-    it->append(point);
+    bufIt->append(point);
     emit newDataPoint(point);
 
     qDebug().noquote()
         << "[MemoryTrendService] sampled: tag='" << tagName
         << "'value=" << value
         << "quality=" << static_cast<int>(point.quality)
-        << "bufferSize=" << it->data.size();
+        << "bufferSize=" << bufIt->data.size();
 }
 
 // ── 质量解析 ─────────────────────────────────────────────
