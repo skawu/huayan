@@ -12,6 +12,24 @@ void assignError(QString *errorMessage, const QString &message)
         *errorMessage = message;
     }
 }
+
+QStringList validateAlarmRules(const QList<AlarmRule> &rules)
+{
+    QStringList errors;
+    for (int i = 0; i < rules.size(); ++i) {
+        const auto &r = rules[i];
+        if (r.id.isEmpty()) {
+            errors.append(QStringLiteral("alarmRules[%1]: missing id").arg(i));
+        }
+        if (r.tagName.isEmpty()) {
+            errors.append(QStringLiteral("alarmRules[%1]: missing tagName").arg(i));
+        }
+        if (r.hysteresis < 0) {
+            errors.append(QStringLiteral("alarmRules[%1]: hysteresis cannot be negative").arg(i));
+        }
+    }
+    return errors;
+}
 }
 
 bool ProjectFileReader::readProject(const QString &filePath, ProjectModel *project, QString *errorMessage)
@@ -39,6 +57,13 @@ bool ProjectFileReader::readProject(const QString &filePath, ProjectModel *proje
     }
 
     *project = ProjectModel::fromJson(json.object());
+
+    const QStringList ruleErrors = validateAlarmRules(project->alarmRules);
+    if (!ruleErrors.isEmpty()) {
+        assignError(errorMessage, ruleErrors.join(QStringLiteral("; ")));
+        return false;
+    }
+
     assignError(errorMessage, QString());
     return true;
 }
@@ -84,6 +109,12 @@ bool ProjectFileReader::readProjectDocument(const QString &filePath, ProjectDocu
     const QString &pid = document->project.projectId;
     if (pid.isEmpty()) {
         assignError(errorMessage, QStringLiteral("Missing or empty projectId."));
+        return false;
+    }
+
+    const QStringList ruleErrors = validateAlarmRules(document->project.alarmRules);
+    if (!ruleErrors.isEmpty()) {
+        assignError(errorMessage, ruleErrors.join(QStringLiteral("; ")));
         return false;
     }
 
