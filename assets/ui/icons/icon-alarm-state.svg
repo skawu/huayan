@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Huayan alarm state icon">
-  <circle cx="18" cy="18" r="7" fill="#11251A" stroke="#22C55E" stroke-width="2"/>
-  <circle cx="46" cy="18" r="7" fill="#2D230F" stroke="#FFB020" stroke-width="2"/>
-  <circle cx="46" cy="46" r="7" fill="#351417" stroke="#FF4D4F" stroke-width="2"/>
-  <circle cx="18" cy="46" r="7" fill="#151A22" stroke="#6B7280" stroke-width="2"/>
-  <path d="M25 18h14M46 25v14M39 46H25M18 39V25" stroke="#9FB0C4" stroke-width="3" stroke-linecap="round"/>
-  <path d="M36 14l4 4-4 4M50 36l-4 4-4-4" stroke="#9FB0C4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-</svg>

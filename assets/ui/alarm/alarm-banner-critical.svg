@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 82">
-  <rect x="6" y="6" width="468" height="70" rx="16" fill="#351417" stroke="#FF4D4F" stroke-width="3"/>
-  <rect x="20" y="18" width="8" height="46" rx="4" fill="#FF4D4F"/>
-  <circle cx="54" cy="41" r="16" fill="#FF4D4F" opacity="0.18" stroke="#FF4D4F" stroke-width="2"/>
-  <text x="84" y="36" font-family="Arial, sans-serif" font-size="16" fill="#E6EEF7">ALARM BANNER</text>
-  <text x="84" y="58" font-family="Arial, sans-serif" font-size="13" fill="#9FB0C4">state: active · ack: required · source: device</text>
-  <rect x="378" y="26" width="70" height="30" rx="8" fill="#0B0F14" stroke="#FF4D4F"/>
-  <text x="402" y="46" font-family="Arial, sans-serif" font-size="12" fill="#FF4D4F">ACK</text>
-</svg>
