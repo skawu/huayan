@@ -1,5 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 4" fill="none">
-  <line x1="0" y1="2" x2="200" y2="2" stroke="#42A5F5" stroke-width="0.5" opacity="0.3"/>
-  <circle cx="0" cy="2" r="1.5" fill="#42A5F5" opacity="0.3"/>
-  <circle cx="200" cy="2" r="1.5" fill="#42A5F5" opacity="0.3"/>
-</svg>
