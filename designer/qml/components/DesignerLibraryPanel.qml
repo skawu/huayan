@@ -41,6 +41,8 @@ Item {
     signal rebuildOverviewP0AssemblyFromPresetDefaults()
     signal rebuildP0AssemblyFromPresetDefaults()
 
+    property string librarySearchText: ""
+
     function presetConfigFor(presetKind) {
         if (p0PresetConfigs[presetKind]) {
             return Object.assign({}, p0PresetConfigs[presetKind])
@@ -201,6 +203,58 @@ Item {
             }
         }
 
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 6
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 32
+                radius: 8
+                color: panelColor
+                border.width: 1
+                border.color: borderColor
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 6
+                    spacing: 6
+
+                    TextInput {
+                        id: searchInput
+                        Layout.fillWidth: true
+                        clip: true
+                        color: inkColor
+                        font.pixelSize: 12
+                        font.family: bodyFontFamily
+                        verticalAlignment: TextInput.AlignVCenter
+                        placeholderText: "Search library..."
+                        placeholderTextColor: mutedInkColor
+
+                        onTextChanged: libraryPanel.librarySearchText = text
+                    }
+
+                    Text {
+                        text: "\u00D7"
+                        visible: searchInput.text.length > 0
+                        color: mutedInkColor
+                        font.pixelSize: 16
+
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -4
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                searchInput.text = ""
+                                libraryPanel.librarySearchText = ""
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         ScrollView {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -215,6 +269,15 @@ Item {
 
                     delegate: Item {
                         required property int index
+                        readonly property bool _matchesSearch: {
+                            if (libraryPanel.librarySearchText.length === 0) return true
+                            var t = libraryPanel.librarySearchText.toLowerCase()
+                            return label.toLowerCase().indexOf(t) >= 0 ||
+                                   category.toLowerCase().indexOf(t) >= 0 ||
+                                   detail.toLowerCase().indexOf(t) >= 0 ||
+                                   kind.toLowerCase().indexOf(t) >= 0
+                        }
+                        visible: _matchesSearch
                         readonly property bool showHeader: index === 0 || libraryModel.get(index - 1).category !== category
                         required property string kind
                         required property string label
@@ -300,6 +363,17 @@ Item {
                             }
                         }
                     }
+                }
+
+                Text {
+                    visible: libraryModel.count > 0 && libraryPanel.librarySearchText.length > 0
+                    text: "No library items match your search."
+                    color: mutedInkColor
+                    font.pixelSize: 11
+                    font.family: bodyFontFamily
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.topMargin: 24
+                    Layout.fillWidth: true
                 }
             }
         }
