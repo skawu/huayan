@@ -207,48 +207,48 @@ Item {
             Layout.fillWidth: true
             spacing: 6
 
-            Rectangle {
+            TextField {
+                id: searchInput
                 Layout.fillWidth: true
                 implicitHeight: 32
-                radius: 8
-                color: panelColor
-                border.width: 1
-                border.color: borderColor
+                clip: true
+                color: inkColor
+                font.pixelSize: 12
+                font.family: bodyFontFamily
+                verticalAlignment: TextInput.AlignVCenter
+                placeholderText: "Search library..."
+                placeholderTextColor: mutedInkColor
 
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 6
-                    spacing: 6
+                leftPadding: 10
+                rightPadding: 26
+                topPadding: 0
+                bottomPadding: 0
 
-                    TextInput {
-                        id: searchInput
-                        Layout.fillWidth: true
-                        clip: true
-                        color: inkColor
-                        font.pixelSize: 12
-                        font.family: bodyFontFamily
-                        verticalAlignment: TextInput.AlignVCenter
-                        placeholderText: "Search library..."
-                        placeholderTextColor: mutedInkColor
+                background: Rectangle {
+                    radius: 8
+                    color: panelColor
+                    border.width: 1
+                    border.color: borderColor
+                }
 
-                        onTextChanged: libraryPanel.librarySearchText = text
-                    }
+                onTextChanged: libraryPanel.librarySearchText = text
 
-                    Text {
-                        text: "\u00D7"
-                        visible: searchInput.text.length > 0
-                        color: mutedInkColor
-                        font.pixelSize: 16
+                Text {
+                    text: "\u00D7"
+                    visible: searchInput.text.length > 0
+                    color: mutedInkColor
+                    font.pixelSize: 16
+                    anchors.right: parent.right
+                    anchors.rightMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
 
-                        MouseArea {
-                            anchors.fill: parent
-                            anchors.margins: -4
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                searchInput.text = ""
-                                libraryPanel.librarySearchText = ""
-                            }
+                    MouseArea {
+                        anchors.fill: parent
+                        anchors.margins: -4
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            searchInput.text = ""
+                            libraryPanel.librarySearchText = ""
                         }
                     }
                 }
