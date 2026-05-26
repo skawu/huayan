@@ -1,5 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Huayan status warning">
-  <path id="status-shape" d="M32 8 58 54H6L32 8Z" fill="#2D230F" stroke="#FFB020" stroke-width="3" stroke-linejoin="round"/>
-  <path id="status-icon" d="M32 24v14" stroke="#FFB020" stroke-width="4" stroke-linecap="round"/>
-  <circle cx="32" cy="46" r="2.8" fill="#FFB020"/>
-</svg>
