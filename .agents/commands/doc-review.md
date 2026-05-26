@@ -1,0 +1,31 @@
+# Doc Review Command
+
+## Invokes
+
+- `docs-whisperer` skill
+- `code-review` skill (docs scope section)
+
+## Input
+
+- List of changed doc files
+- Docs entry points: README.md, README_CN.md, documentation-index.md
+
+## Execution steps
+
+1. Run `docs-whisperer` to verify YAML frontmatter, bilingual pairs, index updates.
+2. Run `code-review` docs section to verify scope claims match doc changes.
+3. Report missing pair, stale frontmatter, or index gap.
+
+## Output
+
+```markdown
+## Doc Review
+| File | Frontmatter | Pair | Index |
+|------|-------------|------|-------|
+### Required actions
+```
+
+## Forbidden
+
+- Do not modify docs outside the current PR scope.
+- Do not create new docs without an Issue.
