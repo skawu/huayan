@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 64" role="img" aria-label="Huayan Runtime node badge">
-  <rect x="4" y="4" width="212" height="56" rx="14" fill="#0F1621" stroke="#223044" stroke-width="2"/>
-  <rect x="18" y="16" width="32" height="32" rx="8" fill="#141E2B" stroke="#1EA7FF"/>
-  <circle cx="58" cy="20" r="5" fill="#22C55E"/>
-  <text x="70" y="28" font-family="Arial, sans-serif" font-size="14" fill="#E6EEF7">Runtime MAIN-01</text>
-  <text x="70" y="46" font-family="Arial, sans-serif" font-size="12" fill="#9FB0C4">connected · local first</text>
-</svg>

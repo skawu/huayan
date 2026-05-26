@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 40" role="img" aria-label="Huayan Runtime status bar">
-  <rect x="1" y="1" width="958" height="38" rx="10" fill="#0F1621" stroke="#223044"/>
-  <circle cx="24" cy="20" r="5" fill="#22C55E"/>
-  <text x="38" y="25" font-family="Arial, sans-serif" font-size="13" fill="#E6EEF7">normal</text>
-  <text x="132" y="25" font-family="Arial, sans-serif" font-size="13" fill="#9FB0C4">data: good</text>
-  <text x="246" y="25" font-family="Arial, sans-serif" font-size="13" fill="#FF4D4F">alarm: 3 active</text>
-  <text x="392" y="25" font-family="Arial, sans-serif" font-size="13" fill="#9FB0C4">page: overview</text>
-  <text x="760" y="25" font-family="Arial, sans-serif" font-size="13" fill="#6B7280">log: runtime-main.log</text>
-</svg>
