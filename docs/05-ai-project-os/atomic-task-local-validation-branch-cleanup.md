@@ -33,6 +33,13 @@ Atomic Task 必须满足：
 
 不满足时，AI 必须回写 `needs-splitting`，不得猜测或扩大范围。
 
+### Batch Task vs Atomic Task 命名规则
+
+- **Atomic Task**（原子任务）：单一目标、单一主模块或明确文件组、一个 PR 可完成、可独立验收。
+- **Batch Task**（批量任务）：包含多个明确 Atomic Items 的有界集合。必须列出 item 清单、执行顺序、并行约束、共同不做范围、每个 item 的完成口径。
+- **命名约束**：如果只包含一个可执行 item，必须命名为 Atomic Task，不得叫 Batch Task。Batch Task 名称不得作为 worker 扩大 scope 的理由。
+- **完成定义**：Batch Task 的每个 item 仍须按 Huayan completed 定义处理：PR merged-main + source branch deleted + result written back。
+
 ## 3. 本地验证优先
 
 在 Huayan 未定版开源前，GitHub Actions 受私有仓库额度限制，默认不作为唯一硬门禁。
