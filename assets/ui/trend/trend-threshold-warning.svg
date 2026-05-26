@@ -1,4 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 120">
-  <rect x="40" y="28" width="560" height="64" rx="8" fill="#FFB020" opacity="0.13" stroke="#FFB020" stroke-width="2" stroke-dasharray="8 8"/>
-  <text x="56" y="66" font-family="Arial, sans-serif" font-size="14" fill="#FFB020">warning threshold band</text>
-</svg>
