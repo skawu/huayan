@@ -2420,6 +2420,18 @@ ApplicationWindow {
         projectDirty = true
     }
 
+    /// @brief Toggle between offline and online (mock for V0.1).
+    /// Online mode sets modeOnline=true; the mock status bar
+    /// reflects green "Online — connected to Runtime Backend".
+    /// No real connection is established in V0.1.
+    function toggleDesignerMode() {
+        modeOnline = !modeOnline
+        statusMessage = modeOnline
+            ? "V0.1 mock: switched to Online mode — no real connection established"
+            : "V0.1 mock: switched to Offline mode — local design only"
+        _redoStack = []
+    }
+
     function selectedMetadataPropertyValue(fieldName, defaultValue) {
         if (!selectedItem) {
             return defaultValue
@@ -3058,6 +3070,7 @@ ApplicationWindow {
         rightPanelVisible: designerWindow.rightPanelVisible
         canUndo: designerWindow.canUndo
         canRedo: designerWindow.canRedo
+        modeOnline: designerWindow.modeOnline
         panelColor: designerWindow.panel
         panelAltColor: designerWindow.panelAlt
         panelSoftColor: designerWindow.panelSoft
@@ -3075,6 +3088,7 @@ ApplicationWindow {
         onToggleRightPanelRequested: designerWindow.rightPanelVisible = !designerWindow.rightPanelVisible
         onUndoRequested: designerWindow._undoPropertyEdit()
         onRedoRequested: designerWindow._redoPropertyEdit()
+        onToggleModeRequested: designerWindow.toggleDesignerMode()
     }
 
     footer: DesignerComponents.DesignerStatusBar {
@@ -3221,6 +3235,8 @@ ApplicationWindow {
             id: ma
             anchors.fill: parent
             hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: designerWindow.toggleDesignerMode()
         }
     }
 
