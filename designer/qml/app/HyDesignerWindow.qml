@@ -2330,6 +2330,11 @@ ApplicationWindow {
                                   ? bindingModel.options.fallbackValue
                                   : bindingModel.options.fallback)
                                : undefined,
+                fallback: bindingModel.options
+                          ? (bindingModel.options.fallback !== undefined
+                             ? bindingModel.options.fallback
+                             : bindingModel.options.fallbackValue)
+                          : undefined,
                 valueType: bindingModel.options ? bindingModel.options.valueType : undefined
             }
         }
