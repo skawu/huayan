@@ -278,7 +278,7 @@ Rectangle {
             Item {
                 visible: root.panelVisible
                 Layout.fillWidth: true
-                Layout.preferredHeight: root.activeTab === "Bindings" ? 340 : 200
+                Layout.preferredHeight: root.activeTab === "Bindings" || root.activeTab === "Actions" ? 400 : 200
 
                 Rectangle {
                     anchors.fill: parent
@@ -290,11 +290,11 @@ Rectangle {
                     ColumnLayout {
                         anchors.fill: parent
                         anchors.margins: 12
-                        visible: root.activeTab !== "Bindings"
+                        visible: root.activeTab !== "Bindings" && root.activeTab !== "Actions"
                         spacing: 8
 
                         Text {
-                            text: root.activeTab === "Properties" ? "Properties" : (root.activeTab === "Actions" ? "Actions" : "Layout")
+                            text: root.activeTab === "Properties" ? "Properties" : "Layout"
                             color: root.inkColor
                             font.pixelSize: 14
                             font.bold: true
@@ -303,8 +303,7 @@ Rectangle {
 
                         Text {
                             text: root.activeTab === "Properties" ? "Select an element to view its properties." :
-                                  (root.activeTab === "Actions" ? "Define actions triggered by user interactions." :
-                                  "Adjust element position and size.")
+                                  "Adjust element position and size."
                             color: root.mutedInkColor
                             font.pixelSize: 11
                             font.family: root.bodyFontFamily
@@ -514,14 +513,14 @@ Rectangle {
                     ColumnLayout {
                         anchors.fill: parent
                         anchors.margins: 12
-                        visible: false
+                        visible: root.activeTab === "Actions"
                         spacing: 10
 
                         RowLayout {
                             Layout.fillWidth: true
 
                             Text {
-                                text: "Data Flow"
+                                text: "Actions"
                                 color: root.inkColor
                                 font.pixelSize: 14
                                 font.bold: true
@@ -530,239 +529,216 @@ Rectangle {
 
                             Item { Layout.fillWidth: true }
 
-                            RowLayout {
-                                spacing: 6
-
-                                Rectangle {
-                                    implicitWidth: 14
-                                    implicitHeight: 14
-                                    radius: 7
-                                    color: "#22c55e"
-                                }
-
-                                Text {
-                                    text: "Live"
-                                    color: "#22c55e"
-                                    font.pixelSize: 10
-                                    font.family: root.bodyFontFamily
-                                }
-                            }
-
-                            Rectangle {
-                                implicitWidth: 66
-                                implicitHeight: 26
-                                radius: 8
-                                color: root.highlightColor
-                                border.width: 1
-                                border.color: root.highlightColor
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "Add +"
-                                    color: "#08111b"
-                                    font.pixelSize: 10
-                                    font.bold: true
-                                    font.family: root.bodyFontFamily
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    onClicked: {
-                                        var newTag = "tag_" + (dataFlowModel.count + 1)
-                                        dataFlowModel.append({
-                                            tag: newTag,
-                                            property: "value",
-                                            status: "active",
-                                            currentValue: (Math.random() * 100).toFixed(1),
-                                            unit: "%"
-                                        })
-                                    }
-                                }
+                            Button {
+                                text: "Clear"
+                                enabled: root.selectedItem !== null && root.actionTrigger.length > 0
+                                onClicked: root.clearActionEditorRequested()
                             }
                         }
 
-                        RowLayout {
+                        Text {
                             Layout.fillWidth: true
-                            spacing: 6
+                            text: root.selectedItem ? ("Target: " + root.selectedItem.nodeLabel) : "Select a component before editing actions."
+                            color: root.mutedInkColor
+                            font.pixelSize: 11
+                            font.family: root.bodyFontFamily
+                            wrapMode: Text.WordWrap
+                        }
 
-                            Rectangle {
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: 2
+                            columnSpacing: 8
+                            rowSpacing: 6
+
+                            Text {
+                                text: "Trigger"
+                                color: root.mutedInkColor
+                                font.pixelSize: 10
+                                font.family: root.bodyFontFamily
+                            }
+
+                            ComboBox {
                                 Layout.fillWidth: true
-                                Layout.preferredWidth: 1
-                                implicitHeight: 22
-                                radius: 6
-                                color: root.panelColor
-
-                                RowLayout {
-                                    anchors.centerIn: parent
-                                    spacing: 6
-
-                                    Text {
-                                        text: "SOURCE"
-                                        color: root.mutedInkColor
-                                        font.pixelSize: 9
-                                        font.bold: true
-                                        font.family: root.bodyFontFamily
-                                    }
-                                }
+                                enabled: root.selectedItem !== null && root.actionTriggerOptions.length > 0
+                                model: root.actionTriggerOptions
+                                currentIndex: Math.max(0, root.actionTriggerOptions.indexOf(root.actionTrigger))
+                                onActivated: root.actionTriggerChangedByUser(currentText)
                             }
 
                             Text {
-                                text: ""
+                                text: "Action type"
                                 color: root.mutedInkColor
-                                font.pixelSize: 9
+                                font.pixelSize: 10
+                                font.family: root.bodyFontFamily
                             }
 
-                            Rectangle {
+                            ComboBox {
                                 Layout.fillWidth: true
-                                Layout.preferredWidth: 1
-                                implicitHeight: 22
-                                radius: 6
-                                color: root.panelColor
+                                enabled: root.selectedItem !== null
+                                model: ["writeTag", "setProperty", "switchPage"]
+                                currentIndex: Math.max(0, ["writeTag", "setProperty", "switchPage"].indexOf(root.actionType))
+                                onActivated: root.actionTypeChangedByUser(currentText)
+                            }
 
-                                RowLayout {
-                                    anchors.centerIn: parent
-                                    spacing: 6
+                            Text {
+                                text: root.actionType === "writeTag" ? "Target tag" : "Target component"
+                                color: root.mutedInkColor
+                                font.pixelSize: 10
+                                font.family: root.bodyFontFamily
+                                visible: root.actionType !== "switchPage"
+                            }
 
-                                    Text {
-                                        text: "TARGET"
-                                        color: root.mutedInkColor
-                                        font.pixelSize: 9
-                                        font.bold: true
-                                        font.family: root.bodyFontFamily
-                                    }
-                                }
+                            TextField {
+                                Layout.fillWidth: true
+                                enabled: root.selectedItem !== null
+                                text: root.actionTarget
+                                placeholderText: root.actionType === "writeTag" ? "tag_name" : "component_id"
+                                color: root.inkColor
+                                font.pixelSize: 11
+                                font.family: root.monoFontFamily
+                                onTextEdited: root.actionTargetChangedByUser(text)
+                                visible: root.actionType !== "switchPage"
+                            }
+
+                            Text {
+                                text: "Property"
+                                color: root.mutedInkColor
+                                font.pixelSize: 10
+                                font.family: root.bodyFontFamily
+                                visible: root.actionType === "setProperty"
+                            }
+
+                            TextField {
+                                Layout.fillWidth: true
+                                enabled: root.selectedItem !== null
+                                text: root.actionProperty
+                                placeholderText: "visible, text, value..."
+                                color: root.inkColor
+                                font.pixelSize: 11
+                                font.family: root.bodyFontFamily
+                                onTextEdited: root.actionPropertyChangedByUser(text)
+                                visible: root.actionType === "setProperty"
+                            }
+
+                            Text {
+                                text: root.actionType === "switchPage" ? "Page ID" : (root.actionType === "writeTag" ? "Value" : "Value")
+                                color: root.mutedInkColor
+                                font.pixelSize: 10
+                                font.family: root.bodyFontFamily
+                            }
+
+                            TextField {
+                                Layout.fillWidth: true
+                                enabled: root.selectedItem !== null
+                                text: root.actionValue
+                                placeholderText: root.actionType === "switchPage" ? "page_1" : "0, true, hello..."
+                                color: root.inkColor
+                                font.pixelSize: 11
+                                font.family: root.bodyFontFamily
+                                onTextEdited: root.actionValueChangedByUser(text)
                             }
                         }
 
+                        Button {
+                            Layout.fillWidth: true
+                            enabled: root.selectedItem !== null && root.actionCanApply
+                            text: root.actionFor(root.actionTrigger) ? "Update action" : "Add action"
+                            onClicked: root.applyActionRequested()
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            visible: root.selectedItem !== null && !root.actionCanApply
+                            text: root.actionValidationHint
+                            color: "#f59e0b"
+                            font.pixelSize: 10
+                            font.family: root.bodyFontFamily
+                            wrapMode: Text.WordWrap
+                        }
+
+                        Text {
+                            text: "Existing actions"
+                            color: root.mutedInkColor
+                            font.pixelSize: 10
+                            font.bold: true
+                            font.family: root.bodyFontFamily
+                            visible: root.actionEntries().length > 0
+                        }
+
                         ListView {
-                            id: dataFlowList
+                            id: actionList
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            model: dataFlowModel
+                            model: root.actionEntries()
                             spacing: 6
                             clip: true
 
                             delegate: Rectangle {
-                                width: dataFlowList.width
-                                implicitHeight: 48
-                                radius: 8
-                                color: root.panelColor
-                                border.width: 1
-                                border.color: statusColor
-                                opacity: model.status === "disabled" ? 0.5 : 1.0
+                                id: actionDelegate
+                                required property var modelData
 
-                                property string statusColor: model.status === "active" ? "#22c55e" :
-                                                            (model.status === "warning" ? "#f59e0b" : "#6b7280")
+                                width: actionList.width
+                                implicitHeight: 52
+                                radius: 8
+                                color: root.actionTrigger === actionDelegate.modelData.trigger ? root.panelSoftColor : root.panelColor
+                                border.width: 1
+                                border.color: root.actionTrigger === actionDelegate.modelData.trigger ? root.highlightColor : root.borderColor
 
                                 RowLayout {
                                     anchors.fill: parent
                                     anchors.margins: 8
-                                    spacing: 6
-
-                                    Rectangle {
-                                        implicitWidth: 8
-                                        implicitHeight: 8
-                                        radius: 4
-                                        color: parent.parent.statusColor
-                                    }
+                                    spacing: 8
 
                                     ColumnLayout {
                                         Layout.fillWidth: true
-                                        Layout.preferredWidth: 100
                                         spacing: 2
 
                                         Text {
-                                            text: model.tag
-                                            color: model.status === "disabled" ? root.mutedInkColor : "#93c5fd"
+                                            text: actionDelegate.modelData.trigger + " → " + actionDelegate.modelData.type
+                                            color: root.inkColor
                                             font.pixelSize: 12
                                             font.bold: true
                                             font.family: root.bodyFontFamily
+                                            elide: Text.ElideRight
                                         }
 
                                         Text {
-                                            text: model.currentValue + " " + model.unit
-                                            color: model.status === "active" ? "#22c55e" :
-                                                   (model.status === "warning" ? "#f59e0b" : root.mutedInkColor)
-                                            font.pixelSize: 11
-                                            font.family: root.monoFontFamily
-                                        }
-                                    }
-
-                                    ColumnLayout {
-                                        Layout.preferredWidth: 24
-                                        spacing: 0
-
-                                        Text {
-                                            text: "─────►"
-                                            color: model.status === "active" ? "#22c55e" :
-                                                   (model.status === "warning" ? "#f59e0b" : "#4a5568")
-                                            font.pixelSize: 11
-                                            font.family: root.bodyFontFamily
-                                            Layout.alignment: Qt.AlignHCenter
-                                        }
-                                    }
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        Layout.preferredWidth: 80
-                                        spacing: 2
-
-                                        Text {
-                                            text: model.property
-                                            color: model.status === "disabled" ? root.mutedInkColor : "#86efac"
-                                            font.pixelSize: 12
-                                            font.bold: true
-                                            font.family: root.bodyFontFamily
-                                        }
-
-                                        Text {
-                                            text: "→ " + model.property
+                                            text: (actionDelegate.modelData.target ? actionDelegate.modelData.target : "") +
+                                                  (actionDelegate.modelData.value ? " = " + actionDelegate.modelData.value : "")
                                             color: root.mutedInkColor
                                             font.pixelSize: 10
-                                            font.family: root.bodyFontFamily
+                                            font.family: root.monoFontFamily
+                                            elide: Text.ElideRight
                                         }
                                     }
 
-                                    Rectangle {
-                                        implicitWidth: 20
-                                        implicitHeight: 20
-                                        radius: 4
-                                        color: "#e53e3e"
-
-                                        Text {
-                                            anchors.centerIn: parent
-                                            text: "×"
-                                            color: "#ffffff"
-                                            font.pixelSize: 11
-                                            font.bold: true
-                                        }
-
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            onClicked: dataFlowModel.remove(index)
+                                    Button {
+                                        text: "Edit"
+                                        onClicked: {
+                                            root.actionTriggerChangedByUser(actionDelegate.modelData.trigger)
+                                            root.actionTypeChangedByUser(actionDelegate.modelData.type)
+                                            root.actionTargetChangedByUser(actionDelegate.modelData.target || "")
+                                            root.actionPropertyChangedByUser(actionDelegate.modelData.property || "")
+                                            root.actionValueChangedByUser(actionDelegate.modelData.value || "")
                                         }
                                     }
-                                }
 
-                                MouseArea {
-                                    anchors.fill: parent
-                                    onClicked: {
-                                        var statuses = ["active", "warning", "disabled"]
-                                        var currentIdx = statuses.indexOf(model.status)
-                                        model.status = statuses[(currentIdx + 1) % 3]
+                                    Button {
+                                        text: "Delete"
+                                        onClicked: root.removeActionRequested(actionDelegate.modelData.trigger)
                                     }
                                 }
                             }
                         }
 
                         Text {
-                            visible: dataFlowModel.count === 0
-                            text: "No data flows yet. Click \"Add\" to create one."
+                            visible: root.selectedItem !== null && root.actionEntries().length === 0
+                            text: "No actions on this component yet."
                             color: root.mutedInkColor
                             font.pixelSize: 11
                             font.family: root.bodyFontFamily
                             Layout.alignment: Qt.AlignHCenter
-                            Layout.topMargin: 20
                         }
                     }
                 }
@@ -802,6 +778,76 @@ Rectangle {
                 tag: bindingValue && bindingValue.tag ? String(bindingValue.tag) : "",
                 sourcePath: bindingValue && bindingValue.sourcePath ? String(bindingValue.sourcePath) : "value",
                 fallbackValue: bindingValue && bindingValue.fallbackValue !== undefined ? String(bindingValue.fallbackValue) : ""
+            })
+        }
+        return entries
+    }
+
+    readonly property bool actionCanApply: {
+        if (!root.selectedItem || root.actionTrigger.length === 0 || root.actionType.length === 0)
+            return false
+        if (root.actionType === "writeTag" && root.actionTarget.length === 0)
+            return false
+        if (root.actionType === "setProperty" && (root.actionTarget.length === 0 || root.actionProperty.length === 0))
+            return false
+        if (root.actionType === "switchPage" && root.actionValue.length === 0)
+            return false
+        return true
+    }
+
+    readonly property string actionValidationHint: {
+        if (!root.selectedItem)
+            return "Select a component first."
+        if (root.actionTrigger.length === 0)
+            return "Select a trigger."
+        if (root.actionType.length === 0)
+            return "Select an action type."
+        if (root.actionType === "writeTag" && root.actionTarget.length === 0)
+            return "Enter a target tag name."
+        if (root.actionType === "setProperty") {
+            if (root.actionTarget.length === 0)
+                return "Enter a target component ID."
+            if (root.actionProperty.length === 0)
+                return "Enter a property name."
+        }
+        if (root.actionType === "switchPage" && root.actionValue.length === 0)
+            return "Enter a page ID."
+        return ""
+    }
+
+    function actionFor(triggerName) {
+        if (!root.selectedItem || !root.selectedItem.nodeData || !root.selectedItem.nodeData.actions || !triggerName) {
+            return null
+        }
+        const actions = root.selectedItem.nodeData.actions[triggerName]
+        if (Array.isArray(actions)) {
+            return actions.length > 0 ? actions[0] : null
+        }
+        return actions || null
+    }
+
+    function actionEntries() {
+        if (!root.selectedItem || !root.selectedItem.nodeData || !root.selectedItem.nodeData.actions) {
+            return []
+        }
+
+        const entries = []
+        const actionMap = root.selectedItem.nodeData.actions
+        for (let triggerName in actionMap) {
+            let actionSpec = actionMap[triggerName]
+            if (Array.isArray(actionSpec)) {
+                actionSpec = actionSpec.length > 0 ? actionSpec[0] : null
+            }
+            if (!actionSpec) {
+                continue
+            }
+
+            entries.push({
+                trigger: triggerName,
+                type: actionSpec.type ? String(actionSpec.type) : "",
+                target: actionSpec.targetId ? String(actionSpec.targetId) : (actionSpec.tag ? String(actionSpec.tag) : ""),
+                property: actionSpec.property ? String(actionSpec.property) : "",
+                value: actionSpec.value !== undefined ? String(actionSpec.value) : (actionSpec.pageId ? String(actionSpec.pageId) : "")
             })
         }
         return entries
