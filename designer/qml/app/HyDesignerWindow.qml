@@ -28,6 +28,12 @@ ApplicationWindow {
     property int nextComponentIndex: 1
     property string statusMessage: "Ready"
     property bool projectDirty: false
+
+    property var _undoStack: []
+    property var _redoStack: []
+    readonly property bool canUndo: _undoStack.length > 0
+    readonly property bool canRedo: _redoStack.length > 0
+
     property int currentPageIndex: 0
     property bool leftPanelVisible: true
     property bool rightPanelVisible: true
@@ -2366,6 +2372,54 @@ ApplicationWindow {
         return actionMap
     }
 
+    function findItemById(nodeId) {
+        if (!canvasItemsLayerRef) return null
+        for (var i = 0; i < canvasItemsLayerRef.children.length; ++i) {
+            var child = canvasItemsLayerRef.children[i]
+            if (child.nodeId === nodeId) return child
+        }
+        return null
+    }
+
+    function _pushUndoEntry(entry) {
+        _undoStack.push(entry)
+        _redoStack = []
+    }
+
+    function _undoPropertyEdit() {
+        if (_undoStack.length === 0) return
+        var entry = _undoStack.pop()
+        _redoStack.push(entry)
+        var item = findItemById(entry.nodeId)
+        if (!item) return
+        if (entry.type === "metadataProperty") {
+            if (!item.nodeData.properties) item.nodeData.properties = {}
+            item.nodeData.properties[entry.fieldName] = entry.oldValue
+        } else if (entry.type === "label") {
+            item.nodeLabel = entry.oldLabel
+        }
+        item.syncLayer()
+        saveCurrentPageState()
+        projectDirty = true
+    }
+
+    function _redoPropertyEdit() {
+        if (_redoStack.length === 0) return
+        var entry = _redoStack.pop()
+        _undoStack.push(entry)
+        var item = findItemById(entry.nodeId)
+        if (!item) return
+        if (entry.type === "metadataProperty") {
+            if (!item.nodeData.properties) item.nodeData.properties = {}
+            item.nodeData.properties[entry.fieldName] = entry.newValue
+        } else if (entry.type === "label") {
+            item.nodeLabel = entry.newLabel
+        }
+        item.syncLayer()
+        saveCurrentPageState()
+        projectDirty = true
+    }
+
     function selectedMetadataPropertyValue(fieldName, defaultValue) {
         if (!selectedItem) {
             return defaultValue
@@ -2385,6 +2439,9 @@ ApplicationWindow {
         if (!selectedItem.nodeData.properties) {
             selectedItem.nodeData.properties = {}
         }
+
+        // Capture old value for undo before modifying
+        var oldValue = selectedItem.nodeData.properties[fieldName]
 
         var nextValue = rawValue
         if (fieldType === "bool") {
@@ -2413,6 +2470,13 @@ ApplicationWindow {
         selectedItem.syncLayer()
         projectDirty = true
         saveCurrentPageState()
+        _pushUndoEntry({
+            type: "metadataProperty",
+            nodeId: selectedItem.nodeId,
+            fieldName: fieldName,
+            oldValue: oldValue,
+            newValue: nextValue
+        })
         statusMessage = "已更新元数据字段 " + metadataFieldLabel(fieldName)
     }
 
@@ -2992,6 +3056,8 @@ ApplicationWindow {
         themeIndex: designerWindow.themeIndex
         leftPanelVisible: designerWindow.leftPanelVisible
         rightPanelVisible: designerWindow.rightPanelVisible
+        canUndo: designerWindow.canUndo
+        canRedo: designerWindow.canRedo
         panelColor: designerWindow.panel
         panelAltColor: designerWindow.panelAlt
         panelSoftColor: designerWindow.panelSoft
@@ -3007,6 +3073,8 @@ ApplicationWindow {
         onThemeSelectionChanged: function(index) { designerWindow.themeIndex = index }
         onToggleLeftPanelRequested: designerWindow.leftPanelVisible = !designerWindow.leftPanelVisible
         onToggleRightPanelRequested: designerWindow.rightPanelVisible = !designerWindow.rightPanelVisible
+        onUndoRequested: designerWindow._undoPropertyEdit()
+        onRedoRequested: designerWindow._redoPropertyEdit()
     }
 
     footer: DesignerComponents.DesignerStatusBar {
@@ -3154,6 +3222,17 @@ ApplicationWindow {
             anchors.fill: parent
             hoverEnabled: true
         }
+    }
+
+    Shortcut {
+        sequence: "Ctrl+Z"
+        enabled: canUndo
+        onActivated: _undoPropertyEdit()
+    }
+    Shortcut {
+        sequence: "Ctrl+Y"
+        enabled: canRedo
+        onActivated: _redoPropertyEdit()
     }
 
     Connections {

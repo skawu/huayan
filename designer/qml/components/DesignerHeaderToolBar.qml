@@ -11,6 +11,8 @@ ToolBar {
     property string currentProjectFile: ""
     property string currentPageTitle: ""
     property bool projectDirty: false
+    property bool canUndo: false
+    property bool canRedo: false
     property int themeIndex: 0
     property bool leftPanelVisible: true
     property bool rightPanelVisible: true
@@ -31,6 +33,8 @@ ToolBar {
     signal themeSelectionChanged(int index)
     signal toggleLeftPanelRequested()
     signal toggleRightPanelRequested()
+    signal undoRequested()
+    signal redoRequested()
 
     padding: 0
     implicitHeight: 52
@@ -150,6 +154,9 @@ ToolBar {
         HeaderButton { text: "打开"; implicitWidth: 62; onClicked: root.openProjectRequested() }
         HeaderButton { text: "保存"; implicitWidth: 62; onClicked: root.saveProjectRequested() }
         HeaderButton { text: "运行"; implicitWidth: 62; onClicked: root.runProjectRequested() }
+
+        HeaderButton { text: "撤销"; implicitWidth: 56; enabled: root.canUndo; onClicked: root.undoRequested() }
+        HeaderButton { text: "重做"; implicitWidth: 56; enabled: root.canRedo; onClicked: root.redoRequested() }
 
         Rectangle {
             implicitWidth: 1

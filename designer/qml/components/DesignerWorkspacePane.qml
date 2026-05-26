@@ -201,9 +201,16 @@ RowLayout {
         onUpdateSelectedMetadataProperty: function(fieldName, fieldType, rawValue, fallbackValue) { root.designerContext.updateSelectedMetadataProperty(fieldName, fieldType, rawValue, fallbackValue) }
         onSelectedItemLabelChanged: function(label) {
             if (root.designerContext.selectedItem && label.length > 0) {
+                var oldLabel = root.designerContext.selectedItem.nodeLabel
                 root.designerContext.selectedItem.nodeLabel = label
                 root.designerContext.selectedItem.syncLayer()
                 root.designerContext.projectDirty = true
+                root.designerContext._pushUndoEntry({
+                    type: "label",
+                    nodeId: root.designerContext.selectedItem.nodeId,
+                    oldLabel: oldLabel,
+                    newLabel: label
+                })
             }
         }
         onBindingPropertyChangedByUser: function(propertyName) { root.designerContext.setInspectorBindingProperty(propertyName) }
