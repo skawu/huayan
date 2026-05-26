@@ -1,7 +1,11 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QTemporaryDir>
 #include <QTest>
+
+#include "core/project/projectfilereader.h"
+#include "core/project/projectmodel.h"
 
 #include "core/project/datasourcenode.h"
 
@@ -130,6 +134,74 @@ private slots:
         DataSourceNode restored = DataSourceNode::fromJson(json);
 
         QVERIFY(!restored.enabled);
+    }
+
+    void testMqttTagMappingWithWriteFields()
+    {
+        DataSourceNode node;
+        node.type = QStringLiteral("mqtt");
+        node.id = QStringLiteral("ds-factory");
+        node.label = QStringLiteral("Factory MQTT");
+        node.config = { { "brokerUrl", "tcp://localhost:1883" } };
+
+        QVariantMap mapping;
+        mapping["tagName"] = QStringLiteral("temperature");
+        mapping["topic"] = QStringLiteral("sensor/temp");
+        mapping["payloadPath"] = QStringLiteral("data.value");
+        mapping["dataType"] = QStringLiteral("number");
+        mapping["qos"] = 1;
+        mapping["readOnly"] = true;
+        mapping["writeTopic"] = QStringLiteral("actuator/temp/cmd");
+        mapping["writePayloadTemplate"] = QStringLiteral("{\"val\": ${value}}");
+        node.tagMappings.append(mapping);
+
+        QJsonObject json = node.toJson();
+        DataSourceNode restored = DataSourceNode::fromJson(json);
+
+        QCOMPARE(restored.type, QStringLiteral("mqtt"));
+        QCOMPARE(restored.tagMappings.size(), 1);
+        QVariantMap restoredMapping = restored.tagMappings[0].toMap();
+        QCOMPARE(restoredMapping.value("tagName").toString(), QStringLiteral("temperature"));
+        QCOMPARE(restoredMapping.value("writeTopic").toString(), QStringLiteral("actuator/temp/cmd"));
+    }
+
+    void testProjectModelMqttDataSourceRoundTrip()
+    {
+        ProjectModel model;
+        model.schemaVersion = QStringLiteral("1.2");
+        model.projectId = QStringLiteral("mqtt-roundtrip");
+        model.name = QStringLiteral("MQTT Round Trip");
+        model.entryPageId = QStringLiteral("page-1");
+
+        ProjectTagModel tag;
+        tag.name = QStringLiteral("temperature");
+        tag.dataType = QStringLiteral("double");
+        tag.value = 0.0;
+        model.tags.append(tag);
+
+        DataSourceNode ds;
+        ds.type = QStringLiteral("mqtt");
+        ds.id = QStringLiteral("ds-broker");
+        ds.label = QStringLiteral("Main Broker");
+        ds.config = { { "brokerUrl", "tcp://mqtt:1883" } };
+        QVariantMap mapping;
+        mapping["tagName"] = QStringLiteral("temperature");
+        mapping["topic"] = QStringLiteral("sensor/temp");
+        mapping["dataType"] = QStringLiteral("number");
+        ds.tagMappings.append(mapping);
+        model.dataSources.append(ds);
+
+        QJsonObject json = model.toJson();
+        ProjectModel restored = ProjectModel::fromJson(json);
+
+        QCOMPARE(restored.projectId, QStringLiteral("mqtt-roundtrip"));
+        QCOMPARE(restored.dataSources.size(), 1);
+        QCOMPARE(restored.dataSources[0].id, QStringLiteral("ds-broker"));
+        QCOMPARE(restored.dataSources[0].type, QStringLiteral("mqtt"));
+
+        QVERIFY(json.contains(QStringLiteral("dataSources")));
+        QJsonArray dsArray = json.value(QStringLiteral("dataSources")).toArray();
+        QCOMPARE(dsArray.size(), 1);
     }
 
     void testConfigPreservesNestedValues()

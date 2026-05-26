@@ -1,5 +1,7 @@
 #include "projectmodel.h"
 
+#include "datasourcenode.h"
+
 #include <QJsonArray>
 #include <QJsonObject>
 
@@ -138,6 +140,12 @@ QJsonObject ProjectModel::toJson() const
     }
     json["trendConfig"] = trendArray;
 
+    QJsonArray dsArray;
+    for (const DataSourceNode &ds : dataSources) {
+        dsArray.append(ds.toJson());
+    }
+    json["dataSources"] = dsArray;
+
     QJsonArray pageArray;
     for (const PageModel &page : pages) {
         pageArray.append(page.toJson());
@@ -191,6 +199,13 @@ ProjectModel ProjectModel::fromJson(const QJsonObject &json)
     for (const QJsonValue &value : trendArray) {
         if (value.isObject()) {
             model.trendConfig.append(trendConfigFromJson(value.toObject()));
+        }
+    }
+
+    const QJsonArray dsArray = json.value(QStringLiteral("dataSources")).toArray();
+    for (const QJsonValue &value : dsArray) {
+        if (value.isObject()) {
+            model.dataSources.append(DataSourceNode::fromJson(value.toObject()));
         }
     }
 

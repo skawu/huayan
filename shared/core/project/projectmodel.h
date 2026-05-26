@@ -1,6 +1,7 @@
 #ifndef HUAYAN_CORE_PROJECT_PROJECTMODEL_H
 #define HUAYAN_CORE_PROJECT_PROJECTMODEL_H
 
+#include "datasourcenode.h"
 #include "pagemodel.h"
 #include "projecttagmodel.h"
 #include "../services/ialarmservice.h"
@@ -25,6 +26,7 @@ public:
     QVariantMap theme;
     QList<AlarmRule> alarmRules;
     QList<TrendConfig> trendConfig;
+    QList<DataSourceNode> dataSources;
 
     QJsonObject toJson() const;
     QVariantMap toVariantMap() const;

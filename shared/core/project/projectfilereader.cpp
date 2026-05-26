@@ -1,5 +1,7 @@
 #include "projectfilereader.h"
 
+#include "datasourcenode.h"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -53,7 +55,42 @@ QStringList validateTrendConfigs(const QList<TrendConfig> &configs)
     }
     return errors;
 }
+
+/// @brief MQTT 数据源结构完整性检查
+///
+/// 验证 MQTT 数据源的配置字段完整性，包括必填项和结构约束。
+/// 不验证：运行时连通性、消息质量、断线重连行为或实际 MQTT Broker 可达性。
+QStringList validateMqttDataSources(const QList<DataSourceNode> &nodes)
+{
+    QStringList errors;
+    for (int i = 0; i < nodes.size(); ++i) {
+        const auto &ds = nodes[i];
+        if (ds.id.isEmpty()) {
+            errors.append(QStringLiteral("dataSources[%1]: missing id").arg(i));
+        }
+        if (ds.type != QStringLiteral("mqtt")) {
+            continue;
+        }
+        const QVariantMap cfg = ds.config;
+        if (cfg.value(QStringLiteral("brokerUrl")).toString().isEmpty()) {
+            errors.append(QStringLiteral("dataSources[%1]: MQTT config missing brokerUrl").arg(i));
+        }
+        if (ds.tagMappings.isEmpty()) {
+            errors.append(QStringLiteral("dataSources[%1]: MQTT data source has no tagMappings").arg(i));
+        }
+        for (int j = 0; j < ds.tagMappings.size(); ++j) {
+            const QVariantMap mapping = ds.tagMappings[j].toMap();
+            if (mapping.value(QStringLiteral("tagName")).toString().isEmpty()) {
+                errors.append(QStringLiteral("dataSources[%1].tagMappings[%2]: missing tagName").arg(i).arg(j));
+            }
+            if (mapping.value(QStringLiteral("topic")).toString().isEmpty()) {
+                errors.append(QStringLiteral("dataSources[%1].tagMappings[%2]: missing topic").arg(i).arg(j));
+            }
+        }
+    }
+    return errors;
 }
+} // namespace
 
 bool ProjectFileReader::readProject(const QString &filePath, ProjectModel *project, QString *errorMessage)
 {
@@ -90,6 +127,12 @@ bool ProjectFileReader::readProject(const QString &filePath, ProjectModel *proje
     const QStringList trendErrors = validateTrendConfigs(project->trendConfig);
     if (!trendErrors.isEmpty()) {
         assignError(errorMessage, trendErrors.join(QStringLiteral("; ")));
+        return false;
+    }
+
+    const QStringList mqttErrors = validateMqttDataSources(project->dataSources);
+    if (!mqttErrors.isEmpty()) {
+        assignError(errorMessage, mqttErrors.join(QStringLiteral("; ")));
         return false;
     }
 
@@ -150,6 +193,12 @@ bool ProjectFileReader::readProjectDocument(const QString &filePath, ProjectDocu
     const QStringList trendErrors = validateTrendConfigs(document->project.trendConfig);
     if (!trendErrors.isEmpty()) {
         assignError(errorMessage, trendErrors.join(QStringLiteral("; ")));
+        return false;
+    }
+
+    const QStringList mqttErrors = validateMqttDataSources(document->project.dataSources);
+    if (!mqttErrors.isEmpty()) {
+        assignError(errorMessage, mqttErrors.join(QStringLiteral("; ")));
         return false;
     }
 
