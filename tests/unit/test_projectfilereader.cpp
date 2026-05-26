@@ -273,7 +273,7 @@ void TestProjectFileReader::testMqttDataSourceMissingTagName()
     ProjectDocument doc;
     QString error;
     QVERIFY(!ProjectFileReader::readProjectDocument(filePath, &doc, &error));
-    QVERIFY(error.contains(QStringLiteral("brokerUrl")));
+    QVERIFY(error.contains(QStringLiteral("tagName")));
 }
 
 QTEST_MAIN(TestProjectFileReader)
