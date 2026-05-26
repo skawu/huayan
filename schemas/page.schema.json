@@ -159,7 +159,7 @@
                 "id": { "type": "string" },
                 "type": {
                   "type": "string",
-                  "enum": ["writeTag", "setProperty", "switchPage", "toggleVisible"]
+                  "enum": ["writeTag", "setProperty", "switchPage", "toggleVisible", "setValue", "navigate", "emitEvent"]
                 },
                 "title": { "type": "string" },
                 "trigger": { "type": "string" },
