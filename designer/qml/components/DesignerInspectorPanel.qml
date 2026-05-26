@@ -582,10 +582,11 @@ Rectangle {
                             }
 
                             Text {
-                                text: root.actionType === "writeTag" ? "Target tag" : (root.actionType === "switchPage" ? "Page ID" : "Target component")
+                                text: root.actionType === "writeTag" ? "Target tag" : "Target component"
                                 color: root.mutedInkColor
                                 font.pixelSize: 10
                                 font.family: root.bodyFontFamily
+                                visible: root.actionType !== "switchPage"
                             }
 
                             TextField {
@@ -597,6 +598,7 @@ Rectangle {
                                 font.pixelSize: 11
                                 font.family: root.monoFontFamily
                                 onTextEdited: root.actionTargetChangedByUser(text)
+                                visible: root.actionType !== "switchPage"
                             }
 
                             Text {
@@ -640,9 +642,19 @@ Rectangle {
 
                         Button {
                             Layout.fillWidth: true
-                            enabled: root.selectedItem !== null && root.actionTrigger.length > 0 && root.actionType.length > 0
+                            enabled: root.selectedItem !== null && root.actionCanApply
                             text: root.actionFor(root.actionTrigger) ? "Update action" : "Add action"
                             onClicked: root.applyActionRequested()
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            visible: root.selectedItem !== null && !root.actionCanApply
+                            text: root.actionValidationHint
+                            color: "#f59e0b"
+                            font.pixelSize: 10
+                            font.family: root.bodyFontFamily
+                            wrapMode: Text.WordWrap
                         }
 
                         Text {
@@ -769,6 +781,38 @@ Rectangle {
             })
         }
         return entries
+    }
+
+    readonly property bool actionCanApply: {
+        if (!root.selectedItem || root.actionTrigger.length === 0 || root.actionType.length === 0)
+            return false
+        if (root.actionType === "writeTag" && root.actionTarget.length === 0)
+            return false
+        if (root.actionType === "setProperty" && (root.actionTarget.length === 0 || root.actionProperty.length === 0))
+            return false
+        if (root.actionType === "switchPage" && root.actionValue.length === 0)
+            return false
+        return true
+    }
+
+    readonly property string actionValidationHint: {
+        if (!root.selectedItem)
+            return "Select a component first."
+        if (root.actionTrigger.length === 0)
+            return "Select a trigger."
+        if (root.actionType.length === 0)
+            return "Select an action type."
+        if (root.actionType === "writeTag" && root.actionTarget.length === 0)
+            return "Enter a target tag name."
+        if (root.actionType === "setProperty") {
+            if (root.actionTarget.length === 0)
+                return "Enter a target component ID."
+            if (root.actionProperty.length === 0)
+                return "Enter a property name."
+        }
+        if (root.actionType === "switchPage" && root.actionValue.length === 0)
+            return "Enter a page ID."
+        return ""
     }
 
     function actionFor(triggerName) {
