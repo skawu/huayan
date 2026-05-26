@@ -731,7 +731,7 @@ void ComponentMetadataRegistry::registerBuiltins()
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("string")},
             {QStringLiteral("subtitle"), QStringLiteral("string")},
-            {QStringLiteral("panelColor"), QStringLiteral("color")}
+            {QStringLiteral("panelColor"), QStringLiteral("string")}
         },
         QVariantMap{
             {QStringLiteral("title"), QStringLiteral("tag")},
