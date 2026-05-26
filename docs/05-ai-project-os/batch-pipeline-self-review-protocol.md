@@ -47,6 +47,10 @@ PO / worker / PO 代理的聊天协调硬门禁见：`docs/05-ai-project-os/po-w
 4. 必须严格执行 Batch 定义的 Execution Order，不得跳过前置 Phase。
 5. 如果 PO 聊天转发中包含了任务正文、详细步骤、验收标准或停止条件，worker 必须忽略聊天正文，回 GitHub 读取事实源。
 
+### Batch Task 命名约束
+
+Batch Task 必须是包含 **多个明确 Atomic Items** 的有界集合。每批次必须列出 item 清单、顺序、并行约束与完成口径。如果只包含一个可执行 item，必须命名为 **Atomic Task**，不得称为 Batch Task。Batch Task 名称不得作为扩大 scope 的理由。
+
 ---
 
 ## 3. Worker 自复核要求
