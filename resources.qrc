@@ -50,6 +50,7 @@
         <file>runtime/qml/components/RuntimeValidationStage.qml</file>
         <file>runtime/qml/components/RuntimeWelcomePage.qml</file>
         <file>runtime/qml/components/RuntimeErrorPage.qml</file>
+        <file>runtime/qml/components/TagMetadataDisplay.qml</file>
         <file>runtime/qml/components/RuntimeStatusBar.qml</file>
         <file>runtime/qml/components/overview/IndustrialOverviewHeaderSection.qml</file>
         <file>runtime/qml/components/overview/IndustrialOverviewKpiBand.qml</file>
