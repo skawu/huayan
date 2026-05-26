@@ -1,7 +1,0 @@
-module Huayan.Runtime.Phase2
-HyAlarmTableRow 1.0 HyAlarmTableRow.qml
-HyBottomSummaryBand 1.0 HyBottomSummaryBand.qml
-HyDataField 1.0 HyDataField.qml
-HySectionHeader 1.0 HySectionHeader.qml
-HySummaryRailItem 1.0 HySummaryRailItem.qml
-HyToolbarStrip 1.0 HyToolbarStrip.qml
