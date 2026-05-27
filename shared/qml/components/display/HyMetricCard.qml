@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../../theme"
 
 Rectangle {
     id: root
@@ -13,11 +12,11 @@ Rectangle {
     property string trend: "stable"
     property string iconName: ""
     property bool emphasis: false
-    property color toneColor: ThemeTokens.colorAccent
-    property color panelColor: ThemeTokens.colorBgSurface
-    property color lineColor: ThemeTokens.colorBorder
-    property color textColor: ThemeTokens.colorTextPrimary
-    property color mutedTextColor: ThemeTokens.colorTextSecondary
+    property color toneColor: "#2196F3"
+    property color panelColor: "#16213E"
+    property color lineColor: "#2A3A55"
+    property color textColor: "#E0E0E0"
+    property color mutedTextColor: "#9E9E9E"
     property color valueColor: textColor
 
     readonly property color statusColor: {
@@ -96,7 +95,7 @@ Rectangle {
                 text: root.title.toUpperCase()
                 color: root.mutedTextColor
                 font.pixelSize: 10
-                font.family: ThemeTokens.fontBody
+                font.family: "Noto Sans SC"
                 font.letterSpacing: 1.4
                 anchors.verticalCenter: parent.verticalCenter
             }
@@ -110,14 +109,14 @@ Rectangle {
                 color: root.valueColor
                 font.pixelSize: root.emphasis ? 32 : 24
                 font.bold: true
-                font.family: ThemeTokens.fontHeading
+                font.family: "Noto Sans SC"
             }
 
             Text {
                 text: root.unit
                 color: root.toneColor
                 font.pixelSize: 14
-                font.family: ThemeTokens.fontBody
+                font.family: "Noto Sans SC"
                 anchors.baseline: parent.children[0].baseline
                 anchors.baselineOffset: 4
             }
@@ -147,7 +146,7 @@ Rectangle {
                     color: root.statusColor
                     font.pixelSize: 9
                     font.bold: true
-                    font.family: ThemeTokens.fontBody
+                    font.family: "Noto Sans SC"
                     font.letterSpacing: 0.8
                 }
             }

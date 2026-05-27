@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../../theme"
 
 Rectangle {
     id: root
@@ -9,13 +8,13 @@ Rectangle {
     property string title: ""
     property string subtitle: ""
     property var statusItems: []
-    property color panelColor: ThemeTokens.colorBgSurface
-    property color lineColor: ThemeTokens.colorBorder
-    property color accentColor: ThemeTokens.colorAccent
-    property color textColor: ThemeTokens.colorTextPrimary
-    property color mutedTextColor: ThemeTokens.colorTextSecondary
-    property color statusPanelColor: ThemeTokens.colorBgPanel
-    property color statusLineColor: ThemeTokens.colorBorder
+    property color panelColor: "#16213E"
+    property color lineColor: "#2A3A55"
+    property color accentColor: "#2196F3"
+    property color textColor: "#E0E0E0"
+    property color mutedTextColor: "#9E9E9E"
+    property color statusPanelColor: "#0F3460"
+    property color statusLineColor: "#2A3A55"
 
     radius: 12
     color: panelColor
@@ -50,7 +49,7 @@ Rectangle {
             text: root.title
             color: root.textColor
             font.pixelSize: 21
-            font.family: ThemeTokens.fontHeading
+            font.family: "Noto Sans SC"
             font.bold: true
             font.letterSpacing: 1.4
         }
@@ -59,7 +58,7 @@ Rectangle {
             text: root.subtitle
             color: root.mutedTextColor
             font.pixelSize: 12
-            font.family: ThemeTokens.fontBody
+            font.family: "Noto Sans SC"
             visible: root.subtitle.length > 0
         }
     }
@@ -96,7 +95,7 @@ Rectangle {
                         text: statusCard.modelData.title
                         color: root.mutedTextColor
                         font.pixelSize: 10
-                        font.family: ThemeTokens.fontBody
+                        font.family: "Noto Sans SC"
                         font.letterSpacing: 0.6
                     }
 
@@ -105,7 +104,7 @@ Rectangle {
                         text: statusCard.modelData.value
                         color: statusCard.modelData.tone ? statusCard.modelData.tone : root.accentColor
                         font.pixelSize: 18
-                        font.family: ThemeTokens.fontHeading
+                        font.family: "Noto Sans SC"
                         font.bold: true
                     }
                 }

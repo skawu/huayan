@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../../theme"
 
 Item {
     id: root
@@ -10,7 +9,7 @@ Item {
     property string state: "normal"
     property bool showLabel: false
     property url iconSource: "qrc:/shared/resources/icons/ic_status_normal.svg"
-    property color textColor: ThemeTokens.colorTextPrimary
+    property color textColor: "#E0E0E0"
     property int dotSize: 12
 
     width: showLabel ? 110 : dotSize
@@ -48,7 +47,7 @@ Item {
             text: root.label
             color: root.textColor
             font.pixelSize: 12
-            font.family: ThemeTokens.fontBody
+            font.family: "Noto Sans SC"
         }
     }
 }

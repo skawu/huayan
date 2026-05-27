@@ -1,19 +1,18 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../../theme"
 
 Rectangle {
     id: root
 
     property var items: []
     property real blockSpacing: 16
-    property color panelColor: ThemeTokens.colorBgSurface
-    property color lineColor: ThemeTokens.colorBorder
-    property color blockColor: ThemeTokens.colorBgPanel
-    property color blockLineColor: ThemeTokens.colorBorder
-    property color textColor: ThemeTokens.colorTextPrimary
-    property color mutedTextColor: ThemeTokens.colorTextSecondary
+    property color panelColor: "#16213E"
+    property color lineColor: "#2A3A55"
+    property color blockColor: "#0F3460"
+    property color blockLineColor: "#2A3A55"
+    property color textColor: "#E0E0E0"
+    property color mutedTextColor: "#9E9E9E"
     readonly property var normalizedItems: normalizeItems(items)
 
     function normalizeItems(inputItems) {
@@ -42,7 +41,7 @@ Rectangle {
             delegate: Rectangle {
                 id: summaryBlock
                 required property var modelData
-                property color itemTone: modelData.tone ? modelData.tone : ThemeTokens.colorAccent
+                property color itemTone: modelData.tone ? modelData.tone : "#2196F3"
 
                 width: (parent.width - root.blockSpacing * (root.normalizedItems.length - 1))
                        / Math.max(root.normalizedItems.length, 1)
@@ -83,7 +82,7 @@ Rectangle {
                             text: modelData.title ? modelData.title : "Summary"
                             color: root.textColor
                             font.pixelSize: 14
-                            font.family: ThemeTokens.fontHeading
+                            font.family: "Noto Sans SC"
                             font.bold: true
                             anchors.verticalCenter: parent.verticalCenter
                         }
@@ -101,7 +100,7 @@ Rectangle {
                         wrapMode: Text.WordWrap
                         width: parent.width
                         font.pixelSize: 12
-                        font.family: ThemeTokens.fontBody
+                        font.family: "Noto Sans SC"
                         lineHeight: 1.4
                         maximumLineCount: 3
                         elide: Text.ElideRight
@@ -111,7 +110,7 @@ Rectangle {
                         text: modelData.count !== undefined ? modelData.count + " 项" : ""
                         color: itemTone
                         font.pixelSize: 11
-                        font.family: ThemeTokens.fontBody
+                        font.family: "Noto Sans SC"
                         font.bold: true
                         visible: modelData.count !== undefined
                     }

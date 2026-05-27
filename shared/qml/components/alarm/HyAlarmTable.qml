@@ -1,19 +1,18 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../../theme"
 
 Rectangle {
     id: root
 
     property string title: "告警列表"
     property var rows: []
-    property color panelColor: ThemeTokens.colorBgSurface
-    property color lineColor: ThemeTokens.colorBorder
-    property color rowColor: ThemeTokens.colorBgPanel
+    property color panelColor: "#16213E"
+    property color lineColor: "#2A3A55"
+    property color rowColor: "#0F3460"
     property color rowAltColor: "#1A2540"
-    property color textColor: ThemeTokens.colorTextPrimary
-    property color mutedTextColor: ThemeTokens.colorTextSecondary
+    property color textColor: "#E0E0E0"
+    property color mutedTextColor: "#9E9E9E"
     readonly property var normalizedRows: normalizeRows(rows)
 
     function normalizeRows(inputRows) {
@@ -65,7 +64,7 @@ Rectangle {
                 text: root.title
                 color: root.textColor
                 font.pixelSize: 16
-                font.family: ThemeTokens.fontHeading
+                font.family: "Noto Sans SC"
                 font.bold: true
                 anchors.verticalCenter: parent.verticalCenter
             }
@@ -83,10 +82,10 @@ Rectangle {
                 anchors.rightMargin: 12
                 spacing: 8
 
-                Text { text: "等级"; width: 40; color: root.mutedTextColor; font.pixelSize: 10; font.family: ThemeTokens.fontBody; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
-                Text { text: "时间"; width: 56; color: root.mutedTextColor; font.pixelSize: 10; font.family: ThemeTokens.fontBody; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
-                Text { text: "标签"; width: 72; color: root.mutedTextColor; font.pixelSize: 10; font.family: ThemeTokens.fontBody; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
-                Text { text: "消息"; width: parent.width - 212; color: root.mutedTextColor; font.pixelSize: 10; font.family: ThemeTokens.fontBody; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
+                Text { text: "等级"; width: 40; color: root.mutedTextColor; font.pixelSize: 10; font.family: "Noto Sans SC"; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
+                Text { text: "时间"; width: 56; color: root.mutedTextColor; font.pixelSize: 10; font.family: "Noto Sans SC"; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
+                Text { text: "标签"; width: 72; color: root.mutedTextColor; font.pixelSize: 10; font.family: "Noto Sans SC"; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
+                Text { text: "消息"; width: parent.width - 212; color: root.mutedTextColor; font.pixelSize: 10; font.family: "Noto Sans SC"; font.bold: true; anchors.verticalCenter: parent.verticalCenter }
             }
         }
 
@@ -122,7 +121,7 @@ Rectangle {
                             text: (alarmRow.modelData.severity || alarmRow.modelData.state || "?").charAt(0).toUpperCase()
                             color: severityColor(alarmRow.modelData.severity || alarmRow.modelData.state || "")
                             font.pixelSize: 10
-                            font.family: ThemeTokens.fontBody
+                            font.family: "Noto Sans SC"
                             font.bold: true
                         }
                     }
@@ -133,7 +132,7 @@ Rectangle {
                         text: alarmRow.modelData.time ? alarmRow.modelData.time : "--:--"
                         color: root.mutedTextColor
                         font.pixelSize: 11
-                        font.family: ThemeTokens.fontBody
+                        font.family: "Noto Sans SC"
                     }
 
                     Text {
@@ -142,7 +141,7 @@ Rectangle {
                         text: alarmRow.modelData.tag ? alarmRow.modelData.tag : "TAG"
                         color: root.textColor
                         font.pixelSize: 11
-                        font.family: ThemeTokens.fontBody
+                        font.family: "Noto Sans SC"
                         font.bold: true
                         elide: Text.ElideRight
                     }
@@ -153,7 +152,7 @@ Rectangle {
                         text: alarmRow.modelData.message ? alarmRow.modelData.message : "No alarm message."
                         color: "#CBD5E1"
                         font.pixelSize: 11
-                        font.family: ThemeTokens.fontBody
+                        font.family: "Noto Sans SC"
                         elide: Text.ElideRight
                     }
                 }

@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../../theme"
 
 Rectangle {
     id: root
@@ -13,10 +12,10 @@ Rectangle {
     property string severity: "normal"
     property string iconName: ""
     property color toneColor: "#4CAF50"
-    property color panelColor: ThemeTokens.colorBgPanel
-    property color lineColor: ThemeTokens.colorBorder
-    property color textColor: ThemeTokens.colorTextPrimary
-    property color mutedTextColor: ThemeTokens.colorTextSecondary
+    property color panelColor: "#0F3460"
+    property color lineColor: "#2A3A55"
+    property color textColor: "#E0E0E0"
+    property color mutedTextColor: "#9E9E9E"
 
     readonly property string statusText: status.length > 0 ? status : value
 
@@ -83,7 +82,7 @@ Rectangle {
                 text: root.title.toUpperCase()
                 color: root.mutedTextColor
                 font.pixelSize: 11
-                font.family: ThemeTokens.fontBody
+                font.family: "Noto Sans SC"
                 font.letterSpacing: 1.4
                 anchors.verticalCenter: parent.verticalCenter
             }
@@ -95,7 +94,7 @@ Rectangle {
             color: root.severityColor
             font.pixelSize: 24
             font.bold: true
-            font.family: ThemeTokens.fontHeading
+            font.family: "Noto Sans SC"
         }
 
         // Subtitle
@@ -103,7 +102,7 @@ Rectangle {
             text: root.subtitle
             color: root.mutedTextColor
             font.pixelSize: 12
-            font.family: ThemeTokens.fontBody
+            font.family: "Noto Sans SC"
             wrapMode: Text.WordWrap
             visible: root.subtitle.length > 0
             lineHeight: 1.3
