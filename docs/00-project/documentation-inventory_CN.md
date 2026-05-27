@@ -26,7 +26,7 @@
 | `AGENTS.md` | Huayan Agent Entry | active | EN | missing-CN | AI Project OS | AI worker、PO 代理 | `repo-root` | yes | root README | medium | update | 仓库统一 AI 接手入口；中文配对缺失。 |
 | `docs/README.md` | Huayan Documentation Center | canonical-draft | EN | paired | Project | 贡献者、worker | `docs/` | yes | root README | low | keep | 当前英文文档中心入口；与 `docs/README_CN.md` 成对。 |
 | `docs/README_CN.md` | Huayan 文档中心 | canonical-draft | CN | paired | Project | 中文贡献者、worker | `docs/` | yes | root README | low | keep | 当前中文文档中心入口；与 `docs/README.md` 成对。 |
-| `docs/documentation-map.md` | 文档导航 | unknown | CN | missing-EN | Project | 历史读者 | `docs/00-project/` | no | no | low | delete-candidate | 与 `docs/README.md`、`documentation-index.md` 职责重叠。 |
+| ~~`docs/documentation-map.md`~~ | 文档导航 | archived | CN | missing-EN | — | — | `archive/documentation-map.md` | — | — | low | archived (moved) | 已归档至 `archive/documentation-map.md`（#612）。Docs 入口以 `docs/README.md` 和 `documentation-index.md` 为准。 |
 | `docs/00-project/README.md` | 00-project | active | CN | missing-EN | Project | 新接手贡献者、worker | `docs/00-project/` | yes | category README | low | update | 目录级入口有效，但未见成对英文版本。 |
 | `docs/00-project/documentation-index.md` | Huayan Documentation Index | canonical-draft | EN | missing-CN | Project | PO、worker、贡献者 | `docs/00-project/` | yes | docs README | low | update | 当前为英文索引；与中文主文档体系存在语言不对称。 |
 | `docs/00-project/documentation-information-architecture_CN.md` | Huayan 文档信息架构与双语规范 | canonical-draft | CN | paired | Project | PO、治理 worker、贡献者 | `docs/00-project/` | yes | docs README | medium | keep | 当前中文分类与双语规则来源；与英文版成对。 |

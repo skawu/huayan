@@ -1,5 +1,10 @@
 # 华颜 V1 第一小时体验教程
 
+> Status: archived
+> Language: CN
+> Archived reason: V1-era user tutorial; superseded by 07-release/ user docs (Issue #612)
+> Last updated: 2026-05-27
+
 本教程用于在 1 小时内完成一次最小可用闭环：  
 解压发布包 -> 启动 Designer/Runtime -> 打开样例 -> 修改属性 -> 保存工程 -> Runtime 复验。
 
@@ -37,7 +42,7 @@
 - `statusText`
 
 ## 4. 保存为新工程
-1. 使用“另存为”保存到新路径，例如：
+1. 使用"另存为"保存到新路径，例如：
 - `examples/projects/v1/scenarios/pump-station-monitoring-edited.hy`
 2. 确认保存后的工程包含：
 - `pages`

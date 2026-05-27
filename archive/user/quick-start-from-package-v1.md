@@ -1,5 +1,10 @@
 # 华颜 V1 发布包快速开始
 
+> Status: archived
+> Language: CN
+> Archived reason: V1-era quick-start; superseded by 07-release/ user docs (Issue #612)
+> Last updated: 2026-05-27
+
 ## 1. 解压后先检查
 在发布包根目录确认以下文件存在：
 - `bin/SCADADesigner.exe`

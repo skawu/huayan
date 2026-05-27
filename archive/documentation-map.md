@@ -1,5 +1,14 @@
 # 文档导航
 
+> Status: archived
+> Language: CN
+> Archived reason: Superseded by docs/README.md / docs/README_CN.md as canonical doc center entry (Issue #612)
+> Last updated: 2026-05-27
+
+This document has been archived. Please use `docs/README.md` or `docs/README_CN.md` for document navigation.
+
+---
+
 ## 项目入口
 - `README.md` - 项目简介（英文）
 - `README_CN.md` - 项目简介（中文）
@@ -81,10 +90,10 @@
 - `docs/archive/release/version-scope/v2.0.md` - v2.0 版本范围
 
 ## Schema
-- `docs/schema/project-schema.md` - 工程 Schema
-- `docs/schema/page-schema.md` - 页面 Schema
+- `docs/03-architecture/project-schema.md` - 工程 Schema (moved from docs/schema/)
+- `docs/03-architecture/page-schema.md` - 页面 Schema (moved from docs/schema/)
 
 ## 归档与事故记录
 - `docs/archive/process/pr-cj-validation-report.md` - PR-CJ 验证报告
-- `docs/archive/process/validation-p3-cleanup-report.md` - PR-CL 验证报告（validation-p3-cleanup）
+- `docs/archive/process/validation-p3-cleanup-report.md` - PR-CL 验证报告
 - `docs/archive/process/release-screenshot-asset-incident-pr-bz.md` - 发布截图资产事故记录

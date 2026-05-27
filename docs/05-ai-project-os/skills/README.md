@@ -14,30 +14,21 @@
 - 将仓库可发现的共享技能体保持在 `.agents/skills/` 下。
 - 避免创建同一技能内容的多个完整副本。
 
-## 仓库级共享技能
+## canonical 技能源
 
-首个最小共享技能基线与 `.agents/skills/` 目录对齐。
+`.agents/skills/` 是**唯一 canonical** 的技能源目录。
 
-当前预置基线（由系统注入）：
+当前 `.agents/skills/` 包含 16 个技能：
 
-- `branch-cleanup`
-- `pr-review`
-- `docs-migration`
-- `local-validation`
-- `issue-triage`
-- `context-pruning`
+规范治理技能（6 预置）：`branch-cleanup`、`pr-review`、`docs-migration`、`local-validation`、`issue-triage`、`context-pruning`
 
-#566 全量治理新增（已合并）：
+#566 全量治理新增（10 个）：`spec-aligner`、`issue-gardener`、`repo-cartographer`、`qt-cmake-qml-debug`、`debug-radar`、`code-review`、`pr-narrator`、`docs-whisperer`、`security-buddy`、`retrospective-bot`
 
-- `spec-aligner`、`issue-gardener`、`repo-cartographer`
-- `qt-cmake-qml-debug`、`debug-radar`、`code-review`
-- `pr-narrator`、`docs-whisperer`、`security-buddy`、`retrospective-bot`
+## 本目录 `huayan-*/*` 技能说明
 
-每个技能必须提供 `SKILL.md`，包含 YAML 前置元数据和所需的 Huayan 执行段落。
+`huayan-*-/SKILL.md` 文件是本目录迁移期遗留，不直接与 `.agents/skills/` 冲突，但属于过时路径。
 
-推荐配对使用：
-
-- 在 `branch-cleanup`、`pr-review`、`docs-migration`、`local-validation` 和 `issue-triage` 之前使用 `context-pruning`，以保持上下文精炼，同时不削弱 GitHub 事实核查或验证证据。
+建议后续收敛至 `.agents/skills/`。在此之前以 `.agents/skills/` 为事实源。
 
 ## Agent 开发辅助技能
 

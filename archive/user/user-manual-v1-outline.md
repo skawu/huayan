@@ -1,5 +1,10 @@
 # 华颜 V1 用户手册骨架
 
+> Status: archived
+> Language: CN
+> Archived reason: V1-era outline only, never completed; superseded by 07-release/ user docs (Issue #612)
+> Last updated: 2026-05-27
+
 ## 1. 产品简介
 1. 华颜 V1 是开源工业 SCADA 第一版（`V1.0.0.0`）。
 2. 包含 `Designer`（工程编辑）与 `Runtime`（工程运行）两部分。
@@ -25,7 +30,7 @@
 
 ## 6. 第一小时体验
 1. 逐步教程见：`docs/user/first-hour-experience-v1.md`。
-2. 目标是在 1 小时内完成“打开样例 -> 编辑属性 -> 保存新工程 -> Runtime 加载”。
+2. 目标是在 1 小时内完成"打开样例 -> 编辑属性 -> 保存新工程 -> Runtime 加载"。
 
 ## 7. 常见问题
 1. 工程无法打开或保存。

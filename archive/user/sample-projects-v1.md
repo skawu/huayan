@@ -1,5 +1,10 @@
 # 华颜 V1 样例工程说明
 
+> Status: archived
+> Language: CN
+> Archived reason: V1-era sample project docs; superseded by 07-release/ user docs (Issue #612)
+> Last updated: 2026-05-27
+
 ## 1. 主样例
 - 路径：`examples/projects/v1/huayan-v1-baseline.hy`
 - 作用：作为 V1 主样例，覆盖三张核心 P0 页面。
@@ -59,8 +64,6 @@
 ## 6. 样例批量验证
 - 脚本：`tools/validation/regression/Invoke-V1SampleProjects.ps1`
 - 用途：批量验证所有样例工程的加载能力。
-
-Invoke-V1SampleProjects.ps1
 
 ## 7. 样例关系说明
 1. 主样例用于整体流程与页面角色验证。
