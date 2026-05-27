@@ -1,4 +1,6 @@
 add_library(HuayanShared STATIC
+    core/validation/ProjectValidator.cpp
+    core/validation/ProjectValidator.h
     core/project/deploymentprofile.cpp
     core/project/deploymentprofile.h
     core/project/actionmodel.cpp

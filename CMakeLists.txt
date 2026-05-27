@@ -132,7 +132,13 @@ if(WIN32)
     set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)
     set(CPACK_NSIS_MODIFY_PATH OFF)
 elseif(UNIX AND NOT APPLE)
-    set(CPACK_GENERATOR "TGZ")
+    # Detect package manager: prefer DEB on Debian/Ubuntu, RPM on Red Hat/CentOS
+    set(CPACK_GENERATOR "DEB;TGZ")
+    set(CPACK_DEBIAN_PACKAGE_MAINTAINER "Huayan Team")
+    set(CPACK_DEBIAN_PACKAGE_SECTION "devel")
+    set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
+    # Qt is deployed alongside binaries, not via system packages
+    set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS OFF)
 endif()
 
 include(CPack)

@@ -30,6 +30,7 @@ ToolBar {
     signal newProjectRequested()
     signal openProjectRequested()
     signal saveProjectRequested()
+    signal exportProjectRequested()
     signal runProjectRequested()
     signal themeSelectionChanged(int index)
     signal toggleLeftPanelRequested()
@@ -155,6 +156,7 @@ ToolBar {
         HeaderButton { text: "新建"; implicitWidth: 62; onClicked: root.newProjectRequested() }
         HeaderButton { text: "打开"; implicitWidth: 62; onClicked: root.openProjectRequested() }
         HeaderButton { text: "保存"; implicitWidth: 62; onClicked: root.saveProjectRequested() }
+        HeaderButton { text: "导出"; implicitWidth: 56; onClicked: root.exportProjectRequested() }
         HeaderButton { text: "运行"; implicitWidth: 62; onClicked: root.runProjectRequested() }
 
         HeaderButton {

@@ -7,6 +7,8 @@
 #include <QDebug>
 #include <QIcon>
 #include <QQuickWindow>
+#include <QQuickItem>
+#include <QQuickItemGrabResult>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QTimer>
@@ -128,6 +130,11 @@ int main(int argc, char *argv[]) {
         QStringList() << QStringLiteral("automation-action-value"),
         QStringLiteral("Automation-only: literal value used by the injected automation action."),
         QStringLiteral("value")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("screenshot-path"),
+        QStringLiteral("Save a screenshot of the window after loading, then exit."),
+        QStringLiteral("file")
     ));
     parser.process(app);
 
@@ -409,6 +416,33 @@ int main(int argc, char *argv[]) {
             window->show();
             appendStartupLog(QStringLiteral("designer window shown"));
             qInfo() << "Designer window shown successfully";
+
+            // If --screenshot-path is provided, capture after first frame
+            const QString screenshotPath = parser.value(QStringLiteral("screenshot-path"));
+            if (!screenshotPath.isEmpty()) {
+                QQuickWindow *qw = qobject_cast<QQuickWindow*>(window);
+                if (qw) {
+                    QObject::connect(qw, &QQuickWindow::frameSwapped, [qw, screenshotPath, &app]() {
+                        static bool done = false;
+                        if (done) return;
+                        done = true;
+                        QTimer::singleShot(500, [qw, screenshotPath, &app]() {
+                            auto grabResult = qw->contentItem()->grabToImage();
+                            if (grabResult) {
+                                QObject::connect(grabResult.data(), &QQuickItemGrabResult::ready,
+                                    [grabResult, screenshotPath, &app]() {
+                                        grabResult->image().save(screenshotPath);
+                                        qInfo() << "Screenshot saved to" << screenshotPath;
+                                        app.quit();
+                                    });
+                            } else {
+                                qWarning() << "Failed to grab window content";
+                                app.quit();
+                            }
+                        });
+                    });
+                }
+            }
         } else {
             // If not a QWindow, check if it has a 'show' method
             if (QMetaObject::invokeMethod(rootObject, "show")) {
