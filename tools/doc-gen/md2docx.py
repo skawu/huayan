@@ -551,7 +551,7 @@ def build_cover(doc):
 
     # 元数据表
     meta = [
-        ("文档版本", "V3.0"),
+        ("文档版本", "V1.0"),
         ("编制日期", "2026年5月"),
         ("密级", "内部资料"),
         ("覆盖范围", "行业层 P0/P1/P2 + 平台能力层"),
@@ -669,7 +669,7 @@ def main():
     output_dir = os.path.join(project_root, "docs", "01-product",
                               "competitor-intelligence")
     os.makedirs(output_dir, exist_ok=True)
-    output_path = os.path.join(output_dir, "Huayan场景竞品分析报告_V3.0.docx")
+    output_path = os.path.join(output_dir, "Huayan场景竞品分析报告_V1.0.docx")
 
     # ── Step 1: 读取 MD，解析为内容树 ──
     md_text = open(md_path, 'r', encoding='utf-8').read()
