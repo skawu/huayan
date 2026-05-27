@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "../../theme"
 
 Rectangle {
     id: root
@@ -10,58 +11,114 @@ Rectangle {
     property string status: ""
     property string subtitle: ""
     property string severity: "normal"
-    property color toneColor: "#4bd6a3"
-    property color panelColor: "#102637"
-    property color lineColor: "#17364d"
-    property color textColor: "#dbe8f2"
-    property color mutedTextColor: "#7e97ac"
+    property string iconName: ""
+    property color toneColor: "#4CAF50"
+    property color panelColor: ThemeTokens.colorBgPanel
+    property color lineColor: ThemeTokens.colorBorder
+    property color textColor: ThemeTokens.colorTextPrimary
+    property color mutedTextColor: ThemeTokens.colorTextSecondary
+
     readonly property string statusText: status.length > 0 ? status : value
+
     readonly property color severityColor: {
-        if (severity === "alarm") {
-            return "#ff6f6f"
-        }
-        if (severity === "warning") {
-            return "#ffb24d"
-        }
+        if (severity === "alarm" || severity === "danger")   return "#FF4444"
+        if (severity === "warning" || severity === "stopped") return "#FFA500"
+        if (severity === "disabled" || severity === "offline") return "#9E9E9E"
         return toneColor
     }
 
-    radius: 16
+    readonly property bool isActive: severity === "normal" || severity === "running"
+
+    radius: 12
     color: panelColor
     border.width: 1
     border.color: lineColor
 
+    Behavior on color { ColorAnimation { duration: 200 } }
+
+    // Left accent bar
+    Rectangle {
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        width: 4
+        radius: 2
+        anchors.topMargin: 12
+        anchors.bottomMargin: 12
+        color: root.severityColor
+        Behavior on color { ColorAnimation { duration: 200 } }
+    }
+
+    // Status indicator dot (skill pattern: simple Rectangle + Behavior)
+    Rectangle {
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.margins: 14
+        width: 10
+        height: 10
+        radius: 5
+        color: root.severityColor
+        opacity: root.isActive ? 1.0 : 0.5
+        Behavior on color { ColorAnimation { duration: 200 } }
+    }
+
     Column {
         anchors.fill: parent
-        anchors.margins: 14
-        spacing: 6
+        anchors.margins: 16
+        spacing: 8
 
-        Text {
-            text: root.title
-            color: root.mutedTextColor
-            font.pixelSize: 11
+        // Title row with optional icon
+        Row {
+            spacing: 8
+
+            Text {
+                text: root.iconName
+                color: root.severityColor
+                font.pixelSize: 14
+                visible: root.iconName.length > 0
+                anchors.verticalCenter: parent.verticalCenter
+            }
+
+            Text {
+                text: root.title.toUpperCase()
+                color: root.mutedTextColor
+                font.pixelSize: 11
+                font.family: ThemeTokens.fontBody
+                font.letterSpacing: 1.4
+                anchors.verticalCenter: parent.verticalCenter
+            }
         }
 
+        // Primary value (skill: 24pt bold)
         Text {
             text: root.statusText
             color: root.severityColor
-            font.pixelSize: 26
+            font.pixelSize: 24
             font.bold: true
+            font.family: ThemeTokens.fontHeading
         }
 
+        // Subtitle
         Text {
             text: root.subtitle
             color: root.mutedTextColor
-            font.pixelSize: 11
+            font.pixelSize: 12
+            font.family: ThemeTokens.fontBody
             wrapMode: Text.WordWrap
             visible: root.subtitle.length > 0
+            lineHeight: 1.3
         }
 
+        Item { height: 1; width: 1 }
+
+        // Bottom severity bar
         Rectangle {
-            width: 96
+            width: parent.width * 0.5
             height: 3
             radius: 2
             color: root.severityColor
+            opacity: 0.5
+            Behavior on color { ColorAnimation { duration: 200 } }
         }
     }
 }

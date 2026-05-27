@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "../../theme"
 
 Item {
     id: root
@@ -9,47 +10,35 @@ Item {
     property string state: "normal"
     property bool showLabel: false
     property url iconSource: "qrc:/shared/resources/icons/ic_status_normal.svg"
-    property color textColor: "#dbe8f2"
+    property color textColor: ThemeTokens.colorTextPrimary
+    property int dotSize: 12
 
-    width: showLabel ? 110 : 18
-    height: 18
+    width: showLabel ? 110 : dotSize
+    height: dotSize + 8
 
     readonly property color stateColor: {
-        if (state === "alarm") {
-            return "#ff6f6f"
-        }
-        if (state === "stopped") {
-            return "#ffb24d"
-        }
-        if (state === "offline") {
-            return "#6e7f90"
-        }
-        return "#4bd6a3"
+        if (state === "alarm" || state === "danger") return "#FF4444"
+        if (state === "warning" || state === "stopped") return "#FFA500"
+        if (state === "offline" || state === "disabled") return "#9E9E9E"
+        return "#4CAF50"
     }
 
     Row {
         anchors.fill: parent
-        spacing: 8
+        anchors.leftMargin: 2
+        spacing: 10
+        clip: true
 
+        // Status dot per skill pattern: simple Rectangle + Behavior on color
         Rectangle {
-            width: 18
-            height: 18
-            radius: 9
-            color: "transparent"
+            width: root.dotSize
+            height: root.dotSize
+            radius: root.dotSize / 2
+            color: root.stateColor
+            anchors.verticalCenter: parent.verticalCenter
 
-            Image {
-                anchors.fill: parent
-                source: root.iconSource
-                fillMode: Image.PreserveAspectFit
-                smooth: true
-            }
-
-            Rectangle {
-                anchors.centerIn: parent
-                width: 10
-                height: 10
-                radius: 5
-                color: root.stateColor
+            Behavior on color {
+                ColorAnimation { duration: 200 }
             }
         }
 
@@ -58,8 +47,8 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             text: root.label
             color: root.textColor
-            font.pixelSize: 11
-            font.bold: true
+            font.pixelSize: 12
+            font.family: ThemeTokens.fontBody
         }
     }
 }
