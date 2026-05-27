@@ -29,21 +29,20 @@ AGENTS.md → 接手索引（本文）→ PO/worker 协调硬门禁 → AI 开�
 |------|----------|------|------|
 | 1 | AGENTS.md | 统一接手入口、项目定义、必选规则、完成定义 | 1min |
 | 2 | docs/README.md | 文档中心入口 | 2min |
-| 3 | docs/05-ai-project-os/po-worker-coordination-hard-gate.md | PO 代理与 worker/Codex 协调交互硬门禁，规定聊天只传 GitHub 指针 | 2min |
-| 4 | docs/05-ai-project-os/po-human-forwarding-protocol.md | PO 只发 GitHub 指针、worker 与 PO 代理回 GitHub 执行/复核的最简协作流程 | 2min |
-| 5 | docs/05-ai-project-os/batch-pipeline-self-review-protocol.md | Batch Pipeline 协作规范、状态定义、自复核要求、收口流程（AGENTS.md 后读取） | 2min |
-| 6 | docs/05-ai-project-os/huayan-agent-context-pack.md | Agent Context Pack（普通任务默认压缩上下文入口） | 3min |
-| 7 | docs/05-ai-project-os/ai-development-standard.md | 从 Issue / PR / Owner 裁决抽取重构后的 AI 开发总规范 | 5min |
-| 8 | docs/05-ai-project-os/ai-token-cost-control.md | Token 成本控制与质量保障规范 | 3min |
-| 9 | docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md | Atomic Task、本地验证、Actions 失败分类、分支删除必选规则 | 3min |
-| 10 | docs/05-ai-project-os/README.md | AI 协作开发总体架构、角色边界、流程概览 | 3min |
-| 11 | docs/05-ai-project-os/ai-project-os.md | AI 执行硬规则、DoD Gate、禁止事项 | 3min |
-| 12 | docs/05-ai-project-os/new-chat-handoff.md | 当前项目交接、任务源规则、写操作规则、Owner Gate 通知 | 5min |
-| 13 | docs/04-development/agent-runtime-profiles.md | Runtime Profile 目录与统一规则 | 1min |
-| 14 | docs/04-development/audit-system.md | 审计层级 L0-L6、触发条件与输出要求 | 3min |
-| 15 | docs/00-project/project-positioning.md | 项目长期定位、固定技术路线 | 1min |
-| 16 | docs/00-project/project-constitution.md | 不可漂移原则（Qt/QML 主线、Runtime First、模型驱动、煤矿优先） | 3min |
-| 17 | docs/00-project/current-state.md | 当前版本、主线状态、P0 阻断（仅作参考，以 GitHub 实时状态为准） | 2min |
+| 3 | docs/05-ai-project-os/po-worker-coordination-hard-gate.md | PO 代理与 worker/Codex 协调交互硬门禁，规定聊天只传 GitHub 指针及 PO 协作流程 | 2min |
+| 4 | docs/05-ai-project-os/batch-pipeline-self-review-protocol.md | Batch Pipeline 协作规范、状态定义、自复核要求、收口流程（AGENTS.md 后读取） | 2min |
+| 5 | docs/05-ai-project-os/huayan-agent-context-pack.md | Agent Context Pack（普通任务默认压缩上下文入口） | 3min |
+| 6 | docs/05-ai-project-os/ai-development-standard.md | 从 Issue / PR / Owner 裁决抽取重构后的 AI 开发总规范 | 5min |
+| 7 | docs/05-ai-project-os/ai-token-cost-control.md | Token 成本控制与质量保障规范 | 3min |
+| 8 | docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md | Atomic Task、本地验证、Actions 失败分类、分支删除必选规则 | 3min |
+| 9 | docs/05-ai-project-os/README.md | AI 协作开发总体架构、角色边界、流程概览 | 3min |
+| 10 | docs/05-ai-project-os/ai-project-os.md | AI 执行硬规则、DoD Gate、禁止事项 | 3min |
+| 11 | docs/05-ai-project-os/new-chat-handoff.md | 当前项目交接、任务源规则、写操作规则、Owner Gate 通知 | 5min |
+| 12 | docs/04-development/agent-runtime-profiles.md | Runtime Profile 目录与统一规则 | 1min |
+| 13 | docs/04-development/audit-system.md | 审计层级 L0-L6、触发条件与输出要求 | 3min |
+| 14 | docs/00-project/project-positioning.md | 项目长期定位、固定技术路线 | 1min |
+| 15 | docs/00-project/project-constitution.md | 不可漂移原则（Qt/QML 主线、Runtime First、模型驱动、煤矿优先） | 3min |
+| 16 | docs/00-project/current-state.md | 当前版本、主线状态、P0 阻断（仅作参考，以 GitHub 实时状态为准） | 2min |
 
 总耗时：约 25-30 分钟。
 
@@ -89,7 +88,35 @@ AGENTS.md → 接手索引（本文）→ PO/worker 协调硬门禁 → AI 开�
 
 ---
 
-## 第五步：PO / worker 协调交互硬门禁
+## 第五步：角色入口与 Batch Governance
+
+### 角色入口
+
+不同 AI Runtime 使用对应的 Worker Profile：
+
+| 角色 | 文档 |
+|------|------|
+| AI Worker 基线 | `docs/05-ai-project-os/worker-profiles/base-worker-profile.md` |
+| Codex Worker | `docs/05-ai-project-os/worker-profiles/codex-worker-profile.md` |
+| DeepSeek TUI Worker | `docs/05-ai-project-os/worker-profiles/deepseek-tui-worker-profile.md` |
+| OpenCode Worker | `docs/05-ai-project-os/worker-profiles/opencode-worker-profile.md` |
+| PO Agent | `docs/05-ai-project-os/worker-profiles/po-agent-profile.md` |
+
+历史角色卡片归档：`docs/archive/roles/`。
+
+### AI Batch Governance
+
+执行顺序：**先审查、后方案、再集中确认、最后批量执行**。
+
+角色接手后默认先读取、分析、审查。禁止未经确认直接执行 GitHub 写操作。GitHub 写操作必须先形成 Batch 清单，用户确认后再集中执行。
+
+### Role Traceability（角色追溯）
+
+所有关键任务指令、重大裁决、Batch 执行结果、偏差修正、PR / Issue / CI 结果都可能进入 `docs/records/` 用于追溯项目跑偏原因、分析角色效率、复盘 AI 协同质量、判断返工来源。
+
+角色记录不是事实源，GitHub 仍是最高事实源。
+
+## 第六步：PO / worker 协调交互硬门禁
 
 PO 是人，可以通过聊天或企业微信提醒 worker / PO 代理，但只能发送 GitHub 指针。
 
@@ -128,11 +155,11 @@ PO 是人，可以通过聊天或企业微信提醒 worker / PO 代理，但只�
 
 `可转发给 worker` 只能是 GitHub 指针，不能包含完整任务正文、详细步骤、验收标准或停止条件。
 
-详见 `docs/05-ai-project-os/po-worker-coordination-hard-gate.md` 与 `docs/05-ai-project-os/po-human-forwarding-protocol.md`。
+详见 `docs/05-ai-project-os/po-worker-coordination-hard-gate.md`。
 
 ---
 
-## 第六步：GitHub Actions 与本地验证
+## 第七步：GitHub Actions 与本地验证
 
 当前仓库为私有仓库，GitHub Actions 额度受限。
 
@@ -142,7 +169,7 @@ PO 是人，可以通过聊天或企业微信提醒 worker / PO 代理，但只�
 
 ---
 
-## 第七步：输出初始化确认报告
+## 第八步：输出初始化确认报告
 
 完成上述步骤后，在聊天中输出初始化确认报告。
 
@@ -150,7 +177,7 @@ PO 是人，可以通过聊天或企业微信提醒 worker / PO 代理，但只�
 
 ---
 
-## 第八步：Issue Intake 与 Atomic Task Gate
+## 第九步：Issue Intake 与 Atomic Task Gate
 
 从 GitHub Issue 任务池领取任务前，必须先执行 Atomic Task Gate。
 
@@ -184,12 +211,11 @@ Issue completed = PR merged-main + source branch deleted + result written back
 
 - docs/05-ai-project-os/po-worker-coordination-hard-gate.md — PO / worker 协调交互硬门禁
 - docs/05-ai-project-os/ai-development-standard.md — AI 开发总规范
-- docs/05-ai-project-os/po-human-forwarding-protocol.md — PO 人工转发指针规范
+
 - docs/05-ai-project-os/batch-pipeline-self-review-protocol.md — Batch Pipeline 与自复核规范
 - docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md — Atomic Task、本地验证、分支清理必选规则
 - docs/04-development/agent-profiles/ — 各 Runtime 具体 Profile
 - docs/05-ai-project-os/README.md — AI Project OS 流程规范
-- docs/05-ai-project-os/ai-project-os.md — AI 执行硬规则
 - docs/05-ai-project-os/new-chat-handoff.md — 新聊天接手手册
 - docs/04-development/audit-system.md — 审计制度
 - docs/00-project/project-positioning.md — 项目定位

@@ -9,7 +9,7 @@
 
 本文固化 Huayan 中 Project Owner、Project Owner 代理、worker/Codex/DeepSeek TUI 之间的协调交互硬门禁。
 
-本门禁不替代 `po-human-forwarding-protocol.md`、`batch-pipeline-self-review-protocol.md`、`ai-development-standard.md`，而是把三类聊天转发模板、PO 代理工作状态输出模板、worker 三行回复格式和禁止事项集中为首次接手必读规则。
+本门禁整合了 PO 协作流程（原 `po-human-forwarding-protocol.md`），同时不替代 `batch-pipeline-self-review-protocol.md`、`ai-development-standard.md`，而是把聊天转发模板、PO 代理工作状态输出模板、worker 三行回复格式和禁止事项集中为首次接手必读规则。
 
 ## 2. 最高原则
 
@@ -56,6 +56,19 @@ PO、PO 代理或任何转发者不得在聊天中向 worker 发送以下内容�
 不要以本聊天内容作为任务源。
 领取后在 GitHub 回写 claimed / plan / result。
 ```
+
+worker 收到上述指针后必须打开 GitHub Issue，读取对应 Task / Batch Task Package 后再执行。领取后必须在 GitHub 回写：
+
+```markdown
+## Worker Claim
+
+- Batch ID: <BATCH_ID>
+- Status: claimed
+- Source: GitHub Issue #236
+- I will execute only according to the Batch Task Package in #236.
+```
+
+未回写 claimed，不算正式领取。
 
 ## 5. worker 给 PO 的唯一合法聊天格式
 
@@ -156,9 +169,20 @@ PO 代理不得只根据 worker 聊天汇报裁决。复核前必须检查：
 
 满足后，PO 代理才能继续安排 #387 / #236 中 docs Clean-room 后续复核或新批次。
 
-## 12. 与现有规范关系
+## 12. 异常处理
 
-- 本文是 `po-human-forwarding-protocol.md` 的硬门禁补充。
+以下情况需按对应规则处理：
+
+| 异常 | 处理 |
+|------|------|
+| 指针找不到对应 GitHub 任务 | worker 回写 blocked |
+| 没有 Batch Result | PO 代理要求 worker 先回写 |
+| 聊天内容与 GitHub 冲突 | 以 GitHub 当前有效裁决为准 |
+| 转发内容包含任务正文 | worker 应忽略聊天正文，回 GitHub 读取事实源 |
+
+## 13. 与现有规范关系
+
+- 本文整合了原 `po-human-forwarding-protocol.md` 的协作流程。
 - 本文是 `batch-pipeline-self-review-protocol.md` 的聊天交互补充。
 - 本文不改变 Atomic Task Gate、Owner Gate、PR、Branch Cleanup、完成定义的原有规则语义。
 - 如本文与更完整的 AI 开发总规范冲突，以 Project Owner 最新裁决和完整规范为准。
