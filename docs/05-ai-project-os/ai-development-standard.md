@@ -328,3 +328,105 @@ AI 发现以下问题必须登记或回写风险：
 ```
 
 详细计划、日志、验证和结论必须写 GitHub。
+
+---
+
+## 20. 项目推进加速规则
+
+以下规则从 V1.1.0.0 起适用，补充 AI 执行效率和交付质量。
+
+### 20.1 完成状态枚举
+
+任何任务只能使用以下状态：
+
+| 状态 | 定义 | 是否完成 |
+|------|------|----------|
+| drafted | 已写本地或分支，未创建 PR | 否 |
+| reviewing | 已创建 PR，等待 CI 或审查 | 否 |
+| ready-to-merge | CI success、behind 0、可合并 | 否 |
+| merged-main | 已合并 main | 是 |
+| closed | 关闭不做或被替代 | 是，但必须说明原因 |
+
+硬规则：只有 merged-main 才能称为完成。禁止把 drafted、reviewing、ready-to-merge 说成"完成"。
+
+### 20.2 PR WIP 限制
+
+同时 open PR 建议不超过 2 个。同一 Epic 同时 active PR 不超过 1 个。open PR 超过 2 个时，默认暂停新功能开发，先做 PR Batch Review。
+
+docs / governance PR 合并前，不启动新的 docs / governance PR。
+
+### 20.3 PR 生命周期
+
+每个 PR 必须在描述中写明：
+
+```text
+状态：drafted / reviewing / ready-to-merge / merged-main / closed
+目标版本：Vx.x.x.x
+Epic：
+是否修改 Qt/QML：yes/no
+是否需要 GUI 宿主机验收：yes/no
+合并后下一步：
+```
+
+PR 长期未推进时：
+
+| 条件 | 处理 |
+|------|------|
+| CI failure 超过 24 小时 | 修复或关闭 |
+| behind main 超过 48 小时 | Owner 自行 rebase 或关闭 |
+| open 超过 7 天无更新 | 标记 stale-review |
+| open 超过 14 天无更新 | 关闭或拆分 |
+
+### 20.4 Rebase 责任
+
+分支落后 main 时，Owner 必须自行 rebase 或执行等效的基于最新 main 重建分支。不允许把"等待负责人处理 rebase"作为阻塞理由。rebase 后必须重新等待 CI 终态，并确认 changed files 未扩大。
+
+### 20.5 任务粒度
+
+禁止继续拆成单文件任务、单按钮任务、单 rebase 任务、单注释任务、单状态查询任务。默认以 Epic、Batch、Milestone、可合并 PR、可验收闭环为单位交付。
+
+### 20.6 新概念冻结规则
+
+当前阶段禁止继续引入新的战略概念。只围绕已确定主线推进：DataFlow、EventFlow、RuntimeGraph、Industrial Design System、ProtocolAdapter、AlarmState、TrendService。
+
+在以下事项完成前，不再扩散新的项目治理概念：
+1. 当前 open PR 收敛。
+2. stale branch review 清理完成。
+3. README 中文主入口修正。
+4. V1.1.0.0 主线恢复。
+
+### 20.7 中文第一执行规则
+
+Issue、PR、文档、汇报、任务交付均为中文为主。允许英文用于代码标识符、API、命令、文件名、模型/技术术语、国际化补充。
+
+### 20.8 GUI 证据规则
+
+允许提交纯 Huayan 界面截图，不包含私人信息的 Designer / Runtime 截图，不包含宿主机隐私信息的验收图。禁止提交包含宿主机桌面、本地路径、浏览器标签、聊天窗口、账号信息的截图。
+
+### 20.9 正式视觉资产入库规则
+
+允许入库：SVG 图标、工业状态图、HUD 叠加元素、告警状态视觉、高保真组件图、必要 PNG 正式 UI 资源。禁止入库：宿主机环境截图、个人敏感信息、桌面/任务栏/浏览器标签、无关图片、临时测试截图。
+
+正式资产目录建议：`assets/ui/industrial/`、`assets/ui/icons/`、`assets/ui/status/`。
+
+格式规则：优先 SVG；PNG 仅用于特殊纹理、背景、HUD 特效或不适合矢量化内容。任何视觉资产 PR 必须说明资产用途、资产目录、是否含敏感信息。
+
+### 20.10 恢复开发条件
+
+恢复 V1.1.0.0 新功能开发前必须满足：open PR ≤ 2、branch review 清理完成。满足后主线优先顺序：DataFlow → EventFlow → Industrial UI → ProtocolAdapter → AlarmState → TrendService。
+
+### 20.11 PR Batch Review 固定格式
+
+当 open PR 超过 2 个，必须先输出 PR Batch Review：
+
+```text
+- PR:
+- Branch:
+- Compare main: ahead <n> / behind <n>
+- CI conclusion:
+- GUI host verification:
+- Changed files:
+- Epic:
+- Task status: drafted / reviewing / ready-to-merge / merged-main / closed
+- Decision: merge / rebase / close / split / request changes
+```

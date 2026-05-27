@@ -34,6 +34,19 @@ Huayan is open-source, local-first, and under active development. The current ve
 | AI Worker / PO Agent | `AGENTS.md`, `docs/05-ai-project-os/` | Handoff, task execution, Batch, PO / worker coordination |
 | Maintainer / Governance | `docs/00-project/` | Documentation governance, decision records, archive rules |
 
+### AI Project OS
+
+AI Project OS 是围绕 GitHub 事实源、Issue 任务池、PR 门禁、审计归档、本地验证、源分支清理和人工确认建立的轻量治理框架。AI Worker / PO Agent 必须先读 `AGENTS.md`，再按以下流程执行：
+
+```text
+读取 Issue / PR → Atomic Task Gate → 检查标签、范围、验收标准
+→ 判断 Owner Gate → 回写执行计划 → 创建独立分支
+→ 执行修改与本地验证 → 创建或更新 PR → 回写本地验证结果
+→ Review / Owner Gate → merged-main → source branch deleted → completed
+```
+
+完整治理规范见 `docs/05-ai-project-os/`。
+
 ---
 
 ## Design principles

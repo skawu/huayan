@@ -57,7 +57,79 @@ PR 合并前必须至少具备：
 
 ## 5. 源分支删除必选规则
 
-详见 `.agents/rules/git-review-rules.md` §「合并后」。
+PR merged-main 后，源分支必须删除。详见 `.agents/rules/git-review-rules.md` §「合并后」。
+
+这是 AI 开发规范必选项，用于防止分支满天飞。
+
+### 5.1 执行规则
+
+1. PO / Project Owner 代理合并 PR 后，必须立即删除源分支。
+2. 如果 PO / Project Owner 代理没有删除权限，必须立即创建 branch-cleanup Atomic Task。
+3. branch-cleanup 任务必须写明：PR 编号、源分支名、merge commit、删除责任人、完成时限。
+4. Issue 不得标记 completed，除非 PR 已 merged-main 且源分支已删除。
+5. 原则上不允许保留已合并源分支；确需保留时必须由 Project Owner 写明例外原因和清理日期。
+
+### 5.2 适用场景
+
+- PR 已 merged-main，但 head branch 仍存在。
+- PR 已 closed 且不再合并，源分支未清理。
+- 合并者没有权限删除源分支。
+- 自动删除 head branch 未开启或未生效。
+- 需要批量清理已 merged-main 或已关闭 PR 的历史分支。
+
+### 5.3 分支分类
+
+| 类型 | 说明 | 允许删除 |
+|------|------|----------|
+| merged-main source branch | PR 已合并到 main 的源分支 | 合并即可删除 |
+| closed-unmerged abandoned branch | PR 已关闭且不再合并的源分支 | 确认不再推进后删除 |
+| stale open branch | 长期无活动、无对应 open PR 的分支 | 需人工确认后删除 |
+
+### 5.4 删除安全检查
+
+```bash
+# 拉取最新远程分支列表
+git fetch --prune origin
+
+# 逐项查 PR 状态
+gh pr list --head <BRANCH> --state all --json number,state,mergedAt
+
+# 确认后删除
+git push origin --delete <BRANCH_NAME>
+
+# 删除后复核
+git ls-remote --heads origin <BRANCH_NAME>
+```
+
+### 5.5 回写格式
+
+在关联 Issue 或 PR 下回写：
+
+```markdown
+## Branch Cleanup Result
+- 分支：<branch-name>
+- 分类：merged-main / closed-unmerged / stale-open
+- PR 状态：MERGED / CLOSED / OPEN / no-PR
+- 删除结果：deleted / already-gone / blocked（原因）
+- 复核：git ls-remote → no output
+```
+
+### 5.6 批量清理规则
+
+| 分类 | 批量条件 |
+|------|----------|
+| merged-main | 每个分支有 PR 且 state=MERGED |
+| closed-unmerged | 每个分支有 PR 且 state=CLOSED merged=no |
+| stale open | 禁止批量删除，每项单独确认 |
+
+### 5.7 禁止事项
+
+- 不得删除 main。
+- 不得删除仍有 open PR 使用的分支。
+- 不得删除 Project Owner 明确批准保留的长期分支。
+- 不得对 stale open（无 PR）分支执行批量删除。
+- 不得把 branch cleanup 和业务代码修改混在同一个任务里。
+- 不得在确认 PR 状态前执行删除。
 
 ## 6. Branch Cleanup Task 模板
 

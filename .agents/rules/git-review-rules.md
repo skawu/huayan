@@ -3,8 +3,19 @@
 ## 分支
 
 - 每个 PR 使用独立分支。
-- 分支命名：`codex/<简短描述>-<Issue编号>`。
 - 禁止直接推送 `main`。
+- 分支命名前缀（参考 `ai-development-standard.md` Section 11）：
+
+| 类型 | 前缀 |
+|------|------|
+| 新功能 | `feature/` |
+| 修复 | `fix/` |
+| 文档 | `docs/` |
+| 测试 | `test/` |
+| 构建 | `build/` |
+| 普通维护 | `chore/` |
+
+- 分支必须关联 Issue，建议格式：`<前缀>/<简短描述>-<Issue编号>`。
 
 ## PR 标准
 
