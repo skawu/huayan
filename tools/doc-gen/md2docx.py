@@ -980,7 +980,7 @@ def init_numbering(doc):
       Heading 1: "第一部分" "第二部分" ... (chineseCounting)
       Heading 2: "1.1" "1.2" ... (decimal)
       Heading 3: "1.1.1" "2.0.1" ... (decimal)
-      Heading 4: 无自动编号
+      Heading 4: "1.1.1.1" ... (decimal)
     """
     W_NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
     
@@ -1048,22 +1048,34 @@ def init_numbering(doc):
     ab_el = parse_xml(ab_xml)
     numbering_el.append(ab_el)
     
-    num_xml = f'''<w:num w:numId="10" {W_NS}>
+    NUM_ID = 10
+    num_xml = f'''<w:num w:numId="{NUM_ID}" {W_NS}>
       <w:abstractNumId w:val="{base_id}"/>
     </w:num>'''
     num_el = parse_xml(num_xml)
     numbering_el.append(num_el)
     
-    # 更新 Heading 样式中的 numId 引用为 10
-    for hlevel in ['Heading 1', 'Heading 2', 'Heading 3', 'Heading 4']:
+    # 直接在每个 Heading Style 的 pPr 中创建/替换 numPr，
+    # 不使用 python-docx 高 API (paragraph_format)，纯 XML 操作
+    for idx, hlevel in enumerate(['Heading 1', 'Heading 2', 'Heading 3', 'Heading 4']):
         style = doc.styles[hlevel]
         pPr = style.element.find(qn('w:pPr'))
-        if pPr is not None:
-            numPr = pPr.find(qn('w:numPr'))
-            if numPr is not None:
-                numId_el = numPr.find(qn('w:numId'))
-                if numId_el is not None:
-                    numId_el.set(qn('w:val'), '10')
+        if pPr is None:
+            pPr = OxmlElement('w:pPr')
+            style.element.insert(0, pPr)
+        # 移除现有的 numPr（如果存在）
+        old_numPr = pPr.find(qn('w:numPr'))
+        if old_numPr is not None:
+            pPr.remove(old_numPr)
+        # 创建新的 numPr
+        numPr = OxmlElement('w:numPr')
+        ilvl_el = OxmlElement('w:ilvl')
+        ilvl_el.set(qn('w:val'), str(idx))
+        numId_el = OxmlElement('w:numId')
+        numId_el.set(qn('w:val'), str(NUM_ID))
+        numPr.append(ilvl_el)
+        numPr.append(numId_el)
+        pPr.append(numPr)
 
 
 def init_styles(doc):
@@ -1077,23 +1089,23 @@ def init_styles(doc):
     # ── Heading 1 (auto-number: "第一部分") ──
     h1 = doc.styles['Heading 1']
     _set_style_font(h1, "Arial", "黑体", 22, bold=True, color="1F3864")
-    _set_style_para(h1, before=26, after=12, line_spacing=1.3, num_id=1, ilvl=0)
+    _set_style_para(h1, before=26, after=12, line_spacing=1.3)
     # heading 1 底部装饰线通过 compose_heading 中的 _add_border_bottom 实现
 
     # ── Heading 2 (auto-number: "1.1") ──
     h2 = doc.styles['Heading 2']
     _set_style_font(h2, "Arial", "黑体", 16, bold=True, color="2F5496")
-    _set_style_para(h2, before=20, after=8, line_spacing=1.25, num_id=1, ilvl=1)
+    _set_style_para(h2, before=20, after=8, line_spacing=1.25)
 
     # ── Heading 3 (auto-number: "1.1.1") ──
     h3 = doc.styles['Heading 3']
     _set_style_font(h3, "Arial", "黑体", 13, bold=True, color="3761B0")
-    _set_style_para(h3, before=14, after=6, line_spacing=1.2, num_id=1, ilvl=2)
+    _set_style_para(h3, before=14, after=6, line_spacing=1.2)
 
     # ── Heading 4 ──
     h4 = doc.styles['Heading 4']
     _set_style_font(h4, "Arial", "黑体", 11.5, bold=True, color="2F5496")
-    _set_style_para(h4, before=10, after=4, line_spacing=1.15, num_id=1, ilvl=3)
+    _set_style_para(h4, before=10, after=4, line_spacing=1.15)
 
     # ── List Bullet ──
     lb = doc.styles['List Bullet']
@@ -1163,11 +1175,31 @@ def main():
         compose_heading(doc, chapter.title, chapter.level)
         compose_section(doc, chapter)
 
+    # 如果输出文件被锁定，保存到临时文件并复制
+    if os.path.exists(output_path):
+        try:
+            os.remove(output_path)
+        except PermissionError:
+            # 被锁定（如 Word 打开中）→ 保存到临时文件
+            import tempfile, shutil
+            fd, tmp_path = tempfile.mkstemp(suffix='.docx')
+            os.close(fd)
+            doc.save(tmp_path)
+            # 等待锁释放(最多5秒)
+            import time
+            for _ in range(10):
+                try:
+                    shutil.copy2(tmp_path, output_path)
+                    break
+                except PermissionError:
+                    time.sleep(0.5)
+            os.remove(tmp_path)
+            print(f"[!] 原文件被锁定，已通过临时文件复制")
+            kb = os.path.getsize(output_path) / 1024
+            print(f"[OK] 文档生成完成: {os.path.basename(output_path)} ({kb:.1f} KB)")
+            print(f"    路径: {output_path}")
+            return
     doc.save(output_path)
-    kb = os.path.getsize(output_path) / 1024
-    print(f"[OK] 文档生成完成: {os.path.basename(output_path)}")
-    print(f"    大小: {kb:.1f} KB")
-    print(f"    路径: {output_path}")
 
 
 if __name__ == '__main__':
