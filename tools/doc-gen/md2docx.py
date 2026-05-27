@@ -51,22 +51,30 @@ class Section:
 
 
 def parse_inline(text):
-    """将内联标记解析为 [(text, bold, italic, code), ...] 结构."""
+    """将内联标记解析为 [(text, bold, italic, code, url), ...] 结构.
+    返回: (text, bold, italic, is_code, url) 元组列表.
+    """
     parts = []
     pos = 0
-    for m in re.finditer(r'(\*\*(.+?)\*\*|\*(.+?)\*|`(.+?)`)', text):
+    # 优先匹配 Markdown 链接 [text](url)，再匹配其他内联标记
+    for m in re.finditer(r'\[([^\]]+)\]\(([^)]+)\)'
+                         r'|(\*\*(.+?)\*\*)'
+                         r'|\*(.+?)\*'
+                         r'|`(.+?)`', text):
         if m.start() > pos:
-            parts.append((text[pos:m.start()], False, False, False))
-        if m.group(2):
-            parts.append((m.group(2), True, False, False))
-        elif m.group(3):
-            parts.append((m.group(3), False, True, False))
-        elif m.group(4):
-            parts.append((m.group(4), False, False, True))
+            parts.append((text[pos:m.start()], False, False, False, None))
+        if m.group(1) and m.group(2):   # [text](url)
+            parts.append((m.group(1), False, False, False, m.group(2)))
+        elif m.group(4):                # **bold**
+            parts.append((m.group(4), True, False, False, None))
+        elif m.group(5):                # *italic*
+            parts.append((m.group(5), False, True, False, None))
+        elif m.group(6):                # `code`
+            parts.append((m.group(6), False, False, True, None))
         pos = m.end()
     if pos < len(text):
-        parts.append((text[pos:], False, False, False))
-    return parts if parts else [(text, False, False, False)]
+        parts.append((text[pos:], False, False, False, None))
+    return parts if parts else [(text, False, False, False, None)]
 
 
 def parse_table_rows(raw_lines):
@@ -183,33 +191,21 @@ def chunk_parse(md_text):
             i += 1
             continue
 
-        # ── 标题 (h1-h3) ──
-        hm = re.match(r'^(#{1,3})\s+(.+)$', s)
+        # ── 标题 (h1-h4) ──
+        hm = re.match(r'^(#{1,4})\s+(.+)$', s)
         if hm:
             flush_block()
             level = len(hm.group(1))
             text = re.sub(r'[\*\`]', '', hm.group(2))
             # 构建章节树
             sec = Section(level=level, title=text)
-            if level == 1:
-                # 根级章节
-                root.subsections.append(sec)
-                stack = [root, sec]
-            elif level == 2:
-                # 找到最近的 h1 父级
-                while stack and stack[-1].level >= level:
-                    stack.pop()
-                if not stack:
-                    stack.append(root)
-                stack[-1].subsections.append(sec)
-                stack.append(sec)
-            elif level == 3:
-                while stack and stack[-1].level >= level:
-                    stack.pop()
-                if not stack:
-                    stack.append(root)
-                stack[-1].subsections.append(sec)
-                stack.append(sec)
+            # 所有层级通用逻辑：弹出 >= 当前层级的栈顶，追加到新父级
+            while stack and stack[-1].level >= level:
+                stack.pop()
+            if not stack:
+                stack.append(root)
+            stack[-1].subsections.append(sec)
+            stack.append(sec)
             current = sec
             i += 1
             continue
@@ -346,20 +342,29 @@ def _set_cell_margins(cell, top=50, bottom=50, left=80, right=80):
 def compose_inline_para(doc, parts, style=None, before=0, after=0,
                         line_spacing=1.5, first_indent=24, alignment=None,
                         font_cn="宋体", font_en="Times New Roman", size=11):
-    """编排一个段落（支持内联格式）. 返回段落对象."""
+    """编排一个段落（支持内联格式 + 超链接）. 返回段落对象."""
     p = doc.add_paragraph()
     if alignment:
         p.alignment = alignment
     _set_para(p, before, after, line_spacing)
     if first_indent:
         p.paragraph_format.first_line_indent = Pt(first_indent)
-    for text, bold, italic, is_code in parts:
+    for item in parts:
+        # parts 元组: (text, bold, italic, is_code, url)
+        text, bold, italic, is_code = item[0], item[1], item[2], item[3]
+        url = item[4] if len(item) > 4 else None
         if not text:
             continue
-        r = p.add_run(text)
-        if is_code:
+        if url:
+            r = p.add_run(text)
+            _set_run_font(r, font_cn, font_en, size, bold, italic,
+                          color="0563C1")
+            r.underline = True
+        elif is_code:
+            r = p.add_run(text)
             _set_run_font(r, "Consolas", "Consolas", size - 1, color="1A1A2E")
         else:
+            r = p.add_run(text)
             _set_run_font(r, font_cn, font_en, size, bold, italic)
     return p
 
@@ -379,6 +384,9 @@ def compose_heading(doc, text, level):
     elif level == 3:
         _set_run_font(r, "黑体", "Arial", 13, bold=True, color="3761B0")
         _set_para(p, before=14, after=6, line_spacing=1.2)
+    elif level == 4:
+        _set_run_font(r, "黑体", "Arial", 11.5, bold=True, color="2F5496")
+        _set_para(p, before=10, after=4, line_spacing=1.15)
 
 
 def compose_table(doc, rows):
@@ -392,16 +400,23 @@ def compose_table(doc, rows):
         for cj in range(min(cols, len(row_data))):
             cell = tbl.rows[ri].cells[cj]
             cell.text = ''
-            _set_cell_margins(cell)
+            _set_cell_margins(cell, top=30, bottom=30, left=60, right=60)
             texts = parse_inline(row_data[cj])
             p = cell.paragraphs[0]
             _set_para(p, before=1, after=1, line_spacing=1.1)
-            for t, b, it, cc in texts:
+            for part in texts:
+                t, b, it, cc = part[0], part[1], part[2], part[3]
+                url = part[4] if len(part) > 4 else None
                 r = p.add_run(t)
                 sz = 9 if ri == 0 else 8.5
                 fn = "黑体" if ri == 0 else "宋体"
-                _set_run_font(r, fn, "Calibri", sz, bold=(b or ri == 0),
-                              color="FFFFFF" if ri == 0 else "1A1A2E")
+                if url:
+                    _set_run_font(r, fn, "Calibri", sz, bold=(b or ri == 0),
+                                  color="0563C1")
+                    r.underline = True
+                else:
+                    _set_run_font(r, fn, "Calibri", sz, bold=(b or ri == 0),
+                                  color="FFFFFF" if ri == 0 else "1A1A2E")
             # 表头样式
             if ri == 0:
                 shd = OxmlElement('w:shd')
@@ -428,6 +443,8 @@ def compose_block(doc, block):
         compose_heading(doc, block.text, 2)
     elif block.type == 'h3':
         compose_heading(doc, block.text, 3)
+    elif block.type == 'h4':
+        compose_heading(doc, block.text, 4)
     elif block.type == 'p':
         compose_inline_para(doc, block.inline, size=11)
     elif block.type == 'table':
@@ -441,27 +458,52 @@ def compose_block(doc, block):
             p.paragraph_format.left_indent = Cm(1.0)
             r0 = p.add_run("\u2022  ")
             _set_run_font(r0, "宋体", "Times New Roman", 10.5)
-            for t, b, it, cc in parts:
+            for part in parts:
+                t, b, it, cc = part[0], part[1], part[2], part[3]
+                url = part[4] if len(part) > 4 else None
                 r = p.add_run(t)
-                _set_run_font(r, "宋体", "Times New Roman", 10.5, bold=b, italic=it,
-                              color="1A1A2E" if cc else None)
+                if url:
+                    _set_run_font(r, "宋体", "Times New Roman", 10.5, bold=b,
+                                  italic=it, color="0563C1")
+                    r.underline = True
+                elif cc:
+                    _set_run_font(r, "Consolas", "Consolas", 9.5, color="1A1A2E")
+                else:
+                    _set_run_font(r, "宋体", "Times New Roman", 10.5, bold=b,
+                                  italic=it)
     elif block.type == 'ol':
         for item_text in block.items:
-            # item_text already includes "N. " prefix
             parts = parse_inline(item_text)
             p = doc.add_paragraph()
             _set_para(p, before=1, after=1, line_spacing=1.4)
             p.paragraph_format.left_indent = Cm(1.0)
-            for t, b, it, cc in parts:
+            for part in parts:
+                t, b, it, cc = part[0], part[1], part[2], part[3]
+                url = part[4] if len(part) > 4 else None
                 r = p.add_run(t)
-                _set_run_font(r, "宋体", "Times New Roman", 10.5, bold=b, italic=it,
-                              color="1A1A2E" if cc else None)
+                if url:
+                    _set_run_font(r, "宋体", "Times New Roman", 10.5, bold=b,
+                                  italic=it, color="0563C1")
+                    r.underline = True
+                elif cc:
+                    _set_run_font(r, "Consolas", "Consolas", 9.5, color="1A1A2E")
+                else:
+                    _set_run_font(r, "宋体", "Times New Roman", 10.5, bold=b,
+                                  italic=it)
     elif block.type == 'quote':
         p = doc.add_paragraph()
         _set_para(p, before=4, after=4, line_spacing=1.3)
-        for t, b, it, cc in block.inline:
+        for part in block.inline:
+            t, b, it, cc = part[0], part[1], part[2], part[3]
+            url = part[4] if len(part) > 4 else None
             r = p.add_run(t)
-            _set_run_font(r, "楷体", "Times New Roman", 10.5, italic=True, color="595959")
+            if url:
+                _set_run_font(r, "楷体", "Times New Roman", 10.5, italic=True,
+                              color="0563C1")
+                r.underline = True
+            else:
+                _set_run_font(r, "楷体", "Times New Roman", 10.5, italic=True,
+                              color="595959")
         # left border
         pPr = p._element.get_or_add_pPr()
         pBdr = parse_xml(
@@ -471,16 +513,25 @@ def compose_block(doc, block):
         )
         pPr.append(pBdr)
     elif block.type == 'code':
+        # 代码块改为正式引用块样式（灰底楷体，去除控制台感觉）
         p = doc.add_paragraph()
-        _set_para(p, before=6, after=6, line_spacing=1.0)
+        _set_para(p, before=6, after=6, line_spacing=1.15)
+        p.paragraph_format.left_indent = Cm(0.5)
+        p.paragraph_format.first_line_indent = Pt(0)
         r = p.add_run(block.text)
-        _set_run_font(r, "Consolas", "Consolas", 8.5, color="1A1A2E")
+        _set_run_font(r, "Consolas", "Consolas", 8.5, color="3D3D3D")
         pPr = p._element.get_or_add_pPr()
         shd = OxmlElement('w:shd')
         shd.set(qn('w:val'), 'clear')
         shd.set(qn('w:color'), 'auto')
-        shd.set(qn('w:fill'), 'F0F0F0')
+        shd.set(qn('w:fill'), 'F5F5F0')
         pPr.append(shd)
+        pBdr = parse_xml(
+            f'<w:pBdr {nsdecls("w")}>'
+            f'  <w:left w:val="single" w:sz="8" w:space="4" w:color="BFBFBF"/>'
+            f'</w:pBdr>'
+        )
+        pPr.append(pBdr)
 
 
 def compose_section(doc, section):
@@ -700,8 +751,9 @@ def main():
 
     doc.save(output_path)
     kb = os.path.getsize(output_path) / 1024
-    print(f"[✓] 文档生成完成: {output_path}")
+    print(f"[OK] 文档生成完成: {os.path.basename(output_path)}")
     print(f"    大小: {kb:.1f} KB")
+    print(f"    路径: {output_path}")
 
 
 if __name__ == '__main__':

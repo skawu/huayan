@@ -220,7 +220,7 @@ if __name__ == '__main__':
         results = [validate(f) for f in files]
         print(f"\n{'='*60}")
         if all(results):
-            print("  全部文件校验通过 ✓")
+            print("  全部文件校验通过 [OK]")
         else:
             print("  部分文件校验不通过 ✗")
             sys.exit(1)
