@@ -4,7 +4,7 @@ Office 交付件校验脚本 — 检查 .docx / .pptx / .xlsx 的完整性和格
 
 用法:
   python validate_docx.py <文件路径>
-  python validate_docx.py          # 检查 dist/ 下所有 Office 文件
+   python validate_docx.py          # 自动检查输出目录下所有 Office 文件
 
 校验项:
   1. 文件存在且可读
@@ -187,18 +187,19 @@ def validate(path):
     return all_ok
 
 
-def find_dist_files():
-    """查找 dist/ 目录下所有 Office 文件."""
+def find_output_files():
+    """查找文档输出目录下所有 Office 文件."""
     script_dir = os.path.dirname(os.path.abspath(__file__))
     project_root = os.path.dirname(os.path.dirname(script_dir))
-    dist_dir = os.path.join(project_root, "dist")
-    if not os.path.isdir(dist_dir):
-        print(f"[!] dist/ 目录不存在: {dist_dir}")
+    output_dir = os.path.join(project_root, "docs", "01-product",
+                              "competitor-intelligence")
+    if not os.path.isdir(output_dir):
+        print(f"[!] 输出目录不存在: {output_dir}")
         return []
     files = []
-    for f in os.listdir(dist_dir):
+    for f in os.listdir(output_dir):
         if f.lower().endswith(('.docx', '.pptx', '.xlsx')):
-            files.append(os.path.join(dist_dir, f))
+            files.append(os.path.join(output_dir, f))
     return sorted(files)
 
 
@@ -211,10 +212,10 @@ if __name__ == '__main__':
             print(f"[!] 文件不存在: {target}")
             sys.exit(1)
     else:
-        # 自动检查 dist/
-        files = find_dist_files()
+        # 自动检查输出目录
+        files = find_output_files()
         if not files:
-            print("[!] dist/ 下未找到 Office 文件")
+            print("[!] 输出目录下未找到 Office 文件")
             sys.exit(1)
         results = [validate(f) for f in files]
         print(f"\n{'='*60}")

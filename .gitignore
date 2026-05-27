@@ -126,6 +126,9 @@ __pycache__/
 # IDE配置
 .vscode/
 .idea/
+
+# 生成输出目录（脚本编排产物放入 docs/ 对应位置，dist/ 非规范路径）
+/dist/
 *.user# 临时/调试输出（自动添加）
 *.so.disabled
 qmllint_*.txt

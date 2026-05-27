@@ -8,7 +8,7 @@ Huayan 场景竞品分析报告 · Word 编排器
 工作流程:
   1. read_md()     — 将 MD 解析为结构化内容树 (Section → Block)
   2. compose()     — 将内容树编排为专业 Word 文档
-  3. output → dist/
+  3. output → docs/01-product/competitor-intelligence/
 
 技术要求:
   python-docx / pandas / lxml
@@ -666,9 +666,10 @@ def main():
 
     md_path = os.path.join(project_root, "docs", "01-product",
                            "competitor-intelligence", "formal-report.md")
-    dist_dir = os.path.join(project_root, "dist")
-    os.makedirs(dist_dir, exist_ok=True)
-    output_path = os.path.join(dist_dir, "Huayan场景竞品分析报告_V3.0.docx")
+    output_dir = os.path.join(project_root, "docs", "01-product",
+                              "competitor-intelligence")
+    os.makedirs(output_dir, exist_ok=True)
+    output_path = os.path.join(output_dir, "Huayan场景竞品分析报告_V3.0.docx")
 
     # ── Step 1: 读取 MD，解析为内容树 ──
     md_text = open(md_path, 'r', encoding='utf-8').read()
