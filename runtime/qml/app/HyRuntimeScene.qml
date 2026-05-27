@@ -7,6 +7,7 @@ import "RuntimeTemplateResolver.js" as RuntimeTemplateResolver
 
 Item {
     id: sceneRoot
+    objectName: "runtimeScene"
 
     property var projectDocument: ({})
     readonly property var activeProjectModel: projectDocument && projectDocument.project ? projectDocument.project : projectDocument

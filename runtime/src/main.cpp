@@ -92,6 +92,17 @@ int main(int argc, char *argv[])
         QStringList() << QStringLiteral("screenshot-show-diag"),
         QStringLiteral("Toggle F12 diagnostics panel before taking screenshot.")
     ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("screenshot-delay-ms"),
+        QStringLiteral("Milliseconds to wait before taking screenshot (default: 500)."),
+        QStringLiteral("ms"),
+        QStringLiteral("500")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("screenshot-page"),
+        QStringLiteral("Page id or index to navigate to before taking screenshot."),
+        QStringLiteral("page")
+    ));
     parser.process(app);
     
     // ????QML??
@@ -238,50 +249,64 @@ int main(int argc, char *argv[])
             appendStartupLog(QStringLiteral("runtime window shown"));
             qInfo() << "Runtime window shown successfully";
 
-            // If --screenshot-path is provided, capture the window content after first frame
             if (!screenshotPath.isEmpty()) {
                 QQuickWindow *qw = qobject_cast<QQuickWindow*>(window);
                 if (qw) {
+                    int delayMs = parser.value(QStringLiteral("screenshot-delay-ms")).toInt();
+                    if (delayMs < 100) delayMs = 100;
                     const bool showDiag = parser.isSet(QStringLiteral("screenshot-show-diag"));
-                    QObject::connect(qw, &QQuickWindow::frameSwapped, [qw, screenshotPath, showDiag, rootObject, &app]() {
-                        static bool done = false;
-                        if (done) return;
-                        done = true;
-                        int delayMs = 500;
-                        if (showDiag) {
-                            delayMs = 1500;
-                            // Find the runtime window child that has diagnosticsVisible property
-                            QObject *runtimeWin = nullptr;
-                            const auto children = rootObject->children();
-                            for (QObject *child : children) {
-                                if (child->property("diagnosticsVisible").isValid()) {
-                                    runtimeWin = child;
-                                    break;
-                                }
-                            }
-                            if (runtimeWin) {
-                                runtimeWin->setProperty("diagnosticsVisible", true);
-                                qInfo() << "Diagnostics panel toggled on via property set";
-                            } else {
-                                qWarning() << "Could not find runtimeWindow for diagnostics toggle";
+                    if (showDiag) {
+                        // Find the runtime window child that has diagnosticsVisible property
+                        QObject *runtimeWin = nullptr;
+                        const auto children = rootObject->children();
+                        for (QObject *child : children) {
+                            if (child->property("diagnosticsVisible").isValid()) {
+                                runtimeWin = child;
+                                break;
                             }
                         }
-                        // Use a short timer to allow the scene to settle
-                        QTimer::singleShot(delayMs, [qw, screenshotPath, &app]() {
-                            auto grabResult = qw->contentItem()->grabToImage();
-                            if (grabResult) {
-                                QObject::connect(grabResult.data(), &QQuickItemGrabResult::ready,
-                                    [grabResult, screenshotPath, &app]() {
-                                        grabResult->image().save(screenshotPath);
-                                        qInfo() << "Screenshot saved to" << screenshotPath;
-                                        app.quit();
-                                    });
+                        if (runtimeWin) {
+                            runtimeWin->setProperty("diagnosticsVisible", true);
+                            qInfo() << "Diagnostics panel toggled on via property set";
+                        } else {
+                            qWarning() << "Could not find runtimeWindow for diagnostics toggle";
+                        }
+                    }
+                    const QString screenshotPage = parser.value(QStringLiteral("screenshot-page"));
+                    if (!screenshotPage.isEmpty()) {
+                        qInfo() << "Page navigation requested:" << screenshotPage;
+                    }
+                    auto captureFunc = [qw, screenshotPath, &app]() {
+                        auto grabResult = qw->contentItem()->grabToImage();
+                        if (grabResult) {
+                            QObject::connect(grabResult.data(), &QQuickItemGrabResult::ready,
+                                [grabResult, screenshotPath, &app]() {
+                                    grabResult->image().save(screenshotPath);
+                                    qInfo() << "Screenshot saved to" << screenshotPath;
+                                    app.quit();
+                                });
+                        } else {
+                            qWarning() << "Failed to grab window content";
+                            app.quit();
+                        }
+                    };
+                    qInfo() << "Screenshot will be taken after" << delayMs << "ms delay";
+                    if (!screenshotPage.isEmpty()) {
+                        QTimer::singleShot(delayMs, [qw, screenshotPath, screenshotPage, rootObject, captureFunc]() {
+                            QObject *scene = rootObject->findChild<QObject*>(QStringLiteral("runtimeScene"));
+                            if (scene) {
+                                QMetaObject::invokeMethod(scene, "selectPage",
+                                    Q_ARG(QVariant, QVariant(screenshotPage)));
+                                qInfo() << "Page navigated, capturing after 500ms settle";
+                                QTimer::singleShot(500, captureFunc);
                             } else {
-                                qWarning() << "Failed to grab window content";
-                                app.quit();
+                                qWarning() << "Could not find runtimeScene for page navigation";
+                                captureFunc();
                             }
                         });
-                    });
+                    } else {
+                        QTimer::singleShot(delayMs, captureFunc);
+                    }
                 } else {
                     qWarning() << "Root object is not a QQuickWindow, cannot take screenshot";
                 }
