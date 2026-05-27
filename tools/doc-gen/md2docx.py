@@ -50,6 +50,25 @@ class Section:
     subsections: List['Section'] = field(default_factory=list)
 
 
+def strip_heading_number(text, level):
+    """去除标题中的硬编码编号，让 Word 自动编号接管.
+    
+    "第一部分 前言与框架" → "前言与框架"
+    "1.1 报告目的"       → "报告目的"
+    "2.0.1 行业规模"     → "行业规模"
+    """
+    if level == 1:
+        # H1: "第X部分" (X=Chinese numeral) or "# Huayan ..." document title
+        m = re.match(r'^第[一二三四五六七八九十百零]+部分\s+', text)
+        if m:
+            return text[m.end():]
+    # Any level: "X.X.X" or "X.X" prefix
+    m = re.match(r'^(\d+\.)+\d+\s+', text)
+    if m:
+        return text[m.end():]
+    return text
+
+
 def parse_inline(text):
     """将内联标记解析为 [(text, bold, italic, code, url), ...] 结构.
     返回: (text, bold, italic, is_code, url) 元组列表.
@@ -374,7 +393,9 @@ def compose_heading(doc, text, level):
     """编排标题（样式在 init_styles 中已定义，此处仅应用 Style + 设置文本）."""
     p = doc.add_paragraph()
     p.style = doc.styles[f'Heading {level}']
-    p.add_run(text)
+    # 去除硬编码编号，由 Word 自动编号接管
+    clean = strip_heading_number(text, level)
+    p.add_run(clean)
     if level == 1:
         _add_border_bottom(p, "2F5496")
 
@@ -385,6 +406,26 @@ def compose_table(doc, rows):
     tbl = doc.add_table(rows=len(rows), cols=cols)
     tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
     tbl.style = 'Table Grid'
+
+    # 设置列宽（比例分配）
+    if cols <= 2:
+        widths_pct = [30, 70] if cols == 2 else [100]
+    elif cols == 3:
+        widths_pct = [25, 40, 35]
+    elif cols == 4:
+        widths_pct = [20, 30, 30, 20]
+    else:
+        # 5+ 列：首列较宽(18%)，其余均分
+        rem = 100 - 18
+        each = rem // (cols - 1)
+        widths_pct = [18] + [each] * (cols - 1)
+        # 修正舍入误差
+        diff = 100 - sum(widths_pct)
+        if diff != 0:
+            widths_pct[-1] += diff
+
+    page_width = 14.66  # A4 可用宽度 (cm)
+    col_widths_cm = [page_width * p / 100 for p in widths_pct]
 
     for ri, row_data in enumerate(rows):
         for cj in range(min(cols, len(row_data))):
@@ -436,11 +477,15 @@ def compose_table(doc, rows):
                 tbl.rows[ri]._tr.insert(0, trPr)
             tblHeader = OxmlElement('w:tblHeader')
             tblHeader.set(qn('w:val'), 'true')
-            # 移除重复的 tblHeader
             existing = trPr.findall(qn('w:tblHeader'))
             for e in existing:
                 trPr.remove(e)
             trPr.append(tblHeader)
+
+    # 设置列宽（应用到所有行）
+    for ri in range(len(rows)):
+        for cj in range(min(cols, len(col_widths_cm))):
+            tbl.rows[ri].cells[cj].width = Cm(col_widths_cm[cj])
 
     doc.add_paragraph().paragraph_format.space_after = Pt(4)
 
@@ -622,6 +667,7 @@ def build_cover(doc):
 
     # 元数据表
     meta = [
+        ("文档编号", "HY-RPT-001-2026"),
         ("文档版本", "V1.0"),
         ("编制日期", "2026年5月"),
         ("密级", "内部资料"),
@@ -652,13 +698,20 @@ def build_cover(doc):
 
 
 def build_content_section(doc):
-    """创建内容节（含页眉页脚）."""
+    """创建内容节（含页眉页脚，阿拉伯数字页码）."""
     doc.add_section()
     sec = doc.sections[-1]
     sec.top_margin = Cm(2.54)
     sec.bottom_margin = Cm(2.54)
     sec.left_margin = Cm(3.17)
     sec.right_margin = Cm(3.17)
+
+    # 页码格式：阿拉伯数字
+    sectPr = sec._sectPr
+    pgNumType = OxmlElement('w:pgNumType')
+    pgNumType.set(qn('w:fmt'), 'decimal')
+    pgNumType.set(qn('w:start'), '1')
+    sectPr.append(pgNumType)
 
     hdr = sec.header
     hdr.is_linked_to_previous = False
@@ -783,6 +836,86 @@ def build_revision_table(doc):
     doc.add_page_break()
 
 
+def build_glossary(doc):
+    """缩略语表."""
+    compose_heading(doc, "缩略语", 1)
+
+    terms = [
+        ("AGV", "自动导引车（Automated Guided Vehicle）"),
+        ("BAS", "楼宇自控系统（Building Automation System）"),
+        ("DCS", "分布式控制系统（Distributed Control System）"),
+        ("GIS", "地理信息系统（Geographic Information System）"),
+        ("HMI", "人机界面（Human-Machine Interface）"),
+        ("KTC", "天津华宁皮带集控系统系列"),
+        ("MES", "制造执行系统（Manufacturing Execution System）"),
+        ("MQTT", "消息队列遥测传输（Message Queuing Telemetry Transport）"),
+        ("OPC UA", "开放平台通信统一架构（Open Platform Communications Unified Architecture）"),
+        ("PID", "比例-积分-微分控制（Proportional-Integral-Derivative）"),
+        ("PLC", "可编程逻辑控制器（Programmable Logic Controller）"),
+        ("PTZ", "云台变焦（Pan-Tilt-Zoom）"),
+        ("SAC", "支架电液控系统（天玛智控子系统）"),
+        ("SAM", "综采自动化控制系统（天玛智控）"),
+        ("SAP", "泵站控制系统（天玛智控子系统）"),
+        ("SAV", "工作面视频系统（天玛智控子系统）"),
+        ("SCADA", "监控与数据采集系统（Supervisory Control and Data Acquisition）"),
+        ("SIP", "会话发起协议（Session Initiation Protocol）"),
+        ("SIS", "安全仪表系统（Safety Instrumented System）"),
+        ("TBM", "隧道掘进机（Tunnel Boring Machine）"),
+        ("TOC", "目录（Table of Contents）"),
+        ("VoIP", "基于 IP 的语音传输（Voice over IP）"),
+        ("WCS", "仓储控制系统（Warehouse Control System）"),
+        ("WMS", "仓储管理系统（Warehouse Management System）"),
+    ]
+
+    tbl = doc.add_table(rows=len(terms) + 1, cols=2)
+    tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+    tbl.style = 'Table Grid'
+
+    headers = ["缩略语", "全称 / 说明"]
+    for ci, h in enumerate(headers):
+        cell = tbl.rows[0].cells[ci]
+        cell.text = ""
+        p = cell.paragraphs[0]
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p.style = doc.styles['Normal']
+        p.paragraph_format.first_line_indent = Pt(0)
+        r = p.add_run(h)
+        _set_run_font(r, "黑体", "Arial", 9, bold=True, color="FFFFFF")
+        shd = OxmlElement('w:shd')
+        shd.set(qn('w:val'), 'clear')
+        shd.set(qn('w:color'), 'auto')
+        shd.set(qn('w:fill'), '2F5496')
+        cell._tc.get_or_add_tcPr().append(shd)
+
+    trPr = tbl.rows[0]._tr.find(qn('w:trPr'))
+    if trPr is None:
+        trPr = OxmlElement('w:trPr')
+        tbl.rows[0]._tr.insert(0, trPr)
+    th = OxmlElement('w:tblHeader')
+    th.set(qn('w:val'), 'true')
+    trPr.append(th)
+
+    for ri, (abbr, full) in enumerate(terms, 1):
+        for ci, val in enumerate([abbr, full]):
+            cell = tbl.rows[ri].cells[ci]
+            cell.text = ""
+            p = cell.paragraphs[0]
+            p.style = doc.styles['Normal']
+            p.paragraph_format.first_line_indent = Pt(0)
+            r = p.add_run(val)
+            sz = 9 if ci == 0 else 8.5
+            fn = "黑体" if ci == 0 else "宋体"
+            _set_run_font(r, fn, "Times New Roman", sz, bold=(ci == 0))
+            if ri % 2 == 0:
+                shd = OxmlElement('w:shd')
+                shd.set(qn('w:val'), 'clear')
+                shd.set(qn('w:color'), 'auto')
+                shd.set(qn('w:fill'), 'F5F7FA')
+                cell._tc.get_or_add_tcPr().append(shd)
+
+    doc.add_page_break()
+
+
 # ═══════════════════════════════════════════════
 # 第三阶段：样式初始化（Style 级定义）
 # ═══════════════════════════════════════════════
@@ -812,7 +945,8 @@ def _set_style_font(style, ascii_font="Times New Roman", ea_font="宋体",
 
 
 def _set_style_para(style, before=0, after=0, line_spacing=1.35,
-                    alignment=None, first_indent=None, keep_with_next=True):
+                    alignment=None, first_indent=None, keep_with_next=True,
+                    num_id=None, ilvl=None):
     """设置 Word Style 的段落属性."""
     pf = style.paragraph_format
     pf.space_before = Pt(before)
@@ -824,6 +958,112 @@ def _set_style_para(style, before=0, after=0, line_spacing=1.35,
         pf.first_line_indent = Pt(first_indent)
     if keep_with_next:
         pf.keep_with_next = True
+    if num_id is not None and ilvl is not None:
+        pPr = style.element.find(qn('w:pPr'))
+        if pPr is None:
+            pPr = OxmlElement('w:pPr')
+            style.element.insert(0, pPr)
+        numPr = OxmlElement('w:numPr')
+        ilvl_el = OxmlElement('w:ilvl')
+        ilvl_el.set(qn('w:val'), str(ilvl))
+        numId_el = OxmlElement('w:numId')
+        numId_el.set(qn('w:val'), str(num_id))
+        numPr.append(ilvl_el)
+        numPr.append(numId_el)
+        pPr.append(numPr)
+
+
+def init_numbering(doc):
+    """创建多级列表绑定到 Heading 样式，实现标题自动编号.
+    
+    编号格式:
+      Heading 1: "第一部分" "第二部分" ... (chineseCounting)
+      Heading 2: "1.1" "1.2" ... (decimal)
+      Heading 3: "1.1.1" "2.0.1" ... (decimal)
+      Heading 4: 无自动编号
+    """
+    W_NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    
+    numbering_part = doc.part.numbering_part
+    numbering_el = numbering_part._element
+    
+    # 避免与 python-docx 默认 abstractNum(0-8) 冲突
+    existing_ids = set()
+    for ab in numbering_el.findall(qn('w:abstractNum')):
+        aid = ab.get(qn('w:abstractNumId'))
+        if aid is not None:
+            existing_ids.add(int(aid))
+    base_id = max(existing_ids) + 1 if existing_ids else 9
+    
+    ab_xml = f'''<w:abstractNum w:abstractNumId="{base_id}" {W_NS}>
+      <w:multiLevelType w:val="multilevel"/>
+      <w:lvl w:ilvl="0">
+        <w:start w:val="1"/>
+        <w:numFmt w:val="chineseCounting"/>
+        <w:lvlText w:val="第%1部分"/>
+        <w:lvlJc w:val="left"/>
+        <w:pPr><w:ind w:left="0" w:hanging="420"/></w:pPr>
+        <w:rPr>
+          <w:rFonts w:ascii="Arial" w:eastAsia="黑体" w:hAnsi="Arial" w:cs="Arial"/>
+          <w:sz w:val="44"/>
+          <w:b/>
+          <w:color w:val="1F3864"/>
+        </w:rPr>
+      </w:lvl>
+      <w:lvl w:ilvl="1">
+        <w:start w:val="1"/>
+        <w:numFmt w:val="decimal"/>
+        <w:lvlText w:val="%1.%2"/>
+        <w:lvlJc w:val="left"/>
+        <w:pPr><w:ind w:left="480" w:hanging="480"/></w:pPr>
+        <w:rPr>
+          <w:rFonts w:ascii="Arial" w:eastAsia="黑体" w:hAnsi="Arial" w:cs="Arial"/>
+          <w:sz w:val="32"/>
+          <w:b/>
+          <w:color w:val="2F5496"/>
+        </w:rPr>
+      </w:lvl>
+      <w:lvl w:ilvl="2">
+        <w:start w:val="1"/>
+        <w:numFmt w:val="decimal"/>
+        <w:lvlText w:val="%1.%2.%3"/>
+        <w:lvlJc w:val="left"/>
+        <w:pPr><w:ind w:left="720" w:hanging="480"/></w:pPr>
+        <w:rPr>
+          <w:rFonts w:ascii="Arial" w:eastAsia="黑体" w:hAnsi="Arial" w:cs="Arial"/>
+          <w:sz w:val="26"/>
+          <w:b/>
+          <w:color w:val="3761B0"/>
+        </w:rPr>
+      </w:lvl>
+      <w:lvl w:ilvl="3">
+        <w:start w:val="1"/>
+        <w:numFmt w:val="decimal"/>
+        <w:lvlText w:val="%1.%2.%3.%4"/>
+        <w:lvlJc w:val="left"/>
+        <w:pPr><w:ind w:left="960" w:hanging="480"/></w:pPr>
+      </w:lvl>
+    </w:abstractNum>'''
+    
+    ab_el = parse_xml(ab_xml)
+    numbering_el.append(ab_el)
+    
+    num_xml = f'''<w:num w:numId="10" {W_NS}>
+      <w:abstractNumId w:val="{base_id}"/>
+    </w:num>'''
+    num_el = parse_xml(num_xml)
+    numbering_el.append(num_el)
+    
+    # 更新 Heading 样式中的 numId 引用为 10
+    for hlevel in ['Heading 1', 'Heading 2', 'Heading 3', 'Heading 4']:
+        style = doc.styles[hlevel]
+        pPr = style.element.find(qn('w:pPr'))
+        if pPr is not None:
+            numPr = pPr.find(qn('w:numPr'))
+            if numPr is not None:
+                numId_el = numPr.find(qn('w:numId'))
+                if numId_el is not None:
+                    numId_el.set(qn('w:val'), '10')
 
 
 def init_styles(doc):
@@ -834,26 +1074,26 @@ def init_styles(doc):
     _set_style_para(ns, before=0, after=4, line_spacing=1.35,
                     first_indent=24, keep_with_next=False)
 
-    # ── Heading 1 ──
+    # ── Heading 1 (auto-number: "第一部分") ──
     h1 = doc.styles['Heading 1']
     _set_style_font(h1, "Arial", "黑体", 22, bold=True, color="1F3864")
-    _set_style_para(h1, before=26, after=12, line_spacing=1.3)
+    _set_style_para(h1, before=26, after=12, line_spacing=1.3, num_id=1, ilvl=0)
     # heading 1 底部装饰线通过 compose_heading 中的 _add_border_bottom 实现
 
-    # ── Heading 2 ──
+    # ── Heading 2 (auto-number: "1.1") ──
     h2 = doc.styles['Heading 2']
     _set_style_font(h2, "Arial", "黑体", 16, bold=True, color="2F5496")
-    _set_style_para(h2, before=20, after=8, line_spacing=1.25)
+    _set_style_para(h2, before=20, after=8, line_spacing=1.25, num_id=1, ilvl=1)
 
-    # ── Heading 3 ──
+    # ── Heading 3 (auto-number: "1.1.1") ──
     h3 = doc.styles['Heading 3']
     _set_style_font(h3, "Arial", "黑体", 13, bold=True, color="3761B0")
-    _set_style_para(h3, before=14, after=6, line_spacing=1.2)
+    _set_style_para(h3, before=14, after=6, line_spacing=1.2, num_id=1, ilvl=2)
 
     # ── Heading 4 ──
     h4 = doc.styles['Heading 4']
     _set_style_font(h4, "Arial", "黑体", 11.5, bold=True, color="2F5496")
-    _set_style_para(h4, before=10, after=4, line_spacing=1.15)
+    _set_style_para(h4, before=10, after=4, line_spacing=1.15, num_id=1, ilvl=3)
 
     # ── List Bullet ──
     lb = doc.styles['List Bullet']
@@ -886,11 +1126,21 @@ def main():
     # ── Step 1: 读取 MD，解析为内容树 ──
     md_text = open(md_path, 'r', encoding='utf-8').read()
     chapters = chunk_parse(md_text)
-    print(f"[*] 内容解析完成: {len(chapters)} 个顶层章节")
+    # 如果顶层只有 H1（文档标题），取它的子章节作为真正的"章"
+    if len(chapters) == 1 and chapters[0].level == 1:
+        chapters = chapters[0].subsections
+    print(f"[*] 内容解析完成: {len(chapters)} 个章节")
 
-    # ── Step 2: 创建空白文档 + 初始化样式 ──
+    # ── Step 2: 创建空白文档 + 初始化样式 + 多级编号 ──
     doc = Document()
     init_styles(doc)
+    init_numbering(doc)
+
+    # 文档属性
+    doc.core_properties.title = "Huayan 场景竞品分析报告"
+    doc.core_properties.subject = "工业场景拆解及竞品情报"
+    doc.core_properties.author = "Huayan 产品组"
+    doc.core_properties.category = "正式竞品报告"
 
     # ── Step 3: 编排封面 + 内容节 ──
     build_cover(doc)
@@ -905,7 +1155,10 @@ def main():
     # ── Step 6: 修订记录表 ──
     build_revision_table(doc)
 
-    # ── Step 7: 编排各章节 ──
+    # ── Step 7: 缩略语表 ──
+    build_glossary(doc)
+
+    # ── Step 8: 编排各章节 ──
     for chapter in chapters:
         compose_heading(doc, chapter.title, chapter.level)
         compose_section(doc, chapter)
