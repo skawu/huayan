@@ -13,6 +13,7 @@
 #include <QDir>
 #include <QTimer>
 #include <QTextStream>
+#include <QProcess>
 #include <QtGui/QWindow>
 
 #include "core/services/itagservice.h"
@@ -102,6 +103,23 @@ int main(int argc, char *argv[])
         QStringList() << QStringLiteral("screenshot-page"),
         QStringLiteral("Page id or index to navigate to before taking screenshot."),
         QStringLiteral("page")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("record"),
+        QStringLiteral("Record a screencast video of the running app (captures sequential frames, then ffmpeg stitch)."),
+        QStringLiteral("file")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("record-fps"),
+        QStringLiteral("Frames per second (default: 2)."),
+        QStringLiteral("fps"),
+        QStringLiteral("2")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("record-duration"),
+        QStringLiteral("Recording duration in seconds (default: 15)."),
+        QStringLiteral("sec"),
+        QStringLiteral("15")
     ));
     parser.process(app);
     
@@ -309,6 +327,124 @@ int main(int argc, char *argv[])
                     }
                 } else {
                     qWarning() << "Root object is not a QQuickWindow, cannot take screenshot";
+                }
+            }
+
+            // Recording mode — inside if(window), after screenshot path handling
+            const QString recordPath = parser.value(QStringLiteral("record"));
+            if (!recordPath.isEmpty()) {
+                QQuickWindow *qw = qobject_cast<QQuickWindow*>(window);
+                if (!qw) {
+                    qWarning() << "Cannot record: root object is not a QQuickWindow";
+                } else {
+                    int fps = parser.value(QStringLiteral("record-fps")).toInt();
+                    if (fps < 1) fps = 1;
+                    if (fps > 10) fps = 10;
+                    int durationSec = parser.value(QStringLiteral("record-duration")).toInt();
+                    if (durationSec < 3) durationSec = 3;
+                    if (durationSec > 60) durationSec = 60;
+                    int totalFrames = fps * durationSec;
+                    int intervalMs = 1000 / fps;
+                    const QString absRecordPath = QFileInfo(recordPath).absoluteFilePath();
+                    const QString frameDir = QDir::temp().filePath(
+                        QStringLiteral("huayan_record_%1").arg(QCoreApplication::applicationPid()));
+                    QDir().mkpath(frameDir);
+                    qInfo() << "Recording:" << absRecordPath
+                            << totalFrames << "frames at" << fps << "fps"
+                            << "frames in" << frameDir;
+
+                    struct SceneAction { int frame; QString page; bool toggleDiagOn; bool toggleDiagOff; };
+                    QVector<SceneAction> scenes;
+                    scenes.append({0, QString(), false, false});
+                    int fiveSec = 5 * fps;
+                    int halfWay = totalFrames / 2;
+                    scenes.append({fiveSec, QString(), true, false});
+                    scenes.append({fiveSec + fps, QString(), false, true});
+                    scenes.append({halfWay, QStringLiteral("1"), false, false});
+                    scenes.append({halfWay + 3*fps, QStringLiteral("0"), false, false});
+
+                    auto *recordTimer = new QTimer(&app);
+                    int *currentFrame = new int(0);
+                    QObject::connect(recordTimer, &QTimer::timeout,
+                        [qw, frameDir, absRecordPath, &app, currentFrame, totalFrames, fps,
+                         intervalMs, scenes, rootObject, recordTimer]() {
+
+                        if (*currentFrame >= totalFrames) {
+                            qInfo() << "Recording complete. Stitching" << totalFrames << "frames...";
+                            recordTimer->stop();
+                            QProcess *ffmpeg = new QProcess();
+                            ffmpeg->setWorkingDirectory(frameDir);
+                            QObject::connect(ffmpeg, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+                                [ffmpeg, frameDir, absRecordPath, &app](int exitCode, QProcess::ExitStatus) {
+                                if (exitCode == 0) {
+                                    qInfo() << "Video saved to" << absRecordPath;
+                                } else {
+                                    qWarning() << "ffmpeg failed:" << ffmpeg->readAllStandardError();
+                                }
+                                QDir(frameDir).removeRecursively();
+                                app.quit();
+                            });
+                            ffmpeg->start(QStringLiteral("ffmpeg"), {
+                                QStringLiteral("-y"),
+                                QStringLiteral("-framerate"), QString::number(fps),
+                                QStringLiteral("-i"), QStringLiteral("frame_%05d.png"),
+                                QStringLiteral("-c:v"), QStringLiteral("libx264"),
+                                QStringLiteral("-pix_fmt"), QStringLiteral("yuv420p"),
+                                QStringLiteral("-preset"), QStringLiteral("fast"),
+                                absRecordPath
+                            });
+                            return;
+                        }
+
+                        for (const auto &scene : scenes) {
+                            if (scene.frame == *currentFrame) {
+                                if (!scene.page.isEmpty()) {
+                                    QObject *sceneObj = rootObject->findChild<QObject*>(
+                                        QStringLiteral("runtimeScene"));
+                                    if (sceneObj) {
+                                        QMetaObject::invokeMethod(sceneObj, "selectPage",
+                                            Q_ARG(QVariant, QVariant(scene.page)));
+                                    }
+                                }
+                                if (scene.toggleDiagOn) {
+                                    const auto children = rootObject->children();
+                                    for (QObject *child : children) {
+                                        if (child->property("diagnosticsVisible").isValid()) {
+                                            child->setProperty("diagnosticsVisible", true);
+                                            qInfo() << "Diagnostics ON at frame" << *currentFrame;
+                                            break;
+                                        }
+                                    }
+                                }
+                                if (scene.toggleDiagOff) {
+                                    const auto children = rootObject->children();
+                                    for (QObject *child : children) {
+                                        if (child->property("diagnosticsVisible").isValid()) {
+                                            child->setProperty("diagnosticsVisible", false);
+                                            qInfo() << "Diagnostics OFF at frame" << *currentFrame;
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        auto grabResult = qw->contentItem()->grabToImage();
+                        if (grabResult) {
+                            QString framePath = QStringLiteral("%1/frame_%2.png")
+                                .arg(frameDir)
+                                .arg(*currentFrame + 1, 5, 10, QChar('0'));
+                            QObject::connect(grabResult.data(), &QQuickItemGrabResult::ready,
+                                [grabResult, framePath]() {
+                                    grabResult->image().save(framePath);
+                                });
+                        }
+                        if ((*currentFrame) % (fps * 2) == 0) {
+                            qInfo() << "Recording frame" << (*currentFrame + 1) << "/" << totalFrames;
+                        }
+                        (*currentFrame)++;
+                    });
+                    recordTimer->start(intervalMs);
                 }
             }
         } else {
