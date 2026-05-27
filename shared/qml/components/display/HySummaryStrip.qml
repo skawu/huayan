@@ -1,41 +1,39 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "../../theme"
 
 Rectangle {
     id: root
 
     property var items: []
     property real blockSpacing: 16
-    property color panelColor: "#0b1722"
-    property color lineColor: "#214767"
-    property color blockColor: "#102637"
-    property color blockLineColor: "#17364d"
-    property color textColor: "#dbe8f2"
-    property color mutedTextColor: "#7e97ac"
+    property color panelColor: ThemeTokens.colorBgSurface
+    property color lineColor: ThemeTokens.colorBorder
+    property color blockColor: ThemeTokens.colorBgPanel
+    property color blockLineColor: ThemeTokens.colorBorder
+    property color textColor: ThemeTokens.colorTextPrimary
+    property color mutedTextColor: ThemeTokens.colorTextSecondary
     readonly property var normalizedItems: normalizeItems(items)
 
     function normalizeItems(inputItems) {
-        if (Array.isArray(inputItems)) {
+        if (Array.isArray(inputItems))
             return inputItems
-        }
-        if (inputItems && Array.isArray(inputItems.items)) {
+        if (inputItems && Array.isArray(inputItems.items))
             return inputItems.items
-        }
-        if (inputItems && Array.isArray(inputItems.entries)) {
+        if (inputItems && Array.isArray(inputItems.entries))
             return inputItems.entries
-        }
         return []
     }
 
-    radius: 20
+    radius: 12
     color: panelColor
     border.width: 1
     border.color: lineColor
 
     Row {
         anchors.fill: parent
-        anchors.margins: 18
+        anchors.margins: 16
         spacing: root.blockSpacing
 
         Repeater {
@@ -43,20 +41,33 @@ Rectangle {
 
             delegate: Rectangle {
                 id: summaryBlock
-
                 required property var modelData
+                property color itemTone: modelData.tone ? modelData.tone : ThemeTokens.colorAccent
 
-                width: (parent.width - root.blockSpacing * (root.normalizedItems.length - 1)) / Math.max(root.normalizedItems.length, 1)
+                width: (parent.width - root.blockSpacing * (root.normalizedItems.length - 1))
+                       / Math.max(root.normalizedItems.length, 1)
                 height: parent.height
-                radius: 16
+                radius: 10
                 color: root.blockColor
                 border.width: 1
                 border.color: root.blockLineColor
 
+                Rectangle {
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    height: 3
+                    radius: 2
+                    color: itemTone
+                    anchors.topMargin: 6
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 12
+                }
+
                 Column {
                     anchors.fill: parent
                     anchors.margins: 14
-                    spacing: 8
+                    spacing: 6
 
                     Row {
                         spacing: 8
@@ -64,15 +75,17 @@ Rectangle {
                         Rectangle {
                             width: 8
                             height: 18
-                            radius: 4
-                            color: summaryBlock.modelData.tone ? summaryBlock.modelData.tone : "#4eb2ff"
+                            radius: 3
+                            color: itemTone
                         }
 
                         Text {
-                            text: summaryBlock.modelData.title ? summaryBlock.modelData.title : "Summary"
+                            text: modelData.title ? modelData.title : "Summary"
                             color: root.textColor
-                            font.pixelSize: 15
+                            font.pixelSize: 14
+                            font.family: ThemeTokens.fontHeading
                             font.bold: true
+                            anchors.verticalCenter: parent.verticalCenter
                         }
                     }
 
@@ -83,11 +96,24 @@ Rectangle {
                     }
 
                     Text {
-                        text: summaryBlock.modelData.description ? summaryBlock.modelData.description : "--"
+                        text: modelData.description ? modelData.description : "--"
                         color: root.mutedTextColor
                         wrapMode: Text.WordWrap
                         width: parent.width
                         font.pixelSize: 12
+                        font.family: ThemeTokens.fontBody
+                        lineHeight: 1.4
+                        maximumLineCount: 3
+                        elide: Text.ElideRight
+                    }
+
+                    Text {
+                        text: modelData.count !== undefined ? modelData.count + " 项" : ""
+                        color: itemTone
+                        font.pixelSize: 11
+                        font.family: ThemeTokens.fontBody
+                        font.bold: true
+                        visible: modelData.count !== undefined
                     }
                 }
             }

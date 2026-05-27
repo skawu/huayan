@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "../../theme"
 
 Rectangle {
     id: root
@@ -10,77 +11,145 @@ Rectangle {
     property string unit: ""
     property string status: "normal"
     property string trend: "stable"
+    property string iconName: ""
     property bool emphasis: false
-    property color toneColor: "#2dc6ff"
-    property color panelColor: "#0d1d2b"
-    property color lineColor: "#214767"
-    property color textColor: "#dbe8f2"
-    property color mutedTextColor: "#7e97ac"
+    property color toneColor: ThemeTokens.colorAccent
+    property color panelColor: ThemeTokens.colorBgSurface
+    property color lineColor: ThemeTokens.colorBorder
+    property color textColor: ThemeTokens.colorTextPrimary
+    property color mutedTextColor: ThemeTokens.colorTextSecondary
+    property color valueColor: textColor
+
     readonly property color statusColor: {
-        if (status === "alarm") {
-            return "#ff6f6f"
-        }
-        if (status === "warning") {
-            return "#ffb24d"
-        }
+        if (status === "alarm" || status === "danger")   return "#FF4444"
+        if (status === "warning") return "#FFA500"
+        if (status === "offline" || status === "disabled") return "#9E9E9E"
         return toneColor
     }
 
-    radius: 18
+    readonly property string trendArrow: {
+        if (trend === "up")    return "\u25B2"
+        if (trend === "down")  return "\u25BC"
+        return "\u25C6"
+    }
+
+    readonly property color trendColor: {
+        if (trend === "up")    return "#4CAF50"
+        if (trend === "down")  return "#FF4444"
+        return mutedTextColor
+    }
+
+    radius: 12
     color: panelColor
     border.width: 1
     border.color: lineColor
 
+    Behavior on color { ColorAnimation { duration: 200 } }
+
     Rectangle {
         anchors.left: parent.left
+        anchors.right: parent.right
         anchors.top: parent.top
-        anchors.bottom: parent.bottom
-        width: 4
-        radius: 4
-        color: root.toneColor
+        height: 3
+        radius: 2
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0.0; color: root.statusColor }
+            GradientStop { position: 0.6; color: root.toneColor }
+            GradientStop { position: 1.0; color: Qt.rgba(0,0,0,0) }
+        }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        anchors.margins: 1
+        radius: 11
+        color: "transparent"
+        border.width: 1
+        border.color: Qt.rgba(1, 1, 1, 0.04)
     }
 
     Column {
         anchors.fill: parent
         anchors.margins: 16
-        spacing: 8
+        spacing: 6
 
-        Text {
-            text: root.title
-            color: root.mutedTextColor
-            font.pixelSize: 12
-        }
+        Row {
+            spacing: 8
 
-        Text {
-            text: root.value
-            color: root.textColor
-            font.pixelSize: root.emphasis ? 40 : 36
-            font.bold: true
+            Rectangle {
+                width: 22
+                height: 22
+                radius: 6
+                color: Qt.rgba(root.statusColor.r, root.statusColor.g, root.statusColor.b, 0.12)
+                visible: root.iconName.length > 0
+
+                Text {
+                    anchors.centerIn: parent
+                    text: root.iconName
+                    color: root.statusColor
+                    font.pixelSize: 12
+                }
+            }
+
+            Text {
+                text: root.title.toUpperCase()
+                color: root.mutedTextColor
+                font.pixelSize: 10
+                font.family: ThemeTokens.fontBody
+                font.letterSpacing: 1.4
+                anchors.verticalCenter: parent.verticalCenter
+            }
         }
 
         Row {
             spacing: 8
 
             Text {
-                text: root.unit
-                color: root.toneColor
-                font.pixelSize: 13
+                text: root.value
+                color: root.valueColor
+                font.pixelSize: root.emphasis ? 32 : 24
                 font.bold: true
+                font.family: ThemeTokens.fontHeading
             }
 
             Text {
-                text: root.trend
-                color: root.mutedTextColor
+                text: root.unit
+                color: root.toneColor
+                font.pixelSize: 14
+                font.family: ThemeTokens.fontBody
+                anchors.baseline: parent.children[0].baseline
+                anchors.baselineOffset: 4
+            }
+        }
+
+        Row {
+            spacing: 12
+
+            Text {
+                text: root.trendArrow
+                color: root.trendColor
                 font.pixelSize: 11
                 visible: root.trend.length > 0
             }
 
-            Text {
-                text: root.status
-                color: root.statusColor
-                font.pixelSize: 11
-                font.bold: true
+            Rectangle {
+                height: 18
+                width: statusLabel.width + 12
+                radius: 4
+                color: Qt.rgba(root.statusColor.r, root.statusColor.g, root.statusColor.b, 0.1)
                 visible: root.status.length > 0
+
+                Text {
+                    id: statusLabel
+                    anchors.centerIn: parent
+                    text: root.status.toUpperCase()
+                    color: root.statusColor
+                    font.pixelSize: 9
+                    font.bold: true
+                    font.family: ThemeTokens.fontBody
+                    font.letterSpacing: 0.8
+                }
             }
         }
     }
