@@ -126,20 +126,20 @@ def _add_bottom_border(para, color="2F5496"):
 
 
 def add_page_number_footer(footer):
-    """在页脚添加 '第 X 页'."""
+    """在页脚添加 '第 X 页 共 Y 页'."""
     para = footer.paragraphs[0]
     para.alignment = WD_ALIGN_PARAGRAPH.CENTER
     para.paragraph_format.space_before = Pt(0)
     para.paragraph_format.space_after = Pt(0)
 
-    r0 = para.add_run("第 ")
+    r0 = para.add_run("— 第 ")
     set_font(r0, "宋体", "Times New Roman", 9, color="595959")
-
-    # PAGE field
     _add_field(para, "PAGE")
-
-    r2 = para.add_run(" 页")
+    r2 = para.add_run(" 页 共 ")
     set_font(r2, "宋体", "Times New Roman", 9, color="595959")
+    _add_field(para, "NUMPAGES")
+    r3 = para.add_run(" 页 —")
+    set_font(r3, "宋体", "Times New Roman", 9, color="595959")
 
 
 def _add_field(para, field_name):
@@ -348,6 +348,19 @@ class MarkdownParser:
         shd.set(qn('w:fill'), 'F0F0F0')
         pPr.append(shd)
 
+    def _set_cell_margins(self, cell, top=40, bottom=40, left=60, right=60):
+        """设置单元格内边距（单位：EMU / 1pt=12700 EMU）."""
+        tc = cell._tc
+        tcPr = tc.get_or_add_tcPr()
+        tcMar = OxmlElement('w:tcMar')
+        for edge, val in [('top', top), ('bottom', bottom),
+                          ('left', left), ('right', right)]:
+            el = OxmlElement(f'w:{edge}')
+            el.set(qn('w:w'), str(val))
+            el.set(qn('w:type'), 'dxa')
+            tcMar.append(el)
+        tcPr.append(tcMar)
+
     def _emit_table(self):
         raw = '\n'.join(self.table_buffer)
         self.table_buffer = []
@@ -378,10 +391,12 @@ class MarkdownParser:
             for cj in range(min(cols, len(row_data))):
                 cell = row.cells[cj]
                 cell.text = ''
+                # 单元格内边距
+                self._set_cell_margins(cell, top=50, bottom=50, left=80, right=80)
                 # 解析内联标记
                 texts = self._parse_inline(row_data[cj])
                 p = cell.paragraphs[0]
-                _apply_spacing(p, before=2, after=2, line_spacing=1.15)
+                _apply_spacing(p, before=1, after=1, line_spacing=1.1)
                 for t, b, it, cc in texts:
                     r = p.add_run(t)
                     sz = 9 if ri == 0 else 8.5
@@ -561,9 +576,11 @@ def main():
     project_root = os.path.dirname(os.path.dirname(script_dir))
     md_path = os.path.join(project_root, "docs", "01-product",
                            "competitor-intelligence", "formal-report.md")
-    output_dir = os.path.join(project_root, "docs", "01-product",
-                              "competitor-intelligence")
-    output_path = os.path.join(output_dir, "Huayan场景竞品分析报告_V2.0.docx")
+    # 输出到 dist/ 目录（符合 office-deliverable.md 要求）
+    output_dir = os.path.join(project_root, "dist")
+    if not os.path.exists(output_dir):
+        os.makedirs(output_dir, exist_ok=True)
+    output_path = os.path.join(output_dir, "Huayan场景竞品分析报告_V3.0.docx")
 
     if not os.path.exists(md_path):
         raise FileNotFoundError(f"Markdown not found: {md_path}")
@@ -586,7 +603,7 @@ def main():
 
     doc.save(output_path)
     kb = os.path.getsize(output_path) / 1024
-    print(f"[OK] Huayan场景竞品分析报告_V2.0.docx 已生成")
+    print(f"[OK] Huayan场景竞品分析报告_V3.0.docx 已生成")
     print(f"     路径: {output_path}")
     print(f"     大小: {kb:.1f} KB")
 
