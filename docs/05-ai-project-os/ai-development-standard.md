@@ -11,19 +11,7 @@
 >
 ## 1. 项目定义
 
-Huayan 是模型驱动工业应用平台。
-
-对外中文名称使用“华颜软件”，英文名称使用“Huayan Software”。
-
-SCADA/HMI 只是 Huayan 在工业应用中的运行展示、监控交互和工程交付形态之一，不是项目上位定义。
-
-禁止把 Huayan 定义为：
-
-- 传统 SCADA/HMI 平台。
-- Web 后台。
-- 通用 dashboard。
-- Electron / React / Vue 项目。
-- 只做演示页面的 QML Demo。
+详见 `AGENTS.md` §「项目定义」。
 
 ## 2. 固定技术主线
 
@@ -108,31 +96,7 @@ Milestone 规则：
 
 ## 7. Atomic Task Gate
 
-所有 Issue 必须先分类：
-
-- Epic：方向，不直接开发。
-- Parent Task：承接链路，不直接开发，除非 PO / PO 代理明确授权。
-- Atomic Task：一个 PR 可完成，可领取。
-- needs-splitting：必须先拆分。
-
-Atomic Task 必须满足：
-
-- 一个目标。
-- 一个主模块或明确文件组。
-- 前置依赖明确；无依赖写 none。
-- 一个 PR 可完成。
-- 明确不做范围。
-- 有本地验证命令或人工 checklist。
-- 有完成口径。
-- 不跨模型、Runtime、UI、协议、部署多个层级。
-
-遇到以下信号必须 needs-splitting：
-
-- 标题含规划、路线图、架构、总索引、发布门槛。
-- 同时改 C++、QML、docs、workflow、examples。
-- 同时包含协议接入和 Runtime 消费。
-- 同时包含模型定义和 UI 实现。
-- 同时包含功能实现和行业模板。
+详见 `docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md` §2。
 
 ## 8. 无合并冲突批量任务规则
 
@@ -227,15 +191,8 @@ Codex / 其他 AI：
 - 每个开发分支必须关联 Issue 或明确治理任务。
 - 分支完成后必须创建 PR。
 - PR created / mergeable / approved 都不等于 completed。
-- PR merged-main 后源分支必须删除。
-- 如果合并者没有删除权限，必须创建 branch-cleanup Atomic Task。
-- 缺少源分支删除，不得将 Issue 标记 completed。
-
-完成定义：
-
-```text
-Issue completed = PR merged-main + source branch deleted + result written back
-```
+- 合并后源分支处理：详见 `.agents/rules/git-review-rules.md` §「合并后」。
+- 完成定义：详见 `AGENTS.md` §「完成定义」。
 
 
 

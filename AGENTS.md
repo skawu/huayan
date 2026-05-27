@@ -78,13 +78,16 @@ python tools/ai-governance/check_text_encoding.py
 
 ### GitHub Actions 失败分类
 
-Actions 失败必须分类为：`quota-limited`（额度不足）、`ci-baseline-failure`（CI 基线问题）、`environment-failure`（环境问题）、`code-failure`（真实代码缺陷）。仅 `code-failure` 直接阻止合并。
+详见 `docs/05-ai-project-os/ai-development-standard.md` §13。
 
 ---
 
-## 语言门禁
+## 语言规则
 
-**中文优先。** 路径、文件名、命令、API 名、许可证 ID、协议名、代码块内容等允许使用英文。Issue、PR、Review、Worker 结果、PO 复核、新 PO 代理接手均须使用中文。
+**中文主体，宽松例外。**
+- 路径、文件名、命令、API 名、许可证 ID、协议名、代码块内容等允许使用英文。
+- 简短确认（如"是"、"好的"→"是"）、技术术语、命令示例可用英文。
+- Issue、PR、Review、Worker 结果、PO 复核、新 PO 代理接手均须使用中文。
 
 ---
 

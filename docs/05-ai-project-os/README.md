@@ -404,16 +404,7 @@ AI 修改任何文件前，必须先向 Issue 回写执行计划。
 
 所有开发必须基于最新 `main` 创建分支。
 
-允许的分支前缀：
-
-| 类型 | 前缀 |
-|---|---|
-| 新功能 | `feature/` |
-| 修复 | `fix/` |
-| 文档 | `docs/` |
-| 测试 | `test/` |
-| 构建 | `build/` |
-| 普通维护 | `chore/` |
+分支前缀规则详见 `.agents/rules/git-review-rules.md`。
 
 分支必须关联 Issue。
 禁止无 Issue 分支。
@@ -454,43 +445,13 @@ AI 必须根据变更类型执行验证。
 
 ## 14. PR 规则
 
-所有变更必须通过 PR。
-
-PR 必须包含：
-
-```text
-关联 Issue：Refs #<number>
-执行角色：
-变更范围：
-不做范围：
-验证命令：
-验证结果：
-是否需要 Project Owner 裁决：是/否
-是否修改业务代码：是/否
-是否影响 V1.0.0.0：是/否
-源分支收口计划：merge 后删除 / 保留理由
-```
-
-PR 未合并前，对应 Issue 不得声明 completed。
+详见 `docs/05-ai-project-os/ai-development-standard.md` §12。
 
 ---
 
 ## 15. Owner Gate
 
-以下情况必须触发 Owner Gate：
-
-- 产品定位变化。
-- 目标版本变化。
-- 关键技术路线变化。
-- 大范围重构。
-- workflow 权限变化。
-- 凭据、Webhook、Token、通知链路相关变更。
-- 发布阻塞。
-- 最终验收。
-- 删除分支或关闭大量 Issue。
-- AI 执行范围超出原 Issue。
-
-Owner Gate 触发后，AI 必须停止自治执行并回写 GitHub。
+详见 `docs/05-ai-project-os/ai-development-standard.md` §14。
 
 ---
 

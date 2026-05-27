@@ -7,9 +7,7 @@
 
 ## 1. 项目上位定义
 
-Huayan 是模型驱动工业应用平台。
-
-SCADA/HMI 只是 Huayan 在工业应用中的运行展示、监控交互和工程交付形态之一，不能作为项目上位定义。
+详见 `AGENTS.md` §「项目定义」。
 
 ## 2. Atomic Task Gate
 
@@ -42,24 +40,7 @@ Atomic Task 必须满足：
 
 ## 3. 本地验证优先
 
-在 Huayan 未定版开源前，GitHub Actions 受私有仓库额度限制，默认不作为唯一硬门禁。
-
-PR 验收优先级：
-
-1. 本地代码构建结果。
-2. 本地 CTest / 单元测试结果。
-3. 本地 smoke / Runtime 验证结果。
-4. 人工 diff / 文档 checklist。
-5. GitHub Actions 结果。
-
-GitHub Actions 失败必须分类：
-
-- `quota-limited`：额度不足或 Runner 不可用。
-- `ci-baseline-failure`：CI workflow / 脚本自身基线问题。
-- `environment-failure`：环境、网络或第三方依赖失败。
-- `code-failure`：代码、测试或构建真实失败。
-
-只有 `code-failure` 可直接阻止代码合并。`quota-limited`、`ci-baseline-failure`、`environment-failure` 需要结合本地验证结果和 Project Owner / Project Owner 代理复核判断。
+详见 `docs/05-ai-project-os/ai-development-standard.md` §13。
 
 ## 4. PR 合并规则
 
@@ -76,17 +57,7 @@ PR 合并前必须至少具备：
 
 ## 5. 源分支删除必选规则
 
-PR merged-main 后，源分支必须删除。
-
-这是 AI 开发规范必选项，用于防止分支满天飞。
-
-执行规则：
-
-1. PO / Project Owner 代理合并 PR 后，必须立即删除源分支。
-2. 如果 PO / Project Owner 代理没有删除权限，必须立即创建 branch-cleanup Atomic Task。
-3. branch-cleanup 任务必须写明：PR 编号、源分支名、merge commit、删除责任人、完成时限。
-4. Issue 不得标记 completed，除非 PR 已 merged-main 且源分支已删除。
-5. 原则上不允许保留已合并源分支；确需保留时必须由 Project Owner 写明例外原因和清理日期。
+详见 `.agents/rules/git-review-rules.md` §「合并后」。
 
 ## 6. Branch Cleanup Task 模板
 
@@ -123,9 +94,7 @@ DeepSeek TUI：
 
 ## 8. 完成定义
 
-`Issue completed = PR merged-main + source branch deleted + result written back`
-
-缺少源分支删除，不得 completed。
+详见 `AGENTS.md` §「完成定义」。
 
 
 ## 9. PR 范围门禁

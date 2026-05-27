@@ -24,4 +24,4 @@
 
 ## CI 分类
 
-GitHub Actions 失败必须分类为：`quota-limited`（额度不足）、`ci-baseline-failure`（CI 基线问题）、`environment-failure`（环境问题）或 `code-failure`（真实代码问题）。仅 `code-failure` 直接阻止合并。
+详见 `docs/05-ai-project-os/ai-development-standard.md` §13。
