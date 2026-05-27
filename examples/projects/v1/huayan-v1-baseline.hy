@@ -21,8 +21,8 @@
     "entryPageId": "page-overview",
     "schemaVersion": "1.0.0",
     "designResolution": {
-      "width": 1920,
-      "height": 1080
+      "width": 1280,
+      "height": 800
     },
     "theme": {
       "designerTarget": "Designer",
@@ -83,14 +83,14 @@
         "title": "生产总览",
         "role": "global-overview",
         "templateType": "overview-p0",
-        "width": 1920,
-        "height": 1080,
+        "width": 1280,
+        "height": 800,
         "background": {"color": "#1A1A2E"},
         "items": [
           {
             "id": "ov-header",
             "type": "IndustrialOverviewHeaderSection",
-            "x": 0, "y": 0, "width": 1920, "height": 96,
+            "x": 0, "y": 0, "width": 1280, "height": 72,
             "properties": {
               "title": "选矿厂生产总览",
               "subtitle": "甲班 | 实时监控 | 稳定运行"
@@ -104,7 +104,7 @@
           {
             "id": "ov-kpi-throughput",
             "type": "IndustrialMetricCard",
-            "x": 96, "y": 120, "width": 280, "height": 130,
+            "x": 16, "y": 88, "width": 220, "height": 100,
             "properties": {"title":"实时产量","value":"--","unit":"t/h","trend":"up","status":"normal","emphasis":false},
             "bindingModels": [
               {"id":"bind-ov-throughput","sourceType":"tag","sourceRef":"prod_throughput","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"185.6","valueType":"number"}}
@@ -114,7 +114,7 @@
           {
             "id": "ov-kpi-oee",
             "type": "IndustrialMetricCard",
-            "x": 404, "y": 120, "width": 280, "height": 130,
+            "x": 252, "y": 88, "width": 220, "height": 100,
             "properties": {"title":"设备综合效率","value":"--","unit":"%","trend":"stable","status":"normal","emphasis":false},
             "bindingModels": [
               {"id":"bind-ov-oee","sourceType":"tag","sourceRef":"prod_oee","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"87.3","valueType":"number"}}
@@ -124,7 +124,7 @@
           {
             "id": "ov-kpi-shift",
             "type": "IndustrialMetricCard",
-            "x": 712, "y": 120, "width": 280, "height": 130,
+            "x": 488, "y": 88, "width": 220, "height": 100,
             "properties": {"title":"本班产量","value":"--","unit":"t","trend":"up","status":"normal","emphasis":true},
             "bindingModels": [
               {"id":"bind-ov-shift","sourceType":"tag","sourceRef":"prod_shift_actual","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"2480","valueType":"number"}}
@@ -134,7 +134,7 @@
           {
             "id": "ov-kpi-fineness",
             "type": "IndustrialMetricCard",
-            "x": 1020, "y": 120, "width": 280, "height": 130,
+            "x": 724, "y": 88, "width": 220, "height": 100,
             "properties": {"title":"产品细度","value":"--","unit":"-200目%","trend":"stable","status":"normal","emphasis":false},
             "bindingModels": [
               {"id":"bind-ov-fineness","sourceType":"tag","sourceRef":"prod_fineness","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"92.1","valueType":"number"}}
@@ -142,9 +142,19 @@
             "actionModels": []
           },
           {
+            "id": "ov-kpi-grade",
+            "type": "IndustrialMetricCard",
+            "x": 960, "y": 88, "width": 220, "height": 100,
+            "properties": {"title":"精矿品位","value":"--","unit":"%","trend":"stable","status":"normal","emphasis":false},
+            "bindingModels": [
+              {"id":"bind-ov-grade","sourceType":"tag","sourceRef":"prod_concentrate_grade","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"58.6","valueType":"number"}}
+            ],
+            "actionModels": []
+          },
+          {
             "id": "ov-alarms",
             "type": "IndustrialAlarmTable",
-            "x": 96, "y": 280, "width": 800, "height": 260,
+            "x": 16, "y": 210, "width": 620, "height": 240,
             "properties": {
               "title": "关键告警",
               "rows": [
@@ -163,27 +173,47 @@
           {
             "id": "ov-status-crusher",
             "type": "IndustrialStatusCard",
-            "x": 940, "y": 280, "width": 280, "height": 120,
-            "properties": {"title":"破碎机","value":"运行中","status":"运行","subtitle":"电流 142.5A  温度 76.2°C","severity":"warning"},
+            "x": 660, "y": 210, "width": 280, "height": 110,
+            "properties": {"title":"破碎机 CR-01","value":"运行中","status":"运行","subtitle":"电流 142.5A  温度 76.2°C","severity":"warning"},
             "bindingModels": [
-              {"id":"bind-ov-crusher-status","sourceType":"tag","sourceRef":"crusher_status","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"运行中","valueType":"string"}}
+              {"id":"bind-ov-crusher","sourceType":"tag","sourceRef":"crusher_status","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"运行中","valueType":"string"}}
             ],
             "actionModels": []
           },
           {
             "id": "ov-status-mill",
             "type": "IndustrialStatusCard",
-            "x": 940, "y": 420, "width": 280, "height": 120,
-            "properties": {"title":"球磨机","value":"运行中","status":"运行","subtitle":"功率 1250kW  振动 2.8mm/s","severity":"normal"},
+            "x": 660, "y": 340, "width": 280, "height": 110,
+            "properties": {"title":"球磨机 ML-02","value":"运行中","status":"运行","subtitle":"功率 1250kW  振动 2.8mm/s","severity":"normal"},
             "bindingModels": [
-              {"id":"bind-ov-mill-status","sourceType":"tag","sourceRef":"mill_status","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"运行中","valueType":"string"}}
+              {"id":"bind-ov-mill","sourceType":"tag","sourceRef":"mill_status","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"运行中","valueType":"string"}}
+            ],
+            "actionModels": []
+          },
+          {
+            "id": "ov-conveyor",
+            "type": "IndustrialStatusCard",
+            "x": 660, "y": 470, "width": 280, "height": 110,
+            "properties": {"title":"皮带机 CV-03","value":"运行中","status":"运行","subtitle":"带速 2.4m/s · 料流稳定","severity":"normal"},
+            "bindingModels": [
+              {"id":"bind-ov-conveyor","sourceType":"tag","sourceRef":"conveyor_status","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"运行中","valueType":"string"}}
+            ],
+            "actionModels": []
+          },
+          {
+            "id": "ov-pump",
+            "type": "IndustrialStatusCard",
+            "x": 660, "y": 600, "width": 280, "height": 110,
+            "properties": {"title":"渣浆泵 PU-04","value":"运行中","status":"运行","subtitle":"流量 320m³/h  压力 0.38MPa","severity":"alarm"},
+            "bindingModels": [
+              {"id":"bind-ov-pump","sourceType":"tag","sourceRef":"pump_status","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"运行中","valueType":"string"}}
             ],
             "actionModels": []
           },
           {
             "id": "ov-summary",
             "type": "IndustrialSummaryStrip",
-            "x": 96, "y": 580, "width": 1124, "height": 120,
+            "x": 16, "y": 470, "width": 620, "height": 240,
             "properties": {"items":[],"blockSpacing":16},
             "bindingModels": [
               {"id":"bind-ov-summary","sourceType":"tag","sourceRef":"overview_summary_items","sourcePath":"value","targetProperty":"items","enabled":true,"options":{"fallback":[],"valueType":"array"}}
@@ -197,66 +227,62 @@
         "title": "设备监控",
         "role": "equipment-monitoring",
         "templateType": "detail",
-        "width": 1920,
-        "height": 1080,
+        "width": 1280,
+        "height": 800,
         "background": {"color": "#1A1A2E"},
         "items": [
           {
             "id": "eq-header",
             "type": "IndustrialOverviewHeaderSection",
-            "x": 0, "y": 0, "width": 1920, "height": 96,
-            "properties": {"title":"关键设备监控","subtitle":"破碎机 · 球磨机 · 皮带机 · 渣浆泵 | 4台在线 0台停机"},
+            "x": 0, "y": 0, "width": 1280, "height": 72,
+            "properties": {"title":"关键设备监控","subtitle":"破碎机 · 球磨机 · 皮带机 · 渣浆泵 | 4台在线"},
             "bindingModels": [],
             "actionModels": []
           },
           {
             "id": "eq-card-crusher",
             "type": "IndustrialStatusCard",
-            "x": 96, "y": 120, "width": 400, "height": 200,
-            "properties": {"title":"破碎机 CR-01","value":"运行","status":"运行","subtitle":"电流 142.5A | 轴承温度 76.2°C | 转速 980rpm","severity":"warning"},
+            "x": 16, "y": 88, "width": 300, "height": 160,
+            "properties": {"title":"破碎机 CR-01","value":"运行","status":"运行","subtitle":"电流 142.5A  | 轴承温度 76.2°C  | 转速 980rpm","severity":"warning"},
             "bindingModels": [
-              {"id":"bind-eq-crusher-status","sourceType":"tag","sourceRef":"crusher_status","sourcePath":"value","targetProperty":"status","enabled":true,"options":{"fallback":"运行","valueType":"string"}},
-              {"id":"bind-eq-crusher-value","sourceType":"tag","sourceRef":"crusher_status","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"运行","valueType":"string"}}
+              {"id":"bind-eq-crusher","sourceType":"tag","sourceRef":"crusher_status","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"运行","valueType":"string"}}
             ],
             "actionModels": []
           },
           {
             "id": "eq-card-mill",
             "type": "IndustrialStatusCard",
-            "x": 520, "y": 120, "width": 400, "height": 200,
-            "properties": {"title":"球磨机 ML-02","value":"运行","status":"运行","subtitle":"功率 1250kW | 振动 2.8mm/s | 加载率 85%","severity":"normal"},
+            "x": 332, "y": 88, "width": 300, "height": 160,
+            "properties": {"title":"球磨机 ML-02","value":"运行","status":"运行","subtitle":"功率 1250kW  | 振动 2.8mm/s  | 加载率 85%","severity":"normal"},
             "bindingModels": [
-              {"id":"bind-eq-mill-status","sourceType":"tag","sourceRef":"mill_status","sourcePath":"value","targetProperty":"status","enabled":true,"options":{"fallback":"运行","valueType":"string"}},
-              {"id":"bind-eq-mill-value","sourceType":"tag","sourceRef":"mill_status","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"运行","valueType":"string"}}
+              {"id":"bind-eq-mill","sourceType":"tag","sourceRef":"mill_status","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"运行","valueType":"string"}}
             ],
             "actionModels": []
           },
           {
             "id": "eq-card-conveyor",
             "type": "IndustrialStatusCard",
-            "x": 96, "y": 340, "width": 400, "height": 200,
-            "properties": {"title":"皮带机 CV-03","value":"运行","status":"运行","subtitle":"带速 2.4m/s | 跑偏校正 | 料流稳定","severity":"normal"},
+            "x": 16, "y": 264, "width": 300, "height": 160,
+            "properties": {"title":"皮带机 CV-03","value":"运行","status":"运行","subtitle":"带速 2.4m/s  | 跑偏已校正  | 料流稳定","severity":"normal"},
             "bindingModels": [
-              {"id":"bind-eq-conveyor-status","sourceType":"tag","sourceRef":"conveyor_status","sourcePath":"value","targetProperty":"status","enabled":true,"options":{"fallback":"运行","valueType":"string"}},
-              {"id":"bind-eq-conveyor-value","sourceType":"tag","sourceRef":"conveyor_status","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"运行","valueType":"string"}}
+              {"id":"bind-eq-conveyor","sourceType":"tag","sourceRef":"conveyor_status","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"运行","valueType":"string"}}
             ],
             "actionModels": []
           },
           {
             "id": "eq-card-pump",
             "type": "IndustrialStatusCard",
-            "x": 520, "y": 340, "width": 400, "height": 200,
-            "properties": {"title":"渣浆泵 PU-04","value":"运行","status":"运行","subtitle":"流量 320m³/h | 压力 0.38MPa | 密封水偏低","severity":"alarm"},
+            "x": 332, "y": 264, "width": 300, "height": 160,
+            "properties": {"title":"渣浆泵 PU-04","value":"运行","status":"运行","subtitle":"流量 320m³/h  | 压力 0.38MPa  | 密封水偏低","severity":"alarm"},
             "bindingModels": [
-              {"id":"bind-eq-pump-status","sourceType":"tag","sourceRef":"pump_status","sourcePath":"value","targetProperty":"status","enabled":true,"options":{"fallback":"运行","valueType":"string"}},
-              {"id":"bind-eq-pump-value","sourceType":"tag","sourceRef":"pump_status","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"运行","valueType":"string"}}
+              {"id":"bind-eq-pump","sourceType":"tag","sourceRef":"pump_status","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"运行","valueType":"string"}}
             ],
             "actionModels": []
           },
           {
             "id": "eq-summary",
             "type": "IndustrialSummaryStrip",
-            "x": 96, "y": 580, "width": 824, "height": 120,
+            "x": 648, "y": 88, "width": 616, "height": 336,
             "properties": {"items":[],"blockSpacing":16},
             "bindingModels": [
               {"id":"bind-eq-summary","sourceType":"tag","sourceRef":"equip_summary_items","sourcePath":"value","targetProperty":"items","enabled":true,"options":{"fallback":[],"valueType":"array"}}
@@ -270,14 +296,14 @@
         "title": "质量与安全",
         "role": "quality-safety",
         "templateType": "detail",
-        "width": 1920,
-        "height": 1080,
+        "width": 1280,
+        "height": 800,
         "background": {"color": "#1A1A2E"},
         "items": [
           {
             "id": "ql-header",
             "type": "IndustrialOverviewHeaderSection",
-            "x": 0, "y": 0, "width": 1920, "height": 96,
+            "x": 0, "y": 0, "width": 1280, "height": 72,
             "properties": {"title":"质量与安全监控","subtitle":"产品质量 · 环境监测 · 安全合规"},
             "bindingModels": [],
             "actionModels": []
@@ -285,8 +311,8 @@
           {
             "id": "ql-kpi-grade",
             "type": "IndustrialMetricCard",
-            "x": 96, "y": 120, "width": 280, "height": 130,
-            "properties": {"title":"精矿品位","value":"58.6","unit":"%","trend":"stable","status":"normal","emphasis":false},
+            "x": 16, "y": 88, "width": 220, "height": 110,
+            "properties": {"title":"精矿品位","value":"--","unit":"%","trend":"stable","status":"normal","emphasis":false},
             "bindingModels": [
               {"id":"bind-ql-grade","sourceType":"tag","sourceRef":"prod_concentrate_grade","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"58.6","valueType":"number"}}
             ],
@@ -295,17 +321,27 @@
           {
             "id": "ql-kpi-fineness",
             "type": "IndustrialMetricCard",
-            "x": 404, "y": 120, "width": 280, "height": 130,
-            "properties": {"title":"产品细度","value":"92.1","unit":"-200目%","trend":"stable","status":"normal","emphasis":false},
+            "x": 252, "y": 88, "width": 220, "height": 110,
+            "properties": {"title":"产品细度","value":"--","unit":"-200目%","trend":"stable","status":"normal","emphasis":false},
             "bindingModels": [
               {"id":"bind-ql-fineness","sourceType":"tag","sourceRef":"prod_fineness","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"92.1","valueType":"number"}}
             ],
             "actionModels": []
           },
           {
+            "id": "ql-kpi-throughput",
+            "type": "IndustrialMetricCard",
+            "x": 488, "y": 88, "width": 220, "height": 110,
+            "properties": {"title":"实时产量","value":"--","unit":"t/h","trend":"up","status":"normal","emphasis":false},
+            "bindingModels": [
+              {"id":"bind-ql-throughput","sourceType":"tag","sourceRef":"prod_throughput","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"185.6","valueType":"number"}}
+            ],
+            "actionModels": []
+          },
+          {
             "id": "ql-kpi-oee",
             "type": "IndustrialMetricCard",
-            "x": 712, "y": 120, "width": 280, "height": 130,
+            "x": 724, "y": 88, "width": 220, "height": 110,
             "properties": {"title":"OEE","value":"--","unit":"%","trend":"stable","status":"normal","emphasis":false},
             "bindingModels": [
               {"id":"bind-ql-oee","sourceType":"tag","sourceRef":"prod_oee","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"87.3","valueType":"number"}}
@@ -313,9 +349,19 @@
             "actionModels": []
           },
           {
+            "id": "ql-kpi-shift",
+            "type": "IndustrialMetricCard",
+            "x": 960, "y": 88, "width": 220, "height": 110,
+            "properties": {"title":"本班产量","value":"--","unit":"t","trend":"up","status":"normal","emphasis":false},
+            "bindingModels": [
+              {"id":"bind-ql-shift","sourceType":"tag","sourceRef":"prod_shift_actual","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"2480","valueType":"number"}}
+            ],
+            "actionModels": []
+          },
+          {
             "id": "ql-env-dust",
             "type": "IndustrialStatusCard",
-            "x": 96, "y": 280, "width": 300, "height": 150,
+            "x": 16, "y": 216, "width": 380, "height": 130,
             "properties": {"title":"粉尘浓度","value":"1.8 mg/m³","status":"正常","subtitle":"限值: 4.0 mg/m³ · 达标率 100%","severity":"normal"},
             "bindingModels": [
               {"id":"bind-ql-dust","sourceType":"tag","sourceRef":"env_dust","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"1.8","valueType":"number"}}
@@ -325,11 +371,26 @@
           {
             "id": "ql-env-noise",
             "type": "IndustrialStatusCard",
-            "x": 420, "y": 280, "width": 300, "height": 150,
+            "x": 412, "y": 216, "width": 380, "height": 130,
             "properties": {"title":"噪声水平","value":"72 dB","status":"正常","subtitle":"限值: 85 dB · 达标率 100%","severity":"normal"},
             "bindingModels": [
               {"id":"bind-ql-noise","sourceType":"tag","sourceRef":"env_noise","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"72","valueType":"number"}}
             ],
+            "actionModels": []
+          },
+          {
+            "id": "ql-alarms",
+            "type": "IndustrialAlarmTable",
+            "x": 16, "y": 366, "width": 776, "height": 180,
+            "properties": {
+              "title": "环境告警",
+              "rows": [
+                {"time":"13:50","tag":"ENV-01","message":"破碎车间粉尘 2.1mg/m³，接近阈值","state":"warning"},
+                {"time":"12:15","tag":"ENV-02","message":"球磨车间噪声 78dB，建议佩戴耳罩","state":"warning"},
+                {"time":"10:30","tag":"ENV-03","message":"厂界振动 5.2mm/s，达标","state":"normal"}
+              ]
+            },
+            "bindingModels": [],
             "actionModels": []
           }
         ]

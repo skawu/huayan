@@ -6,17 +6,18 @@ QtObject {
     // 华颜运行时样式令牌。
     // 所有产品化基础组件优先从这里取值，避免在页面模板和壳层里继续散落视觉常量。
 
-    readonly property color colorBgBase: "#07111a"
-    readonly property color colorBgPanel: "#0d1d2b"
-    readonly property color colorBgPanelAlt: "#102637"
-    readonly property color colorBorder: "#214767"
-    readonly property color colorBorderSoft: "#17364d"
-    readonly property color colorAccent: "#2dc6ff"
-    readonly property color colorSuccess: "#4bd6a3"
-    readonly property color colorWarning: "#ffb24d"
-    readonly property color colorDanger: "#ff6f6f"
-    readonly property color colorTextPrimary: "#dbe8f2"
-    readonly property color colorTextSecondary: "#7e97ac"
+    // Colors aligned with shared ThemeTokens (`.agents/skills/ui-ux-pro/` skill)
+    readonly property color colorBgBase: "#1A1A2E"
+    readonly property color colorBgPanel: "#16213E"
+    readonly property color colorBgPanelAlt: "#0F3460"
+    readonly property color colorBorder: "#2A3A55"
+    readonly property color colorBorderSoft: "#1E2D45"
+    readonly property color colorAccent: "#2196F3"
+    readonly property color colorSuccess: "#4CAF50"
+    readonly property color colorWarning: "#FFA500"
+    readonly property color colorDanger: "#FF4444"
+    readonly property color colorTextPrimary: "#E0E0E0"
+    readonly property color colorTextSecondary: "#9E9E9E"
 
     readonly property int spaceXs: 4
     readonly property int spaceSm: 8
