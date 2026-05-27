@@ -3,7 +3,7 @@
 > 状态：规范草案
 > 语言：中文（评估维度名称、许可证标识、工具名称保留英文）
 > 维护人：Project Owner
-> 最后更新：2026-05-26
+> 最后更新：2026-05-27
 
 ## 策略
 
@@ -46,7 +46,7 @@
 | 供应链 | 大社区（82k stars）。 |
 | 数据流 | 本地。仅安装时联网。 |
 | Huayan 适配度 | 中 — 目标为 React/Tailwind/HTML，非 Qt/QML。设计模式概念上有用。 |
-| Owner Gate | **允许本地化适配。** 提取设计模式，不依赖外部工具。 |
+| Owner Gate | **本地化适配完成。** 见 `.agents/skills/ui-ux-pro/SKILL.md`。提取设计模式 + Qt/QML 适配，不依赖外部工具。 |
 
 ### 4. @tarquinen/opencode-dcp（`Opencode-DCP/opencode-dynamic-context-pruning`）
 
@@ -89,7 +89,7 @@
 |------|--------|---------------|-----------|
 | superpowers | MIT | 高 | 允许方法论参考 |
 | systematic | MIT | 中 | 仅试点评估 |
-| UI/UX Pro Max | MIT | 中 | 仅本地化适配 |
+| UI/UX Pro Max | MIT | 中 | 本地化适配完成 → `.agents/skills/ui-ux-pro/` |
 | opencode-dcp | AGPL-3.0 | 功能上高 | 阻断：copyleft |
 | opencode-supermemory | 未声明 | 低 | 拒绝 |
 | oh-my-openagent | 未声明 | 有条件高 | 阻断：许可证 + 遥测 |
