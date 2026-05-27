@@ -21,11 +21,12 @@ Item {
     property string errorLogPath: ""
     property string projectFilePath: ""
     property var projectDocument: ({})
+    property bool diagnosticsVisible: false
 
     readonly property bool previewMode: typeof projectDocument === "undefined" || !projectDocument || Object.keys(projectDocument).length === 0
     readonly property var activeProjectModel: activeProjectDocument && activeProjectDocument.project ? activeProjectDocument.project : activeProjectDocument
     readonly property bool hasActivePages: !!(activeProjectModel && activeProjectModel.pages && activeProjectModel.pages.length > 0)
-    readonly property bool overlaysEnabled: false
+    readonly property bool overlaysEnabled: diagnosticsVisible
     readonly property var previewPages: [
         { id: "overview-page", label: "Overview" },
         { id: "process-page", label: "P0 Flow" },
@@ -452,27 +453,154 @@ Item {
         onActivated: runtimeScene ? runtimeScene.selectPage("video-p0-page") : {}
     }
 
+    Shortcut {
+        sequence: "F12"
+        onActivated: runtimeWindow.diagnosticsVisible = !runtimeWindow.diagnosticsVisible
+    }
+
     Item {
         id: diagnosticsOverlay
         anchors.fill: parent
         visible: runtimeWindow.overlaysEnabled
 
+        // ── Tag quality stats ──
+        readonly property int totalTags: typeof tagManager === "undefined" ? 0
+            : (tagManager.getAllTags ? tagManager.getAllTags().length : 0)
+        readonly property var allTagNames: typeof tagManager === "undefined" ? []
+            : (tagManager.getAllTags ? tagManager.getAllTags() : [])
+        property int goodCount: 0
+        property int staleCount: 0
+        property int badCount: 0
+        property int unknownCount: 0
+        property int offlineCount: 0
+        readonly property int bindingTotal: typeof bindingEngine === "undefined" ? 0
+            : (bindingEngine.bindingIds ? bindingEngine.bindingIds().length : 0)
+
+        Timer {
+            id: diagRefreshTimer
+            interval: 2000
+            repeat: true
+            running: runtimeWindow.diagnosticsVisible && runtimeState === "running"
+            onTriggered: diagnosticsOverlay.refreshTagStats()
+        }
+
+        function refreshTagStats() {
+            goodCount = 0; staleCount = 0; badCount = 0; unknownCount = 0; offlineCount = 0
+            const names = allTagNames
+            for (var i = 0; i < names.length; i++) {
+                var info = tagManager.getTagInfo(names[i])
+                var q = info && info.quality ? info.quality : ""
+                if (q === "good") goodCount++
+                else if (q === "stale") staleCount++
+                else if (q === "bad") badCount++
+                else if (q === "disconnected") offlineCount++
+                else unknownCount++
+            }
+        }
+
         Rectangle {
             anchors.top: parent.top
-            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.right: parent.right
             anchors.topMargin: 20
+            anchors.rightMargin: 20
             radius: 12
-            color: "#8a15263a"
+            color: "#d915263a"
             border.width: 1
-            border.color: "#406b88"
-            implicitWidth: 320
-            implicitHeight: 40
+            border.color: "#6090b0"
+            width: 300
+            height: childrenRect.height + 32
 
-            Text {
-                anchors.centerIn: parent
-                text: "Diagnostics overlay"
-                color: "#dfeaf4"
-                font.pixelSize: 14
+            Column {
+                x: 16; y: 16
+                width: parent.width - 32
+                spacing: 8
+
+                // ── Header row ──
+                Row {
+                    width: parent.width
+                    spacing: 8
+                    Text {
+                        text: "Runtime Diagnostics"
+                        color: "#dfeaf4"
+                        font.pixelSize: 14
+                        font.bold: true
+                    }
+                    Item { width: parent.width - closeBtn.width - 8; height: 1 }
+                    Text {
+                        id: closeBtn
+                        text: "✕"
+                        color: "#9bb8da"
+                        font.pixelSize: 14
+                        MouseArea {
+                            anchors.fill: parent
+                            anchors.margins: -4
+                            onClicked: runtimeWindow.diagnosticsVisible = false
+                            cursorShape: Qt.PointingHandCursor
+                        }
+                    }
+                }
+
+                Rectangle { width: parent.width; height: 1; color: "#406b88" }
+
+                // ── Runtime state ──
+                Row {
+                    width: parent.width; spacing: 8
+                    Text { text: "Runtime:"; color: "#9bb8da"; font.pixelSize: 12 }
+                    Item { width: 1; height: 1 }
+                    Text {
+                        text: runtimeWindow.runtimeState
+                        color: runtimeState === "running" ? "#6fcf97"
+                             : runtimeState === "error" ? "#e74c3c" : "#f0c040"
+                        font.pixelSize: 12; font.bold: true
+                    }
+                }
+
+                // ── DataBridge ──
+                Row {
+                    width: parent.width; spacing: 8
+                    Text { text: "DataBridge:"; color: "#9bb8da"; font.pixelSize: 12 }
+                    Item { width: 1; height: 1 }
+                    Text {
+                        text: runtimeWindow.dataConnected ? "connected" : "disconnected"
+                        color: runtimeWindow.dataConnected ? "#6fcf97" : "#e74c3c"
+                        font.pixelSize: 12; font.bold: true
+                    }
+                }
+
+                Rectangle { width: parent.width; height: 1; color: "#304b60" }
+
+                // ── Tag stats ──
+                Column {
+                    width: parent.width; spacing: 4
+                    Text { text: "Tags: " + diagnosticsOverlay.totalTags; color: "#dfeaf4"; font.pixelSize: 12; font.bold: true }
+                    Row {
+                        width: parent.width; spacing: 4
+                        Text { text: "Good"; color: "#6fcf97"; font.pixelSize: 11 }
+                        Text { text: diagnosticsOverlay.goodCount; color: "#dfeaf4"; font.pixelSize: 11 }
+                        Item { width: 1; height: 1 }
+                        Text { text: "Stale"; color: "#f0c040"; font.pixelSize: 11 }
+                        Text { text: diagnosticsOverlay.staleCount; color: "#dfeaf4"; font.pixelSize: 11 }
+                    }
+                    Row {
+                        width: parent.width; spacing: 4
+                        Text { text: "Bad"; color: "#e74c3c"; font.pixelSize: 11 }
+                        Text { text: diagnosticsOverlay.badCount; color: "#dfeaf4"; font.pixelSize: 11 }
+                        Item { width: 1; height: 1 }
+                        Text { text: "Offline"; color: "#95a5a6"; font.pixelSize: 11 }
+                        Text { text: diagnosticsOverlay.offlineCount; color: "#dfeaf4"; font.pixelSize: 11 }
+                    }
+                    Text { text: "Unknown: " + diagnosticsOverlay.unknownCount; color: "#7f8c8d"; font.pixelSize: 11 }
+                }
+
+                Rectangle { width: parent.width; height: 1; color: "#304b60" }
+
+                // ── Binding stats ──
+                Row {
+                    width: parent.width; spacing: 8
+                    Text { text: "Bindings:"; color: "#9bb8da"; font.pixelSize: 12 }
+                    Item { width: 1; height: 1 }
+                    Text { text: diagnosticsOverlay.bindingTotal; color: "#dfeaf4"; font.pixelSize: 12; font.bold: true }
+                }
             }
         }
 

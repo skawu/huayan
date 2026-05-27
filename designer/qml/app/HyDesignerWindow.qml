@@ -326,6 +326,16 @@ ApplicationWindow {
         onAccepted: designerWindow.saveProjectToPath(selectedFile)
     }
 
+    FileDialog {
+        id: exportPackageDialog
+        title: "Export Delivery Package"
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "hy"
+        nameFilters: ["Huayan Package (*.hy)"]
+
+        onAccepted: designerWindow.exportProjectToPath(selectedFile)
+    }
+
     MessageDialog {
         id: messageDialog
         title: "Huayan Designer"
@@ -2649,6 +2659,8 @@ ApplicationWindow {
             projectId = "untitled-project"
         }
 
+        var prevProject = currentProjectDocument && currentProjectDocument.project ? currentProjectDocument.project : ({})
+
         return {
             documentVersion: "1.0.0",
             documentType: "huayan-project",
@@ -2664,6 +2676,9 @@ ApplicationWindow {
                 },
                 tags: normalizedProjectTags(projectTags),
                 pages: normalizedPages,
+                alarmRules: prevProject.alarmRules ? cloneData(prevProject.alarmRules) : [],
+                trendConfigs: prevProject.trendConfigs ? cloneData(prevProject.trendConfigs) : [],
+                dataSources: prevProject.dataSources ? cloneData(prevProject.dataSources) : [],
                 theme: {
                     designerTarget: targetComboBox.currentText,
                     designerThemeIndex: themeIndex
@@ -2879,6 +2894,31 @@ ApplicationWindow {
         return true
     }
 
+    function exportProjectToPath(fileUrl) {
+        var filePath = normalizeFilePath(fileUrl)
+        if (filePath.length === 0) {
+            statusMessage = "Export cancelled"
+            return false
+        }
+
+        // Build document with V1.0 complete model and write as standalone export
+        if (!projectDocumentControllerRef.saveProject(filePath, buildProjectDocument())) {
+            messageDialog.text = projectDocumentControllerRef.lastError
+            messageDialog.open()
+            statusMessage = "Export failed"
+            console.error("Project export failed", filePath, projectDocumentControllerRef.lastError)
+            return false
+        }
+
+        statusMessage = "Exported delivery package to " + filePath
+        console.log("Project exported", filePath)
+        return true
+    }
+
+    function exportProject() {
+        exportPackageDialog.open()
+    }
+
     function openProject() {
         openProjectDialog.open()
     }
@@ -3083,6 +3123,7 @@ ApplicationWindow {
         onNewProjectRequested: designerWindow.resetProject()
         onOpenProjectRequested: designerWindow.openProject()
         onSaveProjectRequested: designerWindow.saveProject()
+        onExportProjectRequested: designerWindow.exportProject()
         onThemeSelectionChanged: function(index) { designerWindow.themeIndex = index }
         onToggleLeftPanelRequested: designerWindow.leftPanelVisible = !designerWindow.leftPanelVisible
         onToggleRightPanelRequested: designerWindow.rightPanelVisible = !designerWindow.rightPanelVisible

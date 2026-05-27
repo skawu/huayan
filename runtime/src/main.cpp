@@ -6,9 +6,12 @@
 #include <QQmlContext>
 #include <QIcon>
 #include <QQuickWindow>
+#include <QQuickItem>
+#include <QQuickItemGrabResult>
 #include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
+#include <QTimer>
 #include <QTextStream>
 #include <QtGui/QWindow>
 
@@ -27,14 +30,15 @@
 
 /**
  * @file main.cpp
- * @brief Huayan SCADA 运行时应用程序入口
+ * @brief Huayan SCADA ??????????????????
  * 
- * 实现了SCADA运行时的应用程序入口点，初始化监控环境
- * 注册监控相关类型，设置数据绑定，启动运行时应用
+ * ???SCADA???????????????????????????
+ * ?????????????????????????
+ * ???????????
  * 
- * 启动状态机（由 HyRuntimeApp.qml 管理）：
- *   welcome  →  loading  →  running
- *                              ↓
+ * ????????HyRuntimeApp.qml ???????
+ *   welcome  ?  loading  ?  running
+ *                              ?
  *                           error
  */
 
@@ -54,7 +58,7 @@ int main(int argc, char *argv[])
     QFile::remove(startupLogPath);
     appendStartupLog(QStringLiteral("runtime startup"));
     
-    // 设置应用程序属性
+    // ????????????
     app.setApplicationName("Huayan SCADA Runtime");
     app.setApplicationVersion("V1.0.0.0");
     app.setOrganizationName("Huayan Tech");
@@ -79,9 +83,29 @@ int main(int argc, char *argv[])
         QStringLiteral("JSON tag definition file for the static backend."),
         QStringLiteral("file")
     ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("screenshot-path"),
+        QStringLiteral("Save a screenshot of the window after loading, then exit."),
+        QStringLiteral("file")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("screenshot-show-diag"),
+        QStringLiteral("Toggle F12 diagnostics panel before taking screenshot.")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("screenshot-delay-ms"),
+        QStringLiteral("Milliseconds to wait before taking screenshot (default: 500)."),
+        QStringLiteral("ms"),
+        QStringLiteral("500")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("screenshot-page"),
+        QStringLiteral("Page id or index to navigate to before taking screenshot."),
+        QStringLiteral("page")
+    ));
     parser.process(app);
     
-    // 创建QML引擎
+    // ????QML??
     QQmlApplicationEngine engine;
     WidgetFactory widgetFactory(&app);
 
@@ -144,18 +168,18 @@ int main(int argc, char *argv[])
     qmlRegisterType<MockTagService>("Huayan.SCADA", 1, 0, "MockTagService");
     qmlRegisterType<StaticTagService>("Huayan.SCADA", 1, 0, "StaticTagService");
 
-    // ── 创建核心服务：RuntimeDataBridge ──────────────────────
+    // ── ??????????RuntimeDataBridge ──────────────────────
     auto *runtimeDataBridge = new RuntimeDataBridge(tagService, &app);
 
-    // ── 创建核心服务：BindingEngine（数据流入口）─────────────
+    // ── ??????????BindingEngine???????┐?)─────────────
     auto *bindingEngine = new BindingEngine(&app);
     bindingEngine->setDataBridge(runtimeDataBridge);
 
-    // ── 创建核心服务：ActionExecutor（事件流出口）────────────
+    // ── ??????????ActionExecutor???????┐?)────────────
     auto *actionExecutor = new ActionExecutor(&app);
     actionExecutor->setDataBridge(runtimeDataBridge);
 
-    // ── 创建核心服务：FlowRuntime（数据流运行时调度）─────────
+    // ── ??????????FlowRuntime?????????┐?)─────────
     auto *flowRuntime = new FlowRuntime(bindingEngine, actionExecutor, runtimeDataBridge, &app);
     flowRuntime->initialize();
 
@@ -174,16 +198,16 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("projectDocument", projectDocument);
     engine.rootContext()->setContextProperty("runtimeProjectDocument", projectDocument);
     
-    // 设置QML导入路径
+    // ????QML???·?
     engine.addImportPath(QStringLiteral("qrc:/"));
     engine.addImportPath(QStringLiteral(":/"));
     
-    // 添加当前目录到导入路径
+    // ??????????·?
     const QString appDir = QCoreApplication::applicationDirPath();
     engine.addImportPath(appDir);
     engine.addImportPath(appDir + QStringLiteral("/qml"));
     engine.addImportPath(QDir(appDir).filePath(QStringLiteral("../qml")));
-    // 连接引擎错误信号
+    // ?????????
     QObject::connect(&engine, &QQmlApplicationEngine::warnings, &app, [&appendStartupLog](const QList<QQmlError> &warnings) {
         for (const QQmlError &warning : warnings) {
             appendStartupLog(QStringLiteral("qml warning: %1").arg(warning.toString()));
@@ -191,14 +215,14 @@ int main(int argc, char *argv[])
         }
     });
 
-    // 加载主QML文件（HyRuntimeApp.qml 内部管理 welcome/loading/running/error 状态机）
+    // ?????????HyRuntimeApp.qml ??????????t?welcome/loading/running/error ?????D??)?
     const QUrl url(QStringLiteral("qrc:/runtime/qml/app/HyRuntimeApp.qml"));
     engine.load(url);
 
     if (engine.rootObjects().isEmpty()) {
         appendStartupLog(QStringLiteral("engine root object empty"));
         qWarning() << "Failed to load QML file:" << url.toString();
-        // 尝试加载独立错误页作为最后兜底
+        // ???????????????
         const QUrl errorUrl(QStringLiteral("qrc:/runtime/qml/app/HyErrorPage.qml"));
         engine.load(errorUrl);
         if (engine.rootObjects().isEmpty()) {
@@ -217,12 +241,76 @@ int main(int argc, char *argv[])
 
     // Ensure the window is visible
     QObject *rootObject = engine.rootObjects().constFirst();
+    const QString screenshotPath = parser.value(QStringLiteral("screenshot-path"));
     if (rootObject) {
         QWindow *window = qobject_cast<QWindow*>(rootObject);
         if (window) {
             window->show();
             appendStartupLog(QStringLiteral("runtime window shown"));
             qInfo() << "Runtime window shown successfully";
+
+            if (!screenshotPath.isEmpty()) {
+                QQuickWindow *qw = qobject_cast<QQuickWindow*>(window);
+                if (qw) {
+                    int delayMs = parser.value(QStringLiteral("screenshot-delay-ms")).toInt();
+                    if (delayMs < 100) delayMs = 100;
+                    const bool showDiag = parser.isSet(QStringLiteral("screenshot-show-diag"));
+                    if (showDiag) {
+                        // Find the runtime window child that has diagnosticsVisible property
+                        QObject *runtimeWin = nullptr;
+                        const auto children = rootObject->children();
+                        for (QObject *child : children) {
+                            if (child->property("diagnosticsVisible").isValid()) {
+                                runtimeWin = child;
+                                break;
+                            }
+                        }
+                        if (runtimeWin) {
+                            runtimeWin->setProperty("diagnosticsVisible", true);
+                            qInfo() << "Diagnostics panel toggled on via property set";
+                        } else {
+                            qWarning() << "Could not find runtimeWindow for diagnostics toggle";
+                        }
+                    }
+                    const QString screenshotPage = parser.value(QStringLiteral("screenshot-page"));
+                    if (!screenshotPage.isEmpty()) {
+                        qInfo() << "Page navigation requested:" << screenshotPage;
+                    }
+                    auto captureFunc = [qw, screenshotPath, &app]() {
+                        auto grabResult = qw->contentItem()->grabToImage();
+                        if (grabResult) {
+                            QObject::connect(grabResult.data(), &QQuickItemGrabResult::ready,
+                                [grabResult, screenshotPath, &app]() {
+                                    grabResult->image().save(screenshotPath);
+                                    qInfo() << "Screenshot saved to" << screenshotPath;
+                                    app.quit();
+                                });
+                        } else {
+                            qWarning() << "Failed to grab window content";
+                            app.quit();
+                        }
+                    };
+                    qInfo() << "Screenshot will be taken after" << delayMs << "ms delay";
+                    if (!screenshotPage.isEmpty()) {
+                        QTimer::singleShot(delayMs, [qw, screenshotPath, screenshotPage, rootObject, captureFunc]() {
+                            QObject *scene = rootObject->findChild<QObject*>(QStringLiteral("runtimeScene"));
+                            if (scene) {
+                                QMetaObject::invokeMethod(scene, "selectPage",
+                                    Q_ARG(QVariant, QVariant(screenshotPage)));
+                                qInfo() << "Page navigated, capturing after 500ms settle";
+                                QTimer::singleShot(500, captureFunc);
+                            } else {
+                                qWarning() << "Could not find runtimeScene for page navigation";
+                                captureFunc();
+                            }
+                        });
+                    } else {
+                        QTimer::singleShot(delayMs, captureFunc);
+                    }
+                } else {
+                    qWarning() << "Root object is not a QQuickWindow, cannot take screenshot";
+                }
+            }
         } else {
             if (QMetaObject::invokeMethod(rootObject, "show")) {
                 appendStartupLog(QStringLiteral("runtime root object shown via invokeMethod"));
