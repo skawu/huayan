@@ -136,6 +136,12 @@ int main(int argc, char *argv[]) {
         QStringLiteral("Save a screenshot of the window after loading, then exit."),
         QStringLiteral("file")
     ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("screenshot-delay-ms"),
+        QStringLiteral("Milliseconds to wait before taking screenshot (default: 500)."),
+        QStringLiteral("ms"),
+        QStringLiteral("500")
+    ));
     parser.process(app);
 
     QString tagServiceError;
@@ -417,29 +423,26 @@ int main(int argc, char *argv[]) {
             appendStartupLog(QStringLiteral("designer window shown"));
             qInfo() << "Designer window shown successfully";
 
-            // If --screenshot-path is provided, capture after first frame
             const QString screenshotPath = parser.value(QStringLiteral("screenshot-path"));
             if (!screenshotPath.isEmpty()) {
                 QQuickWindow *qw = qobject_cast<QQuickWindow*>(window);
                 if (qw) {
-                    QObject::connect(qw, &QQuickWindow::frameSwapped, [qw, screenshotPath, &app]() {
-                        static bool done = false;
-                        if (done) return;
-                        done = true;
-                        QTimer::singleShot(500, [qw, screenshotPath, &app]() {
-                            auto grabResult = qw->contentItem()->grabToImage();
-                            if (grabResult) {
-                                QObject::connect(grabResult.data(), &QQuickItemGrabResult::ready,
-                                    [grabResult, screenshotPath, &app]() {
-                                        grabResult->image().save(screenshotPath);
-                                        qInfo() << "Screenshot saved to" << screenshotPath;
-                                        app.quit();
-                                    });
-                            } else {
-                                qWarning() << "Failed to grab window content";
-                                app.quit();
-                            }
-                        });
+                    int delayMs = parser.value(QStringLiteral("screenshot-delay-ms")).toInt();
+                    if (delayMs < 100) delayMs = 100;
+                    qInfo() << "Screenshot will be taken after" << delayMs << "ms delay";
+                    QTimer::singleShot(delayMs, [qw, screenshotPath, &app]() {
+                        auto grabResult = qw->contentItem()->grabToImage();
+                        if (grabResult) {
+                            QObject::connect(grabResult.data(), &QQuickItemGrabResult::ready,
+                                [grabResult, screenshotPath, &app]() {
+                                    grabResult->image().save(screenshotPath);
+                                    qInfo() << "Screenshot saved to" << screenshotPath;
+                                    app.quit();
+                                });
+                        } else {
+                            qWarning() << "Failed to grab window content";
+                            app.quit();
+                        }
                     });
                 }
             }

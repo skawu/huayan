@@ -68,7 +68,6 @@ def validate_examples(root_dir):
         return check("Example .hy files exist", False, "no .hy files found")
     errors += check(f"Found {len(hy_files)} example project(s)", True)
 
-    # V1.0 gate: ≥3 bindings + ≥1 action per sample
     for fp in hy_files:
         try:
             with open(fp) as f:
@@ -90,7 +89,6 @@ def validate_examples(root_dir):
 
         is_baseline = os.path.basename(fp) == "huayan-v1-baseline.hy"
         is_mining = "mining" in os.path.basename(fp)
-        # Scenarios need ≥3 bindings + ≥1 action; baseline and mining have higher targets
         if is_baseline:
             errors += check(f"  {os.path.basename(fp)}: {len(pages)}p {total_items}i {total_bindings}b {total_actions}a {tags_count}t tags",
                             total_items >= 10 and total_bindings >= 15,
@@ -100,7 +98,6 @@ def validate_examples(root_dir):
                             total_items >= 10 and total_bindings >= 5 and total_actions >= 3,
                             "mining: need ≥10 items, ≥5 bindings, ≥3 actions")
         else:
-            # Scenario: need ≥3 bindings + ≥1 action
             errors += check(f"  {os.path.basename(fp)}: {len(pages)}p {total_items}i {total_bindings}b {total_actions}a {tags_count}t tags",
                             total_bindings >= 3 and total_actions >= 1,
                             "scenario: need ≥3 bindings, ≥1 action")
@@ -111,7 +108,6 @@ def validate_examples(root_dir):
 def validate_assets(root_dir):
     """Check release assets per release-assets-v1.md."""
     errors = 0
-    # 1. Example files
     errors += check("Baseline: huayan-v1-baseline.hy",
                     os.path.isfile(os.path.join(root_dir, "examples", "projects", "v1", "huayan-v1-baseline.hy")))
 
@@ -122,13 +118,11 @@ def validate_assets(root_dir):
     errors += check("Mining template: mining-deep-template.hy",
                     os.path.isfile(os.path.join(root_dir, "examples", "projects", "v1", "mining-deep-template.hy")))
 
-    # 2. Docs
     errors += check("Docs: sample-projects-v1.md",
                     os.path.isfile(os.path.join(root_dir, "docs", "user", "sample-projects-v1.md")))
     errors += check("Docs: quick-start-from-package-v1.md",
                     os.path.isfile(os.path.join(root_dir, "docs", "user", "quick-start-from-package-v1.md")))
 
-    # 3. README_CN
     errors += check("README_CN.md at root",
                     os.path.isfile(os.path.join(root_dir, "README_CN.md")))
 
@@ -147,7 +141,6 @@ def main():
     print("V1.0.0.0 Local Validation")
     print("=" * 60)
 
-    # Section 1: Build + Test
     print("\n── Build & Test ──")
     if args.build_dir:
         ret = run_command(["cmake", "--build", args.build_dir], "CMake build", timeout=600)
@@ -159,22 +152,18 @@ def main():
     else:
         print("  SKIP (no --build-dir)")
 
-    # Section 2: Encoding check
     print("\n── Encoding Check ──")
     ret = run_command([sys.executable,
                        os.path.join(root_dir, "tools", "ai-governance", "check_text_encoding.py")],
                       "Text encoding check", timeout=30)
     exit_code += check("Encoding check passes", ret == 0)
 
-    # Section 3: Example validation
     print("\n── Example Validation ──")
     exit_code += validate_examples(root_dir)
 
-    # Section 4: Release assets
     print("\n── Release Assets ──")
     exit_code += validate_assets(root_dir)
 
-    # Section 5: Offscreen smoke (if build-dir provided)
     print("\n── Offscreen Smoke ──")
     if args.build_dir:
         bin_dir = os.path.join(args.build_dir, "bin") if args.build_dir else os.path.join(root_dir, "build", "bin")
@@ -200,7 +189,6 @@ def main():
         else:
             print("  SKIP Designer smoke (binary missing)")
 
-        # Mining template smoke
         mining = os.path.join(root_dir, "examples", "projects", "v1", "mining-deep-template.hy")
         if os.path.isfile(runtime_bin) and os.path.isfile(mining):
             ret = run_command(
@@ -211,7 +199,6 @@ def main():
     else:
         print("  SKIP (no --build-dir)")
 
-    # Section 6: Packaging verification
     print("\n── Packaging ──")
     if args.build_dir:
         deb_path = os.path.join(args.build_dir, "HuayanSCADA-1.0.0.0-Linux.deb")
@@ -232,7 +219,6 @@ def main():
     else:
         print("  SKIP (no --build-dir)")
 
-    # Summary
     print("\n" + "=" * 60)
     total = exit_code
     if total == 0:
