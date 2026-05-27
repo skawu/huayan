@@ -25,6 +25,8 @@ NS = {
     'wp': 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing',
 }
 
+W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+
 
 def check_file_exists(path):
     if not os.path.isfile(path):
@@ -117,27 +119,39 @@ def check_toc_field(path):
 
 
 def check_tables(path):
-    """检查 docx 中表格数量及表头."""
+    """检查 docx 中表格数量、表头及跨页表头标记."""
     try:
         with zipfile.ZipFile(path, 'r') as z:
             tree = ET.parse(z.open('word/document.xml'))
             root = tree.getroot()
-            tables = root.findall(f'.//{{{NS["w"]}}}tbl')
+            tables = root.findall(f'.//{{{W}}}tbl')
             if not tables:
                 return True, "无表格"
             shading_count = 0
+            header_marked_count = 0
             for tbl in tables:
-                # 检查是否有表头行 (shd fill)
-                for tc in tbl.findall(f'.//{{{NS["w"]}}}tc'):
-                    tc_pr = tc.find(f'{{{NS["w"]}}}tcPr')
+                rows = tbl.findall(f'.//{{{W}}}tr')
+                # Check for tblHeader
+                for tr in rows[:1]:
+                    trPr = tr.find(f'{{{W}}}trPr')
+                    if trPr is not None:
+                        hdr = trPr.find(f'{{{W}}}tblHeader')
+                        if hdr is not None:
+                            header_marked_count += 1
+                # Check for header shading
+                for tc in tbl.findall(f'.//{{{W}}}tc'):
+                    tc_pr = tc.find(f'{{{W}}}tcPr')
                     if tc_pr is not None:
-                        shd = tc_pr.find(f'{{{NS["w"]}}}shd')
+                        shd = tc_pr.find(f'{{{W}}}shd')
                         if shd is not None:
-                            fill = shd.get(f'{{{NS["w"]}}}fill')
+                            fill = shd.get(f'{{{W}}}fill')
                             if fill and fill != 'auto':
                                 shading_count += 1
                                 break
-            return True, f"表格 {len(tables)} 个 (含表头着色: {shading_count} 个首行)"
+            detail = f"表格 {len(tables)} 个"
+            detail += f" (含表头着色: {shading_count})"
+            detail += f" (跨页表头: {header_marked_count})"
+            return True, detail
     except Exception as e:
         return False, f"表格检查失败: {e}"
 
@@ -156,6 +170,33 @@ def check_headers_footers(path):
         return False, f"页眉页脚检查失败: {e}"
 
 
+def check_font_consistency(path):
+    """检查字体一致性 — 检测英文正文字体中是否混入 Calibri."""
+    try:
+        with zipfile.ZipFile(path, 'r') as z:
+            tree = ET.parse(z.open('word/document.xml'))
+            root = tree.getroot()
+            calibri_count = 0
+            tnr_count = 0
+            heading_count = 0
+            for rFonts in root.findall(f'.//{{{W}}}rFonts'):
+                ascii_f = rFonts.get(f'{{{W}}}ascii')
+                ea_f = rFonts.get(f'{{{W}}}eastAsia')
+                if ascii_f == 'Calibri':
+                    calibri_count += 1
+                elif ascii_f == 'Times New Roman':
+                    tnr_count += 1
+                elif ascii_f == 'Arial':
+                    heading_count += 1
+            msg = f"Times New Roman: {tnr_count}, Calibri: {calibri_count}, Arial(标题): {heading_count}"
+            if calibri_count > 0:
+                msg += f" — [注意] 存在 {calibri_count} 处 Calibri 字体，建议统一为 TNR"
+                return False, msg
+            return True, msg
+    except Exception as e:
+        return False, f"字体检查失败: {e}"
+
+
 def validate(path):
     print(f"\n{'='*60}")
     print(f"  校验: {os.path.basename(path)}")
@@ -166,6 +207,7 @@ def validate(path):
         ("内部结构", check_file_structure),
         ("页眉页脚", check_headers_footers),
         ("占位符", check_placeholders),
+        ("字体一致性", check_font_consistency),
     ]
 
     ext = os.path.splitext(path)[1].lower()
@@ -222,5 +264,5 @@ if __name__ == '__main__':
         if all(results):
             print("  全部文件校验通过 [OK]")
         else:
-            print("  部分文件校验不通过 ✗")
+            print("  部分文件校验不通过 [NG]")
             sys.exit(1)

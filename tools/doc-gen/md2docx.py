@@ -339,54 +339,44 @@ def _set_cell_margins(cell, top=50, bottom=50, left=80, right=80):
 
 # ── 编排函数 ──
 
-def compose_inline_para(doc, parts, style=None, before=0, after=0,
-                        line_spacing=1.5, first_indent=24, alignment=None,
-                        font_cn="宋体", font_en="Times New Roman", size=11):
-    """编排一个段落（支持内联格式 + 超链接）. 返回段落对象."""
+def compose_inline_para(doc, parts, before=0, after=0,
+                        first_indent=24, alignment=None):
+    """编排一个段落（正文样式由 Normal Style 定义，Run 仅设置变体）."""
     p = doc.add_paragraph()
+    p.style = doc.styles['Normal']
     if alignment:
         p.alignment = alignment
-    _set_para(p, before, after, line_spacing)
-    if first_indent:
+    if first_indent is not None:
         p.paragraph_format.first_line_indent = Pt(first_indent)
     for item in parts:
-        # parts 元组: (text, bold, italic, is_code, url)
         text, bold, italic, is_code = item[0], item[1], item[2], item[3]
         url = item[4] if len(item) > 4 else None
         if not text:
             continue
         if url:
             r = p.add_run(text)
-            _set_run_font(r, font_cn, font_en, size, bold, italic,
-                          color="0563C1")
+            r.font.color.rgb = RGBColor(0x05, 0x63, 0xC1)
             r.underline = True
         elif is_code:
             r = p.add_run(text)
-            _set_run_font(r, "Consolas", "Consolas", size - 1, color="1A1A2E")
+            _set_run_font(r, "Consolas", "Consolas", 10, color="1A1A2E")
+            r.font.italic = True
         else:
             r = p.add_run(text)
-            _set_run_font(r, font_cn, font_en, size, bold, italic)
+            if bold:
+                r.bold = True
+            if italic:
+                r.italic = True
     return p
 
 
 def compose_heading(doc, text, level):
-    """编排标题（用 Word Heading 样式确保 TOC/导航窗格可用）."""
+    """编排标题（样式在 init_styles 中已定义，此处仅应用 Style + 设置文本）."""
     p = doc.add_paragraph()
     p.style = doc.styles[f'Heading {level}']
-    r = p.add_run(text)
+    p.add_run(text)
     if level == 1:
-        _set_run_font(r, "黑体", "Arial", 22, bold=True, color="1F3864")
-        _set_para(p, before=26, after=12, line_spacing=1.3)
         _add_border_bottom(p, "2F5496")
-    elif level == 2:
-        _set_run_font(r, "黑体", "Arial", 16, bold=True, color="2F5496")
-        _set_para(p, before=20, after=8, line_spacing=1.25)
-    elif level == 3:
-        _set_run_font(r, "黑体", "Arial", 13, bold=True, color="3761B0")
-        _set_para(p, before=14, after=6, line_spacing=1.2)
-    elif level == 4:
-        _set_run_font(r, "黑体", "Arial", 11.5, bold=True, color="2F5496")
-        _set_para(p, before=10, after=4, line_spacing=1.15)
 
 
 def compose_table(doc, rows):
@@ -403,21 +393,27 @@ def compose_table(doc, rows):
             _set_cell_margins(cell, top=30, bottom=30, left=60, right=60)
             texts = parse_inline(row_data[cj])
             p = cell.paragraphs[0]
-            _set_para(p, before=1, after=1, line_spacing=1.1)
+            p.style = doc.styles['Normal']
+            p.paragraph_format.first_line_indent = Pt(0)
+            p.paragraph_format.space_before = Pt(0)
+            p.paragraph_format.space_after = Pt(0)
             for part in texts:
                 t, b, it, cc = part[0], part[1], part[2], part[3]
                 url = part[4] if len(part) > 4 else None
                 r = p.add_run(t)
                 sz = 9 if ri == 0 else 8.5
-                fn = "黑体" if ri == 0 else "宋体"
-                if url:
-                    _set_run_font(r, fn, "Calibri", sz, bold=(b or ri == 0),
-                                  color="0563C1")
+                if ri == 0:
+                    # 表头
+                    _set_run_font(r, "黑体", "Arial", sz, bold=True, color="FFFFFF")
+                elif url:
+                    _set_run_font(r, "宋体", "Times New Roman", sz, color="0563C1")
                     r.underline = True
+                elif cc:
+                    _set_run_font(r, "Consolas", "Consolas", sz - 0.5, color="1A1A2E")
                 else:
-                    _set_run_font(r, fn, "Calibri", sz, bold=(b or ri == 0),
-                                  color="FFFFFF" if ri == 0 else "1A1A2E")
-            # 表头样式
+                    _set_run_font(r, "宋体", "Times New Roman", sz,
+                                  bold=b, italic=it)
+            # 表头行着色
             if ri == 0:
                 shd = OxmlElement('w:shd')
                 shd.set(qn('w:val'), 'clear')
@@ -431,6 +427,20 @@ def compose_table(doc, rows):
                 shd.set(qn('w:color'), 'auto')
                 shd.set(qn('w:fill'), 'F5F7FA')
                 cell._tc.get_or_add_tcPr().append(shd)
+
+        # 跨页表头标记
+        if ri == 0:
+            trPr = tbl.rows[ri]._tr.find(qn('w:trPr'))
+            if trPr is None:
+                trPr = OxmlElement('w:trPr')
+                tbl.rows[ri]._tr.insert(0, trPr)
+            tblHeader = OxmlElement('w:tblHeader')
+            tblHeader.set(qn('w:val'), 'true')
+            # 移除重复的 tblHeader
+            existing = trPr.findall(qn('w:tblHeader'))
+            for e in existing:
+                trPr.remove(e)
+            trPr.append(tblHeader)
 
     doc.add_paragraph().paragraph_format.space_after = Pt(4)
 
@@ -446,7 +456,7 @@ def compose_block(doc, block):
     elif block.type == 'h4':
         compose_heading(doc, block.text, 4)
     elif block.type == 'p':
-        compose_inline_para(doc, block.inline, size=11)
+        compose_inline_para(doc, block.inline)
     elif block.type == 'table':
         if block.rows:
             compose_table(doc, block.rows)
@@ -454,42 +464,42 @@ def compose_block(doc, block):
         for item_text in block.items:
             parts = parse_inline(item_text)
             p = doc.add_paragraph()
-            _set_para(p, before=1, after=1, line_spacing=1.4)
+            p.style = doc.styles['List Bullet']
             p.paragraph_format.left_indent = Cm(1.0)
-            r0 = p.add_run("\u2022  ")
-            _set_run_font(r0, "宋体", "Times New Roman", 10.5)
             for part in parts:
                 t, b, it, cc = part[0], part[1], part[2], part[3]
                 url = part[4] if len(part) > 4 else None
                 r = p.add_run(t)
                 if url:
-                    _set_run_font(r, "宋体", "Times New Roman", 10.5, bold=b,
-                                  italic=it, color="0563C1")
+                    r.font.color.rgb = RGBColor(0x05, 0x63, 0xC1)
                     r.underline = True
                 elif cc:
                     _set_run_font(r, "Consolas", "Consolas", 9.5, color="1A1A2E")
                 else:
-                    _set_run_font(r, "宋体", "Times New Roman", 10.5, bold=b,
-                                  italic=it)
+                    if b:
+                        r.bold = True
+                    if it:
+                        r.italic = True
     elif block.type == 'ol':
         for item_text in block.items:
             parts = parse_inline(item_text)
             p = doc.add_paragraph()
-            _set_para(p, before=1, after=1, line_spacing=1.4)
+            p.style = doc.styles['List Number']
             p.paragraph_format.left_indent = Cm(1.0)
             for part in parts:
                 t, b, it, cc = part[0], part[1], part[2], part[3]
                 url = part[4] if len(part) > 4 else None
                 r = p.add_run(t)
                 if url:
-                    _set_run_font(r, "宋体", "Times New Roman", 10.5, bold=b,
-                                  italic=it, color="0563C1")
+                    r.font.color.rgb = RGBColor(0x05, 0x63, 0xC1)
                     r.underline = True
                 elif cc:
                     _set_run_font(r, "Consolas", "Consolas", 9.5, color="1A1A2E")
                 else:
-                    _set_run_font(r, "宋体", "Times New Roman", 10.5, bold=b,
-                                  italic=it)
+                    if b:
+                        r.bold = True
+                    if it:
+                        r.italic = True
     elif block.type == 'quote':
         p = doc.add_paragraph()
         _set_para(p, before=4, after=4, line_spacing=1.3)
@@ -566,8 +576,10 @@ def build_cover(doc):
 
     # 空行
     for _ in range(5):
-        compose_inline_para(doc, [("", False, False, False)], before=0, after=0,
-                            line_spacing=1.0)
+        p = doc.add_paragraph()
+        p.style = doc.styles['Normal']
+        p.paragraph_format.first_line_indent = Pt(0)
+        _set_para(p, before=0, after=0, line_spacing=1.0)
 
     # 主标题
     p = doc.add_paragraph()
@@ -590,15 +602,23 @@ def build_cover(doc):
     r = p.add_run("（正式竞品报告 · 内部资料）")
     _set_run_font(r, "宋体", "Times New Roman", 11, color="7F8C8D")
 
-    # 装饰线
+    # 装饰线（Word 段落底部边框，非 ASCII 字符）
     p = doc.add_paragraph()
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    r = p.add_run("━" * 50)
-    _set_run_font(r, "宋体", "Times New Roman", 8, color="2F5496")
+    _set_para(p, before=0, after=0, line_spacing=1.0)
+    pPr = p._element.get_or_add_pPr()
+    pBdr = parse_xml(
+        f'<w:pBdr {nsdecls("w")}>'
+        f'  <w:bottom w:val="single" w:sz="12" w:space="1" w:color="2F5496"/>'
+        f'</w:pBdr>'
+    )
+    pPr.append(pBdr)
 
     for _ in range(3):
-        compose_inline_para(doc, [("", False, False, False)], before=0, after=0,
-                            line_spacing=1.0)
+        p = doc.add_paragraph()
+        p.style = doc.styles['Normal']
+        p.paragraph_format.first_line_indent = Pt(0)
+        _set_para(p, before=0, after=0, line_spacing=1.0)
 
     # 元数据表
     meta = [
@@ -610,6 +630,7 @@ def build_cover(doc):
     ]
     tbl = doc.add_table(rows=len(meta), cols=2)
     tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+    tbl.style = 'Table Grid'
     for idx, (k, v) in enumerate(meta):
         c0, c1 = tbl.rows[idx].cells[0], tbl.rows[idx].cells[1]
         c0.text = ""
@@ -707,6 +728,146 @@ def build_disclaimer(doc):
     doc.add_page_break()
 
 
+def build_revision_table(doc):
+    """修订记录表."""
+    compose_heading(doc, "修订记录", 1)
+
+    rev_data = [
+        ("V1.0", "2026年5月", "首次发布：场景拆解及竞品分析报告", "Huayan 产品组"),
+    ]
+    tbl = doc.add_table(rows=len(rev_data) + 1, cols=4)
+    tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+    tbl.style = 'Table Grid'
+
+    headers = ["版本", "日期", "修订内容", "编制人"]
+    for ci, h in enumerate(headers):
+        cell = tbl.rows[0].cells[ci]
+        cell.text = ""
+        p = cell.paragraphs[0]
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p.style = doc.styles['Normal']
+        p.paragraph_format.first_line_indent = Pt(0)
+        r = p.add_run(h)
+        _set_run_font(r, "黑体", "Arial", 9, bold=True, color="FFFFFF")
+        shd = OxmlElement('w:shd')
+        shd.set(qn('w:val'), 'clear')
+        shd.set(qn('w:color'), 'auto')
+        shd.set(qn('w:fill'), '2F5496')
+        cell._tc.get_or_add_tcPr().append(shd)
+
+    # 跨页表头
+    trPr = tbl.rows[0]._tr.find(qn('w:trPr'))
+    if trPr is None:
+        trPr = OxmlElement('w:trPr')
+        tbl.rows[0]._tr.insert(0, trPr)
+    th = OxmlElement('w:tblHeader')
+    th.set(qn('w:val'), 'true')
+    trPr.append(th)
+
+    for ri, (ver, dt, desc, author) in enumerate(rev_data, 1):
+        for ci, val in enumerate([ver, dt, desc, author]):
+            cell = tbl.rows[ri].cells[ci]
+            cell.text = ""
+            p = cell.paragraphs[0]
+            p.style = doc.styles['Normal']
+            p.paragraph_format.first_line_indent = Pt(0)
+            r = p.add_run(val)
+            _set_run_font(r, "宋体", "Times New Roman", 9)
+            if ri % 2 == 0:
+                shd = OxmlElement('w:shd')
+                shd.set(qn('w:val'), 'clear')
+                shd.set(qn('w:color'), 'auto')
+                shd.set(qn('w:fill'), 'F5F7FA')
+                cell._tc.get_or_add_tcPr().append(shd)
+
+    doc.add_page_break()
+
+
+# ═══════════════════════════════════════════════
+# 第三阶段：样式初始化（Style 级定义）
+# ═══════════════════════════════════════════════
+
+def _set_style_font(style, ascii_font="Times New Roman", ea_font="宋体",
+                    size=11, bold=False, italic=False, color=None):
+    """设置 Word Style 的字体属性（包含 eastAsia 中文字体）."""
+    style.font.name = ascii_font
+    style.font.size = Pt(size)
+    style.font.bold = bold
+    style.font.italic = italic
+    c = _to_color(color)
+    if c is not None:
+        style.font.color.rgb = c
+    rPr = style.element.find(qn('w:rPr'))
+    if rPr is None:
+        rPr = OxmlElement('w:rPr')
+        style.element.append(rPr)
+    rFonts = rPr.find(qn('w:rFonts'))
+    if rFonts is None:
+        rFonts = OxmlElement('w:rFonts')
+        rPr.insert(0, rFonts)
+    rFonts.set(qn('w:ascii'), ascii_font)
+    rFonts.set(qn('w:hAnsi'), ascii_font)
+    rFonts.set(qn('w:eastAsia'), ea_font)
+    rFonts.set(qn('w:cs'), ascii_font)
+
+
+def _set_style_para(style, before=0, after=0, line_spacing=1.35,
+                    alignment=None, first_indent=None, keep_with_next=True):
+    """设置 Word Style 的段落属性."""
+    pf = style.paragraph_format
+    pf.space_before = Pt(before)
+    pf.space_after = Pt(after)
+    pf.line_spacing = line_spacing
+    if alignment:
+        pf.alignment = alignment
+    if first_indent is not None:
+        pf.first_line_indent = Pt(first_indent)
+    if keep_with_next:
+        pf.keep_with_next = True
+
+
+def init_styles(doc):
+    """初始化所有使用的 Word 样式（Style 级定义，非 Run 级覆盖）."""
+    # ── Normal (正文) ──
+    ns = doc.styles['Normal']
+    _set_style_font(ns, "Times New Roman", "宋体", 11)
+    _set_style_para(ns, before=0, after=4, line_spacing=1.35,
+                    first_indent=24, keep_with_next=False)
+
+    # ── Heading 1 ──
+    h1 = doc.styles['Heading 1']
+    _set_style_font(h1, "Arial", "黑体", 22, bold=True, color="1F3864")
+    _set_style_para(h1, before=26, after=12, line_spacing=1.3)
+    # heading 1 底部装饰线通过 compose_heading 中的 _add_border_bottom 实现
+
+    # ── Heading 2 ──
+    h2 = doc.styles['Heading 2']
+    _set_style_font(h2, "Arial", "黑体", 16, bold=True, color="2F5496")
+    _set_style_para(h2, before=20, after=8, line_spacing=1.25)
+
+    # ── Heading 3 ──
+    h3 = doc.styles['Heading 3']
+    _set_style_font(h3, "Arial", "黑体", 13, bold=True, color="3761B0")
+    _set_style_para(h3, before=14, after=6, line_spacing=1.2)
+
+    # ── Heading 4 ──
+    h4 = doc.styles['Heading 4']
+    _set_style_font(h4, "Arial", "黑体", 11.5, bold=True, color="2F5496")
+    _set_style_para(h4, before=10, after=4, line_spacing=1.15)
+
+    # ── List Bullet ──
+    lb = doc.styles['List Bullet']
+    _set_style_font(lb, "Times New Roman", "宋体", 10.5)
+    _set_style_para(lb, before=1, after=1, line_spacing=1.4,
+                    first_indent=None)
+
+    # ── List Number ──
+    ln = doc.styles['List Number']
+    _set_style_font(ln, "Times New Roman", "宋体", 10.5)
+    _set_style_para(ln, before=1, after=1, line_spacing=1.4,
+                    first_indent=None)
+
+
 # ═══════════════════════════════════════════════
 # 主入口
 # ═══════════════════════════════════════════════
@@ -727,12 +888,9 @@ def main():
     chapters = chunk_parse(md_text)
     print(f"[*] 内容解析完成: {len(chapters)} 个顶层章节")
 
-    # ── Step 2: 创建空白文档 ──
+    # ── Step 2: 创建空白文档 + 初始化样式 ──
     doc = Document()
-    style = doc.styles['Normal']
-    style.font.name = 'Times New Roman'
-    style.font.size = Pt(11)
-    style.element.rPr.rFonts.set(qn('w:eastAsia'), '宋体')
+    init_styles(doc)
 
     # ── Step 3: 编排封面 + 内容节 ──
     build_cover(doc)
@@ -744,7 +902,10 @@ def main():
     # ── Step 5: 报告说明 ──
     build_disclaimer(doc)
 
-    # ── Step 6: 编排各章节 ──
+    # ── Step 6: 修订记录表 ──
+    build_revision_table(doc)
+
+    # ── Step 7: 编排各章节 ──
     for chapter in chapters:
         compose_heading(doc, chapter.title, chapter.level)
         compose_section(doc, chapter)
