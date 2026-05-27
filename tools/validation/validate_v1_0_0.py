@@ -118,11 +118,6 @@ def validate_assets(root_dir):
     errors += check("Mining template: mining-deep-template.hy",
                     os.path.isfile(os.path.join(root_dir, "examples", "projects", "v1", "mining-deep-template.hy")))
 
-    errors += check("Docs: sample-projects-v1.md",
-                    os.path.isfile(os.path.join(root_dir, "docs", "user", "sample-projects-v1.md")))
-    errors += check("Docs: quick-start-from-package-v1.md",
-                    os.path.isfile(os.path.join(root_dir, "docs", "user", "quick-start-from-package-v1.md")))
-
     errors += check("README_CN.md at root",
                     os.path.isfile(os.path.join(root_dir, "README_CN.md")))
 

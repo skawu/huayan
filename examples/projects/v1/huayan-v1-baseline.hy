@@ -269,7 +269,14 @@
             "width": 880,
             "height": 260,
             "properties": {
-              "title": "关键告警"
+              "title": "关键告警",
+              "rows": [
+                {"time": "18:24", "tag": "CR-02", "message": "粉尘阈值超限，等待视频复核", "state": "alarm"},
+                {"time": "18:27", "tag": "CAM-05", "message": "链路恢复，等待班组确认", "state": "normal"},
+                {"time": "19:02", "tag": "PU-03", "message": "泵体温度偏高，建议检修", "state": "alarm"},
+                {"time": "19:15", "tag": "CV-07", "message": "皮带跑偏，已自动调整", "state": "normal"},
+                {"time": "19:38", "tag": "SI-02", "message": "料位低于警戒线，通知补料", "state": "alarm"}
+              ]
             },
             "bindingModels": [
               {
@@ -288,10 +295,65 @@
             "actionModels": []
           },
           {
+            "id": "overview-metric-energy",
+            "type": "IndustrialMetricCard",
+            "x": 712,
+            "y": 144,
+            "width": 280,
+            "height": 136,
+            "properties": {
+              "title": "本班次能耗",
+              "value": "1247.8",
+              "unit": "kWh"
+            },
+            "bindingModels": [
+              {
+                "id": "bind-overview-energy",
+                "sourceType": "tag",
+                "sourceRef": "energy_kwh",
+                "sourcePath": "value",
+                "targetProperty": "value",
+                "enabled": true,
+                "options": {
+                  "fallback": 1247.8,
+                  "valueType": "number"
+                }
+              }
+            ],
+            "actionModels": []
+          },
+          {
+            "id": "overview-status-plant",
+            "type": "IndustrialStatusCard",
+            "x": 96,
+            "y": 300,
+            "width": 280,
+            "height": 136,
+            "properties": {
+              "title": "全场状态",
+              "value": "稳定运行"
+            },
+            "bindingModels": [
+              {
+                "id": "bind-overview-plant-status",
+                "sourceType": "tag",
+                "sourceRef": "plant_status",
+                "sourcePath": "value",
+                "targetProperty": "value",
+                "enabled": true,
+                "options": {
+                  "fallback": "稳定运行",
+                  "valueType": "string"
+                }
+              }
+            ],
+            "actionModels": []
+          },
+          {
             "id": "overview-summary-strip",
             "type": "IndustrialSummaryStrip",
             "x": 96,
-            "y": 904,
+            "y": 604,
             "width": 980,
             "height": 112,
             "properties": {
