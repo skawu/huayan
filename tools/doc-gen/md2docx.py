@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """
 Huayan 场景竞品分析报告 · Word 编排器
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -249,8 +249,16 @@ def chunk_parse(md_text):
         if list_items:
             flush_block()
 
+        # ── 图片 ──
+        img_m = re.match(r'^!\[([^\]]*)\]\(([^)]+)\)\s*$', s)
+        if img_m:
+            flush_block()
+            current.blocks.append(Block(type='img', text=img_m.group(1),
+                                        items=[img_m.group(2)]))
+            i += 1
+            continue
+
         # ── 引用块 ──
-        if s.startswith('>'):
             flush_block()
             text = re.sub(r'^>\s*', '', s)
             current.blocks.append(Block(type='quote', inline=parse_inline(text)))
@@ -587,6 +595,40 @@ def compose_block(doc, block):
             f'</w:pBdr>'
         )
         pPr.append(pBdr)
+
+    elif block.type == 'img':
+        # 嵌入图片（自适应页面宽度）
+        img_path = block.items[0] if block.items else None
+        if img_path:
+            # 解析相对路径：相对于 MD 源文件目录
+            script_dir = os.path.dirname(os.path.abspath(__file__))
+            md_base = os.path.normpath(os.path.join(script_dir, '..', '..',
+                                        'docs', '01-product', 'competitor-intelligence'))
+            if not os.path.isabs(img_path):
+                img_path = os.path.normpath(os.path.join(md_base, img_path))
+            if os.path.isfile(img_path):
+                try:
+                    img = doc.add_picture(img_path)
+                    # 缩放至页面可用宽度 ~14cm
+                    page_w = 14.0 * 914400 / 2.54  # EMU
+                    if img.width > page_w:
+                        ratio = page_w / img.width
+                        img.width = int(page_w)
+                        img.height = int(img.height * ratio)
+                    # 图片居中对齐
+                    last_p = doc.paragraphs[-1]
+                    last_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                except Exception as e:
+                    print(f"    [!] 图片嵌入失败: {img_path} -> {e}")
+        # add caption below image (alt text)
+        if block.text:
+            cap = doc.add_paragraph()
+            cap.style = doc.styles['Normal']
+            cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            cap.paragraph_format.space_before = Pt(2)
+            cap.paragraph_format.space_after = Pt(8)
+            run = cap.add_run(f"图: {block.text}")
+            _set_run_font(run, "宋体", "Times New Roman", 9, color="808080")
 
 
 def compose_section(doc, section):
@@ -1180,26 +1222,19 @@ def main():
         try:
             os.remove(output_path)
         except PermissionError:
-            # 被锁定（如 Word 打开中）→ 保存到临时文件
-            import tempfile, shutil
-            fd, tmp_path = tempfile.mkstemp(suffix='.docx')
-            os.close(fd)
-            doc.save(tmp_path)
-            # 等待锁释放(最多5秒)
-            import time
-            for _ in range(10):
-                try:
-                    shutil.copy2(tmp_path, output_path)
-                    break
-                except PermissionError:
-                    time.sleep(0.5)
-            os.remove(tmp_path)
-            print(f"[!] 原文件被锁定，已通过临时文件复制")
-            kb = os.path.getsize(output_path) / 1024
-            print(f"[OK] 文档生成完成: {os.path.basename(output_path)} ({kb:.1f} KB)")
-            print(f"    路径: {output_path}")
-            return
-    doc.save(output_path)
+            pass
+
+    # Always try direct save first
+    try:
+        doc.save(output_path)
+    except PermissionError:
+        # 被锁定（如 Word 打开中）→ 改用新文件名
+        base = os.path.splitext(output_path)[0]
+        import datetime
+        ts = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
+        output_path = f"{base}_{ts}.docx"
+        doc.save(output_path)
+        print(f"[!] 原始文件名被锁定，已输出至: {os.path.basename(output_path)}")
 
 
 if __name__ == '__main__':
