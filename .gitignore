@@ -116,6 +116,10 @@ Testing/
 *.swp
 *.swo
 
+# Python
+__pycache__/
+*.pyc
+
 # 旧格式工程文件（保留磁盘兼容，不再跟踪）
 *.huayan.json
 

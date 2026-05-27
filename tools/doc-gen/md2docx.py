@@ -1,46 +1,270 @@
 ﻿#!/usr/bin/env python3
 """
-Huayan 正式竞品报告 Word 生成器
-生成专业 Word 文档：封面 / 目录(域) / 页眉页脚 / 专业字体 / 表格式 / 代码块
+Huayan 场景竞品分析报告 · Word 编排器
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+不是 Markdown 转换器。本脚本先从 MD 文件读取内容，
+再以专业 Word 编排的手法逐节构建 docx 文档。
 
-用法: python md2docx.py
-输出: docs/01-product/competitor-intelligence/Huayan场景竞品分析报告_V2.0.docx
+工作流程:
+  1. read_md()     — 将 MD 解析为结构化内容树 (Section → Block)
+  2. compose()     — 将内容树编排为专业 Word 文档
+  3. output → dist/
+
+技术要求:
+  python-docx / pandas / lxml
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 """
 
-import re, os, textwrap
+import re, os, json
+from dataclasses import dataclass, field
+from typing import List, Optional
+
 from docx import Document
 from docx.shared import Pt, Cm, RGBColor, Emu
-from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_LINE_SPACING
+from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.enum.table import WD_TABLE_ALIGNMENT
-from docx.enum.section import WD_ORIENT
 from docx.oxml.ns import qn, nsdecls
-from docx.oxml import parse_xml
-from docx.oxml import OxmlElement
+from docx.oxml import parse_xml, OxmlElement
 
 
 # ═══════════════════════════════════════════════
-# 工具函数
+# 第一阶段：MD 结构化解析
 # ═══════════════════════════════════════════════
 
-def _make_rpr(font_cn="宋体", font_en="Times New Roman", size=12, bold=False,
-              italic=False, color=None):
-    """构造 rPr XML 元素，适用于手动创建 run 时嵌入."""
-    xml = f'<w:rPr {nsdecls("w")}>' \
-          f'  <w:rFonts w:ascii="{font_en}" w:hAnsi="{font_en}" w:eastAsia="{font_cn}" w:cs="{font_en}"/>' \
-          f'  <w:sz w:val="{int(size * 2)}"/>' \
-          f'  <w:szCs w:val="{int(size * 2)}"/>'
-    if bold:
-        xml += '<w:b/><w:bCs/>'
-    if italic:
-        xml += '<w:i/><w:iCs/>'
-    if color:
-        xml += f'<w:color w:val="{color}"/>'
-    xml += '</w:rPr>'
-    return xml
+@dataclass
+class Block:
+    """内容块 — Word 文档的最小编排单元."""
+    type: str         # h1|h2|h3|p|table|ul|ol|code|quote|hr
+    text: str = ""
+    rows: List[List[str]] = field(default_factory=list)  # for table
+    items: List[str] = field(default_factory=list)       # for list ul/ol
+    inline: List[tuple] = field(default_factory=list)    # [(text,bold,italic,code),...]
 
+
+@dataclass
+class Section:
+    """文档章节."""
+    level: int
+    title: str
+    blocks: List[Block] = field(default_factory=list)
+    subsections: List['Section'] = field(default_factory=list)
+
+
+def parse_inline(text):
+    """将内联标记解析为 [(text, bold, italic, code), ...] 结构."""
+    parts = []
+    pos = 0
+    for m in re.finditer(r'(\*\*(.+?)\*\*|\*(.+?)\*|`(.+?)`)', text):
+        if m.start() > pos:
+            parts.append((text[pos:m.start()], False, False, False))
+        if m.group(2):
+            parts.append((m.group(2), True, False, False))
+        elif m.group(3):
+            parts.append((m.group(3), False, True, False))
+        elif m.group(4):
+            parts.append((m.group(4), False, False, True))
+        pos = m.end()
+    if pos < len(text):
+        parts.append((text[pos:], False, False, False))
+    return parts if parts else [(text, False, False, False)]
+
+
+def parse_table_rows(raw_lines):
+    """解析 MD 表格行."""
+    rows = []
+    for ln in raw_lines:
+        s = ln.strip()
+        if not s or re.match(r'^[\s\|:\-]+$', s):
+            continue
+        cells = [c.strip() for c in s.split('|')]
+        if cells and cells[0] == '':
+            cells = cells[1:]
+        if cells and cells[-1] == '':
+            cells = cells[:-1]
+        if cells:
+            rows.append(cells)
+    return rows
+
+
+def chunk_parse(md_text):
+    """将 MD 全文解析为章节树 (List[Section])."""
+    lines = md_text.split('\n')
+    N = len(lines)
+    i = 0
+
+    # 根级悬空章节
+    root = Section(level=0, title="")
+    stack = [root]  # 章节栈: [root, ...current_section]
+    current = root
+
+    in_code = False
+    code_lines = []
+    in_table = False
+    table_lines = []
+    list_items = []
+    in_list_type = None  # 'ul' or 'ol'
+
+    def flush_block():
+        """将缓冲区中的内容刷入当前章节的 blocks."""
+        nonlocal in_code, code_lines, in_table, table_lines, list_items, in_list_type
+        if in_code and code_lines:
+            current.blocks.append(Block(type='code', text='\n'.join(code_lines)))
+            code_lines = []
+            in_code = False
+        if in_table and table_lines:
+            rows = parse_table_rows(table_lines)
+            if len(rows) >= 2:
+                current.blocks.append(Block(type='table', rows=rows))
+            table_lines = []
+            in_table = False
+        if list_items:
+            if in_list_type == 'ul':
+                current.blocks.append(Block(type='ul', items=list_items))
+            elif in_list_type == 'ol':
+                # ol items 保留序号前缀
+                current.blocks.append(Block(type='ol', items=list_items))
+            list_items = []
+            in_list_type = None
+
+    while i < N:
+        raw = lines[i]
+        s = raw.strip()
+
+        # ── 代码块 ──
+        if s.startswith('```'):
+            if in_code:
+                # 关闭代码块 → 先输出积累的代码内容
+                if code_lines:
+                    current.blocks.append(Block(type='code',
+                        text='\n'.join(code_lines)))
+                in_code = False
+                code_lines = []
+            else:
+                # 打开新代码块 → 先刷出此前积压的非代码内容
+                flush_block()
+                in_code = True
+                code_lines = []
+            i += 1
+            continue
+        if in_code:
+            code_lines.append(raw)
+            i += 1
+            continue
+        if in_code:
+            code_lines.append(raw)
+            i += 1
+            continue
+
+        # ── 表格 ──
+        if '|' in s:
+            if in_table:
+                # 已在表格中
+                if '---' not in s:
+                    table_lines.append(raw)  # 数据行 → 追加
+                    i += 1
+                    continue
+                else:
+                    i += 1  # 分隔行 → 跳过
+                    continue
+            else:
+                # 不在表格中 → 可能是表头
+                if '---' not in s:
+                    flush_block()
+                    in_table = True
+                    table_lines = [raw]
+                    i += 1
+                    continue
+        if in_table:
+            flush_block()  # 非表格行 → 结束表格
+
+        # ── 空行 ──
+        if not s:
+            flush_block()
+            i += 1
+            continue
+
+        # ── 标题 (h1-h3) ──
+        hm = re.match(r'^(#{1,3})\s+(.+)$', s)
+        if hm:
+            flush_block()
+            level = len(hm.group(1))
+            text = re.sub(r'[\*\`]', '', hm.group(2))
+            # 构建章节树
+            sec = Section(level=level, title=text)
+            if level == 1:
+                # 根级章节
+                root.subsections.append(sec)
+                stack = [root, sec]
+            elif level == 2:
+                # 找到最近的 h1 父级
+                while stack and stack[-1].level >= level:
+                    stack.pop()
+                if not stack:
+                    stack.append(root)
+                stack[-1].subsections.append(sec)
+                stack.append(sec)
+            elif level == 3:
+                while stack and stack[-1].level >= level:
+                    stack.pop()
+                if not stack:
+                    stack.append(root)
+                stack[-1].subsections.append(sec)
+                stack.append(sec)
+            current = sec
+            i += 1
+            continue
+
+        # ── 列表 ──
+        um = re.match(r'^[\s]*[-*+]\s+(.+)$', s)
+        if um:
+            if in_list_type != 'ul':
+                flush_block()
+                in_list_type = 'ul'
+            list_items.append(um.group(1))
+            i += 1
+            continue
+        om = re.match(r'^[\s]*(\d+)\.\s+(.+)$', s)
+        if om:
+            if in_list_type != 'ol':
+                flush_block()
+                in_list_type = 'ol'
+            list_items.append(f"{om.group(1)}. {om.group(2)}")
+            i += 1
+            continue
+        if list_items:
+            flush_block()
+
+        # ── 引用块 ──
+        if s.startswith('>'):
+            flush_block()
+            text = re.sub(r'^>\s*', '', s)
+            current.blocks.append(Block(type='quote', inline=parse_inline(text)))
+            i += 1
+            continue
+
+        # ── 分割线 ──
+        if re.match(r'^-{3,}$', s):
+            flush_block()
+            current.blocks.append(Block(type='hr'))
+            i += 1
+            continue
+
+        # ── 普通段落 ──
+        flush_block()
+        current.blocks.append(Block(type='p', inline=parse_inline(s)))
+        i += 1
+
+    flush_block()
+    return root.subsections
+
+
+# ═══════════════════════════════════════════════
+# 第二阶段：Word 编排
+# ═══════════════════════════════════════════════
+
+# ── 工具函 ──
 
 def _to_color(val):
-    """将字符串色号 '#XXXXXX' / 'XXXXXX' 转为 RGBColor，None 透传."""
     if val is None:
         return None
     if isinstance(val, RGBColor):
@@ -52,17 +276,10 @@ def _to_color(val):
         return None
 
 
-def set_font(run, font_cn="宋体", font_en="Times New Roman", size=10.5,
-             bold=False, italic=False, color=None):
-    """统一设置 run 字体属性."""
-    run.font.name = font_en
-    run.font.size = Pt(size)
-    run.bold = bold
-    run.italic = italic
-    c = _to_color(color)
-    if c is not None:
-        run.font.color.rgb = c
-    rPr = run._element.get_or_add_rPr()
+def _set_run_font(run, font_cn="宋体", font_en="Times New Roman",
+                  size=10.5, bold=False, italic=False, color=None):
+    r = run._element
+    rPr = r.get_or_add_rPr()
     rFonts = rPr.find(qn('w:rFonts'))
     if rFonts is None:
         rFonts = OxmlElement('w:rFonts')
@@ -71,51 +288,23 @@ def set_font(run, font_cn="宋体", font_en="Times New Roman", size=10.5,
     rFonts.set(qn('w:hAnsi'), font_en)
     rFonts.set(qn('w:eastAsia'), font_cn)
     rFonts.set(qn('w:cs'), font_en)
+    run.font.name = font_en
+    run.font.size = Pt(size)
+    run.bold = bold
+    run.italic = italic
+    c = _to_color(color)
+    if c is not None:
+        run.font.color.rgb = c
 
 
-def add_para(doc, text="", font_cn="宋体", font_en="Times New Roman",
-             size=12, bold=False, italic=False, color=None,
-             alignment=None, before=0, after=0, line_spacing=1.5,
-             first_line_indent=None):
-    """添加一个段落 + 一个 run."""
-    para = doc.add_paragraph()
-    _apply_spacing(para, before, after, line_spacing)
-    if alignment:
-        para.alignment = alignment
-    if first_line_indent:
-        para.paragraph_format.first_line_indent = Pt(first_line_indent)
-    if text:
-        run = para.add_run(text)
-        set_font(run, font_cn, font_en, size, bold, italic, color)
-    return para
-
-
-def _apply_spacing(para, before=0, after=0, line_spacing=1.5):
+def _set_para(para, before=0, after=0, line_spacing=1.5):
     pf = para.paragraph_format
     pf.space_before = Pt(before)
     pf.space_after = Pt(after)
     pf.line_spacing = line_spacing
 
 
-def add_heading_styled(doc, text, level=1):
-    """用 Word 内建 Heading 样式，确保目录和导航窗格能识别."""
-    para = doc.add_paragraph()
-    para.style = doc.styles[f'Heading {level}']
-    run = para.add_run(text)
-    if level == 1:
-        set_font(run, "黑体", "Arial", 22, bold=True, color="1F3864")
-        _apply_spacing(para, before=24, after=10, line_spacing=1.3)
-        _add_bottom_border(para, "2F5496")
-    elif level == 2:
-        set_font(run, "黑体", "Arial", 16, bold=True, color="2F5496")
-        _apply_spacing(para, before=18, after=8, line_spacing=1.25)
-    elif level == 3:
-        set_font(run, "黑体", "Arial", 13, bold=True, color="3761B0")
-        _apply_spacing(para, before=14, after=6, line_spacing=1.2)
-    return para
-
-
-def _add_bottom_border(para, color="2F5496"):
+def _add_border_bottom(para, color="2F5496"):
     pPr = para._element.get_or_add_pPr()
     pBdr = parse_xml(
         f'<w:pBdr {nsdecls("w")}>'
@@ -125,222 +314,167 @@ def _add_bottom_border(para, color="2F5496"):
     pPr.append(pBdr)
 
 
-def add_page_number_footer(footer):
-    """在页脚添加 '第 X 页 共 Y 页'."""
-    para = footer.paragraphs[0]
-    para.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    para.paragraph_format.space_before = Pt(0)
-    para.paragraph_format.space_after = Pt(0)
-
-    r0 = para.add_run("— 第 ")
-    set_font(r0, "宋体", "Times New Roman", 9, color="595959")
-    _add_field(para, "PAGE")
-    r2 = para.add_run(" 页 共 ")
-    set_font(r2, "宋体", "Times New Roman", 9, color="595959")
-    _add_field(para, "NUMPAGES")
-    r3 = para.add_run(" 页 —")
-    set_font(r3, "宋体", "Times New Roman", 9, color="595959")
-
-
 def _add_field(para, field_name):
-    """添加 Word 域代码 (PAGE / NUMPAGES / TOC)."""
-    run = para.add_run()
-    fc = OxmlElement('w:fldChar')
-    fc.set(qn('w:fldCharType'), 'begin')
-    run._element.append(fc)
-
-    run2 = para.add_run()
-    instr = OxmlElement('w:instrText')
-    instr.set(qn('xml:space'), 'preserve')
-    instr.text = f' {field_name} '
-    run2._element.append(instr)
-
-    run3 = para.add_run()
-    fc2 = OxmlElement('w:fldChar')
-    fc2.set(qn('w:fldCharType'), 'separate')
-    run3._element.append(fc2)
-
-    run4 = para.add_run("1")
-    set_font(run4, "宋体", "Times New Roman", 9, color="595959")
-
-    run5 = para.add_run()
-    fc3 = OxmlElement('w:fldChar')
-    fc3.set(qn('w:fldCharType'), 'end')
-    run5._element.append(fc3)
+    for val in ['begin', 'separate', 'end']:
+        run = para.add_run()
+        fc = OxmlElement('w:fldChar')
+        fc.set(qn('w:fldCharType'), val)
+        run._element.append(fc)
+        if val == 'separate':
+            run2 = para.add_run()
+            instr = OxmlElement('w:instrText')
+            instr.set(qn('xml:space'), 'preserve')
+            instr.text = f' {field_name} '
+            run2._element.append(instr)
+            _set_run_font(run2, "宋体", "Times New Roman", 9, color="595959")
 
 
-# ═══════════════════════════════════════════════
-# Markdown → Word 解析器
-# ═══════════════════════════════════════════════
+def _set_cell_margins(cell, top=50, bottom=50, left=80, right=80):
+    tc = cell._tc
+    tcPr = tc.get_or_add_tcPr()
+    tcMar = OxmlElement('w:tcMar')
+    for edge, val in [('top', top), ('bottom', bottom), ('left', left), ('right', right)]:
+        el = OxmlElement(f'w:{edge}')
+        el.set(qn('w:w'), str(val))
+        el.set(qn('w:type'), 'dxa')
+        tcMar.append(el)
+    tcPr.append(tcMar)
 
-class MarkdownParser:
-    """将 MD 文本追加到 doc 对象，按专业格式输出."""
 
-    def __init__(self, doc):
-        self.doc = doc
-        self.in_code = False
-        self.code_lines = []
-        self.in_table = False
-        self.table_buffer = []
-        self.table_count = 0
+# ── 编排函数 ──
 
-    def parse(self, md_text):
-        lines = md_text.split('\n')
-        i = 0
-        n = len(lines)
-        in_list = False
-
-        while i < n:
-            raw = lines[i]
-            s = raw.strip()
-
-            # ── 代码块 ──
-            if s.startswith('```'):
-                if not self.in_code:
-                    self.in_code = True
-                    self.code_lines = []
-                else:
-                    self.in_code = False
-                    self._emit_code_block()
-                i += 1
-                continue
-
-            if self.in_code:
-                self.code_lines.append(raw)
-                i += 1
-                continue
-
-            # ── 表格 ──
-            if '|' in s and '---' not in s and not s.startswith('>') and not s.startswith('```'):
-                if not self.in_table:
-                    self.in_table = True
-                    self.table_buffer = []
-                self.table_buffer.append(raw)
-                i += 1
-                continue
-            if self.in_table:
-                self._emit_table()
-                self.in_table = False
-
-            # ── 空行 ──
-            if not s:
-                in_list = False
-                i += 1
-                continue
-
-            # ── 标题 ──
-            hm = re.match(r'^(#{1,3})\s+(.+)$', s)
-            if hm:
-                level = len(hm.group(1))
-                text = re.sub(r'[\*\`]', '', hm.group(2))
-                add_heading_styled(self.doc, text, level)
-                in_list = False
-                i += 1
-                continue
-
-            # ── 分割线 ──
-            if re.match(r'^-{3,}$', s):
-                i += 1
-                continue
-
-            # ── 列表 ──
-            um = re.match(r'^[\s]*[-*+]\s+(.+)$', s)
-            if um:
-                text = self._parse_inline(um.group(1))
-                p = self.doc.add_paragraph()
-                _apply_spacing(p, before=1, after=1, line_spacing=1.4)
-                p.paragraph_format.left_indent = Cm(1.0)
-                # bullet char
-                r0 = p.add_run("\u2022  ")
-                set_font(r0, "宋体", "Times New Roman", 10.5)
-                for t, b, it, cc in text:
-                    r = p.add_run(t)
-                    set_font(r, "宋体", "Times New Roman", 10.5, bold=b, italic=it,
-                             color="1A1A2E" if cc else None)
-                i += 1
-                continue
-
-            # ── 有序列表 ──
-            om = re.match(r'^[\s]*(\d+)\.\s+(.+)$', s)
-            if om:
-                num, rest = om.group(1), om.group(2)
-                text = self._parse_inline(rest)
-                p = self.doc.add_paragraph()
-                _apply_spacing(p, before=1, after=1, line_spacing=1.4)
-                p.paragraph_format.left_indent = Cm(1.0)
-                r0 = p.add_run(f" {num}. ")
-                set_font(r0, "宋体", "Times New Roman", 10.5)
-                for t, b, it, cc in text:
-                    r = p.add_run(t)
-                    set_font(r, "宋体", "Times New Roman", 10.5, bold=b, italic=it,
-                             color="1A1A2E" if cc else None)
-                i += 1
-                continue
-
-            # ── 引用块 ──
-            if s.startswith('>'):
-                text = re.sub(r'^>\s*', '', s)
-                p = self.doc.add_paragraph()
-                _apply_spacing(p, before=4, after=4, line_spacing=1.3)
-                r = p.add_run(text)
-                set_font(r, "楷体", "Times New Roman", 10.5, color="595959")
-                # left border
-                pPr = p._element.get_or_add_pPr()
-                pBdr = parse_xml(
-                    f'<w:pBdr {nsdecls("w")}>'
-                    f'  <w:left w:val="single" w:sz="12" w:space="6" w:color="7F8C8D"/>'
-                    f'</w:pBdr>'
-                )
-                pPr.append(pBdr)
-                i += 1
-                continue
-
-            # ── 普通段落 ──
-            text = self._parse_inline(s)
-            p = self.doc.add_paragraph()
-            _apply_spacing(p, before=0, after=3, line_spacing=1.5)
-            p.paragraph_format.first_line_indent = Pt(24)  # 首行缩进 2 字符
-            for t, b, it, cc in text:
-                r = p.add_run(t)
-                set_font(r, "宋体", "Times New Roman", 11, bold=b, italic=it,
-                         color="1A1A2E" if cc else None)
-            in_list = False
-            i += 1
-
-        # flush
-        if self.in_table and self.table_buffer:
-            self._emit_table()
-
-    # --- helpers ---
-
-    def _parse_inline(self, text):
-        """解析 **bold** *italic* `code` 返回 [(text,bold,italic,is_code),...]."""
-        pat = r'(\*\*(.+?)\*\*|\*(.+?)\*|`(.+?)`)'
-        parts = []
-        pos = 0
-        for m in re.finditer(pat, text):
-            if m.start() > pos:
-                parts.append((text[pos:m.start()], False, False, False))
-            if m.group(2):
-                parts.append((m.group(2), True, False, False))
-            elif m.group(3):
-                parts.append((m.group(3), False, True, False))
-            elif m.group(4):
-                parts.append((m.group(4), False, False, True))
-            pos = m.end()
-        if pos < len(text):
-            parts.append((text[pos:], False, False, False))
-        return parts if parts else [(text, False, False, False)]
-
-    def _emit_code_block(self):
-        text = '\n'.join(self.code_lines)
-        if not text.strip():
-            return
-        p = self.doc.add_paragraph()
-        _apply_spacing(p, before=6, after=6, line_spacing=1.0)
+def compose_inline_para(doc, parts, style=None, before=0, after=0,
+                        line_spacing=1.5, first_indent=24, alignment=None,
+                        font_cn="宋体", font_en="Times New Roman", size=11):
+    """编排一个段落（支持内联格式）. 返回段落对象."""
+    p = doc.add_paragraph()
+    if alignment:
+        p.alignment = alignment
+    _set_para(p, before, after, line_spacing)
+    if first_indent:
+        p.paragraph_format.first_line_indent = Pt(first_indent)
+    for text, bold, italic, is_code in parts:
+        if not text:
+            continue
         r = p.add_run(text)
-        set_font(r, "Consolas", "Consolas", 8.5, color="1A1A2E")
-        # gray background shading
+        if is_code:
+            _set_run_font(r, "Consolas", "Consolas", size - 1, color="1A1A2E")
+        else:
+            _set_run_font(r, font_cn, font_en, size, bold, italic)
+    return p
+
+
+def compose_heading(doc, text, level):
+    """编排标题（用 Word Heading 样式确保 TOC/导航窗格可用）."""
+    p = doc.add_paragraph()
+    p.style = doc.styles[f'Heading {level}']
+    r = p.add_run(text)
+    if level == 1:
+        _set_run_font(r, "黑体", "Arial", 22, bold=True, color="1F3864")
+        _set_para(p, before=26, after=12, line_spacing=1.3)
+        _add_border_bottom(p, "2F5496")
+    elif level == 2:
+        _set_run_font(r, "黑体", "Arial", 16, bold=True, color="2F5496")
+        _set_para(p, before=20, after=8, line_spacing=1.25)
+    elif level == 3:
+        _set_run_font(r, "黑体", "Arial", 13, bold=True, color="3761B0")
+        _set_para(p, before=14, after=6, line_spacing=1.2)
+
+
+def compose_table(doc, rows):
+    """编排表格."""
+    cols = max(len(r) for r in rows)
+    tbl = doc.add_table(rows=len(rows), cols=cols)
+    tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+    tbl.style = 'Table Grid'
+
+    for ri, row_data in enumerate(rows):
+        for cj in range(min(cols, len(row_data))):
+            cell = tbl.rows[ri].cells[cj]
+            cell.text = ''
+            _set_cell_margins(cell)
+            texts = parse_inline(row_data[cj])
+            p = cell.paragraphs[0]
+            _set_para(p, before=1, after=1, line_spacing=1.1)
+            for t, b, it, cc in texts:
+                r = p.add_run(t)
+                sz = 9 if ri == 0 else 8.5
+                fn = "黑体" if ri == 0 else "宋体"
+                _set_run_font(r, fn, "Calibri", sz, bold=(b or ri == 0),
+                              color="FFFFFF" if ri == 0 else "1A1A2E")
+            # 表头样式
+            if ri == 0:
+                shd = OxmlElement('w:shd')
+                shd.set(qn('w:val'), 'clear')
+                shd.set(qn('w:color'), 'auto')
+                shd.set(qn('w:fill'), '2F5496')
+                cell._tc.get_or_add_tcPr().append(shd)
+                p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            elif ri % 2 == 0:
+                shd = OxmlElement('w:shd')
+                shd.set(qn('w:val'), 'clear')
+                shd.set(qn('w:color'), 'auto')
+                shd.set(qn('w:fill'), 'F5F7FA')
+                cell._tc.get_or_add_tcPr().append(shd)
+
+    doc.add_paragraph().paragraph_format.space_after = Pt(4)
+
+
+def compose_block(doc, block):
+    """编排一个内容块."""
+    if block.type == 'h1':
+        compose_heading(doc, block.text, 1)
+    elif block.type == 'h2':
+        compose_heading(doc, block.text, 2)
+    elif block.type == 'h3':
+        compose_heading(doc, block.text, 3)
+    elif block.type == 'p':
+        compose_inline_para(doc, block.inline, size=11)
+    elif block.type == 'table':
+        if block.rows:
+            compose_table(doc, block.rows)
+    elif block.type == 'ul':
+        for item_text in block.items:
+            parts = parse_inline(item_text)
+            p = doc.add_paragraph()
+            _set_para(p, before=1, after=1, line_spacing=1.4)
+            p.paragraph_format.left_indent = Cm(1.0)
+            r0 = p.add_run("\u2022  ")
+            _set_run_font(r0, "宋体", "Times New Roman", 10.5)
+            for t, b, it, cc in parts:
+                r = p.add_run(t)
+                _set_run_font(r, "宋体", "Times New Roman", 10.5, bold=b, italic=it,
+                              color="1A1A2E" if cc else None)
+    elif block.type == 'ol':
+        for item_text in block.items:
+            # item_text already includes "N. " prefix
+            parts = parse_inline(item_text)
+            p = doc.add_paragraph()
+            _set_para(p, before=1, after=1, line_spacing=1.4)
+            p.paragraph_format.left_indent = Cm(1.0)
+            for t, b, it, cc in parts:
+                r = p.add_run(t)
+                _set_run_font(r, "宋体", "Times New Roman", 10.5, bold=b, italic=it,
+                              color="1A1A2E" if cc else None)
+    elif block.type == 'quote':
+        p = doc.add_paragraph()
+        _set_para(p, before=4, after=4, line_spacing=1.3)
+        for t, b, it, cc in block.inline:
+            r = p.add_run(t)
+            _set_run_font(r, "楷体", "Times New Roman", 10.5, italic=True, color="595959")
+        # left border
+        pPr = p._element.get_or_add_pPr()
+        pBdr = parse_xml(
+            f'<w:pBdr {nsdecls("w")}>'
+            f'  <w:left w:val="single" w:sz="12" w:space="6" w:color="7F8C8D"/>'
+            f'</w:pBdr>'
+        )
+        pPr.append(pBdr)
+    elif block.type == 'code':
+        p = doc.add_paragraph()
+        _set_para(p, before=6, after=6, line_spacing=1.0)
+        r = p.add_run(block.text)
+        _set_run_font(r, "Consolas", "Consolas", 8.5, color="1A1A2E")
         pPr = p._element.get_or_add_pPr()
         shd = OxmlElement('w:shd')
         shd.set(qn('w:val'), 'clear')
@@ -348,141 +482,80 @@ class MarkdownParser:
         shd.set(qn('w:fill'), 'F0F0F0')
         pPr.append(shd)
 
-    def _set_cell_margins(self, cell, top=40, bottom=40, left=60, right=60):
-        """设置单元格内边距（单位：EMU / 1pt=12700 EMU）."""
-        tc = cell._tc
-        tcPr = tc.get_or_add_tcPr()
-        tcMar = OxmlElement('w:tcMar')
-        for edge, val in [('top', top), ('bottom', bottom),
-                          ('left', left), ('right', right)]:
-            el = OxmlElement(f'w:{edge}')
-            el.set(qn('w:w'), str(val))
-            el.set(qn('w:type'), 'dxa')
-            tcMar.append(el)
-        tcPr.append(tcMar)
 
-    def _emit_table(self):
-        raw = '\n'.join(self.table_buffer)
-        self.table_buffer = []
-        self.table_count += 1
-        rows_data = []
-        for ln in raw.strip().split('\n'):
-            sl = ln.strip()
-            if not sl or re.match(r'^[\s\|:\-]+$', sl):
-                continue
-            cells = [c.strip() for c in sl.split('|')]
-            if cells and cells[0] == '':
-                cells = cells[1:]
-            if cells and cells[-1] == '':
-                cells = cells[:-1]
-            if cells:
-                rows_data.append(cells)
-        if len(rows_data) < 2:
-            return
-
-        cols = max(len(r) for r in rows_data)
-        rows = len(rows_data)
-        table = self.doc.add_table(rows=rows, cols=cols)
-        table.alignment = WD_TABLE_ALIGNMENT.CENTER
-        table.style = 'Table Grid'
-
-        for ri, row_data in enumerate(rows_data):
-            row = table.rows[ri]
-            for cj in range(min(cols, len(row_data))):
-                cell = row.cells[cj]
-                cell.text = ''
-                # 单元格内边距
-                self._set_cell_margins(cell, top=50, bottom=50, left=80, right=80)
-                # 解析内联标记
-                texts = self._parse_inline(row_data[cj])
-                p = cell.paragraphs[0]
-                _apply_spacing(p, before=1, after=1, line_spacing=1.1)
-                for t, b, it, cc in texts:
-                    r = p.add_run(t)
-                    sz = 9 if ri == 0 else 8.5
-                    fn = "黑体" if ri == 0 else "宋体"
-                    set_font(r, fn, "Calibri", sz, bold=(b or ri == 0),
-                             color="FFFFFF" if ri == 0 else "1A1A2E")
-                # header row
-                if ri == 0:
-                    shading = OxmlElement('w:shd')
-                    shading.set(qn('w:val'), 'clear')
-                    shading.set(qn('w:color'), 'auto')
-                    shading.set(qn('w:fill'), '2F5496')
-                    cell._tc.get_or_add_tcPr().append(shading)
-                    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-                else:
-                    # alternating rows
-                    if ri % 2 == 0:
-                        shading = OxmlElement('w:shd')
-                        shading.set(qn('w:val'), 'clear')
-                        shading.set(qn('w:color'), 'auto')
-                        shading.set(qn('w:fill'), 'F5F7FA')
-                        cell._tc.get_or_add_tcPr().append(shading)
-
-        self.doc.add_paragraph().paragraph_format.space_after = Pt(4)
+def compose_section(doc, section):
+    """编排一个章节及其所有子章节."""
+    # 该章节的标题由父级负责输出（顶层 chapters 除外）
+    for block in section.blocks:
+        compose_block(doc, block)
+    for sub in section.subsections:
+        compose_heading(doc, sub.title, sub.level)
+        compose_section(doc, sub)
 
 
 # ═══════════════════════════════════════════════
-# 文档构建
+# 文档结构构筑
 # ═══════════════════════════════════════════════
 
 def build_cover(doc):
-    """封面 — 独立节，无页眉页脚."""
-    section = doc.sections[0]
-    section.top_margin = Cm(3.0)
-    section.bottom_margin = Cm(2.54)
-    section.left_margin = Cm(3.17)
-    section.right_margin = Cm(3.17)
-    # 封面无页眉页脚
-    header = section.header
-    header.is_linked_to_previous = False
-    for p in header.paragraphs:
+    """封面页."""
+    sec = doc.sections[0]
+    sec.top_margin = Cm(3.0)
+    sec.bottom_margin = Cm(2.54)
+    sec.different_first_page_header_footer = True
+
+    hdr = sec.header
+    hdr.is_linked_to_previous = False
+    for p in hdr.paragraphs:
         p.clear()
-    footer = section.footer
-    footer.is_linked_to_previous = False
-    for p in footer.paragraphs:
+    ftr = sec.footer
+    ftr.is_linked_to_previous = False
+    for p in ftr.paragraphs:
         p.clear()
 
     # 空行
     for _ in range(5):
-        add_para(doc, "", before=0, after=0, line_spacing=1.0)
+        compose_inline_para(doc, [("", False, False, False)], before=0, after=0,
+                            line_spacing=1.0)
 
-    # ── 主标题 ──
-    add_para(doc, "Huayan 场景竞品分析报告",
-             "黑体", "Arial", 28, bold=True, color="1F3864",
-             alignment=WD_ALIGN_PARAGRAPH.CENTER, before=10, after=6,
-             line_spacing=1.3)
+    # 主标题
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    _set_para(p, before=10, after=6, line_spacing=1.3)
+    r = p.add_run("Huayan 场景竞品分析报告")
+    _set_run_font(r, "黑体", "Arial", 28, bold=True, color="1F3864")
 
-    # ── 副标题 ──
-    add_para(doc, "工业场景拆解及竞品情报",
-             "黑体", "Arial", 16, color="2F5496",
-             alignment=WD_ALIGN_PARAGRAPH.CENTER, before=0, after=4,
-             line_spacing=1.2)
+    # 副标题
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    _set_para(p, before=0, after=4, line_spacing=1.2)
+    r = p.add_run("工业场景拆解及竞品情报")
+    _set_run_font(r, "黑体", "Arial", 16, color="2F5496")
 
-    # ── 类型信息 ──
-    add_para(doc, "（正式竞品报告·内部资料）",
-             "宋体", "Times New Roman", 11, color="7F8C8D",
-             alignment=WD_ALIGN_PARAGRAPH.CENTER, before=0, after=18,
-             line_spacing=1.2)
+    # 类型
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    _set_para(p, before=0, after=18, line_spacing=1.2)
+    r = p.add_run("（正式竞品报告 · 内部资料）")
+    _set_run_font(r, "宋体", "Times New Roman", 11, color="7F8C8D")
 
-    # ── 装饰线 ──
+    # 装饰线
     p = doc.add_paragraph()
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     r = p.add_run("━" * 50)
-    set_font(r, "宋体", "Times New Roman", 8, color="2F5496")
+    _set_run_font(r, "宋体", "Times New Roman", 8, color="2F5496")
 
     for _ in range(3):
-        add_para(doc, "", before=0, after=0, line_spacing=1.0)
+        compose_inline_para(doc, [("", False, False, False)], before=0, after=0,
+                            line_spacing=1.0)
 
-    # ── 元数据表 ──
+    # 元数据表
     meta = [
-        ("文档版本", "V2.0"),
+        ("文档版本", "V3.0"),
         ("编制日期", "2026年5月"),
-        ("文档密级", "内部资料"),
+        ("密级", "内部资料"),
         ("覆盖范围", "行业层 P0/P1/P2 + 平台能力层"),
-        ("文档来源", "docs/01-product/competitor-intelligence/formal-report.md"),
-        ("场景框架", "三层场景框架 (行业/能力/部署)"),
+        ("来源", "docs/01-product/competitor-intelligence/formal-report.md"),
     ]
     tbl = doc.add_table(rows=len(meta), cols=2)
     tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -492,66 +565,82 @@ def build_cover(doc):
         p0 = c0.paragraphs[0]
         p0.alignment = WD_ALIGN_PARAGRAPH.RIGHT
         r0 = p0.add_run(f"{k}：")
-        set_font(r0, "宋体", "Times New Roman", 11, bold=True, color="2F5496")
+        _set_run_font(r0, "宋体", "Times New Roman", 11, bold=True, color="2F5496")
         shd = OxmlElement('w:shd')
         shd.set(qn('w:val'), 'clear')
         shd.set(qn('w:color'), 'auto')
         shd.set(qn('w:fill'), 'F0F4F8')
         c0._tc.get_or_add_tcPr().append(shd)
-
         c1.text = ""
         p1 = c1.paragraphs[0]
         r1 = p1.add_run(v)
-        set_font(r1, "宋体", "Times New Roman", 11)
-    add_para(doc, "", before=0, after=0, line_spacing=1.0)
+        _set_run_font(r1, "宋体", "Times New Roman", 11)
 
-    # 分节 — 内容页从此开始
+    doc.add_page_break()
+
+
+def build_content_section(doc):
+    """创建内容节（含页眉页脚）."""
     doc.add_section()
-    new_section = doc.sections[-1]
-    new_section.top_margin = Cm(2.54)
-    new_section.bottom_margin = Cm(2.54)
-    new_section.left_margin = Cm(3.17)
-    new_section.right_margin = Cm(3.17)
-    return new_section
+    sec = doc.sections[-1]
+    sec.top_margin = Cm(2.54)
+    sec.bottom_margin = Cm(2.54)
+    sec.left_margin = Cm(3.17)
+    sec.right_margin = Cm(3.17)
 
-
-def build_toc(doc, section):
-    """目录页."""
-    hdr = section.header
+    hdr = sec.header
     hdr.is_linked_to_previous = False
     p_h = hdr.paragraphs[0]
     p_h.alignment = WD_ALIGN_PARAGRAPH.CENTER
     r_h = p_h.add_run("Huayan 场景竞品分析报告")
-    set_font(r_h, "宋体", "Times New Roman", 9, color="7F8C8D")
+    _set_run_font(r_h, "宋体", "Times New Roman", 9, color="7F8C8D")
 
-    ftr = section.footer
+    ftr = sec.footer
     ftr.is_linked_to_previous = False
-    add_page_number_footer(ftr)
+    p_f = ftr.paragraphs[0]
+    p_f.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    r0 = p_f.add_run("— 第 ")
+    _set_run_font(r0, "宋体", "Times New Roman", 9, color="595959")
+    _add_field(p_f, "PAGE")
+    r2 = p_f.add_run(" 页 共 ")
+    _set_run_font(r2, "宋体", "Times New Roman", 9, color="595959")
+    _add_field(p_f, "NUMPAGES")
+    r3 = p_f.add_run(" 页 —")
+    _set_run_font(r3, "宋体", "Times New Roman", 9, color="595959")
 
-    add_para(doc, "目  录", "黑体", "Arial", 22, bold=True,
-             color="1F3864", alignment=WD_ALIGN_PARAGRAPH.CENTER,
-             before=0, after=16, line_spacing=1.3)
-    _add_bottom_border(doc.paragraphs[-1], "2F5496")
+    return sec
 
-    # TOC field
+
+def build_toc(doc):
+    """目录页."""
     p = doc.add_paragraph()
-    p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    _set_para(p, before=0, after=16, line_spacing=1.3)
+    r = p.add_run("目  录")
+    _set_run_font(r, "黑体", "Arial", 22, bold=True, color="1F3864")
+    _add_border_bottom(p, "2F5496")
+
+    # TOC 域
+    p = doc.add_paragraph()
     _add_field(p, 'TOC \\o "1-3" \\h \\z \\u')
 
-    # 提示文字
-    add_para(doc, "（请在 Word 中右键此区域 → 更新域 → 更新目录以显示完整目录）",
-             "宋体", "Times New Roman", 9, color="BFBFBF",
-             alignment=WD_ALIGN_PARAGRAPH.CENTER, before=6, after=0,
-             line_spacing=1.0)
+    # 提示
+    p = doc.add_paragraph()
+    p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    _set_para(p, before=6, after=0, line_spacing=1.0)
+    r = p.add_run("（请在 Word 中右键此区域 → 更新域 → 更新目录）")
+    _set_run_font(r, "宋体", "Times New Roman", 9, color="BFBFBF")
 
     doc.add_page_break()
 
 
 def build_disclaimer(doc):
     """报告说明."""
-    add_para(doc, "报告说明", "黑体", "Arial", 18, bold=True,
-             color="1F3864", before=12, after=8, line_spacing=1.3)
-    _add_bottom_border(doc.paragraphs[-1], "2F5496")
+    p = doc.add_paragraph()
+    _set_para(p, before=12, after=8, line_spacing=1.3)
+    r = p.add_run("报告说明")
+    _set_run_font(r, "黑体", "Arial", 18, bold=True, color="1F3864")
+    _add_border_bottom(p, "2F5496")
 
     text = (
         "本报告基于行业公开信息、企业官方网站、上市公司年报及招股说明书、"
@@ -559,10 +648,10 @@ def build_disclaimer(doc):
         "不作为对任何企业的直接评价。报告中涉及的商标和产品名称归各自所有者所有。"
     )
     p = doc.add_paragraph()
-    _apply_spacing(p, before=4, after=4, line_spacing=1.6)
+    _set_para(p, before=4, after=4, line_spacing=1.6)
     p.paragraph_format.first_line_indent = Pt(24)
     r = p.add_run(text)
-    set_font(r, "宋体", "Times New Roman", 11, color="595959")
+    _set_run_font(r, "宋体", "Times New Roman", 11, color="595959")
 
     doc.add_page_break()
 
@@ -574,38 +663,44 @@ def build_disclaimer(doc):
 def main():
     script_dir = os.path.dirname(os.path.abspath(__file__))
     project_root = os.path.dirname(os.path.dirname(script_dir))
+
     md_path = os.path.join(project_root, "docs", "01-product",
                            "competitor-intelligence", "formal-report.md")
-    # 输出到 dist/ 目录（符合 office-deliverable.md 要求）
-    output_dir = os.path.join(project_root, "dist")
-    if not os.path.exists(output_dir):
-        os.makedirs(output_dir, exist_ok=True)
-    output_path = os.path.join(output_dir, "Huayan场景竞品分析报告_V3.0.docx")
+    dist_dir = os.path.join(project_root, "dist")
+    os.makedirs(dist_dir, exist_ok=True)
+    output_path = os.path.join(dist_dir, "Huayan场景竞品分析报告_V3.0.docx")
 
-    if not os.path.exists(md_path):
-        raise FileNotFoundError(f"Markdown not found: {md_path}")
+    # ── Step 1: 读取 MD，解析为内容树 ──
+    md_text = open(md_path, 'r', encoding='utf-8').read()
+    chapters = chunk_parse(md_text)
+    print(f"[*] 内容解析完成: {len(chapters)} 个顶层章节")
 
+    # ── Step 2: 创建空白文档 ──
     doc = Document()
+    style = doc.styles['Normal']
+    style.font.name = 'Times New Roman'
+    style.font.size = Pt(11)
+    style.element.rPr.rFonts.set(qn('w:eastAsia'), '宋体')
 
-    # ── 1. 封面 ──
-    content_section = build_cover(doc)
+    # ── Step 3: 编排封面 + 内容节 ──
+    build_cover(doc)
+    content_sec = build_content_section(doc)
 
-    # ── 2. 目录 ──
-    build_toc(doc, content_section)
+    # ── Step 4: 目录页 ──
+    build_toc(doc)
 
-    # ── 3. 说明 ──
+    # ── Step 5: 报告说明 ──
     build_disclaimer(doc)
 
-    # ── 4. 正文 ──
-    parser = MarkdownParser(doc)
-    md_content = open(md_path, encoding='utf-8').read()
-    parser.parse(md_content)
+    # ── Step 6: 编排各章节 ──
+    for chapter in chapters:
+        compose_heading(doc, chapter.title, chapter.level)
+        compose_section(doc, chapter)
 
     doc.save(output_path)
     kb = os.path.getsize(output_path) / 1024
-    print(f"[OK] Huayan场景竞品分析报告_V3.0.docx 已生成")
-    print(f"     路径: {output_path}")
-    print(f"     大小: {kb:.1f} KB")
+    print(f"[✓] 文档生成完成: {output_path}")
+    print(f"    大小: {kb:.1f} KB")
 
 
 if __name__ == '__main__':
