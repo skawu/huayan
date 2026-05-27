@@ -3,7 +3,7 @@
 > Status: canonical-draft
 > Language: CN
 > Maintainer: Project Owner
-> Last updated: 2026-05-26
+> Last updated: 2026-05-27
 > 关联：#566
 
 本目录是 Huayan 共享技能的治理、索引和映射入口。
@@ -18,17 +18,17 @@
 
 `.agents/skills/` 是**唯一 canonical** 的技能源目录。
 
-当前 `.agents/skills/` 包含 16 个技能：
+当前 `.agents/skills/` 包含 23 个技能：
 
-规范治理技能（6 预置）：`branch-cleanup`、`pr-review`、`docs-migration`、`local-validation`、`issue-triage`、`context-pruning`
+规范治理（6）：`branch-cleanup`、`pr-review`、`docs-migration`、`local-validation`、`issue-triage`、`context-pruning`
 
-#566 全量治理新增（10 个）：`spec-aligner`、`issue-gardener`、`repo-cartographer`、`qt-cmake-qml-debug`、`debug-radar`、`code-review`、`pr-narrator`、`docs-whisperer`、`security-buddy`、`retrospective-bot`
+开发治理（10）：`spec-aligner`、`issue-gardener`、`repo-cartographer`、`qt-cmake-qml-debug`、`debug-radar`、`code-review`、`pr-narrator`、`docs-whisperer`、`security-buddy`、`retrospective-bot`
 
-## 本目录 `huayan-*/*` 技能说明
+版本管理（4）：`git-commit`、`issue-splitter`、`ci-workflow-review`、`release-executor`
 
-`huayan-*-/SKILL.md` 文件是本目录迁移期遗留，不直接与 `.agents/skills/` 冲突，但属于过时路径。
+发布证据（2）：`screenshot-capture`、`screen-recording`
 
-建议后续收敛至 `.agents/skills/`。在此之前以 `.agents/skills/` 为事实源。
+外部引用（1）：`ui-ux-pro-max`（直接引用 [nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill)，MIT）
 
 ## Agent 开发辅助技能
 
