@@ -1,12 +1,14 @@
 # Huayan AI Agent 接手索引
 
 > Status: canonical
+> Last updated: 2026-05-29
+> Issue: #619
 > 新 AI / 新 Agent 首次接手 Huayan 时，按本索引顺序完成初始化和任务领取。
 
 ## 接手总流程
 
 ```text
-AGENTS.md → 接手索引（本文）→ PO/worker 协调硬门禁 → AI 开发规范 → 项目原则 → GitHub 状态检查 → 输出初始化报告 → Issue Intake → Atomic Task Gate → 本地验证 → PR → merged-main → 源分支删除
+AGENTS.md → 接手索引（本文）→ AI Project OS Core/Profile/Adapter → PO/worker 协调硬门禁 → AI 开发规范 → 项目原则 → GitHub 状态检查 → 输出初始化报告 → Issue Intake → Atomic Task Gate → 本地验证 → PR → merged-main → 源分支删除
 ```
 
 ---
@@ -29,26 +31,47 @@ AGENTS.md → 接手索引（本文）→ PO/worker 协调硬门禁 → AI 开�
 |------|----------|------|------|
 | 1 | AGENTS.md | 统一接手入口、项目定义、必选规则、完成定义 | 1min |
 | 2 | docs/README.md | 文档中心入口 | 2min |
-| 3 | docs/05-ai-project-os/po-worker-coordination-hard-gate.md | PO 代理与 worker/Codex 协调交互硬门禁，规定聊天只传 GitHub 指针及 PO 协作流程 | 2min |
-| 4 | docs/05-ai-project-os/batch-pipeline-self-review-protocol.md | Batch Pipeline 协作规范、状态定义、自复核要求、收口流程（AGENTS.md 后读取） | 2min |
-| 5 | docs/05-ai-project-os/huayan-agent-context-pack.md | Agent Context Pack（普通任务默认压缩上下文入口） | 3min |
-| 6 | docs/05-ai-project-os/ai-development-standard.md | 从 Issue / PR / Owner 裁决抽取重构后的 AI 开发总规范 | 5min |
-| 7 | docs/05-ai-project-os/ai-token-cost-control.md | Token 成本控制与质量保障规范 | 3min |
-| 8 | docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md | Atomic Task、本地验证、Actions 失败分类、分支删除必选规则 | 3min |
-| 9 | docs/05-ai-project-os/README.md | AI 协作开发总体架构、角色边界、流程概览 | 3min |
-| 10 | docs/05-ai-project-os/ai-project-os.md | AI 执行硬规则、DoD Gate、禁止事项 | 3min |
-| 11 | docs/05-ai-project-os/new-chat-handoff.md | 当前项目交接、任务源规则、写操作规则、Owner Gate 通知 | 5min |
-| 12 | docs/04-development/agent-runtime-profiles.md | Runtime Profile 目录与统一规则 | 1min |
-| 13 | docs/04-development/audit-system.md | 审计层级 L0-L6、触发条件与输出要求 | 3min |
-| 14 | docs/00-project/project-positioning.md | 项目长期定位、固定技术路线 | 1min |
-| 15 | docs/00-project/project-constitution.md | 不可漂移原则（Qt/QML 主线、Runtime First、模型驱动、煤矿优先） | 3min |
-| 16 | docs/00-project/current-state.md | 当前版本、主线状态、P0 阻断（仅作参考，以 GitHub 实时状态为准） | 2min |
+| 3 | docs/05-ai-project-os/ai-project-os-core.md | 工具无关、平台无关、语言无关的 AI Project OS Core | 3min |
+| 4 | docs/05-ai-project-os/huayan-implementation-profile.md | Core 在 Huayan 中的项目级适配 | 3min |
+| 5 | docs/05-ai-project-os/tool-adapter-policy.md | OpenSpec / OpenCode / Oh-My-OpenAgent / 外部工具适配边界 | 3min |
+| 6 | docs/05-ai-project-os/po-worker-coordination-hard-gate.md | PO 代理与 worker/Codex 协调交互硬门禁，规定聊天只传 GitHub 指针及 PO 协作流程 | 2min |
+| 7 | docs/05-ai-project-os/batch-pipeline-self-review-protocol.md | Batch Pipeline 协作规范、状态定义、自复核要求、收口流程（AGENTS.md 后读取） | 2min |
+| 8 | docs/05-ai-project-os/huayan-agent-context-pack.md | Agent Context Pack（普通任务默认压缩上下文入口） | 3min |
+| 9 | docs/05-ai-project-os/ai-development-standard.md | 从 Issue / PR / Owner 裁决抽取重构后的 AI 开发总规范 | 5min |
+| 10 | docs/05-ai-project-os/ai-token-cost-control.md | Token 成本控制与质量保障规范 | 3min |
+| 11 | docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md | Atomic Task、本地验证、Actions 失败分类、分支删除必选规则 | 3min |
+| 12 | docs/05-ai-project-os/README.md | AI 协作开发总体架构、角色边界、流程概览 | 3min |
+| 13 | docs/05-ai-project-os/new-chat-handoff.md | 当前项目交接、任务源规则、写操作规则、Owner Gate 通知 | 5min |
+| 14 | docs/04-development/audit-system.md | 审计层级 L0-L6、触发条件与输出要求 | 3min |
+| 15 | docs/00-project/project-positioning.md | 项目长期定位、固定技术路线 | 1min |
+| 16 | docs/00-project/project-constitution.md | 不可漂移原则（Qt/QML 主线、Runtime First、模型驱动、煤矿优先） | 3min |
+| 17 | docs/00-project/current-state.md | 当前版本、主线状态、P0 阻断（仅作参考，以 GitHub 实时状态为准） | 2min |
 
-总耗时：约 25-30 分钟。
+总耗时：约 30-35 分钟。
 
 ---
 
-## 第三步：理解项目不可漂移原则
+## 第三步：理解 Core / Profile / Adapter 分层
+
+Huayan 的 AI 协作制度按三层理解：
+
+1. **AI Project OS Core**：通用制度内核，定义 Work Item / Spec / Plan / Change / Validation / Review / Gate / Record 等对象，不绑定 GitHub、Huayan、Qt 或具体 Agent Runtime。
+2. **Huayan Implementation Profile**：Huayan 当前适配，绑定 GitHub、Qt/QML/C++、OpenSpec、OpenCode、Oh-My-OpenAgent、Owner Gate 和本地验证方式。
+3. **Tool Adapter Policy**：工具适配器边界，定义外部工具、插件、Skill、MCP、Webhook、网络权限和工具输出如何进入或退出 Huayan 工作流。
+
+关键裁决：
+
+- 制度高于工具，工具只是适配器。
+- GitHub 是 Huayan 当前事实源，但不是通用 Core 的唯一实现。
+- OpenSpec 是规格适配器，不替代 GitHub Issue / Issue 模板 / Owner Gate。
+- OpenCode 是执行 Runtime 之一，不拥有特殊权限。
+- Oh-My-OpenAgent 是 OpenCode 协作增强层，其 Prometheus / Atlas / Hephaestus / Team Mode 都必须服从 Huayan 任务边界。
+- OpenGraph 当前不纳入核心研发链路；只有官网、发布页、文档站、链接预览或品牌传播有真实需求时，才可作为 Publishing / Branding Adapter 单独评估。
+- `.omo/`、`.opencode/`、OpenSpec 生成物和其他工具输出不得自动成为 canonical 规范源。
+
+---
+
+## 第四步：理解项目不可漂移原则
 
 - Huayan 是模型驱动工业应用平台，不是 SCADA/HMI 平台。
 - Qt 6.8.3 / QML 主线不可漂移 — 不允许 Web / Electron / React / Vue 重构。
@@ -60,7 +83,7 @@ AGENTS.md → 接手索引（本文）→ PO/worker 协调硬门禁 → AI 开�
 
 ---
 
-## 第四步：确认角色边界
+## 第五步：确认角色边界
 
 默认角色：Huayan AI Development Worker
 
@@ -85,10 +108,11 @@ AGENTS.md → 接手索引（本文）→ PO/worker 协调硬门禁 → AI 开�
 - 替代 Project Owner 做关键技术路线裁决。
 - 替代 Project Owner 做最终验收。
 - 将聊天内容作为正式任务来源。
+- 将工具输出、插件输出或 Agent Runtime 状态当作 canonical 规范源。
 
 ---
 
-## 第五步：角色入口与 Batch Governance
+## 第六步：角色入口与 Batch Governance
 
 ### 角色入口
 
@@ -116,7 +140,9 @@ AGENTS.md → 接手索引（本文）→ PO/worker 协调硬门禁 → AI 开�
 
 角色记录不是事实源，GitHub 仍是最高事实源。
 
-## 第六步：PO / worker 协调交互硬门禁
+---
+
+## 第七步：PO / worker 协调交互硬门禁
 
 PO 是人，可以通过聊天或企业微信提醒 worker / PO 代理，但只能发送 GitHub 指针。
 
@@ -159,7 +185,7 @@ PO 是人，可以通过聊天或企业微信提醒 worker / PO 代理，但只�
 
 ---
 
-## 第七步：GitHub Actions 与本地验证
+## 第八步：GitHub Actions 与本地验证
 
 当前仓库为私有仓库，GitHub Actions 额度受限。
 
@@ -169,7 +195,7 @@ PO 是人，可以通过聊天或企业微信提醒 worker / PO 代理，但只�
 
 ---
 
-## 第八步：输出初始化确认报告
+## 第九步：输出初始化确认报告
 
 完成上述步骤后，在聊天中输出初始化确认报告。
 
@@ -177,7 +203,7 @@ PO 是人，可以通过聊天或企业微信提醒 worker / PO 代理，但只�
 
 ---
 
-## 第九步：Issue Intake 与 Atomic Task Gate
+## 第十步：Issue Intake 与 Atomic Task Gate
 
 从 GitHub Issue 任务池领取任务前，必须先执行 Atomic Task Gate。
 
@@ -209,12 +235,14 @@ Issue completed = PR merged-main + source branch deleted + result written back
 
 ## 相关文档
 
+- docs/05-ai-project-os/ai-project-os-core.md — AI Project OS 通用 Core
+- docs/05-ai-project-os/huayan-implementation-profile.md — Huayan Implementation Profile
+- docs/05-ai-project-os/tool-adapter-policy.md — 工具适配器治理策略
 - docs/05-ai-project-os/po-worker-coordination-hard-gate.md — PO / worker 协调交互硬门禁
 - docs/05-ai-project-os/ai-development-standard.md — AI 开发总规范
-
 - docs/05-ai-project-os/batch-pipeline-self-review-protocol.md — Batch Pipeline 与自复核规范
 - docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md — Atomic Task、本地验证、分支清理必选规则
-- docs/04-development/agent-profiles/ — 各 Runtime 具体 Profile
+- docs/05-ai-project-os/worker-profiles/ — 各 Runtime 具体 Profile
 - docs/05-ai-project-os/README.md — AI Project OS 流程规范
 - docs/05-ai-project-os/new-chat-handoff.md — 新聊天接手手册
 - docs/04-development/audit-system.md — 审计制度
