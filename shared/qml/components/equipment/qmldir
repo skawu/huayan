@@ -1,3 +1,8 @@
 module Huayan.Shared.Components.Equipment
 IndustrialEquipmentBlock 1.0 IndustrialEquipmentBlock.qml
 IndustrialSiloUnit 1.0 IndustrialSiloUnit.qml
+
+HyPump 1.0 HyPump.qml
+HyValve 1.0 HyValve.qml
+HyMotor 1.0 HyMotor.qml
+HyTank 1.0 HyTank.qml

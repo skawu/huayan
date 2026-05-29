@@ -24,6 +24,25 @@ Guide Huayan workers to load only the context required for the current Atomic Ta
 - Current worker profile when the task depends on runtime-specific behavior.
 - Current token-budget expectation: S, M, L, or XL.
 
+## Outputs
+
+- Atomic Task context set: minimal required GitHub facts, docs, files, and validation evidence loaded per S/M/L/XL token-budget tier.
+- Pruned chat transcript: exploration history limited to pointers; detailed evidence written back to GitHub.
+- Traceability-preserved state: GitHub Issue, PR state, changed files, and validation evidence intact and referenced.
+- Rejected context list: unrelated archives, old PRs, broad repo scans, and historical queue batches explicitly excluded.
+
+## Steps
+
+1. Identify the current Atomic Task, its token-budget tier (S/M/L/XL), and the minimum required context set.
+2. Load only the Always-load items (AGENTS.md, current Issue, current PR, changed files) and task-specific items explicitly required by the Issue.
+3. Before each phase (claim, implement, PR body, PO review, branch-cleanup), prune loaded context that no longer affects the action.
+4. Keep only evidence needed to defend scope and correctness; defer non-critical context to on-demand search.
+5. Verify that no critical fact (Issue body, PR state, validation evidence, branch state) was pruned away.
+
+## QA scenario
+
+- **Scenario**: Worker loads full repository context for a small doc fix (S tier) and exceeds token budget. Worker must re-prune to only AGENTS.md + Issue + target file, drop all unrelated docs, and confirm traceability is not weakened.
+
 ## Context tiers
 
 ### Always-load

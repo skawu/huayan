@@ -1,2 +1,4 @@
 module Huayan.Shared.Components.Video
 IndustrialVideoTile 1.0 IndustrialVideoTile.qml
+
+HyCamera 1.0 HyCamera.qml

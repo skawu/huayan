@@ -1,71 +1,69 @@
-# issue-splitter
+---
+name: issue-splitter
+description: Split large GitHub Issues into atomic, independently verifiable sub-tasks following Huayan Atomic Task Gate rules.
+---
+
+## Purpose
+
+Large Issues with cross-layer scope, unclear PR boundaries, or ambiguous completion criteria cannot be directly developed. They must be decomposed into atomic sub-tasks that each pass the Huayan Atomic Task Gate. This skill provides a rigorous split methodology, ensuring every sub-task is independently claimable, testable, and completable in one PR.
 
 ## When to use
 
-Before claiming an Issue, when the Issue is not clearly atomic.
+- An Issue is labeled `needs-splitting` or `epic`.
+- A worker runs `issue-triage` and the classifier outputs `needs-splitting`.
+- Before claiming any Issue that does not obviously pass the Atomic Task Test.
+- The Issue scope spans multiple modules (e.g. model + UI + protocol).
 
-## Classification
+## Inputs
 
-Read the Issue and classify:
+- GitHub Issue number and body.
+- Repo module/directory structure for scope mapping.
+- Existing dependency graph between Issues (if any).
 
-```
-Epic           → direction, no PR boundary, needs splitting
-Parent Task    → intermediary, has sub-tasks
-needs-splitting → too large, unclear atomic boundary
-Atomic Task    → one goal, one PR, one module, ready
-```
+## Outputs
 
-## Atomic Task Test
+- Split proposal table: each sub-Issue with scope, module, PR estimate, dependencies.
+- Dependency order declaration.
+- Out-of-scope items for the parent Issue.
+- GitHub write-back: comment with the split proposal for PO approval.
 
-An Issue is atomic only if ALL apply:
+## Steps
 
-1. One goal (one sentence).
-2. One main module or clear file group.
-3. No cross-layer scope (don't mix model + UI + protocol).
-4. One PR can complete it.
-5. Clear out-of-scope written.
-6. Local validation command or checklist exists.
-7. Completion criteria defined.
-8. Dependencies: `none` or explicit.
+1. **Read the parent Issue** completely. Identify all scope items, modules, layers, and implied work.
+2. **Apply Atomic Task Test** to the parent. If it passes, stop — do not split. If it fails, note which criteria fail and why.
+3. **Identify natural module boundaries**: data schema (shared/core), backend logic (runtime/backend), UI (runtime/qml), protocol adapters (shared/protocol), tests, docs. Do not mix layers in one atomic task.
+4. **Decompose into sub-tasks**, each covering exactly one module. Each sub-task must:
+   - Have one goal (one sentence).
+   - Target one main module or file group.
+   - Not mix model + UI + protocol.
+   - Be completable in one PR.
+   - Have clear out-of-scope.
+   - Have a verifiable acceptance criterion.
+   - Declare dependencies (`none` or explicit Issue reference).
+5. **Order sub-tasks** by dependency. Each sub-task lists `Depends on` or `none`.
+6. **Declare out-of-scope** for the parent: what is explicitly not included in this split.
+7. **Write split proposal** as a comment on the parent Issue. Wait for PO approval before creating sub-Issues.
 
-## How to split a non-atomic Issue
+## Split rules
 
-```
-Original: "Implement device management"
-├── Atomic 1: Device data schema (shared/core/)
-├── Atomic 2: Device list UI (runtime/qml/)
-├── Atomic 3: Device CRUD backend (runtime/backend/)
-└── Atomic 4: ProtocolAdapter for Modbus device (shared/protocol/)
-```
+- Never split an already-atomic Issue.
+- Never merge multiple atomic tasks into one "catch-all" PR.
+- Don't split so thin that a single commit would suffice.
+- Only batch tasks are valid when all items are independently verifiable.
+- Dependencies between sub-tasks must be explicit.
 
-### Split rules
+## QA Scenarios
 
-- Each atomic task must itself pass the Atomic Task Test.
-- A batch task is only valid when all items are independently verifiable.
-- Never split so thin that a single commit would suffice.
-- Dependencies between atomic tasks must be declared.
+### Scenario: Cross-layer Issue correctly split
+- **Tool**: `gh issue view <N>`, file read for module structure
+- **Preconditions**: Issue "Add device configuration page" involves: device data model (core), REST API (backend), QML form (UI), and Modbus adapter.
+- **Steps**: Apply Atomic Task Test — fails (mixes model, backend, UI, protocol). Identify 4 module boundaries. Create 4 sub-tasks with dependency order: model → backend → UI; protocol independent. Write split proposal with table.
+- **Expected Result**: 4 atomic sub-tasks, each with one module, clear dependencies. Parent labeled `parent-task`.
+- **Evidence**: Comment on the Issue with split proposal table + dependency order.
 
-## Output format
-
-```markdown
-## Issue Split Proposal
-
-### Parent: #N — <title>
-
-| Sub-Issue | Scope | Module | PR estimate |
-|-----------|-------|--------|-------------|
-| #N.1 | ... | ... | 1 |
-| #N.2 | ... | ... | 1 |
-
-### Dependency order
-#N.1 → #N.2 → ...
-
-### Out of scope
-- ...
-```
-
-## Forbidden
-
-- Do not split an already-atomic Issue.
-- Do not merge multiple atomic tasks into one "I'll do it all" PR.
-- Do not skip the split just because the work is small.
+### Scenario: Already-atomic Issue — no split performed
+- **Tool**: `gh issue view <N>`
+- **Preconditions**: Issue "Fix tag name validation in TagService" with scope limited to `src/runtime/core/tagservice.cpp`, clear fix description, and test case.
+- **Steps**: Apply Atomic Task Test — all 8 criteria pass. Output: "This Issue is already atomic. No split needed."
+- **Expected Result**: No split. Report confirms atomic status.
+- **Evidence**: Comment or summary confirming atomic test pass.

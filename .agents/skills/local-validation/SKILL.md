@@ -27,6 +27,32 @@ Standardize local validation and failure classification for Huayan tasks.
 4. If a check fails, classify whether it is code-failure, environment-failure, ci-baseline-failure, or quota-limited where applicable.
 5. Re-run targeted checks after fixes when needed.
 
+## Outputs
+
+- Validation report: markdown-formatted summary containing each check command, its exit code, and pass/fail verdict.
+- Failure classification: for each failed check, one of `code-failure`, `environment-failure`, `ci-baseline-failure`, or `quota-limited` with rationale.
+- Evidence paths for each check:
+  - Build log: `cmake --build build` output (last 50 lines or full log path).
+  - Test results: `ctest --output-on-failure` output with pass/fail counts.
+  - Encoding check: `python tools/ai-governance/check_text_encoding.py` output.
+  - Git diff hygiene: `git diff --check` output.
+- GitHub PR comment: validation evidence posted to the PR before requesting review.
+
+## QA Scenarios
+
+### Scenario: Environment failure — missing test fixture
+
+- **Tool**: `cmake --build build --parallel`, `ctest --test-dir build --output-on-failure`.
+- **Preconditions**: Local build passes but a unit test fails due to an environment issue (missing test fixture).
+- **Steps**:
+  1. Run build and observe pass.
+  2. Run ctest and observe test failure.
+  3. Confirm the failure is NOT in the changed code.
+  4. Classify as `environment-failure`.
+  5. Write result with environment detail; do NOT claim ready-for-review.
+- **Expected Result**: Failure classified as `environment-failure`; PR not marked ready; environment gap documented.
+- **Evidence**: Failure log, environment diagnostic commands, and classification report.
+
 ## Validation
 
 - Docs tasks: `git diff --check` and `python tools/ai-governance/check_text_encoding.py`

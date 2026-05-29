@@ -1,0 +1,134 @@
+﻿pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls
+import "../theme/ThemeTokens.qml"
+import "../state/HyStateColors.qml"
+
+Item {
+    id: root
+
+    property var alarms: []
+    property int maxVisible: 5
+    property bool isFlashing: true
+    property bool isAcknowledged: false
+
+    signal acknowledge(int index)
+    signal silence(int index)
+    signal restore(int index)
+
+    ListView {
+        id: listView
+        anchors.fill: parent
+        clip: true
+        model: root.alarms.slice(0, root.maxVisible)
+        spacing: 2
+
+        delegate: Rectangle {
+            width: listView.width
+            height: 32
+            radius: ThemeTokens.radiusSm
+            color: {
+                if (!modelData.isAcknowledged && modelData.level === "紧急") return "#FFEBEE"
+                if (modelData.level === "紧急") return "#FFF3E0"
+                return ThemeTokens.colorBgSurface
+            }
+            border.width: 1
+            border.color: {
+                if (!modelData.isAcknowledged && modelData.level === "紧急") return "#F44336"
+                return ThemeTokens.colorBorder
+            }
+
+            Row {
+                anchors.fill: parent
+                anchors.margins: 4
+                spacing: 8
+
+                Rectangle {
+                    width: 8
+                    height: 8
+                    radius: 4
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: {
+                        if (modelData.level === "紧急") return "#F44336"
+                        if (modelData.level === "重要") return "#FF9800"
+                        return "#FFC107"
+                    }
+                    SequentialAnimation on color {
+                        running: !modelData.isAcknowledged && modelData.level === "紧急" && root.isFlashing
+                        loops: Animation.Infinite
+                        ColorAnimation { to: "#FFFFFF"; duration: 250 }
+                        ColorAnimation { to: "#F44336"; duration: 250 }
+                    }
+                }
+
+                Text {
+                    text: modelData.timestamp || ""
+                    font.pixelSize: ThemeTokens.fontXs
+                    color: ThemeTokens.colorTextSecondary
+                    width: 140
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                Text {
+                    text: "[" + (modelData.level || "") + "]"
+                    font.pixelSize: ThemeTokens.fontXs
+                    font.bold: true
+                    color: {
+                        if (modelData.level === "紧急") return "#F44336"
+                        if (modelData.level === "重要") return "#FF9800"
+                        return "#FFC107"
+                    }
+                    width: 50
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                Text {
+                    text: modelData.message || ""
+                    font.pixelSize: ThemeTokens.fontSm
+                    color: ThemeTokens.colorTextPrimary
+                    elide: Text.ElideRight
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - 240
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                onClicked: {
+                    if (!modelData.isAcknowledged)
+                        root.acknowledge(index)
+                }
+            }
+
+            Rectangle {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.margins: 4
+                width: 50
+                height: 20
+                radius: 3
+                color: modelData.isAcknowledged ? "#E0E0E0" : "#4CAF50"
+                visible: !modelData.isAcknowledged
+                Text {
+                    anchors.centerIn: parent
+                    text: "确认"
+                    font.pixelSize: 10
+                    color: "white"
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: root.acknowledge(index)
+                }
+            }
+        }
+    }
+
+    Text {
+        anchors.centerIn: parent
+        text: "暂无告警"
+        font.pixelSize: ThemeTokens.fontSm
+        color: ThemeTokens.colorTextMuted
+        visible: root.alarms.length === 0
+    }
+}

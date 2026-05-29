@@ -1,21 +1,62 @@
-# code-review（代码审查）
+---
+name: code-review
+description: Systematic pre-merge code review for Huayan — correctness, security, Qt/QML/CMake compliance, and scope alignment.
+---
 
-## 用途
-提交前代码审查，涵盖需求匹配、无关变更、测试、文档、安全、Qt/QML/CMake 合规、许可证。
+## Purpose
 
-## 审查项
-- [ ] 需求匹配 — 代码实现是否与 Issue 一致
-- [ ] 无关变更 — 是否修改了 Issue 未提及的文件
-- [ ] 测试 — 已提供测试或验证证据
-- [ ] 文档 — 行为变更时文档已更新
-- [ ] 安全 — 无机密、令牌、路径遍历
-- [ ] Qt/QML/CMake — QML 变更检查 resources.qrc，C++ 变更检查 CMakeLists.txt
-- [ ] 许可证 — 无 GPL-only / Commercial-only 依赖
-- [ ] PR 卫生 — body 完整、无空白符问题
+Every Huayan PR must pass a structured code review before merge. This skill provides a checklist-driven review covering requirement matching, unrelated changes, test coverage, documentation, security, Qt/QML/CMake rules, license compliance, and PR hygiene. Review is advisory — never approve or merge.
 
-## 输出
-每个审查项给出 pass / warn / fail。
+## When to use
 
-## 禁止
-- 不得合并或批准 — 仅报告。
-- 不得在审查中修改代码。
+- A PR is marked ready for review.
+- Task specifies "review" or "code-review" in its description.
+- Before replying to a rework request from PO review.
+- As a self-review step before pushing a PR update.
+
+## Inputs
+
+- PR number and linked Issue number.
+- Changed file list (`gh pr diff <N> --name-only`).
+- Issue scope and acceptance criteria.
+- Current branch diff context.
+
+## Outputs
+
+- Per-item review verdict: pass / warn / fail.
+- Concrete, actionable findings referencing file paths and line numbers.
+- Classification: Block (must fix before merge), Warn (should fix), Info (note only).
+- GitHub write-back: review comment on the PR.
+
+## Steps
+
+1. Confirm requirement match: verify each changed file traces to the linked Issue scope. Flag out-of-scope changes.
+2. Check for unrelated changes: files modified without Issue justification, style-only changes in unrelated modules, dependency bumps with no explanation.
+3. Verify test coverage: look for new or updated test code, validation evidence referenced in PR, or an explicit reason why tests are not applicable.
+4. Check documentation: behavior changes must update docs. API/schema changes must update relevant architecture or development docs.
+5. Security scan: no hardcoded secrets, tokens, passwords, API keys, or internal paths. No path traversal vulnerabilities. No unsafe string formatting for shell/DB.
+6. Qt/QML/CMake compliance: modified `.qml` → check `resources.qrc` updated; new `.qml` component → confirm `qmldir` or `resources.qrc` registration; modified `CMakeLists.txt` → verify target/source/resource change is explained; no GPL-only or Commercial-only dependency introduced.
+7. PR hygiene: body references Issue, description is complete, no whitespace-only damage, commit messages follow `type(scope): description` format.
+8. Summarize findings by severity. Write to PR. Keep chat short.
+
+## Forbidden
+
+- Do not merge, approve, or close the PR.
+- Do not modify code during review.
+- Do not widen the review scope beyond the PR diff.
+
+## QA Scenarios
+
+### Scenario: QML file added without resources.qrc update
+- **Tool**: `gh pr diff --name-only`, file read
+- **Preconditions**: PR adds `src/runtime/qml/NewPanel.qml` but does not touch `resources.qrc`.
+- **Steps**: Compare changed file list against `resources.qrc` contents; check if the new QML is referenced.
+- **Expected Result**: Review marks this as Warn (new component unreachable at runtime) with reference to `resources.qrc`.
+- **Evidence**: Review comment citing the new QML path and the relevant `.qrc` file.
+
+### Scenario: Hardcoded secret in C++ source
+- **Tool**: grep on changed files
+- **Preconditions**: A `.cpp` file contains `const QString apiKey = "sk-xxxxx";`.
+- **Steps**: Scan changed files for patterns matching secret/key/token/password; verify whether it's a real secret or test placeholder.
+- **Expected Result**: Review marks this as Block with concrete line reference. If test placeholder, suggest `TEST_PLACEHOLDER` comment.
+- **Evidence**: Review comment with file path, line number, and suggested fix.

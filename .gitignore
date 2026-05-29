@@ -116,13 +116,26 @@ Testing/
 *.swp
 *.swo
 
+# Python
+__pycache__/
+*.pyc
+
 # 旧格式工程文件（保留磁盘兼容，不再跟踪）
 *.huayan.json
 
 # IDE配置
 .vscode/
 .idea/
-*.user# 临时/调试输出（自动添加）
+
+# 生成输出目录（脚本编排产物放入 docs/ 对应位置，dist/ 非规范路径）
+/dist/
+*.user  # 临时/调试输出（自动添加）
+
+# Office 临时锁定文件（WPS/Word 打开时自动生成）
+*.docx.tmp
+~$*.docx
+~*.docx
+
 *.so.disabled
 qmllint_*.txt
 qmllint*.txt

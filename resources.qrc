@@ -1,4 +1,4 @@
-<RCC>
+﻿<RCC>
     <qresource prefix="/">
         <file>designer/qml/app/HyDesignerApp.qml</file>
         <file>designer/qml/app/HyDesignerWindow.qml</file>
@@ -130,7 +130,7 @@
         <file>shared/qml/components/base/HyPanel.qml</file>
         <file>shared/qml/components/base/HyCard.qml</file>
         <file>shared/qml/components/base/HyButton.qml</file>
-        <!-- shared/qml/components/ - 淇鍖呰鍣ㄥ鍏ヨ矾寰?-->
+        <!-- shared/qml/components/ - 娣囶喖顦查崠鍛邦棅閸ｃ劌顕遍崗銉ㄧ熅瀵?-->
         <file>shared/qml/components/alarm/HyAlarmTable.qml</file>
         <file>shared/qml/components/alarm/qmldir</file>
         <file>shared/qml/components/base/HyPanelSurface.qml</file>
@@ -153,5 +153,22 @@
         <file>shared/qml/components/status/qmldir</file>
         <file>shared/qml/components/video/IndustrialVideoTile.qml</file>
         <file>shared/qml/components/video/qmldir</file>
-    </qresource>
+            <file>shared/qml/components/state/HyStateColors.qml</file>
+        <file>shared/qml/components/state/HyStateAnimations.qml</file>
+        <file>shared/qml/components/state/HyStateLayer.qml</file>
+        <file>shared/qml/components/state/qmldir</file>
+        <file>shared/qml/components/display/HyTrend.qml</file>
+        <file>shared/qml/components/display/HyGauge.qml</file>
+        <file>shared/qml/components/alarm/HyAlarmBar.qml</file>
+        <file>shared/qml/components/equipment/HyPump.qml</file>
+        <file>shared/qml/components/equipment/HyValve.qml</file>
+        <file>shared/qml/components/equipment/HyMotor.qml</file>
+        <file>shared/qml/components/equipment/HyTank.qml</file>
+        <file>shared/qml/components/process/HyBelt.qml</file>
+        <file>shared/qml/components/process/HyPipeAnimation.qml</file>
+        <file>shared/qml/components/video/HyCamera.qml</file>        <file>src/SceneGraph/SceneTemplate.qml</file>
+        <file>src/SceneGraph/SceneInstance.qml</file>
+        <file>src/SceneGraph/SceneDataBinder.qml</file>
+        <file>src/SceneGraph/SceneRenderer.qml</file>
+        <file>examples/projects/industry/coal-mining/belt-conveyor/BeltConveyorScene.qml</file></qresource>
 </RCC>

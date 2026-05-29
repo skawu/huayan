@@ -1,0 +1,98 @@
+﻿{
+  "type": "SceneTemplate",
+  "id": "belt-conveyor-scene",
+  "name": "主运皮带监控场景",
+  "version": "1.0",
+  "description": "煤矿主运皮带的标准监控场景",
+  "schema": "1.0",
+  "sceneType": "CM-03",
+  "layout": "three-column",
+  "nodes": [
+    {
+      "id": "belt-view",
+      "component": "HyBelt",
+      "position": { "x": 30, "y": 80 },
+      "size": { "width": 350, "height": 100 },
+      "bindings": {
+        "speed": "tag://scada/belt01/speed",
+        "deviation": "tag://scada/belt01/deviation",
+        "isTearDetected": "tag://scada/belt01/tear",
+        "load": "tag://scada/belt01/load",
+        "isRunning": "tag://scada/belt01/status",
+        "currentState": "tag://scada/belt01/state"
+      }
+    },
+    {
+      "id": "motor-panel",
+      "component": "HyPanel",
+      "position": { "x": 420, "y": 80 },
+      "size": { "width": 180, "height": 200 },
+      "children": [
+        {
+          "id": "motor-gauge",
+          "component": "HyGauge",
+          "position": { "x": 10, "y": 40 },
+          "size": { "width": 160, "height": 150 },
+          "bindings": {
+            "value": "tag://scada/belt01/motor_current",
+            "label": "电机电流",
+            "unit": "A",
+            "alarmHigh": "90",
+            "warnHigh": "80",
+            "currentState": "tag://scada/belt01/state"
+          }
+        }
+      ]
+    },
+    {
+      "id": "motor-detail",
+      "component": "HyMotor",
+      "position": { "x": 420, "y": 290 },
+      "size": { "width": 180, "height": 100 },
+      "bindings": {
+        "current": "tag://scada/belt01/motor_current",
+        "temperature": "tag://scada/belt01/motor_temp",
+        "isRunning": "tag://scada/belt01/status",
+        "currentState": "tag://scada/belt01/state"
+      }
+    },
+    {
+      "id": "camera-view",
+      "component": "HyCamera",
+      "position": { "x": 30, "y": 200 },
+      "size": { "width": 250, "height": 180 },
+      "bindings": {
+        "isOnline": "tag://scada/cam01/online",
+        "currentState": "tag://scada/cam01/state"
+      }
+    },
+    {
+      "id": "metric-strip",
+      "component": "HySummaryStrip",
+      "position": { "x": 30, "y": 20 },
+      "size": { "width": 600, "height": 40 },
+      "bindings": {
+        "metrics": "tag://scada/belt01/metrics"
+      }
+    },
+    {
+      "id": "trend-view",
+      "component": "HyTrend",
+      "position": { "x": 30, "y": 400 },
+      "size": { "width": 350, "height": 160 },
+      "bindings": {
+        "title": "速度趋势",
+        "currentState": "tag://scada/belt01/state"
+      }
+    },
+    {
+      "id": "alarm-bar",
+      "component": "HyAlarmBar",
+      "position": { "x": 420, "y": 400 },
+      "size": { "width": 180, "height": 160 },
+      "bindings": {
+        "alarms": "tag://scada/alarm/list"
+      }
+    }
+  ]
+}

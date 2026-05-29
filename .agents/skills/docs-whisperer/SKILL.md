@@ -1,23 +1,59 @@
-# docs-whisperer（文档同步检查）
+---
+name: docs-whisperer
+description: Audit Huayan technical documentation for clarity, accuracy, completeness, bilingual sync, and governance compliance.
+---
 
-## 用途
-扫描文档变更，检查同步问题、双语对缺失、stale frontmatter、索引更新。
+## Purpose
 
-## 执行步骤
-1. 列出变更的文档文件。
-2. 检查 YAML frontmatter（Status、Language、Maintainer、Last updated）。
-3. 检查双语对（`_EN.md` / `_CN.md`）是否同步。
-4. 检查索引（`docs/README.md`、`docs/README_CN.md`）是否更新。
-5. 报告问题。
+Huayan documentation spans product, architecture, development, AI governance, release, and design domains in both English and Chinese. Stale frontmatter, desynced bilingual pairs, outdated indexes, and inaccurate technical claims erode trust. This skill scans documentation changes against governance standards and reports concrete issues without modifying files beyond the PR scope.
 
-## 输出
-```markdown
-## 文档检查
-| 文件 | Frontmatter | 双语对 | 索引 |
-|------|-------------|--------|------|
-### 需要处理
-```
+## When to use
 
-## 禁止
-- 不得修改超出当前 PR 范围的文档。
-- 不得在 Issue 之外创建新文档。
+- A PR includes documentation file changes under `docs/`.
+- Preparing a release or milestone requires documentation audit.
+- Document migration task explicitly requests docs-whisperer review.
+- The Issue requests "doc review" or "documentation check."
+
+## Inputs
+
+- List of changed documentation files (from `git diff --name-only`).
+- `docs/00-project/documentation-governance-standard.md` for rules reference.
+- Current branch and linked Issue number.
+
+## Outputs
+
+- Per-file checklist: Frontmatter, Bilingual Pair, Index, Content Accuracy.
+- Classified issues: Block (governance violation), Warn (should fix), Info (note).
+- GitHub write-back: review comment listing findings per file.
+
+## Steps
+
+1. List all changed files under `docs/`. Exclude `archive/` unless the task explicitly targets archive docs.
+2. For each file, check **YAML frontmatter**: Status (e.g. "规范", "草稿"), Language ("EN"/"CN"/"Bilingual"), Maintainer, Last updated. Flag missing or stale fields.
+3. Check **bilingual pairs**: for every `*_EN.md`, verify a corresponding `*_CN.md` exists and their last-updated dates are within reasonable proximity. Vice versa for `_CN.md → _EN.md`.
+4. Check **index freshness**: changed files must be reflected in `docs/README.md` and `docs/README_CN.md` if they are top-level entries or new sections.
+5. Check **content accuracy**: skim for broken cross-references (`[link](./nonexistent.md)`), outdated version numbers, claim-vs-status mismatches (e.g. "production-ready" in a V0.1 doc).
+6. Check **governance compliance**: no doc outside approved directories; no unauthorized archive movement; file naming follows `documentation-governance-standard.md`.
+7. Report findings by file and severity. Keep findings strictly within the PR scope.
+
+## Forbidden
+
+- Do not modify files outside the current PR diff.
+- Do not create new documentation files unless the Issue explicitly requests it.
+- Do not change document meaning or scope during review.
+
+## QA Scenarios
+
+### Scenario: New doc added without index update
+- **Tool**: `git diff --name-only`, file read of `docs/README.md` and `docs/README_CN.md`
+- **Preconditions**: PR adds `docs/03-architecture/new-diagram.md` but neither `docs/README.md` nor `docs/README_CN.md` is updated.
+- **Steps**: Compare changed file list against both index files; verify the new doc is referenced under the correct section.
+- **Expected Result**: Review flags this as Warn with a suggestion to update the index.
+- **Evidence**: Review comment citing the missing index entry and suggested table row.
+
+### Scenario: Stale last-updated on a frequently changed doc
+- **Tool**: file read of the doc frontmatter + `git log` on the file
+- **Preconditions**: `docs/04-development/build-guide.md` shows `Last updated: 2025-01-15` but has been modified in 3 PRs since April 2026.
+- **Steps**: Read frontmatter date; run `git log --oneline --format="%ad" -- <file>` to get actual last-modify dates; compare.
+- **Expected Result**: Review flags this as Warn with the correct last-updated date suggested.
+- **Evidence**: Review comment with `git log` evidence and suggested frontmatter correction.

@@ -7,6 +7,10 @@ description: "UI/UX design intelligence for web and mobile. Includes 50+ styles,
 
 Comprehensive design guide for web and mobile applications. Contains 50+ styles, 161 color palettes, 57 font pairings, 161 product types with reasoning rules, 99 UX guidelines, and 25 chart types across 10 technology stacks. Searchable database with priority-based recommendations.
 
+## When to use
+
+See [When to Apply](#when-to-apply) below for the full usage criteria covering new pages, components, style decisions, UI review, bug fixes, and optimizations.
+
 ## When to Apply
 
 This Skill should be used when the task involves **UI structure, visual design decisions, interaction patterns, or user experience quality control**.
@@ -44,6 +48,49 @@ This Skill is not needed in the following situations:
 - Non-visual scripts or automation tasks
 
 **Decision criteria**: If the task will change how a feature **looks, feels, moves, or is interacted with**, this Skill should be used.
+
+## Inputs
+
+- Design brief or user story: product type (SaaS, e-commerce, portfolio, healthcare, fintech, etc.), target audience, style keywords, platform target.
+- Project name or codebase reference: for persisting design system assets alongside the project.
+- UI stack: one of the 10 supported stacks (React, Next.js, Vue, Svelte, SwiftUI, React Native, Flutter, Tailwind, shadcn/ui, HTML/CSS).
+- Existing design assets (optional): current color palette, typography, component screenshots, or brand guidelines for review/enhancement tasks.
+- Element type (optional): button, modal, navbar, sidebar, card, table, form, or chart — when a focused component design is requested.
+
+## Outputs
+
+- Design system specification: style, color palette, typography pairings, effects (shadows, blur, radius), and layout rules matched to product type.
+- Component library code: production-ready implementations (React/RN/Vue/etc.) for requested UI elements with platform-appropriate patterns.
+- Interaction guidelines: animation timing, easing curves, touch target sizes, focus states, and gesture support rules.
+- Accessibility report: contrast ratios, ARIA labels, keyboard navigation, reduced-motion support, and Dynamic Type readiness.
+- UX review findings: per-category checklist results (CRITICAL → LOW) with prioritized fix recommendations.
+- Persisted design assets (when `--persist` used): `design-system/MASTER.md` global source of truth and `design-system/pages/<page>.md` override files.
+- Chart/data-viz guidance: chart type recommendations, accessible color palettes, tooltip patterns, and responsive layout rules.
+
+## Steps
+
+See [How to Use This Skill](#how-to-use-this-skill) for the full step-by-step workflow. The high-level phases are:
+
+1. Analyze requirements — extract product type, target audience, style keywords, and stack.
+2. Generate design system — run `search.py` with `--design-system` for comprehensive recommendations.
+3. Supplement with domain searches — use `--domain` flags for deeper details on specific dimensions.
+4. Apply stack guidelines — retrieve stack-specific implementation patterns.
+5. Implement and verify — apply design tokens and run the Pre-Delivery Checklist.
+
+## QA Scenarios
+
+### Scenario: Fintech dashboard design system violations
+
+- **Tool**: `search.py --design-system`, Quick Reference §1 (Accessibility), §4 (Style Selection).
+- **Preconditions**: A developer implements a design system for a fintech dashboard using `--design-system` but uses emoji icons, inconsistent stroke widths, and misses dark mode contrast checks.
+- **Steps**:
+  1. Run Quick Reference §1 Accessibility review; verify contrast ratios (4.5:1), focus states, and reduced-motion support.
+  2. Run Quick Reference §4 Style Selection review; check for emoji icons, stroke width consistency, and SVG usage.
+  3. Produce a prioritized fix list (CRITICAL → LOW).
+  4. Re-run `search.py` with corrected parameters and verify each fix against the spec.
+  5. Confirm dark mode contrast independently.
+- **Expected Result**: All violations identified and fixed; design system conforms to Quick Reference standards.
+- **Evidence**: Fix list with before/after comparison, dark mode contrast check results, re-run output.
 
 ## Rule Categories by Priority
 
@@ -657,3 +704,7 @@ Scope notice: This checklist is for App UI (iOS/Android/React Native/Flutter).
 - [ ] Color is not the only indicator
 - [ ] Reduced motion and dynamic text size are supported without layout breakage
 - [ ] Accessibility traits/roles/states (selected, disabled, expanded) are announced correctly
+
+## Purpose
+
+Ensure Huayan UI code meets industrial application standards for usability, consistency, and professional visual quality.
