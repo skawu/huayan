@@ -3,3 +3,6 @@ HyMetricCard 1.0 HyMetricCard.qml
 HySummaryStrip 1.0 HySummaryStrip.qml
 HyLabeledValue 1.0 HyLabeledValue.qml
 HyPageHeader 1.0 HyPageHeader.qml
+
+HyTrend 1.0 HyTrend.qml
+HyGauge 1.0 HyGauge.qml

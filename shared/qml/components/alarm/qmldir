@@ -1,2 +1,4 @@
 module Huayan.Shared.Components.Alarm
 HyAlarmTable 1.0 HyAlarmTable.qml
+
+HyAlarmBar 1.0 HyAlarmBar.qml
