@@ -1,0 +1,188 @@
+# Tool Adapter Policy
+
+> Status: canonical-draft
+> Language: CN
+> Maintainer: Project Owner
+> Issue: #619
+
+本文定义 Huayan AI Project OS 中工具、插件、Agent Runtime、外部 Skill 和自动化服务的适配边界。
+
+核心原则：工具可以增强执行效率，但不得替代制度、事实源、Owner Gate 或验证证据。
+
+---
+
+## 1. 适配器定义
+
+工具适配器是把 AI Project OS Core 中的抽象节点落到具体工具的实现层。
+
+例如：
+
+| Core 抽象 | 可能适配器 |
+|---|---|
+| Work Item | GitHub Issue、Jira、禅道、TAPD |
+| Spec | OpenSpec、Markdown、Confluence |
+| Planning Agent | Prometheus、OpenCode plan、Codex plan |
+| Execution Agent | OpenCode、Codex、DeepSeek TUI、Trae |
+| Review Agent | Oh-My-OpenAgent、人工 PR Review、规则脚本 |
+| Validation | 本地脚本、GitHub Actions、Jenkins、人工 checklist |
+| Record | PR 描述、Issue 评论、决策日志、审计报告 |
+
+适配器只实现节点，不拥有项目裁决权。
+
+---
+
+## 2. 适配器准入规则
+
+任何新工具、插件、外部 Skill、MCP 服务、Webhook、自动化服务进入 Huayan 默认链路前，必须满足：
+
+1. 有明确用途。
+2. 有替代方案或降级方案。
+3. 不绕过 GitHub Issue / PR / Owner Gate。
+4. 不写入密钥、令牌、客户数据或生产配置。
+5. 不改变 Qt / QML / C++ / CMake 技术主线。
+6. 不引入 GPL-only 或 Commercial-only 风险依赖。
+7. 不制造第二套 canonical 规范源。
+8. 高风险工具必须经过 Owner Gate。
+
+---
+
+## 3. 当前 Huayan 工具状态
+
+| 工具 / 目录 | 当前状态 | 角色 | canonical 否 |
+|---|---|---|---|
+| `AGENTS.md` | 已启用 | 统一 AI 入口 | 是 |
+| `.agents/` | 已启用 | AI 资产主目录 | 是 |
+| `.opencode/` | 已存在 | OpenCode 兼容层 | 否 |
+| `openspec/` | 已存在 | OpenSpec 规格适配层 | 否，除非被 canonical 文档引用 |
+| `.omo/` | 已存在 | Oh-My-OpenAgent 运行状态与计划输出 | 否 |
+| OpenGraph | 未纳入 | 暂无核心研发用途 | 否 |
+
+---
+
+## 4. OpenSpec 适配策略
+
+OpenSpec 可用于中大型变更的规格化，但必须遵守：
+
+1. GitHub Issue 仍是任务入口。
+2. OpenSpec change 不得替代 Issue 模板字段。
+3. OpenSpec tasks 不得绕过 Atomic Task Gate。
+4. OpenSpec apply 不得直接推 main。
+5. OpenSpec 生成的 `.opencode/commands/` 或 `.opencode/skills/` 只能作为兼容层。
+6. `.agents/skills/` 仍是 Huayan 技能源。
+
+---
+
+## 5. OpenCode 适配策略
+
+OpenCode 是可选执行 Runtime。Huayan 对 OpenCode 的要求是：
+
+1. 读取 `AGENTS.md` 和接手索引。
+2. 从 GitHub Issue / PR 领取任务。
+3. 服从 `.agents/skills/` 和 worker profile。
+4. 以分支 + PR 交付。
+5. 不直接推 main。
+6. 不将 `.opencode/` 变成第二套规范源。
+
+启用 Oh-My-OpenAgent 后，不要求继续使用 OpenCode 原生 plan/build 作为用户可见入口，但 Planning / Execution 两个抽象节点仍必须存在。
+
+---
+
+## 6. Oh-My-OpenAgent 适配策略
+
+Oh-My-OpenAgent 是 OpenCode 的协作增强层。Huayan 允许其用于：
+
+- 规划。
+- 长任务拆分。
+- 文档治理。
+- PR 自审。
+- 安全、架构、Qt/QML 专项 review。
+
+限制：
+
+1. `.omo/plans/` 是计划输出，不是规范源。
+2. `.omo/boulder.json` 是运行状态，不是项目事实源。
+3. Team Mode、Ultrawork、受控 Hephaestus 对高风险任务必须触发 Owner Gate。
+4. Oh-My-OpenAgent 不得自动合并 PR。
+5. Oh-My-OpenAgent 不得自动关闭 Issue。
+6. Oh-My-OpenAgent 不得扩大 Issue 范围。
+
+---
+
+## 7. OpenGraph 当前处理
+
+OpenGraph 当前没有进入 Huayan 核心研发闭环的必要性。
+
+因此：
+
+1. 不把 OpenGraph 写入 AI Project OS 核心流程。
+2. 不把 OpenGraph 与 OpenSpec、OpenCode、Oh-My-OpenAgent 平级描述为研发工具链。
+3. 不为凑组合新增 OpenGraph 配置。
+4. 如后续官网、文档站、发布页、链接预览需要，再通过单独 Issue 评估。
+
+后续如启用，只能作为 Publishing / Branding Adapter。
+
+---
+
+## 8. 工具输出治理
+
+工具输出包括：
+
+- Agent 计划。
+- 自动生成日志。
+- `.omo/` 状态文件。
+- OpenSpec 临时 change。
+- 自动 review 摘要。
+- AI 生成的任务拆分。
+
+这些内容必须经过以下处理后才能成为项目规范：
+
+1. 人工或 PO 代理复核。
+2. 写入 canonical 文档或 GitHub Issue / PR。
+3. 通过 PR 合并。
+4. 明确状态为 canonical 或 canonical-draft。
+
+未经上述流程，工具输出只能作为参考或过程记录。
+
+---
+
+## 9. 编码与可读性要求
+
+所有纳入仓库的文本型工具输出必须：
+
+1. 使用 UTF-8。
+2. 不含明显乱码。
+3. 不含本机绝对路径作为事实源。
+4. 不含密钥、令牌、Webhook 或客户数据。
+5. 通过文本编码检查或给出明确 blocked 原因。
+
+发现乱码工具输出时，不应继续把该输出作为任务依据；应先回到 GitHub Issue / canonical 文档重新确认。
+
+---
+
+## 10. 降级策略
+
+| 工具不可用 | 降级方案 |
+|---|---|
+| OpenSpec 不可用 | Markdown Spec 模板 |
+| OpenCode 不可用 | Codex、DeepSeek TUI、Trae、人工 patch |
+| Oh-My-OpenAgent 不可用 | 单 Agent + Review Checklist |
+| GitHub Actions 不可用 | 本地构建、CTest、smoke、人工 checklist |
+| GitHub 不可用 | 需要临时替代 Work Item 系统，并在恢复后回写 |
+| OpenGraph 不可用 | 无影响；当前未纳入核心流程 |
+
+---
+
+## 11. 适配器变更要求
+
+新增、删除或升级适配器必须说明：
+
+1. 要解决的问题。
+2. 适配到哪个 Core 节点。
+3. 是否改变事实源。
+4. 是否改变权限边界。
+5. 是否影响 token-budget。
+6. 是否需要 Owner Gate。
+7. 降级方案。
+8. 验证方式。
+
+不得用“工具更先进”作为引入理由。
