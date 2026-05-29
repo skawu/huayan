@@ -12,13 +12,13 @@ It must not become a dumping ground for every tool note, chat summary, worker ha
 The governing principle is:
 
 ```text
-制度先行，工具后挂。
-Core defines the system.
-Huayan Profile adapts the system.
-Tool Adapter Policy controls tools.
+先抽象制度，再挂工具适配器。
+Core defines the tool-agnostic governance system.
+Huayan Profile adapts that system to Huayan.
+Tool Adapter Policy attaches concrete tools to system nodes.
 ```
 
-`AGENTS.md` is the only root entry for AI Agents. This directory is the detailed governance map behind that entry.
+`AGENTS.md` is the only root entry for AI Agents. This directory is the detailed governance map behind that root entry.
 
 ---
 
@@ -30,10 +30,10 @@ A new Agent that enters Huayan must read in this order:
 2. `.agents/README.md`
 3. `.agents/rules/`
 4. `docs/05-ai-project-os/README.md` or `docs/05-ai-project-os/README_CN.md`
-5. `docs/05-ai-project-os/agent-handoff-index.md`
-6. `docs/05-ai-project-os/ai-project-os-core.md`
-7. `docs/05-ai-project-os/huayan-implementation-profile.md`
-8. `docs/05-ai-project-os/tool-adapter-policy.md`
+5. `docs/05-ai-project-os/ai-project-os-core.md`
+6. `docs/05-ai-project-os/huayan-implementation-profile.md`
+7. `docs/05-ai-project-os/tool-adapter-policy.md`
+8. `docs/05-ai-project-os/agent-handoff-index.md`
 9. Current GitHub Issue or PR
 
 For L / XL tasks, also read the relevant support protocol documents listed below.
@@ -46,10 +46,10 @@ For L / XL tasks, also read the relevant support protocol documents listed below
 |---|---|---|---|
 | Root entry | `AGENTS.md` | canonical | The only root entry for AI Agents. No `.ai-project` or second root entry is allowed. |
 | Directory index | `docs/05-ai-project-os/README.md` / `README_CN.md` | canonical | Directory map, read order, document status, and cleanup policy. |
-| Handoff index | `agent-handoff-index.md` | canonical | First-session initialization and handoff path. |
-| Core | `ai-project-os-core.md` | canonical | Tool-agnostic, platform-agnostic, language-agnostic AI Project OS concepts. |
+| Core | `ai-project-os-core.md` | canonical | Tool-agnostic, platform-agnostic, language-agnostic governance system. |
 | Huayan profile | `huayan-implementation-profile.md` | canonical | Huayan-specific adaptation of the Core. |
 | Tool adapter | `tool-adapter-policy.md` | canonical | Boundaries for OpenSpec, OpenCode, Oh-My-OpenAgent, Superpowers, MCP, hooks, and other tools. |
+| Handoff index | `agent-handoff-index.md` | canonical | First-session initialization and handoff path. Must inherit Core/Profile/Adapter. |
 | Compressed context | `huayan-agent-context-pack.md` | canonical-support | Daily compact context pack for Agents. Must follow Core/Profile/Adapter. |
 | New chat handoff | `new-chat-handoff.md` | canonical-support | Current project state handoff. Must not override GitHub or AGENTS.md. |
 
@@ -57,7 +57,20 @@ There is no canonical file named `docs/05-ai-project-os/ai-project-os.md` on `ma
 
 ---
 
-## 3. Support protocol documents
+## 3. Core / Profile / Adapter contract
+
+| Contract | Meaning |
+|---|---|
+| Core first | Define Work Item, Spec, Plan, Change, Validation, Review, Gate, Record before choosing any tool. |
+| Profile second | Bind the Core to Huayan product direction, repository facts, technology stack, workflow, and Owner Gate. |
+| Adapter third | Attach tools to Core nodes without letting tools become the governance source. |
+| Execution last | Worker profiles, skills, runtime commands, and PR workflow execute the system but do not define it. |
+
+A tool can implement a node. A tool cannot own the node.
+
+---
+
+## 4. Support protocol documents
 
 These files remain useful, but they are not higher than Core/Profile/Adapter.
 They should be read only when the task touches their scope.
@@ -75,7 +88,7 @@ They should be read only when the task touches their scope.
 
 ---
 
-## 4. Worker profiles
+## 5. Worker profiles
 
 `worker-profiles/` is a runtime/role adaptation layer. It is not the governance core.
 
@@ -92,11 +105,11 @@ Rules:
 1. Worker profiles may define runtime behavior, command habits, and role boundaries.
 2. Worker profiles must not override `AGENTS.md`, Core, Huayan Profile, or Tool Adapter Policy.
 3. Tool-specific profiles are compatibility/adaptation layers only.
-4. Any new worker profile must state which Core/Profile rules it inherits.
+4. Any new worker profile must state which Core/Profile rules it inherits and which Tool Adapter it uses.
 
 ---
 
-## 5. Skills and external tool references
+## 6. Skills and external tool references
 
 `skills/` documents are evaluation and governance notes. Repo-discoverable shared skills live under `.agents/skills/`.
 
@@ -116,7 +129,7 @@ Default policy:
 
 ---
 
-## 6. Cleanup policy
+## 7. Cleanup policy
 
 Identified governance residue must be fixed in the active task that finds it when it affects current canonical paths, live handoff paths, or completion auditability.
 
@@ -134,7 +147,7 @@ For active-path documents, cleanup is not optional: fix, archive, or explicitly 
 
 ---
 
-## 7. Anti-drift rules
+## 8. Anti-drift rules
 
 - Do not add a second project root entry such as `.ai-project`.
 - Do not introduce a tool directory as the canonical source of governance.
@@ -145,16 +158,12 @@ For active-path documents, cleanup is not optional: fix, archive, or explicitly 
 
 ---
 
-## 8. Minimal mental model
+## 9. Minimal mental model
 
 ```text
 AGENTS.md
   ↓
-.agents rules
-  ↓
 AI Project OS Directory Index
-  ↓
-Agent handoff index
   ↓
 AI Project OS Core
   ↓
@@ -162,7 +171,7 @@ Huayan Implementation Profile
   ↓
 Tool Adapter Policy
   ↓
-Worker Profiles / Skills / Support Protocols
+Handoff Index / Worker Profiles / Skills / Support Protocols
   ↓
 GitHub Issue / PR execution
 ```
