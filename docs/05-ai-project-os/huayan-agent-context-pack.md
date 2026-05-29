@@ -2,8 +2,8 @@
 
 > Status: canonical
 > Maintainer: Project Owner
-> Last updated: 2026-05-21
-> 关联：#355、#431、#435、#440
+> Last updated: 2026-05-29
+> 关联：#355、#431、#435、#440、#619
 
 ## 概述
 
@@ -28,14 +28,24 @@ Huayan 是**模型驱动工业应用平台**（不是传统 SCADA/HMI 平台）�
 - 协议接入必须经过 ProtocolAdapter 链路，QML 禁止直连。
 - SCADA/HMI 是 Runtime 的一种交付形态，不是平台顶层定义。
 
-### 2. 开发规范
+### 2. AI Project OS 分层
+
+Huayan 当前 AI 协作制度按三层理解：
+
+- `docs/05-ai-project-os/ai-project-os-core.md`：通用 AI Project OS Core，定义 Work Item / Spec / Plan / Change / Validation / Review / Gate / Record 等工具无关对象。
+- `docs/05-ai-project-os/huayan-implementation-profile.md`：Huayan Implementation Profile，绑定 Huayan 的 GitHub、Qt/QML、OpenSpec、OpenCode、Oh-My-OpenAgent、Owner Gate 与验证方式。
+- `docs/05-ai-project-os/tool-adapter-policy.md`：Tool Adapter Policy，定义工具、插件、Agent Runtime、外部 Skill 的适配边界。
+
+核心原则：**制度高于工具，工具只是适配器，不是事实源。**
+
+### 3. 开发规范
 
 - 每个 Issue 有明确范围和 Atomic Task Gate。
 - 变更必须通过 PR 提交，PR body 包含关联 Issue、变更范围、不做范围、验证。
 - 本地验证优先于 CI（Actions 额度有限时）。
 - 完成定义：Issue completed = PR merged-main + source branch deleted + result written back。
 
-### 3. PO / worker 协调硬门禁
+### 4. PO / worker 协调硬门禁
 
 - `docs/05-ai-project-os/po-worker-coordination-hard-gate.md` 是 PO、PO 代理、worker/Codex/DeepSeek TUI 协调交互的硬门禁。
 - 聊天只允许传 GitHub 指针，不允许下发完整任务正文、详细步骤、验收标准、停止条件或文件级修改清单。
@@ -47,27 +57,40 @@ Huayan 是**模型驱动工业应用平台**（不是传统 SCADA/HMI 平台）�
 - PO 代理工作状态输出必须使用：`状态 / 对象 / 你需要转发给 worker / 下一步`。
 - `你需要转发给 worker` 字段必须单独出现；需要转发时给出 GitHub 指针，不需要时写 `N/A`。
 
-### 4. 批量任务协作
+### 5. 批量任务协作
 
 - Batch Task Package 在 #236 发布，worker 领取后在 #236 回写 claimed。
 - 每个子任务完成后必须先自复核再通知 PO 代理。
 - 自复核覆盖：scope / non-scope / PR body / validation / diff hygiene / known risks。
 - 批次终态：worker 最多回写 closure-ready，completed 仅 PO 代理回写。
 
-### 5. Token 成本控制
+### 6. Token 成本控制
 
 - 每个任务在 Intake 时标注 token-budget: S/M/L/XL。
 - 质量门禁不降级（Atomic Task Gate、本地验证、PR、Owner Gate、完成定义）。
 - 脚本优先、小模型优先、强模型专事专用。
 - 回写使用短格式。
+- Issue 只保留任务入口、范围、不做范围、状态和关联 Spec；详细规格放 Spec，计划放 Plan，证据放 PR / Record。
 
-### 6. 关键路径
+### 7. 工具适配边界
+
+- OpenSpec 是规格适配器，不替代 GitHub Issue、Issue 模板、AGENTS.md 或 Owner Gate。
+- OpenCode 是执行 Runtime 之一，不拥有特殊项目权限。
+- Oh-My-OpenAgent 是 OpenCode 协作增强层，Prometheus / Atlas / Hephaestus / Team Mode 都必须服从 Huayan 任务边界。
+- `.omo/plans/` 和 `.omo/boulder.json` 是工具输出与运行状态，不是 canonical 规范源。
+- OpenGraph 当前不进入核心研发流程；只有官网、发布页、文档站、链接预览或品牌传播有真实需求时，才可作为 Publishing / Branding Adapter 评估。
+- 外部工具、插件、Skill、MCP、Webhook、网络权限和凭据必须按 `tool-adapter-policy.md` 触发对应审查或 Owner Gate。
+
+### 8. 关键路径
 
 | R/📄/🔧 | 路径 | 说明 |
 |---------|------|------|
 | 📄 | AGENTS.md | AI 统一接手入口 |
 | 📄 | docs/05-ai-project-os/agent-handoff-index.md | AI 接手索引 |
 | 📄 | docs/05-ai-project-os/po-worker-coordination-hard-gate.md | PO / worker 协调交互硬门禁 |
+| 📄 | docs/05-ai-project-os/ai-project-os-core.md | 通用 AI Project OS Core |
+| 📄 | docs/05-ai-project-os/huayan-implementation-profile.md | Huayan 项目适配 Profile |
+| 📄 | docs/05-ai-project-os/tool-adapter-policy.md | 工具适配器治理策略 |
 | 📄 | docs/05-ai-project-os/po-human-forwarding-protocol.md | PO 人工转发指针规范 |
 | 📄 | docs/05-ai-project-os/ai-development-standard.md | AI 开发总规范 |
 | 📄 | docs/05-ai-project-os/ai-token-cost-control.md | Token 成本控制规范 |
@@ -83,7 +106,7 @@ Huayan 是**模型驱动工业应用平台**（不是传统 SCADA/HMI 平台）�
 | R | tests/ | 测试目录 |
 | 🔧 | build.sh / build.bat | 构建脚本 |
 
-### 7. 禁止事项
+### 9. 禁止事项
 
 - 禁止把 Huayan 定义为单纯 SCADA/HMI 平台。
 - 禁止修改 workflow。
@@ -93,12 +116,15 @@ Huayan 是**模型驱动工业应用平台**（不是传统 SCADA/HMI 平台）�
 - 禁止把聊天长文作为 worker 任务源。
 - 禁止在聊天中向 worker 下发完整任务正文或验收标准。
 - 禁止 worker 在聊天中展开结果、验证、命令输出或执行明细。
+- 禁止把 OpenSpec、`.opencode/`、`.omo/`、外部插件或工具输出当作 canonical 规范源。
+- 禁止为了凑工具组合而把 OpenGraph 写入研发主流程。
 - 禁止 PO 代理在工作状态下无休止与 PO 聊天；除非 PO 明确要求讨论，否则必须输出推进任务所需的简短状态。
 
-### 8. 变更流程
+### 10. 变更流程
 
-```
+```text
 Issue Intake → token-budget 标注 → Atomic Task Gate 检查
+    → Spec / Plan（按任务复杂度需要）
     → 创建分支 → 本地验证 → 创建 PR → 自复核
     → PO 代理复核 → merged-main → source branch deleted
     → Issue 回写完成
