@@ -1,63 +1,145 @@
 {
-  "active_plan": "F:\\workspace\\scada\\opencode\\huayan\\.omo\\plans\\skills-and-openspec.md",
-  "started_at": "2026-05-28T23:49:10.000Z",
-  "session_ids": [
-    "ses_1936dd78dffejR0oJVMNQeabzB"
-  ],
-  "plan_name": "skills-and-openspec",
-  "worktree_path": null,
-  "session_origins": {
-    "ses_1936dd78dffejR0oJVMNQeabzB": "direct"
-  },
-  "task_sessions": {
-    "todo:1": {
-      "task_key": "todo:1",
-      "task_label": "1",
-      "task_title": "**修复 PowerShell 执行策略**",
-      "session_id": "ses_18eee856cffe99XZmfAHk87Ir4",
-      "agent": "Sisyphus-Junior",
-      "category": "writing",
-      "started_at": "2026-05-29T00:10:07.714Z",
-      "status": "running",
-      "updated_at": "2026-05-29T00:10:44.900Z"
-    }
-  },
   "schema_version": 2,
+  "active_work_id": "three-tier-ui-improvement-dc238109",
   "works": {
-    "skills-and-openspec-legacy": {
-      "work_id": "skills-and-openspec-legacy",
-      "active_plan": "F:\\workspace\\scada\\opencode\\huayan\\.omo\\plans\\skills-and-openspec.md",
-      "plan_name": "skills-and-openspec",
-      "started_at": "2026-05-28T23:49:10.000Z",
-      "updated_at": "2026-05-29T00:24:00.742Z",
+    "three-tier-ui-improvement-dc238109": {
+      "work_id": "three-tier-ui-improvement-dc238109",
+      "active_plan": "F:\\workspace\\scada\\opencode\\huayan\\.omo\\plans\\three-tier-ui-improvement.md",
+      "plan_name": "three-tier-ui-improvement",
+      "status": "completed",
+      "started_at": "2026-05-29T08:40:43.071Z",
+      "updated_at": "2026-05-29T09:06:23.483Z",
       "session_ids": [
         "ses_1936dd78dffejR0oJVMNQeabzB"
       ],
       "session_origins": {
         "ses_1936dd78dffejR0oJVMNQeabzB": "direct"
       },
-      "worktree_path": null,
+      "agent": "atlas",
       "task_sessions": {
         "todo:1": {
           "task_key": "todo:1",
           "task_label": "1",
-          "task_title": "**修复 PowerShell 执行策略**",
-          "session_id": "ses_18eee856cffe99XZmfAHk87Ir4",
+          "task_title": "Create HySidebar.qml navigation component",
+          "session_id": "ses_18d0eade1ffeS6bQ0EN2dEUdT6",
           "agent": "Sisyphus-Junior",
-          "category": "writing",
-          "started_at": "2026-05-29T00:10:07.714Z",
-          "status": "running",
-          "updated_at": "2026-05-29T00:10:44.900Z"
+          "category": "visual-engineering",
+          "started_at": "2026-05-29T08:47:34.864Z",
+          "ended_at": "2026-05-29T08:58:01.177Z",
+          "elapsed_ms": 626313,
+          "status": "completed",
+          "updated_at": "2026-05-29T08:58:01.177Z"
+        },
+        "todo:8": {
+          "task_key": "todo:8",
+          "task_label": "8",
+          "task_title": "**P&ID generic rendering engine**",
+          "session_id": "ses_18d13717cffeDkKkWcy63bHfp1",
+          "agent": "Sisyphus-Junior",
+          "category": "visual-engineering",
+          "updated_at": "2026-05-29T08:54:19.453Z",
+          "started_at": "2026-05-29T08:53:58.208Z",
+          "status": "completed",
+          "ended_at": "2026-05-29T08:54:19.453Z",
+          "elapsed_ms": 21245
+        },
+        "todo:15": {
+          "task_key": "todo:15",
+          "task_label": "15",
+          "task_title": "**P&ID instance: Conveyor-line scene**",
+          "session_id": "ses_18d0b09e7ffet6VKw8Lne1UOYW",
+          "agent": "Sisyphus-Junior",
+          "category": "visual-engineering",
+          "updated_at": "2026-05-29T09:03:34.338Z",
+          "started_at": "2026-05-29T09:03:19.107Z",
+          "status": "completed",
+          "ended_at": "2026-05-29T09:03:34.338Z",
+          "elapsed_ms": 15231
+        },
+        "final-wave:f1": {
+          "task_key": "final-wave:f1",
+          "task_label": "F1",
+          "task_title": "**Plan Compliance Audit** — `oracle`",
+          "session_id": "ses_18d065edbffeUanJ73QaficpCH",
+          "agent": "Sisyphus-Junior",
+          "category": "quick",
+          "updated_at": "2026-05-29T09:06:09.288Z",
+          "started_at": "2026-05-29T09:05:42.499Z",
+          "status": "completed",
+          "ended_at": "2026-05-29T09:06:09.288Z",
+          "elapsed_ms": 26789
         }
       },
-      "ended_at": "2026-05-29T00:24:00.742Z",
-      "elapsed_ms": 2090742,
-      "status": "completed"
+      "ended_at": "2026-05-29T09:06:23.482Z",
+      "elapsed_ms": 1540411
     }
   },
-  "active_work_id": "skills-and-openspec-legacy",
-  "updated_at": "2026-05-29T00:24:00.742Z",
+  "active_plan": "F:\\workspace\\scada\\opencode\\huayan\\.omo\\plans\\three-tier-ui-improvement.md",
+  "started_at": "2026-05-29T08:40:43.071Z",
   "status": "completed",
-  "ended_at": "2026-05-29T00:24:00.742Z",
-  "elapsed_ms": 2090742
+  "updated_at": "2026-05-29T09:06:23.483Z",
+  "session_ids": [
+    "ses_1936dd78dffejR0oJVMNQeabzB"
+  ],
+  "session_origins": {
+    "ses_1936dd78dffejR0oJVMNQeabzB": "direct"
+  },
+  "plan_name": "three-tier-ui-improvement",
+  "task_sessions": {
+    "todo:1": {
+      "task_key": "todo:1",
+      "task_label": "1",
+      "task_title": "Create HySidebar.qml navigation component",
+      "session_id": "ses_18d0eade1ffeS6bQ0EN2dEUdT6",
+      "agent": "Sisyphus-Junior",
+      "category": "visual-engineering",
+      "started_at": "2026-05-29T08:47:34.864Z",
+      "ended_at": "2026-05-29T08:58:01.177Z",
+      "elapsed_ms": 626313,
+      "status": "completed",
+      "updated_at": "2026-05-29T08:58:01.177Z"
+    },
+    "todo:8": {
+      "task_key": "todo:8",
+      "task_label": "8",
+      "task_title": "**P&ID generic rendering engine**",
+      "session_id": "ses_18d13717cffeDkKkWcy63bHfp1",
+      "agent": "Sisyphus-Junior",
+      "category": "visual-engineering",
+      "updated_at": "2026-05-29T08:54:19.453Z",
+      "started_at": "2026-05-29T08:53:58.208Z",
+      "status": "completed",
+      "ended_at": "2026-05-29T08:54:19.453Z",
+      "elapsed_ms": 21245
+    },
+    "todo:15": {
+      "task_key": "todo:15",
+      "task_label": "15",
+      "task_title": "**P&ID instance: Conveyor-line scene**",
+      "session_id": "ses_18d0b09e7ffet6VKw8Lne1UOYW",
+      "agent": "Sisyphus-Junior",
+      "category": "visual-engineering",
+      "updated_at": "2026-05-29T09:03:34.338Z",
+      "started_at": "2026-05-29T09:03:19.107Z",
+      "status": "completed",
+      "ended_at": "2026-05-29T09:03:34.338Z",
+      "elapsed_ms": 15231
+    },
+    "final-wave:f1": {
+      "task_key": "final-wave:f1",
+      "task_label": "F1",
+      "task_title": "**Plan Compliance Audit** — `oracle`",
+      "session_id": "ses_18d065edbffeUanJ73QaficpCH",
+      "agent": "Sisyphus-Junior",
+      "category": "quick",
+      "updated_at": "2026-05-29T09:06:09.288Z",
+      "started_at": "2026-05-29T09:05:42.499Z",
+      "status": "completed",
+      "ended_at": "2026-05-29T09:06:09.288Z",
+      "elapsed_ms": 26789
+    }
+  },
+  "agent": "atlas",
+  "ended_at": "2026-05-29T09:06:23.482Z",
+  "elapsed_ms": 1540411
 }

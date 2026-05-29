@@ -1,0 +1,123 @@
+{
+  "title": "泵站压力流量监控 P&ID",
+  "width": 900,
+  "height": 600,
+  "nodes": [
+    {
+      "id": "tank-01",
+      "type": "tank",
+      "label": "吸水井 T-01",
+      "x": 80,
+      "y": 300,
+      "dataFields": ["液位: 4.5m", "容积: 500m³", "水温: 18.2°C"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "pump-01",
+      "type": "pump",
+      "label": "一号排水泵 P-01",
+      "x": 80,
+      "y": 120,
+      "dataFields": ["流量: 280m³/h", "出口压力: 0.85MPa", "电机电流: 186.3A"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "valve-01",
+      "type": "valve",
+      "label": "出水电动阀 V-01",
+      "x": 280,
+      "y": 120,
+      "dataFields": ["开度: 85%", "状态: 开启", "模式: 远程"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "pump-02",
+      "type": "pump",
+      "label": "二号排水泵 P-02",
+      "x": 80,
+      "y": 430,
+      "dataFields": ["流量: 260m³/h", "出口压力: 0.82MPa", "电机电流: 175.8A"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "valve-02",
+      "type": "valve",
+      "label": "出水手动阀 V-02",
+      "x": 280,
+      "y": 430,
+      "dataFields": ["开度: 100%", "状态: 开启", "模式: 本地"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "filter-01",
+      "type": "filter",
+      "label": "管道过滤器 F-01",
+      "x": 480,
+      "y": 270,
+      "dataFields": ["压差: 0.06MPa", "反洗周期: 24h", "堵塞度: 35%"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "motor-01",
+      "type": "motor",
+      "label": "P-01 电机 M-01",
+      "x": 280,
+      "y": 300,
+      "dataFields": ["额定功率: 315kW", "定子温度: 72.5°C", "振动: 2.8mm/s"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "valve-03",
+      "type": "valve",
+      "label": "出水总阀 V-03",
+      "x": 680,
+      "y": 270,
+      "dataFields": ["开度: 95%", "状态: 开启", "流量: 540m³/h"],
+      "deviceStateIndex": 0
+    }
+  ],
+  "edges": [
+    {
+      "from": "tank-01",
+      "to": "pump-01",
+      "medium": "water",
+      "label": "吸水"
+    },
+    {
+      "from": "tank-01",
+      "to": "pump-02",
+      "medium": "water",
+      "label": "吸水"
+    },
+    {
+      "from": "pump-01",
+      "to": "valve-01",
+      "medium": "water",
+      "label": "排水"
+    },
+    {
+      "from": "pump-02",
+      "to": "valve-02",
+      "medium": "water",
+      "label": "排水"
+    },
+    {
+      "from": "valve-01",
+      "to": "filter-01",
+      "medium": "water",
+      "label": "汇流"
+    },
+    {
+      "from": "valve-02",
+      "to": "filter-01",
+      "medium": "water",
+      "label": "汇流"
+    },
+    {
+      "from": "filter-01",
+      "to": "valve-03",
+      "medium": "water",
+      "label": "过滤出水"
+    }
+  ]
+}

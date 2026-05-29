@@ -1,0 +1,123 @@
+{
+  "title": "配电与环境状态监控 P&ID",
+  "width": 900,
+  "height": 600,
+  "nodes": [
+    {
+      "id": "transformer-01",
+      "type": "transformer",
+      "label": "主变压器 T-01",
+      "x": 80,
+      "y": 80,
+      "dataFields": ["电压: 110kV/10kV", "功率: 31.5MVA", "绕组温度: 58.6°C"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "switchgear-01",
+      "type": "switchgear",
+      "label": "10kV 高压柜 SG-01",
+      "x": 80,
+      "y": 240,
+      "dataFields": ["进线电流: 1250A", "母线电压: 10.2kV", "功率因数: 0.92"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "switchgear-02",
+      "type": "switchgear",
+      "label": "低压配电柜 SG-02",
+      "x": 280,
+      "y": 240,
+      "dataFields": ["进线电流: 2800A", "母线电压: 0.4kV", "负载率: 65%"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "motor-01",
+      "type": "motor",
+      "label": "主扇风机电机 M-01",
+      "x": 280,
+      "y": 80,
+      "dataFields": ["功率: 800kW", "电流: 45.2A", "转速: 1480rpm"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "heater-01",
+      "type": "heater",
+      "label": "井口加热器 H-01",
+      "x": 480,
+      "y": 80,
+      "dataFields": ["功率: 500kW", "出口温度: 35.2°C", "风量: 12000m³/h"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "cooler-01",
+      "type": "cooler",
+      "label": "变压器冷却器 C-01",
+      "x": 480,
+      "y": 240,
+      "dataFields": ["水温: 28.5°C", "油温: 52.3°C", "风机: 运行"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "fan-01",
+      "type": "fan",
+      "label": "配电室排风机 F-01",
+      "x": 680,
+      "y": 240,
+      "dataFields": ["风量: 6000m³/h", "室内温度: 32.5°C", "湿度: 55%"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "fan-02",
+      "type": "fan",
+      "label": "主通风机 F-02",
+      "x": 680,
+      "y": 80,
+      "dataFields": ["风量: 8500m³/min", "负压: 2.8kPa", "转速: 990rpm"],
+      "deviceStateIndex": 0
+    }
+  ],
+  "edges": [
+    {
+      "from": "transformer-01",
+      "to": "switchgear-01",
+      "medium": "electricity",
+      "label": "10kV 母线"
+    },
+    {
+      "from": "switchgear-01",
+      "to": "switchgear-02",
+      "medium": "electricity",
+      "label": "配电"
+    },
+    {
+      "from": "switchgear-01",
+      "to": "motor-01",
+      "medium": "electricity",
+      "label": "供电"
+    },
+    {
+      "from": "switchgear-01",
+      "to": "cooler-01",
+      "medium": "electricity",
+      "label": "供电"
+    },
+    {
+      "from": "switchgear-02",
+      "to": "heater-01",
+      "medium": "electricity",
+      "label": "供电"
+    },
+    {
+      "from": "switchgear-02",
+      "to": "fan-01",
+      "medium": "electricity",
+      "label": "供电"
+    },
+    {
+      "from": "switchgear-01",
+      "to": "fan-02",
+      "medium": "electricity",
+      "label": "供电"
+    }
+  ]
+}

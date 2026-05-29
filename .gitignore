@@ -150,11 +150,11 @@ build-designer-staticcheck/
 deploy_windows_qt.bat
 run_designer_windows.bat
 
-# Local designer build workdirs
-build-designer-check/
-build-designer-ninja/
-build-designer-staticcheck/
+# Node.js / npm artifacts
+node_modules/
 
-# Local helper scripts
-deploy_windows_qt.bat
-run_designer_windows.bat
+# OpenCode runtime continuation state
+.omo/run-continuation/
+
+# Doc generation temp output
+tools/doc-gen/*.txt

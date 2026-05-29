@@ -241,57 +241,6 @@ Item {
                     }
                 }
 
-                Rectangle {
-                    visible: runtimeWindow.previewMode
-                    anchors.top: parent.top
-                    anchors.left: parent.left
-                    anchors.topMargin: 24
-                    anchors.leftMargin: 24
-                    radius: 8
-                    color: "#66112536"
-                    border.width: 1
-                    border.color: "#2e6288"
-                    implicitWidth: 140
-                    implicitHeight: 28
-
-                    Row {
-                        anchors.fill: parent
-                        anchors.margins: 8
-                        spacing: 8
-
-                        Repeater {
-                            model: [1, 2, 3, 4, 5, 6]
-
-                            delegate: Rectangle {
-                                required property int modelData
-
-                                implicitWidth: 18
-                                implicitHeight: 18
-                                radius: 6
-                                color: "#1e3a52"
-                                border.width: 1
-                                border.color: "#3a6a8f"
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: modelData
-                                    color: "#8eb8d8"
-                                    font.pixelSize: 11
-                                    font.bold: true
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    onClicked: {
-                                        var pageIds = ["overview-page", "process-page", "detail-page", "video-page", "overview-p0-page", "video-p0-page"]
-                                        runtimeScene.selectPage(pageIds[modelData - 1])
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
                 RuntimeComponents.RuntimeStatusBar {
                     anchors.bottom: parent.bottom
                     anchors.left: parent.left
@@ -415,42 +364,6 @@ Item {
         sequence: "Down"
         enabled: runtimeState === "running"
         onActivated: runtimeScene ? runtimeScene.panBy(0, -40) : {}
-    }
-
-    Shortcut {
-        sequence: "1"
-        enabled: runtimeState === "running" && runtimeWindow.previewMode
-        onActivated: runtimeScene ? runtimeScene.selectPage("overview-page") : {}
-    }
-
-    Shortcut {
-        sequence: "2"
-        enabled: runtimeState === "running" && runtimeWindow.previewMode
-        onActivated: runtimeScene ? runtimeScene.selectPage("process-page") : {}
-    }
-
-    Shortcut {
-        sequence: "3"
-        enabled: runtimeState === "running" && runtimeWindow.previewMode
-        onActivated: runtimeScene ? runtimeScene.selectPage("detail-page") : {}
-    }
-
-    Shortcut {
-        sequence: "4"
-        enabled: runtimeState === "running" && runtimeWindow.previewMode
-        onActivated: runtimeScene ? runtimeScene.selectPage("video-page") : {}
-    }
-
-    Shortcut {
-        sequence: "5"
-        enabled: runtimeState === "running" && runtimeWindow.previewMode
-        onActivated: runtimeScene ? runtimeScene.selectPage("overview-p0-page") : {}
-    }
-
-    Shortcut {
-        sequence: "6"
-        enabled: runtimeState === "running" && runtimeWindow.previewMode
-        onActivated: runtimeScene ? runtimeScene.selectPage("video-p0-page") : {}
     }
 
     Shortcut {

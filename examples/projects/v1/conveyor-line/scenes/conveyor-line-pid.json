@@ -1,0 +1,117 @@
+{
+  "title": "输送线/转载/破碎联动监控 P&ID",
+  "width": 900,
+  "height": 600,
+  "nodes": [
+    {
+      "id": "crusher-01",
+      "type": "crusher",
+      "label": "破碎机 CR-01",
+      "x": 80,
+      "y": 200,
+      "dataFields": ["电流: 142.5A", "温度: 76.2°C", "转速: 980rpm"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "belt-01",
+      "type": "belt",
+      "label": "一号皮带 B-01",
+      "x": 80,
+      "y": 80,
+      "dataFields": ["速度: 2.5m/s", "电机电流: 86.3A", "跑偏: 3.2mm"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "screen-01",
+      "type": "screen",
+      "label": "振动筛 SC-01",
+      "x": 280,
+      "y": 200,
+      "dataFields": ["振幅: 8.5mm", "频率: 16Hz", "电机电流: 45.2A"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "mill-01",
+      "type": "mill",
+      "label": "球磨机 ML-01",
+      "x": 480,
+      "y": 200,
+      "dataFields": ["电流: 215.8A", "轴承温度: 62.5°C", "转速: 45rpm"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "belt-02",
+      "type": "belt",
+      "label": "二号皮带 B-02",
+      "x": 480,
+      "y": 80,
+      "dataFields": ["速度: 2.8m/s", "载荷: 450t/h", "电机电流: 92.1A"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "separator-01",
+      "type": "separator",
+      "label": "磁选机 SP-01",
+      "x": 680,
+      "y": 200,
+      "dataFields": ["磁场强度: 0.35T", "处理量: 320t/h", "电机电流: 38.6A"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "belt-03",
+      "type": "belt",
+      "label": "转载皮带 B-03",
+      "x": 680,
+      "y": 80,
+      "dataFields": ["速度: 3.0m/s", "载荷: 380t/h", "温度: 42.1°C"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "motor-01",
+      "type": "motor",
+      "label": "破碎机电机 M-01",
+      "x": 80,
+      "y": 350,
+      "dataFields": ["额定功率: 250kW", "电流: 142.5A", "绕组温度: 68.3°C"],
+      "deviceStateIndex": 0
+    }
+  ],
+  "edges": [
+    {
+      "from": "belt-01",
+      "to": "crusher-01",
+      "medium": "material",
+      "label": "原矿"
+    },
+    {
+      "from": "crusher-01",
+      "to": "screen-01",
+      "medium": "material",
+      "label": "破碎矿"
+    },
+    {
+      "from": "screen-01",
+      "to": "mill-01",
+      "medium": "material",
+      "label": "筛下矿"
+    },
+    {
+      "from": "screen-01",
+      "to": "belt-02",
+      "medium": "material",
+      "label": "返料"
+    },
+    {
+      "from": "mill-01",
+      "to": "separator-01",
+      "medium": "material",
+      "label": "磨矿浆"
+    },
+    {
+      "from": "separator-01",
+      "to": "belt-03",
+      "medium": "material",
+      "label": "精矿"
+    }
+  ]
+}
