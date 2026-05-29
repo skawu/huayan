@@ -11,6 +11,26 @@ Huayan 是一个**模型驱动工业应用平台**。SCADA/HMI 只是 Huayan 在
 
 ---
 
+## AI Project OS 制度主链
+
+Huayan AI 协作遵循：
+
+```text
+先抽象制度，再挂工具适配器。
+AGENTS.md → .agents → docs/README → AI Project OS Directory → Core → Huayan Profile → Tool Adapter Policy → Handoff / Worker Profiles / Skills → GitHub Issue / PR
+```
+
+含义：
+
+- `AGENTS.md` 是唯一根入口。
+- `.agents/` 是 AI 资产目录，不是制度本体。
+- `ai-project-os-core.md` 定义工具无关制度内核。
+- `huayan-implementation-profile.md` 定义 Huayan 对制度的项目级适配。
+- `tool-adapter-policy.md` 定义 OpenSpec、OpenCode、Oh-My-OpenAgent、MCP、hooks、外部 Skill 等工具如何挂载。
+- Handoff、Worker Profile、Skill、命令模板和工具输出只能执行或适配制度，不能替代制度。
+
+---
+
 ## 必读流程
 
 所有 AI Agent 首次接手 Huayan 时，必须按以下顺序读取：
@@ -19,11 +39,12 @@ Huayan 是一个**模型驱动工业应用平台**。SCADA/HMI 只是 Huayan 在
 2. `.agents/README.md` — AI 资产主目录索引
 3. `.agents/rules/` — 各领域详细规则
 4. `docs/README.md` — 文档中心入口
-5. `docs/05-ai-project-os/agent-handoff-index.md` — AI Agent 接手索引
+5. `docs/05-ai-project-os/README.md` 或 `docs/05-ai-project-os/README_CN.md` — AI Project OS 目录索引
 6. `docs/05-ai-project-os/ai-project-os-core.md` — 通用 AI Project OS Core
 7. `docs/05-ai-project-os/huayan-implementation-profile.md` — Huayan Implementation Profile
 8. `docs/05-ai-project-os/tool-adapter-policy.md` — 工具适配器治理策略
-9. 当前 GitHub Issue 或 PR
+9. `docs/05-ai-project-os/agent-handoff-index.md` — AI Agent 接手索引
+10. 当前 GitHub Issue 或 PR
 
 高规任务（L/XL Token Budget）还需读取：
 - `docs/05-ai-project-os/ai-development-standard.md`
