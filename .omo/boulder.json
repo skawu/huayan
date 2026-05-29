@@ -1,14 +1,14 @@
 {
   "schema_version": 2,
-  "active_work_id": "three-tier-ui-improvement-dc238109",
+  "active_work_id": "industry-framework-redesign-5a9937c0",
   "works": {
-    "three-tier-ui-improvement-dc238109": {
-      "work_id": "three-tier-ui-improvement-dc238109",
-      "active_plan": "F:\\workspace\\scada\\opencode\\huayan\\.omo\\plans\\three-tier-ui-improvement.md",
-      "plan_name": "three-tier-ui-improvement",
-      "status": "completed",
-      "started_at": "2026-05-29T08:40:43.071Z",
-      "updated_at": "2026-05-29T09:06:23.483Z",
+    "industry-framework-redesign-5a9937c0": {
+      "work_id": "industry-framework-redesign-5a9937c0",
+      "active_plan": "F:\\workspace\\scada\\opencode\\huayan\\.omo\\plans\\industry-framework-redesign.md",
+      "plan_name": "industry-framework-redesign",
+      "status": "active",
+      "started_at": "2026-05-29T09:53:54.114Z",
+      "updated_at": "2026-05-29T09:57:27.334Z",
       "session_ids": [
         "ses_1936dd78dffejR0oJVMNQeabzB"
       ],
@@ -20,126 +20,40 @@
         "todo:1": {
           "task_key": "todo:1",
           "task_label": "1",
-          "task_title": "Create HySidebar.qml navigation component",
-          "session_id": "ses_18d0eade1ffeS6bQ0EN2dEUdT6",
+          "task_title": "**框架文档 - 行业表重写 + 流程/离散分节**",
+          "session_id": "ses_18cd7ccc2ffeF7Ciz214iNrk1t",
           "agent": "Sisyphus-Junior",
-          "category": "visual-engineering",
-          "started_at": "2026-05-29T08:47:34.864Z",
-          "ended_at": "2026-05-29T08:58:01.177Z",
-          "elapsed_ms": 626313,
-          "status": "completed",
-          "updated_at": "2026-05-29T08:58:01.177Z"
-        },
-        "todo:8": {
-          "task_key": "todo:8",
-          "task_label": "8",
-          "task_title": "**P&ID generic rendering engine**",
-          "session_id": "ses_18d13717cffeDkKkWcy63bHfp1",
-          "agent": "Sisyphus-Junior",
-          "category": "visual-engineering",
-          "updated_at": "2026-05-29T08:54:19.453Z",
-          "started_at": "2026-05-29T08:53:58.208Z",
-          "status": "completed",
-          "ended_at": "2026-05-29T08:54:19.453Z",
-          "elapsed_ms": 21245
-        },
-        "todo:15": {
-          "task_key": "todo:15",
-          "task_label": "15",
-          "task_title": "**P&ID instance: Conveyor-line scene**",
-          "session_id": "ses_18d0b09e7ffet6VKw8Lne1UOYW",
-          "agent": "Sisyphus-Junior",
-          "category": "visual-engineering",
-          "updated_at": "2026-05-29T09:03:34.338Z",
-          "started_at": "2026-05-29T09:03:19.107Z",
-          "status": "completed",
-          "ended_at": "2026-05-29T09:03:34.338Z",
-          "elapsed_ms": 15231
-        },
-        "final-wave:f1": {
-          "task_key": "final-wave:f1",
-          "task_label": "F1",
-          "task_title": "**Plan Compliance Audit** — `oracle`",
-          "session_id": "ses_18d065edbffeUanJ73QaficpCH",
-          "agent": "Sisyphus-Junior",
-          "category": "quick",
-          "updated_at": "2026-05-29T09:06:09.288Z",
-          "started_at": "2026-05-29T09:05:42.499Z",
-          "status": "completed",
-          "ended_at": "2026-05-29T09:06:09.288Z",
-          "elapsed_ms": 26789
+          "category": "unspecified-high",
+          "updated_at": "2026-05-29T09:57:27.334Z",
+          "started_at": "2026-05-29T09:57:27.334Z",
+          "status": "running"
         }
-      },
-      "ended_at": "2026-05-29T09:06:23.482Z",
-      "elapsed_ms": 1540411
+      }
     }
   },
-  "active_plan": "F:\\workspace\\scada\\opencode\\huayan\\.omo\\plans\\three-tier-ui-improvement.md",
-  "started_at": "2026-05-29T08:40:43.071Z",
-  "status": "completed",
-  "updated_at": "2026-05-29T09:06:23.483Z",
+  "active_plan": "F:\\workspace\\scada\\opencode\\huayan\\.omo\\plans\\industry-framework-redesign.md",
+  "started_at": "2026-05-29T09:53:54.114Z",
+  "status": "active",
+  "updated_at": "2026-05-29T09:57:27.334Z",
   "session_ids": [
     "ses_1936dd78dffejR0oJVMNQeabzB"
   ],
   "session_origins": {
     "ses_1936dd78dffejR0oJVMNQeabzB": "direct"
   },
-  "plan_name": "three-tier-ui-improvement",
+  "plan_name": "industry-framework-redesign",
   "task_sessions": {
     "todo:1": {
       "task_key": "todo:1",
       "task_label": "1",
-      "task_title": "Create HySidebar.qml navigation component",
-      "session_id": "ses_18d0eade1ffeS6bQ0EN2dEUdT6",
+      "task_title": "**框架文档 - 行业表重写 + 流程/离散分节**",
+      "session_id": "ses_18cd7ccc2ffeF7Ciz214iNrk1t",
       "agent": "Sisyphus-Junior",
-      "category": "visual-engineering",
-      "started_at": "2026-05-29T08:47:34.864Z",
-      "ended_at": "2026-05-29T08:58:01.177Z",
-      "elapsed_ms": 626313,
-      "status": "completed",
-      "updated_at": "2026-05-29T08:58:01.177Z"
-    },
-    "todo:8": {
-      "task_key": "todo:8",
-      "task_label": "8",
-      "task_title": "**P&ID generic rendering engine**",
-      "session_id": "ses_18d13717cffeDkKkWcy63bHfp1",
-      "agent": "Sisyphus-Junior",
-      "category": "visual-engineering",
-      "updated_at": "2026-05-29T08:54:19.453Z",
-      "started_at": "2026-05-29T08:53:58.208Z",
-      "status": "completed",
-      "ended_at": "2026-05-29T08:54:19.453Z",
-      "elapsed_ms": 21245
-    },
-    "todo:15": {
-      "task_key": "todo:15",
-      "task_label": "15",
-      "task_title": "**P&ID instance: Conveyor-line scene**",
-      "session_id": "ses_18d0b09e7ffet6VKw8Lne1UOYW",
-      "agent": "Sisyphus-Junior",
-      "category": "visual-engineering",
-      "updated_at": "2026-05-29T09:03:34.338Z",
-      "started_at": "2026-05-29T09:03:19.107Z",
-      "status": "completed",
-      "ended_at": "2026-05-29T09:03:34.338Z",
-      "elapsed_ms": 15231
-    },
-    "final-wave:f1": {
-      "task_key": "final-wave:f1",
-      "task_label": "F1",
-      "task_title": "**Plan Compliance Audit** — `oracle`",
-      "session_id": "ses_18d065edbffeUanJ73QaficpCH",
-      "agent": "Sisyphus-Junior",
-      "category": "quick",
-      "updated_at": "2026-05-29T09:06:09.288Z",
-      "started_at": "2026-05-29T09:05:42.499Z",
-      "status": "completed",
-      "ended_at": "2026-05-29T09:06:09.288Z",
-      "elapsed_ms": 26789
+      "category": "unspecified-high",
+      "updated_at": "2026-05-29T09:57:27.334Z",
+      "started_at": "2026-05-29T09:57:27.334Z",
+      "status": "running"
     }
   },
-  "agent": "atlas",
-  "ended_at": "2026-05-29T09:06:23.482Z",
-  "elapsed_ms": 1540411
+  "agent": "atlas"
 }
