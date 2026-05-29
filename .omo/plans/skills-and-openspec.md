@@ -1,305 +1,219 @@
-# 计划一：Skills 审计补充 + OpenSpec 安装启用
+﻿# 璁″垝涓€锛歋kills 瀹¤琛ュ厖 + OpenSpec 瀹夎鍚敤
 
 ## TL;DR
 
-> **快速摘要**：对 23 个已有 Skill 做完整审计并补充内容（16 个 STUB + 7 个 PARTIAL → 全部达到可用标准），安装 OpenSpec 并启用 SDD 工作流，解决 PowerShell 执行策略阻塞问题。
->
-> **交付物**：
-> - 23 个 Skill 全部具备完整 SKILL.md（Purpose + When to Use + Inputs + Outputs + Steps）
-> - 新增缺失的 7 个核心 Skill（planning、coding、validation、pr、branch-lifecycle、owner-gate、audit）
-> - OpenSpec 全局安装 + 项目初始化
-> - `.agents/` 与 OpenSpec 目录的兼容配置
->
-> **预计工作量**：Medium
-> **并行执行**：YES — 2 个 Wave
-> **关键路径**：修复 PS 执行策略 → 安装 OpenSpec → init → Skills 批量补充
+> **蹇€熸憳瑕?*锛氬 23 涓凡鏈?Skill 鍋氬畬鏁村璁″苟琛ュ厖鍐呭锛?6 涓?STUB + 7 涓?PARTIAL 鈫?鍏ㄩ儴杈惧埌鍙敤鏍囧噯锛夛紝瀹夎 OpenSpec 骞跺惎鐢?SDD 宸ヤ綔娴侊紝瑙ｅ喅 PowerShell 鎵ц绛栫暐闃诲闂銆?>
+> **浜や粯鐗?*锛?> - 23 涓?Skill 鍏ㄩ儴鍏峰瀹屾暣 SKILL.md锛圥urpose + When to Use + Inputs + Outputs + Steps锛?> - 鏂板缂哄け鐨?7 涓牳蹇?Skill锛坧lanning銆乧oding銆乿alidation銆乸r銆乥ranch-lifecycle銆乷wner-gate銆乤udit锛?> - OpenSpec 鍏ㄥ眬瀹夎 + 椤圭洰鍒濆鍖?> - `.agents/` 涓?OpenSpec 鐩綍鐨勫吋瀹归厤缃?>
+> **棰勮宸ヤ綔閲?*锛歁edium
+> **骞惰鎵ц**锛歒ES 鈥?2 涓?Wave
+> **鍏抽敭璺緞**锛氫慨澶?PS 鎵ц绛栫暐 鈫?瀹夎 OpenSpec 鈫?init 鈫?Skills 鎵归噺琛ュ厖
 
 ---
 
 ## Context
 
-### 需求来源
-用户要求：
-1. 规划项目的 Skills，积累成 AI Agent 核心资产
-2. 安装 OpenSpec 并启用 SSD（Spec-Driven Development）
+### 闇€姹傛潵婧?鐢ㄦ埛瑕佹眰锛?1. 瑙勫垝椤圭洰鐨?Skills锛岀Н绱垚 AI Agent 鏍稿績璧勪骇
+2. 瀹夎 OpenSpec 骞跺惎鐢?SSD锛圫pec-Driven Development锛?
+### 褰撳墠鐘舵€?
+**Skills 瀹¤缁撴灉**锛?026-05-28锛夛細
 
-### 当前状态
-
-**Skills 审计结果**（2026-05-28）：
-
-| 评级 | 数量 | Skill 列表 |
+| 璇勭骇 | 鏁伴噺 | Skill 鍒楄〃 |
 |------|------|-----------|
-| COMPLETE（5/5 章节） | **0** | （无） |
-| PARTIAL（3-4 章节） | **7** | branch-cleanup, context-pruning, docs-migration, issue-triage, local-validation, pr-review, ui-ux-pro-max |
-| STUB（1-2 章节） | **16** | ci-workflow-review, code-review, debug-radar, docs-whisperer, git-commit, issue-gardener, issue-splitter, pr-narrator, qt-cmake-qml-debug, release-executor, repo-cartographer, retrospective-bot, screen-recording, screenshot-capture, security-buddy, spec-aligner |
+| COMPLETE锛?/5 绔犺妭锛?| **0** | 锛堟棤锛?|
+| PARTIAL锛?-4 绔犺妭锛?| **7** | branch-cleanup, context-pruning, docs-migration, issue-triage, local-validation, pr-review, ui-ux-pro-max |
+| STUB锛?-2 绔犺妭锛?| **16** | ci-workflow-review, code-review, debug-radar, docs-whisperer, git-commit, issue-gardener, issue-splitter, pr-narrator, qt-cmake-qml-debug, release-executor, repo-cartographer, retrospective-bot, screen-recording, screenshot-capture, security-buddy, spec-aligner |
 
-关键发现：
-- **0 个 Skill 有 Outputs 章节** — 全部缺失关键的可验证输出定义
-- 全部 23 个 Skill 仅含 SKILL.md 单个文件，无辅助模板/示例/脚本
-- `docs/05-ai-project-os/README.md` 要求 9 个核心 AI Skill（Project Context / Issue Intake / Planning / Coding / Validation / PR / Branch Lifecycle / Owner Gate / Audit），其中 **7 个在 `.agents/skills/` 中没有对应实现**
+鍏抽敭鍙戠幇锛?- **0 涓?Skill 鏈?Outputs 绔犺妭** 鈥?鍏ㄩ儴缂哄け鍏抽敭鐨勫彲楠岃瘉杈撳嚭瀹氫箟
+- 鍏ㄩ儴 23 涓?Skill 浠呭惈 SKILL.md 鍗曚釜鏂囦欢锛屾棤杈呭姪妯℃澘/绀轰緥/鑴氭湰
+- `docs/05-ai-project-os/README.md` 瑕佹眰 9 涓牳蹇?AI Skill锛圥roject Context / Issue Intake / Planning / Coding / Validation / PR / Branch Lifecycle / Owner Gate / Audit锛夛紝鍏朵腑 **7 涓湪 `.agents/skills/` 涓病鏈夊搴斿疄鐜?*
 
-**OpenSpec 环境**：
-- Node.js v24.14.0 ✅（满足 ≥20.19.0 要求）
-- PowerShell 执行策略 **Restricted** ❌ — 阻止 npm/npx 运行
-- 项目无 openspec/ 目录或配置
-- 项目已有 `.opencode/` 目录（有 opencode.json）+ `.agents/` 规范目录
-- OpenSpec 默认为 `.opencode/commands/` 和 `.opencode/skills/` 生成配置，需注意与 `.agents/` 的兼容
-
+**OpenSpec 鐜**锛?- Node.js v24.14.0 鉁咃紙婊¤冻 鈮?0.19.0 瑕佹眰锛?- PowerShell 鎵ц绛栫暐 **Restricted** 鉂?鈥?闃绘 npm/npx 杩愯
+- 椤圭洰鏃?openspec/ 鐩綍鎴栭厤缃?- 椤圭洰宸叉湁 `.opencode/` 鐩綍锛堟湁 opencode.json锛? `.agents/` 瑙勮寖鐩綍
+- OpenSpec 榛樿涓?`.opencode/commands/` 鍜?`.opencode/skills/` 鐢熸垚閰嶇疆锛岄渶娉ㄦ剰涓?`.agents/` 鐨勫吋瀹?
 ---
 
 ## Work Objectives
 
-### 核心目标
-1. 将 23 个 Skill 从当前的存根/部分状态提升到完整可用状态
-2. 补齐 AI Project OS 规范要求的但缺失的核心 Skill
-3. 安装 OpenSpec 并在项目中启用 SDD 工作流
-
-### 具体交付物
-- [x] 23 个 SKILL.md 全部补充完整（Purpose + When to Use + Inputs + Outputs + Steps）
-- [x] 新增 7 个核心 Skill：planning, coding, validation, pr, branch-lifecycle, owner-gate, audit
-- [x] OpenSpec 全局安装 + 项目初始化
-- [x] `.agents/` 与 OpenSpec 生成目录的兼容配置
-- [x] PowerShell 执行策略修复（如选择此法）
-
+### 鏍稿績鐩爣
+1. 灏?23 涓?Skill 浠庡綋鍓嶇殑瀛樻牴/閮ㄥ垎鐘舵€佹彁鍗囧埌瀹屾暣鍙敤鐘舵€?2. 琛ラ綈 AI Project OS 瑙勮寖瑕佹眰鐨勪絾缂哄け鐨勬牳蹇?Skill
+3. 瀹夎 OpenSpec 骞跺湪椤圭洰涓惎鐢?SDD 宸ヤ綔娴?
+### 鍏蜂綋浜や粯鐗?- [x] 23 涓?SKILL.md 鍏ㄩ儴琛ュ厖瀹屾暣锛圥urpose + When to Use + Inputs + Outputs + Steps锛?- [x] 鏂板 7 涓牳蹇?Skill锛歱lanning, coding, validation, pr, branch-lifecycle, owner-gate, audit
+- [x] OpenSpec 鍏ㄥ眬瀹夎 + 椤圭洰鍒濆鍖?- [x] `.agents/` 涓?OpenSpec 鐢熸垚鐩綍鐨勫吋瀹归厤缃?- [x] PowerShell 鎵ц绛栫暐淇锛堝閫夋嫨姝ゆ硶锛?
 ### Must Have
-- 每个 Skill 必须有可验证的 QA 场景（Outputs 章节 + 证据路径）
-- OpenSpec 安装后能运行 `openspec --version` 和 `openspec list`
-- Skills 必须保留在 `.agents/skills/` 作为唯一规范源
-- 新增 Skill 必须通过 Owner Gate 审批
+- 姣忎釜 Skill 蹇呴』鏈夊彲楠岃瘉鐨?QA 鍦烘櫙锛圤utputs 绔犺妭 + 璇佹嵁璺緞锛?- OpenSpec 瀹夎鍚庤兘杩愯 `openspec --version` 鍜?`openspec list`
+- Skills 蹇呴』淇濈暀鍦?`.agents/skills/` 浣滀负鍞竴瑙勮寖婧?- 鏂板 Skill 蹇呴』閫氳繃 Owner Gate 瀹℃壒
 
 ### Must NOT Have
-- 不删除已有的 `.agents/skills/` 结构去迎合 OpenSpec
-- 不在本计划中执行实际的 SDD 规范编写（仅安装启用框架）
-- 不将 OpenSpec 生成配置作为 `.agents/` 的覆盖源
-- 不改变项目已有的 AGENTS.md 入口规范
+- 涓嶅垹闄ゅ凡鏈夌殑 `.agents/skills/` 缁撴瀯鍘昏繋鍚?OpenSpec
+- 涓嶅湪鏈鍒掍腑鎵ц瀹為檯鐨?SDD 瑙勮寖缂栧啓锛堜粎瀹夎鍚敤妗嗘灦锛?- 涓嶅皢 OpenSpec 鐢熸垚閰嶇疆浣滀负 `.agents/` 鐨勮鐩栨簮
+- 涓嶆敼鍙橀」鐩凡鏈夌殑 AGENTS.md 鍏ュ彛瑙勮寖
 
 ---
 
 ## Verification Strategy
 
-### 测试决策
-- **自动化测试**：无（这是治理/配置工作）
-- **Agent-Executed QA**：每个 Task 必须包含可运行的验证场景
+### 娴嬭瘯鍐崇瓥
+- **鑷姩鍖栨祴璇?*锛氭棤锛堣繖鏄不鐞?閰嶇疆宸ヤ綔锛?- **Agent-Executed QA**锛氭瘡涓?Task 蹇呴』鍖呭惈鍙繍琛岀殑楠岃瘉鍦烘櫙
 
-### QA 策略
-- **CLI 验证**：`openspec --version`、`openspec list`、`openspec validate`
-- **文件验证**：检查 openspec/ 目录结构是否正确生成
-- **内容验证**：逐文件检查 SKILL.md 是否包含完整 5 章节
-- **集成验证**：检查 OpenSpec 生成的命令是否与 `.agents/` 兼容
+### QA 绛栫暐
+- **CLI 楠岃瘉**锛歚openspec --version`銆乣openspec list`銆乣openspec validate`
+- **鏂囦欢楠岃瘉**锛氭鏌?openspec/ 鐩綍缁撴瀯鏄惁姝ｇ‘鐢熸垚
+- **鍐呭楠岃瘉**锛氶€愭枃浠舵鏌?SKILL.md 鏄惁鍖呭惈瀹屾暣 5 绔犺妭
+- **闆嗘垚楠岃瘉**锛氭鏌?OpenSpec 鐢熸垚鐨勫懡浠ゆ槸鍚︿笌 `.agents/` 鍏煎
 
 ---
 
 ## Execution Strategy
 
 ```
-Wave 1 (并行 — 环境修复 + OpenSpec 安装 + Skill 框架定义):
-├── 1. PowerShell 执行策略修复 [quick]
-├── 2. OpenSpec 全局安装 [quick]
-├── 3. OpenSpec 项目初始化 [quick]
-├── 4. OpenSpec 配置与 .agents/ 兼容适配 [unspecified-high]
-├── 5. Skill 质量标准定义 + 模板 [writing]
+Wave 1 (骞惰 鈥?鐜淇 + OpenSpec 瀹夎 + Skill 妗嗘灦瀹氫箟):
+鈹溾攢鈹€ 1. PowerShell 鎵ц绛栫暐淇 [quick]
+鈹溾攢鈹€ 2. OpenSpec 鍏ㄥ眬瀹夎 [quick]
+鈹溾攢鈹€ 3. OpenSpec 椤圭洰鍒濆鍖?[quick]
+鈹溾攢鈹€ 4. OpenSpec 閰嶇疆涓?.agents/ 鍏煎閫傞厤 [unspecified-high]
+鈹溾攢鈹€ 5. Skill 璐ㄩ噺鏍囧噯瀹氫箟 + 妯℃澘 [writing]
 
-Wave 2 (并行 — Skills 批量补充，按组并行):
-├── 6. 16 个 STUB Skill 补充（批次 A：8 个） [writing]
-├── 7. 16 个 STUB Skill 补充（批次 B：8 个） [writing]
-├── 8. 7 个 PARTIAL Skill 增强 [writing]
-├── 9. 新增 7 个缺失核心 Skill [writing]
-├── 10. Skills 索引 + 完整性与集成验证 [unspecified-high]
+Wave 2 (骞惰 鈥?Skills 鎵归噺琛ュ厖锛屾寜缁勫苟琛?:
+鈹溾攢鈹€ 6. 16 涓?STUB Skill 琛ュ厖锛堟壒娆?A锛? 涓級 [writing]
+鈹溾攢鈹€ 7. 16 涓?STUB Skill 琛ュ厖锛堟壒娆?B锛? 涓級 [writing]
+鈹溾攢鈹€ 8. 7 涓?PARTIAL Skill 澧炲己 [writing]
+鈹溾攢鈹€ 9. 鏂板 7 涓己澶辨牳蹇?Skill [writing]
+鈹溾攢鈹€ 10. Skills 绱㈠紩 + 瀹屾暣鎬т笌闆嗘垚楠岃瘉 [unspecified-high]
 
 Wave FINAL:
-├── F1. 计划合规审计 (oracle)
-├── F2. 质量审查 (unspecified-high)
-├── F3. QA 执行 (unspecified-high)
-└── F4. 范围忠诚度检查 (deep)
+鈹溾攢鈹€ F1. 璁″垝鍚堣瀹¤ (oracle)
+鈹溾攢鈹€ F2. 璐ㄩ噺瀹℃煡 (unspecified-high)
+鈹溾攢鈹€ F3. QA 鎵ц (unspecified-high)
+鈹斺攢鈹€ F4. 鑼冨洿蹇犺瘹搴︽鏌?(deep)
 
-关键路径：1 → 2 → 3 → 4 → 5 → 6-9 → 10 → F1-F4
-并行加速：~60% 快于顺序执行
-最大并发：Wave 1: 5, Wave 2: 4
+鍏抽敭璺緞锛? 鈫?2 鈫?3 鈫?4 鈫?5 鈫?6-9 鈫?10 鈫?F1-F4
+骞惰鍔犻€燂細~60% 蹇簬椤哄簭鎵ц
+鏈€澶у苟鍙戯細Wave 1: 5, Wave 2: 4
 ```
 
 ---
 
 ## TODOs
 
-- [x] 1. **修复 PowerShell 执行策略**
+- [x] 1. **淇 PowerShell 鎵ц绛栫暐**
 
-  **What to do**：
-  - 当前 PS 执行策略为 `Restricted`，阻止 npm/npx 运行脚本
-  - 方案 A（推荐）：用 cmd.exe 替代 PowerShell 运行 npm 命令（`cmd /c npm install -g @fission-ai/openspec@latest`）
-  - 方案 B：以管理员身份运行 `Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser`
-  - 验证 npm 可正常运行：`cmd /c npm --version`
+  **What to do**锛?  - 褰撳墠 PS 鎵ц绛栫暐涓?`Restricted`锛岄樆姝?npm/npx 杩愯鑴氭湰
+  - 鏂规 A锛堟帹鑽愶級锛氱敤 cmd.exe 鏇夸唬 PowerShell 杩愯 npm 鍛戒护锛坄cmd /c npm install -g @fission-ai/openspec@latest`锛?  - 鏂规 B锛氫互绠＄悊鍛樿韩浠借繍琛?`Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser`
+  - 楠岃瘉 npm 鍙甯歌繍琛岋細`cmd /c npm --version`
 
-  **Must NOT do**：
-  - 不修改系统级执行策略（`-Scope LocalMachine`）
-  - 不绕过安全机制（不设置 Unrestricted）
-
-  **Recommended Agent Profile**：
-  - **Category**: `quick`
-    - 原因：单一环境配置任务，操作标准化
-  - **Skills**: 无特殊需求
-
-  **Parallelization**：
-  - **Can Run In Parallel**: YES
-  - **Parallel Group**: Wave 1（与 Task 2 并行）
-  - **Blocks**: Task 2
+  **Must NOT do**锛?  - 涓嶄慨鏀圭郴缁熺骇鎵ц绛栫暐锛坄-Scope LocalMachine`锛?  - 涓嶇粫杩囧畨鍏ㄦ満鍒讹紙涓嶈缃?Unrestricted锛?
+  **Recommended Agent Profile**锛?  - **Category**: `quick`
+    - 鍘熷洜锛氬崟涓€鐜閰嶇疆浠诲姟锛屾搷浣滄爣鍑嗗寲
+  - **Skills**: 鏃犵壒娈婇渶姹?
+  **Parallelization**锛?  - **Can Run In Parallel**: YES
+  - **Parallel Group**: Wave 1锛堜笌 Task 2 骞惰锛?  - **Blocks**: Task 2
   - **Blocked By**: None
 
-  **Acceptance Criteria**：
-  - [x] `cmd /c npm --version` 输出正常版本号
-
-  **QA Scenarios**：
-  ```
-  Scenario: npm 正常可执行
-    Tool: Bash（cmd /c）
-    Preconditions: 无
-    Steps:
-      1. 执行 cmd /c npm --version
-    Expected Result: 输出 npm 版本号（如 10.x.x）
-    Evidence: .omo/evidence/task-1-npm-version.txt
+  **Acceptance Criteria**锛?  - [x] `cmd /c npm --version` 杈撳嚭姝ｅ父鐗堟湰鍙?
+  **QA Scenarios**锛?  ```
+  Scenario: npm 姝ｅ父鍙墽琛?    Tool: Bash锛坈md /c锛?    Preconditions: 鏃?    Steps:
+      1. 鎵ц cmd /c npm --version
+    Expected Result: 杈撳嚭 npm 鐗堟湰鍙凤紙濡?10.x.x锛?    Evidence: .omo/evidence/task-1-npm-version.txt
   ```
 
-  **Commit**: YES（与 Task 2 合并）
-  - Message: `chore(env): fix npm execution policy for OpenSpec install`
-  - Files: 无（环境修复，不涉及项目文件）
+  **Commit**: YES锛堜笌 Task 2 鍚堝苟锛?  - Message: `chore(env): fix npm execution policy for OpenSpec install`
+  - Files: 鏃狅紙鐜淇锛屼笉娑夊強椤圭洰鏂囦欢锛?
+  **楠岃瘉缁撴灉**锛歯pm v11.9.0 閫氳繃 cmd.exe 姝ｅ父杩愯 鉁?
+- [x] 2. **鍏ㄥ眬瀹夎 OpenSpec CLI**
 
-  **验证结果**：npm v11.9.0 通过 cmd.exe 正常运行 ✅
+  **What to do**锛?  - 杩愯 `cmd /c npm install -g @fission-ai/openspec@latest`
+  - 楠岃瘉瀹夎锛歚cmd /c openspec --version`
+  - 纭鐗堟湰鍙?鈮?0.15.0
 
-- [x] 2. **全局安装 OpenSpec CLI**
+  **Must NOT do**锛?  - 涓嶅畨瑁呭埌椤圭洰灞€閮ㄤ緷璧栵紙`--save-dev`锛?  - 涓嶄慨鏀归」鐩殑 package.json
 
-  **What to do**：
-  - 运行 `cmd /c npm install -g @fission-ai/openspec@latest`
-  - 验证安装：`cmd /c openspec --version`
-  - 确认版本号 ≥ 0.15.0
-
-  **Must NOT do**：
-  - 不安装到项目局部依赖（`--save-dev`）
-  - 不修改项目的 package.json
-
-  **Recommended Agent Profile**：
-  - **Category**: `quick`
-  - **Skills**: 无特殊需求
-
-  **Parallelization**：
-  - **Can Run In Parallel**: NO（依赖 Task 1）
-  - **Parallel Group**: Wave 1 顺序
+  **Recommended Agent Profile**锛?  - **Category**: `quick`
+  - **Skills**: 鏃犵壒娈婇渶姹?
+  **Parallelization**锛?  - **Can Run In Parallel**: NO锛堜緷璧?Task 1锛?  - **Parallel Group**: Wave 1 椤哄簭
   - **Blocks**: Task 3
   - **Blocked By**: Task 1
 
-  **Acceptance Criteria**：
-  - [x] `cmd /c openspec --version` 输出语义版本号
-
-  **QA Scenarios**：
-  ```
-  Scenario: OpenSpec CLI 可执行
-    Tool: Bash（cmd /c）
-    Preconditions: Task 1 完成
+  **Acceptance Criteria**锛?  - [x] `cmd /c openspec --version` 杈撳嚭璇箟鐗堟湰鍙?
+  **QA Scenarios**锛?  ```
+  Scenario: OpenSpec CLI 鍙墽琛?    Tool: Bash锛坈md /c锛?    Preconditions: Task 1 瀹屾垚
     Steps:
       1. cmd /c openspec --version
-    Expected Result: 输出如 v0.15.0 格式的版本号
+    Expected Result: 杈撳嚭濡?v0.15.0 鏍煎紡鐨勭増鏈彿
     Evidence: .omo/evidence/task-2-openspec-version.txt
   ```
 
-  **Commit**: YES（与 Task 1 合并）
+  **Commit**: YES锛堜笌 Task 1 鍚堝苟锛?
+- [x] 3. **OpenSpec 椤圭洰鍒濆鍖?*
 
-- [x] 3. **OpenSpec 项目初始化**
-
-  **What to do**：
-  - 在项目根目录运行 `cmd /c openspec init`
-  - 确认生成目录结构：
-    ```
+  **What to do**锛?  - 鍦ㄩ」鐩牴鐩綍杩愯 `cmd /c openspec init`
+  - 纭鐢熸垚鐩綍缁撴瀯锛?    ```
     openspec/
-    ├── specs/
-    ├── changes/
-    └── config.yaml
+    鈹溾攢鈹€ specs/
+    鈹溾攢鈹€ changes/
+    鈹斺攢鈹€ config.yaml
     ```
-  - 检查 `openspec/config.yaml` 内容是否正确
-  - 运行 `cmd /c openspec list` 确认无异常
+  - 妫€鏌?`openspec/config.yaml` 鍐呭鏄惁姝ｇ‘
+  - 杩愯 `cmd /c openspec list` 纭鏃犲紓甯?
+  **Must NOT do**锛?  - 涓嶈鐩栨垨鍒犻櫎 `docs/05-ai-project-os/` 宸叉湁瑙勮寖
+  - 涓嶅垹闄?`.agents/` 鐩綍
 
-  **Must NOT do**：
-  - 不覆盖或删除 `docs/05-ai-project-os/` 已有规范
-  - 不删除 `.agents/` 目录
-
-  **Recommended Agent Profile**：
-  - **Category**: `quick`
-  - **Skills**: 无特殊需求
-
-  **Parallelization**：
-  - **Can Run In Parallel**: NO
+  **Recommended Agent Profile**锛?  - **Category**: `quick`
+  - **Skills**: 鏃犵壒娈婇渶姹?
+  **Parallelization**锛?  - **Can Run In Parallel**: NO
   - **Blocks**: Task 4
   - **Blocked By**: Task 2
 
-  **Acceptance Criteria**：
-  - [x] `openspec/` 目录存在且包含 specs/、changes/、config.yaml
-  - [x] `openspec list` 命令执行成功
-  - [x] `openspec validate` 通过
+  **Acceptance Criteria**锛?  - [x] `openspec/` 鐩綍瀛樺湪涓斿寘鍚?specs/銆乧hanges/銆乧onfig.yaml
+  - [x] `openspec list` 鍛戒护鎵ц鎴愬姛
+  - [x] `openspec validate` 閫氳繃
 
-  **QA Scenarios**：
-  ```
-  Scenario: OpenSpec 项目初始化正常
-    Tool: Bash
-    Preconditions: OpenSpec 已全局安装
+  **QA Scenarios**锛?  ```
+  Scenario: OpenSpec 椤圭洰鍒濆鍖栨甯?    Tool: Bash
+    Preconditions: OpenSpec 宸插叏灞€瀹夎
     Steps:
       1. openspec list
-    Expected Result: 无错误输出，列出当前 changes（初始为空）
+    Expected Result: 鏃犻敊璇緭鍑猴紝鍒楀嚭褰撳墠 changes锛堝垵濮嬩负绌猴級
     Evidence: .omo/evidence/task-3-openspec-list.txt
   ```
 
   **Commit**: YES
   - Message: `chore(openspec): initialize OpenSpec SDD framework`
-  - Files: `openspec/` 目录全部
+  - Files: `openspec/` 鐩綍鍏ㄩ儴
 
-- [x] 4. **OpenSpec 配置适配（与 `.agents/` 兼容）**
+- [x] 4. **OpenSpec 閰嶇疆閫傞厤锛堜笌 `.agents/` 鍏煎锛?*
 
-  **What to do**：
-  - 运行 `cmd /c openspec update` 让 OpenSpec 生成 AI 工具配置
-  - 检查 OpenSpec 是否在 `.opencode/commands/` 和 `.opencode/skills/` 中生成了内容
-  - 如果 OpenSpec 生成的 commands/skills 与 `.agents/` 冲突，创建适配层：
-    - `.opencode/commands/` → 保留为 OpenSpec 生成的兼容层
-    - `.agents/skills/` → 保持为唯一规范源，不做覆盖
-    - 在 `openspec/config.yaml` 中设置不覆盖 `.agents/` 的选项（如有）
-  - 写入文档说明两个目录的关系
-
-  **Must NOT do**：
-  - 不删除 `.agents/` 内容
-  - 不将 OpenSpec 生成物标记为规范源
-
-  **Recommended Agent Profile**：
-  - **Category**: `unspecified-high`
-  - **Skills**: 无特殊需求
-
-  **Parallelization**：
-  - **Can Run In Parallel**: NO（依赖 Task 3）
-  - **Blocks**: Task 5
+  **What to do**锛?  - 杩愯 `cmd /c openspec update` 璁?OpenSpec 鐢熸垚 AI 宸ュ叿閰嶇疆
+  - 妫€鏌?OpenSpec 鏄惁鍦?`.opencode/commands/` 鍜?`.opencode/skills/` 涓敓鎴愪簡鍐呭
+  - 濡傛灉 OpenSpec 鐢熸垚鐨?commands/skills 涓?`.agents/` 鍐茬獊锛屽垱寤洪€傞厤灞傦細
+    - `.opencode/commands/` 鈫?淇濈暀涓?OpenSpec 鐢熸垚鐨勫吋瀹瑰眰
+    - `.agents/skills/` 鈫?淇濇寔涓哄敮涓€瑙勮寖婧愶紝涓嶅仛瑕嗙洊
+    - 鍦?`openspec/config.yaml` 涓缃笉瑕嗙洊 `.agents/` 鐨勯€夐」锛堝鏈夛級
+  - 鍐欏叆鏂囨。璇存槑涓や釜鐩綍鐨勫叧绯?
+  **Must NOT do**锛?  - 涓嶅垹闄?`.agents/` 鍐呭
+  - 涓嶅皢 OpenSpec 鐢熸垚鐗╂爣璁颁负瑙勮寖婧?
+  **Recommended Agent Profile**锛?  - **Category**: `unspecified-high`
+  - **Skills**: 鏃犵壒娈婇渶姹?
+  **Parallelization**锛?  - **Can Run In Parallel**: NO锛堜緷璧?Task 3锛?  - **Blocks**: Task 5
   - **Blocked By**: Task 3
 
-  **References**：
-  - `.agents/README.md` — 规范源定义
-  - `.opencode/opencode.json` — 当前工具配置
-  - `openspec/config.yaml` — OpenSpec 配置
+  **References**锛?  - `.agents/README.md` 鈥?瑙勮寖婧愬畾涔?  - `.opencode/opencode.json` 鈥?褰撳墠宸ュ叿閰嶇疆
+  - `openspec/config.yaml` 鈥?OpenSpec 閰嶇疆
 
-  **Acceptance Criteria**：
-  - [x] OpenSpec 命令可在 `.opencode/` 中正确生成且不破坏现有配置
-  - [x] `.agents/skills/` 内容未受影响
-  - [x] 兼容策略已写入文档
-
-  **QA Scenarios**：
-  ```
-  Scenario: OpenSpec 与 .agents/ 兼容
+  **Acceptance Criteria**锛?  - [x] OpenSpec 鍛戒护鍙湪 `.opencode/` 涓纭敓鎴愪笖涓嶇牬鍧忕幇鏈夐厤缃?  - [x] `.agents/skills/` 鍐呭鏈彈褰卞搷
+  - [x] 鍏煎绛栫暐宸插啓鍏ユ枃妗?
+  **QA Scenarios**锛?  ```
+  Scenario: OpenSpec 涓?.agents/ 鍏煎
     Tool: Bash
-    Preconditions: Task 3 完成
+    Preconditions: Task 3 瀹屾垚
     Steps:
-      1. 检查 .agents/skills/ 列表是否完整无变化
-      2. 检查 OpenSpec 生成的 .opencode/commands/ 内容
-    Expected Result: .agents/skills/ 23 个目录全部存在；OpenSpec 命令在 .opencode/ 中
-    Evidence: .omo/evidence/task-4-compatibility-check.txt
+      1. 妫€鏌?.agents/skills/ 鍒楄〃鏄惁瀹屾暣鏃犲彉鍖?      2. 妫€鏌?OpenSpec 鐢熸垚鐨?.opencode/commands/ 鍐呭
+    Expected Result: .agents/skills/ 23 涓洰褰曞叏閮ㄥ瓨鍦紱OpenSpec 鍛戒护鍦?.opencode/ 涓?    Evidence: .omo/evidence/task-4-compatibility-check.txt
   ```
 
-  **Commit**: YES（与 Task 3 合并）
+  **Commit**: YES锛堜笌 Task 3 鍚堝苟锛?
+- [x] 5. **瀹氫箟 Skill 璐ㄩ噺鏍囧噯 + 鍒涘缓妯℃澘**
 
-- [x] 5. **定义 Skill 质量标准 + 创建模板**
-
-  **What to do**：
-  - 定义 Skill 的完整结构模板：
+  **What to do**锛?  - 瀹氫箟 Skill 鐨勫畬鏁寸粨鏋勬ā鏉匡細
     ```markdown
     ---
     name: <skill-name>
@@ -307,304 +221,204 @@ Wave FINAL:
     ---
     
     ## Purpose
-    [为什么要用]
+    [涓轰粈涔堣鐢╙
     
     ## When to use
-    [什么情况下应该加载此 Skill]
+    [浠€涔堟儏鍐典笅搴旇鍔犺浇姝?Skill]
     
     ## Inputs
-    [需要的输入参数/上下文]
+    [闇€瑕佺殑杈撳叆鍙傛暟/涓婁笅鏂嘳
     
     ## Outputs
-    [执行后的产出物 + 证据路径]
+    [鎵ц鍚庣殑浜у嚭鐗?+ 璇佹嵁璺緞]
     
     ## Steps
-    [详细步骤]
+    [璇︾粏姝ラ]
     ```
-  - 定义 Skill 质量门禁：
-    - 必须有 Purpose 和 When to use
-    - 必须有 Inputs 和 Outputs
-    - 必须有 Steps（≥3 步）
-    - 必须有 QA 场景（≥1 个）
-    - 文件大小 ≥ 1KB（排除存根）
-  - 将模板写入 `.agents/skills/TEMPLATE.md`
-  - 更新 `.agents/README.md` 引用模板
+  - 瀹氫箟 Skill 璐ㄩ噺闂ㄧ锛?    - 蹇呴』鏈?Purpose 鍜?When to use
+    - 蹇呴』鏈?Inputs 鍜?Outputs
+    - 蹇呴』鏈?Steps锛堚墺3 姝ワ級
+    - 蹇呴』鏈?QA 鍦烘櫙锛堚墺1 涓級
+    - 鏂囦欢澶у皬 鈮?1KB锛堟帓闄ゅ瓨鏍癸級
+  - 灏嗘ā鏉垮啓鍏?`.agents/skills/TEMPLATE.md`
+  - 鏇存柊 `.agents/README.md` 寮曠敤妯℃澘
 
-  **Must NOT do**：
-  - 不在此任务中修改已有 Skill（后续任务处理）
+  **Must NOT do**锛?  - 涓嶅湪姝や换鍔′腑淇敼宸叉湁 Skill锛堝悗缁换鍔″鐞嗭級
 
-  **Recommended Agent Profile**：
-  - **Category**: `writing`
-  - **Skills**: 无特殊需求
-
-  **Parallelization**：
-  - **Can Run In Parallel**: YES
-  - **Parallel Group**: Wave 1（与 Task 1-4 并行）
-  - **Blocks**: Tasks 6-9
+  **Recommended Agent Profile**锛?  - **Category**: `writing`
+  - **Skills**: 鏃犵壒娈婇渶姹?
+  **Parallelization**锛?  - **Can Run In Parallel**: YES
+  - **Parallel Group**: Wave 1锛堜笌 Task 1-4 骞惰锛?  - **Blocks**: Tasks 6-9
   - **Blocked By**: None
 
-  **References**：
-  - `docs/05-ai-project-os/README.md` — AI Project OS 中定义的 9 个核心 Skill 要求
-  - `.agents/skills/branch-cleanup/SKILL.md` — 参考已有的 PARTIAL Skill 结构
+  **References**锛?  - `docs/05-ai-project-os/README.md` 鈥?AI Project OS 涓畾涔夌殑 9 涓牳蹇?Skill 瑕佹眰
+  - `.agents/skills/branch-cleanup/SKILL.md` 鈥?鍙傝€冨凡鏈夌殑 PARTIAL Skill 缁撴瀯
 
-  **Acceptance Criteria**：
-  - [x] `.agents/skills/TEMPLATE.md` 存在且包含完整 5 章节
-  - [x] 质量门禁定义写入模板或独立文档
-
-  **QA Scenarios**：
-  ```
-  Scenario: 模板结构完整
+  **Acceptance Criteria**锛?  - [x] `.agents/skills/TEMPLATE.md` 瀛樺湪涓斿寘鍚畬鏁?5 绔犺妭
+  - [x] 璐ㄩ噺闂ㄧ瀹氫箟鍐欏叆妯℃澘鎴栫嫭绔嬫枃妗?
+  **QA Scenarios**锛?  ```
+  Scenario: 妯℃澘缁撴瀯瀹屾暣
     Tool: Bash
-    Preconditions: 无
-    Steps:
-      1. 检查 TEMPLATE.md 是否包含 Purpose/When to use/Inputs/Outputs/Steps
-    Expected Result: 5 个章节全部存在
-    Evidence: .omo/evidence/task-5-template-check.txt
+    Preconditions: 鏃?    Steps:
+      1. 妫€鏌?TEMPLATE.md 鏄惁鍖呭惈 Purpose/When to use/Inputs/Outputs/Steps
+    Expected Result: 5 涓珷鑺傚叏閮ㄥ瓨鍦?    Evidence: .omo/evidence/task-5-template-check.txt
   ```
 
   **Commit**: YES
   - Message: `feat(skills): add skill quality standard and template`
   - Files: `.agents/skills/TEMPLATE.md`, `.agents/README.md`
 
-- [x] 6. **补充 16 个 STUB Skill（批次 A：8 个）**
+- [x] 6. **琛ュ厖 16 涓?STUB Skill锛堟壒娆?A锛? 涓級**
 
-  **What to do**：
-  - 基于 TEMPLATE.md（Task 5 产出），为以下 8 个 STUB Skill 补充完整 SKILL.md：
-    - `ci-workflow-review`：CI workflow 审查步骤、GitHub Actions 检查项
-    - `code-review`：代码审查流程、检查清单、常见问题
-    - `debug-radar`：问题定位方法论、日志分析步骤
-    - `docs-whisperer`：文档审核、一致性检查步骤
-    - `git-commit`：提交规范、commit message 格式、预提交检查
-    - `issue-gardener`：Issue 维护、标签管理、状态跟踪
-    - `issue-splitter`：Issue 拆分原则、粒度标准
-    - `pr-narrator`：PR 描述生成、变更摘要
-  - 每个 SKILL.md 必须包含完整的 5 章节 + 至少 1 个 QA 场景示例
+  **What to do**锛?  - 鍩轰簬 TEMPLATE.md锛圱ask 5 浜у嚭锛夛紝涓轰互涓?8 涓?STUB Skill 琛ュ厖瀹屾暣 SKILL.md锛?    - `ci-workflow-review`锛欳I workflow 瀹℃煡姝ラ銆丟itHub Actions 妫€鏌ラ」
+    - `code-review`锛氫唬鐮佸鏌ユ祦绋嬨€佹鏌ユ竻鍗曘€佸父瑙侀棶棰?    - `debug-radar`锛氶棶棰樺畾浣嶆柟娉曡銆佹棩蹇楀垎鏋愭楠?    - `docs-whisperer`锛氭枃妗ｅ鏍搞€佷竴鑷存€ф鏌ユ楠?    - `git-commit`锛氭彁浜よ鑼冦€乧ommit message 鏍煎紡銆侀鎻愪氦妫€鏌?    - `issue-gardener`锛欼ssue 缁存姢銆佹爣绛剧鐞嗐€佺姸鎬佽窡韪?    - `issue-splitter`锛欼ssue 鎷嗗垎鍘熷垯銆佺矑搴︽爣鍑?    - `pr-narrator`锛歅R 鎻忚堪鐢熸垚銆佸彉鏇存憳瑕?  - 姣忎釜 SKILL.md 蹇呴』鍖呭惈瀹屾暣鐨?5 绔犺妭 + 鑷冲皯 1 涓?QA 鍦烘櫙绀轰緥
 
-  **Must NOT do**：
-  - 不改变 Skill 名称或目录结构
-  - 不删除已有内容（如 Description）
+  **Must NOT do**锛?  - 涓嶆敼鍙?Skill 鍚嶇О鎴栫洰褰曠粨鏋?  - 涓嶅垹闄ゅ凡鏈夊唴瀹癸紙濡?Description锛?
+  **Recommended Agent Profile**锛?  - **Category**: `writing`
+  - **Skills**: 鏃犵壒娈婇渶姹?  - **Reason**: 8 涓?Skill 鍐呭鐙珛锛屽彲鍦ㄤ竴涓换鍔′腑鎵归噺澶勭悊
 
-  **Recommended Agent Profile**：
-  - **Category**: `writing`
-  - **Skills**: 无特殊需求
-  - **Reason**: 8 个 Skill 内容独立，可在一个任务中批量处理
-
-  **Parallelization**：
-  - **Can Run In Parallel**: YES
-  - **Parallel Group**: Wave 2（与 Tasks 7、8、9 并行）
-  - **Blocks**: Task 10
+  **Parallelization**锛?  - **Can Run In Parallel**: YES
+  - **Parallel Group**: Wave 2锛堜笌 Tasks 7銆?銆? 骞惰锛?  - **Blocks**: Task 10
   - **Blocked By**: Task 5
 
-  **References**：
-  - `.agents/skills/TEMPLATE.md` — Skill 质量标准
-  - `docs/05-ai-project-os/README.md` — AI Project OS 中的 Skill 定义参考
-  - 项目现有文档和规则中相关描述
+  **References**锛?  - `.agents/skills/TEMPLATE.md` 鈥?Skill 璐ㄩ噺鏍囧噯
+  - `docs/05-ai-project-os/README.md` 鈥?AI Project OS 涓殑 Skill 瀹氫箟鍙傝€?  - 椤圭洰鐜版湁鏂囨。鍜岃鍒欎腑鐩稿叧鎻忚堪
 
-  **Acceptance Criteria**：
-  - [x] 8 个 SKILL.md 全部包含 Purpose、When、Inputs、Outputs、Steps
-  - [x] 每个文件大小 ≥ 1KB
-  - [x] 每个包含至少 1 个 QA 场景
+  **Acceptance Criteria**锛?  - [x] 8 涓?SKILL.md 鍏ㄩ儴鍖呭惈 Purpose銆乄hen銆両nputs銆丱utputs銆丼teps
+  - [x] 姣忎釜鏂囦欢澶у皬 鈮?1KB
+  - [x] 姣忎釜鍖呭惈鑷冲皯 1 涓?QA 鍦烘櫙
 
-  **QA Scenarios**：
-  ```
-  Scenario: 8 个 STUB Skill 完整性检查
-    Tool: Bash
-    Preconditions: 无
-    Steps:
-      1. 对每个 SKILL.md 检查是否包含 5 个章节标记
-    Expected Result: 8 个文件全部通过 5 章节检查
-    Evidence: .omo/evidence/task-6-stub-batch-a-check.txt
+  **QA Scenarios**锛?  ```
+  Scenario: 8 涓?STUB Skill 瀹屾暣鎬ф鏌?    Tool: Bash
+    Preconditions: 鏃?    Steps:
+      1. 瀵规瘡涓?SKILL.md 妫€鏌ユ槸鍚﹀寘鍚?5 涓珷鑺傛爣璁?    Expected Result: 8 涓枃浠跺叏閮ㄩ€氳繃 5 绔犺妭妫€鏌?    Evidence: .omo/evidence/task-6-stub-batch-a-check.txt
   ```
 
   **Commit**: YES
   - Message: `feat(skills): complete 8 STUB skills batch A`
-  - Files: 8 个 SKILL.md 文件
+  - Files: 8 涓?SKILL.md 鏂囦欢
 
-- [x] 7. **补充 16 个 STUB Skill（批次 B：8 个）**
+- [x] 7. **琛ュ厖 16 涓?STUB Skill锛堟壒娆?B锛? 涓級**
 
-  **What to do**：
-  - 为以下 8 个 STUB Skill 补充完整 SKILL.md：
-    - `qt-cmake-qml-debug`：Qt 项目构建、QML 调试、CMake 配置步骤
-    - `release-executor`：发布流程、版本号更新、打包步骤
-    - `repo-cartographer`：代码库结构分析、模块映射步骤
-    - `retrospective-bot`：回顾会议、改进项跟踪步骤
-    - `screen-recording`：录屏操作、FFmpeg 参数、证据采集步骤
-    - `screenshot-capture`：截图操作、Playwright 截图、对比步骤
-    - `security-buddy`：安全审查步骤、OWASP 检查项、密钥扫描
-    - `spec-aligner`：规范对齐、一致性检查步骤
-  - 与 Task 6 相同的质量标准
+  **What to do**锛?  - 涓轰互涓?8 涓?STUB Skill 琛ュ厖瀹屾暣 SKILL.md锛?    - `qt-cmake-qml-debug`锛歈t 椤圭洰鏋勫缓銆丵ML 璋冭瘯銆丆Make 閰嶇疆姝ラ
+    - `release-executor`锛氬彂甯冩祦绋嬨€佺増鏈彿鏇存柊銆佹墦鍖呮楠?    - `repo-cartographer`锛氫唬鐮佸簱缁撴瀯鍒嗘瀽銆佹ā鍧楁槧灏勬楠?    - `retrospective-bot`锛氬洖椤句細璁€佹敼杩涢」璺熻釜姝ラ
+    - `screen-recording`锛氬綍灞忔搷浣溿€丗Fmpeg 鍙傛暟銆佽瘉鎹噰闆嗘楠?    - `screenshot-capture`锛氭埅鍥炬搷浣溿€丳laywright 鎴浘銆佸姣旀楠?    - `security-buddy`锛氬畨鍏ㄥ鏌ユ楠ゃ€丱WASP 妫€鏌ラ」銆佸瘑閽ユ壂鎻?    - `spec-aligner`锛氳鑼冨榻愩€佷竴鑷存€ф鏌ユ楠?  - 涓?Task 6 鐩稿悓鐨勮川閲忔爣鍑?
+  **Must NOT do**锛?  - 涓嶄笌鍏朵粬 Skill 鍐呭閲嶅彔锛堥伩鍏嶉噸澶嶇淮鎶わ級
 
-  **Must NOT do**：
-  - 不与其他 Skill 内容重叠（避免重复维护）
-
-  **Recommended Agent Profile**：
-  - **Category**: `writing`
-  - **Skills**: 无特殊需求
-
-  **Parallelization**：
-  - **Can Run In Parallel**: YES
-  - **Parallel Group**: Wave 2（与 Tasks 6、8、9 并行）
-  - **Blocks**: Task 10
+  **Recommended Agent Profile**锛?  - **Category**: `writing`
+  - **Skills**: 鏃犵壒娈婇渶姹?
+  **Parallelization**锛?  - **Can Run In Parallel**: YES
+  - **Parallel Group**: Wave 2锛堜笌 Tasks 6銆?銆? 骞惰锛?  - **Blocks**: Task 10
   - **Blocked By**: Task 5
 
-  **Acceptance Criteria**：
-  - 同 Task 6
+  **Acceptance Criteria**锛?  - 鍚?Task 6
 
-  **QA Scenarios**：
-  - 同 Task 6（覆盖 8 个文件）
+  **QA Scenarios**锛?  - 鍚?Task 6锛堣鐩?8 涓枃浠讹級
 
   **Commit**: YES
   - Message: `feat(skills): complete 8 STUB skills batch B`
 
-- [x] 8. **增强 7 个 PARTIAL Skill**
+- [x] 8. **澧炲己 7 涓?PARTIAL Skill**
 
-  **What to do**：
-  - 为以下 7 个 PARTIAL Skill 补充缺失章节（重点是 Outputs 和 Steps）：
-    - `branch-cleanup`：补充 Outputs（已清理的分支列表）和 Steps 细化
-    - `context-pruning`：补充 Outputs（压缩后的摘要内容示例）和 Steps 细化
-    - `docs-migration`：补充 Outputs（迁移后的文件映射）和 Steps 细化
-    - `issue-triage`：补充 Outputs（分类结果、标签建议）和 Steps 细化
-    - `local-validation`：补充 Outputs（验证报告格式、证据路径）
-    - `pr-review`：补充 Outputs（审查报告模板、Verdict 输出格式）
-    - `ui-ux-pro-max`：补充 Outputs（设计产出物列表）和 Steps 细化
-  - 确保每个文件 ≥ 2KB（PARTIAL 应有更多实质性内容）
+  **What to do**锛?  - 涓轰互涓?7 涓?PARTIAL Skill 琛ュ厖缂哄け绔犺妭锛堥噸鐐规槸 Outputs 鍜?Steps锛夛細
+    - `branch-cleanup`锛氳ˉ鍏?Outputs锛堝凡娓呯悊鐨勫垎鏀垪琛級鍜?Steps 缁嗗寲
+    - `context-pruning`锛氳ˉ鍏?Outputs锛堝帇缂╁悗鐨勬憳瑕佸唴瀹圭ず渚嬶級鍜?Steps 缁嗗寲
+    - `docs-migration`锛氳ˉ鍏?Outputs锛堣縼绉诲悗鐨勬枃浠舵槧灏勶級鍜?Steps 缁嗗寲
+    - `issue-triage`锛氳ˉ鍏?Outputs锛堝垎绫荤粨鏋溿€佹爣绛惧缓璁級鍜?Steps 缁嗗寲
+    - `local-validation`锛氳ˉ鍏?Outputs锛堥獙璇佹姤鍛婃牸寮忋€佽瘉鎹矾寰勶級
+    - `pr-review`锛氳ˉ鍏?Outputs锛堝鏌ユ姤鍛婃ā鏉裤€乂erdict 杈撳嚭鏍煎紡锛?    - `ui-ux-pro-max`锛氳ˉ鍏?Outputs锛堣璁′骇鍑虹墿鍒楄〃锛夊拰 Steps 缁嗗寲
+  - 纭繚姣忎釜鏂囦欢 鈮?2KB锛圥ARTIAL 搴旀湁鏇村瀹炶川鎬у唴瀹癸級
 
-  **Must NOT do**：
-  - 不重写已有内容，只增量补充
-
-  **Recommended Agent Profile**：
-  - **Category**: `writing`
-  - **Skills**: 无特殊需求
-
-  **Parallelization**：
-  - **Can Run In Parallel**: YES
+  **Must NOT do**锛?  - 涓嶉噸鍐欏凡鏈夊唴瀹癸紝鍙閲忚ˉ鍏?
+  **Recommended Agent Profile**锛?  - **Category**: `writing`
+  - **Skills**: 鏃犵壒娈婇渶姹?
+  **Parallelization**锛?  - **Can Run In Parallel**: YES
   - **Parallel Group**: Wave 2
   - **Blocks**: Task 10
   - **Blocked By**: Task 5
 
-  **References**：
-  - 各个 Skill 现有的 SKILL.md — 保留已有内容
-  - `.agents/skills/TEMPLATE.md` — Outputs 和 Steps 的格式规范
+  **References**锛?  - 鍚勪釜 Skill 鐜版湁鐨?SKILL.md 鈥?淇濈暀宸叉湁鍐呭
+  - `.agents/skills/TEMPLATE.md` 鈥?Outputs 鍜?Steps 鐨勬牸寮忚鑼?
+  **Acceptance Criteria**锛?  - [x] 7 涓枃浠跺叏閮ㄥ寘鍚畬鏁?5 绔犺妭
+  - [x] 姣忎釜鏂囦欢 鈮?2KB
 
-  **Acceptance Criteria**：
-  - [x] 7 个文件全部包含完整 5 章节
-  - [x] 每个文件 ≥ 2KB
-
-  **QA Scenarios**：
-  ```
-  Scenario: PARTIAL Skill 增强检查
-    Tool: Bash
-    Preconditions: 无
-    Steps:
-      1. 对每个 SKILL.md 检查文件大小和章节完整性
-    Expected Result: 7 个文件全部 ≥ 2KB 且包含 5 章节
+  **QA Scenarios**锛?  ```
+  Scenario: PARTIAL Skill 澧炲己妫€鏌?    Tool: Bash
+    Preconditions: 鏃?    Steps:
+      1. 瀵规瘡涓?SKILL.md 妫€鏌ユ枃浠跺ぇ灏忓拰绔犺妭瀹屾暣鎬?    Expected Result: 7 涓枃浠跺叏閮?鈮?2KB 涓斿寘鍚?5 绔犺妭
     Evidence: .omo/evidence/task-8-partial-enhanced-check.txt
   ```
 
-  **Commit**: YES（与 Task 6 合并）
-  - Message: `feat(skills): enhance 7 PARTIAL skills with Outputs and Steps`
+  **Commit**: YES锛堜笌 Task 6 鍚堝苟锛?  - Message: `feat(skills): enhance 7 PARTIAL skills with Outputs and Steps`
 
-- [x] 9. **新增 7 个缺失的核心 Skill**
+- [x] 9. **鏂板 7 涓己澶辩殑鏍稿績 Skill**
 
-  **What to do**：
-  - 依据 `docs/05-ai-project-os/README.md` §4 定义的 9 个核心 AI Skill，当前缺少以下 7 个：
-    1. `planning`：执行计划生成、scope 定义、风险判断
-    2. `coding`：代码修改规范、一致性要求、Qt/QML/C++ 专项
-    3. `validation`：本地验证流程、构建/测试/smoke 执行
-    4. `pr`：PR 创建流程、关联 Issue、变更范围描述
-    5. `branch-lifecycle`：分支生命周期管理、合并后清理
-    6. `owner-gate`：Owner Gate 触发条件、审批流程
-    7. `audit`：审计回写、执行结果格式化、GitHub 回写
-  - 在 `.agents/skills/` 下创建对应目录和 SKILL.md
-  - 每个必须满足 Task 5 定义的质量标准
-
-  **Must NOT do**：
-  - 不与已有 Skill 职责重叠（如 branch-cleanup 与 branch-lifecycle 的边界）
-  - 不替代 AGENTS.md 中的规则定义（Skill 是操作指南，非规则源）
-
-  **Recommended Agent Profile**：
-  - **Category**: `writing`
-  - **Skills**: 无特殊需求
-
-  **Parallelization**：
-  - **Can Run In Parallel**: YES
+  **What to do**锛?  - 渚濇嵁 `docs/05-ai-project-os/README.md` 搂4 瀹氫箟鐨?9 涓牳蹇?AI Skill锛屽綋鍓嶇己灏戜互涓?7 涓細
+    1. `planning`锛氭墽琛岃鍒掔敓鎴愩€乻cope 瀹氫箟銆侀闄╁垽鏂?    2. `coding`锛氫唬鐮佷慨鏀硅鑼冦€佷竴鑷存€ц姹傘€丵t/QML/C++ 涓撻」
+    3. `validation`锛氭湰鍦伴獙璇佹祦绋嬨€佹瀯寤?娴嬭瘯/smoke 鎵ц
+    4. `pr`锛歅R 鍒涘缓娴佺▼銆佸叧鑱?Issue銆佸彉鏇磋寖鍥存弿杩?    5. `branch-lifecycle`锛氬垎鏀敓鍛藉懆鏈熺鐞嗐€佸悎骞跺悗娓呯悊
+    6. `owner-gate`锛歄wner Gate 瑙﹀彂鏉′欢銆佸鎵规祦绋?    7. `audit`锛氬璁″洖鍐欍€佹墽琛岀粨鏋滄牸寮忓寲銆丟itHub 鍥炲啓
+  - 鍦?`.agents/skills/` 涓嬪垱寤哄搴旂洰褰曞拰 SKILL.md
+  - 姣忎釜蹇呴』婊¤冻 Task 5 瀹氫箟鐨勮川閲忔爣鍑?
+  **Must NOT do**锛?  - 涓嶄笌宸叉湁 Skill 鑱岃矗閲嶅彔锛堝 branch-cleanup 涓?branch-lifecycle 鐨勮竟鐣岋級
+  - 涓嶆浛浠?AGENTS.md 涓殑瑙勫垯瀹氫箟锛圫kill 鏄搷浣滄寚鍗楋紝闈炶鍒欐簮锛?
+  **Recommended Agent Profile**锛?  - **Category**: `writing`
+  - **Skills**: 鏃犵壒娈婇渶姹?
+  **Parallelization**锛?  - **Can Run In Parallel**: YES
   - **Parallel Group**: Wave 2
   - **Blocks**: Task 10
   - **Blocked By**: Task 5
 
-  **References**：
-  - `docs/05-ai-project-os/README.md` §4 — 9 个核心 Skill 定义
-  - `AGENTS.md` — 现有规则定义（Skill 不重复规则，只提供操作步骤）
-  - `.agents/rules/` — 各领域详细规则
+  **References**锛?  - `docs/05-ai-project-os/README.md` 搂4 鈥?9 涓牳蹇?Skill 瀹氫箟
+  - `AGENTS.md` 鈥?鐜版湁瑙勫垯瀹氫箟锛圫kill 涓嶉噸澶嶈鍒欙紝鍙彁渚涙搷浣滄楠わ級
+  - `.agents/rules/` 鈥?鍚勯鍩熻缁嗚鍒?
+  **Acceptance Criteria**锛?  - [x] 7 涓柊鐩綍鍜?SKILL.md 鍏ㄩ儴鍒涘缓
+  - [x] 姣忎釜 鈮?1KB 涓斿寘鍚畬鏁?5 绔犺妭
+  - [x] 鑱岃矗涓嶄笌宸叉湁 Skill 閲嶅彔
 
-  **Acceptance Criteria**：
-  - [x] 7 个新目录和 SKILL.md 全部创建
-  - [x] 每个 ≥ 1KB 且包含完整 5 章节
-  - [x] 职责不与已有 Skill 重叠
-
-  **QA Scenarios**：
-  ```
-  Scenario: 新增 Skill 检查
-    Tool: Bash
-    Preconditions: 无
-    Steps:
-      1. 检查 7 个目录是否存在于 .agents/skills/
-      2. 对每个 SKILL.md 检查章节完整性
-      3. 对比已有 Skill 检查职责重叠
-    Expected Result: 7 个新 Skill 创建成功，无职责重叠
+  **QA Scenarios**锛?  ```
+  Scenario: 鏂板 Skill 妫€鏌?    Tool: Bash
+    Preconditions: 鏃?    Steps:
+      1. 妫€鏌?7 涓洰褰曟槸鍚﹀瓨鍦ㄤ簬 .agents/skills/
+      2. 瀵规瘡涓?SKILL.md 妫€鏌ョ珷鑺傚畬鏁存€?      3. 瀵规瘮宸叉湁 Skill 妫€鏌ヨ亴璐ｉ噸鍙?    Expected Result: 7 涓柊 Skill 鍒涘缓鎴愬姛锛屾棤鑱岃矗閲嶅彔
     Evidence: .omo/evidence/task-9-new-skills-check.txt
   ```
 
   **Commit**: YES
   - Message: `feat(skills): add 7 missing core skills per AI Project OS`
-  - Files: 7 个新目录和 SKILL.md
+  - Files: 7 涓柊鐩綍鍜?SKILL.md
 
-- [x] 10. **Skills 索引更新 + 完整性验证**
+- [x] 10. **Skills 绱㈠紩鏇存柊 + 瀹屾暣鎬ч獙璇?*
 
-  **What to do**：
-  - 更新 `.agents/README.md` 中的 Skills 目录索引（当前 23 → 30 个）
-  - 运行完整性验证脚本（或手动检查）：
-    - 所有 30 个 SKILL.md 必须包含 5 章节
-    - 所有文件 ≥ 1KB（新增的 7 个 ≥ 1KB，增强的 7 个 ≥ 2KB）
-    - Outputs 章节必须存在（之前 0 个 Skill 有 Outputs）
-  - 对未能达标的 Skill 创建补丁 Issue 或标记 TODO
+  **What to do**锛?  - 鏇存柊 `.agents/README.md` 涓殑 Skills 鐩綍绱㈠紩锛堝綋鍓?23 鈫?30 涓級
+  - 杩愯瀹屾暣鎬ч獙璇佽剼鏈紙鎴栨墜鍔ㄦ鏌ワ級锛?    - 鎵€鏈?30 涓?SKILL.md 蹇呴』鍖呭惈 5 绔犺妭
+    - 鎵€鏈夋枃浠?鈮?1KB锛堟柊澧炵殑 7 涓?鈮?1KB锛屽寮虹殑 7 涓?鈮?2KB锛?    - Outputs 绔犺妭蹇呴』瀛樺湪锛堜箣鍓?0 涓?Skill 鏈?Outputs锛?  - 瀵规湭鑳借揪鏍囩殑 Skill 鍒涘缓琛ヤ竵 Issue 鎴栨爣璁?TODO
 
-  **Must NOT do**：
-  - 不在此任务中修改内容（只验证和索引）
+  **Must NOT do**锛?  - 涓嶅湪姝や换鍔′腑淇敼鍐呭锛堝彧楠岃瘉鍜岀储寮曪級
 
-  **Recommended Agent Profile**：
-  - **Category**: `unspecified-high`
-  - **Skills**: 无特殊需求
-
-  **Parallelization**：
-  - **Can Run In Parallel**: NO
+  **Recommended Agent Profile**锛?  - **Category**: `unspecified-high`
+  - **Skills**: 鏃犵壒娈婇渶姹?
+  **Parallelization**锛?  - **Can Run In Parallel**: NO
   - **Blocks**: F1-F4
   - **Blocked By**: Tasks 6, 7, 8, 9
 
-  **Acceptance Criteria**：
-  - [x] `.agents/README.md` 索引包含全部 30 个 Skill
-  - [x] 100% 的 SKILL.md 包含 5 个章节
-  - [x] 100% 的 SKILL.md 文件 ≥ 1KB
-  - [x] 100% 的 SKILL.md 包含 Outputs 章节
+  **Acceptance Criteria**锛?  - [x] `.agents/README.md` 绱㈠紩鍖呭惈鍏ㄩ儴 30 涓?Skill
+  - [x] 100% 鐨?SKILL.md 鍖呭惈 5 涓珷鑺?  - [x] 100% 鐨?SKILL.md 鏂囦欢 鈮?1KB
+  - [x] 100% 鐨?SKILL.md 鍖呭惈 Outputs 绔犺妭
 
-  **QA Scenarios**：
-  ```
-  Scenario: Skills 完整性验证
-    Tool: Bash
-    Preconditions: Tasks 5-9 完成
+  **QA Scenarios**锛?  ```
+  Scenario: Skills 瀹屾暣鎬ч獙璇?    Tool: Bash
+    Preconditions: Tasks 5-9 瀹屾垚
     Steps:
-      1. 遍历 .agents/skills/*/SKILL.md
-      2. 对每个文件检查：文件大小、章节标记
-    Expected Result: 所有 30 个通过检查
-    Evidence: .omo/evidence/task-10-skills-full-audit.txt
+      1. 閬嶅巻 .agents/skills/*/SKILL.md
+      2. 瀵规瘡涓枃浠舵鏌ワ細鏂囦欢澶у皬銆佺珷鑺傛爣璁?    Expected Result: 鎵€鏈?30 涓€氳繃妫€鏌?    Evidence: .omo/evidence/task-10-skills-full-audit.txt
   
-  Scenario: OpenSpec 集成检查
-    Tool: Bash
-    Preconditions: Tasks 1-4 完成
+  Scenario: OpenSpec 闆嗘垚妫€鏌?    Tool: Bash
+    Preconditions: Tasks 1-4 瀹屾垚
     Steps:
       1. openspec list
       2. openspec validate
-    Expected Result: 命令正常执行
+    Expected Result: 鍛戒护姝ｅ父鎵ц
     Evidence: .omo/evidence/task-10-openspec-check.txt
   ```
 
@@ -616,49 +430,44 @@ Wave FINAL:
 
 ## Final Verification Wave
 
-- [x] F1. **计划合规审计** — `oracle`
-  逐条核对计划中的 Must Have / Must NOT Have。检查：OpenSpec 是否已安装（`openspec --version`），所有 30 个 SKILL.md 是否完整，`.agents/` 是否未被覆盖。
-  输出：`Must Have [N/N] | Must NOT Have [N/N] | VERDICT: APPROVE/REJECT`
+- [x] F1. **璁″垝鍚堣瀹¤** 鈥?`oracle`
+  閫愭潯鏍稿璁″垝涓殑 Must Have / Must NOT Have銆傛鏌ワ細OpenSpec 鏄惁宸插畨瑁咃紙`openspec --version`锛夛紝鎵€鏈?30 涓?SKILL.md 鏄惁瀹屾暣锛宍.agents/` 鏄惁鏈瑕嗙洊銆?  杈撳嚭锛歚Must Have [N/N] | Must NOT Have [N/N] | VERDICT: APPROVE/REJECT`
 
-- [x] F2. **质量审查** — `unspecified-high`
-  抽查 10 个 SKILL.md（随机选择），逐条验证 Steps 的可操作性、Inputs 的完整性、Outputs 的可验证性。检查 AI 套话（过于泛泛的描述）。
-  输出：`Sampled [N/N pass] | Quality Issues [N] | VERDICT: APPROVE/REJECT`
+- [x] F2. **璐ㄩ噺瀹℃煡** 鈥?`unspecified-high`
+  鎶芥煡 10 涓?SKILL.md锛堥殢鏈洪€夋嫨锛夛紝閫愭潯楠岃瘉 Steps 鐨勫彲鎿嶄綔鎬с€両nputs 鐨勫畬鏁存€с€丱utputs 鐨勫彲楠岃瘉鎬с€傛鏌?AI 濂楄瘽锛堣繃浜庢硾娉涚殑鎻忚堪锛夈€?  杈撳嚭锛歚Sampled [N/N pass] | Quality Issues [N] | VERDICT: APPROVE/REJECT`
 
-- [x] F3. **QA 执行** — `unspecified-high`
-  从 Task 1 到 Task 10，执行所有 QA 场景。验证 OpenSpec CLI 可用、SKILL.md 完整性、`.agents/` 兼容性。证据保存到 `.omo/evidence/`。
-  输出：`Scenarios [N/N pass] | Evidence [N files] | VERDICT: APPROVE/REJECT`
+- [x] F3. **QA 鎵ц** 鈥?`unspecified-high`
+  浠?Task 1 鍒?Task 10锛屾墽琛屾墍鏈?QA 鍦烘櫙銆傞獙璇?OpenSpec CLI 鍙敤銆丼KILL.md 瀹屾暣鎬с€乣.agents/` 鍏煎鎬с€傝瘉鎹繚瀛樺埌 `.omo/evidence/`銆?  杈撳嚭锛歚Scenarios [N/N pass] | Evidence [N files] | VERDICT: APPROVE/REJECT`
 
-- [x] F4. **范围忠诚度检查** — `deep`
-  逐任务检查 diff：Task 1-4 只涉及 OpenSpec 安装和 PS 策略，不破坏 `.agents/`；Task 5-10 只补充/新增 Skill，不修改其他代码。检测跨任务污染。
-  输出：`Tasks [N/N compliant] | Contamination [CLEAN/N issues] | VERDICT: APPROVE/REJECT`
+- [x] F4. **鑼冨洿蹇犺瘹搴︽鏌?* 鈥?`deep`
+  閫愪换鍔℃鏌?diff锛歍ask 1-4 鍙秹鍙?OpenSpec 瀹夎鍜?PS 绛栫暐锛屼笉鐮村潖 `.agents/`锛汿ask 5-10 鍙ˉ鍏?鏂板 Skill锛屼笉淇敼鍏朵粬浠ｇ爜銆傛娴嬭法浠诲姟姹℃煋銆?  杈撳嚭锛歚Tasks [N/N compliant] | Contamination [CLEAN/N issues] | VERDICT: APPROVE/REJECT`
 
 ---
 
 ## Commit Strategy
 
-| 合并组 | Task | Message | 范围 |
+| 鍚堝苟缁?| Task | Message | 鑼冨洿 |
 |--------|------|---------|------|
-| 1 | 1, 2 | `chore(env): fix npm execution policy for OpenSpec install` | 环境修复 |
+| 1 | 1, 2 | `chore(env): fix npm execution policy for OpenSpec install` | 鐜淇 |
 | 2 | 3, 4 | `chore(openspec): initialize and configure OpenSpec SDD` | openspec/ + .opencode/ |
 | 3 | 5 | `feat(skills): add skill quality standard and template` | TEMPLATE.md |
-| 4 | 6 | `feat(skills): complete 8 STUB skills batch A` | 8 个 SKILL.md |
-| 5 | 7 | `feat(skills): complete 8 STUB skills batch B` | 8 个 SKILL.md |
-| 6 | 8 | `feat(skills): enhance 7 PARTIAL skills with Outputs and Steps` | 7 个 SKILL.md |
-| 7 | 9 | `feat(skills): add 7 missing core skills per AI Project OS` | 7 个新 SKILL.md |
+| 4 | 6 | `feat(skills): complete 8 STUB skills batch A` | 8 涓?SKILL.md |
+| 5 | 7 | `feat(skills): complete 8 STUB skills batch B` | 8 涓?SKILL.md |
+| 6 | 8 | `feat(skills): enhance 7 PARTIAL skills with Outputs and Steps` | 7 涓?SKILL.md |
+| 7 | 9 | `feat(skills): add 7 missing core skills per AI Project OS` | 7 涓柊 SKILL.md |
 | 8 | 10 | `chore(skills): update index and verify all 30 skills` | .agents/README.md |
 
 ---
 
 ## Success Criteria
 
-### 验证命令
+### 楠岃瘉鍛戒护
 ```bash
-cmd /c openspec --version        # 预期: v0.15.0+
-cmd /c openspec list             # 预期: 空 changes 列表，无错误
-openspec validate                # 预期: 通过
+cmd /c openspec --version        # 棰勬湡: v0.15.0+
+cmd /c openspec list             # 棰勬湡: 绌?changes 鍒楄〃锛屾棤閿欒
+openspec validate                # 棰勬湡: 閫氳繃
 
-# Skills 完整性检查（PowerShell）
-$skills = Get-ChildItem .agents/skills/*/SKILL.md
+# Skills 瀹屾暣鎬ф鏌ワ紙PowerShell锛?$skills = Get-ChildItem .agents/skills/*/SKILL.md
 $skills | ForEach-Object {
     $c = Get-Content $_.FullName -Raw
     $pass = ($c -match "Purpose") -and ($c -match "When to use") -and ($c -match "Inputs") -and ($c -match "Outputs") -and ($c -match "Steps") -and ($_.Length -ge 1KB)
@@ -666,13 +475,10 @@ $skills | ForEach-Object {
 }
 ```
 
-### 最终检查清单
-- [x] OpenSpec CLI 已安装且可运行
-- [x] `openspec/` 项目目录已初始化
-- [x] `.agents/` 未被 OpenSpec 覆盖
-- [x] 30 个 SKILL.md 全部包含完整 5 章节
-- [x] 30 个 SKILL.md 全部 ≥ 1KB
-- [x] 30 个 SKILL.md 全部包含 Outputs 章节
-- [x] 0 个 Skill 处于 STUB 状态
-- [x] `.agents/README.md` 索引包含全部 30 个 Skill
-- [x] `.agents/skills/TEMPLATE.md` 作为质量标准已定义
+### 鏈€缁堟鏌ユ竻鍗?- [x] OpenSpec CLI 宸插畨瑁呬笖鍙繍琛?- [x] `openspec/` 椤圭洰鐩綍宸插垵濮嬪寲
+- [x] `.agents/` 鏈 OpenSpec 瑕嗙洊
+- [x] 30 涓?SKILL.md 鍏ㄩ儴鍖呭惈瀹屾暣 5 绔犺妭
+- [x] 30 涓?SKILL.md 鍏ㄩ儴 鈮?1KB
+- [x] 30 涓?SKILL.md 鍏ㄩ儴鍖呭惈 Outputs 绔犺妭
+- [x] 0 涓?Skill 澶勪簬 STUB 鐘舵€?- [x] `.agents/README.md` 绱㈠紩鍖呭惈鍏ㄩ儴 30 涓?Skill
+- [x] `.agents/skills/TEMPLATE.md` 浣滀负璐ㄩ噺鏍囧噯宸插畾涔?
