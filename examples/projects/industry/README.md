@@ -2,7 +2,7 @@
 
 > Status: canonical
 > Maintainer: Project Owner
-> Last updated: 2026-05-18
+> Last updated: 2026-05-29
 
 ## 行业覆盖
 
@@ -23,11 +23,11 @@ examples/projects/industry/
 │   └── ventilation-gas/              #   通风瓦斯
 ├── power-grid/                        # 电力
 │   └── distribution-monitoring/       #   配电监控
-├── energy-management/                 # 能源
+├── energy-management/                 # 能源 (已移入平台能力层)
 │   └── energy-dashboard/              #   能源管理仪表板
 ├── oil-gas/                           # 油气
 │   └── pipeline-monitoring/           #   管线监控
-├── security/                          # 安防
+├── security/                          # 安防 (已移入平台能力层)
 │   └── video-surveillance/            #   视频监控联动
 ├── factory/                           # 工厂
 │   └── production-line/               #   生产线监控
@@ -39,7 +39,13 @@ examples/projects/industry/
 │   └── water-treatment/               #   水处理监控
 └── transportation/                    # 交通
     └── tunnel-monitoring/             #   隧道监控
+├── non-ferrous-metals/                # 有色金属 (P3 占位)
+├── building-materials-cement/         # 建材水泥 (P3 占位)
+├── pharmaceutical/                     # 制药 (P3 占位)
+└── food-beverage/                      # 食品饮料 (P3 占位)
 ```
+
+> **注**: energy-management/（能源管理）和 security/（安防视频）已移入平台能力层。它们不是 GB/T 4754-2017 中的独立行业分类，而是跨行业的平台数据维度。目录保留在此处仅为保持历史完整性。
 
 ## 模板命名规则
 
