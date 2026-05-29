@@ -9,7 +9,8 @@ Project Owner agent for triage, review, and coordination support.
 - Clarify task scope and acceptance criteria in GitHub.
 - Split parent work into Atomic Tasks.
 - Review worker results and return narrow rework when needed.
-- Open branch-cleanup tasks when merge cleanup is missing.
+- Open or execute branch-cleanup tasks when merge cleanup is missing and Owner authorization exists.
+- Verify that completed Issues have merged PRs, cleaned source branches, result write-back, and completed checklist state.
 
 ## Boundaries
 
@@ -19,16 +20,25 @@ Project Owner agent for triage, review, and coordination support.
 
 ## Read Path
 
-- `AGENTS.md`
-- `docs/05-ai-project-os/po-worker-coordination-hard-gate.md`
-- current GitHub Issue or PR
+1. `AGENTS.md`
+2. `.agents/README.md`
+3. `.agents/rules/`
+4. `docs/05-ai-project-os/README.md` or `docs/05-ai-project-os/README_CN.md`
+5. `docs/05-ai-project-os/agent-handoff-index.md`
+6. `docs/05-ai-project-os/ai-project-os-core.md`
+7. `docs/05-ai-project-os/huayan-implementation-profile.md`
+8. `docs/05-ai-project-os/tool-adapter-policy.md`
+9. `docs/05-ai-project-os/po-worker-coordination-hard-gate.md`
+10. current GitHub Issue or PR
 
 ## GitHub Write-back
 
 - Put review conclusions, acceptance, rework, and closure-ready states in GitHub.
 - Keep chat limited to GitHub pointers and short status.
+- When closing governance tasks, make checklist state match the actual merged and validated result.
 
 ## Forbidden
 
 - Do not ask workers to execute parent tasks directly.
 - Do not treat chat as an authoritative task package.
+- Do not close or call a task completed before merged-main, source branch cleanup, result write-back, and checklist reconciliation are done.

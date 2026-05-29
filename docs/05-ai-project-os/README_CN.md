@@ -4,7 +4,7 @@
 > Language: CN
 > Maintainer: Project Owner
 > Last updated: 2026-05-29
-> Issue: #622
+> Issue: #622、#624
 
 本目录是 Huayan AI 协作工程的治理层，不是所有工具笔记、聊天总结、Worker 习惯和第三方实践的堆放区。
 
@@ -28,11 +28,12 @@ Tool Adapter Policy 控制工具边界。
 1. `AGENTS.md`
 2. `.agents/README.md`
 3. `.agents/rules/`
-4. `docs/05-ai-project-os/agent-handoff-index.md`
-5. `docs/05-ai-project-os/ai-project-os-core.md`
-6. `docs/05-ai-project-os/huayan-implementation-profile.md`
-7. `docs/05-ai-project-os/tool-adapter-policy.md`
-8. 当前 GitHub Issue 或 PR
+4. `docs/05-ai-project-os/README.md` 或 `docs/05-ai-project-os/README_CN.md`
+5. `docs/05-ai-project-os/agent-handoff-index.md`
+6. `docs/05-ai-project-os/ai-project-os-core.md`
+7. `docs/05-ai-project-os/huayan-implementation-profile.md`
+8. `docs/05-ai-project-os/tool-adapter-policy.md`
+9. 当前 GitHub Issue 或 PR
 
 L / XL Token Budget 任务，再按任务范围读取下面的专项支撑协议。
 
@@ -113,11 +114,13 @@ OpenCode、OpenSpec、Oh-My-OpenAgent / OMO、Superpowers、Context7、grep_app�
 
 ---
 
-## 6. 归档候选与清理策略
+## 6. 收口策略
 
-不要因为某个文档旧就直接删除或移动。部分文件可能被 Issue、PR、审计报告或交接记录引用。
+已识别治理残留影响当前 canonical 路径、活跃接手路径或完成审计口径时，必须在发现它的当前任务中解决。
 
-满足以下任一条件的文档，进入归档候选：
+不要把已知活跃路径问题留成空泛后续任务。只有当候选内容属于历史材料、不在当前执行链路上、迁移可能破坏追溯链接时，才允许另开 Atomic Task 处理。
+
+满足以下任一条件的文档进入收口候选：
 
 1. 重复 Core/Profile/Adapter 内容，但没有新的专项规则。
 2. 引用不存在的 canonical 文件。
@@ -125,7 +128,7 @@ OpenCode、OpenSpec、Oh-My-OpenAgent / OMO、Superpowers、Context7、grep_app�
 4. 只记录历史状态，应该进入 audit 或 record。
 5. 与 `AGENTS.md` 或 `.agents/` 冲突。
 
-归档迁移必须另开 Atomic Task。本 PR 只建立目录地图与状态模型。
+对于活跃路径文档，收口不是可选项：必须在关闭任务的同一个 PR 中修复、归档或显式标记为历史材料。
 
 ---
 
@@ -145,7 +148,11 @@ OpenCode、OpenSpec、Oh-My-OpenAgent / OMO、Superpowers、Context7、grep_app�
 ```text
 AGENTS.md
   ↓
-.agents 规则与接手索引
+.agents 规则
+  ↓
+AI Project OS 目录入口
+  ↓
+接手索引
   ↓
 AI Project OS Core
   ↓

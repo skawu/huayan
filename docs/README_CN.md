@@ -5,7 +5,7 @@
 > Maintainer: Project Owner
 > Last updated: 2026-05-29
 > Pair: docs/README.md
-> 关联：#443、#387、#619
+> 关联：#443、#387、#619、#622、#624
 
 这是 Huayan 的文档中心。
 
@@ -26,7 +26,7 @@ Huayan 是面向工业现场与工程交付的模型驱动工业应用平台。�
 | 开发者 / 贡献者 | `04-development/`、`../tests/README.md` | 构建、测试、依赖、安全、CI、贡献流程 |
 | 设计师 / UI/UX | `06-design/` | 设计系统、交互规范、视觉资产、高保真交接 |
 | QA / 发布负责人 | `07-release/`、`02-roadmap/` | 发布说明、发布检查、验证报告、已知限制 |
-| AI Worker / PO 代理 | `../AGENTS.md`、`05-ai-project-os/` | 接手、执行协议、Batch、PO / worker 协调 |
+| AI Worker / PO 代理 | `../AGENTS.md`、`05-ai-project-os/README.md`、`05-ai-project-os/README_CN.md` | 接手、执行协议、Batch、PO / worker 协调 |
 | 维护者 / 治理负责人 | `00-project/` | 文档治理、决策记录、归档规则 |
 
 ---
@@ -82,40 +82,14 @@ Huayan 是面向工业现场与工程交付的模型驱动工业应用平台。�
 | `04-development/ci-cost-and-trigger-strategy.md` | CI 成本与触发策略 |
 | `../tests/README.md` | 测试文档 |
 | `../AGENTS.md` | AI 统一入口 |
+| `05-ai-project-os/README.md` | AI Project OS 目录索引与文件状态地图 |
+| `05-ai-project-os/README_CN.md` | AI Project OS 目录索引中文入口 |
 | `05-ai-project-os/agent-handoff-index.md` | AI Agent 接手索引 |
 | `05-ai-project-os/huayan-agent-context-pack.md` | Agent Context Pack |
 | `05-ai-project-os/po-worker-coordination-hard-gate.md` | PO / worker 协调交互硬门禁 |
 | `05-ai-project-os/ai-project-os-core.md` | 工具无关的 AI Project OS 通用内核 |
 | `05-ai-project-os/huayan-implementation-profile.md` | AI Project OS Core 的 Huayan 项目适配说明 |
 | `05-ai-project-os/tool-adapter-policy.md` | 工具适配器与外部工具治理策略 |
-
----
-
-## 迁移期提醒
-
-以下旧目录在迁移期可能仍然存在，但不得作为当前入口或事实源：
-
-```text
-product/
-design/
-release/
-developer/
-architecture/
-project-brain/
-ai-governance/
-epics/
-records/
-roles/
-user/
-02-architecture/
-03-design/
-06-epics/
-07-audits/
-08-records/
-09-archive/
-```
-
-这些目录只作为迁移、归档或删除对象。当前事实源必须来自上方 canonical 目录、当前 GitHub Issue / PR 和根 README。
 
 ---
 
