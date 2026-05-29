@@ -3,9 +3,9 @@
 > Status: canonical-draft
 > Language: EN
 > Maintainer: Project Owner
-> Last updated: 2026-05-21
+> Last updated: 2026-05-29
 > Pair: docs/README_CN.md
-> Issue: #443, #387
+> Issue: #443, #387, #619
 
 This is the documentation center for Huayan.
 
@@ -85,6 +85,9 @@ Huayan is a model-driven industrial application platform for industrial sites an
 | `05-ai-project-os/agent-handoff-index.md` | AI agent handoff index |
 | `05-ai-project-os/huayan-agent-context-pack.md` | Agent Context Pack |
 | `05-ai-project-os/po-worker-coordination-hard-gate.md` | PO / worker coordination hard gate |
+| `05-ai-project-os/ai-project-os-core.md` | Tool-agnostic AI Project OS core abstraction |
+| `05-ai-project-os/huayan-implementation-profile.md` | Huayan-specific implementation profile for the AI Project OS core |
+| `05-ai-project-os/tool-adapter-policy.md` | Tool adapter and external-tool governance policy |
 
 ---
 
