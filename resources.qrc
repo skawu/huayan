@@ -46,6 +46,7 @@
         <file>runtime/qml/components/common/HyLabeledValue.qml</file>
         <file>runtime/qml/components/common/IndustrialTrendPanel.qml</file>
         <file>runtime/qml/components/common/qmldir</file>
+        <file>runtime/qml/components/HySidebar.qml</file>
         <file>runtime/qml/components/RuntimeSceneViewport.qml</file>
         <file>runtime/qml/components/RuntimeValidationStage.qml</file>
         <file>runtime/qml/components/RuntimeWelcomePage.qml</file>
