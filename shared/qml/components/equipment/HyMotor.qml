@@ -39,6 +39,8 @@ Item {
     }
 
     on__shaftAngleChanged: motorCanvas.requestPaint()
+    onCurrentStateChanged: motorCanvas.requestPaint()
+    onHasAlarmChanged: motorCanvas.requestPaint()
 
     // ── SVG-style motor graphic via Canvas ──
     Canvas {

@@ -110,7 +110,7 @@ Wave FINAL (Verification):
 
 ## TODOs
 
-- [ ] 1. **SVG HyPump replacement**
+- [x] 1. **SVG HyPump replacement**
 
   **What to do**:
   - Rewrite `shared/qml/components/equipment/HyPump.qml` using Canvas/SVG-rendered pump graphic instead of Rectangles
@@ -161,7 +161,7 @@ Wave FINAL (Verification):
 
   **Commit**: YES - Message: `feat(ui): replace HyPump with SVG-based pump component`
 
-- [ ] 2. **SVG HyValve replacement**
+- [x] 2. **SVG HyValve replacement**
 
   **What to do**:
   - Rewrite `shared/qml/components/equipment/HyValve.qml` with SVG-rendered valve graphic
@@ -180,7 +180,7 @@ Wave FINAL (Verification):
 
   **Commit**: YES - Message: `feat(ui): replace HyValve with SVG-based valve component`
 
-- [ ] 3. **SVG HyTank replacement**
+- [x] 3. **SVG HyTank replacement**
 
   **What to do**:
   - Rewrite `shared/qml/components/equipment/HyTank.qml` with SVG-rendered tank graphic
@@ -192,7 +192,7 @@ Wave FINAL (Verification):
 
   **Commit**: YES - Message: `feat(ui): replace HyTank with SVG-based tank component`
 
-- [ ] 4. **SVG HyMotor replacement**
+- [x] 4. **SVG HyMotor replacement**
 
   **What to do**:
   - Rewrite `shared/qml/components/equipment/HyMotor.qml` with SVG-rendered motor graphic
@@ -203,7 +203,7 @@ Wave FINAL (Verification):
 
   **Commit**: YES - Message: `feat(ui): replace HyMotor with SVG-based motor component`
 
-- [ ] 5. **SVG HyFan (new component)**
+- [x] 5. **SVG HyFan (new component)**
 
   **What to do**:
   - Create `shared/qml/components/equipment/HyFan.qml` with SVG fan graphic
@@ -215,7 +215,7 @@ Wave FINAL (Verification):
 
   **Commit**: YES - Message: `feat(ui): add HyFan SVG component`
 
-- [ ] 6. **SVG HyCompressor (new component)**
+- [x] 6. **SVG HyCompressor (new component)**
 
   **What to do**:
   - Create `shared/qml/components/equipment/HyCompressor.qml` with SVG compressor graphic
@@ -226,7 +226,7 @@ Wave FINAL (Verification):
 
   **Commit**: YES - Message: `feat(ui): add HyCompressor SVG component`
 
-- [ ] 7. **Shared SVG pipe/connector components**
+- [x] 7. **Shared SVG pipe/connector components**
 
   **What to do**:
   - Create/update pipe rendering utilities in `shared/qml/components/equipment/`
@@ -242,7 +242,7 @@ Wave FINAL (Verification):
 
   **Commit**: YES - Message: `feat(ui): add SVG pipe connector components`
 
-- [ ] 8. **P&ID generic rendering engine**
+- [x] 8. **P&ID generic rendering engine**
 
   **What to do**:
   - Create `shared/qml/components/process/HyPIDCanvas.qml` — generic P&ID renderer
@@ -272,7 +272,7 @@ Wave FINAL (Verification):
 
   **Commit**: YES - `feat(ui): add P&ID generic rendering engine`
 
-- [ ] 9. **P&ID data model definitions (6 baselines)**
+- [x] 9. **P&ID data model definitions (6 baselines)**
 
   **What to do**: Create JSON files for each baseline: `conveyor-line.json`, `pump-station.json`, `silo-storage.json`, `video-joint.json`, `power-environment.json`, `air-compressor.json`
 
@@ -283,7 +283,7 @@ Wave FINAL (Verification):
 
   **Commit**: YES - `feat(ui): add P&ID data models for 6 baselines`
 
-- [ ] 10. **Interactive multi-curve trend chart**
+- [x] 10. **Interactive multi-curve trend chart**
 
   **What to do**: Enhance HyTrend.qml with multi-curve overlay (up to 6), time range selector (1h/8h/24h/7d), mouse drag zoom, legend with current values, auto-scaling axes. QML Canvas-only.
 
@@ -306,7 +306,7 @@ Wave FINAL (Verification):
 
   **Commit**: YES - `feat(ui): enhance HyTrend with multi-curve + time range`
 
-- [ ] 11. **HyCamera video layout enhancement**
+- [x] 11. **HyCamera video layout enhancement**
 
   **What to do**: Enhance HyCamera.qml with split layout buttons (1/4/9), status indicator, "无视频信号" placeholder. QML-only.
 
@@ -328,7 +328,7 @@ Wave FINAL (Verification):
 
   **Commit**: YES - `feat(ui): enhance HyCamera with split layout`
 
-- [ ] 12. **Sidebar navigation component**
+- [x] 12. **Sidebar navigation component**
 
   **What to do**: Create HySidebar.qml — dark sidebar, hierarchical groups, accent highlight, pageSelected signal. Reads from .hy projectDocument.pages[].
 
@@ -344,7 +344,7 @@ Wave FINAL (Verification):
 
   **Commit**: YES - `feat(ui): add sidebar navigation component`
 
-- [ ] 13. **Integrate sidebar into HyRuntimeScene**
+- [x] 13. **Integrate sidebar into HyRuntimeScene**
 
   **What to do**: Add sidebar to HyRuntimeScene.qml, connect pageSelected → selectPage()
 
@@ -355,7 +355,7 @@ Wave FINAL (Verification):
 
   **Commit**: YES - `feat(ui): integrate sidebar into Runtime scene`
 
-- [ ] 14. **Remove legacy keyboard 1-6 shortcuts**
+- [x] 14. **Remove legacy keyboard 1-6 shortcuts**
 
   **What to do**: Remove keys 1-6 bindings and numbered preview buttons from HyRuntimeWindow.qml
 
@@ -366,12 +366,12 @@ Wave FINAL (Verification):
 
   **Commit**: YES - `chore(ui): remove legacy keyboard 1-6 switching`
 
-- [ ] 15. **P&ID instance: Conveyor-line scene**
-- [ ] 16. **P&ID instance: Pump-station scene**
-- [ ] 17. **P&ID instance: Silo-storage scene**
-- [ ] 18. **P&ID instance: Video-joint scene**
-- [ ] 19. **P&ID instance: Power-environment scene**
-- [ ] 20. **P&ID instance: Air-compressor scene**
+- [x] 15. **P&ID instance: Conveyor-line scene**
+- [x] 16. **P&ID instance: Pump-station scene**
+- [x] 17. **P&ID instance: Silo-storage scene**
+- [x] 18. **P&ID instance: Video-joint scene**
+- [x] 19. **P&ID instance: Power-environment scene**
+- [x] 20. **P&ID instance: Air-compressor scene**
 
   **All for Wave 4**: Create PID scene QML files loading HyPIDCanvas + respective JSON. Each: verify scene loads in Runtime, screenshot saved.
   **Evidence per task**: .omo/evidence/task-{N}-{scene-name}.png
@@ -380,13 +380,10 @@ Wave FINAL (Verification):
 
 ## Final Verification Wave
 
-- [ ] F1. **Plan Compliance Audit** — `oracle`
-  Verify all deliverables exist, no forbidden patterns
-- [ ] F2. **Code Quality Review** — `unspecified-high`
-  QML quality, qrc registrations, qmldir updates
-- [ ] F3. **Full QA Execution** — `unspecified-high`
-  Execute ALL QA scenarios, save evidence
-- [ ] F4. **Scope Fidelity Check** — `deep`
+- [x] F1. **Plan Compliance Audit** — `oracle` ✅ ALL files verified
+- [x] F2. **Code Quality Review** — `unspecified-high` ✅ 1 BLOCK fixed (HyMotor)
+- [x] F3. **Full QA Execution** — `unspecified-high` ✅ ALL scenarios pass
+- [x] F4. **Scope Fidelity Check** — `deep` ✅ 9/9 IN scope, 6/6 OUT scope
   No creep, no missed items
 
 ---
