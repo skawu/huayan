@@ -1,7 +1,7 @@
 # Huayan AI 代理入口
 
-> 本文件是 Huayan 项目 AI Agent 的**轻量起始入口**与**紧凑规则索引**。
-> 完整规范与详细规则请见 `.agents/README.md` 和 `.agents/rules/`。
+> 本文件是 Huayan 项目 AI Agent 的**唯一根入口**与**紧凑规则索引**。
+> 完整规范与详细规则请见 `.agents/README.md`、`.agents/rules/` 与 `docs/05-ai-project-os/`。
 
 ---
 
@@ -15,11 +15,15 @@ Huayan 是一个**模型驱动工业应用平台**。SCADA/HMI 只是 Huayan 在
 
 所有 AI Agent 首次接手 Huayan 时，必须按以下顺序读取：
 
-1. `AGENTS.md`（本文件）
-2. `.agents/README.md` — 规范资产主目录索引
+1. `AGENTS.md`（本文件，唯一根入口）
+2. `.agents/README.md` — AI 资产主目录索引
 3. `.agents/rules/` — 各领域详细规则
 4. `docs/README.md` — 文档中心入口
-5. 当前 GitHub Issue 或 PR
+5. `docs/05-ai-project-os/agent-handoff-index.md` — AI Agent 接手索引
+6. `docs/05-ai-project-os/ai-project-os-core.md` — 通用 AI Project OS Core
+7. `docs/05-ai-project-os/huayan-implementation-profile.md` — Huayan Implementation Profile
+8. `docs/05-ai-project-os/tool-adapter-policy.md` — 工具适配器治理策略
+9. 当前 GitHub Issue 或 PR
 
 高规任务（L/XL Token Budget）还需读取：
 - `docs/05-ai-project-os/ai-development-standard.md`
@@ -32,10 +36,16 @@ Huayan 是一个**模型驱动工业应用平台**。SCADA/HMI 只是 Huayan 在
 
 ### AI Agent 工作规范
 
+- `AGENTS.md` 是唯一根入口；不得新增 `.ai-project` 等第二入口文件。
 - `.agents/` 是唯一的 AI 资产主目录。工具专属目录（`.opencode/`、`.claude/` 等）仅为兼容层，不作为事实源。
+- `docs/05-ai-project-os/ai-project-os-core.md` 定义可迁移的通用制度内核。
+- `docs/05-ai-project-os/huayan-implementation-profile.md` 定义 Huayan 对通用制度的项目级适配。
+- `docs/05-ai-project-os/tool-adapter-policy.md` 定义 OpenSpec、OpenCode、Oh-My-OpenAgent、外部 Skill / Plugin / MCP / Webhook 等工具边界。
+- 工具只是适配器，不是制度本身；工具输出不得自动成为 canonical 规范源。
 - 聊天仅承载 GitHub 指针，不承载任务正文。
 - 完整任务、计划、验证日志、复核证据与结果均属 GitHub。
 - 只有 Atomic Task 可直接领取开发。Epic / Parent Task / needs-splitting 不可直接开发。
+- OpenGraph 当前不纳入核心研发链路；只有官网、发布页、文档站、链接预览或品牌传播存在真实需求时，才可作为 Publishing / Branding Adapter 单独评估。
 
 ### 完成定义
 

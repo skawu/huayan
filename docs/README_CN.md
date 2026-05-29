@@ -3,9 +3,9 @@
 > Status: canonical-draft
 > Language: CN
 > Maintainer: Project Owner
-> Last updated: 2026-05-21
+> Last updated: 2026-05-29
 > Pair: docs/README.md
-> 关联：#443、#387
+> 关联：#443、#387、#619
 
 这是 Huayan 的文档中心。
 
@@ -25,7 +25,7 @@ Huayan 是面向工业现场与工程交付的模型驱动工业应用平台。�
 | 架构师 | `03-architecture/` | 技术架构、模型、Runtime / Designer 边界 |
 | 开发者 / 贡献者 | `04-development/`、`../tests/README.md` | 构建、测试、依赖、安全、CI、贡献流程 |
 | 设计师 / UI/UX | `06-design/` | 设计系统、交互规范、视觉资产、高保真交接 |
-| QA / 发布负责人 | `07-release/`、`02-roadmap/` | 发布检查、验证、已知限制 |
+| QA / 发布负责人 | `07-release/`、`02-roadmap/` | 发布说明、发布检查、验证报告、已知限制 |
 | AI Worker / PO 代理 | `../AGENTS.md`、`05-ai-project-os/` | 接手、执行协议、Batch、PO / worker 协调 |
 | 维护者 / 治理负责人 | `00-project/` | 文档治理、决策记录、归档规则 |
 
@@ -85,6 +85,9 @@ Huayan 是面向工业现场与工程交付的模型驱动工业应用平台。�
 | `05-ai-project-os/agent-handoff-index.md` | AI Agent 接手索引 |
 | `05-ai-project-os/huayan-agent-context-pack.md` | Agent Context Pack |
 | `05-ai-project-os/po-worker-coordination-hard-gate.md` | PO / worker 协调交互硬门禁 |
+| `05-ai-project-os/ai-project-os-core.md` | 工具无关的 AI Project OS 通用内核 |
+| `05-ai-project-os/huayan-implementation-profile.md` | AI Project OS Core 的 Huayan 项目适配说明 |
+| `05-ai-project-os/tool-adapter-policy.md` | 工具适配器与外部工具治理策略 |
 
 ---
 
