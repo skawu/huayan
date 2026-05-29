@@ -4,7 +4,7 @@
 > Language: CN-first
 > Maintainer: Project Owner
 > Last updated: 2026-05-29
-> Issue: #622
+> Issue: #622, #624
 
 This directory is the governance layer for Huayan AI-assisted engineering.
 It must not become a dumping ground for every tool note, chat summary, worker habit, or third-party practice.
@@ -29,11 +29,12 @@ A new Agent that enters Huayan must read in this order:
 1. `AGENTS.md`
 2. `.agents/README.md`
 3. `.agents/rules/`
-4. `docs/05-ai-project-os/agent-handoff-index.md`
-5. `docs/05-ai-project-os/ai-project-os-core.md`
-6. `docs/05-ai-project-os/huayan-implementation-profile.md`
-7. `docs/05-ai-project-os/tool-adapter-policy.md`
-8. Current GitHub Issue or PR
+4. `docs/05-ai-project-os/README.md` or `docs/05-ai-project-os/README_CN.md`
+5. `docs/05-ai-project-os/agent-handoff-index.md`
+6. `docs/05-ai-project-os/ai-project-os-core.md`
+7. `docs/05-ai-project-os/huayan-implementation-profile.md`
+8. `docs/05-ai-project-os/tool-adapter-policy.md`
+9. Current GitHub Issue or PR
 
 For L / XL tasks, also read the relevant support protocol documents listed below.
 
@@ -115,11 +116,13 @@ Default policy:
 
 ---
 
-## 6. Archive candidates and cleanup policy
+## 6. Cleanup policy
 
-Do not delete or move documents only because they are old. Some files are linked from Issues, PRs, audits, or handoff records.
+Identified governance residue must be fixed in the active task that finds it when it affects current canonical paths, live handoff paths, or completion auditability.
 
-A document becomes an archive candidate when one of these is true:
+Do not leave known active-path problems as empty future work. A separate Atomic Task is allowed only when the candidate is historical, non-canonical, safely disconnected from current execution, and moving it could break traceability links.
+
+A document becomes a cleanup candidate when one of these is true:
 
 1. It duplicates Core/Profile/Adapter without adding a scoped rule.
 2. It references nonexistent canonical files.
@@ -127,7 +130,7 @@ A document becomes an archive candidate when one of these is true:
 4. It contains historical state that should be in an audit or record.
 5. It conflicts with `AGENTS.md` or `.agents/`.
 
-Archive work must be a separate Atomic Task. This PR only establishes the directory map and status model.
+For active-path documents, cleanup is not optional: fix, archive, or explicitly mark as historical in the same PR that closes the task.
 
 ---
 
@@ -147,7 +150,11 @@ Archive work must be a separate Atomic Task. This PR only establishes the direct
 ```text
 AGENTS.md
   ↓
-.agent rules and handoff index
+.agents rules
+  ↓
+AI Project OS Directory Index
+  ↓
+Agent handoff index
   ↓
 AI Project OS Core
   ↓
