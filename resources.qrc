@@ -169,6 +169,7 @@
         <file>shared/qml/components/equipment/HyPipeConnector.qml</file>
         <file>shared/qml/components/equipment/HyPipeSegment.qml</file>
         <file>shared/qml/components/process/HyBelt.qml</file>
+        <file>shared/qml/components/process/HyPIDCanvas.qml</file>
         <file>shared/qml/components/process/HyPipeAnimation.qml</file>
         <file>shared/qml/components/video/HyCamera.qml</file>        <file>src/SceneGraph/SceneTemplate.qml</file>
         <file>src/SceneGraph/SceneInstance.qml</file>

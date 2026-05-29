@@ -1,0 +1,129 @@
+{
+  "title": "料仓储存与出料监控 P&ID",
+  "width": 900,
+  "height": 600,
+  "nodes": [
+    {
+      "id": "conveyor-01",
+      "type": "conveyor",
+      "label": "进料皮带 CV-01",
+      "x": 80,
+      "y": 80,
+      "dataFields": ["速度: 2.0m/s", "流量: 320t/h", "电机电流: 65.4A"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "silo-01",
+      "type": "silo",
+      "label": "一号料仓 S-01",
+      "x": 80,
+      "y": 280,
+      "dataFields": ["料位: 12.5m", "储量: 1800t", "温度: 35.2°C"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "silo-02",
+      "type": "silo",
+      "label": "二号料仓 S-02",
+      "x": 280,
+      "y": 280,
+      "dataFields": ["料位: 8.3m", "储量: 1200t", "温度: 33.8°C"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "valve-01",
+      "type": "valve",
+      "label": "S-01 卸料阀 V-01",
+      "x": 80,
+      "y": 420,
+      "dataFields": ["开度: 60%", "状态: 开启", "排量: 180t/h"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "valve-02",
+      "type": "valve",
+      "label": "S-02 卸料阀 V-02",
+      "x": 280,
+      "y": 420,
+      "dataFields": ["开度: 45%", "状态: 开启", "排量: 130t/h"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "screen-01",
+      "type": "screen",
+      "label": "振动筛 SC-01",
+      "x": 480,
+      "y": 350,
+      "dataFields": ["振幅: 10mm", "频率: 18Hz", "处理量: 310t/h"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "cyclone-01",
+      "type": "cyclone",
+      "label": "旋风分离器 CY-01",
+      "x": 680,
+      "y": 150,
+      "dataFields": ["压差: 2.5kPa", "分离效率: 98.5%", "入口风速: 18m/s"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "conveyor-02",
+      "type": "conveyor",
+      "label": "出料皮带 CV-02",
+      "x": 680,
+      "y": 350,
+      "dataFields": ["速度: 2.2m/s", "流量: 280t/h", "电机电流: 58.7A"],
+      "deviceStateIndex": 0
+    }
+  ],
+  "edges": [
+    {
+      "from": "conveyor-01",
+      "to": "silo-01",
+      "medium": "material",
+      "label": "进料"
+    },
+    {
+      "from": "conveyor-01",
+      "to": "silo-02",
+      "medium": "material",
+      "label": "进料"
+    },
+    {
+      "from": "silo-01",
+      "to": "valve-01",
+      "medium": "material",
+      "label": "出料"
+    },
+    {
+      "from": "silo-02",
+      "to": "valve-02",
+      "medium": "material",
+      "label": "出料"
+    },
+    {
+      "from": "valve-01",
+      "to": "screen-01",
+      "medium": "material",
+      "label": "待筛分"
+    },
+    {
+      "from": "valve-02",
+      "to": "screen-01",
+      "medium": "material",
+      "label": "待筛分"
+    },
+    {
+      "from": "screen-01",
+      "to": "conveyor-02",
+      "medium": "material",
+      "label": "成品"
+    },
+    {
+      "from": "screen-01",
+      "to": "cyclone-01",
+      "medium": "air",
+      "label": "含尘气"
+    }
+  ]
+}
