@@ -20,6 +20,28 @@ Guide scoped documentation restructuring and migration work in Huayan.
 - Canonical destination rules.
 - Required archive or superseded-directory handling.
 
+## Outputs
+
+- Migration file mapping: list of source paths → destination paths for every moved/relinked document within the approved scope.
+- Changed files inventory: scoped list of files added, moved, deleted, or re-indexed.
+- Link integrity evidence: results of scoped reference/link search (`rg`) confirming no broken references introduced.
+- Git diff hygiene: `git diff --check` output confirming no whitespace or encoding violations.
+- Out-of-scope confirmation: explicit statement that no files outside the approved scope were modified.
+
+## QA Scenarios
+
+### Scenario: File move preserves content and links
+
+- **Tool**: `git diff --check`, `rg` (ripgrep) for reference search.
+- **Preconditions**: A docs migration moves 5 files but accidentally modifies a 6th file outside the approved scope.
+- **Steps**:
+  1. Run migration commands within the approved scope.
+  2. Search for out-of-scope changes with `git diff --name-only`.
+  3. Revert the unintended file change.
+  4. Re-run validation and confirm clean diff.
+- **Expected Result**: Only approved-scope files are modified; diff is clean.
+- **Evidence**: `git diff --check` output, `git diff --name-only` list, migrated file inventory.
+
 ## Steps
 
 1. Read the GitHub Issue and PO comments for exact scope.

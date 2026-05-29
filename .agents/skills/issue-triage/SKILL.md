@@ -26,6 +26,27 @@ Provide a minimal intake procedure for deciding whether a Huayan Issue is ready 
 4. Check for open PR conflicts or Owner Gate dependencies.
 5. Decide whether the Issue is claimable, blocked, or requires PO clarification.
 
+## Outputs
+
+- Classification result: `atomic-task`, `parent`, `epic`, `needs-splitting`, or `blocked` with supporting evidence.
+- Label suggestions: proposed labels (e.g., `atomic-task`, `needs-splitting`, `blocked`) for the GitHub Issue.
+- Scope clarity assessment: confirmation that acceptance criteria are present and unambiguous, or a list of missing criteria.
+- Blocking condition list: open PR conflicts, Owner Gate dependencies, or missing labels that prevent claiming.
+- Claimability verdict: `claimable`, `blocked`, or `needs-po-clarification` with explicit reasons.
+
+## QA Scenarios
+
+### Scenario: Open PR conflict — blocked
+
+- **Tool**: `gh pr list`, linked PR check via `gh issue view`.
+- **Preconditions**: Issue is atomic but an open PR already targets the same scope.
+- **Steps**:
+  1. Check linked PRs and open PR list for scope overlap.
+  2. Confirm at least one open PR would conflict.
+  3. Write blocked reason with conflicting PR number and scope description.
+- **Expected Result**: Triage verdict = `blocked`; conflict documented on Issue.
+- **Evidence**: Issue comment with conflicting PR reference and conflict description.
+
 ## Validation
 
 - `gh issue view <issue> --comments`

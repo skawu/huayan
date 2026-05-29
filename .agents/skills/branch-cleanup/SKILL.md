@@ -20,6 +20,19 @@ Provide a minimal, reusable procedure for Huayan branch-cleanup atomic tasks.
 - Source PR number.
 - Source branch name.
 
+## Outputs
+
+- Confirmed PR merge state: `mergedAt` timestamp and `mergeCommit` SHA via `gh pr view <pr> --json state,mergedAt,mergeCommit`.
+- Source branch not-in-use confirmation: no open PR references the source branch (`gh pr list --state open --head <branch>`).
+- Remote branch deletion confirmation: branch `<name>` deleted from `origin` with success exit code.
+- Re-verified branch absence: `git ls-remote --heads origin <branch>` returns empty; `gh api repos/<owner>/<repo>/branches/<branch>` returns 404.
+- GitHub Issue result comment: posted with evidence commands and output links.
+- Branch deletion evidence path: `gh api repos/<owner>/<repo>/branches/<branch>` → HTTP 404.
+
+## QA scenario
+
+- **Scenario**: Source branch appears deleted locally but still exists on remote. Worker verifies via `git ls-remote --heads origin <branch>` and `gh api`, detects the mismatch, re-issues remote deletion, then re-verifies absence before marking completed.
+
 ## Steps
 
 1. Read the cleanup Issue and use it as the only task source.

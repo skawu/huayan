@@ -29,6 +29,29 @@ Provide a consistent review checklist for Huayan pull requests.
 5. Check whether Owner Gate or other blocked conditions were missed.
 6. Summarize findings in severity order and propose the narrowest rework needed.
 
+## Outputs
+
+- Review report: structured markdown covering scope compliance, regression risk, validation evidence adequacy, and governance alignment.
+- Verdict format: one of `approved`, `changes-requested`, or `needs-owner-review`, with findings listed in severity order.
+- Changed files review: per-file assessment of regression risk, stale facts, invalid links, and governance drift.
+- Validation evidence check: pass/fail for each required validation category (build, test, encoding, scope).
+- Rework proposal: narrowest set of changes needed to resolve all findings, with file paths and suggested fixes.
+
+## QA Scenarios
+
+### Scenario: Stale doc link detected in approved-scope PR
+
+- **Tool**: `gh pr diff <pr> --name-only`, targeted file reads.
+- **Preconditions**: A PR changes 3 files within the approved scope but one file contains a stale doc link referencing a deleted section.
+- **Steps**:
+  1. Read PR diff and identify changed files.
+  2. Review each file for stale references, invalid links, or governance drift.
+  3. Detect the stale link in the file review.
+  4. Flag as a finding in the review report.
+  5. Propose minimal rework to update the link.
+- **Expected Result**: Stale link identified; rework proposal posted in review comment.
+- **Evidence**: Review report with severity-ranked findings, link to stale line, suggested fix.
+
 ## Validation
 
 - `gh pr view <pr> --json ...`
