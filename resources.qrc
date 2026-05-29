@@ -176,5 +176,15 @@
         <file>src/SceneGraph/SceneInstance.qml</file>
         <file>src/SceneGraph/SceneDataBinder.qml</file>
         <file>src/SceneGraph/SceneRenderer.qml</file>
-        <file>examples/projects/industry/coal-mining/belt-conveyor/BeltConveyorScene.qml</file></qresource>
+        <file>examples/projects/industry/coal-mining/belt-conveyor/BeltConveyorScene.qml</file>
+        <file>examples/projects/v1/air-compressor/scenes/PIDScene.qml</file>
+        <file>examples/projects/v1/power-environment/scenes/PIDScene.qml</file>
+        <file>examples/projects/v1/pump-station/scenes/PIDScene.qml</file>
+        <file>examples/projects/v1/pump-station/scenes/pump-station-pid.json</file>
+        <file>examples/projects/v1/power-environment/scenes/power-environment-pid.json</file>
+        <file>examples/projects/v1/video-joint/scenes/PIDScene.qml</file>
+        <file>examples/projects/v1/video-joint/scenes/video-joint-pid.json</file>
+        <file>examples/projects/v1/silo-storage/scenes/PIDScene.qml</file>
+        <file>examples/projects/v1/silo-storage/scenes/silo-storage-pid.json</file>
+        <file>examples/projects/v1/conveyor-line/scenes/PIDScene.qml</file></qresource>
 </RCC>
