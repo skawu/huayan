@@ -164,6 +164,10 @@
         <file>shared/qml/components/equipment/HyValve.qml</file>
         <file>shared/qml/components/equipment/HyMotor.qml</file>
         <file>shared/qml/components/equipment/HyTank.qml</file>
+        <file>shared/qml/components/equipment/HyFan.qml</file>
+        <file>shared/qml/components/equipment/HyCompressor.qml</file>
+        <file>shared/qml/components/equipment/HyPipeConnector.qml</file>
+        <file>shared/qml/components/equipment/HyPipeSegment.qml</file>
         <file>shared/qml/components/process/HyBelt.qml</file>
         <file>shared/qml/components/process/HyPipeAnimation.qml</file>
         <file>shared/qml/components/video/HyCamera.qml</file>        <file>src/SceneGraph/SceneTemplate.qml</file>
