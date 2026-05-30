@@ -3,11 +3,13 @@
 > Status: canonical-draft
 > Language: CN
 > Maintainer: Project Owner
-> Issue: #619
+> Issue: #619, #632
 
 本文定义 Huayan AI Project OS 中工具、插件、Agent Runtime、外部 Skill 和自动化服务的适配边界。
 
 核心原则：工具可以增强执行效率，但不得替代制度、事实源、Owner Gate 或验证证据。
+
+`tool-adapter-policy.md` 负责定义准入原则、边界和禁止事项；`tool-adapter-registry.md` 负责登记当前工具如何挂载到 AI Project OS Core 节点。Policy 高于 Registry；Registry 如与 Policy 冲突，必须通过 PR 修正 Registry。
 
 ---
 
@@ -29,20 +31,23 @@
 
 适配器只实现节点，不拥有项目裁决权。
 
+当前已登记的适配关系见 `tool-adapter-registry.md`。
+
 ---
 
 ## 2. 适配器准入规则
 
-任何新工具、插件、外部 Skill、MCP 服务、Webhook、自动化服务进入 Huayan 默认链路前，必须满足：
+任何新工具、插件、外部 Skill、MCP 服务、Webhook 或自动化服务进入 Huayan 默认链路前，必须满足：
 
 1. 有明确用途。
 2. 有替代方案或降级方案。
 3. 不绕过 GitHub Issue / PR / Owner Gate。
-4. 不写入密钥、令牌、客户数据或生产配置。
+4. 不写入敏感配置、客户数据或生产配置。
 5. 不改变 Qt / QML / C++ / CMake 技术主线。
 6. 不引入 GPL-only 或 Commercial-only 风险依赖。
 7. 不制造第二套 canonical 规范源。
 8. 高风险工具必须经过 Owner Gate。
+9. 先在 `tool-adapter-registry.md` 登记适配节点、权限边界、输出位置、Owner Gate 和降级方案。
 
 ---
 
@@ -57,6 +62,8 @@
 | `.omo/` | 已存在 | Oh-My-OpenAgent 运行状态与计划输出 | 否 |
 | OpenGraph | 未纳入 | 暂无核心研发用途 | 否 |
 
+具体节点挂载关系以 `tool-adapter-registry.md` 为准。
+
 ---
 
 ## 4. OpenSpec 适配策略
@@ -69,6 +76,7 @@ OpenSpec 可用于中大型变更的规格化，但必须遵守：
 4. OpenSpec apply 不得直接推 main。
 5. OpenSpec 生成的 `.opencode/commands/` 或 `.opencode/skills/` 只能作为兼容层。
 6. `.agents/skills/` 仍是 Huayan 技能源。
+7. OpenSpec 适配范围必须遵守 `tool-adapter-registry.md` 中的 OpenSpec Adapter 条目。
 
 ---
 
@@ -82,6 +90,7 @@ OpenCode 是可选执行 Runtime。Huayan 对 OpenCode 的要求是：
 4. 以分支 + PR 交付。
 5. 不直接推 main。
 6. 不将 `.opencode/` 变成第二套规范源。
+7. OpenCode 适配范围必须遵守 `tool-adapter-registry.md` 中的 OpenCode Adapter 条目。
 
 启用 Oh-My-OpenAgent 后，不要求继续使用 OpenCode 原生 plan/build 作为用户可见入口，但 Planning / Execution 两个抽象节点仍必须存在。
 
@@ -105,6 +114,7 @@ Oh-My-OpenAgent 是 OpenCode 的协作增强层。Huayan 允许其用于：
 4. Oh-My-OpenAgent 不得自动合并 PR。
 5. Oh-My-OpenAgent 不得自动关闭 Issue。
 6. Oh-My-OpenAgent 不得扩大 Issue 范围。
+7. Oh-My-OpenAgent 适配范围必须遵守 `tool-adapter-registry.md` 中的 Oh-My-OpenAgent Adapter 条目。
 
 ---
 
@@ -119,20 +129,13 @@ OpenGraph 当前没有进入 Huayan 核心研发闭环的必要性。
 3. 不为凑组合新增 OpenGraph 配置。
 4. 如后续官网、文档站、发布页、链接预览需要，再通过单独 Issue 评估。
 
-后续如启用，只能作为 Publishing / Branding Adapter。
+后续如启用，只能作为 Publishing / Branding Adapter，并先登记到 `tool-adapter-registry.md`。
 
 ---
 
 ## 8. 工具输出治理
 
-工具输出包括：
-
-- Agent 计划。
-- 自动生成日志。
-- `.omo/` 状态文件。
-- OpenSpec 临时 change。
-- 自动 review 摘要。
-- AI 生成的任务拆分。
+工具输出包括 Agent 计划、自动生成日志、`.omo/` 状态文件、OpenSpec 临时 change、自动 review 摘要、AI 生成的任务拆分。
 
 这些内容必须经过以下处理后才能成为项目规范：
 
@@ -152,7 +155,7 @@ OpenGraph 当前没有进入 Huayan 核心研发闭环的必要性。
 1. 使用 UTF-8。
 2. 不含明显乱码。
 3. 不含本机绝对路径作为事实源。
-4. 不含密钥、令牌、Webhook 或客户数据。
+4. 不含敏感配置或客户数据。
 5. 通过文本编码检查或给出明确 blocked 原因。
 
 发现乱码工具输出时，不应继续把该输出作为任务依据；应先回到 GitHub Issue / canonical 文档重新确认。
@@ -170,6 +173,8 @@ OpenGraph 当前没有进入 Huayan 核心研发闭环的必要性。
 | GitHub 不可用 | 需要临时替代 Work Item 系统，并在恢复后回写 |
 | OpenGraph 不可用 | 无影响；当前未纳入核心流程 |
 
+更细的工具级降级方案见 `tool-adapter-registry.md`。
+
 ---
 
 ## 11. 适配器变更要求
@@ -184,5 +189,6 @@ OpenGraph 当前没有进入 Huayan 核心研发闭环的必要性。
 6. 是否需要 Owner Gate。
 7. 降级方案。
 8. 验证方式。
+9. 是否需要更新 `tool-adapter-registry.md`。
 
 不得用“工具更先进”作为引入理由。
