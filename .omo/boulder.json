@@ -6,9 +6,9 @@
       "work_id": "industry-framework-redesign-5a9937c0",
       "active_plan": "F:\\workspace\\scada\\opencode\\huayan\\.omo\\plans\\industry-framework-redesign.md",
       "plan_name": "industry-framework-redesign",
-      "status": "active",
+      "status": "completed",
       "started_at": "2026-05-29T09:53:54.114Z",
-      "updated_at": "2026-05-29T09:57:27.334Z",
+      "updated_at": "2026-05-29T10:20:58.977Z",
       "session_ids": [
         "ses_1936dd78dffejR0oJVMNQeabzB"
       ],
@@ -28,13 +28,15 @@
           "started_at": "2026-05-29T09:57:27.334Z",
           "status": "running"
         }
-      }
+      },
+      "ended_at": "2026-05-29T10:20:58.977Z",
+      "elapsed_ms": 1624863
     }
   },
   "active_plan": "F:\\workspace\\scada\\opencode\\huayan\\.omo\\plans\\industry-framework-redesign.md",
   "started_at": "2026-05-29T09:53:54.114Z",
-  "status": "active",
-  "updated_at": "2026-05-29T09:57:27.334Z",
+  "status": "completed",
+  "updated_at": "2026-05-29T10:20:58.977Z",
   "session_ids": [
     "ses_1936dd78dffejR0oJVMNQeabzB"
   ],
@@ -55,5 +57,7 @@
       "status": "running"
     }
   },
-  "agent": "atlas"
+  "agent": "atlas",
+  "ended_at": "2026-05-29T10:20:58.977Z",
+  "elapsed_ms": 1624863
 }
