@@ -177,6 +177,10 @@
         <file>src/SceneGraph/SceneDataBinder.qml</file>
         <file>src/SceneGraph/SceneRenderer.qml</file>
         <file>examples/projects/industry/coal-mining/belt-conveyor/BeltConveyorScene.qml</file>
+        <file>examples/projects/industry/coal-mining/ventilation-gas/VentilationScene.qml</file>
+        <file>examples/projects/industry/coal-mining/pump-station/DrainageScene.qml</file>
+        <file>examples/projects/industry/chemical/reactor-monitoring/ReactorScene.qml</file>
+        <file>examples/projects/industry/power-grid/substation-monitoring/SubstationScene.qml</file>
         <file>examples/projects/v1/air-compressor/scenes/PIDScene.qml</file>
         <file>examples/projects/v1/power-environment/scenes/PIDScene.qml</file>
         <file>examples/projects/v1/pump-station/scenes/PIDScene.qml</file>
