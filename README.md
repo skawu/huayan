@@ -28,7 +28,7 @@ Huayan is open-source, local-first, and under active development. The current ve
 | User | [Quickstart](#quickstart), [Examples](#examples), `docs/07-release/` | Build, run examples, and understand current limitations |
 | Product / PO / Business owner | `docs/01-product/`, `docs/02-roadmap/` | Product baseline, business architecture, roadmap, release gate |
 | Architect | `docs/03-architecture/` | Technical architecture, model, Runtime / Designer boundaries |
-| Developer / Contributor | [Quickstart](#quickstart), `docs/04-development/`, `tests/README.md` | Build, test, dependency, security, and CI guidance |
+| Developer / Contributor | [Quickstart](#quickstart), [Local AI Tooling](#local-ai-tooling), `docs/04-development/`, `tests/README.md` | Build, test, dependency, local AI tooling, security, and CI guidance |
 | Designer / UI/UX | `docs/06-design/` | Design system, UI/UX, visual assets |
 | QA / Release Manager | `docs/07-release/`, `docs/02-roadmap/` | Release checklist, validation, known limitations |
 | AI Worker / PO Agent | `AGENTS.md`, `docs/05-ai-project-os/` | Handoff, task execution, Batch, PO / worker coordination |
@@ -46,6 +46,30 @@ AI Project OS 是围绕 GitHub 事实源、Issue 任务池、PR 门禁、审计�
 ```
 
 完整治理规范见 `docs/05-ai-project-os/`。
+
+### Local AI Tooling
+
+A developer should be able to clone Huayan, install local AI tooling, let the tool initialize itself from project rules, and then ask the AI to work on a GitHub Issue.
+
+Start here:
+
+- `docs/05-ai-project-os/local-ai-tooling-quickstart.md`
+- `AGENTS.md`
+- `docs/05-ai-project-os/README.md`
+
+Expected local flow:
+
+```text
+git clone
+  -> README
+  -> install local AI tool
+  -> start tool in repository root
+  -> tool reads AGENTS.md and docs/05-ai-project-os/
+  -> developer provides GitHub Issue number
+  -> AI works through Issue / Branch / PR / Validation
+```
+
+Local AI tooling must not enable MCP, hooks, webhook, external Skill Pack, CodeGraph index, auto-fix loop, auto-merge, or auto-close by default.
 
 ---
 
