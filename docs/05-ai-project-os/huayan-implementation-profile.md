@@ -3,7 +3,7 @@
 > Status: canonical-draft
 > Language: CN
 > Maintainer: Project Owner
-> Issue: #619, #636
+> Issue: #619, #636, #638
 
 本文定义 Huayan 对 `ai-project-os-core.md` 的项目级适配。通用 AI Project OS Core 不绑定具体项目；本文才绑定 Huayan 的事实源、技术栈、工具链和验收规则。
 
@@ -56,6 +56,8 @@ Huayan 主线 = Qt/QML 工程界面与运行壳 + 标准 C++ 后台业务 / 领�
 
 标准 C++ 后台业务 / 领域运行时是 Huayan 的一等主线，不是 Qt/QML 的附属胶水层。后续大量业务逻辑应优先沉淀为可测试、可复用、与 UI 解耦的标准 C++ 模块，再由 Runtime / Designer / QML 层进行编排、展示和交互。
 
+标准 C++ 后台业务的分层、依赖方向、QML 边界、ProjectDocument 边界和工具适配要求以 `standard-cpp-backend-architecture.md` 为准。
+
 ---
 
 ## 4. Huayan 不可漂移原则
@@ -71,8 +73,9 @@ AI 执行者必须遵守：
 7. 禁止 QML 直连协议。
 8. 禁止 Web / React / Vue / Electron 替代 Designer 或 Runtime 主线。
 9. 禁止把标准 C++ 后台业务降格为 UI 胶水层或脚本化临时实现。
-10. 禁止引入 GPL-only 或 Commercial-only 风险依赖。
-11. 不得删除日志、测试、断言或错误处理来掩盖失败。
+10. 新增或重构后台业务时，应优先遵守 `standard-cpp-backend-architecture.md` 的分层与边界规则。
+11. 禁止引入 GPL-only 或 Commercial-only 风险依赖。
+12. 不得删除日志、测试、断言或错误处理来掩盖失败。
 
 ---
 
@@ -111,6 +114,7 @@ OpenSpec 用于规格化中大型变更，适合：
 - 新功能闭环。
 - 架构影响明确的改动。
 - 多模块设计。
+- 标准 C++ 后台业务、领域模型或运行时核心变更。
 - 需要 Spec / Design / Tasks 分离的任务。
 
 OpenSpec 不替代：
