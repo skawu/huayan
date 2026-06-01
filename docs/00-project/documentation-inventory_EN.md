@@ -4,6 +4,8 @@
 > Maintainer: Codex Worker
 > Last updated: 2026-05-21
 > Source Issue: #446
+> Language: EN
+> Pair: docs/00-project/documentation-inventory_CN.md
 
 ## Notes
 

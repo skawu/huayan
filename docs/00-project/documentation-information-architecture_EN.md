@@ -4,8 +4,8 @@
 > Language: EN
 > Maintainer: Project Owner
 > Last updated: 2026-05-21
-> Pair: docs/00-project/documentation-information-architecture_CN.md
 > Issue: #443, #387
+> Pair: docs/00-project/documentation-information-architecture_CN.md
 
 ## 1. Purpose
 
