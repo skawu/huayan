@@ -29,7 +29,6 @@ This directory is the current entry for project facts, documentation governance,
 | `documentation-information-architecture_EN.md` | Audience, directory boundary, and bilingual maintenance rules. |
 | `documentation-governance-standard.md` | Status, lifecycle, and documentation governance baseline. |
 | `documentation-target-tree.md` | Target docs tree and directory responsibilities. |
-| `documentation-migration-plan.md` | Migration, archive, and deletion plan. |
 
 ## What Should Not Go Here
 

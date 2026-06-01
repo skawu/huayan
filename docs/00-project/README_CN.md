@@ -29,7 +29,6 @@
 | `documentation-information-architecture_CN.md` | 用户入口、目录边界与双语维护规则。 |
 | `documentation-governance-standard.md` | 文档状态、生命周期与治理基线。 |
 | `documentation-target-tree.md` | 目标 docs 目录树与目录职责。 |
-| `documentation-migration-plan.md` | 迁移、归档与删除计划。 |
 
 ## 不应放入本目录的内容
 
