@@ -1,5 +1,18 @@
 ﻿pragma ComponentBehavior: Bound
 
+/*!
+    \qmltype BeltConveyorScene
+    \brief Coal mine belt conveyor monitoring overview scene (speed, load, motor).
+
+    Single-page prototype scene for coal mine main belt conveyor monitoring
+    per MT/T 1003-2006 and Huayan KTC protection standards. Displays real-time
+    data for belt speed, coal flow rate, motor current/temperature, deviation
+    sensors, and smoke detectors with integrated camera and trend views.
+
+    Pages: Single-page layout (Overview)
+    Data source: mock/data.json
+*/
+
 import QtQuick
 import "../../../../../shared/qml/components/base"
 import "../../../../../shared/qml/components/display"
@@ -15,13 +28,17 @@ Item {
     width: 640
     height: 600
 
-    property string sceneJsonPath: "belt-conveyor-scene.json"
+    readonly property string sceneJsonPath: Qt.resolvedUrl("belt-conveyor-scene.json")
+
+    /* ----- Data model ----- */
 
     // Background
     Rectangle {
         anchors.fill: parent
         color: "#2D2D2D"
     }
+
+    /* ----- Appearance ----- */
 
     // SceneGraph components
     SceneTemplate {
@@ -148,6 +165,8 @@ Item {
         }
     }
 
+    /* ----- Status bar ----- */
+
     // Status bar
     Rectangle {
         anchors.bottom: parent.bottom
@@ -163,6 +182,8 @@ Item {
             color: "#4CAF50"
         }
     }
+
+    /* ----- Data loading ----- */
 
     Component.onCompleted: {
         sceneLoader.loadScene(sceneJsonPath)

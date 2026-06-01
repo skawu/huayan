@@ -1,5 +1,19 @@
 pragma ComponentBehavior: Bound
 
+/*!
+    \qmltype ReactorScene
+    \brief Chemical reactor monitoring overview scene (temperature, pressure, SIS).
+
+    Multi-page prototype scene for chemical stirred tank reactor (STR) monitoring
+    per GB/T 50770-2013 and ISA-88 batch control standards. Displays real-time
+    data for reaction temperature, pressure, liquid level, agitator motor
+    parameters, jacket temperature, feed flow, pH, and SIS safety interlock
+    status across overview, batch process, and equipment detail pages.
+
+    Pages: Overview (P0) → Batch Process (P1) → Equipment Detail (P2)
+    Data source: mock/data.json
+*/
+
 import QtQuick
 import "../../../../../shared/qml/components/base"
 import "../../../../../shared/qml/components/display"
@@ -15,14 +29,18 @@ Item {
     width: 640
     height: 600
 
-    property string sceneJsonPath: "reactor-scene.json"
+    readonly property string sceneJsonPath: Qt.resolvedUrl("reactor-scene.json")
     property int currentPage: 0  // 0=Overview, 1=Process, 2=Detail
+
+    /* ----- Data model ----- */
 
     // Background
     Rectangle {
         anchors.fill: parent
         color: "#2D2D2D"
     }
+
+    /* ----- Appearance ----- */
 
     // SceneGraph components
     SceneTemplate {
@@ -53,6 +71,8 @@ Item {
             statusText.text = "场景渲染完成"
         }
     }
+
+    /* ----- Page navigation ----- */
 
     // ── Page Navigation ──
     Item {
@@ -941,6 +961,8 @@ Item {
         }
     }
 
+    /* ----- Status bar ----- */
+
     // Status bar
     Rectangle {
         anchors.bottom: parent.bottom
@@ -956,6 +978,8 @@ Item {
             color: "#4CAF50"
         }
     }
+
+    /* ----- Data loading ----- */
 
     // Update status text on page change
     onCurrentPageChanged: {

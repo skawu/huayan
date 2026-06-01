@@ -1,5 +1,18 @@
 pragma ComponentBehavior: Bound
 
+/*!
+    \qmltype PharmaScene
+    \brief Pharmaceutical reactor CPP monitoring and cleanroom environmental control scene.
+
+    Multi-page prototype scene for API manufacturing reactor monitoring covering critical process
+    parameters (temperature, pressure, pH, agitation), SIS interlocks, HVAC cleanroom control,
+    WFI/purified water systems, and airborne particle monitoring across CPP, batch, and
+    cleanroom pages.
+
+    Pages: CPP Monitoring (P0) → Batch Process (P1) → Cleanroom (P2)
+    Data source: mock/pharma-scene.json
+*/
+
 import QtQuick
 import "../../../../../shared/qml/components/base"
 import "../../../../../shared/qml/components/display"
@@ -15,15 +28,18 @@ Item {
     width: 640
     height: 600
 
-    property string sceneJsonPath: "pharma-scene.json"
+    /* ----- Data model ----- */
+    readonly property string sceneJsonPath: Qt.resolvedUrl("pharma-scene.json")
     property int currentPage: 0
 
+    /* ----- Appearance ----- */
     // Background
     Rectangle {
         anchors.fill: parent
         color: "#2D2D2D"
     }
 
+    /* ----- Data loading ----- */
     // SceneGraph components
     SceneTemplate {
         id: sceneLoader
@@ -54,6 +70,7 @@ Item {
         }
     }
 
+    /* ----- Page navigation ----- */
     // Nav buttons
     Row {
         x: 550; y: 6
@@ -524,6 +541,7 @@ Item {
         }
     }
 
+    /* ----- Status bar ----- */
     // Status bar
     Rectangle {
         anchors.bottom: parent.bottom

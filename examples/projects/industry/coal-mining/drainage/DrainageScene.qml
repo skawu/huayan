@@ -1,5 +1,18 @@
 pragma ComponentBehavior: Bound
 
+/*!
+    \qmltype DrainageScene
+    \brief Coal mine drainage monitoring overview scene (pumps, water level, flow).
+
+    Multi-page prototype scene for coal mining main drainage pump station
+    monitoring. Displays real-time data for MD/D/DF multistage centrifugal pumps,
+    sump water level, drainage flow rate, outlet pressure, electric gate valves,
+    and motor status across overview, process, and detail pages.
+
+    Pages: Overview (P0) → Process (P1) → Detail (P2)
+    Data source: mock/data.json
+*/
+
 import QtQuick
 import QtQuick.Controls
 import "../../../../../shared/qml/components/base"
@@ -16,14 +29,18 @@ Item {
     width: 640
     height: 600
 
-    property string sceneJsonPath: "drainage-scene.json"
+    readonly property string sceneJsonPath: Qt.resolvedUrl("drainage-scene.json")
     property int currentPage: 0
+
+    /* ----- Data model ----- */
 
     // Background
     Rectangle {
         anchors.fill: parent
         color: "#2D2D2D"
     }
+
+    /* ----- Appearance ----- */
 
     // SceneGraph components
     SceneTemplate {
@@ -40,6 +57,8 @@ Item {
     SceneInstance { id: sceneInstance; onInstanceReady: { console.log("Instance ready") } }
     SceneDataBinder { id: dataBinder }
     SceneRenderer { id: sceneRenderer; onRenderComplete: { console.log("Render complete"); statusText.text = "排水监控场景渲染完成" } }
+
+    /* ----- Page navigation ----- */
 
     // ── Page navigation ──
     Rectangle {
@@ -397,6 +416,8 @@ Item {
         }
     }
 
+    /* ----- Status bar ----- */
+
     // ── Status bar ──
     Rectangle {
         id: statusBar
@@ -413,6 +434,8 @@ Item {
             color: "#4CAF50"
         }
     }
+
+    /* ----- Data loading ----- */
 
     Component.onCompleted: {
         sceneLoader.loadScene(sceneJsonPath)

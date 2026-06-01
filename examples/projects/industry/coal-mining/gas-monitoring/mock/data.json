@@ -1,0 +1,43 @@
+﻿{
+  "data": {
+    "timestamp": "2026-05-30T10:00:00.000Z",
+    "tags": {
+      "gas_concentration_1": 0.35,
+      "gas_concentration_2": 0.28,
+      "gas_concentration_3": 0.52,
+      "gas_concentration_4": 0.18,
+      "gas_threshold_alarm": 0.75,
+      "gas_threshold_warning": 0.50,
+      "co_concentration_1": 8.0,
+      "co_concentration_2": 15.0,
+      "co_threshold_alarm": 24.0,
+      "wind_speed_entry": 2.5,
+      "wind_speed_return": 4.2,
+      "wind_speed_working": 1.8,
+      "temperature_working": 26.3,
+      "temperature_return": 24.1,
+      "negative_pressure": 180.0,
+      "feed_status_1": 1,
+      "feed_status_2": 1,
+      "feed_status_3": 1,
+      "gas_power_interlock": 1,
+      "wind_gas_interlock": 1,
+      "breaker_status": 1,
+      "gas_alert_active": "正常",
+      "mine_status": "正常生产",
+      "gas_concentration_alarm_1": 0.82,
+      "gas_concentration_alarm_2": 0.91,
+      "feed_status_alarm_1": 0,
+      "gas_alert_alarm": "预警中",
+      "breaker_status_alarm": 0,
+      "sensor_online_1": 1,
+      "sensor_online_2": 1,
+      "sensor_online_3": 1,
+      "sensor_online_4": 1,
+      "sensor_fault": 0,
+      "kj_monitoring_station": 1,
+      "communication_status": 1,
+      "ups_status": 1
+    }
+  }
+}

@@ -1,5 +1,19 @@
 pragma ComponentBehavior: Bound
 
+/*!
+    \qmltype SubstationScene
+    \brief Power substation monitoring overview scene (single-line diagram, transformer, feeder).
+
+    Multi-page prototype scene for electrical substation monitoring
+    per DL/T 860 (IEC 61850) standards. Displays real-time electrical parameters
+    including bus voltage, transformer load, power flow, protection status, and
+    feeder status across primary single-line diagram, transformer detail, and
+    feeder status pages.
+
+    Pages: Single-Line Diagram (P0) → Transformer Detail (P1) → Feeder Status (P2)
+    Data source: mock/data.json
+*/
+
 import QtQuick
 import "../../../../../shared/qml/components/base"
 import "../../../../../shared/qml/components/display"
@@ -15,14 +29,18 @@ Item {
     width: 640
     height: 600
 
-    property string sceneJsonPath: "substation-scene.json"
+    readonly property string sceneJsonPath: Qt.resolvedUrl("substation-scene.json")
     property int currentPage: 0
+
+    /* ----- Data model ----- */
 
     // Background
     Rectangle {
         anchors.fill: parent
         color: "#0a1020"
     }
+
+    /* ----- Appearance ----- */
 
     // SceneGraph components
     SceneTemplate {
@@ -53,6 +71,8 @@ Item {
             statusText.text = "变电站场景渲染完成"
         }
     }
+
+    /* ----- Page navigation ----- */
 
     // ── Navigation bar ──
     Rectangle {
@@ -625,6 +645,8 @@ Item {
         }
     }
 
+    /* ----- Status bar ----- */
+
     // ── Status bar ──
     Rectangle {
         anchors.bottom: parent.bottom
@@ -640,6 +662,8 @@ Item {
             color: "#4CAF50"
         }
     }
+
+    /* ----- Data loading ----- */
 
     Component.onCompleted: {
         sceneLoader.loadScene(sceneJsonPath)

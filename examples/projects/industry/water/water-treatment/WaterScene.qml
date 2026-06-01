@@ -1,5 +1,18 @@
 pragma ComponentBehavior: Bound
 
+/*!
+    \qmltype WaterScene
+    \brief Water treatment plant monitoring overview scene (inlet, biological, effluent).
+
+    Multi-page prototype scene for municipal wastewater treatment process monitoring
+    per GB 18918-2002 discharge standards. Displays real-time water quality parameters
+    including COD, NH₃-N, TP, pH, DO, and flow rates across overview, process flow,
+    and equipment detail pages.
+
+    Pages: Overview (P0) → Process Flow (P1) → Equipment Detail (P2)
+    Data source: mock/data.json
+*/
+
 import QtQuick
 import "../../../../../shared/qml/components/base"
 import "../../../../../shared/qml/components/display"
@@ -15,14 +28,18 @@ Item {
     width: 640
     height: 600
 
-    property string sceneJsonPath: "water-treatment-scene.json"
+    readonly property string sceneJsonPath: Qt.resolvedUrl("water-treatment-scene.json")
     property int currentPage: 0  // 0=Overview, 1=Process, 2=Detail
+
+    /* ----- Data model ----- */
 
     // Background
     Rectangle {
         anchors.fill: parent
         color: "#2D2D2D"
     }
+
+    /* ----- Appearance ----- */
 
     // SceneGraph components
     SceneTemplate {
@@ -53,6 +70,8 @@ Item {
             statusText.text = "场景渲染完成"
         }
     }
+
+    /* ----- Page navigation ----- */
 
     // ── Page Navigation ──
     Item {
@@ -1065,6 +1084,8 @@ Item {
         }
     }
 
+    /* ----- Status bar ----- */
+
     // Status bar
     Rectangle {
         anchors.bottom: parent.bottom
@@ -1080,6 +1101,8 @@ Item {
             color: "#4CAF50"
         }
     }
+
+    /* ----- Data loading ----- */
 
     // Update status text on page change
     onCurrentPageChanged: {

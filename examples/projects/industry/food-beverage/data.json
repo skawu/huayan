@@ -1,0 +1,31 @@
+﻿{
+  "data": {
+    "timestamp": "2026-05-30T10:00:00.000Z",
+    "tags": {
+      "uht_temp": { "value": 139.5, "unit": "℃", "status": "normal" },
+      "pasteurization_temp": { "value": 139.5, "unit": "℃", "status": "normal" },
+      "pasteurization_time": { "value": 15, "unit": "s", "status": "normal" },
+      "holding_tube_temp": { "value": 138.8, "unit": "℃", "status": "normal" },
+      "f0_value": { "value": 12.5, "unit": "F", "status": "normal" },
+      "homogenizer_pressure": { "value": 18.5, "unit": "MPa", "status": "normal" },
+      "homogenizer_temp": { "value": 65, "unit": "℃", "status": "normal" },
+      "filling_line_speed": { "value": 180, "unit": "瓶/min", "status": "normal" },
+      "filling_level": { "value": 195, "unit": "mm", "status": "normal" },
+      "filling_line_status": { "value": "运行", "unit": "", "status": "normal" },
+      "capping_torque": { "value": 2.2, "unit": "N·m", "status": "normal" },
+      "net_weight": { "value": 502, "unit": "g", "status": "normal" },
+      "rejection_rate": { "value": 0.5, "unit": "%", "status": "normal" },
+      "raw_milk_temp": { "value": 4.5, "unit": "℃", "status": "normal" },
+      "raw_milk_flow": { "value": 25, "unit": "m/h", "status": "normal" },
+      "buffer_tank_level": { "value": 68.5, "unit": "%", "status": "normal" },
+      "product_temp": { "value": 6.2, "unit": "℃", "status": "normal" },
+      "ph_raw": { "value": 6.75, "unit": "pH", "status": "normal" },
+      "ph_product": { "value": 6.52, "unit": "pH", "status": "normal" },
+      "cip_phase": { "value": "待机", "unit": "", "status": "normal" },
+      "cip_temp": { "value": 25, "unit": "℃", "status": "normal" },
+      "cip_conductivity": { "value": 5, "unit": "S/cm", "status": "normal" },
+      "cip_caustic_conc": { "value": 1.5, "unit": "%", "status": "normal" },
+      "cip_progress": { "value": 0, "unit": "%", "status": "normal" }
+    }
+  }
+}

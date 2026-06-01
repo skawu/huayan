@@ -1,5 +1,17 @@
 pragma ComponentBehavior: Bound
 
+/*!
+    \qmltype FoodBeverageScene
+    \brief Food and beverage UHT sterilization and aseptic filling monitoring scene.
+
+    Multi-page prototype scene for beverage production covering UHT sterilization (temperature,
+    F₀ value), CIP online cleaning (alkali/acid wash sequence), HACCP critical control points,
+    filling line monitoring, and packaging quality across UHT, CIP, and HACCP pages.
+
+    Pages: UHT Sterilizer (P0) → CIP Cleaning (P1) → HACCP (P2)
+    Data source: mock/food-beverage-scene.json
+*/
+
 import QtQuick
 import "../../../../shared/qml/components/base"
 import "../../../../shared/qml/components/display"
@@ -15,15 +27,18 @@ Item {
     width: 640
     height: 600
 
-    property string sceneJsonPath: "food-beverage-scene.json"
+    /* ----- Data model ----- */
+    readonly property string sceneJsonPath: Qt.resolvedUrl("food-beverage-scene.json")
     property int currentPage: 0
 
+    /* ----- Appearance ----- */
     // Background
     Rectangle {
         anchors.fill: parent
         color: "#2D2D2D"
     }
 
+    /* ----- Data loading ----- */
     // SceneGraph components
     SceneTemplate {
         id: sceneLoader
@@ -54,6 +69,7 @@ Item {
         }
     }
 
+    /* ----- Page navigation ----- */
     // Nav buttons
     Row {
         x: 550; y: 6
@@ -542,6 +558,7 @@ Item {
         }
     }
 
+    /* ----- Status bar ----- */
     // Status bar
     Rectangle {
         anchors.bottom: parent.bottom

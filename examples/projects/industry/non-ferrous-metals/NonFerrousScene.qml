@@ -1,5 +1,18 @@
 pragma ComponentBehavior: Bound
 
+/*!
+    \qmltype NonFerrousScene
+    \brief Non-ferrous metals smelting and electrolysis monitoring scene.
+
+    Multi-page prototype scene for copper/aluminum metallurgy covering aluminum electrolysis
+    cell matrix (series current, voltage, current efficiency, anode effect management),
+    copper flash smelting and PS converter, and high-pressure digestion (Bayer process)
+    across electrolysis, process, and anode effect pages.
+
+    Pages: Electrolysis Cell (P0) → Cu/Al Process (P1) → Anode Effect (P2)
+    Data source: mock/non-ferrous-scene.json
+*/
+
 import QtQuick
 import "../../../../shared/qml/components/base"
 import "../../../../shared/qml/components/display"
@@ -15,15 +28,18 @@ Item {
     width: 640
     height: 600
 
-    property string sceneJsonPath: "non-ferrous-scene.json"
+    /* ----- Data model ----- */
+    readonly property string sceneJsonPath: Qt.resolvedUrl("non-ferrous-scene.json")
     property int currentPage: 0
 
+    /* ----- Appearance ----- */
     // Background
     Rectangle {
         anchors.fill: parent
         color: "#1e1a2a"
     }
 
+    /* ----- Data loading ----- */
     // SceneGraph components
     SceneTemplate {
         id: sceneLoader
@@ -54,6 +70,7 @@ Item {
         }
     }
 
+    /* ----- Page navigation ----- */
     // Nav buttons
     Row {
         x: 550; y: 6
@@ -483,6 +500,7 @@ Item {
         }
     }
 
+    /* ----- Status bar ----- */
     // Status bar
     Rectangle {
         anchors.bottom: parent.bottom

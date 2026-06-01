@@ -1,5 +1,18 @@
 pragma ComponentBehavior: Bound
 
+/*!
+    \qmltype CementScene
+    \brief Building materials cement rotary kiln and emission monitoring scene.
+
+    Multi-page prototype scene for cement production covering rotary kiln temperature profile,
+    preheater/calciner stages, grate cooler, raw mill and cement mill monitoring, quality
+    indicators (f-CaO, Blaine), SNCR denitrification, bag filter/ESP dust collection, and
+    CEMS continuous emission monitoring across kiln, mill, and CEMS pages.
+
+    Pages: Rotary Kiln (P0) → Mill Monitoring (P1) → CEMS Emission (P2)
+    Data source: mock/cement-scene.json
+*/
+
 import QtQuick
 import "../../../../shared/qml/components/base"
 import "../../../../shared/qml/components/display"
@@ -15,15 +28,18 @@ Item {
     width: 640
     height: 600
 
-    property string sceneJsonPath: "cement-scene.json"
+    /* ----- Data model ----- */
+    readonly property string sceneJsonPath: Qt.resolvedUrl("cement-scene.json")
     property int currentPage: 0
 
+    /* ----- Appearance ----- */
     // Background
     Rectangle {
         anchors.fill: parent
         color: "#2a2218"
     }
 
+    /* ----- Data loading ----- */
     // SceneGraph components
     SceneTemplate {
         id: sceneLoader
@@ -54,6 +70,7 @@ Item {
         }
     }
 
+    /* ----- Page navigation ----- */
     // Nav buttons
     Row {
         x: 550; y: 6
@@ -525,6 +542,7 @@ Item {
         }
     }
 
+    /* ----- Status bar ----- */
     // Status bar
     Rectangle {
         anchors.bottom: parent.bottom

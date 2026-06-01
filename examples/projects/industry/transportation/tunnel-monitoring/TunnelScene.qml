@@ -1,5 +1,17 @@
 pragma ComponentBehavior: Bound
 
+/*!
+    \qmltype TunnelScene
+    \brief Transportation tunnel environmental monitoring scene.
+
+    Multi-page prototype scene for tunnel monitoring covering environmental sensors
+    (CO/VI, visibility, wind speed), fire detection, traffic signals, and CCTV status
+    across overview, process, and detail pages.
+
+    Pages: Overview (P0) → Process (P1) → Detail (P2)
+    Data source: mock/tunnel-scene.json
+*/
+
 import QtQuick
 import "../../../../../shared/qml/components/base"
 import "../../../../../shared/qml/components/display"
@@ -15,15 +27,18 @@ Item {
     width: 640
     height: 600
 
-    property string sceneJsonPath: "tunnel-scene.json"
+    /* ----- Data model ----- */
+    readonly property string sceneJsonPath: Qt.resolvedUrl("tunnel-scene.json")
     property int currentPage: 0  // 0=Overview, 1=Process, 2=Detail
 
+    /* ----- Appearance ----- */
     // Background
     Rectangle {
         anchors.fill: parent
         color: "#2D2D2D"
     }
 
+    /* ----- Data loading ----- */
     // SceneGraph components
     SceneTemplate {
         id: sceneLoader
@@ -54,6 +69,7 @@ Item {
         }
     }
 
+    /* ----- Page navigation ----- */
     // ── Page Navigation ──
     Item {
         x: 30; y: 8
@@ -1211,6 +1227,7 @@ Item {
         }
     }
 
+    /* ----- Status bar ----- */
     // Status bar
     Rectangle {
         anchors.bottom: parent.bottom

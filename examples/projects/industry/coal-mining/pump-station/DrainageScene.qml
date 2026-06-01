@@ -1,5 +1,15 @@
 pragma ComponentBehavior: Bound
 
+/*!
+    \qmltype DrainageScene
+    \brief 煤矿泵站排水监控场景 - 多页原型.
+
+    Detailed description of the coal mine pump station drainage monitoring scene,
+    covering multi-stage centrifugal pumps, water level cascade control, motor
+    temperature/vibration monitoring, automatic pump rotation, and valve interlock
+    logic. This prototype provides comprehensive drainage pump station supervision.
+*/
+
 import QtQuick
 import "../../../../../shared/qml/components/base"
 import "../../../../../shared/qml/components/display"
@@ -15,7 +25,7 @@ Item {
     width: 640
     height: 600
 
-    property string sceneJsonPath: "drainage-scene.json"
+    readonly property string sceneJsonPath: Qt.resolvedUrl("drainage-scene.json")
 
     // Background
     Rectangle {

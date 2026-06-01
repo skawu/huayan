@@ -1,5 +1,18 @@
 pragma ComponentBehavior: Bound
 
+/*!
+    \qmltype GasMonitoringScene
+    \brief Coal mine gas safety monitoring overview scene (CH4, CO, wind speed).
+
+    Multi-page prototype scene for coal mining gas safety monitoring per
+    AQ 1029-2019. Displays real-time sensor data for CH4 concentration
+    (4 sensors), CO, wind speed, temperature, negative pressure, and
+    feed/interlock status across overview, process, and detail pages.
+
+    Pages: Overview (P0) → Process (P1) → Detail (P2)
+    Data source: mock/data.json
+*/
+
 import QtQuick
 import QtQuick.Controls
 import "../../../../../shared/qml/components/base"
@@ -16,14 +29,18 @@ Item {
     width: 640
     height: 600
 
-    property string sceneJsonPath: "gas-monitoring-scene.json"
+    readonly property string sceneJsonPath: Qt.resolvedUrl("gas-monitoring-scene.json")
     property int currentPage: 0
+
+    /* ----- Data model ----- */
 
     // Background
     Rectangle {
         anchors.fill: parent
         color: "#2D2D2D"
     }
+
+    /* ----- Appearance ----- */
 
     // SceneGraph components
     SceneTemplate {
@@ -40,6 +57,8 @@ Item {
     SceneInstance { id: sceneInstance; onInstanceReady: { console.log("Instance ready") } }
     SceneDataBinder { id: dataBinder }
     SceneRenderer { id: sceneRenderer; onRenderComplete: { console.log("Render complete"); statusText.text = "瓦斯监控场景渲染完成" } }
+
+    /* ----- Page navigation ----- */
 
     // ── Page navigation ──
     Rectangle {
@@ -359,6 +378,8 @@ Item {
         }
     }
 
+    /* ----- Status bar ----- */
+
     // ── Status bar ──
     Rectangle {
         id: statusBar
@@ -375,6 +396,8 @@ Item {
             color: "#4CAF50"
         }
     }
+
+    /* ----- Data loading ----- */
 
     Component.onCompleted: {
         sceneLoader.loadScene(sceneJsonPath)

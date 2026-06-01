@@ -1,5 +1,19 @@
 pragma ComponentBehavior: Bound
 
+/*!
+    \qmltype VentilationScene
+    \brief Coal mine ventilation monitoring overview scene (main fans, airflow, pressure).
+
+    Multi-page prototype scene for coal mining ventilation system monitoring
+    per MT/T 817-2007. Displays real-time data for main ventilation fans
+    (FBCDZ series), auxiliary fans, air door status, air volume, wind speed,
+    negative pressure, and fan vibration/temperature across overview,
+    process, and detail pages.
+
+    Pages: Overview (P0) → Process (P1) → Detail (P2)
+    Data source: mock/data.json
+*/
+
 import QtQuick
 import QtQuick.Controls
 import "../../../../../shared/qml/components/base"
@@ -16,14 +30,18 @@ Item {
     width: 640
     height: 600
 
-    property string sceneJsonPath: "ventilation-scene.json"
+    readonly property string sceneJsonPath: Qt.resolvedUrl("ventilation-scene.json")
     property int currentPage: 0
+
+    /* ----- Data model ----- */
 
     // Background
     Rectangle {
         anchors.fill: parent
         color: "#2D2D2D"
     }
+
+    /* ----- Appearance ----- */
 
     // SceneGraph components
     SceneTemplate {
@@ -40,6 +58,8 @@ Item {
     SceneInstance { id: sceneInstance; onInstanceReady: { console.log("Instance ready") } }
     SceneDataBinder { id: dataBinder }
     SceneRenderer { id: sceneRenderer; onRenderComplete: { console.log("Render complete"); statusText.text = "通风监控场景渲染完成" } }
+
+    /* ----- Page navigation ----- */
 
     // ── Page navigation ──
     Rectangle {
@@ -411,6 +431,8 @@ Item {
         }
     }
 
+    /* ----- Status bar ----- */
+
     // ── Status bar ──
     Rectangle {
         id: statusBar
@@ -427,6 +449,8 @@ Item {
             color: "#4CAF50"
         }
     }
+
+    /* ----- Data loading ----- */
 
     Component.onCompleted: {
         sceneLoader.loadScene(sceneJsonPath)

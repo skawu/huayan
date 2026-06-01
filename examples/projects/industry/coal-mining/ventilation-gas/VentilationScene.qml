@@ -1,5 +1,16 @@
 pragma ComponentBehavior: Bound
 
+/*!
+    \qmltype VentilationScene
+    \brief 煤矿通风瓦斯监控场景 - 多页原型.
+
+    Detailed description of the coal mine ventilation and gas monitoring scene,
+    covering main/auxiliary fans, air doors, gas concentration monitoring,
+    wind speed/negative pressure measurements, and anti-gas-blowout interlocks.
+    This prototype provides comprehensive coal mine ventilation-gas safety
+    supervision.
+*/
+
 import QtQuick
 import "../../../../../shared/qml/components/base"
 import "../../../../../shared/qml/components/display"
@@ -15,7 +26,7 @@ Item {
     width: 640
     height: 600
 
-    property string sceneJsonPath: "ventilation-scene.json"
+    readonly property string sceneJsonPath: Qt.resolvedUrl("ventilation-scene.json")
 
     // Background
     Rectangle {

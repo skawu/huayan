@@ -1,0 +1,38 @@
+﻿{
+  "data": {
+    "timestamp": "2026-05-30T10:00:00.000Z",
+    "tags": {
+      "preheater_outlet_temp": { "value": 310, "unit": "℃", "status": "normal" },
+      "preheater_c5_temp": { "value": 860, "unit": "℃", "status": "normal" },
+      "preheater_dp": { "value": 4.8, "unit": "kPa", "status": "normal" },
+      "calciner_temp": { "value": 870, "unit": "℃", "status": "normal" },
+      "calciner_o2": { "value": 3.5, "unit": "%", "status": "normal" },
+      "kiln_temp_burning_zone": { "value": 1450, "unit": "℃", "status": "normal" },
+      "kiln_inlet_temp": { "value": 1050, "unit": "℃", "status": "normal" },
+      "kiln_motor_current": { "value": 425, "unit": "A", "status": "normal" },
+      "kiln_speed": { "value": 3.8, "unit": "r/min", "status": "normal" },
+      "kiln_o2": { "value": 3.0, "unit": "%", "status": "normal" },
+      "kiln_co": { "value": 0.08, "unit": "%", "status": "normal" },
+      "kiln_status": { "value": "运行", "unit": "", "status": "normal" },
+      "cooler_grate_speed": { "value": 12.5, "unit": "str/min", "status": "normal" },
+      "clinker_temp": { "value": 135, "unit": "℃", "status": "normal" },
+      "under_grate_pressure": { "value": 4.5, "unit": "kPa", "status": "normal" },
+      "secondary_air_temp": { "value": 1050, "unit": "℃", "status": "normal" },
+      "tertiary_air_temp": { "value": 880, "unit": "℃", "status": "normal" },
+      "cement_mill_power": { "value": 2800, "unit": "kW", "status": "normal" },
+      "mill_outlet_temp": { "value": 95, "unit": "℃", "status": "normal" },
+      "mill_dp": { "value": 6.5, "unit": "kPa", "status": "normal" },
+      "cement_fineness": { "value": 3800, "unit": "cm²/g", "status": "normal" },
+      "nox_conc": { "value": 320, "unit": "mg/Nm³", "status": "alarm" },
+      "so2_conc": { "value": 25, "unit": "mg/Nm³", "status": "normal" },
+      "dust_conc": { "value": 5, "unit": "mg/Nm³", "status": "normal" },
+      "nh3_slip": { "value": 3, "unit": "mg/Nm³", "status": "normal" },
+      "baghouse_pressure_drop": { "value": 850, "unit": "Pa", "status": "normal" },
+      "emission_status": { "value": "超标", "unit": "", "status": "alarm" },
+      "production_rate": { "value": 185, "unit": "t/h", "status": "normal" },
+      "shift_production": { "value": 1480, "unit": "t", "status": "normal" },
+      "coal_feed_rate": { "value": 12.5, "unit": "t/h", "status": "normal" },
+      "raw_feed_rate": { "value": 185, "unit": "t/h", "status": "normal" }
+    }
+  }
+}

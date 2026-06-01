@@ -1,5 +1,18 @@
 pragma ComponentBehavior: Bound
 
+/*!
+    \qmltype ProductionLineScene
+    \brief Steel production line monitoring overview scene (BF-BOF-LF-RH-CCM).
+
+    Multi-page prototype scene for steelmaking process flow monitoring
+    covering the complete hot end from blast furnace to continuous casting.
+    Displays real-time production parameters, energy consumption, and utility
+    status across process overview, energy monitoring, and utility status pages.
+
+    Pages: Process Overview (P0) → Energy Monitoring (P1) → Utility Status (P2)
+    Data source: mock/data.json
+*/
+
 import QtQuick
 import "../../../../../shared/qml/components/base"
 import "../../../../../shared/qml/components/display"
@@ -15,14 +28,18 @@ Item {
     width: 640
     height: 600
 
-    property string sceneJsonPath: "production-line-scene.json"
+    readonly property string sceneJsonPath: Qt.resolvedUrl("production-line-scene.json")
     property int currentPage: 0
+
+    /* ----- Data model ----- */
 
     // Background
     Rectangle {
         anchors.fill: parent
         color: "#1a1a2e"
     }
+
+    /* ----- Appearance ----- */
 
     // SceneGraph components
     SceneTemplate {
@@ -53,6 +70,8 @@ Item {
             statusText.text = "生产线场景渲染完成"
         }
     }
+
+    /* ----- Page navigation ----- */
 
     // ── Navigation bar ──
     Rectangle {
@@ -610,6 +629,8 @@ Item {
         }
     }
 
+    /* ----- Status bar ----- */
+
     // ── Status bar ──
     Rectangle {
         anchors.bottom: parent.bottom
@@ -625,6 +646,8 @@ Item {
             color: "#4CAF50"
         }
     }
+
+    /* ----- Data loading ----- */
 
     Component.onCompleted: {
         sceneLoader.loadScene(sceneJsonPath)

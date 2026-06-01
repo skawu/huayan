@@ -1,5 +1,17 @@
 pragma ComponentBehavior: Bound
 
+/*!
+    \qmltype PipelineScene
+    \brief Oil and gas pipeline transportation monitoring scene.
+
+    Multi-page prototype scene for pipeline monitoring covering compressor stations, mainline
+    block valves, pig tracking, leak detection (RTTM/NPW), cathodic protection, and safety
+    instrumented systems across overview, station detail, and leak detection pages.
+
+    Pages: Overview (P0) → Station Detail (P1) → Leak & Safety (P2)
+    Data source: mock/pipeline-scene.json
+*/
+
 import QtQuick
 import "../../../../../shared/qml/components/base"
 import "../../../../../shared/qml/components/display"
@@ -15,15 +27,18 @@ Item {
     width: 640
     height: 600
 
-    property string sceneJsonPath: "pipeline-scene.json"
+    /* ----- Data model ----- */
+    readonly property string sceneJsonPath: Qt.resolvedUrl("pipeline-scene.json")
     property int currentPage: 0
 
+    /* ----- Appearance ----- */
     // Background
     Rectangle {
         anchors.fill: parent
         color: "#1a2530"
     }
 
+    /* ----- Data loading ----- */
     // SceneGraph components
     SceneTemplate {
         id: sceneLoader
@@ -54,6 +69,7 @@ Item {
         }
     }
 
+    /* ----- Page navigation ----- */
     // Nav buttons
     Row {
         x: 550; y: 6
@@ -504,6 +520,7 @@ Item {
         }
     }
 
+    /* ----- Status bar ----- */
     // Status bar
     Rectangle {
         anchors.bottom: parent.bottom

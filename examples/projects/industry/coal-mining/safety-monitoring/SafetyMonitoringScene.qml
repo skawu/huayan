@@ -1,5 +1,19 @@
 pragma ComponentBehavior: Bound
 
+/*!
+    \qmltype SafetyMonitoringScene
+    \brief Coal mine safety monitoring overview scene (personnel, environment, KJ).
+
+    Multi-page prototype scene for coal mine comprehensive safety monitoring
+    per AQ 6201-2019 and AQ 1048-2007. Displays real-time data for personnel
+    positioning (KJ series), environmental parameters (dust, CH4, CO), KJ
+    monitoring substation status, water inrush, and microseismic monitoring
+    across overview, process, and detail pages.
+
+    Pages: Overview (P0) → Process (P1) → Detail (P2)
+    Data source: mock/data.json
+*/
+
 import QtQuick
 import QtQuick.Controls
 import "../../../../../shared/qml/components/base"
@@ -16,14 +30,18 @@ Item {
     width: 640
     height: 600
 
-    property string sceneJsonPath: "safety-monitoring-scene.json"
+    readonly property string sceneJsonPath: Qt.resolvedUrl("safety-monitoring-scene.json")
     property int currentPage: 0
+
+    /* ----- Data model ----- */
 
     // Background
     Rectangle {
         anchors.fill: parent
         color: "#2D2D2D"
     }
+
+    /* ----- Appearance ----- */
 
     // SceneGraph components
     SceneTemplate {
@@ -40,6 +58,8 @@ Item {
     SceneInstance { id: sceneInstance; onInstanceReady: { console.log("Instance ready") } }
     SceneDataBinder { id: dataBinder }
     SceneRenderer { id: sceneRenderer; onRenderComplete: { console.log("Render complete"); statusText.text = "安全监控场景渲染完成" } }
+
+    /* ----- Page navigation ----- */
 
     // ── Page navigation ──
     Rectangle {
@@ -412,6 +432,8 @@ Item {
         }
     }
 
+    /* ----- Status bar ----- */
+
     // ── Status bar ──
     Rectangle {
         id: statusBar
@@ -428,6 +450,8 @@ Item {
             color: "#4CAF50"
         }
     }
+
+    /* ----- Data loading ----- */
 
     Component.onCompleted: {
         sceneLoader.loadScene(sceneJsonPath)

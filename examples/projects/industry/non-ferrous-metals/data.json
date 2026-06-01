@@ -1,0 +1,35 @@
+﻿{
+  "data": {
+    "timestamp": "2026-05-30T10:00:00.000Z",
+    "tags": {
+      "cell_voltage": { "value": 4.15, "unit": "V", "status": "normal" },
+      "cell_current": { "value": 320, "unit": "kA", "status": "normal" },
+      "ae_voltage": { "value": 0, "unit": "V", "status": "normal" },
+      "anode_effect_active": { "value": "否", "unit": "", "status": "normal" },
+      "anode_effect_count": { "value": 0, "unit": "次/槽·日", "status": "normal" },
+      "anode_effect_duration": { "value": 0, "unit": "s", "status": "normal" },
+      "bath_temp": { "value": 960, "unit": "℃", "status": "normal" },
+      "bath_level": { "value": 18, "unit": "cm", "status": "normal" },
+      "aluminum_level": { "value": 22, "unit": "cm", "status": "normal" },
+      "molecular_ratio": { "value": 2.5, "unit": "", "status": "normal" },
+      "alumina_concentration": { "value": 2.5, "unit": "%", "status": "normal" },
+      "alumina_feeder_status": { "value": "运行", "unit": "", "status": "normal" },
+      "alumina_feeder_rate": { "value": 2.5, "unit": "kg/min", "status": "normal" },
+      "feeder_phase": { "value": "正常下料", "unit": "", "status": "normal" },
+      "busbar_temp": { "value": 85, "unit": "℃", "status": "normal" },
+      "cooling_water_temp": { "value": 45, "unit": "℃", "status": "normal" },
+      "current_efficiency": { "value": 93.5, "unit": "%", "status": "normal" },
+      "specific_energy": { "value": 13200, "unit": "kWh/t", "status": "normal" },
+      "cum_production": { "value": 1250, "unit": "t", "status": "normal" },
+      "pot_status": { "value": "正常", "unit": "", "status": "normal" },
+      "flash_furnace_temp": { "value": 1250, "unit": "℃", "status": "normal" },
+      "converter_temp": { "value": 1200, "unit": "℃", "status": "normal" },
+      "anode_furnace_temp": { "value": 1200, "unit": "℃", "status": "normal" },
+      "copper_matt_grade": { "value": 55, "unit": "%", "status": "normal" },
+      "so2_conc_klin": { "value": 12, "unit": "%", "status": "normal" },
+      "fluoride_emission": { "value": 0.35, "unit": "mg/Nm", "status": "normal" },
+      "hf_workshop": { "value": 0.5, "unit": "mg/Nm", "status": "normal" },
+      "stack_dust": { "value": 6, "unit": "mg/Nm", "status": "normal" }
+    }
+  }
+}

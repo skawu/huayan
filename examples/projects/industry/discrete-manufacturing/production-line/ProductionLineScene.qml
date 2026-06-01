@@ -1,5 +1,17 @@
 pragma ComponentBehavior: Bound
 
+/*!
+    \qmltype ProductionLineScene
+    \brief Discrete manufacturing production line monitoring scene.
+
+    Multi-page prototype scene for production line monitoring covering assembly stations, robot
+    cells, tightening stations, AOI vision inspection, OEE dashboards, AGV logistics, ANDON
+    alert system, and quality SPC across overview, station detail, and quality pages.
+
+    Pages: Overview (P0) → Station Detail (P1) → Quality (P2)
+    Data source: mock/production-line-scene.json
+*/
+
 import QtQuick
 import "../../../../../shared/qml/components/base"
 import "../../../../../shared/qml/components/display"
@@ -15,15 +27,18 @@ Item {
     width: 640
     height: 600
 
-    property string sceneJsonPath: "production-line-scene.json"
+    /* ----- Data model ----- */
+    readonly property string sceneJsonPath: Qt.resolvedUrl("production-line-scene.json")
     property int currentPage: 0
 
+    /* ----- Appearance ----- */
     // Background
     Rectangle {
         anchors.fill: parent
         color: "#2D2D2D"
     }
 
+    /* ----- Data loading ----- */
     // SceneGraph components
     SceneTemplate {
         id: sceneLoader
@@ -54,6 +69,7 @@ Item {
         }
     }
 
+    /* ----- Page navigation ----- */
     // Nav buttons
     Row {
         x: 550; y: 6
@@ -581,6 +597,7 @@ Item {
         }
     }
 
+    /* ----- Status bar ----- */
     // Status bar
     Rectangle {
         anchors.bottom: parent.bottom

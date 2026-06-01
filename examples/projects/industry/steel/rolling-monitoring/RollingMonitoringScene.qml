@@ -1,5 +1,18 @@
 pragma ComponentBehavior: Bound
 
+/*!
+    \qmltype RollingMonitoringScene
+    \brief Hot rolling mill monitoring overview scene (force, temperature, thickness).
+
+    Multi-page prototype scene for steel hot rolling production monitoring
+    per GB/T 11263-2017 standards. Displays real-time rolling parameters
+    including rolling force, temperature, thickness, speed, and AGC compensation
+    across overview, AGC monitoring, and quality detail pages.
+
+    Pages: Overview (P0) → AGC Monitoring (P1) → Quality Detail (P2)
+    Data source: mock/data.json
+*/
+
 import QtQuick
 import "../../../../../shared/qml/components/base"
 import "../../../../../shared/qml/components/display"
@@ -15,14 +28,18 @@ Item {
     width: 640
     height: 600
 
-    property string sceneJsonPath: "rolling-monitoring-scene.json"
+    readonly property string sceneJsonPath: Qt.resolvedUrl("rolling-monitoring-scene.json")
     property int currentPage: 0
+
+    /* ----- Data model ----- */
 
     // Background
     Rectangle {
         anchors.fill: parent
         color: "#1a1a2e"
     }
+
+    /* ----- Appearance ----- */
 
     // SceneGraph components
     SceneTemplate {
@@ -53,6 +70,8 @@ Item {
             statusText.text = "轧线场景渲染完成"
         }
     }
+
+    /* ----- Page navigation ----- */
 
     // ── Navigation bar ──
     Rectangle {
@@ -633,6 +652,8 @@ Item {
         }
     }
 
+    /* ----- Status bar ----- */
+
     // ── Status bar ──
     Rectangle {
         anchors.bottom: parent.bottom
@@ -648,6 +669,8 @@ Item {
             color: "#4CAF50"
         }
     }
+
+    /* ----- Data loading ----- */
 
     Component.onCompleted: {
         sceneLoader.loadScene(sceneJsonPath)

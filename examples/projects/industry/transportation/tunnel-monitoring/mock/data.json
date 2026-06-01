@@ -1,0 +1,15 @@
+{
+  "data": {
+    "timestamp": "2026-05-30T10:00:00.000Z",
+    "tags": {
+      "co_concentration": 12.5,
+      "vi_visibility": 8.2,
+      "no2_concentration": 0.35,
+      "wind_speed": 6.5,
+      "lighting_level": 85,
+      "fire_sensor_1": "正常",
+      "traffic_signal_status": "正常",
+      "water_drain_level": 1.2
+    }
+  }
+}
