@@ -3,8 +3,8 @@
 > Status: canonical
 > Language: CN-first
 > Maintainer: Project Owner
-> Last updated: 2026-05-30
-> Issue: #622, #624, #632
+> Last updated: 2026-06-01
+> Issue: #622, #624, #632, #634
 
 This directory is the governance layer for Huayan AI-assisted engineering.
 It must not become a dumping ground for every tool note, chat summary, worker habit, or third-party practice.
@@ -17,6 +17,7 @@ Core defines the tool-agnostic governance system.
 Huayan Profile adapts that system to Huayan.
 Tool Adapter Policy defines adapter boundaries.
 Tool Adapter Registry attaches concrete tools to Core nodes.
+Tool Adapter Operation Playbook explains how agents select adapters in real tasks.
 ```
 
 `AGENTS.md` is the only root entry for AI Agents. This directory is the detailed governance map behind that root entry.
@@ -35,8 +36,9 @@ A new Agent that enters Huayan must read in this order:
 6. `docs/05-ai-project-os/huayan-implementation-profile.md`
 7. `docs/05-ai-project-os/tool-adapter-policy.md`
 8. `docs/05-ai-project-os/tool-adapter-registry.md`
-9. `docs/05-ai-project-os/agent-handoff-index.md`
-10. Current GitHub Issue or PR
+9. `docs/05-ai-project-os/tool-adapter-operation-playbook.md`
+10. `docs/05-ai-project-os/agent-handoff-index.md`
+11. Current GitHub Issue or PR
 
 For L / XL tasks, also read the relevant support protocol documents listed below.
 
@@ -52,6 +54,7 @@ For L / XL tasks, also read the relevant support protocol documents listed below
 | Huayan profile | `huayan-implementation-profile.md` | canonical | Huayan-specific adaptation of the Core. |
 | Tool adapter policy | `tool-adapter-policy.md` | canonical | Boundaries for OpenSpec, OpenCode, Oh-My-OpenAgent, Superpowers, MCP, hooks, and other tools. |
 | Tool adapter registry | `tool-adapter-registry.md` | canonical-draft | Current concrete tool-to-Core-node registrations and guardrails. |
+| Tool adapter operation playbook | `tool-adapter-operation-playbook.md` | canonical-draft | Task-type-to-adapter selection rules, including CodeGraph candidate handling. |
 | Handoff index | `agent-handoff-index.md` | canonical | First-session initialization and handoff path. Must inherit Core/Profile/Adapter. |
 | Compressed context | `huayan-agent-context-pack.md` | canonical-support | Daily compact context pack for Agents. Must follow Core/Profile/Adapter. |
 | New chat handoff | `new-chat-handoff.md` | canonical-support | Current project state handoff. Must not override GitHub or AGENTS.md. |
@@ -68,6 +71,7 @@ There is no canonical file named `docs/05-ai-project-os/ai-project-os.md` on `ma
 | Profile second | Bind the Core to Huayan product direction, repository facts, technology stack, workflow, and Owner Gate. |
 | Adapter policy third | Define which kinds of tools may attach and under what constraints. |
 | Adapter registry fourth | Register concrete tools against Core nodes, output locations, gates, and fallback plans. |
+| Adapter playbook fifth | Explain which adapter to select for each task type and what outputs must be written back. |
 | Execution last | Worker profiles, skills, runtime commands, and PR workflow execute the system but do not define it. |
 
 A tool can implement a node. A tool cannot own the node.
@@ -107,7 +111,7 @@ Current files include:
 Rules:
 
 1. Worker profiles may define runtime behavior, command habits, and role boundaries.
-2. Worker profiles must not override `AGENTS.md`, Core, Huayan Profile, Tool Adapter Policy, or Tool Adapter Registry.
+2. Worker profiles must not override `AGENTS.md`, Core, Huayan Profile, Tool Adapter Policy, Tool Adapter Registry, or Tool Adapter Operation Playbook.
 3. Tool-specific profiles are compatibility/adaptation layers only.
 4. Any new worker profile must state which Core/Profile rules it inherits and which Tool Adapter it uses.
 
@@ -117,7 +121,7 @@ Rules:
 
 `skills/` documents are evaluation and governance notes. Repo-discoverable shared skills live under `.agents/skills/`.
 
-External references such as OpenCode, OpenSpec, Oh-My-OpenAgent / OMO, Superpowers, Context7, grep_app, websearch, hooks, or MCP may be studied, but must enter Huayan only through `tool-adapter-policy.md` and `tool-adapter-registry.md`.
+External references such as OpenCode, OpenSpec, Oh-My-OpenAgent / OMO, Superpowers, Context7, grep_app, websearch, CodeGraph, hooks, or MCP may be studied, but must enter Huayan only through `tool-adapter-policy.md`, `tool-adapter-registry.md`, and `tool-adapter-operation-playbook.md`.
 
 Default policy:
 
@@ -126,6 +130,7 @@ Default policy:
 | OpenSpec-style spec workflow | Allowed as controlled adapter when linked to Issue/PR. |
 | OpenCode execution runtime | Allowed as execution adapter, not as source of truth. |
 | Oh-My-OpenAgent planning/execution modes | Evaluation allowed; high-autonomy modes require Owner Gate. |
+| CodeGraph / code graph providers | Candidate evaluation only; not enabled by default. |
 | Superpowers-style skills | Reference allowed; import requires license/supply-chain/quality review. |
 | Ultrawork / endless repair loops / ralph-loop-like automation | Not allowed by default; Owner Gate required. |
 | MCP / websearch / context providers / hooks | Not allowed by default; Owner Gate required. |
@@ -155,7 +160,7 @@ For active-path documents, cleanup is not optional: fix, archive, or explicitly 
 
 - Do not add a second project root entry such as `.ai-project`.
 - Do not introduce a tool directory as the canonical source of governance.
-- Do not treat OpenSpec, OpenCode, OMO, Superpowers, MCP, hooks, or any tool output as the system itself.
+- Do not treat OpenSpec, OpenCode, OMO, Superpowers, CodeGraph, MCP, hooks, or any tool output as the system itself.
 - Do not bypass GitHub Issue / PR as the current Huayan fact source.
 - Do not bypass Owner Gate for product direction, architecture direction, security boundary, licensing, external tool activation, MCP, credentials, or webhook changes.
 - Do not move Huayan away from Qt/QML/C++/CMake or Runtime First through AI tooling changes.
@@ -176,6 +181,8 @@ Huayan Implementation Profile
 Tool Adapter Policy
   ↓
 Tool Adapter Registry
+  ↓
+Tool Adapter Operation Playbook
   ↓
 Handoff Index / Worker Profiles / Skills / Support Protocols
   ↓
