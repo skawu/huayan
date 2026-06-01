@@ -3,7 +3,7 @@
 > Status: canonical-draft
 > Language: CN
 > Maintainer: Project Owner
-> Issue: #619
+> Issue: #619, #636
 
 本文定义 Huayan 对 `ai-project-os-core.md` 的项目级适配。通用 AI Project OS Core 不绑定具体项目；本文才绑定 Huayan 的事实源、技术栈、工具链和验收规则。
 
@@ -38,24 +38,45 @@ Huayan 是面向工业现场与工程交付的模型驱动工业应用平台。S
 
 ---
 
-## 3. Huayan 不可漂移原则
+## 3. Huayan 技术主线
+
+Huayan 的技术主线不是单一 UI 技术栈，也不是单纯 Qt/QML 页面工程。
+
+项目主线应按以下结构理解：
+
+```text
+Huayan 主线 = Qt/QML 工程界面与运行壳 + 标准 C++ 后台业务 / 领域运行时 + CMake 工程体系
+```
+
+其中：
+
+1. Qt 6 / QML 负责工程界面、交互呈现、Designer / Runtime 外壳、工业可视化和跨平台桌面体验。
+2. 标准 C++ 负责后台业务、领域模型、运行时核心、数据链路、协议适配、调度、工业逻辑和可测试业务服务。
+3. CMake 负责跨平台工程组织、模块边界、构建规则和持续验证入口。
+
+标准 C++ 后台业务 / 领域运行时是 Huayan 的一等主线，不是 Qt/QML 的附属胶水层。后续大量业务逻辑应优先沉淀为可测试、可复用、与 UI 解耦的标准 C++ 模块，再由 Runtime / Designer / QML 层进行编排、展示和交互。
+
+---
+
+## 4. Huayan 不可漂移原则
 
 AI 执行者必须遵守：
 
 1. Huayan 是模型驱动工业应用平台，不是单纯 SCADA/HMI 页面项目。
-2. Qt 6 / QML / C++ / CMake 是当前固定技术主线。
+2. Qt/QML 工程界面与运行壳、标准 C++ 后台业务 / 领域运行时、CMake 工程体系共同构成当前固定技术主线。
 3. Runtime First，Runtime 承载最终产品价值。
 4. Designer 是工程模型编辑器，不是产品价值的唯一载体。
 5. ProjectDocument 是工程事实源。
 6. 协议接入必须经过 ProtocolAdapter / DataSourceNode / Runtime 数据链路。
 7. 禁止 QML 直连协议。
 8. 禁止 Web / React / Vue / Electron 替代 Designer 或 Runtime 主线。
-9. 禁止引入 GPL-only 或 Commercial-only 风险依赖。
-10. 不得删除日志、测试、断言或错误处理来掩盖失败。
+9. 禁止把标准 C++ 后台业务降格为 UI 胶水层或脚本化临时实现。
+10. 禁止引入 GPL-only 或 Commercial-only 风险依赖。
+11. 不得删除日志、测试、断言或错误处理来掩盖失败。
 
 ---
 
-## 4. Huayan 标准流程
+## 5. Huayan 标准流程
 
 ```text
 GitHub Issue / Batch Task Package
@@ -83,7 +104,7 @@ Issue completed = PR merged-main + source branch deleted + result written back
 
 ---
 
-## 5. OpenSpec 在 Huayan 中的边界
+## 6. OpenSpec 在 Huayan 中的边界
 
 OpenSpec 用于规格化中大型变更，适合：
 
@@ -104,7 +125,7 @@ OpenSpec 目录中的内容如与当前 GitHub Issue / PR 最新裁决冲突，�
 
 ---
 
-## 6. OpenCode 与 Oh-My-OpenAgent 在 Huayan 中的边界
+## 7. OpenCode 与 Oh-My-OpenAgent 在 Huayan 中的边界
 
 OpenCode 是执行 Runtime 之一。Oh-My-OpenAgent 是 OpenCode 的协作增强层。
 
@@ -127,7 +148,7 @@ OpenCode 是执行 Runtime 之一。Oh-My-OpenAgent 是 OpenCode 的协作增强
 
 ---
 
-## 7. OpenGraph 当前不纳入核心链路
+## 8. OpenGraph 当前不纳入核心链路
 
 OpenGraph 当前不属于 Huayan AI Project OS 核心研发链路。
 
@@ -147,7 +168,7 @@ OpenGraph 当前不属于 Huayan AI Project OS 核心研发链路。
 
 ---
 
-## 8. Huayan Context Budget Profile
+## 9. Huayan Context Budget Profile
 
 Huayan 继续使用 S/M/L/XL token-budget：
 
@@ -162,7 +183,7 @@ Huayan 继续使用 S/M/L/XL token-budget：
 
 ---
 
-## 9. 迁移到其他项目的方法
+## 10. 迁移到其他项目的方法
 
 从 Huayan 迁移 AI Project OS 经验时，不应复制 Huayan 的全部技术规则，而应复制：
 
