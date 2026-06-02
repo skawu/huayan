@@ -133,7 +133,9 @@
             "bindingModels": [
               {"id":"bind-ov-belt-speed","sourceType":"tag","sourceRef":"belt_speed","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"3.2","valueType":"number"}}
             ],
-            "actionModels": []
+            "actionModels": [
+              {"id":"act-start-belt","type":"writeTag","params":{"tagId":"belt_speed","value":"running"},"label":"启动皮带"}
+            ]
           },
           {
             "id": "ov-status-vibration",
@@ -169,6 +171,16 @@
             },
             "bindingModels": [
               {"id":"bind-ov-alarms","sourceType":"tag","sourceRef":"overview_alarm_rows","sourcePath":"value","targetProperty":"rows","enabled":true,"options":{"fallback":[],"valueType":"array"}}
+            ],
+            "actionModels": []
+          },
+          {
+            "id": "ov-trend-output",
+            "type": "IndustrialMetricCard",
+            "x": 1100, "y": 100, "width": 350, "height": 200,
+            "properties": {"title":"产量趋势","value":"--","unit":"t/h","trend":"up","status":"normal","emphasis":false},
+            "bindingModels": [
+              {"id":"bind-ov-trend-output","sourceType":"tag","sourceRef":"coal_output","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"8500","valueType":"number"}}
             ],
             "actionModels": []
           }
@@ -267,6 +279,16 @@
             "actionModels": [
               {"id":"action-belt-ack-alarm","type":"writeTag","trigger":"onClick","tag":"alarm_count","value":0}
             ]
+          },
+          {
+            "id": "belt-trend-flow",
+            "type": "IndustrialMetricCard",
+            "x": 1100, "y": 100, "width": 350, "height": 200,
+            "properties": {"title":"煤流量趋势","value":"--","unit":"t/h","trend":"stable","status":"normal","emphasis":false},
+            "bindingModels": [
+              {"id":"bind-belt-trend-flow","sourceType":"tag","sourceRef":"coal_flow","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"1200","valueType":"number"}}
+            ],
+            "actionModels": []
           }
         ]
       },
@@ -342,7 +364,9 @@
               {"id":"bind-vent-fan","sourceType":"tag","sourceRef":"fan_status","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"运行中","valueType":"string"}}
             ],
             "actionModels": [
-              {"id":"action-vent-toggle","type":"writeTag","trigger":"onClick","tag":"fan_status","value":"停止"}
+              {"id":"action-vent-toggle","type":"writeTag","trigger":"onClick","tag":"fan_status","value":"停止"},
+              {"id":"act-start-fan","type":"writeTag","params":{"tagId":"fan_status","value":"running"},"label":"启动风机"},
+              {"id":"act-stop-fan","type":"writeTag","params":{"tagId":"fan_status","value":"stopped"},"label":"停止风机"}
             ]
           },
           {
@@ -371,6 +395,26 @@
             "properties": {"title":"通风机振动","value":"3.2 mm/s","status":"正常","subtitle":"限值 5.0 mm/s · 压力 1.85kPa","severity":"normal"},
             "bindingModels": [
               {"id":"bind-vent-vibration","sourceType":"tag","sourceRef":"vibration_main","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"3.2","valueType":"number"}}
+            ],
+            "actionModels": []
+          },
+          {
+            "id": "vent-trend-gas",
+            "type": "IndustrialMetricCard",
+            "x": 800, "y": 150, "width": 350, "height": 200,
+            "properties": {"title":"瓦斯浓度趋势","value":"--","unit":"%","trend":"stable","status":"normal","emphasis":true},
+            "bindingModels": [
+              {"id":"bind-vent-trend-gas","sourceType":"tag","sourceRef":"gas_concentration","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"0.28","valueType":"number"}}
+            ],
+            "actionModels": []
+          },
+          {
+            "id": "vent-gauge-air",
+            "type": "IndustrialMetricCard",
+            "x": 1200, "y": 150, "width": 350, "height": 200,
+            "properties": {"title":"风量仪表","value":"--","unit":"m³/min","trend":"stable","status":"normal","emphasis":false},
+            "bindingModels": [
+              {"id":"bind-vent-gauge-air","sourceType":"tag","sourceRef":"air_volume","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"4200","valueType":"number"}}
             ],
             "actionModels": []
           }

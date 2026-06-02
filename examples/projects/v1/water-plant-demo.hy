@@ -185,7 +185,8 @@
               {"id":"bind-ov-pump","sourceType":"tag","sourceRef":"pump_status","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"运行中","valueType":"string"}}
             ],
             "actionModels": [
-              {"id":"act-ov-pump-click","trigger":"onClick","action":"navigate","target":"page-process","params":{}}
+              {"id":"act-ov-pump-click","trigger":"onClick","action":"navigate","target":"page-process","params":{}},
+              {"id":"act-start-pump","type":"writeTag","params":{"tagId":"pump_status","value":"running"},"label":"启动水泵"}
             ]
           },
           {
@@ -245,7 +246,9 @@
             "bindingModels": [
               {"id":"bind-ov-alarms","sourceType":"tag","sourceRef":"overview_alarm_rows","sourcePath":"value","targetProperty":"rows","enabled":true,"options":{"fallback":[],"valueType":"array"}}
             ],
-            "actionModels": []
+            "actionModels": [
+              {"id":"act-ack-alarm","type":"writeTag","params":{"tagId":"alarm_count","value":0},"label":"确认告警"}
+            ]
           },
           {
             "id": "ov-summary",
@@ -389,7 +392,9 @@
             "bindingModels": [
               {"id":"bind-pr-pump-status","sourceType":"tag","sourceRef":"pump_status","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"运行中","valueType":"string"}}
             ],
-            "actionModels": []
+            "actionModels": [
+              {"id":"act-stop-pump","type":"writeTag","params":{"tagId":"pump_status","value":"stopped"},"label":"停止水泵"}
+            ]
           },
           {
             "id": "pr-alarms",
@@ -418,6 +423,38 @@
               {"id":"bind-pr-summary","sourceType":"tag","sourceRef":"process_summary_items","sourcePath":"value","targetProperty":"items","enabled":true,"options":{"fallback":[],"valueType":"array"}}
             ],
             "actionModels": []
+          },
+          {
+            "id": "pr-trend-flow",
+            "type": "IndustrialMetricCard",
+            "x": 100, "y": 200, "width": 400, "height": 200,
+            "properties": {"title":"进水流量趋势","value":"--","unit":"m³/h","trend":"up","status":"normal","emphasis":false},
+            "bindingModels": [
+              {"id":"bind-pr-trend-flow","sourceType":"tag","sourceRef":"water_flow_in","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"520","valueType":"number"}}
+            ],
+            "actionModels": []
+          },
+          {
+            "id": "pr-gauge-ph",
+            "type": "IndustrialMetricCard",
+            "x": 550, "y": 200, "width": 400, "height": 200,
+            "properties": {"title":"出水水质仪表","value":"--","unit":"pH","trend":"stable","status":"normal","emphasis":false},
+            "bindingModels": [
+              {"id":"bind-pr-gauge-ph","sourceType":"tag","sourceRef":"ph_value","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"7.2","valueType":"number"}}
+            ],
+            "actionModels": []
+          },
+          {
+            "id": "pr-pid-pressure",
+            "type": "IndustrialMetricCard",
+            "x": 1000, "y": 200, "width": 400, "height": 200,
+            "properties": {"title":"工艺PID","value":"--","unit":"MPa","trend":"stable","status":"normal","emphasis":false},
+            "bindingModels": [
+              {"id":"bind-pr-pid-pressure","sourceType":"tag","sourceRef":"pipe_pressure","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"0.45","valueType":"number"}}
+            ],
+            "actionModels": [
+              {"id":"act-goto-overview","type":"navigatePage","params":{"pageId":"page-overview"},"label":"返回总览"}
+            ]
           }
         ]
       }
