@@ -1,0 +1,124 @@
+docfix-12-frontmatter-verify.txt
+=================================
+Task: Spot-check 10 docs/ files for consistent frontmatter format
+Date: 2026-06-01
+Checker: Sisyphus-Junior
+
+Expected frontmatter fields:
+  - > Last updated: YYYY-MM-DD
+  - > Status: active | scoped-reference | canonical | canonical-draft | planned
+  - > Language: CN | EN
+
+======================================================================
+FILE 1: docs/README.md
+======================================================================
+> Status: canonical-draft        [PASS - valid status]
+> Language: EN                   [PASS - valid language code]
+> Last updated: 2026-05-29      [PASS - valid YYYY-MM-DD format]
+Result: PASS ✓
+
+======================================================================
+FILE 2: docs/README_CN.md
+======================================================================
+> Status: canonical-draft        [PASS - valid status]
+> Language: CN                   [PASS - valid language code]
+> Last updated: 2026-05-29      [PASS - valid YYYY-MM-DD format]
+Result: PASS ✓
+
+======================================================================
+FILE 3: docs/00-project/README.md
+======================================================================
+> Status: canonical-draft        [PASS - valid status]
+> Language: EN                   [PASS - valid language code]
+> Last updated: 2026-05-21      [PASS - valid YYYY-MM-DD format]
+Result: PASS ✓
+
+======================================================================
+FILE 4: docs/00-project/documentation-governance-standard.md
+======================================================================
+> Status: canonical-draft        [PASS - valid status]
+> Language: CN                   [PASS - valid language code]
+> Last updated: 2026-05-21      [PASS - valid YYYY-MM-DD format]
+Result: PASS ✓
+
+======================================================================
+FILE 5: docs/01-product/product-definition.md
+======================================================================
+> Status: canonical              [PASS - valid status]
+> Language:                      [FAIL - MISSING: no "> Language:" field]
+> Last updated: 2026-05-18      [PASS - valid YYYY-MM-DD format]
+Result: FAIL ✗ — missing Language field
+
+======================================================================
+FILE 6: docs/02-roadmap/v1.0.0.0-roadmap.md
+======================================================================
+> 状态: 已规划                    [FAIL - field name is Chinese "状态" instead of "Status";
+                                   value "已规划" is Chinese, not one of the 5 valid EN values]
+> 最后更新: 2026-05-27            [WARN - Chinese variant of Last updated]
+> 基线: V0.1.0.0                  [N/A - extra field, not required]
+> Last updated: 2026-05-27        [WARN - duplicate Last updated field (EN + CN)]
+> Language:                       [FAIL - MISSING: no "> Language:" field]
+Result: FAIL ✗ — uses Chinese field names, has duplicate Last updated, missing Language field
+
+======================================================================
+FILE 7: docs/03-architecture/project-schema.md
+======================================================================
+> Status: active                 [PASS - valid status]
+> Language: EN/CN                [WARN - value "EN/CN" is a bilingual marker, not a single
+                                   CN or EN code as expected]
+> Last updated: 2026-05-27      [PASS - valid YYYY-MM-DD format]
+Result: PASS ✓ (with note on Language value format)
+
+======================================================================
+FILE 8: docs/04-development/developer-quickstart.md
+======================================================================
+> Status: active                 [PASS - valid status]
+> Language: CN                   [PASS - valid language code]
+> Last updated: 2026-05-25      [PASS - valid YYYY-MM-DD format]
+Result: PASS ✓
+
+======================================================================
+FILE 9: docs/05-ai-project-os/ai-project-os-core.md
+======================================================================
+> Status: canonical-draft        [PASS - valid status]
+> Language: CN                   [PASS - valid language code]
+> Last updated:                  [FAIL - MISSING: no "> Last updated:" field at all]
+                                       (frontmatter ends after "> Issue: #619")
+Result: FAIL ✗ — missing Last updated field
+
+======================================================================
+FILE 10: docs/06-design/README.md
+======================================================================
+> Status: canonical-draft        [PASS - valid status]
+> Language: EN                   [PASS - valid language code]
+> Last updated: 2026-05-21      [PASS - valid YYYY-MM-DD format]
+Result: PASS ✓
+
+======================================================================
+SUMMARY
+======================================================================
+Total files checked: 10
+PASS:  6 (files 1, 2, 3, 4, 7, 8, 10)
+FAIL:  3 (files 5, 6, 9)
+
+Detailed deviations:
+
+1. docs/01-product/product-definition.md
+   - Missing "> Language:" field entirely.
+   - Frontmatter only has Status, Maintainer, Last updated.
+
+2. docs/02-roadmap/v1.0.0.0-roadmap.md
+   - Uses Chinese field names ("状态" instead of "Status", "最后更新" instead of "Last updated").
+   - Status value is Chinese "已规划" instead of English "planned".
+   - Has duplicate Last updated fields (both CN and EN variants).
+   - Missing "> Language:" field entirely.
+
+3. docs/05-ai-project-os/ai-project-os-core.md
+   - Missing "> Last updated:" field entirely.
+   - Frontmatter ends at "> Issue: #619" with no date field.
+
+Minor observations (non-blocking):
+- docs/03-architecture/project-schema.md uses "EN/CN" as Language value (bilingual marker)
+  instead of a single CN or EN code. This is functionally descriptive but format-inconsistent.
+
+======================================================================

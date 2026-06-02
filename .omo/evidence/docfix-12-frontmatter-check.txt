@@ -1,0 +1,126 @@
+Task 12: Frontmatter Verification — EN Files Spot-Check (10 files)
+Date: 2026-06-02
+Checker: Sisyphus-Junior
+
+========================================
+SAMPLE: 10 EN files across 7 directories
+========================================
+
+--- File 1: docs/00-project/documentation-information-architecture_EN.md ---
+Status: canonical-draft       ✅
+Language: EN                  ✅
+Last updated: 2026-05-21      ✅
+Pair: docs/00-project/documentation-information-architecture_CN.md  ✅
+Extra fields: Maintainer, Issue (allowed)
+Notes: Clean, no issues.
+
+--- File 2: docs/00-project/documentation-governance-standard_EN.md ---
+Status: scoped-reference      ✅
+Language: EN                  ✅
+Last updated: 2026-06-01      ✅
+Pair: docs/00-project/documentation-governance-standard.md  ✅ (points to .md, not _CN.md)
+Notes: Pair points to .md — consistent with source naming convention (no _CN suffix).
+
+--- File 3: docs/00-project/chinese-first-policy_EN.md ---
+Status: scoped-reference      ✅
+Language: EN                  ✅
+Last updated: 2026-06-01      ✅
+Pair: docs/00-project/chinese-first-policy.md  ✅ (points to .md)
+Notes: Pair points to .md — consistent with source naming convention.
+
+--- File 4: docs/01-product/business-architecture_EN.md ---
+Status: scoped-reference      ✅
+Language: EN                  ✅
+Last updated: 2026-06-01      ✅
+Pair: docs/01-product/business-architecture.md  ✅ (points to .md)
+Notes: Pair points to .md — consistent with source naming convention.
+
+--- File 5: docs/01-product/product-definition_EN.md ---
+Status: scoped-reference      ✅
+Language: EN                  ✅
+Last updated: 2026-06-01      ✅
+Pair: docs/01-product/product-definition.md  ✅ (points to .md)
+Notes: Pair points to .md — consistent with source naming convention.
+
+--- File 6: docs/02-roadmap/v1.0.0.0-roadmap_EN.md ---
+Status: scoped-reference      ✅
+Language: EN                  ✅
+Last updated: 2026-06-01      ✅
+Pair: docs/02-roadmap/v1.0.0.0-roadmap.md  ✅ (points to .md)
+⚠️ Secondary metadata block found after main frontmatter (lines 8-10):
+   > Status: planned
+   > Last updated: 2026-05-27
+   > Baseline: V0.1.0.0 (tag v0.1.0.0)
+Notes: This is a residual/embedded metadata block from the source file.
+
+--- File 7: docs/03-architecture/project-document-model_EN.md ---
+Status: scoped-reference      ✅
+Language: EN                  ✅
+Last updated: 2026-06-01      ✅
+Pair: docs/03-architecture/project-document-model.md  ✅ (points to .md)
+Notes: Pair points to .md — consistent with source naming convention.
+
+--- File 8: docs/04-development/developer-quickstart_EN.md ---
+Status: scoped-reference      ✅
+Language: EN                  ✅
+Last updated: 2026-06-01      ✅
+Pair: docs/04-development/developer-quickstart.md  ✅ (points to .md)
+⚠️ Secondary metadata block found after main frontmatter (lines 8-10):
+   > Status: active
+   > Language: CN
+   > Last updated: 2026-05-25
+Notes: This is a residual/embedded metadata block from the source file.
+
+--- File 9: docs/05-ai-project-os/ai-project-os-core_EN.md ---
+Status: scoped-reference      ✅
+Language: EN                  ✅
+Last updated: 2026-06-01      ✅
+Pair: ai-project-os-core.md   ✅ (relative path, no directory prefix)
+Notes: Pair uses relative path without 'docs/05-ai-project-os/' prefix — differs from other files.
+
+--- File 10: docs/06-design/README_EN.md ---
+Status: scoped-reference      ✅
+Language: EN                  ✅
+Last updated: 2026-06-01      ✅
+Pair: docs/06-design/README_CN.md  ✅ (uses _CN.md)
+Notes: Pair points to _CN.md — consistent with README EN/CN convention.
+
+========================================
+SUMMARY
+========================================
+
+PASS: All 10 files have all 4 required fields present and in correct order.
+  Required fields: Status, Language: EN, Last updated: YYYY-MM-DD, Pair: <path>
+
+FINDINGS:
+
+1. [INFO] Pair field path style varies across files (2 patterns):
+   - Pattern A (2 files): Pair points to `_CN.md` — used by README_EN.md files and
+     information-architecture_EN.md
+   - Pattern B (7 files): Pair points to `.md` (no _CN suffix) — used by most
+     content EN files whose source files use `.md` naming
+   - Pattern C (1 file): Pair uses relative path without directory prefix —
+     ai-project-os-core_EN.md -> ai-project-os-core.md
+   This is not a bug per se — it reflects the source file naming convention.
+   But it indicates the project uses two naming conventions for CN source files:
+   some are `.md` and some are `_CN.md`.
+
+2. [WARN] Secondary metadata blocks in 2 files:
+   - docs/02-roadmap/v1.0.0.0-roadmap_EN.md (lines 8-10): embedded status block
+   - docs/04-development/developer-quickstart_EN.md (lines 8-10): embedded CN metadata
+   These appear to be residual metadata from the source CN files that were not
+   cleaned up during translation.
+
+3. [INFO] Optional fields (Maintainer, Issue) are inconsistently present:
+   - Only 1 file (documentation-information-architecture_EN.md) has Maintainer
+   - Other 9 files omit Maintainer entirely
+   - This is acceptable — the 4 required fields are all present.
+
+========================================
+VERDICT
+========================================
+All 10 files PASS frontmatter completeness check.
+2 minor format inconsistencies found (secondary metadata blocks) — non-blocking.
+No files require modification for this check.
+
+Evidence saved: .omo/evidence/docfix-12-frontmatter-check.txt
