@@ -1,0 +1,10 @@
+=== Task 11: 死链验证 ===
+Date: 2026-06-02
+Command: grep for "documentation-migration-plan" across all docs/ *.md files
+
+方法：对 docs/ 下所有 *.md 文件逐一执行 Select-String -SimpleMatch
+Result: ZERO_MATCHES — 无任何文件包含该死链引用
+
+（与 Task 2 结果一致，确认 Wave 2 EN 翻译未引入新的死链引用）
+
+Result: PASS ✅

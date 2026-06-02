@@ -55,7 +55,6 @@ Huayan is a model-driven industrial application platform for industrial sites an
 | `00-project/documentation-information-architecture_CN.md` | Chinese pair of the information architecture standard |
 | `00-project/documentation-governance-standard.md` | Documentation governance, status, lifecycle, PR requirements |
 | `00-project/documentation-target-tree.md` | Target directory tree and directory responsibilities |
-| `00-project/documentation-migration-plan.md` | Migration, archive, deletion, bilingual completion plan |
 | `00-project/documentation-index.md` | Documentation index and canonical reading order |
 
 ---

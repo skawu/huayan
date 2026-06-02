@@ -1,5 +1,9 @@
 # 华颜开发者快速上手（V1.0.0.0）
 
+> Status: active
+> Language: CN
+> Last updated: 2026-05-25
+
 ## 1. 目标
 
 本文档提供华颜 V1.0.0.0 的最小可用开发者上手路径。默认推荐工作流是 `VSCode + CMake Tools`，脚本工作流用于自动化与回归验证。

@@ -78,7 +78,6 @@ documentation-governance-standard.md
 documentation-information-architecture_CN.md
 documentation-information-architecture_EN.md
 documentation-target-tree.md
-documentation-migration-plan.md
 scada-naming-compatibility-review.md
 ```
 

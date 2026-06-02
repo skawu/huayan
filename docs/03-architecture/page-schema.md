@@ -1,6 +1,6 @@
 # Page Schema
 
-> Status: canonical
+> Status: active
 > Language: EN/CN
 > Maintainer: Project Owner
 > Last updated: 2026-05-27
@@ -8,7 +8,7 @@
 
 This document describes the first minimal page schema used by Huayan.
 
-本文档描�?Huayan 当前第一版最小页�?schema�?
+本文档描述 Huayan 当前第一版最小页面 schema。
 
 ## Required Fields
 

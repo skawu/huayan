@@ -55,7 +55,6 @@ Huayan 是面向工业现场与工程交付的模型驱动工业应用平台。�
 | `00-project/documentation-information-architecture_EN.md` | 上述文档的英文配对版本 |
 | `00-project/documentation-governance-standard.md` | 文档治理、状态、生命周期、PR 要求 |
 | `00-project/documentation-target-tree.md` | 目标目录结构与目录职责 |
-| `00-project/documentation-migration-plan.md` | 迁移、归档、删除、双语补齐计划 |
 | `00-project/documentation-index.md` | 文档索引与 canonical 阅读顺序 |
 
 ---

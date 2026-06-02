@@ -1,0 +1,50 @@
+=== Edge Case Investigation ===
+Date: 2026-06-02
+
+=== Edge Case 1: Files in docs/ without standard frontmatter ===
+Scope: This plan's scope is limited to encoding fix, dead link removal, frontmatter
+for Last updated (2 files), and EN translations (17 new + 2 existing verify).
+Standard frontmatter is only REQUIRED for:
+- The 2 files in Task 3 (Last updated field addition)
+- All _EN.md files (must have Status/Language/Last updated/Pair)
+
+Many existing files in the repo do not have blockquote-style frontmatter.
+This is a pre-existing condition, not within this plan's scope.
+The plan specifically stated: "不做文档内容改写或重构" (no content rewriting/refactoring).
+
+No new files were created without proper frontmatter. ✅
+
+=== Edge Case 2: Changes outside expected scope ===
+Command: git diff --name-only HEAD~3..HEAD | Where-Object { not docs/ or .omo/evidence/ }
+Result: No unexpected changes outside docs/ and .omo/evidence/ ✅
+
+=== Edge Case 3: Plan-excluded files verification ===
+From plan: "2 个源文件不存在" and "2 个源文件已是英文，已从范围中移除"
+
+File 1: docs/06-design/design-system-overview.md
+Status: NOT EXISTS ✅ (confirmed per plan - source file does not exist)
+
+File 2: docs/07-release/v0.1-release-readiness-checklist.md
+Status: EXISTS, content is English ✅ (confirmed per plan - file is already in English)
+Frontmatter: Status: release-candidate, Last updated: 2026-05-23, Pair: docs/02-roadmap/v0.1-runtime-release-gate.md
+No Language field explicitly, but entire document is in English.
+No _EN.md duplicate created. ✅
+
+=== Edge Case 4: Pair field consistency ===
+All 19 _EN.md files have Pair field pointing to existing files ✅
+
+=== Edge Case 5: _EN.md count discrepancy ===
+Expected: 21 (per user QA spec)
+Actual: 19
+Reason: Plan explicitly excludes 2 files from scope:
+- docs/06-design/design-system-overview.md — source doesn't exist
+- docs/07-release/v0.1-release-readiness-checklist.md — already English
+Plan's Task 4-9 state: 17 new + 2 existing = 19 total ✅
+This is documented behavior, not a regression.
+
+=== Summary ===
+Edge Case 1 (Pre-existing non-frontmatter files): NOT A REGRESSION — out of scope
+Edge Case 2 (Unexpected changes): PASS ✅
+Edge Case 3 (Plan-excluded files): PASS ✅
+Edge Case 4 (Pair consistency): PASS ✅
+Edge Case 5 (EN count discrepancy): DOCUMENTED — 19 is correct per plan
