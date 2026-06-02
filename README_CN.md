@@ -44,12 +44,25 @@ Huayan 是开源、本地优先并处于活跃开发阶段的项目。当前版�
 - `AGENTS.md`
 - `docs/05-ai-project-os/README_CN.md`
 
+只读本地自检：
+
+```bash
+python tools/ai-governance/check_local_ai_tooling.py
+```
+
+如果要求本地至少存在一种 AI CLI 候选工具，可使用严格模式：
+
+```bash
+python tools/ai-governance/check_local_ai_tooling.py --strict-ai-cli
+```
+
 期望流程：
 
 ```text
 git clone
   -> README_CN
-  -> 安装本地 AI 工具
+  -> 运行本地 AI 工具自检
+  -> 按需安装本地 AI 工具
   -> 在仓库根目录启动工具
   -> 工具读取 AGENTS.md 和 docs/05-ai-project-os/
   -> 开发人员提供 GitHub Issue 号

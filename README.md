@@ -57,12 +57,25 @@ Start here:
 - `AGENTS.md`
 - `docs/05-ai-project-os/README.md`
 
+Read-only local check:
+
+```bash
+python tools/ai-governance/check_local_ai_tooling.py
+```
+
+Use strict mode when onboarding requires at least one local AI CLI candidate to be available:
+
+```bash
+python tools/ai-governance/check_local_ai_tooling.py --strict-ai-cli
+```
+
 Expected local flow:
 
 ```text
 git clone
   -> README
-  -> install local AI tool
+  -> run local AI tooling check
+  -> install local AI tool when needed
   -> start tool in repository root
   -> tool reads AGENTS.md and docs/05-ai-project-os/
   -> developer provides GitHub Issue number
