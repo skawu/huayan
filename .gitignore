@@ -156,5 +156,8 @@ node_modules/
 # OpenCode runtime continuation state
 .omo/run-continuation/
 
+# CodeGraph local index and cache
+.codegraph/
+
 # Doc generation temp output
 tools/doc-gen/*.txt
