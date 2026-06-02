@@ -49,7 +49,7 @@ AI Project OS 是围绕 GitHub 事实源、Issue 任务池、PR 门禁、审计�
 
 ### Local AI Tooling
 
-A developer should be able to clone Huayan, install local AI tooling, let the tool initialize itself from project rules, and then ask the AI to work on a GitHub Issue.
+A developer should be able to clone Huayan, install local AI tooling, initialize CodeGraph locally, let the tool initialize itself from project rules, and then ask the AI to work on a GitHub Issue.
 
 Start here:
 
@@ -61,6 +61,13 @@ Read-only local check:
 
 ```bash
 python tools/ai-governance/check_local_ai_tooling.py
+```
+
+CodeGraph is the default local Code Intelligence / Impact Analysis adapter. After installing CodeGraph CLI, initialize the local index in repository root:
+
+```bash
+codegraph init -i
+python tools/ai-governance/check_local_ai_tooling.py --strict-codegraph
 ```
 
 Use strict mode when onboarding requires at least one local AI CLI candidate to be available:
@@ -75,14 +82,15 @@ Expected local flow:
 git clone
   -> README
   -> run local AI tooling check
-  -> install local AI tool when needed
+  -> install local AI tool and CodeGraph when needed
+  -> initialize local CodeGraph index
   -> start tool in repository root
   -> tool reads AGENTS.md and docs/05-ai-project-os/
   -> developer provides GitHub Issue number
   -> AI works through Issue / Branch / PR / Validation
 ```
 
-Local AI tooling must not enable MCP, hooks, webhook, external Skill Pack, CodeGraph index, auto-fix loop, auto-merge, or auto-close by default.
+Local AI tooling must not enable MCP, hooks, webhook, external Skill Pack, auto-fix loop, auto-merge, or auto-close by default. `.codegraph/` must stay local and untracked.
 
 ---
 

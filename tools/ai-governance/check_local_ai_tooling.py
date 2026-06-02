@@ -11,6 +11,7 @@ This script is intentionally read-only:
 Usage:
     python tools/ai-governance/check_local_ai_tooling.py
     python tools/ai-governance/check_local_ai_tooling.py --strict-ai-cli
+    python tools/ai-governance/check_local_ai_tooling.py --strict-codegraph
 """
 
 from __future__ import annotations
@@ -55,6 +56,10 @@ AI_CLI_COMMANDS: tuple[CommandCheck, ...] = (
     CommandCheck("openspec", False, "OpenSpec specification adapter"),
     CommandCheck("omo", False, "Oh-My-OpenAgent launcher if installed as command"),
     CommandCheck("bun", False, "bunx runner for Oh-My-OpenAgent installer"),
+)
+
+CODE_INTELLIGENCE_COMMANDS: tuple[CommandCheck, ...] = (
+    CommandCheck("codegraph", False, "default local Code Intelligence / Impact Analysis adapter"),
 )
 
 REQUIRED_PROJECT_FILES: tuple[FileCheck, ...] = (
@@ -119,6 +124,15 @@ def check_file(root: Path, item: FileCheck) -> CheckResult:
     return CheckResult(False, item.path, f"missing - {item.purpose}", item.required)
 
 
+def check_codegraph_index(root: Path) -> CheckResult:
+    index_dir = root / ".codegraph"
+    if not index_dir.exists():
+        return CheckResult(False, ".codegraph/", "missing local index - run `codegraph init -i` after installing CodeGraph", False)
+    if not index_dir.is_dir():
+        return CheckResult(False, ".codegraph/", "exists but is not a directory", False)
+    return CheckResult(True, ".codegraph/", "local CodeGraph index directory exists and must stay untracked", False)
+
+
 def print_section(title: str, results: Iterable[CheckResult]) -> None:
     print(f"\n## {title}")
     for result in results:
@@ -133,6 +147,11 @@ def main() -> int:
         action="store_true",
         help="return non-zero when no local AI CLI candidate is found",
     )
+    parser.add_argument(
+        "--strict-codegraph",
+        action="store_true",
+        help="return non-zero when CodeGraph CLI or local .codegraph/ index is missing",
+    )
     args = parser.parse_args()
 
     root = repo_root()
@@ -144,14 +163,19 @@ def main() -> int:
 
     base_results = [check_command(item) for item in BASE_COMMANDS]
     ai_results = [check_command(item) for item in AI_CLI_COMMANDS]
+    code_intel_results = [check_command(item) for item in CODE_INTELLIGENCE_COMMANDS]
+    code_intel_results.append(check_codegraph_index(root))
     file_results = [check_file(root, item) for item in REQUIRED_PROJECT_FILES]
 
     print_section("Base commands", base_results)
     print_section("AI CLI candidates", ai_results)
+    print_section("Code intelligence", code_intel_results)
     print_section("Project AI governance files", file_results)
 
     missing_required = [r for r in (*base_results, *file_results) if r.required and not r.ok]
     found_ai = [r for r in ai_results if r.ok]
+    codegraph_cli_ok = any(r.label == "codegraph" and r.ok for r in code_intel_results)
+    codegraph_index_ok = any(r.label == ".codegraph/" and r.ok for r in code_intel_results)
 
     print("\n## Next step")
     if missing_required:
@@ -159,6 +183,15 @@ def main() -> int:
         print("- reason: required command or project governance file is missing")
         print("- action: fix missing required items before starting an Agent task")
         return 2
+
+    if not codegraph_cli_ok:
+        print("- codegraph_status: missing_cli")
+        print("- codegraph_action: install CodeGraph, then run `codegraph init -i` in repository root")
+    elif not codegraph_index_ok:
+        print("- codegraph_status: missing_index")
+        print("- codegraph_action: run `codegraph init -i` in repository root; keep `.codegraph/` local and untracked")
+    else:
+        print("- codegraph_status: ready")
 
     if not found_ai:
         print("- status: warning")
@@ -170,6 +203,9 @@ def main() -> int:
         names = ", ".join(result.label for result in found_ai)
         print("- status: ready")
         print(f"- available_ai_cli: {names}")
+
+    if args.strict_codegraph and not (codegraph_cli_ok and codegraph_index_ok):
+        return 1
 
     print("- read: AGENTS.md")
     print("- read: docs/05-ai-project-os/local-ai-tooling-quickstart.md")
