@@ -3,7 +3,7 @@
 > Status: canonical-draft
 > Language: CN
 > Maintainer: Project Owner
-> Issue: #640
+> Issue: #640, #643
 
 本文面向首次 clone Huayan 的开发人员，目标是在本地快速完成 AI 工具部署、项目规范读取、Agent 自初始化，然后按 GitHub Issue / PR 流程开始工作。
 
@@ -18,6 +18,7 @@
 ```text
 git clone
   -> 读取 README / README_CN
+  -> 运行本地 AI 工具自检
   -> 安装本地 AI 工具
   -> 在仓库根目录启动 AI 工具
   -> AI 读取 AGENTS.md 和 docs/05-ai-project-os/
@@ -92,6 +93,7 @@ OpenCode / Codex CLI
 
 ```bash
 git --version
+python --version
 node --version
 npm --version
 cmake --version
@@ -121,9 +123,38 @@ ls AGENTS.md docs/05-ai-project-os
 
 ---
 
-## 5. 安装本地 AI 工具
+## 5. 运行本地 AI 工具自检
 
-### 5.1 OpenCode
+Huayan 提供只读自检脚本，用于确认基础命令、AI CLI 候选项和项目 AI 规范入口是否齐备：
+
+```bash
+python tools/ai-governance/check_local_ai_tooling.py
+```
+
+该脚本只做检查：
+
+- 不安装工具。
+- 不访问网络。
+- 不修改配置。
+- 不写入项目文件。
+
+如果希望缺少本地 AI CLI 候选项时直接失败，可使用严格模式：
+
+```bash
+python tools/ai-governance/check_local_ai_tooling.py --strict-ai-cli
+```
+
+自检结果含义：
+
+- `status: blocked`：缺少必需命令或项目规范文件，先修复再继续。
+- `status: warning`：基础条件具备，但没有发现本地 AI CLI 候选项。
+- `status: ready`：可以启动本地 AI 工具并执行 Agent 自初始化。
+
+---
+
+## 6. 安装本地 AI 工具
+
+### 6.1 OpenCode
 
 OpenCode 是 Huayan 推荐的本地 AI 执行 Runtime 之一。
 
@@ -143,7 +174,7 @@ npm i -g opencode-ai@latest
 opencode --version
 ```
 
-### 5.2 OpenSpec
+### 6.2 OpenSpec
 
 OpenSpec 是规格化适配器，不是 Huayan 制度本身。中大型需求或架构变更才需要启用。
 
@@ -160,7 +191,7 @@ openspec init
 
 注意：OpenSpec 初始化、profile 变更或命令更新如果会修改仓库文件，必须走独立 Issue / PR。
 
-### 5.3 Oh-My-OpenAgent
+### 6.3 Oh-My-OpenAgent
 
 Oh-My-OpenAgent 是协作增强层，不是 Huayan 制度本体。
 
@@ -182,7 +213,7 @@ bunx omo install --platform=codex
 
 ---
 
-## 6. Agent 自初始化 Prompt
+## 7. Agent 自初始化 Prompt
 
 在仓库根目录启动 AI 工具后，开发人员粘贴以下 Prompt：
 
@@ -216,7 +247,7 @@ bunx omo install --platform=codex
 
 ---
 
-## 7. 开始一个任务
+## 8. 开始一个任务
 
 开发人员提供 Issue 号后，Agent 应执行：
 
@@ -243,7 +274,7 @@ bunx omo install --platform=codex
 
 ---
 
-## 8. 本地验证命令
+## 9. 本地验证命令
 
 常规验证：
 
@@ -267,7 +298,7 @@ python tools/validation/validate_v0_1.py --build-dir build
 
 ---
 
-## 9. 禁止默认启用
+## 10. 禁止默认启用
 
 本地 AI 工具部署完成后，仍然禁止默认启用：
 
@@ -283,14 +314,15 @@ python tools/validation/validate_v0_1.py --build-dir build
 
 ---
 
-## 10. 成功标准
+## 11. 成功标准
 
 一个新开发人员完成本文后，应达到：
 
-1. 本地可以启动至少一种 AI coding 工具。
-2. AI 可以根据 Huayan 仓库内规范完成自初始化。
-3. AI 能正确说明 Huayan 不是单纯 SCADA/HMI 页面项目。
-4. AI 能正确说明 Qt/QML + 标准 C++ 后台业务 / 领域运行时 + CMake 主线。
-5. AI 能正确说明 GitHub Issue / PR 是当前事实源。
-6. AI 能正确说明 Owner Gate 边界。
-7. AI 能开始处理一个明确的 GitHub Issue，而不是在聊天中自由发挥。
+1. 本地 AI 工具自检可以运行。
+2. 本地可以启动至少一种 AI coding 工具。
+3. AI 可以根据 Huayan 仓库内规范完成自初始化。
+4. AI 能正确说明 Huayan 不是单纯 SCADA/HMI 页面项目。
+5. AI 能正确说明 Qt/QML + 标准 C++ 后台业务 / 领域运行时 + CMake 主线。
+6. AI 能正确说明 GitHub Issue / PR 是当前事实源。
+7. AI 能正确说明 Owner Gate 边界。
+8. AI 能开始处理一个明确的 GitHub Issue，而不是在聊天中自由发挥。
