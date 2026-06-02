@@ -3,11 +3,11 @@
 > Status: canonical-draft
 > Language: CN
 > Maintainer: Project Owner
-> Issue: #640, #643
+> Issue: #640, #643, #646
 
-本文面向首次 clone Huayan 的开发人员，目标是在本地快速完成 AI 工具部署、项目规范读取、Agent 自初始化，然后按 GitHub Issue / PR 流程开始工作。
+本文面向首次 clone Huayan 的开发人员，目标是在本地快速完成 AI 工具部署、项目规范读取、CodeGraph 本地代码图谱初始化、Agent 自初始化，然后按 GitHub Issue / PR 流程开始工作。
 
-本文只定义本地开发者入口和工具初始化流程，不默认启用 MCP、hooks、webhook、外部 Skill Pack、CodeGraph 索引或自动修复循环。
+本文只定义本地开发者入口和工具初始化流程。CodeGraph 默认启用仅限本地只读索引与代码理解辅助；MCP、hooks、webhook、外部 Skill Pack、自动修复循环仍不默认启用。
 
 ---
 
@@ -20,6 +20,7 @@ git clone
   -> 读取 README / README_CN
   -> 运行本地 AI 工具自检
   -> 安装本地 AI 工具
+  -> 初始化 CodeGraph 本地索引
   -> 在仓库根目录启动 AI 工具
   -> AI 读取 AGENTS.md 和 docs/05-ai-project-os/
   -> AI 完成 Huayan 项目规范自初始化
@@ -37,6 +38,7 @@ git clone
 
 ```text
 OpenCode 或 Codex CLI
++ CodeGraph
 + AGENTS.md
 + docs/05-ai-project-os/
 ```
@@ -47,12 +49,14 @@ OpenCode 或 Codex CLI
 - 小型代码修改。
 - 文档修正。
 - 本地构建、测试、搜索、补丁执行。
+- C++ / CMake / Runtime / Designer 影响面辅助分析。
 
 ### 2.2 规格化组合
 
 ```text
 OpenSpec
 + OpenCode / Codex CLI
++ CodeGraph
 + AGENTS.md
 + docs/05-ai-project-os/
 ```
@@ -63,12 +67,14 @@ OpenSpec
 - 新功能闭环。
 - 标准 C++ 后台业务、Runtime 核心、协议链路、ProjectDocument 深层模型变更。
 - 需要 proposal / design / tasks 的任务。
+- 需要先做本地代码图谱影响面初筛的任务。
 
 ### 2.3 高自治组合
 
 ```text
 OpenCode / Codex CLI
 + Oh-My-OpenAgent
++ CodeGraph
 + AGENTS.md
 + docs/05-ai-project-os/
 ```
@@ -101,7 +107,7 @@ cmake --version
 
 建议：
 
-- Node.js 版本满足 OpenSpec 要求。
+- Node.js 版本满足 OpenSpec / CodeGraph 相关工具要求。
 - 已安装 Qt 6.8.x 开发环境。
 - 已配置可用的大模型服务或 CLI 登录方式。
 - Windows 开发者建议在 PowerShell、Git Bash 或 WSL 中执行命令。
@@ -125,7 +131,7 @@ ls AGENTS.md docs/05-ai-project-os
 
 ## 5. 运行本地 AI 工具自检
 
-Huayan 提供只读自检脚本，用于确认基础命令、AI CLI 候选项和项目 AI 规范入口是否齐备：
+Huayan 提供只读自检脚本，用于确认基础命令、AI CLI 候选项、CodeGraph 和项目 AI 规范入口是否齐备：
 
 ```bash
 python tools/ai-governance/check_local_ai_tooling.py
@@ -144,10 +150,19 @@ python tools/ai-governance/check_local_ai_tooling.py
 python tools/ai-governance/check_local_ai_tooling.py --strict-ai-cli
 ```
 
+如果希望缺少 CodeGraph CLI 或 `.codegraph/` 本地索引时直接失败，可使用：
+
+```bash
+python tools/ai-governance/check_local_ai_tooling.py --strict-codegraph
+```
+
 自检结果含义：
 
 - `status: blocked`：缺少必需命令或项目规范文件，先修复再继续。
 - `status: warning`：基础条件具备，但没有发现本地 AI CLI 候选项。
+- `codegraph_status: missing_cli`：未发现 CodeGraph CLI。
+- `codegraph_status: missing_index`：已发现 CodeGraph CLI，但还没有 `.codegraph/` 本地索引。
+- `codegraph_status: ready`：CodeGraph CLI 与本地索引就绪。
 - `status: ready`：可以启动本地 AI 工具并执行 Agent 自初始化。
 
 ---
@@ -211,6 +226,33 @@ bunx omo install --platform=codex
 - 不得默认启用 MCP、hooks、webhook、自动修复循环。
 - 不得把 `.omo/` 输出当作 canonical 规范源。
 
+### 6.4 CodeGraph
+
+CodeGraph 是 Huayan 默认本地 Code Intelligence / Impact Analysis 适配器。
+
+默认用途：
+
+- 本地代码知识图谱。
+- 标准 C++ 后台业务、Runtime 核心、CMake、协议适配、数据链路影响面初筛。
+- 跨目录引用、调用关系、重构风险辅助分析。
+
+初始化：
+
+```bash
+# 安装 CodeGraph CLI 后，在 Huayan 仓库根目录执行
+codegraph init -i
+
+# 再次自检
+python tools/ai-governance/check_local_ai_tooling.py --strict-codegraph
+```
+
+边界：
+
+- `.codegraph/` 是本地索引和缓存，不得提交。
+- CodeGraph 输出只是辅助线索，不是验证证据或项目事实源。
+- QML import、binding、signal handler、qrc 路径和 Qt runtime 行为不得仅凭 CodeGraph 判断。
+- CodeGraph MCP、外部服务、联网、写配置、hooks/webhook 仍需 Owner Gate。
+
 ---
 
 ## 7. Agent 自初始化 Prompt
@@ -240,6 +282,7 @@ bunx omo install --platform=codex
 - GitHub Issue / PR 工作流。
 - Owner Gate 触发条件。
 - 标准 C++ 后台业务与 QML / Runtime Shell 的边界。
+- CodeGraph 在 Huayan 中的默认用途和禁止边界。
 - 你接下来需要我提供哪个 GitHub Issue 号。
 
 在我提供 Issue 号前，不要创建分支，不要修改文件，不要运行高风险命令。
@@ -256,6 +299,7 @@ bunx omo install --platform=codex
   -> 判断是否 Atomic Task
   -> 判断是否需要 Owner Gate
   -> 读取相关规范
+  -> CodeGraph 本地只读影响面分析（涉及源码影响面时）
   -> 回写执行计划
   -> 创建独立分支
   -> 执行修改
@@ -269,6 +313,7 @@ bunx omo install --platform=codex
 ```text
 请接手 GitHub Issue #<编号>。
 先读取 Issue 和相关规范，判断是否可直接开发。
+如果涉及源码影响面，请先用 CodeGraph 做本地只读影响面辅助分析，并把结论作为辅助线索回写。
 如果可以，回写计划、创建分支并执行；如果需要 Owner Gate，请先说明原因，不要继续修改。
 ```
 
@@ -302,13 +347,13 @@ python tools/validation/validate_v0_1.py --build-dir build
 
 本地 AI 工具部署完成后，仍然禁止默认启用：
 
-1. MCP 服务。
+1. MCP 服务，包括 CodeGraph MCP。
 2. hooks / webhook。
 3. 外部 Skill Pack。
-4. CodeGraph 索引。
-5. 自动修复循环。
-6. 自动提交、自动合并、自动关闭 Issue。
-7. 任何包含凭据、令牌、客户数据或生产配置的能力。
+4. 自动修复循环。
+5. 自动提交、自动合并、自动关闭 Issue。
+6. 任何包含凭据、令牌、客户数据或生产配置的能力。
+7. 将 `.codegraph/`、工具索引、缓存或本地路径状态提交到仓库。
 
 这些能力必须单独走 Owner Gate 和 Issue / PR。
 
@@ -320,9 +365,11 @@ python tools/validation/validate_v0_1.py --build-dir build
 
 1. 本地 AI 工具自检可以运行。
 2. 本地可以启动至少一种 AI coding 工具。
-3. AI 可以根据 Huayan 仓库内规范完成自初始化。
-4. AI 能正确说明 Huayan 不是单纯 SCADA/HMI 页面项目。
-5. AI 能正确说明 Qt/QML + 标准 C++ 后台业务 / 领域运行时 + CMake 主线。
-6. AI 能正确说明 GitHub Issue / PR 是当前事实源。
-7. AI 能正确说明 Owner Gate 边界。
-8. AI 能开始处理一个明确的 GitHub Issue，而不是在聊天中自由发挥。
+3. CodeGraph CLI 与 `.codegraph/` 本地索引就绪，或已明确记录缺失原因和降级方案。
+4. AI 可以根据 Huayan 仓库内规范完成自初始化。
+5. AI 能正确说明 Huayan 不是单纯 SCADA/HMI 页面项目。
+6. AI 能正确说明 Qt/QML + 标准 C++ 后台业务 / 领域运行时 + CMake 主线。
+7. AI 能正确说明 GitHub Issue / PR 是当前事实源。
+8. AI 能正确说明 Owner Gate 边界。
+9. AI 能正确说明 CodeGraph 是默认本地只读代码理解能力，不是验证证据或事实源。
+10. AI 能开始处理一个明确的 GitHub Issue，而不是在聊天中自由发挥。
