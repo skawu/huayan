@@ -161,3 +161,18 @@ node_modules/
 
 # Doc generation temp output
 tools/doc-gen/*.txt
+
+# CPack build artifacts
+_CPack_Packages/
+
+# Demo video artifacts
+v1_*.mp4
+
+# Reference screenshots (competitor intelligence, not project IP)
+docs/01-product/competitor-intelligence/images/tianma_*
+
+# Temp reference images
+1.jpeg
+
+# CodeGraph AI index (repository-local cache, not project IP)
+.codegraph/
