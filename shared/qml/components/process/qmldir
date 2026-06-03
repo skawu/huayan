@@ -5,3 +5,4 @@ IndustrialFlowConnector 1.0 IndustrialFlowConnector.qml
 HyBelt 1.0 HyBelt.qml
 HyPIDCanvas 1.0 HyPIDCanvas.qml
 HyPipeAnimation 1.0 HyPipeAnimation.qml
+HyPipeFlow 1.0 HyPipeFlow.qml

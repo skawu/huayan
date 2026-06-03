@@ -4,33 +4,12 @@ import QtQuick
 
 QtObject {
     // ── Background hierarchy (industrial dark: skill standard) ──
-    readonly property color colorBgBase: "#1A1A2E"       // deepest background (skill)
-    readonly property color colorBgSurface: "#16213E"    // card surface (skill)
-    readonly property color colorBgPanel: "#0F3460"      // panel/raised surface (skill)
-    readonly property color colorBgPanelAlt: "#1A2540"   // alternate panel
-    readonly property color colorBgOverlay: "#1E3A6E"    // overlay/modal bg
-
-    // ── Border hierarchy ──
-    readonly property color colorBorder: "#2A3A55"       // default border
-    readonly property color colorBorderSoft: "#1E2D45"   // subtle divider
-    readonly property color colorBorderHover: "#2196F3"  // hover highlight
-
-    // ── Accent colors ──
-    readonly property color colorAccent: "#2196F3"       // info-blue primary accent (skill)
-    readonly property color colorAccentHover: "#42A5F5"  // lighter accent hover
-    readonly property color colorAccentSoft: "#0D47A1"   // dark accent soft bg
-
-    readonly property color colorInfo: "#2196F3"         // info-blue (skill)
-    readonly property color colorInfoSoft: "#0D47A1"     // info dark bg
-
-    // ── Semantic colors (skill fixed) ──
-    readonly property color colorSuccess: "#4CAF50"      // normal-green (skill)
-    readonly property color colorSuccessSoft: "#1B5E20"  // success dark bg
-
-    readonly property color colorWarning: "#FFA500"      // warning-orange (skill)
-    readonly property color colorWarningSoft: "#663D00"  // warning dark bg
-
-    readonly property color colorDanger: "#FF4444"       // alarm-red (skill)
+    readonly property color colorBgBase: "#0A1F3A"       // Siemens PCS7 dark blue
+    readonly property color colorBgSurface: "#0A1F3A"    // Siemens PCS7 dark blue
+    readonly property color colorBgPanel: "#0A1F3A"      // Siemens PCS7 dark blue
+    readonly property color colorSuccess: "#00FF00"      // Siemens PCS7 normal-green
+    readonly property color colorWarning: "#FFFF00"      // Siemens PCS7 warning-yellow
+    readonly property color colorDanger: "#FF0000"       // Siemens PCS7 critical-red
     readonly property color colorDangerSoft: "#7A0000"   // danger dark bg
 
     readonly property color colorDisabled: "#9E9E9E"     // disabled-gray (skill)
