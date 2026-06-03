@@ -14,6 +14,9 @@
 #include <QTimer>
 #include <QTextStream>
 #include <QProcess>
+#include <QJsonDocument>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QtGui/QWindow>
 
 #include "core/services/itagservice.h"
@@ -21,6 +24,7 @@
 #include "core/services/runtimedatabridge.h"
 #include "core/services/statictagservice.h"
 #include "core/services/tagservicefactory.h"
+#include "core/services/datasourcemanager.h"
 #include "core/services/impl/bindingengine.h"
 #include "core/services/impl/actionexecutor.h"
 #include "core/services/impl/flowruntime.h"
@@ -43,8 +47,19 @@
  *                           error
  */
 
+// ── Forward declarations ───────────────────────────────────────
+static int runDatasourceCli(int argc, char *argv[]);
+
 int main(int argc, char *argv[])
 {
+    // ── --datasource headless CLI mode ────────────────────────
+    // 必须在 QGuiApplication 之前检测，避免加载 QML 模块
+    for (int i = 1; i < argc; ++i) {
+        if (qstrcmp(argv[i], "--datasource") == 0) {
+            return runDatasourceCli(argc, argv);
+        }
+    }
+
     QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
     QGuiApplication app(argc, argv);
@@ -465,5 +480,103 @@ int main(int argc, char *argv[])
     });
     
     qInfo() << "SCADA Runtime started successfully from" << url;
+    return app.exec();
+}
+
+// ── --datasource headless CLI mode ──────────────────────────────
+
+static int runDatasourceCli(int argc, char *argv[])
+{
+    QCoreApplication app(argc, argv);
+    app.setApplicationName("Huayan SCADA Datasource CLI");
+    app.setApplicationVersion(QStringLiteral("V1.0.0.0"));
+
+    QCommandLineParser parser;
+    parser.setApplicationDescription(QStringLiteral("Huayan SCADA --datasource headless mode"));
+    parser.addHelpOption();
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("p") << QStringLiteral("project"),
+        QStringLiteral("Load a Huayan project JSON file."),
+        QStringLiteral("file")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("i") << QStringLiteral("interval"),
+        QStringLiteral("Print interval in milliseconds (default: 1000)."),
+        QStringLiteral("ms"),
+        QStringLiteral("1000")
+    ));
+    // Strip --datasource from args before parsing (it's consumed by main())
+    QStringList cliArgs = app.arguments();
+    cliArgs.removeAll(QStringLiteral("--datasource"));
+    parser.process(cliArgs);
+
+    const QString projectPath = parser.value(QStringLiteral("project"));
+    if (projectPath.isEmpty()) {
+        qCritical().noquote() << "Error: --project / -p is required";
+        parser.showHelp(1);
+        return 1;
+    }
+
+    // Load project
+    ProjectModel project;
+    QString error;
+    if (!ProjectFileReader::readProject(projectPath, &project, &error)) {
+        qCritical().noquote() << "Failed to load project:" << error;
+        return 1;
+    }
+
+    if (project.dataSources.isEmpty()) {
+        qWarning().noquote() << "No data sources found in project — nothing to do.";
+        return 0;
+    }
+
+    // Create tag service (use static backend for tag metadata)
+    QString tagError;
+    ITagService *tagService = TagServiceFactory::create(
+        QStringLiteral("static"), QString(), &app, &tagError);
+    if (!tagService) {
+        qCritical().noquote() << "Failed to create tag service:" << tagError;
+        return 1;
+    }
+
+    // Create bridge and DataSourceManager
+    auto *bridge = new RuntimeDataBridge(tagService, &app);
+    auto *dsManager = new DataSourceManager(bridge, &app);
+
+    if (!dsManager->loadFromNodes(project.dataSources)) {
+        qCritical().noquote() << "Failed to load data sources from project";
+        return 1;
+    }
+
+    qInfo().noquote() << "Loaded" << project.dataSources.size() << "data source(s). Starting...";
+
+    // Start all adapters
+    dsManager->startAll();
+
+    // Periodic print timer
+    const int intervalMs = parser.value(QStringLiteral("interval")).toInt();
+    QTimer printTimer;
+    printTimer.setInterval(intervalMs);
+    QObject::connect(&printTimer, &QTimer::timeout, [bridge]() {
+        QVariantMap snapshot = bridge->snapshot();
+        QJsonObject root;
+        for (auto it = snapshot.constBegin(); it != snapshot.constEnd(); ++it) {
+            const QVariantMap &info = it.value().toMap();
+            QJsonObject entry;
+            entry[QStringLiteral("value")] = QJsonValue::fromVariant(info.value(QStringLiteral("value")));
+            entry[QStringLiteral("quality")] = info.value(QStringLiteral("quality"), 0).toInt();
+            root[it.key()] = entry;
+        }
+        QTextStream(stdout) << QJsonDocument(root).toJson(QJsonDocument::Compact) << Qt::endl;
+    });
+
+    // Graceful shutdown
+    QObject::connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, [dsManager]() {
+        dsManager->stopAll();
+        qInfo().noquote() << "Datasource CLI: all adapters stopped.";
+    });
+
+    qInfo().noquote() << "Datasource CLI running. Press Ctrl+C to stop.";
+    printTimer.start();
     return app.exec();
 }
