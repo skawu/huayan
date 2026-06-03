@@ -176,11 +176,11 @@
           },
           {
             "id": "ov-trend-output",
-            "type": "IndustrialMetricCard",
+            "type": "HyTrend",
             "x": 1100, "y": 100, "width": 350, "height": 200,
-            "properties": {"title":"产量趋势","value":"--","unit":"t/h","trend":"up","status":"normal","emphasis":false},
+            "properties": {"title":"产量趋势","dataSeries":[],"timeRange":3600,"thresholdLines":[]},
             "bindingModels": [
-              {"id":"bind-ov-trend-output","sourceType":"tag","sourceRef":"coal_output","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"8500","valueType":"number"}}
+              {"id":"bind-ov-trend-output","sourceType":"tag","sourceRef":"coal_output","sourcePath":"value","targetProperty":"dataSeries","enabled":true,"options":{"fallback":"8500","valueType":"number"}}
             ],
             "actionModels": []
           }
@@ -282,11 +282,11 @@
           },
           {
             "id": "belt-trend-flow",
-            "type": "IndustrialMetricCard",
+            "type": "HyTrend",
             "x": 1100, "y": 100, "width": 350, "height": 200,
-            "properties": {"title":"煤流量趋势","value":"--","unit":"t/h","trend":"stable","status":"normal","emphasis":false},
+            "properties": {"title":"煤流量趋势","dataSeries":[],"timeRange":3600,"thresholdLines":[]},
             "bindingModels": [
-              {"id":"bind-belt-trend-flow","sourceType":"tag","sourceRef":"coal_flow","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"1200","valueType":"number"}}
+              {"id":"bind-belt-trend-flow","sourceType":"tag","sourceRef":"coal_flow","sourcePath":"value","targetProperty":"dataSeries","enabled":true,"options":{"fallback":"1200","valueType":"number"}}
             ],
             "actionModels": []
           }
@@ -400,19 +400,19 @@
           },
           {
             "id": "vent-trend-gas",
-            "type": "IndustrialMetricCard",
+            "type": "HyTrend",
             "x": 800, "y": 150, "width": 350, "height": 200,
-            "properties": {"title":"瓦斯浓度趋势","value":"--","unit":"%","trend":"stable","status":"normal","emphasis":true},
+            "properties": {"title":"瓦斯浓度趋势","dataSeries":[],"timeRange":3600,"thresholdLines":[]},
             "bindingModels": [
-              {"id":"bind-vent-trend-gas","sourceType":"tag","sourceRef":"gas_concentration","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"0.28","valueType":"number"}}
+              {"id":"bind-vent-trend-gas","sourceType":"tag","sourceRef":"gas_concentration","sourcePath":"value","targetProperty":"dataSeries","enabled":true,"options":{"fallback":"0.28","valueType":"number"}}
             ],
             "actionModels": []
           },
           {
             "id": "vent-gauge-air",
-            "type": "IndustrialMetricCard",
-            "x": 1200, "y": 150, "width": 350, "height": 200,
-            "properties": {"title":"风量仪表","value":"--","unit":"m³/min","trend":"stable","status":"normal","emphasis":false},
+            "type": "HyGauge",
+            "x": 1200, "y": 150, "width": 200, "height": 200,
+            "properties": {"label":"风量","value":0.0,"rangeMin":0,"rangeMax":30,"unit":"m/s","decimals":1},
             "bindingModels": [
               {"id":"bind-vent-gauge-air","sourceType":"tag","sourceRef":"air_volume","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"4200","valueType":"number"}}
             ],
