@@ -69,7 +69,8 @@
         {"time":"13:30","tag":"GAS-01","message":"掘进面瓦斯 0.28%，正常范围","state":"normal"},
         {"time":"12:50","tag":"FAN-01","message":"主通风机轴承温度 26.5°C，正常","state":"normal"},
         {"time":"12:10","tag":"GAS-03","message":"回风巷瓦斯 0.35%，正常范围","state":"normal"}
-      ]}
+      ]},
+      {"name":"belt_control","dataType":"double","value":1.0}
     ],
     "pages": [
       {
@@ -289,6 +290,54 @@
               {"id":"bind-belt-trend-flow","sourceType":"tag","sourceRef":"coal_flow","sourcePath":"value","targetProperty":"dataSeries","enabled":true,"options":{"fallback":"1200","valueType":"number"}}
             ],
             "actionModels": []
+          },
+          {
+            "id": "pipe-coal-flow",
+            "type": "HyPipeFlow",
+            "x": 1100,
+            "y": 340,
+            "width": 350,
+            "height": 60,
+            "properties": {
+              "flowRate": 1200,
+              "critical": false
+            },
+            "bindingModels": [
+              {"id":"bind-pipe-coal-flow","sourceType":"tag","sourceRef":"coal_flow","sourcePath":"value","targetProperty":"flowRate","enabled":true,"options":{"fallback":1200,"valueType":"number"}}
+            ],
+            "actionModels": []
+          },
+          {
+            "id": "belt-ctrl-stop",
+            "type": "IndustrialActionEntry",
+            "x": 30,
+            "y": 560,
+            "width": 180,
+            "height": 70,
+            "properties": {
+              "label": "皮带控制",
+              "hint": "紧急停止",
+              "accentColor": "#f44336"
+            },
+            "actionModels": [
+              {"id":"act-belt-stop","trigger":"actionTriggered","type":"writeTag","tag":"belt_control","value":0}
+            ]
+          },
+          {
+            "id": "belt-ctrl-start",
+            "type": "IndustrialActionEntry",
+            "x": 230,
+            "y": 560,
+            "width": 180,
+            "height": 70,
+            "properties": {
+              "label": "重新启动",
+              "hint": "启动皮带系统",
+              "accentColor": "#4CAF50"
+            },
+            "actionModels": [
+              {"id":"act-belt-start","trigger":"actionTriggered","type":"writeTag","tag":"belt_control","value":1}
+            ]
           }
         ]
       },
@@ -415,6 +464,22 @@
             "properties": {"label":"风量","value":0.0,"rangeMin":0,"rangeMax":30,"unit":"m/s","decimals":1},
             "bindingModels": [
               {"id":"bind-vent-gauge-air","sourceType":"tag","sourceRef":"air_volume","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"4200","valueType":"number"}}
+            ],
+            "actionModels": []
+          },
+          {
+            "id": "pipe-air-flow",
+            "type": "HyPipeFlow",
+            "x": 500,
+            "y": 320,
+            "width": 350,
+            "height": 60,
+            "properties": {
+              "flowRate": 4200,
+              "critical": false
+            },
+            "bindingModels": [
+              {"id":"bind-pipe-air-flow","sourceType":"tag","sourceRef":"air_volume","sourcePath":"value","targetProperty":"flowRate","enabled":true,"options":{"fallback":4200,"valueType":"number"}}
             ],
             "actionModels": []
           }
