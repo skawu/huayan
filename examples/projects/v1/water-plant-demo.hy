@@ -426,19 +426,30 @@
           },
           {
             "id": "pr-trend-flow",
-            "type": "IndustrialMetricCard",
+            "type": "HyTrend",
             "x": 100, "y": 200, "width": 400, "height": 200,
-            "properties": {"title":"进水流量趋势","value":"--","unit":"m³/h","trend":"up","status":"normal","emphasis":false},
-            "bindingModels": [
-              {"id":"bind-pr-trend-flow","sourceType":"tag","sourceRef":"water_flow_in","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"520","valueType":"number"}}
-            ],
+            "properties": {
+              "title": "进水流量趋势",
+              "curves": [
+                {"name":"进水流量 WT-001","color":"#2196F3","data":[]},
+                {"name":"出水流量 WT-002","color":"#4CAF50","data":[]},
+                {"name":"管网压力 WT-003","color":"#FF9800","data":[]}
+              ]
+            },
+            "bindingModels": [],
             "actionModels": []
           },
           {
             "id": "pr-gauge-ph",
-            "type": "IndustrialMetricCard",
-            "x": 550, "y": 200, "width": 400, "height": 200,
-            "properties": {"title":"出水水质仪表","value":"--","unit":"pH","trend":"stable","status":"normal","emphasis":false},
+            "type": "HyGauge",
+            "x": 550, "y": 200, "width": 220, "height": 200,
+            "properties": {
+              "label": "pH Value",
+              "unit": "pH",
+              "rangeMin": 0,
+              "rangeMax": 14,
+              "decimals": 1
+            },
             "bindingModels": [
               {"id":"bind-pr-gauge-ph","sourceType":"tag","sourceRef":"ph_value","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"7.2","valueType":"number"}}
             ],
