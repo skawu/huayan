@@ -78,7 +78,10 @@
         {"title":"加药系统","description":"加药量 2.8mg/L · 药液余量 42% · 运行正常","tone":"#2AAAC8","count":3},
         {"title":"过滤工艺","description":"滤池水位 68.3% · 滤速 8.2m/h · 出水浊度 0.3NTU","tone":"#4CAF50","count":3},
         {"title":"消毒系统","description":"加氯量 2.0mg/L · 接触时间 32min · 余氯达标","tone":"#2196F3","count":3}
-      ]}
+      ]},
+      {"name":"pump_status","dataType":"double","value":1.0},
+      {"name":"flow_setpoint","dataType":"double","value":300.0},
+      {"name":"valve_control","dataType":"double","value":75.0}
     ],
     "pages": [
       {
@@ -426,19 +429,30 @@
           },
           {
             "id": "pr-trend-flow",
-            "type": "IndustrialMetricCard",
+            "type": "HyTrend",
             "x": 100, "y": 200, "width": 400, "height": 200,
-            "properties": {"title":"进水流量趋势","value":"--","unit":"m³/h","trend":"up","status":"normal","emphasis":false},
-            "bindingModels": [
-              {"id":"bind-pr-trend-flow","sourceType":"tag","sourceRef":"water_flow_in","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"520","valueType":"number"}}
-            ],
+            "properties": {
+              "title": "进水流量趋势",
+              "curves": [
+                {"name":"进水流量 WT-001","color":"#2196F3","data":[]},
+                {"name":"出水流量 WT-002","color":"#4CAF50","data":[]},
+                {"name":"管网压力 WT-003","color":"#FF9800","data":[]}
+              ]
+            },
+            "bindingModels": [],
             "actionModels": []
           },
           {
             "id": "pr-gauge-ph",
-            "type": "IndustrialMetricCard",
-            "x": 550, "y": 200, "width": 400, "height": 200,
-            "properties": {"title":"出水水质仪表","value":"--","unit":"pH","trend":"stable","status":"normal","emphasis":false},
+            "type": "HyGauge",
+            "x": 550, "y": 200, "width": 220, "height": 200,
+            "properties": {
+              "label": "pH Value",
+              "unit": "pH",
+              "rangeMin": 0,
+              "rangeMax": 14,
+              "decimals": 1
+            },
             "bindingModels": [
               {"id":"bind-pr-gauge-ph","sourceType":"tag","sourceRef":"ph_value","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"7.2","valueType":"number"}}
             ],
@@ -446,14 +460,90 @@
           },
           {
             "id": "pr-pid-pressure",
-            "type": "IndustrialMetricCard",
-            "x": 1000, "y": 200, "width": 400, "height": 200,
-            "properties": {"title":"工艺PID","value":"--","unit":"MPa","trend":"stable","status":"normal","emphasis":false},
-            "bindingModels": [
-              {"id":"bind-pr-pid-pressure","sourceType":"tag","sourceRef":"pipe_pressure","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"0.45","valueType":"number"}}
-            ],
+            "type": "HyPIDCanvas",
+            "x": 1000,
+            "y": 200,
+            "width": 400,
+            "height": 220,
+            "properties": {
+              "nodes": [
+                {"deviceType":"pump","x":80,"y":80,"label":"P-101","data":{"flowRate":50,"pressure":0.45}},
+                {"deviceType":"valve","x":250,"y":80,"label":"V-101","data":{"opening":75}},
+                {"deviceType":"sensor","x":180,"y":190,"label":"PT-101","data":{"pressure":0.45}}
+              ],
+              "edges": [
+                {"from":0,"to":1,"medium":"water","label":"DN100"},
+                {"from":1,"to":2,"medium":"water","label":"DN80"}
+              ],
+              "deviceStateStore": [0, 0, 0],
+              "flowAnimationEnabled": true,
+              "animationSpeed": 1.0
+            },
+            "bindingModels": [],
+            "actionModels": []
+          },
+          {
+            "id": "pr-ctrl-pump",
+            "type": "IndustrialActionEntry",
+            "x": 100,
+            "y": 710,
+            "width": 180,
+            "height": 70,
+            "properties": {
+              "label": "水泵控制",
+              "hint": "点击切换",
+              "accentColor": "#2196F3"
+            },
             "actionModels": [
-              {"id":"act-goto-overview","type":"navigatePage","params":{"pageId":"page-overview"},"label":"返回总览"}
+              {"id":"act-pump-toggle","trigger":"actionTriggered","type":"writeTag","tag":"pump_status","value":0}
+            ]
+          },
+          {
+            "id": "pr-ctrl-valve",
+            "type": "IndustrialActionEntry",
+            "x": 300,
+            "y": 710,
+            "width": 180,
+            "height": 70,
+            "properties": {
+              "label": "阀门控制",
+              "hint": "点击切换开度",
+              "accentColor": "#FF9800"
+            },
+            "actionModels": [
+              {"id":"act-valve-toggle","trigger":"actionTriggered","type":"writeTag","tag":"valve_control","value":50}
+            ]
+          },
+          {
+            "id": "pr-ctrl-flow",
+            "type": "IndustrialActionEntry",
+            "x": 500,
+            "y": 710,
+            "width": 180,
+            "height": 70,
+            "properties": {
+              "label": "流量设定",
+              "hint": "增加设定值 50t/h",
+              "accentColor": "#4CAF50"
+            },
+            "actionModels": [
+              {"id":"act-flow-increase","trigger":"actionTriggered","type":"writeTag","tag":"flow_setpoint","value":350}
+            ]
+          },
+          {
+            "id": "pr-ctrl-ack",
+            "type": "IndustrialActionEntry",
+            "x": 700,
+            "y": 710,
+            "width": 180,
+            "height": 70,
+            "properties": {
+              "label": "确认告警",
+              "hint": "清除所有告警",
+              "accentColor": "#f44336"
+            },
+            "actionModels": [
+              {"id":"act-alarm-ack","trigger":"actionTriggered","type":"writeTag","tag":"alarm_count","value":0}
             ]
           }
         ]

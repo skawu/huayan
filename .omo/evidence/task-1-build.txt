@@ -1,0 +1,5 @@
+[ 93%] Built target test_datasourcemanager_autogen
+[ 96%] Built target test_datasourcemanager
+[ 97%] Automatic MOC and UIC for target test_runtime_smoke
+[ 97%] Built target test_runtime_smoke_autogen
+[100%] Built target test_runtime_smoke

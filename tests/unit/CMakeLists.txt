@@ -38,3 +38,5 @@ huayan_add_unit_test(test_modbusadapter test_modbusadapter.cpp)
 huayan_add_unit_test(test_alarmservice test_alarmservice.cpp)
 huayan_add_unit_test(test_memorytrendservice test_memorytrendservice.cpp)
 huayan_add_unit_test(test_projectvalidator test_projectvalidator.cpp)
+
+huayan_add_unit_test(test_datasourcemanager test_datasourcemanager.cpp)

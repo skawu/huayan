@@ -1,0 +1,3 @@
+444:            "type": "HyGauge",
+443:            "id": "pr-gauge-ph",
+454:              {"id":"bind-pr-gauge-ph","sourceType":"tag","sourceRef":"ph_value","sourcePath":"value","targetProperty":"value","enabled":true,"options":{"fallback":"7.2","valueType":"number"}}

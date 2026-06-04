@@ -1,0 +1,53 @@
+[  1%] Automatic MOC and UIC for target libmodbus
+[  1%] Built target libmodbus_autogen
+[  7%] Built target libmodbus
+[  8%] Automatic MOC and UIC for target HuayanShared
+[  8%] Built target HuayanShared_autogen
+[ 36%] Built target HuayanShared
+[ 37%] Built target SCADADesigner_qmlimportscan
+[ 38%] Automatic MOC and UIC for target SCADADesigner
+[ 38%] Built target SCADADesigner_autogen
+[ 44%] Built target SCADADesigner
+[ 45%] Built target SCADARuntime_qmlimportscan
+[ 46%] Automatic MOC and UIC for target SCADARuntime
+[ 46%] Built target SCADARuntime_autogen
+[ 50%] Built target SCADARuntime
+[ 51%] Automatic MOC and UIC for target test_runtimedatabridge
+[ 51%] Built target test_runtimedatabridge_autogen
+[ 54%] Built target test_runtimedatabridge
+[ 55%] Automatic MOC and UIC for target test_bindingengine
+[ 55%] Built target test_bindingengine_autogen
+[ 57%] Built target test_bindingengine
+[ 57%] Automatic MOC and UIC for target test_projectfilereader
+[ 57%] Built target test_projectfilereader_autogen
+[ 60%] Built target test_projectfilereader
+[ 61%] Automatic MOC and UIC for target test_statictagservice
+[ 61%] Built target test_statictagservice_autogen
+[ 64%] Built target test_statictagservice
+[ 65%] Automatic MOC and UIC for target test_actionexecutor
+[ 65%] Built target test_actionexecutor_autogen
+[ 68%] Built target test_actionexecutor
+[ 69%] Automatic MOC and UIC for target test_datasourcenode
+[ 69%] Built target test_datasourcenode_autogen
+[ 72%] Built target test_datasourcenode
+[ 73%] Automatic MOC and UIC for target test_tagquality
+[ 73%] Built target test_tagquality_autogen
+[ 76%] Built target test_tagquality
+[ 77%] Automatic MOC and UIC for target test_modbusadapter
+[ 77%] Built target test_modbusadapter_autogen
+[ 80%] Built target test_modbusadapter
+[ 81%] Automatic MOC and UIC for target test_alarmservice
+[ 81%] Built target test_alarmservice_autogen
+[ 84%] Built target test_alarmservice
+[ 85%] Automatic MOC and UIC for target test_memorytrendservice
+[ 85%] Built target test_memorytrendservice_autogen
+[ 88%] Built target test_memorytrendservice
+[ 89%] Automatic MOC and UIC for target test_projectvalidator
+[ 89%] Built target test_projectvalidator_autogen
+[ 92%] Built target test_projectvalidator
+[ 93%] Automatic MOC and UIC for target test_datasourcemanager
+[ 93%] Built target test_datasourcemanager_autogen
+[ 96%] Built target test_datasourcemanager
+[ 97%] Automatic MOC and UIC for target test_runtime_smoke
+[ 97%] Built target test_runtime_smoke_autogen
+[100%] Built target test_runtime_smoke
