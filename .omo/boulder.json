@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "active_work_id": "doc-correction-939d4799",
+  "active_work_id": "sprint-cleanup-prep-5aef7ded",
   "works": {
     "industry-framework-redesign-5a9937c0": {
       "work_id": "industry-framework-redesign-5a9937c0",
@@ -10,10 +10,10 @@
       "started_at": "2026-05-29T09:53:54.114Z",
       "updated_at": "2026-05-29T10:20:58.977Z",
       "session_ids": [
-        "ses_1936dd78dffejR0oJVMNQeabzB"
+        "opencode:ses_1936dd78dffejR0oJVMNQeabzB"
       ],
       "session_origins": {
-        "ses_1936dd78dffejR0oJVMNQeabzB": "direct"
+        "opencode:ses_1936dd78dffejR0oJVMNQeabzB": "direct"
       },
       "agent": "atlas",
       "task_sessions": {
@@ -40,10 +40,10 @@
       "started_at": "2026-05-30T09:19:20.162Z",
       "updated_at": "2026-05-30T10:24:04.323Z",
       "session_ids": [
-        "ses_1936dd78dffejR0oJVMNQeabzB"
+        "opencode:ses_1936dd78dffejR0oJVMNQeabzB"
       ],
       "session_origins": {
-        "ses_1936dd78dffejR0oJVMNQeabzB": "direct"
+        "opencode:ses_1936dd78dffejR0oJVMNQeabzB": "direct"
       },
       "agent": "atlas",
       "task_sessions": {
@@ -149,28 +149,28 @@
       "started_at": "2026-06-01T03:20:16.521Z",
       "updated_at": "2026-06-02T00:27:33.321Z",
       "session_ids": [
-        "ses_1936dd78dffejR0oJVMNQeabzB",
-        "ses_17eb9af26ffegxKUmVpDh62HiI",
-        "ses_17eb9771effeeZMFA0BOdeD7oX",
-        "ses_17eb96131ffe9K8LiX5WRV460m",
-        "ses_17eb94555ffeS1t5wSqREFumTB",
-        "ses_17eb92cdeffeJPM63uiGTPjKbl",
-        "ses_17a567236ffeEf1thvGXKkOu2U",
-        "ses_17a55ff44ffenoeXA4ibntws54",
-        "ses_17a55948fffe90NHbaNIdD5e5A",
-        "ses_17a553f99ffeB7hP231mOgGkoG"
+        "opencode:ses_1936dd78dffejR0oJVMNQeabzB",
+        "opencode:ses_17eb9af26ffegxKUmVpDh62HiI",
+        "opencode:ses_17eb9771effeeZMFA0BOdeD7oX",
+        "opencode:ses_17eb96131ffe9K8LiX5WRV460m",
+        "opencode:ses_17eb94555ffeS1t5wSqREFumTB",
+        "opencode:ses_17eb92cdeffeJPM63uiGTPjKbl",
+        "opencode:ses_17a567236ffeEf1thvGXKkOu2U",
+        "opencode:ses_17a55ff44ffenoeXA4ibntws54",
+        "opencode:ses_17a55948fffe90NHbaNIdD5e5A",
+        "opencode:ses_17a553f99ffeB7hP231mOgGkoG"
       ],
       "session_origins": {
-        "ses_1936dd78dffejR0oJVMNQeabzB": "direct",
-        "ses_17eb9af26ffegxKUmVpDh62HiI": "appended",
-        "ses_17eb9771effeeZMFA0BOdeD7oX": "appended",
-        "ses_17eb96131ffe9K8LiX5WRV460m": "appended",
-        "ses_17eb94555ffeS1t5wSqREFumTB": "appended",
-        "ses_17eb92cdeffeJPM63uiGTPjKbl": "appended",
-        "ses_17a567236ffeEf1thvGXKkOu2U": "appended",
-        "ses_17a55ff44ffenoeXA4ibntws54": "appended",
-        "ses_17a55948fffe90NHbaNIdD5e5A": "appended",
-        "ses_17a553f99ffeB7hP231mOgGkoG": "appended"
+        "opencode:ses_1936dd78dffejR0oJVMNQeabzB": "direct",
+        "opencode:ses_17eb9af26ffegxKUmVpDh62HiI": "appended",
+        "opencode:ses_17eb9771effeeZMFA0BOdeD7oX": "appended",
+        "opencode:ses_17eb96131ffe9K8LiX5WRV460m": "appended",
+        "opencode:ses_17eb94555ffeS1t5wSqREFumTB": "appended",
+        "opencode:ses_17eb92cdeffeJPM63uiGTPjKbl": "appended",
+        "opencode:ses_17a567236ffeEf1thvGXKkOu2U": "appended",
+        "opencode:ses_17a55ff44ffenoeXA4ibntws54": "appended",
+        "opencode:ses_17a55948fffe90NHbaNIdD5e5A": "appended",
+        "opencode:ses_17a553f99ffeB7hP231mOgGkoG": "appended"
       },
       "agent": "atlas",
       "task_sessions": {
@@ -263,126 +263,84 @@
       },
       "ended_at": "2026-06-02T00:27:33.321Z",
       "elapsed_ms": 76036800
+    },
+    "roadmap-documentation-ae03b2f1": {
+      "work_id": "roadmap-documentation-ae03b2f1",
+      "active_plan": "/home/hdzk/workspace/scada/huayan/.omo/plans/roadmap-documentation.md",
+      "plan_name": "roadmap-documentation",
+      "status": "completed",
+      "started_at": "2026-06-04T07:30:01.436Z",
+      "updated_at": "2026-06-04T08:14:31.863Z",
+      "session_ids": [
+        "opencode:ses_1b2fa5a62ffez7OKeqZuvZnVr5",
+        "opencode:ses_16e4dccdcffe3ANXIqLzrVucD6",
+        "opencode:ses_16e4da99dffeItdPyVnemILhxV",
+        "opencode:ses_16e4d8695ffepHZaVKpCc8Ej4b",
+        "opencode:ses_16e4d63c1ffeK51XPPWCxQbqYD"
+      ],
+      "session_origins": {
+        "opencode:ses_1b2fa5a62ffez7OKeqZuvZnVr5": "direct",
+        "opencode:ses_16e4dccdcffe3ANXIqLzrVucD6": "appended",
+        "opencode:ses_16e4da99dffeItdPyVnemILhxV": "appended",
+        "opencode:ses_16e4d8695ffepHZaVKpCc8Ej4b": "appended",
+        "opencode:ses_16e4d63c1ffeK51XPPWCxQbqYD": "appended"
+      },
+      "agent": "atlas",
+      "task_sessions": {
+        "todo:1": {
+          "task_key": "todo:1",
+          "task_label": "1",
+          "task_title": "**删除 build/ 目录**",
+          "session_id": "opencode:ses_16e512b08ffekuyAe4he8omdE5",
+          "agent": "Sisyphus-Junior",
+          "category": "quick",
+          "updated_at": "2026-06-04T08:11:27.328Z",
+          "started_at": "2026-06-04T08:11:27.327Z",
+          "status": "completed",
+          "ended_at": "2026-06-04T08:11:27.328Z",
+          "elapsed_ms": 1
+        },
+        "todo:7": {
+          "task_key": "todo:7",
+          "task_label": "7",
+          "task_title": "**初始化 OpenSpec（config.yaml + specs/ + changes/）**",
+          "session_id": "opencode:ses_16e4dccdcffe3ANXIqLzrVucD6",
+          "agent": "Sisyphus-Junior",
+          "category": "quick",
+          "updated_at": "2026-06-04T08:14:24.935Z"
+        }
+      },
+      "ended_at": "2026-06-04T08:09:15.033Z",
+      "elapsed_ms": 2225935
+    },
+    "sprint-cleanup-prep-5aef7ded": {
+      "work_id": "sprint-cleanup-prep-5aef7ded",
+      "active_plan": "/home/hdzk/workspace/scada/huayan/.omo/plans/sprint-cleanup-prep.md",
+      "plan_name": "sprint-cleanup-prep",
+      "status": "active",
+      "started_at": "2026-06-04T08:09:15.033Z",
+      "updated_at": "2026-06-04T08:09:15.033Z",
+      "session_ids": [
+        "opencode:ses_1b2fa5a62ffez7OKeqZuvZnVr5"
+      ],
+      "session_origins": {
+        "opencode:ses_1b2fa5a62ffez7OKeqZuvZnVr5": "direct"
+      },
+      "agent": "atlas",
+      "task_sessions": {}
     }
   },
-  "active_plan": "F:\\workspace\\scada\\opencode\\huayan\\.omo\\plans\\doc-correction.md",
-  "started_at": "2026-06-01T03:20:16.521Z",
-  "status": "completed",
-  "updated_at": "2026-06-02T00:27:33.321Z",
+  "active_plan": "/home/hdzk/workspace/scada/huayan/.omo/plans/sprint-cleanup-prep.md",
+  "started_at": "2026-06-04T08:09:15.033Z",
+  "status": "active",
+  "updated_at": "2026-06-04T08:09:15.033Z",
   "session_ids": [
-    "ses_1936dd78dffejR0oJVMNQeabzB",
-    "ses_17eb9af26ffegxKUmVpDh62HiI",
-    "ses_17eb9771effeeZMFA0BOdeD7oX",
-    "ses_17eb96131ffe9K8LiX5WRV460m",
-    "ses_17eb94555ffeS1t5wSqREFumTB",
-    "ses_17eb92cdeffeJPM63uiGTPjKbl",
-    "ses_17a567236ffeEf1thvGXKkOu2U",
-    "ses_17a55ff44ffenoeXA4ibntws54",
-    "ses_17a55948fffe90NHbaNIdD5e5A",
-    "ses_17a553f99ffeB7hP231mOgGkoG"
+    "opencode:ses_1b2fa5a62ffez7OKeqZuvZnVr5"
   ],
   "session_origins": {
-    "ses_1936dd78dffejR0oJVMNQeabzB": "direct",
-    "ses_17eb9af26ffegxKUmVpDh62HiI": "appended",
-    "ses_17eb9771effeeZMFA0BOdeD7oX": "appended",
-    "ses_17eb96131ffe9K8LiX5WRV460m": "appended",
-    "ses_17eb94555ffeS1t5wSqREFumTB": "appended",
-    "ses_17eb92cdeffeJPM63uiGTPjKbl": "appended",
-    "ses_17a567236ffeEf1thvGXKkOu2U": "appended",
-    "ses_17a55ff44ffenoeXA4ibntws54": "appended",
-    "ses_17a55948fffe90NHbaNIdD5e5A": "appended",
-    "ses_17a553f99ffeB7hP231mOgGkoG": "appended"
+    "opencode:ses_1b2fa5a62ffez7OKeqZuvZnVr5": "direct"
   },
-  "plan_name": "doc-correction",
-  "task_sessions": {
-    "todo:1": {
-      "task_key": "todo:1",
-      "task_label": "1",
-      "task_title": "`docs/05-ai-project-os/ai-project-os-core.md` → `docs/05-ai-project-os/ai-project-os-core_EN.md`",
-      "session_id": "ses_17eb94555ffeS1t5wSqREFumTB",
-      "agent": "Sisyphus-Junior",
-      "category": "writing",
-      "started_at": "2026-06-01T03:26:27.731Z",
-      "ended_at": "2026-06-01T03:40:13.803Z",
-      "elapsed_ms": 826072,
-      "status": "completed",
-      "updated_at": "2026-06-01T03:42:43.993Z"
-    },
-    "todo:2": {
-      "task_key": "todo:2",
-      "task_label": "2",
-      "task_title": "**死链删除 — 从 9 个文件中移除 documentation-migration-plan.md 引用**",
-      "session_id": "ses_17ec11cfaffeaWJLkIt4aJjOhA",
-      "agent": "Sisyphus-Junior",
-      "category": "quick",
-      "updated_at": "2026-06-01T03:37:06.194Z",
-      "started_at": "2026-06-01T03:35:51.687Z",
-      "status": "completed",
-      "ended_at": "2026-06-01T03:37:06.194Z",
-      "elapsed_ms": 74507
-    },
-    "todo:5": {
-      "task_key": "todo:5",
-      "task_label": "5",
-      "task_title": "**EN 翻译 — 01-product 目录 (2 对)**",
-      "session_id": "ses_17eb761deffeGQ70YPlYrV2SoH",
-      "agent": "Sisyphus-Junior",
-      "category": "writing",
-      "started_at": "2026-06-01T03:41:42.137Z",
-      "status": "completed",
-      "updated_at": "2026-06-01T03:47:51.531Z",
-      "ended_at": "2026-06-01T03:47:51.531Z",
-      "elapsed_ms": 369394
-    },
-    "todo:10": {
-      "task_key": "todo:10",
-      "task_label": "10",
-      "task_title": "**编码验证 — check_text_encoding.py 全量扫描**",
-      "session_id": "ses_17eae7c5dffeWiDebSnfvDj0Y3",
-      "agent": "Sisyphus-Junior",
-      "category": "quick",
-      "started_at": "2026-06-02T00:04:43.605Z",
-      "status": "completed",
-      "updated_at": "2026-06-02T00:07:28.811Z",
-      "ended_at": "2026-06-02T00:07:28.811Z",
-      "elapsed_ms": 165206
-    },
-    "final-wave:f1": {
-      "task_key": "final-wave:f1",
-      "task_label": "F1",
-      "task_title": "**Plan Compliance Audit** — Verify Must Have / Must NOT Have compliance against plan `.omo/plans/doc-correction.md`.",
-      "session_id": "ses_17a567236ffeEf1thvGXKkOu2U",
-      "agent": "oracle",
-      "updated_at": "2026-06-02T00:09:02.737Z"
-    },
-    "final-wave:f2": {
-      "task_key": "final-wave:f2",
-      "task_label": "F2",
-      "task_title": "**Scope Fidelity Check** — Verify ONLY 5 fix categories were addressed across the 3 commits. No unintended content changes. Dead links fully removed. EN files conform to frontmatter schema.",
-      "session_id": "ses_17a55ff44ffenoeXA4ibntws54",
-      "agent": "oracle",
-      "updated_at": "2026-06-02T00:09:32.157Z"
-    },
-    "final-wave:f3": {
-      "task_key": "final-wave:f3",
-      "task_label": "F3",
-      "task_title": "**QA Scenario Execution** — Execute ALL QA scenarios from ALL 13 implementation tasks. Capture evidence. Produce VERDICT: APPROVE / REJECT.",
-      "session_id": "ses_17a55948fffe90NHbaNIdD5e5A",
-      "agent": "Sisyphus-Junior",
-      "category": "unspecified-high",
-      "updated_at": "2026-06-02T00:10:00.221Z"
-    },
-    "final-wave:f4": {
-      "task_key": "final-wave:f4",
-      "task_label": "F4",
-      "task_title": "**Git Diff Review + Commit Strategy** — Review the 3 commits for scope creep. Verify commit messages follow Huayan convention. Verify no unintended changes.",
-      "session_id": "ses_17a553f99ffeB7hP231mOgGkoG",
-      "agent": "Sisyphus-Junior",
-      "category": "quick",
-      "updated_at": "2026-06-02T00:10:21.838Z"
-    }
-  },
-  "agent": "atlas",
-  "ended_at": "2026-06-02T00:27:33.321Z",
-  "elapsed_ms": 76036800
+  "plan_name": "sprint-cleanup-prep",
+  "task_sessions": {},
+  "agent": "atlas"
 }

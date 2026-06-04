@@ -1,0 +1,8 @@
+=== Scenario 3: 迁移标注已添加 ===
+> **迁移标注**: 本草稿内容已迁移至 `docs/02-roadmap/v0.2.0.0-roadmap.md`（中文）/ `docs/02-roadmap/v0.2.0.0-roadmap_EN.md`（英文）。本草稿保留以供追溯。
+
+# Huayan V0.2+ 版本路线图
+
+> 状态: 草稿
+
+Verdict: PASS

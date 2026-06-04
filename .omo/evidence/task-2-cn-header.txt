@@ -1,0 +1,8 @@
+> Status: active
+> Language: CN
+> Maintainer: Project Owner
+> Last updated: 2026-06-04
+> Pair: docs/02-roadmap/v0.2.0.0-roadmap_EN.md
+> Issue: #\<future issue number\>
+
+# 华颜版本路线图

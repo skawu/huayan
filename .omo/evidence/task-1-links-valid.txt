@@ -1,0 +1,4 @@
+=== Scenario 2: 所有架构引用文件存在 ===
+References found: 0
+No ../03-architecture/ references in draft — nothing to verify.
+Verdict: PASS
