@@ -26,6 +26,7 @@
 | 文档 | 作用 |
 |---|---|
 | `v0.1-runtime-release-gate.md` | 当前 V0.1 Runtime 发布门禁与最小闭环标准。 |
+| `v0.2.0.0-roadmap.md` | V0.2+ 系列版本路线图（设备模型系统→Designer→微服务→Runtime 工业能力）。 |
 
 ## 不应放入本目录的内容
 
