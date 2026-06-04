@@ -1,0 +1,15 @@
+{
+  "data": {
+    "timestamp": "2026-05-30T10:00:00.000Z",
+    "tags": {
+      "reactor_temp": 85.3,
+      "reactor_pressure": 0.45,
+      "stirrer_speed": 180,
+      "ph_value": 6.82,
+      "reactor_level": 62.5,
+      "jacket_outlet_temp": 218,
+      "sif_01_status": "正常",
+      "valve_position": 75
+    }
+  }
+}

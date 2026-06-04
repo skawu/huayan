@@ -5,7 +5,7 @@
 > Maintainer: Project Owner
 > Last updated: 2026-05-29
 > Pair: docs/README_CN.md
-> Issue: #443, #387, #619
+> Issue: #443, #387, #619, #622, #624
 
 This is the documentation center for Huayan.
 
@@ -26,7 +26,7 @@ Huayan is a model-driven industrial application platform for industrial sites an
 | Developer / Contributor | `04-development/`, `../tests/README.md` | Build, test, dependencies, security, CI, contribution workflow |
 | Designer / UI/UX | `06-design/` | Design system, UI/UX, visual assets, high-fidelity handoff |
 | QA / Release Manager | `07-release/`, `02-roadmap/` | Release checklist, validation, known limitations |
-| AI Worker / PO Agent | `../AGENTS.md`, `05-ai-project-os/` | Handoff, execution protocol, Batch, PO / worker coordination |
+| AI Worker / PO Agent | `../AGENTS.md`, `05-ai-project-os/README.md`, `05-ai-project-os/README_CN.md` | Handoff, execution protocol, Batch, PO / worker coordination |
 | Maintainer / Governance | `00-project/` | Documentation governance, decisions, archive rules |
 
 ---
@@ -55,7 +55,6 @@ Huayan is a model-driven industrial application platform for industrial sites an
 | `00-project/documentation-information-architecture_CN.md` | Chinese pair of the information architecture standard |
 | `00-project/documentation-governance-standard.md` | Documentation governance, status, lifecycle, PR requirements |
 | `00-project/documentation-target-tree.md` | Target directory tree and directory responsibilities |
-| `00-project/documentation-migration-plan.md` | Migration, archive, deletion, bilingual completion plan |
 | `00-project/documentation-index.md` | Documentation index and canonical reading order |
 
 ---
@@ -82,6 +81,8 @@ Huayan is a model-driven industrial application platform for industrial sites an
 | `04-development/ci-cost-and-trigger-strategy.md` | CI cost and trigger strategy |
 | `../tests/README.md` | Test documentation |
 | `../AGENTS.md` | AI unified entry |
+| `05-ai-project-os/README.md` | AI Project OS directory index and file status map |
+| `05-ai-project-os/README_CN.md` | Chinese pair of AI Project OS directory index |
 | `05-ai-project-os/agent-handoff-index.md` | AI agent handoff index |
 | `05-ai-project-os/huayan-agent-context-pack.md` | Agent Context Pack |
 | `05-ai-project-os/po-worker-coordination-hard-gate.md` | PO / worker coordination hard gate |

@@ -263,4 +263,4 @@ docs/06-epics/
 
 #387 是 Clean-room 重建任务。前一轮 #372 的 header 式治理只能作为历史过渡，不再作为最终文档治理方案。
 
-#443 是 #387 的信息架构与双语规则重基线。后续所有 docs 清理必须以本文档、`documentation-information-architecture_CN.md`、`documentation-target-tree.md`、`documentation-migration-plan.md` 为准。
+#443 是 #387 的信息架构与双语规则重基线。后续所有 docs 清理必须以本文档、`documentation-information-architecture_CN.md`、`documentation-target-tree.md` 为准（文档迁移计划文档已移除）。

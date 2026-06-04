@@ -1,0 +1,15 @@
+{
+  "data": {
+    "timestamp": "2026-05-30T10:00:00.000Z",
+    "tags": {
+      "pipeline_pressure_inlet": 4.8,
+      "pipeline_flow_rate": 1250,
+      "cumulative_volume": 185500,
+      "temperature_inlet": 45.5,
+      "leak_detection_status": "正常",
+      "scraper_position": 48.5,
+      "esd_status": "正常",
+      "block_valve_1_position": "全开"
+    }
+  }
+}

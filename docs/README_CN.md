@@ -5,7 +5,7 @@
 > Maintainer: Project Owner
 > Last updated: 2026-05-29
 > Pair: docs/README.md
-> 关联：#443、#387、#619
+> 关联：#443、#387、#619、#622、#624
 
 这是 Huayan 的文档中心。
 
@@ -26,7 +26,7 @@ Huayan 是面向工业现场与工程交付的模型驱动工业应用平台。�
 | 开发者 / 贡献者 | `04-development/`、`../tests/README.md` | 构建、测试、依赖、安全、CI、贡献流程 |
 | 设计师 / UI/UX | `06-design/` | 设计系统、交互规范、视觉资产、高保真交接 |
 | QA / 发布负责人 | `07-release/`、`02-roadmap/` | 发布说明、发布检查、验证报告、已知限制 |
-| AI Worker / PO 代理 | `../AGENTS.md`、`05-ai-project-os/` | 接手、执行协议、Batch、PO / worker 协调 |
+| AI Worker / PO 代理 | `../AGENTS.md`、`05-ai-project-os/README.md`、`05-ai-project-os/README_CN.md` | 接手、执行协议、Batch、PO / worker 协调 |
 | 维护者 / 治理负责人 | `00-project/` | 文档治理、决策记录、归档规则 |
 
 ---
@@ -55,7 +55,6 @@ Huayan 是面向工业现场与工程交付的模型驱动工业应用平台。�
 | `00-project/documentation-information-architecture_EN.md` | 上述文档的英文配对版本 |
 | `00-project/documentation-governance-standard.md` | 文档治理、状态、生命周期、PR 要求 |
 | `00-project/documentation-target-tree.md` | 目标目录结构与目录职责 |
-| `00-project/documentation-migration-plan.md` | 迁移、归档、删除、双语补齐计划 |
 | `00-project/documentation-index.md` | 文档索引与 canonical 阅读顺序 |
 
 ---
@@ -82,6 +81,8 @@ Huayan 是面向工业现场与工程交付的模型驱动工业应用平台。�
 | `04-development/ci-cost-and-trigger-strategy.md` | CI 成本与触发策略 |
 | `../tests/README.md` | 测试文档 |
 | `../AGENTS.md` | AI 统一入口 |
+| `05-ai-project-os/README.md` | AI Project OS 目录索引与文件状态地图 |
+| `05-ai-project-os/README_CN.md` | AI Project OS 目录索引中文入口 |
 | `05-ai-project-os/agent-handoff-index.md` | AI Agent 接手索引 |
 | `05-ai-project-os/huayan-agent-context-pack.md` | Agent Context Pack |
 | `05-ai-project-os/po-worker-coordination-hard-gate.md` | PO / worker 协调交互硬门禁 |

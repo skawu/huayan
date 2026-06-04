@@ -150,11 +150,29 @@ build-designer-staticcheck/
 deploy_windows_qt.bat
 run_designer_windows.bat
 
-# Local designer build workdirs
-build-designer-check/
-build-designer-ninja/
-build-designer-staticcheck/
+# Node.js / npm artifacts
+node_modules/
 
-# Local helper scripts
-deploy_windows_qt.bat
-run_designer_windows.bat
+# OpenCode runtime continuation state
+.omo/run-continuation/
+
+# CodeGraph local index and cache
+.codegraph/
+
+# Doc generation temp output
+tools/doc-gen/*.txt
+
+# CPack build artifacts
+_CPack_Packages/
+
+# Demo video artifacts
+v1_*.mp4
+
+# Reference screenshots (competitor intelligence, not project IP)
+docs/01-product/competitor-intelligence/images/tianma_*
+
+# Temp reference images
+1.jpeg
+
+# CodeGraph AI index (repository-local cache, not project IP)
+.codegraph/

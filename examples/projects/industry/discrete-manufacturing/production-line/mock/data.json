@@ -1,0 +1,15 @@
+﻿{
+  "data": {
+    "timestamp": "2026-05-30T10:00:00.000Z",
+    "tags": {
+      "oee": 78.5,
+      "throughput_rate": 28.5,
+      "defect_rate": 1.2,
+      "assembly_1_cycle_time": 45,
+      "line_1_status": "运行",
+      "cnc_1_status": "加工中",
+      "agv_01_position": "ST02",
+      "energy_consumption": 185.0
+    }
+  }
+}

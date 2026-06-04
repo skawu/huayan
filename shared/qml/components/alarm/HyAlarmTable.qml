@@ -26,17 +26,17 @@ Rectangle {
     }
 
     function severityColor(sev) {
-        if (sev === "alarm" || sev === "critical" || sev === "danger") return "#FF4444"
-        if (sev === "warning") return "#FFA500"
-        if (sev === "info")    return "#2196F3"
-        return "#9E9E9E"
+        if (sev === "critical") return ThemeTokens.colorDanger
+        if (sev === "warning") return ThemeTokens.colorWarning
+        if (sev === "normal") return ThemeTokens.colorSuccess
+        return ThemeTokens.colorTextMuted
     }
 
     function severityBg(sev) {
-        if (sev === "alarm" || sev === "critical" || sev === "danger") return "#2D1B28"
-        if (sev === "warning") return "#2D2818"
-        if (sev === "info")    return "#0D47A1"
-        return "#1A2540"
+        if (sev === "critical") return ThemeTokens.colorDangerSoft
+        if (sev === "warning") return ThemeTokens.colorWarningSoft
+        if (sev === "normal") return ThemeTokens.colorSuccessSoft
+        return ThemeTokens.colorBgSurface
     }
 
     radius: 12

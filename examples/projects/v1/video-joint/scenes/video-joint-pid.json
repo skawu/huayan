@@ -1,0 +1,129 @@
+{
+  "title": "视频联合监控与告警核验 P&ID",
+  "width": 900,
+  "height": 600,
+  "nodes": [
+    {
+      "id": "camera-01",
+      "type": "camera",
+      "label": "球机 CAM-01",
+      "x": 80,
+      "y": 80,
+      "dataFields": ["状态: 在线", "码流: 4Mbps", "PTZ: 正常"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "camera-02",
+      "type": "camera",
+      "label": "枪机 CAM-02",
+      "x": 80,
+      "y": 200,
+      "dataFields": ["状态: 在线", "码流: 3Mbps", "IR: 开启"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "camera-03",
+      "type": "camera",
+      "label": "半球机 CAM-03",
+      "x": 80,
+      "y": 320,
+      "dataFields": ["状态: 离线", "码流: 0Mbps", "告警: 信号丢失"],
+      "deviceStateIndex": 2
+    },
+    {
+      "id": "server-01",
+      "type": "server",
+      "label": "NVR 录像服务器 NVR-01",
+      "x": 320,
+      "y": 120,
+      "dataFields": ["磁盘: 85%", "录像时长: 72h", "通道数: 16/16"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "server-02",
+      "type": "server",
+      "label": "流媒体服务器 MS-01",
+      "x": 320,
+      "y": 260,
+      "dataFields": ["连接数: 8", "推流: 4Mbps", "CPU: 35%"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "monitor-01",
+      "type": "monitor",
+      "label": "拼接屏 M-01",
+      "x": 560,
+      "y": 80,
+      "dataFields": ["信号: 4K", "分割: 4路", "亮度: 60%"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "storage-01",
+      "type": "storage",
+      "label": "磁盘阵列 SAN-01",
+      "x": 560,
+      "y": 260,
+      "dataFields": ["总容量: 48TB", "已用: 35TB", "健康: 正常"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "alarm-unit-01",
+      "type": "alarm",
+      "label": "告警联动主机 AU-01",
+      "x": 560,
+      "y": 400,
+      "dataFields": ["告警数: 3", "已确认: 1", "未确认: 2"],
+      "deviceStateIndex": 1
+    }
+  ],
+  "edges": [
+    {
+      "from": "camera-01",
+      "to": "server-01",
+      "medium": "video",
+      "label": "视频流"
+    },
+    {
+      "from": "camera-02",
+      "to": "server-01",
+      "medium": "video",
+      "label": "视频流"
+    },
+    {
+      "from": "camera-03",
+      "to": "server-01",
+      "medium": "video",
+      "label": "视频流"
+    },
+    {
+      "from": "camera-01",
+      "to": "server-02",
+      "medium": "video",
+      "label": "流媒体"
+    },
+    {
+      "from": "server-01",
+      "to": "storage-01",
+      "medium": "data",
+      "label": "录像写入"
+    },
+    {
+      "from": "server-01",
+      "to": "monitor-01",
+      "medium": "video",
+      "label": "上墙显示"
+    },
+    {
+      "from": "server-01",
+      "to": "alarm-unit-01",
+      "medium": "signal",
+      "label": "异常事件"
+    },
+    {
+      "from": "alarm-unit-01",
+      "to": "monitor-01",
+      "medium": "signal",
+      "label": "告警弹窗"
+    }
+  ]
+}

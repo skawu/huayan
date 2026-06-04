@@ -28,11 +28,56 @@ Huayan 是开源、本地优先并处于活跃开发阶段的项目。当前版�
 | 试用者 | [快速开始](#快速开始)、[示例](#示例)、`docs/07-release/` | 构建、运行示例、理解当前限制 |
 | 产品 / PO / 业务负责人 | `docs/01-product/`、`docs/02-roadmap/` | 产品基线、业务架构、路线图、发布门禁 |
 | 架构师 | `docs/03-architecture/` | 技术架构、模型、Runtime / Designer 边界 |
-| 开发者 / 贡献者 | [快速开始](#快速开始)、`docs/04-development/`、`tests/README.md` | 构建、测试、依赖、安全、CI 指南 |
+| 开发者 / 贡献者 | [快速开始](#快速开始)、[本地 AI 工具](#本地-ai-工具)、`docs/04-development/`、`tests/README.md` | 构建、测试、依赖、本地 AI 工具、安全、CI 指南 |
 | 设计师 / UI/UX | `docs/06-design/` | 设计系统、UI/UX、视觉资产 |
 | QA / 发布负责人 | `docs/07-release/`、`docs/02-roadmap/` | 发布检查、验证、已知限制 |
 | AI Worker / PO 代理 | `AGENTS.md`、`docs/05-ai-project-os/` | 接手、任务执行、Batch、PO / worker 协调 |
 | 维护者 / 治理负责人 | `docs/00-project/` | 文档治理、决策记录、归档规则 |
+
+### 本地 AI 工具
+
+开发人员应能 clone Huayan 后，根据 README 完成本地 AI 工具部署，初始化 CodeGraph 本地索引，让工具读取项目规范并完成自初始化，然后指定 GitHub Issue 让 AI 开始工作。
+
+入口：
+
+- `docs/05-ai-project-os/local-ai-tooling-quickstart.md`
+- `AGENTS.md`
+- `docs/05-ai-project-os/README_CN.md`
+
+只读本地自检：
+
+```bash
+python tools/ai-governance/check_local_ai_tooling.py
+```
+
+CodeGraph 是默认本地 Code Intelligence / Impact Analysis 适配器。安装 CodeGraph CLI 后，在仓库根目录初始化本地索引：
+
+```bash
+codegraph init -i
+python tools/ai-governance/check_local_ai_tooling.py --strict-codegraph
+```
+
+如果要求本地至少存在一种 AI CLI 候选工具，可使用严格模式：
+
+```bash
+python tools/ai-governance/check_local_ai_tooling.py --strict-ai-cli
+```
+
+期望流程：
+
+```text
+git clone
+  -> README_CN
+  -> 运行本地 AI 工具自检
+  -> 按需安装本地 AI 工具和 CodeGraph
+  -> 初始化 CodeGraph 本地索引
+  -> 在仓库根目录启动工具
+  -> 工具读取 AGENTS.md 和 docs/05-ai-project-os/
+  -> 开发人员提供 GitHub Issue 号
+  -> AI 按 Issue / Branch / PR / Validation 工作
+```
+
+本地 AI 工具不得默认启用 MCP、hooks、webhook、外部 Skill Pack、自动修复循环、自动合并或自动关闭 Issue。`.codegraph/` 必须保留在本地且不得提交。
 
 ---
 

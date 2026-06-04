@@ -1,0 +1,129 @@
+{
+  "title": "压风机房监控 P&ID",
+  "width": 900,
+  "height": 600,
+  "nodes": [
+    {
+      "id": "compressor-01",
+      "type": "compressor",
+      "label": "一号空压机 AC-01",
+      "x": 80,
+      "y": 80,
+      "dataFields": ["排气压力: 0.75MPa", "排气温度: 85.2°C", "电机电流: 186.5A"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "compressor-02",
+      "type": "compressor",
+      "label": "二号空压机 AC-02",
+      "x": 80,
+      "y": 240,
+      "dataFields": ["排气压力: 0.72MPa", "排气温度: 82.6°C", "电机电流: 175.3A"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "cooler-01",
+      "type": "cooler",
+      "label": "一级冷却器 CL-01",
+      "x": 280,
+      "y": 80,
+      "dataFields": ["进水温度: 28.5°C", "出水温度: 38.2°C", "冷却水流量: 85m³/h"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "cooler-02",
+      "type": "cooler",
+      "label": "二级冷却器 CL-02",
+      "x": 280,
+      "y": 240,
+      "dataFields": ["进水温度: 28.5°C", "出水温度: 36.8°C", "冷却水流量: 72m³/h"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "tank-01",
+      "type": "tank",
+      "label": "储气罐 TK-01",
+      "x": 480,
+      "y": 150,
+      "dataFields": ["压力: 0.72MPa", "容积: 10m³", "液位: 正常"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "dryer-01",
+      "type": "dryer",
+      "label": "冷冻式干燥机 DR-01",
+      "x": 680,
+      "y": 80,
+      "dataFields": ["露点: -25°C", "处理量: 40m³/min", "制冷功率: 12.5kW"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "filter-01",
+      "type": "filter",
+      "label": "精密过滤器 FL-01",
+      "x": 680,
+      "y": 240,
+      "dataFields": ["精度: 0.01μm", "压差: 0.03MPa", "余油: 0.003ppm"],
+      "deviceStateIndex": 0
+    },
+    {
+      "id": "valve-01",
+      "type": "valve",
+      "label": "供气总阀 V-01",
+      "x": 680,
+      "y": 380,
+      "dataFields": ["开度: 80%", "状态: 开启", "流量: 35m³/min"],
+      "deviceStateIndex": 0
+    }
+  ],
+  "edges": [
+    {
+      "from": "compressor-01",
+      "to": "cooler-01",
+      "medium": "air",
+      "label": "高温压缩气"
+    },
+    {
+      "from": "compressor-02",
+      "to": "cooler-02",
+      "medium": "air",
+      "label": "高温压缩气"
+    },
+    {
+      "from": "cooler-01",
+      "to": "tank-01",
+      "medium": "air",
+      "label": "冷却压缩气"
+    },
+    {
+      "from": "cooler-02",
+      "to": "tank-01",
+      "medium": "air",
+      "label": "冷却压缩气"
+    },
+    {
+      "from": "tank-01",
+      "to": "dryer-01",
+      "medium": "air",
+      "label": "缓冲供气"
+    },
+    {
+      "from": "tank-01",
+      "to": "filter-01",
+      "medium": "air",
+      "label": "旁路供气"
+    },
+    {
+      "from": "dryer-01",
+      "to": "valve-01",
+      "medium": "air",
+      "label": "干燥洁净气"
+    },
+    {
+      "from": "filter-01",
+      "to": "valve-01",
+      "medium": "air",
+      "label": "过滤洁净气"
+    }
+  ]
+}

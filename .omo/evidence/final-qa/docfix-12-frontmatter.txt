@@ -1,0 +1,25 @@
+=== Task 12: Frontmatter 格式抽查 (10 EN files from commits c50a671 + b656d0e) ===
+Date: 2026-06-02
+
+抽查方法：
+- 从 commit c50a671 (docs(i18n): add 17 EN translations) 和 b656d0e (docs(i18n): add 4 missing README_EN.md) 中各选文件
+- 检查 frontmatter 四个字段：Status / Language / Last updated / Pair
+- 检查日期格式：YYYY-MM-DD
+
+抽查文件列表：
+
+1.  docs/README_EN.md                                            | Status=YES | Language=YES | LastUpdated=YES | Pair=YES
+2.  docs/00-project/README_EN.md                                 | Status=YES | Language=YES | LastUpdated=YES | Pair=YES
+3.  docs/00-project/documentation-governance-standard_EN.md      | Status=YES | Language=YES | LastUpdated=YES | Pair=YES
+4.  docs/00-project/documentation-information-architecture_EN.md | Status=YES | Language=YES | LastUpdated=YES | Pair=YES
+5.  docs/00-project/documentation-inventory_EN.md                | Status=YES | Language=YES | LastUpdated=YES | Pair=YES
+6.  docs/01-product/product-definition_EN.md                     | Status=YES | Language=YES | LastUpdated=YES | Pair=YES
+7.  docs/02-roadmap/v1.0.0.0-roadmap_EN.md                       | Status=YES | Language=YES | LastUpdated=YES | Pair=YES
+8.  docs/03-architecture/project-document-model_EN.md            | Status=YES | Language=YES | LastUpdated=YES | Pair=YES
+9.  docs/05-ai-project-os/ai-project-os-core_EN.md               | Status=YES | Language=YES | LastUpdated=YES | Pair=YES
+10. docs/07-release/README_EN.md                                 | Status=YES | Language=YES | LastUpdated=YES | Pair=YES
+
+日期格式验证：所有 Last updated 为 YYYY-MM-DD ✅
+Status 值均在允许范围内（scoped-reference / active / canonical）✅
+
+Result: PASS ✅ — 10/10 文件 frontmatter 完整且格式一致

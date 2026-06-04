@@ -46,6 +46,7 @@
         <file>runtime/qml/components/common/HyLabeledValue.qml</file>
         <file>runtime/qml/components/common/IndustrialTrendPanel.qml</file>
         <file>runtime/qml/components/common/qmldir</file>
+        <file>runtime/qml/components/HySidebar.qml</file>
         <file>runtime/qml/components/RuntimeSceneViewport.qml</file>
         <file>runtime/qml/components/RuntimeValidationStage.qml</file>
         <file>runtime/qml/components/RuntimeWelcomePage.qml</file>
@@ -164,11 +165,55 @@
         <file>shared/qml/components/equipment/HyValve.qml</file>
         <file>shared/qml/components/equipment/HyMotor.qml</file>
         <file>shared/qml/components/equipment/HyTank.qml</file>
+        <file>shared/qml/components/equipment/HyFan.qml</file>
+        <file>shared/qml/components/equipment/HyCompressor.qml</file>
+        <file>shared/qml/components/equipment/HyPipeConnector.qml</file>
+        <file>shared/qml/components/equipment/HyPipeSegment.qml</file>
         <file>shared/qml/components/process/HyBelt.qml</file>
+        <file>shared/qml/components/process/HyPIDCanvas.qml</file>
         <file>shared/qml/components/process/HyPipeAnimation.qml</file>
+        <file>shared/qml/components/process/HyPipeFlow.qml</file>
         <file>shared/qml/components/video/HyCamera.qml</file>        <file>src/SceneGraph/SceneTemplate.qml</file>
         <file>src/SceneGraph/SceneInstance.qml</file>
         <file>src/SceneGraph/SceneDataBinder.qml</file>
         <file>src/SceneGraph/SceneRenderer.qml</file>
-        <file>examples/projects/industry/coal-mining/belt-conveyor/BeltConveyorScene.qml</file></qresource>
+        <file>examples/projects/industry/coal-mining/belt-conveyor/BeltConveyorScene.qml</file>
+        <file>examples/projects/industry/coal-mining/ventilation-gas/VentilationScene.qml</file>
+        <file>examples/projects/industry/coal-mining/pump-station/DrainageScene.qml</file>
+        <file>examples/projects/industry/chemical/reactor-monitoring/ReactorScene.qml</file>
+        <file>examples/projects/industry/power-grid/substation-monitoring/SubstationScene.qml</file>
+        <!-- industry/coal-mining: 4 new sub-scene QML files -->
+        <file>examples/projects/industry/coal-mining/gas-monitoring/GasMonitoringScene.qml</file>
+        <file>examples/projects/industry/coal-mining/ventilation/VentilationScene.qml</file>
+        <file>examples/projects/industry/coal-mining/drainage/DrainageScene.qml</file>
+        <file>examples/projects/industry/coal-mining/safety-monitoring/SafetyMonitoringScene.qml</file>
+        <!-- industry/steel: 2 new sub-scene QML files -->
+        <file>examples/projects/industry/steel/rolling-monitoring/RollingMonitoringScene.qml</file>
+        <file>examples/projects/industry/steel/production-line/ProductionLineScene.qml</file>
+        <!-- industry/water: 1 new sub-scene QML file -->
+        <file>examples/projects/industry/water/water-treatment/WaterScene.qml</file>
+        <!-- industry/transportation: 1 new sub-scene QML file -->
+        <file>examples/projects/industry/transportation/tunnel-monitoring/TunnelScene.qml</file>
+        <!-- industry/discrete-manufacturing: 1 new sub-scene QML file -->
+        <file>examples/projects/industry/discrete-manufacturing/production-line/ProductionLineScene.qml</file>
+        <!-- industry/oil-gas: 1 new sub-scene QML file -->
+        <file>examples/projects/industry/oil-gas/pipeline-monitoring/PipelineScene.qml</file>
+        <!-- industry/pharmaceutical: 1 new sub-scene QML file -->
+        <file>examples/projects/industry/pharmaceutical/reactor-monitoring/PharmaScene.qml</file>
+        <!-- industry/food-beverage: 1 new sub-scene QML file -->
+        <file>examples/projects/industry/food-beverage/FoodBeverageScene.qml</file>
+        <!-- industry/building-materials-cement: 1 new sub-scene QML file -->
+        <file>examples/projects/industry/building-materials-cement/CementScene.qml</file>
+        <!-- industry/non-ferrous-metals: 1 new sub-scene QML file -->
+        <file>examples/projects/industry/non-ferrous-metals/NonFerrousScene.qml</file>
+        <file>examples/projects/v1/air-compressor/scenes/PIDScene.qml</file>
+        <file>examples/projects/v1/power-environment/scenes/PIDScene.qml</file>
+        <file>examples/projects/v1/pump-station/scenes/PIDScene.qml</file>
+        <file>examples/projects/v1/pump-station/scenes/pump-station-pid.json</file>
+        <file>examples/projects/v1/power-environment/scenes/power-environment-pid.json</file>
+        <file>examples/projects/v1/video-joint/scenes/PIDScene.qml</file>
+        <file>examples/projects/v1/video-joint/scenes/video-joint-pid.json</file>
+        <file>examples/projects/v1/silo-storage/scenes/PIDScene.qml</file>
+        <file>examples/projects/v1/silo-storage/scenes/silo-storage-pid.json</file>
+        <file>examples/projects/v1/conveyor-line/scenes/PIDScene.qml</file></qresource>
 </RCC>

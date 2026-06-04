@@ -1,562 +1,210 @@
-# Huayan AI Project OS 开发流程规范
+# Huayan AI Project OS Directory Index
 
 > Status: canonical
-> Language: CN
+> Language: CN-first
 > Maintainer: Project Owner
-> Last updated: 2026-05-21
-> Pair: docs/05-ai-project-os/README_CN.md
-> Issue: #451
+> Last updated: 2026-06-01
+> Issue: #622, #624, #632, #634, #638, #640
 
-本文件保留 `docs/05-ai-project-os/` 当前 canonical 规范正文。Phase C-1 仅补齐目录入口，不改写既有 AI Project OS 规则语义。
+This directory is the governance layer for Huayan AI-assisted engineering.
+It must not become a dumping ground for every tool note, chat summary, worker habit, or third-party practice.
 
-## 1. 总则
-
-Huayan AI Project OS 是 Huayan 项目的 AI 协作开发规范，用于统一 AI Agent、大模型、智能体、本地 AI 开发工具和自动化 Worker 参与项目开发时的角色边界、任务来源、执行流程、验证要求、PR 收口和负责人门禁。
-
-Huayan 项目的 AI 开发流程以 GitHub 为事实源，以 Issue / PR 为任务与执行载体，以 Project Owner 为最终裁决角色，以 `merged-main` 为主线完成口径。
-
-任意 AI Agent 接手 Huayan 项目时，必须首先读取仓库根目录：
+The governing principle is:
 
 ```text
+先抽象制度，再挂工具适配器。
+Core defines the tool-agnostic governance system.
+Huayan Profile adapts that system to Huayan.
+Standard C++ Backend Architecture defines backend/service layering for Huayan.
+Tool Adapter Policy defines adapter boundaries.
+Tool Adapter Registry attaches concrete tools to Core nodes.
+Tool Adapter Operation Playbook explains how agents select adapters in real tasks.
+Local AI Tooling Quickstart explains how developers deploy local tools and start self-initializing agents.
+```
+
+`AGENTS.md` is the only root entry for AI Agents. This directory is the detailed governance map behind that root entry.
+
+---
+
+## 1. Mandatory read order
+
+A new Agent that enters Huayan must read in this order:
+
+1. `AGENTS.md`
+2. `.agents/README.md`
+3. `.agents/rules/`
+4. `docs/05-ai-project-os/README.md` or `docs/05-ai-project-os/README_CN.md`
+5. `docs/05-ai-project-os/ai-project-os-core.md`
+6. `docs/05-ai-project-os/huayan-implementation-profile.md`
+7. `docs/05-ai-project-os/standard-cpp-backend-architecture.md`
+8. `docs/05-ai-project-os/tool-adapter-policy.md`
+9. `docs/05-ai-project-os/tool-adapter-registry.md`
+10. `docs/05-ai-project-os/tool-adapter-operation-playbook.md`
+11. `docs/05-ai-project-os/agent-handoff-index.md`
+12. Current GitHub Issue or PR
+
+For local developer onboarding and AI tool installation, read `docs/05-ai-project-os/local-ai-tooling-quickstart.md` first, then return to this mandatory Agent read order.
+For L / XL tasks, also read the relevant support protocol documents listed below.
+For tasks involving standard C++ backend business, domain model, Runtime core, protocol adapter, data source, ProjectDocument deep model, or CMake module boundary, also read `docs/05-ai-project-os/standard-cpp-backend-architecture.md`.
+
+---
+
+## 2. Canonical document layers
+
+| Layer | File | Status | Responsibility |
+|---|---|---|---|
+| Root entry | `AGENTS.md` | canonical | The only root entry for AI Agents. No `.ai-project` or second root entry is allowed. |
+| Directory index | `docs/05-ai-project-os/README.md` / `README_CN.md` | canonical | Directory map, read order, document status, and cleanup policy. |
+| Local AI tooling quickstart | `local-ai-tooling-quickstart.md` | canonical-draft | Developer-facing local AI tool installation, Agent self-initialization prompt, and safe start workflow. |
+| Core | `ai-project-os-core.md` | canonical | Tool-agnostic, platform-agnostic, language-agnostic governance system. |
+| Huayan profile | `huayan-implementation-profile.md` | canonical | Huayan-specific adaptation of the Core. |
+| Standard C++ backend architecture | `standard-cpp-backend-architecture.md` | canonical-draft | Standard C++ backend/service layering, QML boundary, dependency direction, and Runtime/ProjectDocument boundaries. |
+| Tool adapter policy | `tool-adapter-policy.md` | canonical | Boundaries for OpenSpec, OpenCode, Oh-My-OpenAgent, Superpowers, MCP, hooks, and other tools. |
+| Tool adapter registry | `tool-adapter-registry.md` | canonical-draft | Current concrete tool-to-Core-node registrations and guardrails. |
+| Tool adapter operation playbook | `tool-adapter-operation-playbook.md` | canonical-draft | Task-type-to-adapter selection rules, including CodeGraph candidate handling. |
+| Handoff index | `agent-handoff-index.md` | canonical | First-session initialization and handoff path. Must inherit Core/Profile/Adapter. |
+| Compressed context | `huayan-agent-context-pack.md` | canonical-support | Daily compact context pack for Agents. Must follow Core/Profile/Adapter. |
+| New chat handoff | `new-chat-handoff.md` | canonical-support | Current project state handoff. Must not override GitHub or AGENTS.md. |
+
+There is no canonical file named `docs/05-ai-project-os/ai-project-os.md` on `main`. Do not reference it as the execution rule body.
+
+---
+
+## 3. Core / Profile / Adapter contract
+
+| Contract | Meaning |
+|---|---|
+| Core first | Define Work Item, Spec, Plan, Change, Validation, Review, Gate, Record before choosing any tool. |
+| Profile second | Bind the Core to Huayan product direction, repository facts, technology stack, workflow, and Owner Gate. |
+| Backend architecture as project constraint | For backend/domain/runtime work, apply Standard C++ backend/service layering before selecting an adapter. |
+| Adapter policy third | Define which kinds of tools may attach and under what constraints. |
+| Adapter registry fourth | Register concrete tools against Core nodes, output locations, gates, and fallback plans. |
+| Adapter playbook fifth | Explain which adapter to select for each task type and what outputs must be written back. |
+| Local tooling quickstart | Helps developers install a local tool and trigger Agent self-initialization; it does not define governance. |
+| Execution last | Worker profiles, skills, runtime commands, and PR workflow execute the system but do not define it. |
+
+A tool can implement a node. A tool cannot own the node.
+
+---
+
+## 4. Support protocol documents
+
+These files remain useful, but they are not higher than Core/Profile/Adapter.
+They should be read only when the task touches their scope.
+
+| Scope | Files | Use when |
+|---|---|---|
+| Local AI tooling onboarding | `local-ai-tooling-quickstart.md` | New developer clones the repository and needs local AI tool installation plus Agent self-initialization. |
+| Standard C++ backend architecture | `standard-cpp-backend-architecture.md` | Backend business, domain model, Runtime core, protocol/data source boundary, ProjectDocument deep model, CMake module boundary, or QML business leakage. |
+| Development standard | `ai-development-standard.md`, `ai-development-standard-traceability.md` | Coding, PR, validation, traceability, or delivery work. |
+| Batch work and review | `batch-pipeline-self-review-protocol.md` | Multi-file or batch PR work. |
+| Atomic task / branch lifecycle | `atomic-task-local-validation-branch-cleanup.md`, `worker-local-branch-hygiene.md` | Branch, validation, or cleanup workflow. |
+| Token and label governance | `ai-token-cost-control.md`, `issue-token-budget-and-label-governance.md` | Task decomposition, token budget, or Issue label governance. |
+| Owner Gate / coordination | `po-worker-coordination-hard-gate.md`, `owner-gate-wecom-notify.md` | Owner Gate, PO-worker boundary, or notification flow. |
+| Governance / RFC | `governance.md`, `rfc-process.md` | Governance changes, proposals, or process changes. |
+| Automation | `ai-engineering-automation.md` | CI, workflow, local runner, or automation design. |
+| Conversation records | `role-conversation-record-policy.md` | Role handoff and conversation record governance. |
+
+---
+
+## 5. Worker profiles
+
+`worker-profiles/` is a runtime/role adaptation layer. It is not the governance core.
+
+Current files include:
+
+- `worker-profiles/base-worker-profile.md`
+- `worker-profiles/po-agent-profile.md`
+- `worker-profiles/opencode-worker-profile.md`
+- `worker-profiles/codex-worker-profile.md`
+- `worker-profiles/deepseek-tui-worker-profile.md`
+
+Rules:
+
+1. Worker profiles may define runtime behavior, command habits, and role boundaries.
+2. Worker profiles must not override `AGENTS.md`, Core, Huayan Profile, Standard C++ Backend Architecture, Tool Adapter Policy, Tool Adapter Registry, or Tool Adapter Operation Playbook.
+3. Tool-specific profiles are compatibility/adaptation layers only.
+4. Any new worker profile must state which Core/Profile rules it inherits and which Tool Adapter it uses.
+
+---
+
+## 6. Skills and external tool references
+
+`skills/` documents are evaluation and governance notes. Repo-discoverable shared skills live under `.agents/skills/`.
+
+External references such as OpenCode, OpenSpec, Oh-My-OpenAgent / OMO, Superpowers, Context7, grep_app, websearch, CodeGraph, hooks, or MCP may be studied, but must enter Huayan only through `tool-adapter-policy.md`, `tool-adapter-registry.md`, and `tool-adapter-operation-playbook.md`.
+
+Default policy:
+
+| Capability | Default decision |
+|---|---|
+| OpenSpec-style spec workflow | Allowed as controlled adapter when linked to Issue/PR. |
+| OpenCode execution runtime | Allowed as execution adapter, not as source of truth. |
+| Oh-My-OpenAgent planning/execution modes | Evaluation allowed; high-autonomy modes require Owner Gate. |
+| CodeGraph / code graph providers | Candidate evaluation only; not enabled by default. |
+| Superpowers-style skills | Reference allowed; import requires license/supply-chain/quality review. |
+| Ultrawork / endless repair loops / ralph-loop-like automation | Not allowed by default; Owner Gate required. |
+| MCP / websearch / context providers / hooks | Not allowed by default; Owner Gate required. |
+| Auto-generated nested AGENTS files | Not allowed by default. `AGENTS.md` remains the only root entry. |
+
+---
+
+## 7. Cleanup policy
+
+Identified governance residue must be fixed in the active task that finds it when it affects current canonical paths, live handoff paths, or completion auditability.
+
+Do not leave known active-path problems as empty future work. A separate Atomic Task is allowed only when the candidate is historical, non-canonical, safely disconnected from current execution, and moving it could break traceability links.
+
+A document becomes a cleanup candidate when one of these is true:
+
+1. It duplicates Core/Profile/Adapter without adding a scoped rule.
+2. It references nonexistent canonical files.
+3. It describes a tool-specific workflow as if it were the project governance system.
+4. It contains historical state that should be in an audit or record.
+5. It conflicts with `AGENTS.md` or `.agents/`.
+
+For active-path documents, cleanup is not optional: fix, archive, or explicitly mark as historical in the same PR that closes the task.
+
+---
+
+## 8. Anti-drift rules
+
+- Do not add a second project root entry such as `.ai-project`.
+- Do not introduce a tool directory as the canonical source of governance.
+- Do not treat OpenSpec, OpenCode, OMO, Superpowers, CodeGraph, MCP, hooks, or any tool output as the system itself.
+- Do not bypass GitHub Issue / PR as the current Huayan fact source.
+- Do not bypass Owner Gate for product direction, architecture direction, security boundary, licensing, external tool activation, MCP, credentials, or webhook changes.
+- Do not move Huayan away from Qt/QML + Standard C++ backend/runtime + CMake or Runtime First through AI tooling changes.
+- Do not push backend business logic into QML / UI glue or temporary scripts.
+
+---
+
+## 9. Minimal mental model
+
+```text
+README / README_CN
+  ↓
+Local AI Tooling Quickstart
+  ↓
 AGENTS.md
+  ↓
+AI Project OS Directory Index
+  ↓
+AI Project OS Core
+  ↓
+Huayan Implementation Profile
+  ↓
+Standard C++ Backend Architecture
+  ↓
+Tool Adapter Policy
+  ↓
+Tool Adapter Registry
+  ↓
+Tool Adapter Operation Playbook
+  ↓
+Handoff Index / Worker Profiles / Skills / Support Protocols
+  ↓
+GitHub Issue / PR execution
 ```
 
-标准接手指令为：
-
-```text
-请打开 GitHub 仓库 skawu/huayan，先读取根目录 AGENTS.md，再读取 docs/05-ai-project-os/agent-handoff-index.md，按接手索引完成初始化、领取任务、执行开发、创建 PR、回写结果；除 Owner Gate 外不要打扰负责人。
-```
-
----
-
-## 2. AI Project OS 总体架构
-
-```mermaid
-flowchart TD
-    Owner[Project Owner<br/>产品方向 / 关键决策 / 最终验收]
-    GitHub[GitHub<br/>Issue / PR / CI / Docs / Audit]
-    Agent[AI Agent / Worker<br/>DeepSeek TUI / Other Agent Runtime]
-    Docs[Project Documents<br/>AGENTS / AI OS / Handoff / Dev Env]
-    Issue[GitHub Issue<br/>任务池]
-    Plan[Execution Plan<br/>执行计划]
-    Branch[Feature Branch<br/>开发分支]
-    Change[Code or Docs Change<br/>代码/文档修改]
-    Verify[Local & CI Verification<br/>本地验证 / CI]
-    PR[Pull Request<br/>PR 审查]
-    Merge[merged-main<br/>合并主线]
-    Cleanup[Branch Cleanup<br/>源分支删除或保留理由]
-    Done[completed<br/>任务完成]
-
-    Agent --> AGENTS[AGENTS.md]
-    AGENTS --> Docs
-    Docs --> Agent
-    Agent --> Issue
-    Issue --> Plan
-    Plan --> Branch
-    Branch --> Change
-    Change --> Verify
-    Verify --> PR
-    PR --> Merge
-    Merge --> Cleanup
-    Cleanup --> Done
-    Done --> GitHub
-
-    Owner -.Owner Gate.-> GitHub
-    GitHub -.Owner Gate Notice.-> Owner
-```
-
----
-
-## 3. 权威入口与文档层级
-
-Huayan AI Project OS 使用分层文档结构。每类文档只承担一个职责。
-
-```mermaid
-flowchart TD
-    A[AGENTS.md<br/>统一 AI 接手入口]
-    I[docs/05-ai-project-os/agent-handoff-index.md<br/>统一接手索引]
-    B[docs/05-ai-project-os/README.md<br/>AI 流程规范说明]
-    C[docs/05-ai-project-os/ai-project-os.md<br/>AI 执行规则正文]
-    D[docs/05-ai-project-os/new-chat-handoff.md<br/>当前项目状态交接]
-    E[docs/04-development/deepseek-tui-development-environment.md<br/>DeepSeek TUI 开发环境 Profile]
-    F[GitHub Issue / PR<br/>具体任务事实源]
-    G[docs/archive/audits / docs/archive/records<br/>审计与过程记录]
-
-    A --> I
-    I --> B
-    I --> C
-    I --> D
-    I --> E
-    C --> F
-    D --> F
-    F --> G
-```
-
-### 3.0 `docs/05-ai-project-os/agent-handoff-index.md`
-
-`agent-handoff-index.md` 是 AI Agent 接手后的统一接手索引。
-
-新 AI 首次接手时应先读 `AGENTS.md`，然后就读接手索引。
-
-接手索引列出：
-- 必读文档清单与读取顺序。
-- 不可漂移项目原则。
-- 角色边界。
-- 初始化报告格式。
-- Issue Intake 与执行流程入口。
-
-接手索引不替代 `docs/05-ai-project-os/README.md`、`ai-project-os.md` 或 `new-chat-handoff.md` 的详细内容，只做路标。
-
-### 3.1 `AGENTS.md`
-
-`AGENTS.md` 是任意 AI Agent 接手 Huayan 项目的统一入口。
-
-它定义：
-
-- 标准接手指令。
-- 默认角色。
-- 必读文档。
-- 必须加载的 Skills。
-- 标准执行流程。
-- `completed` 定义。
-- Owner Gate 触发条件。
-- 聊天通知规则。
-
-### 3.2 `docs/05-ai-project-os/README.md`
-
-本文是 Huayan AI Project OS 的流程规范说明文档。
-
-它定义：
-
-- AI 协作开发总体架构。
-- 文档层级。
-- 角色边界。
-- 标准开发流程。
-- Owner Gate。
-- completed Gate。
-- 文档之间的职责关系。
-
-### 3.3 `docs/05-ai-project-os/ai-project-os.md`
-
-该文档是 AI 执行规则正文。
-
-它固化：
-
-- AI 执行硬规则。
-- Skills 定义。
-- DoD Gate。
-- Owner Review Gate。
-- Branch Lifecycle Gate。
-- 禁止事项。
-- 回写规则。
-
-### 3.4 `docs/05-ai-project-os/new-chat-handoff.md`
-
-该文档是当前项目状态交接文档。
-
-它记录：
-
-- 当前目标版本。
-- 当前主线任务。
-- 当前 open PR。
-- 当前 blocked 项。
-- 当前优先级。
-- 当前允许与禁止事项。
-
-### 3.5 `docs/04-development/deepseek-tui-development-environment.md`
-
-该文档是 DeepSeek TUI 开发环境 Profile。
-
-它定义：
-
-- Windows 开发环境。
-- Qt / CMake / Ninja / GitHub CLI 等工具链。
-- DeepSeek TUI 安装与版本锁定。
-- 本机操作者与 AI Agent 的分工。
-- 本地验证命令。
-- Issue 到 PR 的实际操作步骤。
-
-### 3.6 `docs/05-ai-project-os/worker-profiles/README.md`
-
-This index defines the minimal Huayan worker profile baseline by runtime and role. It is an index layer for worker identity, boundary, read order, and GitHub write-back behavior.
-
-### 3.7 `docs/05-ai-project-os/skills/README.md`
-
-This index defines the Huayan shared skill governance and mapping entry. The first repo-discoverable shared skills are stored under `.agents/skills/`.
-
----
-
-## 4. AI Agent 角色体系
-
-### 4.1 默认角色
-
-Huayan 项目中的默认 AI 角色为：
-
-```text
-Huayan AI Development Worker
-```
-
-该角色是开发执行者，不是 Project Owner。
-
-AI Development Worker 可以执行：
-
-- 读取 GitHub Issue / PR。
-- 阅读项目文档和代码。
-- 生成执行计划。
-- 修改文档、QML、C++、脚本或 workflow。
-- 运行或解释构建、测试、smoke、ProductPipeline。
-- 创建 PR。
-- 回写执行结果、验证结果和阻断原因。
-
-AI Development Worker 不得执行：
-
-- 直接推送 `main`。
-- 自动合并 PR。
-- 自动关闭 Issue。
-- 自动删除分支。
-- 替代 Project Owner 做产品方向裁决。
-- 替代 Project Owner 做关键技术路线裁决。
-- 替代 Project Owner 做最终验收。
-- 将聊天内容作为正式任务来源。
-
----
-
-## 5. Project Owner 角色
-
-Project Owner 是 Huayan 项目的最终裁决角色。
-
-Project Owner 负责：
-
-- 产品愿景与定位裁决。
-- 目标版本裁决。
-- 关键技术路线裁决。
-- 高风险变更裁决。
-- 发布阻塞裁决。
-- 最终验收裁决。
-- 是否合并关键 PR 的裁决。
-- 是否保留长期分支的裁决。
-- 是否允许范围变化的裁决。
-
-Project Owner 通过 Owner Gate 参与项目，而不是参与普通执行过程。
-
----
-
-## 6. AI Skills
-
-AI Agent 接手 Huayan 项目时必须加载以下 Skills。
-
-| Skill | 职责 |
-|---|---|
-| Project Context Skill | 理解 Huayan 愿景、Qt/QML 主线、本地优先、Runtime First、模型驱动、工业可信、煤矿优先 |
-| Issue Intake Skill | 判断 GitHub Issue 是否可领取、是否完整、是否存在阻断 |
-| Planning Skill | 生成执行计划、修改范围、不做范围、验证命令和风险判断 |
-| Coding Skill | 执行代码、文档、脚本、workflow 修改 |
-| Validation Skill | 运行或解释构建、CTest、smoke、ProductPipeline 和样例验证 |
-| PR Skill | 创建 PR，写清关联 Issue、变更范围、不做范围、验证结果和风险 |
-| Branch Lifecycle Skill | 确保 PR 合并后删除源分支，或写明保留理由 |
-| Owner Gate Skill | 判断是否需要 Project Owner 裁决 |
-| Audit Skill | 将计划、结果、验证、阻断和完成结论回写 GitHub |
-
-这些 Skills 是项目能力要求，不绑定某一个外部插件。
-
----
-
-## 7. AI 初始化流程
-
-任意 AI Agent 接手项目后，必须先完成初始化。
-
-```mermaid
-flowchart TD
-    A[Start<br/>新 AI 接手]
-    B[Read AGENTS.md<br/>读取统一入口]
-    C[Read AI Project OS Docs<br/>读取 AI 流程规范]
-    D[Load Skills<br/>加载 Skills]
-    E[Check Repo State<br/>确认仓库/分支/工作区状态]
-    F[Read Current Handoff<br/>读取当前项目状态]
-    G[Summarize Role Boundary<br/>确认角色边界]
-    H[Output Initialization Report<br/>输出初始化确认]
-    I[Ready for Issue Intake<br/>允许进入任务领取]
-
-    A --> B --> C --> D --> E --> F --> G --> H --> I
-```
-
-初始化确认报告格式：
-
-```text
-## Huayan AI 初始化确认
-
-- 当前仓库：
-- 当前分支：
-- 工作区状态：clean / dirty / unknown
-- 已读取文档：
-- 已加载 Skills：
-- 当前角色：Huayan AI Development Worker
-- 项目定位理解：
-- 任务事实源：GitHub Issue / PR
-- completed 定义：
-- 当前 open Issue 概况：
-- 当前 open PR 概况：
-- 当前是否领取任务：否
-- 初始化状态：initialized
-```
-
-未输出初始化确认报告前，AI 不得进入开发状态。
-
----
-
-## 8. 标准开发流程
-
-```mermaid
-flowchart TD
-    A[Issue Intake<br/>读取 GitHub Issue]
-    B{Issue 是否可领取}
-    C[Write Intake Check<br/>回写任务领取检查]
-    D[Write Execution Plan<br/>回写执行计划]
-    E[Create Branch<br/>创建分支]
-    F[Modify Files<br/>修改文件]
-    G[Local Verification<br/>本地验证]
-    H{验证是否通过}
-    I[Create PR<br/>创建 PR]
-    J[CI / Review<br/>CI 与审查]
-    K{Owner Gate?}
-    L[Project Owner Decision<br/>负责人裁决]
-    M[Merge to main<br/>merged-main]
-    N[Branch Cleanup<br/>删除源分支或写明保留理由]
-    O[Write Completed Result<br/>回写 completed]
-    Stop[blocked / partial]
-
-    A --> B
-    B -- No --> C
-    C --> Stop
-    B -- Yes --> D
-    D --> E --> F --> G --> H
-    H -- No --> Stop
-    H -- Yes --> I --> J --> K
-    K -- Yes --> L --> J
-    K -- No --> M --> N --> O
-```
-
----
-
-## 9. 任务领取规则
-
-AI 只能从 GitHub Issue 领取任务。
-
-可领取 Issue 必须满足：
-
-- Issue 为 open。
-- 具有 priority 标签。
-- 具有 target 标签。
-- 具有 area 标签。
-- 具有 type 标签。
-- 具有 epic 标签。
-- 具有明确验收标准。
-- 无 Project Owner 暂停指令。
-- 无未处理 Owner Gate。
-- 无同一任务的 open PR 正在处理。
-
-领取前必须回写任务领取检查：
-
-```text
-## AI 任务领取检查
-
-- Issue：#<number>
-- 是否 open：
-- 标签是否完整：
-- 验收标准是否明确：
-- 是否已有 open PR：
-- 是否需要 Owner Gate：
-- 结论：可领取 / blocked
-```
-
-Issue 不满足条件时，AI 只能回写 blocked，不得直接开发。
-
----
-
-## 10. 执行计划规则
-
-AI 修改任何文件前，必须先向 Issue 回写执行计划。
-
-执行计划格式：
-
-```text
-## AI 执行计划
-
-- 任务来源：#<number>
-- 执行角色：Huayan AI Development Worker
-- 当前状态：planning
-- 目标版本：
-- 关联 Epic：
-- 计划修改文件：
-- 不做范围：
-- 本地验证命令：
-- 预计分支：
-- 是否修改业务代码：是/否
-- 是否影响 V1.0.0.0：是/否
-- 是否需要 Project Owner 裁决：是/否
-```
-
-计划未回写前，不得修改文件。
-
----
-
-## 11. 分支规则
-
-所有开发必须基于最新 `main` 创建分支。
-
-分支前缀规则详见 `.agents/rules/git-review-rules.md`。
-
-分支必须关联 Issue。
-禁止无 Issue 分支。
-禁止长期保留无理由分支。
-
----
-
-## 12. 修改规则
-
-AI 修改文件必须遵守：
-
-- 变更范围必须与 Issue 一致。
-- 不得混入无关修改。
-- 文档任务不得顺手修改业务代码。
-- 业务任务不得顺手扩展治理流程。
-- workflow 变更必须说明权限边界。
-- 涉及产品方向或关键技术路线时必须触发 Owner Gate。
-- 涉及大范围重构时必须触发 Owner Gate。
-
----
-
-## 13. 验证规则
-
-AI 必须根据变更类型执行验证。
-
-| 变更类型 | 最小验证 |
-|---|---|
-| 文档 | `git diff --check`，文本编码检查 |
-| Python 脚本 | `python -m py_compile`，`--help` |
-| workflow | YAML 结构检查，权限检查 |
-| QML / C++ | 项目统一构建入口，必要时 CTest |
-| Designer / Runtime | smoke 或 Issue 指定验收 |
-| 样例工程 | Runtime 加载与样例验证 |
-
-验证失败时，不得声明 completed。
-
----
-
-## 14. PR 规则
-
-详见 `docs/05-ai-project-os/ai-development-standard.md` §12。
-
----
-
-## 15. Owner Gate
-
-详见 `docs/05-ai-project-os/ai-development-standard.md` §14。
-
----
-
-## 16. completed Gate
-
-Huayan 项目的完成定义为：
-
-```text
-Issue completed = PR merged-main + source branch deleted or keep reason written
-```
-
-AI 只能在以下条件全部满足后声明 completed：
-
-- PR 已 merged-main。
-- Issue 验收标准已逐条回应。
-- 验证结果已回写。
-- 源分支已删除，或保留理由已写明。
-- 无未处理 Owner Gate。
-- Project Owner 未要求返工。
-
-否则只能使用以下状态：
-
-```text
-initialized
-planning
-in-progress
-blocked
-partial
-ready-for-review
-```
-
----
-
-## 17. 回写规则
-
-执行结果必须写回 GitHub。
-
-标准回写格式：
-
-```text
-## AI 执行结果
-
-- 任务来源：#<number>
-- 执行状态：initialized / planning / in-progress / blocked / partial / ready-for-review / completed
-- 分支：
-- PR：
-- 修改范围：
-- 验证命令：
-- 验证结果：
-- 源分支处理：
-- 是否需要 Project Owner 裁决：是/否
-- 下一步：
-```
-
-聊天中只允许极简通知：
-
-```text
-#<Issue> ready，请 Project Owner 到 GitHub 查看。
-#<Issue> blocked，请 Project Owner 到 GitHub 查看阻断原因。
-#<PR> ready for review，请 Project Owner 到 GitHub 审核。
-```
-
----
-
-## 18. DeepSeek TUI Profile
-
-DeepSeek TUI 是 Huayan 当前推荐的低成本本地 AI 开发执行环境。
-
-DeepSeek TUI 必须服从本文定义的 AI Project OS 流程。
-
-DeepSeek TUI 的环境配置、版本锁定、本机操作者与 AI 分工、验证命令由以下文档负责：
-
-```text
-docs/04-development/deepseek-tui-development-environment.md
-```
-
-DeepSeek TUI 不拥有特殊权限，不得绕过 `AGENTS.md`、Issue、PR、Owner Gate 或 completed Gate。
-
----
-
-## 19. 过程记录
-
-过程记录、审计报告、执行日志归档于：
-
-```text
-docs/archive/audits/
-docs/archive/records/
-```
-
-过程记录必须明确日期、对象、执行状态和事实来源。
-
-过程记录不得替代正式规范。
-
----
-
-## 20. 规范变更
-
-本文为 Huayan AI Project OS 的正式流程规范。
-
-修改本文必须：
-
-- 通过 GitHub Issue。
-- 通过 PR。
-- 说明变更原因。
-- 说明是否影响 AI 接手流程。
-- 经 Project Owner 审核后合并。
-
-Issue 评论、聊天内容、临时说明不得覆盖本文。
+The goal is not to collect more tools. The goal is to make Huayan AI collaboration stable, auditable, reusable, and aligned with the product direction.

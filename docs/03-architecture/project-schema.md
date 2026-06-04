@@ -1,6 +1,6 @@
 # Project Schema
 
-> Status: canonical
+> Status: active
 > Language: EN/CN
 > Maintainer: Project Owner
 > Last updated: 2026-05-27
@@ -8,7 +8,7 @@
 
 This document describes the first minimal project schema used by Huayan.
 
-本文档描�?Huayan 当前第一版最小工�?schema�?
+本文档描述 Huayan 当前第一版最小工程 schema。
 
 ## Top-Level Fields
 

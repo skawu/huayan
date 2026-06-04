@@ -1,0 +1,1 @@
+﻿Text encoding check passed. Checked 327 files.

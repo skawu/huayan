@@ -11,6 +11,40 @@ Huayan 是一个**模型驱动工业应用平台**。SCADA/HMI 只是 Huayan 在
 
 ---
 
+## AI Project OS 制度主链
+
+Huayan AI 协作遵循：
+
+```text
+先抽象制度，再挂工具适配器。
+AGENTS.md → .agents → docs/README → AI Project OS Directory → Core → Huayan Profile → Tool Adapter Policy → Handoff / Worker Profiles / Skills → GitHub Issue / PR
+```
+
+含义：
+
+- `AGENTS.md` 是唯一根入口。
+- `.agents/` 是 AI 资产目录，不是制度本体。
+- `ai-project-os-core.md` 定义工具无关制度内核。
+- `huayan-implementation-profile.md` 定义 Huayan 对制度的项目级适配。
+- `tool-adapter-policy.md` 定义 OpenSpec、OpenCode、Oh-My-OpenAgent、MCP、hooks、外部 Skill 等工具如何挂载。
+- Handoff、Worker Profile、Skill、命令模板和工具输出只能执行或适配制度，不能替代制度。
+
+---
+
+## 本地 AI 工具自初始化
+
+开发人员 clone Huayan 后，可按 `README.md` / `README_CN.md` 中的本地 AI 工具入口部署 OpenCode、Codex CLI、OpenSpec 或 Oh-My-OpenAgent 等本地工具。
+
+无论使用哪个工具，Agent 在 Huayan 仓库根目录启动后，都必须以本文件为唯一根入口完成自初始化，然后再接手 GitHub Issue。
+
+本地 AI 工具不得默认启用 MCP、hooks、webhook、外部 Skill Pack、CodeGraph 索引、自动修复循环、自动合并或自动关闭 Issue。
+
+详细开发者入口见：
+
+- `docs/05-ai-project-os/local-ai-tooling-quickstart.md`
+
+---
+
 ## 必读流程
 
 所有 AI Agent 首次接手 Huayan 时，必须按以下顺序读取：
@@ -19,11 +53,15 @@ Huayan 是一个**模型驱动工业应用平台**。SCADA/HMI 只是 Huayan 在
 2. `.agents/README.md` — AI 资产主目录索引
 3. `.agents/rules/` — 各领域详细规则
 4. `docs/README.md` — 文档中心入口
-5. `docs/05-ai-project-os/agent-handoff-index.md` — AI Agent 接手索引
+5. `docs/05-ai-project-os/README.md` 或 `docs/05-ai-project-os/README_CN.md` — AI Project OS 目录索引
 6. `docs/05-ai-project-os/ai-project-os-core.md` — 通用 AI Project OS Core
 7. `docs/05-ai-project-os/huayan-implementation-profile.md` — Huayan Implementation Profile
-8. `docs/05-ai-project-os/tool-adapter-policy.md` — 工具适配器治理策略
-9. 当前 GitHub Issue 或 PR
+8. `docs/05-ai-project-os/standard-cpp-backend-architecture.md` — 标准 C++ 后台业务 / 领域运行时分层与边界
+9. `docs/05-ai-project-os/tool-adapter-policy.md` — 工具适配器治理策略
+10. `docs/05-ai-project-os/tool-adapter-registry.md` — 工具适配器注册表
+11. `docs/05-ai-project-os/tool-adapter-operation-playbook.md` — 工具适配器执行手册
+12. `docs/05-ai-project-os/agent-handoff-index.md` — AI Agent 接手索引
+13. 当前 GitHub Issue 或 PR
 
 高规任务（L/XL Token Budget）还需读取：
 - `docs/05-ai-project-os/ai-development-standard.md`
@@ -40,6 +78,7 @@ Huayan 是一个**模型驱动工业应用平台**。SCADA/HMI 只是 Huayan 在
 - `.agents/` 是唯一的 AI 资产主目录。工具专属目录（`.opencode/`、`.claude/` 等）仅为兼容层，不作为事实源。
 - `docs/05-ai-project-os/ai-project-os-core.md` 定义可迁移的通用制度内核。
 - `docs/05-ai-project-os/huayan-implementation-profile.md` 定义 Huayan 对通用制度的项目级适配。
+- `docs/05-ai-project-os/standard-cpp-backend-architecture.md` 定义标准 C++ 后台业务 / 领域运行时分层与边界。
 - `docs/05-ai-project-os/tool-adapter-policy.md` 定义 OpenSpec、OpenCode、Oh-My-OpenAgent、外部 Skill / Plugin / MCP / Webhook 等工具边界。
 - 工具只是适配器，不是制度本身；工具输出不得自动成为 canonical 规范源。
 - 聊天仅承载 GitHub 指针，不承载任务正文。
@@ -64,14 +103,16 @@ cd build && ctest --output-on-failure
 python tools/ai-governance/check_text_encoding.py
 ```
 
-### Qt / QML / CMake 规则
+### Qt / QML / CMake / 标准 C++ 规则
 
 1. 修改 `.qml` 文件后，必查 `resources.qrc` 是否已包含新文件。
 2. 添加新 `.qml` 组件后，确认已在 `resources.qrc` 或 `qmldir` 中注册。
 3. 修改启动链路后，验证：QML import paths、`rootObjects()`、fallback error page、startup 日志。
 4. 每个 `CMakeLists.txt` 修改须说明变更的 target / source / resource 及原因。
-5. 不可引入 GPL-only 或 Commercial-only 依赖。
-6. 不得删除日志、测试、断言或错误处理来掩盖构建或测试失败。
+5. 标准 C++ 后台业务 / 领域运行时是一等主线，不得降格为 QML 胶水层或脚本化临时实现。
+6. 涉及后台业务、领域模型、Runtime 核心、协议适配、数据源或 ProjectDocument 深层模型时，必须读取 `standard-cpp-backend-architecture.md`。
+7. 不可引入 GPL-only 或 Commercial-only 依赖。
+8. 不得删除日志、测试、断言或错误处理来掩盖构建或测试失败。
 
 ### 安全边界
 

@@ -51,7 +51,6 @@ SCADA/HMI is only one runtime visualization, monitoring interaction, and deliver
 | 信息架构与双语规则 | `docs/00-project/documentation-information-architecture_CN.md` |
 | Governance standard | `docs/00-project/documentation-governance-standard.md` |
 | Target tree | `docs/00-project/documentation-target-tree.md` |
-| Migration plan | `docs/00-project/documentation-migration-plan.md` |
 | Cleanup audit | `docs/00-project/documentation-cleanup-audit.md` |
 | Decision log | `docs/00-project/decision-log.md` |
 

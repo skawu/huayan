@@ -820,20 +820,36 @@ Item {
         Templates.IndustrialVideoTemplate {}
     }
 
-    RuntimeComponents.RuntimeSceneViewport {
-        id: sceneViewport
+    // ── Sidebar + Scene layout ──
+    Row {
         anchors.fill: parent
-        sceneRoot: sceneRoot
-        viewportX: sceneRoot.viewportX
-        viewportY: sceneRoot.viewportY
-        designWidth: sceneRoot.designWidth
-        designHeight: sceneRoot.designHeight
-        stageScale: sceneRoot.stageScale
-        hasCurrentPage: sceneRoot.hasCurrentPage
-        pageColor: sceneRoot.pageColor
-        themeSoftLine: sceneRoot.themeSoftLine
-        showingValidationLayout: sceneRoot.showingValidationLayout
-        validationTemplate: sceneRoot.currentValidationTemplate
-        themeObject: sceneRoot
+
+        RuntimeComponents.HySidebar {
+            id: sidebar
+            pages: sceneRoot.activeProjectModel && sceneRoot.activeProjectModel.pages
+                   ? sceneRoot.activeProjectModel.pages : []
+            currentPageId: sceneRoot.selectedPageId
+            onPageSelected: function(pageId) {
+                sceneRoot.selectPage(pageId)
+            }
+        }
+
+        RuntimeComponents.RuntimeSceneViewport {
+            id: sceneViewport
+            width: parent.width - sidebar.width
+            height: parent.height
+            sceneRoot: sceneRoot
+            viewportX: sceneRoot.viewportX
+            viewportY: sceneRoot.viewportY
+            designWidth: sceneRoot.designWidth
+            designHeight: sceneRoot.designHeight
+            stageScale: sceneRoot.stageScale
+            hasCurrentPage: sceneRoot.hasCurrentPage
+            pageColor: sceneRoot.pageColor
+            themeSoftLine: sceneRoot.themeSoftLine
+            showingValidationLayout: sceneRoot.showingValidationLayout
+            validationTemplate: sceneRoot.currentValidationTemplate
+            themeObject: sceneRoot
+        }
     }
 }

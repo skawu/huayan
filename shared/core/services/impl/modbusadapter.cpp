@@ -1,5 +1,6 @@
 #include "modbusadapter.h"
 #include "../tagquality.h"
+#include "../iprotocoladapter.h"
 
 #include <QDebug>
 
@@ -231,4 +232,19 @@ void ModbusAdapter::onPollTimer()
     for (auto it = m_points.constBegin(); it != m_points.constEnd(); ++it)
         if (readTag(it.key())) ok++;
     emit pollCycleCompleted(m_points.size(), ok);
+}
+
+// ── ProtocolAdapterRegistry 自动注册 ────────────────────────────
+namespace {
+bool registerModbusAdapters()
+{
+    ProtocolAdapterRegistry::registerAdapter(QStringLiteral("modbusTcp"), []() -> IProtocolAdapter* {
+        return new ModbusAdapter();
+    });
+    ProtocolAdapterRegistry::registerAdapter(QStringLiteral("modbusRtu"), []() -> IProtocolAdapter* {
+        return new ModbusAdapter();   // 由 configure() 区分 TCP/RTU
+    });
+    return true;
+}
+const bool s_modbusRegistered = registerModbusAdapters();
 }

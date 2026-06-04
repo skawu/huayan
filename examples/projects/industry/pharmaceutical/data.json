@@ -1,0 +1,29 @@
+﻿{
+  "data": {
+    "timestamp": "2026-05-30T10:00:00.000Z",
+    "tags": {
+      "api_reactor_temp": { "value": 82.5, "unit": "℃", "status": "normal" },
+      "api_reactor_pressure": { "value": 0.38, "unit": "MPa", "status": "normal" },
+      "api_stirrer_speed": { "value": 150, "unit": "rpm", "status": "normal" },
+      "api_jacket_temp": { "value": 125, "unit": "℃", "status": "normal" },
+      "api_ph": { "value": 6.85, "unit": "pH", "status": "normal" },
+      "api_reactor_level": { "value": 55, "unit": "%", "status": "normal" },
+      "api_reflux_temp": { "value": 65, "unit": "℃", "status": "normal" },
+      "api_feed_rate": { "value": 250, "unit": "kg/h", "status": "normal" },
+      "api_feed_cumulative": { "value": 1850, "unit": "kg", "status": "normal" },
+      "centrifuge_speed": { "value": 1200, "unit": "rpm", "status": "normal" },
+      "centrifuge_vibration": { "value": 3.2, "unit": "mm/s", "status": "normal" },
+      "batch_name": { "value": "API-B2026-0052", "unit": "", "status": "normal" },
+      "batch_step": { "value": "反应保温", "unit": "", "status": "normal" },
+      "batch_progress": { "value": 55.0, "unit": "%", "status": "normal" },
+      "batch_status": { "value": "运行中", "unit": "", "status": "normal" },
+      "cpp_temp_status": { "value": "正常", "unit": "", "status": "normal" },
+      "cpp_pressure_status": { "value": "正常", "unit": "", "status": "normal" },
+      "cip_status": { "value": "待机", "unit": "", "status": "normal" },
+      "cip_temp": { "value": 25, "unit": "℃", "status": "normal" },
+      "cleanroom_press_diff": { "value": 15, "unit": "Pa", "status": "normal" },
+      "cleanroom_temp": { "value": 22, "unit": "℃", "status": "normal" },
+      "cleanroom_humidity": { "value": 50, "unit": "%RH", "status": "normal" }
+    }
+  }
+}
