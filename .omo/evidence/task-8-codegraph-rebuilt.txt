@@ -1,8 +1,0 @@
-Task: T8 - CodeGraph Index Rebuild
-Date: 2026-06-04
-
-Steps:
-1. codegraph index → exit 0, indexed 149 files
-2. ls -lh .codegraph/codegraph.db → 5.3 MB (> 1 MB threshold)
-
-Result: PASS

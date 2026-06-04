@@ -1,3 +1,0 @@
-CN sections: 10, EN sections: 10 - diff PASS
-CN section count: 10
-EN section count: 10

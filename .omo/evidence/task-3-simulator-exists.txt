@@ -1,4 +1,0 @@
-File exists: /home/hdzk/workspace/scada/huayan/examples/projects/v1/TagDataSimulator.qml
-Size: 10025 bytes
-Created: Task T3 (Phase 2.5 Wave 1) - Scene-driven Tag Data Simulator
-QA: Build PASS, tag count = 34

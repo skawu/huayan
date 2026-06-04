@@ -1,8 +1,0 @@
-Task: Clean old CodeGraph db
-Date: 2026-06-04T08:11:27+08:00
-
-rm -f .codegraph/codegraph.db
-test -f .codegraph/codegraph.db && echo EXISTS || echo DELETED
-→ DELETED
-
-Status: Verified - codegraph.db no longer exists.

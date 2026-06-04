@@ -1,5 +1,0 @@
-=== Scenario 1: 草稿存在且可读 ===
-File: .omo/drafts/roadmap-v0.2-and-beyond.md
-Exists: yes
-Lines: 244
-Verdict: PASS

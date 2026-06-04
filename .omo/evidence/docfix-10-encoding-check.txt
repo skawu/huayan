@@ -1,6 +1,0 @@
-Task: docfix-10 Encoding check — check_text_encoding.py full scan
-Date: 2026-06-02
-Command: python tools/ai-governance/check_text_encoding.py
-Exit code: 0
-Output: Text encoding check passed. Checked 340 files.
-Result: PASS
