@@ -20,7 +20,7 @@
         "todo:1": {
           "task_key": "todo:1",
           "task_label": "1",
-          "task_title": "**框架文档 - 行业表重写 + 流程/离散分节**",
+          "task_title": "**\u6846\u67b6\u6587\u6863 - \u884c\u4e1a\u8868\u91cd\u5199 + \u6d41\u7a0b/\u79bb\u6563\u5206\u8282**",
           "session_id": "ses_18cd7ccc2ffeF7Ciz214iNrk1t",
           "agent": "Sisyphus-Junior",
           "category": "unspecified-high",
@@ -50,7 +50,7 @@
         "todo:1": {
           "task_key": "todo:1",
           "task_label": "1",
-          "task_title": "制药行业 README 深化（知识补充）",
+          "task_title": "\u5236\u836f\u884c\u4e1a README \u6df1\u5316\uff08\u77e5\u8bc6\u8865\u5145\uff09",
           "session_id": "ses_187d075d8ffeg36LDNrZiPWRjt",
           "agent": "Sisyphus-Junior",
           "category": "unspecified-high",
@@ -63,7 +63,7 @@
         "todo:9": {
           "task_key": "todo:9",
           "task_label": "9",
-          "task_title": "水务行业业务方案文档（P2）",
+          "task_title": "\u6c34\u52a1\u884c\u4e1a\u4e1a\u52a1\u65b9\u6848\u6587\u6863\uff08P2\uff09",
           "session_id": "ses_187c26cf0ffeX7w96f4ABksyqR",
           "agent": "Sisyphus-Junior",
           "category": "deep",
@@ -76,7 +76,7 @@
         "todo:13": {
           "task_key": "todo:13",
           "task_label": "13",
-          "task_title": "P3行业业务方案文档（制药+食品+建材+有色，4份）",
+          "task_title": "P3\u884c\u4e1a\u4e1a\u52a1\u65b9\u6848\u6587\u6863\uff08\u5236\u836f+\u98df\u54c1+\u5efa\u6750+\u6709\u8272\uff0c4\u4efd\uff09",
           "session_id": "ses_187be44eaffePdCqJvCrqR4rTg",
           "agent": "Sisyphus-Junior",
           "category": "deep",
@@ -89,7 +89,7 @@
         "todo:14": {
           "task_key": "todo:14",
           "task_label": "14",
-          "task_title": "文档统一性审查",
+          "task_title": "\u6587\u6863\u7edf\u4e00\u6027\u5ba1\u67e5",
           "session_id": "ses_187b9c5aaffeK61JE7ZVrrE9mK",
           "agent": "Sisyphus-Junior",
           "category": "unspecified-high",
@@ -102,7 +102,7 @@
         "todo:19": {
           "task_key": "todo:19",
           "task_label": "19",
-          "task_title": "煤矿子场景 QML 原型（Group A: gas-monitoring/ventilation/drainage/safety-monitoring）",
+          "task_title": "\u7164\u77ff\u5b50\u573a\u666f QML \u539f\u578b\uff08Group A: gas-monitoring/ventilation/drainage/safety-monitoring\uff09",
           "session_id": "ses_187acc66affevj1QrYX9EA85jA",
           "agent": "Sisyphus-Junior",
           "category": "visual-engineering",
@@ -115,7 +115,7 @@
         "todo:23": {
           "task_key": "todo:23",
           "task_label": "23",
-          "task_title": "hy文件差异检测与同步 + resources.qrc注册",
+          "task_title": "hy\u6587\u4ef6\u5dee\u5f02\u68c0\u6d4b\u4e0e\u540c\u6b65 + resources.qrc\u6ce8\u518c",
           "session_id": "ses_1879f4dacffeXMVmGDH7BAygWd",
           "agent": "Sisyphus-Junior",
           "category": "unspecified-high",
@@ -128,7 +128,7 @@
         "final-wave:f1": {
           "task_key": "final-wave:f1",
           "task_label": "F1",
-          "task_title": "**计划合规审计** — `oracle`",
+          "task_title": "**\u8ba1\u5212\u5408\u89c4\u5ba1\u8ba1** \u2014 `oracle`",
           "session_id": "ses_1879c033cffeYzc7GLdpHnXr4j",
           "agent": "oracle",
           "updated_at": "2026-05-30T10:20:12.692Z",
@@ -177,7 +177,7 @@
         "todo:1": {
           "task_key": "todo:1",
           "task_label": "1",
-          "task_title": "`docs/05-ai-project-os/ai-project-os-core.md` → `docs/05-ai-project-os/ai-project-os-core_EN.md`",
+          "task_title": "`docs/05-ai-project-os/ai-project-os-core.md` \u2192 `docs/05-ai-project-os/ai-project-os-core_EN.md`",
           "session_id": "ses_17eb94555ffeS1t5wSqREFumTB",
           "agent": "Sisyphus-Junior",
           "category": "writing",
@@ -190,7 +190,7 @@
         "todo:2": {
           "task_key": "todo:2",
           "task_label": "2",
-          "task_title": "**死链删除 — 从 9 个文件中移除 documentation-migration-plan.md 引用**",
+          "task_title": "**\u6b7b\u94fe\u5220\u9664 \u2014 \u4ece 9 \u4e2a\u6587\u4ef6\u4e2d\u79fb\u9664 documentation-migration-plan.md \u5f15\u7528**",
           "session_id": "ses_17ec11cfaffeaWJLkIt4aJjOhA",
           "agent": "Sisyphus-Junior",
           "category": "quick",
@@ -203,7 +203,7 @@
         "todo:5": {
           "task_key": "todo:5",
           "task_label": "5",
-          "task_title": "**EN 翻译 — 01-product 目录 (2 对)**",
+          "task_title": "**EN \u7ffb\u8bd1 \u2014 01-product \u76ee\u5f55 (2 \u5bf9)**",
           "session_id": "ses_17eb761deffeGQ70YPlYrV2SoH",
           "agent": "Sisyphus-Junior",
           "category": "writing",
@@ -216,7 +216,7 @@
         "todo:10": {
           "task_key": "todo:10",
           "task_label": "10",
-          "task_title": "**编码验证 — check_text_encoding.py 全量扫描**",
+          "task_title": "**\u7f16\u7801\u9a8c\u8bc1 \u2014 check_text_encoding.py \u5168\u91cf\u626b\u63cf**",
           "session_id": "ses_17eae7c5dffeWiDebSnfvDj0Y3",
           "agent": "Sisyphus-Junior",
           "category": "quick",
@@ -229,7 +229,7 @@
         "final-wave:f1": {
           "task_key": "final-wave:f1",
           "task_label": "F1",
-          "task_title": "**Plan Compliance Audit** — Verify Must Have / Must NOT Have compliance against plan `.omo/plans/doc-correction.md`.",
+          "task_title": "**Plan Compliance Audit** \u2014 Verify Must Have / Must NOT Have compliance against plan `.omo/plans/doc-correction.md`.",
           "session_id": "ses_17a567236ffeEf1thvGXKkOu2U",
           "agent": "oracle",
           "updated_at": "2026-06-02T00:09:02.737Z"
@@ -237,7 +237,7 @@
         "final-wave:f2": {
           "task_key": "final-wave:f2",
           "task_label": "F2",
-          "task_title": "**Scope Fidelity Check** — Verify ONLY 5 fix categories were addressed across the 3 commits. No unintended content changes. Dead links fully removed. EN files conform to frontmatter schema.",
+          "task_title": "**Scope Fidelity Check** \u2014 Verify ONLY 5 fix categories were addressed across the 3 commits. No unintended content changes. Dead links fully removed. EN files conform to frontmatter schema.",
           "session_id": "ses_17a55ff44ffenoeXA4ibntws54",
           "agent": "oracle",
           "updated_at": "2026-06-02T00:09:32.157Z"
@@ -245,7 +245,7 @@
         "final-wave:f3": {
           "task_key": "final-wave:f3",
           "task_label": "F3",
-          "task_title": "**QA Scenario Execution** — Execute ALL QA scenarios from ALL 13 implementation tasks. Capture evidence. Produce VERDICT: APPROVE / REJECT.",
+          "task_title": "**QA Scenario Execution** \u2014 Execute ALL QA scenarios from ALL 13 implementation tasks. Capture evidence. Produce VERDICT: APPROVE / REJECT.",
           "session_id": "ses_17a55948fffe90NHbaNIdD5e5A",
           "agent": "Sisyphus-Junior",
           "category": "unspecified-high",
@@ -254,7 +254,7 @@
         "final-wave:f4": {
           "task_key": "final-wave:f4",
           "task_label": "F4",
-          "task_title": "**Git Diff Review + Commit Strategy** — Review the 3 commits for scope creep. Verify commit messages follow Huayan convention. Verify no unintended changes.",
+          "task_title": "**Git Diff Review + Commit Strategy** \u2014 Review the 3 commits for scope creep. Verify commit messages follow Huayan convention. Verify no unintended changes.",
           "session_id": "ses_17a553f99ffeB7hP231mOgGkoG",
           "agent": "Sisyphus-Junior",
           "category": "quick",
@@ -270,27 +270,35 @@
       "plan_name": "roadmap-documentation",
       "status": "completed",
       "started_at": "2026-06-04T07:30:01.436Z",
-      "updated_at": "2026-06-04T08:14:31.863Z",
+      "updated_at": "2026-06-04T08:20:35.152Z",
       "session_ids": [
         "opencode:ses_1b2fa5a62ffez7OKeqZuvZnVr5",
         "opencode:ses_16e4dccdcffe3ANXIqLzrVucD6",
         "opencode:ses_16e4da99dffeItdPyVnemILhxV",
         "opencode:ses_16e4d8695ffepHZaVKpCc8Ej4b",
-        "opencode:ses_16e4d63c1ffeK51XPPWCxQbqYD"
+        "opencode:ses_16e4d63c1ffeK51XPPWCxQbqYD",
+        "opencode:ses_16e484318ffehHkO1UmQBkmAix",
+        "opencode:ses_16e481eeeffeQ4b8NMrOUjuQst",
+        "opencode:ses_16e47fc3cffe173RcugYX2SWkd",
+        "opencode:ses_16e47d74bffeteawBG9esIL76W"
       ],
       "session_origins": {
         "opencode:ses_1b2fa5a62ffez7OKeqZuvZnVr5": "direct",
         "opencode:ses_16e4dccdcffe3ANXIqLzrVucD6": "appended",
         "opencode:ses_16e4da99dffeItdPyVnemILhxV": "appended",
         "opencode:ses_16e4d8695ffepHZaVKpCc8Ej4b": "appended",
-        "opencode:ses_16e4d63c1ffeK51XPPWCxQbqYD": "appended"
+        "opencode:ses_16e4d63c1ffeK51XPPWCxQbqYD": "appended",
+        "opencode:ses_16e484318ffehHkO1UmQBkmAix": "appended",
+        "opencode:ses_16e481eeeffeQ4b8NMrOUjuQst": "appended",
+        "opencode:ses_16e47fc3cffe173RcugYX2SWkd": "appended",
+        "opencode:ses_16e47d74bffeteawBG9esIL76W": "appended"
       },
       "agent": "atlas",
       "task_sessions": {
         "todo:1": {
           "task_key": "todo:1",
           "task_label": "1",
-          "task_title": "**删除 build/ 目录**",
+          "task_title": "**\u5220\u9664 build/ \u76ee\u5f55**",
           "session_id": "opencode:ses_16e512b08ffekuyAe4he8omdE5",
           "agent": "Sisyphus-Junior",
           "category": "quick",
@@ -303,11 +311,20 @@
         "todo:7": {
           "task_key": "todo:7",
           "task_label": "7",
-          "task_title": "**初始化 OpenSpec（config.yaml + specs/ + changes/）**",
+          "task_title": "**\u521d\u59cb\u5316 OpenSpec\uff08config.yaml + specs/ + changes/\uff09**",
           "session_id": "opencode:ses_16e4dccdcffe3ANXIqLzrVucD6",
           "agent": "Sisyphus-Junior",
           "category": "quick",
           "updated_at": "2026-06-04T08:14:24.935Z"
+        },
+        "final-wave:f1": {
+          "task_key": "final-wave:f1",
+          "task_label": "F1",
+          "task_title": "**Plan Compliance Audit** \u2014 `oracle`",
+          "session_id": "opencode:ses_16e484318ffehHkO1UmQBkmAix",
+          "agent": "Sisyphus-Junior",
+          "category": "unspecified-high",
+          "updated_at": "2026-06-04T08:20:28.459Z"
         }
       },
       "ended_at": "2026-06-04T08:09:15.033Z",
@@ -317,7 +334,7 @@
       "work_id": "sprint-cleanup-prep-5aef7ded",
       "active_plan": "/home/hdzk/workspace/scada/huayan/.omo/plans/sprint-cleanup-prep.md",
       "plan_name": "sprint-cleanup-prep",
-      "status": "active",
+      "status": "completed",
       "started_at": "2026-06-04T08:09:15.033Z",
       "updated_at": "2026-06-04T08:09:15.033Z",
       "session_ids": [
@@ -327,7 +344,9 @@
         "opencode:ses_1b2fa5a62ffez7OKeqZuvZnVr5": "direct"
       },
       "agent": "atlas",
-      "task_sessions": {}
+      "task_sessions": {},
+      "ended_at": "2026-06-04T08:24:57.917Z",
+      "elapsed_ms": 942884
     }
   },
   "active_plan": "/home/hdzk/workspace/scada/huayan/.omo/plans/sprint-cleanup-prep.md",

@@ -601,19 +601,19 @@ Max Concurrent: 7 (Wave 1)
 
 ## Final Verification Wave
 
-- [ ] F1. **Plan Compliance Audit** — `oracle`
+- [x] F1. **Plan Compliance Audit** — `oracle`
   Read the plan end-to-end. Verify all "Must Have" and "Must NOT Have" are enforced. Check evidence files exist in `.omo/evidence/`. Compare deliverables against plan.
   Output: `Must Have [N/N] | Must NOT Have [N/N] | Tasks [N/N] | VERDICT: APPROVE/REJECT`
 
-- [ ] F2. **Cleanup Audit** — `writing`
+- [x] F2. **Cleanup Audit** — `writing`
   Verify all cleanup targets are gone: `test -f build/CMakeCache.txt` → should fail, `test -f _CPack_Packages/` → should fail, check `.omo/run-continuation/` gone, verify runtime_screenshot.png shows in `git log --diff-filter=D`.
   Output: `Targets [N/N deleted] | VERDICT`
 
-- [ ] F3. **Real Manual QA** — `unspecified-high`
+- [x] F3. **Real Manual QA** — `unspecified-high`
   Re-run every QA scenario from every task. Start from clean project state. Verify OpenSpec CLI works, CodeGraph index exists, encoding passes.
   Output: `Scenarios [N/N pass] | VERDICT`
 
-- [ ] F4. **Scope Fidelity Check** — `deep`
+- [x] F4. **Scope Fidelity Check** — `deep`
   For each task: read "What to do", read actual changes. Verify 1:1 — everything in scope was done and nothing beyond scope was touched. Check `git diff --name-only` against scope boundaries.
   Output: `Tasks [N/N compliant] | Contamination [CLEAN/N issues] | VERDICT`
 
