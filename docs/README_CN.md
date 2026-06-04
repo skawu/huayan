@@ -92,6 +92,34 @@ Huayan 是面向工业现场与工程交付的模型驱动工业应用平台。�
 
 ---
 
+## 迁移期提醒
+
+以下旧目录在迁移期可能仍然存在，但不得作为当前入口或事实源：
+
+```text
+product/
+design/
+release/
+developer/
+architecture/
+project-brain/
+ai-governance/
+epics/
+records/
+roles/
+user/
+02-architecture/
+03-design/
+06-epics/
+07-audits/
+08-records/
+09-archive/
+```
+
+这些目录只作为迁移、归档或删除对象。当前事实源必须来自上方 canonical 目录、当前 GitHub Issue / PR 和根 README。
+
+---
+
 ## Archive 规则
 
 `archive/` 是只读历史资料。它可以用于追溯，但不能覆盖 canonical 文档，也不能被 worker 当作任务来源。

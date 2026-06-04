@@ -221,3 +221,25 @@ Issue Intake
 ```text
 Issue completed = PR merged-main + source branch deleted + result written back
 ```
+
+缺少源分支删除，不得 completed。
+
+---
+
+## 相关文档
+
+- docs/05-ai-project-os/ai-project-os-core.md — AI Project OS 通用 Core
+- docs/05-ai-project-os/huayan-implementation-profile.md — Huayan Implementation Profile
+- docs/05-ai-project-os/tool-adapter-policy.md — 工具适配器治理策略
+- docs/05-ai-project-os/po-worker-coordination-hard-gate.md — PO / worker 协调交互硬门禁
+- docs/05-ai-project-os/ai-development-standard.md — AI 开发总规范
+- docs/05-ai-project-os/batch-pipeline-self-review-protocol.md — Batch Pipeline 与自复核规范
+- docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md — Atomic Task、本地验证、分支清理必选规则
+- docs/05-ai-project-os/worker-profiles/ — 各 Runtime 具体 Profile
+- docs/05-ai-project-os/README.md — AI Project OS 流程规范
+- docs/05-ai-project-os/new-chat-handoff.md — 新聊天接手手册
+- docs/04-development/audit-system.md — 审计制度
+- docs/00-project/project-positioning.md — 项目定位
+- docs/00-project/project-constitution.md — 项目宪章
+- .github/ISSUE_TEMPLATE/ — Issue 模板
+- .github/PULL_REQUEST_TEMPLATE.md — PR 模板

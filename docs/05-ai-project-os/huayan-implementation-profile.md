@@ -107,7 +107,7 @@ Issue completed = PR merged-main + source branch deleted + result written back
 
 ---
 
-## 6. OpenSpec 在 Huayan 中的边界
+## 5. OpenSpec 在 Huayan 中的边界
 
 OpenSpec 用于规格化中大型变更，适合：
 
@@ -129,7 +129,7 @@ OpenSpec 目录中的内容如与当前 GitHub Issue / PR 最新裁决冲突，�
 
 ---
 
-## 7. OpenCode 与 Oh-My-OpenAgent 在 Huayan 中的边界
+## 6. OpenCode 与 Oh-My-OpenAgent 在 Huayan 中的边界
 
 OpenCode 是执行 Runtime 之一。Oh-My-OpenAgent 是 OpenCode 的协作增强层。
 
@@ -152,7 +152,7 @@ OpenCode 是执行 Runtime 之一。Oh-My-OpenAgent 是 OpenCode 的协作增强
 
 ---
 
-## 8. OpenGraph 当前不纳入核心链路
+## 7. OpenGraph 当前不纳入核心链路
 
 OpenGraph 当前不属于 Huayan AI Project OS 核心研发链路。
 
@@ -172,7 +172,7 @@ OpenGraph 当前不属于 Huayan AI Project OS 核心研发链路。
 
 ---
 
-## 9. Huayan Context Budget Profile
+## 8. Huayan Context Budget Profile
 
 Huayan 继续使用 S/M/L/XL token-budget：
 
@@ -187,7 +187,7 @@ Huayan 继续使用 S/M/L/XL token-budget：
 
 ---
 
-## 10. 迁移到其他项目的方法
+## 9. 迁移到其他项目的方法
 
 从 Huayan 迁移 AI Project OS 经验时，不应复制 Huayan 的全部技术规则，而应复制：
 
