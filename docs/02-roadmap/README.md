@@ -26,6 +26,7 @@ This directory is the current entry for Huayan roadmap, milestone, and release-g
 | Document | Why read it |
 |---|---|
 | `v0.1-runtime-release-gate.md` | Current V0.1 Runtime release gate and minimum closure criteria. |
+| `v0.2.0.0-roadmap_EN.md` | V0.2+ series: Device Model System → Designer → Microservices → Runtime Industrial Capabilities. |
 
 ## What Should Not Go Here
 
