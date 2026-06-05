@@ -1,0 +1,1 @@
+- **THEN** the system SHALL provide: OPC DA gateway (C++20, via opcda library) — legacy industrial system compatibility (Issue #30)

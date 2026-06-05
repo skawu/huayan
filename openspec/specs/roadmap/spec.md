@@ -28,6 +28,14 @@ The system SHALL define V0.1.0.0 as the Runtime minimum trusted loop, proving th
 #### Scenario: V0.1.1.0 dev infrastructure
 - **WHEN** evaluating V0.1.1.0 completion
 - **THEN** the system SHALL deliver: OpenSpec specification system, CodeGraph code index, and Superpowers/Agent infrastructure (AI Worker, PO Agent, Batch Pipeline)
+- **THEN** the system SHALL deliver: CI/CD pipeline strategy for automated build, test, and deployment (Issue #275)
+- **THEN** the system SHALL deliver: Worker Profile and Skill mechanism for AI agent specialization (Issue #466)
+- **THEN** the system SHALL deliver: Atomic Task Gate for scope-verified task execution (Issue #284)
+
+#### Scenario: V0.1.2.0 governance supplement
+- **WHEN** evaluating V0.1.2.0 completion
+- **THEN** the system SHALL deliver: SBOM (Software Bill of Materials) specification for dependency transparency (Issue #345)
+- **THEN** the system SHALL deliver: release gate process for V0.1.0.0 (Issue #266), V0.2.0.0 (Issue #267), V0.3.0.0 (Issue #269), and V1.0.0.0 (Issue #270)
 
 ---
 
@@ -63,10 +71,13 @@ The system SHALL define the V0.3.x series as the Designer Tools track, building 
 - **WHEN** V0.3.1.0 is delivered
 - **THEN** the system SHALL provide: professional canvas with drag-and-drop, undo/redo, layer management, and alignment grid
 - **THEN** the system SHALL provide: component registration, categorization, search, and property panel
+- **THEN** the system SHALL provide: binding visual editor with property panel, expression editing, and binding preview (852-line hi-fi design → see `docs/archive/design/binding-action-hifi-handoff.md`)
+- **THEN** the system SHALL provide: dirty state indicator and unsaved change prompt
 
 #### Scenario: V0.3.2.0 project management
 - **WHEN** V0.3.2.0 is delivered
 - **THEN** the Designer SHALL support: project create/open/save/export/package and version metadata, and multi-page creation, navigation, and page configuration
+- **THEN** the Designer SHALL support: cross-component Undo/Redo with dirty state management (V1.1 backlog P1)
 
 ---
 
@@ -84,6 +95,7 @@ The system SHALL define the V0.4.x series as the Microservices and Communication
 - **THEN** the system SHALL support: NanoMQ (edge), EMQX (server), and Mosquitto (development) broker integration via Docker Compose
 - **THEN** the system SHALL provide: Sparkplug B contract with device data topic naming and state management (BIRTH/DEATH/DATA)
 - **THEN** the system SHALL provide: Modbus TCP gateway (C, via libmodbus) and OPC UA gateway (C, via open62541)
+- **THEN** the system SHALL provide: OPC DA gateway (C++20, via opcda library) — legacy industrial system compatibility (Issue #30)
 
 #### Scenario: V0.4.2.0 project management service
 - **WHEN** V0.4.2.0 is delivered
@@ -98,18 +110,24 @@ The system SHALL define the V0.4.x series as the Microservices and Communication
 
 ### Requirement: V0.5.x — Runtime Industrial Capabilities
 The system SHALL define the V0.5.x series as the Runtime track, building industrial deployment, display, device control, and historical data and diagnostics.
+- **Platform**: x86_64 Linux (ARM64 deferred to V1.0.0.0, Issue #177)
 
 #### Scenario: V0.5.0.0 industrial deployment
 - **WHEN** V0.5.0.0 is delivered
 - **THEN** the Runtime SHALL: retain V0.1 single-process mode, add Docker Compose full microservice orchestration, and provide MQTT-based service registration and discovery
+- **THEN** the Runtime SHALL provide: Launcher with recent project list, quick project start, and running status indicator (V1.1 backlog P1)
 
 #### Scenario: V0.5.1.0 industrial display
 - **WHEN** V0.5.1.0 is delivered
 - **THEN** the Runtime SHALL display: real tag data pushed through the real-time data service driving UI components, and tag quality stamps (Good/Bad/Uncertain) with link diagnostics
+- **THEN** the Runtime SHALL provide: dark-theme industrial asset pack with normal/warning/alarm/offline/disabled state layers
+- **THEN** the Runtime SHALL provide: Scene Overlay architecture for layered industrial display
 
 #### Scenario: V0.5.2.0 device control
 - **WHEN** V0.5.2.0 is delivered
 - **THEN** the system SHALL support: Runtime action executor writing back to devices through the protocol gateway, enhanced action types, and alarm rule configuration, alarm list display, and alarm acknowledgment
+- **THEN** the system SHALL provide: Alarm Overlay (alarm-linked overlay layer)
+- **THEN** the system SHALL provide: action visual editor (Action UI Editor) with event-condition configuration, action parameter orchestration, and execution sequence preview — depends on V0.5.x EventFlow capability (see `docs/archive/epics/v1.1-eventflow.md`)
 
 #### Scenario: V0.5.3.0 historical data and diagnostics
 - **WHEN** V0.5.3.0 is delivered
@@ -172,6 +190,7 @@ The system SHALL define V1.0.x as the production release phase, entered after al
 #### Scenario: V1.0.0.0 K8S deployment and production readiness
 - **WHEN** V1.0.0.0 is delivered
 - **THEN** the system SHALL provide: Docker Compose to K8S progressive migration with Helm Charts and K8S cluster deployment guide, Prometheus + Grafana production monitoring, multi-replica high availability with broker cluster and database master-slave, and deployment validation scripts and documentation
+- **THEN** the system SHALL provide: ARM64/Linux Runtime support for RK3588 edge deployment (Issue #177)
 
 #### Scenario: V1.0.1.0 security audit and SDK
 - **WHEN** V1.0.1.0 is delivered
@@ -212,7 +231,26 @@ The roadmap SHALL follow these core architecture principles across all versions.
 - **THEN** completed ProtocolAdapter interfaces from Phase 2.5 SHALL be directly reused as pre-existing assets for V0.4.1.0
 - **THEN** existing demo projects (water-plant-demo.hy, mining-production-demo.hy) SHALL remain continuously compatible
 
+#### Scenario: Industry layer architecture
+- **WHEN** evaluating the architecture for industry-specific features
+- **THEN** the system SHALL follow three-layer parallel development: foundation layer + protocol layer + industry layer
+- **THEN** industry layer deliverables SHALL be absorbed into corresponding version scenarios according to release cadence
+
 ---
+
+### Requirement: Version numbering convention
+The roadmap SHALL distinguish between engineering versions (V0.x.x.x internal milestones) and product versions (V1.x.x.x industry template releases).
+
+#### Scenario: Engineering vs product versioning
+- **WHEN** interpreting version numbers in this roadmap
+- **THEN** V0.x.x.x SHALL represent internal engineering milestones tracked in Issue #143
+- **THEN** V1.x.x.x SHALL represent product-aligned version numbers for industry template releases
+
+---
+
+#### Scenario: Early issue cleanup reference
+- **WHEN** evaluating pending cleanup and documentation tasks
+- **THEN** early Issues #1-#42 SHALL be treated as independent atomic tasks that do not block roadmap updates
 
 ### Requirement: Out of scope boundaries
 The roadmap SHALL explicitly define what is not a current version target.
@@ -225,4 +263,5 @@ The roadmap SHALL explicitly define what is not a current version target.
 - **THEN** AI vector database decisions SHALL be deferred to V0.7.x
 - **THEN** third-party SDK ecosystem SHALL be excluded until V1.x+
 - **THEN** MES/ERP/digital twin integration SHALL be excluded until V0.7.2.0+
+- **THEN** ARM64/edge Runtime deployment SHALL be excluded until V1.0.0.0+ (Issue #177)
 - **THEN** industrial mobile apps, hard real-time control, private cloud/appliance, security compliance certification, and multi-tenant SaaS SHALL be excluded until V2.x+

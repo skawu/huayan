@@ -1,0 +1,3 @@
+- **THEN** the system SHALL provide: binding visual editor with property panel, expression editing, and binding preview (852-line hi-fi design → see `docs/archive/design/binding-action-hifi-handoff.md`)
+- **THEN** the system SHALL provide: dirty state indicator and unsaved change prompt
+- **THEN** the Designer SHALL support: cross-component Undo/Redo with dirty state management (V1.1 backlog P1)

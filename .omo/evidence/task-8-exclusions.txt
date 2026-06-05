@@ -1,0 +1,1 @@
+- **THEN** ARM64/edge Runtime deployment SHALL be excluded until V1.0.0.0+ (Issue #177)

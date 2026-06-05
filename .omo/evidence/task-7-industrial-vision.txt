@@ -1,0 +1,2 @@
+- **THEN** the Runtime SHALL provide: dark-theme industrial asset pack with normal/warning/alarm/offline/disabled state layers
+- **THEN** the Runtime SHALL provide: Scene Overlay architecture for layered industrial display

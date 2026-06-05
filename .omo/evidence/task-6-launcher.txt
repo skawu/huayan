@@ -1,0 +1,1 @@
+- **THEN** the Runtime SHALL provide: Launcher with recent project list, quick project start, and running status indicator (V1.1 backlog P1)

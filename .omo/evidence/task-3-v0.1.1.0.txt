@@ -1,0 +1,17 @@
+#### Scenario: V0.1.1.0 dev infrastructure
+- **WHEN** evaluating V0.1.1.0 completion
+- **THEN** the system SHALL deliver: OpenSpec specification system, CodeGraph code index, and Superpowers/Agent infrastructure (AI Worker, PO Agent, Batch Pipeline)
+- **THEN** the system SHALL deliver: CI/CD pipeline strategy for automated build, test, and deployment (Issue #275)
+- **THEN** the system SHALL deliver: Worker Profile and Skill mechanism for AI agent specialization (Issue #466)
+- **THEN** the system SHALL deliver: Atomic Task Gate for scope-verified task execution (Issue #284)
+
+#### Scenario: V0.1.2.0 governance supplement
+- **WHEN** evaluating V0.1.2.0 completion
+- **THEN** the system SHALL deliver: SBOM (Software Bill of Materials) specification for dependency transparency (Issue #345)
+- **THEN** the system SHALL deliver: release gate process for V0.1.0.0 (Issue #266), V0.2.0.0 (Issue #267), V0.3.0.0 (Issue #269), and V1.0.0.0 (Issue #270)
+
+---
+
+### Requirement: V0.2.x — Engineering Core
+The system SHALL define the V0.2.x series as the Engineering Core track, building the IEC 61499 function block framework, base block library, and model validator.
+
