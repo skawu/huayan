@@ -138,7 +138,7 @@ All conditions must be satisfied before any merge:
 | 8 | Does not introduce technology route conflicting with Qt 6.8.3 / QML mainline | pr-merge-gate.md |
 | 9 | Does not package V1.0.0.0 as a full industrial SCADA | pr-merge-gate.md |
 
-### 3.4 Model-driven Gates (V1.1.0.0+)
+### 3.4 Model-driven Gates (V1.0.0.0+)
 
 | Direction | Must Use | Must Not Degrade To | Source |
 |-----------|----------|---------------------|--------|

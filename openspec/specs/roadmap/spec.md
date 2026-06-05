@@ -109,8 +109,7 @@ The system SHALL define the V0.4.x series as the Microservices and Communication
 ---
 
 ### Requirement: V0.5.x — Runtime Industrial Capabilities
-The system SHALL define the V0.5.x series as the Runtime track, building industrial deployment, display, device control, and historical data and diagnostics.
-- **Platform**: x86_64 Linux (ARM64 deferred to V1.0.0.0, Issue #177)
+The system SHALL define the V0.5.x series as the Runtime track, building industrial deployment, display, device control, and historical data and diagnostics, targeting x86_64 Linux (ARM64 deferred to V1.0.0.0, Issue #177).
 
 #### Scenario: V0.5.0.0 industrial deployment
 - **WHEN** V0.5.0.0 is delivered
@@ -122,6 +121,10 @@ The system SHALL define the V0.5.x series as the Runtime track, building industr
 - **THEN** the Runtime SHALL display: real tag data pushed through the real-time data service driving UI components, and tag quality stamps (Good/Bad/Uncertain) with link diagnostics
 - **THEN** the Runtime SHALL provide: dark-theme industrial asset pack with normal/warning/alarm/offline/disabled state layers
 - **THEN** the Runtime SHALL provide: Scene Overlay architecture for layered industrial display
+- **THEN** the Runtime SHALL provide: industrial camera integration including RTSP stream playback and ONVIF device discovery (Issue #433)
+- **THEN** the Runtime SHALL provide: HIK SDK local-mode camera protocol adapter for alarm events, PTZ control, and video stream capture (Issue #434)
+- **THEN** the Runtime SHALL provide: multi-camera grid view layout with camera tag binding in Scene Overlay (Issue #435)
+- **THEN** the Runtime SHALL provide: visual inspection overlay pipeline with camera snapshot trigger on alarm events (Issue #436)
 
 #### Scenario: V0.5.2.0 device control
 - **WHEN** V0.5.2.0 is delivered

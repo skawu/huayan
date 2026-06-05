@@ -339,7 +339,7 @@ Both contexts share a unified token system and brand identity. Runtime adds indu
 
 **Purpose**: Ensure every icon and asset communicates equipment semantics clearly for industrial users.
 
-**Rule**: If an icon or glyph cannot help an industrial user recognize the equipment semantic quickly, it is not acceptable for V1.0.0.
+**Rule**: If an icon or glyph cannot help an industrial user recognize the equipment semantic quickly, it is not acceptable for target-grade screens.
 
 ### 8.2 Equipment Specific Rules
 
@@ -395,9 +395,9 @@ Both contexts share a unified token system and brand identity. Runtime adds indu
 - `IndustrialVideoTile` represents monitoring surface composition
 - Device semantic for camera monitoring comes from camera and frame assets, not only from a dark rectangle
 
-### 8.7 V1.0.0 Rejection Rules
+### 8.7 Target-Grade Screen Rejection Rules
 
-**Purpose**: Define what is unacceptable for V1.0.0 target screens.
+**Purpose**: Define what is unacceptable for target-grade industrial screens.
 
 **Rules**:
 
@@ -697,7 +697,7 @@ source: "qrc:/shared/resources/placeholders/ph_video.svg"
 - `docs/06-design/design-tokens-v1.md` - Token categories, naming conventions, usage rules
 - `docs/06-design/brand-system-v1.md` - Brand identity, language priority, logo direction
 - `docs/06-design/icon-and-asset-guidelines-v1.md` - SVG style, size, naming, prohibitions
-- `docs/06-design/industrial-visual-semantics.md` - Equipment semantic rules, V1.0.0 rejection rules
+- `docs/06-design/industrial-visual-semantics.md` - Equipment semantic rules, target-grade rejection rules
 - `docs/06-design/industrial-asset-guidelines.md` - Color rules, page type usage, extension rules
 - `docs/06-design/product-visual-baseline.md` - Visual baseline, hierarchy, acceptable product feel
 - `docs/06-design/resource-system-v1.md` - Resource layers, directory structure, naming, maintenance

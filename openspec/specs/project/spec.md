@@ -26,7 +26,7 @@ Huayan is a model-driven industrial application platform for industrial sites an
 ### 1.3 Positioning Boundaries
 
 - SCADA/HMI is one delivery form, not the top-level identity.
-- Current version: V1.1.0.0.
+- Current version: V0.1.0.0 (pre-production development baseline).
 - Core loop: ProjectDocument -> BindingModel -> BindingEngine -> RuntimeDataBridge -> StaticTagService -> UI Property.
 - Not a dashboard project, not a monitoring panel project, not a web admin project.
 
@@ -278,10 +278,34 @@ Huayan is released under the [Apache License 2.0](LICENSE).
 
 | Version | Focus |
 |---|---|
-| V0.1.0.0 | Runtime minimal trusted loop |
-| V0.2.0.0 | Engineering model and delivery capability enhancement |
-| V0.3.0.0 | Industry templates and AI Engineering Assistant MVP |
-| V1.0.0.0 | Demonstrable and trial-ready engineering delivery loop |
+| V0.1.0.0 | Runtime minimum trusted loop |
+| V0.1.1.0 | Dev infrastructure |
+| V0.1.2.0 | Governance supplement |
+| V0.2.0.0 | Engineering Core — IEC 61499 function block framework |
+| V0.2.1.0 | Base block library |
+| V0.2.2.0 | Model validator |
+| V0.3.0.0 | Designer Tools — model editor |
+| V0.3.1.0 | Canvas and component library |
+| V0.3.2.0 | Project management |
+| V0.4.0.0 | Microservices — real-time data service |
+| V0.4.1.0 | MQTT bus and protocol gateways |
+| V0.4.2.0 | Project management service |
+| V0.4.3.0 | Designer online mode |
+| V0.5.0.0 | Runtime Industrial — industrial deployment |
+| V0.5.1.0 | Industrial display |
+| V0.5.2.0 | Device control |
+| V0.5.3.0 | Historical data and diagnostics |
+| V0.6.0.0 | Security — user service and RBAC |
+| V0.6.1.0 | i18n and audit |
+| V0.7.0.0 | AI and Ecosystem — AI service |
+| V0.7.1.0 | Model marketplace |
+| V0.7.2.0 | External system integration |
+| V0.8.0.0 | Platform Readiness — observability |
+| V0.8.1.0 | Full testing and documentation |
+| V0.8.2.0 | Release preparation |
+| V1.0.0.0 | Production Release — K8S deployment and production readiness |
+| V1.0.1.0 | Security audit and SDK |
+| V1.0.2.0 | Integration acceptance |
 
 ### 5.6 V0.1 Quick Verification
 
