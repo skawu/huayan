@@ -230,27 +230,26 @@ The roadmap SHALL follow these core architecture principles across all versions.
 - **THEN** the V0.1 Runtime single-process mode SHALL be retained and not replaced
 - **THEN** completed ProtocolAdapter interfaces from Phase 2.5 SHALL be directly reused as pre-existing assets for V0.4.1.0
 - **THEN** existing demo projects (water-plant-demo.hy, mining-production-demo.hy) SHALL remain continuously compatible
+- **THEN** early Issue tracking SHALL reference: Issue #30 (OPC DA gateway, resolved V0.4.1.0), Issue #177 (ARM64 edge deployment, deferred to V1.0.0.0), Issue #275 (CI/CD pipeline strategy, part of V0.1.1.0), Issue #284 (Atomic Task Gate, part of V0.1.1.0), Issue #345 (SBOM specification, part of V0.1.2.0), Issue #466 (Worker Profile and Skill mechanism, part of V0.1.1.0)
 
 #### Scenario: Industry layer architecture
 - **WHEN** evaluating the architecture for industry-specific features
-- **THEN** the system SHALL follow three-layer parallel development: foundation layer + protocol layer + industry layer
-- **THEN** industry layer deliverables SHALL be absorbed into corresponding version scenarios according to release cadence
+- **THEN** the roadmap SHALL be organized by product capability layers (Runtime, Designer, Microservices, Platform), not by business domains
+- **THEN** industry-specific customizations (coal mining, water treatment, pharmaceutical) SHALL be layered ON TOP of general platform capabilities
+- **THEN** this architecture SHALL ensure the platform remains domain-agnostic while supporting industry verticals through layered extensibility
 
 ---
 
 ### Requirement: Version numbering convention
-The roadmap SHALL distinguish between engineering versions (V0.x.x.x internal milestones) and product versions (V1.x.x.x industry template releases).
+The roadmap SHALL explain the rationale behind the MAJOR.MINOR.PATCH.BUILD version format, as governed by Issues #363 and #364.
 
-#### Scenario: Engineering vs product versioning
+#### Scenario: Four-segment version format
 - **WHEN** interpreting version numbers in this roadmap
-- **THEN** V0.x.x.x SHALL represent internal engineering milestones tracked in Issue #143
-- **THEN** V1.x.x.x SHALL represent product-aligned version numbers for industry template releases
+- **THEN** the system SHALL use MAJOR.MINOR.PATCH.BUILD format per the version numbering governance decisions (Issue #363, Issue #364)
+- **THEN** BUILD SHALL always be 0 in roadmap planning documents and be set at release time
+- **THEN** V0.x SHALL indicate pre-production releases; V1.0+ SHALL indicate production releases
 
 ---
-
-#### Scenario: Early issue cleanup reference
-- **WHEN** evaluating pending cleanup and documentation tasks
-- **THEN** early Issues #1-#42 SHALL be treated as independent atomic tasks that do not block roadmap updates
 
 ### Requirement: Out of scope boundaries
 The roadmap SHALL explicitly define what is not a current version target.

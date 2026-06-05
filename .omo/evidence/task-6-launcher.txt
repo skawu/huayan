@@ -1,1 +1,6 @@
-- **THEN** the Runtime SHALL provide: Launcher with recent project list, quick project start, and running status indicator (V1.1 backlog P1)
+DECISION: Runtime Launcher added at V0.5.0.0
+FILE: openspec/specs/roadmap/spec.md
+STATUS: VERIFIED
+LOCATION: Line 118 (V0.5.0.0 industrial deployment)
+CONTENT:
+- Runtime Launcher with recent project list, quick project start, and running status indicator (V1.1 backlog P1)

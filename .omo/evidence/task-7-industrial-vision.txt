@@ -1,2 +1,9 @@
-- **THEN** the Runtime SHALL provide: dark-theme industrial asset pack with normal/warning/alarm/offline/disabled state layers
-- **THEN** the Runtime SHALL provide: Scene Overlay architecture for layered industrial display
+DECISION: Scene Overlay and Action UI Editor at V0.5.x
+FILE: openspec/specs/roadmap/spec.md
+STATUS: VERIFIED
+LOCATION: Lines 123-130 (V0.5.1.0 + V0.5.2.0)
+CONTENT:
+- Scene Overlay architecture for layered industrial display → V0.5.1.0 line 124
+- Dark-theme industrial asset pack with state layers → V0.5.1.0 line 123
+- Alarm Overlay (alarm-linked overlay layer) → V0.5.2.0 line 129
+- Action UI Editor with event-condition configuration, action parameter orchestration, execution sequence preview → V0.5.2.0 line 130

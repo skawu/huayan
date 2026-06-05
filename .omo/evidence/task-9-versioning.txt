@@ -1,2 +1,8 @@
-### Requirement: Version numbering convention
-#### Scenario: Engineering vs product versioning
+DECISION: Version numbering convention per Issues #363 and #364
+FILE: openspec/specs/roadmap/spec.md
+STATUS: VERIFIED
+LOCATION: Lines 243-250 (Version numbering convention)
+CONTENT:
+- MAJOR.MINOR.PATCH.BUILD format with governance reference (Issue #363, Issue #364) → line 248
+- BUILD always 0 in roadmap planning documents, set at release time → line 249
+- V0.x indicates pre-production releases; V1.0+ indicates production releases → line 250
