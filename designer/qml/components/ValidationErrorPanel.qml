@@ -1,0 +1,355 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+/// @brief 验证错误/警告/信息面板
+///
+/// 显示 Validator 运行后的所有验证结果，按严重程度分栏显示。
+/// 支持一键重新验证和清除结果。
+Rectangle {
+    id: root
+
+    // ── Properties ──
+    property var controller: null
+
+    // Validation results from controller
+    property var validationErrors: []
+    property var validationWarnings: []
+    property var validationInfos: []
+
+    property color panelColor: "#101a26"
+    property color panelAltColor: "#0d1621"
+    property color panelSoftColor: "#152534"
+    property color borderColor: "#23425f"
+    property color accentColor: "#20c997"
+    property color accentSoftColor: "#14362e"
+    property color inkColor: "#e6f0fb"
+    property color mutedInkColor: "#8da5bf"
+    property color highlightColor: "#2f9cff"
+    property string headingFontFamily: "Bahnschrift"
+    property string bodyFontFamily: "Segoe UI"
+
+    color: panelColor
+    border.width: 1
+    border.color: borderColor
+    radius: 8
+
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: 8
+        spacing: 8
+
+        // Toolbar
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+
+            Text {
+                text: "✓ 验证"
+                color: inkColor
+                font.pixelSize: 13
+                font.bold: true
+                font.family: root.headingFontFamily
+            }
+
+            Text {
+                text: {
+                    var e = root.validationErrors.length
+                    var w = root.validationWarnings.length
+                    var i = root.validationInfos.length
+                    return e + " 错误  |  " + w + " 警告  |  " + i + " 信息"
+                }
+                color: root.validationErrors.length > 0 ? "#f06565" : mutedInkColor
+                font.pixelSize: 10
+                font.family: root.bodyFontFamily
+                Layout.fillWidth: true
+                elide: Text.ElideRight
+            }
+
+            Button {
+                text: "⟳ 运行验证"
+                flat: true
+                font.pixelSize: 10
+                font.family: root.bodyFontFamily
+                implicitHeight: 26
+                background: Rectangle {
+                    color: parent.hovered ? Qt.darker(root.accentSoftColor, 1.1) : root.accentSoftColor
+                    radius: 4
+                    border.width: 1
+                    border.color: root.accentColor
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: root.accentColor
+                    font: parent.font
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: {
+                    if (root.controller) {
+                        root.controller.runValidation()
+                    }
+                }
+            }
+        }
+
+        // Tab bar for severity filter
+        TabBar {
+            id: severityTabBar
+            Layout.fillWidth: true
+            implicitHeight: 26
+            background: Rectangle {
+                color: "transparent"
+            }
+
+            TabButton {
+                text: "错误"
+                font.pixelSize: 10
+                font.family: root.bodyFontFamily
+                implicitWidth: 56
+                implicitHeight: 24
+                background: Rectangle {
+                    color: parent.checked ? "#3d1a1a" : "transparent"
+                    radius: 4
+                }
+                contentItem: Text {
+                    text: parent.text + " (" + root.validationErrors.length + ")"
+                    color: parent.checked ? "#f06565" : root.mutedInkColor
+                    font: parent.font
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
+            TabButton {
+                text: "警告"
+                font.pixelSize: 10
+                font.family: root.bodyFontFamily
+                implicitWidth: 56
+                implicitHeight: 24
+                background: Rectangle {
+                    color: parent.checked ? "#3d341a" : "transparent"
+                    radius: 4
+                }
+                contentItem: Text {
+                    text: parent.text + " (" + root.validationWarnings.length + ")"
+                    color: parent.checked ? "#f0c065" : root.mutedInkColor
+                    font: parent.font
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
+            TabButton {
+                text: "信息"
+                font.pixelSize: 10
+                font.family: root.bodyFontFamily
+                implicitWidth: 56
+                implicitHeight: 24
+                background: Rectangle {
+                    color: parent.checked ? "#1a2a3d" : "transparent"
+                    radius: 4
+                }
+                contentItem: Text {
+                    text: parent.text + " (" + root.validationInfos.length + ")"
+                    color: parent.checked ? root.highlightColor : root.mutedInkColor
+                    font: parent.font
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
+        }
+
+        // Issue list
+        Item {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+
+            StackLayout {
+                anchors.fill: parent
+                currentIndex: severityTabBar.currentIndex
+
+                // Errors
+                ListView {
+                    id: errorList
+                    model: root.validationErrors
+                    spacing: 4
+                    clip: true
+
+                    delegate: Rectangle {
+                        required property var modelData
+                        width: ListView.view.width
+                        implicitHeight: 48
+                        color: "#1a0d0d"
+                        radius: 4
+                        border.width: 1
+                        border.color: "#3d1a1a"
+
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            spacing: 2
+
+                            Text {
+                                text: modelData.message || ""
+                                color: "#f06565"
+                                font.pixelSize: 11
+                                font.family: root.bodyFontFamily
+                                wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
+
+                            Text {
+                                text: modelData.sourceFb ? "来源: " + modelData.sourceFb : ""
+                                color: root.mutedInkColor
+                                font.pixelSize: 9
+                                font.family: root.bodyFontFamily
+                                visible: modelData.sourceFb && modelData.sourceFb.length > 0
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                        }
+                    }
+
+                    ScrollBar.vertical: ScrollBar {
+                        active: true
+                        policy: ScrollBar.AsNeeded
+                    }
+                }
+
+                // Warnings
+                ListView {
+                    id: warningList
+                    model: root.validationWarnings
+                    spacing: 4
+                    clip: true
+
+                    delegate: Rectangle {
+                        required property var modelData
+                        width: ListView.view.width
+                        implicitHeight: 48
+                        color: "#1a1a0d"
+                        radius: 4
+                        border.width: 1
+                        border.color: "#3d341a"
+
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            spacing: 2
+
+                            Text {
+                                text: modelData.message || ""
+                                color: "#f0c065"
+                                font.pixelSize: 11
+                                font.family: root.bodyFontFamily
+                                wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
+
+                            Text {
+                                text: modelData.sourceFb ? "来源: " + modelData.sourceFb : ""
+                                color: root.mutedInkColor
+                                font.pixelSize: 9
+                                font.family: root.bodyFontFamily
+                                visible: modelData.sourceFb && modelData.sourceFb.length > 0
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                        }
+                    }
+
+                    ScrollBar.vertical: ScrollBar {
+                        active: true
+                        policy: ScrollBar.AsNeeded
+                    }
+                }
+
+                // Info
+                ListView {
+                    id: infoList
+                    model: root.validationInfos
+                    spacing: 4
+                    clip: true
+
+                    delegate: Rectangle {
+                        required property var modelData
+                        width: ListView.view.width
+                        implicitHeight: 48
+                        color: "#0d1a2a"
+                        radius: 4
+                        border.width: 1
+                        border.color: "#1a3d5a"
+
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            spacing: 2
+
+                            Text {
+                                text: modelData.message || ""
+                                color: root.highlightColor
+                                font.pixelSize: 11
+                                font.family: root.bodyFontFamily
+                                wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
+
+                            Text {
+                                text: modelData.sourceFb ? "来源: " + modelData.sourceFb : ""
+                                color: root.mutedInkColor
+                                font.pixelSize: 9
+                                font.family: root.bodyFontFamily
+                                visible: modelData.sourceFb && modelData.sourceFb.length > 0
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                        }
+                    }
+
+                    ScrollBar.vertical: ScrollBar {
+                        active: true
+                        policy: ScrollBar.AsNeeded
+                    }
+                }
+            }
+        }
+
+        // Placeholder when no validation has been run
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: root.validationErrors.length === 0
+                     && root.validationWarnings.length === 0
+                     && root.validationInfos.length === 0
+            color: "transparent"
+
+            Column {
+                anchors.centerIn: parent
+                spacing: 6
+
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "◎"
+                    color: mutedInkColor
+                    font.pixelSize: 24
+                }
+
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "尚未运行验证"
+                    color: mutedInkColor
+                    font.pixelSize: 11
+                    font.family: root.bodyFontFamily
+                }
+
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: "点击「运行验证」检查设备模型"
+                    color: mutedInkColor
+                    font.pixelSize: 10
+                    font.family: root.bodyFontFamily
+                }
+            }
+        }
+    }
+}

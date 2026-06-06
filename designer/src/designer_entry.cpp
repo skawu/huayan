@@ -23,6 +23,8 @@
 #include "core/services/tagservicefactory.h"
 #include "core/widgets/widgetfactory.h"
 #include "projectdocumentcontroller.h"
+#include "editor/DeviceModelEditorController.h"
+#include "canvas/CanvasController.h"
 
 int main(int argc, char *argv[]) {
     QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
@@ -162,6 +164,8 @@ int main(int argc, char *argv[]) {
 
     WidgetFactory widgetFactory(&app);
     ProjectDocumentController projectDocumentController(&app);
+    DeviceModelEditorController deviceModelEditorController(&app);
+    CanvasController fbCanvasController(&app);
 
     if (parser.isSet(QStringLiteral("automation-save"))) {
         const QString savePath = parser.value(QStringLiteral("automation-save"));
@@ -373,6 +377,8 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("tagManager", tagService.get());
     engine.rootContext()->setContextProperty("widgetFactory", &widgetFactory);
     engine.rootContext()->setContextProperty("projectDocumentController", &projectDocumentController);
+    engine.rootContext()->setContextProperty("deviceModelEditor", &deviceModelEditorController);
+    engine.rootContext()->setContextProperty("fbCanvasController", &fbCanvasController);
     engine.rootContext()->setContextProperty("designerAutomation", designerAutomation);
     engine.addImportPath(QStringLiteral("qrc:/"));
     engine.addImportPath(QStringLiteral(":/"));

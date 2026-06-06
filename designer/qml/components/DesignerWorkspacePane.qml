@@ -18,6 +18,12 @@ RowLayout {
     property alias canvasDropZoneItem: canvasPanel.canvasDropZoneItem
     property alias canvasItemsLayerItem: canvasPanel.canvasItemsLayerItem
 
+    // Device model editor
+    property var deviceModelEditor: null
+
+    // FB canvas controller
+    property var fbCanvasController: null
+
     spacing: 0
 
     DesignerLeftPanel {
@@ -103,55 +109,183 @@ RowLayout {
         }
     }
 
-    DesignerCanvasPanel {
-        id: canvasPanel
+    // ── Center area: Canvas ↔ Device Model Editor ↔ FB Editor ──
+    Item {
         Layout.fillWidth: true
         Layout.fillHeight: true
-        hasProject: root.hasProject
-        pageModel: root.pageModel
-        currentPageIndex: root.designerContext.currentPageIndex
-        currentPageTitle: root.designerContext.currentPageTitle
-        currentPageTemplateLabel: root.designerContext.currentPageTemplateLabel
-        currentPageBackgroundColor: root.designerContext.currentPageBackgroundColor
-        selectedItemNodeLabel: root.designerContext.selectedItem ? root.designerContext.selectedItem.nodeLabel : ""
-        currentTool: root.designerContext.currentTool
-        selectedLibraryActive: root.designerContext.selectedLibraryKind.length > 0
-        bottomPanelVisible: root.designerContext.bottomPanelVisible
-        activeBottomPanel: root.designerContext.activeBottomPanel
-        bottomPanelTitle: root.designerContext.bottomPanelTitle
-        bottomPanelText: root.designerContext.bottomPanelText
-        canvasZoom: root.designerContext.canvasZoom
-        canvasPanX: root.designerContext.canvasPanX
-        canvasPanY: root.designerContext.canvasPanY
-        currentPageWidth: root.designerContext.currentPageWidth
-        currentPageHeight: root.designerContext.currentPageHeight
-        layerCount: root.layerModel ? root.layerModel.count : 0
-        panelColor: root.designerContext.panel
-        panelAltColor: root.designerContext.panelAlt
-        panelSoftColor: root.designerContext.panelSoft
-        borderColor: root.designerContext.border
-        highlightColor: root.designerContext.highlight
-        inkColor: root.designerContext.ink
-        mutedInkColor: root.designerContext.mutedInk
-        accentColor: root.designerContext.accent
-        canvasTone: root.designerContext.canvasTone
-        canvasGrid: root.designerContext.canvasGrid
-        canvasFrame: root.designerContext.canvasFrame
-        headingFontFamily: root.designerContext.headingFont
-        bodyFontFamily: root.designerContext.bodyFont
-        monoFontFamily: root.designerContext.monoFont
-        onSwitchPage: function(index) { root.designerContext.switchPage(index) }
-        onInsertRequested: root.designerContext.insertSelectedLibraryItem()
-        onToggleToolRequested: root.designerContext.currentTool = root.designerContext.currentTool === "select" ? "pan" : "select"
-        onFitCanvasRequested: root.designerContext.fitCanvasToViewport()
-        onResetCanvasRequested: root.designerContext.resetCanvasViewport()
-        onToggleBottomPanelRequested: root.designerContext.bottomPanelVisible = !root.designerContext.bottomPanelVisible
-        onZoomOutRequested: root.designerContext.canvasZoom = Math.max(25, root.designerContext.canvasZoom - 25)
-        onZoomInRequested: root.designerContext.canvasZoom = Math.min(300, root.designerContext.canvasZoom + 25)
-        onBringToFrontRequested: root.designerContext.moveSelectedInZ(1)
-        onSendToBackRequested: root.designerContext.moveSelectedInZ(-1)
-        onDuplicateRequested: root.designerContext.duplicateSelected()
-        onDeleteRequested: root.designerContext.removeSelected()
+
+        // Canvas panel (normal page editing mode)
+        DesignerCanvasPanel {
+            id: canvasPanel
+            anchors.fill: parent
+            visible: root.designerContext.activeSidebarSection !== "deviceModel"
+                     && root.designerContext.activeSidebarSection !== "fbEditor"
+
+            hasProject: root.hasProject
+            pageModel: root.pageModel
+            currentPageIndex: root.designerContext.currentPageIndex
+            currentPageTitle: root.designerContext.currentPageTitle
+            currentPageTemplateLabel: root.designerContext.currentPageTemplateLabel
+            currentPageBackgroundColor: root.designerContext.currentPageBackgroundColor
+            selectedItemNodeLabel: root.designerContext.selectedItem ? root.designerContext.selectedItem.nodeLabel : ""
+            currentTool: root.designerContext.currentTool
+            selectedLibraryActive: root.designerContext.selectedLibraryKind.length > 0
+            bottomPanelVisible: root.designerContext.bottomPanelVisible
+            activeBottomPanel: root.designerContext.activeBottomPanel
+            bottomPanelTitle: root.designerContext.bottomPanelTitle
+            bottomPanelText: root.designerContext.bottomPanelText
+            canvasZoom: root.designerContext.canvasZoom
+            canvasPanX: root.designerContext.canvasPanX
+            canvasPanY: root.designerContext.canvasPanY
+            currentPageWidth: root.designerContext.currentPageWidth
+            currentPageHeight: root.designerContext.currentPageHeight
+            layerCount: root.layerModel ? root.layerModel.count : 0
+            panelColor: root.designerContext.panel
+            panelAltColor: root.designerContext.panelAlt
+            panelSoftColor: root.designerContext.panelSoft
+            borderColor: root.designerContext.border
+            highlightColor: root.designerContext.highlight
+            inkColor: root.designerContext.ink
+            mutedInkColor: root.designerContext.mutedInk
+            accentColor: root.designerContext.accent
+            canvasTone: root.designerContext.canvasTone
+            canvasGrid: root.designerContext.canvasGrid
+            canvasFrame: root.designerContext.canvasFrame
+            headingFontFamily: root.designerContext.headingFont
+            bodyFontFamily: root.designerContext.bodyFont
+            monoFontFamily: root.designerContext.monoFont
+            onSwitchPage: function(index) { root.designerContext.switchPage(index) }
+            onInsertRequested: root.designerContext.insertSelectedLibraryItem()
+            onToggleToolRequested: root.designerContext.currentTool = root.designerContext.currentTool === "select" ? "pan" : "select"
+            onFitCanvasRequested: root.designerContext.fitCanvasToViewport()
+            onResetCanvasRequested: root.designerContext.resetCanvasViewport()
+            onToggleBottomPanelRequested: root.designerContext.bottomPanelVisible = !root.designerContext.bottomPanelVisible
+            onZoomOutRequested: root.designerContext.canvasZoom = Math.max(25, root.designerContext.canvasZoom - 25)
+            onZoomInRequested: root.designerContext.canvasZoom = Math.min(300, root.designerContext.canvasZoom + 25)
+            onBringToFrontRequested: root.designerContext.moveSelectedInZ(1)
+            onSendToBackRequested: root.designerContext.moveSelectedInZ(-1)
+            onDuplicateRequested: root.designerContext.duplicateSelected()
+            onDeleteRequested: root.designerContext.removeSelected()
+        }
+
+        // Device model editor panels
+        ColumnLayout {
+            anchors.fill: parent
+            visible: root.designerContext.activeSidebarSection === "deviceModel"
+            spacing: 6
+
+            // Top row: device tree (left) + FB property panel (right)
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 6
+
+                DeviceTreePanel {
+                    id: deviceTreePanel
+                    Layout.preferredWidth: 260
+                    Layout.fillHeight: true
+                    controller: root.deviceModelEditor
+                    panelColor: root.designerContext.panel
+                    panelAltColor: root.designerContext.panelAlt
+                    borderColor: root.designerContext.border
+                    accentColor: root.designerContext.accent
+                    inkColor: root.designerContext.ink
+                    mutedInkColor: root.designerContext.mutedInk
+                    highlightColor: root.designerContext.highlight
+                    headingFontFamily: root.designerContext.headingFont
+                    bodyFontFamily: root.designerContext.bodyFont
+                }
+
+                FBPropertyPanel {
+                    id: fbPropertyPanel
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    controller: root.deviceModelEditor
+                    selectedFBName: root.deviceModelEditor ? "" : ""
+                    selectedFBDataInputs: []
+                    selectedFBDataOutputs: []
+                    panelColor: root.designerContext.panel
+                    panelAltColor: root.designerContext.panelAlt
+                    panelSoftColor: root.designerContext.panelSoft
+                    borderColor: root.designerContext.border
+                    accentColor: root.designerContext.accent
+                    accentSoftColor: root.designerContext.accentSoft
+                    inkColor: root.designerContext.ink
+                    mutedInkColor: root.designerContext.mutedInk
+                    highlightColor: root.designerContext.highlight
+                    headingFontFamily: root.designerContext.headingFont
+                    bodyFontFamily: root.designerContext.bodyFont
+                    monoFontFamily: root.designerContext.monoFont
+                }
+            }
+
+            // Bottom: validation errors
+            ValidationErrorPanel {
+                id: validationPanel
+                Layout.fillWidth: true
+                Layout.preferredHeight: 180
+                controller: root.deviceModelEditor
+                validationErrors: root.deviceModelEditor ? root.deviceModelEditor.validationErrors() : []
+                validationWarnings: root.deviceModelEditor ? root.deviceModelEditor.validationWarnings() : []
+                validationInfos: root.deviceModelEditor ? root.deviceModelEditor.validationInfos() : []
+                panelColor: root.designerContext.panel
+                panelAltColor: root.designerContext.panelAlt
+                panelSoftColor: root.designerContext.panelSoft
+                borderColor: root.designerContext.border
+                accentColor: root.designerContext.accent
+                accentSoftColor: root.designerContext.accentSoft
+                inkColor: root.designerContext.ink
+                mutedInkColor: root.designerContext.mutedInk
+                highlightColor: root.designerContext.highlight
+                headingFontFamily: root.designerContext.headingFont
+                bodyFontFamily: root.designerContext.bodyFont
+            }
+        }
+
+        // FB Editor (function block canvas)
+        RowLayout {
+            anchors.fill: parent
+            visible: root.designerContext.activeSidebarSection === "fbEditor"
+            spacing: 6
+
+            // FB component library panel (left side)
+            FBComponentLibPanel {
+                id: fbComponentLibPanel
+                Layout.preferredWidth: 260
+                Layout.fillHeight: true
+                controller: root.fbCanvasController
+                panelColor: root.designerContext.panel
+                panelAltColor: root.designerContext.panelAlt
+                panelSoftColor: root.designerContext.panelSoft
+                borderColor: root.designerContext.border
+                accentColor: root.designerContext.accent
+                accentSoftColor: root.designerContext.accentSoft
+                inkColor: root.designerContext.ink
+                mutedInkColor: root.designerContext.mutedInk
+                highlightColor: root.designerContext.highlight
+                headingFont: root.designerContext.headingFont
+                bodyFont: root.designerContext.bodyFont
+                monoFont: root.designerContext.monoFont
+            }
+
+            // FB canvas (center)
+            FBCanvasItem {
+                id: fbCanvasItem
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                controller: root.fbCanvasController
+                panelColor: root.designerContext.panel
+                panelSoftColor: root.designerContext.panelSoft
+                borderColor: root.designerContext.border
+                accentColor: root.designerContext.accent
+                inkColor: root.designerContext.ink
+                mutedInkColor: root.designerContext.mutedInk
+                selectionColor: root.designerContext.highlight
+                headingFont: root.designerContext.headingFont
+                bodyFont: root.designerContext.bodyFont
+                monoFont: root.designerContext.monoFont
+            }
+        }
     }
 
     DesignerInspectorPanel {

@@ -114,6 +114,25 @@ ApplicationWindow {
                                                              componentMetadataCatalog: function() { return [] },
                                                              componentMetadataFor: function() { return ({}) }
                                                          })
+    readonly property var deviceModelEditorRef: (typeof deviceModelEditor !== "undefined" && deviceModelEditor)
+                                                ? deviceModelEditor
+                                                : ({
+                                                     hasDevice: false,
+                                                     currentDeviceName: "",
+                                                     treeModel: null,
+                                                     loadFromJson: function() { return false },
+                                                     saveToJson: function() { return "" },
+                                                     loadFromFile: function() { return false },
+                                                     saveToFile: function() { return false },
+                                                     runValidation: function() {},
+                                                     newDeviceModel: function() {},
+                                                     addResource: function() {},
+                                                     removeSelectedNode: function() {},
+                                                     validationErrors: function() { return [] },
+                                                     validationWarnings: function() { return [] },
+                                                     validationInfos: function() { return [] },
+                                                     onTreeSelectionChanged: function() {}
+                                                 })
     readonly property var componentMetadataCatalog: projectDocumentControllerRef.componentMetadataCatalog()
     readonly property var selectedComponentMetadata: selectedItem ? projectDocumentControllerRef.componentMetadataFor(selectedItem.nodeKind) : ({})
     readonly property var selectedEditableMetadataFields: metadataEditableFields(selectedComponentMetadata)
@@ -3221,6 +3240,8 @@ ApplicationWindow {
                 layerModel: layerModel
                 libraryModel: libraryModel
                 assetModel: assetModel
+                deviceModelEditor: deviceModelEditor
+                fbCanvasController: fbCanvasController
             }
         }
     }

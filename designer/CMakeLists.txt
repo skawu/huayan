@@ -24,6 +24,10 @@ qt_add_executable(SCADADesigner
     src/designer_entry.cpp
     src/projectdocumentcontroller.cpp
     src/projectdocumentcontroller.h
+    src/editor/DeviceModelEditorController.cpp
+    src/editor/DeviceModelEditorController.h
+    src/canvas/CanvasController.cpp
+    src/canvas/CanvasController.h
     ../resources.qrc
 )
 
@@ -45,6 +49,7 @@ target_link_libraries(SCADADesigner PRIVATE
     Qt6::QuickDialogs2
     Qt6::Network
     HuayanShared
+    huayan_iec61499_model
 )
 
 install(TARGETS SCADADesigner

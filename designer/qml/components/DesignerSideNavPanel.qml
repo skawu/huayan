@@ -32,6 +32,8 @@ Rectangle {
             model: [
                 { key: "project", label: "工程管理", icon: "▣" },
                 { key: "library", label: "组件库", icon: "◉" },
+                { key: "deviceModel", label: "设备模型", icon: "◈" },
+                { key: "fbEditor", label: "FB 编辑器", icon: "◈" },
                 { key: "layers", label: "图层管理", icon: "◈" },
                 { key: "resources", label: "资源管理", icon: "◎" },
                 { key: "outline", label: "页面结构", icon: "▤" },

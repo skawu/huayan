@@ -20,6 +20,13 @@
         <file>designer/qml/components/DesignerTemplateEntryPanel.qml</file>
         <file>designer/qml/components/DesignerWorkspacePane.qml</file>
         <file>designer/qml/components/DesignerWelcomePage.qml</file>
+        <file>designer/qml/components/DeviceTreePanel.qml</file>
+        <file>designer/qml/components/FBPropertyPanel.qml</file>
+        <file>designer/qml/components/FBComponentLibPanel.qml</file>
+        <file>designer/qml/components/ValidationErrorPanel.qml</file>
+        <file>designer/qml/canvas/FBCanvasItem.qml</file>
+        <file>designer/qml/canvas/FBBlockItem.qml</file>
+        <file>designer/qml/canvas/ConnectionLine.qml</file>
         <file>runtime/qml/app/HyErrorPage.qml</file>
         <file>runtime/qml/app/HyRuntimeApp.qml</file>
         <file>runtime/qml/app/RuntimeTemplateResolver.js</file>
