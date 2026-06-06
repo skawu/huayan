@@ -1,0 +1,91 @@
+# Huayan V0.4.1.0 — Protocol Gateway Docker Compose
+#
+# One-click start for the complete gateway stack:
+#   mosquitto (MQTT broker)
+#   modbus-gateway (Modbus TCP → Sparkplug B)
+#   opcua-gateway  (OPC UA → Sparkplug B)
+#   modbus-simulator (Modbus TCP slave for testing)
+#   opcua-simulator  (OPC UA server for testing)
+#
+# Usage:
+#   cd gateways && docker-compose up -d
+#
+# Verify:
+#   mosquitto_sub -t "spBv1.0/#" -h localhost
+
+version: "3.8"
+
+services:
+  # ── MQTT Broker (Mosquitto) ────────────────────────────────
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    ports:
+      - "1883:1883"
+    volumes:
+      - mosquitto_data:/mosquitto/data
+    healthcheck:
+      test: ["CMD", "mosquitto_sub", "-t", "$$SYS/#", "-C", "1", "-W", "3"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  # ── Modbus TCP Simulator ────────────────────────────────────
+  # Runs a simple Modbus TCP slave with holding registers 0-100.
+  modbus-simulator:
+    image: oitc/modbus-server:latest
+    ports:
+      - "5020:5020"
+    environment:
+      - MODBUS_SERVER_PORT=5020
+    restart: unless-stopped
+
+  # ── OPC UA Simulator ────────────────────────────────────────
+  # Runs an open62541-based OPC UA example server.
+  opcua-simulator:
+    image: open62541/open62541:latest
+    ports:
+      - "4840:4840"
+    command: ["/open62541/build/bin/examples/server_ctt"]
+    restart: unless-stopped
+
+  # ── Modbus TCP Gateway ──────────────────────────────────────
+  modbus-gateway:
+    build:
+      context: ..
+      dockerfile: gateways/modbus/Dockerfile
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+      modbus-simulator:
+        condition: service_started
+    command:
+      - "--broker=tcp://mosquitto:1883"
+      - "--device=modbus-simulator:5020"
+      - "--scan-range=0-100"
+      - "--rate=10"
+      - "--group=modbus-group"
+      - "--node=modbus-gw-01"
+    restart: unless-stopped
+
+  # ── OPC UA Gateway ──────────────────────────────────────────
+  opcua-gateway:
+    build:
+      context: ..
+      dockerfile: gateways/opcua/Dockerfile
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+      opcua-simulator:
+        condition: service_started
+    command:
+      - "--broker=tcp://mosquitto:1883"
+      - "--endpoint=opc.tcp://opcua-simulator:4840"
+      - "--browse-depth=3"
+      - "--subscribe-count=50"
+      - "--group=opcua-group"
+      - "--node=opcua-gw-01"
+    restart: unless-stopped
+
+volumes:
+  mosquitto_data:

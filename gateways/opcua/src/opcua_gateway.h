@@ -1,0 +1,106 @@
+#pragma once
+/// Huayan V0.4.1.0 — OPC UA Gateway.
+///
+/// A C++20 executable that bridges OPC UA servers to MQTT Sparkplug B.
+///
+/// Lifecycle:
+///   1. Startup: connect to OPC UA server endpoint
+///   2. Browse: recursively browse the namespace up to configured depth
+///   3. Subscribe: create subscription + monitored items for data change
+///   4. Birth: publish Sparkplug B NBIRTH with namespace metadata
+///   5. Run: wait for data change notifications, publish each as NDATA
+///   6. Shutdown: publish NDEATH, delete subscription, disconnect
+///
+/// CLI args:
+///   --broker <uri>             MQTT broker URI (default: tcp://localhost:1883)
+///   --endpoint <opc.tcp://>    OPC UA server endpoint (default: opc.tcp://localhost:4840)
+///   --browse-depth <n>         Max namespace browse depth (default: 3)
+///   --subscribe-count <n>      Max monitored items (default: 50)
+///   --group <group_id>         Sparkplug group ID (default: opcua-group)
+///   --node <edge_node_id>      Sparkplug edge node ID (default: opcua-gw-01)
+
+#include <atomic>
+#include <functional>
+#include <memory>
+#include <string>
+
+// Forward declarations (same pattern as Modbus gateway's MqttForwarder)
+namespace mqtt {
+    class async_client;
+    class callback;
+    class connect_options;
+}
+
+namespace huayan {
+namespace opcua_gateway {
+
+/// Describes a node discovered during namespace browse.
+struct OpcuaNode {
+    int nsIndex = 0;           // Namespace index
+    std::string nodeId;        // Node ID string
+    std::string browseName;    // Human-readable name
+    std::string displayName;   // Localized display name
+    std::string nodeClass;     // "Object", "Variable", "Method", etc.
+    std::string dataType;      // For Variable nodes: data type name
+    int depth = 0;             // Browse depth from root
+};
+
+/// MQTT broker configuration.
+struct MqttConfig {
+    std::string brokerUri;
+    std::string groupId;
+    std::string edgeNodeId;
+};
+
+/// Callback type for MQTT message arrivals.
+using MqttMessageCallback = std::function<void(const std::string& topic,
+                                                const std::string& payload)>;
+
+/// MQTT Forwarder: wraps paho-mqtt-cpp async_client.
+///
+/// Identical to the one in modbus_gateway.h — duplicated for
+/// gateway independence (no shared library dependency).
+class MqttForwarder {
+public:
+    MqttForwarder(const std::string& brokerUri, const std::string& clientId);
+    ~MqttForwarder();
+
+    MqttForwarder(const MqttForwarder&) = delete;
+    MqttForwarder& operator=(const MqttForwarder&) = delete;
+
+    bool connect();
+    void disconnect();
+    bool isConnected() const;
+    void setWill(const std::string& willTopic,
+                 const std::string& willPayload,
+                 int willQos = 1);
+    void publish(const std::string& topic, const std::string& payload);
+    void subscribe(const std::string& topicFilter, int qos = 1);
+    void setMessageCallback(MqttMessageCallback cb);
+
+    // Internal callbacks
+    void onConnected();
+    void onConnectionLost(const std::string& cause);
+    void onMessageArrived(const std::string& topic, const std::string& payload);
+
+private:
+    std::shared_ptr<mqtt::callback> callback_;
+    std::unique_ptr<mqtt::async_client> client_;
+    std::shared_ptr<mqtt::connect_options> connectOpts_;
+    std::string brokerUri_;
+    std::string clientId_;
+    std::atomic<bool> connected_{false};
+    MqttMessageCallback messageCallback_;
+
+    bool hasWill_ = false;
+    std::string willTopic_;
+    std::string willPayload_;
+    int willQos_ = 1;
+
+    static constexpr int BASE_RECONNECT_DELAY_SEC = 1;
+    static constexpr int MAX_RECONNECT_DELAY_SEC = 60;
+    int reconnectDelaySec_ = BASE_RECONNECT_DELAY_SEC;
+};
+
+} // namespace opcua_gateway
+} // namespace huayan
