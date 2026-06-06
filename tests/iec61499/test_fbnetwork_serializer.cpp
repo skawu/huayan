@@ -25,6 +25,16 @@ private slots:
     // ── 测试 3：完整往返 — 序列化 → 反序列化 → 序列化 → 字节级比较 ──
     void testFullRoundTripByteIdentical();
 
+    void testEmptyFBNetworkRoundTrip();
+    void testEmptyDeviceModel();
+    void testNullDocumentDeserialize();
+    void testZeroConnectionsRoundTrip();
+    void testMultipleResourcesSerialization();
+    void testFBNetworkWithDefaultName();
+    void testAddConnectionWithNonExistentPort();
+    void testRemoveNonExistentConnection();
+    void testFBNetworkOpsWithNullNetwork();
+
 private:
     /// 创建带 2 个事件端口和 2 个数据端口的测试功能块
     static BasicFunctionBlock *createTestFB(const QString &name,
@@ -247,6 +257,176 @@ void TestFBNetworkSerializer::testFullRoundTripByteIdentical()
     QCOMPARE(json1, json2);
 
     delete restored;
+}
+
+// ── 边界/边缘测试 ──────────────────────────────────────────
+
+void TestFBNetworkSerializer::testEmptyFBNetworkRoundTrip()
+{
+    DeviceModel device;
+    device.setName(QStringLiteral("EmptyDevice"));
+    device.setDeviceId(QStringLiteral("empty-001"));
+
+    auto *res = new Resource(&device);
+    res->setName(QStringLiteral("MainRes"));
+    device.resources.append(res);
+
+    FBNetwork *net = res->fbNetwork();
+    net->setName(QStringLiteral("EmptyNet"));
+    QCOMPARE(net->functionBlocks.size(), 0);
+
+    QJsonDocument doc = Serializer::serialize(&device);
+    QVERIFY(doc.isObject());
+
+    DeviceModel *restored = Serializer::deserialize(doc);
+    QVERIFY(restored != nullptr);
+    QCOMPARE(restored->resources.size(), 1);
+    QCOMPARE(restored->resources[0]->fbNetwork()->functionBlocks.size(), 0);
+    QCOMPARE(restored->resources[0]->fbNetwork()->eventConnections.size(), 0);
+    QCOMPARE(restored->resources[0]->fbNetwork()->dataConnections.size(), 0);
+
+    delete restored;
+}
+
+void TestFBNetworkSerializer::testEmptyDeviceModel()
+{
+    DeviceModel device;
+    device.setName(QStringLiteral("NoResources"));
+    QCOMPARE(device.resources.size(), 0);
+
+    QJsonDocument doc = Serializer::serialize(&device);
+    QVERIFY(doc.isObject());
+
+    DeviceModel *restored = Serializer::deserialize(doc);
+    QVERIFY(restored != nullptr);
+    QCOMPARE(restored->resources.size(), 0);
+    QCOMPARE(restored->name(), QStringLiteral("NoResources"));
+
+    delete restored;
+}
+
+void TestFBNetworkSerializer::testNullDocumentDeserialize()
+{
+    DeviceModel *restored = Serializer::deserialize(QJsonDocument());
+    QVERIFY(restored == nullptr);
+}
+
+void TestFBNetworkSerializer::testZeroConnectionsRoundTrip()
+{
+    DeviceModel device;
+    device.setName(QStringLiteral("NoConnDevice"));
+    device.setDeviceId(QStringLiteral("nc-001"));
+
+    auto *res = new Resource(&device);
+    res->setName(QStringLiteral("R1"));
+    device.resources.append(res);
+
+    FBNetwork *net = res->fbNetwork();
+    auto *fb1 = createTestFB(QStringLiteral("FB_A"), net);
+    auto *fb2 = createTestFB(QStringLiteral("FB_B"), net);
+    net->functionBlocks.append(fb1);
+    net->functionBlocks.append(fb2);
+
+    QJsonDocument doc = Serializer::serialize(&device);
+    DeviceModel *restored = Serializer::deserialize(doc);
+    QVERIFY(restored != nullptr);
+
+    FBNetwork *net2 = restored->resources[0]->fbNetwork();
+    QCOMPARE(net2->functionBlocks.size(), 2);
+    QCOMPARE(net2->eventConnections.size(), 0);
+    QCOMPARE(net2->dataConnections.size(), 0);
+
+    delete restored;
+}
+
+void TestFBNetworkSerializer::testMultipleResourcesSerialization()
+{
+    DeviceModel device;
+    device.setName(QStringLiteral("MultiResDevice"));
+    device.setDeviceId(QStringLiteral("mr-001"));
+
+    auto *r1 = new Resource(&device);
+    r1->setName(QStringLiteral("Res1"));
+    auto *fbA = createTestFB(QStringLiteral("FB_A"), r1->fbNetwork());
+    r1->fbNetwork()->functionBlocks.append(fbA);
+    device.resources.append(r1);
+
+    auto *r2 = new Resource(&device);
+    r2->setName(QStringLiteral("Res2"));
+    auto *fbB = createTestFB(QStringLiteral("FB_B"), r2->fbNetwork());
+    r2->fbNetwork()->functionBlocks.append(fbB);
+    device.resources.append(r2);
+
+    QJsonDocument doc = Serializer::serialize(&device);
+    DeviceModel *restored = Serializer::deserialize(doc);
+    QVERIFY(restored != nullptr);
+
+    QCOMPARE(restored->resources.size(), 2);
+    QCOMPARE(restored->resources[0]->name(), QStringLiteral("Res1"));
+    QCOMPARE(restored->resources[1]->name(), QStringLiteral("Res2"));
+    QCOMPARE(restored->resources[0]->fbNetwork()->functionBlocks.size(), 1);
+    QCOMPARE(restored->resources[1]->fbNetwork()->functionBlocks.size(), 1);
+
+    QCOMPARE(restored->resources[0]->fbNetwork()->functionBlocks[0]->name(),
+             QStringLiteral("FB_A"));
+    QCOMPARE(restored->resources[1]->fbNetwork()->functionBlocks[0]->name(),
+             QStringLiteral("FB_B"));
+
+    delete restored;
+}
+
+void TestFBNetworkSerializer::testFBNetworkWithDefaultName()
+{
+    FBNetwork net;
+    QCOMPARE(net.name(), QStringLiteral("FBNetwork"));
+
+    QJsonObject json = net.toJson();
+    QCOMPARE(json.value(QStringLiteral("name")).toString(), QStringLiteral("FBNetwork"));
+}
+
+void TestFBNetworkSerializer::testAddConnectionWithNonExistentPort()
+{
+    FBNetwork network;
+    FBNetworkOps ops(&network);
+
+    auto *fb1 = createTestFB(QStringLiteral("FB_A"), &network);
+    auto *fb2 = createTestFB(QStringLiteral("FB_B"), &network);
+    ops.addFunctionBlock(fb1);
+    ops.addFunctionBlock(fb2);
+
+    bool ok = ops.addEventConnection(
+        QStringLiteral("FB_A"), QStringLiteral("NON_EXISTENT_PORT"),
+        QStringLiteral("FB_B"), QStringLiteral("EI1"));
+    QVERIFY(!ok);
+
+    ok = ops.addDataConnection(
+        QStringLiteral("FB_A"), QStringLiteral("DO1"),
+        QStringLiteral("FB_B"), QStringLiteral("NON_EXISTENT_PORT"));
+    QVERIFY(!ok);
+}
+
+void TestFBNetworkSerializer::testRemoveNonExistentConnection()
+{
+    FBNetwork network;
+    FBNetworkOps ops(&network);
+
+    bool ok = ops.removeConnection(QStringLiteral("Ghost"), QStringLiteral("GP"), true);
+    QVERIFY(!ok);
+}
+
+void TestFBNetworkSerializer::testFBNetworkOpsWithNullNetwork()
+{
+    FBNetworkOps ops(nullptr);
+
+    QVERIFY(!ops.addFunctionBlock(nullptr));
+    QVERIFY(!ops.removeFunctionBlock(QStringLiteral("X")));
+    QVERIFY(ops.findFunctionBlock(QStringLiteral("X")) == nullptr);
+    QVERIFY(!ops.addEventConnection(QStringLiteral("A"), QStringLiteral("P1"),
+                                     QStringLiteral("B"), QStringLiteral("P2")));
+    QVERIFY(!ops.addDataConnection(QStringLiteral("A"), QStringLiteral("P1"),
+                                    QStringLiteral("B"), QStringLiteral("P2")));
+    QVERIFY(!ops.removeConnection(QStringLiteral("A"), QStringLiteral("P1"), true));
+    QVERIFY(ops.getAllConnections().isEmpty());
 }
 
 QTEST_MAIN(TestFBNetworkSerializer)

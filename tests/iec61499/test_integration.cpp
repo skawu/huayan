@@ -102,6 +102,13 @@ private slots:
 
     /// 测试 4：DeviceModel 完整结构往返
     void testDeviceModelFullStructure();
+
+    void testDisconnectedFBs();
+    void testSingleFbSelfLoopECC();
+    void testEmptyFBNetworkInIntegration();
+    void testEventNeverMatches();
+    void testBasicFbNoPorts();
+    void testOnlyDataConnections();
 };
 
 // ═══════════════════════════════════════════════════════════════
@@ -606,6 +613,193 @@ void TestIEC61499Integration::testDeviceModelFullStructure()
 
     QCOMPARE(json1.size(), json2.size());
     QCOMPARE(json1, json2);
+
+    delete restored;
+}
+
+// ── 边界/边缘测试 ──────────────────────────────────────────
+
+void TestIEC61499Integration::testDisconnectedFBs()
+{
+    DeviceModel device;
+    device.setName(QStringLiteral("DiscDevice"));
+    device.setDeviceId(QStringLiteral("disc-001"));
+
+    auto *res = new Resource(&device);
+    res->setName(QStringLiteral("R1"));
+    device.resources.append(res);
+
+    FBNetwork *net = res->fbNetwork();
+    auto *fb1 = createSimpleFB(QStringLiteral("FB_A"), net);
+    auto *fb2 = createSimpleFB(QStringLiteral("FB_B"), net);
+    net->functionBlocks.append(fb1);
+    net->functionBlocks.append(fb2);
+
+    QJsonDocument doc = Serializer::serialize(&device);
+    QVERIFY(doc.isObject());
+
+    DeviceModel *restored = Serializer::deserialize(doc);
+    QVERIFY(restored != nullptr);
+    QCOMPARE(restored->resources[0]->fbNetwork()->functionBlocks.size(), 2);
+    QCOMPARE(restored->resources[0]->fbNetwork()->eventConnections.size(), 0);
+    QCOMPARE(restored->resources[0]->fbNetwork()->dataConnections.size(), 0);
+
+    delete restored;
+}
+
+void TestIEC61499Integration::testSingleFbSelfLoopECC()
+{
+    auto *fb = new TestFunctionBlock;
+    fb->setName(QStringLiteral("SelfLoop"));
+
+    fb->ecc.initialState = QStringLiteral("LOOP");
+
+    ECState s;
+    s.name = QStringLiteral("LOOP");
+    s.actions = { QStringLiteral("loopAlgo") };
+    fb->ecc.states = { s };
+
+    ECTransition t;
+    t.sourceState = QStringLiteral("LOOP");
+    t.targetState = QStringLiteral("LOOP");
+    t.eventInput = QStringLiteral("TICK");
+    fb->ecc.transitions = { t };
+
+    EventPort ep;
+    ep.name = QStringLiteral("TICK");
+    ep.isInput = true;
+    fb->eventInputs.append(ep);
+
+    ECCEngine engine;
+    engine.onEvent(fb, QStringLiteral("TICK"));
+    QCOMPARE(fb->currentState_, QStringLiteral("LOOP"));
+    QCOMPARE(fb->executedAlgorithms.size(), 1);
+
+    engine.onEvent(fb, QStringLiteral("TICK"));
+    QCOMPARE(fb->executedAlgorithms.size(), 2);
+
+    DeviceModel device;
+    device.setName(QStringLiteral("SLDevice"));
+    auto *res = new Resource(&device);
+    device.resources.append(res);
+    FBNetwork *net = res->fbNetwork();
+    net->addFunctionBlock(fb);
+
+    QJsonDocument doc = Serializer::serialize(&device);
+    DeviceModel *restored = Serializer::deserialize(doc);
+    QVERIFY(restored != nullptr);
+
+    auto *restoredFb = qobject_cast<BasicFunctionBlock *>(
+        restored->resources[0]->fbNetwork()->functionBlocks[0]);
+    QVERIFY(restoredFb != nullptr);
+    QCOMPARE(restoredFb->ecc.initialState, QStringLiteral("LOOP"));
+    QCOMPARE(restoredFb->ecc.states.size(), 1);
+    QCOMPARE(restoredFb->ecc.transitions.size(), 1);
+
+    delete restored;
+}
+
+void TestIEC61499Integration::testEmptyFBNetworkInIntegration()
+{
+    DeviceModel device;
+    device.setName(QStringLiteral("EmptyDevice"));
+    device.setDeviceId(QStringLiteral("ef-001"));
+
+    auto *res = new Resource(&device);
+    res->setName(QStringLiteral("R1"));
+    device.resources.append(res);
+
+    QJsonDocument doc = Serializer::serialize(&device);
+    QVERIFY(doc.isObject());
+
+    DeviceModel *restored = Serializer::deserialize(doc);
+    QVERIFY(restored != nullptr);
+    QCOMPARE(restored->resources.size(), 1);
+    QCOMPARE(restored->resources[0]->fbNetwork()->functionBlocks.size(), 0);
+
+    delete restored;
+}
+
+void TestIEC61499Integration::testEventNeverMatches()
+{
+    auto *fb = new TestFunctionBlock;
+    fb->setName(QStringLiteral("NeverFire"));
+
+    fb->ecc.initialState = QStringLiteral("IDLE");
+
+    ECState idle, active;
+    idle.name = QStringLiteral("IDLE");
+    active.name = QStringLiteral("ACTIVE");
+    active.actions = { QStringLiteral("algo") };
+    fb->ecc.states = { idle, active };
+
+    ECTransition t;
+    t.sourceState = QStringLiteral("IDLE");
+    t.targetState = QStringLiteral("ACTIVE");
+    t.eventInput = QStringLiteral("ONLY_THIS_EVENT");
+    fb->ecc.transitions = { t };
+
+    EventPort ep;
+    ep.name = QStringLiteral("ONLY_THIS_EVENT");
+    ep.isInput = true;
+    fb->eventInputs.append(ep);
+
+    ECCEngine engine;
+    engine.onEvent(fb, QStringLiteral("WRONG_EVENT"));
+    QCOMPARE(fb->currentState_, QStringLiteral("IDLE"));
+    QVERIFY(fb->executedAlgorithms.isEmpty());
+
+    engine.onEvent(fb, QStringLiteral("ANOTHER_WRONG"));
+    QCOMPARE(fb->currentState_, QStringLiteral("IDLE"));
+
+    delete fb;
+}
+
+void TestIEC61499Integration::testBasicFbNoPorts()
+{
+    auto *fb = new BasicFunctionBlock;
+    fb->setName(QStringLiteral("NoPorts"));
+
+    QJsonObject json = fb->toJson();
+    QCOMPARE(json.value(QStringLiteral("name")).toString(), QStringLiteral("NoPorts"));
+
+    BasicFunctionBlock restored;
+    restored.fromJson(json);
+    QCOMPARE(restored.name(), QStringLiteral("NoPorts"));
+    QVERIFY(restored.eventInputs.isEmpty());
+    QVERIFY(restored.dataOutputs.isEmpty());
+
+    delete fb;
+}
+
+void TestIEC61499Integration::testOnlyDataConnections()
+{
+    DeviceModel device;
+    device.setName(QStringLiteral("DataOnlyDev"));
+    device.setDeviceId(QStringLiteral("do-001"));
+
+    auto *res = new Resource(&device);
+    device.resources.append(res);
+    FBNetwork *net = res->fbNetwork();
+
+    auto *fb1 = createSimpleFB(QStringLiteral("FB_A"), net);
+    auto *fb2 = createSimpleFB(QStringLiteral("FB_B"), net);
+    net->functionBlocks.append(fb1);
+    net->functionBlocks.append(fb2);
+
+    net->dataConnections.append(
+        { QStringLiteral("FB_A"), QStringLiteral("DO1"),
+          QStringLiteral("FB_B"), QStringLiteral("DI1") });
+
+    QJsonDocument doc = Serializer::serialize(&device);
+    DeviceModel *restored = Serializer::deserialize(doc);
+    QVERIFY(restored != nullptr);
+
+    FBNetwork *net2 = restored->resources[0]->fbNetwork();
+    QCOMPARE(net2->eventConnections.size(), 0);
+    QCOMPARE(net2->dataConnections.size(), 1);
+    QCOMPARE(net2->dataConnections[0].sourceBlock, QStringLiteral("FB_A"));
+    QCOMPARE(net2->dataConnections[0].targetBlock, QStringLiteral("FB_B"));
 
     delete restored;
 }

@@ -242,6 +242,176 @@ private slots:
         ECCEngine engine;
         engine.onEvent(nullptr, QStringLiteral("EV"));
     }
+
+    // ── 边界/边缘测试 ──────────────────────────────────────────
+
+    void emptyECCIsSafe()
+    {
+        TestFunctionBlock fb;
+        // 不设置任何 ecc 数据 — 空的 states/transitions
+        ECCEngine engine;
+        engine.onEvent(&fb, QStringLiteral("EV"));
+        // 不应崩溃 — 无状态转移，currentState_ 轮空
+        QVERIFY(fb.executedAlgorithms.isEmpty());
+    }
+
+    void transitionWithEmptyEventName()
+    {
+        TestFunctionBlock fb;
+        fb.ecc.initialState = QStringLiteral("S1");
+
+        ECState s1, s2;
+        s1.name = QStringLiteral("S1");
+        s2.name = QStringLiteral("S2");
+        s2.actions = { QStringLiteral("algo") };
+        fb.ecc.states = { s1, s2 };
+
+        ECTransition t;
+        t.sourceState = QStringLiteral("S1");
+        t.targetState = QStringLiteral("S2");
+        t.eventInput.clear(); // 空事件名
+        fb.ecc.transitions = { t };
+
+        ECCEngine engine;
+        engine.onEvent(&fb, QStringLiteral("EV")); // 任何非空事件都不匹配空名
+        QCOMPARE(fb.currentState_, QStringLiteral("S1"));
+        QVERIFY(fb.executedAlgorithms.isEmpty());
+    }
+
+    void transitionToMissingTargetState()
+    {
+        TestFunctionBlock fb;
+        fb.ecc.initialState = QStringLiteral("S1");
+
+        ECState s1;
+        s1.name = QStringLiteral("S1");
+        fb.ecc.states = { s1 };
+
+        ECTransition t;
+        t.sourceState = QStringLiteral("S1");
+        t.targetState = QStringLiteral("NON_EXISTENT"); // 目标不在 states 中
+        t.eventInput = QStringLiteral("EV");
+        fb.ecc.transitions = { t };
+
+        ECCEngine engine;
+        engine.onEvent(&fb, QStringLiteral("EV"));
+        // 状态机改变 currentState_，但 findState 返回 null，无算法执行
+        QCOMPARE(fb.currentState_, QStringLiteral("NON_EXISTENT"));
+        QVERIFY(fb.executedAlgorithms.isEmpty());
+    }
+
+    void guardWithNonExistentDataPort()
+    {
+        TestFunctionBlock fb;
+        fb.ecc.initialState = QStringLiteral("S1");
+
+        ECState s1, s2;
+        s1.name = QStringLiteral("S1");
+        s2.name = QStringLiteral("S2");
+        s2.actions = { QStringLiteral("algo") };
+        fb.ecc.states = { s1, s2 };
+
+        ECTransition t;
+        t.sourceState = QStringLiteral("S1");
+        t.targetState = QStringLiteral("S2");
+        t.eventInput = QStringLiteral("EV");
+        t.guardCondition = QStringLiteral("ghostVar > 0"); // 不存在的端口
+        fb.ecc.transitions = { t };
+
+        ECCEngine engine;
+        engine.onEvent(&fb, QStringLiteral("EV"));
+        // findDataValue 返回无效 Variant → guard 返回 false → 转移被阻止
+        QCOMPARE(fb.currentState_, QStringLiteral("S1"));
+        QVERIFY(fb.executedAlgorithms.isEmpty());
+    }
+
+    void guardBooleanCheckTruthyValue()
+    {
+        TestFunctionBlock fb;
+        fb.ecc.initialState = QStringLiteral("S1");
+
+        ECState s1, s2;
+        s1.name = QStringLiteral("S1");
+        s2.name = QStringLiteral("S2");
+        s2.actions = { QStringLiteral("algo") };
+        fb.ecc.states = { s1, s2 };
+
+        ECTransition t;
+        t.sourceState = QStringLiteral("S1");
+        t.targetState = QStringLiteral("S2");
+        t.eventInput = QStringLiteral("EV");
+        t.guardCondition = QStringLiteral("flag"); // 无运算符 → 布尔检查
+        fb.ecc.transitions = { t };
+
+        VariantDataPort dout;
+        dout.name = QStringLiteral("flag");
+        dout.value = QVariant(true);
+        dout.isInput = false;
+        fb.dataOutputs.append(dout);
+
+        ECCEngine engine;
+        engine.onEvent(&fb, QStringLiteral("EV"));
+        QCOMPARE(fb.currentState_, QStringLiteral("S2"));
+        QCOMPARE(fb.executedAlgorithms.size(), 1);
+    }
+
+    void guardBooleanCheckFalsyValue()
+    {
+        TestFunctionBlock fb;
+        fb.ecc.initialState = QStringLiteral("S1");
+
+        ECState s1, s2;
+        s1.name = QStringLiteral("S1");
+        s2.name = QStringLiteral("S2");
+        fb.ecc.states = { s1, s2 };
+
+        ECTransition t;
+        t.sourceState = QStringLiteral("S1");
+        t.targetState = QStringLiteral("S2");
+        t.eventInput = QStringLiteral("EV");
+        t.guardCondition = QStringLiteral("flag");
+        fb.ecc.transitions = { t };
+
+        VariantDataPort dout;
+        dout.name = QStringLiteral("flag");
+        dout.value = QVariant(false);
+        dout.isInput = false;
+        fb.dataOutputs.append(dout);
+
+        ECCEngine engine;
+        engine.onEvent(&fb, QStringLiteral("EV"));
+        QCOMPARE(fb.currentState_, QStringLiteral("S1"));
+    }
+
+    void firstMatchingTransitionWins()
+    {
+        TestFunctionBlock fb;
+        fb.ecc.initialState = QStringLiteral("S1");
+
+        ECState s1, s2, s3;
+        s1.name = QStringLiteral("S1");
+        s2.name = QStringLiteral("S2");
+        s2.actions = { QStringLiteral("first") };
+        s3.name = QStringLiteral("S3");
+        s3.actions = { QStringLiteral("second") };
+        fb.ecc.states = { s1, s2, s3 };
+
+        // 两个转移都匹配 S1 + EV，只有第一个应生效
+        ECTransition t1, t2;
+        t1.sourceState = QStringLiteral("S1");
+        t1.targetState = QStringLiteral("S2");
+        t1.eventInput = QStringLiteral("EV");
+        t2.sourceState = QStringLiteral("S1");
+        t2.targetState = QStringLiteral("S3");
+        t2.eventInput = QStringLiteral("EV");
+        fb.ecc.transitions = { t1, t2 };
+
+        ECCEngine engine;
+        engine.onEvent(&fb, QStringLiteral("EV"));
+        QCOMPARE(fb.currentState_, QStringLiteral("S2"));
+        QCOMPARE(fb.executedAlgorithms.size(), 1);
+        QCOMPARE(fb.executedAlgorithms.at(0), QStringLiteral("first"));
+    }
 };
 
 QTEST_MAIN(TestECCEngine)

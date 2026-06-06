@@ -24,6 +24,11 @@ private slots:
     void lowPassFilter();
     void errorOnInvalidRange();
     void serializationRoundTrip();
+
+    void rawValueAtZero();
+    void rawValueAboveRange();
+    void filterTcAtZero();
+    void filterTcZeroThenNonZero();
 };
 
 void TestAIBlock::normalScaling()
@@ -135,6 +140,109 @@ void TestAIBlock::serializationRoundTrip()
     QCOMPARE(restored.scalingMax(), 100.0);
 }
 
+void TestAIBlock::rawValueAtZero()
+{
+    AIBlock fb;
+    ECCEngine engine;
+
+    for (auto &dout : fb.dataOutputs) {
+        if (dout.name == QStringLiteral("RAW_VALUE"))
+            dout.value = QVariant(0.0);
+    }
+    engine.onEvent(&fb, QStringLiteral("UPDATE"));
+
+    double value = 999.0;
+    bool quality = false;
+    for (const auto &dout : fb.dataOutputs) {
+        if (dout.name == QStringLiteral("VALUE"))
+            value = dout.value.toDouble();
+        else if (dout.name == QStringLiteral("QUALITY"))
+            quality = dout.value.toBool();
+    }
+    QCOMPARE(value, 0.0);
+    QVERIFY(quality);
+    QCOMPARE(fb.lastOutputEvent_, QStringLiteral("UPDATED"));
+}
+
+void TestAIBlock::rawValueAboveRange()
+{
+    AIBlock fb;
+    ECCEngine engine;
+
+    for (auto &dout : fb.dataOutputs) {
+        if (dout.name == QStringLiteral("RAW_VALUE"))
+            dout.value = QVariant(200.0);
+    }
+    engine.onEvent(&fb, QStringLiteral("UPDATE"));
+
+    double value = 0.0;
+    for (const auto &dout : fb.dataOutputs) {
+        if (dout.name == QStringLiteral("VALUE"))
+            value = dout.value.toDouble();
+    }
+    QCOMPARE(value, 100.0);
+}
+
+void TestAIBlock::filterTcAtZero()
+{
+    AIBlock fb;
+    ECCEngine engine;
+
+    for (auto &di : fb.dataInputs) {
+        if (di.name == QStringLiteral("FILTER_TC"))
+            di.value = QVariant(0.0);
+    }
+    for (auto &dout : fb.dataOutputs) {
+        if (dout.name == QStringLiteral("RAW_VALUE"))
+            dout.value = QVariant(80.0);
+    }
+    engine.onEvent(&fb, QStringLiteral("UPDATE"));
+
+    double value = 0.0;
+    for (const auto &dout : fb.dataOutputs) {
+        if (dout.name == QStringLiteral("VALUE"))
+            value = dout.value.toDouble();
+    }
+    QCOMPARE(value, 80.0);
+}
+
+void TestAIBlock::filterTcZeroThenNonZero()
+{
+    AIBlock fb;
+    ECCEngine engine;
+
+    for (auto &dout : fb.dataOutputs) {
+        if (dout.name == QStringLiteral("RAW_VALUE"))
+            dout.value = QVariant(100.0);
+    }
+    engine.onEvent(&fb, QStringLiteral("UPDATE"));
+
+    double v1 = 0.0;
+    for (const auto &dout : fb.dataOutputs) {
+        if (dout.name == QStringLiteral("VALUE"))
+            v1 = dout.value.toDouble();
+    }
+    QCOMPARE(v1, 100.0);
+
+    for (auto &di : fb.dataInputs) {
+        if (di.name == QStringLiteral("FILTER_TC"))
+            di.value = QVariant(3.0);
+    }
+    for (auto &dout : fb.dataOutputs) {
+        if (dout.name == QStringLiteral("RAW_VALUE"))
+            dout.value = QVariant(0.0);
+    }
+    engine.onEvent(&fb, QStringLiteral("UPDATE"));
+
+    double v2 = 0.0;
+    for (const auto &dout : fb.dataOutputs) {
+        if (dout.name == QStringLiteral("VALUE"))
+            v2 = dout.value.toDouble();
+    }
+    QVERIFY(v2 > 0.0);
+    QVERIFY(v2 < 100.0);
+}
+
 
 // ═══════════════════════════════════════════════════════════════
 //  AOBlock 测试
@@ -151,6 +259,10 @@ private slots:
     void customRangeClamp();
     void errorOnInvalidRange();
     void propertyAccessors();
+
+    void outputTypeArbitrary();
+    void zeroValueWithAsymmetricRange();
+    void negativeValueWithNegativeRange();
 };
 
 void TestAOBlock::normalOutput()
@@ -272,6 +384,68 @@ void TestAOBlock::propertyAccessors()
     QCOMPARE(fb.outputType(), QStringLiteral("4-20mA"));
 }
 
+void TestAOBlock::outputTypeArbitrary()
+{
+    AOBlock fb;
+    fb.setOutputType(QStringLiteral("CUSTOM_TYPE"));
+    QCOMPARE(fb.outputType(), QStringLiteral("CUSTOM_TYPE"));
+
+    ECCEngine engine;
+    for (auto &di : fb.dataInputs) {
+        if (di.name == QStringLiteral("VALUE"))
+            di.value = QVariant(50.0);
+    }
+    engine.onEvent(&fb, QStringLiteral("WRITE"));
+    QCOMPARE(fb.lastOutputEvent_, QStringLiteral("WRITTEN"));
+}
+
+void TestAOBlock::zeroValueWithAsymmetricRange()
+{
+    AOBlock fb;
+    ECCEngine engine;
+
+    for (auto &di : fb.dataInputs) {
+        if (di.name == QStringLiteral("VALUE"))
+            di.value = QVariant(0.0);
+        else if (di.name == QStringLiteral("RANGE_MIN"))
+            di.value = QVariant(-100.0);
+        else if (di.name == QStringLiteral("RANGE_MAX"))
+            di.value = QVariant(100.0);
+    }
+    engine.onEvent(&fb, QStringLiteral("WRITE"));
+
+    double output = 999.0;
+    for (const auto &dout : fb.dataOutputs) {
+        if (dout.name == QStringLiteral("CURRENT_OUTPUT"))
+            output = dout.value.toDouble();
+    }
+    QCOMPARE(output, 0.0);
+    QCOMPARE(fb.lastOutputEvent_, QStringLiteral("WRITTEN"));
+}
+
+void TestAOBlock::negativeValueWithNegativeRange()
+{
+    AOBlock fb;
+    ECCEngine engine;
+
+    for (auto &di : fb.dataInputs) {
+        if (di.name == QStringLiteral("VALUE"))
+            di.value = QVariant(-75.0);
+        else if (di.name == QStringLiteral("RANGE_MIN"))
+            di.value = QVariant(-100.0);
+        else if (di.name == QStringLiteral("RANGE_MAX"))
+            di.value = QVariant(0.0);
+    }
+    engine.onEvent(&fb, QStringLiteral("WRITE"));
+
+    double output = 999.0;
+    for (const auto &dout : fb.dataOutputs) {
+        if (dout.name == QStringLiteral("CURRENT_OUTPUT"))
+            output = dout.value.toDouble();
+    }
+    QCOMPARE(output, -75.0);
+}
+
 
 // ═══════════════════════════════════════════════════════════════
 //  DIBlock 测试
@@ -287,6 +461,9 @@ private slots:
     void debounce();
     void errorOnNegativeDebounce();
     void propertyAccessors();
+
+    void rapidTogglingRawValue();
+    void debounceWithZeroMs();
 };
 
 void TestDIBlock::directPass()
@@ -399,6 +576,77 @@ void TestDIBlock::propertyAccessors()
     QVERIFY(fb.invert());
 }
 
+void TestDIBlock::rapidTogglingRawValue()
+{
+    DIBlock fb;
+    ECCEngine engine;
+
+    for (auto &di : fb.dataInputs) {
+        if (di.name == QStringLiteral("DEBOUNCE_MS"))
+            di.value = QVariant(0);
+    }
+
+    for (auto &dout : fb.dataOutputs) {
+        if (dout.name == QStringLiteral("RAW_VALUE"))
+            dout.value = QVariant(true);
+    }
+    engine.onEvent(&fb, QStringLiteral("UPDATE"));
+    bool first = false;
+    for (const auto &dout : fb.dataOutputs) {
+        if (dout.name == QStringLiteral("VALUE"))
+            first = dout.value.toBool();
+    }
+    QVERIFY(first);
+
+    for (auto &dout : fb.dataOutputs) {
+        if (dout.name == QStringLiteral("RAW_VALUE"))
+            dout.value = QVariant(false);
+    }
+    engine.onEvent(&fb, QStringLiteral("UPDATE"));
+    bool second = true;
+    for (const auto &dout : fb.dataOutputs) {
+        if (dout.name == QStringLiteral("VALUE"))
+            second = dout.value.toBool();
+    }
+    QVERIFY(!second);
+
+    for (auto &dout : fb.dataOutputs) {
+        if (dout.name == QStringLiteral("RAW_VALUE"))
+            dout.value = QVariant(true);
+    }
+    engine.onEvent(&fb, QStringLiteral("UPDATE"));
+    bool third = false;
+    for (const auto &dout : fb.dataOutputs) {
+        if (dout.name == QStringLiteral("VALUE"))
+            third = dout.value.toBool();
+    }
+    QVERIFY(third);
+}
+
+void TestDIBlock::debounceWithZeroMs()
+{
+    DIBlock fb;
+    ECCEngine engine;
+
+    for (auto &di : fb.dataInputs) {
+        if (di.name == QStringLiteral("DEBOUNCE_MS"))
+            di.value = QVariant(0);
+    }
+    for (auto &dout : fb.dataOutputs) {
+        if (dout.name == QStringLiteral("RAW_VALUE"))
+            dout.value = QVariant(true);
+    }
+    engine.onEvent(&fb, QStringLiteral("UPDATE"));
+
+    bool value = false;
+    for (const auto &dout : fb.dataOutputs) {
+        if (dout.name == QStringLiteral("VALUE"))
+            value = dout.value.toBool();
+    }
+    QVERIFY(value);
+    QCOMPARE(fb.lastOutputEvent_, QStringLiteral("UPDATED"));
+}
+
 
 // ═══════════════════════════════════════════════════════════════
 //  DOBlock 测试
@@ -413,6 +661,9 @@ private slots:
     void invertOutput();
     void propertyAccessors();
     void serializationRoundTrip();
+
+    void initialStatePersistsInDataInput();
+    void writeFalseWithInvertOff();
 };
 
 void TestDOBlock::normalOutput()
@@ -485,6 +736,56 @@ void TestDOBlock::serializationRoundTrip()
     QCOMPARE(restored.invert(), false);
 }
 
+void TestDOBlock::initialStatePersistsInDataInput()
+{
+    DOBlock fb;
+
+    for (auto &di : fb.dataInputs) {
+        if (di.name == QStringLiteral("INITIAL_STATE"))
+            di.value = QVariant(true);
+    }
+    QVERIFY(fb.initialState());
+
+    ECCEngine engine;
+    for (auto &di : fb.dataInputs) {
+        if (di.name == QStringLiteral("VALUE"))
+            di.value = QVariant(false);
+    }
+    engine.onEvent(&fb, QStringLiteral("WRITE"));
+
+    bool output = true;
+    for (const auto &dout : fb.dataOutputs) {
+        if (dout.name == QStringLiteral("CURRENT_OUTPUT"))
+            output = dout.value.toBool();
+    }
+    QVERIFY(!output);
+    QCOMPARE(fb.lastOutputEvent_, QStringLiteral("WRITTEN"));
+}
+
+void TestDOBlock::writeFalseWithInvertOff()
+{
+    DOBlock fb;
+    ECCEngine engine;
+
+    for (auto &di : fb.dataInputs) {
+        if (di.name == QStringLiteral("VALUE"))
+            di.value = QVariant(false);
+        else if (di.name == QStringLiteral("INVERT"))
+            di.value = QVariant(false);
+    }
+    engine.onEvent(&fb, QStringLiteral("WRITE"));
+
+    bool output = true, quality = true;
+    for (const auto &dout : fb.dataOutputs) {
+        if (dout.name == QStringLiteral("CURRENT_OUTPUT"))
+            output = dout.value.toBool();
+        else if (dout.name == QStringLiteral("QUALITY"))
+            quality = dout.value.toBool();
+    }
+    QVERIFY(!output);
+    QVERIFY(quality);
+}
+
 
 // ═══════════════════════════════════════════════════════════════
 //  PIDBlock 测试
@@ -501,6 +802,10 @@ private slots:
     void setpointTracking();
     void errorOnNegativeKp();
     void serializationWithState();
+
+    void zeroSetpointAndPV();
+    void negativeKdIsError();
+    void allZeroGains();
 };
 
 void TestPIDBlock::pOnly()
@@ -666,6 +971,64 @@ void TestPIDBlock::serializationWithState()
         }
     }
     QVERIFY(output > 0.0);
+}
+
+void TestPIDBlock::zeroSetpointAndPV()
+{
+    PIDBlock fb;
+    ECCEngine engine;
+
+    for (auto &di : fb.dataInputs) {
+        if (di.name == QStringLiteral("KP"))         di.value = QVariant(2.0);
+        else if (di.name == QStringLiteral("KI"))     di.value = QVariant(0.5);
+        else if (di.name == QStringLiteral("SETPOINT")) di.value = QVariant(0.0);
+        else if (di.name == QStringLiteral("PV"))     di.value = QVariant(0.0);
+    }
+    engine.onEvent(&fb, QStringLiteral("CYCLE"));
+
+    double error = 999.0, output = 999.0;
+    for (const auto &dout : fb.dataOutputs) {
+        if (dout.name == QStringLiteral("ERROR_VAL")) error = dout.value.toDouble();
+        else if (dout.name == QStringLiteral("OUTPUT")) output = dout.value.toDouble();
+    }
+    QCOMPARE(error, 0.0);
+    QCOMPARE(output, 0.0);
+    QCOMPARE(fb.lastOutputEvent_, QStringLiteral("CYCLED"));
+}
+
+void TestPIDBlock::negativeKdIsError()
+{
+    PIDBlock fb;
+    ECCEngine engine;
+
+    for (auto &di : fb.dataInputs) {
+        if (di.name == QStringLiteral("KD")) di.value = QVariant(-0.1);
+    }
+    engine.onEvent(&fb, QStringLiteral("CYCLE"));
+
+    QCOMPARE(fb.lastOutputEvent_, QStringLiteral("ERROR"));
+}
+
+void TestPIDBlock::allZeroGains()
+{
+    PIDBlock fb;
+    ECCEngine engine;
+
+    for (auto &di : fb.dataInputs) {
+        if (di.name == QStringLiteral("KP"))         di.value = QVariant(0.0);
+        else if (di.name == QStringLiteral("KI"))     di.value = QVariant(0.0);
+        else if (di.name == QStringLiteral("KD"))     di.value = QVariant(0.0);
+        else if (di.name == QStringLiteral("SETPOINT")) di.value = QVariant(100.0);
+        else if (di.name == QStringLiteral("PV"))     di.value = QVariant(0.0);
+    }
+    engine.onEvent(&fb, QStringLiteral("CYCLE"));
+
+    double output = 999.0;
+    for (const auto &dout : fb.dataOutputs) {
+        if (dout.name == QStringLiteral("OUTPUT")) output = dout.value.toDouble();
+    }
+    QCOMPARE(output, 0.0);
+    QCOMPARE(fb.lastOutputEvent_, QStringLiteral("CYCLED"));
 }
 
 
