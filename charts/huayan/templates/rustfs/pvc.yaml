@@ -1,0 +1,21 @@
+{{- if and .Values.rustfs.enabled .Values.rustfs.persistence.enabled }}
+{{- if not .Values.rustfs.persistence.existingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "huayan.fullname" . }}-rustfs-data
+  namespace: {{ .Values.namespace.name }}
+  labels:
+    {{- include "huayan.labels" . | nindent 4 }}
+    app.kubernetes.io/component: rustfs
+spec:
+  accessModes:
+    - {{ .Values.rustfs.persistence.accessMode }}
+  resources:
+    requests:
+      storage: {{ .Values.rustfs.persistence.size }}
+  {{- if .Values.rustfs.persistence.storageClass }}
+  storageClassName: {{ .Values.rustfs.persistence.storageClass }}
+  {{- end }}
+{{- end }}
+{{- end }}

@@ -1,0 +1,582 @@
+# ─────────────────────────────────────────────────────────
+# Huayan V1.0.0.0 — Helm values
+# ─────────────────────────────────────────────────────────
+# All configurable values for the Huayan microservice stack.
+# Reference: deploy/compose/docker-compose.yml
+# ─────────────────────────────────────────────────────────
+
+# ── Global ──────────────────────────────────────────────
+global:
+  # Registry override for all services (lower precedence than per-service)
+  registry: ""
+  # Image pull secrets
+  imagePullSecrets: []
+
+# ── Namespace ───────────────────────────────────────────
+namespace:
+  name: huayan
+
+# ── Release naming ──────────────────────────────────────
+nameOverride: ""
+fullnameOverride: ""
+
+# ── Service Account (optional) ──────────────────────────
+serviceAccount:
+  create: false
+  name: ""
+
+# ── Image Pull Secrets (global) ─────────────────────────
+imagePullSecrets: []
+
+# ── Ingress ─────────────────────────────────────────────
+ingress:
+  enabled: true
+  className: ""
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /
+  # hosts — list of hostnames. First entry is primary.
+  hosts:
+    - host: huayan.local
+      paths:
+        - path: /api/projects
+          pathType: Prefix
+          service: project-service
+          port: 8081
+        - path: /api/history
+          pathType: Prefix
+          service: history
+          port: 8086
+  tls: []
+  # tls:
+  #   - hosts:
+  #       - huayan.local
+  #     secretName: huayan-tls
+
+# ── Mosquitto (MQTT Broker) ─────────────────────────────
+mosquitto:
+  enabled: true
+  replicaCount: 1
+
+  image:
+    registry: docker.io
+    repository: eclipse-mosquitto
+    tag: "2.0"
+    pullPolicy: IfNotPresent
+    digest: ""
+    build:
+      enabled: false
+      localTag: huayan-mosquitto:local
+
+  service:
+    type: ClusterIP
+    port: 1883
+    portName: mqtt
+    wsPort: 9001
+    wsPortName: ws
+    nodePort: ""
+    nodePortWs: ""
+
+  persistence:
+    enabled: true
+    size: 1Gi
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    existingClaim: ""
+
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+
+  # Mosquitto configuration (overrides configmap)
+  config:
+    # listener 1883 is always configured via ConfigMap
+    # Extend with additional listeners or options
+    extra: []
+    # - "allow_anonymous true"
+
+  probes:
+    liveness:
+      initialDelaySeconds: 5
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 3
+    readiness:
+      initialDelaySeconds: 3
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 3
+    startup:
+      initialDelaySeconds: 0
+      periodSeconds: 5
+      failureThreshold: 12
+
+# ── huayan-realtime ────────────────────────────────────
+realtime:
+  enabled: true
+  replicaCount: 1
+
+  image:
+    registry: ghcr.io
+    repository: skawu/huayan-realtime
+    tag: ""
+    pullPolicy: IfNotPresent
+    digest: ""
+    build:
+      enabled: false
+      context: ../../..
+      dockerfile: deploy/compose/realtime.Dockerfile
+      localTag: huayan-realtime:local
+
+  service:
+    type: ClusterIP
+    # No external ports — communicates via MQTT only
+
+  env:
+    DISCOVERY_BROKER: "tcp://{{ .Release.Name }}-mosquitto:1883"
+    DISCOVERY_INTERVAL_SEC: "30"
+
+  args:
+    - "--broker=tcp://{{ .Release.Name }}-mosquitto:1883"
+    - "--data-dir=/app/data"
+
+  persistence:
+    enabled: true
+    size: 256Mi
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    mountPath: /app/data
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+  probes:
+    liveness:
+      initialDelaySeconds: 15
+      periodSeconds: 30
+      timeoutSeconds: 10
+      failureThreshold: 3
+    readiness:
+      initialDelaySeconds: 10
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 3
+    startup:
+      initialDelaySeconds: 0
+      periodSeconds: 10
+      failureThreshold: 6
+
+# ── huayan-modbus-gateway ──────────────────────────────
+modbus-gateway:
+  enabled: true
+  replicaCount: 1
+
+  image:
+    registry: ghcr.io
+    repository: skawu/huayan-modbus-gateway
+    tag: ""
+    pullPolicy: IfNotPresent
+    digest: ""
+    build:
+      enabled: false
+      context: ../../..
+      dockerfile: gateways/modbus/Dockerfile
+      localTag: huayan-modbus-gateway:local
+
+  service:
+    type: ClusterIP
+
+  args:
+    - "--broker=tcp://{{ .Release.Name }}-mosquitto:1883"
+    - "--device=modbus-simulator:5020"
+    - "--scan-range=0-100"
+    - "--rate=10"
+    - "--group=modbus-group"
+    - "--node=modbus-gw-01"
+
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+
+  probes:
+    liveness:
+      initialDelaySeconds: 15
+      periodSeconds: 30
+      timeoutSeconds: 10
+      failureThreshold: 3
+    readiness:
+      initialDelaySeconds: 10
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 3
+    startup:
+      initialDelaySeconds: 0
+      periodSeconds: 10
+      failureThreshold: 6
+
+# ── huayan-opcua-gateway ───────────────────────────────
+opcua-gateway:
+  enabled: true
+  replicaCount: 1
+
+  image:
+    registry: ghcr.io
+    repository: skawu/huayan-opcua-gateway
+    tag: ""
+    pullPolicy: IfNotPresent
+    digest: ""
+    build:
+      enabled: false
+      context: ../../..
+      dockerfile: gateways/opcua/Dockerfile
+      localTag: huayan-opcua-gateway:local
+
+  service:
+    type: ClusterIP
+
+  args:
+    - "--broker=tcp://{{ .Release.Name }}-mosquitto:1883"
+    - "--endpoint=opc.tcp://opcua-simulator:4840"
+    - "--browse-depth=3"
+    - "--subscribe-count=50"
+    - "--group=opcua-group"
+    - "--node=opcua-gw-01"
+
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+
+  probes:
+    liveness:
+      initialDelaySeconds: 15
+      periodSeconds: 30
+      timeoutSeconds: 10
+      failureThreshold: 3
+    readiness:
+      initialDelaySeconds: 10
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 3
+    startup:
+      initialDelaySeconds: 0
+      periodSeconds: 10
+      failureThreshold: 6
+
+# ── huayan-project-service ─────────────────────────────
+project-service:
+  enabled: true
+  replicaCount: 1
+
+  image:
+    registry: ghcr.io
+    repository: skawu/huayan-project-service
+    tag: ""
+    pullPolicy: IfNotPresent
+    digest: ""
+    build:
+      enabled: false
+      context: ../../..
+      dockerfile: deploy/compose/project-mgmt.Dockerfile
+      localTag: huayan-project-service:local
+
+  service:
+    type: ClusterIP
+    port: 8081
+    portName: http
+
+  env:
+    HTTP_PORT: "8081"
+    PGHOST: "{{ .Release.Name }}-postgresql"
+    PGPORT: "5432"
+    PGUSER: huayan
+    PGDATABASE: huayan_projects
+    # PGPASSWORD is set via Secret — not in values
+
+  # PostgreSQL secret reference
+  postgresSecret:
+    name: ""
+    # Name of existing secret. If empty, chart creates one from:
+    existingPasswordKey: password
+    existingUserKey: ""
+    # If secret is created by chart:
+    create: true
+    password: huayan123     # CHANGE IN PRODUCTION
+
+  args: []
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+  probes:
+    liveness:
+      initialDelaySeconds: 15
+      periodSeconds: 30
+      timeoutSeconds: 10
+      failureThreshold: 3
+    readiness:
+      initialDelaySeconds: 10
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 3
+    startup:
+      initialDelaySeconds: 0
+      periodSeconds: 10
+      failureThreshold: 12
+
+# ── huayan-history ──────────────────────────────────────
+history:
+  enabled: true
+  replicaCount: 1
+
+  image:
+    registry: ghcr.io
+    repository: skawu/huayan-history
+    tag: ""
+    pullPolicy: IfNotPresent
+    digest: ""
+    build:
+      enabled: false
+      context: ../../..
+      dockerfile: services/history/Dockerfile
+      localTag: huayan-history:local
+
+  service:
+    type: ClusterIP
+    port: 8086
+    portName: http
+
+  env:
+    HISTORY_PORT: "8086"
+    HISTORY_MQTT_BROKER: "tcp://{{ .Release.Name }}-mosquitto:1883"
+    HISTORY_MOCK_MODE: "true"
+    HISTORY_DATA_DIR: /app/data
+
+  persistence:
+    enabled: true
+    size: 1Gi
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    mountPath: /app/data
+
+  args: []
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+  probes:
+    liveness:
+      initialDelaySeconds: 15
+      periodSeconds: 30
+      timeoutSeconds: 10
+      failureThreshold: 3
+    readiness:
+      initialDelaySeconds: 10
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 3
+    startup:
+      initialDelaySeconds: 0
+      periodSeconds: 10
+      failureThreshold: 12
+
+# ── PostgreSQL ──────────────────────────────────────────
+postgresql:
+  enabled: true
+  replicaCount: 1
+
+  image:
+    registry: docker.io
+    repository: postgres
+    tag: "16-alpine"
+    pullPolicy: IfNotPresent
+    digest: ""
+    build:
+      enabled: false
+
+  service:
+    type: ClusterIP
+    port: 5432
+    portName: postgres
+
+  persistence:
+    enabled: true
+    size: 10Gi
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    existingClaim: ""
+
+  # Database settings (default: for project-service)
+  database: huayan_projects
+  user: huayan
+  # Password is set via Secret (see project-service.postgresSecret)
+
+  resources:
+    requests:
+      cpu: 200m
+      memory: 256Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+
+  probes:
+    liveness:
+      initialDelaySeconds: 30
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 3
+    readiness:
+      initialDelaySeconds: 5
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 3
+    startup:
+      initialDelaySeconds: 0
+      periodSeconds: 5
+      failureThreshold: 30
+
+# ── TDengine ────────────────────────────────────────────
+tdengine:
+  enabled: true
+  replicaCount: 1
+
+  image:
+    registry: docker.io
+    repository: tdengine/tdengine
+    tag: "latest"
+    pullPolicy: IfNotPresent
+    digest: ""
+    build:
+      enabled: false
+
+  service:
+    type: ClusterIP
+    port: 6030
+    portName: tcp
+    restPort: 6041
+    restPortName: http
+
+  persistence:
+    enabled: true
+    size: 10Gi
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    existingClaim: ""
+
+  resources:
+    requests:
+      cpu: 500m
+      memory: 512Mi
+    limits:
+      cpu: 2000m
+      memory: 2Gi
+
+  probes:
+    liveness:
+      initialDelaySeconds: 30
+      periodSeconds: 15
+      timeoutSeconds: 10
+      failureThreshold: 3
+    readiness:
+      initialDelaySeconds: 10
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 3
+    startup:
+      initialDelaySeconds: 0
+      periodSeconds: 10
+      failureThreshold: 18
+
+# ── RustFS (File Storage) ──────────────────────────────
+rustfs:
+  enabled: true
+  replicaCount: 1
+
+  image:
+    registry: docker.io
+    repository: alpine
+    tag: "3.19"
+    pullPolicy: IfNotPresent
+    digest: ""
+    build:
+      enabled: false
+      localTag: huayan-rustfs:local
+
+  service:
+    type: ClusterIP
+    port: 8080
+    portName: http
+
+  # Init container for permissions
+  initContainer:
+    enabled: true
+    image: busybox:1.36
+    command:
+      - chown
+      - -R
+      - "1000:1000"
+      - /data
+
+  persistence:
+    enabled: true
+    size: 5Gi
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    existingClaim: ""
+    mountPath: /data
+
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+
+  probes:
+    liveness:
+      initialDelaySeconds: 10
+      periodSeconds: 20
+      timeoutSeconds: 5
+      failureThreshold: 3
+    readiness:
+      initialDelaySeconds: 5
+      periodSeconds: 10
+      timeoutSeconds: 5
+      failureThreshold: 3
+    startup:
+      initialDelaySeconds: 0
+      periodSeconds: 10
+      failureThreshold: 6
+
+# ── PostgreSQL Secret (auto-created) ────────────────────
+postgresSecret:
+  create: true
+  name: huayan-postgres-secret
+  password: huayan123
+  # ^ Override via --set postgresSecret.password=<your-secure-password>

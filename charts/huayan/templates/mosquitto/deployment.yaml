@@ -1,0 +1,107 @@
+{{- if .Values.mosquitto.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "huayan.fullname" . }}-mosquitto
+  namespace: {{ .Values.namespace.name }}
+  labels:
+    {{- include "huayan.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mosquitto
+spec:
+  replicas: {{ .Values.mosquitto.replicaCount }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      {{- include "huayan.componentSelectorLabels" (dict "component" "mosquitto" "ctx" $) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "huayan.componentLabels" (dict "component" "mosquitto" "ctx" $) | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: mosquitto
+          image: {{ include "huayan.image" (dict "ctx" $ "component" "mosquitto") }}
+          imagePullPolicy: {{ include "huayan.imagePullPolicy" (dict "ctx" $ "component" "mosquitto") }}
+          ports:
+            - containerPort: 1883
+              name: mqtt
+              protocol: TCP
+            - containerPort: 9001
+              name: ws
+              protocol: TCP
+          volumeMounts:
+            - name: config
+              mountPath: /mosquitto/config/mosquitto.conf
+              subPath: mosquitto.conf
+            {{- if .Values.mosquitto.persistence.enabled }}
+            - name: data
+              mountPath: /mosquitto/data
+            {{- end }}
+          livenessProbe:
+            exec:
+              command:
+                - mosquitto_sub
+                - -t
+                - $SYS/#
+                - -C
+                - "1"
+                - -W
+                - "3"
+            initialDelaySeconds: {{ .Values.mosquitto.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.mosquitto.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ .Values.mosquitto.probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ .Values.mosquitto.probes.liveness.failureThreshold }}
+          readinessProbe:
+            exec:
+              command:
+                - mosquitto_sub
+                - -t
+                - $SYS/#
+                - -C
+                - "1"
+                - -W
+                - "3"
+            initialDelaySeconds: {{ .Values.mosquitto.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.mosquitto.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ .Values.mosquitto.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ .Values.mosquitto.probes.readiness.failureThreshold }}
+          startupProbe:
+            exec:
+              command:
+                - mosquitto_sub
+                - -t
+                - $SYS/#
+                - -C
+                - "1"
+                - -W
+                - "3"
+            initialDelaySeconds: {{ .Values.mosquitto.probes.startup.initialDelaySeconds }}
+            periodSeconds: {{ .Values.mosquitto.probes.startup.periodSeconds }}
+            failureThreshold: {{ .Values.mosquitto.probes.startup.failureThreshold }}
+          resources:
+            {{- toYaml .Values.mosquitto.resources | nindent 12 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "huayan.fullname" . }}-mosquitto-config
+        {{- if .Values.mosquitto.persistence.enabled }}
+        - name: data
+          persistentVolumeClaim:
+            {{- if .Values.mosquitto.persistence.existingClaim }}
+            claimName: {{ .Values.mosquitto.persistence.existingClaim }}
+            {{- else }}
+            claimName: {{ include "huayan.fullname" . }}-mosquitto-data
+            {{- end }}
+        {{- else }}
+        - name: data
+          emptyDir: {}
+        {{- end }}
+{{- end }}

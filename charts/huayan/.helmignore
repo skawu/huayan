@@ -1,0 +1,27 @@
+# Patterns to ignore when building Helm packages.
+# This is a Helm project template directory; patterns below exclude files
+# that should NOT be included in the packaged .tgz chart.
+
+# Version control
+.git/
+.gitignore
+.gitattributes
+
+# CI / IDE
+.gitlab-ci.yml
+.azure-pipelines.yml
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Helm tooling
+*.tgz
+
+# Documentation (not part of the chart)
+README.md

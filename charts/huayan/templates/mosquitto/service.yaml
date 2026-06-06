@@ -1,0 +1,29 @@
+{{- if .Values.mosquitto.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "huayan.fullname" . }}-mosquitto
+  namespace: {{ .Values.namespace.name }}
+  labels:
+    {{- include "huayan.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mosquitto
+spec:
+  type: {{ .Values.mosquitto.service.type }}
+  ports:
+    - name: {{ .Values.mosquitto.service.portName }}
+      port: {{ .Values.mosquitto.service.port }}
+      targetPort: {{ .Values.mosquitto.service.port }}
+      protocol: TCP
+      {{- if .Values.mosquitto.service.nodePort }}
+      nodePort: {{ .Values.mosquitto.service.nodePort }}
+      {{- end }}
+    - name: {{ .Values.mosquitto.service.wsPortName }}
+      port: {{ .Values.mosquitto.service.wsPort }}
+      targetPort: {{ .Values.mosquitto.service.wsPort }}
+      protocol: TCP
+      {{- if .Values.mosquitto.service.nodePortWs }}
+      nodePort: {{ .Values.mosquitto.service.nodePortWs }}
+      {{- end }}
+  selector:
+    {{- include "huayan.componentSelectorLabels" (dict "component" "mosquitto" "ctx" $) | nindent 4 }}
+{{- end }}

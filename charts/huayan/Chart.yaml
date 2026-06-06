@@ -1,0 +1,27 @@
+apiVersion: v2
+name: huayan
+description: Huayan — model-driven industrial application platform Helm chart
+type: application
+
+# Chart version (semver2)
+version: 1.0.0
+
+# Application version (matches huayan release)
+appVersion: "1.0.0"
+
+home: https://github.com/skawu/huayan
+icon: https://raw.githubusercontent.com/skawu/huayan/main/docs/06-design/brand/huayan-icon.svg
+sources:
+  - https://github.com/skawu/huayan
+
+maintainers:
+  - name: Huayan Team
+    email: maintainers@huayan.io
+
+keywords:
+  - scada
+  - hmi
+  - industrial-automation
+  - mqtt
+  - iot
+  - helm

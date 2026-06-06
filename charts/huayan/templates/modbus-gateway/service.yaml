@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "huayan.fullname" . }}-modbus-gateway
+  namespace: {{ .Values.namespace.name }}
+  labels:
+    {{- include "huayan.labels" . | nindent 4 }}
+    app.kubernetes.io/component: modbus-gateway
+spec:
+  type: {{ .Values.modbus-gateway.service.type }}
+  ports: []
+  selector:
+    {{- include "huayan.componentSelectorLabels" (dict "component" "modbus-gateway" "ctx" $) | nindent 4 }}

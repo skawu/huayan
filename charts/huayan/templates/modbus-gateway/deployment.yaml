@@ -1,0 +1,80 @@
+{{- if .Values.modbus-gateway.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "huayan.fullname" . }}-modbus-gateway
+  namespace: {{ .Values.namespace.name }}
+  labels:
+    {{- include "huayan.labels" . | nindent 4 }}
+    app.kubernetes.io/component: modbus-gateway
+spec:
+  replicas: {{ .Values.modbus-gateway.replicaCount }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      {{- include "huayan.componentSelectorLabels" (dict "component" "modbus-gateway" "ctx" $) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "huayan.componentLabels" (dict "component" "modbus-gateway" "ctx" $) | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: modbus-gateway
+          image: {{ include "huayan.image" (dict "ctx" $ "component" "modbus-gateway") }}
+          imagePullPolicy: {{ include "huayan.imagePullPolicy" (dict "ctx" $ "component" "modbus-gateway") }}
+          args:
+            {{- range .Values.modbus-gateway.args }}
+            - {{ tpl . $ | quote }}
+            {{- end }}
+          livenessProbe:
+            exec:
+              command:
+                - mosquitto_sub
+                - -t
+                - _sys/health/huayan-modbus-gateway
+                - -C
+                - "1"
+                - -W
+                - "5"
+            initialDelaySeconds: {{ .Values.modbus-gateway.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.modbus-gateway.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ .Values.modbus-gateway.probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ .Values.modbus-gateway.probes.liveness.failureThreshold }}
+          readinessProbe:
+            exec:
+              command:
+                - mosquitto_sub
+                - -t
+                - _sys/health/huayan-modbus-gateway
+                - -C
+                - "1"
+                - -W
+                - "5"
+            initialDelaySeconds: {{ .Values.modbus-gateway.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.modbus-gateway.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ .Values.modbus-gateway.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ .Values.modbus-gateway.probes.readiness.failureThreshold }}
+          startupProbe:
+            exec:
+              command:
+                - mosquitto_sub
+                - -t
+                - _sys/health/huayan-modbus-gateway
+                - -C
+                - "1"
+                - -W
+                - "5"
+            initialDelaySeconds: {{ .Values.modbus-gateway.probes.startup.initialDelaySeconds }}
+            periodSeconds: {{ .Values.modbus-gateway.probes.startup.periodSeconds }}
+            failureThreshold: {{ .Values.modbus-gateway.probes.startup.failureThreshold }}
+          resources:
+            {{- toYaml .Values.modbus-gateway.resources | nindent 12 }}
+{{- end }}
