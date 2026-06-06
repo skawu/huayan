@@ -72,6 +72,7 @@ add_executable(huayan_realtime_service
     src/TagManager.cpp
     src/DataCache.cpp
     src/Forwarder.cpp
+    src/DiscoveryService.cpp
 )
 
 target_link_libraries(huayan_realtime_service PRIVATE ${PAHO_CPP_TARGET})

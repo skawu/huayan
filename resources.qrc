@@ -21,6 +21,8 @@
         <file>designer/qml/components/DesignerWorkspacePane.qml</file>
         <file>designer/qml/components/DesignerWelcomePage.qml</file>
         <!-- online mode panels (V0.4.3.0) -->
+        <!-- ai service config panel (V0.7.0.0) -->
+        <file>designer/qml/ai/AiConfigPanel.qml</file>
         <file>designer/qml/online/MqttConnectionPanel.qml</file>
         <file>designer/qml/online/OnlineStatusPanel.qml</file>
         <file>designer/qml/online/DataSourceConfigPanel.qml</file>

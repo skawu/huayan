@@ -6,6 +6,7 @@
 /// Defaults: broker = tcp://localhost:1883, data-dir = ./data
 
 #include "DataCache.h"
+#include "DiscoveryService.h"
 #include "EventLoop.h"
 #include "Forwarder.h"
 #include "TagManager.h"
@@ -135,6 +136,32 @@ int main(int argc, char* argv[])
         // Don't exit — the service can still function without MQTT for local testing.
     }
 
+    // ── Service Discovery (V0.5.0.0) ────────────────────────────
+    DiscoveryService discovery(brokerUri,
+                               "huayan-realtime-discovery",
+                               "huayan-realtime",
+                               "0.5.0.0");
+
+    // Custom health callback: include tag count and cache stats.
+    discovery.setHealthCallback([&]() -> std::string {
+        auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count();
+        std::string status = forwarder.isConnected() ? "ok" : "degraded";
+        return "{\"status\":\"" + status + "\","
+               "\"uptime\":" + std::to_string(discovery.uptimeSec()) + ","
+               "\"version\":\"0.5.0.0\","
+               "\"tags\":" + std::to_string(tagManager.count()) + ","
+               "\"cache_buffers\":" + std::to_string(dataCache.bufferCount()) + ","
+               "\"mqtt_connected\":" + (forwarder.isConnected() ? "true" : "false") + ","
+               "\"timestamp\":" + std::to_string(now) + "}";
+    });
+
+    // Connect with retry (max 5 attempts, 3s apart).
+    if (!discovery.connect(5, 3000)) {
+        std::cerr << "[Main] Discovery service failed to connect to MQTT broker. "
+                  << "Heartbeat and health check will be unavailable." << std::endl;
+    }
+
     // ── Event Loop ──────────────────────────────────────────────
     EventLoop eventLoop;
     g_eventLoop = &eventLoop;
@@ -145,6 +172,11 @@ int main(int argc, char* argv[])
                   << " | Cache buffers: " << dataCache.bufferCount()
                   << " | MQTT: " << (forwarder.isConnected() ? "connected" : "disconnected")
                   << std::endl;
+
+        // Publish discovery heartbeat (V0.5.0.0).
+        if (discovery.isConnected()) {
+            discovery.publishHeartbeat();
+        }
     });
 
     // Handle SIGINT/SIGTERM.

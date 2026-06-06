@@ -1353,7 +1353,7 @@ F1-F4                   → 依赖: ALL ABOVE    → 阻塞: 用户确认
 
 #### V0.5.0.0 — 工业部署
 
-- [ ] 18. V0.5.0.0 — 实现 Docker Compose 微服务部署和服务注册发现
+- [x] 18. V0.5.0.0 — 实现 Docker Compose 微服务部署和服务注册发现
 
   **What to do**：
   - Docker Compose 完整编排：
@@ -1575,7 +1575,7 @@ F1-F4                   → 依赖: ALL ABOVE    → 阻塞: 用户确认
 
 #### V0.6.0.0 — 用户服务与 RBAC
 
-- [ ] 22. V0.6.0.0 — 实现用户服务（Go）+ RBAC
+- [x] 22. V0.6.0.0 — 实现用户服务（Go）+ RBAC
 
   **What to do**：
   - Go 用户服务（独立服务 `huayan-user-service`）：
@@ -1697,7 +1697,7 @@ F1-F4                   → 依赖: ALL ABOVE    → 阻塞: 用户确认
 
 #### V0.7.0.0 — AI 服务
 
-- [ ] 24. V0.7.0.0 — 实现 AI 服务基础（Python）
+- [x] 24. V0.7.0.0 — 实现 AI 服务基础（Python）
 
   **What to do**：
   - AI 服务（Python / FastAPI）：
