@@ -295,17 +295,18 @@ async def delete_mapping(tag_name: str) -> dict[str, Any]:
 async def test_connection(payload: dict[str, Any]) -> dict[str, Any]:
     """Test MES endpoint reachability.
 
+    Tests connectivity to the configured MES endpoint.
+    Only the API key may be overridden for testing purposes.
+
     Expected payload:
     {
-        "endpoint_url": str (optional, defaults to config),
         "api_key": str (optional, defaults to config)
     }
     """
-    endpoint = payload.get("endpoint_url", "")
     api_key = payload.get("api_key", "")
 
     reachable, message = await mes_gateway.test_connection(
-        endpoint_override=endpoint or None,
+        endpoint_override=None,
         api_key_override=api_key or None,
     )
 
@@ -313,5 +314,5 @@ async def test_connection(payload: dict[str, Any]) -> dict[str, Any]:
         "success": reachable,
         "reachable": reachable,
         "message": message,
-        "endpoint_tested": endpoint or settings.mes_endpoint_url or "(not configured)",
+        "endpoint_tested": settings.mes_endpoint_url or "(not configured)",
     }

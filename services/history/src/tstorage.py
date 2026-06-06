@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import threading
 import time
 from collections import defaultdict
@@ -24,6 +25,32 @@ from typing import Any, Optional
 from src.config import settings
 
 logger = logging.getLogger(__name__)
+
+# ── input validation ─────────────────────────────────────────────
+# Tag components must match [a-zA-Z0-9_]+ to prevent SQL/table injection
+_SAFE_TAG_RE = re.compile(r"^[a-zA-Z0-9_]+$")
+# Timestamp strings must only contain digits, hyphens, spaces, colons, dots
+_SAFE_TS_RE = re.compile(r"^[\d\- :.]+$")
+
+
+def _sanitize_tag_path(tag_name: str) -> str:
+    """Sanitize tag_name for use as a safe filesystem path component.
+
+    Replaces ``/`` with ``_`` and rejects path-traversal patterns.
+    Raises ``ValueError`` if the tag_name is unsafe.
+    """
+    if not tag_name or "\x00" in tag_name:
+        raise ValueError("tag_name must not be empty or contain null bytes")
+    if ".." in tag_name:
+        raise ValueError("tag_name must not contain '..' (path traversal)")
+    safe = tag_name.replace("/", "_")
+    # Extra guard: after sanitization, ensure no directory traversal possible
+    safe_basename = os.path.basename(safe)
+    if safe != safe_basename:
+        raise ValueError(f"tag_name resolved to unsafe path: {safe!r}")
+    if not safe:
+        raise ValueError("tag_name must not be empty after sanitization")
+    return safe
 
 
 class JsonStorage:
@@ -94,7 +121,7 @@ class JsonStorage:
                 # Parse date from timestamp (YYYY-MM-DD)
                 ts = rec["ts"]
                 date_str = ts[:10]  # "2026-06-06"
-                safe_tag = tag_name.replace("/", "_")
+                safe_tag = _sanitize_tag_path(tag_name)
                 file_key = f"{safe_tag}/{date_str}.json"
                 per_file[file_key][safe_tag].append(rec)
 
@@ -142,7 +169,7 @@ class JsonStorage:
             List of {ts, value, quality} records sorted by timestamp
         """
         results: list[dict[str, Any]] = []
-        safe_tag = tag_name.replace("/", "_")
+        safe_tag = _sanitize_tag_path(tag_name)
         tag_dir = self._data_dir / safe_tag
 
         if not tag_dir.exists():
@@ -283,10 +310,16 @@ class TdengineStorage:
                 f"INSERT INTO tags_ts USING tags_ts TAGS(?, ?) VALUES(?, ?, ?)"
             )
             stmt = self._conn.statement(sql)
+            invalid: list[tuple[str, str, str]] = []
             for area, device, tag, ts, value, quality in self._buffer:
+                if not _SAFE_TAG_RE.match(area) or not _SAFE_TAG_RE.match(device) or not _SAFE_TAG_RE.match(tag):
+                    invalid.append((area, device, tag))
+                    continue
                 child_table = f"tags_{area}_{device}_{tag}"
                 stmt.execute([area, device, ts, value, quality],
-                             table=child_table)
+                              table=child_table)
+            if invalid:
+                logger.warning("Skipped %d records with unsafe tag components", len(invalid))
             logger.debug("Flushed %d records to TDengine", len(self._buffer))
             self._buffer.clear()
         except Exception as exc:
@@ -307,19 +340,32 @@ class TdengineStorage:
         device = parts[1] if len(parts) > 1 else ""
         tag = parts[2] if len(parts) > 2 else ""
 
+        if not _SAFE_TAG_RE.match(area) or not _SAFE_TAG_RE.match(device) or not _SAFE_TAG_RE.match(tag):
+            logger.error(
+                "Rejected tag_name with unsafe components: area=%r device=%r tag=%r",
+                area, device, tag,
+            )
+            return []
+
         try:
             child_table = f"tags_{area}_{device}_{tag}"
             from_dt = from_ts.replace("T", " ").replace("Z", "")
             to_dt = to_ts.replace("T", " ").replace("Z", "")
 
-            result = self._conn.query(
+            if not _SAFE_TS_RE.match(from_dt) or not _SAFE_TS_RE.match(to_dt):
+                logger.error("Rejected unsafe timestamp: from=%r to=%r", from_dt, to_dt)
+                return []
+
+            sql = (
                 f"SELECT ts, value, quality FROM {self._database}.{child_table} "
-                f"WHERE ts >= '{from_dt}' AND ts <= '{to_dt}' "
-                f"ORDER BY ts DESC LIMIT {limit}"
+                f"WHERE ts >= ? AND ts <= ? ORDER BY ts DESC LIMIT ?"
             )
+            stmt = self._conn.statement(sql)
+            stmt.bind_param([from_dt, to_dt, limit])
+            stmt.execute()
 
             rows: list[dict[str, Any]] = []
-            for row in result:
+            for row in stmt:
                 rows.append({
                     "ts": str(row[0]) if row[0] else "",
                     "value": float(row[1]) if row[1] is not None else 0.0,
