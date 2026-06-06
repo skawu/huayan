@@ -40,3 +40,7 @@ huayan_add_unit_test(test_memorytrendservice test_memorytrendservice.cpp)
 huayan_add_unit_test(test_projectvalidator test_projectvalidator.cpp)
 
 huayan_add_unit_test(test_datasourcemanager test_datasourcemanager.cpp)
+
+# SIFB 注册表测试：额外链接 huayan_iec61499_model
+huayan_add_unit_test(test_sifb test_sifb.cpp)
+target_link_libraries(test_sifb PRIVATE huayan_iec61499_model)

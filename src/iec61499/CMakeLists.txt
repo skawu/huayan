@@ -1,0 +1,72 @@
+# IEC 61499 功能块类型模型库
+#
+# 提供 IEC 61499 Level 1 类型定义、接口和基础引擎，
+# 供 Runtime 和 Designer 共用。
+#
+# 依赖：
+#   - Qt6::Core（QObject, QJsonObject, QVariant 等）
+
+add_library(huayan_iec61499_model STATIC
+    Connection.h
+    DeviceModel.h
+    ECCEngine.h
+    ECCEngine.cpp
+    FBNetworkOps.h
+    FBNetworkOps.cpp
+    FBPort.h
+    FbTypes.h
+    FunctionBlock.h
+    Serializer.h
+    Serializer.cpp
+    SIFBRegistry.h
+    SIFBRegistry.cpp
+    iec61499_types.cpp
+    blocks/AIBlock.h
+    blocks/AIBlock.cpp
+    blocks/AOBlock.h
+    blocks/AOBlock.cpp
+    blocks/DIBlock.h
+    blocks/DIBlock.cpp
+    blocks/DOBlock.h
+    blocks/DOBlock.cpp
+    blocks/PIDBlock.h
+    blocks/PIDBlock.cpp
+    validator/validation_result.h
+    validator/connection_type_check.h
+    validator/connection_type_check.cpp
+    validator/unconnected_input_check.h
+    validator/unconnected_input_check.cpp
+    validator/dangling_output_check.h
+    validator/dangling_output_check.cpp
+    validator/cycle_detection.h
+    validator/cycle_detection.cpp
+    validator/composite_port_check.h
+    validator/composite_port_check.cpp
+    validator/sifb_config_check.h
+    validator/sifb_config_check.cpp
+    validator/name_uniqueness_check.h
+    validator/name_uniqueness_check.cpp
+    validator/validator.h
+    validator/validator.cpp
+)
+
+target_include_directories(huayan_iec61499_model
+    PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+)
+
+target_link_libraries(huayan_iec61499_model
+    PUBLIC
+    Qt6::Core
+)
+
+# ── CLI 工具: huayan_model_validator ─────────────────────────
+
+add_executable(huayan_model_validator
+    validator/main.cpp
+)
+
+target_link_libraries(huayan_model_validator
+    PRIVATE
+    huayan_iec61499_model
+)

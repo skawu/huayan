@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(HuayanSCADA VERSION 1.0.0.0 LANGUAGES CXX)
+project(HuayanSCADA VERSION 1.0.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -20,74 +20,105 @@ endif()
 # 确保使用绝对路径
 get_filename_component(CMAKE_INSTALL_PREFIX "${CMAKE_INSTALL_PREFIX}" ABSOLUTE CACHE)
 
-find_package(Qt6 6.8 REQUIRED COMPONENTS
-    Core Quick
-    QuickControls2
-    QuickTemplates2
-    QuickLayouts
-    QuickDialogs2
-    Network Sql
-)
+# ── 构建目标选项 ──────────────────────────────────────────
+option(HUAYAN_BUILD_CORE "Build Qt-based core targets (runtime, designer, etc.)" ON)
+option(HUAYAN_BUILD_REALTIME "Build real-time data service (standalone C++20)" ON)
+option(HUAYAN_BUILD_GATEWAYS "Build protocol gateways (modbus, opcua, standalone C++20)" ON)
+option(HUAYAN_BUILD_TESTS "Build Huayan unit tests" ON)
 
-set(HUAYAN_WINDOWS_QT_QUICK_DEPLOY_LIBRARIES "")
-if(WIN32)
+# ── Qt6（核心目标必需；仅构建微服务时可跳过）───────────────
+set(HUAYAN_HAS_QT OFF)
+if(HUAYAN_BUILD_CORE)
     find_package(Qt6 6.8 REQUIRED COMPONENTS
-        QuickDialogs2QuickImpl
-        QuickDialogs2Utils
-        QuickControls2Basic
-        QuickControls2BasicStyleImpl
-        QuickControls2FluentWinUI3StyleImpl
-        QuickControls2Fusion
-        QuickControls2FusionStyleImpl
-        QuickControls2Imagine
-        QuickControls2ImagineStyleImpl
-        QuickControls2Impl
-        QuickControls2Material
-        QuickControls2MaterialStyleImpl
-        QuickControls2Universal
-        QuickControls2UniversalStyleImpl
-        QuickControls2WindowsStyleImpl
+        Core Quick
+        QuickControls2
+        QuickTemplates2
+        QuickLayouts
+        QuickDialogs2
+        Network Sql
     )
+    set(HUAYAN_HAS_QT ON)
 
-    list(APPEND HUAYAN_WINDOWS_QT_QUICK_DEPLOY_LIBRARIES
-        $<TARGET_FILE:Qt6::QuickDialogs2QuickImpl>
-        $<TARGET_FILE:Qt6::QuickDialogs2Utils>
-        $<TARGET_FILE:Qt6::QuickControls2>
-        $<TARGET_FILE:Qt6::QuickControls2Basic>
-        $<TARGET_FILE:Qt6::QuickControls2BasicStyleImpl>
-        $<TARGET_FILE:Qt6::QuickControls2FluentWinUI3StyleImpl>
-        $<TARGET_FILE:Qt6::QuickControls2Fusion>
-        $<TARGET_FILE:Qt6::QuickControls2FusionStyleImpl>
-        $<TARGET_FILE:Qt6::QuickControls2Imagine>
-        $<TARGET_FILE:Qt6::QuickControls2ImagineStyleImpl>
-        $<TARGET_FILE:Qt6::QuickControls2Impl>
-        $<TARGET_FILE:Qt6::QuickControls2Material>
-        $<TARGET_FILE:Qt6::QuickControls2MaterialStyleImpl>
-        $<TARGET_FILE:Qt6::QuickControls2Universal>
-        $<TARGET_FILE:Qt6::QuickControls2UniversalStyleImpl>
-        $<TARGET_FILE:Qt6::QuickControls2WindowsStyleImpl>
-        $<TARGET_FILE:Qt6::QuickTemplates2>
-        $<TARGET_FILE:Qt6::QuickLayouts>
-        $<TARGET_FILE:Qt6::QuickDialogs2>
-    )
+    set(HUAYAN_WINDOWS_QT_QUICK_DEPLOY_LIBRARIES "")
+    if(WIN32)
+        find_package(Qt6 6.8 REQUIRED COMPONENTS
+            QuickDialogs2QuickImpl
+            QuickDialogs2Utils
+            QuickControls2Basic
+            QuickControls2BasicStyleImpl
+            QuickControls2FluentWinUI3StyleImpl
+            QuickControls2Fusion
+            QuickControls2FusionStyleImpl
+            QuickControls2Imagine
+            QuickControls2ImagineStyleImpl
+            QuickControls2Impl
+            QuickControls2Material
+            QuickControls2MaterialStyleImpl
+            QuickControls2Universal
+            QuickControls2UniversalStyleImpl
+            QuickControls2WindowsStyleImpl
+        )
+
+        list(APPEND HUAYAN_WINDOWS_QT_QUICK_DEPLOY_LIBRARIES
+            $<TARGET_FILE:Qt6::QuickDialogs2QuickImpl>
+            $<TARGET_FILE:Qt6::QuickDialogs2Utils>
+            $<TARGET_FILE:Qt6::QuickControls2>
+            $<TARGET_FILE:Qt6::QuickControls2Basic>
+            $<TARGET_FILE:Qt6::QuickControls2BasicStyleImpl>
+            $<TARGET_FILE:Qt6::QuickControls2FluentWinUI3StyleImpl>
+            $<TARGET_FILE:Qt6::QuickControls2Fusion>
+            $<TARGET_FILE:Qt6::QuickControls2FusionStyleImpl>
+            $<TARGET_FILE:Qt6::QuickControls2Imagine>
+            $<TARGET_FILE:Qt6::QuickControls2ImagineStyleImpl>
+            $<TARGET_FILE:Qt6::QuickControls2Impl>
+            $<TARGET_FILE:Qt6::QuickControls2Material>
+            $<TARGET_FILE:Qt6::QuickControls2MaterialStyleImpl>
+            $<TARGET_FILE:Qt6::QuickControls2Universal>
+            $<TARGET_FILE:Qt6::QuickControls2UniversalStyleImpl>
+            $<TARGET_FILE:Qt6::QuickControls2WindowsStyleImpl>
+            $<TARGET_FILE:Qt6::QuickTemplates2>
+            $<TARGET_FILE:Qt6::QuickLayouts>
+            $<TARGET_FILE:Qt6::QuickDialogs2>
+        )
+    endif()
+
+    set(CMAKE_AUTOMOC ON)
+    set(CMAKE_AUTORCC ON)
+    set(CMAKE_AUTOUIC ON)
 endif()
 
-set(CMAKE_AUTOMOC ON)
-set(CMAKE_AUTORCC ON)
-set(CMAKE_AUTOUIC ON)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
-add_subdirectory(third_party/libmodbus)
-add_subdirectory(shared)
-add_subdirectory(designer)
-add_subdirectory(runtime)
+# ── 核心目标（需要 Qt）────────────────────────────────────
+if(HUAYAN_BUILD_CORE)
+    add_subdirectory(third_party/libmodbus)
+    add_subdirectory(shared)
+    add_subdirectory(designer)
+    add_subdirectory(runtime)
+    add_subdirectory(src/iec61499)
+    add_subdirectory(src/rustfs)
+endif()
 
-# ── 单元测试（V1.1 Model-Driven）─────────────────────────────
-option(HUAYAN_BUILD_TESTS "Build Huayan unit tests" ON)
+# ── 微服务（V0.4+，独立 C++20，不依赖 Qt）─────────────────
+if(HUAYAN_BUILD_REALTIME)
+    add_subdirectory(services/realtime)
+endif()
+
+# ── 协议网关（V0.4.1+，独立 C++20，不依赖 Qt）──────────────
+if(HUAYAN_BUILD_GATEWAYS)
+    add_subdirectory(gateways)
+endif()
+
+# ── 单元测试 ───────────────────────────────────────────────
 if(HUAYAN_BUILD_TESTS)
     enable_testing()
-    add_subdirectory(tests/unit)
-    add_subdirectory(tests/smoke)
+    if(HUAYAN_BUILD_CORE)
+        add_subdirectory(tests/unit)
+        add_subdirectory(tests/iec61499)
+        add_subdirectory(tests/rustfs)
+        add_subdirectory(tests/smoke)
+    endif()
+    add_subdirectory(tests/realtime)
 endif()
 
 if(WIN32)
