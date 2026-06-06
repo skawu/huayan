@@ -28,6 +28,10 @@ qt_add_executable(SCADADesigner
     src/editor/DeviceModelEditorController.h
     src/canvas/CanvasController.cpp
     src/canvas/CanvasController.h
+    src/online/MqttConnectionManager.cpp
+    src/online/MqttConnectionManager.h
+    src/online/OnlineConfigManager.cpp
+    src/online/OnlineConfigManager.h
     ../resources.qrc
 )
 

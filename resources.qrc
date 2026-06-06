@@ -20,6 +20,12 @@
         <file>designer/qml/components/DesignerTemplateEntryPanel.qml</file>
         <file>designer/qml/components/DesignerWorkspacePane.qml</file>
         <file>designer/qml/components/DesignerWelcomePage.qml</file>
+        <!-- online mode panels (V0.4.3.0) -->
+        <file>designer/qml/online/MqttConnectionPanel.qml</file>
+        <file>designer/qml/online/OnlineStatusPanel.qml</file>
+        <file>designer/qml/online/DataSourceConfigPanel.qml</file>
+        <file>designer/qml/online/DeployDialog.qml</file>
+        <file>designer/qml/online/OnlineWorkspacePane.qml</file>
         <file>designer/qml/dialogs/NewProjectDialog.qml</file>
         <file>designer/qml/components/MultiPageTabBar.qml</file>
         <file>designer/qml/components/DeviceTreePanel.qml</file>

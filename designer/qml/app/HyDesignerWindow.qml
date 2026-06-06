@@ -6,6 +6,8 @@ import QtQuick.Layouts
 import QtQuick.Window
 import "../components" as DesignerComponents
 import "../dialogs" as DesignerDialogs
+import "../online" as OnlineComponents
+import Huayan.Online 1.0
 
 ApplicationWindow {
     id: designerWindow
@@ -48,16 +50,28 @@ ApplicationWindow {
     property bool bottomPanelVisible: true
 
     /// @brief Offline/Online mode indicator.
-    /// V0.1 always runs in offline (local-design-only) mode.
-    /// Online deployment is a target architecture; set to true only when
-    /// a real online connection is established.
+    /// Reflects the MqttConnectionManager connection state:
+    ///   - false if connectionState is 0 (Disconnected)
+    ///   - true if connectionState is 2 (Connected)
+    /// Auto-set by Connections on MqttConnectionManager below.
     /// See: docs/03-architecture/runtime-frontend-backend-mqtt-architecture.md
     ///      docs/01-product/business-architecture.md §7
     property bool modeOnline: false
-    readonly property string modeStatusMessage: modeOnline
-        ? "Online — connected to Runtime Backend"
-        : "Offline — local design only"
-    readonly property color modeColor: modeOnline ? "#00cc66" : "#808080"
+    readonly property string modeStatusMessage: {
+        if (modeOnline) {
+            if (MqttConnectionManager.connectionState === 2)
+                return "Online — connected to " + MqttConnectionManager.brokerUri
+            return "Online — connecting..."
+        }
+        return "Offline — local design only"
+    }
+    readonly property color modeColor: {
+        if (MqttConnectionManager.connectionState === 2)
+            return "#00cc66"
+        if (MqttConnectionManager.connectionState === 1)
+            return "#fbbf24"
+        return "#808080"
+    }
 
     property string activeBottomPanel: "output"
     property int canvasZoom: 100
@@ -2515,15 +2529,21 @@ ApplicationWindow {
         projectDirty = true
     }
 
-    /// @brief Toggle between offline and online (mock for V0.1).
-    /// Online mode sets modeOnline=true; the mock status bar
-    /// reflects green "Online — connected to Runtime Backend".
-    /// No real connection is established in V0.1.
+    /// @brief Toggle between offline and online mode.
+    /// In V0.4.3+: connects to or disconnects from MQTT broker
+    /// via MqttConnectionManager. When connected, modeOnline auto-sets to true
+    /// via the Connections handler on connectionStateChanged.
     function toggleDesignerMode() {
-        modeOnline = !modeOnline
-        statusMessage = modeOnline
-            ? "V0.1 mock: switched to Online mode — no real connection established"
-            : "V0.1 mock: switched to Offline mode — local design only"
+        if (modeOnline) {
+            MqttConnectionManager.disconnectFromBroker()
+            statusMessage = "Disconnected from MQTT broker"
+        } else {
+            if (MqttConnectionManager.brokerUri.length === 0) {
+                MqttConnectionManager.brokerUri = "tcp://localhost:1883"
+            }
+            MqttConnectionManager.connectToBroker()
+            statusMessage = "Connecting to " + MqttConnectionManager.brokerUri + "..."
+        }
         _redoStack = []
     }
 
@@ -3245,6 +3265,7 @@ ApplicationWindow {
         hasProject: designerWindow.designerState !== "welcome"
         statusMessage: designerWindow.statusMessage
         monoFontFamily: designerWindow.monoFont
+        modeOnline: designerWindow.modeOnline
     }
 
     StackView {
@@ -3327,6 +3348,42 @@ ApplicationWindow {
                 fbCanvasController: fbCanvasController
             }
         }
+
+        Component {
+            id: onlineEditorPage
+
+            OnlineComponents.OnlineWorkspacePane {
+                id: onlinePane
+                anchors.fill: parent
+                projectName: designerWindow.currentProjectName
+                color: designerWindow.panel
+                panelAlt: designerWindow.panelAlt
+                border: designerWindow.border
+                ink: designerWindow.ink
+                mutedInk: designerWindow.mutedInk
+                accent: designerWindow.accent
+                highlight: designerWindow.highlight
+                headingFont: designerWindow.headingFont
+                bodyFont: designerWindow.bodyFont
+                monoFont: designerWindow.monoFont
+            }
+        }
+    }
+
+    /// ── Deploy dialog ──
+    OnlineComponents.DeployDialog {
+        id: deployDialog
+        color: designerWindow.panel
+        panelAlt: designerWindow.panelAlt
+        borderColor: designerWindow.border
+        ink: designerWindow.ink
+        mutedInk: designerWindow.mutedInk
+        accent: designerWindow.accent
+        headingFont: designerWindow.headingFont
+        bodyFont: designerWindow.bodyFont
+        monoFont: designerWindow.monoFont
+        x: Math.round((designerWindow.width - width) / 2)
+        y: Math.round((designerWindow.height - height) / 2)
     }
 
     /// ── Offline/Online status bar ──
@@ -3402,8 +3459,36 @@ ApplicationWindow {
             if (designerState === "welcome") {
                 mainStack.replace(welcomePage)
             } else {
-                mainStack.replace(editorPage)
+                mainStack.replace(modeOnline ? onlineEditorPage : editorPage)
             }
+        }
+    }
+
+    Connections {
+        target: MqttConnectionManager
+
+        function onConnectionStateChanged() {
+            var wasOnline = modeOnline
+            modeOnline = (MqttConnectionManager.connectionState === 2)
+            if (modeOnline !== wasOnline && designerState !== "welcome") {
+                mainStack.replace(modeOnline ? onlineEditorPage : editorPage)
+            }
+            if (modeOnline) {
+                statusMessage = "Online mode — connected to " + MqttConnectionManager.brokerUri
+                OnlineConfigManager.scanRuntimes()
+            } else if (MqttConnectionManager.connectionState === 0) {
+                statusMessage = "Offline mode — disconnected from MQTT broker"
+            }
+        }
+
+        function onBrokerReachableChanged() {
+            if (MqttConnectionManager.brokerReachable && MqttConnectionManager.connectionState === 0) {
+                statusMessage = "MQTT broker reachable — ready to connect"
+            }
+        }
+
+        function onError(msg) {
+            statusMessage = "MQTT error: " + msg
         }
     }
 

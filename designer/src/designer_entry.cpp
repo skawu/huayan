@@ -25,6 +25,8 @@
 #include "projectdocumentcontroller.h"
 #include "editor/DeviceModelEditorController.h"
 #include "canvas/CanvasController.h"
+#include "online/MqttConnectionManager.h"
+#include "online/OnlineConfigManager.h"
 
 int main(int argc, char *argv[]) {
     QCoreApplication::setAttribute(Qt::AA_UseSoftwareOpenGL);
@@ -380,6 +382,15 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("deviceModelEditor", &deviceModelEditorController);
     engine.rootContext()->setContextProperty("fbCanvasController", &fbCanvasController);
     engine.rootContext()->setContextProperty("designerAutomation", designerAutomation);
+
+    // ── Online mode C++ bridges ──
+    MqttConnectionManager *mqttMgr = new MqttConnectionManager(&engine);
+    OnlineConfigManager *onlineCfgMgr = new OnlineConfigManager(&engine);
+    // wire MQTT messages to config manager
+    QObject::connect(mqttMgr, &MqttConnectionManager::messageReceived,
+                     onlineCfgMgr, &OnlineConfigManager::handleMqttMessage);
+    qmlRegisterSingletonInstance("Huayan.Online", 1, 0, "MqttConnectionManager", mqttMgr);
+    qmlRegisterSingletonInstance("Huayan.Online", 1, 0, "OnlineConfigManager", onlineCfgMgr);
     engine.addImportPath(QStringLiteral("qrc:/"));
     engine.addImportPath(QStringLiteral(":/"));
     QObject::connect(&engine, &QQmlApplicationEngine::warnings, &app, [&appendStartupLog](const QList<QQmlError> &warnings) {

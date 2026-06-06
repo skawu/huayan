@@ -1282,7 +1282,7 @@ F1-F4                   → 依赖: ALL ABOVE    → 阻塞: 用户确认
 
 #### V0.4.3.0 — Designer 在线模式
 
-- [ ] 17. V0.4.3.0 — 实现 Designer 连接实时数据服务
+- [x] 17. V0.4.3.0 — 实现 Designer 连接实时数据服务
 
   **What to do**：
   - Designer 中添加 MQTT 连接管理：

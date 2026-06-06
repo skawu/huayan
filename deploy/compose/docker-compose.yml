@@ -1,0 +1,73 @@
+# Huayan V0.4.3.0 — Designer Online Mode Local Dev Stack
+# Mosquitto MQTT broker + Protocol Gateway + Runtime Backend
+#
+# Usage:
+#   docker compose up -d
+#   docker compose down
+#
+# The Designer (SCADADesigner) connects to Mosquitto at tcp://localhost:1883
+# from outside the compose network.
+
+services:
+
+  # ── MQTT Broker ──────────────────────────────────────────────
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: huayan-mosquitto
+    ports:
+      - "1883:1883"     # MQTT (unencrypted, local dev only)
+      - "9001:9001"     # WebSocket (optional for browser-based tools)
+    volumes:
+      - mosquitto_data:/mosquitto/data
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    restart: unless-stopped
+    networks:
+      - huayan-net
+
+  # ── Protocol Gateway ─────────────────────────────────────────
+  # Bridges external protocols (OPC UA, Modbus) to MQTT.
+  # Implemented in services/realtime/protocol-gateway/.
+  gateway:
+    build:
+      context: ../..
+      dockerfile: deploy/compose/gateway.Dockerfile
+    container_name: huayan-gateway
+    depends_on:
+      - mosquitto
+    environment:
+      MQTT_BROKER: mosquitto
+      MQTT_PORT: 1883
+      GATEWAY_ID: "gateway-main"
+    restart: unless-stopped
+    networks:
+      - huayan-net
+
+  # ── Runtime Service ──────────────────────────────────────────
+  # Headless Runtime backend that loads .hy projects and serves
+  # tag data, events, and alarms via MQTT.
+  # Implemented in services/realtime/runtime-service/.
+  runtime:
+    build:
+      context: ../..
+      dockerfile: deploy/compose/runtime.Dockerfile
+    container_name: huayan-runtime
+    depends_on:
+      - mosquitto
+    environment:
+      MQTT_BROKER: mosquitto
+      MQTT_PORT: 1883
+      RUNTIME_ID: "runtime-main"
+      PROJECT_PATH: /app/projects
+    volumes:
+      - runtime_projects:/app/projects
+    restart: unless-stopped
+    networks:
+      - huayan-net
+
+volumes:
+  mosquitto_data:
+  runtime_projects:
+
+networks:
+  huayan-net:
+    driver: bridge
