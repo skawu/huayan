@@ -5,6 +5,7 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import QtQuick.Window
 import "../components" as DesignerComponents
+import "../dialogs" as DesignerDialogs
 
 ApplicationWindow {
     id: designerWindow
@@ -22,6 +23,11 @@ ApplicationWindow {
     palette.highlightedText: "#08111b"
 
     property string currentProjectName: "Untitled Project"
+    property string currentProjectAuthor: ""
+    property string currentProjectVersion: "0.1.0"
+    property string currentProjectDescription: ""
+    property string currentProjectCreated: ""
+    property string currentProjectModified: ""
     property string currentProjectFile: ""
     property string currentTool: "select"
     property var selectedItem: null
@@ -154,17 +160,7 @@ ApplicationWindow {
     property string inspectorActionTarget: ""
     property string inspectorActionProperty: ""
     property string inspectorActionValue: ""
-    property var pages: [
-        {
-            "id": "page-1",
-            "title": "Video P0 1",
-            "templateType": "video-p0",
-            "width": 1920,
-            "height": 1080,
-            "background": { "color": "#08111b" },
-            "items": []
-        }
-    ]
+    property var pages: []
 
     readonly property color themeBase: themeIndex === 1 ? "#0a1017" : themeIndex === 2 ? "#10161f" : "#0b1320"
     readonly property color themePanel: themeIndex === 1 ? "#111b25" : themeIndex === 2 ? "#162130" : "#101a26"
@@ -359,6 +355,17 @@ ApplicationWindow {
         id: messageDialog
         title: "Huayan Designer"
         text: ""
+    }
+
+    // ── Confirm page removal ──
+    MessageDialog {
+        id: confirmRemoveDialog
+        title: "Remove Page"
+        text: "Are you sure you want to remove the current page?"
+        buttons: MessageDialog.Yes | MessageDialog.No
+        onYesClicked: {
+            designerWindow.doRemoveCurrentPage()
+        }
     }
 
     Component {
@@ -1729,17 +1736,76 @@ ApplicationWindow {
         selectedItem = null
         nextComponentIndex = 1
         currentProjectName = "Untitled Project"
+        currentProjectAuthor = ""
+        currentProjectVersion = "0.1.0"
+        currentProjectDescription = ""
+        currentProjectCreated = ""
+        currentProjectModified = ""
         currentProjectFile = ""
         projectDirty = false
         currentPageIndex = 0
         projectTags = []
         selectedProjectTagIndex = -1
         selectedTemplateKey = "overview"
-        pages = [makeDefaultPage(0, "overview")]
+        pages = []
         syncPageModel()
         resetCanvasViewport()
         Qt.callLater(fitCanvasToViewport)
+        newProjectDialog.open()
         statusMessage = "Started a new project"
+    }
+
+    /// @brief Create a new project from NewProjectDialog data.
+    function createNewProject(name, author, description, version, templateKey) {
+        // Canvas and layers were already cleared by resetProject() before the dialog opened
+        currentProjectName = name || "Untitled Project"
+        currentProjectAuthor = author || ""
+        currentProjectDescription = description || ""
+        currentProjectVersion = version || "1.0.0"
+        var now = new Date().toISOString()
+        currentProjectCreated = now
+        currentProjectModified = now
+        currentPageIndex = 0
+        projectTags = []
+        selectedProjectTagIndex = -1
+        selectedTemplateKey = templateKey || "overview"
+        pages = [makeDefaultPage(0, templateKey || "overview")]
+        pages[0].items = templateStarterItems(templateKey || "overview")
+        syncPageModel()
+        rebuildLibraryModel()
+        rebuildAssetModel()
+        loadComponents(pages[0].items)
+        resetCanvasViewport()
+        Qt.callLater(fitCanvasToViewport)
+        statusMessage = "Created new project: " + currentProjectName
+    }
+
+    /// @brief Rename a page by index.
+    function renamePage(index, newTitle) {
+        if (index < 0 || index >= pages.length) return
+        if (!newTitle || newTitle.trim().length === 0) return
+        var nextPages = pages.slice()
+        var page = Object.assign({}, nextPages[index])
+        page.title = newTitle.trim()
+        nextPages[index] = page
+        pages = nextPages
+        syncPageModel()
+        projectDirty = true
+        statusMessage = "Renamed page to \"" + newTitle.trim() + "\""
+    }
+
+    /// @brief Remove current page with safety check (used by confirmRemoveDialog).
+    function doRemoveCurrentPage() {
+        if (pages.length <= 1) {
+            statusMessage = "At least one page is required"
+            return
+        }
+        removeCurrentPage()
+    }
+
+    /// @brief Show the confirm remove dialog for page deletion.
+    function showConfirmRemoveDialog() {
+        confirmRemoveDialog.open()
     }
 
     function removeSelected() {
@@ -2688,6 +2754,11 @@ ApplicationWindow {
                 schemaVersion: "1.0.0",
                 projectId: projectId,
                 name: currentProjectName,
+                author: currentProjectAuthor || "",
+                description: currentProjectDescription || "",
+                createdAt: currentProjectCreated || "",
+                modifiedAt: currentProjectModified || "",
+                version: currentProjectVersion || "1.0.0",
                 entryPageId: normalizedPages.length > 0 ? normalizedPages[Math.min(currentPageIndex, normalizedPages.length - 1)].id : "page-1",
                 designResolution: {
                     width: 1920,
@@ -2875,7 +2946,14 @@ ApplicationWindow {
     function buildProjectDocument() {
         saveCurrentPageState()
         syncProjectDocumentFromPages(pages)
-        return cloneData(currentProjectDocument)
+        var doc = cloneData(currentProjectDocument)
+        doc.metadata = doc.metadata || {}
+        doc.metadata.author = currentProjectAuthor
+        doc.metadata.version = currentProjectVersion
+        doc.metadata.description = currentProjectDescription
+        doc.metadata.created = currentProjectCreated
+        doc.metadata.modified = currentProjectModified
+        return doc
     }
 
     function saveProject() {
@@ -2961,6 +3039,11 @@ ApplicationWindow {
         resetProject()
         currentProjectFile = filePath
         currentProjectName = projectData.name || "Untitled Project"
+        currentProjectAuthor = projectData.author || ""
+        currentProjectDescription = projectData.description || ""
+        currentProjectCreated = projectData.createdAt || ""
+        currentProjectModified = projectData.modifiedAt || ""
+        currentProjectVersion = projectData.version || "1.0.0"
         setProjectTags(projectData.tags || [])
 
         if (projectData.theme && projectData.theme.designerTarget) {
@@ -3320,6 +3403,57 @@ ApplicationWindow {
                 mainStack.replace(welcomePage)
             } else {
                 mainStack.replace(editorPage)
+            }
+        }
+    }
+
+    DesignerDialogs.NewProjectDialog {
+        id: newProjectDialog
+        color: panelAlt
+        borderColor: border
+        inkColor: ink
+        mutedInkColor: mutedInk
+        accentColor: accent
+        headingFontFamily: headingFont
+        bodyFontFamily: bodyFont
+
+        onProjectCreated: function(name, author, description, version, templateKey) {
+            currentProjectName = name
+            currentProjectAuthor = author
+            currentProjectDescription = description
+            currentProjectVersion = version
+            var now = new Date()
+            var dateStr = now.toISOString().slice(0, 19).replace("T", " ")
+            currentProjectCreated = dateStr
+            currentProjectModified = dateStr
+            pages = [makeDefaultPage(0, templateKey || "overview")]
+            syncPageModel()
+            currentPageIndex = 0
+            selectedTemplateKey = templateKey || "overview"
+            rebuildLibraryModel()
+            rebuildAssetModel()
+            loadComponents(pages[0].items)
+            fitCanvasToViewport()
+            if (designerState === "welcome") {
+                designerState = "editor"
+            }
+            statusMessage = "Created project: " + name
+            projectDirty = true
+        }
+
+        onRejected: {
+            if (pages.length === 0) {
+                pages = [makeDefaultPage(0, "overview")]
+                syncPageModel()
+                currentPageIndex = 0
+                selectedTemplateKey = "overview"
+                rebuildLibraryModel()
+                rebuildAssetModel()
+                loadComponents(pages[0].items)
+                fitCanvasToViewport()
+                if (designerState === "welcome") {
+                    designerState = "editor"
+                }
             }
         }
     }

@@ -7,6 +7,11 @@ import "../components" as DesignerComponents
 Item {
     id: projectPanel
     property string currentProjectName
+    property string currentProjectAuthor
+    property string currentProjectVersion
+    property string currentProjectDescription
+    property string currentProjectCreated
+    property string currentProjectModified
     property int themeIndex
     property var projectTags
     property int selectedProjectTagIndex
@@ -24,6 +29,9 @@ Item {
     property string bodyFontFamily
 
     signal currentProjectNameChanged(string name)
+    signal currentProjectAuthorChanged(string author)
+    signal currentProjectVersionChanged(string version)
+    signal currentProjectDescriptionChanged(string description)
     signal themeIndexChanged(int index)
     signal addProjectTag()
     signal removeSelectedProjectTag()
@@ -107,6 +115,101 @@ Item {
                     model: ["Ocean", "Control Room", "Slate"]
                     currentIndex: themeIndex
                     onActivated: themeIndexChanged(currentIndex)
+                }
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            radius: 14
+            color: panelAltColor
+            border.width: 1
+            border.color: borderColor
+            implicitHeight: 264
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 12
+                spacing: 8
+
+                Label {
+                    text: "Version Metadata"
+                    color: inkColor
+                    font.pixelSize: 13
+                    font.bold: true
+                    font.family: headingFontFamily
+                }
+
+                Label { text: "Author"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
+                TextField {
+                    Layout.fillWidth: true
+                    text: currentProjectAuthor
+                    color: inkColor
+                    selectedTextColor: "#08111b"
+                    selectionColor: highlightColor
+                    background: Rectangle {
+                        radius: 10
+                        color: panelColor
+                        border.width: 1
+                        border.color: borderColor
+                    }
+                    onEditingFinished: {
+                        currentProjectAuthorChanged(text)
+                    }
+                }
+
+                Label { text: "Version"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
+                TextField {
+                    Layout.fillWidth: true
+                    text: currentProjectVersion
+                    color: inkColor
+                    selectedTextColor: "#08111b"
+                    selectionColor: highlightColor
+                    background: Rectangle {
+                        radius: 10
+                        color: panelColor
+                        border.width: 1
+                        border.color: borderColor
+                    }
+                    onEditingFinished: {
+                        currentProjectVersionChanged(text)
+                    }
+                }
+
+                Label { text: "Description"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
+                TextField {
+                    Layout.fillWidth: true
+                    text: currentProjectDescription
+                    color: inkColor
+                    selectedTextColor: "#08111b"
+                    selectionColor: highlightColor
+                    background: Rectangle {
+                        radius: 10
+                        color: panelColor
+                        border.width: 1
+                        border.color: borderColor
+                    }
+                    onEditingFinished: {
+                        currentProjectDescriptionChanged(text)
+                    }
+                }
+
+                Label { text: "Created"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
+                Label {
+                    Layout.fillWidth: true
+                    text: currentProjectCreated
+                    color: inkColor
+                    font.pixelSize: 12
+                    font.family: bodyFontFamily
+                }
+
+                Label { text: "Modified"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
+                Label {
+                    Layout.fillWidth: true
+                    text: currentProjectModified
+                    color: inkColor
+                    font.pixelSize: 12
+                    font.family: bodyFontFamily
                 }
             }
         }

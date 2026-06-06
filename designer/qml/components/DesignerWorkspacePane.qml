@@ -115,11 +115,44 @@ RowLayout {
         Layout.fillHeight: true
 
         // Canvas panel (normal page editing mode)
-        DesignerCanvasPanel {
-            id: canvasPanel
+        ColumnLayout {
             anchors.fill: parent
             visible: root.designerContext.activeSidebarSection !== "deviceModel"
                      && root.designerContext.activeSidebarSection !== "fbEditor"
+            spacing: 0
+
+            MultiPageTabBar {
+                id: pageTabBar
+                Layout.fillWidth: true
+                implicitHeight: 36
+                panelColor: root.designerContext.panel
+                panelAltColor: root.designerContext.panelAlt
+                borderColor: root.designerContext.border
+                highlightColor: root.designerContext.highlight
+                inkColor: root.designerContext.ink
+                mutedInkColor: root.designerContext.mutedInk
+                bodyFontFamily: root.designerContext.bodyFont
+                pageModel: root.pageModel
+                currentIndex: root.designerContext.currentPageIndex
+
+                onSwitchPageRequested: function(index) {
+                    root.designerContext.switchPage(index)
+                }
+                onAddPageRequested: {
+                    root.designerContext.addPage()
+                }
+                onRemovePageRequested: function(index) {
+                    root.designerContext.showConfirmRemoveDialog()
+                }
+                onRenamePageRequested: function(index, newTitle) {
+                    root.designerContext.renamePage(index, newTitle)
+                }
+            }
+
+            DesignerCanvasPanel {
+                id: canvasPanel
+                Layout.fillWidth: true
+                Layout.fillHeight: true
 
             hasProject: root.hasProject
             pageModel: root.pageModel
@@ -294,6 +327,11 @@ RowLayout {
         panelVisible: root.designerContext.rightPanelVisible
         hasProject: root.hasProject
         currentProjectName: root.designerContext.currentProjectName
+        currentProjectAuthor: root.designerContext.currentProjectAuthor
+        currentProjectDescription: root.designerContext.currentProjectDescription
+        currentProjectVersion: root.designerContext.currentProjectVersion
+        currentProjectCreated: root.designerContext.currentProjectCreated
+        currentProjectModified: root.designerContext.currentProjectModified
         themeIndex: root.designerContext.themeIndex
         projectTags: root.designerContext.projectTags
         selectedProjectTagIndex: root.designerContext.selectedProjectTagIndex
