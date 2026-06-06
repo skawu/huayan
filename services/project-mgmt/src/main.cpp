@@ -58,16 +58,23 @@ int main() {
     std::string pgHost     = getEnv("PGHOST",     "localhost");
     std::string pgPort     = getEnv("PGPORT",     "5432");
     std::string pgUser     = getEnv("PGUSER",     "huayan");
-    std::string pgPassword = getEnv("PGPASSWORD", "huayan123");
+    std::string pgPassword = getEnv("PGPASSWORD", "");
     std::string pgDbName   = getEnv("PGDATABASE", "huayan_projects");
+    std::string pgSslMode  = getEnv("PGSSLMODE",  "require");
     int httpPort = std::atoi(getEnv("HTTP_PORT", "8081").c_str());
+
+    if (pgPassword.empty()) {
+        std::cerr << "WARNING: PGPASSWORD is not set. "
+                  << "Database authentication will fail without a password." << std::endl;
+    }
 
     // Build libpq connection string
     std::string conninfo = "host=" + pgHost
                          + " port=" + pgPort
                          + " user=" + pgUser
                          + " password=" + pgPassword
-                         + " dbname=" + pgDbName;
+                         + " dbname=" + pgDbName
+                         + " sslmode=" + pgSslMode;
 
     if (log) log->info("Connecting to PostgreSQL at {}:{}/{}", pgHost, pgPort, pgDbName);
 

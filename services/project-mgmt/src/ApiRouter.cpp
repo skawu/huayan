@@ -13,35 +13,40 @@ ApiRouter::ApiRouter(Database& db, ProjectService& projects,
     : db_(db), projects_(projects), versions_(versions) {}
 
 void ApiRouter::setupRoutes(httplib::Server& server) {
-    // CORS preflight
-    server.Options("/api/projects", [](const httplib::Request&, httplib::Response& res) {
-        res.set_header("Access-Control-Allow-Origin", "*");
+    // CORS — origin configurable via CORS_ORIGIN env var.
+    // Defaults to localhost origins for development; set to specific origin in production.
+    const std::string corsOrigin = []() {
+        const char* env = std::getenv("CORS_ORIGIN");
+        return env ? std::string(env) : std::string("http://localhost:*");
+    }();
+
+    auto setCors = [&corsOrigin](httplib::Response& res) {
+        res.set_header("Access-Control-Allow-Origin", corsOrigin);
         res.set_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
-        res.set_header("Access-Control-Allow-Headers", "Content-Type");
+        res.set_header("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    };
+
+    // CORS preflight
+    server.Options("/api/projects", [setCors](const httplib::Request&, httplib::Response& res) {
+        setCors(res);
         res.status = 204;
     });
 
     server.Options(R"(/api/projects/(\d+))",
-        [](const httplib::Request&, httplib::Response& res) {
-            res.set_header("Access-Control-Allow-Origin", "*");
-            res.set_header("Access-Control-Allow-Methods", "GET, PUT, DELETE, OPTIONS");
-            res.set_header("Access-Control-Allow-Headers", "Content-Type");
+        [setCors](const httplib::Request&, httplib::Response& res) {
+            setCors(res);
             res.status = 204;
         });
 
     server.Options(R"(/api/projects/(\d+)/versions)",
-        [](const httplib::Request&, httplib::Response& res) {
-            res.set_header("Access-Control-Allow-Origin", "*");
-            res.set_header("Access-Control-Allow-Methods", "GET, OPTIONS");
-            res.set_header("Access-Control-Allow-Headers", "Content-Type");
+        [setCors](const httplib::Request&, httplib::Response& res) {
+            setCors(res);
             res.status = 204;
         });
 
     server.Options(R"(/api/projects/(\d+)/versions/(\d+))",
-        [](const httplib::Request&, httplib::Response& res) {
-            res.set_header("Access-Control-Allow-Origin", "*");
-            res.set_header("Access-Control-Allow-Methods", "GET, OPTIONS");
-            res.set_header("Access-Control-Allow-Headers", "Content-Type");
+        [setCors](const httplib::Request&, httplib::Response& res) {
+            setCors(res);
             res.status = 204;
         });
 
@@ -102,7 +107,9 @@ void ApiRouter::handleHealth(const httplib::Request&, httplib::Response& res) {
                        R"("service":"huayan-project-mgmt",)"
                        R"("dependencies":{"postgres":)" + (pgOk ? "true" : "false") + "}}";
     res.status = httpStatus;
-    res.set_header("Access-Control-Allow-Origin", "*");
+    const char* corsOrigin = std::getenv("CORS_ORIGIN");
+    res.set_header("Access-Control-Allow-Origin",
+                   corsOrigin ? corsOrigin : "http://localhost:*");
     res.set_content(body, "application/json");
 }
 
@@ -279,7 +286,9 @@ int ApiRouter::extractVersion(const httplib::Request& req) {
 void ApiRouter::sendJson(httplib::Response& res, int status,
                          const std::string& body) {
     res.status = status;
-    res.set_header("Access-Control-Allow-Origin", "*");
+    const char* corsOrigin = std::getenv("CORS_ORIGIN");
+    res.set_header("Access-Control-Allow-Origin",
+                   corsOrigin ? corsOrigin : "http://localhost:*");
     res.set_content(body, "application/json");
 }
 

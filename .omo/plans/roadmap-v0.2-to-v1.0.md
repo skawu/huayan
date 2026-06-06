@@ -2050,7 +2050,7 @@ F1-F4                   → 依赖: ALL ABOVE    → 阻塞: 用户确认
 
 #### V1.0.0.0 — K8S 部署
 
-- [ ] 30. V1.0.0.0 — 实现 K8S 部署和 Helm Chart
+- [x] 30. V1.0.0.0 — 实现 K8S 部署和 Helm Chart
 
   **What to do**：
   - Kubernetes 部署包：

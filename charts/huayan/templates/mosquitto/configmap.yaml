@@ -16,7 +16,12 @@ data:
     listener 9001
     protocol websockets
 
-    allow_anonymous true
+    allow_anonymous false
+
+    # Password file for MQTT authentication
+    {{- if .Values.mosquitto.config.passwordFile }}
+    password_file {{ .Values.mosquitto.config.passwordFile }}
+    {{- end }}
 
     persistence true
     persistence_location /mosquitto/data/

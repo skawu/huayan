@@ -74,7 +74,7 @@ class Settings:
         default_factory=lambda: os.getenv("TDENGINE_USER", "root")
     )
     tdengine_password: str = field(
-        default_factory=lambda: os.getenv("TDENGINE_PASSWORD", "taosdata")
+        default_factory=lambda: os.getenv("TDENGINE_PASSWORD", "")
     )
     tdengine_database: str = field(
         default_factory=lambda: os.getenv("TDENGINE_DATABASE", "huayan_history")
