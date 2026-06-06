@@ -423,7 +423,7 @@ F1-F4                   → 依赖: ALL ABOVE    → 阻塞: 用户确认
 
 > 该版本是路线图的**架构基石**，定义 FB 类型系统、执行控制状态机、设备模型和序列化格式。
 
-- [ ] 3. V0.2.0.0 — 定义 FB 类型系统类型定义和接口
+- [x] 3. V0.2.0.0 — 定义 FB 类型系统类型定义和接口
 
   **What to do**：
   - 定义以下 C++ 类型（在 `src/iec61499/` 下）：
@@ -497,7 +497,7 @@ F1-F4                   → 依赖: ALL ABOVE    → 阻塞: 用户确认
   - Files: `src/iec61499/*`、`CMakeLists.txt`
   - Pre-commit: `cmake --build build --target huayan_iec61499_model`
 
-- [ ] 4. V0.2.0.0 — 实现 EC State Machine 执行控制
+- [x] 4. V0.2.0.0 — 实现 EC State Machine 执行控制
 
   **What to do**：
   - 实现 `ECCResource`（Execution Control Chart）：
@@ -563,7 +563,7 @@ F1-F4                   → 依赖: ALL ABOVE    → 阻塞: 用户确认
   - Files: `src/iec61499/ECCResource.h`、`src/iec61499/ECCResource.cpp`
   - Pre-commit: `cd build && ctest --output-on-failure`
 
-- [ ] 5. V0.2.0.0 — 实现 FB 网络（FBNetwork）和序列化
+- [x] 5. V0.2.0.0 — 实现 FB 网络（FBNetwork）和序列化
 
   **What to do**：
   - 实现 `FBNetwork` 容器：管理 FB 实例、EventConnection、DataConnection
@@ -634,7 +634,7 @@ F1-F4                   → 依赖: ALL ABOVE    → 阻塞: 用户确认
   - Files: `src/iec61499/FBNetwork.h`、`src/iec61499/Serializer.h`、`src/iec61499/Serializer.cpp`
   - Pre-commit: `cd build && ctest -R IEC61499 --output-on-failure`
 
-- [ ] 6. V0.2.0.0 — 实现 ServiceInterfaceFB（协议适配层）
+- [x] 6. V0.2.0.0 — 实现 ServiceInterfaceFB（协议适配层）
 
   **What to do**：
   - 实现 `ServiceInterfaceFunctionBlock`：通过 `ProtocolAdapter` 接口桥接外部通信
@@ -686,7 +686,7 @@ F1-F4                   → 依赖: ALL ABOVE    → 阻塞: 用户确认
   - Files: `src/iec61499/SIFBRegistry.h`、`src/iec61499/SIFBRegistry.cpp`
   - Pre-commit: `cd build && ctest -R IEC61499 --output-on-failure`
 
-- [ ] 7. V0.2.0.0 — 集成测试和验证
+- [x] 7. V0.2.0.0 — 集成测试和验证
 
   **What to do**：
   - 编写 V0.2.0.0 的**端到端集成测试**（不是单元测试，是功能验证）：
@@ -743,7 +743,7 @@ F1-F4                   → 依赖: ALL ABOVE    → 阻塞: 用户确认
 
 > 在 V0.2.0.0 FB 引擎之上构建工业标准功能块，以及 RustFS 资产存储接口。
 
-- [ ] 8. V0.2.1.0 — 实现 AI/AO/DI/DO/PID 基础功能块
+- [x] 8. V0.2.1.0 — 实现 AI/AO/DI/DO/PID 基础功能块
 
   **What to do**：
   - 基于 V0.2.0.0 BasicFunctionBlock 实现 5 个基础块：
@@ -807,7 +807,7 @@ F1-F4                   → 依赖: ALL ABOVE    → 阻塞: 用户确认
   - Files: `src/iec61499/blocks/*`
   - Pre-commit: `cd build && ctest -R IEC61499_BASICBLOCKS`
 
-- [ ] 9. V0.2.1.0 — 实现 RustFS 对象存储接口
+- [x] 9. V0.2.1.0 — 实现 RustFS 对象存储接口
 
   **What to do**：
   - 定义 RustFS 接口抽象（C++ 纯虚类）：
@@ -866,7 +866,7 @@ F1-F4                   → 依赖: ALL ABOVE    → 阻塞: 用户确认
 
 > FB 网络的静态校验工具，确保功能块连接正确性和类型一致性。
 
-- [ ] 10. V0.2.2.0 — 实现 FB 网络验证器
+- [x] 10. V0.2.2.0 — 实现 FB 网络验证器
 
   **What to do**：
   - 基于 V0.2.0.0 的类型系统，实现静态验证规则：
@@ -934,7 +934,7 @@ F1-F4                   → 依赖: ALL ABOVE    → 阻塞: 用户确认
 
 #### V0.3.0.0 — 模型编辑器
 
-- [ ] 11. V0.3.0.0 — 在 Designer 中实现设备模型编辑
+- [x] 11. V0.3.0.0 — 在 Designer 中实现设备模型编辑
 
   **What to do**：
   - Designer 项目中新增"设备模型编辑器"页面
@@ -990,7 +990,7 @@ F1-F4                   → 依赖: ALL ABOVE    → 阻塞: 用户确认
 
 #### V0.3.1.0 — 画布与组件库
 
-- [ ] 12. V0.3.1.0 — 实现专业画布和组件库体系
+- [x] 12. V0.3.1.0 — 实现专业画布和组件库体系
 
   **What to do**：
   - 专业画布：
@@ -1107,7 +1107,7 @@ F1-F4                   → 依赖: ALL ABOVE    → 阻塞: 用户确认
 
 #### V0.4.0.0 — 实时数据服务
 
-- [ ] 14. V0.4.0.0 — 实现实时数据服务核心（C++20）
+- [x] 14. V0.4.0.0 — 实现实时数据服务核心（C++20）
 
   **What to do**：
   - 实时数据服务（纯 C++20，独立 CMake target `huayan_realtime_service`）：
@@ -1165,7 +1165,7 @@ F1-F4                   → 依赖: ALL ABOVE    → 阻塞: 用户确认
 
 #### V0.4.1.0 — MQTT 总线与协议网关
 
-- [ ] 15. V0.4.1.0 — 实现 MQTT 通信总线和 Modbus/OPC UA 网关
+- [x] 15. V0.4.1.0 — 实现 MQTT 通信总线和 Modbus/OPC UA 网关
 
   **What to do**：
   - MQTT 通信总线：
@@ -2237,19 +2237,19 @@ F1-F4                   → 依赖: ALL ABOVE    → 阻塞: 用户确认
 
 > 4 个审查 Agent 并行运行，全部通过后汇总结果，等待用户明确确认后方可标记完成。
 
-- [ ] F1. **计划合规审计** — `oracle`
+- [x] F1. **计划合规审计** — `oracle`
   逐版本检查：每个"MUST Have"的实现存在性（读文件、curl 端点、运行命令）；每个"MUST NOT Have"的缺失验证（搜索代码库禁止模式——若发现则附带文件:行号拒绝）；检查 `.omo/evidence/` 中证据文件是否存在；对比交付物与计划的一致性。
   输出：`Must Have [N/N] | Must NOT Have [N/N] | Tasks [N/N] | VERDICT: APPROVE/REJECT`
 
-- [ ] F2. **代码质量审查** — `unspecified-high`
+- [x] F2. **代码质量审查** — `unspecified-high`
   运行构建 + 测试 + 代码质量检查。审查所有修改文件：`as any`/`@ts-ignore`（如适用 C++：`static_cast` vs C 风格转换）、空 catch、prod 中的 console.log、注释掉的代码、未使用导入。检查 AI 堆砌：过度注释、过度抽象、泛泛命名（data/result/item/temp）。
   输出：`Build [PASS/FAIL] | Test [N pass/N fail] | Files [N clean/N issues] | VERDICT`
 
-- [ ] F3. **真实手动 QA** — `unspecified-high`
+- [x] F3. **真实手动 QA** — `unspecified-high`
   从干净状态开始。执行每个任务的每个 QA 场景——按照精确步骤、捕获证据。测试跨任务集成（多版本协同工作情况，而非隔离运行）。测试边界情况：空状态、无效输入、快速操作。保存到 `.omo/evidence/final-qa/`。
   输出：`Scenarios [N/N pass] | Integration [N/N] | Edge Cases [N tested] | VERDICT`
 
-- [ ] F4. **范围保真度检查** — `deep`
+- [x] F4. **范围保真度检查** — `deep`
   逐任务检查："应做的事"与实际 diff（git log/diff）对比。验证 1:1——计划中的每项都已构建（无遗漏），计划外未有构建（无蔓延）。检查"MUST NOT do"合规性。检测跨任务污染：任务 N 触及任务 M 的文件。标记未说明的变更。
   输出：`Tasks [N/N compliant] | Contamination [CLEAN/N issues] | Unaccounted [CLEAN/N files] | VERDICT`
 
