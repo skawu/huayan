@@ -1,0 +1,270 @@
+#include "ApiRouter.h"
+#include "JsonUtils.h"
+
+#include <httplib.h>
+#include <iostream>
+#include <regex>
+#include <sstream>
+
+namespace huayan {
+
+ApiRouter::ApiRouter(Database& db, ProjectService& projects,
+                     VersionService& versions)
+    : db_(db), projects_(projects), versions_(versions) {}
+
+void ApiRouter::setupRoutes(httplib::Server& server) {
+    // CORS preflight
+    server.Options("/api/projects", [](const httplib::Request&, httplib::Response& res) {
+        res.set_header("Access-Control-Allow-Origin", "*");
+        res.set_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+        res.set_header("Access-Control-Allow-Headers", "Content-Type");
+        res.status = 204;
+    });
+
+    server.Options(R"(/api/projects/(\d+))",
+        [](const httplib::Request&, httplib::Response& res) {
+            res.set_header("Access-Control-Allow-Origin", "*");
+            res.set_header("Access-Control-Allow-Methods", "GET, PUT, DELETE, OPTIONS");
+            res.set_header("Access-Control-Allow-Headers", "Content-Type");
+            res.status = 204;
+        });
+
+    server.Options(R"(/api/projects/(\d+)/versions)",
+        [](const httplib::Request&, httplib::Response& res) {
+            res.set_header("Access-Control-Allow-Origin", "*");
+            res.set_header("Access-Control-Allow-Methods", "GET, OPTIONS");
+            res.set_header("Access-Control-Allow-Headers", "Content-Type");
+            res.status = 204;
+        });
+
+    server.Options(R"(/api/projects/(\d+)/versions/(\d+))",
+        [](const httplib::Request&, httplib::Response& res) {
+            res.set_header("Access-Control-Allow-Origin", "*");
+            res.set_header("Access-Control-Allow-Methods", "GET, OPTIONS");
+            res.set_header("Access-Control-Allow-Headers", "Content-Type");
+            res.status = 204;
+        });
+
+    // Project CRUD
+    server.Post("/api/projects", [this](const httplib::Request& req, httplib::Response& res) {
+        handleCreateProject(req, res);
+    });
+
+    server.Get("/api/projects", [this](const httplib::Request& req, httplib::Response& res) {
+        handleListProjects(req, res);
+    });
+
+    server.Get(R"(/api/projects/(\d+))",
+        [this](const httplib::Request& req, httplib::Response& res) {
+            handleGetProject(req, res);
+        });
+
+    server.Put(R"(/api/projects/(\d+))",
+        [this](const httplib::Request& req, httplib::Response& res) {
+            handleUpdateProject(req, res);
+        });
+
+    server.Delete(R"(/api/projects/(\d+))",
+        [this](const httplib::Request& req, httplib::Response& res) {
+            handleDeleteProject(req, res);
+        });
+
+    // Version history
+    server.Get(R"(/api/projects/(\d+)/versions)",
+        [this](const httplib::Request& req, httplib::Response& res) {
+            handleListVersions(req, res);
+        });
+
+    server.Get(R"(/api/projects/(\d+)/versions/(\d+))",
+        [this](const httplib::Request& req, httplib::Response& res) {
+            handleGetVersion(req, res);
+        });
+
+    // Health check
+    server.Get("/health", [](const httplib::Request&, httplib::Response& res) {
+        res.set_content(R"({"status":"ok"})", "application/json");
+    });
+
+    std::cout << "[ApiRouter] Routes registered." << std::endl;
+}
+
+// ── Route handlers ─────────────────────────────────────────────
+
+void ApiRouter::handleCreateProject(const httplib::Request& req,
+                                    httplib::Response& res) {
+    try {
+        std::string name = json::extractString(req.body, "name");
+        if (name.empty()) {
+            sendError(res, 400, "Missing required field: 'name'");
+            return;
+        }
+        std::string description = json::extractString(req.body, "description");
+
+        std::string json = projects_.createProject(name, description);
+        sendJson(res, 201, json);
+    } catch (const std::exception& e) {
+        std::cerr << "[ApiRouter] createProject error: " << e.what() << std::endl;
+        sendError(res, 500, "Internal server error");
+    }
+}
+
+void ApiRouter::handleListProjects(const httplib::Request& req,
+                                   httplib::Response& res) {
+    try {
+        std::string json = projects_.listProjects();
+        sendJson(res, 200, json);
+    } catch (const std::exception& e) {
+        std::cerr << "[ApiRouter] listProjects error: " << e.what() << std::endl;
+        sendError(res, 500, "Internal server error");
+    }
+}
+
+void ApiRouter::handleGetProject(const httplib::Request& req,
+                                 httplib::Response& res) {
+    try {
+        int id = extractId(req);
+        if (id <= 0) {
+            sendError(res, 400, "Invalid project ID");
+            return;
+        }
+
+        std::string json = projects_.getProject(id);
+        if (json.empty()) {
+            sendError(res, 404, "Project not found");
+            return;
+        }
+
+        sendJson(res, 200, json);
+    } catch (const std::exception& e) {
+        std::cerr << "[ApiRouter] getProject error: " << e.what() << std::endl;
+        sendError(res, 500, "Internal server error");
+    }
+}
+
+void ApiRouter::handleUpdateProject(const httplib::Request& req,
+                                    httplib::Response& res) {
+    try {
+        int id = extractId(req);
+        if (id <= 0) {
+            sendError(res, 400, "Invalid project ID");
+            return;
+        }
+
+        std::string name = json::extractString(req.body, "name");
+        if (name.empty()) {
+            sendError(res, 400, "Missing required field: 'name'");
+            return;
+        }
+        std::string description = json::extractString(req.body, "description");
+
+        std::string json = projects_.updateProject(id, name, description);
+        if (json.empty()) {
+            sendError(res, 404, "Project not found");
+            return;
+        }
+
+        sendJson(res, 200, json);
+    } catch (const std::exception& e) {
+        std::cerr << "[ApiRouter] updateProject error: " << e.what() << std::endl;
+        sendError(res, 500, "Internal server error");
+    }
+}
+
+void ApiRouter::handleDeleteProject(const httplib::Request& req,
+                                    httplib::Response& res) {
+    try {
+        int id = extractId(req);
+        if (id <= 0) {
+            sendError(res, 400, "Invalid project ID");
+            return;
+        }
+
+        bool deleted = projects_.deleteProject(id);
+        if (!deleted) {
+            sendError(res, 404, "Project not found");
+            return;
+        }
+
+        sendJson(res, 200, R"({"deleted":true})");
+    } catch (const std::exception& e) {
+        std::cerr << "[ApiRouter] deleteProject error: " << e.what() << std::endl;
+        sendError(res, 500, "Internal server error");
+    }
+}
+
+void ApiRouter::handleListVersions(const httplib::Request& req,
+                                   httplib::Response& res) {
+    try {
+        int id = extractId(req);
+        if (id <= 0) {
+            sendError(res, 400, "Invalid project ID");
+            return;
+        }
+
+        std::string json = versions_.listVersions(id);
+        sendJson(res, 200, json);
+    } catch (const std::exception& e) {
+        std::cerr << "[ApiRouter] listVersions error: " << e.what() << std::endl;
+        sendError(res, 500, "Internal server error");
+    }
+}
+
+void ApiRouter::handleGetVersion(const httplib::Request& req,
+                                 httplib::Response& res) {
+    try {
+        int id = extractId(req);
+        if (id <= 0) {
+            sendError(res, 400, "Invalid project ID");
+            return;
+        }
+
+        int version = extractVersion(req);
+        if (version <= 0) {
+            sendError(res, 400, "Invalid version number");
+            return;
+        }
+
+        std::string json = versions_.getVersion(id, version);
+        if (json.empty()) {
+            sendError(res, 404, "Version not found");
+            return;
+        }
+
+        sendJson(res, 200, json);
+    } catch (const std::exception& e) {
+        std::cerr << "[ApiRouter] getVersion error: " << e.what() << std::endl;
+        sendError(res, 500, "Internal server error");
+    }
+}
+
+// ── Helpers ────────────────────────────────────────────────────
+
+int ApiRouter::extractId(const httplib::Request& req) {
+    if (req.matches.size() >= 2) {
+        return std::atoi(req.matches[1].str().c_str());
+    }
+    return -1;
+}
+
+int ApiRouter::extractVersion(const httplib::Request& req) {
+    if (req.matches.size() >= 3) {
+        return std::atoi(req.matches[2].str().c_str());
+    }
+    return -1;
+}
+
+void ApiRouter::sendJson(httplib::Response& res, int status,
+                         const std::string& body) {
+    res.status = status;
+    res.set_header("Access-Control-Allow-Origin", "*");
+    res.set_content(body, "application/json");
+}
+
+void ApiRouter::sendError(httplib::Response& res, int status,
+                          const std::string& message) {
+    json::Object obj;
+    obj.addStr("error", message);
+    sendJson(res, status, obj.str());
+}
+
+} // namespace huayan

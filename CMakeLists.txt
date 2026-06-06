@@ -23,6 +23,7 @@ get_filename_component(CMAKE_INSTALL_PREFIX "${CMAKE_INSTALL_PREFIX}" ABSOLUTE C
 # ── 构建目标选项 ──────────────────────────────────────────
 option(HUAYAN_BUILD_CORE "Build Qt-based core targets (runtime, designer, etc.)" ON)
 option(HUAYAN_BUILD_REALTIME "Build real-time data service (standalone C++20)" ON)
+option(HUAYAN_BUILD_PROJECT_MGMT "Build project management service (standalone C++20)" ON)
 option(HUAYAN_BUILD_GATEWAYS "Build protocol gateways (modbus, opcua, standalone C++20)" ON)
 option(HUAYAN_BUILD_TESTS "Build Huayan unit tests" ON)
 
@@ -102,6 +103,11 @@ endif()
 # ── 微服务（V0.4+，独立 C++20，不依赖 Qt）─────────────────
 if(HUAYAN_BUILD_REALTIME)
     add_subdirectory(services/realtime)
+endif()
+
+# ── 项目管理服务（V0.4.2+，独立 C++20，不依赖 Qt）─────────────
+if(HUAYAN_BUILD_PROJECT_MGMT)
+    add_subdirectory(services/project-mgmt)
 endif()
 
 # ── 协议网关（V0.4.1+，独立 C++20，不依赖 Qt）──────────────
