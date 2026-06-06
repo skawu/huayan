@@ -27,6 +27,9 @@ private:
     ProjectService& projects_;
     VersionService& versions_;
 
+    // ── Health ──────────────────────────────────────────────────
+    void handleHealth(const httplib::Request& req, httplib::Response& res);
+
     // Route handlers
     void handleCreateProject(const httplib::Request& req, httplib::Response& res);
     void handleListProjects(const httplib::Request& req, httplib::Response& res);

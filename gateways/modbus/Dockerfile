@@ -7,6 +7,7 @@ FROM ubuntu:22.04 AS builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential cmake ninja-build git ca-certificates \
+    libspdlog-dev \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /build

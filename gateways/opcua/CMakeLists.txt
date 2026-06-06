@@ -23,6 +23,14 @@ if(NOT open62541_FOUND)
     FetchContent_MakeAvailable(open62541)
 endif()
 
+# ── spdlog (structured JSON logging) ──────────────────────────
+include(FetchContent)
+FetchContent_Declare(spdlog
+    GIT_REPOSITORY https://github.com/gabime/spdlog.git
+    GIT_TAG v1.15.0
+)
+FetchContent_MakeAvailable(spdlog)
+
 # ── huayan_opcua_gateway executable ──────────────────────────────
 add_executable(huayan_opcua_gateway
     src/opcua_gateway.cpp
@@ -31,6 +39,7 @@ add_executable(huayan_opcua_gateway
 target_link_libraries(huayan_opcua_gateway PRIVATE
     ${PAHO_CPP_TARGET}
     open62541::open62541
+    spdlog::spdlog_header_only
 )
 
 target_include_directories(huayan_opcua_gateway PRIVATE

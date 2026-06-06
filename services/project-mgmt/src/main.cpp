@@ -10,6 +10,8 @@
 #include <string>
 
 #include <httplib.h>
+#include <spdlog/spdlog.h>
+#include <spdlog/sinks/stdout_color_sinks.h>
 
 #include "ApiRouter.h"
 #include "Database.h"
@@ -36,8 +38,21 @@ static std::string getEnv(const char* key, const std::string& defaultVal) {
 }
 
 int main() {
-    std::cout << "=== Huayan Project Management Service (V0.4.2.0) ==="
-              << std::endl;
+    // ── Setup structured logging ─────────────────────────────────
+    auto logger = spdlog::stdout_color_mt("project-mgmt");
+    if (logger) {
+        logger->set_pattern(
+            "{\"timestamp\":\"%Y-%m-%dT%H:%M:%S.%eZ\","
+            "\"level\":\"%^%l%$\","
+            "\"logger\":\"%n\","
+            "\"message\":\"%v\","
+            "\"service\":\"huayan-project-mgmt\","
+            "\"version\":\"0.8.0.0\"}");
+        logger->set_level(spdlog::level::trace);
+    }
+
+    auto log = spdlog::get("project-mgmt");
+    if (log) log->info("=== Huayan Project Management Service (V0.4.2.0) ===");
 
     // ── Configuration from environment ──────────────────────────
     std::string pgHost     = getEnv("PGHOST",     "localhost");
@@ -54,8 +69,7 @@ int main() {
                          + " password=" + pgPassword
                          + " dbname=" + pgDbName;
 
-    std::cout << "[Main] Connecting to PostgreSQL at "
-              << pgHost << ":" << pgPort << "/" << pgDbName << std::endl;
+    if (log) log->info("Connecting to PostgreSQL at {}:{}/{}", pgHost, pgPort, pgDbName);
 
     try {
         // ── Initialize database connection pool ─────────────────
@@ -69,12 +83,11 @@ int main() {
             sqlPath = fs::current_path() / "sql" / "001_init.sql";
         }
 
-        std::cout << "[Main] Loading migration from: "
-                  << fs::absolute(sqlPath) << std::endl;
+        if (log) log->info("Loading migration from: {}", fs::absolute(sqlPath).string());
 
         std::string migrationSql = loadSqlFile(sqlPath.string());
         if (!db.migrate(migrationSql)) {
-            std::cerr << "[Main] Schema migration failed!" << std::endl;
+            if (log) log->error("Schema migration failed!");
             return 1;
         }
 
@@ -98,11 +111,11 @@ int main() {
         server.set_exception_handler([](const httplib::Request&,
                                         httplib::Response& res,
                                         std::exception_ptr ep) {
+            auto log = spdlog::get("project-mgmt");
             try {
                 std::rethrow_exception(ep);
             } catch (const std::exception& e) {
-                std::cerr << "[Server] Unhandled exception: " << e.what()
-                          << std::endl;
+                if (log) log->error("Unhandled exception: {}", e.what());
             }
             res.status = 500;
             res.set_content(R"({"error":"Internal server error"})",
@@ -113,19 +126,20 @@ int main() {
         router.setupRoutes(server);
 
         // ── Start server ──────────────────────────────────────
-        std::cout << "[Main] Starting HTTP server on port "
-                  << httpPort << "..." << std::endl;
+        if (log) log->info("Starting HTTP server on port {}...", httpPort);
 
         if (!server.listen("0.0.0.0", httpPort)) {
-            std::cerr << "[Main] Failed to start HTTP server on port "
-                      << httpPort << std::endl;
+            if (log) log->error("Failed to start HTTP server on port {}", httpPort);
             return 1;
         }
 
     } catch (const std::exception& e) {
-        std::cerr << "[Main] Fatal error: " << e.what() << std::endl;
+        auto log = spdlog::get("project-mgmt");
+        if (log) log->error("Fatal error: {}", e.what());
+        else spdlog::error("[Main] Fatal error: {}", e.what());
         return 1;
     }
 
+    spdlog::drop("project-mgmt");
     return 0;
 }

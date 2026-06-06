@@ -1,0 +1,263 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls
+import "../theme/HyDesignTokens.qml"
+
+/*!
+    \qmltype HyButton
+    \brief Industrial control button for real-time tag interaction.
+
+    Features:
+    - Momentary or toggle/latching mode
+    - Color-coded states (Start=green, Stop=red, etc.)
+    - Visual feedback on press/release
+    - Emits tag command on activation
+    - Quality-aware disabled state
+*/
+
+Item {
+    id: root
+
+    // ── Public Properties ──────────────────────────────────────
+
+    /// Button label text
+    property string text: "Button"
+
+    /// Button style: "start", "stop", "primary", "secondary"
+    property string buttonStyle: "primary"
+
+    /// Momentary (auto-release) or toggle (latching)
+    property bool isMomentary: true
+
+    /// Current toggle state (for toggle mode)
+    property bool toggled: false
+
+    /// Tag path for the control command (area/device/tag)
+    property string tagPath: ""
+
+    /// Area segment for MQTT action topic
+    property string actionArea: ""
+
+    /// Device segment for MQTT action topic
+    property string actionDevice: ""
+
+    /// Tag segment for MQTT action topic
+    property string actionTag: ""
+
+    /// Action type: "toggle", "ramp", "pulse", "setpoint"
+    property string actionType: "toggle"
+
+    /// Value to publish when activated
+    property double commandValue: 1.0
+
+    /// Value to publish when deactivated (momentary release)
+    property double releaseValue: 0.0
+
+    /// For ramp: target value
+    property double rampTarget: 0.0
+
+    /// For ramp: duration in seconds
+    property double rampDuration: 5.0
+
+    /// For pulse: duration in milliseconds
+    property int pulseDurationMs: 500
+
+    /// Tag quality: 0=Good, 1=Bad, 2=Uncertain
+    property int tagQuality: 0
+
+    /// Busy/processing indicator
+    property bool busy: false
+
+    /// Disabled state
+    property bool disabled: false
+
+    /// Reference to the ActionExecutor context property
+    property var actionExecutor: null
+
+    implicitWidth: 100
+    implicitHeight: 40
+
+    // ── Signals ────────────────────────────────────────────────
+
+    /// Emitted when button is pressed/activated
+    signal activated(double value)
+
+    /// Emitted when button is released/deactivated
+    signal deactivated(double value)
+
+    /// Emitted when an action completes via ActionExecutor
+    signal actionCompleted(string actionId, bool success, string message)
+
+    /// Emitted when an action fails via ActionExecutor
+    signal actionFailed(string actionId, string errorMessage)
+
+    // ── Helper: Execute action via ActionExecutor ──────────────
+
+    /// Execute an action through ActionExecutor and optionally connect result callbacks
+    function execAction(type, value, callback) {
+        if (!root.actionExecutor) return ""
+
+        var area = root.actionArea.length > 0 ? root.actionArea : "default"
+        var device = root.actionDevice.length > 0 ? root.actionDevice : "default"
+
+        var actionId
+        if (type === "ramp" || type === "pulse") {
+            actionId = root.actionExecutor.executeActionEx(
+                type, area, device, root.actionTag,
+                value, root.rampTarget, root.rampDuration, root.pulseDurationMs, "dashboard")
+        } else {
+            actionId = root.actionExecutor.executeAction(
+                type, area, device, root.actionTag, value, "dashboard")
+        }
+
+        if (actionId && actionId.length > 0 && callback) {
+            // Connect to actionCompleted/actionFailed for the callback
+            var completedConn = function(aid, ok, msg) {
+                if (aid === actionId) {
+                    root.actionCompleted.disconnect(completedConn)
+                    root.actionFailed.disconnect(failedConn)
+                    root.busy = false
+                    callback(aid, ok, msg)
+                }
+            }
+            var failedConn = function(aid, err) {
+                if (aid === actionId) {
+                    root.actionCompleted.disconnect(completedConn)
+                    root.actionFailed.disconnect(failedConn)
+                    root.busy = false
+                    root.actionFailed(aid, err)
+                    if (callback) callback(aid, false, err)
+                }
+            }
+            root.actionCompleted.connect(completedConn)
+            root.actionFailed.connect(failedConn)
+            root.busy = true
+        }
+
+        return actionId || ""
+    }
+
+    // ── State colors ───────────────────────────────────────────
+    readonly property color __baseColor:
+        disabled ? "#616161" :
+        buttonStyle === "start" ? "#4CAF50" :
+        buttonStyle === "stop"  ? "#F44336" :
+        buttonStyle === "primary" ? "#1976D2" :
+        "#37474F"
+
+    readonly property color __hoverColor:
+        disabled ? "#616161" :
+        buttonStyle === "start" ? "#66BB6A" :
+        buttonStyle === "stop"  ? "#EF5350" :
+        buttonStyle === "primary" ? "#2196F3" :
+        "#455A64"
+
+    readonly property color __pressedColor:
+        disabled ? "#616161" :
+        buttonStyle === "start" ? "#388E3C" :
+        buttonStyle === "stop"  ? "#D32F2F" :
+        buttonStyle === "primary" ? "#1565C0" :
+        "#263238"
+
+    // ── Visual ─────────────────────────────────────────────────
+    Rectangle {
+        anchors.fill: parent
+        radius: 6
+        color: mouseArea.pressed ? __pressedColor :
+               mouseArea.containsMouse ? __hoverColor :
+               toggled && !isMomentary ? __pressedColor :
+               __baseColor
+        border.width: disabled || tagQuality === 1 ? 2 : 1
+        border.color: tagQuality === 1 ? "#F44336" :
+                      tagQuality === 2 ? "#FFC107" :
+                      "#90A4AE"
+
+        Behavior on color {
+            ColorAnimation { duration: 100 }
+        }
+
+        // Content row
+        Row {
+            anchors.centerIn: parent
+            spacing: 6
+
+            // Busy indicator
+            BusyIndicator {
+                width: 16
+                height: 16
+                running: root.busy
+                visible: root.busy
+                anchors.verticalCenter: parent.verticalCenter
+            }
+
+            // Label
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.text
+                font.pixelSize: 12
+                font.bold: true
+                color: disabled ? "#9E9E9E" : "white"
+            }
+        }
+
+        // Quality indicator dot
+        Rectangle {
+            anchors.top: parent.top
+            anchors.right: parent.right
+            anchors.margins: 4
+            width: 6
+            height: 6
+            radius: 3
+            visible: tagQuality !== 0
+            color: tagQuality === 1 ? "#F44336" :
+                   tagQuality === 2 ? "#FFC107" : "transparent"
+        }
+
+        MouseArea {
+            id: mouseArea
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: disabled || tagQuality === 1 ? Qt.ArrowCursor : Qt.PointingHandCursor
+            enabled: !disabled && tagQuality !== 1
+
+            onPressed: {
+                // Use ActionExecutor if available and configured
+                var useExecutor = root.actionExecutor !== null
+                                 && root.actionArea.length > 0
+                                 && root.actionTag.length > 0
+
+                if (useExecutor && !root.isMomentary) {
+                    // Toggle: use toggled state
+                    root.toggled = !root.toggled
+                    var toggleValue = root.toggled ? root.commandValue : root.releaseValue
+                    execAction("toggle", toggleValue, function(aid, ok, msg) {
+                        if (!ok) root.toggled = !root.toggled // revert on failure
+                    })
+                } else if (useExecutor) {
+                    // Momentary: execute on press
+                    var aid = execAction(root.actionType, root.commandValue)
+                    root.activated(root.commandValue)
+                } else if (root.isMomentary) {
+                    root.activated(root.commandValue)
+                } else {
+                    root.toggled = !root.toggled
+                    if (root.toggled) {
+                        root.activated(root.commandValue)
+                    } else {
+                        root.deactivated(root.releaseValue)
+                    }
+                }
+            }
+
+            onReleased: {
+                if (!(root.actionExecutor !== null
+                      && root.actionArea.length > 0
+                      && root.actionTag.length > 0)
+                    && root.isMomentary) {
+                    root.deactivated(root.releaseValue)
+                }
+            }
+        }
+    }
+}

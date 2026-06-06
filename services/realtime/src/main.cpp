@@ -14,9 +14,11 @@
 #include <csignal>
 #include <cstdlib>
 #include <filesystem>
-#include <iostream>
 #include <string>
 #include <fstream>
+
+#include <spdlog/spdlog.h>
+#include <spdlog/sinks/stdout_color_sinks.h>
 
 using namespace huayan::realtime;
 
@@ -30,10 +32,18 @@ static void signalHandler(int /*sig*/)
 
 static void printUsage(const char* prog)
 {
-    std::cerr << "Usage: " << prog << " [OPTIONS]\n"
-              << "  --broker   URI    MQTT broker URI (default: tcp://localhost:1883)\n"
-              << "  --data-dir PATH   Data directory (default: ./data)\n"
-              << "  --help            Show this help\n";
+    auto log = spdlog::get("realtime");
+    if (!log) {
+        spdlog::error("Usage: {} [OPTIONS]\n"
+                      "  --broker   URI    MQTT broker URI (default: tcp://localhost:1883)\n"
+                      "  --data-dir PATH   Data directory (default: ./data)\n"
+                      "  --help            Show this help", prog);
+    } else {
+        log->info("Usage: {} [OPTIONS]\n"
+                  "  --broker   URI    MQTT broker URI (default: tcp://localhost:1883)\n"
+                  "  --data-dir PATH   Data directory (default: ./data)\n"
+                  "  --help            Show this help", prog);
+    }
 }
 
 int main(int argc, char* argv[])
@@ -53,31 +63,46 @@ int main(int argc, char* argv[])
         } else if (arg == "--data-dir" && i + 1 < argc) {
             dataDir = argv[++i];
         } else {
-            std::cerr << "Unknown option: " << arg << "\n";
+            auto log = spdlog::get("realtime");
+            if (log) log->error("Unknown option: {}", arg);
+            else spdlog::error("Unknown option: {}", arg);
             printUsage(argv[0]);
             return 1;
         }
     }
 
+    // ── Setup structured logging ─────────────────────────────────
+    auto logger = spdlog::stdout_color_mt("realtime");
+    if (logger) {
+        logger->set_pattern(
+            "{\"timestamp\":\"%Y-%m-%dT%H:%M:%S.%eZ\","
+            "\"level\":\"%^%l%$\","
+            "\"logger\":\"%n\","
+            "\"message\":\"%v\","
+            "\"service\":\"huayan-realtime\","
+            "\"version\":\"0.8.0.0\"}");
+        logger->set_level(spdlog::level::trace);
+    }
+
+    auto log = spdlog::get("realtime");
+
     // ── Ensure data directory exists ────────────────────────────
     std::error_code ec;
     std::filesystem::create_directories(dataDir, ec);
     if (ec) {
-        std::cerr << "Failed to create data directory '" << dataDir << "': "
-                  << ec.message() << std::endl;
+        if (log) log->error("Failed to create data directory '{}': {}", dataDir, ec.message());
+        else spdlog::error("Failed to create data directory '{}': {}", dataDir, ec.message());
         return 1;
     }
 
-    std::cout << "╔══════════════════════════════════════════════╗\n"
-              << "║  Huayan Real-time Data Service  V0.4.0.0    ║\n"
-              << "╠══════════════════════════════════════════════╣\n"
-              << "║  Broker  : " << brokerUri;
-    for (size_t pad = brokerUri.size(); pad < 32; ++pad) std::cout << ' ';
-    std::cout << "║\n"
-              << "║  Data Dir: " << dataDir;
-    for (size_t pad = dataDir.size(); pad < 32; ++pad) std::cout << ' ';
-    std::cout << "║\n"
-              << "╚══════════════════════════════════════════════╝\n" << std::endl;
+    if (log) {
+        log->info("╔══════════════════════════════════════════════╗");
+        log->info("║  Huayan Real-time Data Service  V0.4.0.0    ║");
+        log->info("╠══════════════════════════════════════════════╣");
+        log->info("║  Broker  : {}", brokerUri);
+        log->info("║  Data Dir: {}", dataDir);
+        log->info("╚══════════════════════════════════════════════╝");
+    }
 
     // ── Core components ─────────────────────────────────────────
     TagManager tagManager;
@@ -89,7 +114,7 @@ int main(int argc, char* argv[])
     tagManager.registerTag("plant1/boiler1/status", "bool");
     tagManager.registerTag("plant1/pump1/flow_rate", "float");
     tagManager.registerTag("plant1/pump1/runtime", "int");
-    std::cout << "[Main] Registered " << tagManager.count() << " demo tags." << std::endl;
+    if (log) log->info("Registered {} demo tags.", tagManager.count());
 
     // Ensure DataCache has enough buffers.
     dataCache.ensureCapacity(tagManager.count());
@@ -99,7 +124,7 @@ int main(int argc, char* argv[])
 
     // Incoming messages: write to DataCache.
     forwarder.setMessageCallback([&](const std::string& topic, const std::string& payload) {
-        std::cout << "[Main] RX " << topic << " => " << payload << std::endl;
+        if (log) log->info("RX {} => {}", topic, payload);
 
         // Extract tag path from topic: "huayan/v1/tags/{area}/{device}/{tag}"
         const std::string prefix = "huayan/v1/tags/";
@@ -114,10 +139,10 @@ int main(int argc, char* argv[])
                 try {
                     dataCache.write(entry->id, tv);
                 } catch (const std::exception& e) {
-                    std::cerr << "[Main] Write error: " << e.what() << std::endl;
+                    if (log) log->error("Write error: {}", e.what());
                 }
             } else {
-                std::cerr << "[Main] Unknown tag path: " << tagPath << std::endl;
+                if (log) log->warn("Unknown tag path: {}", tagPath);
             }
         }
     });
@@ -125,14 +150,14 @@ int main(int argc, char* argv[])
     // Connection status.
     forwarder.setConnectionCallback([&](bool connected) {
         if (connected) {
-            std::cout << "[Main] MQTT connected. Subscribing to tag topics..." << std::endl;
+            if (log) log->info("MQTT connected. Subscribing to tag topics...");
             forwarder.subscribe("huayan/v1/tags/#", 1);
         }
     });
 
     if (!forwarder.connect()) {
-        std::cerr << "[Main] Failed to connect to MQTT broker. "
-                  << "Check that a broker is running at " << brokerUri << std::endl;
+        if (log) log->error("Failed to connect to MQTT broker. "
+                            "Check that a broker is running at {}", brokerUri);
         // Don't exit — the service can still function without MQTT for local testing.
     }
 
@@ -142,24 +167,25 @@ int main(int argc, char* argv[])
                                "huayan-realtime",
                                "0.5.0.0");
 
-    // Custom health callback: include tag count and cache stats.
+    // Custom health callback: include tag count, cache stats, and dependency info.
     discovery.setHealthCallback([&]() -> std::string {
         auto now = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::system_clock::now().time_since_epoch()).count();
-        std::string status = forwarder.isConnected() ? "ok" : "degraded";
-        return "{\"status\":\"" + status + "\","
+        return "{\"status\":\"ok\","
                "\"uptime\":" + std::to_string(discovery.uptimeSec()) + ","
                "\"version\":\"0.5.0.0\","
                "\"tags\":" + std::to_string(tagManager.count()) + ","
                "\"cache_buffers\":" + std::to_string(dataCache.bufferCount()) + ","
-               "\"mqtt_connected\":" + (forwarder.isConnected() ? "true" : "false") + ","
+               "\"dependencies\":{"
+               "\"mqtt\":{\"connected\":" + (forwarder.isConnected() ? "true" : "false") + "}"
+               "},"
                "\"timestamp\":" + std::to_string(now) + "}";
     });
 
     // Connect with retry (max 5 attempts, 3s apart).
     if (!discovery.connect(5, 3000)) {
-        std::cerr << "[Main] Discovery service failed to connect to MQTT broker. "
-                  << "Heartbeat and health check will be unavailable." << std::endl;
+        if (log) log->error("Discovery service failed to connect to MQTT broker. "
+                            "Heartbeat and health check will be unavailable.");
     }
 
     // ── Event Loop ──────────────────────────────────────────────
@@ -168,10 +194,12 @@ int main(int argc, char* argv[])
 
     // Periodic status report every 30 seconds.
     eventLoop.addTimer(30000, [&]() {
-        std::cout << "[Status] Tags: " << tagManager.count()
-                  << " | Cache buffers: " << dataCache.bufferCount()
-                  << " | MQTT: " << (forwarder.isConnected() ? "connected" : "disconnected")
-                  << std::endl;
+        if (log) {
+            log->info("Status — Tags: {} | Cache buffers: {} | MQTT: {}",
+                      tagManager.count(),
+                      dataCache.bufferCount(),
+                      forwarder.isConnected() ? "connected" : "disconnected");
+        }
 
         // Publish discovery heartbeat (V0.5.0.0).
         if (discovery.isConnected()) {
@@ -183,14 +211,15 @@ int main(int argc, char* argv[])
     signal(SIGINT, signalHandler);
     signal(SIGTERM, signalHandler);
 
-    std::cout << "[Main] Starting event loop..." << std::endl;
+    if (log) log->info("Starting event loop...");
     eventLoop.run();
 
     // ── Shutdown ────────────────────────────────────────────────
-    std::cout << "[Main] Shutting down..." << std::endl;
+    if (log) log->info("Shutting down...");
     forwarder.disconnect();
     g_eventLoop = nullptr;
 
-    std::cout << "[Main] Done." << std::endl;
+    if (log) log->info("Done.");
+    spdlog::drop("realtime");
     return 0;
 }

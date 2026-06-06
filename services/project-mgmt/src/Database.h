@@ -45,6 +45,9 @@ public:
     // Run a single SQL statement with no results
     bool execute(const std::string& sql);
 
+    // Check if database is reachable
+    bool ping();
+
 private:
     std::string conninfo_;
     size_t poolSize_;

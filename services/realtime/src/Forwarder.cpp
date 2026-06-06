@@ -3,6 +3,8 @@
 #include <chrono>
 #include <iostream>
 #include <thread>
+
+#include <spdlog/spdlog.h>
 #include <mqtt/async_client.h>
 
 namespace huayan {
@@ -69,14 +71,15 @@ Forwarder::~Forwarder()
 
 bool Forwarder::connect()
 {
+    auto log = spdlog::get("realtime");
     try {
         client_->connect(*connectOpts_)->wait();
         connected_.store(true, std::memory_order_release);
         reconnectDelaySec_ = BASE_RECONNECT_DELAY_SEC;
-        std::cout << "[Forwarder] Connected to " << brokerUri_ << std::endl;
+        if (log) log->info("[Forwarder] Connected to {}", brokerUri_);
         return true;
     } catch (const mqtt::exception& e) {
-        std::cerr << "[Forwarder] Connect failed: " << e.what() << std::endl;
+        if (log) log->error("[Forwarder] Connect failed: {}", e.what());
         connected_.store(false, std::memory_order_release);
         return false;
     }
@@ -85,10 +88,11 @@ bool Forwarder::connect()
 void Forwarder::disconnect()
 {
     if (!connected_.load(std::memory_order_acquire)) return;
+    auto log = spdlog::get("realtime");
     try {
         client_->disconnect()->wait();
     } catch (const mqtt::exception& e) {
-        std::cerr << "[Forwarder] Disconnect error: " << e.what() << std::endl;
+        if (log) log->error("[Forwarder] Disconnect error: {}", e.what());
     }
     connected_.store(false, std::memory_order_release);
 }
@@ -99,22 +103,24 @@ void Forwarder::publishTag(const std::string& area,
                            const std::string& jsonPayload)
 {
     if (!connected_.load(std::memory_order_acquire)) return;
+    auto log = spdlog::get("realtime");
 
     std::string topic = "huayan/v1/tags/" + area + "/" + device + "/" + tag;
     try {
         client_->publish(topic, jsonPayload, 1, false)->wait();
     } catch (const mqtt::exception& e) {
-        std::cerr << "[Forwarder] Publish error on " << topic << ": " << e.what() << std::endl;
+        if (log) log->error("[Forwarder] Publish error on {}: {}", topic, e.what());
     }
 }
 
 void Forwarder::subscribe(const std::string& topicFilter, int qos)
 {
+    auto log = spdlog::get("realtime");
     try {
         client_->subscribe(topicFilter, qos)->wait();
-        std::cout << "[Forwarder] Subscribed to " << topicFilter << " (qos=" << qos << ")" << std::endl;
+        if (log) log->info("[Forwarder] Subscribed to {} (qos={})", topicFilter, qos);
     } catch (const mqtt::exception& e) {
-        std::cerr << "[Forwarder] Subscribe error: " << e.what() << std::endl;
+        if (log) log->error("[Forwarder] Subscribe error: {}", e.what());
     }
 }
 
@@ -132,26 +138,28 @@ void Forwarder::setConnectionCallback(ConnectionCallback cb)
 
 void Forwarder::onConnected()
 {
+    auto log = spdlog::get("realtime");
     connected_.store(true, std::memory_order_release);
     reconnectDelaySec_ = BASE_RECONNECT_DELAY_SEC;
-    std::cout << "[Forwarder] Connection established." << std::endl;
+    if (log) log->info("[Forwarder] Connection established.");
     if (connectionCallback_) connectionCallback_(true);
 }
 
 void Forwarder::onConnectionLost(const std::string& cause)
 {
+    auto log = spdlog::get("realtime");
     connected_.store(false, std::memory_order_release);
-    std::cerr << "[Forwarder] Connection lost: " << cause << std::endl;
+    if (log) log->error("[Forwarder] Connection lost: {}", cause);
     if (connectionCallback_) connectionCallback_(false);
 
     // Exponential backoff reconnect.
-    std::cerr << "[Forwarder] Reconnecting in " << reconnectDelaySec_ << "s..." << std::endl;
+    if (log) log->info("[Forwarder] Reconnecting in {}s...", reconnectDelaySec_);
     std::this_thread::sleep_for(std::chrono::seconds(reconnectDelaySec_));
 
     try {
         client_->reconnect();
     } catch (const mqtt::exception& e) {
-        std::cerr << "[Forwarder] Reconnect failed: " << e.what() << std::endl;
+        if (log) log->error("[Forwarder] Reconnect failed: {}", e.what());
         reconnectDelaySec_ = std::min(reconnectDelaySec_ * 2, MAX_RECONNECT_DELAY_SEC);
     }
 }

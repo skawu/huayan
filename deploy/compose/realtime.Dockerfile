@@ -14,6 +14,7 @@ RUN apk add --no-cache \
     linux-headers \
     openssl-dev \
     openssl-libs-static \
+    spdlog-dev \
     && rm -rf /var/cache/apk/*
 
 WORKDIR /build

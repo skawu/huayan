@@ -13,6 +13,7 @@ RUN apk add --no-cache \
     ninja \
     postgresql-dev \
     linux-headers \
+    spdlog-dev \
     && rm -rf /var/cache/apk/*
 
 WORKDIR /build

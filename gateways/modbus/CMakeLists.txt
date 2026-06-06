@@ -55,6 +55,14 @@ if(NOT libmodbus_FOUND)
     endif()
 endif()
 
+# ── spdlog (structured JSON logging) ──────────────────────────
+include(FetchContent)
+FetchContent_Declare(spdlog
+    GIT_REPOSITORY https://github.com/gabime/spdlog.git
+    GIT_TAG v1.15.0
+)
+FetchContent_MakeAvailable(spdlog)
+
 # ── huayan_modbus_gateway executable ─────────────────────────────
 add_executable(huayan_modbus_gateway
     src/modbus_gateway.cpp
@@ -63,6 +71,7 @@ add_executable(huayan_modbus_gateway
 target_link_libraries(huayan_modbus_gateway PRIVATE
     ${PAHO_CPP_TARGET}
     modbus
+    spdlog::spdlog_header_only
 )
 
 target_include_directories(huayan_modbus_gateway PRIVATE

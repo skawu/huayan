@@ -185,3 +185,4 @@ third_party/*/
 .omo/evidence/
 .omo/notepads/
 .omo/drafts/
+services/user-service/server

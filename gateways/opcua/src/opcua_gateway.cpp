@@ -16,9 +16,9 @@
 #include <chrono>
 #include <csignal>
 #include <cstdlib>
-#include <iostream>
 #include <mqtt/async_client.h>
 #include <mutex>
+#include <spdlog/spdlog.h>
 #include <sstream>
 #include <thread>
 #include <vector>
@@ -107,10 +107,10 @@ bool MqttForwarder::connect()
         client_->connect(*connectOpts_)->wait();
         connected_.store(true, std::memory_order_release);
         reconnectDelaySec_ = BASE_RECONNECT_DELAY_SEC;
-        std::cout << "[MqttForwarder] Connected to " << brokerUri_ << std::endl;
+        spdlog::info("[MqttForwarder] Connected to {}", brokerUri_);
         return true;
     } catch (const mqtt::exception& e) {
-        std::cerr << "[MqttForwarder] Connect failed: " << e.what() << std::endl;
+        spdlog::error("[MqttForwarder] Connect failed: {}", e.what());
         connected_.store(false, std::memory_order_release);
         return false;
     }
@@ -121,7 +121,7 @@ void MqttForwarder::disconnect()
     if (!connected_.load(std::memory_order_acquire)) return;
     try { client_->disconnect()->wait(); }
     catch (const mqtt::exception& e) {
-        std::cerr << "[MqttForwarder] Disconnect error: " << e.what() << std::endl;
+        spdlog::error("[MqttForwarder] Disconnect error: {}", e.what());
     }
     connected_.store(false, std::memory_order_release);
 }
@@ -133,7 +133,7 @@ void MqttForwarder::publish(const std::string& topic, const std::string& payload
     if (!connected_.load(std::memory_order_acquire)) return;
     try { client_->publish(topic, payload, 1, false)->wait(); }
     catch (const mqtt::exception& e) {
-        std::cerr << "[MqttForwarder] Publish error on " << topic << ": " << e.what() << std::endl;
+        spdlog::error("[MqttForwarder] Publish error on {}: {}", topic, e.what());
     }
 }
 
@@ -141,7 +141,7 @@ void MqttForwarder::subscribe(const std::string& topicFilter, int qos)
 {
     try { client_->subscribe(topicFilter, qos)->wait(); }
     catch (const mqtt::exception& e) {
-        std::cerr << "[MqttForwarder] Subscribe error: " << e.what() << std::endl;
+        spdlog::error("[MqttForwarder] Subscribe error: {}", e.what());
     }
 }
 
@@ -151,19 +151,19 @@ void MqttForwarder::onConnected()
 {
     connected_.store(true, std::memory_order_release);
     reconnectDelaySec_ = BASE_RECONNECT_DELAY_SEC;
-    std::cout << "[MqttForwarder] Connection established." << std::endl;
+    spdlog::info("[MqttForwarder] Connection established.");
 }
 
 void MqttForwarder::onConnectionLost(const std::string& cause)
 {
     connected_.store(false, std::memory_order_release);
-    std::cerr << "[MqttForwarder] Connection lost: " << cause << std::endl;
+    spdlog::warn("[MqttForwarder] Connection lost: {}", cause);
 
-    std::cerr << "[MqttForwarder] Reconnecting in " << reconnectDelaySec_ << "s..." << std::endl;
+    spdlog::warn("[MqttForwarder] Reconnecting in {}s...", reconnectDelaySec_);
     std::this_thread::sleep_for(std::chrono::seconds(reconnectDelaySec_));
     try { client_->reconnect(); }
     catch (const mqtt::exception& e) {
-        std::cerr << "[MqttForwarder] Reconnect failed: " << e.what() << std::endl;
+        spdlog::error("[MqttForwarder] Reconnect failed: {}", e.what());
         reconnectDelaySec_ = std::min(reconnectDelaySec_ * 2, MAX_RECONNECT_DELAY_SEC);
     }
 }
@@ -450,14 +450,14 @@ static void deleteHandler(UA_Client* client, UA_UInt32 subId, void* subContext,
 
 static void printUsage(const char* prog)
 {
-    std::cerr << "Usage: " << prog << " [OPTIONS]\n"
-              << "  --broker <uri>             MQTT broker URI (default: tcp://localhost:1883)\n"
-              << "  --endpoint <opc.tcp://>    OPC UA server endpoint (default: opc.tcp://localhost:4840)\n"
-              << "  --browse-depth <n>         Max namespace browse depth (default: 3)\n"
-              << "  --subscribe-count <n>      Max monitored items (default: 50)\n"
-              << "  --group <group_id>         Sparkplug group ID (default: opcua-group)\n"
-              << "  --node <edge_node_id>      Sparkplug edge node ID (default: opcua-gw-01)\n"
-              << "  --help                     Show this help\n";
+    spdlog::info("Usage: {} [OPTIONS]\n"
+                 "  --broker <uri>             MQTT broker URI (default: tcp://localhost:1883)\n"
+                 "  --endpoint <opc.tcp://>    OPC UA server endpoint (default: opc.tcp://localhost:4840)\n"
+                 "  --browse-depth <n>         Max namespace browse depth (default: 3)\n"
+                 "  --subscribe-count <n>      Max monitored items (default: 50)\n"
+                 "  --group <group_id>         Sparkplug group ID (default: opcua-group)\n"
+                 "  --node <edge_node_id>      Sparkplug edge node ID (default: opcua-gw-01)\n"
+                 "  --help                     Show this help", prog);
 }
 
 // ── Main ─────────────────────────────────────────────────────────
@@ -477,44 +477,35 @@ int main(int argc, char* argv[])
         else if (arg == "--endpoint" && i + 1 < argc)       endpoint = argv[++i];
         else if (arg == "--browse-depth" && i + 1 < argc) {
             try { browseDepth = std::stoi(argv[++i]); }
-            catch (...) { std::cerr << "Invalid --browse-depth\n"; return 1; }
+            catch (...) { spdlog::error("Invalid --browse-depth"); return 1; }
         }
         else if (arg == "--subscribe-count" && i + 1 < argc) {
             try { subscribeCount = std::stoi(argv[++i]); }
-            catch (...) { std::cerr << "Invalid --subscribe-count\n"; return 1; }
+            catch (...) { spdlog::error("Invalid --subscribe-count"); return 1; }
         }
         else if (arg == "--group" && i + 1 < argc)  mqtt.groupId = argv[++i];
         else if (arg == "--node" && i + 1 < argc)   mqtt.edgeNodeId = argv[++i];
-        else { std::cerr << "Unknown option: " << arg << "\n"; printUsage(argv[0]); return 1; }
+        else { spdlog::error("Unknown option: {}", arg); printUsage(argv[0]); return 1; }
     }
 
     if (browseDepth < 0 || browseDepth > 20) {
-        std::cerr << "Browse depth must be 0-20\n"; return 1;
+        spdlog::error("Browse depth must be 0-20"); return 1;
     }
     if (subscribeCount < 1 || subscribeCount > 1000) {
-        std::cerr << "Subscribe count must be 1-1000\n"; return 1;
+        spdlog::error("Subscribe count must be 1-1000"); return 1;
     }
 
-    std::cout << "╔══════════════════════════════════════════════╗\n"
-              << "║  Huayan OPC UA Gateway  V0.4.1.0           ║\n"
-              << "╠══════════════════════════════════════════════╣\n"
-              << "║  Broker  : " << mqtt.brokerUri;
-    for (size_t pad = mqtt.brokerUri.size(); pad < 32; ++pad) std::cout << ' ';
-    std::cout << "║\n"
-              << "║  Endpoint: " << endpoint;
-    for (size_t pad = endpoint.size(); pad < 32; ++pad) std::cout << ' ';
-    std::cout << "║\n"
-              << "║  Browse  : depth=" << browseDepth << ", subs=" << subscribeCount;
-    std::string bs = "depth=" + std::to_string(browseDepth) + ", subs=" + std::to_string(subscribeCount);
-    for (size_t pad = bs.size(); pad < 32; ++pad) std::cout << ' ';
-    std::cout << "║\n"
-              << "║  Group   : " << mqtt.groupId;
-    for (size_t pad = mqtt.groupId.size(); pad < 32; ++pad) std::cout << ' ';
-    std::cout << "║\n"
-              << "║  Node    : " << mqtt.edgeNodeId;
-    for (size_t pad = mqtt.edgeNodeId.size(); pad < 32; ++pad) std::cout << ' ';
-    std::cout << "║\n"
-              << "╚══════════════════════════════════════════════╝\n" << std::endl;
+    spdlog::info("╔══════════════════════════════════════════════╗\n"
+                 "║  Huayan OPC UA Gateway  V0.4.1.0           ║\n"
+                 "╠══════════════════════════════════════════════╣\n"
+                 "║  Broker  : {:<32}║\n"
+                 "║  Endpoint: {:<32}║\n"
+                 "║  Browse  : depth={}, subs={:<19}║\n"
+                 "║  Group   : {:<32}║\n"
+                 "║  Node    : {:<32}║\n"
+                 "╚══════════════════════════════════════════════╝",
+                 mqtt.brokerUri, endpoint, browseDepth, subscribeCount,
+                 mqtt.groupId, mqtt.edgeNodeId);
 
     // ── Signal handling ──────────────────────────────────────────
     signal(SIGINT, signalHandler);
@@ -528,20 +519,20 @@ int main(int argc, char* argv[])
     // Set default config: no encryption, async mode.
     UA_ClientConfig_setDefault(config);
 
-    std::cout << "[OpcuaGW] Connecting to OPC UA server at " << endpoint << "..." << std::endl;
+    spdlog::info("[OpcuaGW] Connecting to OPC UA server at {}...", endpoint);
     UA_StatusCode retval = UA_Client_connect(uaClient, endpoint.c_str());
     if (retval != UA_STATUSCODE_GOOD) {
-        std::cerr << "[OpcuaGW] Failed to connect: "
-                  << UA_StatusCode_name(retval) << std::endl;
+        spdlog::error("[OpcuaGW] Failed to connect: {}",
+                  UA_StatusCode_name(retval));
         UA_Client_delete(uaClient);
         return 1;
     }
-    std::cout << "[OpcuaGW] Connected to OPC UA server." << std::endl;
+    spdlog::info("[OpcuaGW] Connected to OPC UA server.");
 
     // ── Browse namespace ─────────────────────────────────────────
-    std::cout << "[OpcuaGW] Browsing namespace (max depth " << browseDepth << ")..." << std::endl;
+    spdlog::info("[OpcuaGW] Browsing namespace (max depth {})...", browseDepth);
     auto nodes = browseNamespace(uaClient, browseDepth);
-    std::cout << "[OpcuaGW] Discovered " << nodes.size() << " nodes." << std::endl;
+    spdlog::info("[OpcuaGW] Discovered {} nodes.", nodes.size());
 
     // Collect variable nodes for subscription
     std::vector<OpcuaNode> variableNodes;
@@ -552,8 +543,7 @@ int main(int argc, char* argv[])
     }
 
     size_t monitoredCount = std::min(variableNodes.size(), static_cast<size_t>(subscribeCount));
-    std::cout << "[OpcuaGW] " << variableNodes.size() << " variable nodes found, "
-              << "will subscribe to " << monitoredCount << "." << std::endl;
+    spdlog::info("[OpcuaGW] {} variable nodes found, will subscribe to {}.", variableNodes.size(), monitoredCount);
 
     // ── Create OPC UA subscription ───────────────────────────────
     UA_CreateSubscriptionRequest subReq = UA_CreateSubscriptionRequest_default();
@@ -561,15 +551,15 @@ int main(int argc, char* argv[])
         uaClient, subReq, nullptr, nullptr, subscriptionDeleteHandler);
 
     if (subResp.responseHeader.serviceResult != UA_STATUSCODE_GOOD) {
-        std::cerr << "[OpcuaGW] Failed to create subscription: "
-                  << UA_StatusCode_name(subResp.responseHeader.serviceResult) << std::endl;
+        spdlog::error("[OpcuaGW] Failed to create subscription: {}",
+                  UA_StatusCode_name(subResp.responseHeader.serviceResult));
         UA_Client_disconnect(uaClient);
         UA_Client_delete(uaClient);
         return 1;
     }
 
     UA_UInt32 subscriptionId = subResp.subscriptionId;
-    std::cout << "[OpcuaGW] Subscription created (id=" << subscriptionId << ")." << std::endl;
+    spdlog::info("[OpcuaGW] Subscription created (id={}).", subscriptionId);
 
     // ── Connect MQTT + publish births ────────────────────────────
     //
@@ -588,7 +578,7 @@ int main(int argc, char* argv[])
     mqttForwarder.setWill(will.topic, will.payload);
 
     if (!mqttForwarder.connect()) {
-        std::cerr << "[OpcuaGW] Failed to connect to MQTT broker. Exiting." << std::endl;
+        spdlog::error("[OpcuaGW] Failed to connect to MQTT broker. Exiting.");
         UA_Client_disconnect(uaClient);
         UA_Client_delete(uaClient);
         return 1;
@@ -608,9 +598,8 @@ int main(int argc, char* argv[])
         std::string topic = buildTopic(mqtt.groupId, MessageType::NBIRTH, mqtt.edgeNodeId);
         std::string payload = buildNBirth(mqtt.edgeNodeId, mqtt.groupId, seq, nodeMetrics);
         mqttForwarder.publish(topic, payload);
-        std::cout << "[OpcuaGW] NBIRTH published (seq=" << seq
-                  << ", " << nodes.size() << " nodes, "
-                  << monitoredCount << " monitored)" << std::endl;
+        spdlog::info("[OpcuaGW] NBIRTH published (seq={}, {} nodes, {} monitored)",
+                     seq, nodes.size(), monitoredCount);
     }
 
     // ── Create monitored items + data change context ─────────────
@@ -666,32 +655,31 @@ int main(int argc, char* argv[])
             uaClient, createReq, contexts.data(), callbacks.data(), delCallbacks.data());
 
     if (createResp.responseHeader.serviceResult == UA_STATUSCODE_GOOD) {
-        std::cout << "[OpcuaGW] Created " << monitoredCount << " monitored items."
-                  << std::endl;
+        spdlog::info("[OpcuaGW] Created {} monitored items.", monitoredCount);
     } else {
-        std::cerr << "[OpcuaGW] Warning: Monitored items creation returned: "
-                  << UA_StatusCode_name(createResp.responseHeader.serviceResult) << std::endl;
+        spdlog::warn("[OpcuaGW] Warning: Monitored items creation returned: {}",
+                     UA_StatusCode_name(createResp.responseHeader.serviceResult));
     }
 
     UA_CreateMonitoredItemsResponse_clear(&createResp);
     UA_Array_delete(monRequests, monitoredCount, &UA_TYPES[UA_TYPES_MONITOREDITEMCREATEREQUEST]);
 
     // ── Main loop: iterate OPC UA client ─────────────────────────
-    std::cout << "[OpcuaGW] Entering main loop. Waiting for data changes..." << std::endl;
+    spdlog::info("[OpcuaGW] Entering main loop. Waiting for data changes...");
 
     while (g_running.load(std::memory_order_acquire)) {
         // UA_Client_run_iterate processes pending async operations.
         // Must be called periodically — here at ~100Hz (10ms).
         UA_StatusCode status = UA_Client_run_iterate(uaClient, 10);
         if (status != UA_STATUSCODE_GOOD) {
-            std::cerr << "[OpcuaGW] Client iterate error: "
-                      << UA_StatusCode_name(status) << std::endl;
+            spdlog::error("[OpcuaGW] Client iterate error: {}",
+                          UA_StatusCode_name(status));
             break;
         }
     }
 
     // ── Shutdown ─────────────────────────────────────────────────
-    std::cout << "\n[OpcuaGW] Shutting down..." << std::endl;
+    spdlog::info("[OpcuaGW] Shutting down...");
 
     // Delete subscription
     UA_Client_Subscriptions_deleteSingle(uaClient, subscriptionId);
@@ -701,7 +689,7 @@ int main(int argc, char* argv[])
         std::string topic = buildTopic(mqtt.groupId, MessageType::NDEATH, mqtt.edgeNodeId);
         std::string payload = buildNDeath(mqtt.edgeNodeId, mqtt.groupId, ndeathSeq);
         mqttForwarder.publish(topic, payload);
-        std::cout << "[OpcuaGW] NDEATH published (seq=" << ndeathSeq << ")" << std::endl;
+        spdlog::info("[OpcuaGW] NDEATH published (seq={})", ndeathSeq);
     }
 
     // Disconnect
@@ -709,6 +697,6 @@ int main(int argc, char* argv[])
     UA_Client_disconnect(uaClient);
     UA_Client_delete(uaClient);
 
-    std::cout << "[OpcuaGW] Done." << std::endl;
+    spdlog::info("[OpcuaGW] Done.");
     return 0;
 }

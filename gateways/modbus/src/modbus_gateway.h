@@ -94,6 +94,11 @@ public:
 
     void setMessageCallback(MqttMessageCallback cb);
 
+    // Health subscription topics
+    void setHealthTopics(const std::string& subscribeTopic, const std::string& responseTopic);
+    std::string healthSubscribeTopic_;
+    std::string healthResponseTopic_;
+
     // Internal (called by callback adapter)
     void onConnected();
     void onConnectionLost(const std::string& cause);
@@ -113,6 +118,10 @@ private:
     std::string willTopic_;
     std::string willPayload_;
     int willQos_ = 1;
+
+    // Health subscription
+    std::string healthSubscribeTopic_;
+    std::string healthResponseTopic_;
 
     static constexpr int BASE_RECONNECT_DELAY_SEC = 1;
     static constexpr int MAX_RECONNECT_DELAY_SEC = 60;

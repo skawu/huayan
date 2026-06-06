@@ -12,8 +12,8 @@
 #include <chrono>
 #include <csignal>
 #include <cstdlib>
-#include <iostream>
 #include <mqtt/async_client.h>
+#include <spdlog/spdlog.h>
 #include <sstream>
 #include <thread>
 
@@ -91,10 +91,12 @@ bool MqttForwarder::connect()
         client_->connect(*connectOpts_)->wait();
         connected_.store(true, std::memory_order_release);
         reconnectDelaySec_ = BASE_RECONNECT_DELAY_SEC;
-        std::cout << "[MqttForwarder] Connected to " << brokerUri_ << std::endl;
+        auto log = spdlog::get("modbus");
+        if (log) log->info("Connected to {}", brokerUri_);
         return true;
     } catch (const mqtt::exception& e) {
-        std::cerr << "[MqttForwarder] Connect failed: " << e.what() << std::endl;
+        auto log = spdlog::get("modbus");
+        if (log) log->error("Connect failed: {}", e.what());
         connected_.store(false, std::memory_order_release);
         return false;
     }
@@ -105,7 +107,8 @@ void MqttForwarder::disconnect()
     if (!connected_.load(std::memory_order_acquire)) return;
     try { client_->disconnect()->wait(); }
     catch (const mqtt::exception& e) {
-        std::cerr << "[MqttForwarder] Disconnect error: " << e.what() << std::endl;
+        auto log = spdlog::get("modbus");
+        if (log) log->error("Disconnect error: {}", e.what());
     }
     connected_.store(false, std::memory_order_release);
 }
@@ -117,7 +120,8 @@ void MqttForwarder::publish(const std::string& topic, const std::string& payload
     if (!connected_.load(std::memory_order_acquire)) return;
     try { client_->publish(topic, payload, 1, false)->wait(); }
     catch (const mqtt::exception& e) {
-        std::cerr << "[MqttForwarder] Publish error on " << topic << ": " << e.what() << std::endl;
+        auto log = spdlog::get("modbus");
+        if (log) log->error("Publish error on {}: {}", topic, e.what());
     }
 }
 
@@ -125,29 +129,42 @@ void MqttForwarder::subscribe(const std::string& topicFilter, int qos)
 {
     try { client_->subscribe(topicFilter, qos)->wait(); }
     catch (const mqtt::exception& e) {
-        std::cerr << "[MqttForwarder] Subscribe error: " << e.what() << std::endl;
+        auto log = spdlog::get("modbus");
+        if (log) log->error("Subscribe error: {}", e.what());
     }
 }
 
 void MqttForwarder::setMessageCallback(MqttMessageCallback cb) { messageCallback_ = std::move(cb); }
 
+void MqttForwarder::setHealthTopics(const std::string& subscribeTopic, const std::string& responseTopic)
+{
+    healthSubscribeTopic_ = subscribeTopic;
+    healthResponseTopic_ = responseTopic;
+}
+
 void MqttForwarder::onConnected()
 {
     connected_.store(true, std::memory_order_release);
     reconnectDelaySec_ = BASE_RECONNECT_DELAY_SEC;
-    std::cout << "[MqttForwarder] Connection established." << std::endl;
+    auto log = spdlog::get("modbus");
+    if (log) log->info("Connection established.");
+    if (!healthSubscribeTopic_.empty()) {
+        subscribe(healthSubscribeTopic_);
+        if (log) log->info("Subscribed to health topic: {}", healthSubscribeTopic_);
+    }
 }
 
 void MqttForwarder::onConnectionLost(const std::string& cause)
 {
     connected_.store(false, std::memory_order_release);
-    std::cerr << "[MqttForwarder] Connection lost: " << cause << std::endl;
+    auto log = spdlog::get("modbus");
+    if (log) log->error("Connection lost: {}", cause);
 
-    std::cerr << "[MqttForwarder] Reconnecting in " << reconnectDelaySec_ << "s..." << std::endl;
+    if (log) log->warn("Reconnecting in {}s...", reconnectDelaySec_);
     std::this_thread::sleep_for(std::chrono::seconds(reconnectDelaySec_));
     try { client_->reconnect(); }
     catch (const mqtt::exception& e) {
-        std::cerr << "[MqttForwarder] Reconnect failed: " << e.what() << std::endl;
+        if (log) log->error("Reconnect failed: {}", e.what());
         reconnectDelaySec_ = std::min(reconnectDelaySec_ * 2, MAX_RECONNECT_DELAY_SEC);
     }
 }
@@ -217,7 +234,8 @@ static bool modbusReconnect(modbus_t*& ctx, const std::string& ip, int port)
 
     ctx = modbus_new_tcp(ip.c_str(), port);
     if (!ctx) {
-        std::cerr << "[ModbusGW] Failed to create Modbus TCP context" << std::endl;
+        auto log = spdlog::get("modbus");
+        if (log) log->error("Failed to create Modbus TCP context");
         return false;
     }
 
@@ -225,14 +243,17 @@ static bool modbusReconnect(modbus_t*& ctx, const std::string& ip, int port)
     modbus_set_response_timeout(ctx, 1, 0);
 
     if (modbus_connect(ctx) == -1) {
-        std::cerr << "[ModbusGW] Connection to " << ip << ":" << port
-                  << " failed: " << modbus_strerror(errno) << std::endl;
+        auto log = spdlog::get("modbus");
+        if (log) log->error("Connection to {}:{} failed: {}", ip, port, modbus_strerror(errno));
         modbus_free(ctx);
         ctx = nullptr;
         return false;
     }
 
-    std::cout << "[ModbusGW] Connected to Modbus TCP slave at " << ip << ":" << port << std::endl;
+    {
+        auto log = spdlog::get("modbus");
+        if (log) log->info("Connected to Modbus TCP slave at {}:{}", ip, port);
+    }
     return true;
 }
 
@@ -264,14 +285,11 @@ static bool pollRegister(modbus_t* ctx, ModbusRegister& reg)
 
 static void printUsage(const char* prog)
 {
-    std::cerr << "Usage: " << prog << " [OPTIONS]\n"
-              << "  --broker <uri>           MQTT broker URI (default: tcp://localhost:1883)\n"
-              << "  --device <ip:port>       Modbus TCP slave (default: 127.0.0.1:502)\n"
-              << "  --scan-range <s>-<e>     Register scan range (default: 0-100)\n"
-              << "  --rate <hz>              Poll rate in Hz (default: 10)\n"
-              << "  --group <group_id>       Sparkplug group ID (default: modbus-group)\n"
-              << "  --node <edge_node_id>    Sparkplug edge node ID (default: modbus-gw-01)\n"
-              << "  --help                   Show this help\n";
+    auto log = spdlog::get("modbus");
+    if (log) log->error("Usage: {} [OPTIONS]", prog);
+    else {
+        spdlog::error("Usage: {} [OPTIONS]", prog);
+    }
 }
 
 // ── Helper: parse "ip:port" string ───────────────────────────────
@@ -310,6 +328,22 @@ static bool parseRange(const std::string& s, int& start, int& end)
 
 int main(int argc, char* argv[])
 {
+    // ── Setup structured logging ─────────────────────────────────
+    auto logger = spdlog::stdout_color_mt("modbus");
+    if (logger) {
+        logger->set_pattern(
+            "{\"timestamp\":\"%Y-%m-%dT%H:%M:%S.%eZ\","
+            "\"level\":\"%^%l%$\","
+            "\"logger\":\"%n\","
+            "\"message\":\"%v\","
+            "\"service\":\"huayan-modbus-gateway\","
+            "\"version\":\"0.8.0.0\"}");
+        logger->set_level(spdlog::level::trace);
+    }
+
+    auto log = spdlog::get("modbus");
+    if (log) log->info("=== Huayan Modbus TCP Gateway V0.4.1.0 ===");
+
     // ── Parse CLI args ───────────────────────────────────────────
     MqttConfig mqtt{"tcp://localhost:1883", "modbus-group", "modbus-gw-01"};
     ModbusDeviceConfig dev{"127.0.0.1", 502, 0, 100, 10.0};
@@ -320,53 +354,33 @@ int main(int argc, char* argv[])
         else if (arg == "--broker" && i + 1 < argc)   mqtt.brokerUri = argv[++i];
         else if (arg == "--device" && i + 1 < argc) {
             if (!parseHostPort(argv[++i], dev.ip, dev.port)) {
-                std::cerr << "Invalid --device format: use ip:port\n";
+                if (log) log->error("Invalid --device format: use ip:port");
                 return 1;
             }
         }
         else if (arg == "--scan-range" && i + 1 < argc) {
             if (!parseRange(argv[++i], dev.scanStart, dev.scanEnd)) {
-                std::cerr << "Invalid --scan-range format: use start-end\n";
+                if (log) log->error("Invalid --scan-range format: use start-end");
                 return 1;
             }
         }
         else if (arg == "--rate" && i + 1 < argc) {
             try { dev.rateHz = std::stod(argv[++i]); }
-            catch (...) { std::cerr << "Invalid --rate value\n"; return 1; }
+            catch (...) { if (log) log->error("Invalid --rate value"); return 1; }
         }
         else if (arg == "--group" && i + 1 < argc)  mqtt.groupId = argv[++i];
         else if (arg == "--node" && i + 1 < argc)   mqtt.edgeNodeId = argv[++i];
-        else { std::cerr << "Unknown option: " << arg << "\n"; printUsage(argv[0]); return 1; }
+        else { if (log) log->error("Unknown option: {}", arg); printUsage(argv[0]); return 1; }
     }
 
     if (dev.rateHz <= 0) {
-        std::cerr << "Rate must be positive\n";
+        if (log) log->error("Rate must be positive");
         return 1;
     }
 
-    std::cout << "╔══════════════════════════════════════════════╗\n"
-              << "║  Huayan Modbus TCP Gateway  V0.4.1.0       ║\n"
-              << "╠══════════════════════════════════════════════╣\n"
-              << "║  Broker  : " << mqtt.brokerUri;
-    for (size_t pad = mqtt.brokerUri.size(); pad < 32; ++pad) std::cout << ' ';
-    std::cout << "║\n"
-              << "║  Device  : " << dev.ip << ":" << dev.port;
-    std::string devStr = dev.ip + ":" + std::to_string(dev.port);
-    for (size_t pad = devStr.size(); pad < 32; ++pad) std::cout << ' ';
-    std::cout << "║\n"
-              << "║  Scan    : " << dev.scanStart << "-" << dev.scanEnd
-              << " @ " << dev.rateHz << "Hz";
-    std::string scanStr = std::to_string(dev.scanStart) + "-" + std::to_string(dev.scanEnd)
-                          + " @ " + std::to_string((int)dev.rateHz) + "Hz";
-    for (size_t pad = scanStr.size(); pad < 32; ++pad) std::cout << ' ';
-    std::cout << "║\n"
-              << "║  Group   : " << mqtt.groupId;
-    for (size_t pad = mqtt.groupId.size(); pad < 32; ++pad) std::cout << ' ';
-    std::cout << "║\n"
-              << "║  Node    : " << mqtt.edgeNodeId;
-    for (size_t pad = mqtt.edgeNodeId.size(); pad < 32; ++pad) std::cout << ' ';
-    std::cout << "║\n"
-              << "╚══════════════════════════════════════════════╝\n" << std::endl;
+    if (log) log->info("Starting — broker={} device={}:{} scan={}-{}@{}Hz group={} node={}",
+        mqtt.brokerUri, dev.ip, dev.port, dev.scanStart, dev.scanEnd, dev.rateHz,
+        mqtt.groupId, mqtt.edgeNodeId);
 
     // ── Signal handling ──────────────────────────────────────────
     signal(SIGINT, signalHandler);
@@ -376,14 +390,14 @@ int main(int argc, char* argv[])
     // ── Connect Modbus TCP ───────────────────────────────────────
     modbus_t* modbusCtx = nullptr;
     if (!modbusReconnect(modbusCtx, dev.ip, dev.port)) {
-        std::cerr << "[ModbusGW] Failed to connect to Modbus device. Exiting." << std::endl;
+        if (log) log->error("Failed to connect to Modbus device. Exiting.");
         return 1;
     }
 
     // ── Scan registers ───────────────────────────────────────────
-    std::cout << "[ModbusGW] Scanning registers " << dev.scanStart << "-" << dev.scanEnd << "..." << std::endl;
+    if (log) log->info("Scanning registers {}-{}...", dev.scanStart, dev.scanEnd);
     auto registers = scanRegisters(modbusCtx, 1, dev.scanStart, dev.scanEnd);
-    std::cout << "[ModbusGW] Discovered " << registers.size() << " registers." << std::endl;
+    if (log) log->info("Discovered {} registers.", registers.size());
 
     // ── Connect MQTT + publish births ────────────────────────────
     //
@@ -404,6 +418,23 @@ int main(int argc, char* argv[])
     MqttForwarder mqttForwarder(mqtt.brokerUri, mqtt.edgeNodeId);
     mqttForwarder.setWill(will.topic, will.payload);
 
+    // Setup health subscription
+    {
+        std::string healthTopic = "_sys/health/" + mqtt.edgeNodeId;
+        mqttForwarder.setHealthTopics(healthTopic, healthTopic);
+    }
+
+    // Set message callback to handle health requests
+    mqttForwarder.setMessageCallback([&mqttForwarder](const std::string& topic, const std::string&) {
+        if (topic == mqttForwarder.healthSubscribeTopic_) {
+            bool connected = mqttForwarder.isConnected();
+            std::string response = R"({"status":")" + std::string(connected ? "ok" : "degraded") +
+                R"(","service":"huayan-modbus-gateway","version":"0.8.0.0",)"
+                R"("dependencies":{"mqtt":)" + (connected ? "true" : "false") + "}}";
+            mqttForwarder.publish(mqttForwarder.healthResponseTopic_, response);
+        }
+    });
+
     // Build NBIRTH metrics: node metadata.
     std::vector<Metric> nodeBirthMetrics;
     nodeBirthMetrics.push_back(Metric::makeString("gateway_type", "modbus-tcp"));
@@ -415,7 +446,7 @@ int main(int argc, char* argv[])
     nodeBirthMetrics.push_back(Metric::makeInt64("registered_count", registers.size()));
 
     if (!mqttForwarder.connect()) {
-        std::cerr << "[ModbusGW] Failed to connect to MQTT broker. Exiting." << std::endl;
+        if (log) log->error("Failed to connect to MQTT broker. Exiting.");
         modbus_close(modbusCtx);
         modbus_free(modbusCtx);
         return 1;
@@ -426,8 +457,7 @@ int main(int argc, char* argv[])
         std::string topic = buildTopic(mqtt.groupId, MessageType::NBIRTH, mqtt.edgeNodeId);
         std::string payload = buildNBirth(mqtt.edgeNodeId, mqtt.groupId, nbirthSeq, nodeBirthMetrics);
         mqttForwarder.publish(topic, payload);
-        std::cout << "[ModbusGW] NBIRTH published (seq=" << nbirthSeq << ", "
-                  << registers.size() << " registers)" << std::endl;
+        if (log) log->info("NBIRTH published (seq={}, {} registers)", nbirthSeq, registers.size());
     }
 
     // Publish DBIRTH for the Modbus device
@@ -445,16 +475,15 @@ int main(int argc, char* argv[])
         std::string topic = buildTopic(mqtt.groupId, MessageType::DBIRTH, mqtt.edgeNodeId, deviceId);
         std::string payload = buildDBirth(mqtt.edgeNodeId, mqtt.groupId, deviceId, dbirthSeq, deviceMetrics);
         mqttForwarder.publish(topic, payload);
-        std::cout << "[ModbusGW] DBIRTH published for " << deviceId << " (seq=" << dbirthSeq << ")" << std::endl;
+        if (log) log->info("DBIRTH published for {} (seq={})", deviceId, dbirthSeq);
     }
 
     // ── Main polling loop ────────────────────────────────────────
     uint64_t dataSeq = 0;
     auto pollInterval = std::chrono::microseconds(static_cast<int64_t>(1'000'000.0 / dev.rateHz));
 
-    std::cout << "[ModbusGW] Starting poll loop at " << dev.rateHz << " Hz ("
-              << std::chrono::duration_cast<std::chrono::milliseconds>(pollInterval).count()
-              << "ms interval)" << std::endl;
+    if (log) log->info("Starting poll loop at {} Hz ({}ms interval)",
+        dev.rateHz, std::chrono::duration_cast<std::chrono::milliseconds>(pollInterval).count());
 
     std::string ndataTopic = buildTopic(mqtt.groupId, MessageType::NDATA, mqtt.edgeNodeId);
     std::string ddataTopic = buildTopic(mqtt.groupId, MessageType::DDATA, mqtt.edgeNodeId, "modbus_dev_1");
@@ -494,7 +523,7 @@ int main(int argc, char* argv[])
     }
 
     // ── Shutdown: publish deaths and disconnect ──────────────────
-    std::cout << "\n[ModbusGW] Shutting down..." << std::endl;
+    if (log) log->info("Shutting down...");
 
     // Publish DDEATH (device death, bdSeq continues past NDEATH)
     {
@@ -503,7 +532,7 @@ int main(int argc, char* argv[])
         std::string topic = buildTopic(mqtt.groupId, MessageType::DDEATH, mqtt.edgeNodeId, deviceId);
         std::string payload = buildDDeath(mqtt.edgeNodeId, mqtt.groupId, deviceId, ddeathSeq);
         mqttForwarder.publish(topic, payload);
-        std::cout << "[ModbusGW] DDEATH published (seq=" << ddeathSeq << ")" << std::endl;
+        if (log) log->info("DDEATH published (seq={})", ddeathSeq);
     }
 
     // Publish NDEATH — MUST use the same bdSeq as the LWT.
@@ -511,7 +540,7 @@ int main(int argc, char* argv[])
         std::string topic = buildTopic(mqtt.groupId, MessageType::NDEATH, mqtt.edgeNodeId);
         std::string payload = buildNDeath(mqtt.edgeNodeId, mqtt.groupId, ndeathSeq);
         mqttForwarder.publish(topic, payload);
-        std::cout << "[ModbusGW] NDEATH published (seq=" << ndeathSeq << ")" << std::endl;
+        if (log) log->info("NDEATH published (seq={})", ndeathSeq);
     }
 
     // Disconnect MQTT
@@ -521,6 +550,7 @@ int main(int argc, char* argv[])
     modbus_close(modbusCtx);
     modbus_free(modbusCtx);
 
-    std::cout << "[ModbusGW] Done." << std::endl;
+    if (log) log->info("Done.");
+    spdlog::drop("modbus");
     return 0;
 }

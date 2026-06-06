@@ -7,17 +7,19 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/skawu/huayan/services/user-service/internal/models"
+	"github.com/skawu/huayan/services/user-service/internal/repository"
 	"github.com/skawu/huayan/services/user-service/internal/service"
 )
 
 // AuthHandler handles authentication-related endpoints.
 type AuthHandler struct {
 	authService *service.AuthService
+	auditRepo   *repository.AuditRepository
 }
 
 // NewAuthHandler creates a new AuthHandler.
-func NewAuthHandler(authService *service.AuthService) *AuthHandler {
-	return &AuthHandler{authService: authService}
+func NewAuthHandler(authService *service.AuthService, auditRepo *repository.AuditRepository) *AuthHandler {
+	return &AuthHandler{authService: authService, auditRepo: auditRepo}
 }
 
 type loginRequest struct {
@@ -47,6 +49,13 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		return
 	}
 
+	if h.auditRepo != nil {
+		ip := c.ClientIP()
+		h.auditRepo.InsertAuditLog(c.Request.Context(),
+			user.ID, models.AuditActionRegister, "user", req.Username,
+			"user registered via API", ip)
+	}
+
 	c.JSON(http.StatusCreated, user.ToResponse())
 }
 
@@ -66,6 +75,13 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
+	}
+
+	if h.auditRepo != nil {
+		ip := c.ClientIP()
+		h.auditRepo.InsertAuditLog(c.Request.Context(),
+			user.ID, models.AuditActionLogin, "session", "",
+			"user login via API", ip)
 	}
 
 	c.JSON(http.StatusOK, gin.H{

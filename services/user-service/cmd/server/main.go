@@ -47,6 +47,13 @@ func main() {
 	}
 	log.Println("database migrations applied")
 
+	// ── Audit Repository ────────────────────────────────────────
+	auditRepo := repository.NewAuditRepository(pool)
+	if err := auditRepo.RunAuditMigrations(ctx); err != nil {
+		log.Fatalf("failed to run audit migrations: %v", err)
+	}
+	log.Println("audit migrations applied")
+
 	if cfg.MigrationOnly {
 		log.Println("migration only mode — exiting")
 		return
@@ -59,8 +66,9 @@ func main() {
 	authMiddleware := middleware.NewAuthMiddleware(authService)
 
 	// ── Handlers ────────────────────────────────────────────────
-	authHandler := handler.NewAuthHandler(authService)
+	authHandler := handler.NewAuthHandler(authService, auditRepo)
 	userHandler := handler.NewUserHandler(userRepo)
+	auditHandler := handler.NewAuditHandler(auditRepo)
 
 	// ── Router ──────────────────────────────────────────────────
 	router := gin.Default()
@@ -92,6 +100,13 @@ func main() {
 			admin.GET("", userHandler.ListUsers)
 			admin.PATCH("/:id", userHandler.UpdateUser)
 			admin.DELETE("/:id", userHandler.DeactivateUser)
+		}
+
+		// Admin audit logs
+		adminAudit := protected.Group("/admin")
+		adminAudit.Use(middleware.RequirePermission("system:admin"))
+		{
+			adminAudit.GET("/audit-logs", auditHandler.ListAuditLogs)
 		}
 	}
 

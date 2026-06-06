@@ -2,7 +2,7 @@
 #include "JsonUtils.h"
 
 #include <httplib.h>
-#include <iostream>
+#include <spdlog/spdlog.h>
 #include <regex>
 #include <sstream>
 
@@ -81,14 +81,30 @@ void ApiRouter::setupRoutes(httplib::Server& server) {
         });
 
     // Health check
-    server.Get("/health", [](const httplib::Request&, httplib::Response& res) {
-        res.set_content(R"({"status":"ok"})", "application/json");
+    server.Get("/health", [this](const httplib::Request& req, httplib::Response& res) {
+        handleHealth(req, res);
     });
 
-    std::cout << "[ApiRouter] Routes registered." << std::endl;
+    auto log = spdlog::get("project-mgmt");
+    if (log) log->info("Routes registered.");
 }
 
 // ── Route handlers ─────────────────────────────────────────────
+
+void ApiRouter::handleHealth(const httplib::Request&, httplib::Response& res) {
+    auto log = spdlog::get("project-mgmt");
+    bool pgOk = db_.ping();
+    if (log) log->info("Health check: postgres={}", pgOk);
+
+    std::string status = pgOk ? "ok" : "degraded";
+    int httpStatus = pgOk ? 200 : 503;
+    std::string body = R"({"status":")" + status + R"(","version":"0.8.0.0",)"
+                       R"("service":"huayan-project-mgmt",)"
+                       R"("dependencies":{"postgres":)" + (pgOk ? "true" : "false") + "}}";
+    res.status = httpStatus;
+    res.set_header("Access-Control-Allow-Origin", "*");
+    res.set_content(body, "application/json");
+}
 
 void ApiRouter::handleCreateProject(const httplib::Request& req,
                                     httplib::Response& res) {
@@ -103,7 +119,8 @@ void ApiRouter::handleCreateProject(const httplib::Request& req,
         std::string json = projects_.createProject(name, description);
         sendJson(res, 201, json);
     } catch (const std::exception& e) {
-        std::cerr << "[ApiRouter] createProject error: " << e.what() << std::endl;
+        auto log = spdlog::get("project-mgmt");
+        if (log) log->error("createProject error: {}", e.what());
         sendError(res, 500, "Internal server error");
     }
 }
@@ -114,7 +131,8 @@ void ApiRouter::handleListProjects(const httplib::Request& req,
         std::string json = projects_.listProjects();
         sendJson(res, 200, json);
     } catch (const std::exception& e) {
-        std::cerr << "[ApiRouter] listProjects error: " << e.what() << std::endl;
+        auto log = spdlog::get("project-mgmt");
+        if (log) log->error("listProjects error: {}", e.what());
         sendError(res, 500, "Internal server error");
     }
 }
@@ -136,7 +154,8 @@ void ApiRouter::handleGetProject(const httplib::Request& req,
 
         sendJson(res, 200, json);
     } catch (const std::exception& e) {
-        std::cerr << "[ApiRouter] getProject error: " << e.what() << std::endl;
+        auto log = spdlog::get("project-mgmt");
+        if (log) log->error("getProject error: {}", e.what());
         sendError(res, 500, "Internal server error");
     }
 }
@@ -165,7 +184,8 @@ void ApiRouter::handleUpdateProject(const httplib::Request& req,
 
         sendJson(res, 200, json);
     } catch (const std::exception& e) {
-        std::cerr << "[ApiRouter] updateProject error: " << e.what() << std::endl;
+        auto log = spdlog::get("project-mgmt");
+        if (log) log->error("updateProject error: {}", e.what());
         sendError(res, 500, "Internal server error");
     }
 }
@@ -187,13 +207,14 @@ void ApiRouter::handleDeleteProject(const httplib::Request& req,
 
         sendJson(res, 200, R"({"deleted":true})");
     } catch (const std::exception& e) {
-        std::cerr << "[ApiRouter] deleteProject error: " << e.what() << std::endl;
+        auto log = spdlog::get("project-mgmt");
+        if (log) log->error("deleteProject error: {}", e.what());
         sendError(res, 500, "Internal server error");
     }
 }
 
 void ApiRouter::handleListVersions(const httplib::Request& req,
-                                   httplib::Response& res) {
+                                    httplib::Response& res) {
     try {
         int id = extractId(req);
         if (id <= 0) {
@@ -204,7 +225,8 @@ void ApiRouter::handleListVersions(const httplib::Request& req,
         std::string json = versions_.listVersions(id);
         sendJson(res, 200, json);
     } catch (const std::exception& e) {
-        std::cerr << "[ApiRouter] listVersions error: " << e.what() << std::endl;
+        auto log = spdlog::get("project-mgmt");
+        if (log) log->error("listVersions error: {}", e.what());
         sendError(res, 500, "Internal server error");
     }
 }
@@ -232,7 +254,8 @@ void ApiRouter::handleGetVersion(const httplib::Request& req,
 
         sendJson(res, 200, json);
     } catch (const std::exception& e) {
-        std::cerr << "[ApiRouter] getVersion error: " << e.what() << std::endl;
+        auto log = spdlog::get("project-mgmt");
+        if (log) log->error("getVersion error: {}", e.what());
         sendError(res, 500, "Internal server error");
     }
 }

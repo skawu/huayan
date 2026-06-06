@@ -1,7 +1,7 @@
 #include "Database.h"
 
 #include <cstring>
-#include <iostream>
+#include <spdlog/spdlog.h>
 #include <stdexcept>
 
 namespace huayan {
@@ -49,8 +49,8 @@ Database::Database(const std::string& conninfo, size_t poolSize)
         inUse_.push_back(false);
     }
 
-    std::cout << "[Database] Connection pool initialized with "
-              << poolSize_ << " connections." << std::endl;
+    auto log = spdlog::get("project-mgmt");
+    if (log) log->info("Connection pool initialized with {} connections.", poolSize_);
 }
 
 Database::~Database() {
@@ -115,8 +115,8 @@ bool Database::execute(const std::string& sql) {
     ExecStatusType status = PQresultStatus(res);
     bool ok = (status == PGRES_COMMAND_OK);
     if (!ok) {
-        std::cerr << "[Database] execute failed: " << PQerrorMessage(conn.get())
-                  << " (SQL: " << sql.substr(0, 80) << "...)" << std::endl;
+        auto log = spdlog::get("project-mgmt");
+        if (log) log->error("execute failed: {} (SQL: {}...)", PQerrorMessage(conn.get()), sql.substr(0, 80));
     }
     PQclear(res);
     return ok;
@@ -138,26 +138,40 @@ bool Database::migrate(const std::string& sql) {
     PQclear(checkRes);
 
     if (!needsMigration) {
-        std::cout << "[Database] Migration already applied, skipping."
-                  << std::endl;
+        auto log = spdlog::get("project-mgmt");
+        if (log) log->info("Migration already applied, skipping.");
         return true;
     }
 
-    std::cout << "[Database] Running schema migration..." << std::endl;
+    {
+        auto log = spdlog::get("project-mgmt");
+        if (log) log->info("Running schema migration...");
+    }
 
     // Split SQL by semicolons and execute each statement
     PGresult* res = PQexec(conn.get(), sql.c_str());
     ExecStatusType status = PQresultStatus(res);
     if (status != PGRES_COMMAND_OK && status != PGRES_TUPLES_OK) {
-        std::cerr << "[Database] Migration failed: "
-                  << PQerrorMessage(conn.get()) << std::endl;
+        auto log = spdlog::get("project-mgmt");
+        if (log) log->error("Migration failed: {}", PQerrorMessage(conn.get()));
         PQclear(res);
         return false;
     }
     PQclear(res);
 
-    std::cout << "[Database] Migration completed successfully." << std::endl;
+    {
+        auto log = spdlog::get("project-mgmt");
+        if (log) log->info("Migration completed successfully.");
+    }
     return true;
+}
+
+bool Database::ping() {
+    auto conn = acquire();
+    PGresult* res = PQexec(conn.get(), "SELECT 1");
+    bool ok = (PQresultStatus(res) == PGRES_TUPLES_OK);
+    PQclear(res);
+    return ok;
 }
 
 } // namespace huayan

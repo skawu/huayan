@@ -3,11 +3,12 @@ REST API routes for Huayan AI Service.
 
 Endpoints
 ---------
-- GET  /api/v1/health          — Health check
-- POST /api/v1/predict         — Input features → prediction
-- POST /api/v1/models/load     — Load a model from disk
-- POST /api/v1/models/unload   — Unload a model by name
-- GET  /api/v1/models          — List loaded models
+- GET  /api/v1/health                   — Health check
+- POST /api/v1/predict                  — Input features → prediction
+- POST /api/v1/models/load              — Load a model from disk
+- POST /api/v1/models/from-marketplace  — Load a model from marketplace
+- POST /api/v1/models/unload            — Unload a model by name
+- GET  /api/v1/models                   — List loaded models
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from pydantic import BaseModel, Field
 from src.ml.model_manager import model_manager
 from src.mqtt.mqtt_client import ai_mqtt_client
 from src.mqtt.tag_mapper import tag_mapper
+from src.marketplace_client import marketplace_client
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +57,15 @@ class LoadModelResponse(BaseModel):
     success: bool
     model: dict[str, Any] | None = None
     error: str | None = None
+
+
+class FromMarketplaceRequest(BaseModel):
+    marketplace_id: str = Field(
+        ..., description="Model ID on the marketplace",
+    )
+    name: str = Field(
+        default="", description="Name to register locally (defaults to marketplace name)",
+    )
 
 
 class UnloadModelRequest(BaseModel):
@@ -129,6 +140,40 @@ async def load_model(req: LoadModelRequest) -> LoadModelResponse:
             "name": rec.name,
             "path": rec.path,
             "loaded_at": rec.loaded_at,
+        },
+    )
+
+
+@router.post("/models/from-marketplace", response_model=LoadModelResponse)
+async def load_model_from_marketplace(
+    req: FromMarketplaceRequest,
+) -> LoadModelResponse:
+    """Download a model from the marketplace and load it into the model manager."""
+    try:
+        tmp_path, meta = marketplace_client.download_to_temp(req.marketplace_id)
+    except ValueError as exc:
+        return LoadModelResponse(success=False, error=str(exc))
+    except Exception as exc:
+        logger.exception("Failed to download from marketplace")
+        return LoadModelResponse(
+            success=False,
+            error=f"Marketplace download failed: {exc}",
+        )
+
+    name = req.name or meta.get("name", req.marketplace_id)
+    rec = model_manager.load(name, str(tmp_path))
+    if rec is None:
+        return LoadModelResponse(
+            success=False,
+            error=f"Failed to load marketplace model '{name}'",
+        )
+    return LoadModelResponse(
+        success=True,
+        model={
+            "name": rec.name,
+            "path": rec.path,
+            "loaded_at": rec.loaded_at,
+            "marketplace_id": req.marketplace_id,
         },
     )
 

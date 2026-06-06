@@ -18,6 +18,14 @@ set(LIBPQ_ROOT /tmp/libpq-install)
 set(LIBPQ_INCLUDE_DIR ${LIBPQ_ROOT}/usr/include/postgresql)
 set(LIBPQ_LIBRARY ${LIBPQ_ROOT}/usr/lib/x86_64-linux-gnu/libpq.so)
 
+# ── spdlog (structured JSON logging) ──────────────────────────
+include(FetchContent)
+FetchContent_Declare(spdlog
+    GIT_REPOSITORY https://github.com/gabime/spdlog.git
+    GIT_TAG v1.15.0
+)
+FetchContent_MakeAvailable(spdlog)
+
 # ── huayan_project_service executable ──────────────────────────
 add_executable(huayan_project_service
     src/main.cpp
@@ -35,6 +43,7 @@ target_include_directories(huayan_project_service PRIVATE
 
 target_link_libraries(huayan_project_service PRIVATE
     ${LIBPQ_LIBRARY}
+    spdlog::spdlog
     pthread
     dl
     m

@@ -164,6 +164,35 @@ services:
     networks:
       - huayan-net
 
+  # ── History Data Service ────────────────────────────────────
+  # Python FastAPI service: historical data storage (TDengine or mock JSON),
+  # MQTT telemetry ingestion, REST query API.
+  huayan-history:
+    build:
+      context: ../..
+      dockerfile: services/history/Dockerfile
+    container_name: huayan-history
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    environment:
+      HISTORY_PORT: "8086"
+      HISTORY_MQTT_BROKER: tcp://mosquitto:1883
+      HISTORY_MOCK_MODE: "true"
+      HISTORY_DATA_DIR: /app/data
+    ports:
+      - "8086:8086"
+    healthcheck:
+      test: >
+        python -c "import urllib.request; urllib.request.urlopen('http://localhost:8086/api/v1/health')"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - huayan-net
+
 volumes:
   mosquitto_data:
 

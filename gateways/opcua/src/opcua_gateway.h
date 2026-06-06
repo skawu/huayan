@@ -78,6 +78,11 @@ public:
     void subscribe(const std::string& topicFilter, int qos = 1);
     void setMessageCallback(MqttMessageCallback cb);
 
+    // Health subscription topics
+    void setHealthTopics(const std::string& subscribeTopic, const std::string& responseTopic);
+    std::string healthSubscribeTopic_;
+    std::string healthResponseTopic_;
+
     // Internal callbacks
     void onConnected();
     void onConnectionLost(const std::string& cause);

@@ -2,10 +2,10 @@
 
 #include <chrono>
 #include <cstring>
-#include <iostream>
 #include <sstream>
 #include <thread>
 
+#include <spdlog/spdlog.h>
 #include <mqtt/async_client.h>
 
 namespace huayan {
@@ -76,6 +76,7 @@ DiscoveryService::~DiscoveryService()
 
 bool DiscoveryService::connect(int maxRetries, int retryDelayMs)
 {
+    auto log = spdlog::get("realtime");
     startTime_ = std::chrono::steady_clock::now();
     int attempt = 0;
 
@@ -84,24 +85,21 @@ bool DiscoveryService::connect(int maxRetries, int retryDelayMs)
         try {
             client_->connect(*connectOpts_)->wait();
             connected_.store(true, std::memory_order_release);
-            std::cout << "[Discovery] Connected to " << brokerUri_
-                      << " (attempt " << attempt << ")" << std::endl;
+            if (log) log->info("[Discovery] Connected to {} (attempt {})", brokerUri_, attempt);
 
             // Publish initial heartbeat immediately.
             publishHeartbeat();
 
             // Subscribe to health check topic.
             client_->subscribe(healthTopic_, 1)->wait();
-            std::cout << "[Discovery] Subscribed to " << healthTopic_ << std::endl;
+            if (log) log->info("[Discovery] Subscribed to {}", healthTopic_);
 
             return true;
         } catch (const mqtt::exception& e) {
-            std::cerr << "[Discovery] Connect attempt " << attempt
-                      << " failed: " << e.what() << std::endl;
+            if (log) log->error("[Discovery] Connect attempt {} failed: {}", attempt, e.what());
 
             if (maxRetries > 0 && attempt >= maxRetries) {
-                std::cerr << "[Discovery] Exhausted " << maxRetries
-                          << " retries. Giving up." << std::endl;
+                if (log) log->error("[Discovery] Exhausted {} retries. Giving up.", maxRetries);
                 return false;
             }
 
@@ -115,10 +113,11 @@ bool DiscoveryService::connect(int maxRetries, int retryDelayMs)
 void DiscoveryService::disconnect()
 {
     if (!connected_.load(std::memory_order_acquire)) return;
+    auto log = spdlog::get("realtime");
     try {
         client_->disconnect()->wait();
     } catch (const mqtt::exception& e) {
-        std::cerr << "[Discovery] Disconnect error: " << e.what() << std::endl;
+        if (log) log->error("[Discovery] Disconnect error: {}", e.what());
     }
     connected_.store(false, std::memory_order_release);
 }
@@ -126,14 +125,14 @@ void DiscoveryService::disconnect()
 void DiscoveryService::publishHeartbeat()
 {
     if (!connected_.load(std::memory_order_acquire)) return;
+    auto log = spdlog::get("realtime");
 
     std::string payload = buildHeartbeatPayload();
     try {
         client_->publish(heartbeatTopic_, payload, 1, false)->wait();
-        std::cout << "[Discovery] Heartbeat published on "
-                  << heartbeatTopic_ << std::endl;
+        if (log) log->info("[Discovery] Heartbeat published on {}", heartbeatTopic_);
     } catch (const mqtt::exception& e) {
-        std::cerr << "[Discovery] Heartbeat publish failed: " << e.what() << std::endl;
+        if (log) log->error("[Discovery] Heartbeat publish failed: {}", e.what());
     }
 }
 
@@ -167,35 +166,37 @@ long DiscoveryService::uptimeSec() const
 
 void DiscoveryService::onConnected()
 {
+    auto log = spdlog::get("realtime");
     connected_.store(true, std::memory_order_release);
-    std::cout << "[Discovery] Connection established." << std::endl;
+    if (log) log->info("[Discovery] Connection established.");
 
     // Re-subscribe on reconnect.
     try {
         client_->subscribe(healthTopic_, 1)->wait();
     } catch (const mqtt::exception& e) {
-        std::cerr << "[Discovery] Re-subscribe failed: " << e.what() << std::endl;
+        if (log) log->error("[Discovery] Re-subscribe failed: {}", e.what());
     }
 }
 
 void DiscoveryService::onConnectionLost(const std::string& cause)
 {
+    auto log = spdlog::get("realtime");
     connected_.store(false, std::memory_order_release);
-    std::cerr << "[Discovery] Connection lost: " << cause << std::endl;
+    if (log) log->error("[Discovery] Connection lost: {}", cause);
 }
 
 void DiscoveryService::onMessageArrived(const std::string& topic,
                                         const std::string& /*payload*/)
 {
+    auto log = spdlog::get("realtime");
     // Handle health check requests.
     if (topic == healthTopic_) {
         std::string response = buildHealthResponse();
         try {
             client_->publish(topic, response, 1, false)->wait();
-            std::cout << "[Discovery] Health response published on "
-                      << topic << std::endl;
+            if (log) log->info("[Discovery] Health response published on {}", topic);
         } catch (const mqtt::exception& e) {
-            std::cerr << "[Discovery] Health response failed: " << e.what() << std::endl;
+            if (log) log->error("[Discovery] Health response failed: {}", e.what());
         }
     }
 }
