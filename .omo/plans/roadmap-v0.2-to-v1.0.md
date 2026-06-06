@@ -297,7 +297,7 @@ F1-F4                   → 依赖: ALL ABOVE    → 阻塞: 用户确认
 
 > **Wave 0 目标**：清理历史计划，提取微服务架构设计决策，为后续版本规划扫清障碍。
 
-- [ ] 1. 归档 8 个历史计划到 `.omo/archives/`
+- [x] 1. 归档 8 个历史计划到 `.omo/archives/`
 
   **What to do**：
   - 检查并确认 `.omo/archives/` 目录存在，不存在则创建
@@ -350,7 +350,7 @@ F1-F4                   → 依赖: ALL ABOVE    → 阻塞: 用户确认
   - Files: `.omo/archives/*`、`.omo/plans/roadmap-v0.2-to-v1.0.md`
   - Pre-commit: `ls .omo/archives/ | wc -l`
 
-- [ ] 2. 提取 `microservice-architecture.md` 关键设计决策，映射到 V0.4+
+- [x] 2. 提取 `microservice-architecture.md` 关键设计决策，映射到 V0.4+
 
   **What to do**：
   - 完整阅读 `.omo/archives/microservice-architecture.md`（50KB）

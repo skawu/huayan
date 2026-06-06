@@ -1,0 +1,4 @@
+Status: FINAL
+Archive date: 2026-06-06
+Plan file: v0-1-1-0-supplement.md
+Description: Supplement plan for V0.1.1.0 — completed and archived. All related tasks resolved.
