@@ -209,7 +209,7 @@ OpenSpec does NOT replace: GitHub Issue, Issue templates, AGENTS.md, Owner Gate,
 
 | Core Abstraction | OMO Current Adapter |
 |------------------|---------------------|
-| Planning Agent | Prometheus |
+| PO Proxy | Prometheus |
 | Execution Agent | Atlas / Sisyphus / controlled Hephaestus |
 | Review Agent | Oracle / dedicated reviewer / PR review |
 | Cost Gate | token-budget + Owner Gate |
@@ -221,6 +221,7 @@ Constraints:
 - Ultrawork / Hephaestus must NOT default to Runtime, model format, protocol pipeline, release, or dependency changes.
 - Team Mode is NOT the default Huayan core code development entry; requires Owner Gate when used.
 - `.omo/` plans and run status are tool outputs, not canonical spec sources.
+- PO Proxy (Prometheus) authorization: 6-item power list defined in AGENTS.md (approve plan, mark completed, approve PR merge, accept bypass, adjudicate Atomic Task Gate, define priority).
 
 ### 2.10 Context Budget Profile for Huayan
 
@@ -249,7 +250,7 @@ A tool adapter implements an abstract node from the AI Project OS Core:
 |-----------------|-------------------|
 | Work Item | GitHub Issue, Jira, ZenTao, TAPD |
 | Spec | OpenSpec, Markdown, Confluence |
-| Planning Agent | Prometheus, OpenCode plan, Codex plan |
+| PO Proxy | Prometheus, OpenCode plan, Codex plan |
 | Execution Agent | OpenCode, Codex, DeepSeek TUI, Trae |
 | Code Intelligence | Manual reading, grep, IDE, clangd, CodeGraph (default local adapter) |
 | Review Agent | OMO Oracle, manual PR Review, rule scripts |
@@ -451,6 +452,8 @@ Issue Intake
 
 Timeout bypass (bypass-with-record) applies **only** to Owner Gate. It must not be extended to other gates.
 
+PO Proxy (Prometheus) may authorize bypass-with-record for Owner Gate directly, without the 4h waiting period. The bypass risk record format in §5.5 still applies.
+
 ### 5.5 Write-back Format
 
 Worker Claim:
@@ -605,9 +608,9 @@ Merge conditions:
 1. Worker completes all Phases in Execution Order
 2. Worker executes self-review on each subtask, fixes issues
 3. Worker writes back batch status = ready-for-review
-4. PO Agent reviews each PR
+4. PO Agent / PO Proxy reviews each PR
 5. If rework needed: worker fixes, writes back status
-6. PO Agent confirms all PRs merged + source branches deleted
+6. PO Agent / PO Proxy confirms all PRs merged + source branches deleted
 7. Worker writes back batch status = closure-ready
-8. PO Agent confirms, writes back batch status = completed
+8. PO Agent / PO Proxy confirms, writes back batch status = completed
 ```

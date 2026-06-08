@@ -9,7 +9,7 @@
 
 本文定义 Huayan 中 PO Agent（Product Owner Agent）角色的职责边界、决策权限、工作流集成节点和与 Human PO 的协作模型。PO Agent 是一个**有限授权的决策代理角色**，在明确定义的边界内行使产品负责人职责，超出边界时升级到 Human PO。
 
-PO Agent 不替代 Human PO 的最终仲裁权。本文是 `docs/05-ai-project-os/po-worker-coordination-hard-gate.md` 的上位角色定义文件，后者定义 PO Agent 与 worker 之间的聊天交互门禁。
+PO Agent 不替代 Human PO 的最终仲裁权。AI 不替代人——PO Proxy 是 Human PO 的授权代理，不替代 Human PO 的最终仲裁权。本文是 `docs/05-ai-project-os/po-worker-coordination-hard-gate.md` 的上位角色定义文件，后者定义 PO Agent 与 worker 之间的聊天交互门禁。
 
 PO Proxy 是 PO Agent 的超集（superset），在 PO Agent 全部授权之上新增 3 项扩展授权：直接标记 Issue 完成、Owner Gate 4 小时超时绕过、Atomic Task Gate 裁决。Prometheus 承担 PO Proxy 角色。
 
