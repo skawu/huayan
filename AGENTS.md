@@ -47,7 +47,7 @@ AGENTS.md → .agents → docs/README → AI Project OS Directory → Core → H
 
 ## 必读流程
 
-所有 AI Agent 首次接手 Huayan 时，必须按以下顺序读取：
+所有 AI Agent 首次接手 Huayan 时，必须按以下顺序读取（第 8 步为条件必读，涉及标准 C++ 后台业务、领域模型、Runtime 核心、协议适配、数据源或 ProjectDocument 深层模型时必读）：
 
 1. `AGENTS.md`（本文件，唯一根入口）
 2. `.agents/README.md` — AI 资产主目录索引
@@ -56,7 +56,7 @@ AGENTS.md → .agents → docs/README → AI Project OS Directory → Core → H
 5. `docs/05-ai-project-os/README.md` 或 `docs/05-ai-project-os/README_CN.md` — AI Project OS 目录索引
 6. `docs/05-ai-project-os/ai-project-os-core.md` — 通用 AI Project OS Core
 7. `docs/05-ai-project-os/huayan-implementation-profile.md` — Huayan Implementation Profile
-8. `docs/05-ai-project-os/standard-cpp-backend-architecture.md` — 标准 C++ 后台业务 / 领域运行时分层与边界
+8. `docs/05-ai-project-os/standard-cpp-backend-architecture.md` — 标准 C++ 后台业务 / 领域运行时分层与边界（涉及标准 C++ 后台业务、领域模型、Runtime 核心、协议适配、数据源或 ProjectDocument 深层模型时必读）
 9. `docs/05-ai-project-os/tool-adapter-policy.md` — 工具适配器治理策略
 10. `docs/05-ai-project-os/tool-adapter-registry.md` — 工具适配器注册表
 11. `docs/05-ai-project-os/tool-adapter-operation-playbook.md` — 工具适配器执行手册
@@ -82,6 +82,9 @@ AGENTS.md → .agents → docs/README → AI Project OS Directory → Core → H
 - `docs/05-ai-project-os/tool-adapter-policy.md` 定义 OpenSpec、OpenCode、Oh-My-OpenAgent、外部 Skill / Plugin / MCP / Webhook 等工具边界。
 - 工具只是适配器，不是制度本身；工具输出不得自动成为 canonical 规范源。
 - 聊天仅承载 GitHub 指针，不承载任务正文。
+  - **本地模式例外**：当会话无有效 GitHub Issue/PR 关联时（如本地计划、原型验证、调研），Agent 可直接在 chat 中承载任务正文。
+    - 例外范围限定：仅限 `.omo/` 目录内的计划和证据
+    - 本地例外结束后如果创建 PR/Issue，必须将 chat 中内容回写至 GitHub
 - 完整任务、计划、验证日志、复核证据与结果均属 GitHub。
 - 只有 Atomic Task 可直接领取开发。Epic / Parent Task / needs-splitting 不可直接开发。
 - OpenGraph 当前不纳入核心研发链路；只有官网、发布页、文档站、链接预览或品牌传播存在真实需求时，才可作为 Publishing / Branding Adapter 单独评估。

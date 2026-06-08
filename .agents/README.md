@@ -49,15 +49,14 @@ AGENTS.md
 
 以仓库根目录 `AGENTS.md` 为起点，然后按 AI Project OS 制度主链读取 Core / Huayan Profile / Tool Adapter Policy，最后进入此目录获取详细规则和资产。
 
-## Skills 索引（共 30 个）
+## Skills 索引（共 27 个）
 
 | Skill | Category | 描述 |
 |-------|----------|------|
-| audit | Governance | Audit AI Agent outputs for traceability and compliance |
+| audit | Governance | Audit AI Agent outputs for traceability, compliance, PR scope, security vulns, and CI/CD workflow correctness |
 | branch-cleanup | Governance | Delete merged PR source branches with verification |
 | branch-lifecycle | Workflow | Manage branch creation, sync, and cleanup |
-| ci-workflow-review | Review | Review CI/CD workflow correctness and regression risk |
-| code-review | Review | Systematic code review for correctness and security |
+| code-review | Review | Systematic code review for correctness, security, PR scope compliance, security vulnerability scan, and CI workflow review |
 | coding | Core | Implement C++20/QML code following project conventions |
 | context-pruning | Utility | Optimize LLM context by selecting essential information |
 | debug-radar | Debug | Systematic C++ and QML runtime debugging |
@@ -72,14 +71,12 @@ AGENTS.md
 | planning | Planning | Decompose tasks into executable action plans |
 | pr | Workflow | Manage PR lifecycle from creation to merge |
 | pr-narrator | Workflow | Create comprehensive PR descriptions |
-| pr-review | Review | Review PRs for scope and regression risk |
 | qt-cmake-qml-debug | Debug | Debug Qt/CMake/QML build and runtime issues |
 | release-executor | Workflow | Execute release process (version, changelog, tag) |
 | repo-cartographer | Utility | Map and document repository architecture |
 | retrospective-bot | Workflow | Facilitate retrospectives |
 | screen-recording | Utility | Record technical screen recordings |
 | screenshot-capture | Utility | Capture precise UI screenshots |
-| security-buddy | Review | Review code for security vulnerabilities |
 | spec-aligner | Review | Align implementation with specifications |
 | ui-ux-pro-max | Design | UI/UX design for industrial Qt QML interfaces |
 | validation | Core | Run validation for scoped changes |

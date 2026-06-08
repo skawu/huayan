@@ -18,13 +18,13 @@
 
 `.agents/skills/` 是**唯一 canonical** 的技能源目录。
 
-当前 `.agents/skills/` 包含 23 个技能：
+当前 `.agents/skills/` 包含 20 个技能（另有 3 个已合并）：
 
-规范治理（6）：`branch-cleanup`、`pr-review`、`docs-migration`、`local-validation`、`issue-triage`、`context-pruning`
+规范治理（5）：`branch-cleanup`、`docs-migration`、`local-validation`、`issue-triage`、`context-pruning`
 
-开发治理（10）：`spec-aligner`、`issue-gardener`、`repo-cartographer`、`qt-cmake-qml-debug`、`debug-radar`、`code-review`、`pr-narrator`、`docs-whisperer`、`security-buddy`、`retrospective-bot`
+开发治理（9）：`spec-aligner`、`issue-gardener`、`repo-cartographer`、`qt-cmake-qml-debug`、`debug-radar`、`code-review`、`pr-narrator`、`docs-whisperer`、`retrospective-bot`
 
-版本管理（4）：`git-commit`、`issue-splitter`、`ci-workflow-review`、`release-executor`
+版本管理（3）：`git-commit`、`issue-splitter`、`release-executor`
 
 发布证据（2）：`screenshot-capture`、`screen-recording`
 

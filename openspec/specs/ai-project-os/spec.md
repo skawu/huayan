@@ -99,6 +99,7 @@ Default: AI Agents must not hold Release or Admin permissions.
 - A single platform's Issue/PR implementation.
 - A single Agent Runtime's output format.
 - Long-form chat content.
+  - **Local mode exception**: When a session has no valid GitHub Issue/PR association, chat may carry task body. Scope limited to `.omo/` plans and evidence only. If a PR/Issue is later created, chat content must be written back to GitHub.
 - Auto-generated but unreviewed plans or logs.
 - A single project's language stack or directory structure.
 
@@ -379,7 +380,7 @@ Next: Issue Intake or wait for pointer
 | Read project docs and code | Auto-close Issues |
 | Generate execution plans | Replace Project Owner for product/architecture decisions |
 | Modify docs, QML, C++, scripts, workflows | Replace Project Owner for final acceptance |
-| Run or interpret local build, test, smoke | Treat chat content as formal task source |
+| Run or interpret local build, test, smoke | Treat chat content as formal task source (except local mode: no valid GitHub Issue/PR, scope limited to `.omo/` plans and evidence) |
 | Create PR | Treat tool/plugin/Agent Runtime output as canonical spec source |
 | Write back execution/validation/blocked results | |
 | Execute branch-cleanup when assigned | |
@@ -548,6 +549,7 @@ Key rules:
 - One batch at a time. Do NOT claim next before current completes.
 - Claim by writing back `claimed` to the tracking Issue.
 - After claiming, use GitHub Batch Task Package as sole task source. Ignore chat-forwarded task body.
+  - **Local mode exception**: When session has no valid GitHub Issue/PR (local planning, prototyping, investigation), chat may carry task body. Scope limited to `.omo/` plans and evidence. Must write back to GitHub if a PR/Issue is later created.
 
 ### 6.4 Worker Self-review (7 Mandatory Checks)
 
