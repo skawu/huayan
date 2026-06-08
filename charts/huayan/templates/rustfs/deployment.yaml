@@ -1,0 +1,90 @@
+{{- if .Values.rustfs.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "huayan.fullname" . }}-rustfs
+  namespace: {{ .Values.namespace.name }}
+  labels:
+    {{- include "huayan.labels" . | nindent 4 }}
+    app.kubernetes.io/component: rustfs
+spec:
+  replicas: {{ .Values.rustfs.replicaCount }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      {{- include "huayan.componentSelectorLabels" (dict "component" "rustfs" "ctx" $) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "huayan.componentLabels" (dict "component" "rustfs" "ctx" $) | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.rustfs.initContainer.enabled }}
+      initContainers:
+        - name: init-permissions
+          image: {{ .Values.rustfs.initContainer.image }}
+          command:
+            {{- range .Values.rustfs.initContainer.command }}
+            - {{ . }}
+            {{- end }}
+          volumeMounts:
+            - name: data
+              mountPath: {{ .Values.rustfs.persistence.mountPath }}
+      {{- end }}
+      containers:
+        - name: rustfs
+          image: {{ include "huayan.image" (dict "ctx" $ "component" "rustfs") }}
+          imagePullPolicy: {{ include "huayan.imagePullPolicy" (dict "ctx" $ "component" "rustfs") }}
+          ports:
+            - containerPort: {{ .Values.rustfs.service.port }}
+              name: {{ .Values.rustfs.service.portName }}
+              protocol: TCP
+          {{- if .Values.rustfs.persistence.enabled }}
+          volumeMounts:
+            - name: data
+              mountPath: {{ .Values.rustfs.persistence.mountPath }}
+          {{- end }}
+          livenessProbe:
+            tcpSocket:
+              port: {{ .Values.rustfs.service.port }}
+            initialDelaySeconds: {{ .Values.rustfs.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.rustfs.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ .Values.rustfs.probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ .Values.rustfs.probes.liveness.failureThreshold }}
+          readinessProbe:
+            tcpSocket:
+              port: {{ .Values.rustfs.service.port }}
+            initialDelaySeconds: {{ .Values.rustfs.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.rustfs.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ .Values.rustfs.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ .Values.rustfs.probes.readiness.failureThreshold }}
+          startupProbe:
+            tcpSocket:
+              port: {{ .Values.rustfs.service.port }}
+            initialDelaySeconds: {{ .Values.rustfs.probes.startup.initialDelaySeconds }}
+            periodSeconds: {{ .Values.rustfs.probes.startup.periodSeconds }}
+            failureThreshold: {{ .Values.rustfs.probes.startup.failureThreshold }}
+          resources:
+            {{- toYaml .Values.rustfs.resources | nindent 12 }}
+      {{- if .Values.rustfs.persistence.enabled }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            {{- if .Values.rustfs.persistence.existingClaim }}
+            claimName: {{ .Values.rustfs.persistence.existingClaim }}
+            {{- else }}
+            claimName: {{ include "huayan.fullname" $ }}-rustfs-data
+            {{- end }}
+      {{- else }}
+      volumes:
+        - name: data
+          emptyDir: {}
+      {{- end }}
+{{- end }}

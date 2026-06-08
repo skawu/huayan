@@ -1,0 +1,100 @@
+{{- if .Values.project-service.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "huayan.fullname" . }}-project-service
+  namespace: {{ .Values.namespace.name }}
+  labels:
+    {{- include "huayan.labels" . | nindent 4 }}
+    app.kubernetes.io/component: project-service
+spec:
+  replicas: {{ .Values.project-service.replicaCount }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      {{- include "huayan.componentSelectorLabels" (dict "component" "project-service" "ctx" $) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "huayan.componentLabels" (dict "component" "project-service" "ctx" $) | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: project-service
+          image: {{ include "huayan.image" (dict "ctx" $ "component" "project-service") }}
+          imagePullPolicy: {{ include "huayan.imagePullPolicy" (dict "ctx" $ "component" "project-service") }}
+          args:
+            {{- range .Values.project-service.args }}
+            - {{ tpl . $ | quote }}
+            {{- end }}
+          env:
+            - name: HTTP_PORT
+              value: {{ .Values.project-service.env.HTTP_PORT | quote }}
+            - name: PGHOST
+              value: {{ tpl .Values.project-service.env.PGHOST $ | quote }}
+            - name: PGPORT
+              value: {{ .Values.project-service.env.PGPORT | quote }}
+            - name: PGUSER
+              value: {{ .Values.project-service.env.PGUSER | quote }}
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.project-service.postgresSecret.name | default (printf "%s-postgres-secret" (include "huayan.fullname" .)) }}
+                  key: {{ .Values.project-service.postgresSecret.existingPasswordKey | default "password" }}
+            - name: PGDATABASE
+              value: {{ .Values.project-service.env.PGDATABASE | quote }}
+          ports:
+            - containerPort: {{ .Values.project-service.service.port }}
+              name: {{ .Values.project-service.service.portName }}
+              protocol: TCP
+          livenessProbe:
+            exec:
+              command:
+                - mosquitto_sub
+                - -t
+                - _sys/health/huayan-project-service
+                - -C
+                - "1"
+                - -W
+                - "5"
+            initialDelaySeconds: {{ .Values.project-service.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.project-service.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ .Values.project-service.probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ .Values.project-service.probes.liveness.failureThreshold }}
+          readinessProbe:
+            exec:
+              command:
+                - mosquitto_sub
+                - -t
+                - _sys/health/huayan-project-service
+                - -C
+                - "1"
+                - -W
+                - "5"
+            initialDelaySeconds: {{ .Values.project-service.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.project-service.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ .Values.project-service.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ .Values.project-service.probes.readiness.failureThreshold }}
+          startupProbe:
+            exec:
+              command:
+                - mosquitto_sub
+                - -t
+                - _sys/health/huayan-project-service
+                - -C
+                - "1"
+                - -W
+                - "5"
+            initialDelaySeconds: {{ .Values.project-service.probes.startup.initialDelaySeconds }}
+            periodSeconds: {{ .Values.project-service.probes.startup.periodSeconds }}
+            failureThreshold: {{ .Values.project-service.probes.startup.failureThreshold }}
+          resources:
+            {{- toYaml .Values.project-service.resources | nindent 12 }}
+{{- end }}

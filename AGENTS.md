@@ -47,7 +47,7 @@ AGENTS.md → .agents → docs/README → AI Project OS Directory → Core → H
 
 ## 必读流程
 
-所有 AI Agent 首次接手 Huayan 时，必须按以下顺序读取：
+所有 AI Agent 首次接手 Huayan 时，必须按以下顺序读取（第 8 步为条件必读，涉及标准 C++ 后台业务、领域模型、Runtime 核心、协议适配、数据源或 ProjectDocument 深层模型时必读）：
 
 1. `AGENTS.md`（本文件，唯一根入口）
 2. `.agents/README.md` — AI 资产主目录索引
@@ -56,7 +56,7 @@ AGENTS.md → .agents → docs/README → AI Project OS Directory → Core → H
 5. `docs/05-ai-project-os/README.md` 或 `docs/05-ai-project-os/README_CN.md` — AI Project OS 目录索引
 6. `docs/05-ai-project-os/ai-project-os-core.md` — 通用 AI Project OS Core
 7. `docs/05-ai-project-os/huayan-implementation-profile.md` — Huayan Implementation Profile
-8. `docs/05-ai-project-os/standard-cpp-backend-architecture.md` — 标准 C++ 后台业务 / 领域运行时分层与边界
+8. `docs/05-ai-project-os/standard-cpp-backend-architecture.md` — 标准 C++ 后台业务 / 领域运行时分层与边界（涉及标准 C++ 后台业务、领域模型、Runtime 核心、协议适配、数据源或 ProjectDocument 深层模型时必读）
 9. `docs/05-ai-project-os/tool-adapter-policy.md` — 工具适配器治理策略
 10. `docs/05-ai-project-os/tool-adapter-registry.md` — 工具适配器注册表
 11. `docs/05-ai-project-os/tool-adapter-operation-playbook.md` — 工具适配器执行手册
@@ -82,6 +82,9 @@ AGENTS.md → .agents → docs/README → AI Project OS Directory → Core → H
 - `docs/05-ai-project-os/tool-adapter-policy.md` 定义 OpenSpec、OpenCode、Oh-My-OpenAgent、外部 Skill / Plugin / MCP / Webhook 等工具边界。
 - 工具只是适配器，不是制度本身；工具输出不得自动成为 canonical 规范源。
 - 聊天仅承载 GitHub 指针，不承载任务正文。
+  - **本地模式例外**：当会话无有效 GitHub Issue/PR 关联时（如本地计划、原型验证、调研），Agent 可直接在 chat 中承载任务正文。
+    - 例外范围限定：仅限 `.omo/` 目录内的计划和证据
+    - 本地例外结束后如果创建 PR/Issue，必须将 chat 中内容回写至 GitHub
 - 完整任务、计划、验证日志、复核证据与结果均属 GitHub。
 - 只有 Atomic Task 可直接领取开发。Epic / Parent Task / needs-splitting 不可直接开发。
 - OpenGraph 当前不纳入核心研发链路；只有官网、发布页、文档站、链接预览或品牌传播存在真实需求时，才可作为 Publishing / Branding Adapter 单独评估。
@@ -93,6 +96,17 @@ Issue completed = PR merged-main + source branch deleted + result written back
 ```
 
 缺少源分支删除，不得标记 completed。
+
+### 完成定义 — Ready-for-Merge 替代路径
+
+当人类 PO 不可用且无预先授权时，Agent 可将 PR 标记为 `ready-for-merge` 状态。
+
+触发条件：
+- PR 已通过 F1-F4 全验证
+- 验证证据已写回 GitHub
+- 已等待 24h 无人类 PO 响应
+
+此路径**不**适用于涉及安全修复或外部依赖的 PR。
 
 ### 构建与测试
 
@@ -120,6 +134,22 @@ python tools/ai-governance/check_text_encoding.py
 - MCP 服务器、凭据、webhook、网络权限须经 Owner Gate 审批。
 - 外部 Skill / Plugin 须经 Owner Gate 后方可使用或评估。
 - Worker 不得将外部工具加入项目默认配置。
+
+### Owner Gate 超时绕过
+
+当 Owner Gate pending 超过 4h 且无 Owner 响应时，Agent 可在 PR comment 中记录风险声明后继续执行（bypass-with-record）。
+
+风险声明必须包含：
+- **绕过决策内容**：明确说明哪些 Owner Gate 审批项被绕过
+- **风险等级评估**：按 `high` / `medium` / `low` 标注
+- **风险说明**：具体风险分析与影响评估
+- **建议**：`await-owner`（建议等待）/ `proceed`（建议立即执行）
+
+Agent 记录风险声明后可继续执行，但必须在后续回写中标明 `bypassed-with-record` 状态。
+
+此机制**仅**适用于 Owner Gate，不适用于 Security Gate / Architecture Gate / Release Gate。
+
+详细格式见 `openspec/specs/ai-project-os/spec.md §5.5`。
 
 ### PR / 复核规范
 

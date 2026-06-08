@@ -1,0 +1,202 @@
+# Huayan V0.5.0.0 — Docker Compose Microservice Orchestration
+#
+# Full stack: MQTT broker + C++ services with MQTT service discovery.
+#
+# Services:
+#   1. mosquitto             — MQTT broker (eclipse-mosquitto:2.0)
+#   2. huayan-realtime       — Real-time data service (C++20, paho-mqtt)
+#   3. huayan-modbus-gateway — Modbus TCP gateway (C, libmodbus)
+#   4. huayan-opcua-gateway  — OPC UA gateway (C, open62541)
+#   5. huayan-project-service— Project management service (C++20, cpp-httplib, libpq)
+#
+# Service discovery:
+#   Each service publishes heartbeat on _sys/discovery/{name} every 30s
+#   Health check responds on _sys/health/{name} with JSON {status, uptime, version}
+#
+# Usage:
+#   docker compose -f deploy/compose/docker-compose.yml up -d
+#   docker compose -f deploy/compose/docker-compose.yml down
+#
+# Verify discovery:
+#   docker run --rm --network huayan-net eclipse-mosquitto:2.0 \
+#     mosquitto_sub -t "_sys/discovery/#" -h mosquitto
+#
+# Verify health:
+#   docker run --rm --network huayan-net eclipse-mosquitto:2.0 \
+#     mosquitto_sub -t "_sys/health/#" -h mosquitto -C 1 -W 5
+
+services:
+
+  # ── MQTT Broker ──────────────────────────────────────────────
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    container_name: huayan-mosquitto
+    ports:
+      - "1883:1883"     # MQTT (unencrypted, local dev)
+      - "9001:9001"     # WebSocket
+    volumes:
+      - mosquitto_data:/mosquitto/data
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    healthcheck:
+      test: ["CMD", "mosquitto_sub", "-t", "$$SYS/#", "-C", "1", "-W", "3"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 3s
+    restart: unless-stopped
+    networks:
+      - huayan-net
+
+  # ── Real-time Data Service ──────────────────────────────────
+  # C++20 service: tag management, data cache, MQTT forwarder,
+  # MQTT service discovery (heartbeat every 30s, health check).
+  huayan-realtime:
+    build:
+      context: ../..
+      dockerfile: deploy/compose/realtime.Dockerfile
+    container_name: huayan-realtime
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    environment:
+      DISCOVERY_BROKER: tcp://mosquitto:1883
+      DISCOVERY_INTERVAL_SEC: "30"
+    command:
+      - "--broker=tcp://mosquitto:1883"
+      - "--data-dir=/app/data"
+    healthcheck:
+      test: >
+        docker run --rm --network huayan-net eclipse-mosquitto:2.0
+        mosquitto_sub -t "_sys/health/huayan-realtime" -C 1 -W 5
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - huayan-net
+
+  # ── Modbus TCP Gateway ──────────────────────────────────────
+  huayan-modbus-gateway:
+    build:
+      context: ../..
+      dockerfile: gateways/modbus/Dockerfile
+    container_name: huayan-modbus-gateway
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    command:
+      - "--broker=tcp://mosquitto:1883"
+      - "--device=modbus-simulator:5020"
+      - "--scan-range=0-100"
+      - "--rate=10"
+      - "--group=modbus-group"
+      - "--node=modbus-gw-01"
+    healthcheck:
+      test: >
+        docker run --rm --network huayan-net eclipse-mosquitto:2.0
+        mosquitto_sub -t "_sys/health/huayan-modbus-gateway" -C 1 -W 5
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - huayan-net
+
+  # ── OPC UA Gateway ──────────────────────────────────────────
+  huayan-opcua-gateway:
+    build:
+      context: ../..
+      dockerfile: gateways/opcua/Dockerfile
+    container_name: huayan-opcua-gateway
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    command:
+      - "--broker=tcp://mosquitto:1883"
+      - "--endpoint=opc.tcp://opcua-simulator:4840"
+      - "--browse-depth=3"
+      - "--subscribe-count=50"
+      - "--group=opcua-group"
+      - "--node=opcua-gw-01"
+    healthcheck:
+      test: >
+        docker run --rm --network huayan-net eclipse-mosquitto:2.0
+        mosquitto_sub -t "_sys/health/huayan-opcua-gateway" -C 1 -W 5
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - huayan-net
+
+  # ── Project Management Service ──────────────────────────────
+  # C++20 REST API service with PostgreSQL persistence.
+  # Requires external PostgreSQL container (huayan-pg).
+  huayan-project-service:
+    build:
+      context: ../..
+      dockerfile: deploy/compose/project-mgmt.Dockerfile
+    container_name: huayan-project-service
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    environment:
+      PGHOST: host.docker.internal
+      PGPORT: "5432"
+      PGUSER: huayan
+      PGPASSWORD: huayan123
+      PGDATABASE: huayan_projects
+      HTTP_PORT: "8081"
+    ports:
+      - "8081:8081"
+    healthcheck:
+      test: >
+        docker run --rm --network huayan-net eclipse-mosquitto:2.0
+        mosquitto_sub -t "_sys/health/huayan-project-service" -C 1 -W 5
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - huayan-net
+
+  # ── History Data Service ────────────────────────────────────
+  # Python FastAPI service: historical data storage (TDengine or mock JSON),
+  # MQTT telemetry ingestion, REST query API.
+  huayan-history:
+    build:
+      context: ../..
+      dockerfile: services/history/Dockerfile
+    container_name: huayan-history
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    environment:
+      HISTORY_PORT: "8086"
+      HISTORY_MQTT_BROKER: tcp://mosquitto:1883
+      HISTORY_MOCK_MODE: "true"
+      HISTORY_DATA_DIR: /app/data
+    ports:
+      - "8086:8086"
+    healthcheck:
+      test: >
+        python -c "import urllib.request; urllib.request.urlopen('http://localhost:8086/api/v1/health')"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    networks:
+      - huayan-net
+
+volumes:
+  mosquitto_data:
+
+networks:
+  huayan-net:
+    name: huayan-net
+    driver: bridge

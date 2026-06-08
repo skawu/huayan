@@ -1,0 +1,80 @@
+{{- if .Values.opcua-gateway.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "huayan.fullname" . }}-opcua-gateway
+  namespace: {{ .Values.namespace.name }}
+  labels:
+    {{- include "huayan.labels" . | nindent 4 }}
+    app.kubernetes.io/component: opcua-gateway
+spec:
+  replicas: {{ .Values.opcua-gateway.replicaCount }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      {{- include "huayan.componentSelectorLabels" (dict "component" "opcua-gateway" "ctx" $) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "huayan.componentLabels" (dict "component" "opcua-gateway" "ctx" $) | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: opcua-gateway
+          image: {{ include "huayan.image" (dict "ctx" $ "component" "opcua-gateway") }}
+          imagePullPolicy: {{ include "huayan.imagePullPolicy" (dict "ctx" $ "component" "opcua-gateway") }}
+          args:
+            {{- range .Values.opcua-gateway.args }}
+            - {{ tpl . $ | quote }}
+            {{- end }}
+          livenessProbe:
+            exec:
+              command:
+                - mosquitto_sub
+                - -t
+                - _sys/health/huayan-opcua-gateway
+                - -C
+                - "1"
+                - -W
+                - "5"
+            initialDelaySeconds: {{ .Values.opcua-gateway.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.opcua-gateway.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ .Values.opcua-gateway.probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ .Values.opcua-gateway.probes.liveness.failureThreshold }}
+          readinessProbe:
+            exec:
+              command:
+                - mosquitto_sub
+                - -t
+                - _sys/health/huayan-opcua-gateway
+                - -C
+                - "1"
+                - -W
+                - "5"
+            initialDelaySeconds: {{ .Values.opcua-gateway.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.opcua-gateway.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ .Values.opcua-gateway.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ .Values.opcua-gateway.probes.readiness.failureThreshold }}
+          startupProbe:
+            exec:
+              command:
+                - mosquitto_sub
+                - -t
+                - _sys/health/huayan-opcua-gateway
+                - -C
+                - "1"
+                - -W
+                - "5"
+            initialDelaySeconds: {{ .Values.opcua-gateway.probes.startup.initialDelaySeconds }}
+            periodSeconds: {{ .Values.opcua-gateway.probes.startup.periodSeconds }}
+            failureThreshold: {{ .Values.opcua-gateway.probes.startup.failureThreshold }}
+          resources:
+            {{- toYaml .Values.opcua-gateway.resources | nindent 12 }}
+{{- end }}

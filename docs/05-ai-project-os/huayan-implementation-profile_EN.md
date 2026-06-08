@@ -71,8 +71,9 @@ AI executors must adhere to the following:
 7. QML must not directly connect to protocols.
 8. Web / React / Vue / Electron must not replace the Designer or Runtime mainline.
 9. Standard C++ backend business must not be degraded to a UI glue layer or scripted temporary implementation.
-10. GPL-only or Commercial-only risk dependencies must not be introduced.
-11. Logs, tests, assertions, and error handling must not be deleted to conceal failures.
+10. When adding or refactoring backend business, priority should be given to following the layering and boundary rules of `standard-cpp-backend-architecture.md`.
+11. GPL-only or Commercial-only risk dependencies must not be introduced.
+12. Logs, tests, assertions, and error handling must not be deleted to conceal failures.
 
 ---
 
@@ -101,6 +102,32 @@ Issue completed = PR merged-main + source branch deleted + result written back
 ```
 
 If any condition is missing, it must not be marked as completed.
+
+---
+
+### Completion Definition — Ready-for-Merge Fallback Path
+
+When the human PO is unavailable and no pre-authorization exists, the Agent may mark the PR as `ready-for-merge`.
+
+Trigger conditions:
+- PR has passed F1–F4 full verification.
+- Verification evidence has been written back to GitHub.
+- Waited 24h without human PO response.
+
+This path **does not** apply to security fixes or PRs involving external dependencies.
+
+---
+
+### Owner Gate Timeout Bypass
+
+When an Owner Gate has been pending for more than 4 hours with no Owner response, the Agent may proceed using the bypass-with-record mechanism.
+
+Trigger conditions:
+- Owner Gate has been pending ≥ 4h.
+- The Agent has notified the Owner on GitHub at least once.
+- A risk declaration has been recorded in a PR comment in the format specified in `openspec/specs/ai-project-os/spec.md §5.5`.
+
+This mechanism **only** applies to Owner Gate, not to Security Gate, Architecture Gate, or Release Gate.
 
 ---
 

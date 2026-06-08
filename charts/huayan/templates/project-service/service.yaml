@@ -1,0 +1,19 @@
+{{- if .Values.project-service.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "huayan.fullname" . }}-project-service
+  namespace: {{ .Values.namespace.name }}
+  labels:
+    {{- include "huayan.labels" . | nindent 4 }}
+    app.kubernetes.io/component: project-service
+spec:
+  type: {{ .Values.project-service.service.type }}
+  ports:
+    - name: {{ .Values.project-service.service.portName }}
+      port: {{ .Values.project-service.service.port }}
+      targetPort: {{ .Values.project-service.service.port }}
+      protocol: TCP
+  selector:
+    {{- include "huayan.componentSelectorLabels" (dict "component" "project-service" "ctx" $) | nindent 4 }}
+{{- end }}

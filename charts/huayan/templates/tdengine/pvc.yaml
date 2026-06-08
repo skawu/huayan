@@ -1,0 +1,21 @@
+{{- if and .Values.tdengine.enabled .Values.tdengine.persistence.enabled }}
+{{- if not .Values.tdengine.persistence.existingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "huayan.fullname" . }}-tdengine-data
+  namespace: {{ .Values.namespace.name }}
+  labels:
+    {{- include "huayan.labels" . | nindent 4 }}
+    app.kubernetes.io/component: tdengine
+spec:
+  accessModes:
+    - {{ .Values.tdengine.persistence.accessMode }}
+  resources:
+    requests:
+      storage: {{ .Values.tdengine.persistence.size }}
+  {{- if .Values.tdengine.persistence.storageClass }}
+  storageClassName: {{ .Values.tdengine.persistence.storageClass }}
+  {{- end }}
+{{- end }}
+{{- end }}

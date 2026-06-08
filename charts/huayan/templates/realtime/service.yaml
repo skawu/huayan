@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "huayan.fullname" . }}-realtime
+  namespace: {{ .Values.namespace.name }}
+  labels:
+    {{- include "huayan.labels" . | nindent 4 }}
+    app.kubernetes.io/component: realtime
+spec:
+  type: {{ .Values.realtime.service.type }}
+  ports: []
+  selector:
+    {{- include "huayan.componentSelectorLabels" (dict "component" "realtime" "ctx" $) | nindent 4 }}

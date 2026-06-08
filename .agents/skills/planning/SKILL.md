@@ -42,6 +42,10 @@ description: Agent capability for decomposing complex tasks into executable acti
 6. 将 Action Plan 回写到源 Issue comment。
 7. **QA 验证**：检查每个子任务是否为 Atomic Task 粒度（单模块、单开发者、单 PR）。
 
+## Evidence
+
+各子任务完成后，必须按照 `.agents/rules/evidence-format.md` 的模板生成标准化验证证据，存放于 `.omo/evidence/` 目录。
+
 ## Validation
 
 - `gh issue view <issue> --json labels,title,body`

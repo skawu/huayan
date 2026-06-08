@@ -68,6 +68,14 @@ target_include_directories(HuayanShared
     ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
+# ── spdlog (header-only structured logging) ─────────────────────
+include(FetchContent)
+FetchContent_Declare(spdlog
+    GIT_REPOSITORY https://github.com/gabime/spdlog.git
+    GIT_TAG v1.15.0
+)
+FetchContent_MakeAvailable(spdlog)
+
 target_link_libraries(HuayanShared
     PUBLIC
     Qt6::Core
@@ -75,6 +83,10 @@ target_link_libraries(HuayanShared
     Qt6::QuickControls2
     Qt6::Network
     Qt6::Sql
+    HuayanI18n
+    spdlog::spdlog_header_only
     PUBLIC
     libmodbus
 )
+
+target_compile_definitions(HuayanShared PRIVATE SPDLOG_HEADER_ONLY)

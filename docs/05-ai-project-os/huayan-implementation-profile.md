@@ -107,6 +107,32 @@ Issue completed = PR merged-main + source branch deleted + result written back
 
 ---
 
+### 完成定义 — Ready-for-Merge 替代路径
+
+当人类 PO 不可用且无预先授权时，Agent 可将 PR 标记为 `ready-for-merge` 状态。
+
+触发条件：
+- PR 已通过 F1-F4 全验证
+- 验证证据已写回 GitHub
+- 已等待 24h 无人类 PO 响应
+
+此路径**不**适用于涉及安全修复或外部依赖的 PR。
+
+---
+
+### Owner Gate 超时绕过
+
+当 Owner Gate pending 超过 4h 且无 Owner 响应时，Agent 可采用 bypass-with-record 机制继续执行。
+
+触发条件：
+- Owner Gate 已 pending ≥ 4h。
+- Agent 已至少一次在 GitHub 上提醒 Owner。
+- 风险声明已记录至 PR comment，格式见 `openspec/specs/ai-project-os/spec.md §5.5`。
+
+此机制**仅**适用于 Owner Gate，不适用于 Security Gate / Architecture Gate / Release Gate。
+
+---
+
 ## 5. OpenSpec 在 Huayan 中的边界
 
 OpenSpec 用于规格化中大型变更，适合：

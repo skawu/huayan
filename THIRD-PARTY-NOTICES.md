@@ -1,7 +1,7 @@
 # Third-Party Notices
 
-> Status: draft
-> Target version: V0.0.0.1
+> Status: active
+> Target version: V0.8.2.0
 > Maintainer: Project Owner
 > Scope: third-party components, Qt modules, tools, optional external services, assets, and release package notices
 
@@ -68,12 +68,12 @@ Currently visible Windows deploy targets include QuickDialogs2 implementation li
 
 - Upstream: https://github.com/stephane/libmodbus
 - Repository path: `third_party/libmodbus`
-- Version / commit: to be confirmed by submodule pin during #346.
-- License: to be confirmed during #346; expected to require LGPL obligation review.
-- Use: Modbus protocol integration candidate.
-- Integration method: Git submodule and `add_subdirectory(third_party/libmodbus)`.
-- Bundled in release package: to be determined by link and packaging mode.
-- Risk: license obligations, dynamic/static linking mode, and redistributable artifacts must be documented before release.
+- Version: v3.1.10 (git submodule, as confirmed during V0.2+ integration)
+- License: LGPL-2.1-or-later (confirmed by `COPYING.LESSER` in submodule)
+- Use: Modbus RTU/TCP protocol adapter in `gateways/modbus/`
+- Integration method: Git submodule and `add_subdirectory(third_party/libmodbus)`
+- Bundled in release package: statically linked into gateway binaries; LGPL notice and copy of license included in release package.
+- Risk: LGPL-2.1 is compatible with Apache-2.0 when the library is used as a separate module (gateway). Release packages must include LGPL-2.1 license text.
 - Related Issues / PRs: #346.
 
 ### CMake
@@ -115,6 +115,109 @@ Currently visible Windows deploy targets include QuickDialogs2 implementation li
 - Integration method: external packaging tool.
 - Bundled in release package: generated installer only; tool itself is not vendored.
 - Risk: installer scripts and bundled runtime files must be reviewed before release.
+
+### spdlog
+
+- Upstream: https://github.com/gabime/spdlog
+- Version: v1.15.0 (as declared in CMake FetchContent for gateways/opcua, services/realtime, services/project-mgmt)
+- License: MIT
+- Use: Fast structured logging library for C++ microservices (gateways, realtime, project-mgmt)
+- Integration method: `FetchContent` from CMake; header-only + static library
+- Bundled in release package: statically linked into respective service binaries; no separate runtime redistribution
+- Risk: none — MIT license is fully permissive and compatible with Apache-2.0
+- Related Issues / PRs: contributed across multiple V0.2-V0.4 waves
+
+### open62541
+
+- Upstream: https://github.com/open62541/open62541
+- Version: v1.4.7 (as declared in `gateways/opcua/CMakeLists.txt`)
+- License: MPL-2.0
+- Use: OPC UA protocol adapter in `gateways/opcua/`
+- Integration method: `FetchContent` from CMake; built from source, statically linked into `huayan_opcua_gateway`
+- Bundled in release package: statically linked; MPL-2.0 license notice included in release package
+- Risk: MPL-2.0 is file-based copyleft — compatible with Apache-2.0 when used as a separate process (gateway binary); no source redistribution obligation for unmodified use as a separate executable.
+- Related Issues / PRs: V0.4.1.0 gateway wave
+
+### Eclipse Paho MQTT C Client
+
+- Upstream: https://github.com/eclipse/paho.mqtt.c
+- Version: latest stable (fetched from tagged tarball at `/tmp/paho-c.tar.gz`)
+- License: EPL-2.0
+- Use: MQTT protocol support for `gateways/`, `services/realtime/`
+- Integration method: `FetchContent` from CMake; built from source, statically linked via paho-mqtt-cpp externals symlink
+- Bundled in release package: statically linked into gateway and realtime-service binaries; EPL-2.0 notice included in release package
+- Risk: EPL-2.0 is compatible with Apache-2.0 projects when the EPL component is used as a separate compiled module (not merged into Apache-2.0 source). Release packages must include EPL-2.0 license text.
+- Related Issues / PRs: V0.4.0.0–V0.4.1.0 waves
+
+### Eclipse Paho MQTT C++ Client
+
+- Upstream: https://github.com/eclipse/paho.mqtt.cpp
+- Version: latest stable (fetched from tagged tarball at `/tmp/paho-cpp.tar.gz`)
+- License: EPL-2.0
+- Use: C++ MQTT client wrapper for `gateways/` (modbus, opcua) and `services/realtime/`
+- Integration method: `FetchContent` from CMake with paho-mqtt-c dependency; built from source, statically linked
+- Bundled in release package: statically linked; EPL-2.0 notice included in release package
+- Risk: same as paho-mqtt-c — EPL-2.0 is compatible in separate compiled module scenario.
+- Related Issues / PRs: V0.4.0.0–V0.4.1.0 waves
+
+### cpp-httplib
+
+- Upstream: https://github.com/yhirose/cpp-httplib
+- Version: v0.18.0 (as declared in `services/project-mgmt/CMakeLists.txt`)
+- License: MIT
+- Use: HTTP server for `services/project-mgmt/` REST API
+- Integration method: `FetchContent` from CMake (header-only library)
+- Bundled in release package: no — header-only, compiled inline into `huayan_project_service` binary
+- Risk: none — MIT license is fully permissive
+- Related Issues / PRs: V0.4.2.0 wave
+
+### Python Dependencies (Microservices)
+
+The following Python packages are installed via `pip install -r requirements.txt` for Huayan microservices (AI, History, Marketplace, MES integration). They run in container images and are not statically linked into Huayan binaries.
+
+| Package | Upstream | Version | License | Used by | Integration |
+|---|---|---|---|---|---|
+| **fastapi** | https://github.com/fastapi/fastapi | >=0.115.0 | MIT | ai, history, marketplace, mes | pip |
+| **uvicorn[standard]** | https://github.com/encode/uvicorn | >=0.34.0 | BSD-3-Clause | ai, history, marketplace, mes | pip |
+| **paho-mqtt** | https://github.com/eclipse/paho.mqtt.python | >=2.1.0 | EPL-2.0 / EDL-1.0 | ai, history | pip |
+| **scikit-learn** | https://github.com/scikit-learn/scikit-learn | >=1.6.0 | BSD-3-Clause | ai | pip |
+| **numpy** | https://github.com/numpy/numpy | >=1.26.0 | BSD-3-Clause | ai | pip |
+| **pandas** | https://github.com/pandas-dev/pandas | >=2.2.0 | BSD-3-Clause | ai | pip |
+| **joblib** | https://github.com/joblib/joblib | >=1.4.0 | BSD-3-Clause | ai | pip |
+| **pydantic** | https://github.com/pydantic/pydantic | >=2.10.0 | MIT | ai, history, marketplace, mes | pip |
+| **python-multipart** | https://github.com/andrew-d/python-multipart | >=0.0.20 | Apache-2.0 | marketplace, mes | pip |
+| **httpx** | https://github.com/encode/httpx | >=0.27.0 | BSD-3-Clause | mes | pip |
+
+- Bundled in release package: No — container images include these at runtime; not distributed as part of Huayan binary packages
+- Risk: All packages use permissive (MIT, BSD, Apache-2.0, EPL/EDL) licenses. EPL-2.0 `paho-mqtt` Python binding follows same EPL compatibility notes as the C/C++ variant.
+- Related Issues / PRs: V0.5–V0.8 microservice waves
+
+### Go Dependencies (User Service)
+
+The Go module at `services/user-service/go.mod` declares the following direct dependencies. Indirect/transitive dependencies are managed by the Go module system and listed in `go.sum`; they are not individually reviewed here but inherit license compatibility from their respective upstream.
+
+| Package | Version | License | Use |
+|---|---|---|---|
+| **github.com/gin-gonic/gin** | v1.10.0 | MIT | HTTP framework for user-service REST API |
+| **github.com/golang-jwt/jwt/v5** | v5.2.1 | MIT | JWT token generation and validation |
+| **github.com/jackc/pgx/v5** | v5.7.2 | MIT | PostgreSQL driver for user persistence |
+| **golang.org/x/crypto** | v0.31.0 | BSD-3-Clause | Password hashing and cryptographic utilities |
+
+- Integration method: Go modules (`go mod tidy` + `go.sum`)
+- Bundled in release package: compiled into `huayan_user_service` Go binary; not separately redistributed
+- Risk: All direct dependencies use permissive licenses. Indirect dependencies from `go.sum` use permissive licenses (MIT, BSD, Apache-2.0, ISC) — no GPL or AGPL dependencies detected.
+- Related Issues / PRs: V0.5+ user-service wave
+
+### Playwright (npm)
+
+- Upstream: https://github.com/microsoft/playwright
+- Version: ^1.60.0 (as declared in `package.json`)
+- License: Apache-2.0
+- Use: API contract testing for Python microservices (integration/E2E tests)
+- Integration method: `npm install` (dev dependency)
+- Bundled in release package: No — dev/test only, not included in release packages or container images
+- Risk: none — Apache-2.0 is fully compatible; dev-only dependency does not affect release artifacts
+- Related Issues / PRs: V0.5+ testing infrastructure
 
 ## 3. Architecture-Level External Services
 

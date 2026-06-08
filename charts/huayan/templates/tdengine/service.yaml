@@ -1,0 +1,23 @@
+{{- if .Values.tdengine.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "huayan.fullname" . }}-tdengine
+  namespace: {{ .Values.namespace.name }}
+  labels:
+    {{- include "huayan.labels" . | nindent 4 }}
+    app.kubernetes.io/component: tdengine
+spec:
+  type: {{ .Values.tdengine.service.type }}
+  ports:
+    - name: {{ .Values.tdengine.service.portName }}
+      port: {{ .Values.tdengine.service.port }}
+      targetPort: {{ .Values.tdengine.service.port }}
+      protocol: TCP
+    - name: {{ .Values.tdengine.service.restPortName }}
+      port: {{ .Values.tdengine.service.restPort }}
+      targetPort: {{ .Values.tdengine.service.restPort }}
+      protocol: TCP
+  selector:
+    {{- include "huayan.componentSelectorLabels" (dict "component" "tdengine" "ctx" $) | nindent 4 }}
+{{- end }}

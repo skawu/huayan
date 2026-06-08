@@ -1,0 +1,92 @@
+{{- if .Values.history.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "huayan.fullname" . }}-history
+  namespace: {{ .Values.namespace.name }}
+  labels:
+    {{- include "huayan.labels" . | nindent 4 }}
+    app.kubernetes.io/component: history
+spec:
+  replicas: {{ .Values.history.replicaCount }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      {{- include "huayan.componentSelectorLabels" (dict "component" "history" "ctx" $) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "huayan.componentLabels" (dict "component" "history" "ctx" $) | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: history
+          image: {{ include "huayan.image" (dict "ctx" $ "component" "history") }}
+          imagePullPolicy: {{ include "huayan.imagePullPolicy" (dict "ctx" $ "component" "history") }}
+          args:
+            {{- range .Values.history.args }}
+            - {{ tpl . $ | quote }}
+            {{- end }}
+          env:
+            - name: HISTORY_PORT
+              value: {{ .Values.history.env.HISTORY_PORT | quote }}
+            - name: HISTORY_MQTT_BROKER
+              value: {{ tpl .Values.history.env.HISTORY_MQTT_BROKER $ | quote }}
+            - name: HISTORY_MOCK_MODE
+              value: {{ .Values.history.env.HISTORY_MOCK_MODE | quote }}
+            - name: HISTORY_DATA_DIR
+              value: {{ .Values.history.env.HISTORY_DATA_DIR | quote }}
+          ports:
+            - containerPort: {{ .Values.history.service.port }}
+              name: {{ .Values.history.service.portName }}
+              protocol: TCP
+          {{- if .Values.history.persistence.enabled }}
+          volumeMounts:
+            - name: data
+              mountPath: {{ .Values.history.persistence.mountPath }}
+          {{- end }}
+          livenessProbe:
+            exec:
+              command:
+                - python
+                - -c
+                - "import urllib.request; urllib.request.urlopen('http://localhost:{{ .Values.history.service.port }}/api/v1/health')"
+            initialDelaySeconds: {{ .Values.history.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.history.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ .Values.history.probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ .Values.history.probes.liveness.failureThreshold }}
+          readinessProbe:
+            exec:
+              command:
+                - python
+                - -c
+                - "import urllib.request; urllib.request.urlopen('http://localhost:{{ .Values.history.service.port }}/api/v1/health')"
+            initialDelaySeconds: {{ .Values.history.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.history.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ .Values.history.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ .Values.history.probes.readiness.failureThreshold }}
+          startupProbe:
+            exec:
+              command:
+                - python
+                - -c
+                - "import urllib.request; urllib.request.urlopen('http://localhost:{{ .Values.history.service.port }}/api/v1/health')"
+            initialDelaySeconds: {{ .Values.history.probes.startup.initialDelaySeconds }}
+            periodSeconds: {{ .Values.history.probes.startup.periodSeconds }}
+            failureThreshold: {{ .Values.history.probes.startup.failureThreshold }}
+          resources:
+            {{- toYaml .Values.history.resources | nindent 12 }}
+      {{- if .Values.history.persistence.enabled }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "huayan.fullname" $ }}-history-data
+      {{- end }}
+{{- end }}

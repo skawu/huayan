@@ -1,0 +1,35 @@
+{{- if .Values.mosquitto.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "huayan.fullname" . }}-mosquitto-config
+  namespace: {{ .Values.namespace.name }}
+  labels:
+    {{- include "huayan.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mosquitto
+data:
+  mosquitto.conf: |
+    # Mosquitto MQTT Broker — managed by Helm (huayan V1.0.0.0)
+    listener 1883
+    protocol mqtt
+
+    listener 9001
+    protocol websockets
+
+    allow_anonymous false
+
+    # Password file for MQTT authentication
+    {{- if .Values.mosquitto.config.passwordFile }}
+    password_file {{ .Values.mosquitto.config.passwordFile }}
+    {{- end }}
+
+    persistence true
+    persistence_location /mosquitto/data/
+
+    log_dest stdout
+    log_type information
+    connection_messages true
+    {{- range .Values.mosquitto.config.extra }}
+    {{ . }}
+    {{- end }}
+{{- end }}

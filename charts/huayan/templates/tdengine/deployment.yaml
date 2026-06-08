@@ -1,0 +1,78 @@
+{{- if .Values.tdengine.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "huayan.fullname" . }}-tdengine
+  namespace: {{ .Values.namespace.name }}
+  labels:
+    {{- include "huayan.labels" . | nindent 4 }}
+    app.kubernetes.io/component: tdengine
+spec:
+  replicas: {{ .Values.tdengine.replicaCount }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "huayan.componentSelectorLabels" (dict "component" "tdengine" "ctx" $) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "huayan.componentLabels" (dict "component" "tdengine" "ctx" $) | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: tdengine
+          image: {{ include "huayan.image" (dict "ctx" $ "component" "tdengine") }}
+          imagePullPolicy: {{ include "huayan.imagePullPolicy" (dict "ctx" $ "component" "tdengine") }}
+          ports:
+            - containerPort: {{ .Values.tdengine.service.port }}
+              name: {{ .Values.tdengine.service.portName }}
+              protocol: TCP
+            - containerPort: {{ .Values.tdengine.service.restPort }}
+              name: {{ .Values.tdengine.service.restPortName }}
+              protocol: TCP
+          {{- if .Values.tdengine.persistence.enabled }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/taos
+          {{- end }}
+          livenessProbe:
+            tcpSocket:
+              port: {{ .Values.tdengine.service.port }}
+            initialDelaySeconds: {{ .Values.tdengine.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.tdengine.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ .Values.tdengine.probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ .Values.tdengine.probes.liveness.failureThreshold }}
+          readinessProbe:
+            tcpSocket:
+              port: {{ .Values.tdengine.service.port }}
+            initialDelaySeconds: {{ .Values.tdengine.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.tdengine.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ .Values.tdengine.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ .Values.tdengine.probes.readiness.failureThreshold }}
+          startupProbe:
+            tcpSocket:
+              port: {{ .Values.tdengine.service.port }}
+            initialDelaySeconds: {{ .Values.tdengine.probes.startup.initialDelaySeconds }}
+            periodSeconds: {{ .Values.tdengine.probes.startup.periodSeconds }}
+            failureThreshold: {{ .Values.tdengine.probes.startup.failureThreshold }}
+          resources:
+            {{- toYaml .Values.tdengine.resources | nindent 12 }}
+      {{- if .Values.tdengine.persistence.enabled }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            {{- if .Values.tdengine.persistence.existingClaim }}
+            claimName: {{ .Values.tdengine.persistence.existingClaim }}
+            {{- else }}
+            claimName: {{ include "huayan.fullname" $ }}-tdengine-data
+            {{- end }}
+      {{- else }}
+      volumes:
+        - name: data
+          emptyDir: {}
+      {{- end }}
+{{- end }}

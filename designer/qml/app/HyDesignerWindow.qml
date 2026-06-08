@@ -5,6 +5,9 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import QtQuick.Window
 import "../components" as DesignerComponents
+import "../dialogs" as DesignerDialogs
+import "../online" as OnlineComponents
+import Huayan.Online 1.0
 
 ApplicationWindow {
     id: designerWindow
@@ -22,6 +25,11 @@ ApplicationWindow {
     palette.highlightedText: "#08111b"
 
     property string currentProjectName: "Untitled Project"
+    property string currentProjectAuthor: ""
+    property string currentProjectVersion: "0.1.0"
+    property string currentProjectDescription: ""
+    property string currentProjectCreated: ""
+    property string currentProjectModified: ""
     property string currentProjectFile: ""
     property string currentTool: "select"
     property var selectedItem: null
@@ -42,16 +50,28 @@ ApplicationWindow {
     property bool bottomPanelVisible: true
 
     /// @brief Offline/Online mode indicator.
-    /// V0.1 always runs in offline (local-design-only) mode.
-    /// Online deployment is a target architecture; set to true only when
-    /// a real online connection is established.
+    /// Reflects the MqttConnectionManager connection state:
+    ///   - false if connectionState is 0 (Disconnected)
+    ///   - true if connectionState is 2 (Connected)
+    /// Auto-set by Connections on MqttConnectionManager below.
     /// See: docs/03-architecture/runtime-frontend-backend-mqtt-architecture.md
     ///      docs/01-product/business-architecture.md §7
     property bool modeOnline: false
-    readonly property string modeStatusMessage: modeOnline
-        ? "Online — connected to Runtime Backend"
-        : "Offline — local design only"
-    readonly property color modeColor: modeOnline ? "#00cc66" : "#808080"
+    readonly property string modeStatusMessage: {
+        if (modeOnline) {
+            if (MqttConnectionManager.connectionState === 2)
+                return "Online — connected to " + MqttConnectionManager.brokerUri
+            return "Online — connecting..."
+        }
+        return "Offline — local design only"
+    }
+    readonly property color modeColor: {
+        if (MqttConnectionManager.connectionState === 2)
+            return "#00cc66"
+        if (MqttConnectionManager.connectionState === 1)
+            return "#fbbf24"
+        return "#808080"
+    }
 
     property string activeBottomPanel: "output"
     property int canvasZoom: 100
@@ -114,6 +134,25 @@ ApplicationWindow {
                                                              componentMetadataCatalog: function() { return [] },
                                                              componentMetadataFor: function() { return ({}) }
                                                          })
+    readonly property var deviceModelEditorRef: (typeof deviceModelEditor !== "undefined" && deviceModelEditor)
+                                                ? deviceModelEditor
+                                                : ({
+                                                     hasDevice: false,
+                                                     currentDeviceName: "",
+                                                     treeModel: null,
+                                                     loadFromJson: function() { return false },
+                                                     saveToJson: function() { return "" },
+                                                     loadFromFile: function() { return false },
+                                                     saveToFile: function() { return false },
+                                                     runValidation: function() {},
+                                                     newDeviceModel: function() {},
+                                                     addResource: function() {},
+                                                     removeSelectedNode: function() {},
+                                                     validationErrors: function() { return [] },
+                                                     validationWarnings: function() { return [] },
+                                                     validationInfos: function() { return [] },
+                                                     onTreeSelectionChanged: function() {}
+                                                 })
     readonly property var componentMetadataCatalog: projectDocumentControllerRef.componentMetadataCatalog()
     readonly property var selectedComponentMetadata: selectedItem ? projectDocumentControllerRef.componentMetadataFor(selectedItem.nodeKind) : ({})
     readonly property var selectedEditableMetadataFields: metadataEditableFields(selectedComponentMetadata)
@@ -135,17 +174,7 @@ ApplicationWindow {
     property string inspectorActionTarget: ""
     property string inspectorActionProperty: ""
     property string inspectorActionValue: ""
-    property var pages: [
-        {
-            "id": "page-1",
-            "title": "Video P0 1",
-            "templateType": "video-p0",
-            "width": 1920,
-            "height": 1080,
-            "background": { "color": "#08111b" },
-            "items": []
-        }
-    ]
+    property var pages: []
 
     readonly property color themeBase: themeIndex === 1 ? "#0a1017" : themeIndex === 2 ? "#10161f" : "#0b1320"
     readonly property color themePanel: themeIndex === 1 ? "#111b25" : themeIndex === 2 ? "#162130" : "#101a26"
@@ -340,6 +369,17 @@ ApplicationWindow {
         id: messageDialog
         title: "Huayan Designer"
         text: ""
+    }
+
+    // ── Confirm page removal ──
+    MessageDialog {
+        id: confirmRemoveDialog
+        title: "Remove Page"
+        text: "Are you sure you want to remove the current page?"
+        buttons: MessageDialog.Yes | MessageDialog.No
+        onYesClicked: {
+            designerWindow.doRemoveCurrentPage()
+        }
     }
 
     Component {
@@ -1710,17 +1750,76 @@ ApplicationWindow {
         selectedItem = null
         nextComponentIndex = 1
         currentProjectName = "Untitled Project"
+        currentProjectAuthor = ""
+        currentProjectVersion = "0.1.0"
+        currentProjectDescription = ""
+        currentProjectCreated = ""
+        currentProjectModified = ""
         currentProjectFile = ""
         projectDirty = false
         currentPageIndex = 0
         projectTags = []
         selectedProjectTagIndex = -1
         selectedTemplateKey = "overview"
-        pages = [makeDefaultPage(0, "overview")]
+        pages = []
         syncPageModel()
         resetCanvasViewport()
         Qt.callLater(fitCanvasToViewport)
+        newProjectDialog.open()
         statusMessage = "Started a new project"
+    }
+
+    /// @brief Create a new project from NewProjectDialog data.
+    function createNewProject(name, author, description, version, templateKey) {
+        // Canvas and layers were already cleared by resetProject() before the dialog opened
+        currentProjectName = name || "Untitled Project"
+        currentProjectAuthor = author || ""
+        currentProjectDescription = description || ""
+        currentProjectVersion = version || "1.0.0"
+        var now = new Date().toISOString()
+        currentProjectCreated = now
+        currentProjectModified = now
+        currentPageIndex = 0
+        projectTags = []
+        selectedProjectTagIndex = -1
+        selectedTemplateKey = templateKey || "overview"
+        pages = [makeDefaultPage(0, templateKey || "overview")]
+        pages[0].items = templateStarterItems(templateKey || "overview")
+        syncPageModel()
+        rebuildLibraryModel()
+        rebuildAssetModel()
+        loadComponents(pages[0].items)
+        resetCanvasViewport()
+        Qt.callLater(fitCanvasToViewport)
+        statusMessage = "Created new project: " + currentProjectName
+    }
+
+    /// @brief Rename a page by index.
+    function renamePage(index, newTitle) {
+        if (index < 0 || index >= pages.length) return
+        if (!newTitle || newTitle.trim().length === 0) return
+        var nextPages = pages.slice()
+        var page = Object.assign({}, nextPages[index])
+        page.title = newTitle.trim()
+        nextPages[index] = page
+        pages = nextPages
+        syncPageModel()
+        projectDirty = true
+        statusMessage = "Renamed page to \"" + newTitle.trim() + "\""
+    }
+
+    /// @brief Remove current page with safety check (used by confirmRemoveDialog).
+    function doRemoveCurrentPage() {
+        if (pages.length <= 1) {
+            statusMessage = "At least one page is required"
+            return
+        }
+        removeCurrentPage()
+    }
+
+    /// @brief Show the confirm remove dialog for page deletion.
+    function showConfirmRemoveDialog() {
+        confirmRemoveDialog.open()
     }
 
     function removeSelected() {
@@ -2430,15 +2529,21 @@ ApplicationWindow {
         projectDirty = true
     }
 
-    /// @brief Toggle between offline and online (mock for V0.1).
-    /// Online mode sets modeOnline=true; the mock status bar
-    /// reflects green "Online — connected to Runtime Backend".
-    /// No real connection is established in V0.1.
+    /// @brief Toggle between offline and online mode.
+    /// In V0.4.3+: connects to or disconnects from MQTT broker
+    /// via MqttConnectionManager. When connected, modeOnline auto-sets to true
+    /// via the Connections handler on connectionStateChanged.
     function toggleDesignerMode() {
-        modeOnline = !modeOnline
-        statusMessage = modeOnline
-            ? "V0.1 mock: switched to Online mode — no real connection established"
-            : "V0.1 mock: switched to Offline mode — local design only"
+        if (modeOnline) {
+            MqttConnectionManager.disconnectFromBroker()
+            statusMessage = "Disconnected from MQTT broker"
+        } else {
+            if (MqttConnectionManager.brokerUri.length === 0) {
+                MqttConnectionManager.brokerUri = "tcp://localhost:1883"
+            }
+            MqttConnectionManager.connectToBroker()
+            statusMessage = "Connecting to " + MqttConnectionManager.brokerUri + "..."
+        }
         _redoStack = []
     }
 
@@ -2669,6 +2774,11 @@ ApplicationWindow {
                 schemaVersion: "1.0.0",
                 projectId: projectId,
                 name: currentProjectName,
+                author: currentProjectAuthor || "",
+                description: currentProjectDescription || "",
+                createdAt: currentProjectCreated || "",
+                modifiedAt: currentProjectModified || "",
+                version: currentProjectVersion || "1.0.0",
                 entryPageId: normalizedPages.length > 0 ? normalizedPages[Math.min(currentPageIndex, normalizedPages.length - 1)].id : "page-1",
                 designResolution: {
                     width: 1920,
@@ -2856,7 +2966,14 @@ ApplicationWindow {
     function buildProjectDocument() {
         saveCurrentPageState()
         syncProjectDocumentFromPages(pages)
-        return cloneData(currentProjectDocument)
+        var doc = cloneData(currentProjectDocument)
+        doc.metadata = doc.metadata || {}
+        doc.metadata.author = currentProjectAuthor
+        doc.metadata.version = currentProjectVersion
+        doc.metadata.description = currentProjectDescription
+        doc.metadata.created = currentProjectCreated
+        doc.metadata.modified = currentProjectModified
+        return doc
     }
 
     function saveProject() {
@@ -2942,6 +3059,11 @@ ApplicationWindow {
         resetProject()
         currentProjectFile = filePath
         currentProjectName = projectData.name || "Untitled Project"
+        currentProjectAuthor = projectData.author || ""
+        currentProjectDescription = projectData.description || ""
+        currentProjectCreated = projectData.createdAt || ""
+        currentProjectModified = projectData.modifiedAt || ""
+        currentProjectVersion = projectData.version || "1.0.0"
         setProjectTags(projectData.tags || [])
 
         if (projectData.theme && projectData.theme.designerTarget) {
@@ -3143,6 +3265,7 @@ ApplicationWindow {
         hasProject: designerWindow.designerState !== "welcome"
         statusMessage: designerWindow.statusMessage
         monoFontFamily: designerWindow.monoFont
+        modeOnline: designerWindow.modeOnline
     }
 
     StackView {
@@ -3221,8 +3344,46 @@ ApplicationWindow {
                 layerModel: layerModel
                 libraryModel: libraryModel
                 assetModel: assetModel
+                deviceModelEditor: deviceModelEditor
+                fbCanvasController: fbCanvasController
             }
         }
+
+        Component {
+            id: onlineEditorPage
+
+            OnlineComponents.OnlineWorkspacePane {
+                id: onlinePane
+                anchors.fill: parent
+                projectName: designerWindow.currentProjectName
+                color: designerWindow.panel
+                panelAlt: designerWindow.panelAlt
+                border: designerWindow.border
+                ink: designerWindow.ink
+                mutedInk: designerWindow.mutedInk
+                accent: designerWindow.accent
+                highlight: designerWindow.highlight
+                headingFont: designerWindow.headingFont
+                bodyFont: designerWindow.bodyFont
+                monoFont: designerWindow.monoFont
+            }
+        }
+    }
+
+    /// ── Deploy dialog ──
+    OnlineComponents.DeployDialog {
+        id: deployDialog
+        color: designerWindow.panel
+        panelAlt: designerWindow.panelAlt
+        borderColor: designerWindow.border
+        ink: designerWindow.ink
+        mutedInk: designerWindow.mutedInk
+        accent: designerWindow.accent
+        headingFont: designerWindow.headingFont
+        bodyFont: designerWindow.bodyFont
+        monoFont: designerWindow.monoFont
+        x: Math.round((designerWindow.width - width) / 2)
+        y: Math.round((designerWindow.height - height) / 2)
     }
 
     /// ── Offline/Online status bar ──
@@ -3298,7 +3459,86 @@ ApplicationWindow {
             if (designerState === "welcome") {
                 mainStack.replace(welcomePage)
             } else {
-                mainStack.replace(editorPage)
+                mainStack.replace(modeOnline ? onlineEditorPage : editorPage)
+            }
+        }
+    }
+
+    Connections {
+        target: MqttConnectionManager
+
+        function onConnectionStateChanged() {
+            var wasOnline = modeOnline
+            modeOnline = (MqttConnectionManager.connectionState === 2)
+            if (modeOnline !== wasOnline && designerState !== "welcome") {
+                mainStack.replace(modeOnline ? onlineEditorPage : editorPage)
+            }
+            if (modeOnline) {
+                statusMessage = "Online mode — connected to " + MqttConnectionManager.brokerUri
+                OnlineConfigManager.scanRuntimes()
+            } else if (MqttConnectionManager.connectionState === 0) {
+                statusMessage = "Offline mode — disconnected from MQTT broker"
+            }
+        }
+
+        function onBrokerReachableChanged() {
+            if (MqttConnectionManager.brokerReachable && MqttConnectionManager.connectionState === 0) {
+                statusMessage = "MQTT broker reachable — ready to connect"
+            }
+        }
+
+        function onError(msg) {
+            statusMessage = "MQTT error: " + msg
+        }
+    }
+
+    DesignerDialogs.NewProjectDialog {
+        id: newProjectDialog
+        color: panelAlt
+        borderColor: border
+        inkColor: ink
+        mutedInkColor: mutedInk
+        accentColor: accent
+        headingFontFamily: headingFont
+        bodyFontFamily: bodyFont
+
+        onProjectCreated: function(name, author, description, version, templateKey) {
+            currentProjectName = name
+            currentProjectAuthor = author
+            currentProjectDescription = description
+            currentProjectVersion = version
+            var now = new Date()
+            var dateStr = now.toISOString().slice(0, 19).replace("T", " ")
+            currentProjectCreated = dateStr
+            currentProjectModified = dateStr
+            pages = [makeDefaultPage(0, templateKey || "overview")]
+            syncPageModel()
+            currentPageIndex = 0
+            selectedTemplateKey = templateKey || "overview"
+            rebuildLibraryModel()
+            rebuildAssetModel()
+            loadComponents(pages[0].items)
+            fitCanvasToViewport()
+            if (designerState === "welcome") {
+                designerState = "editor"
+            }
+            statusMessage = "Created project: " + name
+            projectDirty = true
+        }
+
+        onRejected: {
+            if (pages.length === 0) {
+                pages = [makeDefaultPage(0, "overview")]
+                syncPageModel()
+                currentPageIndex = 0
+                selectedTemplateKey = "overview"
+                rebuildLibraryModel()
+                rebuildAssetModel()
+                loadComponents(pages[0].items)
+                fitCanvasToViewport()
+                if (designerState === "welcome") {
+                    designerState = "editor"
+                }
             }
         }
     }

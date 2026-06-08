@@ -77,7 +77,8 @@ Use the repository-required three-line status format when the task asks for chat
 ## Shared Skills
 
 - `.agents/skills/branch-cleanup`
-- `.agents/skills/pr-review`
+- `.agents/skills/audit`（自 `pr-review` 合并而来，涵盖 scope compliance / regression risk / validation evidence 审查）
+- `.agents/skills/code-review`（自 `pr-review` 合并而来，涵盖 PR scope / security / CI workflow 审查）
 - `.agents/skills/docs-migration`
 - `.agents/skills/local-validation`
 - `.agents/skills/issue-triage`

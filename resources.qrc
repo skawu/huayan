@@ -20,12 +20,38 @@
         <file>designer/qml/components/DesignerTemplateEntryPanel.qml</file>
         <file>designer/qml/components/DesignerWorkspacePane.qml</file>
         <file>designer/qml/components/DesignerWelcomePage.qml</file>
+        <!-- online mode panels (V0.4.3.0) -->
+        <!-- ai service config panel (V0.7.0.0) -->
+        <file>designer/qml/ai/AiConfigPanel.qml</file>
+        <!-- mes integration config panel (V0.7.2.0) -->
+        <file>designer/qml/integration/MesConfigPanel.qml</file>
+        <file>designer/qml/online/MqttConnectionPanel.qml</file>
+        <file>designer/qml/online/OnlineStatusPanel.qml</file>
+        <file>designer/qml/online/DataSourceConfigPanel.qml</file>
+        <file>designer/qml/online/DeployDialog.qml</file>
+        <file>designer/qml/online/OnlineWorkspacePane.qml</file>
+        <file>designer/qml/dialogs/NewProjectDialog.qml</file>
+        <file>designer/qml/components/MultiPageTabBar.qml</file>
+        <file>designer/qml/components/DeviceTreePanel.qml</file>
+        <file>designer/qml/components/FBPropertyPanel.qml</file>
+        <file>designer/qml/components/FBComponentLibPanel.qml</file>
+        <file>designer/qml/components/ValidationErrorPanel.qml</file>
+        <file>designer/qml/canvas/FBCanvasItem.qml</file>
+        <file>designer/qml/canvas/FBBlockItem.qml</file>
+        <file>designer/qml/canvas/ConnectionLine.qml</file>
         <file>runtime/qml/app/HyErrorPage.qml</file>
         <file>runtime/qml/app/HyRuntimeApp.qml</file>
         <file>runtime/qml/app/RuntimeTemplateResolver.js</file>
         <file>runtime/qml/app/HyRuntimeWindow.qml</file>
         <file>runtime/qml/app/HyRuntimeScene.qml</file>
         <file>runtime/qml/theme/HyDesignTokens.qml</file>
+        <!-- dashboard components (V0.5.1.0) -->
+        <file>runtime/qml/dashboard/HyGauge.qml</file>
+        <file>runtime/qml/dashboard/HyTrend.qml</file>
+        <file>runtime/qml/dashboard/HyTrendPanel.qml</file>
+        <file>runtime/qml/dashboard/HyButton.qml</file>
+        <file>runtime/qml/dashboard/DiagnosticPanel.qml</file>
+        <file>runtime/qml/dashboard/DashboardPage.qml</file>
         <file>runtime/qml/components/base/HyPanelContainer.qml</file>
         <file>runtime/qml/components/base/HyInfoCard.qml</file>
         <file>runtime/qml/components/base/HyStatusBadge.qml</file>
@@ -46,6 +72,10 @@
         <file>runtime/qml/components/common/HyLabeledValue.qml</file>
         <file>runtime/qml/components/common/IndustrialTrendPanel.qml</file>
         <file>runtime/qml/components/common/qmldir</file>
+        <!-- alarm components (V0.5.2.0) -->
+        <file>runtime/qml/alarm/AlarmListPanel.qml</file>
+        <file>runtime/qml/alarm/AlarmConfigDialog.qml</file>
+        <file>runtime/qml/alarm/AlarmNotificationBar.qml</file>
         <file>runtime/qml/components/HySidebar.qml</file>
         <file>runtime/qml/components/RuntimeSceneViewport.qml</file>
         <file>runtime/qml/components/RuntimeValidationStage.qml</file>

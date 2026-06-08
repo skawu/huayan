@@ -1,0 +1,19 @@
+{{- if .Values.history.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "huayan.fullname" . }}-history
+  namespace: {{ .Values.namespace.name }}
+  labels:
+    {{- include "huayan.labels" . | nindent 4 }}
+    app.kubernetes.io/component: history
+spec:
+  type: {{ .Values.history.service.type }}
+  ports:
+    - name: {{ .Values.history.service.portName }}
+      port: {{ .Values.history.service.port }}
+      targetPort: {{ .Values.history.service.port }}
+      protocol: TCP
+  selector:
+    {{- include "huayan.componentSelectorLabels" (dict "component" "history" "ctx" $) | nindent 4 }}
+{{- end }}

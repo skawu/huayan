@@ -177,8 +177,12 @@ docs/01-product/competitor-intelligence/images/tianma_*
 # CodeGraph AI index (repository-local cache, not project IP)
 .codegraph/
 
+# Local copies of third-party libraries (use FetchContent instead)
+third_party/*/
+
 # OpenCode transient execution artifacts (not needed by coding agents)
 .omo/boulder.json
 .omo/evidence/
 .omo/notepads/
 .omo/drafts/
+services/user-service/server

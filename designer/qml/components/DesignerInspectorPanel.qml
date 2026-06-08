@@ -11,6 +11,11 @@ Rectangle {
     property bool hasProject: false
     property string activeTab: "Properties"
     property string currentProjectName: ""
+    property string currentProjectAuthor: ""
+    property string currentProjectDescription: ""
+    property string currentProjectVersion: ""
+    property string currentProjectCreated: ""
+    property string currentProjectModified: ""
     property int themeIndex: 0
     property var projectTags: []
     property int selectedProjectTagIndex: -1
@@ -236,7 +241,7 @@ Rectangle {
             Item {
                 visible: root.panelVisible
                 Layout.fillWidth: true
-                Layout.preferredHeight: 200
+                Layout.preferredHeight: 230
 
                 Rectangle {
                     anchors.fill: parent
@@ -245,11 +250,51 @@ Rectangle {
                     border.width: 1
                     border.color: root.borderColor
 
-                    Text {
-                        anchors.centerIn: parent
-                        text: "Project Panel"
-                        color: root.mutedInkColor
-                        font.pixelSize: 12
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        spacing: 4
+
+                        Text {
+                            text: "Project"
+                            color: root.inkColor
+                            font.pixelSize: 14
+                            font.bold: true
+                            font.family: root.headingFontFamily
+                        }
+
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: 2
+                            columnSpacing: 6
+                            rowSpacing: 3
+
+                            Text { text: "Name"; color: root.mutedInkColor; font.pixelSize: 10; font.family: root.bodyFontFamily }
+                            Text { text: root.currentProjectName; color: root.inkColor; font.pixelSize: 10; font.family: root.bodyFontFamily; elide: Text.ElideRight; Layout.fillWidth: true }
+
+                            Text { text: "Author"; color: root.mutedInkColor; font.pixelSize: 10; font.family: root.bodyFontFamily }
+                            Text { text: root.currentProjectAuthor || "(not set)"; color: root.inkColor; font.pixelSize: 10; font.family: root.bodyFontFamily; elide: Text.ElideRight; Layout.fillWidth: true }
+
+                            Text { text: "Version"; color: root.mutedInkColor; font.pixelSize: 10; font.family: root.bodyFontFamily }
+                            Text { text: root.currentProjectVersion; color: root.inkColor; font.pixelSize: 10; font.family: root.bodyFontFamily; elide: Text.ElideRight; Layout.fillWidth: true }
+
+                            Text { text: "Created"; color: root.mutedInkColor; font.pixelSize: 10; font.family: root.bodyFontFamily }
+                            Text { text: root.currentProjectCreated ? root.currentProjectCreated.substring(0, 10) : "(new)"; color: root.inkColor; font.pixelSize: 10; font.family: root.bodyFontFamily; elide: Text.ElideRight; Layout.fillWidth: true }
+
+                            Text { text: "Modified"; color: root.mutedInkColor; font.pixelSize: 10; font.family: root.bodyFontFamily }
+                            Text { text: root.currentProjectModified ? root.currentProjectModified.substring(0, 10) : "(new)"; color: root.inkColor; font.pixelSize: 10; font.family: root.bodyFontFamily; elide: Text.ElideRight; Layout.fillWidth: true }
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: root.currentProjectDescription || "(no description)"
+                            color: root.mutedInkColor
+                            font.pixelSize: 10
+                            font.family: root.bodyFontFamily
+                            wrapMode: Text.WordWrap
+                            elide: Text.ElideRight
+                            maximumLineCount: 3
+                        }
                     }
                 }
             }

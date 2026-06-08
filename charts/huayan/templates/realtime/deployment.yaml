@@ -1,0 +1,96 @@
+{{- if .Values.realtime.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "huayan.fullname" . }}-realtime
+  namespace: {{ .Values.namespace.name }}
+  labels:
+    {{- include "huayan.labels" . | nindent 4 }}
+    app.kubernetes.io/component: realtime
+spec:
+  replicas: {{ .Values.realtime.replicaCount }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      {{- include "huayan.componentSelectorLabels" (dict "component" "realtime" "ctx" $) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "huayan.componentLabels" (dict "component" "realtime" "ctx" $) | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: realtime
+          image: {{ include "huayan.image" (dict "ctx" $ "component" "realtime") }}
+          imagePullPolicy: {{ include "huayan.imagePullPolicy" (dict "ctx" $ "component" "realtime") }}
+          args:
+            {{- range .Values.realtime.args }}
+            - {{ tpl . $ | quote }}
+            {{- end }}
+          env:
+            - name: DISCOVERY_BROKER
+              value: {{ tpl .Values.realtime.env.DISCOVERY_BROKER $ | quote }}
+            - name: DISCOVERY_INTERVAL_SEC
+              value: {{ .Values.realtime.env.DISCOVERY_INTERVAL_SEC | quote }}
+          {{- if .Values.realtime.persistence.enabled }}
+          volumeMounts:
+            - name: data
+              mountPath: {{ .Values.realtime.persistence.mountPath }}
+          {{- end }}
+          livenessProbe:
+            exec:
+              command:
+                - mosquitto_sub
+                - -t
+                - _sys/health/huayan-realtime
+                - -C
+                - "1"
+                - -W
+                - "5"
+            initialDelaySeconds: {{ .Values.realtime.probes.liveness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.realtime.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ .Values.realtime.probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ .Values.realtime.probes.liveness.failureThreshold }}
+          readinessProbe:
+            exec:
+              command:
+                - mosquitto_sub
+                - -t
+                - _sys/health/huayan-realtime
+                - -C
+                - "1"
+                - -W
+                - "5"
+            initialDelaySeconds: {{ .Values.realtime.probes.readiness.initialDelaySeconds }}
+            periodSeconds: {{ .Values.realtime.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ .Values.realtime.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ .Values.realtime.probes.readiness.failureThreshold }}
+          startupProbe:
+            exec:
+              command:
+                - mosquitto_sub
+                - -t
+                - _sys/health/huayan-realtime
+                - -C
+                - "1"
+                - -W
+                - "5"
+            initialDelaySeconds: {{ .Values.realtime.probes.startup.initialDelaySeconds }}
+            periodSeconds: {{ .Values.realtime.probes.startup.periodSeconds }}
+            failureThreshold: {{ .Values.realtime.probes.startup.failureThreshold }}
+          resources:
+            {{- toYaml .Values.realtime.resources | nindent 12 }}
+      {{- if .Values.realtime.persistence.enabled }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "huayan.fullname" $ }}-realtime-data
+      {{- end }}
+{{- end }}

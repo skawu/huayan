@@ -99,6 +99,7 @@ Default: AI Agents must not hold Release or Admin permissions.
 - A single platform's Issue/PR implementation.
 - A single Agent Runtime's output format.
 - Long-form chat content.
+  - **Local mode exception**: When a session has no valid GitHub Issue/PR association, chat may carry task body. Scope limited to `.omo/` plans and evidence only. If a PR/Issue is later created, chat content must be written back to GitHub.
 - Auto-generated but unreviewed plans or logs.
 - A single project's language stack or directory structure.
 
@@ -181,7 +182,18 @@ Issue completed = PR merged-main + source branch deleted + result written back
 
 All three conditions must be met. Missing any one means not completed.
 
-### 2.7 OpenSpec Boundary in Huayan
+### 2.7 Ready-for-Merge Bypass Path
+
+When no human PO is available and no pre-authorization exists, the Agent may mark the PR as `ready-for-merge`.
+
+Trigger conditions:
+- PR has passed F1-F4 full verification
+- Verification evidence has been written back to GitHub
+- 24h have elapsed without human PO response
+
+**This path does NOT apply** to PRs involving security fixes or external dependencies.
+
+### 2.8 OpenSpec Boundary in Huayan
 
 OpenSpec is for spec-driven medium-to-large changes:
 
@@ -193,7 +205,7 @@ OpenSpec is for spec-driven medium-to-large changes:
 
 OpenSpec does NOT replace: GitHub Issue, Issue templates, AGENTS.md, Owner Gate, or PR validation.
 
-### 2.8 OpenCode / Oh-My-OpenAgent Boundary
+### 2.9 OpenCode / Oh-My-OpenAgent Boundary
 
 | Core Abstraction | OMO Current Adapter |
 |------------------|---------------------|
@@ -210,7 +222,7 @@ Constraints:
 - Team Mode is NOT the default Huayan core code development entry; requires Owner Gate when used.
 - `.omo/` plans and run status are tool outputs, not canonical spec sources.
 
-### 2.9 Context Budget Profile for Huayan
+### 2.10 Context Budget Profile for Huayan
 
 | Budget | Read Strategy |
 |--------|---------------|
@@ -368,7 +380,7 @@ Next: Issue Intake or wait for pointer
 | Read project docs and code | Auto-close Issues |
 | Generate execution plans | Replace Project Owner for product/architecture decisions |
 | Modify docs, QML, C++, scripts, workflows | Replace Project Owner for final acceptance |
-| Run or interpret local build, test, smoke | Treat chat content as formal task source |
+| Run or interpret local build, test, smoke | Treat chat content as formal task source (except local mode: no valid GitHub Issue/PR, scope limited to `.omo/` plans and evidence) |
 | Create PR | Treat tool/plugin/Agent Runtime output as canonical spec source |
 | Write back execution/validation/blocked results | |
 | Execute branch-cleanup when assigned | |
@@ -430,12 +442,14 @@ Issue Intake
 
 ### 5.4 Gates
 
-| Gate | Trigger | Pass Condition | Fail Action |
-|------|---------|----------------|-------------|
-| Atomic Task Gate | Every Issue before development | Issue is Atomic, has clear AC, proper labels | Write back needs-splitting, split subtasks |
-| Owner Gate | Product/architecture/security/license/MCP changes | Project Owner explicitly approves on GitHub | Mark blocked-owner-gate |
-| PR Review Gate | Every PR before merge | PR references Issue, in-scope, validated, no unresolved threads | Write back problems, mark rework |
-| Completion Gate | Before marking completed | PR merged-main + source branch deleted + result written back | Fill missing conditions |
+| Gate | Trigger | Pass Condition | Fail Action | Timeout Action |
+|------|---------|----------------|-------------|----------------|
+| Atomic Task Gate | Every Issue before development | Issue is Atomic, has clear AC, proper labels | Write back needs-splitting, split subtasks | N/A |
+| Owner Gate | Product/architecture/security/license/MCP changes | Project Owner explicitly approves on GitHub | Mark blocked-owner-gate | ≥4h: bypass-with-record (see §5.5) |
+| PR Review Gate | Every PR before merge | PR references Issue, in-scope, validated, no unresolved threads | Write back problems, mark rework | N/A |
+| Completion Gate | Before marking completed | PR merged-main + source branch deleted + result written back | Fill missing conditions | N/A |
+
+Timeout bypass (bypass-with-record) applies **only** to Owner Gate. It must not be extended to other gates.
 
 ### 5.5 Write-back Format
 
@@ -451,10 +465,10 @@ Execution Result:
 ```markdown
 ## Execution Result
 - PR: #<N>
-- Status: merged-main / ready-for-review / blocked
+- Status: merged-main / ready-for-review / blocked / bypassed-owner-gate
 - Summary: <2-3 sentence summary>
 - Validation: build passed, tests passed, encoding check passed
-- Owner Gate: not required / approved (#<N>)
+- Owner Gate: not required / approved (#<N>) / bypassed-with-record
 ```
 
 Blocked:
@@ -463,6 +477,16 @@ Blocked:
 - Issue: #<N>
 - Reason: <specific reason>
 - Action needed: <what needs to happen>
+```
+
+Owner Gate Timeout Bypass:
+```markdown
+## Owner Gate Timeout Bypass
+- Issue: #<N>
+- Bypass decision: <what Owner Gate items are being bypassed>
+- Risk level: high / medium / low
+- Risk explanation: <specific risk evaluation>
+- Recommendation: await-owner / proceed
 ```
 
 ### 5.6 PO Worker Coordination Chat Format
@@ -525,6 +549,7 @@ Key rules:
 - One batch at a time. Do NOT claim next before current completes.
 - Claim by writing back `claimed` to the tracking Issue.
 - After claiming, use GitHub Batch Task Package as sole task source. Ignore chat-forwarded task body.
+  - **Local mode exception**: When session has no valid GitHub Issue/PR (local planning, prototyping, investigation), chat may carry task body. Scope limited to `.omo/` plans and evidence. Must write back to GitHub if a PR/Issue is later created.
 
 ### 6.4 Worker Self-review (7 Mandatory Checks)
 
