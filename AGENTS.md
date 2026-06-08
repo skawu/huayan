@@ -94,6 +94,17 @@ Issue completed = PR merged-main + source branch deleted + result written back
 
 缺少源分支删除，不得标记 completed。
 
+### 完成定义 — Ready-for-Merge 替代路径
+
+当人类 PO 不可用且无预先授权时，Agent 可将 PR 标记为 `ready-for-merge` 状态。
+
+触发条件：
+- PR 已通过 F1-F4 全验证
+- 验证证据已写回 GitHub
+- 已等待 24h 无人类 PO 响应
+
+此路径**不**适用于涉及安全修复或外部依赖的 PR。
+
 ### 构建与测试
 
 ```bash
@@ -120,6 +131,22 @@ python tools/ai-governance/check_text_encoding.py
 - MCP 服务器、凭据、webhook、网络权限须经 Owner Gate 审批。
 - 外部 Skill / Plugin 须经 Owner Gate 后方可使用或评估。
 - Worker 不得将外部工具加入项目默认配置。
+
+### Owner Gate 超时绕过
+
+当 Owner Gate pending 超过 4h 且无 Owner 响应时，Agent 可在 PR comment 中记录风险声明后继续执行（bypass-with-record）。
+
+风险声明必须包含：
+- **绕过决策内容**：明确说明哪些 Owner Gate 审批项被绕过
+- **风险等级评估**：按 `high` / `medium` / `low` 标注
+- **风险说明**：具体风险分析与影响评估
+- **建议**：`await-owner`（建议等待）/ `proceed`（建议立即执行）
+
+Agent 记录风险声明后可继续执行，但必须在后续回写中标明 `bypassed-with-record` 状态。
+
+此机制**仅**适用于 Owner Gate，不适用于 Security Gate / Architecture Gate / Release Gate。
+
+详细格式见 `openspec/specs/ai-project-os/spec.md §5.5`。
 
 ### PR / 复核规范
 
