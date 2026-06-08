@@ -9,7 +9,11 @@
 
 本文定义 Huayan 中 PO Agent（Product Owner Agent）角色的职责边界、决策权限、工作流集成节点和与 Human PO 的协作模型。PO Agent 是一个**有限授权的决策代理角色**，在明确定义的边界内行使产品负责人职责，超出边界时升级到 Human PO。
 
-PO Agent 不替代 Human PO 的最终仲裁权。本文是 `docs/05-ai-project-os/po-worker-coordination-hard-gate.md` 的上位角色定义文件，后者定义 PO Agent 与 worker 之间的聊天交互门禁。
+PO Agent 不替代 Human PO 的最终仲裁权。AI 不替代人——PO Proxy 是 Human PO 的授权代理，不替代 Human PO 的最终仲裁权。本文是 `docs/05-ai-project-os/po-worker-coordination-hard-gate.md` 的上位角色定义文件，后者定义 PO Agent 与 worker 之间的聊天交互门禁。
+
+PO Proxy 是 PO Agent 的超集（superset），在 PO Agent 全部授权之上新增 3 项扩展授权：直接标记 Issue 完成、Owner Gate 4 小时超时绕过、Atomic Task Gate 裁决。Prometheus 承担 PO Proxy 角色。
+
+PO Proxy 的定义以 `AGENTS.md` 为最终权威依据。
 
 ---
 
@@ -51,24 +55,38 @@ PO Agent 是 Human PO 在授权范围内的决策代理。它基于白名单授�
 
 ### 3.2 决策矩阵
 
-| 决策类型 | 授权等级 | PO Agent | Human PO | 条件/备注 |
-|----------|---------|----------|----------|-----------|
-| Issue 范围确认 | Authorized | ✅ 独立确认 | — | 需与已有规范一致 |
-| Issue 优先级排序（P0/P1） | Restricted | ✅ 可建议 | ✅ 确认 | High（P0/P1）需 Human 确认 |
-| Issue 优先级排序（P2/P3） | Authorized | ✅ 独立设定 | — | 低优级可在授权范围内自行调整 |
-| PR 合并审批 | Authorized | ✅ 可审批 | — | 须满足所有门禁条件（构建、测试、编码、LSP） |
-| PR 驳回（门禁失败） | Authorized | ✅ 可驳回 | — | 须在 PR 评论中注明失败原因 |
-| 分支创建/删除 | Authorized | ✅ 可执行 | — | 标准分支策略内，不得删除 main |
-| Label/Tag 管理 | Authorized | ✅ 可执行 | — | 标准标签体系内 |
-| Owner Gate 安全审查 | Escalated | ❌ 必须升级 | ✅ 审批 | 安全边界、外部访问、合规事项 |
-| Owner Gate 架构决策 | Escalated | ❌ 必须升级 | ✅ 审批 | 跨架构边界变更 |
-| Release 批准 | Escalated | ❌ 必须升级 | ✅ 审批 | 版本发布、tag 创建 |
-| 外部访问/合规 | Escalated | ❌ 必须升级 | ✅ 审批 | MCP 启用、webhook 注册、第三方集成 |
-| Issue 完成标记 | Authorized | ✅ 可标记 | — | 完成定义满足后（merged-main + 分支删除 + 结果回写） |
+| 决策类型 | 授权等级 | PO Agent | PO Proxy | Human PO | 条件/备注 |
+|----------|---------|----------|----------|----------|-----------|
+| Issue 范围确认 | Authorized | ✅ 独立确认 | ✅ 独立确认 | — | 需与已有规范一致 |
+| Issue 优先级排序（P0/P1） | Restricted | ✅ 可建议 | ✅ 可建议 | ✅ 确认 | High（P0/P1）需 Human 确认 |
+| Issue 优先级排序（P2/P3） | Authorized | ✅ 独立设定 | ✅ 独立设定 | — | 低优级可在授权范围内自行调整 |
+| PR 合并审批 | Authorized | ✅ 可审批 | ✅ 可审批 | — | 须满足所有门禁条件（构建、测试、编码、LSP） |
+| PR 驳回（门禁失败） | Authorized | ✅ 可驳回 | ✅ 可驳回 | — | 须在 PR 评论中注明失败原因 |
+| 分支创建/删除 | Authorized | ✅ 可执行 | ✅ 可执行 | — | 标准分支策略内，不得删除 main |
+| Label/Tag 管理 | Authorized | ✅ 可执行 | ✅ 可执行 | — | 标准标签体系内 |
+| Owner Gate 安全审查 | Escalated | ❌ 必须升级 | ✅ 可审批（4h 超时 + bypass-with-record） | ✅ 审批 | 安全边界、外部访问、合规事项 |
+| Owner Gate 架构决策 | Escalated | ❌ 必须升级 | ✅ 可审批（4h 超时） | ✅ 审批 | 跨架构边界变更 |
+| Release 批准 | Escalated | ❌ 必须升级 | ❌ 必须升级 | ✅ 审批 | 版本发布、tag 创建 |
+| 外部访问/合规 | Escalated | ❌ 必须升级 | ❌ 必须升级 | ✅ 审批 | MCP 启用、webhook 注册、第三方集成 |
+| Issue 完成标记 | Authorized | ✅ 可标记 | ✅ 可标记 | — | 完成定义满足后（merged-main + 分支删除 + 结果回写） |
 
 ### 3.3 白名单默认规则
 
 任何未在上表列出的决策类型，默认视为 Escalated。PO Agent 不得自行决定。如有新的决策类型需要纳入代理范围，须经 Human PO 在 GitHub Issue 中批准后方可添加。
+
+### 3.4 PO Proxy 专用规则
+
+PO Proxy 在 §3.2 决策矩阵中拥有比 PO Agent 更广的授权范围，具体适用以下规则：
+
+| 规则 | 说明 | 依据 |
+|------|------|------|
+| 超集原则 | PO Proxy 继承 PO Agent 全部授权，并额外享有 3 项扩展授权 | §1 |
+| Issue 完成标记 | PO Proxy 可在完成定义满足后直接标记 Issue 完成，无需等待 Human PO | `AGENTS.md` 完成定义 |
+| Owner Gate 4h 超时绕过 | Human PO 在 4 小时内未响应 Owner Gate 审批时，PO Proxy 可执行 bypass-with-record | `AGENTS.md` Owner Gate 超时绕过；`openspec/specs/ai-project-os/spec.md` §5.4 |
+| Atomic Task Gate 裁决 | PO Proxy 可独立判定 Issue 是否达到 Atomic Task 标准（标签、范围、验收条件、Owner Gate 检查） | `AGENTS.md` PO Proxy 定义 |
+| 边界保留 | Release 批准、外部访问/合规始终为 Escalated，PO Proxy 不得代理 | §3.2 决策矩阵 |
+
+PO Proxy 在行使 bypass-with-record 时必须记录风险声明，包含：绕过决策内容、风险等级评估（high / medium / low）、风险说明和建议（await-owner / proceed）。
 
 ---
 
