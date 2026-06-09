@@ -1,5 +1,36 @@
 # Changelog
 
+## v0.8.2.1 (2026-06-09) — AI 制度基础架构整合
+
+### AI Project OS 制度完善
+- AI OS 闭包策略修复：清理政策、归档政策、CN 文档入口对齐
+- AI OS 目录索引重构：统一中英文目录索引、根入口读取路径对齐
+- AI Project OS 重构图：PO Agent Profile / Base Worker Profile / Context Pack / Handoff Index 全部对齐 Governance Core Chain
+- AI OS 根入口对齐：AGENTS 读取路径统一链式追溯（AGENTS → .agents → docs → Core → Profile → Policy）
+
+### 工具适配器体系
+- 工具适配器注册表建立：适配器策略 + 注册表元数据规范
+- 工具适配器执行手册：适配器发现、激活、操作流程标准化
+- CodeGraph 默认本地适配器注册：本地 CodeGraph 作为默认适配器
+- 工具适配器策略完善：候选适配器准入策略、操作流程规范
+
+### 本地 AI 工具部署
+- 本地 AI 工具自初始化引导文档
+- 本地 AI 工具环境检查脚本 + 自检命令
+- 中英文 README 本地 AI 工具入口同步
+
+### 技术文档
+- 标准 C++ 后台架构治理文档索引化
+- C++ 后台作为 Huayan 主线的定位文档化
+- 行业方案 GBK 编码修复（coal-mining, food-beverage）
+
+### 其他
+- OMO 计划墓碑机制：损坏/非正典计划标记为非 canonical 来源
+- 合并 14 个 docs/tools/fix 分支到 main（PO Proxy 授权执行）
+- 清理 14 个本地 gone 分支、归档 4 个已完成计划文件
+
+---
+
 ## v0.8.2.0 (2026-06-07) — 发布准备
 
 ### 依赖审核
