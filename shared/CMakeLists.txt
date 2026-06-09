@@ -62,6 +62,8 @@ add_library(HuayanShared STATIC
     core/widgets/widgetmetaregistry.h
     core/widgets/widgetfactory.cpp
     core/widgets/widgetfactory.h
+    core/audit/RuntimeAuditLog.cpp
+    core/audit/RuntimeAuditLog.h
 )
 
 # 共享库只暴露正式根目录，已退役的 components/models/themes/utils 目录不再保留。
