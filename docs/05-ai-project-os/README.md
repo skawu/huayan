@@ -3,8 +3,13 @@
 > Status: canonical
 > Language: CN-first
 > Maintainer: Project Owner
+<<<<<<< HEAD
 > Last updated: 2026-05-29
 > Issue: #622, #624
+=======
+> Last updated: 2026-06-01
+> Issue: #622, #624, #632, #634, #638, #640
+>>>>>>> origin/docs/local-ai-tooling-onboarding
 
 This directory is the governance layer for Huayan AI-assisted engineering.
 It must not become a dumping ground for every tool note, chat summary, worker habit, or third-party practice.
@@ -15,7 +20,15 @@ The governing principle is:
 先抽象制度，再挂工具适配器。
 Core defines the tool-agnostic governance system.
 Huayan Profile adapts that system to Huayan.
+<<<<<<< HEAD
 Tool Adapter Policy attaches concrete tools to system nodes.
+=======
+Standard C++ Backend Architecture defines backend/service layering for Huayan.
+Tool Adapter Policy defines adapter boundaries.
+Tool Adapter Registry attaches concrete tools to Core nodes.
+Tool Adapter Operation Playbook explains how agents select adapters in real tasks.
+Local AI Tooling Quickstart explains how developers deploy local tools and start self-initializing agents.
+>>>>>>> origin/docs/local-ai-tooling-onboarding
 ```
 
 `AGENTS.md` is the only root entry for AI Agents. This directory is the detailed governance map behind that root entry.
@@ -32,10 +45,20 @@ A new Agent that enters Huayan must read in this order:
 4. `docs/05-ai-project-os/README.md` or `docs/05-ai-project-os/README_CN.md`
 5. `docs/05-ai-project-os/ai-project-os-core.md`
 6. `docs/05-ai-project-os/huayan-implementation-profile.md`
+<<<<<<< HEAD
 7. `docs/05-ai-project-os/tool-adapter-policy.md`
 8. `docs/05-ai-project-os/agent-handoff-index.md`
 9. Current GitHub Issue or PR
+=======
+7. `docs/05-ai-project-os/standard-cpp-backend-architecture.md`
+8. `docs/05-ai-project-os/tool-adapter-policy.md`
+9. `docs/05-ai-project-os/tool-adapter-registry.md`
+10. `docs/05-ai-project-os/tool-adapter-operation-playbook.md`
+11. `docs/05-ai-project-os/agent-handoff-index.md`
+12. Current GitHub Issue or PR
+>>>>>>> origin/docs/local-ai-tooling-onboarding
 
+For local developer onboarding and AI tool installation, read `docs/05-ai-project-os/local-ai-tooling-quickstart.md` first, then return to this mandatory Agent read order.
 For L / XL tasks, also read the relevant support protocol documents listed below.
 
 ---
@@ -46,6 +69,7 @@ For L / XL tasks, also read the relevant support protocol documents listed below
 |---|---|---|---|
 | Root entry | `AGENTS.md` | canonical | The only root entry for AI Agents. No `.ai-project` or second root entry is allowed. |
 | Directory index | `docs/05-ai-project-os/README.md` / `README_CN.md` | canonical | Directory map, read order, document status, and cleanup policy. |
+| Local AI tooling quickstart | `local-ai-tooling-quickstart.md` | canonical-draft | Developer-facing local AI tool installation, Agent self-initialization prompt, and safe start workflow. |
 | Core | `ai-project-os-core.md` | canonical | Tool-agnostic, platform-agnostic, language-agnostic governance system. |
 | Huayan profile | `huayan-implementation-profile.md` | canonical | Huayan-specific adaptation of the Core. |
 | Tool adapter | `tool-adapter-policy.md` | canonical | Boundaries for OpenSpec, OpenCode, Oh-My-OpenAgent, Superpowers, MCP, hooks, and other tools. |
@@ -63,7 +87,15 @@ There is no canonical file named `docs/05-ai-project-os/ai-project-os.md` on `ma
 |---|---|
 | Core first | Define Work Item, Spec, Plan, Change, Validation, Review, Gate, Record before choosing any tool. |
 | Profile second | Bind the Core to Huayan product direction, repository facts, technology stack, workflow, and Owner Gate. |
+<<<<<<< HEAD
 | Adapter third | Attach tools to Core nodes without letting tools become the governance source. |
+=======
+| Backend architecture as project constraint | For backend/domain/runtime work, apply Standard C++ backend/service layering before selecting an adapter. |
+| Adapter policy third | Define which kinds of tools may attach and under what constraints. |
+| Adapter registry fourth | Register concrete tools against Core nodes, output locations, gates, and fallback plans. |
+| Adapter playbook fifth | Explain which adapter to select for each task type and what outputs must be written back. |
+| Local tooling quickstart | Helps developers install a local tool and trigger Agent self-initialization; it does not define governance. |
+>>>>>>> origin/docs/local-ai-tooling-onboarding
 | Execution last | Worker profiles, skills, runtime commands, and PR workflow execute the system but do not define it. |
 
 A tool can implement a node. A tool cannot own the node.
@@ -77,6 +109,11 @@ They should be read only when the task touches their scope.
 
 | Scope | Files | Use when |
 |---|---|---|
+<<<<<<< HEAD
+=======
+| Local AI tooling onboarding | `local-ai-tooling-quickstart.md` | New developer clones the repository and needs local AI tool installation plus Agent self-initialization. |
+| Standard C++ backend architecture | `standard-cpp-backend-architecture.md` | Backend business, domain model, Runtime core, protocol/data source boundary, ProjectDocument deep model, CMake module boundary, or QML business leakage. |
+>>>>>>> origin/docs/local-ai-tooling-onboarding
 | Development standard | `ai-development-standard.md`, `ai-development-standard-traceability.md` | Coding, PR, validation, traceability, or delivery work. |
 | Batch work and review | `batch-pipeline-self-review-protocol.md` | Multi-file or batch PR work. |
 | Atomic task / branch lifecycle | `atomic-task-local-validation-branch-cleanup.md`, `worker-local-branch-hygiene.md` | Branch, validation, or cleanup workflow. |
@@ -161,6 +198,10 @@ For active-path documents, cleanup is not optional: fix, archive, or explicitly 
 ## 9. Minimal mental model
 
 ```text
+README / README_CN
+  ↓
+Local AI Tooling Quickstart
+  ↓
 AGENTS.md
   ↓
 AI Project OS Directory Index
