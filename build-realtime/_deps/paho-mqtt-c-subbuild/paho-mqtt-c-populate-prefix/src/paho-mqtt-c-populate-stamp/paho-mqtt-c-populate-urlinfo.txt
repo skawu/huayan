@@ -1,3 +1,0 @@
-repository='external project URL'
-module='/tmp/paho-c.tar.gz'
-tag=''
