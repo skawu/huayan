@@ -3,8 +3,8 @@
 > Status: canonical
 > Language: CN
 > Maintainer: Project Owner
-> Last updated: 2026-06-01
-> Issue: #622、#624、#632、#634、#638、#640
+> Last updated: 2026-05-29
+> Issue: #622、#624
 
 本目录是 Huayan AI 协作工程的治理层，不是所有工具笔记、聊天总结、Worker 习惯和第三方实践的堆放区。
 
@@ -12,13 +12,9 @@
 
 ```text
 先抽象制度，再挂工具适配器。
-Core 定义工具无关的治理制度。
-Huayan Profile 定义 Huayan 对制度的项目适配。
-Standard C++ Backend Architecture 定义 Huayan 后台业务 / 服务分层。
-Tool Adapter Policy 定义工具适配边界。
-Tool Adapter Registry 把具体工具挂载到 Core 节点。
-Tool Adapter Operation Playbook 说明 Agent 在实际任务中如何选择适配器。
-Local AI Tooling Quickstart 说明开发者如何部署本地工具并启动 Agent 自初始化。
+Core 定义制度。
+Huayan Profile 定义项目适配。
+Tool Adapter Policy 控制工具边界。
 ```
 
 `AGENTS.md` 是 AI Agent 的唯一根入口。本目录是根入口背后的详细治理地图。
@@ -33,18 +29,13 @@ Local AI Tooling Quickstart 说明开发者如何部署本地工具并启动 Age
 2. `.agents/README.md`
 3. `.agents/rules/`
 4. `docs/05-ai-project-os/README.md` 或 `docs/05-ai-project-os/README_CN.md`
-5. `docs/05-ai-project-os/ai-project-os-core.md`
-6. `docs/05-ai-project-os/huayan-implementation-profile.md`
-7. `docs/05-ai-project-os/standard-cpp-backend-architecture.md`
+5. `docs/05-ai-project-os/agent-handoff-index.md`
+6. `docs/05-ai-project-os/ai-project-os-core.md`
+7. `docs/05-ai-project-os/huayan-implementation-profile.md`
 8. `docs/05-ai-project-os/tool-adapter-policy.md`
-9. `docs/05-ai-project-os/tool-adapter-registry.md`
-10. `docs/05-ai-project-os/tool-adapter-operation-playbook.md`
-11. `docs/05-ai-project-os/agent-handoff-index.md`
-12. 当前 GitHub Issue 或 PR
+9. 当前 GitHub Issue 或 PR
 
-开发者本地接入和 AI 工具安装，先读 `docs/05-ai-project-os/local-ai-tooling-quickstart.md`，再回到以上 Agent 必读顺序。
 L / XL Token Budget 任务，再按任务范围读取下面的专项支撑协议。
-涉及标准 C++ 后台业务、领域模型、Runtime 核心、协议适配、数据源、ProjectDocument 深层模型或 CMake 模块边界的任务，必须同时读取 `docs/05-ai-project-os/standard-cpp-backend-architecture.md`。
 
 ---
 
@@ -54,14 +45,10 @@ L / XL Token Budget 任务，再按任务范围读取下面的专项支撑协议
 |---|---|---|---|
 | 根入口 | `AGENTS.md` | canonical | AI Agent 唯一根入口；不允许 `.ai-project` 等第二入口。 |
 | 目录入口 | `docs/05-ai-project-os/README.md` / `README_CN.md` | canonical | 目录地图、阅读顺序、文件状态、收口策略。 |
-| 本地 AI 工具快速开始 | `local-ai-tooling-quickstart.md` | canonical-draft | 面向开发者的本地 AI 工具安装、Agent 自初始化 Prompt 和安全启动流程。 |
-| Core | `ai-project-os-core.md` | canonical | 工具无关、平台无关、语言无关的治理制度。 |
+| 接手索引 | `agent-handoff-index.md` | canonical | 新会话初始化与接手路径。 |
+| Core | `ai-project-os-core.md` | canonical | 工具无关、平台无关、语言无关的 AI Project OS 抽象制度。 |
 | Huayan Profile | `huayan-implementation-profile.md` | canonical | Huayan 对 Core 的项目级适配。 |
-| Standard C++ Backend Architecture | `standard-cpp-backend-architecture.md` | canonical-draft | 标准 C++ 后台业务 / 服务分层、QML 边界、依赖方向、Runtime / ProjectDocument 边界。 |
-| Tool Adapter Policy | `tool-adapter-policy.md` | canonical | OpenSpec、OpenCode、Oh-My-OpenAgent、Superpowers、MCP、hooks 等工具边界。 |
-| Tool Adapter Registry | `tool-adapter-registry.md` | canonical-draft | 当前具体工具到 Core 节点的挂载关系和保护边界。 |
-| Tool Adapter Operation Playbook | `tool-adapter-operation-playbook.md` | canonical-draft | 任务类型到适配器的选择规则，包括 CodeGraph 候选适配处理。 |
-| 接手索引 | `agent-handoff-index.md` | canonical | 新会话初始化与接手路径，必须继承 Core/Profile/Adapter。 |
+| Tool Adapter | `tool-adapter-policy.md` | canonical | OpenSpec、OpenCode、Oh-My-OpenAgent、Superpowers、MCP、hooks 等工具边界。 |
 | 压缩上下文 | `huayan-agent-context-pack.md` | canonical-support | Agent 日常压缩上下文，必须服从 Core/Profile/Adapter。 |
 | 新会话交接 | `new-chat-handoff.md` | canonical-support | 当前项目状态交接，不得覆盖 GitHub 或 AGENTS.md。 |
 
@@ -69,31 +56,12 @@ main 上不存在 canonical 文件 `docs/05-ai-project-os/ai-project-os.md`。�
 
 ---
 
-## 3. Core / Profile / Adapter 契约
-
-| 契约 | 含义 |
-|---|---|
-| Core 先行 | 先定义 Work Item、Spec、Plan、Change、Validation、Review、Gate、Record，再选择工具。 |
-| Profile 第二 | 把 Core 绑定到 Huayan 产品方向、仓库事实、技术栈、工作流和 Owner Gate。 |
-| 后台架构作为项目约束 | 对后台业务、领域模型、Runtime 工作，先应用标准 C++ 后台业务 / 服务分层，再选择适配器。 |
-| Adapter Policy 第三 | 定义哪些工具可以挂载，以及在什么边界下挂载。 |
-| Adapter Registry 第四 | 把具体工具登记到 Core 节点、输出位置、Gate 和降级方案上。 |
-| Adapter Playbook 第五 | 说明各类任务应该选择哪个适配器，以及输出必须回写到哪里。 |
-| 本地工具快速开始 | 帮助开发者安装本地工具并触发 Agent 自初始化；它不定义治理制度。 |
-| Execution 最后 | Worker Profile、Skill、运行命令和 PR 流程执行制度，但不定义制度。 |
-
-工具可以实现节点，但不能拥有节点。
-
----
-
-## 4. 专项支撑协议
+## 3. 专项支撑协议
 
 这些文件仍然有用，但地位低于 Core/Profile/Adapter。只有任务触发相关范围时才需要读取。
 
 | 范围 | 文件 | 使用场景 |
 |---|---|---|
-| 本地 AI 工具接入 | `local-ai-tooling-quickstart.md` | 新开发人员 clone 仓库后，需要安装本地 AI 工具并完成 Agent 自初始化。 |
-| 标准 C++ 后台架构 | `standard-cpp-backend-architecture.md` | 后台业务、领域模型、Runtime 核心、协议/数据源边界、ProjectDocument 深层模型、CMake 模块边界或 QML 业务泄漏。 |
 | 开发标准 | `ai-development-standard.md`、`ai-development-standard-traceability.md` | 编码、PR、验证、追溯、交付。 |
 | 批量工作与复核 | `batch-pipeline-self-review-protocol.md` | 多文件或批量 PR。 |
 | Atomic Task / 分支生命周期 | `atomic-task-local-validation-branch-cleanup.md`、`worker-local-branch-hygiene.md` | 分支、验证、清理流程。 |
@@ -102,14 +70,10 @@ main 上不存在 canonical 文件 `docs/05-ai-project-os/ai-project-os.md`。�
 | 治理 / RFC | `governance.md`、`rfc-process.md` | 治理变更、提案、流程调整。 |
 | 自动化 | `ai-engineering-automation.md` | CI、workflow、本地 runner、自动化设计。 |
 | 会话记录 | `role-conversation-record-policy.md` | 角色交接与会话记录治理。 |
-| CodeGraph 索引查询 | `codegraph-index.md` | 代码查询、AST/grep、LSP 符号查找与引用追踪。 |
-| CI/CD 策略 | `ci-cd-strategy.md` | CI/CD 工作流设计、成本策略与触发规则。 |
-| Atomic Task 门禁 | `atomic-task-gate.md` | Issue 拆分、atomic task 验收标准与门禁制度。 |
-| PO Agent 规范 | `po-agent.md` | PO Agent 角色定义、决策权限与协作模型。 |
 
 ---
 
-## 5. Worker Profiles
+## 4. Worker Profiles
 
 `worker-profiles/` 是运行时/角色适配层，不是治理核心。
 
@@ -121,46 +85,82 @@ main 上不存在 canonical 文件 `docs/05-ai-project-os/ai-project-os.md`。�
 - `worker-profiles/codex-worker-profile.md`
 - `worker-profiles/deepseek-tui-worker-profile.md`
 
-Worker Profile 不得覆盖 `AGENTS.md`、Core、Huayan Profile、Standard C++ Backend Architecture、Tool Adapter Policy、Tool Adapter Registry 或 Tool Adapter Operation Playbook。
+规则：
+
+1. Worker Profile 可以定义运行时行为、命令习惯和角色边界。
+2. Worker Profile 不得覆盖 `AGENTS.md`、Core、Huayan Profile、Tool Adapter Policy。
+3. 工具专属 Profile 只能作为兼容/适配层。
+4. 新增 Worker Profile 必须声明继承哪些 Core/Profile 规则。
 
 ---
 
-## 6. 防漂移规则
+## 5. Skills 与外部工具参考
+
+`skills/` 下的文档是评估与治理记录。仓库可发现的共享 Skill 应放在 `.agents/skills/`。
+
+OpenCode、OpenSpec、Oh-My-OpenAgent / OMO、Superpowers、Context7、grep_app、websearch、hooks、MCP 等外部参考可以研究，但进入 Huayan 必须经过 `tool-adapter-policy.md`。
+
+默认策略：
+
+| 能力 | 默认决策 |
+|---|---|
+| OpenSpec 式规格流程 | 允许作为受控 Adapter，但必须绑定 Issue/PR。 |
+| OpenCode 执行运行时 | 允许作为执行 Adapter，不是事实源。 |
+| Oh-My-OpenAgent 规划/执行模式 | 允许评估；高自治模式需要 Owner Gate。 |
+| Superpowers 式 Skills | 允许参考；引入前必须做许可证、供应链、质量评估。 |
+| Ultrawork / endless repair loop / ralph-loop 类自动修复 | 默认不允许；必须 Owner Gate。 |
+| MCP / websearch / context provider / hooks | 默认不允许；必须 Owner Gate。 |
+| 自动生成多级 AGENTS 文件 | 默认不允许；`AGENTS.md` 保持唯一根入口。 |
+
+---
+
+## 6. 收口策略
+
+已识别治理残留影响当前 canonical 路径、活跃接手路径或完成审计口径时，必须在发现它的当前任务中解决。
+
+不要把已知活跃路径问题留成空泛后续任务。只有当候选内容属于历史材料、不在当前执行链路上、迁移可能破坏追溯链接时，才允许另开 Atomic Task 处理。
+
+满足以下任一条件的文档进入收口候选：
+
+1. 重复 Core/Profile/Adapter 内容，但没有新的专项规则。
+2. 引用不存在的 canonical 文件。
+3. 把工具专属流程描述成项目治理制度。
+4. 只记录历史状态，应该进入 audit 或 record。
+5. 与 `AGENTS.md` 或 `.agents/` 冲突。
+
+对于活跃路径文档，收口不是可选项：必须在关闭任务的同一个 PR 中修复、归档或显式标记为历史材料。
+
+---
+
+## 7. 防漂移规则
 
 - 不新增 `.ai-project` 等第二项目根入口。
 - 不把工具目录变成治理事实源。
-- 不把 OpenSpec、OpenCode、OMO、Superpowers、CodeGraph、MCP、hooks 或任何工具输出当成制度本身。
+- 不把 OpenSpec、OpenCode、OMO、Superpowers、MCP、hooks 或任何工具输出当成制度本身。
 - 不绕过 GitHub Issue / PR 作为 Huayan 当前事实源。
 - 不绕过 Owner Gate 处理产品方向、架构方向、安全边界、许可证、外部工具启用、MCP、凭据或 webhook 变化。
-- 不因为 AI 工具链调整而让 Huayan 偏离 Qt/QML + 标准 C++ 后台业务 / 领域运行时 + CMake 或 Runtime First。
-- 不把后台业务逻辑推入 QML / UI 胶水层或临时脚本。
+- 不因为 AI 工具链调整而让 Huayan 偏离 Qt/QML/C++/CMake 或 Runtime First。
 
 ---
 
-## 7. 最小心智模型
+## 8. 最小心智模型
 
 ```text
-README / README_CN
-  ↓
-Local AI Tooling Quickstart
-  ↓
 AGENTS.md
   ↓
+.agents 规则
+  ↓
 AI Project OS 目录入口
+  ↓
+接手索引
   ↓
 AI Project OS Core
   ↓
 Huayan Implementation Profile
   ↓
-Standard C++ Backend Architecture
-  ↓
 Tool Adapter Policy
   ↓
-Tool Adapter Registry
-  ↓
-Tool Adapter Operation Playbook
-  ↓
-接手索引 / Worker Profiles / Skills / 专项协议
+Worker Profiles / Skills / Support Protocols
   ↓
 GitHub Issue / PR 执行
 ```

@@ -3,8 +3,8 @@
 > Status: canonical
 > Language: CN-first
 > Maintainer: Project Owner
-> Last updated: 2026-06-01
-> Issue: #622, #624, #632, #634, #638, #640
+> Last updated: 2026-05-29
+> Issue: #622, #624
 
 This directory is the governance layer for Huayan AI-assisted engineering.
 It must not become a dumping ground for every tool note, chat summary, worker habit, or third-party practice.
@@ -12,17 +12,13 @@ It must not become a dumping ground for every tool note, chat summary, worker ha
 The governing principle is:
 
 ```text
-先抽象制度，再挂工具适配器。
-Core defines the tool-agnostic governance system.
-Huayan Profile adapts that system to Huayan.
-Standard C++ Backend Architecture defines backend/service layering for Huayan.
-Tool Adapter Policy defines adapter boundaries.
-Tool Adapter Registry attaches concrete tools to Core nodes.
-Tool Adapter Operation Playbook explains how agents select adapters in real tasks.
-Local AI Tooling Quickstart explains how developers deploy local tools and start self-initializing agents.
+制度先行，工具后挂。
+Core defines the system.
+Huayan Profile adapts the system.
+Tool Adapter Policy controls tools.
 ```
 
-`AGENTS.md` is the only root entry for AI Agents. This directory is the detailed governance map behind that root entry.
+`AGENTS.md` is the only root entry for AI Agents. This directory is the detailed governance map behind that entry.
 
 ---
 
@@ -34,18 +30,13 @@ A new Agent that enters Huayan must read in this order:
 2. `.agents/README.md`
 3. `.agents/rules/`
 4. `docs/05-ai-project-os/README.md` or `docs/05-ai-project-os/README_CN.md`
-5. `docs/05-ai-project-os/ai-project-os-core.md`
-6. `docs/05-ai-project-os/huayan-implementation-profile.md`
-7. `docs/05-ai-project-os/standard-cpp-backend-architecture.md`
+5. `docs/05-ai-project-os/agent-handoff-index.md`
+6. `docs/05-ai-project-os/ai-project-os-core.md`
+7. `docs/05-ai-project-os/huayan-implementation-profile.md`
 8. `docs/05-ai-project-os/tool-adapter-policy.md`
-9. `docs/05-ai-project-os/tool-adapter-registry.md`
-10. `docs/05-ai-project-os/tool-adapter-operation-playbook.md`
-11. `docs/05-ai-project-os/agent-handoff-index.md`
-12. Current GitHub Issue or PR
+9. Current GitHub Issue or PR
 
-For local developer onboarding and AI tool installation, read `docs/05-ai-project-os/local-ai-tooling-quickstart.md` first, then return to this mandatory Agent read order.
 For L / XL tasks, also read the relevant support protocol documents listed below.
-For tasks involving standard C++ backend business, domain model, Runtime core, protocol adapter, data source, ProjectDocument deep model, or CMake module boundary, also read `docs/05-ai-project-os/standard-cpp-backend-architecture.md`.
 
 ---
 
@@ -55,14 +46,10 @@ For tasks involving standard C++ backend business, domain model, Runtime core, p
 |---|---|---|---|
 | Root entry | `AGENTS.md` | canonical | The only root entry for AI Agents. No `.ai-project` or second root entry is allowed. |
 | Directory index | `docs/05-ai-project-os/README.md` / `README_CN.md` | canonical | Directory map, read order, document status, and cleanup policy. |
-| Local AI tooling quickstart | `local-ai-tooling-quickstart.md` | canonical-draft | Developer-facing local AI tool installation, Agent self-initialization prompt, and safe start workflow. |
-| Core | `ai-project-os-core.md` | canonical | Tool-agnostic, platform-agnostic, language-agnostic governance system. |
+| Handoff index | `agent-handoff-index.md` | canonical | First-session initialization and handoff path. |
+| Core | `ai-project-os-core.md` | canonical | Tool-agnostic, platform-agnostic, language-agnostic AI Project OS concepts. |
 | Huayan profile | `huayan-implementation-profile.md` | canonical | Huayan-specific adaptation of the Core. |
-| Standard C++ backend architecture | `standard-cpp-backend-architecture.md` | canonical-draft | Standard C++ backend/service layering, QML boundary, dependency direction, and Runtime/ProjectDocument boundaries. |
-| Tool adapter policy | `tool-adapter-policy.md` | canonical | Boundaries for OpenSpec, OpenCode, Oh-My-OpenAgent, Superpowers, MCP, hooks, and other tools. |
-| Tool adapter registry | `tool-adapter-registry.md` | canonical-draft | Current concrete tool-to-Core-node registrations and guardrails. |
-| Tool adapter operation playbook | `tool-adapter-operation-playbook.md` | canonical-draft | Task-type-to-adapter selection rules, including CodeGraph candidate handling. |
-| Handoff index | `agent-handoff-index.md` | canonical | First-session initialization and handoff path. Must inherit Core/Profile/Adapter. |
+| Tool adapter | `tool-adapter-policy.md` | canonical | Boundaries for OpenSpec, OpenCode, Oh-My-OpenAgent, Superpowers, MCP, hooks, and other tools. |
 | Compressed context | `huayan-agent-context-pack.md` | canonical-support | Daily compact context pack for Agents. Must follow Core/Profile/Adapter. |
 | New chat handoff | `new-chat-handoff.md` | canonical-support | Current project state handoff. Must not override GitHub or AGENTS.md. |
 
@@ -70,32 +57,13 @@ There is no canonical file named `docs/05-ai-project-os/ai-project-os.md` on `ma
 
 ---
 
-## 3. Core / Profile / Adapter contract
-
-| Contract | Meaning |
-|---|---|
-| Core first | Define Work Item, Spec, Plan, Change, Validation, Review, Gate, Record before choosing any tool. |
-| Profile second | Bind the Core to Huayan product direction, repository facts, technology stack, workflow, and Owner Gate. |
-| Backend architecture as project constraint | For backend/domain/runtime work, apply Standard C++ backend/service layering before selecting an adapter. |
-| Adapter policy third | Define which kinds of tools may attach and under what constraints. |
-| Adapter registry fourth | Register concrete tools against Core nodes, output locations, gates, and fallback plans. |
-| Adapter playbook fifth | Explain which adapter to select for each task type and what outputs must be written back. |
-| Local tooling quickstart | Helps developers install a local tool and trigger Agent self-initialization; it does not define governance. |
-| Execution last | Worker profiles, skills, runtime commands, and PR workflow execute the system but do not define it. |
-
-A tool can implement a node. A tool cannot own the node.
-
----
-
-## 4. Support protocol documents
+## 3. Support protocol documents
 
 These files remain useful, but they are not higher than Core/Profile/Adapter.
 They should be read only when the task touches their scope.
 
 | Scope | Files | Use when |
 |---|---|---|
-| Local AI tooling onboarding | `local-ai-tooling-quickstart.md` | New developer clones the repository and needs local AI tool installation plus Agent self-initialization. |
-| Standard C++ backend architecture | `standard-cpp-backend-architecture.md` | Backend business, domain model, Runtime core, protocol/data source boundary, ProjectDocument deep model, CMake module boundary, or QML business leakage. |
 | Development standard | `ai-development-standard.md`, `ai-development-standard-traceability.md` | Coding, PR, validation, traceability, or delivery work. |
 | Batch work and review | `batch-pipeline-self-review-protocol.md` | Multi-file or batch PR work. |
 | Atomic task / branch lifecycle | `atomic-task-local-validation-branch-cleanup.md`, `worker-local-branch-hygiene.md` | Branch, validation, or cleanup workflow. |
@@ -107,7 +75,7 @@ They should be read only when the task touches their scope.
 
 ---
 
-## 5. Worker profiles
+## 4. Worker profiles
 
 `worker-profiles/` is a runtime/role adaptation layer. It is not the governance core.
 
@@ -122,17 +90,17 @@ Current files include:
 Rules:
 
 1. Worker profiles may define runtime behavior, command habits, and role boundaries.
-2. Worker profiles must not override `AGENTS.md`, Core, Huayan Profile, Standard C++ Backend Architecture, Tool Adapter Policy, Tool Adapter Registry, or Tool Adapter Operation Playbook.
+2. Worker profiles must not override `AGENTS.md`, Core, Huayan Profile, or Tool Adapter Policy.
 3. Tool-specific profiles are compatibility/adaptation layers only.
-4. Any new worker profile must state which Core/Profile rules it inherits and which Tool Adapter it uses.
+4. Any new worker profile must state which Core/Profile rules it inherits.
 
 ---
 
-## 6. Skills and external tool references
+## 5. Skills and external tool references
 
 `skills/` documents are evaluation and governance notes. Repo-discoverable shared skills live under `.agents/skills/`.
 
-External references such as OpenCode, OpenSpec, Oh-My-OpenAgent / OMO, Superpowers, Context7, grep_app, websearch, CodeGraph, hooks, or MCP may be studied, but must enter Huayan only through `tool-adapter-policy.md`, `tool-adapter-registry.md`, and `tool-adapter-operation-playbook.md`.
+External references such as OpenCode, OpenSpec, Oh-My-OpenAgent / OMO, Superpowers, Context7, grep_app, websearch, hooks, or MCP may be studied, but must enter Huayan only through `tool-adapter-policy.md`.
 
 Default policy:
 
@@ -141,7 +109,6 @@ Default policy:
 | OpenSpec-style spec workflow | Allowed as controlled adapter when linked to Issue/PR. |
 | OpenCode execution runtime | Allowed as execution adapter, not as source of truth. |
 | Oh-My-OpenAgent planning/execution modes | Evaluation allowed; high-autonomy modes require Owner Gate. |
-| CodeGraph / code graph providers | Candidate evaluation only; not enabled by default. |
 | Superpowers-style skills | Reference allowed; import requires license/supply-chain/quality review. |
 | Ultrawork / endless repair loops / ralph-loop-like automation | Not allowed by default; Owner Gate required. |
 | MCP / websearch / context providers / hooks | Not allowed by default; Owner Gate required. |
@@ -149,7 +116,7 @@ Default policy:
 
 ---
 
-## 7. Cleanup policy
+## 6. Cleanup policy
 
 Identified governance residue must be fixed in the active task that finds it when it affects current canonical paths, live handoff paths, or completion auditability.
 
@@ -167,42 +134,35 @@ For active-path documents, cleanup is not optional: fix, archive, or explicitly 
 
 ---
 
-## 8. Anti-drift rules
+## 7. Anti-drift rules
 
 - Do not add a second project root entry such as `.ai-project`.
 - Do not introduce a tool directory as the canonical source of governance.
-- Do not treat OpenSpec, OpenCode, OMO, Superpowers, CodeGraph, MCP, hooks, or any tool output as the system itself.
+- Do not treat OpenSpec, OpenCode, OMO, Superpowers, MCP, hooks, or any tool output as the system itself.
 - Do not bypass GitHub Issue / PR as the current Huayan fact source.
 - Do not bypass Owner Gate for product direction, architecture direction, security boundary, licensing, external tool activation, MCP, credentials, or webhook changes.
-- Do not move Huayan away from Qt/QML + Standard C++ backend/runtime + CMake or Runtime First through AI tooling changes.
-- Do not push backend business logic into QML / UI glue or temporary scripts.
+- Do not move Huayan away from Qt/QML/C++/CMake or Runtime First through AI tooling changes.
 
 ---
 
-## 9. Minimal mental model
+## 8. Minimal mental model
 
 ```text
-README / README_CN
-  ↓
-Local AI Tooling Quickstart
-  ↓
 AGENTS.md
   ↓
+.agents rules
+  ↓
 AI Project OS Directory Index
+  ↓
+Agent handoff index
   ↓
 AI Project OS Core
   ↓
 Huayan Implementation Profile
   ↓
-Standard C++ Backend Architecture
-  ↓
 Tool Adapter Policy
   ↓
-Tool Adapter Registry
-  ↓
-Tool Adapter Operation Playbook
-  ↓
-Handoff Index / Worker Profiles / Skills / Support Protocols
+Worker Profiles / Skills / Support Protocols
   ↓
 GitHub Issue / PR execution
 ```

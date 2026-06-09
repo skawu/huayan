@@ -28,16 +28,15 @@ Huayan 是模型驱动工业应用平台，不是传统 SCADA/HMI 平台。
 - 协议接入必须经过 ProtocolAdapter 链路，QML 禁止直连。
 - SCADA/HMI 是 Runtime 的一种交付形态，不是平台顶层定义。
 
-### 2. AI Project OS 主链
+### 2. AI Project OS 分层
 
-Huayan 当前 AI 协作制度按四段理解：
+Huayan 当前 AI 协作制度按三层理解：
 
-1. `AGENTS.md`：唯一根入口，定义项目级 AI 进入边界。
-2. `docs/05-ai-project-os/ai-project-os-core.md`：AI Project OS Core，定义 Work Item / Spec / Plan / Change / Validation / Review / Gate / Record 等工具无关制度对象。
-3. `docs/05-ai-project-os/huayan-implementation-profile.md`：Huayan Implementation Profile，把 Core 适配到 Huayan 的产品定位、GitHub 事实源、Qt/QML 技术主线、Owner Gate 与验证方式。
-4. `docs/05-ai-project-os/tool-adapter-policy.md`：Tool Adapter Policy，把 OpenSpec、OpenCode、Oh-My-OpenAgent、外部 Skill、MCP、hooks 等工具挂载到制度节点。
+- `docs/05-ai-project-os/ai-project-os-core.md`：通用 AI Project OS Core，定义 Work Item / Spec / Plan / Change / Validation / Review / Gate / Record 等工具无关对象。
+- `docs/05-ai-project-os/huayan-implementation-profile.md`：Huayan Implementation Profile，绑定 Huayan 的 GitHub、Qt/QML、OpenSpec、OpenCode、Oh-My-OpenAgent、Owner Gate 与验证方式。
+- `docs/05-ai-project-os/tool-adapter-policy.md`：Tool Adapter Policy，定义工具、插件、Agent Runtime、外部 Skill 的适配边界。
 
-核心原则：先抽象制度，再挂工具适配器。工具可以实现节点，但不能拥有节点。
+核心原则：制度高于工具，工具只是适配器，不是事实源。
 
 ### 3. 开发规范
 
@@ -72,8 +71,8 @@ Huayan 当前 AI 协作制度按四段理解：
 
 ### 7. 工具适配边界
 
-- OpenSpec 是 Spec 节点适配器，不替代 GitHub Issue、Issue 模板、AGENTS.md 或 Owner Gate。
-- OpenCode 是 Execution 节点可选 Runtime，不拥有特殊项目权限。
+- OpenSpec 是规格适配器，不替代 GitHub Issue、Issue 模板、AGENTS.md 或 Owner Gate。
+- OpenCode 是执行 Runtime 之一，不拥有特殊项目权限。
 - Oh-My-OpenAgent 是 OpenCode 协作增强层，Prometheus / Atlas / Hephaestus / Team Mode 都必须服从 Huayan 任务边界。
 - `.omo/plans/` 和 `.omo/boulder.json` 是工具输出与运行状态，不是 canonical 规范源。
 - OpenGraph 当前不进入核心研发流程；只有官网、发布页、文档站、链接预览或品牌传播有真实需求时，才可作为 Publishing / Branding Adapter 评估。
@@ -83,14 +82,14 @@ Huayan 当前 AI 协作制度按四段理解：
 
 | 类型 | 路径 | 说明 |
 |---|---|---|
-| 文档 | `AGENTS.md` | AI 统一根入口 |
+| 文档 | `AGENTS.md` | AI 统一接手入口 |
 | 文档 | `docs/05-ai-project-os/README.md` | AI Project OS 目录入口 |
 | 文档 | `docs/05-ai-project-os/README_CN.md` | AI Project OS 中文目录入口 |
-| 文档 | `docs/05-ai-project-os/ai-project-os-core.md` | 工具无关制度内核 |
-| 文档 | `docs/05-ai-project-os/huayan-implementation-profile.md` | Huayan 项目适配 Profile |
-| 文档 | `docs/05-ai-project-os/tool-adapter-policy.md` | 工具适配器治理策略 |
 | 文档 | `docs/05-ai-project-os/agent-handoff-index.md` | AI 接手索引 |
 | 文档 | `docs/05-ai-project-os/po-worker-coordination-hard-gate.md` | PO / worker 协调交互硬门禁 |
+| 文档 | `docs/05-ai-project-os/ai-project-os-core.md` | 通用 AI Project OS Core |
+| 文档 | `docs/05-ai-project-os/huayan-implementation-profile.md` | Huayan 项目适配 Profile |
+| 文档 | `docs/05-ai-project-os/tool-adapter-policy.md` | 工具适配器治理策略 |
 | 文档 | `docs/05-ai-project-os/ai-development-standard.md` | AI 开发总规范 |
 | 文档 | `docs/05-ai-project-os/ai-token-cost-control.md` | Token 成本控制规范 |
 | 文档 | `docs/05-ai-project-os/batch-pipeline-self-review-protocol.md` | Batch 协作与自复核规范 |
@@ -115,7 +114,6 @@ Huayan 当前 AI 协作制度按四段理解：
 - 禁止 worker 在聊天中展开结果、验证、命令输出或执行明细。
 - 禁止把 OpenSpec、`.opencode/`、`.omo/`、外部插件或工具输出当作 canonical 规范源。
 - 禁止为了凑工具组合而把 OpenGraph 写入研发主流程。
-- 禁止 PO 代理在工作状态下无休止与 PO 聊天；除非 PO 明确要求讨论，否则必须输出推进任务所需的简短状态。
 
 ### 10. 变更流程
 
@@ -138,11 +136,11 @@ Issue Intake → token-budget 标注 → Atomic Task Gate 检查
 | S | Context Pack + 当前 Issue + PO/worker 协调硬门禁 |
 | M | Context Pack + 相关源码文件 + 当前 Issue + PO/worker 协调硬门禁 |
 | L | Context Pack + 相关规范文档 + 相关源码 + 当前 Issue |
-| XL | 完整规范（Core/Profile/Adapter + 相关专项协议）+ Issue 历史 + 相关源码 |
+| XL | 完整规范（13+ 份文档）+ Issue 历史 + 相关源码 |
 
 ### 首次接手
 
-首次接手 Huayan 的 AI Agent 仍需读取完整接手流程（AGENTS.md → AI Project OS 目录入口 → Core/Profile/Adapter → 接手索引 → PO/worker 协调硬门禁 → AI 开发规范 → Context Pack → 当前 Issue）。
+首次接手 Huayan 的 AI Agent 仍需读取完整接手流程（AGENTS.md → AI Project OS 目录入口 → 接手索引 → Core/Profile/Adapter → PO/worker 协调硬门禁 → AI 开发规范 → Context Pack → 当前 Issue）。
 
 Context Pack 是首次接手后的日常任务默认入口，不能替代首次完整初始化。
 
@@ -150,7 +148,7 @@ Context Pack 是首次接手后的日常任务默认入口，不能替代首次�
 
 ## 与现有规范的关系
 
-- Context Pack 不替代 `AGENTS.md`、`ai-project-os-core.md`、`huayan-implementation-profile.md`、`tool-adapter-policy.md`、`ai-development-standard.md`、`agent-handoff-index.md`、`po-worker-coordination-hard-gate.md` 等规范文档。
+- Context Pack 不替代 `AGENTS.md`、`ai-development-standard.md`、`agent-handoff-index.md`、`po-worker-coordination-hard-gate.md` 等规范文档。
 - 当 Context Pack 与上述规范冲突时，以完整规范为准。
 - `AGENTS.md` 保持统一接手入口地位不变。
 - Context Pack 不得引用不存在文件；所有关键路径必须能在 main 上找到。

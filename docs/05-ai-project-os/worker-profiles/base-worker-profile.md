@@ -4,8 +4,6 @@
 
 Huayan AI Development Worker baseline shared by repository-connected AI workers.
 
-This profile is an execution adaptation layer. It inherits `AGENTS.md`, AI Project OS Core, Huayan Implementation Profile, and Tool Adapter Policy. It does not define the governance system by itself.
-
 ## Task Types
 
 - Atomic document tasks
@@ -20,23 +18,14 @@ This profile is an execution adaptation layer. It inherits `AGENTS.md`, AI Proje
 3. `.agents/rules/`
 4. `docs/README.md` or `docs/README_CN.md`
 5. `docs/05-ai-project-os/README.md` or `docs/05-ai-project-os/README_CN.md`
-6. `docs/05-ai-project-os/ai-project-os-core.md`
-7. `docs/05-ai-project-os/huayan-implementation-profile.md`
-8. `docs/05-ai-project-os/tool-adapter-policy.md`
-9. `docs/05-ai-project-os/agent-handoff-index.md`
+6. `docs/05-ai-project-os/agent-handoff-index.md`
+7. `docs/05-ai-project-os/ai-project-os-core.md`
+8. `docs/05-ai-project-os/huayan-implementation-profile.md`
+9. `docs/05-ai-project-os/tool-adapter-policy.md`
 10. `docs/05-ai-project-os/huayan-agent-context-pack.md`
 11. Current GitHub Issue or PR
 
 For high-risk or token-budget L/XL tasks, also read the scope-specific support protocols listed by the AI Project OS directory index.
-
-## Inheritance Contract
-
-| Inherited layer | Worker obligation |
-|---|---|
-| `AGENTS.md` | Obey root entry, project definition, Owner Gate, and completion definition. |
-| AI Project OS Core | Treat Work Item / Spec / Plan / Change / Validation / Review / Gate / Record as required nodes. |
-| Huayan Implementation Profile | Preserve Huayan product direction, Qt/QML/C++/CMake mainline, Runtime First, and GitHub fact source. |
-| Tool Adapter Policy | Treat tools as adapters only; never treat tool output as canonical governance. |
 
 ## Tooling And Limits
 
@@ -63,7 +52,6 @@ Use the repository-required three-line status format when the task asks for chat
 - Do not execute parent or epic tasks directly.
 - Do not push directly to `main`.
 - Do not mark an Issue completed before merged-main, source branch cleanup, and result write-back.
-- Do not let OpenSpec / OpenCode / Oh-My-OpenAgent / MCP / hooks replace the governance chain.
 
 ## Owner Gate Triggers
 
@@ -77,8 +65,7 @@ Use the repository-required three-line status format when the task asks for chat
 ## Shared Skills
 
 - `.agents/skills/branch-cleanup`
-- `.agents/skills/audit`（自 `pr-review` 合并而来，涵盖 scope compliance / regression risk / validation evidence 审查）
-- `.agents/skills/code-review`（自 `pr-review` 合并而来，涵盖 PR scope / security / CI workflow 审查）
+- `.agents/skills/pr-review`
 - `.agents/skills/docs-migration`
 - `.agents/skills/local-validation`
 - `.agents/skills/issue-triage`
