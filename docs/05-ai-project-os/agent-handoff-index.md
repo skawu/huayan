@@ -2,13 +2,13 @@
 
 > Status: canonical
 > Last updated: 2026-05-29
-> Issue: #622, #624
+> Issue: #622
 > 新 AI / 新 Agent 首次接手 Huayan 时，按本索引顺序完成初始化和任务领取。
 
 ## 接手总流程
 
 ```text
-AGENTS.md → .agents 规则 → AI Project OS 目录索引 → Core → Huayan Profile → Tool Adapter Policy → GitHub 状态检查 → 初始化报告 → Issue Intake → Atomic Task Gate → 本地验证 → PR → merged-main → 源分支删除 → 结果回写
+AGENTS.md → .agents 规则 → AI Project OS 目录索引 → Core/Profile/Adapter → GitHub 状态检查 → 初始化报告 → Issue Intake → Atomic Task Gate → 本地验证 → PR → merged-main → 源分支删除 → 结果回写
 ```
 
 ---
@@ -41,23 +41,24 @@ AGENTS.md → .agents 规则 → AI Project OS 目录索引 → Core → Huayan 
 1. `docs/05-ai-project-os/README.md`
 2. `docs/05-ai-project-os/README_CN.md`
 
-这两个文件承担目录地图、阅读路径、文件状态和收口策略职责，不替代 Core / Profile / Adapter。
+这两个文件只承担目录地图和阅读路径职责，不再复制旧流程正文。
 
 ---
 
-## 第四步：读取 Core / Profile / Adapter 主链
+## 第四步：读取 Core / Profile / Adapter
 
-必须先理解制度，再进入工具和执行。
+必须读取：
 
 | 序号 | 文件路径 | 作用 |
 |---|---|---|
-| 1 | `docs/05-ai-project-os/ai-project-os-core.md` | 工具无关、平台无关、语言无关的 AI Project OS 制度内核。 |
-| 2 | `docs/05-ai-project-os/huayan-implementation-profile.md` | Huayan 对 Core 的项目级适配，绑定产品方向、技术主线、事实源和 Owner Gate。 |
-| 3 | `docs/05-ai-project-os/tool-adapter-policy.md` | OpenSpec / OpenCode / Oh-My-OpenAgent / Superpowers / MCP / hooks 等工具如何挂载到制度节点。 |
+| 1 | `docs/05-ai-project-os/ai-project-os-core.md` | 工具无关、平台无关、语言无关的 AI Project OS Core。 |
+| 2 | `docs/05-ai-project-os/huayan-implementation-profile.md` | Huayan 对 Core 的项目级适配。 |
+| 3 | `docs/05-ai-project-os/tool-adapter-policy.md` | OpenSpec / OpenCode / Oh-My-OpenAgent / Superpowers / MCP / hooks 等工具边界。 |
+| 4 | `docs/05-ai-project-os/huayan-agent-context-pack.md` | 日常压缩上下文入口，必须服从 Core/Profile/Adapter。 |
+| 5 | `docs/05-ai-project-os/new-chat-handoff.md` | 当前项目状态交接；只能辅助，不能覆盖 GitHub 当前事实。 |
 
 关键裁决：
 
-- 先抽象制度，再挂工具适配器。
 - 制度高于工具，工具只是适配器。
 - GitHub 是 Huayan 当前事实源，但不是 AI Project OS Core 的唯一实现。
 - OpenSpec 是规格适配器，不替代 GitHub Issue / Issue 模板 / Owner Gate。
@@ -70,18 +71,7 @@ AGENTS.md → .agents 规则 → AI Project OS 目录索引 → Core → Huayan 
 
 ---
 
-## 第五步：读取执行辅助文档
-
-Core / Profile / Adapter 之后，再按需要读取：
-
-| 文件路径 | 作用 |
-|---|---|
-| `docs/05-ai-project-os/huayan-agent-context-pack.md` | 日常压缩上下文入口，必须服从 Core/Profile/Adapter。 |
-| `docs/05-ai-project-os/new-chat-handoff.md` | 当前项目状态交接；只能辅助，不能覆盖 GitHub 当前事实。 |
-
----
-
-## 第六步：按任务读取专项支撑协议
+## 第五步：按任务读取专项支撑协议
 
 L / XL Token Budget 或专项任务才需要继续读取：
 
@@ -99,7 +89,7 @@ L / XL Token Budget 或专项任务才需要继续读取：
 
 ---
 
-## 第七步：理解项目不可漂移原则
+## 第六步：理解项目不可漂移原则
 
 - Huayan 是模型驱动工业应用平台，不是普通 SCADA/HMI 页面项目。
 - Qt 6.8.3 / QML 主线不可漂移；不允许 Web / Electron / React / Vue 重构 Designer 或 Runtime 主线。
@@ -111,7 +101,7 @@ L / XL Token Budget 或专项任务才需要继续读取：
 
 ---
 
-## 第八步：确认角色边界
+## 第七步：确认角色边界
 
 默认角色：Huayan AI Development Worker。
 
@@ -140,7 +130,7 @@ L / XL Token Budget 或专项任务才需要继续读取：
 
 ---
 
-## 第九步：角色入口与 Worker Profile
+## 第八步：角色入口与 Worker Profile
 
 不同 AI Runtime 使用对应 Worker Profile：
 
@@ -156,7 +146,7 @@ Worker Profile 是适配层，不得覆盖 `AGENTS.md`、Core、Huayan Profile �
 
 ---
 
-## 第十步：GitHub 状态检查
+## 第九步：GitHub 状态检查
 
 接手后必须从 GitHub 实时确认：
 
@@ -169,7 +159,7 @@ Worker Profile 是适配层，不得覆盖 `AGENTS.md`、Core、Huayan Profile �
 
 ---
 
-## 第十一步：输出初始化确认报告
+## 第十步：输出初始化确认报告
 
 完成上述步骤后，在聊天中输出初始化确认报告。
 
@@ -188,7 +178,7 @@ Owner Gate 状态：<是否需要>
 
 ---
 
-## 第十二步：Issue Intake 与 Atomic Task Gate
+## 第十一步：Issue Intake 与 Atomic Task Gate
 
 从 GitHub Issue 任务池领取任务前，必须先执行 Atomic Task Gate。
 
@@ -221,25 +211,3 @@ Issue Intake
 ```text
 Issue completed = PR merged-main + source branch deleted + result written back
 ```
-
-缺少源分支删除，不得 completed。
-
----
-
-## 相关文档
-
-- docs/05-ai-project-os/ai-project-os-core.md — AI Project OS 通用 Core
-- docs/05-ai-project-os/huayan-implementation-profile.md — Huayan Implementation Profile
-- docs/05-ai-project-os/tool-adapter-policy.md — 工具适配器治理策略
-- docs/05-ai-project-os/po-worker-coordination-hard-gate.md — PO / worker 协调交互硬门禁
-- docs/05-ai-project-os/ai-development-standard.md — AI 开发总规范
-- docs/05-ai-project-os/batch-pipeline-self-review-protocol.md — Batch Pipeline 与自复核规范
-- docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md — Atomic Task、本地验证、分支清理必选规则
-- docs/05-ai-project-os/worker-profiles/ — 各 Runtime 具体 Profile
-- docs/05-ai-project-os/README.md — AI Project OS 流程规范
-- docs/05-ai-project-os/new-chat-handoff.md — 新聊天接手手册
-- docs/04-development/audit-system.md — 审计制度
-- docs/00-project/project-positioning.md — 项目定位
-- docs/00-project/project-constitution.md — 项目宪章
-- .github/ISSUE_TEMPLATE/ — Issue 模板
-- .github/PULL_REQUEST_TEMPLATE.md — PR 模板
