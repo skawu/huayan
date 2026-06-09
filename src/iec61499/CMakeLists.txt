@@ -11,6 +11,8 @@ add_library(huayan_iec61499_model STATIC
     DeviceModel.h
     ECCEngine.h
     ECCEngine.cpp
+    FBTypeRegistry.h
+    FBTypeRegistry.cpp
     FBNetworkOps.h
     FBNetworkOps.cpp
     FBPort.h

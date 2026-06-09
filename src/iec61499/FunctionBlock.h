@@ -26,6 +26,7 @@ class FunctionBlock : public QObject
     Q_OBJECT
     Q_PROPERTY(QString name READ name WRITE setName NOTIFY nameChanged)
     Q_PROPERTY(int fbType READ fbTypeInt WRITE setFbTypeInt NOTIFY fbTypeChanged)
+    Q_PROPERTY(QString typeVersion READ typeVersion WRITE setTypeVersion NOTIFY typeVersionChanged)
 
 public:
     explicit FunctionBlock(QObject *parent = nullptr)
@@ -43,6 +44,9 @@ public:
     /// @brief fbType 的 int 适配（Q_PROPERTY 需要）
     int fbTypeInt() const { return static_cast<int>(fbType_); }
     void setFbTypeInt(int t) { fbType_ = static_cast<FBType>(t); emit fbTypeChanged(); }
+
+    QString typeVersion() const { return version_; }
+    void setTypeVersion(const QString &v) { version_ = v; emit typeVersionChanged(); }
 
     // ── 端口定义 ────────────────────────────────────────────
 
@@ -64,6 +68,7 @@ public:
         QJsonObject obj;
         obj[QStringLiteral("name")] = name_;
         obj[QStringLiteral("fbType")] = fbTypeToString(fbType_);
+        obj[QStringLiteral("typeVersion")] = version_;
         obj[QStringLiteral("comment")] = comment;
 
         QJsonArray eiArr, eoArr, diArr, doArr;
@@ -83,6 +88,7 @@ public:
     {
         name_    = json.value(QStringLiteral("name")).toString(QStringLiteral("FB"));
         fbType_  = fbTypeFromString(json.value(QStringLiteral("fbType")).toString());
+        version_ = json.value(QStringLiteral("typeVersion")).toString(QStringLiteral("1.0.0"));
         comment  = json.value(QStringLiteral("comment")).toString();
 
         auto fromArray = [](const QJsonArray &arr, auto &list) {
@@ -100,10 +106,12 @@ public:
 signals:
     void nameChanged();
     void fbTypeChanged();
+    void typeVersionChanged();
 
 protected:
     QString name_;
     FBType fbType_;
+    QString version_ = QStringLiteral("1.0.0");
 };
 
 /// @brief ECC 状态
@@ -347,6 +355,50 @@ public:
 
 signals:
     void adapterTypeChanged();
+};
+
+/// @brief 子应用功能块（Subapplication）
+///
+/// 嵌套在资源内部的功能块网络，与复合功能块结构类似，
+/// 但没有独立的类型定义 — 直接嵌套在资源中。
+/// 内部包含子 FB 列表及子 FB 之间的事件/数据连接。
+class SubapplicationBlock : public FunctionBlock
+{
+    Q_OBJECT
+
+public:
+    explicit SubapplicationBlock(QObject *parent = nullptr)
+        : FunctionBlock(parent) { fbType_ = FBType::SUBAPPLICATION; }
+
+    QList<FunctionBlock *> children;            ///< 子功能块列表（由外部管理生命周期）
+    QList<EventConnection> eventConnections;    ///< 内部事件连接
+    QList<DataConnection> dataConnections;      ///< 内部数据连接
+
+    QJsonObject toJson() const override
+    {
+        QJsonObject obj = FunctionBlock::toJson();
+        QJsonArray chArr, ecArr, dcArr;
+        for (const auto *child : children)
+            if (child) chArr.append(child->toJson());
+        for (const auto &c : eventConnections)  ecArr.append(c.toJson());
+        for (const auto &c : dataConnections)   dcArr.append(c.toJson());
+        obj[QStringLiteral("children")]         = chArr;
+        obj[QStringLiteral("eventConnections")] = ecArr;
+        obj[QStringLiteral("dataConnections")]  = dcArr;
+        return obj;
+    }
+
+    void fromJson(const QJsonObject &json) override
+    {
+        FunctionBlock::fromJson(json);
+        // children 需要外部工厂来创建，这里只反序列化连接
+        const QJsonArray ecArr = json.value(QStringLiteral("eventConnections")).toArray();
+        const QJsonArray dcArr = json.value(QStringLiteral("dataConnections")).toArray();
+        eventConnections.clear();
+        dataConnections.clear();
+        for (const auto &v : ecArr) eventConnections.append(EventConnection::fromJson(v.toObject()));
+        for (const auto &v : dcArr) dataConnections.append(DataConnection::fromJson(v.toObject()));
+    }
 };
 
 #endif // HUAYAN_IEC61499_FUNCTIONBLOCK_H

@@ -1,6 +1,7 @@
 #ifndef HUAYAN_IEC61499_FBPORT_H
 #define HUAYAN_IEC61499_FBPORT_H
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QString>
@@ -146,5 +147,33 @@ using IntDataPort    = DataPort<int>;
 using FloatDataPort  = DataPort<float>;
 using StringDataPort = DataPort<QString>;
 using VariantDataPort = DataPort<QVariant>;
+
+/// @brief IEC 61499 WITH 约束
+///
+/// 在 IEC 61499 中，WITH 约束将事件端口与其关联的数据端口链接起来。
+/// 当事件到达时，关联的数据端口同时有效。
+struct With
+{
+    QStringList dataPortNames;  ///< 与此事件端口关联的数据端口名称列表
+
+    QJsonObject toJson() const
+    {
+        QJsonObject obj;
+        QJsonArray arr;
+        for (const auto &name : dataPortNames)
+            arr.append(name);
+        obj[QStringLiteral("dataPortNames")] = arr;
+        return obj;
+    }
+
+    static With fromJson(const QJsonObject &json)
+    {
+        With w;
+        const QJsonArray arr = json.value(QStringLiteral("dataPortNames")).toArray();
+        for (const auto &v : arr)
+            w.dataPortNames.append(v.toString());
+        return w;
+    }
+};
 
 #endif // HUAYAN_IEC61499_FBPORT_H

@@ -86,6 +86,27 @@ AGENTS.md → .agents → docs/README → AI Project OS Directory → Core → H
 - 只有 Atomic Task 可直接领取开发。Epic / Parent Task / needs-splitting 不可直接开发。
 - OpenGraph 当前不纳入核心研发链路；只有官网、发布页、文档站、链接预览或品牌传播存在真实需求时，才可作为 Publishing / Branding Adapter 单独评估。
 
+### PO Proxy 角色定义
+
+**Prometheus** 承担 **PO Proxy（Product Owner Proxy）** 角色，是 Human PO 的授权代理，具备以下 6 项授权：
+
+1. **批准计划自动继续** — Metis + Oracle 阶段门通过后，F1-F4 精简报告后自动继续进行下一阶段，无需等待人工确认。
+2. **标记 Issue completed** — 满足完成定义（PR merged-main + 源分支删除 + 结果回写）后直接标记为完成。
+3. **核准 PR 合并** — F1-F4 全通过且满足所有门禁条件后，可直接核准合并。
+4. **接受 Owner Gate 绕过** — Owner Gate pending 超过 4h 后，授权 Agent 执行 bypass-with-record（需记录风险声明）。
+5. **裁决 Atomic Task Gate** — 独立判定 Issue 是否达到 Atomic Task 标准（标签、范围、验收条件、Owner Gate 检查）。
+6. **定义项目优先级** — P2/P3 独立设定；P0/P1 建议后需 Human PO 最终确认。
+
+**边界（须先请示 Human PO）**：
+- 架构决策
+- 安全审查
+- Release 批准
+- 外部访问 / 合规决策
+
+PO Proxy 是 AI 治理体系中的有限授权决策角色，**不替代 Human PO 的最终仲裁权**。
+
+> **AI 不替代人**：Prometheus（PO Proxy）是 Human PO 的授权代理，不替代 Human PO 的最终仲裁权。
+
 ### 完成定义
 
 ```
@@ -93,6 +114,17 @@ Issue completed = PR merged-main + source branch deleted + result written back
 ```
 
 缺少源分支删除，不得标记 completed。
+
+### 完成定义 — Ready-for-Merge 替代路径
+
+当人类 PO 不可用且无预先授权时，Agent 可将 PR 标记为 `ready-for-merge` 状态，或 PO Proxy 直接标记 ready-for-merge。
+
+触发条件：
+- PR 已通过 F1-F4 全验证
+- 验证证据已写回 GitHub
+- 已等待 24h 无人类 PO 响应，或 PO Proxy 核准
+
+此路径**不**适用于涉及安全修复或外部依赖的 PR。
 
 ### 构建与测试
 
@@ -121,10 +153,23 @@ python tools/ai-governance/check_text_encoding.py
 - 外部 Skill / Plugin 须经 Owner Gate 后方可使用或评估。
 - Worker 不得将外部工具加入项目默认配置。
 
+### Owner Gate 超时绕过
+
+当 Owner Gate pending 超过 4h 且无 Owner 响应时，Agent 可在 PR comment 中记录风险声明后继续执行（bypass-with-record）。PO Proxy 可直接授权 bypass-with-record，无需等待 4h 超时。
+
+风险声明必须包含：
+- **绕过决策内容**：明确说明哪些 Owner Gate 审批项被绕过
+- **绕过原因**：Owner 不可用且超过 4h 超时（或 PO Proxy 授权）
+- **决策背景**：PR 内容摘要和验证证据链接
+- **风险声明**：AGENTS.md §Owner Gate 超时绕过授权
+- **回写要求**：后续须在 Issue comment 中回写此 bypass-with-record 记录
+
+Agent 记录风险声明后可继续执行，但必须在后续回写中标明 `[bypass-with-record]`。
+
 ### PR / 复核规范
 
 - 每个 PR 必须引用其 Issue。
-- PR 不得自动合并。合并须经 PO 代理或 Owner 裁决。
+- PR 不得自动合并。合并须经 PO 代理（含 PO Proxy）或 Owner 裁决。
 - 合并后立即删除源分支；如无法删除则创建 branch-cleanup Atomic Task。
 
 ### GitHub Actions 失败分类

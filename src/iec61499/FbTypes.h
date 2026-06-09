@@ -7,14 +7,16 @@
 
 /// @brief IEC 61499 功能块类型枚举
 ///
-/// 对应 IEC 61499 标准中定义的三种功能块类型：
+/// 对应 IEC 61499 标准中定义的功能块类型：
 /// - BASIC：基本功能块，内含 ECC（执行控制图）
 /// - COMPOSITE：复合功能块，由子功能块网络组成
 /// - SERVICE_INTERFACE：服务接口功能块，适配外部服务接口
+/// - SUBAPPLICATION：子应用功能块，嵌套在资源内部的功能块网络
 enum class FBType {
     BASIC,
     COMPOSITE,
-    SERVICE_INTERFACE
+    SERVICE_INTERFACE,
+    SUBAPPLICATION
 };
 
 /// @brief FBType 序列化/反序列化
@@ -24,6 +26,7 @@ inline QString fbTypeToString(FBType type)
     case FBType::BASIC:             return QStringLiteral("BASIC");
     case FBType::COMPOSITE:         return QStringLiteral("COMPOSITE");
     case FBType::SERVICE_INTERFACE: return QStringLiteral("SERVICE_INTERFACE");
+    case FBType::SUBAPPLICATION:    return QStringLiteral("SUBAPPLICATION");
     }
     return QStringLiteral("BASIC");
 }
@@ -32,6 +35,7 @@ inline FBType fbTypeFromString(const QString &s)
 {
     if (s == QStringLiteral("COMPOSITE"))         return FBType::COMPOSITE;
     if (s == QStringLiteral("SERVICE_INTERFACE")) return FBType::SERVICE_INTERFACE;
+    if (s == QStringLiteral("SUBAPPLICATION"))    return FBType::SUBAPPLICATION;
     return FBType::BASIC;
 }
 
