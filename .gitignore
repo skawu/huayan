@@ -185,4 +185,14 @@ third_party/*/
 .omo/evidence/
 .omo/notepads/
 .omo/drafts/
+
+# Project-specific build directories (submodule build artifacts)
+build-project-mgmt/
+build-realtime/
+
+# Debian package files
+*.deb
+
+# Pytest cache
+.pytest_cache/
 services/user-service/server
