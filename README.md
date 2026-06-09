@@ -62,12 +62,16 @@ Start here:
 - `docs/05-ai-project-os/README.md`
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> origin/tools/local-ai-tooling-check
 Read-only local check:
 
 ```bash
 python tools/ai-governance/check_local_ai_tooling.py
 ```
 
+<<<<<<< HEAD
 CodeGraph is the default local Code Intelligence / Impact Analysis adapter. After installing CodeGraph CLI, initialize the local index in repository root:
 
 ```bash
@@ -75,19 +79,25 @@ codegraph init -i
 python tools/ai-governance/check_local_ai_tooling.py --strict-codegraph
 ```
 
+=======
+>>>>>>> origin/tools/local-ai-tooling-check
 Use strict mode when onboarding requires at least one local AI CLI candidate to be available:
 
 ```bash
 python tools/ai-governance/check_local_ai_tooling.py --strict-ai-cli
 ```
 
+<<<<<<< HEAD
 =======
 >>>>>>> origin/docs/local-ai-tooling-onboarding
+=======
+>>>>>>> origin/tools/local-ai-tooling-check
 Expected local flow:
 
 ```text
 git clone
   -> README
+<<<<<<< HEAD
 <<<<<<< HEAD
   -> run local AI tooling check
   -> install local AI tool and CodeGraph when needed
@@ -95,6 +105,10 @@ git clone
 =======
   -> install local AI tool
 >>>>>>> origin/docs/local-ai-tooling-onboarding
+=======
+  -> run local AI tooling check
+  -> install local AI tool when needed
+>>>>>>> origin/tools/local-ai-tooling-check
   -> start tool in repository root
   -> tool reads AGENTS.md and docs/05-ai-project-os/
   -> developer provides GitHub Issue number

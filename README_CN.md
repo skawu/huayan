@@ -36,11 +36,7 @@ Huayan 是开源、本地优先并处于活跃开发阶段的项目。当前版�
 
 ### 本地 AI 工具
 
-<<<<<<< HEAD
-开发人员应能 clone Huayan 后，根据 README 完成本地 AI 工具部署，初始化 CodeGraph 本地索引，让工具读取项目规范并完成自初始化，然后指定 GitHub Issue 让 AI 开始工作。
-=======
 开发人员应能 clone Huayan 后，根据 README 完成本地 AI 工具部署，让工具读取项目规范并完成自初始化，然后指定 GitHub Issue 让 AI 开始工作。
->>>>>>> origin/docs/local-ai-tooling-onboarding
 
 入口：
 
@@ -48,18 +44,10 @@ Huayan 是开源、本地优先并处于活跃开发阶段的项目。当前版�
 - `AGENTS.md`
 - `docs/05-ai-project-os/README_CN.md`
 
-<<<<<<< HEAD
 只读本地自检：
 
 ```bash
 python tools/ai-governance/check_local_ai_tooling.py
-```
-
-CodeGraph 是默认本地 Code Intelligence / Impact Analysis 适配器。安装 CodeGraph CLI 后，在仓库根目录初始化本地索引：
-
-```bash
-codegraph init -i
-python tools/ai-governance/check_local_ai_tooling.py --strict-codegraph
 ```
 
 如果要求本地至少存在一种 AI CLI 候选工具，可使用严格模式：
@@ -68,31 +56,20 @@ python tools/ai-governance/check_local_ai_tooling.py --strict-codegraph
 python tools/ai-governance/check_local_ai_tooling.py --strict-ai-cli
 ```
 
-=======
->>>>>>> origin/docs/local-ai-tooling-onboarding
 期望流程：
 
 ```text
 git clone
   -> README_CN
-<<<<<<< HEAD
   -> 运行本地 AI 工具自检
-  -> 按需安装本地 AI 工具和 CodeGraph
-  -> 初始化 CodeGraph 本地索引
-=======
-  -> 安装本地 AI 工具
->>>>>>> origin/docs/local-ai-tooling-onboarding
+  -> 按需安装本地 AI 工具
   -> 在仓库根目录启动工具
   -> 工具读取 AGENTS.md 和 docs/05-ai-project-os/
   -> 开发人员提供 GitHub Issue 号
   -> AI 按 Issue / Branch / PR / Validation 工作
 ```
 
-<<<<<<< HEAD
-本地 AI 工具不得默认启用 MCP、hooks、webhook、外部 Skill Pack、自动修复循环、自动合并或自动关闭 Issue。`.codegraph/` 必须保留在本地且不得提交。
-=======
 本地 AI 工具不得默认启用 MCP、hooks、webhook、外部 Skill Pack、CodeGraph 索引、自动修复循环、自动合并或自动关闭 Issue。
->>>>>>> origin/docs/local-ai-tooling-onboarding
 
 ---
 
