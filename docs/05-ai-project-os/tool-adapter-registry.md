@@ -3,7 +3,7 @@
 > Status: canonical-draft
 > Language: CN
 > Maintainer: Project Owner
-> Issue: #632, #634
+> Issue: #632
 
 本文是 Huayan AI Project OS 的工具适配器注册表。
 
@@ -21,7 +21,6 @@
 4. OpenSpec / OpenCode / Oh-My-OpenAgent 都是适配器，不是 AI Project OS 本体。
 5. MCP、hooks、webhook、外部 Skill、自动化服务默认需要 Owner Gate。
 6. 工具输出未经复核、回写、PR 合并前，不得成为 canonical 规范。
-7. 候选适配器只能先登记评估口径，不得因登记而默认启用。
 
 ---
 
@@ -38,7 +37,6 @@
 | Change | GitHub PR | Patch、MR | 是 | 否 | 直接主线写入禁止 |
 | Validation | 本地构建 / CTest / smoke / encoding check | GitHub Actions、Jenkins、人工 checklist | 是 | 否 | 跳过验证需要说明 |
 | Review | PR Review / self-review | Oh-My-OpenAgent Oracle、专项 reviewer | 条件可用 | 否 | 安全/架构/许可/发布裁决需要 |
-| Code Intelligence | 人工源码阅读 / grep / IDE | CodeGraph candidate adapter | 否 | 否 | MCP、本地索引策略或工具接入必须触发 |
 | Record | Issue / PR / audit / record docs | 自动摘要、工具日志 | 是 | 否 | 工具日志入 canonical 需要 PR |
 
 ---
@@ -114,7 +112,7 @@ Oh-My-OpenAgent 是协作增强层，不是 Huayan AI Project OS 本体。
 
 ---
 
-## 4. 后置、受限或候选适配器
+## 4. 后置或受限适配器
 
 | 工具 / 能力 | 可能适配节点 | 当前状态 | 默认策略 | Owner Gate | 说明 |
 |---|---|---|---|---|---|
@@ -123,35 +121,12 @@ Oh-My-OpenAgent 是协作增强层，不是 Huayan AI Project OS 本体。
 | webhook | Record / Automation | 未启用 | 默认禁止 | 必须 | 涉及外部系统写入或通知 |
 | external Skill / Plugin | Plan / Execution / Review | 评估后可用 | 默认不进入主链 | 必须 | 需许可证、供应链、质量和适配审查 |
 | Superpowers-like Skill Pack | Skills / Execution | 可参考 | 不默认启用 | 必须 | 只能拆解为可审查 Skill，不可整体导入 |
-| CodeGraph | Code Intelligence / Impact Analysis | 候选适配器 | 不默认启用 | 必须 | 适合评估本地 C++ / CMake 代码图谱；QML 语义能力未确认；MCP 接入需单独 Gate |
 | OpenGraph | Publishing / Branding | 非核心 | 不进入研发主链 | 需要时触发 | 仅官网、发布页、链接预览、品牌传播需要时评估 |
 | automated repair loop | Execution / Validation | 未启用 | 默认禁止 | 必须 | 包含 endless loop、ralph-loop、自动修复类能力 |
 
 ---
 
-## 5. CodeGraph Candidate Adapter
-
-| 字段 | 规定 |
-|---|---|
-| 适配节点 | Code Intelligence / Impact Analysis |
-| 允许用途 | 本地代码知识图谱、C++ / C / CMake symbol 和引用探索、重构影响面初筛、跨目录源码理解 |
-| 默认状态 | 候选；不默认启用；不得自动安装、初始化或写 MCP 配置 |
-| 事实源关系 | 不替代源码、GitHub Issue、PR、测试或人工 Review |
-| 输出位置 | Issue / PR 评估记录、试点报告、后续 canonical-draft 文档 |
-| 禁止事项 | 不得提交 `.codegraph/` 索引或缓存；不得把 CodeGraph 输出当验证证据；不得假设完整 QML 语义支持 |
-| Owner Gate | 启用 MCP、本地索引策略、默认工具链接入、写配置、联网或外部服务时必须触发 |
-| 降级方案 | 人工源码阅读、grep、IDE、clangd、CMake trace、Qt Creator、普通 PR review |
-
-适配判断：
-
-1. Huayan 是 Qt 6 / QML / C++ / CMake 项目，CodeGraph 对 C++ / CMake 影响分析有潜在价值。
-2. QML import、binding、signal handler、qrc 路径和 Qt runtime 解析能力未确认，不能作为语义事实源。
-3. CodeGraph 的 MCP 接入形式属于受限能力，不能绕过 Tool Adapter Policy。
-4. 后续如试点，必须限定为本地、离线、只读、可清理，并通过单独 Issue / PR 记录结果。
-
----
-
-## 6. 工具输出入库规则
+## 5. 工具输出入库规则
 
 工具输出想成为项目事实或规范，必须满足：
 
@@ -166,7 +141,7 @@ Oh-My-OpenAgent 是协作增强层，不是 Huayan AI Project OS 本体。
 
 ---
 
-## 7. 适配器变更流程
+## 6. 适配器变更流程
 
 新增、升级、删除适配器时，必须开 GitHub Issue 并说明：
 
@@ -187,7 +162,7 @@ GitHub Issue -> Registry update -> Policy consistency check -> PR -> Review -> m
 
 ---
 
-## 8. 与其他文件的关系
+## 7. 与其他文件的关系
 
 | 文件 | 关系 |
 |---|---|
@@ -195,7 +170,6 @@ GitHub Issue -> Registry update -> Policy consistency check -> PR -> Review -> m
 | `huayan-implementation-profile.md` | 定义 Huayan 项目事实源、技术边界和标准流程 |
 | `tool-adapter-policy.md` | 定义工具适配原则和准入规则 |
 | `tool-adapter-registry.md` | 登记当前工具如何挂载到 Core 节点 |
-| `tool-adapter-operation-playbook.md` | 说明实际任务中如何选择和使用适配器 |
 | `AGENTS.md` | 唯一根入口 |
 | `.agents/README.md` | AI 资产目录入口，不是制度本体 |
 

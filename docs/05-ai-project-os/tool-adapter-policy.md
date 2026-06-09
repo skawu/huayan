@@ -3,13 +3,13 @@
 > Status: canonical-draft
 > Language: CN
 > Maintainer: Project Owner
-> Issue: #619, #632, #634
+> Issue: #619, #632
 
 本文定义 Huayan AI Project OS 中工具、插件、Agent Runtime、外部 Skill 和自动化服务的适配边界。
 
 核心原则：工具可以增强执行效率，但不得替代制度、事实源、Owner Gate 或验证证据。
 
-`tool-adapter-policy.md` 负责定义准入原则、边界和禁止事项；`tool-adapter-registry.md` 负责登记当前工具如何挂载到 AI Project OS Core 节点；`tool-adapter-operation-playbook.md` 负责说明实际任务中如何选择适配器。Policy 高于 Registry 和 Playbook；Registry 或 Playbook 如与 Policy 冲突，必须通过 PR 修正。
+`tool-adapter-policy.md` 负责定义准入原则、边界和禁止事项；`tool-adapter-registry.md` 负责登记当前工具如何挂载到 AI Project OS Core 节点。Policy 高于 Registry；Registry 如与 Policy 冲突，必须通过 PR 修正 Registry。
 
 ---
 
@@ -25,7 +25,6 @@
 | Spec | OpenSpec、Markdown、Confluence |
 | Planning Agent | Prometheus、OpenCode plan、Codex plan |
 | Execution Agent | OpenCode、Codex、DeepSeek TUI、Trae |
-| Code Intelligence | 人工源码阅读、grep、IDE、clangd、CodeGraph candidate adapter |
 | Review Agent | Oh-My-OpenAgent、人工 PR Review、规则脚本 |
 | Validation | 本地脚本、GitHub Actions、Jenkins、人工 checklist |
 | Record | PR 描述、Issue 评论、决策日志、审计报告 |
@@ -49,33 +48,10 @@
 7. 不制造第二套 canonical 规范源。
 8. 高风险工具必须经过 Owner Gate。
 9. 先在 `tool-adapter-registry.md` 登记适配节点、权限边界、输出位置、Owner Gate 和降级方案。
-10. 具体执行口径必须能被 `tool-adapter-operation-playbook.md` 描述或被 Issue 明确限定。
 
 ---
 
-## 3. 候选适配器规则
-
-候选适配器是“可评估但未进入默认链路”的工具。
-
-候选适配器可以被记录到 Registry，但登记不等于启用。进入候选状态后，只允许：
-
-1. 记录用途、边界、风险和降级方案。
-2. 说明可能适配的 Core 节点。
-3. 说明事实源关系。
-4. 说明需要 Owner Gate 的触发条件。
-5. 通过单独 Issue / PR 记录试点方案和结果。
-
-候选适配器不得：
-
-1. 自动安装。
-2. 写入运行配置。
-3. 默认进入 Agent 启动路径。
-4. 生成必须提交的索引、缓存或本地状态。
-5. 将输出作为验证证据或项目事实源。
-
----
-
-## 4. 当前 Huayan 工具状态
+## 3. 当前 Huayan 工具状态
 
 | 工具 / 目录 | 当前状态 | 角色 | canonical 否 |
 |---|---|---|---|
@@ -84,14 +60,13 @@
 | `.opencode/` | 已存在 | OpenCode 兼容层 | 否 |
 | `openspec/` | 已存在 | OpenSpec 规格适配层 | 否，除非被 canonical 文档引用 |
 | `.omo/` | 已存在 | Oh-My-OpenAgent 运行状态与计划输出 | 否 |
-| CodeGraph | 候选评估 | Code Intelligence / Impact Analysis | 否 |
 | OpenGraph | 未纳入 | 暂无核心研发用途 | 否 |
 
 具体节点挂载关系以 `tool-adapter-registry.md` 为准。
 
 ---
 
-## 5. OpenSpec 适配策略
+## 4. OpenSpec 适配策略
 
 OpenSpec 可用于中大型变更的规格化，但必须遵守：
 
@@ -105,7 +80,7 @@ OpenSpec 可用于中大型变更的规格化，但必须遵守：
 
 ---
 
-## 6. OpenCode 适配策略
+## 5. OpenCode 适配策略
 
 OpenCode 是可选执行 Runtime。Huayan 对 OpenCode 的要求是：
 
@@ -121,7 +96,7 @@ OpenCode 是可选执行 Runtime。Huayan 对 OpenCode 的要求是：
 
 ---
 
-## 7. Oh-My-OpenAgent 适配策略
+## 6. Oh-My-OpenAgent 适配策略
 
 Oh-My-OpenAgent 是 OpenCode 的协作增强层。Huayan 允许其用于：
 
@@ -143,24 +118,7 @@ Oh-My-OpenAgent 是 OpenCode 的协作增强层。Huayan 允许其用于：
 
 ---
 
-## 8. CodeGraph 当前处理
-
-CodeGraph 当前只进入候选适配器评估，不进入默认链路。
-
-Huayan 对 CodeGraph 的判断：
-
-1. 可评估为 Code Intelligence / Impact Analysis Adapter。
-2. 对 C++ / C / CMake symbol、引用关系和重构影响面分析有潜在价值。
-3. QML 语义支持未确认，不得假设其能理解 QML import、binding、signal handler、qrc 路径或 Qt runtime 行为。
-4. CodeGraph 接入、本地索引策略、默认工具链挂载、运行配置写入都必须触发 Owner Gate。
-5. `.codegraph/`、索引、缓存、本地路径状态不得提交到仓库。
-6. CodeGraph 输出只能作为辅助线索，不得替代源码阅读、构建、测试、Issue / PR 或 Review。
-
-后续如试点，必须单独开 Issue，限定为本地、离线、只读、可清理，并形成试点报告。
-
----
-
-## 9. OpenGraph 当前处理
+## 7. OpenGraph 当前处理
 
 OpenGraph 当前没有进入 Huayan 核心研发闭环的必要性。
 
@@ -175,9 +133,9 @@ OpenGraph 当前没有进入 Huayan 核心研发闭环的必要性。
 
 ---
 
-## 10. 工具输出治理
+## 8. 工具输出治理
 
-工具输出包括 Agent 计划、自动生成日志、`.omo/` 状态文件、OpenSpec 临时 change、自动 review 摘要、AI 生成的任务拆分、代码图谱查询结果和工具评估记录。
+工具输出包括 Agent 计划、自动生成日志、`.omo/` 状态文件、OpenSpec 临时 change、自动 review 摘要、AI 生成的任务拆分。
 
 这些内容必须经过以下处理后才能成为项目规范：
 
@@ -190,7 +148,7 @@ OpenGraph 当前没有进入 Huayan 核心研发闭环的必要性。
 
 ---
 
-## 11. 编码与可读性要求
+## 9. 编码与可读性要求
 
 所有纳入仓库的文本型工具输出必须：
 
@@ -204,14 +162,13 @@ OpenGraph 当前没有进入 Huayan 核心研发闭环的必要性。
 
 ---
 
-## 12. 降级策略
+## 10. 降级策略
 
 | 工具不可用 | 降级方案 |
 |---|---|
 | OpenSpec 不可用 | Markdown Spec 模板 |
 | OpenCode 不可用 | Codex、DeepSeek TUI、Trae、人工 patch |
 | Oh-My-OpenAgent 不可用 | 单 Agent + Review Checklist |
-| CodeGraph 不可用 | 人工源码阅读、grep、IDE、clangd、Qt Creator、普通 PR review |
 | GitHub Actions 不可用 | 本地构建、CTest、smoke、人工 checklist |
 | GitHub 不可用 | 需要临时替代 Work Item 系统，并在恢复后回写 |
 | OpenGraph 不可用 | 无影响；当前未纳入核心流程 |
@@ -220,7 +177,7 @@ OpenGraph 当前没有进入 Huayan 核心研发闭环的必要性。
 
 ---
 
-## 13. 适配器变更要求
+## 11. 适配器变更要求
 
 新增、删除或升级适配器必须说明：
 
@@ -233,6 +190,5 @@ OpenGraph 当前没有进入 Huayan 核心研发闭环的必要性。
 7. 降级方案。
 8. 验证方式。
 9. 是否需要更新 `tool-adapter-registry.md`。
-10. 是否需要更新 `tool-adapter-operation-playbook.md`。
 
 不得用“工具更先进”作为引入理由。
