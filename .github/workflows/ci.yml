@@ -20,6 +20,13 @@
 
 name: CI/CD 流水线
 
+# ── Trigger 说明 ──────────────────────────────────────────────────────────────
+# push:main      — post-merge 验证：合并到 main 后验证构建完整性，上传产物
+# pull_request:main — pre-merge 验证：PR 提交时验证变更不破坏构建
+# 两者都有独立用途：push 用于 main 分支的持续验证和产物存档，
+# pull_request 用于合入前检查。ci.yml 已通过路径分类机制避免 docs-only PR 触发完整构建。
+# ──────────────────────────────────────────────────────────────────────────────
+
 env:
   HUAYAN_CMAKE_CACHE_VERSION: v1
   HUAYAN_APT_CACHE_VERSION: v1

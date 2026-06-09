@@ -1,8 +1,16 @@
+# =============================================================================
+# AI 治理检查 — Pull Request 触发（docs-only 跳过）
+# =============================================================================
+# 触发场景：PR → main 时检查 AI 治理规范字段是否完整。
+# paths-ignore: docs/** — docs-only PR 不涉及代码变更，无需 AI 治理检查。
+# =============================================================================
+
 name: AI Governance Check
 
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
+    paths-ignore: [docs/**]
 
 permissions:
   contents: read

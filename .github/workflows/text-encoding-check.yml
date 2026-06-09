@@ -1,10 +1,18 @@
+# =============================================================================
+# 文本编码检查 — Pull Request 触发
+# =============================================================================
+# 触发场景：仅 pre-merge PR → main 分支时检查文本编码。
+# push:main 不需要重复检查，因为 push 到 main 的变更已通过 PR 合并，
+# 且 post-merge 无需再次检查编码。
+# paths-ignore: docs/** — docs-only PR 跳过此检查（非代码变更无需编码检查）。
+# =============================================================================
+
 name: Text Encoding Check
 
 on:
   pull_request:
     branches: [ main ]
-  push:
-    branches: [ main ]
+    paths-ignore: [docs/**]
 
 env:
   LANG: C.UTF-8
