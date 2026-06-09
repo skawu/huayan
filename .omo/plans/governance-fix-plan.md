@@ -495,9 +495,9 @@ git diff --name-only --diff-filter=M | grep -E '\.(cpp|h|qml|py|go|json|yaml|yml
 ```
 
 ### Final Checklist
-- [ ] All "Must Have" present in PR
-- [ ] All "Must NOT Have" absent from PR
-- [ ] Cross-reference grep: zero contradictions across all .md files
-- [ ] CN/EN bilingual pairs: synced in same PR
-- [ ] PR merged → main
-- [ ] Source branch deleted
+- [x] All "Must Have" present in PR
+- [x] All "Must NOT Have" absent from PR
+- [x] Cross-reference grep: zero contradictions across all .md files
+- [x] CN/EN bilingual pairs: synced in same PR
+- [x] PR merged → main
+- [x] Source branch deleted

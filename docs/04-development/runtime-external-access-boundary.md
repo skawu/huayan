@@ -89,6 +89,8 @@ Project files may contain:
 
 If a future implementation requires secret references, the project file should store only a reference key such as `secretRef`, never the secret value.
 
+Future project file scanning should detect and block credentials, absolute paths, and connection strings before they reach Runtime loading. This complements the manual review checklist in §9.
+
 ## 5. Runtime Logging Rules
 
 Runtime logs must not expose:
@@ -120,6 +122,8 @@ s3://bucket/path accessKey=*** secretKey=***
 modbus://endpoint-alias unitId=1 status=timeout
 ```
 
+Connection state and quality must appear in logs at appropriate severity levels — from info for normal transitions to error for degradation or disconnection.
+
 ## 6. Adapter Requirements
 
 Every external adapter should define:
@@ -148,6 +152,8 @@ Minimum quality states:
 ```text
 good / uncertain / bad / stale / simulated / unavailable
 ```
+
+Connection state and quality must be accessible through Runtime diagnostics for operators — not only written to internal log streams. Quality degradation should trigger observable UI state changes such as stale indicators or diagnostic banners.
 
 ## 7. Protocol Write Boundary
 
@@ -179,6 +185,8 @@ Rules:
 - Logs must redact connection strings and keys.
 - Examples must use mock credentials or placeholder aliases only.
 
+Per-component security baselines are defined in [Data Components Security Baseline](data-components-security-baseline.md) (#349). This companion document covers PostgreSQL, TDengine, and RustFS with credential handling, dependency review, and release checklist details that supplement the general database boundary rules above.
+
 ## 9. PR Review Checklist
 
 Reviewers should check every PR that touches QML, Runtime services, protocol adapters, database access, object storage access, project loading, or logging.
@@ -192,6 +200,9 @@ Checklist:
 - [ ] Adapter states and quality states are defined.
 - [ ] Failure modes and degraded states are visible to Runtime diagnostics.
 - [ ] Protocol writes, if any, go through modeled EventFlow / ActionExecutor and audit boundaries.
+- [ ] Connection state, quality state, and degraded mode are defined for each external adapter.
+- [ ] Data components (PostgreSQL, TDengine, RustFS) follow per-component security baselines (#349).
+- [ ] Connection state and data quality are visible through Runtime diagnostics, not only in logs.
 - [ ] New dependency or client library is covered by dependency review.
 - [ ] Release package behavior is documented when a component is bundled.
 
