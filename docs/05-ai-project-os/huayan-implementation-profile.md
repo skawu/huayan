@@ -3,7 +3,7 @@
 > Status: canonical-draft
 > Language: CN
 > Maintainer: Project Owner
-> Issue: #619, #636, #638
+> Issue: #619, #636
 
 本文定义 Huayan 对 `ai-project-os-core.md` 的项目级适配。通用 AI Project OS Core 不绑定具体项目；本文才绑定 Huayan 的事实源、技术栈、工具链和验收规则。
 
@@ -56,8 +56,6 @@ Huayan 主线 = Qt/QML 工程界面与运行壳 + 标准 C++ 后台业务 / 领�
 
 标准 C++ 后台业务 / 领域运行时是 Huayan 的一等主线，不是 Qt/QML 的附属胶水层。后续大量业务逻辑应优先沉淀为可测试、可复用、与 UI 解耦的标准 C++ 模块，再由 Runtime / Designer / QML 层进行编排、展示和交互。
 
-标准 C++ 后台业务的分层、依赖方向、QML 边界、ProjectDocument 边界和工具适配要求以 `standard-cpp-backend-architecture.md` 为准。
-
 ---
 
 ## 4. Huayan 不可漂移原则
@@ -73,9 +71,8 @@ AI 执行者必须遵守：
 7. 禁止 QML 直连协议。
 8. 禁止 Web / React / Vue / Electron 替代 Designer 或 Runtime 主线。
 9. 禁止把标准 C++ 后台业务降格为 UI 胶水层或脚本化临时实现。
-10. 新增或重构后台业务时，应优先遵守 `standard-cpp-backend-architecture.md` 的分层与边界规则。
-11. 禁止引入 GPL-only 或 Commercial-only 风险依赖。
-12. 不得删除日志、测试、断言或错误处理来掩盖失败。
+10. 禁止引入 GPL-only 或 Commercial-only 风险依赖。
+11. 不得删除日志、测试、断言或错误处理来掩盖失败。
 
 ---
 
@@ -107,40 +104,13 @@ Issue completed = PR merged-main + source branch deleted + result written back
 
 ---
 
-### 完成定义 — Ready-for-Merge 替代路径
-
-当人类 PO 不可用且无预先授权时，Agent 可将 PR 标记为 `ready-for-merge` 状态。
-
-触发条件：
-- PR 已通过 F1-F4 全验证
-- 验证证据已写回 GitHub
-- 已等待 24h 无人类 PO 响应
-
-此路径**不**适用于涉及安全修复或外部依赖的 PR。
-
----
-
-### Owner Gate 超时绕过
-
-当 Owner Gate pending 超过 4h 且无 Owner 响应时，Agent 可采用 bypass-with-record 机制继续执行。
-
-触发条件：
-- Owner Gate 已 pending ≥ 4h。
-- Agent 已至少一次在 GitHub 上提醒 Owner。
-- 风险声明已记录至 PR comment，格式见 `openspec/specs/ai-project-os/spec.md §5.5`。
-
-此机制**仅**适用于 Owner Gate，不适用于 Security Gate / Architecture Gate / Release Gate。
-
----
-
-## 5. OpenSpec 在 Huayan 中的边界
+## 6. OpenSpec 在 Huayan 中的边界
 
 OpenSpec 用于规格化中大型变更，适合：
 
 - 新功能闭环。
 - 架构影响明确的改动。
 - 多模块设计。
-- 标准 C++ 后台业务、领域模型或运行时核心变更。
 - 需要 Spec / Design / Tasks 分离的任务。
 
 OpenSpec 不替代：
@@ -155,7 +125,7 @@ OpenSpec 目录中的内容如与当前 GitHub Issue / PR 最新裁决冲突，�
 
 ---
 
-## 6. OpenCode 与 Oh-My-OpenAgent 在 Huayan 中的边界
+## 7. OpenCode 与 Oh-My-OpenAgent 在 Huayan 中的边界
 
 OpenCode 是执行 Runtime 之一。Oh-My-OpenAgent 是 OpenCode 的协作增强层。
 
@@ -178,7 +148,7 @@ OpenCode 是执行 Runtime 之一。Oh-My-OpenAgent 是 OpenCode 的协作增强
 
 ---
 
-## 7. OpenGraph 当前不纳入核心链路
+## 8. OpenGraph 当前不纳入核心链路
 
 OpenGraph 当前不属于 Huayan AI Project OS 核心研发链路。
 
@@ -198,7 +168,7 @@ OpenGraph 当前不属于 Huayan AI Project OS 核心研发链路。
 
 ---
 
-## 8. Huayan Context Budget Profile
+## 9. Huayan Context Budget Profile
 
 Huayan 继续使用 S/M/L/XL token-budget：
 
@@ -213,7 +183,7 @@ Huayan 继续使用 S/M/L/XL token-budget：
 
 ---
 
-## 9. 迁移到其他项目的方法
+## 10. 迁移到其他项目的方法
 
 从 Huayan 迁移 AI Project OS 经验时，不应复制 Huayan 的全部技术规则，而应复制：
 

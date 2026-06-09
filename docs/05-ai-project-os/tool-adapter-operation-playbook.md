@@ -3,7 +3,7 @@
 > Status: canonical-draft
 > Language: CN
 > Maintainer: Project Owner
-> Issue: #634, #636, #638
+> Issue: #634, #636
 
 本文把 `tool-adapter-registry.md` 落到实际执行入口。它回答 Agent 在 Huayan 任务中何时使用 OpenSpec、OpenCode、Oh-My-OpenAgent，以及何时只允许人工或普通 PR 流程。
 
@@ -19,23 +19,22 @@
 4. 工具不能扩大 Issue 范围。
 5. 工具不能替代 Owner Gate、源码事实、测试证据或人工最终验收。
 6. 标准 C++ 后台业务 / 领域运行时是一等主线，工具选择必须服务该主线，而不是把业务逻辑推向 UI 胶水层或脚本化临时实现。
-7. 涉及后台业务、领域模型、Runtime 核心、数据链路或协议适配时，必须同时读取 `standard-cpp-backend-architecture.md`。
 
 ---
 
 ## 2. 任务类型到适配器选择
 
-| 任务类型 | 首选适配器 | 可选适配器 | 必读补充 | 禁止或限制 |
-|---|---|---|---|---|
-| 小型文档修正 | 普通 PR | OpenCode | 当前目标文件 | 不需要 OpenSpec |
-| 中大型规范变更 | OpenSpec / Markdown Spec | Oh-My-OpenAgent Prometheus | Core / Profile / Adapter | 不得绕过 Issue |
-| 标准 C++ 后台业务开发 | OpenCode / Codex / 人工 patch | CodeGraph 候选影响分析 | `standard-cpp-backend-architecture.md` | 业务逻辑不得下沉为 QML 胶水层 |
-| 代码修复 | OpenCode / Codex / 人工 patch | Oh-My-OpenAgent 受控执行 | 相关源码 / 测试 | 不得直接推 main |
-| 架构影响变更 | Markdown Spec / OpenSpec | CodeGraph 候选评估 | `standard-cpp-backend-architecture.md` | 必须 Owner Gate |
-| C++ / CMake 影响分析 | 人工检索 + 本地构建 | CodeGraph 候选适配器 | `standard-cpp-backend-architecture.md` | 未授权不得启用 MCP |
-| QML / UI 变更 | 人工阅读 + QML smoke | OpenCode | UI 目标文件；必要时读后台分层规范 | 不假设 CodeGraph 能理解 QML 语义；不得把后台业务写成 UI 层临时逻辑 |
-| PR 自审 | Checklist / Oh-My-OpenAgent Review | 人工 Review | PR diff / 验证证据 | 不得自动合并 |
-| 安全 / 许可证 / 发布 | 人工审查 | AI 辅助摘要 | 安全 / 许可证文档 | 必须 Owner Gate |
+| 任务类型 | 首选适配器 | 可选适配器 | 禁止或限制 |
+|---|---|---|---|
+| 小型文档修正 | 普通 PR | OpenCode | 不需要 OpenSpec |
+| 中大型规范变更 | OpenSpec / Markdown Spec | Oh-My-OpenAgent Prometheus | 不得绕过 Issue |
+| 标准 C++ 后台业务开发 | OpenCode / Codex / 人工 patch | CodeGraph 候选影响分析 | 业务逻辑不得下沉为 QML 胶水层 |
+| 代码修复 | OpenCode / Codex / 人工 patch | Oh-My-OpenAgent 受控执行 | 不得直接推 main |
+| 架构影响变更 | Markdown Spec / OpenSpec | CodeGraph 候选评估 | 必须 Owner Gate |
+| C++ / CMake 影响分析 | 人工检索 + 本地构建 | CodeGraph 候选适配器 | 未授权不得启用 MCP |
+| QML / UI 变更 | 人工阅读 + QML smoke | OpenCode | 不假设 CodeGraph 能理解 QML 语义；不得把后台业务写成 UI 层临时逻辑 |
+| PR 自审 | Checklist / Oh-My-OpenAgent Review | 人工 Review | 不得自动合并 |
+| 安全 / 许可证 / 发布 | 人工审查 | AI 辅助摘要 | 必须 Owner Gate |
 
 ---
 
@@ -75,7 +74,6 @@ GitHub Issue
 2. OpenSpec tasks 不替代 Atomic Task Gate。
 3. OpenSpec apply 不得直接推 main。
 4. OpenSpec 输出必须被 Issue / PR 指向。
-5. 涉及标准 C++ 后台业务分层时，Spec / Design 应引用 `standard-cpp-backend-architecture.md`。
 
 ---
 
@@ -113,7 +111,6 @@ GitHub Issue
 3. 不绕过 GitHub Issue / PR。
 4. 输出和验证证据写入 PR。
 5. 后台业务逻辑应优先进入标准 C++ 可测试模块，不应为了快速交互而写成 QML 层临时逻辑。
-6. 当修改触及后台业务、Runtime 核心、协议、数据源或 ProjectDocument 深层模型时，必须说明其符合 `standard-cpp-backend-architecture.md` 的哪一层。
 
 ---
 
@@ -234,6 +231,5 @@ Huayan 是 Qt/QML 工程界面与运行壳 + 标准 C++ 后台业务 / 领域运
 5. 是否触发 Owner Gate。
 6. 验证证据是什么。
 7. 降级方案是否可用。
-8. 涉及标准 C++ 后台业务时，是否遵守 `standard-cpp-backend-architecture.md`。
 
 没有回写，就视为过程辅助，不得成为项目事实。
