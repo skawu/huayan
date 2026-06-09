@@ -49,11 +49,7 @@ AI Project OS 是围绕 GitHub 事实源、Issue 任务池、PR 门禁、审计�
 
 ### Local AI Tooling
 
-<<<<<<< HEAD
-A developer should be able to clone Huayan, install local AI tooling, initialize CodeGraph locally, let the tool initialize itself from project rules, and then ask the AI to work on a GitHub Issue.
-=======
 A developer should be able to clone Huayan, install local AI tooling, let the tool initialize itself from project rules, and then ask the AI to work on a GitHub Issue.
->>>>>>> origin/docs/local-ai-tooling-onboarding
 
 Start here:
 
@@ -61,65 +57,32 @@ Start here:
 - `AGENTS.md`
 - `docs/05-ai-project-os/README.md`
 
-<<<<<<< HEAD
-<<<<<<< HEAD
-=======
->>>>>>> origin/tools/local-ai-tooling-check
 Read-only local check:
 
 ```bash
 python tools/ai-governance/check_local_ai_tooling.py
 ```
 
-<<<<<<< HEAD
-CodeGraph is the default local Code Intelligence / Impact Analysis adapter. After installing CodeGraph CLI, initialize the local index in repository root:
-
-```bash
-codegraph init -i
-python tools/ai-governance/check_local_ai_tooling.py --strict-codegraph
-```
-
-=======
->>>>>>> origin/tools/local-ai-tooling-check
 Use strict mode when onboarding requires at least one local AI CLI candidate to be available:
 
 ```bash
 python tools/ai-governance/check_local_ai_tooling.py --strict-ai-cli
 ```
 
-<<<<<<< HEAD
-=======
->>>>>>> origin/docs/local-ai-tooling-onboarding
-=======
->>>>>>> origin/tools/local-ai-tooling-check
 Expected local flow:
 
 ```text
 git clone
   -> README
-<<<<<<< HEAD
-<<<<<<< HEAD
-  -> run local AI tooling check
-  -> install local AI tool and CodeGraph when needed
-  -> initialize local CodeGraph index
-=======
-  -> install local AI tool
->>>>>>> origin/docs/local-ai-tooling-onboarding
-=======
   -> run local AI tooling check
   -> install local AI tool when needed
->>>>>>> origin/tools/local-ai-tooling-check
   -> start tool in repository root
   -> tool reads AGENTS.md and docs/05-ai-project-os/
   -> developer provides GitHub Issue number
   -> AI works through Issue / Branch / PR / Validation
 ```
 
-<<<<<<< HEAD
-Local AI tooling must not enable MCP, hooks, webhook, external Skill Pack, auto-fix loop, auto-merge, or auto-close by default. `.codegraph/` must stay local and untracked.
-=======
 Local AI tooling must not enable MCP, hooks, webhook, external Skill Pack, CodeGraph index, auto-fix loop, auto-merge, or auto-close by default.
->>>>>>> origin/docs/local-ai-tooling-onboarding
 
 ---
 
