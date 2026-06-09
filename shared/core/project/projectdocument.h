@@ -17,6 +17,8 @@ public:
     ProjectModel project;
     DeploymentProfile deploymentProfile;
     QVariantMap metadata;
+    QJsonObject fbTypes;
+    QJsonObject deviceModel;
 
     QJsonObject toJson() const;
     QVariantMap toVariantMap() const;

@@ -9,6 +9,10 @@ QJsonObject ProjectDocument::toJson() const
     json["project"] = project.toJson();
     json["deploymentProfile"] = deploymentProfile.toJson();
     json["metadata"] = QJsonObject::fromVariantMap(metadata);
+    if (!fbTypes.isEmpty())
+        json["fbTypes"] = fbTypes;
+    if (!deviceModel.isEmpty())
+        json["deviceModel"] = deviceModel;
     return json;
 }
 
@@ -29,6 +33,8 @@ ProjectDocument ProjectDocument::fromJson(const QJsonObject &json)
         : json.value("deployment");
     document.deploymentProfile = DeploymentProfile::fromJson(deploymentValue.toObject());
     document.metadata = json.value("metadata").toObject().toVariantMap();
+    document.fbTypes = json.value("fbTypes").toObject();
+    document.deviceModel = json.value("deviceModel").toObject();
     return document;
 }
 
