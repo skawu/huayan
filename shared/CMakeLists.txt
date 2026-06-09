@@ -38,6 +38,8 @@ add_library(HuayanShared STATIC
     core/services/impl/flowruntime.h
     core/services/impl/modbusadapter.cpp
     core/services/impl/modbusadapter.h
+    core/services/impl/mockprotocoladapter.cpp
+    core/services/impl/mockprotocoladapter.h
     core/services/impl/alarmservice.cpp
     core/services/impl/alarmservice.h
     core/services/impl/memorytrendservice.cpp
