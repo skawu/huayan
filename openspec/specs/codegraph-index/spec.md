@@ -72,4 +72,3 @@ The system SHALL produce `docs/05-ai-project-os/codegraph-index.md` documenting 
 #### Scenario: Documentation coverage
 - **WHEN** the codegraph-index capability is delivered
 - **THEN** the documentation SHALL cover: pipeline architecture diagram, each operation's parameters and return format, and at least one complete query example per stage combination
-

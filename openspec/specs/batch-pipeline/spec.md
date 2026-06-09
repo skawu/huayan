@@ -99,4 +99,3 @@ The system SHALL produce `docs/05-ai-project-os/batch-pipeline.md` documenting t
 #### Scenario: Documentation coverage
 - **WHEN** the batch pipeline documentation is delivered
 - **THEN** it SHALL cover: five-stage architecture diagram with data flow, DAG dependency resolution with examples, parallel execution with configurable maxParallel, error handling and retry decision matrix, and result report JSON schema
-

@@ -2,7 +2,7 @@
 
 ## TL;DR
 
-> **Quick Summary**: 完成 5 个治理/安全 Issue 的收口工作。Metis + Oracle 双重验证发现其中 4 个 Issue（#278、#284、#349、#348）已存在成熟的文档/脚本。实际工作量远小于初始假设。 
+> **Quick Summary**: 完成 5 个治理/安全 Issue 的收口工作。Metis + Oracle 双重验证发现其中 4 个 Issue（#278、#284、#349、#348）已存在成熟的文档/脚本。实际工作量远小于初始假设。
 >
 > **Deliverables**:
 > - 修复 `scripts/ai/notify_wecom_owner_gate.py` 中的跨平台时间 bug（1 行代码改动）
@@ -329,15 +329,15 @@ Wave FINAL (After ALL tasks):
 
 > 3 review agents run in PARALLEL. ALL must APPROVE. Present consolidated results and get explicit PO okay.
 
-- [ ] F1. **Plan Compliance Audit** — `oracle`
+- [x] F1. **Plan Compliance Audit** — `oracle`
   Read the plan end-to-end. For each "Must Have": verify implementation exists (read file, check git log, curl endpoint if applicable). For each "Must NOT Have": search codebase for forbidden patterns — reject with file:line if found. Check each of the 5 issues is actually closed in GitHub. Compare deliverables against plan.
   Output: `Must Have [N/N] | Must NOT Have [N/N] | Issues [N/5 closed] | VERDICT: APPROVE/REJECT`
 
-- [ ] F2. **Code Quality + Doc Lint Review** — `unspecified-high`
+- [x] F2. **Code Quality + Doc Lint Review** — `unspecified-high`
   Run `git diff --check` + `python tools/ai-governance/check_text_encoding.py`. Review script changes for: no `os.popen` remaining, proper error handling, no hardcoded secrets. Review doc changes for: correct Status headers, cross-references valid, UTF-8 encoding.
   Output: `DiffCheck [PASS/FAIL] | Encoding [PASS/FAIL] | Script [PASS/FAIL] | Docs [PASS/FAIL] | VERDICT`
 
-- [ ] F3. **Scope Fidelity Check** — `deep`
+- [x] F3. **Scope Fidelity Check** — `deep`
   For each task: read "What to do", read actual diff (git log/diff). Verify 1:1 — everything in spec was built (no missing), nothing beyond spec was built (no creep). Check "Must NOT do" compliance. Particularly critical: verify no duplicate docs were created (each issue's file must be the EXISTING file, not a new duplicate). Detect cross-task contamination.
   Output: `Tasks [5/5 compliant] | Contamination [CLEAN/N issues] | Duplicate Docs [CLEAN/N found] | VERDICT`
 
@@ -374,10 +374,10 @@ ls docs/04-development/runtime-external-access-boundary.md
 ```
 
 ### Final Checklist
-- [ ] All 5 issues are closed (#278, #284, #281, #349, #348)
-- [ ] All Must Have items present
-- [ ] All Must NOT Have items absent (no duplicates, no scope creep)
-- [ ] git diff --check and encoding check pass
-- [ ] Atomic-task-gate.md and data-components-security-baseline.md preserved (not rewritten)
-- [ ] New risk-register.md has ≥10 risks
-- [ ] runtime-external-access-boundary.md cross-references #349
+- [x] All 5 issues are closed (#278, #284, #281, #349, #348)
+- [x] All Must Have items present
+- [x] All Must NOT Have items absent (no duplicates, no scope creep)
+- [x] git diff --check and encoding check pass
+- [x] Atomic-task-gate.md and data-components-security-baseline.md preserved (not rewritten)
+- [x] New risk-register.md has ≥10 risks
+- [x] runtime-external-access-boundary.md cross-references #349

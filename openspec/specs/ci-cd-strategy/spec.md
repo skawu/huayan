@@ -79,4 +79,3 @@ The system SHALL produce `docs/05-ai-project-os/ci-cd-strategy.md` documenting t
 #### Scenario: Documentation coverage
 - **WHEN** the CI/CD strategy documentation is delivered
 - **THEN** it SHALL cover: pipeline architecture diagram for feature/main/release branches, each stage's responsibilities and gate conditions, trigger strategy and quota considerations, workflow ownership matrix with all 9 existing workflows, naming convention with examples, and rollback procedure for failed releases
-

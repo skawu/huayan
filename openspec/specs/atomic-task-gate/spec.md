@@ -118,4 +118,3 @@ The system SHALL produce `docs/05-ai-project-os/atomic-task-gate.md` documenting
 #### Scenario: Documentation coverage
 - **WHEN** the Atomic Task Gate documentation is delivered
 - **THEN** it SHALL cover: five-stage lifecycle diagram with entry/exit criteria for each stage, Atomic Task granularity definition and examples, verification evidence checklist with pass/fail criteria, micro-change exemption criteria and process, and integration flow with issue-triage and issue-splitter
-
