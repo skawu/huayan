@@ -3,7 +3,7 @@
 > Status: canonical-draft
 > Language: CN
 > Maintainer: Project Owner
-> Issue: #619, #632, #634, #646
+> Issue: #619, #632, #634
 
 本文定义 Huayan AI Project OS 中工具、插件、Agent Runtime、外部 Skill 和自动化服务的适配边界。
 
@@ -25,7 +25,7 @@
 | Spec | OpenSpec、Markdown、Confluence |
 | Planning Agent | Prometheus、OpenCode plan、Codex plan |
 | Execution Agent | OpenCode、Codex、DeepSeek TUI、Trae |
-| Code Intelligence | 人工源码阅读、grep、IDE、clangd、CodeGraph default local adapter |
+| Code Intelligence | 人工源码阅读、grep、IDE、clangd、CodeGraph candidate adapter |
 | Review Agent | Oh-My-OpenAgent、人工 PR Review、规则脚本 |
 | Validation | 本地脚本、GitHub Actions、Jenkins、人工 checklist |
 | Record | PR 描述、Issue 评论、决策日志、审计报告 |
@@ -55,7 +55,7 @@
 
 ## 3. 候选适配器规则
 
-候选适配器是"可评估但未进入默认链路"的工具。
+候选适配器是“可评估但未进入默认链路”的工具。
 
 候选适配器可以被记录到 Registry，但登记不等于启用。进入候选状态后，只允许：
 
@@ -73,8 +73,6 @@
 4. 生成必须提交的索引、缓存或本地状态。
 5. 将输出作为验证证据或项目事实源。
 
-CodeGraph 已从候选评估调整为默认本地 Code Intelligence / Impact Analysis 适配器，其边界见第 8 节。
-
 ---
 
 ## 4. 当前 Huayan 工具状态
@@ -86,8 +84,7 @@ CodeGraph 已从候选评估调整为默认本地 Code Intelligence / Impact Ana
 | `.opencode/` | 已存在 | OpenCode 兼容层 | 否 |
 | `openspec/` | 已存在 | OpenSpec 规格适配层 | 否，除非被 canonical 文档引用 |
 | `.omo/` | 已存在 | Oh-My-OpenAgent 运行状态与计划输出 | 否 |
-| CodeGraph | 默认本地启用 | Code Intelligence / Impact Analysis | 否 |
-| `.codegraph/` | 本地生成、不得提交 | CodeGraph 本地索引与缓存 | 否 |
+| CodeGraph | 候选评估 | Code Intelligence / Impact Analysis | 否 |
 | OpenGraph | 未纳入 | 暂无核心研发用途 | 否 |
 
 具体节点挂载关系以 `tool-adapter-registry.md` 为准。
@@ -146,34 +143,20 @@ Oh-My-OpenAgent 是 OpenCode 的协作增强层。Huayan 允许其用于：
 
 ---
 
-## 8. CodeGraph 默认本地适配策略
+## 8. CodeGraph 当前处理
 
-CodeGraph 默认作为 Huayan 的本地 Code Intelligence / Impact Analysis Adapter 启用。
+CodeGraph 当前只进入候选适配器评估，不进入默认链路。
 
-默认启用含义：
+Huayan 对 CodeGraph 的判断：
 
-1. 开发人员 clone 后应安装 CodeGraph CLI。
-2. 在仓库根目录执行本地索引初始化，例如 `codegraph init -i`。
-3. `.codegraph/` 只保留在本地，必须被 `.gitignore` 忽略，不得提交。
-4. Agent 可使用 CodeGraph 辅助理解 C++ / C / CMake / Runtime / Designer 跨文件关系和影响面。
-5. CodeGraph 输出只能作为辅助线索，必须回到源码、构建、测试、Issue / PR 复核。
+1. 可评估为 Code Intelligence / Impact Analysis Adapter。
+2. 对 C++ / C / CMake symbol、引用关系和重构影响面分析有潜在价值。
+3. QML 语义支持未确认，不得假设其能理解 QML import、binding、signal handler、qrc 路径或 Qt runtime 行为。
+4. CodeGraph 接入、本地索引策略、默认工具链挂载、运行配置写入都必须触发 Owner Gate。
+5. `.codegraph/`、索引、缓存、本地路径状态不得提交到仓库。
+6. CodeGraph 输出只能作为辅助线索，不得替代源码阅读、构建、测试、Issue / PR 或 Review。
 
-默认启用不包括：
-
-1. 不允许 CodeGraph 自动修改代码。
-2. 不允许 CodeGraph 自动提交、自动合并或自动关闭 Issue。
-3. 不允许把 CodeGraph 输出当验证证据或项目事实源。
-4. 不允许提交 `.codegraph/`、索引、缓存或本地路径状态。
-5. 不假设其已完整理解 QML import、binding、signal handler、qrc 路径或 Qt runtime 行为。
-6. 不因 CodeGraph 默认启用而放开 MCP、hooks、webhook、外部服务、凭据或网络权限。
-
-Owner Gate 触发条件：
-
-1. 启用或修改 MCP 服务配置。
-2. 写入工具配置或 hooks / webhook。
-3. 连接外部服务、远端代码库、客户数据或生产环境。
-4. 将 CodeGraph 结果作为发布、安全、许可证、架构最终裁决依据。
-5. 变更 CodeGraph 默认权限边界。
+后续如试点，必须单独开 Issue，限定为本地、离线、只读、可清理，并形成试点报告。
 
 ---
 
@@ -228,7 +211,7 @@ OpenGraph 当前没有进入 Huayan 核心研发闭环的必要性。
 | OpenSpec 不可用 | Markdown Spec 模板 |
 | OpenCode 不可用 | Codex、DeepSeek TUI、Trae、人工 patch |
 | Oh-My-OpenAgent 不可用 | 单 Agent + Review Checklist |
-| CodeGraph 不可用 | 人工源码阅读、grep、IDE、clangd、Qt Creator、普通 PR review；需在 PR 中说明 CodeGraph 不可用原因 |
+| CodeGraph 不可用 | 人工源码阅读、grep、IDE、clangd、Qt Creator、普通 PR review |
 | GitHub Actions 不可用 | 本地构建、CTest、smoke、人工 checklist |
 | GitHub 不可用 | 需要临时替代 Work Item 系统，并在恢复后回写 |
 | OpenGraph 不可用 | 无影响；当前未纳入核心流程 |
@@ -252,4 +235,4 @@ OpenGraph 当前没有进入 Huayan 核心研发闭环的必要性。
 9. 是否需要更新 `tool-adapter-registry.md`。
 10. 是否需要更新 `tool-adapter-operation-playbook.md`。
 
-不得用"工具更先进"作为引入理由。
+不得用“工具更先进”作为引入理由。

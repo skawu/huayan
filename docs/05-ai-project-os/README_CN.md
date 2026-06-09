@@ -4,7 +4,11 @@
 > Language: CN
 > Maintainer: Project Owner
 > Last updated: 2026-06-01
+<<<<<<< HEAD
 > Issue: #622、#624、#632、#634、#638
+=======
+> Issue: #622、#624、#632、#634
+>>>>>>> origin/docs/tool-adapter-playbook-codegraph
 
 本目录是 Huayan AI 协作工程的治理层，不是所有工具笔记、聊天总结、Worker 习惯和第三方实践的堆放区。
 
@@ -111,7 +115,11 @@ main 上不存在 canonical 文件 `docs/05-ai-project-os/ai-project-os.md`。�
 - `worker-profiles/codex-worker-profile.md`
 - `worker-profiles/deepseek-tui-worker-profile.md`
 
+<<<<<<< HEAD
 Worker Profile 不得覆盖 `AGENTS.md`、Core、Huayan Profile、Standard C++ Backend Architecture、Tool Adapter Policy、Tool Adapter Registry 或 Tool Adapter Operation Playbook。
+=======
+Worker Profile 不得覆盖 `AGENTS.md`、Core、Huayan Profile、Tool Adapter Policy、Tool Adapter Registry 或 Tool Adapter Operation Playbook。
+>>>>>>> origin/docs/tool-adapter-playbook-codegraph
 
 ---
 
