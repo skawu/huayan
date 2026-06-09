@@ -1,5 +1,8 @@
-## ADDED Requirements
+# ci-cd-strategy Specification
 
+## Purpose
+TBD - created by archiving change v0-1-1-0-supplement. Update Purpose after archive.
+## Requirements
 ### Requirement: Three-stage CI/CD pipeline
 The system SHALL define a three-stage CI/CD pipeline: Build Stage, Test Stage, and Gate/Release Stage. Each stage SHALL have defined responsibilities, gate conditions, and branch-specific trigger rules.
 Rationale: Design decision §2 establishes the build-test-release phased architecture with hard gates between stages.
@@ -76,3 +79,4 @@ The system SHALL produce `docs/05-ai-project-os/ci-cd-strategy.md` documenting t
 #### Scenario: Documentation coverage
 - **WHEN** the CI/CD strategy documentation is delivered
 - **THEN** it SHALL cover: pipeline architecture diagram for feature/main/release branches, each stage's responsibilities and gate conditions, trigger strategy and quota considerations, workflow ownership matrix with all 9 existing workflows, naming convention with examples, and rollback procedure for failed releases
+

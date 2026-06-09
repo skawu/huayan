@@ -102,6 +102,10 @@ main 上不存在 canonical 文件 `docs/05-ai-project-os/ai-project-os.md`。�
 | 治理 / RFC | `governance.md`、`rfc-process.md` | 治理变更、提案、流程调整。 |
 | 自动化 | `ai-engineering-automation.md` | CI、workflow、本地 runner、自动化设计。 |
 | 会话记录 | `role-conversation-record-policy.md` | 角色交接与会话记录治理。 |
+| CodeGraph 索引查询 | `codegraph-index.md` | 代码查询、AST/grep、LSP 符号查找与引用追踪。 |
+| CI/CD 策略 | `ci-cd-strategy.md` | CI/CD 工作流设计、成本策略与触发规则。 |
+| Atomic Task 门禁 | `atomic-task-gate.md` | Issue 拆分、atomic task 验收标准与门禁制度。 |
+| PO Agent 规范 | `po-agent.md` | PO Agent 角色定义、决策权限与协作模型。 |
 
 ---
 

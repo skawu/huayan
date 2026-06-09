@@ -1,5 +1,8 @@
-## ADDED Requirements
+# codegraph-index Specification
 
+## Purpose
+TBD - created by archiving change v0-1-1-0-supplement. Update Purpose after archive.
+## Requirements
 ### Requirement: Three-stage code query pipeline
 The system SHALL provide a three-stage code query pipeline for AI Agent codebase navigation: AST-based file search (Stage 1), symbol-level lookup (Stage 2), and cross-reference navigation (Stage 3). Each stage SHALL be independently invocable and SHALL output structured results that feed into subsequent stages.
 Rationale: Design decision §1 defines the layered query architecture where each stage scopes results for the next, avoiding one-shot over-querying.
@@ -69,3 +72,4 @@ The system SHALL produce `docs/05-ai-project-os/codegraph-index.md` documenting 
 #### Scenario: Documentation coverage
 - **WHEN** the codegraph-index capability is delivered
 - **THEN** the documentation SHALL cover: pipeline architecture diagram, each operation's parameters and return format, and at least one complete query example per stage combination
+

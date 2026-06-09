@@ -1,5 +1,8 @@
-## ADDED Requirements
+# po-agent Specification
 
+## Purpose
+TBD - created by archiving change v0-1-1-0-supplement. Update Purpose after archive.
+## Requirements
 ### Requirement: PO Agent role definition
 The system SHALL define the PO Agent as a limited-authority decision proxy role that exercises Product Owner responsibilities within a defined boundary. Decisions outside the boundary SHALL be escalated to the Human PO.
 Rationale: Design decision §5 establishes PO Agent as a bounded proxy with a whitelist authorization strategy.
@@ -81,3 +84,4 @@ The system SHALL produce `docs/05-ai-project-os/po-agent.md` documenting the PO 
 #### Scenario: Documentation coverage
 - **WHEN** the PO Agent documentation is delivered
 - **THEN** it SHALL cover: PO Agent role definition and boundary, Decision Authority Matrix with all decision types and authorization levels, workflow integration points with Issue/PR/Owner Gate flows, escalation procedures with MCP/webhook pathway, and Human PO collaboration model with escalation and handoff protocols
+

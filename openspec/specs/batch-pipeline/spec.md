@@ -1,5 +1,8 @@
-## ADDED Requirements
+# batch-pipeline Specification
 
+## Purpose
+TBD - created by archiving change v0-1-1-0-supplement. Update Purpose after archive.
+## Requirements
 ### Requirement: Five-stage batch execution model
 The system SHALL define a five-stage batch execution model for AI Agent task scheduling: Task Queue Manager, Dependency Resolver, Parallel Executor, Result Collector, and Verification Aggregator. Stages SHALL execute sequentially, with internal parallelism controlled by configurable limits.
 Rationale: Design decision §4 establishes the five-stage architecture for parallel task execution with dependency management.
@@ -96,3 +99,4 @@ The system SHALL produce `docs/05-ai-project-os/batch-pipeline.md` documenting t
 #### Scenario: Documentation coverage
 - **WHEN** the batch pipeline documentation is delivered
 - **THEN** it SHALL cover: five-stage architecture diagram with data flow, DAG dependency resolution with examples, parallel execution with configurable maxParallel, error handling and retry decision matrix, and result report JSON schema
+

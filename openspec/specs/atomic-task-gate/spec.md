@@ -1,5 +1,8 @@
-## ADDED Requirements
+# atomic-task-gate Specification
 
+## Purpose
+TBD - created by archiving change v0-1-1-0-supplement. Update Purpose after archive.
+## Requirements
 ### Requirement: Five-stage Issue lifecycle
 The system SHALL define and enforce a five-stage Issue lifecycle: `needs-triage`, `atomic-ready`, `in-progress`, `needs-review`, and `completed`. Each stage SHALL have defined entry criteria, exit criteria, and verification evidence requirements. Stage transitions SHALL be tracked via GitHub Labels.
 Rationale: Design decision §3 establishes the five-stage state model with GitHub Labels as the fact source.
@@ -115,3 +118,4 @@ The system SHALL produce `docs/05-ai-project-os/atomic-task-gate.md` documenting
 #### Scenario: Documentation coverage
 - **WHEN** the Atomic Task Gate documentation is delivered
 - **THEN** it SHALL cover: five-stage lifecycle diagram with entry/exit criteria for each stage, Atomic Task granularity definition and examples, verification evidence checklist with pass/fail criteria, micro-change exemption criteria and process, and integration flow with issue-triage and issue-splitter
+
