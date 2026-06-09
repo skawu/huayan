@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 import json
 import os
 import sys
@@ -44,7 +45,7 @@ def build_payload(
                 f"> **原因**: {reason}\n"
                 f"> **链接**: [{url}]({url})\n"
                 f"> **操作**: {action}\n"
-                f"> **时间**: {os.popen('date /T 2>nul || date').read().strip()}\n"
+                f"> **时间**: {datetime.now().isoformat()}\n"
             )
         },
     }

@@ -269,3 +269,5 @@ python scripts/ai/notify_wecom_owner_gate.py \
 ```
 
 通知场景：Issue/PR 标记 Owner Gate、复核完成、阻断、需要人工验收。
+
+这是 GitHub Actions 不可用时的**唯一通知回退路径**。本地开发环境（如 DeepSeek TUI、OpenCode CLI）应在没有 CI 的情况下通过此脚本发送 Owner Gate 通知。
