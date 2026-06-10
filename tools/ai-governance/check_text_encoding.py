@@ -56,6 +56,34 @@ MOJIBAKE_MARKERS = [
     "ç",
 ]
 
+# CJK character class for standalone ? detection
+CJK_CHAR_PATTERN = (
+    "[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef"
+    "\u2103\u2109\u00b7"
+    "·℃℉—…–"
+    r"\[\]"
+    "（）【】、，。：；！？"
+    "\"\"''"
+    "％±×]"
+)
+
+# Standalone ? with CJK context (preceded or followed by CJK char)
+STANDALONE_QMARK = re.compile(
+    rf"(?:{CJK_CHAR_PATTERN})\?|\?(?:{CJK_CHAR_PATTERN})"
+)
+
+# Whitelist patterns to skip standalone ? check
+WHITELIST_QMARK_RE = re.compile(
+    r"(?:"
+    r"https?://\S+\?\S*"   # URLs with query string
+    r"|sourceMappingURL"    # source map URLs
+    r"|charset="            # charset declarations
+    r"|\?\?="               # C++ ??= trigraph
+    r")"
+)
+
+FFFD_STR = "\ufffd"
+
 
 def should_check_garbled_content(path: Path) -> bool:
     return path.name == "README.md" or path.suffix.lower() in GARBLED_CONTENT_EXTENSIONS
@@ -77,7 +105,7 @@ def iter_files(root: Path, targets: list[str]) -> list[Path]:
     return sorted(set(files))
 
 
-def check_file(path: Path) -> list[str]:
+def check_file(path: Path, verbose: bool = False) -> list[str]:
     errors: list[str] = []
     try:
         text = path.read_text(encoding="utf-8")
@@ -93,19 +121,29 @@ def check_file(path: Path) -> list[str]:
         for marker in MOJIBAKE_MARKERS:
             if marker in line:
                 errors.append(f"{path}:{line_no}: mojibake marker {marker!r}: {line.strip()[:160]}")
+        if FFFD_STR in line:
+            errors.append(f"{path}:{line_no}: replacement character U+FFFD found: {line.strip()[:160]}")
+        if not WHITELIST_QMARK_RE.search(line) and STANDALONE_QMARK.search(line):
+            errors.append(f"{path}:{line_no}: standalone ? with CJK context: {line.strip()[:160]}")
+    if verbose and errors:
+        for e in errors:
+            print(f"[verbose] {e}", file=sys.stderr)
     return errors
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Check Huayan text files for garbled content.")
     parser.add_argument("paths", nargs="*", default=DEFAULT_ROOTS, help="Files or directories to check")
+    parser.add_argument("--verbose", "-v", action="store_true", help="Print verbose error details")
+    parser.add_argument("--path", type=str, help="Check only this specific path")
     args = parser.parse_args()
 
     root = Path.cwd()
-    files = iter_files(root, args.paths)
+    check_targets = [args.path] if args.path else args.paths
+    files = iter_files(root, check_targets)
     errors: list[str] = []
     for path in files:
-        errors.extend(check_file(path))
+        errors.extend(check_file(path, verbose=args.verbose))
 
     if errors:
         print("Text encoding check failed:", file=sys.stderr)
