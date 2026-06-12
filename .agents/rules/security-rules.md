@@ -1,9 +1,5 @@
 # 安全规则
 
-## 机密
-
-禁止提交：API 密钥、令牌、证书、密码、生产配置或客户数据。
-
 ## 代码安全
 
 - 禁止命令注入 — 传入 shell 命令的用户输入必须消毒。
@@ -12,11 +8,8 @@
 
 ## 外部访问
 
-- MCP 服务器配置、凭据、webhook 和网络权限必须经 Owner Gate 批准。
-- 外部 Skill 和 Plugin 必须经 Owner Gate 批准后才能使用或评估。
-- Worker 不得将外部工具加入项目默认配置。
+详见 `AGENTS.md` §「安全边界」。
 
 ## 许可证
 
-- 禁止引入 GPL-only 或 Commercial-only 依赖，除非经 Owner Gate 明确授权。
-- 所有新依赖在 PR 合并前必须验证其许可证。
+详见 `AGENTS.md` §「Qt / QML / CMake / 标准 C++ 规则」。
