@@ -236,12 +236,16 @@
 
 ---
 
-## v0.3.0.0 (2026-06-07) — 模型编辑器
+## v0.3.0.0 (2026-06-12) — Designer 模型接线
 
-### Designer 设备模型编辑器
-- 设备树浏览：Device → Resource → FBNetwork
-- FB 参数编辑面板
-- 保存前自动验证（集成 V0.2.2.0 验证器）
+### Designer 设备模型编辑接线
+- DeviceModelEditorController：树选择事件路由（itemType 2→FBNetwork, 3→FB 类型信息）
+- `selectedFBTypeInfo`/`selectedFBNetworkData` Q_PROPERTY + update 方法
+- HyDesignerWindow 侧边栏：新增 deviceModel（"设备模型"）、fbEditor（"FB 编辑器"）Section
+- FBPropertyPanel TabBar：事件入/事件出/数据入/数据出四 Tab + StackLayout 绑定
+- DesignerWorkspacePane：树选择事件 → FBPropertyPanel + FBCanvasItem 联动
+- FBCanvasItem.loadFromData() QML 函数：动态加载 FB 网络视图
+- 新增设备按钮（硬编码 "NewDevice" 占位）
 
 ---
 
