@@ -1,8 +1,12 @@
 #ifndef HUAYAN_IEC61499_SERIALIZER_H
 #define HUAYAN_IEC61499_SERIALIZER_H
 
+#include "FBTypeDefinition.h"
+
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QObject>
+#include <QVector>
 
 class DeviceModel;
 
@@ -39,6 +43,15 @@ public:
     /// @return 新创建的 DeviceModel 指针
     static DeviceModel *deserialize(const QJsonDocument &doc,
                                     QObject *parent = nullptr);
+
+    /// @brief 将 FBTypeDefinition 数组序列化为 JSON 数组
+    static QJsonArray serializeFBTypeDefinitions(
+        const QVector<FBTypeDefinition> &types);
+
+    /// @brief 从 JSON 数组反序列化为 FBTypeDefinition 数组
+    /// @details 无效条目（缺少 typeName）会被记录并跳过，category 为空时默认 "basic"
+    static QVector<FBTypeDefinition> deserializeFBTypeDefinitions(
+        const QJsonArray &json);
 
 private:
     /// 根据 JSON 中的 fbType 创建正确子类实例

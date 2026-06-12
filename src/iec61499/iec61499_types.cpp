@@ -6,5 +6,6 @@
 #include "Connection.h"
 #include "DeviceModel.h"
 #include "FBPort.h"
+#include "FBTypeDefinition.h"
 #include "FbTypes.h"
 #include "FunctionBlock.h"

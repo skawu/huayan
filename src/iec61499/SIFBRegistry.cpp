@@ -55,6 +55,99 @@ void SIFBRegistry::registerPredefinedTypes()
 }
 
 // ═══════════════════════════════════════════════════════════════
+//  内置 SIFB 类型定义（用于 JSON 导出）
+// ═══════════════════════════════════════════════════════════════
+
+QVector<FBTypeDefinition> SIFBRegistry::builtInTypes() const
+{
+    QVector<FBTypeDefinition> types;
+
+    // ── AIBlock ───────────────────────────────────────────────
+    {
+        FBTypeDefinition ai;
+        ai.typeName = QStringLiteral("AIBlock");
+        ai.category = QStringLiteral("basic");
+
+        ai.eventInputs.append({QStringLiteral("UPDATE"),  QStringLiteral("event"), QStringLiteral()});
+        ai.eventOutputs.append({QStringLiteral("UPDATED"), QStringLiteral("event"), QStringLiteral()});
+        ai.eventOutputs.append({QStringLiteral("ERROR"),   QStringLiteral("event"), QStringLiteral()});
+
+        ai.dataInputs.append({QStringLiteral("SCALING_MIN"), QStringLiteral("data"), QStringLiteral("REAL")});
+        ai.dataInputs.append({QStringLiteral("SCALING_MAX"), QStringLiteral("data"), QStringLiteral("REAL")});
+        ai.dataInputs.append({QStringLiteral("FILTER_TC"),   QStringLiteral("data"), QStringLiteral("REAL")});
+
+        ai.dataOutputs.append({QStringLiteral("VALUE"),     QStringLiteral("data"), QStringLiteral("REAL")});
+        ai.dataOutputs.append({QStringLiteral("RAW_VALUE"), QStringLiteral("data"), QStringLiteral("REAL")});
+        ai.dataOutputs.append({QStringLiteral("QUALITY"),   QStringLiteral("data"), QStringLiteral("BOOL")});
+
+        types.append(ai);
+    }
+
+    // ── AOBlock ───────────────────────────────────────────────
+    {
+        FBTypeDefinition ao;
+        ao.typeName = QStringLiteral("AOBlock");
+        ao.category = QStringLiteral("basic");
+
+        ao.eventInputs.append({QStringLiteral("WRITE"),  QStringLiteral("event"), QStringLiteral()});
+        ao.eventOutputs.append({QStringLiteral("WRITTEN"), QStringLiteral("event"), QStringLiteral()});
+        ao.eventOutputs.append({QStringLiteral("ERROR"),   QStringLiteral("event"), QStringLiteral()});
+
+        ao.dataInputs.append({QStringLiteral("VALUE"),       QStringLiteral("data"), QStringLiteral("REAL")});
+        ao.dataInputs.append({QStringLiteral("RANGE_MIN"),   QStringLiteral("data"), QStringLiteral("REAL")});
+        ao.dataInputs.append({QStringLiteral("RANGE_MAX"),   QStringLiteral("data"), QStringLiteral("REAL")});
+        ao.dataInputs.append({QStringLiteral("OUTPUT_TYPE"), QStringLiteral("data"), QStringLiteral("STRING")});
+
+        ao.dataOutputs.append({QStringLiteral("CURRENT_OUTPUT"), QStringLiteral("data"), QStringLiteral("REAL")});
+        ao.dataOutputs.append({QStringLiteral("QUALITY"),        QStringLiteral("data"), QStringLiteral("BOOL")});
+
+        types.append(ao);
+    }
+
+    // ── DIBlock ───────────────────────────────────────────────
+    {
+        FBTypeDefinition di;
+        di.typeName = QStringLiteral("DIBlock");
+        di.category = QStringLiteral("basic");
+
+        di.eventInputs.append({QStringLiteral("UPDATE"),  QStringLiteral("event"), QStringLiteral()});
+        di.eventOutputs.append({QStringLiteral("UPDATED"), QStringLiteral("event"), QStringLiteral()});
+        di.eventOutputs.append({QStringLiteral("ERROR"),   QStringLiteral("event"), QStringLiteral()});
+
+        di.dataInputs.append({QStringLiteral("DEBOUNCE_MS"), QStringLiteral("data"), QStringLiteral("INT")});
+        di.dataInputs.append({QStringLiteral("INVERT"),      QStringLiteral("data"), QStringLiteral("BOOL")});
+
+        di.dataOutputs.append({QStringLiteral("VALUE"),     QStringLiteral("data"), QStringLiteral("BOOL")});
+        di.dataOutputs.append({QStringLiteral("RAW_VALUE"), QStringLiteral("data"), QStringLiteral("BOOL")});
+        di.dataOutputs.append({QStringLiteral("QUALITY"),   QStringLiteral("data"), QStringLiteral("BOOL")});
+
+        types.append(di);
+    }
+
+    // ── DOBlock ───────────────────────────────────────────────
+    {
+        FBTypeDefinition dout;
+        dout.typeName = QStringLiteral("DOBlock");
+        dout.category = QStringLiteral("basic");
+
+        dout.eventInputs.append({QStringLiteral("WRITE"),  QStringLiteral("event"), QStringLiteral()});
+        dout.eventOutputs.append({QStringLiteral("WRITTEN"), QStringLiteral("event"), QStringLiteral()});
+        dout.eventOutputs.append({QStringLiteral("ERROR"),   QStringLiteral("event"), QStringLiteral()});
+
+        dout.dataInputs.append({QStringLiteral("VALUE"),         QStringLiteral("data"), QStringLiteral("BOOL")});
+        dout.dataInputs.append({QStringLiteral("INVERT"),        QStringLiteral("data"), QStringLiteral("BOOL")});
+        dout.dataInputs.append({QStringLiteral("INITIAL_STATE"), QStringLiteral("data"), QStringLiteral("BOOL")});
+
+        dout.dataOutputs.append({QStringLiteral("CURRENT_OUTPUT"), QStringLiteral("data"), QStringLiteral("BOOL")});
+        dout.dataOutputs.append({QStringLiteral("QUALITY"),        QStringLiteral("data"), QStringLiteral("BOOL")});
+
+        types.append(dout);
+    }
+
+    return types;
+}
+
+// ═══════════════════════════════════════════════════════════════
 //  MQTTInputSIFB
 // ═══════════════════════════════════════════════════════════════
 

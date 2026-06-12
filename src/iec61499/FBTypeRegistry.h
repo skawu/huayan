@@ -1,12 +1,14 @@
 #ifndef HUAYAN_IEC61499_FBTYPEREGISTRY_H
 #define HUAYAN_IEC61499_FBTYPEREGISTRY_H
 
+#include "FBTypeDefinition.h"
 #include "FbTypes.h"
 #include "FunctionBlock.h"
 
 #include <QMap>
 #include <QString>
 #include <QStringList>
+#include <QVector>
 #include <functional>
 
 /// @brief 功能块类型注册中心
@@ -38,6 +40,13 @@ public:
     /// @param factory  工厂函数，返回新创建的 FunctionBlock 子类实例
     void registerType(const QString &typeName, FactoryFunc factory);
 
+    /// @brief 通过类型定义注册一个 FB 类型
+    ///
+    /// 存储定义用于导出，并注册一个工厂函数。
+    /// 工厂函数创建 BasicFunctionBlock 并根据定义填充端口。
+    /// @param def 功能块类型定义
+    void registerType(const FBTypeDefinition &def);
+
     /// @brief 按类型名创建 FB 实例
     /// @param typeName 类型标识
     /// @param parent   QObject 父对象（可选）
@@ -55,13 +64,24 @@ public:
     /// @return true 注销成功，false 类型不存在
     bool unregisterType(const QString &typeName);
 
+    /// @brief 获取所有已注册的类型定义
+    /// @return 所有已通过 registerType(FBTypeDefinition) 注册的类型定义列表
+    QVector<FBTypeDefinition> registeredTypes() const;
+
+    /// @brief 批量加载类型定义
+    ///
+    /// 对每个定义调用 registerType(const FBTypeDefinition &)。
+    /// @param types 要加载的类型定义列表
+    void loadFromDefinitions(const QVector<FBTypeDefinition> &types);
+
 private:
     FBTypeRegistry() = default;
     ~FBTypeRegistry() = default;
     FBTypeRegistry(const FBTypeRegistry &) = delete;
     FBTypeRegistry &operator=(const FBTypeRegistry &) = delete;
 
-    QMap<QString, FactoryFunc> factories_; ///< 类型名 → 工厂函数映射
+    QMap<QString, FactoryFunc> factories_;           ///< 类型名 → 工厂函数映射
+    QMap<QString, FBTypeDefinition> definitions_;    ///< 类型名 → 类型定义映射（用于导出）
 };
 
 #endif // HUAYAN_IEC61499_FBTYPEREGISTRY_H

@@ -5,135 +5,100 @@
 
 find_package(Qt6 REQUIRED COMPONENTS Test)
 
-add_executable(IEC61499_ECC_Engine_Test
-    test_ecc_engine.cpp
+# ── Convenience macro for IEC 61499 test targets ────────────
+# Creates a test executable linked against huayan_iec61499_model + Qt6::Test,
+# with proper include directories and CTest registration.
+#
+# Usage:
+#   huayan_add_iec61499_test(my_test_name
+#       SOURCES test_my_feature.cpp
+#       LINK_LIBRARIES additional_lib          # optional
+#   )
+#
+macro(huayan_add_iec61499_test TEST_NAME)
+    set(options APPLESS)
+    set(oneValueArgs)
+    set(multiValueArgs SOURCES LINK_LIBRARIES COMPILE_DEFINITIONS)
+    cmake_parse_arguments(IEC61499_TEST "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
+
+    add_executable(${TEST_NAME}
+        ${IEC61499_TEST_SOURCES}
+    )
+
+    target_link_libraries(${TEST_NAME}
+        PRIVATE
+        huayan_iec61499_model
+        Qt6::Test
+        ${IEC61499_TEST_LINK_LIBRARIES}
+    )
+
+    target_include_directories(${TEST_NAME}
+        PRIVATE
+        ${CMAKE_SOURCE_DIR}/src/iec61499
+    )
+
+    if(IEC61499_TEST_COMPILE_DEFINITIONS)
+        target_compile_definitions(${TEST_NAME}
+            PRIVATE
+            ${IEC61499_TEST_COMPILE_DEFINITIONS}
+        )
+    endif()
+
+    add_test(NAME ${TEST_NAME}
+        COMMAND ${TEST_NAME}
+    )
+
+    set_tests_properties(${TEST_NAME}
+        PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
+endmacro()
+
+# ═══════════════════════════════════════════════════════════
+
+huayan_add_iec61499_test(test_basic_blocks
+    SOURCES test_basic_blocks.cpp
 )
 
-target_link_libraries(IEC61499_ECC_Engine_Test
+huayan_add_iec61499_test(test_ecc_engine
+    SOURCES test_ecc_engine.cpp
+)
+
+huayan_add_iec61499_test(test_fbnetwork_serializer
+    SOURCES test_fbnetwork_serializer.cpp
+)
+
+huayan_add_iec61499_test(test_integration
+    SOURCES test_integration.cpp
+)
+
+huayan_add_iec61499_test(test_model_validator
+    SOURCES test_model_validator.cpp
+    COMPILE_DEFINITIONS TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+)
+
+# ═══════════════════════════════════════════════════════════
+#  FBTypeDefinition / Registry / Adapter 测试（V0.2 序列化）
+# ═══════════════════════════════════════════════════════════
+
+huayan_add_iec61499_test(test_fbtype_definition
+    SOURCES test_fbtype_definition.cpp
+)
+
+huayan_add_iec61499_test(test_fbtype_registry
+    SOURCES test_fbtype_registry.cpp
+)
+
+huayan_add_iec61499_test(test_adapter
+    SOURCES test_adapter.cpp
+)
+
+huayan_add_iec61499_test(test_hy_roundtrip
+    SOURCES test_hy_roundtrip.cpp
+    LINK_LIBRARIES HuayanShared
+)
+target_include_directories(test_hy_roundtrip
     PRIVATE
-    huayan_iec61499_model
-    Qt6::Test
-)
-
-target_include_directories(IEC61499_ECC_Engine_Test
-    PRIVATE
-    ${CMAKE_SOURCE_DIR}/src/iec61499
-)
-
-add_test(NAME IEC61499_ECC_Engine_Test
-    COMMAND IEC61499_ECC_Engine_Test
-)
-
-set_tests_properties(IEC61499_ECC_Engine_Test
-    PROPERTIES
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-)
-
-# FBNetwork + Serializer tests
-add_executable(IEC61499_FBNETWORK
-    test_fbnetwork_serializer.cpp
-)
-
-target_link_libraries(IEC61499_FBNETWORK
-    PRIVATE
-    huayan_iec61499_model
-    Qt6::Test
-)
-
-target_include_directories(IEC61499_FBNETWORK
-    PRIVATE
-    ${CMAKE_SOURCE_DIR}/src/iec61499
-)
-
-add_test(NAME IEC61499_FBNETWORK
-    COMMAND IEC61499_FBNETWORK
-)
-
-set_tests_properties(IEC61499_FBNETWORK
-    PROPERTIES
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-)
-
-# ── IEC 61499 Integration Tests ────────────────────────────
-
-add_executable(IEC61499_INTEGRATION_TESTS
-    test_integration.cpp
-)
-
-target_link_libraries(IEC61499_INTEGRATION_TESTS
-    PRIVATE
-    huayan_iec61499_model
-    Qt6::Test
-)
-
-target_include_directories(IEC61499_INTEGRATION_TESTS
-    PRIVATE
-    ${CMAKE_SOURCE_DIR}/src/iec61499
-)
-
-add_test(NAME IEC61499_INTEGRATION_TESTS
-    COMMAND IEC61499_INTEGRATION_TESTS
-)
-
-set_tests_properties(IEC61499_INTEGRATION_TESTS
-    PROPERTIES
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-)
-
-# ── IEC 61499 Basic Blocks Tests ────────────────────────────────
-
-add_executable(IEC61499_BASICBLOCKS
-    test_basic_blocks.cpp
-)
-
-target_link_libraries(IEC61499_BASICBLOCKS
-    PRIVATE
-    huayan_iec61499_model
-    Qt6::Test
-)
-
-target_include_directories(IEC61499_BASICBLOCKS
-    PRIVATE
-    ${CMAKE_SOURCE_DIR}/src/iec61499
-)
-
-add_test(NAME IEC61499_BASICBLOCKS
-    COMMAND IEC61499_BASICBLOCKS
-)
-
-set_tests_properties(IEC61499_BASICBLOCKS
-    PROPERTIES
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
-)
-
-# ── IEC 61499 Model Validator Tests ──────────────────────────
-
-add_executable(IEC61499_MODEL_VALIDATOR
-    test_model_validator.cpp
-)
-
-target_compile_definitions(IEC61499_MODEL_VALIDATOR
-    PRIVATE
-    TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
-)
-
-target_link_libraries(IEC61499_MODEL_VALIDATOR
-    PRIVATE
-    huayan_iec61499_model
-    Qt6::Test
-)
-
-target_include_directories(IEC61499_MODEL_VALIDATOR
-    PRIVATE
-    ${CMAKE_SOURCE_DIR}/src/iec61499
-)
-
-add_test(NAME IEC61499_MODEL_VALIDATOR
-    COMMAND IEC61499_MODEL_VALIDATOR
-)
-
-set_tests_properties(IEC61499_MODEL_VALIDATOR
-    PROPERTIES
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    ${CMAKE_SOURCE_DIR}/shared
 )
 

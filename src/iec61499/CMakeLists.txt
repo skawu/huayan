@@ -10,6 +10,8 @@ add_library(huayan_iec61499_model STATIC
     Connection.h
     DeviceModel.h
     ECCEngine.h
+    FBTypeDefinition.h
+    FBTypeDefinition.cpp
     ECCEngine.cpp
     FBTypeRegistry.h
     FBTypeRegistry.cpp
@@ -22,6 +24,8 @@ add_library(huayan_iec61499_model STATIC
     Serializer.cpp
     SIFBRegistry.h
     SIFBRegistry.cpp
+    adapter/ProjectDocumentModelAdapter.h
+    adapter/ProjectDocumentModelAdapter.cpp
     iec61499_types.cpp
     blocks/AIBlock.h
     blocks/AIBlock.cpp
@@ -55,6 +59,8 @@ add_library(huayan_iec61499_model STATIC
 target_include_directories(huayan_iec61499_model
     PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
+    PRIVATE
+    ${CMAKE_SOURCE_DIR}/shared
 )
 
 target_link_libraries(huayan_iec61499_model

@@ -1,11 +1,13 @@
 #ifndef HUAYAN_IEC61499_SIFBREGISTRY_H
 #define HUAYAN_IEC61499_SIFBREGISTRY_H
 
+#include "FBTypeDefinition.h"
 #include "FunctionBlock.h"
 
 #include <QMap>
 #include <QString>
 #include <QStringList>
+#include <QVector>
 #include <functional>
 
 /// @brief 服务接口功能块（SIFB）注册表
@@ -44,6 +46,13 @@ public:
     ///
     /// 建议在应用启动初期调用一次。
     static void registerPredefinedTypes();
+
+    /// @brief 获取内置 SIFB 的类型定义
+    ///
+    /// 返回所有硬编码内置 SIFB（AIBlock、AOBlock、DIBlock、DOBlock）的
+    /// FBTypeDefinition 列表，用于 JSON 导出。
+    /// @return 内置 SIFB 类型定义列表
+    QVector<FBTypeDefinition> builtInTypes() const;
 
 private:
     SIFBRegistry() = default;

@@ -2,6 +2,7 @@
 
 #include "Connection.h"
 #include "DeviceModel.h"
+#include "FBTypeDefinition.h"
 #include "FbTypes.h"
 #include "FunctionBlock.h"
 #include "blocks/AIBlock.h"
@@ -19,6 +20,46 @@ QJsonDocument Serializer::serialize(const DeviceModel *model)
 
     QJsonObject root = model->toJson();
     return QJsonDocument(root);
+}
+
+// ── FBTypeDefinition 数组序列化 ──────────────────────────────
+
+QJsonArray Serializer::serializeFBTypeDefinitions(
+    const QVector<FBTypeDefinition> &types)
+{
+    QJsonArray arr;
+    for (const auto &def : types)
+        arr.append(def.toJson());
+    return arr;
+}
+
+QVector<FBTypeDefinition> Serializer::deserializeFBTypeDefinitions(
+    const QJsonArray &json)
+{
+    QVector<FBTypeDefinition> result;
+    result.reserve(json.size());
+
+    for (const auto &v : json) {
+        const QJsonObject obj = v.toObject();
+
+        // 验证：缺少 typeName 的条目跳过
+        if (!obj.contains(QStringLiteral("typeName"))
+            || obj.value(QStringLiteral("typeName")).toString().trimmed().isEmpty()) {
+            qWarning() << "Serializer::deserializeFBTypeDefinitions: "
+                           "skipping entry with missing or empty typeName";
+            continue;
+        }
+
+        FBTypeDefinition def = FBTypeDefinition::fromJson(obj);
+
+        // 默认 category
+        if (def.category.isEmpty())
+            def.category = QStringLiteral("basic");
+
+        result.append(def);
+    }
+
+    return result;
 }
 
 // ── 反序列化 ──────────────────────────────────────────────────

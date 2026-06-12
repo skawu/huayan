@@ -1,18 +1,24 @@
 #include "DeviceModelEditorController.h"
 
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QStandardItemModel>
 #include <QStandardItem>
 #include <QModelIndex>
+#include <QDir>
 #include <QFileInfo>
 #include <QDateTime>
+#include <QDebug>
 
 // IEC 61499 model headers
 #include <DeviceModel.h>
 #include <FunctionBlock.h>
 #include <Serializer.h>
+#include <FBTypeRegistry.h>
+#include <SIFBRegistry.h>
+#include <adapter/ProjectDocumentModelAdapter.h>
 #include <validator/validator.h>
 #include <validator/validation_result.h>
 
@@ -93,16 +99,71 @@ bool DeviceModelEditorController::loadFromFile(const QString &filePath)
         return false;
     }
 
-    QString content = QString::fromUtf8(file.readAll());
+    const QByteArray content = file.readAll();
     file.close();
 
-    // Check for .hy extension — Huayan project files may wrap device model
-    // We try direct JSON parse first, then fallback to project document extraction
-    bool ok = loadFromJson(content);
-    if (!ok) {
-        emit errorMessage(tr("文件加载失败: %1").arg(filePath));
+    QJsonParseError error;
+    QJsonDocument doc = QJsonDocument::fromJson(content, &error);
+    if (error.error != QJsonParseError::NoError) {
+        emit errorMessage(tr("JSON 解析失败: %1").arg(error.errorString()));
+        return false;
     }
-    return ok;
+
+    if (!doc.isObject()) {
+        emit errorMessage(tr("文件 JSON 不是对象格式"));
+        return false;
+    }
+
+    const QJsonObject root = doc.object();
+
+    // ── Format detection ──
+    // ProjectDocument format: has "documentVersion" or "schemaVersion" field
+    // Standalone format: direct DeviceModel JSON (legacy)
+    if (root.contains(QStringLiteral("documentVersion"))
+        || root.contains(QStringLiteral("schemaVersion"))) {
+        qInfo() << "DeviceModelEditorController: detected ProjectDocument format";
+
+        // Extract deviceModel via adapter
+        const QJsonObject dmObj = root.value(QStringLiteral("deviceModel")).toObject();
+        DeviceModel *newDevice = ProjectDocumentModelAdapter::deviceModelFromJson(dmObj);
+        if (!newDevice) {
+            emit errorMessage(tr("ProjectDocument 格式中未找到 deviceModel"));
+            return false;
+        }
+
+        // Extract FB type definitions from fbTypes.entries
+        const QJsonObject fbTypesObj = root.value(QStringLiteral("fbTypes")).toObject();
+        const QJsonArray fbEntries = fbTypesObj.value(QStringLiteral("entries")).toArray();
+        if (!fbEntries.isEmpty()) {
+            ProjectDocumentModelAdapter::fbTypesFromJson(FBTypeRegistry::instance(), fbEntries);
+            qInfo() << "DeviceModelEditorController: loaded" << fbEntries.size()
+                     << "FB type definitions from ProjectDocument";
+        }
+
+        // Replace current device
+        if (m_device)
+            delete m_device;
+        m_device = newDevice;
+        rebuildTree();
+        emit deviceModelChanged();
+        return true;
+    }
+
+    // Legacy standalone DeviceModel format
+    qInfo() << "DeviceModelEditorController: detected standalone DeviceModel format";
+
+    DeviceModel *newDevice = Serializer::deserialize(doc);
+    if (!newDevice) {
+        emit errorMessage(tr("反序列化失败：无法创建设备模型"));
+        return false;
+    }
+
+    if (m_device)
+        delete m_device;
+    m_device = newDevice;
+    rebuildTree();
+    emit deviceModelChanged();
+    return true;
 }
 
 bool DeviceModelEditorController::saveToFile(const QString &filePath)
@@ -113,13 +174,42 @@ bool DeviceModelEditorController::saveToFile(const QString &filePath)
     }
 
     QFile file(filePath);
+    QFileInfo info(file);
+    if (!info.dir().exists() && !info.dir().mkpath(QStringLiteral("."))) {
+        emit errorMessage(tr("无法创建目标目录"));
+        return false;
+    }
+
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
         emit errorMessage(tr("无法写入文件: %1").arg(filePath));
         return false;
     }
 
-    QString json = saveToJson();
-    file.write(json.toUtf8());
+    // ── Build ProjectDocument-format JSON ──
+    QJsonObject root;
+    root[QStringLiteral("documentVersion")] = QStringLiteral("1.0.0");
+    root[QStringLiteral("documentType")]    = QStringLiteral("huayan-project");
+    root[QStringLiteral("storageFormat")]    = QStringLiteral("json");
+
+    // Serialize deviceModel via adapter
+    const QJsonObject dmObj =
+        ProjectDocumentModelAdapter::deviceModelToJson(m_device);
+    if (!dmObj.isEmpty())
+        root[QStringLiteral("deviceModel")] = dmObj;
+
+    // Serialize FB type definitions via adapter (merged from both registries)
+    const QJsonArray fbArr =
+        ProjectDocumentModelAdapter::fbTypesToJson(
+            FBTypeRegistry::instance(),
+            SIFBRegistry::instance());
+    if (!fbArr.isEmpty()) {
+        QJsonObject fbTypesObj;
+        fbTypesObj[QStringLiteral("entries")] = fbArr;
+        root[QStringLiteral("fbTypes")] = fbTypesObj;
+    }
+
+    QJsonDocument doc(root);
+    file.write(doc.toJson(QJsonDocument::Indented));
     file.close();
     return true;
 }
