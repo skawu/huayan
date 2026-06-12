@@ -2,12 +2,14 @@
 #include <QJsonDocument>
 #include <QFile>
 #include <QDir>
+#include <memory>
 
 #include "Connection.h"
 #include "DeviceModel.h"
 #include "Serializer.h"
 #include "SIFBRegistry.h"
-#include "validator/validator.h"
+#include "validator/IModelValidator.h"
+#include "validator/DefaultModelValidator.h"
 #include "validator/validation_result.h"
 
 #ifndef TEST_DATA_DIR
@@ -23,6 +25,9 @@ class TestModelValidator : public QObject
     Q_OBJECT
 
 private:
+    /// 共享验证器实例（通过接口多态访问）
+    std::unique_ptr<IModelValidator> m_validator;
+
     /// 加载 .hy 文件并反序列化
     static DeviceModel *loadHyFile(const QString &filename)
     {
@@ -45,6 +50,7 @@ private slots:
     void initTestCase()
     {
         SIFBRegistry::registerPredefinedTypes();
+        m_validator = std::make_unique<DefaultModelValidator>();
     }
 
     // ── Test 1: Type mismatch errors ─────────────────────────
@@ -77,7 +83,7 @@ void TestModelValidator::testTypeMismatch()
     DeviceModel *model = loadHyFile(QStringLiteral("data/type_mismatch_error.hy"));
     QVERIFY(model != nullptr);
 
-    ValidationResult result = Validator::validate(*model);
+    ValidationResult result = m_validator->validate(*model);
     QVERIFY(result.hasErrors());
 
     // 检查 EventConnection 目标端口不是事件端口的错误
@@ -104,7 +110,7 @@ void TestModelValidator::testUnconnectedInput()
     DeviceModel *model = loadHyFile(QStringLiteral("data/unconnected_input_warning.hy"));
     QVERIFY(model != nullptr);
 
-    ValidationResult result = Validator::validate(*model);
+    ValidationResult result = m_validator->validate(*model);
 
     // 检查 DI2 未连接的 WARNING
     bool foundUnconnectedDI2 = false;
@@ -131,7 +137,7 @@ void TestModelValidator::testCycleAndDangling()
     DeviceModel *model = loadHyFile(QStringLiteral("data/cycle_dangling.hy"));
     QVERIFY(model != nullptr);
 
-    ValidationResult result = Validator::validate(*model);
+    ValidationResult result = m_validator->validate(*model);
 
     // 检查循环依赖 WARNING
     bool foundCycle = false;
@@ -165,7 +171,7 @@ void TestModelValidator::testCompositeAndNameDup()
     DeviceModel *model = loadHyFile(QStringLiteral("data/composite_name_dup.hy"));
     QVERIFY(model != nullptr);
 
-    ValidationResult result = Validator::validate(*model);
+    ValidationResult result = m_validator->validate(*model);
     QVERIFY(result.hasErrors());
 
     // 检查 CompositeFB 子端口未连接的 ERROR
@@ -200,7 +206,7 @@ void TestModelValidator::testSIFBConfig()
     DeviceModel *model = loadHyFile(QStringLiteral("data/sifb_invalid.hy"));
     QVERIFY(model != nullptr);
 
-    ValidationResult result = Validator::validate(*model);
+    ValidationResult result = m_validator->validate(*model);
 
     // 检查 SIFB_Bad 适配器类型未注册的 WARNING
     bool foundSIFBWarning = false;
@@ -235,7 +241,7 @@ void TestModelValidator::testEmptyDeviceModel()
     model.setName(QStringLiteral("EmptyDevice"));
     model.setDeviceId(QStringLiteral("ED1"));
 
-    ValidationResult result = Validator::validate(model);
+    ValidationResult result = m_validator->validate(model);
     QVERIFY(result.issues.isEmpty());
 }
 
@@ -249,7 +255,7 @@ void TestModelValidator::testEmptyFBNetwork()
     for (auto *resource : model->resources) {
         auto *net = resource->fbNetwork();
         if (net && net->functionBlocks.isEmpty()) {
-            ValidationResult result = Validator::validate(*net);
+            ValidationResult result = m_validator->validate(*net);
             QVERIFY(result.issues.isEmpty());
             break;
         }
@@ -269,7 +275,7 @@ void TestModelValidator::testSingleFBNoConnections()
         if (net && net->functionBlocks.size() == 1
             && net->eventConnections.isEmpty()
             && net->dataConnections.isEmpty()) {
-            ValidationResult result = Validator::validate(*net);
+            ValidationResult result = m_validator->validate(*net);
             // 单个未连接的 FB 应该产生 input unconnected 警告
             bool foundUnconnected = false;
             for (const auto &i : result.issues) {
@@ -303,7 +309,7 @@ void TestModelValidator::testDuplicateFBName()
 
     model.resources.append(res);
 
-    ValidationResult result = Validator::validate(model);
+    ValidationResult result = m_validator->validate(model);
     // 至少应当检测到重复名称
     QVERIFY(!result.issues.isEmpty());
 }
@@ -341,7 +347,7 @@ void TestModelValidator::testOnlyDataConnections()
 
     model.resources.append(res);
 
-    ValidationResult result = Validator::validate(model);
+    ValidationResult result = m_validator->validate(model);
     // 仅数据连接没有事件连接，应产生 unconnected event inputs 警告
     bool foundEventWarning = false;
     for (const auto &i : result.issues) {
@@ -370,7 +376,7 @@ void TestModelValidator::testFBWithNoPorts()
 
     model.resources.append(res);
 
-    ValidationResult result = Validator::validate(model);
+    ValidationResult result = m_validator->validate(model);
     // 无端口的 FB 本身不应报错（没有可连接的东西）
     QVERIFY(!result.hasErrors());
 }

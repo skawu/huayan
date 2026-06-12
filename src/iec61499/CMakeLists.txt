@@ -41,6 +41,9 @@ add_library(huayan_iec61499_model STATIC
     blocks/PIDBlock.h
     blocks/PIDBlock.cpp
     validator/validation_result.h
+    validator/IModelValidator.h
+    validator/DefaultModelValidator.h
+    validator/DefaultModelValidator.cpp
     validator/connection_type_check.h
     validator/connection_type_check.cpp
     validator/unconnected_input_check.h

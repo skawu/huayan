@@ -1,23 +1,27 @@
 #ifndef HUAYAN_IEC61499_VALIDATOR_VALIDATOR_H
 #define HUAYAN_IEC61499_VALIDATOR_VALIDATOR_H
 
-#include "validation_result.h"
+#include "IModelValidator.h"
+#include "DefaultModelValidator.h"
 
 class DeviceModel;
 class FBNetwork;
 
-/// @brief FB 网络静态验证器入口
+/// @brief FB 网络静态验证器入口（便捷包装）
 ///
 /// 对 DeviceModel 或 FBNetwork 运行全部 7 类验证规则。
+/// 内部委托给 DefaultModelValidator 实现。
 ///
-/// 使用方式:
+/// 新代码建议直接使用 IModelValidator 接口以支持多态插拔:
 /// @code
-///   // 验证整个 DeviceModel
-///   ValidationResult r = Validator::validate(deviceModel);
+///   std::unique_ptr<IModelValidator> validator =
+///       std::make_unique<DefaultModelValidator>();
+///   ValidationResult r = validator->validate(deviceModel);
+/// @endcode
 ///
-///   // 验证单个 FBNetwork
-///   FBNetwork *net = resource->fbNetwork();
-///   ValidationResult r2 = Validator::validate(*net);
+/// 原有静态函数保持兼容:
+/// @code
+///   ValidationResult r = Validator::validate(deviceModel);
 /// @endcode
 namespace Validator {
     /// @brief 对整个 DeviceModel 运行全部验证规则
