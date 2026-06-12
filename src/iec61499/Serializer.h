@@ -1,6 +1,7 @@
 #ifndef HUAYAN_IEC61499_SERIALIZER_H
 #define HUAYAN_IEC61499_SERIALIZER_H
 
+#include "CompositeFBTypeDefinition.h"
 #include "FBTypeDefinition.h"
 
 #include <QJsonArray>
@@ -51,6 +52,15 @@ public:
     /// @brief 从 JSON 数组反序列化为 FBTypeDefinition 数组
     /// @details 无效条目（缺少 typeName）会被记录并跳过，category 为空时默认 "basic"
     static QVector<FBTypeDefinition> deserializeFBTypeDefinitions(
+        const QJsonArray &json);
+
+    /// @brief 将 CompositeFBTypeDefinition 数组序列化为 JSON 数组
+    static QJsonArray serializeCompositeFBTypeDefinitions(
+        const QVector<CompositeFBTypeDefinition> &types);
+
+    /// @brief 从 JSON 数组反序列化为 CompositeFBTypeDefinition 数组
+    /// @details 无效条目（缺少 typeName）会被记录并跳过，category 为空时默认 "composite"
+    static QVector<CompositeFBTypeDefinition> deserializeCompositeFBTypeDefinitions(
         const QJsonArray &json);
 
 private:

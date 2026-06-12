@@ -1,5 +1,8 @@
 #include "FBTypeRegistry.h"
 
+#include "CompositeFBTypeDefinition.h"
+#include "FunctionBlock.h"
+
 // ═══════════════════════════════════════════════════════════════
 //  FBTypeRegistry
 // ═══════════════════════════════════════════════════════════════
@@ -49,6 +52,27 @@ bool FBTypeRegistry::unregisterType(const QString &typeName)
 // ═══════════════════════════════════════════════════════════════
 //  JSON 导入/导出
 // ═══════════════════════════════════════════════════════════════
+
+void FBTypeRegistry::registerType(const CompositeFBTypeDefinition &def)
+{
+    if (def.meta.typeName.isEmpty())
+        return;
+
+    compositeDefs_.insert(def.meta.typeName, def);
+    definitions_.insert(def.meta.typeName, def.meta);
+    factories_.insert(def.meta.typeName, [this, typeName = def.meta.typeName]() -> FunctionBlock * {
+        auto it = compositeDefs_.constFind(typeName);
+        if (it != compositeDefs_.constEnd()) {
+            return new CompositeFunctionBlock(it.value());
+        }
+        return nullptr;
+    });
+}
+
+QVector<CompositeFBTypeDefinition> FBTypeRegistry::compositeDefinitions() const
+{
+    return compositeDefs_.values();
+}
 
 void FBTypeRegistry::registerType(const FBTypeDefinition &def)
 {
@@ -109,3 +133,7 @@ void FBTypeRegistry::loadFromDefinitions(const QVector<FBTypeDefinition> &types)
     for (const auto &def : types)
         registerType(def);
 }
+
+// ═══════════════════════════════════════════════════════════════
+//  Serialization
+// ═══════════════════════════════════════════════════════════════

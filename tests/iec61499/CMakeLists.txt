@@ -102,3 +102,23 @@ target_include_directories(test_hy_roundtrip
     ${CMAKE_SOURCE_DIR}/shared
 )
 
+# ═══════════════════════════════════════════════════════════
+#  Composite FB 类型 / 运行时 / 注册 / 适配器 测试（Task 6）
+# ═══════════════════════════════════════════════════════════
+
+huayan_add_iec61499_test(test_composite_fb_type
+    SOURCES test_composite_fb_type.cpp
+)
+
+huayan_add_iec61499_test(test_composite_fb_runtime
+    SOURCES test_composite_fb_runtime.cpp
+)
+
+huayan_add_iec61499_test(test_composite_fb_registry
+    SOURCES test_composite_fb_registry.cpp
+)
+
+huayan_add_iec61499_test(test_composite_fb_adapter
+    SOURCES test_composite_fb_adapter.cpp
+)
+

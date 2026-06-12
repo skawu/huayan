@@ -34,6 +34,14 @@ struct EventConnection
         c.targetPort  = json.value(QStringLiteral("targetPort")).toString();
         return c;
     }
+
+    bool operator==(const EventConnection &other) const
+    {
+        return sourceBlock == other.sourceBlock
+            && sourcePort == other.sourcePort
+            && targetBlock == other.targetBlock
+            && targetPort == other.targetPort;
+    }
 };
 
 /// @brief 数据连接
@@ -65,6 +73,14 @@ struct DataConnection
         c.targetBlock = json.value(QStringLiteral("targetBlock")).toString();
         c.targetPort  = json.value(QStringLiteral("targetPort")).toString();
         return c;
+    }
+
+    bool operator==(const DataConnection &other) const
+    {
+        return sourceBlock == other.sourceBlock
+            && sourcePort == other.sourcePort
+            && targetBlock == other.targetBlock
+            && targetPort == other.targetPort;
     }
 };
 

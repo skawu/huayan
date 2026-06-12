@@ -1,6 +1,7 @@
 #ifndef HUAYAN_IEC61499_FBTYPEREGISTRY_H
 #define HUAYAN_IEC61499_FBTYPEREGISTRY_H
 
+#include "CompositeFBTypeDefinition.h"
 #include "FBTypeDefinition.h"
 #include "FbTypes.h"
 #include "FunctionBlock.h"
@@ -68,6 +69,17 @@ public:
     /// @return 所有已通过 registerType(FBTypeDefinition) 注册的类型定义列表
     QVector<FBTypeDefinition> registeredTypes() const;
 
+    /// @brief 注册一个复合 FB 类型
+    ///
+    /// 存储 CompositeFBTypeDefinition 用于导出，并注册工厂函数。
+    /// 工厂函数创建 CompositeFunctionBlock 并根据定义填充子 FB 实例和连接。
+    /// @param def 复合功能块类型定义
+    void registerType(const CompositeFBTypeDefinition &def);
+
+    /// @brief 获取所有已注册的复合类型定义
+    /// @return 所有已通过 registerType(CompositeFBTypeDefinition) 注册的复合类型定义列表
+    QVector<CompositeFBTypeDefinition> compositeDefinitions() const;
+
     /// @brief 批量加载类型定义
     ///
     /// 对每个定义调用 registerType(const FBTypeDefinition &)。
@@ -82,6 +94,7 @@ private:
 
     QMap<QString, FactoryFunc> factories_;           ///< 类型名 → 工厂函数映射
     QMap<QString, FBTypeDefinition> definitions_;    ///< 类型名 → 类型定义映射（用于导出）
+    QMap<QString, CompositeFBTypeDefinition> compositeDefs_; ///< 类型名 → 复合类型定义映射
 };
 
 #endif // HUAYAN_IEC61499_FBTYPEREGISTRY_H

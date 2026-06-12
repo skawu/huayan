@@ -12,6 +12,8 @@ add_library(huayan_iec61499_model STATIC
     ECCEngine.h
     FBTypeDefinition.h
     FBTypeDefinition.cpp
+    CompositeFBTypeDefinition.h
+    CompositeFBTypeDefinition.cpp
     ECCEngine.cpp
     FBTypeRegistry.h
     FBTypeRegistry.cpp
@@ -20,6 +22,7 @@ add_library(huayan_iec61499_model STATIC
     FBPort.h
     FbTypes.h
     FunctionBlock.h
+    FunctionBlock.cpp
     Serializer.h
     Serializer.cpp
     SIFBRegistry.h

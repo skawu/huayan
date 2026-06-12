@@ -62,6 +62,41 @@ QVector<FBTypeDefinition> Serializer::deserializeFBTypeDefinitions(
     return result;
 }
 
+// ── CompositeFBTypeDefinition 数组序列化 ─────────────────────
+
+QJsonArray Serializer::serializeCompositeFBTypeDefinitions(
+    const QVector<CompositeFBTypeDefinition> &types)
+{
+    QJsonArray arr;
+    for (const auto &def : types)
+        arr.append(def.toJson());
+    return arr;
+}
+
+QVector<CompositeFBTypeDefinition> Serializer::deserializeCompositeFBTypeDefinitions(
+    const QJsonArray &json)
+{
+    QVector<CompositeFBTypeDefinition> result;
+    result.reserve(json.size());
+
+    for (const auto &v : json) {
+        const QJsonObject obj = v.toObject();
+
+        if (!obj.contains(QStringLiteral("typeName"))
+            || obj.value(QStringLiteral("typeName")).toString().trimmed().isEmpty()
+            || !obj.contains(QStringLiteral("internalNetwork"))) {
+            qWarning() << "Serializer::deserializeCompositeFBTypeDefinitions: "
+                           "skipping entry with missing typeName or internalNetwork";
+            continue;
+        }
+
+        CompositeFBTypeDefinition def = CompositeFBTypeDefinition::fromJson(obj);
+        result.append(def);
+    }
+
+    return result;
+}
+
 // ── 反序列化 ──────────────────────────────────────────────────
 
 DeviceModel *Serializer::deserialize(const QJsonDocument &doc,

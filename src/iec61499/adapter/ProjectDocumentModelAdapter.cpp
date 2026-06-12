@@ -1,5 +1,6 @@
 #include "adapter/ProjectDocumentModelAdapter.h"
 
+#include "CompositeFBTypeDefinition.h"
 #include "Serializer.h"
 #include "FBTypeRegistry.h"
 #include "SIFBRegistry.h"
@@ -44,22 +45,47 @@ QJsonArray ProjectDocumentModelAdapter::fbTypesToJson(
     const FBTypeRegistry &registry,
     const SIFBRegistry &sifbRegistry)
 {
-    // 合并通用注册中心类型 + SIFB 内置类型
-    QVector<FBTypeDefinition> allTypes = registry.registeredTypes();
-    allTypes.append(sifbRegistry.builtInTypes());
+    // 1. Collect basic/SIFB types (existing logic)
+    QVector<FBTypeDefinition> allBasic;
+    allBasic.append(registry.registeredTypes());
+    allBasic.append(sifbRegistry.builtInTypes());
 
-    return Serializer::serializeFBTypeDefinitions(allTypes);
+    // 2. Serialize basic/SIFB types
+    QJsonArray result = Serializer::serializeFBTypeDefinitions(allBasic);
+
+    // 3. Append composite types with the "internalNetwork" field
+    QVector<CompositeFBTypeDefinition> composites = registry.compositeDefinitions();
+    QJsonArray compositeArr = Serializer::serializeCompositeFBTypeDefinitions(composites);
+    for (const auto &v : compositeArr)
+        result.append(v);
+
+    return result;
 }
 
 void ProjectDocumentModelAdapter::fbTypesFromJson(
     FBTypeRegistry &registry,
     const QJsonArray &json)
 {
-    const QVector<FBTypeDefinition> types =
-        Serializer::deserializeFBTypeDefinitions(json);
+    // 1. Collect basic types (entries WITHOUT internalNetwork field)
+    QJsonArray basicArr;
+    QJsonArray compositeArr;
+    for (const auto &v : json) {
+        QJsonObject obj = v.toObject();
+        if (obj.contains(QStringLiteral("internalNetwork"))) {
+            compositeArr.append(obj);
+        } else {
+            basicArr.append(obj);
+        }
+    }
 
-    if (!types.isEmpty())
-        registry.loadFromDefinitions(types);
+    // 2. Load basic types (existing logic)
+    QVector<FBTypeDefinition> basic = Serializer::deserializeFBTypeDefinitions(basicArr);
+    registry.loadFromDefinitions(basic);
+
+    // 3. Load composite types
+    QVector<CompositeFBTypeDefinition> composites = Serializer::deserializeCompositeFBTypeDefinitions(compositeArr);
+    for (const auto &def : composites)
+        registry.registerType(def);
 }
 
 // ── 完整文档桥接（便捷方法）───────────────────────────────────

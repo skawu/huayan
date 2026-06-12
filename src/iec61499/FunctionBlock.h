@@ -1,6 +1,7 @@
 #ifndef HUAYAN_IEC61499_FUNCTIONBLOCK_H
 #define HUAYAN_IEC61499_FUNCTIONBLOCK_H
 
+#include "CompositeFBTypeDefinition.h"
 #include "Connection.h"
 #include "FBPort.h"
 #include "FbTypes.h"
@@ -11,6 +12,7 @@
 #include <QObject>
 #include <QString>
 #include <QVariantMap>
+#include <QVector>
 
 /// @brief 功能块基类
 ///
@@ -287,6 +289,10 @@ public:
     explicit CompositeFunctionBlock(QObject *parent = nullptr)
         : FunctionBlock(parent) { fbType_ = FBType::COMPOSITE; }
 
+    explicit CompositeFunctionBlock(const CompositeFBTypeDefinition &def, QObject *parent = nullptr);
+
+    bool initialize();
+
     QList<FunctionBlock *> children;            ///< 子功能块列表（由外部管理生命周期）
     QList<EventConnection> eventConnections;    ///< 内部事件连接
     QList<DataConnection> dataConnections;      ///< 内部数据连接
@@ -316,6 +322,9 @@ public:
         for (const auto &v : ecArr) eventConnections.append(EventConnection::fromJson(v.toObject()));
         for (const auto &v : dcArr) dataConnections.append(DataConnection::fromJson(v.toObject()));
     }
+
+private:
+    CompositeFBTypeDefinition m_definition;
 };
 
 /// @brief 服务接口功能块（Service Interface Function Block）
