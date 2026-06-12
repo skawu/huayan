@@ -207,6 +207,26 @@ RowLayout {
             visible: root.designerContext.activeSidebarSection === "deviceModel"
             spacing: 6
 
+            // ── Device model toolbar ──
+            Row {
+                spacing: 8
+                Layout.fillWidth: true
+                Layout.leftMargin: 8
+                Layout.topMargin: 8
+
+                Button {
+                    text: "＋ 新建设备"
+                    font.pixelSize: 12
+                    font.family: root.bodyFont
+                    palette.buttonText: root.inkColor
+                    palette.button: root.panelSoftColor
+                    onClicked: {
+                        // Simple dialog for device name
+                        deviceModelEditor.newDeviceModel("NewDevice")
+                    }
+                }
+            }
+
             // Top row: device tree (left) + FB property panel (right)
             RowLayout {
                 Layout.fillWidth: true
@@ -234,9 +254,7 @@ RowLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     controller: root.deviceModelEditor
-                    selectedFBName: root.deviceModelEditor ? "" : ""
-                    selectedFBDataInputs: []
-                    selectedFBDataOutputs: []
+                    selectedFBName: ""
                     panelColor: root.designerContext.panel
                     panelAltColor: root.designerContext.panelAlt
                     panelSoftColor: root.designerContext.panelSoft
@@ -400,5 +418,40 @@ RowLayout {
         onApplyActionRequested: root.designerContext.applyInspectorAction()
         onRemoveActionRequested: function(triggerName) { root.designerContext.removeInspectorAction(triggerName) }
         onClearActionEditorRequested: root.designerContext.clearInspectorActionEditor()
+        }
+
+        // ── Tree selection → panel wiring ──
+        Connections {
+            target: deviceModelEditor
+            function onTreeSelectionChanged(itemName, itemType) {
+                // itemType: 0=device, 1=resource, 2=fbnetwork, 3=functionblock
+
+                if (itemType === 3 && itemName) {
+                    // FunctionBlock selected - populate FBPropertyPanel
+                    fbPropertyPanel.selectedFBName = itemName
+                    var typeInfo = deviceModelEditor.selectedFBTypeInfo
+                    fbPropertyPanel.selectedFBEventInputs = typeInfo.eventInputs || []
+                    fbPropertyPanel.selectedFBEventOutputs = typeInfo.eventOutputs || []
+                    fbPropertyPanel.selectedFBDataInputs = typeInfo.dataInputs || []
+                    fbPropertyPanel.selectedFBDataOutputs = typeInfo.dataOutputs || []
+                } else if (itemType === 2) {
+                    // FBNetwork selected - load FBs into FBCanvasItem
+                    var networkData = deviceModelEditor.selectedFBNetworkData
+                    fbCanvasItem.loadFromData(networkData.functionBlocks || [], networkData.connections || [])
+                    // Clear FBPropertyPanel since no FB is selected
+                    fbPropertyPanel.selectedFBName = ""
+                    fbPropertyPanel.selectedFBEventInputs = []
+                    fbPropertyPanel.selectedFBEventOutputs = []
+                    fbPropertyPanel.selectedFBDataInputs = []
+                    fbPropertyPanel.selectedFBDataOutputs = []
+                } else {
+                    // Device or Resource selected - clear panels
+                    fbPropertyPanel.selectedFBName = ""
+                    fbPropertyPanel.selectedFBEventInputs = []
+                    fbPropertyPanel.selectedFBEventOutputs = []
+                    fbPropertyPanel.selectedFBDataInputs = []
+                    fbPropertyPanel.selectedFBDataOutputs = []
+                }
+            }
+        }
     }
-}

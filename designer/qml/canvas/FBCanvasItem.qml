@@ -61,6 +61,43 @@ Rectangle {
     signal fbRemoved(int index)
     signal clearCanvasRequested()
 
+    // ── 从数据加载 ──
+    function loadFromData(functionBlocks, connections) {
+        root.clearCanvas()
+
+        for (var i = 0; i < functionBlocks.length; i++) {
+            var fb = functionBlocks[i]
+            root.fbModel.push({
+                fbName: fb.fbName || "",
+                fbType: fb.fbType || "BASIC",
+                x: fb.x || 0,
+                y: fb.y || 0,
+                eventInputs: fb.eventInputs || [],
+                eventOutputs: fb.eventOutputs || [],
+                dataInputs: fb.dataInputs || [],
+                dataOutputs: fb.dataOutputs || []
+            })
+        }
+
+        for (var j = 0; j < connections.length; j++) {
+            var conn = connections[j]
+            root.connectionModel.push({
+                type: conn.type || "event",
+                x1: conn.x1 || 0,
+                y1: conn.y1 || 0,
+                x2: conn.x2 || 0,
+                y2: conn.y2 || 0,
+                sourceBlock: conn.sourceBlock || "",
+                sourcePort: conn.sourcePort || "",
+                targetBlock: conn.targetBlock || "",
+                targetPort: conn.targetPort || ""
+            })
+        }
+
+        root.fbModel = root.fbModel  // trigger binding
+        root.connectionModel = root.connectionModel  // trigger binding
+    }
+
     // ── Snapping ──
     function snapToGrid(value) {
         return Math.round(value / root.gridSize) * root.gridSize

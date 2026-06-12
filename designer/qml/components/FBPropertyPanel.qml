@@ -86,6 +86,42 @@ Rectangle {
             }
 
             TabButton {
+                text: "事件入"
+                font.pixelSize: 10
+                font.family: root.bodyFontFamily
+                implicitWidth: 60
+                implicitHeight: 26
+                background: Rectangle {
+                    color: parent.checked ? root.accentSoftColor : "transparent"
+                    radius: 4
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: parent.checked ? root.accentColor : root.mutedInkColor
+                    font: parent.font
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
+            TabButton {
+                text: "事件出"
+                font.pixelSize: 10
+                font.family: root.bodyFontFamily
+                implicitWidth: 60
+                implicitHeight: 26
+                background: Rectangle {
+                    color: parent.checked ? root.accentSoftColor : "transparent"
+                    radius: 4
+                }
+                contentItem: Text {
+                    text: parent.text
+                    color: parent.checked ? root.accentColor : root.mutedInkColor
+                    font: parent.font
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
+            TabButton {
                 text: "数据入"
                 font.pixelSize: 10
                 font.family: root.bodyFontFamily
@@ -133,7 +169,53 @@ Rectangle {
                 anchors.fill: parent
                 currentIndex: portTabBar.currentIndex
 
-                // Tab 0: Data Inputs
+                // Tab 0: Event Inputs
+                Item {
+                    clip: true
+                    ListView {
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        model: root.selectedFBEventInputs || []
+                        delegate: Rectangle {
+                            width: parent ? parent.width : 200
+                            height: 32
+                            color: "transparent"
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                x: 8
+                                text: modelData.name || modelData
+                                color: root.inkColor
+                                font.pixelSize: 12
+                                font.family: root.monoFontFamily
+                            }
+                        }
+                    }
+                }
+
+                // Tab 1: Event Outputs
+                Item {
+                    clip: true
+                    ListView {
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        model: root.selectedFBEventOutputs || []
+                        delegate: Rectangle {
+                            width: parent ? parent.width : 200
+                            height: 32
+                            color: "transparent"
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                x: 8
+                                text: modelData.name || modelData
+                                color: root.inkColor
+                                font.pixelSize: 12
+                                font.family: root.monoFontFamily
+                            }
+                        }
+                    }
+                }
+
+                // Tab 2: Data Inputs
                 ListView {
                     id: dataInputList
                     model: root.selectedFBDataInputs
@@ -190,7 +272,7 @@ Rectangle {
                     }
                 }
 
-                // Tab 1: Data Outputs
+                // Tab 3: Data Outputs
                 ListView {
                     id: dataOutputList
                     model: root.selectedFBDataOutputs

@@ -1230,6 +1230,10 @@ ApplicationWindow {
             return "Outline"
         case "preview":
             return "Preview"
+        case "deviceModel":
+            return "设备模型"
+        case "fbEditor":
+            return "FB 编辑器"
         default:
             return "Library"
         }
@@ -1247,6 +1251,10 @@ ApplicationWindow {
             return "Navigate page-level structure without leaving the canvas."
         case "preview":
             return "Keep runtime-facing template context visible without leaving the editor."
+        case "deviceModel":
+            return "IEC 61499 设备模型编辑"
+        case "fbEditor":
+            return "功能块编排与连接"
         default:
             return "Insert industrial layout blocks, monitoring components, process glyphs, and icons."
         }

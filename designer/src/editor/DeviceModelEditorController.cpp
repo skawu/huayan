@@ -355,26 +355,187 @@ void DeviceModelEditorController::onTreeSelectionChanged(const QModelIndex &curr
 
     if (!current.isValid()) {
         m_selectedItem = nullptr;
+        m_selectedParentResourceName.clear();
+        m_selectedFBTypeInfo.clear();
+        m_selectedFBNetworkData.clear();
         emit treeSelectionChanged(QString(), -1);
+        emit selectedFBTypeInfoChanged();
+        emit selectedFBNetworkChanged();
         return;
     }
 
     m_selectedItem = m_treeModel->itemFromIndex(current);
-    if (!m_selectedItem) {
-        return;
-    }
+    if (!m_selectedItem) return;
 
     QString type = m_selectedItem->data(ItemTypeRole).toString();
     int typeId = 0;
     if (type == "device") typeId = 0;
-    else if (type == "resource") typeId = 1;
-    else if (type == "fbnetwork") typeId = 2;
-    else if (type == "functionblock") typeId = 3;
+    else if (type == "resource") {
+        typeId = 1;
+        m_selectedParentResourceName = m_selectedItem->text();
+    }
+    else if (type == "fbnetwork") {
+        typeId = 2;
+        // Get parent resource name
+        if (auto *parent = m_selectedItem->parent()) {
+            m_selectedParentResourceName = parent->text();
+        }
+        updateSelectedFBNetworkData(m_selectedParentResourceName);
+    }
+    else if (type == "functionblock") {
+        typeId = 3;
+        // Get the resource name: FB -> FBNetwork -> Resource
+        if (auto *fbNetworkItem = m_selectedItem->parent()) {
+            if (auto *resourceItem = fbNetworkItem->parent()) {
+                m_selectedParentResourceName = resourceItem->text();
+            }
+        }
+        updateSelectedFBTypeInfo(m_selectedItem->text());
+    }
 
     emit treeSelectionChanged(m_selectedItem->text(), typeId);
 }
 
 // ── Private methods ──
+
+void DeviceModelEditorController::updateSelectedFBTypeInfo(const QString &fbName)
+{
+    QVariantMap info;
+    if (!m_device) {
+        m_selectedFBTypeInfo = info;
+        emit selectedFBTypeInfoChanged();
+        return;
+    }
+
+    // Find FB by name across all resources and read ports from the FB instance
+    for (auto *resource : m_device->resources) {
+        if (!resource->fbNetwork()) continue;
+        for (const auto *fb : resource->fbNetwork()->functionBlocks) {
+            if (fb->name() == fbName) {
+                info["fbName"] = fb->name();
+                info["fbType"] = fbTypeToString(fb->fbType());
+
+                // Event ports
+                QVariantList evInputs, evOutputs;
+                for (const auto &ep : fb->eventInputs) {
+                    QVariantMap port;
+                    port["name"] = ep.name;
+                    evInputs.append(port);
+                }
+                for (const auto &ep : fb->eventOutputs) {
+                    QVariantMap port;
+                    port["name"] = ep.name;
+                    evOutputs.append(port);
+                }
+                info["eventInputs"] = evInputs;
+                info["eventOutputs"] = evOutputs;
+
+                // Data ports with type and default value
+                QVariantList dataInputsList, dataOutputsList;
+                for (const auto &dp : fb->dataInputs) {
+                    QVariantMap port;
+                    port["name"] = dp.name;
+                    port["dataType"] = QString::fromLatin1(dp.value.typeName());
+                    port["defaultValue"] = dp.defaultValue;
+                    dataInputsList.append(port);
+                }
+                for (const auto &dp : fb->dataOutputs) {
+                    QVariantMap port;
+                    port["name"] = dp.name;
+                    port["dataType"] = QString::fromLatin1(dp.value.typeName());
+                    dataOutputsList.append(port);
+                }
+                info["dataInputs"] = dataInputsList;
+                info["dataOutputs"] = dataOutputsList;
+                break;
+            }
+        }
+    }
+
+    m_selectedFBTypeInfo = info;
+    emit selectedFBTypeInfoChanged();
+}
+
+void DeviceModelEditorController::updateSelectedFBNetworkData(const QString &resourceName)
+{
+    QVariantMap networkData;
+    QVariantList functionBlocks, connections;
+
+    if (!m_device) {
+        m_selectedFBNetworkData = networkData;
+        emit selectedFBNetworkChanged();
+        return;
+    }
+
+    for (auto *resource : m_device->resources) {
+        if (resource->name() == resourceName && resource->fbNetwork()) {
+            const auto *fbNet = resource->fbNetwork();
+
+            // Convert FunctionBlocks
+            for (const auto *fb : fbNet->functionBlocks) {
+                QVariantMap fbData;
+                fbData["fbName"] = fb->name();
+                fbData["fbType"] = fbTypeToString(fb->fbType());
+                fbData["x"] = 0.0;
+                fbData["y"] = 0.0;
+
+                QVariantList evInputs, evOutputs, dataInputs, dataOutputs;
+                for (const auto &ep : fb->eventInputs) {
+                    QVariantMap p; p["name"] = ep.name; evInputs.append(p);
+                }
+                for (const auto &ep : fb->eventOutputs) {
+                    QVariantMap p; p["name"] = ep.name; evOutputs.append(p);
+                }
+                for (const auto &dp : fb->dataInputs) {
+                    QVariantMap p;
+                    p["name"] = dp.name;
+                    p["dataType"] = QString::fromLatin1(dp.value.typeName());
+                    dataInputs.append(p);
+                }
+                for (const auto &dp : fb->dataOutputs) {
+                    QVariantMap p;
+                    p["name"] = dp.name;
+                    p["dataType"] = QString::fromLatin1(dp.value.typeName());
+                    dataOutputs.append(p);
+                }
+
+                fbData["eventInputs"] = evInputs;
+                fbData["eventOutputs"] = evOutputs;
+                fbData["dataInputs"] = dataInputs;
+                fbData["dataOutputs"] = dataOutputs;
+                functionBlocks.append(fbData);
+            }
+
+            // Convert EventConnections
+            for (const auto &conn : fbNet->eventConnections) {
+                QVariantMap c;
+                c["type"] = "event";
+                c["sourceBlock"] = conn.sourceBlock;
+                c["sourcePort"] = conn.sourcePort;
+                c["targetBlock"] = conn.targetBlock;
+                c["targetPort"] = conn.targetPort;
+                connections.append(c);
+            }
+
+            // Convert DataConnections
+            for (const auto &conn : fbNet->dataConnections) {
+                QVariantMap c;
+                c["type"] = "data";
+                c["sourceBlock"] = conn.sourceBlock;
+                c["sourcePort"] = conn.sourcePort;
+                c["targetBlock"] = conn.targetBlock;
+                c["targetPort"] = conn.targetPort;
+                connections.append(c);
+            }
+            break;
+        }
+    }
+
+    networkData["functionBlocks"] = functionBlocks;
+    networkData["connections"] = connections;
+    m_selectedFBNetworkData = networkData;
+    emit selectedFBNetworkChanged();
+}
 
 void DeviceModelEditorController::rebuildTree()
 {

@@ -31,6 +31,10 @@ class DeviceModelEditorController : public QObject {
     Q_PROPERTY(QAbstractItemModel *treeModel READ treeModel CONSTANT)
     /// @brief 是否已加载设备模型
     Q_PROPERTY(bool hasDevice READ hasDevice NOTIFY deviceModelChanged)
+    /// @brief 当前选中功能块的类型信息（端口定义等）
+    Q_PROPERTY(QVariantMap selectedFBTypeInfo READ selectedFBTypeInfo NOTIFY selectedFBTypeInfoChanged)
+    /// @brief 当前选中功能块网络的全部数据（FB 列表 + 连接列表）
+    Q_PROPERTY(QVariantMap selectedFBNetworkData READ selectedFBNetworkData NOTIFY selectedFBNetworkChanged)
 
 public:
     explicit DeviceModelEditorController(QObject *parent = nullptr);
@@ -39,6 +43,8 @@ public:
     QString currentDeviceName() const;
     QAbstractItemModel *treeModel() const { return m_treeModel; }
     bool hasDevice() const { return m_device != nullptr; }
+    QVariantMap selectedFBTypeInfo() const { return m_selectedFBTypeInfo; }
+    QVariantMap selectedFBNetworkData() const { return m_selectedFBNetworkData; }
 
     /// @brief 从 JSON 字符串加载设备模型
     Q_INVOKABLE bool loadFromJson(const QString &jsonStr);
@@ -73,6 +79,10 @@ signals:
     void validationCompleted();
     /// @brief 树节点选中状态变化
     void treeSelectionChanged(const QString &itemName, int itemType);
+    /// @brief 选中功能块的类型信息变化
+    void selectedFBTypeInfoChanged();
+    /// @brief 选中功能块网络数据变化
+    void selectedFBNetworkChanged();
     /// @brief 错误消息
     void errorMessage(const QString &message);
 
@@ -87,9 +97,16 @@ private:
     void populateDeviceNode(QStandardItem *parentItem, DeviceModel *device);
     /// @brief 向树模型添加资源子项
     void populateResourceNode(QStandardItem *parentItem, Resource *resource);
+    /// @brief 更新选中功能块的类型信息
+    void updateSelectedFBTypeInfo(const QString &fbName);
+    /// @brief 更新选中功能块网络的数据
+    void updateSelectedFBNetworkData(const QString &resourceName);
 
     DeviceModel *m_device = nullptr;
     QStandardItemModel *m_treeModel = nullptr;
     QStandardItem *m_selectedItem = nullptr;
     QByteArray m_lastValidationJson;
+    QVariantMap m_selectedFBTypeInfo;
+    QVariantMap m_selectedFBNetworkData;
+    QString m_selectedParentResourceName;
 };
