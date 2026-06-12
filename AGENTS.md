@@ -144,7 +144,8 @@ python tools/ai-governance/check_text_encoding.py
 5. 标准 C++ 后台业务 / 领域运行时是一等主线，不得降格为 QML 胶水层或脚本化临时实现。
 6. 涉及后台业务、领域模型、Runtime 核心、协议适配、数据源或 ProjectDocument 深层模型时，必须读取 `standard-cpp-backend-architecture.md`。
 7. 不可引入 GPL-only 或 Commercial-only 依赖。
-8. 不得删除日志、测试、断言或错误处理来掩盖构建或测试失败。
+8. 所有新依赖在 PR 合并前必须验证其许可证。
+9. 不得删除日志、测试、断言或错误处理来掩盖构建或测试失败。
 
 ### 安全边界
 
@@ -169,6 +170,7 @@ Agent 记录风险声明后可继续执行，但必须在后续回写中标明 `
 ### PR / 复核规范
 
 - 每个 PR 必须引用其 Issue。
+- PR body 必须包含：范围、不做范围、变更文件、验证证据。
 - PR 不得自动合并。合并须经 PO 代理（含 PO Proxy）或 Owner 裁决。
 - 合并后立即删除源分支；如无法删除则创建 branch-cleanup Atomic Task。
 
