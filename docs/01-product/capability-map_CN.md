@@ -1,84 +1,64 @@
-# Huayan 产品能力成熟度矩阵
+# Huayan 产品能力规格
 
 > Status: canonical-draft
 > Language: CN
 > Maintainer: Project Owner
 > Last updated: 2026-06-15
-> Issue: #668
+> Pair: N/A
+> Issue: #677
 
-本文用于说明 Huayan 当前产品能力成熟度。它不是路线图承诺，而是第三方评审时的当前状态说明。若本文与最新 Issue、PR、代码、测试或发布记录不一致，以最新仓库事实为准。
+本文定义 Huayan 产品目标能力，不记录实现进度和阶段状态。
 
----
+## 1. 能力结构
 
-## 1. 状态定义
-
-| 状态 | 含义 |
+| 层级 | 能力 |
 |---|---|
-| 已有基础 | 已有代码、文档或示例基础，但仍需补测试、补体验或补边界。 |
-| 最小闭环 | 已能通过一条受限路径演示或验证。 |
-| 建设中 | 已有设计或部分实现，但尚未形成稳定闭环。 |
-| 规划中 | 有方向，但尚缺实现证据。 |
-| 暂不纳入 | 当前阶段不作为主线目标。 |
+| 工程模型 | Project、Page、Component、Tag、DataSource、BindingModel、ActionModel、AlarmModel、TrendModel。 |
+| 设计端 | 页面编辑、组件配置、标签配置、绑定配置、动作配置、报警配置、趋势配置。 |
+| 运行时 | 工程加载、数据绑定、事件联动、动作执行、报警处理、趋势展示、数据质量、诊断输出。 |
+| 接入层 | Mock、Static、Modbus TCP、MQTT、REST 和可扩展协议适配器。 |
+| 交付层 | 工程打包、资源校验、运行配置、验证样板和交付说明。 |
 
----
+## 2. 工程模型规格
 
-## 2. 核心平台能力
+| 对象 | 规格 |
+|---|---|
+| ProjectDocument | 保存完整工程模型，作为 Designer 与 Runtime 的共同事实源。 |
+| PageModel | 描述页面、布局、组件树、资源引用和页面级配置。 |
+| ComponentModel | 描述组件类型、属性、状态、事件、样式和绑定能力。 |
+| TagModel | 描述变量名称、类型、质量、时间戳、读写权限和来源。 |
+| DataSourceModel | 描述数据源类型、连接参数、采样策略、异常策略和质量映射。 |
+| BindingModel | 描述组件属性与标签、表达式或数据源之间的映射。 |
+| ActionModel | 描述事件触发后的写值、导航、弹窗、确认、调用和联动。 |
+| AlarmModel | 描述报警条件、等级、确认、恢复、显示和记录策略。 |
+| TrendModel | 描述趋势数据、采样、缓存、曲线、时间范围和显示策略。 |
 
-| 能力项 | 当前状态 | 证据入口 | 下一步 |
-|---|---|---|---|
-| 产品定位 | 已有基础 | `docs/01-product/product-definition.md`、`docs/00-project/project-positioning.md` | 保持模型驱动工业应用平台口径。 |
-| ProjectDocument / ProjectModel | 已有基础 | `docs/03-architecture/project-schema.md` | 补兼容策略、迁移规则和 Runtime 诊断。 |
-| 页面 / 组件模型 | 已有基础 | `docs/03-architecture/page-schema.md` | 补更多组件模型示例和 schema 验证。 |
-| Designer | 已有基础 | `docs/04-development/user-manual/designer-quickstart.md`、`docs/06-design/` | 聚焦模型编辑、绑定和动作配置。 |
-| Runtime | 已有基础 | `docs/04-development/user-manual/runtime-quickstart.md`、`docs/03-architecture/` | 强化加载、诊断、错误显示和样板验证。 |
-| Binding / DataFlow | 最小闭环 / 建设中 | `docs/03-architecture/runtime-bindings.md` | 扩组件覆盖、数据质量和异常诊断。 |
-| Action / EventFlow | 建设中 | `docs/03-architecture/runtime-actions.md` | 打通 UI 信号到动作执行的最小链路。 |
-| ProtocolAdapter | 建设中 | `docs/03-architecture/api-reference/` | 先验证 Mock / Static / Modbus TCP / MQTT 的受控接入边界。 |
-| AlarmState / AlarmService | 规划 / 建设中 | `docs/04-development/user-manual/alarm-configuration.md` | 形成最小报警状态、确认和 Runtime 展示闭环。 |
-| TrendService | 规划中 | `docs/02-roadmap/` | 形成最小趋势采样、缓存、展示和验证路径。 |
-| Runtime 诊断 | 规划 / 建设中 | `docs/07-release/`、`docs/03-architecture/` | 补工程加载、绑定错误、动作错误和数据质量诊断。 |
+## 3. Designer 规格
 
----
+| 能力 | 规格 |
+|---|---|
+| 页面编辑 | 创建、打开、保存页面，编辑组件树、布局和属性。 |
+| 组件配置 | 配置工业组件属性、状态、样式和资源引用。 |
+| 标签管理 | 创建标签，配置数据类型、读写权限、质量和数据源映射。 |
+| 数据绑定 | 为组件属性配置标签绑定、表达式绑定和回退值。 |
+| 动作配置 | 为组件事件配置写值、导航、弹窗、确认和调用。 |
+| 报警配置 | 配置报警条件、等级、消息、确认策略和展示方式。 |
+| 趋势配置 | 配置趋势曲线、采样标签、时间范围和显示方式。 |
+| 工程校验 | 校验缺失资源、无效标签、非法绑定、无效动作和模型版本。 |
 
-## 3. 工程交付能力
+## 4. Runtime 规格
 
-| 能力项 | 当前状态 | 证据入口 | 下一步 |
-|---|---|---|---|
-| 本地构建 | 已有基础 | `docs/04-development/cmake-build-and-install.md`、`docs/04-development/local-build-test-baseline.md` | 保持 CMake / CTest 可执行。 |
-| 测试与验证 | 已有基础 | `tests/README.md`、`docs/07-release/` | 把能力与测试、截图、示例工程绑定。 |
-| CI / 门禁 | 已有基础 | `docs/04-development/ci-workflow-guide.md` | 补文档冲突标记检查、编码检查和 PR 模板检查。 |
-| 依赖与许可证 | 已有基础 | `docs/DEPENDENCY_REVIEW.md`、`docs/SBOM_SPEC.md` | 持续规避不可控依赖。 |
-| 发布门槛 | 已有基础 | `docs/07-release/release-gates-v1.md` | 增加当前发布状态页，把门槛和实际能力绑定。 |
-| 行业样板交付 | 规划 / 建设中 | `docs/01-product/industry-plans/` | 优先选择一个复杂工业样板形成评审级闭环。 |
+| 能力 | 规格 |
+|---|---|
+| 工程加载 | 加载工程模型并校验页面、资源、标签、绑定、动作、报警和趋势。 |
+| 数据桥接 | 统一接入模拟数据、静态数据和协议数据，向运行时提供标签值和质量。 |
+| 属性绑定 | 将标签或表达式结果应用到组件属性，并处理默认值和异常状态。 |
+| 动作执行 | 根据动作模型执行写值、导航、弹窗、确认和外部调用。 |
+| 报警处理 | 根据报警模型计算报警状态，支持激活、恢复、确认和显示。 |
+| 趋势展示 | 根据趋势模型展示时间序列和曲线。 |
+| 数据质量 | 显示正常、离线、超时、无效、错误和模拟数据质量。 |
+| 运行诊断 | 输出工程加载、绑定、动作、协议、报警和趋势相关诊断信息。 |
 
----
+## 5. 产品边界
 
-## 4. 当前最小可信闭环
-
-当前阶段最应优先证明的产品闭环是：
-
-```text
-ProjectDocument
-  -> 页面 / 组件模型
-  -> Tag / DataFlow
-  -> BindingModel
-  -> RuntimeDataBridge
-  -> Runtime 加载与显示
-  -> Action / EventFlow
-  -> Alarm / Trend 最小服务
-  -> 一个工业样板工程
-```
-
-只有当上述链路能被示例、测试、截图和发布门槛证明时，Huayan 才能从“技术预览”进入“工程试用”。
-
----
-
-## 5. 当前不应过早承诺的能力
-
-- 完整生产级替代成熟商业工业软件。
-- 完整 Historian。
-- 完整权限、审计追踪和多租户体系。
-- 完整插件市场或模板市场。
-- IEC 61499 深度集成已完成。
-- 视频融合能力已成为主线产品能力。
-- 未经验证的生产环境部署能力。
+Huayan 的边界是工业应用建模、运行、联动、诊断和工程交付；外部控制、业务系统和行业合规系统通过集成方式接入。
