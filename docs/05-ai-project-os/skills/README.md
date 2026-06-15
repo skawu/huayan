@@ -3,59 +3,77 @@
 > Status: canonical-draft
 > Language: CN
 > Maintainer: Project Owner
-> Last updated: 2026-05-27
-> 关联：#566
+> Last updated: 2026-06-15
+> Issue: #681
 
-本目录是 Huayan 共享技能的治理、索引和映射入口。
+本目录是 Huayan 共享技能的治理、索引、审查和映射入口。
 
-## 目的
+---
 
-- 将技能治理、索引和运行时映射集中在一个位置。
-- 将仓库可发现的共享技能体保持在 `.agents/skills/` 下。
-- 避免创建同一技能内容的多个完整副本。
+## 1. 定位
 
-## canonical 技能源
+`.agents/skills/` 是仓库可发现的唯一 canonical 技能资产目录。
 
-`.agents/skills/` 是**唯一 canonical** 的技能源目录。
+`docs/05-ai-project-os/skills/` 不保存可执行 Skill 副本，只保存治理规范、Registry、评估记录和外部引用审查记录。
 
-当前 `.agents/skills/` 包含 20 个技能（另有 3 个已合并）：
+---
 
-规范治理（5）：`branch-cleanup`、`docs-migration`、`local-validation`、`issue-triage`、`context-pruning`
+## 2. 当前治理文件
 
-开发治理（9）：`spec-aligner`、`issue-gardener`、`repo-cartographer`、`qt-cmake-qml-debug`、`debug-radar`、`code-review`、`pr-narrator`、`docs-whisperer`、`retrospective-bot`
+| 文件 | 状态 | 说明 |
+|---|---|---|
+| `skill-governance-standard.md` | active | Skills 生命周期、风险等级、准入、禁用、外部 Skill Pack 和变更流程。 |
+| `skills-registry.md` | active | 31 个 `.agents/skills/*/SKILL.md` 的状态、风险、Owner Gate 和验证边界。 |
+| `agent-development-skills-evaluation.md` | reference | Agent 开发辅助技能评估记录。 |
 
-版本管理（3）：`git-commit`、`issue-splitter`、`release-executor`
+---
 
-发布证据（2）：`screenshot-capture`、`screen-recording`
+## 3. canonical 技能源
 
-外部引用（1）：`ui-ux-pro-max`（直接引用 [nextlevelbuilder/ui-ux-pro-max-skill](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill)，MIT）
+`.agents/skills/` 当前登记 31 个 Skill，具体状态以 `skills-registry.md` 为准。
 
-## Agent 开发辅助技能
+分类包括：
 
-- `agent-development-skills-evaluation.md` 定义了 Agent 开发辅助技能的评估标准、准入分类、Owner Gate 触发条件和使用边界。
-- 辅助技能不是业务技能，不替代 GitHub Issue / PR 工作流。
-- 外部技能保持 `reference-only`，直到有单独的 Atomic Task 记录其许可证、供应链、安全性和可维护性证据。
+- Core
+- Workflow
+- Planning
+- Review
+- Governance
+- Debug
+- Utility
+- Design
+- Migration
 
-## 与 Worker Profile 的关系
+`.agents/README.md` 保留快速索引；`skills-registry.md` 负责结构化治理清单。两者必须保持一致。
 
-- Worker profile 位于 `docs/05-ai-project-os/worker-profiles/`。
-- Profile 定义角色、权限边界、默认读取路径和回写规则。
+---
+
+## 4. 外部技能规则
+
+外部 Skill Pack 默认不得启用。
+
+外部技能只能先作为 reference 记录，完成许可证、供应链、安全性、权限边界和可维护性审查后，才能通过 Owner Gate 转写为本地 Skill。
+
+禁止直接把外部 Skill Pack 复制到 `.agents/skills/` 并默认启用。
+
+---
+
+## 5. 与 Worker Profile 的关系
+
+- Worker Profile 定义角色、权限边界、默认读取路径和回写规则。
 - Skill 定义可复用的任务流程。
+- Registry 定义 Skill 是否可用、是否受限、是否触发 Owner Gate。
 
-## 为什么用 `.agents/skills/`
+Worker Profile 不得覆盖 Skills Governance Standard 或 Skills Registry。
 
-- Codex 支持 `.agents/skills/` 作为仓库级可发现路径。
-- opencode 与 `.agents/skills/` 兼容。
-- 一个共享仓库入口减少技能树重复。
+---
 
-## 为什么不同步 `.opencode/skills/`
+## 6. 治理边界
 
-- 本基线不创建 `.opencode/skills/` 完整副本，因为这会产生第二个技能源需要同步。
-- 未来若需要 opencode 特定适配，应是最小指针层，而非第二个完整镜像。
+本目录：
 
-## 治理边界
-
-- 本目录是索引和映射层。
 - 不替代 `AGENTS.md`。
-- 不替代 `docs/05-ai-project-os/ai-development-standard.md`。
+- 不替代 AI Project OS Core / Huayan Profile / Tool Adapter Policy。
 - 不授权非原子工作。
+- 不授权外部 Skill Pack 默认启用。
+- 不授权自动合并、自动关闭 Issue 或自动发布。
