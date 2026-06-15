@@ -22,7 +22,8 @@ jobs:
         with:
           python-version: '3.x'
       - name: Explain manual-only governance
-        run: echo "Manual-only: collect governance baseline on demand. This workflow does not write to main, close issues, merge PRs, or delete branches."
+        run: |
+          echo "Manual-only: collect governance baseline on demand. This workflow does not write to main, close issues, merge PRs, or delete branches."
       - name: Collect baseline
         if: ${{ hashFiles('tools/ai-governance/collect_baseline.py') != '' }}
         run: python tools/ai-governance/collect_baseline.py --output json
