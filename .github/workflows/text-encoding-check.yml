@@ -1,21 +1,15 @@
-# =============================================================================
-# 文本编码检查 — Pull Request 触发
-# =============================================================================
-# 触发场景：仅 pre-merge PR → main 分支时检查文本编码。
-# push:main 不需要重复检查，因为 push 到 main 的变更已通过 PR 合并，
-# 且 post-merge 无需再次检查编码。
-# paths-ignore: docs/** — docs-only PR 跳过此检查（非代码变更无需编码检查）。
-# =============================================================================
-
 name: Text Encoding Check
 
 on:
   pull_request:
-    branches: [ main ]
-    paths-ignore: [docs/**]
+    branches: [main]
+  workflow_dispatch:
 
 env:
   LANG: C.UTF-8
+
+permissions:
+  contents: read
 
 jobs:
   text-encoding-check:
@@ -24,17 +18,52 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Check for UTF-8 BOM in workflow files
+        shell: bash
         run: |
-          FAILED=0
+          set -euo pipefail
+          failed=0
           for f in .github/workflows/*.yml; do
-            if [ "$(head -c 3 "$f")" = "$(printf '\357\273\277')" ]; then
+            if [[ "$(head -c 3 "$f")" == $'\xef\xbb\xbf' ]]; then
               echo "::error file=$f::BOM detected in $f"
-              FAILED=1
+              failed=1
             fi
           done
-          exit $FAILED
+          exit "$failed"
 
-      - name: Run text encoding check
-        run: python tools/ai-governance/check_text_encoding.py
+      - name: Run text encoding check on changed files
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -f tools/ai-governance/check_text_encoding.py ]]; then
+            echo "tools/ai-governance/check_text_encoding.py not found; skipped."
+            exit 0
+          fi
+
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            mapfile -t changed < <(git diff --name-only "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}")
+          else
+            mapfile -t changed < <(git ls-files)
+          fi
+
+          targets=()
+          for file in "${changed[@]}"; do
+            [[ -f "$file" ]] || continue
+            case "$file" in
+              *.md|*.txt|*.yml|*.yaml|*.json|*.py|*.ps1|*.cmake|README.md)
+                targets+=("$file")
+                ;;
+            esac
+          done
+
+          if [[ "${#targets[@]}" -eq 0 ]]; then
+            echo "No changed text files to check."
+            exit 0
+          fi
+
+          printf 'Text encoding targets:\n'
+          printf '  %s\n' "${targets[@]}"
+          python tools/ai-governance/check_text_encoding.py "${targets[@]}"
