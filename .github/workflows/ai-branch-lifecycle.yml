@@ -2,8 +2,6 @@ name: AI Branch Lifecycle
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "0 3 * * 1"
 
 permissions:
   contents: read
@@ -16,8 +14,10 @@ defaults:
 
 jobs:
   dry-run:
+    name: Branch lifecycle dry-run
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Branch lifecycle dry-run
-        run: echo "Dry-run only: inspect branch lifecycle. This workflow does not delete branches."
+      - name: Explain manual-only governance
+        run: |
+          echo "Manual-only: inspect branch lifecycle on demand. This workflow does not delete branches."

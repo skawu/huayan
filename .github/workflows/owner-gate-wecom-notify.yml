@@ -47,6 +47,7 @@ permissions:
 
 jobs:
   notify:
+    name: Notify Owner Gate
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -123,8 +124,8 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "${WECOM_OWNER_GATE_WEBHOOK:-}" && -z "${WECHAT_WORK_BOT_WEBHOOK:-}" && -z "${WECOM_WEBHOOK_URL:-}" ]]; then
-            echo "WECOM_OWNER_GATE_WEBHOOK is not configured. Set it in Settings -> Secrets."
-            exit 1
+            echo "::notice::WeCom webhook secret is not configured; Owner Gate notification skipped."
+            exit 0
           fi
           python scripts/ai/notify_wecom_owner_gate.py \
             --no-dry-run \

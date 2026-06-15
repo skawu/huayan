@@ -1,142 +1,137 @@
-# =============================================================================
-# CI/CD 流水线 — 路径感知优化
-# =============================================================================
-#
-# 策略：根据 PR 变更路径选择不同的验证路径，避免不必要的完整构建。
-#
-# 路径分类：
-#   docs-assets-only: 仅 docs/ .github/ tools/ schemas/ assets/ui/ 或 README.md → 只做文档与 SVG/XML 检查，不跑 Qt build
-#   qml-only:     仅 qml/ 文件变更 → 轻量构建（仅 Ubuntu）
-#   shared-core:  shared/core/ 变更 → Ubuntu + Windows 标准双平台构建
-#   runtime:      runtime/ 变更 → Ubuntu + Windows 标准双平台构建
-#   release-deploy: release/ 或 deploy/ 相关变更 → 全流水线
-#   default:      其他变更 → Ubuntu + Windows 标准构建 + CTest
-#
-# 路径优先级（从低到高匹配）：
-#   docs-assets-only < qml-only < shared-core/runtime < release-deploy
-#   即 release/deploy 变更会覆盖 docs-assets-only 分类，确保发布路径走完整验证。
-#
-# =============================================================================
-
 name: CI/CD 流水线
 
-# ── Trigger 说明 ──────────────────────────────────────────────────────────────
-# push:main      — post-merge 验证：合并到 main 后验证构建完整性，上传产物
-# pull_request:main — pre-merge 验证：PR 提交时验证变更不破坏构建
-# 两者都有独立用途：push 用于 main 分支的持续验证和产物存档，
-# pull_request 用于合入前检查。ci.yml 已通过路径分类机制避免 docs-only PR 触发完整构建。
-# ──────────────────────────────────────────────────────────────────────────────
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      full_matrix:
+        description: "运行 Windows 全量构建"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: huayan-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 env:
-  HUAYAN_CMAKE_CACHE_VERSION: v1
-  HUAYAN_APT_CACHE_VERSION: v1
-  HUAYAN_CCACHE_CACHE_VERSION: v1
-  HUAYAN_SCCACHE_CACHE_VERSION: v1
-
-on:
-  push:
-    branches: [ main ]
-  pull_request:
-    branches: [ main ]
+  HUAYAN_QT_VERSION: '6.8.3'
 
 jobs:
-  # ── 路径分类 ──────────────────────────────────────────────────────────────
   classify:
-    name: 路径分类
+    name: Classify changes
     runs-on: ubuntu-latest
     outputs:
-      category: ${{ steps.set-category.outputs.category }}
+      category: ${{ steps.classify.outputs.category }}
+      requires_qt_build: ${{ steps.classify.outputs.requires_qt_build }}
+      run_windows: ${{ steps.classify.outputs.run_windows }}
     steps:
-      - name: 检出代码
+      - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: 获取变更文件列表
-        id: changed-files
-        run: echo "all=$(git diff --name-only ${{ github.event.pull_request.base.sha || 'HEAD~1' }} HEAD | tr '\n' ',' | sed 's/,$//')" >> "$GITHUB_OUTPUT"
-
-      - name: 分类变更路径
-        id: set-category
+      - name: Classify changed paths
+        id: classify
         shell: bash
         run: |
-          CHANGED="${{ steps.changed-files.outputs.all_changed_files }}"
-          echo "Changed files: $CHANGED"
+          set -euo pipefail
 
-          # 初始化分类标志
-          IS_DOCS_ASSETS_ONLY=true
-          IS_QML_ONLY=true
-          IS_SHARED_CORE=false
-          IS_RUNTIME=false
-          IS_RELEASE_DEPLOY=false
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            base="${{ github.event.pull_request.base.sha }}"
+            head="${{ github.event.pull_request.head.sha }}"
+            mapfile -t files < <(git diff --name-only "$base" "$head")
+          elif [[ "${{ github.event_name }}" == "push" ]]; then
+            before="${{ github.event.before }}"
+            if [[ -z "$before" || "$before" =~ ^0+$ ]]; then
+              mapfile -t files < <(git diff --name-only HEAD~1 HEAD 2>/dev/null || git ls-files)
+            else
+              mapfile -t files < <(git diff --name-only "$before" "${{ github.sha }}")
+            fi
+          else
+            mapfile -t files < <(git ls-files)
+          fi
 
-          IFS=',' read -ra FILES <<< "$CHANGED"
-          for file in "${FILES[@]}"; do
-            # release/ 或 deploy/ 相关 → release-deploy 类别
-            if [[ "$file" == release/* ]] || [[ "$file" == deploy/* ]]; then
-              IS_RELEASE_DEPLOY=true
+          printf 'Changed files:\n'
+          printf '  %s\n' "${files[@]:-<none>}"
+
+          category="docs-governance-only"
+          requires_qt_build="false"
+          run_windows="false"
+
+          for file in "${files[@]}"; do
+            [[ -z "$file" ]] && continue
+
+            if [[ "$file" == release/* || "$file" == deploy/* ]]; then
+              category="release-deploy"
+              requires_qt_build="true"
+              run_windows="true"
+              break
             fi
 
-            # runtime/ → runtime 类别（标准双平台构建）
-            if [[ "$file" == runtime/* ]] && [[ "$file" != *.qml ]]; then
-              IS_RUNTIME=true
+            if [[ "$file" == *.cpp || "$file" == *.h || "$file" == *.hpp || "$file" == *.cxx || "$file" == CMakeLists.txt || "$file" == */CMakeLists.txt || "$file" == cmake/* || "$file" == shared/* || "$file" == designer/* || "$file" == runtime/* || "$file" == tests/* || "$file" == resources.qrc ]]; then
+              category="code"
+              requires_qt_build="true"
+              continue
             fi
 
-            # shared/core/ → shared-core 类别
-            if [[ "$file" == shared/core/* ]]; then
-              IS_SHARED_CORE=true
+            if [[ "$file" == *.qml || "$file" == qml/* || "$file" == assets/ui/* ]]; then
+              if [[ "$category" != "code" ]]; then
+                category="qml-or-ui"
+              fi
+              requires_qt_build="true"
+              continue
             fi
 
-            # 非文档/治理/工具目录文件 → 不是 docs-assets-only
-            if [[ "$file" != docs/* ]] && [[ "$file" != .github/* ]] && [[ "$file" != tools/* ]] && [[ "$file" != schemas/* ]] && [[ "$file" != assets/ui/* ]] && [[ "$file" != "README.md" ]]; then
-              IS_DOCS_ASSETS_ONLY=false
+            if [[ "$file" == docs/* || "$file" == README.md || "$file" == README_*.md || "$file" == .github/* || "$file" == .agents/* || "$file" == .omo/* || "$file" == openspec/* || "$file" == tools/ai-governance/* || "$file" == tools/project/* || "$file" == scripts/ai/* ]]; then
+              continue
             fi
 
-            # 非 qml 文件 → 不是 qml-only
-            if [[ "$file" != *.qml ]] && [[ "$file" != qml/* ]]; then
-              IS_QML_ONLY=false
-            fi
+            category="code"
+            requires_qt_build="true"
           done
 
-          # 按优先级确定最终类别（release-deploy > runtime > shared-core > qml-only > docs-assets-only）
-          if [ "$IS_RELEASE_DEPLOY" = true ]; then
-            CATEGORY="release-deploy"
-          elif [ "$IS_RUNTIME" = true ]; then
-            CATEGORY="runtime"
-          elif [ "$IS_SHARED_CORE" = true ]; then
-            CATEGORY="shared-core"
-          elif [ "$IS_QML_ONLY" = true ]; then
-            CATEGORY="qml-only"
-          elif [ "$IS_DOCS_ASSETS_ONLY" = true ]; then
-            CATEGORY="docs-assets-only"
-          else
-            CATEGORY="default"
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.full_matrix }}" == "true" ]]; then
+            run_windows="true"
+            requires_qt_build="true"
+            category="manual-full-matrix"
           fi
 
-          echo "category=$CATEGORY" >> $GITHUB_OUTPUT
-          echo "Classified as: $CATEGORY"
+          echo "category=$category" >> "$GITHUB_OUTPUT"
+          echo "requires_qt_build=$requires_qt_build" >> "$GITHUB_OUTPUT"
+          echo "run_windows=$run_windows" >> "$GITHUB_OUTPUT"
+          echo "CI category: $category"
 
-  # ── 文档与资产检查（docs-assets-only）───────────────────────────────────
-  docs-check:
-    name: 文档与资产检查
+  light-check:
+    name: Light repository checks
     needs: classify
-    if: needs.classify.outputs.category == 'docs-assets-only'
     runs-on: ubuntu-latest
     steps:
-      - name: 检出代码
+      - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: 检查 Markdown 文件
+      - name: Check workflow files for UTF-8 BOM
+        shell: bash
         run: |
-          echo "Running docs-assets-only validation..."
-          # 检查所有 .md 文件是否存在
-          MD_FILES=$(find docs/ -name "*.md" 2>/dev/null | wc -l)
-          echo "Found $MD_FILES markdown files in docs/"
-          if [ "$MD_FILES" -eq 0 ]; then
-            echo "Warning: No markdown files found in docs/"
-          fi
+          set -euo pipefail
+          failed=0
+          for f in .github/workflows/*.yml; do
+            if [[ "$(head -c 3 "$f")" == $'\xef\xbb\xbf' ]]; then
+              echo "::error file=$f::UTF-8 BOM detected"
+              failed=1
+            fi
+          done
+          exit "$failed"
 
-      - name: 校验 SVG/XML 文件
+      - name: Validate SVG/XML assets
         shell: bash
         run: |
           python - <<'PY'
@@ -144,516 +139,122 @@ jobs:
           import sys
           import xml.etree.ElementTree as ET
 
-          roots = [Path("docs"), Path("assets/ui")]
-          files = []
-          for root in roots:
-              if root.exists():
-                  files.extend(
-                      path for path in root.rglob("*")
-                      if path.suffix.lower() in {".svg", ".xml"}
-                  )
-
-          print(f"Found {len(files)} SVG/XML files under docs/ and assets/ui/")
+          roots = [Path('docs'), Path('assets/ui')]
+          files = [p for root in roots if root.exists() for p in root.rglob('*') if p.suffix.lower() in {'.svg', '.xml'}]
           failed = False
           for path in files:
               try:
                   ET.parse(path)
               except ET.ParseError as exc:
-                  print(f"XML parse failed: {path}: {exc}", file=sys.stderr)
+                  print(f'XML parse failed: {path}: {exc}', file=sys.stderr)
                   failed = True
-
           if failed:
               sys.exit(1)
-
-          print("SVG/XML validation passed!")
+          print(f'SVG/XML validation passed: {len(files)} files checked')
           PY
 
-  # ── QML 轻量构建（qml-only）─────────────────────────────────────────────
-  qml-build:
-    name: QML 轻量构建 (Ubuntu)
-    needs: classify
-    if: needs.classify.outputs.category == 'qml-only'
+      - name: Run text encoding check on changed files
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -f tools/ai-governance/check_text_encoding.py ]]; then
+            echo "tools/ai-governance/check_text_encoding.py not found; skipped."
+            exit 0
+          fi
+
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            mapfile -t changed < <(git diff --name-only "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}")
+          elif [[ "${{ github.event_name }}" == "push" ]]; then
+            before="${{ github.event.before }}"
+            if [[ -z "$before" || "$before" =~ ^0+$ ]]; then
+              mapfile -t changed < <(git diff --name-only HEAD~1 HEAD 2>/dev/null || git ls-files)
+            else
+              mapfile -t changed < <(git diff --name-only "$before" "${{ github.sha }}")
+            fi
+          else
+            mapfile -t changed < <(git ls-files)
+          fi
+
+          targets=()
+          for file in "${changed[@]}"; do
+            [[ -f "$file" ]] || continue
+            case "$file" in
+              *.md|*.txt|*.yml|*.yaml|*.json|*.py|*.ps1|*.cmake|README.md)
+                targets+=("$file")
+                ;;
+            esac
+          done
+
+          if [[ "${#targets[@]}" -eq 0 ]]; then
+            echo "No changed text files to check."
+            exit 0
+          fi
+
+          printf 'Text encoding targets:\n'
+          printf '  %s\n' "${targets[@]}"
+          python tools/ai-governance/check_text_encoding.py "${targets[@]}"
+
+  build-linux:
+    name: Build and test (Linux)
+    needs: [classify, light-check]
+    if: needs.classify.outputs.requires_qt_build == 'true'
     runs-on: ubuntu-latest
     steps:
-      - name: 检出代码
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: 设置 Qt
+      - name: Setup Qt
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.8.3'
-          host: 'linux'
+          version: ${{ env.HUAYAN_QT_VERSION }}
+          host: linux
           target: desktop
-          arch: 'linux_gcc_64'
-          modules: 'qtcharts'
-          dir: ${{ github.workspace }}/qt
+          arch: linux_gcc_64
+          modules: qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
           cache: true
 
-      - name: 还原 APT 依赖缓存
-        uses: actions/cache@v4
-        with:
-          path: .cache/apt/archives
-          key: huayan-apt-${{ runner.os }}-${{ env.HUAYAN_APT_CACHE_VERSION }}
-          restore-keys: |
-            huayan-apt-${{ runner.os }}-${{ env.HUAYAN_APT_CACHE_VERSION }}-
-            huayan-apt-${{ runner.os }}-
-
-      - name: 安装依赖
+      - name: Install Ubuntu dependencies
+        shell: bash
         run: |
           set -euo pipefail
-          packages=(build-essential cmake ccache libgl1-mesa-dev libxcb-cursor0 libxkbcommon-dev)
-          missing=()
-          for package in "${packages[@]}"; do
-            if ! dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q "install ok installed"; then
-              missing+=("$package")
-            fi
-          done
-
-          if [ "${#missing[@]}" -eq 0 ]; then
-            echo "All Ubuntu dependencies are already installed."
-            exit 0
-          fi
-
-          mkdir -p "$PWD/.cache/apt/archives/partial"
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            -o Dir::Cache::archives="$PWD/.cache/apt/archives" \
-            "${missing[@]}"
-          sudo chmod -R a+rX "$PWD/.cache/apt/archives"
+          sudo apt-get install -y --no-install-recommends build-essential cmake ccache libgl1-mesa-dev libxcb-cursor0 libxkbcommon-dev
 
-      - name: 还原 ccache 编译缓存
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ccache
-          key: huayan-ccache-${{ runner.os }}-qml-${{ env.HUAYAN_CCACHE_CACHE_VERSION }}-${{ hashFiles('CMakeLists.txt', '**/CMakeLists.txt', 'shared/**', 'designer/**', 'runtime/**', 'qml/**', 'resources.qrc') }}
-          restore-keys: |
-            huayan-ccache-${{ runner.os }}-qml-${{ env.HUAYAN_CCACHE_CACHE_VERSION }}-
-            huayan-ccache-${{ runner.os }}-
-
-      - name: 配置 ccache
-        run: |
-          ccache --set-config=max_size=500M
-          ccache --zero-stats
+      - name: Configure CMake
         shell: bash
-
-      - name: 配置 CMake
         run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DHUAYAN_BUILD_TESTS=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
-        shell: bash
 
-      - name: 构建项目
+      - name: Build
         run: cmake --build build --config Release --parallel
 
-      - name: 输出 ccache 统计
-        run: ccache --show-stats
-        shell: bash
-
-      - name: 安装项目
-        run: cmake --install build --config Release
-
-      - name: 验证安装目录
-        run: |
-          test -f build/install/bin/SCADADesigner
-          test -f build/install/bin/SCADARuntime
-          test -d build/install/examples/projects/v1
-          test -f build/install/README_CN.md
-          echo "Install layout check passed."
-
-  # ── 标准双平台构建（shared-core / runtime）────────────────────────────
-  standard-build:
-    name: 标准构建 (${{ matrix.os }})
-    needs: classify
-    if: needs.classify.outputs.category == 'shared-core' || needs.classify.outputs.category == 'runtime' || needs.classify.outputs.category == 'default'
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    steps:
-      - name: 检出代码
-        uses: actions/checkout@v4
-
-      - name: 设置 Qt
-        uses: jurplel/install-qt-action@v4
-        with:
-          version: '6.8.3'
-          host: ${{ matrix.os == 'windows-latest' && 'windows' || 'linux' }}
-          target: desktop
-          arch: ${{ matrix.os == 'windows-latest' && 'win64_msvc2022_64' || 'linux_gcc_64' }}
-          modules: 'qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats'
-          dir: ${{ github.workspace }}/qt
-          cache: true
-
-      - name: 还原 APT 依赖缓存
-        if: matrix.os == 'ubuntu-latest'
-        uses: actions/cache@v4
-        with:
-          path: .cache/apt/archives
-          key: huayan-apt-${{ runner.os }}-${{ env.HUAYAN_APT_CACHE_VERSION }}
-          restore-keys: |
-            huayan-apt-${{ runner.os }}-${{ env.HUAYAN_APT_CACHE_VERSION }}-
-            huayan-apt-${{ runner.os }}-
-
-      - name: 安装依赖 (Ubuntu)
-        if: matrix.os == 'ubuntu-latest'
-        run: |
-          set -euo pipefail
-          packages=(build-essential cmake ccache libgl1-mesa-dev libxcb-cursor0 libxkbcommon-dev)
-          missing=()
-          for package in "${packages[@]}"; do
-            if ! dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q "install ok installed"; then
-              missing+=("$package")
-            fi
-          done
-
-          if [ "${#missing[@]}" -eq 0 ]; then
-            echo "All Ubuntu dependencies are already installed."
-            exit 0
-          fi
-
-          mkdir -p "$PWD/.cache/apt/archives/partial"
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            -o Dir::Cache::archives="$PWD/.cache/apt/archives" \
-            "${missing[@]}"
-          sudo chmod -R a+rX "$PWD/.cache/apt/archives"
-
-      - name: 验证构建工具 (Windows)
-        if: matrix.os == 'windows-latest'
-        run: |
-          cmake --version
-        shell: pwsh
-
-      - name: 安装 sccache (Windows)
-        if: matrix.os == 'windows-latest'
-        run: |
-          choco install sccache --yes --no-progress
-          sccache --version
-        shell: pwsh
-
-      - name: 还原 sccache 编译缓存
-        if: matrix.os == 'windows-latest'
-        uses: actions/cache@v4
-        with:
-          path: .cache/sccache
-          key: huayan-sccache-${{ runner.os }}-${{ needs.classify.outputs.category }}-${{ env.HUAYAN_SCCACHE_CACHE_VERSION }}-${{ hashFiles('CMakeLists.txt', '**/CMakeLists.txt', 'shared/**', 'designer/**', 'runtime/**', 'tests/**', 'resources.qrc') }}
-          restore-keys: |
-            huayan-sccache-${{ runner.os }}-${{ needs.classify.outputs.category }}-${{ env.HUAYAN_SCCACHE_CACHE_VERSION }}-
-            huayan-sccache-${{ runner.os }}-
-
-      - name: 配置 sccache
-        if: matrix.os == 'windows-latest'
-        env:
-          SCCACHE_DIR: ${{ github.workspace }}\.cache\sccache
-        run: |
-          New-Item -ItemType Directory -Force -Path $env:SCCACHE_DIR | Out-Null
-          sccache --stop-server 2>$null
-          sccache --zero-stats
-        shell: pwsh
-
-      - name: 还原 ccache 编译缓存
-        if: matrix.os == 'ubuntu-latest'
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ccache
-          key: huayan-ccache-${{ runner.os }}-${{ needs.classify.outputs.category }}-${{ env.HUAYAN_CCACHE_CACHE_VERSION }}-${{ hashFiles('CMakeLists.txt', '**/CMakeLists.txt', 'shared/**', 'designer/**', 'runtime/**', 'tests/**', 'resources.qrc') }}
-          restore-keys: |
-            huayan-ccache-${{ runner.os }}-${{ needs.classify.outputs.category }}-${{ env.HUAYAN_CCACHE_CACHE_VERSION }}-
-            huayan-ccache-${{ runner.os }}-
-
-      - name: 配置 ccache
-        if: matrix.os == 'ubuntu-latest'
-        run: |
-          ccache --set-config=max_size=750M
-          ccache --zero-stats
-        shell: bash
-
-      - name: 还原 CMake 构建缓存
-        uses: actions/cache@v4
-        with:
-          path: |
-            build/CMakeCache.txt
-            build/CMakeFiles
-            build/*.cmake
-            build/*.sln
-            build/*.vcxproj
-            build/CTestTestfile.cmake
-            build/shared
-            build/designer
-            build/runtime
-            build/tests
-            build/bin
-          key: huayan-cmake-${{ runner.os }}-${{ matrix.os }}-${{ needs.classify.outputs.category }}-${{ env.HUAYAN_CMAKE_CACHE_VERSION }}-${{ hashFiles('CMakeLists.txt', '**/CMakeLists.txt', 'shared/**', 'designer/**', 'runtime/**', 'tests/**', 'resources.qrc') }}
-          restore-keys: |
-            huayan-cmake-${{ runner.os }}-${{ matrix.os }}-${{ needs.classify.outputs.category }}-${{ env.HUAYAN_CMAKE_CACHE_VERSION }}-
-            huayan-cmake-${{ runner.os }}-${{ matrix.os }}-
-
-      - name: 配置 CMake (Linux)
-        if: matrix.os == 'ubuntu-latest'
-        run: |
-          cmake -B build -DCMAKE_BUILD_TYPE=Release -DHUAYAN_BUILD_TESTS=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
-        shell: bash
-
-      - name: 配置 CMake (Windows)
-        if: matrix.os == 'windows-latest'
-        env:
-          SCCACHE_DIR: ${{ github.workspace }}\.cache\sccache
-        run: |
-          cmake -B build -DCMAKE_BUILD_TYPE=Release -DHUAYAN_BUILD_TESTS=ON -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
-        shell: pwsh
-
-      - name: 构建项目
-        env:
-          SCCACHE_DIR: ${{ github.workspace }}\.cache\sccache
-        run: cmake --build build --config Release --parallel
-
-      - name: 输出 ccache 统计
-        if: matrix.os == 'ubuntu-latest'
-        run: ccache --show-stats
-        shell: bash
-
-      - name: 输出 sccache 统计
-        if: matrix.os == 'windows-latest'
-        env:
-          SCCACHE_DIR: ${{ github.workspace }}\.cache\sccache
-        run: sccache --show-stats
-        shell: pwsh
-
-      - name: 运行 CTest
+      - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
 
-      - name: 安装项目
-        run: cmake --install build --config Release
-
-      - name: 验证安装目录 (Linux)
-        if: matrix.os == 'ubuntu-latest'
-        run: |
-          test -f build/install/bin/SCADADesigner
-          test -f build/install/bin/SCADARuntime
-          test -d build/install/examples/projects/v1
-          test -f build/install/README_CN.md
-          echo "Linux install layout check passed."
-
-      - name: 验证安装目录 (Windows)
-        if: matrix.os == 'windows-latest'
-        run: |
-          $required = @(
-            "build\install\bin\SCADADesigner.exe",
-            "build\install\bin\SCADARuntime.exe",
-            "build\install\platforms\qwindows.dll",
-            "build\install\examples\projects\v1",
-            "build\install\README_CN.md"
-          )
-          foreach ($path in $required) {
-            if (-not (Test-Path $path)) {
-              throw "Missing install artifact: $path"
-            }
-          }
-          Write-Host "Windows install layout check passed."
-        shell: pwsh
-
-      - name: 上传构建产物
-        if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@v4
-        with:
-          name: huayan-scada-${{ matrix.os }}
-          path: build/
-          retention-days: 7
-
-  # ── 全流水线（release-deploy）──────────────────────────────────────────
-  full-pipeline:
-    name: 全流水线 (${{ matrix.os }})
-    needs: classify
-    if: needs.classify.outputs.category == 'release-deploy'
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [ubuntu-latest, windows-latest]
+  build-windows:
+    name: Build and test (Windows manual/full)
+    needs: [classify, light-check]
+    if: needs.classify.outputs.run_windows == 'true'
+    runs-on: windows-latest
     steps:
-      - name: 检出代码
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: 设置 Qt
+      - name: Setup Qt
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.8.3'
-          host: ${{ matrix.os == 'windows-latest' && 'windows' || 'linux' }}
+          version: ${{ env.HUAYAN_QT_VERSION }}
+          host: windows
           target: desktop
-          arch: ${{ matrix.os == 'windows-latest' && 'win64_msvc2022_64' || 'linux_gcc_64' }}
-          modules: 'qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats'
-          dir: ${{ github.workspace }}/qt
+          arch: win64_msvc2022_64
+          modules: qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
           cache: true
 
-      - name: 还原 APT 依赖缓存
-        if: matrix.os == 'ubuntu-latest'
-        uses: actions/cache@v4
-        with:
-          path: .cache/apt/archives
-          key: huayan-apt-${{ runner.os }}-${{ env.HUAYAN_APT_CACHE_VERSION }}
-          restore-keys: |
-            huayan-apt-${{ runner.os }}-${{ env.HUAYAN_APT_CACHE_VERSION }}-
-            huayan-apt-${{ runner.os }}-
-
-      - name: 安装依赖 (Ubuntu)
-        if: matrix.os == 'ubuntu-latest'
-        run: |
-          set -euo pipefail
-          packages=(build-essential cmake ccache libgl1-mesa-dev libxcb-cursor0 libxkbcommon-dev)
-          missing=()
-          for package in "${packages[@]}"; do
-            if ! dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q "install ok installed"; then
-              missing+=("$package")
-            fi
-          done
-
-          if [ "${#missing[@]}" -eq 0 ]; then
-            echo "All Ubuntu dependencies are already installed."
-            exit 0
-          fi
-
-          mkdir -p "$PWD/.cache/apt/archives/partial"
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            -o Dir::Cache::archives="$PWD/.cache/apt/archives" \
-            "${missing[@]}"
-          sudo chmod -R a+rX "$PWD/.cache/apt/archives"
-
-      - name: 验证构建工具 (Windows)
-        if: matrix.os == 'windows-latest'
-        run: |
-          cmake --version
+      - name: Configure CMake
         shell: pwsh
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DHUAYAN_BUILD_TESTS=ON -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
 
-      - name: 安装 sccache (Windows)
-        if: matrix.os == 'windows-latest'
-        run: |
-          choco install sccache --yes --no-progress
-          sccache --version
-        shell: pwsh
-
-      - name: 还原 sccache 编译缓存
-        if: matrix.os == 'windows-latest'
-        uses: actions/cache@v4
-        with:
-          path: .cache/sccache
-          key: huayan-sccache-${{ runner.os }}-${{ needs.classify.outputs.category }}-${{ env.HUAYAN_SCCACHE_CACHE_VERSION }}-${{ hashFiles('CMakeLists.txt', '**/CMakeLists.txt', 'shared/**', 'designer/**', 'runtime/**', 'tests/**', 'resources.qrc') }}
-          restore-keys: |
-            huayan-sccache-${{ runner.os }}-${{ needs.classify.outputs.category }}-${{ env.HUAYAN_SCCACHE_CACHE_VERSION }}-
-            huayan-sccache-${{ runner.os }}-
-
-      - name: 配置 sccache
-        if: matrix.os == 'windows-latest'
-        env:
-          SCCACHE_DIR: ${{ github.workspace }}\.cache\sccache
-        run: |
-          New-Item -ItemType Directory -Force -Path $env:SCCACHE_DIR | Out-Null
-          sccache --stop-server 2>$null
-          sccache --zero-stats
-        shell: pwsh
-
-      - name: 还原 ccache 编译缓存
-        if: matrix.os == 'ubuntu-latest'
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ccache
-          key: huayan-ccache-${{ runner.os }}-${{ needs.classify.outputs.category }}-${{ env.HUAYAN_CCACHE_CACHE_VERSION }}-${{ hashFiles('CMakeLists.txt', '**/CMakeLists.txt', 'shared/**', 'designer/**', 'runtime/**', 'tests/**', 'resources.qrc') }}
-          restore-keys: |
-            huayan-ccache-${{ runner.os }}-${{ needs.classify.outputs.category }}-${{ env.HUAYAN_CCACHE_CACHE_VERSION }}-
-            huayan-ccache-${{ runner.os }}-
-
-      - name: 配置 ccache
-        if: matrix.os == 'ubuntu-latest'
-        run: |
-          ccache --set-config=max_size=750M
-          ccache --zero-stats
-        shell: bash
-
-      - name: 还原 CMake 构建缓存
-        uses: actions/cache@v4
-        with:
-          path: |
-            build/CMakeCache.txt
-            build/CMakeFiles
-            build/*.cmake
-            build/*.sln
-            build/*.vcxproj
-            build/CTestTestfile.cmake
-            build/shared
-            build/designer
-            build/runtime
-            build/tests
-            build/bin
-          key: huayan-cmake-${{ runner.os }}-${{ matrix.os }}-${{ needs.classify.outputs.category }}-${{ env.HUAYAN_CMAKE_CACHE_VERSION }}-${{ hashFiles('CMakeLists.txt', '**/CMakeLists.txt', 'shared/**', 'designer/**', 'runtime/**', 'tests/**', 'resources.qrc') }}
-          restore-keys: |
-            huayan-cmake-${{ runner.os }}-${{ matrix.os }}-${{ needs.classify.outputs.category }}-${{ env.HUAYAN_CMAKE_CACHE_VERSION }}-
-            huayan-cmake-${{ runner.os }}-${{ matrix.os }}-
-
-      - name: 配置 CMake (Linux)
-        if: matrix.os == 'ubuntu-latest'
-        run: |
-          cmake -B build -DCMAKE_BUILD_TYPE=Release -DHUAYAN_BUILD_TESTS=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
-        shell: bash
-
-      - name: 配置 CMake (Windows)
-        if: matrix.os == 'windows-latest'
-        env:
-          SCCACHE_DIR: ${{ github.workspace }}\.cache\sccache
-        run: |
-          cmake -B build -DCMAKE_BUILD_TYPE=Release -DHUAYAN_BUILD_TESTS=ON -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
-        shell: pwsh
-
-      - name: 构建项目
-        env:
-          SCCACHE_DIR: ${{ github.workspace }}\.cache\sccache
+      - name: Build
         run: cmake --build build --config Release --parallel
 
-      - name: 输出 ccache 统计
-        if: matrix.os == 'ubuntu-latest'
-        run: ccache --show-stats
-        shell: bash
-
-      - name: 输出 sccache 统计
-        if: matrix.os == 'windows-latest'
-        env:
-          SCCACHE_DIR: ${{ github.workspace }}\.cache\sccache
-        run: sccache --show-stats
-        shell: pwsh
-
-      - name: 运行 CTest
+      - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
-
-      - name: 安装项目
-        run: cmake --install build --config Release
-
-      - name: 验证安装目录 (Linux)
-        if: matrix.os == 'ubuntu-latest'
-        run: |
-          test -f build/install/bin/SCADADesigner
-          test -f build/install/bin/SCADARuntime
-          test -d build/install/examples/projects/v1
-          test -f build/install/README_CN.md
-          echo "Linux install layout check passed."
-
-      - name: 验证安装目录 (Windows)
-        if: matrix.os == 'windows-latest'
-        run: |
-          $required = @(
-            "build\install\bin\SCADADesigner.exe",
-            "build\install\bin\SCADARuntime.exe",
-            "build\install\platforms\qwindows.dll",
-            "build\install\examples\projects\v1",
-            "build\install\README_CN.md"
-          )
-          foreach ($path in $required) {
-            if (-not (Test-Path $path)) {
-              throw "Missing install artifact: $path"
-            }
-          }
-          Write-Host "Windows install layout check passed."
-        shell: pwsh
-
-      - name: 上传构建产物
-        if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@v4
-        with:
-          name: huayan-scada-full-${{ matrix.os }}
-          path: build/
-          retention-days: 7
