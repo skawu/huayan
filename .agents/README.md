@@ -49,6 +49,15 @@ AGENTS.md
 
 以仓库根目录 `AGENTS.md` 为起点，然后按 AI Project OS 制度主链读取 Core / Huayan Profile / Tool Adapter Policy，最后进入此目录获取详细规则和资产。
 
+## Skills 治理入口
+
+Skills 的准入、状态、风险等级、Owner Gate 和外部引用边界由以下文件治理：
+
+- `docs/05-ai-project-os/skills/skill-governance-standard.md`
+- `docs/05-ai-project-os/skills/skills-registry.md`
+
+`.agents/README.md` 保留 Skills 快速索引；Registry 负责结构化治理清单。两者必须保持一致。
+
 ## Skills 索引（共 31 个）
 
 | Skill | Category | 描述 |
