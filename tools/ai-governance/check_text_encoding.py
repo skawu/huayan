@@ -5,6 +5,7 @@ This guard is intentionally conservative for Huayan docs. It fails on:
 - Unicode replacement character.
 - High-density question marks in Markdown/docs text.
 - Common UTF-8 mojibake fragments.
+- Hiragana residues that often indicate GBK to UTF-8 conversion damage in Chinese docs.
 
 The check is designed for CI and local dry-run usage.
 """
@@ -44,6 +45,7 @@ DEFAULT_ROOTS = [
 ]
 
 QUESTION_MARK_RUN = re.compile(r"\?{4,}")
+HIRAGANA_PATTERN = re.compile(r"[\u3040-\u309f]")
 
 MOJIBAKE_MARKERS = [
     "\ufffd",
@@ -56,7 +58,7 @@ MOJIBAKE_MARKERS = [
     "ç",
 ]
 
-# CJK character class for standalone ? detection
+# CJK character class for standalone question mark detection.
 CJK_CHAR_PATTERN = (
     "[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef"
     "\u2103\u2109\u00b7"
@@ -67,18 +69,16 @@ CJK_CHAR_PATTERN = (
     "％±×]"
 )
 
-# Standalone ? with CJK context (preceded or followed by CJK char)
 STANDALONE_QMARK = re.compile(
     rf"(?:{CJK_CHAR_PATTERN})\?|\?(?:{CJK_CHAR_PATTERN})"
 )
 
-# Whitelist patterns to skip standalone ? check
 WHITELIST_QMARK_RE = re.compile(
     r"(?:"
-    r"https?://\S+\?\S*"   # URLs with query string
-    r"|sourceMappingURL"    # source map URLs
-    r"|charset="            # charset declarations
-    r"|\?\?="               # C++ ??= trigraph
+    r"https?://\S+\?\S*"
+    r"|sourceMappingURL"
+    r"|charset="
+    r"|\?\?="
     r")"
 )
 
@@ -118,13 +118,15 @@ def check_file(path: Path, verbose: bool = False) -> list[str]:
     for line_no, line in enumerate(text.splitlines(), start=1):
         if QUESTION_MARK_RUN.search(line):
             errors.append(f"{path}:{line_no}: high-density question marks: {line.strip()[:160]}")
+        if HIRAGANA_PATTERN.search(line):
+            errors.append(f"{path}:{line_no}: hiragana residue found: {line.strip()[:160]}")
         for marker in MOJIBAKE_MARKERS:
             if marker in line:
                 errors.append(f"{path}:{line_no}: mojibake marker {marker!r}: {line.strip()[:160]}")
         if FFFD_STR in line:
             errors.append(f"{path}:{line_no}: replacement character U+FFFD found: {line.strip()[:160]}")
         if not WHITELIST_QMARK_RE.search(line) and STANDALONE_QMARK.search(line):
-            errors.append(f"{path}:{line_no}: standalone ? with CJK context: {line.strip()[:160]}")
+            errors.append(f"{path}:{line_no}: standalone question mark with CJK context: {line.strip()[:160]}")
     if verbose and errors:
         for e in errors:
             print(f"[verbose] {e}", file=sys.stderr)
