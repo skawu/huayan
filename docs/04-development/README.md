@@ -3,9 +3,9 @@
 > Status: canonical-draft
 > Language: EN
 > Maintainer: Project Owner
-> Last updated: 2026-05-21
+> Last updated: 2026-06-15
 > Pair: docs/04-development/README_CN.md
-> Issue: #451
+> Issue: #451, #694, #696
 
 This directory is the current entry for Huayan build, test, dependency, security, CI, and engineering validation rules.
 
@@ -17,7 +17,7 @@ This directory is the current entry for Huayan build, test, dependency, security
 
 ## Directory Responsibility
 
-- Hold build, test, CI-cost, dependency-review, and engineering validation baselines.
+- Hold build, test, CI-cost, dependency-review, build-profile, and engineering validation baselines.
 - Record development-environment and security-gate rules that directly affect implementation work.
 - Keep engineering workflow rules separate from AI coordination rules and architecture decisions.
 
@@ -27,6 +27,7 @@ This directory is the current entry for Huayan build, test, dependency, security
 |---|---|
 | `local-build-test-baseline.md` | Minimum local build and verification baseline. |
 | `ci-cost-and-trigger-strategy.md` | CI quota strategy and trigger discipline. |
+| `dependency-and-build-profile-governance.md` | Dependency entry, supply-chain directory, and CMake build profile governance. |
 | `audit-system.md` | Audit levels, release-adjacent engineering gates, and evidence requirements. |
 | `data-components-security-baseline.md` | Security boundary for data-related components. |
 
