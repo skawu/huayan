@@ -114,4 +114,4 @@ Tag 命名遵循 `../tag-naming.md`。
 - `../scenarios/longwall-face.md`
 - `../tag-naming.md`
 - `../project-document-example.md`
-- `validation-checklist.md`
+- `../delivery/validation-checklist.md`
