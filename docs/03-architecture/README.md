@@ -3,22 +3,22 @@
 > Status: canonical-draft
 > Language: EN
 > Maintainer: Project Owner
-> Last updated: 2026-05-21
+> Last updated: 2026-06-15
 > Pair: docs/03-architecture/README_CN.md
-> Issue: #451
+> Issue: #451, #687
 
-This directory is the current entry for Huayan technical architecture, model, Runtime boundary, Designer boundary, and deployment-structure documents.
+This directory is the current entry for Huayan technical architecture, model, Runtime boundary, Designer boundary, deployment-structure, and repository-structure governance documents.
 
 ## Who This Directory Serves
 
 - Architects who maintain the canonical technical structure of Huayan.
-- Developers who need implementation boundaries before changing Runtime, Designer, or shared models.
+- Developers who need implementation boundaries before changing Runtime, Designer, shared models, services, adapters, or repository layout.
 - AI workers who must anchor implementation work to the current architecture baseline.
 
 ## Directory Responsibility
 
 - Hold current technical architecture and ProjectDocument model fact sources.
-- Explain Runtime, Designer, protocol, deployment, and embedded-backend boundaries.
+- Explain Runtime, Designer, protocol, deployment, embedded-backend, and repository-structure boundaries.
 - Keep architecture decisions separate from product planning, development workflow, and release evidence.
 
 ## Recommended Starting Points
@@ -29,6 +29,7 @@ This directory is the current entry for Huayan technical architecture, model, Ru
 | `project-document-model.md` | ProjectDocument structure and model boundary. |
 | `runtime-frontend-backend-mqtt-architecture.md` | Runtime frontend, backend, and communication architecture. |
 | `deployment-architecture.md` | Deployment boundary and current deployment model. |
+| `repository-structure-governance.md` | Repository directory fact source, target structure, naming boundary, shared/resource/tool directory governance baseline. |
 
 ## What Should Not Go Here
 
