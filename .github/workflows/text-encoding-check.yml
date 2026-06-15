@@ -4,6 +4,15 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      scope:
+        description: "手动运行范围：changed 只检查最近一次提交变更，full 检查全仓文本"
+        required: true
+        default: changed
+        type: choice
+        options:
+          - changed
+          - full
 
 env:
   LANG: C.UTF-8
@@ -34,7 +43,7 @@ jobs:
           done
           exit "$failed"
 
-      - name: Run text encoding check on changed files
+      - name: Run text encoding check
         shell: bash
         run: |
           set -euo pipefail
@@ -44,13 +53,15 @@ jobs:
           fi
 
           if [[ "${{ github.event_name }}" == "pull_request" ]]; then
-            mapfile -t changed < <(git diff --name-only "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}")
+            mapfile -t candidates < <(git diff --name-only "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}")
+          elif [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.scope }}" == "full" ]]; then
+            mapfile -t candidates < <(git ls-files)
           else
-            mapfile -t changed < <(git ls-files)
+            mapfile -t candidates < <(git diff --name-only HEAD~1 HEAD 2>/dev/null || git ls-files)
           fi
 
           targets=()
-          for file in "${changed[@]}"; do
+          for file in "${candidates[@]}"; do
             [[ -f "$file" ]] || continue
             case "$file" in
               *.md|*.txt|*.yml|*.yaml|*.json|*.py|*.ps1|*.cmake|README.md)
@@ -60,7 +71,7 @@ jobs:
           done
 
           if [[ "${#targets[@]}" -eq 0 ]]; then
-            echo "No changed text files to check."
+            echo "No text files to check for selected scope."
             exit 0
           fi
 
