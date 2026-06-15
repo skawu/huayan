@@ -3,7 +3,7 @@
 > 状态：规范
 > 语言：中文（文件名/路径/命令/API 名称/许可证标识/代码块保留英文）
 > 维护人：Project Owner
-> 最后更新：2026-05-29
+> 最后更新：2026-06-15
 
 `.agents/` 是 Huayan **唯一规范**的 AI Agent 资产目录。
 
@@ -49,34 +49,38 @@ AGENTS.md
 
 以仓库根目录 `AGENTS.md` 为起点，然后按 AI Project OS 制度主链读取 Core / Huayan Profile / Tool Adapter Policy，最后进入此目录获取详细规则和资产。
 
-## Skills 索引（共 27 个）
+## Skills 索引（共 31 个）
 
 | Skill | Category | 描述 |
 |-------|----------|------|
-| audit | Governance | Audit AI Agent outputs for traceability, compliance, PR scope, security vulns, and CI/CD workflow correctness |
-| branch-cleanup | Governance | Delete merged PR source branches with verification |
-| branch-lifecycle | Workflow | Manage branch creation, sync, and cleanup |
-| code-review | Review | Systematic code review for correctness, security, PR scope compliance, security vulnerability scan, and CI workflow review |
-| coding | Core | Implement C++20/QML code following project conventions |
-| context-pruning | Utility | Optimize LLM context by selecting essential information |
-| debug-radar | Debug | Systematic C++ and QML runtime debugging |
-| docs-migration | Migration | Execute narrow documentation migration tasks |
-| docs-whisperer | Review | Review docs for clarity, accuracy, and completeness |
-| git-commit | Core | Craft consistent git commits following conventions |
-| issue-gardener | Workflow | Maintain GitHub Issue hygiene (labels, milestones) |
-| issue-splitter | Planning | Split large Issues into atomic sub-tasks |
-| issue-triage | Planning | Triage Issues for atomic-task readiness |
-| local-validation | Core | Run targeted build/test/encoding validation |
-| owner-gate | Governance | Apply security and policy gate approvals |
-| planning | Planning | Decompose tasks into executable action plans |
-| pr | Workflow | Manage PR lifecycle from creation to merge |
-| pr-narrator | Workflow | Create comprehensive PR descriptions |
-| qt-cmake-qml-debug | Debug | Debug Qt/CMake/QML build and runtime issues |
-| release-executor | Workflow | Execute release process (version, changelog, tag) |
-| repo-cartographer | Utility | Map and document repository architecture |
-| retrospective-bot | Workflow | Facilitate retrospectives |
-| screen-recording | Utility | Record technical screen recordings |
-| screenshot-capture | Utility | Capture precise UI screenshots |
-| spec-aligner | Review | Align implementation with specifications |
-| ui-ux-pro-max | Design | UI/UX design for industrial Qt QML interfaces |
-| validation | Core | Run validation for scoped changes |
+| atomic-task-gate | Planning | Atomic Task Gate 判定 |
+| audit | Governance | 审计 AI Agent 输出 |
+| branch-cleanup | Governance | 删除已合并 PR 的源分支 |
+| branch-lifecycle | Workflow | 管理分支创建、同步和清理 |
+| code-review | Review | 系统化代码和 PR 复核 |
+| coding | Core | 按项目约定实现 C++20/QML 代码 |
+| context-pruning | Utility | 优化上下文选择 |
+| debug-radar | Debug | C++ 和 QML 运行时调试 |
+| docs-migration | Migration | 执行窄范围文档迁移 |
+| docs-whisperer | Review | 文档清晰度和准确性复核 |
+| git-commit | Core | 生成一致的 git commit |
+| issue-gardener | Workflow | 维护 Issue 标签和状态 |
+| issue-splitter | Planning | 将大 Issue 拆成 Atomic Task |
+| issue-triage | Planning | 接手前分流 Issue |
+| light-omo-workflow | Workflow | 执行轻量 OpenSpec + OpenCode + OMO 工作流 |
+| local-validation | Core | 运行局部验证 |
+| omo-review | Review | 使用 OMO 复核角色进行受控 PR 复核 |
+| opencode-execution | Core | 在 Issue 范围内执行 OpenCode 修改 |
+| owner-gate | Governance | 执行 Owner Gate 审查 |
+| planning | Planning | 分解任务和制定计划 |
+| pr | Workflow | 管理 PR 生命周期 |
+| pr-narrator | Workflow | 生成 PR 描述 |
+| qt-cmake-qml-debug | Debug | Qt/CMake/QML 调试 |
+| release-executor | Workflow | 执行发布流程 |
+| repo-cartographer | Utility | 映射仓库结构 |
+| retrospective-bot | Workflow | 复盘协助 |
+| screen-recording | Utility | 录制技术屏幕 |
+| screenshot-capture | Utility | 截图采集 |
+| spec-aligner | Review | 规格与实现对齐 |
+| ui-ux-pro-max | Design | 工业 Qt QML UI/UX 设计 |
+| validation | Core | 执行范围内验证 |
