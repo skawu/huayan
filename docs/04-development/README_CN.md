@@ -3,9 +3,9 @@
 > Status: canonical-draft
 > Language: CN
 > Maintainer: Project Owner
-> Last updated: 2026-05-21
+> Last updated: 2026-06-15
 > Pair: docs/04-development/README.md
-> Issue: #451
+> Issue: #451, #694, #696
 
 本目录是 Huayan 当前构建、测试、依赖、安全、CI 和工程验证规则的统一入口。
 
@@ -17,7 +17,7 @@
 
 ## 目录职责
 
-- 保存构建、测试、CI 成本、依赖审查和工程验证基线。
+- 保存构建、测试、CI 成本、依赖审查、构建 Profile 和工程验证基线。
 - 记录直接影响实现工作的开发环境与安全门禁规则。
 - 将工程工作流规则与 AI 协调规则、架构决策分离。
 
@@ -27,6 +27,7 @@
 |---|---|
 | `local-build-test-baseline.md` | 最小本地构建与验证基线。 |
 | `ci-cost-and-trigger-strategy.md` | CI 配额策略与触发纪律。 |
+| `dependency-and-build-profile-governance.md` | 依赖入口、供应链目录与 CMake 构建 Profile 治理。 |
 | `audit-system.md` | 审计层级、发布前工程门禁与证据要求。 |
 | `data-components-security-baseline.md` | 数据相关组件的安全边界。 |
 

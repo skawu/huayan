@@ -3,22 +3,22 @@
 > Status: canonical-draft
 > Language: CN
 > Maintainer: Project Owner
-> Last updated: 2026-05-21
+> Last updated: 2026-06-15
 > Pair: docs/03-architecture/README.md
-> Issue: #451
+> Issue: #451, #687
 
-本目录是 Huayan 当前技术架构、模型、Runtime 边界、Designer 边界和部署结构文档的统一入口。
+本目录是 Huayan 当前技术架构、模型、Runtime 边界、Designer 边界、部署结构和仓库目录结构治理文档的统一入口。
 
 ## 服务对象
 
 - 维护 Huayan canonical 技术结构的架构师。
-- 在修改 Runtime、Designer 或共享模型前需要先确认实现边界的开发者。
+- 在修改 Runtime、Designer、共享模型、服务、适配器或仓库结构前需要先确认实现边界的开发者。
 - 必须将实现任务锚定到当前架构基线的 AI worker。
 
 ## 目录职责
 
 - 保存当前技术架构与 ProjectDocument 模型事实源。
-- 说明 Runtime、Designer、协议、部署和 embedded backend 的边界。
+- 说明 Runtime、Designer、协议、部署、embedded backend 和仓库目录结构边界。
 - 将架构决策与产品规划、开发流程和发布证据分离。
 
 ## 推荐阅读入口
@@ -29,6 +29,7 @@
 | `project-document-model.md` | ProjectDocument 结构与模型边界。 |
 | `runtime-frontend-backend-mqtt-architecture.md` | Runtime 前后端与通信架构。 |
 | `deployment-architecture.md` | 部署边界与当前部署模型。 |
+| `repository-structure-governance.md` | 仓库目录事实源、目标结构、命名边界、shared / 资源 / 工具目录治理基线。 |
 
 ## 不应放入本目录的内容
 
