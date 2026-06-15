@@ -3,15 +3,17 @@
 > Status: canonical-draft
 > Language: EN
 > Maintainer: Project Owner
-> Last updated: 2026-05-21
+> Last updated: 2026-06-15
 > Pair: docs/00-project/documentation-index_CN.md
-> Issue: #443, #387
+> Issue: #443, #387, #668, #670
 
 ## 1. Purpose
 
 This document is the top-level documentation index for Huayan after the documentation information-architecture re-baseline.
 
 It prevents agents, contributors, and maintainers from using outdated roadmap, current-state, release, queue, architecture, or handoff documents as the current fact source.
+
+For most third-party readers, start with `docs/README.md` or `docs/README_CN.md` before reading this governance-oriented index.
 
 ## 2. Highest project definition
 
@@ -23,25 +25,27 @@ SCADA/HMI is only one runtime visualization, monitoring interaction, and deliver
 
 | Entry | Language | Purpose |
 |---|---|---|
-| `README.md` | EN | GitHub default root entry, role-based project overview |
-| `README_CN.md` | CN | Chinese root entry |
-| `docs/README.md` | EN | GitHub default documentation center entry |
-| `docs/README_CN.md` | CN | Chinese documentation center entry |
-| `AGENTS.md` | EN/CN mixed operational entry | AI agent unified entry |
+| `README.md` | EN | GitHub default root entry and project overview. |
+| `README_CN.md` | CN | Chinese root entry. |
+| `docs/README.md` | EN | English documentation center entry. |
+| `docs/README_CN.md` | CN | Chinese documentation center entry. |
+| `docs/00-project/project-status_CN.md` | CN | Current project status for evaluators and contributors. |
+| `docs/01-product/capability-map_CN.md` | CN | Product capability maturity map. |
+| `AGENTS.md` | EN/CN mixed operational entry | Unified AI agent entry. |
 
 ## 4. Documentation classes
 
 | Class | Directory | Audience |
 |---|---|---|
-| Project / Governance | `docs/00-project/` | Maintainer, PO, AI Agent |
-| Product / Business | `docs/01-product/` | PO, evaluator, business owner |
-| Roadmap / Planning | `docs/02-roadmap/` | PO, Release Manager, evaluator |
-| Architecture / Model | `docs/03-architecture/` | Architect, developer, AI Agent |
-| Development / Engineering | `docs/04-development/` | Developer, maintainer |
-| AI Project OS | `docs/05-ai-project-os/` | AI Worker, PO Agent, maintainer |
-| Design / UX / Assets | `docs/06-design/` | UI/UX, product, frontend developer |
-| Release / QA | `docs/07-release/` | QA, Release Manager, user |
-| Archive / Historical | `docs/archive/` | Maintainer, audit traceability |
+| Project / Governance | `docs/00-project/` | Maintainer, PO, evaluator, AI Agent. |
+| Product / Business | `docs/01-product/` | PO, evaluator, business owner. |
+| Roadmap / Planning | `docs/02-roadmap/` | PO, Release Manager, evaluator. |
+| Architecture / Model | `docs/03-architecture/` | Architect, developer, AI Agent. |
+| Development / Engineering | `docs/04-development/` | Developer, maintainer. |
+| AI Project OS | `docs/05-ai-project-os/` | AI Worker, PO Agent, maintainer. |
+| Design / UX / Assets | `docs/06-design/` | UI/UX, product, frontend developer. |
+| Release / QA | `docs/07-release/` | QA, Release Manager, user. |
+| Archive / Historical | `docs/archive/` and `archive/` | Maintainer, audit traceability. |
 
 ## 5. Current documentation governance set
 
@@ -51,7 +55,7 @@ SCADA/HMI is only one runtime visualization, monitoring interaction, and deliver
 | 信息架构与双语规则 | `docs/00-project/documentation-information-architecture_CN.md` |
 | Governance standard | `docs/00-project/documentation-governance-standard.md` |
 | Target tree | `docs/00-project/documentation-target-tree.md` |
-| Cleanup audit | `docs/00-project/documentation-cleanup-audit.md` |
+| Documentation index | `docs/00-project/documentation-index.md` / `documentation-index_CN.md` |
 | Decision log | `docs/00-project/decision-log.md` |
 
 ## 6. Current canonical reading order
@@ -60,34 +64,40 @@ SCADA/HMI is only one runtime visualization, monitoring interaction, and deliver
 
 1. `README.md` or `README_CN.md`
 2. `docs/README.md` or `docs/README_CN.md`
-3. `docs/01-product/product-rebaseline.md`
-4. `docs/01-product/business-architecture.md`
-5. `docs/02-roadmap/v0.1-runtime-release-gate.md`
+3. `docs/00-project/project-positioning.md`
+4. `docs/00-project/project-status_CN.md`
+5. `docs/01-product/product-definition.md`
+6. `docs/01-product/capability-map_CN.md`
+7. `docs/02-roadmap/`
 
 ### 6.2 Architect / Developer
 
-1. `docs/03-architecture/project-document-model.md`
-2. `docs/03-architecture/technical-architecture.md`
-3. `docs/03-architecture/runtime-frontend-backend-mqtt-architecture.md`
-4. `docs/04-development/local-build-test-baseline.md`
-5. `tests/README.md`
+1. `docs/README.md` or `docs/README_CN.md`
+2. `docs/03-architecture/README.md` or `docs/03-architecture/README_CN.md`
+3. `docs/03-architecture/project-schema.md`
+4. `docs/03-architecture/page-schema.md`
+5. `docs/03-architecture/runtime-bindings.md`
+6. `docs/03-architecture/runtime-actions.md`
+7. `docs/04-development/local-build-test-baseline.md`
+8. `tests/README.md`
 
 ### 6.3 AI Agent / Worker / PO Agent
 
 1. `AGENTS.md`
-2. `docs/05-ai-project-os/agent-handoff-index.md`
-3. `docs/05-ai-project-os/po-worker-coordination-hard-gate.md`
-4. `docs/05-ai-project-os/huayan-agent-context-pack.md`
+2. `.agents/README.md`
+3. `docs/05-ai-project-os/README.md` or `README_CN.md`
+4. `docs/05-ai-project-os/huayan-light-omo-runbook.md`
 5. Current GitHub Issue or PR
 
-For high-risk tasks, also read the full AI Project OS documents referenced by `AGENTS.md` and `agent-handoff-index.md`.
+For high-risk tasks, also read the full AI Project OS documents referenced by `AGENTS.md`, `agent-handoff-index.md`, and the current Issue.
 
 ### 6.4 QA / Release
 
-1. `docs/02-roadmap/v0.1-runtime-release-gate.md`
-2. `docs/07-release/`
-3. `docs/04-development/local-build-test-baseline.md`
-4. Release-specific validation reports when added
+1. `docs/00-project/project-status_CN.md`
+2. `docs/01-product/capability-map_CN.md`
+3. `docs/07-release/`
+4. `docs/04-development/local-build-test-baseline.md`
+5. Release-specific validation reports when added
 
 ## 7. Bilingual naming rules
 
