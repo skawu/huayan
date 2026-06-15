@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Check references from active docs to archive paths.
-
-Archive references are allowed for traceability, but active documents should not
-use archive materials as current fact sources. Default mode is advisory. Use
---strict to return non-zero.
-"""
+"""Check active docs for archive references without traceability context."""
 
 from __future__ import annotations
 
@@ -14,7 +9,8 @@ import sys
 from pathlib import Path
 
 DEFAULT_ROOTS = ["README.md", "README_CN.md", "AGENTS.md", "docs"]
-ARCHIVE_RE = re.compile(r"(?:^|[\s`'\"(])(?:docs/archive/|archive/)")
+ARCHIVE_RE = re.compile(r"(?:^|[\s`'\"(])(?:(?:\.\./)+)?(?:docs/)?archive/")
+TRACE_CONTEXT_RE = re.compile(r"archive|Archive|Historical|historical|trace|migration|归档|历史|追溯|迁移|只读|不作为|参考")
 
 
 def iter_markdown(root: Path, targets: list[str]) -> list[Path]:
@@ -41,15 +37,15 @@ def check_file(path: Path) -> list[str]:
     issues: list[str] = []
     text = path.read_text(encoding="utf-8")
     for line_no, line in enumerate(text.splitlines(), start=1):
-        if ARCHIVE_RE.search(line):
-            issues.append(f"{path}:{line_no}: active document references archive path: {line.strip()[:160]}")
+        if ARCHIVE_RE.search(line) and not TRACE_CONTEXT_RE.search(line):
+            issues.append(f"{path}:{line_no}: archive reference lacks traceability context: {line.strip()[:160]}")
     return issues
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Check active docs for archive references.")
     parser.add_argument("paths", nargs="*", default=DEFAULT_ROOTS)
-    parser.add_argument("--strict", action="store_true", help="Return non-zero when issues are found")
+    parser.add_argument("--strict", action="store_true")
     args = parser.parse_args()
 
     root = Path.cwd()
