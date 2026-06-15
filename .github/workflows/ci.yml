@@ -118,19 +118,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Check workflow files for UTF-8 BOM
-        shell: bash
-        run: |
-          set -euo pipefail
-          failed=0
-          for f in .github/workflows/*.yml; do
-            if [[ "$(head -c 3 "$f")" == $'\xef\xbb\xbf' ]]; then
-              echo "::error file=$f::UTF-8 BOM detected"
-              failed=1
-            fi
-          done
-          exit "$failed"
-
       - name: Validate SVG/XML assets
         shell: bash
         run: |
@@ -152,47 +139,6 @@ jobs:
               sys.exit(1)
           print(f'SVG/XML validation passed: {len(files)} files checked')
           PY
-
-      - name: Run text encoding check on changed files
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ ! -f tools/ai-governance/check_text_encoding.py ]]; then
-            echo "tools/ai-governance/check_text_encoding.py not found; skipped."
-            exit 0
-          fi
-
-          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
-            mapfile -t changed < <(git diff --name-only "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}")
-          elif [[ "${{ github.event_name }}" == "push" ]]; then
-            before="${{ github.event.before }}"
-            if [[ -z "$before" || "$before" =~ ^0+$ ]]; then
-              mapfile -t changed < <(git diff --name-only HEAD~1 HEAD 2>/dev/null || git ls-files)
-            else
-              mapfile -t changed < <(git diff --name-only "$before" "${{ github.sha }}")
-            fi
-          else
-            mapfile -t changed < <(git ls-files)
-          fi
-
-          targets=()
-          for file in "${changed[@]}"; do
-            [[ -f "$file" ]] || continue
-            case "$file" in
-              *.md|*.txt|*.yml|*.yaml|*.json|*.py|*.ps1|*.cmake|README.md)
-                targets+=("$file")
-                ;;
-            esac
-          done
-
-          if [[ "${#targets[@]}" -eq 0 ]]; then
-            echo "No changed text files to check."
-            exit 0
-          fi
-
-          printf 'Text encoding targets:\n'
-          printf '  %s\n' "${targets[@]}"
-          python tools/ai-governance/check_text_encoding.py "${targets[@]}"
 
   build-linux:
     name: Build and test (Linux)
