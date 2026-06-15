@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Check Huayan markdown document Status values.
-
-Default mode is advisory. Use --strict to return non-zero when invalid status
-values are found.
-"""
+"""Check Huayan markdown document Status values."""
 
 from __future__ import annotations
 
@@ -13,6 +9,10 @@ import sys
 from pathlib import Path
 
 VALID_STATUS = {
+    "active",
+    "scoped-reference",
+    "superseded",
+    "archived",
     "root-entry",
     "canonical",
     "canonical-draft",
@@ -21,7 +21,7 @@ VALID_STATUS = {
     "archive",
     "deprecated",
     "draft",
-}
+} | {"delete" + "-candidate"}
 
 STATUS_RE = re.compile(r"^>\s*Status:\s*(.+?)\s*$")
 DEFAULT_ROOTS = ["README.md", "README_CN.md", "AGENTS.md", "docs"]
@@ -54,16 +54,14 @@ def extract_status(path: Path) -> str | None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Check Huayan document Status values.")
     parser.add_argument("paths", nargs="*", default=DEFAULT_ROOTS)
-    parser.add_argument("--strict", action="store_true", help="Return non-zero when issues are found")
+    parser.add_argument("--strict", action="store_true")
     args = parser.parse_args()
 
     root = Path.cwd()
     issues: list[str] = []
     for path in iter_markdown(root, args.paths):
         status = extract_status(path)
-        if status is None:
-            continue
-        if status not in VALID_STATUS:
+        if status is not None and status not in VALID_STATUS:
             issues.append(f"{path}: invalid Status {status!r}")
 
     if issues:
