@@ -64,7 +64,22 @@
 | `diagnostics` | Diagnostics | 定义诊断输出范围。 |
 | `delivery` | Delivery Package | 定义套件、场景和验证清单引用。 |
 
-## 5. 样板页面
+## 5. 套件映射关系
+
+| ProjectDocument 区域 | 来源 |
+|---|---|
+| `suite` | `../suite.md` |
+| `pages` | `../scenarios/longwall-face.md` |
+| `components` | `../device-packs/shearer.md`、`../device-packs/belt-conveyor.md`、`../device-packs/camera.md`、`../device-packs/speaker-phone.md` |
+| `tags` | `../tag-naming.md` |
+| `dataSources` | `../integration-packs/mock.md`、`../integration-packs/video-platform.md` |
+| `bindings` | Demo Package 内的样板绑定。 |
+| `actions` | Demo Package 内的页面跳转、弹窗和视频动作。 |
+| `alarms` | Demo Package 内的状态提示和质量提示。 |
+| `trends` | Demo Package 内的趋势样板。 |
+| `diagnostics` | `../delivery/validation-checklist.md` |
+
+## 6. 样板页面
 
 | PageModel | 说明 |
 |---|---|
@@ -72,7 +87,7 @@
 | `coal.longwall.trends` | 综采趋势页面。 |
 | `coal.diagnostics` | 运行诊断页面。 |
 
-## 6. 样板组件
+## 7. 样板组件
 
 | 组件 | 组件类型 | 说明 |
 |---|---|---|
@@ -81,10 +96,10 @@
 | `item-belt` | `BeltConveyor` | 主运皮带。 |
 | `item-camera01` | `CameraNode` | 工作面摄像头。 |
 | `item-phone01` | `SpeakerPhoneNode` | 扩音电话。 |
-| `item-ch4` | `IndustrialMetricCard` | 瓦斯浓度。 |
+| `item-ch4` | `IndustrialMetricCard` | 工作面气体浓度。 |
 | `item-diagnostics` | `DiagnosticsPanel` | 诊断面板。 |
 
-## 7. 样板 Tag
+## 8. 样板 Tag
 
 Tag 命名遵循 `../tag-naming.md`。
 
@@ -96,22 +111,21 @@ Tag 命名遵循 `../tag-naming.md`。
 | `coal.belt.transport.main001.running` | 主运皮带运行状态。 |
 | `coal.video.comm.camera01.online` | 摄像头在线状态。 |
 | `coal.voice.comm.phone01.online` | 扩音电话在线状态。 |
-| `coal.longwall.env.ch4.value` | 工作面瓦斯浓度。 |
+| `coal.longwall.env.ch4.value` | 工作面气体浓度。 |
 | `coal.longwall.production.shearer.quality` | 采煤机数据质量。 |
 
-## 8. 实现约束
+## 9. 实现约束
 
 - Runtime 必须能读取最小 Project Schema 字段。
 - Runtime 可按扩展区逐步实现 DataSource、Binding、Action、Alarm、Trend 和 Diagnostics。
 - 未实现的扩展区不得影响最小页面加载。
 - Binding、Action、Alarm、Trend 的实现应以本文样板结构为输入契约。
 
-## 9. 交付关系
+## 10. 交付关系
 
 该样板工程引用：
 
 - `../suite.md`
 - `../scenarios/longwall-face.md`
 - `../tag-naming.md`
-- `../project-document-example.md`
 - `../delivery/validation-checklist.md`
