@@ -33,6 +33,10 @@ qt_add_executable(SCADARuntime
     src/main.cpp
     ../resources.qrc
 
+    # V0.2 Runtime Qt bridge: standard C++ core -> Qt/QML UI adapter
+    src/bridge/HyRuntimeBridge.h
+    src/bridge/HyRuntimeBridge.cpp
+
     # Dashboard: real-time data bridge (V0.5.1.0)
     src/dashboard/MqttDataBridge.h
     src/dashboard/MqttDataBridge.cpp
@@ -71,6 +75,12 @@ target_link_libraries(SCADARuntime PRIVATE
     Qt6::Sql
     HuayanShared
     huayan_iec61499_model
+    hy_common
+    hy_project_model
+    hy_messaging
+    hy_adapters
+    hy_tags
+    hy_binding
     ${PAHO_CPP_TARGET}
 )
 
@@ -92,8 +102,8 @@ qt_generate_deploy_script(
     TARGET SCADARuntime
     OUTPUT_SCRIPT huayan_runtime_deploy_script
     CONTENT "
-set(_huayan_deploy_tool_options \"\")
-if(__QT_DEPLOY_SYSTEM_NAME STREQUAL \"Windows\")
+set(_huayan_deploy_tool_options "")
+if(__QT_DEPLOY_SYSTEM_NAME STREQUAL "Windows")
     list(APPEND _huayan_deploy_tool_options
         --qmldir [[${CMAKE_CURRENT_SOURCE_DIR}/qml]]
         --qmldir [[${CMAKE_CURRENT_SOURCE_DIR}/templates]]
