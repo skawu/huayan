@@ -6,65 +6,63 @@
 #include "../../core/tags/HyTagService.h"
 #include "../../core/binding/HyBindingService.h"
 #include "../../core/binding/HyBindingUpdate.h"
+#include "../../core/common/HyValue.h"
 
-#include <QSignalSpy>
-#include <QTest>
+#include <cassert>
+#include <cmath>
+#include <vector>
 
-class HyV02MinimalRuntimeFlowTest : public QObject {
-    Q_OBJECT
-
-private slots:
-    void initTestCase()
+class CaptureBindingUpdates : public Huayan::Binding::HyBindingUpdateListener {
+public:
+    void onBindingUpdated(const Huayan::Binding::HyBindingUpdate& update) override
     {
-        qRegisterMetaType<Huayan::Binding::HyBindingUpdate>("Huayan::Binding::HyBindingUpdate");
+        updates.push_back(update);
     }
 
-    void mockSparkplugValueUpdatesBoundRuntimeProperty()
-    {
-        Huayan::Project::HyProjectDocument doc;
-        doc.projectId = QStringLiteral("demo-project");
-        doc.name = QStringLiteral("Demo Project");
-        doc.schemaVersion = QStringLiteral("0.2");
-        doc.pages.push_back({QStringLiteral("main"), QStringLiteral("Main")});
-        doc.tags.push_back({QStringLiteral("demo.motor.current"), QStringLiteral("Motor Current"), QStringLiteral("double")});
-        doc.bindings.push_back({
-            QStringLiteral("binding-1"),
-            QStringLiteral("demo.motor.current"),
-            QStringLiteral("main"),
-            QStringLiteral("motorCurrentText"),
-            QStringLiteral("text")
-        });
-
-        Huayan::Project::HyProjectModelEngine engine;
-        QVERIFY(engine.validateProject(doc));
-        auto snapshot = engine.buildRuntimeSnapshot(doc);
-        QVERIFY(snapshot);
-        QCOMPARE(snapshot->bindings.size(), 1);
-
-        Huayan::Messaging::HyEmbeddedBus bus;
-        Huayan::Adapters::HyMockSparkplugAdapter adapter(&bus);
-        Huayan::Tags::HyTagService tagService;
-        Huayan::Binding::HyBindingService bindingService;
-        bindingService.loadSnapshot(*snapshot);
-
-        QObject::connect(&bus, &Huayan::Messaging::HyEmbeddedBus::messagePublished,
-                         &tagService, &Huayan::Tags::HyTagService::consumeBusMessage);
-        QObject::connect(&tagService, &Huayan::Tags::HyTagService::tagValueChanged,
-                         &bindingService, &Huayan::Binding::HyBindingService::onTagValueChanged);
-
-        QSignalSpy spy(&bindingService, SIGNAL(bindingUpdated(Huayan::Binding::HyBindingUpdate)));
-
-        adapter.publishSampleValue(QStringLiteral("demo.motor.current"), 12.5);
-
-        QCOMPARE(spy.count(), 1);
-        const auto args = spy.takeFirst();
-        const auto update = qvariant_cast<Huayan::Binding::HyBindingUpdate>(args.at(0));
-        QCOMPARE(update.pageId, QStringLiteral("main"));
-        QCOMPARE(update.componentId, QStringLiteral("motorCurrentText"));
-        QCOMPARE(update.propertyName, QStringLiteral("text"));
-        QCOMPARE(update.value.toDouble(), 12.5);
-    }
+    std::vector<Huayan::Binding::HyBindingUpdate> updates;
 };
 
-QTEST_MAIN(HyV02MinimalRuntimeFlowTest)
-#include "minimal_runtime_flow_test.moc"
+int main()
+{
+    Huayan::Project::HyProjectDocument doc;
+    doc.projectId = "demo-project";
+    doc.name = "Demo Project";
+    doc.schemaVersion = "0.2";
+    doc.pages.push_back({"main", "Main"});
+    doc.tags.push_back({"demo.motor.current", "Motor Current", "double"});
+    doc.bindings.push_back({
+        "binding-1",
+        "demo.motor.current",
+        "main",
+        "motorCurrentText",
+        "text"
+    });
+
+    Huayan::Project::HyProjectModelEngine engine;
+    assert(engine.validateProject(doc));
+    auto snapshot = engine.buildRuntimeSnapshot(doc);
+    assert(snapshot);
+    assert(snapshot->bindings.size() == 1);
+
+    Huayan::Messaging::HyEmbeddedBus bus;
+    Huayan::Adapters::HyMockSparkplugAdapter adapter(&bus);
+    Huayan::Tags::HyTagService tagService;
+    Huayan::Binding::HyBindingService bindingService;
+    CaptureBindingUpdates capture;
+
+    bindingService.loadSnapshot(*snapshot);
+    bindingService.addListener(&capture);
+    tagService.addListener(&bindingService);
+    bus.addListener(&tagService);
+
+    adapter.publishSampleValue("demo.motor.current", 12.5);
+
+    assert(capture.updates.size() == 1);
+    const auto& update = capture.updates.front();
+    assert(update.pageId == "main");
+    assert(update.componentId == "motorCurrentText");
+    assert(update.propertyName == "text");
+    assert(std::abs(Huayan::Core::toDouble(update.value) - 12.5) < 0.0001);
+
+    return 0;
+}
