@@ -2,14 +2,20 @@
 
 namespace Huayan::Messaging {
 
-HyEmbeddedBus::HyEmbeddedBus(QObject* parent)
-    : QObject(parent)
+void HyEmbeddedBus::addListener(HyBusListener* listener)
 {
+    if (listener) {
+        m_listeners.push_back(listener);
+    }
 }
 
-void HyEmbeddedBus::publish(const HyBusMessage& message)
+void HyEmbeddedBus::publish(const HyBusMessage& message) const
 {
-    emit messagePublished(message);
+    for (auto* listener : m_listeners) {
+        if (listener) {
+            listener->onBusMessage(message);
+        }
+    }
 }
 
 } // namespace Huayan::Messaging
