@@ -67,6 +67,15 @@ examples/industry-suites/coal-mining/
 
 Keep `docs/01-product/industry-suites/coal-mining/` as specifications and references only.
 
+## Execution guardrails
+
+- Do not create placeholder files such as `.keep`, empty files, noop files, or temporary marker files.
+- Use branch + PR for non-trivial changes.
+- Direct main edits are allowed only for single-file skill relocation or emergency typo fixes.
+- After a tool error, stop and reassess. Do not repeat the same failed operation.
+- If a PR is not mergeable, re-check once. If it is still blocked, summarize the reason and stop unless the fix is obvious and reduces complexity.
+- Before merging, report net file count and whether the change reduces, preserves, or increases repository complexity.
+
 ## PR review checklist
 
 Before finishing an industry suite change, verify:
