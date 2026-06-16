@@ -1,3 +1,4 @@
+add_subdirectory(common)
 add_subdirectory(project-model)
 add_subdirectory(messaging)
 add_subdirectory(adapters)
