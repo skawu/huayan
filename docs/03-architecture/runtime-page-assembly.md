@@ -1,22 +1,26 @@
-﻿# Runtime Page Assembly
+# Runtime Page Assembly
 
 This phase introduces the first minimal runtime page assembly path based on `ProjectModel`.
 
-鏈樁娈靛紩鍏ヤ簡鍩轰簬 `ProjectModel` 鐨勭涓€鐗堟渶灏?Runtime 椤甸潰瑁呴厤璺緞銆?
+本阶段引入基于 `ProjectModel` 的第一版最小 Runtime 页面装配路径。
+
 ## Scope
 
-- Select the runtime page from `projectDocument.entryPageId`
-- Fall back to the first page if the entry page is missing
-- Instantiate widgets from `pages[].items[]`
-- Apply widget geometry and property maps
-- Push initial tag values into widgets that expose `tagName` and `tagValue`
-- Keep widget `tagValue` updated from `tagManager.tagValueChanged`
+- Select the runtime page from `projectDocument.entryPageId`.
+- Fall back to the first page if the entry page is missing.
+- Instantiate widgets from `pages[].items[]`.
+- Apply widget geometry and property maps.
+- Push initial tag values into widgets that expose `tagName` and `tagValue`.
+- Keep widget `tagValue` updated from `tagManager.tagValueChanged`.
 
-## 鑼冨洿
+## 范围
 
-- 鏍规嵁 `projectDocument.entryPageId` 閫夋嫨 Runtime 椤甸潰
-- 褰撳叆鍙ｉ〉涓嶅瓨鍦ㄦ椂鍥為€€鍒扮涓€椤?- 鏍规嵁 `pages[].items[]` 瀹炰緥鍖栨帶浠?- 搴旂敤鎺т欢鍑犱綍淇℃伅涓庡睘鎬ц〃
-- 瀵规毚闇蹭簡 `tagName` 鍜?`tagValue` 鐨勬帶浠舵敞鍏ュ垵濮?tag 鍊?- 閫氳繃 `tagManager.tagValueChanged` 鎸佺画鏇存柊鎺т欢 `tagValue`
+- 根据 `projectDocument.entryPageId` 选择 Runtime 页面。
+- 当入口页不存在时回退到第一页。
+- 根据 `pages[].items[]` 实例化控件。
+- 应用控件几何信息与属性表。
+- 对暴露 `tagName` 和 `tagValue` 的控件注入初始 tag 值。
+- 通过 `tagManager.tagValueChanged` 持续更新控件 `tagValue`。
 
 ## Design Notes
 
@@ -24,12 +28,14 @@ This phase introduces the first minimal runtime page assembly path based on `Pro
 - The renderer is still page-oriented and read-only.
 - No binding execution, action execution, or designer interaction is included in this phase.
 
-## 璁捐璇存槑
+## 设计说明
 
-- Runtime 瀹炰緥鍖栦緷璧?`WidgetMetaRegistry` 鍏冩暟鎹紝鑰屼笉鏄湪鍦烘櫙閲岀‖缂栫爜 QML 璺緞銆?- 褰撳墠娓叉煋鍣ㄤ粛鐒舵槸闈㈠悜椤甸潰鐨勫彧璇昏閰嶅眰銆?- 鏈樁娈典笉鍖呭惈 binding 鎵ц銆乤ction 鎵ц鎴?Designer 浜や簰閫昏緫銆?
+- Runtime 实例化依赖 `WidgetMetaRegistry` 元数据，而不是在场景里硬编码 QML 路径。
+- 当前渲染器仍是面向页面的只读装配层。
+- 本阶段不包含 binding 执行、action 执行或 Designer 交互逻辑。
+
 ## Implementation
 
 - [`RuntimeProjectScene.qml`](/f:/workspace/scada/huayan/runtime/RuntimeProjectScene.qml)
 - [`RuntimeShell.qml`](/f:/workspace/scada/huayan/runtime/RuntimeShell.qml)
 - [`widgetmetaregistry.cpp`](/f:/workspace/scada/huayan/shared/core/widgets/widgetmetaregistry.cpp)
-
