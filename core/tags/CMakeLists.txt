@@ -11,10 +11,6 @@ target_sources(hy_tags
             HyTagService.h
 )
 
-target_link_libraries(hy_tags
-    PUBLIC
-        Qt6::Core
-        hy_messaging
-)
+target_link_libraries(hy_tags PUBLIC hy_common hy_messaging)
 
 target_compile_features(hy_tags PUBLIC cxx_std_20)
