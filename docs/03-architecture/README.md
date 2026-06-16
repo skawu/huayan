@@ -3,22 +3,22 @@
 > Status: canonical-draft
 > Language: EN
 > Maintainer: Project Owner
-> Last updated: 2026-06-15
+> Last updated: 2026-06-16
 > Pair: docs/03-architecture/README_CN.md
-> Issue: #451, #687
+> Issue: #451, #687, #713
 
-This directory is the current entry for Huayan technical architecture, model, Runtime boundary, Designer boundary, deployment-structure, and repository-structure governance documents.
+This directory is the current entry for Huayan technical architecture, model, Runtime boundary, Designer boundary, deployment-structure, repository-structure governance, and resource-boundary documents.
 
 ## Who This Directory Serves
 
 - Architects who maintain the canonical technical structure of Huayan.
-- Developers who need implementation boundaries before changing Runtime, Designer, shared models, services, adapters, or repository layout.
+- Developers who need implementation boundaries before changing Runtime, Designer, shared models, services, adapters, resources, or repository layout.
 - AI workers who must anchor implementation work to the current architecture baseline.
 
 ## Directory Responsibility
 
 - Hold current technical architecture and ProjectDocument model fact sources.
-- Explain Runtime, Designer, protocol, deployment, embedded-backend, and repository-structure boundaries.
+- Explain Runtime, Designer, protocol, deployment, embedded-backend, repository-structure, and resource boundaries.
 - Keep architecture decisions separate from product planning, development workflow, and release evidence.
 
 ## Recommended Starting Points
@@ -30,6 +30,7 @@ This directory is the current entry for Huayan technical architecture, model, Ru
 | `runtime-frontend-backend-mqtt-architecture.md` | Runtime frontend, backend, and communication architecture. |
 | `deployment-architecture.md` | Deployment boundary and current deployment model. |
 | `repository-structure-governance.md` | Repository directory fact source, target structure, naming boundary, shared/resource/tool directory governance baseline. |
+| `resources-qrc-inventory.md` | `resources.qrc` inventory, resource grouping strategy, and qrc split sequencing. |
 
 ## What Should Not Go Here
 
