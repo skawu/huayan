@@ -2,13 +2,9 @@ add_library(hy_messaging STATIC
     bus/HyEmbeddedBus.cpp
 )
 
-target_sources(hy_messaging
+target_include_directories(hy_messaging
     PUBLIC
-        FILE_SET HEADERS
-        BASE_DIRS ${CMAKE_CURRENT_SOURCE_DIR}
-        FILES
-            bus/HyBusMessage.h
-            bus/HyEmbeddedBus.h
+        ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
 target_link_libraries(hy_messaging PUBLIC hy_common)
