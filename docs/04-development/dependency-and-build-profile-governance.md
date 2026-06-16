@@ -3,14 +3,14 @@
 > Status: canonical-draft
 > Language: CN
 > Maintainer: Project Owner
-> Last updated: 2026-06-15
-> Issue: #694, #696
+> Last updated: 2026-06-16
+> Issue: #694, #696, #711
 
 ## 1. 目标
 
 本文定义 Huayan 第三方依赖入口、供应链目录和构建 Profile 的治理规则。
 
-本文件只建立规则，不立即修改 CMake 默认行为，不升级第三方依赖，不新增依赖。
+本文件先建立规则与第一阶段兼容入口，不立即修改 CMake 默认行为，不升级第三方依赖，不新增依赖。
 
 ## 2. 当前问题
 
@@ -33,18 +33,28 @@
 | `docs/04-development/` | 保存依赖审查、供应链、安全门禁、SBOM 和构建规则 |
 | 业务目录 | 只声明使用依赖，不自行引入未登记依赖 |
 
-### 3.2 建议 CMake 模块
+### 3.2 第一阶段 CMake 模块
+
+#711 第一阶段已经建立以下兼容入口草案：
 
 ```text
 cmake/
   Dependencies.cmake
-  BuildProfiles.cmake
-  QtModules.cmake
+  DependencyOptions.cmake
   PahoMqtt.cmake
   Spdlog.cmake
   PostgreSQL.cmake
   LibModbus.cmake
-  DependencyOptions.cmake
+```
+
+这些模块当前用于集中表达依赖发现和离线 fallback 策略。业务目录仍可保持现有逻辑，后续通过独立 PR 逐个迁移。
+
+尚未落地但仍建议保留的后续模块：
+
+```text
+cmake/
+  BuildProfiles.cmake
+  QtModules.cmake
 ```
 
 ### 3.3 依赖登记字段
@@ -61,13 +71,13 @@ cmake/
 
 ## 4. 当前依赖入口初步清单
 
-| 依赖 | 当前使用位置 | 当前风险 | 后续建议 |
+| 依赖 | 当前使用位置 | 当前风险 | 第一阶段入口 |
 |---|---|---|---|
-| Qt 6.8+ | root / designer / runtime / shared | 需要持续审查模块许可证 | 统一到 `cmake/QtModules.cmake` |
-| spdlog | shared / services | 多处 FetchContent 可能重复 | 统一到 `cmake/Spdlog.cmake` |
-| Paho MQTT | runtime / realtime / gateways | fallback 重复，路径治理不足 | 统一到 `cmake/PahoMqtt.cmake` |
-| libpq | services/project-mgmt | 本地路径硬编码风险 | 统一到 `cmake/PostgreSQL.cmake` |
-| libmodbus | third_party / shared | 与 shared 耦合过深 | 统一到 `cmake/LibModbus.cmake` 并迁移适配层 |
+| Qt 6.8+ | root / designer / runtime / shared | 需要持续审查模块许可证 | 后续 `cmake/QtModules.cmake` |
+| spdlog | shared / services | 多处 FetchContent 可能重复 | `cmake/Spdlog.cmake` |
+| Paho MQTT | runtime / realtime / gateways | fallback 重复，路径治理不足 | `cmake/PahoMqtt.cmake` |
+| libpq | services/project-mgmt | 本地路径硬编码风险 | `cmake/PostgreSQL.cmake` |
+| libmodbus | third_party / shared | 与 shared 耦合过深 | `cmake/LibModbus.cmake` |
 
 ## 5. 构建 Profile 规则
 
@@ -116,15 +126,18 @@ cd build && ctest --output-on-failure
 python tools/validation/validate_v0_1.py --build-dir build
 ```
 
+如果只是新增未被主构建 include 的兼容草案，也必须至少通过 CMake 语法审查或后续本地 configure 验证后再关闭任务。
+
 ## 9. 后续任务
 
-1. 新增 `cmake/Dependencies.cmake` 草案。
-2. 新增 `cmake/BuildProfiles.cmake` 草案。
-3. 将 Paho MQTT fallback 收敛为单一模块。
-4. 将 spdlog 入口收敛为单一模块。
-5. 将 libpq 路径改为可配置路径。
-6. 为 `third_party/` 补充 README 和许可证登记。
-7. 建立 advisory 级依赖入口检查脚本。
+1. 新增 `cmake/BuildProfiles.cmake` 草案。
+2. 新增 `cmake/QtModules.cmake` 草案。
+3. 将 Runtime 的 Paho MQTT 逻辑迁移到 `cmake/PahoMqtt.cmake`。
+4. 将 Realtime Service 的 Paho MQTT / spdlog 逻辑迁移到统一入口。
+5. 将 Gateways 的 Paho MQTT 逻辑迁移到统一入口。
+6. 将 libpq 路径切换为 `HUAYAN_LIBPQ_ROOT` 或系统 PostgreSQL 查找。
+7. 为 `third_party/` 补充 README 和许可证登记。
+8. 建立 advisory 级依赖入口检查脚本。
 
 ## 10. 本轮不做范围
 
@@ -133,3 +146,4 @@ python tools/validation/validate_v0_1.py --build-dir build
 - 不新增第三方依赖。
 - 不生成正式 SBOM。
 - 不改变 CI workflow。
+- 不一次性替换所有业务目录依赖逻辑。
