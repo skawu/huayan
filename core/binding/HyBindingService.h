@@ -2,30 +2,28 @@
 
 #include "HyBindingUpdate.h"
 #include "../project-model/HyRuntimeModelSnapshot.h"
+#include "../tags/HyTagService.h"
 
-#include <QObject>
-#include <QVector>
-#include <QString>
-#include <QVariant>
+#include <vector>
 
 namespace Huayan::Binding {
 
-class HyBindingService : public QObject {
-    Q_OBJECT
-
+class HyBindingUpdateListener {
 public:
-    explicit HyBindingService(QObject* parent = nullptr);
+    virtual ~HyBindingUpdateListener() = default;
+    virtual void onBindingUpdated(const HyBindingUpdate& update) = 0;
+};
 
+class HyBindingService : public Huayan::Tags::HyTagValueListener {
+public:
     void loadSnapshot(const Huayan::Project::HyRuntimeModelSnapshot& snapshot);
+    void addListener(HyBindingUpdateListener* listener);
 
-public slots:
-    void onTagValueChanged(const QString& tagId, const QVariant& value);
-
-signals:
-    void bindingUpdated(const Huayan::Binding::HyBindingUpdate& update);
+    void onTagValueChanged(const std::string& tagId, const Huayan::Core::HyValue& value) override;
 
 private:
-    QVector<Huayan::Project::HyRuntimeBindingSnapshot> m_bindings;
+    std::vector<Huayan::Project::HyRuntimeBindingSnapshot> m_bindings;
+    std::vector<HyBindingUpdateListener*> m_listeners;
 };
 
 } // namespace Huayan::Binding
