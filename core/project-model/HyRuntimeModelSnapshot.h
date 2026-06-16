@@ -1,40 +1,41 @@
 #pragma once
 
-#include <QString>
-#include <QVariant>
-#include <QVector>
-#include <QMap>
+#include "../common/HyValue.h"
+
+#include <map>
+#include <string>
+#include <vector>
 
 namespace Huayan::Project {
 
 struct HyRuntimeComponentSnapshot {
-    QString componentId;
-    QString type;
-    QMap<QString, QVariant> properties;
+    std::string componentId;
+    std::string type;
+    std::map<std::string, Huayan::Core::HyValue> properties;
 };
 
 struct HyRuntimePageSnapshot {
-    QString pageId;
-    QString name;
-    QVector<HyRuntimeComponentSnapshot> components;
+    std::string pageId;
+    std::string name;
+    std::vector<HyRuntimeComponentSnapshot> components;
 };
 
 struct HyRuntimeBindingSnapshot {
-    QString bindingId;
-    QString sourceTagId;
-    QString targetPageId;
-    QString targetComponentId;
-    QString targetProperty;
+    std::string bindingId;
+    std::string sourceTagId;
+    std::string targetPageId;
+    std::string targetComponentId;
+    std::string targetProperty;
 };
 
 class HyRuntimeModelSnapshot {
 public:
-    QString projectId;
-    QString projectVersion;
-    QString entryPageId;
+    std::string projectId;
+    std::string projectVersion;
+    std::string entryPageId;
 
-    QVector<HyRuntimePageSnapshot> pages;
-    QVector<HyRuntimeBindingSnapshot> bindings;
+    std::vector<HyRuntimePageSnapshot> pages;
+    std::vector<HyRuntimeBindingSnapshot> bindings;
 };
 
 } // namespace Huayan::Project
