@@ -1,38 +1,38 @@
 #pragma once
 
-#include <QString>
-#include <QVector>
+#include <string>
+#include <vector>
 
 namespace Huayan::Project {
 
 struct HyProjectPageRef {
-    QString pageId;
-    QString name;
+    std::string pageId;
+    std::string name;
 };
 
 struct HyProjectTagRef {
-    QString tagId;
-    QString name;
-    QString type;
+    std::string tagId;
+    std::string name;
+    std::string type;
 };
 
 struct HyProjectBindingRef {
-    QString bindingId;
-    QString sourceTagId;
-    QString targetPageId;
-    QString targetComponentId;
-    QString targetProperty;
+    std::string bindingId;
+    std::string sourceTagId;
+    std::string targetPageId;
+    std::string targetComponentId;
+    std::string targetProperty;
 };
 
 class HyProjectDocument {
 public:
-    QString projectId;
-    QString name;
-    QString schemaVersion;
+    std::string projectId;
+    std::string name;
+    std::string schemaVersion;
 
-    QVector<HyProjectPageRef> pages;
-    QVector<HyProjectTagRef> tags;
-    QVector<HyProjectBindingRef> bindings;
+    std::vector<HyProjectPageRef> pages;
+    std::vector<HyProjectTagRef> tags;
+    std::vector<HyProjectBindingRef> bindings;
 };
 
 } // namespace Huayan::Project
