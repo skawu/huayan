@@ -2,12 +2,12 @@ find_package(Qt6 6.8 REQUIRED COMPONENTS Core Test)
 
 add_executable(hy_runtime_bridge_test
     runtime_bridge_test.cpp
-    ../../runtime/src/bridge/HyRuntimeBridge.h
-    ../../runtime/src/bridge/HyRuntimeBridge.cpp
+    ../../apps/runtime/src/bridge/HyRuntimeBridge.h
+    ../../apps/runtime/src/bridge/HyRuntimeBridge.cpp
 )
 
 target_include_directories(hy_runtime_bridge_test PRIVATE
-    ../../runtime/src
+    ../../apps/runtime/src
 )
 
 target_link_libraries(hy_runtime_bridge_test PRIVATE

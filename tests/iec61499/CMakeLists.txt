@@ -109,13 +109,13 @@ target_include_directories(test_hy_roundtrip
 huayan_add_iec61499_test(test_runtime_integration
     SOURCES
         test_runtime_integration.cpp
-        ${CMAKE_SOURCE_DIR}/runtime/src/core/iec61499/IEC61499RuntimeManager.cpp
+        ${CMAKE_SOURCE_DIR}/apps/runtime/src/core/iec61499/IEC61499RuntimeManager.cpp
     LINK_LIBRARIES HuayanShared
 )
 target_include_directories(test_runtime_integration
     PRIVATE
     ${CMAKE_SOURCE_DIR}/shared
-    ${CMAKE_SOURCE_DIR}/runtime/src
+    ${CMAKE_SOURCE_DIR}/apps/runtime/src
 )
 
 # ═══════════════════════════════════════════════════════════
