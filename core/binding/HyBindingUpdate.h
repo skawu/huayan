@@ -2,6 +2,7 @@
 
 #include <QString>
 #include <QVariant>
+#include <QMetaType>
 
 namespace Huayan::Binding {
 
@@ -14,3 +15,5 @@ public:
 };
 
 } // namespace Huayan::Binding
+
+Q_DECLARE_METATYPE(Huayan::Binding::HyBindingUpdate)
