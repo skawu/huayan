@@ -8,6 +8,11 @@ This guard is intentionally conservative for Huayan docs. It fails on:
 - Hiragana residues that often indicate GBK to UTF-8 conversion damage in Chinese docs.
 
 The check is designed for CI and local dry-run usage.
+
+Archive note:
+- Historical archive material is excluded from the default gate because it is
+  traceability-only content and may preserve old conversion damage.
+- Use ``--include-archive`` when intentionally auditing archive material.
 """
 
 from __future__ import annotations
@@ -43,6 +48,10 @@ DEFAULT_ROOTS = [
     ".github/workflows",
     "schemas",
 ]
+
+DEFAULT_EXCLUDED_PARTS = {
+    "archive",
+}
 
 QUESTION_MARK_RUN = re.compile(r"\?{4,}")
 HIRAGANA_PATTERN = re.compile(r"[\u3040-\u309f]")
@@ -89,17 +98,31 @@ def should_check_garbled_content(path: Path) -> bool:
     return path.name == "README.md" or path.suffix.lower() in GARBLED_CONTENT_EXTENSIONS
 
 
-def iter_files(root: Path, targets: list[str]) -> list[Path]:
+def should_skip_path(root: Path, path: Path, include_archive: bool) -> bool:
+    if include_archive:
+        return False
+    try:
+        relative_parts = path.relative_to(root).parts
+    except ValueError:
+        relative_parts = path.parts
+    return any(part in DEFAULT_EXCLUDED_PARTS for part in relative_parts)
+
+
+def iter_files(root: Path, targets: list[str], include_archive: bool = False) -> list[Path]:
     files: list[Path] = []
     for target in targets:
         path = root / target
         if not path.exists():
+            continue
+        if should_skip_path(root, path, include_archive):
             continue
         if path.is_file():
             if path.suffix.lower() in TEXT_EXTENSIONS or path.name == "README.md":
                 files.append(path)
             continue
         for child in path.rglob("*"):
+            if should_skip_path(root, child, include_archive):
+                continue
             if child.is_file() and child.suffix.lower() in TEXT_EXTENSIONS:
                 files.append(child)
     return sorted(set(files))
@@ -138,11 +161,16 @@ def main() -> int:
     parser.add_argument("paths", nargs="*", default=DEFAULT_ROOTS, help="Files or directories to check")
     parser.add_argument("--verbose", "-v", action="store_true", help="Print verbose error details")
     parser.add_argument("--path", type=str, help="Check only this specific path")
+    parser.add_argument(
+        "--include-archive",
+        action="store_true",
+        help="Also check archive directories. Default gate excludes traceability-only archive material.",
+    )
     args = parser.parse_args()
 
     root = Path.cwd()
     check_targets = [args.path] if args.path else args.paths
-    files = iter_files(root, check_targets)
+    files = iter_files(root, check_targets, include_archive=args.include_archive)
     errors: list[str] = []
     for path in files:
         errors.extend(check_file(path, verbose=args.verbose))
@@ -153,7 +181,8 @@ def main() -> int:
             print(f"- {error}", file=sys.stderr)
         return 1
 
-    print(f"Text encoding check passed. Checked {len(files)} files.")
+    archive_note = " including archive" if args.include_archive else " excluding archive"
+    print(f"Text encoding check passed. Checked {len(files)} files,{archive_note}.")
     return 0
 
 
