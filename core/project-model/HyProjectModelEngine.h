@@ -1,7 +1,7 @@
 #pragma once
 
-#include <QString>
 #include <memory>
+#include <string>
 
 namespace Huayan::Project {
 
@@ -13,13 +13,13 @@ public:
     HyProjectModelEngine();
     ~HyProjectModelEngine();
 
-    // Load .hy project file
-    std::shared_ptr<HyProjectDocument> loadProject(const QString& path);
+    // Load .hy project file.
+    std::shared_ptr<HyProjectDocument> loadProject(const std::string& path);
 
-    // Validate project structure
+    // Validate project structure.
     bool validateProject(const HyProjectDocument& doc);
 
-    // Build runtime snapshot for Runtime
+    // Build runtime snapshot for Runtime.
     std::shared_ptr<HyRuntimeModelSnapshot> buildRuntimeSnapshot(const HyProjectDocument& doc);
 
 private:
