@@ -13,7 +13,7 @@
 
 | 文件 | 用途 |
 |---|---|
-| `coal-mining-longwall-demo.project.json` | 可实现的 ProjectDocument 样板工程结构。 |
+| `../../../../../../examples/industry-suites/coal-mining/longwall-demo/coal-mining-longwall-demo.project.json` | 可实现的 ProjectDocument 样板工程资产。 |
 | `coal-mining-longwall-demo-project.md` | 样板工程结构说明和技术对象映射。 |
 
 ## 2. 工程结构
