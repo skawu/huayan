@@ -20,7 +20,7 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 
-qt_add_executable(SCADADesigner
+qt_add_executable(HuayanDesigner
     src/designer_entry.cpp
     src/projectdocumentcontroller.cpp
     src/projectdocumentcontroller.h
@@ -35,16 +35,16 @@ qt_add_executable(SCADADesigner
     ../resources.qrc
 )
 
-target_include_directories(SCADADesigner
+target_include_directories(HuayanDesigner
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
-set_target_properties(SCADADesigner PROPERTIES
+set_target_properties(HuayanDesigner PROPERTIES
     WIN32_EXECUTABLE TRUE
 )
 
-target_link_libraries(SCADADesigner PRIVATE
+target_link_libraries(HuayanDesigner PRIVATE
     Qt6::Core
     Qt6::Quick
     Qt6::QuickControls2
@@ -56,7 +56,7 @@ target_link_libraries(SCADADesigner PRIVATE
     huayan_iec61499_model
 )
 
-install(TARGETS SCADADesigner
+install(TARGETS HuayanDesigner
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     BUNDLE DESTINATION .
 )
@@ -69,11 +69,11 @@ install(
 )
 
 qt_generate_deploy_script(
-    TARGET SCADADesigner
+    TARGET HuayanDesigner
     OUTPUT_SCRIPT huayan_designer_deploy_script
     CONTENT "
-set(_huayan_deploy_tool_options \"\")
-if(__QT_DEPLOY_SYSTEM_NAME STREQUAL \"Windows\")
+set(_huayan_deploy_tool_options "")
+if(__QT_DEPLOY_SYSTEM_NAME STREQUAL "Windows")
     list(APPEND _huayan_deploy_tool_options
         --qmldir [[${CMAKE_CURRENT_SOURCE_DIR}/qml]]
         --qmldir [[${CMAKE_CURRENT_SOURCE_DIR}/../shared/qml]]
@@ -81,7 +81,7 @@ if(__QT_DEPLOY_SYSTEM_NAME STREQUAL \"Windows\")
 endif()
 
 qt_deploy_runtime_dependencies(
-    EXECUTABLE $<TARGET_FILE:SCADADesigner>
+    EXECUTABLE $<TARGET_FILE:HuayanDesigner>
     PLUGINS_DIR .
     QML_DIR qml
     GENERATE_QT_CONF
@@ -89,7 +89,7 @@ qt_deploy_runtime_dependencies(
 )
 
 qt_deploy_qml_imports(
-    TARGET SCADADesigner
+    TARGET HuayanDesigner
     QML_DIR qml
     PLUGINS_DIR .
 )
