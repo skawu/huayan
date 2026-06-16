@@ -93,6 +93,7 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 # ── 核心目标（需要 Qt）────────────────────────────────────
 if(HUAYAN_BUILD_CORE)
     add_subdirectory(third_party/libmodbus)
+    add_subdirectory(core)
     add_subdirectory(shared)
     add_subdirectory(src/i18n)
     add_subdirectory(designer)
