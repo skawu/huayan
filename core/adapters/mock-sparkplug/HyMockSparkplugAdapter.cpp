@@ -1,29 +1,28 @@
 #include "HyMockSparkplugAdapter.h"
 #include "../../messaging/bus/HyEmbeddedBus.h"
 
-#include <QDateTime>
+#include <chrono>
 
 namespace Huayan::Adapters {
 
-HyMockSparkplugAdapter::HyMockSparkplugAdapter(Huayan::Messaging::HyEmbeddedBus* bus, QObject* parent)
-    : QObject(parent)
-    , m_bus(bus)
+HyMockSparkplugAdapter::HyMockSparkplugAdapter(Huayan::Messaging::HyEmbeddedBus* bus)
+    : m_bus(bus)
 {
 }
 
-void HyMockSparkplugAdapter::publishSampleValue(const QString& tagId, double value)
+void HyMockSparkplugAdapter::publishSampleValue(const std::string& tagId, double value)
 {
     if (!m_bus) {
         return;
     }
 
     Huayan::Messaging::HyBusMessage message;
-    message.topic = QStringLiteral("spBv1.0/huayan/DDATA/mock-node/mock-device");
-    message.schema = QStringLiteral("sparkplug.metric.sample.v1");
-    message.timestamp = QDateTime::currentDateTimeUtc();
-    message.payload.insert(QStringLiteral("tagId"), tagId);
-    message.payload.insert(QStringLiteral("value"), value);
-    message.payload.insert(QStringLiteral("quality"), QStringLiteral("Good"));
+    message.topic = "spBv1.0/huayan/DDATA/mock-node/mock-device";
+    message.schema = "sparkplug.metric.sample.v1";
+    message.timestamp = std::chrono::system_clock::now();
+    message.payload.emplace("tagId", tagId);
+    message.payload.emplace("value", value);
+    message.payload.emplace("quality", std::string("Good"));
 
     m_bus->publish(message);
 }
