@@ -1,7 +1,6 @@
 #pragma once
 
-#include <QObject>
-#include <QString>
+#include <string>
 
 namespace Huayan::Messaging {
 class HyEmbeddedBus;
@@ -9,13 +8,11 @@ class HyEmbeddedBus;
 
 namespace Huayan::Adapters {
 
-class HyMockSparkplugAdapter : public QObject {
-    Q_OBJECT
-
+class HyMockSparkplugAdapter {
 public:
-    explicit HyMockSparkplugAdapter(Huayan::Messaging::HyEmbeddedBus* bus, QObject* parent = nullptr);
+    explicit HyMockSparkplugAdapter(Huayan::Messaging::HyEmbeddedBus* bus);
 
-    void publishSampleValue(const QString& tagId, double value);
+    void publishSampleValue(const std::string& tagId, double value);
 
 private:
     Huayan::Messaging::HyEmbeddedBus* m_bus = nullptr;
