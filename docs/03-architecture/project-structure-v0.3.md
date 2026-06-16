@@ -1,157 +1,219 @@
-# Huayan Project Structure V0.3 (Refactor Baseline)
+# Huayan Project Structure V0.3
 
-## 1. 当前问题（已确认）
+状态：canonical-draft  
+更新时间：2026-06-16
 
-当前仓库结构存在三个问题：
+## 1. 结论
 
-### 1.1 分层语义混乱
+当前根目录确实偏多，且部分目录语义重复。
 
-- `core/` 是平台内核 ✔
-- `gateways/` 是协议框架 ✔
-- `services/` 已出现，但边界未统一 ❌
-- `tests/services/...` 路径结构不一致 ❌
+V0.3 不应继续增加根目录。下一阶段应执行根目录收敛，把仓库从“按历史功能堆目录”调整为“按产品平台分层组织”。
 
----
+## 2. 当前根目录问题
 
-### 1.2 服务与库混合
+### 2.1 一级目录过多
 
-当前状态：
+当前根目录已经同时承载：
 
-```text
-gateways/         = library + runtime + adapter
-services/         = deployable runtime
-runtime/designer  = Qt UI
-```
+- 平台内核
+- Qt 应用
+- 服务入口
+- 协议网关
+- 第三方依赖
+- 测试
+- 文档
+- 示例
+- 构建脚本
+- 历史源码
 
-但问题是：
+这会导致新开发者无法判断：
 
-- service 既引用 gateway 又直接持有 runtime
-- gateway 同时承担 framework + adapter + runtime
+- 哪些是主线代码
+- 哪些是历史兼容
+- 哪些是平台内核
+- 哪些是应用入口
+- 哪些是独立服务
 
----
+### 2.2 `src/` 与新架构冲突
 
-### 1.3 命名体系不一致
+当前已有 `core/`、`designer/`、`runtime/`、`services/`、`gateways/`，此时根目录继续保留大而泛的 `src/` 会造成歧义。
 
-当前混用：
+建议：
 
-- hy_*
-- Huayan::
-- Hy*
+- `src/iec61499` 迁入 `extensions/iec61499` 或 `modules/iec61499`
+- `src/rustfs` 迁入 `integrations/rustfs`
+- `src/i18n` 迁入 `apps/common/i18n` 或 `shared/i18n`
 
-缺乏统一规则。
+### 2.3 `designer/` 和 `runtime/` 应归入 apps
 
----
+`designer/` 与 `runtime/` 都是应用入口，不应长期作为一级目录和 `core/`、`services/` 平级。
 
-## 2. 推荐目标结构（V0.3 收敛版）
-
-```text
-core/                 # 平台内核（纯 C++）
-gateways/            # 协议接入框架（库）
-services/            # 可部署服务（C++ runtime）
-designer/            # Qt UI
-runtime/             # Qt runtime UI
-shared/              # UI共享模型
-examples/            # 示例
-scripts/             # 构建/部署工具
-tests/               # 测试
-```
-
----
-
-## 3. services 规范（关键）
-
-### 3.1 services 只做三件事
-
-每个 service 必须满足：
-
-1. 生命周期（start/stop）
-2. 配置加载（config）
-3. 组合 core + gateways
-
----
-
-### 3.2 services 禁止行为
-
-❌ 不允许：
-
-- 写 UI
-- 写 Qt
-- 直接操作 TagService
-- 绕过 gateway
-
----
-
-## 4. gateways 规范
-
-### 4.1 gateways 是“库”，不是服务
+建议迁移为：
 
 ```text
-gateways = protocol translation layer
+apps/
+├─ designer/
+└─ runtime/
 ```
 
-职责：
-
-- protocol -> HyProtocolMessage
-- 不包含部署逻辑
-- 不包含 service 生命周期
-
----
-
-## 5. 推荐依赖方向
+目标可执行仍保持：
 
 ```text
-UI (Qt)
-  ↓
-runtime/service
-  ↓
-gateways
-  ↓
-core
+HuayanDesigner
+HuayanRuntime
 ```
 
-禁止反向依赖：
+### 2.4 `gateways/` 和 `services/` 边界需要保留但收口
+
+`gateways/` 是协议接入框架库；`services/` 是可部署服务入口。
+
+这两个目录可以保留为一级目录，但必须严格保持：
 
 ```text
-core → gateways ❌
-gateway → service ❌
+gateways/   = library/framework
+services/   = deployable process entry
 ```
 
----
+### 2.5 `shared/` 应限制范围
 
-## 6. 当前已存在结构评估
+`shared/` 容易变成垃圾桶目录。
 
-### 已正确部分
+建议只保留：
 
-- gateway runtime 已抽象 ✔
-- adapter model 已清晰 ✔
-- service 已形成入口 ✔
+- UI 共享 QML
+- 临时兼容代码
+- 迁移期遗留代码
 
----
+新平台内核不得再进入 `shared/`。
 
-### 需要下一阶段修正
+## 3. 推荐根目录目标结构
 
-- gateway 与 service 边界进一步收敛
-- service 引入 config loader 标准化
-- tests/services 目录统一
+V0.3 建议将根目录收敛为：
 
----
+```text
+apps/              # HuayanDesigner / HuayanRuntime 等应用入口
+core/              # 标准 C++ 平台内核
+services/          # hy-* 可部署服务入口
+gateways/          # 协议接入框架与 adapter 库
+extensions/        # IEC61499 等可选扩展能力
+integrations/      # RustFS、TDengine、PostgreSQL 等外部系统集成
+docs/              # 文档
+examples/          # 示例工程
+cmake/             # CMake 公共模块
+scripts/           # 构建、部署、维护脚本
+tests/             # 测试
+third_party/       # 第三方源码或 vendored dependency
+```
 
-## 7. 下一阶段方向（V0.3）
+不建议继续保留为一级目录：
 
-### 必须完成：
+```text
+src/       # 过于泛化，应拆入 extensions / integrations / shared
+shared/    # 长期应弱化，不能承载新主线能力
+```
 
-- service config loader 标准化
-- gateway runtime 生命周期统一
-- services/hy-* 命名统一
+## 4. 最小迁移路线
 
----
+### Phase 1：先加规则，不移动代码
 
-## 8. 总结
+- 冻结新增根目录。
+- 新代码只能进入目标结构。
+- `src/` 不再新增平台主线能力。
+- `shared/` 不再新增平台内核能力。
 
-当前 Huayan 已进入：
+### Phase 2：迁移 Qt 应用目录
 
-> 从“能跑的系统” → “结构可扩展的平台”
+```text
+designer/ -> apps/designer/
+runtime/  -> apps/runtime/
+```
 
-但仍未进入：
+迁移后目标名仍为：
 
-> 可规模化工程化阶段（V1 Ready）
+```text
+HuayanDesigner
+HuayanRuntime
+```
+
+### Phase 3：拆分 src
+
+```text
+src/iec61499 -> extensions/iec61499
+src/rustfs   -> integrations/rustfs
+src/i18n     -> shared/i18n 或 apps/common/i18n
+```
+
+### Phase 4：清理 shared
+
+- `shared/qml` 可保留或迁入 `apps/common/qml`
+- `shared/core/services` 只作为迁移参考，不再新增功能
+
+## 5. 当前保留与收敛建议
+
+| 当前目录 | 是否保留一级目录 | 建议 |
+|---|---:|---|
+| `core/` | 是 | 平台内核主线 |
+| `gateways/` | 是 | 协议框架库 |
+| `services/` | 是 | 可部署服务入口 |
+| `designer/` | 否 | 迁入 `apps/designer/` |
+| `runtime/` | 否 | 迁入 `apps/runtime/` |
+| `src/` | 否 | 拆入 `extensions/`、`integrations/`、`shared/` |
+| `shared/` | 暂时保留 | 迁移期兼容，后续弱化 |
+| `docs/` | 是 | 保留 |
+| `examples/` | 是 | 保留 |
+| `tests/` | 是 | 保留 |
+| `cmake/` | 是 | 保留 |
+| `scripts/` | 是 | 保留 |
+| `third_party/` | 是 | 保留，但需许可证审查 |
+
+## 6. 根目录新增规则
+
+从 V0.3 开始，除 Owner Gate 外，禁止新增一级目录。
+
+允许新增的一级目录仅限：
+
+```text
+apps/
+extensions/
+integrations/
+```
+
+并且只能用于迁移收敛，不用于随意扩展。
+
+## 7. 依赖方向
+
+```text
+apps/        -> core / services client / shared UI
+authoring UI -> project model engine
+runtime UI   -> runtime bridge -> core
+services/    -> core + gateways
+gateways/    -> core
+extensions/  -> core
+integrations/-> core or services
+core/        -> no Qt, no gateways, no services
+```
+
+禁止：
+
+```text
+core -> apps
+core -> services
+core -> gateways
+gateways -> services
+services -> apps
+```
+
+## 8. 结论
+
+根目录确实应该收敛。
+
+当前不建议马上大规模移动，因为会影响 CMake、测试、安装、资源路径和文档引用。
+
+建议先执行：
+
+1. 冻结新增一级目录。
+2. 新增 `apps/`，迁移 `designer/`、`runtime/`。
+3. 新增 `extensions/`、`integrations/`，逐步拆 `src/`。
+4. 逐步弱化 `shared/`。
+
+这比继续在根目录堆 `designer/ runtime/ src/ core/ services/ gateways/` 更清晰。
