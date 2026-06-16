@@ -2,6 +2,6 @@
 #define HUAYAN_CORE_SERVICES_IBINDINGENGINE_H
 
 // Compatibility header. The canonical contract now lives in core/services/contracts.
-#include "../../../../core/services/contracts/ibindingengine.h"
+#include "../../../core/services/contracts/ibindingengine.h"
 
 #endif // HUAYAN_CORE_SERVICES_IBINDINGENGINE_H
