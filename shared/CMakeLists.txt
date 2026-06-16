@@ -1,4 +1,7 @@
 add_library(HuayanShared STATIC
+    ../core/services/contracts/ibindingengine.h
+    ../core/services/contracts/iactionexecutor.h
+    ../core/services/contracts/iauthservice.h
     core/validation/ProjectValidator.cpp
     core/validation/ProjectValidator.h
     core/project/deploymentprofile.cpp
@@ -70,6 +73,7 @@ add_library(HuayanShared STATIC
 target_include_directories(HuayanShared
     PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/..
 )
 
 # ── spdlog (header-only structured logging) ─────────────────────
