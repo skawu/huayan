@@ -2,19 +2,21 @@
 
 namespace Huayan::Binding {
 
-HyBindingService::HyBindingService(QObject* parent)
-    : QObject(parent)
-{
-}
-
 void HyBindingService::loadSnapshot(const Huayan::Project::HyRuntimeModelSnapshot& snapshot)
 {
     m_bindings = snapshot.bindings;
 }
 
-void HyBindingService::onTagValueChanged(const QString& tagId, const QVariant& value)
+void HyBindingService::addListener(HyBindingUpdateListener* listener)
 {
-    for (const auto& binding : std::as_const(m_bindings)) {
+    if (listener) {
+        m_listeners.push_back(listener);
+    }
+}
+
+void HyBindingService::onTagValueChanged(const std::string& tagId, const Huayan::Core::HyValue& value)
+{
+    for (const auto& binding : m_bindings) {
         if (binding.sourceTagId != tagId) {
             continue;
         }
@@ -24,7 +26,12 @@ void HyBindingService::onTagValueChanged(const QString& tagId, const QVariant& v
         update.componentId = binding.targetComponentId;
         update.propertyName = binding.targetProperty;
         update.value = value;
-        emit bindingUpdated(update);
+
+        for (auto* listener : m_listeners) {
+            if (listener) {
+                listener->onBindingUpdated(update);
+            }
+        }
     }
 }
 
