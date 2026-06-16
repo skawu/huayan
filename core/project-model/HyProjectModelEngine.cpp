@@ -16,20 +16,20 @@ HyProjectModelEngine::HyProjectModelEngine()
 
 HyProjectModelEngine::~HyProjectModelEngine() = default;
 
-std::shared_ptr<HyProjectDocument> HyProjectModelEngine::loadProject(const QString& path)
+std::shared_ptr<HyProjectDocument> HyProjectModelEngine::loadProject(const std::string& path)
 {
-    Q_UNUSED(path)
+    (void)path;
 
     auto doc = std::make_shared<HyProjectDocument>();
-    doc->projectId = QStringLiteral("hy-empty-project");
-    doc->name = QStringLiteral("Empty Huayan Project");
-    doc->schemaVersion = QStringLiteral("0.2");
+    doc->projectId = "hy-empty-project";
+    doc->name = "Empty Huayan Project";
+    doc->schemaVersion = "0.2";
     return doc;
 }
 
 bool HyProjectModelEngine::validateProject(const HyProjectDocument& doc)
 {
-    return !doc.projectId.isEmpty() && !doc.schemaVersion.isEmpty();
+    return !doc.projectId.empty() && !doc.schemaVersion.empty();
 }
 
 std::shared_ptr<HyRuntimeModelSnapshot> HyProjectModelEngine::buildRuntimeSnapshot(const HyProjectDocument& doc)
@@ -38,8 +38,8 @@ std::shared_ptr<HyRuntimeModelSnapshot> HyProjectModelEngine::buildRuntimeSnapsh
     snapshot->projectId = doc.projectId;
     snapshot->projectVersion = doc.schemaVersion;
 
-    if (!doc.pages.isEmpty()) {
-        snapshot->entryPageId = doc.pages.first().pageId;
+    if (!doc.pages.empty()) {
+        snapshot->entryPageId = doc.pages.front().pageId;
     }
 
     for (const auto& pageRef : doc.pages) {
