@@ -29,7 +29,7 @@ endif()
 include("${_HUAYAN_CMAKE_DIR}/Dependencies.cmake")
 huayan_resolve_paho_mqtt(PAHO_CPP_TARGET)
 
-qt_add_executable(SCADARuntime
+qt_add_executable(HuayanRuntime
     src/main.cpp
     ../resources.qrc
 
@@ -55,16 +55,16 @@ qt_add_executable(SCADARuntime
     src/core/iec61499/IEC61499RuntimeManager.cpp
 )
 
-target_include_directories(SCADARuntime
+target_include_directories(HuayanRuntime
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
-set_target_properties(SCADARuntime PROPERTIES
+set_target_properties(HuayanRuntime PROPERTIES
     WIN32_EXECUTABLE TRUE
 )
 
-target_link_libraries(SCADARuntime PRIVATE
+target_link_libraries(HuayanRuntime PRIVATE
     Qt6::Core
     Qt6::Quick
     Qt6::QuickControls2
@@ -84,9 +84,9 @@ target_link_libraries(SCADARuntime PRIVATE
     ${PAHO_CPP_TARGET}
 )
 
-target_compile_features(SCADARuntime PRIVATE cxx_std_20)
+target_compile_features(HuayanRuntime PRIVATE cxx_std_20)
 
-install(TARGETS SCADARuntime
+install(TARGETS HuayanRuntime
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     BUNDLE DESTINATION .
 )
@@ -99,7 +99,7 @@ install(
 )
 
 qt_generate_deploy_script(
-    TARGET SCADARuntime
+    TARGET HuayanRuntime
     OUTPUT_SCRIPT huayan_runtime_deploy_script
     CONTENT "
 set(_huayan_deploy_tool_options "")
@@ -112,7 +112,7 @@ if(__QT_DEPLOY_SYSTEM_NAME STREQUAL "Windows")
 endif()
 
 qt_deploy_runtime_dependencies(
-    EXECUTABLE $<TARGET_FILE:SCADARuntime>
+    EXECUTABLE $<TARGET_FILE:HuayanRuntime>
     PLUGINS_DIR .
     QML_DIR qml
     GENERATE_QT_CONF
@@ -120,7 +120,7 @@ qt_deploy_runtime_dependencies(
 )
 
 qt_deploy_qml_imports(
-    TARGET SCADARuntime
+    TARGET HuayanRuntime
     QML_DIR qml
     PLUGINS_DIR .
 )
