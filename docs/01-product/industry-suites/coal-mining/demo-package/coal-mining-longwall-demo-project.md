@@ -7,11 +7,11 @@
 > Pair: N/A
 > Issue: #703
 
-本文说明 `coal-mining-longwall-demo.project.json` 的工程模型结构，以及该结构与 Huayan 技术对象之间的关系。
+本文说明 `examples/industry-suites/coal-mining/longwall-demo/coal-mining-longwall-demo.project.json` 的工程模型结构，以及该结构与 Huayan 技术对象之间的关系。
 
 ## 1. 文件定位
 
-`coal-mining-longwall-demo.project.json` 是煤矿综采工作面 Demo Package 的样板工程模型。该文件用于指导后续实现工程加载、页面展示、数据绑定、动作联动、报警趋势和诊断输出。
+`examples/industry-suites/coal-mining/longwall-demo/coal-mining-longwall-demo.project.json` 是煤矿综采工作面 Demo Package 的样板工程资产。该文件用于指导后续实现工程加载、页面展示、数据绑定、动作联动、报警趋势和诊断输出。
 
 该文件兼容现有最小 Project Schema 的顶层字段，并增加套件化扩展区。
 
