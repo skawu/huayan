@@ -2,32 +2,32 @@
 
 #include "HyTagValue.h"
 #include "../messaging/bus/HyBusMessage.h"
+#include "../messaging/bus/HyEmbeddedBus.h"
 
-#include <QObject>
-#include <QHash>
-#include <QString>
-#include <QVariant>
+#include <string>
+#include <unordered_map>
+#include <vector>
 
 namespace Huayan::Tags {
 
-class HyTagService : public QObject {
-    Q_OBJECT
-
+class HyTagValueListener {
 public:
-    explicit HyTagService(QObject* parent = nullptr);
+    virtual ~HyTagValueListener() = default;
+    virtual void onTagValueChanged(const std::string& tagId, const Huayan::Core::HyValue& value) = 0;
+};
 
-    bool hasTag(const QString& tagId) const;
-    QVariant value(const QString& tagId) const;
-    HyTagValue tagValue(const QString& tagId) const;
+class HyTagService : public Huayan::Messaging::HyBusListener {
+public:
+    bool hasTag(const std::string& tagId) const;
+    Huayan::Core::HyValue value(const std::string& tagId) const;
+    HyTagValue tagValue(const std::string& tagId) const;
 
-public slots:
-    void consumeBusMessage(const Huayan::Messaging::HyBusMessage& message);
-
-signals:
-    void tagValueChanged(const QString& tagId, const QVariant& value);
+    void addListener(HyTagValueListener* listener);
+    void onBusMessage(const Huayan::Messaging::HyBusMessage& message) override;
 
 private:
-    QHash<QString, HyTagValue> m_values;
+    std::unordered_map<std::string, HyTagValue> m_values;
+    std::vector<HyTagValueListener*> m_listeners;
 };
 
 } // namespace Huayan::Tags
