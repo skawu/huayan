@@ -27,7 +27,7 @@
 |---|---|
 | `../_template/pack-template.md` | Scenario、Device、Integration、Demo、Delivery 的统一 Pack 模板。 |
 | `tag-naming.md` | 煤矿套件 Tag 命名规范。 |
-| `project-document-example.md` | 煤矿套件 ProjectDocument 映射样例。 |
+| `demo-package/coal-mining-longwall-demo-project.md` | 煤矿综采样板工程 ProjectDocument 说明。 |
 
 ## 3. 首批场景包
 
