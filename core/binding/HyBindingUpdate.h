@@ -1,19 +1,17 @@
 #pragma once
 
-#include <QString>
-#include <QVariant>
-#include <QMetaType>
+#include "../common/HyValue.h"
+
+#include <string>
 
 namespace Huayan::Binding {
 
 class HyBindingUpdate {
 public:
-    QString pageId;
-    QString componentId;
-    QString propertyName;
-    QVariant value;
+    std::string pageId;
+    std::string componentId;
+    std::string propertyName;
+    Huayan::Core::HyValue value;
 };
 
 } // namespace Huayan::Binding
-
-Q_DECLARE_METATYPE(Huayan::Binding::HyBindingUpdate)
