@@ -11,9 +11,6 @@ target_sources(hy_messaging
             bus/HyEmbeddedBus.h
 )
 
-target_link_libraries(hy_messaging
-    PUBLIC
-        Qt6::Core
-)
+target_link_libraries(hy_messaging PUBLIC hy_common)
 
 target_compile_features(hy_messaging PUBLIC cxx_std_20)
