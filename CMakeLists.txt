@@ -124,6 +124,7 @@ endif()
 # ── 协议网关（标准 C++20，不依赖 Qt）──────────────────────
 if(HUAYAN_BUILD_GATEWAYS)
     add_subdirectory(gateways)
+    add_subdirectory(services/hy-adapter-mqtt-bridge-service)
 endif()
 
 # ── 单元测试 ───────────────────────────────────────────────
@@ -134,6 +135,7 @@ if(HUAYAN_BUILD_TESTS)
     endif()
     if(HUAYAN_BUILD_GATEWAYS)
         add_subdirectory(tests/gateways)
+        add_subdirectory(tests/services/hy-adapter-mqtt-bridge-service)
     endif()
     if(HUAYAN_BUILD_CORE)
         add_subdirectory(tests/unit)
