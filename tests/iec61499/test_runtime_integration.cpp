@@ -14,13 +14,45 @@
 #include <core/iec61499/IEC61499RuntimeManager.h>
 
 // ═══════════════════════════════════════════════════════════════
-//  IEC 61499 Runtime Manager Integration Test Suite (T4)
+//  TestFB — 测试用 BasicFunctionBlock 子类
 //
-//  测试场景：
+//  重写 executeAlgorithm：当 ECC 触发状态转移时，
+//  根据 outputEvents 映射表自动触发对应的输出事件。
+// ═══════════════════════════════════════════════════════════════
+
+class TestFB : public BasicFunctionBlock
+{
+    Q_OBJECT
+public:
+    using BasicFunctionBlock::BasicFunctionBlock;
+
+    /// @brief 状态 → 输出事件名 映射表
+    /// 当 ECC 转移到某个状态时，自动触发对应的输出事件
+    QMap<QString, QString> outputEvents;
+
+    void executeAlgorithm(const QString &name) override
+    {
+        Q_UNUSED(name);
+        auto it = outputEvents.constFind(currentState_);
+        if (it != outputEvents.constEnd() && !it->isEmpty())
+            triggerOutputEvent(*it);
+    }
+};
+
+// ═══════════════════════════════════════════════════════════════
+//  IEC 61499 Runtime Manager Integration Test Suite (T4 + T7)
+//
+//  T4 测试场景：
 //    a. Load ProjectDocument WITH DeviceModel → 初始化成功
 //    b. Load ProjectDocument WITHOUT DeviceModel → 静默跳过
 //    c. Send event to registered block → ECCEngine 处理
 //    d. Send event to unknown block name → 静默忽略
+//
+//  T7 测试场景（跨块事件路由、数据传播、周期检测）：
+//    e. Event chain: blockA → blockB receives event
+//    f. Data propagation: blockA dataOutput → blockB dataInput
+//    g. Cycle detection: A→B→A loop triggers guard
+//    h. Periodic timer: TICK events dispatched on start
 // ═══════════════════════════════════════════════════════════════
 
 class TestRuntimeIntegration : public QObject
@@ -28,7 +60,6 @@ class TestRuntimeIntegration : public QObject
     Q_OBJECT
 
 private:
-    /// @brief 创建最小 ProjectModel（满足 ProjectDocument schema 校验）
     static ProjectModel createMinimalProjectModel()
     {
         ProjectModel m;
@@ -38,17 +69,6 @@ private:
         return m;
     }
 
-    /// @brief 构建带 BasicFunctionBlock + ECC 的 DeviceModel
-    ///
-    /// 设备 "RuntimeTestDevice" (rt-001)
-    ///   └─ Resource "MainRes"
-    ///        └─ FBNetwork "MainNet"
-    ///             └─ BasicFunctionBlock "TestFB"
-    ///                  ├─ EventInput: [EI1]
-    ///                  └─ ECC:
-    ///                       initialState: IDLE
-    ///                       states: IDLE, RUNNING
-    ///                       transitions: IDLE + EI1 → RUNNING
     static DeviceModel *createTestDevice(QObject *parent = nullptr)
     {
         auto *device = new DeviceModel(parent);
@@ -62,17 +82,14 @@ private:
         FBNetwork *net = res->fbNetwork();
         net->setName(QStringLiteral("MainNet"));
 
-        // ── BasicFunctionBlock "TestFB" ──────────────────────
         auto *fb = new BasicFunctionBlock(net);
         fb->setName(QStringLiteral("TestFB"));
 
-        // 事件端口：EI1（输入）
         EventPort ei;
         ei.name = QStringLiteral("EI1");
         ei.isInput = true;
         fb->eventInputs.append(ei);
 
-        // ECC：IDLE → EI1 → RUNNING
         fb->ecc.initialState = QStringLiteral("IDLE");
 
         ECState idle, running;
@@ -91,33 +108,243 @@ private:
         return device;
     }
 
+    /// @brief 创建双块设备用于事件链测试
+    ///
+    /// BlockA: IDLE + EI1 → RUNNING, 输出 EO1
+    /// BlockB: IDLE + EI1 → ACTIVE
+    /// EventConnection: A:EO1 → B:EI1
+    static DeviceModel *createChainDevice(QObject *parent = nullptr)
+    {
+        auto *device = new DeviceModel(parent);
+        device->setName(QStringLiteral("ChainDevice"));
+
+        auto *res = new Resource(device);
+        res->setName(QStringLiteral("MainRes"));
+        device->resources.append(res);
+
+        FBNetwork *net = res->fbNetwork();
+        net->setName(QStringLiteral("MainNet"));
+
+        // ── BlockA ─────────────────────────────────────────
+        auto *blockA = new TestFB(net);
+        blockA->setName(QStringLiteral("BlockA"));
+
+        EventPort aEI1;
+        aEI1.name = QStringLiteral("EI1");
+        aEI1.isInput = true;
+        blockA->eventInputs.append(aEI1);
+
+        EventPort aEO1;
+        aEO1.name = QStringLiteral("EO1");
+        aEO1.isInput = false;
+        blockA->eventOutputs.append(aEO1);
+
+        blockA->ecc.initialState = QStringLiteral("IDLE");
+        ECState aIdle, aRun;
+        aIdle.name = QStringLiteral("IDLE");
+        aRun.name = QStringLiteral("RUNNING");
+        aRun.actions = { QStringLiteral("ALG") };
+        blockA->ecc.states = { aIdle, aRun };
+        ECTransition aT1;
+        aT1.sourceState = QStringLiteral("IDLE");
+        aT1.targetState = QStringLiteral("RUNNING");
+        aT1.eventInput = QStringLiteral("EI1");
+        blockA->ecc.transitions = { aT1 };
+        blockA->outputEvents[QStringLiteral("RUNNING")] = QStringLiteral("EO1");
+
+        net->addFunctionBlock(blockA);
+
+        // ── BlockB ─────────────────────────────────────────
+        auto *blockB = new TestFB(net);
+        blockB->setName(QStringLiteral("BlockB"));
+
+        EventPort bEI1;
+        bEI1.name = QStringLiteral("EI1");
+        bEI1.isInput = true;
+        blockB->eventInputs.append(bEI1);
+
+        blockB->ecc.initialState = QStringLiteral("IDLE");
+        ECState bIdle, bActive;
+        bIdle.name = QStringLiteral("IDLE");
+        bActive.name = QStringLiteral("ACTIVE");
+        blockB->ecc.states = { bIdle, bActive };
+        ECTransition bT1;
+        bT1.sourceState = QStringLiteral("IDLE");
+        bT1.targetState = QStringLiteral("ACTIVE");
+        bT1.eventInput = QStringLiteral("EI1");
+        blockB->ecc.transitions = { bT1 };
+
+        net->addFunctionBlock(blockB);
+
+        // ── EventConnection: A:EO1 → B:EI1 ─────────────────
+        EventConnection ec;
+        ec.sourceBlock = QStringLiteral("BlockA");
+        ec.sourcePort = QStringLiteral("EO1");
+        ec.targetBlock = QStringLiteral("BlockB");
+        ec.targetPort = QStringLiteral("EI1");
+        net->eventConnections.append(ec);
+
+        return device;
+    }
+
+    /// @brief 创建数据传播测试设备
+    ///
+    /// BlockA: dataOutput "OUT1"
+    /// BlockB: dataInput "IN1"
+    /// DataConnection: A:OUT1 → B:IN1
+    static DeviceModel *createDataDevice(QObject *parent = nullptr)
+    {
+        auto *device = new DeviceModel(parent);
+        device->setName(QStringLiteral("DataDevice"));
+
+        auto *res = new Resource(device);
+        res->setName(QStringLiteral("MainRes"));
+        device->resources.append(res);
+
+        FBNetwork *net = res->fbNetwork();
+        net->setName(QStringLiteral("MainNet"));
+
+        auto *blockA = new BasicFunctionBlock(net);
+        blockA->setName(QStringLiteral("BlockA"));
+        VariantDataPort aOut;
+        aOut.name = QStringLiteral("OUT1");
+        aOut.isInput = false;
+        aOut.value = 0;
+        blockA->dataOutputs.append(aOut);
+        net->addFunctionBlock(blockA);
+
+        auto *blockB = new BasicFunctionBlock(net);
+        blockB->setName(QStringLiteral("BlockB"));
+        VariantDataPort bIn;
+        bIn.name = QStringLiteral("IN1");
+        bIn.isInput = true;
+        bIn.value = QVariant();
+        blockB->dataInputs.append(bIn);
+        net->addFunctionBlock(blockB);
+
+        DataConnection dc;
+        dc.sourceBlock = QStringLiteral("BlockA");
+        dc.sourcePort = QStringLiteral("OUT1");
+        dc.targetBlock = QStringLiteral("BlockB");
+        dc.targetPort = QStringLiteral("IN1");
+        net->dataConnections.append(dc);
+
+        return device;
+    }
+
+    /// @brief 创建周期检测测试设备
+    ///
+    /// BlockA: IDLE+RUNNING→EO1, IDLE + EI1 → RUNNING
+    /// BlockB: IDLE+RUNNING→EO1, IDLE + EI1 → RUNNING
+    /// EventConnection: A:EO1 → B:EI1, B:EO1 → A:EI1 → 形成环
+    static DeviceModel *createCycleDevice(QObject *parent = nullptr)
+    {
+        auto *device = new DeviceModel(parent);
+        device->setName(QStringLiteral("CycleDevice"));
+
+        auto *res = new Resource(device);
+        res->setName(QStringLiteral("MainRes"));
+        device->resources.append(res);
+
+        FBNetwork *net = res->fbNetwork();
+        net->setName(QStringLiteral("MainNet"));
+
+        // ── BlockA ─────────────────────────────────────────
+        auto *blockA = new TestFB(net);
+        blockA->setName(QStringLiteral("BlockA"));
+
+        EventPort aEI1;
+        aEI1.name = QStringLiteral("EI1");
+        aEI1.isInput = true;
+        blockA->eventInputs.append(aEI1);
+
+        EventPort aEO1;
+        aEO1.name = QStringLiteral("EO1");
+        aEO1.isInput = false;
+        blockA->eventOutputs.append(aEO1);
+
+        blockA->ecc.initialState = QStringLiteral("IDLE");
+        ECState aIdle, aRun;
+        aIdle.name = QStringLiteral("IDLE");
+        aRun.name = QStringLiteral("RUNNING");
+        aRun.actions = { QStringLiteral("ALG") };
+        blockA->ecc.states = { aIdle, aRun };
+        ECTransition aT1;
+        aT1.sourceState = QStringLiteral("IDLE");
+        aT1.targetState = QStringLiteral("RUNNING");
+        aT1.eventInput = QStringLiteral("EI1");
+        blockA->ecc.transitions = { aT1 };
+        blockA->outputEvents[QStringLiteral("RUNNING")] = QStringLiteral("EO1");
+
+        net->addFunctionBlock(blockA);
+
+        // ── BlockB ─────────────────────────────────────────
+        auto *blockB = new TestFB(net);
+        blockB->setName(QStringLiteral("BlockB"));
+
+        EventPort bEI1;
+        bEI1.name = QStringLiteral("EI1");
+        bEI1.isInput = true;
+        blockB->eventInputs.append(bEI1);
+
+        EventPort bEO1;
+        bEO1.name = QStringLiteral("EO1");
+        bEO1.isInput = false;
+        blockB->eventOutputs.append(bEO1);
+
+        blockB->ecc.initialState = QStringLiteral("IDLE");
+        ECState bIdle, bRun;
+        bIdle.name = QStringLiteral("IDLE");
+        bRun.name = QStringLiteral("RUNNING");
+        bRun.actions = { QStringLiteral("ALG") };
+        blockB->ecc.states = { bIdle, bRun };
+        ECTransition bT1;
+        bT1.sourceState = QStringLiteral("IDLE");
+        bT1.targetState = QStringLiteral("RUNNING");
+        bT1.eventInput = QStringLiteral("EI1");
+        blockB->ecc.transitions = { bT1 };
+        blockB->outputEvents[QStringLiteral("RUNNING")] = QStringLiteral("EO1");
+
+        net->addFunctionBlock(blockB);
+
+        // ── 双向连接形成环 ────────────────────────────────
+        EventConnection a2b;
+        a2b.sourceBlock = QStringLiteral("BlockA");
+        a2b.sourcePort = QStringLiteral("EO1");
+        a2b.targetBlock = QStringLiteral("BlockB");
+        a2b.targetPort = QStringLiteral("EI1");
+        net->eventConnections.append(a2b);
+
+        EventConnection b2a;
+        b2a.sourceBlock = QStringLiteral("BlockB");
+        b2a.sourcePort = QStringLiteral("EO1");
+        b2a.targetBlock = QStringLiteral("BlockA");
+        b2a.targetPort = QStringLiteral("EI1");
+        net->eventConnections.append(b2a);
+
+        return device;
+    }
+
 private slots:
-    // ── 场景 a：加载包含 DeviceModel 的 ProjectDocument ────────
+    // ── T4 原有测试 ────────────────────────────────────────
     void testLoadWithDeviceModel();
-
-    // ── 场景 b：加载不含 DeviceModel 的 ProjectDocument ────────
     void testLoadWithoutDeviceModel();
-
-    // ── 场景 c：向注册的块发送事件 ────────────────────────────
     void testSendEventToRegisteredBlock();
-
-    // ── 场景 d：向未注册的块发送事件（静默忽略） ──────────────
     void testSendEventToUnknownBlock();
+
+    // ── T7 新增测试 ────────────────────────────────────────
+    void testEventChainRouting();
+    void testDataPropagation();
+    void testCycleDetection();
+    void testPeriodicTimerEvents();
 };
 
 // ═══════════════════════════════════════════════════════════════
-//  场景 a：加载包含 DeviceModel 的 ProjectDocument
-//
-//  验证流程：
-//    1. 构建 DeviceModel → Serializer::serialize() → QJsonObject
-//    2. 设置 ProjectDocument::deviceModel = 序列化后的 JSON
-//    3. IEC61499RuntimeManager::loadFromProject(document)
-//    4. 验证：deviceModel() 返回非空，loadFromProject 返回 true
+//  T4 原有测试
 // ═══════════════════════════════════════════════════════════════
 
 void TestRuntimeIntegration::testLoadWithDeviceModel()
 {
-    // 1. 构建 DeviceModel 并序列化为原始 JSON（无 "deviceModel" 包裹）
     DeviceModel *device = createTestDevice();
     QVERIFY(device != nullptr);
 
@@ -127,28 +354,23 @@ void TestRuntimeIntegration::testLoadWithDeviceModel()
     QCOMPARE(serialized.object().value(QStringLiteral("name")).toString(),
              QStringLiteral("RuntimeTestDevice"));
 
-    // 2. 构建 ProjectDocument 并设置 deviceModel
     ProjectDocument doc;
     doc.project = createMinimalProjectModel();
-    doc.deviceModel = serialized.object(); // 原始 DeviceModel JSON
+    doc.deviceModel = serialized.object();
 
-    // 3. 创建 IEC61499RuntimeManager 并加载
     IEC61499RuntimeManager manager;
     QSignalSpy loadedSpy(&manager, &IEC61499RuntimeManager::deviceLoaded);
 
     bool result = manager.loadFromProject(doc);
 
-    // 4. 验证：加载成功，deviceModel 非空
     QVERIFY(result);
     QVERIFY(manager.deviceModel() != nullptr);
     QCOMPARE(manager.deviceModel()->name(), QStringLiteral("RuntimeTestDevice"));
     QCOMPARE(manager.deviceModel()->deviceId(), QStringLiteral("rt-001"));
 
-    // 验证信号发射
     QCOMPARE(loadedSpy.count(), 1);
     QCOMPARE(loadedSpy.at(0).at(0).toBool(), true);
 
-    // 验证层级结构完整
     DeviceModel *loaded = manager.deviceModel();
     QCOMPARE(loaded->resources.size(), 1);
     QCOMPARE(loaded->resources[0]->name(), QStringLiteral("MainRes"));
@@ -161,54 +383,28 @@ void TestRuntimeIntegration::testLoadWithDeviceModel()
     delete device;
 }
 
-// ═══════════════════════════════════════════════════════════════
-//  场景 b：加载不含 DeviceModel 的 ProjectDocument
-//
-//  验证流程：
-//    1. 创建 ProjectDocument（无 deviceModel 字段）
-//    2. IEC61499RuntimeManager::loadFromProject(document)
-//    3. 验证：deviceModel() 返回 null，loadFromProject 返回 false
-// ═══════════════════════════════════════════════════════════════
-
 void TestRuntimeIntegration::testLoadWithoutDeviceModel()
 {
-    // 1. 构建 ProjectDocument（无 deviceModel）
     ProjectDocument doc;
     doc.project = createMinimalProjectModel();
     QVERIFY(doc.deviceModel.isEmpty());
 
-    // 2. 创建 IEC61499RuntimeManager 并尝试加载
     IEC61499RuntimeManager manager;
     QSignalSpy loadedSpy(&manager, &IEC61499RuntimeManager::deviceLoaded);
 
     bool result = manager.loadFromProject(doc);
 
-    // 3. 验证：静默跳过，deviceModel 存在但含 0 资源（无 DeviceModel 内容）
-    //    当前 Serializer::deserialize 在空 JSON 对象上返回默认 DeviceModel
     QVERIFY(result);
     QVERIFY(manager.deviceModel() != nullptr);
     QVERIFY(manager.deviceModel()->resources.isEmpty());
     QCOMPARE(manager.deviceModel()->name(), QStringLiteral("Device"));
 
-    // 验证信号发射（true，无实际内容但成功加载了默认模型）
     QCOMPARE(loadedSpy.count(), 1);
     QCOMPARE(loadedSpy.at(0).at(0).toBool(), true);
 }
 
-// ═══════════════════════════════════════════════════════════════
-//  场景 c：向注册的块发送事件 → ECCEngine 处理
-//
-//  验证流程：
-//    1. 加载含 DeviceModel 的 ProjectDocument（同场景 a）
-//    2. 调用 sendEvent("TestFB", "EI1")
-//    3. 通过 deviceModel() 获取块引用
-//    4. 验证：块的 currentState_ 从 IDLE→RUNNING
-//    5. 验证：blockEvent 信号发射
-// ═══════════════════════════════════════════════════════════════
-
 void TestRuntimeIntegration::testSendEventToRegisteredBlock()
 {
-    // 1. 加载 DeviceModel
     DeviceModel *device = createTestDevice();
     QVERIFY(device != nullptr);
 
@@ -223,27 +419,18 @@ void TestRuntimeIntegration::testSendEventToRegisteredBlock()
     QVERIFY(loadResult);
     QVERIFY(manager.deviceModel() != nullptr);
 
-    // 获取加载后 DeviceModel 中的 TestFB 指针（用于后续状态验证）
     DeviceModel *loaded = manager.deviceModel();
     FBNetwork *net = loaded->resources[0]->fbNetwork();
     auto *testFb = qobject_cast<BasicFunctionBlock *>(net->functionBlocks[0]);
     QVERIFY(testFb != nullptr);
     QCOMPARE(testFb->name(), QStringLiteral("TestFB"));
 
-    // 初始状态应为空（ECCEngine 首次 onEvent 时初始化为 initialState）
-    // 或在某些情况下已经是 "IDLE"（取决于 Serializer 是否设置）
-    // 无论如何，发送 EI1 后应转移到 RUNNING
-
-    // 2. 监听 blockEvent 信号
     QSignalSpy eventSpy(&manager, &IEC61499RuntimeManager::blockEvent);
 
-    // 3. 发送事件
     manager.sendEvent(QStringLiteral("TestFB"), QStringLiteral("EI1"));
 
-    // 4. 验证状态转移
     QCOMPARE(testFb->currentState_, QStringLiteral("RUNNING"));
 
-    // 5. 验证信号发射
     QCOMPARE(eventSpy.count(), 1);
     QCOMPARE(eventSpy.at(0).at(0).toString(), QStringLiteral("TestFB"));
     QCOMPARE(eventSpy.at(0).at(1).toString(), QStringLiteral("EI1"));
@@ -251,18 +438,8 @@ void TestRuntimeIntegration::testSendEventToRegisteredBlock()
     delete device;
 }
 
-// ═══════════════════════════════════════════════════════════════
-//  场景 d：向未注册的块发送事件 → 静默忽略
-//
-//  验证流程：
-//    1. 加载含 DeviceModel 的 ProjectDocument（同场景 a）
-//    2. 调用 sendEvent("NonExistentBlock", "EI1")
-//    3. 验证：不崩溃，不抛出异常，信号未发射
-// ═══════════════════════════════════════════════════════════════
-
 void TestRuntimeIntegration::testSendEventToUnknownBlock()
 {
-    // 1. 加载 DeviceModel
     DeviceModel *device = createTestDevice();
     QVERIFY(device != nullptr);
 
@@ -276,24 +453,199 @@ void TestRuntimeIntegration::testSendEventToUnknownBlock()
     bool loadResult = manager.loadFromProject(doc);
     QVERIFY(loadResult);
 
-    // 2. 监听 blockEvent 信号
     QSignalSpy eventSpy(&manager, &IEC61499RuntimeManager::blockEvent);
 
-    // 3. 向不存在的块发送事件（不应崩溃）
     manager.sendEvent(QStringLiteral("NonExistentBlock"), QStringLiteral("EI1"));
 
-    // 4. 验证：信号未发射，无崩溃
     QCOMPARE(eventSpy.count(), 0);
 
-    // 验证原有块状态未受干扰
     DeviceModel *loaded = manager.deviceModel();
     auto *net = loaded->resources[0]->fbNetwork();
     auto *testFb = qobject_cast<BasicFunctionBlock *>(net->functionBlocks[0]);
     QVERIFY(testFb != nullptr);
-    // 状态应与初次未接收事件时一致
-    // 未收到任何事件，状态应仍为空或 IDLE
     QVERIFY(testFb->currentState_.isEmpty()
             || testFb->currentState_ == QStringLiteral("IDLE"));
+
+    delete device;
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  T7 新增测试
+// ═══════════════════════════════════════════════════════════════
+
+void TestRuntimeIntegration::testEventChainRouting()
+{
+    DeviceModel *device = createChainDevice();
+    QVERIFY(device != nullptr);
+
+    IEC61499RuntimeManager manager;
+    bool loadResult = manager.loadFromDeviceModel(device);
+    QVERIFY(loadResult);
+
+    // 获取 BlockA 和 BlockB 的指针用于状态验证
+    DeviceModel *loaded = manager.deviceModel();
+    FBNetwork *net = loaded->resources[0]->fbNetwork();
+
+    auto *blockA = qobject_cast<TestFB *>(net->functionBlocks[0]);
+    auto *blockB = qobject_cast<TestFB *>(net->functionBlocks[1]);
+    QVERIFY(blockA != nullptr);
+    QVERIFY(blockB != nullptr);
+    QCOMPARE(blockA->name(), QStringLiteral("BlockA"));
+    QCOMPARE(blockB->name(), QStringLiteral("BlockB"));
+
+    // 验证 eventConnection 已加载
+    QCOMPARE(net->eventConnections.size(), 1);
+    QCOMPARE(net->eventConnections[0].sourceBlock, QStringLiteral("BlockA"));
+    QCOMPARE(net->eventConnections[0].targetBlock, QStringLiteral("BlockB"));
+
+    QSignalSpy eventSpy(&manager, &IEC61499RuntimeManager::blockEvent);
+
+    // 向 BlockA 发送事件，ECC 处理 → 状态转移到 RUNNING → 触发 EO1
+    // → RuntimeManager 通过 eventConnection 路由到 BlockB:EI1
+    // → BlockB 状态转移到 ACTIVE
+    manager.sendEvent(QStringLiteral("BlockA"), QStringLiteral("EI1"));
+
+    // 验证 BlockA 状态
+    QCOMPARE(blockA->currentState_, QStringLiteral("RUNNING"));
+
+    // 验证 BlockB 通过跨块路由收到了事件
+    QCOMPARE(blockB->currentState_, QStringLiteral("ACTIVE"));
+
+    // 验证 blockEvent 信号：BlockB 先触发（路由在返回前），BlockA 后触发
+    QCOMPARE(eventSpy.count(), 2);
+    QCOMPARE(eventSpy.at(0).at(0).toString(), QStringLiteral("BlockB"));
+    QCOMPARE(eventSpy.at(0).at(1).toString(), QStringLiteral("EI1"));
+    QCOMPARE(eventSpy.at(1).at(0).toString(), QStringLiteral("BlockA"));
+    QCOMPARE(eventSpy.at(1).at(1).toString(), QStringLiteral("EI1"));
+}
+
+void TestRuntimeIntegration::testDataPropagation()
+{
+    DeviceModel *device = createDataDevice();
+    QVERIFY(device != nullptr);
+
+    const QJsonDocument serialized = Serializer::serialize(device);
+
+    ProjectDocument doc;
+    doc.project = createMinimalProjectModel();
+    doc.deviceModel = serialized.object();
+
+    IEC61499RuntimeManager manager;
+    bool loadResult = manager.loadFromProject(doc);
+    QVERIFY(loadResult);
+
+    // 获取块指针
+    DeviceModel *loaded = manager.deviceModel();
+    FBNetwork *net = loaded->resources[0]->fbNetwork();
+
+    auto *blockA = qobject_cast<BasicFunctionBlock *>(net->functionBlocks[0]);
+    auto *blockB = qobject_cast<BasicFunctionBlock *>(net->functionBlocks[1]);
+    QVERIFY(blockA != nullptr);
+    QVERIFY(blockB != nullptr);
+
+    // 验证 dataConnection 已加载
+    QCOMPARE(net->dataConnections.size(), 1);
+    QCOMPARE(net->dataConnections[0].sourceBlock, QStringLiteral("BlockA"));
+    QCOMPARE(net->dataConnections[0].sourcePort, QStringLiteral("OUT1"));
+    QCOMPARE(net->dataConnections[0].targetBlock, QStringLiteral("BlockB"));
+    QCOMPARE(net->dataConnections[0].targetPort, QStringLiteral("IN1"));
+
+    // 验证初始值
+    QVERIFY(!blockB->dataInputs[0].value.isValid()
+            || blockB->dataInputs[0].value.toInt() == 0);
+
+    // 设置 BlockA 的数据输出 → 应通过 dataConnection 传播到 BlockB
+    blockA->setDataOutput(QStringLiteral("OUT1"), 42);
+
+    // 验证 BlockB 的数据输入已更新
+    QVERIFY(blockB->dataInputs[0].value.isValid());
+    QCOMPARE(blockB->dataInputs[0].value.toInt(), 42);
+
+    // 再次更新
+    blockA->setDataOutput(QStringLiteral("OUT1"), QStringLiteral("hello"));
+    QCOMPARE(blockB->dataInputs[0].value.toString(), QStringLiteral("hello"));
+
+    delete device;
+}
+
+void TestRuntimeIntegration::testCycleDetection()
+{
+    DeviceModel *device = createCycleDevice();
+    QVERIFY(device != nullptr);
+
+    IEC61499RuntimeManager manager;
+    bool loadResult = manager.loadFromDeviceModel(device);
+    QVERIFY(loadResult);
+
+    DeviceModel *loaded = manager.deviceModel();
+    FBNetwork *net = loaded->resources[0]->fbNetwork();
+
+    auto *blockA = qobject_cast<TestFB *>(net->functionBlocks[0]);
+    auto *blockB = qobject_cast<TestFB *>(net->functionBlocks[1]);
+    QVERIFY(blockA != nullptr);
+    QVERIFY(blockB != nullptr);
+
+    QCOMPARE(net->eventConnections.size(), 2);
+
+    // 触发事件链：A → B → A（应被周期检测拦截）
+    //   1. sendEvent("BlockA", "EI1") → A: IDLE→RUNNING, 输出 EO1
+    //   2. A:EO1 → B:EI1 → B: IDLE→RUNNING, 输出 EO1
+    //   3. B:EO1 → A:EI1 → visited.contains("A:EI1") → 周期检测，跳过
+    manager.sendEvent(QStringLiteral("BlockA"), QStringLiteral("EI1"));
+
+    // BlockA 到达 RUNNING（第一次正常转移）
+    QCOMPARE(blockA->currentState_, QStringLiteral("RUNNING"));
+
+    // BlockB 到达 RUNNING（通过跨块路由）
+    QCOMPARE(blockB->currentState_, QStringLiteral("RUNNING"));
+
+    // BlockA 仍是 RUNNING（未因第二次 EI1 再次转移，
+    // 因为 visited 集合拦截了 A:EI1 的二次访问）
+    QCOMPARE(blockA->currentState_, QStringLiteral("RUNNING"));
+}
+
+void TestRuntimeIntegration::testPeriodicTimerEvents()
+{
+    DeviceModel *device = createTestDevice();
+    QVERIFY(device != nullptr);
+
+    const QJsonDocument serialized = Serializer::serialize(device);
+
+    ProjectDocument doc;
+    doc.project = createMinimalProjectModel();
+    doc.deviceModel = serialized.object();
+
+    IEC61499RuntimeManager manager;
+    bool loadResult = manager.loadFromProject(doc);
+    QVERIFY(loadResult);
+
+    QSignalSpy eventSpy(&manager, &IEC61499RuntimeManager::blockEvent);
+
+    // 设置 10ms 周期以便快速测试
+    manager.setCycleInterval(10);
+
+    // 启动定时器
+    manager.start();
+
+    // 等待至少一个周期
+    QTest::qWait(50);
+
+    // 停止定时器
+    manager.stop();
+
+    // 验证至少发送了 TICK 事件
+    QVERIFY(eventSpy.count() > 0);
+
+    // 验证事件名为 TICK
+    bool foundTick = false;
+    for (int i = 0; i < eventSpy.count(); ++i) {
+        const QString evt = eventSpy.at(i).at(1).toString();
+        if (evt == QStringLiteral("TICK")) {
+            foundTick = true;
+            break;
+        }
+    }
+    QVERIFY(foundTick);
 
     delete device;
 }

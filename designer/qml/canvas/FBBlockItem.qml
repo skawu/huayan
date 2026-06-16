@@ -31,11 +31,19 @@ Rectangle {
     property var dataInputs: []
     property var dataOutputs: []
 
+    /// @brief Z 序值 — 由 FBCanvasItem 根据模型数据设置
+    property int fbZ: 0
+    z: root.fbZ
+
     // 连接端口时发给 canvas 的信号
     signal portClicked(string portName, string portType, string direction, int portIndex)
     signal dragStarted(int blockIndex, real dragX, real dragY)
     /// @brief 用户请求删除此功能块
     signal deleteBlockRequested(string fbName)
+    /// @brief 用户请求将此块置于顶层
+    signal bringToFrontRequested(string fbName)
+    /// @brief 用户请求将此块置于底层
+    signal sendToBackRequested(string fbName)
 
     // ── 布局常量 ──
     readonly property real blockWidth: 160
@@ -286,6 +294,15 @@ Rectangle {
     Menu {
         id: contextMenu
 
+        MenuItem {
+            text: "置于顶层"
+            onTriggered: root.bringToFrontRequested(root.fbName)
+        }
+        MenuItem {
+            text: "置于底层"
+            onTriggered: root.sendToBackRequested(root.fbName)
+        }
+        MenuSeparator {}
         MenuItem {
             text: "删除块"
             onTriggered: root.deleteBlockRequested(root.fbName)

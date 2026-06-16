@@ -31,9 +31,15 @@ private slots:
         m_tagService->registerTag(QStringLiteral("tank.pressure"), QStringLiteral("double"));
         m_tagService->registerTag(QStringLiteral("tank.temperature"), QStringLiteral("double"));
         m_tagService->registerTag(QStringLiteral("motor.current"), QStringLiteral("double"));
+        m_tagService->registerTag(QStringLiteral("motor.speed"), QStringLiteral("double"));
+        m_tagService->registerTag(QStringLiteral("device.status"), QStringLiteral("double"));
+        m_tagService->registerTag(QStringLiteral("alarm.text"), QStringLiteral("string"));
         m_tagService->updateTagValue(QStringLiteral("tank.pressure"), 50.0);
         m_tagService->updateTagValue(QStringLiteral("tank.temperature"), 100.0);
         m_tagService->updateTagValue(QStringLiteral("motor.current"), 5.0);
+        m_tagService->updateTagValue(QStringLiteral("motor.speed"), 0.0);
+        m_tagService->updateTagValue(QStringLiteral("device.status"), 0.0);
+        m_tagService->updateTagValue(QStringLiteral("alarm.text"), QStringLiteral(""));
     }
 
     void cleanup()
@@ -456,6 +462,89 @@ private slots:
         QCOMPARE(active.first().priority, QStringLiteral("critical"));
         QCOMPARE(active.first().tagValue, 70.0);
         QCOMPARE(active.first().message, QStringLiteral("临界压力"));
+    }
+    // ── 变化率告警 ───────────────────────────────────────
+
+    void testRateOfChangeAlarm()
+    {
+        QSignalSpy triggeredSpy(m_alarmService, &AlarmService::alarmTriggered);
+        QSignalSpy clearedSpy(m_alarmService, &AlarmService::alarmCleared);
+
+        AlarmRule rule;
+        rule.id = QStringLiteral("rule_roc");
+        rule.tagName = QStringLiteral("motor.speed");
+        rule.condition = AlarmCondition::RateOfChange;
+        rule.rocThreshold = 5.0;
+        rule.rocWindowMs = 2000;
+        rule.priority = AlarmPriority::High;
+        rule.message = QStringLiteral("转速变化过快");
+        rule.enabled = true;
+        m_alarmService->addAlarmRule(rule);
+
+        // 3 次快速值变化: 0→10→21 (d/dt ≈ 5.5 > 5)
+        m_tagService->updateTagValue(QStringLiteral("motor.speed"), 10.0);
+        m_tagService->updateTagValue(QStringLiteral("motor.speed"), 21.0);
+
+        // d/dt ≈ 5.5，应触发
+        QVERIFY(triggeredSpy.count() >= 1);
+        QCOMPARE(m_alarmService->activeAlarms().size(), 1);
+        QVERIFY(m_alarmService->activeAlarms().first().condition == QStringLiteral("d/dt"));
+
+        // 回落到起始值 → 窗口内 d/dt ≈ 0 → 应自动清除
+        m_tagService->updateTagValue(QStringLiteral("motor.speed"), 10.0);
+        m_tagService->updateTagValue(QStringLiteral("motor.speed"), 10.0);
+
+        QVERIFY2(clearedSpy.count() >= 1,
+                 qPrintable(QStringLiteral("expected auto-clear when d/dt=0, cleared=%1")
+                            .arg(clearedSpy.count())));
+    }
+
+    // ── 位模式告警 ───────────────────────────────────────
+
+    void testBitPatternAlarm()
+    {
+        QSignalSpy triggeredSpy(m_alarmService, &AlarmService::alarmTriggered);
+        QSignalSpy clearedSpy(m_alarmService, &AlarmService::alarmCleared);
+
+        AlarmRule rule;
+        rule.id = QStringLiteral("rule_bitpattern");
+        rule.tagName = QStringLiteral("device.status");
+        rule.condition = AlarmCondition::BitPattern;
+        rule.bitMask = 0b0011; // bit 0 + bit 1
+        rule.priority = AlarmPriority::High;
+        rule.message = QStringLiteral("状态位异常");
+        rule.enabled = true;
+        m_alarmService->addAlarmRule(rule);
+
+        // 0b0111 (7) & 0b0011 (3) == 0b0011 (3) → 触发
+        m_tagService->updateTagValue(QStringLiteral("device.status"), 7);
+        QCOMPARE(triggeredSpy.count(), 1);
+        QCOMPARE(m_alarmService->activeAlarms().size(), 1);
+        QVERIFY(m_alarmService->activeAlarms().first().condition == QStringLiteral("bitmask"));
+
+        // 0b0100 (4) & 0b0011 (3) == 0b0000 (0) ≠ bitMask → 清除
+        m_tagService->updateTagValue(QStringLiteral("device.status"), 4);
+        QCOMPARE(clearedSpy.count(), 1);
+        QCOMPARE(m_alarmService->activeAlarms().size(), 0);
+    }
+
+    void testBitPatternNonIntegerReturnsFalse()
+    {
+        QSignalSpy triggeredSpy(m_alarmService, &AlarmService::alarmTriggered);
+
+        AlarmRule rule;
+        rule.id = QStringLiteral("rule_bitpattern_string");
+        rule.tagName = QStringLiteral("alarm.text");
+        rule.condition = AlarmCondition::BitPattern;
+        rule.bitMask = 0b0001;
+        rule.enabled = true;
+        m_alarmService->addAlarmRule(rule);
+
+        // 字符串值无法转换为 double → onTagValueChanged 直接返回
+        m_tagService->updateTagValue(QStringLiteral("alarm.text"), QStringLiteral("hello"));
+
+        QCOMPARE(triggeredSpy.count(), 0);
+        QCOMPARE(m_alarmService->activeAlarms().size(), 0);
     }
 };
 

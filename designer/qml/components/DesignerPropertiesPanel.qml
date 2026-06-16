@@ -147,6 +147,14 @@ Item {
                                 }
                             }
 
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: 1
+                                color: accentColor
+                                opacity: 0.4
+                                visible: index === 0 || selectedEditableMetadataFields[index - 1].group !== modelData.group
+                            }
+
                             Label {
                                 text: metadataDisplayLabel(modelData.name)
                                 color: mutedInkColor
@@ -206,6 +214,33 @@ Item {
                                 onToggled: updateSelectedMetadataProperty(modelData.name, modelData.fieldType, checked, modelData.defaultValue)
                             }
                         }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 26
+                        radius: 8
+                        color: panelColor
+                        border.width: 1
+                        border.color: borderColor
+
+                        Label {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left
+                            anchors.leftMargin: 10
+                            text: "位置与大小"
+                            color: accentColor
+                            font.pixelSize: 10
+                            font.bold: true
+                            font.family: headingFontFamily
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 1
+                        color: accentColor
+                        opacity: 0.4
                     }
 
                     Label { text: "Name"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }

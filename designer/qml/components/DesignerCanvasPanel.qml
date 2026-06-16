@@ -72,6 +72,7 @@ Rectangle {
     signal deleteRequested()
     signal switchPage(int index)
     signal selectCanvasItem(var item, string message)
+    signal widgetComponentDropped(string widgetType, string displayName, int dropX, int dropY)
 
     Layout.fillWidth: true
     Layout.fillHeight: true
@@ -273,6 +274,37 @@ Rectangle {
                     id: canvasItemsLayer
                     anchors.fill: parent
                     z: 1
+                }
+
+                // ── Widget 组件拖放区 ──
+                DropArea {
+                    id: widgetDropArea
+                    anchors.fill: parent
+                    z: 2
+                    keys: ["application/x-widget-component"]
+
+                    onEntered: function(dragEvent) {
+                        dragEvent.accepted = true
+                    }
+
+                    onDropped: function(dropEvent) {
+                        if (dropEvent.keys.indexOf("application/x-widget-component") >= 0) {
+                            var raw = dropEvent.getDataAsString("application/x-widget-component")
+                            if (raw && raw.length > 0) {
+                                var widgetInfo = JSON.parse(raw)
+                                var dropX = Math.max(0, Math.round(dropEvent.x))
+                                var dropY = Math.max(0, Math.round(dropEvent.y))
+                                // Emit a signal upward to HyDesignerWindow
+                                root.widgetComponentDropped(
+                                    widgetInfo.type || widgetInfo.name || "",
+                                    widgetInfo.displayName || widgetInfo.type || "",
+                                    dropX,
+                                    dropY
+                                )
+                            }
+                            dropEvent.accept()
+                        }
+                    }
                 }
 
                 MouseArea {

@@ -31,8 +31,10 @@ Rectangle {
     property string bodyFont: "Segoe UI"
     property string monoFont: "Cascadia Mono"
 
-    // ── 网格常量 ──
-    readonly property int gridSize: 20
+    // ── 网格配置 ──
+    property int gridSize: 20
+    property bool gridVisible: true
+    property bool snapToGridEnabled: true
     readonly property real canvasWidth: 4000
     readonly property real canvasHeight: 3000
 
@@ -43,6 +45,15 @@ Rectangle {
     Keys.onPressed: function(event) {
         if (event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace) {
             root.deleteSelected()
+            event.accepted = true
+        } else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_Z) {
+            if (event.modifiers & Qt.ShiftModifier) {
+                // Ctrl+Shift+Z → Redo
+                if (root.controller) root.controller.redo()
+            } else {
+                // Ctrl+Z → Undo
+                if (root.controller) root.controller.undo()
+            }
             event.accepted = true
         }
     }
@@ -108,6 +119,7 @@ Rectangle {
 
     // ── Snapping ──
     function snapToGrid(value) {
+        if (!root.snapToGridEnabled) return value
         return Math.round(value / root.gridSize) * root.gridSize
     }
 
@@ -173,12 +185,8 @@ Rectangle {
     function deleteBlock(fbName) {
         if (!fbName || fbName.length === 0) return
 
-        // Remove associated connections locally
-        root.connectionModel = root.connectionModel.filter(function(c) {
-            return c.sourceBlock !== fbName && c.targetBlock !== fbName
-        })
-
         // Call controller for undoable deletion (pushes RemoveFBCommand)
+        // RemoveFBCommand handles both FB removal and associated connection removal
         if (root.controller) {
             root.controller.removeFunctionBlock(fbName)
         }
@@ -208,6 +216,7 @@ Rectangle {
         id: gridCanvas
         anchors.fill: parent
         z: 0
+        visible: root.gridVisible
 
         onPaint: {
             var ctx = getContext("2d")
@@ -242,6 +251,10 @@ Rectangle {
             function onContentXChanged() { gridCanvas.requestPaint() }
             function onContentYChanged() { gridCanvas.requestPaint() }
         }
+
+        // 网格大小或可见性变化时重新绘制
+        onGridSizeChanged: gridCanvas.requestPaint()
+        onGridVisibleChanged: gridCanvas.requestPaint()
     }
 
     // ── Flickable 画布 ──
@@ -271,6 +284,7 @@ Rectangle {
                 eventOutputs: modelData.eventOutputs
                 dataInputs: modelData.dataInputs
                 dataOutputs: modelData.dataOutputs
+                fbZ: modelData.z !== undefined ? modelData.z : index
                 accentColor: root.accentColor
                 inkColor: root.inkColor
                 mutedInkColor: root.mutedInkColor
@@ -330,6 +344,18 @@ Rectangle {
 
                 onDeleteBlockRequested: function(fbName) {
                     root.deleteBlock(fbName)
+                }
+
+                onBringToFrontRequested: function(fbName) {
+                    if (root.controller) {
+                        root.controller.bringToFront(fbName)
+                    }
+                }
+
+                onSendToBackRequested: function(fbName) {
+                    if (root.controller) {
+                        root.controller.sendToBack(fbName)
+                    }
                 }
             }
         }
@@ -500,6 +526,9 @@ Rectangle {
             if (root.selectedFBIndex >= root.fbModel.length) {
                 root.selectedFBIndex = -1
             }
+        }
+        function onConnectionsChanged() {
+            root.connectionModel = root.controller.connections || []
         }
     }
 }

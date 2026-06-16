@@ -6,6 +6,7 @@
 #include <QStringList>
 #include <QDateTime>
 #include <QList>
+#include <cstdint>
 
 // ─────────────────────────────────────────────────────────────
 //  告警数据模型
@@ -26,7 +27,9 @@ enum class AlarmCondition {
     GreaterOrEqual,      ///< >=
     LessOrEqual,         ///< <=
     Equal,               ///< ==
-    NotEqual             ///< !=
+    NotEqual,            ///< !=
+    RateOfChange,        ///< |d/dt| > rocThreshold
+    BitPattern           ///< (value & bitMask) == bitMask
 };
 
 /// @brief 告警状态
@@ -46,6 +49,9 @@ struct AlarmRule {
     QString message;               ///< 告警消息模板
     bool enabled = true;           ///< 是否启用
     double hysteresis = 0.0;       ///< 回差（防抖）
+    double rocThreshold = 0.0;     ///< 变化率阈值（每秒变化量）
+    int rocWindowMs = 1000;        ///< 变化率采样窗口（毫秒）
+    uint16_t bitMask = 0;          ///< 位掩码（BitPattern 条件使用）
 };
 
 /// @brief 告警事件

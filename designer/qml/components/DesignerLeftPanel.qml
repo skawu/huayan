@@ -14,6 +14,7 @@ Rectangle {
 
     property string activeSection: "project"
     property bool panelExpanded: true
+    property string libraryTab: "templates"
     property color accentColor: "#20c997"
     property color accentSoftColor: "#14362e"
     property color panelColor: "#101a26"
@@ -26,6 +27,7 @@ Rectangle {
 
     signal sectionSelected(string sectionKey)
     signal togglePanelRequested
+    signal widgetComponentDoubleClicked(string widgetType, string displayName)
 
     RowLayout {
         anchors.fill: parent
@@ -182,47 +184,125 @@ Rectangle {
                     }
                 }
 
-                DesignerComponents.DesignerLibraryPanel {
+                Item {
                     visible: leftPanel.activeSection === "library"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    libraryModel: libraryModel
-                    assetModel: assetModel
-                    selectedLibraryKind: selectedLibraryKind
-                    selectedLibraryLabel: selectedLibraryLabel
-                    selectedLibraryCategory: selectedLibraryCategory
-                    selectedLibraryDetail: selectedLibraryDetail
-                    selectedLibrarySourceType: selectedLibrarySourceType
-                    selectedLibraryAssetFile: selectedLibraryAssetFile
-                    selectedLibraryFill: selectedLibraryFill
-                    currentPageTemplateKey: currentPageTemplateKey
-                    currentPageTemplateLabel: currentPageTemplateLabel
-                    p0PresetConfigs: p0PresetConfigs
-                    p0OverviewPresetConfigs: p0OverviewPresetConfigs
-                    p0VideoPresetConfigs: p0VideoPresetConfigs
-                    selectedAssetIndex: selectedAssetIndex
-                    panelColor: leftPanel.panelColor
-                    panelAltColor: panelAltColor
-                    panelSoftColor: panelSoftColor
-                    borderColor: leftPanel.borderColor
-                    highlightColor: highlightColor
-                    accentColor: leftPanel.accentColor
-                    accentSoftColor: leftPanel.accentSoftColor
-                    inkColor: leftPanel.inkColor
-                    mutedInkColor: leftPanel.mutedInkColor
-                    headingFontFamily: leftPanel.headingFontFamily
-                    bodyFontFamily: leftPanel.bodyFontFamily
-                    monoFontFamily: leftPanel.monoFontFamily
-                    onSelectLibraryEntry: function(kind, label, fill, category, detail, sourceType, assetFile) {
-                        selectLibraryEntry(kind, label, fill, category, detail, sourceType, assetFile)
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        spacing: 8
+
+                        // ── 库分类标签页 ──
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+
+                            Repeater {
+                                model: [
+                                    { key: "templates", label: "模板" },
+                                    { key: "components", label: "组件" }
+                                ]
+
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    implicitWidth: tabLabel.implicitWidth + 16
+                                    implicitHeight: 26
+                                    radius: 6
+                                    color: leftPanel.libraryTab === modelData.key ? leftPanel.accentSoftColor : "transparent"
+                                    border.width: 1
+                                    border.color: leftPanel.libraryTab === modelData.key ? leftPanel.accentColor : leftPanel.borderColor
+
+                                    Text {
+                                        id: tabLabel
+                                        anchors.centerIn: parent
+                                        text: modelData.label
+                                        color: leftPanel.libraryTab === modelData.key ? leftPanel.accentColor : leftPanel.mutedInkColor
+                                        font.pixelSize: 11
+                                        font.family: leftPanel.headingFontFamily
+                                        font.bold: leftPanel.libraryTab === modelData.key
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: leftPanel.libraryTab = modelData.key
+                                    }
+                                }
+                            }
+
+                            Item { Layout.fillWidth: true }
+                        }
+
+                        // ── 模板库面板 ──
+                        DesignerComponents.DesignerLibraryPanel {
+                            visible: leftPanel.libraryTab === "templates"
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            libraryModel: libraryModel
+                            assetModel: assetModel
+                            selectedLibraryKind: selectedLibraryKind
+                            selectedLibraryLabel: selectedLibraryLabel
+                            selectedLibraryCategory: selectedLibraryCategory
+                            selectedLibraryDetail: selectedLibraryDetail
+                            selectedLibrarySourceType: selectedLibrarySourceType
+                            selectedLibraryAssetFile: selectedLibraryAssetFile
+                            selectedLibraryFill: selectedLibraryFill
+                            currentPageTemplateKey: currentPageTemplateKey
+                            currentPageTemplateLabel: currentPageTemplateLabel
+                            p0PresetConfigs: p0PresetConfigs
+                            p0OverviewPresetConfigs: p0OverviewPresetConfigs
+                            p0VideoPresetConfigs: p0VideoPresetConfigs
+                            selectedAssetIndex: selectedAssetIndex
+                            panelColor: leftPanel.panelColor
+                            panelAltColor: panelAltColor
+                            panelSoftColor: panelSoftColor
+                            borderColor: leftPanel.borderColor
+                            highlightColor: highlightColor
+                            accentColor: leftPanel.accentColor
+                            accentSoftColor: leftPanel.accentSoftColor
+                            inkColor: leftPanel.inkColor
+                            mutedInkColor: leftPanel.mutedInkColor
+                            headingFontFamily: leftPanel.headingFontFamily
+                            bodyFontFamily: leftPanel.bodyFontFamily
+                            monoFontFamily: leftPanel.monoFontFamily
+                            onSelectLibraryEntry: function(kind, label, fill, category, detail, sourceType, assetFile) {
+                                selectLibraryEntry(kind, label, fill, category, detail, sourceType, assetFile)
+                            }
+                            onInsertSelectedLibraryItem: insertSelectedLibraryItem()
+                            onUpdatePresetConfig: function(presetKind, key, value) {
+                                updatePresetConfig(presetKind, key, value)
+                            }
+                            onBuildVideoP0AssemblyOnCurrentPage: buildVideoP0AssemblyOnCurrentPage()
+                            onRebuildOverviewP0AssemblyFromPresetDefaults: rebuildOverviewP0AssemblyFromPresetDefaults()
+                            onRebuildP0AssemblyFromPresetDefaults: rebuildP0AssemblyFromPresetDefaults()
+                        }
+
+                        // ── 组件面板 ──
+                        DesignerComponents.DesignerComponentPalette {
+                            id: componentPalette
+                            visible: leftPanel.libraryTab === "components"
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            panelColor: leftPanel.panelColor
+                            panelAltColor: panelAltColor
+                            panelSoftColor: panelSoftColor
+                            borderColor: leftPanel.borderColor
+                            accentColor: leftPanel.accentColor
+                            accentSoftColor: leftPanel.accentSoftColor
+                            inkColor: leftPanel.inkColor
+                            mutedInkColor: leftPanel.mutedInkColor
+                            highlightColor: leftPanel.highlightColor
+                            headingFont: leftPanel.headingFontFamily
+                            bodyFont: leftPanel.bodyFontFamily
+                            monoFont: leftPanel.monoFontFamily
+
+                            onDoubleClicked: function(widgetType, displayName) {
+                                leftPanel.widgetComponentDoubleClicked(widgetType, displayName)
+                            }
+                        }
                     }
-                    onInsertSelectedLibraryItem: insertSelectedLibraryItem()
-                    onUpdatePresetConfig: function(presetKind, key, value) {
-                        updatePresetConfig(presetKind, key, value)
-                    }
-                    onBuildVideoP0AssemblyOnCurrentPage: buildVideoP0AssemblyOnCurrentPage()
-                    onRebuildOverviewP0AssemblyFromPresetDefaults: rebuildOverviewP0AssemblyFromPresetDefaults()
-                    onRebuildP0AssemblyFromPresetDefaults: rebuildP0AssemblyFromPresetDefaults()
                 }
 
                 Item {

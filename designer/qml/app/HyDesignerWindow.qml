@@ -1738,6 +1738,55 @@ ApplicationWindow {
         })
     }
 
+    /// @brief 从组件库面板插入一个 widget 组件（双击或拖放）
+    function insertWidgetComponent(widgetType, displayName) {
+        if (!widgetType || widgetType.length === 0) {
+            statusMessage = "No widget type specified"
+            return
+        }
+
+        // 从 widgetFactory 获取元数据确定默认大小
+        var meta = (typeof widgetFactory !== "undefined" && widgetFactory.widgetMeta)
+            ? widgetFactory.widgetMeta(widgetType)
+            : ({})
+        var defaultW = meta && meta.defaultSize ? meta.defaultSize.width : 140
+        var defaultH = meta && meta.defaultSize ? meta.defaultSize.height : 92
+
+        addComponent(widgetType, displayName, "#20c997", {
+            width: defaultW,
+            height: defaultH,
+            properties: {
+                libraryCategory: meta.category || ""
+            }
+        })
+        statusMessage = "Inserted widget " + displayName
+    }
+
+    /// @brief 拖放组件到画布指定位置
+    function insertWidgetComponentAt(widgetType, displayName, dropX, dropY) {
+        if (!widgetType || widgetType.length === 0) {
+            statusMessage = "No widget type specified"
+            return
+        }
+
+        var meta = (typeof widgetFactory !== "undefined" && widgetFactory.widgetMeta)
+            ? widgetFactory.widgetMeta(widgetType)
+            : ({})
+        var defaultW = meta && meta.defaultSize ? meta.defaultSize.width : 140
+        var defaultH = meta && meta.defaultSize ? meta.defaultSize.height : 92
+
+        addComponent(widgetType, displayName, "#20c997", {
+            x: dropX,
+            y: dropY,
+            width: defaultW,
+            height: defaultH,
+            properties: {
+                libraryCategory: meta.category || ""
+            }
+        })
+        statusMessage = "Dropped widget " + displayName + " at (" + dropX + ", " + dropY + ")"
+    }
+
     function selectCanvasItem(item, message) {
         selectedItem = item
         initializeBindingActionInspectorState()
@@ -3238,8 +3287,12 @@ ApplicationWindow {
         themeIndex: designerWindow.themeIndex
         leftPanelVisible: designerWindow.leftPanelVisible
         rightPanelVisible: designerWindow.rightPanelVisible
-        canUndo: designerWindow.canUndo
-        canRedo: designerWindow.canRedo
+        canUndo: designerWindow.activeSidebarSection === "fbEditor"
+                 ? (typeof fbCanvasController !== "undefined" && fbCanvasController ? fbCanvasController.canUndo : false)
+                 : designerWindow.canUndo
+        canRedo: designerWindow.activeSidebarSection === "fbEditor"
+                 ? (typeof fbCanvasController !== "undefined" && fbCanvasController ? fbCanvasController.canRedo : false)
+                 : designerWindow.canRedo
         modeOnline: designerWindow.modeOnline
         panelColor: designerWindow.panel
         panelAltColor: designerWindow.panelAlt
@@ -3257,8 +3310,20 @@ ApplicationWindow {
         onThemeSelectionChanged: function(index) { designerWindow.themeIndex = index }
         onToggleLeftPanelRequested: designerWindow.leftPanelVisible = !designerWindow.leftPanelVisible
         onToggleRightPanelRequested: designerWindow.rightPanelVisible = !designerWindow.rightPanelVisible
-        onUndoRequested: designerWindow._undoPropertyEdit()
-        onRedoRequested: designerWindow._redoPropertyEdit()
+        onUndoRequested: {
+            if (designerWindow.activeSidebarSection === "fbEditor" && typeof fbCanvasController !== "undefined" && fbCanvasController) {
+                fbCanvasController.undo()
+            } else {
+                designerWindow._undoPropertyEdit()
+            }
+        }
+        onRedoRequested: {
+            if (designerWindow.activeSidebarSection === "fbEditor" && typeof fbCanvasController !== "undefined" && fbCanvasController) {
+                fbCanvasController.redo()
+            } else {
+                designerWindow._redoPropertyEdit()
+            }
+        }
         onToggleModeRequested: designerWindow.toggleDesignerMode()
     }
 
@@ -3453,12 +3518,24 @@ ApplicationWindow {
     Shortcut {
         sequence: "Ctrl+Z"
         enabled: canUndo
-        onActivated: _undoPropertyEdit()
+        onActivated: {
+            if (designerWindow.activeSidebarSection === "fbEditor" && typeof fbCanvasController !== "undefined" && fbCanvasController) {
+                fbCanvasController.undo()
+            } else {
+                _undoPropertyEdit()
+            }
+        }
     }
     Shortcut {
         sequence: "Ctrl+Y"
         enabled: canRedo
-        onActivated: _redoPropertyEdit()
+        onActivated: {
+            if (designerWindow.activeSidebarSection === "fbEditor" && typeof fbCanvasController !== "undefined" && fbCanvasController) {
+                fbCanvasController.redo()
+            } else {
+                _redoPropertyEdit()
+            }
+        }
     }
 
     Connections {

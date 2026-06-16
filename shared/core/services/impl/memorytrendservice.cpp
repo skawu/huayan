@@ -1,7 +1,11 @@
 #include "memorytrendservice.h"
 
+#include <QCoreApplication>
 #include <QDebug>
+#include <QDir>
 #include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QTextStream>
 
 // ═══════════════════════════════════════════════════════════════
@@ -56,6 +60,16 @@ MemoryTrendService::MemoryTrendService(ITagService *tagService, QObject *parent)
     m_sampleTimer->setTimerType(Qt::PreciseTimer);
     connect(m_sampleTimer, &QTimer::timeout,
             this, &MemoryTrendService::sampleTick);
+
+    // 文件持久化刷新定时器（5秒间隔）
+    m_flushTimer = new QTimer(this);
+    m_flushTimer->setTimerType(Qt::CoarseTimer);
+    connect(m_flushTimer, &QTimer::timeout,
+            this, &MemoryTrendService::flushToDisk);
+
+    // 应用退出时刷新剩余数据
+    connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit,
+            this, &MemoryTrendService::flushToDisk);
 
     qDebug().noquote() << "[MemoryTrendService] created: tagService =" << m_tagService;
 }
@@ -197,6 +211,13 @@ void MemoryTrendService::clearHistory(const QString &tagName)
     auto it = m_buffers.find(tagName);
     if (it != m_buffers.end()) {
         it->clear();
+        m_flushedCount.remove(tagName);
+
+        // 删除磁盘文件（如果启用了持久化）
+        if (!m_projectDirPath.isEmpty()) {
+            QFile::remove(dataFilePath(tagName));
+        }
+
         emit historyCleared(tagName);
         qDebug().noquote()
             << "[MemoryTrendService] clearHistory: tag='" << tagName << "'";
@@ -209,6 +230,18 @@ void MemoryTrendService::clearAll()
     m_buffers.clear();
     m_configs.clear();
     m_lastSampleTimeByConfig.clear();
+    m_flushedCount.clear();
+
+    // 删除所有磁盘文件（如果启用了持久化）
+    if (!m_projectDirPath.isEmpty()) {
+        QDir histDir(historyDir());
+        if (histDir.exists()) {
+            const auto entries = histDir.entryList({QStringLiteral("*.jsonl")}, QDir::Files);
+            for (const auto &entry : entries) {
+                QFile::remove(histDir.filePath(entry));
+            }
+        }
+    }
 
     emit historyCleared(QString());
     qDebug().noquote()
@@ -314,5 +347,187 @@ DataQuality MemoryTrendService::resolveDataQuality(const QString &tagName) const
     case TagQuality::Disconnected: return DataQuality::Bad;
     case TagQuality::Unknown:      [[fallthrough]];
     default:                       return DataQuality::Uncertain;
+    }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  文件持久化
+// ═══════════════════════════════════════════════════════════════
+
+QString MemoryTrendService::historyDir() const
+{
+    return m_projectDirPath + QStringLiteral("/.hy/history");
+}
+
+QString MemoryTrendService::dataFilePath(const QString &tagName) const
+{
+    // 将 tag 名中的特殊字符替换为下划线，确保文件名安全
+    QString safeName = tagName;
+    safeName.replace(QLatin1Char('/'), QLatin1Char('_'));
+    safeName.replace(QLatin1Char('\\'), QLatin1Char('_'));
+    return historyDir() + QLatin1Char('/') + safeName + QStringLiteral(".jsonl");
+}
+
+void MemoryTrendService::setProjectDir(const QString &path)
+{
+    if (path.isEmpty()) {
+        return;
+    }
+
+    m_projectDirPath = path;
+    qDebug().noquote() << "[MemoryTrendService] setProjectDir:" << m_projectDirPath;
+
+    // 确保目录存在
+    QDir().mkpath(historyDir());
+
+    // 从磁盘加载已有数据
+    loadFromDisk();
+
+    // 启动定期刷新定时器（5秒）
+    m_flushTimer->start(5000);
+}
+
+void MemoryTrendService::loadFromDisk()
+{
+    if (m_projectDirPath.isEmpty()) {
+        return;
+    }
+
+    int totalLoaded = 0;
+
+    // 遍历所有已知的缓冲区 tag（运行时可能还不知道有哪些 tag，
+    // 此处仅加载已通过 addTrendConfig 设置了缓冲区的 tag）
+    for (auto it = m_buffers.begin(); it != m_buffers.end(); ++it) {
+        const QString &tagName = it.key();
+        const QString filePath = dataFilePath(tagName);
+
+        QFile file(filePath);
+        if (!file.exists()) {
+            continue;
+        }
+
+        if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            qWarning().noquote()
+                << "[MemoryTrendService] loadFromDisk: cannot open" << filePath;
+            continue;
+        }
+
+        int loaded = 0;
+        QTextStream in(&file);
+        in.setEncoding(QStringConverter::Utf8);
+
+        while (!in.atEnd()) {
+            const QString line = in.readLine().trimmed();
+            if (line.isEmpty()) {
+                continue;
+            }
+
+            QJsonParseError parseError;
+            const QJsonDocument doc = QJsonDocument::fromJson(line.toUtf8(), &parseError);
+            if (parseError.error != QJsonParseError::NoError) {
+                qWarning().noquote()
+                    << "[MemoryTrendService] loadFromDisk: JSON parse error in"
+                    << filePath << ":" << parseError.errorString();
+                continue;
+            }
+
+            const QJsonObject obj = doc.object();
+            DataPoint dp;
+            dp.tagName = tagName;
+            dp.timestamp = QDateTime::fromMSecsSinceEpoch(
+                static_cast<qint64>(obj.value(QStringLiteral("t")).toDouble()));
+            dp.value = obj.value(QStringLiteral("v")).toDouble();
+            dp.quality = static_cast<DataQuality>(obj.value(QStringLiteral("q")).toInt(0));
+
+            it->append(dp);
+            ++loaded;
+        }
+
+        file.close();
+
+        if (loaded > 0) {
+            m_flushedCount[tagName] = it->data.size();
+            totalLoaded += loaded;
+            qDebug().noquote()
+                << "[MemoryTrendService] loadFromDisk: tag='" << tagName
+                << "'loaded=" << loaded
+                << "bufferSize=" << it->data.size();
+        }
+    }
+
+    if (totalLoaded > 0) {
+        qDebug().noquote()
+            << "[MemoryTrendService] loadFromDisk: total loaded" << totalLoaded
+            << "points across" << m_flushedCount.size() << "tags";
+    }
+}
+
+void MemoryTrendService::flushToDisk()
+{
+    if (m_projectDirPath.isEmpty()) {
+        return;
+    }
+
+    const QString dir = historyDir();
+    if (!QDir().mkpath(dir)) {
+        qWarning().noquote()
+            << "[MemoryTrendService] flushToDisk: cannot create directory" << dir;
+        return;
+    }
+
+    int totalFlushed = 0;
+
+    for (auto it = m_buffers.begin(); it != m_buffers.end(); ++it) {
+        const QString &tagName = it.key();
+        const RingBuffer &buf = it.value();
+        const int currentSize = buf.data.size();
+        const int flushedCount = m_flushedCount.value(tagName, 0);
+
+        // 没有新数据
+        if (currentSize <= flushedCount) {
+            continue;
+        }
+
+        const QString filePath = dataFilePath(tagName);
+        QFile file(filePath);
+        if (!file.open(QIODevice::Append | QIODevice::Text)) {
+            qWarning().noquote()
+                << "[MemoryTrendService] flushToDisk: cannot open" << filePath;
+            continue;
+        }
+
+        QTextStream out(&file);
+        out.setEncoding(QStringConverter::Utf8);
+
+        int written = 0;
+        for (int i = flushedCount; i < currentSize; ++i) {
+            const DataPoint &dp = buf.data.at(i);
+
+            QJsonObject obj;
+            obj[QStringLiteral("t")] = static_cast<double>(
+                dp.timestamp.toMSecsSinceEpoch());
+            obj[QStringLiteral("v")] = dp.value;
+            obj[QStringLiteral("q")] = static_cast<int>(dp.quality);
+
+            out << QJsonDocument(obj).toJson(QJsonDocument::Compact) << Qt::endl;
+            ++written;
+        }
+
+        file.close();
+        m_flushedCount[tagName] = currentSize;
+        totalFlushed += written;
+
+        if (written > 0) {
+            qDebug().noquote()
+                << "[MemoryTrendService] flushToDisk: tag='" << tagName
+                << "'written=" << written
+                << "file=" << filePath;
+        }
+    }
+
+    if (totalFlushed > 0) {
+        qDebug().noquote()
+            << "[MemoryTrendService] flushToDisk: total flushed" << totalFlushed
+            << "points";
     }
 }

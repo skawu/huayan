@@ -271,10 +271,34 @@ public:
             ecc = ECCResource::fromJson(json.value(QStringLiteral("ecc")).toObject());
     }
 
-signals:
-    void initialStateChanged();
-    void outputEventTriggered(const QString &eventName);
-};
+    /// @brief 设置数据输出端口值并发射变更信号
+        void setDataOutput(const QString &name, const QVariant &value)
+        {
+            for (auto &d : dataOutputs) {
+                if (d.name == name) {
+                    d.value = value;
+                    emit dataOutputChanged(name, value);
+                    return;
+                }
+            }
+        }
+
+        /// @brief 设置数据输入端口值（无信号，用于数据传播接收端）
+        void setDataInput(const QString &name, const QVariant &value)
+        {
+            for (auto &d : dataInputs) {
+                if (d.name == name) {
+                    d.value = value;
+                    return;
+                }
+            }
+        }
+
+    signals:
+        void initialStateChanged();
+        void outputEventTriggered(const QString &eventName);
+        void dataOutputChanged(const QString &portName, const QVariant &value);
+    };
 
 /// @brief 复合功能块（Composite Function Block）
 ///

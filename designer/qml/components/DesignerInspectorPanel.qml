@@ -302,7 +302,7 @@ Rectangle {
             Item {
                 visible: root.panelVisible
                 Layout.fillWidth: true
-                Layout.preferredHeight: 200
+                Layout.preferredHeight: 400
 
                 Rectangle {
                     anchors.fill: parent
@@ -311,35 +311,34 @@ Rectangle {
                     border.width: 1
                     border.color: root.borderColor
 
-                    Text {
-                        anchors.centerIn: parent
-                        text: "Properties Panel"
-                        color: root.mutedInkColor
-                        font.pixelSize: 12
+                    DesignerPropertiesPanel {
+                        visible: root.activeTab === "Properties"
+                        anchors.fill: parent
+                        anchors.margins: 12
+                        selectedItem: root.selectedItem
+                        selectedComponentMetadata: root.selectedComponentMetadata
+                        selectedEditableMetadataFields: root.selectedEditableMetadataFields
+                        panelColor: root.panelAltColor
+                        panelAltColor: root.panelAltColor
+                        borderColor: root.borderColor
+                        inkColor: root.inkColor
+                        mutedInkColor: root.mutedInkColor
+                        accentColor: root.accentColor
+                        highlightColor: root.highlightColor
+                        headingFontFamily: root.headingFontFamily
+                        bodyFontFamily: root.bodyFontFamily
+                        onUpdateSelectedMetadataProperty: root.updateSelectedMetadataProperty(fieldName, fieldType, rawValue, fallbackValue)
+                        onSelectedItemLabelChanged: root.selectedItemLabelChanged(label)
                     }
-                }
-            }
-
-            Item {
-                visible: root.panelVisible
-                Layout.fillWidth: true
-                Layout.preferredHeight: root.activeTab === "Bindings" || root.activeTab === "Actions" ? 400 : 200
-
-                Rectangle {
-                    anchors.fill: parent
-                    radius: 12
-                    color: root.panelAltColor
-                    border.width: 1
-                    border.color: root.borderColor
 
                     ColumnLayout {
                         anchors.fill: parent
                         anchors.margins: 12
-                        visible: root.activeTab !== "Bindings" && root.activeTab !== "Actions"
+                        visible: root.activeTab === "Layout"
                         spacing: 8
 
                         Text {
-                            text: root.activeTab === "Properties" ? "Properties" : "Layout"
+                            text: "Layout"
                             color: root.inkColor
                             font.pixelSize: 14
                             font.bold: true
@@ -347,8 +346,7 @@ Rectangle {
                         }
 
                         Text {
-                            text: root.activeTab === "Properties" ? "Select an element to view its properties." :
-                                  "Adjust element position and size."
+                            text: "Adjust element position and size."
                             color: root.mutedInkColor
                             font.pixelSize: 11
                             font.family: root.bodyFontFamily

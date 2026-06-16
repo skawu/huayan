@@ -5,6 +5,7 @@
 #include "../itagservice.h"
 
 #include <QMap>
+#include <QPair>
 #include <QSet>
 #include <QString>
 
@@ -58,11 +59,18 @@ private slots:
 
 private:
     /// @brief 评估规则条件是否满足
-    bool evaluateCondition(double value, double threshold, AlarmCondition condition) const;
+    bool evaluateCondition(double value, const AlarmRule &rule) const;
+
+    /// @brief 评估变化率告警（读取 m_tagHistory）
+    bool evaluateRocAlarm(const QString &tagName, double currentValue,
+                          const AlarmRule &rule) const;
+
+    /// @brief 评估位模式告警
+    bool evaluateBitPatternAlarm(double currentValue, const AlarmRule &rule) const;
 
     /// @brief 当条件不再满足时，检查值是否已回落到阈值-回差范围
-    bool hasReturnedToNormal(double currentValue, double threshold,
-                             AlarmCondition condition, double hysteresis) const;
+    bool hasReturnedToNormal(double currentValue, const AlarmRule &rule,
+                             double currentRate = 0.0) const;
 
     /// @brief 创建告警事件并触发 Active 状态
     /// @param rule 触发的规则
@@ -80,6 +88,8 @@ private:
     QMap<QString, AlarmEvent> m_activeAlarms; ///< 活跃告警 eventId → AlarmEvent
     QList<AlarmEvent> m_history;              ///< 全部告警历史
     QMap<QString, double> m_tagValues;        ///< 最新 tag 值缓存 tagName → value
+    /// @brief 变化率告警历史数据 tagName → [(timestamp, value)]
+    QMap<QString, QList<QPair<QDateTime, double>>> m_tagHistory;
     qint64 m_nextEventSeq = 1;                ///< 事件序号计数器
 };
 

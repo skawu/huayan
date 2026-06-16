@@ -93,6 +93,9 @@ RowLayout {
             root.designerContext.selectLibraryEntry(kind, label, fill, category, detail, sourceType, assetFile)
         }
         onInsertSelectedLibraryItem: root.designerContext.insertSelectedLibraryItem()
+        onWidgetComponentDoubleClicked: function(widgetType, displayName) {
+            root.designerContext.insertWidgetComponent(widgetType, displayName)
+        }
         onUpdatePresetConfig: function(presetKind, key, value) {
             root.designerContext.updatePresetConfig(presetKind, key, value)
         }
@@ -190,6 +193,9 @@ RowLayout {
             monoFontFamily: root.designerContext.monoFont
             onSwitchPage: function(index) { root.designerContext.switchPage(index) }
             onInsertRequested: root.designerContext.insertSelectedLibraryItem()
+            onWidgetComponentDropped: function(widgetType, displayName, dropX, dropY) {
+                root.designerContext.insertWidgetComponentAt(widgetType, displayName, dropX, dropY)
+            }
             onToggleToolRequested: root.designerContext.currentTool = root.designerContext.currentTool === "select" ? "pan" : "select"
             onFitCanvasRequested: root.designerContext.fitCanvasToViewport()
             onResetCanvasRequested: root.designerContext.resetCanvasViewport()
@@ -293,8 +299,9 @@ RowLayout {
                                     color: root.designerContext.accent
                                     font.pixelSize: 11
                                     font.family: root.bodyFont
-                                }
-                            }
+        }
+    }
+}
                         }
                     }
                 }
@@ -372,6 +379,154 @@ RowLayout {
             visible: root.designerContext.activeSidebarSection === "fbEditor"
             spacing: 6
 
+            // ── FB Canvas 工具栏：网格控制 ──
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 36
+                color: root.designerContext.panelAlt
+                radius: 6
+                border.width: 1
+                border.color: root.designerContext.border
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 8
+                    anchors.rightMargin: 8
+                    spacing: 8
+
+                    Label {
+                        text: "网格"
+                        color: root.designerContext.mutedInk
+                        font.pixelSize: 11
+                        font.family: root.designerContext.bodyFont
+                        font.bold: true
+                    }
+
+                    Button {
+                        id: gridToggleBtn
+                        implicitWidth: 28
+                        implicitHeight: 24
+                        checkable: true
+                        checked: root.fbCanvasController ? root.fbCanvasController.gridVisible : fbCanvasItem.gridVisible
+                        onClicked: {
+                            if (root.fbCanvasController)
+                                root.fbCanvasController.gridVisible = !root.fbCanvasController.gridVisible
+                            else
+                                fbCanvasItem.gridVisible = !fbCanvasItem.gridVisible
+                        }
+
+                        contentItem: Text {
+                            text: "▦"
+                            color: gridToggleBtn.checked ? root.designerContext.accent : root.designerContext.mutedInk
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            font.pixelSize: 14
+                        }
+                        background: Rectangle {
+                            radius: 4
+                            color: gridToggleBtn.hovered ? Qt.lighter(root.designerContext.panelSoft, 1.05) : "transparent"
+                            border.width: gridToggleBtn.checked ? 1 : 0
+                            border.color: root.designerContext.accent
+                        }
+                        ToolTip {
+                            visible: gridToggleBtn.hovered
+                            text: "显示/隐藏网格"
+                            delay: 500
+                        }
+                    }
+
+                    Label {
+                        text: "吸附"
+                        color: root.designerContext.mutedInk
+                        font.pixelSize: 11
+                        font.family: root.designerContext.bodyFont
+                        font.bold: true
+                    }
+
+                    Button {
+                        id: snapToggleBtn
+                        implicitWidth: 28
+                        implicitHeight: 24
+                        checkable: true
+                        checked: root.fbCanvasController ? root.fbCanvasController.snapToGridEnabled : fbCanvasItem.snapToGridEnabled
+                        onClicked: {
+                            if (root.fbCanvasController)
+                                root.fbCanvasController.snapToGridEnabled = !root.fbCanvasController.snapToGridEnabled
+                            else
+                                fbCanvasItem.snapToGridEnabled = !fbCanvasItem.snapToGridEnabled
+                        }
+
+                        contentItem: Text {
+                            text: "⊞"
+                            color: snapToggleBtn.checked ? root.designerContext.accent : root.designerContext.mutedInk
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            font.pixelSize: 14
+                        }
+                        background: Rectangle {
+                            radius: 4
+                            color: snapToggleBtn.hovered ? Qt.lighter(root.designerContext.panelSoft, 1.05) : "transparent"
+                            border.width: snapToggleBtn.checked ? 1 : 0
+                            border.color: root.designerContext.accent
+                        }
+                        ToolTip {
+                            visible: snapToggleBtn.hovered
+                            text: "启用/禁用吸附"
+                            delay: 500
+                        }
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    Label {
+                        text: "间距"
+                        color: root.designerContext.mutedInk
+                        font.pixelSize: 11
+                        font.family: root.designerContext.bodyFont
+                        font.bold: true
+                    }
+
+                    SpinBox {
+                        id: gridSizeSpinBox
+                        implicitWidth: 64
+                        implicitHeight: 24
+                        from: 4
+                        to: 100
+                        stepSize: 4
+                        value: root.fbCanvasController ? root.fbCanvasController.gridSize : fbCanvasItem.gridSize
+                        onValueChanged: {
+                            if (root.fbCanvasController)
+                                root.fbCanvasController.gridSize = value
+                            else
+                                fbCanvasItem.gridSize = value
+                        }
+                        editable: true
+
+                        contentItem: Text {
+                            text: gridSizeSpinBox.textFromValue(gridSizeSpinBox.value, gridSizeSpinBox.locale)
+                            color: root.designerContext.ink
+                            font.pixelSize: 11
+                            font.family: root.designerContext.bodyFont
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                        background: Rectangle {
+                            radius: 4
+                            color: root.designerContext.panelColor
+                            border.width: 1
+                            border.color: root.designerContext.border
+                        }
+                    }
+
+                    Label {
+                        text: "px"
+                        color: root.designerContext.mutedInk
+                        font.pixelSize: 11
+                        font.family: root.designerContext.bodyFont
+                    }
+                }
+            }
+
             RowLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -403,6 +558,9 @@ RowLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     controller: root.fbCanvasController
+                    gridSize: root.fbCanvasController ? root.fbCanvasController.gridSize : 20
+                    gridVisible: root.fbCanvasController ? root.fbCanvasController.gridVisible : true
+                    snapToGridEnabled: root.fbCanvasController ? root.fbCanvasController.snapToGridEnabled : true
                     panelColor: root.designerContext.panel
                     panelSoftColor: root.designerContext.panelSoft
                     borderColor: root.designerContext.border

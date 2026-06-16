@@ -4,6 +4,8 @@
 #include "../ihistoryservice.h"
 #include "../itagservice.h"
 
+#include <QDir>
+#include <QHash>
 #include <QMap>
 #include <QTimer>
 
@@ -73,6 +75,18 @@ public:
     /// @brief 手动触发一轮采样（测试用）
     Q_INVOKABLE void sampleTick();
 
+    // ── 文件持久化 ─────────────────────────────────────────
+
+    /// @brief 设置项目目录以启用文件持久化
+    /// @param path 项目目录路径（.hy 文件所在目录或项目根目录）
+    void setProjectDir(const QString &path);
+
+    /// @brief 手动触发一次磁盘刷新
+    Q_INVOKABLE void flushToDisk();
+
+    /// @brief 从磁盘加载历史数据（服务启动时调用）
+    void loadFromDisk();
+
 signals:
     // IHistoryService::newDataPoint inherited
 
@@ -85,6 +99,12 @@ private:
 
     /// @brief 停止基底定时器（无配置时）
     void stopSampleTimer();
+
+    /// @brief 获取历史数据目录路径（.hy/history/）
+    QString historyDir() const;
+
+    /// @brief 获取指定 tag 的数据文件路径
+    QString dataFilePath(const QString &tagName) const;
 
     /// @brief 环形缓冲区（每个 tag 独立）
     struct RingBuffer {
@@ -105,6 +125,11 @@ private:
     QMap<QString, RingBuffer> m_buffers;       ///< tagName → 环形缓冲区
     QHash<QString, qint64> m_lastSampleTimeByConfig; ///< configId → 上次采样时间戳
     QTimer *m_sampleTimer = nullptr;           ///< 基底定时器（50ms 轮询）
+
+    // ── 文件持久化 ─────────────────────────────────────────
+    QString m_projectDirPath;                  ///< 项目目录路径（空 = 禁用持久化）
+    QTimer *m_flushTimer = nullptr;            ///< 定期刷新定时器（5s）
+    QHash<QString, int> m_flushedCount;        ///< tagName → 已刷新的条目数
 };
 
 #endif // HUAYAN_CORE_SERVICES_IMPL_MEMORYTRENDSERVICE_H

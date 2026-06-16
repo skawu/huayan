@@ -2,6 +2,7 @@
 #include <QCommandLineOption>
 #include <QCommandLineParser>
 #include <QFile>
+#include <QFileInfo>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QIcon>
@@ -28,6 +29,8 @@
 #include "core/services/impl/bindingengine.h"
 #include "core/services/impl/actionexecutor.h"
 #include "core/services/impl/flowruntime.h"
+#include "core/services/impl/alarmservice.h"
+#include "core/services/impl/memorytrendservice.h"
 #include "core/project/projectdocument.h"
 #include "core/project/projectfilereader.h"
 #include "core/project/projecttagmodel.h"
@@ -153,9 +156,10 @@ int main(int argc, char *argv[])
     ProjectDocument document;
     ProjectModel project;
     bool projectLoaded = false;
+    QString projectPath;
     QString projectErrorMessage;
     if (parser.isSet(QStringLiteral("project"))) {
-        const QString projectPath = parser.value(QStringLiteral("project"));
+        projectPath = parser.value(QStringLiteral("project"));
         if (ProjectFileReader::readProjectDocument(projectPath, &document, &projectErrorMessage)) {
             projectLoaded = true;
             project = document.project;
@@ -233,17 +237,31 @@ int main(int argc, char *argv[])
     auto *flowRuntime = new FlowRuntime(bindingEngine, actionExecutor, runtimeDataBridge, &app);
     flowRuntime->initialize();
 
+    // ── 创建并初始化 AlarmService（告警状态机）───-----------─
+    auto *alarmService = new AlarmService(tagService, &app);
+
+    // ── 创建并初始化 MemoryTrendService（趋势/历史数据采样 + 文件持久化）───
+    auto *trendService = new MemoryTrendService(tagService, &app);
+    if (!projectPath.isEmpty()) {
+        const QString projectDir = QFileInfo(projectPath).absolutePath();
+        trendService->setProjectDir(projectDir);
+    }
+
     qInfo() << "Core services initialized:"
             << "RuntimeDataBridge =" << runtimeDataBridge
             << "BindingEngine =" << bindingEngine
             << "ActionExecutor =" << actionExecutor
-            << "FlowRuntime =" << flowRuntime;
+            << "FlowRuntime =" << flowRuntime
+            << "AlarmService =" << alarmService
+            << "MemoryTrendService =" << trendService;
 
     engine.rootContext()->setContextProperty("tagManager", tagService);
     engine.rootContext()->setContextProperty("runtimeDataBridge", runtimeDataBridge);
     engine.rootContext()->setContextProperty("bindingEngine", bindingEngine);
     engine.rootContext()->setContextProperty("actionExecutor", actionExecutor);
     engine.rootContext()->setContextProperty("flowRuntime", flowRuntime);
+    engine.rootContext()->setContextProperty("alarmService", alarmService);
+    engine.rootContext()->setContextProperty("trendService", trendService);
     engine.rootContext()->setContextProperty("widgetFactory", &widgetFactory);
     engine.rootContext()->setContextProperty("projectDocument", projectDocument);
     engine.rootContext()->setContextProperty("runtimeProjectDocument", projectDocument);

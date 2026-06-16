@@ -36,6 +36,11 @@ class CanvasController : public QObject {
     /// @brief 是否可以重做
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY undoStackChanged)
 
+    /// @brief 网格配置
+    Q_PROPERTY(int gridSize READ gridSize WRITE setGridSize NOTIFY gridSettingsChanged)
+    Q_PROPERTY(bool gridVisible READ gridVisible WRITE setGridVisible NOTIFY gridSettingsChanged)
+    Q_PROPERTY(bool snapToGridEnabled READ snapToGridEnabled WRITE setSnapToGridEnabled NOTIFY gridSettingsChanged)
+
 public:
     explicit CanvasController(QObject *parent = nullptr);
     ~CanvasController() override;
@@ -47,6 +52,14 @@ public:
     void setSelectedFBIndex(int index);
     bool canUndo() const { return m_undoStack.canUndo(); }
     bool canRedo() const { return m_undoStack.canRedo(); }
+
+    // ── 网格配置访问器 ──
+    int gridSize() const { return m_gridSize; }
+    void setGridSize(int size);
+    bool gridVisible() const { return m_gridVisible; }
+    void setGridVisible(bool visible);
+    bool snapToGridEnabled() const { return m_snapToGridEnabled; }
+    void setSnapToGridEnabled(bool enabled);
 
     // ── 功能块操作 ──
     /// @brief 添加功能块到画布
@@ -73,6 +86,16 @@ public:
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
 
+    // ── Z 序操作 ──
+    /// @brief 将指定功能块置于顶层（z = max+1）
+    Q_INVOKABLE void bringToFront(const QString &fbName);
+    /// @brief 将指定功能块置于底层（z = min-1）
+    Q_INVOKABLE void sendToBack(const QString &fbName);
+    /// @brief 上移一层（z += 1）
+    Q_INVOKABLE void raiseLayer(const QString &fbName);
+    /// @brief 下移一层（z -= 1，最小 0）
+    Q_INVOKABLE void lowerLayer(const QString &fbName);
+
     // ── 清空 ──
     Q_INVOKABLE void clearAll();
 
@@ -90,9 +113,10 @@ signals:
     void selectedFBChanged();
     void undoStackChanged();
     void errorMessage(const QString &message);
+    void gridSettingsChanged();
 
 private:
-    /// @brief QUndoCommand 基类 — 功能块添加
+    /// @brief QUndoCommand — 功能块添加
     class AddFBCommand : public QUndoCommand {
     public:
         AddFBCommand(CanvasController *controller, const QVariantMap &fbData,
@@ -113,9 +137,12 @@ private:
                         QUndoCommand *parent = nullptr);
         void undo() override;
         void redo() override;
+        int id() const override { return 1002; }
+        bool mergeWith(const QUndoCommand *other) override;
     private:
         CanvasController *m_controller;
         QVariantMap m_fbData;
+        QVariantList m_associatedConnections;
         int m_index;
     };
 
@@ -134,6 +161,22 @@ private:
         QString m_fbName;
         qreal m_oldX, m_oldY;
         qreal m_newX, m_newY;
+    };
+
+    /// @brief QUndoCommand — Z 序变更
+    class ZOrderCommand : public QUndoCommand {
+    public:
+        ZOrderCommand(CanvasController *controller, const QString &fbName,
+                      int oldZ, int newZ, QUndoCommand *parent = nullptr);
+        void undo() override;
+        void redo() override;
+        int id() const override { return 1002; }
+        bool mergeWith(const QUndoCommand *other) override;
+    private:
+        CanvasController *m_controller;
+        QString m_fbName;
+        int m_oldZ;
+        int m_newZ;
     };
 
     /// @brief QUndoCommand — 连接添加
@@ -163,14 +206,38 @@ private:
         int m_index;
     };
 
+    /// @brief QUndoCommand — 清空画布（记录所有块和连接，以便撤消恢复）
+    class ClearAllCommand : public QUndoCommand {
+    public:
+        explicit ClearAllCommand(CanvasController *controller,
+                                 QUndoCommand *parent = nullptr);
+        void undo() override;
+        void redo() override;
+    private:
+        CanvasController *m_controller;
+        QVariantList m_savedFunctionBlocks;
+        QVariantList m_savedConnections;
+        int m_savedSelectedIndex;
+    };
+
+    friend class AddFBCommand;
+    friend class RemoveFBCommand;
+    friend class MoveFBCommand;
+    friend class ZOrderCommand;
+    friend class AddConnectionCommand;
+    friend class RemoveConnectionCommand;
+    friend class ClearAllCommand;
+
+    int findBlockIndex(const QString &fbName) const;
+    int maxZ() const;
+
     QVariantList m_functionBlocks;
     QVariantList m_connections;
     QUndoStack m_undoStack;
     int m_selectedFBIndex = -1;
 
-    friend class AddFBCommand;
-    friend class RemoveFBCommand;
-    friend class MoveFBCommand;
-    friend class AddConnectionCommand;
-    friend class RemoveConnectionCommand;
+    // ── 网格配置 ──
+    int m_gridSize = 20;
+    bool m_gridVisible = true;
+    bool m_snapToGridEnabled = true;
 };

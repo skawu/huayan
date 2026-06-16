@@ -4,6 +4,7 @@
 #include <QDateTime>
 #include <QUuid>
 #include <QtMath>
+#include <cmath>
 
 AlarmService::AlarmService(ITagService *tagService, QObject *parent)
     : IAlarmService(parent)
@@ -142,7 +143,49 @@ void AlarmService::onTagValueChanged(const QString &tagName, const QVariant &new
             continue;
         }
 
-        const bool conditionMet = evaluateCondition(value, rule.threshold, rule.condition);
+        // ── 变化率告警：独立处理 ──────────────────────────
+        if (rule.condition == AlarmCondition::RateOfChange) {
+            // 追加当前值到历史
+            m_tagHistory[tagName].append({QDateTime::currentDateTime(), value});
+
+            // 修剪超出时间窗口的旧条目
+            auto &history = m_tagHistory[tagName];
+            const QDateTime cutoff = QDateTime::currentDateTime().addMSecs(-rule.rocWindowMs);
+            while (!history.isEmpty() && history.first().first < cutoff) {
+                history.removeFirst();
+            }
+
+            const bool rocConditionMet = evaluateRocAlarm(tagName, value, rule);
+
+            // 计算当前变化率用于回差检查
+            double currentRate = 0.0;
+            if (history.size() >= 2) {
+                const double windowSeconds = rule.rocWindowMs / 1000.0;
+                if (windowSeconds > 0.0)
+                    currentRate = (history.last().second - history.first().second) / windowSeconds;
+            }
+
+            // 查找此规则是否已有活跃告警
+            AlarmEvent *existingEvent = nullptr;
+            QString existingEventId;
+            for (auto it = m_activeAlarms.begin(); it != m_activeAlarms.end(); ++it) {
+                if (it->ruleId == rule.id) {
+                    existingEvent = &it.value();
+                    existingEventId = it.key();
+                    break;
+                }
+            }
+
+            if (rocConditionMet && !existingEvent) {
+                fireAlarm(rule, value);
+            } else if (!rocConditionMet && existingEvent
+                       && hasReturnedToNormal(value, rule, currentRate)) {
+                clearAlarm(existingEventId);
+            }
+            continue;
+        }
+
+        const bool conditionMet = evaluateCondition(value, rule);
 
         // 查找此规则是否已有活跃告警
         AlarmEvent *existingEvent = nullptr;
@@ -159,7 +202,7 @@ void AlarmService::onTagValueChanged(const QString &tagName, const QVariant &new
             // Inactive → Active: 条件触发
             fireAlarm(rule, value);
         } else if (!conditionMet && existingEvent
-                   && hasReturnedToNormal(value, rule.threshold, rule.condition, rule.hysteresis)) {
+                   && hasReturnedToNormal(value, rule)) {
             // Active/Acknowledged → Inactive: 条件恢复
             clearAlarm(existingEventId);
         }
@@ -169,40 +212,71 @@ void AlarmService::onTagValueChanged(const QString &tagName, const QVariant &new
 
 // ── 内部工具 ─────────────────────────────────────────────
 
-bool AlarmService::evaluateCondition(double value, double threshold,
-                                     AlarmCondition condition) const
+bool AlarmService::evaluateCondition(double value, const AlarmRule &rule) const
 {
-    switch (condition) {
+    switch (rule.condition) {
     case AlarmCondition::GreaterThan:
-        return value > threshold;
+        return value > rule.threshold;
     case AlarmCondition::LessThan:
-        return value < threshold;
+        return value < rule.threshold;
     case AlarmCondition::GreaterOrEqual:
-        return value >= threshold;
+        return value >= rule.threshold;
     case AlarmCondition::LessOrEqual:
-        return value <= threshold;
+        return value <= rule.threshold;
     case AlarmCondition::Equal:
-        return qFuzzyCompare(value, threshold);
+        return qFuzzyCompare(value, rule.threshold);
     case AlarmCondition::NotEqual:
-        return !qFuzzyCompare(value, threshold);
+        return !qFuzzyCompare(value, rule.threshold);
+    case AlarmCondition::RateOfChange:
+        return false; // handled separately in onTagValueChanged
+    case AlarmCondition::BitPattern:
+        return evaluateBitPatternAlarm(value, rule);
     }
     return false;
 }
 
-bool AlarmService::hasReturnedToNormal(double currentValue, double threshold,
-                                       AlarmCondition condition, double hysteresis) const
+bool AlarmService::evaluateRocAlarm(const QString &tagName, double /*currentValue*/,
+                                     const AlarmRule &rule) const
 {
-    switch (condition) {
+    auto it = m_tagHistory.constFind(tagName);
+    if (it == m_tagHistory.constEnd() || it->size() < 2)
+        return false;
+
+    const auto &history = *it;
+    const double windowSeconds = rule.rocWindowMs / 1000.0;
+    if (windowSeconds <= 0.0)
+        return false;
+
+    const double rate = (history.last().second - history.first().second) / windowSeconds;
+    return std::abs(rate) > rule.rocThreshold;
+}
+
+bool AlarmService::evaluateBitPatternAlarm(double currentValue, const AlarmRule &rule) const
+{
+    double intPart;
+    if (std::modf(currentValue, &intPart) != 0.0)
+        return false; // not integer-compatible
+    return (static_cast<uint64_t>(currentValue) & rule.bitMask) == rule.bitMask;
+}
+
+bool AlarmService::hasReturnedToNormal(double currentValue, const AlarmRule &rule,
+                                       double currentRate) const
+{
+    switch (rule.condition) {
     case AlarmCondition::GreaterThan:
     case AlarmCondition::GreaterOrEqual:
-        return currentValue <= threshold - hysteresis;
+        return currentValue <= rule.threshold - rule.hysteresis;
     case AlarmCondition::LessThan:
     case AlarmCondition::LessOrEqual:
-        return currentValue >= threshold + hysteresis;
+        return currentValue >= rule.threshold + rule.hysteresis;
     case AlarmCondition::Equal:
-        return !qFuzzyCompare(currentValue, threshold);
+        return !qFuzzyCompare(currentValue, rule.threshold);
     case AlarmCondition::NotEqual:
-        return qFuzzyCompare(currentValue, threshold);
+        return qFuzzyCompare(currentValue, rule.threshold);
+    case AlarmCondition::RateOfChange:
+        return std::abs(currentRate) <= rule.rocThreshold * 0.9;
+    case AlarmCondition::BitPattern:
+        return !evaluateBitPatternAlarm(currentValue, rule);
     }
     return false;
 }
@@ -246,6 +320,8 @@ QString AlarmService::conditionToString(AlarmCondition cond) const
     case AlarmCondition::LessOrEqual:    return QStringLiteral("<=");
     case AlarmCondition::Equal:          return QStringLiteral("==");
     case AlarmCondition::NotEqual:       return QStringLiteral("!=");
+    case AlarmCondition::RateOfChange:   return QStringLiteral("d/dt");
+    case AlarmCondition::BitPattern:     return QStringLiteral("bitmask");
     }
     return QStringLiteral("unknown");
 }

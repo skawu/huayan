@@ -32,6 +32,33 @@ void CanvasController::setSelectedFBIndex(int index)
     }
 }
 
+// ── 网格配置设置器 ──
+
+void CanvasController::setGridSize(int size)
+{
+    size = qBound(4, size, 100);
+    if (m_gridSize != size) {
+        m_gridSize = size;
+        emit gridSettingsChanged();
+    }
+}
+
+void CanvasController::setGridVisible(bool visible)
+{
+    if (m_gridVisible != visible) {
+        m_gridVisible = visible;
+        emit gridSettingsChanged();
+    }
+}
+
+void CanvasController::setSnapToGridEnabled(bool enabled)
+{
+    if (m_snapToGridEnabled != enabled) {
+        m_snapToGridEnabled = enabled;
+        emit gridSettingsChanged();
+    }
+}
+
 // ══════════════════════════════════════════════════════════════════════════════
 // 功能块操作
 // ══════════════════════════════════════════════════════════════════════════════
@@ -79,6 +106,88 @@ void CanvasController::moveFunctionBlock(const QString &fbName, qreal newX, qrea
             return;
         }
     }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// Z 序操作
+// ══════════════════════════════════════════════════════════════════════════════
+
+int CanvasController::findBlockIndex(const QString &fbName) const
+{
+    for (int i = 0; i < m_functionBlocks.size(); ++i) {
+        QVariantMap fb = m_functionBlocks[i].toMap();
+        if (fb.value("fbName").toString() == fbName)
+            return i;
+    }
+    return -1;
+}
+
+int CanvasController::maxZ() const
+{
+    int mz = 0;
+    for (const auto &fbVar : m_functionBlocks) {
+        QVariantMap fb = fbVar.toMap();
+        int z = fb.value("z", 0).toInt();
+        if (z > mz) mz = z;
+    }
+    return mz;
+}
+
+void CanvasController::bringToFront(const QString &fbName)
+{
+    int idx = findBlockIndex(fbName);
+    if (idx < 0) {
+        emit errorMessage(tr("未找到功能块: %1").arg(fbName));
+        return;
+    }
+    QVariantMap fb = m_functionBlocks[idx].toMap();
+    int oldZ = fb.value("z", idx).toInt();
+    int newZ = maxZ() + 1;
+    m_undoStack.push(new ZOrderCommand(this, fbName, oldZ, newZ));
+}
+
+void CanvasController::sendToBack(const QString &fbName)
+{
+    int idx = findBlockIndex(fbName);
+    if (idx < 0) {
+        emit errorMessage(tr("未找到功能块: %1").arg(fbName));
+        return;
+    }
+    QVariantMap fb = m_functionBlocks[idx].toMap();
+    int oldZ = fb.value("z", idx).toInt();
+    int minZ = 0;
+    for (const auto &fbVar : m_functionBlocks) {
+        int z = fbVar.toMap().value("z", 0).toInt();
+        if (z < minZ) minZ = z;
+    }
+    int newZ = minZ - 1;
+    m_undoStack.push(new ZOrderCommand(this, fbName, oldZ, newZ));
+}
+
+void CanvasController::raiseLayer(const QString &fbName)
+{
+    int idx = findBlockIndex(fbName);
+    if (idx < 0) {
+        emit errorMessage(tr("未找到功能块: %1").arg(fbName));
+        return;
+    }
+    QVariantMap fb = m_functionBlocks[idx].toMap();
+    int oldZ = fb.value("z", idx).toInt();
+    m_undoStack.push(new ZOrderCommand(this, fbName, oldZ, oldZ + 1));
+}
+
+void CanvasController::lowerLayer(const QString &fbName)
+{
+    int idx = findBlockIndex(fbName);
+    if (idx < 0) {
+        emit errorMessage(tr("未找到功能块: %1").arg(fbName));
+        return;
+    }
+    QVariantMap fb = m_functionBlocks[idx].toMap();
+    int oldZ = fb.value("z", idx).toInt();
+    int newZ = qMax(0, oldZ - 1);
+    if (newZ == oldZ) return;
+    m_undoStack.push(new ZOrderCommand(this, fbName, oldZ, newZ));
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -157,13 +266,7 @@ void CanvasController::redo()
 
 void CanvasController::clearAll()
 {
-    m_undoStack.clear();
-    m_functionBlocks.clear();
-    m_connections.clear();
-    m_selectedFBIndex = -1;
-    emit functionBlocksChanged();
-    emit connectionsChanged();
-    emit selectedFBChanged();
+    m_undoStack.push(new ClearAllCommand(this));
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -182,6 +285,8 @@ QString CanvasController::saveToJson() const
         fbObj["fbType"] = fb.value("fbType").toString();
         fbObj["x"] = fb.value("x", 0).toDouble();
         fbObj["y"] = fb.value("y", 0).toDouble();
+        if (fb.contains("z"))
+            fbObj["z"] = fb.value("z").toInt();
 
         auto writePorts = [](const QVariantList &ports) {
             QJsonArray arr;
@@ -248,6 +353,8 @@ bool CanvasController::loadFromJson(const QString &jsonStr)
         fb["fbType"] = fbObj.value("fbType").toString();
         fb["x"] = fbObj.value("x").toDouble(100);
         fb["y"] = fbObj.value("y").toDouble(100);
+        if (fbObj.contains("z"))
+            fb["z"] = fbObj.value("z").toInt();
 
         auto readPorts = [](const QJsonArray &arr) {
             QVariantList ports;
@@ -362,6 +469,7 @@ void CanvasController::AddFBCommand::redo()
     QVariantMap fb = m_fbData;
     fb["x"] = m_x;
     fb["y"] = m_y;
+    fb["z"] = m_controller->m_functionBlocks.size();
     m_controller->m_functionBlocks.append(fb);
     m_controller->m_selectedFBIndex = m_controller->m_functionBlocks.size() - 1;
     emit m_controller->functionBlocksChanged();
@@ -381,7 +489,17 @@ CanvasController::RemoveFBCommand::RemoveFBCommand(CanvasController *controller,
 {
     if (index >= 0 && index < controller->m_functionBlocks.size())
         m_fbData = controller->m_functionBlocks[index].toMap();
-    setText(QObject::tr("移除功能块 %1").arg(m_fbData.value("fbName").toString()));
+
+    QString fbName = m_fbData.value("fbName").toString();
+    for (int i = 0; i < controller->m_connections.size(); ++i) {
+        QVariantMap conn = controller->m_connections[i].toMap();
+        if (conn.value("sourceBlock").toString() == fbName
+            || conn.value("targetBlock").toString() == fbName) {
+            m_associatedConnections.append(controller->m_connections[i]);
+        }
+    }
+
+    setText(QObject::tr("移除功能块 %1").arg(fbName));
 }
 
 void CanvasController::RemoveFBCommand::undo()
@@ -391,6 +509,11 @@ void CanvasController::RemoveFBCommand::undo()
         m_controller->m_functionBlocks.insert(m_index, m_fbData);
         emit m_controller->functionBlocksChanged();
     }
+    for (const auto &connVar : m_associatedConnections) {
+        m_controller->m_connections.append(connVar);
+    }
+    if (!m_associatedConnections.isEmpty())
+        emit m_controller->connectionsChanged();
 }
 
 void CanvasController::RemoveFBCommand::redo()
@@ -399,6 +522,22 @@ void CanvasController::RemoveFBCommand::redo()
         m_controller->m_functionBlocks.removeAt(m_index);
         emit m_controller->functionBlocksChanged();
     }
+
+    QString fbName = m_fbData.value("fbName").toString();
+    for (int i = m_controller->m_connections.size() - 1; i >= 0; --i) {
+        QVariantMap conn = m_controller->m_connections[i].toMap();
+        if (conn.value("sourceBlock").toString() == fbName
+            || conn.value("targetBlock").toString() == fbName) {
+            m_controller->m_connections.removeAt(i);
+        }
+    }
+    emit m_controller->connectionsChanged();
+}
+
+bool CanvasController::RemoveFBCommand::mergeWith(const QUndoCommand *other)
+{
+    Q_UNUSED(other)
+    return false;
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -454,6 +593,58 @@ bool CanvasController::MoveFBCommand::mergeWith(const QUndoCommand *other)
         return false;
     m_newX = cmd->m_newX;
     m_newY = cmd->m_newY;
+    return true;
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// QUndoCommand — ZOrderCommand
+// ══════════════════════════════════════════════════════════════════════════════
+
+CanvasController::ZOrderCommand::ZOrderCommand(CanvasController *controller,
+                                                const QString &fbName,
+                                                int oldZ, int newZ,
+                                                QUndoCommand *parent)
+    : QUndoCommand(parent)
+    , m_controller(controller)
+    , m_fbName(fbName)
+    , m_oldZ(oldZ)
+    , m_newZ(newZ)
+{
+    setText(QObject::tr("调整功能块 Z 序 %1").arg(fbName));
+}
+
+void CanvasController::ZOrderCommand::undo()
+{
+    for (int i = 0; i < m_controller->m_functionBlocks.size(); ++i) {
+        QVariantMap fb = m_controller->m_functionBlocks[i].toMap();
+        if (fb.value("fbName").toString() == m_fbName) {
+            fb["z"] = m_oldZ;
+            m_controller->m_functionBlocks[i] = fb;
+            emit m_controller->functionBlocksChanged();
+            return;
+        }
+    }
+}
+
+void CanvasController::ZOrderCommand::redo()
+{
+    for (int i = 0; i < m_controller->m_functionBlocks.size(); ++i) {
+        QVariantMap fb = m_controller->m_functionBlocks[i].toMap();
+        if (fb.value("fbName").toString() == m_fbName) {
+            fb["z"] = m_newZ;
+            m_controller->m_functionBlocks[i] = fb;
+            emit m_controller->functionBlocksChanged();
+            return;
+        }
+    }
+}
+
+bool CanvasController::ZOrderCommand::mergeWith(const QUndoCommand *other)
+{
+    const ZOrderCommand *cmd = dynamic_cast<const ZOrderCommand *>(other);
+    if (!cmd || cmd->m_fbName != m_fbName)
+        return false;
+    m_newZ = cmd->m_newZ;
     return true;
 }
 
@@ -516,4 +707,43 @@ void CanvasController::RemoveConnectionCommand::redo()
         m_controller->m_connections.removeAt(m_index);
         emit m_controller->connectionsChanged();
     }
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// QUndoCommand — ClearAllCommand
+// ══════════════════════════════════════════════════════════════════════════════
+
+CanvasController::ClearAllCommand::ClearAllCommand(CanvasController *controller,
+                                                    QUndoCommand *parent)
+    : QUndoCommand(parent)
+    , m_controller(controller)
+    , m_savedSelectedIndex(-1)
+{
+    setText(QObject::tr("清空画布"));
+
+    // Snapshot the current state so undo can restore it
+    m_savedFunctionBlocks = controller->m_functionBlocks;
+    m_savedConnections = controller->m_connections;
+    m_savedSelectedIndex = controller->m_selectedFBIndex;
+}
+
+void CanvasController::ClearAllCommand::undo()
+{
+    // Restore saved state
+    m_controller->m_functionBlocks = m_savedFunctionBlocks;
+    m_controller->m_connections = m_savedConnections;
+    m_controller->m_selectedFBIndex = m_savedSelectedIndex;
+    emit m_controller->functionBlocksChanged();
+    emit m_controller->connectionsChanged();
+    emit m_controller->selectedFBChanged();
+}
+
+void CanvasController::ClearAllCommand::redo()
+{
+    m_controller->m_functionBlocks.clear();
+    m_controller->m_connections.clear();
+    m_controller->m_selectedFBIndex = -1;
+    emit m_controller->functionBlocksChanged();
+    emit m_controller->connectionsChanged();
+    emit m_controller->selectedFBChanged();
 }
