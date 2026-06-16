@@ -25,8 +25,12 @@ option(HUAYAN_BUILD_PLATFORM_CORE "Build standard C++ platform core targets" ON)
 option(HUAYAN_BUILD_CORE "Build Qt-based UI targets (runtime, designer, etc.)" ON)
 option(HUAYAN_BUILD_REALTIME "Build real-time data service (standalone C++20)" ON)
 option(HUAYAN_BUILD_PROJECT_MGMT "Build project management service (standalone C++20)" ON)
-option(HUAYAN_BUILD_GATEWAYS "Build protocol gateways (modbus, opcua, standalone C++20)" ON)
+option(HUAYAN_BUILD_GATEWAYS "Build protocol gateways (standard C++20)" ON)
 option(HUAYAN_BUILD_TESTS "Build Huayan unit tests" ON)
+
+if(HUAYAN_BUILD_GATEWAYS AND NOT HUAYAN_BUILD_PLATFORM_CORE)
+    message(FATAL_ERROR "HUAYAN_BUILD_GATEWAYS requires HUAYAN_BUILD_PLATFORM_CORE")
+endif()
 
 # ── Qt6（仅 Designer / Runtime 等界面目标需要）────────────
 set(HUAYAN_HAS_QT OFF)
@@ -117,7 +121,7 @@ if(HUAYAN_BUILD_PROJECT_MGMT)
     add_subdirectory(services/project-mgmt)
 endif()
 
-# ── 协议网关（V0.4.1+，独立 C++20，不依赖 Qt）──────────────
+# ── 协议网关（标准 C++20，不依赖 Qt）──────────────────────
 if(HUAYAN_BUILD_GATEWAYS)
     add_subdirectory(gateways)
 endif()
@@ -127,6 +131,9 @@ if(HUAYAN_BUILD_TESTS)
     enable_testing()
     if(HUAYAN_BUILD_PLATFORM_CORE)
         add_subdirectory(tests/v0_2)
+    endif()
+    if(HUAYAN_BUILD_GATEWAYS)
+        add_subdirectory(tests/gateways)
     endif()
     if(HUAYAN_BUILD_CORE)
         add_subdirectory(tests/unit)
