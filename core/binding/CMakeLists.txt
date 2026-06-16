@@ -11,10 +11,6 @@ target_sources(hy_binding
             HyBindingService.h
 )
 
-target_link_libraries(hy_binding
-    PUBLIC
-        Qt6::Core
-        hy_project_model
-)
+target_link_libraries(hy_binding PUBLIC hy_common hy_project_model hy_tags)
 
 target_compile_features(hy_binding PUBLIC cxx_std_20)
