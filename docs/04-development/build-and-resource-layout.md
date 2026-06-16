@@ -1,8 +1,9 @@
-﻿# Build And Resource Layout
+# Build And Resource Layout
 
 This document records the active build and resource layout after PR-02 cleanup.
 
-鏈枃妗ｈ褰?PR-02 娓呯悊鍚庣殑鏈夋晥鏋勫缓涓庤祫婧愬竷灞€銆?
+本文档记录 PR-02 清理后的有效构建与资源布局。
+
 ## Goals
 
 - One top-level CMake entry point drives the active applications.
@@ -10,19 +11,29 @@ This document records the active build and resource layout after PR-02 cleanup.
 - Active QML entry files have one authoritative resource registration path.
 - Designer and Runtime use load paths that match the registered resource paths.
 
-## 鐩爣
+## 目标
 
-- 鐢遍《灞?CMake 缁熶竴椹卞姩褰撳墠鏈夋晥搴旂敤銆?- `shared` 浣滀负鐪熷疄鐩爣琚摼鎺ワ紝涓嶅啀鐢卞悇搴旂敤鍚勮嚜鐩存帴缂栬瘧鍏变韩婧愮爜銆?- 褰撳墠鏈夋晥 QML 鍏ュ彛鍙湁涓€濂楁潈濞佽祫婧愭敞鍐岃矾寰勩€?- Designer 鍜?Runtime 鐨勫姞杞借矾寰勫繀椤讳笌璧勬簮娉ㄥ唽璺緞涓€鑷淬€?
+- 由顶层 CMake 统一驱动当前有效应用。
+- `shared` 作为真实 target 被链接，不再由各应用各自直接编译共享源码。
+- 当前有效 QML 入口只有一套权威资源注册路径。
+- Designer 和 Runtime 的加载路径必须与资源注册路径一致。
+
 ## Active Build Graph
 
 - Top-level [`CMakeLists.txt`](/f:/workspace/scada/huayan/CMakeLists.txt) is the active entry point.
-- [`shared/CMakeLists.txt`](/f:/workspace/scada/huayan/shared/CMakeLists.txt) now defines `HuayanShared` as a compiled static library target.
+- [`shared/CMakeLists.txt`](/f:/workspace/scada/huayan/shared/CMakeLists.txt) defines `HuayanShared` as a compiled static library target.
 - [`designer/CMakeLists.txt`](/f:/workspace/scada/huayan/designer/CMakeLists.txt) builds `SCADADesigner` and links `HuayanShared`.
 - [`runtime/CMakeLists.txt`](/f:/workspace/scada/huayan/runtime/CMakeLists.txt) builds `SCADARuntime` and links `HuayanShared`.
-- [`build.sh`](/f:/workspace/scada/huayan/build.sh) is retained as a helper script, but it now configures and builds from the repository root instead of configuring `shared`, `designer`, and `runtime` separately.
+- [`build.sh`](/f:/workspace/scada/huayan/build.sh) is retained as a helper script, but it configures and builds from the repository root instead of configuring `shared`, `designer`, and `runtime` separately.
 
-## 褰撳墠鏈夋晥鏋勫缓鍥?
-- 椤跺眰 [`CMakeLists.txt`](/f:/workspace/scada/huayan/CMakeLists.txt) 鏄綋鍓嶆湁鏁堝叆鍙ｃ€?- [`shared/CMakeLists.txt`](/f:/workspace/scada/huayan/shared/CMakeLists.txt) 鐜板湪瀹氫箟浜嗙湡姝ｇ紪璇戠殑 `HuayanShared` 闈欐€佸簱鐩爣銆?- [`designer/CMakeLists.txt`](/f:/workspace/scada/huayan/designer/CMakeLists.txt) 鏋勫缓 `SCADADesigner` 骞堕摼鎺?`HuayanShared`銆?- [`runtime/CMakeLists.txt`](/f:/workspace/scada/huayan/runtime/CMakeLists.txt) 鏋勫缓 `SCADARuntime` 骞堕摼鎺?`HuayanShared`銆?- [`build.sh`](/f:/workspace/scada/huayan/build.sh) 浠嶄繚鐣欎负杈呭姪鑴氭湰锛屼絾宸叉敼涓轰粠浠撳簱鏍圭洰褰曠粺涓€閰嶇疆鍜屾瀯寤猴紝鑰屼笉鏄垎鍒繘鍏?`shared`銆乣designer`銆乣runtime` 鍗曠嫭鎵ц CMake銆?
+## 当前有效构建图
+
+- 顶层 [`CMakeLists.txt`](/f:/workspace/scada/huayan/CMakeLists.txt) 是当前有效入口。
+- [`shared/CMakeLists.txt`](/f:/workspace/scada/huayan/shared/CMakeLists.txt) 定义编译后的 `HuayanShared` 静态库 target。
+- [`designer/CMakeLists.txt`](/f:/workspace/scada/huayan/designer/CMakeLists.txt) 构建 `SCADADesigner` 并链接 `HuayanShared`。
+- [`runtime/CMakeLists.txt`](/f:/workspace/scada/huayan/runtime/CMakeLists.txt) 构建 `SCADARuntime` 并链接 `HuayanShared`。
+- [`build.sh`](/f:/workspace/scada/huayan/build.sh) 保留为辅助脚本，但从仓库根目录统一配置和构建。
+
 ## Resource Strategy
 
 The active Designer and Runtime applications use one shared qrc file:
@@ -48,34 +59,41 @@ The following files are treated as legacy, not active entry points for the curre
 - `runtime/main.qml`
 - `qml.qrc` and the top-level `qml/` tree
 
-## 璧勬簮绛栫暐
+## 资源策略
 
-褰撳墠鏈夋晥鐨?Designer 涓?Runtime 搴旂敤鍏辩敤涓€浠?qrc锛?
+当前有效的 Designer 和 Runtime 应用共用一个 qrc 文件：
+
 - [`resources.qrc`](/f:/workspace/scada/huayan/resources.qrc)
 
-鍏朵腑淇濈暀鐨勬湁鏁堝叆鍙ｄ负锛?
+其中保留的有效入口为：
+
 - `qrc:/src/DesignerShell.qml`
 - `qrc:/runtime/RuntimeShell.qml`
 
-涓哄綋鍓嶅叆鍙ｇ户缁繚鐣欑殑閰嶅璧勬簮鍖呮嫭锛?
+为当前入口继续保留的配套资源包括：
+
 - `designer/InfoDialog.qml`
 - `shared/resources/icons/huayan_app_logo.svg`
-- 褰撳墠 UI 浠嶅湪浣跨敤鐨?shared 缁勪欢 QML
+- 当前 UI 仍在使用的 shared 组件 QML
 
-浠ヤ笅鏂囦欢瑙嗕负閬楃暀鍐呭锛屼笉鍐嶄綔涓哄綋鍓嶆瀯寤虹殑鏈夋晥鍏ュ彛锛?
+以下文件视为遗留内容，不再作为当前构建的有效入口：
+
 - `src/designer_main.qml`
 - `src/runtime_main.qml`
 - `designer/main.qml`
 - `runtime/main.qml`
-- `qml.qrc` 浠ュ強椤跺眰 `qml/` 鏍?
+- `qml.qrc` and the top-level `qml/` tree
+
 ## Include Policy
 
 - Application code includes shared headers through the exported include directories of `HuayanShared`.
 - Relative includes such as `../../shared/...` and `../shared/...` were removed from active application entry files.
 
-## include 绛栫暐
+## Include 策略
 
-- 搴旂敤浠ｇ爜閫氳繃 `HuayanShared` 瀵煎嚭鐨?include 鐩綍璁块棶 shared 澶存枃浠躲€?- 褰撳墠娲昏穬鍏ュ彛鏂囦欢涓師鍏堢殑 `../../shared/...` 鍜?`../shared/...` 鐩稿 include 宸茬Щ闄ゃ€?
+- 应用代码通过 `HuayanShared` 导出的 include 目录访问 shared 头文件。
+- 当前活跃入口文件中的 `../../shared/...` 和 `../shared/...` 相对 include 已移除。
+
 ## Path Fixes In This PR
 
 1. Runtime resource loading now points to `qrc:/runtime/RuntimeShell.qml`, which matches the qrc registration path.
@@ -84,8 +102,14 @@ The following files are treated as legacy, not active entry points for the curre
 4. `build.sh` no longer configures subprojects independently.
 5. The resource file no longer registers multiple competing Designer and Runtime entry QML files.
 
-## 鏈淇鐨勮矾寰勯棶棰?
-1. Runtime 鐨勮祫婧愬姞杞借矾寰勬敼涓?`qrc:/runtime/RuntimeShell.qml`锛屼笌 qrc 娉ㄥ唽璺緞涓€鑷淬€?2. Designer 鍜?Runtime 鍧囬摼鎺ュ悓涓€涓紪璇戝悗鐨?shared 鐩爣銆?3. 椤跺眰 CMake 涓嶅啀渚濊禆 `shared` 鐨勫叏灞€ include 璺緞銆?4. `build.sh` 涓嶅啀鍒嗗埆瀵瑰悇瀛愮洰褰曠嫭绔嬮厤缃?CMake銆?5. `resources.qrc` 涓嶅啀缁х画娉ㄥ唽澶氬浜掔浉绔炰簤鐨?Designer / Runtime 鍏ュ彛 QML銆?
+## 本次修复的路径问题
+
+1. Runtime 资源加载路径改为 `qrc:/runtime/RuntimeShell.qml`，与 qrc 注册路径一致。
+2. Designer 和 Runtime 均链接同一个编译后的 shared target。
+3. 顶层 CMake 不再依赖 `shared` 的全局 include 路径。
+4. `build.sh` 不再分别对各子目录独立配置 CMake。
+5. `resources.qrc` 不再继续注册多套互相竞争的 Designer / Runtime 入口 QML。
+
 ## Historical Note
 
 This document captures the PR-02 build/resource cleanup step.
@@ -99,12 +123,15 @@ Items that were still marked as follow-up work in PR-02 have since been further 
 
 The active build/resource view described above remains valid, but references to "later PRs" should be read as already completed cleanup work.
 
-## 鍘嗗彶璇存槑
+## 历史说明
 
-鏈枃妗ｈ褰曠殑鏄?PR-02 瀵规瀯寤轰笌璧勬簮璺緞鐨勭涓€娆℃敹鍙ｃ€?
-褰撴椂浠嶆爣璁颁负鈥滃悗缁?PR 鍐嶅鐞嗏€濈殑鍐呭锛屽湪鍚庣画娓呯悊涓凡缁忚繘涓€姝ユ敹鍙ｏ紝鍖呮嫭锛?
-- 閫€浼戞棫鍏ュ彛鏂囦欢
-- 閫€浼?`qml.qrc`
-- 閫€浼戞棫鍗曚綋涓庤劚閾?shared 瀛愮郴缁熺殑澶ч儴鍒嗗唴瀹?- 鍏堜粠娲诲姩鏋勫缓閾句腑鎽橀櫎銆佸啀浠庝粨搴撲腑鍒犻櫎鏃?`TagManager` 瀹炵幇
+本文档记录 PR-02 对构建与资源路径的第一次收口。
 
-鍥犳锛屼笂鏂囧叧浜庢椿鍔ㄦ瀯寤?璧勬簮璺緞鐨勬弿杩颁粛鐒舵湁鏁堬紝浣嗘枃涓彁鍒扮殑鈥滃悗缁?PR鈥濆簲鐞嗚В涓哄凡缁忓畬鎴愮殑鍘嗗彶鏁存敼銆?
+当时仍标记为后续 PR 再处理的内容，在后续清理中已经进一步收口，包括：
+
+- 退役旧入口文件
+- 退役 `qml.qrc`
+- 退役旧单体与脱链 shared 子系统的大部分内容
+- 先从活动构建链中摘除、再从仓库中删除旧 `TagManager` 实现
+
+因此，上文关于活动构建和资源路径的描述仍然有效，但文中提到的后续 PR 应理解为已经完成的历史整改。
