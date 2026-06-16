@@ -10,10 +10,6 @@ target_sources(hy_adapters
             mock-sparkplug/HyMockSparkplugAdapter.h
 )
 
-target_link_libraries(hy_adapters
-    PUBLIC
-        Qt6::Core
-        hy_messaging
-)
+target_link_libraries(hy_adapters PUBLIC hy_messaging)
 
 target_compile_features(hy_adapters PUBLIC cxx_std_20)
