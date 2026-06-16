@@ -21,13 +21,14 @@ endif()
 get_filename_component(CMAKE_INSTALL_PREFIX "${CMAKE_INSTALL_PREFIX}" ABSOLUTE CACHE)
 
 # ── 构建目标选项 ──────────────────────────────────────────
-option(HUAYAN_BUILD_CORE "Build Qt-based core targets (runtime, designer, etc.)" ON)
+option(HUAYAN_BUILD_PLATFORM_CORE "Build standard C++ platform core targets" ON)
+option(HUAYAN_BUILD_CORE "Build Qt-based UI targets (runtime, designer, etc.)" ON)
 option(HUAYAN_BUILD_REALTIME "Build real-time data service (standalone C++20)" ON)
 option(HUAYAN_BUILD_PROJECT_MGMT "Build project management service (standalone C++20)" ON)
 option(HUAYAN_BUILD_GATEWAYS "Build protocol gateways (modbus, opcua, standalone C++20)" ON)
 option(HUAYAN_BUILD_TESTS "Build Huayan unit tests" ON)
 
-# ── Qt6（核心目标必需；仅构建微服务时可跳过）───────────────
+# ── Qt6（仅 Designer / Runtime 等界面目标需要）────────────
 set(HUAYAN_HAS_QT OFF)
 if(HUAYAN_BUILD_CORE)
     find_package(Qt6 6.8 REQUIRED COMPONENTS
@@ -90,10 +91,14 @@ endif()
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
-# ── 核心目标（需要 Qt）────────────────────────────────────
+# ── 平台核心目标（标准 C++，不依赖 Qt）──────────────────────
+if(HUAYAN_BUILD_PLATFORM_CORE)
+    add_subdirectory(core)
+endif()
+
+# ── Qt 界面目标（Designer / Runtime）──────────────────────
 if(HUAYAN_BUILD_CORE)
     add_subdirectory(third_party/libmodbus)
-    add_subdirectory(core)
     add_subdirectory(shared)
     add_subdirectory(src/i18n)
     add_subdirectory(designer)
@@ -120,12 +125,14 @@ endif()
 # ── 单元测试 ───────────────────────────────────────────────
 if(HUAYAN_BUILD_TESTS)
     enable_testing()
+    if(HUAYAN_BUILD_PLATFORM_CORE)
+        add_subdirectory(tests/v0_2)
+    endif()
     if(HUAYAN_BUILD_CORE)
         add_subdirectory(tests/unit)
         add_subdirectory(tests/iec61499)
         add_subdirectory(tests/rustfs)
         add_subdirectory(tests/smoke)
-        add_subdirectory(tests/v0_2)
         add_subdirectory(tests/services_e2e)
         add_subdirectory(tests/runtime_e2e)
         add_subdirectory(tests/benchmark)
@@ -133,7 +140,7 @@ if(HUAYAN_BUILD_TESTS)
     add_subdirectory(tests/realtime)
 endif()
 
-if(WIN32)
+if(WIN32 AND HUAYAN_BUILD_CORE)
     install(
         FILES ${HUAYAN_WINDOWS_QT_QUICK_DEPLOY_LIBRARIES}
         DESTINATION ${CMAKE_INSTALL_BINDIR}
