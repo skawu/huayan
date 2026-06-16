@@ -31,6 +31,8 @@ class DeviceModelEditorController : public QObject {
     Q_PROPERTY(QAbstractItemModel *treeModel READ treeModel CONSTANT)
     /// @brief 是否已加载设备模型
     Q_PROPERTY(bool hasDevice READ hasDevice NOTIFY deviceModelChanged)
+    /// @brief 设备摘要列表（当前设备的名称、类型、资源数量等）
+    Q_PROPERTY(QVariantList deviceList READ deviceList NOTIFY deviceModelChanged)
     /// @brief 当前选中功能块的类型信息（端口定义等）
     Q_PROPERTY(QVariantMap selectedFBTypeInfo READ selectedFBTypeInfo NOTIFY selectedFBTypeInfoChanged)
     /// @brief 当前选中功能块网络的全部数据（FB 列表 + 连接列表）
@@ -60,10 +62,16 @@ public:
     /// @brief 新建一个空白设备模型
     Q_INVOKABLE void newDeviceModel(const QString &name);
 
+    /// @brief 创建设备，包含名称和类型
+    Q_INVOKABLE void createDevice(const QString &name, const QString &deviceType);
+
     /// @brief 添加资源到当前设备
     Q_INVOKABLE void addResource(const QString &name);
     /// @brief 删除当前选中的树节点
     Q_INVOKABLE void removeSelectedNode();
+
+    /// @brief 获取设备摘要列表
+    QVariantList deviceList() const;
 
     /// @brief 获取验证结果中的错误列表（QVariantList of {severity, message, sourceFb, detail}）
     Q_INVOKABLE QVariantList validationErrors() const;

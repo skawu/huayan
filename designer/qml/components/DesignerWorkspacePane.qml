@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import "../dialogs" as DesignerDialogs
 
 RowLayout {
     id: root
@@ -221,8 +222,80 @@ RowLayout {
                     palette.buttonText: root.inkColor
                     palette.button: root.panelSoftColor
                     onClicked: {
-                        // Simple dialog for device name
-                        deviceModelEditor.newDeviceModel("NewDevice")
+                        createDeviceDialog.open()
+                    }
+                }
+
+                DesignerDialogs.CreateDeviceDialog {
+                    id: createDeviceDialog
+                    panelColor: root.designerContext.panel
+                    panelAltColor: root.designerContext.panelAlt
+                    borderColor: root.designerContext.border
+                    highlightColor: root.designerContext.highlight
+                    accentColor: root.designerContext.accent
+                    inkColor: root.designerContext.ink
+                    mutedInkColor: root.designerContext.mutedInk
+                    headingFontFamily: root.designerContext.headingFont
+                    bodyFontFamily: root.designerContext.bodyFont
+                    onConfirmed: function(name, type) {
+                        deviceModelEditor.createDevice(name, type)
+                    }
+                }
+            }
+
+            // ── Device summary list (populated from DeviceModel) ──
+            Loader {
+                active: root.deviceModelEditor && root.deviceModelEditor.hasDevice
+                Layout.fillWidth: true
+                Layout.leftMargin: 8
+                Layout.rightMargin: 8
+                sourceComponent: Rectangle {
+                    width: parent ? parent.width : 0
+                    height: 40
+                    color: root.designerContext.panelAlt
+                    radius: 6
+                    border.width: 1
+                    border.color: root.designerContext.border
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        spacing: 12
+
+                        ListView {
+                            id: deviceListView
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            orientation: ListView.Horizontal
+                            spacing: 16
+                            model: root.deviceModelEditor ? root.deviceModelEditor.deviceList : []
+                            clip: true
+
+                            delegate: RowLayout {
+                                required property var modelData
+                                spacing: 16
+
+                                Text {
+                                    text: (modelData.name || "") + "  "
+                                    color: root.designerContext.ink
+                                    font.pixelSize: 12
+                                    font.family: root.bodyFont
+                                    font.bold: true
+                                }
+                                Text {
+                                    text: "类型: " + (modelData.description || "—")
+                                    color: root.designerContext.mutedInk
+                                    font.pixelSize: 11
+                                    font.family: root.bodyFont
+                                }
+                                Text {
+                                    text: "资源: " + (modelData.resourceCount || 0)
+                                    color: root.designerContext.accent
+                                    font.pixelSize: 11
+                                    font.family: root.bodyFont
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -294,17 +367,95 @@ RowLayout {
         }
 
         // FB Editor (function block canvas)
-        RowLayout {
+        ColumnLayout {
             anchors.fill: parent
             visible: root.designerContext.activeSidebarSection === "fbEditor"
             spacing: 6
 
-            // FB component library panel (left side)
-            FBComponentLibPanel {
-                id: fbComponentLibPanel
-                Layout.preferredWidth: 260
+            RowLayout {
+                Layout.fillWidth: true
                 Layout.fillHeight: true
-                controller: root.fbCanvasController
+                spacing: 6
+
+                // FB component library panel (left side)
+                FBComponentLibPanel {
+                    id: fbComponentLibPanel
+                    Layout.preferredWidth: 260
+                    Layout.fillHeight: true
+                    controller: root.fbCanvasController
+                    panelColor: root.designerContext.panel
+                    panelAltColor: root.designerContext.panelAlt
+                    panelSoftColor: root.designerContext.panelSoft
+                    borderColor: root.designerContext.border
+                    accentColor: root.designerContext.accent
+                    accentSoftColor: root.designerContext.accentSoft
+                    inkColor: root.designerContext.ink
+                    mutedInkColor: root.designerContext.mutedInk
+                    highlightColor: root.designerContext.highlight
+                    headingFont: root.designerContext.headingFont
+                    bodyFont: root.designerContext.bodyFont
+                    monoFont: root.designerContext.monoFont
+                }
+
+                // FB canvas (center)
+                FBCanvasItem {
+                    id: fbCanvasItem
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    controller: root.fbCanvasController
+                    panelColor: root.designerContext.panel
+                    panelSoftColor: root.designerContext.panelSoft
+                    borderColor: root.designerContext.border
+                    accentColor: root.designerContext.accent
+                    inkColor: root.designerContext.ink
+                    mutedInkColor: root.designerContext.mutedInk
+                    selectionColor: root.designerContext.highlight
+                    headingFont: root.designerContext.headingFont
+                    bodyFont: root.designerContext.bodyFont
+                    monoFont: root.designerContext.monoFont
+                }
+
+                // FB property panel (right side) — visible when an FB is selected on canvas
+                FBPropertyPanel {
+                    id: fbEditorFbPropertyPanel
+                    Layout.preferredWidth: 324
+                    Layout.fillHeight: true
+                    visible: fbCanvasItem.selectedFBIndex >= 0
+                    controller: root.deviceModelEditor
+                    selectedFBName: fbCanvasItem.selectedFBIndex >= 0 && fbCanvasItem.selectedFBIndex < fbCanvasItem.fbModel.length
+                        ? fbCanvasItem.fbModel[fbCanvasItem.selectedFBIndex].fbName : ""
+                    selectedFBEventInputs: fbCanvasItem.selectedFBIndex >= 0 && fbCanvasItem.selectedFBIndex < fbCanvasItem.fbModel.length
+                        ? fbCanvasItem.fbModel[fbCanvasItem.selectedFBIndex].eventInputs : []
+                    selectedFBEventOutputs: fbCanvasItem.selectedFBIndex >= 0 && fbCanvasItem.selectedFBIndex < fbCanvasItem.fbModel.length
+                        ? fbCanvasItem.fbModel[fbCanvasItem.selectedFBIndex].eventOutputs : []
+                    selectedFBDataInputs: fbCanvasItem.selectedFBIndex >= 0 && fbCanvasItem.selectedFBIndex < fbCanvasItem.fbModel.length
+                        ? fbCanvasItem.fbModel[fbCanvasItem.selectedFBIndex].dataInputs : []
+                    selectedFBDataOutputs: fbCanvasItem.selectedFBIndex >= 0 && fbCanvasItem.selectedFBIndex < fbCanvasItem.fbModel.length
+                        ? fbCanvasItem.fbModel[fbCanvasItem.selectedFBIndex].dataOutputs : []
+                    panelColor: root.designerContext.panel
+                    panelAltColor: root.designerContext.panelAlt
+                    panelSoftColor: root.designerContext.panelSoft
+                    borderColor: root.designerContext.border
+                    accentColor: root.designerContext.accent
+                    accentSoftColor: root.designerContext.accentSoft
+                    inkColor: root.designerContext.ink
+                    mutedInkColor: root.designerContext.mutedInk
+                    highlightColor: root.designerContext.highlight
+                    headingFontFamily: root.designerContext.headingFont
+                    bodyFontFamily: root.designerContext.bodyFont
+                    monoFontFamily: root.designerContext.monoFont
+                }
+            }
+
+            // Validation errors (bottom)
+            ValidationErrorPanel {
+                id: fbEditorValidationPanel
+                Layout.fillWidth: true
+                Layout.preferredHeight: 180
+                controller: root.deviceModelEditor
+                validationErrors: root.deviceModelEditor ? root.deviceModelEditor.validationErrors() : []
+                validationWarnings: root.deviceModelEditor ? root.deviceModelEditor.validationWarnings() : []
+                validationInfos: root.deviceModelEditor ? root.deviceModelEditor.validationInfos() : []
                 panelColor: root.designerContext.panel
                 panelAltColor: root.designerContext.panelAlt
                 panelSoftColor: root.designerContext.panelSoft
@@ -314,27 +465,8 @@ RowLayout {
                 inkColor: root.designerContext.ink
                 mutedInkColor: root.designerContext.mutedInk
                 highlightColor: root.designerContext.highlight
-                headingFont: root.designerContext.headingFont
-                bodyFont: root.designerContext.bodyFont
-                monoFont: root.designerContext.monoFont
-            }
-
-            // FB canvas (center)
-            FBCanvasItem {
-                id: fbCanvasItem
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                controller: root.fbCanvasController
-                panelColor: root.designerContext.panel
-                panelSoftColor: root.designerContext.panelSoft
-                borderColor: root.designerContext.border
-                accentColor: root.designerContext.accent
-                inkColor: root.designerContext.ink
-                mutedInkColor: root.designerContext.mutedInk
-                selectionColor: root.designerContext.highlight
-                headingFont: root.designerContext.headingFont
-                bodyFont: root.designerContext.bodyFont
-                monoFont: root.designerContext.monoFont
+                headingFontFamily: root.designerContext.headingFont
+                bodyFontFamily: root.designerContext.bodyFont
             }
         }
     }

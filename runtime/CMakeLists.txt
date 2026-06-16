@@ -45,6 +45,10 @@ qt_add_executable(SCADARuntime
     src/alarm/AlarmRule.h
     src/alarm/AlarmManager.h
     src/alarm/AlarmManager.cpp
+
+    # IEC61499: runtime block engine (V0.2.3.0)
+    src/core/iec61499/IEC61499RuntimeManager.h
+    src/core/iec61499/IEC61499RuntimeManager.cpp
 )
 
 target_include_directories(SCADARuntime
@@ -66,6 +70,7 @@ target_link_libraries(SCADARuntime PRIVATE
     Qt6::Network
     Qt6::Sql
     HuayanShared
+    huayan_iec61499_model
     ${PAHO_CPP_TARGET}
 )
 

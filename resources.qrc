@@ -31,6 +31,7 @@
         <file>designer/qml/online/DeployDialog.qml</file>
         <file>designer/qml/online/OnlineWorkspacePane.qml</file>
         <file>designer/qml/dialogs/NewProjectDialog.qml</file>
+        <file>designer/qml/dialogs/CreateDeviceDialog.qml</file>
         <file>designer/qml/components/MultiPageTabBar.qml</file>
         <file>designer/qml/components/DeviceTreePanel.qml</file>
         <file>designer/qml/components/FBPropertyPanel.qml</file>

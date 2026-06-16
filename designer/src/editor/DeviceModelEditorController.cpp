@@ -37,6 +37,8 @@ DeviceModelEditorController::DeviceModelEditorController(QObject *parent)
     connect(m_treeModel, &QStandardItemModel::itemChanged, this, [this]() {
         emit deviceModelChanged();
     });
+    connect(this, &DeviceModelEditorController::deviceModelChanged,
+            this, &DeviceModelEditorController::runValidation);
 }
 
 DeviceModelEditorController::~DeviceModelEditorController()
@@ -238,6 +240,42 @@ void DeviceModelEditorController::newDeviceModel(const QString &name)
     m_device->setName(name);
     rebuildTree();
     emit deviceModelChanged();
+}
+
+void DeviceModelEditorController::createDevice(const QString &name, const QString &deviceType)
+{
+    if (m_device) {
+        delete m_device;
+    }
+
+    m_device = new DeviceModel(this);
+    m_device->setName(name);
+    m_device->setDeviceId(name + QStringLiteral("-device"));
+    m_device->description = deviceType;
+
+    // Create default resource with FBNetwork
+    auto *resource = new Resource(m_device);
+    resource->setName(QStringLiteral("MainResource"));
+    resource->fbNetwork()->setName(QStringLiteral("MainNetwork"));
+    m_device->resources.append(resource);
+
+    rebuildTree();
+    emit deviceModelChanged();
+}
+
+QVariantList DeviceModelEditorController::deviceList() const
+{
+    QVariantList result;
+    if (!m_device)
+        return result;
+
+    QVariantMap entry;
+    entry[QStringLiteral("name")] = m_device->name();
+    entry[QStringLiteral("deviceId")] = m_device->deviceId();
+    entry[QStringLiteral("description")] = m_device->description;
+    entry[QStringLiteral("resourceCount")] = m_device->resources.size();
+    result.append(entry);
+    return result;
 }
 
 void DeviceModelEditorController::addResource(const QString &name)

@@ -32,6 +32,11 @@
 #include "core/project/projectfilereader.h"
 #include "core/project/projecttagmodel.h"
 #include "core/widgets/widgetfactory.h"
+#include "core/iec61499/IEC61499RuntimeManager.h"
+
+// IEC 61499 block registry — force linker to include static init
+// IEC 61499 block registry — force-link to include static init
+void forceLinkBlockRegistryInit();
 
 /**
  * @file main.cpp
@@ -64,6 +69,8 @@ int main(int argc, char *argv[])
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
     QGuiApplication app(argc, argv);
     const QString startupLogPath = QDir::temp().filePath(QStringLiteral("huayan-runtime-startup.log"));
+
+    forceLinkBlockRegistryInit();
     auto appendStartupLog = [&startupLogPath](const QString &message) {
         QFile file(startupLogPath);
         if (file.open(QIODevice::Append | QIODevice::Text)) {
@@ -155,6 +162,16 @@ int main(int argc, char *argv[])
             projectDocument = document.toVariantMap();
             qInfo() << "Loaded runtime project document from" << projectPath
                     << "with" << project.pages.size() << "page(s)";
+
+            // IEC61499: load device model and initialize block execution engine (V0.2.3.0)
+            auto *iec61499Mgr = new IEC61499RuntimeManager(&engine);
+            if (iec61499Mgr->loadFromProject(document)) {
+                iec61499Mgr->start();
+                qInfo() << "IEC61499 Runtime Engine: device model loaded and started";
+            } else {
+                qInfo() << "IEC61499 Runtime Engine: project has no device model, skipping";
+            }
+            engine.rootContext()->setContextProperty("iec61499Manager", iec61499Mgr);
         } else if (ProjectFileReader::readProject(projectPath, &project, &projectErrorMessage)) {
             projectLoaded = true;
             projectDocument = project.toVariantMap();

@@ -38,6 +38,14 @@ Rectangle {
 
     color: root.canvasBackgroundColor
     clip: true
+    focus: true
+
+    Keys.onPressed: function(event) {
+        if (event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace) {
+            root.deleteSelected()
+            event.accepted = true
+        }
+    }
 
     // ── 内部状态 ──
     property var fbModel: []            // ListModel-like: [{fbName, fbType, x, y, eventInputs, eventOutputs, dataInputs, dataOutputs}]
@@ -161,18 +169,28 @@ Rectangle {
         root.connectionAdded(sourceBlock, sourcePort, targetBlock, targetPort, connType || "event")
     }
 
-    // ── 删除选中 ──
+    // ── 通过控制器删除功能块（支持撤销）──
+    function deleteBlock(fbName) {
+        if (!fbName || fbName.length === 0) return
+
+        // Remove associated connections locally
+        root.connectionModel = root.connectionModel.filter(function(c) {
+            return c.sourceBlock !== fbName && c.targetBlock !== fbName
+        })
+
+        // Call controller for undoable deletion (pushes RemoveFBCommand)
+        if (root.controller) {
+            root.controller.removeFunctionBlock(fbName)
+        }
+
+        root.selectedFBIndex = -1
+        root.fbDeselected()
+    }
+
+    // ── 删除选中（兼容旧调用）──
     function deleteSelected() {
         if (root.selectedFBIndex >= 0 && root.selectedFBIndex < root.fbModel.length) {
-            var removedName = root.fbModel[root.selectedFBIndex].fbName
-            root.fbModel.splice(root.selectedFBIndex, 1)
-            root.fbModel = root.fbModel
-            // Remove associated connections
-            root.connectionModel = root.connectionModel.filter(function(c) {
-                return c.sourceBlock !== removedName && c.targetBlock !== removedName
-            })
-            root.selectedFBIndex = -1
-            root.fbDeselected()
+            root.deleteBlock(root.fbModel[root.selectedFBIndex].fbName)
         }
     }
 
@@ -308,6 +326,10 @@ Rectangle {
                         root.fbModel = root.fbModel
                         root.fbMoved(blockIndex, root.fbModel[blockIndex].x, root.fbModel[blockIndex].y)
                     }
+                }
+
+                onDeleteBlockRequested: function(fbName) {
+                    root.deleteBlock(fbName)
                 }
             }
         }
@@ -467,6 +489,17 @@ Rectangle {
             color: root.mutedInkColor
             font.pixelSize: 11
             font.family: root.bodyFont
+        }
+    }
+
+    // ── 控制器数据同步 ──
+    Connections {
+        target: root.controller
+        function onFunctionBlocksChanged() {
+            root.fbModel = root.controller.functionBlocks || []
+            if (root.selectedFBIndex >= root.fbModel.length) {
+                root.selectedFBIndex = -1
+            }
         }
     }
 }

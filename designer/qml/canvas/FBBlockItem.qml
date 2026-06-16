@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls
 
 /// @brief 功能块画布块
 ///
@@ -33,6 +34,8 @@ Rectangle {
     // 连接端口时发给 canvas 的信号
     signal portClicked(string portName, string portType, string direction, int portIndex)
     signal dragStarted(int blockIndex, real dragX, real dragY)
+    /// @brief 用户请求删除此功能块
+    signal deleteBlockRequested(string fbName)
 
     // ── 布局常量 ──
     readonly property real blockWidth: 160
@@ -264,6 +267,28 @@ Rectangle {
         onDoubleClicked: {
             // 选中并通知 canvas 显示属性
             root.ListView.view.currentIndex = root.ListView.index
+        }
+    }
+
+    // ── 右键上下文菜单 ──
+    MouseArea {
+        id: rightClickArea
+        anchors.fill: parent
+        acceptedButtons: Qt.RightButton
+        z: 2
+
+        onClicked: function(mouse) {
+            root.ListView.view.currentIndex = root.ListView.index
+            contextMenu.popup(mouse.x, mouse.y)
+        }
+    }
+
+    Menu {
+        id: contextMenu
+
+        MenuItem {
+            text: "删除块"
+            onTriggered: root.deleteBlockRequested(root.fbName)
         }
     }
 

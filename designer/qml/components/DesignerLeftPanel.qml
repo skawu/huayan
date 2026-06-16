@@ -480,6 +480,10 @@ Rectangle {
             return "Outline"
         case "preview":
             return "Preview"
+        case "deviceModel":
+            return "设备模型"
+        case "fbEditor":
+            return "FB 编辑器"
         default:
             return "Library"
         }
@@ -497,6 +501,10 @@ Rectangle {
             return "Navigate page-level structure without leaving the canvas."
         case "preview":
             return "Keep runtime-facing template context visible without leaving the editor."
+        case "deviceModel":
+            return "设备模型层级结构"
+        case "fbEditor":
+            return "功能块编辑画布"
         default:
             return "Insert industrial layout blocks, monitoring components, process glyphs, and icons."
         }

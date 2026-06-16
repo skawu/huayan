@@ -38,6 +38,7 @@ add_library(huayan_iec61499_model STATIC
     blocks/DIBlock.cpp
     blocks/DOBlock.h
     blocks/DOBlock.cpp
+    blocks/BlockRegistryInit.cpp
     blocks/PIDBlock.h
     blocks/PIDBlock.cpp
     validator/validation_result.h

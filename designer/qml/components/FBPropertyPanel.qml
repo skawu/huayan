@@ -33,6 +33,18 @@ Rectangle {
     property string bodyFontFamily: "Segoe UI"
     property string monoFontFamily: "Cascadia Mono"
 
+    // ── Validators for data value editing ──
+    property IntValidator intValidator: IntValidator {
+        bottom: -2147483647
+        top: 2147483647
+    }
+    property DoubleValidator doubleValidator: DoubleValidator {
+        bottom: -999999999.0
+        top: 999999999.0
+        decimals: 6
+        notation: DoubleValidator.StandardNotation
+    }
+
     color: panelColor
     border.width: 1
     border.color: borderColor
@@ -257,11 +269,50 @@ Rectangle {
                                 }
                             }
 
-                            Text {
-                                text: modelData.defaultValue ? String(modelData.defaultValue) : ""
+                            TextField {
+                                id: dataInField
+                                text: modelData.defaultValue !== undefined && modelData.defaultValue !== null
+                                      ? String(modelData.defaultValue) : ""
                                 color: accentColor
                                 font.pixelSize: 10
                                 font.family: root.monoFontFamily
+                                horizontalAlignment: TextField.AlignRight
+                                implicitWidth: 80
+                                padding: 4
+                                leftPadding: 6
+                                rightPadding: 6
+                                background: Rectangle {
+                                    color: panelSoftColor
+                                    radius: 3
+                                    border.width: 1
+                                    border.color: borderColor
+                                }
+                                validator: {
+                                    if (modelData.dataType === "int")
+                                        return root.intValidator
+                                    if (modelData.dataType === "double"
+                                        || modelData.dataType === "real"
+                                        || modelData.dataType === "float")
+                                        return root.doubleValidator
+                                    return null
+                                }
+                                onEditingFinished: {
+                                    var typedVal = dataInField.text
+                                    var dt = modelData.dataType || ""
+                                    if (dt === "int") {
+                                        typedVal = parseInt(dataInField.text, 10)
+                                        if (isNaN(typedVal)) typedVal = 0
+                                    } else if (dt === "double" || dt === "real" || dt === "float") {
+                                        typedVal = parseFloat(dataInField.text)
+                                        if (isNaN(typedVal)) typedVal = 0.0
+                                    } else if (dt === "bool") {
+                                        typedVal = (dataInField.text.toLowerCase() === "true"
+                                                    || dataInField.text === "1")
+                                    }
+                                    modelData.defaultValue = typedVal
+                                    if (root.controller && root.controller.runValidation)
+                                        root.controller.runValidation()
+                                }
                             }
                         }
                     }
@@ -314,11 +365,50 @@ Rectangle {
                                 }
                             }
 
-                            Text {
-                                text: modelData.defaultValue ? String(modelData.defaultValue) : ""
+                            TextField {
+                                id: dataOutField
+                                text: modelData.defaultValue !== undefined && modelData.defaultValue !== null
+                                      ? String(modelData.defaultValue) : ""
                                 color: highlightColor
                                 font.pixelSize: 10
                                 font.family: root.monoFontFamily
+                                horizontalAlignment: TextField.AlignRight
+                                implicitWidth: 80
+                                padding: 4
+                                leftPadding: 6
+                                rightPadding: 6
+                                background: Rectangle {
+                                    color: panelSoftColor
+                                    radius: 3
+                                    border.width: 1
+                                    border.color: borderColor
+                                }
+                                validator: {
+                                    if (modelData.dataType === "int")
+                                        return root.intValidator
+                                    if (modelData.dataType === "double"
+                                        || modelData.dataType === "real"
+                                        || modelData.dataType === "float")
+                                        return root.doubleValidator
+                                    return null
+                                }
+                                onEditingFinished: {
+                                    var typedVal = dataOutField.text
+                                    var dt = modelData.dataType || ""
+                                    if (dt === "int") {
+                                        typedVal = parseInt(dataOutField.text, 10)
+                                        if (isNaN(typedVal)) typedVal = 0
+                                    } else if (dt === "double" || dt === "real" || dt === "float") {
+                                        typedVal = parseFloat(dataOutField.text)
+                                        if (isNaN(typedVal)) typedVal = 0.0
+                                    } else if (dt === "bool") {
+                                        typedVal = (dataOutField.text.toLowerCase() === "true"
+                                                    || dataOutField.text === "1")
+                                    }
+                                    modelData.defaultValue = typedVal
+                                    if (root.controller && root.controller.runValidation)
+                                        root.controller.runValidation()
+                                }
                             }
                         }
                     }

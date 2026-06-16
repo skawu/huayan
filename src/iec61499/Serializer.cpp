@@ -5,11 +5,11 @@
 #include "FBTypeDefinition.h"
 #include "FbTypes.h"
 #include "FunctionBlock.h"
-#include "blocks/AIBlock.h"
-#include "blocks/AOBlock.h"
-#include "blocks/DIBlock.h"
-#include "blocks/DOBlock.h"
-#include "blocks/PIDBlock.h"
+#include "FBTypeRegistry.h"
+
+// Force linker to include BlockRegistryInit.cpp (static init registers block types).
+extern void forceLinkBlockRegistryInit();
+namespace { volatile bool _forceBlockReg = (forceLinkBlockRegistryInit(), false); }
 
 // ── 序列化 ────────────────────────────────────────────────────
 
@@ -157,19 +157,9 @@ FunctionBlock *Serializer::createFBFromJson(const QJsonObject &json,
     FunctionBlock *fb = nullptr;
     switch (type) {
     case FBType::BASIC: {
-        // 检查 blockType 以确定具体 BasicFunctionBlock 子类
         const QString blockType = json.value(QStringLiteral("blockType")).toString();
-        if (blockType == QLatin1StringView(AIBlock::BLOCK_TYPE)) {
-            fb = new AIBlock(parent);
-        } else if (blockType == QLatin1StringView(AOBlock::BLOCK_TYPE)) {
-            fb = new AOBlock(parent);
-        } else if (blockType == QLatin1StringView(DIBlock::BLOCK_TYPE)) {
-            fb = new DIBlock(parent);
-        } else if (blockType == QLatin1StringView(DOBlock::BLOCK_TYPE)) {
-            fb = new DOBlock(parent);
-        } else if (blockType == QLatin1StringView(PIDBlock::BLOCK_TYPE)) {
-            fb = new PIDBlock(parent);
-        } else {
+        fb = FBTypeRegistry::instance().create(blockType, parent);
+        if (!fb) {
             fb = new BasicFunctionBlock(parent);
         }
         break;
