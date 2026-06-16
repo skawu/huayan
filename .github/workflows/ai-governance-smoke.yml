@@ -1,0 +1,64 @@
+name: AI Governance Smoke
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "AGENTS.md"
+      - ".agents/**"
+      - "docs/05-ai-project-os/**"
+      - "tools/ai-governance/**"
+      - ".github/workflows/ai-governance-smoke.yml"
+  workflow_dispatch:
+    inputs:
+      strict:
+        description: "Run advisory checks in strict mode"
+        required: true
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+
+permissions:
+  contents: read
+
+jobs:
+  ai-governance-smoke:
+    name: AI governance advisory smoke
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Python version
+        shell: bash
+        run: python --version
+
+      - name: Run text encoding check
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/ai-governance/check_text_encoding.py \
+            AGENTS.md \
+            .agents/README.md \
+            docs/05-ai-project-os/skills/README.md \
+            tools/ai-governance/check_agent_assets.py \
+            tools/ai-governance/check_pr_writeback.py \
+            tools/ai-governance/check_atomic_issue.py
+
+      - name: Run agent assets check
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.strict }}" == "true" ]]; then
+            python tools/ai-governance/check_agent_assets.py --strict
+          else
+            python tools/ai-governance/check_agent_assets.py
+          fi
+
+      - name: Run PR write-back template check
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/ai-governance/check_pr_writeback.py
