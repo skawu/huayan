@@ -2,21 +2,23 @@
 
 #include "HyBusMessage.h"
 
-#include <QObject>
-#include <QString>
+#include <vector>
 
 namespace Huayan::Messaging {
 
-class HyEmbeddedBus : public QObject {
-    Q_OBJECT
-
+class HyBusListener {
 public:
-    explicit HyEmbeddedBus(QObject* parent = nullptr);
+    virtual ~HyBusListener() = default;
+    virtual void onBusMessage(const HyBusMessage& message) = 0;
+};
 
-    void publish(const HyBusMessage& message);
+class HyEmbeddedBus {
+public:
+    void addListener(HyBusListener* listener);
+    void publish(const HyBusMessage& message) const;
 
-signals:
-    void messagePublished(const Huayan::Messaging::HyBusMessage& message);
+private:
+    std::vector<HyBusListener*> m_listeners;
 };
 
 } // namespace Huayan::Messaging
