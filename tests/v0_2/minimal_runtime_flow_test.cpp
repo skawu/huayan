@@ -14,6 +14,11 @@ class HyV02MinimalRuntimeFlowTest : public QObject {
     Q_OBJECT
 
 private slots:
+    void initTestCase()
+    {
+        qRegisterMetaType<Huayan::Binding::HyBindingUpdate>("Huayan::Binding::HyBindingUpdate");
+    }
+
     void mockSparkplugValueUpdatesBoundRuntimeProperty()
     {
         Huayan::Project::HyProjectDocument doc;
@@ -60,8 +65,6 @@ private slots:
         QCOMPARE(update.value.toDouble(), 12.5);
     }
 };
-
-Q_DECLARE_METATYPE(Huayan::Binding::HyBindingUpdate)
 
 QTEST_MAIN(HyV02MinimalRuntimeFlowTest)
 #include "minimal_runtime_flow_test.moc"
