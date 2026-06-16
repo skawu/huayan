@@ -2,13 +2,7 @@ add_library(hy_adapters STATIC
     mock-sparkplug/HyMockSparkplugAdapter.cpp
 )
 
-target_sources(hy_adapters
-    PUBLIC
-        FILE_SET HEADERS
-        BASE_DIRS ${CMAKE_CURRENT_SOURCE_DIR}
-        FILES
-            mock-sparkplug/HyMockSparkplugAdapter.h
-)
+target_include_directories(hy_adapters PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 target_link_libraries(hy_adapters PUBLIC hy_messaging)
 
