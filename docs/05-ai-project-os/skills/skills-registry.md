@@ -3,80 +3,111 @@
 > Status: active
 > Language: CN
 > Maintainer: Project Owner
-> Issue: #681
-> Last updated: 2026-06-15
+> Owner Issue: #681
+> Applies to: `.agents/skills/*/SKILL.md`
+> Last updated: 2026-06-16
 
-本文是 Huayan Skills 的治理清单。`.agents/README.md` 继续作为 AI Agent 资产目录入口，本文件负责记录 Skill 的状态、风险、来源和使用边界。
+本文是 Huayan / OpenHuayan AI Project OS 的 **Skills 目标基线**。
+
+它定义项目允许存在的 Skill、目标职责、风险等级、执行权限、Owner Gate 要求、3O 适配位置和不可突破边界。
+
+本文不记录治理过程，不记录临时偏差，不作为逐项整改日志。实际 Skill 内容与本目标基线不一致时，应在 GitHub Issue / PR 中记录偏差，并通过独立 PR 修正 Skill 或修正本基线。
 
 ---
 
-## 字段说明
+## 1. 文档定位
+
+| 文档 | 定位 |
+|---|---|
+| `.agents/README.md` | AI Agent 资产入口与快速索引。 |
+| `skill-governance-standard.md` | Skill 生命周期、准入、禁用、外部引用、变更流程和验证要求。 |
+| `skills-registry.md` | Skills 目标基线：定义允许的 Skill、目标职责、权限边界和控制要求。 |
+| `tool-adapter-policy.md` | OpenSpec、OpenCode、Oh-My-OpenAgent 等工具适配策略。 |
+
+---
+
+## 2. 基线原则
+
+1. Registry 定义目标状态，不写过程流水账。
+2. 具体 Skill 可以落后于目标基线，但偏差必须记录到 GitHub Issue / PR，不混入 Registry 正文。
+3. `active` 表示目标上可在边界内使用，不表示可自由执行。
+4. `restricted` 表示目标上必须绑定明确 Issue / PR 范围。
+5. `manual-only` 表示目标上只能人工执行，Agent 只能提供检查清单或记录。
+6. Owner Gate 为 `required` 的 Skill，不得由 Agent 自批。
+7. 3O 工具体系必须服从 `atomic-task-gate`、GitHub Issue / PR、Owner Gate 和验证证据。
+8. 外部 Skill Pack 默认不进入目标基线；完成专项审查和 Owner Gate 后，才可登记为 `local-adapted` 或 `external-reference`。
+
+---
+
+## 3. 字段定义
 
 | 字段 | 说明 |
 |---|---|
-| Skill | `.agents/skills/<skill>/SKILL.md` 的目录名 |
-| Category | Core / Workflow / Planning / Review / Governance / Debug / Utility / Design / Migration |
-| Status | proposal / active / restricted / deprecated / archived / blocked |
-| Risk | low / medium / high / owner-gate |
-| Source | local / local-adapted / external-reference |
-| Auto execution | 是否允许在 Issue 范围内自动执行 |
-| Owner Gate | not-required / conditional / required |
-| Validation | 最低验证要求 |
-| Governance note | 治理备注 |
+| Skill | `.agents/skills/<skill>/SKILL.md` 的目录名。 |
+| Target role | 该 Skill 在 Huayan 中的目标职责。 |
+| 3O position | 与 OpenSpec、OpenCode、Oh-My-OpenAgent 的目标关系。 |
+| Target status | 目标状态：proposal / active / restricted / deprecated / archived / blocked。 |
+| Risk class | 风险等级：low / medium / high / owner-gate。 |
+| Execution mode | 执行模式：no / yes-scoped / manual-only / blocked。 |
+| Owner Gate | not-required / conditional / required。 |
+| Required evidence | 最低证据要求。 |
+| Non-negotiable boundary | 不可突破边界。 |
+
+生命周期、准入、禁用和变更流程的制度性定义见 `skill-governance-standard.md`。
 
 ---
 
-## Registry
+## 4. Target Skills Catalog
 
-| Skill | Category | Status | Risk | Source | Auto execution | Owner Gate | Validation | Governance note |
+| Skill | Target role | 3O position | Target status | Risk class | Execution mode | Owner Gate | Required evidence | Non-negotiable boundary |
 |---|---|---|---|---|---|---|---|---|
-| atomic-task-gate | Planning | active | medium | local | no | conditional | Issue gate comment | 执行前判定，不直接改文件 |
-| audit | Governance | restricted | high | local | no | conditional | Review evidence | 审计类 Skill 只能输出证据和风险，不替代裁决 |
-| branch-cleanup | Governance | restricted | high | local | no | conditional | Branch lifecycle evidence | 只处理已合并 PR 源分支 |
-| branch-lifecycle | Workflow | restricted | high | local | no | conditional | Branch status evidence | 不允许直接推 main |
-| code-review | Review | active | medium | local | no | conditional | Review evidence | 只能复核 PR 范围 |
-| coding | Core | restricted | high | local | yes-scoped | conditional | Build/test or task validation | 仅限已通过 Atomic Task Gate 的 Issue |
-| context-pruning | Utility | active | low | local | no | not-required | Summary check | 只能优化上下文，不得改变事实源 |
-| debug-radar | Debug | active | medium | local | yes-scoped | conditional | Repro / logs / fix evidence | 调试必须绑定 Issue 或 PR |
-| docs-migration | Migration | active | medium | local | yes-scoped | conditional | Link / encoding checks | 仅限窄范围文档迁移 |
-| docs-whisperer | Review | active | low | local | no | not-required | Documentation review evidence | 文档审阅，不替代 PO 裁决 |
-| git-commit | Core | restricted | medium | local | no | conditional | Commit diff review | 生成提交说明，不得绕过 PR |
-| issue-gardener | Workflow | restricted | medium | local | no | conditional | Issue state evidence | 标签和状态变更需可追溯 |
-| issue-splitter | Planning | active | low | local | no | not-required | Split proposal | 拆分建议，不直接执行子任务 |
-| issue-triage | Planning | active | low | local | no | not-required | Intake comment | 接手前分流 |
-| light-omo-workflow | Workflow | restricted | high | local | yes-scoped | required | Runbook checklist | 组织 OpenSpec + OpenCode + OMO 轻量链路，不启用高自治 |
-| local-validation | Core | active | medium | local | yes-scoped | conditional | Validation log | 只运行任务范围内验证 |
-| omo-review | Review | restricted | high | local | no | required | Review evidence | OMO 只做受控复核，不合并、不关闭 |
-| opencode-execution | Core | restricted | high | local | yes-scoped | required | Diff + validation evidence | OpenCode 执行必须受 Issue / Owner Gate 约束 |
-| owner-gate | Governance | active | owner-gate | local | no | required | Owner Gate record | 只能记录和执行裁决，不得自批 |
-| planning | Planning | active | low | local | no | not-required | Plan comment | 计划必须回写 Issue / PR |
-| pr | Workflow | restricted | high | local | no | conditional | PR body + validation | 不允许自动合并 |
-| pr-narrator | Workflow | active | low | local | no | not-required | PR body check | 只生成描述，不改变代码 |
-| qt-cmake-qml-debug | Debug | active | medium | local | yes-scoped | conditional | Build/log evidence | 限 Qt/CMake/QML 调试范围 |
-| release-executor | Workflow | restricted | owner-gate | local | no | required | Release checklist | 发布类任务必须 Owner Gate |
-| repo-cartographer | Utility | active | low | local | no | not-required | Map output | 只做结构梳理 |
-| retrospective-bot | Workflow | active | low | local | no | not-required | Retrospective notes | 只做复盘总结 |
-| screen-recording | Utility | restricted | medium | local | no | conditional | Asset provenance | 涉及素材和隐私需审查 |
-| screenshot-capture | Utility | restricted | medium | local | no | conditional | Asset provenance | 涉及素材和隐私需审查 |
-| spec-aligner | Review | active | medium | local | no | conditional | Spec alignment evidence | 对齐规格，不改规格事实源 |
-| ui-ux-pro-max | Design | restricted | medium | local | yes-scoped | conditional | Design artifact + review | UI/UX 输出需绑定 Issue 和素材授权 |
-| validation | Core | active | medium | local | yes-scoped | conditional | Validation log | 验证失败必须分类并回写 |
+| atomic-task-gate | 判断 Issue 是否达到可执行粒度 | 3O 前置门禁 | active | medium | no | conditional | Issue gate comment | 不改文件；不替代 Owner Gate；Parent / Epic 不直接执行。 |
+| audit | 对交付结果、流程和治理风险做审计 | 3O 后置审计 | restricted | high | no | conditional | Audit report / review evidence | 只输出证据和风险，不替代裁决、不合并、不关闭。 |
+| branch-cleanup | 维护已完成 PR 的源分支 | PR 后置清理 | restricted | high | yes-scoped | conditional | Branch action evidence | 只处理已合并 PR 的源分支；不处理 main、release、长期维护分支。 |
+| branch-lifecycle | 管理任务分支生命周期 | 支撑 OpenCode 分支流程 | restricted | high | yes-scoped | conditional | Branch status evidence | 不直接推 main；非快进、冲突、强制更新风险必须停止并回写。 |
+| code-review | 对 PR 范围内代码和文档进行合并前复核 | OMO / 人工 review 适配 | active | medium | no | conditional | Review comment | 只复核 PR 范围；不合并、不关闭、不替代 audit。 |
+| coding | 在已授权 Issue 范围内完成代码或文档修改 | OpenCode 执行约束 | restricted | high | yes-scoped | conditional | Diff + build/test/task validation | 必须通过 Atomic Task Gate；不得扩大范围；不得绕过 PR。 |
+| context-pruning | 管理长上下文的裁剪和摘要 | 3O 上下文治理 | active | low | no | not-required | Summary check | 只能压缩上下文，不得改变事实源或新增事实。 |
+| debug-radar | 分析和定位运行时、构建、测试问题 | OpenCode 调试辅助 | active | medium | yes-scoped | conditional | Repro / logs / fix evidence | 不得跳过测试或掩盖失败。 |
+| docs-migration | 执行窄范围文档迁移 | 文档执行辅助 | active | medium | yes-scoped | conditional | Link / encoding checks | 只迁移明确范围；不得改写规范事实源。 |
+| docs-whisperer | 对文档表达、结构和清晰度做审阅 | 文档 review 辅助 | active | low | no | not-required | Documentation review evidence | 不改变文档事实含义；不替代 PO 裁决。 |
+| git-commit | 生成提交说明和提交前检查建议 | OpenCode 提交辅助 | restricted | medium | no | conditional | Commit diff review | 不绕过 PR；实际提交必须在授权分支内。 |
+| issue-gardener | 维护 Issue 元数据建议和状态一致性 | Issue 元数据治理 | restricted | medium | no | conditional | Issue state evidence | 默认只提出建议；修改 label/milestone/assignee 必须有明确授权。 |
+| issue-splitter | 将过大需求拆成可执行子任务 | OpenSpec / OMO 拆分前置 | active | low | no | not-required | Split proposal | 不直接执行子任务；不把拆分建议当作已批准范围。 |
+| issue-triage | 接手前分流和初判 Issue | 接手前分流 | active | low | no | not-required | Intake comment | 不从聊天补全缺失验收标准；不替代 Atomic Task Gate。 |
+| light-omo-workflow | 组织轻量 3O 工作流 | 3O 主流程组织 | restricted | high | yes-scoped | required | Runbook checklist | 不启用高自治；不自动合并；不自动关闭 Issue。 |
+| local-validation | 在本地执行任务范围内验证 | PR 前本地验证 | active | medium | yes-scoped | conditional | Validation log | 不用 CI 替代本地验证；不能伪造 PASS。 |
+| omo-review | 使用 OMO 角色进行受控复核 | OMO 受控 review | restricted | high | no | required | Review evidence | 不合并、不关闭、不替代 Owner Gate。 |
+| opencode-execution | 使用 OpenCode 执行已授权任务 | OpenCode 执行约束 | restricted | high | yes-scoped | required | Diff + validation evidence | 不直接推 main；不启用外部链路；不扩大 Issue 范围。 |
+| owner-gate | 记录和执行 Owner 裁决 | 3O 上位人工门禁 | active | owner-gate | manual-only | required | Owner Gate record | Agent 不得自批；不得伪造授权。 |
+| planning | 制定任务计划和执行拆分 | OpenSpec / OMO 规划前置 | active | low | no | not-required | Plan comment | 正式证据必须回写 GitHub；`.omo/` 只能是过程输出。 |
+| pr | 管理 PR 生命周期和交付出口 | OpenCode 交付出口 | restricted | high | no | conditional | PR body + validation | 不自行合并；不绕过 review；不关闭 Issue 伪装完成。 |
+| pr-narrator | 生成或更新 PR 描述 | PR 记录增强 | active | low | no | not-required | PR body check | 只处理 PR body 文案；不创建 PR、不改状态、不改代码。 |
+| qt-cmake-qml-debug | 专项处理 Qt / CMake / QML 调试 | Qt 专项调试 | active | medium | yes-scoped | conditional | Build / log evidence | 不绕过 QML / CMake 验证；不删除失败用例。 |
+| release-executor | 执行发布检查清单 | 发布人工门禁流程 | restricted | owner-gate | manual-only | required | Release checklist | 不自动 tag、不自动 release、不跳过人工验收。 |
+| repo-cartographer | 梳理仓库结构和模块地图 | 仓库理解辅助 | active | low | no | not-required | Map output | 不直接覆盖架构事实源；正式结构变更必须走 PR。 |
+| retrospective-bot | 生成任务复盘和改进建议 | 复盘辅助 | active | low | no | not-required | Retrospective notes | 只输出复盘建议；治理修改必须另开 PR。 |
+| screen-recording | 生成录屏类证据或说明素材 | 发布 / UI 证据辅助 | restricted | medium | no | conditional | Asset provenance | 不提交含隐私、路径、终端、敏感信息的素材。 |
+| screenshot-capture | 生成截图类证据或说明素材 | 发布 / UI 证据辅助 | restricted | medium | no | conditional | Asset provenance | 不提交含隐私、路径、终端、敏感信息的素材。 |
+| spec-aligner | 对齐规格、实现和 Issue 范围 | OpenSpec / Markdown Spec 对齐 | active | medium | no | conditional | Spec alignment evidence | 只输出对齐建议；不直接改 canonical 规范事实源。 |
+| ui-ux-pro-max | 生成 Huayan Qt/QML 工业 UI/UX 设计输出 | UI/UX 设计辅助 | restricted | medium | yes-scoped | conditional | Design artifact + review | 必须绑定 Issue、素材授权和 Huayan 技术栈；不得按通用 Web/Mobile Skill 默认执行。 |
+| validation | 定义通用验证规则和失败分类 | 通用验证规则 | active | medium | yes-scoped | conditional | Validation log | 不伪造、不跳过、不混淆失败分类。 |
 
 ---
 
-## 当前治理结论
+## 5. 偏差处理
 
-1. 31 个 Skill 暂不删除，先全部纳入 Registry。
-2. `restricted` Skill 可用但必须绑定明确 Issue / PR 范围。
-3. `owner-gate` 风险项必须有 Owner Gate 记录后才能执行。
-4. 外部 Skill Pack 默认不进入 Registry 的 active 集合；只能作为 external-reference 另行审查。
-5. 后续 PR 应把 `check_agent_assets.py` 扩展为 Registry 与 `.agents/README.md`、实际目录的一致性检查。
+1. 若实际 `SKILL.md` 与本基线不一致，在 GitHub Issue / PR 中记录偏差。
+2. 若目标基线本身需要调整，必须通过 PR 修改本文件，并说明原因、影响和回滚方式。
+3. 若 Skill 存在安全、许可证、越权或事实源风险，应按 `skill-governance-standard.md` 降级为 deprecated、archived 或 blocked。
+4. Registry 不记录临时执行过程，不记录单次任务结果，不记录已完成/未完成流水账。
 
 ---
 
-## 下一步审查任务
+## 6. 更新规则
 
-- 逐个打开 `.agents/skills/*/SKILL.md`，复核章节完整性。
-- 标记缺少 Validation / Forbidden / Blocked conditions 的 Skill。
-- 审查 `.agents/external/` 中的外部引用，不允许默认启用。
-- 将脚本检查从文件存在性升级为结构一致性检查。
+1. 新增、删除、改名 Skill 时，必须同步更新本 Registry 和 `.agents/README.md`。
+2. 修改 Target status、Risk class、Execution mode 或 Owner Gate 时，必须在 PR 中说明原因和影响。
+3. 引入外部 Skill Pack 时，必须先完成外部引用审查，不得直接进入 active。
+4. 本 Registry 与实际 `.agents/skills/` 目录不一致时，必须优先处理 Registry 漂移。
+5. 本 Registry 的基线字段应逐步纳入 `check_agent_assets.py` 检查。
