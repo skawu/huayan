@@ -101,12 +101,13 @@ if(HUAYAN_BUILD_PLATFORM_CORE)
 endif()
 
 # ── Qt 界面目标（Designer / Runtime）──────────────────────
+# TODO(V0.3): migrate designer/ and runtime/ to apps/designer and apps/runtime after source copy verification.
 if(HUAYAN_BUILD_CORE)
     add_subdirectory(third_party/libmodbus)
     add_subdirectory(shared)
     add_subdirectory(src/i18n)
-    add_subdirectory(apps/designer)
-    add_subdirectory(apps/runtime)
+    add_subdirectory(designer)
+    add_subdirectory(runtime)
     add_subdirectory(src/iec61499)
     add_subdirectory(src/rustfs)
 endif()
