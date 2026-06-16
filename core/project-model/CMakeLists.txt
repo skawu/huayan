@@ -12,9 +12,6 @@ target_sources(hy_project_model
             HyRuntimeModelSnapshot.h
 )
 
-target_link_libraries(hy_project_model
-    PUBLIC
-        Qt6::Core
-)
+target_link_libraries(hy_project_model PUBLIC hy_common)
 
 target_compile_features(hy_project_model PUBLIC cxx_std_20)
