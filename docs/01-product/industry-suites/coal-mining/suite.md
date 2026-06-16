@@ -25,11 +25,7 @@
 
 | 文档 | 作用 |
 |---|---|
-| `../_template/scenario-pack.md` | 场景包模板。 |
-| `../_template/device-pack.md` | 设备包模板。 |
-| `../_template/integration-pack.md` | 接入包模板。 |
-| `../_template/demo-package.md` | 演示包模板。 |
-| `../_template/validation-checklist.md` | 交付验证清单模板。 |
+| `../_template/pack-template.md` | Scenario、Device、Integration、Demo、Delivery 的统一 Pack 模板。 |
 | `tag-naming.md` | 煤矿套件 Tag 命名规范。 |
 | `project-document-example.md` | 煤矿套件 ProjectDocument 映射样例。 |
 

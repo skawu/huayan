@@ -16,11 +16,7 @@
 | 文档 | 用途 |
 |---|---|
 | `architecture-mapping_CN.md` | 套件资产与 Huayan 技术架构映射。 |
-| `_template/scenario-pack.md` | 场景包模板。 |
-| `_template/device-pack.md` | 设备包模板。 |
-| `_template/integration-pack.md` | 接入包模板。 |
-| `_template/demo-package.md` | 演示包模板。 |
-| `_template/validation-checklist.md` | 交付验证清单模板。 |
+| `_template/pack-template.md` | Scenario、Device、Integration、Demo、Delivery 的统一 Pack 模板。 |
 | `coal-mining/suite.md` | 煤矿行业套件规格。 |
 
 ## 2. 套件层级
