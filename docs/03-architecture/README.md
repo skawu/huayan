@@ -5,9 +5,9 @@
 > Maintainer: Project Owner
 > Last updated: 2026-06-16
 > Pair: docs/03-architecture/README_CN.md
-> Issue: #451, #687, #713
+> Issue: #451, #687, #713, #714
 
-This directory is the current entry for Huayan technical architecture, model, Runtime boundary, Designer boundary, deployment-structure, repository-structure governance, and resource-boundary documents.
+This directory is the current entry for Huayan technical architecture, model, Runtime boundary, Designer boundary, deployment-structure, repository-structure governance, resource-boundary, and shared-service boundary documents.
 
 ## Who This Directory Serves
 
@@ -18,7 +18,7 @@ This directory is the current entry for Huayan technical architecture, model, Ru
 ## Directory Responsibility
 
 - Hold current technical architecture and ProjectDocument model fact sources.
-- Explain Runtime, Designer, protocol, deployment, embedded-backend, repository-structure, and resource boundaries.
+- Explain Runtime, Designer, protocol, deployment, embedded-backend, repository-structure, resource, and shared-service boundaries.
 - Keep architecture decisions separate from product planning, development workflow, and release evidence.
 
 ## Recommended Starting Points
@@ -31,6 +31,7 @@ This directory is the current entry for Huayan technical architecture, model, Ru
 | `deployment-architecture.md` | Deployment boundary and current deployment model. |
 | `repository-structure-governance.md` | Repository directory fact source, target structure, naming boundary, shared/resource/tool directory governance baseline. |
 | `resources-qrc-inventory.md` | `resources.qrc` inventory, resource grouping strategy, and qrc split sequencing. |
+| `shared-service-contracts-boundary.md` | `shared/core/services` classification, service contracts boundary, and staged migration sequence. |
 
 ## What Should Not Go Here
 

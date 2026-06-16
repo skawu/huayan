@@ -5,9 +5,9 @@
 > Maintainer: Project Owner
 > Last updated: 2026-06-16
 > Pair: docs/03-architecture/README.md
-> Issue: #451, #687, #713
+> Issue: #451, #687, #713, #714
 
-本目录是 Huayan 当前技术架构、模型、Runtime 边界、Designer 边界、部署结构、仓库目录结构治理和资源边界治理文档的统一入口。
+本目录是 Huayan 当前技术架构、模型、Runtime 边界、Designer 边界、部署结构、仓库目录结构治理、资源边界治理和 shared service 边界治理文档的统一入口。
 
 ## 服务对象
 
@@ -18,7 +18,7 @@
 ## 目录职责
 
 - 保存当前技术架构与 ProjectDocument 模型事实源。
-- 说明 Runtime、Designer、协议、部署、embedded backend、仓库目录结构和资源边界。
+- 说明 Runtime、Designer、协议、部署、embedded backend、仓库目录结构、资源和 shared service 边界。
 - 将架构决策与产品规划、开发流程和发布证据分离。
 
 ## 推荐阅读入口
@@ -31,6 +31,7 @@
 | `deployment-architecture.md` | 部署边界与当前部署模型。 |
 | `repository-structure-governance.md` | 仓库目录事实源、目标结构、命名边界、shared / 资源 / 工具目录治理基线。 |
 | `resources-qrc-inventory.md` | `resources.qrc` 清单、资源分组策略与后续 qrc 拆分顺序。 |
+| `shared-service-contracts-boundary.md` | `shared/core/services` 分类、service contracts 边界与分阶段迁移顺序。 |
 
 ## 不应放入本目录的内容
 
