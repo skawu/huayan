@@ -1,18 +1,19 @@
 #pragma once
 
-#include <QString>
-#include <QVariant>
-#include <QMap>
-#include <QDateTime>
+#include "../../common/HyValue.h"
+
+#include <chrono>
+#include <map>
+#include <string>
 
 namespace Huayan::Messaging {
 
 class HyBusMessage {
 public:
-    QString topic;
-    QString schema;
-    QMap<QString, QVariant> payload;
-    QDateTime timestamp;
+    std::string topic;
+    std::string schema;
+    std::map<std::string, Huayan::Core::HyValue> payload;
+    std::chrono::system_clock::time_point timestamp;
 };
 
 } // namespace Huayan::Messaging
