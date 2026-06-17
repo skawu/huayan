@@ -171,7 +171,7 @@ jobs:
         run: >
           cmake -B build
           -DCMAKE_BUILD_TYPE=Release
-          -DHUAYAN_BUILD_CORE=OFF
+          -DHUAYAN_BUILD_CORE=ON
           -DHUAYAN_BUILD_GATEWAYS=ON
           -DHUAYAN_BUILD_REALTIME=OFF
           -DHUAYAN_BUILD_PROJECT_MGMT=OFF
@@ -211,7 +211,7 @@ jobs:
         run: >
           cmake -B build
           -DCMAKE_BUILD_TYPE=Release
-          -DHUAYAN_BUILD_CORE=OFF
+          -DHUAYAN_BUILD_CORE=ON
           -DHUAYAN_BUILD_GATEWAYS=ON
           -DHUAYAN_BUILD_REALTIME=OFF
           -DHUAYAN_BUILD_PROJECT_MGMT=OFF

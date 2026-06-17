@@ -112,7 +112,9 @@ endif()
 # ── Qt 界面目标（Designer / Runtime）──────────────────────
 if(HUAYAN_BUILD_CORE)
     if(HUAYAN_BUILD_MODBUS)
-        find_path(HUAYAN_LIBMODBUS_INCLUDE_DIR modbus.h)
+        find_path(HUAYAN_LIBMODBUS_INCLUDE_DIR modbus.h
+            PATH_SUFFIXES modbus
+        )
         find_library(HUAYAN_LIBMODBUS_LIBRARY NAMES modbus libmodbus)
 
         if(HUAYAN_LIBMODBUS_INCLUDE_DIR AND HUAYAN_LIBMODBUS_LIBRARY)
