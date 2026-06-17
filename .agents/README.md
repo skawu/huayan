@@ -1,95 +1,102 @@
-# Huayan AI Agent 资产目录
+# Huayan AI Agent 资产入口
 
-> 状态：规范
-> 语言：中文（文件名/路径/命令/API 名称/许可证标识/代码块保留英文）
-> 维护人：Project Owner
-> 最后更新：2026-06-15
+`.agents/README.md` 是 Huayan AI Agent 资产入口与快速索引，用于帮助 Agent 快速定位本地规则、Skills、命令模板和辅助材料。
 
-`.agents/` 是 Huayan **唯一规范**的 AI Agent 资产目录。
+正式 Skills 基线以 `docs/05-ai-project-os/skills/skills-registry.md` 为准。本文只提供入口索引与执行边界，不替代 Registry、GitHub Issue、GitHub PR 或 Owner Gate 记录。
 
-它不是 AI Project OS 制度本体，而是制度落地所需的规则、技能、命令模板和示例资产目录。
+## 文档定位
 
-工具专用目录（`.opencode/`、`.claude/` 等）仅作为兼容层，不得作为事实源。
+`.agents/` 保存 Huayan AI Agent 执行所需的本地资产，包括规则、Skills、命令模板、示例和工具适配材料。
 
-## 继承关系
+- `AGENTS.md` 是项目 AI Agent 的唯一根入口。
+- `.agents/README.md` 是 `.agents/` 资产快速索引。
+- `.agents/rules/` 保存本地规则入口。
+- `.agents/skills/` 保存可复用 Skills。
+- `docs/05-ai-project-os/skills/skills-registry.md` 定义 Skills 正式基线、默认执行链和按需辅助 Skills。
+- GitHub Issue / PR 是任务事实、验证证据和交付结论的正式事实源。
 
-`.agents/` 必须继承以下主链，不得覆盖或替代：
+## 默认执行链
+
+默认执行链用于日常 Huayan AI 任务，从接手、计划、分支、实现、验证、PR 到复核形成闭环。
+
+| Skill | 职责 |
+|---|---|
+| `task-intake` | 判断 Issue 是否清楚、可执行、可验证，识别拆分需求、Owner Gate 需求和 OpenCode 适配性。 |
+| `owner-gate` | 处理安全、许可、外部依赖、架构、发布、凭据、保护分支等人工裁决事项。 |
+| `planning` | 明确任务范围、不做范围、依赖关系、验证路径、风险点和 PR 交付标准。 |
+| `git-flow` | 管理任务分支、工作区状态、暂存差异、commit、push、sync、冲突和分支清理交接。 |
+| `coding` | 在授权 Issue / PR 范围内完成代码、文档、配置或构建文件修改。 |
+| `validation` | 执行本地验证、分类失败原因、记录 NOT-RUN 原因并形成验证证据。 |
+| `github-pr-flow` | 创建或更新 PR，维护 PR body，关联 Issue，回写变更摘要、验证证据、风险和阻塞状态。 |
+| `code-review` | 对 PR 范围进行合并前复核，覆盖正确性、安全、Qt/QML/CMake、CI workflow 和验收标准。 |
+| `qt-cmake-qml-debug` | 在 Qt、QML、CMake、resources.qrc、qmldir、启动链路或运行时加载问题出现时介入。 |
+| `context-pruning` | 在上下文过大、事实源混乱或任务跨越多个记录时介入，保留必要事实源和验证证据。 |
+
+## 按需辅助 Skills
+
+按需辅助 Skills 不进入默认执行链，只在 GitHub Issue / PR 明确需要或当前任务自然触发时使用。
+
+| Skill | 触发场景 |
+|---|---|
+| `audit` | 需要对交付结果、流程边界、风险、验证证据或 CI/CD 配置做审计式检查。 |
+| `issue-gardener` | 需要检查或维护 Issue 标签、里程碑、负责人、状态和可执行性记录。 |
+| `light-omo-workflow` | 需要轻量组织 OpenSpec、OpenCode、Oh-My-OpenAgent / OMO 协作流程。 |
+| `omo-review` | 需要 OMO 多角色辅助复核 PR 或方案，但不授予合并、关闭或 Owner Gate 权限。 |
+| `release-executor` | 需要执行发布检查清单、发布证据整理或人工发布准备。 |
+| `repo-cartographer` | 需要梳理仓库结构、CMake target、QML/qrc 关系或架构层级。 |
+| `spec-aligner` | 需要对齐规格、Issue、验收标准和实现范围。 |
+| `docs-migration` | 需要执行明确范围内的文档移动、索引调整或链接修正。 |
+| `ui-ux-pro-max` | 需要 Huayan 工业 Qt/QML UI/UX 设计、评审或高保真交互方案。 |
+| `evidence-capture` | 需要采集截图、录屏、UI 证明、演示材料或可视化验收证据。 |
+
+## 通用边界
+
+所有 Skills 与 Agent 执行均必须遵守以下边界：
+
+- 不直接写 `main`。
+- 不自动合并 PR。
+- 不自动关闭 Issue。
+- 不伪造验证结果。
+- 不绕过 Owner Gate。
+- 不把聊天记录当作正式事实源。
+- 不把 `.omo` 过程输出当作长期事实源。
+- 不扩大 Issue / PR 范围。
+- 不提交 API 密钥、token、证书、密码、生产配置或客户数据。
+- 不删除日志、测试、断言或错误处理来掩盖失败。
+
+## 使用顺序
+
+最终态执行链如下：
 
 ```text
-AGENTS.md
-  → docs/05-ai-project-os/README.md / README_CN.md
-  → docs/05-ai-project-os/ai-project-os-core.md
-  → docs/05-ai-project-os/huayan-implementation-profile.md
-  → docs/05-ai-project-os/tool-adapter-policy.md
+task-intake
+-> owner-gate
+-> planning
+-> git-flow
+-> coding
+-> validation
+-> github-pr-flow
+-> code-review
+-> merge by Owner / Maintainer
 ```
 
-含义：
+`qt-cmake-qml-debug` 在 Qt、QML、CMake、资源注册、启动链路或运行时加载问题出现时介入。
 
-- `rules/` 是规则资产，不是第二套制度源头。
-- `skills/` 是可复用执行技能，不是任务事实源。
-- `commands/` 是命令模板，不得绕过 GitHub Issue / PR。
-- `external/` 是外部 Skill / Plugin 评估记录，不代表默认启用。
-- 任何工具适配、外部 Skill、MCP、Webhook 或自动化能力，都必须服从 `tool-adapter-policy.md`。
+`context-pruning` 在上下文过大、事实源混乱、历史记录过多或验证证据分散时介入。
 
-## 目录结构
+## 事实源与验证证据
 
-```
-.agents/
-  README.md            本文件
-  rules/               按领域划分的项目规则
-  skills/              可复用的任务技能（SKILL.md）
-  commands/            命令模板
-  templates/           模板文件
-  examples/            使用示例
-  external/            外部 Skill / Plugin 评估记录
-  scripts/             兼容同步脚本
-```
+- 任务目标、验收标准、Owner Gate 状态和阻塞结论以 GitHub Issue / PR 为准。
+- PR body 必须记录变更范围、不做范围、验证结果、风险和后续限制。
+- 本地验证必须记录命令、结果和失败分类；未运行项必须写明 NOT-RUN 原因。
+- Skills 可约束执行方式，但不授予越权操作权限。
 
-## 入口
+## 3O 工作体系
 
-以仓库根目录 `AGENTS.md` 为起点，然后按 AI Project OS 制度主链读取 Core / Huayan Profile / Tool Adapter Policy，最后进入此目录获取详细规则和资产。
+Huayan Skills 面向 3O 工作体系：
 
-## Skills 治理入口
+- OpenSpec：用于需求澄清、规格表达、任务拆分和验收标准输入。
+- OpenCode：用于授权任务分支上的代码、文档和配置修改。
+- Oh-My-OpenAgent / OMO：用于流程组织、复核、上下文管理和 GitHub 回写。
 
-Skills 的准入、状态、风险等级、Owner Gate 和外部引用边界由以下文件治理：
-
-- `docs/05-ai-project-os/skills/skill-governance-standard.md`
-- `docs/05-ai-project-os/skills/skills-registry.md`
-
-`.agents/README.md` 保留 Skills 快速索引；Registry 负责结构化治理清单。两者必须保持一致。
-
-## Skills 索引（共 31 个）
-
-| Skill | Category | 描述 |
-|-------|----------|------|
-| atomic-task-gate | Planning | Atomic Task Gate 判定 |
-| audit | Governance | 审计 AI Agent 输出 |
-| branch-cleanup | Governance | 删除已合并 PR 的源分支 |
-| branch-lifecycle | Workflow | 管理分支创建、同步和清理 |
-| code-review | Review | 系统化代码和 PR 复核 |
-| coding | Core | 按项目约定实现 C++20/QML 代码 |
-| context-pruning | Utility | 优化上下文选择 |
-| debug-radar | Debug | C++ 和 QML 运行时调试 |
-| docs-migration | Migration | 执行窄范围文档迁移 |
-| docs-whisperer | Review | 文档清晰度和准确性复核 |
-| git-commit | Core | 生成一致的 git commit |
-| issue-gardener | Workflow | 维护 Issue 标签和状态 |
-| issue-splitter | Planning | 将大 Issue 拆成 Atomic Task |
-| issue-triage | Planning | 接手前分流 Issue |
-| light-omo-workflow | Workflow | 执行轻量 OpenSpec + OpenCode + OMO 工作流 |
-| local-validation | Core | 运行局部验证 |
-| omo-review | Review | 使用 OMO 复核角色进行受控 PR 复核 |
-| opencode-execution | Core | 在 Issue 范围内执行 OpenCode 修改 |
-| owner-gate | Governance | 执行 Owner Gate 审查 |
-| planning | Planning | 分解任务和制定计划 |
-| pr | Workflow | 管理 PR 生命周期 |
-| pr-narrator | Workflow | 生成 PR 描述 |
-| qt-cmake-qml-debug | Debug | Qt/CMake/QML 调试 |
-| release-executor | Workflow | 执行发布流程 |
-| repo-cartographer | Utility | 映射仓库结构 |
-| retrospective-bot | Workflow | 复盘协助 |
-| screen-recording | Utility | 录制技术屏幕 |
-| screenshot-capture | Utility | 截图采集 |
-| spec-aligner | Review | 规格与实现对齐 |
-| ui-ux-pro-max | Design | 工业 Qt QML UI/UX 设计 |
-| validation | Core | 执行范围内验证 |
+3O 工作体系下，默认执行链只加载必要 Skill；按需辅助 Skills 仅在任务明确需要时介入。
