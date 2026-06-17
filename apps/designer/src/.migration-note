@@ -1,1 +1,0 @@
-Source files are being migrated from /designer/src to /apps/designer/src. The full move uses Git tree entries to preserve existing blob contents.

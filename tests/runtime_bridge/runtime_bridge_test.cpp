@@ -1,4 +1,4 @@
-#include "../../runtime/src/bridge/HyRuntimeBridge.h"
+#include "../../apps/runtime/src/bridge/HyRuntimeBridge.h"
 
 #include <QSignalSpy>
 #include <QTest>
