@@ -11,7 +11,7 @@
 namespace huayan {
 
 I18nManager::I18nManager()
-    : baseDir_("src/i18n")
+    : baseDir_("apps/common/i18n")
     , currentLocale_("zh-CN")
 {
     // Discover available locale files on initialization
