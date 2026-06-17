@@ -5,7 +5,7 @@
 > Maintainer: Project Owner
 > Owner Issue: #681
 > Applies to: `.agents/skills/*/SKILL.md`
-> Last updated: 2026-06-16
+> Last updated: 2026-06-17
 
 本文是 Huayan / OpenHuayan AI Project OS 的 **Skills 目标基线**。
 
@@ -36,6 +36,7 @@
 6. Owner Gate 为 `required` 的 Skill，不得由 Agent 自批。
 7. 3O 工具体系必须服从 `atomic-task-gate`、GitHub Issue / PR、Owner Gate 和验证证据。
 8. 外部 Skill Pack 默认不进入目标基线；完成专项审查和 Owner Gate 后，才可登记为 `local-adapted` 或 `external-reference`。
+9. Registry 中存在的 Skill 不等于默认执行链。默认执行链只包含最小可用 Skill Pack，其余 Skill 必须按需触发或继续验证价值。
 
 ---
 
@@ -95,19 +96,79 @@
 
 ---
 
-## 5. 偏差处理
+## 5. 使用分层与默认启用策略
+
+本 Registry 保留 31 个目标 Skill，但默认执行链只启用最小可用 Skill Pack。未进入默认包的 Skill 不代表无效，而是必须按需触发、继续验证价值，或进入合并 / 降级 / 归档候选。
+
+### 5.1 默认最小 Skill Pack
+
+默认最小包用于日常 AI 开发闭环，优先保证任务边界、分支安全、PR 交付、验证证据和 Qt 工程调试能力。
+
+| Tier | Skill | 说明 |
+|---|---|---|
+| Core | atomic-task-gate | 判断是否可执行。 |
+| Core | owner-gate | 人工裁决上位门禁。 |
+| Core | planning | 计划和拆分，但不替代授权。 |
+| Core | coding | 代码实现边界。 |
+| Core | git-commit | 提交前检查和 main 写入红线。 |
+| Core | branch-lifecycle | 分支生命周期和风险停止条件。 |
+| Core | pr | PR 交付出口。 |
+| Core | validation | 通用验证规则和失败分类。 |
+| Core | local-validation | 本地验证证据。 |
+| Core | opencode-execution | OpenCode / Coding Agent 执行边界。 |
+| Engineering | qt-cmake-qml-debug | Huayan Qt / QML / CMake 高频专项。 |
+| Review | code-review | PR 范围复核。 |
+| Context | context-pruning | 长上下文裁剪，不改变事实。 |
+
+### 5.2 按需启用 Skill
+
+以下 Skill 不进入默认执行链。只有当 Issue / PR 明确需要对应能力时才启用。
+
+| Skill | 触发条件 |
+|---|---|
+| audit | 需要后置审计或治理风险报告。 |
+| branch-cleanup | 需要处理已合并 PR 的源分支清理。 |
+| debug-radar | 非 Qt 专项的构建、运行、测试问题定位。 |
+| docs-migration | 明确范围的文档迁移。 |
+| issue-gardener | Issue 元数据建议或授权修改。 |
+| issue-splitter | 大 Issue 需要拆分。 |
+| light-omo-workflow | 明确需要轻量 3O 流程组织。 |
+| local-validation | 已在默认包，按任务要求实际执行。 |
+| omo-review | 需要受控 OMO 复核。 |
+| release-executor | 发布检查和人工门禁。 |
+| repo-cartographer | 新 Agent 接手或架构地图梳理。 |
+| spec-aligner | 需要规格、Issue、实现对齐。 |
+| ui-ux-pro-max | Huayan Qt/QML 工业 UI/UX 设计任务。 |
+
+### 5.3 合并、降级或归档候选
+
+以下 Skill 应先进入必要性复核，不应在缺少具体场景时默认触发。
+
+| Skill | 候选处理 | 原因 |
+|---|---|---|
+| docs-whisperer | 合并 / 降级候选 | 与 docs-migration、pr-narrator 存在表达类重叠。 |
+| pr-narrator | 合并候选 | 只处理 PR body 文案，可能并入 pr。 |
+| retrospective-bot | 降级候选 | 没有固定复盘流程前，作为 reference 更合适。 |
+| screen-recording | 合并候选 | 可与 screenshot-capture 合并为 evidence-capture。 |
+| screenshot-capture | 合并候选 | 可与 screen-recording 合并为 evidence-capture。 |
+| issue-triage | 合并候选 | 与 issue-gardener / issue-splitter 边界重叠。 |
+
+---
+
+## 6. 偏差处理
 
 1. 若实际 `SKILL.md` 与本基线不一致，在 GitHub Issue / PR 中记录偏差。
 2. 若目标基线本身需要调整，必须通过 PR 修改本文件，并说明原因、影响和回滚方式。
 3. 若 Skill 存在安全、许可证、越权或事实源风险，应按 `skill-governance-standard.md` 降级为 deprecated、archived 或 blocked。
 4. Registry 不记录临时执行过程，不记录单次任务结果，不记录已完成/未完成流水账。
+5. 若默认最小 Skill Pack 与实际执行经验不匹配，应通过 PR 调整本 Registry 的使用分层。
 
 ---
 
-## 6. 更新规则
+## 7. 更新规则
 
 1. 新增、删除、改名 Skill 时，必须同步更新本 Registry 和 `.agents/README.md`。
-2. 修改 Target status、Risk class、Execution mode 或 Owner Gate 时，必须在 PR 中说明原因和影响。
+2. 修改 Target status、Risk class、Execution mode、Owner Gate 或使用分层时，必须在 PR 中说明原因和影响。
 3. 引入外部 Skill Pack 时，必须先完成外部引用审查，不得直接进入 active。
 4. 本 Registry 与实际 `.agents/skills/` 目录不一致时，必须优先处理 Registry 漂移。
 5. 本 Registry 的基线字段应逐步纳入 `check_agent_assets.py` 检查。
