@@ -18,9 +18,18 @@ FORBIDDEN_ROOT_DIRS = {
     "runtime": "Application entrypoints must live under apps/runtime.",
 }
 
+FORBIDDEN_PATHS = {
+    "src/iec61499": "IEC 61499 extension code must live under extensions/iec61499.",
+    "src/rustfs": "RustFS integration code must live under integrations/rustfs.",
+    "src/i18n": "Qt application i18n code must live under apps/common/i18n.",
+}
+
 REQUIRED_DIRS = [
+    "apps/common/i18n",
     "apps/designer",
     "apps/runtime",
+    "extensions/iec61499",
+    "integrations/rustfs",
 ]
 
 
@@ -31,6 +40,11 @@ def main() -> int:
         path = ROOT / dirname
         if path.exists():
             errors.append(f"Forbidden root directory exists: {dirname}/. {reason}")
+
+    for dirname, reason in FORBIDDEN_PATHS.items():
+        path = ROOT / dirname
+        if path.exists():
+            errors.append(f"Forbidden path exists: {dirname}/. {reason}")
 
     for dirname in REQUIRED_DIRS:
         path = ROOT / dirname

@@ -37,7 +37,7 @@ public:
     QString currentLocale() const;
 
     /// Set the base directory for language files.
-    /// Defaults to "src/i18n/" relative to the application dir.
+    /// Defaults to "apps/common/i18n/" relative to the application dir.
     void setBaseDir(const QString &path);
 
     /// Returns the base directory path.

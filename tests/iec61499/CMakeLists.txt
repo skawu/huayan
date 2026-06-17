@@ -34,7 +34,7 @@ macro(huayan_add_iec61499_test TEST_NAME)
 
     target_include_directories(${TEST_NAME}
         PRIVATE
-        ${CMAKE_SOURCE_DIR}/src/iec61499
+        ${CMAKE_SOURCE_DIR}/extensions/iec61499
     )
 
     if(IEC61499_TEST_COMPILE_DEFINITIONS)

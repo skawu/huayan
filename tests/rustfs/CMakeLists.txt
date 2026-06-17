@@ -17,7 +17,7 @@ target_link_libraries(RUSTFS_INTERFACE_TEST
 
 target_include_directories(RUSTFS_INTERFACE_TEST
     PRIVATE
-    ${CMAKE_SOURCE_DIR}/src/rustfs
+    ${CMAKE_SOURCE_DIR}/integrations/rustfs
 )
 
 add_test(NAME RUSTFS_INTERFACE_TEST
