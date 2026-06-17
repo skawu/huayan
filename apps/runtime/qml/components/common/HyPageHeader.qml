@@ -1,7 +1,7 @@
-﻿pragma ComponentBehavior: Bound
+pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../../../../../shared/qml/components/display" as SharedDisplay
+import "../../../../common/qml/components/display" as SharedDisplay
 
 SharedDisplay.HyPageHeader {
 }

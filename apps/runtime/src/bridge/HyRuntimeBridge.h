@@ -1,8 +1,8 @@
 #pragma once
 
-#include "../../../core/binding/HyBindingService.h"
-#include "../../../core/binding/HyBindingUpdate.h"
-#include "../../../core/common/HyValue.h"
+#include "../../../../src/binding/HyBindingService.h"
+#include "../../../../src/binding/HyBindingUpdate.h"
+#include "../../../../src/platform/common/HyValue.h"
 
 #include <QObject>
 #include <QString>

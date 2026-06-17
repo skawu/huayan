@@ -1,9 +1,9 @@
 #pragma once
 
 #include "HyMqttBridgeServiceConfig.h"
-#include "../../../core/messaging/bus/HyEmbeddedBus.h"
-#include "../../../gateways/core/HyGatewayRuntime.h"
-#include "../../../gateways/adapters/mqtt/HyMqttAdapter.h"
+#include "../../../src/messaging/bus/HyEmbeddedBus.h"
+#include "../../../src/gateways/core/HyGatewayRuntime.h"
+#include "../../../src/gateways/adapters/mqtt/HyMqttAdapter.h"
 
 #include <memory>
 #include <string>

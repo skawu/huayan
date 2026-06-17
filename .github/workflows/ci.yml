@@ -75,13 +75,13 @@ jobs:
               break
             fi
 
-            if [[ "$file" == *.cpp || "$file" == *.h || "$file" == *.hpp || "$file" == *.cxx || "$file" == CMakeLists.txt || "$file" == */CMakeLists.txt || "$file" == cmake/* || "$file" == shared/* || "$file" == designer/* || "$file" == runtime/* || "$file" == tests/* || "$file" == resources.qrc ]]; then
+            if [[ "$file" == *.cpp || "$file" == *.h || "$file" == *.hpp || "$file" == *.cxx || "$file" == CMakeLists.txt || "$file" == */CMakeLists.txt || "$file" == cmake/* || "$file" == src/* || "$file" == apps/* || "$file" == services/* || "$file" == tests/* || "$file" == resources.qrc ]]; then
               category="code"
               requires_qt_build="true"
               continue
             fi
 
-            if [[ "$file" == *.qml || "$file" == qml/* || "$file" == assets/ui/* ]]; then
+            if [[ "$file" == *.qml || "$file" == qml/* || "$file" == assets/* || "$file" == apps/common/qml/* ]]; then
               if [[ "$category" != "code" ]]; then
                 category="qml-or-ui"
               fi

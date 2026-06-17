@@ -47,7 +47,7 @@ int main(int argc, char *argv[]) {
     app.setApplicationName("Huayan SCADA Designer");
     app.setApplicationVersion("V1.0.0.0");
     app.setOrganizationName("Huayan Tech");
-    app.setWindowIcon(QIcon(QStringLiteral(":/shared/resources/icons/huayan_app_logo.svg")));
+    app.setWindowIcon(QIcon(QStringLiteral(":/assets/resources/icons/huayan_app_logo.svg")));
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("Huayan SCADA Designer"));

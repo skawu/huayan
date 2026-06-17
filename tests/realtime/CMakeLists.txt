@@ -14,7 +14,7 @@ add_executable(huayan_realtime_test
 
 target_include_directories(huayan_realtime_test PRIVATE
     ${CMAKE_SOURCE_DIR}/services/realtime/src
-    ${CMAKE_SOURCE_DIR}/gateways/mqtt-bus
+    ${CMAKE_SOURCE_DIR}/src/gateways/mqtt-bus
 )
 
 target_compile_features(huayan_realtime_test PRIVATE cxx_std_20)

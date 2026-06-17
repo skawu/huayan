@@ -1,7 +1,7 @@
-﻿pragma ComponentBehavior: Bound
+pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../../../../../shared/qml/components/process" as SharedProcess
+import "../../../../common/qml/components/process" as SharedProcess
 
 SharedProcess.IndustrialConveyorSegment {
 }

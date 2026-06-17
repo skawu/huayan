@@ -16,7 +16,7 @@ function(huayan_add_unit_test target source)
     )
     target_include_directories(${target}
         PRIVATE
-        ${CMAKE_SOURCE_DIR}/shared
+        ${CMAKE_SOURCE_DIR}/src/common
     )
     add_test(NAME ${target} COMMAND ${target})
     set_tests_properties(${target}

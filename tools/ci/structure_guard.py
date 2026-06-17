@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Huayan repository structure guard.
-
-This script enforces root-level layout rules that should not regress after the
-V0.3 apps migration.
-"""
+"""Huayan repository structure guard."""
 
 from __future__ import annotations
 
@@ -16,20 +12,41 @@ ROOT = Path(__file__).resolve().parents[2]
 FORBIDDEN_ROOT_DIRS = {
     "designer": "Application entrypoints must live under apps/designer.",
     "runtime": "Application entrypoints must live under apps/runtime.",
+    "core": "Reusable C++ modules must live under src/.",
+    "gateways": "Gateway framework code must live under src/gateways.",
+    "extensions": "Extension code must live under src/.",
+    "integrations": "Integration code must live under src/ or deploy/.",
+    "shared": "Shared code, QML, and resources must be split into src/common, apps/common, and assets.",
+    "design-system": "Design system documents/assets must live under docs/06-design or assets/design-system.",
+    "charts": "Helm charts must live under deploy/charts.",
 }
 
 FORBIDDEN_PATHS = {
-    "src/iec61499": "IEC 61499 extension code must live under extensions/iec61499.",
-    "src/rustfs": "RustFS integration code must live under integrations/rustfs.",
     "src/i18n": "Qt application i18n code must live under apps/common/i18n.",
 }
 
 REQUIRED_DIRS = [
+    "apps",
     "apps/common/i18n",
+    "apps/common/qml",
     "apps/designer",
     "apps/runtime",
-    "extensions/iec61499",
-    "integrations/rustfs",
+    "services",
+    "src",
+    "src/common",
+    "src/contracts/services",
+    "src/gateways",
+    "src/iec61499",
+    "src/storage/rustfs",
+    "schemas",
+    "deploy",
+    "deploy/charts",
+    "docs",
+    "tests",
+    "tools",
+    "assets",
+    "assets/resources",
+    "assets/design-system",
 ]
 
 
