@@ -1,7 +1,7 @@
-﻿pragma ComponentBehavior: Bound
+pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../../../../../shared/qml/components/base" as SharedBase
+import "../../../../common/qml/components/base" as SharedBase
 
 SharedBase.HyPanelSurface {
 }

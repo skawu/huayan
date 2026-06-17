@@ -24,7 +24,7 @@ target_compile_features(huayan_realtime_e2e PRIVATE cxx_std_20)
 
 target_include_directories(huayan_realtime_e2e PRIVATE
     ${CMAKE_SOURCE_DIR}/services/realtime/src
-    ${CMAKE_SOURCE_DIR}/gateways/mqtt-bus
+    ${CMAKE_SOURCE_DIR}/src/gateways/mqtt-bus
 )
 
 # No Qt needed for these plain-assert tests.

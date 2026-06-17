@@ -27,16 +27,16 @@ param(
         "designer/qml/app/HyDesignerApp.qml",
         "designer/qml/components/DesignerCanvasPanel.qml",
         "designer/qml/components/DesignerWorkspacePane.qml",
-        "shared/qml/components/display/HyMetricCard.qml",
-        "shared/qml/components/display/HyLabeledValue.qml",
-        "shared/qml/components/status/HyStatusCard.qml",
-        "shared/qml/components/status/HyStatusLight.qml",
-        "shared/qml/components/display/HySummaryStrip.qml",
-        "shared/qml/components/alarm/HyAlarmTable.qml",
-        "shared/qml/components/input/HyActionEntry.qml",
-        "shared/qml/components/base/HyPanelSurface.qml",
+        "apps/common/qml/components/display/HyMetricCard.qml",
+        "apps/common/qml/components/display/HyLabeledValue.qml",
+        "apps/common/qml/components/status/HyStatusCard.qml",
+        "apps/common/qml/components/status/HyStatusLight.qml",
+        "apps/common/qml/components/display/HySummaryStrip.qml",
+        "apps/common/qml/components/alarm/HyAlarmTable.qml",
+        "apps/common/qml/components/input/HyActionEntry.qml",
+        "apps/common/qml/components/base/HyPanelSurface.qml",
         "runtime/qml/components/common/IndustrialTrendPanel.qml",
-        "shared/qml/components/video/IndustrialVideoTile.qml",
+        "apps/common/qml/components/video/IndustrialVideoTile.qml",
         "runtime/templates/IndustrialVideoTemplate.qml",
         "runtime/templates/IndustrialOverviewTemplate.qml",
         "runtime/templates/IndustrialProcessTemplate.qml",
@@ -86,23 +86,23 @@ $requiredByFile = @{
     "docs/design/brand-system-v1.md" = @("Huayan SCADA", "Designer", "Runtime")
     "docs/design/design-tokens-v1.md" = @("HyDesignTokens.qml", "HySharedDesignTokens.qml", "spaceMd", "fontMd")
     "docs/design/v1-required-components.md" = @("IndustrialAlarmTable", "IndustrialStatusCard", "HyActionEntry", "HyLabeledValue")
-    "docs/design/resource-system-v1.md" = @("shared/resources/", "ic_", "dev_", "ph_", "bg_", "proc_")
+    "docs/design/resource-system-v1.md" = @("assets/resources/", "ic_", "dev_", "ph_", "bg_", "proc_")
     "docs/design/icon-and-asset-guidelines-v1.md" = @("ic_", "dev_", "ph_", "SVG", "icon")
     "docs/release/release-gates-v1.md" = @("V1.0.0.0", "v1-feature-list.md", "Invoke-V1SampleProjects.ps1", "sample-projects-v1.md")
     "designer/qml/app/HyDesignerWindow.qml" = @("DesignerWorkspacePane", "canvasViewportRef", "canvasDropZoneRef", "canvasItemsLayerRef")
     "designer/qml/app/HyDesignerApp.qml" = @("HyDesignerWindow", "Huayan SCADA Designer")
     "designer/qml/components/DesignerCanvasPanel.qml" = @("DesignerCanvasToolbar", "DesignerBottomPanel", "canvasViewportItem", "canvasDropZoneItem")
     "designer/qml/components/DesignerWorkspacePane.qml" = @("DesignerLeftPanel", "DesignerCanvasPanel", "DesignerInspectorPanel", "designerContext")
-    "shared/qml/components/display/HyMetricCard.qml" = @("title", "value", "unit", "toneColor")
-    "shared/qml/components/display/HyLabeledValue.qml" = @("label", "value", "unit", "Row")
-    "shared/qml/components/status/HyStatusCard.qml" = @("title", "value", "toneColor", "panelColor")
-    "shared/qml/components/status/HyStatusLight.qml" = @("state", "showLabel", "iconSource", "ic_status_normal")
-    "shared/qml/components/display/HySummaryStrip.qml" = @("items", "blockSpacing", "description", "tone")
-    "shared/qml/components/alarm/HyAlarmTable.qml" = @("ic_alarm", "rows", "message", "mutedTextColor")
-    "shared/qml/components/input/HyActionEntry.qml" = @("actionTriggered", "text", "hint", "MouseArea")
-    "shared/qml/components/base/HyPanelSurface.qml" = @("title", "subtitle", "contentData", "lineColor")
+    "apps/common/qml/components/display/HyMetricCard.qml" = @("title", "value", "unit", "toneColor")
+    "apps/common/qml/components/display/HyLabeledValue.qml" = @("label", "value", "unit", "Row")
+    "apps/common/qml/components/status/HyStatusCard.qml" = @("title", "value", "toneColor", "panelColor")
+    "apps/common/qml/components/status/HyStatusLight.qml" = @("state", "showLabel", "iconSource", "ic_status_normal")
+    "apps/common/qml/components/display/HySummaryStrip.qml" = @("items", "blockSpacing", "description", "tone")
+    "apps/common/qml/components/alarm/HyAlarmTable.qml" = @("ic_alarm", "rows", "message", "mutedTextColor")
+    "apps/common/qml/components/input/HyActionEntry.qml" = @("actionTriggered", "text", "hint", "MouseArea")
+    "apps/common/qml/components/base/HyPanelSurface.qml" = @("title", "subtitle", "contentData", "lineColor")
     "runtime/qml/components/common/IndustrialTrendPanel.qml" = @("summaryValue", "summaryLabel", "proc_flow_arrow", "accentColor")
-    "shared/qml/components/video/IndustrialVideoTile.qml" = @("ph_video", "dev_camera", "ic_alarm", "footerText")
+    "apps/common/qml/components/video/IndustrialVideoTile.qml" = @("ph_video", "dev_camera", "ic_alarm", "footerText")
     "runtime/templates/IndustrialVideoTemplate.qml" = @("CommonComponents", "VideoComponents", "IndustrialVideoTile", "IndustrialAlarmTable")
     "runtime/templates/IndustrialOverviewTemplate.qml" = @("CommonComponents", "IndustrialPageHeader", "CENTRAL CONTROL OVERVIEW")
     "runtime/templates/IndustrialProcessTemplate.qml" = @("CommonComponents", "IndustrialPageHeader", "P0 MAINLINE CONVEYING CONTROL")

@@ -9,7 +9,7 @@
 
 #include "TagManager.h"
 #include "DataCache.h"
-#include "../../gateways/mqtt-bus/sparkplug_contract.h"
+#include "../../src/gateways/mqtt-bus/sparkplug_contract.h"
 
 #include <algorithm>
 #include <cassert>

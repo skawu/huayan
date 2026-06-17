@@ -14,7 +14,7 @@ add_executable(huayan_benchmark
 target_compile_features(huayan_benchmark PRIVATE cxx_std_20)
 
 target_include_directories(huayan_benchmark PRIVATE
-    ${CMAKE_SOURCE_DIR}/shared
+    ${CMAKE_SOURCE_DIR}/src/common
 )
 
 target_link_libraries(huayan_benchmark

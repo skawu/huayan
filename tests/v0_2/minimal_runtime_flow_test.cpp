@@ -1,12 +1,12 @@
-#include "../../core/project-model/HyProjectModelEngine.h"
-#include "../../core/project-model/HyProjectDocument.h"
-#include "../../core/project-model/HyRuntimeModelSnapshot.h"
-#include "../../core/messaging/bus/HyEmbeddedBus.h"
-#include "../../core/adapters/mock-sparkplug/HyMockSparkplugAdapter.h"
-#include "../../core/tags/HyTagService.h"
-#include "../../core/binding/HyBindingService.h"
-#include "../../core/binding/HyBindingUpdate.h"
-#include "../../core/common/HyValue.h"
+#include "../../src/model/project-model/HyProjectModelEngine.h"
+#include "../../src/model/project-model/HyProjectDocument.h"
+#include "../../src/model/project-model/HyRuntimeModelSnapshot.h"
+#include "../../src/messaging/bus/HyEmbeddedBus.h"
+#include "../../src/adapters/mock-sparkplug/HyMockSparkplugAdapter.h"
+#include "../../src/tags/HyTagService.h"
+#include "../../src/binding/HyBindingService.h"
+#include "../../src/binding/HyBindingUpdate.h"
+#include "../../src/platform/common/HyValue.h"
 
 #include <cassert>
 #include <cmath>

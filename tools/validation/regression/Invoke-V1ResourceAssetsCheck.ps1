@@ -1,8 +1,8 @@
-﻿<#
+<#
 .SYNOPSIS
     华颜 V1 共享资源资产完整性检查
 .DESCRIPTION
-    检查 shared/resources/ 目录结构、必需资源类别、样例引用、package 入包规则。
+    检查 assets/resources/ 目录结构、必需资源类别、样例引用、package 入包规则。
     确保不再引用 runtime/assets/icons/ 作为主资源路径。
 #>
 
@@ -29,8 +29,8 @@ function Check-Step {
 Write-Host "===== V1 Resource Assets Check =====" -ForegroundColor Cyan
 Write-Host ""
 
-# 1. shared/resources/ 目录存在
-Check-Step -name "shared/resources/ 目录存在" -block {
+# 1. assets/resources/ 目录存在
+Check-Step -name "assets/resources/ 目录存在" -block {
     if (-not (Test-Path $sharedResourcesDir)) { throw "目录不存在: $sharedResourcesDir" }
 }
 
@@ -99,12 +99,12 @@ Check-Step -name "resources.qrc 存在" -block {
     if (-not (Test-Path $qrcFile)) { throw "文件不存在: $qrcFile" }
 }
 
-Check-Step -name "resources.qrc 包含 shared/resources 条目" -block {
+Check-Step -name "resources.qrc 包含 assets/resources 条目" -block {
     $qrcContent = Get-Content $qrcFile -Raw
-    if ($qrcContent -notmatch "shared/resources/") { throw "resources.qrc 未包含 shared/resources/ 条目" }
+    if ($qrcContent -notmatch "assets/resources/") { throw "resources.qrc 未包含 assets/resources/ 条目" }
 }
 
-# 5. 5 个场景样例引用 shared/resources/
+# 5. 5 个场景样例引用 assets/resources/
 $scenarioFiles = @(
     "conveyor-line-monitoring.hy",
     "pump-station-monitoring.hy",
@@ -134,16 +134,16 @@ Check-Step -name "QML 文件不再引用 runtime/assets/icons/ 旧路径" -block
     }
 }
 
-# 7. 检查 QML 文件使用 qrc:/shared/resources/ 路径
+# 7. 检查 QML 文件使用 qrc:/assets/resources/ 路径
 $qmlWithSharedRefs = @()
 foreach ($qf in $qmlFiles) {
     $content = Get-Content $qf.FullName -Raw
-    if ($content -match "qrc:/shared/resources/") {
+    if ($content -match "qrc:/assets/resources/") {
         $qmlWithSharedRefs += $qf.FullName
     }
 }
-Check-Step -name "存在 QML 文件引用 qrc:/shared/resources/ 路径" -block {
-    if ($qmlWithSharedRefs.Count -eq 0) { throw "未找到任何引用 qrc:/shared/resources/ 的 QML 文件" }
+Check-Step -name "存在 QML 文件引用 qrc:/assets/resources/ 路径" -block {
+    if ($qmlWithSharedRefs.Count -eq 0) { throw "未找到任何引用 qrc:/assets/resources/ 的 QML 文件" }
 }
 
 # 8. 检查命名规范一致性

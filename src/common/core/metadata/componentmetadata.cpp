@@ -1,0 +1,744 @@
+#include "componentmetadata.h"
+
+namespace {
+ComponentMetadata makeComponentMetadata(
+    const QString &type,
+    const QString &title,
+    const QString &category,
+    const QString &designerGroup,
+    const QString &runtimeEntry,
+    const QVariantMap &defaultProperties,
+    const QVariantMap &editableProperties,
+    const QVariantMap &bindableProperties,
+    const QVariantMap &actions)
+{
+    ComponentMetadata metadata;
+    metadata.type = type;
+    metadata.title = title;
+    metadata.category = category;
+    metadata.designerGroup = designerGroup;
+    metadata.runtimeEntry = runtimeEntry;
+    metadata.defaultProperties = defaultProperties;
+    metadata.editableProperties = editableProperties;
+    metadata.bindableProperties = bindableProperties;
+    metadata.actions = actions;
+    return metadata;
+}
+}
+
+QJsonObject ComponentMetadata::toJson() const
+{
+    QJsonObject json;
+    json["type"] = type;
+    json["title"] = title;
+    json["category"] = category;
+    json["designerGroup"] = designerGroup;
+    json["runtimeEntry"] = runtimeEntry;
+    json["defaultProperties"] = QJsonObject::fromVariantMap(defaultProperties);
+    json["editableProperties"] = QJsonObject::fromVariantMap(editableProperties);
+    json["bindableProperties"] = QJsonObject::fromVariantMap(bindableProperties);
+    json["actions"] = QJsonObject::fromVariantMap(actions);
+    return json;
+}
+
+QVariantMap ComponentMetadata::toVariantMap() const
+{
+    return toJson().toVariantMap();
+}
+
+ComponentMetadata ComponentMetadata::fromJson(const QJsonObject &json)
+{
+    ComponentMetadata metadata;
+    metadata.type = json.value("type").toString();
+    metadata.title = json.value("title").toString();
+    metadata.category = json.value("category").toString();
+    metadata.designerGroup = json.value("designerGroup").toString();
+    metadata.runtimeEntry = json.value("runtimeEntry").toString();
+    metadata.defaultProperties = json.value("defaultProperties").toObject().toVariantMap();
+    metadata.editableProperties = json.value("editableProperties").toObject().toVariantMap();
+    metadata.bindableProperties = json.value("bindableProperties").toObject().toVariantMap();
+    metadata.actions = json.value("actions").toObject().toVariantMap();
+    return metadata;
+}
+
+ComponentMetadata ComponentMetadata::fromVariantMap(const QVariantMap &map)
+{
+    return fromJson(QJsonObject::fromVariantMap(map));
+}
+
+const ComponentMetadataRegistry &ComponentMetadataRegistry::builtins()
+{
+    static ComponentMetadataRegistry registry;
+    return registry;
+}
+
+ComponentMetadataRegistry::ComponentMetadataRegistry()
+{
+    registerBuiltins();
+}
+
+void ComponentMetadataRegistry::registerMetadata(const ComponentMetadata &metadata)
+{
+    if (metadata.type.isEmpty()) {
+        return;
+    }
+    m_metadata.insert(metadata.type, metadata);
+}
+
+bool ComponentMetadataRegistry::contains(const QString &type) const
+{
+    return m_metadata.contains(type);
+}
+
+ComponentMetadata ComponentMetadataRegistry::metadataFor(const QString &type) const
+{
+    return m_metadata.value(type);
+}
+
+QStringList ComponentMetadataRegistry::types() const
+{
+    return m_metadata.keys();
+}
+
+QVariantList ComponentMetadataRegistry::allMetadata() const
+{
+    QVariantList result;
+    for (auto it = m_metadata.cbegin(); it != m_metadata.cend(); ++it) {
+        result.append(it.value().toVariantMap());
+    }
+    return result;
+}
+
+void ComponentMetadataRegistry::registerBuiltins()
+{
+    registerMetadata(makeComponentMetadata(
+        QStringLiteral("IndustrialConveyorSegment"),
+        QStringLiteral("工业输送段"),
+        QStringLiteral("Main Conveyor"),
+        QStringLiteral("P0 Process"),
+        QStringLiteral("runtime/qml/components/process/IndustrialConveyorSegment.qml"),
+        QVariantMap{
+            {QStringLiteral("label"), QStringLiteral("CV-01")},
+            {QStringLiteral("active"), true}
+        },
+        QVariantMap{
+            {QStringLiteral("label"), QStringLiteral("string")},
+            {QStringLiteral("active"), QStringLiteral("bool")}
+        },
+        QVariantMap{
+            {QStringLiteral("active"), QStringLiteral("tag")},
+            {QStringLiteral("speed"), QStringLiteral("tag")}
+        },
+        QVariantMap{
+            {QStringLiteral("openDetail"), QStringLiteral("page")},
+            {QStringLiteral("toggleRoute"), QStringLiteral("command")}
+        }
+    ));
+
+    registerMetadata(makeComponentMetadata(
+        QStringLiteral("IndustrialEquipmentBlock"),
+        QStringLiteral("工业设备块"),
+        QStringLiteral("Crusher Unit"),
+        QStringLiteral("P0 Process"),
+        QStringLiteral("runtime/qml/components/process/IndustrialEquipmentBlock.qml"),
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("CR-01")},
+            {QStringLiteral("statusText"), QStringLiteral("Running")}
+        },
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("string")},
+            {QStringLiteral("statusText"), QStringLiteral("string")}
+        },
+        QVariantMap{
+            {QStringLiteral("statusText"), QStringLiteral("tag")},
+            {QStringLiteral("load"), QStringLiteral("tag")}
+        },
+        QVariantMap{
+            {QStringLiteral("ackAlarm"), QStringLiteral("command")}
+        }
+    ));
+
+    registerMetadata(makeComponentMetadata(
+        QStringLiteral("IndustrialSiloUnit"),
+        QStringLiteral("工业筒仓单元"),
+        QStringLiteral("Storage Bin"),
+        QStringLiteral("P0 Process"),
+        QStringLiteral("runtime/qml/components/process/IndustrialSiloUnit.qml"),
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("Silo A")},
+            {QStringLiteral("levelText"), QStringLiteral("68%")}
+        },
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("string")},
+            {QStringLiteral("levelText"), QStringLiteral("string")}
+        },
+        QVariantMap{
+            {QStringLiteral("levelText"), QStringLiteral("tag")},
+            {QStringLiteral("routeState"), QStringLiteral("tag")}
+        },
+        QVariantMap{
+            {QStringLiteral("switchRoute"), QStringLiteral("command")}
+        }
+    ));
+
+    registerMetadata(makeComponentMetadata(
+        QStringLiteral("IndustrialVideoTile"),
+        QStringLiteral("工业视频卡片"),
+        QStringLiteral("视频/监控"),
+        QStringLiteral("P0 Video"),
+        QStringLiteral("runtime/qml/components/video/IndustrialVideoTile.qml"),
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("Feed 01")},
+            {QStringLiteral("state"), QStringLiteral("online")},
+            {QStringLiteral("statusText"), QStringLiteral("Online")},
+            {QStringLiteral("footerText"), QStringLiteral("Field watch active")},
+            {QStringLiteral("alarmCount"), 0},
+            {QStringLiteral("hasSignal"), true}
+        },
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("string")},
+            {QStringLiteral("state"), QStringLiteral("choice:online|alarm|offline")},
+            {QStringLiteral("statusText"), QStringLiteral("string")},
+            {QStringLiteral("footerText"), QStringLiteral("string")},
+            {QStringLiteral("alarmCount"), QStringLiteral("int")},
+            {QStringLiteral("hasSignal"), QStringLiteral("bool")}
+        },
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("string")},
+            {QStringLiteral("state"), QStringLiteral("tag")},
+            {QStringLiteral("statusText"), QStringLiteral("tag")},
+            {QStringLiteral("footerText"), QStringLiteral("string")},
+            {QStringLiteral("alarmCount"), QStringLiteral("tag")},
+            {QStringLiteral("hasSignal"), QStringLiteral("bool")},
+            {QStringLiteral("visible"), QStringLiteral("bool")},
+            {QStringLiteral("latency"), QStringLiteral("tag")}
+        },
+        QVariantMap{
+            {QStringLiteral("openCamera"), QVariantMap{
+                {QStringLiteral("type"), QStringLiteral("switchPage")},
+                {QStringLiteral("pageId"), QStringLiteral("video-p0-page")}
+            }},
+            {QStringLiteral("toggleFullscreen"), QVariantMap{
+                {QStringLiteral("type"), QStringLiteral("setProperty")},
+                {QStringLiteral("property"), QStringLiteral("visible")}
+            }}
+        }
+    ));
+
+    registerMetadata(makeComponentMetadata(
+        QStringLiteral("IndustrialMetricCard"),
+        QStringLiteral("工业指标卡"),
+        QStringLiteral("数据展示"),
+        QStringLiteral("P0 Overview"),
+        QStringLiteral("runtime/qml/components/common/HyMetricCard.qml"),
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("Throughput")},
+            {QStringLiteral("value"), QStringLiteral("820")},
+            {QStringLiteral("unit"), QStringLiteral("t/h")},
+            {QStringLiteral("status"), QStringLiteral("normal")},
+            {QStringLiteral("trend"), QStringLiteral("stable")},
+            {QStringLiteral("emphasis"), false}
+        },
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("string")},
+            {QStringLiteral("value"), QStringLiteral("string")},
+            {QStringLiteral("unit"), QStringLiteral("string")},
+            {QStringLiteral("status"), QStringLiteral("choice:normal|warning|alarm")},
+            {QStringLiteral("trend"), QStringLiteral("string")},
+            {QStringLiteral("emphasis"), QStringLiteral("bool")}
+        },
+        QVariantMap{
+            {QStringLiteral("value"), QStringLiteral("tag")},
+            {QStringLiteral("status"), QStringLiteral("tag")},
+            {QStringLiteral("trend"), QStringLiteral("tag")}
+        },
+        QVariantMap{
+            {QStringLiteral("openTrend"), QStringLiteral("page")}
+        }
+    ));
+
+    registerMetadata(makeComponentMetadata(
+        QStringLiteral("IndustrialAlarmTable"),
+        QStringLiteral("工业告警表"),
+        QStringLiteral("告警/列表"),
+        QStringLiteral("P0 Overview"),
+        QStringLiteral("runtime/qml/components/common/HyAlarmTable.qml"),
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("Alarm Verification")},
+            {QStringLiteral("rows"), QVariantList{}}
+        },
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("string")},
+            {QStringLiteral("rows"), QStringLiteral("array")}
+        },
+        QVariantMap{
+            {QStringLiteral("rows"), QStringLiteral("tag")}
+        },
+        QVariantMap{
+            {QStringLiteral("ackSelected"), QVariantMap{
+                {QStringLiteral("type"), QStringLiteral("writeTag")}
+            }},
+            {QStringLiteral("openAlarmPanel"), QVariantMap{
+                {QStringLiteral("type"), QStringLiteral("switchPage")},
+                {QStringLiteral("pageId"), QStringLiteral("overview-p0-page")}
+            }}
+        }
+    ));
+
+    registerMetadata(makeComponentMetadata(
+        QStringLiteral("IndustrialFlowConnector"),
+        QStringLiteral("工业流程连接段"),
+        QStringLiteral("Transfer Chute"),
+        QStringLiteral("P0 Process"),
+        QStringLiteral("runtime/qml/components/process/IndustrialFlowConnector.qml"),
+        QVariantMap{
+            {QStringLiteral("label"), QStringLiteral("CH-01")},
+            {QStringLiteral("active"), true}
+        },
+        QVariantMap{
+            {QStringLiteral("label"), QStringLiteral("string")},
+            {QStringLiteral("active"), QStringLiteral("bool")}
+        },
+        QVariantMap{
+            {QStringLiteral("active"), QStringLiteral("tag")},
+            {QStringLiteral("flowState"), QStringLiteral("tag")}
+        },
+        QVariantMap{
+            {QStringLiteral("switchRoute"), QStringLiteral("command")}
+        }
+    ));
+
+    registerMetadata(makeComponentMetadata(
+        QStringLiteral("IndustrialStatusCard"),
+        QStringLiteral("工业状态卡"),
+        QStringLiteral("状态反馈"),
+        QStringLiteral("P0 Overview"),
+        QStringLiteral("runtime/qml/components/common/HyStatusCard.qml"),
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("Area Health")},
+            {QStringLiteral("value"), QStringLiteral("Healthy")},
+            {QStringLiteral("status"), QStringLiteral("Healthy")},
+            {QStringLiteral("subtitle"), QStringLiteral("Mainline stable")},
+            {QStringLiteral("severity"), QStringLiteral("normal")}
+        },
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("string")},
+            {QStringLiteral("value"), QStringLiteral("string")},
+            {QStringLiteral("status"), QStringLiteral("string")},
+            {QStringLiteral("subtitle"), QStringLiteral("string")},
+            {QStringLiteral("severity"), QStringLiteral("choice:normal|warning|alarm")}
+        },
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("string")},
+            {QStringLiteral("value"), QStringLiteral("tag")},
+            {QStringLiteral("status"), QStringLiteral("tag")},
+            {QStringLiteral("subtitle"), QStringLiteral("string")},
+            {QStringLiteral("severity"), QStringLiteral("tag")},
+            {QStringLiteral("visible"), QStringLiteral("bool")},
+            {QStringLiteral("healthScore"), QStringLiteral("tag")}
+        },
+        QVariantMap{
+            {QStringLiteral("openDetail"), QVariantMap{
+                {QStringLiteral("type"), QStringLiteral("switchPage")},
+                {QStringLiteral("pageId"), QStringLiteral("overview-p0-page")}
+            }}
+        }
+    ));
+
+    registerMetadata(makeComponentMetadata(
+        QStringLiteral("IndustrialSummaryStrip"),
+        QStringLiteral("工业摘要信息带"),
+        QStringLiteral("数据展示"),
+        QStringLiteral("P0 Overview"),
+        QStringLiteral("runtime/qml/components/common/HySummaryStrip.qml"),
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("Operations Summary")},
+            {QStringLiteral("items"), QVariantList{}},
+            {QStringLiteral("blockSpacing"), 16.0}
+        },
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("string")},
+            {QStringLiteral("items"), QStringLiteral("array")},
+            {QStringLiteral("blockSpacing"), QStringLiteral("double")}
+        },
+        QVariantMap{
+            {QStringLiteral("items"), QStringLiteral("tag")}
+        },
+        QVariantMap{
+            {QStringLiteral("openSummary"), QVariantMap{
+                {QStringLiteral("type"), QStringLiteral("switchPage")},
+                {QStringLiteral("pageId"), QStringLiteral("overview-p0-page")}
+            }}
+        }
+    ));
+
+    registerMetadata(makeComponentMetadata(
+        QStringLiteral("IndustrialActionEntry"),
+        QStringLiteral("操作入口"),
+        QStringLiteral("操作入口"),
+        QStringLiteral("V1 Common"),
+        QStringLiteral("runtime/qml/components/common/HyActionEntry.qml"),
+        QVariantMap{
+            {QStringLiteral("label"), QStringLiteral("执行确认")},
+            {QStringLiteral("hint"), QStringLiteral("点击触发动作")},
+            {QStringLiteral("statusText"), QStringLiteral("ready")},
+            {QStringLiteral("actionId"), QStringLiteral("action-confirm")},
+            {QStringLiteral("actionName"), QStringLiteral("confirm")},
+            {QStringLiteral("disabled"), false}
+        },
+        QVariantMap{
+            {QStringLiteral("label"), QStringLiteral("string")},
+            {QStringLiteral("hint"), QStringLiteral("string")},
+            {QStringLiteral("statusText"), QStringLiteral("string")},
+            {QStringLiteral("actionId"), QStringLiteral("string")},
+            {QStringLiteral("actionName"), QStringLiteral("string")},
+            {QStringLiteral("disabled"), QStringLiteral("bool")}
+        },
+        QVariantMap{
+            {QStringLiteral("statusText"), QStringLiteral("tag")},
+            {QStringLiteral("disabled"), QStringLiteral("bool")}
+        },
+        QVariantMap{
+            {QStringLiteral("actionTriggered"), QVariantMap{
+                {QStringLiteral("type"), QStringLiteral("writeTag")}
+            }}
+        }
+    ));
+
+    registerMetadata(makeComponentMetadata(
+        QStringLiteral("IndustrialLabeledValue"),
+        QStringLiteral("字段值对"),
+        QStringLiteral("数据展示"),
+        QStringLiteral("V1 Common"),
+        QStringLiteral("runtime/qml/components/common/HyLabeledValue.qml"),
+        QVariantMap{
+            {QStringLiteral("label"), QStringLiteral("字段")},
+            {QStringLiteral("value"), QStringLiteral("--")},
+            {QStringLiteral("unit"), QStringLiteral("")},
+            {QStringLiteral("status"), QStringLiteral("normal")},
+            {QStringLiteral("emphasis"), false}
+        },
+        QVariantMap{
+            {QStringLiteral("label"), QStringLiteral("string")},
+            {QStringLiteral("value"), QStringLiteral("string")},
+            {QStringLiteral("unit"), QStringLiteral("string")},
+            {QStringLiteral("status"), QStringLiteral("choice:normal|warning|alarm")},
+            {QStringLiteral("emphasis"), QStringLiteral("bool")}
+        },
+        QVariantMap{
+            {QStringLiteral("value"), QStringLiteral("tag")},
+            {QStringLiteral("status"), QStringLiteral("tag")}
+        },
+        QVariantMap{
+            {QStringLiteral("openSource"), QVariantMap{
+                {QStringLiteral("type"), QStringLiteral("switchPage")},
+                {QStringLiteral("pageId"), QStringLiteral("detail-p0-page")}
+            }}
+        }
+    ));
+
+    registerMetadata(makeComponentMetadata(
+        QStringLiteral("IndustrialOverviewSummaryRail"),
+        QStringLiteral("总览状态侧栏"),
+        QStringLiteral("Status / Alarm Rails"),
+        QStringLiteral("P0 Overview"),
+        QStringLiteral("runtime/qml/components/overview/IndustrialOverviewSummaryRail.qml"),
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("State / Alarm Rail")},
+            {QStringLiteral("sideStatusItems"), QVariantList{}},
+            {QStringLiteral("alarmRows"), QVariantList{}}
+        },
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("string")},
+            {QStringLiteral("sideStatusItems"), QStringLiteral("array")},
+            {QStringLiteral("alarmRows"), QStringLiteral("array")}
+        },
+        QVariantMap{
+            {QStringLiteral("sideStatusItems"), QStringLiteral("tag")},
+            {QStringLiteral("alarmRows"), QStringLiteral("tag")}
+        },
+        QVariantMap{
+            {QStringLiteral("openAlarmPanel"), QVariantMap{
+                {QStringLiteral("type"), QStringLiteral("switchPage")},
+                {QStringLiteral("pageId"), QStringLiteral("overview-p0-page")}
+            }}
+        }
+    ));
+
+    registerMetadata(makeComponentMetadata(
+        QStringLiteral("IndustrialOverviewBottomSummary"),
+        QStringLiteral("总览底部信息带"),
+        QStringLiteral("Summary Strip"),
+        QStringLiteral("P0 Overview"),
+        QStringLiteral("runtime/qml/components/overview/IndustrialOverviewBottomSummary.qml"),
+        QVariantMap{
+            {QStringLiteral("summaryItems"), QVariantList{}}
+        },
+        QVariantMap{
+            {QStringLiteral("summaryItems"), QStringLiteral("array")}
+        },
+        QVariantMap{
+            {QStringLiteral("summaryItems"), QStringLiteral("tag")}
+        },
+        QVariantMap{
+            {QStringLiteral("openDispatch"), QVariantMap{
+                {QStringLiteral("type"), QStringLiteral("switchPage")},
+                {QStringLiteral("pageId"), QStringLiteral("overview-p0-page")}
+            }}
+        }
+    ));
+
+    registerMetadata(makeComponentMetadata(
+        QStringLiteral("IndustrialStatusLight"),
+        QStringLiteral("工业状态灯"),
+        QStringLiteral("Route Marker"),
+        QStringLiteral("P0 Process"),
+        QStringLiteral("runtime/qml/components/common/HyStatusLight.qml"),
+        QVariantMap{
+            {QStringLiteral("label"), QStringLiteral("A")},
+            {QStringLiteral("state"), QStringLiteral("normal")},
+            {QStringLiteral("showLabel"), false}
+        },
+        QVariantMap{
+            {QStringLiteral("label"), QStringLiteral("string")},
+            {QStringLiteral("state"), QStringLiteral("string")},
+            {QStringLiteral("showLabel"), QStringLiteral("bool")}
+        },
+        QVariantMap{
+            {QStringLiteral("state"), QStringLiteral("tag")}
+        },
+        QVariantMap{
+            {QStringLiteral("toggleState"), QStringLiteral("command")}
+        }
+    ));
+
+    registerMetadata(makeComponentMetadata(
+        QStringLiteral("IndustrialOverviewHeaderSection"),
+        QStringLiteral("总览页头部区"),
+        QStringLiteral("Overview Header"),
+        QStringLiteral("P0 Overview"),
+        QStringLiteral("runtime/qml/components/overview/IndustrialOverviewHeaderSection.qml"),
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("P0 Central Control Overview")},
+            {QStringLiteral("subtitle"), QStringLiteral("Dispatch / storage / field health / alarms")},
+            {QStringLiteral("sectionTag"), QStringLiteral("OVERVIEW P0")}
+        },
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("string")},
+            {QStringLiteral("subtitle"), QStringLiteral("string")},
+            {QStringLiteral("sectionTag"), QStringLiteral("string")}
+        },
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("tag")},
+            {QStringLiteral("subtitle"), QStringLiteral("tag")}
+        },
+        QVariantMap{
+            {QStringLiteral("openOverview"), QStringLiteral("page")}
+        }
+    ));
+
+    registerMetadata(makeComponentMetadata(
+        QStringLiteral("IndustrialOverviewKpiBand"),
+        QStringLiteral("总览 KPI 带"),
+        QStringLiteral("KPI / Summary"),
+        QStringLiteral("P0 Overview"),
+        QStringLiteral("runtime/qml/components/overview/IndustrialOverviewKpiBand.qml"),
+        QVariantMap{
+            {QStringLiteral("cardWidth"), 244},
+            {QStringLiteral("cardHeight"), 116},
+            {QStringLiteral("cardSpacing"), 16}
+        },
+        QVariantMap{
+            {QStringLiteral("cardWidth"), QStringLiteral("int")},
+            {QStringLiteral("cardHeight"), QStringLiteral("int")},
+            {QStringLiteral("cardSpacing"), QStringLiteral("int")}
+        },
+        QVariantMap{
+            {QStringLiteral("kpiState"), QStringLiteral("tag")}
+        },
+        QVariantMap{
+            {QStringLiteral("openKpiPanel"), QStringLiteral("page")}
+        }
+    ));
+
+    registerMetadata(makeComponentMetadata(
+        QStringLiteral("IndustrialOverviewMainRegion"),
+        QStringLiteral("总览主监控区"),
+        QStringLiteral("Monitoring Blocks"),
+        QStringLiteral("P0 Overview"),
+        QStringLiteral("runtime/qml/components/overview/IndustrialOverviewMainRegion.qml"),
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("Main Monitoring Region")},
+            {QStringLiteral("subtitle"), QStringLiteral("Whole-plant posture / dispatch center / storage and utility command focus")}
+        },
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("string")},
+            {QStringLiteral("subtitle"), QStringLiteral("string")}
+        },
+        QVariantMap{
+            {QStringLiteral("regionState"), QStringLiteral("tag")}
+        },
+        QVariantMap{
+            {QStringLiteral("openRegionDetail"), QStringLiteral("page")}
+        }
+    ));
+
+    registerMetadata(makeComponentMetadata(
+        QStringLiteral("IndustrialVideoP0HeaderSection"),
+        QStringLiteral("视频联合监控头部区"),
+        QStringLiteral("Video Header"),
+        QStringLiteral("P0 Video"),
+        QStringLiteral("runtime/qml/components/video/IndustrialVideoP0HeaderSection.qml"),
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("JOINT VIDEO COMMAND")},
+            {QStringLiteral("subtitle"), QStringLiteral("video wall / alarm verification / operator response / field dispatch coordination")}
+        },
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("string")},
+            {QStringLiteral("subtitle"), QStringLiteral("string")}
+        },
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("tag")}
+        },
+        QVariantMap{
+            {QStringLiteral("openVideoCommand"), QStringLiteral("page")}
+        }
+    ));
+
+    registerMetadata(makeComponentMetadata(
+        QStringLiteral("IndustrialVideoP0JointBand"),
+        QStringLiteral("视频联合监控信息带"),
+        QStringLiteral("Joint Monitor Strip"),
+        QStringLiteral("P0 Video"),
+        QStringLiteral("runtime/qml/components/video/IndustrialVideoP0JointBand.qml"),
+        QVariantMap{
+            {QStringLiteral("items"), QVariantList{}}
+        },
+        QVariantMap{
+            {QStringLiteral("items"), QStringLiteral("array")}
+        },
+        QVariantMap{
+            {QStringLiteral("items"), QStringLiteral("tag")}
+        },
+        QVariantMap{
+            {QStringLiteral("openJointBand"), QStringLiteral("page")}
+        }
+    ));
+
+    registerMetadata(makeComponentMetadata(
+        QStringLiteral("IndustrialVideoP0WallSection"),
+        QStringLiteral("视频联合监控主墙区"),
+        QStringLiteral("Video Wall"),
+        QStringLiteral("P0 Video"),
+        QStringLiteral("runtime/qml/components/video/IndustrialVideoP0WallSection.qml"),
+        QVariantMap{
+            {QStringLiteral("tiles"), QVariantList{}}
+        },
+        QVariantMap{
+            {QStringLiteral("tiles"), QStringLiteral("array")}
+        },
+        QVariantMap{
+            {QStringLiteral("tiles"), QStringLiteral("tag")}
+        },
+        QVariantMap{
+            {QStringLiteral("openWallDetail"), QStringLiteral("page")}
+        }
+    ));
+
+    registerMetadata(makeComponentMetadata(
+        QStringLiteral("IndustrialVideoP0OperationsRail"),
+        QStringLiteral("视频联合监控运营侧栏"),
+        QStringLiteral("Status / Alarm Rails"),
+        QStringLiteral("P0 Video"),
+        QStringLiteral("runtime/qml/components/video/IndustrialVideoP0OperationsRail.qml"),
+        QVariantMap{
+            {QStringLiteral("monitorItems"), QVariantList{}},
+            {QStringLiteral("eventItems"), QVariantList{}},
+            {QStringLiteral("alarmRows"), QVariantList{}}
+        },
+        QVariantMap{
+            {QStringLiteral("monitorItems"), QStringLiteral("array")},
+            {QStringLiteral("eventItems"), QStringLiteral("array")},
+            {QStringLiteral("alarmRows"), QStringLiteral("array")}
+        },
+        QVariantMap{
+            {QStringLiteral("monitorItems"), QStringLiteral("tag")},
+            {QStringLiteral("eventItems"), QStringLiteral("tag")},
+            {QStringLiteral("alarmRows"), QStringLiteral("tag")}
+        },
+        QVariantMap{
+            {QStringLiteral("openOperationsRail"), QStringLiteral("page")}
+        }
+    ));
+
+    registerMetadata(makeComponentMetadata(
+        QStringLiteral("IndustrialTrendPanel"),
+        QStringLiteral("工业趋势面板"),
+        QStringLiteral("Monitoring Blocks"),
+        QStringLiteral("P0 Overview"),
+        QStringLiteral("runtime/qml/components/common/IndustrialTrendPanel.qml"),
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("Throughput Trend")},
+            {QStringLiteral("summaryValue"), QStringLiteral("820")},
+            {QStringLiteral("summaryLabel"), QStringLiteral("t/h")}
+        },
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("string")},
+            {QStringLiteral("summaryValue"), QStringLiteral("double")},
+            {QStringLiteral("summaryLabel"), QStringLiteral("string")}
+        },
+        QVariantMap{
+            {QStringLiteral("summaryValue"), QStringLiteral("number")},
+            {QStringLiteral("summaryLabel"), QStringLiteral("tag")}
+        },
+        QVariantMap{
+            {QStringLiteral("openTrendPanel"), QStringLiteral("page")}
+        }
+    ));
+
+    registerMetadata(makeComponentMetadata(
+        QStringLiteral("IndustrialSideStatusPanel"),
+        QStringLiteral("工业侧边状态面板"),
+        QStringLiteral("Status / Alarm Rails"),
+        QStringLiteral("P0 Video"),
+        QStringLiteral("runtime/qml/components/common/IndustrialSideStatusPanel.qml"),
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("Monitor Status")},
+            {QStringLiteral("items"), QVariantList{}}
+        },
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("string")},
+            {QStringLiteral("items"), QStringLiteral("array")}
+        },
+        QVariantMap{
+            {QStringLiteral("items"), QStringLiteral("tag")}
+        },
+        QVariantMap{
+            {QStringLiteral("openSideStatus"), QStringLiteral("page")}
+        }
+    ));
+
+    registerMetadata(makeComponentMetadata(
+        QStringLiteral("HyPageHeader"),
+        QStringLiteral("页面标题栏"),
+        QStringLiteral("数据展示"),
+        QStringLiteral("V1 Common"),
+        QStringLiteral("apps/common/qml/components/display/HyPageHeader.qml"),
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("页面标题")},
+            {QStringLiteral("subtitle"), QStringLiteral("副标题说明")}
+        },
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("string")},
+            {QStringLiteral("subtitle"), QStringLiteral("string")},
+            {QStringLiteral("panelColor"), QStringLiteral("string")}
+        },
+        QVariantMap{
+            {QStringLiteral("title"), QStringLiteral("tag")},
+            {QStringLiteral("subtitle"), QStringLiteral("tag")}
+        },
+        QVariantMap{
+            {QStringLiteral("openHeader"), QStringLiteral("page")}
+        }
+    ));
+}

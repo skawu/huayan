@@ -1,7 +1,7 @@
-﻿pragma ComponentBehavior: Bound
+pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../../../../../shared/qml/components/equipment" as SharedEquipment
+import "../../../../common/qml/components/equipment" as SharedEquipment
 
 SharedEquipment.IndustrialSiloUnit {
 }

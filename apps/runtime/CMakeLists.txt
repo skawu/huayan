@@ -88,7 +88,7 @@ install(TARGETS HuayanRuntime
 )
 
 install(
-    DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../../shared/qml"
+    DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../common/qml"
     DESTINATION "."
     PATTERN "*.qml" PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
     PATTERN "qmldir" PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
@@ -98,12 +98,12 @@ qt_generate_deploy_script(
     TARGET HuayanRuntime
     OUTPUT_SCRIPT huayan_runtime_deploy_script
     CONTENT "
-set(_huayan_deploy_tool_options "")
-if(__QT_DEPLOY_SYSTEM_NAME STREQUAL "Windows")
+set(_huayan_deploy_tool_options \"\")
+if(__QT_DEPLOY_SYSTEM_NAME STREQUAL \"Windows\")
     list(APPEND _huayan_deploy_tool_options
         --qmldir [[${CMAKE_CURRENT_SOURCE_DIR}/qml]]
         --qmldir [[${CMAKE_CURRENT_SOURCE_DIR}/templates]]
-        --qmldir [[${CMAKE_CURRENT_SOURCE_DIR}/../../shared/qml]]
+        --qmldir [[${CMAKE_CURRENT_SOURCE_DIR}/../common/qml]]
     )
 endif()
 

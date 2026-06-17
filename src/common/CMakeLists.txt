@@ -1,0 +1,100 @@
+add_library(HuayanShared STATIC
+    ../contracts/services/ibindingengine.h
+    ../contracts/services/iactionexecutor.h
+    ../contracts/services/iauthservice.h
+    core/validation/ProjectValidator.cpp
+    core/validation/ProjectValidator.h
+    core/project/deploymentprofile.cpp
+    core/project/deploymentprofile.h
+    core/project/actionmodel.cpp
+    core/project/actionmodel.h
+    core/project/bindingmodel.cpp
+    core/project/bindingmodel.h
+    core/project/datasourcenode.cpp
+    core/project/datasourcenode.h
+    core/metadata/componentmetadata.cpp
+    core/metadata/componentmetadata.h
+    core/services/itagservice.cpp
+    core/services/itagservice.h
+    core/services/mocktagservice.cpp
+    core/services/mocktagservice.h
+    core/services/runtimedatabridge.cpp
+    core/services/runtimedatabridge.h
+    core/services/statictagservice.cpp
+    core/services/statictagservice.h
+    core/services/tagservicefactory.cpp
+    core/services/tagservicefactory.h
+    core/services/ibindingengine.h
+    core/services/iactionexecutor.h
+    core/services/iprotocoladapter.cpp
+    core/services/iprotocoladapter.h
+    core/services/datasourcemanager.cpp
+    core/services/datasourcemanager.h
+    core/services/ialarmservice.h
+    core/services/ihistoryservice.h
+    core/services/iauthservice.h
+    core/services/impl/bindingengine.cpp
+    core/services/impl/bindingengine.h
+    core/services/impl/actionexecutor.cpp
+    core/services/impl/actionexecutor.h
+    core/services/impl/flowruntime.cpp
+    core/services/impl/flowruntime.h
+    core/services/impl/modbusadapter.cpp
+    core/services/impl/modbusadapter.h
+    core/services/impl/mockprotocoladapter.cpp
+    core/services/impl/mockprotocoladapter.h
+    core/services/impl/alarmservice.cpp
+    core/services/impl/alarmservice.h
+    core/services/impl/memorytrendservice.cpp
+    core/services/impl/memorytrendservice.h
+    core/project/projectmodel.cpp
+    core/project/projectmodel.h
+    core/project/projectdocument.cpp
+    core/project/projectdocument.h
+    core/project/projectfilereader.cpp
+    core/project/projectfilereader.h
+    core/project/pagemodel.cpp
+    core/project/pagemodel.h
+    core/project/projecttagmodel.cpp
+    core/project/projecttagmodel.h
+    core/project/widgetinstancemodel.cpp
+    core/project/widgetinstancemodel.h
+    core/widgets/widgetmeta.cpp
+    core/widgets/widgetmeta.h
+    core/widgets/widgetmetaregistry.cpp
+    core/widgets/widgetmetaregistry.h
+    core/widgets/widgetfactory.cpp
+    core/widgets/widgetfactory.h
+    core/audit/RuntimeAuditLog.cpp
+    core/audit/RuntimeAuditLog.h
+)
+
+# 共享库只暴露正式根目录，已退役的 components/models/themes/utils 目录不再保留。
+target_include_directories(HuayanShared
+    PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/..
+)
+
+# ── spdlog (header-only structured logging) ─────────────────────
+include(FetchContent)
+FetchContent_Declare(spdlog
+    GIT_REPOSITORY https://github.com/gabime/spdlog.git
+    GIT_TAG v1.15.0
+)
+FetchContent_MakeAvailable(spdlog)
+
+target_link_libraries(HuayanShared
+    PUBLIC
+    Qt6::Core
+    Qt6::Quick
+    Qt6::QuickControls2
+    Qt6::Network
+    Qt6::Sql
+    HuayanI18n
+    spdlog::spdlog_header_only
+    PUBLIC
+    libmodbus
+)
+
+target_compile_definitions(HuayanShared PRIVATE SPDLOG_HEADER_ONLY)

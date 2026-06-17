@@ -4,7 +4,7 @@
 
 ## Position
 
-- Library/framework code lives in `gateways/`.
+- Library/framework code lives in `src/gateways/`.
 - Deployable service entry lives here.
 - The service is standard C++ and must not depend on Qt.
 

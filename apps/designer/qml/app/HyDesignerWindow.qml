@@ -553,16 +553,16 @@ ApplicationWindow {
         var placeholders = ["ph_video.svg", "ph_trend_bg.svg", "ph_no_data.svg", "ph_empty_alarm.svg", "ph_empty_page.svg"]
         var backgrounds = ["bg_dark_panel.svg", "bg_card_texture.svg", "bg_monitor_deco.svg"]
         if (devices.indexOf(fileName) >= 0)
-            return "../../shared/resources/devices/" + fileName
+            return "qrc:/assets/resources/devices/" + fileName
         if (processIcons.indexOf(fileName) >= 0)
-            return "../../shared/resources/process/" + fileName
+            return "qrc:/assets/resources/process/" + fileName
         if (icons.indexOf(fileName) >= 0)
-            return "../../shared/resources/icons/" + fileName
+            return "qrc:/assets/resources/icons/" + fileName
         if (placeholders.indexOf(fileName) >= 0)
-            return "../../shared/resources/placeholders/" + fileName
+            return "qrc:/assets/resources/placeholders/" + fileName
         if (backgrounds.indexOf(fileName) >= 0)
-            return "../../shared/resources/backgrounds/" + fileName
-        return "../../shared/resources/devices/" + fileName
+            return "qrc:/assets/resources/backgrounds/" + fileName
+        return "qrc:/assets/resources/devices/" + fileName
     }
 
     function assetUrl(fileName) {

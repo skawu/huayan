@@ -12,7 +12,7 @@ elseif(WIN32 AND EXISTS "C:/Qt/6.8.3/mingw_64")
     list(PREPEND CMAKE_PREFIX_PATH "C:/Qt/6.8.3/mingw_64")
 endif()
 
-# 默认安装前缀收口到构建目录内，避免未显式指定时落到系统目录。
+# Keep the default install prefix inside the build directory.
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
     set(CMAKE_INSTALL_PREFIX "${CMAKE_CURRENT_BINARY_DIR}/install" CACHE PATH "Huayan 默认安装目录" FORCE)
 endif()
@@ -95,35 +95,40 @@ endif()
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
-# ── 平台核心目标（标准 C++，不依赖 Qt）──────────────────────
+# Platform core targets: standard C++, no Qt dependency.
 if(HUAYAN_BUILD_PLATFORM_CORE)
-    add_subdirectory(core)
+    add_subdirectory(src/platform/common)
+    add_subdirectory(src/model/project-model)
+    add_subdirectory(src/messaging)
+    add_subdirectory(src/adapters)
+    add_subdirectory(src/tags)
+    add_subdirectory(src/binding)
 endif()
 
 # ── Qt 界面目标（Designer / Runtime）──────────────────────
 if(HUAYAN_BUILD_CORE)
     add_subdirectory(third_party/libmodbus)
-    add_subdirectory(shared)
+    add_subdirectory(src/common)
     add_subdirectory(apps/common/i18n)
     add_subdirectory(apps/designer)
     add_subdirectory(apps/runtime)
-    add_subdirectory(extensions/iec61499)
-    add_subdirectory(integrations/rustfs)
+    add_subdirectory(src/iec61499)
+    add_subdirectory(src/storage/rustfs)
 endif()
 
-# ── 微服务（V0.4+，独立 C++20，不依赖 Qt）─────────────────
+# Microservices: standalone C++20, no Qt dependency.
 if(HUAYAN_BUILD_REALTIME)
     add_subdirectory(services/realtime)
 endif()
 
-# ── 项目管理服务（V0.4.2+，独立 C++20，不依赖 Qt）─────────────
+# Project management service: standalone C++20, no Qt dependency.
 if(HUAYAN_BUILD_PROJECT_MGMT)
     add_subdirectory(services/project-mgmt)
 endif()
 
-# ── 协议网关（标准 C++20，不依赖 Qt）──────────────────────
+# Protocol gateways: standard C++20, no Qt dependency.
 if(HUAYAN_BUILD_GATEWAYS)
-    add_subdirectory(gateways)
+    add_subdirectory(src/gateways)
     add_subdirectory(services/hy-adapter-mqtt-bridge-service)
 endif()
 
@@ -157,7 +162,7 @@ if(WIN32 AND HUAYAN_BUILD_CORE)
     )
 endif()
 
-# V1 正式样例与用户说明进入安装/打包产物，保证开箱即用。
+# Install V1 examples and user docs into package artifacts.
 install(
     DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/examples/projects/v1"
     DESTINATION "examples/projects"
