@@ -15,10 +15,6 @@ REQUIRED_PATHS = [
     ".agents/templates/openspec-change.md",
     ".agents/templates/pr-writeback.md",
     ".agents/templates/review-evidence.md",
-    ".agents/skills/light-omo-workflow/SKILL.md",
-    ".agents/skills/atomic-task-gate/SKILL.md",
-    ".agents/skills/opencode-execution/SKILL.md",
-    ".agents/skills/omo-review/SKILL.md",
     "docs/05-ai-project-os/huayan-light-omo-runbook.md",
     "docs/05-ai-project-os/tool-adapter-policy.md",
     "docs/05-ai-project-os/tool-adapter-registry.md",
@@ -34,81 +30,245 @@ REGISTRY_PATH = "docs/05-ai-project-os/skills/skills-registry.md"
 AGENTS_README_PATH = ".agents/README.md"
 SKILLS_DIR = ".agents/skills"
 
+DEFAULT_SKILLS = (
+    "task-intake",
+    "owner-gate",
+    "planning",
+    "git-flow",
+    "coding",
+    "validation",
+    "github-pr-flow",
+    "code-review",
+    "qt-cmake-qml-debug",
+    "context-pruning",
+)
+
+OPTIONAL_SKILLS = (
+    "audit",
+    "issue-gardener",
+    "light-omo-workflow",
+    "omo-review",
+    "release-executor",
+    "repo-cartographer",
+    "spec-aligner",
+    "docs-migration",
+    "ui-ux-pro-max",
+    "evidence-capture",
+)
+
+README_SECTIONS = (
+    "默认执行链",
+    "按需辅助 Skills",
+    "通用边界",
+    "使用顺序",
+)
+
+SKILL_SECTIONS = (
+    "Purpose",
+    "When to use",
+    "Inputs",
+    "Outputs",
+    "Steps",
+    "Validation",
+    "GitHub write-back",
+    "Forbidden",
+    "Stop conditions",
+    "3O alignment",
+    "Examples / QA scenarios",
+)
+
 
 def repo_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
-def table_rows_after_heading(text: str, heading: str) -> list[list[str]]:
+def normalize_heading(heading: str) -> str:
+    return re.sub(r"\s+", " ", heading.strip()).casefold()
+
+
+def section_lines(text: str, heading: str) -> list[str] | None:
+    expected = normalize_heading(heading)
     lines = text.splitlines()
-    in_section = False
-    rows: list[list[str]] = []
-    for line in lines:
-        if line.strip() == heading:
-            in_section = True
+    start: int | None = None
+
+    for index, line in enumerate(lines):
+        match = re.match(r"^##\s+(?:\d+\.\s+)?(.+?)\s*$", line)
+        if not match:
             continue
-        if in_section and line.startswith("## "):
-            break
-        if not in_section or not line.strip().startswith("|"):
+        if start is None and normalize_heading(match.group(1)) == expected:
+            start = index + 1
+            continue
+        if start is not None:
+            return lines[start:index]
+
+    return None if start is None else lines[start:]
+
+
+def table_skill_names(text: str, heading: str) -> list[str] | None:
+    lines = section_lines(text, heading)
+    if lines is None:
+        return None
+
+    header: list[str] | None = None
+    skill_column: int | None = None
+    skills: list[str] = []
+
+    for line in lines:
+        if not line.strip().startswith("|"):
             continue
         cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
-        if not cells or cells[0] in {"Skill", "---"} or set(cells[0]) <= {"-"}:
+        if header is None:
+            header = cells
+            for index, cell in enumerate(header):
+                if normalize_heading(cell) == "skill":
+                    skill_column = index
+                    break
             continue
-        rows.append(cells)
-    return rows
+        if skill_column is None or skill_column >= len(cells):
+            continue
+        if all(set(cell) <= {"-", ":"} for cell in cells):
+            continue
+        skill = cells[skill_column].strip("` ")
+        if skill:
+            skills.append(skill)
 
-
-def parse_agents_readme_skills(path: Path) -> set[str]:
-    text = path.read_text(encoding="utf-8")
-    skills: set[str] = set()
-    for row in table_rows_after_heading(text, "## Skills 索引（共 31 个）"):
-        if row:
-            skills.add(row[0])
     return skills
 
 
-def parse_registry_skills(path: Path) -> set[str]:
-    text = path.read_text(encoding="utf-8")
-    return {row[0] for row in table_rows_after_heading(text, "## Registry") if row}
+def compare_expected(
+    label: str,
+    actual: list[str] | None,
+    expected: tuple[str, ...],
+    errors: list[str],
+) -> None:
+    if actual is None:
+        errors.append(f"{label}: required section is missing")
+        return
+
+    actual_set = set(actual)
+    expected_set = set(expected)
+    missing = sorted(expected_set - actual_set)
+    extra = sorted(actual_set - expected_set)
+
+    if missing:
+        errors.append(f"{label}: missing skills: {', '.join(missing)}")
+    if extra:
+        errors.append(f"{label}: unexpected skills: {', '.join(extra)}")
+    if not missing and not extra and actual != list(expected):
+        errors.append(f"{label}: skill order does not match the 3O registry baseline")
 
 
-def discover_skill_dirs(root: Path) -> set[str]:
-    skills_root = root / SKILLS_DIR
-    if not skills_root.exists():
-        return set()
+def parse_front_matter(text: str) -> dict[str, str] | None:
+    match = re.match(r"\A---\s*\n(.*?)\n---\s*(?:\n|\Z)", text, re.DOTALL)
+    if not match:
+        return None
+
+    fields: dict[str, str] = {}
+    for line in match.group(1).splitlines():
+        key, separator, value = line.partition(":")
+        if separator:
+            fields[key.strip()] = value.strip().strip("\"'")
+    return fields
+
+
+def second_level_headings(text: str) -> set[str]:
     return {
-        item.name
-        for item in skills_root.iterdir()
-        if item.is_dir() and (item / "SKILL.md").exists()
+        normalize_heading(match.group(1))
+        for match in re.finditer(r"^##\s+(.+?)\s*$", text, re.MULTILINE)
     }
 
 
-def report_set_delta(title: str, left_name: str, left: set[str], right_name: str, right: set[str]) -> list[str]:
+def validate_skill_file(skill: str, path: Path) -> list[str]:
     errors: list[str] = []
-    missing = sorted(left - right)
-    extra = sorted(right - left)
-    if missing:
-        errors.append(f"{title}: present in {left_name} but missing from {right_name}: {', '.join(missing)}")
-    if extra:
-        errors.append(f"{title}: present in {right_name} but missing from {left_name}: {', '.join(extra)}")
+    text = path.read_text(encoding="utf-8")
+    front_matter = parse_front_matter(text)
+
+    if front_matter is None:
+        errors.append(f"{skill}: SKILL.md is missing YAML front matter")
+    else:
+        if not front_matter.get("name"):
+            errors.append(f"{skill}: front matter is missing name")
+        elif front_matter["name"] != skill:
+            errors.append(
+                f"{skill}: front matter name is {front_matter['name']!r}, expected {skill!r}"
+            )
+        if not front_matter.get("description"):
+            errors.append(f"{skill}: front matter is missing description")
+
+    headings = second_level_headings(text)
+    missing_sections = [
+        section
+        for section in SKILL_SECTIONS
+        if normalize_heading(section) not in headings
+    ]
+    if missing_sections:
+        errors.append(
+            f"{skill}: SKILL.md is missing sections: {', '.join(missing_sections)}"
+        )
+
     return errors
 
 
-def parse_declared_count(path: Path) -> int | None:
+def validate_readme(path: Path, errors: list[str]) -> tuple[list[str] | None, list[str] | None]:
     text = path.read_text(encoding="utf-8")
-    match = re.search(r"Skills 索引（共\s*(\d+)\s*个）", text)
-    if not match:
-        return None
-    return int(match.group(1))
+    for heading in README_SECTIONS:
+        if section_lines(text, heading) is None:
+            errors.append(f".agents/README.md: required section is missing: {heading}")
+
+    if REGISTRY_PATH not in text:
+        errors.append(f".agents/README.md: missing Registry reference: {REGISTRY_PATH}")
+
+    default_skills = table_skill_names(text, "默认执行链")
+    optional_skills = table_skill_names(text, "按需辅助 Skills")
+    compare_expected(".agents/README.md default skills", default_skills, DEFAULT_SKILLS, errors)
+    compare_expected(".agents/README.md optional skills", optional_skills, OPTIONAL_SKILLS, errors)
+    return default_skills, optional_skills
+
+
+def validate_registry(path: Path, errors: list[str]) -> tuple[list[str] | None, list[str] | None]:
+    text = path.read_text(encoding="utf-8")
+    default_skills = table_skill_names(text, "默认执行链")
+    optional_skills = table_skill_names(text, "按需辅助 Skills")
+    compare_expected("skills-registry.md default skills", default_skills, DEFAULT_SKILLS, errors)
+    compare_expected("skills-registry.md optional skills", optional_skills, OPTIONAL_SKILLS, errors)
+    return default_skills, optional_skills
+
+
+def validate_skill_dirs(root: Path, errors: list[str], warnings: list[str]) -> int:
+    skills_root = root / SKILLS_DIR
+    required_skills = set(DEFAULT_SKILLS) | set(OPTIONAL_SKILLS)
+    actual_dirs = {
+        item.name
+        for item in skills_root.iterdir()
+        if item.is_dir()
+    }
+
+    for skill in sorted(required_skills):
+        skill_dir = skills_root / skill
+        skill_file = skill_dir / "SKILL.md"
+        if not skill_dir.is_dir():
+            errors.append(f"{skill}: required skill directory is missing")
+            continue
+        if not skill_file.is_file():
+            errors.append(f"{skill}: required SKILL.md is missing")
+            continue
+        errors.extend(validate_skill_file(skill, skill_file))
+
+    extra_dirs = sorted(actual_dirs - required_skills)
+    for skill in extra_dirs:
+        warnings.append(f"{skill}: extra skill directory is not in the 3O Registry / README index")
+    return len(extra_dirs)
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Check Huayan AI Agent asset and Skills registry consistency")
-    parser.add_argument("--strict", action="store_true", help="Return non-zero for registry drift warnings")
+    parser = argparse.ArgumentParser(
+        description="Check Huayan AI Agent assets against the 3O Skills baseline"
+    )
+    parser.add_argument("--strict", action="store_true", help="Return non-zero when warnings exist")
     args = parser.parse_args()
 
     root = repo_root()
-    missing = []
+    errors: list[str] = []
     warnings: list[str] = []
 
     print("# Huayan Agent Assets Check")
@@ -118,31 +278,46 @@ def main() -> int:
             print(f"[OK] {path_text}")
         else:
             print(f"[MISSING] {path_text}")
-            missing.append(path_text)
+            errors.append(f"required asset is missing: {path_text}")
 
-    if missing:
-        print("status: blocked")
-        return 1
+    if (root / AGENTS_README_PATH).is_file():
+        validate_readme(root / AGENTS_README_PATH, errors)
+    if (root / REGISTRY_PATH).is_file():
+        validate_registry(root / REGISTRY_PATH, errors)
 
-    actual = discover_skill_dirs(root)
-    indexed = parse_agents_readme_skills(root / AGENTS_README_PATH)
-    registered = parse_registry_skills(root / REGISTRY_PATH)
-    declared_count = parse_declared_count(root / AGENTS_README_PATH)
+    extra_skill_dirs = 0
+    if (root / SKILLS_DIR).is_dir():
+        extra_skill_dirs = validate_skill_dirs(root, errors, warnings)
+    else:
+        errors.append(f"required skills directory is missing: {SKILLS_DIR}")
 
-    warnings.extend(report_set_delta("actual-vs-readme", "actual skills", actual, ".agents/README.md", indexed))
-    warnings.extend(report_set_delta("actual-vs-registry", "actual skills", actual, "skills-registry.md", registered))
-    warnings.extend(report_set_delta("readme-vs-registry", ".agents/README.md", indexed, "skills-registry.md", registered))
+    print("errors:")
+    if errors:
+        for error in errors:
+            print(f"[ERROR] {error}")
+    else:
+        print("[NONE]")
 
-    if declared_count is not None and declared_count != len(indexed):
-        warnings.append(f"readme declared count {declared_count} but indexed table has {len(indexed)} rows")
-
+    print("warnings:")
     if warnings:
-        print("status: warning")
         for warning in warnings:
             print(f"[WARN] {warning}")
+    else:
+        print("[NONE]")
+
+    print("summary:")
+    print(f"  default_skills: {len(DEFAULT_SKILLS)}")
+    print(f"  optional_skills: {len(OPTIONAL_SKILLS)}")
+    print(f"  extra_skill_dirs: {extra_skill_dirs}")
+
+    if errors:
+        print("status: fail")
+        return 1
+    if warnings:
+        print("status: warning")
         return 1 if args.strict else 0
 
-    print("status: ready")
+    print("status: pass")
     return 0
 
 
