@@ -24,9 +24,13 @@ get_filename_component(CMAKE_INSTALL_PREFIX "${CMAKE_INSTALL_PREFIX}" ABSOLUTE C
 option(HUAYAN_BUILD_PLATFORM_CORE "Build standard C++ platform core targets" ON)
 option(HUAYAN_BUILD_CORE "Build Qt-based UI targets (runtime, designer, etc.)" ON)
 option(HUAYAN_BUILD_REALTIME "Build real-time data service (standalone C++20)" ON)
-option(HUAYAN_BUILD_PROJECT_MGMT "Build project management service (standalone C++20)" ON)
+option(HUAYAN_BUILD_PROJECT_MGMT "Build project management service (standalone C++20)" OFF)
 option(HUAYAN_BUILD_GATEWAYS "Build protocol gateways (standard C++20)" ON)
 option(HUAYAN_BUILD_TESTS "Build Huayan unit tests" ON)
+option(HUAYAN_BUILD_MODBUS "Build libmodbus-backed Modbus components" OFF)
+option(HUAYAN_BUILD_MQTT "Build Paho MQTT-backed components" OFF)
+option(HUAYAN_USE_BUNDLED_PAHO "Use bundled/offline Paho MQTT archives" OFF)
+option(HUAYAN_ALLOW_FETCHCONTENT "Allow dependency FetchContent fallbacks" OFF)
 
 if(HUAYAN_BUILD_GATEWAYS AND NOT HUAYAN_BUILD_PLATFORM_CORE)
     message(FATAL_ERROR "HUAYAN_BUILD_GATEWAYS requires HUAYAN_BUILD_PLATFORM_CORE")
@@ -107,18 +111,42 @@ endif()
 
 # ── Qt 界面目标（Designer / Runtime）──────────────────────
 if(HUAYAN_BUILD_CORE)
-    add_subdirectory(third_party/libmodbus)
+    if(HUAYAN_BUILD_MODBUS)
+        find_path(HUAYAN_LIBMODBUS_INCLUDE_DIR modbus.h)
+        find_library(HUAYAN_LIBMODBUS_LIBRARY NAMES modbus libmodbus)
+
+        if(HUAYAN_LIBMODBUS_INCLUDE_DIR AND HUAYAN_LIBMODBUS_LIBRARY)
+            add_library(libmodbus UNKNOWN IMPORTED)
+            set_target_properties(libmodbus PROPERTIES
+                IMPORTED_LOCATION "${HUAYAN_LIBMODBUS_LIBRARY}"
+                INTERFACE_INCLUDE_DIRECTORIES "${HUAYAN_LIBMODBUS_INCLUDE_DIR}"
+            )
+        elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libmodbus/CMakeLists.txt")
+            add_subdirectory(third_party/libmodbus)
+        else()
+            message(FATAL_ERROR "HUAYAN_BUILD_MODBUS=ON requires system libmodbus or third_party/libmodbus/CMakeLists.txt")
+        endif()
+    endif()
+
     add_subdirectory(src/common)
     add_subdirectory(apps/common/i18n)
     add_subdirectory(apps/designer)
-    add_subdirectory(apps/runtime)
+    if(HUAYAN_BUILD_MQTT)
+        add_subdirectory(apps/runtime)
+    else()
+        message(STATUS "Skipping HuayanRuntime because HUAYAN_BUILD_MQTT=OFF and the target currently requires Paho MQTT")
+    endif()
     add_subdirectory(src/iec61499)
     add_subdirectory(src/storage/rustfs)
 endif()
 
 # Microservices: standalone C++20, no Qt dependency.
 if(HUAYAN_BUILD_REALTIME)
-    add_subdirectory(services/realtime)
+    if(HUAYAN_BUILD_MQTT)
+        add_subdirectory(services/realtime)
+    else()
+        message(STATUS "Skipping realtime service because HUAYAN_BUILD_MQTT=OFF and the target requires Paho MQTT")
+    endif()
 endif()
 
 # Project management service: standalone C++20, no Qt dependency.

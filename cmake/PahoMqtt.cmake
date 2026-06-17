@@ -26,12 +26,20 @@ function(huayan_resolve_paho_mqtt out_target)
         return()
     endif()
 
-    if(NOT HUAYAN_ALLOW_FETCHCONTENT)
-        message(FATAL_ERROR "Paho MQTT was not found and HUAYAN_ALLOW_FETCHCONTENT is OFF")
+    if(NOT HUAYAN_USE_BUNDLED_PAHO)
+        message(FATAL_ERROR "Paho MQTT was not found. Install Paho MQTT packages or set HUAYAN_USE_BUNDLED_PAHO=ON with HUAYAN_PAHO_C_ARCHIVE and HUAYAN_PAHO_CPP_ARCHIVE.")
     endif()
 
     if(NOT HUAYAN_PAHO_C_ARCHIVE OR NOT HUAYAN_PAHO_CPP_ARCHIVE)
-        message(FATAL_ERROR "Paho MQTT was not found. Set HUAYAN_PAHO_C_ARCHIVE and HUAYAN_PAHO_CPP_ARCHIVE for offline fallback.")
+        message(FATAL_ERROR "HUAYAN_USE_BUNDLED_PAHO=ON requires HUAYAN_PAHO_C_ARCHIVE and HUAYAN_PAHO_CPP_ARCHIVE.")
+    endif()
+
+    if(NOT EXISTS "${HUAYAN_PAHO_C_ARCHIVE}")
+        message(FATAL_ERROR "HUAYAN_PAHO_C_ARCHIVE does not exist: ${HUAYAN_PAHO_C_ARCHIVE}")
+    endif()
+
+    if(NOT EXISTS "${HUAYAN_PAHO_CPP_ARCHIVE}")
+        message(FATAL_ERROR "HUAYAN_PAHO_CPP_ARCHIVE does not exist: ${HUAYAN_PAHO_CPP_ARCHIVE}")
     endif()
 
     include(FetchContent)
