@@ -49,10 +49,6 @@ qt_add_executable(HuayanRuntime
     src/alarm/AlarmRule.h
     src/alarm/AlarmManager.h
     src/alarm/AlarmManager.cpp
-
-    # IEC61499: runtime block engine (V0.2.3.0)
-    src/core/iec61499/IEC61499RuntimeManager.h
-    src/core/iec61499/IEC61499RuntimeManager.cpp
 )
 
 target_include_directories(HuayanRuntime
