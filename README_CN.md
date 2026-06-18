@@ -64,6 +64,7 @@ Designer
 长期目标架构以文档中心中的产品、架构和模型文档为准：
 
 - `docs/01-product/`
+- `docs/architecture/technical-architecture.md`
 - `docs/03-architecture/`
 - `docs/README_CN.md`
 

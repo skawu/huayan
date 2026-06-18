@@ -26,6 +26,7 @@ option(HUAYAN_BUILD_CORE "Build Qt-based UI targets (runtime, designer, etc.)" O
 option(HUAYAN_BUILD_REALTIME "Build real-time data service (standalone C++20)" ON)
 option(HUAYAN_BUILD_PROJECT_MGMT "Build project management service (standalone C++20)" OFF)
 option(HUAYAN_BUILD_GATEWAYS "Build protocol gateways (standard C++20)" ON)
+option(HUAYAN_BUILD_SERVICE_SKELETONS "Build standard hy-* service entrypoints" ON)
 option(HUAYAN_BUILD_TESTS "Build Huayan unit tests" ON)
 option(HUAYAN_BUILD_MODBUS "Build libmodbus-backed Modbus components" OFF)
 option(HUAYAN_BUILD_MQTT "Build Paho MQTT-backed components" OFF)
@@ -36,6 +37,10 @@ option(HUAYAN_ALLOW_FETCHCONTENT "Allow dependency FetchContent fallbacks" OFF)
 
 if(HUAYAN_BUILD_GATEWAYS AND NOT HUAYAN_BUILD_PLATFORM_CORE)
     message(FATAL_ERROR "HUAYAN_BUILD_GATEWAYS requires HUAYAN_BUILD_PLATFORM_CORE")
+endif()
+
+if(HUAYAN_BUILD_SERVICE_SKELETONS AND NOT HUAYAN_BUILD_PLATFORM_CORE)
+    message(FATAL_ERROR "HUAYAN_BUILD_SERVICE_SKELETONS requires HUAYAN_BUILD_PLATFORM_CORE")
 endif()
 
 # ── Qt6（仅 Designer / Runtime 等界面目标需要）────────────
@@ -103,6 +108,13 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
 # Platform core targets: standard C++, no Qt dependency.
 if(HUAYAN_BUILD_PLATFORM_CORE)
+    add_subdirectory(src/foundation)
+    add_subdirectory(src/domain)
+    add_subdirectory(src/application)
+    add_subdirectory(src/infrastructure)
+    add_subdirectory(src/protocols)
+    add_subdirectory(src/runtime)
+    add_subdirectory(src/storage)
     add_subdirectory(src/platform/common)
     add_subdirectory(src/model/project-model)
     add_subdirectory(src/messaging)
@@ -174,6 +186,10 @@ endif()
 if(HUAYAN_BUILD_GATEWAYS)
     add_subdirectory(src/gateways)
     add_subdirectory(services/hy-adapter-mqtt-bridge-service)
+endif()
+
+if(HUAYAN_BUILD_SERVICE_SKELETONS)
+    add_subdirectory(services)
 endif()
 
 # ── 单元测试 ───────────────────────────────────────────────
