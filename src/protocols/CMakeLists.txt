@@ -1,0 +1,5 @@
+add_library(hy_protocols INTERFACE)
+
+target_include_directories(hy_protocols INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(hy_protocols INTERFACE hy_domain hy_foundation)
+target_compile_features(hy_protocols INTERFACE cxx_std_20)

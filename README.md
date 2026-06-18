@@ -123,6 +123,7 @@ Runtime
 Long-term architecture is defined by:
 
 - `docs/01-product/business-architecture.md`
+- `docs/architecture/technical-architecture.md`
 - `docs/03-architecture/technical-architecture.md`
 - `docs/03-architecture/runtime-frontend-backend-mqtt-architecture.md`
 - `docs/03-architecture/project-document-model.md`

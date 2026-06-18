@@ -1,0 +1,5 @@
+{
+  "service": "hy-storage-service",
+  "listen": "127.0.0.1:0",
+  "backend": "local"
+}

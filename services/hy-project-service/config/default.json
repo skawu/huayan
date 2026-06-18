@@ -1,0 +1,5 @@
+{
+  "service": "hy-project-service",
+  "listen": "127.0.0.1:0",
+  "workspace": ""
+}

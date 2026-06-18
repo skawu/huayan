@@ -1,0 +1,5 @@
+add_library(hy_application INTERFACE)
+
+target_include_directories(hy_application INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(hy_application INTERFACE hy_domain)
+target_compile_features(hy_application INTERFACE cxx_std_20)

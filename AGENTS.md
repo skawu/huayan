@@ -101,6 +101,18 @@ ctest --test-dir build --output-on-failure
 
 ---
 
+## 架构边界规则
+
+- 新的 Qt 应用入口放在 `apps/*`；Qt 类型只能停留在应用/UI 层或明确命名的 Qt adapter。
+- 新的服务进程入口放在 `services/hy-*`，仅承载启动、配置、API 暴露和生命周期编排。
+- 可复用业务逻辑必须放在 `src/domain`、`src/application`、`src/runtime`、`src/gateways`、`src/storage` 等明确层级。
+- `src/foundation`、`src/domain`、`src/application` 不得依赖 Qt。
+- 跨模块或跨服务契约放在 `schemas/*`，不得用服务内部类型替代正式契约。
+- 第三方依赖必须通过受控 wrapper、submodule、vendored source 或显式离线 archive 引入；不得默认联网下载或隐式依赖系统安装。
+- 技术架构入口：`docs/architecture/technical-architecture.md`。
+
+---
+
 ## 语言规则
 
 **中文主体，宽松例外。**
