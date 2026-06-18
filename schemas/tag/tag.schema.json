@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://huayan.dev/schemas/tag/tag.schema.json",
+  "title": "Huayan Tag",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "name", "dataType", "quality", "timestamp"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Stable tag identifier inside a Huayan project."
+    },
+    "name": {
+      "type": "string",
+      "description": "Human-readable tag name."
+    },
+    "description": {
+      "type": "string"
+    },
+    "dataType": {
+      "type": "string",
+      "enum": ["bool", "int64", "double", "string"],
+      "description": "Logical value type exposed at the Huayan contract boundary."
+    },
+    "value": {
+      "description": "Latest sampled value. The type must match dataType.",
+      "oneOf": [
+        {"type": "boolean"},
+        {"type": "integer"},
+        {"type": "number"},
+        {"type": "string"},
+        {"type": "null"}
+      ]
+    },
+    "quality": {
+      "type": "string",
+      "enum": ["good", "uncertain", "bad", "unknown"]
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "source": {
+      "type": "string",
+      "description": "Optional gateway, device, or adapter source identifier."
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    }
+  }
+}
