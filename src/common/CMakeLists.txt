@@ -39,8 +39,6 @@ add_library(HuayanShared STATIC
     core/services/impl/actionexecutor.h
     core/services/impl/flowruntime.cpp
     core/services/impl/flowruntime.h
-    core/services/impl/modbusadapter.cpp
-    core/services/impl/modbusadapter.h
     core/services/impl/mockprotocoladapter.cpp
     core/services/impl/mockprotocoladapter.h
     core/services/impl/alarmservice.cpp
@@ -76,6 +74,16 @@ target_include_directories(HuayanShared
     ${CMAKE_CURRENT_SOURCE_DIR}/..
 )
 
+if(HUAYAN_BUILD_MODBUS)
+    target_sources(HuayanShared
+        PRIVATE
+        core/services/impl/modbusadapter.cpp
+        core/services/impl/modbusadapter.h
+    )
+    target_link_libraries(HuayanShared PUBLIC libmodbus)
+    target_compile_definitions(HuayanShared PUBLIC HUAYAN_BUILD_MODBUS=1)
+endif()
+
 # ── spdlog (header-only structured logging) ─────────────────────
 include(FetchContent)
 FetchContent_Declare(spdlog
@@ -93,8 +101,6 @@ target_link_libraries(HuayanShared
     Qt6::Sql
     HuayanI18n
     spdlog::spdlog_header_only
-    PUBLIC
-    libmodbus
 )
 
 target_compile_definitions(HuayanShared PRIVATE SPDLOG_HEADER_ONLY)

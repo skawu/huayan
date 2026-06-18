@@ -34,12 +34,16 @@ huayan_add_unit_test(test_statictagservice test_statictagservice.cpp)
 huayan_add_unit_test(test_actionexecutor test_actionexecutor.cpp)
 huayan_add_unit_test(test_datasourcenode test_datasourcenode.cpp)
 huayan_add_unit_test(test_tagquality test_tagquality.cpp)
-huayan_add_unit_test(test_modbusadapter test_modbusadapter.cpp)
+if(HUAYAN_BUILD_MODBUS)
+    huayan_add_unit_test(test_modbusadapter test_modbusadapter.cpp)
+endif()
 huayan_add_unit_test(test_alarmservice test_alarmservice.cpp)
 huayan_add_unit_test(test_memorytrendservice test_memorytrendservice.cpp)
 huayan_add_unit_test(test_projectvalidator test_projectvalidator.cpp)
 
-huayan_add_unit_test(test_datasourcemanager test_datasourcemanager.cpp)
+if(HUAYAN_BUILD_MODBUS)
+    huayan_add_unit_test(test_datasourcemanager test_datasourcemanager.cpp)
+endif()
 
 huayan_add_unit_test(test_mockadapter test_mockadapter.cpp)
 

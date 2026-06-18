@@ -166,9 +166,20 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential cmake ccache libgl1-mesa-dev libxcb-cursor0 libxkbcommon-dev
 
-      - name: Configure CMake
+      - name: Configure dependency-safe CMake profile
         shell: bash
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DHUAYAN_BUILD_TESTS=ON -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
+        run: >
+          cmake -B build
+          -DCMAKE_BUILD_TYPE=Release
+          -DHUAYAN_BUILD_CORE=ON
+          -DHUAYAN_BUILD_GATEWAYS=ON
+          -DHUAYAN_BUILD_REALTIME=OFF
+          -DHUAYAN_BUILD_PROJECT_MGMT=OFF
+          -DHUAYAN_BUILD_MODBUS=OFF
+          -DHUAYAN_BUILD_MQTT=OFF
+          -DHUAYAN_BUILD_TESTS=ON
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
 
       - name: Build
         run: cmake --build build --config Release --parallel
@@ -195,9 +206,19 @@ jobs:
           modules: qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
           cache: true
 
-      - name: Configure CMake
+      - name: Configure dependency-safe CMake profile
         shell: pwsh
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DHUAYAN_BUILD_TESTS=ON -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
+        run: >
+          cmake -B build
+          -DCMAKE_BUILD_TYPE=Release
+          -DHUAYAN_BUILD_CORE=ON
+          -DHUAYAN_BUILD_GATEWAYS=ON
+          -DHUAYAN_BUILD_REALTIME=OFF
+          -DHUAYAN_BUILD_PROJECT_MGMT=OFF
+          -DHUAYAN_BUILD_MODBUS=OFF
+          -DHUAYAN_BUILD_MQTT=OFF
+          -DHUAYAN_BUILD_TESTS=ON
+          -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
 
       - name: Build
         run: cmake --build build --config Release --parallel
