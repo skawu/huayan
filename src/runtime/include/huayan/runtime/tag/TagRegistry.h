@@ -3,6 +3,7 @@
 #include <huayan/application/tag/TagService.h>
 #include <huayan/domain/tag/Tag.h>
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
