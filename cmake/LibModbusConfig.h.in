@@ -1,0 +1,32 @@
+#ifndef HUAYAN_LIBMODBUS_CONFIG_H
+#define HUAYAN_LIBMODBUS_CONFIG_H
+
+#cmakedefine HAVE_ACCEPT4 1
+#cmakedefine HAVE_ARPA_INET_H 1
+#cmakedefine01 HAVE_DECL_TIOCM_RTS
+#cmakedefine01 HAVE_DECL_TIOCSRS485
+#cmakedefine HAVE_GAI_STRERROR 1
+#cmakedefine HAVE_LINUX_SERIAL_H 1
+#cmakedefine HAVE_NETDB_H 1
+#cmakedefine HAVE_NETINET_IN_H 1
+#cmakedefine HAVE_NETINET_IP_H 1
+#cmakedefine HAVE_NETINET_TCP_H 1
+#cmakedefine HAVE_STRLCPY 1
+#cmakedefine HAVE_SYS_IOCTL_H 1
+#cmakedefine HAVE_SYS_SOCKET_H 1
+#cmakedefine HAVE_SYS_TIME_H 1
+#cmakedefine HAVE_TERMIOS_H 1
+#cmakedefine HAVE_UNISTD_H 1
+#cmakedefine HAVE_WINSOCK2_H 1
+
+#define PACKAGE "libmodbus"
+#define PACKAGE_BUGREPORT "https://github.com/stephane/libmodbus/issues"
+#define PACKAGE_NAME "libmodbus"
+#define PACKAGE_STRING "libmodbus @LIBMODBUS_VERSION@"
+#define PACKAGE_TARNAME "libmodbus"
+#define PACKAGE_URL ""
+#define PACKAGE_VERSION "@LIBMODBUS_VERSION@"
+#define STDC_HEADERS 1
+#define VERSION "@LIBMODBUS_VERSION@"
+
+#endif

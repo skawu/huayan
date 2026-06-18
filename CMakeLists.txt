@@ -29,6 +29,8 @@ option(HUAYAN_BUILD_GATEWAYS "Build protocol gateways (standard C++20)" ON)
 option(HUAYAN_BUILD_TESTS "Build Huayan unit tests" ON)
 option(HUAYAN_BUILD_MODBUS "Build libmodbus-backed Modbus components" OFF)
 option(HUAYAN_BUILD_MQTT "Build Paho MQTT-backed components" OFF)
+option(HUAYAN_USE_BUNDLED_LIBMODBUS "Build libmodbus from third_party/libmodbus" ON)
+option(HUAYAN_USE_SYSTEM_LIBMODBUS "Use a system libmodbus instead of the bundled submodule" OFF)
 option(HUAYAN_USE_BUNDLED_PAHO "Use bundled/offline Paho MQTT archives" OFF)
 option(HUAYAN_ALLOW_FETCHCONTENT "Allow dependency FetchContent fallbacks" OFF)
 
@@ -112,21 +114,33 @@ endif()
 # ── Qt 界面目标（Designer / Runtime）──────────────────────
 if(HUAYAN_BUILD_CORE)
     if(HUAYAN_BUILD_MODBUS)
-        find_path(HUAYAN_LIBMODBUS_INCLUDE_DIR modbus.h
-            PATH_SUFFIXES modbus
-        )
-        find_library(HUAYAN_LIBMODBUS_LIBRARY NAMES modbus libmodbus)
+        if(HUAYAN_USE_SYSTEM_LIBMODBUS)
+            find_path(HUAYAN_LIBMODBUS_INCLUDE_DIR modbus.h
+                PATH_SUFFIXES modbus
+            )
+            find_library(HUAYAN_LIBMODBUS_LIBRARY NAMES modbus libmodbus)
+            if(NOT HUAYAN_LIBMODBUS_INCLUDE_DIR OR NOT HUAYAN_LIBMODBUS_LIBRARY)
+                message(FATAL_ERROR
+                    "HUAYAN_USE_SYSTEM_LIBMODBUS=ON requires an installed libmodbus "
+                    "library and headers"
+                )
+            endif()
 
-        if(HUAYAN_LIBMODBUS_INCLUDE_DIR AND HUAYAN_LIBMODBUS_LIBRARY)
             add_library(libmodbus UNKNOWN IMPORTED)
             set_target_properties(libmodbus PROPERTIES
                 IMPORTED_LOCATION "${HUAYAN_LIBMODBUS_LIBRARY}"
                 INTERFACE_INCLUDE_DIRECTORIES "${HUAYAN_LIBMODBUS_INCLUDE_DIR}"
             )
-        elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libmodbus/CMakeLists.txt")
-            add_subdirectory(third_party/libmodbus)
+        elseif(HUAYAN_USE_BUNDLED_LIBMODBUS)
+            include(cmake/LibModbus.cmake)
+            huayan_add_bundled_libmodbus(
+                "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libmodbus"
+            )
         else()
-            message(FATAL_ERROR "HUAYAN_BUILD_MODBUS=ON requires system libmodbus or third_party/libmodbus/CMakeLists.txt")
+            message(FATAL_ERROR
+                "HUAYAN_BUILD_MODBUS=ON requires the bundled libmodbus submodule by default. "
+                "Enable HUAYAN_USE_SYSTEM_LIBMODBUS=ON for the explicit system fallback."
+            )
         endif()
     endif()
 
