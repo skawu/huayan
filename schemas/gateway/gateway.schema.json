@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Huayan Gateway",
+  "type": "object",
+  "required": ["id", "name", "protocol"],
+  "properties": {
+    "id": {"type": "string"},
+    "name": {"type": "string"},
+    "protocol": {"type": "string"},
+    "enabled": {"type": "boolean"},
+    "tagMappings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["source", "tagId"],
+        "properties": {
+          "source": {"type": "string"},
+          "tagId": {"type": "string"}
+        }
+      }
+    }
+  }
+}
