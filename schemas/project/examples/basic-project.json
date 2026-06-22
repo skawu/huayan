@@ -1,0 +1,9 @@
+{
+  "id": "project.demo",
+  "name": "Demo project",
+  "description": "Minimal Huayan project contract example.",
+  "version": "1.0.0",
+  "tags": [
+    "tag.motor.current"
+  ]
+}
