@@ -1,7 +1,7 @@
 # Huayan AI 代理入口
 
 > 本文件是 Huayan 项目 AI Agent 的**唯一根入口**。
-> 详细制度、角色授权、门禁格式、工具适配和执行手册下沉到 `.agents/rules/` 与 `docs/05-ai-project-os/`。
+> 详细制度、角色授权、门禁格式、工具适配和执行手册下沉到 `.agents/rules/` 与 `.ai-project-os/`（AI Project OS 文档目录）。
 
 ---
 
@@ -19,8 +19,8 @@ Huayan 是一个**模型驱动工业应用平台**。SCADA/HMI 只是 Huayan 在
 - 详细规则入口：
   - `.agents/README.md`
   - `.agents/rules/`
-  - `docs/05-ai-project-os/README_CN.md`
-  - `docs/05-ai-project-os/README.md`
+  - `.ai-project-os/README_CN.md`
+  - `.ai-project-os/README.md`
 
 ---
 
@@ -32,25 +32,25 @@ Huayan 是一个**模型驱动工业应用平台**。SCADA/HMI 只是 Huayan 在
 2. `.agents/README.md`
 3. `.agents/rules/`
 4. `docs/README.md`
-5. `docs/05-ai-project-os/README.md` 或 `docs/05-ai-project-os/README_CN.md`
-6. `docs/05-ai-project-os/ai-project-os-core.md`
-7. `docs/05-ai-project-os/huayan-implementation-profile.md`
-8. `docs/05-ai-project-os/standard-cpp-backend-architecture.md`
-9. `docs/05-ai-project-os/tool-adapter-policy.md`
-10. `docs/05-ai-project-os/agent-handoff-index.md`
+5. `.ai-project-os/README.md` 或 `.ai-project-os/README_CN.md`
+6. `.ai-project-os/ai-project-os-core.md`
+7. `.ai-project-os/huayan-implementation-profile.md`
+8. `.ai-project-os/standard-cpp-backend-architecture.md`
+9. `.ai-project-os/tool-adapter-policy.md`
+10. `.ai-project-os/agent-handoff-index.md`
 11. 当前 GitHub Issue 或 PR
 
 高风险或 L/XL Token Budget 任务还需读取：
 
-- `docs/05-ai-project-os/ai-development-standard.md`
-- `docs/05-ai-project-os/batch-pipeline-self-review-protocol.md`
-- `docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md`
+- `.ai-project-os/ai-development-standard.md`
+- `.ai-project-os/batch-pipeline-self-review-protocol.md`
+- `.ai-project-os/atomic-task-local-validation-branch-cleanup.md`
 
 ---
 
 ## 红线规则
 
-- 不得新增 `.ai-project` 等第二入口文件。
+- 不得新增 `.ai-project` 等第二入口文件（`.ai-project-os/` 是 AI Project OS 文档目录，为已批准的例外）。
 - 聊天仅承载 GitHub 指针，不承载完整任务正文、计划、验证日志或复核证据。
 - 完整任务、计划、验证日志、复核证据与结果均应写回 GitHub Issue 或 PR。
 - 只有 Atomic Task 可直接领取开发；Epic、Parent Task、`needs-splitting` 任务不可直接开发。
@@ -63,11 +63,11 @@ Huayan 是一个**模型驱动工业应用平台**。SCADA/HMI 只是 Huayan 在
 
 详细制度入口：
 
-- PO Proxy 授权与边界：`docs/05-ai-project-os/huayan-implementation-profile.md`
-- Ready-for-Merge 替代路径：`docs/05-ai-project-os/ai-development-standard.md`
-- Owner Gate 与风险记录：`.agents/rules/`、`docs/05-ai-project-os/ai-development-standard.md`
-- GitHub Actions 失败分类：`docs/05-ai-project-os/ai-development-standard.md`
-- 工具适配器治理：`docs/05-ai-project-os/tool-adapter-policy.md`
+- PO Proxy 授权与边界：`.ai-project-os/huayan-implementation-profile.md`
+- Ready-for-Merge 替代路径：`.ai-project-os/ai-development-standard.md`
+- Owner Gate 与风险记录：`.agents/rules/`、`.ai-project-os/ai-development-standard.md`
+- GitHub Actions 失败分类：`.ai-project-os/ai-development-standard.md`
+- 工具适配器治理：`.ai-project-os/tool-adapter-policy.md`
 
 ---
 
@@ -86,7 +86,7 @@ ctest --test-dir build --output-on-failure
 
 - 开发与工程规范：`docs/04-development/`
 - 发布与验证入口：`docs/07-release/`
-- AI 本地工具入口：`docs/05-ai-project-os/local-ai-tooling-quickstart.md`
+- AI 本地工具入口：`.ai-project-os/local-ai-tooling-quickstart.md`
 
 ---
 
@@ -97,7 +97,7 @@ ctest --test-dir build --output-on-failure
 3. 修改启动链路后，验证 QML import paths、`rootObjects()`、fallback error page 与 startup 日志。
 4. 每个 `CMakeLists.txt` 修改须说明变更的 target、source、resource 及原因。
 5. 标准 C++ 后台业务 / 领域运行时是一等主线，不得降格为 QML 胶水层或脚本化临时实现。
-6. 涉及后台业务、领域模型、Runtime 核心、协议适配、数据源或 ProjectDocument 深层模型时，必须读取 `docs/05-ai-project-os/standard-cpp-backend-architecture.md`。
+6. 涉及后台业务、领域模型、Runtime 核心、协议适配、数据源或 ProjectDocument 深层模型时，必须读取 `.ai-project-os/standard-cpp-backend-architecture.md`。
 
 ---
 

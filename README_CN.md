@@ -137,7 +137,7 @@ Huayan 处于活跃开发阶段。当前版本基线为 **V0.3.x**（Designer �
 | 路线图与规划 | `docs/02-roadmap/` |
 | 架构与模型 | `docs/03-architecture/` |
 | 开发与工程 | `docs/04-development/` |
-| AI 项目操作系统 | `docs/05-ai-project-os/` |
+| AI 项目操作系统 | `.ai-project-os/` |
 | 设计与 UX | `docs/06-design/` |
 | 发布与 QA | `docs/07-release/` |
 | 治理 | `docs/00-project/` |
@@ -149,7 +149,7 @@ Huayan 处于活跃开发阶段。当前版本基线为 **V0.3.x**（Designer �
 本项目采用 AI 辅助工作流进行开发。AI Worker 接手入口：
 
 - `AGENTS.md` — 根入口和治理规则
-- `docs/05-ai-project-os/` — AI Project OS 框架
+- `.ai-project-os/` — AI Project OS 框架
 
 人工贡献者：参见 `docs/04-development/` 了解构建和工程规范。
 

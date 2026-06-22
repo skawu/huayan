@@ -138,7 +138,7 @@ Live roadmap and release gates → `docs/02-roadmap/`
 | Roadmap & Planning | `docs/02-roadmap/` |
 | Architecture & Model | `docs/03-architecture/` |
 | Development & Engineering | `docs/04-development/` |
-| AI Project OS | `docs/05-ai-project-os/` |
+| AI Project OS | `.ai-project-os/` |
 | Design & UX | `docs/06-design/` |
 | Release & QA | `docs/07-release/` |
 | Governance | `docs/00-project/` |
@@ -150,7 +150,7 @@ Live roadmap and release gates → `docs/02-roadmap/`
 This project uses AI-assisted workflow for development. The entry point for AI workers:
 
 - `AGENTS.md` — Root entry point and governance rules
-- `docs/05-ai-project-os/` — AI Project OS framework
+- `.ai-project-os/` — AI Project OS framework
 
 Human contributors: see `docs/04-development/` for build and engineering conventions.
 
