@@ -30,12 +30,15 @@
 #include "core/services/impl/actionexecutor.h"
 #include "core/services/impl/flowruntime.h"
 #include "core/services/impl/alarmservice.h"
-#include "core/services/impl/memorytrendservice.h"
+#include "core/services/impl/historyservice.h"
 #include "core/project/projectdocument.h"
 #include "core/project/projectfilereader.h"
 #include "core/project/projecttagmodel.h"
 #include "core/widgets/widgetfactory.h"
 #include "core/iec61499/IEC61499RuntimeManager.h"
+#include "dashboard/MqttDataBridge.h"
+
+#include <QMetaType>
 
 // IEC 61499 block registry — force linker to include static init
 // IEC 61499 block registry — force-link to include static init
@@ -240,8 +243,23 @@ int main(int argc, char *argv[])
     // ── 创建并初始化 AlarmService（告警状态机）───-----------─
     auto *alarmService = new AlarmService(tagService, &app);
 
-    // ── 创建并初始化 MemoryTrendService（趋势/历史数据采样 + 文件持久化）───
-    auto *trendService = new MemoryTrendService(tagService, &app);
+    // ── 从项目加载告警规则 ──────────────────────────────────
+    if (projectLoaded && !project.alarmRules.isEmpty()) {
+        alarmService->addAlarmRules(project.alarmRules);
+        qInfo() << "AlarmService: loaded" << project.alarmRules.size()
+                << "alarm rules from project";
+    }
+
+    // ── 创建 MqttDataBridge 并连接到 RuntimeDataBridge ──────
+    // 数据流: MqttDataBridge → RuntimeDataBridge → ITagService → AlarmService
+    auto *mqttDataBridge = new huayan::dashboard::MqttDataBridge(&app);
+    QObject::connect(mqttDataBridge, &huayan::dashboard::MqttDataBridge::tagUpdated,
+        [runtimeDataBridge](const QString &tagPath, double value, int /*quality*/, qint64 /*timestamp*/) {
+            runtimeDataBridge->updateTagValue(tagPath, QVariant(value));
+        });
+
+    // ── 创建并初始化 HistoryService（趋势/历史数据采样 + 文件持久化）───
+    auto *trendService = new HistoryService(tagService, &app);
     if (!projectPath.isEmpty()) {
         const QString projectDir = QFileInfo(projectPath).absolutePath();
         trendService->setProjectDir(projectDir);
@@ -253,7 +271,14 @@ int main(int argc, char *argv[])
             << "ActionExecutor =" << actionExecutor
             << "FlowRuntime =" << flowRuntime
             << "AlarmService =" << alarmService
-            << "MemoryTrendService =" << trendService;
+            << "MqttDataBridge =" << mqttDataBridge
+            << "HistoryService =" << trendService;
+
+    // ── 注册告警类型元数据（QML 访问 AlarmEvent/AlarmRule）───
+    qRegisterMetaType<AlarmEvent>("AlarmEvent");
+    qRegisterMetaType<AlarmRule>("AlarmRule");
+    qRegisterMetaType<QList<AlarmEvent>>("QList<AlarmEvent>");
+    qRegisterMetaType<QList<AlarmRule>>("QList<AlarmRule>");
 
     engine.rootContext()->setContextProperty("tagManager", tagService);
     engine.rootContext()->setContextProperty("runtimeDataBridge", runtimeDataBridge);
@@ -261,6 +286,7 @@ int main(int argc, char *argv[])
     engine.rootContext()->setContextProperty("actionExecutor", actionExecutor);
     engine.rootContext()->setContextProperty("flowRuntime", flowRuntime);
     engine.rootContext()->setContextProperty("alarmService", alarmService);
+    engine.rootContext()->setContextProperty("mqttDataBridge", mqttDataBridge);
     engine.rootContext()->setContextProperty("trendService", trendService);
     engine.rootContext()->setContextProperty("widgetFactory", &widgetFactory);
     engine.rootContext()->setContextProperty("projectDocument", projectDocument);

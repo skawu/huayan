@@ -1,0 +1,9 @@
+diff a/src/platform/common/HyValue.h b/src/platform/common/HyValue.h	(rejected hunks)
+@@ -1,7 +1,6 @@
+ #pragma once
+ 
+ #include <cstdint>
+-#include <monostate>
+ #include <string>
+ #include <variant>
+ 

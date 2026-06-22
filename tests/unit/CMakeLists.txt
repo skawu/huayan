@@ -40,6 +40,7 @@ endif()
 huayan_add_unit_test(test_alarmservice test_alarmservice.cpp)
 huayan_add_unit_test(test_memorytrendservice test_memorytrendservice.cpp)
 huayan_add_unit_test(test_projectvalidator test_projectvalidator.cpp)
+huayan_add_unit_test(test_historyservice test_historyservice.cpp)
 
 if(HUAYAN_BUILD_MODBUS)
     huayan_add_unit_test(test_datasourcemanager test_datasourcemanager.cpp)

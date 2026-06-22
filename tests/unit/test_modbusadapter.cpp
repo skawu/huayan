@@ -149,6 +149,15 @@ private slots:
     void testBatchReadReturnsCorrectValues();
     void testErrorClassification();
     void testSimulationMode();
+
+    // Production hardening (Task 6 v0.3.1)
+    void testStateChangedSignal();
+    void testErrorOccurredSignal();
+    void testMaxReconnectRetries();
+    void testConfigureSimulationData();
+    void testConnectionStateTracking();
+    void testIsPolling();
+    void testClientAccess();
 };
 
 // ── Existing Tests ─────────────────────────────────────────
@@ -483,6 +492,182 @@ void TestModbusAdapter::testSimulationMode()
 
     // Verify lastErrorType is NoError in simulation mode
     QCOMPARE(adapter.lastErrorType(), ModbusErrorType::NoError);
+}
+
+// ── Production Hardening Tests (Task 6 v0.3.1) ──────────────
+
+void TestModbusAdapter::testStateChangedSignal()
+{
+    ModbusAdapter adapter;
+    QSignalSpy spy(&adapter, SIGNAL(stateChanged(int)));
+
+    // Initial state: Disconnected
+    QCOMPARE(adapter.connectionState(), ModbusConnectionState::Disconnected);
+
+    // Enter simulation mode → Connected
+    adapter.setSimulationMode(true);
+    QCOMPARE(adapter.connectionState(), ModbusConnectionState::Connected);
+    QVERIFY(spy.count() >= 1);
+    QCOMPARE(spy.last().at(0).toInt(), static_cast<int>(ModbusConnectionState::Connected));
+
+    // Disable simulation → Disconnected
+    adapter.setSimulationMode(false);
+    QVERIFY(adapter.connectionState() == ModbusConnectionState::Disconnected);
+    QVERIFY(spy.count() >= 2);
+}
+
+void TestModbusAdapter::testErrorOccurredSignal()
+{
+    ModbusAdapter adapter;
+    QSignalSpy spy(&adapter, SIGNAL(errorOccurred(int,QString)));
+
+    // Configure with invalid port to force error
+    QVariantMap c;
+    c["host"] = "127.0.0.1";
+    c["port"] = 1;
+    c["timeoutMs"] = 50;
+    c["retryCount"] = 0;
+    QVariantList m;
+    QVariantMap p;
+    p["tagName"] = "x"; p["address"] = 0; p["registerType"] = "holding"; p["dataType"] = "uint16"; p["quantity"] = 1;
+    m.append(p);
+    c["tagMappings"] = m;
+    adapter.configure(c);
+
+    // readTag should fail and emit errorOccurred
+    adapter.readTag("x");
+    QTest::qWait(50);
+
+    // errorOccurred should have at least 1 signal (protocol error from failed read)
+    QVERIFY2(spy.count() >= 1,
+        QString("Expected >=1 errorOccurred, got %1").arg(spy.count()).toLatin1());
+}
+
+void TestModbusAdapter::testMaxReconnectRetries()
+{
+    ModbusAdapter adapter;
+    QSignalSpy stateSpy(&adapter, SIGNAL(stateChanged(int)));
+    QSignalSpy errSpy(&adapter, SIGNAL(errorOccurred(int,QString)));
+
+    QVariantMap c;
+    c["host"] = "127.0.0.1";
+    c["port"] = 1; // closed port
+    c["timeoutMs"] = 20;
+    c["retryCount"] = 0;
+    c["reconnectIntervalMs"] = 10;
+    c["maxReconnectRetries"] = 2; // limit to 2 retries
+    QVariantList m;
+    QVariantMap p;
+    p["tagName"] = "x"; p["address"] = 0; p["registerType"] = "holding"; p["dataType"] = "uint16"; p["quantity"] = 1;
+    m.append(p);
+    c["tagMappings"] = m;
+    adapter.configure(c);
+
+    QCOMPARE(adapter.maxReconnectRetries(), 2);
+
+    // Trigger 3 read failures to reach MAX_CONSECUTIVE_ERRORS and start reconnection
+    adapter.readTag("x"); QTest::qWait(10);
+    adapter.readTag("x"); QTest::qWait(10);
+    adapter.readTag("x");
+    QTest::qWait(30);
+
+    // Should have started reconnection
+    QVERIFY(adapter.reconnectAttempts() >= 1);
+
+    // The reconnection timer will fire and try to reconnect → fail → increment attempts
+    // After maxReconnectRetries, stateChanged should emit Error state eventually
+    // Note: this test checks the config is stored; actual reconnection happens async
+    QCOMPARE(adapter.maxReconnectRetries(), 2);
+
+    // Verify state is either Reconnecting or Disconnected (not stuck at Connected)
+    auto state = adapter.connectionState();
+    QVERIFY2(state != ModbusConnectionState::Connected,
+        "Should not be Connected with bad port");
+}
+
+void TestModbusAdapter::testConfigureSimulationData()
+{
+    ModbusAdapter adapter;
+
+    QVariantMap c;
+    c["host"] = "127.0.0.1";
+    c["port"] = 502;
+    c["simulationMode"] = true;
+    QVariantList m;
+    QVariantMap p;
+    p["tagName"] = "test_tag"; p["address"] = 0; p["registerType"] = "holding"; p["dataType"] = "uint16"; p["quantity"] = 1;
+    p["simulatedValue"] = 0; // will be overridden
+    m.append(p);
+    c["tagMappings"] = m;
+
+    // Add custom simulation data
+    QVariantMap simData;
+    QVariantMap entry;
+    entry["value"] = 42;
+    simData["test_tag"] = entry;
+    c["simulatedData"] = simData;
+
+    adapter.configure(c);
+    QVERIFY(adapter.simulationMode());
+
+    QSignalSpy vs(&adapter, SIGNAL(tagValueReceived(QString,QVariant)));
+    QVERIFY(adapter.readTag("test_tag"));
+    QTest::qWait(20);
+
+    QCOMPARE(vs.count(), 1);
+    QCOMPARE(vs.at(0).at(0).toString(), QString("test_tag"));
+    QCOMPARE(vs.at(0).at(1).toUInt(), 42u);
+}
+
+void TestModbusAdapter::testConnectionStateTracking()
+{
+    ModbusAdapter adapter;
+
+    // Default: Disconnected
+    QCOMPARE(adapter.connectionState(), ModbusConnectionState::Disconnected);
+    QVERIFY(!adapter.isConnected());
+
+    // Simulation mode: Connected
+    adapter.setSimulationMode(true);
+    QCOMPARE(adapter.connectionState(), ModbusConnectionState::Connected);
+    QVERIFY(adapter.isConnected());
+
+    // Exit simulation
+    adapter.setSimulationMode(false);
+    QVERIFY(!adapter.isConnected());
+}
+
+void TestModbusAdapter::testIsPolling()
+{
+    ModbusAdapter adapter;
+    QVERIFY(!adapter.isPolling());
+
+    adapter.startPolling();
+    QVERIFY(adapter.isPolling());
+
+    adapter.stopPolling();
+    QVERIFY(!adapter.isPolling());
+}
+
+void TestModbusAdapter::testClientAccess()
+{
+    ModbusAdapter adapter;
+    ModbusClient &client = adapter.client();
+
+    // Default state
+    QCOMPARE(client.state(), ModbusConnectionState::Disconnected);
+    QVERIFY(!client.isConnected());
+
+    // Test socket injection
+    ModbusTestPair pair;
+    QVERIFY(pair.create());
+    adapter.setTestSocket(pair.adapterFd);
+    pair.adapterFd = -1;
+    QVERIFY(adapter.isConnected());
+    QCOMPARE(client.state(), ModbusConnectionState::Connected);
+    QVERIFY(client.isConnected());
+
+    pair.stop();
 }
 
 QTEST_MAIN(TestModbusAdapter)

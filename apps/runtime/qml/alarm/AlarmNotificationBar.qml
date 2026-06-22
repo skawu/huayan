@@ -11,7 +11,7 @@ import "../theme/HyDesignTokens.qml"
     Displays new alarms as they arrive with severity-colored indicators,
     auto-hides after a configurable timeout, and queues multiple notifications.
 
-    Connects to a C++ AlarmManager context property named \c alarmManager
+    Connects to the C++ IAlarmService context property named \c alarmService
     and listens for \c alarmTriggered signals.
 */
 
@@ -20,8 +20,8 @@ Rectangle {
 
     // ── Public Properties ──────────────────────────────────────
 
-    /// Reference to the AlarmManager context property
-    property var alarmManager: null
+    /// Reference to the IAlarmService context property
+    property var alarmService: null
 
     /// Notification display duration in milliseconds
     property int displayDurationMs: 5000
@@ -264,26 +264,34 @@ Rectangle {
         queueTimer.stop()
     }
 
-    // ── Alarm Manager Connection ───────────────────────────────
+    // ── IAlarmService Connection ───────────────────────────────
 
-    onAlarmManagerChanged: {
-        if (root.alarmManager) {
-            // Connect to alarmTriggered signal if available
-            root.alarmManager.alarmTriggered.connect(root.onAlarmTriggered)
-            console.log("AlarmNotificationBar: connected to alarmManager")
+    onAlarmServiceChanged: {
+        if (root.alarmService) {
+            // Connect to alarmTriggered signal from IAlarmService
+            root.alarmService.alarmTriggered.connect(root.onAlarmTriggered)
+            console.log("AlarmNotificationBar: connected to alarmService")
         }
     }
 
     function onAlarmTriggered(eventData) {
-        // Parse the alarm event data
+        // Parse the AlarmEvent data from IAlarmService
         var alarmInfo = {
             id: eventData.id || "",
-            tagId: eventData.tagId || eventData.tag || "",
-            severity: eventData.severity || "warning",
-            message: eventData.message || eventData.description || "",
-            timestamp: eventData.timestamp || Math.floor(Date.now() / 1000)
+            tagId: eventData.tagName || "",
+            severity: mapPriorityToSeverity(eventData.priority || "medium"),
+            message: eventData.message || "",
+            timestamp: eventData.triggeredAt ? eventData.triggeredAt.getTime() / 1000 : Math.floor(Date.now() / 1000)
         }
         root.pushNotification(alarmInfo)
+    }
+
+    /// Map IAlarmService priority strings to severity levels
+    function mapPriorityToSeverity(priority) {
+        if (priority === "critical") return "critical"
+        if (priority === "high")     return "warning"
+        if (priority === "medium")   return "warning"
+        return "info"
     }
 
     // ── Helper Functions ───────────────────────────────────────

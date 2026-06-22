@@ -11,6 +11,7 @@
         <file alias="designer/qml/components/DesignerInspectorPanel.qml">apps/designer/qml/components/DesignerInspectorPanel.qml</file>
         <file alias="designer/qml/components/DesignerCanvasPanel.qml">apps/designer/qml/components/DesignerCanvasPanel.qml</file>
         <file alias="designer/qml/components/DesignerComponentPalette.qml">apps/designer/qml/components/DesignerComponentPalette.qml</file>
+        <file alias="designer/qml/components/ComponentLibraryPanel.qml">apps/designer/qml/components/ComponentLibraryPanel.qml</file>
         <file alias="designer/qml/components/DesignerLeftPanel.qml">apps/designer/qml/components/DesignerLeftPanel.qml</file>
         <file alias="designer/qml/components/DesignerLibraryPanel.qml">apps/designer/qml/components/DesignerLibraryPanel.qml</file>
         <file alias="designer/qml/components/DesignerProjectPanel.qml">apps/designer/qml/components/DesignerProjectPanel.qml</file>
