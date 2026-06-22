@@ -71,6 +71,14 @@ RowLayout {
         panelAltColor: root.designerContext.panelAlt
         panelSoftColor: root.designerContext.panelSoft
         highlightColor: root.designerContext.highlight
+        // ── Project panel metadata bindings ──
+        projectPanelName: root.designerContext.currentProjectName
+        projectPanelAuthor: root.designerContext.currentProjectAuthor
+        projectPanelVersion: root.designerContext.currentProjectVersion
+        projectPanelDescription: root.designerContext.currentProjectDescription
+        projectPanelCreated: root.designerContext.currentProjectCreated
+        projectPanelModified: root.designerContext.currentProjectModified
+        projectPanelThemeIndex: root.designerContext.themeIndex
         onSectionSelected: function(sectionKey) {
             root.designerContext.activeSidebarSection = sectionKey
             root.designerContext.leftPanelVisible = true
@@ -110,6 +118,26 @@ RowLayout {
         }
         onAssetUrl: function(file) {
             return root.designerContext.assetUrl(file)
+        }
+        onProjectPanelNameChanged: function(name) {
+            root.designerContext.currentProjectName = name
+            root.designerContext.projectDirty = true
+        }
+        onProjectPanelAuthorChanged: function(author) {
+            root.designerContext.currentProjectAuthor = author
+            root.designerContext.projectDirty = true
+        }
+        onProjectPanelVersionChanged: function(version) {
+            root.designerContext.currentProjectVersion = version
+            root.designerContext.projectDirty = true
+        }
+        onProjectPanelDescriptionChanged: function(description) {
+            root.designerContext.currentProjectDescription = description
+            root.designerContext.projectDirty = true
+        }
+        onProjectPanelThemeIndexChanged: function(index) {
+            root.designerContext.themeIndex = index
+            root.designerContext.projectDirty = true
         }
     }
 

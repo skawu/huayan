@@ -175,7 +175,7 @@ ToolBar {
         }
 
         Label {
-            text: root.projectDirty ? (root.currentProjectName + " *") : root.currentProjectName
+            text: root.currentProjectName + (root.projectDirty ? " ●" : "")
             color: root.inkColor
             font.pixelSize: 13
             font.bold: true

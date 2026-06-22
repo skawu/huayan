@@ -245,13 +245,13 @@ Item {
 
                 RowLayout {
                     Layout.fillWidth: true
-                    DesignerComponents.CanvasButton {
+                    Button {
                         text: "Add Tag"
                         Layout.fillWidth: true
                         onClicked: addProjectTag()
                     }
 
-                    DesignerComponents.CanvasButton {
+                    Button {
                         text: "Remove Tag"
                         Layout.fillWidth: true
                         enabled: selectedProjectTagIndex >= 0

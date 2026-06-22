@@ -11,6 +11,7 @@ public:
     explicit ProjectDocumentController(QObject *parent = nullptr);
 
     Q_INVOKABLE bool saveProject(const QString &filePath, const QVariantMap &document);
+    Q_INVOKABLE bool exportProject(const QString &filePath, const QVariantMap &document);
     Q_INVOKABLE QVariantMap loadProject(const QString &filePath);
     Q_INVOKABLE QVariantList componentMetadataCatalog() const;
     Q_INVOKABLE QVariantMap componentMetadataFor(const QString &type) const;
