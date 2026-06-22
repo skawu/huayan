@@ -11,4 +11,4 @@ The `src` tree contains reusable Huayan platform code.
 - `protocols`: protocol abstractions.
 - `infrastructure`: implementation adapters.
 
-Qt code must stay in application/UI layers or explicit Qt adapters, not in domain/application core.
+Qt code belongs in `apps/*` or named Qt adapters. Do not put Qt types in `src/application` or `src/domain`.
