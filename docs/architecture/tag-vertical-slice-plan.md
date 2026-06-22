@@ -15,7 +15,14 @@ schemas/storage -> src/storage -> services/hy-storage-service
 schemas/alarm -> src/domain/alarm
 ```
 
-This task does not connect real external protocols or UI. It only establishes reusable models, ports, and runtime boundaries.
+Current landing status:
+
+- Tag: schema, domain model, application ports, runtime registry, gateway update boundary, runtime service assembly.
+- Project: schema, domain model, application ports, runtime project context, project service assembly.
+- Runtime: session state boundary and runtime service assembly.
+- Gateway: schema, gateway definition, gateway context boundary.
+- Storage: schema, storage item model, storage reader/writer ports, in-memory storage, storage service assembly.
+- Alarm: schema and minimal domain event model.
 
 ## Rules
 
