@@ -5,8 +5,8 @@ Huayan 使用统一流程规范与具体工具 Profile 两层结构。
 统一流程规范由以下文件定义：
 
 - `AGENTS.md`
-- `docs/05-ai-project-os/README.md`
-- `docs/05-ai-project-os/ai-project-os.md`
+- `.ai-project-os/README.md`
+- `.ai-project-os/ai-project-os.md`
 
 Agent Runtime Profile 用于说明具体工具的安装、启动、适用任务、成本边界、操作差异和验证方式，不重新定义项目流程。
 

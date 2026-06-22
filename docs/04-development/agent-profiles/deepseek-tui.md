@@ -7,12 +7,12 @@ DeepSeek TUI 是 Huayan 当前优先使用的低成本本地 AI 开发辅助工�
 它必须服从：
 
 - `AGENTS.md`
-- `docs/05-ai-project-os/agent-handoff-index.md`
-- `docs/05-ai-project-os/ai-development-standard.md`
-- `docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md`
-- `docs/05-ai-project-os/README.md`
-- `docs/05-ai-project-os/ai-project-os.md`
-- `docs/05-ai-project-os/new-chat-handoff.md`
+- `.ai-project-os/agent-handoff-index.md`
+- `.ai-project-os/ai-development-standard.md`
+- `.ai-project-os/atomic-task-local-validation-branch-cleanup.md`
+- `.ai-project-os/README.md`
+- `.ai-project-os/ai-project-os.md`
+- `.ai-project-os/new-chat-handoff.md`
 
 DeepSeek TUI 不是 Project Owner，不做产品方向、关键技术路线和最终验收裁决。
 
@@ -79,12 +79,12 @@ DeepSeek TUI 版本：
 DeepSeek TUI 启动后必须先读取：
 
 1. `AGENTS.md`
-2. `docs/05-ai-project-os/agent-handoff-index.md`
-3. `docs/05-ai-project-os/ai-development-standard.md`
-4. `docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md`
-5. `docs/05-ai-project-os/README.md`
-6. `docs/05-ai-project-os/ai-project-os.md`
-7. `docs/05-ai-project-os/new-chat-handoff.md`
+2. `.ai-project-os/agent-handoff-index.md`
+3. `.ai-project-os/ai-development-standard.md`
+4. `.ai-project-os/atomic-task-local-validation-branch-cleanup.md`
+5. `.ai-project-os/README.md`
+6. `.ai-project-os/ai-project-os.md`
+7. `.ai-project-os/new-chat-handoff.md`
 8. `docs/04-development/agent-runtime-profiles.md`
 9. `docs/04-development/agent-profiles/deepseek-tui.md`
 10. 当前 GitHub Issue 或 PR
@@ -215,7 +215,7 @@ Issue completed = PR merged-main + source branch deleted + result written back
 执行说明见：
 
 ```text
-docs/05-ai-project-os/branch-cleanup.md
+.ai-project-os/branch-cleanup.md
 ```
 
 ## 15. 替代执行路径

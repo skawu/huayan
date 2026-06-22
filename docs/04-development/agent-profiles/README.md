@@ -6,7 +6,7 @@
 
 Huayan AI Project OS 使用两层结构：
 
-1. 统一流程规范：由 `AGENTS.md`、`docs/05-ai-project-os/README.md`、`docs/05-ai-project-os/ai-project-os.md` 定义。
+1. 统一流程规范：由 `AGENTS.md`、`.ai-project-os/README.md`、`.ai-project-os/ai-project-os.md` 定义。
 2. Agent Profile：说明某个具体工具如何安装、启动、接入 GitHub、执行验证和回写结果。
 
 Agent Profile 只能说明工具差异，不重新定义 Huayan 的统一流程、Owner Gate、completed Gate、PR 规则和分支生命周期规则。

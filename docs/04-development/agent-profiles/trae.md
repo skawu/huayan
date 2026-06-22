@@ -7,8 +7,8 @@ Trae 是 Huayan 项目的 IDE 型 AI 开发辅助工具，适合在本地工程�
 Trae 必须服从：
 
 - `AGENTS.md`
-- `docs/05-ai-project-os/README.md`
-- `docs/05-ai-project-os/ai-project-os.md`
+- `.ai-project-os/README.md`
+- `.ai-project-os/ai-project-os.md`
 
 ## 2. 适合任务
 
@@ -33,9 +33,9 @@ Trae 必须服从：
 Trae 接手 Huayan 项目前必须读取：
 
 1. `AGENTS.md`
-2. `docs/05-ai-project-os/README.md`
-3. `docs/05-ai-project-os/ai-project-os.md`
-4. `docs/05-ai-project-os/new-chat-handoff.md`
+2. `.ai-project-os/README.md`
+3. `.ai-project-os/ai-project-os.md`
+4. `.ai-project-os/new-chat-handoff.md`
 5. `docs/04-development/agent-profiles/trae.md`
 6. 当前 GitHub Issue 或 PR
 

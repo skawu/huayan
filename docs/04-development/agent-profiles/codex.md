@@ -7,8 +7,8 @@ Codex 是 Huayan 项目的 GitHub 任务执行型 AI 工具，适合围绕 GitHu
 Codex 必须服从：
 
 - `AGENTS.md`
-- `docs/05-ai-project-os/README.md`
-- `docs/05-ai-project-os/ai-project-os.md`
+- `.ai-project-os/README.md`
+- `.ai-project-os/ai-project-os.md`
 
 ## 2. 适合任务
 
@@ -33,9 +33,9 @@ Codex 必须服从：
 Codex 接手 Huayan 项目前必须读取：
 
 1. `AGENTS.md`
-2. `docs/05-ai-project-os/README.md`
-3. `docs/05-ai-project-os/ai-project-os.md`
-4. `docs/05-ai-project-os/new-chat-handoff.md`
+2. `.ai-project-os/README.md`
+3. `.ai-project-os/ai-project-os.md`
+4. `.ai-project-os/new-chat-handoff.md`
 5. `docs/04-development/agent-profiles/codex.md`
 6. 当前 GitHub Issue 或 PR
 
