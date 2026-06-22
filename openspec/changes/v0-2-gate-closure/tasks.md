@@ -42,4 +42,4 @@
 - [x] 6.2 CTest: `ctest --test-dir build --output-on-failure` returns zero failures
 - [x] 6.3 Checkpoint count: verify `docs/02-roadmap/v0.2.0.0-roadmap.md` lists exactly 23 checkpoints
 - [x] 6.4 Text encoding: `python tools/ai-governance/check_text_encoding.py` passes
-- [ ] 6.5 Commit all changes with message referencing the 5 closed checkpoints (#7, #19, #20, #22, #23)
+- [x] 6.5 Commit all changes with message referencing the 5 closed checkpoints (#7, #19, #20, #22, #23)
