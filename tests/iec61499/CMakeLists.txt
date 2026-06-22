@@ -107,6 +107,12 @@ target_include_directories(test_hy_roundtrip
 # but that Runtime Manager source/header is not present in the repository.
 # The historical target is intentionally disabled until the Runtime Manager is
 # restored or replaced by the Project Model Engine based runtime path.
+#
+# The test cannot be built in the current codebase (missing includes + deleted
+# Runtime Manager). The source file is retained for future reference.
+# TODO(#19): Re-enable or rewrite test_runtime_integration once the new
+# runtime path (Project Model Engine based) is implemented and the test
+# can be refactored to use the new APIs.
 
 # ═══════════════════════════════════════════════════════════
 #  Composite FB 类型 / 运行时 / 注册 / 适配器 测试（Task 6）

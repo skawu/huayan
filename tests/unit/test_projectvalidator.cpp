@@ -129,7 +129,7 @@ static ProjectModel makeValidProject()
 void TestProjectValidator::test_validProject_passes()
 {
     const auto p = makeValidProject();
-    auto r = ProjectValidator::validate(p);
+    auto r = ProjectValidator().validate(p);
     QVERIFY(!r.hasErrors());
 }
 
@@ -137,7 +137,7 @@ void TestProjectValidator::test_emptySchemaVersion_fails()
 {
     auto p = makeValidProject();
     p.schemaVersion.clear();
-    auto r = ProjectValidator::validate(p);
+    auto r = ProjectValidator().validate(p);
     QVERIFY(r.hasErrors());
     QVERIFY(std::any_of(r.entries.begin(), r.entries.end(),
                         [](const ValidationEntry &e){ return e.field == QStringLiteral("schemaVersion"); }));
@@ -147,7 +147,7 @@ void TestProjectValidator::test_emptyProjectId_fails()
 {
     auto p = makeValidProject();
     p.projectId.clear();
-    auto r = ProjectValidator::validate(p);
+    auto r = ProjectValidator().validate(p);
     QVERIFY(r.hasErrors());
     QVERIFY(std::any_of(r.entries.begin(), r.entries.end(),
                         [](const ValidationEntry &e){ return e.field == QStringLiteral("projectId"); }));
@@ -157,7 +157,7 @@ void TestProjectValidator::test_emptyEntryPageId_warns()
 {
     auto p = makeValidProject();
     p.entryPageId.clear();
-    auto r = ProjectValidator::validate(p);
+    auto r = ProjectValidator().validate(p);
     QVERIFY(r.hasWarnings());
 }
 
@@ -165,7 +165,7 @@ void TestProjectValidator::test_invalidResolution_fails()
 {
     auto p = makeValidProject();
     p.designResolution = QSize(0, 0);
-    auto r = ProjectValidator::validate(p);
+    auto r = ProjectValidator().validate(p);
     QVERIFY(r.hasErrors());
 }
 
@@ -173,7 +173,7 @@ void TestProjectValidator::test_entryPageIdRefersNonexistentPage_warns()
 {
     auto p = makeValidProject();
     p.entryPageId = QStringLiteral("nonexistent-page");
-    auto r = ProjectValidator::validate(p);
+    auto r = ProjectValidator().validate(p);
     QVERIFY(r.hasWarnings());
 }
 
@@ -186,7 +186,7 @@ void TestProjectValidator::test_tagValidation()
     tags.append({QStringLiteral("good_tag"), QStringLiteral("double"), 42.0, {}, true});
     tags.append({QStringLiteral("bad_type"), QStringLiteral("unknown_type"), {}, {}, true});
 
-    auto r = ProjectValidator::validateTags(tags);
+    auto r = ProjectValidator().validateTags(tags);
     QVERIFY(r.hasErrors()); // empty name is error
     // unknown_type should generate a warning
     QVERIFY(std::any_of(r.entries.begin(), r.entries.end(),
@@ -201,7 +201,7 @@ void TestProjectValidator::test_tagDuplicateName_fails()
     tags.append({QStringLiteral("same_name"), QStringLiteral("double"), 1.0, {}, true});
     tags.append({QStringLiteral("same_name"), QStringLiteral("double"), 2.0, {}, true});
 
-    auto r = ProjectValidator::validateTags(tags);
+    auto r = ProjectValidator().validateTags(tags);
     QVERIFY(r.hasErrors());
     QVERIFY(std::any_of(r.entries.begin(), r.entries.end(),
                         [](const ValidationEntry &e){
@@ -215,7 +215,7 @@ void TestProjectValidator::test_emptyPages_fails()
 {
     auto p = makeValidProject();
     p.pages.clear();
-    auto r = ProjectValidator::validate(p);
+    auto r = ProjectValidator().validate(p);
     QVERIFY(r.hasErrors());
 }
 
@@ -225,7 +225,7 @@ void TestProjectValidator::test_pageValidation()
     page.id = QString(); // empty id
     page.width = -100;   // negative width
 
-    auto r = ProjectValidator::validatePage(page);
+    auto r = ProjectValidator().validatePage(page);
     QVERIFY(r.hasErrors());
 }
 
@@ -242,7 +242,7 @@ void TestProjectValidator::test_duplicatePageIds_fails()
     pages.append(p1);
     pages.append(p2);
 
-    auto r = ProjectValidator::validatePages(pages);
+    auto r = ProjectValidator().validatePages(pages);
     QVERIFY(r.hasErrors());
 }
 
@@ -274,7 +274,7 @@ void TestProjectValidator::test_bindingValidation()
     page.width = 800; page.height = 600;
     page.items.append(widget);
 
-    auto r = ProjectValidator::validatePage(page);
+    auto r = ProjectValidator().validatePage(page);
     QVERIFY(r.hasErrors());
     QVERIFY(std::any_of(r.entries.begin(), r.entries.end(),
                         [](const ValidationEntry &e){
@@ -295,7 +295,7 @@ void TestProjectValidator::test_actionValidation()
     auto &page = p.pages[0];
     page.items[0].actionModels.append(a1);
 
-    auto r = ProjectValidator::validate(p);
+    auto r = ProjectValidator().validate(p);
     QVERIFY(r.hasErrors());
     QVERIFY(std::any_of(r.entries.begin(), r.entries.end(),
                         [](const ValidationEntry &e){
@@ -315,7 +315,7 @@ void TestProjectValidator::test_writeTagMissingParam_fails()
     auto &page = p.pages[0];
     page.items[0].actionModels.append(a1);
 
-    auto r = ProjectValidator::validate(p);
+    auto r = ProjectValidator().validate(p);
     QVERIFY(r.hasErrors());
     QVERIFY(std::any_of(r.entries.begin(), r.entries.end(),
                         [](const ValidationEntry &e){
@@ -335,7 +335,7 @@ void TestProjectValidator::test_switchPageMissingParam_fails()
     auto &page = p.pages[0];
     page.items[0].actionModels.append(a1);
 
-    auto r = ProjectValidator::validate(p);
+    auto r = ProjectValidator().validate(p);
     QVERIFY(r.hasErrors());
     QVERIFY(std::any_of(r.entries.begin(), r.entries.end(),
                         [](const ValidationEntry &e){
@@ -355,7 +355,7 @@ void TestProjectValidator::test_bindingSourceRefNonexistentTag_warns()
     auto &page = p.pages[0];
     page.items[0].bindingModels.append(b1);
 
-    auto r = ProjectValidator::validate(p);
+    auto r = ProjectValidator().validate(p);
     QVERIFY(r.hasWarnings());
 }
 
@@ -371,7 +371,7 @@ void TestProjectValidator::test_alarmRuleValidation()
     rules.append({QStringLiteral("rule-3"), QStringLiteral("temp"), AlarmCondition::GreaterThan, 100.0,
                   AlarmPriority::High, QString(), true, -1.0}); // negative hysteresis
 
-    auto r = ProjectValidator::validateAlarmRules(rules);
+    auto r = ProjectValidator().validateAlarmRules(rules);
     QVERIFY(r.hasErrors());
     QCOMPARE(r.errorMessages().size(), 3); // rule-1: empty id, rule-2: empty tagName, rule-3: negative hysteresis
 }
@@ -407,7 +407,7 @@ void TestProjectValidator::test_trendConfigValidation()
     tc4.maxSamples = 5;
     configs.append(tc4);
 
-    auto r = ProjectValidator::validateTrendConfigs(configs);
+    auto r = ProjectValidator().validateTrendConfigs(configs);
     QVERIFY(r.hasErrors());
     QVERIFY(r.errorMessages().size() >= 4);
 }
@@ -427,7 +427,7 @@ void TestProjectValidator::test_dataSourceValidation()
     ds2.type = QStringLiteral("invalid_protocol");
     nodes.append(ds2);
 
-    auto r = ProjectValidator::validateDataSources(nodes);
+    auto r = ProjectValidator().validateDataSources(nodes);
     QVERIFY(r.hasErrors());
 }
 
@@ -441,7 +441,7 @@ void TestProjectValidator::test_mqttDataSourceValidation()
     // missing brokerUrl and tagMappings
     nodes.append(mqtt);
 
-    auto r = ProjectValidator::validateDataSources(nodes);
+    auto r = ProjectValidator().validateDataSources(nodes);
     QVERIFY(r.hasErrors());
     QVERIFY(std::any_of(r.entries.begin(), r.entries.end(),
                         [](const ValidationEntry &e){
@@ -460,7 +460,7 @@ void TestProjectValidator::test_documentMetadata_warns()
     auto p = makeValidProject();
     doc.project = p;
 
-    auto r = ProjectValidator::validateDocument(doc);
+    auto r = ProjectValidator().validateDocument(doc);
     QVERIFY(r.hasWarnings());
 }
 
@@ -468,7 +468,7 @@ void TestProjectValidator::test_documentMetadata_warns()
 
 void TestProjectValidator::test_allowedDataTypes()
 {
-    const auto types = ProjectValidator::allowedTagDataTypes();
+    const auto types = ProjectValidator().allowedTagDataTypes();
     QVERIFY(types.contains(QStringLiteral("double")));
     QVERIFY(types.contains(QStringLiteral("string")));
     QVERIFY(types.contains(QStringLiteral("bool")));
@@ -478,7 +478,7 @@ void TestProjectValidator::test_allowedDataTypes()
 
 void TestProjectValidator::test_allowedActionTypes()
 {
-    const auto types = ProjectValidator::allowedActionTypes();
+    const auto types = ProjectValidator().allowedActionTypes();
     QVERIFY(types.contains(QStringLiteral("writeTag")));
     QVERIFY(types.contains(QStringLiteral("switchPage")));
 }
