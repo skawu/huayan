@@ -24,7 +24,7 @@ Agent 开发辅助技能是可复用的流程定义，帮助 worker 进行规划
 | 任务源 | GitHub Issue / PR |
 | Worker 权限 | `AGENTS.md`、worker profiles、AI Project OS 文档 |
 | 可复用 Huayan 任务流程 | `.agents/skills/` |
-| 技能治理索引 | `docs/05-ai-project-os/skills/README.md` |
+| 技能治理索引 | `.ai-project-os/skills/README.md` |
 | 外部候选事实 | 上游仓库元数据、许可证、源代码树、经过审查的文档 |
 
 归档记录、旧聊天记录和第三方 README 声明不是当前 Huayan 任务事实。

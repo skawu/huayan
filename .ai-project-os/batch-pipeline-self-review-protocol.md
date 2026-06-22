@@ -13,7 +13,7 @@
 
 本规范从 #236 多批次试运行经验中固化而来。
 
-PO / worker / PO 代理的聊天协调硬门禁见：`docs/05-ai-project-os/po-worker-coordination-hard-gate.md`。
+PO / worker / PO 代理的聊天协调硬门禁见：`.ai-project-os/po-worker-coordination-hard-gate.md`。
 
 ---
 
@@ -217,7 +217,7 @@ PO 代理不得以无下一步指示结束批次复核。
 
 ## 10. 与现有规范的关系
 
-- 本规范补充 `docs/05-ai-project-os/ai-development-standard.md` 中关于协作流程的部分
-- 本规范受 `docs/05-ai-project-os/po-worker-coordination-hard-gate.md` 约束
+- 本规范补充 `.ai-project-os/ai-development-standard.md` 中关于协作流程的部分
+- 本规范受 `.ai-project-os/po-worker-coordination-hard-gate.md` 约束
 - Batch 任务仍需遵守 Atomic Task 粒度门禁
 - PO 代理权限以 Project Owner 授权为准

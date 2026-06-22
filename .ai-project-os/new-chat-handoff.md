@@ -8,8 +8,8 @@
 ## 最小读取入口
 
 1. `AGENTS.md`
-2. `docs/05-ai-project-os/agent-handoff-index.md`（统一接手索引）
-3. `docs/05-ai-project-os/po-worker-coordination-hard-gate.md`（PO / worker 协调交互硬门禁）
+2. `.ai-project-os/agent-handoff-index.md`（统一接手索引）
+3. `.ai-project-os/po-worker-coordination-hard-gate.md`（PO / worker 协调交互硬门禁）
 4. GitHub open PR / open Issue / CI / latest main
 
 ## AI 任务源

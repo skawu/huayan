@@ -32,20 +32,20 @@ Local AI Tooling Quickstart 说明本地工具部署与 Agent 初始化入口。
 1. `AGENTS.md`
 2. `.agents/README.md`
 3. `.agents/rules/`
-4. `docs/05-ai-project-os/README.md` 或 `docs/05-ai-project-os/README_CN.md`
-5. `docs/05-ai-project-os/ai-project-os-core.md`
-6. `docs/05-ai-project-os/huayan-implementation-profile.md`
-7. `docs/05-ai-project-os/standard-cpp-backend-architecture.md`
-8. `docs/05-ai-project-os/tool-adapter-policy.md`
-9. `docs/05-ai-project-os/tool-adapter-registry.md`
-10. `docs/05-ai-project-os/tool-adapter-operation-playbook.md`
-11. `docs/05-ai-project-os/agent-handoff-index.md`
+4. `.ai-project-os/README.md` 或 `.ai-project-os/README_CN.md`
+5. `.ai-project-os/ai-project-os-core.md`
+6. `.ai-project-os/huayan-implementation-profile.md`
+7. `.ai-project-os/standard-cpp-backend-architecture.md`
+8. `.ai-project-os/tool-adapter-policy.md`
+9. `.ai-project-os/tool-adapter-registry.md`
+10. `.ai-project-os/tool-adapter-operation-playbook.md`
+11. `.ai-project-os/agent-handoff-index.md`
 12. 当前 GitHub Issue 或 PR
 
-本地开发者安装和接入 AI 工具时，可先读取 `docs/05-ai-project-os/local-ai-tooling-quickstart.md`，再回到上述 Agent 必读顺序。
+本地开发者安装和接入 AI 工具时，可先读取 `.ai-project-os/local-ai-tooling-quickstart.md`，再回到上述 Agent 必读顺序。
 
 L / XL Token Budget 任务，再按任务范围读取下面的专项支撑协议。
-涉及标准 C++ 后台业务、领域模型、Runtime 核心、协议适配、数据源、ProjectDocument 深层模型或 CMake 模块边界的任务，必须同时读取 `docs/05-ai-project-os/standard-cpp-backend-architecture.md`。
+涉及标准 C++ 后台业务、领域模型、Runtime 核心、协议适配、数据源、ProjectDocument 深层模型或 CMake 模块边界的任务，必须同时读取 `.ai-project-os/standard-cpp-backend-architecture.md`。
 
 ---
 
@@ -54,7 +54,7 @@ L / XL Token Budget 任务，再按任务范围读取下面的专项支撑协议
 | 层级 | 文件 | 状态 | 职责 |
 |---|---|---|---|
 | 根入口 | `AGENTS.md` | canonical | AI Agent 唯一根入口；不允许 `.ai-project` 等第二入口。 |
-| 目录入口 | `docs/05-ai-project-os/README.md` / `README_CN.md` | canonical | 目录地图、阅读顺序、文件状态、收口策略。 |
+| 目录入口 | `.ai-project-os/README.md` / `README_CN.md` | canonical | 目录地图、阅读顺序、文件状态、收口策略。 |
 | 本地工具快速入口 | `local-ai-tooling-quickstart.md` | canonical-draft | 本地 AI 工具安装、Agent 初始化提示词、安全启动流程。 |
 | Core | `ai-project-os-core.md` | canonical | 工具无关、平台无关、语言无关的治理制度。 |
 | Huayan Profile | `huayan-implementation-profile.md` | canonical | Huayan 对 Core 的项目级适配。 |
@@ -68,7 +68,7 @@ L / XL Token Budget 任务，再按任务范围读取下面的专项支撑协议
 | 压缩上下文 | `huayan-agent-context-pack.md` | canonical-support | Agent 日常压缩上下文，必须服从 Core/Profile/Adapter。 |
 | 新会话交接 | `new-chat-handoff.md` | canonical-support | 当前项目状态交接，不得覆盖 GitHub 或 AGENTS.md。 |
 
-main 上不存在 canonical 文件 `docs/05-ai-project-os/ai-project-os.md`。后续不得再把它作为“AI 执行规则正文”引用。
+main 上不存在 canonical 文件 `.ai-project-os/ai-project-os.md`。后续不得再把它作为“AI 执行规则正文”引用。
 
 ---
 

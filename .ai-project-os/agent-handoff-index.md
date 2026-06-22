@@ -38,8 +38,8 @@ AGENTS.md → .agents 规则 → AI Project OS 目录索引 → Core → Huayan 
 
 必须读取：
 
-1. `docs/05-ai-project-os/README.md`
-2. `docs/05-ai-project-os/README_CN.md`
+1. `.ai-project-os/README.md`
+2. `.ai-project-os/README_CN.md`
 
 这两个文件承担目录地图、阅读路径、文件状态和收口策略职责，不替代 Core / Profile / Adapter。
 
@@ -51,9 +51,9 @@ AGENTS.md → .agents 规则 → AI Project OS 目录索引 → Core → Huayan 
 
 | 序号 | 文件路径 | 作用 |
 |---|---|---|
-| 1 | `docs/05-ai-project-os/ai-project-os-core.md` | 工具无关、平台无关、语言无关的 AI Project OS 制度内核。 |
-| 2 | `docs/05-ai-project-os/huayan-implementation-profile.md` | Huayan 对 Core 的项目级适配，绑定产品方向、技术主线、事实源和 Owner Gate。 |
-| 3 | `docs/05-ai-project-os/tool-adapter-policy.md` | OpenSpec / OpenCode / Oh-My-OpenAgent / Superpowers / MCP / hooks 等工具如何挂载到制度节点。 |
+| 1 | `.ai-project-os/ai-project-os-core.md` | 工具无关、平台无关、语言无关的 AI Project OS 制度内核。 |
+| 2 | `.ai-project-os/huayan-implementation-profile.md` | Huayan 对 Core 的项目级适配，绑定产品方向、技术主线、事实源和 Owner Gate。 |
+| 3 | `.ai-project-os/tool-adapter-policy.md` | OpenSpec / OpenCode / Oh-My-OpenAgent / Superpowers / MCP / hooks 等工具如何挂载到制度节点。 |
 
 关键裁决：
 
@@ -76,8 +76,8 @@ Core / Profile / Adapter 之后，再按需要读取：
 
 | 文件路径 | 作用 |
 |---|---|
-| `docs/05-ai-project-os/huayan-agent-context-pack.md` | 日常压缩上下文入口，必须服从 Core/Profile/Adapter。 |
-| `docs/05-ai-project-os/new-chat-handoff.md` | 当前项目状态交接；只能辅助，不能覆盖 GitHub 当前事实。 |
+| `.ai-project-os/huayan-agent-context-pack.md` | 日常压缩上下文入口，必须服从 Core/Profile/Adapter。 |
+| `.ai-project-os/new-chat-handoff.md` | 当前项目状态交接；只能辅助，不能覆盖 GitHub 当前事实。 |
 
 ---
 
@@ -87,11 +87,11 @@ L / XL Token Budget 或专项任务才需要继续读取：
 
 | 范围 | 文档 |
 |---|---|
-| PO / worker 协调 | `docs/05-ai-project-os/po-worker-coordination-hard-gate.md` |
-| 批量工作与自复核 | `docs/05-ai-project-os/batch-pipeline-self-review-protocol.md` |
-| AI 开发总规范 | `docs/05-ai-project-os/ai-development-standard.md` |
-| Token 成本控制 | `docs/05-ai-project-os/ai-token-cost-control.md` |
-| Atomic Task / 本地验证 / 分支清理 | `docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md` |
+| PO / worker 协调 | `.ai-project-os/po-worker-coordination-hard-gate.md` |
+| 批量工作与自复核 | `.ai-project-os/batch-pipeline-self-review-protocol.md` |
+| AI 开发总规范 | `.ai-project-os/ai-development-standard.md` |
+| Token 成本控制 | `.ai-project-os/ai-token-cost-control.md` |
+| Atomic Task / 本地验证 / 分支清理 | `.ai-project-os/atomic-task-local-validation-branch-cleanup.md` |
 | 审计制度 | `docs/04-development/audit-system.md` |
 | 项目定位 | `docs/00-project/project-positioning.md` |
 | 项目宪法 | `docs/00-project/project-constitution.md` |
@@ -146,11 +146,11 @@ L / XL Token Budget 或专项任务才需要继续读取：
 
 | 角色 | 文档 |
 |---|---|
-| AI Worker 基线 | `docs/05-ai-project-os/worker-profiles/base-worker-profile.md` |
-| Codex Worker | `docs/05-ai-project-os/worker-profiles/codex-worker-profile.md` |
-| DeepSeek TUI Worker | `docs/05-ai-project-os/worker-profiles/deepseek-tui-worker-profile.md` |
-| OpenCode Worker | `docs/05-ai-project-os/worker-profiles/opencode-worker-profile.md` |
-| PO Agent | `docs/05-ai-project-os/worker-profiles/po-agent-profile.md` |
+| AI Worker 基线 | `.ai-project-os/worker-profiles/base-worker-profile.md` |
+| Codex Worker | `.ai-project-os/worker-profiles/codex-worker-profile.md` |
+| DeepSeek TUI Worker | `.ai-project-os/worker-profiles/deepseek-tui-worker-profile.md` |
+| OpenCode Worker | `.ai-project-os/worker-profiles/opencode-worker-profile.md` |
+| PO Agent | `.ai-project-os/worker-profiles/po-agent-profile.md` |
 
 Worker Profile 是适配层，不得覆盖 `AGENTS.md`、Core、Huayan Profile 或 Tool Adapter Policy。
 

@@ -11,7 +11,7 @@
 | Workflow | `.github/workflows/project-state-sync.yml` | 定时或手动生成项目状态摘要 |
 | State Sync | `tools/project/Sync-ProjectState.ps1` | 读取 GitHub 状态并输出 Markdown 摘要 |
 | Project Brain | `docs/project-brain/current-state.md` | 当前项目状态入口 |
-| New Chat Handoff | `docs/05-ai-project-os/new-chat-handoff.md` | 新 AI 接手入口 |
+| New Chat Handoff | `.ai-project-os/new-chat-handoff.md` | 新 AI 接手入口 |
 
 ## 3. 状态同步范围
 

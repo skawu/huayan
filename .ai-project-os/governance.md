@@ -134,7 +134,7 @@ Huayan 是 AI 工程项目。为了追溯项目跑偏原因、分析角色效率
 规则文档：
 
 ```text
-docs/05-ai-project-os/role-conversation-record-policy.md
+.ai-project-os/role-conversation-record-policy.md
 ```
 
 记录目录：

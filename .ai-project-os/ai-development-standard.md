@@ -7,7 +7,7 @@
 本规范从 Huayan 项目既有 Issue、PR 评论、Owner 裁决和执行返工中重新收集、归并、去重而来。后续 AI 执行不得只读某个 Issue 的旧正文，必须以本规范、AGENTS.md、AI Project OS、当前 Issue 最新裁决和 GitHub 实时状态共同判断。
 
 > 协作流程：Batch Pipeline 与 Worker Self-review 规范见
-> `docs/05-ai-project-os/batch-pipeline-self-review-protocol.md`。
+> `.ai-project-os/batch-pipeline-self-review-protocol.md`。
 >
 ## 1. 项目定义
 
@@ -96,7 +96,7 @@ Milestone 规则：
 
 ## 7. Atomic Task Gate
 
-详见 `docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md` §2。
+详见 `.ai-project-os/atomic-task-local-validation-branch-cleanup.md` §2。
 
 ## 8. 无合并冲突批量任务规则
 
@@ -200,7 +200,7 @@ Codex / 其他 AI：
 
 PR 范围门禁独立于 PR Body 内容要求，是本规范的补充检测层。
 
-详见 `docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md` 第 9 节「PR 范围门禁」。
+详见 `.ai-project-os/atomic-task-local-validation-branch-cleanup.md` 第 9 节「PR 范围门禁」。
 
 核心规则速查：
 
@@ -209,7 +209,7 @@ PR 范围门禁独立于 PR Body 内容要求，是本规范的补充检测层�
 | 变更文件自检 | `git diff origin/main...HEAD --name-only` |
 | changed files 口径 | 以 GitHub PR `Files changed` 为准 |
 | allowed files | 仅 Issue scope 范围内的文件 |
-| forbidden files | 功能类 PR 禁止：AGENTS.md / docs/05-ai-project-os/ / canonical 架构文档 / workflow；治理或规范任务需 Issue 明确授权 |
+| forbidden files | 功能类 PR 禁止：AGENTS.md / .ai-project-os/ / canonical 架构文档 / workflow；治理或规范任务需 Issue 明确授权 |
 | 批次内 rebase | 前序 PR 合并后 rebase latest main |
 | 验证口径 | PR body 数据必须与实际 ctest 结果一致 |
 | docs/code 隔离 | PR 范围不混入 code 和 docs 变更 |

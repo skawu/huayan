@@ -27,12 +27,12 @@ This profile is a governance support adaptation layer. It inherits `AGENTS.md`, 
 1. `AGENTS.md`
 2. `.agents/README.md`
 3. `.agents/rules/`
-4. `docs/05-ai-project-os/README.md` or `docs/05-ai-project-os/README_CN.md`
-5. `docs/05-ai-project-os/ai-project-os-core.md`
-6. `docs/05-ai-project-os/huayan-implementation-profile.md`
-7. `docs/05-ai-project-os/tool-adapter-policy.md`
-8. `docs/05-ai-project-os/agent-handoff-index.md`
-9. `docs/05-ai-project-os/po-worker-coordination-hard-gate.md`
+4. `.ai-project-os/README.md` or `.ai-project-os/README_CN.md`
+5. `.ai-project-os/ai-project-os-core.md`
+6. `.ai-project-os/huayan-implementation-profile.md`
+7. `.ai-project-os/tool-adapter-policy.md`
+8. `.ai-project-os/agent-handoff-index.md`
+9. `.ai-project-os/po-worker-coordination-hard-gate.md`
 10. current GitHub Issue or PR
 
 ## Governance Review Checklist

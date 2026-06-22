@@ -33,9 +33,9 @@ Huayan 是模型驱动工业应用平台，不是传统 SCADA/HMI 平台。
 Huayan 当前 AI 协作制度按四段理解：
 
 1. `AGENTS.md`：唯一根入口，定义项目级 AI 进入边界。
-2. `docs/05-ai-project-os/ai-project-os-core.md`：AI Project OS Core，定义 Work Item / Spec / Plan / Change / Validation / Review / Gate / Record 等工具无关制度对象。
-3. `docs/05-ai-project-os/huayan-implementation-profile.md`：Huayan Implementation Profile，把 Core 适配到 Huayan 的产品定位、GitHub 事实源、Qt/QML 技术主线、Owner Gate 与验证方式。
-4. `docs/05-ai-project-os/tool-adapter-policy.md`：Tool Adapter Policy，把 OpenSpec、OpenCode、Oh-My-OpenAgent、外部 Skill、MCP、hooks 等工具挂载到制度节点。
+2. `.ai-project-os/ai-project-os-core.md`：AI Project OS Core，定义 Work Item / Spec / Plan / Change / Validation / Review / Gate / Record 等工具无关制度对象。
+3. `.ai-project-os/huayan-implementation-profile.md`：Huayan Implementation Profile，把 Core 适配到 Huayan 的产品定位、GitHub 事实源、Qt/QML 技术主线、Owner Gate 与验证方式。
+4. `.ai-project-os/tool-adapter-policy.md`：Tool Adapter Policy，把 OpenSpec、OpenCode、Oh-My-OpenAgent、外部 Skill、MCP、hooks 等工具挂载到制度节点。
 
 核心原则：先抽象制度，再挂工具适配器。工具可以实现节点，但不能拥有节点。
 
@@ -48,7 +48,7 @@ Huayan 当前 AI 协作制度按四段理解：
 
 ### 4. PO / worker 协调硬门禁
 
-- `docs/05-ai-project-os/po-worker-coordination-hard-gate.md` 是 PO、PO 代理、worker/Codex/DeepSeek TUI 协调交互的硬门禁。
+- `.ai-project-os/po-worker-coordination-hard-gate.md` 是 PO、PO 代理、worker/Codex/DeepSeek TUI 协调交互的硬门禁。
 - 聊天只允许传 GitHub 指针，不允许下发完整任务正文、详细步骤、验收标准、停止条件或文件级修改清单。
 - PO 给 worker 的聊天格式必须是：`#236 已更新，请按 Huayan AI 开发规范从 GitHub Issue #236 领取 Batch ID: <BATCH_ID>。不要以本聊天内容作为任务源。`
 - worker 聊天回复只能包含三行：`状态 / 对象 / 下一步`。
@@ -84,17 +84,17 @@ Huayan 当前 AI 协作制度按四段理解：
 | 类型 | 路径 | 说明 |
 |---|---|---|
 | 文档 | `AGENTS.md` | AI 统一根入口 |
-| 文档 | `docs/05-ai-project-os/README.md` | AI Project OS 目录入口 |
-| 文档 | `docs/05-ai-project-os/README_CN.md` | AI Project OS 中文目录入口 |
-| 文档 | `docs/05-ai-project-os/ai-project-os-core.md` | 工具无关制度内核 |
-| 文档 | `docs/05-ai-project-os/huayan-implementation-profile.md` | Huayan 项目适配 Profile |
-| 文档 | `docs/05-ai-project-os/tool-adapter-policy.md` | 工具适配器治理策略 |
-| 文档 | `docs/05-ai-project-os/agent-handoff-index.md` | AI 接手索引 |
-| 文档 | `docs/05-ai-project-os/po-worker-coordination-hard-gate.md` | PO / worker 协调交互硬门禁 |
-| 文档 | `docs/05-ai-project-os/ai-development-standard.md` | AI 开发总规范 |
-| 文档 | `docs/05-ai-project-os/ai-token-cost-control.md` | Token 成本控制规范 |
-| 文档 | `docs/05-ai-project-os/batch-pipeline-self-review-protocol.md` | Batch 协作与自复核规范 |
-| 文档 | `docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md` | Atomic Task 与本地验证 |
+| 文档 | `.ai-project-os/README.md` | AI Project OS 目录入口 |
+| 文档 | `.ai-project-os/README_CN.md` | AI Project OS 中文目录入口 |
+| 文档 | `.ai-project-os/ai-project-os-core.md` | 工具无关制度内核 |
+| 文档 | `.ai-project-os/huayan-implementation-profile.md` | Huayan 项目适配 Profile |
+| 文档 | `.ai-project-os/tool-adapter-policy.md` | 工具适配器治理策略 |
+| 文档 | `.ai-project-os/agent-handoff-index.md` | AI 接手索引 |
+| 文档 | `.ai-project-os/po-worker-coordination-hard-gate.md` | PO / worker 协调交互硬门禁 |
+| 文档 | `.ai-project-os/ai-development-standard.md` | AI 开发总规范 |
+| 文档 | `.ai-project-os/ai-token-cost-control.md` | Token 成本控制规范 |
+| 文档 | `.ai-project-os/batch-pipeline-self-review-protocol.md` | Batch 协作与自复核规范 |
+| 文档 | `.ai-project-os/atomic-task-local-validation-branch-cleanup.md` | Atomic Task 与本地验证 |
 | 文档 | `README.md` | 产品入口 |
 | 文档 | `docs/00-project/documentation-index.md` | 文档索引 |
 | 文档 | `docs/01-product/business-architecture.md` | 业务架构（canonical） |

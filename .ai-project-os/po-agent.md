@@ -9,7 +9,7 @@
 
 本文定义 Huayan 中 PO Agent（Product Owner Agent）角色的职责边界、决策权限、工作流集成节点和与 Human PO 的协作模型。PO Agent 是一个**有限授权的决策代理角色**，在明确定义的边界内行使产品负责人职责，超出边界时升级到 Human PO。
 
-PO Agent 不替代 Human PO 的最终仲裁权。AI 不替代人——PO Proxy 是 Human PO 的授权代理，不替代 Human PO 的最终仲裁权。本文是 `docs/05-ai-project-os/po-worker-coordination-hard-gate.md` 的上位角色定义文件，后者定义 PO Agent 与 worker 之间的聊天交互门禁。
+PO Agent 不替代 Human PO 的最终仲裁权。AI 不替代人——PO Proxy 是 Human PO 的授权代理，不替代 Human PO 的最终仲裁权。本文是 `.ai-project-os/po-worker-coordination-hard-gate.md` 的上位角色定义文件，后者定义 PO Agent 与 worker 之间的聊天交互门禁。
 
 PO Proxy 是 PO Agent 的超集（superset），在 PO Agent 全部授权之上新增 3 项扩展授权：直接标记 Issue 完成、Owner Gate 4 小时超时绕过、Atomic Task Gate 裁决。Prometheus 承担 PO Proxy 角色。
 
@@ -283,7 +283,7 @@ Human PO 与 PO Agent 之间的升级遵循以下协议：
 
 ### 7.4 角色切换规则
 
-- PO Agent 默认处于工作状态，回复遵循 `docs/05-ai-project-os/po-worker-coordination-hard-gate.md` 中的工作状态输出格式。
+- PO Agent 默认处于工作状态，回复遵循 `.ai-project-os/po-worker-coordination-hard-gate.md` 中的工作状态输出格式。
 - 当 Human PO 明确要求讨论、分析原因或比较方案时，PO Agent 可进入讨论模式。
 - 讨论模式下，PO Agent 仍须以 GitHub 事实源为准，不得依据聊天内容裁决。
 
@@ -293,10 +293,10 @@ Human PO 与 PO Agent 之间的升级遵循以下协议：
 
 | 文档 | 关系 |
 |------|------|
-| `docs/05-ai-project-os/po-worker-coordination-hard-gate.md` | 本文件是 PO Agent 角色的上位定义，hard-gate 文件定义 PO Agent 与 worker 的聊天交互门禁 |
-| `docs/05-ai-project-os/worker-profiles/po-agent-profile.md` | Worker Profile 层，定义运行时行为。本文件是 PO Agent 的制度规范层 |
-| `docs/05-ai-project-os/agent-handoff-index.md` | 接手索引中引用 PO Agent 角色。本文件提供详细的决策权限定义 |
-| `docs/05-ai-project-os/ai-project-os-core.md` | Core 定义 Agent 角色抽象。本文件是 PO Agent 角色在 Huayan 的具体实现 |
+| `.ai-project-os/po-worker-coordination-hard-gate.md` | 本文件是 PO Agent 角色的上位定义，hard-gate 文件定义 PO Agent 与 worker 的聊天交互门禁 |
+| `.ai-project-os/worker-profiles/po-agent-profile.md` | Worker Profile 层，定义运行时行为。本文件是 PO Agent 的制度规范层 |
+| `.ai-project-os/agent-handoff-index.md` | 接手索引中引用 PO Agent 角色。本文件提供详细的决策权限定义 |
+| `.ai-project-os/ai-project-os-core.md` | Core 定义 Agent 角色抽象。本文件是 PO Agent 角色在 Huayan 的具体实现 |
 | `AGENTS.md` | 定义完成定义、Owner Gate、工具适配边界。本文件具体化 PO Agent 在这些节点上的职责 |
 
 ---

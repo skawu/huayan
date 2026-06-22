@@ -40,7 +40,7 @@ Atomic Task 必须满足：
 
 ## 3. 本地验证优先
 
-详见 `docs/05-ai-project-os/ai-development-standard.md` §13。
+详见 `.ai-project-os/ai-development-standard.md` §13。
 
 ## 4. PR 合并规则
 
@@ -190,7 +190,7 @@ PR 的变更文件必须与 Issue scope 一致。超出范围的文件必须移�
 功能类 PR 禁止修改以下文件。治理或规范任务需 Issue 明确授权：
 
 - `AGENTS.md`
-- `docs/05-ai-project-os/`
+- `.ai-project-os/`
 - `docs/01-product/business-architecture.md`、`docs/03-architecture/technical-architecture.md`、`docs/03-architecture/runtime-frontend-backend-mqtt-architecture.md`
 - 任何 workflow 文件（`.github/workflows/*.yml`）
 - 任何业务代码 `runtime/`、`designer/`、`shared/core/` 不可作为治理类任务范围

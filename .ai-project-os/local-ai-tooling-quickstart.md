@@ -21,7 +21,7 @@ git clone
   -> 运行本地 AI 工具自检
   -> 安装本地 AI 工具
   -> 在仓库根目录启动 AI 工具
-  -> AI 读取 AGENTS.md 和 docs/05-ai-project-os/
+  -> AI 读取 AGENTS.md 和 .ai-project-os/
   -> AI 完成 Huayan 项目规范自初始化
   -> 开发人员指定 GitHub Issue
   -> AI 按 Issue / Branch / PR / Validation 流程开始工作
@@ -38,7 +38,7 @@ git clone
 ```text
 OpenCode 或 Codex CLI
 + AGENTS.md
-+ docs/05-ai-project-os/
++ .ai-project-os/
 ```
 
 适合：
@@ -54,7 +54,7 @@ OpenCode 或 Codex CLI
 OpenSpec
 + OpenCode / Codex CLI
 + AGENTS.md
-+ docs/05-ai-project-os/
++ .ai-project-os/
 ```
 
 适合：
@@ -70,7 +70,7 @@ OpenSpec
 OpenCode / Codex CLI
 + Oh-My-OpenAgent
 + AGENTS.md
-+ docs/05-ai-project-os/
++ .ai-project-os/
 ```
 
 适合：
@@ -225,14 +225,14 @@ bunx omo install --platform=codex
 
 1. 读取 AGENTS.md。
 2. 读取 .agents/README.md 和 .agents/rules/。
-3. 读取 docs/05-ai-project-os/README.md 或 README_CN.md。
-4. 读取 docs/05-ai-project-os/ai-project-os-core.md。
-5. 读取 docs/05-ai-project-os/huayan-implementation-profile.md。
-6. 读取 docs/05-ai-project-os/standard-cpp-backend-architecture.md。
-7. 读取 docs/05-ai-project-os/tool-adapter-policy.md。
-8. 读取 docs/05-ai-project-os/tool-adapter-registry.md。
-9. 读取 docs/05-ai-project-os/tool-adapter-operation-playbook.md。
-10. 读取 docs/05-ai-project-os/agent-handoff-index.md。
+3. 读取 .ai-project-os/README.md 或 README_CN.md。
+4. 读取 .ai-project-os/ai-project-os-core.md。
+5. 读取 .ai-project-os/huayan-implementation-profile.md。
+6. 读取 .ai-project-os/standard-cpp-backend-architecture.md。
+7. 读取 .ai-project-os/tool-adapter-policy.md。
+8. 读取 .ai-project-os/tool-adapter-registry.md。
+9. 读取 .ai-project-os/tool-adapter-operation-playbook.md。
+10. 读取 .ai-project-os/agent-handoff-index.md。
 
 完成后，请用中文输出：
 - 你理解的 Huayan 项目定位。

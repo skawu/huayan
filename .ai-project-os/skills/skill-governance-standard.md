@@ -22,7 +22,7 @@ Skill 不能替代：
 - Owner Gate。
 - 人工验收和合并裁决。
 
-Huayan 中所有可执行 Skill 必须位于 `.agents/skills/<skill-name>/SKILL.md`，并登记到 `docs/05-ai-project-os/skills/skills-registry.md`。
+Huayan 中所有可执行 Skill 必须位于 `.agents/skills/<skill-name>/SKILL.md`，并登记到 `.ai-project-os/skills/skills-registry.md`。
 
 ---
 
@@ -92,7 +92,7 @@ active Skill 必须满足：
 
 允许的使用方式：
 
-1. 作为调研资料记录到 `.agents/external/` 或 `docs/05-ai-project-os/skills/`。
+1. 作为调研资料记录到 `.agents/external/` 或 `.ai-project-os/skills/`。
 2. 完成许可证、安全、供应链、执行权限和数据访问审查。
 3. 通过 Owner Gate。
 4. 按 Huayan 本地 Skill 格式重写为 `.agents/skills/<skill-name>/SKILL.md`。
@@ -109,7 +109,7 @@ active Skill 必须满足：
 
 ## 7. Registry 规则
 
-`docs/05-ai-project-os/skills/skills-registry.md` 是 Skills 治理清单。
+`.ai-project-os/skills/skills-registry.md` 是 Skills 治理清单。
 
 Registry 至少记录：Skill 名称、Category、Status、Risk、Source、Maintainer、Auto execution、Owner Gate、Validation、Governance note。
 

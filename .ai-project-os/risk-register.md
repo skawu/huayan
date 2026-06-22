@@ -56,10 +56,10 @@
 
 ## 5. 关联文件
 
-- `docs/05-ai-project-os/governance.md` — 治理规则参考
-- `docs/05-ai-project-os/po-worker-coordination-hard-gate.md` — AI 协作硬门禁参考
-- `docs/05-ai-project-os/ai-development-standard.md` — 开发标准
-- `docs/05-ai-project-os/ai-development-standard-traceability.md` — 可追溯性标准
+- `.ai-project-os/governance.md` — 治理规则参考
+- `.ai-project-os/po-worker-coordination-hard-gate.md` — AI 协作硬门禁参考
+- `.ai-project-os/ai-development-standard.md` — 开发标准
+- `.ai-project-os/ai-development-standard-traceability.md` — 可追溯性标准
 
 ## 6. 复核记录
 

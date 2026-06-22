@@ -19,12 +19,12 @@ This profile is an execution adaptation layer. It inherits `AGENTS.md`, AI Proje
 2. `.agents/README.md`
 3. `.agents/rules/`
 4. `docs/README.md` or `docs/README_CN.md`
-5. `docs/05-ai-project-os/README.md` or `docs/05-ai-project-os/README_CN.md`
-6. `docs/05-ai-project-os/ai-project-os-core.md`
-7. `docs/05-ai-project-os/huayan-implementation-profile.md`
-8. `docs/05-ai-project-os/tool-adapter-policy.md`
-9. `docs/05-ai-project-os/agent-handoff-index.md`
-10. `docs/05-ai-project-os/huayan-agent-context-pack.md`
+5. `.ai-project-os/README.md` or `.ai-project-os/README_CN.md`
+6. `.ai-project-os/ai-project-os-core.md`
+7. `.ai-project-os/huayan-implementation-profile.md`
+8. `.ai-project-os/tool-adapter-policy.md`
+9. `.ai-project-os/agent-handoff-index.md`
+10. `.ai-project-os/huayan-agent-context-pack.md`
 11. Current GitHub Issue or PR
 
 For high-risk or token-budget L/XL tasks, also read the scope-specific support protocols listed by the AI Project OS directory index.

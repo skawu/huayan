@@ -35,19 +35,19 @@ A new Agent that enters Huayan must read in this order:
 1. `AGENTS.md`
 2. `.agents/README.md`
 3. `.agents/rules/`
-4. `docs/05-ai-project-os/README.md` or `docs/05-ai-project-os/README_CN.md`
-5. `docs/05-ai-project-os/ai-project-os-core.md`
-6. `docs/05-ai-project-os/huayan-implementation-profile.md`
-7. `docs/05-ai-project-os/standard-cpp-backend-architecture.md`
-8. `docs/05-ai-project-os/tool-adapter-policy.md`
-9. `docs/05-ai-project-os/tool-adapter-registry.md`
-10. `docs/05-ai-project-os/tool-adapter-operation-playbook.md`
-11. `docs/05-ai-project-os/agent-handoff-index.md`
+4. `.ai-project-os/README.md` or `.ai-project-os/README_CN.md`
+5. `.ai-project-os/ai-project-os-core.md`
+6. `.ai-project-os/huayan-implementation-profile.md`
+7. `.ai-project-os/standard-cpp-backend-architecture.md`
+8. `.ai-project-os/tool-adapter-policy.md`
+9. `.ai-project-os/tool-adapter-registry.md`
+10. `.ai-project-os/tool-adapter-operation-playbook.md`
+11. `.ai-project-os/agent-handoff-index.md`
 12. Current GitHub Issue or PR
 
-For local developer onboarding and AI tool installation, read `docs/05-ai-project-os/local-ai-tooling-quickstart.md` first, then return to this mandatory Agent read order.
+For local developer onboarding and AI tool installation, read `.ai-project-os/local-ai-tooling-quickstart.md` first, then return to this mandatory Agent read order.
 For L / XL tasks, also read the relevant support protocol documents listed below.
-For tasks involving standard C++ backend business, domain model, Runtime core, protocol adapter, data source, ProjectDocument deep model, or CMake module boundary, also read `docs/05-ai-project-os/standard-cpp-backend-architecture.md`.
+For tasks involving standard C++ backend business, domain model, Runtime core, protocol adapter, data source, ProjectDocument deep model, or CMake module boundary, also read `.ai-project-os/standard-cpp-backend-architecture.md`.
 
 ---
 
@@ -56,7 +56,7 @@ For tasks involving standard C++ backend business, domain model, Runtime core, p
 | Layer | File | Status | Responsibility |
 |---|---|---|---|
 | Root entry | `AGENTS.md` | canonical | The only root entry for AI Agents. No `.ai-project` or second root entry is allowed. |
-| Directory index | `docs/05-ai-project-os/README.md` / `README_CN.md` | canonical | Directory map, read order, document status, and cleanup policy. |
+| Directory index | `.ai-project-os/README.md` / `README_CN.md` | canonical | Directory map, read order, document status, and cleanup policy. |
 | Local AI tooling quickstart | `local-ai-tooling-quickstart.md` | canonical-draft | Developer-facing local AI tool installation, Agent self-initialization prompt, and safe start workflow. |
 | Core | `ai-project-os-core.md` | canonical | Tool-agnostic, platform-agnostic, language-agnostic governance system. |
 | Huayan profile | `huayan-implementation-profile.md` | canonical | Huayan-specific adaptation of the Core. |
@@ -70,7 +70,7 @@ For tasks involving standard C++ backend business, domain model, Runtime core, p
 | Compressed context | `huayan-agent-context-pack.md` | canonical-support | Daily compact context pack for Agents. Must follow Core/Profile/Adapter. |
 | New chat handoff | `new-chat-handoff.md` | canonical-support | Current project state handoff. Must not override GitHub or AGENTS.md. |
 
-There is no canonical file named `docs/05-ai-project-os/ai-project-os.md` on `main`. Do not reference it as the execution rule body.
+There is no canonical file named `.ai-project-os/ai-project-os.md` on `main`. Do not reference it as the execution rule body.
 
 ---
 

@@ -246,7 +246,7 @@ Agent 查询: 查找项目中使用 lsp_find_references 的地方
   total_hits: 3
   [0] file: .opencode/skills/codegraph/SKILL.md
       snippet: "trace_references — LSP reference lookup"
-  [1] file: docs/05-ai-project-os/codegraph-index.md
+  [1] file: .ai-project-os/codegraph-index.md
       snippet: "| `trace_references` | `lsp_find_references` |"
   [2] file: .opencode/skills/codegraph/SKILL.md
       snippet: "Operation: trace_references → lsp_find_references"
@@ -471,9 +471,9 @@ Agent 收到代码查询需求
 
 ## 相关文档
 
-- `docs/05-ai-project-os/tool-adapter-policy.md` — 工具适配器治理策略
-- `docs/05-ai-project-os/tool-adapter-registry.md` — 工具适配器注册表
-- `docs/05-ai-project-os/tool-adapter-operation-playbook.md` — 工具适配器执行手册
+- `.ai-project-os/tool-adapter-policy.md` — 工具适配器治理策略
+- `.ai-project-os/tool-adapter-registry.md` — 工具适配器注册表
+- `.ai-project-os/tool-adapter-operation-playbook.md` — 工具适配器执行手册
 - `.opencode/skills/codegraph/SKILL.md` — CodeGraph 技能文件
 - `openspec/changes/v0-1-1-0-supplement/design.md` §1 — 设计文档
 - `openspec/changes/v0-1-1-0-supplement/specs/codegraph-index/spec.md` — 规格文档

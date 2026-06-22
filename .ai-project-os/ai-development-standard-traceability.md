@@ -3,7 +3,7 @@
 > Status: canonical
 > Scope: 记录 AI 开发规范从哪些 Issue / PR / 裁决抽取而来
 
-本文件用于解释 `docs/05-ai-project-os/ai-development-standard.md` 的规则来源，避免后续 AI 只看到规范结论，却不知道它解决了哪些历史问题。
+本文件用于解释 `.ai-project-os/ai-development-standard.md` 的规则来源，避免后续 AI 只看到规范结论，却不知道它解决了哪些历史问题。
 
 ## 1. 项目定义与技术主线
 

@@ -14,7 +14,7 @@
 
 `.agents/skills/` 是仓库可发现的唯一 canonical 技能资产目录。
 
-`docs/05-ai-project-os/skills/` 不保存可执行 Skill 副本，只保存治理规范、Registry、评估记录和外部引用审查记录。
+`.ai-project-os/skills/` 不保存可执行 Skill 副本，只保存治理规范、Registry、评估记录和外部引用审查记录。
 
 ---
 

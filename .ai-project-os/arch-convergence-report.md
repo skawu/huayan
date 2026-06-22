@@ -354,7 +354,7 @@ huayan/
 │   └── scripts/
 │
 ├── .ai-project-os/                       ← 根级 AI Project OS 制度层
-│   ├── README.md                         ← 从 docs/05-ai-project-os/ 迁移
+│   ├── README.md                         ← 从 .ai-project-os/ 迁移
 │   ├── ai-project-os-core.md
 │   ├── huayan-implementation-profile.md
 │   ├── tool-adapter-policy.md
@@ -488,15 +488,15 @@ AGENTS.md 压缩至 ~120 行（±10）。保留入口声明、项目定义、AI 
 | **日期** | 2026-06-13 |
 
 **Context**:
-当前 AI Project OS 制度层位于 `docs/05-ai-project-os/`（35 个文件，~7,000 行）。Q4 决策为 B（提取到根目录）。
+当前 AI Project OS 制度层位于 `.ai-project-os/`（35 个文件，~7,000 行）。Q4 决策为 B（提取到根目录）。
 
 **Decision**:
-将 `docs/05-ai-project-os/` 的 35 个文件迁移到根目录 `.ai-project-os/`。`docs/05-ai-project-os/README.md` 改为指向 `.ai-project-os/` 的交叉引用。更新 AGENTS.md 和 `.agents/README.md` 中所有 `docs/05-ai-project-os/` 引用。
+将 `.ai-project-os/` 的 35 个文件迁移到根目录 `.ai-project-os/`。`.ai-project-os/README.md` 改为指向 `.ai-project-os/` 的交叉引用。更新 AGENTS.md 和 `.agents/README.md` 中所有 `.ai-project-os/` 引用。
 
 **Consequences**:
 - Positive: AI Project OS 制度层与项目文档分离，架构更清晰
 - Positive: 根级 `.ai-project-os/` 支持跨项目复用（直接复制）
-- Positive: `docs/05-ai-project-os/README.md` 作为兼容层指向新位置
+- Positive: `.ai-project-os/README.md` 作为兼容层指向新位置
 - Negative: 需更新 20+ 跨文件引用
 - Risk: 迁移过程中引用断裂（缓解方案：分 3 批迁移 + 遗留兼容文件）
 - Migration cost: 约 30-45 分钟（含验证）

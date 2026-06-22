@@ -29,9 +29,9 @@
 3. `.agents/skills/issue-triage/SKILL.md`
 4. `.agents/skills/atomic-task-gate/SKILL.md`
 5. `.agents/skills/light-omo-workflow/SKILL.md`
-6. `docs/05-ai-project-os/local-ai-tooling-quickstart.md`
-7. `docs/05-ai-project-os/tool-adapter-policy.md`
-8. `docs/05-ai-project-os/tool-adapter-registry.md`
+6. `.ai-project-os/local-ai-tooling-quickstart.md`
+7. `.ai-project-os/tool-adapter-policy.md`
+8. `.ai-project-os/tool-adapter-registry.md`
 9. 当前 GitHub Issue 或 PR
 
 完成读取后只输出初始化摘要，不创建分支，不修改文件，直到 Issue 通过 Atomic Task Gate。

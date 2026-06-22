@@ -17,7 +17,7 @@
 本轮覆盖以下事实源：
 
 - `.agents/external/external-skill-references.md`
-- `docs/05-ai-project-os/skills/agent-development-skills-evaluation.md`
+- `.ai-project-os/skills/agent-development-skills-evaluation.md`
 - `.agents/skills/ui-ux-pro-max/SKILL.md` 的外部来源状态
 - 当前文档中仍被引用的外部技能 / 插件 / Skill Pack
 
