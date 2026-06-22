@@ -37,7 +37,7 @@ This directory is the current entry for project facts, documentation governance,
 ## Migration Relation
 
 - `docs/00-project/` is the target directory for current project and governance documents.
-- `docs/project-brain/` is now a superseded transition entry; active documents were split into `docs/00-project/`, `docs/01-product/`, `docs/02-roadmap/`, `docs/03-architecture/`, `docs/05-ai-project-os/`, and `docs/archive/project-brain/`.
+- `docs/project-brain/` is now a superseded transition entry; active documents were split into `docs/00-project/`, `docs/01-product/`, `docs/02-roadmap/`, `docs/03-architecture/`, `.ai-project-os/`, and `docs/archive/project-brain/`.
 - This task does not migrate or rename any existing project documents; it only closes the directory entry gap.
 
 ## Archive Reminder

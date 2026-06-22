@@ -33,7 +33,7 @@ Huayan 文档必须按用户角色提供入口，而不是只按内部目录堆�
 | Developer / 贡献者 | 构建、测试、依赖、安全、贡献流程 | `docs/04-development/` |
 | Designer / UI/UX | 设计系统、交互规范、视觉资产 | `docs/06-design/` |
 | QA / Release Manager | 发布门禁、验证、已知限制 | `docs/07-release/`、`docs/02-roadmap/` |
-| AI Worker / PO Agent | 接手、任务执行、Batch、聊天规范 | `AGENTS.md`、`docs/05-ai-project-os/` |
+| AI Worker / PO Agent | 接手、任务执行、Batch、聊天规范 | `AGENTS.md`、`.ai-project-os/` |
 | Maintainer / Governance | 文档治理、决策记录、归档规则 | `docs/00-project/` |
 
 ## 3. 文档分类
@@ -45,7 +45,7 @@ Huayan 文档必须按用户角色提供入口，而不是只按内部目录堆�
 | Roadmap / Planning | `docs/02-roadmap/` | PO、Release Manager、评估者 | Roadmap、milestone、release gate |
 | Architecture / Model | `docs/03-architecture/` | 架构师、开发者、AI Agent | 技术架构、ProjectDocument、Runtime、Designer、协议/数据/事件模型 |
 | Development / Engineering | `docs/04-development/` | 开发者、维护者 | 构建、测试、依赖、安全、CI、贡献规范 |
-| AI Project OS | `docs/05-ai-project-os/` | AI Worker、PO Agent、维护者 | AI 接手、worker 协作、Batch、PO 代理规则 |
+| AI Project OS | `.ai-project-os/` | AI Worker、PO Agent、维护者 | AI 接手、worker 协作、Batch、PO 代理规则 |
 | Design / UX / Assets | `docs/06-design/` | UI/UX、产品、前端开发 | 设计系统、UI/UX、视觉资产、高保真交接 |
 | Release / QA | `docs/07-release/` | QA、Release Manager、试用者 | 发布说明、发布检查、验证报告、已知限制 |
 | Archive / Historical | `docs/archive/` | 维护者、审计追溯 | 历史资料、过期文档、过程记录，只读追溯 |

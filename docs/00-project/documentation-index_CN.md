@@ -40,7 +40,7 @@ SCADA/HMI 是 Huayan 内部的一种运行时可视化和交付形态，不作�
 | 路线图 / 规划 | `docs/02-roadmap/` |
 | 架构 / 模型 | `docs/03-architecture/` |
 | 开发 / 工程 | `docs/04-development/` |
-| AI Project OS | `docs/05-ai-project-os/` |
+| AI Project OS | `.ai-project-os/` |
 | 设计 / UX / 资产 | `docs/06-design/` |
 | 发布 / QA | `docs/07-release/` |
 | Archive / Historical | `docs/archive/` 和 `archive/` |
@@ -70,7 +70,7 @@ SCADA/HMI 是 Huayan 内部的一种运行时可视化和交付形态，不作�
 
 1. `AGENTS.md`
 2. `.agents/README.md`
-3. `docs/05-ai-project-os/README.md` 或 `README_CN.md`
+3. `.ai-project-os/README.md` 或 `README_CN.md`
 4. 当前 Issue 或 PR
 
 ## 6. 命名规则

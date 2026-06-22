@@ -84,7 +84,7 @@ Huayan 必须看起来、运行起来、表达起来都像真实工业系统。
 
 新负责人必须先读：
 
-1. `docs/05-ai-project-os/new-chat-handoff.md`
+1. `.ai-project-os/new-chat-handoff.md`
 2. `docs/00-project/project-constitution.md`
 3. `docs/00-project/project-positioning.md`
 4. `docs/01-product/product-philosophy.md`

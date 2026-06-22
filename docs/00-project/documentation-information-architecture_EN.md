@@ -34,7 +34,7 @@ Huayan documentation must provide user-role entry points, not only internal dire
 | Developer / Contributor | Build, test, dependency, security, contribution workflow | `docs/04-development/` |
 | Designer / UI/UX | Design system, interaction, visual assets | `docs/06-design/` |
 | QA / Release Manager | Release gates, validation, known limitations | `docs/07-release/`, `docs/02-roadmap/` |
-| AI Worker / PO Agent | Handoff, execution, Batch, coordination rules | `AGENTS.md`, `docs/05-ai-project-os/` |
+| AI Worker / PO Agent | Handoff, execution, Batch, coordination rules | `AGENTS.md`, `.ai-project-os/` |
 | Maintainer / Governance | Documentation governance, decisions, archive rules | `docs/00-project/` |
 
 ## 3. Document classes
@@ -46,7 +46,7 @@ Huayan documentation must provide user-role entry points, not only internal dire
 | Roadmap / Planning | `docs/02-roadmap/` | PO, Release Manager, evaluator | Roadmap, milestone, release gate |
 | Architecture / Model | `docs/03-architecture/` | Architect, developer, AI Agent | Technical architecture, ProjectDocument, Runtime, Designer, protocol / data / event model |
 | Development / Engineering | `docs/04-development/` | Developer, maintainer | Build, test, dependency, security, CI, contribution rules |
-| AI Project OS | `docs/05-ai-project-os/` | AI Worker, PO Agent, maintainer | AI handoff, worker coordination, Batch, PO agent rules |
+| AI Project OS | `.ai-project-os/` | AI Worker, PO Agent, maintainer | AI handoff, worker coordination, Batch, PO agent rules |
 | Design / UX / Assets | `docs/06-design/` | UI/UX, product, frontend developer | Design system, UI/UX, visual assets, high-fidelity handoff |
 | Release / QA | `docs/07-release/` | QA, Release Manager, user | Release notes, release checklist, validation reports, known limitations |
 | Archive / Historical | `docs/archive/` | Maintainer, audit traceability | Historical materials, superseded documents, process records; read-only traceability |

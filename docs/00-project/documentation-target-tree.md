@@ -140,7 +140,7 @@ scada-naming-compatibility-review.md
 - CI 成本与触发策略；
 - agent profile 中与开发环境相关的内容。
 
-### 3.7 `docs/05-ai-project-os/`
+### 3.7 `.ai-project-os/`
 
 AI 协作操作系统。
 
@@ -298,7 +298,7 @@ README_CN.md
 - `docs/00-project/*`
 - `docs/01-product/*`
 - `docs/03-architecture/*`
-- `docs/05-ai-project-os/*`
+- `.ai-project-os/*`
 - README / AGENTS 链接修正
 
 ### P1：旧目录拆分

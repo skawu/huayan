@@ -40,7 +40,7 @@ SCADA/HMI is one runtime visualization and delivery form inside Huayan, not the 
 | Roadmap / Planning | `docs/02-roadmap/` |
 | Architecture / Model | `docs/03-architecture/` |
 | Development / Engineering | `docs/04-development/` |
-| AI Project OS | `docs/05-ai-project-os/` |
+| AI Project OS | `.ai-project-os/` |
 | Design / UX / Assets | `docs/06-design/` |
 | Release / QA | `docs/07-release/` |
 | Archive / Historical | `docs/archive/` and `archive/` |
@@ -70,7 +70,7 @@ SCADA/HMI is one runtime visualization and delivery form inside Huayan, not the 
 
 1. `AGENTS.md`
 2. `.agents/README.md`
-3. `docs/05-ai-project-os/README.md` or `README_CN.md`
+3. `.ai-project-os/README.md` or `README_CN.md`
 4. Current Issue or PR
 
 ## 6. Naming rules

@@ -29,7 +29,7 @@
 大量文档在正文中引用 SCADA，包括：
 
 - `AGENTS.md`：声明"不是 SCADA/HMI 平台"
-- `docs/05-ai-project-os/ai-development-standard.md`：多处禁止性描述
+- `.ai-project-os/ai-development-standard.md`：多处禁止性描述
 - `docs/00-project/project-positioning.md`：旧版定位含"以 HMI/SCADA 为切入点"（#376 已修复）
 - `docs/01-product/product-definition.md`：产品定位文档
 - `docs/04-development/agent-profiles/deepseek-tui.md`：代理 profile

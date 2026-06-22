@@ -128,7 +128,7 @@ docs/01-product/
 docs/02-roadmap/
 docs/03-architecture/
 docs/04-development/
-docs/05-ai-project-os/
+.ai-project-os/
 docs/06-design/
 docs/07-release/
 docs/archive/
