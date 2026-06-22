@@ -40,7 +40,8 @@ Rectangle {
                 { key: "layers", label: "图层管理", icon: "◈", online: false },
                 { key: "resources", label: "资源管理", icon: "◎", online: false },
                 { key: "outline", label: "页面结构", icon: "▤", online: false },
-                { key: "preview", label: "预览模式", icon: "▥", online: false }
+                { key: "preview", label: "预览模式", icon: "▥", online: false },
+                { key: "components", label: "组件库", icon: "✦", online: false }
             ]
 
             delegate: Rectangle {

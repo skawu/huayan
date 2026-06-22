@@ -11,6 +11,7 @@
         <file>designer/qml/components/DesignerInspectorPanel.qml</file>
         <file>designer/qml/components/DesignerCanvasPanel.qml</file>
         <file>designer/qml/components/DesignerComponentPalette.qml</file>
+        <file>designer/qml/components/ComponentLibraryPanel.qml</file>
         <file>designer/qml/components/DesignerLeftPanel.qml</file>
         <file>designer/qml/components/DesignerLibraryPanel.qml</file>
         <file>designer/qml/components/DesignerProjectPanel.qml</file>

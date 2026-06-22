@@ -6,51 +6,6 @@
 #include <QThread>
 #include <algorithm>
 
-extern "C" {
-#include <modbus.h>
-#include <errno.h>
-}
-
-// ── 错误分类 ───────────────────────────────────────────────────
-
-ModbusErrorType classifyModbusError(int modbusErrno)
-{
-    if (modbusErrno == 0)
-        return ModbusErrorType::NoError;
-
-    switch (modbusErrno) {
-    case ETIMEDOUT:
-        return ModbusErrorType::NoResponse;
-    case EMBBADCRC:
-        return ModbusErrorType::CrcError;
-    case EMBMDATA:
-        return ModbusErrorType::AddressError;
-    case EINVAL:
-    case EMBBADSLAVE:
-    case EMBXILFUN:
-    case EMBXILADD:
-    case EMBXILVAL:
-    case EMBXSFAIL:
-    case EMBXACK:
-    case EMBXSBUSY:
-    case EMBXNACK:
-    case EMBXMEMPAR:
-    case EMBXGPATH:
-    case EMBXGTAR:
-    case EMBBADDATA:
-    case EMBBADEXC:
-    case EMBUNKEXC:
-        return ModbusErrorType::ProtocolException;
-    case ECONNRESET:
-    case EPIPE:
-    case ECONNABORTED:
-    case ENOTCONN:
-        return ModbusErrorType::ConnectionError;
-    default:
-        return ModbusErrorType::ConnectionError; // 未知错误归类为连接错误
-    }
-}
-
 // ───────────────────────────────────────────────────────────────
 
 ModbusAdapter::ModbusAdapter(QObject *parent)
@@ -79,7 +34,9 @@ void ModbusAdapter::configure(const QVariantMap &config)
     m_reconnectIntervalMs = config.value(QStringLiteral("reconnectIntervalMs"), 5000).toInt();
     m_pollingIntervalMs = config.value(QStringLiteral("pollingIntervalMs"), 1000).toInt();
     m_simulationMode = config.value(QStringLiteral("simulationMode"), false).toBool();
+    m_maxReconnectRetries = config.value(QStringLiteral("maxReconnectRetries"), 10).toInt();
 
+    // 解析 tag 映射
     m_points.clear();
     const QVariantList mappings = config.value(QStringLiteral("tagMappings")).toList();
     for (const QVariant &m : mappings) {
@@ -92,110 +49,164 @@ void ModbusAdapter::configure(const QVariantMap &config)
         point.dataType = mapping.value(QStringLiteral("dataType"), QStringLiteral("uint16")).toString();
         point.scale = mapping.value(QStringLiteral("scale"), 1.0).toDouble();
         point.offset = mapping.value(QStringLiteral("offset"), 0.0).toDouble();
+        point.simulatedValue = static_cast<uint16_t>(mapping.value(QStringLiteral("simulatedValue"), 0).toUInt());
 
         const QString tagName = mapping.value(QStringLiteral("tagName")).toString();
         if (!tagName.isEmpty()) {
             m_points.insert(tagName, point);
         }
     }
+
+    // 解析模拟数据（必须在 tag 映射之后，才能覆盖 simulatedValue）
+    const QVariantMap simData = config.value(QStringLiteral("simulatedData")).toMap();
+    if (!simData.isEmpty()) {
+        configureSimulationData(simData);
+    }
+}
+
+void ModbusAdapter::configureSimulationData(const QVariantMap &simulatedData)
+{
+    for (auto it = simulatedData.constBegin(); it != simulatedData.constEnd(); ++it) {
+        const QString tagName = it.key();
+        const QVariantMap entry = it.value().toMap();
+
+        auto pt = m_points.find(tagName);
+        if (pt == m_points.end()) {
+            // 不在映射表中，跳过
+            continue;
+        }
+
+        if (entry.contains(QStringLiteral("value"))) {
+            pt->simulatedValue = static_cast<uint16_t>(entry.value(QStringLiteral("value")).toUInt());
+        }
+        // 如果指定了 registerType，可以覆盖
+        if (entry.contains(QStringLiteral("registerType"))) {
+            pt->registerType = entry.value(QStringLiteral("registerType")).toString();
+        }
+        if (entry.contains(QStringLiteral("address"))) {
+            pt->address = entry.value(QStringLiteral("address")).toInt();
+        }
+    }
 }
 
 void ModbusAdapter::setTestSocket(int fd)
 {
-    if (m_ctx) { ::modbus_free(m_ctx); m_ctx = nullptr; }
-    // Create a TCP context, then replace its socket with the test fd
-    m_ctx = ::modbus_new_tcp("127.0.0.1", 0);
-    if (m_ctx) {
-        ::modbus_set_socket(m_ctx, fd);
-        m_connected = true;
-    }
+    disconnect();
+    m_client.setSocketFd(fd);
+    updateConnectionState(ModbusConnectionState::Connected);
 }
 
 void ModbusAdapter::setSimulationMode(bool enabled)
 {
     m_simulationMode = enabled;
     if (enabled) {
-        m_connected = true;
         m_connecting = false;
         m_consecutiveErrors = 0;
+        m_reconnectAttempts = 0;
+        updateConnectionState(ModbusConnectionState::Connected);
+    } else {
+        updateConnectionState(m_client.state());
     }
 }
 
 bool ModbusAdapter::simulationMode() const { return m_simulationMode; }
 
-ModbusErrorType ModbusAdapter::lastErrorType() const { return m_lastErrorType; }
+ModbusErrorType ModbusAdapter::lastErrorType() const { return m_client.lastErrorType(); }
 
 int ModbusAdapter::consecutiveErrors() const { return m_consecutiveErrors; }
 
+ModbusConnectionState ModbusAdapter::connectionState() const
+{
+    if (m_simulationMode) return ModbusConnectionState::Connected;
+    return m_client.state();
+}
+
+int ModbusAdapter::reconnectAttempts() const { return m_reconnectAttempts; }
+
+int ModbusAdapter::maxReconnectRetries() const { return m_maxReconnectRetries; }
+
+ModbusClient &ModbusAdapter::client() { return m_client; }
+
+bool ModbusAdapter::isPolling() const
+{
+    return m_pollTimer && m_pollTimer->isActive();
+}
+
 QString ModbusAdapter::adapterType() const { return QStringLiteral("modbusTcp"); }
+
+// ── 连接管理 ───────────────────────────────────────────────────
 
 bool ModbusAdapter::connect()
 {
-    if (m_simulationMode) { m_connected = true; return true; }
-    if (m_connected) return true;
+    if (m_simulationMode) {
+        updateConnectionState(ModbusConnectionState::Connected);
+        return true;
+    }
+    if (m_client.isConnected()) return true;
     if (m_connecting) return false;
     m_connecting = true;
 
-    if (m_ctx) { ::modbus_free(m_ctx); m_ctx = nullptr; }
+    updateConnectionState(ModbusConnectionState::Connecting);
 
-    m_ctx = ::modbus_new_tcp(m_host.toUtf8().constData(), m_port);
-    if (!m_ctx) {
+    if (!m_client.connect(m_host.toStdString(), m_port)) {
         m_connecting = false;
-        m_lastErrorType = ModbusErrorType::ConnectionError;
-        emit connectionError(QStringLiteral("modbus_new_tcp failed"));
+        const auto errType = m_client.lastErrorType();
+        const auto errStr = QString::fromStdString(m_client.lastErrorString());
+        emit connectionError(errStr.isEmpty()
+            ? QStringLiteral("Connection failed")
+            : errStr);
+        emit errorOccurred(static_cast<int>(errType),
+            QStringLiteral("connect() failed: %1").arg(errStr));
         return false;
     }
-    ::modbus_set_slave(m_ctx, 1);
 
-    // ── 完整的超时配置 ─────────────────────────────────
-    // 响应超时
-    struct timeval tv;
-    tv.tv_sec = m_timeoutMs / 1000;
-    tv.tv_usec = (m_timeoutMs % 1000) * 1000;
-    ::modbus_set_response_timeout(m_ctx, tv.tv_sec, tv.tv_usec);
+    // 配置超时
+    const int tvSec = m_timeoutMs / 1000;
+    const int tvUsec = (m_timeoutMs % 1000) * 1000;
+    m_client.setResponseTimeout(tvSec, tvUsec);
+    m_client.setByteTimeout(tvSec, tvUsec);
+    m_client.setErrorRecovery();
 
-    // 字节间超时（与响应超时相同）
-    ::modbus_set_byte_timeout(m_ctx, tv.tv_sec, tv.tv_usec);
-
-    // 错误恢复模式：启用自动重连和错误恢复
-    ::modbus_set_error_recovery(m_ctx,
-        static_cast<modbus_error_recovery_mode>(MODBUS_ERROR_RECOVERY_LINK | MODBUS_ERROR_RECOVERY_PROTOCOL));
-    // ──────────────────────────────────────────────────
-
-    if (::modbus_connect(m_ctx) == -1) {
-        const int savedErrno = errno;
-        const QString err = QString::fromUtf8(::modbus_strerror(savedErrno));
-        m_lastErrorType = classifyModbusError(savedErrno);
-        ::modbus_free(m_ctx); m_ctx = nullptr; m_connecting = false;
-        emit connectionError(err);
-        return false;
-    }
-    m_connected = true; m_connecting = false; m_consecutiveErrors = 0;
+    m_connecting = false;
+    m_consecutiveErrors = 0;
     m_reconnectAttempts = 0;
+    updateConnectionState(ModbusConnectionState::Connected);
     emit connected();
     return true;
 }
 
 void ModbusAdapter::disconnect()
 {
-    if (m_ctx) { ::modbus_close(m_ctx); ::modbus_free(m_ctx); m_ctx = nullptr; }
-    if (m_connected) { m_connected = false; emit disconnected(); }
+    if (m_client.isConnected()) {
+        m_client.disconnect();
+        updateConnectionState(ModbusConnectionState::Disconnected);
+        emit disconnected();
+    }
     m_connecting = false;
 }
 
 bool ModbusAdapter::isConnected() const
 {
     if (m_simulationMode) return true;
-    return m_connected;
+    return m_client.isConnected();
 }
 
 bool ModbusAdapter::ensureConnected()
 {
     if (m_simulationMode) return true;
-    // 重连计时器运行时不再尝试同步连接
     if (m_reconnectTimer && m_reconnectTimer->isActive()) return false;
-    return m_connected || connect();
+    return m_client.isConnected() || connect();
 }
+
+void ModbusAdapter::updateConnectionState(ModbusConnectionState newState)
+{
+    if (m_lastEmittedState != newState) {
+        m_lastEmittedState = newState;
+        emit stateChanged(static_cast<int>(newState));
+    }
+}
+
+// ── 值转换 ────────────────────────────────────────────────────
 
 void ModbusAdapter::emitTagValueWithQuality(const QString &tagName, const QVariant &value, DataQuality quality)
 {
@@ -203,11 +214,54 @@ void ModbusAdapter::emitTagValueWithQuality(const QString &tagName, const QVaria
     emit tagQualityReceived(tagName, dataQualityToInt(quality), QString());
 }
 
-// ── 读取点位（公开接口） ───────────────────────────────────
+QVariant ModbusAdapter::convertRawValue(const std::vector<uint16_t> &raw, const TagPoint &point) const
+{
+    if (raw.empty()) return QVariant(0);
+    const uint16_t *r = raw.data();
+
+    if (point.dataType == QStringLiteral("uint16"))
+        return QVariant(r[0] * point.scale + point.offset);
+    if (point.dataType == QStringLiteral("int16"))
+        return QVariant(static_cast<double>(static_cast<int16_t>(r[0])) * point.scale + point.offset);
+    if (point.dataType == QStringLiteral("float32") && raw.size() >= 2) {
+        uint32_t u32 = (static_cast<uint32_t>(r[0]) << 16) | r[1]; float f;
+        memcpy(&f, &u32, sizeof(f));
+        return QVariant(static_cast<double>(f) * point.scale + point.offset);
+    }
+    if ((point.dataType == QStringLiteral("uint32") || point.dataType == QStringLiteral("int32")) && raw.size() >= 2) {
+        uint32_t u32 = (static_cast<uint32_t>(r[0]) << 16) | r[1];
+        if (point.dataType == QStringLiteral("int32"))
+            return QVariant(static_cast<double>(static_cast<int32_t>(u32)) * point.scale + point.offset);
+        return QVariant(static_cast<double>(u32) * point.scale + point.offset);
+    }
+    return QVariant(r[0]);
+}
+
+// ── 寄存器读取（通过 ModbusClient）───────────────────────────
+
+bool ModbusAdapter::readHoldingRegisters(const TagPoint &point, std::vector<uint16_t> &dest)
+{
+    m_client.setSlave(point.slaveId);
+    return m_client.readHoldingRegisters(point.address, point.quantity, dest);
+}
+
+bool ModbusAdapter::readInputRegisters(const TagPoint &point, std::vector<uint16_t> &dest)
+{
+    m_client.setSlave(point.slaveId);
+    return m_client.readInputRegisters(point.address, point.quantity, dest);
+}
+
+bool ModbusAdapter::readCoils(const TagPoint &point, std::vector<uint8_t> &dest)
+{
+    m_client.setSlave(point.slaveId);
+    return m_client.readCoils(point.address, point.quantity, dest);
+}
+
+// ── 点位读写（公开接口）───────────────────────────────────────
 
 bool ModbusAdapter::readTag(const QString &tagName)
 {
-    // 模拟模式：不依赖真实连接
+    // 模拟模式
     if (m_simulationMode) {
         auto it = m_points.find(tagName);
         if (it == m_points.end()) {
@@ -215,14 +269,16 @@ bool ModbusAdapter::readTag(const QString &tagName)
             return false;
         }
         const TagPoint &pt = it.value();
-        uint16_t simVal = 0;
-        if (pt.registerType == QStringLiteral("coil")) {
-            simVal = static_cast<uint16_t>(pt.address % 2);
-        } else if (pt.registerType == QStringLiteral("holding")) {
-            auto sit = m_simulatedHoldingRegisters.find(pt.address);
-            simVal = (sit != m_simulatedHoldingRegisters.end()) ? sit.value() : static_cast<uint16_t>(pt.address * 10);
-        } else if (pt.registerType == QStringLiteral("input")) {
-            simVal = static_cast<uint16_t>(pt.address * 100);
+        uint16_t simVal = pt.simulatedValue;
+        if (simVal == 0) {
+            // 回退到原有逻辑生成模拟值
+            if (pt.registerType == QStringLiteral("coil")) {
+                simVal = static_cast<uint16_t>(pt.address % 2);
+            } else if (pt.registerType == QStringLiteral("input")) {
+                simVal = static_cast<uint16_t>(pt.address * 100);
+            } else {
+                simVal = static_cast<uint16_t>(pt.address * 10);
+            }
         }
         std::vector<uint16_t> buf(static_cast<size_t>(pt.quantity), simVal);
         emitTagValueWithQuality(tagName, convertRawValue(buf, pt), DataQuality::Good);
@@ -250,21 +306,17 @@ bool ModbusAdapter::readTagInternal(const QString &tagName)
     }
 
     const TagPoint &point = it.value();
-    ::modbus_set_slave(m_ctx, point.slaveId);
-
     bool ok = false;
-    int lastErrno = 0;
+    ModbusErrorType lastErrType = ModbusErrorType::NoError;
 
-    // ── 重试逻辑 ──────────────────────────────────────
     for (int attempt = 0; attempt <= m_retryCount; ++attempt) {
         if (attempt > 0) {
-            // 重试前短暂等待
             QThread::msleep(50);
         }
 
         if (point.registerType == QStringLiteral("coil")) {
             std::vector<uint8_t> coilBuf(static_cast<size_t>(point.quantity));
-            ok = (::modbus_read_bits(m_ctx, point.address, point.quantity, coilBuf.data()) != -1);
+            ok = readCoils(point, coilBuf);
             if (ok) {
                 emitTagValueWithQuality(tagName, QVariant(coilBuf[0] ? 1 : 0), DataQuality::Good);
                 break;
@@ -272,47 +324,43 @@ bool ModbusAdapter::readTagInternal(const QString &tagName)
         } else {
             std::vector<uint16_t> buf(static_cast<size_t>(point.quantity));
             if (point.registerType == QStringLiteral("holding"))
-                ok = (::modbus_read_registers(m_ctx, point.address, point.quantity, buf.data()) != -1);
+                ok = readHoldingRegisters(point, buf);
             else if (point.registerType == QStringLiteral("input"))
-                ok = (::modbus_read_input_registers(m_ctx, point.address, point.quantity, buf.data()) != -1);
+                ok = readInputRegisters(point, buf);
 
             if (ok) {
                 emitTagValueWithQuality(tagName, convertRawValue(buf, point), DataQuality::Good);
                 break;
             }
         }
-        lastErrno = errno;
+        lastErrType = m_client.lastErrorType();
     }
 
     if (ok) {
-        // 成功 → 重置连续错误计数
         m_consecutiveErrors = 0;
-        m_lastErrorType = ModbusErrorType::NoError;
         return true;
     }
 
-    // ── 失败处理 ──────────────────────────────────────
+    // 失败处理
     m_consecutiveErrors++;
-    m_lastErrorType = classifyModbusError(lastErrno);
     emitTagValueWithQuality(tagName, QVariant(), DataQuality::Bad);
+    emit errorOccurred(static_cast<int>(lastErrType),
+        QStringLiteral("readTag(%1) failed after %2 attempts")
+            .arg(tagName).arg(m_retryCount + 1));
 
-    // 连续错误达到阈值 → 触发重连
     if (m_consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
         startReconnection();
     }
     return false;
 }
 
-// ── 写入点位（公开接口） ───────────────────────────────────
-
 bool ModbusAdapter::writeTag(const QString &tagName, const QVariant &value)
 {
-    // 模拟模式
     if (m_simulationMode) {
         auto it = m_points.find(tagName);
         if (it == m_points.end()) { emit tagValueWritten(tagName, false); return false; }
         if (it->registerType == QStringLiteral("holding")) {
-            m_simulatedHoldingRegisters[it->address] = static_cast<uint16_t>(value.toUInt());
+            it->simulatedValue = static_cast<uint16_t>(value.toUInt());
         }
         emit tagValueWritten(tagName, true);
         return true;
@@ -335,29 +383,27 @@ bool ModbusAdapter::writeTagInternal(const QString &tagName, const QVariant &val
     }
 
     const TagPoint &point = it.value();
-    ::modbus_set_slave(m_ctx, point.slaveId);
     bool ok = false;
-    int lastErrno = 0;
+    ModbusErrorType lastErrType = ModbusErrorType::NoError;
 
-    // ── 重试逻辑 ──────────────────────────────────────
     for (int attempt = 0; attempt <= m_retryCount; ++attempt) {
         if (attempt > 0) QThread::msleep(50);
 
         if (point.registerType == QStringLiteral("coil"))
-            ok = ::modbus_write_bit(m_ctx, point.address, value.toBool() ? 1 : 0) != -1;
+            ok = m_client.writeCoil(point.address, value.toBool());
         else if (point.registerType == QStringLiteral("holding"))
-            ok = ::modbus_write_register(m_ctx, point.address, static_cast<uint16_t>(value.toUInt())) != -1;
+            ok = m_client.writeRegister(point.address, static_cast<uint16_t>(value.toUInt()));
 
         if (ok) break;
-        lastErrno = errno;
+        lastErrType = m_client.lastErrorType();
     }
 
     if (ok) {
         m_consecutiveErrors = 0;
-        m_lastErrorType = ModbusErrorType::NoError;
     } else {
         m_consecutiveErrors++;
-        m_lastErrorType = classifyModbusError(lastErrno);
+        emit errorOccurred(static_cast<int>(lastErrType),
+            QStringLiteral("writeTag(%1) failed").arg(tagName));
         if (m_consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
             startReconnection();
         }
@@ -367,43 +413,17 @@ bool ModbusAdapter::writeTagInternal(const QString &tagName, const QVariant &val
     return ok;
 }
 
-// ── 值转换（不变） ──────────────────────────────────────────
-
-QVariant ModbusAdapter::convertRawValue(const std::vector<uint16_t> &raw, const TagPoint &point) const
-{
-    if (raw.empty()) return QVariant(0);
-    const uint16_t *r = raw.data();
-
-    if (point.dataType == QStringLiteral("uint16"))
-        return QVariant(r[0] * point.scale + point.offset);
-    if (point.dataType == QStringLiteral("int16"))
-        return QVariant(static_cast<double>(static_cast<int16_t>(r[0])) * point.scale + point.offset);
-    if (point.dataType == QStringLiteral("float32") && raw.size() >= 2) {
-        uint32_t u32 = (static_cast<uint32_t>(r[0]) << 16) | r[1]; float f;
-        memcpy(&f, &u32, sizeof(f));
-        return QVariant(static_cast<double>(f) * point.scale + point.offset);
-    }
-    if ((point.dataType == QStringLiteral("uint32") || point.dataType == QStringLiteral("int32")) && raw.size() >= 2) {
-        uint32_t u32 = (static_cast<uint32_t>(r[0]) << 16) | r[1];
-        if (point.dataType == QStringLiteral("int32"))
-            return QVariant(static_cast<double>(static_cast<int32_t>(u32)) * point.scale + point.offset);
-        return QVariant(static_cast<double>(u32) * point.scale + point.offset);
-    }
-    return QVariant(r[0]);
-}
-
-// ── 轮询控制 ────────────────────────────────────────────────
+// ── 轮询控制 ──────────────────────────────────────────────────
 
 void ModbusAdapter::startPolling() { m_pollTimer->start(m_pollingIntervalMs); }
 void ModbusAdapter::stopPolling() { m_pollTimer->stop(); }
 
-// ── 批量轮询 ────────────────────────────────────────────────
+// ── 批量轮询 ──────────────────────────────────────────────────
 
 void ModbusAdapter::onPollTimer()
 {
     if (m_points.isEmpty()) return;
 
-    // 如果正在重连中，标记全部为 Bad 并返回
     if (!isConnected()) {
         for (auto it = m_points.constBegin(); it != m_points.constEnd(); ++it)
             emitTagValueWithQuality(it.key(), QVariant(), DataQuality::Bad);
@@ -411,7 +431,7 @@ void ModbusAdapter::onPollTimer()
         return;
     }
 
-    // 模拟模式：逐个读取
+    // 模拟模式
     if (m_simulationMode) {
         int ok = 0;
         for (auto it = m_points.constBegin(); it != m_points.constEnd(); ++it)
@@ -422,14 +442,14 @@ void ModbusAdapter::onPollTimer()
 
     int ok = 0;
 
-    // 将点位分组：coil 类 + (holding, slaveId) + (input, slaveId)
+    // 分组：coil / holding / input，按 slaveId 聚合
     struct PointEntry {
         QString tagName;
         TagPoint point;
     };
 
     QVector<PointEntry> coils;
-    QMap<int, QVector<PointEntry>> holdingBySlave; // slaveId → entries
+    QMap<int, QVector<PointEntry>> holdingBySlave;
     QMap<int, QVector<PointEntry>> inputBySlave;
 
     for (auto it = m_points.constBegin(); it != m_points.constEnd(); ++it) {
@@ -443,30 +463,27 @@ void ModbusAdapter::onPollTimer()
         }
     }
 
-    // ── 辅助 lambda：批量读取一组 (registerType, slaveId) 的点位 ──
-    auto batchReadGroup = [&, this](QVector<PointEntry> &entries,
-                                     bool isHolding) {
+    // 批量读取一组点位（holding 或 input）
+    auto batchReadGroup = [&, this](QVector<PointEntry> &entries, bool isHolding) {
         if (entries.isEmpty()) return;
 
-        // 按地址排序
         std::sort(entries.begin(), entries.end(),
                   [](const PointEntry &a, const PointEntry &b) {
                       return a.point.address < b.point.address;
                   });
 
-        // 合并连续地址为批次
         using Batch = QVector<PointEntry>;
         QVector<Batch> batches;
-
         Batch current;
         int prevEndAddr = -1;
+
         for (const auto &e : entries) {
             int endAddr = e.point.address + e.point.quantity - 1;
-
-            // 判断是否与前一个连续，且不超最大读取量
             bool consecutive = (prevEndAddr >= 0 && e.point.address == prevEndAddr + 1);
-            int totalRegs = (current.isEmpty() ? 0 : current.last().point.address + current.last().point.quantity - current.first().point.address)
-                            + e.point.quantity;
+            int totalRegs = (current.isEmpty()
+                ? 0
+                : current.last().point.address + current.last().point.quantity - current.first().point.address)
+                + e.point.quantity;
 
             if (!consecutive || totalRegs > MAX_REGISTER_QUANTITY_BATCH) {
                 if (!current.isEmpty()) batches.append(current);
@@ -478,7 +495,6 @@ void ModbusAdapter::onPollTimer()
         }
         if (!current.isEmpty()) batches.append(current);
 
-        // 对每个批次执行一次 modbus 批量读取
         for (const auto &batch : batches) {
             if (batch.isEmpty()) continue;
 
@@ -487,23 +503,20 @@ void ModbusAdapter::onPollTimer()
             const int lastEnd = batch.last().point.address + batch.last().point.quantity - 1;
             const int rangeSize = lastEnd - startAddr + 1;
 
-            ::modbus_set_slave(m_ctx, slaveId);
-
+            m_client.setSlave(slaveId);
             std::vector<uint16_t> buf(static_cast<size_t>(rangeSize), 0);
-            int rc;
-            if (isHolding)
-                rc = ::modbus_read_registers(m_ctx, startAddr, rangeSize, buf.data());
-            else
-                rc = ::modbus_read_input_registers(m_ctx, startAddr, rangeSize, buf.data());
+            bool rc;
 
-            if (rc == -1) {
-                // 批量读取失败 → 标记此批次所有点为 Bad
+            if (isHolding)
+                rc = m_client.readHoldingRegisters(startAddr, rangeSize, buf);
+            else
+                rc = m_client.readInputRegisters(startAddr, rangeSize, buf);
+
+            if (!rc) {
                 m_consecutiveErrors++;
-                m_lastErrorType = classifyModbusError(errno);
                 for (const auto &e : batch)
                     emitTagValueWithQuality(e.tagName, QVariant(), DataQuality::Bad);
             } else {
-                // 批量读取成功 → 分发值
                 m_consecutiveErrors = 0;
                 for (const auto &e : batch) {
                     const int offset = e.point.address - startAddr;
@@ -518,18 +531,17 @@ void ModbusAdapter::onPollTimer()
         }
     };
 
-    // ── 执行批量读取 ─────────────────────────────────
+    // 执行批量读取
     for (auto &slaveEntries : holdingBySlave)
         batchReadGroup(slaveEntries, true);
     for (auto &slaveEntries : inputBySlave)
         batchReadGroup(slaveEntries, false);
 
-    // Coils: 逐个读取（位操作不批量）
+    // Coils 逐个读取
     for (const auto &e : coils) {
         if (readTagInternal(e.tagName)) ok++;
     }
 
-    // 检查是否触发重连
     if (m_consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
         startReconnection();
     }
@@ -537,24 +549,34 @@ void ModbusAdapter::onPollTimer()
     emit pollCycleCompleted(m_points.size(), ok);
 }
 
-// ── 批量读取 ────────────────────────────────────────────────
-
 int ModbusAdapter::pollBatchRegisters()
 {
-    // 此方法由 onPollTimer 内部调用逻辑替代；保留空壳以满足接口完整性
     return 0;
 }
 
-// ── 重连机制 ────────────────────────────────────────────────
+// ── 重连机制 ──────────────────────────────────────────────────
 
 void ModbusAdapter::startReconnection()
 {
-    // 只有在已连接状态下才执行断开操作
-    if (m_connected) {
-        disconnect();
+    // 检查最大重连次数
+    if (m_maxReconnectRetries > 0 && m_reconnectAttempts >= m_maxReconnectRetries) {
+        qWarning() << "ModbusAdapter: max reconnect retries ("
+                    << m_maxReconnectRetries << ") reached, stopping reconnection";
+        updateConnectionState(ModbusConnectionState::Error);
+        emit errorOccurred(static_cast<int>(ModbusErrorType::ConnectionError),
+            QStringLiteral("Max reconnect retries (%1) reached").arg(m_maxReconnectRetries));
+        m_reconnectTimer->stop();
+        return;
+    }
+
+    if (m_client.isConnected()) {
+        m_client.disconnect();
+        updateConnectionState(ModbusConnectionState::Disconnected);
+        emit disconnected();
     }
 
     m_reconnectAttempts++;
+    updateConnectionState(ModbusConnectionState::Reconnecting);
     const int delay = currentBackoffMs();
 
     qDebug() << "ModbusAdapter: starting reconnection attempt"
@@ -566,7 +588,6 @@ void ModbusAdapter::startReconnection()
 
 int ModbusAdapter::currentBackoffMs() const
 {
-    // 指数退避：baseDelay * 2^(attempts-1)，上限 MAX_RECONNECT_DELAY_MS
     int delay = m_reconnectIntervalMs;
     for (int i = 1; i < m_reconnectAttempts; ++i) {
         delay *= 2;
@@ -582,10 +603,20 @@ void ModbusAdapter::onReconnectTimer()
         qDebug() << "ModbusAdapter: reconnection successful";
         m_reconnectAttempts = 0;
         m_consecutiveErrors = 0;
-        // 重连成功后自动恢复轮询
         if (m_pollTimer && !m_pollTimer->isActive())
             m_pollTimer->start(m_pollingIntervalMs);
     } else {
+        // 检查最大重连次数
+        if (m_maxReconnectRetries > 0 && m_reconnectAttempts >= m_maxReconnectRetries) {
+            qWarning() << "ModbusAdapter: max reconnect retries ("
+                        << m_maxReconnectRetries << ") reached";
+            updateConnectionState(ModbusConnectionState::Error);
+            emit errorOccurred(static_cast<int>(ModbusErrorType::ConnectionError),
+                QStringLiteral("Reconnection failed after %1 attempts").arg(m_reconnectAttempts));
+            m_reconnectTimer->stop();
+            return;
+        }
+
         m_reconnectAttempts++;
         const int delay = currentBackoffMs();
         qDebug() << "ModbusAdapter: reconnection failed, retry in" << delay << "ms";
@@ -594,7 +625,7 @@ void ModbusAdapter::onReconnectTimer()
     }
 }
 
-// ── ProtocolAdapterRegistry 自动注册 ────────────────────────────
+// ── ProtocolAdapterRegistry 自动注册 ──────────────────────────
 namespace {
 bool registerModbusAdapters()
 {
@@ -602,7 +633,7 @@ bool registerModbusAdapters()
         return new ModbusAdapter();
     });
     ProtocolAdapterRegistry::registerAdapter(QStringLiteral("modbusRtu"), []() -> IProtocolAdapter* {
-        return new ModbusAdapter();   // 由 configure() 区分 TCP/RTU
+        return new ModbusAdapter();
     });
     return true;
 }

@@ -25,6 +25,8 @@ Item {
     signal addPageRequested()
     signal removePageRequested(int index)
     signal renamePageRequested(int index, string newTitle)
+    signal moveLeftRequested(int index)
+    signal moveRightRequested(int index)
 
     // ── Rename state ──
     property int _editingIndex: -1
@@ -162,14 +164,34 @@ Item {
                         }
                     }
 
+                    // Context menu for page reorder
+                    Menu {
+                        id: pageContextMenu
+
+                        MenuItem {
+                            text: "左移"
+                            enabled: index > 0
+                            onClicked: tabBar.moveLeftRequested(index)
+                        }
+                        MenuItem {
+                            text: "右移"
+                            enabled: index < tabRepeater.count - 1
+                            onClicked: tabBar.moveRightRequested(index)
+                        }
+                    }
+
                     // Main click + double-click region
                     MouseArea {
                         anchors.fill: parent
                         anchors.rightMargin: 18
-                        acceptedButtons: Qt.LeftButton
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
                         hoverEnabled: false
 
-                        onClicked: {
+                        onClicked: (mouse) => {
+                            if (mouse.button === Qt.RightButton) {
+                                pageContextMenu.popup()
+                                return
+                            }
                             if (tabBar._editingIndex >= 0) {
                                 // Finalize any ongoing rename
                                 tabBar._editingIndex = -1

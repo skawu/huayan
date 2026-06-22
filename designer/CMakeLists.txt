@@ -72,16 +72,16 @@ qt_generate_deploy_script(
     TARGET HuayanDesigner
     OUTPUT_SCRIPT huayan_designer_deploy_script
     CONTENT "
-set(_huayan_deploy_tool_options "")
-if(__QT_DEPLOY_SYSTEM_NAME STREQUAL "Windows")
+set(_huayan_deploy_tool_options \"\")
+if(__QT_DEPLOY_SYSTEM_NAME STREQUAL \"Windows\")
     list(APPEND _huayan_deploy_tool_options
-        --qmldir [[${CMAKE_CURRENT_SOURCE_DIR}/qml]]
-        --qmldir [[${CMAKE_CURRENT_SOURCE_DIR}/../shared/qml]]
+        --qmldir \"\${CMAKE_CURRENT_SOURCE_DIR}/qml\"
+        --qmldir \"\${CMAKE_CURRENT_SOURCE_DIR}/../shared/qml\"
     )
 endif()
 
 qt_deploy_runtime_dependencies(
-    EXECUTABLE $<TARGET_FILE:HuayanDesigner>
+    EXECUTABLE \$<TARGET_FILE:HuayanDesigner>
     PLUGINS_DIR .
     QML_DIR qml
     GENERATE_QT_CONF

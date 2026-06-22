@@ -146,39 +146,42 @@ Rectangle {
         root.fbAdded(fbName, fbType || "BASIC", cx, cy)
     }
 
-    // ── 添加连接 ──
+    // ── 添加连接（通过控制器，支持撤销）──
     function addConnection(sourceBlock, sourcePort, targetBlock, targetPort, connType) {
-        // Find source/target block positions and port coordinates
-        var srcIdx = -1, tgtIdx = -1
-        for (var i = 0; i < root.fbModel.length; i++) {
-            if (root.fbModel[i].fbName === sourceBlock) srcIdx = i
-            if (root.fbModel[i].fbName === targetBlock) tgtIdx = i
+        if (root.controller) {
+            root.controller.addConnection(sourceBlock, sourcePort, targetBlock, targetPort, connType || "event")
+        } else {
+            // Fallback: 直接添加到模型（无撤销支持）
+            var srcIdx = -1, tgtIdx = -1
+            for (var i = 0; i < root.fbModel.length; i++) {
+                if (root.fbModel[i].fbName === sourceBlock) srcIdx = i
+                if (root.fbModel[i].fbName === targetBlock) tgtIdx = i
+            }
+            if (srcIdx < 0 || tgtIdx < 0) return
+
+            var srcBlock = root.fbModel[srcIdx]
+            var tgtBlock = root.fbModel[tgtIdx]
+
+            var srcPortY = srcBlock.y + 50
+            var tgtPortY = tgtBlock.y + 50
+            var srcPortX = srcBlock.x + 160
+            var tgtPortX = tgtBlock.x
+
+            var conn = {
+                type: connType || "event",
+                x1: srcPortX,
+                y1: srcPortY,
+                x2: tgtPortX,
+                y2: tgtPortY,
+                sourceBlock: sourceBlock,
+                sourcePort: sourcePort,
+                targetBlock: targetBlock,
+                targetPort: targetPort
+            }
+            root.connectionModel.push(conn)
+            root.connectionModel = root.connectionModel
+            root.connectionAdded(sourceBlock, sourcePort, targetBlock, targetPort, connType || "event")
         }
-        if (srcIdx < 0 || tgtIdx < 0) return
-
-        var srcBlock = root.fbModel[srcIdx]
-        var tgtBlock = root.fbModel[tgtIdx]
-
-        // Port Y position estimation
-        var srcPortY = srcBlock.y + 50
-        var tgtPortY = tgtBlock.y + 50
-        var srcPortX = srcBlock.x + 160  // right side (output)
-        var tgtPortX = tgtBlock.x         // left side (input)
-
-        var conn = {
-            type: connType || "event",
-            x1: srcPortX,
-            y1: srcPortY,
-            x2: tgtPortX,
-            y2: tgtPortY,
-            sourceBlock: sourceBlock,
-            sourcePort: sourcePort,
-            targetBlock: targetBlock,
-            targetPort: targetPort
-        }
-        root.connectionModel.push(conn)
-        root.connectionModel = root.connectionModel
-        root.connectionAdded(sourceBlock, sourcePort, targetBlock, targetPort, connType || "event")
     }
 
     // ── 通过控制器删除功能块（支持撤销）──
@@ -357,6 +360,18 @@ Rectangle {
                         root.controller.sendToBack(fbName)
                     }
                 }
+
+                onRaiseLayerRequested: function(fbName) {
+                    if (root.controller) {
+                        root.controller.raiseLayer(fbName)
+                    }
+                }
+
+                onLowerLayerRequested: function(fbName) {
+                    if (root.controller) {
+                        root.controller.lowerLayer(fbName)
+                    }
+                }
             }
         }
 
@@ -382,9 +397,13 @@ Rectangle {
                 selectionColor: root.selectionColor
 
                 onDeleteRequested: {
-                    root.connectionModel.splice(index, 1)
-                    root.connectionModel = root.connectionModel
-                    root.connectionRemoved(index)
+                    if (root.controller) {
+                        root.controller.removeConnection(index)
+                    } else {
+                        root.connectionModel.splice(index, 1)
+                        root.connectionModel = root.connectionModel
+                        root.connectionRemoved(index)
+                    }
                 }
             }
         }
@@ -482,7 +501,13 @@ Rectangle {
         MenuSeparator {}
         MenuItem {
             text: "清空画布"
-            onTriggered: root.clearCanvas()
+            onTriggered: {
+                if (root.controller) {
+                    root.controller.clearAll()
+                } else {
+                    root.clearCanvas()
+                }
+            }
         }
     }
 
