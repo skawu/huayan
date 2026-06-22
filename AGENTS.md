@@ -108,6 +108,7 @@ ctest --test-dir build --output-on-failure
 - 可复用业务逻辑必须放在 `src/domain`、`src/application`、`src/runtime`、`src/gateways`、`src/storage` 等明确层级。
 - `src/foundation`、`src/domain`、`src/application` 不得依赖 Qt。
 - 跨模块或跨服务契约放在 `schemas/*`，不得用服务内部类型替代正式契约。
+- Tag、Project、Runtime、Gateway、Storage、Alarm 等纵切样板必须以 `schemas/*` 契约为入口，并沿 `src/domain`、`src/application`、`src/runtime`、`src/gateways`、`src/storage`、`services/hy-*` 的明确边界演进；不得散落为临时工具类或服务内私有模型。
 - 第三方依赖必须通过受控 wrapper、submodule、vendored source 或显式离线 archive 引入；不得默认联网下载或隐式依赖系统安装。
 - 技术架构入口：`docs/architecture/technical-architecture.md`。
 
@@ -118,17 +119,3 @@ ctest --test-dir build --output-on-failure
 **中文主体，宽松例外。**
 
 - 路径、文件名、命令、API 名、许可证 ID、协议名、代码块内容等允许使用英文。
-- 简短确认、技术术语、命令示例可用英文。
-- Issue、PR、Review、Worker 结果、PO 复核、新 PO 代理接手均须使用中文。
-
----
-
-## 技术栈
-
-| 层 | 技术 |
-|---|---|
-| UI / QML | Qt 6.8.3+ / QML / Qt Quick |
-| 后端 / 逻辑 | C++20, Qt 6 Core |
-| 构建系统 | CMake 3.27+ |
-| 协议 / 数据 | MQTT, ProtocolAdapter 链 |
-| 模型 | ProjectDocument (.hy), DataFlow, EventFlow |

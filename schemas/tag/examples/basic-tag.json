@@ -1,0 +1,14 @@
+{
+  "id": "tag.motor.current",
+  "name": "Motor current",
+  "description": "Current sampled from the motor feeder.",
+  "dataType": "double",
+  "value": 12.7,
+  "quality": "good",
+  "timestamp": "2026-06-18T00:00:00Z",
+  "source": "gateway.modbus.demo",
+  "metadata": {
+    "unit": "A",
+    "area": "demo"
+  }
+}

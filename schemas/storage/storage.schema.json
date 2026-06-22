@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Huayan Storage Item",
+  "type": "object",
+  "required": ["key", "kind"],
+  "properties": {
+    "key": {"type": "string"},
+    "kind": {"type": "string"},
+    "data": {"type": "string"}
+  }
+}
