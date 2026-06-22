@@ -1,0 +1,8 @@
+{
+  "id": "event.demo",
+  "ruleId": "rule.demo",
+  "tagId": "tag.demo.runtime",
+  "severity": "warning",
+  "state": "active",
+  "message": "Demo event"
+}
