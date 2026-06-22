@@ -2,159 +2,127 @@
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-> Model-driven industrial application platform — Build, run, validate, and deliver industrial applications through structured engineering models.
+> A model-driven industrial application platform for industrial sites and engineering delivery.
 
 English | [简体中文](README_CN.md)
 
 ---
 
-## What is Huayan
+## What Huayan is
 
-Huayan is a model-driven industrial application platform. It provides a structured way to build, run, validate, and deliver industrial applications — from SCADA/HMI-style runtime visualization to IoT data pipelines and engineering delivery workflows.
+Huayan is a model-driven industrial application platform. It uses structured engineering models as the source of truth for industrial application design, runtime execution, service integration, and delivery.
 
-The platform is built around **ProjectDocument (.hy)**, a structured engineering model that captures the full application definition: tags, pages, bindings, actions, data flows, event flows, and component configurations. This model is the single source of truth — Designer creates it, Runtime executes it, and services extend it.
+Huayan is not defined as a SCADA-only project. SCADA/HMI is one delivery and runtime presentation form that can be built on top of the platform.
 
----
+## Current focus
 
-## Features
+The current repository focus is platform architecture and engineering governance:
 
-| Layer | Capabilities |
+- `HuayanDesigner`: Qt/QML application entry for engineering design.
+- `HuayanRuntime`: Qt/QML application entry for runtime presentation.
+- `services/hy-*`: service entrypoints and process assembly.
+- `src`: reusable platform source code and business boundaries.
+- `schemas`: cross-module and cross-service contracts.
+- `deploy`: deployment artifacts.
+
+The first architecture landing set covers these boundaries:
+
+- Tag
+- Project
+- RuntimeSession
+- Gateway
+- Storage
+- Alarm
+
+## Repository map
+
+| Path | Purpose |
 |---|---|
-| **Designer** | IEC 61499 function block model editor, canvas with drag-drop, component library, validation, project management |
-| **Runtime** | Project loader, tag service, binding engine (tag → UI property), action executor, mock/static data |
-| **IEC 61499** | Function block type system (BasicFunctionBlock, SIFB, CompositeFB), FB registry, runtime integration |
-| **Messaging** | Embedded MQTT 5.0 bus, Sparkplug B topic model, protocol adapters (Modbus, OPC UA, CAN) |
-| **Validation** | 7-rule model validator (ProjectValidator), text encoding check, CTest baseline |
-| **Services** | Real-time data service (C++20), MQTT bridge, project management, Go user service (auth/RBAC/audit) |
+| `apps/` | User-facing application entrypoints and UI adapters. |
+| `services/` | Process entrypoints, service startup, configuration, API and lifecycle assembly. |
+| `src/` | Reusable platform source code: domain, application ports, runtime, gateways, storage, protocols and infrastructure adapters. |
+| `schemas/` | Public contracts shared across modules, services, tools and deployment adapters. |
+| `deploy/` | Deployment and delivery artifacts. |
+| `docs/` | Product, architecture, development, AI governance and release documentation. |
+| `tools/` | Repository governance, CI and engineering tools. |
+| `tests/` | Test suites and validation fixtures. |
+| `assets/` | Shared resources and design assets. |
 
----
+## Architecture entry
 
-## Architecture
+Start with these files when working on architecture:
 
-```
-┌────────────────────────────────────────────────────────────┐
-│                        Designer                            │
-│  (QML UI, model editor, canvas, component library, ...)   │
-└──────────────┬─────────────────────────────────────────────┘
-               │ creates / edits .hy project files
-               ▼
-┌────────────────────────────────────────────────────────────┐
-│              ProjectDocument / ProjectModel                 │
-│  (tags, pages, bindings, actions, FBNetworks, alarms, ...) │
-└────┬───────────────────┬──────────────────┬────────────────┘
-     │                   │                  │
-     ▼                   ▼                  ▼
-┌──────────┐   ┌──────────────────┐   ┌──────────────┐
-│ Runtime  │   │    Services      │   │  Gateways    │
-│ (C++20)  │   │  (C++20/Go/Py)   │   │ (C/C++20)    │
-│          │   │                  │   │              │
-│ TagSvc   │   │  Real-time Data  │   │  Modbus      │
-│ BindEng  │   │  MQTT Bridge     │   │  OPC UA      │
-│ ActionEx │   │  Project Mgmt    │   │  CAN         │
-│ PageRender│  │  User/RBAC (Go)  │   │  MQTT Broker │
-│          │   │  History (Py)    │   │              │
-│ Single-  │   │  AI Service (Py) │   │              │
-│ process  │   │                  │   │              │
-└──────────┘   └──────────────────┘   └──────────────┘
-     │                  │                    │
-     └──────────────────┴────────────────────┘
-                        │
-                        ▼
-              ╔════════════════╗
-              ║  MQTT 5.0 Bus  ║  ← Sparkplug B + _sys/ topics
-              ╚════════════════╝
+- `docs/architecture/technical-architecture.md`
+- `docs/architecture/boundary-index.md`
+- `AGENTS.md`
+- `src/README.md`
+- `services/README.md`
+
+Main boundary direction:
+
+```text
+schemas/*
+  -> src/domain
+  -> src/application
+  -> src/runtime | src/gateways | src/storage
+  -> services/hy-*
+  -> apps/*
 ```
 
-The platform supports two deployment modes:
-- **Monolithic** (single process, no external dependencies) — for development, testing, and small deployments
-- **Distributed** (Docker Compose with microservices) — for production and multi-node deployments
+Core rules:
 
----
+- `services/hy-*` is process assembly only; do not put domain behavior there.
+- Reusable business logic belongs in `src`.
+- Cross-service contracts belong in `schemas`.
+- Qt code belongs in `apps/*` or explicitly named Qt adapters.
+- Qt types must not enter `src/domain` or `src/application`.
+- New vertical slices should start from `schemas/*` and then move through the appropriate `src` boundaries.
 
-## Quickstart
+## Build from source
 
-Pre-built binaries are not yet distributed. Build from source:
+Pre-built binaries are not published yet. A typical local build uses CMake and Qt 6.8 LTS:
 
 ```bash
 git clone --recursive https://github.com/skawu/huayan.git
 cd huayan
-cmake -B build -DCMAKE_PREFIX_PATH=/opt/Qt/6.8.3/gcc_64 -DCMAKE_BUILD_TYPE=Release
+cmake -B build -G Ninja -DCMAKE_PREFIX_PATH=/path/to/Qt/6.8.x -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
 
-Run the Runtime with the minimal demo project:
+For architecture-only or service-boundary validation, use the task-specific CMake options documented in the relevant PR or issue.
 
-```bash
-./build/bin/HuayanRuntime --project examples/runtime-minimal/minimal-demo.hy
-```
-
-Start the Designer:
+## Applications
 
 ```bash
 ./build/bin/HuayanDesigner
+./build/bin/HuayanRuntime --project <project-file.hy>
 ```
 
----
+The exact demo project path depends on the active sample set. See `examples/` and release notes for currently maintained samples.
 
-## Examples
+## Development status
 
-| Directory | Description |
-|---|---|
-| `examples/runtime-minimal/` | Minimal demo project for Runtime validation |
-| `examples/projects/v1/` | V1 baseline project with broader feature coverage |
-| `examples/projects/industry/` | Industry scenario templates (in planning) |
+Huayan is under active development. The repository currently has a governed architecture skeleton and the first vertical boundary samples. Some historical modules and experimental services remain in the tree and should be migrated through explicit, reviewed tasks.
 
----
+Use GitHub Issues and PRs as the source of truth for active work. Do not treat planned adapters, protocols or services as stable product capabilities until they have an accepted issue, merged implementation and validation record.
 
-## Project Status
+## AI-assisted workflow
 
-Huayan is under active development. Current version baseline is **V0.3.x** (Designer tooling and platform foundations).
+Huayan uses AI-assisted development under repository governance.
 
-| Area | Status |
-|---|---|
-| IEC 61499 FB framework (V0.2.x) | ✅ Complete — type system, registry, validation, serialization, composite FB nesting |
-| Runtime minimal loop (V0.1.x) | ✅ Complete — project load, tag service, binding engine, action executor, page render |
-| Designer model editor (V0.3.0) | ✅ Complete — device model tree, FB canvas, property panel, validation, undo/redo |
-| Canvas & component library (V0.3.1) | ✅ Complete — drag-drop FB placement, connection lines, component library panel |
-| Project management (V0.3.2) | ✅ Complete — project tree, create/open/save workflows |
-| Go user service (auth/RBAC) | ✅ Functional — register, login, JWT, RBAC, audit logging |
-| MQTT bridge adapter | ✅ Functional — bidirectional data flow with Sparkplug B |
-| Real-time data service (V0.4.x) | 🏗 In planning — pure C++20 service with tag subscription |
-| Protocol gateways (V0.4.x) | 🏗 In planning — Modbus, OPC UA, CAN adapters |
-| Docker Compose deployment (V0.5.x) | 🏗 In planning — multi-service orchestration |
-| AI service / Model marketplace (V0.7.x) | 🏗 In planning — inference endpoint, model sharing |
-| K8S deployment (V1.0.x) | 🔭 Future — production-grade orchestration |
+AI agents must start from:
 
-Current development status: V0.2.x–V0.3.x complete. V0.4.x–V0.8.x active.
+- `AGENTS.md`
+- `.agents/README.md`
+- `.agents/rules/`
+- `docs/05-ai-project-os/`
 
-Live roadmap and release gates → `docs/02-roadmap/`
+Human contributors should start with:
 
-## Documentation
-
-| Area | Location |
-|---|---|
-| Product & Business | `docs/01-product/` |
-| Roadmap & Planning | `docs/02-roadmap/` |
-| Architecture & Model | `docs/03-architecture/` |
-| Development & Engineering | `docs/04-development/` |
-| AI Project OS | `docs/05-ai-project-os/` |
-| Design & UX | `docs/06-design/` |
-| Release & QA | `docs/07-release/` |
-| Governance | `docs/00-project/` |
-
----
-
-## Contributing
-
-This project uses AI-assisted workflow for development. The entry point for AI workers:
-
-- `AGENTS.md` — Root entry point and governance rules
-- `docs/05-ai-project-os/` — AI Project OS framework
-
-Human contributors: see `docs/04-development/` for build and engineering conventions.
-
----
+- `docs/04-development/`
+- `docs/architecture/`
+- GitHub Issues for current tasks.
 
 ## License
 
