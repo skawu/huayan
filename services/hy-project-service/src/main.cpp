@@ -2,6 +2,7 @@
 #include <huayan/runtime/project/ProjectContext.h>
 
 #include <iostream>
+#include <optional>
 
 int main()
 {
@@ -15,8 +16,9 @@ int main()
     context.loadProject(project);
     context.addTagReference("tag.demo.runtime");
 
+    const auto loadedProject = context.currentProject();
     std::cout << "hy_project_service project="
-              << (context.currentProject() ? context.currentProject()->name : "none")
+              << (loadedProject ? loadedProject->name : "none")
               << " hasTag=" << context.hasTag("tag.demo.runtime") << '\n';
     return 0;
 }
