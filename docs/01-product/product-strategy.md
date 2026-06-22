@@ -2,7 +2,7 @@
 
 ## 1. 产品定位
 
-Huayan V1.0.0.0 是开源 SCADA 基础框架与体验版，不是完整工业现场 SCADA。
+Huayan V1.0.0.0 是开源模型驱动工业应用平台的基础框架与体验版，不是完整工业现场产品。
 
 Huayan 长期定位为：**模型驱动的分布式工业应用平台**。
 
@@ -127,7 +127,7 @@ V0.2.0.0 明确不做：
 
 - 不做 Web 重构。
 - 不偏离 Qt 技术路线。
-- 不把 V1.0.0.0 包装成完整现场 SCADA。
+- 不把 V1.0.0.0 包装成完整现场产品。
 - 不承诺 V1.1.0.0 生产级协议、报警、趋势。
 - 不绕过模型层直接实现私有 UI 逻辑。
 
@@ -145,7 +145,7 @@ V0.2.0.0 明确不做：
 
 推荐表达：
 
-> V1.1.0.0 建立 DataFlow、EventFlow、ProtocolAdapter、AlarmState、TrendService 的最小闭环，使 Huayan 从“可运行的 HMI/SCADA 基础框架”迈向“模型驱动的工业应用平台”。
+> V1.1.0.0 建立 DataFlow、EventFlow、ProtocolAdapter、AlarmState、TrendService 的最小闭环，使 Huayan 从“可运行的基础框架”迈向“模型驱动的工业应用平台”。
 
 避免表达：
 
