@@ -7,7 +7,7 @@ context: |
   项目名称：Huayan（华颜）
   构建：cmake -B build -G Ninja
   测试：cmake --build build && ctest --output-on-failure
-  规范体系：docs/00-project/、docs/05-ai-project-os/ 等
+  规范体系：docs/00-project/、.ai-project-os/ 等
   AGENTS.md 是唯一 AI agent 根入口
 
 # Per-artifact rules

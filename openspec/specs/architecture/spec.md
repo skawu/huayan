@@ -12,7 +12,7 @@ sources:
   - docs/03-architecture/repository-implementation-map.md
   - docs/03-architecture/runtime-embedded-backend-boundary-v0.1.md
   - docs/03-architecture/core-services.md
-  - docs/05-ai-project-os/standard-cpp-backend-architecture.md
+  - .ai-project-os/standard-cpp-backend-architecture.md
 ---
 
 # Huayan Architecture Specification
@@ -500,4 +500,4 @@ The following are explicitly out of scope for the current architecture:
 - `docs/03-architecture/repository-implementation-map.md` - Repository-to-architecture alignment
 - `docs/03-architecture/runtime-embedded-backend-boundary-v0.1.md` - V0.1 embedded backend boundary
 - `docs/03-architecture/core-services.md` - Service skeleton definitions
-- `docs/05-ai-project-os/standard-cpp-backend-architecture.md` - C++ backend layering governance
+- `.ai-project-os/standard-cpp-backend-architecture.md` - C++ backend layering governance

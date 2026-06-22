@@ -67,7 +67,7 @@ Rationale: Design decision §1 specifies "on-demand" for include graph to avoid 
 - **THEN** the system SHALL NOT execute include graph traversal
 
 ### Requirement: CodeGraph skill documentation
-The system SHALL produce `docs/05-ai-project-os/codegraph-index.md` documenting the three-stage pipeline architecture, operation reference, and usage examples for AI Workers.
+The system SHALL produce `.ai-project-os/codegraph-index.md` documenting the three-stage pipeline architecture, operation reference, and usage examples for AI Workers.
 
 #### Scenario: Documentation coverage
 - **WHEN** the codegraph-index capability is delivered

@@ -74,7 +74,7 @@ Rationale: Design decision §2 defines the matrix for accountability and mainten
 - **THEN** each entry SHALL specify the workflow file name, pipeline stage, trigger condition, and responsible role
 
 ### Requirement: CI/CD strategy documentation
-The system SHALL produce `docs/05-ai-project-os/ci-cd-strategy.md` documenting the full CI/CD pipeline strategy, including pipeline architecture diagram, stage definitions, gate conditions, trigger strategy, workflow ownership matrix, naming convention, branch strategy, and rollback procedure.
+The system SHALL produce `.ai-project-os/ci-cd-strategy.md` documenting the full CI/CD pipeline strategy, including pipeline architecture diagram, stage definitions, gate conditions, trigger strategy, workflow ownership matrix, naming convention, branch strategy, and rollback procedure.
 
 #### Scenario: Documentation coverage
 - **WHEN** the CI/CD strategy documentation is delivered

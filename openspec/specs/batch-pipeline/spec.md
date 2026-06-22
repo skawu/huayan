@@ -94,7 +94,7 @@ Rationale: Risk mitigation §4 keeps DAG complexity manageable.
 - **THEN** the system SHALL reject the batch and advise splitting into sub-batches of at most 20 tasks each
 
 ### Requirement: Batch pipeline documentation
-The system SHALL produce `docs/05-ai-project-os/batch-pipeline.md` documenting the five-stage execution model, DAG dependency resolution, parallel execution strategy, error handling and retry policies, and result aggregation format.
+The system SHALL produce `.ai-project-os/batch-pipeline.md` documenting the five-stage execution model, DAG dependency resolution, parallel execution strategy, error handling and retry policies, and result aggregation format.
 
 #### Scenario: Documentation coverage
 - **WHEN** the batch pipeline documentation is delivered

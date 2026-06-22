@@ -79,7 +79,7 @@ Rationale: Design decision §5 defines confidence threshold as a mechanism for h
 - **THEN** the PO Agent SHALL proceed with the authorized decision
 
 ### Requirement: PO Agent documentation
-The system SHALL produce `docs/05-ai-project-os/po-agent.md` documenting the PO Agent role definition, Decision Authority Matrix, workflow integration points, escalation procedures, and collaboration model with Human PO.
+The system SHALL produce `.ai-project-os/po-agent.md` documenting the PO Agent role definition, Decision Authority Matrix, workflow integration points, escalation procedures, and collaboration model with Human PO.
 
 #### Scenario: Documentation coverage
 - **WHEN** the PO Agent documentation is delivered

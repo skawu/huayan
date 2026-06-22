@@ -7,12 +7,12 @@ description: >
   strategy, agent handoff protocol, PO Agent workflow, and Batch Pipeline
   foundational protocols.
 change:
-  - docs/05-ai-project-os/ai-project-os-core.md
-  - docs/05-ai-project-os/huayan-implementation-profile.md
-  - docs/05-ai-project-os/tool-adapter-policy.md
-  - docs/05-ai-project-os/agent-handoff-index.md
-  - docs/05-ai-project-os/batch-pipeline-self-review-protocol.md
-  - docs/05-ai-project-os/po-worker-coordination-hard-gate.md
+  - .ai-project-os/ai-project-os-core.md
+  - .ai-project-os/huayan-implementation-profile.md
+  - .ai-project-os/tool-adapter-policy.md
+  - .ai-project-os/agent-handoff-index.md
+  - .ai-project-os/batch-pipeline-self-review-protocol.md
+  - .ai-project-os/po-worker-coordination-hard-gate.md
   - AGENTS.md
 ---
 
@@ -344,7 +344,7 @@ AGENTS.md -> .agents rules -> AI Project OS README -> Core -> Huayan Profile
 | 1 | AGENTS.md | Single root entry for all AI Agents |
 | 2 | .agents/README.md | AI asset directory index |
 | 3 | .agents/rules/ | Domain-specific rules |
-| 4 | docs/05-ai-project-os/README.md | AI Project OS directory index |
+| 4 | .ai-project-os/README.md | AI Project OS directory index |
 | 5 | ai-project-os-core.md | Tool-agnostic governance core |
 | 6 | huayan-implementation-profile.md | Huayan-specific binding |
 | 7 | standard-cpp-backend-architecture.md | C++ backend layering (when applicable) |

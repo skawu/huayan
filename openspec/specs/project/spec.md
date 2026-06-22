@@ -90,7 +90,7 @@ New documents may only enter these directories:
 | `docs/02-roadmap/` | Roadmap, milestones, release gates |
 | `docs/03-architecture/` | Technical architecture, Runtime, Designer, models |
 | `docs/04-development/` | Build, test, security, CI, contribution |
-| `docs/05-ai-project-os/` | AI collaboration, worker specs, Batch |
+| `.ai-project-os/` | AI collaboration, worker specs, Batch |
 | `docs/06-design/` | UI/UX, design system, visual assets |
 | `docs/07-release/` | Release notes, checklists |
 | `docs/archive/` | Historical read-only materials |
@@ -138,7 +138,7 @@ All AI agents must read in this order:
 2. `.agents/README.md` (AI asset directory index).
 3. `.agents/rules/` (domain-specific rules).
 4. `docs/README.md` (documentation center entry).
-5. `docs/05-ai-project-os/` (AI Project OS directory).
+5. `.ai-project-os/` (AI Project OS directory).
 6. `ai-project-os-core.md` (tool-agnostic governance core).
 7. `huayan-implementation-profile.md` (Huayan project profile).
 8. `standard-cpp-backend-architecture.md` (C++ backend layering).

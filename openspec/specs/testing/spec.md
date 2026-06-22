@@ -333,7 +333,7 @@ This script is intentionally read-only: no installation, no network access, no c
 
 **AI CLI candidates**: opencode, codex, openspec, omo, bun (all optional)
 
-**Required project files**: AGENTS.md, .agents/README.md, docs/05-ai-project-os/README.md + 7 more governance docs
+**Required project files**: AGENTS.md, .agents/README.md, .ai-project-os/README.md + 7 more governance docs
 
 ---
 

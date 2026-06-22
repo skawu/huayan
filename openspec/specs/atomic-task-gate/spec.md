@@ -113,7 +113,7 @@ Rationale: Design decision §3 defines issue-splitter as a gating sub-process.
 - **THEN** each sub-task SHALL independently enter the needs-triage stage
 
 ### Requirement: Atomic Task Gate documentation
-The system SHALL produce `docs/05-ai-project-os/atomic-task-gate.md` documenting the five-stage lifecycle, granularity standard, verification checklist, micro-change exemption, and integration with issue-triage/issue-splitter.
+The system SHALL produce `.ai-project-os/atomic-task-gate.md` documenting the five-stage lifecycle, granularity standard, verification checklist, micro-change exemption, and integration with issue-triage/issue-splitter.
 
 #### Scenario: Documentation coverage
 - **WHEN** the Atomic Task Gate documentation is delivered
