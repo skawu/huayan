@@ -36,6 +36,21 @@ ApplicationWindow {
     property int nextComponentIndex: 1
     property string statusMessage: "Ready"
     property bool projectDirty: false
+    property int autoSaveIntervalMs: 300000  // 5 minutes default, configurable
+    property bool autoSaveEnabled: true
+
+    Timer {
+        id: autoSaveTimer
+        interval: designerWindow.autoSaveIntervalMs
+        running: designerWindow.autoSaveEnabled && designerWindow.currentProjectFile.length > 0 && designerWindow.projectDirty
+        repeat: true
+        onTriggered: {
+            if (designerWindow.currentProjectFile.length > 0 && designerWindow.projectDirty) {
+                designerWindow.saveProjectToPath(designerWindow.currentProjectFile)
+                console.log("Auto-saved project to", designerWindow.currentProjectFile)
+            }
+        }
+    }
 
     property var _undoStack: []
     property var _redoStack: []
@@ -130,6 +145,7 @@ ApplicationWindow {
                                                         : ({
                                                              lastError: "ProjectDocumentController context property is not available in standalone QML validation mode.",
                                                              saveProject: function() { return false },
+                                                             exportProject: function() { return false },
                                                              loadProject: function() { return ({}) },
                                                              componentMetadataCatalog: function() { return [] },
                                                              componentMetadataFor: function() { return ({}) }
@@ -357,10 +373,10 @@ ApplicationWindow {
 
     FileDialog {
         id: exportPackageDialog
-        title: "Export Delivery Package"
+        title: "导出项目"
         fileMode: FileDialog.SaveFile
-        defaultSuffix: "hy"
-        nameFilters: ["Huayan Package (*.hy)"]
+        defaultSuffix: "hyr"
+        nameFilters: ["Huayan Runtime Package (*.hyr)"]
 
         onAccepted: designerWindow.exportProjectToPath(selectedFile)
     }
@@ -3053,6 +3069,10 @@ ApplicationWindow {
             return false
         }
 
+        // Update modification timestamp before saving
+        var now = new Date()
+        currentProjectModified = now.toISOString().slice(0, 19).replace("T", " ")
+
         if (!projectDocumentControllerRef.saveProject(filePath, buildProjectDocument())) {
             messageDialog.text = projectDocumentControllerRef.lastError
             messageDialog.open()
@@ -3075,8 +3095,23 @@ ApplicationWindow {
             return false
         }
 
-        // Build document with V1.0 complete model and write as standalone export
-        if (!projectDocumentControllerRef.saveProject(filePath, buildProjectDocument())) {
+        // ── Ensure .hyr extension ──
+        if (!filePath.endsWith(".hyr") && !filePath.endsWith(".HYR")) {
+            filePath = filePath + ".hyr"
+        }
+
+        // ── Build the full project document ──
+        var doc = buildProjectDocument()
+
+        // ── Collect referenced resources list for the package manifest ──
+        var resources = collectReferencedResources(doc)
+        if (resources.length > 0) {
+            doc.metadata = doc.metadata || {}
+            doc.metadata.referencedResources = resources
+        }
+
+        // ── Use the export-specific C++ bridge to add export metadata ──
+        if (!projectDocumentControllerRef.exportProject(filePath, doc)) {
             messageDialog.text = projectDocumentControllerRef.lastError
             messageDialog.open()
             statusMessage = "Export failed"
@@ -3087,6 +3122,35 @@ ApplicationWindow {
         statusMessage = "Exported delivery package to " + filePath
         console.log("Project exported", filePath)
         return true
+    }
+
+    /// @brief Collect resource references (SVG assets, images) from the project document
+    function collectReferencedResources(doc) {
+        var resources = []
+        var seen = {}
+
+        function addResource(path) {
+            if (!path || path.length === 0) return
+            if (seen[path]) return
+            seen[path] = true
+            resources.push(path)
+        }
+
+        // Scan pages and their item properties for resource references
+        var projectData = doc.project || doc
+        var pageList = projectData.pages || []
+        for (var pi = 0; pi < pageList.length; ++pi) {
+            var page = pageList[pi]
+            var items = page.items || []
+            for (var ii = 0; ii < items.length; ++ii) {
+                var item = items[ii]
+                var props = item.properties || {}
+                if (props.iconSource) addResource(props.iconSource)
+                if (props.assetSource) addResource(props.assetSource)
+            }
+        }
+
+        return resources
     }
 
     function exportProject() {
@@ -3607,8 +3671,10 @@ ApplicationWindow {
             if (designerState === "welcome") {
                 designerState = "editor"
             }
-            statusMessage = "Created project: " + name
             projectDirty = true
+            statusMessage = "Created project: " + name
+            // Trigger save pipeline — prompt user to choose save location
+            Qt.callLater(function() { saveProjectAs() })
         }
 
         onRejected: {

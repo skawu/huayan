@@ -4,6 +4,8 @@
 #include "core/project/projectfilereader.h"
 #include "core/project/projectmodel.h"
 
+#include <QDateTime>
+#include <QSysInfo>
 #include <QVariant>
 
 ProjectDocumentController::ProjectDocumentController(QObject *parent)
@@ -16,6 +18,51 @@ bool ProjectDocumentController::saveProject(const QString &filePath, const QVari
     } else {
         projectDocument.project = ProjectModel::fromVariantMap(document);
     }
+
+    QString errorMessage;
+    if (!ProjectFileReader::writeProjectDocument(filePath, projectDocument, &errorMessage)) {
+        setLastError(errorMessage);
+        return false;
+    }
+
+    setLastError(QString());
+    return true;
+}
+
+bool ProjectDocumentController::exportProject(const QString &filePath, const QVariantMap &document) {
+    // ── Build the export document with export metadata ──
+    QVariantMap exportDocument = document;
+
+    // Ensure the export metadata block exists
+    QVariantMap metadata = exportDocument.value(QStringLiteral("metadata")).toMap();
+
+    // ── Export-specific metadata ──
+    metadata.insert(QStringLiteral("exportTimestamp"), QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
+    metadata.insert(QStringLiteral("exportVersion"), QStringLiteral("V0.3.2.0"));
+    metadata.insert(QStringLiteral("exportFormat"), QStringLiteral("hyr"));
+    metadata.insert(QStringLiteral("exportDocumentType"), QStringLiteral("huayan-runtime-package"));
+
+    // ── Target platform info ──
+    metadata.insert(QStringLiteral("targetPlatform"), QSysInfo::prettyProductName());
+    metadata.insert(QStringLiteral("targetArch"), QSysInfo::buildCpuArchitecture());
+    metadata.insert(QStringLiteral("targetKernelType"), QSysInfo::kernelType());
+    metadata.insert(QStringLiteral("targetKernelVersion"), QSysInfo::kernelVersion());
+
+    // ── Set document type to export format ──
+    exportDocument.insert(QStringLiteral("documentType"), QStringLiteral("huayan-export"));
+    exportDocument.insert(QStringLiteral("metadata"), metadata);
+
+    // ── Serialize and save through ProjectDocument ──
+    ProjectDocument projectDocument;
+    if (exportDocument.contains(QStringLiteral("project"))) {
+        projectDocument = ProjectDocument::fromVariantMap(exportDocument);
+    } else {
+        projectDocument.project = ProjectModel::fromVariantMap(exportDocument);
+    }
+
+    // Persist export metadata that isn't part of the ProjectDocument struct
+    projectDocument.documentType = metadata.value(QStringLiteral("exportDocumentType"), projectDocument.documentType).toString();
+    projectDocument.metadata = metadata;
 
     QString errorMessage;
     if (!ProjectFileReader::writeProjectDocument(filePath, projectDocument, &errorMessage)) {
