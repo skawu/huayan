@@ -12,5 +12,6 @@ include(${CMAKE_CURRENT_LIST_DIR}/PahoMqtt.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/Spdlog.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/PostgreSQL.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/LibModbus.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/Protobuf.cmake)
 
 set(HUAYAN_DEPENDENCY_ENTRY_READY ON CACHE INTERNAL "Huayan central dependency entry has been loaded")

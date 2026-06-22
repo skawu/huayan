@@ -1,0 +1,131 @@
+// Sparkplug B v1.0 Protobuf Definition
+// Matches the Eclipse Tahu sparkplug_b.proto specification.
+// https://github.com/eclipse/tahu/blob/master/sparkplug_b/sparkplug_b.proto
+
+syntax = "proto2";
+
+package huayan.sparkplug;
+
+option optimize_for = LITE_RUNTIME;
+
+// ── Payload ────────────────────────────────────────────────
+
+message Payload {
+    optional uint64 timestamp = 1;
+    optional uint64 seq = 2;
+    optional string uuid = 3;
+    optional bytes body = 4;
+    repeated Metric metrics = 5;
+    optional uint64 bdSeq = 6;
+}
+
+// ── Metric ─────────────────────────────────────────────────
+
+message Metric {
+    optional string   name          = 1;
+    optional uint64   timestamp     = 2;
+    optional int32    datatype      = 3;
+    optional bool     is_historical  = 4;
+    optional bool     is_transient   = 5;
+    optional bool     is_null       = 6;
+    optional int32    metadata      = 7;
+    optional int64    int_value     = 8;
+    optional uint64   long_value    = 9;
+    optional float    float_value   = 10;
+    optional double   double_value  = 11;
+    optional bool     boolean_value = 12;
+    optional string   string_value  = 13;
+    optional bytes    bytes_value   = 14;
+    optional DataSet  dataset_value = 15;
+    optional Template template_value = 16;
+    repeated MetricExtension extensions = 17;
+    optional PropertySet properties = 18;
+}
+
+// ── DataSet ────────────────────────────────────────────────
+
+message DataSet {
+    optional int64 num_of_columns = 1;
+    repeated string columns = 2;
+    repeated DataSetDataType types = 3;
+    repeated Row rows = 4;
+}
+
+message Row {
+    repeated DataSetValue elements = 1;
+}
+
+message DataSetDataType {
+    optional int32 type = 1;
+}
+
+message DataSetValue {
+    optional int32  int_value     = 1;
+    optional int64  long_value    = 2;
+    optional float  float_value   = 3;
+    optional double double_value  = 4;
+    optional bool   boolean_value = 5;
+    optional string string_value  = 6;
+    optional bytes  bytes_value   = 7;
+}
+
+// ── Template ───────────────────────────────────────────────
+
+message Template {
+    optional string version = 1;
+    repeated Metric metrics = 2;
+    repeated Parameter parameters = 3;
+    optional string template_ref = 4;
+    optional bool is_definition = 5;
+    repeated string groups = 6;
+}
+
+message Parameter {
+    optional string name        = 1;
+    optional int32  type        = 2;
+    optional int32  int_value   = 3;
+    optional int64  long_value  = 4;
+    optional float  float_value = 5;
+    optional double double_value = 6;
+    optional bool   boolean_value = 7;
+    optional string string_value = 8;
+    optional bytes  bytes_value  = 9;
+}
+
+// ── Property / Extension ───────────────────────────────────
+
+message PropertySet {
+    repeated string keys   = 1;
+    repeated PropertyValue values = 2;
+}
+
+message PropertyValue {
+    optional int32    type              = 1;
+    optional bool     is_null           = 2;
+    optional int32    int_value         = 3;
+    optional int64    long_value        = 4;
+    optional float    float_value       = 5;
+    optional double   double_value      = 6;
+    optional bool     boolean_value     = 7;
+    optional string   string_value      = 8;
+    optional bytes    bytes_value       = 9;
+    optional PropertySet propertyset_value = 10;
+    repeated PropertyValueList array_value  = 11;
+    optional Template template_value   = 12;
+}
+
+message PropertyValueList {
+    repeated PropertyValue value = 1;
+}
+
+message MetricExtension {
+    optional string name        = 1;
+    optional int32  type        = 2;
+    optional int32  int_value   = 3;
+    optional int64  long_value  = 4;
+    optional float  float_value = 5;
+    optional double double_value = 6;
+    optional bool   boolean_value = 7;
+    optional string string_value = 8;
+    optional bytes  bytes_value  = 9;
+}
