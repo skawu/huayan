@@ -1,5 +1,7 @@
 #include "HyBindingService.h"
 
+#include <chrono>
+
 namespace Huayan::Binding {
 
 void HyBindingService::loadSnapshot(const Huayan::Project::HyRuntimeModelSnapshot& snapshot)
@@ -14,7 +16,8 @@ void HyBindingService::addListener(HyBindingUpdateListener* listener)
     }
 }
 
-void HyBindingService::onTagValueChanged(const std::string& tagId, const Huayan::Core::HyValue& value)
+void HyBindingService::onTagValueChanged(const std::string& tagId, const Huayan::Core::HyValue& value,
+                                          std::chrono::system_clock::time_point /*timestamp*/)
 {
     for (const auto& binding : m_bindings) {
         if (binding.sourceTagId != tagId) {

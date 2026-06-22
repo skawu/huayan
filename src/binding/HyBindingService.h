@@ -19,7 +19,8 @@ public:
     void loadSnapshot(const Huayan::Project::HyRuntimeModelSnapshot& snapshot);
     void addListener(HyBindingUpdateListener* listener);
 
-    void onTagValueChanged(const std::string& tagId, const Huayan::Core::HyValue& value) override;
+    void onTagValueChanged(const std::string& tagId, const Huayan::Core::HyValue& value,
+                           std::chrono::system_clock::time_point timestamp) override;
 
 private:
     std::vector<Huayan::Project::HyRuntimeBindingSnapshot> m_bindings;
