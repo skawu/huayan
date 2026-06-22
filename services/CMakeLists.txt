@@ -1,5 +1,6 @@
 add_subdirectory(hy-runtime-service)
 add_subdirectory(hy-project-service)
+add_subdirectory(hy-tag-service)
 
 if(TARGET hy_gateway_core)
     add_subdirectory(hy-gateway-service)
