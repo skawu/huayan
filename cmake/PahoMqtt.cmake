@@ -59,14 +59,14 @@ function(huayan_resolve_paho_mqtt out_target)
     execute_process(
         COMMAND ${CMAKE_COMMAND} -E create_symlink
             ${paho-mqtt-c_SOURCE_DIR}
-            ${paho-mqtt-cpp_SOURCE_DIR}/externals/paho.mqtt.c
+            ${paho-mqtt-cpp_SOURCE_DIR}/externals/paho-mqtt-c
         RESULT_VARIABLE huayan_paho_symlink_result
     )
     if(NOT huayan_paho_symlink_result EQUAL 0)
         execute_process(
             COMMAND ${CMAKE_COMMAND} -E copy_directory
                 ${paho-mqtt-c_SOURCE_DIR}
-                ${paho-mqtt-cpp_SOURCE_DIR}/externals/paho.mqtt.c
+                ${paho-mqtt-cpp_SOURCE_DIR}/externals/paho-mqtt-c
         )
     endif()
 
