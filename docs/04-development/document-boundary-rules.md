@@ -74,7 +74,7 @@ GitHub 仓库简介应是一句话项目介绍。
 
 ## 5. 开发者文档
 
-路径：`docs/04-development/`、`docs/05-ai-project-os/`
+路径：`docs/04-development/`、`.ai-project-os/`
 
 面向开发者和执行者。
 
@@ -102,7 +102,7 @@ GitHub 仓库简介应是一句话项目介绍。
 
 ## 6. 产品文档
 
-路径：`docs/product/`
+路径：`docs/01-product/`
 
 面向产品规划和版本边界。
 
@@ -124,7 +124,7 @@ GitHub 仓库简介应是一句话项目介绍。
 
 ## 7. 设计文档
 
-路径：`docs/design/`
+路径：`docs/06-design/`
 
 面向 UI/UX、工业视觉资产和交互设计。
 
@@ -144,7 +144,7 @@ GitHub 仓库简介应是一句话项目介绍。
 
 ## 8. Project Brain
 
-路径：`docs/project-brain/`
+路径：`docs/00-project/`
 
 面向项目长期记忆和接手。
 
@@ -162,7 +162,7 @@ GitHub 仓库简介应是一句话项目介绍。
 
 ## 9. Epics / PRD
 
-路径：`docs/epics/`、`docs/product/v*/prd/`
+路径：`docs/02-roadmap/`、`docs/01-product/`
 
 面向研发拆分和版本执行。
 
