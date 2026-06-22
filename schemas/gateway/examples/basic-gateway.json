@@ -1,0 +1,12 @@
+{
+  "id": "gateway.demo",
+  "name": "Demo gateway",
+  "protocol": "demo",
+  "enabled": true,
+  "tagMappings": [
+    {
+      "source": "demo.current",
+      "tagId": "tag.demo.runtime"
+    }
+  ]
+}
