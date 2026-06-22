@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Huayan Alarm Event",
+  "type": "object",
+  "required": ["id", "ruleId", "tagId", "severity", "state"],
+  "properties": {
+    "id": {"type": "string"},
+    "ruleId": {"type": "string"},
+    "tagId": {"type": "string"},
+    "severity": {
+      "type": "string",
+      "enum": ["info", "warning", "critical"]
+    },
+    "state": {
+      "type": "string",
+      "enum": ["active", "acknowledged", "cleared"]
+    },
+    "message": {"type": "string"}
+  }
+}
