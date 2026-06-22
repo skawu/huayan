@@ -124,6 +124,30 @@ FunctionBlock (abstract base)
 - 版本格式遵循语义化版本 (`MAJOR.MINOR.PATCH`)
 - 向前兼容检测：V0.2.0.0 支持加载旧版本数据（向后兼容），不强制执行版本升级
 
+## FBTypeRegistry 角色
+
+`FBTypeRegistry` 是所有 FB 类型的中央注册中心，采用单例模式（`FBTypeRegistry::instance()`），提供以下核心能力：
+
+| 能力 | 方法 | 说明 |
+|------|------|------|
+| **类型注册** | `registerType(typeName, factory)` | 注册工厂函数，按类型名创建 FB 实例 |
+| **定义注册** | `registerType(FBTypeDefinition)` | 通过类型定义注册，存储定义用于导出 |
+| **复合注册** | `registerType(CompositeFBTypeDefinition)` | 注册复合 FB 类型定义 |
+| **实例创建** | `create(typeName)` | 按类型名创建 FB 实例（工厂模式） |
+| **类型查询** | `contains(typeName)` | 检查类型是否已注册 |
+| **类型注销** | `unregisterType(typeName)` | 从注册中心移除类型 |
+| **类型列表** | `availableTypes()` | 返回所有已注册类型名列表 |
+| **定义导出** | `registeredTypes()` | 返回所有已注册的类型定义列表 |
+| **复合导出** | `compositeDefinitions()` | 返回所有已注册的复合类型定义列表 |
+| **批量加载** | `loadFromDefinitions(types)` | 批量加载类型定义 |
+
+`SIFBRegistry` 是 `FBTypeRegistry` 的补充，专门为 Service Interface FB 提供内置类型注册（如 Modbus、MQTT、OPC UA 驱动）。
+
+**类型查找流程**:
+1. 类型定义通过 `registerType()` 注册到 `FBTypeRegistry`
+2. 序列化/反序列化时通过 `FBTypeRegistry::create()` 按类型名实例化
+3. ProjectDocument Adapter 通过 `registeredTypes()` 获取所有定义以导入/导出
+
 ## 验证规则
 
 V0.2.0.0 内置以下 FB 类型验证（见 `src/iec61499/validator/`）：
@@ -137,3 +161,69 @@ V0.2.0.0 内置以下 FB 类型验证（见 `src/iec61499/validator/`）：
 | unconnected_input_check | 检测未连接的强制输入 |
 | dangling_output_check | 检测输出连接到已删除/不存在的目标 |
 | sifb_config_check | SIFB adapter 配置完整性 |
+
+## 代码示例
+
+### 示例 1：注册并使用 BasicFunctionBlock
+
+```cpp
+#include "FBTypeRegistry.h"
+#include "FunctionBlock.h"
+
+// 1. 定义基本功能块子类
+class CounterFB : public BasicFunctionBlock {
+    Q_OBJECT
+public:
+    explicit CounterFB(QObject *parent = nullptr)
+        : BasicFunctionBlock(parent)
+    {
+        setName("Counter");
+        // 定义事件端口
+        eventInputs.append({"INC", false});   // 递增触发
+        eventOutputs.append({"DONE", true});  // 完成事件
+        // 定义数据端口
+        dataOutputs.append({"VALUE", "INT", true, {}});
+        // 设置 ECC
+        ecc.initialState = "IDLE";
+        ecc.states.append({"IDLE", {}});
+        ecc.states.append({"ACTIVE", {"increment"}});
+        ecc.transitions.append({"IDLE", "ACTIVE", "INC", ""});
+        ecc.transitions.append({"ACTIVE", "IDLE", "", ""});
+    }
+};
+
+// 2. 注册到 FBTypeRegistry
+FBTypeRegistry::instance().registerType(
+    "CounterFB", []() { return new CounterFB(); });
+
+// 3. 通过类型名创建实例
+FunctionBlock *fb = FBTypeRegistry::instance().create("CounterFB");
+// fb → 指向一个 CounterFB 实例，name = "Counter", fbType = BASIC
+```
+
+### 示例 2：组合 Composite 功能块
+
+```cpp
+#include "FBTypeRegistry.h"
+#include "FunctionBlock.h"
+
+// 1. 注册子 FB 类型
+FBTypeRegistry::instance().registerType("SensorFB",
+    []() { return new BasicFunctionBlock(); });
+
+// 2. 通过 Composite 类型定义创建复合 FB
+CompositeFBTypeDefinition def;
+def.typeName = "SensorArray";
+def.identifier = FBType::COMPOSITE;
+
+// 3. 注册复合类型 → 工厂创建 CompositeFunctionBlock 实例
+FBTypeRegistry::instance().registerType(def);
+
+// 4. 在运行时实例化
+FunctionBlock *composite = FBTypeRegistry::instance().create("SensorArray");
+// composite → 指向 CompositeFunctionBlock 实例
+auto *cfb = qobject_cast<CompositeFunctionBlock *>(composite);
+// cfb->children 包含定义中配置的子 FB
+```
+
+这两个示例展示了从类型注册到运行时实例化的完整链路，对应 IEC 61499 中"类型定义 → 工厂注册 → 运行时创建"的架构模式。
