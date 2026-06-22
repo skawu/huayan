@@ -112,6 +112,38 @@ Rectangle {
                             }
                         }
 
+                        DesignerComponents.DesignerProjectPanel {
+                            currentProjectName: projectPanelName
+                            currentProjectAuthor: projectPanelAuthor
+                            currentProjectVersion: projectPanelVersion
+                            currentProjectDescription: projectPanelDescription
+                            currentProjectCreated: projectPanelCreated
+                            currentProjectModified: projectPanelModified
+                            themeIndex: projectPanelThemeIndex
+                            projectTags: []
+                            selectedProjectTagIndex: -1
+                            projectTagDataTypes: ["bool", "int", "double", "string"]
+                            currentPageTemplateLabel: currentPageTemplateLabel
+                            panelColor: leftPanel.panelColor
+                            panelAltColor: panelAltColor
+                            panelSoftColor: panelSoftColor
+                            borderColor: leftPanel.borderColor
+                            highlightColor: highlightColor
+                            inkColor: leftPanel.inkColor
+                            mutedInkColor: leftPanel.mutedInkColor
+                            accentColor: leftPanel.accentColor
+                            headingFontFamily: leftPanel.headingFontFamily
+                            bodyFontFamily: leftPanel.bodyFontFamily
+                            onCurrentProjectNameChanged: function(name) { projectPanelNameChanged(name) }
+                            onCurrentProjectAuthorChanged: function(author) { projectPanelAuthorChanged(author) }
+                            onCurrentProjectVersionChanged: function(version) { projectPanelVersionChanged(version) }
+                            onCurrentProjectDescriptionChanged: function(desc) { projectPanelDescriptionChanged(desc) }
+                            onThemeIndexChanged: function(idx) { projectPanelThemeIndexChanged(idx) }
+                            onAddProjectTag: { /* frozen in PR-B */ }
+                            onRemoveSelectedProjectTag: { /* frozen in PR-B */ }
+                            onUpdateSelectedProjectTag: { /* frozen in PR-B */ }
+                        }
+
                         DesignerComponents.DesignerTemplateEntryPanel {
                             templateModel: templateModel
                             selectedTemplateKey: selectedTemplateKey
@@ -621,6 +653,14 @@ Rectangle {
     property color panelAltColor: "#0d1621"
     property color panelSoftColor: "#152534"
     property color highlightColor: "#2f9cff"
+    // Project panel metadata properties
+    property string projectPanelName: ""
+    property string projectPanelAuthor: ""
+    property string projectPanelVersion: ""
+    property string projectPanelDescription: ""
+    property string projectPanelCreated: ""
+    property string projectPanelModified: ""
+    property int projectPanelThemeIndex: 0
 
     signal newProjectRequested()
     signal openProjectRequested()
@@ -642,4 +682,10 @@ Rectangle {
     signal switchPage(int index)
     signal selectCanvasItem(var item, string message)
     signal assetUrl(string file)
+    // Project panel signals
+    signal projectPanelNameChanged(string name)
+    signal projectPanelAuthorChanged(string author)
+    signal projectPanelVersionChanged(string version)
+    signal projectPanelDescriptionChanged(string description)
+    signal projectPanelThemeIndexChanged(int index)
 }
