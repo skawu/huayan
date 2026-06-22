@@ -62,6 +62,7 @@ L / XL Token Budget 任务，再按任务范围读取下面的专项支撑协议
 | Tool Adapter Policy | `tool-adapter-policy.md` | canonical | OpenSpec、OpenCode、Oh-My-OpenAgent、Superpowers、MCP、hooks 等工具边界。 |
 | Tool Adapter Registry | `tool-adapter-registry.md` | canonical-draft | 当前具体工具到 Core 节点的挂载关系和保护边界。 |
 | Tool Adapter Operation Playbook | `tool-adapter-operation-playbook.md` | canonical-draft | 任务类型到适配器的选择规则，包括 CodeGraph 候选适配处理。 |
+| Tool Directory Boundary | `tool-directory-boundary.md` | canonical-draft | `.agents/`、`.omo/`、`tools/`、`scripts/` 等工具目录边界与写入禁区。 |
 | Light OMO Runbook | `huayan-light-omo-runbook.md` | canonical-draft | OpenSpec + OpenCode + Oh-My-OpenAgent 轻量闭环执行说明。 |
 | 接手索引 | `agent-handoff-index.md` | canonical | 新会话初始化与接手路径，必须继承 Core/Profile/Adapter。 |
 | 压缩上下文 | `huayan-agent-context-pack.md` | canonical-support | Agent 日常压缩上下文，必须服从 Core/Profile/Adapter。 |

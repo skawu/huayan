@@ -64,6 +64,7 @@ For tasks involving standard C++ backend business, domain model, Runtime core, p
 | Tool adapter policy | `tool-adapter-policy.md` | canonical | Boundaries for OpenSpec, OpenCode, Oh-My-OpenAgent, Superpowers, MCP, hooks, and other tools. |
 | Tool adapter registry | `tool-adapter-registry.md` | canonical-draft | Current concrete tool-to-Core-node registrations and guardrails. |
 | Tool adapter operation playbook | `tool-adapter-operation-playbook.md` | canonical-draft | Task-type-to-adapter selection rules, including CodeGraph candidate handling. |
+| Tool directory boundary | `tool-directory-boundary.md` | canonical-draft | `.agents/`, `.omo/`, `tools/`, `scripts/` tool directory boundaries and write restrictions. |
 | Light OMO runbook | `huayan-light-omo-runbook.md` | canonical-draft | OpenSpec + OpenCode + Oh-My-OpenAgent light workflow runbook. |
 | Handoff index | `agent-handoff-index.md` | canonical | First-session initialization and handoff path. Must inherit Core/Profile/Adapter. |
 | Compressed context | `huayan-agent-context-pack.md` | canonical-support | Daily compact context pack for Agents. Must follow Core/Profile/Adapter. |
