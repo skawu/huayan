@@ -6,7 +6,7 @@ This catalog aligns the current Designer-facing component entry points with the 
 
 - Keep Designer and Runtime on the same industrial page language.
 - Make component ownership and reuse paths explicit.
-- Provide a stable inventory for future commercial SCADA page work.
+- Provide a stable inventory for future commercial Runtime page work.
 
 ## Status Legend
 
