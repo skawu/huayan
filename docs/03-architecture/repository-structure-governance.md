@@ -125,7 +125,7 @@ AI 与工具目录边界：
 |---|---|
 | `AGENTS.md` | AI Agent 唯一根入口 |
 | `.agents/` | 唯一 AI 资产主目录 |
-| `docs/05-ai-project-os/` | AI Project OS 制度事实源 |
+| `.ai-project-os/` | AI Project OS 制度事实源 |
 | `openspec/` | 工具适配工作区，不能绕过 Issue / PR |
 | `.omo/` | 工具适配或过程材料，不能覆盖 canonical 文档 |
 

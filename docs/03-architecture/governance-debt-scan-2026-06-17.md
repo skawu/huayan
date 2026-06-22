@@ -15,10 +15,10 @@
 | 各章节 ≤50 行 | 是 | 每节 ≤30 行 | ✅ |
 | 根目录唯一入口 | 是 | 仅 AGENTS.md | ✅ |
 | 项目定义（非 SCADA） | 是 | 第 10 行明确定义为"模型驱动工业应用平台" | ✅ |
-| 引用 docs/05-ai-project-os/ | 是 | 第 4、22-23、35-37、45-47、66-70、89 行 | ⚠️ ADR-004 迁移后需更新 |
+| 引用 .ai-project-os/ | 是 | 第 4、22-23、35-37、45-47、66-70、89 行 | ⚠️ ADR-004 迁移后需更新 |
 
 ### AGENTS.md 待更新项
-- 第 4 行：`docs/05-ai-project-os/` → 需改为 `.ai-project-os/`（ADR-004）
+- 第 4 行：`.ai-project-os/` → 需改为 `.ai-project-os/`（ADR-004）
 - 第 22-23、35-37、45-47 行：同上
 - 第 53 行：`".ai-project" 禁止` 需排除 `.ai-project-os/`（目录非文件）
 
@@ -39,10 +39,10 @@
 | 项目 | 值 |
 |------|-----|
 | 是否存在于根目录 | ❌ **不存在** |
-| docs/05-ai-project-os/ 文件数 | **50 个**（37 .md + 6 skills/ + 4 worker-profiles/ + 3 README） |
+| .ai-project-os/ 文件数 | **50 个**（37 .md + 6 skills/ + 4 worker-profiles/ + 3 README） |
 | 迁移目标 | `.ai-project-os/`（根目录隐藏目录） |
 | 迁移后需更新文件 | `AGENTS.md`（6 处引用）、`.agents/README.md`（继承关系链）、`docs/03-architecture/` 引用 |
-| 迁移后 docs/05-ai-project-os/ | 应保留符号链接或 README 重定向 |
+| 迁移后 .ai-project-os/ | 应保留符号链接或 README 重定向 |
 
 ### 需迁移的文件清单
 
@@ -59,7 +59,7 @@ skills/ (6 文件), worker-profiles/ (6 文件)
 | 严重性 | 文件 | 行 | 问题 |
 |--------|------|----|------|
 | 🔴 严重 | `docs/04-development/document-boundary-rules.md` | 54, 105, 127, 147, 165 | 5 处路径指向已删除目录（`docs/user/`, `docs/product/`, `docs/design/`, `docs/project-brain/`, `docs/epics/`） |
-| 🔴 严重 | `docs/05-ai-project-os/ai-engineering-automation.md` | 13 | 将 `docs/project-brain/current-state.md` 列为当前项目状态入口；该文件不存在 |
+| 🔴 严重 | `.ai-project-os/ai-engineering-automation.md` | 13 | 将 `docs/project-brain/current-state.md` 列为当前项目状态入口；该文件不存在 |
 | 🟡 中 | `docs/archive/ai-executor-rules.md` | 73 | 引用 `docs/developer/executor-workflow-standard.md`——代码库中不存在 |
 | 🟡 中 | `docs/07-release/release-gates-v1.md` | 33, 36-37 | 引用 `docs/user/sample-projects-v1.md`——实际在 `archive/user/` |
 | 🟡 中 | `docs/07-release/release-assets-v1.md` | 9, 12, 19-20 | 同上 |
@@ -138,7 +138,7 @@ skills/ (6 文件), worker-profiles/ (6 文件)
 5. `component-catalog.md` 第 9 行——"SCADA page work"
 
 **P2——此 sprint（修复时间 <4 小时）：**
-6. 创建根目录 `.ai-project-os/` 并迁移 docs/05-ai-project-os/（ADR-004）
+6. 创建根目录 `.ai-project-os/` 并迁移 .ai-project-os/（ADR-004）
 7. 创建根目录 `PROJECT_CONSTITUTION.md`（ADR-003）
 8. 更新 `AGENTS.md` 引用路径（ADR-004 后）
 9. 修复 v1 发布文档中的 `archive/user/` 路径

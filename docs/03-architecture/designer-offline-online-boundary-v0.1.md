@@ -74,4 +74,4 @@ V0.1 只要求建立清晰边界和最小入口声明：
 - Online Designer 只通过 Backend / Deployment API / 受控通道获取状态、诊断和提交配置请求。
 - 不新增 Designer 直连现场设备、协议适配器或 Runtime 控制闭环。
 - 不声称 V0.1 已完成 K3S、真实分离部署或完整 MQTT Broker 集成。
-- 不修改 `AGENTS.md`、`docs/05-ai-project-os/` 或 worker 协作规则语义。
+- 不修改 `AGENTS.md`、`.ai-project-os/` 或 worker 协作规则语义。

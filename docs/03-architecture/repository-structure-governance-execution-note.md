@@ -16,7 +16,7 @@
 2. 拆分子任务：#690、#691、#692、#693、#694、#695、#696、#697。
 3. 新增目录结构治理基线文档：`docs/03-architecture/repository-structure-governance.md`。
 4. 新增依赖入口与构建 Profile 治理文档：`docs/04-development/dependency-and-build-profile-governance.md`。
-5. 新增 AI 与工具适配目录边界文档：`docs/05-ai-project-os/tool-directory-boundary.md`。
+5. 新增 AI 与工具适配目录边界文档：`.ai-project-os/tool-directory-boundary.md`。
 6. 更新 `docs/03-architecture/README.md`、`docs/03-architecture/README_CN.md`、`docs/04-development/README.md`、`docs/04-development/README_CN.md`。
 
 ## 3. 执行偏差
