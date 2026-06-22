@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""Check that GitHub metadata uses Chinese as the main language."""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+
+
+CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+LATIN_RE = re.compile(r"[A-Za-z]")
+TYPE_PREFIX_RE = re.compile(r"^(feat|fix|docs|arch|chore|ci|test|refactor|style|perf|build)(\([^)]+\))?:\s*", re.I)
+
+
+def strip_allowed_prefix(text: str) -> str:
+    return TYPE_PREFIX_RE.sub("", text.strip())
+
+
+def is_chinese_primary(text: str) -> bool:
+    body = strip_allowed_prefix(text)
+    cjk_count = len(CJK_RE.findall(body))
+    latin_count = len(LATIN_RE.findall(body))
+    if cjk_count == 0:
+        return False
+    return cjk_count >= max(1, latin_count // 2)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("texts", nargs="*", help="Metadata text to check")
+    args = parser.parse_args()
+
+    failed: list[str] = []
+    for text in args.texts:
+        if not is_chinese_primary(text):
+            failed.append(text)
+
+    if failed:
+        print("GitHub metadata language check failed:")
+        for item in failed:
+            print(f"- {item}")
+        return 1
+
+    print("GitHub metadata language check passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
