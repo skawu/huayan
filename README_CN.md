@@ -1,8 +1,8 @@
-# 华颜软件
-
-> Huayan — 面向工业现场与工程交付的模型驱动工业应用平台
+# Huayan（华颜）
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
+
+> 模型驱动工业应用平台 — 通过结构化工程模型，构建、运行、验证和交付工业应用。
 
 [English](README.md) | 简体中文
 
@@ -10,63 +10,63 @@
 
 ## 什么是 Huayan
 
-Huayan 是一个**面向工业现场与工程交付的模型驱动工业应用平台**。
+Huayan 是一个模型驱动工业应用平台。它提供结构化方式构建、运行、验证和交付工业应用——从 SCADA/HMI 风格运行时可视化，到物联网数据管道和工程交付工作流。
 
-它通过结构化工程模型、本地 Runtime、可复用组件、数据流、事件流和可验证交付资产，提供构建、运行、验证和交付工业应用的基础能力。
-
-运行可视化是 Huayan 的一种交付形态。Huayan 的顶层产品方向是模型驱动工业应用构建与工程交付。
-
-Huayan 是开源、本地优先并处于活跃开发阶段的项目。当前版本适合作为基础框架和体验版本使用，不应直接用于未经验证的生产环境。
+平台围绕 **ProjectDocument (.hy)** 结构化工程模型构建，该模型捕获完整的应用程序定义：标签、页面、绑定、动作、数据流、事件流和组件配置。模型是唯一的事实源——Designer 创建它，Runtime 执行它，服务扩展它。
 
 ---
 
-## 按角色开始
+## 功能概览
 
-| 用户角色 | 从这里开始 | 用途 |
-|---|---|---|
-| 评估者 | [什么是 Huayan](#什么是-huayan)、[路线图](#路线图)、[文档](#文档) | 了解定位、成熟度和版本边界 |
-| 试用者 | [快速开始](#快速开始)、[示例](#示例)、`docs/07-release/` | 构建、运行示例、理解当前限制 |
-| 产品 / PO / 业务负责人 | `docs/01-product/`、`docs/02-roadmap/` | 产品基线、业务架构、路线图、发布门禁 |
-| 架构师 | `docs/03-architecture/` | 技术架构、模型、Runtime / Designer 边界 |
-| 开发者 / 贡献者 | [快速开始](#快速开始)、`docs/04-development/` | 构建、测试、依赖和工程规范 |
-| 设计师 / UI/UX | `docs/06-design/` | 设计系统、UI/UX 和视觉资产 |
-| QA / 发布负责人 | `docs/07-release/`、`docs/02-roadmap/` | 发布检查、验证和已知限制 |
-| AI Worker / PO 代理 | `AGENTS.md`、`docs/05-ai-project-os/local-ai-tooling-quickstart.md` | 接手规则、本地 AI 工具和协作入口 |
+| 层次 | 能力 |
+|---|---|
+| **Designer** | IEC 61499 功能块模型编辑器、画布拖放、组件库、验证、工程管理 |
+| **Runtime** | 工程加载器、标签服务、绑定引擎（标签 → UI 属性）、动作执行器、模拟/静态数据 |
+| **IEC 61499** | 功能块类型系统（BasicFunctionBlock, SIFB, CompositeFB）、FB 注册表、运行时集成 |
+| **消息总线** | 嵌入式 MQTT 5.0 总线、Sparkplug B Topic 模型、协议适配器（Modbus, OPC UA, CAN） |
+| **验证** | 7 规则模型验证器（ProjectValidator）、文本编码检查、CTest 基线 |
+| **服务** | 实时数据服务（C++20）、MQTT 桥接、工程管理、Go 用户服务（认证/RBAC/审计） |
 
 ---
 
-## 设计原则
+## 架构
 
-1. **模型驱动，而非 UI 优先**：ProjectDocument / ProjectModel 是工程事实源。
-2. **本地优先**：核心工程能力和 Runtime 验证应在无云依赖下工作。
-3. **Runtime First**：只有 Runtime 能加载、验证或交付的能力，才真正形成产品价值。
-4. **数据源隔离**：外部数据访问隔离在服务和适配层后，QML 不直接访问现场系统。
-5. **DataFlow + EventFlow**：数据变化与动作执行分别建模。
-6. **工业组件模型**：组件由元数据驱动，并可跨工程复用。
-7. **可验证交付**：产品声明必须映射到发布门槛、样例、测试或明确的后续项。
-
----
-
-## 架构摘要
-
-```text
-Designer
-  -> 创建 / 编辑 .hy 工程文件
-  -> ProjectDocument / ProjectModel
-  -> Runtime
-       -> Project loader
-       -> RuntimeDataBridge
-       -> TagService
-       -> BindingEngine
-       -> ActionExecutor
+```
+┌────────────────────────────────────────────────────────────┐
+│                        Designer                            │
+│  (QML UI, 模型编辑器, 画布, 组件库, ...)                   │
+└──────────────┬─────────────────────────────────────────────┘
+               │ 创建 / 编辑 .hy 工程文件
+               ▼
+┌────────────────────────────────────────────────────────────┐
+│              ProjectDocument / ProjectModel                 │
+│  (tags, pages, bindings, actions, FBNetworks, alarms, ...) │
+└────┬───────────────────┬──────────────────┬────────────────┘
+     │                   │                  │
+     ▼                   ▼                  ▼
+┌──────────┐   ┌──────────────────┐   ┌──────────────┐
+│ Runtime  │   │    Services      │   │  Gateways    │
+│ (C++20)  │   │  (C++20/Go/Py)   │   │ (C/C++20)    │
+│          │   │                  │   │              │
+│ TagSvc   │   │  实时数据服务     │   │  Modbus      │
+│ BindEng  │   │  MQTT 桥接       │   │  OPC UA      │
+│ ActionEx │   │  工程管理服务     │   │  CAN         │
+│ 页面渲染  │   │  用户/RBAC(Go)  │   │  MQTT Broker │
+│          │   │  历史数据(Py)    │   │              │
+│ 单进程模式│   │  AI 服务(Py)    │   │              │
+└──────────┘   └──────────────────┘   └──────────────┘
+     │                  │                    │
+     └──────────────────┴────────────────────┘
+                        │
+                        ▼
+              ╔════════════════╗
+              ║  MQTT 5.0 Bus  ║  ← Sparkplug B + _sys/ topics
+              ╚════════════════╝
 ```
 
-长期目标架构以文档中心中的产品、架构和模型文档为准：
-
-- `docs/01-product/`
-- `docs/architecture/technical-architecture.md`
-- `docs/03-architecture/`
-- `docs/README_CN.md`
+平台支持两种部署模式：
+- **单机模式**（单进程，无外部依赖）— 开发、测试和小规模部署
+- **分布式模式**（Docker Compose 微服务）— 生产环境和多节点部署
 
 ---
 
@@ -85,13 +85,14 @@ ctest --test-dir build --output-on-failure
 运行 Runtime 加载最小演示工程：
 
 ```bash
-./build/bin/SCADARuntime --project examples/runtime-minimal/minimal-demo.hy
+./build/bin/HuayanRuntime --project examples/runtime-minimal/minimal-demo.hy
 ```
 
-更多开发、验证和发布说明见：
+启动 Designer：
 
-- `docs/04-development/`
-- `docs/07-release/`
+```bash
+./build/bin/HuayanDesigner
+```
 
 ---
 
@@ -99,53 +100,58 @@ ctest --test-dir build --output-on-failure
 
 | 目录 | 说明 |
 |---|---|
-| `examples/runtime-minimal/` | 最小 Runtime 演示 |
-| `examples/projects/v1/` | V1 基线工程和更完整的功能样例 |
-| `examples/projects/industry/` | 规划阶段的行业场景模板 |
+| `examples/runtime-minimal/` | Runtime 最小演示工程 |
+| `examples/projects/v1/` | V1 基线工程与更完整的功能覆盖 |
+| `examples/projects/industry/` | 行业场景模板（规划中） |
 
 ---
 
-## 当前版本边界
+## 项目状态
 
-当前版本适合框架评估、示例体验和工程验证，不包含完整生产交付所需的全部能力。
+Huayan 处于活跃开发阶段。当前版本基线为 **V0.3.x**（Designer 工具链和平台基础）。
 
-当前版本不包含：
+| 领域 | 状态 |
+|---|---|
+| IEC 61499 FB 框架 (V0.2.x) | ✅ 完成 — 类型系统、注册表、验证、序列化、嵌套 FB |
+| Runtime 最小闭环 (V0.1.x) | ✅ 完成 — 工程加载、标签服务、绑定引擎、动作执行、页面渲染 |
+| Designer 模型编辑器 (V0.3.0) | ✅ 完成 — 设备模型树、FB 画布、属性面板、验证、撤销/重做 |
+| 画布与组件库 (V0.3.1) | ✅ 完成 — 拖放 FB 放置、连接线、组件库面板 |
+| 工程管理 (V0.3.2) | ✅ 完成 — 工程树、创建/打开/保存工作流 |
+| Go 用户服务 (认证/RBAC) | ✅ 功能可用 — 注册、登录、JWT、RBAC、审计日志 |
+| MQTT 桥接适配器 | ✅ 功能可用 — 与 Sparkplug B 的双向数据流 |
+| 实时数据服务 (V0.4.x) | 🏗 规划中 — 纯 C++20 服务，标签订阅 |
+| 协议网关 (V0.4.x) | 🏗 规划中 — Modbus、OPC UA、CAN 适配器 |
+| Docker Compose 部署 (V0.5.x) | 🏗 规划中 — 多服务编排 |
+| AI 服务 / 模型市场 (V0.7.x) | 🏗 规划中 — 推理端点、模型共享 |
+| K8S 部署 (V1.0.x) | 🔭 未来 — 生产级编排 |
 
-- 现场联调或设备级稳定性验证。
-- 完整事件总线。
-- 完整 Designer 绑定 / 动作编辑 UI。
-- 完整行业模板资产。
-- 生产级告警、趋势和历史服务。
-- 完整跨平台发布矩阵。
+当前开发状态：V0.2.x–V0.3.x 已完成。V0.4.x–V0.8.x 积极开发中。
 
----
-
-## 路线图
-
-Huayan 采用分阶段演进路线：
-
-- Runtime 最小可信闭环。
-- 工程模型与交付能力增强。
-- 行业模板与 AI 工程助手 MVP。
-- 可演示和试用的工程交付闭环。
-
-路线图和发布门槛入口：`docs/02-roadmap/`
-
----
+实时路线图和发布门禁 → `docs/02-roadmap/`
 
 ## 文档
 
-文档中心：
+| 领域 | 位置 |
+|---|---|
+| 产品与业务 | `docs/01-product/` |
+| 路线图与规划 | `docs/02-roadmap/` |
+| 架构与模型 | `docs/03-architecture/` |
+| 开发与工程 | `docs/04-development/` |
+| AI 项目操作系统 | `docs/05-ai-project-os/` |
+| 设计与 UX | `docs/06-design/` |
+| 发布与 QA | `docs/07-release/` |
+| 治理 | `docs/00-project/` |
 
-- 中文：`docs/README_CN.md`
-- 英文：`docs/README.md`
+---
 
-常用入口：
+## 贡献
 
-- 开发与工程：`docs/04-development/`
-- 发布与验证：`docs/07-release/`
-- AI Worker 接手规则：`AGENTS.md`
-- 本地 AI 工具：`docs/05-ai-project-os/local-ai-tooling-quickstart.md`
+本项目采用 AI 辅助工作流进行开发。AI Worker 接手入口：
+
+- `AGENTS.md` — 根入口和治理规则
+- `docs/05-ai-project-os/` — AI Project OS 框架
+
+人工贡献者：参见 `docs/04-development/` 了解构建和工程规范。
 
 ---
 
