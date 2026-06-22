@@ -185,6 +185,7 @@ third_party/*/
 .omo/evidence/
 .omo/notepads/
 .omo/drafts/
+.omo/plans/
 
 # Project-specific build directories (submodule build artifacts)
 build-project-mgmt/
