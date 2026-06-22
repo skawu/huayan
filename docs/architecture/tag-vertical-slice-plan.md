@@ -4,12 +4,15 @@ This file tracks the first real architecture landing slices after the Huayan ske
 
 ## Goal
 
-Use Tag, Project, and RuntimeSession to prove the architecture path.
+Use Tag, Project, RuntimeSession, Gateway, Storage, and Alarm as the first architecture landing set.
 
 ```text
 schemas/tag -> src/domain/tag -> src/application/tag -> src/runtime/tag -> src/gateways/tag -> services/hy-runtime-service
 schemas/project -> src/domain/project -> src/application/project -> src/runtime/project -> services/hy-project-service
 schemas/runtime -> src/runtime/session -> services/hy-runtime-service
+schemas/gateway -> src/gateways -> services/hy-gateway-service
+schemas/storage -> src/storage -> services/hy-storage-service
+schemas/alarm -> src/domain/alarm
 ```
 
 This task does not connect real external protocols or UI. It only establishes reusable models, ports, and runtime boundaries.
