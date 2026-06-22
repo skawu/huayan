@@ -1,14 +1,15 @@
-# Tag vertical slice plan
+# Architecture vertical slice plan
 
-This file defines the first real architecture landing slice after the Huayan skeleton work.
+This file tracks the first real architecture landing slices after the Huayan skeleton work.
 
 ## Goal
 
-Use Tag as the first business object and Project as the second boundary object to prove the architecture path.
+Use Tag, Project, and RuntimeSession to prove the architecture path.
 
 ```text
 schemas/tag -> src/domain/tag -> src/application/tag -> src/runtime/tag -> src/gateways/tag -> services/hy-runtime-service
 schemas/project -> src/domain/project -> src/application/project -> src/runtime/project -> services/hy-project-service
+schemas/runtime -> src/runtime/session -> services/hy-runtime-service
 ```
 
 This task does not connect real external protocols or UI. It only establishes reusable models, ports, and runtime boundaries.
