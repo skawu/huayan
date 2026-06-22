@@ -1,6 +1,7 @@
 #ifndef HUAYAN_CORE_VALIDATION_PROJECTVALIDATOR_H
 #define HUAYAN_CORE_VALIDATION_PROJECTVALIDATOR_H
 
+#include "IModelValidator.h"
 #include "../project/projectmodel.h"
 #include "../project/projectdocument.h"
 
@@ -38,41 +39,43 @@ struct ValidationResult {
 ///
 /// 对 ProjectModel / ProjectDocument 进行系统化结构校验，
 /// 覆盖 tags / pages / bindings / actions / alarms / trends / dataSources。
-class ProjectValidator
+///
+/// 实现 IModelValidator 接口，支持多态注入。
+class ProjectValidator : public IModelValidator
 {
 public:
     /// @brief 校验完整工程模型
-    static ValidationResult validate(const ProjectModel &project);
+    ValidationResult validate(const ProjectModel &project) override;
 
     /// @brief 校验工程文档（含 metadata / project 两层）
-    static ValidationResult validateDocument(const ProjectDocument &document);
+    ValidationResult validateDocument(const ProjectDocument &document) override;
 
     /// @brief 校验 tags 列表
-    static ValidationResult validateTags(const QList<ProjectTagModel> &tags);
+    ValidationResult validateTags(const QList<ProjectTagModel> &tags) override;
 
     /// @brief 校验 pages 列表（含 items / bindings / actions）
-    static ValidationResult validatePages(const QList<PageModel> &pages);
+    ValidationResult validatePages(const QList<PageModel> &pages) override;
 
     /// @brief 校验单个页面
-    static ValidationResult validatePage(const PageModel &page);
+    ValidationResult validatePage(const PageModel &page) override;
 
     /// @brief 校验 alarm 规则
-    static ValidationResult validateAlarmRules(const QList<AlarmRule> &rules);
+    ValidationResult validateAlarmRules(const QList<AlarmRule> &rules) override;
 
     /// @brief 校验 trend 配置
-    static ValidationResult validateTrendConfigs(const QList<TrendConfig> &configs);
+    ValidationResult validateTrendConfigs(const QList<TrendConfig> &configs) override;
 
     /// @brief 校验数据源
-    static ValidationResult validateDataSources(const QList<DataSourceNode> &nodes);
+    ValidationResult validateDataSources(const QList<DataSourceNode> &nodes) override;
 
     /// @brief 获取允许的 tag dataType 列表
-    static QStringList allowedTagDataTypes();
+    QStringList allowedTagDataTypes() override;
 
     /// @brief 获取允许的 action type 列表
-    static QStringList allowedActionTypes();
+    QStringList allowedActionTypes() override;
 
     /// @brief 获取允许的数据源类型列表
-    static QStringList allowedDataSourceTypes();
+    QStringList allowedDataSourceTypes() override;
 };
 
 #endif // HUAYAN_CORE_VALIDATION_PROJECTVALIDATOR_H
