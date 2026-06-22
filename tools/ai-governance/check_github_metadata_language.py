@@ -11,14 +11,29 @@ import sys
 CJK_RE = re.compile(r"[\u4e00-\u9fff]")
 LATIN_RE = re.compile(r"[A-Za-z]")
 TYPE_PREFIX_RE = re.compile(r"^(feat|fix|docs|arch|chore|ci|test|refactor|style|perf|build)(\([^)]+\))?:\s*", re.I)
+GITHUB_KEYWORD_RE = re.compile(
+    r"\b(close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved|ref|refs)\s+#\d+\b",
+    re.I,
+)
+PUNCTUATION_RE = re.compile(r"[\s\-_:,.;，。；：、()（）\[\]【】]*")
 
 
-def strip_allowed_prefix(text: str) -> str:
-    return TYPE_PREFIX_RE.sub("", text.strip())
+def strip_allowed_syntax(text: str) -> str:
+    text = TYPE_PREFIX_RE.sub("", text.strip())
+    text = GITHUB_KEYWORD_RE.sub("", text)
+    return text
+
+
+def is_allowed_syntax_only(text: str) -> bool:
+    body = strip_allowed_syntax(text)
+    return PUNCTUATION_RE.fullmatch(body) is not None
 
 
 def is_chinese_primary(text: str) -> bool:
-    body = strip_allowed_prefix(text)
+    if is_allowed_syntax_only(text):
+        return True
+
+    body = strip_allowed_syntax(text)
     cjk_count = len(CJK_RE.findall(body))
     latin_count = len(LATIN_RE.findall(body))
     if cjk_count == 0:

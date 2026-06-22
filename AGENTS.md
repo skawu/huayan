@@ -60,7 +60,7 @@ Huayan 是一个**模型驱动工业应用平台**。SCADA/HMI 只是 Huayan 在
 - MCP 服务器、凭据、webhook、网络权限、外部 Skill / Plugin 须经 Owner Gate 审批后方可加入默认链路或项目配置。
 - 不得删除日志、测试、断言或错误处理来掩盖构建或测试失败。
 - 不得引入 GPL-only 或 Commercial-only 依赖；所有新依赖在 PR 合并前必须验证许可证。
-- GitHub Issue、PR、commit、review、Codex 指令和验证摘要必须中文主体；英文只能作为技术前缀、路径、命令、API、协议名或专有名词。
+- GitHub Issue、PR、commit、review、Codex 指令和验证摘要必须中文主体；英文只能作为技术前缀、GitHub 自动化关键字、路径、命令、API、协议名或专有名词。
 
 详细制度入口：
 
@@ -117,10 +117,11 @@ ctest --test-dir build --output-on-failure
 
 ## 语言规则
 
-**中文主体，宽松例外。**
+**中文主体，工程语法例外。**
 
-- GitHub Issue 标题、Issue 正文、PR 标题、PR 正文、review 评论、Codex 指令、验证摘要、合并说明和 commit message 必须中文主体。
+- GitHub Issue 标题、Issue 正文、PR 标题、PR 正文、review 评论、Codex 指令、验证摘要、合并说明和 commit message 的自然语言说明必须中文主体。
 - commit message 可保留 `feat:`、`fix:`、`docs:`、`arch:`、`chore:` 等英文类型前缀，但冒号后的说明必须中文。
 - PR 标题可保留英文类型前缀，但主体必须中文，例如 `docs: 重写根目录 README`。
+- GitHub 自动化关键字属于工程语法，允许保留英文，例如 `Closes #779`、`Fixes #123`、`Refs #456`。
 - 路径、文件名、命令、API 名、许可证 ID、协议名、代码块内容等允许使用英文。
-- 若第三方工具自动生成英文元数据，提交前必须改写为中文主体。
+- 若第三方工具自动生成英文自然语言说明，提交前必须改写为中文主体；不要把 GitHub 机制语法强行翻译成中文。
