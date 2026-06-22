@@ -179,6 +179,12 @@ RowLayout {
                 onRenamePageRequested: function(index, newTitle) {
                     root.designerContext.renamePage(index, newTitle)
                 }
+                onMoveLeftRequested: function(index) {
+                    root.designerContext.movePageLeft(index)
+                }
+                onMoveRightRequested: function(index) {
+                    root.designerContext.movePageRight(index)
+                }
             }
 
             DesignerCanvasPanel {

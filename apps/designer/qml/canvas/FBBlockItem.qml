@@ -44,6 +44,10 @@ Rectangle {
     signal bringToFrontRequested(string fbName)
     /// @brief 用户请求将此块置于底层
     signal sendToBackRequested(string fbName)
+    /// @brief 用户请求上移一层
+    signal raiseLayerRequested(string fbName)
+    /// @brief 用户请求下移一层
+    signal lowerLayerRequested(string fbName)
 
     // ── 布局常量 ──
     readonly property real blockWidth: 160
@@ -301,6 +305,14 @@ Rectangle {
         MenuItem {
             text: "置于底层"
             onTriggered: root.sendToBackRequested(root.fbName)
+        }
+        MenuItem {
+            text: "上移一层"
+            onTriggered: root.raiseLayerRequested(root.fbName)
+        }
+        MenuItem {
+            text: "下移一层"
+            onTriggered: root.lowerLayerRequested(root.fbName)
         }
         MenuSeparator {}
         MenuItem {

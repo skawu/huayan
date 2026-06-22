@@ -9,9 +9,9 @@ import "../theme/HyDesignTokens.qml"
     \brief Alarm list display panel for the Huayan Runtime dashboard.
 
     Shows active alarms with time, severity level, tag source, and description.
-    Supports acknowledge button, auto-refresh via binding to alarmManager.
+    Supports acknowledge button, auto-refresh via binding to alarmService.
 
-    Connects to a C++ AlarmManager context property named \c alarmManager.
+    Connects to the C++ IAlarmService context property named \c alarmService.
 */
 
 Rectangle {
@@ -28,8 +28,8 @@ Rectangle {
     /// Maximum visible alarm entries (0 = no limit)
     property int maxVisible: 0
 
-    /// Reference to the AlarmManager context property
-    property var alarmManager: null
+    /// Reference to the IAlarmService context property
+    property var alarmService: null
 
     /// Background colors
     property color panelColor: "#0D1B2A"
@@ -51,6 +51,32 @@ Rectangle {
 
     /// Emitted when user clicks acknowledge all
     signal acknowledgeAllRequested()
+
+    // ── Helper Functions ───────────────────────────────────────
+
+    /// Compute unacknowledged count from active alarms
+    function unacknowledgedCount() {
+        if (!alarmService) return 0
+        var alarms = alarmService.activeAlarms()
+        var count = 0
+        for (var i = 0; i < alarms.length; i++) {
+            if (alarms[i].state !== 2) count++  // 2 = Acknowledged
+        }
+        return count
+    }
+
+    /// Map IAlarmService priority string to severity
+    function mapSeverity(priority) {
+        if (priority === "critical") return "critical"
+        if (priority === "high")     return "warning"
+        if (priority === "medium")   return "warning"
+        return "info"
+    }
+
+    /// Map state enum to acknowledged boolean
+    function isAcknowledged(state) {
+        return state === 2  // AlarmState::Acknowledged
+    }
 
     // ── Visual ─────────────────────────────────────────────────
 
@@ -97,7 +123,7 @@ Rectangle {
 
                 // Unacknowledged count badge
                 Rectangle {
-                    visible: alarmManager && alarmManager.unacknowledgedCount > 0
+                    visible: root.unacknowledgedCount() > 0
                     width: badgeText.width + 12
                     height: 20
                     radius: 10
@@ -107,7 +133,7 @@ Rectangle {
                     Text {
                         id: badgeText
                         anchors.centerIn: parent
-                        text: alarmManager ? alarmManager.unacknowledgedCount : "0"
+                        text: root.unacknowledgedCount()
                         color: "white"
                         font.pixelSize: 10
                         font.bold: true
@@ -123,7 +149,7 @@ Rectangle {
                     height: 24
                     radius: 4
                     color: "#1B5E20"
-                    visible: alarmManager && alarmManager.unacknowledgedCount > 0
+                    visible: root.unacknowledgedCount() > 0
                     anchors.verticalCenter: parent.verticalCenter
 
                     Text {
@@ -139,8 +165,12 @@ Rectangle {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            if (alarmManager) {
-                                alarmManager.acknowledgeAll()
+                            if (alarmService) {
+                                var alarms = alarmService.activeAlarms()
+                                for (var i = 0; i < alarms.length; i++) {
+                                    if (alarms[i].state !== 2)
+                                        alarmService.acknowledgeAlarm(alarms[i].id)
+                                }
                                 root.acknowledgeAllRequested()
                             }
                         }
@@ -167,9 +197,9 @@ Rectangle {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
-                            // Forces re-evaluation by setting alarmManager.reload
-                            if (alarmManager) {
-                                alarmManager.loadFromDisk()
+                            // Trigger re-evaluation of active alarms
+                            if (alarmService) {
+                                alarmListView.model = alarmService.activeAlarms()
                             }
                         }
                     }
@@ -179,11 +209,12 @@ Rectangle {
 
         // ── Column headers ─────────────────────────────────────
         Rectangle {
+            id: headerRow
             width: parent.width
             height: 28
             radius: 4
             color: "#1A293F"
-            visible: alarmManager && alarmManager.activeAlarms.length > 0
+            visible: alarmService && alarmService.activeAlarms().length > 0
 
             Row {
                 anchors.fill: parent
@@ -208,8 +239,8 @@ Rectangle {
             spacing: 2
 
             model: {
-                if (!alarmManager) return []
-                var alerts = alarmManager.activeAlarms
+                if (!alarmService) return []
+                var alerts = alarmService.activeAlarms()
                 if (root.maxVisible > 0 && alerts.length > root.maxVisible) {
                     return alerts.slice(0, root.maxVisible)
                 }
@@ -224,8 +255,8 @@ Rectangle {
                 height: 42
                 radius: 4
                 color: {
-                    if (!modelData.acknowledged) {
-                        var sev = modelData.severity || ""
+                    if (!isAcknowledged(modelData.state)) {
+                        var sev = mapSeverity(modelData.priority || "")
                         if (sev === "emergency") return "#3D0000"
                         if (sev === "critical") return "#2A1500"
                         return index % 2 === 0 ? root.rowColor : root.rowAltColor
@@ -245,14 +276,14 @@ Rectangle {
                         height: 22
                         radius: 4
                         anchors.verticalCenter: parent.verticalCenter
-                        color: severityBg(modelData.severity || "warning")
+                        color: severityBg(mapSeverity(modelData.priority || "warning"))
                         border.width: 1
-                        border.color: severityColor(modelData.severity || "warning")
+                        border.color: severityColor(mapSeverity(modelData.priority || "warning"))
 
                         Text {
                             anchors.centerIn: parent
-                            text: severityLabel(modelData.severity || "warning")
-                            color: severityColor(modelData.severity || "warning")
+                            text: severityLabel(mapSeverity(modelData.priority || "warning"))
+                            color: severityColor(mapSeverity(modelData.priority || "warning"))
                             font.pixelSize: 10
                             font.family: "Noto Sans SC"
                             font.bold: true
@@ -263,7 +294,7 @@ Rectangle {
                     Text {
                         width: 56
                         anchors.verticalCenter: parent.verticalCenter
-                        text: formatTimestamp(modelData.timestamp || 0)
+                        text: formatAlarmTime(modelData.triggeredAt)
                         color: root.mutedTextColor
                         font.pixelSize: 10
                         font.family: "Noto Sans SC"
@@ -273,7 +304,7 @@ Rectangle {
                     Text {
                         width: parent.width * 0.2
                         anchors.verticalCenter: parent.verticalCenter
-                        text: modelData.tagId || "?"
+                        text: modelData.tagName || "?"
                         color: root.textColor
                         font.pixelSize: 11
                         font.family: "Noto Sans SC"
@@ -298,24 +329,24 @@ Rectangle {
                         height: 22
                         radius: 4
                         anchors.verticalCenter: parent.verticalCenter
-                        color: modelData.acknowledged ? "#424242" : root.ackColor
-                        visible: !modelData.acknowledged
+                        color: isAcknowledged(modelData.state) ? "#424242" : root.ackColor
+                        visible: !isAcknowledged(modelData.state)
 
                         Text {
                             anchors.centerIn: parent
                             text: "确认"
-                            color: modelData.acknowledged ? "#9E9E9E" : "white"
+                            color: isAcknowledged(modelData.state) ? "#9E9E9E" : "white"
                             font.pixelSize: 10
                             font.family: "Noto Sans SC"
                         }
 
                         MouseArea {
                             anchors.fill: parent
-                            enabled: !modelData.acknowledged
+                            enabled: !isAcknowledged(modelData.state)
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                if (alarmManager && modelData.id) {
-                                    alarmManager.acknowledgeAlarm(modelData.id)
+                                if (alarmService && modelData.id) {
+                                    alarmService.acknowledgeAlarm(modelData.id)
                                     root.acknowledgeRequested(modelData.id)
                                 }
                             }
@@ -330,7 +361,7 @@ Rectangle {
                         color: "#616161"
                         font.pixelSize: 10
                         font.family: "Noto Sans SC"
-                        visible: modelData.acknowledged
+                        visible: isAcknowledged(modelData.state)
                         horizontalAlignment: Text.AlignHCenter
                     }
                 }
@@ -342,20 +373,20 @@ Rectangle {
                     anchors.bottom: parent.bottom
                     width: 3
                     color: {
-                        if (modelData.acknowledged) return "transparent"
-                        var sev = modelData.severity || ""
+                        if (isAcknowledged(modelData.state)) return "transparent"
+                        var sev = mapSeverity(modelData.priority || "")
                         if (sev === "emergency") return root.emergencyColor
                         if (sev === "critical") return root.criticalColor
                         if (sev === "warning") return root.warningColor
                         return "transparent"
                     }
                     radius: 2
-                    visible: !modelData.acknowledged
+                    visible: !isAcknowledged(modelData.state)
 
                     SequentialAnimation on opacity {
-                        running: !modelData.acknowledged &&
-                                 (modelData.severity === "emergency" ||
-                                  modelData.severity === "critical")
+                        running: !isAcknowledged(modelData.state) &&
+                                 (mapSeverity(modelData.priority || "") === "emergency" ||
+                                  mapSeverity(modelData.priority || "") === "critical")
                         loops: Animation.Infinite
                         NumberAnimation { to: 0.3; duration: 500; easing.type: EaseInOutQuad }
                         NumberAnimation { to: 1.0; duration: 500; easing.type: EaseInOutQuad }
@@ -379,7 +410,7 @@ Rectangle {
             color: root.mutedTextColor
             font.pixelSize: 12
             font.family: "Noto Sans SC"
-            visible: !alarmManager || alarmManager.activeAlarms.length === 0
+            visible: !alarmService || alarmService.activeAlarms().length === 0
         }
     }
 
@@ -406,9 +437,9 @@ Rectangle {
         return "信息"
     }
 
-    function formatTimestamp(ts) {
-        if (!ts || ts === 0) return "--:--"
-        var d = new Date(ts * 1000)
+    function formatAlarmTime(qdatetime) {
+        if (!qdatetime) return "--:--"
+        var d = new Date(qdatetime.getTime())
         var hh = d.getHours().toString().padStart(2, '0')
         var mm = d.getMinutes().toString().padStart(2, '0')
         var ss = d.getSeconds().toString().padStart(2, '0')

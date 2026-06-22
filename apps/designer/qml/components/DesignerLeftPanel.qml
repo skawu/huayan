@@ -29,6 +29,9 @@ Rectangle {
     signal togglePanelRequested
     signal widgetComponentDoubleClicked(string widgetType, string displayName)
 
+    // ── 组件库面板弹出（用于拖放源，非 section）──
+    property Item componentLibraryHost: null
+
     RowLayout {
         anchors.fill: parent
         spacing: 0
@@ -337,6 +340,34 @@ Rectangle {
                     }
                 }
 
+                // ── 组件库面板（独立 section）──
+                Item {
+                    id: componentLibrarySection
+                    visible: leftPanel.activeSection === "components"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+
+                    ComponentLibraryPanel {
+                        anchors.fill: parent
+                        panelColor: leftPanel.panelColor
+                        panelAltColor: panelAltColor
+                        panelSoftColor: panelSoftColor
+                        borderColor: leftPanel.borderColor
+                        accentColor: leftPanel.accentColor
+                        accentSoftColor: leftPanel.accentSoftColor
+                        inkColor: leftPanel.inkColor
+                        mutedInkColor: leftPanel.mutedInkColor
+                        highlightColor: leftPanel.highlightColor
+                        headingFont: leftPanel.headingFontFamily
+                        bodyFont: leftPanel.bodyFontFamily
+                        monoFont: leftPanel.monoFontFamily
+
+                        onDoubleClicked: function(widgetType, displayName) {
+                            leftPanel.widgetComponentDoubleClicked(widgetType, displayName)
+                        }
+                    }
+                }
+
                 Item {
                     visible: leftPanel.activeSection === "layers"
                     Layout.fillWidth: true
@@ -592,6 +623,8 @@ Rectangle {
             return "Outline"
         case "preview":
             return "Preview"
+        case "components":
+            return "组件库"
         case "deviceModel":
             return "设备模型"
         case "fbEditor":
@@ -613,6 +646,8 @@ Rectangle {
             return "Navigate page-level structure without leaving the canvas."
         case "preview":
             return "Keep runtime-facing template context visible without leaving the editor."
+        case "components":
+            return "浏览并拖拽控件到画布中。支持按分类筛选和名称搜索。"
         case "deviceModel":
             return "设备模型层级结构"
         case "fbEditor":

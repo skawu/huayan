@@ -216,6 +216,7 @@ Item {
                         }
                     }
 
+                    // ── 位置/大小（Position & Size）──
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: 26
@@ -228,7 +229,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             anchors.left: parent.left
                             anchors.leftMargin: 10
-                            text: "位置与大小"
+                            text: "位置/大小"
                             color: accentColor
                             font.pixelSize: 10
                             font.bold: true
@@ -243,7 +244,8 @@ Item {
                         opacity: 0.4
                     }
 
-                    Label { text: "Name"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
+                    // Name row
+                    Label { text: "名称"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
                     TextField {
                         Layout.fillWidth: true
                         enabled: selectedItem !== null
@@ -264,64 +266,522 @@ Item {
                         }
                     }
 
-                    Label { text: "X"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
-                    TextField {
+                    // X / Y in 2-column grid
+                    RowLayout {
                         Layout.fillWidth: true
-                        enabled: selectedItem !== null
-                        text: selectedItem ? Math.round(selectedItem.x).toString() : "0"
-                        color: inkColor
-                        background: Rectangle {
-                            radius: 10
-                            color: panelColor
-                            border.width: 1
-                            border.color: borderColor
+                        spacing: 8
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+                            Label { text: "X"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
+                            SpinBox {
+                                id: xSpin
+                                Layout.fillWidth: true
+                                implicitHeight: 30
+                                from: -9999; to: 99999
+                                editable: true
+                                enabled: selectedItem !== null
+                                value: selectedItem ? Math.round(selectedItem.x) : 0
+
+                                contentItem: Text {
+                                    text: xSpin.textFromValue(xSpin.value, xSpin.locale)
+                                    color: inkColor
+                                    font.pixelSize: 11
+                                    font.family: bodyFontFamily
+                                    verticalAlignment: Text.AlignVCenter
+                                    horizontalAlignment: Text.AlignLeft
+                                    leftPadding: 8
+                                }
+                                background: Rectangle {
+                                    radius: 8
+                                    color: panelColor
+                                    border.width: 1
+                                    border.color: borderColor
+                                }
+                                onValueModified: if (selectedItem) selectedItem.x = value
+                            }
                         }
-                        onEditingFinished: if (selectedItem) { selectedItem.x = parseWholeNumber(text, Math.round(selectedItem.x)) }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+                            Label { text: "Y"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
+                            SpinBox {
+                                id: ySpin
+                                Layout.fillWidth: true
+                                implicitHeight: 30
+                                from: -9999; to: 99999
+                                editable: true
+                                enabled: selectedItem !== null
+                                value: selectedItem ? Math.round(selectedItem.y) : 0
+
+                                contentItem: Text {
+                                    text: ySpin.textFromValue(ySpin.value, ySpin.locale)
+                                    color: inkColor
+                                    font.pixelSize: 11
+                                    font.family: bodyFontFamily
+                                    verticalAlignment: Text.AlignVCenter
+                                    horizontalAlignment: Text.AlignLeft
+                                    leftPadding: 8
+                                }
+                                background: Rectangle {
+                                    radius: 8
+                                    color: panelColor
+                                    border.width: 1
+                                    border.color: borderColor
+                                }
+                                onValueModified: if (selectedItem) selectedItem.y = value
+                            }
+                        }
                     }
 
-                    Label { text: "Y"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
-                    TextField {
+                    // Width / Height in 2-column grid
+                    RowLayout {
                         Layout.fillWidth: true
-                        enabled: selectedItem !== null
-                        text: selectedItem ? Math.round(selectedItem.y).toString() : "0"
-                        color: inkColor
-                        background: Rectangle {
-                            radius: 10
-                            color: panelColor
-                            border.width: 1
-                            border.color: borderColor
+                        spacing: 8
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+                            Label { text: "宽度"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
+                            SpinBox {
+                                id: wSpin
+                                Layout.fillWidth: true
+                                implicitHeight: 30
+                                from: 4; to: 99999
+                                editable: true
+                                enabled: selectedItem !== null
+                                value: selectedItem ? Math.round(selectedItem.width) : 140
+
+                                contentItem: Text {
+                                    text: wSpin.textFromValue(wSpin.value, wSpin.locale)
+                                    color: inkColor
+                                    font.pixelSize: 11
+                                    font.family: bodyFontFamily
+                                    verticalAlignment: Text.AlignVCenter
+                                    horizontalAlignment: Text.AlignLeft
+                                    leftPadding: 8
+                                }
+                                background: Rectangle {
+                                    radius: 8
+                                    color: panelColor
+                                    border.width: 1
+                                    border.color: borderColor
+                                }
+                                onValueModified: if (selectedItem) selectedItem.width = value
+                            }
                         }
-                        onEditingFinished: if (selectedItem) { selectedItem.y = parseWholeNumber(text, Math.round(selectedItem.y)) }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+                            Label { text: "高度"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
+                            SpinBox {
+                                id: hSpin
+                                Layout.fillWidth: true
+                                implicitHeight: 30
+                                from: 4; to: 99999
+                                editable: true
+                                enabled: selectedItem !== null
+                                value: selectedItem ? Math.round(selectedItem.height) : 92
+
+                                contentItem: Text {
+                                    text: hSpin.textFromValue(hSpin.value, hSpin.locale)
+                                    color: inkColor
+                                    font.pixelSize: 11
+                                    font.family: bodyFontFamily
+                                    verticalAlignment: Text.AlignVCenter
+                                    horizontalAlignment: Text.AlignLeft
+                                    leftPadding: 8
+                                }
+                                background: Rectangle {
+                                    radius: 8
+                                    color: panelColor
+                                    border.width: 1
+                                    border.color: borderColor
+                                }
+                                onValueModified: if (selectedItem) selectedItem.height = value
+                            }
+                        }
                     }
 
-                    Label { text: "Width"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
-                    TextField {
+                    // ── 外观（Appearance）──
+                    Rectangle {
                         Layout.fillWidth: true
-                        enabled: selectedItem !== null
-                        text: selectedItem ? Math.round(selectedItem.width).toString() : "140"
-                        color: inkColor
-                        background: Rectangle {
-                            radius: 10
-                            color: panelColor
-                            border.width: 1
-                            border.color: borderColor
+                        implicitHeight: 26
+                        radius: 8
+                        color: panelColor
+                        border.width: 1
+                        border.color: borderColor
+                        Layout.topMargin: 4
+
+                        Label {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left
+                            anchors.leftMargin: 10
+                            text: "外观"
+                            color: accentColor
+                            font.pixelSize: 10
+                            font.bold: true
+                            font.family: headingFontFamily
                         }
-                        onEditingFinished: if (selectedItem) { selectedItem.width = parseWholeNumber(text, Math.round(selectedItem.width)) }
                     }
 
-                    Label { text: "Height"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
-                    TextField {
+                    Rectangle {
                         Layout.fillWidth: true
+                        implicitHeight: 1
+                        color: accentColor
+                        opacity: 0.4
+                    }
+
+                    // Fill Color
+                    Label { text: "填充色"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Rectangle {
+                            id: colorPreview
+                            implicitWidth: 28
+                            implicitHeight: 28
+                            radius: 6
+                            color: selectedItem ? selectedItem.nodeFill : "#000000"
+                            border.width: 1
+                            border.color: borderColor
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: colorHexField.forceActiveFocus()
+                            }
+                        }
+
+                        TextField {
+                            id: colorHexField
+                            Layout.fillWidth: true
+                            enabled: selectedItem !== null
+                            text: selectedItem ? String(selectedItem.nodeFill) : "#000000"
+                            color: inkColor
+                            selectedTextColor: "#08111b"
+                            selectionColor: highlightColor
+                            font.family: bodyFontFamily
+                            font.pixelSize: 11
+
+                            background: Rectangle {
+                                radius: 8
+                                color: panelColor
+                                border.width: 1
+                                border.color: borderColor
+                            }
+
+                            onEditingFinished: {
+                                if (selectedItem && text.length > 0) {
+                                    // Validate hex color format
+                                    var colorStr = text.trim()
+                                    if (colorStr.charAt(0) !== '#') colorStr = '#' + colorStr
+                                    if (/^#[0-9a-fA-F]{6}$/.test(colorStr) || /^#[0-9a-fA-F]{3}$/.test(colorStr)) {
+                                        selectedItem.nodeFill = colorStr
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Opacity
+                    Label { text: "不透明度"; color: mutedInkColor; font.pixelSize: 10; font.family: bodyFontFamily }
+                    SpinBox {
+                        id: opacitySpin
+                        Layout.fillWidth: true
+                        implicitHeight: 30
+                        from: 0; to: 100
+                        stepSize: 5
+                        editable: true
                         enabled: selectedItem !== null
-                        text: selectedItem ? Math.round(selectedItem.height).toString() : "92"
-                        color: inkColor
+                        value: selectedItem ? Math.round((selectedItem.opacity !== undefined ? selectedItem.opacity : 1.0) * 100) : 100
+
+                        contentItem: Text {
+                            text: opacitySpin.textFromValue(opacitySpin.value, opacitySpin.locale) + "%"
+                            color: inkColor
+                            font.pixelSize: 11
+                            font.family: bodyFontFamily
+                            verticalAlignment: Text.AlignVCenter
+                            horizontalAlignment: Text.AlignLeft
+                            leftPadding: 8
+                        }
                         background: Rectangle {
-                            radius: 10
+                            radius: 8
                             color: panelColor
                             border.width: 1
                             border.color: borderColor
                         }
-                        onEditingFinished: if (selectedItem) { selectedItem.height = parseWholeNumber(text, Math.round(selectedItem.height)) }
+                        onValueModified: if (selectedItem) selectedItem.opacity = value / 100.0
+                    }
+
+                    // ── 数据绑定（Data Binding）──
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 26
+                        radius: 8
+                        color: panelColor
+                        border.width: 1
+                        border.color: borderColor
+                        Layout.topMargin: 4
+
+                        Label {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left
+                            anchors.leftMargin: 10
+                            text: "数据绑定"
+                            color: accentColor
+                            font.pixelSize: 10
+                            font.bold: true
+                            font.family: headingFontFamily
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 1
+                        color: accentColor
+                        opacity: 0.4
+                    }
+
+                    // Dynamic binding fields — shown only if nodeData.properties has relevant keys
+                    Label {
+                        visible: selectedItem && selectedItem.nodeData && selectedItem.nodeData.properties && selectedItem.nodeData.properties.tagBinding !== undefined
+                        text: "标签绑定"
+                        color: mutedInkColor
+                        font.pixelSize: 10
+                        font.family: bodyFontFamily
+                    }
+                    TextField {
+                        visible: selectedItem && selectedItem.nodeData && selectedItem.nodeData.properties && selectedItem.nodeData.properties.tagBinding !== undefined
+                        Layout.fillWidth: true
+                        enabled: selectedItem !== null
+                        text: selectedItem && selectedItem.nodeData && selectedItem.nodeData.properties ? String(selectedItem.nodeData.properties.tagBinding) : ""
+                        color: inkColor
+                        selectedTextColor: "#08111b"
+                        selectionColor: highlightColor
+                        font.family: bodyFontFamily
+                        font.pixelSize: 11
+                        background: Rectangle {
+                            radius: 8
+                            color: panelColor
+                            border.width: 1
+                            border.color: borderColor
+                        }
+                        onEditingFinished: {
+                            if (selectedItem && selectedItem.nodeData && selectedItem.nodeData.properties) {
+                                selectedItem.nodeData.properties.tagBinding = text
+                            }
+                        }
+                    }
+
+                    Label {
+                        visible: selectedItem && selectedItem.nodeData && selectedItem.nodeData.properties && selectedItem.nodeData.properties.dataSource !== undefined
+                        text: "数据源"
+                        color: mutedInkColor
+                        font.pixelSize: 10
+                        font.family: bodyFontFamily
+                    }
+                    TextField {
+                        visible: selectedItem && selectedItem.nodeData && selectedItem.nodeData.properties && selectedItem.nodeData.properties.dataSource !== undefined
+                        Layout.fillWidth: true
+                        enabled: selectedItem !== null
+                        text: selectedItem && selectedItem.nodeData && selectedItem.nodeData.properties ? String(selectedItem.nodeData.properties.dataSource) : ""
+                        color: inkColor
+                        selectedTextColor: "#08111b"
+                        selectionColor: highlightColor
+                        font.family: bodyFontFamily
+                        font.pixelSize: 11
+                        background: Rectangle {
+                            radius: 8
+                            color: panelColor
+                            border.width: 1
+                            border.color: borderColor
+                        }
+                        onEditingFinished: {
+                            if (selectedItem && selectedItem.nodeData && selectedItem.nodeData.properties) {
+                                selectedItem.nodeData.properties.dataSource = text
+                            }
+                        }
+                    }
+
+                    // Fallback when no binding props exist
+                    Label {
+                        visible: !(selectedItem && selectedItem.nodeData && selectedItem.nodeData.properties && (selectedItem.nodeData.properties.tagBinding !== undefined || selectedItem.nodeData.properties.dataSource !== undefined))
+                        text: "当前组件无可绑定属性"
+                        color: mutedInkColor
+                        font.pixelSize: 10
+                        font.family: bodyFontFamily
+                        font.italic: true
+                        Layout.topMargin: 4
+                    }
+
+                    // ── 行为（Behavior）──
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 26
+                        radius: 8
+                        color: panelColor
+                        border.width: 1
+                        border.color: borderColor
+                        Layout.topMargin: 4
+
+                        Label {
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.left: parent.left
+                            anchors.leftMargin: 10
+                            text: "行为"
+                            color: accentColor
+                            font.pixelSize: 10
+                            font.bold: true
+                            font.family: headingFontFamily
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 1
+                        color: accentColor
+                        opacity: 0.4
+                    }
+
+                    // Visible toggle
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Label {
+                            text: "可见"
+                            color: mutedInkColor
+                            font.pixelSize: 10
+                            font.family: bodyFontFamily
+                            Layout.fillWidth: true
+                        }
+
+                        Switch {
+                            id: visibleSwitch
+                            enabled: selectedItem !== null
+                            checked: selectedItem ? selectedItem.visible !== false : true
+
+                            indicator: Rectangle {
+                                implicitWidth: 40
+                                implicitHeight: 22
+                                x: visibleSwitch.leftPadding
+                                y: visibleSwitch.topPadding + (visibleSwitch.availableHeight - height) / 2
+                                radius: 11
+                                color: visibleSwitch.checked ? accentColor : "#2a3a4a"
+                                border.width: 1
+                                border.color: visibleSwitch.checked ? Qt.lighter(accentColor, 1.2) : borderColor
+
+                                Rectangle {
+                                    x: visibleSwitch.checked ? parent.width - width - 2 : 2
+                                    y: 2
+                                    width: 18
+                                    height: 18
+                                    radius: 9
+                                    color: visibleSwitch.enabled ? "#e6f0fb" : "#5a6a7a"
+                                    Behavior on x { NumberAnimation { duration: 120 } }
+                                }
+                            }
+
+                            onToggled: {
+                                if (selectedItem) selectedItem.visible = checked
+                            }
+                        }
+                    }
+
+                    // Enabled toggle
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Label {
+                            text: "启用"
+                            color: mutedInkColor
+                            font.pixelSize: 10
+                            font.family: bodyFontFamily
+                            Layout.fillWidth: true
+                        }
+
+                        Switch {
+                            id: enabledSwitch
+                            enabled: selectedItem !== null
+                            checked: selectedItem ? selectedItem.enabled !== false : true
+
+                            indicator: Rectangle {
+                                implicitWidth: 40
+                                implicitHeight: 22
+                                x: enabledSwitch.leftPadding
+                                y: enabledSwitch.topPadding + (enabledSwitch.availableHeight - height) / 2
+                                radius: 11
+                                color: enabledSwitch.checked ? accentColor : "#2a3a4a"
+                                border.width: 1
+                                border.color: enabledSwitch.checked ? Qt.lighter(accentColor, 1.2) : borderColor
+
+                                Rectangle {
+                                    x: enabledSwitch.checked ? parent.width - width - 2 : 2
+                                    y: 2
+                                    width: 18
+                                    height: 18
+                                    radius: 9
+                                    color: enabledSwitch.enabled ? "#e6f0fb" : "#5a6a7a"
+                                    Behavior on x { NumberAnimation { duration: 120 } }
+                                }
+                            }
+
+                            onToggled: {
+                                if (selectedItem) selectedItem.enabled = checked
+                            }
+                        }
+                    }
+
+                    // Locked toggle
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Label {
+                            text: "锁定"
+                            color: mutedInkColor
+                            font.pixelSize: 10
+                            font.family: bodyFontFamily
+                            Layout.fillWidth: true
+                        }
+
+                        Switch {
+                            id: lockedSwitch
+                            enabled: selectedItem !== null
+                            checked: selectedItem ? selectedItem.nodeLocked === true : false
+
+                            indicator: Rectangle {
+                                implicitWidth: 40
+                                implicitHeight: 22
+                                x: lockedSwitch.leftPadding
+                                y: lockedSwitch.topPadding + (lockedSwitch.availableHeight - height) / 2
+                                radius: 11
+                                color: lockedSwitch.checked ? accentColor : "#2a3a4a"
+                                border.width: 1
+                                border.color: lockedSwitch.checked ? Qt.lighter(accentColor, 1.2) : borderColor
+
+                                Rectangle {
+                                    x: lockedSwitch.checked ? parent.width - width - 2 : 2
+                                    y: 2
+                                    width: 18
+                                    height: 18
+                                    radius: 9
+                                    color: lockedSwitch.enabled ? "#e6f0fb" : "#5a6a7a"
+                                    Behavior on x { NumberAnimation { duration: 120 } }
+                                }
+                            }
+
+                            onToggled: {
+                                if (selectedItem) selectedItem.nodeLocked = checked
+                            }
+                        }
                     }
                 }
             }

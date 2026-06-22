@@ -11,7 +11,7 @@ import "../theme/HyDesignTokens.qml"
     \brief Dialog for configuring alarm rules for device tags.
 
     Supports HI (high), HI_HI (high-high), and ROC (rate of change) alarm types.
-    Connects to the C++ AlarmManager context property.
+    Connects to the C++ IAlarmService context property named \c alarmService.
 */
 
 Dialog {
@@ -19,8 +19,8 @@ Dialog {
 
     // ── Public Properties ──────────────────────────────────────
 
-    /// Reference to the AlarmManager
-    property var alarmManager: null
+    /// Reference to the IAlarmService
+    property var alarmService: null
 
     /// Tag ID to configure (area/device/tag)
     property string tagId: ""
@@ -51,6 +51,45 @@ Dialog {
 
     /// Emitted when a rule is deleted
     signal ruleDeleted(string ruleId)
+
+    // ── Helper functions ───────────────────────────────────────
+
+    /// Map alarm type string to AlarmCondition enum value
+    function conditionFromType(typeStr) {
+        switch (typeStr) {
+            case "HI":    return 0  // GreaterThan
+            case "HI_HI": return 2  // GreaterOrEqual
+            case "ROC":   return 6  // RateOfChange
+            default:      return 0
+        }
+    }
+
+    /// Map severity string to AlarmPriority enum value
+    function priorityFromSeverity(severity) {
+        switch (severity) {
+            case "warning":  return 0  // Low
+            case "critical": return 2  // High
+            case "emergency": return 3 // Critical
+            default:         return 1  // Medium
+        }
+    }
+
+    /// Build an AlarmRule JS object from form data
+    function buildAlarmRule(ruleId, tag, type, threshold, severity, deadband, desc) {
+        return {
+            id: ruleId,
+            tagName: tag,
+            condition: conditionFromType(type),
+            threshold: threshold,
+            priority: priorityFromSeverity(severity),
+            message: desc,
+            enabled: true,
+            hysteresis: deadband,
+            rocThreshold: 0.0,
+            rocWindowMs: 1000,
+            bitMask: 0
+        }
+    }
 
     // ── Dialog Setup ───────────────────────────────────────────
 
@@ -434,8 +473,8 @@ Dialog {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        if (alarmManager && root.editRuleId.length > 0) {
-                            alarmManager.removeRule(root.editRuleId)
+                        if (alarmService && root.editRuleId.length > 0) {
+                            alarmService.removeAlarmRule(root.editRuleId)
                             root.ruleDeleted(root.editRuleId)
                             root.close()
                         }
@@ -493,22 +532,24 @@ Dialog {
                         var deadband = parseFloat(deadbandInput.text) || 0
                         var desc = descInput.text.length > 0 ? descInput.text : ("Alarm: " + root.tagId)
 
-                        if (!alarmManager) {
-                            console.warn("AlarmConfigDialog: no alarmManager")
+                        if (!alarmService) {
+                            console.warn("AlarmConfigDialog: no alarmService")
                             return
                         }
 
                         var ruleId = ""
                         if (root.editRuleId.length > 0) {
-                            // Update existing rule
-                            alarmManager.updateRule(root.editRuleId, root.tagId,
-                                                     type, threshold, desc, severity, deadband)
+                            // Update existing rule: remove old, add new
+                            alarmService.removeAlarmRule(root.editRuleId)
                             ruleId = root.editRuleId
                         } else {
-                            // Create new rule
-                            ruleId = alarmManager.addRule(root.tagId, type,
-                                                           threshold, desc, severity, deadband)
+                            // Generate a new rule ID
+                            ruleId = "rule_" + Date.now() + "_" + Math.random().toString(36).substr(2, 6)
                         }
+
+                        var ruleObj = buildAlarmRule(ruleId, root.tagId, type, threshold,
+                                                     severity, deadband, desc)
+                        alarmService.addAlarmRule(ruleObj)
 
                         if (ruleId && ruleId.length > 0) {
                             root.ruleSaved(ruleId)
@@ -522,24 +563,34 @@ Dialog {
 
     // ── Load data for editing ──────────────────────────────────
     onEditRuleIdChanged: {
-        if (editRuleId.length > 0 && alarmManager) {
-            var rules = alarmManager.allRules
+        if (editRuleId.length > 0 && alarmService) {
+            var rules = alarmService.alarmRules()
             for (var i = 0; i < rules.length; i++) {
                 if (rules[i].id === editRuleId) {
-                    // Set form values from existing rule
+                    // Map condition enum to type string
+                    var condType = "HI"
+                    if (rules[i].condition === 2) condType = "HI_HI"       // GreaterOrEqual
+                    else if (rules[i].condition === 6) condType = "ROC"    // RateOfChange
+                    else if (rules[i].condition === 0) condType = "HI"     // GreaterThan
+
                     for (var j = 0; j < typeCombo.model.length; j++) {
-                        if (typeCombo.model[j].value === rules[i].type) {
+                        if (typeCombo.model[j].value === condType) {
                             typeCombo.currentIndex = j
                             break
                         }
                     }
                     thresholdInput.text = String(rules[i].threshold || 0)
-                    deadbandInput.text = String(rules[i].deadband || 0)
-                    descInput.text = rules[i].description || ""
-                    rocIntervalInput.text = String(rules[i].rocInterval || 10)
+                    deadbandInput.text = String(rules[i].hysteresis || 0)
+                    descInput.text = rules[i].message || ""
+                    rocIntervalInput.text = String(Math.round((rules[i].rocWindowMs || 1000) / 1000))
+
+                    // Map priority enum to severity
+                    var sev = "warning"
+                    if (rules[i].priority === 3) sev = "emergency"  // Critical
+                    else if (rules[i].priority === 2) sev = "critical" // High
 
                     for (var k = 0; k < severityCombo.model.length; k++) {
-                        if (severityCombo.model[k].value === rules[i].severity) {
+                        if (severityCombo.model[k].value === sev) {
                             severityCombo.currentIndex = k
                             break
                         }
