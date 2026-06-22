@@ -12,18 +12,18 @@
 #include "tags/HyTagValue.h"
 #include "messaging/bus/HyEmbeddedBus.h"
 
+#include <algorithm>
 #include <chrono>
 #include <iostream>
 #include <memory>
 #include <mutex>
 #include <set>
+#include <vector>
 
 using namespace Huayan::Tags;
 using namespace Huayan::Messaging;
 using namespace Huayan::Core;
 
-// WebSocket session manager that listens to tag value changes
-// and pushes JSON updates to all connected WebSocket clients.
 class WebSocketSessionManager : public HyTagValueListener {
 public:
     void addSession(QWebSocket* socket)
@@ -162,19 +162,17 @@ int main(int argc, char* argv[])
         port = 8080;
     }
 
-    // Core components
     HyEmbeddedBus bus;
     HyTagService tagService;
     WebSocketSessionManager wsManager;
+    std::vector<std::unique_ptr<QWebSocket>> webSocketSessions;
 
     tagService.setBus(&bus);
     tagService.addListener(&wsManager);
     bus.addListener(&tagService);
 
-    // HTTP server
     QHttpServer httpServer;
 
-    // POST /api/v1/tags - register a tag
     httpServer.route("/api/v1/tags", QHttpServerRequest::Method::Post,
         [&tagService](const QHttpServerRequest& request) {
             QJsonDocument doc = QJsonDocument::fromJson(request.body());
@@ -203,7 +201,6 @@ int main(int argc, char* argv[])
             return QHttpServerResponse(responseObj, QHttpServerResponse::StatusCode::Created);
         });
 
-    // GET /api/v1/tags - list all tags with values
     httpServer.route("/api/v1/tags", QHttpServerRequest::Method::Get,
         [&tagService](const QHttpServerRequest&) {
             QJsonArray arr;
@@ -220,7 +217,6 @@ int main(int argc, char* argv[])
             return QHttpServerResponse(body, QHttpServerResponse::StatusCode::Ok);
         });
 
-    // GET /api/v1/tags/:id - get a single tag
     httpServer.route("/api/v1/tags/<arg>", QHttpServerRequest::Method::Get,
         [&tagService](const QString& idStr, const QHttpServerRequest&) {
             const std::string id = idStr.toStdString();
@@ -235,7 +231,6 @@ int main(int argc, char* argv[])
             return QHttpServerResponse(obj, QHttpServerResponse::StatusCode::Ok);
         });
 
-    // WebSocket upgrade support for /api/v1/tags/stream
     httpServer.addWebSocketUpgradeVerifier(
         &httpServer,
         [](const QHttpServerRequest& request) {
@@ -248,17 +243,25 @@ int main(int argc, char* argv[])
     QObject::connect(&httpServer, &QAbstractHttpServer::newWebSocketConnection, [&]() {
         while (httpServer.hasPendingWebSocketConnections()) {
             auto socket = httpServer.nextPendingWebSocketConnection();
-            if (socket) {
-                wsManager.addSession(socket.get());
-                QObject::connect(socket.get(), &QWebSocket::disconnected,
-                    [&wsManager, raw = socket.get()]() {
-                        wsManager.removeSession(raw);
-                    });
+            if (!socket) {
+                continue;
             }
+            auto* raw = socket.get();
+            wsManager.addSession(raw);
+            QObject::connect(raw, &QWebSocket::disconnected,
+                [&wsManager, &webSocketSessions, raw]() {
+                    wsManager.removeSession(raw);
+                    webSocketSessions.erase(
+                        std::remove_if(webSocketSessions.begin(), webSocketSessions.end(),
+                            [raw](const std::unique_ptr<QWebSocket>& item) {
+                                return item.get() == raw;
+                            }),
+                        webSocketSessions.end());
+                });
+            webSocketSessions.push_back(std::move(socket));
         }
     });
 
-    // Start TCP server
     QTcpServer tcpServer;
     if (!tcpServer.listen(QHostAddress::Any, static_cast<quint16>(port))) {
         std::cerr << "Failed to start TCP server on port " << port << '\n';
