@@ -28,7 +28,7 @@ description: Agent capability for decomposing complex Huayan Issues into scoped 
 | GitHub Issue | GitHub Issue | 待分解的源 Issue，必须作为正式事实源。 |
 | GitHub PR | GitHub PR | 如任务来自 PR 复核，应以 PR 描述和评论为正式事实源。 |
 | 项目架构文档 | `docs/03-architecture/` 等长期文档 | 仅用于理解长期架构和模块边界。 |
-| AI 治理规范 | `docs/05-ai-project-os/` | 用于 Atomic Task、Owner Gate、证据和执行边界判断。 |
+| AI 治理规范 | `.ai-project-os/` | 用于 Atomic Task、Owner Gate、证据和执行边界判断。 |
 | 过程材料 | `.omo/`、聊天记录、临时草稿 | 只能作为参考材料，不能替代 GitHub Issue / PR 事实源。 |
 
 ## Outputs

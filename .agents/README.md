@@ -17,10 +17,10 @@
 
 ```text
 AGENTS.md
-  → docs/05-ai-project-os/README.md / README_CN.md
-  → docs/05-ai-project-os/ai-project-os-core.md
-  → docs/05-ai-project-os/huayan-implementation-profile.md
-  → docs/05-ai-project-os/tool-adapter-policy.md
+  → .ai-project-os/README.md / README_CN.md
+  → .ai-project-os/ai-project-os-core.md
+  → .ai-project-os/huayan-implementation-profile.md
+  → .ai-project-os/tool-adapter-policy.md
 ```
 
 含义：
@@ -53,8 +53,8 @@ AGENTS.md
 
 Skills 的准入、状态、风险等级、Owner Gate 和外部引用边界由以下文件治理：
 
-- `docs/05-ai-project-os/skills/skill-governance-standard.md`
-- `docs/05-ai-project-os/skills/skills-registry.md`
+- `.ai-project-os/skills/skill-governance-standard.md`
+- `.ai-project-os/skills/skills-registry.md`
 
 `.agents/README.md` 保留 Skills 快速索引；Registry 负责结构化治理清单。两者必须保持一致。
 
@@ -91,5 +91,5 @@ Skills 的准入、状态、风险等级、Owner Gate 和外部引用边界由�
 | screen-recording | Utility | 录制技术屏幕 |
 | screenshot-capture | Utility | 截图采集 |
 | spec-aligner | Review | 规格与实现对齐 |
-| ui-ux-pro-max | Design | 工业 Qt QML UI/UX 设计 |
+| ui-ux-pro-max | Design | 工业 Qt QML UI/UX 设计（规范源：`.opencode/skills/ui-ux-pro-max/`） |
 | validation | Core | 执行范围内验证 |

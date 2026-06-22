@@ -6,7 +6,7 @@ on:
     paths:
       - "AGENTS.md"
       - ".agents/**"
-      - "docs/05-ai-project-os/**"
+      - ".ai-project-os/**"
       - "tools/ai-governance/**"
       - ".github/workflows/ai-governance-smoke.yml"
   workflow_dispatch:
@@ -42,7 +42,7 @@ jobs:
           python tools/ai-governance/check_text_encoding.py \
             AGENTS.md \
             .agents/README.md \
-            docs/05-ai-project-os/skills/README.md \
+            .ai-project-os/skills/README.md \
             tools/ai-governance/check_agent_assets.py \
             tools/ai-governance/check_pr_writeback.py \
             tools/ai-governance/check_atomic_issue.py

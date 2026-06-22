@@ -32,4 +32,4 @@
 
 ## CI 分类
 
-详见 `docs/05-ai-project-os/ai-development-standard.md` §13。
+详见 `.ai-project-os/ai-development-standard.md` §13。

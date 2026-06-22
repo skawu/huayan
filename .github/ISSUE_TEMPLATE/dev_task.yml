@@ -86,10 +86,10 @@ body:
       description: Required context files. AI must read these before execution.
       value: |
         - AGENTS.md
-        - docs/05-ai-project-os/agent-handoff-index.md
-        - docs/05-ai-project-os/ai-development-standard.md
-        - docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md
-        - docs/05-ai-project-os/ai-project-os.md
+        - .ai-project-os/agent-handoff-index.md
+        - .ai-project-os/ai-development-standard.md
+        - .ai-project-os/atomic-task-local-validation-branch-cleanup.md
+        - .ai-project-os/ai-project-os.md
     validations:
       required: true
 

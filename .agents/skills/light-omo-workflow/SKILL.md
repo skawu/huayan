@@ -17,7 +17,7 @@ description: Run the Huayan OpenSpec + OpenCode + Oh-My-OpenAgent light workflow
 
 - GitHub Issue 编号。
 - `AGENTS.md`。
-- `docs/05-ai-project-os/huayan-light-omo-runbook.md`。
+- `.ai-project-os/huayan-light-omo-runbook.md`。
 - `.agents/templates/` 下的回写模板。
 
 ## Steps
