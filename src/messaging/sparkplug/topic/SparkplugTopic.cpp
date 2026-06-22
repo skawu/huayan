@@ -75,6 +75,11 @@ SparkplugTopic::SparkplugTopic(const std::string& topic)
     m_messageTypeStr = parts[4];
     m_messageType = parseMessageType(parts[4]);
 
+    if (m_messageType == SparkplugMessageType::UNKNOWN) {
+        throw std::invalid_argument(
+            "SparkplugTopic: unsupported message type '" + m_messageTypeStr + "': " + topic);
+    }
+
     // Optional 6th segment: metric name (DDATA/NDATA/CMD only)
     if (parts.size() >= 6) {
         if (m_messageType == SparkplugMessageType::DDATA ||
