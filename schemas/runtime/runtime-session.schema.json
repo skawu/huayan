@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Huayan Runtime Session",
+  "type": "object",
+  "required": ["projectId", "state"],
+  "properties": {
+    "projectId": {"type": "string"},
+    "state": {
+      "type": "string",
+      "enum": ["created", "loaded", "running", "stopped", "failed"]
+    },
+    "tagCount": {"type": "integer", "minimum": 0}
+  }
+}
