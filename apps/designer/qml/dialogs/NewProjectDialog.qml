@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "../app/DesignerAssetProjectCreator.js" as DesignerAssetProjectCreator
 import "../app/DesignerAssetTemplateFactory.js" as DesignerAssetTemplateFactory
 
 Popup {
@@ -18,11 +19,10 @@ Popup {
     property string headingFontFamily: "Bahnschrift"
     property string bodyFontFamily: "Segoe UI"
 
-    // Prefer explicit host injection from HyDesignerWindow. The parent fallback keeps standalone validation usable
-    // without relying on Popup.Window.window, which is not stable across overlay/window hosting modes.
+    // Explicit host injection point. The parent fallback keeps standalone validation usable.
     property var designerHost: (parent && parent.createNewProject) ? parent : null
 
-    // 资产目录接入点：后续由 C++ / QML bridge 注入 { templates, kits, components }。
+    // Asset catalog injection point: expected shape is { templates, kits, components }.
     property var assetCatalog: ({ templates: [], kits: [], components: [] })
 
     property var fallbackAssetTemplates: [
@@ -89,14 +89,18 @@ Popup {
         }
     ]
 
-    property var effectiveTemplates: (assetCatalog && assetCatalog.templates && assetCatalog.templates.length > 0)
-                                     ? assetCatalog.templates
-                                     : fallbackAssetTemplates
-    property var effectiveKits: (assetCatalog && assetCatalog.kits && assetCatalog.kits.length > 0)
-                                ? assetCatalog.kits
-                                : fallbackAssetKits
+    readonly property var effectiveTemplates: (assetCatalog && assetCatalog.templates && assetCatalog.templates.length > 0)
+                                             ? assetCatalog.templates
+                                             : fallbackAssetTemplates
+    readonly property var effectiveKits: (assetCatalog && assetCatalog.kits && assetCatalog.kits.length > 0)
+                                        ? assetCatalog.kits
+                                        : fallbackAssetKits
 
+    // Legacy compatibility signal. Existing HyDesignerWindow handlers can still consume this.
     signal projectCreated(string name, string author, string description, string version, string templateKey)
+
+    // Preferred asset-aware signal. Hosts can handle this and ignore the controller fallback if desired.
+    signal assetProjectRequested(var request)
 
     function templateLabel(templateItem) {
         return templateItem.label || templateItem.name || templateItem.id || "未命名模板"
@@ -121,70 +125,51 @@ Popup {
     }
 
     function selectedTemplate() {
+        if (!effectiveTemplates || effectiveTemplates.length === 0)
+            return ({ key: "overview-p0", id: "template.industrial.overview-p0", name: "工业集控总览模板" })
         if (templateListView.currentIndex < 0 || templateListView.currentIndex >= effectiveTemplates.length)
             return effectiveTemplates[0]
         return effectiveTemplates[templateListView.currentIndex]
     }
 
-    function applyAssetStarterItemsToDesigner(host, templateKeyValue, templateAssetIdValue) {
-        if (!host || !host.pages || host.pages.length === 0)
-            return false
-
-        var firstPage = DesignerAssetTemplateFactory.applyStarterItems(
-                    host.pages[0],
-                    templateKeyValue,
-                    templateAssetIdValue)
-        if (!firstPage || !firstPage.items || firstPage.items.length === 0)
-            return false
-
-        var nextPages = host.pages.slice()
-        nextPages[0] = firstPage
-        host.pages = nextPages
-
-        if (host.syncPageModel)
-            host.syncPageModel()
-        if (host.rebuildLibraryModel)
-            host.rebuildLibraryModel()
-        if (host.rebuildAssetModel)
-            host.rebuildAssetModel()
-        if (host.loadComponents)
-            host.loadComponents(firstPage.items)
-        if (host.fitCanvasToViewport)
-            host.fitCanvasToViewport()
-        return true
-    }
-
-    function createProject() {
+    function createRequest() {
         var templateItem = dialog.selectedTemplate()
         var key = dialog.templateKey(templateItem)
         var assetId = dialog.templateAssetId(templateItem)
-        var name = nameField.text.length > 0 ? nameField.text : "矿用生产集控原型"
-        var author = authorField.text
-        var desc = descField.text
-        var version = versionField.text.length > 0 ? versionField.text : "0.4.0-assets"
-        var host = dialog.designerHost
+        var enabledKits = templateItem.requiredKits || []
+        return {
+            name: nameField.text.length > 0 ? nameField.text : "矿用生产集控原型",
+            author: authorField.text,
+            description: descField.text,
+            version: versionField.text.length > 0 ? versionField.text : "0.4.0-assets",
+            templateKey: key,
+            templateAssetId: assetId,
+            enabledKits: enabledKits,
+            template: templateItem
+        }
+    }
 
-        if (host && host.createNewProject) {
-            host.createNewProject(name, author, desc, version, key)
-            var applied = dialog.applyAssetStarterItemsToDesigner(host, key, assetId)
-            if (host.designerState === "welcome")
-                host.designerState = "editor"
-            host.projectDirty = true
-            host.statusMessage = applied
-                    ? "Created asset project: " + name
-                    : "Created project: " + name
+    function createProject() {
+        var request = dialog.createRequest()
+        dialog.assetProjectRequested(request)
+
+        if (DesignerAssetProjectCreator.createWithHost(dialog.designerHost, request, DesignerAssetTemplateFactory)) {
             dialog.close()
             return
         }
 
-        dialog.projectCreated(name, author, desc, version, key)
+        dialog.projectCreated(request.name,
+                              request.author,
+                              request.description,
+                              request.version,
+                              request.templateKey)
         dialog.close()
     }
 
     modal: true
     dim: true
-    x: Math.round((parent.width - width) / 2)
-    y: Math.round((parent.height - height) / 2)
+    x: parent ? Math.round((parent.width - width) / 2) : 0
+    y: parent ? Math.round((parent.height - height) / 2) : 0
     width: 720
     height: 620
     padding: 0
@@ -392,7 +377,7 @@ Popup {
                     }
 
                     Label {
-                        text: effectiveTemplates.length + " 个模板"
+                        text: dialog.effectiveTemplates.length + " 个模板"
                         color: dialog.highlightColor
                         font.pixelSize: 11
                     }
@@ -578,6 +563,7 @@ Popup {
                     text: "创建工程"
                     implicitWidth: 112
                     implicitHeight: 36
+                    onClicked: dialog.createProject()
 
                     contentItem: Text {
                         text: createBtn.text
@@ -593,8 +579,6 @@ Popup {
                         radius: 10
                         color: createBtn.down ? Qt.lighter(dialog.highlightColor, 1.15) : dialog.highlightColor
                     }
-
-                    onClicked: dialog.createProject()
                 }
             }
         }
