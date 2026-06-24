@@ -10,7 +10,7 @@ Rectangle {
 
     property bool bottomPanelVisible: true
     property string activeBottomPanel: "output"
-    property string bottomPanelTitle: "Output"
+    property string bottomPanelTitle: "输出"
     property string bottomPanelText: ""
     property var tokens: SharedTokens.HySharedDesignTokens {}
     property color panelColor: tokens.colorBgPanelAlt
@@ -24,77 +24,166 @@ Rectangle {
     signal hideRequested()
 
     Layout.fillWidth: true
-    Layout.preferredHeight: 136
-    radius: tokens.radiusMd
+    Layout.preferredHeight: 156
+    radius: 0
     color: Qt.darker(panelColor, 1.08)
     border.width: tokens.borderThin
     border.color: borderColor
 
+    function tabTitleFor(key) {
+        if (key === "problems") return "问题"
+        if (key === "validation") return "校验"
+        if (key === "logs") return "日志"
+        if (key === "simulation") return "仿真结果"
+        return "输出"
+    }
+
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: tokens.spaceMd
-        spacing: tokens.spaceSm
+        anchors.margins: 0
+        spacing: 0
 
-        RowLayout {
+        Rectangle {
             Layout.fillWidth: true
-            spacing: tokens.spaceSm
+            implicitHeight: 36
+            color: root.panelColor
+            border.width: tokens.borderThin
+            border.color: root.borderColor
 
-            Repeater {
-                model: [
-                    { key: "output", label: "Output" },
-                    { key: "problems", label: "Problems" },
-                    { key: "validation", label: "Validation" },
-                    { key: "logs", label: "Logs" }
-                ]
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 8
+                anchors.rightMargin: 8
+                spacing: 4
 
-                delegate: Rectangle {
-                    required property var modelData
-                    implicitWidth: 92
-                    implicitHeight: 28
-                    radius: tokens.radiusSm
-                    color: activeBottomPanel === modelData.key ? panelSoftColor : "transparent"
-                    border.width: tokens.borderThin
-                    border.color: activeBottomPanel === modelData.key ? highlightColor : borderColor
+                Repeater {
+                    model: [
+                        { key: "problems", label: "问题", badge: "1" },
+                        { key: "validation", label: "校验", badge: "1" },
+                        { key: "logs", label: "日志", badge: "3" },
+                        { key: "output", label: "输出", badge: "" },
+                        { key: "simulation", label: "仿真结果", badge: "" }
+                    ]
 
-                    Text {
-                        anchors.centerIn: parent
-                        text: modelData.label
-                        color: activeBottomPanel === modelData.key ? inkColor : mutedInkColor
-                        font.pixelSize: tokens.fontSm
-                        font.bold: activeBottomPanel === modelData.key
-                        font.family: bodyFontFamily
+                    delegate: Rectangle {
+                        required property var modelData
+                        implicitWidth: modelData.key === "simulation" ? 96 : 76
+                        implicitHeight: 32
+                        radius: 0
+                        color: root.activeBottomPanel === modelData.key ? root.panelSoftColor : "transparent"
+                        border.width: root.activeBottomPanel === modelData.key ? tokens.borderThin : 0
+                        border.color: root.activeBottomPanel === modelData.key ? root.highlightColor : root.borderColor
+
+                        RowLayout {
+                            anchors.centerIn: parent
+                            spacing: 5
+
+                            Text {
+                                text: modelData.label
+                                color: root.activeBottomPanel === modelData.key ? root.inkColor : root.mutedInkColor
+                                font.pixelSize: tokens.fontSm
+                                font.bold: root.activeBottomPanel === modelData.key
+                                font.family: root.bodyFontFamily
+                            }
+
+                            Rectangle {
+                                visible: modelData.badge.length > 0
+                                implicitWidth: 18
+                                implicitHeight: 16
+                                radius: 8
+                                color: modelData.key === "problems" ? "#5a1f22" : modelData.key === "validation" ? "#5a451c" : "#1d3a54"
+                                border.width: 1
+                                border.color: modelData.key === "problems" ? "#ef5350" : modelData.key === "validation" ? "#f2b84b" : root.highlightColor
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: modelData.badge
+                                    color: modelData.key === "problems" ? "#ff8f8f" : modelData.key === "validation" ? "#ffd27a" : root.inkColor
+                                    font.pixelSize: 10
+                                    font.family: root.bodyFontFamily
+                                    font.bold: true
+                                }
+                            }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            onClicked: {
+                                root.activeBottomPanel = modelData.key
+                                root.bottomPanelTitle = root.tabTitleFor(modelData.key)
+                            }
+                        }
                     }
+                }
 
-                    MouseArea {
+                Item { Layout.fillWidth: true }
+
+                Rectangle {
+                    implicitWidth: 210
+                    implicitHeight: 26
+                    radius: 4
+                    color: "#0b1219"
+                    border.width: 1
+                    border.color: "#162633"
+
+                    RowLayout {
                         anchors.fill: parent
-                        onClicked: root.activeBottomPanel = modelData.key
+                        anchors.leftMargin: 8
+                        anchors.rightMargin: 8
+                        spacing: 6
+                        Text { text: "✕ 错误 1"; color: "#ff7474"; font.pixelSize: 11; font.family: root.bodyFontFamily }
+                        Text { text: "△ 警告 1"; color: "#f6c15b"; font.pixelSize: 11; font.family: root.bodyFontFamily }
+                        Text { text: "ⓘ 信息 3"; color: "#8dbdff"; font.pixelSize: 11; font.family: root.bodyFontFamily }
                     }
                 }
-            }
 
-            Item { Layout.fillWidth: true }
-            Label { text: bottomPanelTitle; color: mutedInkColor; font.pixelSize: tokens.fontXs; font.family: bodyFontFamily }
-            Button {
-                id: hideButton
-                text: "Hide"
-                implicitWidth: 64
-                onClicked: root.hideRequested()
+                Button {
+                    id: clearButton
+                    text: "清空"
+                    implicitWidth: 58
+                    implicitHeight: 26
 
-                contentItem: Text {
-                    text: hideButton.text
-                    color: inkColor
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                    font.pixelSize: root.tokens.fontXs
-                    font.family: bodyFontFamily
-                    font.bold: true
+                    contentItem: Text {
+                        text: clearButton.text
+                        color: root.inkColor
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        font.pixelSize: root.tokens.fontXs
+                        font.family: root.bodyFontFamily
+                        font.bold: true
+                    }
+
+                    background: Rectangle {
+                        radius: 4
+                        color: root.panelSoftColor
+                        border.width: root.tokens.borderThin
+                        border.color: root.borderColor
+                    }
                 }
 
-                background: Rectangle {
-                    radius: root.tokens.radiusSm
-                    color: root.panelColor
-                    border.width: root.tokens.borderThin
-                    border.color: root.borderColor
+                Button {
+                    id: hideButton
+                    text: "隐藏"
+                    implicitWidth: 58
+                    implicitHeight: 26
+                    onClicked: root.hideRequested()
+
+                    contentItem: Text {
+                        text: hideButton.text
+                        color: root.inkColor
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        font.pixelSize: root.tokens.fontXs
+                        font.family: root.bodyFontFamily
+                        font.bold: true
+                    }
+
+                    background: Rectangle {
+                        radius: 4
+                        color: root.panelSoftColor
+                        border.width: root.tokens.borderThin
+                        border.color: root.borderColor
+                    }
                 }
             }
         }
@@ -102,7 +191,7 @@ Rectangle {
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            radius: tokens.radiusSm
+            radius: 0
             color: "#0b1219"
             border.width: tokens.borderThin
             border.color: "#162633"
@@ -112,7 +201,7 @@ Rectangle {
                 anchors.margins: tokens.spaceSm
                 readOnly: true
                 wrapMode: TextArea.WrapAnywhere
-                text: bottomPanelText
+                text: root.bottomPanelText.length > 0 ? root.bottomPanelText : "10:24:01.123  信息  运行  工程加载成功\n10:24:02.345  信息  仿真  仿真已启动\n10:24:05.678  警告  校验  点位 设备.电流 在 3#皮带机 中未绑定\n10:24:06.789  错误  绑定  绑定表达式错误：设备.带速 对象不存在\n10:24:10.234  信息  发布  发布配置检查完成，未发现问题"
                 color: "#c4d2df"
                 selectByMouse: true
                 font.pixelSize: tokens.fontSm
