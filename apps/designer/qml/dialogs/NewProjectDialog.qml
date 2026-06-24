@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Window
 import "../app/DesignerAssetTemplateFactory.js" as DesignerAssetTemplateFactory
 
 Popup {
@@ -18,6 +17,10 @@ Popup {
     property color mutedInkColor: "#8da5bf"
     property string headingFontFamily: "Bahnschrift"
     property string bodyFontFamily: "Segoe UI"
+
+    // Prefer explicit host injection from HyDesignerWindow. The parent fallback keeps standalone validation usable
+    // without relying on Popup.Window.window, which is not stable across overlay/window hosting modes.
+    property var designerHost: (parent && parent.createNewProject) ? parent : null
 
     // 资产目录接入点：后续由 C++ / QML bridge 注入 { templates, kits, components }。
     property var assetCatalog: ({ templates: [], kits: [], components: [] })
@@ -123,31 +126,31 @@ Popup {
         return effectiveTemplates[templateListView.currentIndex]
     }
 
-    function applyAssetStarterItemsToDesigner(designerWindow, templateKeyValue, templateAssetIdValue) {
-        if (!designerWindow || !designerWindow.pages || designerWindow.pages.length === 0)
+    function applyAssetStarterItemsToDesigner(host, templateKeyValue, templateAssetIdValue) {
+        if (!host || !host.pages || host.pages.length === 0)
             return false
 
         var firstPage = DesignerAssetTemplateFactory.applyStarterItems(
-                    designerWindow.pages[0],
+                    host.pages[0],
                     templateKeyValue,
                     templateAssetIdValue)
         if (!firstPage || !firstPage.items || firstPage.items.length === 0)
             return false
 
-        var nextPages = designerWindow.pages.slice()
+        var nextPages = host.pages.slice()
         nextPages[0] = firstPage
-        designerWindow.pages = nextPages
+        host.pages = nextPages
 
-        if (designerWindow.syncPageModel)
-            designerWindow.syncPageModel()
-        if (designerWindow.rebuildLibraryModel)
-            designerWindow.rebuildLibraryModel()
-        if (designerWindow.rebuildAssetModel)
-            designerWindow.rebuildAssetModel()
-        if (designerWindow.loadComponents)
-            designerWindow.loadComponents(firstPage.items)
-        if (designerWindow.fitCanvasToViewport)
-            designerWindow.fitCanvasToViewport()
+        if (host.syncPageModel)
+            host.syncPageModel()
+        if (host.rebuildLibraryModel)
+            host.rebuildLibraryModel()
+        if (host.rebuildAssetModel)
+            host.rebuildAssetModel()
+        if (host.loadComponents)
+            host.loadComponents(firstPage.items)
+        if (host.fitCanvasToViewport)
+            host.fitCanvasToViewport()
         return true
     }
 
@@ -159,15 +162,15 @@ Popup {
         var author = authorField.text
         var desc = descField.text
         var version = versionField.text.length > 0 ? versionField.text : "0.4.0-assets"
-        var designerWindow = dialog.Window.window
+        var host = dialog.designerHost
 
-        if (designerWindow && designerWindow.createNewProject) {
-            designerWindow.createNewProject(name, author, desc, version, key)
-            var applied = dialog.applyAssetStarterItemsToDesigner(designerWindow, key, assetId)
-            if (designerWindow.designerState === "welcome")
-                designerWindow.designerState = "editor"
-            designerWindow.projectDirty = true
-            designerWindow.statusMessage = applied
+        if (host && host.createNewProject) {
+            host.createNewProject(name, author, desc, version, key)
+            var applied = dialog.applyAssetStarterItemsToDesigner(host, key, assetId)
+            if (host.designerState === "welcome")
+                host.designerState = "editor"
+            host.projectDirty = true
+            host.statusMessage = applied
                     ? "Created asset project: " + name
                     : "Created project: " + name
             dialog.close()
