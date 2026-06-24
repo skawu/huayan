@@ -7,31 +7,28 @@ import QtQuick.Layouts
 
 /**
  * @file HyRuntimeApp.qml
- * @brief Huayan SCADA Runtime 顶层应用入口
+ * @brief Huayan Runtime 顶层应用入口
  *
- * 状态机管理 Runtime 启动生命周期：
- *   welcome  →  loading  →  running
- *                              ↓
- *                           error
+ * Runtime 无参数启动时不再停留在空白欢迎页，而是进入工业资产预览工程。
+ * 该 QML 过渡层与 C++ 资产入口保持同一资产 ID 命名：
+ * - template.pump-station.overview
+ * - kit.pump-station.monitoring
+ * - component.industrial.pump
+ * - component.industrial.metric-card
  *
- * - welcome:  无参数启动时显示欢迎页/工程选择器
- * - loading:  加载 .hy 工程文件时显示加载中
- * - running:  主界面 HyRuntimeWindow 正常运行
- * - error:    QML 加载失败或工程加载失败时显示错误页
+ * 后续接入 `huayan::runtime::assets::resolveDefaultBuiltinIndustrialTemplate()` 后，
+ * 可以把这里的 assetPreviewProjectDocument 替换为 C++ 运行计划生成结果。
  */
 
 ApplicationWindow {
     id: root
-    title: "Huayan SCADA Runtime"
+    title: "Huayan Runtime"
     width: 1280
     height: 800
     visible: true
     color: "#081119"
     flags: Qt.Window
 
-    // ============================================================
-    // 状态枚举
-    // ============================================================
     enum State {
         Welcome,
         Loading,
@@ -41,13 +38,152 @@ ApplicationWindow {
 
     property int appState: 0
     property string errorMessage: ""
+
+    readonly property var assetPreviewProjectDocument: ({
+        project: {
+            id: "runtime.asset-preview.project",
+            name: "泵站监控总览模板",
+            assetTemplateId: "template.pump-station.overview",
+            enabledKits: ["kit.pump-station.monitoring"],
+            entryPageId: "page-pump-station-overview",
+            designResolution: { width: 1920, height: 1080 },
+            pages: [
+                {
+                    id: "page-pump-station-overview",
+                    title: "泵站监控总览",
+                    templateType: "overview-p0",
+                    width: 1920,
+                    height: 1080,
+                    background: { color: "#08111a" },
+                    items: [
+                        {
+                            id: "asset-metric-pressure",
+                            assetId: "component.industrial.metric-card",
+                            type: "IndustrialMetricCard",
+                            x: 96,
+                            y: 90,
+                            width: 240,
+                            height: 120,
+                            properties: {
+                                title: "出口压力",
+                                unit: "MPa",
+                                value: 1.28,
+                                status: "normal"
+                            },
+                            bindingModels: [
+                                {
+                                    id: "bind.asset.pressure",
+                                    targetProperty: "value",
+                                    sourceRef: "pump.pressure",
+                                    sourcePath: "value",
+                                    valueType: "double",
+                                    fallback: 1.28,
+                                    fromStructuredModel: true
+                                }
+                            ]
+                        },
+                        {
+                            id: "asset-metric-flow",
+                            assetId: "component.industrial.metric-card",
+                            type: "IndustrialMetricCard",
+                            x: 360,
+                            y: 90,
+                            width: 240,
+                            height: 120,
+                            properties: {
+                                title: "实时流量",
+                                unit: "m³/h",
+                                value: 86.5,
+                                status: "normal"
+                            },
+                            bindingModels: [
+                                {
+                                    id: "bind.asset.flow",
+                                    targetProperty: "value",
+                                    sourceRef: "pump.flow",
+                                    sourcePath: "value",
+                                    valueType: "double",
+                                    fallback: 86.5,
+                                    fromStructuredModel: true
+                                }
+                            ]
+                        },
+                        {
+                            id: "asset-pump-01",
+                            assetId: "component.industrial.pump",
+                            type: "IndustrialPump",
+                            x: 690,
+                            y: 280,
+                            width: 220,
+                            height: 150,
+                            properties: {
+                                title: "1# 排水泵",
+                                unitName: "P-01",
+                                running: true,
+                                fault: false,
+                                pressure: 1.28,
+                                flow: 86.5
+                            },
+                            bindingModels: [
+                                {
+                                    id: "bind.asset.pump.running",
+                                    targetProperty: "running",
+                                    sourceRef: "pump.running",
+                                    sourcePath: "value",
+                                    valueType: "bool",
+                                    fallback: true,
+                                    fromStructuredModel: true
+                                },
+                                {
+                                    id: "bind.asset.pump.fault",
+                                    targetProperty: "fault",
+                                    sourceRef: "pump.fault",
+                                    sourcePath: "value",
+                                    valueType: "bool",
+                                    fallback: false,
+                                    fromStructuredModel: true
+                                }
+                            ],
+                            actionModels: [
+                                {
+                                    id: "action.asset.pump.start",
+                                    trigger: "start",
+                                    type: "writeTag",
+                                    target: "pump.start",
+                                    value: true,
+                                    permission: "operator",
+                                    enabled: true
+                                },
+                                {
+                                    id: "action.asset.pump.stop",
+                                    trigger: "stop",
+                                    type: "writeTag",
+                                    target: "pump.stop",
+                                    value: true,
+                                    permission: "operator",
+                                    enabled: true
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    id: "page-pump-station-trend",
+                    title: "泵站趋势与告警",
+                    templateType: "detail",
+                    width: 1920,
+                    height: 1080,
+                    background: { color: "#08111a" },
+                    items: []
+                }
+            ]
+        }
+    })
+
     property var projectDocument: (typeof runtimeProjectDocument !== "undefined" && runtimeProjectDocument)
                                   ? runtimeProjectDocument
-                                  : ({})
+                                  : assetPreviewProjectDocument
 
-    // ============================================================
-    // 状态切换
-    // ============================================================
     function enterWelcome() {
         appState = 0
         errorMessage = ""
@@ -69,9 +205,6 @@ ApplicationWindow {
         console.warn("RuntimeApp entered error state:", errorMessage)
     }
 
-    // ============================================================
-    // 初始化 — 根据 projectDocument 决定初始状态
-    // ============================================================
     Component.onCompleted: {
         var hasProject = false
         try {
@@ -79,21 +212,15 @@ ApplicationWindow {
                            projectDocument.project.pages &&
                            projectDocument.project.pages.length > 0)
         } catch (e) {
-            // projectDocument 可能未定义或格式异常
         }
 
         if (hasProject) {
-            // 有工程文件 → 直接进入 running
             enterRunning()
         } else {
-            // 无参数启动 → 进入 welcome，显示欢迎页
             enterWelcome()
         }
     }
 
-    // ============================================================
-    // Welcome 状态 — 欢迎页 / 工程选择器
-    // ============================================================
     Rectangle {
         anchors.fill: parent
         visible: root.appState === 0
@@ -111,7 +238,7 @@ ApplicationWindow {
 
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: "Huayan SCADA Runtime"
+                text: "Huayan Runtime"
                 color: "#dbe8f2"
                 font.pixelSize: 32
                 font.bold: true
@@ -119,36 +246,16 @@ ApplicationWindow {
 
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: "V1.0.0.0"
-                color: "#7e97ac"
-                font.pixelSize: 16
-            }
-
-            Rectangle {
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: 200
-                height: 1
-                color: "#214767"
-            }
-
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: "No project loaded."
+                text: "No project loaded. Builtin industrial asset preview is available."
                 color: "#94afc3"
                 font.pixelSize: 14
             }
 
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: "Use --project <file.hy> to load a project."
-                color: "#7e97ac"
-                font.pixelSize: 12
-            }
-
             Button {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: "Enter Preview Mode"
+                text: "进入工业资产预览"
                 onClicked: {
+                    root.projectDocument = root.assetPreviewProjectDocument
                     root.enterRunning()
                 }
                 background: Rectangle {
@@ -168,9 +275,6 @@ ApplicationWindow {
         }
     }
 
-    // ============================================================
-    // Loading 状态 — 加载中
-    // ============================================================
     Rectangle {
         anchors.fill: parent
         visible: root.appState === 1
@@ -194,9 +298,6 @@ ApplicationWindow {
         }
     }
 
-    // ============================================================
-    // Running 状态 — 主界面
-    // ============================================================
     HyRuntimeWindow {
         id: runtimeWindow
         anchors.fill: parent
@@ -204,9 +305,6 @@ ApplicationWindow {
         projectDocument: root.projectDocument
     }
 
-    // ============================================================
-    // Error 状态 — 错误页
-    // ============================================================
     Rectangle {
         anchors.fill: parent
         visible: root.appState === 3
