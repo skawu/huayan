@@ -117,9 +117,6 @@ function starterItemsForTemplate(templateKey, templateAssetId) {
     if (assetId === "template.pump-station.overview" || key === "template.pump-station.overview")
         return pumpStationOverviewStarterItems()
 
-    if (key === "overview-p0")
-        return pumpStationOverviewStarterItems()
-
     return []
 }
 
