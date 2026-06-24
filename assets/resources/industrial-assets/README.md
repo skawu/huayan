@@ -1,3 +1,10 @@
+---
+Status: Draft
+Language: zh-CN
+Maintainer: Huayan Project
+Last updated: 2026-06-24
+---
+
 # Huayan industrial assets
 
 该目录存放可被 Designer / Runtime 消费的内置工业资产样例。
