@@ -76,6 +76,15 @@ public:
                                           page.id + ":" + componentRef.id.value);
                     continue;
                 }
+
+                auto componentValidation = validator.validateComponent(*component);
+                if (!componentValidation.ok()) {
+                    for (const auto& issue : componentValidation.issues) {
+                        result.validation.add(issue.code, issue.message, issue.path);
+                    }
+                    continue;
+                }
+
                 pagePlan.components.push_back(RuntimeComponentAssetPlan{
                     .itemId = component->id.value,
                     .componentType = component->type,
