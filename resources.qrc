@@ -2,6 +2,7 @@
     <qresource prefix="/">
         <file alias="designer/qml/app/HyDesignerApp.qml">apps/designer/qml/app/HyDesignerApp.qml</file>
         <file alias="designer/qml/app/HyDesignerWindow.qml">apps/designer/qml/app/HyDesignerWindow.qml</file>
+        <file alias="designer/qml/app/HyPrototypeReviewApp.qml">apps/designer/qml/app/HyPrototypeReviewApp.qml</file>
         <file alias="designer/qml/components/DesignerBindingsActionsPanel.qml">apps/designer/qml/components/DesignerBindingsActionsPanel.qml</file>
         <file alias="designer/qml/components/DesignerBottomPanel.qml">apps/designer/qml/components/DesignerBottomPanel.qml</file>
         <file alias="designer/qml/components/DesignerCanvasToolbar.qml">apps/designer/qml/components/DesignerCanvasToolbar.qml</file>
