@@ -3,18 +3,18 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 
-/// @brief 组件库面板 — WidgetMetaRegistry 中注册的所有控件类型
+/// @brief 组件库面板 — 支持 WidgetMetaRegistry 与工业资产组件目录
 ///
-/// 按分类浏览（数据展示 / 状态反馈 / 操作入口 / 工业设备）和搜索过滤。
-/// 支持拖拽放到画布 DropArea 创建新实例，也支持双击以默认位置插入。
+/// 组件来源优先级：
+/// 1. assetComponents：来自 DesignerAssetCatalogSnapshot.components 的资产组件投影；
+/// 2. widgetFactory.availableWidgets()：现有 WidgetMetaRegistry 组件目录。
+///
+/// 这样可以在不破坏现有拖拽组件库的前提下，逐步迁移为资产驱动。
 Item {
     id: root
 
-    // ── 公共属性 ──
-    /// widgetFactory.availableWidgets() 返回的完整列表 (QVariantList)
-    property var allWidgets: typeof widgetFactory !== "undefined" && widgetFactory.availableWidgets
-        ? widgetFactory.availableWidgets()
-        : []
+    property var assetComponents: []
+    property var allWidgets: root.effectiveWidgets()
 
     property color panelColor: "#101a26"
     property color panelAltColor: "#0d1621"
@@ -29,48 +29,100 @@ Item {
     property string bodyFont: "Segoe UI"
     property string monoFont: "Cascadia Mono"
 
-    // ── WidgetMeta 分类定义 ──
     readonly property var categories: [
         { key: "all",            label: "全部" },
+        { key: "数据组件",       label: "数据组件" },
+        { key: "设备组件",       label: "设备组件" },
+        { key: "告警组件",       label: "告警组件" },
+        { key: "趋势组件",       label: "趋势组件" },
+        { key: "视频组件",       label: "视频组件" },
         { key: "数据展示",       label: "数据展示" },
         { key: "状态反馈",       label: "状态反馈" },
         { key: "操作入口",       label: "操作入口" },
         { key: "工业设备",       label: "工业设备" }
     ]
 
-    /// 分类颜色映射
+    function normalizeAssetComponent(entry) {
+        if (!entry)
+            return ({})
+
+        return {
+            id: entry.id || entry.assetId || entry.type || "",
+            assetId: entry.id || entry.assetId || "",
+            type: entry.type || entry.qmlTypeName || entry.id || "",
+            displayName: entry.name || entry.displayName || entry.type || entry.id || "未命名组件",
+            category: entry.category || "工业资产",
+            description: entry.description || "",
+            qmlTypeName: entry.qmlTypeName || entry.type || "",
+            runtimeEntryUri: entry.runtimeEntryUri || "",
+            designerEntryUri: entry.designerEntryUri || "",
+            defaultSize: {
+                width: entry.defaultWidth || (entry.defaultSize ? entry.defaultSize.width : 160) || 160,
+                height: entry.defaultHeight || (entry.defaultSize ? entry.defaultSize.height : 100) || 100
+            },
+            defaultProperties: entry.defaultProperties || {},
+            fromAssetCatalog: true
+        }
+    }
+
+    function effectiveWidgets() {
+        if (root.assetComponents && root.assetComponents.length > 0) {
+            var assetResult = []
+            for (var i = 0; i < root.assetComponents.length; ++i)
+                assetResult.push(root.normalizeAssetComponent(root.assetComponents[i]))
+            return assetResult
+        }
+
+        return typeof widgetFactory !== "undefined" && widgetFactory.availableWidgets
+            ? widgetFactory.availableWidgets()
+            : []
+    }
+
     function categoryColor(cat) {
         switch (cat) {
+        case "数据组件":
         case "数据展示":   return "#4dabf7"
         case "状态反馈":   return "#fcc419"
         case "操作入口":   return "#20c997"
+        case "设备组件":
         case "工业设备":   return "#9775fa"
+        case "告警组件":   return "#ff6f6f"
+        case "趋势组件":   return "#2dc6ff"
+        case "视频组件":   return "#4bd6a3"
         default:           return root.accentColor
         }
     }
 
     function categoryBgColor(cat) {
         switch (cat) {
+        case "数据组件":
         case "数据展示":   return Qt.rgba(0.3, 0.67, 0.97, 0.15)
         case "状态反馈":   return Qt.rgba(0.99, 0.77, 0.10, 0.15)
         case "操作入口":   return Qt.rgba(0.13, 0.78, 0.59, 0.15)
+        case "设备组件":
         case "工业设备":   return Qt.rgba(0.6, 0.4, 1.0, 0.15)
+        case "告警组件":   return Qt.rgba(1.0, 0.35, 0.35, 0.15)
+        case "趋势组件":   return Qt.rgba(0.18, 0.78, 1.0, 0.15)
+        case "视频组件":   return Qt.rgba(0.3, 0.84, 0.64, 0.15)
         default:           return Qt.rgba(0.13, 0.78, 0.59, 0.15)
         }
     }
 
-    /// 分类首字母缩写
     function categoryInitial(cat) {
         switch (cat) {
+        case "数据组件":
         case "数据展示":   return "D"
         case "状态反馈":   return "S"
         case "操作入口":   return "O"
+        case "设备组件":
         case "工业设备":   return "E"
+        case "告警组件":   return "A"
+        case "趋势组件":   return "T"
+        case "视频组件":   return "V"
         default:           return "W"
         }
     }
 
-    /// 为每个组件生成尺寸摘要文本
     function sizeSummary(entry) {
         if (entry.defaultSize) {
             var w = entry.defaultSize.width || entry.defaultSize.Width || 0
@@ -80,17 +132,12 @@ Item {
         return ""
     }
 
-    // ── 过滤后模型 ──
     property var filteredModel: []
-
-    // ── 状态 ──
     property string searchText: ""
     property string activeCategory: "all"
 
-    /// 通知父级双击插入
     signal doubleClicked(string widgetType, string displayName)
 
-    // ── 过滤逻辑 ──
     function updateFilter() {
         var result = []
         var source = root.allWidgets
@@ -100,16 +147,19 @@ Item {
         }
         for (var i = 0; i < source.length; i++) {
             var entry = source[i]
-            var name = entry.displayName || entry.type || ""
+            var name = entry.displayName || entry.name || entry.type || ""
             var typeStr = entry.type || ""
             var cat = entry.category || ""
-            var qmlName = entry.qmlTypeName || ""
+            var qmlName = entry.qmlTypeName || entry.type || ""
+            var desc = entry.description || ""
 
+            var query = root.searchText.toLowerCase()
             var matchSearch = root.searchText.length === 0
-                || name.toLowerCase().indexOf(root.searchText.toLowerCase()) >= 0
-                || typeStr.toLowerCase().indexOf(root.searchText.toLowerCase()) >= 0
+                || name.toLowerCase().indexOf(query) >= 0
+                || typeStr.toLowerCase().indexOf(query) >= 0
+                || desc.toLowerCase().indexOf(query) >= 0
                 || cat.indexOf(root.searchText) >= 0
-                || qmlName.toLowerCase().indexOf(root.searchText.toLowerCase()) >= 0
+                || qmlName.toLowerCase().indexOf(query) >= 0
             var matchCategory = root.activeCategory === "all" || cat === root.activeCategory
             if (matchSearch && matchCategory) {
                 result.push(entry)
@@ -119,23 +169,21 @@ Item {
     }
 
     function reloadWidgets() {
-        root.allWidgets = typeof widgetFactory !== "undefined" && widgetFactory.availableWidgets
-            ? widgetFactory.availableWidgets()
-            : []
+        root.allWidgets = root.effectiveWidgets()
         root.updateFilter()
     }
 
-    Component.onCompleted: root.updateFilter()
+    Component.onCompleted: root.reloadWidgets()
 
     onSearchTextChanged: root.updateFilter()
     onActiveCategoryChanged: root.updateFilter()
+    onAssetComponentsChanged: root.reloadWidgets()
     onAllWidgetsChanged: root.updateFilter()
 
     ColumnLayout {
         anchors.fill: parent
         spacing: 8
 
-        // ── 搜索框 ──
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 30
@@ -169,7 +217,7 @@ Item {
                     Text {
                         anchors.fill: parent
                         visible: parent.text.length === 0
-                        text: "搜索组件..."
+                        text: "搜索组件 / 资产..."
                         color: root.mutedInkColor
                         font: parent.font
                         elide: Text.ElideRight
@@ -178,7 +226,6 @@ Item {
             }
         }
 
-        // ── 分类过滤按钮 ──
         RowLayout {
             Layout.fillWidth: true
             spacing: 4
@@ -214,7 +261,6 @@ Item {
             }
         }
 
-        // ── 分隔线 + 计数 ──
         RowLayout {
             Layout.fillWidth: true
             spacing: 4
@@ -226,14 +272,13 @@ Item {
             }
 
             Text {
-                text: root.filteredModel.length + " 个组件"
+                text: root.filteredModel.length + (root.assetComponents && root.assetComponents.length > 0 ? " 个资产组件" : " 个组件")
                 color: root.mutedInkColor
                 font.pixelSize: 9
                 font.family: root.bodyFont
             }
         }
 
-        // ── 组件列表 ──
         ListView {
             id: libraryList
             Layout.fillWidth: true
@@ -246,13 +291,12 @@ Item {
                 required property var modelData
                 required property int index
                 width: ListView.view.width
-                implicitHeight: 52
+                implicitHeight: 58
                 radius: 6
                 color: root.panelAltColor
                 border.width: 1
-                border.color: root.borderColor
+                border.color: modelData.fromAssetCatalog ? root.accentColor : root.borderColor
 
-                // ── 拖拽支持 ──
                 Drag.active: dragHandler.active
                 Drag.hotSpot.x: 80
                 Drag.hotSpot.y: 26
@@ -265,12 +309,15 @@ Item {
                     onActiveChanged: {
                         if (active) {
                             var widgetInfo = {
+                                id: modelData.id || "",
+                                assetId: modelData.assetId || "",
                                 type: modelData.type || "",
                                 displayName: modelData.displayName || modelData.type || "",
                                 category: modelData.category || "",
                                 qmlTypeName: modelData.qmlTypeName || modelData.type || "",
                                 name: modelData.type || "",
-                                defaultProperties: modelData.defaultProperties || {}
+                                defaultProperties: modelData.defaultProperties || {},
+                                fromAssetCatalog: !!modelData.fromAssetCatalog
                             }
                             parent.Drag.mimeData = {
                                 "application/x-widget-component": JSON.stringify(widgetInfo)
@@ -285,10 +332,9 @@ Item {
                     anchors.margins: 8
                     spacing: 8
 
-                    // 类型图标（分类首字母）
                     Rectangle {
-                        implicitWidth: 28
-                        implicitHeight: 28
+                        implicitWidth: 30
+                        implicitHeight: 30
                         radius: 6
                         color: categoryBgColor(modelData.category || "")
 
@@ -306,12 +352,28 @@ Item {
                         Layout.fillWidth: true
                         spacing: 2
 
-                        Text {
-                            text: modelData.displayName || modelData.type || ""
-                            color: root.inkColor
-                            font.pixelSize: 11
-                            font.bold: true
-                            font.family: root.bodyFont
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: modelData.displayName || modelData.name || modelData.type || ""
+                                color: root.inkColor
+                                font.pixelSize: 11
+                                font.bold: true
+                                font.family: root.bodyFont
+                                elide: Text.ElideRight
+                            }
+
+                            Text {
+                                visible: !!modelData.fromAssetCatalog
+                                text: "ASSET"
+                                color: root.accentColor
+                                font.pixelSize: 8
+                                font.bold: true
+                                font.family: root.monoFont
+                            }
                         }
 
                         Text {
@@ -327,7 +389,6 @@ Item {
                             Layout.fillWidth: true
                         }
 
-                        // 默认尺寸摘要
                         Text {
                             text: sizeSummary(modelData)
                             visible: text.length > 0
@@ -337,7 +398,6 @@ Item {
                         }
                     }
 
-                    // 拖拽手柄图标
                     Rectangle {
                         implicitWidth: 20
                         implicitHeight: 20
@@ -353,7 +413,6 @@ Item {
                     }
                 }
 
-                // 双击插入
                 MouseArea {
                     anchors.fill: parent
                     hoverEnabled: true
@@ -361,7 +420,7 @@ Item {
                     onDoubleClicked: {
                         root.doubleClicked(
                             modelData.type || "",
-                            modelData.displayName || modelData.type || ""
+                            modelData.displayName || modelData.name || modelData.type || ""
                         )
                     }
                 }
@@ -372,7 +431,6 @@ Item {
                 policy: ScrollBar.AsNeeded
             }
 
-            // 空结果占位
             Rectangle {
                 anchors.fill: parent
                 visible: root.filteredModel.length === 0
@@ -393,7 +451,7 @@ Item {
                     Text {
                         Layout.alignment: Qt.AlignHCenter
                         visible: root.allWidgets.length === 0 && root.searchText.length === 0
-                        text: "widgetFactory 不可用"
+                        text: "未接入 assetComponents 或 widgetFactory"
                         color: Qt.rgba(1, 0.5, 0.3, 0.6)
                         font.pixelSize: 9
                         font.family: root.bodyFont

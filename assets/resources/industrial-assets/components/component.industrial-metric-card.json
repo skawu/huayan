@@ -1,0 +1,41 @@
+{
+  "id": "component.industrial.metric-card",
+  "type": "IndustrialMetricCard",
+  "name": "工业指标卡片",
+  "version": "0.1.0",
+  "category": "数据组件",
+  "description": "用于显示产量、压力、流量、温度等关键运行指标。",
+  "designerEntryUri": "qrc:/designer/qml/components/DesignerInfoCard.qml",
+  "runtimeEntryUri": "qrc:/runtime/qml/components/common/HyMetricCard.qml",
+  "defaultSize": {
+    "width": 240,
+    "height": 120
+  },
+  "editableProperties": [
+    {
+      "id": "title",
+      "name": "标题",
+      "valueType": "string",
+      "defaultValue": "实时压力"
+    },
+    {
+      "id": "unit",
+      "name": "单位",
+      "valueType": "string",
+      "defaultValue": "MPa"
+    }
+  ],
+  "bindableProperties": [
+    {
+      "id": "value",
+      "name": "实时值",
+      "valueType": "double"
+    },
+    {
+      "id": "quality",
+      "name": "数据质量",
+      "valueType": "string"
+    }
+  ],
+  "actions": []
+}

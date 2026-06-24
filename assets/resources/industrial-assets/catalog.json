@@ -1,0 +1,16 @@
+{
+  "id": "catalog.huayan.industrial-assets",
+  "name": "Huayan Industrial Asset Catalog",
+  "version": "0.1.0",
+  "description": "Builtin industrial templates, kits and components for Designer and Runtime.",
+  "templates": [
+    "templates/template.pump-station-overview.json"
+  ],
+  "kits": [
+    "kits/kit.pump-station-monitoring.json"
+  ],
+  "components": [
+    "components/component.industrial-pump.json",
+    "components/component.industrial-metric-card.json"
+  ]
+}

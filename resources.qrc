@@ -2,6 +2,8 @@
     <qresource prefix="/">
         <file alias="designer/qml/app/HyDesignerApp.qml">apps/designer/qml/app/HyDesignerApp.qml</file>
         <file alias="designer/qml/app/HyDesignerWindow.qml">apps/designer/qml/app/HyDesignerWindow.qml</file>
+        <file alias="designer/qml/app/DesignerAssetTemplateFactory.js">apps/designer/qml/app/DesignerAssetTemplateFactory.js</file>
+        <file alias="designer/qml/app/DesignerAssetProjectCreator.js">apps/designer/qml/app/DesignerAssetProjectCreator.js</file>
         <file alias="designer/qml/components/DesignerBindingsActionsPanel.qml">apps/designer/qml/components/DesignerBindingsActionsPanel.qml</file>
         <file alias="designer/qml/components/DesignerBottomPanel.qml">apps/designer/qml/components/DesignerBottomPanel.qml</file>
         <file alias="designer/qml/components/DesignerCanvasToolbar.qml">apps/designer/qml/components/DesignerCanvasToolbar.qml</file>
@@ -151,6 +153,11 @@
         <file>assets/resources/backgrounds/bg_dark_panel.svg</file>
         <file>assets/resources/backgrounds/bg_card_texture.svg</file>
         <file>assets/resources/backgrounds/bg_monitor_deco.svg</file>
+        <file alias="assets/resources/industrial-assets/catalog.json">assets/resources/industrial-assets/catalog.json</file>
+        <file alias="assets/resources/industrial-assets/components/component.industrial-pump.json">assets/resources/industrial-assets/components/component.industrial-pump.json</file>
+        <file alias="assets/resources/industrial-assets/components/component.industrial-metric-card.json">assets/resources/industrial-assets/components/component.industrial-metric-card.json</file>
+        <file alias="assets/resources/industrial-assets/kits/kit.pump-station-monitoring.json">assets/resources/industrial-assets/kits/kit.pump-station-monitoring.json</file>
+        <file alias="assets/resources/industrial-assets/templates/template.pump-station-overview.json">assets/resources/industrial-assets/templates/template.pump-station-overview.json</file>
         <file alias="runtime/qml/components/video/IndustrialVideoP0JointBand.qml">apps/runtime/qml/components/video/IndustrialVideoP0JointBand.qml</file>
         <file alias="runtime/templates/IndustrialOverviewTemplate.qml">apps/runtime/templates/IndustrialOverviewTemplate.qml</file>
         <file alias="runtime/templates/IndustrialOverviewP0Template.qml">apps/runtime/templates/IndustrialOverviewP0Template.qml</file>

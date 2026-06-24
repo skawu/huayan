@@ -1,0 +1,69 @@
+{
+  "id": "component.industrial.pump",
+  "type": "IndustrialPump",
+  "name": "工业泵",
+  "version": "0.1.0",
+  "category": "设备组件",
+  "description": "用于泵站、排水、供液等场景的泵设备运行组件。",
+  "designerEntryUri": "qrc:/designer/qml/components/DesignerInfoCard.qml",
+  "runtimeEntryUri": "qrc:/runtime/qml/components/process/IndustrialEquipmentBlock.qml",
+  "defaultSize": {
+    "width": 180,
+    "height": 120
+  },
+  "editableProperties": [
+    {
+      "id": "title",
+      "name": "标题",
+      "valueType": "string",
+      "defaultValue": "1# 水泵"
+    },
+    {
+      "id": "unitName",
+      "name": "设备编号",
+      "valueType": "string",
+      "defaultValue": "P-01"
+    }
+  ],
+  "bindableProperties": [
+    {
+      "id": "running",
+      "name": "运行状态",
+      "valueType": "bool"
+    },
+    {
+      "id": "fault",
+      "name": "故障状态",
+      "valueType": "bool"
+    },
+    {
+      "id": "pressure",
+      "name": "压力",
+      "valueType": "double",
+      "unit": "MPa"
+    },
+    {
+      "id": "flow",
+      "name": "流量",
+      "valueType": "double",
+      "unit": "m³/h"
+    }
+  ],
+  "actions": [
+    {
+      "id": "start",
+      "name": "启动",
+      "permission": "operator"
+    },
+    {
+      "id": "stop",
+      "name": "停止",
+      "permission": "operator"
+    },
+    {
+      "id": "reset",
+      "name": "复位",
+      "permission": "maintainer"
+    }
+  ]
+}
