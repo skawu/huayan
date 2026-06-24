@@ -43,8 +43,13 @@ public:
             return false;
         }
         const auto id = definition.id.value;
+        const auto existing = components_.find(id);
+        if (existing != components_.end() && existing->second.type != definition.type) {
+            componentIdByType_.erase(existing->second.type);
+        }
+        const auto type = definition.type;
         components_[id] = std::move(definition);
-        componentIdByType_[components_[id].type] = id;
+        componentIdByType_[type] = id;
         return true;
     }
 
