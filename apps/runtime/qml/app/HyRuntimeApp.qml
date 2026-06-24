@@ -7,7 +7,7 @@ import QtQuick.Layouts
 
 /**
  * @file HyRuntimeApp.qml
- * @brief Huayan SCADA Runtime 顶层应用入口
+ * @brief Huayan Runtime 顶层应用入口
  *
  * 状态机管理 Runtime 启动生命周期：
  *   welcome  →  loading  →  running
@@ -22,7 +22,7 @@ import QtQuick.Layouts
 
 ApplicationWindow {
     id: root
-    title: "Huayan SCADA Runtime"
+    title: "Huayan Runtime"
     width: 1280
     height: 800
     visible: true
@@ -45,9 +45,6 @@ ApplicationWindow {
                                   ? runtimeProjectDocument
                                   : ({})
 
-    // ============================================================
-    // 状态切换
-    // ============================================================
     function enterWelcome() {
         appState = 0
         errorMessage = ""
@@ -69,9 +66,6 @@ ApplicationWindow {
         console.warn("RuntimeApp entered error state:", errorMessage)
     }
 
-    // ============================================================
-    // 初始化 — 根据 projectDocument 决定初始状态
-    // ============================================================
     Component.onCompleted: {
         var hasProject = false
         try {
@@ -79,21 +73,15 @@ ApplicationWindow {
                            projectDocument.project.pages &&
                            projectDocument.project.pages.length > 0)
         } catch (e) {
-            // projectDocument 可能未定义或格式异常
         }
 
         if (hasProject) {
-            // 有工程文件 → 直接进入 running
             enterRunning()
         } else {
-            // 无参数启动 → 进入 welcome，显示欢迎页
             enterWelcome()
         }
     }
 
-    // ============================================================
-    // Welcome 状态 — 欢迎页 / 工程选择器
-    // ============================================================
     Rectangle {
         anchors.fill: parent
         visible: root.appState === 0
@@ -111,7 +99,7 @@ ApplicationWindow {
 
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: "Huayan SCADA Runtime"
+                text: "Huayan Runtime"
                 color: "#dbe8f2"
                 font.pixelSize: 32
                 font.bold: true
@@ -168,9 +156,6 @@ ApplicationWindow {
         }
     }
 
-    // ============================================================
-    // Loading 状态 — 加载中
-    // ============================================================
     Rectangle {
         anchors.fill: parent
         visible: root.appState === 1
@@ -194,9 +179,6 @@ ApplicationWindow {
         }
     }
 
-    // ============================================================
-    // Running 状态 — 主界面
-    // ============================================================
     HyRuntimeWindow {
         id: runtimeWindow
         anchors.fill: parent
@@ -204,9 +186,6 @@ ApplicationWindow {
         projectDocument: root.projectDocument
     }
 
-    // ============================================================
-    // Error 状态 — 错误页
-    // ============================================================
     Rectangle {
         anchors.fill: parent
         visible: root.appState === 3
