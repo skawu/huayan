@@ -5,8 +5,8 @@
   "version": "0.1.0",
   "category": "设备组件",
   "description": "用于泵站、排水、供液等场景的泵设备运行组件。",
-  "designerEntryUri": "qrc:/huayan/designer/components/IndustrialPumpPreview.qml",
-  "runtimeEntryUri": "qrc:/huayan/runtime/components/IndustrialPumpRuntime.qml",
+  "designerEntryUri": "qrc:/designer/qml/components/DesignerInfoCard.qml",
+  "runtimeEntryUri": "qrc:/runtime/qml/components/process/IndustrialEquipmentBlock.qml",
   "defaultSize": {
     "width": 180,
     "height": 120
