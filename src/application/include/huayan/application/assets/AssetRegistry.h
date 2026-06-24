@@ -3,7 +3,6 @@
 #include <huayan/domain/assets/Asset.h>
 
 #include <optional>
-#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -120,14 +119,6 @@ private:
     std::unordered_map<std::string, KitDefinition> kits_;
     std::unordered_map<std::string, ComponentDefinition> components_;
     std::unordered_map<std::string, std::string> componentIdByType_;
-};
-
-class IAssetCatalogProvider {
-public:
-    virtual ~IAssetCatalogProvider() = default;
-    [[nodiscard]] virtual std::span<const domain::assets::TemplateDefinition> templates() const = 0;
-    [[nodiscard]] virtual std::span<const domain::assets::KitDefinition> kits() const = 0;
-    [[nodiscard]] virtual std::span<const domain::assets::ComponentDefinition> components() const = 0;
 };
 
 }  // namespace huayan::application::assets
