@@ -80,7 +80,7 @@ public:
                 auto componentValidation = validator.validateComponent(*component);
                 if (!componentValidation.ok()) {
                     for (const auto& issue : componentValidation.issues) {
-                        result.validation.add(issue.code, issue.message, issue.path);
+                        result.validation.add(issue.code, issue.message, issue.assetId);
                     }
                     continue;
                 }
