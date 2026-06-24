@@ -47,8 +47,6 @@ add_library(HuayanShared STATIC
     core/services/impl/memorytrendservice.h
     core/services/impl/historyservice.cpp
     core/services/impl/historyservice.h
-    core/services/impl/modbusclient.cpp
-    core/services/impl/modbusclient.h
     core/project/projectmodel.cpp
     core/project/projectmodel.h
     core/project/projectdocument.cpp
@@ -83,6 +81,8 @@ if(HUAYAN_BUILD_MODBUS)
         PRIVATE
         core/services/impl/modbusadapter.cpp
         core/services/impl/modbusadapter.h
+        core/services/impl/modbusclient.cpp
+        core/services/impl/modbusclient.h
     )
     target_link_libraries(HuayanShared PUBLIC libmodbus)
     target_compile_definitions(HuayanShared PUBLIC HUAYAN_BUILD_MODBUS=1)
