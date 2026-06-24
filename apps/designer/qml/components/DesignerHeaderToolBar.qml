@@ -40,43 +40,69 @@ ToolBar {
     signal toggleModeRequested()
 
     padding: 0
-    implicitHeight: 52
+    implicitHeight: 88
 
     background: Rectangle {
-        color: Qt.darker(root.panelColor, 1.12)
+        color: Qt.darker(root.panelColor, 1.18)
         border.width: 1
         border.color: root.borderColor
     }
 
     component HeaderButton: Button {
         id: headerBtn
-        implicitHeight: 34
-        implicitWidth: 96
+        implicitHeight: 48
+        implicitWidth: 66
         padding: 0
 
-        contentItem: Text {
-            text: headerBtn.text
-            color: headerBtn.down ? "#08111b" : "#dbe6f3"
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            font.pixelSize: 13
-            font.family: root.bodyFontFamily
-            font.bold: true
+        contentItem: ColumnLayout {
+            spacing: 2
+            anchors.fill: parent
+
+            Text {
+                Layout.alignment: Qt.AlignHCenter
+                text: headerBtn.propertyIcon
+                color: headerBtn.down ? "#08111b" : (headerBtn.enabled ? root.highlightColor : root.mutedInkColor)
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                font.pixelSize: 17
+                font.family: root.bodyFontFamily
+                font.bold: true
+            }
+
+            Text {
+                Layout.alignment: Qt.AlignHCenter
+                text: headerBtn.text
+                color: headerBtn.down ? "#08111b" : (headerBtn.enabled ? "#dbe6f3" : root.mutedInkColor)
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                font.pixelSize: 11
+                font.family: root.bodyFontFamily
+                font.bold: true
+            }
         }
 
+        property string propertyIcon: "□"
+
         background: Rectangle {
-            radius: 10
+            radius: 4
             color: headerBtn.down ? root.highlightColor
                 : headerBtn.hovered ? Qt.lighter(root.panelSoftColor, 1.08)
-                : root.panelColor
-            border.width: 1
+                : "transparent"
+            border.width: headerBtn.hovered || headerBtn.down ? 1 : 0
             border.color: headerBtn.down ? Qt.lighter(root.highlightColor, 1.15) : root.borderColor
         }
     }
 
+    component MenuItemLabel: Label {
+        color: root.inkColor
+        font.pixelSize: 12
+        font.family: root.bodyFontFamily
+        padding: 0
+    }
+
     component HeaderComboBox: ComboBox {
         id: headerCombo
-        implicitHeight: 38
+        implicitHeight: 30
 
         delegate: ItemDelegate {
             id: comboDelegate
@@ -122,7 +148,7 @@ ToolBar {
         }
 
         background: Rectangle {
-            radius: 10
+            radius: 4
             color: root.panelColor
             border.width: 1
             border.color: root.borderColor
@@ -133,7 +159,7 @@ ToolBar {
             width: headerCombo.width
             padding: 4
             background: Rectangle {
-                radius: 12
+                radius: 8
                 color: root.panelAltColor
                 border.width: 1
                 border.color: root.borderColor
@@ -147,86 +173,142 @@ ToolBar {
         }
     }
 
-    RowLayout {
+    ColumnLayout {
         anchors.fill: parent
-        anchors.leftMargin: 12
-        anchors.rightMargin: 12
-        spacing: 6
-
-        HeaderButton { text: "新建"; implicitWidth: 62; onClicked: root.newProjectRequested() }
-        HeaderButton { text: "打开"; implicitWidth: 62; onClicked: root.openProjectRequested() }
-        HeaderButton { text: "保存"; implicitWidth: 62; onClicked: root.saveProjectRequested() }
-        HeaderButton { text: "导出"; implicitWidth: 56; onClicked: root.exportProjectRequested() }
-        HeaderButton { text: "运行"; implicitWidth: 62; onClicked: root.runProjectRequested() }
-
-        HeaderButton {
-            text: root.modeOnline ? "在线" : "离线"
-            implicitWidth: 56
-            onClicked: root.toggleModeRequested()
-        }
-
-        HeaderButton { text: "撤销"; implicitWidth: 56; enabled: root.canUndo; onClicked: root.undoRequested() }
-        HeaderButton { text: "重做"; implicitWidth: 56; enabled: root.canRedo; onClicked: root.redoRequested() }
+        spacing: 0
 
         Rectangle {
-            implicitWidth: 1
-            implicitHeight: 24
-            color: root.borderColor
-        }
-
-        Label {
-            text: root.currentProjectName + (root.projectDirty ? " ●" : "")
-            color: root.inkColor
-            font.pixelSize: 13
-            font.bold: true
-            font.family: root.headingFontFamily
-        }
-
-        Label {
-            text: root.currentProjectFile.length > 0 ? root.currentProjectFile : "未保存工程"
-            color: root.mutedInkColor
-            font.pixelSize: 11
-            font.family: root.bodyFontFamily
-            elide: Text.ElideMiddle
-            Layout.preferredWidth: 240
-        }
-
-        Rectangle {
-            radius: 10
-            color: root.panelAltColor
+            Layout.fillWidth: true
+            implicitHeight: 28
+            color: Qt.darker(root.panelColor, 1.28)
             border.width: 1
             border.color: root.borderColor
-            implicitHeight: 28
-            implicitWidth: 138
 
-            Text {
-                anchors.centerIn: parent
-                text: "页面  " + root.currentPageTitle
-                color: root.inkColor
-                font.pixelSize: 11
-                font.family: root.bodyFontFamily
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 12
+                anchors.rightMargin: 12
+                spacing: 18
+
+                Label {
+                    text: "Huayan Designer"
+                    color: root.inkColor
+                    font.pixelSize: 13
+                    font.bold: true
+                    font.family: root.headingFontFamily
+                }
+
+                MenuItemLabel { text: "文件(F)" }
+                MenuItemLabel { text: "编辑(E)" }
+                MenuItemLabel { text: "视图(V)" }
+                MenuItemLabel { text: "工程(P)" }
+                MenuItemLabel { text: "运行(R)" }
+                MenuItemLabel { text: "发布(B)" }
+                MenuItemLabel { text: "工具(T)" }
+                MenuItemLabel { text: "帮助(H)" }
+
+                Item { Layout.fillWidth: true }
+
+                Rectangle {
+                    radius: 10
+                    color: root.modeOnline ? "#16352d" : "#2b3138"
+                    border.width: 1
+                    border.color: root.modeOnline ? root.accentColor : root.borderColor
+                    implicitHeight: 20
+                    implicitWidth: root.modeOnline ? 96 : 84
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: root.modeOnline ? "在线模式" : "离线设计"
+                        color: root.modeOnline ? "#7dd3a7" : root.mutedInkColor
+                        font.pixelSize: 10
+                        font.family: root.bodyFontFamily
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: root.toggleModeRequested()
+                    }
+                }
             }
         }
 
-        Item { Layout.fillWidth: true }
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            color: Qt.darker(root.panelColor, 1.1)
 
-        HeaderComboBox {
-            id: themeComboBox
-            implicitWidth: 134
-            model: ["海域", "控制室", "石板"]
-            currentIndex: root.themeIndex
-            onActivated: function(index) { root.themeSelectionChanged(index) }
-        }
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                spacing: 4
 
-        HeaderButton {
-            text: root.leftPanelVisible ? "隐藏左栏" : "显示左栏"
-            implicitWidth: 96
-            onClicked: root.toggleLeftPanelRequested()
-        }
-        HeaderButton {
-            text: root.rightPanelVisible ? "隐藏右栏" : "显示右栏"
-            implicitWidth: 96
-            onClicked: root.toggleRightPanelRequested()
+                HeaderButton { text: "新建"; propertyIcon: "□"; onClicked: root.newProjectRequested() }
+                HeaderButton { text: "打开"; propertyIcon: "▣"; onClicked: root.openProjectRequested() }
+                HeaderButton { text: "保存"; propertyIcon: "▤"; onClicked: root.saveProjectRequested() }
+                HeaderButton { text: "另存为"; propertyIcon: "▧"; implicitWidth: 74; onClicked: root.exportProjectRequested() }
+
+                Rectangle { implicitWidth: 1; implicitHeight: 42; color: root.borderColor; Layout.leftMargin: 4; Layout.rightMargin: 4 }
+
+                HeaderButton { text: "撤销"; propertyIcon: "↶"; enabled: root.canUndo; onClicked: root.undoRequested() }
+                HeaderButton { text: "重做"; propertyIcon: "↷"; enabled: root.canRedo; onClicked: root.redoRequested() }
+                HeaderButton { text: "运行"; propertyIcon: "▶"; onClicked: root.runProjectRequested() }
+                HeaderButton { text: "模拟"; propertyIcon: "▣"; onClicked: root.runProjectRequested() }
+                HeaderButton { text: "停止"; propertyIcon: "■"; enabled: false }
+                HeaderButton { text: "发布"; propertyIcon: "⇧"; onClicked: root.exportProjectRequested() }
+
+                Rectangle { implicitWidth: 1; implicitHeight: 42; color: root.borderColor; Layout.leftMargin: 4; Layout.rightMargin: 4 }
+
+                HeaderButton { text: "对齐"; propertyIcon: "┆"; enabled: false }
+                HeaderButton { text: "分布"; propertyIcon: "⇔"; enabled: false }
+                HeaderButton { text: "置顶"; propertyIcon: "↑"; enabled: false }
+                HeaderButton { text: "置底"; propertyIcon: "↓"; enabled: false }
+                HeaderButton { text: "组合"; propertyIcon: "▦"; enabled: false }
+                HeaderButton { text: "拆分"; propertyIcon: "▥"; enabled: false }
+
+                Item { Layout.fillWidth: true }
+
+                Rectangle {
+                    radius: 4
+                    color: root.panelAltColor
+                    border.width: 1
+                    border.color: root.borderColor
+                    implicitHeight: 30
+                    implicitWidth: 128
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 8
+                        Label { text: "100%"; color: root.inkColor; font.pixelSize: 12; font.family: root.bodyFontFamily; Layout.fillWidth: true }
+                        Label { text: "⌄"; color: root.highlightColor; font.pixelSize: 12; font.family: root.bodyFontFamily }
+                    }
+                }
+
+                HeaderButton { text: "适应窗口"; propertyIcon: "⛶"; implicitWidth: 82; enabled: false }
+                HeaderButton { text: "实际大小"; propertyIcon: "□"; implicitWidth: 82; enabled: false }
+
+                HeaderComboBox {
+                    id: themeComboBox
+                    implicitWidth: 96
+                    model: ["深色工业", "控制室", "石板"]
+                    currentIndex: root.themeIndex
+                    onActivated: function(index) { root.themeSelectionChanged(index) }
+                }
+
+                HeaderButton {
+                    text: root.leftPanelVisible ? "隐藏左栏" : "显示左栏"
+                    propertyIcon: "◧"
+                    implicitWidth: 78
+                    onClicked: root.toggleLeftPanelRequested()
+                }
+                HeaderButton {
+                    text: root.rightPanelVisible ? "隐藏右栏" : "显示右栏"
+                    propertyIcon: "◨"
+                    implicitWidth: 78
+                    onClicked: root.toggleRightPanelRequested()
+                }
+            }
         }
     }
 }
