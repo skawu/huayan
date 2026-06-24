@@ -1,7 +1,7 @@
 ﻿pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../theme/ThemeTokens.qml"
+import "../../theme"
 
 Item {
     id: root
@@ -40,6 +40,7 @@ Item {
             Repeater {
                 model: 8
                 Rectangle {
+                    required property int index
                     x: (index * 35) + beltAnim.offset
                     y: 2
                     width: 20

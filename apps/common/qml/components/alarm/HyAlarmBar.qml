@@ -2,7 +2,7 @@
 
 import QtQuick
 import QtQuick.Controls
-import "../theme/ThemeTokens.qml"
+import "../../theme"
 import "../state/HyStateColors.qml"
 
 Item {

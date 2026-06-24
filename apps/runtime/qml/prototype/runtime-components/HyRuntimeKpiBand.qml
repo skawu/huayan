@@ -1,0 +1,39 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import "../../../../common/qml/components/display"
+
+Item {
+    id: root
+
+    property list<var> kpiModel: [
+        { title: "瞬时流量", value: "1250.6", unit: "t/h", trend: "up", toneColor: "#4eb2ff" },
+        { title: "累计产量", value: "12580.3", unit: "t", trend: "up", toneColor: "#20c997" },
+        { title: "平均带速", value: "2.35", unit: "m/s", trend: "stable", toneColor: "#ff9f43" },
+        { title: "在线设备", value: "36/38", unit: "", trend: "stable", toneColor: "#4eb2ff" }
+    ]
+
+    RowLayout {
+        anchors.fill: parent
+        anchors.margins: 20
+        spacing: 12
+
+        Repeater {
+            model: root.kpiModel
+
+            delegate: HyMetricCard {
+                required property var modelData
+
+                title: modelData.title
+                value: modelData.value
+                unit: modelData.unit
+                trend: modelData.trend
+                toneColor: modelData.toneColor
+                Layout.preferredWidth: 178
+                Layout.preferredHeight: 86
+            }
+        }
+    }
+}

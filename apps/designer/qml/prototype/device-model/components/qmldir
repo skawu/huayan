@@ -1,0 +1,8 @@
+module Huayan.Prototype.DeviceModel
+HyDeviceTreePanel 1.0 HyDeviceTreePanel.qml
+HyModelSummaryBar 1.0 HyModelSummaryBar.qml
+HyModelSubTabBar 1.0 HyModelSubTabBar.qml
+HyModelFieldTable 1.0 HyModelFieldTable.qml
+HyModelFieldRow 1.0 HyModelFieldRow.qml
+HyTemplatePanels 1.0 HyTemplatePanels.qml
+HyModelInspector 1.0 HyModelInspector.qml
