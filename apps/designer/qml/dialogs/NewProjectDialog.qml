@@ -3,6 +3,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Window
+import "../app/DesignerAssetTemplateFactory.js" as DesignerAssetTemplateFactory
 
 Popup {
     id: dialog
@@ -12,14 +14,12 @@ Popup {
     property color borderColor: "#244761"
     property color highlightColor: "#2dc6ff"
     property color accentColor: "#20c997"
-    property color warningColor: "#ffb020"
     property color inkColor: "#e6f0fb"
     property color mutedInkColor: "#8da5bf"
     property string headingFontFamily: "Bahnschrift"
     property string bodyFontFamily: "Segoe UI"
 
     // 资产目录接入点：后续由 C++ / QML bridge 注入 { templates, kits, components }。
-    // 未注入时使用内置工业资产种子，避免 Designer 继续只依赖普通硬编码 Demo 模板。
     property var assetCatalog: ({ templates: [], kits: [], components: [] })
 
     property var fallbackAssetTemplates: [
@@ -107,6 +107,10 @@ Popup {
         return templateItem.key || templateItem.templateType || templateItem.id || "overview-p0"
     }
 
+    function templateAssetId(templateItem) {
+        return templateItem.id || templateItem.assetId || templateKey(templateItem)
+    }
+
     function templateScenario(templateItem) {
         var industry = templateItem.industry || "工业"
         var scenario = templateItem.scenario || "通用场景"
@@ -117,6 +121,61 @@ Popup {
         if (templateListView.currentIndex < 0 || templateListView.currentIndex >= effectiveTemplates.length)
             return effectiveTemplates[0]
         return effectiveTemplates[templateListView.currentIndex]
+    }
+
+    function applyAssetStarterItemsToDesigner(designerWindow, templateKeyValue, templateAssetIdValue) {
+        if (!designerWindow || !designerWindow.pages || designerWindow.pages.length === 0)
+            return false
+
+        var firstPage = DesignerAssetTemplateFactory.applyStarterItems(
+                    designerWindow.pages[0],
+                    templateKeyValue,
+                    templateAssetIdValue)
+        if (!firstPage || !firstPage.items || firstPage.items.length === 0)
+            return false
+
+        var nextPages = designerWindow.pages.slice()
+        nextPages[0] = firstPage
+        designerWindow.pages = nextPages
+
+        if (designerWindow.syncPageModel)
+            designerWindow.syncPageModel()
+        if (designerWindow.rebuildLibraryModel)
+            designerWindow.rebuildLibraryModel()
+        if (designerWindow.rebuildAssetModel)
+            designerWindow.rebuildAssetModel()
+        if (designerWindow.loadComponents)
+            designerWindow.loadComponents(firstPage.items)
+        if (designerWindow.fitCanvasToViewport)
+            designerWindow.fitCanvasToViewport()
+        return true
+    }
+
+    function createProject() {
+        var templateItem = dialog.selectedTemplate()
+        var key = dialog.templateKey(templateItem)
+        var assetId = dialog.templateAssetId(templateItem)
+        var name = nameField.text.length > 0 ? nameField.text : "矿用生产集控原型"
+        var author = authorField.text
+        var desc = descField.text
+        var version = versionField.text.length > 0 ? versionField.text : "0.4.0-assets"
+        var designerWindow = dialog.Window.window
+
+        if (designerWindow && designerWindow.createNewProject) {
+            designerWindow.createNewProject(name, author, desc, version, key)
+            var applied = dialog.applyAssetStarterItemsToDesigner(designerWindow, key, assetId)
+            if (designerWindow.designerState === "welcome")
+                designerWindow.designerState = "editor"
+            designerWindow.projectDirty = true
+            designerWindow.statusMessage = applied
+                    ? "Created asset project: " + name
+                    : "Created project: " + name
+            dialog.close()
+            return
+        }
+
+        dialog.projectCreated(name, author, desc, version, key)
+        dialog.close()
     }
 
     modal: true
@@ -194,6 +253,7 @@ Popup {
                     font.pixelSize: 11
                     font.family: dialog.bodyFontFamily
                 }
+
                 TextField {
                     id: nameField
                     Layout.fillWidth: true
@@ -216,6 +276,7 @@ Popup {
                     font.pixelSize: 11
                     font.family: dialog.bodyFontFamily
                 }
+
                 TextField {
                     id: authorField
                     Layout.fillWidth: true
@@ -238,6 +299,7 @@ Popup {
                     font.pixelSize: 11
                     font.family: dialog.bodyFontFamily
                 }
+
                 TextArea {
                     id: descField
                     Layout.fillWidth: true
@@ -261,6 +323,7 @@ Popup {
                     font.pixelSize: 11
                     font.family: dialog.bodyFontFamily
                 }
+
                 TextField {
                     id: versionField
                     Layout.fillWidth: true
@@ -295,6 +358,7 @@ Popup {
                             font.pixelSize: 12
                             font.bold: true
                         }
+
                         Label {
                             Layout.fillWidth: true
                             text: "模板决定起点，套件组织业务能力，组件承载工业语义，后续由绑定系统接入变量、动作、告警和趋势。"
@@ -454,6 +518,7 @@ Popup {
                                 font.bold: true
                                 elide: Text.ElideRight
                             }
+
                             Text {
                                 Layout.fillWidth: true
                                 text: modelData.description || modelData.scenario || "业务能力包"
@@ -526,15 +591,7 @@ Popup {
                         color: createBtn.down ? Qt.lighter(dialog.highlightColor, 1.15) : dialog.highlightColor
                     }
 
-                    onClicked: {
-                        var templateItem = dialog.selectedTemplate()
-                        var name = nameField.text.length > 0 ? nameField.text : "矿用生产集控原型"
-                        var author = authorField.text
-                        var desc = descField.text
-                        var version = versionField.text.length > 0 ? versionField.text : "0.4.0-assets"
-                        dialog.projectCreated(name, author, desc, version, dialog.templateKey(templateItem))
-                        dialog.close()
-                    }
+                    onClicked: dialog.createProject()
                 }
             }
         }
