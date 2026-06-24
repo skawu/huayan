@@ -22,6 +22,9 @@
         <file alias="designer/qml/components/DesignerTemplateEntryPanel.qml">apps/designer/qml/components/DesignerTemplateEntryPanel.qml</file>
         <file alias="designer/qml/components/DesignerWorkspacePane.qml">apps/designer/qml/components/DesignerWorkspacePane.qml</file>
         <file alias="designer/qml/components/DesignerWelcomePage.qml">apps/designer/qml/components/DesignerWelcomePage.qml</file>
+        <file alias="designer/qml/components/DesignerDeviceModelPrototype.qml">apps/designer/qml/components/DesignerDeviceModelPrototype.qml</file>
+        <file alias="designer/qml/components/DesignerPointImportPrototype.qml">apps/designer/qml/components/DesignerPointImportPrototype.qml</file>
+        <file alias="designer/qml/components/DesignerBindingActionPrototype.qml">apps/designer/qml/components/DesignerBindingActionPrototype.qml</file>
         <!-- online mode panels (V0.4.3.0) -->
         <!-- ai service config panel (V0.7.0.0) -->
         <file alias="designer/qml/ai/AiConfigPanel.qml">apps/designer/qml/ai/AiConfigPanel.qml</file>
@@ -47,6 +50,7 @@
         <file alias="runtime/qml/app/RuntimeTemplateResolver.js">apps/runtime/qml/app/RuntimeTemplateResolver.js</file>
         <file alias="runtime/qml/app/HyRuntimeWindow.qml">apps/runtime/qml/app/HyRuntimeWindow.qml</file>
         <file alias="runtime/qml/app/HyRuntimeScene.qml">apps/runtime/qml/app/HyRuntimeScene.qml</file>
+        <file alias="runtime/qml/app/HyRuntimeOverviewPrototype.qml">apps/runtime/qml/app/HyRuntimeOverviewPrototype.qml</file>
         <file alias="runtime/qml/theme/HyDesignTokens.qml">apps/runtime/qml/theme/HyDesignTokens.qml</file>
         <!-- dashboard components (V0.5.1.0) -->
         <file alias="runtime/qml/dashboard/HyGauge.qml">apps/runtime/qml/dashboard/HyGauge.qml</file>
