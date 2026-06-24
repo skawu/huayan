@@ -21,10 +21,23 @@ Rectangle {
     /// 当前是否为在线模式
     property bool modeOnline: false
 
-    height: 28
+    height: 30
     color: "#0b1219"
     border.width: 1
     border.color: "#162633"
+
+    component StatusSeparator: Rectangle {
+        Layout.preferredWidth: 1
+        Layout.preferredHeight: 18
+        color: "#22384b"
+    }
+
+    component StatusLabel: Label {
+        color: "#9fb3c8"
+        font.pixelSize: 11
+        font.family: root.monoFontFamily
+        verticalAlignment: Text.AlignVCenter
+    }
 
     RowLayout {
         anchors.fill: parent
@@ -32,22 +45,54 @@ Rectangle {
         anchors.rightMargin: 10
         spacing: 12
 
-        Label { text: root.currentTool === "select" ? "模式  选择" : "模式  平移"; color: "#dce7ef"; font.pixelSize: 11; font.family: root.monoFontFamily }
-        Label { text: "缩放  " + root.canvasZoom + "%"; color: "#9fb3c8"; font.pixelSize: 11; font.family: root.monoFontFamily }
-        Label { text: "页面  " + (root.hasProject ? root.currentPageTitle : "无工程"); color: root.hasProject ? "#9fb3c8" : "#ffb24d"; font.pixelSize: 11; font.family: root.monoFontFamily }
-        Label { text: "模板  " + (root.hasProject ? root.currentPageTemplateLabel : "-"); color: "#9fb3c8"; font.pixelSize: 11; font.family: root.monoFontFamily }
-        Label { text: "插入  " + (root.selectedLibraryLabel.length > 0 ? root.selectedLibraryLabel : "无"); color: "#9fb3c8"; font.pixelSize: 11; font.family: root.monoFontFamily }
-        Label { text: "选中  " + root.selectedObjectSummary; color: "#9fb3c8"; font.pixelSize: 11; font.family: root.monoFontFamily }
+        Label {
+            text: root.hasProject ? "就绪" : "无工程"
+            color: root.hasProject ? "#dce7ef" : "#ffb24d"
+            font.pixelSize: 11
+            font.family: root.monoFontFamily
+            font.bold: true
+        }
+
+        StatusSeparator {}
+
+        StatusLabel { text: root.currentTool === "select" ? "模式: 选择" : "模式: 平移" }
+        StatusLabel { text: "页面: " + (root.hasProject ? root.currentPageTitle : "-") }
+        StatusLabel { text: "选中: " + (root.selectedObjectSummary.length > 0 ? root.selectedObjectSummary : "无") }
+
         Item { Layout.fillWidth: true }
+
+        StatusLabel { text: "X: 842, Y: 312" }
+        StatusSeparator {}
+        StatusLabel { text: "网格: 10" }
+        StatusSeparator {}
+        StatusLabel { text: root.canvasZoom + "%" }
+        StatusSeparator {}
+
+        Rectangle {
+            width: 9
+            height: 9
+            radius: 5
+            color: "#58d36b"
+        }
+
+        Label {
+            text: "运行中(仿真)"
+            color: "#7dd3a7"
+            font.pixelSize: 11
+            font.family: root.monoFontFamily
+            font.bold: true
+        }
+
+        StatusSeparator {}
 
         // ── Online mode connection indicator ──
         Rectangle {
             id: onlineIndicator
-            visible: root.modeOnline
             width: 8
             height: 8
             radius: 4
             color: {
+                if (!root.modeOnline) return "#808080"
                 switch (MqttConnectionManager.connectionState) {
                 case 2: return "#7dd3a7"   // Connected
                 case 1: return "#fbbf24"   // Connecting
@@ -57,22 +102,33 @@ Rectangle {
         }
 
         Label {
-            visible: root.modeOnline
             text: {
+                if (!root.modeOnline) return "本地"
                 if (MqttConnectionManager.connectionState === 2) return "在线"
                 if (MqttConnectionManager.connectionState === 1) return "连接中"
-                return "离线"
+                return "未连接"
             }
             color: {
+                if (!root.modeOnline) return "#9fb3c8"
                 if (MqttConnectionManager.connectionState === 2) return "#7dd3a7"
                 if (MqttConnectionManager.connectionState === 1) return "#fbbf24"
                 return "#ef4444"
             }
-            font.pixelSize: 10
+            font.pixelSize: 11
+            font.family: root.monoFontFamily
+            font.bold: true
+        }
+
+        StatusSeparator {}
+
+        Label {
+            text: root.hasProject ? (root.projectDirty ? "未保存" : "已保存") : "无工程"
+            color: root.hasProject ? (root.projectDirty ? "#fbbf24" : "#7dd3a7") : "#ffb24d"
+            font.pixelSize: 11
+            font.bold: true
             font.family: root.monoFontFamily
         }
 
-        Label { text: root.hasProject ? (root.projectDirty ? "未保存" : "已保存") : "无工程"; color: root.hasProject ? (root.projectDirty ? "#fbbf24" : "#7dd3a7") : "#ffb24d"; font.pixelSize: 11; font.bold: true; font.family: root.monoFontFamily }
-        Label { text: root.statusMessage; color: "#dce7ef"; font.pixelSize: 11; font.family: root.monoFontFamily }
+        StatusLabel { text: root.statusMessage }
     }
 }
