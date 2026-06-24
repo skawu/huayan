@@ -4,6 +4,7 @@
 #include <huayan/application/assets/IndustrialAssetCatalog.h>
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace huayan::application::assets {
