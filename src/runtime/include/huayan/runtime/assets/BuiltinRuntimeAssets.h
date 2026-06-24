@@ -3,6 +3,7 @@
 #include <huayan/application/assets/IndustrialAssetCatalog.h>
 #include <huayan/runtime/assets/RuntimeAssetPlan.h>
 
+#include <string>
 #include <string_view>
 
 namespace huayan::runtime::assets {
