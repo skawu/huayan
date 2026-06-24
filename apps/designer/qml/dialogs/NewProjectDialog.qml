@@ -101,6 +101,20 @@ Popup {
 
     // Preferred asset-aware signal. Hosts can handle this and ignore the controller fallback if desired.
     signal assetProjectRequested(var request)
+    /// Emitted when dialog is dismissed without creating a project.
+    signal rejected()
+
+    property bool _projectHandled: false
+
+    onProjectCreated: function(name, author, description, version, templateKey) {
+        _projectHandled = true
+    }
+    onAssetProjectRequested: function(request) {
+        _projectHandled = true
+    }
+    onClosed: {
+        if (!_projectHandled) rejected()
+    }
 
     function templateLabel(templateItem) {
         return templateItem.label || templateItem.name || templateItem.id || "未命名模板"
@@ -539,7 +553,10 @@ Popup {
                     text: "取消"
                     implicitWidth: 86
                     implicitHeight: 36
-                    onClicked: dialog.close()
+                    onClicked: {
+                        dialog.rejected()
+                        dialog.close()
+                    }
 
                     contentItem: Text {
                         text: cancelBtn.text

@@ -168,6 +168,12 @@ Item {
                                 enabled: selectedItem !== null
                                 model: metadataFieldChoices(modelData.fieldType)
                                 currentIndex: Math.max(0, metadataFieldChoices(modelData.fieldType).indexOf(String(selectedMetadataPropertyValue(modelData.name, modelData.defaultValue !== undefined ? modelData.defaultValue : ""))))
+                                inkColor: propertiesPanel.inkColor
+                                panelColor: propertiesPanel.panelColor
+                                highlightColor: propertiesPanel.highlightColor
+                                borderColor: propertiesPanel.borderColor
+                                panelAltColor: propertiesPanel.panelAltColor
+                                bodyFontFamily: propertiesPanel.bodyFontFamily
                                 onActivated: updateSelectedMetadataProperty(modelData.name, modelData.fieldType, currentText, modelData.defaultValue)
                             }
 

@@ -137,11 +137,11 @@ Rectangle {
                             accentColor: leftPanel.accentColor
                             headingFontFamily: leftPanel.headingFontFamily
                             bodyFontFamily: leftPanel.bodyFontFamily
-                            onCurrentProjectNameChanged: function(name) { projectPanelNameChanged(name) }
-                            onCurrentProjectAuthorChanged: function(author) { projectPanelAuthorChanged(author) }
-                            onCurrentProjectVersionChanged: function(version) { projectPanelVersionChanged(version) }
-                            onCurrentProjectDescriptionChanged: function(desc) { projectPanelDescriptionChanged(desc) }
-                            onThemeIndexChanged: function(idx) { projectPanelThemeIndexChanged(idx) }
+                            onCurrentProjectNameChanged: projectPanelName = projectPanel.currentProjectName
+                            onCurrentProjectAuthorChanged: projectPanelAuthor = projectPanel.currentProjectAuthor
+                            onCurrentProjectVersionChanged: projectPanelVersion = projectPanel.currentProjectVersion
+                            onCurrentProjectDescriptionChanged: projectPanelDescription = projectPanel.currentProjectDescription
+                            onThemeIndexChanged: projectPanelThemeIndex = projectPanel.themeIndex
                             onAddProjectTag: { /* frozen in PR-B */ }
                             onRemoveSelectedProjectTag: { /* frozen in PR-B */ }
                             onUpdateSelectedProjectTag: { /* frozen in PR-B */ }
@@ -717,10 +717,4 @@ Rectangle {
     signal switchPage(int index)
     signal selectCanvasItem(var item, string message)
     signal assetUrl(string file)
-    // Project panel signals
-    signal projectPanelNameChanged(string name)
-    signal projectPanelAuthorChanged(string author)
-    signal projectPanelVersionChanged(string version)
-    signal projectPanelDescriptionChanged(string description)
-    signal projectPanelThemeIndexChanged(int index)
 }

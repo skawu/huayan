@@ -69,8 +69,8 @@ Shape {
         startY: root.y1
 
         PathCubic {
-            x1: root.cx1; y1: root.cy1
-            x2: root.cx2; y2: root.cy2
+            control1X: root.cx1; control1Y: root.cy1
+            control2X: root.cx2; control2Y: root.cy2
             x: root.x2; y: root.y2
         }
     }
@@ -96,18 +96,20 @@ Shape {
 
     // ── 箭头（终点） ──
     // 终点小三角形
-    Polygon {
+    Shape {
         x: root.x2 - 6
         y: root.y2 - 4
         width: 8; height: 8
         visible: !root.isPreview
 
-        vertices: [
-            Qt.point(0, 4),
-            Qt.point(8, 0),
-            Qt.point(8, 8)
-        ]
-        color: root.lineColor
+        ShapePath {
+            fillColor: root.lineColor
+            strokeColor: "transparent"
+            startX: 0; startY: 4
+            PathLine { x: 8; y: 0 }
+            PathLine { x: 8; y: 8 }
+            PathLine { x: 0; y: 4 }
+        }
     }
 
     // ── 交互: 点击选中/双击删除 ──

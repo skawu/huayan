@@ -1,7 +1,9 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
+import "../canvas"
 import "../dialogs" as DesignerDialogs
 
 RowLayout {
