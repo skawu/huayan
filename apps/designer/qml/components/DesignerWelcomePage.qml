@@ -34,7 +34,7 @@ Rectangle {
             spacing: 8
 
             Text {
-                text: "Huayan SCADA"
+                text: "Huayan Designer"
                 color: accentColor
                 font.pixelSize: 42
                 font.bold: true
