@@ -3,6 +3,7 @@
         <file alias="designer/qml/app/HyDesignerApp.qml">apps/designer/qml/app/HyDesignerApp.qml</file>
         <file alias="designer/qml/app/HyDesignerWindow.qml">apps/designer/qml/app/HyDesignerWindow.qml</file>
         <file alias="designer/qml/app/HyPrototypeReviewApp.qml">apps/designer/qml/app/HyPrototypeReviewApp.qml</file>
+        <file alias="designer/qml/app/HyDesignerOverviewPage.qml">apps/designer/qml/app/HyDesignerOverviewPage.qml</file>
         <file alias="designer/qml/app/DesignerAssetTemplateFactory.js">apps/designer/qml/app/DesignerAssetTemplateFactory.js</file>
         <file alias="designer/qml/app/DesignerAssetProjectCreator.js">apps/designer/qml/app/DesignerAssetProjectCreator.js</file>
         <file alias="designer/qml/components/DesignerBindingsActionsPanel.qml">apps/designer/qml/components/DesignerBindingsActionsPanel.qml</file>
@@ -126,6 +127,7 @@
         <file alias="runtime/qml/alarm/AlarmListPanel.qml">apps/runtime/qml/alarm/AlarmListPanel.qml</file>
         <file alias="runtime/qml/alarm/AlarmConfigDialog.qml">apps/runtime/qml/alarm/AlarmConfigDialog.qml</file>
         <file alias="runtime/qml/alarm/AlarmNotificationBar.qml">apps/runtime/qml/alarm/AlarmNotificationBar.qml</file>
+        <file alias="runtime/qml/alarm/qmldir">apps/runtime/qml/alarm/qmldir</file>
         <file alias="runtime/qml/components/HySidebar.qml">apps/runtime/qml/components/HySidebar.qml</file>
         <file alias="runtime/qml/components/RuntimeSceneViewport.qml">apps/runtime/qml/components/RuntimeSceneViewport.qml</file>
         <file alias="runtime/qml/components/RuntimeValidationStage.qml">apps/runtime/qml/components/RuntimeValidationStage.qml</file>

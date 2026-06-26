@@ -76,11 +76,13 @@ ApplicationWindow {
 
             TabBar {
                 id: reviewTabs
+                objectName: "reviewTabs"
                 anchors.fill: parent
                 anchors.leftMargin: 12
                 anchors.rightMargin: 12
                 background: Rectangle { color: "transparent" }
 
+                TabButton { text: "设计器总览" }
                 TabButton { text: "设备模型编辑器" }
                 TabButton { text: "点表导入映射" }
                 TabButton { text: "绑定与动作编辑器" }
@@ -93,6 +95,7 @@ ApplicationWindow {
             Layout.fillHeight: true
             currentIndex: reviewTabs.currentIndex
 
+            HyDesignerOverviewPage {}
             DesignerComponents.DesignerDeviceModelPrototype {}
             DesignerComponents.DesignerPointImportPrototype {}
             DesignerComponents.DesignerBindingActionPrototype {}
