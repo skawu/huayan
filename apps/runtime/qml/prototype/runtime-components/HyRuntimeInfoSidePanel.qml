@@ -4,6 +4,8 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../../../../designer/qml/prototype"
+import "../../alarm"
+import "../../components/common"
 
 Rectangle {
     id: root
@@ -15,48 +17,224 @@ Rectangle {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: HyPrototypeTheme.marginPage
-        spacing: HyPrototypeTheme.spacingSm
+        spacing: 0
 
-        InfoPanel { title: "设备详情"; body: "当前设备：1#皮带机\n状态：运行\n带速：2.35 m/s\n电流：56.3 A\n控制权限：允许"; h: 150 }
-        TrendPanel {}
-        InfoPanel { title: "当前报警"; body: "△ 2#转载点堵塞预警\n✕ 3#皮带停机\n△ 水泵压力低限\n△ 摄像头2离线\n△ 煤仓料位高限"; h: 150 }
-        VideoPanel {}
-        Item { Layout.fillHeight: true }
-    }
+        // ── Tab Bar ───────────────────────────────────────────
+        TabBar {
+            id: tabBar
+            Layout.fillWidth: true
+            Layout.topMargin: HyPrototypeTheme.marginPage
+            Layout.leftMargin: HyPrototypeTheme.marginPage
+            Layout.rightMargin: HyPrototypeTheme.marginPage
+            spacing: 0
+            background: Rectangle {
+                color: HyPrototypeTheme.bgDarker
+                radius: HyPrototypeTheme.radiusSm
+            }
 
-    component InfoPanel: Rectangle {
-        property string title: ""; property string body: ""; property int h: 120
-        Layout.fillWidth: true; Layout.preferredHeight: h
-        radius: HyPrototypeTheme.radiusMd; color: HyPrototypeTheme.panel
-        border.width: 1; border.color: HyPrototypeTheme.border
-        Text { x: 12; y: 10; text: title; color: HyPrototypeTheme.ink; font.pixelSize: 15; font.bold: true; font.family: HyPrototypeTheme.headingFont }
-        Text { x: 12; y: 38; width: parent.width - 24; text: body; color: HyPrototypeTheme.muted; font.pixelSize: 12; font.family: HyPrototypeTheme.bodyFont; wrapMode: Text.WordWrap; lineHeight: 1.15 }
-    }
+            TabButton {
+                id: alarmTab
+                text: "报警列表"
+                font.family: HyPrototypeTheme.headingFont
+                font.pixelSize: 13
+                implicitWidth: (tabBar.width - tabBar.leftPadding - tabBar.rightPadding) / 3
+                implicitHeight: 36
+                contentItem: Text {
+                    text: alarmTab.text
+                    font: alarmTab.font
+                    color: alarmTab.checked ? HyPrototypeTheme.highlight : HyPrototypeTheme.muted
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                background: Rectangle {
+                    color: alarmTab.checked ? HyPrototypeTheme.panel : "transparent"
+                    radius: HyPrototypeTheme.radiusSm
+                    Rectangle {
+                        height: 2
+                        width: parent.width - 8
+                        anchors.bottom: parent.bottom
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        color: alarmTab.checked ? HyPrototypeTheme.highlight : "transparent"
+                        radius: 1
+                    }
+                }
+            }
 
-    component TrendPanel: Rectangle {
-        Layout.fillWidth: true; Layout.preferredHeight: 170
-        radius: HyPrototypeTheme.radiusMd; color: HyPrototypeTheme.panel
-        border.width: 1; border.color: HyPrototypeTheme.border
-        Text { x: 12; y: 10; text: "实时趋势"; color: HyPrototypeTheme.ink; font.pixelSize: 15; font.bold: true; font.family: HyPrototypeTheme.headingFont }
-        Canvas { x: 18; y: 50; width: parent.width - 36; height: 90
-            onPaint: {
-                var ctx = getContext("2d"); ctx.clearRect(0,0,width,height)
-                ctx.strokeStyle = HyPrototypeTheme.border
-                for (var i=0;i<5;i++){ctx.beginPath();ctx.moveTo(0,i*20);ctx.lineTo(width,i*20);ctx.stroke()}
-                ctx.strokeStyle = HyPrototypeTheme.highlight; ctx.lineWidth = 2; ctx.beginPath()
-                ctx.moveTo(0,70);ctx.lineTo(50,54);ctx.lineTo(100,60);ctx.lineTo(150,38);ctx.lineTo(210,44);ctx.lineTo(width,28);ctx.stroke()
+            TabButton {
+                id: propTab
+                text: "属性详情"
+                font.family: HyPrototypeTheme.headingFont
+                font.pixelSize: 13
+                implicitWidth: (tabBar.width - tabBar.leftPadding - tabBar.rightPadding) / 3
+                implicitHeight: 36
+                contentItem: Text {
+                    text: propTab.text
+                    font: propTab.font
+                    color: propTab.checked ? HyPrototypeTheme.highlight : HyPrototypeTheme.muted
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                background: Rectangle {
+                    color: propTab.checked ? HyPrototypeTheme.panel : "transparent"
+                    radius: HyPrototypeTheme.radiusSm
+                    Rectangle {
+                        height: 2
+                        width: parent.width - 8
+                        anchors.bottom: parent.bottom
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        color: propTab.checked ? HyPrototypeTheme.highlight : "transparent"
+                        radius: 1
+                    }
+                }
+            }
+
+            TabButton {
+                id: trendTab
+                text: "趋势图"
+                font.family: HyPrototypeTheme.headingFont
+                font.pixelSize: 13
+                implicitWidth: (tabBar.width - tabBar.leftPadding - tabBar.rightPadding) / 3
+                implicitHeight: 36
+                contentItem: Text {
+                    text: trendTab.text
+                    font: trendTab.font
+                    color: trendTab.checked ? HyPrototypeTheme.highlight : HyPrototypeTheme.muted
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                background: Rectangle {
+                    color: trendTab.checked ? HyPrototypeTheme.panel : "transparent"
+                    radius: HyPrototypeTheme.radiusSm
+                    Rectangle {
+                        height: 2
+                        width: parent.width - 8
+                        anchors.bottom: parent.bottom
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        color: trendTab.checked ? HyPrototypeTheme.highlight : "transparent"
+                        radius: 1
+                    }
+                }
+            }
+        }
+
+        // ── Content Area (StackLayout) ────────────────────────
+        StackLayout {
+            id: stackLayout
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.margins: HyPrototypeTheme.marginPage
+            currentIndex: tabBar.currentIndex
+
+            // ── Tab 0: Alarm List ─────────────────────────────
+            Item {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+
+                AlarmListPanel {
+                    anchors.fill: parent
+                    title: "当前报警"
+                    alarmService: null  // 占位，等待 P2 接入真实告警服务
+                }
+            }
+
+            // ── Tab 1: Property Detail ────────────────────────
+            Item {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    spacing: HyPrototypeTheme.spacingSm
+
+                    InfoPanel {
+                        title: "设备详情"
+                        body: "当前设备：1#皮带机\n状态：运行\n带速：2.35 m/s\n电流：56.3 A\n控制权限：允许"
+                        h: 150
+                    }
+
+                    VideoPanel {}
+
+                    Item { Layout.fillHeight: true }
+                }
+            }
+
+            // ── Tab 2: Trend Chart ────────────────────────────
+            Item {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+
+                IndustrialTrendPanel {
+                    anchors.fill: parent
+                    title: "实时趋势"
+                    summaryValue: "2.35"
+                    summaryLabel: "带速 (m/s)"
+                }
             }
         }
     }
 
+    // ── Inline Components（保留原有逻辑）──────────────────────
+
+    component InfoPanel: Rectangle {
+        property string title: ""
+        property string body: ""
+        property int h: 120
+        Layout.fillWidth: true
+        Layout.preferredHeight: h
+        radius: HyPrototypeTheme.radiusMd
+        color: HyPrototypeTheme.panel
+        border.width: 1
+        border.color: HyPrototypeTheme.border
+        Text {
+            x: 12; y: 10
+            text: parent.title
+            color: HyPrototypeTheme.ink
+            font.pixelSize: 15
+            font.bold: true
+            font.family: HyPrototypeTheme.headingFont
+        }
+        Text {
+            x: 12; y: 38
+            width: parent.width - 24
+            text: parent.body
+            color: HyPrototypeTheme.muted
+            font.pixelSize: 12
+            font.family: HyPrototypeTheme.bodyFont
+            wrapMode: Text.WordWrap
+            lineHeight: 1.15
+        }
+    }
+
     component VideoPanel: Rectangle {
-        Layout.fillWidth: true; Layout.preferredHeight: 160
-        radius: HyPrototypeTheme.radiusMd; color: HyPrototypeTheme.panel
-        border.width: 1; border.color: HyPrototypeTheme.border
-        Text { x: 12; y: 10; text: "联动视频"; color: HyPrototypeTheme.ink; font.pixelSize: 15; font.bold: true; font.family: HyPrototypeTheme.headingFont }
-        Rectangle { x: 16; y: 42; width: parent.width - 32; height: 94; radius: HyPrototypeTheme.radiusSm; color: HyPrototypeTheme.bgDarker; border.width: 1; border.color: "#345f80"
-            Text { anchors.centerIn: parent; text: "Camera101  1#皮带机头"; color: HyPrototypeTheme.highlight; font.pixelSize: 13; font.family: HyPrototypeTheme.monoFont }
+        Layout.fillWidth: true
+        Layout.preferredHeight: 160
+        radius: HyPrototypeTheme.radiusMd
+        color: HyPrototypeTheme.panel
+        border.width: 1
+        border.color: HyPrototypeTheme.border
+        Text {
+            x: 12; y: 10
+            text: "联动视频"
+            color: HyPrototypeTheme.ink
+            font.pixelSize: 15
+            font.bold: true
+            font.family: HyPrototypeTheme.headingFont
+        }
+        Rectangle {
+            x: 16; y: 42
+            width: parent.width - 32
+            height: 94
+            radius: HyPrototypeTheme.radiusSm
+            color: HyPrototypeTheme.bgDarker
+            border.width: 1
+            border.color: "#345f80"
+            Text {
+                anchors.centerIn: parent
+                text: "Camera101  1#皮带机头"
+                color: HyPrototypeTheme.highlight
+                font.pixelSize: 13
+                font.family: HyPrototypeTheme.monoFont
+            }
         }
     }
 }

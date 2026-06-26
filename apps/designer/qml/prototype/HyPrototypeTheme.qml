@@ -45,4 +45,17 @@ QtObject {
     readonly property int radiusMd: 8
     readonly property int radiusLg: 10
     readonly property int radiusXl: 13
+
+    // --- Light Theme Properties (for Designer white/light pages) ---
+    readonly property color bgLight: "#FFFFFF"
+    readonly property color panelLight: "#FAFAFA"
+    readonly property color textPrimary: "#262626"
+    readonly property color textSecondary: "#595959"
+    readonly property color borderLight: "#E8E8E8"
+    readonly property color tableHeaderBg: "#FAFAFA"
+    readonly property color tableRowHover: "#E6F7FF"
+    readonly property color primaryBlue: "#1890FF"
+    readonly property color primaryBlueDark: "#0078D4"
+    readonly property color dangerRed: "#D32F2F"
+    readonly property color sidebarDark: "#001529"
 }

@@ -88,6 +88,18 @@ Rectangle {
 
         Behavior on color { ColorAnimation { duration: 120 } }
 
+        // 左侧选中指示条
+        Rectangle {
+            visible: parent.active
+            anchors {
+                left: parent.left
+                top: parent.top
+                bottom: parent.bottom
+            }
+            width: 3
+            color: HyPrototypeTheme.accent
+        }
+
         Text {
             anchors.verticalCenter: parent.verticalCenter
             x: HyPrototypeTheme.spacingLg
