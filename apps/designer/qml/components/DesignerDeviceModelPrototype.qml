@@ -293,11 +293,31 @@ Rectangle {
                             spacing: 10
 
                             FormRow { label: "设备名称"; value: "主皮带机" }
-                            FormComboRow { label: "所属类型"; model: ["带式输送机", "转载机", "煤仓", "水泵", "给煤机", "监控设备"]; currentIndex: 0 }
-                            FormComboRow { label: "厂商品牌"; model: ["西门子 Siemens", "施耐德 Schneider", "ABB", "三菱 Mitsubishi", "汇川 Inovance"]; currentIndex: 0 }
-                            FormComboRow { label: "通信协议"; model: ["Modbus TCP", "OPC UA", "Profinet", "EtherNet/IP", "MQTT"]; currentIndex: 0 }
+                            FormComboRow { label: "设备类型"; model: ["控制器", "传感器", "执行器", "仪表"]; currentIndex: 0 }
+                            FormComboRow { label: "厂商品牌"; model: ["西门子", "ABB", "施耐德", "罗克韦尔"]; currentIndex: 0 }
+                            FormComboRow { label: "通信协议"; model: ["Modbus TCP", "EtherNet/IP", "PROFINET", "OPC UA"]; currentIndex: 0 }
 
-                            Rectangle { Layout.fillWidth: true; implicitHeight: 6; color: "transparent" }
+                            Item { Layout.fillHeight: true }
+                        }
+
+                        // ── Tab 2：通信参数 ──
+                        ColumnLayout {
+                            spacing: 10
+
+                            FormRow { label: "IP 地址"; value: "192.168.1.100" }
+                            FormRow { label: "端口号"; value: "502" }
+                            FormRow { label: "从站地址"; value: "1" }
+                            FormRow { label: "超时设置"; value: "3000 ms" }
+
+                            Item { Layout.fillHeight: true }
+                        }
+
+                        // ── Tab 3：高级配置 ──
+                        ColumnLayout {
+                            spacing: 10
+
+                            FormRow { label: "采集周期"; value: "1000 ms" }
+                            FormRow { label: "重试次数"; value: "3" }
 
                             // 启用/禁用单选按钮组
                             RowLayout {
@@ -372,32 +392,6 @@ Rectangle {
 
                             Item { Layout.fillHeight: true }
                         }
-
-                        // ── Tab 2：通信参数 ──
-                        ColumnLayout {
-                            spacing: 10
-
-                            FormRow { label: "IP 地址"; value: "192.168.1.100" }
-                            FormRow { label: "端口号"; value: "502" }
-                            FormRow { label: "超时设置"; value: "3000 ms" }
-                            FormRow { label: "重试次数"; value: "3" }
-                            FormRow { label: "从站地址"; value: "1" }
-
-                            Item { Layout.fillHeight: true }
-                        }
-
-                        // ── Tab 3：高级配置 ──
-                        ColumnLayout {
-                            spacing: 10
-
-                            FormComboRow { label: "采集周期"; model: ["100 ms", "500 ms", "1 s", "5 s", "10 s", "30 s"]; currentIndex: 2 }
-                            FormComboRow { label: "数据格式"; model: ["Big-Endian", "Little-Endian", "BCD"]; currentIndex: 0 }
-                            FormComboRow { label: "存储策略"; model: ["变化存储", "定时存储", "不存储"]; currentIndex: 0 }
-                            FormRow { label: "死区值"; value: "0.01" }
-                            FormRow { label: "缩放系数"; value: "1.0" }
-
-                            Item { Layout.fillHeight: true }
-                        }
                     }
 
                     // ── 保存 / 取消 按钮 ──
@@ -409,14 +403,14 @@ Rectangle {
                         Rectangle {
                             implicitWidth: 76; implicitHeight: 32
                             radius: 5
-                            color: cancelBtnHover.hovered ? HyPrototypeTheme.borderLight : HyPrototypeTheme.bgLight
+                            color: cancelBtnHover.hovered ? HyPrototypeTheme.borderLight : "#F0F0F0"
                             border.width: 1
                             border.color: HyPrototypeTheme.borderLight
                             HoverHandler { id: cancelBtnHover }
                             Text {
                                 anchors.centerIn: parent
                                 text: "取消"
-                                color: HyPrototypeTheme.textPrimary
+                                color: HyPrototypeTheme.textSecondary
                                 font.pixelSize: 13
                                 font.family: HyPrototypeTheme.bodyFont
                             }

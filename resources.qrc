@@ -33,6 +33,7 @@
         <!-- prototype theme (componentized refactoring) -->
         <file alias="designer/qml/prototype/HyPrototypeTheme.qml">apps/designer/qml/prototype/HyPrototypeTheme.qml</file>
         <file alias="designer/qml/prototype/qmldir">apps/designer/qml/prototype/qmldir</file>
+        <file alias="designer/qml/prototype/components/HySideNavigation.qml">apps/designer/qml/prototype/components/HySideNavigation.qml</file>
         <!-- runtime prototype components -->
         <file alias="runtime/qml/prototype/runtime-components/HyRuntimeStatusBarPanel.qml">apps/runtime/qml/prototype/runtime-components/HyRuntimeStatusBarPanel.qml</file>
         <file alias="runtime/qml/prototype/runtime-components/HyRuntimeSideNavPanel.qml">apps/runtime/qml/prototype/runtime-components/HyRuntimeSideNavPanel.qml</file>

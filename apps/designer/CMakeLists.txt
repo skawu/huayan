@@ -122,3 +122,25 @@ qt_deploy_qml_imports(
 "
 )
 install(SCRIPT ${huayan_designer_deploy_script})
+
+# ── DeviceModel Screenshot Tool (无头截图工具) ──
+option(BUILD_SCREENSHOT_TOOL "Build device model screenshot tool" ON)
+if(BUILD_SCREENSHOT_TOOL)
+    qt_add_executable(DeviceModelScreenshot
+        src/device_model_screenshot.cpp
+    )
+    target_include_directories(DeviceModelScreenshot
+        PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src
+    )
+    target_link_libraries(DeviceModelScreenshot PRIVATE
+        Qt6::Core
+        Qt6::Quick
+        Qt6::QuickControls2
+        Qt6::QuickTemplates2
+        Qt6::QuickLayouts
+    )
+    set_target_properties(DeviceModelScreenshot PROPERTIES
+        WIN32_EXECUTABLE FALSE
+        MACOSX_BUNDLE FALSE
+    )
+endif()
