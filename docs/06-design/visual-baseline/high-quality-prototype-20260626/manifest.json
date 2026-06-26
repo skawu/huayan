@@ -1,0 +1,50 @@
+[
+  {
+    "file": "01-designer-workbench-longwall-overview.png",
+    "source_name": "长壁综采自动化系统设计界面.png",
+    "size_bytes": 1948085,
+    "sha256": "待二进制文件入库后校验"
+  },
+  {
+    "file": "02-designer-dataflow-eventflow-workbench.png",
+    "source_name": "数据流与事件流工作台界面.png",
+    "size_bytes": 1716964,
+    "sha256": "待二进制文件入库后校验"
+  },
+  {
+    "file": "03-designer-commissioning-deployment.png",
+    "source_name": "长壁综采自动化系统控制面板.png",
+    "size_bytes": 1683750,
+    "sha256": "待二进制文件入库后校验"
+  },
+  {
+    "file": "04-runtime-longwall-overview.png",
+    "source_name": "华岩scada控制面板界面.png",
+    "size_bytes": 2123325,
+    "sha256": "待二进制文件入库后校验"
+  },
+  {
+    "file": "05-runtime-alarm-center.png",
+    "source_name": "工业scada报警中心监控界面.png",
+    "size_bytes": 1707230,
+    "sha256": "待二进制文件入库后校验"
+  },
+  {
+    "file": "06-runtime-trend-analysis.png",
+    "source_name": "工业scada仪表盘界面.png",
+    "size_bytes": 1590314,
+    "sha256": "待二进制文件入库后校验"
+  },
+  {
+    "file": "07-runtime-equipment-diagnosis.png",
+    "source_name": "工业设备实时监控界面.png",
+    "size_bytes": 1739224,
+    "sha256": "待二进制文件入库后校验"
+  },
+  {
+    "file": "08-runtime-video-linkage-status.png",
+    "source_name": "智能监控系统实时监控界面.png",
+    "size_bytes": 2090168,
+    "sha256": "待二进制文件入库后校验"
+  }
+]
