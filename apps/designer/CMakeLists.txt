@@ -61,6 +61,32 @@ install(TARGETS HuayanDesigner
     BUNDLE DESTINATION .
 )
 
+# ── HuayanPrototypeReview 原型审核入口 ──
+option(HUAYAN_PROTOTYPE_REVIEW "Build prototype review entry" ON)
+if(HUAYAN_PROTOTYPE_REVIEW)
+    qt_add_executable(HuayanPrototypeReview
+        src/prototype_review_main.cpp
+        ../../resources.qrc
+    )
+    target_include_directories(HuayanPrototypeReview
+        PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src
+    )
+    target_link_libraries(HuayanPrototypeReview PRIVATE
+        Qt6::Core
+        Qt6::Quick
+        Qt6::QuickControls2
+        Qt6::QuickTemplates2
+        Qt6::QuickLayouts
+    )
+    set_target_properties(HuayanPrototypeReview PROPERTIES
+        WIN32_EXECUTABLE TRUE
+    )
+    install(TARGETS HuayanPrototypeReview
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+        BUNDLE DESTINATION .
+    )
+endif()
+
 install(
     DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../common/qml"
     DESTINATION "."
