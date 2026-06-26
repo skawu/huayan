@@ -8,9 +8,9 @@ Rectangle {
     id: root
     Layout.fillWidth: true
     Layout.fillHeight: true
-    color: HyPrototypeTheme.panel
+    color: HyPrototypeTheme.bgLight
     border.width: 1
-    border.color: HyPrototypeTheme.border
+    border.color: HyPrototypeTheme.borderLight
 
     ColumnLayout {
         anchors.fill: parent
@@ -19,7 +19,7 @@ Rectangle {
 
         Label {
             text: "数据预览"
-            color: HyPrototypeTheme.ink
+            color: HyPrototypeTheme.textPrimary
             font.pixelSize: 16
             font.bold: true
             font.family: HyPrototypeTheme.headingFont
@@ -28,23 +28,19 @@ Rectangle {
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 30
-            color: HyPrototypeTheme.tableHeader
+            color: HyPrototypeTheme.tableHeaderBg
             border.width: 1
-            border.color: HyPrototypeTheme.border
+            border.color: HyPrototypeTheme.borderLight
 
             Row {
                 anchors.fill: parent
                 anchors.leftMargin: 8
 
-                HeaderCell { text: "设备编号"; w: 88 }
-                HeaderCell { text: "点位名称"; w: 110 }
-                HeaderCell { text: "描述"; w: 160 }
-                HeaderCell { text: "类型"; w: 78 }
-                HeaderCell { text: "协议"; w: 82 }
-                HeaderCell { text: "地址/Topic"; w: 120 }
-                HeaderCell { text: "单位"; w: 60 }
-                HeaderCell { text: "读写"; w: 52 }
-                HeaderCell { text: "报警"; w: 80 }
+                HeaderCell { text: "序号"; w: 60 }
+                HeaderCell { text: "点位编号"; w: 140 }
+                HeaderCell { text: "点表类型"; w: 120 }
+                HeaderCell { text: "点位类别"; w: 140 }
+                HeaderCell { text: "操作"; w: 120 }
             }
         }
 
@@ -75,6 +71,7 @@ Rectangle {
                 required property string alarm
                 required property bool act
 
+                rowIndex: index
                 device: device
                 name: name
                 desc: desc
@@ -92,7 +89,7 @@ Rectangle {
             property int w: 80
             width: w
             text: ""
-            color: HyPrototypeTheme.muted
+            color: HyPrototypeTheme.textSecondary
             font.pixelSize: 11
             font.bold: true
             font.family: HyPrototypeTheme.bodyFont

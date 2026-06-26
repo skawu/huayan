@@ -1,7 +1,4 @@
 module Huayan.Prototype.PointImport
 HyImportHeaderBar 1.0 HyImportHeaderBar.qml
-HyStatCardRow 1.0 HyStatCardRow.qml
-HyFieldRecognitionPanel 1.0 HyFieldRecognitionPanel.qml
 HyPointPreviewTable 1.0 HyPointPreviewTable.qml
 HyPointPreviewRow 1.0 HyPointPreviewRow.qml
-HyFieldMappingPanel 1.0 HyFieldMappingPanel.qml

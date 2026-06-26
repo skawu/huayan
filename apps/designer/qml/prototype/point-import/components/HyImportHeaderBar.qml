@@ -7,67 +7,224 @@ import "../.."
 Rectangle {
     id: root
     Layout.fillWidth: true
-    implicitHeight: 56
-    color: HyPrototypeTheme.panel
+    implicitHeight: 80
+    color: HyPrototypeTheme.bgLight
     border.width: 1
-    border.color: HyPrototypeTheme.border
+    border.color: HyPrototypeTheme.borderLight
 
-    RowLayout {
+    ColumnLayout {
         anchors.fill: parent
         anchors.margins: 12
-        spacing: 10
+        spacing: 8
 
-        Label {
-            text: "点表导入与字段映射"
-            color: HyPrototypeTheme.ink
-            font.pixelSize: 20
-            font.bold: true
-            font.family: HyPrototypeTheme.headingFont
-        }
+        // ── Row 1: Title + action buttons ──
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
 
-        Rectangle {
-            Layout.preferredWidth: 260
-            Layout.preferredHeight: 30
-            radius: HyPrototypeTheme.radiusSm
-            color: "#0e1b27"
-            border.width: 1
-            border.color: HyPrototypeTheme.border
-            Text {
-                anchors.centerIn: parent
-                text: "belt_points_v1.xlsx"
-                color: HyPrototypeTheme.highlight
-                font.pixelSize: 12
-                font.family: HyPrototypeTheme.monoFont
+            Label {
+                text: "点位导入（46）"
+                color: HyPrototypeTheme.textPrimary
+                font.pixelSize: 18
+                font.bold: true
+                font.family: HyPrototypeTheme.headingFont
+            }
+
+            Item { Layout.fillWidth: true }
+
+            // "新建点位" button
+            Rectangle {
+                implicitWidth: 88
+                implicitHeight: 32
+                radius: 4
+                color: hoverArea1.hovered ? "#40A9FF" : HyPrototypeTheme.primaryBlue
+
+                Text {
+                    anchors.centerIn: parent
+                    text: "新建点位"
+                    color: "#FFFFFF"
+                    font.pixelSize: 13
+                    font.family: HyPrototypeTheme.bodyFont
+                }
+
+                MouseArea {
+                    id: hoverArea1
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                }
+            }
+
+            // "从文件导入" button
+            Rectangle {
+                implicitWidth: 88
+                implicitHeight: 32
+                radius: 4
+                color: hoverArea2.hovered ? "#40A9FF" : HyPrototypeTheme.primaryBlue
+
+                Text {
+                    anchors.centerIn: parent
+                    text: "从文件导入"
+                    color: "#FFFFFF"
+                    font.pixelSize: 13
+                    font.family: HyPrototypeTheme.bodyFont
+                }
+
+                MouseArea {
+                    id: hoverArea2
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                }
+            }
+
+            // "删除所选" button (danger)
+            Rectangle {
+                implicitWidth: 88
+                implicitHeight: 32
+                radius: 4
+                color: hoverArea3.hovered ? "#FF4D4F" : HyPrototypeTheme.dangerRed
+
+                Text {
+                    anchors.centerIn: parent
+                    text: "删除所选"
+                    color: "#FFFFFF"
+                    font.pixelSize: 13
+                    font.family: HyPrototypeTheme.bodyFont
+                }
+
+                MouseArea {
+                    id: hoverArea3
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                }
             }
         }
 
-        Item { Layout.fillWidth: true }
+        // ── Row 2: Filter bar ──
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
 
-        ActionBtn { text: "选择文件" }
-        ActionBtn { text: "重新识别" }
-        ActionBtn { text: "导入"; fill: HyPrototypeTheme.accent; textColor: "#061018" }
-    }
+            // Type dropdown
+            Rectangle {
+                implicitWidth: 140
+                implicitHeight: 30
+                radius: 4
+                color: "#FFFFFF"
+                border.width: 1
+                border.color: HyPrototypeTheme.borderLight
 
-    component ActionBtn: Rectangle {
-        property string text: ""
-        property color fill: HyPrototypeTheme.panelSoft
-        property color textColor: HyPrototypeTheme.ink
-        implicitWidth: 86
-        implicitHeight: 32
-        radius: HyPrototypeTheme.radiusSm
-        color: hoverHandler.hovered ? Qt.lighter(fill, 1.2) : fill
-        border.width: 1
-        border.color: HyPrototypeTheme.border
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    spacing: 6
 
-        Text {
-            anchors.centerIn: parent
-            text: parent.text
-            color: parent.textColor
-            font.pixelSize: 12
-            font.bold: true
-            font.family: HyPrototypeTheme.bodyFont
+                    Text {
+                        text: "点位类型"
+                        color: HyPrototypeTheme.textSecondary
+                        font.pixelSize: 12
+                        font.family: HyPrototypeTheme.bodyFont
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    Text {
+                        text: "\u25BC"
+                        color: HyPrototypeTheme.textSecondary
+                        font.pixelSize: 10
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                }
+            }
+
+            // Category dropdown
+            Rectangle {
+                implicitWidth: 140
+                implicitHeight: 30
+                radius: 4
+                color: "#FFFFFF"
+                border.width: 1
+                border.color: HyPrototypeTheme.borderLight
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    spacing: 6
+
+                    Text {
+                        text: "所属分类"
+                        color: HyPrototypeTheme.textSecondary
+                        font.pixelSize: 12
+                        font.family: HyPrototypeTheme.bodyFont
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    Text {
+                        text: "\u25BC"
+                        color: HyPrototypeTheme.textSecondary
+                        font.pixelSize: 10
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                }
+            }
+
+            // Search input
+            Rectangle {
+                implicitWidth: 220
+                implicitHeight: 30
+                radius: 4
+                color: "#FFFFFF"
+                border.width: 1
+                border.color: HyPrototypeTheme.borderLight
+
+                Text {
+                    anchors {
+                        verticalCenter: parent.verticalCenter
+                        left: parent.left
+                        leftMargin: 10
+                    }
+                    text: "搜索名称/编号..."
+                    color: "#BFBFBF"
+                    font.pixelSize: 12
+                    font.family: HyPrototypeTheme.bodyFont
+                }
+            }
+
+            // "查询" button
+            Rectangle {
+                implicitWidth: 64
+                implicitHeight: 30
+                radius: 4
+                color: queryHover.hovered ? "#40A9FF" : HyPrototypeTheme.primaryBlue
+
+                Text {
+                    anchors.centerIn: parent
+                    text: "查询"
+                    color: "#FFFFFF"
+                    font.pixelSize: 13
+                    font.family: HyPrototypeTheme.bodyFont
+                }
+
+                MouseArea {
+                    id: queryHover
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                }
+            }
         }
-
-        HoverHandler { id: hoverHandler }
     }
 }

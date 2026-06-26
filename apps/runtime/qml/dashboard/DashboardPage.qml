@@ -4,7 +4,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Window
-import "../theme/HyDesignTokens.qml"
+import "../theme"
 
 /*!
     \qmltype DashboardPage

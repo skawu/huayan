@@ -87,6 +87,10 @@ ApplicationWindow {
                 TabButton { text: "点表导入映射" }
                 TabButton { text: "绑定与动作编辑器" }
                 TabButton { text: "Runtime 总览" }
+
+                onCurrentIndexChanged: {
+                    if (currentIndex == 3) bindingActionDialog.open()
+                }
             }
         }
 
@@ -98,8 +102,12 @@ ApplicationWindow {
             HyDesignerOverviewPage {}
             DesignerComponents.DesignerDeviceModelPrototype {}
             DesignerComponents.DesignerPointImportPrototype {}
-            DesignerComponents.DesignerBindingActionPrototype {}
+            Item {}
             RuntimeApp.HyRuntimeOverviewPrototype {}
         }
+    }
+
+    DesignerComponents.DesignerBindingActionPrototype {
+        id: bindingActionDialog
     }
 }

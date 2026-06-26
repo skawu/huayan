@@ -1,0 +1,4 @@
+module Huayan.Runtime.Alarm
+AlarmConfigDialog 1.0 AlarmConfigDialog.qml
+AlarmListPanel 1.0 AlarmListPanel.qml
+AlarmNotificationBar 1.0 AlarmNotificationBar.qml
