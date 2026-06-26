@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "../theme/ThemeTokens.qml"
+import "../../theme"
 
 Rectangle {
     id: root

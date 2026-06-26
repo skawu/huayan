@@ -2,7 +2,8 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
-import "../theme/HyDesignTokens.qml"
+import QtQuick.Layouts
+import "../theme"
 
 /*!
     \qmltype AlarmListPanel
@@ -97,7 +98,7 @@ Rectangle {
             radius: 6
             color: headerColor
 
-            Row {
+            RowLayout {
                 anchors.fill: parent
                 anchors.leftMargin: 10
                 anchors.rightMargin: 10
@@ -264,7 +265,7 @@ Rectangle {
                     return index % 2 === 0 ? root.rowColor : root.rowAltColor
                 }
 
-                Row {
+            RowLayout {
                     anchors.fill: parent
                     anchors.leftMargin: 10
                     anchors.rightMargin: 10

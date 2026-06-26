@@ -11,7 +11,7 @@ ApplicationWindow {
     width: 1440
     height: 900
     visible: true
-    title: "Huayan Prototype Review"
+    title: "Huayan Designer"
     color: "#0b1320"
 
     property color panel: "#101a26"
@@ -42,7 +42,7 @@ ApplicationWindow {
                 spacing: 12
 
                 Label {
-                    text: "Huayan Prototype Review"
+                    text: "Huayan Designer"
                     color: root.ink
                     font.pixelSize: 22
                     font.bold: true
@@ -50,7 +50,7 @@ ApplicationWindow {
                 }
 
                 Label {
-                    text: "Designer / Runtime 原型复刻审核入口"
+                    text: "Huayan 工程界面"
                     color: root.muted
                     font.pixelSize: 13
                     font.family: root.bodyFont
@@ -76,15 +76,21 @@ ApplicationWindow {
 
             TabBar {
                 id: reviewTabs
+                objectName: "reviewTabs"
                 anchors.fill: parent
                 anchors.leftMargin: 12
                 anchors.rightMargin: 12
                 background: Rectangle { color: "transparent" }
 
+                TabButton { text: "设计器总览" }
                 TabButton { text: "设备模型编辑器" }
                 TabButton { text: "点表导入映射" }
                 TabButton { text: "绑定与动作编辑器" }
                 TabButton { text: "Runtime 总览" }
+
+                onCurrentIndexChanged: {
+                    if (currentIndex == 3) bindingActionDialog.open()
+                }
             }
         }
 
@@ -93,10 +99,15 @@ ApplicationWindow {
             Layout.fillHeight: true
             currentIndex: reviewTabs.currentIndex
 
+            HyDesignerOverviewPage {}
             DesignerComponents.DesignerDeviceModelPrototype {}
             DesignerComponents.DesignerPointImportPrototype {}
-            DesignerComponents.DesignerBindingActionPrototype {}
+            Item {}
             RuntimeApp.HyRuntimeOverviewPrototype {}
         }
+    }
+
+    DesignerComponents.DesignerBindingActionPrototype {
+        id: bindingActionDialog
     }
 }

@@ -33,6 +33,8 @@ Rectangle {
 
     /// @brief Z 序值 — 由 FBCanvasItem 根据模型数据设置
     property int fbZ: 0
+    /// @brief 当前选中状态 — 由 FBCanvasItem 根据 selectedFBIndex 设置
+    property bool isCurrent: false
     z: root.fbZ
 
     // 连接端口时发给 canvas 的信号

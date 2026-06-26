@@ -121,17 +121,14 @@ Rectangle {
                     width: parent ? parent.width : treeView.columnWidth
                     color: {
                         var selected = treeView.currentIndex
-                        if (selected && selected.row === row) {
-                            if (selected.parent === parent)  // compare QModelIndex
-                                return Qt.darker(root.accentColor, 0.2)
-                        }
+                        if (selected && selected.valid && selected.row === row)
+                            return Qt.darker(root.accentColor, 0.2)
                         return "transparent"
                     }
                     radius: 4
 
                     required property int row
                     required property var model
-                    required property var parent
 
                     Text {
                         x: (model ? (model.row === 0 ? 12 : 24) : 12)
@@ -147,7 +144,8 @@ Rectangle {
                     MouseArea {
                         anchors.fill: parent
                         onClicked: {
-                            treeView.currentIndex = treeView.index(row, 0, parent.parent)
+                            var modelIndex = treeView.model ? treeView.model.index(row, 0) : null
+                            treeView.currentIndex = modelIndex
                             if (root.controller) {
                                 root.controller.onTreeSelectionChanged(
                                     treeView.currentIndex,
