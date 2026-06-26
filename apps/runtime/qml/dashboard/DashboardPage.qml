@@ -140,7 +140,7 @@ Item {
                             spacing: 6
 
                             Text {
-                                text: "Mock"
+                                text: "模拟"
                                 font.pixelSize: 11
                                 font.bold: mqttBridge && mqttBridge.mockMode
                                 color: mqttBridge && mqttBridge.mockMode ? "#E0E0E0" : "#78909C"

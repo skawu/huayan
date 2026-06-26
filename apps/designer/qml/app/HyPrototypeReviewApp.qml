@@ -11,7 +11,7 @@ ApplicationWindow {
     width: 1440
     height: 900
     visible: true
-    title: "Huayan Prototype Review"
+    title: "Huayan Designer"
     color: "#0b1320"
 
     property color panel: "#101a26"
@@ -42,7 +42,7 @@ ApplicationWindow {
                 spacing: 12
 
                 Label {
-                    text: "Huayan Prototype Review"
+                    text: "Huayan Designer"
                     color: root.ink
                     font.pixelSize: 22
                     font.bold: true
@@ -50,7 +50,7 @@ ApplicationWindow {
                 }
 
                 Label {
-                    text: "Designer / Runtime 原型复刻审核入口"
+                    text: "Huayan 工程界面"
                     color: root.muted
                     font.pixelSize: 13
                     font.family: root.bodyFont

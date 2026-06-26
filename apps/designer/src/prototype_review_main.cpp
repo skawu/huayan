@@ -6,7 +6,7 @@
 
 int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
-    app.setApplicationName("Huayan Prototype Review");
+    app.setApplicationName("Huayan Designer");
     app.setApplicationVersion("1.0.0");
 
     QQmlApplicationEngine engine;
