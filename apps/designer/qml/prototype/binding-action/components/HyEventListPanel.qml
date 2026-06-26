@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "../.."
 
 Rectangle {
     id: root
@@ -22,12 +23,12 @@ Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: 36
                 radius: 4
-                color: modelData === root.currentEvent ? "#1890FF" : "transparent"
+                color: modelData === root.currentEvent ? HyPrototypeTheme.primaryBlue : "transparent"
                 
                 Text {
                     anchors { verticalCenter: parent.verticalCenter; left: parent.left; leftMargin: 12 }
                     text: modelData
-                    color: modelData === root.currentEvent ? "#FFFFFF" : "#E6F0FB"
+                    color: modelData === root.currentEvent ? "#FFFFFF" : HyPrototypeTheme.ink
                     font.pixelSize: 13
                 }
                 

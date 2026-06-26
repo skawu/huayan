@@ -10,7 +10,7 @@ Rectangle {
     readonly property int currentIndex: _computeFlatIndex()
 
     // ---- Ant Design dark-blue sidebar background
-    color: "#001529"
+    color: HyPrototypeTheme.sidebarDark
 
     // ---- Navigation tree data
     readonly property var _tree: ({
@@ -91,7 +91,7 @@ Rectangle {
                             visible: root._selectedKey === thisName
                             width: 3
                             height: parent.height
-                            color: "#1890FF"
+                            color: HyPrototypeTheme.primaryBlue
                         }
 
                         Row {
@@ -155,7 +155,7 @@ Rectangle {
                                     visible: root._selectedKey === childKey
                                     width: 3
                                     height: parent.height
-                                    color: "#1890FF"
+                                    color: HyPrototypeTheme.primaryBlue
                                 }
 
                                 Text {
