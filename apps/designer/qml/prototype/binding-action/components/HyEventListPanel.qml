@@ -11,15 +11,27 @@ Rectangle {
     // Signal when an event is selected
     signal eventSelected(string eventName)
     
-    property string currentEvent: "单击"
+    property string currentEvent: "单击时"
     
     ColumnLayout {
         anchors.fill: parent
         spacing: 2
         
+        // Section header
+        Text {
+            Layout.fillWidth: true
+            Layout.leftMargin: 12
+            Layout.bottomMargin: 4
+            text: "事件类型"
+            color: HyPrototypeTheme.muted
+            font.pixelSize: 12
+            font.bold: true
+        }
+        
         Repeater {
-            model: ["单击", "双击", "按下", "松开", "鼠标移入", "鼠标移出", "值变化"]
+            model: ["加载时", "单击时", "双击时", "值变化时", "鼠标移入时", "鼠标移出时", "报警触发时", "定时触发时"]
             delegate: Rectangle {
+                required property string modelData
                 Layout.fillWidth: true
                 implicitHeight: 36
                 radius: 4
