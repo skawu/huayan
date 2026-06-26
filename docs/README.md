@@ -3,7 +3,7 @@
 > Status: canonical-draft
 > Language: EN
 > Maintainer: Project Owner
-> Last updated: 2026-05-29
+> Last updated: 2026-06-26
 > Pair: docs/README_CN.md
 > Issue: #443, #387, #619, #622, #624
 
@@ -78,6 +78,7 @@ Huayan is a model-driven industrial application platform for industrial sites an
 | Document | Purpose |
 |---|---|
 | `04-development/local-build-test-baseline.md` | Local build and CTest baseline |
+| `04-development/assets-post-merge-verification.md` | Asset system post-merge smoke verification |
 | `04-development/ci-cost-and-trigger-strategy.md` | CI cost and trigger strategy |
 | `../tests/README.md` | Test documentation |
 | `../AGENTS.md` | AI unified entry |
