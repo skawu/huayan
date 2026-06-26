@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import "../.."
 
 Rectangle {
     id: root
@@ -81,8 +82,8 @@ Rectangle {
                         width: root.width
                         height: 40
                         color: {
-                            if (root._selectedKey === thisName) return "#E6F7FF"
-                            if (phover.hovered) return "#002140"
+                            if (root._selectedKey === thisName) return HyPrototypeTheme.tableRowHover
+                            if (phover.hovered) return HyPrototypeTheme.sidebarDark
                             return "transparent"
                         }
 
@@ -104,7 +105,7 @@ Rectangle {
                             Text {
                                 visible: (root._tree[thisName] || []).length > 0
                                 text: root._expanded[thisName] === true ? "\u25BC" : "\u25B6"
-                                color: root._selectedKey === thisName ? "#1890FF" : "#FFFFFFB3"
+                                color: root._selectedKey === thisName ? HyPrototypeTheme.primaryBlue : Qt.rgba(1,1,1,0.7)
                                 font.pixelSize: 10
                                 width: 12
                                 anchors.verticalCenter: parent.verticalCenter
@@ -112,7 +113,7 @@ Rectangle {
 
                             Text {
                                 text: thisName
-                                color: root._selectedKey === thisName ? "#FFFFFF" : "#FFFFFFB3"
+                                color: root._selectedKey === thisName ? HyPrototypeTheme.bgLight : Qt.rgba(1,1,1,0.7)
                                 font.pixelSize: 13
                                 anchors.verticalCenter: parent.verticalCenter
                             }
@@ -145,8 +146,8 @@ Rectangle {
                                 height: 36
                                 property string childKey: thisName + "/" + modelData
                                 color: {
-                                    if (root._selectedKey === childKey) return "#E6F7FF"
-                                    if (chover.hovered) return "#002140"
+                                    if (root._selectedKey === childKey) return HyPrototypeTheme.tableRowHover
+                                    if (chover.hovered) return HyPrototypeTheme.sidebarDark
                                     return "transparent"
                                 }
 
@@ -160,7 +161,7 @@ Rectangle {
 
                                 Text {
                                     text: modelData
-                                    color: root._selectedKey === childKey ? "#FFFFFF" : "#FFFFFFB3"
+                                    color: root._selectedKey === childKey ? HyPrototypeTheme.bgLight : Qt.rgba(1,1,1,0.7)
                                     font.pixelSize: 13
                                     anchors {
                                         verticalCenter: parent.verticalCenter

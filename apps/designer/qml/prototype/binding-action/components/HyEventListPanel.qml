@@ -28,7 +28,7 @@ Rectangle {
                 Text {
                     anchors { verticalCenter: parent.verticalCenter; left: parent.left; leftMargin: 12 }
                     text: modelData
-                    color: modelData === root.currentEvent ? "#FFFFFF" : HyPrototypeTheme.ink
+                    color: modelData === root.currentEvent ? HyPrototypeTheme.bgLight : HyPrototypeTheme.ink
                     font.pixelSize: 13
                 }
                 
