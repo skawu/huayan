@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
-import "../theme/HyDesignTokens.qml"
+import "../theme"
 
 /*!
     \qmltype AlarmNotificationBar

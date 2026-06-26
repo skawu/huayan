@@ -393,7 +393,7 @@ ApplicationWindow {
         title: "Remove Page"
         text: "Are you sure you want to remove the current page?"
         buttons: MessageDialog.Yes | MessageDialog.No
-        onYesClicked: {
+        onAccepted: {
             designerWindow.doRemoveCurrentPage()
         }
     }
@@ -3492,17 +3492,14 @@ ApplicationWindow {
             OnlineComponents.OnlineWorkspacePane {
                 id: onlinePane
                 anchors.fill: parent
-                projectName: designerWindow.currentProjectName
-                color: designerWindow.panel
-                panelAlt: designerWindow.panelAlt
-                border: designerWindow.border
-                ink: designerWindow.ink
-                mutedInk: designerWindow.mutedInk
-                accent: designerWindow.accent
-                highlight: designerWindow.highlight
-                headingFont: designerWindow.headingFont
-                bodyFont: designerWindow.bodyFont
-                monoFont: designerWindow.monoFont
+                panelColor: designerWindow.panel
+                panelAltColor: designerWindow.panelAlt
+                borderColor: designerWindow.border
+                inkColor: designerWindow.ink
+                mutedInkColor: designerWindow.mutedInk
+                accentColor: designerWindow.accent
+                headingFontFamily: designerWindow.headingFont
+                monoFontFamily: designerWindow.monoFont
             }
         }
     }
@@ -3510,15 +3507,13 @@ ApplicationWindow {
     /// ── Deploy dialog ──
     OnlineComponents.DeployDialog {
         id: deployDialog
-        color: designerWindow.panel
-        panelAlt: designerWindow.panelAlt
+        panelColor: designerWindow.panel
         borderColor: designerWindow.border
-        ink: designerWindow.ink
-        mutedInk: designerWindow.mutedInk
-        accent: designerWindow.accent
-        headingFont: designerWindow.headingFont
-        bodyFont: designerWindow.bodyFont
-        monoFont: designerWindow.monoFont
+        inkColor: designerWindow.ink
+        mutedInkColor: designerWindow.mutedInk
+        accentColor: designerWindow.accent
+        headingFontFamily: designerWindow.headingFont
+        monoFontFamily: designerWindow.monoFont
         x: Math.round((designerWindow.width - width) / 2)
         y: Math.round((designerWindow.height - height) / 2)
     }
@@ -3643,7 +3638,7 @@ ApplicationWindow {
 
     DesignerDialogs.NewProjectDialog {
         id: newProjectDialog
-        color: panelAlt
+        panelColor: panelAlt
         borderColor: border
         inkColor: ink
         mutedInkColor: mutedInk

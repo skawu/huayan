@@ -3,192 +3,546 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "../prototype"
 
 Rectangle {
     id: root
-    color: "#0b1320"
-    property color panel: "#101a26"
-    property color panelAlt: "#162332"
-    property color panelSoft: "#1b2c3d"
-    property color border: "#23425f"
-    property color ink: "#e6f0fb"
-    property color muted: "#8da5bf"
-    property color accent: "#20c997"
-    property color highlight: "#4eb2ff"
-    property string headingFont: "Bahnschrift"
-    property string bodyFont: "Segoe UI"
-    property string monoFont: "Cascadia Mono"
+    color: HyPrototypeTheme.bgLight
 
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 10
         spacing: 8
 
+        // ── 顶部工具条 ──
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 50
-            color: panel
+            color: HyPrototypeTheme.panelLight
             border.width: 1
-            border.color: border
+            border.color: HyPrototypeTheme.borderLight
             RowLayout {
                 anchors.fill: parent
                 anchors.leftMargin: 14
                 anchors.rightMargin: 14
                 spacing: 10
-                Label { text: "设备模型编辑器"; color: ink; font.pixelSize: 20; font.bold: true; font.family: headingFont }
-                Label { text: "皮带机模型 / BeltConveyorModel"; color: highlight; font.pixelSize: 13; font.family: monoFont }
+                Label {
+                    text: "设备模型编辑器"
+                    color: HyPrototypeTheme.textPrimary
+                    font.pixelSize: 20
+                    font.bold: true
+                    font.family: HyPrototypeTheme.headingFont
+                }
+                Label {
+                    text: "皮带机模型 / BeltConveyorModel"
+                    color: HyPrototypeTheme.primaryBlue
+                    font.pixelSize: 13
+                    font.family: HyPrototypeTheme.monoFont
+                }
                 Item { Layout.fillWidth: true }
-                HeaderButton { text: "新建模型" }
-                HeaderButton { text: "复制模板" }
-                HeaderButton { text: "校验" }
-                HeaderButton { text: "保存模型" }
+
+                Repeater {
+                    model: ["新建模型", "复制模板", "校验", "保存模型"]
+                    delegate: Rectangle {
+                        required property string modelData
+                        implicitWidth: 86
+                        implicitHeight: 30
+                        radius: 5
+                        color: btnHover.hovered ? HyPrototypeTheme.borderLight : HyPrototypeTheme.bgLight
+                        border.width: 1
+                        border.color: HyPrototypeTheme.borderLight
+                        HoverHandler { id: btnHover }
+                        Text {
+                            anchors.centerIn: parent
+                            text: modelData
+                            color: HyPrototypeTheme.textPrimary
+                            font.pixelSize: 12
+                            font.bold: true
+                            font.family: HyPrototypeTheme.bodyFont
+                        }
+                    }
+                }
             }
         }
 
+        // ── 两栏主体：左表 + 右属性面板 ──
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
             spacing: 8
 
+            // ═══ 左栏：设备表格 ═══
             Rectangle {
-                Layout.preferredWidth: 260
+                id: tablePanel
+                Layout.preferredWidth: 420
                 Layout.fillHeight: true
-                color: panel
+                color: HyPrototypeTheme.panelLight
                 border.width: 1
-                border.color: border
+                border.color: HyPrototypeTheme.borderLight
+
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: 10
-                    spacing: 8
-                    Label { text: "设备模型"; color: ink; font.pixelSize: 15; font.bold: true; font.family: headingFont }
-                    TreeItem { level: 0; text: "通用设备模型"; active: false }
-                    TreeItem { level: 1; text: "电机模型"; active: false }
-                    TreeItem { level: 1; text: "水泵模型"; active: false }
-                    TreeItem { level: 1; text: "阀门模型"; active: false }
-                    TreeItem { level: 0; text: "煤矿运输系统"; active: false }
-                    TreeItem { level: 1; text: "皮带机模型"; active: true }
-                    TreeItem { level: 1; text: "转载点模型"; active: false }
-                    TreeItem { level: 1; text: "煤仓模型"; active: false }
-                    TreeItem { level: 1; text: "摄像头模型"; active: false }
-                    Item { Layout.fillHeight: true }
-                    Rectangle { Layout.fillWidth: true; implicitHeight: 72; radius: 8; color: panelAlt; border.width: 1; border.color: border
-                        Column { anchors.fill: parent; anchors.margins: 10; spacing: 6
-                            Text { text: "模板状态"; color: muted; font.pixelSize: 11; font.family: bodyFont }
-                            Text { text: "字段 9 / 命令 3 / 报警 4"; color: ink; font.pixelSize: 13; font.bold: true; font.family: monoFont }
+                    spacing: 0
+
+                    Label {
+                        text: "设备模型"
+                        color: HyPrototypeTheme.textPrimary
+                        font.pixelSize: 16
+                        font.bold: true
+                        font.family: HyPrototypeTheme.headingFont
+                        Layout.bottomMargin: 8
+                    }
+
+                    // 表头
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 36
+                        color: HyPrototypeTheme.tableHeaderBg
+                        border.width: 1
+                        border.color: HyPrototypeTheme.borderLight
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
+                            spacing: 0
+                            TableHeaderCell { Layout.preferredWidth: 46; text: "序号" }
+                            TableHeaderCell { Layout.fillWidth: true; text: "设备名称" }
+                            TableHeaderCell { Layout.preferredWidth: 92; text: "设备类型" }
+                            TableHeaderCell { Layout.preferredWidth: 80; text: "所属区域" }
+                            TableHeaderCell { Layout.preferredWidth: 56; text: "状态" }
+                        }
+                    }
+
+                    // 表体
+                    ListView {
+                        id: deviceTable
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        spacing: 0
+                        model: ListModel {
+                            ListElement { devSeq: "1"; devName: "主皮带机"; devType: "带式输送机"; devArea: "主运巷"; devStatus: "运行" }
+                            ListElement { devSeq: "2"; devName: "转载点A"; devType: "转载机"; devArea: "转载区"; devStatus: "运行" }
+                            ListElement { devSeq: "3"; devName: "煤仓1号"; devType: "煤仓"; devArea: "储煤区"; devStatus: "停止" }
+                            ListElement { devSeq: "4"; devName: "水泵01"; devType: "水泵"; devArea: "排水区"; devStatus: "运行" }
+                            ListElement { devSeq: "5"; devName: "摄像头CCTV1"; devType: "监控设备"; devArea: "主运巷"; devStatus: "故障" }
+                            ListElement { devSeq: "6"; devName: "转载点B"; devType: "转载机"; devArea: "转载区"; devStatus: "运行" }
+                            ListElement { devSeq: "7"; devName: "排水泵站"; devType: "水泵"; devArea: "排水区"; devStatus: "停止" }
+                            ListElement { devSeq: "8"; devName: "给煤机01"; devType: "给煤机"; devArea: "储煤区"; devStatus: "运行" }
+                        }
+
+                        delegate: Rectangle {
+                            id: rowBg
+                            required property string devSeq
+                            required property string devName
+                            required property string devType
+                            required property string devArea
+                            required property string devStatus
+
+                            width: deviceTable.width
+                            implicitHeight: 34
+                            color: {
+                                if (rowHover.hovered) return HyPrototypeTheme.tableRowHover
+                                if (index % 2 === 1) return HyPrototypeTheme.panelLight
+                                return HyPrototypeTheme.bgLight
+                            }
+                            HoverHandler { id: rowHover }
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 8
+                                anchors.rightMargin: 8
+                                spacing: 0
+                                TableCell { Layout.preferredWidth: 46; text: devSeq; color: HyPrototypeTheme.textSecondary }
+                                TableCell { Layout.fillWidth: true; text: devName; bold: true }
+                                TableCell { Layout.preferredWidth: 92; text: devType }
+                                TableCell { Layout.preferredWidth: 80; text: devArea; color: HyPrototypeTheme.textSecondary }
+                                Rectangle {
+                                    Layout.preferredWidth: 56
+                                    implicitHeight: 34
+                                    color: "transparent"
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: devStatus
+                                        font.pixelSize: 12
+                                        font.family: HyPrototypeTheme.bodyFont
+                                        color: {
+                                            if (devStatus === "运行") return "#52C41A"
+                                            if (devStatus === "故障") return HyPrototypeTheme.dangerRed
+                                            return HyPrototypeTheme.textSecondary
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            ColumnLayout {
+            // ═══ 右栏：属性表单面板 ═══
+            Rectangle {
+                id: inspectorPanel
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                spacing: 8
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: 88
-                    color: panel
-                    border.width: 1
-                    border.color: border
-                    RowLayout {
-                        anchors.fill: parent
-                        anchors.margins: 12
-                        spacing: 18
-                        SummaryCard { title: "模型名称"; value: "皮带机模型"; note: "BeltConveyor" }
-                        SummaryCard { title: "模型类型"; value: "输送设备"; note: "工业设备" }
-                        SummaryCard { title: "默认通信"; value: "Modbus TCP"; note: "可映射 MQTT" }
-                        SummaryCard { title: "默认画面"; value: "皮带机图元"; note: "含状态色规则" }
-                    }
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: 34
-                    color: panelAlt
-                    border.width: 1
-                    border.color: border
-                    Row { anchors.verticalCenter: parent.verticalCenter; anchors.left: parent.left; anchors.leftMargin: 8; spacing: 6
-                        TabLabel { text: "基本信息"; active: false }
-                        TabLabel { text: "属性定义"; active: true }
-                        TabLabel { text: "命令"; active: false }
-                        TabLabel { text: "报警模板"; active: false }
-                        TabLabel { text: "趋势模板"; active: false }
-                        TabLabel { text: "默认画面"; active: false }
-                        TabLabel { text: "通信映射"; active: false }
-                    }
-                }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    color: panel
-                    border.width: 1
-                    border.color: border
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 10
-                        spacing: 6
-                        TableHeader { }
-                        ModelFieldRow { name: "runState"; display: "运行状态"; type: "bool"; rw: "R"; unit: ""; def: "false"; requiredText: "是"; active: false }
-                        ModelFieldRow { name: "faultState"; display: "故障状态"; type: "bool"; rw: "R"; unit: ""; def: "false"; requiredText: "是"; active: false }
-                        ModelFieldRow { name: "emergencyStop"; display: "急停状态"; type: "bool"; rw: "R"; unit: ""; def: "false"; requiredText: "是"; active: false }
-                        ModelFieldRow { name: "beltSpeed"; display: "带速"; type: "double"; rw: "R"; unit: "m/s"; def: "0.00"; requiredText: "是"; active: true }
-                        ModelFieldRow { name: "motorCurrent"; display: "电流"; type: "double"; rw: "R"; unit: "A"; def: "0.0"; requiredText: "是"; active: false }
-                        ModelFieldRow { name: "bearingTemp"; display: "温度"; type: "double"; rw: "R"; unit: "℃"; def: "25"; requiredText: "否"; active: false }
-                        ModelFieldRow { name: "startCommand"; display: "启动命令"; type: "bool"; rw: "W"; unit: ""; def: "false"; requiredText: "是"; active: false }
-                        ModelFieldRow { name: "stopCommand"; display: "停止命令"; type: "bool"; rw: "W"; unit: ""; def: "false"; requiredText: "是"; active: false }
-                        ModelFieldRow { name: "resetCommand"; display: "复位命令"; type: "bool"; rw: "W"; unit: ""; def: "false"; requiredText: "否"; active: false }
-                        Item { Layout.fillHeight: true }
-                    }
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    implicitHeight: 122
-                    spacing: 8
-                    TemplatePanel { title: "报警模板"; items: "跑偏报警\n打滑报警\n堆煤报警\n过载报警" }
-                    TemplatePanel { title: "趋势模板"; items: "带速趋势\n电流趋势\n温度趋势\n负载趋势" }
-                    TemplatePanel { title: "通信映射建议"; items: "Modbus: 40001-40009\nMQTT: belt/{id}/state\nOPC UA: /Device/Belt" }
-                }
-            }
-
-            Rectangle {
-                Layout.preferredWidth: 310
-                Layout.fillHeight: true
-                color: panel
+                color: HyPrototypeTheme.panelLight
                 border.width: 1
-                border.color: border
+                border.color: HyPrototypeTheme.borderLight
+
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: 12
                     spacing: 10
-                    Label { text: "字段 Inspector"; color: ink; font.pixelSize: 16; font.bold: true; font.family: headingFont }
-                    Label { text: "当前字段：beltSpeed / 带速"; color: highlight; font.pixelSize: 12; font.family: monoFont }
-                    InspectLine { label: "数据类型"; value: "double" }
-                    InspectLine { label: "单位"; value: "m/s" }
-                    InspectLine { label: "范围"; value: "0.00 - 5.00" }
-                    InspectLine { label: "默认值"; value: "0.00" }
-                    InspectLine { label: "读写"; value: "只读" }
-                    InspectLine { label: "绑定建议"; value: "图元.速度文本" }
-                    InspectLine { label: "颜色规则"; value: "运行=绿色 停止=灰色" }
-                    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 130; radius: 8; color: panelAlt; border.width: 1; border.color: border
-                        Text { anchors.fill: parent; anchors.margins: 10; text: "校验规则\n- 必须绑定通信地址\n- 小数位 2 位\n- 越上限触发报警模板\n- 可加入趋势采样"; color: muted; font.pixelSize: 12; font.family: bodyFont; wrapMode: Text.WordWrap }
+
+                    Label {
+                        text: "设备属性"
+                        color: HyPrototypeTheme.textPrimary
+                        font.pixelSize: 16
+                        font.bold: true
+                        font.family: HyPrototypeTheme.headingFont
                     }
-                    Item { Layout.fillHeight: true }
+
+                    // Tab 栏
+                    TabBar {
+                        id: tabBar
+                        Layout.fillWidth: true
+                        background: Rectangle {
+                            color: "transparent"
+                            Rectangle {
+                                anchors.bottom: parent.bottom
+                                width: parent.width
+                                height: 1
+                                color: HyPrototypeTheme.borderLight
+                            }
+                        }
+
+                        TabButton {
+                            text: "基本信息"
+                            font.pixelSize: 13
+                            font.family: HyPrototypeTheme.bodyFont
+                            contentItem: Text {
+                                text: parent.text
+                                font: parent.font
+                                color: parent.checked ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.textSecondary
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            background: Rectangle {
+                                color: "transparent"
+                                Rectangle {
+                                    anchors.bottom: parent.bottom
+                                    width: parent.width
+                                    height: 2
+                                    color: parent.parent.checked ? HyPrototypeTheme.primaryBlue : "transparent"
+                                }
+                            }
+                        }
+                        TabButton {
+                            text: "通信参数"
+                            font.pixelSize: 13
+                            font.family: HyPrototypeTheme.bodyFont
+                            contentItem: Text {
+                                text: parent.text
+                                font: parent.font
+                                color: parent.checked ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.textSecondary
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            background: Rectangle {
+                                color: "transparent"
+                                Rectangle {
+                                    anchors.bottom: parent.bottom
+                                    width: parent.width
+                                    height: 2
+                                    color: parent.parent.checked ? HyPrototypeTheme.primaryBlue : "transparent"
+                                }
+                            }
+                        }
+                        TabButton {
+                            text: "高级配置"
+                            font.pixelSize: 13
+                            font.family: HyPrototypeTheme.bodyFont
+                            contentItem: Text {
+                                text: parent.text
+                                font: parent.font
+                                color: parent.checked ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.textSecondary
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            background: Rectangle {
+                                color: "transparent"
+                                Rectangle {
+                                    anchors.bottom: parent.bottom
+                                    width: parent.width
+                                    height: 2
+                                    color: parent.parent.checked ? HyPrototypeTheme.primaryBlue : "transparent"
+                                }
+                            }
+                        }
+                    }
+
+                    // Tab 内容区
+                    StackLayout {
+                        id: tabStack
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        currentIndex: tabBar.currentIndex
+
+                        // ── Tab 1：基本信息 ──
+                        ColumnLayout {
+                            spacing: 10
+
+                            FormRow { label: "设备名称"; value: "主皮带机" }
+                            FormComboRow { label: "设备类型"; model: ["控制器", "传感器", "执行器", "仪表"]; currentIndex: 0 }
+                            FormComboRow { label: "厂商品牌"; model: ["西门子", "ABB", "施耐德", "罗克韦尔"]; currentIndex: 0 }
+                            FormComboRow { label: "通信协议"; model: ["Modbus TCP", "EtherNet/IP", "PROFINET", "OPC UA"]; currentIndex: 0 }
+
+                            Item { Layout.fillHeight: true }
+                        }
+
+                        // ── Tab 2：通信参数 ──
+                        ColumnLayout {
+                            spacing: 10
+
+                            FormRow { label: "IP 地址"; value: "192.168.1.100" }
+                            FormRow { label: "端口号"; value: "502" }
+                            FormRow { label: "从站地址"; value: "1" }
+                            FormRow { label: "超时设置"; value: "3000 ms" }
+
+                            Item { Layout.fillHeight: true }
+                        }
+
+                        // ── Tab 3：高级配置 ──
+                        ColumnLayout {
+                            spacing: 10
+
+                            FormRow { label: "采集周期"; value: "1000 ms" }
+                            FormRow { label: "重试次数"; value: "3" }
+
+                            // 启用/禁用单选按钮组
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 10
+                                Label {
+                                    text: "设备状态"
+                                    Layout.preferredWidth: 80
+                                    color: HyPrototypeTheme.textSecondary
+                                    font.pixelSize: 12
+                                    font.family: HyPrototypeTheme.bodyFont
+                                }
+                                ButtonGroup { id: enableGroup }
+                                RadioButton {
+                                    text: "启用"
+                                    checked: true
+                                    ButtonGroup.group: enableGroup
+                                    font.pixelSize: 12
+                                    font.family: HyPrototypeTheme.bodyFont
+                                    contentItem: Text {
+                                        text: parent.text
+                                        font: parent.font
+                                        color: parent.checked ? HyPrototypeTheme.textPrimary : HyPrototypeTheme.textSecondary
+                                        verticalAlignment: Text.AlignVCenter
+                                        leftPadding: parent.indicator.width + parent.spacing
+                                    }
+                                    indicator: Rectangle {
+                                        implicitWidth: 16; implicitHeight: 16
+                                        x: parent.leftPadding
+                                        y: parent.height / 2 - height / 2
+                                        radius: 8
+                                        border.width: 1.5
+                                        border.color: parent.checked ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.borderLight
+                                        color: "transparent"
+                                        Rectangle {
+                                            anchors.centerIn: parent
+                                            width: 8; height: 8
+                                            radius: 4
+                                            color: parent.parent.checked ? HyPrototypeTheme.primaryBlue : "transparent"
+                                        }
+                                    }
+                                }
+                                RadioButton {
+                                    text: "禁用"
+                                    ButtonGroup.group: enableGroup
+                                    font.pixelSize: 12
+                                    font.family: HyPrototypeTheme.bodyFont
+                                    contentItem: Text {
+                                        text: parent.text
+                                        font: parent.font
+                                        color: parent.checked ? HyPrototypeTheme.textPrimary : HyPrototypeTheme.textSecondary
+                                        verticalAlignment: Text.AlignVCenter
+                                        leftPadding: parent.indicator.width + parent.spacing
+                                    }
+                                    indicator: Rectangle {
+                                        implicitWidth: 16; implicitHeight: 16
+                                        x: parent.leftPadding
+                                        y: parent.height / 2 - height / 2
+                                        radius: 8
+                                        border.width: 1.5
+                                        border.color: parent.checked ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.borderLight
+                                        color: "transparent"
+                                        Rectangle {
+                                            anchors.centerIn: parent
+                                            width: 8; height: 8
+                                            radius: 4
+                                            color: parent.parent.checked ? HyPrototypeTheme.primaryBlue : "transparent"
+                                        }
+                                    }
+                                }
+                            }
+
+                            Item { Layout.fillHeight: true }
+                        }
+                    }
+
+                    // ── 保存 / 取消 按钮 ──
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 10
+                        Item { Layout.fillWidth: true }
+
+                        Rectangle {
+                            implicitWidth: 76; implicitHeight: 32
+                            radius: 5
+                            color: cancelBtnHover.hovered ? HyPrototypeTheme.borderLight : "#F0F0F0"
+                            border.width: 1
+                            border.color: HyPrototypeTheme.borderLight
+                            HoverHandler { id: cancelBtnHover }
+                            Text {
+                                anchors.centerIn: parent
+                                text: "取消"
+                                color: HyPrototypeTheme.textSecondary
+                                font.pixelSize: 13
+                                font.family: HyPrototypeTheme.bodyFont
+                            }
+                        }
+
+                        Rectangle {
+                            implicitWidth: 76; implicitHeight: 32
+                            radius: 5
+                            color: saveBtnHover.hovered ? HyPrototypeTheme.primaryBlueDark : HyPrototypeTheme.primaryBlue
+                            HoverHandler { id: saveBtnHover }
+                            Text {
+                                anchors.centerIn: parent
+                                text: "保存"
+                                color: "#FFFFFF"
+                                font.pixelSize: 13
+                                font.bold: true
+                                font.family: HyPrototypeTheme.bodyFont
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 
-    component HeaderButton: Rectangle { property string text: ""; implicitWidth: 86; implicitHeight: 30; radius: 5; color: panelSoft; border.width: 1; border.color: border; Text { anchors.centerIn: parent; text: parent.text; color: ink; font.pixelSize: 12; font.bold: true; font.family: bodyFont } }
-    component TabLabel: Rectangle { property bool active: false; property string text: ""; width: Math.max(82, label.implicitWidth + 22); height: 26; radius: 4; color: active ? panelSoft : "transparent"; border.width: active ? 1 : 0; border.color: highlight; Text { id: label; anchors.centerIn: parent; text: parent.text; color: parent.active ? ink : muted; font.pixelSize: 12; font.bold: parent.active; font.family: bodyFont } }
-    component TreeItem: Rectangle { property int level: 0; property string text: ""; property bool active: false; Layout.fillWidth: true; implicitHeight: 28; radius: 5; color: active ? panelSoft : "transparent"; border.width: active ? 1 : 0; border.color: highlight; Text { x: 8 + level * 18; anchors.verticalCenter: parent.verticalCenter; text: (level === 0 ? "▸ " : "  └ ") + parent.text; color: active ? ink : muted; font.pixelSize: 12; font.bold: active; font.family: bodyFont } }
-    component SummaryCard: Rectangle { property string title: ""; property string value: ""; property string note: ""; Layout.fillWidth: true; Layout.fillHeight: true; radius: 8; color: panelAlt; border.width: 1; border.color: border; Column { anchors.fill: parent; anchors.margins: 10; spacing: 4; Text { text: title; color: muted; font.pixelSize: 11; font.family: bodyFont } Text { text: value; color: ink; font.pixelSize: 15; font.bold: true; font.family: headingFont } Text { text: note; color: highlight; font.pixelSize: 11; font.family: monoFont } } }
-    component TableHeader: Rectangle { Layout.fillWidth: true; implicitHeight: 30; color: "#0d1a25"; border.width: 1; border.color: border; Row { anchors.fill: parent; anchors.leftMargin: 10; spacing: 0; HeaderCell { text: "字段名"; w: 150 } HeaderCell { text: "显示名称"; w: 130 } HeaderCell { text: "数据类型"; w: 95 } HeaderCell { text: "读写"; w: 70 } HeaderCell { text: "单位"; w: 70 } HeaderCell { text: "默认值"; w: 90 } HeaderCell { text: "必填"; w: 70 } } }
-    component HeaderCell: Text { property int w: 80; width: w; text: ""; color: muted; font.pixelSize: 11; font.bold: true; font.family: bodyFont; verticalAlignment: Text.AlignVCenter }
-    component ModelFieldRow: Rectangle { property string name; property string display; property string type; property string rw; property string unit; property string def; property string requiredText; property bool active: false; Layout.fillWidth: true; implicitHeight: 32; color: active ? "#153a54" : "#0f1b27"; border.width: 1; border.color: active ? highlight : "#1e3448"; Row { anchors.fill: parent; anchors.leftMargin: 10; spacing: 0; Cell { text: name; w: 150; mono: true } Cell { text: display; w: 130 } Cell { text: type; w: 95; mono: true } Cell { text: rw; w: 70; mono: true } Cell { text: unit.length > 0 ? unit : "-"; w: 70; mono: true } Cell { text: def; w: 90; mono: true } Cell { text: requiredText; w: 70 } } }
-    component Cell: Text { property int w: 80; property bool mono: false; width: w; color: ink; text: ""; font.pixelSize: 12; font.family: mono ? root.monoFont : root.bodyFont; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
-    component TemplatePanel: Rectangle { property string title: ""; property string items: ""; Layout.fillWidth: true; Layout.fillHeight: true; radius: 8; color: panel; border.width: 1; border.color: border; Column { anchors.fill: parent; anchors.margins: 10; spacing: 6; Text { text: title; color: ink; font.pixelSize: 14; font.bold: true; font.family: headingFont } Text { text: items; color: muted; font.pixelSize: 12; font.family: bodyFont; lineHeight: 1.2 } } }
-    component InspectLine: Rectangle { property string label: ""; property string value: ""; Layout.fillWidth: true; implicitHeight: 30; color: "transparent"; RowLayout { anchors.fill: parent; Label { text: label; color: muted; font.pixelSize: 12; Layout.preferredWidth: 86; font.family: bodyFont } Label { text: value; color: ink; font.pixelSize: 12; Layout.fillWidth: true; font.family: monoFont } } }
+    // ═══════════════════════════════════════
+    // 内联组件
+    // ═══════════════════════════════════════
+
+    component TableHeaderCell: Rectangle {
+        property string text: ""
+        color: "transparent"
+        implicitHeight: 36
+        Text {
+            anchors.centerIn: parent
+            text: parent.text
+            color: HyPrototypeTheme.textSecondary
+            font.pixelSize: 12
+            font.bold: true
+            font.family: HyPrototypeTheme.bodyFont
+        }
+    }
+
+    component TableCell: Rectangle {
+        property string text: ""
+        property bool bold: false
+        color: "transparent"
+        implicitHeight: 34
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.left: parent.left
+            text: parent.text
+            color: parent.color || HyPrototypeTheme.textPrimary
+            font.pixelSize: 12
+            font.bold: parent.bold
+            font.family: HyPrototypeTheme.bodyFont
+            elide: Text.ElideRight
+        }
+    }
+
+    component FormRow: RowLayout {
+        property string label: ""
+        property string value: ""
+        Layout.fillWidth: true
+        implicitHeight: 32
+        spacing: 10
+        Label {
+            text: parent.label
+            Layout.preferredWidth: 80
+            color: HyPrototypeTheme.textSecondary
+            font.pixelSize: 12
+            font.family: HyPrototypeTheme.bodyFont
+        }
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 28
+            radius: 4
+            color: HyPrototypeTheme.bgLight
+            border.width: 1
+            border.color: HyPrototypeTheme.borderLight
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left
+                anchors.leftMargin: 8
+                text: parent.parent.value
+                color: HyPrototypeTheme.textPrimary
+                font.pixelSize: 12
+                font.family: HyPrototypeTheme.monoFont
+            }
+        }
+    }
+
+    component FormComboRow: RowLayout {
+        property string label: ""
+        property alias model: comboBox.model
+        property alias currentIndex: comboBox.currentIndex
+        Layout.fillWidth: true
+        implicitHeight: 32
+        spacing: 10
+        Label {
+            text: parent.label
+            Layout.preferredWidth: 80
+            color: HyPrototypeTheme.textSecondary
+            font.pixelSize: 12
+            font.family: HyPrototypeTheme.bodyFont
+        }
+        ComboBox {
+            id: comboBox
+            Layout.fillWidth: true
+            implicitHeight: 28
+            font.pixelSize: 12
+            font.family: HyPrototypeTheme.bodyFont
+            background: Rectangle {
+                radius: 4
+                color: HyPrototypeTheme.bgLight
+                border.width: 1
+                border.color: HyPrototypeTheme.borderLight
+            }
+            contentItem: Text {
+                text: comboBox.displayText
+                font: comboBox.font
+                color: HyPrototypeTheme.textPrimary
+                verticalAlignment: Text.AlignVCenter
+                leftPadding: 8
+            }
+            indicator: Text {
+                x: comboBox.width - width - 10
+                y: comboBox.height / 2 - height / 2
+                text: "▾"
+                color: HyPrototypeTheme.textSecondary
+                font.pixelSize: 10
+            }
+        }
+    }
 }

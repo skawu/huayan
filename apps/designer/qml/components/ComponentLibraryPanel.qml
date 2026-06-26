@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 
 /// @brief 组件库面板 — 支持 WidgetMetaRegistry 与工业资产组件目录

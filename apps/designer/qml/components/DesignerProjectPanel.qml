@@ -28,11 +28,6 @@ Item {
     property string headingFontFamily
     property string bodyFontFamily
 
-    signal currentProjectNameChanged(string name)
-    signal currentProjectAuthorChanged(string author)
-    signal currentProjectVersionChanged(string version)
-    signal currentProjectDescriptionChanged(string description)
-    signal themeIndexChanged(int index)
     signal addProjectTag()
     signal removeSelectedProjectTag()
     signal updateSelectedProjectTag(string fieldName, var fieldValue)
@@ -80,7 +75,7 @@ Item {
                         border.color: borderColor
                     }
                     onEditingFinished: {
-                        currentProjectNameChanged(text.length > 0 ? text : "Untitled Project")
+                        currentProjectName = text.length > 0 ? text : "Untitled Project"
                     }
                 }
 
@@ -106,6 +101,13 @@ Item {
                 DesignerComponents.StyledComboBox {
                     Layout.fillWidth: true
                     model: ["Designer", "Runtime Preview", "Touch HMI"]
+                    inkColor: projectPanel.inkColor
+                    panelColor: projectPanel.panelColor
+                    panelSoftColor: projectPanel.panelSoftColor
+                    highlightColor: projectPanel.highlightColor
+                    borderColor: projectPanel.borderColor
+                    panelAltColor: projectPanel.panelAltColor
+                    bodyFontFamily: projectPanel.bodyFontFamily
                     onActivated: {} // TODO: handle target change
                 }
 
@@ -114,7 +116,14 @@ Item {
                     Layout.fillWidth: true
                     model: ["Ocean", "Control Room", "Slate"]
                     currentIndex: themeIndex
-                    onActivated: themeIndexChanged(currentIndex)
+                    inkColor: projectPanel.inkColor
+                    panelColor: projectPanel.panelColor
+                    panelSoftColor: projectPanel.panelSoftColor
+                    highlightColor: projectPanel.highlightColor
+                    borderColor: projectPanel.borderColor
+                    panelAltColor: projectPanel.panelAltColor
+                    bodyFontFamily: projectPanel.bodyFontFamily
+                    onActivated: themeIndex = currentIndex
                 }
             }
         }
@@ -154,7 +163,7 @@ Item {
                         border.color: borderColor
                     }
                     onEditingFinished: {
-                        currentProjectAuthorChanged(text)
+                        currentProjectAuthor = text
                     }
                 }
 
@@ -172,7 +181,7 @@ Item {
                         border.color: borderColor
                     }
                     onEditingFinished: {
-                        currentProjectVersionChanged(text)
+                        currentProjectVersion = text
                     }
                 }
 
@@ -190,7 +199,7 @@ Item {
                         border.color: borderColor
                     }
                     onEditingFinished: {
-                        currentProjectDescriptionChanged(text)
+                        currentProjectDescription = text
                     }
                 }
 
@@ -360,6 +369,13 @@ Item {
                     enabled: selectedProjectTagIndex >= 0
                     model: projectTagDataTypes
                     currentIndex: selectedProjectTagIndex >= 0 ? Math.max(0, projectTagDataTypes.indexOf(projectTags[selectedProjectTagIndex].dataType)) : 0
+                    inkColor: projectPanel.inkColor
+                    panelColor: projectPanel.panelColor
+                    panelSoftColor: projectPanel.panelSoftColor
+                    highlightColor: projectPanel.highlightColor
+                    borderColor: projectPanel.borderColor
+                    panelAltColor: projectPanel.panelAltColor
+                    bodyFontFamily: projectPanel.bodyFontFamily
                     onActivated: {
                         if (selectedProjectTagIndex >= 0) {
                             updateSelectedProjectTag("dataType", currentText)

@@ -1,0 +1,9 @@
+module Huayan.Prototype.Runtime
+HyRuntimeStatusBarPanel 1.0 HyRuntimeStatusBarPanel.qml
+HyRuntimeSideNavPanel 1.0 HyRuntimeSideNavPanel.qml
+HyRuntimeKpiBand 1.0 HyRuntimeKpiBand.qml
+HyRuntimeScadaCanvas 1.0 HyRuntimeScadaCanvas.qml
+HyTransferPointItem 1.0 HyTransferPointItem.qml
+HyControlStrip 1.0 HyControlStrip.qml
+HyRuntimeInfoSidePanel 1.0 HyRuntimeInfoSidePanel.qml
+HyRuntimeEventLogPanel 1.0 HyRuntimeEventLogPanel.qml

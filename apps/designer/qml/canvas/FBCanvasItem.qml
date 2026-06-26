@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 
 /// @brief 功能块画布
@@ -255,9 +256,11 @@ Rectangle {
             function onContentYChanged() { gridCanvas.requestPaint() }
         }
 
-        // 网格大小或可见性变化时重新绘制
-        onGridSizeChanged: gridCanvas.requestPaint()
-        onGridVisibleChanged: gridCanvas.requestPaint()
+        Connections {
+            target: root
+            function onGridSizeChanged() { gridCanvas.requestPaint() }
+            function onGridVisibleChanged() { gridCanvas.requestPaint() }
+        }
     }
 
     // ── Flickable 画布 ──
@@ -298,7 +301,7 @@ Rectangle {
                 bodyFont: root.bodyFont
                 monoFont: root.monoFont
 
-                ListView.isCurrentItem: root.selectedFBIndex === index
+                isCurrent: root.selectedFBIndex === index
 
                 onPortClicked: function(portName, portType, direction, portIndex) {
                     // Start drag-connection workflow
