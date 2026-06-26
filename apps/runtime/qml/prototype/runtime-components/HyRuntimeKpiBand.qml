@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "../../../../common/qml/components/display"
+import "../../../../apps/common/qml/components/display"
 
 Item {
     id: root

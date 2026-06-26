@@ -211,8 +211,8 @@
         <file alias="runtime/templates/IndustrialVideoTemplate.qml">apps/runtime/templates/IndustrialVideoTemplate.qml</file>
         <file alias="runtime/templates/IndustrialVideoP0Template.qml">apps/runtime/templates/IndustrialVideoP0Template.qml</file>
         <file>docs/06-design/industrial-asset-guidelines.md</file>
-        <file alias="common/qml/theme/HySharedDesignTokens.qml">apps/common/qml/theme/HySharedDesignTokens.qml</file>
-        <file alias="common/qml/theme/ThemeTokens.qml">apps/common/qml/theme/ThemeTokens.qml</file>
+        <file alias="apps/common/qml/theme/HySharedDesignTokens.qml">apps/common/qml/theme/HySharedDesignTokens.qml</file>
+        <file alias="apps/common/qml/theme/ThemeTokens.qml">apps/common/qml/theme/ThemeTokens.qml</file>
         <file>apps/common/qml/components/base/HyPanel.qml</file>
         <file>apps/common/qml/components/base/HyCard.qml</file>
         <file>apps/common/qml/components/base/HyButton.qml</file>
