@@ -238,7 +238,7 @@ Rectangle {
                             }
                         }
                         TabButton {
-                            text: "通信参数"
+                            text: "IO参数"
                             font.pixelSize: 13
                             font.family: HyPrototypeTheme.bodyFont
                             contentItem: Text {
@@ -259,7 +259,70 @@ Rectangle {
                             }
                         }
                         TabButton {
-                            text: "高级配置"
+                            text: "寄存器"
+                            font.pixelSize: 13
+                            font.family: HyPrototypeTheme.bodyFont
+                            contentItem: Text {
+                                text: parent.text
+                                font: parent.font
+                                color: parent.checked ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.textSecondary
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            background: Rectangle {
+                                color: "transparent"
+                                Rectangle {
+                                    anchors.bottom: parent.bottom
+                                    width: parent.width
+                                    height: 2
+                                    color: parent.parent.checked ? HyPrototypeTheme.primaryBlue : "transparent"
+                                }
+                            }
+                        }
+                        TabButton {
+                            text: "控制命令"
+                            font.pixelSize: 13
+                            font.family: HyPrototypeTheme.bodyFont
+                            contentItem: Text {
+                                text: parent.text
+                                font: parent.font
+                                color: parent.checked ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.textSecondary
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            background: Rectangle {
+                                color: "transparent"
+                                Rectangle {
+                                    anchors.bottom: parent.bottom
+                                    width: parent.width
+                                    height: 2
+                                    color: parent.parent.checked ? HyPrototypeTheme.primaryBlue : "transparent"
+                                }
+                            }
+                        }
+                        TabButton {
+                            text: "变量映射"
+                            font.pixelSize: 13
+                            font.family: HyPrototypeTheme.bodyFont
+                            contentItem: Text {
+                                text: parent.text
+                                font: parent.font
+                                color: parent.checked ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.textSecondary
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            background: Rectangle {
+                                color: "transparent"
+                                Rectangle {
+                                    anchors.bottom: parent.bottom
+                                    width: parent.width
+                                    height: 2
+                                    color: parent.parent.checked ? HyPrototypeTheme.primaryBlue : "transparent"
+                                }
+                            }
+                        }
+                        TabButton {
+                            text: "告警规则"
                             font.pixelSize: 13
                             font.family: HyPrototypeTheme.bodyFont
                             contentItem: Text {
@@ -288,7 +351,7 @@ Rectangle {
                         Layout.fillHeight: true
                         currentIndex: tabBar.currentIndex
 
-                        // ── Tab 1：基本信息 ──
+                        // ── Tab 0：基本信息 ──
                         ColumnLayout {
                             spacing: 10
 
@@ -300,21 +363,89 @@ Rectangle {
                             Item { Layout.fillHeight: true }
                         }
 
-                        // ── Tab 2：通信参数 ──
+                        // ── Tab 1：IO参数 ──
                         ColumnLayout {
-                            spacing: 10
+                            spacing: 8
 
-                            FormRow { label: "IP 地址"; value: "192.168.1.100" }
-                            FormRow { label: "端口号"; value: "502" }
-                            FormRow { label: "从站地址"; value: "1" }
-                            FormRow { label: "超时设置"; value: "3000 ms" }
+                            // 表头
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: 36
+                                color: HyPrototypeTheme.tableHeaderBg
+                                border.width: 1
+                                border.color: HyPrototypeTheme.borderLight
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 8
+                                    anchors.rightMargin: 8
+                                    spacing: 0
+                                    TableHeaderCell { Layout.preferredWidth: 110; text: "名称" }
+                                    TableHeaderCell { Layout.preferredWidth: 72; text: "地址" }
+                                    TableHeaderCell { Layout.preferredWidth: 80; text: "数据类型" }
+                                    TableHeaderCell { Layout.preferredWidth: 60; text: "访问" }
+                                    TableHeaderCell { Layout.fillWidth: true; text: "描述" }
+                                }
+                            }
 
-                            Item { Layout.fillHeight: true }
+                            // 表体
+                            ListView {
+                                id: ioTable
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                clip: true
+                                spacing: 0
+                                model: ListModel {
+                                    ListElement { ioName: "电机运行状态"; ioAddr: "40001"; ioType: "BOOL"; ioAccess: "R"; ioDesc: "主电机运行反馈" }
+                                    ListElement { ioName: "皮带速度"; ioAddr: "40002"; ioType: "FLOAT"; ioAccess: "R"; ioDesc: "皮带实时速度 (m/s)" }
+                                    ListElement { ioName: "电机电流"; ioAddr: "40004"; ioType: "FLOAT"; ioAccess: "R"; ioDesc: "主电机工作电流 (A)" }
+                                    ListElement { ioName: "温度1"; ioAddr: "40006"; ioType: "FLOAT"; ioAccess: "R"; ioDesc: "滚筒轴承温度 (°C)" }
+                                    ListElement { ioName: "急停信号"; ioAddr: "00001"; ioType: "BOOL"; ioAccess: "R"; ioDesc: "紧急停止按钮状态" }
+                                    ListElement { ioName: "启停控制"; ioAddr: "00010"; ioType: "BOOL"; ioAccess: "RW"; ioDesc: "远程启动/停止控制" }
+                                    ListElement { ioName: "速度设定"; ioAddr: "40010"; ioType: "FLOAT"; ioAccess: "RW"; ioDesc: "变频器频率给定" }
+                                }
+
+                                delegate: Rectangle {
+                                    id: ioRowBg
+                                    required property string ioName
+                                    required property string ioAddr
+                                    required property string ioType
+                                    required property string ioAccess
+                                    required property string ioDesc
+
+                                    width: ioTable.width
+                                    implicitHeight: 34
+                                    color: {
+                                        if (ioRowHover.hovered) return HyPrototypeTheme.tableRowHover
+                                        if (index % 2 === 1) return HyPrototypeTheme.panelLight
+                                        return HyPrototypeTheme.bgLight
+                                    }
+                                    HoverHandler { id: ioRowHover }
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 8
+                                        anchors.rightMargin: 8
+                                        spacing: 0
+                                        TableCell { Layout.preferredWidth: 110; text: ioName; bold: true }
+                                        TableCell { Layout.preferredWidth: 72; text: ioAddr; color: HyPrototypeTheme.monoFont !== undefined ? HyPrototypeTheme.textSecondary : HyPrototypeTheme.textSecondary }
+                                        TableCell { Layout.preferredWidth: 80; text: ioType; color: HyPrototypeTheme.primaryBlue }
+                                        TableCell { Layout.preferredWidth: 60; text: ioAccess; color: HyPrototypeTheme.textSecondary }
+                                        TableCell { Layout.fillWidth: true; text: ioDesc; color: HyPrototypeTheme.textSecondary }
+                                    }
+                                }
+                            }
                         }
 
-                        // ── Tab 3：高级配置 ──
+                        // ── Tab 2：寄存器 ──
                         ColumnLayout {
                             spacing: 10
+
+                            FormRow { label: "寄存器地址"; value: "40001" }
+                            FormComboRow { label: "数据类型"; model: ["BOOL", "INT16", "UINT16", "INT32", "FLOAT32", "STRING"]; currentIndex: 4 }
+                            FormComboRow { label: "功能码"; model: ["01 线圈", "02 离散", "03 保持", "04 输入"]; currentIndex: 2 }
+                            FormRow { label: "读取长度"; value: "10" }
+
+                            Rectangle { Layout.preferredHeight: 1; Layout.fillWidth: true; color: HyPrototypeTheme.borderLight }
 
                             FormRow { label: "采集周期"; value: "1000 ms" }
                             FormRow { label: "重试次数"; value: "3" }
@@ -389,6 +520,81 @@ Rectangle {
                                     }
                                 }
                             }
+
+                            Item { Layout.fillHeight: true }
+                        }
+
+                        // ── Tab 3：控制命令 ──
+                        ColumnLayout {
+                            spacing: 10
+
+                            FormRow { label: "命令名"; value: "启动命令" }
+                            FormRow { label: "命令码"; value: "0x0001" }
+                            FormRow { label: "目标地址"; value: "192.168.1.100:502" }
+
+                            Rectangle { Layout.preferredHeight: 1; Layout.fillWidth: true; color: HyPrototypeTheme.borderLight }
+
+                            FormRow { label: "命令名"; value: "停止命令" }
+                            FormRow { label: "命令码"; value: "0x0002" }
+                            FormRow { label: "目标地址"; value: "192.168.1.100:502" }
+
+                            Rectangle { Layout.preferredHeight: 1; Layout.fillWidth: true; color: HyPrototypeTheme.borderLight }
+
+                            FormRow { label: "命令名"; value: "急停" }
+                            FormRow { label: "命令码"; value: "0x0003" }
+                            FormRow { label: "目标地址"; value: "192.168.1.100:502" }
+
+                            Item { Layout.fillHeight: true }
+                        }
+
+                        // ── Tab 4：变量映射 ──
+                        ColumnLayout {
+                            spacing: 10
+
+                            FormRow { label: "变量名"; value: "motor_speed" }
+                            FormRow { label: "映射地址"; value: "40002" }
+                            FormComboRow { label: "数据类型"; model: ["FLOAT32", "INT16", "UINT16", "BOOL"]; currentIndex: 0 }
+
+                            Rectangle { Layout.preferredHeight: 1; Layout.fillWidth: true; color: HyPrototypeTheme.borderLight }
+
+                            FormRow { label: "变量名"; value: "motor_current" }
+                            FormRow { label: "映射地址"; value: "40004" }
+                            FormComboRow { label: "数据类型"; model: ["FLOAT32", "INT16", "UINT16", "BOOL"]; currentIndex: 0 }
+
+                            Rectangle { Layout.preferredHeight: 1; Layout.fillWidth: true; color: HyPrototypeTheme.borderLight }
+
+                            FormRow { label: "变量名"; value: "running_status" }
+                            FormRow { label: "映射地址"; value: "40001" }
+                            FormComboRow { label: "数据类型"; model: ["FLOAT32", "INT16", "UINT16", "BOOL"]; currentIndex: 3 }
+
+                            Item { Layout.fillHeight: true }
+                        }
+
+                        // ── Tab 5：告警规则 ──
+                        ColumnLayout {
+                            spacing: 10
+
+                            FormRow { label: "告警名"; value: "电机过载保护" }
+                            FormRow { label: "触发条件"; value: "motor_current > 120.0" }
+                            FormComboRow { label: "严重级别"; model: ["紧急", "严重", "警告", "提示"]; currentIndex: 0 }
+
+                            Rectangle { Layout.preferredHeight: 1; Layout.fillWidth: true; color: HyPrototypeTheme.borderLight }
+
+                            FormRow { label: "告警名"; value: "高温预警" }
+                            FormRow { label: "触发条件"; value: "temp_sensor1 > 75.0" }
+                            FormComboRow { label: "严重级别"; model: ["紧急", "严重", "警告", "提示"]; currentIndex: 2 }
+
+                            Rectangle { Layout.preferredHeight: 1; Layout.fillWidth: true; color: HyPrototypeTheme.borderLight }
+
+                            FormRow { label: "告警名"; value: "皮带打滑" }
+                            FormRow { label: "触发条件"; value: "belt_speed < 0.5 AND running = 1" }
+                            FormComboRow { label: "严重级别"; model: ["紧急", "严重", "警告", "提示"]; currentIndex: 1 }
+
+                            Rectangle { Layout.preferredHeight: 1; Layout.fillWidth: true; color: HyPrototypeTheme.borderLight }
+
+                            FormRow { label: "告警名"; value: "通信中断" }
+                            FormRow { label: "触发条件"; value: "heartbeat_timeout > 5000" }
+                            FormComboRow { label: "严重级别"; model: ["紧急", "严重", "警告", "提示"]; currentIndex: 0 }
 
                             Item { Layout.fillHeight: true }
                         }
