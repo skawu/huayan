@@ -1,0 +1,23 @@
+{
+  "title": "华颜设计器 · 资产详情与属性检查器",
+  "module": "designer/property-inspector",
+  "repo_path": "docs/06-design/visual-baseline/designer/property-inspector/huayan-designer-property-inspector-20260626.png",
+  "filename": "huayan-designer-property-inspector-20260626.png",
+  "status": "candidate-approved",
+  "purpose": "表达选中工业组件后的资产身份、关系、能力、状态模型与校验结果。",
+  "visual_direction": [
+    "深色工业风",
+    "现代工程软件质感",
+    "资产驱动 Designer",
+    "Template → Kit → Component → Binding / Action / Alarm / Trend / AI",
+    "二维高保真工业拟物与工程配置界面"
+  ],
+  "usage_constraints": [
+    "仅作为视觉基线和设计输入",
+    "不得作为 QML 整页背景贴图",
+    "不代表底层 schema 或服务模型已全部实现",
+    "如字段不足，应提交资产体系线或界面开发线评估"
+  ],
+  "sha256": "56708edef1cb5d90c24b0f04db3b3b6438297512edca06cae81ae933fd0f7dfe",
+  "size_bytes": 1887442
+}
