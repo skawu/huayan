@@ -72,7 +72,7 @@ Rectangle {
     signal deleteRequested()
     signal switchPage(int index)
     signal selectCanvasItem(var item, string message)
-    signal widgetComponentDropped(var widgetInfo, int dropX, int dropY)
+    signal widgetComponentDropped(string widgetType, string displayName, int dropX, int dropY)
 
     Layout.fillWidth: true
     Layout.fillHeight: true
@@ -330,7 +330,7 @@ Rectangle {
                                 var widgetInfo = JSON.parse(raw)
                                 var dropX = Math.max(0, Math.round(dropEvent.x))
                                 var dropY = Math.max(0, Math.round(dropEvent.y))
-                                root.widgetComponentDropped(widgetInfo, dropX, dropY)
+                                root.widgetComponentDropped(widgetInfo.type || widgetInfo.name || "", widgetInfo.displayName || widgetInfo.type || "", dropX, dropY, widgetInfo)
                             }
                             dropEvent.accept()
                         }

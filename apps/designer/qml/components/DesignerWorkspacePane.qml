@@ -16,7 +16,6 @@ RowLayout {
     property var layerModel: null
     property var libraryModel: null
     property var assetModel: null
-    property var assetComponents: []
 
     property alias canvasViewportItem: canvasPanel.canvasViewportItem
     property alias canvasDropZoneItem: canvasPanel.canvasDropZoneItem
@@ -49,7 +48,6 @@ RowLayout {
         layerModel: root.layerModel
         libraryModel: root.libraryModel
         assetModel: root.assetModel
-        assetComponents: root.assetComponents
         selectedTemplateKey: root.designerContext.selectedTemplateKey
         selectedTemplateLabel: root.designerContext.templateLabel(root.designerContext.selectedTemplateKey)
         selectedTemplateDescription: root.designerContext.templateMeta(root.designerContext.selectedTemplateKey).description
@@ -231,8 +229,8 @@ RowLayout {
             monoFontFamily: root.designerContext.monoFont
             onSwitchPage: function(index) { root.designerContext.switchPage(index) }
             onInsertRequested: root.designerContext.insertSelectedLibraryItem()
-            onWidgetComponentDropped: function(widgetInfo, dropX, dropY) {
-                root.designerContext.insertWidgetComponentAt(widgetInfo, dropX, dropY)
+            onWidgetComponentDropped: function(widgetType, displayName, dropX, dropY, widgetInfo) {
+                root.designerContext.insertWidgetComponentAt(widgetType, displayName, dropX, dropY, widgetInfo)
             }
             onToggleToolRequested: root.designerContext.currentTool = root.designerContext.currentTool === "select" ? "pan" : "select"
             onFitCanvasRequested: root.designerContext.fitCanvasToViewport()
