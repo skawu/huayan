@@ -4,3 +4,7 @@ HyBindingRulesRow 1.0 HyBindingRulesRow.qml
 HyActionChainCard 1.0 HyActionChainCard.qml
 HyEventListPanel 1.0 HyEventListPanel.qml
 HyActionConfigForm 1.0 HyActionConfigForm.qml
+HyObjectTreePanel 1.0 HyObjectTreePanel.qml
+HyBindingRulesTable 1.0 HyBindingRulesTable.qml
+HyActionChainPanel 1.0 HyActionChainPanel.qml
+HyRuleInspectorPanel 1.0 HyRuleInspectorPanel.qml

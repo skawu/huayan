@@ -4,7 +4,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../components" as DesignerComponents
-import "../../../runtime/qml/app" as RuntimeApp
 
 ApplicationWindow {
     id: root
@@ -86,7 +85,9 @@ ApplicationWindow {
                 TabButton { text: "设备模型编辑器" }
                 TabButton { text: "点表导入映射" }
                 TabButton { text: "绑定与动作编辑器" }
-                TabButton { text: "Runtime 总览" }
+                TabButton { text: "设备库" }
+                TabButton { text: "绑定动作编辑器" }
+                TabButton { text: "模板市场" }
 
                 onCurrentIndexChanged: {
                     if (currentIndex == 3) bindingActionDialog.open()
@@ -102,8 +103,10 @@ ApplicationWindow {
             HyDesignerOverviewPage {}
             DesignerComponents.DesignerDeviceModelPrototype {}
             DesignerComponents.DesignerPointImportPrototype {}
-            Item {}
-            RuntimeApp.HyRuntimeOverviewPrototype {}
+            Item {}  // Tab 4 opens bindingActionDialog
+            HyDeviceLibraryPage {}
+            HyBindingActionEditorPage {}
+            HyTemplateMarketPage {}
         }
     }
 
