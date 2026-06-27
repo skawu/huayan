@@ -75,6 +75,11 @@
         <!-- overview prototype components -->
         <file alias="designer/qml/prototype/overview/components/HyComponentPanel.qml">apps/designer/qml/prototype/overview/components/HyComponentPanel.qml</file>
         <file alias="designer/qml/prototype/overview/qmldir">apps/designer/qml/prototype/overview/qmldir</file>
+        <!-- device-library prototype components -->
+        <file alias="designer/qml/prototype/device-library/components/HyDeviceCard.qml">apps/designer/qml/prototype/device-library/components/HyDeviceCard.qml</file>
+        <file alias="designer/qml/prototype/device-library/components/HyDeviceCategoryTree.qml">apps/designer/qml/prototype/device-library/components/HyDeviceCategoryTree.qml</file>
+        <file alias="designer/qml/prototype/device-library/components/qmldir">apps/designer/qml/prototype/device-library/components/qmldir</file>
+        <file alias="designer/qml/app/HyDeviceLibraryPage.qml">apps/designer/qml/app/HyDeviceLibraryPage.qml</file>
         <!-- online mode panels (V0.4.3.0) -->
         <!-- ai service config panel (V0.7.0.0) -->
         <file alias="designer/qml/ai/AiConfigPanel.qml">apps/designer/qml/ai/AiConfigPanel.qml</file>
