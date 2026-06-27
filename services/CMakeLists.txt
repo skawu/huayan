@@ -8,3 +8,4 @@ else()
 endif()
 
 add_subdirectory(hy-storage-service)
+add_subdirectory(hy-asset-service)
