@@ -27,7 +27,7 @@ Rectangle {
 
     signal sectionSelected(string sectionKey)
     signal togglePanelRequested
-    signal widgetComponentDoubleClicked(string widgetType, string displayName)
+    signal widgetComponentDoubleClicked(string widgetType, string displayName, var widgetInfo)
 
     // ── 组件库面板弹出（用于拖放源，非 section）──
     property Item componentLibraryHost: null
@@ -363,8 +363,8 @@ Rectangle {
                         monoFont: leftPanel.monoFontFamily
                         assetComponents: leftPanel.assetComponents
 
-                        onDoubleClicked: function(widgetType, displayName) {
-                            leftPanel.widgetComponentDoubleClicked(widgetType, displayName)
+                        onDoubleClicked: function(widgetType, displayName, widgetInfo) {
+                            leftPanel.widgetComponentDoubleClicked(widgetType, displayName, widgetInfo)
                         }
                     }
                 }

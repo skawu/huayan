@@ -137,7 +137,7 @@ Item {
     property string searchText: ""
     property string activeCategory: "all"
 
-    signal doubleClicked(string widgetType, string displayName)
+    signal doubleClicked(string widgetType, string displayName, var widgetInfo)
 
     function updateFilter() {
         var result = []
@@ -421,9 +421,21 @@ Item {
                     hoverEnabled: true
                     cursorShape: Qt.OpenHandCursor
                     onDoubleClicked: {
+                        var info = {
+                            id: modelData.id || "",
+                            assetId: modelData.assetId || "",
+                            type: modelData.type || "",
+                            displayName: modelData.displayName || modelData.name || modelData.type || "",
+                            category: modelData.category || "",
+                            qmlTypeName: modelData.qmlTypeName || modelData.type || "",
+                            name: modelData.type || "",
+                            defaultProperties: modelData.defaultProperties || {},
+                            fromAssetCatalog: !!modelData.fromAssetCatalog
+                        }
                         root.doubleClicked(
                             modelData.type || "",
-                            modelData.displayName || modelData.name || modelData.type || ""
+                            modelData.displayName || modelData.name || modelData.type || "",
+                            info
                         )
                     }
                 }

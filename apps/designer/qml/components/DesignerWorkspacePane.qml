@@ -105,8 +105,8 @@ RowLayout {
             root.designerContext.selectLibraryEntry(kind, label, fill, category, detail, sourceType, assetFile)
         }
         onInsertSelectedLibraryItem: root.designerContext.insertSelectedLibraryItem()
-        onWidgetComponentDoubleClicked: function(widgetType, displayName) {
-            root.designerContext.insertWidgetComponent(widgetType, displayName)
+        onWidgetComponentDoubleClicked: function(widgetType, displayName, widgetInfo) {
+            root.designerContext.insertWidgetComponent(widgetType, displayName, widgetInfo)
         }
         onUpdatePresetConfig: function(presetKind, key, value) {
             root.designerContext.updatePresetConfig(presetKind, key, value)
