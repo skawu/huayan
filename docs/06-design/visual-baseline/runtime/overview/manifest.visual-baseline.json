@@ -1,0 +1,38 @@
+{
+  "title": "Huayan · 页面运行",
+  "module": "runtime/overview",
+  "repo_path": "docs/06-design/visual-baseline/runtime/overview/huayan-page-runtime-shell-20260626.png",
+  "filename": "huayan-page-runtime-shell-20260626.png",
+  "status": "candidate-approved",
+  "purpose": "表达 Runtime V1 的最小页面运行壳：加载 Designer 发布的工程页面，并尽量原样运行用户在 Designer 中设计的界面效果。",
+  "design_positioning": [
+    "Runtime V1 不作为独立复杂运行中心设计",
+    "主区域优先呈现 Designer 页面运行效果",
+    "不默认显示 Designer 来源追溯或工程信息面板",
+    "工程反查 Designer 依赖工程包元信息，不依赖主界面显式展示",
+    "保留极简顶部栏与底部状态栏"
+  ],
+  "visible_ui_constraints": [
+    "不出现 SCADA",
+    "不出现 Runtime / 运行时 / 运行端",
+    "图面可使用 Huayan / 华颜",
+    "不默认展示运行信息面板",
+    "不默认展示来源追溯面板"
+  ],
+  "runtime_v1_scope": [
+    "加载 Designer 发布工程包",
+    "渲染 Designer 页面布局与组件",
+    "运行 Binding 数据显示",
+    "运行 Action 操作入口",
+    "承载 Alarm / Trend / AI 作为页面组件或服务入口",
+    "保证设计效果达到用户在 Designer 中配置的页面要求"
+  ],
+  "usage_constraints": [
+    "仅作为视觉基线和设计输入",
+    "不得作为 QML 整页背景贴图",
+    "不代表底层运行引擎能力已全部实现",
+    "如运行能力不足，应提交给 Runtime 开发线评估"
+  ],
+  "sha256": "ab53992b31a722d15a1674f8ebc396fda22b83e7eeb0f7404e3e830618b1a11d",
+  "size_bytes": 1744383
+}
