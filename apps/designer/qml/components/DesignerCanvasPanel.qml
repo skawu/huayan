@@ -72,7 +72,7 @@ Rectangle {
     signal deleteRequested()
     signal switchPage(int index)
     signal selectCanvasItem(var item, string message)
-    signal widgetComponentDropped(string widgetType, string displayName, int dropX, int dropY)
+    signal widgetComponentDropped(string widgetType, string displayName, int dropX, int dropY, var widgetInfo)
 
     Layout.fillWidth: true
     Layout.fillHeight: true
