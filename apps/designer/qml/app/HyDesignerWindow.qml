@@ -1153,6 +1153,14 @@ ApplicationWindow {
             createDesignerNodeData("IndustrialSideStatusPanel", "Side Summary", "#42d0c4", 1460, 172, 320, 320, { templateRole: "summary" }),
             createDesignerNodeData("IndustrialSummaryStrip", "Bottom Summary", "#20c997", 96, 914, 720, 88, { templateRole: "summary" })
         ]
+
+        if (templateKey === "pump-station-overview") {
+            return [
+                createDesignerNodeData("IndustrialMetricCard", "Pressure Metric", "#2ec5ff", 92, 200, 220, 116, { templateRole: "metric", templateKey: "pump-station-overview", assetId: "component.industrial.metric-card", fromAssetCatalog: true, runtimeEntryUri: "qrc:/huayan/runtime/components/IndustrialMetricCardRuntime.qml", designerEntryUri: "qrc:/huayan/designer/components/IndustrialMetricCardPreview.qml" }),
+                createDesignerNodeData("IndustrialMetricCard", "Flow Metric", "#ffb462", 336, 200, 220, 116, { templateRole: "metric", templateKey: "pump-station-overview", assetId: "component.industrial.metric-card", fromAssetCatalog: true, runtimeEntryUri: "qrc:/huayan/runtime/components/IndustrialMetricCardRuntime.qml", designerEntryUri: "qrc:/huayan/designer/components/IndustrialMetricCardPreview.qml" }),
+                createDesignerNodeData("IndustrialPump", "Pump", "#9775fa", 580, 180, 240, 150, { templateRole: "equipment", templateKey: "pump-station-overview", assetId: "component.industrial.pump", fromAssetCatalog: true, runtimeEntryUri: "qrc:/huayan/runtime/components/IndustrialPumpRuntime.qml", designerEntryUri: "qrc:/huayan/designer/components/IndustrialPumpPreview.qml" })
+            ]
+        }
     }
 
     function normalizeProjectTag(tagData, fallbackIndex) {

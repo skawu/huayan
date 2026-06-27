@@ -5,8 +5,8 @@ function builtinTemplates() {
         {
             id: "template.pump-station.overview",
             assetId: "template.pump-station.overview",
-            key: "overview-p0",
-            templateType: "overview-p0",
+            key: "pump-station-overview",
+            templateType: "pump-station-overview",
             name: "泵站监控总览模板",
             label: "泵站监控总览模板",
             shortLabel: "泵站总览",
