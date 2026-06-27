@@ -12,7 +12,6 @@ function cloneMap(source) {
 function metricCardItem(id, title, unit, x, y, tagName, fallback) {
     return {
         id: id,
-        assetId: "component.industrial.metric-card",
         type: "IndustrialMetricCard",
         x: x,
         y: y,
@@ -24,7 +23,11 @@ function metricCardItem(id, title, unit, x, y, tagName, fallback) {
             title: title,
             unit: unit,
             value: fallback,
-            status: "normal"
+            status: "normal",
+            assetId: "component.industrial.metric-card",
+            fromAssetCatalog: true,
+            runtimeEntryUri: "qrc:/huayan/runtime/components/IndustrialMetricCardRuntime.qml",
+            designerEntryUri: "qrc:/huayan/designer/components/IndustrialMetricCardPreview.qml"
         },
         bindingModels: [
             {
@@ -43,7 +46,6 @@ function metricCardItem(id, title, unit, x, y, tagName, fallback) {
 function pumpItem(id, title, x, y) {
     return {
         id: id,
-        assetId: "component.industrial.pump",
         type: "IndustrialPump",
         x: x,
         y: y,
@@ -57,7 +59,11 @@ function pumpItem(id, title, x, y) {
             running: true,
             fault: false,
             pressure: 1.28,
-            flow: 86.5
+            flow: 86.5,
+            assetId: "component.industrial.pump",
+            fromAssetCatalog: true,
+            runtimeEntryUri: "qrc:/huayan/runtime/components/IndustrialPumpRuntime.qml",
+            designerEntryUri: "qrc:/huayan/designer/components/IndustrialPumpPreview.qml"
         },
         bindingModels: [
             {

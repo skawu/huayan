@@ -35,7 +35,7 @@ Popup {
     property var fallbackAssetTemplates: [
         {
             id: "template.pump-station.overview",
-            key: "overview-p0",
+            key: "pump-station-overview",
             name: "泵站监控总览模板",
             label: "泵站监控总览模板",
             industry: "煤矿",
