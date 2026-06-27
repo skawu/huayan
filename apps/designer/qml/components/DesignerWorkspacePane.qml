@@ -5,6 +5,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../canvas"
 import "../dialogs" as DesignerDialogs
+import "../app/DesignerAssetCatalog.js" as AssetCatalog
 
 RowLayout {
     id: root
@@ -14,8 +15,8 @@ RowLayout {
     property var templateModel: null
     property var pageModel: null
     property var layerModel: null
-    property var libraryModel: null
     property var assetModel: null
+    property var libraryModel: null
     property var assetComponents: []
 
     property alias canvasViewportItem: canvasPanel.canvasViewportItem
@@ -27,6 +28,17 @@ RowLayout {
 
     // FB canvas controller
     property var fbCanvasController: null
+    // 初始化资产组件：从 DesignerAssetCatalog.snapshot().components 消费
+    Component.onCompleted: {
+        try {
+            var snap = AssetCatalog.snapshot()
+            if (snap && snap.components && snap.components.length > 0) {
+                root.assetComponents = snap.components
+            }
+        } catch (e) {
+            console.warn("[WorkspacePane] DesignerAssetCatalog.snapshot() failed, fallback:", e)
+        }
+    }
 
     spacing: 0
 
