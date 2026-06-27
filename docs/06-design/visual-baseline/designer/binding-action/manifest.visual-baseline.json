@@ -1,0 +1,23 @@
+{
+  "title": "华颜设计器 · 绑定与动作配置",
+  "module": "designer/binding-action",
+  "repo_path": "docs/06-design/visual-baseline/designer/binding-action/huayan-designer-binding-action-20260626.png",
+  "filename": "huayan-designer-binding-action-20260626.png",
+  "status": "candidate-approved",
+  "purpose": "表达 Tag 绑定、Action 配置、权限、联锁、二次确认、执行反馈、审计与 AI 辅助边界。",
+  "visual_direction": [
+    "深色工业风",
+    "现代工程软件质感",
+    "资产驱动 Designer",
+    "Template → Kit → Component → Binding / Action / Alarm / Trend / AI",
+    "二维高保真工业拟物与工程配置界面"
+  ],
+  "usage_constraints": [
+    "仅作为视觉基线和设计输入",
+    "不得作为 QML 整页背景贴图",
+    "不代表底层 schema 或服务模型已全部实现",
+    "如字段不足，应提交资产体系线或界面开发线评估"
+  ],
+  "sha256": "65e6e1f59d75f1fa9b337509f20a7f6e95175159d0cc9475a6619b5e6011536b",
+  "size_bytes": 1778883
+}
