@@ -361,6 +361,7 @@ Rectangle {
                         headingFont: leftPanel.headingFontFamily
                         bodyFont: leftPanel.bodyFontFamily
                         monoFont: leftPanel.monoFontFamily
+                        assetComponents: leftPanel.assetComponents
 
                         onDoubleClicked: function(widgetType, displayName) {
                             leftPanel.widgetComponentDoubleClicked(widgetType, displayName)
@@ -663,6 +664,7 @@ Rectangle {
     property var layerModel
     property var libraryModel
     property var assetModel
+    property var assetComponents: []
     property string selectedTemplateKey: ""
     property string selectedTemplateLabel: ""
     property string selectedTemplateDescription: ""

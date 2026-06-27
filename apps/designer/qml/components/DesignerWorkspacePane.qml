@@ -16,6 +16,7 @@ RowLayout {
     property var layerModel: null
     property var libraryModel: null
     property var assetModel: null
+    property var assetComponents: []
 
     property alias canvasViewportItem: canvasPanel.canvasViewportItem
     property alias canvasDropZoneItem: canvasPanel.canvasDropZoneItem
@@ -48,6 +49,7 @@ RowLayout {
         layerModel: root.layerModel
         libraryModel: root.libraryModel
         assetModel: root.assetModel
+        assetComponents: root.assetComponents
         selectedTemplateKey: root.designerContext.selectedTemplateKey
         selectedTemplateLabel: root.designerContext.templateLabel(root.designerContext.selectedTemplateKey)
         selectedTemplateDescription: root.designerContext.templateMeta(root.designerContext.selectedTemplateKey).description
