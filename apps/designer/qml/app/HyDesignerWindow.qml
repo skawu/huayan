@@ -1778,27 +1778,46 @@ ApplicationWindow {
         statusMessage = "Inserted widget " + displayName
     }
 
-    /// @brief 拖放组件到画布指定位置
-    function insertWidgetComponentAt(widgetType, displayName, dropX, dropY) {
-        if (!widgetType || widgetType.length === 0) {
+    /// @brief 拖放组件到画布指定位置（支持资产组件字段保留）
+    function insertWidgetComponentAt(widgetInfo, dropX, dropY) {
+        if (!widgetInfo || !widgetInfo.type || widgetInfo.type.length === 0) {
             statusMessage = "No widget type specified"
             return
         }
 
-        var meta = (typeof widgetFactory !== "undefined" && widgetFactory.widgetMeta)
-            ? widgetFactory.widgetMeta(widgetType)
-            : ({})
-        var defaultW = meta && meta.defaultSize ? meta.defaultSize.width : 140
-        var defaultH = meta && meta.defaultSize ? meta.defaultSize.height : 92
+        var widgetType = widgetInfo.type
+        var displayName = widgetInfo.displayName || widgetInfo.type || ""
+        var fromAsset = !!widgetInfo.fromAssetCatalog
+
+        var defaultW = 140
+        var defaultH = 92
+        if (widgetInfo.defaultSize && widgetInfo.defaultSize.width > 0) {
+            defaultW = widgetInfo.defaultSize.width
+            defaultH = widgetInfo.defaultSize.height || defaultW * 0.6
+        } else if (!fromAsset) {
+            var meta = (typeof widgetFactory !== "undefined" && widgetFactory.widgetMeta)
+                ? widgetFactory.widgetMeta(widgetType)
+                : ({})
+            defaultW = meta && meta.defaultSize ? meta.defaultSize.width : 140
+            defaultH = meta && meta.defaultSize ? meta.defaultSize.height : 92
+        }
+
+        var extraProps = {
+            libraryCategory: widgetInfo.category || ""
+        }
+        if (fromAsset) {
+            extraProps.assetId = widgetInfo.assetId || ""
+            extraProps.fromAssetCatalog = true
+            extraProps.runtimeEntryUri = widgetInfo.runtimeEntryUri || ""
+            extraProps.designerEntryUri = widgetInfo.designerEntryUri || ""
+        }
 
         addComponent(widgetType, displayName, "#20c997", {
             x: dropX,
             y: dropY,
             width: defaultW,
             height: defaultH,
-            properties: {
-                libraryCategory: meta.category || ""
-            }
+            properties: extraProps
         })
         statusMessage = "Dropped widget " + displayName + " at (" + dropX + ", " + dropY + ")"
     }

@@ -315,10 +315,12 @@ Item {
                                 type: modelData.type || "",
                                 displayName: modelData.displayName || modelData.type || "",
                                 category: modelData.category || "",
-                                qmlTypeName: modelData.qmlTypeName || modelData.type || "",
+                                defaultSize: modelData.defaultSize || { width: 160, height: 100 },
+                                fromAssetCatalog: !!modelData.fromAssetCatalog,
+                                runtimeEntryUri: modelData.runtimeEntryUri || "",
+                                designerEntryUri: modelData.designerEntryUri || "",
                                 name: modelData.type || "",
-                                defaultProperties: modelData.defaultProperties || {},
-                                fromAssetCatalog: !!modelData.fromAssetCatalog
+                                defaultProperties: modelData.defaultProperties || {}
                             }
                             parent.Drag.mimeData = {
                                 "application/x-widget-component": JSON.stringify(widgetInfo)
