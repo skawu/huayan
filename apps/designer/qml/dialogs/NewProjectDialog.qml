@@ -23,7 +23,14 @@ Popup {
     property var designerHost: (parent && parent.createNewProject) ? parent : null
 
     // Asset catalog injection point: expected shape is { templates, kits, components }.
+    // Also supports provider objects with a snapshot() method.
     property var assetCatalog: ({ templates: [], kits: [], components: [] })
+
+    function resolveCatalog() {
+        if (typeof assetCatalog.snapshot === "function")
+            return assetCatalog.snapshot()
+        return assetCatalog
+    }
 
     property var fallbackAssetTemplates: [
         {
@@ -89,12 +96,14 @@ Popup {
         }
     ]
 
-    readonly property var effectiveTemplates: (assetCatalog && assetCatalog.templates && assetCatalog.templates.length > 0)
-                                             ? assetCatalog.templates
-                                             : fallbackAssetTemplates
-    readonly property var effectiveKits: (assetCatalog && assetCatalog.kits && assetCatalog.kits.length > 0)
-                                        ? assetCatalog.kits
-                                        : fallbackAssetKits
+    readonly property var effectiveTemplates: {
+        var cat = resolveCatalog()
+        cat && cat.templates && cat.templates.length > 0 ? cat.templates : fallbackAssetTemplates
+    }
+    readonly property var effectiveKits: {
+        var cat = resolveCatalog()
+        cat && cat.kits && cat.kits.length > 0 ? cat.kits : fallbackAssetKits
+    }
 
     // Legacy compatibility signal. Existing HyDesignerWindow handlers can still consume this.
     signal projectCreated(string name, string author, string description, string version, string templateKey)
