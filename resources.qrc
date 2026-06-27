@@ -4,6 +4,7 @@
         <file alias="designer/qml/app/HyDesignerWindow.qml">apps/designer/qml/app/HyDesignerWindow.qml</file>
         <file alias="designer/qml/app/HyPrototypeReviewApp.qml">apps/designer/qml/app/HyPrototypeReviewApp.qml</file>
         <file alias="designer/qml/app/HyDesignerOverviewPage.qml">apps/designer/qml/app/HyDesignerOverviewPage.qml</file>
+        <file alias="designer/qml/app/HyTemplateMarketPage.qml">apps/designer/qml/app/HyTemplateMarketPage.qml</file>
         <file alias="designer/qml/app/DesignerAssetCatalog.js">apps/designer/qml/app/DesignerAssetCatalog.js</file>
         <file alias="designer/qml/app/DesignerAssetTemplateFactory.js">apps/designer/qml/app/DesignerAssetTemplateFactory.js</file>
         <file alias="designer/qml/app/DesignerAssetProjectCreator.js">apps/designer/qml/app/DesignerAssetProjectCreator.js</file>
@@ -68,6 +69,9 @@
         <file alias="designer/qml/prototype/binding-action/components/HyEventListPanel.qml">apps/designer/qml/prototype/binding-action/components/HyEventListPanel.qml</file>
         <file alias="designer/qml/prototype/binding-action/components/HyActionConfigForm.qml">apps/designer/qml/prototype/binding-action/components/HyActionConfigForm.qml</file>
         <file alias="designer/qml/prototype/binding-action/components/qmldir">apps/designer/qml/prototype/binding-action/components/qmldir</file>
+        <!-- template-market prototype components -->
+        <file alias="designer/qml/prototype/template-market/components/HyTemplateCard.qml">apps/designer/qml/prototype/template-market/components/HyTemplateCard.qml</file>
+        <file alias="designer/qml/prototype/template-market/components/qmldir">apps/designer/qml/prototype/template-market/components/qmldir</file>
         <!-- overview prototype components -->
         <file alias="designer/qml/prototype/overview/components/HyComponentPanel.qml">apps/designer/qml/prototype/overview/components/HyComponentPanel.qml</file>
         <file alias="designer/qml/prototype/overview/qmldir">apps/designer/qml/prototype/overview/qmldir</file>
