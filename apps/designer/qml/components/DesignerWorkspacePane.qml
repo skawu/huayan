@@ -231,8 +231,8 @@ RowLayout {
             monoFontFamily: root.designerContext.monoFont
             onSwitchPage: function(index) { root.designerContext.switchPage(index) }
             onInsertRequested: root.designerContext.insertSelectedLibraryItem()
-            onWidgetComponentDropped: function(widgetType, displayName, dropX, dropY) {
-                root.designerContext.insertWidgetComponentAt(widgetType, displayName, dropX, dropY)
+            onWidgetComponentDropped: function(widgetInfo, dropX, dropY) {
+                root.designerContext.insertWidgetComponentAt(widgetInfo, dropX, dropY)
             }
             onToggleToolRequested: root.designerContext.currentTool = root.designerContext.currentTool === "select" ? "pan" : "select"
             onFitCanvasRequested: root.designerContext.fitCanvasToViewport()
