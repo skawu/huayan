@@ -33,12 +33,15 @@ Rectangle {
 
     /// @brief Z 序值 — 由 FBCanvasItem 根据模型数据设置
     property int fbZ: 0
+    /// @brief 在 FBCanvasItem 模型中的索引
+    property int blockIndex: -1
     /// @brief 当前选中状态 — 由 FBCanvasItem 根据 selectedFBIndex 设置
     property bool isCurrent: false
     z: root.fbZ
 
     // 连接端口时发给 canvas 的信号
     signal portClicked(string portName, string portType, string direction, int portIndex)
+    signal selectionRequested(int blockIndex)
     signal dragStarted(int blockIndex, real dragX, real dragY)
     /// @brief 用户请求删除此功能块
     signal deleteBlockRequested(string fbName)
@@ -62,16 +65,16 @@ Rectangle {
     radius: 8
     color: root.panelColor
     border.width: 2
-    border.color: root.mouseArea.containsMouse ? root.accentColor : root.borderColor
+    border.color: mouseArea.containsMouse ? root.accentColor : root.borderColor
 
     // ── 选中指示器 ──
     Rectangle {
         anchors.fill: parent
         radius: parent.radius
         color: "transparent"
-        border.width: root.ListView.isCurrentItem ? 2 : 0
+        border.width: root.isCurrent ? 2 : 0
         border.color: root.selectionColor
-        opacity: root.ListView.isCurrentItem ? 1.0 : 0.0
+        opacity: root.isCurrent ? 1.0 : 0.0
         z: 1
     }
 
@@ -182,6 +185,7 @@ Rectangle {
             Repeater {
                 model: root.eventInputs
                 delegate: Rectangle {
+                    id: eventInputDelegate
                     required property var modelData
                     required property int index
                     implicitWidth: eventLabel.implicitWidth + 14
@@ -194,7 +198,7 @@ Rectangle {
                     Text {
                         id: eventLabel
                         anchors.centerIn: parent
-                        text: "▷ " + (modelData.name || "")
+                        text: "▷ " + (eventInputDelegate.modelData.name || "")
                         color: root.accentColor
                         font.pixelSize: 8
                         font.family: root.monoFont
@@ -204,7 +208,12 @@ Rectangle {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: root.portClicked(modelData.name, "event", "input", index)
+                        onClicked: root.portClicked(
+                            eventInputDelegate.modelData.name,
+                            "event",
+                            "input",
+                            eventInputDelegate.index
+                        )
                     }
                 }
             }
@@ -212,9 +221,10 @@ Rectangle {
             Repeater {
                 model: root.eventOutputs
                 delegate: Rectangle {
+                    id: eventOutputDelegate
                     required property var modelData
                     required property int index
-                    implicitWidth: eventLabel.implicitWidth + 14
+                    implicitWidth: eventLabel2.implicitWidth + 14
                     implicitHeight: 18
                     radius: 3
                     color: Qt.rgba(0.13, 0.78, 0.59, 0.15)
@@ -224,7 +234,7 @@ Rectangle {
                     Text {
                         id: eventLabel2
                         anchors.centerIn: parent
-                        text: (modelData.name || "") + " ▷"
+                        text: (eventOutputDelegate.modelData.name || "") + " ▷"
                         color: root.accentColor
                         font.pixelSize: 8
                         font.family: root.monoFont
@@ -234,7 +244,12 @@ Rectangle {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: root.portClicked(modelData.name, "event", "output", index)
+                        onClicked: root.portClicked(
+                            eventOutputDelegate.modelData.name,
+                            "event",
+                            "output",
+                            eventOutputDelegate.index
+                        )
                     }
                 }
             }
@@ -269,18 +284,18 @@ Rectangle {
         cursorShape: Qt.OpenHandCursor
 
         onPressed: {
-            root.ListView.view.currentIndex = root.ListView.index
+            root.selectionRequested(root.blockIndex)
             cursorShape = Qt.ClosedHandCursor
         }
 
         onReleased: {
             cursorShape = Qt.OpenHandCursor
-            root.dragStarted(root.ListView.index, root.x, root.y)
+            root.dragStarted(root.blockIndex, root.x, root.y)
         }
 
         onDoubleClicked: {
             // 选中并通知 canvas 显示属性
-            root.ListView.view.currentIndex = root.ListView.index
+            root.selectionRequested(root.blockIndex)
         }
     }
 
@@ -292,7 +307,7 @@ Rectangle {
         z: 2
 
         onClicked: function(mouse) {
-            root.ListView.view.currentIndex = root.ListView.index
+            root.selectionRequested(root.blockIndex)
             contextMenu.popup(mouse.x, mouse.y)
         }
     }
@@ -343,8 +358,8 @@ Rectangle {
 
             Rectangle {
                 id: portDot
-                width: 8
-                height: 8
+                implicitWidth: 8
+                implicitHeight: 8
                 radius: 4
                 color: portItem.portColor
                 border.width: 1
