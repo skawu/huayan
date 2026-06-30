@@ -33,15 +33,15 @@ Rectangle {
         /// ── Offline section ──
         Repeater {
             model: [
-                { key: "project", label: "工程管理", icon: "▣", online: false },
-                { key: "library", label: "组件库", icon: "◉", online: false },
-                { key: "deviceModel", label: "设备模型", icon: "◈", online: false },
-                { key: "fbEditor", label: "FB 编辑器", icon: "◈", online: false },
-                { key: "layers", label: "图层管理", icon: "◈", online: false },
-                { key: "resources", label: "资源管理", icon: "◎", online: false },
-                { key: "outline", label: "页面结构", icon: "▤", online: false },
-                { key: "preview", label: "预览模式", icon: "▥", online: false },
-                { key: "components", label: "组件库", icon: "✦", online: false }
+                { key: "project", label: "工程管理", icon: "qrc:/assets/primitives/icons/project-tree/project-tree-project.svg", online: false },
+                { key: "library", label: "组件库", icon: "qrc:/assets/primitives/icons/asset/asset-component.svg", online: false },
+                { key: "deviceModel", label: "设备模型", icon: "qrc:/assets/primitives/icons/project-tree/project-tree-device-model.svg", online: false },
+                { key: "fbEditor", label: "FB 编辑器", icon: "qrc:/assets/primitives/icons/binding/binding-action.svg", online: false },
+                { key: "layers", label: "图层管理", icon: "qrc:/assets/primitives/icons/editor/editor-layers.svg", online: false },
+                { key: "resources", label: "资源管理", icon: "qrc:/assets/primitives/icons/asset/asset-primitive.svg", online: false },
+                { key: "outline", label: "页面结构", icon: "qrc:/assets/primitives/icons/project-tree/project-tree-page.svg", online: false },
+                { key: "preview", label: "预览模式", icon: "qrc:/assets/primitives/icons/dashboard/dashboard-gauge.svg", online: false },
+                { key: "components", label: "组件库", icon: "qrc:/assets/primitives/icons/asset/asset-kit.svg", online: false }
             ]
 
             delegate: Rectangle {
@@ -61,11 +61,27 @@ Rectangle {
                     anchors.rightMargin: 12
                     spacing: 10
 
-                    Text {
-                        text: sideNavItem.modelData.icon
-                        color: root.activeSection === sideNavItem.modelData.key ? root.accentColor : root.mutedInkColor
-                        font.pixelSize: 16
-                        font.bold: true
+                    Item {
+                        implicitWidth: 20
+                        implicitHeight: 20
+
+                        Image {
+                            anchors.fill: parent
+                            source: sideNavItem.modelData.icon.startsWith("qrc:") ? sideNavItem.modelData.icon : ""
+                            visible: sideNavItem.modelData.icon.startsWith("qrc:")
+                            fillMode: Image.PreserveAspectFit
+                        }
+
+                        Text {
+                            anchors.fill: parent
+                            text: sideNavItem.modelData.icon.startsWith("qrc:") ? "" : sideNavItem.modelData.icon
+                            visible: !sideNavItem.modelData.icon.startsWith("qrc:")
+                            color: root.activeSection === sideNavItem.modelData.key ? root.accentColor : root.mutedInkColor
+                            font.pixelSize: 16
+                            font.bold: true
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
                     }
 
                     Text {
@@ -99,9 +115,9 @@ Rectangle {
         /// ── Online section ──
         Repeater {
             model: [
-                { key: "connection", label: "连接管理", icon: "⚡", online: true },
-                { key: "runtime",    label: "运行时状态", icon: "⬤", online: true },
-                { key: "datasource", label: "数据源配置", icon: "◉", online: true }
+                { key: "connection", label: "连接管理", icon: "qrc:/assets/primitives/icons/status/status-online.svg", online: true },
+                { key: "runtime",    label: "运行时状态", icon: "qrc:/assets/primitives/icons/dashboard/dashboard-gauge.svg", online: true },
+                { key: "datasource", label: "数据源配置", icon: "qrc:/assets/primitives/icons/generic/icon-data-flow.svg", online: true }
             ]
 
             delegate: Rectangle {
@@ -121,11 +137,27 @@ Rectangle {
                     anchors.rightMargin: 12
                     spacing: 10
 
-                    Text {
-                        text: onlineNavItem.modelData.icon
-                        color: root.activeSection === onlineNavItem.modelData.key ? root.accentColor : "#2563eb"
-                        font.pixelSize: 16
-                        font.bold: true
+                    Item {
+                        implicitWidth: 20
+                        implicitHeight: 20
+
+                        Image {
+                            anchors.fill: parent
+                            source: onlineNavItem.modelData.icon.startsWith("qrc:") ? onlineNavItem.modelData.icon : ""
+                            visible: onlineNavItem.modelData.icon.startsWith("qrc:")
+                            fillMode: Image.PreserveAspectFit
+                        }
+
+                        Text {
+                            anchors.fill: parent
+                            text: onlineNavItem.modelData.icon.startsWith("qrc:") ? "" : onlineNavItem.modelData.icon
+                            visible: !onlineNavItem.modelData.icon.startsWith("qrc:")
+                            color: root.activeSection === onlineNavItem.modelData.key ? root.accentColor : "#2563eb"
+                            font.pixelSize: 16
+                            font.bold: true
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
                     }
 
                     Text {
@@ -164,11 +196,11 @@ Rectangle {
                 anchors.rightMargin: 12
                 spacing: 10
 
-                Text {
-                    text: "►"
-                    color: "#2563eb"
-                    font.pixelSize: 16
-                    font.bold: true
+                Image {
+                    source: "qrc:/assets/primitives/icons/toolbar/toolbar-publish.svg"
+                    width: 20
+                    height: 20
+                    fillMode: Image.PreserveAspectFit
                 }
 
                 Text {
