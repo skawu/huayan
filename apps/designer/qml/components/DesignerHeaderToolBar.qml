@@ -54,19 +54,39 @@ ToolBar {
         implicitWidth: 58
         padding: 0
 
+        property string iconSource: ""
+        property string iconFallback: "□"
+
         contentItem: ColumnLayout {
             spacing: 2
             anchors.fill: parent
 
-            Text {
+            Item {
                 Layout.alignment: Qt.AlignHCenter
-                text: headerBtn.propertyIcon
-                color: headerBtn.down ? "#08111b" : (headerBtn.enabled ? root.highlightColor : root.mutedInkColor)
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-                font.pixelSize: 17
-                font.family: root.bodyFontFamily
-                font.bold: true
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+
+                Image {
+                    anchors.centerIn: parent
+                    width: 20
+                    height: 20
+                    source: headerBtn.iconSource
+                    visible: headerBtn.iconSource.length > 0
+                    fillMode: Image.PreserveAspectFit
+                    asynchronous: true
+                }
+
+                Text {
+                    anchors.centerIn: parent
+                    text: headerBtn.iconFallback
+                    color: headerBtn.down ? "#08111b" : (headerBtn.enabled ? root.highlightColor : root.mutedInkColor)
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    font.pixelSize: 17
+                    font.family: root.bodyFontFamily
+                    font.bold: true
+                    visible: headerBtn.iconSource.length === 0
+                }
             }
 
             Text {
@@ -80,8 +100,6 @@ ToolBar {
                 font.bold: true
             }
         }
-
-        property string propertyIcon: "□"
 
         background: Rectangle {
             radius: 4
@@ -244,28 +262,28 @@ ToolBar {
                 anchors.rightMargin: 10
                 spacing: 4
 
-                HeaderButton { text: "新建"; propertyIcon: "□"; onClicked: root.newProjectRequested() }
-                HeaderButton { text: "打开"; propertyIcon: "▣"; onClicked: root.openProjectRequested() }
-                HeaderButton { text: "保存"; propertyIcon: "▤"; onClicked: root.saveProjectRequested() }
-                HeaderButton { text: "另存为"; propertyIcon: "▧"; implicitWidth: 68; onClicked: root.exportProjectRequested() }
+                HeaderButton { text: "新建"; iconSource: "qrc:/assets/primitives/icons/toolbar/toolbar-new.svg"; iconFallback: "□"; onClicked: root.newProjectRequested() }
+                HeaderButton { text: "打开"; iconSource: "qrc:/assets/primitives/icons/toolbar/toolbar-open.svg"; iconFallback: "▣"; onClicked: root.openProjectRequested() }
+                HeaderButton { text: "保存"; iconSource: "qrc:/assets/primitives/icons/toolbar/toolbar-save.svg"; iconFallback: "▤"; onClicked: root.saveProjectRequested() }
+                HeaderButton { text: "另存为"; iconSource: "qrc:/assets/primitives/icons/toolbar/toolbar-save.svg"; iconFallback: "▧"; implicitWidth: 68; onClicked: root.exportProjectRequested() }
 
                 Rectangle { implicitWidth: 1; implicitHeight: 42; color: root.borderColor; Layout.leftMargin: 4; Layout.rightMargin: 4 }
 
-                HeaderButton { text: "撤销"; propertyIcon: "↶"; enabled: root.canUndo; onClicked: root.undoRequested() }
-                HeaderButton { text: "重做"; propertyIcon: "↷"; enabled: root.canRedo; onClicked: root.redoRequested() }
-                HeaderButton { text: "运行"; propertyIcon: "▶"; onClicked: root.runProjectRequested() }
-                HeaderButton { text: "模拟"; propertyIcon: "▣"; onClicked: root.runProjectRequested() }
-                HeaderButton { text: "停止"; propertyIcon: "■"; enabled: false }
-                HeaderButton { text: "发布"; propertyIcon: "⇧"; onClicked: root.exportProjectRequested() }
+                HeaderButton { text: "撤销"; iconSource: "qrc:/assets/primitives/icons/toolbar/toolbar-undo.svg"; iconFallback: "↶"; enabled: root.canUndo; onClicked: root.undoRequested() }
+                HeaderButton { text: "重做"; iconSource: "qrc:/assets/primitives/icons/toolbar/toolbar-redo.svg"; iconFallback: "↷"; enabled: root.canRedo; onClicked: root.redoRequested() }
+                HeaderButton { text: "运行"; iconSource: "qrc:/assets/primitives/icons/toolbar/toolbar-run.svg"; iconFallback: "▶"; onClicked: root.runProjectRequested() }
+                HeaderButton { text: "模拟"; iconSource: "qrc:/assets/primitives/icons/toolbar/toolbar-simulate.svg"; iconFallback: "▣"; onClicked: root.runProjectRequested() }
+                HeaderButton { text: "停止"; iconSource: "qrc:/assets/primitives/icons/toolbar/toolbar-stop.svg"; iconFallback: "■"; enabled: false }
+                HeaderButton { text: "发布"; iconSource: "qrc:/assets/primitives/icons/toolbar/toolbar-publish.svg"; iconFallback: "⇧"; onClicked: root.exportProjectRequested() }
 
                 Rectangle { implicitWidth: 1; implicitHeight: 42; color: root.borderColor; Layout.leftMargin: 4; Layout.rightMargin: 4 }
 
-                HeaderButton { text: "对齐"; propertyIcon: "┆"; enabled: false }
-                HeaderButton { text: "分布"; propertyIcon: "⇔"; enabled: false }
-                HeaderButton { text: "置顶"; propertyIcon: "↑"; enabled: false }
-                HeaderButton { text: "置底"; propertyIcon: "↓"; enabled: false }
-                HeaderButton { text: "组合"; propertyIcon: "▦"; enabled: false }
-                HeaderButton { text: "拆分"; propertyIcon: "▥"; enabled: false }
+                HeaderButton { text: "对齐"; iconSource: "qrc:/assets/primitives/icons/toolbar/toolbar-align.svg"; iconFallback: "┆"; enabled: false }
+                HeaderButton { text: "分布"; iconSource: "qrc:/assets/primitives/icons/toolbar/toolbar-distribute.svg"; iconFallback: "⇔"; enabled: false }
+                HeaderButton { text: "置顶"; iconFallback: "↑"; enabled: false }
+                HeaderButton { text: "置底"; iconFallback: "↓"; enabled: false }
+                HeaderButton { text: "组合"; iconFallback: "▦"; enabled: false }
+                HeaderButton { text: "拆分"; iconFallback: "▥"; enabled: false }
 
                 Item { Layout.fillWidth: true }
 
@@ -285,8 +303,8 @@ ToolBar {
                     }
                 }
 
-                HeaderButton { text: "适应窗口"; propertyIcon: "⛶"; implicitWidth: 74; enabled: false }
-                HeaderButton { text: "实际大小"; propertyIcon: "□"; implicitWidth: 74; enabled: false }
+                HeaderButton { text: "适应窗口"; iconSource: "qrc:/assets/primitives/icons/toolbar/toolbar-zoom.svg"; iconFallback: "⛶"; implicitWidth: 74; enabled: false }
+                HeaderButton { text: "实际大小"; iconSource: "qrc:/assets/primitives/icons/toolbar/toolbar-zoom.svg"; iconFallback: "□"; implicitWidth: 74; enabled: false }
 
                 HeaderComboBox {
                     id: themeComboBox
@@ -298,13 +316,13 @@ ToolBar {
 
                 HeaderButton {
                     text: root.leftPanelVisible ? "隐藏左栏" : "显示左栏"
-                    propertyIcon: "◧"
+                    iconFallback: "◧"
                     implicitWidth: 72
                     onClicked: root.toggleLeftPanelRequested()
                 }
                 HeaderButton {
                     text: root.rightPanelVisible ? "隐藏右栏" : "显示右栏"
-                    propertyIcon: "◨"
+                    iconFallback: "◨"
                     implicitWidth: 72
                     onClicked: root.toggleRightPanelRequested()
                 }
