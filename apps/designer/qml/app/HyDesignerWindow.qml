@@ -11,7 +11,7 @@ import Huayan.Online 1.0
 
 ApplicationWindow {
     id: designerWindow
-    width: 1440
+    width: 1600
     height: 900
     visible: true
     color: themeBase
