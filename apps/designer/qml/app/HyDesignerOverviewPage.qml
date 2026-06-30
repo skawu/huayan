@@ -219,11 +219,11 @@ Item {
                                 height: 1; color: "#3a3a4a"
                             }
                         }
-                        PropRow { lbl: "X"; val: "320" }
-                        PropRow { lbl: "Y"; val: "120" }
-                        PropRow { lbl: "宽度"; val: "520" }
-                        PropRow { lbl: "高度"; val: "120" }
-                        PropRow { lbl: "旋转"; val: "0°" }
+                        PropRow { lbl: "X"; val: "320"; showSteppers: true }
+                        PropRow { lbl: "Y"; val: "120"; showSteppers: true }
+                        PropRow { lbl: "宽度"; val: "520"; showSteppers: true }
+                        PropRow { lbl: "高度"; val: "120"; showSteppers: true }
+                        PropRow { lbl: "旋转"; val: "0°"; showRotation: true }
 
                         Item { Layout.preferredHeight: 8 }
 
@@ -239,10 +239,10 @@ Item {
                                 height: 1; color: "#3a3a4a"
                             }
                         }
-                        PropRow { lbl: "边框颜色"; val: "#4A90E2" }
-                        PropRow { lbl: "背景颜色"; val: "#1E2A38" }
-                        PropRow { lbl: "边框半径"; val: "4" }
-                        PropRow { lbl: "不透明度"; val: "100%" }
+                        PropRow { lbl: "边框颜色"; val: "#4A90E2"; showColor: true; colorValue: "#4A90E2" }
+                        PropRow { lbl: "背景颜色"; val: "#1E2A38"; showColor: true; colorValue: "#1E2A38" }
+                        PropRow { lbl: "边框半径"; val: "4"; showSteppers: true }
+                        PropRow { lbl: "不透明度"; val: "100%"; showSteppers: true }
 
                         Item { Layout.preferredHeight: 8 }
 
@@ -260,38 +260,27 @@ Item {
                         }
 
                         // Data binding rows
+                        BindingRow { text: "运行状态 → 设备.运行状态"; active: true }
+                        BindingRow { text: "带速 → 设备.带速"; active: false }
+                        BindingRow { text: "电流 → 设备.电流"; active: false }
+
+                        Item { Layout.preferredHeight: 8 }
+
                         Rectangle {
                             Layout.fillWidth: true
-                            Layout.leftMargin: 12; Layout.rightMargin: 12
-                            implicitHeight: 24; radius: 4; color: "#1e1e2a"
+                            implicitHeight: 28; color: "transparent"
                             Label {
-                                anchors { verticalCenter: parent.verticalCenter; left: parent.left; leftMargin: 8 }
-                                text: "运行状态 → 设备.运行状态"
-                                color: accent; font.pixelSize: 11
+                                anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
+                                text: "动作"; color: muted; font.pixelSize: 11; font.bold: true
+                            }
+                            Rectangle {
+                                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: 12; rightMargin: 12 }
+                                height: 1; color: "#3a3a4a"
                             }
                         }
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 12; Layout.rightMargin: 12
-                            Layout.topMargin: 4
-                            implicitHeight: 24; radius: 4; color: "#1e1e2a"
-                            Label {
-                                anchors { verticalCenter: parent.verticalCenter; left: parent.left; leftMargin: 8 }
-                                text: "带速 → 设备.带速"
-                                color: muted; font.pixelSize: 11
-                            }
-                        }
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 12; Layout.rightMargin: 12
-                            Layout.topMargin: 4
-                            implicitHeight: 24; radius: 4; color: "#1e1e2a"
-                            Label {
-                                anchors { verticalCenter: parent.verticalCenter; left: parent.left; leftMargin: 8 }
-                                text: "电流 → 设备.电流"
-                                color: muted; font.pixelSize: 11
-                            }
-                        }
+                        PropRow { lbl: "动作"; val: "无"; showDropdown: true }
+                        PropRow { lbl: "单步动作"; val: "打开画面"; showDropdown: true }
+                        PropRow { lbl: "双击动作"; val: "无"; showDropdown: true }
                     }
                 }
             }
@@ -323,6 +312,11 @@ Item {
         property string lbl: ""
         property string val: ""
         property color valColor: root.ink
+        property bool showColor: false
+        property string colorValue: ""
+        property bool showSteppers: false
+        property bool showRotation: false
+        property bool showDropdown: false
 
         Layout.fillWidth: true
         implicitHeight: 28
@@ -345,11 +339,88 @@ Item {
                 color: "#1e1e2a"
                 border { width: 1; color: "#3a3a4a" }
 
-                Label {
-                    anchors { verticalCenter: parent.verticalCenter; left: parent.left; leftMargin: 6 }
-                    text: val; color: valColor; font.pixelSize: 11
-                    font.family: HyPrototypeTheme.monoFont
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 6; anchors.rightMargin: showSteppers || showRotation || showDropdown ? 2 : 6
+                    spacing: 6
+
+                    Rectangle {
+                        visible: showColor
+                        Layout.alignment: Qt.AlignVCenter
+                        width: 14; height: 14; radius: 3
+                        color: colorValue
+                        border.width: 1; border.color: "#5a5a6a"
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: val; color: valColor; font.pixelSize: 11
+                        font.family: HyPrototypeTheme.monoFont
+                        verticalAlignment: Text.AlignVCenter
+                    }
+
+                    // Stepper buttons for numeric fields
+                    Row {
+                        visible: showSteppers
+                        Layout.alignment: Qt.AlignVCenter
+                        spacing: 0
+                        Rectangle {
+                            width: 16; height: 16; radius: 2
+                            color: "#2a2a3a"
+                            Text { anchors.centerIn: parent; text: "−"; color: root.muted; font.pixelSize: 10 }
+                        }
+                        Rectangle {
+                            width: 16; height: 16; radius: 2
+                            color: "#2a2a3a"
+                            Text { anchors.centerIn: parent; text: "+"; color: root.muted; font.pixelSize: 10 }
+                        }
+                    }
+
+                    // Rotation arrows
+                    Row {
+                        visible: showRotation
+                        Layout.alignment: Qt.AlignVCenter
+                        spacing: 2
+                        Text { text: "↺"; color: root.muted; font.pixelSize: 12 }
+                        Text { text: "↻"; color: root.muted; font.pixelSize: 12 }
+                    }
+
+                    // Dropdown arrow
+                    Text {
+                        visible: showDropdown
+                        Layout.alignment: Qt.AlignVCenter
+                        text: "▼"; color: root.muted; font.pixelSize: 9
+                    }
                 }
+            }
+        }
+    }
+
+    // ═══ Inline: Data Binding Row ═══
+    component BindingRow: Rectangle {
+        property string text: ""
+        property bool active: false
+
+        Layout.fillWidth: true
+        Layout.leftMargin: 12; Layout.rightMargin: 12
+        Layout.topMargin: 4
+        implicitHeight: 24; radius: 4; color: "#1e1e2a"
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 8; anchors.rightMargin: 6
+            spacing: 4
+
+            Label {
+                Layout.fillWidth: true
+                text: parent.parent.text
+                color: active ? accent : muted
+                font.pixelSize: 11
+                font.family: HyPrototypeTheme.monoFont
+            }
+
+            Text {
+                text: "▼"; color: muted; font.pixelSize: 9
             }
         }
     }
