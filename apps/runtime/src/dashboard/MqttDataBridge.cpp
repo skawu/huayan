@@ -462,13 +462,8 @@ void MqttDataBridge::updateMockTag(const QString &tagPath)
 
 void MqttDataBridge::generateMockData()
 {
-    QHash<QString, MockTagState> keys;
-    {
-        QMutexLocker lock(&dataMutex_);
-        // Only generate for tags that exist in mockTags_
-        for (auto it = mockTags_.constBegin(); it != mockTags_.constEnd(); ++it) {
-            updateMockTag(it.key());
-        }
+    for (auto it = mockTags_.constBegin(); it != mockTags_.constEnd(); ++it) {
+        updateMockTag(it.key());
     }
 }
 
