@@ -171,11 +171,29 @@ Item {
         height: 660
         z: 0
         property real dashOffset: 0
+
+        function drawArrowHead(ctx, x, y, angle) {
+            var headLen = 10
+            ctx.save()
+            ctx.translate(x, y)
+            ctx.rotate(angle)
+            ctx.beginPath()
+            ctx.moveTo(0, 0)
+            ctx.lineTo(-headLen, -headLen / 2)
+            ctx.lineTo(-headLen, headLen / 2)
+            ctx.closePath()
+            ctx.fillStyle = "#4eb2ff"
+            ctx.fill()
+            ctx.restore()
+        }
+
         onPaint: {
             var ctx = getContext("2d")
             ctx.clearRect(0, 0, width, height)
-            ctx.strokeStyle = Qt.rgba(0.31, 0.45, 0.55, 0.65)
-            ctx.lineWidth = 4
+
+            // Dim base route line
+            ctx.strokeStyle = Qt.rgba(0.31, 0.45, 0.55, 0.45)
+            ctx.lineWidth = 3
             ctx.lineCap = "round"
             ctx.lineJoin = "round"
 
@@ -190,9 +208,10 @@ Item {
             ctx.lineTo(700, 540)
             ctx.stroke()
 
-            ctx.strokeStyle = Qt.rgba(0.20, 0.65, 1.0, 0.55)
-            ctx.lineWidth = 2
-            ctx.setLineDash([10, 8])
+            // Bright animated material flow line
+            ctx.strokeStyle = Qt.rgba(0.31, 0.70, 1.0, 0.85)
+            ctx.lineWidth = 4
+            ctx.setLineDash([14, 10])
             ctx.lineDashOffset = -dashOffset
             ctx.beginPath()
             ctx.moveTo(180, 60)
@@ -205,12 +224,18 @@ Item {
             ctx.lineTo(700, 540)
             ctx.stroke()
             ctx.setLineDash([])
+
+            // Arrow heads at key flow direction changes
+            drawArrowHead(ctx, 500, 60, 0.785)          // 1# -> transfer down
+            drawArrowHead(ctx, 760, 240, 0.785)         // 2# -> transfer down
+            drawArrowHead(ctx, 480, 430, 2.356)         // transfer -> 3# left
+            drawArrowHead(ctx, 700, 540, 0)             // 3# -> silo right
         }
 
         NumberAnimation on dashOffset {
             from: 0
-            to: 36
-            duration: 1200
+            to: 48
+            duration: 1500
             loops: Animation.Infinite
             running: true
         }
@@ -452,86 +477,33 @@ Item {
             border.color: conv.selected ? "#4eb2ff" : "#2b5676"
         }
 
-        // Belt frame drawn with canvas for crisp scalable look
-        Canvas {
+        // Belt frame drawn with crisp SVG for realistic look
+        Image {
             x: 86
             y: 28
             width: parent.width - 180
-            height: 52
-            onPaint: {
-                var ctx = getContext("2d")
-                ctx.clearRect(0, 0, width, height)
-                var frameY = 8
-                var frameH = height - 16
-                var rollerR = 3.5
-
-                // Frame rails
-                ctx.strokeStyle = "#3d617a"
-                ctx.lineWidth = 2
-                ctx.beginPath()
-                ctx.moveTo(10, frameY)
-                ctx.lineTo(width - 10, frameY)
-                ctx.stroke()
-                ctx.beginPath()
-                ctx.moveTo(10, frameY + frameH)
-                ctx.lineTo(width - 10, frameY + frameH)
-                ctx.stroke()
-
-                // Rollers
-                ctx.fillStyle = "#5a7d96"
-                for (var rx = 18; rx < width - 18; rx += 18) {
-                    ctx.beginPath()
-                    ctx.arc(rx, frameY + frameH / 2, rollerR, 0, Math.PI * 2)
-                    ctx.fill()
-                }
-
-                // Belt
-                ctx.strokeStyle = conv.running ? "#2d4a5e" : "#253a4a"
-                ctx.lineWidth = 5
-                ctx.beginPath()
-                ctx.moveTo(8, frameY + 2)
-                ctx.lineTo(width - 8, frameY + 2)
-                ctx.stroke()
-
-                // Coal load on belt
-                if (conv.running) {
-                    ctx.fillStyle = "#2a2118"
-                    for (var cx = 28; cx < width - 28; cx += 38) {
-                        ctx.beginPath()
-                        ctx.ellipse(cx, frameY - 5, 14, 10)
-                        ctx.fill()
-                        ctx.fillStyle = "#3a2f22"
-                    }
-                }
-
-                // Left drive drum / motor housing
-                ctx.fillStyle = "#1a3a52"
-                ctx.beginPath()
-                ctx.arc(14, frameY + frameH / 2, 9, 0, Math.PI * 2)
-                ctx.fill()
-                ctx.strokeStyle = "#4eb2ff"
-                ctx.lineWidth = 1.5
-                ctx.beginPath()
-                ctx.arc(14, frameY + frameH / 2, 9, 0, Math.PI * 2)
-                ctx.stroke()
-            }
+            height: (sourceSize.height / sourceSize.width) * width
+            source: "qrc:/assets/primitives/devices/material/device-belt-conveyor.svg"
+            fillMode: Image.PreserveAspectFit
+            smooth: true
+            opacity: conv.running ? 1.0 : 0.75
         }
 
-        // Animated flow arrows on belt
+        // Animated coal particles and flow arrows on belt
         Row {
             x: 120
-            y: 50
+            y: 48
             width: conv.width - 260
             height: 20
-            spacing: 28
+            spacing: 36
             visible: conv.running
             Repeater {
-                model: 12
+                model: 10
                 delegate: Text {
-                    text: "▶"
-                    color: "#4eb2ff"
-                    font.pixelSize: 10
-                    opacity: 0.6 + 0.4 * Math.abs(Math.sin((index / 12) * Math.PI * 2 + flowPhase.phase))
+                    text: index % 3 === 0 ? "●" : "▶"
+                    color: index % 3 === 0 ? "#3a2f22" : "#4eb2ff"
+                    font.pixelSize: index % 3 === 0 ? 7 : 10
+                    opacity: 0.5 + 0.5 * Math.abs(Math.sin((index / 10) * Math.PI * 2 + flowPhase.phase))
                 }
             }
         }
@@ -629,6 +601,7 @@ Item {
         property string title: "转载点"
         property string statusText: "运行"
         property color statusColor: "#24d18b"
+        property bool running: statusText === "运行"
         width: 150
         height: 120
         radius: 12
@@ -636,39 +609,81 @@ Item {
         border.width: 1
         border.color: "#345f80"
 
-        // Coal pile at the base
+        // Hopper tower and coal pile drawn with canvas
         Canvas {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 70
-            width: 90
-            height: 32
+            y: 24
+            width: 110
+            height: 88
             onPaint: {
                 var ctx = getContext("2d")
                 ctx.clearRect(0, 0, width, height)
-                ctx.fillStyle = "#2a2118"
+
+                // Support legs
+                ctx.strokeStyle = "#4a6a84"
+                ctx.lineWidth = 2
                 ctx.beginPath()
-                ctx.moveTo(0, height)
-                ctx.quadraticCurveTo(width / 2, 0, width, height)
+                ctx.moveTo(30, 40)
+                ctx.lineTo(25, height)
+                ctx.stroke()
+                ctx.beginPath()
+                ctx.moveTo(width - 30, 40)
+                ctx.lineTo(width - 25, height)
+                ctx.stroke()
+
+                // Hopper funnel
+                ctx.fillStyle = "#1e3a52"
+                ctx.strokeStyle = "#4eb2ff"
+                ctx.lineWidth = 1.5
+                ctx.beginPath()
+                ctx.moveTo(20, 0)
+                ctx.lineTo(width - 20, 0)
+                ctx.lineTo(width - 35, 40)
+                ctx.lineTo(35, 40)
                 ctx.closePath()
                 ctx.fill()
-                // highlight
-                ctx.fillStyle = "#3a2f22"
+                ctx.stroke()
+
+                // Coal pile at the base
+                ctx.fillStyle = "#2a2118"
                 ctx.beginPath()
                 ctx.moveTo(10, height)
-                ctx.quadraticCurveTo(width / 2 + 5, 8, width - 10, height)
+                ctx.quadraticCurveTo(width / 2, height - 32, width - 10, height)
                 ctx.closePath()
+                ctx.fill()
+
+                // Coal highlight
+                ctx.fillStyle = "#3a2f22"
+                ctx.beginPath()
+                ctx.moveTo(18, height)
+                ctx.quadraticCurveTo(width / 2 + 5, height - 22, width - 18, height)
+                ctx.closePath()
+                ctx.fill()
+
+                // Top rim of hopper
+                ctx.fillStyle = "#2a4a64"
+                ctx.beginPath()
+                ctx.ellipse(width / 2, 0, width / 2 - 18, 6)
                 ctx.fill()
             }
         }
 
-        Image {
+        // Animated falling coal particles
+        Column {
             anchors.horizontalCenter: parent.horizontalCenter
             y: 28
-            width: 70
-            height: 42
-            source: "qrc:/assets/primitives/devices/material/device-material-processor.svg"
-            fillMode: Image.PreserveAspectFit
-            smooth: true
+            width: 20
+            height: 40
+            spacing: 12
+            visible: tn.running
+            Repeater {
+                model: 3
+                delegate: Rectangle {
+                    width: 4; height: 4; radius: 2
+                    color: "#5a4a3a"
+                    opacity: 0.5 + 0.5 * Math.abs(Math.sin(flowPhase.phase + index * 2.1))
+                }
+            }
         }
 
         Text {

@@ -106,9 +106,14 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             color: canvasBg
+            clip: true
 
             DesignerComponents.DesignerOverviewScene {
-                anchors.fill: parent
+                id: scene
+                anchors.centerIn: parent
+                width: 1920
+                height: 1080
+                scale: Math.min(parent.width / 1920, parent.height / 1080)
                 inkColor: root.ink
                 mutedInkColor: root.muted
                 panelColor: HyPrototypeTheme.panel
