@@ -1,5 +1,3 @@
-pragma ComponentBehavior: Bound
-
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -145,9 +143,9 @@ Item {
         title: "系统状态"
         rows: [
             { label: "系统运行", value: "正常", dotColor: "#24d18b" },
-            { label: "总启/总停", value: "已启用", dotColor: "#24d18b" },
-            { label: "故障", value: "2", dotColor: "#ef5350" },
-            { label: "报警", value: "5", dotColor: "#ff9f43" }
+            { label: "总启/总停", value: "已启用", dotColor: "#24d18b", isBadge: true },
+            { label: "故障", value: "2", dotColor: "#ef5350", isBadge: true },
+            { label: "报警", value: "5", dotColor: "#ff9f43", isBadge: true }
         ]
     }
 
@@ -166,11 +164,13 @@ Item {
 
     // Flow lines between equipment (drawn behind equipment)
     Canvas {
+        id: flowCanvas
         x: 360
         y: 140
         width: 880
         height: 660
         z: 0
+        property real dashOffset: 0
         onPaint: {
             var ctx = getContext("2d")
             ctx.clearRect(0, 0, width, height)
@@ -192,7 +192,8 @@ Item {
 
             ctx.strokeStyle = Qt.rgba(0.20, 0.65, 1.0, 0.55)
             ctx.lineWidth = 2
-            ctx.setLineDash([8, 6])
+            ctx.setLineDash([10, 8])
+            ctx.lineDashOffset = -dashOffset
             ctx.beginPath()
             ctx.moveTo(180, 60)
             ctx.lineTo(500, 60)
@@ -204,6 +205,14 @@ Item {
             ctx.lineTo(700, 540)
             ctx.stroke()
             ctx.setLineDash([])
+        }
+
+        NumberAnimation on dashOffset {
+            from: 0
+            to: 36
+            duration: 1200
+            loops: Animation.Infinite
+            running: true
         }
     }
 
@@ -313,7 +322,7 @@ Item {
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 14
-            spacing: 10
+            spacing: 12
 
             Text {
                 text: panelRoot.title
@@ -324,16 +333,28 @@ Item {
             }
 
             ColumnLayout {
-                spacing: 10
+                spacing: 12
                 Repeater {
                     model: panelRoot.rows
                     delegate: RowLayout {
                         spacing: 10
+                        property bool isBadge: !!modelData.isBadge
                         Rectangle {
-                            width: 10
-                            height: 10
-                            radius: 5
+                            width: isBadge ? Math.max(48, badgeText.implicitWidth + 16) : 10
+                            height: isBadge ? 20 : 10
+                            radius: isBadge ? 4 : 5
                             color: modelData.dotColor
+                            visible: !modelData.hideDot
+                            Text {
+                                id: badgeText
+                                anchors.centerIn: parent
+                                visible: isBadge
+                                text: modelData.value
+                                color: "#061018"
+                                font.pixelSize: 11
+                                font.bold: true
+                                font.family: root.bodyFontFamily
+                            }
                         }
                         Text {
                             text: modelData.label
@@ -343,12 +364,13 @@ Item {
                             Layout.preferredWidth: 90
                         }
                         Text {
-                            text: modelData.value
+                            text: isBadge ? "" : modelData.value
                             color: "#e6f0fb"
                             font.pixelSize: 13
                             font.bold: true
                             font.family: root.bodyFontFamily
                         }
+                        Item { Layout.fillWidth: true }
                     }
                 }
             }
@@ -411,6 +433,7 @@ Item {
         property string current: "0.0 A"
         property bool selected: false
         property real rotation: 0
+        property bool running: statusText === "运行"
 
         width: 620
         height: 92
@@ -429,21 +452,96 @@ Item {
             border.color: conv.selected ? "#4eb2ff" : "#2b5676"
         }
 
-        Image {
-            x: 90
-            y: 16
+        // Belt frame drawn with canvas for crisp scalable look
+        Canvas {
+            x: 86
+            y: 28
             width: parent.width - 180
-            height: 60
-            source: "qrc:/assets/primitives/devices/material/device-belt-conveyor.svg"
-            fillMode: Image.Stretch
-            smooth: true
+            height: 52
+            onPaint: {
+                var ctx = getContext("2d")
+                ctx.clearRect(0, 0, width, height)
+                var frameY = 8
+                var frameH = height - 16
+                var rollerR = 3.5
+
+                // Frame rails
+                ctx.strokeStyle = "#3d617a"
+                ctx.lineWidth = 2
+                ctx.beginPath()
+                ctx.moveTo(10, frameY)
+                ctx.lineTo(width - 10, frameY)
+                ctx.stroke()
+                ctx.beginPath()
+                ctx.moveTo(10, frameY + frameH)
+                ctx.lineTo(width - 10, frameY + frameH)
+                ctx.stroke()
+
+                // Rollers
+                ctx.fillStyle = "#5a7d96"
+                for (var rx = 18; rx < width - 18; rx += 18) {
+                    ctx.beginPath()
+                    ctx.arc(rx, frameY + frameH / 2, rollerR, 0, Math.PI * 2)
+                    ctx.fill()
+                }
+
+                // Belt
+                ctx.strokeStyle = conv.running ? "#2d4a5e" : "#253a4a"
+                ctx.lineWidth = 5
+                ctx.beginPath()
+                ctx.moveTo(8, frameY + 2)
+                ctx.lineTo(width - 8, frameY + 2)
+                ctx.stroke()
+
+                // Coal load on belt
+                if (conv.running) {
+                    ctx.fillStyle = "#2a2118"
+                    for (var cx = 28; cx < width - 28; cx += 38) {
+                        ctx.beginPath()
+                        ctx.ellipse(cx, frameY - 5, 14, 10)
+                        ctx.fill()
+                        ctx.fillStyle = "#3a2f22"
+                    }
+                }
+
+                // Left drive drum / motor housing
+                ctx.fillStyle = "#1a3a52"
+                ctx.beginPath()
+                ctx.arc(14, frameY + frameH / 2, 9, 0, Math.PI * 2)
+                ctx.fill()
+                ctx.strokeStyle = "#4eb2ff"
+                ctx.lineWidth = 1.5
+                ctx.beginPath()
+                ctx.arc(14, frameY + frameH / 2, 9, 0, Math.PI * 2)
+                ctx.stroke()
+            }
         }
 
+        // Animated flow arrows on belt
+        Row {
+            x: 120
+            y: 50
+            width: conv.width - 260
+            height: 20
+            spacing: 28
+            visible: conv.running
+            Repeater {
+                model: 12
+                delegate: Text {
+                    text: "▶"
+                    color: "#4eb2ff"
+                    font.pixelSize: 10
+                    opacity: 0.6 + 0.4 * Math.abs(Math.sin((index / 12) * Math.PI * 2 + flowPhase.phase))
+                }
+            }
+        }
+
+        // Motor box
         Rectangle {
             x: 10
-            y: 26
+            y: 24
             width: 70
-            height: 40
+            height: 44
             radius: 6
             color: "#0f1e2c"
             border.width: 1
@@ -513,23 +611,61 @@ Item {
         }
     }
 
+    // Shared phase animation for flow arrows
+    QtObject {
+        id: flowPhase
+        property real phase: 0
+        NumberAnimation on phase {
+            from: 0
+            to: Math.PI * 2
+            duration: 2000
+            loops: Animation.Infinite
+            running: true
+        }
+    }
+
     component TransferNode: Rectangle {
         id: tn
         property string title: "转载点"
         property string statusText: "运行"
         property color statusColor: "#24d18b"
         width: 150
-        height: 110
+        height: 120
         radius: 12
         color: "#16283a"
         border.width: 1
         border.color: "#345f80"
 
+        // Coal pile at the base
+        Canvas {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 70
+            width: 90
+            height: 32
+            onPaint: {
+                var ctx = getContext("2d")
+                ctx.clearRect(0, 0, width, height)
+                ctx.fillStyle = "#2a2118"
+                ctx.beginPath()
+                ctx.moveTo(0, height)
+                ctx.quadraticCurveTo(width / 2, 0, width, height)
+                ctx.closePath()
+                ctx.fill()
+                // highlight
+                ctx.fillStyle = "#3a2f22"
+                ctx.beginPath()
+                ctx.moveTo(10, height)
+                ctx.quadraticCurveTo(width / 2 + 5, 8, width - 10, height)
+                ctx.closePath()
+                ctx.fill()
+            }
+        }
+
         Image {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 32
-            width: 80
-            height: 50
+            y: 28
+            width: 70
+            height: 42
             source: "qrc:/assets/primitives/devices/material/device-material-processor.svg"
             fillMode: Image.PreserveAspectFit
             smooth: true
@@ -537,7 +673,7 @@ Item {
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 10
+            y: 8
             text: tn.title
             color: "#e6f0fb"
             font.pixelSize: 13
@@ -547,7 +683,7 @@ Item {
 
         Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 80
+            y: 90
             width: 72
             height: 22
             radius: 11
@@ -657,6 +793,8 @@ Item {
     }
 
     component SiloPanel: Rectangle {
+        id: silo
+        property real fillLevel: 0.72
         radius: 12
         color: "#132332"
         border.width: 1
@@ -665,7 +803,7 @@ Item {
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 14
-            spacing: 8
+            spacing: 10
 
             Text {
                 text: "煤仓料位"
@@ -688,21 +826,53 @@ Item {
                     smooth: true
                 }
 
+                // Fill level bar on the right side of silo
                 Rectangle {
-                    x: (parent.width - 100) / 2
-                    y: 80
-                    width: 100
-                    height: 68
-                    radius: 8
-                    color: "#3f4850"
-                    opacity: 0.9
+                    x: parent.width / 2 + 72
+                    y: 20
+                    width: 8
+                    height: 120
+                    radius: 4
+                    color: "#1a2b3a"
+                    border.width: 1
+                    border.color: "#3d617a"
+
+                    Rectangle {
+                        anchors.bottom: parent.bottom
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.margins: 2
+                        height: (parent.height - 4) * silo.fillLevel
+                        radius: 3
+                        color: silo.fillLevel > 0.8 ? "#ef5350" : (silo.fillLevel > 0.5 ? "#ff9f43" : "#24d18b")
+                    }
+                }
+
+                // Level value badge
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: 86
+                    width: 96
+                    height: 30
+                    radius: 6
+                    color: "#0f1e2c"
+                    border.width: 1
+                    border.color: "#3d617a"
+                    Text {
+                        anchors.centerIn: parent
+                        text: "3.25 m"
+                        color: "#9fd3ff"
+                        font.pixelSize: 14
+                        font.bold: true
+                        font.family: root.monoFontFamily
+                    }
                 }
             }
 
             Text {
-                text: "料位 3.25 m"
+                text: "料位 " + (silo.fillLevel * 100).toFixed(0) + "%"
                 color: "#9fd3ff"
-                font.pixelSize: 18
+                font.pixelSize: 16
                 font.bold: true
                 font.family: root.monoFontFamily
                 Layout.alignment: Qt.AlignHCenter
