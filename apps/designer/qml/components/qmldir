@@ -1,0 +1,35 @@
+# Designer Components Module
+# This qmldir restricts the import to only qrc-registered types,
+# avoiding directory scan failures from unregistered files.
+
+DesignerBindingActionPrototype 1.0 DesignerBindingActionPrototype.qml
+DesignerBindingsActionsPanel 1.0 DesignerBindingsActionsPanel.qml
+DesignerBottomPanel 1.0 DesignerBottomPanel.qml
+DesignerCanvasPanel 1.0 DesignerCanvasPanel.qml
+DesignerCanvasToolbar 1.0 DesignerCanvasToolbar.qml
+DesignerComponentHost 1.0 DesignerComponentHost.qml
+DesignerComponentPalette 1.0 DesignerComponentPalette.qml
+DesignerDeviceModelPrototype 1.0 DesignerDeviceModelPrototype.qml
+DesignerHeaderToolBar 1.0 DesignerHeaderToolBar.qml
+DesignerInfoCard 1.0 DesignerInfoCard.qml
+DesignerInspectorPanel 1.0 DesignerInspectorPanel.qml
+DesignerLeftPanel 1.0 DesignerLeftPanel.qml
+DesignerLibraryPanel 1.0 DesignerLibraryPanel.qml
+DesignerOverviewScene 1.0 DesignerOverviewScene.qml
+DesignerPointImportPrototype 1.0 DesignerPointImportPrototype.qml
+DesignerPresetStatusCards 1.0 DesignerPresetStatusCards.qml
+DesignerProjectPanel 1.0 DesignerProjectPanel.qml
+DesignerPropertiesPanel 1.0 DesignerPropertiesPanel.qml
+DesignerSideNavPanel 1.0 DesignerSideNavPanel.qml
+DesignerStatusBar 1.0 DesignerStatusBar.qml
+DesignerStyledComponents 1.0 DesignerStyledComponents.qml
+DesignerTemplateEntryPanel 1.0 DesignerTemplateEntryPanel.qml
+DesignerWelcomePage 1.0 DesignerWelcomePage.qml
+DesignerWorkspacePane 1.0 DesignerWorkspacePane.qml
+ComponentLibraryPanel 1.0 ComponentLibraryPanel.qml
+StyledComboBox 1.0 StyledComboBox.qml
+DeviceTreePanel 1.0 DeviceTreePanel.qml
+FBComponentLibPanel 1.0 FBComponentLibPanel.qml
+FBPropertyPanel 1.0 FBPropertyPanel.qml
+MultiPageTabBar 1.0 MultiPageTabBar.qml
+ValidationErrorPanel 1.0 ValidationErrorPanel.qml

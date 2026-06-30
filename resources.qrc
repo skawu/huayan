@@ -4,6 +4,7 @@
         <file alias="designer/qml/app/HyDesignerWindow.qml">apps/designer/qml/app/HyDesignerWindow.qml</file>
         <file alias="designer/qml/app/HyPrototypeReviewApp.qml">apps/designer/qml/app/HyPrototypeReviewApp.qml</file>
         <file alias="designer/qml/app/HyDesignerOverviewPage.qml">apps/designer/qml/app/HyDesignerOverviewPage.qml</file>
+        <file alias="designer/qml/app/HyTreeNode.qml">apps/designer/qml/app/HyTreeNode.qml</file>
         <file alias="designer/qml/app/HyTemplateMarketPage.qml">apps/designer/qml/app/HyTemplateMarketPage.qml</file>
         <file alias="designer/qml/app/DesignerAssetCatalog.js">apps/designer/qml/app/DesignerAssetCatalog.js</file>
         <file alias="designer/qml/app/DesignerAssetTemplateFactory.js">apps/designer/qml/app/DesignerAssetTemplateFactory.js</file>
@@ -32,6 +33,14 @@
         <file alias="designer/qml/components/DesignerDeviceModelPrototype.qml">apps/designer/qml/components/DesignerDeviceModelPrototype.qml</file>
         <file alias="designer/qml/components/DesignerPointImportPrototype.qml">apps/designer/qml/components/DesignerPointImportPrototype.qml</file>
         <file alias="designer/qml/components/DesignerBindingActionPrototype.qml">apps/designer/qml/components/DesignerBindingActionPrototype.qml</file>
+        <file alias="designer/qml/components/DesignerOverviewScene.qml">apps/designer/qml/components/DesignerOverviewScene.qml</file>
+        <file alias="designer/qml/components/DesignerComponentHost.qml">apps/designer/qml/components/DesignerComponentHost.qml</file>
+        <file alias="designer/qml/components/DeviceTreePanel.qml">apps/designer/qml/components/DeviceTreePanel.qml</file>
+        <file alias="designer/qml/components/FBComponentLibPanel.qml">apps/designer/qml/components/FBComponentLibPanel.qml</file>
+        <file alias="designer/qml/components/FBPropertyPanel.qml">apps/designer/qml/components/FBPropertyPanel.qml</file>
+        <file alias="designer/qml/components/MultiPageTabBar.qml">apps/designer/qml/components/MultiPageTabBar.qml</file>
+        <file alias="designer/qml/components/ValidationErrorPanel.qml">apps/designer/qml/components/ValidationErrorPanel.qml</file>
+        <file alias="designer/qml/components/qmldir">apps/designer/qml/components/qmldir</file>
         <!-- prototype theme (componentized refactoring) -->
         <file alias="designer/qml/prototype/HyPrototypeTheme.qml">apps/designer/qml/prototype/HyPrototypeTheme.qml</file>
         <file alias="designer/qml/prototype/qmldir">apps/designer/qml/prototype/qmldir</file>
@@ -179,6 +188,7 @@
         <file>docs/06-design/industrial-asset-guidelines.md</file>
         <file alias="apps/common/qml/theme/HySharedDesignTokens.qml">apps/common/qml/theme/HySharedDesignTokens.qml</file>
         <file alias="apps/common/qml/theme/ThemeTokens.qml">apps/common/qml/theme/ThemeTokens.qml</file>
+        <file alias="apps/common/qml/theme/qmldir">apps/common/qml/theme/qmldir</file>
         <file>apps/common/qml/components/base/HyPanel.qml</file>
         <file>apps/common/qml/components/base/HyCard.qml</file>
         <file>apps/common/qml/components/base/HyButton.qml</file>

@@ -1,0 +1,788 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+Item {
+    id: root
+
+    implicitWidth: 1920
+    implicitHeight: 1080
+
+    property color inkColor: "#e6f0fb"
+    property color mutedInkColor: "#8da5bf"
+    property color panelColor: "#101a26"
+    property color panelAltColor: "#162332"
+    property color panelSoftColor: "#1b2c3d"
+    property color borderColor: "#23425f"
+    property color accentColor: "#2563eb"
+    property color highlightColor: "#4eb2ff"
+    property string headingFontFamily: "Segoe UI"
+    property string bodyFontFamily: "Segoe UI"
+    property string monoFontFamily: "Cascadia Mono"
+
+    // Background grid
+    Canvas {
+        anchors.fill: parent
+        onPaint: {
+            var ctx = getContext("2d")
+            ctx.clearRect(0, 0, width, height)
+            ctx.strokeStyle = Qt.rgba(0.10, 0.22, 0.32, 0.35)
+            ctx.lineWidth = 1
+            var step = 40
+            for (var x = 0; x < width; x += step) {
+                ctx.beginPath()
+                ctx.moveTo(x + 0.5, 0)
+                ctx.lineTo(x + 0.5, height)
+                ctx.stroke()
+            }
+            for (var y = 0; y < height; y += step) {
+                ctx.beginPath()
+                ctx.moveTo(0, y + 0.5)
+                ctx.lineTo(width, y + 0.5)
+                ctx.stroke()
+            }
+        }
+    }
+
+    // Header
+    RowLayout {
+        x: 32
+        y: 24
+        width: root.width - 64
+        spacing: 16
+
+        RowLayout {
+            spacing: 12
+            Rectangle {
+                width: 44
+                height: 44
+                radius: 10
+                color: Qt.rgba(0.18, 0.29, 0.40, 0.8)
+                border.width: 1
+                border.color: root.borderColor
+                Text {
+                    anchors.centerIn: parent
+                    text: "HY"
+                    color: root.highlightColor
+                    font.pixelSize: 18
+                    font.bold: true
+                    font.family: root.headingFontFamily
+                }
+            }
+            ColumnLayout {
+                spacing: 2
+                Text {
+                    text: "HUAYAN TECHNOLOGY"
+                    color: root.highlightColor
+                    font.pixelSize: 16
+                    font.bold: true
+                    font.family: root.headingFontFamily
+                }
+                Text {
+                    text: "模型驱动工业应用平台 / Designer Preview"
+                    color: root.mutedInkColor
+                    font.pixelSize: 12
+                    font.family: root.bodyFontFamily
+                }
+            }
+        }
+
+        Item { Layout.fillWidth: true }
+
+        Text {
+            text: "煤矿皮带运输系统总览"
+            color: root.inkColor
+            font.pixelSize: 32
+            font.bold: true
+            font.family: root.headingFontFamily
+        }
+
+        Item { Layout.fillWidth: true }
+
+        ColumnLayout {
+            spacing: 2
+            Text {
+                text: "2025/05/20 10:24:36"
+                color: root.inkColor
+                font.pixelSize: 16
+                font.family: root.monoFontFamily
+                Layout.alignment: Qt.AlignRight
+            }
+            RowLayout {
+                spacing: 6
+                Layout.alignment: Qt.AlignRight
+                Text {
+                    text: "当前用户：engineer"
+                    color: root.mutedInkColor
+                    font.pixelSize: 13
+                    font.family: root.bodyFontFamily
+                }
+                Rectangle {
+                    width: 22
+                    height: 22
+                    radius: 11
+                    color: root.accentColor
+                    Text {
+                        anchors.centerIn: parent
+                        text: "E"
+                        color: "#061018"
+                        font.pixelSize: 11
+                        font.bold: true
+                    }
+                }
+            }
+        }
+    }
+
+    // Left status panels
+    StatusPanel {
+        x: 36
+        y: 110
+        width: 300
+        height: 178
+        title: "系统状态"
+        rows: [
+            { label: "系统运行", value: "正常", dotColor: "#24d18b" },
+            { label: "总启/总停", value: "已启用", dotColor: "#24d18b" },
+            { label: "故障", value: "2", dotColor: "#ef5350" },
+            { label: "报警", value: "5", dotColor: "#ff9f43" }
+        ]
+    }
+
+    ProductionPanel {
+        x: 36
+        y: 306
+        width: 300
+        height: 190
+        metrics: [
+            { label: "瞬时流量", value: "1250.6 t/h" },
+            { label: "累计产量", value: "12580.3 t" },
+            { label: "运行时间", value: "236.5 h" },
+            { label: "平均带速", value: "2.35 m/s" }
+        ]
+    }
+
+    // Flow lines between equipment (drawn behind equipment)
+    Canvas {
+        x: 360
+        y: 140
+        width: 880
+        height: 660
+        z: 0
+        onPaint: {
+            var ctx = getContext("2d")
+            ctx.clearRect(0, 0, width, height)
+            ctx.strokeStyle = Qt.rgba(0.31, 0.45, 0.55, 0.65)
+            ctx.lineWidth = 4
+            ctx.lineCap = "round"
+            ctx.lineJoin = "round"
+
+            ctx.beginPath()
+            ctx.moveTo(180, 60)
+            ctx.lineTo(500, 60)
+            ctx.lineTo(620, 240)
+            ctx.lineTo(760, 240)
+            ctx.lineTo(860, 430)
+            ctx.lineTo(480, 430)
+            ctx.lineTo(380, 540)
+            ctx.lineTo(700, 540)
+            ctx.stroke()
+
+            ctx.strokeStyle = Qt.rgba(0.20, 0.65, 1.0, 0.55)
+            ctx.lineWidth = 2
+            ctx.setLineDash([8, 6])
+            ctx.beginPath()
+            ctx.moveTo(180, 60)
+            ctx.lineTo(500, 60)
+            ctx.lineTo(620, 240)
+            ctx.lineTo(760, 240)
+            ctx.lineTo(860, 430)
+            ctx.lineTo(480, 430)
+            ctx.lineTo(380, 540)
+            ctx.lineTo(700, 540)
+            ctx.stroke()
+            ctx.setLineDash([])
+        }
+    }
+
+    // Conveyors
+    ConveyorBlock {
+        x: 420
+        y: 150
+        width: 620
+        height: 92
+        title: "1#皮带机"
+        statusText: "运行"
+        statusColor: "#24d18b"
+        speed: "2.35 m/s"
+        current: "56.3 A"
+        selected: true
+    }
+
+    ConveyorBlock {
+        x: 500
+        y: 370
+        width: 640
+        height: 92
+        title: "2#皮带机"
+        statusText: "运行"
+        statusColor: "#24d18b"
+        speed: "2.30 m/s"
+        current: "54.1 A"
+        rotation: 8
+    }
+
+    ConveyorBlock {
+        x: 400
+        y: 600
+        width: 650
+        height: 92
+        title: "3#皮带机"
+        statusText: "停止"
+        statusColor: "#ef5350"
+        speed: "0.00 m/s"
+        current: "0.0 A"
+    }
+
+    // Transfer nodes
+    TransferNode {
+        x: 1060
+        y: 130
+        title: "转载点1"
+        statusText: "运行"
+        statusColor: "#24d18b"
+    }
+
+    TransferNode {
+        x: 1200
+        y: 340
+        title: "转载点2"
+        statusText: "故障"
+        statusColor: "#ff9f43"
+    }
+
+    TransferNode {
+        x: 1080
+        y: 580
+        title: "转载点3"
+        statusText: "运行"
+        statusColor: "#24d18b"
+    }
+
+    // Pump room
+    PumpRoom {
+        x: 130
+        y: 760
+        width: 520
+        height: 190
+    }
+
+    // Coal silo
+    SiloPanel {
+        x: 1340
+        y: 540
+        width: 300
+        height: 280
+    }
+
+    // Cameras
+    CameraTag { x: 980; y: 105; text: "摄像头1" }
+    CameraTag { x: 1240; y: 315; text: "摄像头2" }
+    CameraTag { x: 980; y: 555; text: "摄像头3" }
+
+    // Global controls
+    GlobalControls {
+        x: 720
+        y: 860
+        width: 540
+        height: 90
+    }
+
+    // Inline components
+    component StatusPanel: Rectangle {
+        id: panelRoot
+        property string title: "系统状态"
+        property var rows: []
+        radius: 12
+        color: "#132332"
+        border.width: 1
+        border.color: "#2b5676"
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 14
+            spacing: 10
+
+            Text {
+                text: panelRoot.title
+                color: "#e6f0fb"
+                font.pixelSize: 17
+                font.bold: true
+                font.family: root.headingFontFamily
+            }
+
+            ColumnLayout {
+                spacing: 10
+                Repeater {
+                    model: panelRoot.rows
+                    delegate: RowLayout {
+                        spacing: 10
+                        Rectangle {
+                            width: 10
+                            height: 10
+                            radius: 5
+                            color: modelData.dotColor
+                        }
+                        Text {
+                            text: modelData.label
+                            color: "#9fb3c8"
+                            font.pixelSize: 13
+                            font.family: root.bodyFontFamily
+                            Layout.preferredWidth: 90
+                        }
+                        Text {
+                            text: modelData.value
+                            color: "#e6f0fb"
+                            font.pixelSize: 13
+                            font.bold: true
+                            font.family: root.bodyFontFamily
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    component ProductionPanel: Rectangle {
+        id: prodPanel
+        property var metrics: []
+        radius: 12
+        color: "#132332"
+        border.width: 1
+        border.color: "#2b5676"
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 14
+            spacing: 10
+
+            Text {
+                text: "生产统计"
+                color: "#e6f0fb"
+                font.pixelSize: 17
+                font.bold: true
+                font.family: root.headingFontFamily
+            }
+
+            ColumnLayout {
+                spacing: 10
+                Repeater {
+                    model: prodPanel.metrics
+                    delegate: RowLayout {
+                        spacing: 10
+                        Text {
+                            text: modelData.label
+                            color: "#9fb3c8"
+                            font.pixelSize: 13
+                            font.family: root.bodyFontFamily
+                            Layout.preferredWidth: 90
+                        }
+                        Text {
+                            text: modelData.value
+                            color: "#9fd3ff"
+                            font.pixelSize: 13
+                            font.bold: true
+                            font.family: root.monoFontFamily
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    component ConveyorBlock: Item {
+        id: conv
+        property string title: "皮带机"
+        property string statusText: "运行"
+        property color statusColor: "#24d18b"
+        property string speed: "0.00 m/s"
+        property string current: "0.0 A"
+        property bool selected: false
+        property real rotation: 0
+
+        width: 620
+        height: 92
+
+        transform: Rotation {
+            origin.x: conv.width / 2
+            origin.y: conv.height / 2
+            angle: conv.rotation
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: 10
+            color: "#132332"
+            border.width: 1
+            border.color: conv.selected ? "#4eb2ff" : "#2b5676"
+        }
+
+        Image {
+            x: 90
+            y: 16
+            width: parent.width - 180
+            height: 60
+            source: "qrc:/assets/primitives/devices/material/device-belt-conveyor.svg"
+            fillMode: Image.Stretch
+            smooth: true
+        }
+
+        Rectangle {
+            x: 10
+            y: 26
+            width: 70
+            height: 40
+            radius: 6
+            color: "#0f1e2c"
+            border.width: 1
+            border.color: "#4eb2ff"
+            Text {
+                anchors.centerIn: parent
+                text: "M"
+                color: "#ffc857"
+                font.pixelSize: 20
+                font.bold: true
+            }
+        }
+
+        Text {
+            x: 14
+            y: 6
+            text: conv.title
+            color: "#e6f0fb"
+            font.pixelSize: 13
+            font.bold: true
+            font.family: root.bodyFontFamily
+        }
+
+        Rectangle {
+            x: 90
+            y: 6
+            width: 70
+            height: 24
+            radius: 12
+            color: conv.statusColor
+            opacity: 0.9
+            Text {
+                anchors.centerIn: parent
+                text: conv.statusText
+                color: "#061018"
+                font.pixelSize: 11
+                font.bold: true
+            }
+        }
+
+        Text {
+            x: parent.width - 170
+            y: 6
+            text: "带速 " + conv.speed
+            color: "#9fd3ff"
+            font.pixelSize: 12
+            font.family: root.monoFontFamily
+        }
+
+        Text {
+            x: parent.width - 80
+            y: 6
+            text: "电流 " + conv.current
+            color: "#9fd3ff"
+            font.pixelSize: 12
+            font.family: root.monoFontFamily
+        }
+
+        Rectangle {
+            visible: conv.selected
+            anchors.fill: parent
+            anchors.margins: -6
+            color: "transparent"
+            border.width: 2
+            border.color: "#4eb2ff"
+            radius: 14
+        }
+    }
+
+    component TransferNode: Rectangle {
+        id: tn
+        property string title: "转载点"
+        property string statusText: "运行"
+        property color statusColor: "#24d18b"
+        width: 150
+        height: 110
+        radius: 12
+        color: "#16283a"
+        border.width: 1
+        border.color: "#345f80"
+
+        Image {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 32
+            width: 80
+            height: 50
+            source: "qrc:/assets/primitives/devices/material/device-material-processor.svg"
+            fillMode: Image.PreserveAspectFit
+            smooth: true
+        }
+
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 10
+            text: tn.title
+            color: "#e6f0fb"
+            font.pixelSize: 13
+            font.bold: true
+            font.family: root.bodyFontFamily
+        }
+
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 80
+            width: 72
+            height: 22
+            radius: 11
+            color: tn.statusColor
+            Text {
+                anchors.centerIn: parent
+                text: tn.statusText
+                color: "#061018"
+                font.pixelSize: 11
+                font.bold: true
+            }
+        }
+    }
+
+    component PumpRoom: Rectangle {
+        radius: 12
+        color: "#132332"
+        border.width: 1
+        border.color: "#2b5676"
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 14
+            spacing: 8
+
+            Text {
+                text: "水泵房"
+                color: "#e6f0fb"
+                font.pixelSize: 17
+                font.bold: true
+                font.family: root.headingFontFamily
+            }
+
+            RowLayout {
+                spacing: 12
+                PumpUnit { title: "水泵1"; status: "运行"; pressure: "0.42 MPa"; current: "12.4 A"; statusColor: "#24d18b" }
+                PumpUnit { title: "水泵2"; status: "停止"; pressure: "0.00 MPa"; current: "0.0 A"; statusColor: "#ef5350" }
+            }
+        }
+    }
+
+    component PumpUnit: Rectangle {
+        id: pump
+        property string title: "水泵"
+        property string status: "运行"
+        property string pressure: "0.00 MPa"
+        property string current: "0.0 A"
+        property color statusColor: "#24d18b"
+        width: 220
+        height: 98
+        radius: 10
+        color: "#0f1e2c"
+        border.width: 1
+        border.color: "#345f80"
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.margins: 10
+            spacing: 10
+
+            Image {
+                width: 64
+                height: 64
+                source: "qrc:/assets/primitives/devices/fluid/device-pump-generic.svg"
+                fillMode: Image.PreserveAspectFit
+                smooth: true
+            }
+
+            ColumnLayout {
+                spacing: 4
+                Text {
+                    text: pump.title
+                    color: "#e6f0fb"
+                    font.pixelSize: 13
+                    font.bold: true
+                }
+                Text {
+                    text: pump.pressure
+                    color: "#9fd3ff"
+                    font.pixelSize: 12
+                    font.family: root.monoFontFamily
+                }
+                Text {
+                    text: pump.current
+                    color: "#9fd3ff"
+                    font.pixelSize: 12
+                    font.family: root.monoFontFamily
+                }
+            }
+
+            Item { Layout.fillWidth: true }
+
+            Rectangle {
+                width: 48
+                height: 22
+                radius: 11
+                color: pump.statusColor
+                Text {
+                    anchors.centerIn: parent
+                    text: pump.status
+                    color: "#061018"
+                    font.pixelSize: 10
+                    font.bold: true
+                }
+            }
+        }
+    }
+
+    component SiloPanel: Rectangle {
+        radius: 12
+        color: "#132332"
+        border.width: 1
+        border.color: "#2b5676"
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 14
+            spacing: 8
+
+            Text {
+                text: "煤仓料位"
+                color: "#e6f0fb"
+                font.pixelSize: 17
+                font.bold: true
+                font.family: root.headingFontFamily
+            }
+
+            Item {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+
+                Image {
+                    anchors.centerIn: parent
+                    width: 160
+                    height: 160
+                    source: "qrc:/assets/primitives/devices/material/device-coal-bunker.svg"
+                    fillMode: Image.PreserveAspectFit
+                    smooth: true
+                }
+
+                Rectangle {
+                    x: (parent.width - 100) / 2
+                    y: 80
+                    width: 100
+                    height: 68
+                    radius: 8
+                    color: "#3f4850"
+                    opacity: 0.9
+                }
+            }
+
+            Text {
+                text: "料位 3.25 m"
+                color: "#9fd3ff"
+                font.pixelSize: 18
+                font.bold: true
+                font.family: root.monoFontFamily
+                Layout.alignment: Qt.AlignHCenter
+            }
+        }
+    }
+
+    component CameraTag: Rectangle {
+        id: cam
+        property string text: "摄像头"
+        width: 110
+        height: 34
+        radius: 17
+        color: "#10283c"
+        border.width: 1
+        border.color: "#4eb2ff"
+
+        Image {
+            x: 8
+            anchors.verticalCenter: parent.verticalCenter
+            width: 18
+            height: 18
+            source: "qrc:/assets/primitives/devices/material/device-camera-node.svg"
+            fillMode: Image.PreserveAspectFit
+            smooth: true
+        }
+
+        Text {
+            x: 32
+            anchors.verticalCenter: parent.verticalCenter
+            text: cam.text
+            color: "#dbe8f2"
+            font.pixelSize: 12
+            font.family: root.bodyFontFamily
+        }
+    }
+
+    component GlobalControls: Rectangle {
+        radius: 14
+        color: "#132332"
+        border.width: 1
+        border.color: "#2b5676"
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 14
+            spacing: 8
+
+            Text {
+                text: "系统控制"
+                color: "#e6f0fb"
+                font.pixelSize: 15
+                font.bold: true
+            }
+
+            RowLayout {
+                spacing: 10
+                ControlButton { label: "启动系统"; fillColor: "#24d18b" }
+                ControlButton { label: "停止系统"; fillColor: "#ef5350" }
+                ControlButton { label: "故障复位"; fillColor: "#4eb2ff" }
+                ControlButton { label: "消音"; fillColor: "#6b7886" }
+            }
+        }
+    }
+
+    component ControlButton: Rectangle {
+        id: cb
+        property string label: "按钮"
+        property color fillColor: "#4eb2ff"
+        width: 104
+        height: 34
+        radius: 6
+        color: cb.fillColor
+        Text {
+            anchors.centerIn: parent
+            text: cb.label
+            color: "#061018"
+            font.pixelSize: 12
+            font.bold: true
+            font.family: root.bodyFontFamily
+        }
+    }
+}

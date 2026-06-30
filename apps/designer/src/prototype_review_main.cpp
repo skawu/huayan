@@ -39,7 +39,7 @@ int main(int argc, char *argv[]) {
                 QCoreApplication::exit(-1);
             }
         },
-        Qt::QueuedConnection);
+        Qt::DirectConnection);
 
     qInfo() << "Launching prototype review app from" << url;
     engine.load(url);
