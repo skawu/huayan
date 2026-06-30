@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1672" height="941" viewBox="0 0 1672 941" role="img" aria-label="Huayan 技术架构图">
+  <defs>
+    <linearGradient id="top" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#052b74"/><stop offset="1" stop-color="#001d5b"/></linearGradient>
+    <linearGradient id="core" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#064bd6"/><stop offset="1" stop-color="#001e68"/></linearGradient>
+    <linearGradient id="green" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ecfdf5"/><stop offset="1" stop-color="#ffffff"/></linearGradient>
+    <linearGradient id="purple" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f5f3ff"/><stop offset="1" stop-color="#ffffff"/></linearGradient>
+    <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eff6ff"/><stop offset="1" stop-color="#ffffff"/></linearGradient>
+    <linearGradient id="orange" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff7ed"/><stop offset="1" stop-color="#ffffff"/></linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#0f172a" flood-opacity=".13"/></filter>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0f172a" flood-opacity=".08"/></filter>
+    <style>
+      .font{font-family:'Microsoft YaHei','Noto Sans CJK SC',Arial,sans-serif}.title{font-size:56px;font-weight:900;fill:#fff}.sub{font-size:24px;font-weight:700;fill:#dbeafe}.layer{font-size:22px;font-weight:900;fill:#fff}.domain{font-size:31px;font-weight:900;fill:#fff}.h{font-size:19px;font-weight:900}.t{font-size:16px;font-weight:800}.s{font-size:14px;font-weight:700}.card{fill:#fff;stroke-width:1.2;filter:url(#soft)}
+    </style>
+  </defs>
+  <rect width="1672" height="941" fill="#ffffff"/>
+  <rect width="1672" height="112" fill="url(#top)"/>
+  <g opacity=".22" fill="none" stroke="#38bdf8" stroke-width="1.3"><path d="M72 32h160l38 24h170"/><path d="M1260 32h210l48 26h120"/><path d="M110 64h160l34 22h140"/><path d="M1295 64h145l34 22h140"/></g>
+  <text x="836" y="58" text-anchor="middle" class="font title">Huayan 技术架构图</text>
+  <text x="836" y="94" text-anchor="middle" class="font sub">模型驱动工业应用平台技术蓝图</text>
+
+  <g class="font">
+    <rect x="20" y="124" width="1455" height="74" rx="9" fill="#fff" stroke="#93c5fd" filter="url(#soft)"/>
+    <text x="78" y="168" class="h" fill="#0759d5">用户与应用入口层</text>
+    <g fill="#fff" stroke="#bfdbfe"><rect x="302" y="134" width="190" height="54" rx="8"/><rect x="525" y="134" width="190" height="54" rx="8"/><rect x="748" y="134" width="190" height="54" rx="8"/><rect x="971" y="134" width="190" height="54" rx="8"/><rect x="1194" y="134" width="190" height="54" rx="8"/></g>
+    <g text-anchor="middle" fill="#003a9b" class="h"><text x="397" y="168">Web端</text><text x="620" y="168">桌面端</text><text x="843" y="168">大屏</text><text x="1066" y="168">移动端</text><text x="1289" y="168">API / SDK</text></g>
+
+    <g filter="url(#shadow)">
+      <rect x="20" y="210" width="400" height="312" rx="14" fill="url(#green)" stroke="#10b981"/>
+      <rect x="432" y="210" width="660" height="312" rx="14" fill="url(#core)" stroke="#2563eb"/>
+      <rect x="1105" y="210" width="365" height="312" rx="14" fill="url(#purple)" stroke="#a78bfa"/>
+    </g>
+    <text x="190" y="252" class="font domain" fill="#047857">设计态</text><text x="190" y="282" class="font h" fill="#047857">Designer</text>
+    <text x="762" y="266" text-anchor="middle" class="font" font-size="38" font-weight="900" fill="#fff">应用资产中心</text>
+    <text x="1232" y="252" class="font domain" fill="#5b21b6">运行态</text><text x="1232" y="282" class="font h" fill="#5b21b6">Runtime</text>
+    <g fill="#fff" stroke="#bbf7d0"><rect x="32" y="292" width="185" height="44" rx="7"/><rect x="224" y="292" width="185" height="44" rx="7"/><rect x="32" y="347" width="185" height="44" rx="7"/><rect x="224" y="347" width="185" height="44" rx="7"/><rect x="32" y="402" width="185" height="44" rx="7"/><rect x="224" y="402" width="185" height="44" rx="7"/><rect x="32" y="457" width="377" height="44" rx="7"/></g>
+    <g class="t" fill="#064e3b" text-anchor="middle"><text x="124" y="320">场景配置</text><text x="316" y="320">对象建模</text><text x="124" y="375">页面设计</text><text x="316" y="375">规则配置</text><text x="124" y="430">绑定配置</text><text x="316" y="430">仿真验证</text><text x="220" y="485">发布</text></g>
+    <g fill="#fff" stroke="#bfdbfe"><rect x="462" y="278" width="188" height="50" rx="7"/><rect x="462" y="338" width="188" height="50" rx="7"/><rect x="462" y="398" width="188" height="50" rx="7"/><rect x="462" y="458" width="188" height="50" rx="7"/><rect x="882" y="278" width="180" height="50" rx="7"/><rect x="882" y="338" width="180" height="50" rx="7"/><rect x="882" y="398" width="180" height="50" rx="7"/></g>
+    <path d="M762 285l70 40-70 40-70-40z" fill="#e0f2fe" opacity=".95"/><path d="M692 325l70 40v72l-70-40z" fill="#0ea5e9" opacity=".95"/><path d="M832 325l-70 40v72l70-40z" fill="#2563eb" opacity=".95"/>
+    <g text-anchor="middle" class="t" fill="#003a9b"><text x="556" y="310">场景资产</text><text x="556" y="370">对象资产</text><text x="556" y="430">规则资产</text><text x="556" y="490">页面资产</text><text x="972" y="310">资源资产</text><text x="972" y="370">发布资产</text><text x="972" y="430">版本管理</text></g>
+    <g fill="#fff" stroke="#ddd6fe"><rect x="1118" y="292" width="166" height="44" rx="7"/><rect x="1292" y="292" width="166" height="44" rx="7"/><rect x="1118" y="347" width="166" height="44" rx="7"/><rect x="1292" y="347" width="166" height="44" rx="7"/><rect x="1118" y="402" width="166" height="44" rx="7"/><rect x="1292" y="402" width="166" height="44" rx="7"/><rect x="1118" y="457" width="166" height="44" rx="7"/><rect x="1292" y="457" width="166" height="44" rx="7"/></g>
+    <g text-anchor="middle" class="t" fill="#4c1d95"><text x="1201" y="320">模型解析</text><text x="1375" y="320">联动执行</text><text x="1201" y="375">实例装载</text><text x="1375" y="375">页面驱动</text><text x="1201" y="430">状态计算</text><text x="1375" y="430">运行管理</text><text x="1201" y="485">事件处理</text></g>
+
+    <g filter="url(#soft)"><rect x="20" y="534" width="1450" height="74" rx="9" fill="#f0fdfa" stroke="#5eead4"/><rect x="20" y="534" width="195" height="74" rx="9" fill="#0f9f8e"/></g>
+    <text x="72" y="580" class="layer">应用服务层</text>
+    <g fill="#fff" stroke="#ccfbf1"><rect x="235" y="548" width="190" height="44" rx="7"/><rect x="445" y="548" width="190" height="44" rx="7"/><rect x="655" y="548" width="190" height="44" rx="7"/><rect x="865" y="548" width="190" height="44" rx="7"/><rect x="1075" y="548" width="190" height="44" rx="7"/><rect x="1285" y="548" width="155" height="44" rx="7"/></g>
+    <g text-anchor="middle" fill="#047857" class="t"><text x="330" y="576">项目服务</text><text x="540" y="576">场景服务</text><text x="750" y="576">设备服务</text><text x="960" y="576">告警服务</text><text x="1170" y="576">趋势服务</text><text x="1362" y="576">运维服务</text></g>
+
+    <g filter="url(#soft)"><rect x="20" y="622" width="1450" height="74" rx="9" fill="#f5f3ff" stroke="#c4b5fd"/><rect x="20" y="622" width="195" height="74" rx="9" fill="#6d28d9"/></g>
+    <text x="72" y="668" class="layer">平台服务层</text>
+    <g fill="#fff" stroke="#ddd6fe"><rect x="230" y="636" width="130" height="44" rx="7"/><rect x="372" y="636" width="130" height="44" rx="7"/><rect x="514" y="636" width="150" height="44" rx="7"/><rect x="676" y="636" width="150" height="44" rx="7"/><rect x="838" y="636" width="150" height="44" rx="7"/><rect x="1000" y="636" width="150" height="44" rx="7"/><rect x="1162" y="636" width="130" height="44" rx="7"/><rect x="1304" y="636" width="136" height="44" rx="7"/></g>
+    <g text-anchor="middle" fill="#5b21b6" class="s"><text x="295" y="664">模型引擎</text><text x="437" y="664">规则引擎</text><text x="589" y="664">可视化引擎</text><text x="751" y="664">运行编排引擎</text><text x="913" y="664">权限安全服务</text><text x="1075" y="664">消息通信服务</text><text x="1227" y="664">存储服务</text><text x="1372" y="664">日志审计服务</text></g>
+
+    <g filter="url(#soft)"><rect x="20" y="710" width="1450" height="74" rx="9" fill="#eff6ff" stroke="#93c5fd"/><rect x="20" y="710" width="195" height="74" rx="9" fill="#0b5bd3"/></g>
+    <text x="72" y="756" class="layer">接入集成层</text>
+    <g fill="#fff" stroke="#bfdbfe"><rect x="230" y="724" width="320" height="44" rx="7"/><rect x="565" y="724" width="290" height="44" rx="7"/><rect x="870" y="724" width="330" height="44" rx="7"/><rect x="1215" y="724" width="225" height="44" rx="7"/></g>
+    <g text-anchor="middle" fill="#003a9b" class="s"><text x="390" y="752">工业协议接入  Modbus / OPC UA / MQTT</text><text x="710" y="752">开放接口接入  HTTP API / WebSocket</text><text x="1035" y="752">第三方系统集成  MES / ERP / 视频平台</text><text x="1328" y="752">媒体 / AI 接入</text></g>
+
+    <g filter="url(#soft)"><rect x="20" y="798" width="1450" height="74" rx="9" fill="#fff7ed" stroke="#fdba74"/><rect x="20" y="798" width="195" height="74" rx="9" fill="#ea580c"/></g>
+    <text x="72" y="844" class="layer">数据与基础设施层</text>
+    <g fill="#fff" stroke="#fed7aa"><rect x="230" y="812" width="165" height="44" rx="7"/><rect x="410" y="812" width="165" height="44" rx="7"/><rect x="590" y="812" width="150" height="44" rx="7"/><rect x="755" y="812" width="165" height="44" rx="7"/><rect x="935" y="812" width="165" height="44" rx="7"/><rect x="1115" y="812" width="150" height="44" rx="7"/><rect x="1280" y="812" width="160" height="44" rx="7"/></g>
+    <g text-anchor="middle" fill="#c2410c" class="s"><text x="312" y="840">关系数据</text><text x="492" y="840">时序数据</text><text x="665" y="840">缓存</text><text x="837" y="840">文件存储</text><text x="1017" y="840">消息队列</text><text x="1190" y="840">配置中心</text><text x="1360" y="840">监控追踪</text></g>
+
+    <g filter="url(#soft)"><rect x="20" y="886" width="1450" height="46" rx="9" fill="#f8fafc" stroke="#93c5fd"/><rect x="20" y="886" width="195" height="46" rx="9" fill="#0759d5"/></g>
+    <text x="72" y="916" class="layer">运行环境层</text>
+    <g text-anchor="middle" fill="#003a9b" class="s"><text x="300" y="916">Linux</text><text x="495" y="916">Docker</text><text x="690" y="916">ARM64</text><text x="885" y="916">x86_64</text><text x="1080" y="916">私有化部署</text><text x="1275" y="916">边缘部署</text></g>
+
+    <g filter="url(#shadow)"><rect x="1485" y="124" width="167" height="808" rx="12" fill="#06409c"/><text x="1568" y="165" text-anchor="middle" class="layer">横切保障能力</text></g>
+    <g fill="#fff" stroke="#bfdbfe" filter="url(#soft)"><rect x="1500" y="200" width="137" height="107" rx="8"/><rect x="1500" y="320" width="137" height="107" rx="8"/><rect x="1500" y="440" width="137" height="107" rx="8"/><rect x="1500" y="560" width="137" height="107" rx="8"/><rect x="1500" y="680" width="137" height="107" rx="8"/><rect x="1500" y="800" width="137" height="107" rx="8"/></g>
+    <g text-anchor="middle" fill="#003a9b" class="h"><text x="1568" y="263">认证授权</text><text x="1568" y="383">监控告警</text><text x="1568" y="503">备份恢复</text><text x="1568" y="623">性能治理</text><text x="1568" y="743">日志审计</text><text x="1568" y="863">安全合规</text></g>
+  </g>
+</svg>
