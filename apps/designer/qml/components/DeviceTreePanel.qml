@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQml.Models
 
 /// @brief 设备模型树面板
 ///
@@ -43,21 +44,22 @@ Rectangle {
             spacing: 4
 
             Button {
+                id: addResourceButton
                 text: "＋ 资源"
                 flat: true
                 font.pixelSize: 11
                 font.family: root.bodyFontFamily
                 implicitHeight: 28
                 background: Rectangle {
-                    color: parent.hovered ? Qt.darker(root.panelAltColor, 1.1) : root.panelAltColor
+                    color: addResourceButton.hovered ? Qt.darker(root.panelAltColor, 1.1) : root.panelAltColor
                     radius: 6
                     border.width: 1
                     border.color: root.borderColor
                 }
                 contentItem: Text {
-                    text: parent.text
+                    text: addResourceButton.text
                     color: root.accentColor
-                    font: parent.font
+                    font: addResourceButton.font
                     verticalAlignment: Text.AlignVCenter
                 }
                 onClicked: {
@@ -68,21 +70,22 @@ Rectangle {
             }
 
             Button {
+                id: deleteButton
                 text: "✕ 删除"
                 flat: true
                 font.pixelSize: 11
                 font.family: root.bodyFontFamily
                 implicitHeight: 28
                 background: Rectangle {
-                    color: parent.hovered ? Qt.darker(root.panelAltColor, 1.1) : root.panelAltColor
+                    color: deleteButton.hovered ? Qt.darker(root.panelAltColor, 1.1) : root.panelAltColor
                     radius: 6
                     border.width: 1
                     border.color: root.borderColor
                 }
                 contentItem: Text {
-                    text: parent.text
+                    text: deleteButton.text
                     color: "#f06565"
-                    font: parent.font
+                    font: deleteButton.font
                     verticalAlignment: Text.AlignVCenter
                 }
                 onClicked: {
@@ -110,7 +113,7 @@ Rectangle {
                 anchors.fill: parent
                 anchors.margins: 1
                 model: root.controller ? root.controller.treeModel : null
-                selectionMode: TreeView.SelectionSingle
+                selectionMode: TableView.SingleSelection
 
                 // Single column layout
                 property var columnWidth: treeView.width - 4
@@ -119,21 +122,19 @@ Rectangle {
                     id: treeDelegate
                     implicitHeight: 32
                     width: parent ? parent.width : treeView.columnWidth
-                    color: {
-                        var selected = treeView.currentIndex
-                        if (selected && selected.valid && selected.row === row)
-                            return Qt.darker(root.accentColor, 0.2)
-                        return "transparent"
-                    }
+                    color: current ? Qt.darker(root.accentColor, 0.2) : "transparent"
                     radius: 4
 
                     required property int row
+                    required property int column
+                    required property int depth
+                    required property bool current
                     required property var model
 
                     Text {
-                        x: (model ? (model.row === 0 ? 12 : 24) : 12)
+                        x: 12 + treeDelegate.depth * 16
                         anchors.verticalCenter: parent.verticalCenter
-                        text: model ? model.display : ""
+                        text: treeDelegate.model ? treeDelegate.model.display : ""
                         color: root.inkColor
                         font.pixelSize: 12
                         font.family: root.bodyFontFamily
@@ -144,11 +145,16 @@ Rectangle {
                     MouseArea {
                         anchors.fill: parent
                         onClicked: {
-                            var modelIndex = treeView.model ? treeView.model.index(row, 0) : null
-                            treeView.currentIndex = modelIndex
+                            var modelIndex = treeView.index(treeDelegate.row, treeDelegate.column)
+                            if (treeView.selectionModel) {
+                                treeView.selectionModel.setCurrentIndex(
+                                    modelIndex,
+                                    ItemSelectionModel.ClearAndSelect
+                                )
+                            }
                             if (root.controller) {
                                 root.controller.onTreeSelectionChanged(
-                                    treeView.currentIndex,
+                                    modelIndex,
                                     treeView.selectionModel ? treeView.selectionModel.currentIndex : null
                                 )
                             }
