@@ -15,8 +15,10 @@
 #include <QDateTime>
 #include <cmath>
 
+#ifndef Q_OS_WIN
 #include <fcntl.h>
 #include <unistd.h>
+#endif
 
 namespace huayan {
 namespace alarm {
@@ -528,7 +530,8 @@ bool AlarmManager::writeJsonFile(const QString &filePath, const QJsonDocument &d
         return false;
     }
 
-    // fcntl lock
+#ifndef Q_OS_WIN
+    // Advisory lock for POSIX platforms.
     int fd = tmpFile.handle();
     struct flock fl;
     fl.l_type = F_WRLCK;
@@ -539,13 +542,15 @@ bool AlarmManager::writeJsonFile(const QString &filePath, const QJsonDocument &d
         qWarning() << "AlarmManager: fcntl lock failed for" << tmpPath;
         // Continue anyway — non-blocking advisory
     }
+#endif
 
     tmpFile.write(doc.toJson(QJsonDocument::Indented));
     tmpFile.flush();
 
-    // Release lock
+#ifndef Q_OS_WIN
     fl.l_type = F_UNLCK;
     fcntl(fd, F_SETLK, &fl);
+#endif
     tmpFile.close();
 
     // Atomic rename
@@ -570,7 +575,7 @@ QJsonDocument AlarmManager::readJsonFile(const QString &filePath)
         return QJsonDocument();
     }
 
-    // fcntl shared lock
+#ifndef Q_OS_WIN
     int fd = file.handle();
     struct flock fl;
     fl.l_type = F_RDLCK;
@@ -578,11 +583,14 @@ QJsonDocument AlarmManager::readJsonFile(const QString &filePath)
     fl.l_start = 0;
     fl.l_len = 0;
     fcntl(fd, F_SETLK, &fl);
+#endif
 
     QByteArray data = file.readAll();
 
+#ifndef Q_OS_WIN
     fl.l_type = F_UNLCK;
     fcntl(fd, F_SETLK, &fl);
+#endif
     file.close();
 
     QJsonParseError err;

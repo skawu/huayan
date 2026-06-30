@@ -32,15 +32,22 @@ Rectangle {
             border.width: 1
             border.color: HyPrototypeTheme.borderLight
 
-            Row {
+            RowLayout {
                 anchors.fill: parent
                 anchors.leftMargin: 8
+                spacing: 0
 
-                HeaderCell { text: "序号"; w: 60 }
-                HeaderCell { text: "点位编号"; w: 140 }
-                HeaderCell { text: "点表类型"; w: 120 }
-                HeaderCell { text: "点位类别"; w: 140 }
-                HeaderCell { text: "操作"; w: 120 }
+                HeaderCell { text: "序号"; Layout.preferredWidth: 46 }
+                HeaderCell { text: "设备"; Layout.preferredWidth: 80 }
+                HeaderCell { text: "点位编号"; Layout.preferredWidth: 100 }
+                HeaderCell { text: "描述"; Layout.fillWidth: true }
+                HeaderCell { text: "数据类型"; Layout.preferredWidth: 72 }
+                HeaderCell { text: "协议"; Layout.preferredWidth: 72 }
+                HeaderCell { text: "地址"; Layout.preferredWidth: 80 }
+                HeaderCell { text: "单位"; Layout.preferredWidth: 48 }
+                HeaderCell { text: "读写"; Layout.preferredWidth: 52 }
+                HeaderCell { text: "告警"; Layout.preferredWidth: 52 }
+                HeaderCell { text: "操作"; Layout.preferredWidth: 72 }
             }
         }
 
@@ -87,7 +94,7 @@ Rectangle {
 
         component HeaderCell: Text {
             property int w: 80
-            width: w
+            implicitWidth: w
             text: ""
             color: HyPrototypeTheme.textSecondary
             font.pixelSize: 11

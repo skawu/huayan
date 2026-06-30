@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Layouts
 
 /// @brief 功能块画布
 ///
@@ -71,6 +70,8 @@ Rectangle {
     property real dragConnY1: 0
     property real dragConnX2: 0
     property real dragConnY2: 0
+    property string dragConnSourceBlock: ""
+    property string dragConnSourcePort: ""
 
     signal fbSelected(int index)
     signal fbDeselected()
@@ -127,8 +128,8 @@ Rectangle {
     // ── 添加功能块 ──
     function addFunctionBlock(fbName, fbType, eventInputs, eventOutputs, dataInputs, dataOutputs) {
         // Place at center of visible area with random offset
-        var cx = Math.max(100, root.flickable.contentX + root.width / 2 - 80)
-        var cy = Math.max(100, root.flickable.contentY + root.height / 2 - 40)
+        var cx = Math.max(100, flickable.contentX + root.width / 2 - 80)
+        var cy = Math.max(100, flickable.contentY + root.height / 2 - 40)
         cx = root.snapToGrid(cx + Math.random() * 100 - 50)
         cy = root.snapToGrid(cy + Math.random() * 60 - 30)
 
@@ -230,8 +231,8 @@ Rectangle {
             ctx.strokeStyle = root.gridColor
             ctx.lineWidth = 0.5
 
-            var offsetX = root.flickable.contentX % root.gridSize
-            var offsetY = root.flickable.contentY % root.gridSize
+            var offsetX = flickable.contentX % root.gridSize
+            var offsetY = flickable.contentY % root.gridSize
 
             // Vertical lines
             for (var vx = -offsetX; vx < root.width + root.gridSize; vx += root.gridSize) {
@@ -251,7 +252,7 @@ Rectangle {
         }
 
         Connections {
-            target: root.flickable
+            target: flickable
             function onContentXChanged() { gridCanvas.requestPaint() }
             function onContentYChanged() { gridCanvas.requestPaint() }
         }
@@ -291,6 +292,7 @@ Rectangle {
                 dataInputs: modelData.dataInputs
                 dataOutputs: modelData.dataOutputs
                 fbZ: modelData.z !== undefined ? modelData.z : index
+                blockIndex: index
                 accentColor: root.accentColor
                 inkColor: root.inkColor
                 mutedInkColor: root.mutedInkColor
@@ -302,6 +304,11 @@ Rectangle {
                 monoFont: root.monoFont
 
                 isCurrent: root.selectedFBIndex === index
+
+                onSelectionRequested: function(blockIndex) {
+                    root.selectedFBIndex = blockIndex
+                    root.fbSelected(blockIndex)
+                }
 
                 onPortClicked: function(portName, portType, direction, portIndex) {
                     // Start drag-connection workflow
@@ -433,8 +440,8 @@ Rectangle {
         propagateComposedEvents: true
 
         onPositionChanged: function(mouse) {
-            root.dragConnX2 = root.flickable.contentX + mouse.x
-            root.dragConnY2 = root.flickable.contentY + mouse.y
+            root.dragConnX2 = flickable.contentX + mouse.x
+            root.dragConnY2 = flickable.contentY + mouse.y
         }
 
         onClicked: function(mouse) {
@@ -480,7 +487,7 @@ Rectangle {
         acceptedButtons: Qt.RightButton
         z: 5
         onClicked: function(mouse) {
-            contextMenu.popup(mouse.x + root.flickable.contentX, mouse.y + root.flickable.contentY)
+            contextMenu.popup(mouse.x + flickable.contentX, mouse.y + flickable.contentY)
         }
     }
 

@@ -1764,7 +1764,7 @@ ApplicationWindow {
     }
 
     /// @brief 从组件库面板插入一个 widget 组件（双击或拖放）
-    function insertWidgetComponent(widgetType, displayName) {
+    function insertWidgetComponent(widgetType, displayName, widgetInfo) {
         if (!widgetType || widgetType.length === 0) {
             statusMessage = "No widget type specified"
             return
@@ -1777,12 +1777,20 @@ ApplicationWindow {
         var defaultW = meta && meta.defaultSize ? meta.defaultSize.width : 140
         var defaultH = meta && meta.defaultSize ? meta.defaultSize.height : 92
 
-        addComponent(widgetType, displayName, "#2563eb", {
+        var props = {
+            libraryCategory: meta.category || ""
+        }
+
+        // 保留双击插入的 asset catalog 字段
+        if (widgetInfo && widgetInfo.assetId) {
+            props.assetId = widgetInfo.assetId
+            props.fromAssetCatalog = true
+        }
+
+        addComponent(widgetType, displayName, "#20c997", {
             width: defaultW,
             height: defaultH,
-            properties: {
-                libraryCategory: meta.category || ""
-            }
+            properties: props
         })
         statusMessage = "Inserted widget " + displayName
     }

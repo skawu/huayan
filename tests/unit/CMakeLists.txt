@@ -50,6 +50,21 @@ huayan_add_unit_test(test_mockadapter test_mockadapter.cpp)
 
 huayan_add_unit_test(test_runtimeauditlog test_runtimeauditlog.cpp)
 
+add_executable(test_hy_embedded_bus test_hy_embedded_bus.cpp)
+target_link_libraries(test_hy_embedded_bus
+    PRIVATE
+    hy_messaging
+    Qt6::Test
+)
+target_include_directories(test_hy_embedded_bus
+    PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}/src/messaging
+)
+target_compile_features(test_hy_embedded_bus PRIVATE cxx_std_20)
+add_test(NAME test_hy_embedded_bus COMMAND test_hy_embedded_bus)
+set_tests_properties(test_hy_embedded_bus PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 # SIFB 注册表测试：额外链接 huayan_iec61499_model
 huayan_add_unit_test(test_sifb test_sifb.cpp)
 target_link_libraries(test_sifb PRIVATE huayan_iec61499_model)

@@ -1,65 +1,40 @@
-// hy-asset-service — V0.5 最小资产目录骨架
-// 读取 assets/resources/industrial-assets/catalog.json 并遍历各条目
+// hy-asset-service — CLI 入口，委托 AssetCatalogProvider 完成数据读取与输出
 
 #include <QCoreApplication>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QJsonArray>
-#include <QFile>
-#include <QDir>
 #include <QTextStream>
-#include <QDebug>
+#include "AssetCatalogProvider.h"
 
-static QJsonObject readJsonFile(const QString &path) {
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly)) {
-        qWarning() << "Failed to open:" << path;
-        return {};
+static void printComponents(const AssetCatalogProvider &provider, QTextStream &out) {
+    out << "--- Components (" << provider.componentCount() << ") ---" << Qt::endl;
+    for (const auto &c : provider.components()) {
+        out << "  [COMPONENT] " << c.id
+            << " type=" << c.type
+            << " name=" << c.name
+            << " category=" << c.category;
+        if (c.defaultWidth > 0)
+            out << " size=" << c.defaultWidth << "x" << c.defaultHeight;
+        out << " runtimeUri=" << c.runtimeEntryUri << Qt::endl;
     }
-    QJsonParseError err;
-    QJsonDocument doc = QJsonDocument::fromJson(file.readAll(), &err);
-    if (err.error != QJsonParseError::NoError) {
-        qWarning() << "JSON parse error in" << path << ":" << err.errorString();
-        return {};
+    out << Qt::endl;
+}
+
+static void printTemplates(const AssetCatalogProvider &provider, QTextStream &out) {
+    out << "--- Templates (" << provider.templateCount() << ") ---" << Qt::endl;
+    for (const auto &t : provider.templates()) {
+        out << "  [TEMPLATE] " << t.id
+            << " name=" << t.name
+            << " kind=" << t.kind
+            << " industry=" << t.industry
+            << " pages=" << t.pageCount << Qt::endl;
     }
-    return doc.object();
+    out << Qt::endl;
 }
 
-static void printComponent(const QString &catalogDir, const QString &relPath) {
-    QString path = QDir(catalogDir).filePath(relPath);
-    QJsonObject obj = readJsonFile(path);
-    if (obj.isEmpty()) return;
-    QTextStream out(stdout);
-    out << "  [COMPONENT] " << obj.value("id").toString()
-        << " type=" << obj.value("type").toString()
-        << " name=" << obj.value("name").toString()
-        << " category=" << obj.value("category").toString();
-    QJsonObject sz = obj.value("defaultSize").toObject();
-    if (!sz.isEmpty())
-        out << " size=" << sz.value("width").toInt() << "x" << sz.value("height").toInt();
-    out << " runtimeUri=" << obj.value("runtimeEntryUri").toString() << Qt::endl;
-}
-
-static void printTemplate(const QString &catalogDir, const QString &relPath) {
-    QString path = QDir(catalogDir).filePath(relPath);
-    QJsonObject obj = readJsonFile(path);
-    if (obj.isEmpty()) return;
-    QTextStream out(stdout);
-    out << "  [TEMPLATE] " << obj.value("id").toString()
-        << " name=" << obj.value("name").toString()
-        << " kind=" << obj.value("kind").toString()
-        << " industry=" << obj.value("industry").toString();
-    QJsonArray pages = obj.value("pages").toArray();
-    out << " pages=" << pages.size() << Qt::endl;
-}
-
-static void printKit(const QString &catalogDir, const QString &relPath) {
-    QString path = QDir(catalogDir).filePath(relPath);
-    QJsonObject obj = readJsonFile(path);
-    if (obj.isEmpty()) return;
-    QTextStream out(stdout);
-    out << "  [KIT] " << obj.value("id").toString()
-        << " name=" << obj.value("name").toString() << Qt::endl;
+static void printKits(const AssetCatalogProvider &provider, QTextStream &out) {
+    out << "--- Kits (" << provider.kitCount() << ") ---" << Qt::endl;
+    for (const auto &k : provider.kits())
+        out << "  [KIT] " << k.id << " name=" << k.name << Qt::endl;
+    out << Qt::endl;
 }
 
 int main(int argc, char *argv[]) {
@@ -70,37 +45,21 @@ int main(int argc, char *argv[]) {
     if (argc > 1)
         catalogDir = QString::fromLocal8Bit(argv[1]);
 
-    QString catalogPath = QDir(catalogDir).filePath("catalog.json");
-    QJsonObject catalog = readJsonFile(catalogPath);
-    if (catalog.isEmpty()) {
-        qCritical() << "Failed to read catalog.json from" << catalogDir;
+    AssetCatalogProvider provider(catalogDir);
+    if (!provider.load()) {
+        qCritical() << provider.lastError();
         return 1;
     }
 
     out << "=== Huayan Asset Catalog ===" << Qt::endl;
-    out << "id:    " << catalog.value("id").toString() << Qt::endl;
-    out << "name:  " << catalog.value("name").toString() << Qt::endl;
-    out << "version: " << catalog.value("version").toString() << Qt::endl;
+    out << "id:      " << provider.catalogId() << Qt::endl;
+    out << "name:    " << provider.catalogName() << Qt::endl;
+    out << "version: " << provider.catalogVersion() << Qt::endl;
     out << Qt::endl;
 
-    auto printList = [&](const char *label, const QString &key) {
-        QJsonArray arr = catalog.value(key).toArray();
-        out << "--- " << label << " (" << arr.size() << ") ---" << Qt::endl;
-        for (const auto &v : arr) {
-            QString relPath = v.toString();
-            if (key == QLatin1String("components"))
-                printComponent(catalogDir, relPath);
-            else if (key == QLatin1String("templates"))
-                printTemplate(catalogDir, relPath);
-            else if (key == QLatin1String("kits"))
-                printKit(catalogDir, relPath);
-        }
-        out << Qt::endl;
-    };
-
-    printList("Components", "components");
-    printList("Templates",  "templates");
-    printList("Kits",       "kits");
+    printComponents(provider, out);
+    printTemplates(provider, out);
+    printKits(provider, out);
 
     out << "Done." << Qt::endl;
     return 0;
