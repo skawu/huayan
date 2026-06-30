@@ -8,7 +8,7 @@ Item {
     property string label: ""
     property string state: "normal"
     property bool showLabel: false
-    property url iconSource: "qrc:/assets/resources/icons/ic_status_normal.svg"
+    property url iconSource: "qrc:/assets/primitives/status/status-normal.svg"
     property color textColor: "#E0E0E0"
     property int dotSize: 12
 

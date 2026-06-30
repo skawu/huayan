@@ -11,10 +11,10 @@ Rectangle {
     property string state: "online"
     property int alarmCount: 0
     property bool hasSignal: true
-    property url frameSource: "qrc:/assets/resources/placeholders/ph_video.svg"
-    property url cameraIconSource: "qrc:/assets/resources/devices/dev_camera.svg"
-    property url alertBadgeSource: "qrc:/assets/resources/icons/ic_alarm.svg"
-    property url statusNodeSource: "qrc:/assets/resources/icons/ic_status_normal.svg"
+    property url frameSource: "qrc:/assets/primitives/placeholders/ph_video.svg"
+    property url cameraIconSource: "qrc:/assets/primitives/devices/material/device-camera-node.svg"
+    property url alertBadgeSource: "qrc:/assets/primitives/status/status-alarm.svg"
+    property url statusNodeSource: "qrc:/assets/primitives/status/status-normal.svg"
     property color panelColor: "#102637"
     property color lineColor: "#214767"
     property color textColor: "#dbe8f2"

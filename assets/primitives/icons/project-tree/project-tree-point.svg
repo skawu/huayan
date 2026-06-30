@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <defs>
+    <rect id="bg24" x="0" y="0" width="24" height="24" rx="4" fill="#0F1621"/>
+  </defs>
+    <use href="#bg24"/>
+    <circle cx="12" cy="12" r="9" fill="none" stroke="#E6EEF7" stroke-width="1.5"/>
+    <circle cx="12" cy="12" r="4" fill="#1EA7FF" opacity="0.6"/>
+    <circle cx="12" cy="12" r="2" fill="#1EA7FF"/>
+</svg>

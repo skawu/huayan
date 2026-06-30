@@ -139,7 +139,7 @@ Item {
                             Image {
                                 width: 30
                                 height: 30
-                                source: overviewAreaCard.index === 1 ? "qrc:/assets/resources/devices/dev_camera.svg" : "qrc:/assets/resources/devices/dev_gauge.svg"
+                                source: overviewAreaCard.index === 1 ? "qrc:/assets/primitives/devices/material/device-camera-node.svg" : "qrc:/assets/primitives/devices/measure/device-pressure-gauge.svg"
                                 fillMode: Image.PreserveAspectFit
                                 opacity: 0.88
                             }

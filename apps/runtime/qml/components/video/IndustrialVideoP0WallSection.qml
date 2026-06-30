@@ -168,7 +168,7 @@ Item {
                         width: 54
                         height: 54
                         anchors.verticalCenter: parent.verticalCenter
-                        source: "qrc:/assets/resources/devices/dev_camera.svg"
+                        source: "qrc:/assets/primitives/devices/material/device-camera-node.svg"
                         fillMode: Image.PreserveAspectFit
                     }
 
