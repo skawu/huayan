@@ -25,17 +25,24 @@ Rectangle {
     border.width: 1
     border.color: active ? HyPrototypeTheme.primaryBlue : HyPrototypeTheme.borderLight
 
-    Row {
+    RowLayout {
         anchors.fill: parent
         anchors.leftMargin: 8
+        spacing: 0
 
-        Cell { text: String(root.rowIndex + 1); w: 60 }
-        Cell { text: root.name; w: 140; mono: true }
-        Cell { text: root.type; w: 120; mono: true }
-        Cell { text: root.proto; w: 140 }
+        Cell { text: String(root.rowIndex + 1); Layout.preferredWidth: 46 }
+        Cell { text: root.device; Layout.preferredWidth: 80; mono: true }
+        Cell { text: root.name; Layout.preferredWidth: 100; mono: true }
+        Cell { text: root.desc; Layout.fillWidth: true }
+        Cell { text: root.type; Layout.preferredWidth: 72; mono: true }
+        Cell { text: root.proto; Layout.preferredWidth: 72; mono: true }
+        Cell { text: root.addr; Layout.preferredWidth: 80; mono: true }
+        Cell { text: root.unit; Layout.preferredWidth: 48 }
+        Cell { text: root.rw; Layout.preferredWidth: 52 }
+        Cell { text: root.alarm; Layout.preferredWidth: 52 }
 
         Rectangle {
-            width: 120; height: parent.height; color: "transparent"
+            Layout.preferredWidth: 72; Layout.fillHeight: true; color: "transparent"
             RowLayout {
                 anchors.centerIn: parent; spacing: 8
                 Text { text: "编辑"; color: "#1890FF"; font.pixelSize: 12 }
@@ -49,7 +56,7 @@ Rectangle {
     component Cell: Text {
         property int w: 80
         property bool mono: false
-        width: w
+        implicitWidth: w
         text: ""
         color: HyPrototypeTheme.textPrimary
         font.pixelSize: 12
