@@ -1,0 +1,29 @@
+{
+  "title": "华颜设计器 · 校验诊断",
+  "module": "designer/validation-diagnostics",
+  "repo_path": "docs/06-design/visual-baseline/designer/validation-diagnostics/huayan-designer-validation-diagnostics-20260626.png",
+  "filename": "huayan-designer-validation-diagnostics-20260626.png",
+  "status": "candidate-approved",
+  "purpose": "表达项目级校验、问题诊断、修复建议、校验范围与发布前检查。",
+  "visual_direction": [
+    "延续 Huayan Designer 深色工业风",
+    "现代工程软件质感",
+    "资产驱动 Designer",
+    "面向开发落地的页面结构与信息层级",
+    "不作为 QML 背景贴图"
+  ],
+  "development_reference": [
+    "page-editor：支撑页面编辑主流程",
+    "project-tree：支撑工程资源与依赖关系管理",
+    "device-model：支撑工业对象建模",
+    "validation-diagnostics：支撑项目校验、诊断与发布前检查"
+  ],
+  "usage_constraints": [
+    "仅作为视觉基线和设计输入",
+    "不得作为 QML 整页背景贴图",
+    "不代表底层 schema 或服务模型已全部实现",
+    "如字段不足，应提交资产体系线或界面开发线评估"
+  ],
+  "sha256": "1eb231effbd1cf32adaf3a2366ae54653ac5b46094a79cc07f660d49a317be52",
+  "size_bytes": 1698547
+}
