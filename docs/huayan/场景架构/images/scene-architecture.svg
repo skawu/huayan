@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1672" height="941" viewBox="0 0 1672 941" role="img" aria-label="Huayan 场景架构图">
+  <defs>
+    <linearGradient id="top" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#07307b"/><stop offset="1" stop-color="#001f5b"/></linearGradient>
+    <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0759d5"/><stop offset="1" stop-color="#eff6ff"/></linearGradient>
+    <linearGradient id="green" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#099242"/><stop offset="1" stop-color="#effdf4"/></linearGradient>
+    <linearGradient id="orange" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff6a00"/><stop offset="1" stop-color="#fff7ed"/></linearGradient>
+    <linearGradient id="purple" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6d28d9"/><stop offset="1" stop-color="#f5f3ff"/></linearGradient>
+    <linearGradient id="core" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0446c8"/><stop offset="1" stop-color="#001b62"/></linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#0f172a" flood-opacity=".18"/></filter>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="4" stdDeviation="8" flood-color="#0f172a" flood-opacity=".10"/></filter>
+    <style>
+      .font{font-family:'Microsoft YaHei','Noto Sans CJK SC',Arial,sans-serif}.title{font-size:64px;font-weight:800;fill:#fff}.sub{font-size:27px;font-weight:700;fill:#fff}.domain{font-size:33px;font-weight:800;fill:#fff}.label{font-size:21px;font-weight:800}.small{font-size:16px;font-weight:700}.card{fill:#fff;stroke-width:1.4;filter:url(#soft)}
+    </style>
+  </defs>
+  <rect width="1672" height="941" fill="#ffffff"/>
+  <rect width="1672" height="144" fill="url(#top)"/>
+  <path d="M0 0h1672v144H0z" fill="url(#top)"/>
+  <g opacity=".18" fill="none" stroke="#38bdf8" stroke-width="1.2"><path d="M1410 38l82-30 122 42v70l-116 38-88-35z"/><path d="M1492 8v110M1614 50l-122 38-82-30"/><path d="M1530 20v128M1438 28v110"/></g>
+  <g opacity=".2" fill="#38bdf8"><circle cx="12" cy="10" r="3"/><circle cx="32" cy="10" r="3"/><circle cx="52" cy="10" r="3"/><circle cx="72" cy="10" r="3"/><circle cx="12" cy="30" r="3"/><circle cx="32" cy="30" r="3"/><circle cx="52" cy="30" r="3"/><circle cx="72" cy="30" r="3"/><circle cx="12" cy="50" r="3"/><circle cx="32" cy="50" r="3"/><circle cx="52" cy="50" r="3"/><circle cx="72" cy="50" r="3"/></g>
+  <text x="836" y="70" text-anchor="middle" class="font title">Huayan 场景架构图</text>
+  <text x="836" y="123" text-anchor="middle" class="font sub">产品级工业应用场景体系</text>
+
+  <g filter="url(#shadow)">
+    <rect x="20" y="168" width="820" height="420" rx="24" fill="#fff" stroke="#93c5fd"/>
+    <rect x="20" y="168" width="820" height="72" rx="24" fill="url(#blue)"/>
+    <text x="105" y="214" class="font domain">场景空间域</text>
+    <text x="56" y="214" font-size="38" fill="#fff">▰</text>
+    <rect x="37" y="238" width="786" height="332" rx="18" fill="rgba(255,255,255,.92)" stroke="#dbeafe"/>
+  </g>
+  <g class="font">
+    <text x="44" y="318" class="label" fill="#0759d5">行业门类</text><line x1="44" y1="356" x2="144" y2="356" stroke="#bfdbfe" stroke-width="2"/>
+    <text x="44" y="419" class="label" fill="#0759d5">行业细类</text><line x1="44" y1="458" x2="144" y2="458" stroke="#bfdbfe" stroke-width="2"/>
+    <text x="44" y="520" class="label" fill="#0759d5">应用场景</text>
+    <g fill="#fff" stroke="#bfdbfe">
+      <rect x="172" y="254" width="120" height="102" rx="10"/><rect x="306" y="254" width="120" height="102" rx="10"/><rect x="440" y="254" width="120" height="102" rx="10"/><rect x="574" y="254" width="120" height="102" rx="10"/><rect x="708" y="254" width="100" height="102" rx="10"/>
+      <rect x="172" y="356" width="120" height="101" rx="10"/><rect x="306" y="356" width="120" height="101" rx="10"/><rect x="440" y="356" width="120" height="101" rx="10"/><rect x="574" y="356" width="120" height="101" rx="10"/><rect x="708" y="356" width="100" height="101" rx="10"/>
+      <rect x="172" y="457" width="120" height="102" rx="10"/><rect x="306" y="457" width="120" height="102" rx="10"/><rect x="440" y="457" width="120" height="102" rx="10"/><rect x="574" y="457" width="120" height="102" rx="10"/><rect x="708" y="457" width="100" height="102" rx="10"/>
+    </g>
+    <g fill="#0759d5" text-anchor="middle" class="label">
+      <text x="232" y="334">矿山</text><text x="366" y="334">能源电力</text><text x="500" y="334">市政公用</text><text x="634" y="334">制造业</text><text x="758" y="334">流程工业</text>
+      <text x="232" y="435">井工煤矿</text><text x="366" y="435">火电</text><text x="500" y="435">水务</text><text x="634" y="435">产线自动化</text><text x="758" y="435">化工</text>
+      <text x="232" y="515" class="small">综采工作面集控</text><text x="366" y="515" class="small">输煤系统集控</text><text x="500" y="515" class="small">泵站监控</text><text x="634" y="515" class="small">产线设备集控</text><text x="758" y="515" class="small">公辅系统监控</text>
+    </g>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect x="875" y="168" width="777" height="420" rx="24" fill="#fff" stroke="#86efac"/>
+    <rect x="875" y="168" width="777" height="72" rx="24" fill="url(#green)"/>
+    <text x="960" y="214" class="font domain">场景定义域</text>
+    <text x="910" y="214" font-size="38" fill="#fff">▦</text>
+    <rect x="902" y="238" width="723" height="332" rx="18" fill="rgba(255,255,255,.92)" stroke="#dcfce7"/>
+  </g>
+  <g class="font" fill="#087f34" text-anchor="middle">
+    <g class="card" stroke="#bbf7d0"><rect x="940" y="278" width="203" height="112" rx="12"/><rect x="1164" y="278" width="203" height="112" rx="12"/><rect x="1388" y="278" width="203" height="112" rx="12"/><rect x="940" y="414" width="203" height="112" rx="12"/><rect x="1164" y="414" width="203" height="112" rx="12"/><rect x="1388" y="414" width="203" height="112" rx="12"/></g>
+    <text x="1041" y="344" class="label">业务结构</text><text x="1265" y="344" class="label">物理对象</text><text x="1489" y="344" class="label">业务关系</text><text x="1041" y="480" class="label">业务规则</text><text x="1265" y="480" class="label">业务事件</text><text x="1489" y="480" class="label">业务能力</text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect x="20" y="625" width="735" height="288" rx="24" fill="#fff" stroke="#fdba74"/>
+    <rect x="20" y="625" width="735" height="72" rx="24" fill="url(#orange)"/>
+    <text x="105" y="671" class="font domain">场景资产域</text>
+    <text x="56" y="671" font-size="38" fill="#fff">▧</text>
+    <rect x="37" y="695" width="700" height="200" rx="18" fill="rgba(255,255,255,.92)" stroke="#ffedd5"/>
+  </g>
+  <g class="font" fill="#ea580c" text-anchor="middle">
+    <g class="card" stroke="#fed7aa"><rect x="61" y="742" width="119" height="138" rx="10"/><rect x="198" y="742" width="119" height="138" rx="10"/><rect x="335" y="742" width="119" height="138" rx="10"/><rect x="472" y="742" width="119" height="138" rx="10"/><rect x="609" y="742" width="119" height="138" rx="10"/></g>
+    <text x="120" y="835" class="label">场景模板</text><text x="258" y="835" class="label">对象模板</text><text x="395" y="835" class="label">规则模板</text><text x="532" y="835" class="label">页面模板</text><text x="668" y="835" class="label">发布资产</text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect x="925" y="625" width="727" height="288" rx="24" fill="#fff" stroke="#c4b5fd"/>
+    <rect x="925" y="625" width="727" height="72" rx="24" fill="url(#purple)"/>
+    <text x="1010" y="671" class="font domain">场景交付域</text>
+    <text x="962" y="671" font-size="38" fill="#fff">▧</text>
+    <rect x="942" y="695" width="693" height="200" rx="18" fill="rgba(255,255,255,.92)" stroke="#ede9fe"/>
+  </g>
+  <g class="font" fill="#5b21b6" text-anchor="middle">
+    <g class="card" stroke="#ddd6fe"><rect x="986" y="742" width="112" height="138" rx="10"/><rect x="1118" y="742" width="112" height="138" rx="10"/><rect x="1250" y="742" width="112" height="138" rx="10"/><rect x="1382" y="742" width="112" height="138" rx="10"/><rect x="1514" y="742" width="112" height="138" rx="10"/></g>
+    <text x="1042" y="835" class="label">项目工程</text><text x="1174" y="835" class="label">场景实例</text><text x="1306" y="835" class="label">设计态</text><text x="1438" y="835" class="label">运行态</text><text x="1570" y="835" class="label">交付包</text>
+  </g>
+
+  <g filter="url(#shadow)">
+    <rect x="747" y="552" width="210" height="247" rx="24" fill="url(#core)"/>
+    <path d="M852 580l44 25-44 25-44-25z" fill="#e0f2fe"/><path d="M808 605l44 25v52l-44-26z" fill="#0ea5e9"/><path d="M896 605l-44 25v52l44-26z" fill="#2563eb"/>
+    <text x="852" y="708" text-anchor="middle" class="font" font-size="33" font-weight="900" fill="#fff">场景模型</text>
+    <text x="852" y="746" text-anchor="middle" class="font" font-size="18" font-weight="500" fill="#e0f2fe">Scenario Model</text>
+  </g>
+</svg>
