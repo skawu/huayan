@@ -54,9 +54,7 @@ Rectangle {
     HoverHandler { id: mouseArea }
 
     component Cell: Text {
-        property int w: 80
         property bool mono: false
-        implicitWidth: w
         text: ""
         color: HyPrototypeTheme.textPrimary
         font.pixelSize: 12

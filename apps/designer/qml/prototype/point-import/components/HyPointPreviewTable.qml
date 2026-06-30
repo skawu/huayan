@@ -67,6 +67,7 @@ Rectangle {
             }
 
             delegate: HyPointPreviewRow {
+                required property int index
                 required property string device
                 required property string name
                 required property string desc
@@ -93,8 +94,6 @@ Rectangle {
         }
 
         component HeaderCell: Text {
-            property int w: 80
-            implicitWidth: w
             text: ""
             color: HyPrototypeTheme.textSecondary
             font.pixelSize: 11
