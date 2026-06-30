@@ -65,7 +65,7 @@ Rectangle {
                 implicitWidth: 320
                 implicitHeight: 52
                 radius: 12
-                color: panelAltColor
+                color: btn.hovered ? Qt.lighter(panelAltColor, 1.08) : panelAltColor
                 border.width: 1
                 border.color: btn.hovered ? accentColor : borderColor
 
@@ -75,11 +75,11 @@ Rectangle {
                     spacing: 12
 
                     Rectangle {
-                        implicitWidth: 24
-                        implicitHeight: 24
-                        radius: 6
-                        color: accentColor
-                        opacity: 0.2
+                        implicitWidth: 28
+                        implicitHeight: 28
+                        radius: 14
+                        color: btn.hovered ? Qt.lighter(accentColor, 1.2) : accentColor
+                        opacity: btn.hovered ? 0.25 : 0.18
                     }
 
                     Text {
@@ -94,7 +94,7 @@ Rectangle {
 
                     Text {
                         text: "→"
-                        color: mutedInkColor
+                        color: btn.hovered ? accentColor : mutedInkColor
                         font.pixelSize: 16
                     }
                 }
