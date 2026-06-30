@@ -10,7 +10,7 @@ QtObject {
     readonly property color border: "#23425f"
     readonly property color ink: "#e6f0fb"
     readonly property color muted: "#8da5bf"
-    readonly property color accent: "#20c997"
+    readonly property color accent: "#2563eb"
     readonly property color highlight: "#4eb2ff"
 
     // Semantic Colors
@@ -29,7 +29,7 @@ QtObject {
     readonly property color tableHeader: "#0d1a25"
 
     // Typography
-    readonly property string headingFont: "Bahnschrift"
+    readonly property string headingFont: "Segoe UI"
     readonly property string bodyFont: "Segoe UI"
     readonly property string monoFont: "Cascadia Mono"
 

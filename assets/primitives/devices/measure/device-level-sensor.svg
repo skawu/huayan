@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<rect x="0" y="0" width="64" height="64" rx="8" fill="#0F1621" stroke="#223044" stroke-width="1"/>
+  <rect x="22" y="8" width="20" height="48" rx="4" fill="none" stroke="#E6EEF7" stroke-width="2"/>
+  <rect x="26" y="36" width="12" height="16" rx="2" fill="#1EA7FF" opacity="0.5"/>
+  <line x1="32" y1="36" x2="32" y2="12" stroke="#1EA7FF" stroke-width="2"/>
+  <line x1="28" y1="12" x2="36" y2="12" stroke="#1EA7FF" stroke-width="2"/>
+  <text x="32" y="60" font-family="Arial,sans-serif" font-size="5" fill="#6B7280" text-anchor="middle">LVL</text>
+</svg>

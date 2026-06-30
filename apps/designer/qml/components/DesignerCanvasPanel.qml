@@ -44,10 +44,10 @@ Rectangle {
     property color inkColor: ink
     property color mutedInk: "#8da5bf"
     property color mutedInkColor: mutedInk
-    property color accent: "#20c997"
+    property color accent: "#2563eb"
     property color accentColor: accent
     property color highlightColor: accent
-    property string headingFont: "Bahnschrift"
+    property string headingFont: "Segoe UI"
     property string headingFontFamily: headingFont
     property string bodyFont: "Segoe UI"
     property string bodyFontFamily: bodyFont
@@ -428,9 +428,9 @@ Rectangle {
         property color panelAltColor: "#162332"
         property color panelSoftColor: "#1b2c3d"
         property color borderColor: "#23425f"
-        property color accentColor: "#20c997"
+        property color accentColor: "#2563eb"
         property color highlightColor: "#4eb2ff"
-        property string headingFontFamily: "Bahnschrift"
+        property string headingFontFamily: "Segoe UI"
         property string bodyFontFamily: "Segoe UI"
         property string monoFontFamily: "Cascadia Mono"
 

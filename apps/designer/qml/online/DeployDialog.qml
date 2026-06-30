@@ -15,9 +15,9 @@ Dialog {
     property color borderColor: "#23425f"
     property color inkColor: "#e6f0fb"
     property color mutedInkColor: "#8da5bf"
-    property color accentColor: "#20c997"
+    property color accentColor: "#2563eb"
     property color dangerColor: "#ef4444"
-    property string headingFontFamily: "Bahnschrift"
+    property string headingFontFamily: "Segoe UI"
     property string monoFontFamily: "Consolas"
     /// 当前打开的 project JSON 字符串
     property string projectJson: ""

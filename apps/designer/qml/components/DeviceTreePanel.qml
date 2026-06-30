@@ -17,11 +17,11 @@ Rectangle {
     property color panelColor: "#101a26"
     property color panelAltColor: "#0d1621"
     property color borderColor: "#23425f"
-    property color accentColor: "#20c997"
+    property color accentColor: "#2563eb"
     property color inkColor: "#e6f0fb"
     property color mutedInkColor: "#8da5bf"
     property color highlightColor: "#2f9cff"
-    property string headingFontFamily: "Bahnschrift"
+    property string headingFontFamily: "Segoe UI"
     property string bodyFontFamily: "Segoe UI"
 
     // ── Signals ──

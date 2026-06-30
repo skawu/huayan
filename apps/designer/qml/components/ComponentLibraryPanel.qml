@@ -21,12 +21,12 @@ Item {
     property color panelAltColor: "#0d1621"
     property color panelSoftColor: "#152534"
     property color borderColor: "#23425f"
-    property color accentColor: "#20c997"
-    property color accentSoftColor: "#14362e"
+    property color accentColor: "#2563eb"
+    property color accentSoftColor: "#172554"
     property color inkColor: "#e6f0fb"
     property color mutedInkColor: "#8da5bf"
     property color highlightColor: "#2f9cff"
-    property string headingFont: "Bahnschrift"
+    property string headingFont: "Segoe UI"
     property string bodyFont: "Segoe UI"
     property string monoFont: "Cascadia Mono"
 
@@ -84,11 +84,11 @@ Item {
         case "数据组件":
         case "数据展示":   return "#4dabf7"
         case "状态反馈":   return "#fcc419"
-        case "操作入口":   return "#20c997"
+        case "操作入口":   return "#2563eb"
         case "设备组件":
         case "工业设备":   return "#9775fa"
         case "告警组件":   return "#ff6f6f"
-        case "趋势组件":   return "#2dc6ff"
+        case "趋势组件":   return "#60a5fa"
         case "视频组件":   return "#4bd6a3"
         default:           return root.accentColor
         }

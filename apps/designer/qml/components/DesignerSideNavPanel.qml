@@ -9,13 +9,13 @@ Rectangle {
     property string activeSection: "project"
     property bool panelExpanded: true
     property bool modeOnline: false
-    property color accentColor: "#20c997"
-    property color accentSoftColor: "#14362e"
+    property color accentColor: "#2563eb"
+    property color accentSoftColor: "#172554"
     property color panelColor: "#101a26"
     property color borderColor: "#23425f"
     property color inkColor: "#e6f0fb"
     property color mutedInkColor: "#8da5bf"
-    property string headingFontFamily: "Bahnschrift"
+    property string headingFontFamily: "Segoe UI"
 
     signal sectionSelected(string sectionKey)
     signal togglePanelRequested()
@@ -123,14 +123,14 @@ Rectangle {
 
                     Text {
                         text: onlineNavItem.modelData.icon
-                        color: root.activeSection === onlineNavItem.modelData.key ? root.accentColor : "#20c997"
+                        color: root.activeSection === onlineNavItem.modelData.key ? root.accentColor : "#2563eb"
                         font.pixelSize: 16
                         font.bold: true
                     }
 
                     Text {
                         text: onlineNavItem.modelData.label
-                        color: root.activeSection === onlineNavItem.modelData.key ? root.accentColor : "#20c997"
+                        color: root.activeSection === onlineNavItem.modelData.key ? root.accentColor : "#2563eb"
                         font.pixelSize: 12
                         font.family: root.headingFontFamily
                         Layout.fillWidth: true
@@ -154,9 +154,9 @@ Rectangle {
             implicitHeight: 44
             visible: root.modeOnline
             radius: 10
-            color: Qt.darker("#20c997", 1.4)
+            color: Qt.darker("#2563eb", 1.4)
             border.width: 1
-            border.color: "#20c997"
+            border.color: "#2563eb"
 
             RowLayout {
                 anchors.fill: parent
@@ -166,14 +166,14 @@ Rectangle {
 
                 Text {
                     text: "►"
-                    color: "#20c997"
+                    color: "#2563eb"
                     font.pixelSize: 16
                     font.bold: true
                 }
 
                 Text {
                     text: "部署项目"
-                    color: "#20c997"
+                    color: "#2563eb"
                     font.pixelSize: 12
                     font.family: root.headingFontFamily
                     Layout.fillWidth: true

@@ -19,7 +19,7 @@ Shape {
 
     property string connectionType: "event"  // "event" | "data"
     property bool isSelected: false
-    property color accentColor: "#20c997"
+    property color accentColor: "#2563eb"
     property color selectionColor: "#2f9cff"
     property color inkColor: "#e6f0fb"
 
@@ -38,7 +38,7 @@ Shape {
     // ── 颜色 ──
     readonly property color lineColor: {
         if (root.isPreview) return Qt.rgba(0.5, 0.5, 0.5, 0.5)
-        if (root.connectionType === "event") return "#20c997"
+        if (root.connectionType === "event") return "#2563eb"
         if (root.connectionType === "data") return "#4dabf7"
         return "#8da5bf"
     }

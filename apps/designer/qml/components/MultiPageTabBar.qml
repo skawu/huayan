@@ -11,7 +11,7 @@ Item {
     property color panelColor: "#0f1a25"
     property color panelAltColor: "#132332"
     property color borderColor: "#214767"
-    property color highlightColor: "#2dc6ff"
+    property color highlightColor: "#60a5fa"
     property color inkColor: "#e6f0fb"
     property color mutedInkColor: "#8da5bf"
     property string bodyFontFamily: "Segoe UI"

@@ -21,7 +21,7 @@ Rectangle {
     property color highlightColor: tokens.colorAccent
     property color inkColor: tokens.colorTextPrimary
     property color mutedInkColor: tokens.colorTextSecondary
-    property string headingFontFamily: "Bahnschrift"
+    property string headingFontFamily: "Segoe UI"
     property string bodyFontFamily: "Segoe UI"
 
     signal selectedTemplateKeyChangedByUser(string templateKey)

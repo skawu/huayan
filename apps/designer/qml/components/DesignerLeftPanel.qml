@@ -15,13 +15,13 @@ Rectangle {
     property string activeSection: "project"
     property bool panelExpanded: true
     property string libraryTab: "templates"
-    property color accentColor: "#20c997"
-    property color accentSoftColor: "#14362e"
+    property color accentColor: "#2563eb"
+    property color accentSoftColor: "#172554"
     property color panelColor: "#101a26"
     property color borderColor: "#23425f"
     property color inkColor: "#e6f0fb"
     property color mutedInkColor: "#8da5bf"
-    property string headingFontFamily: "Bahnschrift"
+    property string headingFontFamily: "Segoe UI"
     property string bodyFontFamily: "Segoe UI"
     property string monoFontFamily: "Cascadia Mono"
 

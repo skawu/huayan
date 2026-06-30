@@ -12,11 +12,11 @@ Popup {
     property color panelColor: "#0b1622"
     property color panelAltColor: "#102233"
     property color borderColor: "#244761"
-    property color highlightColor: "#2dc6ff"
-    property color accentColor: "#20c997"
+    property color highlightColor: "#60a5fa"
+    property color accentColor: "#2563eb"
     property color inkColor: "#e6f0fb"
     property color mutedInkColor: "#8da5bf"
-    property string headingFontFamily: "Bahnschrift"
+    property string headingFontFamily: "Segoe UI"
     property string bodyFontFamily: "Segoe UI"
 
     // Explicit host injection point. The parent fallback keeps standalone validation usable.

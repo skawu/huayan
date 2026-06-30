@@ -19,10 +19,10 @@ ApplicationWindow {
     property color border: "#23425f"
     property color ink: "#e6f0fb"
     property color muted: "#8da5bf"
-    property color accent: "#20c997"
+    property color accent: "#2563eb"
     property color highlight: "#4eb2ff"
     property string bodyFont: "Segoe UI"
-    property string headingFont: "Bahnschrift"
+    property string headingFont: "Segoe UI"
 
     ColumnLayout {
         anchors.fill: parent

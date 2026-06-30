@@ -15,8 +15,8 @@ Rectangle {
     property color borderColor: "#23425f"
     property color inkColor: "#e6f0fb"
     property color mutedInkColor: "#8da5bf"
-    property color accentColor: "#20c997"
-    property string headingFontFamily: "Bahnschrift"
+    property color accentColor: "#2563eb"
+    property string headingFontFamily: "Segoe UI"
     property string monoFontFamily: "Consolas"
 
     /// 当前活动的在线子面板： "connection" | "status" | "datasource"

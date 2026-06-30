@@ -21,10 +21,10 @@ ToolBar {
     property color panelAltColor: "#132332"
     property color panelSoftColor: "#153a54"
     property color borderColor: "#214767"
-    property color highlightColor: "#2dc6ff"
+    property color highlightColor: "#60a5fa"
     property color inkColor: "#dbe8f2"
     property color mutedInkColor: "#7e97ac"
-    property string headingFontFamily: "Bahnschrift"
+    property string headingFontFamily: "Segoe UI"
     property string bodyFontFamily: "Segoe UI"
 
     signal newProjectRequested()
@@ -51,7 +51,7 @@ ToolBar {
     component HeaderButton: Button {
         id: headerBtn
         implicitHeight: 48
-        implicitWidth: 66
+        implicitWidth: 58
         padding: 0
 
         contentItem: ColumnLayout {
@@ -247,7 +247,7 @@ ToolBar {
                 HeaderButton { text: "新建"; propertyIcon: "□"; onClicked: root.newProjectRequested() }
                 HeaderButton { text: "打开"; propertyIcon: "▣"; onClicked: root.openProjectRequested() }
                 HeaderButton { text: "保存"; propertyIcon: "▤"; onClicked: root.saveProjectRequested() }
-                HeaderButton { text: "另存为"; propertyIcon: "▧"; implicitWidth: 74; onClicked: root.exportProjectRequested() }
+                HeaderButton { text: "另存为"; propertyIcon: "▧"; implicitWidth: 68; onClicked: root.exportProjectRequested() }
 
                 Rectangle { implicitWidth: 1; implicitHeight: 42; color: root.borderColor; Layout.leftMargin: 4; Layout.rightMargin: 4 }
 
@@ -275,7 +275,7 @@ ToolBar {
                     border.width: 1
                     border.color: root.borderColor
                     implicitHeight: 30
-                    implicitWidth: 128
+                    implicitWidth: 120
                     RowLayout {
                         anchors.fill: parent
                         anchors.leftMargin: 10
@@ -285,12 +285,12 @@ ToolBar {
                     }
                 }
 
-                HeaderButton { text: "适应窗口"; propertyIcon: "⛶"; implicitWidth: 82; enabled: false }
-                HeaderButton { text: "实际大小"; propertyIcon: "□"; implicitWidth: 82; enabled: false }
+                HeaderButton { text: "适应窗口"; propertyIcon: "⛶"; implicitWidth: 74; enabled: false }
+                HeaderButton { text: "实际大小"; propertyIcon: "□"; implicitWidth: 74; enabled: false }
 
                 HeaderComboBox {
                     id: themeComboBox
-                    implicitWidth: 96
+                    implicitWidth: 90
                     model: ["深色工业", "控制室", "石板"]
                     currentIndex: root.themeIndex
                     onActivated: function(index) { root.themeSelectionChanged(index) }
@@ -299,13 +299,13 @@ ToolBar {
                 HeaderButton {
                     text: root.leftPanelVisible ? "隐藏左栏" : "显示左栏"
                     propertyIcon: "◧"
-                    implicitWidth: 78
+                    implicitWidth: 72
                     onClicked: root.toggleLeftPanelRequested()
                 }
                 HeaderButton {
                     text: root.rightPanelVisible ? "隐藏右栏" : "显示右栏"
                     propertyIcon: "◨"
-                    implicitWidth: 78
+                    implicitWidth: 72
                     onClicked: root.toggleRightPanelRequested()
                 }
             }

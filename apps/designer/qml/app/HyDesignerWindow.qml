@@ -11,10 +11,10 @@ import Huayan.Online 1.0
 
 ApplicationWindow {
     id: designerWindow
-    width: 1440
+    width: 1600
     height: 900
     visible: true
-    color: "#f3f5f7"
+    color: themeBase
     palette.windowText: ink
     palette.text: ink
     palette.buttonText: "#08111b"
@@ -63,6 +63,7 @@ ApplicationWindow {
     property int themeIndex: 0
     property string activeSidebarSection: "project"
     property bool bottomPanelVisible: true
+    property string designerState: "welcome"
 
     /// @brief Offline/Online mode indicator.
     /// Reflects the MqttConnectionManager connection state:
@@ -198,7 +199,7 @@ ApplicationWindow {
     readonly property color themePanelSoft: themeIndex === 1 ? "#1a2a39" : themeIndex === 2 ? "#203243" : "#1b2c3d"
     readonly property color themeBorder: themeIndex === 1 ? "#27455e" : themeIndex === 2 ? "#30506b" : "#23425f"
     readonly property color themeHighlight: themeIndex === 1 ? "#57d1ff" : themeIndex === 2 ? "#8ec5ff" : "#4eb2ff"
-    readonly property color themeAccent: themeIndex === 1 ? "#38d39f" : themeIndex === 2 ? "#40d6c3" : "#20c997"
+    readonly property color themeAccent: themeIndex === 1 ? "#3b82f6" : themeIndex === 2 ? "#60a5fa" : "#2563eb"
     readonly property color themeAlert: themeIndex === 1 ? "#ff8c42" : themeIndex === 2 ? "#ff9f43" : "#ff8a3d"
     readonly property color ink: "#e6f0fb"
     readonly property color mutedInk: "#8da5bf"
@@ -207,12 +208,12 @@ ApplicationWindow {
     readonly property color panelSoft: themePanelSoft
     readonly property color border: themeBorder
     readonly property color accent: themeAccent
-    readonly property color accentSoft: "#14362e"
+    readonly property color accentSoft: "#172554"
     readonly property color highlight: themeHighlight
     readonly property color canvasTone: themeBase
     readonly property color canvasGrid: themeIndex === 1 ? "#1e3d56" : themeIndex === 2 ? "#274159" : "#193750"
     readonly property color canvasFrame: themeIndex === 1 ? "#254963" : themeIndex === 2 ? "#345774" : "#234560"
-    readonly property string headingFont: "Bahnschrift"
+    readonly property string headingFont: "Segoe UI"
     readonly property string bodyFont: "Segoe UI"
     readonly property string monoFont: "Cascadia Mono"
     readonly property var projectTagDataTypes: ["bool", "int", "double", "string"]
@@ -569,16 +570,16 @@ ApplicationWindow {
         var placeholders = ["ph_video.svg", "ph_trend_bg.svg", "ph_no_data.svg", "ph_empty_alarm.svg", "ph_empty_page.svg"]
         var backgrounds = ["bg_dark_panel.svg", "bg_card_texture.svg", "bg_monitor_deco.svg"]
         if (devices.indexOf(fileName) >= 0)
-            return "qrc:/assets/resources/devices/" + fileName
+            return "qrc:/assets/primitives/devices/" + fileName
         if (processIcons.indexOf(fileName) >= 0)
-            return "qrc:/assets/resources/process/" + fileName
+            return "qrc:/assets/primitives/process/" + fileName
         if (icons.indexOf(fileName) >= 0)
-            return "qrc:/assets/resources/icons/" + fileName
+            return "qrc:/assets/primitives/icons/" + fileName
         if (placeholders.indexOf(fileName) >= 0)
-            return "qrc:/assets/resources/placeholders/" + fileName
+            return "qrc:/assets/primitives/placeholders/" + fileName
         if (backgrounds.indexOf(fileName) >= 0)
-            return "qrc:/assets/resources/backgrounds/" + fileName
-        return "qrc:/assets/resources/devices/" + fileName
+            return "qrc:/assets/primitives/backgrounds/" + fileName
+        return "qrc:/assets/primitives/devices/" + fileName
     }
 
     function assetUrl(fileName) {
@@ -1151,7 +1152,7 @@ ApplicationWindow {
             createDesignerNodeData("IndustrialStatusCard", "Line Status", "#38d39f", 612, 200, 220, 116, { templateRole: "status" }),
             createDesignerNodeData("IndustrialRegionPanel", "Main Region", "#2f93ff", 92, 372, 640, 220, { templateRole: "layout" }),
             createDesignerNodeData("IndustrialSideStatusPanel", "Side Summary", "#42d0c4", 1460, 172, 320, 320, { templateRole: "summary" }),
-            createDesignerNodeData("IndustrialSummaryStrip", "Bottom Summary", "#20c997", 96, 914, 720, 88, { templateRole: "summary" })
+            createDesignerNodeData("IndustrialSummaryStrip", "Bottom Summary", "#2563eb", 96, 914, 720, 88, { templateRole: "summary" })
         ]
 
         if (templateKey === "pump-station-overview") {
@@ -1786,7 +1787,7 @@ ApplicationWindow {
             props.fromAssetCatalog = true
         }
 
-        addComponent(widgetType, displayName, "#20c997", {
+        addComponent(widgetType, displayName, "#2563eb", {
             width: defaultW,
             height: defaultH,
             properties: props
@@ -1828,7 +1829,7 @@ ApplicationWindow {
             extraProps.designerEntryUri = widgetInfo.designerEntryUri || ""
         }
 
-        addComponent(widgetType, displayName, "#20c997", {
+        addComponent(widgetType, displayName, "#2563eb", {
             x: dropX,
             y: dropY,
             width: defaultW,

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+
+    <rect x="0" y="0" width="64" height="64" rx="8" fill="#0F1621"/>
+    <rect x="16" y="14" width="32" height="36" rx="6" fill="none" stroke="#E6EEF7" stroke-width="2"/>
+    <rect x="16" y="22" width="32" height="20" rx="3" fill="#1EA7FF" opacity="0.1"/>
+    <line x1="24" y1="28" x2="40" y2="28" stroke="#1EA7FF" stroke-width="2"/>
+    <line x1="24" y1="36" x2="40" y2="36" stroke="#E6EEF7" stroke-width="2" opacity="0.4"/>
+    <circle cx="32" cy="32" r="8" fill="none" stroke="#22C55E" stroke-width="2">
+      <animateTransform attributeName="transform" type="rotate" from="0 32 32" to="360 32 32" dur="3s" repeatCount="indefinite"/>
+    </circle>
+    <rect x="28" y="50" width="8" height="6" rx="1.5" fill="#0F1621" stroke="#E6EEF7" stroke-width="1.5"/>
+
+</svg>

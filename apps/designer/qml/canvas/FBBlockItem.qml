@@ -15,13 +15,13 @@ Rectangle {
     // ── 公共属性 ──
     property string fbName: "FB"
     property string fbTypeLabel: "BASIC"
-    property color accentColor: "#20c997"
+    property color accentColor: "#2563eb"
     property color inkColor: "#e6f0fb"
     property color mutedInkColor: "#8da5bf"
     property color borderColor: "#23425f"
     property color selectionColor: "#2f9cff"
     property color panelColor: "#152534"
-    property string headingFont: "Bahnschrift"
+    property string headingFont: "Segoe UI"
     property string bodyFont: "Segoe UI"
     property string monoFont: "Cascadia Mono"
 

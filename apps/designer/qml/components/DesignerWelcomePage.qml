@@ -9,11 +9,12 @@ Rectangle {
 
     property color panelColor: "#0d1d2b"
     property color panelAltColor: "#132332"
-    property color accentColor: "#2dc6ff"
+    property color accentColor: "#60a5fa"
+    property color titleColor: "#34d399"
     property color borderColor: "#214767"
     property color inkColor: "#dbe8f2"
     property color mutedInkColor: "#7e97ac"
-    property string headingFontFamily: "Bahnschrift"
+    property string headingFontFamily: "Segoe UI"
     property string bodyFontFamily: "Segoe UI"
 
     signal newProjectRequested()
@@ -35,7 +36,7 @@ Rectangle {
 
             Text {
                 text: "Huayan Designer"
-                color: accentColor
+                color: titleColor
                 font.pixelSize: 42
                 font.bold: true
                 font.family: headingFontFamily
@@ -60,7 +61,7 @@ Rectangle {
             component WelcomeButton: Rectangle {
                 id: btn
                 required property string label
-                required property string iconName
+                property string iconName: ""
                 implicitWidth: 320
                 implicitHeight: 52
                 radius: 12
@@ -110,9 +111,9 @@ Rectangle {
                 }
             }
 
-            WelcomeButton { label: "新建工程" }
-            WelcomeButton { label: "打开工程" }
-            WelcomeButton { label: "打开样例" }
+            WelcomeButton { label: "新建工程"; iconName: "new" }
+            WelcomeButton { label: "打开工程"; iconName: "open" }
+            WelcomeButton { label: "打开样例"; iconName: "sample" }
 
             Rectangle {
                 implicitHeight: 1
@@ -139,6 +140,8 @@ Rectangle {
                     ]
 
                     delegate: Rectangle {
+                        required property string name
+                        required property string path
                         Layout.fillWidth: true
                         implicitHeight: 40
                         radius: 8
@@ -162,14 +165,14 @@ Rectangle {
                                 spacing: 2
 
                                 Text {
-                                    text: modelData.name
+                                    text: name
                                     color: inkColor
                                     font.pixelSize: 13
                                     font.family: bodyFontFamily
                                 }
 
                                 Text {
-                                    text: modelData.path
+                                    text: path
                                     color: mutedInkColor
                                     font.pixelSize: 11
                                     font.family: bodyFontFamily
@@ -182,7 +185,7 @@ Rectangle {
                             hoverEnabled: true
                             onEntered: parent.color = panelAltColor
                             onExited: parent.color = "transparent"
-                            onClicked: root.openRecentRequested(modelData.path + modelData.name)
+                            onClicked: root.openRecentRequested(path + name)
                         }
                     }
                 }
@@ -193,7 +196,7 @@ Rectangle {
                     color: borderColor
                 }
 
-                WelcomeButton { label: "运行当前工程" }
+                WelcomeButton { label: "运行当前工程"; iconName: "run" }
             }
         }
 

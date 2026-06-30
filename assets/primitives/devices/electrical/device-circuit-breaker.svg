@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<rect x="0" y="0" width="64" height="64" rx="8" fill="#0F1621" stroke="#223044" stroke-width="1"/>
+  <rect x="20" y="10" width="24" height="44" rx="4" fill="none" stroke="#E6EEF7" stroke-width="2"/>
+  <rect x="24" y="16" width="16" height="32" rx="2" fill="#1EA7FF" opacity="0.15"/>
+  <line x1="28" y1="16" x2="36" y2="48" stroke="#1EA7FF" stroke-width="2.5" stroke-linecap="round"/>
+  <line x1="36" y1="16" x2="28" y2="48" stroke="#FF4D4F" stroke-width="2.5" stroke-linecap="round"/>
+  <text x="32" y="60" font-family="Arial,sans-serif" font-size="5" fill="#6B7280" text-anchor="middle">CB</text>
+</svg>

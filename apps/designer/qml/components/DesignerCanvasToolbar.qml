@@ -22,7 +22,7 @@ Rectangle {
     property color inkColor: tokens.colorTextPrimary
     property color mutedInkColor: tokens.colorTextSecondary
     property color accentColor: tokens.colorAccent
-    property string headingFontFamily: "Bahnschrift"
+    property string headingFontFamily: "Segoe UI"
     property string bodyFontFamily: "Segoe UI"
     property string monoFontFamily: "Consolas"
 
