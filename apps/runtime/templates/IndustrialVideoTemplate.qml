@@ -21,9 +21,9 @@ Item {
         { title: "Dispatch Exit", statusText: "Offline", footerText: "Cam-04  Vehicle transfer gate", state: "offline" }
     ]
     readonly property var sideSummaryItems: [
-        { title: "Valve Train", value: "Normal", note: "2 routes open", tone: root.theme.themeSuccess, iconSource: "qrc:/assets/resources/devices/dev_valve.svg" },
-        { title: "Pump Group", value: "5/6", note: "1 standby", tone: root.theme.themeAccent, iconSource: "qrc:/assets/resources/devices/dev_pump.svg" },
-        { title: "Ventilation", value: "Stable", note: "Fan group nominal", tone: root.theme.themeWarning, iconSource: "qrc:/assets/resources/devices/dev_fan.svg" }
+        { title: "Valve Train", value: "Normal", note: "2 routes open", tone: root.theme.themeSuccess, iconSource: "qrc:/assets/primitives/devices/fluid/device-valve-gate.svg" },
+        { title: "Pump Group", value: "5/6", note: "1 standby", tone: root.theme.themeAccent, iconSource: "qrc:/assets/primitives/devices/fluid/device-pump-generic.svg" },
+        { title: "Ventilation", value: "Stable", note: "Fan group nominal", tone: root.theme.themeWarning, iconSource: "qrc:/assets/primitives/devices/drive/device-fan.svg" }
     ]
     readonly property var alarmRows: [
         { time: "18:21", tag: "Cam-03", message: "Loading point obstruction suspected", state: "alarm" },

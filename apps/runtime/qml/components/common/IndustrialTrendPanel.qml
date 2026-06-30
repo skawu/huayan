@@ -8,7 +8,7 @@ Rectangle {
     property string title: ""
     property string summaryValue: ""
     property string summaryLabel: ""
-    property url trendIconSource: "qrc:/assets/resources/process/proc_flow_arrow.svg"
+    property url trendIconSource: "qrc:/assets/primitives/process/proc_flow_arrow.svg"
     property color panelColor: "#102637"
     property color lineColor: "#214767"
     property color accentColor: "#2dc6ff"

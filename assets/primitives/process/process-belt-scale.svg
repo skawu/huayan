@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Huayan 皮带秤">
+<rect x="0" y="0" width="32" height="32" rx="4" fill="#0F1621" stroke="#223044" stroke-width="1.5"/>
+<line x1="6" y1="16" x2="26" y2="16" stroke="#6B7280" stroke-width="3"/>
+<rect x="10" y="6" width="12" height="8" rx="2" fill="none" stroke="#1EA7FF" stroke-width="1.5"/>
+<path d="M12 14v4h8v-4" fill="none" stroke="#22C55E" stroke-width="1.2"/>
+</svg>
