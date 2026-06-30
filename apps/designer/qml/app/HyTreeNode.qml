@@ -15,6 +15,28 @@ ColumnLayout {
 
     spacing: 2
 
+    function iconFor(text) {
+        if (!text) return ""
+        var t = text
+        if (t.indexOf("工程") >= 0) return "\u2699" // gear
+        if (t === "设备模型" || t === "设备实例") return "\u25A4" // folder-like
+        if (t === "点位") return "\u25CF"
+        if (t === "画面") return "\u25A6"
+        if (t === "报警") return "\u26A0"
+        if (t === "趋势") return "\u25B2"
+        if (t === "通信") return "\u25A0"
+        if (t === "权限") return "\u26BF"
+        if (t.indexOf("皮带") >= 0) return "\u27A4"
+        if (t.indexOf("转载") >= 0) return "\u21C4"
+        if (t.indexOf("破碎") >= 0) return "\u26A1"
+        if (t.indexOf("水泵房") >= 0) return "\u2302"
+        if (t.indexOf("水泵") >= 0) return "\u2652"
+        if (t.indexOf("摄像") >= 0 || t.indexOf("相机") >= 0) return "\u25CE"
+        if (t.indexOf("电机") >= 0) return "\u2699"
+        if (t.indexOf("风机") >= 0) return "\u2726"
+        return "\u25A0"
+    }
+
     Rectangle {
         Layout.fillWidth: true
         implicitHeight: 26
@@ -33,6 +55,13 @@ ColumnLayout {
                 font.pixelSize: 9
                 visible: !leaf
                 Layout.preferredWidth: 12
+            }
+
+            Label {
+                text: root.iconFor(title)
+                color: active ? "#9fd3ff" : "#6a8aa8"
+                font.pixelSize: 12
+                Layout.preferredWidth: 16
             }
 
             Label {
@@ -68,12 +97,26 @@ ColumnLayout {
                 radius: 4
                 color: modelData.active ? "#153a54" : "transparent"
 
-                Label {
-                    anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
-                    text: modelData.title || ""
-                    color: modelData.active ? "#e6f0fb" : "#8da5bf"
-                    font.pixelSize: 12
-                    font.bold: modelData.active || false
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 8
+                    anchors.rightMargin: 8
+                    spacing: 6
+
+                    Label {
+                        text: root.iconFor(modelData.title)
+                        color: modelData.active ? "#9fd3ff" : "#6a8aa8"
+                        font.pixelSize: 12
+                        Layout.preferredWidth: 16
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: modelData.title || ""
+                        color: modelData.active ? "#e6f0fb" : "#8da5bf"
+                        font.pixelSize: 12
+                        font.bold: modelData.active || false
+                    }
                 }
             }
         }
