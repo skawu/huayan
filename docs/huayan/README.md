@@ -6,25 +6,27 @@
 
 ```text
 docs/huayan/
-  scenario/
-    scenario-architecture.md
-  business/
-    business-architecture.md
-    applications/
-      underground-coal-main-transport-control.md
-      fully-mechanized-mining-face-control.md
-  technical/
-    technical-architecture.md
-  contracts/
-    service-interface-contract-spec.md
+  场景架构/
+    场景架构设计说明书.md
+  业务架构/
+    业务架构设计说明书.md
+    应用场景/
+      矿山/
+        井工煤矿/
+          主运输集控应用业务说明书.md
+          综采工作面集控应用业务说明书.md
+  技术架构/
+    技术架构设计说明书.md
+  契约规范/
+    服务接口契约规范.md
 ```
 
 ## 文档说明
 
 | 目录 | 文档类型 | 定位 |
 |---|---|---|
-| `scenario/` | 场景架构文档 | 定义 Huayan 支持的行业门类、行业细类、应用场景和优先级 |
-| `business/` | 业务架构文档 | 定义应用场景的统一业务抽象方式，包括业务对象、业务能力、业务关系、业务规则和业务闭环 |
-| `business/applications/` | 应用场景业务说明书 | 定义单个应用场景的业务对象、业务能力、业务关系、业务规则、业务闭环和技术输入 |
-| `technical/` | 技术架构文档 | 定义 Huayan 模型驱动工业应用平台的分层架构、运行架构、服务架构和契约边界 |
-| `contracts/` | 接口契约规范 | 定义服务开发前需要明确的数据接口、事件接口、数据结构、错误码和版本规则 |
+| `场景架构/` | 场景架构文档 | 定义 Huayan 支持的行业门类、行业细类、应用场景和优先级 |
+| `业务架构/` | 业务架构文档 | 定义应用场景的统一业务抽象方式，包括业务对象、业务能力、业务关系、业务规则和业务闭环 |
+| `业务架构/应用场景/` | 应用场景业务说明书 | 按“行业门类/行业细类/应用场景”组织单个应用场景的业务说明 |
+| `技术架构/` | 技术架构文档 | 定义 Huayan 模型驱动工业应用平台的分层架构、运行架构、服务架构和契约边界 |
+| `契约规范/` | 接口契约规范 | 定义服务开发前需要明确的数据接口、事件接口、数据结构、错误码和版本规则 |
