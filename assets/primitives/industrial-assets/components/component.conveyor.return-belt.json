@@ -1,0 +1,22 @@
+{
+  "id": "component.conveyor.return-belt",
+  "type": "ConveyorReturnBelt",
+  "name": "皮带机回程皮带",
+  "version": "0.1.0",
+  "category": "设备组件/主运输/皮带部",
+  "description": "用于表达下部回程带和皮带闭环关系的回程皮带组件。",
+  "designerEntryUri": "qrc:/designer/qml/components/DesignerInfoCard.qml",
+  "runtimeEntryUri": "qrc:/runtime/qml/components/process/IndustrialConveyorSegment.qml",
+  "defaultSize": { "width": 320, "height": 48 },
+  "editableProperties": [
+    { "id": "title", "name": "标题", "valueType": "string", "defaultValue": "回程皮带" }
+  ],
+  "bindableProperties": [
+    { "id": "running", "name": "运行状态", "valueType": "bool" },
+    { "id": "speed", "name": "带速", "valueType": "double", "unit": "m/s" },
+    { "id": "beltDeviation", "name": "皮带跑偏", "valueType": "bool" }
+  ],
+  "actions": [
+    { "id": "inspect", "name": "检修确认", "permission": "maintainer" }
+  ]
+}
