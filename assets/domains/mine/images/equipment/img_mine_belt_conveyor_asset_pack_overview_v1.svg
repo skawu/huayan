@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1600" y2="900" gradientUnits="userSpaceOnUse"><stop stop-color="#081018"/><stop offset="1" stop-color="#132235"/></linearGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#D8E2EA"/><stop offset=".5" stop-color="#6B7D8B"/><stop offset="1" stop-color="#2A3440"/></linearGradient>
+    <linearGradient id="belt" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#252A2E"/><stop offset=".45" stop-color="#111417"/><stop offset="1" stop-color="#050607"/></linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="20" stdDeviation="18" flood-color="#000" flood-opacity=".45"/></filter>
+  </defs>
+  <rect width="1600" height="900" fill="url(#bg)"/>
+  <g opacity=".26"><path d="M0 720C220 600 380 610 560 690C770 785 960 600 1210 635C1385 660 1500 742 1600 710V900H0V720Z" fill="#0E1A25"/></g>
+  <text x="64" y="86" fill="#F7FAFC" font-family="Arial,sans-serif" font-size="42" font-weight="700">HUAYAN Conveyor System Asset Pack</text>
+  <text x="64" y="126" fill="#8DA6BA" font-family="Arial,sans-serif" font-size="22">High fidelity industrial visual assets for Designer and Runtime</text>
+  <g filter="url(#shadow)" transform="translate(80 220)">
+    <path d="M120 340H1340" stroke="#526476" stroke-width="22" stroke-linecap="round"/>
+    <path d="M160 245H1240C1320 245 1380 276 1415 322C1374 369 1315 388 1236 388H164C86 388 40 360 40 320C40 282 82 245 160 245Z" fill="url(#belt)" stroke="#AEBAC5" stroke-width="4"/>
+    <path d="M166 245C300 212 520 196 790 204H1240C1325 204 1390 242 1425 306C1372 281 1308 268 1228 268H170C105 268 62 287 40 320C46 285 90 256 166 245Z" fill="#20262B" opacity=".95"/>
+    <circle cx="85" cy="318" r="65" fill="url(#steel)" stroke="#1EA7FF" stroke-width="7"/>
+    <circle cx="1358" cy="318" r="64" fill="url(#steel)" stroke="#1EA7FF" stroke-width="7"/>
+    <g fill="#2B3A47" stroke="#9CB2C4" stroke-width="3">
+      <ellipse cx="310" cy="390" rx="28" ry="12"/><ellipse cx="440" cy="390" rx="28" ry="12"/><ellipse cx="570" cy="390" rx="28" ry="12"/><ellipse cx="700" cy="390" rx="28" ry="12"/><ellipse cx="830" cy="390" rx="28" ry="12"/><ellipse cx="960" cy="390" rx="28" ry="12"/><ellipse cx="1090" cy="390" rx="28" ry="12"/><ellipse cx="1220" cy="390" rx="28" ry="12"/>
+    </g>
+    <path d="M140 388L205 500M250 388L215 500M410 388L470 500M550 388L512 500M730 388L790 500M880 388L842 500M1060 388L1120 500M1220 388L1180 500" stroke="#1EA7FF" stroke-width="8" stroke-linecap="round"/>
+    <path d="M170 500H1300" stroke="#34536E" stroke-width="12" stroke-linecap="round"/>
+    <g transform="translate(-30 300)">
+      <rect x="0" y="70" width="170" height="82" rx="14" fill="#155F9F" stroke="#76B7E8" stroke-width="4"/>
+      <path d="M20 90H150M20 108H150M20 126H150" stroke="#0B2B45" stroke-width="6"/>
+      <rect x="170" y="88" width="80" height="50" rx="10" fill="#244D75" stroke="#76B7E8" stroke-width="4"/>
+      <path d="M250 113H318" stroke="#F3B544" stroke-width="18" stroke-linecap="round"/>
+      <circle cx="338" cy="113" r="34" fill="#26333E" stroke="#D6E2EA" stroke-width="4"/>
+      <path d="M55 152V180M145 152V180M192 138V180M0 180H245" stroke="#6B7280" stroke-width="5" stroke-linecap="round"/>
+    </g>
+    <path d="M120 210H1325" stroke="#F4B02A" stroke-width="6" stroke-linecap="round"/>
+    <path d="M160 210V175M360 210V175M560 210V175M760 210V175M960 210V175M1160 210V175M1320 210V175" stroke="#F4B02A" stroke-width="5" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(64 760)">
+    <rect width="300" height="64" rx="14" fill="#101A26" stroke="#223044"/>
+    <text x="24" y="39" fill="#22D3EE" font-family="Arial" font-size="22" font-weight="700">15+</text><text x="76" y="38" fill="#E6EEF7" font-family="Arial" font-size="17">Industrial Components</text>
+    <rect x="330" width="300" height="64" rx="14" fill="#101A26" stroke="#223044"/>
+    <text x="354" y="39" fill="#22D3EE" font-family="Arial" font-size="22" font-weight="700">40+</text><text x="410" y="38" fill="#E6EEF7" font-family="Arial" font-size="17">Icons and Symbols</text>
+    <rect x="660" width="300" height="64" rx="14" fill="#101A26" stroke="#223044"/>
+    <text x="684" y="39" fill="#22D3EE" font-family="Arial" font-size="22" font-weight="700">5</text><text x="725" y="38" fill="#E6EEF7" font-family="Arial" font-size="17">High Fidelity Boards</text>
+  </g>
+</svg>
