@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://huayan.local/schema/project-model.schema.json",
+  "title": "ProjectModel",
+  "type": "object",
+  "required": ["objects", "tags", "pages", "bindings", "actions", "rules", "events", "trends", "adapterMappings"],
+  "properties": {
+    "objects": { "type": "array", "items": { "type": "object" } },
+    "tags": { "type": "array", "items": { "type": "object" } },
+    "pages": { "type": "array", "items": { "type": "object" } },
+    "bindings": { "type": "array", "items": { "type": "object" } },
+    "actions": { "type": "array", "items": { "type": "object" } },
+    "rules": { "type": "array", "items": { "type": "object" } },
+    "events": { "type": "array", "items": { "type": "object" } },
+    "trends": { "type": "array", "items": { "type": "object" } },
+    "adapterMappings": { "type": "array", "items": { "type": "object" } }
+  },
+  "description": "Review-draft schema. 子模型字段由后续 Schema 继续细化。"
+}
