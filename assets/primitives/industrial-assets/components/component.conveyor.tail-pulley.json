@@ -1,0 +1,24 @@
+{
+  "id": "component.conveyor.tail-pulley",
+  "type": "ConveyorTailPulley",
+  "name": "皮带机尾部改向滚筒",
+  "version": "0.1.0",
+  "category": "设备组件/主运输/滚筒部",
+  "description": "用于皮带机尾部回转、改向和张紧关系表达的尾部滚筒组件。",
+  "designerEntryUri": "qrc:/designer/qml/components/DesignerInfoCard.qml",
+  "runtimeEntryUri": "qrc:/runtime/qml/components/process/IndustrialEquipmentBlock.qml",
+  "defaultSize": { "width": 150, "height": 110 },
+  "editableProperties": [
+    { "id": "title", "name": "标题", "valueType": "string", "defaultValue": "尾部滚筒" },
+    { "id": "unitName", "name": "设备编号", "valueType": "string", "defaultValue": "TP-01" }
+  ],
+  "bindableProperties": [
+    { "id": "running", "name": "运行状态", "valueType": "bool" },
+    { "id": "blocked", "name": "堵转状态", "valueType": "bool" },
+    { "id": "beltDeviation", "name": "皮带跑偏", "valueType": "bool" },
+    { "id": "temperature", "name": "轴承温度", "valueType": "double", "unit": "℃" }
+  ],
+  "actions": [
+    { "id": "inspect", "name": "检修确认", "permission": "maintainer" }
+  ]
+}
