@@ -1,0 +1,23 @@
+{
+  "id": "component.conveyor.upper-belt",
+  "type": "ConveyorUpperBelt",
+  "name": "皮带机上皮带",
+  "version": "0.1.0",
+  "category": "设备组件/主运输/皮带部",
+  "description": "用于表达承载煤流或物料的上皮带组件。",
+  "designerEntryUri": "qrc:/designer/qml/components/DesignerInfoCard.qml",
+  "runtimeEntryUri": "qrc:/runtime/qml/components/process/IndustrialConveyorSegment.qml",
+  "defaultSize": { "width": 320, "height": 60 },
+  "editableProperties": [
+    { "id": "title", "name": "标题", "valueType": "string", "defaultValue": "上皮带" }
+  ],
+  "bindableProperties": [
+    { "id": "running", "name": "运行状态", "valueType": "bool" },
+    { "id": "speed", "name": "带速", "valueType": "double", "unit": "m/s" },
+    { "id": "coalFlow", "name": "煤流状态", "valueType": "bool" },
+    { "id": "beltDeviation", "name": "皮带跑偏", "valueType": "bool" }
+  ],
+  "actions": [
+    { "id": "inspect", "name": "检修确认", "permission": "maintainer" }
+  ]
+}
