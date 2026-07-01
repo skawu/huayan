@@ -1,0 +1,72 @@
+{
+  "package": "huayan-industrial-assets",
+  "version": "0.2.0-sample",
+  "created": "2026-07-01",
+  "status": "design-review-sample",
+  "theme": "industrial-dark",
+  "designDirection": "micro-realistic industrial SVG, separated status overlay, manifest-driven semantic symbols",
+  "copyright": "self-made for Huayan project; no external images or fonts embedded",
+  "tokens": {
+    "background": ["#0b1219", "#101a26"],
+    "primary": "#4eb2ff",
+    "running": "#24d18b",
+    "stopped": "#ef5350",
+    "fault": "#f2b84b",
+    "alarm": "#ff6b6b"
+  },
+  "assets": [
+    {
+      "id": "industrial.conveyor.side.v0_2",
+      "name": "皮带机侧视工业图元 v0.2",
+      "type": "symbol",
+      "category": "transport.conveyor",
+      "priority": "P0",
+      "path": "symbols/conveyor/conveyor-side-v0.2.svg",
+      "size": {"width": 900, "height": 170},
+      "supportedStates": ["running", "stopped", "fault", "alarm", "offline"],
+      "stateStrategy": "status-overlay",
+      "statusMountPoints": [{"id": "main", "x": 804, "y": 34}, {"id": "tail", "x": 116, "y": 38}],
+      "bindableProperties": ["status", "speed", "current", "temperature", "beltDeviation", "visible", "enabled"],
+      "tags": ["煤矿", "运输", "皮带机", "输送线", "Overview"]
+    },
+    {
+      "id": "industrial.transfer_station.v0_2",
+      "name": "转载点/转运站工业图元 v0.2",
+      "type": "symbol",
+      "category": "transport.transfer_station",
+      "priority": "P0",
+      "path": "symbols/transfer-station/transfer-station-v0.2.svg",
+      "size": {"width": 420, "height": 300},
+      "supportedStates": ["normal", "fault", "blocked", "alarm", "offline"],
+      "stateStrategy": "status-overlay",
+      "statusMountPoints": [{"id": "main", "x": 347, "y": 83}],
+      "bindableProperties": ["status", "coalFlow", "blocked", "dust", "visible", "enabled"],
+      "tags": ["煤矿", "转载点", "转运站", "落煤斗", "Overview"]
+    },
+    {
+      "id": "industrial.pump_room.group.v0_2",
+      "name": "水泵房设备组工业图元 v0.2",
+      "type": "symbol-group",
+      "category": "water.pump_room",
+      "priority": "P0",
+      "path": "symbols/pump-room/pump-room-group-v0.2.svg",
+      "size": {"width": 560, "height": 280},
+      "supportedStates": ["running", "stopped", "fault", "alarm", "offline"],
+      "stateStrategy": "status-overlay-per-device",
+      "statusMountPoints": [{"id": "pumpA", "x": 318, "y": 65}, {"id": "pumpB", "x": 318, "y": 153}],
+      "bindableProperties": ["pumpA.status", "pumpA.pressure", "pumpA.current", "pumpB.status", "pumpB.pressure", "pumpB.current", "pipe.pressure", "visible", "enabled"],
+      "tags": ["水泵", "泵房", "管路", "阀门", "Overview", "PropertyInspector"]
+    },
+    {
+      "id": "overlay.status.v0_2",
+      "name": "状态叠加层 v0.2",
+      "type": "overlay",
+      "category": "status",
+      "priority": "P0",
+      "path": "overlays/status/status-overlay-v0.2.svg",
+      "size": {"width": 64, "height": 64},
+      "renderStyle": "svg-currentColor",
+      "supportedStates": ["running", "stopped", "fault", "alarm", "offline"]
+    }
+  ]
+}
