@@ -1,0 +1,21 @@
+{
+  "id": "component.conveyor.emergency-pull-rope",
+  "type": "ConveyorEmergencyPullRope",
+  "name": "皮带机急停拉绳",
+  "version": "0.1.0",
+  "category": "设备组件/主运输/安全部",
+  "description": "用于表达皮带机沿线急停拉绳、停机联锁和安全触发关系的组件。",
+  "designerEntryUri": "qrc:/designer/qml/components/DesignerInfoCard.qml",
+  "runtimeEntryUri": "qrc:/runtime/qml/components/process/IndustrialEquipmentBlock.qml",
+  "defaultSize": { "width": 280, "height": 40 },
+  "editableProperties": [
+    { "id": "title", "name": "标题", "valueType": "string", "defaultValue": "急停拉绳" }
+  ],
+  "bindableProperties": [
+    { "id": "triggered", "name": "急停触发", "valueType": "bool" },
+    { "id": "normal", "name": "正常状态", "valueType": "bool" }
+  ],
+  "actions": [
+    { "id": "reset", "name": "复位", "permission": "maintainer" }
+  ]
+}
