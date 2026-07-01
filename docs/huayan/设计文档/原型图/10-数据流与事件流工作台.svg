@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#07111c"/><stop offset="1" stop-color="#101c2a"/></linearGradient>
+    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#172638"/><stop offset="1" stop-color="#0e1825"/></linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#203449"/><stop offset="1" stop-color="#152234"/></linearGradient>
+    <filter id="shadow"><feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000" flood-opacity="0.35"/></filter>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M2,2 L10,6 L2,10 Z" fill="#33d6ff"/></marker>
+    <style>
+      .title{font-family:'Microsoft YaHei',Arial,sans-serif;font-size:30px;font-weight:700;fill:#eaf7ff}.sub{font-family:'Microsoft YaHei',Arial,sans-serif;font-size:15px;fill:#8fb3cc}.h{font-family:'Microsoft YaHei',Arial,sans-serif;font-size:18px;font-weight:700;fill:#d9f4ff}.t{font-family:'Microsoft YaHei',Arial,sans-serif;font-size:14px;fill:#b8d2e5}.s{font-family:'Microsoft YaHei',Arial,sans-serif;font-size:12px;fill:#80a3ba}.ok{fill:#22d3a6}.warn{fill:#ffb84d}.err{fill:#ff657a}.line{stroke:#33d6ff;stroke-width:2.2;fill:none;marker-end:url(#arrow);opacity:.9}.thin{stroke:#2d4a63;stroke-width:1;fill:none}.chip{fill:#0b1a29;stroke:#2f5f7a;stroke-width:1}.box{fill:url(#card);stroke:#31536b;stroke-width:1.2;rx:12;filter:url(#shadow)}.panel{fill:url(#panel);stroke:#29445d;stroke-width:1;rx:16;filter:url(#shadow)}
+    </style>
+  </defs>
+  <rect width="1600" height="900" fill="url(#bg)"/>
+  <rect x="22" y="18" width="1556" height="64" rx="14" fill="#0c1826" stroke="#25445d"/>
+  <circle cx="58" cy="50" r="18" fill="#31d6ff" opacity=".2"/><text x="84" y="46" class="title">Huayan Designer · 数据流与事件流工作台</text><text x="84" y="69" class="sub">Dataflow / Eventflow Workbench · 工程数据关系、事件链路、绑定依赖与发布风险分析</text>
+  <rect x="1240" y="31" width="118" height="36" rx="18" class="chip"/><text x="1260" y="54" class="t">工程校验中</text><circle cx="1341" cy="49" r="5" class="warn"/>
+  <rect x="1372" y="31" width="88" height="36" rx="18" class="chip"/><text x="1394" y="54" class="t">预览</text>
+  <rect x="1472" y="31" width="78" height="36" rx="18" fill="#12324a" stroke="#2aa8d8"/><text x="1494" y="54" class="t">发布</text>
+  <rect x="22" y="102" width="255" height="770" class="panel"/><text x="46" y="138" class="h">工程资源</text>
+  <rect x="45" y="158" width="208" height="34" rx="8" fill="#17304a"/><text x="62" y="180" class="t">综采工作面工程</text>
+  <text x="54" y="224" class="s">▾ 页面 Pages</text><text x="74" y="252" class="t">主监控画面</text><text x="74" y="280" class="t">告警中心</text><text x="54" y="318" class="s">▾ 设备对象 Devices</text><text x="74" y="346" class="t">Pump_Station_01</text><text x="74" y="374" class="t">Conveyor_01</text><text x="54" y="412" class="s">▾ 数据源 Data Sources</text><text x="74" y="440" class="t">OPC_UA_Main</text><text x="74" y="468" class="t">Modbus_Pump</text><text x="54" y="506" class="s">▾ Tag / Action / Alarm</text><text x="74" y="534" class="t">压力、液位、电流</text><text x="74" y="562" class="t">启停动作、联锁</text>
+  <rect x="303" y="102" width="990" height="770" class="panel"/><text x="330" y="138" class="h">关系画布</text><text x="450" y="138" class="sub">数据源 → Tag → 设备对象 → 页面组件 → 事件 / 告警 / 趋势 / 动作</text>
+  <rect x="340" y="190" width="180" height="86" class="box"/><text x="364" y="224" class="h">数据源</text><text x="364" y="250" class="t">OPC_UA_Main</text>
+  <rect x="340" y="345" width="180" height="86" class="box"/><text x="364" y="379" class="h">Modbus 网关</text><text x="364" y="405" class="t">Pump_PLC</text>
+  <rect x="600" y="165" width="200" height="105" class="box"/><text x="626" y="201" class="h">Tag 集合</text><text x="626" y="228" class="t">pressure_pv</text><text x="626" y="252" class="t">level_pv / motor_i</text>
+  <rect x="600" y="340" width="200" height="105" class="box"/><text x="626" y="376" class="h">事件触发</text><text x="626" y="403" class="t">越限 / 状态变化</text><text x="626" y="427" class="t">动作反馈</text>
+  <rect x="890" y="165" width="205" height="105" class="box"/><text x="916" y="201" class="h">设备对象</text><text x="916" y="228" class="t">Pump_01</text><text x="916" y="252" class="t">Tank_01 / Valve_01</text>
+  <rect x="890" y="340" width="205" height="105" class="box"/><text x="916" y="376" class="h">页面组件</text><text x="916" y="403" class="t">泵组卡片 / 液位槽</text><text x="916" y="427" class="t">启停按钮 / 趋势图</text>
+  <rect x="1130" y="165" width="120" height="70" rx="10" fill="#14253a" stroke="#3f6682"/><text x="1155" y="197" class="h">告警</text><text x="1153" y="219" class="s">高压越限</text>
+  <rect x="1130" y="270" width="120" height="70" rx="10" fill="#14253a" stroke="#3f6682"/><text x="1155" y="302" class="h">趋势</text><text x="1153" y="324" class="s">压力曲线</text>
+  <rect x="1130" y="375" width="120" height="70" rx="10" fill="#14253a" stroke="#3f6682"/><text x="1155" y="407" class="h">动作</text><text x="1153" y="429" class="s">启停控制</text>
+  <path class="line" d="M520 233 C555 225 565 220 600 218"/><path class="line" d="M520 388 C555 390 565 394 600 394"/><path class="line" d="M800 218 C835 210 850 208 890 216"/><path class="line" d="M800 394 C840 392 856 390 890 392"/><path class="line" d="M1095 215 C1110 205 1115 200 1130 199"/><path class="line" d="M1095 392 C1112 350 1120 315 1130 305"/><path class="line" d="M1095 392 C1112 397 1118 404 1130 410"/><path class="line" d="M700 270 C730 310 760 335 890 392"/>
+  <rect x="340" y="540" width="910" height="245" rx="14" fill="#0b1724" stroke="#2b4a63"/><text x="365" y="575" class="h">链路检查结果</text>
+  <rect x="365" y="600" width="270" height="58" rx="10" fill="#142437"/><circle cx="390" cy="629" r="7" class="ok"/><text x="410" y="624" class="t">pressure_pv 已绑定到液位/压力组件</text><text x="410" y="645" class="s">数据源、Tag、组件链路完整</text>
+  <rect x="660" y="600" width="270" height="58" rx="10" fill="#142437"/><circle cx="685" cy="629" r="7" class="warn"/><text x="705" y="624" class="t">启停动作缺少二次确认</text><text x="705" y="645" class="s">建议跳转到绑定与动作编辑器</text>
+  <rect x="955" y="600" width="270" height="58" rx="10" fill="#142437"/><circle cx="980" cy="629" r="7" class="err"/><text x="1000" y="624" class="t">alarm_high_pressure 缺少处置角色</text><text x="1000" y="645" class="s">发布前阻断</text>
+  <polyline points="365,720 430,690 500,710 570,660 650,685 730,640 810,670 890,620 970,660 1040,630 1130,650 1225,610" fill="none" stroke="#33d6ff" stroke-width="3"/>
+  <rect x="1318" y="102" width="260" height="770" class="panel"/><text x="1342" y="138" class="h">属性与建议</text>
+  <text x="1342" y="180" class="s">选中节点</text><rect x="1340" y="196" width="210" height="62" rx="10" fill="#13263a"/><text x="1360" y="225" class="t">启停动作链路</text><text x="1360" y="246" class="s">Action: pump_start</text>
+  <text x="1342" y="300" class="s">关联资源</text><text x="1360" y="330" class="t">页面：主监控画面</text><text x="1360" y="358" class="t">组件：StartButton_01</text><text x="1360" y="386" class="t">权限：Operator</text>
+  <text x="1342" y="440" class="s">修复建议</text><rect x="1340" y="458" width="210" height="86" rx="10" fill="#142437" stroke="#3b617c"/><text x="1360" y="488" class="t">增加二次确认</text><text x="1360" y="512" class="s">绑定 Operator 角色</text><text x="1360" y="534" class="s">启用联锁检查</text>
+  <rect x="1340" y="725" width="94" height="38" rx="19" fill="#12324a" stroke="#2aa8d8"/><text x="1360" y="750" class="t">应用建议</text><rect x="1450" y="725" width="92" height="38" rx="19" class="chip"/><text x="1472" y="750" class="t">定位问题</text>
+</svg>
