@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="860" viewBox="0 0 1440 860">
+  <defs><style>.bg{fill:#081018}.panel{fill:#0f1720;stroke:#263d52}.panel2{fill:#101a26;stroke:#263d52}.text{font-family:'Microsoft YaHei',Arial,sans-serif;fill:#d7ecff;font-size:18px}.small{font-family:'Microsoft YaHei',Arial,sans-serif;fill:#8da6ba;font-size:14px}.line{stroke:#263d52;stroke-width:1}.blue{fill:#4eb2ff}.green{fill:#24d18b}.warn{fill:#f2b84b}.red{fill:#ef5350}.grid{stroke:#1b2b39;stroke-width:1}.asset{fill:none;stroke:#9fb2c0;stroke-width:3}.belt{fill:#11171d;stroke:#c8d2da;stroke-width:3}.guard{stroke:#f0b429;stroke-width:3;fill:none}.mount{fill:#4eb2ff;stroke:#d7ecff;stroke-width:2}</style></defs>
+  <rect width="1440" height="860" class="bg"/>
+  <rect x="0" y="0" width="1440" height="56" fill="#0b1219"/>
+  <text x="24" y="35" class="text">Huayan Designer｜皮带机结构预览 v0.4-realistic</text>
+  <rect x="0" y="56" width="260" height="804" class="panel"/>
+  <rect x="1180" y="56" width="260" height="804" class="panel"/>
+  <rect x="260" y="56" width="920" height="804" fill="#0a1118"/>
+  <g opacity=".55">
+    <path d="M280 96 H1160 M280 136 H1160 M280 176 H1160 M280 216 H1160 M280 256 H1160 M280 296 H1160 M280 336 H1160 M280 376 H1160 M280 416 H1160 M280 456 H1160 M280 496 H1160 M280 536 H1160 M280 576 H1160 M280 616 H1160 M280 656 H1160 M280 696 H1160 M280 736 H1160 M280 776 H1160" class="grid"/>
+    <path d="M300 76 V820 M340 76 V820 M380 76 V820 M420 76 V820 M460 76 V820 M500 76 V820 M540 76 V820 M580 76 V820 M620 76 V820 M660 76 V820 M700 76 V820 M740 76 V820 M780 76 V820 M820 76 V820 M860 76 V820 M900 76 V820 M940 76 V820 M980 76 V820 M1020 76 V820 M1060 76 V820 M1100 76 V820 M1140 76 V820" class="grid"/>
+  </g>
+  <text x="22" y="95" class="text">结构图层</text>
+  <text x="28" y="130" class="small">base-frame</text><text x="28" y="158" class="small">belt-upper</text><text x="28" y="186" class="small">belt-return</text><text x="28" y="214" class="small">idler-groups</text><text x="28" y="242" class="small">drive-unit</text><text x="28" y="270" class="small">tail-unit</text><text x="28" y="298" class="small">guard-rail</text><text x="28" y="326" class="small">safety-signs</text><text x="28" y="354" class="small">coal-flow</text><text x="28" y="382" class="small">shadow</text>
+  <text x="1200" y="95" class="text">状态挂载点</text>
+  <text x="1204" y="132" class="small">drive：驱动部状态</text><text x="1204" y="162" class="small">belt-middle：煤流/速度</text><text x="1204" y="192" class="small">tail：跑偏/堵转</text><text x="1204" y="222" class="small">guard：急停/检修</text><text x="1204" y="252" class="small">foundation：基础异常</text>
+  <rect x="290" y="610" width="860" height="46" rx="10" fill="#11202c" stroke="#263d52"/>
+  <text x="315" y="640" class="small">画布验证：资产放入深色画布后必须仍能识别驱动部、托辊节奏、回程带、支腿基础和护栏急停。</text>
+  <g transform="translate(312 300) scale(.55)">
+    <path d="M210 500 H1680" stroke="#445c6e" stroke-width="10" stroke-linecap="round"/>
+    <path d="M235 396 H1660" class="asset"/><path d="M245 396 L215 500 M330 396 L360 500 M560 396 L525 500 M635 396 L660 500 M865 396 L835 500 M940 396 L965 500 M1165 396 L1138 500 M1240 396 L1268 500 M1468 396 L1442 500 M1545 396 L1570 500" class="asset"/>
+    <path d="M290 238 C390 198 560 188 760 195 H1450 C1538 195 1605 212 1645 248 C1608 288 1530 305 1438 305 H760 C560 303 390 282 290 238 Z" class="belt"/>
+    <path d="M320 345 H1585 C1535 374 1440 386 1325 386 H510 C420 386 355 374 320 345 Z" fill="#0d1115" stroke="#7f909d" stroke-width="3"/>
+    <circle cx="292" cy="270" r="58" fill="#354b5c" stroke="#d6e2ea" stroke-width="4"/><circle cx="1608" cy="270" r="56" fill="#354b5c" stroke="#d6e2ea" stroke-width="4"/>
+    <g fill="#263a49" stroke="#9fb2c0" stroke-width="3"><ellipse cx="520" cy="318" rx="26" ry="12"/><ellipse cx="630" cy="318" rx="26" ry="12"/><ellipse cx="740" cy="318" rx="26" ry="12"/><ellipse cx="850" cy="318" rx="26" ry="12"/><ellipse cx="960" cy="318" rx="26" ry="12"/><ellipse cx="1070" cy="318" rx="26" ry="12"/><ellipse cx="1180" cy="318" rx="26" ry="12"/><ellipse cx="1290" cy="318" rx="26" ry="12"/><ellipse cx="1400" cy="318" rx="26" ry="12"/></g>
+    <g transform="translate(70 245)"><rect x="0" y="94" width="235" height="38" rx="8" fill="#2a3d4b" stroke="#b8c8d4" stroke-width="4"/><rect x="28" y="24" width="132" height="76" rx="14" fill="#2a3d4b" stroke="#b8c8d4" stroke-width="4"/><rect x="170" y="35" width="82" height="64" rx="10" fill="#2a3d4b" stroke="#b8c8d4" stroke-width="4"/></g>
+    <path d="M455 210 H1490 M455 210 V250 M565 210 V250 M675 210 V250 M785 210 V250 M895 210 V250 M1005 210 V250 M1115 210 V250 M1225 210 V250 M1335 210 V250 M1445 210 V250" class="guard"/>
+    <circle cx="230" cy="150" r="14" class="mount"/><circle cx="1000" cy="154" r="14" class="mount"/><circle cx="1660" cy="150" r="14" class="mount"/><circle cx="960" cy="248" r="12" class="mount"/><circle cx="950" cy="505" r="12" class="mount"/>
+  </g>
+</svg>

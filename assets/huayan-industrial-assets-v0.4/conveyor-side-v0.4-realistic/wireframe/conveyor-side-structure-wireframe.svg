@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="620" viewBox="0 0 1920 620">
+  <defs>
+    <style>
+      .bg{fill:#0b1219}.panel{fill:#101a26;stroke:#263d52;stroke-width:2}.axis{stroke:#274057;stroke-width:2;stroke-dasharray:8 8}.frame{fill:none;stroke:#9fb2c0;stroke-width:5;stroke-linejoin:round}.steel{fill:#2a3d4b;stroke:#b8c8d4;stroke-width:4}.belt{fill:#171b1f;stroke:#c8d2da;stroke-width:5}.belt2{fill:#0d1115;stroke:#7f909d;stroke-width:4}.roller{fill:#354b5c;stroke:#d6e2ea;stroke-width:4}.idler{fill:#263a49;stroke:#9fb2c0;stroke-width:3}.guard{fill:none;stroke:#f0b429;stroke-width:5;stroke-linecap:round}.safety{fill:none;stroke:#e35d4f;stroke-width:3;stroke-dasharray:12 10}.mount{fill:#4eb2ff;stroke:#d7ecff;stroke-width:3}.label{font-family:'Microsoft YaHei',Arial,sans-serif;font-size:24px;fill:#d7ecff}.small{font-family:'Microsoft YaHei',Arial,sans-serif;font-size:18px;fill:#9fb2c0}.tag{font-family:'Microsoft YaHei',Arial,sans-serif;font-size:18px;fill:#0b1219}.dim{fill:#7f93a4}.warn{fill:#f2b84b}.red{fill:#ef5350}.green{fill:#24d18b}
+    </style>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M0,0 L12,6 L0,12 z" fill="#4eb2ff"/></marker>
+  </defs>
+  <rect width="1920" height="620" class="bg"/>
+  <rect x="30" y="30" width="1860" height="560" rx="22" class="panel"/>
+  <text x="60" y="78" class="label">皮带机侧视图 v0.4-realistic｜结构线稿（结构优先，不做旧）</text>
+  <text x="60" y="112" class="small">目标：固定真实矿山/煤矿重载皮带机的形状、结构、布局、工艺关系与状态挂载点</text>
+
+  <!-- segment guides -->
+  <line x1="460" y1="130" x2="460" y2="545" class="axis"/>
+  <line x1="1515" y1="130" x2="1515" y2="545" class="axis"/>
+  <text x="160" y="150" class="small">A 头部驱动段 22%</text>
+  <text x="860" y="150" class="small">B 中部承载段 58%</text>
+  <text x="1590" y="150" class="small">C 尾部改向段 20%</text>
+
+  <!-- foundation -->
+  <path d="M210 500 H1680" stroke="#445c6e" stroke-width="10" stroke-linecap="round"/>
+  <rect x="210" y="510" width="150" height="28" rx="6" class="steel"/>
+  <rect x="510" y="510" width="130" height="28" rx="6" class="steel"/>
+  <rect x="810" y="510" width="130" height="28" rx="6" class="steel"/>
+  <rect x="1110" y="510" width="130" height="28" rx="6" class="steel"/>
+  <rect x="1410" y="510" width="130" height="28" rx="6" class="steel"/>
+  <text x="62" y="534" class="small">基础座 / 地脚</text>
+
+  <!-- frame and legs -->
+  <path d="M235 396 H1660" class="frame"/>
+  <path d="M245 396 L215 500 M330 396 L360 500 M560 396 L525 500 M635 396 L660 500 M865 396 L835 500 M940 396 L965 500 M1165 396 L1138 500 M1240 396 L1268 500 M1468 396 L1442 500 M1545 396 L1570 500" class="frame"/>
+  <text x="82" y="410" class="small">主梁 / 横梁 / 支腿</text>
+
+  <!-- belt upper and return belt -->
+  <path d="M290 238 C390 198 560 188 760 195 H1450 C1538 195 1605 212 1645 248 C1608 288 1530 305 1438 305 H760 C560 303 390 282 290 238 Z" class="belt"/>
+  <path d="M320 345 H1585 C1535 374 1440 386 1325 386 H510 C420 386 355 374 320 345 Z" class="belt2"/>
+  <path d="M420 215 C690 180 1070 184 1430 205" fill="none" stroke="#2f3640" stroke-width="18" opacity=".65"/>
+  <text x="655" y="226" class="small">上皮带：有厚度，表现承载段</text>
+  <text x="665" y="380" class="small">回程皮带：表现闭环关系</text>
+
+  <!-- rollers -->
+  <circle cx="292" cy="270" r="58" class="roller"/>
+  <circle cx="1608" cy="270" r="56" class="roller"/>
+  <circle cx="292" cy="270" r="28" fill="#17222b" stroke="#9fb2c0" stroke-width="3"/>
+  <circle cx="1608" cy="270" r="27" fill="#17222b" stroke="#9fb2c0" stroke-width="3"/>
+  <text x="208" y="210" class="small">驱动滚筒</text>
+  <text x="1525" y="210" class="small">尾滚筒 / 改向滚筒</text>
+
+  <!-- idler groups -->
+  <g>
+    <g transform="translate(520 318)"><ellipse cx="0" cy="0" rx="26" ry="12" class="idler"/><ellipse cx="-36" cy="-18" rx="22" ry="10" class="idler" transform="rotate(-18)"/><ellipse cx="36" cy="-18" rx="22" ry="10" class="idler" transform="rotate(18)"/></g>
+    <g transform="translate(630 318)"><ellipse cx="0" cy="0" rx="26" ry="12" class="idler"/><ellipse cx="-36" cy="-18" rx="22" ry="10" class="idler" transform="rotate(-18)"/><ellipse cx="36" cy="-18" rx="22" ry="10" class="idler" transform="rotate(18)"/></g>
+    <g transform="translate(740 318)"><ellipse cx="0" cy="0" rx="26" ry="12" class="idler"/><ellipse cx="-36" cy="-18" rx="22" ry="10" class="idler" transform="rotate(-18)"/><ellipse cx="36" cy="-18" rx="22" ry="10" class="idler" transform="rotate(18)"/></g>
+    <g transform="translate(850 318)"><ellipse cx="0" cy="0" rx="26" ry="12" class="idler"/><ellipse cx="-36" cy="-18" rx="22" ry="10" class="idler" transform="rotate(-18)"/><ellipse cx="36" cy="-18" rx="22" ry="10" class="idler" transform="rotate(18)"/></g>
+    <g transform="translate(960 318)"><ellipse cx="0" cy="0" rx="26" ry="12" class="idler"/><ellipse cx="-36" cy="-18" rx="22" ry="10" class="idler" transform="rotate(-18)"/><ellipse cx="36" cy="-18" rx="22" ry="10" class="idler" transform="rotate(18)"/></g>
+    <g transform="translate(1070 318)"><ellipse cx="0" cy="0" rx="26" ry="12" class="idler"/><ellipse cx="-36" cy="-18" rx="22" ry="10" class="idler" transform="rotate(-18)"/><ellipse cx="36" cy="-18" rx="22" ry="10" class="idler" transform="rotate(18)"/></g>
+    <g transform="translate(1180 318)"><ellipse cx="0" cy="0" rx="26" ry="12" class="idler"/><ellipse cx="-36" cy="-18" rx="22" ry="10" class="idler" transform="rotate(-18)"/><ellipse cx="36" cy="-18" rx="22" ry="10" class="idler" transform="rotate(18)"/></g>
+    <g transform="translate(1290 318)"><ellipse cx="0" cy="0" rx="26" ry="12" class="idler"/><ellipse cx="-36" cy="-18" rx="22" ry="10" class="idler" transform="rotate(-18)"/><ellipse cx="36" cy="-18" rx="22" ry="10" class="idler" transform="rotate(18)"/></g>
+    <g transform="translate(1400 318)"><ellipse cx="0" cy="0" rx="26" ry="12" class="idler"/><ellipse cx="-36" cy="-18" rx="22" ry="10" class="idler" transform="rotate(-18)"/><ellipse cx="36" cy="-18" rx="22" ry="10" class="idler" transform="rotate(18)"/></g>
+  </g>
+  <text x="900" y="345" class="small">槽型托辊组：重复机械节奏，不能简化成圆点</text>
+
+  <!-- drive unit -->
+  <g transform="translate(70 245)">
+    <rect x="0" y="94" width="235" height="38" rx="8" class="steel"/>
+    <rect x="28" y="24" width="132" height="76" rx="14" class="steel"/>
+    <path d="M48 42 H138 M48 58 H138 M48 74 H138" stroke="#1b2b36" stroke-width="4"/>
+    <rect x="170" y="35" width="82" height="64" rx="10" class="steel"/>
+    <path d="M252 66 H335" stroke="#b8c8d4" stroke-width="18" stroke-linecap="round"/>
+    <rect x="250" y="48" width="72" height="36" rx="8" fill="#223746" stroke="#b8c8d4" stroke-width="4"/>
+  </g>
+  <text x="82" y="240" class="small">电机 + 减速机 + 联轴器/防护罩 + 驱动底座</text>
+
+  <!-- guardrail and safety cable -->
+  <path d="M455 210 H1490" class="guard"/>
+  <path d="M455 210 V250 M565 210 V250 M675 210 V250 M785 210 V250 M895 210 V250 M1005 210 V250 M1115 210 V250 M1225 210 V250 M1335 210 V250 M1445 210 V250" class="guard"/>
+  <path d="M470 185 H1468" class="safety"/>
+  <rect x="970" y="166" width="92" height="28" rx="6" fill="#f2b84b"/>
+  <text x="985" y="187" class="tag">急停拉绳</text>
+  <text x="1015" y="204" class="small">护栏 / 急停 / 安全标识</text>
+
+  <!-- coal flow optional -->
+  <path d="M465 206 C720 178 1040 181 1320 198" stroke="#4eb2ff" stroke-width="5" fill="none" marker-end="url(#arrow)" opacity=".9"/>
+  <text x="1340" y="194" class="small">煤流方向</text>
+
+  <!-- mount points -->
+  <circle cx="230" cy="150" r="14" class="mount"/>
+  <text x="250" y="158" class="small">drive</text>
+  <circle cx="1000" cy="154" r="14" class="mount"/>
+  <text x="1020" y="162" class="small">belt-middle</text>
+  <circle cx="1660" cy="150" r="14" class="mount"/>
+  <text x="1680" y="158" class="small">tail</text>
+  <circle cx="960" cy="248" r="12" class="mount"/>
+  <text x="980" y="256" class="small">guard</text>
+  <circle cx="950" cy="505" r="12" class="mount"/>
+  <text x="970" y="513" class="small">foundation</text>
+
+  <!-- legend -->
+  <rect x="60" y="560" width="1780" height="1" fill="#263d52"/>
+  <text x="60" y="588" class="small">验收重点：驱动部可辨识、托辊节奏明确、上带/回程带闭环关系清楚、支腿与基础座明确、护栏/急停/安全标识存在、状态挂载点不遮挡关键结构。</text>
+</svg>
