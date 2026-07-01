@@ -1,0 +1,21 @@
+{
+  "id": "component.conveyor.main-frame",
+  "type": "ConveyorMainFrame",
+  "name": "皮带机主机架",
+  "version": "0.1.0",
+  "category": "设备组件/主运输/机架部",
+  "description": "用于表达皮带机主梁、横梁和斜撑结构的主机架组件。",
+  "designerEntryUri": "qrc:/designer/qml/components/DesignerInfoCard.qml",
+  "runtimeEntryUri": "qrc:/runtime/qml/components/process/IndustrialEquipmentBlock.qml",
+  "defaultSize": { "width": 360, "height": 120 },
+  "editableProperties": [
+    { "id": "title", "name": "标题", "valueType": "string", "defaultValue": "主机架" }
+  ],
+  "bindableProperties": [
+    { "id": "normal", "name": "正常状态", "valueType": "bool" },
+    { "id": "maintenance", "name": "检修状态", "valueType": "bool" }
+  ],
+  "actions": [
+    { "id": "inspect", "name": "检修确认", "permission": "maintainer" }
+  ]
+}
