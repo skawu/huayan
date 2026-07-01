@@ -1,0 +1,24 @@
+{
+  "id": "component.conveyor.coupling",
+  "type": "ConveyorCoupling",
+  "name": "皮带机联轴器",
+  "version": "0.1.0",
+  "category": "设备组件/主运输/驱动部",
+  "description": "用于表达电机、减速机与驱动滚筒轴之间机械连接关系的联轴器或液力耦合器组件。",
+  "designerEntryUri": "qrc:/designer/qml/components/DesignerInfoCard.qml",
+  "runtimeEntryUri": "qrc:/runtime/qml/components/process/IndustrialEquipmentBlock.qml",
+  "defaultSize": { "width": 120, "height": 80 },
+  "editableProperties": [
+    { "id": "title", "name": "标题", "valueType": "string", "defaultValue": "联轴器" },
+    { "id": "unitName", "name": "设备编号", "valueType": "string", "defaultValue": "C-01" }
+  ],
+  "bindableProperties": [
+    { "id": "connected", "name": "连接状态", "valueType": "bool" },
+    { "id": "fault", "name": "故障状态", "valueType": "bool" },
+    { "id": "temperature", "name": "温度", "valueType": "double", "unit": "℃" },
+    { "id": "vibration", "name": "振动", "valueType": "double", "unit": "mm/s" }
+  ],
+  "actions": [
+    { "id": "inspect", "name": "检修确认", "permission": "maintainer" }
+  ]
+}
