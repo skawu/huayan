@@ -1,0 +1,21 @@
+{
+  "id": "component.conveyor.leg-set",
+  "type": "ConveyorLegSet",
+  "name": "皮带机支腿组",
+  "version": "0.1.0",
+  "category": "设备组件/主运输/机架部",
+  "description": "用于表达皮带机支撑腿、横撑和落地支撑关系的支腿组组件。",
+  "designerEntryUri": "qrc:/designer/qml/components/DesignerInfoCard.qml",
+  "runtimeEntryUri": "qrc:/runtime/qml/components/process/IndustrialEquipmentBlock.qml",
+  "defaultSize": { "width": 120, "height": 140 },
+  "editableProperties": [
+    { "id": "title", "name": "标题", "valueType": "string", "defaultValue": "支腿组" }
+  ],
+  "bindableProperties": [
+    { "id": "normal", "name": "正常状态", "valueType": "bool" },
+    { "id": "foundationAbnormal", "name": "基础异常", "valueType": "bool" }
+  ],
+  "actions": [
+    { "id": "inspect", "name": "检修确认", "permission": "maintainer" }
+  ]
+}
