@@ -1,0 +1,82 @@
+{
+  "id": "component.conveyor.motor",
+  "type": "ConveyorMotor",
+  "name": "皮带机驱动电机",
+  "version": "0.1.0",
+  "category": "设备组件/主运输/驱动部",
+  "description": "用于皮带机驱动部的电机组件，支持运行、电流、温度、振动和启停动作绑定。",
+  "designerEntryUri": "qrc:/designer/qml/components/DesignerInfoCard.qml",
+  "runtimeEntryUri": "qrc:/runtime/qml/components/process/IndustrialEquipmentBlock.qml",
+  "defaultSize": {
+    "width": 180,
+    "height": 120
+  },
+  "editableProperties": [
+    {
+      "id": "title",
+      "name": "标题",
+      "valueType": "string",
+      "defaultValue": "驱动电机"
+    },
+    {
+      "id": "unitName",
+      "name": "设备编号",
+      "valueType": "string",
+      "defaultValue": "M-01"
+    },
+    {
+      "id": "ratedPower",
+      "name": "额定功率",
+      "valueType": "double",
+      "defaultValue": 55,
+      "unit": "kW"
+    }
+  ],
+  "bindableProperties": [
+    {
+      "id": "running",
+      "name": "运行状态",
+      "valueType": "bool"
+    },
+    {
+      "id": "fault",
+      "name": "故障状态",
+      "valueType": "bool"
+    },
+    {
+      "id": "current",
+      "name": "电流",
+      "valueType": "double",
+      "unit": "A"
+    },
+    {
+      "id": "temperature",
+      "name": "温度",
+      "valueType": "double",
+      "unit": "℃"
+    },
+    {
+      "id": "vibration",
+      "name": "振动",
+      "valueType": "double",
+      "unit": "mm/s"
+    }
+  ],
+  "actions": [
+    {
+      "id": "start",
+      "name": "启动",
+      "permission": "operator"
+    },
+    {
+      "id": "stop",
+      "name": "停止",
+      "permission": "operator"
+    },
+    {
+      "id": "reset",
+      "name": "复位",
+      "permission": "maintainer"
+    }
+  ]
+}
