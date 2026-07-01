@@ -63,7 +63,7 @@ ApplicationWindow {
     property int themeIndex: 0
     property string activeSidebarSection: "project"
     property bool bottomPanelVisible: true
-    property string designerState: "welcome"
+    property string designerState: "overview"
 
     /// @brief Offline/Online mode indicator.
     /// Reflects the MqttConnectionManager connection state:
@@ -3444,7 +3444,8 @@ ApplicationWindow {
     StackView {
         id: mainStack
         anchors.fill: parent
-        initialItem: designerState === "welcome" ? welcomePage : editorPage
+        initialItem: designerState === "welcome" ? welcomePage : 
+                      designerState === "overview" ? overviewPage : editorPage
         replaceEnter: Transition {
             PropertyAnimation {
                 property: "opacity"
@@ -3499,6 +3500,88 @@ ApplicationWindow {
                 onRunProjectRequested: {
                     if (currentProjectFile.length > 0) {
                         statusMessage = "Running project..."
+                    }
+                }
+            }
+        }
+
+        Component {
+            id: overviewPage
+
+            Rectangle {
+                anchors.fill: parent
+                color: Qt.darker(panel, 1.08)
+                clip: true
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    spacing: 0
+
+                    // Back button bar
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 40
+                        color: panel
+                        border.width: 1
+                        border.color: border
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 12
+                            spacing: 8
+
+                            Button {
+                                text: "← 回到欢迎页"
+                                implicitHeight: 28
+                                flat: true
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: highlight
+                                    font.pixelSize: 12
+                                    font.family: "Segoe UI"
+                                }
+                                background: Rectangle {
+                                    radius: 4
+                                    color: parent.hovered ? "#1a3854" : "transparent"
+                                }
+                                onClicked: designerState = "welcome"
+                            }
+
+                            Item { Layout.fillWidth: true }
+
+                            Text {
+                                text: "Huayan Designer · 煤矿皮带运输总览"
+                                color: muted
+                                font.pixelSize: 12
+                                font.family: "Segoe UI"
+                                font.bold: true
+                            }
+                        }
+                    }
+
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+
+                        DesignerComponents.DesignerOverviewScene {
+                            id: overviewScene
+                            anchors.centerIn: parent
+                            width: 1920
+                            height: 1080
+                            scale: Math.min(parent.width / 1920, parent.height / 1080)
+                            inkColor: designerWindow.ink
+                            mutedInkColor: designerWindow.mutedInk
+                            panelColor: designerWindow.panel
+                            panelAltColor: designerWindow.panelAlt
+                            panelSoftColor: designerWindow.panelSoft
+                            borderColor: designerWindow.border
+                            accentColor: designerWindow.accent
+                            highlightColor: designerWindow.highlight
+                            headingFontFamily: designerWindow.headingFont
+                            bodyFontFamily: designerWindow.bodyFont
+                            monoFontFamily: designerWindow.monoFont
+                        }
                     }
                 }
             }
@@ -3562,7 +3645,7 @@ ApplicationWindow {
         anchors.bottom: parent.bottom
         height: 20
         color: "#0f1a25"
-        visible: designerState !== "welcome"
+        visible: designerState !== "welcome" && designerState !== "overview"
 
         RowLayout {
             anchors.fill: parent
@@ -3638,6 +3721,8 @@ ApplicationWindow {
         function onDesignerStateChanged() {
             if (designerState === "welcome") {
                 mainStack.replace(welcomePage)
+            } else if (designerState === "overview") {
+                mainStack.replace(overviewPage)
             } else {
                 mainStack.replace(modeOnline ? onlineEditorPage : editorPage)
             }
@@ -3650,7 +3735,7 @@ ApplicationWindow {
         function onConnectionStateChanged() {
             var wasOnline = modeOnline
             modeOnline = (MqttConnectionManager.connectionState === 2)
-            if (modeOnline !== wasOnline && designerState !== "welcome") {
+            if (modeOnline !== wasOnline && designerState !== "welcome" && designerState !== "overview") {
                 mainStack.replace(modeOnline ? onlineEditorPage : editorPage)
             }
             if (modeOnline) {
@@ -3699,7 +3784,7 @@ ApplicationWindow {
             rebuildAssetModel()
             loadComponents(pages[0].items)
             fitCanvasToViewport()
-            if (designerState === "welcome") {
+            if (designerState === "welcome" || designerState === "overview") {
                 designerState = "editor"
             }
             projectDirty = true
@@ -3718,7 +3803,7 @@ ApplicationWindow {
                 rebuildAssetModel()
                 loadComponents(pages[0].items)
                 fitCanvasToViewport()
-                if (designerState === "welcome") {
+                if (designerState === "welcome" || designerState === "overview") {
                     designerState = "editor"
                 }
             }
