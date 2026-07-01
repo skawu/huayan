@@ -1,0 +1,91 @@
+openapi: 3.1.0
+info:
+  title: hy-service-engineering-project API
+  version: 0.1.0
+  status: review-draft
+paths:
+  /engineering/projects:
+    post:
+      operationId: CreateProject
+      summary: Create project
+      x-permission: project:create
+      responses:
+        '200':
+          description: Project summary
+    get:
+      operationId: ListProjects
+      summary: List projects
+      x-permission: project:read
+      responses:
+        '200':
+          description: Project list
+  /engineering/projects/{projectId}:
+    get:
+      operationId: GetProject
+      summary: Get project document
+      x-permission: project:read
+      responses:
+        '200':
+          description: Project document
+    patch:
+      operationId: UpdateProjectModel
+      summary: Update project model
+      x-permission: project:update
+      responses:
+        '200':
+          description: Project update result
+  /engineering/projects/{projectId}/validate:
+    post:
+      operationId: ValidateProject
+      summary: Validate project
+      x-permission: project:validate
+      responses:
+        '200':
+          description: Validation result
+  /engineering/projects/{projectId}/snapshot:
+    post:
+      operationId: GenerateProjectSnapshot
+      summary: Generate project snapshot
+      x-permission: project:snapshot
+      responses:
+        '200':
+          description: Project snapshot
+components:
+  schemas:
+    CreateProjectRequest:
+      type: object
+      required: [projectName]
+      properties:
+        projectName:
+          type: string
+        description:
+          type: string
+        initMode:
+          type: string
+          enum: [blank, asset-package]
+        assetPackageRef:
+          type: string
+    ProjectSummary:
+      type: object
+      required: [projectId, projectName, currentRevision, status]
+      properties:
+        projectId:
+          type: string
+        projectName:
+          type: string
+        currentRevision:
+          type: integer
+        status:
+          type: string
+    ErrorResponse:
+      type: object
+      required: [code, category, message, requestId]
+      properties:
+        code:
+          type: string
+        category:
+          type: string
+        message:
+          type: string
+        requestId:
+          type: string
