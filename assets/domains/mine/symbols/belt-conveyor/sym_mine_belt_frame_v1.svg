@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="180" viewBox="0 0 720 180" fill="none">
+  <path d="M40 65H680M55 115H665" stroke="#E6EEF7" stroke-width="4" stroke-linecap="round"/>
+  <path d="M70 65L120 115M120 65L70 115M190 65L240 115M240 65L190 115M310 65L360 115M360 65L310 115M430 65L480 115M480 65L430 115M550 65L600 115M600 65L550 115" stroke="#1EA7FF" stroke-width="3"/>
+  <path d="M70 115V150M220 115V150M370 115V150M520 115V150M650 115V150M45 150H675" stroke="#6B7280" stroke-width="3" stroke-linecap="round"/>
+  <rect x="36" y="58" width="648" height="64" rx="8" stroke="#6B7280" stroke-width="2" opacity=".8"/>
+</svg>
