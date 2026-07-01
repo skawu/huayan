@@ -1,0 +1,22 @@
+{
+  "id": "component.conveyor.pull-switch",
+  "type": "ConveyorPullSwitch",
+  "name": "皮带机拉绳开关",
+  "version": "0.1.0",
+  "category": "设备组件/主运输/安全部",
+  "description": "用于表达皮带机沿线拉绳开关、急停触点和安全联锁状态的组件。",
+  "designerEntryUri": "qrc:/designer/qml/components/DesignerInfoCard.qml",
+  "runtimeEntryUri": "qrc:/runtime/qml/components/process/IndustrialEquipmentBlock.qml",
+  "defaultSize": { "width": 120, "height": 90 },
+  "editableProperties": [
+    { "id": "title", "name": "标题", "valueType": "string", "defaultValue": "拉绳开关" },
+    { "id": "unitName", "name": "设备编号", "valueType": "string", "defaultValue": "ES-01" }
+  ],
+  "bindableProperties": [
+    { "id": "triggered", "name": "触发状态", "valueType": "bool" },
+    { "id": "fault", "name": "故障状态", "valueType": "bool" }
+  ],
+  "actions": [
+    { "id": "reset", "name": "复位", "permission": "maintainer" }
+  ]
+}
