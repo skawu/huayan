@@ -1,0 +1,21 @@
+{
+  "id": "component.conveyor.guard-rail",
+  "type": "ConveyorGuardRail",
+  "name": "皮带机护栏",
+  "version": "0.1.0",
+  "category": "设备组件/主运输/安全部",
+  "description": "用于表达皮带机沿线检修护栏和安全隔离结构的护栏组件。",
+  "designerEntryUri": "qrc:/designer/qml/components/DesignerInfoCard.qml",
+  "runtimeEntryUri": "qrc:/runtime/qml/components/process/IndustrialEquipmentBlock.qml",
+  "defaultSize": { "width": 260, "height": 100 },
+  "editableProperties": [
+    { "id": "title", "name": "标题", "valueType": "string", "defaultValue": "护栏" }
+  ],
+  "bindableProperties": [
+    { "id": "normal", "name": "正常状态", "valueType": "bool" },
+    { "id": "maintenance", "name": "检修状态", "valueType": "bool" }
+  ],
+  "actions": [
+    { "id": "inspect", "name": "检修确认", "permission": "maintainer" }
+  ]
+}
