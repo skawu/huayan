@@ -1,0 +1,39 @@
+version: 0.1.0
+status: review-draft
+service: hy-service-engineering-project
+config:
+  project.storage.root:
+    type: string
+    default: /userdata/huayan/projects
+    required: true
+    hotReload: false
+  project.max.size.mb:
+    type: integer
+    default: 512
+    required: false
+    hotReload: true
+  project.autosave.enabled:
+    type: boolean
+    default: true
+    required: false
+    hotReload: true
+  project.revision.max_count:
+    type: integer
+    default: 1000
+    required: false
+    hotReload: true
+  project.validation.strict:
+    type: boolean
+    default: true
+    required: false
+    hotReload: true
+  snapshot.output.root:
+    type: string
+    default: /userdata/huayan/snapshots
+    required: true
+    hotReload: false
+  dependency.timeout.ms:
+    type: integer
+    default: 3000
+    required: false
+    hotReload: true
