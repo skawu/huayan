@@ -1,0 +1,69 @@
+{
+  "id": "mine.belt-conveyor.assets.v1",
+  "name": "Mine Belt Conveyor Asset Pack",
+  "version": "1.0.0",
+  "status": "review",
+  "source": {
+    "type": "self-generated",
+    "tool": "Huayan Designer asset generation workflow",
+    "license": "project-owned",
+    "usage": "internal-product-asset"
+  },
+  "scope": {
+    "industry": "mine",
+    "scenario": "main-transport",
+    "device": "belt-conveyor"
+  },
+  "icons": [
+    "icons/equipment/icon_mine_belt_conveyor_v1.svg",
+    "icons/equipment/icon_mine_belt_motor_v1.svg",
+    "icons/equipment/icon_mine_belt_reducer_v1.svg",
+    "icons/equipment/icon_mine_belt_pulley_v1.svg",
+    "icons/equipment/icon_mine_belt_idler_v1.svg",
+    "icons/equipment/icon_mine_belt_guard_rail_v1.svg",
+    "icons/equipment/icon_mine_belt_pull_switch_v1.svg",
+    "icons/action/icon_action_start_conveyor_v1.svg",
+    "icons/action/icon_action_stop_conveyor_v1.svg",
+    "icons/alarm/icon_alarm_belt_deviation_v1.svg"
+  ],
+  "symbols": [
+    "symbols/belt-conveyor/sym_mine_belt_conveyor_overview_v1.svg",
+    "symbols/belt-conveyor/sym_mine_belt_drive_unit_v1.svg",
+    "symbols/belt-conveyor/sym_mine_belt_trough_idler_v1.svg",
+    "symbols/belt-conveyor/sym_mine_belt_return_idler_v1.svg",
+    "symbols/belt-conveyor/sym_mine_belt_frame_v1.svg",
+    "symbols/belt-conveyor/sym_mine_belt_safety_line_v1.svg"
+  ],
+  "highFidelityPreviews": [
+    "images/equipment/img_mine_belt_conveyor_asset_pack_overview_v1.svg",
+    "images/equipment/img_mine_belt_conveyor_components_board_v1.svg",
+    "images/equipment/img_mine_belt_conveyor_safety_board_v1.svg"
+  ],
+  "assetCatalogDefinitions": [
+    "../primitives/industrial-assets/components/component.conveyor.motor.json",
+    "../primitives/industrial-assets/components/component.conveyor.reducer.json",
+    "../primitives/industrial-assets/components/component.conveyor.coupling.json",
+    "../primitives/industrial-assets/components/component.conveyor.drive-pulley.json",
+    "../primitives/industrial-assets/components/component.conveyor.tail-pulley.json",
+    "../primitives/industrial-assets/components/component.conveyor.trough-idler.json",
+    "../primitives/industrial-assets/components/component.conveyor.return-idler.json",
+    "../primitives/industrial-assets/components/component.conveyor.upper-belt.json",
+    "../primitives/industrial-assets/components/component.conveyor.return-belt.json",
+    "../primitives/industrial-assets/components/component.conveyor.main-frame.json",
+    "../primitives/industrial-assets/components/component.conveyor.leg-set.json",
+    "../primitives/industrial-assets/components/component.conveyor.foundation.json",
+    "../primitives/industrial-assets/components/component.conveyor.guard-rail.json",
+    "../primitives/industrial-assets/components/component.conveyor.emergency-pull-rope.json",
+    "../primitives/industrial-assets/components/component.conveyor.pull-switch.json",
+    "../primitives/industrial-assets/kits/kit.conveyor-monitoring.json",
+    "../primitives/industrial-assets/templates/template.conveyor-overview.json"
+  ],
+  "reviewChecklist": {
+    "brandNameChecked": true,
+    "noUnapprovedChineseBrandText": true,
+    "usesHuayanBrandOnly": true,
+    "noThirdPartyUnlicensedSource": true,
+    "notAddedToResourcesQrcBeforeOwnerReview": true,
+    "notMixedWithProcessDocuments": true
+  }
+}
