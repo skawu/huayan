@@ -4,13 +4,30 @@
   "version": "0.1.0",
   "description": "Builtin industrial templates, kits and components for Designer and Runtime.",
   "templates": [
-    "templates/template.pump-station-overview.json"
+    "templates/template.pump-station-overview.json",
+    "templates/template.conveyor-overview.json"
   ],
   "kits": [
-    "kits/kit.pump-station-monitoring.json"
+    "kits/kit.pump-station-monitoring.json",
+    "kits/kit.conveyor-monitoring.json"
   ],
   "components": [
     "components/component.industrial-pump.json",
-    "components/component.industrial-metric-card.json"
+    "components/component.industrial-metric-card.json",
+    "components/component.conveyor.motor.json",
+    "components/component.conveyor.reducer.json",
+    "components/component.conveyor.coupling.json",
+    "components/component.conveyor.drive-pulley.json",
+    "components/component.conveyor.tail-pulley.json",
+    "components/component.conveyor.trough-idler.json",
+    "components/component.conveyor.return-idler.json",
+    "components/component.conveyor.upper-belt.json",
+    "components/component.conveyor.return-belt.json",
+    "components/component.conveyor.main-frame.json",
+    "components/component.conveyor.leg-set.json",
+    "components/component.conveyor.foundation.json",
+    "components/component.conveyor.guard-rail.json",
+    "components/component.conveyor.emergency-pull-rope.json",
+    "components/component.conveyor.pull-switch.json"
   ]
 }
