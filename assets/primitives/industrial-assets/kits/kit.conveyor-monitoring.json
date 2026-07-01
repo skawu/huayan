@@ -1,0 +1,50 @@
+{
+  "id": "kit.conveyor.monitoring",
+  "name": "主运输监控套件",
+  "version": "0.1.0",
+  "industry": "煤矿",
+  "scenario": "主运输",
+  "description": "面向煤矿主运输皮带机的驱动、滚筒、托辊、皮带、安全联锁、告警和趋势基础套件。",
+  "components": [
+    "component.conveyor.motor",
+    "component.conveyor.reducer",
+    "component.conveyor.coupling",
+    "component.conveyor.drive-pulley",
+    "component.conveyor.tail-pulley",
+    "component.conveyor.trough-idler",
+    "component.conveyor.return-idler",
+    "component.conveyor.upper-belt",
+    "component.conveyor.return-belt",
+    "component.conveyor.main-frame",
+    "component.conveyor.leg-set",
+    "component.conveyor.foundation",
+    "component.conveyor.guard-rail",
+    "component.conveyor.emergency-pull-rope",
+    "component.conveyor.pull-switch",
+    "component.industrial.metric-card"
+  ],
+  "tagTemplates": [
+    { "id": "conveyor.running", "name": "皮带运行状态", "dataType": "bool" },
+    { "id": "conveyor.fault", "name": "皮带故障状态", "dataType": "bool" },
+    { "id": "conveyor.speed", "name": "带速", "dataType": "double", "unit": "m/s" },
+    { "id": "conveyor.motor.current", "name": "电机电流", "dataType": "double", "unit": "A" },
+    { "id": "conveyor.motor.temperature", "name": "电机温度", "dataType": "double", "unit": "℃" },
+    { "id": "conveyor.reducer.oilTemperature", "name": "减速机油温", "dataType": "double", "unit": "℃" },
+    { "id": "conveyor.beltDeviation", "name": "皮带跑偏", "dataType": "bool" },
+    { "id": "conveyor.coalFlow", "name": "煤流状态", "dataType": "bool" },
+    { "id": "conveyor.emergencyStop", "name": "急停触发", "dataType": "bool" }
+  ],
+  "alarmRules": [
+    "conveyor.fault.active",
+    "conveyor.motor.temperature.high",
+    "conveyor.reducer.oilTemperature.high",
+    "conveyor.beltDeviation.active",
+    "conveyor.emergencyStop.active"
+  ],
+  "trendConfigs": [
+    "conveyor.speed.trend",
+    "conveyor.motor.current.trend",
+    "conveyor.motor.temperature.trend",
+    "conveyor.reducer.oilTemperature.trend"
+  ]
+}
