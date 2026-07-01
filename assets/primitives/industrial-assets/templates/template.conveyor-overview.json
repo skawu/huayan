@@ -1,0 +1,35 @@
+{
+  "id": "template.conveyor.overview",
+  "name": "主运输皮带机总览模板",
+  "version": "0.1.0",
+  "kind": "project",
+  "industry": "煤矿",
+  "scenario": "主运输",
+  "description": "用于快速创建主运输皮带机设备状态、驱动部状态、运行指标、急停联锁、告警和趋势总览页面。",
+  "resolution": {
+    "width": 1920,
+    "height": 1080
+  },
+  "requiredKits": [
+    "kit.conveyor.monitoring"
+  ],
+  "pages": [
+    {
+      "id": "page-conveyor-overview",
+      "title": "主运输总览",
+      "templateType": "process-p0",
+      "starterItems": [
+        "component.conveyor.motor",
+        "component.conveyor.reducer",
+        "component.conveyor.coupling",
+        "component.conveyor.drive-pulley",
+        "component.conveyor.upper-belt",
+        "component.conveyor.trough-idler",
+        "component.conveyor.return-belt",
+        "component.conveyor.tail-pulley",
+        "component.conveyor.emergency-pull-rope",
+        "component.industrial.metric-card"
+      ]
+    }
+  ]
+}
