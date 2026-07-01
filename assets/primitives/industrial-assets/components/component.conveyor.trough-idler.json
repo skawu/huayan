@@ -1,0 +1,24 @@
+{
+  "id": "component.conveyor.trough-idler",
+  "type": "ConveyorTroughIdler",
+  "name": "皮带机槽型托辊组",
+  "version": "0.1.0",
+  "category": "设备组件/主运输/托辊部",
+  "description": "用于支撑上皮带和物料承载面的槽型托辊组组件。",
+  "designerEntryUri": "qrc:/designer/qml/components/DesignerInfoCard.qml",
+  "runtimeEntryUri": "qrc:/runtime/qml/components/process/IndustrialEquipmentBlock.qml",
+  "defaultSize": { "width": 140, "height": 90 },
+  "editableProperties": [
+    { "id": "title", "name": "标题", "valueType": "string", "defaultValue": "槽型托辊组" },
+    { "id": "unitName", "name": "设备编号", "valueType": "string", "defaultValue": "TI-01" }
+  ],
+  "bindableProperties": [
+    { "id": "normal", "name": "正常状态", "valueType": "bool" },
+    { "id": "fault", "name": "故障状态", "valueType": "bool" },
+    { "id": "temperature", "name": "温度", "valueType": "double", "unit": "℃" },
+    { "id": "vibration", "name": "振动", "valueType": "double", "unit": "mm/s" }
+  ],
+  "actions": [
+    { "id": "inspect", "name": "检修确认", "permission": "maintainer" }
+  ]
+}
