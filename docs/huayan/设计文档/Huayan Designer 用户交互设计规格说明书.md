@@ -312,7 +312,7 @@ flowchart LR
 
 ### 9.1 工程总览
 
-![华颜设计器 · 工程总览](../../06-design/visual-baseline/designer/overview/huayan-designer-overview-20260626.png)
+![华颜设计器 · 工程总览](./原型图/01-工程总览.png)
 
 | 项目 | 说明 |
 |---|---|
@@ -323,7 +323,7 @@ flowchart LR
 
 ### 9.2 模板库
 
-![华颜设计器 · 模板库](../../06-design/visual-baseline/designer/template-market/huayan-designer-template-market-20260626.png)
+![华颜设计器 · 模板库](./原型图/02-模板库.png)
 
 | 项目 | 说明 |
 |---|---|
@@ -334,7 +334,7 @@ flowchart LR
 
 ### 9.3 设备与组件库
 
-![华颜设计器 · 设备与组件库](../../06-design/visual-baseline/designer/device-library/huayan-designer-device-library-20260626.png)
+![华颜设计器 · 设备与组件库](./原型图/03-设备与组件库.png)
 
 | 项目 | 说明 |
 |---|---|
@@ -345,7 +345,7 @@ flowchart LR
 
 ### 9.4 工程资源树
 
-![华颜设计器 · 工程资源树](../../06-design/visual-baseline/designer/project-tree/huayan-designer-project-tree-20260626.png)
+![华颜设计器 · 工程资源树](./原型图/04-工程资源树.png)
 
 | 项目 | 说明 |
 |---|---|
@@ -356,7 +356,7 @@ flowchart LR
 
 ### 9.5 设备对象建模
 
-![华颜设计器 · 设备对象建模](../../06-design/visual-baseline/designer/device-model/huayan-designer-device-model-20260626.png)
+![华颜设计器 · 设备对象建模](./原型图/05-设备对象建模.png)
 
 | 项目 | 说明 |
 |---|---|
@@ -367,7 +367,7 @@ flowchart LR
 
 ### 9.6 点表导入与字段映射
 
-![华颜设计器 · 点表导入](../../06-design/visual-baseline/designer/point-import/huayan-designer-point-import-20260626.png)
+![华颜设计器 · 点表导入](./原型图/06-点表导入与字段映射.png)
 
 | 项目 | 说明 |
 |---|---|
@@ -378,7 +378,7 @@ flowchart LR
 
 ### 9.7 页面编辑器
 
-![华颜设计器 · 页面编辑器](../../06-design/visual-baseline/designer/page-editor/huayan-designer-page-editor-20260626.png)
+![华颜设计器 · 页面编辑器](./原型图/07-页面编辑器.png)
 
 | 项目 | 说明 |
 |---|---|
@@ -389,7 +389,7 @@ flowchart LR
 
 ### 9.8 属性检查器
 
-![华颜设计器 · 属性检查器](../../06-design/visual-baseline/designer/property-inspector/huayan-designer-property-inspector-20260626.png)
+![华颜设计器 · 属性检查器](./原型图/08-属性检查器.png)
 
 | 项目 | 说明 |
 |---|---|
@@ -400,7 +400,7 @@ flowchart LR
 
 ### 9.9 绑定与动作编辑器
 
-![华颜设计器 · 绑定与动作编辑器](../../06-design/visual-baseline/designer/binding-action/huayan-designer-binding-action-20260626.png)
+![华颜设计器 · 绑定与动作编辑器](./原型图/09-绑定与动作编辑器.png)
 
 | 项目 | 说明 |
 |---|---|
@@ -411,7 +411,7 @@ flowchart LR
 
 ### 9.10 数据流与事件流工作台
 
-![华颜设计器 · 数据流与事件流工作台](../../06-design/visual-baseline/designer/dataflow-eventflow/huayan-designer-dataflow-eventflow-20260626.png)
+![华颜设计器 · 数据流与事件流工作台](./原型图/10-数据流与事件流工作台.png)
 
 | 项目 | 说明 |
 |---|---|
@@ -422,7 +422,7 @@ flowchart LR
 
 ### 9.11 权限与角色
 
-![华颜设计器 · 权限与角色](../../06-design/visual-baseline/designer/permission-role/huayan-designer-permission-role-20260626.png)
+![华颜设计器 · 权限与角色](./原型图/11-权限与角色.png)
 
 | 项目 | 说明 |
 |---|---|
@@ -433,7 +433,7 @@ flowchart LR
 
 ### 9.12 AI 辅助设计
 
-![华颜设计器 · AI 辅助设计](../../06-design/visual-baseline/designer/ai-assistant/huayan-designer-ai-assistant-20260626.png)
+![华颜设计器 · AI 辅助设计](./原型图/12-AI辅助设计.png)
 
 | 项目 | 说明 |
 |---|---|
@@ -444,7 +444,7 @@ flowchart LR
 
 ### 9.13 校验诊断
 
-![华颜设计器 · 校验诊断](../../06-design/visual-baseline/designer/validation-diagnostics/huayan-designer-validation-diagnostics-20260626.png)
+![华颜设计器 · 校验诊断](./原型图/13-校验诊断.png)
 
 | 项目 | 说明 |
 |---|---|
@@ -455,7 +455,7 @@ flowchart LR
 
 ### 9.14 版本对比
 
-![华颜设计器 · 版本对比](../../06-design/visual-baseline/designer/version-compare/huayan-designer-version-compare-20260626.png)
+![华颜设计器 · 版本对比](./原型图/14-版本对比.png)
 
 | 项目 | 说明 |
 |---|---|
@@ -466,7 +466,7 @@ flowchart LR
 
 ### 9.15 发布与部署
 
-![华颜设计器 · 发布与部署](../../06-design/visual-baseline/designer/publish-deploy/huayan-designer-publish-deploy-20260626.png)
+![华颜设计器 · 发布与部署](./原型图/15-发布与部署.png)
 
 | 项目 | 说明 |
 |---|---|
