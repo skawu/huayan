@@ -1,0 +1,23 @@
+{
+  "id": "component.conveyor.return-idler",
+  "type": "ConveyorReturnIdler",
+  "name": "皮带机回程托辊",
+  "version": "0.1.0",
+  "category": "设备组件/主运输/托辊部",
+  "description": "用于支撑下回程皮带的回程托辊组件。",
+  "designerEntryUri": "qrc:/designer/qml/components/DesignerInfoCard.qml",
+  "runtimeEntryUri": "qrc:/runtime/qml/components/process/IndustrialEquipmentBlock.qml",
+  "defaultSize": { "width": 130, "height": 70 },
+  "editableProperties": [
+    { "id": "title", "name": "标题", "valueType": "string", "defaultValue": "回程托辊" },
+    { "id": "unitName", "name": "设备编号", "valueType": "string", "defaultValue": "RI-01" }
+  ],
+  "bindableProperties": [
+    { "id": "normal", "name": "正常状态", "valueType": "bool" },
+    { "id": "fault", "name": "故障状态", "valueType": "bool" },
+    { "id": "temperature", "name": "温度", "valueType": "double", "unit": "℃" }
+  ],
+  "actions": [
+    { "id": "inspect", "name": "检修确认", "permission": "maintainer" }
+  ]
+}
