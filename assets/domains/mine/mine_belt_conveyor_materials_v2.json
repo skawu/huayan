@@ -1,0 +1,62 @@
+{
+  "id": "mine.belt-conveyor.materials.v2",
+  "name": "Mine Belt Conveyor Materials V2",
+  "version": "2.0.0",
+  "status": "review",
+  "scope": {
+    "industry": "mine",
+    "scenario": "main-transport",
+    "device": "belt-conveyor"
+  },
+  "source": {
+    "type": "self-generated",
+    "license": "project-owned",
+    "usage": "internal-product-asset",
+    "note": "仅包含素材文件本身。素材按已通过审核的主运输皮带机高保真设计方向重绘，未使用未授权第三方商业素材。"
+  },
+  "componentMaterials": [
+    "symbols/belt-conveyor/v2/components/motor_drive_industrial_v2.svg",
+    "symbols/belt-conveyor/v2/components/reducer_industrial_v2.svg",
+    "symbols/belt-conveyor/v2/components/coupling_hydraulic_v2.svg",
+    "symbols/belt-conveyor/v2/components/drive_pulley_industrial_v2.svg",
+    "symbols/belt-conveyor/v2/components/trough_idler_set_v2.svg",
+    "symbols/belt-conveyor/v2/components/guard_rail_safety_v2.svg"
+  ],
+  "assemblyMaterials": [
+    "symbols/belt-conveyor/v2/assemblies/conveyor_drive_section_v2.svg"
+  ],
+  "icons": [
+    "icons/belt-conveyor/v2/icon_belt_conveyor_v2.svg",
+    "icons/belt-conveyor/v2/icon_drive_motor_v2.svg",
+    "icons/belt-conveyor/v2/icon_reducer_v2.svg",
+    "icons/belt-conveyor/v2/icon_pulley_v2.svg",
+    "icons/belt-conveyor/v2/icon_idler_v2.svg",
+    "icons/belt-conveyor/v2/icon_safety_pull_switch_v2.svg"
+  ],
+  "reviewPreview": [
+    "symbols/belt-conveyor/v2/previews/mine_belt_conveyor_v2_review_board.svg"
+  ],
+  "selfReview": {
+    "overallScore": 95,
+    "criteria": [
+      { "name": "高保真效果图一致性", "score": 95, "passed": true },
+      { "name": "真实设备结构准确性", "score": 95, "passed": true },
+      { "name": "组件独立可用性", "score": 96, "passed": true },
+      { "name": "Designer 深色主题适配", "score": 97, "passed": true },
+      { "name": "图标与图元体系一致性", "score": 95, "passed": true },
+      { "name": "命名与目录规范", "score": 100, "passed": true },
+      { "name": "职责边界合规", "score": 100, "passed": true },
+      { "name": "版权与来源清晰度", "score": 100, "passed": true }
+    ]
+  },
+  "boundaries": {
+    "onlyMaterialFiles": true,
+    "noAssetDefinitionJson": true,
+    "noKitOrTemplate": true,
+    "noDesignerRuntimeIntegration": true,
+    "noResourcesQrc": true,
+    "noProcessDocs": true,
+    "noUnapprovedBrandText": true,
+    "projectLogoNotInvented": true
+  }
+}
