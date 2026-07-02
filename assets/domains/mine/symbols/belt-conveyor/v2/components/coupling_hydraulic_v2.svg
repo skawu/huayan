@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" viewBox="0 0 640 420" fill="none">
+<defs><linearGradient id="steel" x1="80" y1="110" x2="560" y2="280"><stop stop-color="#F7FBFD"/><stop offset=".35" stop-color="#9AA8B4"/><stop offset=".72" stop-color="#36434F"/><stop offset="1" stop-color="#151B22"/></linearGradient><linearGradient id="rub" x1="210" y1="110" x2="390" y2="290"><stop stop-color="#3A4046"/><stop offset=".52" stop-color="#101417"/><stop offset="1" stop-color="#030405"/></linearGradient><linearGradient id="gold" x1="390" y1="120" x2="500" y2="275"><stop stop-color="#FFD76A"/><stop offset=".5" stop-color="#D58B11"/><stop offset="1" stop-color="#754400"/></linearGradient></defs>
+<ellipse cx="320" cy="330" rx="218" ry="32" fill="#000" opacity=".22"/>
+<path d="M38 212H130" stroke="url(#steel)" stroke-width="28" stroke-linecap="round"/><path d="M506 212H598" stroke="url(#steel)" stroke-width="28" stroke-linecap="round"/>
+<circle cx="154" cy="212" r="84" fill="url(#steel)" stroke="#EFF6FA" stroke-width="4"/><circle cx="154" cy="212" r="40" fill="#101417" stroke="#D8E2EA" stroke-width="8"/>
+<rect x="198" y="126" width="178" height="172" rx="36" fill="url(#rub)" stroke="#5E6870" stroke-width="5"/>
+<path d="M222 134V290M252 128V296M282 126V298M312 128V296M342 134V290" stroke="#3C444B" stroke-width="6" opacity=".85"/>
+<rect x="376" y="128" width="112" height="168" rx="26" fill="url(#gold)" stroke="#FFCC5F" stroke-width="5"/>
+<circle cx="506" cy="212" r="84" fill="url(#steel)" stroke="#EFF6FA" stroke-width="4"/><circle cx="506" cy="212" r="40" fill="#101417" stroke="#D8E2EA" stroke-width="8"/>
+<g fill="#0B121A"><circle cx="112" cy="158" r="7"/><circle cx="196" cy="158" r="7"/><circle cx="112" cy="266" r="7"/><circle cx="196" cy="266" r="7"/><circle cx="464" cy="158" r="7"/><circle cx="548" cy="158" r="7"/><circle cx="464" cy="266" r="7"/><circle cx="548" cy="266" r="7"/></g>
+<path d="M126 132C160 112 208 120 235 152" stroke="#F7FBFD" stroke-width="4" opacity=".48"/><path d="M392 146C420 122 470 118 520 142" stroke="#F7FBFD" stroke-width="4" opacity=".42"/>
+</svg>
