@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="260" viewBox="0 0 960 260" fill="none">
+  <defs>
+    <linearGradient id="blue" x1="70" y1="80" x2="900" y2="210"><stop stop-color="#2B8BD7"/><stop offset=".56" stop-color="#135A94"/><stop offset="1" stop-color="#07355C"/></linearGradient>
+    <linearGradient id="belt" x1="80" y1="60" x2="900" y2="135"><stop stop-color="#33383D"/><stop offset=".55" stop-color="#111417"/><stop offset="1" stop-color="#050607"/></linearGradient>
+    <linearGradient id="yellow" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#FFD76A"/><stop offset=".5" stop-color="#D69214"/><stop offset="1" stop-color="#7A4900"/></linearGradient>
+    <filter id="s" x="-10%" y="-20%" width="120%" height="140%"><feDropShadow dx="0" dy="12" stdDeviation="8" flood-color="#000" flood-opacity=".35"/></filter>
+  </defs>
+  <rect width="960" height="260" rx="18" fill="#081018"/>
+  <g filter="url(#s)">
+    <path d="M54 92H900C930 92 944 110 934 130C920 157 885 166 842 166H66C34 166 26 145 48 124L74 100C62 100 56 97 54 92Z" fill="url(#belt)" stroke="#AEBAC5" stroke-width="3"/>
+    <path d="M64 170H904" stroke="url(#blue)" stroke-width="12" stroke-linecap="round"/>
+    <path d="M88 172L130 220M190 172L160 220M318 172L360 220M452 172L420 220M590 172L632 220M720 172L690 220M850 172L890 220" stroke="#0B3C66" stroke-width="7" stroke-linecap="round"/>
+    <path d="M112 218H900" stroke="#244D75" stroke-width="9" stroke-linecap="round"/>
+    <g stroke="#1EA7FF" stroke-width="4"><circle cx="180" cy="158" r="13"/><circle cx="310" cy="158" r="13"/><circle cx="440" cy="158" r="13"/><circle cx="570" cy="158" r="13"/><circle cx="700" cy="158" r="13"/><circle cx="830" cy="158" r="13"/></g>
+    <path d="M72 78H902" stroke="url(#yellow)" stroke-width="7" stroke-linecap="round"/>
+    <path d="M120 78V52M272 78V52M424 78V52M576 78V52M728 78V52M880 78V52" stroke="url(#yellow)" stroke-width="6" stroke-linecap="round"/>
+    <path d="M68 128H910" stroke="#FF4D4F" stroke-width="5" stroke-linecap="round"/>
+    <g fill="#D69214" stroke="#FFE08A" stroke-width="3">
+      <rect x="396" y="46" width="54" height="40" rx="9"/>
+      <rect x="706" y="46" width="54" height="40" rx="9"/>
+    </g>
+    <circle cx="423" cy="66" r="11" fill="#1A1D21"/><circle cx="733" cy="66" r="11" fill="#1A1D21"/>
+  </g>
+</svg>
