@@ -1,0 +1,10 @@
+{
+  "serviceName": "hy-service-engineering-asset",
+  "storageRoot": "/userdata/huayan/assets",
+  "packageRoot": "/userdata/huayan/assets/packages",
+  "tempRoot": "/userdata/huayan/temp/asset",
+  "maxPackageSizeMb": 512,
+  "enablePackageChecksum": true,
+  "healthCheckEnabled": true,
+  "logLevel": "info"
+}
