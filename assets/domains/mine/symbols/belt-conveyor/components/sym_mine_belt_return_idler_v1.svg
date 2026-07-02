@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="220" viewBox="0 0 420 220" fill="none">
+  <defs>
+    <linearGradient id="roller" x1="80" y1="80" x2="340" y2="140"><stop stop-color="#4A5259"/><stop offset=".55" stop-color="#161A1E"/><stop offset="1" stop-color="#050607"/></linearGradient>
+    <linearGradient id="blue" x1="70" y1="110" x2="340" y2="190"><stop stop-color="#2B8BD7"/><stop offset="1" stop-color="#07355C"/></linearGradient>
+    <filter id="s" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="12" stdDeviation="8" flood-color="#000" flood-opacity=".35"/></filter>
+  </defs>
+  <g filter="url(#s)">
+    <rect x="92" y="76" width="236" height="50" rx="25" fill="url(#roller)" stroke="#8D969E" stroke-width="4"/>
+    <circle cx="96" cy="101" r="22" fill="#0B2F4E" stroke="#6FB5EB" stroke-width="4"/>
+    <circle cx="324" cy="101" r="22" fill="#0B2F4E" stroke="#6FB5EB" stroke-width="4"/>
+    <path d="M92 126V172M328 126V172" stroke="#135A94" stroke-width="10" stroke-linecap="round"/>
+    <rect x="52" y="172" width="316" height="20" rx="6" fill="url(#blue)" stroke="#6FB5EB" stroke-width="3"/>
+    <path d="M70 192V204M350 192V204M52 204H368" stroke="#244D75" stroke-width="7" stroke-linecap="round"/>
+  </g>
+</svg>
