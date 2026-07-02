@@ -572,5 +572,5 @@ P0 原型不是静态展示图，应能反向拆解为前端页面组件。
 ```text
 docs/huayan/设计文档/原型图/
 docs/huayan/设计文档/Huayan Designer 用户交互设计规格说明书.md
-docs/huayan/设计器/V1.0/HY-DES-PR-001-Huayan Designer原型覆盖矩阵与开发清单.md
+docs/huayan/设计器/HY-DES-PR-001-Huayan Designer原型覆盖矩阵与开发清单.md
 ```

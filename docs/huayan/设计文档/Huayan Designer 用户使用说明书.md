@@ -4,8 +4,8 @@
 > 文档范围：Huayan Designer V1.0 建模任务与用户操作流程  
 > 文档状态：评审稿  
 > 配套文档：`Huayan Designer 用户交互设计规格说明书.md`  
-> 上位依据：`docs/huayan/设计器/V1.0/HY-DES-MA-001-Huayan Designer模型与资产建模设计说明书.md`  
-> 原型矩阵：`docs/huayan/设计器/V1.0/HY-DES-PR-001-Huayan Designer原型覆盖矩阵与开发清单.md`  
+> 上位依据：`docs/huayan/设计器/HY-DES-MA-001-Huayan Designer模型与资产建模设计说明书.md`
+> 原型矩阵：`docs/huayan/设计器/HY-DES-PR-001-Huayan Designer原型覆盖矩阵与开发清单.md`
 > 原型图目录：`docs/huayan/设计文档/原型图/`  
 
 ## 1. 使用对象
