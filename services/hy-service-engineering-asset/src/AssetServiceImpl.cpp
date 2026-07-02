@@ -94,7 +94,7 @@ std::string AssetServiceImpl::bumpPatchVersion(std::string_view version)
     int patch = 0;
     char dot1 = 0;
     char dot2 = 0;
-    std::istringstream input(std::string(version));
+    std::istringstream input{std::string(version)};
     if ((input >> major >> dot1 >> minor >> dot2 >> patch) && dot1 == '.' && dot2 == '.') {
         return std::to_string(major) + "." + std::to_string(minor) + "." + std::to_string(patch + 1);
     }
