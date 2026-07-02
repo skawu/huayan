@@ -1,3 +1,10 @@
+---
+Status: canonical
+Language: CN
+Maintainer: Huayan Project Team
+Last updated: 2026-07-02
+---
+
 # 支撑域微服务开发输入规格
 
 > 文档编码：HY-MSDI-SUP-001  
@@ -61,7 +68,7 @@
 
 | 对象 | 字段 |
 |---|---|
-| `ResourceObject` | `resourceId`、`resourceName`、`resourceType`、`contentType`、`size`、`checksum`、`path`、`createdAt`。 |
+| `ResourceObject` | `resourceId`、`resourceName`、`resourceType`、`contentType`、`size`、`contentHash`、`path`、`createdAt`。 |
 | `ResourceRef` | `resourceId`、`resourceVersion`、`usageType`、`ownerService`、`ownerId`。 |
 | `ResourceUploadRequest` | `resourceName`、`contentType`、`ownerService`、`ownerId`、`content`。 |
 
@@ -77,7 +84,7 @@
 
 ### 测试验收
 
-1. 上传资源后可下载；2. checksum 可校验；3. 缺失资源引用可识别；4. 删除资源需要审计；5. 服务重启后资源元数据可恢复。
+1. 上传资源后可下载；2. 内容校验值可校验；3. 缺失资源引用可识别；4. 删除资源需要审计；5. 服务重启后资源元数据可恢复。
 
 ## 5. security-identity
 
