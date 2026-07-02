@@ -1,3 +1,10 @@
+---
+Status: canonical
+Language: CN
+Maintainer: Huayan Project Team
+Last updated: 2026-07-02
+---
+
 # 运行域微服务开发输入规格
 
 > 文档编码：HY-MSDI-RT-001  
@@ -26,7 +33,7 @@
 | 对象 | 字段 |
 |---|---|
 | `RuntimeInstance` | `instanceId`、`packageId`、`status`、`startedAt`、`stoppedAt`、`nodeId`。 |
-| `RuntimePackageRef` | `packageId`、`packageVersion`、`checksum`、`packagePath`。 |
+| `RuntimePackageRef` | `packageId`、`packageVersion`、`contentHash`、`packagePath`。 |
 | `RuntimeStateValue` | `tagId`、`value`、`dataType`、`quality`、`timestamp`、`source`。 |
 | `RuntimeEvent` | `eventId`、`eventType`、`sourceId`、`payload`、`timestamp`。 |
 | `RuntimeError` | `code`、`message`、`source`、`requestId`、`timestamp`。 |
