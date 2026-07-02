@@ -1,0 +1,7 @@
+{
+    "serviceName": "hy-service-engineering-project",
+    "storageRoot": "/userdata/huayan/projects",
+    "snapshotRoot": "/userdata/huayan/snapshots",
+    "logLevel": "info",
+    "healthCheckEnabled": true
+}

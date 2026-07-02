@@ -106,12 +106,9 @@ static std::string parseString(const std::string& s, size_t& pos)
     skipWs(s, pos);
     if (pos >= s.size() || s[pos] != '"')
         return {};
-    ++pos; // skip opening quote
-    return ProjectRepository::unescapeJson(s, pos); // 使用静态方法
+    ++pos;
+    return ProjectRepository::unescapeJson(s, pos);
 }
-
-/// 注意：下面用到的静态方法需要从类外部调用，由于它们都是公开的静态方法
-/// 所以可以正常访问。但为了方便，在free function中通过类作用域调用。
 
 /// 解析 JSON 数值（返回 int64_t）
 static int64_t parseInt(const std::string& s, size_t& pos)
@@ -128,62 +125,61 @@ static int64_t parseInt(const std::string& s, size_t& pos)
     return neg ? -val : val;
 }
 
-/// 跳过 JSON 值
+/// 读取完整 JSON 对象（跳过大括号平衡）并返回其子串
+static std::string readObject(const std::string& s, size_t& pos)
+{
+    skipWs(s, pos);
+    if (pos >= s.size() || s[pos] != '{') return {};
+    size_t start = pos;
+    int depth = 1; ++pos;
+    while (pos < s.size() && depth > 0) {
+        if (s[pos] == '{') ++depth;
+        else if (s[pos] == '}') --depth;
+        else if (s[pos] == '"') { ++pos; ProjectRepository::unescapeJson(s, pos); continue; }
+        ++pos;
+    }
+    return s.substr(start, pos - start);
+}
+
+/// 读取完整 JSON 数组
+static std::string readArray(const std::string& s, size_t& pos)
+{
+    skipWs(s, pos);
+    if (pos >= s.size() || s[pos] != '[') return {};
+    size_t start = pos;
+    int depth = 1; ++pos;
+    while (pos < s.size() && depth > 0) {
+        if (s[pos] == '[') ++depth;
+        else if (s[pos] == ']') --depth;
+        else if (s[pos] == '"') { ++pos; ProjectRepository::unescapeJson(s, pos); continue; }
+        ++pos;
+    }
+    return s.substr(start, pos - start);
+}
+
+/// 跳过 JSON 值（不返回，只移动 pos）
 static void skipValue(const std::string& s, size_t& pos)
 {
     skipWs(s, pos);
     if (pos >= s.size()) return;
-    if (s[pos] == '{') {
+    if (s[pos] == '{' || s[pos] == '[') {
         int depth = 1;
-        ++pos;
+        char open = s[pos++];
+        char close = (open == '{') ? '}' : ']';
         while (pos < s.size() && depth > 0) {
-            if (s[pos] == '{') ++depth;
-            else if (s[pos] == '}') --depth;
-            else if (s[pos] == '"') {
-                ++pos;
-                ProjectRepository::unescapeJson(s, pos);
-                continue;
-            }
-            ++pos;
-        }
-    } else if (s[pos] == '[') {
-        int depth = 1;
-        ++pos;
-        while (pos < s.size() && depth > 0) {
-            if (s[pos] == '[') ++depth;
-            else if (s[pos] == ']') --depth;
-            else if (s[pos] == '"') {
-                ++pos;
-                ProjectRepository::unescapeJson(s, pos);
-                continue;
-            }
+            if (s[pos] == open) ++depth;
+            else if (s[pos] == close) --depth;
+            else if (s[pos] == '"') { ++pos; ProjectRepository::unescapeJson(s, pos); continue; }
             ++pos;
         }
     } else if (s[pos] == '"') {
         ++pos;
         ProjectRepository::unescapeJson(s, pos);
     } else {
-        while (pos < s.size() && s[pos] != ',' && s[pos] != '}' && s[pos] != ']' && !(s[pos] == ' ' || s[pos] == '\t' || s[pos] == '\n' || s[pos] == '\r'))
+        while (pos < s.size() && s[pos] != ',' && s[pos] != '}' && s[pos] != ']'
+               && !(s[pos] == ' ' || s[pos] == '\t' || s[pos] == '\n' || s[pos] == '\r'))
             ++pos;
     }
-}
-
-/// 解析 JSON 对象键值对中的字符串值（已知 key 已匹配）
-static std::string parseStringValue(const std::string& json, size_t& pos)
-{
-    skipWs(json, pos);
-    if (pos < json.size() && json[pos] == ':') ++pos;
-    skipWs(json, pos);
-    return parseString(json, pos);
-}
-
-/// 解析 JSON 对象键值对中的整数值
-static int64_t parseIntValue(const std::string& json, size_t& pos)
-{
-    skipWs(json, pos);
-    if (pos < json.size() && json[pos] == ':') ++pos;
-    skipWs(json, pos);
-    return parseInt(json, pos);
 }
 
 /// 搜索指定 key 并返回其字符串值（JSON 对象起始必须是 {）
@@ -191,7 +187,7 @@ static std::string findStringField(const std::string& json, const std::string& k
 {
     size_t pos = 0;
     skipWs(json, pos);
-    if (pos < json.size() && json[pos] == '{') ++pos; // 跳过开头的 {
+    if (pos < json.size() && json[pos] == '{') ++pos;
     while (pos < json.size()) {
         skipWs(json, pos);
         auto k = parseString(json, pos);
@@ -211,7 +207,7 @@ static int64_t findIntField(const std::string& json, const std::string& key)
 {
     size_t pos = 0;
     skipWs(json, pos);
-    if (pos < json.size() && json[pos] == '{') ++pos; // 跳过开头的 {
+    if (pos < json.size() && json[pos] == '{') ++pos;
     while (pos < json.size()) {
         skipWs(json, pos);
         auto k = parseString(json, pos);
@@ -236,7 +232,233 @@ static std::string readFile(const std::filesystem::path& path)
                         std::istreambuf_iterator<char>());
 }
 
-// ── 序列化: ProjectMetadata ───────────────────────────────────────
+/// 解析 JSON 对象数组，每项为一个子串
+static std::vector<std::string> parseObjectArray(const std::string& json, size_t& pos)
+{
+    std::vector<std::string> items;
+    auto arr = readArray(json, pos);
+    if (arr.empty()) return items;
+    size_t p = 1; // skip '['
+    while (p < arr.size()) {
+        skipWs(arr, p);
+        if (p >= arr.size() || arr[p] == ']') break;
+        auto obj = readObject(arr, p);
+        if (!obj.empty()) items.push_back(std::move(obj));
+        skipWs(arr, p);
+        if (p < arr.size() && arr[p] == ',') ++p;
+    }
+    return items;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  序列化辅助模板
+// ═══════════════════════════════════════════════════════════════════
+
+// ── serializeModelPage ────────────────────────────────────────────
+
+static std::string serializeModelPage(const huayan::domain::engineering::ModelPage& p)
+{
+    std::ostringstream oss;
+    oss << "{"
+        << "\"id\":\"" << ProjectRepository::escapeJson(p.id) << "\","
+        << "\"title\":\"" << ProjectRepository::escapeJson(p.title) << "\","
+        << "\"layoutPath\":\"" << ProjectRepository::escapeJson(p.layoutPath) << "\","
+        << "\"componentIds\":[";
+    for (size_t i = 0; i < p.componentIds.size(); ++i) {
+        if (i > 0) oss << ",";
+        oss << "\"" << ProjectRepository::escapeJson(p.componentIds[i]) << "\"";
+    }
+    oss << "]}";
+    return oss.str();
+}
+
+static huayan::domain::engineering::ModelPage deserializeModelPage(const std::string& json)
+{
+    huayan::domain::engineering::ModelPage p;
+    p.id = findStringField(json, "id");
+    p.title = findStringField(json, "title");
+    p.layoutPath = findStringField(json, "layoutPath");
+    // componentIds 数组：解析顶层键
+    size_t pos = 0;
+    skipWs(json, pos);
+    if (pos < json.size() && json[pos] == '{') ++pos;
+    while (pos < json.size()) {
+        skipWs(json, pos);
+        if (pos >= json.size() || json[pos] == '}') break;
+        auto key = parseString(json, pos);
+        skipWs(json, pos);
+        if (pos < json.size() && json[pos] == ':') ++pos;
+        if (key == "componentIds") {
+            auto arr = readArray(json, pos);
+            size_t ap = 1;
+            while (ap < arr.size()) {
+                skipWs(arr, ap);
+                if (ap >= arr.size() || arr[ap] == ']') break;
+                p.componentIds.push_back(parseString(arr, ap));
+                skipWs(arr, ap);
+                if (ap < arr.size() && arr[ap] == ',') ++ap;
+            }
+        } else {
+            skipValue(json, pos);
+        }
+        skipWs(json, pos);
+        if (pos < json.size() && json[pos] == ',') ++pos;
+    }
+    return p;
+}
+
+// ── serializeModelAction ──────────────────────────────────────────
+
+static std::string serializeModelAction(const huayan::domain::engineering::ModelAction& a)
+{
+    std::ostringstream oss;
+    oss << "{"
+        << "\"id\":\"" << ProjectRepository::escapeJson(a.id) << "\","
+        << "\"name\":\"" << ProjectRepository::escapeJson(a.name) << "\","
+        << "\"actionType\":\"" << ProjectRepository::escapeJson(a.actionType) << "\","
+        << "\"targetId\":\"" << ProjectRepository::escapeJson(a.targetId) << "\""
+        << "}";
+    return oss.str();
+}
+
+static huayan::domain::engineering::ModelAction deserializeModelAction(const std::string& json)
+{
+    huayan::domain::engineering::ModelAction a;
+    a.id = findStringField(json, "id");
+    a.name = findStringField(json, "name");
+    a.actionType = findStringField(json, "actionType");
+    a.targetId = findStringField(json, "targetId");
+    return a;
+}
+
+// ── serializeModelRule ────────────────────────────────────────────
+
+static std::string serializeModelRule(const huayan::domain::engineering::ModelRule& r)
+{
+    std::ostringstream oss;
+    oss << "{"
+        << "\"id\":\"" << ProjectRepository::escapeJson(r.id) << "\","
+        << "\"name\":\"" << ProjectRepository::escapeJson(r.name) << "\","
+        << "\"ruleType\":\"" << ProjectRepository::escapeJson(r.ruleType) << "\","
+        << "\"expression\":\"" << ProjectRepository::escapeJson(r.expression) << "\""
+        << "}";
+    return oss.str();
+}
+
+static huayan::domain::engineering::ModelRule deserializeModelRule(const std::string& json)
+{
+    huayan::domain::engineering::ModelRule r;
+    r.id = findStringField(json, "id");
+    r.name = findStringField(json, "name");
+    r.ruleType = findStringField(json, "ruleType");
+    r.expression = findStringField(json, "expression");
+    return r;
+}
+
+// ── serializeModelAlarm ───────────────────────────────────────────
+
+static std::string serializeModelAlarm(const huayan::domain::engineering::ModelAlarm& a)
+{
+    std::ostringstream oss;
+    oss << "{"
+        << "\"id\":\"" << ProjectRepository::escapeJson(a.id) << "\","
+        << "\"name\":\"" << ProjectRepository::escapeJson(a.name) << "\","
+        << "\"sourceTagId\":\"" << ProjectRepository::escapeJson(a.sourceTagId) << "\","
+        << "\"condition\":\"" << ProjectRepository::escapeJson(a.condition) << "\","
+        << "\"severity\":\"" << ProjectRepository::escapeJson(a.severity) << "\""
+        << "}";
+    return oss.str();
+}
+
+static huayan::domain::engineering::ModelAlarm deserializeModelAlarm(const std::string& json)
+{
+    huayan::domain::engineering::ModelAlarm a;
+    a.id = findStringField(json, "id");
+    a.name = findStringField(json, "name");
+    a.sourceTagId = findStringField(json, "sourceTagId");
+    a.condition = findStringField(json, "condition");
+    a.severity = findStringField(json, "severity");
+    return a;
+}
+
+// ── serializeTrendConfig ──────────────────────────────────────────
+
+static std::string serializeTrendConfig(const huayan::domain::engineering::ModelTrendConfig& t)
+{
+    std::ostringstream oss;
+    oss << "{"
+        << "\"id\":\"" << ProjectRepository::escapeJson(t.id) << "\","
+        << "\"tagId\":\"" << ProjectRepository::escapeJson(t.tagId) << "\","
+        << "\"sampleIntervalMs\":" << t.sampleIntervalMs << ","
+        << "\"retentionPeriodSec\":" << t.retentionPeriodSec
+        << "}";
+    return oss.str();
+}
+
+static huayan::domain::engineering::ModelTrendConfig deserializeTrendConfig(const std::string& json)
+{
+    huayan::domain::engineering::ModelTrendConfig t;
+    t.id = findStringField(json, "id");
+    t.tagId = findStringField(json, "tagId");
+    t.sampleIntervalMs = static_cast<int32_t>(findIntField(json, "sampleIntervalMs"));
+    t.retentionPeriodSec = static_cast<int32_t>(findIntField(json, "retentionPeriodSec"));
+    return t;
+}
+
+// ── serializeAdapterMapping ───────────────────────────────────────
+
+static std::string serializeAdapterMapping(const huayan::domain::engineering::AdapterMapping& m)
+{
+    std::ostringstream oss;
+    oss << "{"
+        << "\"adapterId\":\"" << ProjectRepository::escapeJson(m.adapterId) << "\","
+        << "\"protocol\":\"" << ProjectRepository::escapeJson(m.protocol) << "\","
+        << "\"mappedTagIds\":[";
+    for (size_t i = 0; i < m.mappedTagIds.size(); ++i) {
+        if (i > 0) oss << ",";
+        oss << "\"" << ProjectRepository::escapeJson(m.mappedTagIds[i]) << "\"";
+    }
+    oss << "]}";
+    return oss.str();
+}
+
+static huayan::domain::engineering::AdapterMapping deserializeAdapterMapping(const std::string& json)
+{
+    huayan::domain::engineering::AdapterMapping m;
+    m.adapterId = findStringField(json, "adapterId");
+    m.protocol = findStringField(json, "protocol");
+    // mappedTagIds 数组
+    size_t pos = 0;
+    skipWs(json, pos);
+    if (pos < json.size() && json[pos] == '{') ++pos;
+    while (pos < json.size()) {
+        skipWs(json, pos);
+        if (pos >= json.size() || json[pos] == '}') break;
+        auto key = parseString(json, pos);
+        skipWs(json, pos);
+        if (pos < json.size() && json[pos] == ':') ++pos;
+        if (key == "mappedTagIds") {
+            auto arr = readArray(json, pos);
+            size_t ap = 1;
+            while (ap < arr.size()) {
+                skipWs(arr, ap);
+                if (ap >= arr.size() || arr[ap] == ']') break;
+                m.mappedTagIds.push_back(parseString(arr, ap));
+                skipWs(arr, ap);
+                if (ap < arr.size() && arr[ap] == ',') ++ap;
+            }
+        } else {
+            skipValue(json, pos);
+        }
+        skipWs(json, pos);
+        if (pos < json.size() && json[pos] == ',') ++pos;
+    }
+    return m;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  序列化: ProjectMetadata
+// ═══════════════════════════════════════════════════════════════════
 
 static std::string serializeMetadata(const huayan::domain::engineering::ProjectMetadata& m)
 {
@@ -274,7 +496,9 @@ static huayan::domain::engineering::ProjectMetadata deserializeMetadata(const st
     return m;
 }
 
-// ── 序列化: ProjectModel ─────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════
+//  序列化: ProjectModel（完整双向）
+// ═══════════════════════════════════════════════════════════════════
 
 static std::string serializeModelObject(const huayan::domain::engineering::ModelObject& o)
 {
@@ -288,34 +512,165 @@ static std::string serializeModelObject(const huayan::domain::engineering::Model
     return oss.str();
 }
 
+static std::string serializeTagBinding(const huayan::domain::engineering::ModelTagBinding& b)
+{
+    std::ostringstream oss;
+    oss << "{"
+        << "\"tagId\":\"" << ProjectRepository::escapeJson(b.tagId) << "\","
+        << "\"objectId\":\"" << ProjectRepository::escapeJson(b.objectId) << "\","
+        << "\"propertyName\":\"" << ProjectRepository::escapeJson(b.propertyName) << "\","
+        << "\"adapterId\":\"" << ProjectRepository::escapeJson(b.adapterId) << "\""
+        << "}";
+    return oss.str();
+}
+
 static std::string serializeModel(const huayan::domain::engineering::ProjectModel& model)
 {
     std::ostringstream oss;
+    oss << "{";
+
     // objects
-    oss << "{\"objects\":[";
+    oss << "\"objects\":[";
     for (size_t i = 0; i < model.objects.size(); ++i) {
         if (i > 0) oss << ",";
         oss << serializeModelObject(model.objects[i]);
     }
-    oss << "],\"tagBindings\":[";
+    oss << "],";
+
+    // tagBindings
+    oss << "\"tagBindings\":[";
     for (size_t i = 0; i < model.tagBindings.size(); ++i) {
         if (i > 0) oss << ",";
-        const auto& b = model.tagBindings[i];
-        oss << "{"
-            << "\"tagId\":\"" << ProjectRepository::escapeJson(b.tagId) << "\","
-            << "\"objectId\":\"" << ProjectRepository::escapeJson(b.objectId) << "\","
-            << "\"propertyName\":\"" << ProjectRepository::escapeJson(b.propertyName) << "\","
-            << "\"adapterId\":\"" << ProjectRepository::escapeJson(b.adapterId) << "\""
-            << "}";
+        oss << serializeTagBinding(model.tagBindings[i]);
     }
-    // 简化：pages, actions, rules, alarms, trendConfigs, adapterMappings 序列化为空数组
-    // 完整的双向序列化会大幅增加代码量，当前最小实现确保可持久化必要字段
-    oss << "],\"pages\":[],\"actions\":[],\"rules\":[],\"alarms\":[],";
-    oss << "\"trendConfigs\":[],\"adapterMappings\":[]}";
+    oss << "],";
+
+    // pages
+    oss << "\"pages\":[";
+    for (size_t i = 0; i < model.pages.size(); ++i) {
+        if (i > 0) oss << ",";
+        oss << serializeModelPage(model.pages[i]);
+    }
+    oss << "],";
+
+    // actions
+    oss << "\"actions\":[";
+    for (size_t i = 0; i < model.actions.size(); ++i) {
+        if (i > 0) oss << ",";
+        oss << serializeModelAction(model.actions[i]);
+    }
+    oss << "],";
+
+    // rules
+    oss << "\"rules\":[";
+    for (size_t i = 0; i < model.rules.size(); ++i) {
+        if (i > 0) oss << ",";
+        oss << serializeModelRule(model.rules[i]);
+    }
+    oss << "],";
+
+    // alarms
+    oss << "\"alarms\":[";
+    for (size_t i = 0; i < model.alarms.size(); ++i) {
+        if (i > 0) oss << ",";
+        oss << serializeModelAlarm(model.alarms[i]);
+    }
+    oss << "],";
+
+    // trendConfigs
+    oss << "\"trendConfigs\":[";
+    for (size_t i = 0; i < model.trendConfigs.size(); ++i) {
+        if (i > 0) oss << ",";
+        oss << serializeTrendConfig(model.trendConfigs[i]);
+    }
+    oss << "],";
+
+    // adapterMappings
+    oss << "\"adapterMappings\":[";
+    for (size_t i = 0; i < model.adapterMappings.size(); ++i) {
+        if (i > 0) oss << ",";
+        oss << serializeAdapterMapping(model.adapterMappings[i]);
+    }
+    oss << "]}";
+
     return oss.str();
 }
 
-// ── 序列化: AssetReferenceItem ───────────────────────────────────
+/// 反序列化完整 ProjectModel
+static huayan::domain::engineering::ProjectModel deserializeModel(const std::string& json)
+{
+    huayan::domain::engineering::ProjectModel model;
+    size_t pos = 0;
+    skipWs(json, pos);
+    if (pos >= json.size() || json[pos] != '{') return model;
+    ++pos;
+
+    while (pos < json.size()) {
+        skipWs(json, pos);
+        if (pos >= json.size() || json[pos] == '}') break;
+        auto key = parseString(json, pos);
+        skipWs(json, pos);
+        if (pos < json.size() && json[pos] == ':') ++pos;
+        skipWs(json, pos);
+
+        if (key == "objects") {
+            auto items = parseObjectArray(json, pos);
+            for (auto& sub : items) {
+                huayan::domain::engineering::ModelObject obj;
+                obj.id = findStringField(sub, "id");
+                obj.name = findStringField(sub, "name");
+                obj.type = findStringField(sub, "type");
+                obj.parentId = findStringField(sub, "parentId");
+                model.objects.push_back(std::move(obj));
+            }
+        } else if (key == "tagBindings") {
+            auto items = parseObjectArray(json, pos);
+            for (auto& sub : items) {
+                huayan::domain::engineering::ModelTagBinding b;
+                b.tagId = findStringField(sub, "tagId");
+                b.objectId = findStringField(sub, "objectId");
+                b.propertyName = findStringField(sub, "propertyName");
+                b.adapterId = findStringField(sub, "adapterId");
+                model.tagBindings.push_back(std::move(b));
+            }
+        } else if (key == "pages") {
+            auto items = parseObjectArray(json, pos);
+            for (auto& sub : items)
+                model.pages.push_back(deserializeModelPage(sub));
+        } else if (key == "actions") {
+            auto items = parseObjectArray(json, pos);
+            for (auto& sub : items)
+                model.actions.push_back(deserializeModelAction(sub));
+        } else if (key == "rules") {
+            auto items = parseObjectArray(json, pos);
+            for (auto& sub : items)
+                model.rules.push_back(deserializeModelRule(sub));
+        } else if (key == "alarms") {
+            auto items = parseObjectArray(json, pos);
+            for (auto& sub : items)
+                model.alarms.push_back(deserializeModelAlarm(sub));
+        } else if (key == "trendConfigs") {
+            auto items = parseObjectArray(json, pos);
+            for (auto& sub : items)
+                model.trendConfigs.push_back(deserializeTrendConfig(sub));
+        } else if (key == "adapterMappings") {
+            auto items = parseObjectArray(json, pos);
+            for (auto& sub : items)
+                model.adapterMappings.push_back(deserializeAdapterMapping(sub));
+        } else {
+            skipValue(json, pos);
+        }
+
+        skipWs(json, pos);
+        if (pos < json.size() && json[pos] == ',') ++pos;
+    }
+
+    return model;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  序列化: AssetReferenceItem / DeploymentProfileRef / Revision
+// ═══════════════════════════════════════════════════════════════════
 
 static std::string serializeAssetRef(const huayan::domain::engineering::AssetReferenceItem& r)
 {
@@ -327,8 +682,6 @@ static std::string serializeAssetRef(const huayan::domain::engineering::AssetRef
         << "}";
     return oss.str();
 }
-
-// ── 序列化: ProjectRevision ──────────────────────────────────────
 
 static std::string serializeRevision(const huayan::domain::engineering::ProjectRevision& r)
 {
@@ -343,8 +696,6 @@ static std::string serializeRevision(const huayan::domain::engineering::ProjectR
     return oss.str();
 }
 
-// ── 序列化: DeploymentProfileRef ─────────────────────────────────
-
 static std::string serializeDeployRef(const huayan::domain::engineering::DeploymentProfileRef& d)
 {
     std::ostringstream oss;
@@ -355,7 +706,9 @@ static std::string serializeDeployRef(const huayan::domain::engineering::Deploym
     return oss.str();
 }
 
-// ── 序列化顶层: ProjectDocument ──────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════
+//  序列化顶层: ProjectDocument
+// ═══════════════════════════════════════════════════════════════════
 
 std::string ProjectRepository::serializeProject(const domain::engineering::ProjectDocument& doc)
 {
@@ -381,7 +734,9 @@ std::string ProjectRepository::serializeProject(const domain::engineering::Proje
     return oss.str();
 }
 
-// ── 反序列化顶层: ProjectDocument ────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════
+//  反序列化顶层: ProjectDocument（完整双向）
+// ═══════════════════════════════════════════════════════════════════
 
 domain::engineering::ProjectDocument ProjectRepository::deserializeProject(const std::string& json)
 {
@@ -389,7 +744,7 @@ domain::engineering::ProjectDocument ProjectRepository::deserializeProject(const
     size_t pos = 0;
     skipWs(json, pos);
     if (pos >= json.size() || json[pos] != '{') return doc;
-    ++pos; // skip {
+    ++pos;
 
     while (pos < json.size()) {
         skipWs(json, pos);
@@ -400,73 +755,36 @@ domain::engineering::ProjectDocument ProjectRepository::deserializeProject(const
         skipWs(json, pos);
 
         if (key == "metadata") {
-            // 提取大括号内的内容
-            if (pos < json.size() && json[pos] == '{') {
-                size_t start = pos;
-                int depth = 1; ++pos;
-                while (pos < json.size() && depth > 0) {
-                    if (json[pos] == '{') ++depth;
-                    else if (json[pos] == '}') --depth;
-                    else if (json[pos] == '"') { ++pos; ProjectRepository::unescapeJson(json, pos); continue; }
-                    ++pos;
-                }
-                doc.metadata = deserializeMetadata(json.substr(start, pos - start));
-            }
+            auto sub = readObject(json, pos);
+            if (!sub.empty()) doc.metadata = deserializeMetadata(sub);
+        } else if (key == "model") {
+            auto sub = readObject(json, pos);
+            if (!sub.empty()) doc.model = deserializeModel(sub);
         } else if (key == "assetReferences") {
-            if (pos < json.size() && json[pos] == '[') {
-                ++pos;
-                while (pos < json.size()) {
-                    skipWs(json, pos);
-                    if (pos >= json.size() || json[pos] == ']') break;
-                    if (json[pos] == '{') {
-                        size_t start = pos;
-                        int depth = 1; ++pos;
-                        while (pos < json.size() && depth > 0) {
-                            if (json[pos] == '{') ++depth;
-                            else if (json[pos] == '}') --depth;
-                            else if (json[pos] == '"') { ++pos; ProjectRepository::unescapeJson(json, pos); continue; }
-                            ++pos;
-                        }
-                        auto sub = json.substr(start, pos - start);
-                        domain::engineering::AssetReferenceItem ref;
-                        ref.assetId = findStringField(sub, "assetId");
-                        ref.assetVersion = findStringField(sub, "assetVersion");
-                        ref.packageId = findStringField(sub, "packageId");
-                        doc.assetReferences.push_back(std::move(ref));
-                    }
-                    skipWs(json, pos);
-                    if (pos < json.size() && json[pos] == ',') ++pos;
-                }
-                if (pos < json.size() && json[pos] == ']') ++pos;
+            auto items = parseObjectArray(json, pos);
+            for (auto& sub : items) {
+                huayan::domain::engineering::AssetReferenceItem ref;
+                ref.assetId = findStringField(sub, "assetId");
+                ref.assetVersion = findStringField(sub, "assetVersion");
+                ref.packageId = findStringField(sub, "packageId");
+                doc.assetReferences.push_back(std::move(ref));
+            }
+        } else if (key == "deploymentProfileRef") {
+            auto sub = readObject(json, pos);
+            if (!sub.empty()) {
+                doc.deploymentProfileRef.profileId = findStringField(sub, "profileId");
+                doc.deploymentProfileRef.profileVersion = findStringField(sub, "profileVersion");
             }
         } else if (key == "revisions") {
-            if (pos < json.size() && json[pos] == '[') {
-                ++pos;
-                while (pos < json.size()) {
-                    skipWs(json, pos);
-                    if (pos >= json.size() || json[pos] == ']') break;
-                    if (json[pos] == '{') {
-                        size_t start = pos;
-                        int depth = 1; ++pos;
-                        while (pos < json.size() && depth > 0) {
-                            if (json[pos] == '{') ++depth;
-                            else if (json[pos] == '}') --depth;
-                            else if (json[pos] == '"') { ++pos; ProjectRepository::unescapeJson(json, pos); continue; }
-                            ++pos;
-                        }
-                        auto sub = json.substr(start, pos - start);
-                        domain::engineering::ProjectRevision rev;
-                        rev.revision = findIntField(sub, "revision");
-                        rev.createdBy = findStringField(sub, "createdBy");
-                        rev.createdAt = findIntField(sub, "createdAt");
-                        rev.changeSummary = findStringField(sub, "changeSummary");
-                        rev.preChangeRevision = findIntField(sub, "preChangeRevision");
-                        doc.revisions.push_back(std::move(rev));
-                    }
-                    skipWs(json, pos);
-                    if (pos < json.size() && json[pos] == ',') ++pos;
-                }
-                if (pos < json.size() && json[pos] == ']') ++pos;
+            auto items = parseObjectArray(json, pos);
+            for (auto& sub : items) {
+                huayan::domain::engineering::ProjectRevision rev;
+                rev.revision = findIntField(sub, "revision");
+                rev.createdBy = findStringField(sub, "createdBy");
+                rev.createdAt = findIntField(sub, "createdAt");
+                rev.changeSummary = findStringField(sub, "changeSummary");
+                rev.preChangeRevision = findIntField(sub, "preChangeRevision");
+                doc.revisions.push_back(std::move(rev));
             }
         } else if (key == "revisionNumber") {
             doc.revisionNumber = parseInt(json, pos);
@@ -478,15 +796,71 @@ domain::engineering::ProjectDocument ProjectRepository::deserializeProject(const
         if (pos < json.size() && json[pos] == ',') ++pos;
     }
 
-    // 从 json 中独立解析 metadata 中的字段（因为前面的 parser 已经解析了 metadata 块）
-    // 但 metadata 已经在上面被 deserializeMetadata 处理了
-    // 还需要从 root level 解析 model
-    doc.model = domain::engineering::ProjectModel{}; // empty for now, minimal deserialization
-
     return doc;
 }
 
-// ── 序列化 ValidationResult ──────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════
+//  序列化 ValidationItem / ValidationResult
+// ═══════════════════════════════════════════════════════════════════
+
+static std::string serializeValidationItem(const huayan::domain::engineering::ValidationItem& item)
+{
+    std::ostringstream oss;
+    oss << "{"
+        << "\"severity\":" << static_cast<int>(item.severity) << ","
+        << "\"code\":\"" << ProjectRepository::escapeJson(item.code) << "\","
+        << "\"category\":\"" << ProjectRepository::escapeJson(item.category) << "\","
+        << "\"message\":\"" << ProjectRepository::escapeJson(item.message) << "\","
+        << "\"sourceId\":\"" << ProjectRepository::escapeJson(item.sourceId) << "\","
+        << "\"suggestion\":\"" << ProjectRepository::escapeJson(item.suggestion) << "\""
+        << "}";
+    return oss.str();
+}
+
+static huayan::domain::engineering::ValidationItem deserializeValidationItem(const std::string& json)
+{
+    huayan::domain::engineering::ValidationItem item;
+    item.severity = static_cast<huayan::domain::engineering::ValidationSeverity>(
+        findIntField(json, "severity"));
+    item.code = findStringField(json, "code");
+    item.category = findStringField(json, "category");
+    item.message = findStringField(json, "message");
+    item.sourceId = findStringField(json, "sourceId");
+    item.suggestion = findStringField(json, "suggestion");
+    return item;
+}
+
+static std::string serializeValidationItems(const std::vector<huayan::domain::engineering::ValidationItem>& items)
+{
+    std::ostringstream oss;
+    oss << "[";
+    for (size_t i = 0; i < items.size(); ++i) {
+        if (i > 0) oss << ",";
+        oss << serializeValidationItem(items[i]);
+    }
+    oss << "]";
+    return oss.str();
+}
+
+static std::vector<huayan::domain::engineering::ValidationItem> deserializeValidationItems(
+    const std::string& json)
+{
+    std::vector<huayan::domain::engineering::ValidationItem> items;
+    size_t pos = 0;
+    auto arr = readArray(json, pos);
+    if (arr.empty()) return items;
+    size_t p = 1;
+    while (p < arr.size()) {
+        skipWs(arr, p);
+        if (p >= arr.size() || arr[p] == ']') break;
+        auto obj = readObject(arr, p);
+        if (!obj.empty())
+            items.push_back(deserializeValidationItem(obj));
+        skipWs(arr, p);
+        if (p < arr.size() && arr[p] == ',') ++p;
+    }
+    return items;
+}
 
 std::string ProjectRepository::serializeValidation(const domain::engineering::ModelValidationResult& r)
 {
@@ -494,7 +868,10 @@ std::string ProjectRepository::serializeValidation(const domain::engineering::Mo
     oss << "{"
         << "\"projectId\":\"" << escapeJson(r.projectId) << "\","
         << "\"revision\":" << r.revision << ","
-        << "\"blockers\":[],\"errors\":[],\"warnings\":[],\"suggestions\":[],"
+        << "\"blockers\":" << serializeValidationItems(r.blockers) << ","
+        << "\"errors\":" << serializeValidationItems(r.errors) << ","
+        << "\"warnings\":" << serializeValidationItems(r.warnings) << ","
+        << "\"suggestions\":" << serializeValidationItems(r.suggestions) << ","
         << "\"summary\":\"" << escapeJson(r.summary) << "\""
         << "}";
     return oss.str();
@@ -506,10 +883,34 @@ domain::engineering::ModelValidationResult ProjectRepository::deserializeValidat
     r.projectId = findStringField(json, "projectId");
     r.revision = findIntField(json, "revision");
     r.summary = findStringField(json, "summary");
+
+    size_t pos = 0;
+    skipWs(json, pos);
+    if (pos < json.size() && json[pos] == '{') ++pos;
+    while (pos < json.size()) {
+        skipWs(json, pos);
+        if (pos >= json.size() || json[pos] == '}') break;
+        auto key = parseString(json, pos);
+        skipWs(json, pos);
+        if (pos < json.size() && json[pos] == ':') ++pos;
+        skipWs(json, pos);
+
+        if (key == "blockers")       r.blockers = deserializeValidationItems(json);
+        else if (key == "errors")    r.errors = deserializeValidationItems(json);
+        else if (key == "warnings")  r.warnings = deserializeValidationItems(json);
+        else if (key == "suggestions") r.suggestions = deserializeValidationItems(json);
+        else                         skipValue(json, pos);
+
+        skipWs(json, pos);
+        if (pos < json.size() && json[pos] == ',') ++pos;
+    }
+
     return r;
 }
 
-// ── 序列化 Snapshot ──────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════
+//  序列化 Snapshot（完整双向：含 model、assetReferences）
+// ═══════════════════════════════════════════════════════════════════
 
 std::string ProjectRepository::serializeSnapshot(const domain::engineering::ProjectSnapshot& s)
 {
@@ -518,6 +919,13 @@ std::string ProjectRepository::serializeSnapshot(const domain::engineering::Proj
         << "\"snapshotId\":\"" << escapeJson(s.snapshotId) << "\","
         << "\"projectId\":\"" << escapeJson(s.projectId) << "\","
         << "\"revision\":" << s.revision << ","
+        << "\"model\":" << serializeModel(s.model) << ","
+        << "\"assetReferences\":[";
+    for (size_t i = 0; i < s.assetReferences.size(); ++i) {
+        if (i > 0) oss << ",";
+        oss << serializeAssetRef(s.assetReferences[i]);
+    }
+    oss << "],"
         << "\"createdAt\":" << s.createdAt
         << "}";
     return oss.str();
@@ -526,10 +934,47 @@ std::string ProjectRepository::serializeSnapshot(const domain::engineering::Proj
 domain::engineering::ProjectSnapshot ProjectRepository::deserializeSnapshot(const std::string& json)
 {
     domain::engineering::ProjectSnapshot snap;
-    snap.snapshotId = findStringField(json, "snapshotId");
-    snap.projectId = findStringField(json, "projectId");
-    snap.revision = findIntField(json, "revision");
-    snap.createdAt = findIntField(json, "createdAt");
+    size_t pos = 0;
+    skipWs(json, pos);
+    if (pos >= json.size() || json[pos] != '{') return snap;
+    ++pos;
+
+    while (pos < json.size()) {
+        skipWs(json, pos);
+        if (pos >= json.size() || json[pos] == '}') break;
+        auto key = parseString(json, pos);
+        skipWs(json, pos);
+        if (pos < json.size() && json[pos] == ':') ++pos;
+        skipWs(json, pos);
+
+        if (key == "snapshotId") {
+            snap.snapshotId = parseString(json, pos);
+        } else if (key == "projectId") {
+            snap.projectId = parseString(json, pos);
+        } else if (key == "revision") {
+            snap.revision = parseInt(json, pos);
+        } else if (key == "model") {
+            auto sub = readObject(json, pos);
+            if (!sub.empty()) snap.model = deserializeModel(sub);
+        } else if (key == "assetReferences") {
+            auto items = parseObjectArray(json, pos);
+            for (auto& sub : items) {
+                huayan::domain::engineering::AssetReferenceItem ref;
+                ref.assetId = findStringField(sub, "assetId");
+                ref.assetVersion = findStringField(sub, "assetVersion");
+                ref.packageId = findStringField(sub, "packageId");
+                snap.assetReferences.push_back(std::move(ref));
+            }
+        } else if (key == "createdAt") {
+            snap.createdAt = parseInt(json, pos);
+        } else {
+            skipValue(json, pos);
+        }
+
+        skipWs(json, pos);
+        if (pos < json.size() && json[pos] == ',') ++pos;
+    }
+
     return snap;
 }
 
@@ -695,12 +1140,10 @@ domain::engineering::ProjectMetadata ProjectRepository::createProject(
     stored.revisions.push_back(std::move(initialRev));
 
     const auto id = stored.metadata.id.value;
-    // 落盘
     auto dir = projectDir(id);
     std::filesystem::create_directories(dir);
     atomicWrite(projectJsonPath(id), serializeProject(stored));
 
-    // 更新内存索引
     m_projects[id] = std::move(stored);
 
     return m_projects[id].metadata;
@@ -746,7 +1189,6 @@ int64_t ProjectRepository::saveProjectModel(
 
     auto& doc = it->second;
 
-    // 乐观锁冲突检测
     if (doc.revisionNumber != baseRevision) {
         throw std::runtime_error(
             "PROJECT_VERSION_CONFLICT: project=" + key
@@ -757,14 +1199,12 @@ int64_t ProjectRepository::saveProjectModel(
     const auto now = nowSec();
     const int64_t newRev = doc.revisionNumber + 1;
 
-    // 更新模型
     doc.model = model;
     doc.revisionNumber = newRev;
     doc.metadata.updatedAt = now;
     doc.metadata.updatedBy = std::string(changedBy);
     doc.metadata.status = domain::engineering::ProjectStatus::Active;
 
-    // 追加修订记录
     domain::engineering::ProjectRevision rev;
     rev.revision = newRev;
     rev.createdBy = std::string(changedBy);
@@ -773,7 +1213,6 @@ int64_t ProjectRepository::saveProjectModel(
     rev.preChangeRevision = baseRevision;
     doc.revisions.push_back(std::move(rev));
 
-    // 落盘
     flushProject(doc);
 
     return newRev;
@@ -804,7 +1243,6 @@ void ProjectRepository::saveValidationResult(
     std::lock_guard<std::mutex> lock(m_mutex);
     m_validations[std::string(projectId)] = result;
 
-    // 落盘
     auto dir = projectDir(projectId);
     std::filesystem::create_directories(dir);
     atomicWrite(validationJsonPath(projectId), serializeValidation(result));
@@ -842,7 +1280,6 @@ domain::engineering::ProjectSnapshot ProjectRepository::generateSnapshot(
     snapshot.assetReferences = doc.assetReferences;
     snapshot.createdAt = now;
 
-    // 落盘
     auto snapDir = snapshotsDir(key);
     std::filesystem::create_directories(snapDir);
     atomicWrite(snapshotJsonPath(key, snapshot.snapshotId), serializeSnapshot(snapshot));
@@ -872,8 +1309,6 @@ bool ProjectRepository::archiveProject(std::string_view projectId)
     }
     it->second.metadata.status = domain::engineering::ProjectStatus::Archived;
     it->second.metadata.updatedAt = nowSec();
-
-    // 落盘
     flushProject(it->second);
     return true;
 }
