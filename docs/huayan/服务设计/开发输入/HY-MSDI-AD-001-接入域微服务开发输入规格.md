@@ -1,3 +1,10 @@
+---
+Status: canonical
+Language: CN
+Maintainer: Huayan Project Team
+Last updated: 2026-07-02
+---
+
 # 接入域微服务开发输入规格
 
 > 文档编码：HY-MSDI-AD-001  
