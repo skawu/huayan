@@ -1,3 +1,10 @@
+---
+Status: canonical
+Language: CN
+Maintainer: Huayan Project Team
+Last updated: 2026-07-02
+---
+
 # Huayan 微服务开发输入规范
 
 > 文档编码：HY-MSDI-001  
@@ -132,7 +139,9 @@
 ```text
 docs/huayan/服务设计/开发输入/
 ├── HY-MSDI-001-Huayan微服务开发输入规范.md
-├── HY-MSDI-ENG-001-工程域微服务开发输入规格.md
+├── HY-MSDI-ENG-ASSET-001-工程资产服务开发输入规格.md
+├── HY-MSDI-ENG-PACKAGE-001-发布包服务开发输入规格.md
+├── HY-MSDI-ENG-DEPLOYMENT-001-部署服务开发输入规格.md
 ├── HY-MSDI-RT-001-运行域微服务开发输入规格.md
 ├── HY-MSDI-AD-001-接入域微服务开发输入规格.md
 └── HY-MSDI-SUP-001-支撑域微服务开发输入规格.md
