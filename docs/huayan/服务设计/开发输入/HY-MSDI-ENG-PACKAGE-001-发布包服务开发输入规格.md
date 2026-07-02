@@ -1,3 +1,10 @@
+---
+Status: canonical
+Language: CN
+Maintainer: Huayan Project Team
+Last updated: 2026-07-02
+---
+
 # 发布包服务开发输入规格
 
 > 文档编码：HY-MSDI-ENG-PACKAGE-001  
@@ -22,11 +29,11 @@
 
 | 对象 | 字段 |
 |---|---|
-| `RuntimePackage` | `packageId`、`projectId`、`snapshotId`、`projectRevision`、`packageVersion`、`status`、`modelBundle`、`assetRefs`、`resourceManifest`、`compatibility`、`checksum`、`createdBy`、`createdAt`。 |
+| `RuntimePackage` | `packageId`、`projectId`、`snapshotId`、`projectRevision`、`packageVersion`、`status`、`modelBundle`、`assetRefs`、`resourceManifest`、`compatibility`、`contentHash`、`createdBy`、`createdAt`。 |
 | `PackageBuildRequest` | `projectId`、`snapshotId`、`targetProfileId`、`includeResources`、`requestedBy`、`idempotencyKey`。 |
-| `PackageBuildResult` | `packageId`、`status`、`packagePath`、`checksum`、`warnings`、`errors`。 |
+| `PackageBuildResult` | `packageId`、`status`、`packagePath`、`contentHash`、`warnings`、`errors`。 |
 | `PackageValidationResult` | `packageId`、`passed`、`items`、`summary`。 |
-| `ResourceManifest` | `resources`、`checksum`、`createdAt`。 |
+| `ResourceManifest` | `resources`、`contentHash`、`createdAt`。 |
 
 ## 4. 接口契约
 
@@ -70,21 +77,18 @@
 | `serviceName` | string | `hy-service-engineering-package` | 服务名称。 |
 | `packageRoot` | string | `/userdata/huayan/packages` | 发布包目录。 |
 | `tempRoot` | string | `/userdata/huayan/temp/package` | 临时目录。 |
-| `enableChecksum` | bool | `true` | 启用校验值。 |
+| `enableContentHash` | bool | `true` | 启用内容校验。 |
 | `maxPackageSizeMb` | int | `1024` | 包最大大小。 |
 | `logLevel` | string | `info` | 日志级别。 |
 
 ## 8. 存储结构
 
-```text
-/userdata/huayan/packages/
-└── <packageId>/
-    ├── package.json
-    ├── model-bundle.json
-    ├── resource-manifest.json
-    ├── checksum.txt
-    └── exports/
-```
+| 路径 | 说明 |
+|---|---|
+| `/userdata/huayan/packages/<packageId>/package.json` | 发布包主数据。 |
+| `/userdata/huayan/packages/<packageId>/model-bundle.json` | 模型包内容。 |
+| `/userdata/huayan/packages/<packageId>/resource-manifest.json` | 资源清单。 |
+| `/userdata/huayan/packages/<packageId>/exports/` | 导出结果目录。 |
 
 ## 9. 测试验收
 
@@ -92,7 +96,7 @@
 2. 快照不存在时构建失败；
 3. 资产引用缺失时构建失败；
 4. 资源清单可生成；
-5. checksum 可重复计算；
+5. 内容校验值可重复计算；
 6. 导出包结构完整；
 7. 重启后发布包可查询；
 8. 构建失败事件可产生。
