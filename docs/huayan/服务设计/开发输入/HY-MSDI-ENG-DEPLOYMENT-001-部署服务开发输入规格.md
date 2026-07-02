@@ -1,3 +1,10 @@
+---
+Status: canonical
+Language: CN
+Maintainer: Huayan Project Team
+Last updated: 2026-07-02
+---
+
 # 部署服务开发输入规格
 
 > 文档编码：HY-MSDI-ENG-DEPLOYMENT-001  
