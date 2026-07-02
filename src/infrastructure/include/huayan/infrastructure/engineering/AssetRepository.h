@@ -37,6 +37,9 @@ public:
 
     [[nodiscard]] std::vector<domain::engineering::AssetPackage> listAssetPackages() const override;
 
+    static std::string escapeJson(const std::string& value);
+    static std::string unescapeJson(const std::string& value);
+
 private:
     std::filesystem::path m_storageRoot;
     std::unordered_map<std::string, domain::engineering::EngineeringAsset> m_assets;
@@ -60,8 +63,6 @@ private:
     static std::string serializeAssetPackage(const domain::engineering::AssetPackage& package);
     static domain::engineering::AssetPackage deserializeAssetPackage(const std::string& json);
     static std::string serializeManifest(const domain::engineering::AssetManifest& manifest);
-    static std::string escapeJson(const std::string& value);
-    static std::string unescapeJson(const std::string& value);
 };
 
 }  // namespace huayan::infrastructure::engineering
