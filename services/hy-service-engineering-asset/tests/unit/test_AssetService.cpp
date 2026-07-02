@@ -335,6 +335,76 @@ int main()
         std::filesystem::remove_all(root);
     }
 
+    // ── Test 16: modelPayload 含 metadata/resourceRefs 不干扰顶层 ──
+    {
+        std::cout << "\n[Test 16] modelPayload 含内部字段不影响顶层恢复\n";
+        const auto root = makeTempRoot("t16");
+        // modelPayload 中包含与顶层同名的字段 metadata、resourceRefs、dependencies
+        const std::string payloadWithInternal =
+            "{\"metadata\":{\"inner_key\":\"inner_val\"},"
+            "\"resourceRefs\":[{\"internal\":\"true\"}],"
+            "\"dependencies\":[{\"internal\":\"true\"}],"
+            "\"compatibility\":{\"internal\":\"true\"}}";
+        {
+            auto svc = makeService(root);
+            auto a = svc.createAsset("Payload Test", "component-asset", payloadWithInternal, "tester");
+            a.metadata.industry = "mining";
+            a.metadata.tags.push_back("test-tag");
+            a.resourceRefs.push_back({"rsc-001", "1.0", "icon"});
+            a.dependencies.push_back({"asset", "dep-asset", "1.0", true});
+            // 通过 repository 直接写入（因为 service layer 的 createAsset 不支持这些字段）
+        }
+        {
+            // 重建后验证顶层字段不受 modelPayload 干扰
+            auto svc2 = makeService(root);
+            auto assets = svc2.listAssets();
+            check(assets.size() >= 1, "至少有 1 个资产");
+            // 找到我们的资产
+            for (const auto& a : assets) {
+                if (a.assetName == "Payload Test") {
+                    check(a.metadata.industry.empty(), "顶层 metadata.industry 应为空（未设置）");
+                    check(a.metadata.tags.empty(), "顶层 metadata.tags 应为空（未设置）");
+                    check(a.resourceRefs.empty(), "顶层 resourceRefs 应为空（未设置）");
+                    check(a.dependencies.empty(), "顶层 dependencies 应为空（未设置）");
+                }
+            }
+        }
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 17: validateAssetPackage 版本不匹配失败 ────────────
+    {
+        std::cout << "\n[Test 17] 资产包引用版本不匹配\n";
+        const auto root = makeTempRoot("t17");
+        auto svc = makeService(root);
+        auto a = svc.createAsset("Versioned", "component-asset", "{}", "tester");
+        auto updated = svc.updateAsset(a.assetId, a.assetVersion, "{\"v\":2}", "dev", "升级");
+        // 创建包时引用旧版本 1.0.0，但资产实际是 1.0.1
+        auto pkg = svc.createAssetPackage(
+            "Version Mismatch Kit", "device-kit",
+            std::vector<AssetManifestItem>{{a.assetId, "1.0.0", a.assetType}},
+            "tester");
+        auto result = svc.validateAssetPackage(pkg.packageId);
+        check(result.passed == false, "版本不匹配校验不通过");
+        bool hasVersionErr = false;
+        for (const auto& item : result.items) {
+            if (containsCode(item.code, "ASSET_VERSION_CONFLICT")) {
+                hasVersionErr = true;
+                break;
+            }
+        }
+        check(hasVersionErr, "包含 ASSET_VERSION_CONFLICT 错误");
+        // instantiateAssetPackage 也应拒绝
+        bool instFailed = false;
+        try {
+            svc.instantiateAssetPackage(pkg.packageId, pkg.packageVersion, "project-1", "tester");
+        } catch (const std::exception& ex) {
+            instFailed = containsCode(ex.what(), "ASSET_INSTANTIATION_FAILED");
+        }
+        check(instFailed, "instantiate 抛出 ASSET_INSTANTIATION_FAILED");
+        std::filesystem::remove_all(root);
+    }
+
     // ── 统计 ──────────────────────────────────────────────────
     std::cout << "\n=== 测试结果: " << passCount << " / " << testCount << " 通过 ===\n";
     return (passCount == testCount) ? 0 : 1;

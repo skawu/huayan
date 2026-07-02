@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <fstream>
-#include <regex>
 #include <sstream>
 #include <stdexcept>
 
@@ -10,6 +9,222 @@ namespace huayan::infrastructure::engineering {
 
 namespace {
 
+// ── 顶层 JSON 解析工具（只处理当前层级，跳过嵌套结构）────
+
+/// 跳过空白字符
+static void skipWs(const std::string& s, size_t& pos)
+{
+    while (pos < s.size() && (s[pos] == ' ' || s[pos] == '\t' || s[pos] == '\n' || s[pos] == '\r'))
+        ++pos;
+}
+
+/// 解析 JSON 字符串（处理转义），假设 pos 指向开头的 "
+static std::string parseString(const std::string& s, size_t& pos)
+{
+    if (pos >= s.size() || s[pos] != '"') return {};
+    ++pos; // skip "
+    std::string out;
+    while (pos < s.size()) {
+        char c = s[pos++];
+        if (c == '"') break;
+        if (c == '\\' && pos < s.size()) {
+            char e = s[pos++];
+            switch (e) {
+            case '"': out += '"'; break;
+            case '\\': out += '\\'; break;
+            case '/': out += '/'; break;
+            case 'b': out += '\b'; break;
+            case 'f': out += '\f'; break;
+            case 'n': out += '\n'; break;
+            case 'r': out += '\r'; break;
+            case 't': out += '\t'; break;
+            default: out += e; break;
+            }
+        } else {
+            out += c;
+        }
+    }
+    return out;
+}
+
+/// 跳过完整 JSON 值（字符串/数字/对象/数组/布尔/null）
+static void skipValue(const std::string& s, size_t& pos)
+{
+    skipWs(s, pos);
+    if (pos >= s.size()) return;
+    char c = s[pos];
+    if (c == '"') {
+        ++pos;
+        while (pos < s.size()) {
+            char c2 = s[pos++];
+            if (c2 == '"') break;
+            if (c2 == '\\' && pos < s.size()) ++pos;
+        }
+    } else if (c == '{' || c == '[') {
+        int depth = 1;
+        char close = (c == '{') ? '}' : ']';
+        ++pos;
+        while (pos < s.size() && depth > 0) {
+            char c2 = s[pos++];
+            if (c2 == close) --depth;
+            else if (c2 == c) ++depth;
+            else if (c2 == '"') {
+                while (pos < s.size()) {
+                    char c3 = s[pos++];
+                    if (c3 == '"') break;
+                    if (c3 == '\\' && pos < s.size()) ++pos;
+                }
+            }
+        }
+    } else {
+        // number, true, false, null
+        while (pos < s.size() && s[pos] != ',' && s[pos] != '}' && s[pos] != ']'
+               && !(s[pos] == ' ' || s[pos] == '\t' || s[pos] == '\n' || s[pos] == '\r'))
+            ++pos;
+    }
+}
+
+/// 在顶层 JSON 对象中查找指定 key 并返回其字符串值
+std::string findStringField(const std::string& json, const std::string& key)
+{
+    size_t pos = 0;
+    skipWs(json, pos);
+    if (pos >= json.size() || json[pos] != '{') return {};
+    ++pos; // skip {
+    while (pos < json.size()) {
+        skipWs(json, pos);
+        if (pos >= json.size() || json[pos] == '}') break;
+        auto k = parseString(json, pos);
+        skipWs(json, pos);
+        if (pos < json.size() && json[pos] == ':') ++pos;
+        skipWs(json, pos);
+        if (k == key) {
+            if (pos < json.size() && json[pos] == '"') {
+                return parseString(json, pos);
+            }
+            return {};
+        }
+        skipValue(json, pos);
+        skipWs(json, pos);
+        if (pos < json.size() && json[pos] == ',') ++pos;
+    }
+    return {};
+}
+
+/// 在顶层 JSON 对象中查找指定 key 并返回其整数值
+std::int64_t findIntField(const std::string& json, const std::string& key)
+{
+    size_t pos = 0;
+    skipWs(json, pos);
+    if (pos >= json.size() || json[pos] != '{') return 0;
+    ++pos;
+    while (pos < json.size()) {
+        skipWs(json, pos);
+        if (pos >= json.size() || json[pos] == '}') break;
+        auto k = parseString(json, pos);
+        skipWs(json, pos);
+        if (pos < json.size() && json[pos] == ':') ++pos;
+        skipWs(json, pos);
+        if (k == key) {
+            bool neg = false;
+            if (pos < json.size() && json[pos] == '-') { neg = true; ++pos; }
+            std::int64_t val = 0;
+            while (pos < json.size() && json[pos] >= '0' && json[pos] <= '9') {
+                val = val * 10 + (json[pos] - '0');
+                ++pos;
+            }
+            return neg ? -val : val;
+        }
+        skipValue(json, pos);
+        skipWs(json, pos);
+        if (pos < json.size() && json[pos] == ',') ++pos;
+    }
+    return 0;
+}
+
+/// 在顶层 JSON 对象中查找指定 key 并返回其对象子串（含 {}）
+std::string findObjectField(const std::string& json, const std::string& key)
+{
+    size_t pos = 0;
+    skipWs(json, pos);
+    if (pos >= json.size() || json[pos] != '{') return "{}";
+    ++pos;
+    while (pos < json.size()) {
+        skipWs(json, pos);
+        if (pos >= json.size() || json[pos] == '}') break;
+        auto k = parseString(json, pos);
+        skipWs(json, pos);
+        if (pos < json.size() && json[pos] == ':') ++pos;
+        skipWs(json, pos);
+        if (k == key) {
+            if (pos < json.size() && json[pos] == '{') {
+                size_t start = pos;
+                int depth = 1; ++pos;
+                while (pos < json.size() && depth > 0) {
+                    char c = json[pos++];
+                    if (c == '{') ++depth;
+                    else if (c == '}') --depth;
+                    else if (c == '"') {
+                        while (pos < json.size()) {
+                            char c2 = json[pos++];
+                            if (c2 == '"') break;
+                            if (c2 == '\\' && pos < json.size()) ++pos;
+                        }
+                    }
+                }
+                return json.substr(start, pos - start);
+            }
+            return "{}";
+        }
+        skipValue(json, pos);
+        skipWs(json, pos);
+        if (pos < json.size() && json[pos] == ',') ++pos;
+    }
+    return "{}";
+}
+
+/// 在顶层 JSON 对象中查找指定 key 并返回其数组子串（含 []）
+std::string findArrayField(const std::string& json, const std::string& key)
+{
+    size_t pos = 0;
+    skipWs(json, pos);
+    if (pos >= json.size() || json[pos] != '{') return "[]";
+    ++pos;
+    while (pos < json.size()) {
+        skipWs(json, pos);
+        if (pos >= json.size() || json[pos] == '}') break;
+        auto k = parseString(json, pos);
+        skipWs(json, pos);
+        if (pos < json.size() && json[pos] == ':') ++pos;
+        skipWs(json, pos);
+        if (k == key) {
+            if (pos < json.size() && json[pos] == '[') {
+                size_t start = pos;
+                int depth = 1; ++pos;
+                while (pos < json.size() && depth > 0) {
+                    char c = json[pos++];
+                    if (c == '[') ++depth;
+                    else if (c == ']') --depth;
+                    else if (c == '"') {
+                        while (pos < json.size()) {
+                            char c2 = json[pos++];
+                            if (c2 == '"') break;
+                            if (c2 == '\\' && pos < json.size()) ++pos;
+                        }
+                    }
+                }
+                return json.substr(start, pos - start);
+            }
+            return "[]";
+        }
+        skipValue(json, pos);
+        skipWs(json, pos);
+        if (pos < json.size() && json[pos] == ',') ++pos;
+    }
+    return "[]";
+}
+
+/// 读取文件内容
 std::string readFile(const std::filesystem::path& path)
 {
     std::ifstream input(path);
@@ -24,112 +239,26 @@ std::string quote(const std::string& value)
     return "\"" + AssetRepository::escapeJson(value) + "\"";
 }
 
-std::string findStringField(const std::string& json, const std::string& key)
+/// 分割 JSON 字符串数组（不含 regex），依赖顶层 parseString
+std::vector<std::string> splitStringArray(const std::string& arrayJson)
 {
-    const std::regex pattern("\\\"" + key + "\\\"\\s*:\\s*\\\"((?:\\\\.|[^\\\"])*)\\\"");
-    std::smatch match;
-    if (!std::regex_search(json, match, pattern)) {
-        return {};
-    }
-    return AssetRepository::unescapeJson(match[1].str());
-}
-
-std::int64_t findIntField(const std::string& json, const std::string& key)
-{
-    const std::regex pattern("\\\"" + key + "\\\"\\s*:\\s*(-?[0-9]+)");
-    std::smatch match;
-    if (!std::regex_search(json, match, pattern)) {
-        return 0;
-    }
-    return std::stoll(match[1].str());
-}
-
-std::string findRawObjectField(const std::string& json, const std::string& key)
-{
-    const auto token = "\"" + key + "\"";
-    auto keyPos = json.find(token);
-    if (keyPos == std::string::npos) {
-        return "{}";
-    }
-    auto colon = json.find(':', keyPos + token.size());
-    if (colon == std::string::npos) {
-        return "{}";
-    }
-    auto pos = json.find('{', colon + 1);
-    if (pos == std::string::npos) {
-        return "{}";
-    }
-    int depth = 0;
-    bool inString = false;
-    bool escaped = false;
-    for (auto i = pos; i < json.size(); ++i) {
-        const char c = json[i];
-        if (inString) {
-            if (escaped) {
-                escaped = false;
-            } else if (c == '\\') {
-                escaped = true;
-            } else if (c == '"') {
-                inString = false;
-            }
-            continue;
+    std::vector<std::string> values;
+    size_t pos = 0;
+    skipWs(arrayJson, pos);
+    if (pos >= arrayJson.size() || arrayJson[pos] != '[') return values;
+    ++pos; // skip [
+    while (pos < arrayJson.size()) {
+        skipWs(arrayJson, pos);
+        if (pos >= arrayJson.size() || arrayJson[pos] == ']') break;
+        if (arrayJson[pos] == '"') {
+            values.push_back(parseString(arrayJson, pos));
+        } else {
+            ++pos;
         }
-        if (c == '"') {
-            inString = true;
-        } else if (c == '{') {
-            ++depth;
-        } else if (c == '}') {
-            --depth;
-            if (depth == 0) {
-                return json.substr(pos, i - pos + 1);
-            }
-        }
+        skipWs(arrayJson, pos);
+        if (pos < arrayJson.size() && arrayJson[pos] == ',') ++pos;
     }
-    return "{}";
-}
-
-std::string findArrayField(const std::string& json, const std::string& key)
-{
-    const auto token = "\"" + key + "\"";
-    auto keyPos = json.find(token);
-    if (keyPos == std::string::npos) {
-        return "[]";
-    }
-    auto colon = json.find(':', keyPos + token.size());
-    if (colon == std::string::npos) {
-        return "[]";
-    }
-    auto pos = json.find('[', colon + 1);
-    if (pos == std::string::npos) {
-        return "[]";
-    }
-    int depth = 0;
-    bool inString = false;
-    bool escaped = false;
-    for (auto i = pos; i < json.size(); ++i) {
-        const char c = json[i];
-        if (inString) {
-            if (escaped) {
-                escaped = false;
-            } else if (c == '\\') {
-                escaped = true;
-            } else if (c == '"') {
-                inString = false;
-            }
-            continue;
-        }
-        if (c == '"') {
-            inString = true;
-        } else if (c == '[') {
-            ++depth;
-        } else if (c == ']') {
-            --depth;
-            if (depth == 0) {
-                return json.substr(pos, i - pos + 1);
-            }
-        }
-    }
-    return "[]";
+    return values;
 }
 
 std::vector<std::string> splitObjectArray(const std::string& arrayJson)
@@ -167,18 +296,6 @@ std::vector<std::string> splitObjectArray(const std::string& arrayJson)
         }
     }
     return objects;
-}
-
-std::vector<std::string> splitStringArray(const std::string& arrayJson)
-{
-    std::vector<std::string> values;
-    const std::regex pattern("\\\"((?:\\\\.|[^\\\"])*)\\\"");
-    auto begin = std::sregex_iterator(arrayJson.begin(), arrayJson.end(), pattern);
-    auto end = std::sregex_iterator();
-    for (auto it = begin; it != end; ++it) {
-        values.push_back(AssetRepository::unescapeJson((*it)[1].str()));
-    }
-    return values;
 }
 
 std::string serializeStringArray(const std::vector<std::string>& values)
@@ -649,11 +766,11 @@ domain::engineering::EngineeringAsset AssetRepository::deserializeAsset(const st
     asset.assetType = findStringField(json, "assetType");
     asset.assetVersion = findStringField(json, "assetVersion");
     asset.status = findStringField(json, "status");
-    asset.modelPayloadJson = findRawObjectField(json, "modelPayload");
+    asset.modelPayloadJson = findObjectField(json, "modelPayload");
     asset.resourceRefs = parseResources(findArrayField(json, "resourceRefs"));
     asset.dependencies = parseDependencies(findArrayField(json, "dependencies"));
-    asset.compatibility = parseCompatibility(findRawObjectField(json, "compatibility"));
-    asset.metadata = parseMetadata(findRawObjectField(json, "metadata"));
+    asset.compatibility = parseCompatibility(findObjectField(json, "compatibility"));
+    asset.metadata = parseMetadata(findObjectField(json, "metadata"));
     return asset;
 }
 
@@ -682,19 +799,19 @@ domain::engineering::AssetPackage AssetRepository::deserializeAssetPackage(const
     package.packageType = findStringField(json, "packageType");
     package.packageVersion = findStringField(json, "packageVersion");
     package.status = findStringField(json, "status");
-    package.manifest.manifestVersion = findStringField(findRawObjectField(json, "manifest"), "manifestVersion");
-    package.manifest.packageId = findStringField(findRawObjectField(json, "manifest"), "packageId");
-    package.manifest.packageType = findStringField(findRawObjectField(json, "manifest"), "packageType");
-    package.manifest.assets = parseManifestItems(findArrayField(findRawObjectField(json, "manifest"), "assets"));
-    package.manifest.dependencies = parseDependencies(findArrayField(findRawObjectField(json, "manifest"), "dependencies"));
-    package.manifest.resources = parseResources(findArrayField(findRawObjectField(json, "manifest"), "resources"));
-    package.manifest.contentHash = findStringField(findRawObjectField(json, "manifest"), "contentHash");
-    package.manifest.createdAt = findIntField(findRawObjectField(json, "manifest"), "createdAt");
+    package.manifest.manifestVersion = findStringField(findObjectField(json, "manifest"), "manifestVersion");
+    package.manifest.packageId = findStringField(findObjectField(json, "manifest"), "packageId");
+    package.manifest.packageType = findStringField(findObjectField(json, "manifest"), "packageType");
+    package.manifest.assets = parseManifestItems(findArrayField(findObjectField(json, "manifest"), "assets"));
+    package.manifest.dependencies = parseDependencies(findArrayField(findObjectField(json, "manifest"), "dependencies"));
+    package.manifest.resources = parseResources(findArrayField(findObjectField(json, "manifest"), "resources"));
+    package.manifest.contentHash = findStringField(findObjectField(json, "manifest"), "contentHash");
+    package.manifest.createdAt = findIntField(findObjectField(json, "manifest"), "createdAt");
     package.assetRefs = parseManifestItems(findArrayField(json, "assetRefs"));
     package.resourceRefs = parseResources(findArrayField(json, "resourceRefs"));
     package.entryPoints = parseEntryPoints(findArrayField(json, "entryPoints"));
-    package.compatibility = parseCompatibility(findRawObjectField(json, "compatibility"));
-    package.metadata = parseMetadata(findRawObjectField(json, "metadata"));
+    package.compatibility = parseCompatibility(findObjectField(json, "compatibility"));
+    package.metadata = parseMetadata(findObjectField(json, "metadata"));
     return package;
 }
 

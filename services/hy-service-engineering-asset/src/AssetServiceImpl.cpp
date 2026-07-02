@@ -283,9 +283,13 @@ domain::engineering::AssetPackageValidationResult AssetServiceImpl::runPackageVa
             result.items.push_back({"error", "ASSET_PACKAGE_INVALID", "asset reference id is empty", package.packageId});
             continue;
         }
-        if (!m_repository->getAsset(ref.assetId)) {
+        auto existing = m_repository->getAsset(ref.assetId);
+        if (!existing) {
             result.passed = false;
             result.items.push_back({"error", "ASSET_DEPENDENCY_MISSING", "asset reference not found", ref.assetId});
+        } else if (existing->assetVersion != ref.assetVersion) {
+            result.passed = false;
+            result.items.push_back({"error", "ASSET_VERSION_CONFLICT", "asset version mismatch", ref.assetId});
         }
     }
     result.summary = result.passed ? "passed" : "failed";
