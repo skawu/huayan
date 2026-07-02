@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="240" viewBox="0 0 420 240" fill="none">
+  <defs>
+    <linearGradient id="roller" x1="60" y1="80" x2="360" y2="150"><stop stop-color="#4A5259"/><stop offset=".55" stop-color="#161A1E"/><stop offset="1" stop-color="#050607"/></linearGradient>
+    <linearGradient id="blue" x1="70" y1="100" x2="340" y2="190"><stop stop-color="#2B8BD7"/><stop offset="1" stop-color="#07355C"/></linearGradient>
+    <filter id="s" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="12" stdDeviation="8" flood-color="#000" flood-opacity=".35"/></filter>
+  </defs>
+  <g filter="url(#s)">
+    <rect x="38" y="164" width="344" height="22" rx="6" fill="url(#blue)" stroke="#6FB5EB" stroke-width="3"/>
+    <rect x="66" y="98" width="106" height="38" rx="19" transform="rotate(-28 66 98)" fill="url(#roller)" stroke="#8D969E" stroke-width="4"/>
+    <rect x="157" y="106" width="106" height="38" rx="19" fill="url(#roller)" stroke="#8D969E" stroke-width="4"/>
+    <rect x="248" y="46" width="106" height="38" rx="19" transform="rotate(28 248 46)" fill="url(#roller)" stroke="#8D969E" stroke-width="4"/>
+    <path d="M78 162L112 104M172 164L194 128M248 164L226 128M342 162L308 104" stroke="#135A94" stroke-width="10" stroke-linecap="round"/>
+    <path d="M58 186V202M362 186V202M44 202H376" stroke="#244D75" stroke-width="7" stroke-linecap="round"/>
+    <g fill="#0B121A"><circle cx="68" cy="176" r="4"/><circle cx="352" cy="176" r="4"/></g>
+  </g>
+</svg>
