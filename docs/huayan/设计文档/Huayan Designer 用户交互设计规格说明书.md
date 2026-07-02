@@ -4,8 +4,8 @@
 > 文档范围：Huayan Designer 整体用户交互设计与原型覆盖基线  
 > 文档状态：评审稿  
 > 原型图目录：`docs/huayan/设计文档/原型图/`  
-> 上位依据：`docs/huayan/设计器/V1.0/HY-DES-MA-001-Huayan Designer模型与资产建模设计说明书.md`  
-> 原型矩阵：`docs/huayan/设计器/V1.0/HY-DES-PR-001-Huayan Designer原型覆盖矩阵与开发清单.md`  
+> 上位依据：`docs/huayan/设计器/HY-DES-MA-001-Huayan Designer模型与资产建模设计说明书.md`
+> 原型矩阵：`docs/huayan/设计器/HY-DES-PR-001-Huayan Designer原型覆盖矩阵与开发清单.md`
 
 ## 1. 文档目的
 
@@ -308,7 +308,7 @@ flowchart LR
 4. 原型图归档于 `docs/huayan/设计文档/原型图/`。
 5. 本文档不加入具体开发工期，但必须为前端开发和原型评审提供依据。
 6. PNG 原型图不得作为整页背景贴图。
-7. 新增 Huayan 正式设计文档优先归档在 `docs/huayan/设计器/V1.0/` 或 `docs/huayan/设计文档/` 目录体系下。
+7. 新增 Huayan 正式设计文档优先归档在 `docs/huayan/设计器/` 或 `docs/huayan/设计文档/` 目录体系下。
 
 ## 16. 设计结论
 
