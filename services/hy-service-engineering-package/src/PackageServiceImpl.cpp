@@ -1,0 +1,402 @@
+#include "PackageServiceImpl.h"
+
+#include <huayan/infrastructure/engineering/PackageRepository.h>
+
+#include <chrono>
+#include <filesystem>
+#include <random>
+#include <sstream>
+#include <stdexcept>
+
+namespace huayan::service::engineeringpackage {
+
+namespace {
+
+void requireNotEmpty(std::string_view value, const char* code)
+{
+    if (value.empty()) throw std::runtime_error(code);
+}
+
+std::string randomId(std::string_view prefix)
+{
+    static std::random_device rd;
+    static std::mt19937_64 gen(rd());
+    static std::uniform_int_distribution<unsigned long long> dist;
+    std::ostringstream out;
+    out << prefix << '-' << std::hex << dist(gen);
+    return out.str();
+}
+
+std::string jsonEscape(const std::string& s)
+{
+    std::string out;
+    out.reserve(s.size() + 4);
+    for (char c : s) {
+        switch (c) {
+        case '"': out += "\\\""; break;
+        case '\\': out += "\\\\"; break;
+        case '\n': out += "\\n"; break;
+        case '\r': out += "\\r"; break;
+        case '\t': out += "\\t"; break;
+        default: out += c; break;
+        }
+    }
+    return out;
+}
+
+}  // namespace
+
+PackageServiceImpl::PackageServiceImpl(
+    std::unique_ptr<application::engineering::IPackageRepository> repository,
+    std::unique_ptr<application::engineering::IProjectServiceClient> projectClient,
+    std::unique_ptr<application::engineering::IAssetServiceClient> assetClient)
+    : m_repository(std::move(repository))
+    , m_projectClient(std::move(projectClient))
+    , m_assetClient(std::move(assetClient))
+{
+    if (!m_repository)
+        throw std::invalid_argument("PACKAGE_PARAM_ERROR: repository is null");
+    if (!m_projectClient)
+        throw std::invalid_argument("PACKAGE_PARAM_ERROR: projectClient is null");
+    if (!m_assetClient)
+        throw std::invalid_argument("PACKAGE_PARAM_ERROR: assetClient is null");
+}
+
+std::int64_t PackageServiceImpl::nowEpochSec()
+{
+    return std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count();
+}
+
+std::string PackageServiceImpl::generatePackageId()
+{
+    return randomId("pkg");
+}
+
+std::string PackageServiceImpl::generateBuildId()
+{
+    return randomId("build");
+}
+
+std::string PackageServiceImpl::computeContentHash(const std::string& data)
+{
+    auto h = std::hash<std::string>{}(data);
+    std::ostringstream oss;
+    oss << std::hex << h;
+    return oss.str();
+}
+
+std::string PackageServiceImpl::bumpPatchVersion(std::string_view version)
+{
+    int major = 0, minor = 0, patch = 0;
+    char dot1 = 0, dot2 = 0;
+    std::istringstream input{std::string(version)};
+    if ((input >> major >> dot1 >> minor >> dot2 >> patch) && dot1 == '.' && dot2 == '.')
+        return std::to_string(major) + "." + std::to_string(minor) + "." + std::to_string(patch + 1);
+    return "1.0.1";
+}
+
+domain::engineering::PackageBuildResult PackageServiceImpl::buildRuntimePackage(
+    std::string_view snapshotId,
+    std::string_view idempotencyKey,
+    std::string_view createdBy)
+{
+    requireNotEmpty(snapshotId, "PACKAGE_PARAM_ERROR: snapshotId is empty");
+    requireNotEmpty(createdBy, "PACKAGE_PARAM_ERROR: createdBy is empty");
+
+    // 幂等性检查
+    if (!idempotencyKey.empty()) {
+        auto existing = m_repository->findByIdempotencyKey(idempotencyKey);
+        if (existing.has_value()) {
+            domain::engineering::PackageBuildResult result;
+            result.packageId = existing->packageId;
+            result.packageVersion = existing->packageVersion;
+            result.status = existing->status;
+            result.contentHash = existing->contentHash;
+            result.createdAt = existing->createdAt;
+            result.updatedAt = existing->updatedAt;
+            return result;
+        }
+    }
+
+    const auto now = nowEpochSec();
+
+    domain::engineering::PackageBuildRecord record;
+    record.buildId = generateBuildId();
+    record.status = "building";
+    record.idempotencyKey = std::string(idempotencyKey);
+    record.startedAt = now;
+    m_repository->saveBuildRecord(record);
+
+    try {
+        // 1. 获取快照
+        domain::engineering::ProjectSnapshot snapshot;
+        try {
+            snapshot = m_projectClient->getSnapshot(snapshotId);
+        } catch (const std::exception&) {
+            throw std::runtime_error("PACKAGE_SNAPSHOT_NOT_FOUND: snapshot not found");
+        }
+
+        // 2. 校验工程
+        auto validation = m_projectClient->validateProject(snapshot.projectId);
+        if (!validation.blockers.empty()) {
+            record.status = "failed";
+            record.errorCode = "PACKAGE_PROJECT_VALIDATION_FAILED";
+            record.errorMessage = "project validation has blockers";
+            record.finishedAt = nowEpochSec();
+            m_repository->saveBuildRecord(record);
+
+            domain::engineering::PackageBuildResult result;
+            result.status = "failed";
+            result.errorCode = "PACKAGE_PROJECT_VALIDATION_FAILED";
+            result.errorMessage = "project validation has blockers";
+            return result;
+        }
+
+        // 3. 校验资产引用
+        std::vector<domain::engineering::PackageAssetVersionRef> assetRefs;
+        for (const auto& ref : snapshot.assetReferences) {
+            domain::engineering::PackageAssetVersionRef ar;
+            ar.assetId = ref.assetId;
+            ar.assetVersion = ref.assetVersion;
+            ar.assetType = "component-asset";
+
+            auto asset = m_assetClient->getAsset(ref.assetId);
+            if (!asset.has_value()) {
+                ar.status = "missing";
+                assetRefs.push_back(std::move(ar));
+                record.status = "failed";
+                record.errorCode = "PACKAGE_ASSET_MISSING";
+                record.errorMessage = "asset not found: " + ref.assetId;
+                record.finishedAt = nowEpochSec();
+                m_repository->saveBuildRecord(record);
+
+                domain::engineering::PackageBuildResult result;
+                result.status = "failed";
+                result.errorCode = "PACKAGE_ASSET_MISSING";
+                result.errorMessage = "asset not found: " + ref.assetId;
+                return result;
+            }
+            if (asset->assetVersion != ref.assetVersion) {
+                ar.status = "version_conflict";
+                assetRefs.push_back(std::move(ar));
+                record.status = "failed";
+                record.errorCode = "PACKAGE_ASSET_VERSION_CONFLICT";
+                record.errorMessage = "asset version mismatch: " + ref.assetId;
+                record.finishedAt = nowEpochSec();
+                m_repository->saveBuildRecord(record);
+
+                domain::engineering::PackageBuildResult result;
+                result.status = "failed";
+                result.errorCode = "PACKAGE_ASSET_VERSION_CONFLICT";
+                result.errorMessage = "asset version mismatch: " + ref.assetId;
+                return result;
+            }
+            ar.status = "resolved";
+            assetRefs.push_back(std::move(ar));
+        }
+
+        // 4. 构建 manifest JSON
+        auto pkgId = generatePackageId();
+        std::ostringstream manifestJson;
+        manifestJson << "{"
+            << "\"schemaVersion\":\"1\","
+            << "\"packageId\":\"" << jsonEscape(pkgId) << "\","
+            << "\"projectId\":\"" << jsonEscape(snapshot.projectId) << "\","
+            << "\"projectRevision\":" << snapshot.revision << ","
+            << "\"snapshotId\":\"" << jsonEscape(snapshot.snapshotId) << "\","
+            << "\"idempotencyKey\":\"" << jsonEscape(std::string(idempotencyKey)) << "\","
+            << "\"createdAt\":" << now
+            << "}";
+
+        // 5. 构建 model bundle JSON
+        std::ostringstream bundleJson;
+        bundleJson << "{"
+            << "\"snapshotId\":\"" << jsonEscape(snapshot.snapshotId) << "\","
+            << "\"projectId\":\"" << jsonEscape(snapshot.projectId) << "\","
+            << "\"revision\":" << snapshot.revision << ","
+            << "\"objectCount\":" << snapshot.model.objects.size() << ","
+            << "\"createdAt\":" << snapshot.createdAt
+            << "}";
+
+        // 6. 计算 contentHash
+        std::string contentData = manifestJson.str() + bundleJson.str();
+        auto contentHash = computeContentHash(contentData);
+
+        // 7. 创建 RuntimePackage
+        domain::engineering::RuntimePackage pkg;
+        pkg.packageId = pkgId;
+        pkg.packageVersion = "1.0.0";
+        pkg.status = "built";
+        pkg.projectId = snapshot.projectId;
+        pkg.projectRevision = snapshot.revision;
+        pkg.snapshotId = std::string(snapshotId);
+        pkg.idempotencyKey = std::string(idempotencyKey);
+        pkg.contentHash = contentHash;
+        pkg.assetRefs = std::move(assetRefs);
+        pkg.modelBundleJson = bundleJson.str();
+        pkg.manifestJson = manifestJson.str();
+        pkg.createdBy = std::string(createdBy);
+        pkg.createdAt = now;
+        pkg.updatedAt = now;
+
+        pkg = m_repository->createPackage(pkg);
+
+        record.status = "built";
+        record.packageId = pkg.packageId;
+        record.finishedAt = nowEpochSec();
+        m_repository->saveBuildRecord(record);
+
+        domain::engineering::PackageBuildResult result;
+        result.packageId = pkg.packageId;
+        result.packageVersion = pkg.packageVersion;
+        result.status = "built";
+        result.contentHash = contentHash;
+        result.createdAt = now;
+        result.updatedAt = now;
+        return result;
+
+    } catch (const std::runtime_error& ex) {
+        std::string msg(ex.what());
+        record.status = "failed";
+        record.finishedAt = nowEpochSec();
+
+        auto colon = msg.find(':');
+        if (colon != std::string::npos) {
+            record.errorCode = msg.substr(0, colon);
+            record.errorMessage = msg.substr(colon + 2);
+        } else {
+            record.errorCode = "PACKAGE_BUILD_FAILED";
+            record.errorMessage = msg;
+        }
+        m_repository->saveBuildRecord(record);
+
+        domain::engineering::PackageBuildResult result;
+        result.status = "failed";
+        result.errorCode = record.errorCode;
+        result.errorMessage = record.errorMessage;
+        return result;
+    }
+}
+
+std::optional<domain::engineering::RuntimePackage> PackageServiceImpl::getRuntimePackage(
+    std::string_view packageId) const
+{
+    return m_repository->getPackage(packageId);
+}
+
+std::vector<domain::engineering::RuntimePackage> PackageServiceImpl::listRuntimePackages() const
+{
+    return m_repository->listPackages();
+}
+
+domain::engineering::PackageValidationResult PackageServiceImpl::validateRuntimePackage(
+    std::string_view packageId) const
+{
+    auto pkg = m_repository->getPackage(packageId);
+    if (!pkg.has_value()) {
+        domain::engineering::PackageValidationResult r;
+        r.packageId = std::string(packageId);
+        r.passed = false;
+        r.items.push_back({"error", "PACKAGE_PARAM_ERROR", "package not found", std::string(packageId)});
+        r.summary = "failed";
+        return r;
+    }
+    return runValidation(*pkg);
+}
+
+domain::engineering::PackageValidationResult PackageServiceImpl::runValidation(
+    const domain::engineering::RuntimePackage& pkg) const
+{
+    domain::engineering::PackageValidationResult result;
+    result.packageId = pkg.packageId;
+    result.passed = true;
+
+    if (pkg.packageId.empty()) {
+        result.passed = false;
+        result.items.push_back({"error", "PACKAGE_PARAM_ERROR", "packageId is empty", ""});
+    }
+    if (pkg.projectId.empty()) {
+        result.passed = false;
+        result.items.push_back({"error", "PACKAGE_PARAM_ERROR", "projectId is empty", pkg.packageId});
+    }
+    if (pkg.snapshotId.empty()) {
+        result.passed = false;
+        result.items.push_back({"error", "PACKAGE_PARAM_ERROR", "snapshotId is empty", pkg.packageId});
+    }
+    if (pkg.manifestJson.empty()) {
+        result.passed = false;
+        result.items.push_back({"error", "PACKAGE_PARAM_ERROR", "manifest is empty", pkg.packageId});
+    }
+    if (pkg.contentHash.empty()) {
+        result.passed = false;
+        result.items.push_back({"error", "PACKAGE_BUILD_FAILED", "contentHash is empty", pkg.packageId});
+    }
+
+    for (const auto& ref : pkg.assetRefs) {
+        if (ref.status == "missing") {
+            result.passed = false;
+            result.items.push_back({"error", "PACKAGE_ASSET_MISSING",
+                "asset missing: " + ref.assetId, ref.assetId});
+        }
+        if (ref.status == "version_conflict") {
+            result.passed = false;
+            result.items.push_back({"error", "PACKAGE_ASSET_VERSION_CONFLICT",
+                "asset version mismatch: " + ref.assetId, ref.assetId});
+        }
+    }
+
+    result.summary = result.passed ? "passed" : "failed";
+    return result;
+}
+
+domain::engineering::PackageExportResult PackageServiceImpl::exportRuntimePackage(
+    std::string_view packageId,
+    std::string_view exportPath,
+    std::string_view exportedBy)
+{
+    requireNotEmpty(exportPath, "PACKAGE_PARAM_ERROR: exportPath is empty");
+    requireNotEmpty(exportedBy, "PACKAGE_PARAM_ERROR: exportedBy is empty");
+
+    auto pkg = m_repository->getPackage(packageId);
+    if (!pkg.has_value()) {
+        domain::engineering::PackageExportResult r;
+        r.packageId = std::string(packageId);
+        r.success = false;
+        return r;
+    }
+
+    auto& repo = static_cast<huayan::infrastructure::engineering::PackageRepository&>(
+        *m_repository);
+    bool ok = repo.exportPackageTo(*pkg, std::filesystem::path(exportPath));
+
+    if (ok) {
+        pkg->status = "exported";
+        pkg->updatedAt = nowEpochSec();
+        m_repository->savePackage(*pkg, pkg->packageVersion);
+    }
+
+    domain::engineering::PackageExportResult result;
+    result.packageId = std::string(packageId);
+    result.exportPath = std::string(exportPath);
+    result.exportedAt = nowEpochSec();
+    result.success = ok;
+    return result;
+}
+
+domain::engineering::RuntimePackage PackageServiceImpl::archiveRuntimePackage(
+    std::string_view packageId,
+    std::string_view baseVersion,
+    std::string_view archivedBy)
+{
+    requireNotEmpty(archivedBy, "PACKAGE_PARAM_ERROR: archivedBy is empty");
+    auto pkg = m_repository->getPackage(packageId);
+    if (!pkg.has_value())
+        throw std::runtime_error("PACKAGE_PARAM_ERROR: package not found");
+
+    pkg->status = "archived";
+    pkg->updatedAt = nowEpochSec();
+    return m_repository->savePackage(*pkg, baseVersion);
+}
+
+}  // namespace huayan::service::engineeringpackage

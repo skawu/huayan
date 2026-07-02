@@ -13,3 +13,4 @@ add_subdirectory(hy-asset-service)
 # 工程域微服务
 add_subdirectory(hy-service-engineering-project)
 add_subdirectory(hy-service-engineering-asset)
+add_subdirectory(hy-service-engineering-package)
