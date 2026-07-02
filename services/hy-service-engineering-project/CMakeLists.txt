@@ -10,6 +10,7 @@ target_link_libraries(hy-service-engineering-project PRIVATE
     hy_domain
     hy_infrastructure
     hy_foundation
+    Threads::Threads
 )
 target_compile_features(hy-service-engineering-project PRIVATE cxx_std_20)
 

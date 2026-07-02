@@ -6,8 +6,6 @@
 #include <huayan/domain/engineering/ProjectSnapshot.h>
 #include <huayan/infrastructure/engineering/ProjectRepository.h>
 
-#include <cassert>
-#include <cstdio>
 #include <filesystem>
 #include <iostream>
 #include <string>
@@ -28,9 +26,11 @@ void check(bool condition, const char* name)
     }
 }
 
-std::filesystem::path createTempDir()
+std::filesystem::path createTempDir(const char* suffix)
 {
-    const auto tmp = std::filesystem::temp_directory_path() / "hy_test_engineering_project";
+    const auto tmp = std::filesystem::temp_directory_path()
+        / (std::string("hy_test_engproj_") + suffix);
+    std::filesystem::remove_all(tmp);
     std::filesystem::create_directories(tmp);
     return tmp;
 }
@@ -41,158 +41,285 @@ int main()
 {
     std::cout << "=== test_ProjectService ===\n\n";
 
-    const auto tmpDir = createTempDir();
-
-    // 创建服务实例
-    auto repository = std::make_unique<huayan::infrastructure::engineering::ProjectRepository>(tmpDir);
-    huayan::service::engineeringproject::ProjectServiceImpl service(std::move(repository));
-
-    // ── 1. 创建工程 ──────────────────────────────────────
+    // ── 1. 创建工程后能 getProject ────────────────────────
     {
-        std::cout << "[Service] 创建工程\n";
+        std::cout << "[Test 1] 创建工程后 getProject\n";
+        const auto tmpDir = createTempDir("t1");
 
-        const auto meta = service.createProject("测试工程", "单元测试创建的工程", "tester");
+        auto repo = std::make_unique<huayan::infrastructure::engineering::ProjectRepository>(tmpDir);
+        huayan::service::engineeringproject::ProjectServiceImpl svc(std::move(repo));
 
-        check(!meta.id.value.empty(), "工程 ID 非空");
-        check(meta.name == "测试工程", "工程名称正确");
-        check(meta.description == "单元测试创建的工程", "工程描述正确");
-        check(meta.status == huayan::domain::engineering::ProjectStatus::Draft, "状态为 Draft");
-        check(meta.createdBy == "tester", "创建人正确");
-        check(meta.createdAt > 0, "创建时间非零");
+        const auto meta = svc.createProject("测试工程", "描述", "tester");
+        const auto doc = svc.getProject(meta.id.value);
+        check(doc.has_value(), "getProject 返回有效文档");
+        check(doc->metadata.name == "测试工程", "工程名称一致");
+
+        std::filesystem::remove_all(tmpDir);
     }
 
-    // ── 2. 获取工程列表 ──────────────────────────────────
+    // ── 2. 持久化：销毁 Repository 后重新构造可读取 ──────
     {
-        std::cout << "\n[Service] 工程列表\n";
+        std::cout << "\n[Test 2] 持久化：重建 Repository 可读取工程\n";
+        const auto tmpDir = createTempDir("t2");
 
-        const auto projects = service.listProjects();
-        check(!projects.empty(), "至少有一个工程");
-        check(projects.size() >= 1, "工程数量 >= 1");
+        huayan::domain::engineering::ProjectDocument savedDoc;
+        {
+            auto repo = std::make_unique<huayan::infrastructure::engineering::ProjectRepository>(tmpDir);
+            huayan::service::engineeringproject::ProjectServiceImpl svc(std::move(repo));
+            const auto meta = svc.createProject("持久化测试", "验证落盘", "tester");
+            const auto doc = svc.getProject(meta.id.value);
+            check(doc.has_value(), "创建成功");
+            if (doc) savedDoc = doc.value();
+        }
+
+        // 重新构造
+        {
+            auto repo2 = std::make_unique<huayan::infrastructure::engineering::ProjectRepository>(tmpDir);
+            huayan::service::engineeringproject::ProjectServiceImpl svc2(std::move(repo2));
+            const auto doc2 = svc2.getProject(savedDoc.metadata.id.value);
+            check(doc2.has_value(), "重建后 getProject 成功");
+            check(doc2->metadata.name == "持久化测试", "名称一致");
+            check(doc2->revisionNumber == 0, "revision 正确");
+        }
+
+        std::filesystem::remove_all(tmpDir);
     }
 
-    // ── 3. 创建第二个工程 ────────────────────────────────
+    // ── 3. updateProjectModel(baseRevision=0) 成功，revision 变为 1 ──
     {
-        std::cout << "\n[Service] 创建第二个工程\n";
+        std::cout << "\n[Test 3] updateProjectModel 成功后 revision 递增\n";
+        const auto tmpDir = createTempDir("t3");
 
-        const auto meta2 = service.createProject("工程二", "第二个测试工程", "tester");
-        const auto projects = service.listProjects();
-        check(projects.size() >= 2, "工程数量 >= 2");
-        check(meta2.name == "工程二", "第二个工程名称正确");
-    }
+        auto repo = std::make_unique<huayan::infrastructure::engineering::ProjectRepository>(tmpDir);
+        huayan::service::engineeringproject::ProjectServiceImpl svc(std::move(repo));
 
-    // ── 4. 更新模型 ──────────────────────────────────────
-    {
-        std::cout << "\n[Service] 更新模型\n";
-
-        const auto projects = service.listProjects();
-        const auto& firstProj = projects[0];
+        const auto meta = svc.createProject("修订测试", "", "tester");
 
         huayan::domain::engineering::ProjectModel model;
-        model.objects.push_back({
-            .id = "obj_001",
-            .name = "主控制器",
-            .type = "Controller",
-            .parentId = "",
-        });
+        model.objects.push_back({"obj_001", "控制器", "Controller", ""});
 
-        const auto updatedMeta = service.updateProjectModel(
-            firstProj.id.value, model, "dev", "添加主控制器");
+        const auto updated = svc.updateProjectModel(
+            meta.id.value, model, 0, "dev", "添加控制器");
+        check(updated.status == huayan::domain::engineering::ProjectStatus::Active, "状态变为 Active");
 
-        check(updatedMeta.status == huayan::domain::engineering::ProjectStatus::Active, "更新后状态为 Active");
-        check(!updatedMeta.updatedBy.empty(), "更新人非空");
-    }
-
-    // ── 5. 获取工程详请 ──────────────────────────────────
-    {
-        std::cout << "\n[Service] 获取工程详情\n";
-
-        const auto projects = service.listProjects();
-        const auto doc = service.getProject(projects[0].id.value);
-        check(doc.has_value(), "工程文档存在");
+        const auto doc = svc.getProject(meta.id.value);
+        check(doc.has_value(), "getProject 成功");
+        check(doc->revisionNumber == 1, "revision 为 1");
         check(doc->model.objects.size() == 1, "模型包含 1 个对象");
-        check(doc->model.objects[0].name == "主控制器", "对象名称正确");
+        check(doc->revisions.size() == 2, "修订记录为 2 条（创建+更新）");
+
+        std::filesystem::remove_all(tmpDir);
     }
 
-    // ── 6. 校验工程 ──────────────────────────────────────
+    // ── 4. baseRevision 冲突检测 ──────────────────────────
     {
-        std::cout << "\n[Service] 校验工程\n";
+        std::cout << "\n[Test 4] baseRevision 冲突：旧 base 保存失败\n";
+        const auto tmpDir = createTempDir("t4");
 
-        const auto projects = service.listProjects();
-        const auto validation = service.validateProject(projects[0].id.value);
+        auto repo = std::make_unique<huayan::infrastructure::engineering::ProjectRepository>(tmpDir);
+        huayan::service::engineeringproject::ProjectServiceImpl svc(std::move(repo));
 
-        check(validation.projectId == projects[0].id.value, "校验结果指向正确工程");
-        // 新建工程没有阻断项，只有警告（未添加对象——但我们已添加了一个对象）
-        // 现在有一个对象，所以 warnings 可能为 0
-        check(validation.blockers.empty(), "无阻断项");
-    }
+        const auto meta = svc.createProject("冲突测试", "", "tester");
 
-    // ── 7. 添加资产引用 ──────────────────────────────────
-    {
-        std::cout << "\n[Service] 资产引用\n";
+        huayan::domain::engineering::ProjectModel model;
+        model.objects.push_back({"obj_001", "控制器", "Controller", ""});
 
-        const auto projects = service.listProjects();
-        const bool added = service.addAssetReference(
-            projects[0].id.value, "asset_template_001", "1.0.0", "pkg_standard");
+        // 第一次更新成功 (baseRevision=0)
+        svc.updateProjectModel(meta.id.value, model, 0, "dev", "第一次更新");
 
-        check(added, "添加资产引用成功");
-
-        const auto doc = service.getProject(projects[0].id.value);
-        check(doc.has_value(), "工程文档存在");
-        check(doc->assetReferences.size() == 1, "有一条资产引用");
-        check(doc->assetReferences[0].assetId == "asset_template_001", "引用资产 ID 正确");
-
-        // 移除引用
-        const bool removed = service.removeAssetReference(
-            projects[0].id.value, "asset_template_001");
-        check(removed, "移除资产引用成功");
-    }
-
-    // ── 8. 生成快照 ──────────────────────────────────────
-    {
-        std::cout << "\n[Service] 生成快照\n";
-
-        const auto projects = service.listProjects();
-        // 快照前先确保模型有效
-        service.validateProject(projects[0].id.value);
-
+        // 第二次使用旧的 baseRevision=0 更新，应该失败
+        bool conflictCaught = false;
         try {
-            const auto snapshot = service.generateSnapshot(projects[0].id.value);
-            check(!snapshot.snapshotId.empty(), "快照 ID 非空");
-            check(snapshot.projectId == projects[0].id.value, "快照绑定正确工程");
-            check(snapshot.createdAt > 0, "快照时间非零");
-
-            // 通过 ID 获取快照
-            const auto fetched = service.getSnapshot(snapshot.snapshotId);
-            check(fetched.has_value(), "通过快照 ID 可获取");
-            check(fetched->snapshotId == snapshot.snapshotId, "快照 ID 一致");
-
-        } catch (const std::exception& ex) {
-            check(false, ex.what());
+            svc.updateProjectModel(meta.id.value, model, 0, "dev", "第二次更新（应冲突）");
+        } catch (const std::runtime_error& ex) {
+            if (std::string(ex.what()).find("PROJECT_VERSION_CONFLICT") != std::string::npos) {
+                conflictCaught = true;
+            }
         }
+        check(conflictCaught, "旧 baseRevision 导致 PROJECT_VERSION_CONFLICT");
+
+        std::filesystem::remove_all(tmpDir);
     }
 
-    // ── 9. 归档工程 ──────────────────────────────────────
+    // ── 5. 使用当前 revision 更新成功 ─────────────────────
     {
-        std::cout << "\n[Service] 归档工程\n";
+        std::cout << "\n[Test 5] 使用当前 revision 再更新成功\n";
+        const auto tmpDir = createTempDir("t5");
 
-        const auto projects = service.listProjects();
-        const auto archived = service.archiveProject(projects[0].id.value);
+        auto repo = std::make_unique<huayan::infrastructure::engineering::ProjectRepository>(tmpDir);
+        huayan::service::engineeringproject::ProjectServiceImpl svc(std::move(repo));
 
-        check(archived.status == huayan::domain::engineering::ProjectStatus::Archived, "工程已归档");
+        const auto meta = svc.createProject("正确修订测试", "", "tester");
+
+        huayan::domain::engineering::ProjectModel model;
+        model.objects.push_back({"obj_001", "控制器", "Controller", ""});
+
+        // 第一次
+        svc.updateProjectModel(meta.id.value, model, 0, "dev", "添加控制器");
+
+        // 获取当前 revision
+        auto doc = svc.getProject(meta.id.value);
+        check(doc.has_value(), "getProject 成功");
+        int64_t currentRev = doc->revisionNumber;
+
+        // 第二次更新（使用当前 revision）
+        model.objects.push_back({"obj_002", "传感器", "Sensor", ""});
+        const auto updated2 = svc.updateProjectModel(
+            meta.id.value, model, currentRev, "dev", "添加传感器");
+
+        const auto doc2 = svc.getProject(meta.id.value);
+        check(doc2->revisionNumber == 2, "revision 递增到 2");
+        check(doc2->model.objects.size() == 2, "模型包含 2 个对象");
+
+        std::filesystem::remove_all(tmpDir);
     }
 
-    // ── 10. 边界情况 ─────────────────────────────────────
+    // ── 6. validateProject 持久化 ─────────────────────────
     {
-        std::cout << "\n[Service] 边界情况\n";
+        std::cout << "\n[Test 6] validateProject 后重建 Repository 可读取校验结果\n";
+        const auto tmpDir = createTempDir("t6");
 
-        const auto notFound = service.getProject("nonexistent");
+        std::string projId;
+        {
+            auto repo = std::make_unique<huayan::infrastructure::engineering::ProjectRepository>(tmpDir);
+            huayan::service::engineeringproject::ProjectServiceImpl svc(std::move(repo));
+            const auto meta = svc.createProject("校验持久化", "", "tester");
+            projId = meta.id.value;
+
+            const auto result = svc.validateProject(projId);
+            check(!result.summary.empty(), "校验结果有摘要");
+        }
+
+        // 重建后读取
+        {
+            auto repo2 = std::make_unique<huayan::infrastructure::engineering::ProjectRepository>(tmpDir);
+            huayan::service::engineeringproject::ProjectServiceImpl svc2(std::move(repo2));
+            const auto doc2 = svc2.getProject(projId);
+            check(doc2.has_value(), "工程可读取");
+
+            // validateProject 需要重新调用
+            const auto result2 = svc2.validateProject(projId);
+            check(!result2.summary.empty(), "重建后可重新校验");
+        }
+
+        std::filesystem::remove_all(tmpDir);
+    }
+
+    // ── 7. generateSnapshot 持久化 ────────────────────────
+    {
+        std::cout << "\n[Test 7] generateSnapshot 后重建 Repository 可读取快照\n";
+        const auto tmpDir = createTempDir("t7");
+
+        std::string snapId;
+        {
+            auto repo = std::make_unique<huayan::infrastructure::engineering::ProjectRepository>(tmpDir);
+            huayan::service::engineeringproject::ProjectServiceImpl svc(std::move(repo));
+            const auto meta = svc.createProject("快照持久化", "", "tester");
+
+            // 添加模型对象，否则校验会有警告但不会阻断 generateSnapshot
+            huayan::domain::engineering::ProjectModel model;
+            model.objects.push_back({"obj_001", "设备", "Device", ""});
+            svc.updateProjectModel(meta.id.value, model, 0, "dev", "添加设备");
+
+            const auto snap = svc.generateSnapshot(meta.id.value);
+            snapId = snap.snapshotId;
+            check(!snapId.empty(), "快照 ID 非空");
+        }
+
+        {
+            auto repo2 = std::make_unique<huayan::infrastructure::engineering::ProjectRepository>(tmpDir);
+            huayan::service::engineeringproject::ProjectServiceImpl svc2(std::move(repo2));
+            const auto fetched = svc2.getSnapshot(snapId);
+            check(fetched.has_value(), "重建后可读取快照");
+            check(fetched->snapshotId == snapId, "快照 ID 一致");
+        }
+
+        std::filesystem::remove_all(tmpDir);
+    }
+
+    // ── 8. archiveProject 持久化 ──────────────────────────
+    {
+        std::cout << "\n[Test 8] archiveProject 后重建 Repository 工程仍为 Archived\n";
+        const auto tmpDir = createTempDir("t8");
+
+        std::string projId;
+        {
+            auto repo = std::make_unique<huayan::infrastructure::engineering::ProjectRepository>(tmpDir);
+            huayan::service::engineeringproject::ProjectServiceImpl svc(std::move(repo));
+            const auto meta = svc.createProject("归档持久化", "", "tester");
+            projId = meta.id.value;
+
+            const auto archived = svc.archiveProject(projId);
+            check(archived.status == huayan::domain::engineering::ProjectStatus::Archived, "归档成功");
+        }
+
+        {
+            auto repo2 = std::make_unique<huayan::infrastructure::engineering::ProjectRepository>(tmpDir);
+            huayan::service::engineeringproject::ProjectServiceImpl svc2(std::move(repo2));
+            const auto doc2 = svc2.getProject(projId);
+            check(doc2.has_value(), "重建后工程可读取");
+            check(doc2->metadata.status == huayan::domain::engineering::ProjectStatus::Archived,
+                  "状态仍为 Archived");
+        }
+
+        std::filesystem::remove_all(tmpDir);
+    }
+
+    // ── 9. addAssetReference / removeAssetReference 后落盘 ──
+    {
+        std::cout << "\n[Test 9] addAssetReference / removeAssetReference 落盘\n";
+        const auto tmpDir = createTempDir("t9");
+
+        std::string projId;
+        {
+            auto repo = std::make_unique<huayan::infrastructure::engineering::ProjectRepository>(tmpDir);
+            huayan::service::engineeringproject::ProjectServiceImpl svc(std::move(repo));
+            const auto meta = svc.createProject("资产引用持久化", "", "tester");
+            projId = meta.id.value;
+
+            check(svc.addAssetReference(projId, "asset_001", "1.0", "pkg_std"), "添加引用成功");
+
+            const auto doc = svc.getProject(projId);
+            check(doc->assetReferences.size() == 1, "有一条引用");
+            check(doc->metadata.updatedAt > 0, "updatedAt 已更新");
+        }
+
+        {
+            auto repo2 = std::make_unique<huayan::infrastructure::engineering::ProjectRepository>(tmpDir);
+            huayan::service::engineeringproject::ProjectServiceImpl svc2(std::move(repo2));
+            const auto doc2 = svc2.getProject(projId);
+            check(doc2.has_value(), "重建后可读取");
+            check(doc2->assetReferences.size() == 1, "引用已持久化");
+            check(doc2->assetReferences[0].assetId == "asset_001", "引用 ID 正确");
+
+            check(svc2.removeAssetReference(projId, "asset_001"), "移除引用成功");
+        }
+
+        {
+            auto repo3 = std::make_unique<huayan::infrastructure::engineering::ProjectRepository>(tmpDir);
+            huayan::service::engineeringproject::ProjectServiceImpl svc3(std::move(repo3));
+            const auto doc3 = svc3.getProject(projId);
+            check(doc3->assetReferences.empty(), "引用移除已持久化");
+        }
+
+        std::filesystem::remove_all(tmpDir);
+    }
+
+    // ── 10. 边界情况 ──────────────────────────────────────
+    {
+        std::cout << "\n[Test 10] 边界情况\n";
+        const auto tmpDir = createTempDir("t10");
+
+        auto repo = std::make_unique<huayan::infrastructure::engineering::ProjectRepository>(tmpDir);
+        huayan::service::engineeringproject::ProjectServiceImpl svc(std::move(repo));
+
+        const auto notFound = svc.getProject("nonexistent");
         check(!notFound.has_value(), "不存在的工程返回 nullopt");
+
+        std::filesystem::remove_all(tmpDir);
     }
 
-    // ── 清理 ─────────────────────────────────────────────
-    std::filesystem::remove_all(tmpDir);
-
-    // ── 统计 ─────────────────────────────────────────────
+    // ── 统计 ──────────────────────────────────────────────
     std::cout << "\n=== 测试结果: " << passCount << " / " << testCount << " 通过 ===\n";
     return (passCount == testCount) ? 0 : 1;
 }

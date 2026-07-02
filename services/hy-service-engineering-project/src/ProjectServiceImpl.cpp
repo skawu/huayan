@@ -7,6 +7,21 @@
 
 namespace huayan::service::engineeringproject {
 
+namespace {
+
+std::tm localTimeSafe(std::time_t t)
+{
+    std::tm tm{};
+#ifdef _WIN32
+    ::localtime_s(&tm, &t);
+#else
+    ::localtime_r(&t, &tm);
+#endif
+    return tm;
+}
+
+} // anonymous namespace
+
 ProjectServiceImpl::ProjectServiceImpl(
     std::unique_ptr<application::engineering::IProjectRepository> repository)
     : m_repository(std::move(repository))
@@ -42,10 +57,12 @@ std::optional<domain::engineering::ProjectDocument> ProjectServiceImpl::getProje
 domain::engineering::ProjectMetadata ProjectServiceImpl::updateProjectModel(
     std::string_view projectId,
     const domain::engineering::ProjectModel& model,
+    int64_t baseRevision,
     std::string_view changedBy,
     std::string_view changeSummary)
 {
-    const auto newRev = m_repository->saveProjectModel(projectId, model, changedBy, changeSummary);
+    const auto newRev = m_repository->saveProjectModel(
+        projectId, model, baseRevision, changedBy, changeSummary);
     if (newRev < 0) {
         throw std::runtime_error("project not found: " + std::string(projectId));
     }
@@ -81,14 +98,16 @@ bool ProjectServiceImpl::addAssetReference(
         return false;
     }
 
-    // 检查是否已存在相同引用
     const auto& refs = doc->assetReferences;
     const auto it = std::find_if(refs.begin(), refs.end(),
         [&](const domain::engineering::AssetReferenceItem& item) {
             return item.assetId == assetId;
         });
     if (it != refs.end()) {
-        return true;  // 已存在，视为成功
+        // 更新 updatedAt
+        doc->metadata.updatedAt = std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count();
+        return m_repository->saveProjectDocument(doc.value());
     }
 
     domain::engineering::AssetReferenceItem ref;
@@ -96,6 +115,8 @@ bool ProjectServiceImpl::addAssetReference(
     ref.assetVersion = std::string(assetVersion);
     ref.packageId = std::string(packageId);
     doc->assetReferences.push_back(std::move(ref));
+    doc->metadata.updatedAt = std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count();
 
     return m_repository->saveProjectDocument(doc.value());
 }
@@ -115,17 +136,18 @@ bool ProjectServiceImpl::removeAssetReference(
             return item.assetId == assetId;
         });
     if (it == refs.end()) {
-        return true;  // 不存在，视为成功
+        return m_repository->saveProjectDocument(doc.value());
     }
 
     refs.erase(it, refs.end());
+    doc->metadata.updatedAt = std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count();
     return m_repository->saveProjectDocument(doc.value());
 }
 
 domain::engineering::ProjectSnapshot ProjectServiceImpl::generateSnapshot(
     std::string_view projectId)
 {
-    // 生成快照前先校验
     const auto validation = validateProject(projectId);
     if (!domain::engineering::isValidationPassed(validation)) {
         throw std::runtime_error(
@@ -159,15 +181,13 @@ std::string ProjectServiceImpl::generateProjectId()
 {
     const auto now = std::chrono::system_clock::now();
     const auto tt = std::chrono::system_clock::to_time_t(now);
-    std::tm tm{};
-    ::localtime_s(&tm, &tt);
+    const auto tm = localTimeSafe(tt);
 
     std::ostringstream oss;
     oss << "proj_"
         << std::put_time(&tm, "%Y%m%d%H%M%S")
         << "_";
 
-    // 添加随机后缀
     std::random_device rd;
     std::mt19937 gen(rd());
     std::uniform_int_distribution<> dis(0, 15);
@@ -185,9 +205,6 @@ domain::engineering::ModelValidationResult ProjectServiceImpl::runValidation(
     result.projectId = doc.metadata.id.value;
     result.revision = doc.revisionNumber;
 
-    // V1.0 基础校验规则
-
-    // 1. 工程基本信息校验
     if (doc.metadata.name.empty()) {
         result.blockers.push_back({
             .severity = domain::engineering::ValidationSeverity::Blocker,
@@ -199,7 +216,6 @@ domain::engineering::ModelValidationResult ProjectServiceImpl::runValidation(
         });
     }
 
-    // 2. 模型完整性校验
     if (doc.model.objects.empty()) {
         result.warnings.push_back({
             .severity = domain::engineering::ValidationSeverity::Warning,
@@ -211,7 +227,6 @@ domain::engineering::ModelValidationResult ProjectServiceImpl::runValidation(
         });
     }
 
-    // 3. 标签绑定校验
     for (const auto& binding : doc.model.tagBindings) {
         if (binding.tagId.empty()) {
             result.errors.push_back({
@@ -235,7 +250,6 @@ domain::engineering::ModelValidationResult ProjectServiceImpl::runValidation(
         }
     }
 
-    // 4. 资产引用校验
     for (const auto& ref : doc.assetReferences) {
         if (ref.assetId.empty()) {
             result.errors.push_back({
@@ -249,7 +263,6 @@ domain::engineering::ModelValidationResult ProjectServiceImpl::runValidation(
         }
     }
 
-    // 生成摘要
     {
         std::ostringstream summary;
         summary << "校验完成："

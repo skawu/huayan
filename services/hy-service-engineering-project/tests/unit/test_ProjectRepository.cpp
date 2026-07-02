@@ -4,7 +4,6 @@
 #include <huayan/domain/engineering/ProjectMetadata.h>
 #include <huayan/domain/engineering/ProjectSnapshot.h>
 
-#include <cassert>
 #include <cstdio>
 #include <iostream>
 #include <string>
@@ -31,8 +30,7 @@ int main()
 {
     std::cout << "=== test_ProjectRepository ===\n\n";
 
-    // ── 1. 领域对象基本功能 ──────────────────────────────
-
+    // ── 1. 域对象：工程元数据 ────────────────────────────
     {
         std::cout << "[Domain] 工程元数据\n";
 
@@ -51,6 +49,7 @@ int main()
         check(std::string(huayan::domain::engineering::toString(meta.status)) == "draft", "状态转字符串");
     }
 
+    // ── 2. 域对象：工程文档 ──────────────────────────────
     {
         std::cout << "\n[Domain] 工程文档\n";
 
@@ -65,6 +64,7 @@ int main()
         check(!huayan::domain::engineering::isValidProjectDocument(emptyDoc), "空工程文档检查");
     }
 
+    // ── 3. 域对象：校验结果 ──────────────────────────────
     {
         std::cout << "\n[Domain] 校验结果\n";
 
@@ -83,6 +83,7 @@ int main()
         check(!huayan::domain::engineering::isValidationPassed(result), "有阻断项时校验不通过");
     }
 
+    // ── 4. 域对象：ProjectSnapshot ────────────────────────
     {
         std::cout << "\n[Domain] ProjectSnapshot\n";
 
@@ -96,8 +97,36 @@ int main()
         check(snap.revision == 5, "快照修订号");
     }
 
-    // ── 2. 统计 ──────────────────────────────────────────
+    // ── 5. 域对象：ProjectRevision ───────────────────────
+    {
+        std::cout << "\n[Domain] ProjectRevision\n";
 
+        huayan::domain::engineering::ProjectRevision rev;
+        rev.revision = 3;
+        rev.createdBy = "dev";
+        rev.createdAt = 3000;
+        rev.changeSummary = "添加标签绑定";
+        rev.preChangeRevision = 2;
+
+        check(rev.revision == 3, "修订号 3");
+        check(rev.preChangeRevision == 2, "前序修订号 2");
+    }
+
+    // ── 6. 定界符转字符串 ────────────────────────────────
+    {
+        std::cout << "\n[Domain] toString\n";
+
+        check(std::string(huayan::domain::engineering::toString(
+            huayan::domain::engineering::ValidationSeverity::Blocker)) == "blocker", "Blocker 字符串");
+        check(std::string(huayan::domain::engineering::toString(
+            huayan::domain::engineering::ValidationSeverity::Suggestion)) == "suggestion", "Suggestion 字符串");
+        check(std::string(huayan::domain::engineering::toString(
+            huayan::domain::engineering::ProjectStatus::Frozen)) == "frozen", "Frozen 字符串");
+        check(std::string(huayan::domain::engineering::toString(
+            huayan::domain::engineering::ProjectStatus::Archived)) == "archived", "Archived 字符串");
+    }
+
+    // ── 统计 ──────────────────────────────────────────────
     std::cout << "\n=== 测试结果: " << passCount << " / " << testCount << " 通过 ===\n";
     return (passCount == testCount) ? 0 : 1;
 }
