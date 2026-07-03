@@ -1,7 +1,5 @@
 #include "PackageServiceImpl.h"
 
-#include <huayan/infrastructure/engineering/PackageRepository.h>
-
 #include <chrono>
 #include <filesystem>
 #include <random>
@@ -366,9 +364,23 @@ domain::engineering::PackageExportResult PackageServiceImpl::exportRuntimePackag
         return r;
     }
 
-    auto& repo = static_cast<huayan::infrastructure::engineering::PackageRepository&>(
-        *m_repository);
-    bool ok = repo.exportPackageTo(*pkg, std::filesystem::path(exportPath));
+    // 路径逃逸检查：不允许绝对路径，不允许 ../ 逃逸
+    auto fsPath = std::filesystem::path(exportPath);
+    if (fsPath.is_absolute()) {
+        domain::engineering::PackageExportResult r;
+        r.packageId = std::string(packageId);
+        r.success = false;
+        throw std::runtime_error("PACKAGE_EXPORT_FAILED: absolute path not allowed");
+    }
+    auto normalized = fsPath.lexically_normal();
+    if (normalized.string().find("..") != std::string::npos) {
+        domain::engineering::PackageExportResult r;
+        r.packageId = std::string(packageId);
+        r.success = false;
+        throw std::runtime_error("PACKAGE_EXPORT_FAILED: path traversal detected");
+    }
+
+    bool ok = m_repository->exportPackageTo(*pkg, normalized);
 
     if (ok) {
         pkg->status = "exported";
@@ -378,7 +390,7 @@ domain::engineering::PackageExportResult PackageServiceImpl::exportRuntimePackag
 
     domain::engineering::PackageExportResult result;
     result.packageId = std::string(packageId);
-    result.exportPath = std::string(exportPath);
+    result.exportPath = normalized.string();
     result.exportedAt = nowEpochSec();
     result.success = ok;
     return result;

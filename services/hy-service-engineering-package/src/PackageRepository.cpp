@@ -490,14 +490,14 @@ std::string PackageRepository::serializePackage(
         << "\"packageVersion\":" << quote(pkg.packageVersion) << ","
         << "\"status\":" << quote(pkg.status) << ","
         << "\"projectId\":" << quote(pkg.projectId) << ","
-        << "\"projectRevision\":" << quote(std::to_string(pkg.projectRevision)) << ","
+        << "\"projectRevision\":" << pkg.projectRevision << ","
         << "\"snapshotId\":" << quote(pkg.snapshotId) << ","
         << "\"idempotencyKey\":" << quote(pkg.idempotencyKey) << ","
         << "\"contentHash\":" << quote(pkg.contentHash) << ","
         << "\"assetRefs\":" << serializeAssetRefs(pkg.assetRefs) << ","
         << "\"createdBy\":" << quote(pkg.createdBy) << ","
-        << "\"createdAt\":" << quote(std::to_string(pkg.createdAt)) << ","
-        << "\"updatedAt\":" << quote(std::to_string(pkg.updatedAt))
+        << "\"createdAt\":" << pkg.createdAt << ","
+        << "\"updatedAt\":" << pkg.updatedAt
         << "}";
     return oss.str();
 }
@@ -510,10 +510,7 @@ domain::engineering::RuntimePackage PackageRepository::deserializePackage(
     pkg.packageVersion = findString(json, "packageVersion");
     pkg.status = findString(json, "status");
     pkg.projectId = findString(json, "projectId");
-    {
-        auto revStr = findString(json, "projectRevision");
-        if (!revStr.empty()) pkg.projectRevision = std::stoll(revStr);
-    }
+    pkg.projectRevision = findInt(json, "projectRevision");
     pkg.snapshotId = findString(json, "snapshotId");
     pkg.idempotencyKey = findString(json, "idempotencyKey");
     pkg.contentHash = findString(json, "contentHash");

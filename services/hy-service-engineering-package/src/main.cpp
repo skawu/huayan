@@ -71,7 +71,7 @@ int main(int argc, char** argv)
             std::filesystem::path(config.packageRoot),
             std::filesystem::path(config.exportRoot));
 
-        // 创建测试替身 client
+        // 创建空实现 client（生产环境会替换为真实远程调用实现）
         struct StubProjectClient : public huayan::application::engineering::IProjectServiceClient {
             huayan::domain::engineering::ProjectSnapshot getSnapshot(std::string_view) const override {
                 return {};

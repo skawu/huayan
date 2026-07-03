@@ -37,15 +37,15 @@ public:
     std::optional<domain::engineering::PackageBuildRecord> getBuildRecord(
         std::string_view buildId) const override;
 
+    bool exportPackageTo(const domain::engineering::RuntimePackage& pkg,
+                         const std::filesystem::path& dir) override;
+
     // ── 公开 JSON 工具 ─────────────────────────────────────
 
     static std::string escapeJson(const std::string& value);
     static std::string unescapeJson(const std::string& value);
 
     /// 创建导出目录并写入文件
-    bool exportPackageTo(const domain::engineering::RuntimePackage& pkg,
-                         const std::filesystem::path& dir);
-
 private:
     std::filesystem::path m_storageRoot;
     std::filesystem::path m_exportRoot;

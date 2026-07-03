@@ -3,6 +3,7 @@
 #include <huayan/domain/engineering/PackageModels.h>
 #include <huayan/domain/engineering/ProjectSnapshot.h>
 
+#include <filesystem>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -34,6 +35,11 @@ public:
 
     [[nodiscard]] virtual std::optional<domain::engineering::PackageBuildRecord> getBuildRecord(
         std::string_view buildId) const = 0;
+
+    /// 将发布包文件导出到指定目录
+    [[nodiscard]] virtual bool exportPackageTo(
+        const domain::engineering::RuntimePackage& pkg,
+        const std::filesystem::path& dir) = 0;
 };
 
 }  // namespace huayan::application::engineering
