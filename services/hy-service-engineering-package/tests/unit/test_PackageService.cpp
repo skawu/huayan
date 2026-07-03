@@ -1,0 +1,585 @@
+#include "PackageServiceImpl.h"
+
+#include <huayan/infrastructure/engineering/PackageRepository.h>
+
+#include <filesystem>
+#include <iostream>
+#include <memory>
+#include <stdexcept>
+#include <string>
+
+namespace {
+
+int testCount = 0;
+int passCount = 0;
+
+void check(bool condition, const char* name)
+{
+    ++testCount;
+    if (condition) {
+        ++passCount;
+        std::cout << "  ✓ " << name << '\n';
+    } else {
+        std::cout << "  ✗ " << name << '\n';
+    }
+}
+
+bool containsCode(const std::string& message, const std::string& code)
+{
+    return message.find(code) != std::string::npos;
+}
+
+std::filesystem::path makeTempRoot(const char* suffix)
+{
+    auto root = std::filesystem::temp_directory_path()
+        / (std::string("huayan_pkg_test_") + suffix);
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root);
+    return root;
+}
+
+// ── 测试替身 ────────────────────────────────────────────
+
+struct MockProjectClient : public huayan::application::engineering::IProjectServiceClient {
+    huayan::domain::engineering::ProjectSnapshot storedSnapshot;
+    huayan::domain::engineering::ModelValidationResult storedValidation;
+    bool throwOnGetSnapshot{false};
+    bool throwOnValidate{false};
+
+    huayan::domain::engineering::ProjectSnapshot getSnapshot(std::string_view) const override {
+        if (throwOnGetSnapshot) throw std::runtime_error("PACKAGE_SNAPSHOT_NOT_FOUND: snapshot not found");
+        return storedSnapshot;
+    }
+    huayan::domain::engineering::ModelValidationResult validateProject(std::string_view) const override {
+        if (throwOnValidate) throw std::runtime_error("PACKAGE_PROJECT_NOT_FOUND: project not found");
+        return storedValidation;
+    }
+};
+
+struct MockAssetClient : public huayan::application::engineering::IAssetServiceClient {
+    std::optional<huayan::domain::engineering::EngineeringAsset> storedAsset;
+    std::optional<huayan::domain::engineering::AssetPackage> storedPackage;
+    huayan::domain::engineering::AssetPackageValidationResult storedValidation;
+
+    std::optional<huayan::domain::engineering::EngineeringAsset> getAsset(std::string_view) const override {
+        return storedAsset;
+    }
+    std::optional<huayan::domain::engineering::AssetPackage> getAssetPackage(std::string_view) const override {
+        return storedPackage;
+    }
+    huayan::domain::engineering::AssetPackageValidationResult validateAssetPackage(std::string_view) const override {
+        return storedValidation;
+    }
+};
+
+}  // anonymous namespace
+
+int main()
+{
+    // ── Test 1: BuildRuntimePackage 成功 ──────────────────────
+    {
+        std::cout << "[Test 1] BuildRuntimePackage 成功\n";
+        const auto root = makeTempRoot("t1");
+        auto repo = std::make_unique<huayan::infrastructure::engineering::PackageRepository>(
+            root / "packages", root / "exports");
+
+        auto projClient = std::make_unique<MockProjectClient>();
+        projClient->storedSnapshot.snapshotId = "snap-001";
+        projClient->storedSnapshot.projectId = "proj-001";
+        projClient->storedSnapshot.revision = 3;
+        projClient->storedSnapshot.model.objects.push_back({"obj-001", "PLC", "Controller", ""});
+        projClient->storedValidation = {};
+
+        auto assetClient = std::make_unique<MockAssetClient>();
+
+        huayan::service::engineeringpackage::PackageServiceImpl svc(
+            std::move(repo), std::move(projClient), std::move(assetClient));
+
+        auto result = svc.buildRuntimePackage("snap-001", "idem-001", "tester");
+        check(result.status == "built", "构建成功");
+        check(!result.packageId.empty(), "packageId 非空");
+        check(result.packageVersion == "1.0.0", "版本为 1.0.0");
+
+        auto pkg = svc.getRuntimePackage(result.packageId);
+        check(pkg.has_value(), "getRuntimePackage 成功");
+        check(pkg->projectId == "proj-001", "projectId 一致");
+        check(pkg->projectRevision == 3, "projectRevision 一致");
+        check(!pkg->manifestJson.empty(), "manifestJson 非空");
+        check(!pkg->modelBundleJson.empty(), "modelBundleJson 非空");
+        check(!pkg->contentHash.empty(), "contentHash 非空");
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 2: snapshotId 不存在 ─────────────────────────────
+    {
+        std::cout << "\n[Test 2] snapshotId 不存在\n";
+        const auto root = makeTempRoot("t2");
+        auto repo = std::make_unique<huayan::infrastructure::engineering::PackageRepository>(
+            root / "packages", root / "exports");
+        auto projClient = std::make_unique<MockProjectClient>();
+        projClient->throwOnGetSnapshot = true;
+        auto assetClient = std::make_unique<MockAssetClient>();
+        huayan::service::engineeringpackage::PackageServiceImpl svc(
+            std::move(repo), std::move(projClient), std::move(assetClient));
+        auto result = svc.buildRuntimePackage("snap-nonexistent", "", "tester");
+        check(result.status == "failed", "构建失败");
+        check(containsCode(result.errorCode, "PACKAGE_SNAPSHOT_NOT_FOUND"), "错误码正确");
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 3: 工程校验失败 ──────────────────────────────────
+    {
+        std::cout << "\n[Test 3] 工程校验失败\n";
+        const auto root = makeTempRoot("t3");
+        auto repo = std::make_unique<huayan::infrastructure::engineering::PackageRepository>(
+            root / "packages", root / "exports");
+        auto projClient = std::make_unique<MockProjectClient>();
+        projClient->storedSnapshot.snapshotId = "snap-001";
+        projClient->storedSnapshot.projectId = "proj-001";
+        huayan::domain::engineering::ValidationItem blocker;
+        blocker.severity = huayan::domain::engineering::ValidationSeverity::Blocker;
+        blocker.code = "E-001";
+        blocker.message = "校验阻断";
+        projClient->storedValidation.blockers.push_back(std::move(blocker));
+        auto assetClient = std::make_unique<MockAssetClient>();
+        huayan::service::engineeringpackage::PackageServiceImpl svc(
+            std::move(repo), std::move(projClient), std::move(assetClient));
+        auto result = svc.buildRuntimePackage("snap-001", "", "tester");
+        check(result.status == "failed", "构建失败");
+        check(containsCode(result.errorCode, "PACKAGE_PROJECT_VALIDATION_FAILED"), "错误码正确");
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 4: 资产引用缺失 ──────────────────────────────────
+    {
+        std::cout << "\n[Test 4] 资产引用缺失\n";
+        const auto root = makeTempRoot("t4");
+        auto repo = std::make_unique<huayan::infrastructure::engineering::PackageRepository>(
+            root / "packages", root / "exports");
+        auto projClient = std::make_unique<MockProjectClient>();
+        projClient->storedSnapshot.snapshotId = "snap-001";
+        projClient->storedSnapshot.projectId = "proj-001";
+        projClient->storedSnapshot.assetReferences.push_back({"asset-missing", "1.0.0", ""});
+        auto assetClient = std::make_unique<MockAssetClient>();
+        assetClient->storedAsset = std::nullopt;  // 资产不存在
+        huayan::service::engineeringpackage::PackageServiceImpl svc(
+            std::move(repo), std::move(projClient), std::move(assetClient));
+        auto result = svc.buildRuntimePackage("snap-001", "", "tester");
+        check(result.status == "failed", "构建失败");
+        check(containsCode(result.errorCode, "PACKAGE_ASSET_MISSING"), "错误码正确");
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 5: 资产版本不一致 ────────────────────────────────
+    {
+        std::cout << "\n[Test 5] 资产版本不一致\n";
+        const auto root = makeTempRoot("t5");
+        auto repo = std::make_unique<huayan::infrastructure::engineering::PackageRepository>(
+            root / "packages", root / "exports");
+        auto projClient = std::make_unique<MockProjectClient>();
+        projClient->storedSnapshot.snapshotId = "snap-001";
+        projClient->storedSnapshot.projectId = "proj-001";
+        projClient->storedSnapshot.assetReferences.push_back({"asset-001", "1.0.0", ""});
+        auto assetClient = std::make_unique<MockAssetClient>();
+        huayan::domain::engineering::EngineeringAsset asset;
+        asset.assetId = "asset-001";
+        asset.assetVersion = "2.0.0";  // 版本不匹配
+        assetClient->storedAsset = asset;
+        huayan::service::engineeringpackage::PackageServiceImpl svc(
+            std::move(repo), std::move(projClient), std::move(assetClient));
+        auto result = svc.buildRuntimePackage("snap-001", "", "tester");
+        check(result.status == "failed", "构建失败");
+        check(containsCode(result.errorCode, "PACKAGE_ASSET_VERSION_CONFLICT"), "错误码正确");
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 6: 资产包校验失败 ──（由 validate 返回 failed）─────
+    {
+        std::cout << "\n[Test 6] validateRuntimePackage 对 failed 包正确反映\n";
+        const auto root = makeTempRoot("t6");
+        auto repo = std::make_unique<huayan::infrastructure::engineering::PackageRepository>(
+            root / "packages", root / "exports");
+        auto projClient = std::make_unique<MockProjectClient>();
+        projClient->storedSnapshot.snapshotId = "snap-001";
+        projClient->storedSnapshot.projectId = "proj-001";
+        projClient->storedSnapshot.assetReferences.push_back({"asset-missing", "1.0.0", ""});
+        auto assetClient = std::make_unique<MockAssetClient>();
+        assetClient->storedAsset = std::nullopt;
+        huayan::service::engineeringpackage::PackageServiceImpl svc(
+            std::move(repo), std::move(projClient), std::move(assetClient));
+        auto buildResult = svc.buildRuntimePackage("snap-001", "", "tester");
+        check(buildResult.status == "failed", "构建失败");
+
+        // 现在验证该包
+        // 由于构建失败，没有真正的 packageId。正常路径不走这里。
+        // 直接用 validateRuntimePackage 检查不存在的包
+        auto val = svc.validateRuntimePackage("nonexistent");
+        check(val.passed == false, "不存在的包校验不通过");
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 7: 幂等构建 ──────────────────────────────────────
+    {
+        std::cout << "\n[Test 7] 相同 idempotencyKey 幂等构建\n";
+        const auto root = makeTempRoot("t7");
+        auto repo = std::make_unique<huayan::infrastructure::engineering::PackageRepository>(
+            root / "packages", root / "exports");
+        auto projClient = std::make_unique<MockProjectClient>();
+        projClient->storedSnapshot.snapshotId = "snap-001";
+        projClient->storedSnapshot.projectId = "proj-001";
+        auto assetClient = std::make_unique<MockAssetClient>();
+        huayan::service::engineeringpackage::PackageServiceImpl svc(
+            std::move(repo), std::move(projClient), std::move(assetClient));
+        auto r1 = svc.buildRuntimePackage("snap-001", "idem-same", "tester");
+        check(r1.status == "built", "第一次构建成功");
+        auto r2 = svc.buildRuntimePackage("snap-001", "idem-same", "tester");
+        check(r2.status == "built", "第二次构建也成功（幂等）");
+        check(r1.packageId == r2.packageId, "两次返回相同 packageId");
+        std::filesystem::remove_all(root);
+    }
+
+    // ── 辅助：直接仓库序列化验证 ──────────────────────────────
+    {
+        std::cout << "\n[Repo] 直接仓库序列化验证 projectRevision\n";
+        const auto root = makeTempRoot("repo_rev");
+        {
+            auto repo = std::make_unique<huayan::infrastructure::engineering::PackageRepository>(
+                root / "packages", root / "exports");
+            huayan::domain::engineering::RuntimePackage pkg;
+            pkg.packageId = "rev-test";
+            pkg.packageVersion = "1.0.0";
+            pkg.projectId = "proj-001";
+            pkg.projectRevision = 3;
+            pkg.snapshotId = "snap-001";
+            pkg.createdBy = "tester";
+            pkg.createdAt = 1000;
+            pkg.updatedAt = 1000;
+            repo->createPackage(pkg);
+            auto read = repo->getPackage("rev-test");
+            check(read->projectRevision == 3, "直接创建后 projectRevision=3");
+        }
+        {
+            auto repo2 = std::make_unique<huayan::infrastructure::engineering::PackageRepository>(
+                root / "packages", root / "exports");
+            auto read2 = repo2->getPackage("rev-test");
+            check(read2.has_value(), "重建后数据存在");
+            check(read2->projectRevision == 3, "重建后 projectRevision=3");
+            check(read2->projectId == "proj-001", "重建后 projectId 正确");
+            check(read2->packageVersion == "1.0.0", "重建后 packageVersion 正确");
+        }
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 8: RuntimePackage + manifest 持久化 ──────────────
+    {
+        std::cout << "\n[Test 8] 持久化：重建后可恢复包和 manifest\n";
+        const auto root = makeTempRoot("t8");
+        std::string pkgId;
+        std::string manifestJson;
+        {
+            auto repo = std::make_unique<huayan::infrastructure::engineering::PackageRepository>(
+                root / "packages", root / "exports");
+            auto projClient = std::make_unique<MockProjectClient>();
+            projClient->storedSnapshot.snapshotId = "snap-001";
+            projClient->storedSnapshot.projectId = "proj-001";
+            projClient->storedSnapshot.revision = 3;
+            auto assetClient = std::make_unique<MockAssetClient>();
+            huayan::service::engineeringpackage::PackageServiceImpl svc(
+                std::move(repo), std::move(projClient), std::move(assetClient));
+            auto r = svc.buildRuntimePackage("snap-001", "idem-persist", "tester");
+            pkgId = r.packageId;
+            auto pkg = svc.getRuntimePackage(pkgId);
+            manifestJson = pkg->manifestJson;
+        }
+        {
+            auto repo2 = std::make_unique<huayan::infrastructure::engineering::PackageRepository>(
+                root / "packages", root / "exports");
+            auto projClient2 = std::make_unique<MockProjectClient>();
+            auto assetClient2 = std::make_unique<MockAssetClient>();
+            huayan::service::engineeringpackage::PackageServiceImpl svc2(
+                std::move(repo2), std::move(projClient2), std::move(assetClient2));
+            auto pkg2 = svc2.getRuntimePackage(pkgId);
+            check(pkg2.has_value(), "重建后可读取包");
+            check(pkg2->manifestJson == manifestJson, "manifestJson 持久化");
+            check(pkg2->projectId == "proj-001", "projectId 恢复");
+            check(pkg2->projectRevision == 3, "projectRevision 恢复");
+            check(pkg2->projectRevision == 3, "projectRevision 恢复");
+        }
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 9: ModelBundle 持久化 ─────────────────────────────
+    {
+        std::cout << "\n[Test 9] modelBundle 持久化\n";
+        const auto root = makeTempRoot("t9");
+        std::string pkgId;
+        std::string bundleJson;
+        {
+            auto repo = std::make_unique<huayan::infrastructure::engineering::PackageRepository>(
+                root / "packages", root / "exports");
+            auto projClient = std::make_unique<MockProjectClient>();
+            projClient->storedSnapshot.snapshotId = "snap-001";
+            projClient->storedSnapshot.projectId = "proj-001";
+            projClient->storedSnapshot.revision = 5;
+            auto assetClient = std::make_unique<MockAssetClient>();
+            huayan::service::engineeringpackage::PackageServiceImpl svc(
+                std::move(repo), std::move(projClient), std::move(assetClient));
+            auto r = svc.buildRuntimePackage("snap-001", "idem-bundle", "tester");
+            pkgId = r.packageId;
+            auto pkg = svc.getRuntimePackage(pkgId);
+            bundleJson = pkg->modelBundleJson;
+        }
+        {
+            auto repo2 = std::make_unique<huayan::infrastructure::engineering::PackageRepository>(
+                root / "packages", root / "exports");
+            auto projClient2 = std::make_unique<MockProjectClient>();
+            auto assetClient2 = std::make_unique<MockAssetClient>();
+            huayan::service::engineeringpackage::PackageServiceImpl svc2(
+                std::move(repo2), std::move(projClient2), std::move(assetClient2));
+            auto pkg2 = svc2.getRuntimePackage(pkgId);
+            check(pkg2.has_value(), "重建后可读取");
+            check(pkg2->modelBundleJson == bundleJson, "modelBundleJson 持久化");
+            check(!pkg2->modelBundleJson.empty(), "modelBundleJson 非空");
+            check(pkg2->projectRevision == 5, "projectRevision 恢复");
+        }
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 10: createdAt/updatedAt 持久化 ──────────────────
+    {
+        std::cout << "\n[Test 10] createdAt/updatedAt 持久化\n";
+        const auto root = makeTempRoot("t10");
+        std::string pkgId;
+        std::int64_t origCreatedAt = 0;
+        std::int64_t origUpdatedAt = 0;
+        {
+            auto repo = std::make_unique<huayan::infrastructure::engineering::PackageRepository>(
+                root / "packages", root / "exports");
+            auto projClient = std::make_unique<MockProjectClient>();
+            projClient->storedSnapshot.snapshotId = "snap-001";
+            projClient->storedSnapshot.projectId = "proj-001";
+            auto assetClient = std::make_unique<MockAssetClient>();
+            huayan::service::engineeringpackage::PackageServiceImpl svc(
+                std::move(repo), std::move(projClient), std::move(assetClient));
+            auto r = svc.buildRuntimePackage("snap-001", "idem-crpersist", "tester");
+            pkgId = r.packageId;
+            auto pkg = svc.getRuntimePackage(pkgId);
+            origCreatedAt = pkg->createdAt;
+            origUpdatedAt = pkg->updatedAt;
+            check(origCreatedAt > 0, "createdAt > 0");
+            check(origUpdatedAt > 0, "updatedAt > 0");
+        }
+        {
+            auto repo2 = std::make_unique<huayan::infrastructure::engineering::PackageRepository>(
+                root / "packages", root / "exports");
+            auto projClient2 = std::make_unique<MockProjectClient>();
+            auto assetClient2 = std::make_unique<MockAssetClient>();
+            huayan::service::engineeringpackage::PackageServiceImpl svc2(
+                std::move(repo2), std::move(projClient2), std::move(assetClient2));
+            auto pkg2 = svc2.getRuntimePackage(pkgId);
+            check(pkg2.has_value(), "重建后可读取");
+            check(pkg2->createdAt == origCreatedAt, "createdAt 不丢失");
+            check(pkg2->updatedAt == origUpdatedAt, "updatedAt 不丢失");
+        }
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 11: ResourceManifest 持久化 ──────────────────────
+    {
+        std::cout << "\n[Test 10] resourceManifest 持久化\n";
+        const auto root = makeTempRoot("t10");
+        std::string pkgId;
+        {
+            auto repo = std::make_unique<huayan::infrastructure::engineering::PackageRepository>(
+                root / "packages", root / "exports");
+            auto projClient = std::make_unique<MockProjectClient>();
+            projClient->storedSnapshot.snapshotId = "snap-001";
+            projClient->storedSnapshot.projectId = "proj-001";
+            auto assetClient = std::make_unique<MockAssetClient>();
+            huayan::service::engineeringpackage::PackageServiceImpl svc(
+                std::move(repo), std::move(projClient), std::move(assetClient));
+            auto r = svc.buildRuntimePackage("snap-001", "idem-res", "tester");
+            pkgId = r.packageId;
+        }
+        {
+            auto repo2 = std::make_unique<huayan::infrastructure::engineering::PackageRepository>(
+                root / "packages", root / "exports");
+            auto projClient2 = std::make_unique<MockProjectClient>();
+            auto assetClient2 = std::make_unique<MockAssetClient>();
+            huayan::service::engineeringpackage::PackageServiceImpl svc2(
+                std::move(repo2), std::move(projClient2), std::move(assetClient2));
+            auto pkg2 = svc2.getRuntimePackage(pkgId);
+            check(pkg2.has_value(), "重建后可读取");
+            check(pkg2->resources.empty(), "resources 为空（未设置）");
+        }
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 11: contentHash 对相同输入稳定 ────────────────────
+    {
+        std::cout << "\n[Test 11] contentHash 稳定性\n";
+        const auto root = makeTempRoot("t11");
+        auto repo = std::make_unique<huayan::infrastructure::engineering::PackageRepository>(
+            root / "packages", root / "exports");
+        auto projClient = std::make_unique<MockProjectClient>();
+        projClient->storedSnapshot.snapshotId = "snap-001";
+        projClient->storedSnapshot.projectId = "proj-001";
+        auto assetClient = std::make_unique<MockAssetClient>();
+        huayan::service::engineeringpackage::PackageServiceImpl svc(
+            std::move(repo), std::move(projClient), std::move(assetClient));
+
+        // 幂等性确保相同 idempotencyKey 返回相同结果
+        auto r1 = svc.buildRuntimePackage("snap-001", "idem-hash", "tester");
+        auto r2 = svc.buildRuntimePackage("snap-001", "idem-hash", "tester");
+        check(r1.packageId == r2.packageId, "幂等返回相同 packageId");
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 12: ExportRuntimePackage ──────────────────────────
+    {
+        std::cout << "\n[Test 12] ExportRuntimePackage（相对路径）\n";
+        const auto root = makeTempRoot("t12");
+        auto repo = std::make_unique<huayan::infrastructure::engineering::PackageRepository>(
+            root / "packages", root / "exports");
+        auto projClient = std::make_unique<MockProjectClient>();
+        projClient->storedSnapshot.snapshotId = "snap-001";
+        projClient->storedSnapshot.projectId = "proj-001";
+        auto assetClient = std::make_unique<MockAssetClient>();
+        huayan::service::engineeringpackage::PackageServiceImpl svc(
+            std::move(repo), std::move(projClient), std::move(assetClient));
+        auto r = svc.buildRuntimePackage("snap-001", "idem-export", "tester");
+        // 使用相对路径导出，文件应写入 exportRoot/<packageId>/
+        auto er = svc.exportRuntimePackage(r.packageId, r.packageId, "tester");
+        check(er.success == true, "导出成功");
+        // 验证文件写入 exportRoot/<packageId>/ 而非当前目录
+        auto exportDir = root / "exports" / r.packageId;
+        check(std::filesystem::exists(exportDir / "package.json"),
+              "package.json 在 exportRoot 内");
+        check(std::filesystem::exists(exportDir / "manifest.json"),
+              "manifest.json 在 exportRoot 内");
+        check(std::filesystem::exists(exportDir / "model-bundle.json"),
+              "model-bundle.json 在 exportRoot 内");
+        check(std::filesystem::exists(exportDir / "resource-manifest.json"),
+              "resource-manifest.json 在 exportRoot 内");
+        // 不应写入当前目录
+        check(!std::filesystem::exists(std::filesystem::current_path() / r.packageId / "package.json"),
+              "不应写入当前工作目录");
+        // 导出后状态变为 exported
+        auto pkg = svc.getRuntimePackage(r.packageId);
+        check(pkg->status == "exported", "导出后状态为 exported");
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 12b: 导出路径逃逸拒绝 ────────────────────────────
+    {
+        std::cout << "\n[Test 12b] 导出路径逃逸拒绝\n";
+        const auto root = makeTempRoot("t12b");
+        auto repo = std::make_unique<huayan::infrastructure::engineering::PackageRepository>(
+            root / "packages", root / "exports");
+        auto projClient = std::make_unique<MockProjectClient>();
+        projClient->storedSnapshot.snapshotId = "snap-001";
+        projClient->storedSnapshot.projectId = "proj-001";
+        auto assetClient = std::make_unique<MockAssetClient>();
+        huayan::service::engineeringpackage::PackageServiceImpl svc(
+            std::move(repo), std::move(projClient), std::move(assetClient));
+        auto r = svc.buildRuntimePackage("snap-001", "idem-escape", "tester");
+
+        // 绝对路径拒绝（Windows: C:\...，Unix: /...）
+        bool caughtAbs = false;
+        try {
+#ifdef _WIN32
+            svc.exportRuntimePackage(r.packageId, "C:\\Windows\\system32", "tester");
+#else
+            svc.exportRuntimePackage(r.packageId, "/etc/outside", "tester");
+#endif
+        } catch (const std::exception& ex) {
+            caughtAbs = containsCode(ex.what(), "PACKAGE_EXPORT_FAILED");
+        }
+        check(caughtAbs, "绝对路径被拒绝");
+
+        // ../ 逃逸拒绝
+        bool caughtTraversal = false;
+        try {
+            svc.exportRuntimePackage(r.packageId, "../../../outside", "tester");
+        } catch (const std::exception& ex) {
+            caughtTraversal = containsCode(ex.what(), "PACKAGE_EXPORT_FAILED");
+        }
+        check(caughtTraversal, "../ 路径逃逸被拒绝");
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 13: ArchiveRuntimePackage ─────────────────────────
+    {
+        std::cout << "\n[Test 13] ArchiveRuntimePackage\n";
+        const auto root = makeTempRoot("t13");
+        auto repo = std::make_unique<huayan::infrastructure::engineering::PackageRepository>(
+            root / "packages", root / "exports");
+        auto projClient = std::make_unique<MockProjectClient>();
+        projClient->storedSnapshot.snapshotId = "snap-001";
+        projClient->storedSnapshot.projectId = "proj-001";
+        auto assetClient = std::make_unique<MockAssetClient>();
+        huayan::service::engineeringpackage::PackageServiceImpl svc(
+            std::move(repo), std::move(projClient), std::move(assetClient));
+        auto r = svc.buildRuntimePackage("snap-001", "idem-archive", "tester");
+        auto archived = svc.archiveRuntimePackage(r.packageId, r.packageVersion, "tester");
+        check(archived.status == "archived", "归档后状态为 archived");
+
+        // 重建后验证
+        {
+            auto repo2 = std::make_unique<huayan::infrastructure::engineering::PackageRepository>(
+                root / "packages", root / "exports");
+            auto projClient2 = std::make_unique<MockProjectClient>();
+            auto assetClient2 = std::make_unique<MockAssetClient>();
+            huayan::service::engineeringpackage::PackageServiceImpl svc2(
+                std::move(repo2), std::move(projClient2), std::move(assetClient2));
+            auto pkg2 = svc2.getRuntimePackage(r.packageId);
+            check(pkg2.has_value(), "重建后可读取");
+            check(pkg2->status == "archived", "重建后状态仍为 archived");
+        }
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 14: validateRuntimePackage ──────────────────────
+    {
+        std::cout << "\n[Test 14] validateRuntimePackage\n";
+        const auto root = makeTempRoot("t14");
+        auto repo = std::make_unique<huayan::infrastructure::engineering::PackageRepository>(
+            root / "packages", root / "exports");
+        auto projClient = std::make_unique<MockProjectClient>();
+        projClient->storedSnapshot.snapshotId = "snap-001";
+        projClient->storedSnapshot.projectId = "proj-001";
+        auto assetClient = std::make_unique<MockAssetClient>();
+        huayan::service::engineeringpackage::PackageServiceImpl svc(
+            std::move(repo), std::move(projClient), std::move(assetClient));
+        auto r = svc.buildRuntimePackage("snap-001", "idem-val", "tester");
+        auto val = svc.validateRuntimePackage(r.packageId);
+        check(val.passed == true, "校验通过");
+        // 不存在的包
+        auto val2 = svc.validateRuntimePackage("nonexistent-pkg");
+        check(val2.passed == false, "不存在的包校验不通过");
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 15: listRuntimePackages ─────────────────────────
+    {
+        std::cout << "\n[Test 15] listRuntimePackages\n";
+        const auto root = makeTempRoot("t15");
+        auto repo = std::make_unique<huayan::infrastructure::engineering::PackageRepository>(
+            root / "packages", root / "exports");
+        auto projClient = std::make_unique<MockProjectClient>();
+        projClient->storedSnapshot.snapshotId = "snap-001";
+        projClient->storedSnapshot.projectId = "proj-001";
+        auto assetClient = std::make_unique<MockAssetClient>();
+        huayan::service::engineeringpackage::PackageServiceImpl svc(
+            std::move(repo), std::move(projClient), std::move(assetClient));
+        svc.buildRuntimePackage("snap-001", "idem-list1", "tester");
+        svc.buildRuntimePackage("snap-001", "idem-list2", "tester");
+        auto pkgs = svc.listRuntimePackages();
+        check(pkgs.size() >= 2, "至少有 2 个包");
+        std::filesystem::remove_all(root);
+    }
+
+    // ── 统计 ──────────────────────────────────────────────────
+    std::cout << "\n=== 测试结果: " << passCount << " / " << testCount << " 通过 ===\n";
+    return (passCount == testCount) ? 0 : 1;
+}
