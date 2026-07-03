@@ -448,10 +448,22 @@ int main()
         huayan::service::engineeringpackage::PackageServiceImpl svc(
             std::move(repo), std::move(projClient), std::move(assetClient));
         auto r = svc.buildRuntimePackage("snap-001", "idem-export", "tester");
-        // 使用相对路径导出
-        std::filesystem::create_directories(root / "export_output");
+        // 使用相对路径导出，文件应写入 exportRoot/<packageId>/
         auto er = svc.exportRuntimePackage(r.packageId, r.packageId, "tester");
         check(er.success == true, "导出成功");
+        // 验证文件写入 exportRoot/<packageId>/ 而非当前目录
+        auto exportDir = root / "exports" / r.packageId;
+        check(std::filesystem::exists(exportDir / "package.json"),
+              "package.json 在 exportRoot 内");
+        check(std::filesystem::exists(exportDir / "manifest.json"),
+              "manifest.json 在 exportRoot 内");
+        check(std::filesystem::exists(exportDir / "model-bundle.json"),
+              "model-bundle.json 在 exportRoot 内");
+        check(std::filesystem::exists(exportDir / "resource-manifest.json"),
+              "resource-manifest.json 在 exportRoot 内");
+        // 不应写入当前目录
+        check(!std::filesystem::exists(std::filesystem::current_path() / r.packageId / "package.json"),
+              "不应写入当前工作目录");
         // 导出后状态变为 exported
         auto pkg = svc.getRuntimePackage(r.packageId);
         check(pkg->status == "exported", "导出后状态为 exported");

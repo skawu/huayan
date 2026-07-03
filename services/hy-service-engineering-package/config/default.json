@@ -1,0 +1,10 @@
+{
+    "serviceName": "hy-service-engineering-package",
+    "packageRoot": "/userdata/huayan/packages",
+    "exportRoot": "/userdata/huayan/packages/exports",
+    "tempRoot": "/userdata/huayan/temp/package",
+    "enableContentHash": true,
+    "maxPackageSizeMb": 1024,
+    "healthCheckEnabled": true,
+    "logLevel": "info"
+}

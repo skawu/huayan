@@ -629,16 +629,29 @@ std::optional<domain::engineering::PackageBuildRecord> PackageRepository::getBui
 
 bool PackageRepository::exportPackageTo(
     const domain::engineering::RuntimePackage& pkg,
-    const std::filesystem::path& dir)
+    const std::filesystem::path& relativePath)
 {
     try {
-        std::filesystem::create_directories(dir);
-        atomicWrite(dir / "package.json", serializePackage(pkg));
-        atomicWrite(dir / "manifest.json", pkg.manifestJson);
-        atomicWrite(dir / "model-bundle.json", pkg.modelBundleJson);
-        atomicWrite(dir / "resource-manifest.json",
+        // 基于 m_exportRoot 构建目标路径
+        auto target = (m_exportRoot / relativePath).lexically_normal();
+
+        // 确保目标仍在 m_exportRoot 内
+        auto rootNormal = m_exportRoot.lexically_normal();
+        auto targetStr = target.string();
+        auto rootStr = rootNormal.string();
+        if (targetStr.find(rootStr) != 0) {
+            throw std::runtime_error("PACKAGE_EXPORT_FAILED: path outside export root");
+        }
+
+        std::filesystem::create_directories(target);
+        atomicWrite(target / "package.json", serializePackage(pkg));
+        atomicWrite(target / "manifest.json", pkg.manifestJson);
+        atomicWrite(target / "model-bundle.json", pkg.modelBundleJson);
+        atomicWrite(target / "resource-manifest.json",
                     serializeResources(pkg.resources));
         return true;
+    } catch (const std::runtime_error&) {
+        throw;
     } catch (...) {
         return false;
     }
