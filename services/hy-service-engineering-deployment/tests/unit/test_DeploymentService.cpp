@@ -75,6 +75,18 @@ struct MockExecutor : public huayan::application::engineering::IDeploymentExecut
 
 }  // namespace
 
+void addDirectories(huayan::domain::engineering::CreateDeploymentProfileRequest& req)
+{
+    req.directories.runtimeRoot = "/opt/huayan/runtime";
+    req.directories.packageRoot = "/userdata/huayan/packages";
+    req.directories.logRoot = "/var/log/huayan";
+    req.directories.tempRoot = "/tmp/huayan";
+    req.ports.servicePortRange = "8000-9000";
+    req.ports.adminPortRange = "9001-9010";
+    req.resourceLimits.maxMemoryMb = "4096";
+    req.resourceLimits.maxCpu = "4";
+}
+
 int main()
 {
     using huayan::domain::engineering::DeploymentNode;
@@ -96,11 +108,15 @@ int main()
         req.createdBy = "tester";
         req.nodes.push_back({"node-001", "节点1", "runtime", "2.0", "linux", "ready"});
         req.serviceInstances.push_back({"inst-001", "node-001", "runtime-svc", "hy-runtime", "primary"});
+        addDirectories(req);
 
         auto profile = svc.createDeploymentProfile(req);
         check(!profile.profileId.empty(), "profileId 非空");
         check(profile.profileName == "产线 A", "profileName 一致");
         check(profile.nodes.size() == 1, "有 1 个节点");
+        check(profile.directories.runtimeRoot == "/opt/huayan/runtime", "directories.runtimeRoot 已保存");
+        check(profile.ports.servicePortRange == "8000-9000", "ports 已保存");
+        check(profile.resourceLimits.maxMemoryMb == "4096", "resourceLimits 已保存");
         std::filesystem::remove_all(root);
     }
 
@@ -118,10 +134,13 @@ int main()
         huayan::domain::engineering::CreateDeploymentProfileRequest req;
         req.profileName = "产线 B";
         req.createdBy = "tester";
+        addDirectories(req);
         auto created = svc.createDeploymentProfile(req);
         auto got = svc.getDeploymentProfile(created.profileId);
         check(got.has_value(), "get 成功");
         check(got->profileName == "产线 B", "名称一致");
+        check(got->directories.runtimeRoot == "/opt/huayan/runtime", "directories 持久化");
+        check(got->resourceLimits.maxMemoryMb == "4096", "resourceLimits 持久化");
         std::filesystem::remove_all(root);
     }
 
@@ -139,8 +158,10 @@ int main()
         huayan::domain::engineering::CreateDeploymentProfileRequest req;
         req.profileName = "Profile-1";
         req.createdBy = "tester";
+        addDirectories(req);
         svc.createDeploymentProfile(req);
         req.profileName = "Profile-2";
+        addDirectories(req);
         svc.createDeploymentProfile(req);
         auto list = svc.listDeploymentProfiles();
         check(list.size() >= 2, "至少有 2 个 profile");
@@ -800,6 +821,111 @@ int main()
 
         auto ds = svc.getDeploymentStatus("nonexistent");
         check(ds.status == "not_found", "不存在的 deployment 返回 not_found");
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 22: targetRefs 为空拒绝 ──────────────────────────
+    {
+        std::cout << "\n[Test 22] targetRefs 为空拒绝\n";
+        const auto root = makeTempRoot("t22");
+        auto repo = std::make_unique<huayan::infrastructure::engineering::DeploymentRepository>(
+            root / "profiles", root / "plans", root / "records", root / "instances");
+        auto pkgClient = std::make_unique<MockPackageClient>();
+        pkgClient->storedPackage = huayan::domain::engineering::RuntimePackage{};
+        pkgClient->storedPackage->status = "built";
+        pkgClient->storedPackage->packageVersion = "1.0.0";
+        pkgClient->storedValidation.passed = true;
+        auto exec = std::make_unique<MockExecutor>();
+        huayan::service::engineeringdeployment::DeploymentServiceImpl svc(
+            std::move(repo), std::move(pkgClient), std::move(exec));
+
+        huayan::domain::engineering::CreateDeploymentProfileRequest preq;
+        preq.profileName = "空目标测试";
+        preq.createdBy = "tester";
+        addDirectories(preq);
+        auto profile = svc.createDeploymentProfile(preq);
+
+        huayan::domain::engineering::CreateDeploymentPlanRequest req;
+        req.packageId = "pkg-001";
+        req.profileId = profile.profileId;
+        req.requestedBy = "tester";
+        bool caught = false;
+        try { svc.createDeploymentPlan(req); }
+        catch (const std::exception& ex) { caught = containsCode(ex.what(), "DEPLOYMENT_TARGET_INVALID"); }
+        check(caught, "空 targetRefs 抛出 DEPLOYMENT_TARGET_INVALID");
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 23: 目录策略缺失拒绝 ─────────────────────────────
+    {
+        std::cout << "\n[Test 23] 目录策略缺失拒绝\n";
+        const auto root = makeTempRoot("t23");
+        auto repo = std::make_unique<huayan::infrastructure::engineering::DeploymentRepository>(
+            root / "profiles", root / "plans", root / "records", root / "instances");
+        auto pkgClient = std::make_unique<MockPackageClient>();
+        pkgClient->storedPackage = huayan::domain::engineering::RuntimePackage{};
+        pkgClient->storedPackage->status = "built";
+        pkgClient->storedPackage->packageVersion = "1.0.0";
+        pkgClient->storedValidation.passed = true;
+        auto exec = std::make_unique<MockExecutor>();
+        huayan::service::engineeringdeployment::DeploymentServiceImpl svc(
+            std::move(repo), std::move(pkgClient), std::move(exec));
+
+        huayan::domain::engineering::CreateDeploymentProfileRequest preq;
+        preq.profileName = "缺失目录";
+        preq.createdBy = "tester";
+        preq.nodes.push_back({"node-001", "节点1", "runtime", "2.0", "linux", "ready"});
+        preq.serviceInstances.push_back({"inst-001", "node-001", "svc", "hy-runtime", "primary"});
+        auto profile = svc.createDeploymentProfile(preq);
+
+        huayan::domain::engineering::CreateDeploymentPlanRequest req;
+        req.packageId = "pkg-001";
+        req.profileId = profile.profileId;
+        req.requestedBy = "tester";
+        req.idempotencyKey = "idem-nodir";
+        req.targetRefs.push_back({"target-001", "node-001", "inst-001", "hy-runtime", "primary"});
+        bool caught = false;
+        try { svc.createDeploymentPlan(req); }
+        catch (const std::exception& ex) { caught = containsCode(ex.what(), "DEPLOYMENT_PROFILE_INVALID"); }
+        check(caught, "目录缺失抛出 DEPLOYMENT_PROFILE_INVALID");
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 24: targetPath 来自 profile.directories ──────────
+    {
+        std::cout << "\n[Test 24] targetPath 来自 profile.directories\n";
+        const auto root = makeTempRoot("t24");
+        auto repo = std::make_unique<huayan::infrastructure::engineering::DeploymentRepository>(
+            root / "profiles", root / "plans", root / "records", root / "instances");
+        auto pkgClient = std::make_unique<MockPackageClient>();
+        pkgClient->storedPackage = huayan::domain::engineering::RuntimePackage{};
+        pkgClient->storedPackage->status = "built";
+        pkgClient->storedPackage->packageVersion = "1.0.0";
+        pkgClient->storedValidation.passed = true;
+        auto exec = std::make_unique<MockExecutor>();
+        huayan::service::engineeringdeployment::DeploymentServiceImpl svc(
+            std::move(repo), std::move(pkgClient), std::move(exec));
+
+        huayan::domain::engineering::CreateDeploymentProfileRequest preq;
+        preq.profileName = "路径测试";
+        preq.createdBy = "tester";
+        preq.directories.packageRoot = "/custom/packages";
+        preq.directories.logRoot = "/var/log";
+        preq.nodes.push_back({"node-001", "节点1", "runtime", "2.0", "linux", "ready"});
+        preq.serviceInstances.push_back({"inst-001", "node-001", "my-service", "hy-runtime", "primary"});
+        auto profile = svc.createDeploymentProfile(preq);
+
+        huayan::domain::engineering::CreateDeploymentPlanRequest req;
+        req.packageId = "pkg-001";
+        req.profileId = profile.profileId;
+        req.requestedBy = "tester";
+        req.idempotencyKey = "idem-path";
+        req.targetRefs.push_back({"target-001", "node-001", "inst-001", "my-service", "primary"});
+        auto plan = svc.createDeploymentPlan(req);
+        check(plan.steps.size() == 1, "有 1 个步骤");
+        check(!plan.steps[0].targetPath.empty(), "targetPath 非空");
+        check(plan.steps[0].targetPath.find("/custom/packages/") == 0, "targetPath 以 packageRoot 开头");
+        check(plan.steps[0].targetPath.find("my-service") != std::string::npos, "targetPath 包含 serviceName");
         std::filesystem::remove_all(root);
     }
 

@@ -493,6 +493,16 @@ std::string DeploymentRepository::serializeProfile(const domain::engineering::De
     oss << "{\"profileId\":" << quote(p.profileId) << ",\"profileName\":" << quote(p.profileName)
         << ",\"nodes\":" << serializeNodes(p.nodes)
         << ",\"serviceInstances\":" << serializeTargetRefs(p.serviceInstances)
+        << ",\"directories\":{\"runtimeRoot\":" << quote(p.directories.runtimeRoot)
+        << ",\"packageRoot\":" << quote(p.directories.packageRoot)
+        << ",\"logRoot\":" << quote(p.directories.logRoot)
+        << ",\"tempRoot\":" << quote(p.directories.tempRoot) << "}"
+        << ",\"ports\":{\"servicePortRange\":" << quote(p.ports.servicePortRange)
+        << ",\"adminPortRange\":" << quote(p.ports.adminPortRange) << "}"
+        << ",\"resourceLimits\":{\"maxCpu\":" << quote(p.resourceLimits.maxCpu)
+        << ",\"maxMemoryMb\":" << quote(p.resourceLimits.maxMemoryMb)
+        << ",\"maxDiskMb\":" << quote(p.resourceLimits.maxDiskMb)
+        << ",\"maxProcesses\":" << quote(p.resourceLimits.maxProcesses) << "}"
         << ",\"createdBy\":" << quote(p.createdBy)
         << ",\"createdAt\":" << p.createdAt << ",\"updatedAt\":" << p.updatedAt << "}";
     return oss.str();
@@ -505,6 +515,25 @@ domain::engineering::DeploymentProfile DeploymentRepository::deserializeProfile(
     p.profileName = findString(json, "profileName");
     p.nodes = deserializeNodes(findRaw(json, "nodes"));
     p.serviceInstances = deserializeTargetRefs(findRaw(json, "serviceInstances"));
+    {
+        auto dir = findRaw(json, "directories");
+        p.directories.runtimeRoot = findString(dir, "runtimeRoot");
+        p.directories.packageRoot = findString(dir, "packageRoot");
+        p.directories.logRoot = findString(dir, "logRoot");
+        p.directories.tempRoot = findString(dir, "tempRoot");
+    }
+    {
+        auto prt = findRaw(json, "ports");
+        p.ports.servicePortRange = findString(prt, "servicePortRange");
+        p.ports.adminPortRange = findString(prt, "adminPortRange");
+    }
+    {
+        auto rl = findRaw(json, "resourceLimits");
+        p.resourceLimits.maxCpu = findString(rl, "maxCpu");
+        p.resourceLimits.maxMemoryMb = findString(rl, "maxMemoryMb");
+        p.resourceLimits.maxDiskMb = findString(rl, "maxDiskMb");
+        p.resourceLimits.maxProcesses = findString(rl, "maxProcesses");
+    }
     p.createdBy = findString(json, "createdBy");
     p.createdAt = findInt(json, "createdAt");
     p.updatedAt = findInt(json, "updatedAt");

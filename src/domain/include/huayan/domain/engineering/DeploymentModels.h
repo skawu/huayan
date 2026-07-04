@@ -27,11 +27,33 @@ struct DeploymentTargetRef {
 
 // ── 部署配置 ────────────────────────────────────────────
 
+struct DeploymentDirectories {
+    std::string runtimeRoot;
+    std::string packageRoot;
+    std::string logRoot;
+    std::string tempRoot;
+};
+
+struct DeploymentPorts {
+    std::string servicePortRange;
+    std::string adminPortRange;
+};
+
+struct DeploymentResourceLimits {
+    std::string maxCpu;
+    std::string maxMemoryMb;
+    std::string maxDiskMb;
+    std::string maxProcesses;
+};
+
 struct DeploymentProfile {
     std::string profileId;
     std::string profileName;
     std::vector<DeploymentNode> nodes;
     std::vector<DeploymentTargetRef> serviceInstances;
+    DeploymentDirectories directories;
+    DeploymentPorts ports;
+    DeploymentResourceLimits resourceLimits;
     std::string createdBy;
     std::int64_t createdAt{0};
     std::int64_t updatedAt{0};
@@ -180,6 +202,9 @@ struct CreateDeploymentProfileRequest {
     std::string profileName;
     std::vector<DeploymentNode> nodes;
     std::vector<DeploymentTargetRef> serviceInstances;
+    DeploymentDirectories directories;
+    DeploymentPorts ports;
+    DeploymentResourceLimits resourceLimits;
     std::string createdBy;
 };
 

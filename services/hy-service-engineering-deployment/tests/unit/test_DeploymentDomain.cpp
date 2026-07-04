@@ -42,9 +42,16 @@ int main()
         p.profileName = "产线 A";
         p.nodes.push_back({"node-001", "节点1", "runtime", "2.0", "linux", "ready"});
         p.serviceInstances.push_back({"target-001", "node-001", "inst-001", "hy-runtime", "primary"});
+        p.directories.runtimeRoot = "/opt/huayan/runtime";
+        p.directories.logRoot = "/var/log/huayan";
+        p.ports.servicePortRange = "8000-9000";
+        p.resourceLimits.maxMemoryMb = "4096";
         check(p.profileId == "profile-001", "profileId");
         check(p.nodes.size() == 1, "nodes 大小");
         check(p.serviceInstances.size() == 1, "serviceInstances 大小");
+        check(p.directories.runtimeRoot == "/opt/huayan/runtime", "directories.runtimeRoot");
+        check(p.ports.servicePortRange == "8000-9000", "ports");
+        check(p.resourceLimits.maxMemoryMb == "4096", "resourceLimits");
     }
 
     {

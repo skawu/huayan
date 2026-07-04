@@ -79,6 +79,9 @@ domain::engineering::DeploymentProfile DeploymentServiceImpl::createDeploymentPr
     profile.profileName = request.profileName;
     profile.nodes = request.nodes;
     profile.serviceInstances = request.serviceInstances;
+    profile.directories = request.directories;
+    profile.ports = request.ports;
+    profile.resourceLimits = request.resourceLimits;
     profile.createdBy = request.createdBy;
     profile.createdAt = now;
     profile.updatedAt = now;
@@ -134,6 +137,10 @@ domain::engineering::DeploymentPlan DeploymentServiceImpl::createDeploymentPlan(
     if (!profile.has_value())
         throw std::runtime_error("DEPLOYMENT_PROFILE_NOT_FOUND: profile not found");
 
+    // 校验目标引用不为空
+    if (request.targetRefs.empty())
+        throw std::runtime_error("DEPLOYMENT_TARGET_INVALID: targetRefs is empty");
+
     // 校验目标节点
     for (const auto& ref : request.targetRefs) {
         bool nodeFound = false;
@@ -152,6 +159,10 @@ domain::engineering::DeploymentPlan DeploymentServiceImpl::createDeploymentPlan(
             throw std::runtime_error("DEPLOYMENT_TARGET_INVALID: instance " + ref.instanceId + " not found");
     }
 
+    // 校验目录策略
+    if (profile->directories.runtimeRoot.empty() && profile->directories.packageRoot.empty())
+        throw std::runtime_error("DEPLOYMENT_PROFILE_INVALID: directories.runtimeRoot or packageRoot must be set");
+
     const auto now = nowEpochSec();
 
     // 生成步骤
@@ -164,12 +175,17 @@ domain::engineering::DeploymentPlan DeploymentServiceImpl::createDeploymentPlan(
         step.nodeId = ref.nodeId;
         step.instanceId = ref.instanceId;
         step.packageId = request.packageId;
-        step.targetPath = "/userdata/huayan/runtime/" + ref.serviceName;
+        // 使用 profile.directories 生成 targetPath
+        if (!profile->directories.runtimeRoot.empty())
+            step.targetPath = profile->directories.runtimeRoot + "/" + ref.serviceName;
+        else
+            step.targetPath = profile->directories.packageRoot + "/" + ref.serviceName;
         step.timeoutSec = 300;
         steps.push_back(std::move(step));
     }
 
     // 生成回滚计划（反向步骤）
+    auto rollbackPlanId = generateId("rbplan");
     std::vector<domain::engineering::DeploymentStep> rollbackSteps;
     for (auto it = steps.rbegin(); it != steps.rend(); ++it) {
         domain::engineering::DeploymentStep rbStep;
@@ -182,8 +198,6 @@ domain::engineering::DeploymentPlan DeploymentServiceImpl::createDeploymentPlan(
         rbStep.timeoutSec = it->timeoutSec;
         rollbackSteps.push_back(std::move(rbStep));
     }
-
-    auto rollbackPlanId = generateId("rbplan");
 
     domain::engineering::DeploymentPlan plan;
     plan.planId = generateId("plan");
