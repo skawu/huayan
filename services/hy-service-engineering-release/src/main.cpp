@@ -25,18 +25,26 @@ std::string envOrDefault(const char* name, const std::string& fallback)
 
 struct ServiceConfig {
     std::string serviceName{"hy-service-engineering-release"};
+    std::string releaseRoot{"/userdata/huayan/release"};
     std::string ticketRoot{"/userdata/huayan/release/tickets"};
+    std::string approvalRoot{"/userdata/huayan/release/approvals"};
     std::string batchRoot{"/userdata/huayan/release/batches"};
     std::string executionRoot{"/userdata/huayan/release/executions"};
+    std::string archiveRoot{"/userdata/huayan/release/archives"};
+    bool approvalRequired{true};
+    bool healthCheckEnabled{true};
     std::string logLevel{"info"};
 };
 
 ServiceConfig loadConfig()
 {
     ServiceConfig config;
+    config.releaseRoot = envOrDefault("HUAYAN_RELEASE_ROOT", config.releaseRoot);
     config.ticketRoot = envOrDefault("HUAYAN_RELEASE_TICKET_ROOT", config.ticketRoot);
+    config.approvalRoot = envOrDefault("HUAYAN_RELEASE_APPROVAL_ROOT", config.approvalRoot);
     config.batchRoot = envOrDefault("HUAYAN_RELEASE_BATCH_ROOT", config.batchRoot);
     config.executionRoot = envOrDefault("HUAYAN_RELEASE_EXECUTION_ROOT", config.executionRoot);
+    config.archiveRoot = envOrDefault("HUAYAN_RELEASE_ARCHIVE_ROOT", config.archiveRoot);
     config.logLevel = envOrDefault("HUAYAN_RELEASE_LOG_LEVEL", config.logLevel);
     return config;
 }
@@ -44,9 +52,12 @@ ServiceConfig loadConfig()
 void printConfig(const ServiceConfig& config)
 {
     std::cout << "serviceName=" << config.serviceName << '\n'
+              << "releaseRoot=" << config.releaseRoot << '\n'
               << "ticketRoot=" << config.ticketRoot << '\n'
+              << "approvalRoot=" << config.approvalRoot << '\n'
               << "batchRoot=" << config.batchRoot << '\n'
               << "executionRoot=" << config.executionRoot << '\n'
+              << "archiveRoot=" << config.archiveRoot << '\n'
               << "logLevel=" << config.logLevel << '\n';
 }
 
@@ -72,10 +83,38 @@ int main(int argc, char** argv)
         auto repository = std::make_unique<huayan::infrastructure::engineering::ReleaseRepository>(
             std::filesystem::path(config.ticketRoot),
             std::filesystem::path(config.batchRoot),
-            std::filesystem::path(config.executionRoot));
+            std::filesystem::path(config.executionRoot),
+            std::filesystem::path(config.archiveRoot));
+
+        struct StubPackageClient : public huayan::application::engineering::IPackageServiceClient {
+            std::optional<huayan::domain::engineering::RuntimePackage> getRuntimePackage(
+                std::string_view) const override { return std::nullopt; }
+            huayan::domain::engineering::PackageValidationResult validateRuntimePackage(
+                std::string_view) const override { return {}; }
+        };
+
+        struct StubDeploymentClient : public huayan::application::engineering::IDeploymentServiceClient {
+            std::optional<huayan::domain::engineering::DeploymentProfile> getDeploymentProfile(
+                std::string_view) const override { return std::nullopt; }
+            huayan::domain::engineering::DeploymentPlan createDeploymentPlan(
+                std::string_view, std::string_view,
+                const std::vector<huayan::domain::engineering::DeploymentTargetRef>&,
+                std::string_view) const override {
+                huayan::domain::engineering::DeploymentPlan p; p.planId = "stub-plan"; p.status = "ready"; return p;
+            }
+            huayan::domain::engineering::DeploymentRecord executeDeploymentPlan(
+                std::string_view, std::string_view,
+                std::string_view) const override {
+                huayan::domain::engineering::DeploymentRecord r; r.deploymentId = "stub-deploy"; r.status = "succeeded"; return r;
+            }
+            std::optional<huayan::domain::engineering::DeploymentRecord> getDeploymentRecord(
+                std::string_view) const override { return std::nullopt; }
+        };
 
         huayan::service::engineeringrelease::ReleaseServiceImpl service(
-            std::move(repository));
+            std::move(repository),
+            std::make_unique<StubPackageClient>(),
+            std::make_unique<StubDeploymentClient>());
 
         if (healthCheck) {
             std::cout << config.serviceName << " health=ready\n";

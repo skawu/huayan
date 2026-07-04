@@ -11,7 +11,9 @@ namespace huayan::service::engineeringrelease {
 class ReleaseServiceImpl final : public application::engineering::IReleaseService {
 public:
     ReleaseServiceImpl(
-        std::unique_ptr<application::engineering::IReleaseRepository> repository);
+        std::unique_ptr<application::engineering::IReleaseRepository> repository,
+        std::unique_ptr<application::engineering::IPackageServiceClient> packageClient,
+        std::unique_ptr<application::engineering::IDeploymentServiceClient> deploymentClient);
 
     ~ReleaseServiceImpl() override = default;
 
@@ -55,6 +57,8 @@ public:
 
 private:
     std::unique_ptr<application::engineering::IReleaseRepository> m_repository;
+    std::unique_ptr<application::engineering::IPackageServiceClient> m_packageClient;
+    std::unique_ptr<application::engineering::IDeploymentServiceClient> m_deploymentClient;
 
     static std::string generateId(std::string_view prefix);
     static std::int64_t nowEpochSec();

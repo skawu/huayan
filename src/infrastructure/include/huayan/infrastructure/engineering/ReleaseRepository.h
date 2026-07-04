@@ -12,10 +12,9 @@ class ReleaseRepository final : public application::engineering::IReleaseReposit
 public:
     explicit ReleaseRepository(std::filesystem::path ticketRoot,
                                 std::filesystem::path batchRoot,
-                                std::filesystem::path executionRoot);
+                                std::filesystem::path executionRoot,
+                                std::filesystem::path archiveRoot);
     ~ReleaseRepository() override = default;
-
-    // ── IReleaseRepository ───────────────────────────────
 
     void saveReleaseTicket(const domain::engineering::ReleaseTicket& ticket) override;
     std::optional<domain::engineering::ReleaseTicket> getReleaseTicket(
@@ -46,18 +45,26 @@ public:
     std::optional<domain::engineering::ReleaseResult> getReleaseResult(
         std::string_view releaseId) const override;
 
+    void saveReleaseArchiveRecord(const domain::engineering::ReleaseArchiveRecord& record) override;
+    std::optional<domain::engineering::ReleaseArchiveRecord> getReleaseArchiveRecord(
+        std::string_view archiveId) const override;
+    std::optional<domain::engineering::ReleaseArchiveRecord> findArchiveByReleaseId(
+        std::string_view releaseId) const override;
+
     static std::string escapeJson(const std::string& value);
 
 private:
     std::filesystem::path m_ticketRoot;
     std::filesystem::path m_batchRoot;
     std::filesystem::path m_executionRoot;
+    std::filesystem::path m_archiveRoot;
 
     std::unordered_map<std::string, domain::engineering::ReleaseTicket> m_tickets;
     std::unordered_map<std::string, domain::engineering::ReleaseApproval> m_approvals;
     std::unordered_map<std::string, domain::engineering::ReleaseBatch> m_batches;
     std::unordered_map<std::string, domain::engineering::ReleaseExecution> m_executions;
     std::unordered_map<std::string, domain::engineering::ReleaseResult> m_results;
+    std::unordered_map<std::string, domain::engineering::ReleaseArchiveRecord> m_archives;
 
     void loadFromDisk();
 
@@ -70,6 +77,8 @@ private:
     std::filesystem::path batchJsonPath(std::string_view batchId) const;
     std::filesystem::path executionDir(std::string_view executionId) const;
     std::filesystem::path executionJsonPath(std::string_view executionId) const;
+    std::filesystem::path archivePath(std::string_view archiveId) const;
+    std::filesystem::path resultPath(std::string_view releaseId) const;
 
     static std::string serializeTicket(const domain::engineering::ReleaseTicket& t);
     static domain::engineering::ReleaseTicket deserializeTicket(const std::string& json);
@@ -85,6 +94,9 @@ private:
 
     static std::string serializeResult(const domain::engineering::ReleaseResult& r);
     static domain::engineering::ReleaseResult deserializeResult(const std::string& json);
+
+    static std::string serializeArchiveRecord(const domain::engineering::ReleaseArchiveRecord& r);
+    static domain::engineering::ReleaseArchiveRecord deserializeArchiveRecord(const std::string& json);
 };
 
 }  // namespace huayan::infrastructure::engineering

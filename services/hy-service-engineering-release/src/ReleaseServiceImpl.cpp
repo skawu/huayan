@@ -25,11 +25,16 @@ std::string randomId(std::string_view prefix)
 }  // namespace
 
 ReleaseServiceImpl::ReleaseServiceImpl(
-    std::unique_ptr<application::engineering::IReleaseRepository> repository)
+    std::unique_ptr<application::engineering::IReleaseRepository> repository,
+    std::unique_ptr<application::engineering::IPackageServiceClient> packageClient,
+    std::unique_ptr<application::engineering::IDeploymentServiceClient> deploymentClient)
     : m_repository(std::move(repository))
+    , m_packageClient(std::move(packageClient))
+    , m_deploymentClient(std::move(deploymentClient))
 {
-    if (!m_repository)
-        throw std::invalid_argument("RELEASE_PARAM_ERROR: repository is null");
+    if (!m_repository) throw std::invalid_argument("RELEASE_PARAM_ERROR: repository is null");
+    if (!m_packageClient) throw std::invalid_argument("RELEASE_PARAM_ERROR: packageClient is null");
+    if (!m_deploymentClient) throw std::invalid_argument("RELEASE_PARAM_ERROR: deploymentClient is null");
 }
 
 std::int64_t ReleaseServiceImpl::nowEpochSec()
@@ -54,11 +59,47 @@ domain::engineering::ReleaseTicket ReleaseServiceImpl::createReleaseTicket(
     requireNotEmpty(request.packageId, "RELEASE_PARAM_ERROR: packageId is empty");
     requireNotEmpty(request.profileId, "RELEASE_PARAM_ERROR: profileId is empty");
     requireNotEmpty(request.requestedBy, "RELEASE_PARAM_ERROR: requestedBy is empty");
+    requireNotEmpty(request.idempotencyKey, "RELEASE_PARAM_ERROR: idempotencyKey is empty");
+
+    if (request.targetRefs.empty())
+        throw std::runtime_error("RELEASE_TARGET_INVALID: targetRefs is empty");
+
+    // 校验发布窗口
+    if (!request.releaseWindow.windowId.empty()) {
+        if (request.releaseWindow.startAt <= 0 || request.releaseWindow.endAt <= 0)
+            throw std::runtime_error("RELEASE_WINDOW_INVALID: startAt/endAt must be positive");
+        if (request.releaseWindow.endAt <= request.releaseWindow.startAt)
+            throw std::runtime_error("RELEASE_WINDOW_INVALID: endAt must be after startAt");
+    }
 
     // 幂等性
     if (!request.idempotencyKey.empty()) {
         auto existing = m_repository->findTicketByIdempotencyKey(request.idempotencyKey);
         if (existing.has_value()) return *existing;
+    }
+
+    // 获取并校验发布包
+    auto pkg = m_packageClient->getRuntimePackage(request.packageId);
+    if (!pkg.has_value())
+        throw std::runtime_error("RELEASE_PACKAGE_NOT_FOUND: package not found");
+
+    auto pkgValidation = m_packageClient->validateRuntimePackage(request.packageId);
+    if (!pkgValidation.passed)
+        throw std::runtime_error("RELEASE_PACKAGE_INVALID: package validation failed");
+
+    // 校验部署配置
+    auto profile = m_deploymentClient->getDeploymentProfile(request.profileId);
+    if (!profile.has_value())
+        throw std::runtime_error("RELEASE_PROFILE_NOT_FOUND: deployment profile not found");
+
+    // 校验目标
+    for (const auto& ref : request.targetRefs) {
+        bool found = false;
+        for (const auto& node : profile->nodes) {
+            if (node.nodeId == ref) { found = true; break; }
+        }
+        if (!found)
+            throw std::runtime_error("RELEASE_TARGET_INVALID: node " + ref + " not found in profile");
     }
 
     const auto now = nowEpochSec();
@@ -67,7 +108,7 @@ domain::engineering::ReleaseTicket ReleaseServiceImpl::createReleaseTicket(
     ticket.releaseId = generateId("release");
     ticket.releaseName = request.releaseName;
     ticket.packageId = request.packageId;
-    ticket.packageVersion = "1.0.0";
+    ticket.packageVersion = pkg->packageVersion;
     ticket.profileId = request.profileId;
     ticket.targetRefs = request.targetRefs;
     ticket.releaseWindow = request.releaseWindow;
@@ -219,6 +260,9 @@ domain::engineering::ReleaseBatch ReleaseServiceImpl::createReleaseBatch(
     requireNotEmpty(request.batchName, "RELEASE_PARAM_ERROR: batchName is empty");
     requireNotEmpty(request.operator_, "RELEASE_PARAM_ERROR: operator is empty");
 
+    if (request.targetRefs.empty())
+        throw std::runtime_error("RELEASE_TARGET_INVALID: targetRefs is empty");
+
     auto ticket = m_repository->getReleaseTicket(request.releaseId);
     if (!ticket.has_value())
         throw std::runtime_error("RELEASE_TICKET_NOT_FOUND: release not found");
@@ -228,11 +272,30 @@ domain::engineering::ReleaseBatch ReleaseServiceImpl::createReleaseBatch(
 
     const auto now = nowEpochSec();
 
+    // 生成或使用已有的 DeploymentPlan
+    std::string deploymentPlanId = request.deploymentPlanId;
+    if (deploymentPlanId.empty()) {
+        // 通过 deployment client 创建部署计划
+        std::vector<domain::engineering::DeploymentTargetRef> targetRefs;
+        for (const auto& nodeRef : request.targetRefs) {
+            domain::engineering::DeploymentTargetRef ref;
+            ref.nodeId = nodeRef;
+            targetRefs.push_back(std::move(ref));
+        }
+        try {
+            auto plan = m_deploymentClient->createDeploymentPlan(
+                ticket->packageId, ticket->profileId, targetRefs, request.operator_);
+            deploymentPlanId = plan.planId;
+        } catch (const std::exception&) {
+            throw std::runtime_error("RELEASE_DEPLOYMENT_PLAN_FAILED: failed to create deployment plan");
+        }
+    }
+
     domain::engineering::ReleaseBatch batch;
     batch.batchId = generateId("batch");
     batch.releaseId = std::string(request.releaseId);
     batch.batchName = request.batchName;
-    batch.deploymentPlanId = request.deploymentPlanId;
+    batch.deploymentPlanId = deploymentPlanId;
     batch.targetRefs = request.targetRefs;
     batch.status = "ready";
     batch.operator_ = std::string(request.operator_);
@@ -278,25 +341,60 @@ domain::engineering::ReleaseExecution ReleaseServiceImpl::executeReleaseBatch(
         m_repository->saveReleaseTicket(*ticket);
     }
 
+    // 通过 deployment client 执行绑定的 DeploymentPlan
     domain::engineering::ReleaseExecution execution;
     execution.executionId = generateId("exec");
     execution.releaseId = batch->releaseId;
     execution.batchId = std::string(request.batchId);
-    execution.deploymentId = batch->deploymentPlanId;
-    execution.status = "succeeded";
     execution.startedAt = now;
-    execution.finishedAt = now;
 
-    // 更新批次为 succeeded
-    batch->status = "succeeded";
-    batch->updatedAt = now;
-    m_repository->saveReleaseBatch(*batch);
+    try {
+        auto deployRecord = m_deploymentClient->executeDeploymentPlan(
+            batch->deploymentPlanId, request.operator_, request.reason);
 
-    // 更新发布单状态
-    if (ticket.has_value()) {
-        ticket->status = "released";
-        ticket->updatedAt = now;
-        m_repository->saveReleaseTicket(*ticket);
+        execution.deploymentId = deployRecord.deploymentId;
+
+        if (deployRecord.status == "succeeded") {
+            execution.status = "succeeded";
+            execution.finishedAt = nowEpochSec();
+
+            batch->status = "succeeded";
+            m_repository->saveReleaseBatch(*batch);
+
+            if (ticket.has_value()) {
+                ticket->status = "released";
+                ticket->updatedAt = now;
+                m_repository->saveReleaseTicket(*ticket);
+            }
+        } else {
+            execution.status = "failed";
+            execution.errorCode = "RELEASE_EXECUTION_FAILED";
+            execution.message = "deployment " + deployRecord.deploymentId + " failed with status " + deployRecord.status;
+            execution.finishedAt = nowEpochSec();
+
+            batch->status = "failed";
+            m_repository->saveReleaseBatch(*batch);
+
+            if (ticket.has_value()) {
+                ticket->status = "failed";
+                ticket->updatedAt = now;
+                m_repository->saveReleaseTicket(*ticket);
+            }
+        }
+    } catch (...) {
+        execution.status = "failed";
+        execution.errorCode = "RELEASE_EXECUTION_FAILED";
+        execution.message = "deployment execution threw exception";
+        execution.finishedAt = nowEpochSec();
+
+        batch->status = "failed";
+        m_repository->saveReleaseBatch(*batch);
+
+        if (ticket.has_value()) {
+            ticket->status = "failed";
+            ticket->updatedAt = now;
+            m_repository->saveReleaseTicket(*ticket);
+        }
     }
 
     m_repository->saveReleaseExecution(execution);
@@ -304,10 +402,16 @@ domain::engineering::ReleaseExecution ReleaseServiceImpl::executeReleaseBatch(
     // 保存结果
     domain::engineering::ReleaseResult result;
     result.releaseId = batch->releaseId;
-    result.status = "succeeded";
-    result.summary = "batch " + batch->batchName + " executed successfully";
-    result.finishedAt = now;
-    result.batchResults.push_back({batch->batchId, "succeeded", execution.executionId, "", ""});
+    result.status = execution.status;
+    result.summary = "batch " + batch->batchName + " " + execution.status;
+    result.finishedAt = execution.finishedAt;
+    domain::engineering::ReleaseBatchResult br;
+    br.batchId = batch->batchId;
+    br.status = batch->status;
+    br.executionId = execution.executionId;
+    br.errorCode = execution.errorCode;
+    br.message = execution.message;
+    result.batchResults.push_back(std::move(br));
     m_repository->saveReleaseResult(result);
 
     return execution;
@@ -375,6 +479,8 @@ domain::engineering::ReleaseArchiveRecord ReleaseServiceImpl::archiveReleaseTick
     record.archivedBy = std::string(archivedBy);
     record.archivedAt = now;
     record.success = true;
+
+    m_repository->saveReleaseArchiveRecord(record);
     return record;
 }
 

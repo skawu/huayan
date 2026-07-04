@@ -224,14 +224,17 @@ std::string ReleaseRepository::escapeJson(const std::string& value)
 
 ReleaseRepository::ReleaseRepository(std::filesystem::path ticketRoot,
                                        std::filesystem::path batchRoot,
-                                       std::filesystem::path executionRoot)
+                                       std::filesystem::path executionRoot,
+                                       std::filesystem::path archiveRoot)
     : m_ticketRoot(std::move(ticketRoot))
     , m_batchRoot(std::move(batchRoot))
     , m_executionRoot(std::move(executionRoot))
+    , m_archiveRoot(std::move(archiveRoot))
 {
     std::filesystem::create_directories(m_ticketRoot);
     std::filesystem::create_directories(m_batchRoot);
     std::filesystem::create_directories(m_executionRoot);
+    std::filesystem::create_directories(m_archiveRoot);
     loadFromDisk();
 }
 
@@ -263,6 +266,12 @@ std::filesystem::path ReleaseRepository::executionDir(std::string_view execution
 std::filesystem::path ReleaseRepository::executionJsonPath(std::string_view executionId) const
 { return executionDir(executionId) / "execution.json"; }
 
+std::filesystem::path ReleaseRepository::resultPath(std::string_view releaseId) const
+{ validateId(releaseId, "releaseId"); return m_executionRoot / std::string(releaseId) / "result.json"; }
+
+std::filesystem::path ReleaseRepository::archivePath(std::string_view archiveId) const
+{ validateId(archiveId, "archiveId"); return m_archiveRoot / (std::string(archiveId) + ".json"); }
+
 // ── 原子写入 ────────────────────────────────────────────
 
 void ReleaseRepository::atomicWrite(const std::filesystem::path& path,
@@ -278,7 +287,7 @@ void ReleaseRepository::atomicWrite(const std::filesystem::path& path,
 
 void ReleaseRepository::loadFromDisk()
 {
-    m_tickets.clear(); m_approvals.clear(); m_batches.clear(); m_executions.clear(); m_results.clear();
+    m_tickets.clear(); m_approvals.clear(); m_batches.clear(); m_executions.clear(); m_results.clear(); m_archives.clear();
 
     if (std::filesystem::exists(m_ticketRoot)) {
         for (const auto& entry : std::filesystem::directory_iterator(m_ticketRoot)) {
@@ -314,6 +323,20 @@ void ReleaseRepository::loadFromDisk()
                 auto ec = readFile(ep);
                 if (!ec.empty()) { auto e = deserializeExecution(ec); if (!e.executionId.empty()) m_executions[e.executionId] = std::move(e); }
             }
+            // 加载该目录下的结果文件
+            auto rp = entry.path() / "result.json";
+            if (std::filesystem::exists(rp)) {
+                auto rc = readFile(rp);
+                if (!rc.empty()) { auto r = deserializeResult(rc); if (!r.releaseId.empty()) m_results[r.releaseId] = std::move(r); }
+            }
+        }
+    }
+
+    if (std::filesystem::exists(m_archiveRoot)) {
+        for (const auto& entry : std::filesystem::directory_iterator(m_archiveRoot)) {
+            if (!entry.is_regular_file() || entry.path().extension() != ".json") continue;
+            auto ac = readFile(entry.path());
+            if (!ac.empty()) { auto a = deserializeArchiveRecord(ac); if (!a.archiveId.empty()) m_archives[a.archiveId] = std::move(a); }
         }
     }
 }
@@ -440,7 +463,13 @@ std::string ReleaseRepository::serializeResult(const domain::engineering::Releas
 {
     std::ostringstream oss;
     oss << "{\"releaseId\":" << quote(r.releaseId) << ",\"status\":" << quote(r.status)
-        << ",\"summary\":" << quote(r.summary) << ",\"finishedAt\":" << r.finishedAt << "}";
+        << ",\"summary\":" << quote(r.summary) << ",\"finishedAt\":" << r.finishedAt
+        << ",\"batchResults\":[";
+    for (size_t i = 0; i < r.batchResults.size(); ++i) {
+        if (i) oss << ',';
+        oss << serializeBatchResult(r.batchResults[i]);
+    }
+    oss << "]}";
     return oss.str();
 }
 
@@ -451,6 +480,35 @@ domain::engineering::ReleaseResult ReleaseRepository::deserializeResult(const st
     r.status = findString(json, "status");
     r.summary = findString(json, "summary");
     r.finishedAt = findInt(json, "finishedAt");
+    {
+        auto raw = findRaw(json, "batchResults");
+        if (!raw.empty()) {
+            auto items = parseObjectArray(raw);
+            for (const auto& item : items) {
+                r.batchResults.push_back(deserializeBatchResult(item));
+            }
+        }
+    }
+    return r;
+}
+
+std::string ReleaseRepository::serializeArchiveRecord(const domain::engineering::ReleaseArchiveRecord& r)
+{
+    std::ostringstream oss;
+    oss << "{\"archiveId\":" << quote(r.archiveId) << ",\"releaseId\":" << quote(r.releaseId)
+        << ",\"archivedBy\":" << quote(r.archivedBy) << ",\"archivedAt\":" << r.archivedAt
+        << ",\"success\":" << (r.success ? "true" : "false") << "}";
+    return oss.str();
+}
+
+domain::engineering::ReleaseArchiveRecord ReleaseRepository::deserializeArchiveRecord(const std::string& json)
+{
+    domain::engineering::ReleaseArchiveRecord r;
+    r.archiveId = findString(json, "archiveId");
+    r.releaseId = findString(json, "releaseId");
+    r.archivedBy = findString(json, "archivedBy");
+    r.archivedAt = findInt(json, "archivedAt");
+    r.success = findBool(json, "success");
     return r;
 }
 
@@ -576,6 +634,7 @@ void ReleaseRepository::saveReleaseResult(const domain::engineering::ReleaseResu
 {
     if (result.releaseId.empty()) throw std::runtime_error("RELEASE_PARAM_ERROR: releaseId empty");
     m_results[result.releaseId] = result;
+    atomicWrite(resultPath(result.releaseId), serializeResult(result));
 }
 
 std::optional<domain::engineering::ReleaseResult> ReleaseRepository::getReleaseResult(
@@ -585,6 +644,31 @@ std::optional<domain::engineering::ReleaseResult> ReleaseRepository::getReleaseR
     auto it = m_results.find(std::string(releaseId));
     if (it == m_results.end()) return std::nullopt;
     return it->second;
+}
+
+void ReleaseRepository::saveReleaseArchiveRecord(const domain::engineering::ReleaseArchiveRecord& record)
+{
+    if (record.archiveId.empty()) throw std::runtime_error("RELEASE_PARAM_ERROR: archiveId empty");
+    m_archives[record.archiveId] = record;
+    atomicWrite(archivePath(record.archiveId), serializeArchiveRecord(record));
+}
+
+std::optional<domain::engineering::ReleaseArchiveRecord> ReleaseRepository::getReleaseArchiveRecord(
+    std::string_view archiveId) const
+{
+    validateId(archiveId, "archiveId");
+    auto it = m_archives.find(std::string(archiveId));
+    if (it == m_archives.end()) return std::nullopt;
+    return it->second;
+}
+
+std::optional<domain::engineering::ReleaseArchiveRecord> ReleaseRepository::findArchiveByReleaseId(
+    std::string_view releaseId) const
+{
+    for (const auto& [_, a] : m_archives) {
+        if (a.releaseId == releaseId) return a;
+    }
+    return std::nullopt;
 }
 
 }  // namespace huayan::infrastructure::engineering

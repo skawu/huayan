@@ -50,6 +50,14 @@ public:
     virtual void saveReleaseResult(const domain::engineering::ReleaseResult& result) = 0;
     [[nodiscard]] virtual std::optional<domain::engineering::ReleaseResult> getReleaseResult(
         std::string_view releaseId) const = 0;
+
+    // ── ReleaseArchiveRecord ─────────────────────────────
+
+    virtual void saveReleaseArchiveRecord(const domain::engineering::ReleaseArchiveRecord& record) = 0;
+    [[nodiscard]] virtual std::optional<domain::engineering::ReleaseArchiveRecord> getReleaseArchiveRecord(
+        std::string_view archiveId) const = 0;
+    [[nodiscard]] virtual std::optional<domain::engineering::ReleaseArchiveRecord> findArchiveByReleaseId(
+        std::string_view releaseId) const = 0;
 };
 
 }  // namespace huayan::application::engineering
