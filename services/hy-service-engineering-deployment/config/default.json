@@ -1,0 +1,13 @@
+{
+  "serviceName": "hy-service-engineering-deployment",
+  "deploymentRoot": "/userdata/huayan/deployment",
+  "profileRoot": "/userdata/huayan/deployment/profiles",
+  "planRoot": "/userdata/huayan/deployment/plans",
+  "recordRoot": "/userdata/huayan/deployment/records",
+  "instanceRoot": "/userdata/huayan/deployment/instances",
+  "tempRoot": "/userdata/huayan/temp/deployment",
+  "enablePlanHash": true,
+  "executionLockTimeoutSec": 600,
+  "healthCheckEnabled": true,
+  "logLevel": "info"
+}
