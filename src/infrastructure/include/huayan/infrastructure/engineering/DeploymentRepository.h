@@ -90,6 +90,8 @@ private:
     std::filesystem::path rollbackJsonPath(std::string_view rollbackId) const;
     std::filesystem::path rollbackStepRecordsPath(std::string_view rollbackId) const;
 
+    static void validateId(std::string_view id, const char* label);
+
     static std::string serializeProfile(const domain::engineering::DeploymentProfile& p);
     static domain::engineering::DeploymentProfile deserializeProfile(const std::string& json);
 

@@ -942,6 +942,194 @@ int main()
         std::filesystem::remove_all(root);
     }
 
+    // ── Test 25: ID 路径逃逸拒绝 ──────────────────────────
+    {
+        std::cout << "\n[Test 25] ID 路径逃逸拒绝\n";
+        const auto root = makeTempRoot("t25");
+        auto repo = std::make_unique<huayan::infrastructure::engineering::DeploymentRepository>(
+            root / "profiles", root / "plans", root / "records", root / "instances");
+
+        // 直接通过仓储验证 ID 校验
+        bool caughtSlash = false;
+        try { repo->getDeploymentProfile("../escape"); }
+        catch (const std::exception& ex) { caughtSlash = containsCode(ex.what(), "DEPLOYMENT_PARAM_ERROR"); }
+        check(caughtSlash, "../../escape profile 被拒绝");
+
+        bool caughtDotDot = false;
+        try { repo->getDeploymentPlan("a/b"); }
+        catch (const std::exception& ex) { caughtDotDot = containsCode(ex.what(), "DEPLOYMENT_PARAM_ERROR"); }
+        check(caughtDotDot, "a/b plan 被拒绝");
+
+        bool caughtBackslash = false;
+        try { repo->getServiceInstance("a\\b"); }
+        catch (const std::exception& ex) { caughtBackslash = containsCode(ex.what(), "DEPLOYMENT_PARAM_ERROR"); }
+        check(caughtBackslash, "a\\b instance 被拒绝");
+
+        bool caughtAbs = false;
+        try { repo->getDeploymentRecord("/tmp/escape"); }
+        catch (const std::exception& ex) { caughtAbs = containsCode(ex.what(), "DEPLOYMENT_PARAM_ERROR"); }
+        check(caughtAbs, "/tmp/escape record 被拒绝");
+
+        bool caughtEmpty = false;
+        try { repo->getDeploymentProfile(""); }
+        catch (const std::exception& ex) { caughtEmpty = containsCode(ex.what(), "DEPLOYMENT_PARAM_ERROR"); }
+        check(caughtEmpty, "空 profileId 被拒绝");
+
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 26: stepRecords 重启恢复 ──────────────────────
+    {
+        std::cout << "\n[Test 26] stepRecords 重启恢复\n";
+        const auto root = makeTempRoot("t26");
+        std::string deployId;
+        {
+            auto repo = std::make_unique<huayan::infrastructure::engineering::DeploymentRepository>(
+                root / "profiles", root / "plans", root / "records", root / "instances");
+            auto pkgClient = std::make_unique<MockPackageClient>();
+            pkgClient->storedPackage = huayan::domain::engineering::RuntimePackage{};
+            pkgClient->storedPackage->status = "built";
+            pkgClient->storedPackage->packageVersion = "1.0.0";
+            pkgClient->storedValidation.passed = true;
+            auto exec = std::make_unique<MockExecutor>();
+            huayan::service::engineeringdeployment::DeploymentServiceImpl svc(
+                std::move(repo), std::move(pkgClient), std::move(exec));
+
+            huayan::domain::engineering::CreateDeploymentProfileRequest preq;
+            preq.profileName = "stepRecords恢复";
+            preq.createdBy = "tester";
+            preq.nodes.push_back({"node-001", "节点1", "runtime", "2.0", "linux", "ready"});
+            preq.serviceInstances.push_back({"inst-001", "node-001", "svc", "hy-runtime", "primary"});
+            addDirectories(preq);
+            auto profile = svc.createDeploymentProfile(preq);
+
+            huayan::domain::engineering::CreateDeploymentPlanRequest req;
+            req.packageId = "pkg-001";
+            req.profileId = profile.profileId;
+            req.requestedBy = "tester";
+            req.idempotencyKey = "idem-sr";
+            req.targetRefs.push_back({"target-001", "node-001", "svc", "hy-runtime", "primary"});
+            auto plan = svc.createDeploymentPlan(req);
+
+            huayan::domain::engineering::ExecuteDeploymentPlanRequest execReq;
+            execReq.planId = plan.planId;
+            execReq.operator_ = "tester";
+            auto record = svc.executeDeploymentPlan(execReq);
+            deployId = record.deploymentId;
+        }
+        {
+            auto repo2 = std::make_unique<huayan::infrastructure::engineering::DeploymentRepository>(
+                root / "profiles", root / "plans", root / "records", root / "instances");
+            auto loaded = repo2->getDeploymentRecord(deployId);
+            check(loaded.has_value(), "重建后 record 存在");
+            check(!loaded->stepRecords.empty(), "重建后 stepRecords 不为空");
+            check(loaded->stepRecords[0].status == "succeeded", "步骤状态恢复正确");
+            check(loaded->stepRecords[0].stepId == "step-1", "步骤 ID 恢复");
+        }
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 27: deploymentStatus 重启后 state 正常 ────────
+    {
+        std::cout << "\n[Test 27] deploymentStatus 重启后正常\n";
+        const auto root = makeTempRoot("t27");
+        std::string deployId;
+        {
+            auto repo = std::make_unique<huayan::infrastructure::engineering::DeploymentRepository>(
+                root / "profiles", root / "plans", root / "records", root / "instances");
+            auto pkgClient = std::make_unique<MockPackageClient>();
+            pkgClient->storedPackage = huayan::domain::engineering::RuntimePackage{};
+            pkgClient->storedPackage->status = "built";
+            pkgClient->storedPackage->packageVersion = "1.0.0";
+            pkgClient->storedValidation.passed = true;
+            auto exec = std::make_unique<MockExecutor>();
+            huayan::service::engineeringdeployment::DeploymentServiceImpl svc(
+                std::move(repo), std::move(pkgClient), std::move(exec));
+
+            huayan::domain::engineering::CreateDeploymentProfileRequest preq;
+            preq.profileName = "重启状态测试";
+            preq.createdBy = "tester";
+            preq.nodes.push_back({"node-001", "节点1", "runtime", "2.0", "linux", "ready"});
+            preq.serviceInstances.push_back({"inst-001", "node-001", "svc", "hy-runtime", "primary"});
+            addDirectories(preq);
+            auto profile = svc.createDeploymentProfile(preq);
+
+            huayan::domain::engineering::CreateDeploymentPlanRequest req;
+            req.packageId = "pkg-001";
+            req.profileId = profile.profileId;
+            req.requestedBy = "tester";
+            req.idempotencyKey = "idem-ds";
+            req.targetRefs.push_back({"target-001", "node-001", "svc", "hy-runtime", "primary"});
+            auto plan = svc.createDeploymentPlan(req);
+
+            huayan::domain::engineering::ExecuteDeploymentPlanRequest execReq;
+            execReq.planId = plan.planId;
+            execReq.operator_ = "tester";
+            auto record = svc.executeDeploymentPlan(execReq);
+            deployId = record.deploymentId;
+        }
+        {
+            auto repo2 = std::make_unique<huayan::infrastructure::engineering::DeploymentRepository>(
+                root / "profiles", root / "plans", root / "records", root / "instances");
+            auto pkgClient2 = std::make_unique<MockPackageClient>();
+            auto exec2 = std::make_unique<MockExecutor>();
+            huayan::service::engineeringdeployment::DeploymentServiceImpl svc2(
+                std::move(repo2), std::move(pkgClient2), std::move(exec2));
+            // getDeploymentStatus 通过仓储间接读取 stepRecords
+            auto ds = svc2.getDeploymentStatus(deployId);
+            check(ds.status == "succeeded", "重启后状态 succeeded");
+            check(!ds.currentStepId.empty(), "重启后有 currentStepId");
+            check(ds.progress == 100, "重启后 progress 正确");
+        }
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 28: ValidationResult 持久化 ────────────────────
+    {
+        std::cout << "\n[Test 28] ValidationResult 持久化\n";
+        const auto root = makeTempRoot("t28");
+        std::string planId;
+        {
+            auto repo = std::make_unique<huayan::infrastructure::engineering::DeploymentRepository>(
+                root / "profiles", root / "plans", root / "records", root / "instances");
+            auto pkgClient = std::make_unique<MockPackageClient>();
+            pkgClient->storedPackage = huayan::domain::engineering::RuntimePackage{};
+            pkgClient->storedPackage->status = "built";
+            pkgClient->storedPackage->packageVersion = "1.0.0";
+            pkgClient->storedValidation.passed = true;
+            auto exec = std::make_unique<MockExecutor>();
+            huayan::service::engineeringdeployment::DeploymentServiceImpl svc(
+                std::move(repo), std::move(pkgClient), std::move(exec));
+
+            huayan::domain::engineering::CreateDeploymentProfileRequest preq;
+            preq.profileName = "校验持久化";
+            preq.createdBy = "tester";
+            preq.nodes.push_back({"node-001", "节点1", "runtime", "2.0", "linux", "ready"});
+            preq.serviceInstances.push_back({"inst-001", "node-001", "svc", "hy-runtime", "primary"});
+            addDirectories(preq);
+            auto profile = svc.createDeploymentProfile(preq);
+
+            huayan::domain::engineering::CreateDeploymentPlanRequest req;
+            req.packageId = "pkg-001";
+            req.profileId = profile.profileId;
+            req.requestedBy = "tester";
+            req.idempotencyKey = "idem-valpersist";
+            req.targetRefs.push_back({"target-001", "node-001", "svc", "hy-runtime", "primary"});
+            auto plan = svc.createDeploymentPlan(req);
+            planId = plan.planId;
+            svc.validateDeploymentPlan(planId);
+        }
+        {
+            auto repo2 = std::make_unique<huayan::infrastructure::engineering::DeploymentRepository>(
+                root / "profiles", root / "plans", root / "records", root / "instances");
+            auto vr = repo2->getValidationResult(planId);
+            check(vr.has_value(), "重建后 validation 存在");
+            check(vr->passed == true, "重建后 passed=true");
+            check(!vr->summary.empty(), "重建后有 summary");
+        }
+        std::filesystem::remove_all(root);
+    }
+
     // ── 统计 ──────────────────────────────────────────────────
     std::cout << "\n=== 测试结果: " << passCount << " / " << testCount << " 通过 ===\n";
     return (passCount == testCount) ? 0 : 1;

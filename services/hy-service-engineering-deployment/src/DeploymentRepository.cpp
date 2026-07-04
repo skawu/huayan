@@ -331,6 +331,18 @@ std::string DeploymentRepository::escapeJson(const std::string& value)
 
 // ═══════════════════════════════════════════════════════════════════
 
+void DeploymentRepository::validateId(std::string_view id, const char* label)
+{
+    if (id.empty())
+        throw std::runtime_error(std::string("DEPLOYMENT_PARAM_ERROR: ") + label + " is empty");
+    if (id.find('/') != std::string::npos)
+        throw std::runtime_error(std::string("DEPLOYMENT_PARAM_ERROR: ") + label + " contains '/'");
+    if (id.find('\\') != std::string::npos)
+        throw std::runtime_error(std::string("DEPLOYMENT_PARAM_ERROR: ") + label + " contains '\\'");
+    if (id.find("..") != std::string::npos)
+        throw std::runtime_error(std::string("DEPLOYMENT_PARAM_ERROR: ") + label + " contains '..'");
+}
+
 DeploymentRepository::DeploymentRepository(std::filesystem::path profileRoot,
                                              std::filesystem::path planRoot,
                                              std::filesystem::path recordRoot,
@@ -347,13 +359,13 @@ DeploymentRepository::DeploymentRepository(std::filesystem::path profileRoot,
     loadFromDisk();
 }
 
-// ── 文件路径工具 ────────────────────────────────────────
+// ── 文件路径工具（带 ID 校验）─────────────────────────────
 
 std::filesystem::path DeploymentRepository::profilePath(std::string_view profileId) const
-{ return m_profileRoot / (std::string(profileId) + ".json"); }
+{ validateId(profileId, "profileId"); return m_profileRoot / (std::string(profileId) + ".json"); }
 
 std::filesystem::path DeploymentRepository::planDir(std::string_view planId) const
-{ return m_planRoot / std::string(planId); }
+{ validateId(planId, "planId"); return m_planRoot / std::string(planId); }
 
 std::filesystem::path DeploymentRepository::planJsonPath(std::string_view planId) const
 { return planDir(planId) / "plan.json"; }
@@ -365,7 +377,7 @@ std::filesystem::path DeploymentRepository::validationPath(std::string_view plan
 { return planDir(planId) / "validation.json"; }
 
 std::filesystem::path DeploymentRepository::recordDir(std::string_view deploymentId) const
-{ return m_recordRoot / std::string(deploymentId); }
+{ validateId(deploymentId, "deploymentId"); return m_recordRoot / std::string(deploymentId); }
 
 std::filesystem::path DeploymentRepository::recordJsonPath(std::string_view deploymentId) const
 { return recordDir(deploymentId) / "deployment-record.json"; }
@@ -374,10 +386,10 @@ std::filesystem::path DeploymentRepository::stepRecordsPath(std::string_view dep
 { return recordDir(deploymentId) / "step-records.json"; }
 
 std::filesystem::path DeploymentRepository::instancePath(std::string_view instanceId) const
-{ return m_instanceRoot / (std::string(instanceId) + ".json"); }
+{ validateId(instanceId, "instanceId"); return m_instanceRoot / (std::string(instanceId) + ".json"); }
 
 std::filesystem::path DeploymentRepository::rollbackDir(std::string_view rollbackId) const
-{ return m_recordRoot / "rollbacks" / std::string(rollbackId); }
+{ validateId(rollbackId, "rollbackId"); return m_recordRoot / "rollbacks" / std::string(rollbackId); }
 
 std::filesystem::path DeploymentRepository::rollbackJsonPath(std::string_view rollbackId) const
 { return rollbackDir(rollbackId) / "rollback-record.json"; }
@@ -451,7 +463,15 @@ void DeploymentRepository::loadFromDisk()
                 auto rc = readFile(rp);
                 if (!rc.empty()) {
                     auto rec = deserializeRecord(rc);
-                    if (!rec.deploymentId.empty()) m_records[rec.deploymentId] = std::move(rec);
+                    if (!rec.deploymentId.empty()) {
+                        // Load step records
+                        auto srp = entry.path() / "step-records.json";
+                        if (std::filesystem::exists(srp)) {
+                            auto src = readFile(srp);
+                            if (!src.empty()) rec.stepRecords = deserializeStepRecords(src);
+                        }
+                        m_records[rec.deploymentId] = std::move(rec);
+                    }
                 }
             }
         }
@@ -605,7 +625,10 @@ domain::engineering::DeploymentValidationResult DeploymentRepository::deserializ
 {
     domain::engineering::DeploymentValidationResult r;
     r.planId = findString(json, "planId");
-    r.passed = findString(json, "passed") == "true" || findInt(json, "passed") != 0;
+    {
+        auto raw = findRaw(json, "passed");
+        r.passed = (raw == "true");
+    }
     r.summary = findString(json, "summary");
     return r;
 }
@@ -718,6 +741,7 @@ void DeploymentRepository::saveDeploymentProfile(const domain::engineering::Depl
 std::optional<domain::engineering::DeploymentProfile> DeploymentRepository::getDeploymentProfile(
     std::string_view profileId) const
 {
+    validateId(profileId, "profileId");
     auto it = m_profiles.find(std::string(profileId));
     if (it == m_profiles.end()) return std::nullopt;
     return it->second;
@@ -741,6 +765,7 @@ void DeploymentRepository::saveDeploymentPlan(const domain::engineering::Deploym
 std::optional<domain::engineering::DeploymentPlan> DeploymentRepository::getDeploymentPlan(
     std::string_view planId) const
 {
+    validateId(planId, "planId");
     auto it = m_plans.find(std::string(planId));
     if (it == m_plans.end()) return std::nullopt;
     return it->second;
@@ -773,6 +798,7 @@ void DeploymentRepository::saveRollbackPlan(const domain::engineering::RollbackP
 std::optional<domain::engineering::RollbackPlan> DeploymentRepository::getRollbackPlan(
     std::string_view rollbackPlanId) const
 {
+    validateId(rollbackPlanId, "rollbackPlanId");
     auto it = m_rollbackPlans.find(std::string(rollbackPlanId));
     if (it == m_rollbackPlans.end()) return std::nullopt;
     return it->second;
@@ -789,6 +815,7 @@ void DeploymentRepository::saveValidationResult(
 std::optional<domain::engineering::DeploymentValidationResult> DeploymentRepository::getValidationResult(
     std::string_view planId) const
 {
+    validateId(planId, "planId");
     auto it = m_validations.find(std::string(planId));
     if (it == m_validations.end()) return std::nullopt;
     return it->second;
@@ -807,6 +834,7 @@ void DeploymentRepository::saveDeploymentRecord(const domain::engineering::Deplo
 std::optional<domain::engineering::DeploymentRecord> DeploymentRepository::getDeploymentRecord(
     std::string_view deploymentId) const
 {
+    validateId(deploymentId, "deploymentId");
     auto it = m_records.find(std::string(deploymentId));
     if (it == m_records.end()) return std::nullopt;
     return it->second;
@@ -822,6 +850,7 @@ std::vector<domain::engineering::DeploymentRecord> DeploymentRepository::listDep
 
 void DeploymentRepository::archiveDeploymentRecord(std::string_view deploymentId)
 {
+    validateId(deploymentId, "deploymentId");
     auto it = m_records.find(std::string(deploymentId));
     if (it == m_records.end()) return;
     it->second.status = "archived";
@@ -858,6 +887,7 @@ void DeploymentRepository::saveServiceInstance(const domain::engineering::Servic
 std::optional<domain::engineering::ServiceInstance> DeploymentRepository::getServiceInstance(
     std::string_view instanceId) const
 {
+    validateId(instanceId, "instanceId");
     auto it = m_instances.find(std::string(instanceId));
     if (it == m_instances.end()) return std::nullopt;
     return it->second;
