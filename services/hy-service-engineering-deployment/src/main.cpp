@@ -25,11 +25,14 @@ std::string envOrDefault(const char* name, const std::string& fallback)
 
 struct ServiceConfig {
     std::string serviceName{"hy-service-engineering-deployment"};
+    std::string deploymentRoot{"/userdata/huayan/deployment"};
     std::string profileRoot{"/userdata/huayan/deployment/profiles"};
     std::string planRoot{"/userdata/huayan/deployment/plans"};
     std::string recordRoot{"/userdata/huayan/deployment/records"};
     std::string instanceRoot{"/userdata/huayan/deployment/instances"};
     std::string tempRoot{"/userdata/huayan/temp/deployment"};
+    bool enablePlanHash{true};
+    int executionLockTimeoutSec{600};
     bool healthCheckEnabled{true};
     std::string logLevel{"info"};
 };
@@ -37,6 +40,7 @@ struct ServiceConfig {
 ServiceConfig loadConfig()
 {
     ServiceConfig config;
+    config.deploymentRoot = envOrDefault("HUAYAN_DEPLOYMENT_ROOT", config.deploymentRoot);
     config.profileRoot = envOrDefault("HUAYAN_DEPLOYMENT_PROFILE_ROOT", config.profileRoot);
     config.planRoot = envOrDefault("HUAYAN_DEPLOYMENT_PLAN_ROOT", config.planRoot);
     config.recordRoot = envOrDefault("HUAYAN_DEPLOYMENT_RECORD_ROOT", config.recordRoot);
@@ -49,11 +53,14 @@ ServiceConfig loadConfig()
 void printConfig(const ServiceConfig& config)
 {
     std::cout << "serviceName=" << config.serviceName << '\n'
+              << "deploymentRoot=" << config.deploymentRoot << '\n'
               << "profileRoot=" << config.profileRoot << '\n'
               << "planRoot=" << config.planRoot << '\n'
               << "recordRoot=" << config.recordRoot << '\n'
               << "instanceRoot=" << config.instanceRoot << '\n'
               << "tempRoot=" << config.tempRoot << '\n'
+              << "enablePlanHash=" << (config.enablePlanHash ? "true" : "false") << '\n'
+              << "executionLockTimeoutSec=" << config.executionLockTimeoutSec << '\n'
               << "healthCheckEnabled=" << (config.healthCheckEnabled ? "true" : "false") << '\n'
               << "logLevel=" << config.logLevel << '\n';
 }
