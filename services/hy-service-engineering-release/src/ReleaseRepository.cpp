@@ -225,16 +225,19 @@ std::string ReleaseRepository::escapeJson(const std::string& value)
 ReleaseRepository::ReleaseRepository(std::filesystem::path ticketRoot,
                                        std::filesystem::path batchRoot,
                                        std::filesystem::path executionRoot,
-                                       std::filesystem::path archiveRoot)
+                                       std::filesystem::path archiveRoot,
+                                       std::filesystem::path approvalRoot)
     : m_ticketRoot(std::move(ticketRoot))
     , m_batchRoot(std::move(batchRoot))
     , m_executionRoot(std::move(executionRoot))
     , m_archiveRoot(std::move(archiveRoot))
+    , m_approvalRoot(std::move(approvalRoot))
 {
     std::filesystem::create_directories(m_ticketRoot);
     std::filesystem::create_directories(m_batchRoot);
     std::filesystem::create_directories(m_executionRoot);
     std::filesystem::create_directories(m_archiveRoot);
+    std::filesystem::create_directories(m_approvalRoot);
     loadFromDisk();
 }
 
@@ -252,7 +255,10 @@ std::filesystem::path ReleaseRepository::ticketPath(std::string_view releaseId) 
 { validateId(releaseId, "releaseId"); return m_ticketRoot / (std::string(releaseId) + ".json"); }
 
 std::filesystem::path ReleaseRepository::approvalDir(std::string_view releaseId) const
-{ validateId(releaseId, "releaseId"); return m_ticketRoot / std::string(releaseId) / "approval.json"; }
+{ return approvalPath(std::string(releaseId)); }
+
+std::filesystem::path ReleaseRepository::approvalPath(std::string_view approvalId) const
+{ validateId(approvalId, "approvalId"); return m_approvalRoot / (std::string(approvalId) + ".json"); }
 
 std::filesystem::path ReleaseRepository::batchDir(std::string_view batchId) const
 { validateId(batchId, "batchId"); return m_batchRoot / std::string(batchId); }
@@ -291,16 +297,18 @@ void ReleaseRepository::loadFromDisk()
 
     if (std::filesystem::exists(m_ticketRoot)) {
         for (const auto& entry : std::filesystem::directory_iterator(m_ticketRoot)) {
-            if (entry.is_regular_file() && entry.path().extension() == ".json") {
-                auto content = readFile(entry.path());
-                if (!content.empty()) { auto t = deserializeTicket(content); if (!t.releaseId.empty()) m_tickets[t.releaseId] = std::move(t); }
-            } else if (entry.is_directory()) {
-                auto ap = entry.path() / "approval.json";
-                if (std::filesystem::exists(ap)) {
-                    auto ac = readFile(ap);
-                    if (!ac.empty()) { auto a = deserializeApproval(ac); if (!a.approvalId.empty()) m_approvals[a.approvalId] = std::move(a); }
-                }
-            }
+            if (!entry.is_regular_file() || entry.path().extension() != ".json") continue;
+            auto content = readFile(entry.path());
+            if (!content.empty()) { auto t = deserializeTicket(content); if (!t.releaseId.empty()) m_tickets[t.releaseId] = std::move(t); }
+        }
+    }
+
+    // 从独立的 approvalRoot 加载审批记录
+    if (std::filesystem::exists(m_approvalRoot)) {
+        for (const auto& entry : std::filesystem::directory_iterator(m_approvalRoot)) {
+            if (!entry.is_regular_file() || entry.path().extension() != ".json") continue;
+            auto ac = readFile(entry.path());
+            if (!ac.empty()) { auto a = deserializeApproval(ac); if (!a.approvalId.empty()) m_approvals[a.approvalId] = std::move(a); }
         }
     }
 
@@ -553,7 +561,7 @@ void ReleaseRepository::saveReleaseApproval(const domain::engineering::ReleaseAp
 {
     if (approval.approvalId.empty()) throw std::runtime_error("RELEASE_PARAM_ERROR: approvalId empty");
     m_approvals[approval.approvalId] = approval;
-    atomicWrite(approvalDir(approval.releaseId), serializeApproval(approval));
+    atomicWrite(approvalPath(approval.approvalId), serializeApproval(approval));
 }
 
 std::optional<domain::engineering::ReleaseApproval> ReleaseRepository::getReleaseApproval(

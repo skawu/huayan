@@ -1,0 +1,13 @@
+{
+  "serviceName": "hy-service-engineering-release",
+  "releaseRoot": "/userdata/huayan/release",
+  "ticketRoot": "/userdata/huayan/release/tickets",
+  "approvalRoot": "/userdata/huayan/release/approvals",
+  "batchRoot": "/userdata/huayan/release/batches",
+  "executionRoot": "/userdata/huayan/release/executions",
+  "archiveRoot": "/userdata/huayan/release/archives",
+  "tempRoot": "/userdata/huayan/temp/release",
+  "approvalRequired": true,
+  "healthCheckEnabled": true,
+  "logLevel": "info"
+}

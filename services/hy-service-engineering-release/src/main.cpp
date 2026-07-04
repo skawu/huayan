@@ -31,6 +31,7 @@ struct ServiceConfig {
     std::string batchRoot{"/userdata/huayan/release/batches"};
     std::string executionRoot{"/userdata/huayan/release/executions"};
     std::string archiveRoot{"/userdata/huayan/release/archives"};
+    std::string tempRoot{"/userdata/huayan/temp/release"};
     bool approvalRequired{true};
     bool healthCheckEnabled{true};
     std::string logLevel{"info"};
@@ -45,6 +46,7 @@ ServiceConfig loadConfig()
     config.batchRoot = envOrDefault("HUAYAN_RELEASE_BATCH_ROOT", config.batchRoot);
     config.executionRoot = envOrDefault("HUAYAN_RELEASE_EXECUTION_ROOT", config.executionRoot);
     config.archiveRoot = envOrDefault("HUAYAN_RELEASE_ARCHIVE_ROOT", config.archiveRoot);
+    config.tempRoot = envOrDefault("HUAYAN_RELEASE_TEMP_ROOT", config.tempRoot);
     config.logLevel = envOrDefault("HUAYAN_RELEASE_LOG_LEVEL", config.logLevel);
     return config;
 }
@@ -58,6 +60,9 @@ void printConfig(const ServiceConfig& config)
               << "batchRoot=" << config.batchRoot << '\n'
               << "executionRoot=" << config.executionRoot << '\n'
               << "archiveRoot=" << config.archiveRoot << '\n'
+              << "tempRoot=" << config.tempRoot << '\n'
+              << "approvalRequired=" << (config.approvalRequired ? "true" : "false") << '\n'
+              << "healthCheckEnabled=" << (config.healthCheckEnabled ? "true" : "false") << '\n'
               << "logLevel=" << config.logLevel << '\n';
 }
 
@@ -84,7 +89,8 @@ int main(int argc, char** argv)
             std::filesystem::path(config.ticketRoot),
             std::filesystem::path(config.batchRoot),
             std::filesystem::path(config.executionRoot),
-            std::filesystem::path(config.archiveRoot));
+            std::filesystem::path(config.archiveRoot),
+            std::filesystem::path(config.approvalRoot));
 
         struct StubPackageClient : public huayan::application::engineering::IPackageServiceClient {
             std::optional<huayan::domain::engineering::RuntimePackage> getRuntimePackage(

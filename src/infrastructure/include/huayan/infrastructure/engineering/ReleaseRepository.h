@@ -13,7 +13,8 @@ public:
     explicit ReleaseRepository(std::filesystem::path ticketRoot,
                                 std::filesystem::path batchRoot,
                                 std::filesystem::path executionRoot,
-                                std::filesystem::path archiveRoot);
+                                std::filesystem::path archiveRoot,
+                                std::filesystem::path approvalRoot);
     ~ReleaseRepository() override = default;
 
     void saveReleaseTicket(const domain::engineering::ReleaseTicket& ticket) override;
@@ -58,6 +59,7 @@ private:
     std::filesystem::path m_batchRoot;
     std::filesystem::path m_executionRoot;
     std::filesystem::path m_archiveRoot;
+    std::filesystem::path m_approvalRoot;
 
     std::unordered_map<std::string, domain::engineering::ReleaseTicket> m_tickets;
     std::unordered_map<std::string, domain::engineering::ReleaseApproval> m_approvals;
@@ -73,6 +75,7 @@ private:
 
     std::filesystem::path ticketPath(std::string_view releaseId) const;
     std::filesystem::path approvalDir(std::string_view releaseId) const;
+    std::filesystem::path approvalPath(std::string_view approvalId) const;
     std::filesystem::path batchDir(std::string_view batchId) const;
     std::filesystem::path batchJsonPath(std::string_view batchId) const;
     std::filesystem::path executionDir(std::string_view executionId) const;

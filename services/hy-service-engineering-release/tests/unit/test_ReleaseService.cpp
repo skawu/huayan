@@ -81,7 +81,7 @@ struct MockDeploymentClient : public huayan::application::engineering::IDeployme
 
 auto makeRepo(const std::filesystem::path& root) {
     return std::make_unique<huayan::infrastructure::engineering::ReleaseRepository>(
-        root / "tickets", root / "batches", root / "executions", root / "archives");
+        root / "tickets", root / "batches", root / "executions", root / "archives", root / "approvals");
 }
 
 auto makeSvc(std::unique_ptr<huayan::infrastructure::engineering::ReleaseRepository> repo) {
