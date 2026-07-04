@@ -107,7 +107,7 @@ int main()
         req.profileName = "产线 A";
         req.createdBy = "tester";
         req.nodes.push_back({"node-001", "节点1", "runtime", "2.0", "linux", "ready"});
-        req.serviceInstances.push_back({"inst-001", "node-001", "runtime-svc", "hy-runtime", "primary"});
+        req.serviceInstances.push_back({"target-001", "node-001", "svc", "hy-runtime", "primary"});
         addDirectories(req);
 
         auto profile = svc.createDeploymentProfile(req);
@@ -190,7 +190,8 @@ int main()
         preq.profileName = "部署配置";
         preq.createdBy = "tester";
         preq.nodes.push_back({"node-001", "节点1", "runtime", "2.0", "linux", "ready"});
-        preq.serviceInstances.push_back({"inst-001", "node-001", "runtime-svc", "hy-runtime", "primary"});
+        preq.serviceInstances.push_back({"target-001", "node-001", "svc", "hy-runtime", "primary"});
+        addDirectories(preq);
         auto profile = svc.createDeploymentProfile(preq);
 
         huayan::domain::engineering::CreateDeploymentPlanRequest planReq;
@@ -198,7 +199,7 @@ int main()
         planReq.profileId = profile.profileId;
         planReq.requestedBy = "tester";
         planReq.idempotencyKey = "idem-001";
-        planReq.targetRefs.push_back({"target-001", "node-001", "inst-001", "hy-runtime", "primary"});
+        planReq.targetRefs.push_back({"target-001", "node-001", "svc", "hy-runtime", "primary"});
 
         auto plan = svc.createDeploymentPlan(planReq);
         check(!plan.planId.empty(), "planId 非空");
@@ -325,6 +326,7 @@ int main()
         preq.profileName = "测试配置";
         preq.createdBy = "tester";
         preq.nodes.push_back({"node-001", "节点1", "runtime", "2.0", "linux", "ready"});
+        addDirectories(preq);
         auto profile = svc.createDeploymentProfile(preq);
 
         huayan::domain::engineering::CreateDeploymentPlanRequest req;
@@ -358,6 +360,7 @@ int main()
         preq.createdBy = "tester";
         preq.nodes.push_back({"node-001", "节点1", "runtime", "2.0", "linux", "ready"});
         // 不添加 serviceInstances，但引用一个
+        addDirectories(preq);
         auto profile = svc.createDeploymentProfile(preq);
 
         huayan::domain::engineering::CreateDeploymentPlanRequest req;
@@ -392,6 +395,7 @@ int main()
         preq.createdBy = "tester";
         preq.nodes.push_back({"node-001", "节点1", "runtime", "2.0", "linux", "ready"});
         preq.serviceInstances.push_back({"inst-001", "node-001", "svc", "hy-runtime", "primary"});
+        addDirectories(preq);
         auto profile = svc.createDeploymentProfile(preq);
 
         huayan::domain::engineering::CreateDeploymentPlanRequest req;
@@ -399,7 +403,7 @@ int main()
         req.profileId = profile.profileId;
         req.requestedBy = "tester";
         req.idempotencyKey = "idem-plan";
-        req.targetRefs.push_back({"target-001", "node-001", "inst-001", "hy-runtime", "primary"});
+        req.targetRefs.push_back({"target-001", "node-001", "svc", "hy-runtime", "primary"});
         auto plan1 = svc.createDeploymentPlan(req);
         auto plan2 = svc.createDeploymentPlan(req);
         check(plan1.planId == plan2.planId, "相同 idempotencyKey 返回相同 planId");
@@ -426,6 +430,7 @@ int main()
         preq.createdBy = "tester";
         preq.nodes.push_back({"node-001", "节点1", "runtime", "2.0", "linux", "ready"});
         preq.serviceInstances.push_back({"inst-001", "node-001", "svc", "hy-runtime", "primary"});
+        addDirectories(preq);
         auto profile = svc.createDeploymentProfile(preq);
 
         huayan::domain::engineering::CreateDeploymentPlanRequest req;
@@ -433,7 +438,7 @@ int main()
         req.profileId = profile.profileId;
         req.requestedBy = "tester";
         req.idempotencyKey = "idem-hash";
-        req.targetRefs.push_back({"target-001", "node-001", "inst-001", "hy-runtime", "primary"});
+        req.targetRefs.push_back({"target-001", "node-001", "svc", "hy-runtime", "primary"});
         auto plan1 = svc.createDeploymentPlan(req);
         check(!plan1.planHash.empty(), "planHash 非空");
         // 相同内容重复创建（不同 idempotencyKey）应为不同 planId 但相同 planHash
@@ -466,6 +471,7 @@ int main()
             preq.createdBy = "tester";
             preq.nodes.push_back({"node-001", "节点1", "runtime", "2.0", "linux", "ready"});
             preq.serviceInstances.push_back({"inst-001", "node-001", "svc", "hy-runtime", "primary"});
+        addDirectories(preq);
             auto profile = svc.createDeploymentProfile(preq);
 
             huayan::domain::engineering::CreateDeploymentPlanRequest req;
@@ -473,7 +479,7 @@ int main()
             req.profileId = profile.profileId;
             req.requestedBy = "tester";
             req.idempotencyKey = "idem-persist";
-            req.targetRefs.push_back({"target-001", "node-001", "inst-001", "hy-runtime", "primary"});
+            req.targetRefs.push_back({"target-001", "node-001", "svc", "hy-runtime", "primary"});
             auto plan = svc.createDeploymentPlan(req);
             planId = plan.planId;
             rbPlanId = plan.rollbackPlanId;
@@ -513,6 +519,7 @@ int main()
             preq.createdBy = "tester";
             preq.nodes.push_back({"node-001", "节点1", "runtime", "2.0", "linux", "ready"});
             preq.serviceInstances.push_back({"inst-001", "node-001", "svc", "hy-runtime", "primary"});
+        addDirectories(preq);
             auto profile = svc.createDeploymentProfile(preq);
 
             huayan::domain::engineering::CreateDeploymentPlanRequest req;
@@ -520,7 +527,7 @@ int main()
             req.profileId = profile.profileId;
             req.requestedBy = "tester";
             req.idempotencyKey = "idem-rb";
-            req.targetRefs.push_back({"target-001", "node-001", "inst-001", "hy-runtime", "primary"});
+            req.targetRefs.push_back({"target-001", "node-001", "svc", "hy-runtime", "primary"});
             auto plan = svc.createDeploymentPlan(req);
             rbPlanId = plan.rollbackPlanId;
         }
@@ -554,6 +561,7 @@ int main()
         preq.createdBy = "tester";
         preq.nodes.push_back({"node-001", "节点1", "runtime", "2.0", "linux", "ready"});
         preq.serviceInstances.push_back({"inst-001", "node-001", "svc", "hy-runtime", "primary"});
+        addDirectories(preq);
         auto profile = svc.createDeploymentProfile(preq);
 
         huayan::domain::engineering::CreateDeploymentPlanRequest req;
@@ -561,7 +569,7 @@ int main()
         req.profileId = profile.profileId;
         req.requestedBy = "tester";
         req.idempotencyKey = "idem-val";
-        req.targetRefs.push_back({"target-001", "node-001", "inst-001", "hy-runtime", "primary"});
+        req.targetRefs.push_back({"target-001", "node-001", "svc", "hy-runtime", "primary"});
         auto plan = svc.createDeploymentPlan(req);
         auto result = svc.validateDeploymentPlan(plan.planId);
         check(result.passed == true, "校验通过");
@@ -592,6 +600,7 @@ int main()
         preq.createdBy = "tester";
         preq.nodes.push_back({"node-001", "节点1", "runtime", "2.0", "linux", "ready"});
         preq.serviceInstances.push_back({"inst-001", "node-001", "svc", "hy-runtime", "primary"});
+        addDirectories(preq);
         auto profile = svc.createDeploymentProfile(preq);
 
         huayan::domain::engineering::CreateDeploymentPlanRequest req;
@@ -599,7 +608,7 @@ int main()
         req.profileId = profile.profileId;
         req.requestedBy = "tester";
         req.idempotencyKey = "idem-exec";
-        req.targetRefs.push_back({"target-001", "node-001", "inst-001", "hy-runtime", "primary"});
+        req.targetRefs.push_back({"target-001", "node-001", "svc", "hy-runtime", "primary"});
         auto plan = svc.createDeploymentPlan(req);
 
         huayan::domain::engineering::ExecuteDeploymentPlanRequest execReq;
@@ -639,6 +648,7 @@ int main()
         preq.createdBy = "tester";
         preq.nodes.push_back({"node-001", "节点1", "runtime", "2.0", "linux", "ready"});
         preq.serviceInstances.push_back({"inst-001", "node-001", "svc", "hy-runtime", "primary"});
+        addDirectories(preq);
         auto profile = svc.createDeploymentProfile(preq);
 
         huayan::domain::engineering::CreateDeploymentPlanRequest req;
@@ -646,7 +656,7 @@ int main()
         req.profileId = profile.profileId;
         req.requestedBy = "tester";
         req.idempotencyKey = "idem-fail";
-        req.targetRefs.push_back({"target-001", "node-001", "inst-001", "hy-runtime", "primary"});
+        req.targetRefs.push_back({"target-001", "node-001", "svc", "hy-runtime", "primary"});
         auto plan = svc.createDeploymentPlan(req);
 
         huayan::domain::engineering::ExecuteDeploymentPlanRequest execReq;
@@ -678,6 +688,7 @@ int main()
         preq.createdBy = "tester";
         preq.nodes.push_back({"node-001", "节点1", "runtime", "2.0", "linux", "ready"});
         preq.serviceInstances.push_back({"inst-001", "node-001", "svc", "hy-runtime", "primary"});
+        addDirectories(preq);
         auto profile = svc.createDeploymentProfile(preq);
 
         huayan::domain::engineering::CreateDeploymentPlanRequest req;
@@ -685,7 +696,7 @@ int main()
         req.profileId = profile.profileId;
         req.requestedBy = "tester";
         req.idempotencyKey = "idem-rollback";
-        req.targetRefs.push_back({"target-001", "node-001", "inst-001", "hy-runtime", "primary"});
+        req.targetRefs.push_back({"target-001", "node-001", "svc", "hy-runtime", "primary"});
         auto plan = svc.createDeploymentPlan(req);
 
         huayan::domain::engineering::ExecuteDeploymentPlanRequest execReq;
@@ -726,6 +737,7 @@ int main()
         preq.nodes.push_back({"node-B", "节点 B", "runtime", "2.0", "linux", "ready"});
         preq.serviceInstances.push_back({"inst-A", "node-A", "svc1", "hy-runtime", "primary"});
         preq.serviceInstances.push_back({"inst-B", "node-B", "svc2", "hy-runtime", "standby"});
+        addDirectories(preq);
         auto profile = svc.createDeploymentProfile(preq);
 
         huayan::domain::engineering::CreateDeploymentPlanRequest req;
@@ -733,8 +745,8 @@ int main()
         req.profileId = profile.profileId;
         req.requestedBy = "tester";
         req.idempotencyKey = "idem-filter";
-        req.targetRefs.push_back({"target-001", "node-A", "inst-A", "svc1", "primary"});
-        req.targetRefs.push_back({"target-002", "node-B", "inst-B", "svc2", "standby"});
+        req.targetRefs.push_back({"target-001", "node-A", "svc1", "svc1", "primary"});
+        req.targetRefs.push_back({"target-002", "node-B", "svc2", "svc2", "standby"});
         auto plan = svc.createDeploymentPlan(req);
 
         huayan::domain::engineering::ExecuteDeploymentPlanRequest execReq;
@@ -781,6 +793,7 @@ int main()
         preq.createdBy = "tester";
         preq.nodes.push_back({"node-001", "节点1", "runtime", "2.0", "linux", "ready"});
         preq.serviceInstances.push_back({"inst-001", "node-001", "svc", "hy-runtime", "primary"});
+        addDirectories(preq);
         auto profile = svc.createDeploymentProfile(preq);
 
         huayan::domain::engineering::CreateDeploymentPlanRequest req;
@@ -788,7 +801,7 @@ int main()
         req.profileId = profile.profileId;
         req.requestedBy = "tester";
         req.idempotencyKey = "idem-archive";
-        req.targetRefs.push_back({"target-001", "node-001", "inst-001", "hy-runtime", "primary"});
+        req.targetRefs.push_back({"target-001", "node-001", "svc", "hy-runtime", "primary"});
         auto plan = svc.createDeploymentPlan(req);
 
         huayan::domain::engineering::ExecuteDeploymentPlanRequest execReq;
@@ -883,7 +896,7 @@ int main()
         req.profileId = profile.profileId;
         req.requestedBy = "tester";
         req.idempotencyKey = "idem-nodir";
-        req.targetRefs.push_back({"target-001", "node-001", "inst-001", "hy-runtime", "primary"});
+        req.targetRefs.push_back({"target-001", "node-001", "svc", "hy-runtime", "primary"});
         bool caught = false;
         try { svc.createDeploymentPlan(req); }
         catch (const std::exception& ex) { caught = containsCode(ex.what(), "DEPLOYMENT_PROFILE_INVALID"); }
@@ -920,7 +933,7 @@ int main()
         req.profileId = profile.profileId;
         req.requestedBy = "tester";
         req.idempotencyKey = "idem-path";
-        req.targetRefs.push_back({"target-001", "node-001", "inst-001", "my-service", "primary"});
+        req.targetRefs.push_back({"target-001", "node-001", "my-service", "my-service", "primary"});
         auto plan = svc.createDeploymentPlan(req);
         check(plan.steps.size() == 1, "有 1 个步骤");
         check(!plan.steps[0].targetPath.empty(), "targetPath 非空");
