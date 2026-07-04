@@ -29,6 +29,8 @@ struct ServiceConfig {
     std::string planRoot{"/userdata/huayan/deployment/plans"};
     std::string recordRoot{"/userdata/huayan/deployment/records"};
     std::string instanceRoot{"/userdata/huayan/deployment/instances"};
+    std::string tempRoot{"/userdata/huayan/temp/deployment"};
+    bool healthCheckEnabled{true};
     std::string logLevel{"info"};
 };
 
@@ -39,6 +41,7 @@ ServiceConfig loadConfig()
     config.planRoot = envOrDefault("HUAYAN_DEPLOYMENT_PLAN_ROOT", config.planRoot);
     config.recordRoot = envOrDefault("HUAYAN_DEPLOYMENT_RECORD_ROOT", config.recordRoot);
     config.instanceRoot = envOrDefault("HUAYAN_DEPLOYMENT_INSTANCE_ROOT", config.instanceRoot);
+    config.tempRoot = envOrDefault("HUAYAN_DEPLOYMENT_TEMP_ROOT", config.tempRoot);
     config.logLevel = envOrDefault("HUAYAN_DEPLOYMENT_LOG_LEVEL", config.logLevel);
     return config;
 }
@@ -50,6 +53,8 @@ void printConfig(const ServiceConfig& config)
               << "planRoot=" << config.planRoot << '\n'
               << "recordRoot=" << config.recordRoot << '\n'
               << "instanceRoot=" << config.instanceRoot << '\n'
+              << "tempRoot=" << config.tempRoot << '\n'
+              << "healthCheckEnabled=" << (config.healthCheckEnabled ? "true" : "false") << '\n'
               << "logLevel=" << config.logLevel << '\n';
 }
 

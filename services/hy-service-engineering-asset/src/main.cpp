@@ -33,6 +33,11 @@ std::string envOrDefault(const char* name, const std::string& fallback)
 struct ServiceConfig {
     std::string serviceName{"hy-service-engineering-asset"};
     std::string storageRoot{"/userdata/huayan/assets"};
+    std::string packageRoot{"/userdata/huayan/assets/packages"};
+    std::string tempRoot{"/userdata/huayan/temp/asset"};
+    int maxPackageSizeMb{512};
+    bool enablePackageChecksum{true};
+    bool healthCheckEnabled{true};
     std::string logLevel{"info"};
 };
 
@@ -40,6 +45,8 @@ ServiceConfig loadConfig()
 {
     ServiceConfig config;
     config.storageRoot = envOrDefault("HUAYAN_ASSET_STORAGE_ROOT", config.storageRoot);
+    config.packageRoot = envOrDefault("HUAYAN_ASSET_PACKAGE_ROOT", config.packageRoot);
+    config.tempRoot = envOrDefault("HUAYAN_ASSET_TEMP_ROOT", config.tempRoot);
     config.logLevel = envOrDefault("HUAYAN_ASSET_LOG_LEVEL", config.logLevel);
     return config;
 }
@@ -48,6 +55,11 @@ void printConfig(const ServiceConfig& config)
 {
     std::cout << "serviceName=" << config.serviceName << '\n'
               << "storageRoot=" << config.storageRoot << '\n'
+              << "packageRoot=" << config.packageRoot << '\n'
+              << "tempRoot=" << config.tempRoot << '\n'
+              << "maxPackageSizeMb=" << config.maxPackageSizeMb << '\n'
+              << "enablePackageChecksum=" << (config.enablePackageChecksum ? "true" : "false") << '\n'
+              << "healthCheckEnabled=" << (config.healthCheckEnabled ? "true" : "false") << '\n'
               << "logLevel=" << config.logLevel << '\n';
 }
 

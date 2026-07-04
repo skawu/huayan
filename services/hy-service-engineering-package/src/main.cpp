@@ -28,6 +28,10 @@ struct ServiceConfig {
     std::string serviceName{"hy-service-engineering-package"};
     std::string packageRoot{"/userdata/huayan/packages"};
     std::string exportRoot{"/userdata/huayan/packages/exports"};
+    std::string tempRoot{"/userdata/huayan/temp/package"};
+    bool enableContentHash{true};
+    int maxPackageSizeMb{1024};
+    bool healthCheckEnabled{true};
     std::string logLevel{"info"};
 };
 
@@ -36,6 +40,7 @@ ServiceConfig loadConfig()
     ServiceConfig config;
     config.packageRoot = envOrDefault("HUAYAN_PACKAGE_ROOT", config.packageRoot);
     config.exportRoot = envOrDefault("HUAYAN_PACKAGE_EXPORT_ROOT", config.exportRoot);
+    config.tempRoot = envOrDefault("HUAYAN_PACKAGE_TEMP_ROOT", config.tempRoot);
     config.logLevel = envOrDefault("HUAYAN_PACKAGE_LOG_LEVEL", config.logLevel);
     return config;
 }
@@ -45,6 +50,10 @@ void printConfig(const ServiceConfig& config)
     std::cout << "serviceName=" << config.serviceName << '\n'
               << "packageRoot=" << config.packageRoot << '\n'
               << "exportRoot=" << config.exportRoot << '\n'
+              << "tempRoot=" << config.tempRoot << '\n'
+              << "enableContentHash=" << (config.enableContentHash ? "true" : "false") << '\n'
+              << "maxPackageSizeMb=" << config.maxPackageSizeMb << '\n'
+              << "healthCheckEnabled=" << (config.healthCheckEnabled ? "true" : "false") << '\n'
               << "logLevel=" << config.logLevel << '\n';
 }
 
