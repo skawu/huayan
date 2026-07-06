@@ -42,7 +42,7 @@ Last updated: 2026-07-04
 | 非主责 | 工程模型编辑、资源二进制存储、运行发布包构建、发布审批、部署计划生成、部署执行、运行模型解释、运行状态采集、历史数据归档、工业协议接入 |
 | 上游调用方 | `hy-designer`、工程域服务、发布编排服务、部署编排服务、运行域服务、运维入口 |
 | 下游依赖 | `hy-service-governance-audit`、服务注册发现能力、配置中心能力 |
-| 主要产物 | `VersionRecord`、`VersionConstraint`、`CompatibilityRule`、`CompatibilityMatrix`、`CompatibilityCheckResult`、`UpgradeConstraintResult`、`VersionAuditRecord`、`VersionArchiveRecord` |
+| 主要产物 | `VersionRecord`、`VersionConstraint`、`CompatibilityRule`、`CompatibilityMatrix`、`CompatibilityResult`、`UpgradeConstraintResult`、`VersionAuditRecord`、`VersionArchiveRecord` |
 
 ## 4. 交互输入来源
 
@@ -82,10 +82,11 @@ Last updated: 2026-07-04
 1. 接收 `CheckCompatibilityRequest`，校验 source 与 target 版本引用；
 2. 读取对应 `VersionRecord`；
 3. 按组件类型、版本范围、契约版本和优先级匹配 `CompatibilityRule`；
-4. 生成 `CompatibilityCheckResult`；
-5. 若存在阻断规则，返回 `passed=false`、`level=blocked` 和稳定错误码；
-6. 写入 `VersionAuditRecord`；
-7. 输出 `CompatibilityChecked` 事件。
+4. 生成 `CompatibilityResult`；
+5. 若存在阻断规则，返回 `passed=false`、`level=blocked` 和 `VERSION_COMPATIBILITY_FAILED`；
+6. 未命中任何规则时按 `defaultUnknownCompatibility` 策略返回结果，默认 `blocked` 时应返回 `passed=false`、`level=blocked` 和 `VERSION_COMPATIBILITY_FAILED`；
+7. 写入 `VersionAuditRecord`；
+8. 输出 `CompatibilityChecked` 事件。
 
 ### 5.4 升级约束校验流程
 
@@ -117,7 +118,7 @@ Last updated: 2026-07-04
 | `CreateCompatibilityRule` | 运维入口 | `CreateCompatibilityRuleRequest` | `CompatibilityRule` | `version:compatibility` | 是 |
 | `UpdateCompatibilityRule` | 运维入口 | `UpdateCompatibilityRuleRequest` | `CompatibilityRule` | `version:compatibility` | 是 |
 | `GetCompatibilityMatrix` | 工程域 / 运维入口 | `GetCompatibilityMatrixRequest` | `CompatibilityMatrix` | `version:read` | 否 |
-| `CheckCompatibility` | 工程域 / 发布域 / 部署域 / 运行域 | `CheckCompatibilityRequest` | `CompatibilityCheckResult` | `version:check` | 是 |
+| `CheckCompatibility` | 工程域 / 发布域 / 部署域 / 运行域 | `CheckCompatibilityRequest` | `CompatibilityResult` | `version:check` | 是 |
 | `CheckUpgradeConstraint` | 发布域 / 部署域 / 运行域 | `CheckUpgradeConstraintRequest` | `UpgradeConstraintResult` | `version:check` | 是 |
 | `ListVersionAuditRecords` | 运维入口 | `ListVersionAuditRecordsRequest` | `VersionAuditRecordList` | `version:audit` | 否 |
 | `ArchiveVersionRecord` | 运维入口 | `ArchiveVersionRecordRequest` | `VersionArchiveRecord` | `version:archive` | 是 |
@@ -167,7 +168,7 @@ Last updated: 2026-07-04
 | `VersionConstraint` | `constraintId`、`componentName`、`minVersion`、`maxVersion`、`allowedRange`、`blockedRange`、`status`、`createdBy`、`createdAt` |
 | `CompatibilityRule` | `ruleId`、`sourceRef`、`targetRef`、`scenario`、`level`、`priority`、`message`、`status`、`createdBy`、`createdAt`、`updatedAt` |
 | `CompatibilityMatrix` | `matrixId`、`scenario`、`rules`、`updatedAt` |
-| `CompatibilityCheckResult` | `checkId`、`sourceRef`、`targetRef`、`scenario`、`passed`、`level`、`matchedRuleIds`、`errors`、`warnings`、`summary`、`checkedAt` |
+| `CompatibilityResult` | `checkId`、`sourceRef`、`targetRef`、`scenario`、`passed`、`level`、`matchedRuleIds`、`errors`、`warnings`、`summary`、`checkedAt` |
 | `UpgradeConstraintResult` | `checkId`、`componentName`、`currentVersion`、`targetVersion`、`scenario`、`passed`、`errors`、`warnings`、`summary`、`checkedAt` |
 | `VersionAuditRecord` | `auditId`、`action`、`componentName`、`version`、`scenario`、`result`、`operator`、`createdAt` |
 | `VersionArchiveRecord` | `archiveId`、`versionId`、`archivedBy`、`archivedAt`、`success` |
@@ -247,7 +248,7 @@ Last updated: 2026-07-04
 | `auditRoot` | string | `/userdata/huayan/governance/version/audits` | 版本审计记录目录。 |
 | `archiveRoot` | string | `/userdata/huayan/governance/version/archives` | 归档目录。 |
 | `tempRoot` | string | `/userdata/huayan/temp/governance-version` | 临时目录。 |
-| `defaultUnknownCompatibility` | string | `warning` | 未命中规则时的默认兼容级别。 |
+| `defaultUnknownCompatibility` | string | `blocked` | 未命中规则时的默认兼容级别，默认 `blocked` 时应阻断发布/部署/升级。 |
 | `enableCompatibilityAudit` | bool | `true` | 是否记录兼容性校验审计。 |
 | `healthCheckEnabled` | bool | `true` | 健康检查开关。 |
 | `logLevel` | string | `info` | 日志级别。 |
@@ -288,7 +289,7 @@ Last updated: 2026-07-04
 13. `CheckCompatibility` 命中 compatible 规则时返回 passed=true；
 14. `CheckCompatibility` 命中 warning 规则时返回 passed=true 且包含 warnings；
 15. `CheckCompatibility` 命中 blocked 规则时返回 passed=false 和 `VERSION_COMPATIBILITY_FAILED`；
-16. 未命中规则时按 `defaultUnknownCompatibility` 返回结果；
+16. 未命中规则时按 `defaultUnknownCompatibility` 返回结果，默认 `blocked` 时应阻断；
 17. `CheckUpgradeConstraint` 可判断允许升级；
 18. 被 blockedRange 命中时返回 `VERSION_UPGRADE_BLOCKED`；
 19. 兼容性校验和升级约束校验可生成审计记录；
