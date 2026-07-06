@@ -36,7 +36,7 @@ int main() {
         auto repo = std::make_unique<huayan::infrastructure::runtime::RuntimeStateRepository>(
             root / "values", root / "snapshots", root / "subscriptions");
         bool caught = false;
-        try { repo->get("../escape"); }
+        try { repo->getValue("../escape"); }
         catch (const std::exception& ex) { caught = containsCode(ex.what(), "STATE_PARAM_ERROR"); }
         check(caught, "../escape blocked");
         std::filesystem::remove_all(root);

@@ -1,3 +1,4 @@
+#include <optional>
 #pragma once
 #include <filesystem>
 #include <string>
@@ -8,39 +9,28 @@ namespace huayan::infrastructure::runtime {
 
 class RuntimeBindingRepository {
 public:
-    explicit RuntimeBindingRepository(std::filesystem::path evaluationsRoot)
-        , m_evaluationsRoot(std::move(evaluationsRoot))
-    {
-        std::filesystem::create_directories(m_evaluationsRoot);
-        loadFromDisk();
-    }
+    explicit RuntimeBindingRepository(std::filesystem::path bindingsRoot, std::filesystem::path evaluationsRoot)
+        : m_bindingsRoot(std::move(bindingsRoot)), m_evaluationsRoot(std::move(evaluationsRoot))
+    { loadFromDisk(); }
 
-    void save(const RuntimeBinding& obj) { m_data[obj.id()] = obj; }
-    std::optional<RuntimeBinding> get(std::string_view id) const {
-        auto it = m_data.find(std::string(id));
-        if (it == m_data.end()) return std::nullopt;
-        return it->second;
+    void saveBinding(const domain::runtime::RuntimeBinding& b) { m_bindings[b.bindingId] = b; }
+    std::optional<domain::runtime::RuntimeBinding> getBinding(std::string_view id) const {
+        validateId(id, "bindingId"); auto it = m_bindings.find(std::string(id)); if (it == m_bindings.end()) return std::nullopt; return it->second;
     }
-    std::vector<RuntimeBinding> list() const {
-        std::vector<RuntimeBinding> result;
-        for (const auto& [_, v] : m_data) result.push_back(v);
-        return result;
+    std::vector<domain::runtime::RuntimeBinding> listByInstance(std::string_view instanceId) const {
+        std::vector<domain::runtime::RuntimeBinding> r; for (const auto& [_, b] : m_bindings) { if (b.instanceId == instanceId) r.push_back(b); } return r;
     }
-    void remove(std::string_view id) { m_data.erase(std::string(id)); }
 
 private:
-    std::unordered_map<std::string, RuntimeBinding> m_data;
-    std::filesystem::path m_evaluationsRoot;
-
-    void loadFromDisk() { m_data.clear(); }
+    std::filesystem::path m_bindingsRoot, m_evaluationsRoot;
+    std::unordered_map<std::string, domain::runtime::RuntimeBinding> m_bindings;
+    void loadFromDisk() { m_bindings.clear(); }
     static void validateId(std::string_view id, const char* label) {
-        if (id.empty()) throw std::runtime_error(std::string("BINDING_PARAM_ERROR") + ": " + label + " is empty");
-        if (id.find('/') != std::string::npos) throw std::runtime_error(std::string("BINDING_PARAM_ERROR") + ": " + label + " contains '/'");
-        if (id.find('\\') != std::string::npos) throw std::runtime_error(std::string("BINDING_PARAM_ERROR") + ": " + label + " contains '\\'");
-        if (id.find("..") != std::string::npos) throw std::runtime_error(std::string("BINDING_PARAM_ERROR") + ": " + label + " contains '..'");
+        if (id.empty()) throw std::runtime_error(std::string("BINDING_PARAM_ERROR: ") + label + " is empty");
+        if (id.find('/') != std::string::npos) throw std::runtime_error(std::string("BINDING_PARAM_ERROR: ") + label + " contains '/'");
+        if (id.find('\\') != std::string::npos) throw std::runtime_error(std::string("BINDING_PARAM_ERROR: ") + label + " contains '\\'");
+        if (id.find("..") != std::string::npos) throw std::runtime_error(std::string("BINDING_PARAM_ERROR: ") + label + " contains '..'");
     }
-
-    std::filesystem::path evaluationsPath(std::string_view id) const { validateId(id, "id"); return m_evaluationsRoot / (std::string(id) + ".json"); }
 };
 
 }  // namespace huayan::infrastructure::runtime

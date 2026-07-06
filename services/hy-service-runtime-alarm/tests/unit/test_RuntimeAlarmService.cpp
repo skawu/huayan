@@ -36,7 +36,7 @@ int main() {
         auto repo = std::make_unique<huayan::infrastructure::runtime::RuntimeAlarmRepository>(
             root / "states", root / "events");
         bool caught = false;
-        try { repo->get("../escape"); }
+        try { repo->getAlarmState("../escape"); }
         catch (const std::exception& ex) { caught = containsCode(ex.what(), "ALARM_PARAM_ERROR"); }
         check(caught, "../escape blocked");
         std::filesystem::remove_all(root);

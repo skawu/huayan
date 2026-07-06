@@ -1,3 +1,4 @@
+#include <optional>
 #pragma once
 #include <filesystem>
 #include <string>
@@ -8,39 +9,30 @@ namespace huayan::infrastructure::runtime {
 
 class RuntimeActionRepository {
 public:
-    explicit RuntimeActionRepository(std::filesystem::path executionsRoot)
-        , m_executionsRoot(std::move(executionsRoot))
-    {
-        std::filesystem::create_directories(m_executionsRoot);
-        loadFromDisk();
-    }
+    explicit RuntimeActionRepository(std::filesystem::path actionsRoot, std::filesystem::path executionsRoot)
+        : m_actionsRoot(std::move(actionsRoot)), m_executionsRoot(std::move(executionsRoot))
+    { loadFromDisk(); }
 
-    void save(const RuntimeAction& obj) { m_data[obj.id()] = obj; }
-    std::optional<RuntimeAction> get(std::string_view id) const {
-        auto it = m_data.find(std::string(id));
-        if (it == m_data.end()) return std::nullopt;
-        return it->second;
+    void saveAction(const domain::runtime::RuntimeAction& a) { m_actions[a.actionId] = a; }
+    std::optional<domain::runtime::RuntimeAction> getAction(std::string_view id) const {
+        validateId(id, "actionId"); auto it = m_actions.find(std::string(id)); if (it == m_actions.end()) return std::nullopt; return it->second;
     }
-    std::vector<RuntimeAction> list() const {
-        std::vector<RuntimeAction> result;
-        for (const auto& [_, v] : m_data) result.push_back(v);
-        return result;
+    void saveExecution(const domain::runtime::ActionExecution& e) { m_executions[e.executionId] = e; }
+    std::optional<domain::runtime::ActionExecution> getExecution(std::string_view id) const {
+        validateId(id, "executionId"); auto it = m_executions.find(std::string(id)); if (it == m_executions.end()) return std::nullopt; return it->second;
     }
-    void remove(std::string_view id) { m_data.erase(std::string(id)); }
 
 private:
-    std::unordered_map<std::string, RuntimeAction> m_data;
-    std::filesystem::path m_executionsRoot;
-
-    void loadFromDisk() { m_data.clear(); }
+    std::filesystem::path m_actionsRoot, m_executionsRoot;
+    std::unordered_map<std::string, domain::runtime::RuntimeAction> m_actions;
+    std::unordered_map<std::string, domain::runtime::ActionExecution> m_executions;
+    void loadFromDisk() { m_actions.clear(); m_executions.clear(); }
     static void validateId(std::string_view id, const char* label) {
-        if (id.empty()) throw std::runtime_error(std::string("ACTION_PARAM_ERROR") + ": " + label + " is empty");
-        if (id.find('/') != std::string::npos) throw std::runtime_error(std::string("ACTION_PARAM_ERROR") + ": " + label + " contains '/'");
-        if (id.find('\\') != std::string::npos) throw std::runtime_error(std::string("ACTION_PARAM_ERROR") + ": " + label + " contains '\\'");
-        if (id.find("..") != std::string::npos) throw std::runtime_error(std::string("ACTION_PARAM_ERROR") + ": " + label + " contains '..'");
+        if (id.empty()) throw std::runtime_error(std::string("ACTION_PARAM_ERROR: ") + label + " is empty");
+        if (id.find('/') != std::string::npos) throw std::runtime_error(std::string("ACTION_PARAM_ERROR: ") + label + " contains '/'");
+        if (id.find('\\') != std::string::npos) throw std::runtime_error(std::string("ACTION_PARAM_ERROR: ") + label + " contains '\\'");
+        if (id.find("..") != std::string::npos) throw std::runtime_error(std::string("ACTION_PARAM_ERROR: ") + label + " contains '..'");
     }
-
-    std::filesystem::path executionsPath(std::string_view id) const { validateId(id, "id"); return m_executionsRoot / (std::string(id) + ".json"); }
 };
 
 }  // namespace huayan::infrastructure::runtime
