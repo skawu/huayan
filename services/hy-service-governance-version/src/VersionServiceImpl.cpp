@@ -370,9 +370,18 @@ domain::governance::CompatibilityResult VersionServiceImpl::checkCompatibility(
     bool matched = false;
     for (const auto& rule : rules) {
         if (rule.status != "active") continue;
-        // 简单匹配：source 和 target 组件类型匹配
-        if (rule.sourceRef.componentType != request.sourceRef.componentType) continue;
-        if (rule.targetRef.componentType != request.targetRef.componentType) continue;
+        // 完整 VersionRef 匹配，空字段视为通配
+        auto matchField = [](const std::string& ruleVal, const std::string& reqVal) -> bool {
+            return ruleVal.empty() || ruleVal == reqVal;
+        };
+        if (!matchField(rule.sourceRef.componentType, request.sourceRef.componentType)) continue;
+        if (!matchField(rule.sourceRef.componentName, request.sourceRef.componentName)) continue;
+        if (!matchField(rule.sourceRef.version, request.sourceRef.version)) continue;
+        if (!matchField(rule.sourceRef.contractVersion, request.sourceRef.contractVersion)) continue;
+        if (!matchField(rule.targetRef.componentType, request.targetRef.componentType)) continue;
+        if (!matchField(rule.targetRef.componentName, request.targetRef.componentName)) continue;
+        if (!matchField(rule.targetRef.version, request.targetRef.version)) continue;
+        if (!matchField(rule.targetRef.contractVersion, request.targetRef.contractVersion)) continue;
 
         matched = true;
         result.matchedRuleIds.push_back(rule.ruleId);
@@ -439,14 +448,60 @@ domain::governance::UpgradeConstraintResult VersionServiceImpl::checkUpgradeCons
     result.checkedAt = now;
     result.summary = "upgrade_allowed";
 
-    // 查找版本约束：先按 targetVersion 检查 blockedRange
-    if (!request.targetVersion.empty()) {
-        // 简单版本比较：target > current
-        if (!versionCompare(request.targetVersion, ">", request.currentVersion)) {
-            result.passed = false;
-            result.errors.push_back("target version must be greater than current version");
-            result.summary = "upgrade_blocked";
+    // targetVersion must be greater than currentVersion
+    if (!versionCompare(request.targetVersion, ">", request.currentVersion)) {
+        result.passed = false;
+        result.errors.push_back("target version must be greater than current version");
+        result.summary = "upgrade_blocked";
+        writeAudit("upgrade_check", request.componentName,
+                   request.currentVersion + "->" + request.targetVersion,
+                   request.scenario, "blocked", request.operator_);
+        return result;
+    }
 
+    // 应用 VersionConstraint
+    auto constraints = m_repository->findConstraintsByComponent(request.componentName);
+    for (const auto& c : constraints) {
+        if (c.status != "active") continue;
+
+        // blockedRange 命中
+        if (!c.blockedRange.empty() && rangesOverlap(request.targetVersion, c.blockedRange)) {
+            result.passed = false;
+            result.errors.push_back("VERSION_UPGRADE_BLOCKED: target version is in blocked range");
+            result.summary = "upgrade_blocked";
+            writeAudit("upgrade_check", request.componentName,
+                       request.currentVersion + "->" + request.targetVersion,
+                       request.scenario, "blocked", request.operator_);
+            return result;
+        }
+
+        // minVersion
+        if (!c.minVersion.empty() && versionCompare(request.targetVersion, "<", c.minVersion)) {
+            result.passed = false;
+            result.errors.push_back("VERSION_UPGRADE_BLOCKED: target version is below minVersion");
+            result.summary = "upgrade_blocked";
+            writeAudit("upgrade_check", request.componentName,
+                       request.currentVersion + "->" + request.targetVersion,
+                       request.scenario, "blocked", request.operator_);
+            return result;
+        }
+
+        // maxVersion
+        if (!c.maxVersion.empty() && versionCompare(request.targetVersion, ">", c.maxVersion)) {
+            result.passed = false;
+            result.errors.push_back("VERSION_UPGRADE_BLOCKED: target version exceeds maxVersion");
+            result.summary = "upgrade_blocked";
+            writeAudit("upgrade_check", request.componentName,
+                       request.currentVersion + "->" + request.targetVersion,
+                       request.scenario, "blocked", request.operator_);
+            return result;
+        }
+
+        // allowedRange: targetVersion must be within allowedRange
+        if (!c.allowedRange.empty() && !rangesOverlap(request.targetVersion, c.allowedRange)) {
+            result.passed = false;
+            result.errors.push_back("VERSION_UPGRADE_BLOCKED: target version not in allowed range");
+            result.summary = "upgrade_blocked";
             writeAudit("upgrade_check", request.componentName,
                        request.currentVersion + "->" + request.targetVersion,
                        request.scenario, "blocked", request.operator_);
@@ -455,7 +510,6 @@ domain::governance::UpgradeConstraintResult VersionServiceImpl::checkUpgradeCons
     }
 
     result.summary = "upgrade_allowed";
-
     writeAudit("upgrade_check", request.componentName,
                request.currentVersion + "->" + request.targetVersion,
                request.scenario, "allowed", request.operator_);

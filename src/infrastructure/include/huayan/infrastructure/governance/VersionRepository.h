@@ -31,6 +31,8 @@ public:
     void saveVersionConstraint(const domain::governance::VersionConstraint& constraint) override;
     std::optional<domain::governance::VersionConstraint> getVersionConstraint(
         std::string_view constraintId) const override;
+    std::vector<domain::governance::VersionConstraint> findConstraintsByComponent(
+        std::string_view componentName) const override;
 
     void saveCompatibilityRule(const domain::governance::CompatibilityRule& rule) override;
     std::optional<domain::governance::CompatibilityRule> getCompatibilityRule(

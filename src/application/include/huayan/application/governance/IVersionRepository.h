@@ -29,6 +29,8 @@ public:
     virtual void saveVersionConstraint(const domain::governance::VersionConstraint& constraint) = 0;
     [[nodiscard]] virtual std::optional<domain::governance::VersionConstraint> getVersionConstraint(
         std::string_view constraintId) const = 0;
+    [[nodiscard]] virtual std::vector<domain::governance::VersionConstraint> findConstraintsByComponent(
+        std::string_view componentName) const = 0;
 
     // ── CompatibilityRule ───────────────────────────────
 

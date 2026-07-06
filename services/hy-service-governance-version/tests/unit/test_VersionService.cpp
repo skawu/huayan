@@ -641,6 +641,218 @@ int main() {
         std::filesystem::remove_all(root);
     }
 
+    // ── Test 24: CheckCompatibility 不同 componentName 不得误命中 ───
+    {
+        std::cout << "\n[Test 24] CheckCompatibility 不同 componentName 不得误命中\n";
+        const auto root = makeTempRoot("t24");
+        auto repo = makeRepo(root);
+        huayan::service::governanceversion::VersionServiceImpl svc(std::move(repo));
+
+        huayan::domain::governance::CreateCompatibilityRuleRequest creq;
+        creq.sourceRef.componentType = "service";
+        creq.sourceRef.componentName = "svcA";
+        creq.targetRef.componentType = "runtime-package";
+        creq.targetRef.componentName = "pkgA";
+        creq.scenario = "release";
+        creq.level = "compatible";
+        creq.createdBy = "admin";
+        svc.createCompatibilityRule(creq);
+
+        huayan::domain::governance::CheckCompatibilityRequest checkReq;
+        checkReq.sourceRef.componentType = "service";
+        checkReq.sourceRef.componentName = "svcB";
+        checkReq.targetRef.componentType = "runtime-package";
+        checkReq.targetRef.componentName = "pkgB";
+        checkReq.scenario = "release";
+        checkReq.requestedBy = "tester";
+
+        auto result = svc.checkCompatibility(checkReq);
+        check(result.passed == false, "svcB/pkgB 未命中规则时 passed=false");
+        check(result.level == "blocked", "默认 blocked");
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 25: CheckCompatibility 不同 version 不得误命中 ─────────
+    {
+        std::cout << "\n[Test 25] CheckCompatibility 不同 version 不得误命中\n";
+        const auto root = makeTempRoot("t25");
+        auto repo = makeRepo(root);
+        huayan::service::governanceversion::VersionServiceImpl svc(std::move(repo));
+
+        huayan::domain::governance::CreateCompatibilityRuleRequest creq;
+        creq.sourceRef.componentType = "service";
+        creq.sourceRef.componentName = "svcA";
+        creq.sourceRef.version = "1.0.0";
+        creq.targetRef.componentType = "runtime-package";
+        creq.scenario = "release";
+        creq.level = "compatible";
+        creq.createdBy = "admin";
+        svc.createCompatibilityRule(creq);
+
+        huayan::domain::governance::CheckCompatibilityRequest checkReq;
+        checkReq.sourceRef.componentType = "service";
+        checkReq.sourceRef.componentName = "svcA";
+        checkReq.sourceRef.version = "2.0.0";
+        checkReq.targetRef.componentType = "runtime-package";
+        checkReq.scenario = "release";
+        checkReq.requestedBy = "tester";
+
+        auto result = svc.checkCompatibility(checkReq);
+        check(result.passed == false, "不同 version 未命中");
+        check(result.level == "blocked", "默认 blocked");
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 26: CheckCompatibility 不同 contractVersion 不得误命中 ─
+    {
+        std::cout << "\n[Test 26] CheckCompatibility 不同 contractVersion 不得误命中\n";
+        const auto root = makeTempRoot("t26");
+        auto repo = makeRepo(root);
+        huayan::service::governanceversion::VersionServiceImpl svc(std::move(repo));
+
+        huayan::domain::governance::CreateCompatibilityRuleRequest creq;
+        creq.sourceRef.componentType = "service";
+        creq.sourceRef.contractVersion = "v2";
+        creq.targetRef.componentType = "runtime-package";
+        creq.scenario = "release";
+        creq.level = "compatible";
+        creq.createdBy = "admin";
+        svc.createCompatibilityRule(creq);
+
+        huayan::domain::governance::CheckCompatibilityRequest checkReq;
+        checkReq.sourceRef.componentType = "service";
+        checkReq.sourceRef.contractVersion = "v1";
+        checkReq.targetRef.componentType = "runtime-package";
+        checkReq.scenario = "release";
+        checkReq.requestedBy = "tester";
+
+        auto result = svc.checkCompatibility(checkReq);
+        check(result.passed == false, "不同 contractVersion 未命中");
+        check(result.level == "blocked", "默认 blocked");
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 27: CheckUpgradeConstraint 应用 blockedRange ─────────
+    {
+        std::cout << "\n[Test 27] CheckUpgradeConstraint 应用 blockedRange\n";
+        const auto root = makeTempRoot("t27");
+        auto repo = makeRepo(root);
+        huayan::service::governanceversion::VersionServiceImpl svc(std::move(repo));
+
+        huayan::domain::governance::CreateVersionConstraintRequest vcreq;
+        vcreq.componentName = "hy-runtime";
+        vcreq.blockedRange = "1.5-1.9";
+        vcreq.createdBy = "admin";
+        svc.createVersionConstraint(vcreq);
+
+        huayan::domain::governance::CheckUpgradeConstraintRequest req;
+        req.componentName = "hy-runtime";
+        req.currentVersion = "1.0.0";
+        req.targetVersion = "1.6.0";
+        req.scenario = "upgrade";
+        req.operator_ = "tester";
+
+        auto result = svc.checkUpgradeConstraint(req);
+        check(result.passed == false, "blockedRange 命中时 passed=false");
+        check(!result.errors.empty(), "errors 含 VERSION_UPGRADE_BLOCKED");
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 28: CheckUpgradeConstraint 应用 minVersion/maxVersion ─
+    {
+        std::cout << "\n[Test 28] CheckUpgradeConstraint 应用 minVersion/maxVersion\n";
+        const auto root = makeTempRoot("t28");
+        auto repo = makeRepo(root);
+        huayan::service::governanceversion::VersionServiceImpl svc(std::move(repo));
+
+        huayan::domain::governance::CreateVersionConstraintRequest vcreq;
+        vcreq.componentName = "hy-runtime";
+        vcreq.minVersion = "1.0.0";
+        vcreq.maxVersion = "3.0.0";
+        vcreq.createdBy = "admin";
+        svc.createVersionConstraint(vcreq);
+
+        huayan::domain::governance::CheckUpgradeConstraintRequest req;
+        req.componentName = "hy-runtime";
+        req.currentVersion = "1.0.0";
+        req.targetVersion = "3.5.0";
+        req.scenario = "upgrade";
+        req.operator_ = "tester";
+        auto result = svc.checkUpgradeConstraint(req);
+        check(result.passed == false, "targetVersion 超 maxVersion 时 passed=false");
+
+        req.targetVersion = "0.5.0";
+        result = svc.checkUpgradeConstraint(req);
+        check(result.passed == false, "targetVersion 小于 minVersion 时 passed=false");
+
+        req.targetVersion = "2.0.0";
+        result = svc.checkUpgradeConstraint(req);
+        check(result.passed == true, "targetVersion 在范围内时 passed=true");
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 29: CheckUpgradeConstraint 应用 allowedRange ─────────
+    {
+        std::cout << "\n[Test 29] CheckUpgradeConstraint 应用 allowedRange\n";
+        const auto root = makeTempRoot("t29");
+        auto repo = makeRepo(root);
+        huayan::service::governanceversion::VersionServiceImpl svc(std::move(repo));
+
+        huayan::domain::governance::CreateVersionConstraintRequest vcreq;
+        vcreq.componentName = "hy-runtime";
+        vcreq.allowedRange = "1.0-2.0,3.0-4.0";
+        vcreq.createdBy = "admin";
+        svc.createVersionConstraint(vcreq);
+
+        huayan::domain::governance::CheckUpgradeConstraintRequest req;
+        req.componentName = "hy-runtime";
+        req.currentVersion = "1.0.0";
+        req.targetVersion = "2.5.0";
+        req.scenario = "upgrade";
+        req.operator_ = "tester";
+        auto result = svc.checkUpgradeConstraint(req);
+        check(result.passed == false, "targetVersion 不在 allowedRange 时 passed=false");
+
+        req.targetVersion = "3.5.0";
+        result = svc.checkUpgradeConstraint(req);
+        check(result.passed == true, "targetVersion 在 allowedRange 时 passed=true");
+        std::filesystem::remove_all(root);
+    }
+
+    // ── Test 30: VersionRecord.metadata 重启恢复 ──────────────────
+    {
+        std::cout << "\n[Test 30] VersionRecord.metadata 重启恢复\n";
+        const auto root = makeTempRoot("t30");
+        std::string versionId;
+        {
+            auto repo = makeRepo(root);
+            huayan::service::governanceversion::VersionServiceImpl svc(std::move(repo));
+
+            huayan::domain::governance::RegisterVersionRequest req;
+            req.componentType = "service"; req.componentName = "hy-runtime";
+            req.version = "1.0.0"; req.versionScheme = "semver";
+            req.source = "test"; req.requestedBy = "tester";
+            req.idempotencyKey = "idem-metadata";
+            req.metadata["branch"] = "main";
+            req.metadata["commit"] = "abc123";
+            req.metadata["buildNumber"] = "42";
+            auto record = svc.registerVersion(req);
+            check(record.metadata.size() == 3, "metadata 3 个键值对");
+            check(record.metadata["branch"] == "main", "metadata.branch 正确");
+            versionId = record.versionId;
+        }
+        {
+            auto repo2 = makeRepo(root);
+            auto restored = repo2->getVersionRecord(versionId);
+            check(restored.has_value(), "重建后 record 存在");
+            check(restored->metadata.size() == 3, "重建后 metadata 3 个键值对");
+            check(restored->metadata["branch"] == "main", "重建后 metadata.branch 正确");
+            check(restored->metadata["commit"] == "abc123", "重建后 metadata.commit 正确");
+            check(restored->metadata["buildNumber"] == "42", "重建后 metadata.buildNumber 正确");
+        }
+        std::filesystem::remove_all(root);
+    }
+
     // ── 统计 ──────────────────────────────────────────────
     std::cout << "\n=== 测试结果: " << passCount << " / " << testCount << " 通过 ===\n";
     return (passCount == testCount) ? 0 : 1;

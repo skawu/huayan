@@ -246,7 +246,16 @@ std::string VersionRepository::serializeRecord(const domain::governance::Version
         << ",\"status\":" << quote(r.status)
         << ",\"idempotencyKey\":" << quote(r.idempotencyKey)
         << ",\"createdBy\":" << quote(r.createdBy)
-        << ",\"createdAt\":" << r.createdAt << ",\"updatedAt\":" << r.updatedAt << "}";
+        << ",\"createdAt\":" << r.createdAt << ",\"updatedAt\":" << r.updatedAt;
+    // metadata: {"key1":"val1","key2":"val2"}
+    oss << ",\"metadata\":{";
+    bool first = true;
+    for (const auto& [k, v] : r.metadata) {
+        if (!first) oss << ",";
+        oss << quote(k) << ":" << quote(v);
+        first = false;
+    }
+    oss << "}}";
     return oss.str();
 }
 
@@ -265,6 +274,24 @@ domain::governance::VersionRecord VersionRepository::deserializeRecord(const std
     r.createdBy = findString(json, "createdBy");
     r.createdAt = findInt(json, "createdAt");
     r.updatedAt = findInt(json, "updatedAt");
+    // Parse metadata: {"key1":"val1","key2":"val2"}
+    {
+        auto raw = findRaw(json, "metadata");
+        if (!raw.empty() && raw.front() == '{') {
+            size_t pos = 1;
+            while (pos < raw.size()) {
+                auto k = parseString(raw, pos);
+                if (k.empty()) break;
+                skipWs(raw, pos);
+                if (pos < raw.size() && raw[pos] == ':') ++pos;
+                skipWs(raw, pos);
+                auto v = parseString(raw, pos);
+                skipWs(raw, pos);
+                if (pos < raw.size() && raw[pos] == ',') ++pos;
+                if (!k.empty()) r.metadata[k] = v;
+            }
+        }
+    }
     return r;
 }
 
@@ -440,6 +467,16 @@ std::optional<domain::governance::VersionConstraint> VersionRepository::getVersi
     auto it = m_constraints.find(std::string(constraintId));
     if (it == m_constraints.end()) return std::nullopt;
     return it->second;
+}
+
+std::vector<domain::governance::VersionConstraint> VersionRepository::findConstraintsByComponent(
+    std::string_view componentName) const {
+    validateId(componentName, "componentName");
+    std::vector<domain::governance::VersionConstraint> result;
+    for (const auto& [_, c] : m_constraints) {
+        if (c.componentName == componentName) result.push_back(c);
+    }
+    return result;
 }
 
 void VersionRepository::saveCompatibilityRule(const domain::governance::CompatibilityRule& rule) {
