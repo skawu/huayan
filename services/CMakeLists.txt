@@ -16,3 +16,6 @@ add_subdirectory(hy-service-engineering-asset)
 add_subdirectory(hy-service-engineering-package)
 add_subdirectory(hy-service-engineering-deployment)
 add_subdirectory(hy-service-engineering-release)
+
+# 治理域微服务
+add_subdirectory(hy-service-governance-version)
