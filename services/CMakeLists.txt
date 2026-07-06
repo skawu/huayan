@@ -19,3 +19,12 @@ add_subdirectory(hy-service-engineering-release)
 
 # 治理域微服务
 add_subdirectory(hy-service-governance-version)
+
+# 运行域微服务
+add_subdirectory(hy-service-runtime-engine)
+add_subdirectory(hy-service-runtime-state)
+add_subdirectory(hy-service-runtime-rule)
+add_subdirectory(hy-service-runtime-action)
+add_subdirectory(hy-service-runtime-alarm)
+add_subdirectory(hy-service-runtime-trend)
+add_subdirectory(hy-service-runtime-binding)

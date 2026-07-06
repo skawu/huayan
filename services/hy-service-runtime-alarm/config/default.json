@@ -1,0 +1,9 @@
+{
+  "serviceName": "hy-service-runtime-alarm",
+  "alarmRoot": "/userdata/huayan/runtime/alarm",
+  "stateRoot": "/userdata/huayan/runtime/alarm/states",
+  "eventRoot": "/userdata/huayan/runtime/alarm/events",
+  "tempRoot": "/userdata/huayan/temp/runtime-alarm",
+  "healthCheckEnabled": true,
+  "logLevel": "info"
+}

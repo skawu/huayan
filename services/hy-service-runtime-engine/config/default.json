@@ -1,0 +1,9 @@
+{
+  "serviceName": "hy-service-runtime-engine",
+  "runtimeRoot": "/userdata/huayan/runtime/engine",
+  "instanceRoot": "/userdata/huayan/runtime/engine/instances",
+  "contextRoot": "/userdata/huayan/runtime/engine/contexts",
+  "tempRoot": "/userdata/huayan/temp/runtime-engine",
+  "healthCheckEnabled": true,
+  "logLevel": "info"
+}

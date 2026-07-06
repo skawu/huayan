@@ -1,0 +1,8 @@
+{
+  "serviceName": "hy-service-runtime-binding",
+  "bindingRoot": "/userdata/huayan/runtime/binding",
+  "evaluationRoot": "/userdata/huayan/runtime/binding/evaluations",
+  "tempRoot": "/userdata/huayan/temp/runtime-binding",
+  "healthCheckEnabled": true,
+  "logLevel": "info"
+}

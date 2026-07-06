@@ -1,0 +1,10 @@
+{
+  "serviceName": "hy-service-runtime-state",
+  "stateRoot": "/userdata/huayan/runtime/state",
+  "valueRoot": "/userdata/huayan/runtime/state/values",
+  "snapshotRoot": "/userdata/huayan/runtime/state/snapshots",
+  "subscriptionRoot": "/userdata/huayan/runtime/state/subscriptions",
+  "tempRoot": "/userdata/huayan/temp/runtime-state",
+  "healthCheckEnabled": true,
+  "logLevel": "info"
+}
