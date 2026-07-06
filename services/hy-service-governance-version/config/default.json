@@ -1,0 +1,15 @@
+{
+  "serviceName": "hy-service-governance-version",
+  "versionRoot": "/userdata/huayan/governance/version",
+  "recordRoot": "/userdata/huayan/governance/version/records",
+  "constraintRoot": "/userdata/huayan/governance/version/constraints",
+  "ruleRoot": "/userdata/huayan/governance/version/rules",
+  "matrixRoot": "/userdata/huayan/governance/version/matrices",
+  "auditRoot": "/userdata/huayan/governance/version/audits",
+  "archiveRoot": "/userdata/huayan/governance/version/archives",
+  "tempRoot": "/userdata/huayan/temp/governance-version",
+  "defaultUnknownCompatibility": "blocked",
+  "enableCompatibilityAudit": true,
+  "healthCheckEnabled": true,
+  "logLevel": "info"
+}
