@@ -1,0 +1,13 @@
+{
+  "serviceName": "hy-service-storage-history",
+  "historyRoot": "/userdata/huayan/storage/history",
+  "pointRoot": "/userdata/huayan/storage/history/points",
+  "sampleRoot": "/userdata/huayan/storage/history/samples",
+  "eventRoot": "/userdata/huayan/storage/history/events",
+  "policyRoot": "/userdata/huayan/storage/history/policies",
+  "tempRoot": "/userdata/huayan/temp/storage-history",
+  "defaultRetentionDays": 30,
+  "maxQueryLimit": 10000,
+  "healthCheckEnabled": true,
+  "logLevel": "info"
+}
