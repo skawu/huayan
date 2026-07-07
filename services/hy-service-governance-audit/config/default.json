@@ -1,0 +1,10 @@
+{
+  "serviceName": "hy-service-governance-audit",
+  "auditRoot": "/userdata/huayan/governance/audit",
+  "eventRoot": "/userdata/huayan/governance/audit/events",
+  "archiveRoot": "/userdata/huayan/governance/audit/archives",
+  "tempRoot": "/userdata/huayan/temp/governance-audit",
+  "maxQueryLimit": 1000,
+  "healthCheckEnabled": true,
+  "logLevel": "info"
+}
