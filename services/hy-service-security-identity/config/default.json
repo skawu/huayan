@@ -1,0 +1,11 @@
+{
+  "serviceName": "hy-service-security-identity",
+  "identityRoot": "/userdata/huayan/security/identity",
+  "subjectRoot": "/userdata/huayan/security/identity/subjects",
+  "sessionRoot": "/userdata/huayan/security/identity/sessions",
+  "tokenRoot": "/userdata/huayan/security/identity/tokens",
+  "tempRoot": "/userdata/huayan/temp/security-identity",
+  "tokenTtlSec": 3600,
+  "healthCheckEnabled": true,
+  "logLevel": "info"
+}
