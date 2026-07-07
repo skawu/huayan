@@ -1,0 +1,72 @@
+#include <atomic>
+#include <chrono>
+#include <csignal>
+#include <cstdlib>
+#include <iostream>
+#include <string>
+#include <thread>
+
+namespace {
+std::atomic_bool g_running{true};
+void handleSignal(int) { g_running = false; }
+std::string envOrDefault(const char* name, const std::string& fallback) {
+    const char* value = std::getenv(name);
+    return (value && *value) ? value : fallback;
+}
+struct ServiceConfig {
+    std::string serviceName{"hy-service-security-identity"};
+    std::string identityRoot{"/userdata/huayan/security/identity"};
+    std::string subjectRoot{"/userdata/huayan/security/identity/subjects"};
+    std::string sessionRoot{"/userdata/huayan/security/identity/sessions"};
+    std::string tokenRoot{"/userdata/huayan/security/identity/tokens"};
+    std::string tempRoot{"/userdata/huayan/temp/security-identity"};
+    int tokenTtlSec{3600};
+    bool healthCheckEnabled{true};
+    std::string logLevel{"info"};
+};
+ServiceConfig loadConfig() {
+    ServiceConfig c;
+    c.identityRoot = envOrDefault("HUAYAN_SECURITY_IDENTITY_ROOT", c.identityRoot);
+    c.subjectRoot = envOrDefault("HUAYAN_SECURITY_IDENTITY_SUBJECT_ROOT", c.subjectRoot);
+    c.sessionRoot = envOrDefault("HUAYAN_SECURITY_IDENTITY_SESSION_ROOT", c.sessionRoot);
+    c.tokenRoot = envOrDefault("HUAYAN_SECURITY_IDENTITY_TOKEN_ROOT", c.tokenRoot);
+    c.tempRoot = envOrDefault("HUAYAN_SECURITY_IDENTITY_TEMP_ROOT", c.tempRoot);
+    c.logLevel = envOrDefault("HUAYAN_SECURITY_IDENTITY_LOG_LEVEL", c.logLevel);
+    return c;
+}
+void printConfig(const ServiceConfig& c) {
+    std::cout << "serviceName=" << c.serviceName << '\n'
+              << "identityRoot=" << c.identityRoot << '\n'
+              << "subjectRoot=" << c.subjectRoot << '\n'
+              << "sessionRoot=" << c.sessionRoot << '\n'
+              << "tokenRoot=" << c.tokenRoot << '\n'
+              << "tempRoot=" << c.tempRoot << '\n'
+              << "tokenTtlSec=" << c.tokenTtlSec << '\n'
+              << "healthCheckEnabled=" << (c.healthCheckEnabled ? "true" : "false") << '\n'
+              << "logLevel=" << c.logLevel << '\n';
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+    bool healthCheck = false;
+    bool printConfigOnly = false;
+    for (int i = 1; i < argc; ++i) {
+        std::string arg{argv[i]};
+        if (arg == "--health-check") healthCheck = true;
+        else if (arg == "--print-config") printConfigOnly = true;
+    }
+    try {
+        const auto config = loadConfig();
+        if (printConfigOnly) { printConfig(config); return 0; }
+        if (healthCheck) { std::cout << config.serviceName << " health=ready\n"; return 0; }
+        std::signal(SIGINT, handleSignal);
+        std::signal(SIGTERM, handleSignal);
+        std::cout << config.serviceName << " status=ready\n";
+        while (g_running) std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        std::cout << config.serviceName << " status=stopped\n";
+        return 0;
+    } catch (const std::exception& ex) {
+        std::cerr << "hy-service-security-identity failed: " << ex.what() << '\n';
+        return 1;
+    }
+}
