@@ -28,3 +28,16 @@ add_subdirectory(hy-service-runtime-action)
 add_subdirectory(hy-service-runtime-alarm)
 add_subdirectory(hy-service-runtime-trend)
 add_subdirectory(hy-service-runtime-binding)
+
+# 安全域微服务
+add_subdirectory(hy-service-security-identity)
+add_subdirectory(hy-service-security-permission)
+
+# 治理审计微服务
+add_subdirectory(hy-service-governance-audit)
+
+# 存储域微服务
+add_subdirectory(hy-service-storage-history)
+
+# 诊断域微服务
+add_subdirectory(hy-service-diagnostics-health)
