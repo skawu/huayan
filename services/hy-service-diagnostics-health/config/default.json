@@ -1,0 +1,12 @@
+{
+  "serviceName": "hy-service-diagnostics-health",
+  "healthRoot": "/userdata/huayan/diagnostics/health",
+  "subjectRoot": "/userdata/huayan/diagnostics/health/subjects",
+  "statusRoot": "/userdata/huayan/diagnostics/health/statuses",
+  "dependencyRoot": "/userdata/huayan/diagnostics/health/dependencies",
+  "snapshotRoot": "/userdata/huayan/diagnostics/health/snapshots",
+  "eventRoot": "/userdata/huayan/diagnostics/health/events",
+  "tempRoot": "/userdata/huayan/temp/diagnostics-health",
+  "healthCheckEnabled": true,
+  "logLevel": "info"
+}
