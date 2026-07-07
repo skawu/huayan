@@ -1,0 +1,11 @@
+{
+  "serviceName": "hy-service-security-permission",
+  "permissionRoot": "/userdata/huayan/security/permission",
+  "roleRoot": "/userdata/huayan/security/permission/roles",
+  "grantRoot": "/userdata/huayan/security/permission/grants",
+  "policyRefRoot": "/userdata/huayan/security/permission/policy-refs",
+  "tempRoot": "/userdata/huayan/temp/security-permission",
+  "defaultDeny": true,
+  "healthCheckEnabled": true,
+  "logLevel": "info"
+}
