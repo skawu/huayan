@@ -1,6 +1,6 @@
 #include <QtTest>
 #include <QSignalSpy>
-#include "../../src/common/core/services/impl/modbusadapter.h"
+#include "../../src/qt-shared/core/services/impl/modbusadapter.h"
 
 #include <modbus.h>
 #include <sys/socket.h>

@@ -148,7 +148,7 @@
 
 ### Phase 0 — 决策显性化 + 边界固化（当前起点）
 **0.0 先把 A 组已共识决策经 Owner Gate 正式化**（`ADR-INDEX.md` → canonical 文档回写）。这是前任指出的第一优先项，也是后续协作地基。
-- 将 `src/common`、`src/model`、`src/tags`、`src/binding`、`src/platform`、`src/adapters`、`src/messaging`、`src/iec61499`、`src/storage/rustfs` 等历史兼容模块逐一定位到目标层（保持行为）：common 拆到 domain/application/infrastructure 且不再扩大；IEC61499 → `runtime/iec61499`；协议 → `protocols/{mqtt,opcua,modbus,s7,iec104}`；RustFS → `storage/rustfs` 作为 Infrastructure Adapter。
+- 将 `src/common`、`src/model`、`src/tags`、`src/binding`、`src/platform`、`src/adapters`、`src/messaging`、`src/iec61499`、`src/storage/rustfs` 等历史兼容模块逐一定位到目标层（保持行为）：common 重命名为 src/qt-shared（UI 进程专属 Qt 共享层）且不再扩大；IEC61499 → `runtime/iec61499`；协议 → `protocols/{mqtt,opcua,modbus,s7,iec104}`；RustFS → `storage/rustfs` 作为 Infrastructure Adapter。
 - CI 增加**依赖方向门禁**（禁止反向依赖）。
 - **退出标准**：A 组 ADR 经 Owner Gate 落库；无 Qt 依赖残留于 foundation/domain/application；CI 门禁全绿；兼容模块均有目标层 Issue。
 

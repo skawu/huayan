@@ -55,7 +55,7 @@
 | 当前项 | 最新处置 | 风险 | 关联 ADR | 状态 |
 |---|---|---|---|---|
 | `src/foundation` `src/domain` `src/application` `src/runtime` `src/gateways` `src/storage` | KEEP（canonical 层） | — | ADR-001 | — |
-| `src/contracts/`（iactionexecutor/iauthservice/ibindingengine） | ✅ 已迁移 → `src/common/core/services/contracts/`（原 `src/contracts` 目录已删除，保留 `src/common/core/services/` 下兼容转发头） | 低（仅 Qt 接口头文件搬家，含兼容转发头） | ADR-001 | ✅ 已完成 |
+| `src/contracts/`（iactionexecutor/iauthservice/ibindingengine） | ✅ 已迁移 → `src/qt-shared/core/services/contracts/`（原 `src/contracts` 目录已删除，保留 `src/qt-shared/core/services/` 下兼容转发头） | 低（仅 Qt 接口头文件搬家，含兼容转发头） | ADR-001 | ✅ 已完成 |
 | `src/common/` → `src/qt-shared/`（HuayanShared 静态库，链接 Qt6::Core/Quick/QuickControls2/Network/Sql；76 文件中 60 含 Qt 依赖，core/widgets 等为 Qt 泄漏点） | ✅ **Owner 裁决：选项 A + 约束（非界面进程禁 Qt，用标准 C++）**；已重命名为 `src/qt-shared`（UI 进程专属 Qt 共享层），不重写拆分。审计确认 `services/hy-*` 均未链接 `HuayanShared`（早已只用标准 C++ 分层库 `hy_domain`/`hy_application`/`hy_runtime_core` 等），非 UI=std C++ 约束架构上已满足。唯一例外：`services/hy-asset-service` 仍 `PRIVATE Qt6::Core`，需独立 Atomic Task 转标准 C++（超出 #9）。 | 低 | ADR-001 | ✅ 已完成（重命名 + guard 同步） |
 | `src/iec61499/`（29h/26cpp 实质执行引擎） | ✅ 已迁 `src/runtime/iec61499`（保留 `huayan_iec61499_model` 目标名，内部相对 include 不变；仅改 root `add_subdirectory`、tests 包含目录与文档） | 低（整体 git mv，目标名不变） | ADR-002 | ✅ 已完成 |
 | `src/adapters/`（占位 + mock，与 `src/gateways` 重复） | MARK-LEGACY → 合并进 `src/gateways/*` | 中（协议驱动双份） | ADR-006 | ⏸ 待确认 |
@@ -95,7 +95,7 @@
 
 > 以下均涉及 CMake 改动与跨目录移动，**会破坏当前构建**，必须先有 Atomic Task + 计划 + Owner 裁决，且每步带构建/测试验证。不在本会话自动执行。
 
-- **代码迁移**：`src/common`→`src/qt-shared`（Owner 裁决选项 A + 约束：UI 进程专属 Qt 共享层，非界面进程禁 Qt 用标准 C++；**已重命名执行**，非重写拆分）；`src/iec61499`→`src/runtime/iec61499`（已完成）；`src/adapters`→`src/gateways`（暂缓，待 Owner 裁决）；`src/tags|src/binding|src/model` 已迁 `src/domain`（tags/binding/project-model，保留 `hy_tags`/`hy_binding`/`hy_project_model` 目标名，非删除——原"双重实现"前提不成立）；`src/contracts`→`src/common/core/services/contracts/`（已迁移，非 `schemas`，见 ADR-001：`schemas/*` 仅用于跨服务契约，这些 Qt 接口仅被 `HuayanShared` 内部消费，PO 文档 #714 指定 `core/services/contracts/`）；`src/platform`→`src/foundation`（已完成）；`src/messaging` 占位已清理、真实总线保留（暂缓合并）。
+- **代码迁移**：`src/common`→`src/qt-shared`（Owner 裁决选项 A + 约束：UI 进程专属 Qt 共享层，非界面进程禁 Qt 用标准 C++；**已重命名执行**，非重写拆分）；`src/iec61499`→`src/runtime/iec61499`（已完成）；`src/adapters`→`src/gateways`（暂缓，待 Owner 裁决）；`src/tags|src/binding|src/model` 已迁 `src/domain`（tags/binding/project-model，保留 `hy_tags`/`hy_binding`/`hy_project_model` 目标名，非删除——原"双重实现"前提不成立）；`src/contracts`→`src/qt-shared/core/services/contracts/`（已迁移，非 `schemas`，见 ADR-001：`schemas/*` 仅用于跨服务契约，这些 Qt 接口仅被 `HuayanShared` 内部消费，PO 文档 #714 指定 `core/services/contracts/`）；`src/platform`→`src/foundation`（已完成）；`src/messaging` 占位已清理、真实总线保留（暂缓合并）。
 - **文档归档**：`docs/huayan/` 整体迁入 `docs/archive/`（97 文件，处理交叉引用）。
 - **根目录清理**：`build_gcc/`、`pkg-*` 删除；根级 `*.py` 脚本归入 `tools/`；`designer_*.png`/zip 归位。
 
