@@ -99,7 +99,7 @@ huayan_add_iec61499_test(test_hy_roundtrip
 )
 target_include_directories(test_hy_roundtrip
     PRIVATE
-    ${CMAKE_SOURCE_DIR}/src/common
+    ${CMAKE_SOURCE_DIR}/src/qt-shared
 )
 
 # NOTE(V0.3 apps migration):

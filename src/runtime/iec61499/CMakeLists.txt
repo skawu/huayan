@@ -67,7 +67,7 @@ target_include_directories(huayan_iec61499_model
     PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
     PRIVATE
-    ${CMAKE_SOURCE_DIR}/src/common
+    ${CMAKE_SOURCE_DIR}/src/qt-shared
 )
 
 target_link_libraries(huayan_iec61499_model

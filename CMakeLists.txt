@@ -152,7 +152,7 @@ if(HUAYAN_BUILD_CORE)
         endif()
     endif()
 
-    add_subdirectory(src/common)
+    add_subdirectory(src/qt-shared)
     add_subdirectory(apps/common/i18n)
     add_subdirectory(apps/designer)
     if(HUAYAN_BUILD_MQTT)

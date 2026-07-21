@@ -13,7 +13,7 @@ function(huayan_add_smoke_test target source)
     )
     target_include_directories(${target}
         PRIVATE
-        ${CMAKE_SOURCE_DIR}/src/common
+        ${CMAKE_SOURCE_DIR}/src/qt-shared
     )
     target_compile_definitions(${target}
         PRIVATE

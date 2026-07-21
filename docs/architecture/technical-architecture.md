@@ -46,7 +46,7 @@ schemas 定义进程和模块边界，不承载业务行为。
 | `src/runtime` | `hy_runtime_core` | 运行时生命周期、调度、执行上下文、任务协调和状态。 |
 | `src/gateways` | `hy_gateway_core` | 网关编排、协议接入、数据映射和消息桥接边界。 |
 | `src/storage` | `hy_storage_core` | 存储、对象持久化、历史、保留策略和查询边界。 |
-| `src/common` | 现有兼容 target | 等待专项任务拆入明确分层的临时公共实现。 |
+| `src/qt-shared` | 现有兼容 target | 等待专项任务拆入明确分层的临时公共实现。 |
 
 `foundation`、`domain`、`application` 不得依赖 Qt。Qt 只能位于 `apps/*`，或位于实现非 Qt 接口且名称明确的 Qt adapter。
 
@@ -87,7 +87,7 @@ schemas 定义进程和模块边界，不承载业务行为。
 以下模块在本骨架任务中保持原位：
 
 - `src/domain/project-model`、`src/messaging`、`src/adapters`、`src/domain/tags`、`src/domain/binding`。（`src/tags`/`src/binding`/`src/model` 已在迭代重构中迁入 `src/domain`，保留 `hy_tags`/`hy_binding`/`hy_project_model` 目标名，同名 `hy-*` 服务为空骨架、未删真代码）
-- `src/common` 及其 Qt 公共实现。
+- `src/qt-shared` 及其 Qt 公共实现。
 - 注：`src/platform` 已在骨架迁移中并入 `src/foundation/include/huayan/core`（`HyValue` 头文件迁移、`hy_common` INTERFACE 目标迁至 `src/foundation/CMakeLists.txt`），原 `src/platform` 目录已删除。
 - `src/runtime/iec61499` 和 `src/storage/rustfs`。
 - `services/realtime`、`services/project-mgmt`、`services/hy-adapter-mqtt-bridge-service`。
