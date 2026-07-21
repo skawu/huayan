@@ -56,7 +56,7 @@
 |---|---|---|---|---|
 | `src/foundation` `src/domain` `src/application` `src/runtime` `src/gateways` `src/storage` | KEEP（canonical 层） | — | ADR-001 | — |
 | `src/contracts/`（iactionexecutor/iauthservice/ibindingengine） | ✅ 已迁移 → `src/common/core/services/contracts/`（原 `src/contracts` 目录已删除，保留 `src/common/core/services/` 下兼容转发头） | 低（仅 Qt 接口头文件搬家，含兼容转发头） | ADR-001 | ✅ 已完成 |
-| `src/common/`（含 `core/widgets` 用 Qt，违反不依赖 Qt） | MARK-LEGACY → 拆到 domain/application/infrastructure，停止扩大 | 高（含 Qt 泄漏） | ADR-001 | ⏸ 待确认 |
+| `src/common/`（HuayanShared 静态库，链接 Qt6::Core/Quick/QuickControls2/Network/Sql；76 文件中 60 含 Qt 依赖，core/widgets 等为 Qt 泄漏点） | ⛔ 需 Owner 裁决：非简单 git mv——需拆分 Qt 链接库 + 重写消费者（apps/designer、apps/runtime、hy-* 服务）接线；纯逻辑子集无法干净提取（接口头经 core/services/contracts 传递依赖 Qt）。属 §4 构建破坏性，且本沙箱无 C++ 工具链无法验证。 | 高 | ADR-001 | ⛔ 待 Owner 裁决 |
 | `src/iec61499/`（29h/26cpp 实质执行引擎） | ✅ 已迁 `src/runtime/iec61499`（保留 `huayan_iec61499_model` 目标名，内部相对 include 不变；仅改 root `add_subdirectory`、tests 包含目录与文档） | 低（整体 git mv，目标名不变） | ADR-002 | ✅ 已完成 |
 | `src/adapters/`（占位 + mock，与 `src/gateways` 重复） | MARK-LEGACY → 合并进 `src/gateways/*` | 中（协议驱动双份） | ADR-006 | ⏸ 待确认 |
 | `src/tags/` `src/binding/` `src/model/` | ✅ 已迁 `src/domain/tags`、`src/domain/binding`、`src/domain/project-model`（保留 `hy_tags`/`hy_binding`/`hy_project_model` 目标名；同名 `hy-*` 服务为空骨架，原"双重实现"前提不成立，未删真代码） | 低（已执行） | ADR-001 | ✅ 已完成 |
