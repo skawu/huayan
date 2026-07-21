@@ -115,11 +115,8 @@ if(HUAYAN_BUILD_PLATFORM_CORE)
     add_subdirectory(src/protocols)
     add_subdirectory(src/runtime)
     add_subdirectory(src/storage)
-    add_subdirectory(src/model/project-model)
     add_subdirectory(src/messaging)
     add_subdirectory(src/adapters)
-    add_subdirectory(src/tags)
-    add_subdirectory(src/binding)
 endif()
 
 # ── Qt 界面目标（Designer / Runtime）──────────────────────

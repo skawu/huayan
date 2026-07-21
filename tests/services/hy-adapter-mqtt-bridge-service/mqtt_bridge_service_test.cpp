@@ -1,8 +1,8 @@
 #include "../../../services/hy-adapter-mqtt-bridge-service/src/HyMqttBridgeService.h"
-#include "../../../src/model/project-model/HyProjectModelEngine.h"
-#include "../../../src/model/project-model/HyProjectDocument.h"
-#include "../../../src/tags/HyTagService.h"
-#include "../../../src/binding/HyBindingService.h"
+#include "../../../src/domain/project-model/HyProjectModelEngine.h"
+#include "../../../src/domain/project-model/HyProjectDocument.h"
+#include "../../../src/domain/tags/HyTagService.h"
+#include "../../../src/domain/binding/HyBindingService.h"
 #include "huayan/core/HyValue.h"
 
 #include <cassert>

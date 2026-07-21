@@ -1,11 +1,11 @@
-#include "../../src/model/project-model/HyProjectModelEngine.h"
-#include "../../src/model/project-model/HyProjectDocument.h"
-#include "../../src/model/project-model/HyRuntimeModelSnapshot.h"
+#include "../../src/domain/project-model/HyProjectModelEngine.h"
+#include "../../src/domain/project-model/HyProjectDocument.h"
+#include "../../src/domain/project-model/HyRuntimeModelSnapshot.h"
 #include "../../src/messaging/bus/HyEmbeddedBus.h"
 #include "../../src/adapters/mock-sparkplug/HyMockSparkplugAdapter.h"
-#include "../../src/tags/HyTagService.h"
-#include "../../src/binding/HyBindingService.h"
-#include "../../src/binding/HyBindingUpdate.h"
+#include "../../src/domain/tags/HyTagService.h"
+#include "../../src/domain/binding/HyBindingService.h"
+#include "../../src/domain/binding/HyBindingUpdate.h"
 #include "huayan/core/HyValue.h"
 
 #include <cassert>

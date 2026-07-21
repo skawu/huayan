@@ -1,7 +1,7 @@
 #pragma once
 
-#include "../../../../src/binding/HyBindingService.h"
-#include "../../../../src/binding/HyBindingUpdate.h"
+#include "../../../../src/domain/binding/HyBindingService.h"
+#include "../../../../src/domain/binding/HyBindingUpdate.h"
 #include "huayan/core/HyValue.h"
 
 #include <QObject>
