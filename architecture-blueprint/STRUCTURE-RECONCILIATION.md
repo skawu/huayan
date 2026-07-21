@@ -80,6 +80,7 @@
 | `docs/huayan/`（97 文件整体，含上述冲突子集） | ARCHIVE：整体迁入 `docs/archive/`（需处理交叉引用） | 中（破坏链接） | — | ⏸ 待确认 |
 | `archive/`（根，16 文件） `docs/archive/`（91 文件） | KEEP（已标注只读历史） | — | — | — |
 | `openspec/` `examples/` `assets/` `deploy/` | KEEP | — | — | — |
+| `tools/ci/structure_guard.py` 的 `REQUIRED_DIRS`：`assets/resources` / `assets/design-system` | ✅ 已对齐现实——`assets/resources` 改为 `assets/primitives`（真实资产数据在 `assets/primitives/industrial-assets/`，旧 `assets/resources` 路径已随资产迁移废弃，无构建/QRC 引用）；`assets/design-system` 移出 REQUIRED（其描述本为"或 `docs/06-design`"，且 `docs/06-design/` 已存在）。Guard 现已 PASS，未建空目录掩盖缺口。 | 低 | — | ✅ 已完成 |
 
 ---
 

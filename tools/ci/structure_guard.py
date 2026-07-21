@@ -74,8 +74,7 @@ REQUIRED_DIRS = [
     "tests",
     "tools",
     "assets",
-    "assets/resources",
-    "assets/design-system",
+    "assets/primitives",
 ]
 
 
