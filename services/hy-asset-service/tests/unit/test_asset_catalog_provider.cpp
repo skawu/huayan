@@ -1,95 +1,49 @@
-#include "AssetCatalogProvider.h"
+// hy-asset-service 单元测试 — 标准 C++ 资产目录（无 Qt，无 Qt6::Test）
+// 验证 makeBuiltinDesignerAssetCatalogSnapshot() / 内置资产注册表产出的
+// 组件 / 模板 / 套件与既有契约一致。
+// 范式与 tests/assets/asset_registry_smoke.cpp 保持一致：手写 main + <cassert>。
 
-#include <QTest>
-#include <QDir>
+#include <huayan/application/assets/DesignerAssetCatalog.h>
+#include <huayan/application/assets/IndustrialAssetCatalog.h>
+#include <huayan/domain/assets/Asset.h>
 
-class TestAssetCatalogProvider : public QObject {
-    Q_OBJECT
+#include <cassert>
 
-private slots:
-    void initTestCase() {
-        // locate the industrial-assets directory from the test binary location
-        m_catalogDir = "assets/resources/industrial-assets";
-        if (!QDir(m_catalogDir).exists()) {
-            // try relative from build dir (tests/unit → ../../)
-            m_catalogDir = "../../assets/resources/industrial-assets";
-        }
+int main()
+{
+    using namespace huayan::application::assets;
+    using namespace huayan::domain::assets;
+
+    const auto registry = makeBuiltinIndustrialAssetRegistry();
+    const auto snapshot = makeDesignerAssetCatalogSnapshot(registry);
+
+    // 组件：2 个（与既有契约一致）
+    assert(snapshot.components.size() == 2);
+    bool foundPump = false;
+    bool foundMetric = false;
+    for (const auto& c : snapshot.components) {
+        assert(!c.type.empty());
+        assert(!c.name.empty());
+        assert(!c.category.empty());
+        assert(c.defaultWidth > 0 && c.defaultHeight > 0);
+        if (c.id == "component.industrial.pump") foundPump = true;
+        if (c.id == "component.industrial.metric-card") foundMetric = true;
     }
+    assert(foundPump);
+    assert(foundMetric);
 
-    void testLoadCatalog() {
-        AssetCatalogProvider provider(m_catalogDir);
-        QVERIFY(provider.load());
-        QVERIFY(provider.isValid());
-        QCOMPARE(provider.catalogId(), "catalog.huayan.industrial-assets");
-        QCOMPARE(provider.catalogName(), "Huayan Industrial Asset Catalog");
-        QCOMPARE(provider.catalogVersion(), "0.1.0");
-    }
+    // 模板：>=1，泵站总览模板 kind=Project 且含 1 页
+    assert(!snapshot.templates.empty());
+    const auto tpl = registry.findTemplate("template.pump-station.overview");
+    assert(tpl.has_value());
+    assert(tpl->kind == TemplateKind::Project);
+    assert(tpl->pages.size() == 1);
 
-    void testComponents() {
-        AssetCatalogProvider provider(m_catalogDir);
-        QVERIFY(provider.load());
-        QCOMPARE(provider.componentCount(), 2);
+    // 套件：>=1，泵站监控套件含 2 个组件
+    assert(!snapshot.kits.empty());
+    const auto kit = registry.findKit("kit.pump-station.monitoring");
+    assert(kit.has_value());
+    assert(kit->components.size() == 2);
 
-        QSet<QString> ids;
-        for (const auto &c : provider.components()) {
-            ids.insert(c.id);
-            QVERIFY(!c.type.isEmpty());
-            QVERIFY(!c.name.isEmpty());
-            QVERIFY(!c.category.isEmpty());
-            QVERIFY(c.defaultWidth > 0);
-            QVERIFY(c.defaultHeight > 0);
-        }
-        QVERIFY(ids.contains("component.industrial.pump"));
-        QVERIFY(ids.contains("component.industrial.metric-card"));
-    }
-
-    void testTemplates() {
-        AssetCatalogProvider provider(m_catalogDir);
-        QVERIFY(provider.load());
-        QVERIFY(provider.templateCount() >= 1);
-
-        bool foundPump = false;
-        for (const auto &tpl : provider.templates()) {
-            QVERIFY(!tpl.id.isEmpty());
-            QVERIFY(!tpl.name.isEmpty());
-            QVERIFY(!tpl.kind.isEmpty());
-            if (tpl.id == "template.pump-station.overview") {
-                foundPump = true;
-                QCOMPARE(tpl.kind, "project");
-                QCOMPARE(tpl.pageCount, 1);
-            }
-        }
-        QVERIFY(foundPump);
-    }
-
-    void testKits() {
-        AssetCatalogProvider provider(m_catalogDir);
-        QVERIFY(provider.load());
-        QVERIFY(provider.kitCount() >= 1);
-
-        bool foundKit = false;
-        for (const auto &k : provider.kits()) {
-            QVERIFY(!k.id.isEmpty());
-            QVERIFY(!k.name.isEmpty());
-            if (k.id == "kit.pump-station.monitoring")
-                foundKit = true;
-        }
-        QVERIFY(foundKit);
-    }
-
-    void testMissingCatalog() {
-        AssetCatalogProvider provider("/nonexistent/path");
-        QVERIFY(!provider.load());
-        QVERIFY(!provider.isValid());
-        QVERIFY(!provider.lastError().isEmpty());
-        QCOMPARE(provider.componentCount(), 0);
-        QCOMPARE(provider.templateCount(), 0);
-        QCOMPARE(provider.kitCount(), 0);
-    }
-
-private:
-    QString m_catalogDir;
-};
-
-QTEST_MAIN(TestAssetCatalogProvider)
-#include "test_asset_catalog_provider.moc"
+    return 0;
+}
