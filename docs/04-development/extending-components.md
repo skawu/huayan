@@ -101,10 +101,10 @@ MyNewPanel 1.0 MyNewPanel.qml
 
 ### 2.1 创建块类
 
-在 `src/iec61499/blocks/` 目录下创建新块。以模拟量输入块 `AIBlock` 为参考：
+在 `src/runtime/iec61499/blocks/` 目录下创建新块。以模拟量输入块 `AIBlock` 为参考：
 
 ```cpp
-// src/iec61499/blocks/MyNewBlock.h
+// src/runtime/iec61499/blocks/MyNewBlock.h
 #ifndef HUAYAN_IEC61499_BLOCKS_MYNEWBLOCK_H
 #define HUAYAN_IEC61499_BLOCKS_MYNEWBLOCK_H
 
@@ -144,7 +144,7 @@ private:
 
 ### 2.2 注册到 Serializer 工厂
 
-在 `src/iec61499/Serializer.cpp` 中添加：
+在 `src/runtime/iec61499/Serializer.cpp` 中添加：
 
 ```cpp
 #include "blocks/MyNewBlock.h"

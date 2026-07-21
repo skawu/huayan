@@ -66,7 +66,7 @@
 
 ```text
 shared/core/services/*
-    → core/contracts/
+    → core/services/contracts/
     → runtime/embedded/
     → runtime/bootstrap/
     → adapters/protocol/

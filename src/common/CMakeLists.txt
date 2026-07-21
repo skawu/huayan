@@ -1,7 +1,7 @@
 add_library(HuayanShared STATIC
-    ../contracts/services/ibindingengine.h
-    ../contracts/services/iactionexecutor.h
-    ../contracts/services/iauthservice.h
+    core/services/contracts/ibindingengine.h
+    core/services/contracts/iactionexecutor.h
+    core/services/contracts/iauthservice.h
     core/validation/ProjectValidator.cpp
     core/validation/ProjectValidator.h
     core/project/deploymentprofile.cpp

@@ -49,7 +49,7 @@ Huayan 的目录结构必须服务以下架构事实：
 | `designer/` | Designer 当前实现入口 | current | 中 | 长期目标映射到 `apps/designer/` |
 | `runtime/` | Runtime 当前实现入口 | current | 中 | 长期目标映射到 `apps/runtime-desktop/` 和 Runtime Frontend |
 | `shared/` | 共享模型、服务、QML、资源混合目录 | migration-candidate | 高 | 需要按 core / services / adapters / ui / infrastructure 拆分 |
-| `src/iec61499` | IEC 61499 模型库 | migration-candidate | 中 | 长期进入 `core/iec61499` 或 `extensions/iec61499` |
+| `src/iec61499` → `src/runtime/iec61499` | IEC 61499 模型库 | migrated (2026-07-21, ADR-002) | 低 | 已整体迁入 `src/runtime/iec61499`，保留 `huayan_iec61499_model` 目标名（内部相对 include 不变） |
 | `src/rustfs` | RustFS 相关适配 | migration-candidate | 中 | 长期进入 `adapters/storage/rustfs` 或 `infrastructure/storage/rustfs` |
 | `src/i18n` | 国际化模块 | migration-candidate | 低 | 长期进入 `platform/i18n` 或 `infrastructure/i18n` |
 | `src/runtime/qml` | 疑似历史 Runtime QML 路径 | archive-candidate | 高 | 需与 `runtime/qml` 对比后归档或删除候选 |

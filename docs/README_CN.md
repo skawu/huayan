@@ -24,6 +24,7 @@ Huayan 是面向工业现场与工程交付的模型驱动工业应用平台。�
 | `04-development/README_CN.md` | 开发入口。 |
 | `06-design/README_CN.md` | 设计入口。 |
 | `07-release/README_CN.md` | 发布入口。 |
+| `../architecture-blueprint/ADR-INDEX.md` | 架构决策索引（已拍板 ADR 注册表，架构事实来源）。 |
 
 ## 2. 文档规则
 

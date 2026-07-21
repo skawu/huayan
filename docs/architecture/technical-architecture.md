@@ -86,9 +86,10 @@ schemas 定义进程和模块边界，不承载业务行为。
 
 以下模块在本骨架任务中保持原位：
 
-- `src/platform`、`src/model`、`src/messaging`、`src/adapters`、`src/tags`、`src/binding`。
+- `src/model`、`src/messaging`、`src/adapters`、`src/tags`、`src/binding`。
 - `src/common` 及其 Qt 公共实现。
-- `src/iec61499` 和 `src/storage/rustfs`。
+- 注：`src/platform` 已在骨架迁移中并入 `src/foundation/include/huayan/core`（`HyValue` 头文件迁移、`hy_common` INTERFACE 目标迁至 `src/foundation/CMakeLists.txt`），原 `src/platform` 目录已删除。
+- `src/runtime/iec61499` 和 `src/storage/rustfs`。
 - `services/realtime`、`services/project-mgmt`、`services/hy-adapter-mqtt-bridge-service`。
 - `services/` 下现有 Python、Go、适配器专用和实验性服务。
 

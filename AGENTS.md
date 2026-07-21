@@ -38,7 +38,9 @@ Huayan 是一个**模型驱动工业应用平台**。SCADA/HMI 只是 Huayan 在
 8. `docs/05-ai-project-os/standard-cpp-backend-architecture.md`
 9. `docs/05-ai-project-os/tool-adapter-policy.md`
 10. `docs/05-ai-project-os/agent-handoff-index.md`
-11. 当前 GitHub Issue 或 PR
+11. `architecture-blueprint/ADR-INDEX.md`（架构决策索引，已拍板 ADR 注册表，架构事实来源）
+12. `architecture-blueprint/SCALABLE-ARCHITECTURE.md`（可扩展架构蓝图 v0.2）
+13. 当前 GitHub Issue 或 PR
 
 高风险或 L/XL Token Budget 任务还需读取：
 

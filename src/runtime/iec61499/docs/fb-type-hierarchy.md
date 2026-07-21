@@ -126,7 +126,7 @@ FunctionBlock (abstract base)
 
 ## 验证规则
 
-V0.2.0.0 内置以下 FB 类型验证（见 `src/iec61499/validator/`）：
+V0.2.0.0 内置以下 FB 类型验证（见 `src/runtime/iec61499/validator/`）：
 
 | 验证器 | 作用 |
 |--------|------|

@@ -73,7 +73,7 @@ Data / Asset / Message Infrastructure
 当前 `shared/core/services` 不能继续作为平台级“服务”概念的事实源。后续治理应逐步拆分为：
 
 ```text
-core/contracts/              # 代码级接口契约，不等于微服务
+core/services/contracts/              # 代码级接口契约，不等于微服务
 core/domain/                 # ProjectDocument、Tag、Action、Alarm 等领域模型
 runtime/embedded/            # 单进程内嵌 Runtime Backend 实现
 runtime/bootstrap/           # Runtime 装配、启动、生命周期

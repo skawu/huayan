@@ -56,6 +56,7 @@ Huayan is a model-driven industrial application platform for industrial sites an
 | `00-project/documentation-governance-standard.md` | Documentation governance, status, lifecycle, PR requirements |
 | `00-project/documentation-target-tree.md` | Target directory tree and directory responsibilities |
 | `00-project/documentation-index.md` | Documentation index and canonical reading order |
+| `../architecture-blueprint/ADR-INDEX.md` | **Architecture Decision Records (ADR) registry — the authoritative list of ratified architecture decisions; supersedes ad-hoc architecture docs** |
 
 ---
 
@@ -66,7 +67,8 @@ Huayan is a model-driven industrial application platform for industrial sites an
 | `01-product/product-definition.md` | Product definition |
 | `01-product/product-rebaseline.md` | Product re-baseline |
 | `01-product/business-architecture.md` | Business architecture |
-| `03-architecture/technical-architecture.md` | Technical architecture |
+| `architecture/technical-architecture.md` | **Authoritative technical architecture (DDD + Clean layering; referenced by `AGENTS.md`)** |
+| `03-architecture/technical-architecture.md` | ⚠️ Under reconciliation vs ratified ADRs — its NATS/gRPC comm options (conflict ADR-008) and `./data`/`/tmp` path refs (conflict ADR-011) are superseded. Source of truth = `architecture-blueprint/ADR-INDEX.md` |
 | `03-architecture/runtime-frontend-backend-mqtt-architecture.md` | Runtime frontend / backend / MQTT architecture |
 | `02-roadmap/v0.1-runtime-release-gate.md` | V0.1 release gate |
 | `00-project/decision-log.md` | Project decision log |
@@ -115,6 +117,9 @@ user/
 07-audits/
 08-records/
 09-archive/
+huayan/微服务架构/        ⚠️ Proposed full-microservice split — NOT adopted. Conflicts ADR-002 (Runtime not super-microservice) & ADR-009 (modular monolith + service-ready seam). Historical only.
+huayan/服务设计/          ⚠️ Assumes every capability is an independent process — conflicts ADR-009. Historical only.
+huayan/技术架构/          ⚠️ Divergent Chinese tech-architecture variant; superseded by `architecture/technical-architecture.md`. Historical only.
 ```
 
 They are migration targets only. Current facts must come from the canonical directories listed above, current GitHub Issues / PRs, and the root README.

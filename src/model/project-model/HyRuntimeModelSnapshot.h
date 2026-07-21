@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../common/HyValue.h"
+#include "huayan/core/HyValue.h"
 
 #include <map>
 #include <string>

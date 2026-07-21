@@ -1,3 +1,9 @@
+> ⚠️ **Reconciliation notice (2026-07-21).** This document is under reconciliation against the ratified ADRs in `architecture-blueprint/ADR-INDEX.md` (the authoritative decision registry):
+> - Its NATS / gRPC communication options conflict with **ADR-008** (event bus = lightweight Domain/Application events, NOT Kafka/RabbitMQ/NATS).
+> - Its `./data` and `/tmp` path references conflict with **ADR-011** (unified data dir `/userdata/huayan/`; never `/tmp`, `/home`, `./data`, or project dir).
+> - Its framing of `shared/core/services` as the service-architecture reference conflicts with the canonical DDD + Clean layering (ADR-001) and `src/*` being the business core.
+> The authoritative technical architecture entry remains `docs/architecture/technical-architecture.md` (per `AGENTS.md`). Treat the ADR registry as source of truth.
+
 # Huayan Technical Architecture
 
 > Status: canonical-draft

@@ -48,7 +48,7 @@ REQUIRED_DIRS = [
     "src/runtime/include/huayan/runtime/session",
     "src/runtime/include/huayan/runtime/tag",
     "src/common",
-    "src/contracts/services",
+    "src/common/core/services/contracts",
     "src/gateways",
     "src/gateways/include/huayan/gateway",
     "src/gateways/include/huayan/gateway/tag",

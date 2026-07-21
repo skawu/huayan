@@ -99,10 +99,10 @@ Huayan implements Basic and Service Interface function blocks based on the IEC 6
 
 ### 2.1 Creating the Block Class
 
-Create a new block in `src/iec61499/blocks/`. Follow the `AIBlock` pattern:
+Create a new block in `src/runtime/iec61499/blocks/`. Follow the `AIBlock` pattern:
 
 ```cpp
-// src/iec61499/blocks/MyNewBlock.h
+// src/runtime/iec61499/blocks/MyNewBlock.h
 #ifndef HUAYAN_IEC61499_BLOCKS_MYNEWBLOCK_H
 #define HUAYAN_IEC61499_BLOCKS_MYNEWBLOCK_H
 
@@ -142,7 +142,7 @@ The implementation file includes:
 
 ### 2.2 Registering in the Serializer Factory
 
-In `src/iec61499/Serializer.cpp`:
+In `src/runtime/iec61499/Serializer.cpp`:
 
 ```cpp
 #include "blocks/MyNewBlock.h"

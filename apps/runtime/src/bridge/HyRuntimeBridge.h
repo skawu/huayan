@@ -2,7 +2,7 @@
 
 #include "../../../../src/binding/HyBindingService.h"
 #include "../../../../src/binding/HyBindingUpdate.h"
-#include "../../../../src/platform/common/HyValue.h"
+#include "huayan/core/HyValue.h"
 
 #include <QObject>
 #include <QString>

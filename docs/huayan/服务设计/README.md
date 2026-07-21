@@ -1,3 +1,7 @@
+> ⚠️ **本目录为历史提案，非当前架构事实来源。**
+> 本目录假设每个能力都是独立进程（微服务），但项目已拍板 **ADR-009：模块化单体 + 服务就绪 seam，不提前分布式拆分**；结构独立（Skeleton）是部署选择，不是重写。
+> 当前权威决策以 `architecture-blueprint/ADR-INDEX.md` 为准。
+
 # Huayan 服务设计文档
 
 > Status: draft  
