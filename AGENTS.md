@@ -111,7 +111,7 @@ ctest --test-dir build --output-on-failure
 - 跨模块或跨服务契约放在 `schemas/*`，不得用服务内部类型替代正式契约。
 - Tag、Project、Runtime、Gateway、Storage、Alarm 等纵切样板必须以 `schemas/*` 契约为入口，并沿 `src/domain`、`src/application`、`src/runtime`、`src/gateways`、`src/storage`、`services/hy-*` 的明确边界演进；不得散落为临时工具类或服务内私有模型。
 - 第三方依赖必须通过受控 wrapper、submodule、vendored source 或显式离线 archive 引入；不得默认联网下载或隐式依赖系统安装。
-- 技术架构入口：`docs/architecture/technical-architecture.md`。
+- 技术架构入口：`docs/03-architecture/technical-architecture.md`。
 
 ---
 

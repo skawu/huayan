@@ -32,8 +32,8 @@ Huayan architecture documents explain the platform layers, source boundaries, se
 
 Main architecture entrypoints:
 
-- [Technical architecture](docs/architecture/technical-architecture.md)
-- [Architecture boundary index](docs/architecture/boundary-index.md)
+- [Technical architecture](docs/03-architecture/technical-architecture.md)
+- [Architecture boundary index](docs/03-architecture/boundary-index.md)
 - [AI agent governance entry](AGENTS.md)
 - [Source tree guide](src/README.md)
 - [Services guide](services/README.md)
@@ -87,7 +87,7 @@ Collaboration entrypoints:
 - [AI agent entry](AGENTS.md)
 - [AI Project OS](docs/05-ai-project-os/README.md)
 - [Development docs](docs/04-development/)
-- [Architecture docs](docs/architecture/)
+- [Architecture docs](docs/03-architecture/)
 
 ## License
 

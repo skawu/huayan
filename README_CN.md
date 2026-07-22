@@ -32,8 +32,8 @@ Huayan 的架构文档用于说明平台分层、代码边界、服务职责和�
 
 主要架构入口：
 
-- [技术架构说明](docs/architecture/technical-architecture.md)
-- [架构边界索引](docs/architecture/boundary-index.md)
+- [技术架构说明](docs/03-architecture/technical-architecture.md)
+- [架构边界索引](docs/03-architecture/boundary-index.md)
 - [AI 代理治理入口](AGENTS.md)
 - [源码目录说明](src/README.md)
 - [服务目录说明](services/README.md)
@@ -87,7 +87,7 @@ Huayan 使用 GitHub Issue 和 PR 管理任务、评审、验证和合并记录�
 - [AI 代理入口](AGENTS.md)
 - [AI Project OS](docs/05-ai-project-os/README_CN.md)
 - [开发文档](docs/04-development/)
-- [架构文档](docs/architecture/)
+- [架构文档](docs/03-architecture/)
 
 ## 许可证
 

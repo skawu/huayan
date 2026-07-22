@@ -74,7 +74,7 @@ UI 操作 → ActionModel → ActionExecutor → writeTag / switchPage / log
 ```
 
 已实现：ActionModel (#148)、ActionExecutor (#150)。
-当前 EventFlow 仅为骨架，Batch B 扩展见 docs/architecture 规划。
+当前 EventFlow 仅为骨架，Batch B 扩展见 docs/03-architecture/ 规划。
 
 ## 7. 近期不做范围
 

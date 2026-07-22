@@ -70,7 +70,7 @@ REQUIRED_DIRS = [
     "deploy",
     "deploy/charts",
     "docs",
-    "docs/architecture",
+    "docs/03-architecture",
     "tests",
     "tools",
     "assets",
