@@ -13,7 +13,7 @@ sources:
   - docs/06-design/industrial-asset-guidelines.md
   - docs/06-design/product-visual-baseline.md
   - docs/06-design/resource-system-v1.md
-  - docs/06-design/README_EN.md
+  - docs/06-design/README.md
 ---
 
 # Huayan Design System Specification
@@ -701,4 +701,4 @@ source: "qrc:/shared/resources/placeholders/ph_video.svg"
 - `docs/06-design/industrial-asset-guidelines.md` - Color rules, page type usage, extension rules
 - `docs/06-design/product-visual-baseline.md` - Visual baseline, hierarchy, acceptable product feel
 - `docs/06-design/resource-system-v1.md` - Resource layers, directory structure, naming, maintenance
-- `docs/06-design/README_EN.md` - Design directory entry, recommended starting points
+- `docs/06-design/README.md` - Design directory entry, recommended starting points
