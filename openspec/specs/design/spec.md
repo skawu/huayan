@@ -702,3 +702,44 @@ source: "qrc:/shared/resources/placeholders/ph_video.svg"
 - `docs/06-design/product-visual-baseline.md` - Visual baseline, hierarchy, acceptable product feel
 - `docs/06-design/resource-system-v1.md` - Resource layers, directory structure, naming, maintenance
 - `docs/06-design/README_EN.md` - Design directory entry, recommended starting points
+
+---
+
+## 13. Implementation Note — 路径对账（与代码实际对齐）
+
+> 本小节为**实现层对账说明**，不修改前文（§3 / §9 / §11）中 `shared/resources/`、`shared/qml/theme/` 的**文档口径**。前文保留不变，本小节仅记录代码仓库中的真实落地路径，避免后续读者因文档口径与实现不一致而困惑。
+
+### 13.1 资产路径（SVG 图元 / 图标）
+
+| 文档口径（spec §9） | 代码实际路径 | QRC 引用前缀 |
+|---|---|---|
+| `shared/resources/` | `assets/primitives/` | `qrc:/assets/primitives/...` |
+
+- 所有工业 SVG 图元（设备、图标、状态、流程、背景等）实际存放于 `assets/primitives/`，按 `icons/`、`devices/`、`status/`、`process/`、`backgrounds/` 等子目录组织（详见 `assets/CATALOG.md`）。
+- 设备图元按技术域分目录：`assets/primitives/devices/<技术域>/`（如 `material/`、`fluid/`、`drive/`、`electrical/`、`computing/`、`measure/`、`mining/`）。
+- 所有资源统一在顶层 `resources.qrc` 注册，QRC prefix 为 `/`，引用形如：
+  ```qml
+  Image { source: "qrc:/assets/primitives/devices/material/device-belt-conveyor-realistic.svg" }
+  ```
+- 新增资产（含 `-realistic` 详细设备资产）一律遵循 `assets/primitives` 约定，落盘后须在 `resources.qrc` 登记；QML 内禁止深相对路径（如 `../../assets/...`）。
+
+### 13.2 Token 路径（设计令牌）
+
+| 文档口径（spec §3 / §11） | 代码实际路径 | 作用域 |
+|---|---|---|
+| `shared/qml/theme/HySharedDesignTokens.qml` | `apps/common/qml/theme/HySharedDesignTokens.qml` | Designer / Runtime 共享的语义令牌（品牌映射、基础色、间距、圆角、字号、状态色） |
+| `runtime/qml/theme/HyDesignTokens.qml` | `apps/runtime/qml/theme/HyDesignTokens.qml` | Runtime 专属语义令牌，可覆盖共享令牌 |
+
+- 新增令牌若 Designer 与 Runtime 均需要，应同时登记到 `HySharedDesignTokens.qml` 与 `HyDesignTokens.qml`（见 spec §3.4）。
+- QML 组件内通过相对目录 import 引用，例如：
+  ```qml
+  import "../../../apps/common/qml/theme" as SharedTokens   // 位于 apps/<ctx>/qml/components/ 下
+  property var tokens: SharedTokens.HySharedDesignTokens {}
+  // 取值：tokens.colorBgPanel / tokens.colorBorder / tokens.spaceMd / tokens.radiusLg / tokens.fontXl
+  ```
+- 组件不得再散落硬编码颜色 / 间距 / 圆角值；既有硬编码处应逐步迁移到令牌（参见 token 合规审计结论）。
+
+### 13.3 命名与后缀
+
+- 设备详细资产使用 `-realistic` 后缀（如 `device-belt-conveyor-realistic.svg`），抽象 / 轻量变体使用无后缀基名（如 `device-motor.svg`），均遵循小写 kebab-case（见 spec §7.5）。
+- 新资产尺寸遵循 `assets/CATALOG.md`：设备图元 `64×64`（viewBox `0 0 64 64`），UI 图标 `24×24`。

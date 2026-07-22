@@ -6,7 +6,7 @@
 > - `docs/03-architecture/technical-architecture.md`
 > - `docs/03-architecture/runtime-frontend-backend-mqtt-architecture.md`
 
-# 华颜 V1.0.0.0 图标与资产规范
+# 华颜图标与资产规范
 
 ## 1. 图标统一风格原则
 

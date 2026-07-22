@@ -1285,6 +1285,18 @@ ApplicationWindow {
         }
     }
 
+    // 侧栏 section 图标：复用侧栏导航已有的 SVG 资源，保持风格一致
+    function sidebarSectionIcon() {
+        switch (activeSidebarSection) {
+        case "deviceModel":
+            return "qrc:/assets/primitives/icons/project-tree/project-tree-device-model.svg"
+        case "fbEditor":
+            return "qrc:/assets/primitives/icons/binding/binding-action.svg"
+        default:
+            return ""
+        }
+    }
+
     function addComponent(kind, label, fill, options) {
         var insertionOptions = options || {}
         var x = insertionOptions.x !== undefined ? insertionOptions.x : (80 + (nextComponentIndex % 4) * 36)

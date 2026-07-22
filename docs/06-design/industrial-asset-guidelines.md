@@ -55,7 +55,7 @@
 
 ## Usage Guidance
 
-- Prefer the `*-realistic.svg` family for V1.0.0 target screens whenever the page is representing a real equipment class.
+- Prefer the `*-realistic.svg` family for target screens whenever the page is representing a real equipment class.
 - Keep the older abstract asset family only as fallback support for non-critical placeholders and lightweight badges.
 
 - Overview pages:

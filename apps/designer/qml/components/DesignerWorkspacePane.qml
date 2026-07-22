@@ -294,7 +294,7 @@ RowLayout {
                     headingFontFamily: root.designerContext.headingFont
                     bodyFontFamily: root.designerContext.bodyFont
                     onConfirmed: function(name, type) {
-                        deviceModelEditor.createDevice(name, type)
+                        deviceModelEditor.newDeviceModel(name)
                     }
                 }
             }
@@ -377,6 +377,7 @@ RowLayout {
                     highlightColor: root.designerContext.highlight
                     headingFontFamily: root.designerContext.headingFont
                     bodyFontFamily: root.designerContext.bodyFont
+                    onNewDeviceRequested: createDeviceDialog.open()
                 }
 
                 FBPropertyPanel {
@@ -587,6 +588,10 @@ RowLayout {
                     id: fbComponentLibPanel
                     Layout.preferredWidth: 260
                     Layout.fillHeight: true
+                    // 双击添加 FB：FBComponentLibPanel 的 onDoubleClicked 调用
+                    // root.controller.addFunctionBlock(...)，此处绑定到画布控制器
+                    // fbCanvasController（CanvasController），其 addFunctionBlock 按设计
+                    // 决策 D2 / 任务 1.2 实现（fbEditor 走 FBCanvasItem.loadFromData 旁路）。
                     controller: root.fbCanvasController
                     panelColor: root.designerContext.panel
                     panelAltColor: root.designerContext.panelAlt

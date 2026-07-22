@@ -10,7 +10,7 @@
 
 ## Core Rule
 
-If an icon or glyph cannot help an industrial user recognize the equipment semantic quickly, it is not acceptable for V1.0.0.
+If an icon or glyph cannot help an industrial user recognize the equipment semantic quickly, it is not acceptable.
 
 ## Device Language Rules
 
@@ -36,7 +36,7 @@ If an icon or glyph cannot help an industrial user recognize the equipment seman
 - Crushers and heavy process units must look like equipment housings, not just orange rectangles.
 - Use:
   - `crusher-realistic.svg`
-- Generic process blocks are only acceptable for temporary placeholders outside V1.0.0 targets.
+- Generic process blocks are only acceptable for temporary placeholders outside the target scope.
 
 ### Pumps & Valves
 
@@ -85,9 +85,9 @@ If an icon or glyph cannot help an industrial user recognize the equipment seman
 - `IndustrialVideoTile` represents monitoring surface composition.
 - The device semantic for camera monitoring comes from camera and frame assets, not only from a dark rectangle.
 
-## V1.0.0 Rejection Rules
+## Rejection Rules
 
-The following are not acceptable for V1.0.0 target screens:
+The following are not acceptable for target screens:
 
 - generic rounded rectangle used as a conveyor, silo, or crusher substitute
 - one abstract icon reused for multiple equipment families

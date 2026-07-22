@@ -27,6 +27,7 @@ Rectangle {
     // ── Signals ──
     signal addNewResourceRequested()
     signal removeSelectedRequested()
+    signal newDeviceRequested()
 
     color: panelColor
     border.width: 1
@@ -92,6 +93,30 @@ Rectangle {
                     if (root.controller) {
                         root.controller.removeSelectedNode()
                     }
+                }
+            }
+
+            Button {
+                id: newDeviceButton
+                text: "＋ 设备"
+                flat: true
+                font.pixelSize: 11
+                font.family: root.bodyFontFamily
+                implicitHeight: 28
+                background: Rectangle {
+                    color: newDeviceButton.hovered ? Qt.darker(root.panelAltColor, 1.1) : root.panelAltColor
+                    radius: 6
+                    border.width: 1
+                    border.color: root.borderColor
+                }
+                contentItem: Text {
+                    text: newDeviceButton.text
+                    color: root.accentColor
+                    font: newDeviceButton.font
+                    verticalAlignment: Text.AlignVCenter
+                }
+                onClicked: {
+                    root.newDeviceRequested()
                 }
             }
 

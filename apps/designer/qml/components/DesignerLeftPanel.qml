@@ -69,13 +69,30 @@ Rectangle {
                 anchors.margins: 14
                 spacing: 12
 
-                Label {
-                    id: sectionTitle
-                    text: sidebarSectionTitle()
-                    font.pixelSize: 16
-                    font.bold: true
-                    color: leftPanel.inkColor
-                    font.family: leftPanel.headingFontFamily
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Image {
+                        source: sidebarSectionIcon()
+                        visible: source.toString().length > 0
+                        sourceSize.width: 22
+                        sourceSize.height: 22
+                        fillMode: Image.PreserveAspectFit
+                        Layout.preferredWidth: 22
+                        Layout.preferredHeight: 22
+                        Layout.alignment: Qt.AlignVCenter
+                    }
+
+                    Label {
+                        id: sectionTitle
+                        text: sidebarSectionTitle()
+                        font.pixelSize: 16
+                        font.bold: true
+                        color: leftPanel.inkColor
+                        font.family: leftPanel.headingFontFamily
+                        Layout.fillWidth: true
+                    }
                 }
 
                 Label {
@@ -655,6 +672,18 @@ Rectangle {
             return "功能块编辑画布"
         default:
             return "Insert industrial layout blocks, monitoring components, process glyphs, and icons."
+        }
+    }
+
+    // 侧栏 section 图标：deviceModel / fbEditor 复用侧栏导航已有的 SVG 资源，保持风格一致
+    function sidebarSectionIcon() {
+        switch (leftPanel.activeSection) {
+        case "deviceModel":
+            return "qrc:/assets/primitives/icons/project-tree/project-tree-device-model.svg"
+        case "fbEditor":
+            return "qrc:/assets/primitives/icons/binding/binding-action.svg"
+        default:
+            return ""
         }
     }
 
