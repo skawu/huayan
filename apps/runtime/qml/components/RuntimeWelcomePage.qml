@@ -3,16 +3,18 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "../../../common/qml/theme" as SharedTokens
 
 Rectangle {
     id: root
 
-    property color panelColor: "#07111a"
-    property color panelAltColor: "#0d1d2b"
-    property color accentColor: "#2dc6ff"
-    property color borderColor: "#214767"
-    property color inkColor: "#dbe8f2"
-    property color mutedInkColor: "#7e97ac"
+    property var tokens: SharedTokens.HySharedDesignTokens {}
+    property color panelColor: tokens.colorBgBase
+    property color panelAltColor: tokens.colorBgPanel
+    property color accentColor: tokens.colorAccent
+    property color borderColor: tokens.colorBorder
+    property color inkColor: tokens.colorTextPrimary
+    property color mutedInkColor: tokens.colorTextSecondary
     property string headingFontFamily: "Bahnschrift"
     property string bodyFontFamily: "Segoe UI"
 

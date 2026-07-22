@@ -46,7 +46,7 @@ Item {
     property real alarmHigh: 90.0
 
     /// Display color override
-    property color lineColor: "#2196F3"
+    property color lineColor: "#2dc6ff"
 
     implicitWidth: 200
     implicitHeight: 80

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="mBody" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#33485e"/>
+      <stop offset="0.5" stop-color="#16263a"/>
+      <stop offset="1" stop-color="#0d1d2b"/>
+    </linearGradient>
+    <linearGradient id="mShaft" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#e6eef7"/>
+      <stop offset="1" stop-color="#9fb0c2"/>
+    </linearGradient>
+  </defs>
+  <rect x="14" y="18" width="30" height="28" rx="8" fill="url(#mBody)" stroke="#214767" stroke-width="1.5"/>
+  <g stroke="#2dc6ff" stroke-width="1" opacity="0.5">
+    <line x1="20" y1="22" x2="20" y2="42"/>
+    <line x1="25" y1="22" x2="25" y2="42"/>
+    <line x1="30" y1="22" x2="30" y2="42"/>
+    <line x1="35" y1="22" x2="35" y2="42"/>
+  </g>
+  <rect x="42" y="22" width="8" height="20" rx="4" fill="#1b2c40" stroke="#214767" stroke-width="1.5"/>
+  <rect x="50" y="30" width="8" height="4" rx="1" fill="url(#mShaft)"/>
+  <rect x="22" y="12" width="12" height="8" rx="2" fill="#102637" stroke="#2dc6ff" stroke-width="1"/>
+  <circle cx="32" cy="48" r="2" fill="#0d1d2b" stroke="#7e97ac" stroke-width="0.8"/>
+</svg>

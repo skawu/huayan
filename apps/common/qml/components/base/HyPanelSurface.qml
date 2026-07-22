@@ -1,21 +1,23 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "../../../qml/theme" as SharedTokens
 
 Rectangle {
     id: root
 
+    property var tokens: SharedTokens.HySharedDesignTokens {}
     property string title: ""
     property string subtitle: ""
-    property color panelColor: "#0d1d2b"
-    property color lineColor: "#214767"
-    property color titleColor: "#dbe8f2"
-    property color subtitleColor: "#7e97ac"
+    property color panelColor: tokens.colorBgPanel
+    property color lineColor: tokens.colorBorder
+    property color titleColor: tokens.colorTextPrimary
+    property color subtitleColor: tokens.colorTextSecondary
     property alias contentData: contentHost.data
 
     radius: 22
     color: panelColor
-    border.width: 1
+    border.width: tokens.borderThin
     border.color: lineColor
 
     Column {
@@ -38,7 +40,7 @@ Rectangle {
                     visible: root.title.length > 0
                     text: root.title
                     color: root.titleColor
-                    font.pixelSize: 20
+                    font.pixelSize: tokens.fontXl
                     font.bold: true
                 }
 

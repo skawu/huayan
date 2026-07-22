@@ -298,6 +298,8 @@
         <file>assets/primitives/devices\computing\device-rtu.svg</file>
         <file>assets/primitives/devices\computing\device-switch.svg</file>
         <file>assets/primitives/devices\drive\device-fan.svg</file>
+        <file>assets/primitives/devices\drive\device-motor-realistic.svg</file>
+        <file>assets/primitives/devices\drive\device-fan-realistic.svg</file>
         <file>assets/primitives/devices\drive\device-motor.svg</file>
         <file>assets/primitives/devices\electrical\device-circuit-breaker.svg</file>
         <file>assets/primitives/devices\electrical\device-contactor.svg</file>
@@ -317,10 +319,16 @@
         <file>assets/primitives/devices\fluid\device-tee.svg</file>
         <file>assets/primitives/devices\fluid\device-valve-ball.svg</file>
         <file>assets/primitives/devices\fluid\device-valve-gate.svg</file>
+        <file>assets/primitives/devices\fluid\device-pump-realistic.svg</file>
+        <file>assets/primitives/devices\fluid\device-valve-realistic.svg</file>
         <file>assets/primitives/devices\material\device-belt-conveyor.svg</file>
         <file>assets/primitives/devices\material\device-camera-node.svg</file>
         <file>assets/primitives/devices\material\device-coal-bunker.svg</file>
         <file>assets/primitives/devices\material\device-material-processor.svg</file>
+        <file>assets/primitives/devices\material\device-belt-conveyor-realistic.svg</file>
+        <file>assets/primitives/devices\material\device-silo-realistic.svg</file>
+        <file>assets/primitives/devices\material\device-crusher-realistic.svg</file>
+        <file>assets/primitives/devices\material\device-camera-cctv-realistic.svg</file>
         <file>assets/primitives/devices\measure\device-ct.svg</file>
         <file>assets/primitives/devices\measure\device-encoder.svg</file>
         <file>assets/primitives/devices\measure\device-flow-meter.svg</file>

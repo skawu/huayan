@@ -150,7 +150,7 @@ Item {
         disabled ? "#616161" :
         buttonStyle === "start" ? "#66BB6A" :
         buttonStyle === "stop"  ? "#EF5350" :
-        buttonStyle === "primary" ? "#2196F3" :
+        buttonStyle === "primary" ? "#2dc6ff" :
         "#455A64"
 
     readonly property color __pressedColor:

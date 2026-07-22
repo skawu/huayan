@@ -34,8 +34,8 @@ Item {
         Row {
             anchors.verticalCenter: parent.verticalCenter
             anchors.left: parent.left
-            anchors.leftMargin: 12
-            spacing: 12
+            anchors.leftMargin: root.tokens.spaceMd
+            spacing: root.tokens.spaceMd
 
             Text { text: "KPI BAND"; color: root.tokens.colorAccent; font.pixelSize: root.tokens.fontXs; font.bold: true }
             Text { text: "Throughput / Load / Storage / Dispatch"; color: root.tokens.colorTextSecondary; font.pixelSize: root.tokens.fontXs }
@@ -49,7 +49,7 @@ Item {
         delegate: BaseComponents.HyMetricCardBase {
             required property int index
             required property var modelData
-            x: 16 + index * ((modelData.w || root.cardWidth) + root.cardSpacing)
+            x: root.tokens.spaceLg + index * ((modelData.w || root.cardWidth) + root.cardSpacing)
             y: 42
             width: modelData.w || root.cardWidth
             height: root.cardHeight
