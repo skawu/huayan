@@ -165,6 +165,8 @@ if(HUAYAN_BUILD_CORE)
         message(STATUS "Skipping HuayanRuntime because HUAYAN_BUILD_MQTT=OFF and the target currently requires Paho MQTT")
     endif()
     add_subdirectory(src/iec61499)
+    # T4 硬 seam：无界面 IEC 61499 运行时编排层（供 hy-runtime-service 链接）
+    add_subdirectory(src/runtime/iec61499)
     add_subdirectory(src/storage/rustfs)
 endif()
 
