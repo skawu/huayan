@@ -187,6 +187,9 @@ endif()
 # Protocol gateways: standard C++20, no Qt dependency.
 if(HUAYAN_BUILD_GATEWAYS)
     add_subdirectory(src/gateways)
+    # ADR-006：协议实现收口到 src/protocols。mqtt 子目录依赖 hy_gateway，
+    # 故必须在 src/gateways 之后加入，避免链接尚未定义的 target。
+    add_subdirectory(src/protocols/mqtt)
     add_subdirectory(services/hy-adapter-mqtt-bridge-service)
 endif()
 
