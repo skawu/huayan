@@ -140,7 +140,7 @@ try {
 
 ## API reference
 
-Full OpenAPI 3.0 specification: [`docs/api/openapi.yaml`](openapi.yaml)
+Full OpenAPI 3.0 specification: [`docs/03-architecture/api-reference/openapi.yaml`](openapi.yaml)
 
 ---
 
