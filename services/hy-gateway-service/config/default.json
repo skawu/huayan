@@ -1,5 +1,0 @@
-{
-  "service": "hy-gateway-service",
-  "listen": "127.0.0.1:0",
-  "adapters": []
-}
