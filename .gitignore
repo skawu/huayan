@@ -178,7 +178,12 @@ docs/01-product/competitor-intelligence/images/tianma_*
 .codegraph/
 
 # Local copies of third-party libraries (use FetchContent instead)
+# 三方库 submodule（例外不忽略）
 third_party/*/
+!third_party/spdlog/
+!third_party/libmodbus/
+!third_party/open62541/
+!third_party/paho.mqtt.c/
 
 # OpenCode transient execution artifacts (not needed by coding agents)
 .omo/boulder.json
