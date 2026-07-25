@@ -1,0 +1,25 @@
+#include "MqttRepository.h"
+#include "MqttServiceImpl.h"
+#include <huayan/domain/adapter/AdapterModels.h>
+#include <cassert>
+#include <iostream>
+#include <memory>
+using namespace huayan::domain::adapter;
+using namespace huayan::infrastructure::adapter;
+static int p=0,f=0;
+#define C(c,m)do{if(c)++p;else{++f;std::cerr<<"FAIL:"<<m<<std::endl;}}while(0)
+int main(){
+    auto r=std::make_shared<MqttRepository>();MqttServiceImpl s(r);
+    auto brk=s.addBroker("mqtt://10.0.0.1",1883);
+    C(!brk.brokerId.empty(),"broker added");
+    s.connect(brk.brokerId);
+    C(s.status(brk.brokerId).state==ConnectionState::connected,"connected");
+    auto top=s.subscribe(brk.brokerId,"huayan/inst1/temperature",1);
+    C(!top.topicId.empty(),"topic subbed");
+    s.publish(top.topicId,R"({"val":42.0})");
+    s.publish(top.topicId,R"({"val":43.0})");
+    auto msgs=s.messages(top.topicId);
+    C(msgs.size()==2,"2 messages");
+    C(msgs[0].payload.find("42")!=std::string::npos,"msg1 42");
+    std::cout<<"MQTT adapter tests: "<<p<<" PASS, "<<f<<" FAIL"<<std::endl;return f>0?1:0;
+}
