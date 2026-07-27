@@ -11,6 +11,7 @@ public:
     std::optional<domain::adapter::OpcuaValue> read(std::string_view nodeId)const;
     domain::adapter::AdapterStatus status(std::string_view epId)const;
     void connect(std::string_view epId);
+    domain::adapter::AdapterStatus disconnect(std::string_view epId);
 private:
     std::shared_ptr<OpcuaRepository> m_repo;
 };
