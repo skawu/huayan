@@ -203,3 +203,23 @@ build-realtime/
 # Pytest cache
 .pytest_cache/
 services/user-service/server
+
+# ── AI/大模型编辑器本地数据（IDE 专属，不跟踪） ──
+.codebuddy/
+
+# ── 本机会话临时产物（构建日志/截图/API 调试输出） ──
+bld_*.txt
+bld_full*.txt
+bld_warn.txt
+ctest*.txt
+test_results.txt
+designer_screenshot.png
+designer_v2.png
+enc_check.txt
+curl_v.txt
+gitcode_home.txt
+mrs.json
+other_branches.txt
+qml_refs.txt
+resources.qrc.rej
+*.rej
