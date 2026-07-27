@@ -3,17 +3,121 @@
   "$id": "https://huayan.local/schema/project-model.schema.json",
   "title": "ProjectModel",
   "type": "object",
-  "required": ["objects", "tags", "pages", "bindings", "actions", "rules", "events", "trends", "adapterMappings"],
+  "required": [
+    "schemaVersion",
+    "projectId",
+    "name",
+    "entryPageId",
+    "designResolution",
+    "pages",
+    "theme"
+  ],
   "properties": {
-    "objects": { "type": "array", "items": { "type": "object" } },
-    "tags": { "type": "array", "items": { "type": "object" } },
-    "pages": { "type": "array", "items": { "type": "object" } },
-    "bindings": { "type": "array", "items": { "type": "object" } },
-    "actions": { "type": "array", "items": { "type": "object" } },
-    "rules": { "type": "array", "items": { "type": "object" } },
-    "events": { "type": "array", "items": { "type": "object" } },
-    "trends": { "type": "array", "items": { "type": "object" } },
-    "adapterMappings": { "type": "array", "items": { "type": "object" } }
+    "schemaVersion": {
+      "type": "string"
+    },
+    "projectId": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "entryPageId": {
+      "type": "string"
+    },
+    "designResolution": {
+      "type": "object",
+      "required": [
+        "width",
+        "height"
+      ],
+      "properties": {
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "pages": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "theme": {
+      "type": "object"
+    },
+    "alarmRules": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "trendConfigs": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "dataSources": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "objects": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "bindings": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "trends": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "adapterMappings": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    }
   },
-  "description": "Review-draft schema. 子模型字段由后续 Schema 继续细化。"
+  "description": "已与运行时工程 schema（schemas/project.schema.json）对齐并冻结。原 review-draft 的 9 子数组泛 object 已收敛为本字段集；运行时实际消费根目录 schemas/project.schema.json，本文档为其规划层镜像。"
 }

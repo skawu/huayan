@@ -43,6 +43,76 @@
       "type": "array",
       "items": { "type": "string", "minLength": 1 },
       "uniqueItems": true
+    },
+    "objectTypes": {
+      "type": "array",
+      "description": "OPC UA 语义对齐：领域对象类型（如 Pump/Compressor），承载变量、方法、状态机引用",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "name": { "type": "string", "minLength": 1 },
+          "baseType": { "type": "string", "description": "继承的 OPC UA 对象类型标识，如 40223:Pumps" },
+          "variables": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "dataType"],
+              "properties": {
+                "id": { "type": "string" },
+                "dataType": { "type": "string" }
+              }
+            }
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["id", "name"],
+              "properties": {
+                "id": { "type": "string" },
+                "name": { "type": "string" }
+              }
+            }
+          },
+          "stateMachineRef": { "type": "string", "description": "关联 stateMachines[].id" }
+        }
+      }
+    },
+    "methods": {
+      "type": "array",
+      "description": "套件级方法（操作命令），与 component.actions 对齐",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "permission": { "type": "string" }
+        }
+      }
+    },
+    "stateMachines": {
+      "type": "array",
+      "description": "OPC UA 状态机定义（如 Running/Fault），用于对象生命周期建模",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "states"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "states": {
+            "type": "array",
+            "items": { "type": "string" },
+            "minItems": 1
+          }
+        }
+      }
     }
   }
 }

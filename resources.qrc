@@ -279,6 +279,13 @@
         <file>examples/projects/v1/silo-storage/scenes/silo-storage-pid.json</file>
         <file>examples/projects/v1/conveyor-line/scenes/PIDScene.qml</file>
 
+        <!-- ADR-HY-001: JSON 资产作为单一真源（编译进资源，供 AssetCatalog 启动期加载） -->
+        <file>assets/primitives/industrial-assets/catalog.json</file>
+        <file>assets/primitives/industrial-assets/components/component.industrial-pump.json</file>
+        <file>assets/primitives/industrial-assets/components/component.industrial-metric-card.json</file>
+        <file>assets/primitives/industrial-assets/kits/kit.pump-station-monitoring.json</file>
+        <file>assets/primitives/industrial-assets/templates/template.pump-station-overview.json</file>
+
         <!-- primitives/ - connected SVG asset system -->
         <file>assets/primitives/alarm\alarm-ack-badge.svg</file>
         <file>assets/primitives/alarm\alarm-banner-critical.svg</file>

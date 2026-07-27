@@ -3,56 +3,129 @@
   "$id": "https://huayan.local/schema/project-document.schema.json",
   "title": "ProjectDocument",
   "type": "object",
-  "required": ["schemaVersion", "projectId", "metadata", "model", "revisions"],
+  "required": [
+    "schemaVersion",
+    "projectId",
+    "metadata",
+    "model",
+    "revisions"
+  ],
   "properties": {
-    "schemaVersion": { "type": "string", "description": "ProjectDocument Schema version" },
-    "projectId": { "type": "string" },
+    "schemaVersion": {
+      "type": "string",
+      "description": "ProjectDocument Schema version"
+    },
+    "projectId": {
+      "type": "string"
+    },
     "metadata": {
       "type": "object",
-      "required": ["projectName", "createdAt", "updatedAt", "status", "currentRevision"],
+      "required": [
+        "projectName",
+        "createdAt",
+        "updatedAt",
+        "status",
+        "currentRevision"
+      ],
       "properties": {
-        "projectName": { "type": "string" },
-        "description": { "type": "string" },
-        "createdBy": { "type": "string" },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" },
-        "status": { "type": "string", "enum": ["draft", "validated", "published", "archived"] },
-        "currentRevision": { "type": "integer", "minimum": 1 }
+        "projectName": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "createdBy": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "draft",
+            "validated",
+            "published",
+            "archived"
+          ]
+        },
+        "currentRevision": {
+          "type": "integer",
+          "minimum": 1
+        }
       }
     },
-    "model": { "$ref": "project-model.schema.json" },
+    "model": {
+      "$ref": "project-model.schema.json"
+    },
     "assetReferences": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["assetRefId", "assetId", "assetVersion"],
+        "required": [
+          "assetRefId",
+          "assetId",
+          "assetVersion"
+        ],
         "properties": {
-          "assetRefId": { "type": "string" },
-          "assetId": { "type": "string" },
-          "assetVersion": { "type": "string" },
-          "scope": { "type": "string" }
+          "assetRefId": {
+            "type": "string"
+          },
+          "assetId": {
+            "type": "string"
+          },
+          "assetVersion": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          }
         }
       }
     },
-    "deploymentProfileRef": { "type": "string" },
+    "deploymentProfileRef": {
+      "type": "string"
+    },
     "revisions": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["revision", "createdAt", "changeSummary"],
+        "required": [
+          "revision",
+          "createdAt",
+          "changeSummary"
+        ],
         "properties": {
-          "revision": { "type": "integer" },
-          "createdBy": { "type": "string" },
-          "createdAt": { "type": "string", "format": "date-time" },
-          "changeSummary": { "type": "string" }
+          "revision": {
+            "type": "integer"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "changeSummary": {
+            "type": "string"
+          }
         }
       }
     },
     "validation": {
       "type": "object",
       "properties": {
-        "lastValidatedRevision": { "type": "integer" },
-        "resultRef": { "type": "string" }
+        "lastValidatedRevision": {
+          "type": "integer"
+        },
+        "resultRef": {
+          "type": "string"
+        }
       }
     }
   }

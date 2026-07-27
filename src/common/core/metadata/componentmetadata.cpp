@@ -1,5 +1,14 @@
 #include "componentmetadata.h"
 
+#include <QCoreApplication>
+#include <QDebug>
+#include <QDir>
+#include <QFile>
+#include <QIODevice>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonParseError>
+
 namespace {
 ComponentMetadata makeComponentMetadata(
     const QString &type,
@@ -66,7 +75,122 @@ ComponentMetadata ComponentMetadata::fromVariantMap(const QVariantMap &map)
     return fromJson(QJsonObject::fromVariantMap(map));
 }
 
-const ComponentMetadataRegistry &ComponentMetadataRegistry::builtins()
+ComponentMetadata ComponentMetadata::fromComponentJson(const QJsonObject &json)
+{
+    ComponentMetadata metadata;
+    metadata.type = json.value(QStringLiteral("type")).toString();
+    metadata.title = json.value(QStringLiteral("name")).toString();
+    metadata.category = json.value(QStringLiteral("category")).toString();
+    metadata.designerGroup = json.value(QStringLiteral("category")).toString();
+
+    QString runtimeEntry = json.value(QStringLiteral("runtimeEntryUri")).toString();
+    if (runtimeEntry.startsWith(QStringLiteral("qrc:/"))) {
+        runtimeEntry = runtimeEntry.mid(5);
+    }
+    metadata.runtimeEntry = runtimeEntry;
+
+    const QJsonArray editable = json.value(QStringLiteral("editableProperties")).toArray();
+    for (const auto &e : editable) {
+        const QJsonObject o = e.toObject();
+        const QString id = o.value(QStringLiteral("id")).toString();
+        if (id.isEmpty()) {
+            continue;
+        }
+        metadata.editableProperties.insert(id, o.value(QStringLiteral("valueType")).toString());
+        if (o.contains(QStringLiteral("defaultValue"))) {
+            metadata.defaultProperties.insert(id, o.value(QStringLiteral("defaultValue")).toVariant());
+        }
+    }
+
+    const QJsonArray bindable = json.value(QStringLiteral("bindableProperties")).toArray();
+    for (const auto &b : bindable) {
+        const QJsonObject o = b.toObject();
+        const QString id = o.value(QStringLiteral("id")).toString();
+        if (id.isEmpty()) {
+            continue;
+        }
+        metadata.bindableProperties.insert(id, o.value(QStringLiteral("valueType")).toString());
+    }
+
+    const QJsonArray actions = json.value(QStringLiteral("actions")).toArray();
+    for (const auto &a : actions) {
+        const QJsonObject o = a.toObject();
+        const QString id = o.value(QStringLiteral("id")).toString();
+        if (id.isEmpty()) {
+            continue;
+        }
+        QVariantMap action;
+        action.insert(QStringLiteral("name"), o.value(QStringLiteral("name")).toString());
+        action.insert(QStringLiteral("permission"), o.value(QStringLiteral("permission")).toString());
+        metadata.actions.insert(id, action);
+    }
+
+    return metadata;
+}
+
+namespace {
+QStringList assetCatalogCandidates()
+{
+    QStringList candidates;
+    // 1) 编译进资源的目录（推荐、最可靠）
+    candidates.append(QStringLiteral("qrc:/assets/primitives/industrial-assets"));
+    // 2) 环境变量覆盖（调试/部署自定义）
+    const QString envDir = qEnvironmentVariable("HUAYAN_ASSET_CATALOG_DIR");
+    if (!envDir.isEmpty()) {
+        candidates.append(envDir);
+    }
+    // 3) 文件系统候选（源树或安装目录相对路径）
+    const QString appDir = QCoreApplication::applicationDirPath();
+    candidates.append(QDir(appDir).filePath(QStringLiteral("assets/primitives/industrial-assets")));
+    candidates.append(QDir(appDir).filePath(QStringLiteral("../assets/primitives/industrial-assets")));
+    candidates.append(QDir(appDir).filePath(QStringLiteral("../../assets/primitives/industrial-assets")));
+    candidates.append(QDir(appDir).filePath(QStringLiteral("../../../assets/primitives/industrial-assets")));
+    return candidates;
+}
+}
+
+void ComponentMetadataRegistry::loadBuiltinAssetCatalog()
+{
+    ComponentMetadataRegistry &registry = ComponentMetadataRegistry::builtins();
+    for (const QString &dir : assetCatalogCandidates()) {
+        QFile catalogFile(QDir(dir).filePath(QStringLiteral("catalog.json")));
+        if (!catalogFile.exists() || !catalogFile.open(QIODevice::ReadOnly)) {
+            continue;
+        }
+        QJsonParseError err;
+        const QJsonDocument doc = QJsonDocument::fromJson(catalogFile.readAll(), &err);
+        if (err.error != QJsonParseError::NoError) {
+            qWarning() << "[AssetCatalog] catalog 解析失败:" << err.errorString();
+            continue;
+        }
+        const QJsonArray comps = doc.object().value(QStringLiteral("components")).toArray();
+        int registered = 0;
+        for (const auto &v : comps) {
+            QFile f(QDir(dir).filePath(v.toString()));
+            if (!f.open(QIODevice::ReadOnly)) {
+                continue;
+            }
+            QJsonParseError e2;
+            const QJsonDocument d = QJsonDocument::fromJson(f.readAll(), &e2);
+            if (e2.error != QJsonParseError::NoError) {
+                continue;
+            }
+            const ComponentMetadata meta = ComponentMetadata::fromComponentJson(d.object());
+            if (!meta.type.isEmpty()) {
+                registry.registerMetadata(meta);
+                ++registered;
+            }
+        }
+        if (registered > 0) {
+            qInfo() << "[AssetCatalog] 已从 JSON 资产目录加载" << registered
+                    << "个组件:" << dir;
+            return;
+        }
+    }
+    qInfo() << "[AssetCatalog] 未发现 JSON 组件目录，仅使用 C++ 内置注册。";
+}
+
+ComponentMetadataRegistry &ComponentMetadataRegistry::builtins()
 {
     static ComponentMetadataRegistry registry;
     return registry;

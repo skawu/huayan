@@ -1,5 +1,15 @@
 #include "widgetmetaregistry.h"
 
+#include <QCoreApplication>
+#include <QDebug>
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QIODevice>
+#include <QJsonParseError>
+
 namespace {
 WidgetMeta makeWidgetMeta(
     const QString &type,
@@ -25,10 +35,101 @@ WidgetMeta makeWidgetMeta(
 }
 }
 
-const WidgetMetaRegistry &WidgetMetaRegistry::instance()
+WidgetMetaRegistry &WidgetMetaRegistry::instance()
 {
     static WidgetMetaRegistry registry;
     return registry;
+}
+
+namespace {
+QStringList assetCatalogCandidates()
+{
+    QStringList candidates;
+    candidates.append(QStringLiteral("qrc:/assets/primitives/industrial-assets"));
+    const QString envDir = qEnvironmentVariable("HUAYAN_ASSET_CATALOG_DIR");
+    if (!envDir.isEmpty()) {
+        candidates.append(envDir);
+    }
+    const QString appDir = QCoreApplication::applicationDirPath();
+    candidates.append(QDir(appDir).filePath(QStringLiteral("assets/primitives/industrial-assets")));
+    candidates.append(QDir(appDir).filePath(QStringLiteral("../assets/primitives/industrial-assets")));
+    candidates.append(QDir(appDir).filePath(QStringLiteral("../../assets/primitives/industrial-assets")));
+    candidates.append(QDir(appDir).filePath(QStringLiteral("../../../assets/primitives/industrial-assets")));
+    return candidates;
+}
+}
+
+void WidgetMetaRegistry::loadBuiltinAssetCatalog()
+{
+    WidgetMetaRegistry &registry = WidgetMetaRegistry::instance();
+    for (const QString &dir : assetCatalogCandidates()) {
+        QFile catalogFile(QDir(dir).filePath(QStringLiteral("catalog.json")));
+        if (!catalogFile.exists() || !catalogFile.open(QIODevice::ReadOnly)) {
+            continue;
+        }
+        QJsonParseError err;
+        const QJsonDocument doc = QJsonDocument::fromJson(catalogFile.readAll(), &err);
+        if (err.error != QJsonParseError::NoError) {
+            qWarning() << "[AssetCatalog] WidgetMeta catalog 解析失败:" << err.errorString();
+            continue;
+        }
+        const QJsonArray comps = doc.object().value(QStringLiteral("components")).toArray();
+        int registered = 0;
+        for (const auto &v : comps) {
+            QFile f(QDir(dir).filePath(v.toString()));
+            if (!f.open(QIODevice::ReadOnly)) {
+                continue;
+            }
+            QJsonParseError e2;
+            const QJsonDocument d = QJsonDocument::fromJson(f.readAll(), &e2);
+            if (e2.error != QJsonParseError::NoError) {
+                continue;
+            }
+            const QJsonObject json = d.object();
+            const QString type = json.value(QStringLiteral("type")).toString();
+            if (type.isEmpty()) {
+                continue;
+            }
+            WidgetMeta meta;
+            meta.type = type;
+            meta.displayName = json.value(QStringLiteral("name")).toString();
+            meta.category = json.value(QStringLiteral("category")).toString();
+            meta.moduleUri = QString();
+            meta.qmlTypeName = QString();
+            const QJsonObject sz = json.value(QStringLiteral("defaultSize")).toObject();
+            meta.defaultSize = QSizeF(sz.value(QStringLiteral("width")).toDouble(),
+                                      sz.value(QStringLiteral("height")).toDouble());
+            const QJsonArray editable = json.value(QStringLiteral("editableProperties")).toArray();
+            for (const auto &e : editable) {
+                const QJsonObject o = e.toObject();
+                const QString id = o.value(QStringLiteral("id")).toString();
+                if (id.isEmpty()) {
+                    continue;
+                }
+                meta.propertySchema.insert(id, o.value(QStringLiteral("valueType")).toString());
+                if (o.contains(QStringLiteral("defaultValue"))) {
+                    meta.defaultProperties.insert(id, o.value(QStringLiteral("defaultValue")).toVariant());
+                }
+            }
+            const QJsonArray bindable = json.value(QStringLiteral("bindableProperties")).toArray();
+            for (const auto &b : bindable) {
+                const QJsonObject o = b.toObject();
+                const QString id = o.value(QStringLiteral("id")).toString();
+                if (id.isEmpty()) {
+                    continue;
+                }
+                meta.propertySchema.insert(id, o.value(QStringLiteral("valueType")).toString());
+            }
+            registry.registerWidget(meta);
+            ++registered;
+        }
+        if (registered > 0) {
+            qInfo() << "[AssetCatalog] WidgetMeta: 已从 JSON 加载" << registered
+                    << "个组件:" << dir;
+            return;
+        }
+    }
+    qInfo() << "[AssetCatalog] WidgetMeta: 未发现 JSON 组件目录，仅使用 C++ 内置注册。";
 }
 
 WidgetMetaRegistry::WidgetMetaRegistry()

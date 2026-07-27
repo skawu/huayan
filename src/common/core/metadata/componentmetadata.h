@@ -26,12 +26,16 @@ public:
 
     static ComponentMetadata fromJson(const QJsonObject &json);
     static ComponentMetadata fromVariantMap(const QVariantMap &map);
+    static ComponentMetadata fromComponentJson(const QJsonObject &json);
 };
 
 class ComponentMetadataRegistry
 {
 public:
-    static const ComponentMetadataRegistry &builtins();
+    static ComponentMetadataRegistry &builtins();
+
+    // ADR-HY-001: 启动时从 JSON 资产目录加载组件，覆盖 C++ 内置注册
+    static void loadBuiltinAssetCatalog();
 
     void registerMetadata(const ComponentMetadata &metadata);
     bool contains(const QString &type) const;

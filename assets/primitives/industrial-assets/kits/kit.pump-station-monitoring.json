@@ -41,5 +41,30 @@
   "trendConfigs": [
     "pump.pressure.trend",
     "pump.flow.trend"
+  ],
+  "objectTypes": [
+    {
+      "id": "Pump",
+      "name": "工业泵",
+      "baseType": "40223:Pumps",
+      "variables": [
+        { "id": "running", "dataType": "bool" },
+        { "id": "fault", "dataType": "bool" },
+        { "id": "pressure", "dataType": "double" },
+        { "id": "flow", "dataType": "double" }
+      ],
+      "methods": [
+        { "id": "start", "name": "启动" },
+        { "id": "stop", "name": "停止" },
+        { "id": "reset", "name": "复位" }
+      ],
+      "stateMachineRef": "pump-state"
+    }
+  ],
+  "stateMachines": [
+    {
+      "id": "pump-state",
+      "states": ["Running", "Fault", "Idle"]
+    }
   ]
 }

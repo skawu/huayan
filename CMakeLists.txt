@@ -30,7 +30,7 @@ option(HUAYAN_BUILD_SERVICE_SKELETONS "Build standard hy-* service entrypoints" 
 option(HUAYAN_BUILD_TESTS "Build Huayan unit tests" ON)
 option(HUAYAN_BUILD_MODBUS "Build libmodbus-backed Modbus components" OFF)
 option(HUAYAN_BUILD_MQTT "Build Paho MQTT-backed components" OFF)
-option(HUAYAN_USE_BUNDLED_LIBMODBUS "Build libmodbus from third_party/libmodbus" ON)
+option(HUAYAN_USE_BUNDLED_LIBMODBUS "Build libmodbus from dependence/libmodbus" ON)
 option(HUAYAN_USE_SYSTEM_LIBMODBUS "Use a system libmodbus instead of the bundled submodule" OFF)
 option(HUAYAN_USE_BUNDLED_PAHO "Use bundled/offline Paho MQTT archives" OFF)
 option(HUAYAN_ALLOW_FETCHCONTENT "Allow dependency FetchContent fallbacks" OFF)
@@ -146,7 +146,7 @@ if(HUAYAN_BUILD_CORE)
         elseif(HUAYAN_USE_BUNDLED_LIBMODBUS)
             include(cmake/LibModbus.cmake)
             huayan_add_bundled_libmodbus(
-                "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libmodbus"
+                "${CMAKE_CURRENT_SOURCE_DIR}/dependence/libmodbus"
             )
         else()
             message(FATAL_ERROR
@@ -185,7 +185,6 @@ endif()
 # Protocol gateways: standard C++20, no Qt dependency.
 if(HUAYAN_BUILD_GATEWAYS)
     add_subdirectory(src/gateways)
-    add_subdirectory(services/hy-adapter-mqtt-bridge-service)
 endif()
 
 if(HUAYAN_BUILD_SERVICE_SKELETONS)
@@ -201,7 +200,6 @@ if(HUAYAN_BUILD_TESTS)
     endif()
     if(HUAYAN_BUILD_GATEWAYS)
         add_subdirectory(tests/gateways)
-        add_subdirectory(tests/services/hy-adapter-mqtt-bridge-service)
     endif()
     if(HUAYAN_BUILD_CORE)
         add_subdirectory(tests/unit)
