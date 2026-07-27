@@ -1,7 +1,7 @@
 #ifndef HUAYAN_CORE_SERVICES_IMPL_ACTIONEXECUTOR_H
 #define HUAYAN_CORE_SERVICES_IMPL_ACTIONEXECUTOR_H
 
-#include "../iactionexecutor.h"
+#include "contracts/services/iactionexecutor.h"
 #include <QMap>
 #include <QSet>
 

@@ -1,7 +1,7 @@
 #ifndef HUAYAN_CORE_SERVICES_IMPL_BINDINGENGINE_H
 #define HUAYAN_CORE_SERVICES_IMPL_BINDINGENGINE_H
 
-#include "../ibindingengine.h"
+#include "contracts/services/ibindingengine.h"
 #include <QMap>
 #include <QSet>
 
