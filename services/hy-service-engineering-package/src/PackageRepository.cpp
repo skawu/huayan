@@ -560,6 +560,7 @@ domain::engineering::PackageBuildRecord PackageRepository::deserializeBuildRecor
 domain::engineering::RuntimePackage PackageRepository::createPackage(
     const domain::engineering::RuntimePackage& pkg)
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     if (pkg.packageId.empty())
         throw std::runtime_error("PACKAGE_PARAM_ERROR: packageId empty");
     if (m_packages.contains(pkg.packageId))
@@ -573,6 +574,7 @@ domain::engineering::RuntimePackage PackageRepository::savePackage(
     const domain::engineering::RuntimePackage& pkg,
     std::string_view baseVersion)
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     auto it = m_packages.find(pkg.packageId);
     if (it == m_packages.end())
         throw std::runtime_error("PACKAGE_PARAM_ERROR: package not found");
@@ -586,6 +588,7 @@ domain::engineering::RuntimePackage PackageRepository::savePackage(
 std::optional<domain::engineering::RuntimePackage> PackageRepository::getPackage(
     std::string_view packageId) const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     auto it = m_packages.find(std::string(packageId));
     if (it == m_packages.end()) return std::nullopt;
     return it->second;
@@ -594,6 +597,7 @@ std::optional<domain::engineering::RuntimePackage> PackageRepository::getPackage
 std::optional<domain::engineering::RuntimePackage> PackageRepository::findByIdempotencyKey(
     std::string_view idempotencyKey) const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     for (const auto& [_, pkg] : m_packages) {
         if (pkg.idempotencyKey == idempotencyKey)
             return pkg;
@@ -603,6 +607,7 @@ std::optional<domain::engineering::RuntimePackage> PackageRepository::findByIdem
 
 std::vector<domain::engineering::RuntimePackage> PackageRepository::listPackages() const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     std::vector<domain::engineering::RuntimePackage> pkgs;
     pkgs.reserve(m_packages.size());
     for (const auto& [_, pkg] : m_packages)
@@ -615,6 +620,7 @@ std::vector<domain::engineering::RuntimePackage> PackageRepository::listPackages
 void PackageRepository::saveBuildRecord(
     const domain::engineering::PackageBuildRecord& record)
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     m_buildRecords[record.buildId] = record;
     flushBuildRecord(record);
 }
@@ -622,6 +628,7 @@ void PackageRepository::saveBuildRecord(
 std::optional<domain::engineering::PackageBuildRecord> PackageRepository::getBuildRecord(
     std::string_view buildId) const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     auto it = m_buildRecords.find(std::string(buildId));
     if (it == m_buildRecords.end()) return std::nullopt;
     return it->second;
@@ -631,6 +638,7 @@ bool PackageRepository::exportPackageTo(
     const domain::engineering::RuntimePackage& pkg,
     const std::filesystem::path& relativePath)
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     try {
         // 基于 m_exportRoot 构建目标路径
         auto target = (m_exportRoot / relativePath).lexically_normal();

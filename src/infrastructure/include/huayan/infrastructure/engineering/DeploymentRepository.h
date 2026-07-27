@@ -3,6 +3,7 @@
 #include <huayan/application/engineering/IDeploymentRepository.h>
 
 #include <filesystem>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 
@@ -73,6 +74,8 @@ private:
     std::unordered_map<std::string, domain::engineering::DeploymentRecord> m_records;
     std::unordered_map<std::string, domain::engineering::RollbackRecord> m_rollbackRecords;
     std::unordered_map<std::string, domain::engineering::ServiceInstance> m_instances;
+
+    mutable std::mutex m_mutex;
 
     void loadFromDisk();
     void atomicWrite(const std::filesystem::path& path, const std::string& content) const;

@@ -3,6 +3,7 @@
 #include <huayan/application/engineering/IAssetRepository.h>
 
 #include <filesystem>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 
@@ -44,6 +45,8 @@ private:
     std::filesystem::path m_storageRoot;
     std::unordered_map<std::string, domain::engineering::EngineeringAsset> m_assets;
     std::unordered_map<std::string, domain::engineering::AssetPackage> m_packages;
+
+    mutable std::mutex m_mutex;
 
     [[nodiscard]] std::filesystem::path assetDir(std::string_view assetId) const;
     [[nodiscard]] std::filesystem::path assetJsonPath(std::string_view assetId) const;

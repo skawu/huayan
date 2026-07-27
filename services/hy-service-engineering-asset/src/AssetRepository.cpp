@@ -607,6 +607,7 @@ void AssetRepository::loadFromDisk()
 domain::engineering::EngineeringAsset AssetRepository::createAsset(
     const domain::engineering::EngineeringAsset& asset)
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     if (asset.assetId.empty()) {
         throw std::runtime_error("ASSET_PARAM_ERROR: assetId is empty");
     }
@@ -623,6 +624,7 @@ domain::engineering::EngineeringAsset AssetRepository::saveAsset(
     const domain::engineering::EngineeringAsset& asset,
     std::string_view baseVersion)
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     auto it = m_assets.find(asset.assetId);
     if (it == m_assets.end()) {
         throw std::runtime_error("ASSET_NOT_FOUND: asset not found");
@@ -639,6 +641,7 @@ domain::engineering::EngineeringAsset AssetRepository::saveAsset(
 std::optional<domain::engineering::EngineeringAsset> AssetRepository::getAsset(
     std::string_view assetId) const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     auto it = m_assets.find(std::string(assetId));
     if (it == m_assets.end()) {
         return std::nullopt;
@@ -648,6 +651,7 @@ std::optional<domain::engineering::EngineeringAsset> AssetRepository::getAsset(
 
 std::vector<domain::engineering::EngineeringAsset> AssetRepository::listAssets() const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     std::vector<domain::engineering::EngineeringAsset> assets;
     assets.reserve(m_assets.size());
     for (const auto& [_, asset] : m_assets) {
@@ -662,6 +666,7 @@ std::vector<domain::engineering::EngineeringAsset> AssetRepository::listAssets()
 domain::engineering::AssetPackage AssetRepository::createAssetPackage(
     const domain::engineering::AssetPackage& package)
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     if (package.packageId.empty()) {
         throw std::runtime_error("ASSET_PACKAGE_INVALID: packageId is empty");
     }
@@ -677,6 +682,7 @@ domain::engineering::AssetPackage AssetRepository::saveAssetPackage(
     const domain::engineering::AssetPackage& package,
     std::string_view baseVersion)
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     auto it = m_packages.find(package.packageId);
     if (it == m_packages.end()) {
         throw std::runtime_error("ASSET_PACKAGE_NOT_FOUND: package not found");
@@ -692,6 +698,7 @@ domain::engineering::AssetPackage AssetRepository::saveAssetPackage(
 std::optional<domain::engineering::AssetPackage> AssetRepository::getAssetPackage(
     std::string_view packageId) const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     auto it = m_packages.find(std::string(packageId));
     if (it == m_packages.end()) {
         return std::nullopt;
@@ -701,6 +708,7 @@ std::optional<domain::engineering::AssetPackage> AssetRepository::getAssetPackag
 
 std::vector<domain::engineering::AssetPackage> AssetRepository::listAssetPackages() const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     std::vector<domain::engineering::AssetPackage> packages;
     packages.reserve(m_packages.size());
     for (const auto& [_, package] : m_packages) {

@@ -733,6 +733,7 @@ domain::engineering::ServiceInstance DeploymentRepository::deserializeInstance(c
 
 void DeploymentRepository::saveDeploymentProfile(const domain::engineering::DeploymentProfile& profile)
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     if (profile.profileId.empty()) throw std::runtime_error("DEPLOYMENT_PARAM_ERROR: profileId empty");
     m_profiles[profile.profileId] = profile;
     atomicWrite(profilePath(profile.profileId), serializeProfile(profile));
@@ -741,6 +742,7 @@ void DeploymentRepository::saveDeploymentProfile(const domain::engineering::Depl
 std::optional<domain::engineering::DeploymentProfile> DeploymentRepository::getDeploymentProfile(
     std::string_view profileId) const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     validateId(profileId, "profileId");
     auto it = m_profiles.find(std::string(profileId));
     if (it == m_profiles.end()) return std::nullopt;
@@ -749,6 +751,7 @@ std::optional<domain::engineering::DeploymentProfile> DeploymentRepository::getD
 
 std::vector<domain::engineering::DeploymentProfile> DeploymentRepository::listDeploymentProfiles() const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     std::vector<domain::engineering::DeploymentProfile> result;
     for (const auto& [_, p] : m_profiles) result.push_back(p);
     std::sort(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.createdAt > b.createdAt; });
@@ -757,6 +760,7 @@ std::vector<domain::engineering::DeploymentProfile> DeploymentRepository::listDe
 
 void DeploymentRepository::saveDeploymentPlan(const domain::engineering::DeploymentPlan& plan)
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     if (plan.planId.empty()) throw std::runtime_error("DEPLOYMENT_PARAM_ERROR: planId empty");
     m_plans[plan.planId] = plan;
     atomicWrite(planJsonPath(plan.planId), serializePlan(plan));
@@ -765,6 +769,7 @@ void DeploymentRepository::saveDeploymentPlan(const domain::engineering::Deploym
 std::optional<domain::engineering::DeploymentPlan> DeploymentRepository::getDeploymentPlan(
     std::string_view planId) const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     validateId(planId, "planId");
     auto it = m_plans.find(std::string(planId));
     if (it == m_plans.end()) return std::nullopt;
@@ -773,6 +778,7 @@ std::optional<domain::engineering::DeploymentPlan> DeploymentRepository::getDepl
 
 std::vector<domain::engineering::DeploymentPlan> DeploymentRepository::listDeploymentPlans() const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     std::vector<domain::engineering::DeploymentPlan> result;
     for (const auto& [_, p] : m_plans) result.push_back(p);
     std::sort(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.createdAt > b.createdAt; });
@@ -782,6 +788,7 @@ std::vector<domain::engineering::DeploymentPlan> DeploymentRepository::listDeplo
 std::optional<domain::engineering::DeploymentPlan> DeploymentRepository::findPlanByIdempotencyKey(
     std::string_view idempotencyKey) const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     for (const auto& [_, p] : m_plans) {
         if (p.idempotencyKey == idempotencyKey) return p;
     }
@@ -790,6 +797,7 @@ std::optional<domain::engineering::DeploymentPlan> DeploymentRepository::findPla
 
 void DeploymentRepository::saveRollbackPlan(const domain::engineering::RollbackPlan& plan)
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     if (plan.rollbackPlanId.empty()) throw std::runtime_error("DEPLOYMENT_PARAM_ERROR: rollbackPlanId empty");
     m_rollbackPlans[plan.rollbackPlanId] = plan;
     atomicWrite(rollbackPlanPath(plan.planId), serializeRollbackPlan(plan));
@@ -798,6 +806,7 @@ void DeploymentRepository::saveRollbackPlan(const domain::engineering::RollbackP
 std::optional<domain::engineering::RollbackPlan> DeploymentRepository::getRollbackPlan(
     std::string_view rollbackPlanId) const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     validateId(rollbackPlanId, "rollbackPlanId");
     auto it = m_rollbackPlans.find(std::string(rollbackPlanId));
     if (it == m_rollbackPlans.end()) return std::nullopt;
@@ -808,6 +817,7 @@ void DeploymentRepository::saveValidationResult(
     std::string_view planId,
     const domain::engineering::DeploymentValidationResult& result)
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     m_validations[std::string(planId)] = result;
     atomicWrite(validationPath(planId), serializeValidation(result));
 }
@@ -815,6 +825,7 @@ void DeploymentRepository::saveValidationResult(
 std::optional<domain::engineering::DeploymentValidationResult> DeploymentRepository::getValidationResult(
     std::string_view planId) const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     validateId(planId, "planId");
     auto it = m_validations.find(std::string(planId));
     if (it == m_validations.end()) return std::nullopt;
@@ -823,6 +834,7 @@ std::optional<domain::engineering::DeploymentValidationResult> DeploymentReposit
 
 void DeploymentRepository::saveDeploymentRecord(const domain::engineering::DeploymentRecord& record)
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     if (record.deploymentId.empty()) throw std::runtime_error("DEPLOYMENT_PARAM_ERROR: deploymentId empty");
     m_records[record.deploymentId] = record;
     atomicWrite(recordJsonPath(record.deploymentId), serializeRecord(record));
@@ -834,6 +846,7 @@ void DeploymentRepository::saveDeploymentRecord(const domain::engineering::Deplo
 std::optional<domain::engineering::DeploymentRecord> DeploymentRepository::getDeploymentRecord(
     std::string_view deploymentId) const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     validateId(deploymentId, "deploymentId");
     auto it = m_records.find(std::string(deploymentId));
     if (it == m_records.end()) return std::nullopt;
@@ -842,6 +855,7 @@ std::optional<domain::engineering::DeploymentRecord> DeploymentRepository::getDe
 
 std::vector<domain::engineering::DeploymentRecord> DeploymentRepository::listDeploymentRecords() const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     std::vector<domain::engineering::DeploymentRecord> result;
     for (const auto& [_, r] : m_records) result.push_back(r);
     std::sort(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.startedAt > b.startedAt; });
@@ -850,6 +864,7 @@ std::vector<domain::engineering::DeploymentRecord> DeploymentRepository::listDep
 
 void DeploymentRepository::archiveDeploymentRecord(std::string_view deploymentId)
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     validateId(deploymentId, "deploymentId");
     auto it = m_records.find(std::string(deploymentId));
     if (it == m_records.end()) return;
@@ -859,6 +874,7 @@ void DeploymentRepository::archiveDeploymentRecord(std::string_view deploymentId
 
 void DeploymentRepository::saveRollbackRecord(const domain::engineering::RollbackRecord& record)
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     if (record.rollbackId.empty()) throw std::runtime_error("DEPLOYMENT_PARAM_ERROR: rollbackId empty");
     m_rollbackRecords[record.rollbackId] = record;
     auto dir = rollbackDir(record.rollbackId);
@@ -872,6 +888,7 @@ void DeploymentRepository::saveRollbackRecord(const domain::engineering::Rollbac
 std::optional<domain::engineering::RollbackRecord> DeploymentRepository::getRollbackRecord(
     std::string_view rollbackId) const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     auto it = m_rollbackRecords.find(std::string(rollbackId));
     if (it == m_rollbackRecords.end()) return std::nullopt;
     return it->second;
@@ -879,6 +896,7 @@ std::optional<domain::engineering::RollbackRecord> DeploymentRepository::getRoll
 
 void DeploymentRepository::saveServiceInstance(const domain::engineering::ServiceInstance& instance)
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     if (instance.instanceId.empty()) throw std::runtime_error("DEPLOYMENT_PARAM_ERROR: instanceId empty");
     m_instances[instance.instanceId] = instance;
     atomicWrite(instancePath(instance.instanceId), serializeInstance(instance));
@@ -887,6 +905,7 @@ void DeploymentRepository::saveServiceInstance(const domain::engineering::Servic
 std::optional<domain::engineering::ServiceInstance> DeploymentRepository::getServiceInstance(
     std::string_view instanceId) const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     validateId(instanceId, "instanceId");
     auto it = m_instances.find(std::string(instanceId));
     if (it == m_instances.end()) return std::nullopt;
@@ -899,6 +918,7 @@ std::vector<domain::engineering::ServiceInstance> DeploymentRepository::listServ
     std::string_view serviceName,
     std::string_view status) const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     std::vector<domain::engineering::ServiceInstance> result;
     for (const auto& [_, inst] : m_instances) {
         if (!profileId.empty() && inst.profileId != profileId) continue;
