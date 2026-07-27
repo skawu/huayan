@@ -1333,20 +1333,39 @@ ApplicationWindow {
         }
 
         setWidgetDisplayLabel(widgetData, insertionOptions.instanceLabel || (label + " " + nextComponentIndex))
-        var item = canvasNodeComponent.createObject(canvasItemsLayerRef, {
-            "nodeId": widgetData.id,
-            "nodeLabel": widgetDisplayLabel(widgetData, label),
-            "nodeKind": kind,
-            "nodeFill": fill,
-            "nodeZIndex": layerModel.count,
-            "nodeLocked": widgetData.locked === true,
-            "nodeVisible": widgetData.visible !== false,
-            "nodeData": widgetData,
-            "x": widgetData.x,
-            "y": widgetData.y,
-            "width": widgetData.width,
-            "height": widgetData.height
-        })
+        var componentMeta = resolveComponentMetadata(kind)
+        var useReal = (componentMeta && componentMeta.runtimeEntry && String(componentMeta.runtimeEntry).length > 0)
+        var item = useReal
+            ? realWidgetComponent.createObject(canvasItemsLayerRef, {
+                "nodeId": widgetData.id,
+                "nodeLabel": widgetDisplayLabel(widgetData, label),
+                "nodeKind": kind,
+                "nodeFill": fill,
+                "nodeZIndex": layerModel.count,
+                "nodeLocked": widgetData.locked === true,
+                "nodeVisible": widgetData.visible !== false,
+                "nodeData": widgetData,
+                "x": widgetData.x,
+                "y": widgetData.y,
+                "width": widgetData.width,
+                "height": widgetData.height,
+                "componentMetadata": componentMeta,
+                "componentProperties": widgetData.properties || {}
+            })
+            : canvasNodeComponent.createObject(canvasItemsLayerRef, {
+                "nodeId": widgetData.id,
+                "nodeLabel": widgetDisplayLabel(widgetData, label),
+                "nodeKind": kind,
+                "nodeFill": fill,
+                "nodeZIndex": layerModel.count,
+                "nodeLocked": widgetData.locked === true,
+                "nodeVisible": widgetData.visible !== false,
+                "nodeData": widgetData,
+                "x": widgetData.x,
+                "y": widgetData.y,
+                "width": widgetData.width,
+                "height": widgetData.height
+            })
 
         if (!item) {
             statusMessage = "Failed to create component"
@@ -1900,7 +1919,6 @@ ApplicationWindow {
 
     /// @brief Create a new project from NewProjectDialog data.
     function createNewProject(name, author, description, version, templateKey) {
-        // Canvas and layers were already cleared by resetProject() before the dialog opened
         currentProjectName = name || "Untitled Project"
         currentProjectAuthor = author || ""
         currentProjectDescription = description || ""
@@ -1912,6 +1930,18 @@ ApplicationWindow {
         projectTags = []
         selectedProjectTagIndex = -1
         selectedTemplateKey = templateKey || "overview"
+
+        // 调用 C++ 后台工程服务创建项目
+        try {
+            var result = projectDocumentControllerRef.createProject(currentProjectName, currentProjectDescription, currentProjectAuthor)
+            if (result && result.projectId) {
+                currentProjectFile = String(result.projectId)
+                statusMessage = "Created project via service: " + currentProjectName
+            }
+        } catch (e) {
+            console.warn("createProject via service failed, continuing with local state only:", e)
+        }
+
         pages = [makeDefaultPage(0, templateKey || "overview")]
         pages[0].items = templateStarterItems(templateKey || "overview")
         syncPageModel()
@@ -1974,20 +2004,39 @@ ApplicationWindow {
             return
         }
 
-        var item = canvasNodeComponent.createObject(canvasItemsLayerRef, {
-            "nodeId": "widget-" + nextComponentIndex,
-            "nodeLabel": selectedItem.nodeLabel + " Copy",
-            "nodeKind": selectedItem.nodeKind,
-            "nodeFill": selectedItem.nodeFill,
-            "nodeZIndex": selectedItem.nodeZIndex + 1,
-            "nodeLocked": false,
-            "nodeVisible": true,
-            "nodeData": cloneData(selectedItem.nodeData || {}),
-            "x": Math.min(selectedItem.x + 28, canvasDropZoneRef.width - selectedItem.width),
-            "y": Math.min(selectedItem.y + 28, canvasDropZoneRef.height - selectedItem.height),
-            "width": selectedItem.width,
-            "height": selectedItem.height
-        })
+        var componentMeta = resolveComponentMetadata(selectedItem.nodeKind)
+        var useReal = (componentMeta && componentMeta.runtimeEntry && String(componentMeta.runtimeEntry).length > 0)
+        var item = useReal
+            ? realWidgetComponent.createObject(canvasItemsLayerRef, {
+                "nodeId": "widget-" + nextComponentIndex,
+                "nodeLabel": selectedItem.nodeLabel + " Copy",
+                "nodeKind": selectedItem.nodeKind,
+                "nodeFill": selectedItem.nodeFill,
+                "nodeZIndex": selectedItem.nodeZIndex + 1,
+                "nodeLocked": false,
+                "nodeVisible": true,
+                "nodeData": cloneData(selectedItem.nodeData || {}),
+                "x": Math.min(selectedItem.x + 28, canvasDropZoneRef.width - selectedItem.width),
+                "y": Math.min(selectedItem.y + 28, canvasDropZoneRef.height - selectedItem.height),
+                "width": selectedItem.width,
+                "height": selectedItem.height,
+                "componentMetadata": componentMeta,
+                "componentProperties": selectedItem.nodeData.properties || {}
+            })
+            : canvasNodeComponent.createObject(canvasItemsLayerRef, {
+                "nodeId": "widget-" + nextComponentIndex,
+                "nodeLabel": selectedItem.nodeLabel + " Copy",
+                "nodeKind": selectedItem.nodeKind,
+                "nodeFill": selectedItem.nodeFill,
+                "nodeZIndex": selectedItem.nodeZIndex + 1,
+                "nodeLocked": false,
+                "nodeVisible": true,
+                "nodeData": cloneData(selectedItem.nodeData || {}),
+                "x": Math.min(selectedItem.x + 28, canvasDropZoneRef.width - selectedItem.width),
+                "y": Math.min(selectedItem.y + 28, canvasDropZoneRef.height - selectedItem.height),
+                "width": selectedItem.width,
+                "height": selectedItem.height
+            })
 
         if (!item) {
             statusMessage = "Duplicate failed"
