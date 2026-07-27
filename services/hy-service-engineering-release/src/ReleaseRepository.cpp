@@ -526,6 +526,7 @@ domain::engineering::ReleaseArchiveRecord ReleaseRepository::deserializeArchiveR
 
 void ReleaseRepository::saveReleaseTicket(const domain::engineering::ReleaseTicket& ticket)
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     if (ticket.releaseId.empty()) throw std::runtime_error("RELEASE_PARAM_ERROR: releaseId empty");
     m_tickets[ticket.releaseId] = ticket;
     atomicWrite(ticketPath(ticket.releaseId), serializeTicket(ticket));
@@ -534,6 +535,7 @@ void ReleaseRepository::saveReleaseTicket(const domain::engineering::ReleaseTick
 std::optional<domain::engineering::ReleaseTicket> ReleaseRepository::getReleaseTicket(
     std::string_view releaseId) const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     validateId(releaseId, "releaseId");
     auto it = m_tickets.find(std::string(releaseId));
     if (it == m_tickets.end()) return std::nullopt;
@@ -542,6 +544,7 @@ std::optional<domain::engineering::ReleaseTicket> ReleaseRepository::getReleaseT
 
 std::vector<domain::engineering::ReleaseTicket> ReleaseRepository::listReleaseTickets() const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     std::vector<domain::engineering::ReleaseTicket> result;
     for (const auto& [_, t] : m_tickets) result.push_back(t);
     std::sort(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.createdAt > b.createdAt; });
@@ -551,6 +554,7 @@ std::vector<domain::engineering::ReleaseTicket> ReleaseRepository::listReleaseTi
 std::optional<domain::engineering::ReleaseTicket> ReleaseRepository::findTicketByIdempotencyKey(
     std::string_view idempotencyKey) const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     for (const auto& [_, t] : m_tickets) {
         if (t.idempotencyKey == idempotencyKey) return t;
     }
@@ -559,6 +563,7 @@ std::optional<domain::engineering::ReleaseTicket> ReleaseRepository::findTicketB
 
 void ReleaseRepository::saveReleaseApproval(const domain::engineering::ReleaseApproval& approval)
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     if (approval.approvalId.empty()) throw std::runtime_error("RELEASE_PARAM_ERROR: approvalId empty");
     m_approvals[approval.approvalId] = approval;
     atomicWrite(approvalPath(approval.approvalId), serializeApproval(approval));
@@ -567,6 +572,7 @@ void ReleaseRepository::saveReleaseApproval(const domain::engineering::ReleaseAp
 std::optional<domain::engineering::ReleaseApproval> ReleaseRepository::getReleaseApproval(
     std::string_view approvalId) const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     validateId(approvalId, "approvalId");
     auto it = m_approvals.find(std::string(approvalId));
     if (it == m_approvals.end()) return std::nullopt;
@@ -576,6 +582,7 @@ std::optional<domain::engineering::ReleaseApproval> ReleaseRepository::getReleas
 std::optional<domain::engineering::ReleaseApproval> ReleaseRepository::findApprovalByReleaseId(
     std::string_view releaseId) const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     for (const auto& [_, a] : m_approvals) {
         if (a.releaseId == releaseId) return a;
     }
@@ -584,6 +591,7 @@ std::optional<domain::engineering::ReleaseApproval> ReleaseRepository::findAppro
 
 void ReleaseRepository::saveReleaseBatch(const domain::engineering::ReleaseBatch& batch)
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     if (batch.batchId.empty()) throw std::runtime_error("RELEASE_PARAM_ERROR: batchId empty");
     m_batches[batch.batchId] = batch;
     atomicWrite(batchJsonPath(batch.batchId), serializeBatch(batch));
@@ -592,6 +600,7 @@ void ReleaseRepository::saveReleaseBatch(const domain::engineering::ReleaseBatch
 std::optional<domain::engineering::ReleaseBatch> ReleaseRepository::getReleaseBatch(
     std::string_view batchId) const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     validateId(batchId, "batchId");
     auto it = m_batches.find(std::string(batchId));
     if (it == m_batches.end()) return std::nullopt;
@@ -601,6 +610,7 @@ std::optional<domain::engineering::ReleaseBatch> ReleaseRepository::getReleaseBa
 std::vector<domain::engineering::ReleaseBatch> ReleaseRepository::listBatchesByRelease(
     std::string_view releaseId) const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     validateId(releaseId, "releaseId");
     std::vector<domain::engineering::ReleaseBatch> result;
     for (const auto& [_, b] : m_batches) {
@@ -612,6 +622,7 @@ std::vector<domain::engineering::ReleaseBatch> ReleaseRepository::listBatchesByR
 
 void ReleaseRepository::saveReleaseExecution(const domain::engineering::ReleaseExecution& execution)
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     if (execution.executionId.empty()) throw std::runtime_error("RELEASE_PARAM_ERROR: executionId empty");
     m_executions[execution.executionId] = execution;
     atomicWrite(executionJsonPath(execution.executionId), serializeExecution(execution));
@@ -620,6 +631,7 @@ void ReleaseRepository::saveReleaseExecution(const domain::engineering::ReleaseE
 std::optional<domain::engineering::ReleaseExecution> ReleaseRepository::getReleaseExecution(
     std::string_view executionId) const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     validateId(executionId, "executionId");
     auto it = m_executions.find(std::string(executionId));
     if (it == m_executions.end()) return std::nullopt;
@@ -629,6 +641,7 @@ std::optional<domain::engineering::ReleaseExecution> ReleaseRepository::getRelea
 std::vector<domain::engineering::ReleaseExecution> ReleaseRepository::listExecutionsByBatch(
     std::string_view batchId) const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     validateId(batchId, "batchId");
     std::vector<domain::engineering::ReleaseExecution> result;
     for (const auto& [_, e] : m_executions) {
@@ -640,6 +653,7 @@ std::vector<domain::engineering::ReleaseExecution> ReleaseRepository::listExecut
 
 void ReleaseRepository::saveReleaseResult(const domain::engineering::ReleaseResult& result)
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     if (result.releaseId.empty()) throw std::runtime_error("RELEASE_PARAM_ERROR: releaseId empty");
     m_results[result.releaseId] = result;
     atomicWrite(resultPath(result.releaseId), serializeResult(result));
@@ -648,6 +662,7 @@ void ReleaseRepository::saveReleaseResult(const domain::engineering::ReleaseResu
 std::optional<domain::engineering::ReleaseResult> ReleaseRepository::getReleaseResult(
     std::string_view releaseId) const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     validateId(releaseId, "releaseId");
     auto it = m_results.find(std::string(releaseId));
     if (it == m_results.end()) return std::nullopt;
@@ -656,6 +671,7 @@ std::optional<domain::engineering::ReleaseResult> ReleaseRepository::getReleaseR
 
 void ReleaseRepository::saveReleaseArchiveRecord(const domain::engineering::ReleaseArchiveRecord& record)
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     if (record.archiveId.empty()) throw std::runtime_error("RELEASE_PARAM_ERROR: archiveId empty");
     m_archives[record.archiveId] = record;
     atomicWrite(archivePath(record.archiveId), serializeArchiveRecord(record));
@@ -664,6 +680,7 @@ void ReleaseRepository::saveReleaseArchiveRecord(const domain::engineering::Rele
 std::optional<domain::engineering::ReleaseArchiveRecord> ReleaseRepository::getReleaseArchiveRecord(
     std::string_view archiveId) const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     validateId(archiveId, "archiveId");
     auto it = m_archives.find(std::string(archiveId));
     if (it == m_archives.end()) return std::nullopt;
@@ -673,6 +690,7 @@ std::optional<domain::engineering::ReleaseArchiveRecord> ReleaseRepository::getR
 std::optional<domain::engineering::ReleaseArchiveRecord> ReleaseRepository::findArchiveByReleaseId(
     std::string_view releaseId) const
 {
+    std::lock_guard<std::mutex> lock(m_mutex);
     for (const auto& [_, a] : m_archives) {
         if (a.releaseId == releaseId) return a;
     }

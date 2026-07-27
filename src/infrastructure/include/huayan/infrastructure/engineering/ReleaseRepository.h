@@ -3,6 +3,7 @@
 #include <huayan/application/engineering/IReleaseRepository.h>
 
 #include <filesystem>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 
@@ -67,6 +68,8 @@ private:
     std::unordered_map<std::string, domain::engineering::ReleaseExecution> m_executions;
     std::unordered_map<std::string, domain::engineering::ReleaseResult> m_results;
     std::unordered_map<std::string, domain::engineering::ReleaseArchiveRecord> m_archives;
+
+    mutable std::mutex m_mutex;
 
     void loadFromDisk();
 

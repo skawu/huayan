@@ -3,6 +3,7 @@
 #include <huayan/application/engineering/IPackageRepository.h>
 
 #include <filesystem>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 
@@ -51,6 +52,8 @@ private:
     std::filesystem::path m_exportRoot;
     std::unordered_map<std::string, domain::engineering::RuntimePackage> m_packages;
     std::unordered_map<std::string, domain::engineering::PackageBuildRecord> m_buildRecords;
+
+    mutable std::mutex m_mutex;
 
     void loadFromDisk();
     void flushPackage(const domain::engineering::RuntimePackage& pkg) const;
