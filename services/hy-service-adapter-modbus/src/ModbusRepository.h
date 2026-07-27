@@ -45,7 +45,7 @@ private:
     void closeConnection(std::string_view deviceId);
     int resolveFunctionCode(int fc) const;
 
-    mutable std::mutex m_mutex;
+    mutable std::recursive_mutex m_mutex;
     std::map<std::string, domain::adapter::ModbusDevice> m_devices;
     std::map<std::string, domain::adapter::ModbusRegister> m_registers;
     mutable std::map<std::string, domain::adapter::ModbusValue> m_values;

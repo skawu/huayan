@@ -1,7 +1,6 @@
 #include "ModbusRepository.h"
 #include "ModbusServiceImpl.h"
 #include <huayan/domain/adapter/AdapterModels.h>
-#include <cassert>
 #include <iostream>
 #include <memory>
 using namespace huayan::domain::adapter;
