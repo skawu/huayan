@@ -1,4 +1,8 @@
-add_executable(hy-service-runtime-engine src/main.cpp)
+add_executable(hy-service-runtime-engine
+    src/main.cpp
+    src/RuntimeRepository.cpp
+    src/RuntimeServiceImpl.cpp
+)
 target_include_directories(hy-service-runtime-engine PRIVATE src ${CMAKE_SOURCE_DIR}/src/domain/include)
 target_compile_features(hy-service-runtime-engine PRIVATE cxx_std_20)
 install(TARGETS hy-service-runtime-engine RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

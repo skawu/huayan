@@ -1,4 +1,6 @@
 #include <huayan/domain/runtime/RuntimeModels.h>
+#include "BindingRepository.h"
+#include "BindingServiceImpl.h"
 #include <atomic>
 #include <chrono>
 #include <csignal>
@@ -6,6 +8,8 @@
 #include <iostream>
 #include <string>
 #include <thread>
+#include <memory>
+#include <filesystem>
 
 namespace {
 std::atomic_bool g_running{true};
@@ -45,6 +49,10 @@ int main(int argc, char** argv) {
         auto cfg = loadConfig();
         if (pc) { printConfig(cfg); return 0; }
         if (hc) { std::cout << cfg.serviceName << " health=ready\n"; return 0; }
+
+        auto repo = std::make_shared<huayan::infrastructure::runtime::BindingRepository>(cfg.bindingRoot);
+        auto svc  = std::make_shared<huayan::infrastructure::runtime::BindingServiceImpl>(repo);
+
         std::signal(SIGINT, handleSignal); std::signal(SIGTERM, handleSignal);
         std::cout << cfg.serviceName << " status=ready\n";
         while (g_running) std::this_thread::sleep_for(std::chrono::milliseconds(200));

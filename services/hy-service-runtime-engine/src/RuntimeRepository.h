@@ -44,4 +44,9 @@ private:
     }
 };
 
+// 别名：RuntimeServiceImpl 使用 RuntimeRepository 作为类型名
+// TODO：后续扩展 RuntimeEngineRepository 方法（loadPackage / registerAction / evaluateRule 等）
+//       后移除此别名，改为直接实现完整 RuntimeRepository
+using RuntimeRepository = RuntimeEngineRepository;
+
 }  // namespace huayan::infrastructure::runtime
