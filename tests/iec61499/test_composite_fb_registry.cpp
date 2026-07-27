@@ -53,13 +53,13 @@ CompositeFBTypeDefinition TestCompositeFBRegistry::createMotorControlDef()
 
     // 事件端口
     def.meta.eventInputs.append(
-        {QStringLiteral("START"), QStringLiteral("event"), QStringLiteral()});
+        {QStringLiteral("START"), QStringLiteral("event"), QString()});
     def.meta.eventInputs.append(
-        {QStringLiteral("STOP"),  QStringLiteral("event"), QStringLiteral()});
+        {QStringLiteral("STOP"),  QStringLiteral("event"), QString()});
     def.meta.eventOutputs.append(
-        {QStringLiteral("RUNNING"), QStringLiteral("event"), QStringLiteral()});
+        {QStringLiteral("RUNNING"), QStringLiteral("event"), QString()});
     def.meta.eventOutputs.append(
-        {QStringLiteral("STOPPED"), QStringLiteral("event"), QStringLiteral()});
+        {QStringLiteral("STOPPED"), QStringLiteral("event"), QString()});
 
     // 数据端口
     def.meta.dataInputs.append(
@@ -214,9 +214,9 @@ void TestCompositeFBRegistry::testBasicAndCompositeCoexist()
     basicDef.typeName = QStringLiteral("TestBasicBlock");
     basicDef.category = QStringLiteral("basic");
     basicDef.eventInputs.append(
-        {QStringLiteral("EI1"), QStringLiteral("event"), QStringLiteral()});
+        {QStringLiteral("EI1"), QStringLiteral("event"), QString()});
     basicDef.eventOutputs.append(
-        {QStringLiteral("EO1"), QStringLiteral("event"), QStringLiteral()});
+        {QStringLiteral("EO1"), QStringLiteral("event"), QString()});
     reg.registerType(basicDef);
 
     // ── 2. 注册 Composite 类型 ───────────────────────────────
@@ -224,7 +224,7 @@ void TestCompositeFBRegistry::testBasicAndCompositeCoexist()
     compositeDef.meta.typeName = QString::fromLatin1(COMPOSITE_TYPE_NAME);
     compositeDef.meta.category = QStringLiteral("composite");
     compositeDef.meta.eventInputs.append(
-        {QStringLiteral("START"), QStringLiteral("event"), QStringLiteral()});
+        {QStringLiteral("START"), QStringLiteral("event"), QString()});
     compositeDef.internalNetwork.children = {
         {QStringLiteral("fb1"), QStringLiteral("TestBasicBlock")}
     };
@@ -272,7 +272,7 @@ void TestCompositeFBRegistry::testCompositeDefinitionsVector()
     def1.meta.typeName = tn1;
     def1.meta.category = QStringLiteral("composite");
     def1.meta.eventInputs.append(
-        {QStringLiteral("START"), QStringLiteral("event"), QStringLiteral()});
+        {QStringLiteral("START"), QStringLiteral("event"), QString()});
     def1.internalNetwork.children = {
         {QStringLiteral("fb1"), QStringLiteral("AIBlock")}
     };
@@ -282,7 +282,7 @@ void TestCompositeFBRegistry::testCompositeDefinitionsVector()
     def2.meta.typeName = tn2;
     def2.meta.category = QStringLiteral("composite");
     def2.meta.eventInputs.append(
-        {QStringLiteral("CHECK"), QStringLiteral("event"), QStringLiteral()});
+        {QStringLiteral("CHECK"), QStringLiteral("event"), QString()});
     def2.internalNetwork.children = {
         {QStringLiteral("fb1"), QStringLiteral("DIBlock")}
     };

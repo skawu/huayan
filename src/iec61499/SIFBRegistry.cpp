@@ -68,9 +68,9 @@ QVector<FBTypeDefinition> SIFBRegistry::builtInTypes() const
         ai.typeName = QStringLiteral("AIBlock");
         ai.category = QStringLiteral("basic");
 
-        ai.eventInputs.append({QStringLiteral("UPDATE"),  QStringLiteral("event"), QStringLiteral()});
-        ai.eventOutputs.append({QStringLiteral("UPDATED"), QStringLiteral("event"), QStringLiteral()});
-        ai.eventOutputs.append({QStringLiteral("ERROR"),   QStringLiteral("event"), QStringLiteral()});
+        ai.eventInputs.append({QStringLiteral("UPDATE"),  QStringLiteral("event"), QString()});
+        ai.eventOutputs.append({QStringLiteral("UPDATED"), QStringLiteral("event"), QString()});
+        ai.eventOutputs.append({QStringLiteral("ERROR"),   QStringLiteral("event"), QString()});
 
         ai.dataInputs.append({QStringLiteral("SCALING_MIN"), QStringLiteral("data"), QStringLiteral("REAL")});
         ai.dataInputs.append({QStringLiteral("SCALING_MAX"), QStringLiteral("data"), QStringLiteral("REAL")});
@@ -89,9 +89,9 @@ QVector<FBTypeDefinition> SIFBRegistry::builtInTypes() const
         ao.typeName = QStringLiteral("AOBlock");
         ao.category = QStringLiteral("basic");
 
-        ao.eventInputs.append({QStringLiteral("WRITE"),  QStringLiteral("event"), QStringLiteral()});
-        ao.eventOutputs.append({QStringLiteral("WRITTEN"), QStringLiteral("event"), QStringLiteral()});
-        ao.eventOutputs.append({QStringLiteral("ERROR"),   QStringLiteral("event"), QStringLiteral()});
+        ao.eventInputs.append({QStringLiteral("WRITE"),  QStringLiteral("event"), QString()});
+        ao.eventOutputs.append({QStringLiteral("WRITTEN"), QStringLiteral("event"), QString()});
+        ao.eventOutputs.append({QStringLiteral("ERROR"),   QStringLiteral("event"), QString()});
 
         ao.dataInputs.append({QStringLiteral("VALUE"),       QStringLiteral("data"), QStringLiteral("REAL")});
         ao.dataInputs.append({QStringLiteral("RANGE_MIN"),   QStringLiteral("data"), QStringLiteral("REAL")});
@@ -110,9 +110,9 @@ QVector<FBTypeDefinition> SIFBRegistry::builtInTypes() const
         di.typeName = QStringLiteral("DIBlock");
         di.category = QStringLiteral("basic");
 
-        di.eventInputs.append({QStringLiteral("UPDATE"),  QStringLiteral("event"), QStringLiteral()});
-        di.eventOutputs.append({QStringLiteral("UPDATED"), QStringLiteral("event"), QStringLiteral()});
-        di.eventOutputs.append({QStringLiteral("ERROR"),   QStringLiteral("event"), QStringLiteral()});
+        di.eventInputs.append({QStringLiteral("UPDATE"),  QStringLiteral("event"), QString()});
+        di.eventOutputs.append({QStringLiteral("UPDATED"), QStringLiteral("event"), QString()});
+        di.eventOutputs.append({QStringLiteral("ERROR"),   QStringLiteral("event"), QString()});
 
         di.dataInputs.append({QStringLiteral("DEBOUNCE_MS"), QStringLiteral("data"), QStringLiteral("INT")});
         di.dataInputs.append({QStringLiteral("INVERT"),      QStringLiteral("data"), QStringLiteral("BOOL")});
@@ -130,9 +130,9 @@ QVector<FBTypeDefinition> SIFBRegistry::builtInTypes() const
         dout.typeName = QStringLiteral("DOBlock");
         dout.category = QStringLiteral("basic");
 
-        dout.eventInputs.append({QStringLiteral("WRITE"),  QStringLiteral("event"), QStringLiteral()});
-        dout.eventOutputs.append({QStringLiteral("WRITTEN"), QStringLiteral("event"), QStringLiteral()});
-        dout.eventOutputs.append({QStringLiteral("ERROR"),   QStringLiteral("event"), QStringLiteral()});
+        dout.eventInputs.append({QStringLiteral("WRITE"),  QStringLiteral("event"), QString()});
+        dout.eventOutputs.append({QStringLiteral("WRITTEN"), QStringLiteral("event"), QString()});
+        dout.eventOutputs.append({QStringLiteral("ERROR"),   QStringLiteral("event"), QString()});
 
         dout.dataInputs.append({QStringLiteral("VALUE"),         QStringLiteral("data"), QStringLiteral("BOOL")});
         dout.dataInputs.append({QStringLiteral("INVERT"),        QStringLiteral("data"), QStringLiteral("BOOL")});
