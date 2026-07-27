@@ -48,6 +48,12 @@ if(HUAYAN_BUILD_SERVICE_SKELETONS AND NOT HUAYAN_BUILD_PLATFORM_CORE)
     message(FATAL_ERROR "HUAYAN_BUILD_SERVICE_SKELETONS requires HUAYAN_BUILD_PLATFORM_CORE")
 endif()
 
+# enable_testing() 必须先于所有 add_subdirectory 调用，
+# 否则先加入的子目录（如 services/）中的 add_test 不会注册进 ctest。
+if(HUAYAN_BUILD_TESTS)
+    enable_testing()
+endif()
+
 # ── Qt6（仅 Designer / Runtime 等界面目标需要）────────────
 set(HUAYAN_HAS_QT OFF)
 if(HUAYAN_BUILD_CORE)
@@ -197,8 +203,8 @@ if(HUAYAN_BUILD_SERVICE_SKELETONS)
 endif()
 
 # ── 单元测试 ───────────────────────────────────────────────
+# 注：enable_testing() 已在文件前部（add_subdirectory 之前）调用。
 if(HUAYAN_BUILD_TESTS)
-    enable_testing()
     if(HUAYAN_BUILD_PLATFORM_CORE)
         add_subdirectory(tests/v0_2)
         add_subdirectory(tests/assets)

@@ -103,10 +103,9 @@ target_include_directories(test_hy_roundtrip
 )
 
 # NOTE(V0.3 apps migration):
-# test_runtime_integration.cpp includes core/iec61499/IEC61499RuntimeManager.h,
-# but that Runtime Manager source/header is not present in the repository.
-# The historical target is intentionally disabled until the Runtime Manager is
-# restored or replaced by the Project Model Engine based runtime path.
+# test_runtime_integration.cpp 依赖仓库中不存在的 IEC61499RuntimeManager.h，
+# 已迁移至 archive/services-legacy/tests-iec61499-test_runtime_integration.cpp。
+# Runtime Manager 恢复或由 Project Model Engine 运行时路径替代后再回迁。
 
 # ═══════════════════════════════════════════════════════════
 #  Composite FB 类型 / 运行时 / 注册 / 适配器 测试（Task 6）
