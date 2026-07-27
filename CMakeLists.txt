@@ -4,6 +4,11 @@ project(HuayanSCADA VERSION 1.0.0.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# MSVC 源码包含中文，强制 UTF-8 编译避免 "字符串字面量中的换行符" 错误
+if(MSVC)
+    add_compile_options(/utf-8)
+endif()
+
 include(GNUInstallDirs)
 
 if(DEFINED ENV{QTDIR})
