@@ -46,6 +46,9 @@ Makefile
 CPackConfig.cmake
 CPackSourceConfig.cmake
 *.cmake
+# 保留 cmake/ 下的项目级依赖模块（受控第三方依赖接入，需纳入版本控制）
+!cmake/*.cmake
+
 
 # QML 插件产物
 qml/plugins/**/*.so
