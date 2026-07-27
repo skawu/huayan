@@ -15,8 +15,10 @@ namespace huayan::infrastructure::runtime {
 /// @brief 运行引擎仓储 — 统一管理实例/状态/规则/动作
 class RuntimeRepository {
 public:
-    explicit RuntimeRepository(std::filesystem::path instancesRoot, std::filesystem::path contextsRoot)
-        : m_instancesRoot(std::move(instancesRoot)), m_contextsRoot(std::move(contextsRoot))
+    explicit RuntimeRepository(std::filesystem::path instancesRoot,
+                               std::filesystem::path contextsRoot)
+        : m_instancesRoot(std::move(instancesRoot)),
+          m_contextsRoot(std::move(contextsRoot))
     {
         std::filesystem::create_directories(m_instancesRoot);
         std::filesystem::create_directories(m_contextsRoot);
