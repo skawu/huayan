@@ -18,7 +18,7 @@ public:
     ProjectServiceImpl(const ProjectServiceImpl&) = delete;
     ProjectServiceImpl& operator=(const ProjectServiceImpl&) = delete;
 
-    // ── IProjectService ────────────────────────────────────
+    // -- IProjectService ------------------------------------
 
     domain::engineering::ProjectMetadata createProject(
         std::string_view name,
