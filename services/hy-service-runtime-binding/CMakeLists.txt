@@ -5,6 +5,7 @@ add_executable(hy-service-runtime-binding
 )
 target_include_directories(hy-service-runtime-binding PRIVATE src ${CMAKE_SOURCE_DIR}/src/domain/include)
 target_compile_features(hy-service-runtime-binding PRIVATE cxx_std_20)
+target_link_libraries(hy-service-runtime-binding PRIVATE hy_foundation)
 install(TARGETS hy-service-runtime-binding RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES config/default.json DESTINATION ${CMAKE_INSTALL_SYSCONFDIR}/huayan/hy-service-runtime-binding)
 if(HUAYAN_BUILD_TESTS)

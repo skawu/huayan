@@ -1,6 +1,7 @@
 #include <huayan/domain/runtime/RuntimeModels.h>
 #include "RuntimeRepository.h"
 #include "RuntimeServiceImpl.h"
+#include <huayan/foundation/config/ServiceConfig.h>
 #include <atomic>
 #include <chrono>
 #include <csignal>
@@ -14,10 +15,6 @@
 namespace {
 std::atomic_bool g_running{true};
 void handleSignal(int) { g_running = false; }
-std::string envOrDefault(const char* name, const std::string& fallback) {
-    const char* value = std::getenv(name);
-    return (value && *value) ? value : fallback;
-}
 struct ServiceConfig {
     std::string serviceName{"hy-service-runtime-engine"};
     std::string runtimeRoot{"/userdata/huayan/runtime/engine"};
@@ -28,12 +25,19 @@ struct ServiceConfig {
     std::string logLevel{"info"};
 };
 ServiceConfig loadConfig() {
+    using huayan::foundation::config::ServiceConfigProvider;
+    ServiceConfigProvider provider;
     ServiceConfig c;
-    c.runtimeRoot = envOrDefault("HUAYAN_RUNTIME_ENGINE_ROOT", c.runtimeRoot);
-    c.instanceRoot = envOrDefault("HUAYAN_RUNTIME_ENGINE_INSTANCE_ROOT", c.instanceRoot);
-    c.contextRoot = envOrDefault("HUAYAN_RUNTIME_ENGINE_CONTEXT_ROOT", c.contextRoot);
-    c.tempRoot = envOrDefault("HUAYAN_RUNTIME_ENGINE_TEMP_ROOT", c.tempRoot);
-    c.logLevel = envOrDefault("HUAYAN_RUNTIME_ENGINE_LOG_LEVEL", c.logLevel);
+    c.runtimeRoot = provider.get("runtime.engine.runtimeRoot",
+        "HUAYAN_RUNTIME_ENGINE_ROOT", c.runtimeRoot);
+    c.instanceRoot = provider.get("runtime.engine.instanceRoot",
+        "HUAYAN_RUNTIME_ENGINE_INSTANCE_ROOT", c.instanceRoot);
+    c.contextRoot = provider.get("runtime.engine.contextRoot",
+        "HUAYAN_RUNTIME_ENGINE_CONTEXT_ROOT", c.contextRoot);
+    c.tempRoot = provider.get("runtime.engine.tempRoot",
+        "HUAYAN_RUNTIME_ENGINE_TEMP_ROOT", c.tempRoot);
+    c.logLevel = provider.get("runtime.engine.logLevel",
+        "HUAYAN_RUNTIME_ENGINE_LOG_LEVEL", c.logLevel);
     return c;
 }
 void printConfig(const ServiceConfig& c) {
@@ -48,19 +52,15 @@ void printConfig(const ServiceConfig& c) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    bool hc = false, pc = false;
-    for (int i = 1; i < argc; ++i) {
-        std::string a{argv[i]};
-        if (a == "--health-check") hc = true;
-        else if (a == "--print-config") pc = true;
-    }
+    using huayan::foundation::config::parseServiceCli;
+    const auto cli = parseServiceCli(argc, argv);
     try {
         auto cfg = loadConfig();
-        if (pc) {
+        if (cli.printConfig) {
             printConfig(cfg);
             return 0;
         }
-        if (hc) {
+        if (cli.healthCheck) {
             std::cout << cfg.serviceName << " health=ready\n";
             return 0;
         }

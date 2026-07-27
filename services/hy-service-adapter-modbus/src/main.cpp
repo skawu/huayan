@@ -1,8 +1,10 @@
 // hy-service-adapter-modbus 服务入口
-// 职责：配置加载（环境变量）、Repository/Service 装配、生命周期编排（信号退出）。
-// 样板参照 services/hy-service-runtime-engine/src/main.cpp。
+// 职责：配置加载（环境变量 + 可选 JSON 文件）、Repository/Service 装配、生命周期编排（信号退出）。
+// 配置加载器：huayan::foundation::config::ServiceConfigProvider（基于 rapidjson）。
 #include "ModbusRepository.h"
 #include "ModbusServiceImpl.h"
+#include <huayan/foundation/config/ServiceConfig.h>
+
 #include <atomic>
 #include <chrono>
 #include <csignal>
@@ -16,11 +18,6 @@ namespace {
 std::atomic_bool g_running{true};
 void handleSignal(int) { g_running = false; }
 
-std::string envOrDefault(const char* name, const std::string& fallback) {
-    const char* value = std::getenv(name);
-    return (value && *value) ? value : fallback;
-}
-
 struct ServiceConfig {
     std::string serviceName{"hy-service-adapter-modbus"};
     std::string deviceHost;          // 为空表示不自动接入设备
@@ -31,16 +28,20 @@ struct ServiceConfig {
 };
 
 ServiceConfig loadConfig() {
+    using huayan::foundation::config::ServiceConfigProvider;
+    ServiceConfigProvider provider;
     ServiceConfig c;
-    c.deviceHost = envOrDefault("HUAYAN_ADAPTER_MODBUS_DEVICE_HOST", c.deviceHost);
-    try {
-        c.slaveId = std::stoi(envOrDefault("HUAYAN_ADAPTER_MODBUS_SLAVE_ID",
-                                           std::to_string(c.slaveId)));
-        c.reconnectIntervalSec = std::stoi(envOrDefault("HUAYAN_ADAPTER_MODBUS_RECONNECT_SEC",
-                                                        std::to_string(c.reconnectIntervalSec)));
-    } catch (const std::exception&) { /* 非法数字保留默认值 */ }
-    c.tcp = envOrDefault("HUAYAN_ADAPTER_MODBUS_MODE", "tcp") != "rtu";
-    c.logLevel = envOrDefault("HUAYAN_ADAPTER_MODBUS_LOG_LEVEL", c.logLevel);
+    c.deviceHost = provider.get("adapter.modbus.deviceHost",
+        "HUAYAN_ADAPTER_MODBUS_DEVICE_HOST", c.deviceHost);
+    c.slaveId = static_cast<int>(provider.getInt("adapter.modbus.slaveId",
+        "HUAYAN_ADAPTER_MODBUS_SLAVE_ID", c.slaveId));
+    c.reconnectIntervalSec = static_cast<int>(provider.getInt(
+        "adapter.modbus.reconnectIntervalSec",
+        "HUAYAN_ADAPTER_MODBUS_RECONNECT_SEC", c.reconnectIntervalSec));
+    c.tcp = provider.get("adapter.modbus.mode",
+        "HUAYAN_ADAPTER_MODBUS_MODE", "tcp") != "rtu";
+    c.logLevel = provider.get("adapter.modbus.logLevel",
+        "HUAYAN_ADAPTER_MODBUS_LOG_LEVEL", c.logLevel);
     return c;
 }
 
@@ -55,16 +56,12 @@ void printConfig(const ServiceConfig& c) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    bool hc = false, pc = false;
-    for (int i = 1; i < argc; ++i) {
-        std::string a{argv[i]};
-        if (a == "--health-check") hc = true;
-        else if (a == "--print-config") pc = true;
-    }
+    using huayan::foundation::config::parseServiceCli;
+    const auto cli = parseServiceCli(argc, argv);
     try {
         auto cfg = loadConfig();
-        if (pc) { printConfig(cfg); return 0; }
-        if (hc) { std::cout << cfg.serviceName << " health=ready\n"; return 0; }
+        if (cli.printConfig) { printConfig(cfg); return 0; }
+        if (cli.healthCheck) { std::cout << cfg.serviceName << " health=ready\n"; return 0; }
 
         auto repo = std::make_shared<huayan::infrastructure::adapter::ModbusRepository>();
         auto svc  = std::make_shared<huayan::infrastructure::adapter::ModbusServiceImpl>(repo);

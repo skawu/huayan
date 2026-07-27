@@ -1,6 +1,7 @@
 #include "ReleaseServiceImpl.h"
 
 #include <huayan/infrastructure/engineering/ReleaseRepository.h>
+#include <huayan/foundation/config/ServiceConfig.h>
 
 #include <atomic>
 #include <chrono>
@@ -16,12 +17,6 @@ namespace {
 
 std::atomic_bool g_running{true};
 void handleSignal(int) { g_running = false; }
-
-std::string envOrDefault(const char* name, const std::string& fallback)
-{
-    const char* value = std::getenv(name);
-    return (value && *value) ? value : fallback;
-}
 
 struct ServiceConfig {
     std::string serviceName{"hy-service-engineering-release"};
@@ -39,15 +34,25 @@ struct ServiceConfig {
 
 ServiceConfig loadConfig()
 {
+    using huayan::foundation::config::ServiceConfigProvider;
+    ServiceConfigProvider provider;
     ServiceConfig config;
-    config.releaseRoot = envOrDefault("HUAYAN_RELEASE_ROOT", config.releaseRoot);
-    config.ticketRoot = envOrDefault("HUAYAN_RELEASE_TICKET_ROOT", config.ticketRoot);
-    config.approvalRoot = envOrDefault("HUAYAN_RELEASE_APPROVAL_ROOT", config.approvalRoot);
-    config.batchRoot = envOrDefault("HUAYAN_RELEASE_BATCH_ROOT", config.batchRoot);
-    config.executionRoot = envOrDefault("HUAYAN_RELEASE_EXECUTION_ROOT", config.executionRoot);
-    config.archiveRoot = envOrDefault("HUAYAN_RELEASE_ARCHIVE_ROOT", config.archiveRoot);
-    config.tempRoot = envOrDefault("HUAYAN_RELEASE_TEMP_ROOT", config.tempRoot);
-    config.logLevel = envOrDefault("HUAYAN_RELEASE_LOG_LEVEL", config.logLevel);
+    config.releaseRoot = provider.get("release.releaseRoot",
+        "HUAYAN_RELEASE_ROOT", config.releaseRoot);
+    config.ticketRoot = provider.get("release.ticketRoot",
+        "HUAYAN_RELEASE_TICKET_ROOT", config.ticketRoot);
+    config.approvalRoot = provider.get("release.approvalRoot",
+        "HUAYAN_RELEASE_APPROVAL_ROOT", config.approvalRoot);
+    config.batchRoot = provider.get("release.batchRoot",
+        "HUAYAN_RELEASE_BATCH_ROOT", config.batchRoot);
+    config.executionRoot = provider.get("release.executionRoot",
+        "HUAYAN_RELEASE_EXECUTION_ROOT", config.executionRoot);
+    config.archiveRoot = provider.get("release.archiveRoot",
+        "HUAYAN_RELEASE_ARCHIVE_ROOT", config.archiveRoot);
+    config.tempRoot = provider.get("release.tempRoot",
+        "HUAYAN_RELEASE_TEMP_ROOT", config.tempRoot);
+    config.logLevel = provider.get("release.logLevel",
+        "HUAYAN_RELEASE_LOG_LEVEL", config.logLevel);
     return config;
 }
 
@@ -70,17 +75,12 @@ void printConfig(const ServiceConfig& config)
 
 int main(int argc, char** argv)
 {
-    bool healthCheck = false;
-    bool printConfigOnly = false;
-    for (int i = 1; i < argc; ++i) {
-        std::string arg{argv[i]};
-        if (arg == "--health-check") healthCheck = true;
-        else if (arg == "--print-config") printConfigOnly = true;
-    }
+    using huayan::foundation::config::parseServiceCli;
+    const auto cli = parseServiceCli(argc, argv);
 
     try {
         const auto config = loadConfig();
-        if (printConfigOnly) {
+        if (cli.printConfig) {
             printConfig(config);
             return 0;
         }
@@ -122,7 +122,7 @@ int main(int argc, char** argv)
             std::make_unique<StubPackageClient>(),
             std::make_unique<StubDeploymentClient>());
 
-        if (healthCheck) {
+        if (cli.healthCheck) {
             std::cout << config.serviceName << " health=ready\n";
             return 0;
         }

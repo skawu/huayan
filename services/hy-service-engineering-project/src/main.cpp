@@ -9,8 +9,9 @@
 
 #include "ProjectServiceImpl.h"
 
+#include <huayan/foundation/config/ServiceConfig.h>
+
 #include <csignal>
-#include <cstdlib>
 #include <filesystem>
 #include <iostream>
 #include <string>
@@ -24,12 +25,6 @@ volatile std::sig_atomic_t g_shutdown = 0;
 void signalHandler(int)
 {
     g_shutdown = 1;
-}
-
-std::string getEnvOrDefault(std::string_view key, std::string_view defaultVal)
-{
-    const char* val = std::getenv(key.data());
-    return val ? std::string(val) : std::string(defaultVal);
 }
 
 void printBanner()
@@ -52,24 +47,19 @@ void printBanner()
 
 int main(int argc, char* argv[])
 {
-    // ── 解析命令行参数 ────────────────────────────────────
-    bool healthCheck = false;
-    bool printConfig = false;
-
-    for (int i = 1; i < argc; ++i) {
-        std::string arg(argv[i]);
-        if (arg == "--health-check") healthCheck = true;
-        else if (arg == "--print-config") printConfig = true;
-    }
+    using huayan::foundation::config::parseServiceCli;
+    using huayan::foundation::config::ServiceConfigProvider;
+    const auto cli = parseServiceCli(argc, argv);
 
     // ── 加载配置 ──────────────────────────────────────────
-    const auto storageRoot = getEnvOrDefault(
-        "HY_PROJECT_STORAGE_ROOT", "/userdata/huayan/projects");
+    // 环境变量为主，可选 HUAYAN_CONFIG_FILE JSON 覆盖（支持 ${ENV} 展开）。
+    ServiceConfigProvider provider;
+    const auto storageRoot = provider.get(
+        "storageRoot", "HY_PROJECT_STORAGE_ROOT", "/userdata/huayan/projects");
+    const auto snapshotRoot = provider.get(
+        "snapshotRoot", "HY_SNAPSHOT_OUTPUT_ROOT", "/userdata/huayan/snapshots");
 
-    const auto snapshotRoot = getEnvOrDefault(
-        "HY_SNAPSHOT_OUTPUT_ROOT", "/userdata/huayan/snapshots");
-
-    if (printConfig) {
+    if (cli.printConfig) {
         std::cout << "serviceName=hy-service-engineering-project\n"
                   << "storageRoot=" << storageRoot << "\n"
                   << "snapshotRoot=" << snapshotRoot << "\n"
@@ -93,7 +83,7 @@ int main(int argc, char* argv[])
         std::cout << "[status] Ready — 服务已就绪\n" << std::endl;
 
         // ── health-check 模式 ─────────────────────────────
-        if (healthCheck) {
+        if (cli.healthCheck) {
             std::cout << "[health] OK\n";
             return 0;
         }

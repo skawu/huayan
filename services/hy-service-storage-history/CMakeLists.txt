@@ -7,6 +7,7 @@ set(HISTORY_SOURCES
 add_executable(hy-service-storage-history ${HISTORY_SOURCES})
 target_include_directories(hy-service-storage-history PRIVATE src ${CMAKE_SOURCE_DIR}/src/domain/include)
 target_compile_features(hy-service-storage-history PRIVATE cxx_std_20)
+target_link_libraries(hy-service-storage-history PRIVATE hy_foundation)
 install(TARGETS hy-service-storage-history RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES config/default.json DESTINATION ${CMAKE_INSTALL_SYSCONFDIR}/huayan/hy-service-storage-history)
 

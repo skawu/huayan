@@ -1,11 +1,12 @@
 #include "AssetServiceImpl.h"
 
 #include <huayan/infrastructure/engineering/AssetRepository.h>
+#include <huayan/foundation/config/ServiceConfig.h>
 
 #include <atomic>
 #include <chrono>
-#include <cstdlib>
 #include <csignal>
+#include <cstdlib>
 #include <filesystem>
 #include <iostream>
 #include <memory>
@@ -21,15 +22,6 @@ void handleSignal(int)
     g_running = false;
 }
 
-std::string envOrDefault(const char* name, const std::string& fallback)
-{
-    const char* value = std::getenv(name);
-    if (value == nullptr || *value == '\0') {
-        return fallback;
-    }
-    return value;
-}
-
 struct ServiceConfig {
     std::string serviceName{"hy-service-engineering-asset"};
     std::string storageRoot{"/userdata/huayan/assets"};
@@ -43,11 +35,17 @@ struct ServiceConfig {
 
 ServiceConfig loadConfig()
 {
+    using huayan::foundation::config::ServiceConfigProvider;
+    ServiceConfigProvider provider;
     ServiceConfig config;
-    config.storageRoot = envOrDefault("HUAYAN_ASSET_STORAGE_ROOT", config.storageRoot);
-    config.packageRoot = envOrDefault("HUAYAN_ASSET_PACKAGE_ROOT", config.packageRoot);
-    config.tempRoot = envOrDefault("HUAYAN_ASSET_TEMP_ROOT", config.tempRoot);
-    config.logLevel = envOrDefault("HUAYAN_ASSET_LOG_LEVEL", config.logLevel);
+    config.storageRoot = provider.get("asset.storageRoot",
+        "HUAYAN_ASSET_STORAGE_ROOT", config.storageRoot);
+    config.packageRoot = provider.get("asset.packageRoot",
+        "HUAYAN_ASSET_PACKAGE_ROOT", config.packageRoot);
+    config.tempRoot = provider.get("asset.tempRoot",
+        "HUAYAN_ASSET_TEMP_ROOT", config.tempRoot);
+    config.logLevel = provider.get("asset.logLevel",
+        "HUAYAN_ASSET_LOG_LEVEL", config.logLevel);
     return config;
 }
 
@@ -67,20 +65,12 @@ void printConfig(const ServiceConfig& config)
 
 int main(int argc, char** argv)
 {
-    bool healthCheck = false;
-    bool printConfigOnly = false;
-    for (int i = 1; i < argc; ++i) {
-        const std::string arg{argv[i]};
-        if (arg == "--health-check") {
-            healthCheck = true;
-        } else if (arg == "--print-config") {
-            printConfigOnly = true;
-        }
-    }
+    using huayan::foundation::config::parseServiceCli;
+    const auto cli = parseServiceCli(argc, argv);
 
     try {
         const auto config = loadConfig();
-        if (printConfigOnly) {
+        if (cli.printConfig) {
             printConfig(config);
             return 0;
         }
@@ -89,7 +79,7 @@ int main(int argc, char** argv)
             std::filesystem::path(config.storageRoot));
         huayan::service::engineeringasset::AssetServiceImpl service(std::move(repository));
 
-        if (healthCheck) {
+        if (cli.healthCheck) {
             std::cout << config.serviceName << " health=ready\n";
             return 0;
         }
