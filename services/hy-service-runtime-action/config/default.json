@@ -1,9 +1,0 @@
-{
-  "serviceName": "hy-service-runtime-action",
-  "actionRoot": "/userdata/huayan/runtime/action",
-  "executionRoot": "/userdata/huayan/runtime/action/executions",
-  "tempRoot": "/userdata/huayan/temp/runtime-action",
-  "actionTimeoutSec": 30,
-  "healthCheckEnabled": true,
-  "logLevel": "info"
-}

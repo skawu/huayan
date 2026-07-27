@@ -1,8 +1,0 @@
-{
-  "serviceName": "hy-service-runtime-rule",
-  "ruleRoot": "/userdata/huayan/runtime/rule",
-  "evaluationRoot": "/userdata/huayan/runtime/rule/evaluations",
-  "tempRoot": "/userdata/huayan/temp/runtime-rule",
-  "healthCheckEnabled": true,
-  "logLevel": "info"
-}

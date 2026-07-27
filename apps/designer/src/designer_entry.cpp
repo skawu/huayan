@@ -22,6 +22,8 @@
 #include "core/services/statictagservice.h"
 #include "core/services/tagservicefactory.h"
 #include "core/widgets/widgetfactory.h"
+#include "core/metadata/componentmetadata.h"
+#include "core/widgets/widgetmetaregistry.h"
 #include "projectdocumentcontroller.h"
 #include "editor/DeviceModelEditorController.h"
 #include "canvas/CanvasController.h"
@@ -163,6 +165,10 @@ int main(int argc, char *argv[]) {
 
     qmlRegisterType<MockTagService>("Huayan.SCADA", 1, 0, "MockTagService");
     qmlRegisterType<StaticTagService>("Huayan.SCADA", 1, 0, "StaticTagService");
+
+    // ADR-HY-001: JSON 资产作为单一真源，启动时加载并覆盖 C++ 内置组件注册
+    ComponentMetadataRegistry::loadBuiltinAssetCatalog();
+    WidgetMetaRegistry::loadBuiltinAssetCatalog();
 
     WidgetFactory widgetFactory(&app);
     ProjectDocumentController projectDocumentController(&app);

@@ -1,47 +1,280 @@
-#include <optional>
 #pragma once
+#include <atomic>
+#include <chrono>
 #include <filesystem>
+#include <map>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
+#include <vector>
 #include <huayan/domain/runtime/RuntimeModels.h>
 
 namespace huayan::infrastructure::runtime {
 
-class RuntimeEngineRepository {
+/// @brief 运行引擎仓储 — 统一管理实例/状态/规则/动作
+class RuntimeRepository {
 public:
-    explicit RuntimeEngineRepository(std::filesystem::path instancesRoot, std::filesystem::path contextsRoot)
-        : m_instancesRoot(std::move(instancesRoot)), m_contextsRoot(std::move(contextsRoot))
+    explicit RuntimeRepository(std::filesystem::path instancesRoot,
+                               std::filesystem::path contextsRoot)
+        : m_instancesRoot(std::move(instancesRoot)),
+          m_contextsRoot(std::move(contextsRoot))
     {
         std::filesystem::create_directories(m_instancesRoot);
         std::filesystem::create_directories(m_contextsRoot);
         loadFromDisk();
     }
 
-    void saveInstance(const domain::runtime::RuntimeInstance& obj) { m_instances[obj.instanceId] = obj; }
+    // ── 实例管理 ──
+    domain::runtime::RuntimeInstance loadPackage(const domain::runtime::RuntimeLoadRequest& req) {
+        validateId(req.packageId, "packageId");
+        domain::runtime::RuntimeInstance inst;
+        inst.instanceId     = makeId("inst");
+        inst.packageId      = req.packageId;
+        inst.packageVersion = "1.0.0";
+        inst.profileId      = req.profileId;
+        inst.status         = "loaded";
+        inst.createdAt      = nowMs();
+        inst.updatedAt      = inst.createdAt;
+        m_instances[inst.instanceId] = inst;
+
+        domain::runtime::RuntimeStatus st;
+        st.instanceId    = inst.instanceId;
+        st.status        = "loaded";
+        st.currentState  = "ready";
+        st.updatedAt     = inst.createdAt;
+        m_statuses[inst.instanceId] = st;
+
+        return inst;
+    }
+
     std::optional<domain::runtime::RuntimeInstance> getInstance(std::string_view id) const {
         validateId(id, "instanceId");
         auto it = m_instances.find(std::string(id));
-        if (it == m_instances.end()) return std::nullopt;
-        return it->second;
+        return (it != m_instances.end()) ? std::optional{it->second} : std::nullopt;
     }
+
     std::vector<domain::runtime::RuntimeInstance> listInstances() const {
         std::vector<domain::runtime::RuntimeInstance> result;
         for (const auto& [_, v] : m_instances) result.push_back(v);
         return result;
     }
 
-private:
-    std::filesystem::path m_instancesRoot;
-    std::filesystem::path m_contextsRoot;
-    std::unordered_map<std::string, domain::runtime::RuntimeInstance> m_instances;
+    domain::runtime::RuntimeStatus getStatus(std::string_view instanceId) const {
+        validateId(instanceId, "instanceId");
+        auto it = m_statuses.find(std::string(instanceId));
+        if (it != m_statuses.end()) return it->second;
+        return domain::runtime::RuntimeStatus{std::string(instanceId)};
+    }
 
-    void loadFromDisk() { m_instances.clear(); }
+    bool stopInstance(std::string_view instanceId) {
+        validateId(instanceId, "instanceId");
+        auto it = m_instances.find(std::string(instanceId));
+        if (it == m_instances.end()) return false;
+        it->second.status  = "stopped";
+        it->second.updatedAt = nowMs();
+
+        auto stIt = m_statuses.find(std::string(instanceId));
+        if (stIt != m_statuses.end()) {
+            stIt->second.status    = "stopped";
+            stIt->second.updatedAt = it->second.updatedAt;
+        }
+        return true;
+    }
+
+    bool unloadInstance(std::string_view instanceId) {
+        validateId(instanceId, "instanceId");
+        auto it = m_instances.find(std::string(instanceId));
+        if (it == m_instances.end()) return false;
+        it->second.status    = "unloaded";
+        it->second.updatedAt = nowMs();
+
+        auto stIt = m_statuses.find(std::string(instanceId));
+        if (stIt != m_statuses.end()) {
+            stIt->second.status    = "unloaded";
+            stIt->second.updatedAt = it->second.updatedAt;
+        }
+        return true;
+    }
+
+    // ── 状态操作 ──
+    void setStateValue(const domain::runtime::RuntimeStateValue& val) {
+        auto key = stateKey(val.instanceId, val.name);
+        m_stateTable[key] = val;
+    }
+
+    std::optional<domain::runtime::RuntimeStateValue> getStateValue(
+        std::string_view instanceId, std::string_view name) const
+    {
+        auto key = stateKey(instanceId, name);
+        auto it  = m_stateTable.find(key);
+        return (it != m_stateTable.end()) ? std::optional{it->second} : std::nullopt;
+    }
+
+    // ── 规则 ──
+    void registerRule(const domain::runtime::RuntimeRule& rule) {
+        m_rules[rule.ruleId] = rule;
+    }
+
+    std::optional<domain::runtime::RuntimeRule> getRule(std::string_view ruleId) const {
+        auto it = m_rules.find(std::string(ruleId));
+        return (it != m_rules.end()) ? std::optional{it->second} : std::nullopt;
+    }
+
+    std::vector<domain::runtime::RuntimeRule> listRules() const {
+        std::vector<domain::runtime::RuntimeRule> result;
+        for (const auto& [_, v] : m_rules) result.push_back(v);
+        return result;
+    }
+
+    domain::runtime::RuleEvaluationResult evaluateRule(
+        const domain::runtime::RuleEvaluationRequest& req)
+    {
+        domain::runtime::RuleEvaluationResult result;
+        result.evaluationId = makeId("eval");
+        result.ruleId       = req.ruleId;
+        result.evaluatedAt  = nowMs();
+
+        auto ruleIt = m_rules.find(req.ruleId);
+        if (ruleIt == m_rules.end()) {
+            result.errors.push_back("rule not found: " + req.ruleId);
+            return result;
+        }
+        const auto& rule = ruleIt->second;
+        result.passed = evaluateExpression(rule.expression, req.inputs, result.errors);
+        if (result.passed) result.output = rule.outputAction;
+        ++m_ruleEvalCount;
+        return result;
+    }
+
+    // ── 动作 ──
+    void registerAction(const domain::runtime::RuntimeAction& action) {
+        m_actions[action.actionId] = action;
+    }
+
+    std::optional<domain::runtime::RuntimeAction> getAction(std::string_view actionId) const {
+        auto it = m_actions.find(std::string(actionId));
+        return (it != m_actions.end()) ? std::optional{it->second} : std::nullopt;
+    }
+
+    void executeAction(const domain::runtime::ActionRequest& req) {
+        domain::runtime::ActionExecution exec;
+        exec.executionId = makeId("aex");
+        exec.actionId    = req.actionId;
+        exec.status      = "succeeded";
+        exec.result      = "ok";
+        exec.requestedBy = req.requestedBy;
+        exec.createdAt   = nowMs();
+        exec.finishedAt  = exec.createdAt;
+        m_executions[exec.executionId] = exec;
+        ++m_actionExecCount;
+    }
+
+    std::optional<domain::runtime::ActionExecution> getExecution(
+        std::string_view executionId) const
+    {
+        auto it = m_executions.find(std::string(executionId));
+        return (it != m_executions.end()) ? std::optional{it->second} : std::nullopt;
+    }
+
+    static std::string makeId(std::string_view prefix) {
+        static std::atomic<std::int64_t> s_counter{0};
+        auto n = ++s_counter;
+        auto t = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count();
+        return std::string(prefix) + "_" + std::to_string(t) + "_" + std::to_string(n);
+    }
+
+private:
+    static std::string stateKey(std::string_view instanceId, std::string_view name) {
+        std::string key;
+        key.reserve(instanceId.size() + name.size() + 2);
+        key.append(instanceId).append("/").append(name);
+        return key;
+    }
+
+    static int64_t nowMs() {
+        return static_cast<int64_t>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::system_clock::now().time_since_epoch()).count());
+    }
+
+    static bool evaluateExpression(
+        std::string_view expr,
+        const std::map<std::string, std::string>& inputs,
+        std::vector<std::string>& errors)
+    {
+        // 支持 "var op value" 格式，op: > < >= <= == !=
+        std::string e(expr);
+        // 去除前后空白
+        auto trimLeft = [](std::string& s) {
+            s.erase(0, s.find_first_not_of(" \t\n\r"));
+        };
+        trimLeft(e);
+        if (e.empty()) { errors.push_back("empty expression"); return false; }
+
+        // 按优先级匹配双字符运算符
+        struct { std::string_view raw; std::string_view op; } ops[] = {
+            {">=",">="}, {"<=","<="}, {"!=","!="}, {"==","=="}, {">",">"}, {"<","<"}
+        };
+        for (const auto& o : ops) {
+            auto pos = e.find(o.raw);
+            if (pos == std::string::npos) continue;
+            std::string var  = e.substr(0, pos);
+            std::string valStr = e.substr(pos + o.raw.size());
+            trimLeft(var);
+            trimLeft(valStr);
+            try {
+                double threshold = std::stod(valStr);
+                auto it = inputs.find(var);
+                if (it == inputs.end()) {
+                    errors.push_back("variable not found: " + var);
+                    return false;
+                }
+                double actual = std::stod(it->second);
+                if      (o.op == ">=") return actual >= threshold;
+                else if (o.op == "<=") return actual <= threshold;
+                else if (o.op == "!=") return actual != threshold;
+                else if (o.op == "==") return actual == threshold;
+                else if (o.op == ">")  return actual >  threshold;
+                else if (o.op == "<")  return actual <  threshold;
+            } catch (const std::exception& ex) {
+                errors.push_back(std::string("evaluate error: ") + ex.what());
+                return false;
+            }
+        }
+        errors.push_back("no operator found in expression: " + std::string(expr));
+        return false;
+    }
+
+    void loadFromDisk() {
+        m_instances.clear();
+        m_statuses.clear();
+        m_stateTable.clear();
+        m_rules.clear();
+        m_actions.clear();
+        m_executions.clear();
+    }
+
     static void validateId(std::string_view id, const char* label) {
         if (id.empty()) throw std::runtime_error(std::string("ENGINE_PARAM_ERROR: ") + label + " is empty");
-        if (id.find('/') != std::string::npos) throw std::runtime_error(std::string("ENGINE_PARAM_ERROR: ") + label + " contains '/'");
+        if (id.find('/')  != std::string::npos) throw std::runtime_error(std::string("ENGINE_PARAM_ERROR: ") + label + " contains '/'");
         if (id.find('\\') != std::string::npos) throw std::runtime_error(std::string("ENGINE_PARAM_ERROR: ") + label + " contains '\\'");
         if (id.find("..") != std::string::npos) throw std::runtime_error(std::string("ENGINE_PARAM_ERROR: ") + label + " contains '..'");
     }
+
+    std::filesystem::path m_instancesRoot;
+    std::filesystem::path m_contextsRoot;
+
+    std::unordered_map<std::string, domain::runtime::RuntimeInstance> m_instances;
+    std::unordered_map<std::string, domain::runtime::RuntimeStatus>   m_statuses;
+    std::unordered_map<std::string, domain::runtime::RuntimeStateValue> m_stateTable;
+    std::unordered_map<std::string, domain::runtime::RuntimeRule>     m_rules;
+    std::unordered_map<std::string, domain::runtime::RuntimeAction>   m_actions;
+    std::unordered_map<std::string, domain::runtime::ActionExecution> m_executions;
+
+    int64_t m_ruleEvalCount{0};
+    int64_t m_actionExecCount{0};
 };
 
 }  // namespace huayan::infrastructure::runtime

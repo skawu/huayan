@@ -385,7 +385,7 @@ domain::engineering::PackageExportResult PackageServiceImpl::exportRuntimePackag
     if (ok) {
         pkg->status = "exported";
         pkg->updatedAt = nowEpochSec();
-        m_repository->savePackage(*pkg, pkg->packageVersion);
+        (void)m_repository->savePackage(*pkg, pkg->packageVersion);
     }
 
     domain::engineering::PackageExportResult result;

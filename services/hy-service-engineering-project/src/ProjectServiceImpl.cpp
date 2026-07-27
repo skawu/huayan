@@ -11,13 +11,13 @@ namespace {
 
 std::tm localTimeSafe(std::time_t t)
 {
-    std::tm tm{};
+    std::tm result{};
 #ifdef _WIN32
-    ::localtime_s(&tm, &t);
+    ::localtime_s(&result, &t);
 #else
-    ::localtime_r(&t, &tm);
+    ::localtime_r(&t, &result);
 #endif
-    return tm;
+    return result;
 }
 
 } // anonymous namespace

@@ -11,6 +11,16 @@ function(huayan_resolve_spdlog)
         return()
     endif()
 
+    # 优先消费本地 submodule（dependence/spdlog），去除联网 FetchContent 依赖。
+    set(huayan_spdlog_submodule ${CMAKE_SOURCE_DIR}/dependence/spdlog)
+    if(EXISTS ${huayan_spdlog_submodule}/CMakeLists.txt)
+        add_subdirectory(
+            ${huayan_spdlog_submodule}
+            ${CMAKE_BINARY_DIR}/_deps/spdlog-submodule-build
+        )
+        return()
+    endif()
+
     find_package(spdlog QUIET)
     if(spdlog_FOUND)
         return()

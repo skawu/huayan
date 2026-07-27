@@ -11,7 +11,10 @@
 class WidgetMetaRegistry
 {
 public:
-    static const WidgetMetaRegistry &instance();
+    static WidgetMetaRegistry &instance();
+
+    // ADR-HY-001: 启动时从 JSON 资产目录加载组件，覆盖 C++ 内置注册
+    static void loadBuiltinAssetCatalog();
 
     bool has(const QString &type) const;
     WidgetMeta meta(const QString &type) const;

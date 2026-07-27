@@ -35,6 +35,8 @@
 #include "core/project/projectfilereader.h"
 #include "core/project/projecttagmodel.h"
 #include "core/widgets/widgetfactory.h"
+#include "core/metadata/componentmetadata.h"
+#include "core/widgets/widgetmetaregistry.h"
 #include "core/iec61499/IEC61499RuntimeManager.h"
 #include "dashboard/MqttDataBridge.h"
 
@@ -153,6 +155,11 @@ int main(int argc, char *argv[])
     
     // ????QML??
     QQmlApplicationEngine engine;
+
+    // ADR-HY-001: JSON 资产作为单一真源，启动时加载并覆盖 C++ 内置组件注册
+    ComponentMetadataRegistry::loadBuiltinAssetCatalog();
+    WidgetMetaRegistry::loadBuiltinAssetCatalog();
+
     WidgetFactory widgetFactory(&app);
 
     QVariantMap projectDocument;

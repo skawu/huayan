@@ -1,4 +1,8 @@
-add_executable(hy-service-runtime-binding src/main.cpp)
+add_executable(hy-service-runtime-binding
+    src/main.cpp
+    src/BindingRepository.cpp
+    src/BindingServiceImpl.cpp
+)
 target_include_directories(hy-service-runtime-binding PRIVATE src ${CMAKE_SOURCE_DIR}/src/domain/include)
 target_compile_features(hy-service-runtime-binding PRIVATE cxx_std_20)
 install(TARGETS hy-service-runtime-binding RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

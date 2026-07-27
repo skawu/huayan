@@ -1,8 +1,0 @@
-DECISION: V0.1.1.0 governance refinement per Issue #275/#466/#284
-FILE: openspec/specs/roadmap/spec.md
-STATUS: VERIFIED
-LOCATION: Lines 28-33 (V0.1.1.0 dev infrastructure)
-CONTENT:
-- Issue #275 CI/CD pipeline strategy → added to V0.1.1.0
-- Issue #466 Worker Profile and Skill mechanism → added to V0.1.1.0
-- Issue #284 Atomic Task Gate → added to V0.1.1.0

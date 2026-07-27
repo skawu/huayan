@@ -193,6 +193,26 @@ ApplicationWindow {
     property string inspectorActionValue: ""
     property var pages: []
 
+    // 控件元数据缓存（避免遍历 libraryModel）
+    property var componentMetadataMap: ({})
+
+    function resolveComponentMetadata(kind) {
+        if (!kind || kind.length === 0) return null
+        if (componentMetadataMap[kind] !== undefined) return componentMetadataMap[kind]
+        var meta = projectDocumentControllerRef.componentMetadataFor(kind)
+        if (meta && Object.keys(meta).length > 0) {
+            componentMetadataMap[kind] = meta
+            return meta
+        }
+        componentMetadataMap[kind] = null
+        return null
+    }
+
+    function hasRuntimeEntry(kind) {
+        var meta = resolveComponentMetadata(kind)
+        return meta && meta.runtimeEntry && String(meta.runtimeEntry).length > 0
+    }
+
     readonly property color themeBase: themeIndex === 1 ? "#0a1017" : themeIndex === 2 ? "#10161f" : "#0b1320"
     readonly property color themePanel: themeIndex === 1 ? "#111b25" : themeIndex === 2 ? "#162130" : "#101a26"
     readonly property color themePanelAlt: themeIndex === 1 ? "#152232" : themeIndex === 2 ? "#1a2837" : "#162332"
@@ -1313,20 +1333,39 @@ ApplicationWindow {
         }
 
         setWidgetDisplayLabel(widgetData, insertionOptions.instanceLabel || (label + " " + nextComponentIndex))
-        var item = canvasNodeComponent.createObject(canvasItemsLayerRef, {
-            "nodeId": widgetData.id,
-            "nodeLabel": widgetDisplayLabel(widgetData, label),
-            "nodeKind": kind,
-            "nodeFill": fill,
-            "nodeZIndex": layerModel.count,
-            "nodeLocked": widgetData.locked === true,
-            "nodeVisible": widgetData.visible !== false,
-            "nodeData": widgetData,
-            "x": widgetData.x,
-            "y": widgetData.y,
-            "width": widgetData.width,
-            "height": widgetData.height
-        })
+        var componentMeta = resolveComponentMetadata(kind)
+        var useReal = (componentMeta && componentMeta.runtimeEntry && String(componentMeta.runtimeEntry).length > 0)
+        var item = useReal
+            ? realWidgetComponent.createObject(canvasItemsLayerRef, {
+                "nodeId": widgetData.id,
+                "nodeLabel": widgetDisplayLabel(widgetData, label),
+                "nodeKind": kind,
+                "nodeFill": fill,
+                "nodeZIndex": layerModel.count,
+                "nodeLocked": widgetData.locked === true,
+                "nodeVisible": widgetData.visible !== false,
+                "nodeData": widgetData,
+                "x": widgetData.x,
+                "y": widgetData.y,
+                "width": widgetData.width,
+                "height": widgetData.height,
+                "componentMetadata": componentMeta,
+                "componentProperties": widgetData.properties || {}
+            })
+            : canvasNodeComponent.createObject(canvasItemsLayerRef, {
+                "nodeId": widgetData.id,
+                "nodeLabel": widgetDisplayLabel(widgetData, label),
+                "nodeKind": kind,
+                "nodeFill": fill,
+                "nodeZIndex": layerModel.count,
+                "nodeLocked": widgetData.locked === true,
+                "nodeVisible": widgetData.visible !== false,
+                "nodeData": widgetData,
+                "x": widgetData.x,
+                "y": widgetData.y,
+                "width": widgetData.width,
+                "height": widgetData.height
+            })
 
         if (!item) {
             statusMessage = "Failed to create component"
@@ -1880,7 +1919,6 @@ ApplicationWindow {
 
     /// @brief Create a new project from NewProjectDialog data.
     function createNewProject(name, author, description, version, templateKey) {
-        // Canvas and layers were already cleared by resetProject() before the dialog opened
         currentProjectName = name || "Untitled Project"
         currentProjectAuthor = author || ""
         currentProjectDescription = description || ""
@@ -1892,6 +1930,18 @@ ApplicationWindow {
         projectTags = []
         selectedProjectTagIndex = -1
         selectedTemplateKey = templateKey || "overview"
+
+        // 调用 C++ 后台工程服务创建项目
+        try {
+            var result = projectDocumentControllerRef.createProject(currentProjectName, currentProjectDescription, currentProjectAuthor)
+            if (result && result.projectId) {
+                currentProjectFile = String(result.projectId)
+                statusMessage = "Created project via service: " + currentProjectName
+            }
+        } catch (e) {
+            console.warn("createProject via service failed, continuing with local state only:", e)
+        }
+
         pages = [makeDefaultPage(0, templateKey || "overview")]
         pages[0].items = templateStarterItems(templateKey || "overview")
         syncPageModel()
@@ -1954,20 +2004,39 @@ ApplicationWindow {
             return
         }
 
-        var item = canvasNodeComponent.createObject(canvasItemsLayerRef, {
-            "nodeId": "widget-" + nextComponentIndex,
-            "nodeLabel": selectedItem.nodeLabel + " Copy",
-            "nodeKind": selectedItem.nodeKind,
-            "nodeFill": selectedItem.nodeFill,
-            "nodeZIndex": selectedItem.nodeZIndex + 1,
-            "nodeLocked": false,
-            "nodeVisible": true,
-            "nodeData": cloneData(selectedItem.nodeData || {}),
-            "x": Math.min(selectedItem.x + 28, canvasDropZoneRef.width - selectedItem.width),
-            "y": Math.min(selectedItem.y + 28, canvasDropZoneRef.height - selectedItem.height),
-            "width": selectedItem.width,
-            "height": selectedItem.height
-        })
+        var componentMeta = resolveComponentMetadata(selectedItem.nodeKind)
+        var useReal = (componentMeta && componentMeta.runtimeEntry && String(componentMeta.runtimeEntry).length > 0)
+        var item = useReal
+            ? realWidgetComponent.createObject(canvasItemsLayerRef, {
+                "nodeId": "widget-" + nextComponentIndex,
+                "nodeLabel": selectedItem.nodeLabel + " Copy",
+                "nodeKind": selectedItem.nodeKind,
+                "nodeFill": selectedItem.nodeFill,
+                "nodeZIndex": selectedItem.nodeZIndex + 1,
+                "nodeLocked": false,
+                "nodeVisible": true,
+                "nodeData": cloneData(selectedItem.nodeData || {}),
+                "x": Math.min(selectedItem.x + 28, canvasDropZoneRef.width - selectedItem.width),
+                "y": Math.min(selectedItem.y + 28, canvasDropZoneRef.height - selectedItem.height),
+                "width": selectedItem.width,
+                "height": selectedItem.height,
+                "componentMetadata": componentMeta,
+                "componentProperties": selectedItem.nodeData.properties || {}
+            })
+            : canvasNodeComponent.createObject(canvasItemsLayerRef, {
+                "nodeId": "widget-" + nextComponentIndex,
+                "nodeLabel": selectedItem.nodeLabel + " Copy",
+                "nodeKind": selectedItem.nodeKind,
+                "nodeFill": selectedItem.nodeFill,
+                "nodeZIndex": selectedItem.nodeZIndex + 1,
+                "nodeLocked": false,
+                "nodeVisible": true,
+                "nodeData": cloneData(selectedItem.nodeData || {}),
+                "x": Math.min(selectedItem.x + 28, canvasDropZoneRef.width - selectedItem.width),
+                "y": Math.min(selectedItem.y + 28, canvasDropZoneRef.height - selectedItem.height),
+                "width": selectedItem.width,
+                "height": selectedItem.height
+            })
 
         if (!item) {
             statusMessage = "Duplicate failed"
@@ -2980,23 +3049,47 @@ ApplicationWindow {
                     }
                 }
             }
-            var item = canvasNodeComponent.createObject(canvasItemsLayerRef, {
-                "nodeId": component.id || ("widget-" + nextComponentIndex),
-                "nodeLabel": widgetDisplayLabel(component, "Component"),
-                "nodeKind": component.type || "Indicator",
-                "nodeFill": nodeFill,
-                "nodeZIndex": component.zIndex !== undefined ? component.zIndex : i,
-                "nodeLocked": component.locked === true,
-                "nodeVisible": component.visible !== false,
-                "nodeData": Object.assign({}, component, {
-                    bindings: rebuildBindingsFromModels(component.bindingModels || [], component.bindings || {}),
-                    actions: rebuildActionsFromModels(component.actionModels || [], component.actions || {})
-                }),
-                "x": component.x || 0,
-                "y": component.y || 0,
-                "width": component.width || 140,
-                "height": component.height || 92
-            })
+            var componentKind = component.type || "Indicator"
+            var meta = resolveComponentMetadata(componentKind)
+            var useRealRenderer = (meta && meta.runtimeEntry && String(meta.runtimeEntry).length > 0)
+
+            var item = useRealRenderer
+                ? realWidgetComponent.createObject(canvasItemsLayerRef, {
+                    "nodeId": component.id || ("widget-" + nextComponentIndex),
+                    "nodeLabel": widgetDisplayLabel(component, "Component"),
+                    "nodeKind": componentKind,
+                    "nodeFill": nodeFill,
+                    "nodeZIndex": component.zIndex !== undefined ? component.zIndex : i,
+                    "nodeLocked": component.locked === true,
+                    "nodeVisible": component.visible !== false,
+                    "nodeData": Object.assign({}, component, {
+                        bindings: rebuildBindingsFromModels(component.bindingModels || [], component.bindings || {}),
+                        actions: rebuildActionsFromModels(component.actionModels || [], component.actions || {})
+                    }),
+                    "x": component.x || 0,
+                    "y": component.y || 0,
+                    "width": component.width || 140,
+                    "height": component.height || 92,
+                    "componentMetadata": meta,
+                    "componentProperties": component.properties || {}
+                })
+                : canvasNodeComponent.createObject(canvasItemsLayerRef, {
+                    "nodeId": component.id || ("widget-" + nextComponentIndex),
+                    "nodeLabel": widgetDisplayLabel(component, "Component"),
+                    "nodeKind": componentKind,
+                    "nodeFill": nodeFill,
+                    "nodeZIndex": component.zIndex !== undefined ? component.zIndex : i,
+                    "nodeLocked": component.locked === true,
+                    "nodeVisible": component.visible !== false,
+                    "nodeData": Object.assign({}, component, {
+                        bindings: rebuildBindingsFromModels(component.bindingModels || [], component.bindings || {}),
+                        actions: rebuildActionsFromModels(component.actionModels || [], component.actions || {})
+                    }),
+                    "x": component.x || 0,
+                    "y": component.y || 0,
+                    "width": component.width || 140,
+                    "height": component.height || 92
+                })
             if (!item) {
                 continue
             }
@@ -3619,6 +3712,59 @@ ApplicationWindow {
                 accentColor: designerWindow.accent
                 headingFontFamily: designerWindow.headingFont
                 monoFontFamily: designerWindow.monoFont
+            }
+        }
+    }
+
+    /// ── 真实控件渲染宿主 ──
+    /// 替代 canvasNodeComponent：对有 runtimeEntry 的控件加载真实工业 UI 组件
+    Component {
+        id: realWidgetComponent
+
+        Item {
+            id: widgetHost
+            required property string nodeId
+            required property string nodeLabel
+            required property string nodeKind
+            required property var nodeData
+            required property var componentMetadata
+            required property var componentProperties
+            required property int nodeZIndex
+            required property bool nodeLocked
+            required property bool nodeVisible
+            property color nodeFill: "#36a2eb"
+
+            width: 140; height: 92
+            z: nodeZIndex
+            visible: nodeVisible
+
+            DesignerComponents.DesignerComponentHost {
+                anchors.fill: parent
+                componentMetadata: widgetHost.componentMetadata
+                componentProperties: widgetHost.componentProperties
+                componentKind: widgetHost.nodeKind
+                fallbackFill: widgetHost.nodeFill
+                selected: widgetHost.selected
+            }
+
+            // 选中高亮
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: -2
+                visible: widgetHost.selected
+                color: "transparent"
+                border.width: 2
+                border.color: "#4eb2ff"
+                radius: 4
+            }
+
+            // 锁定遮罩
+            Rectangle {
+                anchors.fill: parent
+                visible: widgetHost.nodeLocked
+                color: "#000000"
+                opacity: 0.15
+                radius: 4
             }
         }
     }

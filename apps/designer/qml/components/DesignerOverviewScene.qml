@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Qt5Compat.GraphicalEffects
 
 Item {
     id: root
@@ -19,6 +20,16 @@ Item {
     property string headingFontFamily: "Segoe UI"
     property string bodyFontFamily: "Segoe UI"
     property string monoFontFamily: "Cascadia Mono"
+
+    // 深色渐变背景
+    Rectangle {
+        anchors.fill: parent
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: "#0c1824" }
+            GradientStop { position: 0.5; color: "#0a1520" }
+            GradientStop { position: 1.0; color: "#07101a" }
+        }
+    }
 
     // Background grid
     Canvas {
@@ -343,6 +354,24 @@ Item {
         color: "#132332"
         border.width: 1
         border.color: "#2b5676"
+        layer.enabled: true
+        layer.effect: DropShadow {
+            horizontalOffset: 0; verticalOffset: 4; radius: 16; samples: 17
+            color: "#000000"; opacity: 0.45
+        }
+        layer.samples: 2
+        // 顶部渐变高光线
+        Rectangle {
+            anchors.top: parent.top; anchors.left: parent.left; anchors.right: parent.right
+            height: 1; radius: 1
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: "#00ffffff" }
+                GradientStop { position: 0.3; color: "#40a0c080" }
+                GradientStop { position: 0.7; color: "#40a0c080" }
+                GradientStop { position: 1.0; color: "#00ffffff" }
+            }
+        }
 
         ColumnLayout {
             anchors.fill: parent
@@ -409,6 +438,12 @@ Item {
         color: "#132332"
         border.width: 1
         border.color: "#2b5676"
+        layer.enabled: true
+        layer.effect: DropShadow {
+            horizontalOffset: 0; verticalOffset: 4; radius: 16; samples: 17
+            color: "#000000"; opacity: 0.45
+        }
+        layer.samples: 2
 
         ColumnLayout {
             anchors.fill: parent
@@ -472,9 +507,18 @@ Item {
         Rectangle {
             anchors.fill: parent
             radius: 10
-            color: "#132332"
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "#182a3a" }
+                GradientStop { position: 1.0; color: "#0f1e2c" }
+            }
             border.width: 1
             border.color: conv.selected ? "#4eb2ff" : "#2b5676"
+            layer.enabled: true
+            layer.effect: DropShadow {
+                horizontalOffset: 0; verticalOffset: 3; radius: 10; samples: 13
+                color: "#000000"; opacity: conv.selected ? 0.6 : 0.35
+            }
+            layer.samples: 2
         }
 
         // Belt frame drawn with crisp SVG for realistic look
@@ -515,9 +559,23 @@ Item {
             width: 70
             height: 44
             radius: 6
-            color: "#0f1e2c"
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "#152536" }
+                GradientStop { position: 1.0; color: "#0a151e" }
+            }
             border.width: 1
-            border.color: "#4eb2ff"
+            border.color: conv.running ? "#24d18b" : "#4eb2ff"
+            // 运行中发光
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: -3
+                radius: parent.radius + 3
+                color: "transparent"
+                border.width: 1
+                border.color: "#24d18b"
+                opacity: conv.running ? 0.4 : 0.15
+                visible: true
+            }
             Text {
                 anchors.centerIn: parent
                 text: "M"
@@ -605,9 +663,18 @@ Item {
         width: 150
         height: 120
         radius: 12
-        color: "#16283a"
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: "#1a2d42" }
+            GradientStop { position: 1.0; color: "#13202e" }
+        }
         border.width: 1
         border.color: "#345f80"
+        layer.enabled: true
+        layer.effect: DropShadow {
+            horizontalOffset: 0; verticalOffset: 3; radius: 10; samples: 13
+            color: "#000000"; opacity: 0.4
+        }
+        layer.samples: 2
 
         // Hopper tower and coal pile drawn with canvas
         Canvas {
@@ -715,9 +782,18 @@ Item {
 
     component PumpRoom: Rectangle {
         radius: 12
-        color: "#132332"
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: "#182a3a" }
+            GradientStop { position: 1.0; color: "#0f1e2c" }
+        }
         border.width: 1
         border.color: "#2b5676"
+        layer.enabled: true
+        layer.effect: DropShadow {
+            horizontalOffset: 0; verticalOffset: 4; radius: 16; samples: 17
+            color: "#000000"; opacity: 0.45
+        }
+        layer.samples: 2
 
         ColumnLayout {
             anchors.fill: parent
@@ -750,7 +826,10 @@ Item {
         width: 220
         height: 98
         radius: 10
-        color: "#0f1e2c"
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: "#152536" }
+            GradientStop { position: 1.0; color: "#0a151e" }
+        }
         border.width: 1
         border.color: "#345f80"
 
@@ -811,9 +890,18 @@ Item {
         id: silo
         property real fillLevel: 0.72
         radius: 12
-        color: "#132332"
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: "#182a3a" }
+            GradientStop { position: 1.0; color: "#0f1e2c" }
+        }
         border.width: 1
         border.color: "#2b5676"
+        layer.enabled: true
+        layer.effect: DropShadow {
+            horizontalOffset: 0; verticalOffset: 4; radius: 16; samples: 17
+            color: "#000000"; opacity: 0.45
+        }
+        layer.samples: 2
 
         ColumnLayout {
             anchors.fill: parent
@@ -901,7 +989,10 @@ Item {
         width: 110
         height: 34
         radius: 17
-        color: "#10283c"
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: "#153048" }
+            GradientStop { position: 1.0; color: "#0a1a28" }
+        }
         border.width: 1
         border.color: "#4eb2ff"
 
@@ -927,9 +1018,18 @@ Item {
 
     component GlobalControls: Rectangle {
         radius: 14
-        color: "#132332"
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: "#182a3a" }
+            GradientStop { position: 1.0; color: "#0f1e2c" }
+        }
         border.width: 1
         border.color: "#2b5676"
+        layer.enabled: true
+        layer.effect: DropShadow {
+            horizontalOffset: 0; verticalOffset: 3; radius: 12; samples: 13
+            color: "#000000"; opacity: 0.4
+        }
+        layer.samples: 2
 
         ColumnLayout {
             anchors.fill: parent
@@ -957,10 +1057,23 @@ Item {
         id: cb
         property string label: "按钮"
         property color fillColor: "#4eb2ff"
+        property bool pressed: false
         width: 104
         height: 34
         radius: 6
-        color: cb.fillColor
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: Qt.lighter(cb.fillColor, 1.15) }
+            GradientStop { position: 1.0; color: cb.fillColor }
+        }
+        border.width: 1
+        border.color: Qt.lighter(cb.fillColor, 1.3)
+        // 微弱阴影
+        layer.enabled: true
+        layer.effect: DropShadow {
+            horizontalOffset: 0; verticalOffset: 2; radius: 4; samples: 9
+            color: "#000000"; opacity: 0.3
+        }
+        layer.samples: 2
         Text {
             anchors.centerIn: parent
             text: cb.label

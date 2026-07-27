@@ -1,8 +1,0 @@
-DECISION: OPC DA gateway NOT in exclusion list — confirmed included
-FILE: openspec/specs/roadmap/spec.md
-STATUS: VERIFIED
-LOCATION: Lines 254-266 (Out of scope boundaries — Excluded items)
-CONTENT:
-- OPC DA is NOT listed in the excluded items
-- OPC DA gateway is confirmed present at V0.4.1.0 line 98
-- ARM64/edge excluded until V1.0.0.0+ (Issue #177) — correctly excluded, not relevant to OPC DA

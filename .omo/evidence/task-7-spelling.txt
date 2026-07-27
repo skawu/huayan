@@ -1,3 +1,0 @@
-- **THEN** the Runtime SHALL provide: Scene Overlay architecture for layered industrial display
-- **THEN** the system SHALL provide: Alarm Overlay (alarm-linked overlay layer)
-- **THEN** the system SHALL provide: action visual editor (Action UI Editor) with event-condition configuration, action parameter orchestration, and execution sequence preview — depends on V0.5.x EventFlow capability (see `docs/archive/epics/v1.1-eventflow.md`)

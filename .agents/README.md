@@ -3,13 +3,11 @@
 > 状态：规范
 > 语言：中文（文件名/路径/命令/API 名称/许可证标识/代码块保留英文）
 > 维护人：Project Owner
-> 最后更新：2026-06-15
+> 最后更新：2026-07-27
 
 `.agents/` 是 Huayan **唯一规范**的 AI Agent 资产目录。
 
 它不是 AI Project OS 制度本体，而是制度落地所需的规则、技能、命令模板和示例资产目录。
-
-工具专用目录（`.opencode/`、`.claude/` 等）仅作为兼容层，不得作为事实源。
 
 ## 继承关系
 
@@ -58,7 +56,7 @@ Skills 的准入、状态、风险等级、Owner Gate 和外部引用边界由�
 
 `.agents/README.md` 保留 Skills 快速索引；Registry 负责结构化治理清单。两者必须保持一致。
 
-## Skills 索引（共 31 个）
+## Skills 索引（共 28 个）
 
 | Skill | Category | 描述 |
 |-------|----------|------|
@@ -76,10 +74,7 @@ Skills 的准入、状态、风险等级、Owner Gate 和外部引用边界由�
 | issue-gardener | Workflow | 维护 Issue 标签和状态 |
 | issue-splitter | Planning | 将大 Issue 拆成 Atomic Task |
 | issue-triage | Planning | 接手前分流 Issue |
-| light-omo-workflow | Workflow | 执行轻量 OpenSpec + OpenCode + OMO 工作流 |
 | local-validation | Core | 运行局部验证 |
-| omo-review | Review | 使用 OMO 复核角色进行受控 PR 复核 |
-| opencode-execution | Core | 在 Issue 范围内执行 OpenCode 修改 |
 | owner-gate | Governance | 执行 Owner Gate 审查 |
 | planning | Planning | 分解任务和制定计划 |
 | pr | Workflow | 管理 PR 生命周期 |

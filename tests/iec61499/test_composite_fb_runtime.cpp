@@ -51,9 +51,9 @@ CompositeFBTypeDefinition TestCompositeFBRuntime::createTwoChildDef()
 
     // 端口定义：1 EI + 1 EO + 1 DI + 1 DO
     def.meta.eventInputs.append(
-        {QStringLiteral("CEI1"), QStringLiteral("event"), QStringLiteral()});
+        {QStringLiteral("CEI1"), QStringLiteral("event"), QString()});
     def.meta.eventOutputs.append(
-        {QStringLiteral("CEO1"), QStringLiteral("event"), QStringLiteral()});
+        {QStringLiteral("CEO1"), QStringLiteral("event"), QString()});
     def.meta.dataInputs.append(
         {QStringLiteral("CDI1"), QStringLiteral("data"), QStringLiteral("REAL")});
     def.meta.dataOutputs.append(
@@ -163,12 +163,12 @@ void TestCompositeFBRuntime::testPortDefinitionsMatchMeta()
 
     // 事件端口：INIT, START（输入）、DONE, ERROR（输出）
     def.meta.eventInputs = {
-        {QStringLiteral("INIT"),  QStringLiteral("event"), QStringLiteral()},
-        {QStringLiteral("START"), QStringLiteral("event"), QStringLiteral()}
+        {QStringLiteral("INIT"),  QStringLiteral("event"), QString()},
+        {QStringLiteral("START"), QStringLiteral("event"), QString()}
     };
     def.meta.eventOutputs = {
-        {QStringLiteral("DONE"),  QStringLiteral("event"), QStringLiteral()},
-        {QStringLiteral("ERROR"), QStringLiteral("event"), QStringLiteral()}
+        {QStringLiteral("DONE"),  QStringLiteral("event"), QString()},
+        {QStringLiteral("ERROR"), QStringLiteral("event"), QString()}
     };
 
     // 数据端口：X (INT 输入)、Y (REAL 输入)、RESULT (BOOL 输出)

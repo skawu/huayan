@@ -32,12 +32,24 @@ qt_add_executable(HuayanDesigner
     src/online/MqttConnectionManager.h
     src/online/OnlineConfigManager.cpp
     src/online/OnlineConfigManager.h
+    # 嵌入工程服务（离线模式：直接编译进 Designer 二进制）
+    ../../services/hy-service-engineering-project/src/ProjectServiceImpl.cpp
+    ../../services/hy-service-engineering-project/src/ProjectServiceImpl.h
+    ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
+    ../../services/hy-service-engineering-asset/src/AssetServiceImpl.cpp
+    ../../services/hy-service-engineering-asset/src/AssetServiceImpl.h
+    ../../services/hy-service-engineering-asset/src/AssetRepository.cpp
     ../../resources.qrc
 )
 
 target_include_directories(HuayanDesigner
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-project/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../services/hy-service-engineering-asset/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/domain/include
 )
 
 set_target_properties(HuayanDesigner PROPERTIES

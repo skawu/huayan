@@ -79,13 +79,13 @@ CompositeFBTypeDefinition TestCompositeFBAdapter::createTestCompositeDef()
     def.meta.category = QStringLiteral("composite");
 
     def.meta.eventInputs.append(
-        {QStringLiteral("START"), QStringLiteral("event"), QStringLiteral()});
+        {QStringLiteral("START"), QStringLiteral("event"), QString()});
     def.meta.eventInputs.append(
-        {QStringLiteral("STOP"),  QStringLiteral("event"), QStringLiteral()});
+        {QStringLiteral("STOP"),  QStringLiteral("event"), QString()});
     def.meta.eventOutputs.append(
-        {QStringLiteral("DONE"),  QStringLiteral("event"), QStringLiteral()});
+        {QStringLiteral("DONE"),  QStringLiteral("event"), QString()});
     def.meta.eventOutputs.append(
-        {QStringLiteral("ERROR"), QStringLiteral("event"), QStringLiteral()});
+        {QStringLiteral("ERROR"), QStringLiteral("event"), QString()});
 
     def.meta.dataInputs.append(
         {QStringLiteral("SETPOINT"), QStringLiteral("data"), QStringLiteral("REAL")});
