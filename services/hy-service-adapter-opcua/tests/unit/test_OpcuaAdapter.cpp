@@ -19,6 +19,11 @@ int main(){
     s.connect(ep.endpointId);
     C(s.status(ep.endpointId).state==ConnectionState::error,"connect failed without server");
 
+    // 回归：connect 未知 endpointId 会在持锁下调 getStatus，
+    // std::mutex 时递归加锁必崩（resource_deadlock_would_occur），recursive_mutex 后应正常返回
+    auto unknown=r->connect("no-such-endpoint");
+    C(unknown.state==ConnectionState::disconnected,"connect unknown endpoint no recursive-lock crash");
+
     // 节点 + 写/读（本地缓存路径，无需服务器）
     auto nd=s.addNode(ep.endpointId,"ns=2;s=Temperature",2);
     C(!nd.nodeId.empty(),"node added");

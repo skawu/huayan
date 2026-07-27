@@ -19,6 +19,11 @@ int main(){
     s.connect(brk.brokerId);
     C(s.status(brk.brokerId).state==ConnectionState::error,"connect failed without broker (no hang)");
 
+    // 回归：connect 未知 brokerId 会在持锁下调 getStatus，
+    // std::mutex 时递归加锁必崩（resource_deadlock_would_occur），recursive_mutex 后应正常返回
+    auto unknown=r->connect("no-such-broker");
+    C(unknown.state==ConnectionState::disconnected,"connect unknown broker no recursive-lock crash");
+
     // 订阅 + 发布（本地消息缓存路径，无需 broker）
     auto top=s.subscribe(brk.brokerId,"huayan/inst1/temperature",1);
     C(!top.topicId.empty(),"topic subbed");

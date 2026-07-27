@@ -34,7 +34,9 @@ private:
     static void connLost(void* context, char* cause);
     void storeMessage(std::string_view topic, const void* payload, int len);
 
-    mutable std::mutex m_mutex;
+    // recursive_mutex：connect 等方法持锁期间会调用同样加锁的 getStatus，
+    // std::mutex 会触发递归加锁（MSVC Debug 抛 resource_deadlock_would_occur），同 #886。
+    mutable std::recursive_mutex m_mutex;
     std::map<std::string, domain::adapter::MqttBroker> m_brokers;
     std::map<std::string, domain::adapter::MqttTopic> m_topics;
     std::map<std::string, std::vector<domain::adapter::MqttMessage>> m_messages;

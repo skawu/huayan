@@ -37,7 +37,7 @@ std::string buildAddress(const MqttBroker& b) {
 }  // namespace
 
 MqttBroker MqttRepository::addBroker(const MqttBroker& b) {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     auto br = b;
     br.brokerId = br.brokerId.empty() ? makeId("brk") : br.brokerId;
     m_brokers[br.brokerId] = br;
@@ -46,7 +46,7 @@ MqttBroker MqttRepository::addBroker(const MqttBroker& b) {
 }
 
 MqttTopic MqttRepository::addTopic(const MqttTopic& t) {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     auto tp = t;
     tp.topicId = tp.topicId.empty() ? makeId("topic") : tp.topicId;
     m_topics[tp.topicId] = tp;
@@ -55,7 +55,7 @@ MqttTopic MqttRepository::addTopic(const MqttTopic& t) {
 }
 
 AdapterStatus MqttRepository::connect(std::string_view brokerId) {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     auto it = m_brokers.find(std::string(brokerId));
     if (it == m_brokers.end()) {
         return getStatus(brokerId);
@@ -110,7 +110,7 @@ AdapterStatus MqttRepository::connect(std::string_view brokerId) {
 }
 
 AdapterStatus MqttRepository::disconnect(std::string_view brokerId) {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     auto it = m_connections.find(std::string(brokerId));
     if (it != m_connections.end() && it->second.client) {
         MQTTClient_disconnect(it->second.client, 1000);
@@ -124,7 +124,7 @@ AdapterStatus MqttRepository::disconnect(std::string_view brokerId) {
 }
 
 void MqttRepository::publish(const MqttMessage& m) {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     auto msg = m;
     msg.timestamp = nowSec();
     m_messages[m.topicId].push_back(msg);   // 本地保存，供无 broker 时检索
@@ -146,13 +146,13 @@ void MqttRepository::publish(const MqttMessage& m) {
 }
 
 std::vector<MqttMessage> MqttRepository::getMessages(std::string_view tid) const {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     auto it = m_messages.find(std::string(tid));
     return it != m_messages.end() ? it->second : std::vector<MqttMessage>{};
 }
 
 AdapterStatus MqttRepository::getStatus(std::string_view bid) const {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     auto it = m_status.find(std::string(bid));
     return it != m_status.end() ? it->second : AdapterStatus{std::string(bid)};
 }
@@ -161,7 +161,7 @@ AdapterStatus MqttRepository::getStatus(std::string_view bid) const {
 
 void MqttRepository::storeMessage(std::string_view topic,
                                  const void* payload, int len) {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     auto it = m_topicNameToId.find(std::string(topic));
     if (it == m_topicNameToId.end()) return;
     MqttMessage m;
@@ -186,7 +186,7 @@ int MqttRepository::msgArrived(void* context, char* topicName, int /*topicLen*/,
 void MqttRepository::connLost(void* context, char* cause) {
     auto* self = static_cast<MqttRepository*>(context);
     if (self) {
-        std::lock_guard<std::mutex> lock(self->m_mutex);
+        std::lock_guard<std::recursive_mutex> lock(self->m_mutex);
         for (auto& kv : self->m_status) {
             kv.second.state = ConnectionState::error;
             ++kv.second.errorCount;
