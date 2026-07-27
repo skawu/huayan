@@ -1,10 +1,13 @@
 #include <huayan/domain/runtime/RuntimeModels.h>
+#include "RuntimeRepository.h"
+#include "RuntimeServiceImpl.h"
 #include <atomic>
 #include <chrono>
 #include <csignal>
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <thread>
 
@@ -50,6 +53,11 @@ int main(int argc, char** argv) {
         auto cfg = loadConfig();
         if (pc) { printConfig(cfg); return 0; }
         if (hc) { std::cout << cfg.serviceName << " health=ready\n"; return 0; }
+
+        auto repo = std::make_shared<huayan::infrastructure::runtime::RuntimeRepository>(
+            cfg.instanceRoot, cfg.contextRoot);
+        auto svc  = std::make_shared<huayan::infrastructure::runtime::RuntimeServiceImpl>(repo);
+
         std::signal(SIGINT, handleSignal); std::signal(SIGTERM, handleSignal);
         std::cout << cfg.serviceName << " status=ready\n";
         while (g_running) std::this_thread::sleep_for(std::chrono::milliseconds(200));

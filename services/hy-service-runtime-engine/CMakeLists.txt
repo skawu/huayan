@@ -1,6 +1,5 @@
 add_executable(hy-service-runtime-engine
     src/main.cpp
-    src/RuntimeRepository.cpp
     src/RuntimeServiceImpl.cpp
 )
 target_include_directories(hy-service-runtime-engine PRIVATE src ${CMAKE_SOURCE_DIR}/src/domain/include)
