@@ -10,14 +10,26 @@ static int p=0,f=0;
 #define C(c,m)do{if(c)++p;else{++f;std::cerr<<"FAIL:"<<m<<std::endl;}}while(0)
 int main(){
     auto r=std::make_shared<OpcuaRepository>();OpcuaServiceImpl s(r);
-    auto ep=s.addEndpoint("opc.tcp://192.168.1.1:4840");
+    auto ep=s.addEndpoint("opc.tcp://10.0.0.2:4840");
     C(!ep.endpointId.empty(),"endpoint added");
+    C(s.status(ep.endpointId).state==ConnectionState::disconnected,"initial disconnected");
+
+    // 注：s.connect() 需要真实 OPC UA 服务器，单元测试跳过网络；
+    // 无服务器时 connect 应返回 error 状态，避免单测挂起
     s.connect(ep.endpointId);
-    C(s.status(ep.endpointId).state==ConnectionState::connected,"connected");
-    auto n=s.addNode(ep.endpointId,"ns=2;s=Temperature",2);
-    C(!n.nodeId.empty(),"node added");
-    s.write(n.nodeId,"25.5");
-    auto v=s.read(n.nodeId);
-    C(v.has_value()&&v->value=="25.5","read back");
+    C(s.status(ep.endpointId).state==ConnectionState::error,"connect failed without server");
+
+    // 节点 + 写/读（本地缓存路径，无需服务器）
+    auto nd=s.addNode(ep.endpointId,"ns=2;s=Temperature",2);
+    C(!nd.nodeId.empty(),"node added");
+    s.write(nd.nodeId,"42.5");
+    auto v=s.read(nd.nodeId);
+    C(v.has_value(),"cached read has value");
+    C(v->value=="42.5","cached value preserved");
+
+    // 断开（无连接时幂等 no-op）
+    auto st=s.disconnect(ep.endpointId);
+    C(st.state==ConnectionState::disconnected,"disconnect idempotent");
+
     std::cout<<"OPC UA adapter tests: "<<p<<" PASS, "<<f<<" FAIL"<<std::endl;return f>0?1:0;
 }

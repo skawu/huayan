@@ -5,5 +5,6 @@ auto OpcuaServiceImpl::addNode(std::string_view epId,std::string_view id,int ns)
 void OpcuaServiceImpl::write(std::string_view nid,std::string_view val){domain::adapter::OpcuaValue v;v.nodeId=std::string(nid);v.value=std::string(val);m_repo->writeValue(v);}
 auto OpcuaServiceImpl::read(std::string_view nid)const->std::optional<domain::adapter::OpcuaValue>{return m_repo->readValue(nid);}
 auto OpcuaServiceImpl::status(std::string_view epId)const->domain::adapter::AdapterStatus{return m_repo->getStatus(epId);}
-void OpcuaServiceImpl::connect(std::string_view epId){m_repo->setConnected(epId,true);}
+void OpcuaServiceImpl::connect(std::string_view epId){m_repo->connect(epId);}
+auto OpcuaServiceImpl::disconnect(std::string_view epId)->domain::adapter::AdapterStatus{return m_repo->disconnect(epId);}
 }
