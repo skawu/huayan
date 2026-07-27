@@ -433,7 +433,22 @@ int main(int argc, char *argv[]) {
     if (engine.rootObjects().isEmpty()) {
         appendStartupLog(QStringLiteral("engine root object empty"));
         qCritical() << "Failed to load designer UI:" << url;
-        return -1;
+        // fallback error page：主界面加载失败时展示兜底页并进入事件循环，
+        // 与 runtime/main.cpp 一致（避免静默退出且无法提示用户）。
+        const QUrl errorUrl(QStringLiteral("qrc:/designer/qml/app/HyDesignerErrorPage.qml"));
+        engine.load(errorUrl);
+        if (engine.rootObjects().isEmpty()) {
+            appendStartupLog(QStringLiteral("error page also failed to load"));
+            qCritical() << "Failed to load designer error page:" << errorUrl;
+            return -1;
+        }
+        QObject *errorRoot = engine.rootObjects().constFirst();
+        QWindow *errorWindow = qobject_cast<QWindow*>(errorRoot);
+        if (errorWindow) {
+            errorWindow->show();
+            appendStartupLog(QStringLiteral("designer error page window shown"));
+        }
+        qInfo() << "Designer error page displayed, entering event loop";
     }
 
     // Ensure the window is visible
