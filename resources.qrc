@@ -8,6 +8,7 @@
         <file alias="designer/qml/app/HyTreeNode.qml">apps/designer/qml/app/HyTreeNode.qml</file>
         <file alias="designer/qml/app/HyTemplateMarketPage.qml">apps/designer/qml/app/HyTemplateMarketPage.qml</file>
         <file alias="designer/qml/app/DesignerAssetCatalog.js">apps/designer/qml/app/DesignerAssetCatalog.js</file>
+        <file alias="designer/qml/app/DesignerCatalogs.js">apps/designer/qml/app/DesignerCatalogs.js</file>
         <file alias="designer/qml/app/DesignerAssetTemplateFactory.js">apps/designer/qml/app/DesignerAssetTemplateFactory.js</file>
         <file alias="designer/qml/app/DesignerAssetProjectCreator.js">apps/designer/qml/app/DesignerAssetProjectCreator.js</file>
         <file alias="designer/qml/components/DesignerBindingsActionsPanel.qml">apps/designer/qml/components/DesignerBindingsActionsPanel.qml</file>
