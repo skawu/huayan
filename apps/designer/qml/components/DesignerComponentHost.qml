@@ -15,6 +15,14 @@ Item {
     readonly property string runtimeEntry: componentMetadata && componentMetadata.runtimeEntry
                                          ? String(componentMetadata.runtimeEntry)
                                          : ""
+    readonly property string designerEntry: (componentMetadata && componentMetadata.designerEntryUri)
+                                          ? String(componentMetadata.designerEntryUri)
+                                          : (componentMetadata && componentMetadata.runtimeEntry
+                                             ? String(componentMetadata.runtimeEntry)
+                                             : "")
+    readonly property string effectiveSource: designerEntry.length > 0
+                                            ? ("qrc:/" + designerEntry)
+                                            : ""
     readonly property bool ready: componentLoader.status === Loader.Ready && componentLoader.item !== null
 
     function applyPropertyMap(target, propertyMap) {
@@ -61,8 +69,8 @@ Item {
     Loader {
         id: componentLoader
         anchors.fill: parent
-        active: host.runtimeEntry.length > 0
-        source: host.runtimeEntry.length > 0 ? ("qrc:/" + host.runtimeEntry) : ""
+        active: host.effectiveSource.length > 0
+        source: host.effectiveSource
         asynchronous: false
 
         onLoaded: host.syncLoadedItem()

@@ -43,6 +43,7 @@ QJsonObject ComponentMetadata::toJson() const
     json["category"] = category;
     json["designerGroup"] = designerGroup;
     json["runtimeEntry"] = runtimeEntry;
+    json["designerEntryUri"] = designerEntryUri;
     json["defaultProperties"] = QJsonObject::fromVariantMap(defaultProperties);
     json["editableProperties"] = QJsonObject::fromVariantMap(editableProperties);
     json["bindableProperties"] = QJsonObject::fromVariantMap(bindableProperties);
@@ -63,6 +64,7 @@ ComponentMetadata ComponentMetadata::fromJson(const QJsonObject &json)
     metadata.category = json.value("category").toString();
     metadata.designerGroup = json.value("designerGroup").toString();
     metadata.runtimeEntry = json.value("runtimeEntry").toString();
+    metadata.designerEntryUri = json.value("designerEntryUri").toString();
     metadata.defaultProperties = json.value("defaultProperties").toObject().toVariantMap();
     metadata.editableProperties = json.value("editableProperties").toObject().toVariantMap();
     metadata.bindableProperties = json.value("bindableProperties").toObject().toVariantMap();
@@ -88,6 +90,12 @@ ComponentMetadata ComponentMetadata::fromComponentJson(const QJsonObject &json)
         runtimeEntry = runtimeEntry.mid(5);
     }
     metadata.runtimeEntry = runtimeEntry;
+
+    QString designerEntry = json.value(QStringLiteral("designerEntryUri")).toString();
+    if (designerEntry.startsWith(QStringLiteral("qrc:/"))) {
+        designerEntry = designerEntry.mid(5);
+    }
+    metadata.designerEntryUri = designerEntry;
 
     const QJsonArray editable = json.value(QStringLiteral("editableProperties")).toArray();
     for (const auto &e : editable) {

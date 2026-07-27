@@ -16,6 +16,7 @@ public:
     QString category;
     QString designerGroup;
     QString runtimeEntry;
+    QString designerEntryUri;
     QVariantMap defaultProperties;
     QVariantMap editableProperties;
     QVariantMap bindableProperties;
