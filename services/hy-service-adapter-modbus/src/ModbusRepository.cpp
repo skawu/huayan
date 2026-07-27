@@ -96,7 +96,7 @@ void ModbusRepository::closeConnection(std::string_view deviceId)
 
 domain::adapter::AdapterStatus ModbusRepository::connect(std::string_view deviceId)
 {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     closeConnection(deviceId);
 
     auto dev = getDevice(deviceId);
@@ -137,7 +137,7 @@ domain::adapter::AdapterStatus ModbusRepository::connect(std::string_view device
 
 void ModbusRepository::disconnect(std::string_view deviceId)
 {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     closeConnection(deviceId);
     auto& s = m_status[std::string(deviceId)];
     s.state = domain::adapter::ConnectionState::disconnected;
@@ -145,7 +145,7 @@ void ModbusRepository::disconnect(std::string_view deviceId)
 
 domain::adapter::AdapterStatus ModbusRepository::getStatus(std::string_view deviceId) const
 {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     auto it = m_status.find(std::string(deviceId));
     if (it != m_status.end()) return it->second;
     domain::adapter::AdapterStatus st{std::string(deviceId)};
@@ -159,7 +159,7 @@ domain::adapter::AdapterStatus ModbusRepository::getStatus(std::string_view devi
 auto ModbusRepository::addDevice(const domain::adapter::ModbusDevice& dev)
     -> domain::adapter::ModbusDevice
 {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     auto d = dev;
     d.deviceId = d.deviceId.empty() ? makeId("dev") : d.deviceId;
     m_devices[d.deviceId] = d;
@@ -170,7 +170,7 @@ auto ModbusRepository::addDevice(const domain::adapter::ModbusDevice& dev)
 auto ModbusRepository::getDevice(std::string_view id) const
     -> std::optional<domain::adapter::ModbusDevice>
 {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     auto it = m_devices.find(std::string(id));
     return it != m_devices.end() ? std::optional{it->second} : std::nullopt;
 }
@@ -182,7 +182,7 @@ auto ModbusRepository::getDevice(std::string_view id) const
 auto ModbusRepository::addRegister(const domain::adapter::ModbusRegister& reg)
     -> domain::adapter::ModbusRegister
 {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     auto r = reg;
     r.registerId = r.registerId.empty() ? makeId("reg") : r.registerId;
     m_registers[r.registerId] = r;
@@ -192,7 +192,7 @@ auto ModbusRepository::addRegister(const domain::adapter::ModbusRegister& reg)
 std::vector<domain::adapter::ModbusRegister> ModbusRepository::getRegisters(
     std::string_view deviceId) const
 {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     std::vector<domain::adapter::ModbusRegister> result;
     for (const auto& [_, r] : m_registers) {
         if (r.deviceId == deviceId) result.push_back(r);
@@ -206,7 +206,7 @@ std::vector<domain::adapter::ModbusRegister> ModbusRepository::getRegisters(
 
 void ModbusRepository::writeValue(const domain::adapter::ModbusValue& v)
 {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     auto val = v;
     val.timestamp = nowSec();
     val.valid = false;
@@ -252,7 +252,7 @@ void ModbusRepository::writeValue(const domain::adapter::ModbusValue& v)
 std::optional<domain::adapter::ModbusValue> ModbusRepository::readValue(
     std::string_view registerId)
 {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
 
     auto rit = m_registers.find(std::string(registerId));
     if (rit == m_registers.end()) {
@@ -312,7 +312,7 @@ std::optional<domain::adapter::ModbusValue> ModbusRepository::readValue(
 std::vector<domain::adapter::ModbusValue> ModbusRepository::readAll(
     std::string_view deviceId)
 {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     std::vector<domain::adapter::ModbusValue> result;
     for (const auto& [rid, reg] : m_registers) {
         if (reg.deviceId == deviceId) {
