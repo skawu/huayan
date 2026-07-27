@@ -1,8 +1,0 @@
-DECISION: ARM64/Linux Runtime support deferred to V1.0.0.0 per Issue #177
-FILE: openspec/specs/roadmap/spec.md
-STATUS: VERIFIED
-LOCATION: Lines 113, 193, 265
-CONTENT:
-- V0.5.x platform annotation: x86_64 Linux (ARM64 deferred to V1.0.0.0, Issue #177) → line 113
-- V1.0.0.0: ARM64/Linux Runtime support for RK3588 edge deployment (Issue #177) → line 193
-- Out of scope: ARM64/edge Runtime deployment excluded until V1.0.0.0+ (Issue #177) → line 265

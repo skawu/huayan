@@ -1,6 +1,0 @@
-DECISION: OPC DA gateway at V0.4.1.0 per Issue #30
-FILE: openspec/specs/roadmap/spec.md
-STATUS: VERIFIED
-LOCATION: Line 98 (V0.4.1.0 MQTT bus and protocol gateways)
-CONTENT:
-- OPC DA gateway (C++20, via opcda library) — legacy industrial system compatibility (Issue #30)

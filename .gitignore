@@ -153,9 +153,6 @@ run_designer_windows.bat
 # Node.js / npm artifacts
 node_modules/
 
-# OpenCode runtime continuation state
-.omo/run-continuation/
-
 # CodeGraph local index and cache
 .codegraph/
 
@@ -185,13 +182,9 @@ third_party/*/
 !third_party/open62541/
 !third_party/paho.mqtt.c/
 
-# OpenCode transient execution artifacts (not needed by coding agents)
-.omo/boulder.json
-.omo/evidence/
-.omo/notepads/
-.omo/drafts/
-.omo/plans/
-.omo/o3-workflow.md
+# ── 已废弃的 AI 工具目录（不再使用） ──
+/.opencode/
+/.omo/
 
 # Project-specific build directories (submodule build artifacts)
 build-project-mgmt/

@@ -1,8 +1,0 @@
-DECISION: V0.3.1.0 canvas and component library supplementation
-FILE: openspec/specs/roadmap/spec.md
-STATUS: VERIFIED
-LOCATION: Lines 72-75 (V0.3.1.0 canvas and component library)
-CONTENT:
-- Binding visual editor with 852-line hi-fi design reference added → line 74
-- Dirty state indicator and unsaved change prompt added → line 75
-- Cross-component Undo/Redo with dirty state management (V1.1 backlog P1) → line 80
