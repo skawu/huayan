@@ -8,8 +8,8 @@
 #include <huayan/application/engineering/IProjectService.h>
 #include <huayan/infrastructure/engineering/ProjectRepository.h>
 #include <huayan/infrastructure/engineering/AssetRepository.h>
-#include <huayan/service/engineeringproject/ProjectServiceImpl.h>
-#include <huayan/service/engineeringasset/AssetServiceImpl.h>
+#include "ProjectServiceImpl.h"
+#include "AssetServiceImpl.h"
 
 #include <QDateTime>
 #include <QSysInfo>
@@ -157,7 +157,7 @@ QVariantMap ProjectDocumentController::createProject(const QString &name, const 
         ensureService();
         using namespace huayan::domain::engineering;
 
-        ProjectDocument doc;
+        huayan::domain::engineering::ProjectDocument doc;
         doc.metadata.name        = toStd(name);
         doc.metadata.description = toStd(description);
         doc.metadata.createdBy   = toStd(createdBy);
@@ -169,11 +169,10 @@ QVariantMap ProjectDocumentController::createProject(const QString &name, const 
         auto meta = m_repository->createProject(doc);
 
         QVariantMap result;
-        result["projectId"]   = fromStd(meta.projectId);
+        result["projectId"]   = fromStd(meta.id.value);
         result["name"]        = fromStd(meta.name);
-        result["status"]      = fromStd(meta.status);
+        result["status"]      = fromStd(std::string(toString(meta.status)));
         result["createdAt"]   = static_cast<qlonglong>(meta.createdAt);
-        result["revision"]    = static_cast<int>(meta.revision);
         setLastError(QString());
         return result;
     } catch (const std::exception &e) {
@@ -190,11 +189,10 @@ QVariantList ProjectDocumentController::listProjects()
         QVariantList result;
         for (const auto &p : projects) {
             QVariantMap m;
-            m["projectId"]   = fromStd(p.projectId);
+            m["projectId"]   = fromStd(p.id.value);
             m["name"]        = fromStd(p.name);
-            m["status"]      = fromStd(p.status);
+            m["status"]      = fromStd(std::string(toString(p.status)));
             m["createdAt"]   = static_cast<qlonglong>(p.createdAt);
-            m["revision"]    = static_cast<int>(p.revision);
             result.append(m);
         }
         setLastError(QString());
@@ -216,11 +214,10 @@ QVariantMap ProjectDocumentController::getProject(const QString &projectId)
         }
         // 简化：返回元数据
         QVariantMap result;
-        result["projectId"]   = fromStd(doc->metadata.projectId);
+        result["projectId"]   = fromStd(doc->metadata.id.value);
         result["name"]        = fromStd(doc->metadata.name);
         result["description"] = fromStd(doc->metadata.description);
-        result["status"]      = fromStd(doc->metadata.status);
-        result["revision"]    = static_cast<int>(doc->metadata.revision);
+        result["status"]      = fromStd(std::string(toString(doc->metadata.status)));
         setLastError(QString());
         return result;
     } catch (const std::exception &e) {
@@ -267,21 +264,16 @@ QVariantMap ProjectDocumentController::validateProject(const QString &projectId)
                 return {};
             }
             // 基础验证：工程非空即通过
-            huayan::domain::engineering::ModelValidationResult result;
-            result.projectId = toStd(projectId);
-            result.valid     = true;
-            result.message   = "validation passed (offline baseline)";
-            result.timestamp = static_cast<std::int64_t>(
-                std::chrono::duration_cast<std::chrono::seconds>(
-                    std::chrono::system_clock::now().time_since_epoch()).count());
-            m_repository->saveValidationResult(toStd(projectId), result);
-            validation = result;
+            huayan::domain::engineering::ModelValidationResult vr;
+            vr.projectId = toStd(projectId);
+            vr.summary   = "validation passed (offline baseline)";
+            m_repository->saveValidationResult(toStd(projectId), vr);
+            validation = vr;
         }
         QVariantMap result;
         result["projectId"] = fromStd(validation->projectId);
-        result["valid"]     = validation->valid;
-        result["message"]   = fromStd(validation->message);
-        result["timestamp"] = static_cast<qlonglong>(validation->timestamp);
+        result["passed"]    = isValidationPassed(*validation);
+        result["summary"]   = fromStd(validation->summary);
         emit validationCompleted(projectId, result);
         setLastError(QString());
         return result;
@@ -341,9 +333,9 @@ QVariantList ProjectDocumentController::listAssets()
             m["assetName"]    = fromStd(a.assetName);
             m["assetType"]    = fromStd(a.assetType);
             m["status"]       = fromStd(a.status);
-            m["currentVersion"] = fromStd(a.currentVersion);
-            m["createdBy"]    = fromStd(a.createdBy);
-            m["createdAt"]    = static_cast<qlonglong>(a.createdAt);
+            m["assetVersion"] = fromStd(a.assetVersion);
+            m["createdBy"]    = fromStd(a.metadata.createdBy);
+            m["createdAt"]    = static_cast<qlonglong>(a.metadata.createdAt);
             result.append(m);
         }
         setLastError(QString());
@@ -364,13 +356,13 @@ QVariantMap ProjectDocumentController::getAsset(const QString &assetId)
             return {};
         }
         QVariantMap result;
-        result["assetId"]       = fromStd(asset->assetId);
-        result["assetName"]     = fromStd(asset->assetName);
-        result["assetType"]     = fromStd(asset->assetType);
-        result["status"]        = fromStd(asset->status);
-        result["currentVersion"] = fromStd(asset->currentVersion);
-        result["createdBy"]     = fromStd(asset->createdBy);
-        result["createdAt"]     = static_cast<qlonglong>(asset->createdAt);
+        result["assetId"]      = fromStd(asset->assetId);
+        result["assetName"]    = fromStd(asset->assetName);
+        result["assetType"]    = fromStd(asset->assetType);
+        result["status"]       = fromStd(asset->status);
+        result["assetVersion"] = fromStd(asset->assetVersion);
+        result["createdBy"]    = fromStd(asset->metadata.createdBy);
+        result["createdAt"]    = static_cast<qlonglong>(asset->metadata.createdAt);
         setLastError(QString());
         return result;
     } catch (const std::exception &e) {

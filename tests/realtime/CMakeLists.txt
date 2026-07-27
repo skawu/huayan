@@ -1,26 +1,22 @@
 # Huayan V0.4.0.0 — Real-time service unit tests.
-#
-# Links against the realtime service object files directly (no shared lib needed).
-# No external test framework — uses plain C++ assert().
+# 注：realtime 服务已归档至 archive/services-legacy/
+set(HUAYAN_REALTIME_SRC ${CMAKE_SOURCE_DIR}/archive/services-legacy/realtime/src)
 
-# Build the test executable by compiling the test file together with the
-# service source files (in-source build for simplicity).
+if(EXISTS ${HUAYAN_REALTIME_SRC}/TagManager.cpp)
+    add_executable(huayan_realtime_test
+        realtime_service_test.cpp
+        ${HUAYAN_REALTIME_SRC}/TagManager.cpp
+        ${HUAYAN_REALTIME_SRC}/DataCache.cpp
+    )
 
-add_executable(huayan_realtime_test
-    realtime_service_test.cpp
-    ${CMAKE_SOURCE_DIR}/services/realtime/src/TagManager.cpp
-    ${CMAKE_SOURCE_DIR}/services/realtime/src/DataCache.cpp
-)
+    target_include_directories(huayan_realtime_test PRIVATE
+        ${HUAYAN_REALTIME_SRC}
+        ${CMAKE_SOURCE_DIR}/src/gateways/mqtt-bus
+    )
 
-target_include_directories(huayan_realtime_test PRIVATE
-    ${CMAKE_SOURCE_DIR}/services/realtime/src
-    ${CMAKE_SOURCE_DIR}/src/gateways/mqtt-bus
-)
+    target_compile_features(huayan_realtime_test PRIVATE cxx_std_20)
 
-target_compile_features(huayan_realtime_test PRIVATE cxx_std_20)
-
-# The test does not need paho-mqtt or epoll — only TagManager and DataCache.
-# (EventLoop and Forwarder depend on system/MQTT libraries, tested via
-#  integration tests or the service binary itself.)
-
-add_test(NAME huayan_realtime_test COMMAND huayan_realtime_test)
+    add_test(NAME huayan_realtime_test COMMAND huayan_realtime_test)
+else()
+    message(WARNING "Realtime service archived — skipping huayan_realtime_test")
+endif()
