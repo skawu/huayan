@@ -23,7 +23,7 @@ int main() {
     {
         std::cout << "[Test 1] Repository create\n";
         const auto root = makeTempRoot("t1");
-        auto repo = std::make_unique<huayan::infrastructure::runtime::RuntimeEngineRepository>(
+        auto repo = std::make_unique<huayan::infrastructure::runtime::RuntimeRepository>(
             root / "instances", root / "contexts");
         check(true, "repository created");
         std::filesystem::remove_all(root);
@@ -33,7 +33,7 @@ int main() {
     {
         std::cout << "\n[Test 2] ID path escape\n";
         const auto root = makeTempRoot("t2");
-        auto repo = std::make_unique<huayan::infrastructure::runtime::RuntimeEngineRepository>(
+        auto repo = std::make_unique<huayan::infrastructure::runtime::RuntimeRepository>(
             root / "instances", root / "contexts");
         bool caught = false;
         try { repo->getInstance("../escape"); }

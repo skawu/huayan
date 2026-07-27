@@ -21,7 +21,7 @@ install(FILES config/default.json
     DESTINATION ${CMAKE_INSTALL_SYSCONFDIR}/huayan/hy-service-engineering-asset
 )
 
-if(BUILD_TESTING)
+if(HUAYAN_BUILD_TESTS)
     enable_testing()
 
     add_executable(test_engineering_asset_service

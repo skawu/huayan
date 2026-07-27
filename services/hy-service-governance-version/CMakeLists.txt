@@ -20,7 +20,7 @@ install(FILES config/default.json
     DESTINATION ${CMAKE_INSTALL_SYSCONFDIR}/huayan/hy-service-governance-version
 )
 
-if(BUILD_TESTING)
+if(HUAYAN_BUILD_TESTS)
     enable_testing()
 
     add_executable(test_governance_version_service

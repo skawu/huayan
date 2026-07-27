@@ -6,7 +6,7 @@ target_include_directories(hy-service-runtime-engine PRIVATE src ${CMAKE_SOURCE_
 target_compile_features(hy-service-runtime-engine PRIVATE cxx_std_20)
 install(TARGETS hy-service-runtime-engine RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES config/default.json DESTINATION ${CMAKE_INSTALL_SYSCONFDIR}/huayan/hy-service-runtime-engine)
-if(BUILD_TESTING)
+if(HUAYAN_BUILD_TESTS)
   add_executable(test_runtime_engine_domain tests/unit/test_RuntimeEngineDomain.cpp)
   target_include_directories(test_runtime_engine_domain PRIVATE ${CMAKE_SOURCE_DIR}/src/domain/include)
   target_compile_features(test_runtime_engine_domain PRIVATE cxx_std_20)

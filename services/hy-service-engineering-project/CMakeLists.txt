@@ -22,7 +22,7 @@ install(FILES config/default.json
 )
 
 # ── 单元测试 ──────────────────────────────────────────────
-if(BUILD_TESTING)
+if(HUAYAN_BUILD_TESTS)
     enable_testing()
 
     add_executable(test_engineering_project_service
