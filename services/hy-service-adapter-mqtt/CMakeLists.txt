@@ -1,18 +1,8 @@
 set(SRC src/main.cpp src/MqttRepository.cpp src/MqttServiceImpl.cpp)
 set(LIB_SRC src/MqttRepository.cpp src/MqttServiceImpl.cpp)
 
-# ── 集成 paho.mqtt.c（bundled submodule） ──
-if(NOT TARGET paho-mqtt3c-static AND NOT TARGET paho-mqtt3c)
-    set(PAHO_BUILD_SHARED OFF CACHE BOOL "" FORCE)
-    set(PAHO_BUILD_STATIC ON CACHE BOOL "" FORCE)
-    set(PAHO_WITH_SSL OFF CACHE BOOL "" FORCE)
-    set(PAHO_ENABLE_TESTING OFF CACHE BOOL "" FORCE)
-    set(PAHO_ENABLE_CPACK OFF CACHE BOOL "" FORCE)
-    set(PAHO_BUILD_SAMPLES OFF CACHE BOOL "" FORCE)
-    set(PAHO_BUILD_DOCUMENTATION OFF CACHE BOOL "" FORCE)
-    add_subdirectory(${CMAKE_SOURCE_DIR}/dependence/paho.mqtt.c
-                     ${CMAKE_BINARY_DIR}/_deps/paho-mqtt-c)
-endif()
+# ── 集成 paho.mqtt.c（第三方协议库，选项集中在 cmake/PahoMqtt.cmake） ──
+include(${CMAKE_SOURCE_DIR}/cmake/PahoMqtt.cmake)
 if(TARGET paho-mqtt3c-static)
     set(PAHO_LINK paho-mqtt3c-static)
 else()
