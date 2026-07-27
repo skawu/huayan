@@ -1,6 +1,7 @@
 <RCC>
     <qresource prefix="/">
         <file alias="designer/qml/app/HyDesignerApp.qml">apps/designer/qml/app/HyDesignerApp.qml</file>
+        <file alias="designer/qml/app/HyDesignerErrorPage.qml">apps/designer/qml/app/HyDesignerErrorPage.qml</file>
         <file alias="designer/qml/app/HyDesignerWindow.qml">apps/designer/qml/app/HyDesignerWindow.qml</file>
         <file alias="designer/qml/app/HyPrototypeReviewApp.qml">apps/designer/qml/app/HyPrototypeReviewApp.qml</file>
         <file alias="designer/qml/app/HyDesignerOverviewPage.qml">apps/designer/qml/app/HyDesignerOverviewPage.qml</file>
