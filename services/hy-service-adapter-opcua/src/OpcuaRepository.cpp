@@ -21,6 +21,8 @@ std::string OpcuaRepository::makeId(std::string_view p) {
 }
 
 void OpcuaRepository::markError(std::string_view epId, std::string_view detail) {
+    // 补锁：此前无锁写共享状态；recursive_mutex 下被持锁调用也安全
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     auto& s = m_status[std::string(epId)];
     s.state       = ConnectionState::error;
     s.adapterId  = std::string(epId);
@@ -56,7 +58,7 @@ UA_NodeId OpcuaRepository::parseNodeId(std::string_view identifier, int ns) {
 }
 
 OpcuaEndpoint OpcuaRepository::addEndpoint(const OpcuaEndpoint& ep) {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     auto e = ep;
     e.endpointId = e.endpointId.empty() ? makeId("ep") : e.endpointId;
     m_endpoints[e.endpointId] = e;
@@ -65,13 +67,13 @@ OpcuaEndpoint OpcuaRepository::addEndpoint(const OpcuaEndpoint& ep) {
 }
 
 std::optional<OpcuaEndpoint> OpcuaRepository::getEndpoint(std::string_view id) const {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     auto it = m_endpoints.find(std::string(id));
     return it != m_endpoints.end() ? std::optional{it->second} : std::nullopt;
 }
 
 OpcuaNode OpcuaRepository::addNode(const OpcuaNode& n) {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     auto nd = n;
     nd.nodeId = nd.nodeId.empty() ? makeId("node") : nd.nodeId;
     m_nodes[nd.nodeId] = nd;
@@ -79,7 +81,7 @@ OpcuaNode OpcuaRepository::addNode(const OpcuaNode& n) {
 }
 
 AdapterStatus OpcuaRepository::connect(std::string_view epId) {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     auto it = m_endpoints.find(std::string(epId));
     if (it == m_endpoints.end()) return getStatus(epId);
 
@@ -104,7 +106,7 @@ AdapterStatus OpcuaRepository::connect(std::string_view epId) {
 }
 
 AdapterStatus OpcuaRepository::disconnect(std::string_view epId) {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     auto it = m_clients.find(std::string(epId));
     if (it != m_clients.end() && it->second) {
         UA_Client_disconnect(it->second);
@@ -118,7 +120,7 @@ AdapterStatus OpcuaRepository::disconnect(std::string_view epId) {
 }
 
 void OpcuaRepository::writeValue(const OpcuaValue& v) {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     auto val = v;
     val.timestamp = nowSec();
     val.valid     = true;
@@ -141,7 +143,7 @@ void OpcuaRepository::writeValue(const OpcuaValue& v) {
 }
 
 std::optional<OpcuaValue> OpcuaRepository::readValue(std::string_view nodeId) {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     auto nit = m_nodes.find(std::string(nodeId));
     if (nit == m_nodes.end()) return std::nullopt;
 
@@ -177,7 +179,7 @@ std::optional<OpcuaValue> OpcuaRepository::readValue(std::string_view nodeId) {
 }
 
 AdapterStatus OpcuaRepository::getStatus(std::string_view epId) const {
-    std::lock_guard<std::mutex> lock(m_mutex);
+    std::lock_guard<std::recursive_mutex> lock(m_mutex);
     auto it = m_status.find(std::string(epId));
     return it != m_status.end() ? it->second : AdapterStatus{std::string(epId)};
 }

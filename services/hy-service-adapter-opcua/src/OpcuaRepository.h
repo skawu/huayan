@@ -29,7 +29,9 @@ private:
     static UA_NodeId parseNodeId(std::string_view identifier, int ns);
     void markError(std::string_view epId, std::string_view detail);
 
-    mutable std::mutex m_mutex;
+    // recursive_mutex：connect 等方法持锁期间会调用同样加锁的 getStatus/markError，
+    // std::mutex 会触发递归加锁（MSVC Debug 抛 resource_deadlock_would_occur），同 #886。
+    mutable std::recursive_mutex m_mutex;
     std::map<std::string, domain::adapter::OpcuaEndpoint> m_endpoints;
     std::map<std::string, domain::adapter::OpcuaNode> m_nodes;
     std::map<std::string, domain::adapter::OpcuaValue> m_values;
