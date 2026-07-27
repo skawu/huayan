@@ -36,6 +36,9 @@ qt_add_executable(HuayanDesigner
     ../../services/hy-service-engineering-project/src/ProjectServiceImpl.cpp
     ../../services/hy-service-engineering-project/src/ProjectServiceImpl.h
     ../../services/hy-service-engineering-project/src/ProjectRepository.cpp
+    ../../services/hy-service-engineering-asset/src/AssetServiceImpl.cpp
+    ../../services/hy-service-engineering-asset/src/AssetServiceImpl.h
+    ../../services/hy-service-engineering-asset/src/AssetRepository.cpp
     ../../resources.qrc
 )
 

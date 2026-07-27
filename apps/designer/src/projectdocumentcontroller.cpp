@@ -7,7 +7,9 @@
 // 标准 C++ 后台服务依赖
 #include <huayan/application/engineering/IProjectService.h>
 #include <huayan/infrastructure/engineering/ProjectRepository.h>
+#include <huayan/infrastructure/engineering/AssetRepository.h>
 #include <huayan/service/engineeringproject/ProjectServiceImpl.h>
+#include <huayan/service/engineeringasset/AssetServiceImpl.h>
 
 #include <QDateTime>
 #include <QSysInfo>
@@ -33,26 +35,23 @@ void ProjectDocumentController::ensureService()
 
 void ProjectDocumentController::initService()
 {
-    // 存储根目录：默认 ~/.huayan/engineering-projects
-    std::filesystem::path storageRoot = std::filesystem::path(
+    // 存储根目录：默认 ~/.huayan/
+    std::filesystem::path homeRoot = std::filesystem::path(
 #ifdef _WIN32
         std::getenv("USERPROFILE") ? std::getenv("USERPROFILE") :
 #endif
         std::getenv("HOME") ? std::getenv("HOME") : "."
-    ) / ".huayan" / "engineering-projects";
+    ) / ".huayan";
 
-    auto repo = std::make_unique<huayan::infrastructure::engineering::ProjectRepository>(storageRoot);
-    m_repository = std::move(repo); // 保留裸指针供后续查询（shared_ptr 持有所有权）
-    // 注意：repo 已被 move 进 unique_ptr，需重建 shared_ptr 或调整所有权模型。
-    // 这里改为 shared_ptr 持有一切：
-    // 重新创建以 shared_ptr 持有：
-    m_repository.reset(); // 释放刚才的 unique_ptr（repo 已析构）
-    m_repository = std::make_shared<huayan::infrastructure::engineering::ProjectRepository>(storageRoot);
-    // 注：ProjectServiceImpl 需要 unique_ptr，这里绕过：直接传 shared_ptr 不满足签名。
-    // 改用内嵌方式：ProjectServiceImpl 需要 unique_ptr<IProjectRepository>，
-    // 但 m_repository 是 shared_ptr，无法 move。改用直接持有 shared_ptr<ProjectRepository>
-    // 并直接调用 repository 方法（跳过 service 层，离线模式不需要 gRPC 中间层）。
-    // 设置 m_projectService 为空：离线模式下 repository 即服务。
+    // 初始化工程 repository
+    auto projectRoot = homeRoot / "engineering-projects";
+    m_repository = std::make_shared<huayan::infrastructure::engineering::ProjectRepository>(projectRoot);
+
+    // 初始化资产 repository
+    auto assetRoot = homeRoot / "engineering-assets";
+    m_assetRepository = std::make_shared<huayan::infrastructure::engineering::AssetRepository>(assetRoot);
+
+    // 离线模式：repository 即服务，不初始化 service 层
     m_projectService.reset();
 }
 
@@ -318,6 +317,60 @@ QVariantMap ProjectDocumentController::archiveProject(const QString &projectId)
         QVariantMap result;
         result["projectId"] = projectId;
         result["archived"]  = true;
+        setLastError(QString());
+        return result;
+    } catch (const std::exception &e) {
+        setLastError(QString::fromStdString(e.what()));
+        return {};
+    }
+}
+
+// ───────────────────────────────────────────────────────────
+//  资产目录桥接
+// ───────────────────────────────────────────────────────────
+
+QVariantList ProjectDocumentController::listAssets()
+{
+    try {
+        ensureService();
+        auto assets = m_assetRepository->listAssets();
+        QVariantList result;
+        for (const auto &a : assets) {
+            QVariantMap m;
+            m["assetId"]      = fromStd(a.assetId);
+            m["assetName"]    = fromStd(a.assetName);
+            m["assetType"]    = fromStd(a.assetType);
+            m["status"]       = fromStd(a.status);
+            m["currentVersion"] = fromStd(a.currentVersion);
+            m["createdBy"]    = fromStd(a.createdBy);
+            m["createdAt"]    = static_cast<qlonglong>(a.createdAt);
+            result.append(m);
+        }
+        setLastError(QString());
+        return result;
+    } catch (const std::exception &e) {
+        setLastError(QString::fromStdString(e.what()));
+        return {};
+    }
+}
+
+QVariantMap ProjectDocumentController::getAsset(const QString &assetId)
+{
+    try {
+        ensureService();
+        auto asset = m_assetRepository->getAsset(toStd(assetId));
+        if (!asset) {
+            setLastError(QStringLiteral("ASSET_NOT_FOUND"));
+            return {};
+        }
+        QVariantMap result;
+        result["assetId"]       = fromStd(asset->assetId);
+        result["assetName"]     = fromStd(asset->assetName);
+        result["assetType"]     = fromStd(asset->assetType);
+        result["status"]        = fromStd(asset->status);
+        result["currentVersion"] = fromStd(asset->currentVersion);
+        result["createdBy"]     = fromStd(asset->createdBy);
+        result["createdAt"]     = static_cast<qlonglong>(asset->createdAt);
         setLastError(QString());
         return result;
     } catch (const std::exception &e) {

@@ -8,7 +8,7 @@
 
 // 前向声明（避免在 Qt 头文件中暴露完整依赖链）
 namespace huayan::application::engineering { class IProjectService; }
-namespace huayan::infrastructure::engineering { class ProjectRepository; }
+namespace huayan::infrastructure::engineering { class ProjectRepository; class AssetRepository; }
 
 /// @brief 工程文档控制器 — 离线模式下的工程 CRUD 桥接
 ///
@@ -39,6 +39,10 @@ public:
     Q_INVOKABLE QVariantMap generateSnapshot(const QString &projectId);
     Q_INVOKABLE QVariantMap archiveProject(const QString &projectId);
 
+    // ── 资产目录桥接 ──
+    Q_INVOKABLE QVariantList listAssets();
+    Q_INVOKABLE QVariantMap getAsset(const QString &assetId);
+
     QString lastError() const;
 
 signals:
@@ -59,4 +63,5 @@ private:
     QString m_lastError;
     std::shared_ptr<huayan::application::engineering::IProjectService> m_projectService;
     std::shared_ptr<huayan::infrastructure::engineering::ProjectRepository> m_repository;
+    std::shared_ptr<huayan::infrastructure::engineering::AssetRepository> m_assetRepository;
 };
