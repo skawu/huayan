@@ -87,6 +87,9 @@ tmp/
 # 配置文件（如果包含敏感信息）
 # 注意：如果配置文件不包含敏感信息，可移除以下规则
 config/
+# 例外：foundation 配置加载器（src/foundation/include/huayan/foundation/config/）是 C++ 源码头文件，
+# 非敏感配置，必须进库；services/*/config 等真实配置目录仍按上面规则忽略。
+!src/foundation/include/huayan/foundation/config/
 *.ini
 *.conf
 

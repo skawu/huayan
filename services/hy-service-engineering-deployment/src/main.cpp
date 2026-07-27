@@ -1,6 +1,7 @@
 #include "DeploymentServiceImpl.h"
 
 #include <huayan/infrastructure/engineering/DeploymentRepository.h>
+#include <huayan/foundation/config/ServiceConfig.h>
 
 #include <atomic>
 #include <chrono>
@@ -16,12 +17,6 @@ namespace {
 
 std::atomic_bool g_running{true};
 void handleSignal(int) { g_running = false; }
-
-std::string envOrDefault(const char* name, const std::string& fallback)
-{
-    const char* value = std::getenv(name);
-    return (value && *value) ? value : fallback;
-}
 
 struct ServiceConfig {
     std::string serviceName{"hy-service-engineering-deployment"};
@@ -39,14 +34,23 @@ struct ServiceConfig {
 
 ServiceConfig loadConfig()
 {
+    using huayan::foundation::config::ServiceConfigProvider;
+    ServiceConfigProvider provider;
     ServiceConfig config;
-    config.deploymentRoot = envOrDefault("HUAYAN_DEPLOYMENT_ROOT", config.deploymentRoot);
-    config.profileRoot = envOrDefault("HUAYAN_DEPLOYMENT_PROFILE_ROOT", config.profileRoot);
-    config.planRoot = envOrDefault("HUAYAN_DEPLOYMENT_PLAN_ROOT", config.planRoot);
-    config.recordRoot = envOrDefault("HUAYAN_DEPLOYMENT_RECORD_ROOT", config.recordRoot);
-    config.instanceRoot = envOrDefault("HUAYAN_DEPLOYMENT_INSTANCE_ROOT", config.instanceRoot);
-    config.tempRoot = envOrDefault("HUAYAN_DEPLOYMENT_TEMP_ROOT", config.tempRoot);
-    config.logLevel = envOrDefault("HUAYAN_DEPLOYMENT_LOG_LEVEL", config.logLevel);
+    config.deploymentRoot = provider.get("deployment.deploymentRoot",
+        "HUAYAN_DEPLOYMENT_ROOT", config.deploymentRoot);
+    config.profileRoot = provider.get("deployment.profileRoot",
+        "HUAYAN_DEPLOYMENT_PROFILE_ROOT", config.profileRoot);
+    config.planRoot = provider.get("deployment.planRoot",
+        "HUAYAN_DEPLOYMENT_PLAN_ROOT", config.planRoot);
+    config.recordRoot = provider.get("deployment.recordRoot",
+        "HUAYAN_DEPLOYMENT_RECORD_ROOT", config.recordRoot);
+    config.instanceRoot = provider.get("deployment.instanceRoot",
+        "HUAYAN_DEPLOYMENT_INSTANCE_ROOT", config.instanceRoot);
+    config.tempRoot = provider.get("deployment.tempRoot",
+        "HUAYAN_DEPLOYMENT_TEMP_ROOT", config.tempRoot);
+    config.logLevel = provider.get("deployment.logLevel",
+        "HUAYAN_DEPLOYMENT_LOG_LEVEL", config.logLevel);
     return config;
 }
 
@@ -69,17 +73,12 @@ void printConfig(const ServiceConfig& config)
 
 int main(int argc, char** argv)
 {
-    bool healthCheck = false;
-    bool printConfigOnly = false;
-    for (int i = 1; i < argc; ++i) {
-        std::string arg{argv[i]};
-        if (arg == "--health-check") healthCheck = true;
-        else if (arg == "--print-config") printConfigOnly = true;
-    }
+    using huayan::foundation::config::parseServiceCli;
+    const auto cli = parseServiceCli(argc, argv);
 
     try {
         const auto config = loadConfig();
-        if (printConfigOnly) {
+        if (cli.printConfig) {
             printConfig(config);
             return 0;
         }
@@ -113,7 +112,7 @@ int main(int argc, char** argv)
             std::make_unique<StubPackageClient>(),
             std::make_unique<DefaultExecutor>());
 
-        if (healthCheck) {
+        if (cli.healthCheck) {
             std::cout << config.serviceName << " health=ready\n";
             return 0;
         }

@@ -7,6 +7,7 @@ set(MONITOR_SOURCES
 add_executable(hy-service-runtime-monitor ${MONITOR_SOURCES})
 target_include_directories(hy-service-runtime-monitor PRIVATE src ${CMAKE_SOURCE_DIR}/src/domain/include)
 target_compile_features(hy-service-runtime-monitor PRIVATE cxx_std_20)
+target_link_libraries(hy-service-runtime-monitor PRIVATE hy_foundation)
 install(TARGETS hy-service-runtime-monitor RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(FILES config/default.json DESTINATION ${CMAKE_INSTALL_SYSCONFDIR}/huayan/hy-service-runtime-monitor)
 
