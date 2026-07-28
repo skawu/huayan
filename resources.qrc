@@ -35,6 +35,14 @@
         <file alias="designer/qml/components/DesignerPointImportPrototype.qml">apps/designer/qml/components/DesignerPointImportPrototype.qml</file>
         <file alias="designer/qml/components/DesignerBindingActionPrototype.qml">apps/designer/qml/components/DesignerBindingActionPrototype.qml</file>
         <file alias="designer/qml/components/DesignerOverviewScene.qml">apps/designer/qml/components/DesignerOverviewScene.qml</file>
+        <file alias="designer/qml/components/OverviewStatusPanel.qml">apps/designer/qml/components/OverviewStatusPanel.qml</file>
+        <file alias="designer/qml/components/OverviewProductionPanel.qml">apps/designer/qml/components/OverviewProductionPanel.qml</file>
+        <file alias="designer/qml/components/OverviewConveyorBlock.qml">apps/designer/qml/components/OverviewConveyorBlock.qml</file>
+        <file alias="designer/qml/components/OverviewTransferNode.qml">apps/designer/qml/components/OverviewTransferNode.qml</file>
+        <file alias="designer/qml/components/OverviewPumpRoom.qml">apps/designer/qml/components/OverviewPumpRoom.qml</file>
+        <file alias="designer/qml/components/OverviewSiloPanel.qml">apps/designer/qml/components/OverviewSiloPanel.qml</file>
+        <file alias="designer/qml/components/OverviewCameraTag.qml">apps/designer/qml/components/OverviewCameraTag.qml</file>
+        <file alias="designer/qml/components/OverviewGlobalControls.qml">apps/designer/qml/components/OverviewGlobalControls.qml</file>
         <file alias="designer/qml/components/DesignerComponentHost.qml">apps/designer/qml/components/DesignerComponentHost.qml</file>
         <file alias="designer/qml/components/DeviceTreePanel.qml">apps/designer/qml/components/DeviceTreePanel.qml</file>
         <file alias="designer/qml/components/FBComponentLibPanel.qml">apps/designer/qml/components/FBComponentLibPanel.qml</file>
