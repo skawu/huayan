@@ -1,0 +1,71 @@
+name: 文档治理与事实裁决
+description: 用于文档迁移、唯一事实源裁决及 DOC-INV-01～DOC-INV-04 变更
+title: "[Docs] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        本模板用于长期文档、事实源和治理规则变更。动态任务仍按普通 Atomic Task 管理。
+  - type: input
+    id: canonical_topic
+    attributes:
+      label: 事实主题
+      description: 填写 docs/manifest.yaml 中的 canonical topic；尚未登记时说明拟新增值。
+      placeholder: architecture.technical-baseline
+    validations:
+      required: true
+  - type: dropdown
+    id: change_type
+    attributes:
+      label: 变更类型
+      options:
+        - 新增
+        - 重写
+        - 迁移
+        - 合并
+        - 拆分
+        - 外置
+        - 归档
+        - 删除
+        - 治理规则变更
+    validations:
+      required: true
+  - type: textarea
+    id: fact_conflict
+    attributes:
+      label: 当前事实与冲突
+      description: 列出相关文档、代码、Schema 或 ADR，以及当前无法同时成立的陈述。
+    validations:
+      required: true
+  - type: textarea
+    id: target_state
+    attributes:
+      label: 目标事实与验收口径
+      description: 明确唯一目标文档、适用基线、实现范围和可验证退出条件。
+    validations:
+      required: true
+  - type: checkboxes
+    id: invariants
+    attributes:
+      label: 治理不变量影响
+      options:
+        - label: 已评估 DOC-INV-01（目录规整与多语言同构）
+        - label: 已评估 DOC-INV-02（状态本地化）
+        - label: 已评估 DOC-INV-03（统一文档外壳）
+        - label: 已评估 DOC-INV-04（不变量不可静默弱化）
+    validations:
+      required: true
+  - type: textarea
+    id: owner_decision
+    attributes:
+      label: 所需 Owner 裁决
+      description: 无需裁决时写“无”；需要时列出互斥选项、推荐项及影响。
+    validations:
+      required: true
+  - type: textarea
+    id: traceability
+    attributes:
+      label: 追踪与迁移影响
+      description: 列出旧路径、目标路径、台账、译文、入口、机器源和关联 Issue/PR。
+    validations:
+      required: true
