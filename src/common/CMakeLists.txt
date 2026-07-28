@@ -24,8 +24,8 @@ add_library(HuayanShared STATIC
     core/services/statictagservice.h
     core/services/tagservicefactory.cpp
     core/services/tagservicefactory.h
-    core/services/ibindingengine.h
-    core/services/iactionexecutor.h
+    ../contracts/services/ibindingengine.h
+    ../contracts/services/iactionexecutor.h
     core/services/iprotocoladapter.cpp
     core/services/iprotocoladapter.h
     core/services/datasourcemanager.cpp
