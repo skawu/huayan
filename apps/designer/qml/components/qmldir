@@ -41,3 +41,13 @@ FBComponentLibPanel 1.0 FBComponentLibPanel.qml
 FBPropertyPanel 1.0 FBPropertyPanel.qml
 MultiPageTabBar 1.0 MultiPageTabBar.qml
 ValidationErrorPanel 1.0 ValidationErrorPanel.qml
+DesignerAppHeader 1.0 DesignerAppHeader.qml
+DesignerAppStatusBar 1.0 DesignerAppStatusBar.qml
+DesignerCanvasNode 1.0 DesignerCanvasNode.qml
+DesignerEditorPageHost 1.0 DesignerEditorPageHost.qml
+DesignerModeStatusBar 1.0 DesignerModeStatusBar.qml
+DesignerOnlineEditorPageHost 1.0 DesignerOnlineEditorPageHost.qml
+DesignerOverviewPage 1.0 DesignerOverviewPage.qml
+DesignerRealWidgetHost 1.0 DesignerRealWidgetHost.qml
+DesignerStandardDialogs 1.0 DesignerStandardDialogs.qml
+DesignerWelcomePageHost 1.0 DesignerWelcomePageHost.qml

@@ -51,6 +51,16 @@
         <file alias="designer/qml/components/FBPropertyPanel.qml">apps/designer/qml/components/FBPropertyPanel.qml</file>
         <file alias="designer/qml/components/MultiPageTabBar.qml">apps/designer/qml/components/MultiPageTabBar.qml</file>
         <file alias="designer/qml/components/ValidationErrorPanel.qml">apps/designer/qml/components/ValidationErrorPanel.qml</file>
+        <file alias="designer/qml/components/DesignerAppHeader.qml">apps/designer/qml/components/DesignerAppHeader.qml</file>
+        <file alias="designer/qml/components/DesignerAppStatusBar.qml">apps/designer/qml/components/DesignerAppStatusBar.qml</file>
+        <file alias="designer/qml/components/DesignerCanvasNode.qml">apps/designer/qml/components/DesignerCanvasNode.qml</file>
+        <file alias="designer/qml/components/DesignerEditorPageHost.qml">apps/designer/qml/components/DesignerEditorPageHost.qml</file>
+        <file alias="designer/qml/components/DesignerModeStatusBar.qml">apps/designer/qml/components/DesignerModeStatusBar.qml</file>
+        <file alias="designer/qml/components/DesignerOnlineEditorPageHost.qml">apps/designer/qml/components/DesignerOnlineEditorPageHost.qml</file>
+        <file alias="designer/qml/components/DesignerOverviewPage.qml">apps/designer/qml/components/DesignerOverviewPage.qml</file>
+        <file alias="designer/qml/components/DesignerRealWidgetHost.qml">apps/designer/qml/components/DesignerRealWidgetHost.qml</file>
+        <file alias="designer/qml/components/DesignerStandardDialogs.qml">apps/designer/qml/components/DesignerStandardDialogs.qml</file>
+        <file alias="designer/qml/components/DesignerWelcomePageHost.qml">apps/designer/qml/components/DesignerWelcomePageHost.qml</file>
         <file alias="designer/qml/components/qmldir">apps/designer/qml/components/qmldir</file>
         <!-- prototype theme (componentized refactoring) -->
         <file alias="designer/qml/prototype/HyPrototypeTheme.qml">apps/designer/qml/prototype/HyPrototypeTheme.qml</file>

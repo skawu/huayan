@@ -288,204 +288,19 @@ ApplicationWindow {
 
     onPagesChanged: syncProjectDocumentFromPages(pages)
 
-    FileDialog {
-        id: openProjectDialog
-        title: "Open Project"
-        nameFilters: ["Huayan Project (*.hy)", "Legacy Huayan JSON (*.huayan.json)", "JSON files (*.json)"]
-
-        onAccepted: designerWindow.openProjectFromPath(selectedFile)
+    DesignerComponents.DesignerStandardDialogs {
+        id: standardDialogs
     }
 
-    FileDialog {
-        id: saveProjectDialog
-        title: "Save Project"
-        fileMode: FileDialog.SaveFile
-        defaultSuffix: "hy"
-        nameFilters: ["Huayan Project (*.hy)", "Legacy Huayan JSON (*.huayan.json)", "JSON files (*.json)"]
-
-        onAccepted: designerWindow.saveProjectToPath(selectedFile)
-    }
-
-    FileDialog {
-        id: exportPackageDialog
-        title: "导出项目"
-        fileMode: FileDialog.SaveFile
-        defaultSuffix: "hyr"
-        nameFilters: ["Huayan Runtime Package (*.hyr)"]
-
-        onAccepted: designerWindow.exportProjectToPath(selectedFile)
-    }
-
-    MessageDialog {
-        id: messageDialog
-        title: "Huayan Designer"
-        text: ""
-    }
-
-    // ── Confirm page removal ──
-    MessageDialog {
-        id: confirmRemoveDialog
-        title: "Remove Page"
-        text: "Are you sure you want to remove the current page?"
-        buttons: MessageDialog.Yes | MessageDialog.No
-        onAccepted: {
-            designerWindow.doRemoveCurrentPage()
-        }
-    }
+    property alias openProjectDialog: standardDialogs.openProjectDialog
+    property alias saveProjectDialog: standardDialogs.saveProjectDialog
+    property alias exportPackageDialog: standardDialogs.exportPackageDialog
+    property alias messageDialog: standardDialogs.messageDialog
+    property alias confirmRemoveDialog: standardDialogs.confirmRemoveDialog
 
     Component {
         id: canvasNodeComponent
-
-        Rectangle {
-            id: node
-            property string nodeId: ""
-            property string nodeLabel: "Component"
-            property string nodeKind: "indicator"
-            property color nodeFill: "#36a2eb"
-            property int nodeZIndex: 0
-            property bool nodeLocked: false
-            property bool nodeVisible: true
-            property var nodeData: ({})
-
-            width: 140
-            height: 92
-            radius: 16
-            color: Qt.lighter(nodeFill, 1.55)
-            border.width: designerWindow.selectedItem === node ? 3 : 1
-            border.color: designerWindow.selectedItem === node ? designerWindow.accent : Qt.darker(nodeFill, 1.15)
-            z: nodeZIndex
-            visible: nodeVisible
-
-            Rectangle {
-                anchors.fill: parent
-                anchors.margins: -6
-                radius: 20
-                color: "transparent"
-                border.width: designerWindow.selectedItem === node ? 2 : 0
-                border.color: Qt.rgba(0.31, 0.7, 1.0, 0.55)
-            }
-
-            function syncLayer() {
-                for (var i = 0; i < layerModel.count; ++i) {
-                    var entry = layerModel.get(i)
-                    if (entry.nodeId === node.nodeId) {
-                        layerModel.setProperty(i, "title", node.nodeLabel)
-                        layerModel.setProperty(i, "kind", node.nodeKind)
-                        layerModel.setProperty(i, "xPos", Math.round(node.x))
-                        layerModel.setProperty(i, "yPos", Math.round(node.y))
-                        layerModel.setProperty(i, "zPos", node.nodeZIndex)
-                        layerModel.setProperty(i, "isLocked", node.nodeLocked)
-                        layerModel.setProperty(i, "isVisible", node.nodeVisible)
-                        break
-                    }
-                }
-                node.nodeData.zIndex = node.nodeZIndex
-                node.nodeData.locked = node.nodeLocked
-                node.nodeData.visible = node.nodeVisible
-            }
-
-            function removeLayer() {
-                for (var i = 0; i < layerModel.count; ++i) {
-                    if (layerModel.get(i).nodeId === node.nodeId) {
-                        layerModel.remove(i)
-                        break
-                    }
-                }
-                if (designerWindow.selectedItem === node) {
-                    designerWindow.selectedItem = null
-                }
-            }
-
-            Rectangle {
-                anchors.fill: parent
-                anchors.margins: 14
-                radius: 12
-                color: node.nodeFill
-                opacity: 0.15
-            }
-
-            Image {
-                visible: (node.nodeData.properties && (node.nodeData.properties.assetSource || node.nodeData.properties.iconSource))
-                anchors.right: parent.right
-                anchors.rightMargin: 14
-                anchors.top: parent.top
-                anchors.topMargin: 14
-                width: 40
-                height: 40
-                fillMode: Image.PreserveAspectFit
-                smooth: true
-                opacity: 0.9
-                source: node.nodeData.properties ? (node.nodeData.properties.assetSource || node.nodeData.properties.iconSource || "") : ""
-            }
-
-            Column {
-                anchors.fill: parent
-                anchors.margins: 14
-                spacing: 8
-
-                Rectangle {
-                    width: 42
-                    height: 6
-                    radius: 3
-                    color: node.nodeFill
-                }
-
-                Text {
-                    text: node.nodeLabel
-                    color: designerWindow.ink
-                    font.pixelSize: 16
-                    font.bold: true
-                }
-
-                Text {
-                    text: node.nodeKind
-                    color: "#52606d"
-                    font.pixelSize: 12
-                }
-
-                Text {
-                    visible: node.nodeData.properties && node.nodeData.properties.templateRole !== undefined
-                    text: node.nodeData.properties ? String(node.nodeData.properties.templateRole) : ""
-                    color: designerWindow.mutedInk
-                    font.pixelSize: 10
-                    font.family: designerWindow.bodyFont
-                }
-            }
-
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.OpenHandCursor
-                enabled: currentTool === "select" && !node.nodeLocked
-                drag.target: enabled ? parent : null
-                drag.minimumX: 0
-                drag.minimumY: 0
-                drag.maximumX: canvasDropZoneRef.width - node.width
-                drag.maximumY: canvasDropZoneRef.height - node.height
-
-                onPressed: {
-                    designerWindow.selectCanvasItem(node, "Selected " + node.nodeLabel)
-                }
-
-                onPositionChanged: node.syncLayer()
-                onReleased: {
-                    node.syncLayer()
-                    designerWindow.projectDirty = true
-                    designerWindow.saveCurrentPageState()
-                    designerWindow.statusMessage = "Placed " + node.nodeLabel + " at " + Math.round(node.x) + ", " + Math.round(node.y)
-                }
-                onDoubleClicked: {
-                    node.width = node.width === 140 ? 180 : 140
-                    node.height = node.height === 92 ? 108 : 92
-                    node.syncLayer()
-                    designerWindow.projectDirty = true
-                    designerWindow.saveCurrentPageState()
-                }
-            }
-
-            Component.onCompleted: syncLayer()
-            onXChanged: syncLayer()
-            onYChanged: syncLayer()
-        }
+        DesignerComponents.DesignerCanvasNode { }
     }
 
     function slugify(text) { return Logic.slugify(text) }
@@ -944,67 +759,9 @@ ApplicationWindow {
     function metadataDisplayLabel(fieldName) { return Logic.metadataDisplayLabel(fieldName) }
 
 
-    header: DesignerComponents.DesignerHeaderToolBar {
-        currentProjectName: designerWindow.currentProjectName
-        currentProjectFile: designerWindow.currentProjectFile
-        currentPageTitle: designerWindow.currentPageTitle
-        projectDirty: designerWindow.projectDirty
-        themeIndex: designerWindow.themeIndex
-        leftPanelVisible: designerWindow.leftPanelVisible
-        rightPanelVisible: designerWindow.rightPanelVisible
-        canUndo: designerWindow.activeSidebarSection === "fbEditor"
-                 ? (typeof fbCanvasController !== "undefined" && fbCanvasController ? fbCanvasController.canUndo : false)
-                 : designerWindow.canUndo
-        canRedo: designerWindow.activeSidebarSection === "fbEditor"
-                 ? (typeof fbCanvasController !== "undefined" && fbCanvasController ? fbCanvasController.canRedo : false)
-                 : designerWindow.canRedo
-        modeOnline: designerWindow.modeOnline
-        panelColor: designerWindow.panel
-        panelAltColor: designerWindow.panelAlt
-        panelSoftColor: designerWindow.panelSoft
-        borderColor: designerWindow.border
-        highlightColor: designerWindow.highlight
-        inkColor: designerWindow.ink
-        mutedInkColor: designerWindow.mutedInk
-        headingFontFamily: designerWindow.headingFont
-        bodyFontFamily: designerWindow.bodyFont
-        onNewProjectRequested: designerWindow.resetProject()
-        onOpenProjectRequested: designerWindow.openProject()
-        onSaveProjectRequested: designerWindow.saveProject()
-        onExportProjectRequested: designerWindow.exportProject()
-        onThemeSelectionChanged: function(index) { designerWindow.themeIndex = index }
-        onToggleLeftPanelRequested: designerWindow.leftPanelVisible = !designerWindow.leftPanelVisible
-        onToggleRightPanelRequested: designerWindow.rightPanelVisible = !designerWindow.rightPanelVisible
-        onUndoRequested: {
-            if (designerWindow.activeSidebarSection === "fbEditor" && typeof fbCanvasController !== "undefined" && fbCanvasController) {
-                fbCanvasController.undo()
-            } else {
-                designerWindow._undoPropertyEdit()
-            }
-        }
-        onRedoRequested: {
-            if (designerWindow.activeSidebarSection === "fbEditor" && typeof fbCanvasController !== "undefined" && fbCanvasController) {
-                fbCanvasController.redo()
-            } else {
-                designerWindow._redoPropertyEdit()
-            }
-        }
-        onToggleModeRequested: designerWindow.toggleDesignerMode()
-    }
+    header: DesignerComponents.DesignerAppHeader { }
 
-    footer: DesignerComponents.DesignerStatusBar {
-        currentTool: designerWindow.currentTool
-        canvasZoom: designerWindow.canvasZoom
-        currentPageTitle: designerWindow.currentPageTitle
-        currentPageTemplateLabel: designerWindow.currentPageTemplateLabel
-        selectedLibraryLabel: designerWindow.selectedLibraryLabel
-        selectedObjectSummary: designerWindow.selectedObjectSummary
-        projectDirty: designerWindow.projectDirty
-        hasProject: designerWindow.designerState !== "welcome"
-        statusMessage: designerWindow.statusMessage
-        monoFontFamily: designerWindow.monoFont
-        modeOnline: designerWindow.modeOnline
-    }
+    footer: DesignerComponents.DesignerAppStatusBar { }
 
     StackView {
         id: mainStack
@@ -1042,149 +799,22 @@ ApplicationWindow {
 
         Component {
             id: welcomePage
-
-            DesignerComponents.DesignerWelcomePage {
-                anchors.fill: parent
-                panelColor: designerWindow.panel
-                panelAltColor: designerWindow.panelAlt
-                accentColor: designerWindow.accent
-                borderColor: designerWindow.border
-                inkColor: designerWindow.ink
-                mutedInkColor: designerWindow.mutedInk
-                headingFontFamily: designerWindow.headingFont
-                bodyFontFamily: designerWindow.bodyFont
-
-                onNewProjectRequested: designerWindow.resetProject()
-                onOpenProjectRequested: designerWindow.openProject()
-                onOpenSampleRequested: {
-                    openProjectFromPath("file:///examples/projects/v1/huayan-v1-baseline.hy")
-                }
-                onOpenRecentRequested: function(filePath) {
-                    openProjectFromPath("file:///" + filePath)
-                }
-                onRunProjectRequested: {
-                    if (currentProjectFile.length > 0) {
-                        statusMessage = "Running project..."
-                    }
-                }
-            }
+            DesignerComponents.DesignerWelcomePageHost { }
         }
 
         Component {
             id: overviewPage
-
-            Rectangle {
-                anchors.fill: parent
-                color: Qt.darker(panel, 1.08)
-                clip: true
-
-                ColumnLayout {
-                    anchors.fill: parent
-                    spacing: 0
-
-                    // Back button bar
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: 40
-                        color: panel
-                        border.width: 1
-                        border.color: border
-
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 12
-                            anchors.rightMargin: 12
-                            spacing: 8
-
-                            Button {
-                                text: "← 回到欢迎页"
-                                implicitHeight: 28
-                                flat: true
-                                contentItem: Text {
-                                    text: parent.text
-                                    color: highlight
-                                    font.pixelSize: 12
-                                    font.family: "Segoe UI"
-                                }
-                                background: Rectangle {
-                                    radius: 4
-                                    color: parent.hovered ? "#1a3854" : "transparent"
-                                }
-                                onClicked: designerState = "welcome"
-                            }
-
-                            Item { Layout.fillWidth: true }
-
-                            Text {
-                                text: "Huayan Designer · 煤矿皮带运输总览"
-                                color: muted
-                                font.pixelSize: 12
-                                font.family: "Segoe UI"
-                                font.bold: true
-                            }
-                        }
-                    }
-
-                    Item {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-
-                        DesignerComponents.DesignerOverviewScene {
-                            id: overviewScene
-                            anchors.centerIn: parent
-                            width: 1920
-                            height: 1080
-                            scale: Math.min(parent.width / 1920, parent.height / 1080)
-                            inkColor: designerWindow.ink
-                            mutedInkColor: designerWindow.mutedInk
-                            panelColor: designerWindow.panel
-                            panelAltColor: designerWindow.panelAlt
-                            panelSoftColor: designerWindow.panelSoft
-                            borderColor: designerWindow.border
-                            accentColor: designerWindow.accent
-                            highlightColor: designerWindow.highlight
-                            headingFontFamily: designerWindow.headingFont
-                            bodyFontFamily: designerWindow.bodyFont
-                            monoFontFamily: designerWindow.monoFont
-                        }
-                    }
-                }
-            }
+            DesignerComponents.DesignerOverviewPage { }
         }
 
         Component {
             id: editorPage
-
-            DesignerComponents.DesignerWorkspacePane {
-                id: workspacePane
-                anchors.fill: parent
-                designerContext: designerWindow
-                hasProject: designerWindow.designerState !== "welcome"
-                templateModel: templateModel
-                pageModel: pageModel
-                layerModel: layerModel
-                libraryModel: libraryModel
-                assetModel: assetModel
-                deviceModelEditor: deviceModelEditor
-                fbCanvasController: fbCanvasController
-            }
+            DesignerComponents.DesignerEditorPageHost { }
         }
 
         Component {
             id: onlineEditorPage
-
-            OnlineComponents.OnlineWorkspacePane {
-                id: onlinePane
-                anchors.fill: parent
-                panelColor: designerWindow.panel
-                panelAltColor: designerWindow.panelAlt
-                borderColor: designerWindow.border
-                inkColor: designerWindow.ink
-                mutedInkColor: designerWindow.mutedInk
-                accentColor: designerWindow.accent
-                headingFontFamily: designerWindow.headingFont
-                monoFontFamily: designerWindow.monoFont
-            }
+            DesignerComponents.DesignerOnlineEditorPageHost { }
         }
     }
 
@@ -1192,53 +822,7 @@ ApplicationWindow {
     /// 替代 canvasNodeComponent：对有 runtimeEntry 的控件加载真实工业 UI 组件
     Component {
         id: realWidgetComponent
-
-        Item {
-            id: widgetHost
-            required property string nodeId
-            required property string nodeLabel
-            required property string nodeKind
-            required property var nodeData
-            required property var componentMetadata
-            required property var componentProperties
-            required property int nodeZIndex
-            required property bool nodeLocked
-            required property bool nodeVisible
-            property color nodeFill: "#36a2eb"
-
-            width: 140; height: 92
-            z: nodeZIndex
-            visible: nodeVisible
-
-            DesignerComponents.DesignerComponentHost {
-                anchors.fill: parent
-                componentMetadata: widgetHost.componentMetadata
-                componentProperties: widgetHost.componentProperties
-                componentKind: widgetHost.nodeKind
-                fallbackFill: widgetHost.nodeFill
-                selected: widgetHost.selected
-            }
-
-            // 选中高亮
-            Rectangle {
-                anchors.fill: parent
-                anchors.margins: -2
-                visible: widgetHost.selected
-                color: "transparent"
-                border.width: 2
-                border.color: "#4eb2ff"
-                radius: 4
-            }
-
-            // 锁定遮罩
-            Rectangle {
-                anchors.fill: parent
-                visible: widgetHost.nodeLocked
-                color: "#000000"
-                opacity: 0.15
-                radius: 4
-            }
-        }
+        DesignerComponents.DesignerRealWidgetHost { }
     }
 
     /// ── Deploy dialog ──
@@ -1256,94 +840,23 @@ ApplicationWindow {
     }
 
     /// ── Offline/Online status bar ──
-    Rectangle {
-        id: modeStatusBar
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        height: 20
-        color: "#0f1a25"
-        visible: designerState !== "welcome" && designerState !== "overview"
-
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 8
-            anchors.rightMargin: 8
-            spacing: 4
-
-            Rectangle {
-                width: 8
-                height: 8
-                radius: 4
-                color: modeColor
-            }
-
-            Text {
-                text: modeStatusMessage
-                color: "#808080"
-                font.pixelSize: 10
-                font.family: "Segoe UI"
-            }
-
-            Item { Layout.fillWidth: true }
-
-            Text {
-                text: "V0.1 — target: separated deployment"
-                color: "#505050"
-                font.pixelSize: 9
-                font.family: "Segoe UI"
-            }
-        }
-
-        ToolTip {
-            parent: modeStatusBar
-            visible: ma.containsMouse
-            text: "V0.1 operates in offline (local-design-only) mode.\nOnline mode requires Runtime Backend connection (V0.2+)."
-            delay: 300
-        }
-
-        MouseArea {
-            id: ma
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: designerWindow.toggleDesignerMode()
-        }
-    }
+    DesignerComponents.DesignerModeStatusBar { }
 
     Shortcut {
         sequence: "Ctrl+Z"
         enabled: canUndo
-        onActivated: {
-            if (designerWindow.activeSidebarSection === "fbEditor" && typeof fbCanvasController !== "undefined" && fbCanvasController) {
-                fbCanvasController.undo()
-            } else {
-                _undoPropertyEdit()
-            }
-        }
+        onActivated: Logic.onUndo(designerWindow)
     }
     Shortcut {
         sequence: "Ctrl+Y"
         enabled: canRedo
-        onActivated: {
-            if (designerWindow.activeSidebarSection === "fbEditor" && typeof fbCanvasController !== "undefined" && fbCanvasController) {
-                fbCanvasController.redo()
-            } else {
-                _redoPropertyEdit()
-            }
-        }
+        onActivated: Logic.onRedo(designerWindow)
     }
 
     Connections {
         target: designerWindow
         function onDesignerStateChanged() {
-            if (designerState === "welcome") {
-                mainStack.replace(welcomePage)
-            } else if (designerState === "overview") {
-                mainStack.replace(overviewPage)
-            } else {
-                mainStack.replace(modeOnline ? onlineEditorPage : editorPage)
-            }
+            Logic.onDesignerStateChanged(designerWindow, mainStack, welcomePage, overviewPage, onlineEditorPage, editorPage)
         }
     }
 
@@ -1351,27 +864,15 @@ ApplicationWindow {
         target: MqttConnectionManager
 
         function onConnectionStateChanged() {
-            var wasOnline = modeOnline
-            modeOnline = (MqttConnectionManager.connectionState === 2)
-            if (modeOnline !== wasOnline && designerState !== "welcome" && designerState !== "overview") {
-                mainStack.replace(modeOnline ? onlineEditorPage : editorPage)
-            }
-            if (modeOnline) {
-                statusMessage = "Online mode — connected to " + MqttConnectionManager.brokerUri
-                OnlineConfigManager.scanRuntimes()
-            } else if (MqttConnectionManager.connectionState === 0) {
-                statusMessage = "Offline mode — disconnected from MQTT broker"
-            }
+            Logic.onMqttConnectionStateChanged(designerWindow, MqttConnectionManager, OnlineConfigManager, mainStack, onlineEditorPage, editorPage)
         }
 
         function onBrokerReachableChanged() {
-            if (MqttConnectionManager.brokerReachable && MqttConnectionManager.connectionState === 0) {
-                statusMessage = "MQTT broker reachable — ready to connect"
-            }
+            Logic.onMqttBrokerReachableChanged(designerWindow, MqttConnectionManager)
         }
 
         function onError(msg) {
-            statusMessage = "MQTT error: " + msg
+            Logic.onMqttError(designerWindow, msg)
         }
     }
 
@@ -1385,47 +886,8 @@ ApplicationWindow {
         headingFontFamily: headingFont
         bodyFontFamily: bodyFont
 
-        onProjectCreated: function(name, author, description, version, templateKey) {
-            currentProjectName = name
-            currentProjectAuthor = author
-            currentProjectDescription = description
-            currentProjectVersion = version
-            var now = new Date()
-            var dateStr = now.toISOString().slice(0, 19).replace("T", " ")
-            currentProjectCreated = dateStr
-            currentProjectModified = dateStr
-            pages = [makeDefaultPage(0, templateKey || "overview")]
-            syncPageModel()
-            currentPageIndex = 0
-            selectedTemplateKey = templateKey || "overview"
-            rebuildLibraryModel()
-            rebuildAssetModel()
-            loadComponents(pages[0].items)
-            fitCanvasToViewport()
-            if (designerState === "welcome" || designerState === "overview") {
-                designerState = "editor"
-            }
-            projectDirty = true
-            statusMessage = "Created project: " + name
-            // Trigger save pipeline — prompt user to choose save location
-            Qt.callLater(function() { saveProjectAs() })
-        }
-
-        onRejected: {
-            if (pages.length === 0) {
-                pages = [makeDefaultPage(0, "overview")]
-                syncPageModel()
-                currentPageIndex = 0
-                selectedTemplateKey = "overview"
-                rebuildLibraryModel()
-                rebuildAssetModel()
-                loadComponents(pages[0].items)
-                fitCanvasToViewport()
-                if (designerState === "welcome" || designerState === "overview") {
-                    designerState = "editor"
-                }
-            }
-        }
+        onProjectCreated: Logic.applyNewProjectCreated(designerWindow, name, author, description, version, templateKey)
+        onRejected: Logic.applyNewProjectRejected(designerWindow)
     }
 
 }
