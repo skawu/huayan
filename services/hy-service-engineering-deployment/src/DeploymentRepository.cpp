@@ -1,9 +1,11 @@
 #include <huayan/infrastructure/engineering/DeploymentRepository.h>
 
 #include <algorithm>
+#include <chrono>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
+#include <thread>
 
 namespace huayan::infrastructure::engineering {
 
@@ -402,14 +404,39 @@ std::filesystem::path DeploymentRepository::rollbackStepRecordsPath(std::string_
 void DeploymentRepository::atomicWrite(const std::filesystem::path& path,
                                         const std::string& content) const
 {
-    std::filesystem::create_directories(path.parent_path());
+    std::filesystem::create_directories(path.parent_path(), std::error_code{});
     auto tmp = path.string() + ".tmp";
-    {
-        std::ofstream ofs(tmp, std::ios::trunc);
-        if (!ofs.is_open()) throw std::runtime_error("DEPLOYMENT_STORAGE_ERROR: write failed");
-        ofs << content;
+
+    // 写临时文件，带打开重试（应对杀软/索引器对新建文件的瞬时锁定）。
+    bool tmpWritten = false;
+    for (int attempt = 0; attempt < 8 && !tmpWritten; ++attempt) {
+        {
+            std::ofstream ofs(tmp, std::ios::trunc);
+            if (ofs.is_open()) { ofs << content; tmpWritten = static_cast<bool>(ofs); }
+        }
+        if (!tmpWritten) std::this_thread::sleep_for(std::chrono::milliseconds(15 * (attempt + 1)));
     }
-    std::filesystem::rename(tmp, path);
+    if (!tmpWritten) throw std::runtime_error("DEPLOYMENT_STORAGE_ERROR: cannot write temp file");
+
+    // 原子替换：目标文件被杀软/索引器瞬时锁定时 rename 可能失败。
+    // 策略：① rename；② 失败则先删除目标再 rename；③ 仍失败则直接覆盖写目标文件。
+    // 每步都带退避重试，吸收 Windows 下常见的毫秒级文件锁。
+    std::error_code ec;
+    for (int attempt = 0; attempt < 8; ++attempt) {
+        std::filesystem::rename(tmp, path, ec);
+        if (!ec) return;
+        if (attempt == 3) std::filesystem::remove(path, std::error_code{});  // 中期尝试清锁
+        std::this_thread::sleep_for(std::chrono::milliseconds(15 * (attempt + 1)));
+    }
+
+    for (int attempt = 0; attempt < 8; ++attempt) {
+        {
+            std::ofstream ofs(path, std::ios::trunc);
+            if (ofs.is_open()) { ofs << content; if (static_cast<bool>(ofs)) return; }
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(15 * (attempt + 1)));
+    }
+    throw std::runtime_error("DEPLOYMENT_STORAGE_ERROR: atomic write failed: " + ec.message());
 }
 
 // ── 磁盘加载 ────────────────────────────────────────────
@@ -420,7 +447,11 @@ void DeploymentRepository::loadFromDisk()
     m_validations.clear(); m_records.clear(); m_rollbackRecords.clear(); m_instances.clear();
 
     if (std::filesystem::exists(m_profileRoot)) {
-        for (const auto& entry : std::filesystem::directory_iterator(m_profileRoot)) {
+        std::error_code ec;
+        for (auto it = std::filesystem::directory_iterator(m_profileRoot, ec);
+             it != std::filesystem::directory_iterator(); it.increment(ec)) {
+            if (ec) break;  // 目录不可访问（权限/锁定）时跳过，避免构造期崩溃
+            const auto& entry = *it;
             if (!entry.is_regular_file() || entry.path().extension() != ".json") continue;
             auto content = readFile(entry.path());
             if (content.empty()) continue;
@@ -430,7 +461,11 @@ void DeploymentRepository::loadFromDisk()
     }
 
     if (std::filesystem::exists(m_planRoot)) {
-        for (const auto& entry : std::filesystem::directory_iterator(m_planRoot)) {
+        std::error_code ec;
+        for (auto it = std::filesystem::directory_iterator(m_planRoot, ec);
+             it != std::filesystem::directory_iterator(); it.increment(ec)) {
+            if (ec) break;
+            const auto& entry = *it;
             if (!entry.is_directory()) continue;
             const auto planPath = entry.path() / "plan.json";
             if (!std::filesystem::exists(planPath)) continue;
@@ -456,44 +491,54 @@ void DeploymentRepository::loadFromDisk()
     }
 
     if (std::filesystem::exists(m_recordRoot)) {
-        for (const auto& entry : std::filesystem::directory_iterator(m_recordRoot)) {
+        std::error_code ec;
+        for (auto it = std::filesystem::directory_iterator(m_recordRoot, ec);
+             it != std::filesystem::directory_iterator(); it.increment(ec)) {
+            if (ec) break;
+            const auto& entry = *it;
             if (!entry.is_directory()) continue;
             const auto rp = entry.path() / "deployment-record.json";
-            if (std::filesystem::exists(rp)) {
-                auto rc = readFile(rp);
-                if (!rc.empty()) {
-                    auto rec = deserializeRecord(rc);
-                    if (!rec.deploymentId.empty()) {
-                        // Load step records
-                        auto srp = entry.path() / "step-records.json";
-                        if (std::filesystem::exists(srp)) {
-                            auto src = readFile(srp);
-                            if (!src.empty()) rec.stepRecords = deserializeStepRecords(src);
-                        }
-                        m_records[rec.deploymentId] = std::move(rec);
+            if (!std::filesystem::exists(rp)) continue;
+            auto rc = readFile(rp);
+            if (!rc.empty()) {
+                auto rec = deserializeRecord(rc);
+                if (!rec.deploymentId.empty()) {
+                    // Load step records
+                    auto srp = entry.path() / "step-records.json";
+                    if (std::filesystem::exists(srp)) {
+                        auto src = readFile(srp);
+                        if (!src.empty()) rec.stepRecords = deserializeStepRecords(src);
                     }
+                    m_records[rec.deploymentId] = std::move(rec);
                 }
             }
         }
         // rollbacks subdirectory
         auto rbRoot = m_recordRoot / "rollbacks";
         if (std::filesystem::exists(rbRoot)) {
-            for (const auto& entry : std::filesystem::directory_iterator(rbRoot)) {
+            std::error_code ec2;
+            for (auto it = std::filesystem::directory_iterator(rbRoot, ec2);
+                 it != std::filesystem::directory_iterator(); it.increment(ec2)) {
+                if (ec2) break;
+                const auto& entry = *it;
                 if (!entry.is_directory()) continue;
                 const auto rrp = entry.path() / "rollback-record.json";
-                if (std::filesystem::exists(rrp)) {
-                    auto rc = readFile(rrp);
-                    if (!rc.empty()) {
-                        auto rec = deserializeRollbackRecord(rc);
-                        if (!rec.rollbackId.empty()) m_rollbackRecords[rec.rollbackId] = std::move(rec);
-                    }
+                if (!std::filesystem::exists(rrp)) continue;
+                auto rc = readFile(rrp);
+                if (!rc.empty()) {
+                    auto rec = deserializeRollbackRecord(rc);
+                    if (!rec.rollbackId.empty()) m_rollbackRecords[rec.rollbackId] = std::move(rec);
                 }
             }
         }
     }
 
     if (std::filesystem::exists(m_instanceRoot)) {
-        for (const auto& entry : std::filesystem::directory_iterator(m_instanceRoot)) {
+        std::error_code ec;
+        for (auto it = std::filesystem::directory_iterator(m_instanceRoot, ec);
+             it != std::filesystem::directory_iterator(); it.increment(ec)) {
+            if (ec) break;
+            const auto& entry = *it;
             if (!entry.is_regular_file() || entry.path().extension() != ".json") continue;
             auto content = readFile(entry.path());
             if (content.empty()) continue;
@@ -864,12 +909,19 @@ std::vector<domain::engineering::DeploymentRecord> DeploymentRepository::listDep
 
 void DeploymentRepository::archiveDeploymentRecord(std::string_view deploymentId)
 {
-    std::lock_guard<std::mutex> lock(m_mutex);
     validateId(deploymentId, "deploymentId");
-    auto it = m_records.find(std::string(deploymentId));
-    if (it == m_records.end()) return;
-    it->second.status = "archived";
-    saveDeploymentRecord(it->second);
+    // 注意：saveDeploymentRecord 内部会自行加锁（std::mutex 不可递归），
+    // 故此处不能在持有 m_mutex 的情况下再调用 save*，否则导致递归死锁。
+    // 先在锁内取出副本，释放锁后再保存。
+    std::optional<domain::engineering::DeploymentRecord> copy;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        auto it = m_records.find(std::string(deploymentId));
+        if (it == m_records.end()) return;
+        copy = it->second;
+    }
+    copy->status = "archived";
+    saveDeploymentRecord(*copy);
 }
 
 void DeploymentRepository::saveRollbackRecord(const domain::engineering::RollbackRecord& record)
