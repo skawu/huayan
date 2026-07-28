@@ -4,6 +4,7 @@
 #include "MqttRepository.h"
 #include "MqttServiceImpl.h"
 #include <huayan/foundation/config/ServiceConfig.h>
+#include "schema_wiring.h"
 
 #include <atomic>
 #include <chrono>
@@ -76,6 +77,7 @@ int main(int argc, char** argv) {
 
         std::signal(SIGINT, handleSignal);
         std::signal(SIGTERM, handleSignal);
+    huayan::service::adaptermqtt::runSchemaWiringSelfCheck();
         std::cout << cfg.serviceName << " status=ready\n";
 
         auto lastReconnect = std::chrono::steady_clock::now();

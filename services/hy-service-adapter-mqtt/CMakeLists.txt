@@ -1,4 +1,5 @@
-set(SRC src/main.cpp src/MqttRepository.cpp src/MqttServiceImpl.cpp)
+set(SRC src/main.cpp
+    src/schema_wiring.cpp src/MqttRepository.cpp src/MqttServiceImpl.cpp)
 set(LIB_SRC src/MqttRepository.cpp src/MqttServiceImpl.cpp)
 
 # ── 集成 paho.mqtt.c（第三方协议库，选项集中在 cmake/PahoMqtt.cmake） ──
@@ -21,4 +22,22 @@ if(HUAYAN_BUILD_TESTS)
   target_compile_features(test_mqtt_adapter PRIVATE cxx_std_20)
   target_link_libraries(test_mqtt_adapter PRIVATE ${PAHO_LINK})
   add_test(NAME test_mqtt_adapter COMMAND test_mqtt_adapter)
+endif()
+
+# ── schema 接线自检（T6-4）─────────────────────────────
+if(HUAYAN_BUILD_TESTS)
+    add_executable(test_adapter_mqtt_schema_wiring
+        tests/unit/test_schema_wiring.cpp
+        src/schema_wiring.cpp
+    )
+    target_include_directories(test_adapter_mqtt_schema_wiring PRIVATE src)
+    target_link_libraries(test_adapter_mqtt_schema_wiring PRIVATE
+        hy_foundation
+    )
+    target_compile_features(test_adapter_mqtt_schema_wiring PRIVATE cxx_std_20)
+    target_compile_definitions(test_adapter_mqtt_schema_wiring PRIVATE
+        SCHEMA_DIR="${CMAKE_SOURCE_DIR}/schemas")
+    add_test(NAME test_adapter_mqtt_schema_wiring
+        COMMAND test_adapter_mqtt_schema_wiring
+    )
 endif()
