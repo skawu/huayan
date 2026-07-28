@@ -1,127 +1,88 @@
-# Huayan AI 代理入口
+# Huayan AI Agent 唯一根入口
 
-> 本文件是 Huayan 项目 AI Agent 的**唯一根入口**。
-> 详细制度、角色授权、门禁格式、工具适配和执行手册下沉到 `.agents/rules/` 与 `docs/05-ai-project-os/`。
-
----
+> 本文件是 Huayan 项目 AI Agent 的唯一根入口。  
+> `.agents/` 保存详细规则、Skills、命令模板和适配资产。  
+> `docs/` 不再承担第二套 AI 执行制度。
 
 ## 项目定义
 
-Huayan 是一个**模型驱动工业应用平台**。
-
----
-
-## 唯一根入口
-
-- `AGENTS.md` 是 AI Agent 接手 Huayan 的唯一根入口。
-- `.agents/` 是 AI 资产目录，不是制度本体。
-- 工具专属目录、外部 Skill、MCP、hooks、webhook 和自动化脚本只能作为适配器或执行层，不能替代项目制度。
-- 详细规则入口：
-  - `.agents/README.md`
-  - `.agents/rules/`
-  - `docs/05-ai-project-os/README_CN.md`
-  - `docs/05-ai-project-os/README.md`
-
----
+Huayan 是模型驱动工业应用平台，不是普通 SCADA/HMI。
 
 ## 必读顺序
 
-所有 AI Agent 首次接手 Huayan 时，必须按以下顺序读取：
-
 1. `AGENTS.md`
 2. `.agents/README.md`
-3. `.agents/rules/`
+3. 与任务相关的 `.agents/rules/`
 4. `docs/README.md`
-5. `docs/05-ai-project-os/README.md` 或 `docs/05-ai-project-os/README_CN.md`
-6. `docs/05-ai-project-os/ai-project-os-core.md`
-7. `docs/05-ai-project-os/huayan-implementation-profile.md`
-8. `docs/05-ai-project-os/standard-cpp-backend-architecture.md`
-9. `docs/05-ai-project-os/tool-adapter-policy.md`
-10. `docs/05-ai-project-os/agent-handoff-index.md`
-11. 当前 GitHub Issue 或 PR
+5. 当前 GitHub Issue 或 Pull Request
+6. 与修改范围直接相关的组件 README、代码、Schema 和已生效正式文档
 
-高风险或 L/XL Token Budget 任务还需读取：
+不得从归档文档、旧任务清单或 `docs/05-ai-project-os/` 领取工作。旧 AI 文档只作为迁移输入，长期规则必须迁入 `.agents/`。
 
-- `docs/05-ai-project-os/ai-development-standard.md`
-- `docs/05-ai-project-os/batch-pipeline-self-review-protocol.md`
-- `docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md`
+## 任务与 GitHub 红线
 
----
+- 只有 Atomic Task 可以直接开发；Epic、Parent Task 和 `needs-splitting` 任务必须先拆分。
+- 聊天只承载任务指针和必要结论；完整任务、计划、验证和复核证据必须写回 GitHub Issue/PR。
+- 每项实现使用独立分支和 PR；不得直接修改或合并 `main`。
+- PR 不得自动合并；合并必须由 PO Agent、PO Proxy 或 Owner 裁决。
+- 合并后必须删除源分支；无法删除时立即建立 branch-cleanup Atomic Task。
+- GitHub Issue、PR、review、验证摘要和 commit 的自然语言必须以中文为主体。
 
-## 红线规则
+## 安全与依赖红线
 
-- 不得新增 `.ai-project` 等第二入口文件。
-- 聊天仅承载 GitHub 指针，不承载完整任务正文、计划、验证日志或复核证据。
-- 完整任务、计划、验证日志、复核证据与结果均应写回 GitHub Issue 或 PR。
-- 只有 Atomic Task 可直接领取开发；Epic、Parent Task、`needs-splitting` 任务不可直接开发。
-- PR 不得自动合并；合并须经 PO 代理、PO Proxy 或 Owner 裁决。
-- 合并后必须删除源分支；如无法删除，立即创建或接手 branch-cleanup Atomic Task。
-- 不得提交 API 密钥、令牌、证书、密码、生产配置或客户数据。
-- MCP 服务器、凭据、webhook、网络权限、外部 Skill / Plugin 须经 Owner Gate 审批后方可加入默认链路或项目配置。
-- 不得删除日志、测试、断言或错误处理来掩盖构建或测试失败。
-- 不得引入 GPL-only 或 Commercial-only 依赖；所有新依赖在 PR 合并前必须验证许可证。
-- GitHub Issue、PR、commit、review、Codex 指令和验证摘要必须中文主体；英文只能作为技术前缀、GitHub 自动化关键字、路径、命令、API、协议名或专有名词。
+- 不得提交 API 密钥、Token、证书、密码、生产配置、客户数据或现场专有拓扑。
+- MCP、凭据、Webhook、外部 Skill/Plugin 和网络权限必须经过 Owner Gate。
+- 不得删除日志、测试、断言或错误处理来掩盖失败。
+- 不得引入 GPL-only 或 Commercial-only 依赖。
+- 第三方依赖必须通过受控 wrapper、submodule、vendored source 或显式离线制品引入；不得默认联网下载。
 
-详细制度入口：
+## 架构边界
 
-- PO Proxy 授权与边界：`docs/05-ai-project-os/huayan-implementation-profile.md`
-- Ready-for-Merge 替代路径：`docs/05-ai-project-os/ai-development-standard.md`
-- Owner Gate 与风险记录：`.agents/rules/`、`docs/05-ai-project-os/ai-development-standard.md`
-- GitHub Actions 失败分类：`docs/05-ai-project-os/ai-development-standard.md`
-- 工具适配器治理：`docs/05-ai-project-os/tool-adapter-policy.md`
+- 新 Qt 应用入口进入 `apps/*`；Qt 类型只停留在应用/UI 层或明确命名的 Qt adapter。
+- `src/foundation`、`src/domain`、`src/application` 不得依赖 Qt。
+- 服务进程入口进入 `services/hy-*`，只负责启动、配置、API 暴露和生命周期装配。
+- 可复用业务逻辑进入 `src/domain`、`src/application`、`src/runtime`、`src/gateways`、`src/storage` 等明确层级。
+- 跨模块、跨服务契约进入 `schemas/*`，不得用服务内部类型替代。
+- 服务不得直接访问其他服务的私有存储。
+- 后台业务与领域运行时以标准 C++20 为主线，不得降格为 QML 胶水或临时脚本。
 
----
+## Qt/QML 与 CMake 规则
 
-## 构建与测试最小入口
+1. 修改或新增 `.qml` 后必须检查 `resources.qrc` 和 `qmldir`。
+2. 修改启动链路后必须验证 QML import path、`rootObjects()`、错误页和启动日志。
+3. 修改 `CMakeLists.txt` 必须说明 target、source、resource 和原因。
+4. 构建与测试必须使用仓库正式入口；Issue #931 完成前使用当前 CMake/Ninja 命令，不得由 Agent 临时更换技术栈。
+5. 工具链缺失时必须输出诊断并失败，不得静默切换 Qt、编译器或构建方法。
 
-常规本地验证入口：
+## 文档规则
+
+- 文档体系治理以 `docs/manifest.yaml`、`tools/docs/rules.json` 和 `docs/zh-CN/00-文档治理/` 为迁移目标。
+- 新的长期正式文档只能进入四语言目标结构或规定的代码旁位置。
+- 禁止向 `docs/00-project`～`07-release`、`docs/architecture` 和 `docs/huayan` 新增长期内容。
+- 读者可见状态必须使用文档所在语言。
+- 正式文档必须使用统一 YAML、文档控制表、正文外壳、专用骨架和修订记录。
+- 字段级事实以 `schemas/`、代码、CMake 和测试为准。
+
+文档变更至少运行：
 
 ```bash
-python tools/ai-governance/check_text_encoding.py
-cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
-cmake --build build
-ctest --test-dir build --output-on-failure
+python tools/docs/render_control_header.py --check
+python tools/docs/validate_docs.py --changed-base origin/main
+python tools/docs/inventory.py
 ```
 
-按任务需要补充专项验证：
+## 验证规则
 
-- 开发与工程规范：`docs/04-development/`
-- 发布与验证入口：`docs/07-release/`
-- AI 本地工具入口：`docs/05-ai-project-os/local-ai-tooling-quickstart.md`
+- 根据改动范围运行最小充分验证，并保留命令、环境、结果和已知限制。
+- 测试失败必须分类为本次回归、既存缺陷、环境问题或基础设施问题；不得含混标为“与本次无关”。
+- 未完成验证时不得声明任务完成或 PR ready-for-merge。
 
----
+## 详细资产入口
 
-## 技术栈规则
+- `.agents/README.md`
+- `.agents/rules/`
+- `.agents/skills/`
+- `.agents/templates/`
+- `.agents/external/`
 
-1. 修改 `.qml` 文件后，必查 `resources.qrc` 是否已包含新文件。
-2. 添加新 `.qml` 组件后，确认已在 `resources.qrc` 或 `qmldir` 中注册。
-3. 修改启动链路后，验证 QML import paths、`rootObjects()`、fallback error page 与 startup 日志。
-4. 每个 `CMakeLists.txt` 修改须说明变更的 target、source、resource 及原因。
-5. 标准 C++ 后台业务 / 领域运行时是一等主线，不得降格为 QML 胶水层或脚本化临时实现。
-6. 涉及后台业务、领域模型、Runtime 核心、协议适配、数据源或 ProjectDocument 深层模型时，必须读取 `docs/05-ai-project-os/standard-cpp-backend-architecture.md`。
-
----
-
-## 架构边界规则
-
-- 新的 Qt 应用入口放在 `apps/*`；Qt 类型只能停留在应用/UI 层或明确命名的 Qt adapter。
-- 新的服务进程入口放在 `services/hy-*`，仅承载启动、配置、API 暴露和生命周期编排。
-- 可复用业务逻辑必须放在 `src/domain`、`src/application`、`src/runtime`、`src/gateways`、`src/storage` 等明确层级。
-- `src/foundation`、`src/domain`、`src/application` 不得依赖 Qt。
-- 跨模块或跨服务契约放在 `schemas/*`，不得用服务内部类型替代正式契约。
-- Tag、Project、Runtime、Gateway、Storage、Alarm 等纵切样板必须以 `schemas/*` 契约为入口，并沿 `src/domain`、`src/application`、`src/runtime`、`src/gateways`、`src/storage`、`services/hy-*` 的明确边界演进；不得散落为临时工具类或服务内私有模型。
-- 第三方依赖必须通过受控 wrapper、submodule、vendored source 或显式离线 archive 引入；不得默认联网下载或隐式依赖系统安装。
-- 技术架构入口：`docs/architecture/technical-architecture.md`。
-
----
-
-## 语言规则
-
-**中文主体，工程语法例外。**
-
-- GitHub Issue 标题、Issue 正文、PR 标题、PR 正文、review 评论、Codex 指令、验证摘要、合并说明和 commit message 的自然语言说明必须中文主体。
-- commit message 可保留 `feat:`、`fix:`、`docs:`、`arch:`、`chore:` 等英文类型前缀，但冒号后的说明必须中文。
-- PR 标题可保留英文类型前缀，但主体必须中文，例如 `docs: 重写根目录 README`。
-- GitHub 自动化关键字属于工程语法，允许保留英文，例如 `Closes #779`、`Fixes #123`、`Refs #456`。
-- 路径、文件名、命令、API 名、许可证 ID、协议名、代码块内容等允许使用英文。
-- 若第三方工具自动生成英文自然语言说明，提交前必须改写为中文主体；不要把 GitHub 机制语法强行翻译成中文。
+工具专属目录和外部插件只能作为适配层，不能替代本文件与 `.agents/` 规则。

@@ -1,0 +1,87 @@
+---
+doc_id: HY-DOC-INDEX-ZH-001
+title: Huayan 中文文档中心
+locale: zh-CN
+document_type: documentation-index
+source_role: canonical
+normative_level: informative
+generation_mode: manual
+lifecycle_code: in-review
+lifecycle: 评审中
+implementation_scope: current-and-target
+document_revision: "0.1"
+product_baseline: all
+owner: documentation-governance-owner
+reviewers: []
+approver: project-owner
+approved_on: null
+effective_on: null
+last_reviewed: 2026-07-28
+review_due: 2027-01-28
+classification: internal
+retention_class: product-lifecycle
+source_doc_id: null
+source_commit: null
+supersedes: []
+trace_links:
+  - "#932"
+generated_from: null
+---
+
+# Huayan 中文文档中心
+
+<!-- DOC-CONTROL:BEGIN -->
+| 文档编号 | 修订版本 | 文档状态 | 适用基线 |
+|---|---|---|---|
+| HY-DOC-INDEX-ZH-001 | 0.1 | 评审中 | Huayan 全生命周期 |
+
+| 内容责任人 | 批准人 | 生效日期 | 最近复审 |
+|---|---|---|---|
+| 文档治理负责人 | 项目负责人 | — | 2026-07-28 |
+<!-- DOC-CONTROL:END -->
+
+## 目的
+
+提供 Huayan 中文正式文档的统一入口，并在迁移期明确新旧体系的职责。
+
+## 适用范围
+
+适用于产品、需求、架构、设计、开发、交付、测试、发布和用户信息。
+
+## 目标读者
+
+项目负责人、产品与架构负责人、开发、测试、交付、运维、用户和 AI Agent。
+
+## 阅读路径
+
+| 角色 | 建议入口 |
+|---|---|
+| 产品与业务 | [02-产品定义](02-产品定义/README.md) → [03-需求规格](03-需求规格/README.md) |
+| 架构与开发 | [04-系统架构](04-系统架构/README.md) → [05-软件设计](05-软件设计/README.md) → [07-开发指南](07-开发指南/README.md) |
+| 设计与体验 | [06-体验设计](06-体验设计/README.md) |
+| 交付与运维 | [09-部署运维](09-部署运维/README.md) → [12-用户文档](12-用户文档/README.md) |
+| 测试与发布 | [10-测试验收](10-测试验收/README.md) → [11-版本发布](11-版本发布/README.md) |
+| 治理与审计 | [00-文档治理](00-文档治理/README.md) → [01-工程管理](01-工程管理/README.md) → [08-安全合规](08-安全合规/README.md) |
+
+## 迁移期说明
+
+- 本目录正在按 Issue #932 建设，尚未完成迁移的主题仍需从旧路径读取。
+- 只有 `lifecycle_code: effective` 且 `source_role: canonical` 的文档可以作为当前唯一事实源。
+- 旧目录只作为迁移输入，禁止新增新的长期正式文档。
+- 字段级契约以 `schemas/`、代码、构建配置和测试为优先事实源。
+
+## 约束与限制
+
+本索引不得把草稿或评审中文档描述为已经生效；不得复制机器契约字段表。
+
+## 相关文档与追踪
+
+- `docs/manifest.yaml`
+- `tools/docs/rules.json`
+- GitHub Issue #932
+
+## 修订记录
+
+| 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
+|---|---|---|---|---|
+| 0.1 | 2026-07-28 | 建立 V7.1 中文目标入口 | 文档治理负责人 | 待审核 |

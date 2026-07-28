@@ -1,90 +1,51 @@
 # Huayan AI Agent 资产目录
 
-> 状态：规范
-> 语言：中文（文件名/路径/命令/API 名称/许可证标识/代码块保留英文）
-> 维护人：Project Owner
-> 最后更新：2026-07-27
+> 状态：规范  
+> 语言：中文主体  
+> 维护人：Project Owner  
+> 最后更新：2026-07-28
 
-`.agents/` 是 Huayan **唯一规范**的 AI Agent 资产目录。
+`.agents/` 是 Huayan 唯一的 AI Agent 规则与执行资产目录，根 `AGENTS.md` 是唯一入口。
 
-它不是 AI Project OS 制度本体，而是制度落地所需的规则、技能、命令模板和示例资产目录。
-
-## 继承关系
-
-`.agents/` 必须继承以下主链，不得覆盖或替代：
+## 目录职责
 
 ```text
-AGENTS.md
-  → docs/05-ai-project-os/README.md / README_CN.md
-  → docs/05-ai-project-os/ai-project-os-core.md
-  → docs/05-ai-project-os/huayan-implementation-profile.md
-  → docs/05-ai-project-os/tool-adapter-policy.md
-```
-
-含义：
-
-- `rules/` 是规则资产，不是第二套制度源头。
-- `skills/` 是可复用执行技能，不是任务事实源。
-- `commands/` 是命令模板，不得绕过 GitHub Issue / PR。
-- `external/` 是外部 Skill / Plugin 评估记录，不代表默认启用。
-- 任何工具适配、外部 Skill、MCP、Webhook 或自动化能力，都必须服从 `tool-adapter-policy.md`。
-
-## 目录结构
-
-```
 .agents/
-  README.md            本文件
-  rules/               按领域划分的项目规则
-  skills/              可复用的任务技能（SKILL.md）
-  commands/            命令模板
-  templates/           模板文件
-  examples/            使用示例
-  external/            外部 Skill / Plugin 评估记录
-  scripts/             兼容同步脚本
+├── README.md
+├── rules/       长期项目规则
+├── skills/      可复用执行技能
+├── commands/    命令模板
+├── templates/   Issue、PR、计划和验证模板
+├── examples/    使用示例
+├── external/    外部 Skill/Plugin 评估记录
+└── scripts/     兼容与同步脚本
 ```
 
-## 入口
+- `rules/` 可以细化 `AGENTS.md`，不得与其冲突。
+- `skills/` 不是任务事实源，不得绕过 GitHub Issue/PR。
+- `commands/` 不得隐式更换技术栈、工具链或安全边界。
+- `external/` 只保存评估和适配信息，不代表默认启用。
+- `docs/05-ai-project-os/` 是迁移输入，不再作为 AI 制度主链。
 
-以仓库根目录 `AGENTS.md` 为起点，然后按 AI Project OS 制度主链读取 Core / Huayan Profile / Tool Adapter Policy，最后进入此目录获取详细规则和资产。
+## 读取规则
 
-## Skills 治理入口
+Agent 只读取与当前任务直接相关的规则和 Skill，不批量加载无关上下文。发生冲突时优先级为：
 
-Skills 的准入、状态、风险等级、Owner Gate 和外部引用边界由以下文件治理：
+1. 当前 Owner 决策；
+2. 根 `AGENTS.md`；
+3. `.agents/rules/`；
+4. 当前 Atomic Task；
+5. 具体 Skill 与工具适配说明。
 
-- `docs/05-ai-project-os/skills/skill-governance-standard.md`
-- `docs/05-ai-project-os/skills/skills-registry.md`
+## 现有 Skills
 
-`.agents/README.md` 保留 Skills 快速索引；Registry 负责结构化治理清单。两者必须保持一致。
+现有 Skills 继续保留并逐项治理。新增、更新、停用或删除 Skill 必须通过独立任务和评审，不得在普通业务 PR 中顺手修改。
 
-## Skills 索引（共 28 个）
+## 文档治理
 
-| Skill | Category | 描述 |
-|-------|----------|------|
-| atomic-task-gate | Planning | Atomic Task Gate 判定 |
-| audit | Governance | 审计 AI Agent 输出 |
-| branch-cleanup | Governance | 删除已合并 PR 的源分支 |
-| branch-lifecycle | Workflow | 管理分支创建、同步和清理 |
-| code-review | Review | 系统化代码和 PR 复核 |
-| coding | Core | 按项目约定实现 C++20/QML 代码 |
-| context-pruning | Utility | 优化上下文选择 |
-| debug-radar | Debug | C++ 和 QML 运行时调试 |
-| docs-migration | Migration | 执行窄范围文档迁移 |
-| docs-whisperer | Review | 文档清晰度和准确性复核 |
-| git-commit | Core | 生成一致的 git commit |
-| issue-gardener | Workflow | 维护 Issue 标签和状态 |
-| issue-splitter | Planning | 将大 Issue 拆成 Atomic Task |
-| issue-triage | Planning | 接手前分流 Issue |
-| local-validation | Core | 运行局部验证 |
-| owner-gate | Governance | 执行 Owner Gate 审查 |
-| planning | Planning | 分解任务和制定计划 |
-| pr | Workflow | 管理 PR 生命周期 |
-| pr-narrator | Workflow | 生成 PR 描述 |
-| qt-cmake-qml-debug | Debug | Qt/CMake/QML 调试 |
-| release-executor | Workflow | 执行发布流程 |
-| repo-cartographer | Utility | 映射仓库结构 |
-| retrospective-bot | Workflow | 复盘协助 |
-| screen-recording | Utility | 录制技术屏幕 |
-| screenshot-capture | Utility | 截图采集 |
-| spec-aligner | Review | 规格与实现对齐 |
-| ui-ux-pro-max | Design | 工业 Qt QML UI/UX 设计 |
-| validation | Core | 执行范围内验证 |
+涉及正式文档时必须读取：
+
+- `.agents/rules/documentation-governance.md`
+- `docs/README.md`
+- `tools/docs/README.md`
+- 当前文档迁移 Issue

@@ -1,0 +1,64 @@
+schema_version: "1.0"
+manifest_revision: "0.1"
+baseline: "skawu/huayan@3fec603bd67d5ad5463bf83ba6c95b6370ac0503"
+implementation_issue: "#932"
+migration_mode: true
+canonical_human_source_locale: zh-CN
+machine_sources:
+  - schemas/
+  - code
+  - cmake
+  - tests
+governance_invariants:
+  - DOC-INV-01
+  - DOC-INV-02
+  - DOC-INV-03
+  - DOC-INV-04
+locales:
+  zh-CN:
+    role: canonical
+    status: building
+  en-US:
+    role: derived
+    status: prepared
+  de-DE:
+    role: derived
+    status: prepared
+  ru-RU:
+    role: derived
+    status: prepared
+legacy_roots:
+  policy: migration-input-only
+  additions_forbidden: true
+  paths:
+    - docs/00-project/
+    - docs/01-product/
+    - docs/02-roadmap/
+    - docs/03-architecture/
+    - docs/04-development/
+    - docs/05-ai-project-os/
+    - docs/06-design/
+    - docs/07-release/
+    - docs/architecture/
+    - docs/huayan/
+topics:
+  - topic: document-system-restructuring-plan
+    doc_id: HY-DOC-GOV-001
+    source_path: docs/zh-CN/00-文档治理/文档体系重构实施方案.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: documentation-governance
+    doc_id: HY-DOC-GOV-STD-001
+    source_path: docs/zh-CN/00-文档治理/文档治理标准.md
+    lifecycle_code: in-review
+    canonical: false
+  - topic: documentation-metadata
+    doc_id: HY-DOC-META-001
+    source_path: docs/zh-CN/00-文档治理/文档编号与元数据规范.md
+    lifecycle_code: in-review
+    canonical: false
+  - topic: documentation-lifecycle
+    doc_id: HY-DOC-LIFE-001
+    source_path: docs/zh-CN/00-文档治理/文档状态与评审规范.md
+    lifecycle_code: in-review
+    canonical: false

@@ -1,0 +1,8 @@
+# Huayan 文档治理受控路径
+# 这些路径承载 DOC-INV-01～DOC-INV-04；变更必须由项目负责人审查。
+/docs/manifest.yaml                         @skawu
+/docs/zh-CN/00-文档治理/                    @skawu
+/tools/docs/                                @skawu
+/.github/workflows/docs-quality.yml         @skawu
+/.github/CODEOWNERS                         @skawu
+/.github/PULL_REQUEST_TEMPLATE.md            @skawu

@@ -1,0 +1,248 @@
+{
+  "schema_version": "1.0",
+  "governance_invariants": [
+    "DOC-INV-01",
+    "DOC-INV-02",
+    "DOC-INV-03",
+    "DOC-INV-04"
+  ],
+  "locales": {
+    "zh-CN": {
+      "empty": "—",
+      "baseline_all": "Huayan 全生命周期",
+      "control_labels": [
+        "文档编号",
+        "修订版本",
+        "文档状态",
+        "适用基线",
+        "内容责任人",
+        "批准人",
+        "生效日期",
+        "最近复审"
+      ],
+      "directories": [
+        "00-文档治理",
+        "01-工程管理",
+        "02-产品定义",
+        "03-需求规格",
+        "04-系统架构",
+        "05-软件设计",
+        "06-体验设计",
+        "07-开发指南",
+        "08-安全合规",
+        "09-部署运维",
+        "10-测试验收",
+        "11-版本发布",
+        "12-用户文档"
+      ],
+      "statuses": {
+        "draft": "草稿",
+        "in-review": "评审中",
+        "approved": "已批准",
+        "effective": "已生效",
+        "superseded": "已替代",
+        "withdrawn": "已撤销"
+      },
+      "roles": {
+        "project-owner": "项目负责人",
+        "documentation-governance-owner": "文档治理负责人",
+        "engineering-management-owner": "工程管理负责人",
+        "product-owner": "产品负责人",
+        "requirements-owner": "需求负责人",
+        "architecture-owner": "架构负责人",
+        "software-design-owner": "软件设计负责人",
+        "ux-owner": "体验设计负责人",
+        "development-owner": "开发负责人",
+        "security-compliance-owner": "安全合规负责人",
+        "operations-owner": "部署运维负责人",
+        "qa-owner": "测试负责人",
+        "release-owner": "发布负责人",
+        "user-documentation-owner": "用户文档负责人"
+      },
+      "required_sections": [
+        "目的",
+        "适用范围",
+        "目标读者",
+        "约束与限制",
+        "相关文档与追踪",
+        "修订记录"
+      ]
+    },
+    "en-US": {
+      "empty": "—",
+      "baseline_all": "Huayan product lifecycle",
+      "control_labels": [
+        "Document ID",
+        "Revision",
+        "Status",
+        "Product baseline",
+        "Content owner",
+        "Approver",
+        "Effective date",
+        "Last reviewed"
+      ],
+      "directories": [
+        "00-governance",
+        "01-engineering",
+        "02-product",
+        "03-requirements",
+        "04-architecture",
+        "05-software-design",
+        "06-experience",
+        "07-development",
+        "08-security",
+        "09-operations",
+        "10-validation",
+        "11-release",
+        "12-user-guides"
+      ],
+      "statuses": {
+        "draft": "Draft",
+        "in-review": "In review",
+        "approved": "Approved",
+        "effective": "Effective",
+        "superseded": "Superseded",
+        "withdrawn": "Withdrawn"
+      },
+      "roles": {
+        "project-owner": "Project owner",
+        "documentation-governance-owner": "Documentation governance owner"
+      }
+    },
+    "de-DE": {
+      "empty": "—",
+      "baseline_all": "Huayan-Produktlebenszyklus",
+      "control_labels": [
+        "Dokument-ID",
+        "Revision",
+        "Status",
+        "Produktbasis",
+        "Inhaltsverantwortlich",
+        "Freigabe",
+        "Gültig ab",
+        "Zuletzt geprüft"
+      ],
+      "directories": [
+        "00-dokumentation",
+        "01-entwicklung",
+        "02-produkt",
+        "03-anforderungen",
+        "04-architektur",
+        "05-softwareentwurf",
+        "06-nutzererlebnis",
+        "07-entwicklerhilfe",
+        "08-sicherheit",
+        "09-betrieb",
+        "10-validierung",
+        "11-freigabe",
+        "12-benutzerhilfe"
+      ],
+      "statuses": {
+        "draft": "Entwurf",
+        "in-review": "In Prüfung",
+        "approved": "Freigegeben",
+        "effective": "Gültig",
+        "superseded": "Ersetzt",
+        "withdrawn": "Zurückgezogen"
+      },
+      "roles": {
+        "project-owner": "Projektverantwortung",
+        "documentation-governance-owner": "Dokumentationsverantwortung"
+      }
+    },
+    "ru-RU": {
+      "empty": "—",
+      "baseline_all": "Жизненный цикл Huayan",
+      "control_labels": [
+        "Код документа",
+        "Редакция",
+        "Статус",
+        "Базовая версия",
+        "Владелец содержания",
+        "Утвердил",
+        "Дата вступления",
+        "Последняя проверка"
+      ],
+      "directories": [
+        "00-документация",
+        "01-разработка",
+        "02-продукт",
+        "03-требования",
+        "04-архитектура",
+        "05-проектирование",
+        "06-опыт-пользователя",
+        "07-разработчикам",
+        "08-безопасность",
+        "09-эксплуатация",
+        "10-верификация-валидация",
+        "11-релизы",
+        "12-пользователям"
+      ],
+      "statuses": {
+        "draft": "Черновик",
+        "in-review": "На рецензировании",
+        "approved": "Утверждён",
+        "effective": "Действует",
+        "superseded": "Заменён",
+        "withdrawn": "Отозван"
+      },
+      "roles": {
+        "project-owner": "Руководитель проекта",
+        "documentation-governance-owner": "Ответственный за документацию"
+      }
+    }
+  },
+  "required_frontmatter": [
+    "doc_id",
+    "title",
+    "locale",
+    "document_type",
+    "source_role",
+    "normative_level",
+    "generation_mode",
+    "lifecycle_code",
+    "lifecycle",
+    "implementation_scope",
+    "document_revision",
+    "product_baseline",
+    "owner",
+    "approver",
+    "last_reviewed",
+    "review_due",
+    "classification",
+    "retention_class"
+  ],
+  "legacy_roots": [
+    "docs/00-project",
+    "docs/01-product",
+    "docs/02-roadmap",
+    "docs/03-architecture",
+    "docs/04-development",
+    "docs/05-ai-project-os",
+    "docs/06-design",
+    "docs/07-release",
+    "docs/architecture",
+    "docs/huayan"
+  ],
+  "forbidden_path_fragments": [
+    "/V1.0/",
+    "/.agent/"
+  ],
+  "governance_controls": {
+    "codeowners_path": ".github/CODEOWNERS",
+    "protected_paths": [
+      "/docs/manifest.yaml",
+      "/docs/zh-CN/00-文档治理/",
+      "/tools/docs/",
+      "/.github/workflows/docs-quality.yml",
+      "/.github/CODEOWNERS",
+      "/.github/PULL_REQUEST_TEMPLATE.md"
+    ],
+    "pr_template_path": ".github/PULL_REQUEST_TEMPLATE.md",
+    "required_pr_sections": [
+      "### 文档治理不变量影响",
+      "### 文档事实源与迁移影响",
+      "### 文档治理批准"
+    ]
+  }
+}
