@@ -33,6 +33,25 @@ def parse_frontmatter(text: str) -> dict[str, str]:
     return result
 
 
+def prose_only(text: str) -> str:
+    """移除 fenced code，避免把模板示例中的 Markdown 标题当成正文标题。"""
+    lines = text.splitlines()
+    result: list[str] = []
+    fence: str | None = None
+    for line in lines:
+        stripped = line.lstrip()
+        marker = stripped[:3]
+        if fence is None and marker in {"```", "~~~"}:
+            fence = marker
+            continue
+        if fence is not None:
+            if stripped.startswith(fence):
+                fence = None
+            continue
+        result.append(line)
+    return "\n".join(result)
+
+
 def changed_paths(root: Path, base: str | None) -> list[tuple[str, str]]:
     if not base:
         return []
@@ -135,11 +154,12 @@ def validate_target_docs(root: Path, rules: dict, errors: list[str]) -> None:
                 ):
                     if expected_value and expected_value not in control:
                         errors.append(f"{rel} 的控制表与 YAML 不一致：{expected_value}")
-            headings = re.findall(r"^# (.+)$", text, flags=re.MULTILINE)
+            prose = prose_only(text)
+            headings = re.findall(r"^# (.+)$", prose, flags=re.MULTILINE)
             if len(headings) != 1:
                 errors.append(f"{rel} 必须且只能有一个一级标题")
             for section in locale_rules.get("required_sections", []):
-                if not re.search(rf"^## {re.escape(section)}\s*$", text, re.MULTILINE):
+                if not re.search(rf"^## {re.escape(section)}\s*$", prose, re.MULTILINE):
                     errors.append(f"{rel} 缺少统一章节：{section}")
             doc_id = meta.get("doc_id")
             if doc_id:
