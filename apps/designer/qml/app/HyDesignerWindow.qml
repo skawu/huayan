@@ -12,6 +12,7 @@ import "DesignerCatalogs.js" as Catalogs
 import "DesignerMetadata.js" as Metadata
 import "DesignerPresets.js" as Presets
 import "DesignerProjectIO.js" as ProjectIO
+import "DesignerLogic.js" as Logic
 
 
 ApplicationWindow {
@@ -28,6 +29,9 @@ ApplicationWindow {
     palette.window: panel
     palette.highlight: highlight
     palette.highlightedText: "#08111b"
+
+    // T6-1 第七刀：注入窗口实例与模块依赖到 DesignerLogic.js（须在属性求值前完成）
+    property bool _designerLogicReady: (Logic.init(designerWindow, Metadata, Catalogs, Presets, ProjectIO, widgetFactory, MqttConnectionManager, designerAutomationRef), true)
 
     property string currentProjectName: "Untitled Project"
     property string currentProjectAuthor: ""
@@ -201,22 +205,11 @@ ApplicationWindow {
     // 控件元数据缓存（避免遍历 libraryModel）
     property var componentMetadataMap: ({})
 
-    function resolveComponentMetadata(kind) {
-        if (!kind || kind.length === 0) return null
-        if (componentMetadataMap[kind] !== undefined) return componentMetadataMap[kind]
-        var meta = projectDocumentControllerRef.componentMetadataFor(kind)
-        if (meta && Object.keys(meta).length > 0) {
-            componentMetadataMap[kind] = meta
-            return meta
-        }
-        componentMetadataMap[kind] = null
-        return null
-    }
+    function resolveComponentMetadata(kind) { return Logic.resolveComponentMetadata(kind) }
 
-    function hasRuntimeEntry(kind) {
-        var meta = resolveComponentMetadata(kind)
-        return meta && meta.runtimeEntry && String(meta.runtimeEntry).length > 0
-    }
+
+    function hasRuntimeEntry(kind) { return Logic.hasRuntimeEntry(kind) }
+
 
     readonly property color themeBase: themeIndex === 1 ? "#0a1017" : themeIndex === 2 ? "#10161f" : "#0b1320"
     readonly property color themePanel: themeIndex === 1 ? "#111b25" : themeIndex === 2 ? "#162130" : "#101a26"
@@ -282,6 +275,7 @@ ApplicationWindow {
     }
 
     Component.onCompleted: {
+        Logic.init(designerWindow, Metadata, Catalogs, Presets, ProjectIO, widgetFactory, MqttConnectionManager, designerAutomationRef)
         rebuildTemplateModel()
         rebuildLibraryModel()
         rebuildAssetModel()
@@ -494,585 +488,143 @@ ApplicationWindow {
         }
     }
 
-    function slugify(text) {
-        return Metadata.slugify(text)
-    }
+    function slugify(text) { return Logic.slugify(text) }
 
-    function assetRelativePath(fileName) {
-        return Metadata.assetRelativePath(fileName)
-    }
 
-    function assetUrl(fileName) {
-        return Qt.resolvedUrl(Metadata.assetRelativePath(fileName))
-    }
+    function assetRelativePath(fileName) { return Logic.assetRelativePath(fileName) }
 
-    function kindUsesWidgetFactory(kind) {
-        return widgetFactoryKinds.indexOf(kind) >= 0
-    }
 
-    function kindDefaultIconFile(kind) {
-        return Metadata.kindDefaultIconFile(kind)
-    }
+    function assetUrl(fileName) { return Logic.assetUrl(fileName) }
 
-    function kindDefaultSize(kind) {
-        return Metadata.kindDefaultSize(kind)
-    }
 
-    function templateMeta(templateKey) {
-        return Metadata.templateMeta(templateKey)
-    }
+    function kindUsesWidgetFactory(kind) { return Logic.kindUsesWidgetFactory(kind) }
 
-    function templateLabel(templateKey) {
-        return Metadata.templateLabel(templateKey)
-    }
 
-    function assetAccent(assetCategory) {
-        return Metadata.assetAccent(assetCategory)
-    }
+    function kindDefaultIconFile(kind) { return Logic.kindDefaultIconFile(kind) }
 
-    function isOverviewP0LibraryCategory(categoryName) {
-        return Metadata.isOverviewP0LibraryCategory(categoryName)
-    }
 
-    function isVideoP0LibraryCategory(categoryName) {
-        return Metadata.isVideoP0LibraryCategory(categoryName)
-    }
+    function kindDefaultSize(kind) { return Logic.kindDefaultSize(kind) }
 
-    function isProcessP0LibraryCategory(categoryName) {
-        return Metadata.isProcessP0LibraryCategory(categoryName)
-    }
 
-    function isOverviewP0AssetCategory(categoryName) {
-        return Metadata.isOverviewP0AssetCategory(categoryName)
-    }
+    function templateMeta(templateKey) { return Logic.templateMeta(templateKey) }
 
-    function isProcessP0AssetCategory(categoryName) {
-        return Metadata.isProcessP0AssetCategory(categoryName)
-    }
 
-    function isVideoP0AssetCategory(categoryName) {
-        return Metadata.isVideoP0AssetCategory(categoryName)
-    }
+    function templateLabel(templateKey) { return Logic.templateLabel(templateKey) }
 
-    function isMetadataDrivenKind(kind) {
-        return Metadata.isMetadataDrivenKind(kind)
-    }
 
-    function normalizeMetadataCategory(categoryName) {
-        return Metadata.normalizeMetadataCategory(categoryName)
-    }
+    function assetAccent(assetCategory) { return Logic.assetAccent(assetCategory) }
 
-    function metadataFill(categoryName) {
-        return Metadata.metadataFill(categoryName)
-    }
 
-    function metadataDetail(entry) {
-        return Metadata.metadataDetail(entry)
-    }
+    function isOverviewP0LibraryCategory(categoryName) { return Logic.isOverviewP0LibraryCategory(categoryName) }
 
-    function metadataLibraryEntries() {
-        var entries = []
-        for (var i = 0; i < componentMetadataCatalog.length; ++i) {
-            var entry = componentMetadataCatalog[i]
-            entries.push({
-                category: normalizeMetadataCategory(entry.category || "Metadata"),
-                kind: entry.type,
-                label: entry.title,
-                fill: metadataFill(entry.category || ""),
-                detail: metadataDetail(entry),
-                sourceType: "designer-metadata"
-            })
-        }
-        return entries
-    }
 
-    function makeDefaultPage(index, templateKey) {
-        var meta = templateMeta(templateKey || "overview")
-        return {
-            "id": "page-" + (index + 1),
-            "title": meta.shortLabel + " " + (index + 1),
-            "width": 1920,
-            "height": 1080,
-            "templateType": meta.key,
-            "background": { "color": meta.background },
-            "items": []
-        }
-    }
+    function isVideoP0LibraryCategory(categoryName) { return Logic.isVideoP0LibraryCategory(categoryName) }
 
-    function rebuildTemplateModel() {
-        templateModel.clear()
-        for (var i = 0; i < Catalogs.templateCatalog().length; ++i) {
-            templateModel.append(Catalogs.templateCatalog()[i])
-        }
-    }
 
-    function rebuildLibraryModel() {
-        libraryModel.clear()
-        var orderedCatalog = []
-        var metadataEntries = metadataLibraryEntries()
-        for (var metadataIndex = 0; metadataIndex < metadataEntries.length; ++metadataIndex) {
-            orderedCatalog.push(metadataEntries[metadataIndex])
-        }
-        for (var catalogIndex = 0; catalogIndex < Catalogs.libraryCatalog().length; ++catalogIndex) {
-            var catalogEntry = Catalogs.libraryCatalog()[catalogIndex]
-            if (!isMetadataDrivenKind(catalogEntry.kind)) {
-                orderedCatalog.push(catalogEntry)
-            }
-        }
-        if (currentPageTemplateKey === "overview-p0") {
-            orderedCatalog.sort(function(leftEntry, rightEntry) {
-                var leftPriority = leftEntry.category === "P0 Overview Presets" ? -1 : (isOverviewP0LibraryCategory(leftEntry.category) ? 0 : 1)
-                var rightPriority = rightEntry.category === "P0 Overview Presets" ? -1 : (isOverviewP0LibraryCategory(rightEntry.category) ? 0 : 1)
-                if (leftPriority !== rightPriority) {
-                    return leftPriority - rightPriority
-                }
-                return 0
-            })
-        } else if (currentPageTemplateKey === "process-p0") {
-            orderedCatalog.sort(function(leftEntry, rightEntry) {
-                var leftPriority = leftEntry.category === "P0 Presets" ? -1 : (isProcessP0LibraryCategory(leftEntry.category) ? 0 : 1)
-                var rightPriority = rightEntry.category === "P0 Presets" ? -1 : (isProcessP0LibraryCategory(rightEntry.category) ? 0 : 1)
-                if (leftPriority !== rightPriority) {
-                    return leftPriority - rightPriority
-                }
-                return 0
-            })
-        } else if (currentPageTemplateKey === "video-p0") {
-            orderedCatalog.sort(function(leftEntry, rightEntry) {
-                var leftPriority = leftEntry.category === "P0 Video Presets" ? -1 : (isVideoP0LibraryCategory(leftEntry.category) ? 0 : 1)
-                var rightPriority = rightEntry.category === "P0 Video Presets" ? -1 : (isVideoP0LibraryCategory(rightEntry.category) ? 0 : 1)
-                if (leftPriority !== rightPriority) {
-                    return leftPriority - rightPriority
-                }
-                return 0
-            })
-        }
-        for (var i = 0; i < orderedCatalog.length; ++i) {
-            var entry = Object.assign({ assetFile: "" }, orderedCatalog[i])
-            libraryModel.append(entry)
-        }
-        var orderedAssets = Catalogs.assetCatalog().slice()
-        if (currentPageTemplateKey === "overview-p0") {
-            orderedAssets.sort(function(leftAsset, rightAsset) {
-                var leftPriority = isOverviewP0AssetCategory(leftAsset.category) ? 0 : 1
-                var rightPriority = isOverviewP0AssetCategory(rightAsset.category) ? 0 : 1
-                if (leftPriority !== rightPriority) {
-                    return leftPriority - rightPriority
-                }
-                return 0
-            })
-        } else if (currentPageTemplateKey === "process-p0") {
-            orderedAssets.sort(function(leftAsset, rightAsset) {
-                var leftPriority = isProcessP0AssetCategory(leftAsset.category) ? 0 : 1
-                var rightPriority = isProcessP0AssetCategory(rightAsset.category) ? 0 : 1
-                if (leftPriority !== rightPriority) {
-                    return leftPriority - rightPriority
-                }
-                return 0
-            })
-        } else if (currentPageTemplateKey === "video-p0") {
-            orderedAssets.sort(function(leftAsset, rightAsset) {
-                var leftPriority = isVideoP0AssetCategory(leftAsset.category) ? 0 : 1
-                var rightPriority = isVideoP0AssetCategory(rightAsset.category) ? 0 : 1
-                if (leftPriority !== rightPriority) {
-                    return leftPriority - rightPriority
-                }
-                return 0
-            })
-        }
-        for (var j = 0; j < orderedAssets.length; ++j) {
-            var assetEntry = orderedAssets[j]
-            libraryModel.append({
-                category: assetEntry.category,
-                kind: "AssetIcon",
-                label: assetEntry.name,
-                fill: assetEntry.fill,
-                detail: assetEntry.detail,
-                sourceType: "asset",
-                assetFile: assetEntry.file
-            })
-        }
-        if ((currentPageTemplateKey === "process-p0" || currentPageTemplateKey === "overview-p0" || currentPageTemplateKey === "video-p0") && libraryModel.count > 0) {
-            var focusedEntry = libraryModel.get(0)
-            selectLibraryEntry(focusedEntry.kind, focusedEntry.label, focusedEntry.fill, focusedEntry.category, focusedEntry.detail, focusedEntry.sourceType, focusedEntry.assetFile)
-        }
-    }
+    function isProcessP0LibraryCategory(categoryName) { return Logic.isProcessP0LibraryCategory(categoryName) }
 
-    function rebuildAssetModel() {
-        assetModel.clear()
-        var orderedAssets = Catalogs.assetCatalog().slice()
-        if (currentPageTemplateKey === "overview-p0") {
-            orderedAssets.sort(function(leftAsset, rightAsset) {
-                var leftPriority = isOverviewP0AssetCategory(leftAsset.category) ? 0 : 1
-                var rightPriority = isOverviewP0AssetCategory(rightAsset.category) ? 0 : 1
-                if (leftPriority !== rightPriority) {
-                    return leftPriority - rightPriority
-                }
-                return 0
-            })
-        } else if (currentPageTemplateKey === "process-p0") {
-            orderedAssets.sort(function(leftAsset, rightAsset) {
-                var leftPriority = isProcessP0AssetCategory(leftAsset.category) ? 0 : 1
-                var rightPriority = isProcessP0AssetCategory(rightAsset.category) ? 0 : 1
-                if (leftPriority !== rightPriority) {
-                    return leftPriority - rightPriority
-                }
-                return 0
-            })
-        } else if (currentPageTemplateKey === "video-p0") {
-            orderedAssets.sort(function(leftAsset, rightAsset) {
-                var leftPriority = isVideoP0AssetCategory(leftAsset.category) ? 0 : 1
-                var rightPriority = isVideoP0AssetCategory(rightAsset.category) ? 0 : 1
-                if (leftPriority !== rightPriority) {
-                    return leftPriority - rightPriority
-                }
-                return 0
-            })
-        }
-        for (var i = 0; i < orderedAssets.length; ++i) {
-            assetModel.append(orderedAssets[i])
-        }
-    }
 
-    function syncPageModel() {
-        pageModel.clear()
-        for (var i = 0; i < pages.length; ++i) {
-            var page = pages[i]
-            pageModel.append({
-                "pageName": page.title || ("Page " + (i + 1)),
-                "templateName": templateLabel(page.templateType || "overview")
-            })
-        }
-    }
+    function isOverviewP0AssetCategory(categoryName) { return Logic.isOverviewP0AssetCategory(categoryName) }
 
-    function displayPropertyName(widgetData) {
-        return Metadata.displayPropertyName(widgetData)
-    }
 
-    function widgetDisplayLabel(widgetData, fallbackLabel) {
-        return Metadata.widgetDisplayLabel(widgetData, fallbackLabel)
-    }
+    function isProcessP0AssetCategory(categoryName) { return Logic.isProcessP0AssetCategory(categoryName) }
 
-    function setWidgetDisplayLabel(widgetData, label) {
-        Metadata.setWidgetDisplayLabel(widgetData, label)
-    }
 
-    function cloneData(value) {
-        return Metadata.cloneData(value)
-    }
+    function isVideoP0AssetCategory(categoryName) { return Logic.isVideoP0AssetCategory(categoryName) }
 
-    function createDesignerNodeData(kind, label, fill, x, y, width, height, extraProperties) {
-        var size = kindDefaultSize(kind)
-        var iconFile = (extraProperties && extraProperties.assetHint) ? extraProperties.assetHint : kindDefaultIconFile(kind)
-        var properties = Object.assign({
-            title: label,
-            fillColor: fill
-        }, extraProperties || {})
-        if (!properties.iconSource && iconFile.length > 0) {
-            properties.iconSource = assetUrl(iconFile)
-        }
 
-        return {
-            id: "widget-" + nextComponentIndex,
-            type: kind,
-            x: x,
-            y: y,
-            width: width || size.width,
-            height: height || size.height,
-            properties: properties,
-            bindings: {},
-            actions: {}
-        }
-    }
+    function isMetadataDrivenKind(kind) { return Logic.isMetadataDrivenKind(kind) }
 
-    function templateStarterItems(templateKey) {
-        return Metadata.templateStarterItems(templateKey, createDesignerNodeData)
-    }
 
-    function normalizeProjectTag(tagData, fallbackIndex) {
-        var source = tagData || {}
-        var tagName = source.name
-        if (!tagName || tagName.length === 0) {
-            tagName = "tag_" + (fallbackIndex + 1)
-        }
+    function normalizeMetadataCategory(categoryName) { return Logic.normalizeMetadataCategory(categoryName) }
 
-        var dataType = source.dataType || "double"
-        if (projectTagDataTypes.indexOf(dataType) < 0) {
-            dataType = "double"
-        }
 
-        return {
-            name: tagName,
-            dataType: dataType,
-            value: source.value !== undefined ? source.value : 0,
-            description: source.description || "",
-            isValid: source.isValid !== undefined ? !!source.isValid : true
-        }
-    }
+    function metadataFill(categoryName) { return Logic.metadataFill(categoryName) }
 
-    function normalizedProjectTags(tags) {
-        var normalized = []
-        for (var i = 0; i < (tags || []).length; ++i) {
-            normalized.push(normalizeProjectTag(tags[i], i))
-        }
-        return normalized
-    }
 
-    function setProjectTags(tags) {
-        projectTags = normalizedProjectTags(tags)
-        if (projectTags.length === 0) {
-            selectedProjectTagIndex = -1
-        } else if (selectedProjectTagIndex < 0 || selectedProjectTagIndex >= projectTags.length) {
-            selectedProjectTagIndex = 0
-        }
-    }
+    function metadataDetail(entry) { return Logic.metadataDetail(entry) }
 
-    function addProjectTag() {
-        var nextTags = projectTags.slice()
-        nextTags.push(normalizeProjectTag({}, nextTags.length))
-        projectTags = nextTags
-        selectedProjectTagIndex = nextTags.length - 1
-        projectDirty = true
-        statusMessage = "Added project tag " + projectTags[selectedProjectTagIndex].name
-    }
 
-    function removeSelectedProjectTag() {
-        if (selectedProjectTagIndex < 0 || selectedProjectTagIndex >= projectTags.length) {
-            statusMessage = "No project tag selected"
-            return
-        }
+    function metadataLibraryEntries() { return Logic.metadataLibraryEntries() }
 
-        var removedName = projectTags[selectedProjectTagIndex].name
-        var nextTags = projectTags.slice()
-        nextTags.splice(selectedProjectTagIndex, 1)
-        projectTags = nextTags
-        if (nextTags.length === 0) {
-            selectedProjectTagIndex = -1
-        } else {
-            selectedProjectTagIndex = Math.min(selectedProjectTagIndex, nextTags.length - 1)
-        }
-        projectDirty = true
-        statusMessage = "Removed project tag " + removedName
-    }
 
-    function updateSelectedProjectTag(fieldName, fieldValue) {
-        if (selectedProjectTagIndex < 0 || selectedProjectTagIndex >= projectTags.length) {
-            return
-        }
+    function makeDefaultPage(index, templateKey) { return Logic.makeDefaultPage(index, templateKey) }
 
-        var nextTags = projectTags.slice()
-        var nextTag = Object.assign({}, nextTags[selectedProjectTagIndex])
-        nextTag[fieldName] = fieldValue
-        nextTags[selectedProjectTagIndex] = normalizeProjectTag(nextTag, selectedProjectTagIndex)
-        projectTags = nextTags
-        projectDirty = true
-    }
 
-    function sidebarSectionTitle() {
-        switch (activeSidebarSection) {
-        case "project":
-            return "Project"
-        case "layers":
-            return "Layers"
-        case "resources":
-            return "Resources"
-        case "outline":
-            return "Outline"
-        case "preview":
-            return "Preview"
-        case "deviceModel":
-            return "设备模型"
-        case "fbEditor":
-            return "FB 编辑器"
-        default:
-            return "Library"
-        }
-    }
+    function rebuildTemplateModel() { return Logic.rebuildTemplateModel() }
 
-    function sidebarSectionDescription() {
-        switch (activeSidebarSection) {
-        case "project":
-            return "Project actions, template-based pages, and workspace state."
-        case "layers":
-            return "Inspect the current page stacking order and selection."
-        case "resources":
-            return "Browse runtime SVG assets and frozen resource metadata."
-        case "outline":
-            return "Navigate page-level structure without leaving the canvas."
-        case "preview":
-            return "Keep runtime-facing template context visible without leaving the editor."
-        case "deviceModel":
-            return "IEC 61499 设备模型编辑"
-        case "fbEditor":
-            return "功能块编排与连接"
-        default:
-            return "Insert industrial layout blocks, monitoring components, process glyphs, and icons."
-        }
-    }
 
-    function addComponent(kind, label, fill, options) {
-        var insertionOptions = options || {}
-        var x = insertionOptions.x !== undefined ? insertionOptions.x : (80 + (nextComponentIndex % 4) * 36)
-        var y = insertionOptions.y !== undefined ? insertionOptions.y : (80 + (nextComponentIndex % 5) * 28)
-        var widgetData = null
+    function rebuildLibraryModel() { return Logic.rebuildLibraryModel() }
 
-        if (insertionOptions.forceDesignerNode === true || !kindUsesWidgetFactory(kind)) {
-            widgetData = createDesignerNodeData(kind, label, fill, x, y, insertionOptions.width, insertionOptions.height, insertionOptions.properties || {})
-        } else {
-            widgetData = widgetFactoryRef.createWidget(kind, x, y)
-            if (!widgetData || !widgetData.id) {
-                widgetData = createDesignerNodeData(kind, label, fill, x, y, insertionOptions.width, insertionOptions.height, insertionOptions.properties || {})
-            } else {
-                var nextProperties = Object.assign({}, widgetData.properties || {}, insertionOptions.properties || {})
-                var defaultIconFile = kindDefaultIconFile(kind)
-                if (!nextProperties.iconSource && defaultIconFile.length > 0) {
-                    nextProperties.iconSource = assetUrl(defaultIconFile)
-                }
-                widgetData.properties = nextProperties
-            }
-        }
 
-        if (!widgetData || !widgetData.id) {
-            statusMessage = "Failed to create component"
-            return
-        }
+    function rebuildAssetModel() { return Logic.rebuildAssetModel() }
 
-        setWidgetDisplayLabel(widgetData, insertionOptions.instanceLabel || (label + " " + nextComponentIndex))
-        var componentMeta = resolveComponentMetadata(kind)
-        var useReal = (componentMeta && componentMeta.runtimeEntry && String(componentMeta.runtimeEntry).length > 0)
-        var item = useReal
-            ? realWidgetComponent.createObject(canvasItemsLayerRef, {
-                "nodeId": widgetData.id,
-                "nodeLabel": widgetDisplayLabel(widgetData, label),
-                "nodeKind": kind,
-                "nodeFill": fill,
-                "nodeZIndex": layerModel.count,
-                "nodeLocked": widgetData.locked === true,
-                "nodeVisible": widgetData.visible !== false,
-                "nodeData": widgetData,
-                "x": widgetData.x,
-                "y": widgetData.y,
-                "width": widgetData.width,
-                "height": widgetData.height,
-                "componentMetadata": componentMeta,
-                "componentProperties": widgetData.properties || {}
-            })
-            : canvasNodeComponent.createObject(canvasItemsLayerRef, {
-                "nodeId": widgetData.id,
-                "nodeLabel": widgetDisplayLabel(widgetData, label),
-                "nodeKind": kind,
-                "nodeFill": fill,
-                "nodeZIndex": layerModel.count,
-                "nodeLocked": widgetData.locked === true,
-                "nodeVisible": widgetData.visible !== false,
-                "nodeData": widgetData,
-                "x": widgetData.x,
-                "y": widgetData.y,
-                "width": widgetData.width,
-                "height": widgetData.height
-            })
 
-        if (!item) {
-            statusMessage = "Failed to create component"
-            return
-        }
+    function syncPageModel() { return Logic.syncPageModel() }
 
-        layerModel.append({
-            "nodeId": item.nodeId,
-            "title": item.nodeLabel,
-            "kind": item.nodeKind,
-            "xPos": Math.round(item.x),
-            "yPos": Math.round(item.y),
-            "zPos": item.nodeZIndex,
-            "isLocked": item.nodeLocked,
-            "isVisible": item.nodeVisible
-        })
-        selectCanvasItem(item, "Added " + item.nodeLabel)
-        normalizeZOrder()
-        nextComponentIndex += 1
-        projectDirty = true
-        saveCurrentPageState()
-        return item
-    }
 
-    function addPresetComponent(presetGroup, kind, label, fill, options) {
-        var insertionOptions = Object.assign({}, options || {})
-        var nextProperties = Object.assign({}, insertionOptions.properties || {})
-        nextProperties.presetGroup = presetGroup
-        insertionOptions.properties = nextProperties
-        insertionOptions.instanceLabel = label
-        return addComponent(kind, label, fill, insertionOptions)
-    }
+    function displayPropertyName(widgetData) { return Logic.displayPropertyName(widgetData) }
 
-    function ensureLibrarySelection() {
-        if (selectedLibraryKind.length > 0 || libraryModel.count === 0) {
-            return
-        }
 
-        var entry = libraryModel.get(0)
-        selectedLibraryKind = entry.kind
-        selectedLibraryLabel = entry.label
-        selectedLibraryCategory = entry.category || ""
-        selectedLibraryDetail = entry.detail || ""
-        selectedLibrarySourceType = entry.sourceType || "widget"
-        selectedLibraryAssetFile = entry.assetFile || ""
-        selectedLibraryFill = entry.fill
-    }
+    function widgetDisplayLabel(widgetData, fallbackLabel) { return Logic.widgetDisplayLabel(widgetData, fallbackLabel) }
 
-    function selectLibraryEntry(kind, label, fill, category, detail, sourceType, assetFile) {
-        selectedLibraryKind = kind
-        selectedLibraryLabel = label
-        selectedLibraryCategory = category || ""
-        selectedLibraryDetail = detail || ""
-        selectedLibrarySourceType = sourceType || "widget"
-        selectedLibraryAssetFile = assetFile || ""
-        selectedLibraryFill = fill
-        statusMessage = "Library focus: " + label + (category ? (" [" + category + "]") : "")
-    }
 
-    function presetConfigFor(presetKind) {
-        if (p0PresetConfigs[presetKind]) {
-            return Object.assign({}, p0PresetConfigs[presetKind])
-        }
-        if (p0OverviewPresetConfigs[presetKind]) {
-            return Object.assign({}, p0OverviewPresetConfigs[presetKind])
-        }
-        if (p0VideoPresetConfigs[presetKind]) {
-            return Object.assign({}, p0VideoPresetConfigs[presetKind])
-        }
-        return ({})
-    }
+    function setWidgetDisplayLabel(widgetData, label) { return Logic.setWidgetDisplayLabel(widgetData, label) }
 
-    function updatePresetConfig(presetKind, key, value) {
-        if (p0PresetConfigs[presetKind]) {
-            var processConfigs = Object.assign({}, p0PresetConfigs)
-            var processPresetConfig = Object.assign({}, processConfigs[presetKind] || {})
-            processPresetConfig[key] = value
-            processConfigs[presetKind] = processPresetConfig
-            p0PresetConfigs = processConfigs
-        } else if (p0OverviewPresetConfigs[presetKind]) {
-            var overviewConfigs = Object.assign({}, p0OverviewPresetConfigs)
-            var overviewPresetConfig = Object.assign({}, overviewConfigs[presetKind] || {})
-            overviewPresetConfig[key] = value
-            overviewConfigs[presetKind] = overviewPresetConfig
-            p0OverviewPresetConfigs = overviewConfigs
-        } else if (p0VideoPresetConfigs[presetKind]) {
-            var videoConfigs = Object.assign({}, p0VideoPresetConfigs)
-            var videoPresetConfig = Object.assign({}, videoConfigs[presetKind] || {})
-            videoPresetConfig[key] = value
-            videoConfigs[presetKind] = videoPresetConfig
-            p0VideoPresetConfigs = videoConfigs
-        }
-        statusMessage = "Updated preset parameter " + key
-    }
 
-    function parsePresetInteger(text, fallbackValue, minimumValue) {
-        var parsed = parseInt(text)
-        if (isNaN(parsed)) {
-            return fallbackValue
-        }
-        return Math.max(minimumValue, parsed)
-    }
+    function cloneData(value) { return Logic.cloneData(value) }
+
+
+    function createDesignerNodeData(kind, label, fill, x, y, width, height, extraProperties) { return Logic.createDesignerNodeData(kind, label, fill, x, y, width, height, extraProperties) }
+
+
+    function templateStarterItems(templateKey) { return Logic.templateStarterItems(templateKey) }
+
+
+    function normalizeProjectTag(tagData, fallbackIndex) { return Logic.normalizeProjectTag(tagData, fallbackIndex) }
+
+
+    function normalizedProjectTags(tags) { return Logic.normalizedProjectTags(tags) }
+
+
+    function setProjectTags(tags) { return Logic.setProjectTags(tags) }
+
+
+    function addProjectTag() { return Logic.addProjectTag() }
+
+
+    function removeSelectedProjectTag() { return Logic.removeSelectedProjectTag() }
+
+
+    function updateSelectedProjectTag(fieldName, fieldValue) { return Logic.updateSelectedProjectTag(fieldName, fieldValue) }
+
+
+    function sidebarSectionTitle() { return Logic.sidebarSectionTitle() }
+
+
+    function sidebarSectionDescription() { return Logic.sidebarSectionDescription() }
+
+
+    function addComponent(kind, label, fill, options) { return Logic.addComponent(kind, label, fill, options) }
+
+
+    function addPresetComponent(presetGroup, kind, label, fill, options) { return Logic.addPresetComponent(presetGroup, kind, label, fill, options) }
+
+
+    function ensureLibrarySelection() { return Logic.ensureLibrarySelection() }
+
+
+    function selectLibraryEntry(kind, label, fill, category, detail, sourceType, assetFile) { return Logic.selectLibraryEntry(kind, label, fill, category, detail, sourceType, assetFile) }
+
+
+    function presetConfigFor(presetKind) { return Logic.presetConfigFor(presetKind) }
+
+
+    function updatePresetConfig(presetKind, key, value) { return Logic.updatePresetConfig(presetKind, key, value) }
+
+
+    function parsePresetInteger(text, fallbackValue, minimumValue) { return Logic.parsePresetInteger(text, fallbackValue, minimumValue) }
+
 
     // T6-1 第五刀：P0 预设插入逻辑已抽到 DesignerPresets.js，本壳仅作委托包装。
     // ctx 注入窗口级状态，保持模块无状态。
@@ -1084,954 +636,210 @@ ApplicationWindow {
         }
     }
 
-    function insertP0Preset(presetKind) {
-        return Presets.insertP0Preset(presetKind, presetInsertContext())
-    }
+    function insertP0Preset(presetKind) { return Logic.insertP0Preset(presetKind) }
 
-    function insertOverviewP0Preset(presetKind) {
-        return Presets.insertOverviewP0Preset(presetKind, presetInsertContext())
-    }
 
-    function insertVideoP0Preset(presetKind) {
-        return Presets.insertVideoP0Preset(presetKind, presetInsertContext())
-    }
+    function insertOverviewP0Preset(presetKind) { return Logic.insertOverviewP0Preset(presetKind) }
 
-    function applyTemplateToCurrentPage(templateKey) {
-        if (pages.length === 0) {
-            return
-        }
-        saveCurrentPageState()
-        var nextPages = pages.slice()
-        var nextPage = Object.assign({}, nextPages[currentPageIndex])
-        nextPage.templateType = templateKey
-        nextPage.background = { color: templateMeta(templateKey).background }
-        nextPage.items = templateStarterItems(templateKey)
-        nextPages[currentPageIndex] = nextPage
-        pages = nextPages
-        syncPageModel()
-        selectedTemplateKey = templateKey
-        rebuildLibraryModel()
-        rebuildAssetModel()
-        loadComponents(nextPage.items)
-        fitCanvasToViewport()
-        projectDirty = true
-        statusMessage = "Applied " + templateLabel(templateKey) + " to current page"
-    }
 
-    function buildP0StarterOnCurrentPage() {
-        applyTemplateToCurrentPage("process-p0")
-        statusMessage = "Built P0 starter layout on current page"
-    }
+    function insertVideoP0Preset(presetKind) { return Logic.insertVideoP0Preset(presetKind) }
 
-    function buildP0AssemblyOnCurrentPage() {
-        buildP0StarterOnCurrentPage()
-        insertP0Preset("P0PresetMainline")
-        insertP0Preset("P0PresetCrusher")
-        insertP0Preset("P0PresetFeederTransfer")
-        insertP0Preset("P0PresetDualSilo")
-        insertP0Preset("P0PresetRouteAnnotation")
-        addPresetComponent("P0 Assembly", "TextLabel", "P0 Assembly Header", "#70b8ff", { x: 110, y: 148, width: 320, height: 34, properties: { text: "P0 MAINLINE / CRUSHING / TRANSFER / STORAGE" } })
-        addPresetComponent("P0 Assembly", "TextLabel", "P0 Route Strip", "#70b8ff", { x: 930, y: 354, width: 308, height: 34, properties: { text: "Split core / Route A active / Route B standby" } })
-        selectLibraryEntry("P0PresetMainline", "Mainline Conveyor Preset", "#3dd3b8", "P0 Presets", "Mainline belt segment with route marker for the P0 process page", "preset", "")
-        saveCurrentPageState()
-        statusMessage = "Built P0 starter assembly with preset blocks"
-    }
 
-    function rebuildP0AssemblyFromPresetDefaults() {
-        buildP0AssemblyOnCurrentPage()
-        statusMessage = "Rebuilt P0 assembly using current preset defaults"
-    }
+    function applyTemplateToCurrentPage(templateKey) { return Logic.applyTemplateToCurrentPage(templateKey) }
 
-    function buildOverviewP0StarterOnCurrentPage() {
-        applyTemplateToCurrentPage("overview-p0")
-        statusMessage = "Built P0 overview starter layout on current page"
-    }
 
-    function buildOverviewP0AssemblyOnCurrentPage() {
-        buildOverviewP0StarterOnCurrentPage()
-        insertOverviewP0Preset("P0OverviewPresetHeader")
-        insertOverviewP0Preset("P0OverviewPresetKpiBand")
-        insertOverviewP0Preset("P0OverviewPresetAreaMatrix")
-        insertOverviewP0Preset("P0OverviewPresetAlertRail")
-        addPresetComponent("P0 Overview Assembly", "IndustrialOverviewBottomSummary", "Overview Summary Strip", "#27c89f", {
-            x: 64,
-            y: 852,
-            width: 1670,
-            height: 110,
-            properties: {
-                libraryCategory: "P0 Overview Presets",
-                templateVariant: "overview-p0"
-            }
-        })
-        addPresetComponent("P0 Overview Assembly", "TextLabel", "P0 Overview Assembly Header", "#70b8ff", {
-            x: 84,
-            y: 118,
-            width: 428,
-            height: 32,
-            properties: { text: "P0 OVERVIEW / KPI / AREA MATRIX / DISPATCH RAIL" }
-        })
-        selectLibraryEntry("P0OverviewPresetHeader", "Command Header Preset", "#35b8ff", "P0 Overview Presets", "Command header preset for the second P0 overview page", "preset", "")
-        saveCurrentPageState()
-        statusMessage = "Built P0 overview assembly with preset blocks"
-    }
+    function buildP0StarterOnCurrentPage() { return Logic.buildP0StarterOnCurrentPage() }
 
-    function rebuildOverviewP0AssemblyFromPresetDefaults() {
-        buildOverviewP0AssemblyOnCurrentPage()
-        statusMessage = "Rebuilt P0 overview assembly using current preset defaults"
-    }
 
-    function buildVideoP0StarterOnCurrentPage() {
-        applyTemplateToCurrentPage("video-p0")
-        statusMessage = "Built P0 video starter layout on current page"
-    }
+    function buildP0AssemblyOnCurrentPage() { return Logic.buildP0AssemblyOnCurrentPage() }
 
-    function buildVideoP0AssemblyOnCurrentPage() {
-        buildVideoP0StarterOnCurrentPage()
-        insertVideoP0Preset("P0VideoPresetHeader")
-        insertVideoP0Preset("P0VideoPresetWall")
-        insertVideoP0Preset("P0VideoPresetRail")
-        insertVideoP0Preset("P0VideoPresetBand")
-        selectLibraryEntry("P0VideoPresetHeader", "Video Header Preset", "#5d9fff", "P0 Video Presets", "Command header preset for the third P0 video page", "preset", "")
-        saveCurrentPageState()
-        statusMessage = "Built P0 video assembly with preset blocks"
-    }
 
-    function insertSelectedLibraryItem() {
-        ensureLibrarySelection()
-        if (selectedLibraryKind.length === 0) {
-            statusMessage = "No library component selected"
-            return
-        }
+    function rebuildP0AssemblyFromPresetDefaults() { return Logic.rebuildP0AssemblyFromPresetDefaults() }
 
-        if (selectedLibrarySourceType === "preset") {
-            if (!insertP0Preset(selectedLibraryKind) && !insertOverviewP0Preset(selectedLibraryKind) && !insertVideoP0Preset(selectedLibraryKind)) {
-                statusMessage = "Preset is not available"
-            }
-            return
-        }
 
-        if (selectedLibrarySourceType === "asset") {
-            addComponent("AssetIcon", selectedLibraryLabel, selectedLibraryFill, {
-                forceDesignerNode: true,
-                width: 132,
-                height: 108,
-                properties: {
-                    title: selectedLibraryLabel,
-                    assetSource: assetUrl(selectedLibraryAssetFile),
-                    assetCategory: selectedLibraryCategory
-                }
-            })
-            statusMessage = "Inserted asset " + selectedLibraryLabel
-            return
-        }
+    function buildOverviewP0StarterOnCurrentPage() { return Logic.buildOverviewP0StarterOnCurrentPage() }
 
-        addComponent(selectedLibraryKind, selectedLibraryLabel, selectedLibraryFill, {
-            properties: {
-                libraryCategory: selectedLibraryCategory
-            }
-        })
-    }
+
+    function buildOverviewP0AssemblyOnCurrentPage() { return Logic.buildOverviewP0AssemblyOnCurrentPage() }
+
+
+    function rebuildOverviewP0AssemblyFromPresetDefaults() { return Logic.rebuildOverviewP0AssemblyFromPresetDefaults() }
+
+
+    function buildVideoP0StarterOnCurrentPage() { return Logic.buildVideoP0StarterOnCurrentPage() }
+
+
+    function buildVideoP0AssemblyOnCurrentPage() { return Logic.buildVideoP0AssemblyOnCurrentPage() }
+
+
+    function insertSelectedLibraryItem() { return Logic.insertSelectedLibraryItem() }
+
 
     /// @brief 从组件库面板插入一个 widget 组件（双击或拖放）
-    function insertWidgetComponent(widgetType, displayName, widgetInfo) {
-        if (!widgetType || widgetType.length === 0) {
-            statusMessage = "No widget type specified"
-            return
-        }
+    function insertWidgetComponent(widgetType, displayName, widgetInfo) { return Logic.insertWidgetComponent(widgetType, displayName, widgetInfo) }
 
-        // 从 widgetFactory 获取元数据确定默认大小
-        var meta = (typeof widgetFactory !== "undefined" && widgetFactory.widgetMeta)
-            ? widgetFactory.widgetMeta(widgetType)
-            : ({})
-        var defaultW = meta && meta.defaultSize ? meta.defaultSize.width : 140
-        var defaultH = meta && meta.defaultSize ? meta.defaultSize.height : 92
-
-        var props = {
-            libraryCategory: meta.category || ""
-        }
-
-        // 保留双击插入的 asset catalog 字段
-        if (widgetInfo && widgetInfo.assetId) {
-            props.assetId = widgetInfo.assetId
-            props.fromAssetCatalog = true
-        }
-
-        addComponent(widgetType, displayName, "#2563eb", {
-            width: defaultW,
-            height: defaultH,
-            properties: props
-        })
-        statusMessage = "Inserted widget " + displayName
-    }
 
     /// @brief 拖放组件到画布指定位置（支持资产组件字段保留）
-    function insertWidgetComponentAt(widgetInfo, dropX, dropY) {
-        if (!widgetInfo || !widgetInfo.type || widgetInfo.type.length === 0) {
-            statusMessage = "No widget type specified"
-            return
-        }
+    function insertWidgetComponentAt(widgetInfo, dropX, dropY) { return Logic.insertWidgetComponentAt(widgetInfo, dropX, dropY) }
 
-        var widgetType = widgetInfo.type
-        var displayName = widgetInfo.displayName || widgetInfo.type || ""
-        var fromAsset = !!widgetInfo.fromAssetCatalog
 
-        var defaultW = 140
-        var defaultH = 92
-        if (widgetInfo.defaultSize && widgetInfo.defaultSize.width > 0) {
-            defaultW = widgetInfo.defaultSize.width
-            defaultH = widgetInfo.defaultSize.height || defaultW * 0.6
-        } else if (!fromAsset) {
-            var meta = (typeof widgetFactory !== "undefined" && widgetFactory.widgetMeta)
-                ? widgetFactory.widgetMeta(widgetType)
-                : ({})
-            defaultW = meta && meta.defaultSize ? meta.defaultSize.width : 140
-            defaultH = meta && meta.defaultSize ? meta.defaultSize.height : 92
-        }
+    function selectCanvasItem(item, message) { return Logic.selectCanvasItem(item, message) }
 
-        var extraProps = {
-            libraryCategory: widgetInfo.category || ""
-        }
-        if (fromAsset) {
-            extraProps.assetId = widgetInfo.assetId || ""
-            extraProps.fromAssetCatalog = true
-            extraProps.runtimeEntryUri = widgetInfo.runtimeEntryUri || ""
-            extraProps.designerEntryUri = widgetInfo.designerEntryUri || ""
-        }
 
-        addComponent(widgetType, displayName, "#2563eb", {
-            x: dropX,
-            y: dropY,
-            width: defaultW,
-            height: defaultH,
-            properties: extraProps
-        })
-        statusMessage = "Dropped widget " + displayName + " at (" + dropX + ", " + dropY + ")"
-    }
+    function resetProject() { return Logic.resetProject() }
 
-    function selectCanvasItem(item, message) {
-        selectedItem = item
-        initializeBindingActionInspectorState()
-        if (message && message.length > 0) {
-            statusMessage = message
-        } else if (item) {
-            statusMessage = "Selected " + item.nodeLabel
-        } else {
-            statusMessage = "Selection cleared"
-        }
-    }
-
-    function resetProject() {
-        while (canvasItemsLayerRef.children.length > 0) {
-            canvasItemsLayerRef.children[0].destroy()
-        }
-        layerModel.clear()
-        selectedItem = null
-        nextComponentIndex = 1
-        currentProjectName = "Untitled Project"
-        currentProjectAuthor = ""
-        currentProjectVersion = "0.1.0"
-        currentProjectDescription = ""
-        currentProjectCreated = ""
-        currentProjectModified = ""
-        currentProjectFile = ""
-        projectDirty = false
-        currentPageIndex = 0
-        projectTags = []
-        selectedProjectTagIndex = -1
-        selectedTemplateKey = "overview"
-        pages = []
-        syncPageModel()
-        resetCanvasViewport()
-        Qt.callLater(fitCanvasToViewport)
-        newProjectDialog.open()
-        statusMessage = "Started a new project"
-    }
 
     /// @brief Create a new project from NewProjectDialog data.
-    function createNewProject(name, author, description, version, templateKey) {
-        currentProjectName = name || "Untitled Project"
-        currentProjectAuthor = author || ""
-        currentProjectDescription = description || ""
-        currentProjectVersion = version || "1.0.0"
-        var now = new Date().toISOString()
-        currentProjectCreated = now
-        currentProjectModified = now
-        currentPageIndex = 0
-        projectTags = []
-        selectedProjectTagIndex = -1
-        selectedTemplateKey = templateKey || "overview"
+    function createNewProject(name, author, description, version, templateKey) { return Logic.createNewProject(name, author, description, version, templateKey) }
 
-        // 调用 C++ 后台工程服务创建项目
-        try {
-            var result = projectDocumentControllerRef.createProject(currentProjectName, currentProjectDescription, currentProjectAuthor)
-            if (result && result.projectId) {
-                currentProjectFile = String(result.projectId)
-                statusMessage = "Created project via service: " + currentProjectName
-            }
-        } catch (e) {
-            console.warn("createProject via service failed, continuing with local state only:", e)
-        }
-
-        pages = [makeDefaultPage(0, templateKey || "overview")]
-        pages[0].items = templateStarterItems(templateKey || "overview")
-        syncPageModel()
-        rebuildLibraryModel()
-        rebuildAssetModel()
-        loadComponents(pages[0].items)
-        resetCanvasViewport()
-        Qt.callLater(fitCanvasToViewport)
-        statusMessage = "Created new project: " + currentProjectName
-    }
 
     /// @brief Rename a page by index.
-    function renamePage(index, newTitle) {
-        if (index < 0 || index >= pages.length) return
-        if (!newTitle || newTitle.trim().length === 0) return
-        var nextPages = pages.slice()
-        var page = Object.assign({}, nextPages[index])
-        page.title = newTitle.trim()
-        nextPages[index] = page
-        pages = nextPages
-        syncPageModel()
-        projectDirty = true
-        statusMessage = "Renamed page to \"" + newTitle.trim() + "\""
-    }
+    function renamePage(index, newTitle) { return Logic.renamePage(index, newTitle) }
+
 
     /// @brief Remove current page with safety check (used by confirmRemoveDialog).
-    function doRemoveCurrentPage() {
-        if (pages.length <= 1) {
-            statusMessage = "At least one page is required"
-            return
-        }
-        removeCurrentPage()
-    }
+    function doRemoveCurrentPage() { return Logic.doRemoveCurrentPage() }
+
 
     /// @brief Show the confirm remove dialog for page deletion.
-    function showConfirmRemoveDialog() {
-        confirmRemoveDialog.open()
-    }
+    function showConfirmRemoveDialog() { return Logic.showConfirmRemoveDialog() }
 
-    function removeSelected() {
-        if (!selectedItem) {
-            statusMessage = "Nothing selected"
-            return
-        }
-        selectedItem.removeLayer()
-        selectedItem.destroy()
-        normalizeZOrder()
-        projectDirty = true
-        saveCurrentPageState()
-        statusMessage = "Component removed"
-    }
 
-    function clearSelection() {
-        selectCanvasItem(null, "Selection cleared")
-    }
+    function removeSelected() { return Logic.removeSelected() }
 
-    function duplicateSelected() {
-        if (!selectedItem) {
-            statusMessage = "Nothing selected"
-            return
-        }
 
-        var componentMeta = resolveComponentMetadata(selectedItem.nodeKind)
-        var useReal = (componentMeta && componentMeta.runtimeEntry && String(componentMeta.runtimeEntry).length > 0)
-        var item = useReal
-            ? realWidgetComponent.createObject(canvasItemsLayerRef, {
-                "nodeId": "widget-" + nextComponentIndex,
-                "nodeLabel": selectedItem.nodeLabel + " Copy",
-                "nodeKind": selectedItem.nodeKind,
-                "nodeFill": selectedItem.nodeFill,
-                "nodeZIndex": selectedItem.nodeZIndex + 1,
-                "nodeLocked": false,
-                "nodeVisible": true,
-                "nodeData": cloneData(selectedItem.nodeData || {}),
-                "x": Math.min(selectedItem.x + 28, canvasDropZoneRef.width - selectedItem.width),
-                "y": Math.min(selectedItem.y + 28, canvasDropZoneRef.height - selectedItem.height),
-                "width": selectedItem.width,
-                "height": selectedItem.height,
-                "componentMetadata": componentMeta,
-                "componentProperties": selectedItem.nodeData.properties || {}
-            })
-            : canvasNodeComponent.createObject(canvasItemsLayerRef, {
-                "nodeId": "widget-" + nextComponentIndex,
-                "nodeLabel": selectedItem.nodeLabel + " Copy",
-                "nodeKind": selectedItem.nodeKind,
-                "nodeFill": selectedItem.nodeFill,
-                "nodeZIndex": selectedItem.nodeZIndex + 1,
-                "nodeLocked": false,
-                "nodeVisible": true,
-                "nodeData": cloneData(selectedItem.nodeData || {}),
-                "x": Math.min(selectedItem.x + 28, canvasDropZoneRef.width - selectedItem.width),
-                "y": Math.min(selectedItem.y + 28, canvasDropZoneRef.height - selectedItem.height),
-                "width": selectedItem.width,
-                "height": selectedItem.height
-            })
+    function clearSelection() { return Logic.clearSelection() }
 
-        if (!item) {
-            statusMessage = "Duplicate failed"
-            return
-        }
 
-        item.nodeData.id = item.nodeId
-        item.nodeData.x = item.x
-        item.nodeData.y = item.y
-        item.nodeData.width = item.width
-        item.nodeData.height = item.height
-        setWidgetDisplayLabel(item.nodeData, item.nodeLabel)
+    function duplicateSelected() { return Logic.duplicateSelected() }
 
-        layerModel.append({
-            "nodeId": item.nodeId,
-            "title": item.nodeLabel,
-            "kind": item.nodeKind,
-            "xPos": Math.round(item.x),
-            "yPos": Math.round(item.y),
-            "zPos": item.nodeZIndex,
-            "isLocked": item.nodeLocked,
-            "isVisible": item.nodeVisible
-        })
-        selectCanvasItem(item, "Duplicated " + item.nodeLabel)
-        normalizeZOrder()
-        nextComponentIndex += 1
-        projectDirty = true
-        saveCurrentPageState()
-    }
 
-    function designerNodes() {
-        var nodes = []
-        for (var i = 0; i < canvasItemsLayerRef.children.length; ++i) {
-            var child = canvasItemsLayerRef.children[i]
-            if (child && child.nodeId) {
-                nodes.push(child)
-            }
-        }
-        return nodes
-    }
+    function designerNodes() { return Logic.designerNodes() }
 
-    function normalizeZOrder() {
-        var nodes = designerNodes()
-        nodes.sort(function(a, b) {
-            if (a.nodeZIndex === b.nodeZIndex) {
-                return a.nodeId < b.nodeId ? -1 : 1
-            }
-            return a.nodeZIndex - b.nodeZIndex
-        })
 
-        for (var i = 0; i < nodes.length; ++i) {
-            nodes[i].nodeZIndex = i
-            nodes[i].z = i
-            nodes[i].syncLayer()
-        }
-    }
+    function normalizeZOrder() { return Logic.normalizeZOrder() }
 
-    function moveSelectedInZ(delta) {
-        if (!selectedItem) {
-            statusMessage = "Nothing selected"
-            return
-        }
 
-        selectedItem.nodeZIndex = Math.max(0, selectedItem.nodeZIndex + delta)
-        normalizeZOrder()
-        projectDirty = true
-        saveCurrentPageState()
-        statusMessage = delta > 0 ? "Brought forward " + selectedItem.nodeLabel : "Sent backward " + selectedItem.nodeLabel
-    }
+    function moveSelectedInZ(delta) { return Logic.moveSelectedInZ(delta) }
 
-    function setSelectedLocked(locked) {
-        if (!selectedItem) {
-            statusMessage = "Nothing selected"
-            return
-        }
 
-        selectedItem.nodeLocked = locked
-        selectedItem.syncLayer()
-        projectDirty = true
-        saveCurrentPageState()
-        statusMessage = locked ? ("Locked " + selectedItem.nodeLabel) : ("Unlocked " + selectedItem.nodeLabel)
-    }
+    function setSelectedLocked(locked) { return Logic.setSelectedLocked(locked) }
 
-    function setSelectedVisible(visible) {
-        if (!selectedItem) {
-            statusMessage = "Nothing selected"
-            return
-        }
 
-        selectedItem.nodeVisible = visible
-        selectedItem.visible = visible
-        selectedItem.syncLayer()
-        projectDirty = true
-        saveCurrentPageState()
-        statusMessage = visible ? ("Shown " + selectedItem.nodeLabel) : ("Hidden " + selectedItem.nodeLabel)
-        if (!visible) {
-            clearSelection()
-        }
-    }
+    function setSelectedVisible(visible) { return Logic.setSelectedVisible(visible) }
 
-    function fitCanvasToViewport() {
-        if (!canvasViewportRef || canvasViewportRef.width <= 0 || canvasViewportRef.height <= 0) {
-            return
-        }
 
-        var fit = Math.min(
-            Math.max((canvasViewportRef.width - 48) / Math.max(currentPageWidth, 1), 0.1),
-            Math.max((canvasViewportRef.height - 48) / Math.max(currentPageHeight, 1), 0.1)
-        ) * 100
-        canvasZoom = Math.max(25, Math.min(300, Math.round(fit / 5) * 5))
-        canvasPanX = 0
-        canvasPanY = 0
-        statusMessage = "Viewport fitted to page"
-    }
+    function fitCanvasToViewport() { return Logic.fitCanvasToViewport() }
 
-    function resetCanvasViewport() {
-        canvasZoom = 100
-        canvasPanX = 0
-        canvasPanY = 0
-        statusMessage = "Viewport reset"
-    }
 
-    function parseWholeNumber(text, fallbackValue) {
-        return Metadata.parseWholeNumber(text, fallbackValue)
-    }
+    function resetCanvasViewport() { return Logic.resetCanvasViewport() }
 
-    function metadataEditableFields(metadata) {
-        return Metadata.metadataEditableFields(metadata)
-    }
 
-    function metadataFieldGroupKey(fieldName, fieldType) {
-        return Metadata.metadataFieldGroupKey(fieldName, fieldType)
-    }
+    function parseWholeNumber(text, fallbackValue) { return Logic.parseWholeNumber(text, fallbackValue) }
 
-    function metadataEditableFieldGroups(metadata) {
-        return Metadata.metadataEditableFieldGroups(metadata)
-    }
 
-    function metadataFieldChoices(fieldType) {
-        return Metadata.metadataFieldChoices(fieldType)
-    }
+    function metadataEditableFields(metadata) { return Logic.metadataEditableFields(metadata) }
 
-    function metadataBindablePropertyNames(metadata) {
-        return Metadata.metadataBindablePropertyNames(metadata)
-    }
 
-    function metadataBindableValueType(metadata, propertyName) {
-        return Metadata.metadataBindableValueType(metadata, propertyName)
-    }
+    function metadataFieldGroupKey(fieldName, fieldType) { return Logic.metadataFieldGroupKey(fieldName, fieldType) }
 
-    function metadataActionTriggerNames(metadata) {
-        return Metadata.metadataActionTriggerNames(metadata)
-    }
 
-    function currentBindingFor(propertyName) {
-        if (!selectedItem || !selectedItem.nodeData) {
-            return null
-        }
-        var bindingMap = selectedItem.nodeData.bindings || rebuildBindingsFromModels(selectedItem.nodeData.bindingModels || [], {})
-        return bindingMap[propertyName] || null
-    }
+    function metadataEditableFieldGroups(metadata) { return Logic.metadataEditableFieldGroups(metadata) }
 
-    function currentActionFor(triggerName) {
-        if (!selectedItem || !selectedItem.nodeData) {
-            return null
-        }
-        var actionMap = selectedItem.nodeData.actions || rebuildActionsFromModels(selectedItem.nodeData.actionModels || [], {})
-        if (!actionMap[triggerName]) {
-            return null
-        }
-        if (Array.isArray(actionMap[triggerName])) {
-            return actionMap[triggerName].length > 0 ? actionMap[triggerName][0] : null
-        }
-        return actionMap[triggerName]
-    }
 
-    function normalizeInspectorActionValue(rawValue) {
-        var valueText = String(rawValue)
-        var lowered = valueText.toLowerCase()
-        if (lowered === "true") {
-            return true
-        }
-        if (lowered === "false") {
-            return false
-        }
-        var parsedNumber = parseFloat(valueText)
-        if (!isNaN(parsedNumber) && valueText.length > 0 && String(parsedNumber) === valueText) {
-            return parsedNumber
-        }
-        return rawValue
-    }
+    function metadataFieldChoices(fieldType) { return Logic.metadataFieldChoices(fieldType) }
 
-    function setInspectorBindingProperty(propertyName) {
-        inspectorBindingProperty = propertyName || ""
-        var currentBinding = currentBindingFor(inspectorBindingProperty)
-        inspectorBindingTag = currentBinding && currentBinding.tag ? String(currentBinding.tag) : ""
-        inspectorBindingSourcePath = currentBinding && currentBinding.sourcePath ? String(currentBinding.sourcePath) : ""
-        inspectorBindingFallback = currentBinding && currentBinding.fallbackValue !== undefined ? String(currentBinding.fallbackValue) : ""
-    }
 
-    function setInspectorActionTrigger(triggerName) {
-        inspectorActionTrigger = triggerName || ""
-        var currentAction = currentActionFor(inspectorActionTrigger)
-        inspectorActionType = currentAction && currentAction.type ? String(currentAction.type) : "setProperty"
-        inspectorActionTarget = currentAction && currentAction.targetId ? String(currentAction.targetId) : ""
-        inspectorActionProperty = currentAction && currentAction.property ? String(currentAction.property) : ""
-        inspectorActionValue = currentAction && currentAction.value !== undefined ? String(currentAction.value) : ""
-    }
+    function metadataBindablePropertyNames(metadata) { return Logic.metadataBindablePropertyNames(metadata) }
 
-    function clearInspectorBindingEditor() {
-        if (!selectedItem) {
-            inspectorBindingProperty = ""
-            inspectorBindingTag = ""
-            inspectorBindingSourcePath = ""
-            inspectorBindingFallback = ""
-            return
-        }
 
-        if (inspectorBindingPropertyOptions.length > 0) {
-            inspectorBindingProperty = inspectorBindingPropertyOptions[0]
-        } else {
-            inspectorBindingProperty = ""
-        }
-        inspectorBindingTag = ""
-        inspectorBindingSourcePath = ""
-        inspectorBindingFallback = ""
-    }
+    function metadataBindableValueType(metadata, propertyName) { return Logic.metadataBindableValueType(metadata, propertyName) }
 
-    function clearInspectorActionEditor() {
-        if (!selectedItem) {
-            inspectorActionTrigger = ""
-            inspectorActionType = "setProperty"
-            inspectorActionTarget = ""
-            inspectorActionProperty = ""
-            inspectorActionValue = ""
-            return
-        }
 
-        if (inspectorActionTriggerOptions.length > 0) {
-            inspectorActionTrigger = inspectorActionTriggerOptions[0]
-        } else {
-            inspectorActionTrigger = ""
-        }
-        inspectorActionType = "setProperty"
-        inspectorActionTarget = ""
-        inspectorActionProperty = ""
-        inspectorActionValue = ""
-    }
+    function metadataActionTriggerNames(metadata) { return Logic.metadataActionTriggerNames(metadata) }
 
-    function initializeBindingActionInspectorState() {
-        if (!selectedItem) {
-            inspectorBindingProperty = ""
-            inspectorBindingTag = ""
-            inspectorActionTrigger = ""
-            inspectorActionType = "setProperty"
-            inspectorActionTarget = ""
-            inspectorActionProperty = ""
-            inspectorActionValue = ""
-            return
-        }
 
-        if (inspectorBindingPropertyOptions.length > 0) {
-            setInspectorBindingProperty(inspectorBindingPropertyOptions[0])
-        } else {
-            inspectorBindingProperty = ""
-            inspectorBindingTag = ""
-        }
+    function currentBindingFor(propertyName) { return Logic.currentBindingFor(propertyName) }
 
-        if (inspectorActionTriggerOptions.length > 0) {
-            setInspectorActionTrigger(inspectorActionTriggerOptions[0])
-        } else {
-            inspectorActionTrigger = ""
-            inspectorActionType = "setProperty"
-            inspectorActionTarget = ""
-            inspectorActionProperty = ""
-            inspectorActionValue = ""
-        }
-    }
 
-    function deriveBindingModels(bindingMap, existingModels, widgetId) {
-        return Metadata.deriveBindingModels(bindingMap, existingModels, widgetId)
-    }
+    function currentActionFor(triggerName) { return Logic.currentActionFor(triggerName) }
 
-    function deriveActionModels(actionMap, existingModels, widgetId) {
-        return Metadata.deriveActionModels(actionMap, existingModels, widgetId)
-    }
 
-    function rebuildBindingsFromModels(bindingModels, fallbackBindings) {
-        return Metadata.rebuildBindingsFromModels(bindingModels, fallbackBindings)
-    }
+    function normalizeInspectorActionValue(rawValue) { return Logic.normalizeInspectorActionValue(rawValue) }
 
-    function rebuildActionsFromModels(actionModels, fallbackActions) {
-        return Metadata.rebuildActionsFromModels(actionModels, fallbackActions)
-    }
 
-    function findItemById(nodeId) {
-        if (!canvasItemsLayerRef) return null
-        for (var i = 0; i < canvasItemsLayerRef.children.length; ++i) {
-            var child = canvasItemsLayerRef.children[i]
-            if (child.nodeId === nodeId) return child
-        }
-        return null
-    }
+    function setInspectorBindingProperty(propertyName) { return Logic.setInspectorBindingProperty(propertyName) }
 
-    function _pushUndoEntry(entry) {
-        _undoStack.push(entry)
-        _redoStack = []
-    }
 
-    function _undoPropertyEdit() {
-        if (_undoStack.length === 0) return
-        var entry = _undoStack.pop()
-        _redoStack.push(entry)
-        var item = findItemById(entry.nodeId)
-        if (!item) return
-        if (entry.type === "metadataProperty") {
-            if (!item.nodeData.properties) item.nodeData.properties = {}
-            item.nodeData.properties[entry.fieldName] = entry.oldValue
-        } else if (entry.type === "label") {
-            item.nodeLabel = entry.oldLabel
-        }
-        item.syncLayer()
-        saveCurrentPageState()
-        projectDirty = true
-    }
+    function setInspectorActionTrigger(triggerName) { return Logic.setInspectorActionTrigger(triggerName) }
 
-    function _redoPropertyEdit() {
-        if (_redoStack.length === 0) return
-        var entry = _redoStack.pop()
-        _undoStack.push(entry)
-        var item = findItemById(entry.nodeId)
-        if (!item) return
-        if (entry.type === "metadataProperty") {
-            if (!item.nodeData.properties) item.nodeData.properties = {}
-            item.nodeData.properties[entry.fieldName] = entry.newValue
-        } else if (entry.type === "label") {
-            item.nodeLabel = entry.newLabel
-        }
-        item.syncLayer()
-        saveCurrentPageState()
-        projectDirty = true
-    }
+
+    function clearInspectorBindingEditor() { return Logic.clearInspectorBindingEditor() }
+
+
+    function clearInspectorActionEditor() { return Logic.clearInspectorActionEditor() }
+
+
+    function initializeBindingActionInspectorState() { return Logic.initializeBindingActionInspectorState() }
+
+
+    function deriveBindingModels(bindingMap, existingModels, widgetId) { return Logic.deriveBindingModels(bindingMap, existingModels, widgetId) }
+
+
+    function deriveActionModels(actionMap, existingModels, widgetId) { return Logic.deriveActionModels(actionMap, existingModels, widgetId) }
+
+
+    function rebuildBindingsFromModels(bindingModels, fallbackBindings) { return Logic.rebuildBindingsFromModels(bindingModels, fallbackBindings) }
+
+
+    function rebuildActionsFromModels(actionModels, fallbackActions) { return Logic.rebuildActionsFromModels(actionModels, fallbackActions) }
+
+
+    function findItemById(nodeId) { return Logic.findItemById(nodeId) }
+
+
+    function _pushUndoEntry(entry) { return Logic._pushUndoEntry(entry) }
+
+
+    function _undoPropertyEdit() { return Logic._undoPropertyEdit() }
+
+
+    function _redoPropertyEdit() { return Logic._redoPropertyEdit() }
+
 
     /// @brief Toggle between offline and online mode.
     /// In V0.4.3+: connects to or disconnects from MQTT broker
     /// via MqttConnectionManager. When connected, modeOnline auto-sets to true
     /// via the Connections handler on connectionStateChanged.
-    function toggleDesignerMode() {
-        if (modeOnline) {
-            MqttConnectionManager.disconnectFromBroker()
-            statusMessage = "Disconnected from MQTT broker"
-        } else {
-            if (MqttConnectionManager.brokerUri.length === 0) {
-                MqttConnectionManager.brokerUri = "tcp://localhost:1883"
-            }
-            MqttConnectionManager.connectToBroker()
-            statusMessage = "Connecting to " + MqttConnectionManager.brokerUri + "..."
-        }
-        _redoStack = []
-    }
+    function toggleDesignerMode() { return Logic.toggleDesignerMode() }
 
-    function selectedMetadataPropertyValue(fieldName, defaultValue) {
-        if (!selectedItem) {
-            return defaultValue
-        }
-        var properties = selectedItem.nodeData && selectedItem.nodeData.properties ? selectedItem.nodeData.properties : ({})
-        if (properties[fieldName] !== undefined) {
-            return properties[fieldName]
-        }
-        return defaultValue
-    }
 
-    function updateSelectedMetadataProperty(fieldName, fieldType, rawValue, fallbackValue) {
-        if (!selectedItem) {
-            return
-        }
+    function selectedMetadataPropertyValue(fieldName, defaultValue) { return Logic.selectedMetadataPropertyValue(fieldName, defaultValue) }
 
-        if (!selectedItem.nodeData.properties) {
-            selectedItem.nodeData.properties = {}
-        }
 
-        // Capture old value for undo before modifying
-        var oldValue = selectedItem.nodeData.properties[fieldName]
+    function updateSelectedMetadataProperty(fieldName, fieldType, rawValue, fallbackValue) { return Logic.updateSelectedMetadataProperty(fieldName, fieldType, rawValue, fallbackValue) }
 
-        var nextValue = rawValue
-        if (fieldType === "bool") {
-            nextValue = Boolean(rawValue)
-        } else if (fieldType === "int") {
-            nextValue = parseWholeNumber(String(rawValue), fallbackValue !== undefined ? fallbackValue : 0)
-        } else if (fieldType === "number" || fieldType === "double") {
-            var parsedFloat = parseFloat(String(rawValue))
-            nextValue = isNaN(parsedFloat) ? (fallbackValue !== undefined ? fallbackValue : 0) : parsedFloat
-        } else if (fieldType === "array") {
-            try {
-                nextValue = JSON.parse(String(rawValue))
-                if (!Array.isArray(nextValue)) {
-                    nextValue = fallbackValue !== undefined ? fallbackValue : []
-                }
-            } catch (error) {
-                nextValue = fallbackValue !== undefined ? fallbackValue : []
-            }
-        } else if (fieldType && String(fieldType).indexOf("choice:") === 0) {
-            nextValue = String(rawValue)
-        } else {
-            nextValue = String(rawValue)
-        }
 
-        selectedItem.nodeData.properties[fieldName] = nextValue
-        selectedItem.syncLayer()
-        projectDirty = true
-        saveCurrentPageState()
-        _pushUndoEntry({
-            type: "metadataProperty",
-            nodeId: selectedItem.nodeId,
-            fieldName: fieldName,
-            oldValue: oldValue,
-            newValue: nextValue
-        })
-        statusMessage = "已更新元数据字段 " + metadataFieldLabel(fieldName)
-    }
+    function applyInspectorBinding() { return Logic.applyInspectorBinding() }
 
-    function applyInspectorBinding() {
-        if (!selectedItem || inspectorBindingProperty.length === 0 || inspectorBindingTag.length === 0) {
-            return
-        }
 
-        if (!selectedItem.nodeData.bindings) {
-            selectedItem.nodeData.bindings = {}
-        }
+    function removeInspectorBinding(propertyName) { return Logic.removeInspectorBinding(propertyName) }
 
-        selectedItem.nodeData.bindings[inspectorBindingProperty] = {
-            tag: inspectorBindingTag,
-            sourcePath: inspectorBindingSourcePath,
-            fallbackValue: inspectorBindingFallback,
-            valueType: metadataBindableValueType(selectedComponentMetadata, inspectorBindingProperty)
-        }
-        selectedItem.nodeData.bindingModels = deriveBindingModels(selectedItem.nodeData.bindings, selectedItem.nodeData.bindingModels || [], selectedItem.nodeId)
-        selectedItem.syncLayer()
-        projectDirty = true
-        saveCurrentPageState()
-        statusMessage = "已应用绑定：" + metadataDisplayLabel(inspectorBindingProperty)
-    }
 
-    function removeInspectorBinding(propertyName) {
-        if (!selectedItem || !selectedItem.nodeData || !selectedItem.nodeData.bindings || !propertyName || !selectedItem.nodeData.bindings[propertyName]) {
-            return
-        }
+    function applyInspectorAction() { return Logic.applyInspectorAction() }
 
-        delete selectedItem.nodeData.bindings[propertyName]
-        selectedItem.nodeData.bindingModels = deriveBindingModels(selectedItem.nodeData.bindings, selectedItem.nodeData.bindingModels || [], selectedItem.nodeId)
-        selectedItem.syncLayer()
-        projectDirty = true
-        saveCurrentPageState()
-        clearInspectorBindingEditor()
-        statusMessage = "已删除绑定：" + metadataDisplayLabel(propertyName)
-    }
 
-    function applyInspectorAction() {
-        if (!selectedItem || inspectorActionTrigger.length === 0 || inspectorActionType.length === 0) {
-            return
-        }
+    function removeInspectorAction(triggerName) { return Logic.removeInspectorAction(triggerName) }
 
-        if (!selectedItem.nodeData.actions) {
-            selectedItem.nodeData.actions = {}
-        }
 
-        var actionSpec = {
-            type: inspectorActionType
-        }
+    function applyAutomationBinding(bindingProperty, bindingTag, bindingSourcePath) { return Logic.applyAutomationBinding(bindingProperty, bindingTag, bindingSourcePath) }
 
-        if (inspectorActionTarget.length > 0 && inspectorActionType !== "switchPage") {
-            actionSpec.targetId = inspectorActionTarget
-        }
-        if (inspectorActionType === "setProperty" && inspectorActionProperty.length > 0) {
-            actionSpec.property = inspectorActionProperty
-        }
-        if (inspectorActionType === "switchPage" && inspectorActionValue.length > 0) {
-            actionSpec.pageId = inspectorActionValue
-        } else if (inspectorActionType === "writeTag") {
-            if (inspectorActionTarget.length > 0) {
-                actionSpec.tag = inspectorActionTarget
-            }
-            if (inspectorActionValue.length > 0) {
-                actionSpec.value = normalizeInspectorActionValue(inspectorActionValue)
-            }
-        } else if (inspectorActionValue.length > 0) {
-            actionSpec.value = normalizeInspectorActionValue(inspectorActionValue)
-        }
 
-        selectedItem.nodeData.actions[inspectorActionTrigger] = actionSpec
-        selectedItem.nodeData.actionModels = deriveActionModels(selectedItem.nodeData.actions, selectedItem.nodeData.actionModels || [], selectedItem.nodeId)
-        selectedItem.syncLayer()
-        projectDirty = true
-        saveCurrentPageState()
-        statusMessage = "已应用动作：" + inspectorActionTrigger
-    }
+    function applyAutomationAction(actionTrigger, actionType, actionTarget, actionProperty, actionValue) { return Logic.applyAutomationAction(actionTrigger, actionType, actionTarget, actionProperty, actionValue) }
 
-    function removeInspectorAction(triggerName) {
-        if (!selectedItem || !selectedItem.nodeData || !selectedItem.nodeData.actions || !triggerName || !selectedItem.nodeData.actions[triggerName]) {
-            return
-        }
 
-        delete selectedItem.nodeData.actions[triggerName]
-        selectedItem.nodeData.actionModels = deriveActionModels(selectedItem.nodeData.actions, selectedItem.nodeData.actionModels || [], selectedItem.nodeId)
-        selectedItem.syncLayer()
-        projectDirty = true
-        saveCurrentPageState()
-        clearInspectorActionEditor()
-        statusMessage = "已删除动作：" + triggerName
-    }
+    function normalizeFilePath(fileUrl) { return Logic.normalizeFilePath(fileUrl) }
 
-    function applyAutomationBinding(bindingProperty, bindingTag, bindingSourcePath) {
-        if (!selectedItem || bindingProperty.length === 0 || bindingTag.length === 0) {
-            return
-        }
-
-        if (!selectedItem.nodeData.bindings) {
-            selectedItem.nodeData.bindings = {}
-        }
-
-        selectedItem.nodeData.bindings[bindingProperty] = {
-            tag: bindingTag,
-            sourcePath: bindingSourcePath && bindingSourcePath.length > 0 ? bindingSourcePath : "value",
-            valueType: metadataBindableValueType(projectDocumentControllerRef.componentMetadataFor(selectedItem.nodeKind), bindingProperty)
-        }
-        selectedItem.nodeData.bindingModels = deriveBindingModels(selectedItem.nodeData.bindings, selectedItem.nodeData.bindingModels || [], selectedItem.nodeId)
-        selectedItem.syncLayer()
-        projectDirty = true
-        saveCurrentPageState()
-        statusMessage = "Automation binding applied to " + bindingProperty
-    }
-
-    function applyAutomationAction(actionTrigger, actionType, actionTarget, actionProperty, actionValue) {
-        if (!selectedItem || actionTrigger.length === 0 || actionType.length === 0) {
-            return
-        }
-
-        if (!selectedItem.nodeData.actions) {
-            selectedItem.nodeData.actions = {}
-        }
-
-        var actionSpec = {
-            type: actionType
-        }
-        if (actionTarget.length > 0) {
-            actionSpec.targetId = actionTarget
-        }
-        if (actionProperty.length > 0) {
-            actionSpec.property = actionProperty
-        }
-        if (actionValue !== undefined && String(actionValue).length > 0) {
-            actionSpec.value = actionValue
-        }
-
-        selectedItem.nodeData.actions[actionTrigger] = actionSpec
-        selectedItem.nodeData.actionModels = deriveActionModels(selectedItem.nodeData.actions, selectedItem.nodeData.actionModels || [], selectedItem.nodeId)
-        selectedItem.syncLayer()
-        projectDirty = true
-        saveCurrentPageState()
-        statusMessage = "Automation action applied to " + actionTrigger
-    }
-
-    function normalizeFilePath(fileUrl) {
-        return ProjectIO.normalizeFilePath(fileUrl)
-    }
 
     // T6-1 第六刀：projectDocumentFromPages 文档装配逻辑已抽到 DesignerProjectIO.js，
     // 窗口级字段经 ctx 注入，保持模块无状态。
@@ -2054,453 +862,87 @@ ApplicationWindow {
         }
     }
 
-    function projectDocumentFromPages(pageList) {
-        return ProjectIO.projectDocumentModel(pageList, projectDocumentContext())
-    }
+    function projectDocumentFromPages(pageList) { return Logic.projectDocumentFromPages(pageList) }
 
-    function syncProjectDocumentFromPages(pageList) {
-        currentProjectDocument = projectDocumentFromPages(pageList)
-    }
 
-    function currentProjectPages() {
-        if (currentProjectDocument && currentProjectDocument.project && currentProjectDocument.project.pages) {
-            return currentProjectDocument.project.pages
-        }
-        return []
-    }
+    function syncProjectDocumentFromPages(pageList) { return Logic.syncProjectDocumentFromPages(pageList) }
 
-    function collectComponents() {
-        var components = []
-        for (var i = 0; i < canvasItemsLayerRef.children.length; ++i) {
-            var child = canvasItemsLayerRef.children[i]
-            if (!child.nodeId) {
-                continue
-            }
-            var widgetData = cloneData(child.nodeData || {})
-            widgetData.id = child.nodeId
-            widgetData.type = child.nodeKind
-            widgetData.x = Math.round(child.x)
-            widgetData.y = Math.round(child.y)
-            widgetData.width = Math.round(child.width)
-            widgetData.height = Math.round(child.height)
-            widgetData.zIndex = child.nodeZIndex
-            widgetData.locked = child.nodeLocked
-            widgetData.visible = child.nodeVisible
-            var nextProperties = Object.assign({}, widgetData.properties || {})
-            setWidgetDisplayLabel({ properties: nextProperties }, child.nodeLabel)
-            widgetData.properties = nextProperties
-            widgetData.bindings = widgetData.bindings || {}
-            widgetData.actions = widgetData.actions || {}
-            widgetData.bindingModels = deriveBindingModels(widgetData.bindings, widgetData.bindingModels || [], widgetData.id)
-            widgetData.actionModels = deriveActionModels(widgetData.actions, widgetData.actionModels || [], widgetData.id)
-            components.push(widgetData)
-        }
-        return components
-    }
 
-    function saveCurrentPageState() {
-        if (currentPageIndex < 0 || currentPageIndex >= pages.length) {
-            return
-        }
+    function currentProjectPages() { return Logic.currentProjectPages() }
 
-        var snapshot = collectComponents()
-        var nextPages = pages.slice()
-        var currentPage = Object.assign({}, nextPages[currentPageIndex])
-        currentPage.items = snapshot
-        nextPages[currentPageIndex] = currentPage
-        pages = nextPages
-        syncProjectDocumentFromPages(nextPages)
-    }
 
-    function loadComponents(components) {
-        while (canvasItemsLayerRef.children.length > 0) {
-            canvasItemsLayerRef.children[0].destroy()
-        }
-        layerModel.clear()
-        selectedItem = null
+    function collectComponents() { return Logic.collectComponents() }
 
-        for (var i = 0; i < components.length; ++i) {
-            var component = components[i]
-            var nodeFill = component.properties && component.properties.fillColor ? component.properties.fillColor : "#36a2eb"
-            if (!(component.properties && component.properties.fillColor)) {
-                for (var j = 0; j < libraryModel.count; ++j) {
-                    var libraryEntry = libraryModel.get(j)
-                    if (libraryEntry.kind === component.type) {
-                        nodeFill = libraryEntry.fill
-                        break
-                    }
-                }
-            }
-            var componentKind = component.type || "Indicator"
-            var meta = resolveComponentMetadata(componentKind)
-            var useRealRenderer = (meta && meta.runtimeEntry && String(meta.runtimeEntry).length > 0)
 
-            var item = useRealRenderer
-                ? realWidgetComponent.createObject(canvasItemsLayerRef, {
-                    "nodeId": component.id || ("widget-" + nextComponentIndex),
-                    "nodeLabel": widgetDisplayLabel(component, "Component"),
-                    "nodeKind": componentKind,
-                    "nodeFill": nodeFill,
-                    "nodeZIndex": component.zIndex !== undefined ? component.zIndex : i,
-                    "nodeLocked": component.locked === true,
-                    "nodeVisible": component.visible !== false,
-                    "nodeData": Object.assign({}, component, {
-                        bindings: rebuildBindingsFromModels(component.bindingModels || [], component.bindings || {}),
-                        actions: rebuildActionsFromModels(component.actionModels || [], component.actions || {})
-                    }),
-                    "x": component.x || 0,
-                    "y": component.y || 0,
-                    "width": component.width || 140,
-                    "height": component.height || 92,
-                    "componentMetadata": meta,
-                    "componentProperties": component.properties || {}
-                })
-                : canvasNodeComponent.createObject(canvasItemsLayerRef, {
-                    "nodeId": component.id || ("widget-" + nextComponentIndex),
-                    "nodeLabel": widgetDisplayLabel(component, "Component"),
-                    "nodeKind": componentKind,
-                    "nodeFill": nodeFill,
-                    "nodeZIndex": component.zIndex !== undefined ? component.zIndex : i,
-                    "nodeLocked": component.locked === true,
-                    "nodeVisible": component.visible !== false,
-                    "nodeData": Object.assign({}, component, {
-                        bindings: rebuildBindingsFromModels(component.bindingModels || [], component.bindings || {}),
-                        actions: rebuildActionsFromModels(component.actionModels || [], component.actions || {})
-                    }),
-                    "x": component.x || 0,
-                    "y": component.y || 0,
-                    "width": component.width || 140,
-                    "height": component.height || 92
-                })
-            if (!item) {
-                continue
-            }
-            layerModel.append({
-                "nodeId": item.nodeId,
-                "title": item.nodeLabel,
-                "kind": item.nodeKind,
-                "xPos": Math.round(item.x),
-                "yPos": Math.round(item.y),
-                "zPos": item.nodeZIndex,
-                "isLocked": item.nodeLocked,
-                "isVisible": item.nodeVisible
-            })
-            nextComponentIndex += 1
-        }
+    function saveCurrentPageState() { return Logic.saveCurrentPageState() }
 
-        normalizeZOrder()
-    }
 
-    function addPage() {
-        addPageFromTemplate(selectedTemplateKey)
-    }
+    function loadComponents(components) { return Logic.loadComponents(components) }
 
-    function addPageFromTemplate(templateKey) {
-        saveCurrentPageState()
-        var nextPages = pages.slice()
-        var nextPage = makeDefaultPage(nextPages.length, templateKey)
-        nextPage.items = templateStarterItems(templateKey)
-        nextPages.push(nextPage)
-        pages = nextPages
-        syncPageModel()
-        currentPageIndex = nextPages.length - 1
-        rebuildLibraryModel()
-        rebuildAssetModel()
-        loadComponents(nextPage.items)
-        fitCanvasToViewport()
-        projectDirty = true
-        statusMessage = "Added " + nextPage.title + " from " + templateLabel(templateKey)
-    }
 
-    function removeCurrentPage() {
-        if (pages.length <= 1) {
-            statusMessage = "At least one page is required"
-            return
-        }
+    function addPage() { return Logic.addPage() }
 
-        var nextPages = pages.slice()
-        nextPages.splice(currentPageIndex, 1)
-        pages = nextPages
-        syncPageModel()
-        currentPageIndex = Math.max(0, currentPageIndex - 1)
-        selectedTemplateKey = pages[currentPageIndex].templateType || "overview"
-        rebuildLibraryModel()
-        rebuildAssetModel()
-        loadComponents(pages[currentPageIndex].items)
-        fitCanvasToViewport()
-        projectDirty = true
-        statusMessage = "Removed current page"
-    }
 
-    function switchPage(index) {
-        if (index === currentPageIndex || index < 0 || index >= pages.length) {
-            return
-        }
+    function addPageFromTemplate(templateKey) { return Logic.addPageFromTemplate(templateKey) }
 
-        saveCurrentPageState()
-        currentPageIndex = index
-        selectedTemplateKey = pages[index].templateType || "overview"
-        rebuildLibraryModel()
-        rebuildAssetModel()
-        loadComponents(pages[index].items)
-        fitCanvasToViewport()
-        statusMessage = "Switched to " + pages[index].title + " [" + templateLabel(pages[index].templateType || "overview") + "]"
-    }
 
-    function buildProjectDocument() {
-        saveCurrentPageState()
-        syncProjectDocumentFromPages(pages)
-        var doc = cloneData(currentProjectDocument)
-        doc.metadata = doc.metadata || {}
-        doc.metadata.author = currentProjectAuthor
-        doc.metadata.version = currentProjectVersion
-        doc.metadata.description = currentProjectDescription
-        doc.metadata.created = currentProjectCreated
-        doc.metadata.modified = currentProjectModified
-        return doc
-    }
+    function removeCurrentPage() { return Logic.removeCurrentPage() }
 
-    function saveProject() {
-        if (currentProjectFile.length > 0) {
-            saveProjectToPath(currentProjectFile)
-        } else {
-            saveProjectDialog.open()
-        }
-    }
 
-    function saveProjectAs() {
-        saveProjectDialog.open()
-    }
+    function switchPage(index) { return Logic.switchPage(index) }
 
-    function saveProjectToPath(fileUrl) {
-        var filePath = normalizeFilePath(fileUrl)
-        if (filePath.length === 0) {
-            statusMessage = "Save cancelled"
-            console.warn("Project save cancelled")
-            return false
-        }
 
-        // Update modification timestamp before saving
-        var now = new Date()
-        currentProjectModified = now.toISOString().slice(0, 19).replace("T", " ")
+    function buildProjectDocument() { return Logic.buildProjectDocument() }
 
-        if (!projectDocumentControllerRef.saveProject(filePath, buildProjectDocument())) {
-            messageDialog.text = projectDocumentControllerRef.lastError
-            messageDialog.open()
-            statusMessage = "Save failed"
-            console.error("Project save failed", filePath, projectDocumentControllerRef.lastError)
-            return false
-        }
 
-        currentProjectFile = filePath
-        projectDirty = false
-        statusMessage = "Saved to " + filePath
-        console.log("Project saved", filePath)
-        return true
-    }
+    function saveProject() { return Logic.saveProject() }
 
-    function exportProjectToPath(fileUrl) {
-        var filePath = normalizeFilePath(fileUrl)
-        if (filePath.length === 0) {
-            statusMessage = "Export cancelled"
-            return false
-        }
 
-        // ── Ensure .hyr extension ──
-        if (!filePath.endsWith(".hyr") && !filePath.endsWith(".HYR")) {
-            filePath = filePath + ".hyr"
-        }
+    function saveProjectAs() { return Logic.saveProjectAs() }
 
-        // ── Build the full project document ──
-        var doc = buildProjectDocument()
 
-        // ── Collect referenced resources list for the package manifest ──
-        var resources = collectReferencedResources(doc)
-        if (resources.length > 0) {
-            doc.metadata = doc.metadata || {}
-            doc.metadata.referencedResources = resources
-        }
+    function saveProjectToPath(fileUrl) { return Logic.saveProjectToPath(fileUrl) }
 
-        // ── Use the export-specific C++ bridge to add export metadata ──
-        if (!projectDocumentControllerRef.exportProject(filePath, doc)) {
-            messageDialog.text = projectDocumentControllerRef.lastError
-            messageDialog.open()
-            statusMessage = "Export failed"
-            console.error("Project export failed", filePath, projectDocumentControllerRef.lastError)
-            return false
-        }
 
-        statusMessage = "Exported delivery package to " + filePath
-        console.log("Project exported", filePath)
-        return true
-    }
+    function exportProjectToPath(fileUrl) { return Logic.exportProjectToPath(fileUrl) }
 
-    function collectReferencedResources(doc) {
-        return ProjectIO.collectReferencedResources(doc)
-    }
 
-    function exportProject() {
-        exportPackageDialog.open()
-    }
+    function collectReferencedResources(doc) { return Logic.collectReferencedResources(doc) }
 
-    function openProject() {
-        openProjectDialog.open()
-    }
 
-    function openProjectFromPath(fileUrl) {
-        var filePath = normalizeFilePath(fileUrl)
-        if (filePath.length === 0) {
-            statusMessage = "Open cancelled"
-            return
-        }
+    function exportProject() { return Logic.exportProject() }
 
-        var document = projectDocumentControllerRef.loadProject(filePath)
-        var projectData = document && document.project ? document.project : document
-        if (!projectData.schemaVersion) {
-            messageDialog.text = projectDocumentControllerRef.lastError.length > 0 ? projectDocumentControllerRef.lastError : "The selected file is not a Huayan project."
-            messageDialog.open()
-            statusMessage = "Open failed"
-            return
-        }
 
-        resetProject()
-        currentProjectFile = filePath
-        currentProjectName = projectData.name || "Untitled Project"
-        currentProjectAuthor = projectData.author || ""
-        currentProjectDescription = projectData.description || ""
-        currentProjectCreated = projectData.createdAt || ""
-        currentProjectModified = projectData.modifiedAt || ""
-        currentProjectVersion = projectData.version || "1.0.0"
-        setProjectTags(projectData.tags || [])
+    function openProject() { return Logic.openProject() }
 
-        if (projectData.theme && projectData.theme.designerTarget) {
-            var idx = targetComboBox.find(projectData.theme.designerTarget)
-            if (idx >= 0) {
-                targetComboBox.currentIndex = idx
-            }
-        }
-        if (projectData.theme && projectData.theme.designerThemeIndex !== undefined) {
-            themeIndex = projectData.theme.designerThemeIndex
-        }
 
-        pages = projectData.pages && projectData.pages.length > 0 ? projectData.pages : [
-            makeDefaultPage(0, "overview")
-        ]
-        for (var i = 0; i < pages.length; ++i) {
-            if (!pages[i].templateType) {
-                pages[i].templateType = "overview"
-            }
-        }
-        syncPageModel()
-        currentPageIndex = 0
-        if (projectData.entryPageId) {
-            for (var pageIndex = 0; pageIndex < pages.length; ++pageIndex) {
-                if (pages[pageIndex].id === projectData.entryPageId) {
-                    currentPageIndex = pageIndex
-                    break
-                }
-            }
-        }
-        currentPageIndex = Math.min(currentPageIndex, pages.length - 1)
-        selectedTemplateKey = pages[currentPageIndex].templateType || "overview"
-        loadComponents(pages[currentPageIndex].items || [])
-        fitCanvasToViewport()
-        syncProjectDocumentFromPages(pages)
+    function openProjectFromPath(fileUrl) { return Logic.openProjectFromPath(fileUrl) }
 
-        projectDirty = false
-        statusMessage = "Opened " + filePath
-    }
 
-    function automationArgumentValue(flagName) {
-        var args = Qt.application.arguments || []
-        for (var i = 0; i < args.length - 1; ++i) {
-            if (args[i] === flagName) {
-                return args[i + 1]
-            }
-        }
-        return ""
-    }
+    function automationArgumentValue(flagName) { return Logic.automationArgumentValue(flagName) }
 
-    function hasAutomationFlag(flagName) {
-        var args = Qt.application.arguments || []
-        return args.indexOf(flagName) >= 0
-    }
 
-    function runAutomationScenarioIfRequested() {
-        var savePath = designerAutomationRef && designerAutomationRef.savePath ? String(designerAutomationRef.savePath) : automationArgumentValue("--automation-save")
-        if (savePath.length === 0) {
-            return
-        }
-        console.log("Automation scenario started", savePath)
-        var templateKey = designerAutomationRef && designerAutomationRef.templateKey ? String(designerAutomationRef.templateKey) : automationArgumentValue("--automation-template")
-        var componentKind = designerAutomationRef && designerAutomationRef.componentKind ? String(designerAutomationRef.componentKind) : automationArgumentValue("--automation-component")
-        var fieldName = designerAutomationRef && designerAutomationRef.fieldName ? String(designerAutomationRef.fieldName) : automationArgumentValue("--automation-field")
-        var fieldValue = designerAutomationRef && designerAutomationRef.fieldValue ? designerAutomationRef.fieldValue : automationArgumentValue("--automation-value")
-        var bindingProperty = designerAutomationRef && designerAutomationRef.bindingProperty ? String(designerAutomationRef.bindingProperty) : automationArgumentValue("--automation-binding-property")
-        var bindingTag = designerAutomationRef && designerAutomationRef.bindingTag ? String(designerAutomationRef.bindingTag) : automationArgumentValue("--automation-binding-tag")
-        var bindingSourcePath = designerAutomationRef && designerAutomationRef.bindingSourcePath ? String(designerAutomationRef.bindingSourcePath) : automationArgumentValue("--automation-binding-source-path")
-        var actionTrigger = designerAutomationRef && designerAutomationRef.actionTrigger ? String(designerAutomationRef.actionTrigger) : automationArgumentValue("--automation-action-trigger")
-        var actionType = designerAutomationRef && designerAutomationRef.actionType ? String(designerAutomationRef.actionType) : automationArgumentValue("--automation-action-type")
-        var actionTarget = designerAutomationRef && designerAutomationRef.actionTarget ? String(designerAutomationRef.actionTarget) : automationArgumentValue("--automation-action-target")
-        var actionProperty = designerAutomationRef && designerAutomationRef.actionProperty ? String(designerAutomationRef.actionProperty) : automationArgumentValue("--automation-action-property")
-        var actionValue = designerAutomationRef && designerAutomationRef.actionValue ? designerAutomationRef.actionValue : automationArgumentValue("--automation-action-value")
+    function hasAutomationFlag(flagName) { return Logic.hasAutomationFlag(flagName) }
 
-        if (templateKey.length > 0) {
-            applyTemplateToCurrentPage(templateKey)
-        }
 
-        if (componentKind.length > 0) {
-            for (var i = 0; i < libraryModel.count; ++i) {
-                var entry = libraryModel.get(i)
-                if (entry.kind === componentKind) {
-                    selectLibraryEntry(entry.kind, entry.label, entry.fill, entry.category, entry.detail, entry.sourceType, entry.assetFile || "")
-                    break
-                }
-            }
-            insertSelectedLibraryItem()
-        }
+    function runAutomationScenarioIfRequested() { return Logic.runAutomationScenarioIfRequested() }
 
-        if (fieldName.length > 0 && selectedItem) {
-            var metadata = projectDocumentControllerRef.componentMetadataFor(selectedItem.nodeKind)
-            var editable = metadata && metadata.editableProperties ? metadata.editableProperties : ({})
-            var fieldType = editable[fieldName] ? String(editable[fieldName]) : "string"
-            updateSelectedMetadataProperty(fieldName, fieldType, fieldValue, undefined)
-        }
 
-        if (bindingProperty.length > 0 && bindingTag.length > 0) {
-            applyAutomationBinding(bindingProperty, bindingTag, bindingSourcePath)
-        }
+    function exportProjectSnapshot() { return Logic.exportProjectSnapshot() }
 
-        if (actionTrigger.length > 0 && actionType.length > 0) {
-            applyAutomationAction(actionTrigger, actionType, actionTarget, actionProperty, actionValue)
-        }
-
-        var saveSucceeded = saveProjectToPath(savePath)
-        console.log("Automation scenario finished", saveSucceeded)
-        Qt.quit()
-    }
-
-    function exportProjectSnapshot() {
-        messageDialog.text = JSON.stringify(buildProjectDocument(), null, 2)
-        messageDialog.open()
-        statusMessage = "Project snapshot generated"
-    }
 
 
 
 
     // PR-CE：最终覆盖 Inspector 字段标签与分组映射。
-    function metadataFieldGroupLabel(groupKey) {
-        return Metadata.metadataFieldGroupLabel(groupKey)
-    }
+    function metadataFieldGroupLabel(groupKey) { return Logic.metadataFieldGroupLabel(groupKey) }
 
-    function metadataFieldLabel(fieldName) {
-        return Metadata.metadataFieldLabel(fieldName)
-    }
 
-    function metadataDisplayLabel(fieldName) {
-        return Metadata.metadataDisplayLabel(fieldName)
-    }
+    function metadataFieldLabel(fieldName) { return Logic.metadataFieldLabel(fieldName) }
+
+
+    function metadataDisplayLabel(fieldName) { return Logic.metadataDisplayLabel(fieldName) }
+
 
     header: DesignerComponents.DesignerHeaderToolBar {
         currentProjectName: designerWindow.currentProjectName
