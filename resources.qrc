@@ -201,6 +201,9 @@
         <file alias="runtime/templates/IndustrialOverviewTemplate.qml">apps/runtime/templates/IndustrialOverviewTemplate.qml</file>
         <file alias="runtime/templates/IndustrialOverviewP0Template.qml">apps/runtime/templates/IndustrialOverviewP0Template.qml</file>
         <file alias="runtime/templates/IndustrialProcessTemplate.qml">apps/runtime/templates/IndustrialProcessTemplate.qml</file>
+        <file alias="runtime/templates/IndustrialProcessReplicaRegion.qml">apps/runtime/templates/IndustrialProcessReplicaRegion.qml</file>
+        <file alias="runtime/templates/IndustrialProcessChuteDecor.qml">apps/runtime/templates/IndustrialProcessChuteDecor.qml</file>
+        <file alias="runtime/templates/IndustrialProcessStorageCluster.qml">apps/runtime/templates/IndustrialProcessStorageCluster.qml</file>
         <file alias="runtime/templates/IndustrialDetailTemplate.qml">apps/runtime/templates/IndustrialDetailTemplate.qml</file>
         <file alias="runtime/templates/IndustrialVideoTemplate.qml">apps/runtime/templates/IndustrialVideoTemplate.qml</file>
         <file alias="runtime/templates/IndustrialVideoP0Template.qml">apps/runtime/templates/IndustrialVideoP0Template.qml</file>
