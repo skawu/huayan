@@ -1,5 +1,6 @@
 set(HISTORY_SOURCES
     src/main.cpp
+    src/schema_wiring.cpp
     src/HistoryRepository.cpp
     src/HistoryServiceImpl.cpp
 )
@@ -17,4 +18,22 @@ if(HUAYAN_BUILD_TESTS)
   target_include_directories(test_history_service PRIVATE src ${CMAKE_SOURCE_DIR}/src/domain/include)
   target_compile_features(test_history_service PRIVATE cxx_std_20)
   add_test(NAME test_history_service COMMAND test_history_service)
+endif()
+
+# ── schema 接线自检（T6-4）─────────────────────────────
+if(HUAYAN_BUILD_TESTS)
+    add_executable(test_storage_history_schema_wiring
+        tests/unit/test_schema_wiring.cpp
+        src/schema_wiring.cpp
+    )
+    target_include_directories(test_storage_history_schema_wiring PRIVATE src)
+    target_link_libraries(test_storage_history_schema_wiring PRIVATE
+        hy_foundation
+    )
+    target_compile_features(test_storage_history_schema_wiring PRIVATE cxx_std_20)
+    target_compile_definitions(test_storage_history_schema_wiring PRIVATE
+        SCHEMA_DIR="${CMAKE_SOURCE_DIR}/schemas")
+    add_test(NAME test_storage_history_schema_wiring
+        COMMAND test_storage_history_schema_wiring
+    )
 endif()
