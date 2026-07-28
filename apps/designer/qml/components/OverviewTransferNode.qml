@@ -1,0 +1,145 @@
+import QtQuick
+import QtQuick.Layouts
+import Qt5Compat.GraphicalEffects
+
+Rectangle {
+    id: tn
+    property string title: "转载点"
+    property string statusText: "运行"
+    property color statusColor: "#24d18b"
+    property bool running: statusText === "运行"
+    property string headingFontFamily: "Segoe UI"
+    property string bodyFontFamily: "Segoe UI"
+    property string monoFontFamily: "Cascadia Mono"
+    width: 150
+    height: 120
+    radius: 12
+    gradient: Gradient {
+        GradientStop { position: 0.0; color: "#1a2d42" }
+        GradientStop { position: 1.0; color: "#13202e" }
+    }
+    border.width: 1
+    border.color: "#345f80"
+    layer.enabled: true
+    layer.effect: DropShadow {
+        horizontalOffset: 0; verticalOffset: 3; radius: 10; samples: 13
+        color: "#000000"; opacity: 0.4
+    }
+    layer.samples: 2
+
+    // 流程箭头相位动画（原主壳 flowPhase 下沉到本组件）
+    QtObject {
+        id: flowPhase
+        property real phase: 0
+        NumberAnimation on phase {
+            from: 0
+            to: Math.PI * 2
+            duration: 2000
+            loops: Animation.Infinite
+            running: true
+        }
+    }
+
+    // Hopper tower and coal pile drawn with canvas
+    Canvas {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 24
+        width: 110
+        height: 88
+        onPaint: {
+            var ctx = getContext("2d")
+            ctx.clearRect(0, 0, width, height)
+
+            // Support legs
+            ctx.strokeStyle = "#4a6a84"
+            ctx.lineWidth = 2
+            ctx.beginPath()
+            ctx.moveTo(30, 40)
+            ctx.lineTo(25, height)
+            ctx.stroke()
+            ctx.beginPath()
+            ctx.moveTo(width - 30, 40)
+            ctx.lineTo(width - 25, height)
+            ctx.stroke()
+
+            // Hopper funnel
+            ctx.fillStyle = "#1e3a52"
+            ctx.strokeStyle = "#4eb2ff"
+            ctx.lineWidth = 1.5
+            ctx.beginPath()
+            ctx.moveTo(20, 0)
+            ctx.lineTo(width - 20, 0)
+            ctx.lineTo(width - 35, 40)
+            ctx.lineTo(35, 40)
+            ctx.closePath()
+            ctx.fill()
+            ctx.stroke()
+
+            // Coal pile at the base
+            ctx.fillStyle = "#2a2118"
+            ctx.beginPath()
+            ctx.moveTo(10, height)
+            ctx.quadraticCurveTo(width / 2, height - 32, width - 10, height)
+            ctx.closePath()
+            ctx.fill()
+
+            // Coal highlight
+            ctx.fillStyle = "#3a2f22"
+            ctx.beginPath()
+            ctx.moveTo(18, height)
+            ctx.quadraticCurveTo(width / 2 + 5, height - 22, width - 18, height)
+            ctx.closePath()
+            ctx.fill()
+
+            // Top rim of hopper
+            ctx.fillStyle = "#2a4a64"
+            ctx.beginPath()
+            ctx.ellipse(width / 2, 0, width / 2 - 18, 6)
+            ctx.fill()
+        }
+    }
+
+    // Animated falling coal particles
+    Column {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 28
+        width: 20
+        height: 40
+        spacing: 12
+        visible: tn.running
+        Repeater {
+            model: 3
+            delegate: Rectangle {
+                width: 4; height: 4; radius: 2
+                color: "#5a4a3a"
+                opacity: 0.5 + 0.5 * Math.abs(Math.sin(flowPhase.phase + index * 2.1))
+            }
+        }
+    }
+
+    Text {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 8
+        text: tn.title
+        color: "#e6f0fb"
+        font.pixelSize: 13
+        font.bold: true
+        font.family: bodyFontFamily
+    }
+
+    Rectangle {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 90
+        width: 72
+        height: 22
+        radius: 11
+        color: tn.statusColor
+        Text {
+            anchors.centerIn: parent
+            text: tn.statusText
+            color: "#061018"
+            font.pixelSize: 11
+            font.bold: true
+        }
+    }
+}

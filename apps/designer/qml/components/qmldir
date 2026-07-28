@@ -16,6 +16,14 @@ DesignerInspectorPanel 1.0 DesignerInspectorPanel.qml
 DesignerLeftPanel 1.0 DesignerLeftPanel.qml
 DesignerLibraryPanel 1.0 DesignerLibraryPanel.qml
 DesignerOverviewScene 1.0 DesignerOverviewScene.qml
+OverviewStatusPanel 1.0 OverviewStatusPanel.qml
+OverviewProductionPanel 1.0 OverviewProductionPanel.qml
+OverviewConveyorBlock 1.0 OverviewConveyorBlock.qml
+OverviewTransferNode 1.0 OverviewTransferNode.qml
+OverviewPumpRoom 1.0 OverviewPumpRoom.qml
+OverviewSiloPanel 1.0 OverviewSiloPanel.qml
+OverviewCameraTag 1.0 OverviewCameraTag.qml
+OverviewGlobalControls 1.0 OverviewGlobalControls.qml
 DesignerPointImportPrototype 1.0 DesignerPointImportPrototype.qml
 DesignerPresetStatusCards 1.0 DesignerPresetStatusCards.qml
 DesignerProjectPanel 1.0 DesignerProjectPanel.qml
