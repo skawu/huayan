@@ -4,6 +4,7 @@
 
 ```bash
 python tools/docs/inventory.py
+python tools/docs/render_control_header.py --check
 python tools/docs/validate_docs.py
 python tools/docs/validate_docs.py --changed-base origin/main
 ```

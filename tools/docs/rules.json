@@ -8,6 +8,18 @@
   ],
   "locales": {
     "zh-CN": {
+      "empty": "—",
+      "baseline_all": "Huayan 全生命周期",
+      "control_labels": [
+        "文档编号",
+        "修订版本",
+        "文档状态",
+        "适用基线",
+        "内容责任人",
+        "批准人",
+        "生效日期",
+        "最近复审"
+      ],
       "directories": [
         "00-文档治理",
         "01-工程管理",
@@ -31,6 +43,22 @@
         "superseded": "已替代",
         "withdrawn": "已撤销"
       },
+      "roles": {
+        "project-owner": "项目负责人",
+        "documentation-governance-owner": "文档治理负责人",
+        "engineering-management-owner": "工程管理负责人",
+        "product-owner": "产品负责人",
+        "requirements-owner": "需求负责人",
+        "architecture-owner": "架构负责人",
+        "software-design-owner": "软件设计负责人",
+        "ux-owner": "体验设计负责人",
+        "development-owner": "开发负责人",
+        "security-compliance-owner": "安全合规负责人",
+        "operations-owner": "部署运维负责人",
+        "qa-owner": "测试负责人",
+        "release-owner": "发布负责人",
+        "user-documentation-owner": "用户文档负责人"
+      },
       "required_sections": [
         "目的",
         "适用范围",
@@ -41,6 +69,18 @@
       ]
     },
     "en-US": {
+      "empty": "—",
+      "baseline_all": "Huayan product lifecycle",
+      "control_labels": [
+        "Document ID",
+        "Revision",
+        "Status",
+        "Product baseline",
+        "Content owner",
+        "Approver",
+        "Effective date",
+        "Last reviewed"
+      ],
       "directories": [
         "00-governance",
         "01-engineering",
@@ -63,9 +103,25 @@
         "effective": "Effective",
         "superseded": "Superseded",
         "withdrawn": "Withdrawn"
+      },
+      "roles": {
+        "project-owner": "Project owner",
+        "documentation-governance-owner": "Documentation governance owner"
       }
     },
     "de-DE": {
+      "empty": "—",
+      "baseline_all": "Huayan-Produktlebenszyklus",
+      "control_labels": [
+        "Dokument-ID",
+        "Revision",
+        "Status",
+        "Produktbasis",
+        "Inhaltsverantwortlich",
+        "Freigabe",
+        "Gültig ab",
+        "Zuletzt geprüft"
+      ],
       "directories": [
         "00-dokumentation",
         "01-entwicklung",
@@ -88,9 +144,25 @@
         "effective": "Gültig",
         "superseded": "Ersetzt",
         "withdrawn": "Zurückgezogen"
+      },
+      "roles": {
+        "project-owner": "Projektverantwortung",
+        "documentation-governance-owner": "Dokumentationsverantwortung"
       }
     },
     "ru-RU": {
+      "empty": "—",
+      "baseline_all": "Жизненный цикл Huayan",
+      "control_labels": [
+        "Код документа",
+        "Редакция",
+        "Статус",
+        "Базовая версия",
+        "Владелец содержания",
+        "Утвердил",
+        "Дата вступления",
+        "Последняя проверка"
+      ],
       "directories": [
         "00-документация",
         "01-разработка",
@@ -113,6 +185,10 @@
         "effective": "Действует",
         "superseded": "Заменён",
         "withdrawn": "Отозван"
+      },
+      "roles": {
+        "project-owner": "Руководитель проекта",
+        "documentation-governance-owner": "Ответственный за документацию"
       }
     }
   },

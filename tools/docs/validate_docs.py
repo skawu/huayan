@@ -115,6 +115,15 @@ def validate_target_docs(root: Path, rules: dict, errors: list[str]) -> None:
                 )
             if CONTROL_BEGIN not in text or CONTROL_END not in text:
                 errors.append(f"{rel} 缺少统一可见文档控制表")
+            else:
+                control = text.split(CONTROL_BEGIN, 1)[1].split(CONTROL_END, 1)[0]
+                for expected_value in (
+                    meta.get("doc_id", ""),
+                    meta.get("document_revision", ""),
+                    meta.get("lifecycle", ""),
+                ):
+                    if expected_value and expected_value not in control:
+                        errors.append(f"{rel} 的控制表与 YAML 不一致：{expected_value}")
             headings = re.findall(r"^# (.+)$", text, flags=re.MULTILINE)
             if len(headings) != 1:
                 errors.append(f"{rel} 必须且只能有一个一级标题")

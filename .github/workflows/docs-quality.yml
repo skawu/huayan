@@ -31,7 +31,9 @@ jobs:
           fetch-depth: 0
 
       - name: 校验文档
-        run: python tools/docs/validate_docs.py --changed-base origin/main
+        run: |
+          python tools/docs/render_control_header.py --check
+          python tools/docs/validate_docs.py --changed-base origin/main
 
       - name: 生成迁移台账
         run: python tools/docs/inventory.py
