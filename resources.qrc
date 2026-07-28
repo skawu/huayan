@@ -267,6 +267,9 @@
         <file>examples/projects/industry/coal-mining/ventilation-gas/VentilationScene.qml</file>
         <file>examples/projects/industry/coal-mining/pump-station/DrainageScene.qml</file>
         <file>examples/projects/industry/chemical/reactor-monitoring/ReactorScene.qml</file>
+        <file>examples/projects/industry/chemical/reactor-monitoring/ReactorOverviewPage.qml</file>
+        <file>examples/projects/industry/chemical/reactor-monitoring/ReactorProcessPage.qml</file>
+        <file>examples/projects/industry/chemical/reactor-monitoring/ReactorDetailPage.qml</file>
         <file>examples/projects/industry/power-grid/substation-monitoring/SubstationScene.qml</file>
         <!-- industry/coal-mining: 4 new sub-scene QML files -->
         <file>examples/projects/industry/coal-mining/gas-monitoring/GasMonitoringScene.qml</file>
