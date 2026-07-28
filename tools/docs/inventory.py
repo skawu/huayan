@@ -14,6 +14,7 @@ from pathlib import Path
 
 TEXT_SUFFIXES = {".md", ".mdx", ".rst", ".txt", ".adoc"}
 ASSET_SUFFIXES = {".png", ".jpg", ".jpeg", ".svg", ".gif", ".webp", ".drawio", ".puml", ".mmd"}
+ENTRY_DOCUMENTS = {"AGENTS.md", "CHANGELOG.md", "SECURITY.md"}
 
 
 def decision_for(path: Path) -> tuple[str, str]:
@@ -46,12 +47,20 @@ def decision_for(path: Path) -> tuple[str, str]:
 
 
 def iter_documents(root: Path):
+    """枚举全部中央文档资产，以及仓库和组件级文档入口。
+
+    docs/ 下的机器契约、办公文档、录屏等都属于迁移对象，不能依赖
+    后缀白名单；仓库其他区域只纳入明确的文本、图像和入口文档。
+    """
     excluded_parts = {".git", "build", "node_modules", ".cache", "__pycache__"}
+    docs_root = root / "docs"
     for path in sorted(root.rglob("*")):
         if not path.is_file() or any(part in excluded_parts for part in path.parts):
             continue
         suffix = path.suffix.lower()
-        if suffix in TEXT_SUFFIXES or suffix in ASSET_SUFFIXES or path.name.lower().startswith("readme"):
+        under_docs = docs_root in path.parents
+        is_entry = path.name.lower().startswith("readme") or path.name in ENTRY_DOCUMENTS
+        if under_docs or suffix in TEXT_SUFFIXES or suffix in ASSET_SUFFIXES or is_entry:
             yield path
 
 
