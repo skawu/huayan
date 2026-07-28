@@ -301,3 +301,307 @@ function metadataFieldLabel(fieldName) {
 function metadataDisplayLabel(fieldName) {
     return metadataFieldLabel(fieldName)
 }
+
+function parseWholeNumber(text, fallbackValue) {
+    var parsed = parseInt(text, 10)
+    return isNaN(parsed) ? fallbackValue : parsed
+}
+
+function metadataFieldGroupKey(fieldName, fieldType) {
+    if (fieldName === "title" || fieldName === "label" || fieldName === "subtitle" || fieldName === "sectionTag" || fieldName === "statusText" || fieldName === "hint") {
+        return "text"
+    }
+    if (fieldName === "cardWidth" || fieldName === "cardHeight" || fieldName === "cardSpacing" || fieldName === "unit") {
+        return "layout"
+    }
+    if (fieldName === "status" || fieldName === "severity" || fieldName === "state" || fieldName === "disabled" || fieldName === "emphasis" || fieldType === "bool") {
+        return "status"
+    }
+    if (fieldName === "actionId" || fieldName === "actionName") {
+        return "action"
+    }
+    return "basic"
+}
+
+function metadataEditableFields(metadata) {
+    var editable = metadata && metadata.editableProperties ? metadata.editableProperties : ({})
+    var defaults = metadata && metadata.defaultProperties ? metadata.defaultProperties : ({})
+    var supported = ["string", "bool", "int", "number", "double", "array"]
+    var preferredOrder = ["title", "label", "value", "unit", "statusText", "status", "severity", "subtitle", "sectionTag", "actionId", "actionName", "cardWidth", "cardHeight", "cardSpacing"]
+    var result = []
+    var keys = []
+
+    for (var editableKey in editable) {
+        if (supported.indexOf(String(editable[editableKey])) >= 0 || String(editable[editableKey]).indexOf("choice:") === 0) {
+            keys.push(editableKey)
+        }
+    }
+
+    for (var i = 0; i < preferredOrder.length; ++i) {
+        var key = preferredOrder[i]
+        if (keys.indexOf(key) >= 0) {
+            result.push({
+                name: key,
+                fieldType: String(editable[key]),
+                defaultValue: defaults[key],
+                group: metadataFieldGroupKey(key, String(editable[key])),
+                groupTitle: metadataFieldGroupLabel(metadataFieldGroupKey(key, String(editable[key])))
+            })
+        }
+    }
+
+    for (var keyIndex = 0; keyIndex < keys.length; ++keyIndex) {
+        var fieldName = keys[keyIndex]
+        var alreadyIncluded = false
+        for (var resultIndex = 0; resultIndex < result.length; ++resultIndex) {
+            if (result[resultIndex].name === fieldName) {
+                alreadyIncluded = true
+                break
+            }
+        }
+        if (!alreadyIncluded) {
+            result.push({
+                name: fieldName,
+                fieldType: String(editable[fieldName]),
+                defaultValue: defaults[fieldName],
+                group: metadataFieldGroupKey(fieldName, String(editable[fieldName])),
+                groupTitle: metadataFieldGroupLabel(metadataFieldGroupKey(fieldName, String(editable[fieldName])))
+            })
+        }
+    }
+
+    return result.slice(0, 8)
+}
+
+function metadataEditableFieldGroups(metadata) {
+    var fields = metadataEditableFields(metadata)
+    var groupOrder = ["basic", "text", "layout", "status", "action"]
+    var grouped = []
+    var groupMap = ({})
+
+    for (var i = 0; i < fields.length; ++i) {
+        var field = fields[i]
+        var groupKey = metadataFieldGroupKey(field.name, field.fieldType)
+        if (!groupMap[groupKey]) {
+            groupMap[groupKey] = {
+                key: groupKey,
+                title: metadataFieldGroupLabel(groupKey),
+                fields: []
+            }
+            grouped.push(groupMap[groupKey])
+        }
+        groupMap[groupKey].fields.push(field)
+    }
+
+    grouped.sort(function(left, right) {
+        return groupOrder.indexOf(left.key) - groupOrder.indexOf(right.key)
+    })
+    return grouped
+}
+
+function metadataFieldChoices(fieldType) {
+    if (!fieldType || String(fieldType).indexOf("choice:") !== 0) {
+        return []
+    }
+    return String(fieldType).slice(7).split("|")
+}
+
+function metadataBindablePropertyNames(metadata) {
+    var bindables = metadata && metadata.bindableProperties ? metadata.bindableProperties : ({})
+    var result = []
+    for (var propertyName in bindables) {
+        result.push(propertyName)
+    }
+    result.sort()
+    return result
+}
+
+function metadataBindableValueType(metadata, propertyName) {
+    if (!metadata || !metadata.bindableProperties || !propertyName || !metadata.bindableProperties[propertyName]) {
+        return ""
+    }
+    var valueType = String(metadata.bindableProperties[propertyName])
+    return valueType === "tag" ? "" : valueType
+}
+
+function metadataActionTriggerNames(metadata) {
+    var triggers = []
+    var actionMap = metadata && metadata.actions ? metadata.actions : ({})
+    for (var actionName in actionMap) {
+        if (triggers.indexOf(actionName) < 0) {
+            triggers.push(actionName)
+        }
+    }
+
+    var propertyNames = []
+    var editable = metadata && metadata.editableProperties ? metadata.editableProperties : ({})
+    var bindables = metadata && metadata.bindableProperties ? metadata.bindableProperties : ({})
+    for (var editableName in editable) {
+        if (propertyNames.indexOf(editableName) < 0) {
+            propertyNames.push(editableName)
+        }
+    }
+    for (var bindableName in bindables) {
+        if (propertyNames.indexOf(bindableName) < 0) {
+            propertyNames.push(bindableName)
+        }
+    }
+
+    propertyNames.sort()
+    for (var i = 0; i < propertyNames.length; ++i) {
+        var signalName = propertyNames[i] + "Changed"
+        if (triggers.indexOf(signalName) < 0) {
+            triggers.push(signalName)
+        }
+    }
+
+    triggers.sort()
+    return triggers
+}
+
+function deriveBindingModels(bindingMap, existingModels, widgetId) {
+    var models = []
+    var nextBindings = bindingMap || ({})
+    var hasWeakBindings = false
+    for (var bindingName in nextBindings) {
+        hasWeakBindings = true
+        var bindingValue = nextBindings[bindingName]
+        var bindingModel = {
+            id: (widgetId || "widget") + "-binding-" + bindingName,
+            sourceType: "tag",
+            sourceRef: "",
+            sourcePath: "value",
+            targetProperty: bindingName,
+            transformExpression: "",
+            enabled: true,
+            options: {}
+        }
+
+        if (typeof bindingValue === "string") {
+            bindingModel.sourceRef = bindingValue
+        } else if (bindingValue && typeof bindingValue === "object") {
+            bindingModel.sourceRef = bindingValue.tag || ""
+            bindingModel.sourcePath = bindingValue.sourcePath || "value"
+            if (bindingValue.enabled !== undefined) {
+                bindingModel.enabled = bindingValue.enabled !== false
+            }
+            var nextOptions = {}
+            if (bindingValue.fallbackValue !== undefined) {
+                nextOptions.fallbackValue = bindingValue.fallbackValue
+                nextOptions.fallback = bindingValue.fallbackValue
+            } else if (bindingValue.fallback !== undefined) {
+                nextOptions.fallbackValue = bindingValue.fallback
+                nextOptions.fallback = bindingValue.fallback
+            }
+            if (bindingValue.valueType !== undefined) {
+                nextOptions.valueType = bindingValue.valueType
+            }
+            bindingModel.options = nextOptions
+        }
+
+        models.push(bindingModel)
+    }
+
+    if (hasWeakBindings) {
+        return models
+    }
+
+    return existingModels || []
+}
+
+function deriveActionModels(actionMap, existingModels, widgetId) {
+    var models = []
+    var nextActions = actionMap || ({})
+    var hasWeakActions = false
+
+    for (var signalName in nextActions) {
+        hasWeakActions = true
+        var signalActions = nextActions[signalName]
+        var actionList = []
+        if (Array.isArray(signalActions)) {
+            actionList = signalActions
+        } else if (signalActions && typeof signalActions === "object") {
+            actionList = [signalActions]
+        }
+
+        for (var actionIndex = 0; actionIndex < actionList.length; ++actionIndex) {
+            var actionValue = actionList[actionIndex]
+            if (!actionValue || typeof actionValue !== "object") {
+                continue
+            }
+
+            var parameters = Object.assign({}, actionValue)
+            delete parameters.type
+            models.push({
+                id: (widgetId || "widget") + "-action-" + signalName + "-" + actionIndex,
+                type: actionValue.type || "",
+                title: signalName,
+                trigger: signalName,
+                enabled: actionValue.enabled !== false,
+                parameters: parameters
+            })
+        }
+    }
+
+    if (hasWeakActions) {
+        return models
+    }
+
+    return existingModels || []
+}
+
+function rebuildBindingsFromModels(bindingModels, fallbackBindings) {
+    if (!bindingModels || bindingModels.length === 0) {
+        return fallbackBindings || ({})
+    }
+
+    var bindingMap = {}
+    for (var i = 0; i < bindingModels.length; ++i) {
+        var bindingModel = bindingModels[i]
+        if (!bindingModel || !bindingModel.targetProperty || bindingModel.enabled === false) {
+            continue
+        }
+
+        bindingMap[bindingModel.targetProperty] = {
+            tag: bindingModel.sourceRef || "",
+            sourcePath: bindingModel.sourcePath || "value",
+            fallbackValue: bindingModel.options
+                           ? (bindingModel.options.fallbackValue !== undefined
+                              ? bindingModel.options.fallbackValue
+                              : bindingModel.options.fallback)
+                           : undefined,
+            fallback: bindingModel.options
+                      ? (bindingModel.options.fallback !== undefined
+                         ? bindingModel.options.fallback
+                         : bindingModel.options.fallbackValue)
+                      : undefined,
+            valueType: bindingModel.options ? bindingModel.options.valueType : undefined
+        }
+    }
+    return bindingMap
+}
+
+function rebuildActionsFromModels(actionModels, fallbackActions) {
+    if (!actionModels || actionModels.length === 0) {
+        return fallbackActions || ({})
+    }
+
+    var actionMap = {}
+    for (var i = 0; i < actionModels.length; ++i) {
+        var actionModel = actionModels[i]
+        if (!actionModel || !actionModel.trigger || actionModel.enabled === false) {
+            continue
+        }
+
+        if (!actionMap[actionModel.trigger]) {
+            actionMap[actionModel.trigger] = []
+        }
+
+        var actionSpec = Object.assign({}, actionModel.parameters || {})
+        if (actionModel.type && actionModel.type.length > 0) {
+            actionSpec.type = actionModel.type
+        }
+        actionMap[actionModel.trigger].push(actionSpec)
+    }
+    return actionMap
+}
