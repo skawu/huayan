@@ -1,4 +1,5 @@
-set(MBSRC src/main.cpp src/ModbusRepository.cpp src/ModbusServiceImpl.cpp)
+set(MBSRC src/main.cpp
+    src/schema_wiring.cpp src/ModbusRepository.cpp src/ModbusServiceImpl.cpp)
 set(MB_LIB_SRC src/ModbusRepository.cpp src/ModbusServiceImpl.cpp)
 
 # 引入 bundled libmodbus 协议库
@@ -17,4 +18,22 @@ if(HUAYAN_BUILD_TESTS)
   target_compile_features(test_modbus_adapter PRIVATE cxx_std_20)
   target_link_libraries(test_modbus_adapter PRIVATE libmodbus::libmodbus)
   add_test(NAME test_modbus_adapter COMMAND test_modbus_adapter)
+endif()
+
+# ── schema 接线自检（T6-4）─────────────────────────────
+if(HUAYAN_BUILD_TESTS)
+    add_executable(test_adapter_modbus_schema_wiring
+        tests/unit/test_schema_wiring.cpp
+        src/schema_wiring.cpp
+    )
+    target_include_directories(test_adapter_modbus_schema_wiring PRIVATE src)
+    target_link_libraries(test_adapter_modbus_schema_wiring PRIVATE
+        hy_foundation
+    )
+    target_compile_features(test_adapter_modbus_schema_wiring PRIVATE cxx_std_20)
+    target_compile_definitions(test_adapter_modbus_schema_wiring PRIVATE
+        SCHEMA_DIR="${CMAKE_SOURCE_DIR}/schemas")
+    add_test(NAME test_adapter_modbus_schema_wiring
+        COMMAND test_adapter_modbus_schema_wiring
+    )
 endif()
