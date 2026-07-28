@@ -8,6 +8,9 @@ on:
       - "README*.md"
       - "AGENTS.md"
       - ".github/workflows/docs-quality.yml"
+      - ".github/CODEOWNERS"
+      - ".github/PULL_REQUEST_TEMPLATE.md"
+      - ".github/ISSUE_TEMPLATE/documentation-governance.yml"
   push:
     branches:
       - main
@@ -16,6 +19,9 @@ on:
       - "tools/docs/**"
       - "README*.md"
       - "AGENTS.md"
+      - ".github/CODEOWNERS"
+      - ".github/PULL_REQUEST_TEMPLATE.md"
+      - ".github/ISSUE_TEMPLATE/documentation-governance.yml"
 
 permissions:
   contents: read
@@ -29,6 +35,9 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: 运行文档工具回归测试
+        run: python -m unittest discover -s tools/docs -p "test_*.py"
 
       - name: 校验文档
         run: |
