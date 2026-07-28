@@ -11,6 +11,7 @@ import Huayan.Online 1.0
 import "DesignerCatalogs.js" as Catalogs
 import "DesignerMetadata.js" as Metadata
 import "DesignerPresets.js" as Presets
+import "DesignerProjectIO.js" as ProjectIO
 
 
 ApplicationWindow {
@@ -2029,53 +2030,32 @@ ApplicationWindow {
     }
 
     function normalizeFilePath(fileUrl) {
-        if (!fileUrl || fileUrl.toString().length === 0) {
-            return ""
-        }
+        return ProjectIO.normalizeFilePath(fileUrl)
+    }
 
-        var text = fileUrl.toString()
-        return text.indexOf("file:///") === 0 ? decodeURIComponent(text.substring(8)) : text
+    // T6-1 第六刀：projectDocumentFromPages 文档装配逻辑已抽到 DesignerProjectIO.js，
+    // 窗口级字段经 ctx 注入，保持模块无状态。
+    function projectDocumentContext() {
+        return {
+            cloneData: cloneData,
+            slugify: slugify,
+            normalizedProjectTags: normalizedProjectTags,
+            currentProjectName: currentProjectName,
+            currentProjectDocument: currentProjectDocument,
+            currentProjectAuthor: currentProjectAuthor,
+            currentProjectDescription: currentProjectDescription,
+            currentProjectCreated: currentProjectCreated,
+            currentProjectModified: currentProjectModified,
+            currentProjectVersion: currentProjectVersion,
+            currentPageIndex: currentPageIndex,
+            projectTags: projectTags,
+            targetText: targetComboBox.currentText,
+            themeIndex: themeIndex
+        }
     }
 
     function projectDocumentFromPages(pageList) {
-        var normalizedPages = cloneData(pageList || [])
-        var projectId = slugify(currentProjectName)
-        if (projectId.length === 0) {
-            projectId = "untitled-project"
-        }
-
-        var prevProject = currentProjectDocument && currentProjectDocument.project ? currentProjectDocument.project : ({})
-
-        return {
-            documentVersion: "1.0.0",
-            documentType: "huayan-project",
-            storageFormat: "json",
-            project: {
-                schemaVersion: "1.0.0",
-                projectId: projectId,
-                name: currentProjectName,
-                author: currentProjectAuthor || "",
-                description: currentProjectDescription || "",
-                createdAt: currentProjectCreated || "",
-                modifiedAt: currentProjectModified || "",
-                version: currentProjectVersion || "1.0.0",
-                entryPageId: normalizedPages.length > 0 ? normalizedPages[Math.min(currentPageIndex, normalizedPages.length - 1)].id : "page-1",
-                designResolution: {
-                    width: 1920,
-                    height: 1080
-                },
-                tags: normalizedProjectTags(projectTags),
-                pages: normalizedPages,
-                alarmRules: prevProject.alarmRules ? cloneData(prevProject.alarmRules) : [],
-                trendConfigs: prevProject.trendConfigs ? cloneData(prevProject.trendConfigs) : [],
-                dataSources: prevProject.dataSources ? cloneData(prevProject.dataSources) : [],
-                theme: {
-                    designerTarget: targetComboBox.currentText,
-                    designerThemeIndex: themeIndex
-                }
-            },
-            metadata: currentProjectDocument && currentProjectDocument.metadata ? cloneData(currentProjectDocument.metadata) : ({})
-        }
+        return ProjectIO.projectDocumentModel(pageList, projectDocumentContext())
     }
 
     function syncProjectDocumentFromPages(pageList) {
@@ -2355,33 +2335,8 @@ ApplicationWindow {
         return true
     }
 
-    /// @brief Collect resource references (SVG assets, images) from the project document
     function collectReferencedResources(doc) {
-        var resources = []
-        var seen = {}
-
-        function addResource(path) {
-            if (!path || path.length === 0) return
-            if (seen[path]) return
-            seen[path] = true
-            resources.push(path)
-        }
-
-        // Scan pages and their item properties for resource references
-        var projectData = doc.project || doc
-        var pageList = projectData.pages || []
-        for (var pi = 0; pi < pageList.length; ++pi) {
-            var page = pageList[pi]
-            var items = page.items || []
-            for (var ii = 0; ii < items.length; ++ii) {
-                var item = items[ii]
-                var props = item.properties || {}
-                if (props.iconSource) addResource(props.iconSource)
-                if (props.assetSource) addResource(props.assetSource)
-            }
-        }
-
-        return resources
+        return ProjectIO.collectReferencedResources(doc)
     }
 
     function exportProject() {
