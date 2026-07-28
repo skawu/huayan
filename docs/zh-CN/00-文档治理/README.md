@@ -1,0 +1,77 @@
+---
+doc_id: HY-DOC-CAT-00
+title: 文档治理
+locale: zh-CN
+document_type: category-index
+source_role: canonical
+normative_level: informative
+generation_mode: manual
+lifecycle_code: in-review
+lifecycle: 评审中
+implementation_scope: target
+document_revision: "0.1"
+product_baseline: all
+owner: documentation-governance-owner
+reviewers: []
+approver: project-owner
+approved_on: null
+effective_on: null
+last_reviewed: 2026-07-28
+review_due: 2027-01-28
+classification: internal
+retention_class: product-lifecycle
+source_doc_id: null
+source_commit: null
+supersedes: []
+trace_links: ["#932"]
+generated_from: null
+---
+
+# 文档治理
+
+<!-- DOC-CONTROL:BEGIN -->
+| 文档编号 | 修订版本 | 文档状态 | 适用基线 |
+|---|---|---|---|
+| HY-DOC-CAT-00 | 0.1 | 评审中 | Huayan 全生命周期 |
+
+| 内容责任人 | 批准人 | 生效日期 | 最近复审 |
+|---|---|---|---|
+| 文档治理负责人 | 项目负责人 | — | 2026-07-28 |
+<!-- DOC-CONTROL:END -->
+
+## 目的
+
+规定文档如何分类、编写、批准、变更、替代和保留。
+
+## 适用范围
+
+适用于中央正式文档、代码旁文档、机器事实源、译文和历史材料。
+
+## 目标读者
+
+所有文档责任人、评审人、维护者和自动化工具维护者。
+
+## 本类别内容
+
+- 文档治理标准
+- 文档编号与元数据规范
+- 文档状态与评审规范
+- 文档编写规范
+- 事实源与基线管理规范
+- 正式文档模板
+
+## 约束与限制
+
+本目录不得存放实际 ADR、动态任务、单次评审意见或项目进度。
+
+## 相关文档与追踪
+
+- [中文文档中心](../README.md)
+- `docs/manifest.yaml`
+- GitHub Issue #932
+
+## 修订记录
+
+| 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
+|---|---|---|---|---|
+| 0.1 | 2026-07-28 | 建立文档治理类别入口 | 文档治理负责人 | 待审核 |

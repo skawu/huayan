@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Huayan 文档体系 V7.1 基础门禁。"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+
+FRONTMATTER_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*\n", re.DOTALL)
+KEY_VALUE_RE = re.compile(r"^([a-z][a-z0-9_]*):\s*(.*)$")
+CONTROL_BEGIN = "<!-- DOC-CONTROL:BEGIN -->"
+CONTROL_END = "<!-- DOC-CONTROL:END -->"
+
+
+def load_rules(root: Path) -> dict:
+    return json.loads((root / "tools/docs/rules.json").read_text(encoding="utf-8"))
+
+
+def parse_frontmatter(text: str) -> dict[str, str]:
+    match = FRONTMATTER_RE.match(text)
+    if not match:
+        return {}
+    result: dict[str, str] = {}
+    for line in match.group(1).splitlines():
+        item = KEY_VALUE_RE.match(line)
+        if item:
+            result[item.group(1)] = item.group(2).strip().strip("\"'")
+    return result
+
+
+def changed_paths(root: Path, base: str | None) -> list[tuple[str, str]]:
+    if not base:
+        return []
+    proc = subprocess.run(
+        ["git", "diff", "--name-status", f"{base}...HEAD"],
+        cwd=root,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+    if proc.returncode:
+        print(f"警告：无法读取变更列表，跳过新增旧目录检查：{proc.stderr.strip()}")
+        return []
+    result = []
+    for line in proc.stdout.splitlines():
+        parts = line.split("\t")
+        if len(parts) >= 2:
+            result.append((parts[0], parts[-1].replace("\\", "/")))
+    return result
+
+
+def validate_structure(root: Path, rules: dict, errors: list[str], base: str | None) -> None:
+    for locale, locale_rules in rules["locales"].items():
+        locale_root = root / "docs" / locale
+        if not locale_root.exists():
+            errors.append(f"缺少语言根：docs/{locale}")
+            continue
+        actual = sorted(
+            p.name for p in locale_root.iterdir()
+            if p.is_dir() and not p.name.startswith(".")
+        )
+        allowed = locale_rules["directories"]
+        illegal = sorted(set(actual) - set(allowed))
+        if illegal:
+            errors.append(f"docs/{locale} 存在非法一级目录：{', '.join(illegal)}")
+        if locale == "zh-CN":
+            missing = sorted(set(allowed) - set(actual))
+            if missing:
+                errors.append(f"中文十三类骨架不完整：{', '.join(missing)}")
+
+    for path in root.rglob("*"):
+        posix = path.relative_to(root).as_posix()
+        if any(fragment in f"/{posix}/" for fragment in rules["forbidden_path_fragments"]):
+            errors.append(f"禁止路径：{posix}")
+
+    for status, path in changed_paths(root, base):
+        if not status.startswith("A"):
+            continue
+        if any(path == legacy or path.startswith(legacy + "/") for legacy in rules["legacy_roots"]):
+            errors.append(f"不得向旧文档体系新增长期内容：{path}")
+
+
+def validate_target_docs(root: Path, rules: dict, errors: list[str]) -> None:
+    seen_ids: dict[tuple[str, str], Path] = {}
+    for locale, locale_rules in rules["locales"].items():
+        locale_root = root / "docs" / locale
+        if not locale_root.exists():
+            continue
+        for path in sorted(locale_root.rglob("*.md")):
+            rel = path.relative_to(root)
+            text = path.read_text(encoding="utf-8")
+            meta = parse_frontmatter(text)
+            if not meta:
+                errors.append(f"缺少 YAML 文档头：{rel}")
+                continue
+            missing = [key for key in rules["required_frontmatter"] if key not in meta]
+            if missing:
+                errors.append(f"{rel} 缺少元数据：{', '.join(missing)}")
+            if meta.get("locale") != locale:
+                errors.append(f"{rel} 的 locale 应为 {locale}")
+            code = meta.get("lifecycle_code")
+            expected = locale_rules["statuses"].get(code)
+            if expected is None:
+                errors.append(f"{rel} 使用非法 lifecycle_code：{code}")
+            elif meta.get("lifecycle") != expected:
+                errors.append(
+                    f"{rel} 状态未本地化：{code} 应显示“{expected}”，"
+                    f"实际为“{meta.get('lifecycle', '')}”"
+                )
+            if CONTROL_BEGIN not in text or CONTROL_END not in text:
+                errors.append(f"{rel} 缺少统一可见文档控制表")
+            headings = re.findall(r"^# (.+)$", text, flags=re.MULTILINE)
+            if len(headings) != 1:
+                errors.append(f"{rel} 必须且只能有一个一级标题")
+            for section in locale_rules.get("required_sections", []):
+                if not re.search(rf"^## {re.escape(section)}\s*$", text, re.MULTILINE):
+                    errors.append(f"{rel} 缺少统一章节：{section}")
+            doc_id = meta.get("doc_id")
+            if doc_id:
+                key = (locale, doc_id)
+                if key in seen_ids:
+                    errors.append(f"同一语言 doc_id 重复：{doc_id} -> {seen_ids[key]} / {rel}")
+                seen_ids[key] = rel
+
+
+def validate_manifest(root: Path, errors: list[str]) -> None:
+    path = root / "docs/manifest.yaml"
+    if not path.exists():
+        errors.append("缺少 docs/manifest.yaml")
+        return
+    text = path.read_text(encoding="utf-8")
+    for invariant in ("DOC-INV-01", "DOC-INV-02", "DOC-INV-03", "DOC-INV-04"):
+        if invariant not in text:
+            errors.append(f"manifest 未登记治理不变量：{invariant}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--root", default=".")
+    parser.add_argument("--changed-base")
+    args = parser.parse_args()
+    root = Path(args.root).resolve()
+    rules = load_rules(root)
+    errors: list[str] = []
+
+    validate_structure(root, rules, errors, args.changed_base)
+    validate_target_docs(root, rules, errors)
+    validate_manifest(root, errors)
+
+    if errors:
+        print("文档门禁失败：")
+        for error in errors:
+            print(f"- {error}")
+        return 1
+    print("文档门禁通过：目录、状态本地化、统一文档外壳与治理不变量均符合 V7.1。")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

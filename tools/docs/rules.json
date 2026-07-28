@@ -1,0 +1,155 @@
+{
+  "schema_version": "1.0",
+  "governance_invariants": [
+    "DOC-INV-01",
+    "DOC-INV-02",
+    "DOC-INV-03",
+    "DOC-INV-04"
+  ],
+  "locales": {
+    "zh-CN": {
+      "directories": [
+        "00-文档治理",
+        "01-工程管理",
+        "02-产品定义",
+        "03-需求规格",
+        "04-系统架构",
+        "05-软件设计",
+        "06-体验设计",
+        "07-开发指南",
+        "08-安全合规",
+        "09-部署运维",
+        "10-测试验收",
+        "11-版本发布",
+        "12-用户文档"
+      ],
+      "statuses": {
+        "draft": "草稿",
+        "in-review": "评审中",
+        "approved": "已批准",
+        "effective": "已生效",
+        "superseded": "已替代",
+        "withdrawn": "已撤销"
+      },
+      "required_sections": [
+        "目的",
+        "适用范围",
+        "目标读者",
+        "约束与限制",
+        "相关文档与追踪",
+        "修订记录"
+      ]
+    },
+    "en-US": {
+      "directories": [
+        "00-governance",
+        "01-engineering",
+        "02-product",
+        "03-requirements",
+        "04-architecture",
+        "05-software-design",
+        "06-experience",
+        "07-development",
+        "08-security",
+        "09-operations",
+        "10-validation",
+        "11-release",
+        "12-user-guides"
+      ],
+      "statuses": {
+        "draft": "Draft",
+        "in-review": "In review",
+        "approved": "Approved",
+        "effective": "Effective",
+        "superseded": "Superseded",
+        "withdrawn": "Withdrawn"
+      }
+    },
+    "de-DE": {
+      "directories": [
+        "00-dokumentation",
+        "01-entwicklung",
+        "02-produkt",
+        "03-anforderungen",
+        "04-architektur",
+        "05-softwareentwurf",
+        "06-nutzererlebnis",
+        "07-entwicklerhilfe",
+        "08-sicherheit",
+        "09-betrieb",
+        "10-validierung",
+        "11-freigabe",
+        "12-benutzerhilfe"
+      ],
+      "statuses": {
+        "draft": "Entwurf",
+        "in-review": "In Prüfung",
+        "approved": "Freigegeben",
+        "effective": "Gültig",
+        "superseded": "Ersetzt",
+        "withdrawn": "Zurückgezogen"
+      }
+    },
+    "ru-RU": {
+      "directories": [
+        "00-документация",
+        "01-разработка",
+        "02-продукт",
+        "03-требования",
+        "04-архитектура",
+        "05-проектирование",
+        "06-опыт-пользователя",
+        "07-разработчикам",
+        "08-безопасность",
+        "09-эксплуатация",
+        "10-верификация-валидация",
+        "11-релизы",
+        "12-пользователям"
+      ],
+      "statuses": {
+        "draft": "Черновик",
+        "in-review": "На рецензировании",
+        "approved": "Утверждён",
+        "effective": "Действует",
+        "superseded": "Заменён",
+        "withdrawn": "Отозван"
+      }
+    }
+  },
+  "required_frontmatter": [
+    "doc_id",
+    "title",
+    "locale",
+    "document_type",
+    "source_role",
+    "normative_level",
+    "generation_mode",
+    "lifecycle_code",
+    "lifecycle",
+    "implementation_scope",
+    "document_revision",
+    "product_baseline",
+    "owner",
+    "approver",
+    "last_reviewed",
+    "review_due",
+    "classification",
+    "retention_class"
+  ],
+  "legacy_roots": [
+    "docs/00-project",
+    "docs/01-product",
+    "docs/02-roadmap",
+    "docs/03-architecture",
+    "docs/04-development",
+    "docs/05-ai-project-os",
+    "docs/06-design",
+    "docs/07-release",
+    "docs/architecture",
+    "docs/huayan"
+  ],
+  "forbidden_path_fragments": [
+    "/V1.0/",
+    "/.agent/"
+  ]
+}
