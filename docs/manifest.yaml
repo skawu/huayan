@@ -42,6 +42,11 @@ legacy_roots:
     - docs/architecture/
     - docs/huayan/
 topics:
+  - topic: document-system-restructuring-plan
+    doc_id: HY-DOC-GOV-001
+    source_path: docs/zh-CN/00-文档治理/文档体系重构实施方案.md
+    lifecycle_code: effective
+    canonical: true
   - topic: documentation-governance
     doc_id: HY-DOC-GOV-STD-001
     source_path: docs/zh-CN/00-文档治理/文档治理标准.md
