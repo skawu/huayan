@@ -52,11 +52,22 @@ def prose_only(text: str) -> str:
     return "\n".join(result)
 
 
-def changed_paths(root: Path, base: str | None) -> list[tuple[str, str]]:
+def changed_paths(
+    root: Path,
+    base: str | None,
+    errors: list[str],
+) -> list[tuple[str, str]]:
     if not base:
         return []
     proc = subprocess.run(
-        ["git", "diff", "--name-status", f"{base}...HEAD"],
+        [
+            "git",
+            "diff",
+            "--name-status",
+            "--find-renames",
+            "--find-copies",
+            f"{base}...HEAD",
+        ],
         cwd=root,
         text=True,
         stdout=subprocess.PIPE,
@@ -64,12 +75,14 @@ def changed_paths(root: Path, base: str | None) -> list[tuple[str, str]]:
         check=False,
     )
     if proc.returncode:
-        print(f"警告：无法读取变更列表，跳过新增旧目录检查：{proc.stderr.strip()}")
+        detail = proc.stderr.strip() or "未知 Git 错误"
+        errors.append(f"无法读取变更基线 {base}，差异门禁关闭失败：{detail}")
         return []
     result = []
     for line in proc.stdout.splitlines():
         parts = line.split("\t")
         if len(parts) >= 2:
+            # A: 新增；R/C: 最后一列是重命名或复制后的目标路径。
             result.append((parts[0], parts[-1].replace("\\", "/")))
     return result
 
@@ -107,8 +120,8 @@ def validate_structure(
             if any(posix == legacy or posix.startswith(legacy + "/") for legacy in rules["legacy_roots"]):
                 errors.append(f"严格模式禁止遗留路径：{posix}")
 
-    for status, path in changed_paths(root, base):
-        if not status.startswith("A"):
+    for status, path in changed_paths(root, base, errors):
+        if status[:1] not in {"A", "R", "C"}:
             continue
         if any(fragment in f"/{path}/" for fragment in rules["forbidden_path_fragments"]):
             errors.append(f"不得新增禁止路径：{path}")
@@ -169,6 +182,35 @@ def validate_target_docs(root: Path, rules: dict, errors: list[str]) -> None:
                 seen_ids[key] = rel
 
 
+def validate_governance_controls(root: Path, rules: dict, errors: list[str]) -> None:
+    controls = rules.get("governance_controls", {})
+    codeowners_path = root / controls.get("codeowners_path", ".github/CODEOWNERS")
+    if not codeowners_path.exists():
+        errors.append(f"缺少治理所有者规则：{codeowners_path.relative_to(root)}")
+    else:
+        codeowners = codeowners_path.read_text(encoding="utf-8")
+        for protected in controls.get("protected_paths", []):
+            matching = [
+                line for line in codeowners.splitlines()
+                if line.strip() and not line.lstrip().startswith("#")
+                and line.split()[0] == protected
+            ]
+            if not matching or not any("@" in line for line in matching):
+                errors.append(f"CODEOWNERS 未指定治理责任人：{protected}")
+
+    template_path = root / controls.get(
+        "pr_template_path",
+        ".github/PULL_REQUEST_TEMPLATE.md",
+    )
+    if not template_path.exists():
+        errors.append(f"缺少 PR 模板：{template_path.relative_to(root)}")
+    else:
+        template = template_path.read_text(encoding="utf-8")
+        for section in controls.get("required_pr_sections", []):
+            if section not in template:
+                errors.append(f"PR 模板缺少文档治理字段：{section}")
+
+
 def validate_manifest(root: Path, errors: list[str]) -> None:
     path = root / "docs/manifest.yaml"
     if not path.exists():
@@ -196,6 +238,7 @@ def main() -> int:
 
     validate_structure(root, rules, errors, args.changed_base, args.strict_legacy)
     validate_target_docs(root, rules, errors)
+    validate_governance_controls(root, rules, errors)
     validate_manifest(root, errors)
 
     if errors:
