@@ -1,4 +1,5 @@
-set(SRC src/main.cpp src/OpcuaRepository.cpp src/OpcuaServiceImpl.cpp)
+set(SRC src/main.cpp
+    src/schema_wiring.cpp src/OpcuaRepository.cpp src/OpcuaServiceImpl.cpp)
 set(LIB_SRC src/OpcuaRepository.cpp src/OpcuaServiceImpl.cpp)
 
 # ── 集成 open62541（第三方协议库，选项集中在 cmake/Open62541.cmake） ──
@@ -21,4 +22,22 @@ if(HUAYAN_BUILD_TESTS)
   target_compile_features(test_opcua_adapter PRIVATE cxx_std_20)
   target_link_libraries(test_opcua_adapter PRIVATE ${OPCUA_LINK})
   add_test(NAME test_opcua_adapter COMMAND test_opcua_adapter)
+endif()
+
+# ── schema 接线自检（T6-4）─────────────────────────────
+if(HUAYAN_BUILD_TESTS)
+    add_executable(test_adapter_opcua_schema_wiring
+        tests/unit/test_schema_wiring.cpp
+        src/schema_wiring.cpp
+    )
+    target_include_directories(test_adapter_opcua_schema_wiring PRIVATE src)
+    target_link_libraries(test_adapter_opcua_schema_wiring PRIVATE
+        hy_foundation
+    )
+    target_compile_features(test_adapter_opcua_schema_wiring PRIVATE cxx_std_20)
+    target_compile_definitions(test_adapter_opcua_schema_wiring PRIVATE
+        SCHEMA_DIR="${CMAKE_SOURCE_DIR}/schemas")
+    add_test(NAME test_adapter_opcua_schema_wiring
+        COMMAND test_adapter_opcua_schema_wiring
+    )
 endif()
