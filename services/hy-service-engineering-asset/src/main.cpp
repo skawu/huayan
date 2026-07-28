@@ -2,6 +2,7 @@
 
 #include <huayan/infrastructure/engineering/AssetRepository.h>
 #include <huayan/foundation/config/ServiceConfig.h>
+#include "schema_wiring.h"
 
 #include <atomic>
 #include <chrono>
@@ -87,6 +88,7 @@ int main(int argc, char** argv)
         std::signal(SIGINT, handleSignal);
         std::signal(SIGTERM, handleSignal);
 
+    huayan::service::engineeringasset::runSchemaWiringSelfCheck();
         std::cout << config.serviceName << " status=ready\n";
         while (g_running) {
             std::this_thread::sleep_for(std::chrono::milliseconds(200));
