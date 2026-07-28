@@ -55,7 +55,13 @@ def changed_paths(root: Path, base: str | None) -> list[tuple[str, str]]:
     return result
 
 
-def validate_structure(root: Path, rules: dict, errors: list[str], base: str | None) -> None:
+def validate_structure(
+    root: Path,
+    rules: dict,
+    errors: list[str],
+    base: str | None,
+    strict_legacy: bool,
+) -> None:
     for locale, locale_rules in rules["locales"].items():
         locale_root = root / "docs" / locale
         if not locale_root.exists():
@@ -74,14 +80,19 @@ def validate_structure(root: Path, rules: dict, errors: list[str], base: str | N
             if missing:
                 errors.append(f"中文十三类骨架不完整：{', '.join(missing)}")
 
-    for path in root.rglob("*"):
-        posix = path.relative_to(root).as_posix()
-        if any(fragment in f"/{posix}/" for fragment in rules["forbidden_path_fragments"]):
-            errors.append(f"禁止路径：{posix}")
+    if strict_legacy:
+        for path in root.rglob("*"):
+            posix = path.relative_to(root).as_posix()
+            if any(fragment in f"/{posix}/" for fragment in rules["forbidden_path_fragments"]):
+                errors.append(f"禁止路径：{posix}")
+            if any(posix == legacy or posix.startswith(legacy + "/") for legacy in rules["legacy_roots"]):
+                errors.append(f"严格模式禁止遗留路径：{posix}")
 
     for status, path in changed_paths(root, base):
         if not status.startswith("A"):
             continue
+        if any(fragment in f"/{path}/" for fragment in rules["forbidden_path_fragments"]):
+            errors.append(f"不得新增禁止路径：{path}")
         if any(path == legacy or path.startswith(legacy + "/") for legacy in rules["legacy_roots"]):
             errors.append(f"不得向旧文档体系新增长期内容：{path}")
 
@@ -153,12 +164,17 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", default=".")
     parser.add_argument("--changed-base")
+    parser.add_argument(
+        "--strict-legacy",
+        action="store_true",
+        help="阶段 F 使用：遗留目录和 V1.0 路径必须已经清零",
+    )
     args = parser.parse_args()
     root = Path(args.root).resolve()
     rules = load_rules(root)
     errors: list[str] = []
 
-    validate_structure(root, rules, errors, args.changed_base)
+    validate_structure(root, rules, errors, args.changed_base, args.strict_legacy)
     validate_target_docs(root, rules, errors)
     validate_manifest(root, errors)
 

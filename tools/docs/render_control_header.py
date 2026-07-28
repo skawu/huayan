@@ -71,9 +71,11 @@ def main() -> int:
     rules = json.loads((root / "tools/docs/rules.json").read_text(encoding="utf-8"))
     paths = [Path(item) for item in args.paths]
     if not paths:
-        paths = sorted((root / "docs").glob("*/*.md")) + sorted(
-            (root / "docs").glob("*/*/**/*.md")
-        )
+        paths = []
+        for locale in rules["locales"]:
+            locale_root = root / "docs" / locale
+            if locale_root.exists():
+                paths.extend(sorted(locale_root.rglob("*.md")))
 
     changed = []
     for input_path in paths:
