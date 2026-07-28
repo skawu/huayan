@@ -2282,3 +2282,96 @@ function metadataDisplayLabel(fieldName) {
         return _Metadata.metadataDisplayLabel(fieldName)
         }
 }
+
+// ── T6-1 迁移：原 HyDesignerWindow.qml 内的 NewProjectDialog / Mqtt Connections 处理器 ──
+
+function applyNewProjectCreated(win, name, author, description, version, templateKey) {
+    win.currentProjectName = name
+    win.currentProjectAuthor = author
+    win.currentProjectDescription = description
+    win.currentProjectVersion = version
+    var now = new Date()
+    var dateStr = now.toISOString().slice(0, 19).replace("T", " ")
+    win.currentProjectCreated = dateStr
+    win.currentProjectModified = dateStr
+    win.pages = [makeDefaultPage(0, templateKey || "overview")]
+    win.syncPageModel()
+    win.currentPageIndex = 0
+    win.selectedTemplateKey = templateKey || "overview"
+    win.rebuildLibraryModel()
+    win.rebuildAssetModel()
+    win.loadComponents(win.pages[0].items)
+    win.fitCanvasToViewport()
+    if (win.designerState === "welcome" || win.designerState === "overview") {
+        win.designerState = "editor"
+    }
+    win.projectDirty = true
+    win.statusMessage = "Created project: " + name
+    Qt.callLater(function() { win.saveProjectAs() })
+}
+
+function applyNewProjectRejected(win) {
+    if (win.pages.length === 0) {
+        win.pages = [makeDefaultPage(0, "overview")]
+        win.syncPageModel()
+        win.currentPageIndex = 0
+        win.selectedTemplateKey = "overview"
+        win.rebuildLibraryModel()
+        win.rebuildAssetModel()
+        win.loadComponents(win.pages[0].items)
+        win.fitCanvasToViewport()
+        if (win.designerState === "welcome" || win.designerState === "overview") {
+            win.designerState = "editor"
+        }
+    }
+}
+
+function onMqttConnectionStateChanged(win, MqttConnectionManager, OnlineConfigManager, mainStack, onlineEditorPage, editorPage) {
+    var wasOnline = win.modeOnline
+    win.modeOnline = (MqttConnectionManager.connectionState === 2)
+    if (win.modeOnline !== wasOnline && win.designerState !== "welcome" && win.designerState !== "overview") {
+        mainStack.replace(win.modeOnline ? onlineEditorPage : editorPage)
+    }
+    if (win.modeOnline) {
+        win.statusMessage = "Online mode — connected to " + MqttConnectionManager.brokerUri
+        OnlineConfigManager.scanRuntimes()
+    } else if (MqttConnectionManager.connectionState === 0) {
+        win.statusMessage = "Offline mode — disconnected from MQTT broker"
+    }
+}
+
+function onMqttBrokerReachableChanged(win, MqttConnectionManager) {
+    if (MqttConnectionManager.brokerReachable && MqttConnectionManager.connectionState === 0) {
+        win.statusMessage = "MQTT broker reachable — ready to connect"
+    }
+}
+
+function onMqttError(win, msg) {
+    win.statusMessage = "MQTT error: " + msg
+}
+
+function onDesignerStateChanged(win, mainStack, welcomePage, overviewPage, onlineEditorPage, editorPage) {
+    if (win.designerState === "welcome") {
+        mainStack.replace(welcomePage)
+    } else if (win.designerState === "overview") {
+        mainStack.replace(overviewPage)
+    } else {
+        mainStack.replace(win.modeOnline ? onlineEditorPage : editorPage)
+    }
+}
+
+function onUndo(win) {
+    if (win.activeSidebarSection === "fbEditor" && typeof win.fbCanvasController !== "undefined" && win.fbCanvasController) {
+        win.fbCanvasController.undo()
+    } else {
+        win._undoPropertyEdit()
+    }
+}
+
+function onRedo(win) {
+    if (win.activeSidebarSection === "fbEditor" && typeof win.fbCanvasController !== "undefined" && win.fbCanvasController) {
+        win.fbCanvasController.redo()
+    } else {
+        win._redoPropertyEdit()
+    }
+}
