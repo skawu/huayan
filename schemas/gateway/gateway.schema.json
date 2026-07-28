@@ -1,5 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://huayan.local/schemas/gateway/gateway.schema.json",
   "title": "Huayan Gateway",
   "type": "object",
   "required": ["id", "name", "protocol"],

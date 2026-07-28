@@ -1,5 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://huayan.local/schemas/storage/storage.schema.json",
   "title": "Huayan Storage Item",
   "type": "object",
   "required": ["key", "kind"],
