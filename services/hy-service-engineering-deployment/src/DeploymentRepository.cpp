@@ -404,7 +404,8 @@ std::filesystem::path DeploymentRepository::rollbackStepRecordsPath(std::string_
 void DeploymentRepository::atomicWrite(const std::filesystem::path& path,
                                         const std::string& content) const
 {
-    std::filesystem::create_directories(path.parent_path(), std::error_code{});
+    std::error_code ec;
+    std::filesystem::create_directories(path.parent_path(), ec);
     auto tmp = path.string() + ".tmp";
 
     // 写临时文件，带打开重试（应对杀软/索引器对新建文件的瞬时锁定）。
@@ -421,11 +422,10 @@ void DeploymentRepository::atomicWrite(const std::filesystem::path& path,
     // 原子替换：目标文件被杀软/索引器瞬时锁定时 rename 可能失败。
     // 策略：① rename；② 失败则先删除目标再 rename；③ 仍失败则直接覆盖写目标文件。
     // 每步都带退避重试，吸收 Windows 下常见的毫秒级文件锁。
-    std::error_code ec;
     for (int attempt = 0; attempt < 8; ++attempt) {
         std::filesystem::rename(tmp, path, ec);
         if (!ec) return;
-        if (attempt == 3) std::filesystem::remove(path, std::error_code{});  // 中期尝试清锁
+        if (attempt == 3) std::filesystem::remove(path, ec);  // 中期尝试清锁
         std::this_thread::sleep_for(std::chrono::milliseconds(15 * (attempt + 1)));
     }
 
