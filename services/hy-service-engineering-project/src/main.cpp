@@ -8,6 +8,7 @@
 #include <huayan/infrastructure/engineering/ProjectRepository.h>
 
 #include "ProjectServiceImpl.h"
+#include "schema_wiring.h"
 
 #include <huayan/foundation/config/ServiceConfig.h>
 
@@ -71,6 +72,7 @@ int main(int argc, char* argv[])
     // ── 初始化 ────────────────────────────────────────────
     try {
         printBanner();
+        huayan::service::engineeringproject::runSchemaWiringSelfCheck();
         std::cout << "[config] 工程存储目录: " << storageRoot << '\n';
         std::cout << "[config] 快照输出目录: " << snapshotRoot << '\n';
 

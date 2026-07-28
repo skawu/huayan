@@ -2,6 +2,7 @@ add_executable(hy-service-engineering-project
     src/main.cpp
     src/ProjectServiceImpl.cpp
     src/ProjectRepository.cpp
+    src/schema_wiring.cpp
 )
 
 target_include_directories(hy-service-engineering-project PRIVATE src)
@@ -54,5 +55,21 @@ if(HUAYAN_BUILD_TESTS)
     target_compile_features(test_engineering_project_domain PRIVATE cxx_std_20)
     add_test(NAME test_engineering_project_domain
         COMMAND test_engineering_project_domain
+    )
+
+    # ── schema 接线自检（T6-4）─────────────────────────────
+    add_executable(test_engineering_project_schema_wiring
+        tests/unit/test_schema_wiring.cpp
+        src/schema_wiring.cpp
+    )
+    target_include_directories(test_engineering_project_schema_wiring PRIVATE src)
+    target_link_libraries(test_engineering_project_schema_wiring PRIVATE
+        hy_foundation
+    )
+    target_compile_features(test_engineering_project_schema_wiring PRIVATE cxx_std_20)
+    target_compile_definitions(test_engineering_project_schema_wiring PRIVATE
+        SCHEMA_DIR="${CMAKE_SOURCE_DIR}/schemas")
+    add_test(NAME test_engineering_project_schema_wiring
+        COMMAND test_engineering_project_schema_wiring
     )
 endif()
