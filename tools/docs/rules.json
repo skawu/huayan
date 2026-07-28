@@ -227,5 +227,22 @@
   "forbidden_path_fragments": [
     "/V1.0/",
     "/.agent/"
-  ]
+  ],
+  "governance_controls": {
+    "codeowners_path": ".github/CODEOWNERS",
+    "protected_paths": [
+      "/docs/manifest.yaml",
+      "/docs/zh-CN/00-文档治理/",
+      "/tools/docs/",
+      "/.github/workflows/docs-quality.yml",
+      "/.github/CODEOWNERS",
+      "/.github/PULL_REQUEST_TEMPLATE.md"
+    ],
+    "pr_template_path": ".github/PULL_REQUEST_TEMPLATE.md",
+    "required_pr_sections": [
+      "### 文档治理不变量影响",
+      "### 文档事实源与迁移影响",
+      "### 文档治理批准"
+    ]
+  }
 }
