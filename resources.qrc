@@ -279,8 +279,11 @@
         <!-- industry/steel: 2 new sub-scene QML files -->
         <file>examples/projects/industry/steel/rolling-monitoring/RollingMonitoringScene.qml</file>
         <file>examples/projects/industry/steel/production-line/ProductionLineScene.qml</file>
-        <!-- industry/water: 1 new sub-scene QML file -->
+        <!-- industry/water: 1 new sub-scene QML file + 3 page components (T6-2e split) -->
         <file>examples/projects/industry/water/water-treatment/WaterScene.qml</file>
+        <file>examples/projects/industry/water/water-treatment/WaterOverviewPage.qml</file>
+        <file>examples/projects/industry/water/water-treatment/WaterProcessPage.qml</file>
+        <file>examples/projects/industry/water/water-treatment/WaterDetailPage.qml</file>
         <!-- industry/transportation: 1 new sub-scene QML file + 3 page components (T6-2e split) -->
         <file>examples/projects/industry/transportation/tunnel-monitoring/TunnelScene.qml</file>
         <file>examples/projects/industry/transportation/tunnel-monitoring/TunnelOverviewPage.qml</file>
