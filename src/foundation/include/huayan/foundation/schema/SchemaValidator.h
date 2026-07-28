@@ -79,9 +79,7 @@ public:
             return true;
         }
         const std::string msg =
-            "schema 路径: " + validator.GetInvalidSchemaPointer().ToString()
-            + " ; 文档路径: " + validator.GetInvalidDocumentPointer().ToString()
-            + " ; 关键字: " + validator.GetInvalidSchemaKeyword();
+            "校验失败关键字: " + std::string(validator.GetInvalidSchemaKeyword());
         m_errors.push_back(msg);
         m_lastError = msg;
         return false;
