@@ -744,37 +744,19 @@ ApplicationWindow {
     }
 
     function displayPropertyName(widgetData) {
-        if (!widgetData || !widgetData.properties) {
-            return ""
-        }
-
-        var props = widgetData.properties
-        if (props.labelText !== undefined) return "labelText"
-        if (props.text !== undefined) return "text"
-        if (props.label !== undefined) return "label"
-        if (props.title !== undefined) return "title"
-        return ""
+        return Metadata.displayPropertyName(widgetData)
     }
 
     function widgetDisplayLabel(widgetData, fallbackLabel) {
-        var propertyName = displayPropertyName(widgetData)
-        if (propertyName.length > 0 && widgetData.properties[propertyName] !== undefined) {
-            return String(widgetData.properties[propertyName])
-        }
-        return fallbackLabel || widgetData.type || "Component"
+        return Metadata.widgetDisplayLabel(widgetData, fallbackLabel)
     }
 
     function setWidgetDisplayLabel(widgetData, label) {
-        var propertyName = displayPropertyName(widgetData)
-        if (propertyName.length > 0) {
-            var nextProperties = Object.assign({}, widgetData.properties || {})
-            nextProperties[propertyName] = label
-            widgetData.properties = nextProperties
-        }
+        Metadata.setWidgetDisplayLabel(widgetData, label)
     }
 
     function cloneData(value) {
-        return JSON.parse(JSON.stringify(value))
+        return Metadata.cloneData(value)
     }
 
     function createDesignerNodeData(kind, label, fill, x, y, width, height, extraProperties) {
@@ -802,116 +784,7 @@ ApplicationWindow {
     }
 
     function templateStarterItems(templateKey) {
-        var fill = {
-            "overview-p0": "#35b8ff",
-            overview: "#35b8ff",
-            "process-p0": "#1fd2c4",
-            process: "#33d1b1",
-            detail: "#ffb462",
-            "video-p0": "#5d9fff",
-            video: "#5d9fff"
-        }[templateKey] || "#4eb2ff"
-
-        if (templateKey === "overview-p0") {
-            return [
-                createDesignerNodeData("IndustrialOverviewHeaderSection", "P0 Overview Header", fill, 48, 32, 1180, 96, { templateRole: "header", templateVariant: "overview-p0" }),
-                createDesignerNodeData("IndustrialOverviewKpiBand", "Overview KPI Band", "#2ec5ff", 64, 150, 1040, 136, { templateRole: "metric", templateVariant: "overview-p0" }),
-                createDesignerNodeData("IndustrialOverviewMainRegion", "P0 Overview Main Region", "#2f93ff", 64, 306, 1398, 560, { templateRole: "layout", templateVariant: "overview-p0" }),
-                createDesignerNodeData("IndustrialOverviewSummaryRail", "Overview Summary Rail", "#46d0c7", 1492, 306, 286, 560, { templateRole: "monitoring", templateVariant: "overview-p0" }),
-                createDesignerNodeData("IndustrialOverviewBottomSummary", "Overview Bottom Summary", "#27c89f", 64, 888, 1714, 130, { templateRole: "summary", templateVariant: "overview-p0" })
-            ]
-        }
-
-        if (templateKey === "process-p0") {
-            return [
-                createDesignerNodeData("IndustrialPageHeader", "P0 Process Header", fill, 56, 40, 760, 96, { templateRole: "header", templateVariant: "process-p0" }),
-                createDesignerNodeData("IndustrialRegionPanel", "P0 Mainline Region", "#279cff", 72, 178, 1280, 530, { templateRole: "layout", templateVariant: "process-p0" }),
-                createDesignerNodeData("IndustrialSiloUnit", "Raw Coal Bin", "#59bfff", 104, 286, 176, 212, { templateRole: "process", assetHint: "silo-realistic.svg", templateVariant: "process-p0" }),
-                createDesignerNodeData("IndustrialConveyorSegment", "CV-01", "#3dd3b8", 292, 344, 230, 74, { templateRole: "process", assetHint: "belt-conveyor-realistic.svg", templateVariant: "process-p0" }),
-                createDesignerNodeData("IndustrialEquipmentBlock", "Crusher", "#ff9d6b", 540, 312, 180, 124, { templateRole: "process", assetHint: "crusher-realistic.svg", templateVariant: "process-p0" }),
-                createDesignerNodeData("IndustrialConveyorSegment", "CV-02", "#3dd3b8", 736, 344, 234, 74, { templateRole: "process", assetHint: "belt-conveyor-realistic.svg", templateVariant: "process-p0" }),
-                createDesignerNodeData("IndustrialEquipmentBlock", "Feeder Gate", "#59c9ff", 984, 308, 160, 124, { templateRole: "process", assetHint: "feeder-realistic.svg", templateVariant: "process-p0" }),
-                createDesignerNodeData("IndustrialSiloUnit", "Silo A", "#59bfff", 1180, 250, 176, 212, { templateRole: "process", assetHint: "silo-realistic.svg", templateVariant: "process-p0" }),
-                createDesignerNodeData("IndustrialSiloUnit", "Silo B", "#59bfff", 1180, 478, 176, 212, { templateRole: "process", assetHint: "silo-realistic.svg", templateVariant: "process-p0" }),
-                createDesignerNodeData("IndustrialStatusLight", "Route A", "#4fe4a3", 1054, 250, 82, 82, { templateRole: "process", templateVariant: "process-p0" }),
-                createDesignerNodeData("IndustrialStatusLight", "Route B", "#f7b34a", 1054, 470, 82, 82, { templateRole: "process", templateVariant: "process-p0" }),
-                createDesignerNodeData("IndustrialSideStatusPanel", "Dispatch And Route Health", "#46d0c7", 1466, 180, 316, 328, { templateRole: "monitoring", templateVariant: "process-p0" }),
-                createDesignerNodeData("IndustrialSummaryStrip", "P0 Route Notes", "#27c89f", 96, 904, 760, 92, { templateRole: "summary", templateVariant: "process-p0" })
-            ]
-        }
-
-        if (templateKey === "process") {
-            return [
-                createDesignerNodeData("IndustrialPageHeader", "Process Header", fill, 56, 48, 600, 96, { templateRole: "header" }),
-                createDesignerNodeData("IndustrialConveyorSegment", "Conveyor A", "#3dd3b8", 92, 230, 260, 72, { templateRole: "process" }),
-                createDesignerNodeData("IndustrialFlowConnector", "Flow Segment", "#4bb7ff", 360, 236, 180, 56, { templateRole: "process" }),
-                createDesignerNodeData("IndustrialEquipmentBlock", "Crusher Unit", "#ff9d6b", 560, 214, 180, 116, { templateRole: "process" }),
-                createDesignerNodeData("IndustrialSiloUnit", "Silo 01", "#59bfff", 812, 172, 176, 212, { templateRole: "process" }),
-                createDesignerNodeData("IndustrialStatusLight", "Feed State", "#4fe4a3", 1028, 206, 82, 82, { templateRole: "process" }),
-                createDesignerNodeData("IndustrialSideStatusPanel", "Process Side Status", "#46d0c7", 1468, 172, 316, 328, { templateRole: "monitoring" }),
-                createDesignerNodeData("IndustrialSummaryStrip", "Operator Notes", "#27c89f", 104, 900, 540, 90, { templateRole: "summary" })
-            ]
-        }
-
-        if (templateKey === "detail") {
-            return [
-                createDesignerNodeData("IndustrialPageHeader", "Detail Header", fill, 56, 48, 620, 96, { templateRole: "header" }),
-                createDesignerNodeData("IndustrialMetricCard", "Output KPI", "#3dc7ff", 92, 206, 220, 116, { templateRole: "metric" }),
-                createDesignerNodeData("IndustrialMetricCard", "Energy KPI", "#ffb462", 336, 206, 220, 116, { templateRole: "metric" }),
-                createDesignerNodeData("IndustrialTrendPanel", "Subsystem Trend", "#58ccff", 92, 372, 480, 198, { templateRole: "trend" }),
-                createDesignerNodeData("IndustrialAlarmTable", "Event Table", "#ffb347", 612, 372, 520, 198, { templateRole: "events" }),
-                createDesignerNodeData("IndustrialSideStatusPanel", "System Summary", "#42d0c4", 1460, 172, 320, 320, { templateRole: "summary" }),
-                createDesignerNodeData("IndustrialSummaryStrip", "Detail Notes", "#2cc8a0", 96, 912, 640, 90, { templateRole: "summary" })
-            ]
-        }
-
-        if (templateKey === "video-p0") {
-            return [
-                createDesignerNodeData("IndustrialPageHeader", "P0 Video Header", fill, 56, 40, 960, 96, { templateRole: "header", templateVariant: "video-p0" }),
-                createDesignerNodeData("IndustrialVideoTile", "Cam-01", "#5d9fff", 84, 178, 420, 228, { templateRole: "video", templateVariant: "video-p0" }),
-                createDesignerNodeData("IndustrialVideoTile", "Cam-02", "#ffb347", 84, 426, 420, 236, { templateRole: "video", templateVariant: "video-p0" }),
-                createDesignerNodeData("IndustrialVideoTile", "Cam-03", "#5d9fff", 526, 178, 312, 204, { templateRole: "video", templateVariant: "video-p0" }),
-                createDesignerNodeData("IndustrialVideoTile", "Cam-04", "#5d9fff", 856, 178, 312, 204, { templateRole: "video", templateVariant: "video-p0" }),
-                createDesignerNodeData("IndustrialVideoTile", "Cam-05", "#5d9fff", 526, 402, 312, 204, { templateRole: "video", templateVariant: "video-p0" }),
-                createDesignerNodeData("IndustrialVideoTile", "Cam-06", "#5d9fff", 856, 402, 312, 204, { templateRole: "video", templateVariant: "video-p0" }),
-                createDesignerNodeData("IndustrialAlarmTable", "Operations Rail", "#ffb347", 1260, 178, 452, 242, { templateRole: "events", templateVariant: "video-p0" }),
-                createDesignerNodeData("IndustrialEventList", "Event Queue", "#ffb347", 1260, 438, 452, 164, { templateRole: "events", templateVariant: "video-p0" }),
-                createDesignerNodeData("IndustrialSideStatusPanel", "Monitor Status", "#42d0c4", 1260, 620, 452, 180, { templateRole: "summary", templateVariant: "video-p0" }),
-                createDesignerNodeData("IndustrialSummaryStrip", "Joint Monitor Band", "#2cc8a0", 84, 906, 1628, 96, { templateRole: "summary", templateVariant: "video-p0" })
-            ]
-        }
-
-        if (templateKey === "video") {
-            return [
-                createDesignerNodeData("IndustrialPageHeader", "Video Header", fill, 56, 48, 620, 96, { templateRole: "header" }),
-                createDesignerNodeData("IndustrialVideoTile", "Camera 01", "#5d9fff", 88, 198, 300, 190, { templateRole: "video" }),
-                createDesignerNodeData("IndustrialVideoTile", "Camera 02", "#5d9fff", 412, 198, 300, 190, { templateRole: "video" }),
-                createDesignerNodeData("IndustrialVideoTile", "Camera 03", "#5d9fff", 88, 410, 300, 190, { templateRole: "video" }),
-                createDesignerNodeData("IndustrialVideoTile", "Camera 04", "#5d9fff", 412, 410, 300, 190, { templateRole: "video" }),
-                createDesignerNodeData("IndustrialAlarmTable", "Alarm Table", "#ffb347", 760, 198, 540, 240, { templateRole: "events" }),
-                createDesignerNodeData("IndustrialTrendPanel", "Trend Panel", "#58ccff", 760, 470, 300, 160, { templateRole: "trend" }),
-                createDesignerNodeData("IndustrialSideStatusPanel", "Side Status", "#42d0c4", 1460, 172, 320, 328, { templateRole: "summary" }),
-                createDesignerNodeData("IndustrialSummaryStrip", "Video Notes", "#2cc8a0", 96, 918, 720, 88, { templateRole: "summary" })
-            ]
-        }
-
-        return [
-            createDesignerNodeData("IndustrialPageHeader", "Overview Header", fill, 56, 48, 620, 96, { templateRole: "header" }),
-            createDesignerNodeData("IndustrialMetricCard", "Throughput KPI", "#2ec5ff", 92, 200, 220, 116, { templateRole: "metric" }),
-            createDesignerNodeData("IndustrialMetricCard", "Energy KPI", "#ffb462", 336, 200, 220, 116, { templateRole: "metric" }),
-            createDesignerNodeData("IndustrialStatusCard", "Line Status", "#38d39f", 612, 200, 220, 116, { templateRole: "status" }),
-            createDesignerNodeData("IndustrialRegionPanel", "Main Region", "#2f93ff", 92, 372, 640, 220, { templateRole: "layout" }),
-            createDesignerNodeData("IndustrialSideStatusPanel", "Side Summary", "#42d0c4", 1460, 172, 320, 320, { templateRole: "summary" }),
-            createDesignerNodeData("IndustrialSummaryStrip", "Bottom Summary", "#2563eb", 96, 914, 720, 88, { templateRole: "summary" })
-        ]
-
-        if (templateKey === "pump-station-overview") {
-            return [
-                createDesignerNodeData("IndustrialMetricCard", "Pressure Metric", "#2ec5ff", 92, 200, 220, 116, { templateRole: "metric", templateKey: "pump-station-overview", assetId: "component.industrial.metric-card", fromAssetCatalog: true, runtimeEntryUri: "qrc:/huayan/runtime/components/IndustrialMetricCardRuntime.qml", designerEntryUri: "qrc:/huayan/designer/components/IndustrialMetricCardPreview.qml" }),
-                createDesignerNodeData("IndustrialMetricCard", "Flow Metric", "#ffb462", 336, 200, 220, 116, { templateRole: "metric", templateKey: "pump-station-overview", assetId: "component.industrial.metric-card", fromAssetCatalog: true, runtimeEntryUri: "qrc:/huayan/runtime/components/IndustrialMetricCardRuntime.qml", designerEntryUri: "qrc:/huayan/designer/components/IndustrialMetricCardPreview.qml" }),
-                createDesignerNodeData("IndustrialPump", "Pump", "#9775fa", 580, 180, 240, 150, { templateRole: "equipment", templateKey: "pump-station-overview", assetId: "component.industrial.pump", fromAssetCatalog: true, runtimeEntryUri: "qrc:/huayan/runtime/components/IndustrialPumpRuntime.qml", designerEntryUri: "qrc:/huayan/designer/components/IndustrialPumpPreview.qml" })
-            ]
-        }
+        return Metadata.templateStarterItems(templateKey, createDesignerNodeData)
     }
 
     function normalizeProjectTag(tagData, fallbackIndex) {
