@@ -1,5 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://huayan.local/schemas/project/project.schema.json",
   "title": "Huayan Project",
   "type": "object",
   "required": ["id", "name", "version"],

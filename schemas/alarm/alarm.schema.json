@@ -1,5 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://huayan.local/schemas/alarm/alarm.schema.json",
   "title": "Huayan Alarm Event",
   "type": "object",
   "required": ["id", "ruleId", "tagId", "severity", "state"],
