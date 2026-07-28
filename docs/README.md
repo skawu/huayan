@@ -22,7 +22,7 @@ Huayan is a model-driven industrial application platform for industrial sites an
 | Evaluator | `../README.md`, `01-product/`, `02-roadmap/` | Understand what Huayan is, current maturity, and release boundary |
 | User | `../README.md`, `07-release/`, `examples/` | Run examples and understand current limitations |
 | Product / PO / Business owner | `01-product/`, `02-roadmap/` | Product positioning, business architecture, roadmap, release gate |
-| Architect | `03-architecture/` | Technical architecture, model, Runtime / Designer boundaries |
+| Architect | `docs/architecture/` | Technical architecture, model, Runtime / Designer boundaries |
 | Developer / Contributor | `04-development/`, `../tests/README.md` | Build, test, dependencies, security, CI, contribution workflow |
 | Designer / UI/UX | `06-design/` | Design system, UI/UX, visual assets, high-fidelity handoff |
 | QA / Release Manager | `07-release/`, `02-roadmap/` | Release checklist, validation, known limitations |
@@ -38,7 +38,7 @@ Huayan is a model-driven industrial application platform for industrial sites an
 | Project / Governance | `00-project/` | Project facts, documentation governance, decisions, current state |
 | Product / Business | `01-product/` | Product positioning, business architecture, product boundaries |
 | Roadmap / Planning | `02-roadmap/` | Roadmap, milestone, release gate |
-| Architecture / Model | `03-architecture/` | Technical architecture, ProjectDocument, Runtime, Designer, protocol / data / event model |
+| Architecture / Model | `docs/architecture/` | Technical architecture, ProjectDocument, Runtime, Designer, protocol / data / event model |
 | Development / Engineering | `04-development/` | Build, test, dependency, security, CI, contribution rules |
 | AI Project OS | `05-ai-project-os/` | AI handoff, worker coordination, Batch, PO agent rules |
 | Design / UX / Assets | `06-design/` | Design system, UI/UX, visual assets |
@@ -66,8 +66,10 @@ Huayan is a model-driven industrial application platform for industrial sites an
 | `01-product/product-definition.md` | Product definition |
 | `01-product/product-rebaseline.md` | Product re-baseline |
 | `01-product/business-architecture.md` | Business architecture |
-| `03-architecture/technical-architecture.md` | Technical architecture |
-| `03-architecture/runtime-frontend-backend-mqtt-architecture.md` | Runtime frontend / backend / MQTT architecture |
+| `docs/architecture/technical-architecture.md` | Technical architecture |
+| `docs/architecture/runtime-frontend-backend-mqtt-architecture.md` | Runtime frontend / backend / MQTT architecture |
+| `docs/architecture/alpha-1-migration-matrix.md` | Alpha-1 新旧架构依赖与迁移矩阵 |
+| `architecture-blueprint/SENIOR-DEV-TASK-PROMPTS.md` | 架构重置 T1–T9 高级开发任务基线 |
 | `02-roadmap/v0.1-runtime-release-gate.md` | V0.1 release gate |
 | `00-project/decision-log.md` | Project decision log |
 
