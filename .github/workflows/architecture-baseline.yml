@@ -1,0 +1,44 @@
+name: 架构事实基线门禁
+
+on:
+  pull_request:
+    paths:
+      - "CMakeLists.txt"
+      - "**/CMakeLists.txt"
+      - "**/*.cmake"
+      - "apps/**"
+      - "services/**"
+      - "src/**"
+      - "schemas/**"
+      - "tools/architecture/**"
+      - ".github/workflows/architecture-baseline.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "CMakeLists.txt"
+      - "**/CMakeLists.txt"
+      - "**/*.cmake"
+      - "apps/**"
+      - "services/**"
+      - "src/**"
+      - "schemas/**"
+      - "tools/architecture/**"
+      - ".github/workflows/architecture-baseline.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: 校验 C++、Qt 与源码进程边界
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 运行门禁回归测试
+        run: python -m unittest discover -s tools/architecture -p "test_*.py"
+
+      - name: 校验架构边界
+        run: python tools/architecture/validate_boundaries.py

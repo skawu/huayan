@@ -1,7 +1,8 @@
 schema_version: "1.0"
-manifest_revision: "0.2"
-baseline: "skawu/huayan@3fec603bd67d5ad5463bf83ba6c95b6370ac0503"
+manifest_revision: "0.3"
+baseline: "skawu/huayan@96adf138fba1352a792d19a611cb1a440c76968c"
 implementation_issue: "#932"
+architecture_phase_issue: "#942"
 migration_mode: true
 canonical_human_source_locale: zh-CN
 machine_sources:
@@ -77,4 +78,40 @@ topics:
     source_path: docs/zh-CN/11-版本发布/发布构建与制品验证规范.md
     lifecycle_code: in-review
     canonical: false
-
+  - topic: architecture-technology-baseline
+    doc_id: ADR-HY-005
+    source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-005-C++20与Qt技术基线.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: architecture-source-process-boundaries
+    doc_id: ADR-HY-006
+    source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-006-源码目录与进程边界.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: architecture-service-catalog
+    doc_id: ADR-HY-007
+    source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-007-服务能力与成熟度目录.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: architecture-project-document-contract
+    doc_id: ADR-HY-008
+    source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-008-ProjectDocument持久化契约.md
+    lifecycle_code: effective
+    canonical: true
+machine_contracts:
+  - topic: project-document-persistence
+    path: schemas/project-document.schema.json
+    role: canonical
+    instance_content_allowed: false
+  - topic: legacy-runtime-project-v0
+    path: schemas/project.schema.json
+    role: compatibility
+    instance_content_allowed: false
+  - topic: project-metadata-compatibility
+    path: schemas/project/project.schema.json
+    role: compatibility
+    instance_content_allowed: false
+  - topic: project-document-test-fixtures
+    path: tests/fixtures/
+    role: test-evidence
+    normative: false

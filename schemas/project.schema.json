@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://huayan.local/schemas/project.schema.json",
-  "title": "Huayan Project",
+  "title": "Huayan Legacy Runtime Project V0 Compatibility Schema",
   "type": "object",
   "required": [
     "schemaVersion",
@@ -27,10 +27,19 @@
     },
     "designResolution": {
       "type": "object",
-      "required": ["width", "height"],
+      "required": [
+        "width",
+        "height"
+      ],
       "properties": {
-        "width": { "type": "integer", "minimum": 1 },
-        "height": { "type": "integer", "minimum": 1 }
+        "width": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1
+        }
       },
       "additionalProperties": false
     },
@@ -54,24 +63,57 @@
       "description": "V0.2.0.0+ 告警规则列表",
       "items": {
         "type": "object",
-        "required": ["id", "tagName"],
+        "required": [
+          "id",
+          "tagName"
+        ],
         "properties": {
-          "id": { "type": "string", "minLength": 1 },
-          "tagName": { "type": "string", "minLength": 1 },
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "tagName": {
+            "type": "string",
+            "minLength": 1
+          },
           "condition": {
             "type": "string",
-            "enum": [">", "<", ">=", "<=", "==", "!="],
+            "enum": [
+              ">",
+              "<",
+              ">=",
+              "<=",
+              "==",
+              "!="
+            ],
             "default": ">"
           },
-          "threshold": { "type": "number", "default": 0 },
+          "threshold": {
+            "type": "number",
+            "default": 0
+          },
           "priority": {
             "type": "string",
-            "enum": ["low", "medium", "high", "critical"],
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ],
             "default": "medium"
           },
-          "message": { "type": "string" },
-          "enabled": { "type": "boolean", "default": true },
-          "hysteresis": { "type": "number", "minimum": 0, "default": 0 }
+          "message": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "hysteresis": {
+            "type": "number",
+            "minimum": 0,
+            "default": 0
+          }
         },
         "additionalProperties": false
       }
@@ -81,18 +123,50 @@
       "description": "V0.2.0.0+ 趋势采样配置列表",
       "items": {
         "type": "object",
-        "required": ["id", "tagName"],
+        "required": [
+          "id",
+          "tagName"
+        ],
         "properties": {
-          "id": { "type": "string", "minLength": 1 },
-          "tagName": { "type": "string", "minLength": 1 },
-          "label": { "type": "string" },
-          "sampleIntervalMs": { "type": "integer", "minimum": 100, "default": 1000 },
-          "maxSamples": { "type": "integer", "minimum": 10, "default": 3600 },
-          "color": { "type": "string" },
-          "enabled": { "type": "boolean", "default": true },
-          "unit": { "type": "string" },
-          "scaleMin": { "type": "number", "default": 0 },
-          "scaleMax": { "type": "number", "default": 100 }
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "tagName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "label": {
+            "type": "string"
+          },
+          "sampleIntervalMs": {
+            "type": "integer",
+            "minimum": 100,
+            "default": 1000
+          },
+          "maxSamples": {
+            "type": "integer",
+            "minimum": 10,
+            "default": 3600
+          },
+          "color": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "unit": {
+            "type": "string"
+          },
+          "scaleMin": {
+            "type": "number",
+            "default": 0
+          },
+          "scaleMax": {
+            "type": "number",
+            "default": 100
+          }
         },
         "additionalProperties": false
       }
@@ -111,34 +185,89 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["id", "tagName"],
+        "required": [
+          "id",
+          "tagName"
+        ],
         "properties": {
-          "id": { "type": "string", "minLength": 1 },
-          "tagName": { "type": "string", "minLength": 1 },
-          "label": { "type": "string" },
-          "sampleIntervalMs": { "type": "integer", "minimum": 100, "default": 1000 },
-          "maxSamples": { "type": "integer", "minimum": 10, "default": 3600 },
-          "color": { "type": "string" },
-          "enabled": { "type": "boolean", "default": true },
-          "unit": { "type": "string" },
-          "scaleMin": { "type": "number", "default": 0 },
-          "scaleMax": { "type": "number", "default": 100 }
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "tagName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "label": {
+            "type": "string"
+          },
+          "sampleIntervalMs": {
+            "type": "integer",
+            "minimum": 100,
+            "default": 1000
+          },
+          "maxSamples": {
+            "type": "integer",
+            "minimum": 10,
+            "default": 3600
+          },
+          "color": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "unit": {
+            "type": "string"
+          },
+          "scaleMin": {
+            "type": "number",
+            "default": 0
+          },
+          "scaleMax": {
+            "type": "number",
+            "default": 100
+          }
         },
         "additionalProperties": false
       }
     },
     "dataSource": {
       "type": "object",
-      "required": ["type", "id", "label"],
+      "required": [
+        "type",
+        "id",
+        "label"
+      ],
       "properties": {
         "type": {
           "type": "string",
-          "enum": ["mock", "static", "modbusTcp", "modbusRtu", "mqtt", "opcua"]
+          "enum": [
+            "mock",
+            "static",
+            "modbusTcp",
+            "modbusRtu",
+            "mqtt",
+            "opcua"
+          ]
         },
-        "id": { "type": "string", "minLength": 1 },
-        "label": { "type": "string" },
-        "enabled": { "type": "boolean", "default": true },
-        "pollingIntervalMs": { "type": "integer", "minimum": 100, "default": 1000 },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean",
+          "default": true
+        },
+        "pollingIntervalMs": {
+          "type": "integer",
+          "minimum": 100,
+          "default": 1000
+        },
         "config": {
           "type": "object",
           "description": "协议特定配置，按 type 区分"
@@ -148,24 +277,53 @@
           "description": "tag 映射表",
           "items": {
             "type": "object",
-            "required": ["tagName", "topic"],
+            "required": [
+              "tagName",
+              "topic"
+            ],
             "properties": {
-              "tagName": { "type": "string", "minLength": 1 },
-              "topic": { "type": "string", "minLength": 1 },
-              "payloadPath": { "type": "string" },
+              "tagName": {
+                "type": "string",
+                "minLength": 1
+              },
+              "topic": {
+                "type": "string",
+                "minLength": 1
+              },
+              "payloadPath": {
+                "type": "string"
+              },
               "dataType": {
                 "type": "string",
-                "enum": ["string", "number", "boolean", "json"],
+                "enum": [
+                  "string",
+                  "number",
+                  "boolean",
+                  "json"
+                ],
                 "default": "string"
               },
               "qos": {
                 "type": "integer",
-                "enum": [0, 1, 2],
+                "enum": [
+                  0,
+                  1,
+                  2
+                ],
                 "default": 1
               },
-              "readOnly": { "type": "boolean", "default": false },
-              "writeTopic": { "type": "string", "description": "写入主题（可选）" },
-              "writePayloadTemplate": { "type": "string", "description": "写入消息模板（可选）" }
+              "readOnly": {
+                "type": "boolean",
+                "default": false
+              },
+              "writeTopic": {
+                "type": "string",
+                "description": "写入主题（可选）"
+              },
+              "writePayloadTemplate": {
+                "type": "string",
+                "description": "写入消息模板（可选）"
+              }
             },
             "additionalProperties": false
           }
@@ -173,5 +331,7 @@
       },
       "additionalProperties": false
     }
-  }
+  },
+  "description": "旧 .hy / Runtime 工程格式的只读兼容契约，仅用于既有工程读取和迁移验证；不得扩展为新 ProjectDocument 目标根契约。",
+  "deprecated": true
 }

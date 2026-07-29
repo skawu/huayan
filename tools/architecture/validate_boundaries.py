@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Validate D1/D2 technology and source/process architecture boundaries."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+from pathlib import Path
+
+
+QT_INCLUDE_RE = re.compile(r'^\s*#\s*include\s*[<"]Q[A-Za-z0-9_./-]+[>"]', re.MULTILINE)
+QT_LINK_RE = re.compile(r'\bQt6::[A-Za-z0-9_]+')
+CMAKE_CXX_STANDARD_RE = re.compile(
+    r'set\s*\(\s*CMAKE_CXX_STANDARD\s+([^\s\)]+)',
+    re.IGNORECASE,
+)
+CXX_STANDARD_PROPERTY_RE = re.compile(r'\bCXX_STANDARD\s+([^\s\)]+)', re.IGNORECASE)
+CXX_STANDARD_FEATURE_RE = re.compile(r'\bcxx_std_([0-9]+)\b', re.IGNORECASE)
+CXX_STANDARD_ORDER = {
+    98: 0,
+    11: 1,
+    14: 2,
+    17: 3,
+    20: 4,
+    23: 5,
+    26: 6,
+}
+
+
+def load_rules(root: Path) -> dict:
+    return json.loads((root / "tools/architecture/boundaries.json").read_text(encoding="utf-8"))
+
+
+def is_under(path: Path, prefix: str, root: Path) -> bool:
+    rel = path.relative_to(root).as_posix()
+    normalized = prefix.rstrip("/")
+    return rel == normalized or rel.startswith(normalized + "/")
+
+
+def is_generally_excluded(path: Path, root: Path, rules: dict) -> bool:
+    rel_parts = path.relative_to(root).parts
+    excluded = set(rules.get("excluded_path_names", []))
+    return any(part in excluded for part in rel_parts)
+
+
+def is_qt_excluded(path: Path, root: Path, rules: dict) -> bool:
+    if is_generally_excluded(path, root, rules):
+        return True
+    return any(is_under(path, prefix, root) for prefix in rules.get("qt_legacy_exceptions", []))
+
+
+def source_files(folder: Path, root: Path, rules: dict):
+    suffixes = set(rules.get("source_suffixes", []))
+    if not folder.exists():
+        return
+    for path in folder.rglob("*"):
+        if path.is_file() and (path.suffix.lower() in suffixes or path.name == "CMakeLists.txt"):
+            if not is_qt_excluded(path, root, rules):
+                yield path
+
+
+def _active_cmake_lines(text: str) -> str:
+    return "\n".join(line.split("#", 1)[0] for line in text.splitlines())
+
+
+def governed_cmake_files(root: Path, rules: dict):
+    seen: set[Path] = set()
+    for rel in rules.get("cxx_standard_files", []):
+        path = root / rel
+        if path.is_file() and path not in seen:
+            seen.add(path)
+            yield path
+    for rel in rules.get("cxx_standard_scan_roots", []):
+        folder = root / rel
+        if not folder.exists():
+            continue
+        candidates = list(folder.rglob("CMakeLists.txt")) + list(folder.rglob("*.cmake"))
+        for path in sorted(candidates):
+            if path in seen or is_generally_excluded(path, root, rules):
+                continue
+            seen.add(path)
+            yield path
+
+
+def _declared_cxx_standards(text: str) -> set[str]:
+    active = _active_cmake_lines(text)
+    values = set(CMAKE_CXX_STANDARD_RE.findall(active))
+    values.update(CXX_STANDARD_PROPERTY_RE.findall(active))
+    values.update(CXX_STANDARD_FEATURE_RE.findall(active))
+    return values
+
+
+def _standard_is_at_least(actual: str, expected: int) -> bool | None:
+    if not actual.isdigit():
+        return None
+    value = int(actual)
+    if value not in CXX_STANDARD_ORDER or expected not in CXX_STANDARD_ORDER:
+        return None
+    return CXX_STANDARD_ORDER[value] >= CXX_STANDARD_ORDER[expected]
+
+
+def validate_cxx_standard(root: Path, rules: dict, errors: list[str]) -> None:
+    expected = int(rules.get("cxx_standard", "20"))
+    for rel in rules.get("cxx_standard_files", []):
+        path = root / rel
+        if not path.exists():
+            errors.append(f"缺少 C++ 技术基线文件：{rel}")
+            continue
+        match = CMAKE_CXX_STANDARD_RE.search(
+            _active_cmake_lines(path.read_text(encoding="utf-8", errors="ignore"))
+        )
+        if not match or match.group(1) != str(expected):
+            actual = match.group(1) if match else "未设置"
+            errors.append(f"{rel} 的 C++ 标准应为 {expected}，实际为 {actual}")
+
+    for path in governed_cmake_files(root, rules):
+        for actual in sorted(_declared_cxx_standards(path.read_text(encoding="utf-8", errors="ignore"))):
+            valid = _standard_is_at_least(actual, expected)
+            if valid is False:
+                errors.append(
+                    f"C++ 标准降级：{path.relative_to(root)} 声明 {actual}，最低必须为 {expected}"
+                )
+            elif valid is None:
+                errors.append(
+                    f"C++ 标准无法静态确认：{path.relative_to(root)} 声明 {actual}，"
+                    f"必须显式使用不低于 {expected} 的标准"
+                )
+
+
+def validate_qt_boundaries(root: Path, rules: dict, errors: list[str]) -> None:
+    seen: set[Path] = set()
+    for rel in rules.get("qt_forbidden_roots", []):
+        for path in source_files(root / rel, root, rules) or []:
+            if path in seen:
+                continue
+            seen.add(path)
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            if QT_INCLUDE_RE.search(text):
+                errors.append(f"后台或内层出现 Qt 头文件：{path.relative_to(root)}")
+            if (path.name == "CMakeLists.txt" or path.suffix.lower() == ".cmake") and QT_LINK_RE.search(text):
+                errors.append(f"后台或内层出现 Qt6 链接：{path.relative_to(root)}")
+
+
+def validate_reverse_dependencies(root: Path, rules: dict, errors: list[str]) -> None:
+    for item in rules.get("reverse_dependency_rules", []):
+        source_root = root / item["from"]
+        if not source_root.exists():
+            continue
+        for path in source_root.rglob("CMakeLists.txt"):
+            if is_generally_excluded(path, root, rules):
+                continue
+            text = _active_cmake_lines(path.read_text(encoding="utf-8", errors="ignore"))
+            for forbidden in item.get("forbidden_paths", []):
+                patterns = [
+                    f"../{forbidden}",
+                    f"${{CMAKE_SOURCE_DIR}}/{forbidden}",
+                    f"${{PROJECT_SOURCE_DIR}}/{forbidden}",
+                ]
+                if any(pattern in text for pattern in patterns):
+                    errors.append(
+                        f"反向目录依赖：{path.relative_to(root)} 不得引用 {forbidden}/"
+                    )
+
+
+def validate(root: Path, rules: dict) -> list[str]:
+    errors: list[str] = []
+    validate_cxx_standard(root, rules, errors)
+    validate_qt_boundaries(root, rules, errors)
+    validate_reverse_dependencies(root, rules, errors)
+    return errors
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--root", default=".")
+    args = parser.parse_args()
+    root = Path(args.root).resolve()
+    errors = validate(root, load_rules(root))
+    if errors:
+        print("架构边界门禁失败：")
+        for error in errors:
+            print(f"- {error}")
+        return 1
+    print("架构边界门禁通过：C++20、后台无 Qt 与源码/进程依赖方向符合 D1/D2。")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

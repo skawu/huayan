@@ -8,6 +8,7 @@ import json
 import re
 import subprocess
 import sys
+import textwrap
 from pathlib import Path
 
 
@@ -222,6 +223,173 @@ def validate_manifest(root: Path, errors: list[str]) -> None:
             errors.append(f"manifest 未登记治理不变量：{invariant}")
 
 
+def _find_forbidden_json_keys(value: object, forbidden: set[str], path: str = "$") -> list[str]:
+    found: list[str] = []
+    if isinstance(value, dict):
+        for key, child in value.items():
+            child_path = f"{path}.{key}"
+            if key in forbidden:
+                found.append(child_path)
+            found.extend(_find_forbidden_json_keys(child, forbidden, child_path))
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            found.extend(_find_forbidden_json_keys(child, forbidden, f"{path}[{index}]"))
+    return found
+
+
+def _fenced_blocks(text: str) -> list[str]:
+    blocks: list[str] = []
+    marker: str | None = None
+    current: list[str] = []
+    for line in text.splitlines():
+        stripped = line.lstrip()
+        prefix = stripped[:3]
+        if marker is None and prefix in {"```", "~~~"}:
+            marker = prefix
+            current = []
+            continue
+        if marker is not None and stripped.startswith(marker):
+            blocks.append("\n".join(current))
+            marker = None
+            current = []
+            continue
+        if marker is not None:
+            current.append(line)
+    return blocks
+
+
+SCHEMA_TYPES = {"null", "boolean", "object", "array", "number", "string", "integer"}
+SCHEMA_KEYWORDS = {
+    "$ref", "type", "properties", "allOf", "anyOf", "oneOf", "$defs", "definitions",
+}
+
+
+def _looks_like_schema_mapping(value: dict) -> bool:
+    keys = set(value)
+    if "$schema" in keys and keys.intersection(SCHEMA_KEYWORDS):
+        return True
+    return value.get("type") in SCHEMA_TYPES and isinstance(value.get("properties"), dict)
+
+
+def _mapping_has_instance_signature(value: dict, signatures: list[list[str]]) -> bool:
+    keys = set(value)
+    return any(set(group).issubset(keys) for group in signatures)
+
+
+def _json_value_contains_instance(
+    value: object,
+    signatures: list[list[str]],
+    *,
+    root: bool = True,
+) -> bool:
+    if isinstance(value, dict):
+        if _mapping_has_instance_signature(value, signatures):
+            return True
+        if root and _looks_like_schema_mapping(value):
+            return False
+        return any(
+            _json_value_contains_instance(child, signatures, root=False)
+            for child in value.values()
+        )
+    if isinstance(value, list):
+        return any(
+            _json_value_contains_instance(child, signatures, root=False)
+            for child in value
+        )
+    return False
+
+
+def _yaml_root_keys(text: str) -> set[str]:
+    keys: set[str] = set()
+    for line in textwrap.dedent(text).splitlines():
+        if not line or line.isspace() or line.lstrip().startswith("#"):
+            continue
+        if line[:1].isspace():
+            continue
+        match = re.match(r"^[\"']?([^:\"']+?)[\"']?\s*:", line)
+        if match:
+            keys.add(match.group(1).strip())
+    return keys
+
+
+def _has_serialized_key(text: str, key: str) -> bool:
+    if f'"{key}"' in text or f"'{key}'" in text:
+        return True
+    return re.search(rf"(?m)^\s*{re.escape(key)}\s*:", text) is not None
+
+
+def _contains_project_document_instance(text: str, signatures: list[list[str]]) -> bool:
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        parsed = None
+    if parsed is not None:
+        return _json_value_contains_instance(parsed, signatures)
+
+    root_keys = _yaml_root_keys(text)
+    if root_keys:
+        if any(set(group).issubset(root_keys) for group in signatures):
+            return True
+        if "$schema" in root_keys and root_keys.intersection(SCHEMA_KEYWORDS):
+            return False
+        if {"type", "properties"}.issubset(root_keys):
+            return False
+
+    return any(
+        all(_has_serialized_key(text, key) for key in group)
+        for group in signatures
+    )
+
+
+def validate_project_document_redline(root: Path, rules: dict, errors: list[str]) -> None:
+    policy = rules.get("project_document_redline", {})
+    if not policy:
+        errors.append("缺少 ProjectDocument 文档红线配置")
+        return
+
+    schema_path = root / policy.get("schema_path", "schemas/project-document.schema.json")
+    if not schema_path.exists():
+        errors.append(f"缺少 ProjectDocument 唯一机器事实源：{schema_path.relative_to(root)}")
+    else:
+        try:
+            schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            errors.append(f"ProjectDocument Schema 无法解析：{exc}")
+        else:
+            forbidden = set(policy.get("forbidden_schema_keys", ["examples"]))
+            for location in _find_forbidden_json_keys(schema, forbidden):
+                errors.append(f"ProjectDocument Schema 禁止出现示例键：{location}")
+
+    signatures = policy.get("instance_signatures", [])
+    forbidden_names = set(policy.get("forbidden_path_names", ["fixture", "fixtures"]))
+    suffixes = set(policy.get("formal_doc_suffixes", [".md", ".json", ".yaml", ".yml"]))
+
+    formal_roots = [
+        root / "docs" / locale
+        for locale in rules.get("locales", {})
+    ]
+    formal_roots.extend(
+        root / rel
+        for rel in policy.get("additional_formal_doc_roots", [])
+    )
+    seen_roots: set[Path] = set()
+    for formal_root in formal_roots:
+        formal_root = formal_root.resolve()
+        if formal_root in seen_roots or not formal_root.exists():
+            continue
+        seen_roots.add(formal_root)
+        for path in sorted(formal_root.rglob("*")):
+            if not path.is_file() or path.suffix.lower() not in suffixes:
+                continue
+            rel = path.relative_to(root)
+            if any(part.lower() in forbidden_names for part in rel.parts):
+                errors.append(f"正式文档目录禁止存放测试夹具：{rel}")
+            text = path.read_text(encoding="utf-8")
+            samples = _fenced_blocks(text) if path.suffix.lower() == ".md" else [text]
+            if any(_contains_project_document_instance(sample, signatures) for sample in samples):
+                errors.append(f"正式文档禁止包含 ProjectDocument 完整或局部实例：{rel}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", default=".")
@@ -240,13 +408,14 @@ def main() -> int:
     validate_target_docs(root, rules, errors)
     validate_governance_controls(root, rules, errors)
     validate_manifest(root, errors)
+    validate_project_document_redline(root, rules, errors)
 
     if errors:
         print("文档门禁失败：")
         for error in errors:
             print(f"- {error}")
         return 1
-    print("文档门禁通过：目录、状态本地化、统一文档外壳与治理不变量均符合 V7.1。")
+    print("文档门禁通过：目录、状态本地化、统一文档外壳、治理不变量与 ProjectDocument 无实例红线均符合 V7.1。")
     return 0
 
 
