@@ -72,6 +72,25 @@ P0_STATUS_DISPLAY = {
     "missing": "缺失",
     "blocked": "受阻",
 }
+P0_SOURCE_PLAN = "HY-DOC-GOV-001@7.1"
+P0_REQUIRED = {
+    "P0-GOV": ["文档治理标准", "信息架构", "分类存放规则", "事实源登记表", "术语表"],
+    "P0-ENG": ["生命周期裁剪", "配置管理", "质量保证", "风险管理"],
+    "P0-PROD": ["产品定义", "产品边界", "角色", "能力地图"],
+    "P0-BIZ": ["场景架构总览", "业务架构总览"],
+    "P0-REQ": ["利益相关方需求", "系统需求", "软件需求", "质量属性需求", "安全需求"],
+    "P0-ARCH-VIEWS": ["架构说明总览", "系统上下文", "逻辑视图", "运行视图", "数据视图", "集成视图", "部署视图"],
+    "P0-ARCH-CORE": ["模型驱动核心架构", "Designer架构", "Runtime架构", "服务目录"],
+    "P0-SWD": ["工程文档模型", "模型资产", "Designer核心详细设计", "Runtime核心详细设计"],
+    "P0-DEV": ["开发者快速开始", "本地构建测试", "源码边界"],
+    "P0-SEC": ["安全适用性", "安全开发生命周期", "威胁模型", "依赖与许可证基线"],
+    "P0-OPS": ["部署总览", "安装", "配置", "升级回滚", "故障诊断"],
+    "P0-UX": ["体验原则", "设计系统", "Designer交互设计入口", "Runtime交互设计入口"],
+    "P0-VV": ["验证确认策略", "系统测试规格", "用户验收规格", "L0-L6追踪矩阵"],
+    "P0-REL": ["版本策略", "兼容策略", "支持策略", "发布门禁"],
+    "P0-USER": ["用户文档总览", "Designer用户指南", "Runtime操作指南"],
+    "P0-NAV": ["docs总入口", "各角色阅读路径"],
+}
 
 OWNER_BY_CATEGORY = {
     "00-文档治理": "documentation-governance-owner",
@@ -247,10 +266,35 @@ def validate_ledger_coverage(
 
     duplicates = sorted(path for path, count in Counter(ledger_paths).items() if count > 1)
     errors.extend(f"迁移台账 source_path 重复：{path}" for path in duplicates)
-    current_paths = {str(row["source_path"]) for row in rows}
-    registered_paths = set(ledger_paths)
+    current_by_path = {str(row["source_path"]): row for row in rows}
+    ledger_by_path = {
+        item["source_path"]: item
+        for file_rows in rows_by_file.values()
+        for item in file_rows
+    }
+    current_paths = set(current_by_path)
+    registered_paths = set(ledger_by_path)
     for path in sorted(current_paths - registered_paths):
         errors.append(f"文档资产未登记到迁移台账：{path}")
+    for path in sorted(registered_paths - current_paths):
+        errors.append(f"迁移台账存在已失效资产：{path}")
+
+    immutable_fields = (
+        "file_type",
+        "size_bytes",
+        "sha256",
+        "source_zone",
+        "authority_state",
+    )
+    for path in sorted(current_paths & registered_paths):
+        current = current_by_path[path]
+        registered = ledger_by_path[path]
+        for field in immutable_fields:
+            if str(registered.get(field, "")) != str(current[field]):
+                errors.append(
+                    f"迁移台账盘点字段漂移：{path} {field} "
+                    f"登记={registered.get(field, '')!r} 当前={current[field]!r}"
+                )
 
     if ledger_path.is_dir():
         index_path = ledger_path.parent / "migration-ledger-index.csv"
@@ -273,21 +317,41 @@ def validate_ledger_coverage(
     return errors
 
 
+def _inline_list(body: str, field: str) -> tuple[list[str] | None, str | None]:
+    match = re.search(rf"(?m)^    {field}: \\[(.*)\\]$", body)
+    if not match:
+        return None, f"缺少或未使用行内列表字段：{field}"
+    raw = match.group(1).strip()
+    if not raw:
+        return [], None
+    values = [item.strip().strip('"').strip("'") for item in raw.split(",")]
+    if any(not item for item in values):
+        return None, f"列表字段含空项：{field}"
+    if len(values) != len(set(values)):
+        return None, f"列表字段含重复项：{field}"
+    return values, None
+
+
 def validate_p0_coverage(path: Path) -> list[str]:
     if not path.exists():
         return [f"缺少 P0 必备文档覆盖矩阵：{path}"]
     text = path.read_text(encoding="utf-8")
+    errors: list[str] = []
+    source_plan = re.search(r'(?m)^source_plan: "?([^"\\n]+)"?$', text)
+    if not source_plan or source_plan.group(1) != P0_SOURCE_PLAN:
+        errors.append(f"P0 覆盖矩阵 source_plan 必须为 {P0_SOURCE_PLAN}")
+
     matches = list(
         re.finditer(
-            r"(?ms)^  - id: (?P<id>P0-[A-Z-]+)\n(?P<body>.*?)(?=^  - id: |\Z)",
+            r"(?ms)^  - id: (?P<id>P0-[A-Z-]+)\\n(?P<body>.*?)(?=^  - id: |\\Z)",
             text,
         )
     )
     actual_ids = {match.group("id") for match in matches}
-    errors = [
+    errors.extend(
         f"P0 覆盖矩阵缺少条目：{item}"
         for item in sorted(P0_IDS - actual_ids)
-    ]
+    )
     errors.extend(
         f"P0 覆盖矩阵存在未知条目：{item}"
         for item in sorted(actual_ids - P0_IDS)
@@ -296,12 +360,38 @@ def validate_p0_coverage(path: Path) -> list[str]:
         item_id = match.group("id")
         body = match.group("body")
         values: dict[str, str] = {}
-        for field in ("target_category", "owner", "status", "display_status", "batch"):
+        for field in ("name", "target_category", "owner", "status", "display_status", "batch"):
             item = re.search(rf"(?m)^    {field}: (.+)$", body)
             if not item:
                 errors.append(f"P0 覆盖矩阵 {item_id} 缺少字段：{field}")
             else:
                 values[field] = item.group(1).strip()
+                if not values[field]:
+                    errors.append(f"P0 覆盖矩阵 {item_id} 字段为空：{field}")
+
+        lists: dict[str, list[str]] = {}
+        for field in ("required", "evidence", "missing"):
+            parsed, error = _inline_list(body, field)
+            if error:
+                errors.append(f"P0 覆盖矩阵 {item_id} {error}")
+            elif parsed is not None:
+                lists[field] = parsed
+
+        required = lists.get("required")
+        expected_required = P0_REQUIRED.get(item_id)
+        if required is not None and expected_required is not None and required != expected_required:
+            errors.append(f"P0 覆盖矩阵 {item_id} required 与 V7.1 来源计划不一致")
+
+        missing = lists.get("missing")
+        evidence = lists.get("evidence")
+        if required is not None and missing is not None:
+            unknown_missing = sorted(set(missing) - set(required))
+            if unknown_missing:
+                errors.append(
+                    f"P0 覆盖矩阵 {item_id} missing 不属于 required："
+                    + ", ".join(unknown_missing)
+                )
+
         status = values.get("status")
         if status and status not in P0_STATUS_DISPLAY:
             errors.append(f"P0 覆盖矩阵 {item_id} 状态码非法：{status}")
@@ -310,6 +400,21 @@ def validate_p0_coverage(path: Path) -> list[str]:
                 f"P0 覆盖矩阵 {item_id} 状态未本地化："
                 f"{status} 应显示“{P0_STATUS_DISPLAY[status]}”"
             )
+
+        if status == "covered" and (
+            missing is None or missing or evidence is None or not evidence
+        ):
+            errors.append(f"P0 覆盖矩阵 {item_id} covered 必须有证据且无缺口")
+        elif status == "partial" and (
+            missing is None or not missing or evidence is None or not evidence
+        ):
+            errors.append(f"P0 覆盖矩阵 {item_id} partial 必须同时有证据和缺口")
+        elif status == "missing" and required is not None and (
+            evidence is None or evidence or missing is None or missing != required
+        ):
+            errors.append(f"P0 覆盖矩阵 {item_id} missing 必须无证据且缺口等于 required")
+        elif status == "blocked" and (missing is None or not missing):
+            errors.append(f"P0 覆盖矩阵 {item_id} blocked 必须列出缺口")
     return errors
 
 
