@@ -32,10 +32,10 @@ items:
     required: [产品定义, 产品边界, 角色, 能力地图]
     target_category: 02-产品定义
     owner: product-owner
-    status: missing
-    display_status: 缺失
-    evidence: []
-    missing: [产品定义, 产品边界, 角色, 能力地图]
+    status: covered
+    display_status: 已覆盖
+    evidence: [HY-PROD-DEF-001, HY-PROD-BOUND-001, HY-PROD-ROLE-001, HY-PROD-CAP-001]
+    missing: []
     batch: C3
   - id: P0-BIZ
     name: 场景与业务架构

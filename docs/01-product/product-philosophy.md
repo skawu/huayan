@@ -1,59 +1,9 @@
-# Huayan Product Philosophy
+# 迁移说明：Huayan 产品理念
 
-## Huayan 不是什么
+稳定的产品定位和原则已收敛至 [Huayan 产品定义](../zh-CN/02-产品定义/Huayan产品定义.md)，边界见 [产品边界与非目标](../zh-CN/02-产品定义/产品边界与非目标.md)。
 
-Huayan 不是：
+Qt/QML、Runtime、服务和源码边界属于架构事实，应读取已生效 ADR、代码和构建配置；视觉与体验原则由后续体验设计事实源负责。
 
-- 传统 SCADA 页面编辑器
-- 后台管理系统
-- 工业风 Web UI
-- Electron 外壳
-- 配置工具集合
-- 大而全工业平台
+本文不再承担当前产品或架构事实源职责，旧内容仅通过 Git 历史保留。
 
-## Huayan 是什么
-
-Huayan 是：
-
-```text
-模型驱动的分布式工业应用平台
-```
-
-核心方向：
-
-- Runtime First
-- 本地优先
-- 工业可信度
-- Scene Runtime
-- Industrial Runtime
-- DataFlow / EventFlow
-- Qt/QML Industrial UX
-
-## 为什么坚持 Qt/QML
-
-因为 Runtime 是工业运行空间，而不是浏览器页面。
-
-Qt/QML 更适合：
-
-- GPU Runtime
-- Scene Runtime
-- 工业状态表达
-- 本地运行
-- 大屏
-- 视频融合
-- 工业动画
-- 低延迟交互
-
-## 为什么强调工业可信度
-
-工业软件的第一印象极其重要。
-
-工业可信度来自：
-
-- 工业资产
-- 工业状态表达
-- Runtime 气质
-- 工业场景
-- 工业 UX
-
-而不是深色主题。
+迁移任务：GitHub Issue #986。
