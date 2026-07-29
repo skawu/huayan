@@ -6,6 +6,7 @@ architecture_phase_issue: "#942"
 governance_phase_issue: "#965"
 engineering_management_phase_issue: "#969"
 product_definition_phase_issue: "#986"
+scenario_business_phase_issue: "#988"
 migration_mode: true
 canonical_human_source_locale: zh-CN
 machine_sources:
@@ -139,6 +140,16 @@ topics:
   - topic: product-capability-map
     doc_id: HY-PROD-CAP-001
     source_path: docs/zh-CN/02-产品定义/产品能力地图.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: product-scenario-architecture
+    doc_id: HY-PROD-SCENE-001
+    source_path: docs/zh-CN/02-产品定义/场景架构总览.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: product-business-architecture
+    doc_id: HY-PROD-BIZ-001
+    source_path: docs/zh-CN/02-产品定义/业务架构总览.md
     lifecycle_code: effective
     canonical: true
   - topic: build-system-design
