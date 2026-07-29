@@ -1,0 +1,11 @@
+{
+  "serviceName": "hy-service-adapter-opcua",
+  "adapter": {
+    "opcua": {
+      "endpointUrl": "",
+      "reconnectIntervalSec": 10,
+      "logLevel": "info"
+    }
+  },
+  "healthCheckEnabled": true
+}

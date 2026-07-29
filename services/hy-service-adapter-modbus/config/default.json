@@ -1,0 +1,13 @@
+{
+  "serviceName": "hy-service-adapter-modbus",
+  "adapter": {
+    "modbus": {
+      "deviceHost": "",
+      "slaveId": 1,
+      "mode": "tcp",
+      "reconnectIntervalSec": 10,
+      "logLevel": "info"
+    }
+  },
+  "healthCheckEnabled": true
+}

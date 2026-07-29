@@ -1,0 +1,10 @@
+{
+  "serviceName": "hy-service-runtime-monitor",
+  "runtime": {
+    "monitor": {
+      "storageRoot": "/userdata/huayan/runtime/monitor",
+      "logLevel": "info"
+    }
+  },
+  "healthCheckEnabled": true
+}

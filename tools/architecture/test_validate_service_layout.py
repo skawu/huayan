@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+import validate_service_layout
+
+
+class ServiceLayoutValidationTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        services = self.root / "services"
+        services.mkdir(parents=True)
+        (services / "CMakeLists.txt").write_text(
+            "\n".join(
+                f"add_subdirectory({name})"
+                for name in validate_service_layout.TARGET_SERVICE_UNITS
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        for name in validate_service_layout.TARGET_SERVICE_UNITS:
+            service_dir = services / name
+            (service_dir / "src").mkdir(parents=True)
+            (service_dir / "config").mkdir(parents=True)
+            (service_dir / "src/main.cpp").write_text(
+                "int main() { return 0; }\n", encoding="utf-8"
+            )
+            (service_dir / "CMakeLists.txt").write_text(
+                f"add_executable({name} src/main.cpp)\n"
+                f"install(TARGETS {name} RUNTIME DESTINATION bin)\n",
+                encoding="utf-8",
+            )
+            (service_dir / "config/default.json").write_text(
+                json.dumps({"serviceName": name}, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+
+    def tearDown(self) -> None:
+        self.temp.cleanup()
+
+    def validate(self) -> list[str]:
+        return validate_service_layout.validate(self.root)
+
+    def test_valid_layout_passes(self) -> None:
+        self.assertEqual([], self.validate())
+
+    def test_extra_service_directory_fails(self) -> None:
+        (self.root / "services/hy-action-service").mkdir()
+        self.assertTrue(any("legacy 服务物理目录" in error for error in self.validate()))
+
+    def test_unapproved_cmake_subdirectory_fails(self) -> None:
+        cmake = self.root / "services/CMakeLists.txt"
+        cmake.write_text(
+            cmake.read_text(encoding="utf-8")
+            + "add_subdirectory(hy-service-runtime-action)\n",
+            encoding="utf-8",
+        )
+        self.assertTrue(any("未获 ADR-HY-007 批准" in error for error in self.validate()))
+
+    def test_wrong_executable_target_fails(self) -> None:
+        name = validate_service_layout.TARGET_SERVICE_UNITS[0]
+        (self.root / f"services/{name}/CMakeLists.txt").write_text(
+            "add_executable(wrong-name src/main.cpp)\n"
+            f"install(TARGETS {name} RUNTIME DESTINATION bin)\n",
+            encoding="utf-8",
+        )
+        self.assertTrue(any("未创建同名可执行 target" in error for error in self.validate()))
+
+    def test_missing_install_target_fails(self) -> None:
+        name = validate_service_layout.TARGET_SERVICE_UNITS[0]
+        (self.root / f"services/{name}/CMakeLists.txt").write_text(
+            f"add_executable({name} src/main.cpp)\n", encoding="utf-8"
+        )
+        self.assertTrue(any("未安装同名 target" in error for error in self.validate()))
+
+    def test_wrong_service_name_fails(self) -> None:
+        name = validate_service_layout.TARGET_SERVICE_UNITS[0]
+        (self.root / f"services/{name}/config/default.json").write_text(
+            json.dumps({"serviceName": "wrong-name"}) + "\n", encoding="utf-8"
+        )
+        self.assertTrue(any("serviceName 应为" in error for error in self.validate()))
+
+
+class RepositoryServiceLayoutTests(unittest.TestCase):
+    def test_repository_layout_matches_adr_hy_007(self) -> None:
+        root = Path(__file__).resolve().parents[2]
+        self.assertEqual([], validate_service_layout.validate(root))
+
+
+if __name__ == "__main__":
+    unittest.main()
