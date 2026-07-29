@@ -6,8 +6,9 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import io
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 
@@ -36,6 +37,14 @@ FIELDNAMES = [
     "decision_state",
     "reason",
 ]
+INDEX_FIELDNAMES = ["file", "source_zone", "row_count", "sha256"]
+IMMUTABLE_LEDGER_FIELDS = (
+    "file_type",
+    "size_bytes",
+    "sha256",
+    "source_zone",
+    "authority_state",
+)
 REQUIRED_LEDGER_VALUES = {
     "source_path",
     "sha256",
@@ -231,6 +240,209 @@ def inventory_rows(root: Path) -> list[dict[str, object]]:
     return rows
 
 
+def _read_csv(path: Path, fieldnames: list[str]) -> tuple[list[dict[str, str]], list[str]]:
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        reader = csv.DictReader(stream)
+        missing = [field for field in fieldnames if field not in (reader.fieldnames or [])]
+        if missing:
+            return [], [f"{path.name} 缺少字段：{', '.join(missing)}"]
+        return list(reader), []
+
+
+def _render_csv(rows: list[dict[str, object]], fieldnames: list[str]) -> bytes:
+    buffer = io.StringIO(newline="")
+    writer = csv.DictWriter(buffer, fieldnames=fieldnames, lineterminator="\r\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    return buffer.getvalue().encode("utf-8-sig")
+
+
+def _sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def refresh_ledger(
+    rows: list[dict[str, object]],
+    ledger_path: Path,
+    *,
+    tracking_issue: str | None = None,
+    new_reason: str | None = None,
+    dry_run: bool = False,
+) -> tuple[dict[str, int], list[str]]:
+    """安全刷新迁移台账的机器盘点字段并同步分片索引。
+
+    人工裁决字段保持不变。新增资产只有在显式提供 tracking_issue 与
+    new_reason 时才会登记，并保持 pending/inventoried 状态。
+    """
+
+    summary = {"updated": 0, "moved": 0, "added": 0, "files_changed": 0}
+    errors: list[str] = []
+    if not ledger_path.exists():
+        return summary, [f"缺少已提交迁移台账：{ledger_path}"]
+
+    files = sorted(ledger_path.glob("ledger-*.csv")) if ledger_path.is_dir() else [ledger_path]
+    if not files:
+        return summary, [f"迁移台账目录没有 ledger-*.csv 分片：{ledger_path}"]
+
+    rows_by_file: dict[str, list[dict[str, str]]] = {}
+    original_bytes: dict[str, bytes] = {}
+    path_locations: dict[str, str] = {}
+    shard_zones: dict[str, str] = {}
+
+    for file in files:
+        file_rows, read_errors = _read_csv(file, FIELDNAMES)
+        errors.extend(read_errors)
+        if read_errors:
+            continue
+        rows_by_file[file.name] = file_rows
+        original_bytes[file.name] = file.read_bytes()
+        zones = {item.get("source_zone", "") for item in file_rows}
+        if len(zones) != 1:
+            errors.append(f"迁移台账分片来源区域不唯一：{file.name}")
+        else:
+            shard_zones[file.name] = next(iter(zones))
+        for item in file_rows:
+            source_path = item.get("source_path", "")
+            if source_path in path_locations:
+                errors.append(f"迁移台账 source_path 重复：{source_path}")
+            else:
+                path_locations[source_path] = file.name
+
+    if errors:
+        return summary, errors
+
+    current_by_path = {str(row["source_path"]): row for row in rows}
+    missing_paths = sorted(set(current_by_path) - set(path_locations))
+    if missing_paths:
+        if not tracking_issue or not re.fullmatch(r"#[1-9][0-9]*", tracking_issue):
+            errors.append("登记新增资产必须显式提供合法 --tracking-issue（格式 #数字）")
+        if not new_reason or not new_reason.strip():
+            errors.append("登记新增资产必须显式提供非空 --new-reason")
+    if errors:
+        return summary, errors
+
+    refreshed_by_file: dict[str, list[dict[str, str]]] = {}
+    additions_by_zone: dict[str, list[dict[str, str]]] = defaultdict(list)
+
+    for file_name, file_rows in rows_by_file.items():
+        refreshed_rows: list[dict[str, str]] = []
+        for registered in file_rows:
+            source_path = registered["source_path"]
+            current = current_by_path.get(source_path)
+            if current is None:
+                refreshed_rows.append(dict(registered))
+                continue
+
+            updated = dict(registered)
+            changed = False
+            for field in IMMUTABLE_LEDGER_FIELDS:
+                value = str(current[field])
+                if updated.get(field, "") != value:
+                    updated[field] = value
+                    changed = True
+            if changed:
+                summary["updated"] += 1
+
+            target_zone = updated["source_zone"]
+            if target_zone != shard_zones[file_name]:
+                additions_by_zone[target_zone].append(updated)
+                summary["moved"] += 1
+            else:
+                refreshed_rows.append(updated)
+        refreshed_by_file[file_name] = refreshed_rows
+
+    for source_path in missing_paths:
+        current = current_by_path[source_path]
+        new_row = {field: str(current.get(field, "")) for field in FIELDNAMES}
+        new_row["tracking_issue"] = tracking_issue or ""
+        new_row["reason"] = (new_reason or "").strip()
+        new_row["validation_state"] = "inventoried"
+        new_row["decision_state"] = "pending"
+        additions_by_zone[new_row["source_zone"]].append(new_row)
+        summary["added"] += 1
+
+    zone_shards: dict[str, list[str]] = defaultdict(list)
+    for file_name, zone in shard_zones.items():
+        zone_shards[zone].append(file_name)
+    for zone, additions in additions_by_zone.items():
+        candidates = sorted(zone_shards.get(zone, []))
+        if not candidates:
+            errors.append(f"没有可承载 source_zone={zone} 的迁移台账分片")
+            continue
+        target_file = candidates[-1]
+        refreshed_by_file[target_file].extend(
+            sorted(additions, key=lambda item: item["source_path"])
+        )
+
+    if errors:
+        return summary, errors
+
+    all_paths = [
+        item["source_path"]
+        for file_rows in refreshed_by_file.values()
+        for item in file_rows
+    ]
+    duplicates = sorted(path for path, count in Counter(all_paths).items() if count > 1)
+    if duplicates:
+        return summary, [f"刷新后迁移台账 source_path 重复：{path}" for path in duplicates]
+
+    rendered_by_file = {
+        file_name: _render_csv(file_rows, FIELDNAMES)
+        for file_name, file_rows in refreshed_by_file.items()
+    }
+    changed_files = [
+        file_name
+        for file_name, data in rendered_by_file.items()
+        if original_bytes[file_name] != data
+    ]
+
+    index_path: Path | None = None
+    index_data: bytes | None = None
+    if ledger_path.is_dir():
+        index_path = ledger_path.parent / "migration-ledger-index.csv"
+        if not index_path.exists():
+            return summary, [f"缺少迁移台账分片索引：{index_path}"]
+        index_rows, index_errors = _read_csv(index_path, INDEX_FIELDNAMES)
+        if index_errors:
+            return summary, index_errors
+        index_names = [item["file"] for item in index_rows]
+        if len(index_names) != len(set(index_names)):
+            return summary, ["迁移台账分片索引 file 重复"]
+        if set(index_names) != set(refreshed_by_file):
+            return summary, ["迁移台账分片索引与实际文件集合不一致"]
+
+        refreshed_index: list[dict[str, object]] = []
+        for item in index_rows:
+            file_name = item["file"]
+            file_rows = refreshed_by_file[file_name]
+            zones = {row["source_zone"] for row in file_rows}
+            if len(zones) != 1:
+                return summary, [f"刷新后迁移台账分片来源区域不唯一：{file_name}"]
+            refreshed_index.append(
+                {
+                    "file": file_name,
+                    "source_zone": next(iter(zones)),
+                    "row_count": len(file_rows),
+                    "sha256": _sha256_bytes(rendered_by_file[file_name]),
+                }
+            )
+        index_data = _render_csv(refreshed_index, INDEX_FIELDNAMES)
+        if index_path.read_bytes() != index_data:
+            changed_files.append(index_path.name)
+
+    summary["files_changed"] = len(changed_files)
+    if dry_run:
+        return summary, []
+
+    for file in files:
+        data = rendered_by_file[file.name]
+        if file.read_bytes() != data:
+            file.write_bytes(data)
+    if index_path is not None and index_data is not None and index_path.read_bytes() != index_data:
+        index_path.write_bytes(index_data)
+    return summary, []
+
+
 def validate_ledger_coverage(
     rows: list[dict[str, object]],
     ledger_path: Path,
@@ -281,17 +493,10 @@ def validate_ledger_coverage(
         if state not in {"migrated", "closed"}:
             errors.append(f"迁移台账存在未闭环的已失效资产：{path}")
 
-    immutable_fields = (
-        "file_type",
-        "size_bytes",
-        "sha256",
-        "source_zone",
-        "authority_state",
-    )
     for path in sorted(current_paths & registered_paths):
         current = current_by_path[path]
         registered = ledger_by_path[path]
-        for field in immutable_fields:
+        for field in IMMUTABLE_LEDGER_FIELDS:
             if str(registered.get(field, "")) != str(current[field]):
                 errors.append(
                     f"迁移台账盘点字段漂移：{path} {field} "
@@ -452,6 +657,15 @@ def main() -> int:
         const=".github/documentation-restructuring/migration-ledger",
         help="校验当前资产已被提交台账覆盖；可选指定台账路径",
     )
+    parser.add_argument(
+        "--refresh-ledger",
+        nargs="?",
+        const=".github/documentation-restructuring/migration-ledger",
+        help="安全刷新台账机器盘点字段；可选指定台账路径",
+    )
+    parser.add_argument("--tracking-issue", help="登记新增资产时使用的 GitHub Issue（#数字）")
+    parser.add_argument("--new-reason", help="登记新增资产时使用的治理原因")
+    parser.add_argument("--dry-run", action="store_true", help="只报告台账变更，不写文件")
     args = parser.parse_args()
 
     root = Path(args.root).resolve()
@@ -469,6 +683,36 @@ def main() -> int:
     except ValueError:
         display_output = output
     print(f"文档清单：{len(rows)} 项 -> {display_output}")
+
+    if args.refresh_ledger:
+        ledger_path = (root / args.refresh_ledger).resolve()
+        summary, errors = refresh_ledger(
+            rows,
+            ledger_path,
+            tracking_issue=args.tracking_issue,
+            new_reason=args.new_reason,
+            dry_run=args.dry_run,
+        )
+        print(
+            "迁移台账刷新计划："
+            f"更新 {summary['updated']} 项，跨分片移动 {summary['moved']} 项，"
+            f"新增 {summary['added']} 项，涉及 {summary['files_changed']} 个文件。"
+        )
+        if errors:
+            print("迁移台账刷新失败：")
+            for error in errors:
+                print(f"- {error}")
+            return 1
+        if args.dry_run:
+            print("dry-run：未写入迁移台账。")
+            return 0
+        coverage_errors = validate_ledger_coverage(rows, ledger_path)
+        if coverage_errors:
+            print("迁移台账刷新后校验失败：")
+            for error in coverage_errors:
+                print(f"- {error}")
+            return 1
+        print("迁移台账刷新完成并通过覆盖校验。")
 
     if args.check_ledger:
         ledger_path = (root / args.check_ledger).resolve()
