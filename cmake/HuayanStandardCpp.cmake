@@ -9,7 +9,8 @@
 include_guard(GLOBAL)
 
 # Source roots that must remain Qt-free. Kept in sync with the static boundary
-# gate so the configure-time check and the source-tree scan agree.
+# gate (tools/build/huayan_build/boundary.py + tools/architecture/boundaries.json)
+# so the configure-time check and the source-tree scan agree.
 set(HUAYAN_STDCPP_ROOTS
     "src/foundation"
     "src/domain"
@@ -28,8 +29,18 @@ set(HUAYAN_STDCPP_ROOTS
     "services"
     CACHE INTERNAL "Source roots that must remain pure standard C++ (no Qt)")
 
+# Roots that live *under* a HUAYAN_STDCPP_ROOTS entry but are legitimately
+# Qt-bearing. These mirror the `qt_legacy_exceptions` list in
+# tools/build/huayan_build/boundary.py so both gates exempt the same paths.
+# `src/storage/rustfs` is a Qt-backed object-storage adapter (QFile/QDir) that
+# lives under the otherwise std-C++ `src/storage` root.
+set(HUAYAN_STDCPP_ROOT_EXCEPTIONS
+    "src/storage/rustfs"
+    CACHE INTERNAL "Sub-paths under HUAYAN_STDCPP_ROOTS that are allowed to use Qt")
+
 # huayan_is_under_stdcpp(<dir> <out-var>)
-# TRUE when <dir> is located under one of HUAYAN_STDCPP_ROOTS.
+# TRUE when <dir> is located under one of HUAYAN_STDCPP_ROOTS and NOT under a
+# HUAYAN_STDCPP_ROOT_EXCEPTIONS entry.
 function(huayan_is_under_stdcpp DIR OUT)
     set(_res FALSE)
     get_filename_component(_dir_abs "${DIR}" ABSOLUTE)
@@ -39,6 +50,14 @@ function(huayan_is_under_stdcpp DIR OUT)
             set(_res TRUE)
         endif()
     endforeach()
+    if(_res)
+        foreach(_x ${HUAYAN_STDCPP_ROOT_EXCEPTIONS})
+            if(_dir_abs MATCHES "(^|/)${_x}(/|$)")
+                set(_res FALSE)
+                break()
+            endif()
+        endforeach()
+    endif()
     set(${OUT} ${_res} PARENT_SCOPE)
 endfunction()
 
