@@ -1,0 +1,64 @@
+{
+  "schema_version": "1.0",
+  "cxx_standard": "20",
+  "cxx_standard_files": [
+    "CMakeLists.txt",
+    "sdk/cpp/CMakeLists.txt"
+  ],
+  "qt_forbidden_roots": [
+    "services",
+    "src/foundation",
+    "src/domain",
+    "src/application",
+    "src/runtime",
+    "src/gateways",
+    "src/protocols",
+    "src/storage",
+    "src/infrastructure",
+    "src/adapters",
+    "src/platform",
+    "src/model",
+    "src/messaging",
+    "src/tags",
+    "src/binding"
+  ],
+  "qt_legacy_exceptions": [
+    "src/common",
+    "src/iec61499",
+    "src/storage/rustfs"
+  ],
+  "reverse_dependency_rules": [
+    {
+      "from": "src",
+      "forbidden_paths": [
+        "apps",
+        "services"
+      ]
+    },
+    {
+      "from": "services",
+      "forbidden_paths": [
+        "apps"
+      ]
+    }
+  ],
+  "source_suffixes": [
+    ".h",
+    ".hh",
+    ".hpp",
+    ".hxx",
+    ".c",
+    ".cc",
+    ".cpp",
+    ".cxx",
+    ".cmake"
+  ],
+  "excluded_path_names": [
+    "build",
+    "dependence",
+    "depends",
+    "thirdpart",
+    "third_party",
+    ".git"
+  ]
+}
