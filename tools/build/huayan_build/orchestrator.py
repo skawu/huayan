@@ -854,6 +854,14 @@ def run_pipeline(recipe_name: str, runner=None, probe=None, verbose: bool = Fals
         else:
             stage.fail(error, log)
             log_mod.fail(stage.name)
+            # Surface the underlying tool output (e.g. CMake configure/build
+            # errors) so CI logs capture the real root cause instead of just
+            # the stage name. This is also the evidence the delivery report
+            # relies on.
+            if log:
+                log_mod.info("---- 阶段输出开始 ----")
+                log_mod.info(log)
+                log_mod.info("---- 阶段输出结束 ----")
             ok = False
         ctx.report.stages = [s.to_dict() for s in ctx.stages]
         if not ok:
