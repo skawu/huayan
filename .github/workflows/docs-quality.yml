@@ -1,33 +1,11 @@
 name: 文档质量门禁
 
+# 台账覆盖校验枚举全仓文档资产，因此该工作流必须在所有 PR 和 main 推送上运行。
 on:
   pull_request:
-    paths:
-      - "docs/**"
-      - "schemas/project-document.schema.json"
-      - "schemas/project.schema.json"
-      - "schemas/project/project.schema.json"
-      - "tools/docs/**"
-      - "README*.md"
-      - "AGENTS.md"
-      - ".github/workflows/docs-quality.yml"
-      - ".github/CODEOWNERS"
-      - ".github/PULL_REQUEST_TEMPLATE.md"
-      - ".github/ISSUE_TEMPLATE/documentation-governance.yml"
   push:
     branches:
       - main
-    paths:
-      - "docs/**"
-      - "schemas/project-document.schema.json"
-      - "schemas/project.schema.json"
-      - "schemas/project/project.schema.json"
-      - "tools/docs/**"
-      - "README*.md"
-      - "AGENTS.md"
-      - ".github/CODEOWNERS"
-      - ".github/PULL_REQUEST_TEMPLATE.md"
-      - ".github/ISSUE_TEMPLATE/documentation-governance.yml"
 
 permissions:
   contents: read
@@ -50,8 +28,8 @@ jobs:
           python tools/docs/render_control_header.py --check
           python tools/docs/validate_docs.py --changed-base origin/main
 
-      - name: 生成迁移台账
-        run: python tools/docs/inventory.py
+      - name: 生成并核对迁移台账
+        run: python tools/docs/inventory.py --check-ledger
 
       - name: 保存迁移台账
         uses: actions/upload-artifact@v4

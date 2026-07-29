@@ -234,6 +234,7 @@
       "/docs/manifest.yaml",
       "/docs/zh-CN/00-文档治理/",
       "/tools/docs/",
+      "/.github/documentation-restructuring/",
       "/.github/workflows/docs-quality.yml",
       "/.github/CODEOWNERS",
       "/.github/PULL_REQUEST_TEMPLATE.md"

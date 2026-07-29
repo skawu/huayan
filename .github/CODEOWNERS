@@ -3,6 +3,7 @@
 /docs/manifest.yaml                         @skawu
 /docs/zh-CN/00-文档治理/                    @skawu
 /tools/docs/                                @skawu
+/.github/documentation-restructuring/       @skawu
 /.github/workflows/docs-quality.yml         @skawu
 /.github/CODEOWNERS                         @skawu
 /.github/PULL_REQUEST_TEMPLATE.md            @skawu

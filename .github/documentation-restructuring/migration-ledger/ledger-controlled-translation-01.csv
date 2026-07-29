@@ -1,0 +1,4 @@
+﻿source_path,file_type,size_bytes,sha256,source_zone,authority_state,disposition,target_category,target_path,canonical_topic,conflict_group,merge_sources,content_owner,approver,tracking_issue,migration_pr,validation_state,decision_state,reason
+docs/de-DE/README.md,md,1253,5fcaab380e359a83389f129c1e189b5dc065fe51453a0ed18a5f1f77dff39762,controlled-translation,derived-review,translation-review,,,,,,,,#932,,inventoried,pending,受控译文：核对源修订和翻译覆盖等级
+docs/en-US/README.md,md,1272,782f35b48008c406be0aa4dec989b154e5411dbf6e99278840a78c8b65eb1040,controlled-translation,derived-review,translation-review,,,,,,,,#932,,inventoried,pending,受控译文：核对源修订和翻译覆盖等级
+docs/ru-RU/README.md,md,1612,684f36e6bdbf70958c36fd83e098becff49855fbab700b6ea0d3a35f142fcd7d,controlled-translation,derived-review,translation-review,,,,,,,,#932,,inventoried,pending,受控译文：核对源修订和翻译覆盖等级
