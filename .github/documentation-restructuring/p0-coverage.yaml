@@ -113,10 +113,10 @@ items:
     required: [部署总览, 安装, 配置, 升级回滚, 故障诊断]
     target_category: 09-部署运维
     owner: operations-owner
-    status: missing
-    display_status: 缺失
-    evidence: []
-    missing: [部署总览, 安装, 配置, 升级回滚, 故障诊断]
+    status: covered
+    display_status: 已覆盖
+    evidence: [HY-OPS-OVR-001, HY-OPS-INSTALL-001, HY-OPS-CONFIG-001, HY-OPS-UPGRADE-001, HY-OPS-DIAG-001]
+    missing: []
     batch: C14
   - id: P0-UX
     name: 体验设计
