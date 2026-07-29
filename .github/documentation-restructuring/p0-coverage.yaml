@@ -62,10 +62,10 @@ items:
     required: [架构说明总览, 系统上下文, 逻辑视图, 运行视图, 数据视图, 集成视图, 部署视图]
     target_category: 04-系统架构
     owner: architecture-owner
-    status: partial
-    display_status: 部分覆盖
-    evidence: [ADR-HY-005, ADR-HY-006, ADR-HY-007, ADR-HY-008]
-    missing: [架构说明总览, 系统上下文, 逻辑视图, 运行视图, 数据视图, 集成视图, 部署视图]
+    status: covered
+    display_status: 已覆盖
+    evidence: [HY-ARCH-OVR-001, HY-ARCH-CTX-001, HY-ARCH-LOG-001, HY-ARCH-RUN-001, HY-ARCH-DATA-001, HY-ARCH-INT-001, HY-ARCH-DEP-001]
+    missing: []
     batch: C6
   - id: P0-ARCH-CORE
     name: 核心与子系统架构
