@@ -167,7 +167,7 @@ jobs:
           host: linux
           target: desktop
           arch: linux_gcc_64
-          modules: qtbase qtdeclarative qtquickcontrols2 qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
+          modules: qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
           cache: true
 
       - name: Install Ubuntu dependencies
@@ -218,7 +218,7 @@ jobs:
           host: windows
           target: desktop
           arch: win64_msvc2022_64
-          modules: qtbase qtdeclarative qtquickcontrols2 qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
+          modules: qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
           cache: true
 
       - name: Install dependencies
@@ -266,7 +266,7 @@ jobs:
           host: windows
           target: desktop
           arch: win64_mingw_64
-          modules: qtbase qtdeclarative qtquickcontrols2 qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
+          modules: qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
           cache: true
 
       - name: Install dependencies
