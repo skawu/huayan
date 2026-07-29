@@ -76,6 +76,57 @@ class InventoryTests(unittest.TestCase):
                 writer.writerows(rows)
             self.assertEqual([], validate_ledger_coverage(rows, ledger))
 
+    def test_ledger_content_fingerprint_drift_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "docs/README.md"
+            source.parent.mkdir(parents=True)
+            source.write_text("# Docs\n", encoding="utf-8")
+            rows = inventory_rows(root)
+            ledger = root / "ledger.csv"
+            with ledger.open("w", encoding="utf-8-sig", newline="") as stream:
+                writer = csv.DictWriter(stream, fieldnames=FIELDNAMES)
+                writer.writeheader()
+                writer.writerows(rows)
+            source.write_text("# Changed\n", encoding="utf-8")
+            errors = validate_ledger_coverage(inventory_rows(root), ledger)
+            self.assertTrue(any("sha256" in error for error in errors))
+            self.assertTrue(any("size_bytes" in error for error in errors))
+
+    def test_ledger_authority_and_zone_drift_fail(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "docs/00-project/legacy.md"
+            source.parent.mkdir(parents=True)
+            source.write_text("# Legacy\n", encoding="utf-8")
+            rows = inventory_rows(root)
+            rows[0]["authority_state"] = "canonical"
+            rows[0]["source_zone"] = "target-zh-CN"
+            ledger = root / "ledger.csv"
+            with ledger.open("w", encoding="utf-8-sig", newline="") as stream:
+                writer = csv.DictWriter(stream, fieldnames=FIELDNAMES)
+                writer.writeheader()
+                writer.writerows(rows)
+            errors = validate_ledger_coverage(inventory_rows(root), ledger)
+            self.assertTrue(any("authority_state" in error for error in errors))
+            self.assertTrue(any("source_zone" in error for error in errors))
+
+    def test_stale_ledger_row_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "docs/README.md"
+            source.parent.mkdir(parents=True)
+            source.write_text("# Docs\n", encoding="utf-8")
+            rows = inventory_rows(root)
+            source.unlink()
+            ledger = root / "ledger.csv"
+            with ledger.open("w", encoding="utf-8-sig", newline="") as stream:
+                writer = csv.DictWriter(stream, fieldnames=FIELDNAMES)
+                writer.writeheader()
+                writer.writerows(rows)
+            errors = validate_ledger_coverage(inventory_rows(root), ledger)
+            self.assertTrue(any("已失效资产" in error for error in errors))
+
     def test_split_ledger_directory_passes_coverage(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -119,6 +170,68 @@ class InventoryTests(unittest.TestCase):
             errors = validate_p0_coverage(path)
             self.assertTrue(any("缺少条目" in error for error in errors))
             self.assertTrue(any("状态未本地化" in error for error in errors))
+
+    def test_p0_matrix_requires_content_fields(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "p0.yaml"
+            path.write_text(
+                'source_plan: "HY-DOC-GOV-001@7.1"\n'
+                "items:\n"
+                "  - id: P0-GOV\n"
+                "    name: 文档治理基础\n"
+                "    target_category: 00-文档治理\n"
+                "    owner: documentation-governance-owner\n"
+                "    status: partial\n"
+                "    display_status: 部分覆盖\n"
+                "    batch: C1\n",
+                encoding="utf-8",
+            )
+            errors = validate_p0_coverage(path)
+            self.assertTrue(any("required" in error for error in errors))
+            self.assertTrue(any("evidence" in error for error in errors))
+            self.assertTrue(any("missing" in error for error in errors))
+
+    def test_p0_matrix_rejects_required_plan_drift(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "p0.yaml"
+            path.write_text(
+                'source_plan: "HY-DOC-GOV-001@7.1"\n'
+                "items:\n"
+                "  - id: P0-GOV\n"
+                "    name: 文档治理基础\n"
+                "    required: [错误条目]\n"
+                "    target_category: 00-文档治理\n"
+                "    owner: documentation-governance-owner\n"
+                "    status: partial\n"
+                "    display_status: 部分覆盖\n"
+                "    evidence: [HY-DOC-GOV-001]\n"
+                "    missing: [错误条目]\n"
+                "    batch: C1\n",
+                encoding="utf-8",
+            )
+            errors = validate_p0_coverage(path)
+            self.assertTrue(any("来源计划不一致" in error for error in errors))
+
+    def test_p0_status_must_match_evidence_and_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "p0.yaml"
+            path.write_text(
+                'source_plan: "HY-DOC-GOV-001@7.1"\n'
+                "items:\n"
+                "  - id: P0-GOV\n"
+                "    name: 文档治理基础\n"
+                "    required: [文档治理标准, 信息架构, 分类存放规则, 事实源登记表, 术语表]\n"
+                "    target_category: 00-文档治理\n"
+                "    owner: documentation-governance-owner\n"
+                "    status: partial\n"
+                "    display_status: 部分覆盖\n"
+                "    evidence: []\n"
+                "    missing: []\n"
+                "    batch: C1\n",
+                encoding="utf-8",
+            )
+            errors = validate_p0_coverage(path)
+            self.assertTrue(any("必须同时有证据和缺口" in error for error in errors))
 
 
 class ChangedPathsTests(unittest.TestCase):
