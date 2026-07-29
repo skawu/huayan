@@ -1,9 +1,10 @@
 schema_version: "1.0"
-manifest_revision: "0.5"
-baseline: "skawu/huayan@9d5ef1c75026d124df1018f8a77742851812b4b2"
+manifest_revision: "0.6"
+baseline: "skawu/huayan@db294a94f7e281202f34e161dcc2db625cd72775"
 implementation_issue: "#932"
 architecture_phase_issue: "#942"
 governance_phase_issue: "#965"
+engineering_management_phase_issue: "#969"
 migration_mode: true
 canonical_human_source_locale: zh-CN
 machine_sources:
@@ -97,6 +98,26 @@ topics:
   - topic: documentation-navigation
     doc_id: HY-DOC-INDEX-ZH-001
     source_path: docs/zh-CN/README.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: engineering-lifecycle-tailoring
+    doc_id: HY-ENG-LIFE-001
+    source_path: docs/zh-CN/01-工程管理/生命周期裁剪规范.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: engineering-configuration-management
+    doc_id: HY-ENG-CM-001
+    source_path: docs/zh-CN/01-工程管理/配置管理规范.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: engineering-quality-assurance
+    doc_id: HY-ENG-QA-001
+    source_path: docs/zh-CN/01-工程管理/软件质量保证规范.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: engineering-risk-management
+    doc_id: HY-ENG-RISK-001
+    source_path: docs/zh-CN/01-工程管理/风险管理规范.md
     lifecycle_code: effective
     canonical: true
   - topic: build-system-design
