@@ -9,7 +9,7 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "1.1"
+document_revision: "1.2"
 product_baseline: all
 owner: software-design-owner
 reviewers: [architecture-owner, requirements-owner, qa-owner]
@@ -28,6 +28,7 @@ trace_links:
   - "#948"
   - "#998"
   - "#1000"
+  - "#1003"
 generated_from: null
 ---
 
@@ -36,7 +37,7 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-DOC-CAT-05 | 1.1 | 已生效 | Huayan 全生命周期 |
+| HY-DOC-CAT-05 | 1.2 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
@@ -59,6 +60,7 @@ generated_from: null
 
 - [工程文档模型详细设计](工程文档模型详细设计.md)（已生效）
 - [模型与资产详细设计](模型与资产详细设计.md)（已生效）
+- [Designer 核心详细设计](Designer核心详细设计.md)（已生效）
 - [Huayan 构建系统设计](构建系统设计.md)（评审中）
 - 软件设计总览、核心领域设计、服务详细设计及应用详细设计将在迁移任务中逐项登记。
 
@@ -77,6 +79,7 @@ generated_from: null
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.2 | 2026-07-29 | 登记 C10 Designer 核心详细设计 | 软件设计负责人 | 项目负责人 |
 | 1.1 | 2026-07-29 | 登记 C9 模型与资产详细设计 | 软件设计负责人 | 项目负责人 |
 | 1.0 | 2026-07-29 | 建立 C8 工程文档模型详细设计入口 | 软件设计负责人 | 项目负责人 |
 | 0.1 | 2026-07-28 | 建立软件设计类别入口 | 文档治理负责人 | 待审核 |
