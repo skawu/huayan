@@ -1,83 +1,33 @@
-# Project Schema
+# Project Schema（已替代）
 
-> Status: active
+> Status: superseded
 > Language: EN/CN
-> Maintainer: Project Owner
-> Last updated: 2026-05-27
-> Moved from: docs/schema/project-schema.md
+> Maintainer: Architecture Owner
+> Last updated: 2026-07-29
+> Superseded by: ADR-HY-008 and schemas/project-document.schema.json
 
-This document describes the first minimal project schema used by Huayan.
+本文档原先描述早期最小工程结构，现已由统一 ProjectDocument 持久化契约替代，不再作为字段事实源，也不再承载任何工程实例。
 
-本文档描述 Huayan 当前第一版最小工程 schema。
+## 现行事实源
 
-## Top-Level Fields
+- 架构决策：`docs/zh-CN/04-系统架构/ADR/ADR-HY-008-ProjectDocument持久化契约.md`
+- 唯一目标机器事实源：`schemas/project-document.schema.json`
+- 旧 Runtime 工程兼容契约：`schemas/project.schema.json`
+- 元数据兼容候选：`schemas/project/project.schema.json`
 
-- `schemaVersion`
-- `projectId`
-- `name`
-- `entryPageId`
-- `designResolution`
-- `tags`
-- `pages`
-- `theme`
+## 原字段范围
 
-## 顶层字段
+| 字段 | 类型 | 原必需性 | 迁移说明 |
+|---|---|---:|---|
+| `schemaVersion` | string | 是 | 以目标 Schema 的版本约束为准 |
+| `projectId` | string | 是 | 以目标 Schema 的标识约束为准 |
+| `name` | string | 是 | 以目标 Schema 的字段定义为准 |
+| `entryPageId` | string | 是 | 以目标 Schema 的引用约束为准 |
+| `designResolution` | object | 是 | 以目标 Schema 的尺寸约束为准 |
+| `tags` | array | 原文为是 | 等待迁移映射确认 |
+| `pages` | array | 是 | 以目标 Schema 的页面集合约束为准 |
+| `theme` | object | 否 | 以目标 Schema 的主题定义为准 |
 
-- `schemaVersion`
-- `projectId`
-- `name`
-- `entryPageId`
-- `designResolution`
-- `tags`
-- `pages`
-- `theme`
+## 使用限制
 
-## Full Structure
-
-```json
-{
-  "schemaVersion": "1.0",
-  "projectId": "proj-001",
-  "name": "煤矿皮带集控",
-  "entryPageId": "page-overview",
-  "designResolution": {
-    "width": 1920,
-    "height": 1080
-  },
-  "tags": [
-    {
-      "id": "tag-speed-01",
-      "name": "belt_speed_01",
-      "source": "simulator",
-      "dataType": "float"
-    }
-  ],
-  "pages": [
-    {
-      "$ref": "page-schema.md"
-    }
-  ],
-  "theme": {
-    "primaryColor": "#1890ff",
-    "backgroundColor": "#1a1a2e",
-    "fontFamily": "sans-serif"
-  }
-}
-```
-
-## Fields Detail
-
-| Field | Type | Required | Description |
-|---|---|---|---|
-| `schemaVersion` | string | yes | Schema version identifier |
-| `projectId` | string | yes | Unique project identifier |
-| `name` | string | yes | Project display name |
-| `entryPageId` | string | yes | ID of the first page loaded by Runtime |
-| `designResolution` | object | yes | Canvas size for Designer editing |
-| `tags` | array | yes | List of runtime data tags |
-| `pages` | array | yes | List of page objects |
-| `theme` | object | no | Visual theme overrides |
-
-## Version History
-
-- v1: Initial minimal schema with project identity, tags, pages, and theme.
+本页只用于旧链接兼容和迁移追踪。不得据此新增字段、生成工程文件或判断 Runtime 兼容性。
