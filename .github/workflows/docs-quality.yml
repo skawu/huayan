@@ -36,32 +36,3 @@ jobs:
         with:
           name: documentation-migration-ledger
           path: build/docs/migration-ledger.csv
-
-  refresh-ledger-artifact:
-    name: 临时生成 #1029 台账制品
-    runs-on: ubuntu-latest
-    steps:
-      - name: 检出仓库
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: 安全刷新迁移台账
-        run: >-
-          python tools/docs/inventory.py
-          --refresh-ledger
-          --tracking-issue '#1029'
-          --new-reason 'Linux 测试 PID 可移植性修复的机器盘点字段同步'
-
-      - name: 验证刷新结果
-        run: python tools/docs/inventory.py --check-ledger
-
-      - name: 上传迁移台账制品
-        uses: actions/upload-artifact@v4
-        with:
-          name: ledger-refresh-1029-${{ github.sha }}
-          path: |
-            .github/documentation-restructuring/migration-ledger/
-            .github/documentation-restructuring/migration-ledger-index.csv
-          if-no-files-found: error
-          retention-days: 1
