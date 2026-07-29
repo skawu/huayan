@@ -8,6 +8,7 @@ the structured output.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import platform
@@ -161,3 +162,97 @@ def load_latest_report(repo) -> Optional[dict]:
         return json.loads(latest.read_text(encoding="utf-8"))
     except Exception:
         return None
+
+
+def _now_iso() -> str:
+    from datetime import datetime, timezone
+
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def write_install_report(
+    repo,
+    install_dir,
+    *,
+    ok: bool,
+    file_count: int,
+    executables: list[str],
+    dev_path_leaks: list[str],
+    forbidden_files: list[str],
+) -> Path:
+    """Persist the install-tree verification report to build/reports/install-report.json.
+
+    The install tree is the single source of truth for packaging; this report
+    attests it is clean: no developer absolute paths and no build-internal files
+    (CMakeCache.txt / cmake_install.cmake) leaked into the tree.
+    """
+    repo.reports_dir.mkdir(parents=True, exist_ok=True)
+    out = repo.reports_dir / "install-report.json"
+    clean = ok and not dev_path_leaks and not forbidden_files
+    payload = {
+        "schemaVersion": "1.0",
+        "command": "install",
+        "ok": clean,
+        "installDir": str(install_dir),
+        "fileCount": file_count,
+        "executables": executables,
+        "devPathLeaks": dev_path_leaks,
+        "forbiddenFiles": forbidden_files,
+        "cleanDirOk": clean,
+        "generatedAt": _now_iso(),
+    }
+    out.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+    return out
+
+
+def write_release_report(
+    repo,
+    packages: list,
+    *,
+    ok: bool,
+    unpacked_verified: bool,
+    checksums_file: Optional[str] = None,
+    install_dir: Optional[str] = None,
+) -> Path:
+    """Persist the release artifact report to build/reports/release-report.json.
+
+    Captures every produced package (name + size + sha256), the checksum file,
+    and whether the unpacked tree passed clean-directory verification. This is the
+    artifact-verification evidence the release pipeline must emit.
+    """
+    repo.reports_dir.mkdir(parents=True, exist_ok=True)
+    out = repo.reports_dir / "release-report.json"
+    pkg_payload = [
+        {
+            "name": str(p.name),
+            "size": p.stat().st_size if p.exists() and p.is_file() else 0,
+            "sha256": _sha256_of(p),
+        }
+        for p in packages
+        if p.is_file()
+    ]
+    payload = {
+        "schemaVersion": "1.0",
+        "command": "release",
+        "ok": ok and unpacked_verified,
+        "installDir": install_dir,
+        "packages": pkg_payload,
+        "checksumsFile": checksums_file,
+        "unpackedVerified": unpacked_verified,
+        "generatedAt": _now_iso(),
+    }
+    out.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+    return out
+
+
+def _sha256_of(path: Path) -> Optional[str]:
+    if not path.exists() or path.is_dir():
+        return None
+    digest = hashlib.sha256()
+    try:
+        with path.open("rb") as fh:
+            for chunk in iter(lambda: fh.read(65536), b""):
+                digest.update(chunk)
+    except OSError:
+        return None
+    return digest.hexdigest()

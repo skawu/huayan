@@ -1,0 +1,61 @@
+# ============================================================================
+# Huayan Qt 6 official application deployment.
+#
+# This is the single, sanctioned way Qt runtime dependencies (DLLs, plugins,
+# QML imports, qt.conf) reach the install tree. It wraps the Qt6Deployment
+# module (qt_generate_deploy_script / qt_deploy_runtime_dependencies /
+# qt_deploy_qml_imports) which front-ends windeployqt / macdeployqt. Do NOT
+# copy Qt libraries by hand: use huayan_deploy_qt_app() for every Qt executable
+# so the deploy contract stays in one place.
+#
+# The function is a no-op on builds without Qt (e.g. backend-local /
+# gateway-dev scopes), so it is safe to call unconditionally from any app that
+# may be built under a Qt scope. The function body only touches Qt deploy
+# commands when HUAYAN_HAS_QT is true.
+#
+# The if(NOT COMMAND ...) guard makes this file safe to include more than once.
+# ============================================================================
+
+if(NOT COMMAND huayan_deploy_qt_app)
+    function(huayan_deploy_qt_app)
+        set(options "")
+        set(oneValueArgs TARGET)
+        set(multiValueArgs QML_DIRS)
+        cmake_parse_arguments(HUAYAN_DEPLOY "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
+
+        if(NOT HUAYAN_HAS_QT)
+            # No Qt in this build (e.g. backend-local / gateway-dev scope): nothing to deploy.
+            return()
+        endif()
+
+        # On Windows, windeployqt needs the QML import roots to resolve imports.
+        # On Linux there is no windeployqt, so the options are simply unused there.
+        set(_huayan_deploy_tool_options "")
+        if(WIN32)
+            foreach(_qml_dir ${HUAYAN_DEPLOY_QML_DIRS})
+                string(APPEND _huayan_deploy_tool_options " --qmldir [[${_qml_dir}]]")
+            endforeach()
+        endif()
+
+        qt_generate_deploy_script(
+            TARGET ${HUAYAN_DEPLOY_TARGET}
+            OUTPUT_SCRIPT ${HUAYAN_DEPLOY_TARGET}_deploy_script
+            CONTENT "
+qt_deploy_runtime_dependencies(
+    EXECUTABLE $<TARGET_FILE:${HUAYAN_DEPLOY_TARGET}>
+    PLUGINS_DIR .
+    QML_DIR qml
+    GENERATE_QT_CONF
+    DEPLOY_TOOL_OPTIONS ${_huayan_deploy_tool_options}
+)
+
+qt_deploy_qml_imports(
+    TARGET ${HUAYAN_DEPLOY_TARGET}
+    QML_DIR qml
+    PLUGINS_DIR .
+)
+"
+        )
+        install(SCRIPT ${HUAYAN_DEPLOY_TARGET}_deploy_script)
+    endfunction()
+endif()

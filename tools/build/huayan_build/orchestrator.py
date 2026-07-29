@@ -82,6 +82,7 @@ class Context:
     runner: proc_mod.Runner
     report: report_mod.BuildReport
     stages: list[stages_mod.Stage] = field(default_factory=list)
+    package_smoke: dict = field(default_factory=dict)
 
 
 class Orchestrator:
@@ -436,12 +437,14 @@ def _run_install(ctx: Context) -> proc_mod.CommandResult:
 
 
 def _run_package(ctx: Context) -> proc_mod.CommandResult:
-    env = dict(os.environ)
-    env["CPACK_PACKAGE_DIRECTORY"] = str(ctx.repo.packages_dir)
+    config = _work_dir(ctx) / "CPackConfig.cmake"
     return ctx.runner.run(
-        [_cmake_tool("cpack", ctx.toolchain), "--build-dir", str(_work_dir(ctx))],
+        [
+            _cmake_tool("cpack", ctx.toolchain),
+            "--config", str(config),
+            "-B", str(ctx.repo.packages_dir),
+        ],
         cwd=ctx.repo.root,
-        env=env,
         timeout=1800,
     )
 
@@ -525,14 +528,35 @@ def _stage_install_smoke(ctx: Context, extra_cache=None):
     installed = _install_dir(ctx)
     if not installed.exists():
         return False, "安装目录不存在。", [], {"code": BuildErrorCode.INSTALL_FAILED.value}
-    bins = list(installed.rglob("*.exe")) + list(installed.rglob("Huayan*")) + list(installed.rglob("hy-*"))
-    if not bins:
+    clean = _verify_install_tree_clean(installed)
+    if not clean["executables"]:
         return False, "安装树中未找到可执行程序。", [], {"code": BuildErrorCode.INSTALL_FAILED.value}
-    # Verify no absolute dev paths leak into install tree (best effort).
-    leaks = _scan_for_dev_paths(installed)
-    if leaks:
-        return False, f"安装树包含开发机绝对路径：{leaks[:3]}", [], {"code": BuildErrorCode.INSTALL_FAILED.value, "leaks": leaks[:3]}
-    return True, f"安装树 smoke 通过：{len(bins)} 个可执行文件。", [], None
+    # Verify no absolute dev paths or build-internal files leak into the tree.
+    if clean["devPathLeaks"]:
+        return (
+            False,
+            f"安装树包含开发机绝对路径：{clean['devPathLeaks'][:3]}",
+            [str(installed)],
+            {"code": BuildErrorCode.INSTALL_FAILED.value, "leaks": clean["devPathLeaks"][:3]},
+        )
+    if clean["forbiddenFiles"]:
+        return (
+            False,
+            f"安装树包含构建内部文件：{clean['forbiddenFiles'][:3]}",
+            [str(installed)],
+            {"code": BuildErrorCode.INSTALL_FAILED.value, "forbidden": clean["forbiddenFiles"][:3]},
+        )
+    out = report_mod.write_install_report(
+        ctx.repo,
+        installed,
+        ok=True,
+        file_count=clean["fileCount"],
+        executables=clean["executables"],
+        dev_path_leaks=clean["devPathLeaks"],
+        forbidden_files=clean["forbiddenFiles"],
+    )
+    ctx.report.reports.append(str(out))
+    return True, f"安装树 smoke 通过：{len(clean['executables'])} 个可执行文件，{clean['fileCount']} 个文件，目录干净。", [str(out)], None
 
 
 def _stage_package(ctx: Context, extra_cache=None):
@@ -542,17 +566,28 @@ def _stage_package(ctx: Context, extra_cache=None):
 
 
 def _stage_package_smoke(ctx: Context, extra_cache=None):
-    pkgs = [p for p in ctx.repo.packages_dir.glob("*") if p.is_file()]
+    pkgs = [
+        p for p in ctx.repo.packages_dir.glob("*")
+        if p.is_file() and not p.name.endswith(".sha256")
+    ]
     if not pkgs:
         return False, "未生成软件包。", [], {"code": BuildErrorCode.PACKAGE_FAILED.value}
     unpacked = ctx.repo.unpacked_dir / ctx.recipe.name
     unpacked.mkdir(parents=True, exist_ok=True)
-    # Unpack the first archive for a clean-directory verification.
-    sample = pkgs[0]
+    # Prefer a clean tarball (.tar.gz / .tgz) for unpack verification; .deb / .zip
+    # are also accepted as a fallback. This keeps the clean-dir check meaningful
+    # even when CPack emits multiple generators.
+    ranked = sorted(
+        pkgs,
+        key=lambda p: (not p.name.endswith((".tar.gz", ".tgz")), not p.name.endswith(".zip"), p.name),
+    )
+    sample = ranked[0]
     _unpack(sample, unpacked)
     leaks = _scan_for_dev_paths(unpacked)
-    if leaks:
-        return False, f"解包目录包含开发机绝对路径：{leaks[:3]}", [], {"code": BuildErrorCode.PACKAGE_FAILED.value, "leaks": leaks[:3]}
+    ok = not leaks
+    ctx.package_smoke = {"ok": ok, "unpacked_dir": str(unpacked), "sample": sample.name}
+    if not ok:
+        return False, f"解包目录包含开发机绝对路径：{leaks[:3]}", [str(sample)], {"code": BuildErrorCode.PACKAGE_FAILED.value, "leaks": leaks[:3]}
     return True, f"解包验证通过：{sample.name}。", [str(sample)], None
 
 
@@ -572,7 +607,10 @@ def _stage_sbom(ctx: Context, extra_cache=None):
 def _stage_checksum(ctx: Context, extra_cache=None):
     import hashlib
 
-    pkgs = [p for p in ctx.repo.packages_dir.glob("*") if p.is_file()]
+    pkgs = [
+        p for p in ctx.repo.packages_dir.glob("*")
+        if p.is_file() and not p.name.endswith(".sha256")
+    ]
     out = ctx.repo.reports_dir / "checksums.sha256"
     lines = []
     for p in pkgs:
@@ -610,6 +648,29 @@ def _stage_benchmark(ctx: Context, extra_cache=None):
 
 
 def _stage_report(ctx: Context, extra_cache=None):
+    # Emit the consolidated release artifact report when this run produced
+    # packages (release / nightly pipelines). This is the artifact-verification
+    # evidence required by the release pipeline.
+    pkgs = [
+        p for p in ctx.repo.packages_dir.glob("*")
+        if p.is_file() and not p.name.endswith(".sha256")
+    ]
+    if pkgs:
+        checksums_file = None
+        cs = ctx.repo.reports_dir / "checksums.sha256"
+        if cs.exists():
+            checksums_file = str(cs)
+        unpacked_verified = bool(ctx.package_smoke.get("ok", False))
+        out = report_mod.write_release_report(
+            ctx.repo,
+            pkgs,
+            ok=True,
+            unpacked_verified=unpacked_verified,
+            checksums_file=checksums_file,
+            install_dir=str(_install_dir(ctx)),
+        )
+        ctx.report.reports.append(str(out))
+        ctx.report.artifacts.append(str(out))
     return True, "报告阶段。", [], None
 
 
@@ -645,19 +706,60 @@ def _err_if(res: proc_mod.CommandResult, code: BuildErrorCode):
 def _scan_for_dev_paths(root: Path) -> list[str]:
     """Best-effort scan for leaked absolute developer paths in install tree."""
     leaks: list[str] = []
+    scanned_exts = (
+        ".cmake", ".pc", ".txt", ".cmake.in", ".json", ".conf", ".ini", ".xml", ".qmake", ".pri"
+    )
+    dev_needles = ("/root/", "C:/Users/", "/home/", "build/work", "CMakeFiles")
     for path in root.rglob("*"):
-        if path.is_file() and path.suffix in (".cmake", ".pc", ".txt", ".cmake.in"):
+        if path.is_file() and path.suffix in scanned_exts:
             try:
                 text = path.read_text(encoding="utf-8", errors="ignore")
             except Exception:
                 continue
-            for needle in ("/root/", "C:/Users/", "/home/", "build/work"):
+            for needle in dev_needles:
                 if needle in text:
                     leaks.append(f"{path.name}:{needle}")
                     break
-        if len(leaks) >= 5:
+        if len(leaks) >= 10:
             break
     return leaks
+
+
+# Build-internal files that must never appear in a packaged install tree.
+# NOTE: install_manifest.txt is legitimately produced by `cmake --install` and
+# is intentionally NOT forbidden.
+_FORBIDDEN_INSTALL_FILES = ("CMakeCache.txt", "cmake_install.cmake")
+
+
+def _verify_install_tree_clean(installed: Path) -> dict:
+    """Verify the install tree is clean: no dev paths, no build-internal files.
+
+    Returns a dict with ``ok``, ``fileCount``, ``executables``, ``devPathLeaks``
+    and ``forbiddenFiles``. Used by the install-smoke stage and the
+    install-report.json writer.
+    """
+    file_count = 0
+    executables: list[str] = []
+    forbidden: list[str] = []
+    leaks = _scan_for_dev_paths(installed)
+    for path in installed.rglob("*"):
+        if path.is_file():
+            file_count += 1
+            if path.name in _FORBIDDEN_INSTALL_FILES:
+                forbidden.append(str(path.relative_to(installed)))
+        if path.is_file() and (
+            path.name.startswith("hy-")
+            or path.name.startswith("Huayan")
+            or path.suffix == ".exe"
+        ):
+            executables.append(path.name)
+    return {
+        "ok": True,
+        "fileCount": file_count,
+        "executables": sorted(set(executables)),
+        "devPathLeaks": leaks,
+        "forbiddenFiles": forbidden,
+    }
 
 
 def _unpack(archive: Path, dest: Path) -> None:

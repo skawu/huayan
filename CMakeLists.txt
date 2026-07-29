@@ -51,6 +51,10 @@ option(HUAYAN_ALLOW_FETCHCONTENT "Allow dependency FetchContent fallbacks" OFF)
 include(cmake/HuayanOptions.cmake)
 huayan_apply_scope()
 
+# Official Qt 6 application deployment helper (windeployqt / macdeployqt).
+# Defined unconditionally; a no-op on non-Qt scopes.
+include(cmake/package/QtDeploy.cmake)
+
 if(HUAYAN_BUILD_GATEWAYS AND NOT HUAYAN_BUILD_PLATFORM_CORE)
     message(FATAL_ERROR "HUAYAN_BUILD_GATEWAYS requires HUAYAN_BUILD_PLATFORM_CORE")
 endif()
@@ -234,62 +238,8 @@ if(HUAYAN_BUILD_TESTS)
     endif()
 endif()
 
-if(WIN32 AND HUAYAN_BUILD_CORE)
-    install(
-        FILES ${HUAYAN_WINDOWS_QT_QUICK_DEPLOY_LIBRARIES}
-        DESTINATION ${CMAKE_INSTALL_BINDIR}
-    )
-endif()
-
-# Install V1 examples and user docs into package artifacts.
-install(
-    DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/examples/projects/v1"
-    DESTINATION "examples/projects"
-)
-
-# Install user docs when present. These docs are authored/committed separately
-# and may be absent in minimal checkouts; never fail the install when missing.
-set(_huayan_user_docs "")
-foreach(_doc
-        "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/sample-projects-v1.md"
-        "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/quick-start-from-package-v1.md"
-        "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/first-hour-experience-v1.md")
-    if(EXISTS "${_doc}")
-        list(APPEND _huayan_user_docs "${_doc}")
-    endif()
-endforeach()
-
-if(_huayan_user_docs)
-    install(FILES ${_huayan_user_docs} DESTINATION "docs/user")
-endif()
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/quick-start-from-package-v1.md")
-    install(
-        FILES "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/quick-start-from-package-v1.md"
-        DESTINATION "."
-        RENAME "README_CN.md"
-    )
-endif()
-
-set(CPACK_PACKAGE_NAME "Huayan")
-set(CPACK_PACKAGE_VENDOR "Huayan")
-set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
-set(CPACK_PACKAGE_INSTALL_DIRECTORY "Huayan")
-set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
-
-if(WIN32)
-    set(CPACK_GENERATOR "ZIP;NSIS")
-    set(CPACK_NSIS_DISPLAY_NAME "Huayan")
-    set(CPACK_NSIS_PACKAGE_NAME "Huayan")
-    set(CPACK_NSIS_CONTACT "Huayan Team")
-    set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)
-    set(CPACK_NSIS_MODIFY_PATH OFF)
-elseif(UNIX AND NOT APPLE)
-    set(CPACK_GENERATOR "DEB;TGZ")
-    set(CPACK_DEBIAN_PACKAGE_MAINTAINER "Huayan Team")
-    set(CPACK_DEBIAN_PACKAGE_SECTION "devel")
-    set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
-    set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS OFF)
-endif()
+# ── Repository-level install rules (single source of truth for packaging) ──
+include(cmake/package/InstallRules.cmake)
 
 # ── Qt / standard C++ boundary gate (unified build system) ──
 # Enforce the scope's Qt usage policy and the standard C++ link-closure rule
@@ -301,4 +251,5 @@ include(cmake/HuayanTargets.cmake)
 huayan_verify_scope_targets()
 huayan_enforce_qt_boundary()
 
-include(CPack)
+# ── CPack packaging (variables + include(CPack) live in cmake/package/) ──
+include(cmake/package/Packaging.cmake)
