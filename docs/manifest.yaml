@@ -10,6 +10,7 @@ scenario_business_phase_issue: "#988"
 requirements_phase_issue: "#992"
 architecture_views_phase_issue: "#994"
 core_subsystems_phase_issue: "#996"
+project_document_design_phase_issue: "#998"
 migration_mode: true
 canonical_human_source_locale: zh-CN
 machine_sources:
@@ -178,6 +179,11 @@ topics:
   - topic: requirements-security
     doc_id: HY-REQ-SEC-001
     source_path: docs/zh-CN/03-需求规格/安全需求.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: software-design-project-document
+    doc_id: HY-SWD-PDOC-001
+    source_path: docs/zh-CN/05-软件设计/工程文档模型详细设计.md
     lifecycle_code: effective
     canonical: true
   - topic: build-system-design
