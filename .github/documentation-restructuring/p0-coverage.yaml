@@ -42,10 +42,10 @@ items:
     required: [场景架构总览, 业务架构总览]
     target_category: 02-产品定义
     owner: product-owner
-    status: missing
-    display_status: 缺失
-    evidence: []
-    missing: [场景架构总览, 业务架构总览]
+    status: covered
+    display_status: 已覆盖
+    evidence: [HY-PROD-SCENE-001, HY-PROD-BIZ-001]
+    missing: []
     batch: C4
   - id: P0-REQ
     name: 需求规格
