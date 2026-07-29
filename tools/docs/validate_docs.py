@@ -8,6 +8,7 @@ import json
 import re
 import subprocess
 import sys
+import textwrap
 from pathlib import Path
 
 
@@ -257,23 +258,87 @@ def _fenced_blocks(text: str) -> list[str]:
     return blocks
 
 
+SCHEMA_TYPES = {"null", "boolean", "object", "array", "number", "string", "integer"}
+SCHEMA_KEYWORDS = {
+    "$ref", "type", "properties", "allOf", "anyOf", "oneOf", "$defs", "definitions",
+}
+
+
+def _looks_like_schema_mapping(value: dict) -> bool:
+    keys = set(value)
+    if "$schema" in keys and keys.intersection(SCHEMA_KEYWORDS):
+        return True
+    return value.get("type") in SCHEMA_TYPES and isinstance(value.get("properties"), dict)
+
+
+def _mapping_has_instance_signature(value: dict, signatures: list[list[str]]) -> bool:
+    keys = set(value)
+    return any(set(group).issubset(keys) for group in signatures)
+
+
+def _json_value_contains_instance(
+    value: object,
+    signatures: list[list[str]],
+    *,
+    root: bool = True,
+) -> bool:
+    if isinstance(value, dict):
+        if _mapping_has_instance_signature(value, signatures):
+            return True
+        if root and _looks_like_schema_mapping(value):
+            return False
+        return any(
+            _json_value_contains_instance(child, signatures, root=False)
+            for child in value.values()
+        )
+    if isinstance(value, list):
+        return any(
+            _json_value_contains_instance(child, signatures, root=False)
+            for child in value
+        )
+    return False
+
+
+def _yaml_root_keys(text: str) -> set[str]:
+    keys: set[str] = set()
+    for line in textwrap.dedent(text).splitlines():
+        if not line or line.isspace() or line.lstrip().startswith("#"):
+            continue
+        if line[:1].isspace():
+            continue
+        match = re.match(r"^[\\\"']?([^:\\\"']+?)[\\\"']?\\s*:", line)
+        if match:
+            keys.add(match.group(1).strip())
+    return keys
+
+
 def _has_serialized_key(text: str, key: str) -> bool:
     if f'"{key}"' in text or f"'{key}'" in text:
         return True
-    return re.search(rf"(?m)^\s*{re.escape(key)}\s*:", text) is not None
-
-
-def _looks_like_schema_definition(text: str) -> bool:
-    return (
-        _has_serialized_key(text, "$schema")
-        or (_has_serialized_key(text, "properties") and _has_serialized_key(text, "type"))
-    )
+    return re.search(rf"(?m)^\\s*{re.escape(key)}\\s*:", text) is not None
 
 
 def _contains_project_document_instance(text: str, signatures: list[list[str]]) -> bool:
-    if _looks_like_schema_definition(text):
-        return False
-    return any(all(_has_serialized_key(text, key) for key in group) for group in signatures)
+    try:
+        parsed = json.loads(text)
+    except json.JSONDecodeError:
+        parsed = None
+    if parsed is not None:
+        return _json_value_contains_instance(parsed, signatures)
+
+    root_keys = _yaml_root_keys(text)
+    if root_keys:
+        if any(set(group).issubset(root_keys) for group in signatures):
+            return True
+        if "$schema" in root_keys and root_keys.intersection(SCHEMA_KEYWORDS):
+            return False
+        if {"type", "properties"}.issubset(root_keys):
+            return False
+
+    return any(
+        all(_has_serialized_key(text, key) for key in group)
+        for group in signatures
+    )
 
 
 def validate_project_document_redline(root: Path, rules: dict, errors: list[str]) -> None:
@@ -298,11 +363,22 @@ def validate_project_document_redline(root: Path, rules: dict, errors: list[str]
     signatures = policy.get("instance_signatures", [])
     forbidden_names = set(policy.get("forbidden_path_names", ["fixture", "fixtures"]))
     suffixes = set(policy.get("formal_doc_suffixes", [".md", ".json", ".yaml", ".yml"]))
-    for locale in rules.get("locales", {}):
-        locale_root = root / "docs" / locale
-        if not locale_root.exists():
+
+    formal_roots = [
+        root / "docs" / locale
+        for locale in rules.get("locales", {})
+    ]
+    formal_roots.extend(
+        root / rel
+        for rel in policy.get("additional_formal_doc_roots", [])
+    )
+    seen_roots: set[Path] = set()
+    for formal_root in formal_roots:
+        formal_root = formal_root.resolve()
+        if formal_root in seen_roots or not formal_root.exists():
             continue
-        for path in sorted(locale_root.rglob("*")):
+        seen_roots.add(formal_root)
+        for path in sorted(formal_root.rglob("*")):
             if not path.is_file() or path.suffix.lower() not in suffixes:
                 continue
             rel = path.relative_to(root)
