@@ -1,139 +1,39 @@
-# ActionModel 最小 schema 闭环
+# ActionModel 格式约束（迁移输入）
 
-> Status: canonical
-> Maintainer: Project Owner
-> Last updated: 2026-05-19
+> Status: migration-input
+> Maintainer: Software Design Owner
+> Last updated: 2026-07-29
 > 关联：#148、#150、#271
 
 ## 模型定位
 
-ActionModel 是 ProjectDocument 中定义页面交互行为的模型。每个 ActionModel 描述一个用户操作（如点击按钮）触发的响应动作。
+ActionModel 描述用户或系统事件触发的动作意图，不包含动作执行逻辑。动作校验、授权、分发和执行由应用层端口及 Runtime 执行组件负责。
 
-ActionModel 不包含动作执行逻辑，只包含动作描述。动作执行由 ActionExecutor 负责。
+本页只保留字段、类型和约束，不提供动作载荷、页面、Tag、设备或 ProjectDocument 实例。阶段 C 将其迁移到软件设计体系并与目标 Schema 核验。
 
-## 最小字段
+## 字段约束
 
-| 字段 | 类型 | 必需 | 说明 |
-|------|------|------|------|
-| id | string | ✅ | 动作唯一标识 |
-| trigger | string | ✅ | 触发事件：`click` / `change` |
-| type | string | ✅ | 动作类型：`setValue` / `navigate` / `emitEvent` |
-| targetRef | string | | 动作目标（tag name / page id / page name） |
-| parameters | object | | 动作参数，与 type 相关 |
-| enabled | bool | | 是否启用，默认 true |
+| 字段 | 类型 | 必需 | 约束 |
+|---|---|---:|---|
+| `id` | string | 是 | 在所属作用域内唯一 |
+| `trigger` | string | 是 | 必须属于已登记触发事件集合 |
+| `type` | string | 是 | 必须属于已登记动作类型 |
+| `targetRef` | string | 依动作类型 | 必须通过受控引用解析 |
+| `parameters` | object | 依动作类型 | 必须通过对应动作参数 Schema 校验 |
+| `enabled` | boolean | 否 | 缺省行为由目标 Schema 定义 |
 
-## 触发事件定义
+## 动作类型职责
 
-| 触发事件 | 说明 | 适用场景 |
-|----------|------|----------|
-| click | 用户点击/按下 | 按钮、开关、图标 |
-| change | 值变化时触发 | 输入框、滑块、下拉框 |
+| 动作类别 | 意图 | 必需约束 |
+|---|---|---|
+| 写值 | 请求向受控目标写入值 | 必须校验目标、类型、权限和写入结果 |
+| 页面切换 | 请求切换到受控页面 | 必须解析有效页面引用 |
+| 结构化事件 | 请求发布已登记事件 | 必须校验事件类型与载荷格式 |
 
-## 动作类型定义
+## 执行边界
 
-### setValue
-
-向指定 tag 写入值。
-
-```json
-{
-  "id": "action-start-motor",
-  "trigger": "click",
-  "type": "setValue",
-  "targetRef": "motor_status",
-  "parameters": {
-    "value": "运行"
-  }
-}
-```
-
-### navigate
-
-切换到指定页面。
-
-```json
-{
-  "id": "action-go-to-pump",
-  "trigger": "click",
-  "type": "navigate",
-  "targetRef": "page-pump-monitor",
-  "parameters": {}
-}
-```
-
-### emitEvent
-
-触发一个结构化事件。当无事件总线时，Runtime 记录结构化日志。
-
-```json
-{
-  "id": "action-alarm-ack",
-  "trigger": "click",
-  "type": "emitEvent",
-  "targetRef": "",
-  "parameters": {
-    "eventType": "alarm.acknowledge",
-    "payload": { "alarmId": "ALM-001", "operator": "system" }
-  }
-}
-```
-
-## 在 ProjectDocument 中的位置
-
-ActionModel 位于页面 item 的 `actionModels` 字段中。完整示例：
-
-```json
-{
-  "schemaVersion": "1.0.0",
-  "projectId": "minimal-demo",
-  "pages": [
-    {
-      "id": "page-main",
-      "items": [
-        {
-          "id": "btn-start-motor",
-          "type": "HyButton",
-          "properties": { "text": "启动电机" },
-          "actionModels": [
-            {
-              "id": "action-start-motor",
-              "trigger": "click",
-              "type": "setValue",
-              "targetRef": "motor_status",
-              "parameters": { "value": "运行" },
-              "enabled": true
-            }
-          ]
-        }
-      ]
-    }
-  ]
-}
-```
-
-## 与 #271 的关系
-
-#271 的 minimal-demo.hy 工程仅包含 DataFlow（bindingModels），不包含 EventFlow（actionModels）。本架构文档定义后在 Runtime 侧增加 ActionModel 消费入口即可启用事件联动。
-
-## 数据流关系
-
-```
-QML Item → actionModels → ActionDispatcher → ActionExecutor
-                                                   ↓
-                                        ┌─────────┬──────────┐
-                                        ↓         ↓          ↓
-                                   setValue   navigate   emitEvent
-                                 (write tag) (switch   (structured
-                                               page)    log/event)
-```
-
-## 当前实现状态
-
-- C++ 类 `ActionModel`：已实现（shared/core/project/actionmodel.h/cpp）
-- C++ 类 `ActionExecutor`：已实现（shared/core/services/impl/actionexecutor.h/cpp）
-- emitEvent：当前记录结构化日志，无事件总线
-- 单元测试：test_actionexecutor（6 用例）
-
-## 与 #150 的关系
-
-#150 Runtime ActionDispatcher 最小闭环将消费 actionModels 并调用 ActionExecutor 执行动作。当前 #148 仅定义 schema 和字段，不实现 Runtime 入口。
+- Designer 只创建和编辑受控 ActionModel，不直接执行现场写入。
+- Runtime 只消费通过 Schema、引用和权限校验的动作。
+- QML 不得绕过应用层端口直接修改 ProjectDocument 深层结构或写现场设备。
+- ActionModel 不拥有业务规则、权限策略和 Adapter 实现。
+- 本页不是 ProjectDocument 根格式事实源；最终字段以目标 Schema 和专项软件设计为准。
