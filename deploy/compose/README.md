@@ -119,5 +119,5 @@ cd gateways && docker compose up -d modbus-simulator opcua-simulator
 
 ## Reference
 
-- [Deployment Architecture](../../docs/03-architecture/deployment-architecture.md)
-- [Runtime Frontend/Backend/MQTT Architecture](../../docs/03-architecture/runtime-frontend-backend-mqtt-architecture.md)
+- [Deployment Architecture](../../docs/zh-CN/04-系统架构/部署视图.md)
+- [Runtime Frontend/Backend/MQTT Architecture](../../docs/zh-CN/04-系统架构/Runtime架构.md)
