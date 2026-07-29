@@ -1,17 +1,33 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://huayan.local/schemas/project/project.schema.json",
-  "title": "Huayan Project",
+  "title": "Huayan Project Metadata Compatibility Schema",
   "type": "object",
-  "required": ["id", "name", "version"],
+  "required": [
+    "id",
+    "name",
+    "version"
+  ],
   "properties": {
-    "id": {"type": "string"},
-    "name": {"type": "string"},
-    "description": {"type": "string"},
-    "version": {"type": "string"},
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "version": {
+      "type": "string"
+    },
     "tags": {
       "type": "array",
-      "items": {"type": "string"}
+      "items": {
+        "type": "string"
+      }
     }
-  }
+  },
+  "description": "既有工程元数据兼容契约候选；不表达完整 ProjectDocument，等待独立任务完成引用核验后重命名或撤销。",
+  "deprecated": true
 }
