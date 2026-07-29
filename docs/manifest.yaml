@@ -1,8 +1,9 @@
 schema_version: "1.0"
-manifest_revision: "0.3"
-baseline: "skawu/huayan@96adf138fba1352a792d19a611cb1a440c76968c"
+manifest_revision: "0.4"
+baseline: "skawu/huayan@9d5ef1c75026d124df1018f8a77742851812b4b2"
 implementation_issue: "#932"
 architecture_phase_issue: "#942"
+governance_phase_issue: "#965"
 migration_mode: true
 canonical_human_source_locale: zh-CN
 machine_sources:
@@ -61,6 +62,41 @@ topics:
   - topic: documentation-lifecycle
     doc_id: HY-DOC-LIFE-001
     source_path: docs/zh-CN/00-文档治理/文档状态与评审规范.md
+    lifecycle_code: in-review
+    canonical: false
+  - topic: documentation-information-architecture
+    doc_id: HY-DOC-IA-001
+    source_path: docs/zh-CN/00-文档治理/文档信息架构.md
+    lifecycle_code: in-review
+    canonical: false
+  - topic: documentation-content-placement
+    doc_id: HY-DOC-PLACE-001
+    source_path: docs/zh-CN/00-文档治理/文档分类与存放规则.md
+    lifecycle_code: in-review
+    canonical: false
+  - topic: documentation-writing
+    doc_id: HY-DOC-WRITE-001
+    source_path: docs/zh-CN/00-文档治理/文档编写规范.md
+    lifecycle_code: in-review
+    canonical: false
+  - topic: documentation-source-of-truth
+    doc_id: HY-DOC-SSOT-001
+    source_path: docs/zh-CN/00-文档治理/事实源与基线管理规范.md
+    lifecycle_code: in-review
+    canonical: false
+  - topic: documentation-localization
+    doc_id: HY-DOC-I18N-001
+    source_path: docs/zh-CN/00-文档治理/多语言内容管理规范.md
+    lifecycle_code: in-review
+    canonical: false
+  - topic: project-glossary
+    doc_id: HY-DOC-TERM-001
+    source_path: docs/zh-CN/00-文档治理/项目术语表.md
+    lifecycle_code: in-review
+    canonical: false
+  - topic: documentation-navigation
+    doc_id: HY-DOC-INDEX-ZH-001
+    source_path: docs/zh-CN/README.md
     lifecycle_code: in-review
     canonical: false
   - topic: build-system-design
