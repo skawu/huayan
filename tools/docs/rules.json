@@ -218,7 +218,6 @@
     "docs/02-roadmap",
     "docs/03-architecture",
     "docs/04-development",
-    "docs/05-ai-project-os",
     "docs/06-design",
     "docs/07-release",
     "docs/architecture",
@@ -293,5 +292,8 @@
     "additional_formal_doc_roots": [
       "docs/03-architecture"
     ]
-  }
+  },
+  "retired_roots": [
+    "docs/05-ai-project-os"
+  ]
 }
