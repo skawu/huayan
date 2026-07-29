@@ -291,7 +291,11 @@ class RealKitProbe(KitProbe):
             return candidates
 
         # 2) Environment variables.
-        for env_name in ("QTDIR", "Qt6_DIR"):
+        # install-qt-action (and friends) expose the Qt location via several
+        # variables: Qt6_DIR points at the cmake package dir (.../lib/cmake/Qt6)
+        # while QT_DIR / QTDIR point at the installation prefix. _from_prefix
+        # tolerates both shapes.
+        for env_name in ("QTDIR", "QT_DIR", "Qt6_DIR"):
             value = os.environ.get(env_name)
             if value:
                 cand = self._from_prefix(value, host_os, origin=f"env:{env_name}")
@@ -338,23 +342,35 @@ class RealKitProbe(KitProbe):
 
     def _from_prefix(self, prefix: str, host_os: str, origin: str) -> Optional[QtKitCandidate]:
         prefix_path = Path(prefix)
-        # Qt6Config.cmake lives in <prefix>/lib/cmake/Qt6 (linux) or
-        # <prefix>/lib/cmake/Qt6 (windows msvc) or <prefix>/lib/cmake/Qt6 (mingw).
+        # Qt6Config.cmake lives in <prefix>/lib/cmake/Qt6 for a normal prefix.
+        # install-qt-action sets Qt6_DIR directly to that cmake package dir,
+        # so tolerate the value already being the cmake dir.
         cmake_dir = prefix_path / "lib" / "cmake" / "Qt6"
         if not cmake_dir.exists():
             cmake_dir = prefix_path / "CMake"  # some bundles use CMake/
         if not cmake_dir.exists():
-            return None
+            if (prefix_path / "Qt6Config.cmake").exists():
+                cmake_dir = prefix_path  # value is the cmake package dir itself
+            else:
+                return None
         version = _read_qt_version(cmake_dir)
         if not version:
             return None
-        kit_id = kit_id_from_prefix(str(prefix_path), host_os)
-        plugins = prefix_path / "plugins"
-        qml = prefix_path / "qml"
+        # Resolve the installation prefix that owns the plugins/ and qml/ trees.
+        norm = str(cmake_dir).replace("\\", "/").rstrip("/")
+        if norm.endswith("/lib/cmake/Qt6"):
+            qt_prefix = cmake_dir.parent.parent.parent
+        elif norm.endswith("/CMake"):
+            qt_prefix = cmake_dir.parent
+        else:
+            qt_prefix = prefix_path
+        kit_id = kit_id_from_prefix(str(qt_prefix), host_os)
+        plugins = qt_prefix / "plugins"
+        qml = qt_prefix / "qml"
         return QtKitCandidate(
             kit_id=kit_id,
             qt_version=version,
-            qt_prefix=str(prefix_path),
+            qt_prefix=str(qt_prefix),
             qt_cmake_package_dir=str(cmake_dir),
             qt_plugins_dir=str(plugins) if plugins.exists() else None,
             qt_qml_dir=str(qml) if qml.exists() else None,

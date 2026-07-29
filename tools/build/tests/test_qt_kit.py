@@ -1,5 +1,7 @@
 """Qt Kit discovery and selection tests (no real Qt required)."""
 
+import os
+import tempfile
 from pathlib import Path
 
 from huayan_build import config as config_mod
@@ -122,3 +124,50 @@ def test_discover_kit_abi_mismatch():
         assert False
     except BuildError as exc:
         assert exc.code is BuildErrorCode.COMPILER_ABI_MISMATCH
+
+
+def test_discover_qt6_dir_env_points_at_cmake_dir():
+    """install-qt-action sets Qt6_DIR to the cmake package dir (.../lib/cmake/Qt6).
+
+    The probe must tolerate that shape and derive the installation prefix.
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        prefix = Path(tmp) / "gcc_64"
+        cmake_dir = prefix / "lib" / "cmake" / "Qt6"
+        cmake_dir.mkdir(parents=True)
+        (cmake_dir / "Qt6Config.cmake").write_text('message(STATUS "Qt6")\n')
+        (cmake_dir / "Qt6ConfigVersion.cmake").write_text('set(PACKAGE_VERSION "6.8.3")\n')
+        (prefix / "plugins").mkdir()
+        (prefix / "qml").mkdir()
+        os.environ["Qt6_DIR"] = str(cmake_dir)
+        try:
+            probe = qt_kit_mod.RealKitProbe()
+            cands = probe.discover("linux", empty_override())
+        finally:
+            os.environ.pop("Qt6_DIR", None)
+    assert any(
+        c.kit_id == "gcc_64" and c.qt_version == "6.8.3" and c.qt_prefix == str(prefix)
+        for c in cands
+    ), cands
+
+
+def test_discover_qt_dir_env_points_at_prefix():
+    """QT_DIR / QTDIR point at the installation prefix root."""
+    with tempfile.TemporaryDirectory() as tmp:
+        prefix = Path(tmp) / "gcc_64"
+        cmake_dir = prefix / "lib" / "cmake" / "Qt6"
+        cmake_dir.mkdir(parents=True)
+        (cmake_dir / "Qt6Config.cmake").write_text('message(STATUS "Qt6")\n')
+        (cmake_dir / "Qt6ConfigVersion.cmake").write_text('set(PACKAGE_VERSION "6.8.3")\n')
+        (prefix / "plugins").mkdir()
+        (prefix / "qml").mkdir()
+        os.environ["QT_DIR"] = str(prefix)
+        try:
+            probe = qt_kit_mod.RealKitProbe()
+            cands = probe.discover("linux", empty_override())
+        finally:
+            os.environ.pop("QT_DIR", None)
+    assert any(
+        c.kit_id == "gcc_64" and c.qt_version == "6.8.3" and c.qt_prefix == str(prefix)
+        for c in cands
+    ), cands
