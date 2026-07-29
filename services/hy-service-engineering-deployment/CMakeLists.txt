@@ -30,6 +30,11 @@ if(HUAYAN_BUILD_TESTS)
         src/DeploymentRepository.cpp
     )
     target_include_directories(test_engineering_deployment_service PRIVATE src)
+    if(NOT WIN32)
+        target_include_directories(test_engineering_deployment_service PRIVATE
+            ${CMAKE_SOURCE_DIR}/tests/support/posix
+        )
+    endif()
     target_link_libraries(test_engineering_deployment_service PRIVATE
         hy_application
         hy_domain
