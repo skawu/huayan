@@ -9,15 +9,16 @@ on:
       - test/linux-pid-portability-1029
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   refresh-ledger:
     runs-on: ubuntu-24.04
     steps:
-      - name: 检出仓库
+      - name: 检出任务分支
         uses: actions/checkout@v4
         with:
+          ref: test/linux-pid-portability-1029
           fetch-depth: 0
 
       - name: 安全刷新迁移台账
@@ -30,12 +31,16 @@ jobs:
       - name: 验证刷新结果
         run: python tools/docs/inventory.py --check-ledger
 
-      - name: 上传迁移台账制品
-        uses: actions/upload-artifact@v4
-        with:
-          name: ledger-refresh-1029-${{ github.sha }}
-          path: |
-            .github/documentation-restructuring/migration-ledger/
+      - name: 提交受控生成物
+        run: |
+          git add \
+            .github/documentation-restructuring/migration-ledger/ledger-code-adjacent-02.csv \
             .github/documentation-restructuring/migration-ledger-index.csv
-          if-no-files-found: error
-          retention-days: 1
+          if git diff --cached --quiet; then
+            echo "迁移台账无需更新。"
+            exit 0
+          fi
+          git config user.name "huayan-governance-bot"
+          git config user.email "huayan-governance-bot@users.noreply.github.com"
+          git commit -m "docs(governance): 同步 #1029 迁移台账指纹"
+          git push origin HEAD:test/linux-pid-portability-1029
