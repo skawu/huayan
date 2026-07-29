@@ -183,7 +183,14 @@ class LedgerRefreshTests(unittest.TestCase):
 
     def test_source_zone_change_moves_row_between_existing_shards(self) -> None:
         self.source("docs/zh-CN/README.md")
-        target_row = inventory_rows(self.root)[0]
+        self.source("docs/zh-CN/keep.md", "# Keep\n")
+        target_rows = inventory_rows(self.root)
+        target_row = next(
+            item for item in target_rows if item["source_path"] == "docs/zh-CN/README.md"
+        )
+        keep_row = next(
+            item for item in target_rows if item["source_path"] == "docs/zh-CN/keep.md"
+        )
         legacy_row = dict(target_row)
         legacy_row["source_path"] = "docs/00-project/closed.md"
         legacy_row["source_zone"] = "legacy-docs"
@@ -191,22 +198,30 @@ class LedgerRefreshTests(unittest.TestCase):
         legacy_row["decision_state"] = "closed"
         self.write_shards(
             {
-                "ledger-target-zh-CN-01.csv": [target_row],
+                "ledger-target-zh-CN-01.csv": [target_row, keep_row],
                 "ledger-legacy-docs-01.csv": [legacy_row],
             }
         )
 
-        current = [dict(target_row)]
-        current[0]["source_zone"] = "legacy-docs"
-        current[0]["authority_state"] = "migration-input"
+        moved_row = dict(target_row)
+        moved_row["source_zone"] = "legacy-docs"
+        moved_row["authority_state"] = "migration-input"
+        current = [moved_row, keep_row]
         summary, errors = refresh_ledger(current, self.ledger_dir)
 
         self.assertEqual([], errors)
         self.assertEqual(1, summary["moved"])
-        target_rows = read_csv(self.ledger_dir / "ledger-target-zh-CN-01.csv")
-        legacy_rows = read_csv(self.ledger_dir / "ledger-legacy-docs-01.csv")
-        self.assertFalse(any(item["source_path"] == "docs/zh-CN/README.md" for item in target_rows))
-        self.assertTrue(any(item["source_path"] == "docs/zh-CN/README.md" for item in legacy_rows))
+        refreshed_target = read_csv(self.ledger_dir / "ledger-target-zh-CN-01.csv")
+        refreshed_legacy = read_csv(self.ledger_dir / "ledger-legacy-docs-01.csv")
+        self.assertFalse(
+            any(item["source_path"] == "docs/zh-CN/README.md" for item in refreshed_target)
+        )
+        self.assertTrue(
+            any(item["source_path"] == "docs/zh-CN/README.md" for item in refreshed_legacy)
+        )
+        self.assertTrue(
+            any(item["source_path"] == "docs/zh-CN/keep.md" for item in refreshed_target)
+        )
 
     def test_missing_target_zone_shard_fails_closed(self) -> None:
         self.source("docs/zh-CN/README.md")
