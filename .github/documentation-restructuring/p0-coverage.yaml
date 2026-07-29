@@ -126,7 +126,7 @@ items:
     status: blocked
     display_status: 受阻
     evidence: ["#930 G1-G4"]
-    missing: [正式设计系统, Designer交互设计入口, Runtime交互设计入口]
+    missing: [设计系统, Designer交互设计入口, Runtime交互设计入口]
     dependencies: ["#930 G5"]
     batch: C10
   - id: P0-VV
@@ -168,5 +168,5 @@ items:
     status: partial
     display_status: 部分覆盖
     evidence: [docs/README.md, docs/zh-CN/README.md]
-    missing: [正式角色阅读路径]
+    missing: [各角色阅读路径]
     batch: C1
