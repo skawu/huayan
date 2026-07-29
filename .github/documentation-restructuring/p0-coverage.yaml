@@ -72,10 +72,10 @@ items:
     required: [模型驱动核心架构, Designer架构, Runtime架构, 服务目录]
     target_category: 04-系统架构
     owner: architecture-owner
-    status: partial
-    display_status: 部分覆盖
-    evidence: [ADR-HY-007, services/README.md]
-    missing: [模型驱动核心架构, Designer架构, Runtime架构]
+    status: covered
+    display_status: 已覆盖
+    evidence: [HY-ARCH-CORE-001, HY-ARCH-DES-001, HY-ARCH-RT-001, ADR-HY-007]
+    missing: []
     batch: C7
   - id: P0-SWD
     name: 核心软件设计
