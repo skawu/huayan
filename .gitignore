@@ -222,3 +222,8 @@ other_branches.txt
 qml_refs.txt
 resources.qrc.rej
 *.rej
+
+# 统一构建生成文件（不提交）
+CMakeUserPresets.json
+.huayan/
+!tools/build/
