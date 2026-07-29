@@ -1,5 +1,5 @@
 schema_version: "1.0"
-baseline_issue: "#963"
+baseline_issue: "#965"
 source_plan: HY-DOC-GOV-001@7.1
 status_codes:
   covered: 已覆盖
@@ -12,10 +12,10 @@ items:
     required: [文档治理标准, 信息架构, 分类存放规则, 事实源登记表, 术语表]
     target_category: 00-文档治理
     owner: documentation-governance-owner
-    status: partial
-    display_status: 部分覆盖
-    evidence: [HY-DOC-GOV-001, HY-DOC-GOV-STD-001]
-    missing: [信息架构, 分类存放规则, 术语表]
+    status: covered
+    display_status: 已覆盖
+    evidence: [HY-DOC-GOV-001, HY-DOC-GOV-STD-001, HY-DOC-IA-001, HY-DOC-PLACE-001, HY-DOC-META-001, HY-DOC-LIFE-001, HY-DOC-WRITE-001, HY-DOC-SSOT-001, HY-DOC-I18N-001, HY-DOC-TERM-001]
+    missing: []
     batch: C1
   - id: P0-ENG
     name: 工程管理基线
@@ -165,8 +165,8 @@ items:
     required: [docs总入口, 各角色阅读路径]
     target_category: 00-文档治理
     owner: documentation-governance-owner
-    status: partial
-    display_status: 部分覆盖
-    evidence: [docs/README.md, docs/zh-CN/README.md]
-    missing: [各角色阅读路径]
+    status: covered
+    display_status: 已覆盖
+    evidence: [docs/README.md, HY-DOC-INDEX-ZH-001, HY-DOC-IA-001]
+    missing: []
     batch: C1

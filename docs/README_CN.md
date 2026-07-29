@@ -1,30 +1,10 @@
-# Huayan 文档中心
+# Huayan 文档中心（兼容入口）
 
-> Status: canonical-draft
-> Language: CN
-> Maintainer: Project Owner
-> Last updated: 2026-06-15
-> Pair: docs/README.md
-> Issue: #677
+本路径仅为旧链接兼容，不再承载当前文档导航或治理事实。
 
-本文是 Huayan 文档体系的中文总入口。
+- 当前中文入口：[Huayan 中文文档中心](zh-CN/README.md)
+- 当前治理入口：[文档治理](zh-CN/00-文档治理/README.md)
+- 生命周期：已替代
+- 迁移任务：[#965](https://github.com/skawu/huayan/issues/965)
 
-Huayan 是面向工业现场与工程交付的模型驱动工业应用平台。长期文档描述产品目标、模型规格、架构边界、工程交付和运行规则。
-
-[English](README.md)
-
-## 1. 主要入口
-
-| 文档 | 用途 |
-|---|---|
-| `../README.md` | 项目概览。 |
-| `00-project/product-target_CN.md` | 产品目标规格。 |
-| `01-product/capability-map_CN.md` | 产品能力规格。 |
-| `docs/architecture/technical-architecture.md` | 架构入口。 |
-| `04-development/README_CN.md` | 开发入口。 |
-| `06-design/README_CN.md` | 设计入口。 |
-| `07-release/README_CN.md` | 发布入口。 |
-
-## 2. 文档规则
-
-长期文档只描述目标形态、规格、边界和交付规则。
+不得在本路径恢复旧目录导航或新增规范性内容。
