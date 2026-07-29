@@ -9,7 +9,7 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "1.0"
+document_revision: "1.1"
 product_baseline: all
 owner: architecture-owner
 reviewers: [requirements-owner, software-design-owner, operations-owner, qa-owner]
@@ -23,7 +23,7 @@ retention_class: product-lifecycle
 source_doc_id: null
 source_commit: null
 supersedes: []
-trace_links: ["#932", "#942", "#994"]
+trace_links: ["#932", "#942", "#994", "#996"]
 generated_from: null
 ---
 
@@ -32,7 +32,7 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-DOC-CAT-04 | 1.0 | 已生效 | Huayan 全生命周期 |
+| HY-DOC-CAT-04 | 1.1 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
@@ -60,6 +60,13 @@ generated_from: null
 - [数据视图](数据视图.md)
 - [集成视图](集成视图.md)
 - [部署视图](部署视图.md)
+
+## 已生效核心与子系统架构
+
+- [模型驱动核心架构](模型驱动核心架构.md)
+- [Designer 架构](Designer架构.md)
+- [Runtime 架构](Runtime架构.md)
+- [服务能力、部署单元与成熟度目录](ADR/ADR-HY-007-服务能力与成熟度目录.md)
 
 ## 已生效架构决策
 
@@ -89,6 +96,7 @@ generated_from: null
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.1 | 2026-07-29 | 登记 C7 模型驱动核心、Designer、Runtime 与服务目录入口 | 架构负责人 | 项目负责人 |
 | 1.0 | 2026-07-29 | 建立七项 C6 架构视图并收敛系统架构入口 | 架构负责人 | 项目负责人 |
 | 0.2 | 2026-07-29 | 登记阶段 B 已生效 ADR 入口 | 架构负责人 | 项目负责人 |
 | 0.1 | 2026-07-28 | 建立系统架构类别入口 | 文档治理负责人 | 待审核 |
