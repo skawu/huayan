@@ -22,10 +22,10 @@ items:
     required: [生命周期裁剪, 配置管理, 质量保证, 风险管理]
     target_category: 01-工程管理
     owner: engineering-management-owner
-    status: missing
-    display_status: 缺失
-    evidence: []
-    missing: [生命周期裁剪, 配置管理, 质量保证, 风险管理]
+    status: covered
+    display_status: 已覆盖
+    evidence: [HY-ENG-LIFE-001, HY-ENG-CM-001, HY-ENG-QA-001, HY-ENG-RISK-001]
+    missing: []
     batch: C2
   - id: P0-PROD
     name: 产品定义与边界
