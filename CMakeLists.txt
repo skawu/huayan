@@ -11,9 +11,8 @@ endif()
 
 include(GNUInstallDirs)
 
-# Threads is linked by several standard C++ service targets (services/*).
-# Make the imported Threads::Threads target available globally.
-find_package(Threads)
+# Standard C++ services use Threads::Threads independently of Qt.
+find_package(Threads REQUIRED)
 
 if(DEFINED ENV{QTDIR})
     list(PREPEND CMAKE_PREFIX_PATH "$ENV{QTDIR}")
@@ -54,6 +53,21 @@ huayan_apply_scope()
 # Official Qt 6 application deployment helper (windeployqt / macdeployqt).
 # Defined unconditionally; a no-op on non-Qt scopes.
 include(cmake/package/QtDeploy.cmake)
+
+# ── 链接策略：动态优先（AT1~5，2026-07-29 Owner 裁决）────────
+# 自有编译库与第三方库统一优先动态链接；header-only 库不受影响。
+# ADR 暂不落盘（文档重构完成前不新增文档），决策以本注释与记忆为准。
+# 采用项目既定约定：仅当未显式定义时才 FORCE 默认 ON，尊重 -DBUILD_SHARED_LIBS=OFF。
+if(NOT DEFINED BUILD_SHARED_LIBS)
+    set(BUILD_SHARED_LIBS ON CACHE BOOL "Build Huayan libraries as shared (dynamic) libraries" FORCE)
+endif()
+if(BUILD_SHARED_LIBS)
+    set(HUAYAN_LIB_TYPE SHARED)
+    # MSVC 下自动导出所有符号，避免逐个加 __declspec(dllexport)
+    set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
+else()
+    set(HUAYAN_LIB_TYPE STATIC)
+endif()
 
 if(HUAYAN_BUILD_GATEWAYS AND NOT HUAYAN_BUILD_PLATFORM_CORE)
     message(FATAL_ERROR "HUAYAN_BUILD_GATEWAYS requires HUAYAN_BUILD_PLATFORM_CORE")
@@ -183,6 +197,7 @@ if(HUAYAN_BUILD_CORE)
     endif()
 
     add_subdirectory(src/common)
+    add_subdirectory(src/uibridge)
     add_subdirectory(apps/common/i18n)
     add_subdirectory(apps/designer)
     if(HUAYAN_BUILD_MQTT)
@@ -251,5 +266,88 @@ include(cmake/HuayanTargets.cmake)
 huayan_verify_scope_targets()
 huayan_enforce_qt_boundary()
 
-# ── CPack packaging (variables + include(CPack) live in cmake/package/) ──
-include(cmake/package/Packaging.cmake)
+install(
+    FILES
+        "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/sample-projects-v1.md"
+        "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/quick-start-from-package-v1.md"
+        "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/first-hour-experience-v1.md"
+    DESTINATION "docs/user"
+)
+
+install(
+    FILES "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/quick-start-from-package-v1.md"
+    DESTINATION "."
+    RENAME "README_CN.md"
+)
+
+# ── AT4：动态链接部署 —— 安装 Huayan 共享库、可执行文件与第三方 DLL ──
+# 动态优先策略下，运行期依赖分散到多个 DLL（与 build/bin 统一输出布局一致），
+# 安装到同一 bin 目录便于运行时同目录加载。第三方 header-only 库（spdlog/rapidjson）
+# 无 DLL，无需安装；libmodbus 已在 cmake/LibModbus.cmake 自行安装。
+if(HUAYAN_BUILD_CORE)
+    # Huayan 自有共享库（HUAYAN_LIB_TYPE = SHARED 时）
+    set(_huayan_shared_targets
+        HuayanShared
+        HuayanUiBridge
+        huayan_iec61499_model
+        huayan_rustfs_interface
+        hy_adapters
+        hy_binding
+        hy_gateway
+        modbus
+        hy_messaging
+        hy_project_model
+        hy_tags
+    )
+    foreach(_t ${_huayan_shared_targets})
+        if(TARGET ${_t})
+            install(TARGETS ${_t}
+                RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+                LIBRARY DESTINATION ${CMAKE_INSTALL_BINDIR}
+                ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+            )
+        endif()
+    endforeach()
+
+    # 可执行程序
+    foreach(_t HuayanDesigner HuayanPrototypeReview HuayanRuntime)
+        if(TARGET ${_t})
+            install(TARGETS ${_t}
+                RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+            )
+        endif()
+    endforeach()
+
+    # 第三方共享库 DLL（动态优先：open62541 / paho.mqtt.c 已翻为 SHARED）
+    foreach(_t open62541 paho-mqtt3c)
+        if(TARGET ${_t})
+            install(TARGETS ${_t}
+                RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+                LIBRARY DESTINATION ${CMAKE_INSTALL_BINDIR}
+            )
+        endif()
+    endforeach()
+endif()
+
+set(CPACK_PACKAGE_NAME "Huayan")
+set(CPACK_PACKAGE_VENDOR "Huayan")
+set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
+set(CPACK_PACKAGE_INSTALL_DIRECTORY "Huayan")
+set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
+
+if(WIN32)
+    set(CPACK_GENERATOR "ZIP;NSIS")
+    set(CPACK_NSIS_DISPLAY_NAME "Huayan")
+    set(CPACK_NSIS_PACKAGE_NAME "Huayan")
+    set(CPACK_NSIS_CONTACT "Huayan Team")
+    set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)
+    set(CPACK_NSIS_MODIFY_PATH OFF)
+elseif(UNIX AND NOT APPLE)
+    set(CPACK_GENERATOR "DEB;TGZ")
+    set(CPACK_DEBIAN_PACKAGE_MAINTAINER "Huayan Team")
+    set(CPACK_DEBIAN_PACKAGE_SECTION "devel")
+    set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
+    set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS OFF)
+endif()
+
+include(CPack)

@@ -48,6 +48,24 @@ function(huayan_add_bundled_libmodbus source_dir)
         check_function_exists(strlcpy HAVE_STRLCPY)
         check_symbol_exists(TIOCSRS485 "sys/ioctl.h" HAVE_DECL_TIOCSRS485)
         check_symbol_exists(TIOCM_RTS "sys/ioctl.h" HAVE_DECL_TIOCM_RTS)
+
+        # libmodbus 3.1.12 uses IPTOS_LOWDELAY in modbus-tcp.c. Probe under
+        # the same feature macros used by the actual target and fail during
+        # configure instead of deep inside a parallel build.
+        set(_huayan_saved_required_definitions "${CMAKE_REQUIRED_DEFINITIONS}")
+        list(APPEND CMAKE_REQUIRED_DEFINITIONS
+            -D_GNU_SOURCE
+            -D_DEFAULT_SOURCE
+            -D_POSIX_C_SOURCE=200809L
+        )
+        check_symbol_exists(IPTOS_LOWDELAY "netinet/ip.h" HAVE_IPTOS_LOWDELAY)
+        set(CMAKE_REQUIRED_DEFINITIONS "${_huayan_saved_required_definitions}")
+        if(NOT HAVE_IPTOS_LOWDELAY)
+            message(FATAL_ERROR
+                "Bundled libmodbus requires IPTOS_LOWDELAY from netinet/ip.h "
+                "under GNU/default feature macros on this Linux toolchain"
+            )
+        endif()
     endif()
 
     configure_file(
@@ -83,12 +101,25 @@ function(huayan_add_bundled_libmodbus source_dir)
         target_link_libraries(libmodbus PRIVATE ws2_32)
     else()
         target_compile_definitions(libmodbus PRIVATE
+            _GNU_SOURCE
             _DEFAULT_SOURCE
             _POSIX_C_SOURCE=200809L
         )
-        # Force-include <netinet/ip.h> so IPTOS_LOWDELAY (used in modbus-tcp.c)
-        # is visible without patching the bundled submodule source.
-        target_compile_options(libmodbus PRIVATE -include netinet/ip.h)
+
+        # The upstream C sources consume HAVE_* switches but do not include
+        # the generated config header themselves. Force-include Huayan's
+        # generated configuration for the bundled C target so the compile
+        # unit sees the same capabilities that CMake successfully probed.
+        if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+            target_compile_options(libmodbus PRIVATE
+                "-include${libmodbus_binary_dir}/config.h"
+            )
+        else()
+            message(FATAL_ERROR
+                "Bundled libmodbus configuration activation is only verified "
+                "for GNU-compatible C compilers on non-Windows hosts"
+            )
+        endif()
     endif()
 
     set_target_properties(libmodbus PROPERTIES

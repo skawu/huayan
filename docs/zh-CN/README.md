@@ -6,18 +6,18 @@ document_type: documentation-index
 source_role: canonical
 normative_level: informative
 generation_mode: manual
-lifecycle_code: in-review
-lifecycle: 评审中
+lifecycle_code: effective
+lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "0.1"
+document_revision: "0.2"
 product_baseline: all
 owner: documentation-governance-owner
 reviewers: []
 approver: project-owner
-approved_on: null
-effective_on: null
-last_reviewed: 2026-07-28
-review_due: 2027-01-28
+approved_on: 2026-07-29
+effective_on: 2026-07-29
+last_reviewed: 2026-07-29
+review_due: 2027-01-29
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: null
@@ -25,6 +25,7 @@ source_commit: null
 supersedes: []
 trace_links:
   - "#932"
+  - "#965"
 generated_from: null
 ---
 
@@ -33,11 +34,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-DOC-INDEX-ZH-001 | 0.1 | 评审中 | Huayan 全生命周期 |
+| HY-DOC-INDEX-ZH-001 | 0.2 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 文档治理负责人 | 项目负责人 | — | 2026-07-28 |
+| 文档治理负责人 | 项目负责人 | 2026-07-29 | 2026-07-29 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -56,9 +57,11 @@ generated_from: null
 
 | 角色 | 建议入口 |
 |---|---|
+| 项目负责人 | [01-工程管理](01-工程管理/README.md) → [02-产品定义](02-产品定义/README.md) → [10-测试验收](10-测试验收/README.md) → [11-版本发布](11-版本发布/README.md) |
 | 产品与业务 | [02-产品定义](02-产品定义/README.md) → [03-需求规格](03-需求规格/README.md) |
 | 架构与开发 | [04-系统架构](04-系统架构/README.md) → [05-软件设计](05-软件设计/README.md) → [07-开发指南](07-开发指南/README.md) |
 | 设计与体验 | [06-体验设计](06-体验设计/README.md) |
+| 安全与审计 | [08-安全合规](08-安全合规/README.md) → [04-系统架构](04-系统架构/README.md) → [10-测试验收](10-测试验收/README.md) |
 | 交付与运维 | [09-部署运维](09-部署运维/README.md) → [12-用户文档](12-用户文档/README.md) |
 | 测试与发布 | [10-测试验收](10-测试验收/README.md) → [11-版本发布](11-版本发布/README.md) |
 | 治理与审计 | [00-文档治理](00-文档治理/README.md) → [01-工程管理](01-工程管理/README.md) → [08-安全合规](08-安全合规/README.md) |
@@ -76,6 +79,8 @@ generated_from: null
 
 ## 相关文档与追踪
 
+- [文档信息架构](00-文档治理/文档信息架构.md)
+- [项目术语表](00-文档治理/项目术语表.md)
 - `docs/manifest.yaml`
 - `tools/docs/rules.json`
 - GitHub Issue #932
@@ -84,4 +89,5 @@ generated_from: null
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
-| 0.1 | 2026-07-28 | 建立 V7.1 中文目标入口 | 文档治理负责人 | 待审核 |
+| 0.2 | 2026-07-29 | 补齐项目负责人、安全审计和治理角色阅读路径 | 文档治理负责人 | 项目负责人（已通过） |
+| 0.1 | 2026-07-28 | 建立 V7.1 中文目标入口 | 文档治理负责人 | 项目负责人（已通过） |

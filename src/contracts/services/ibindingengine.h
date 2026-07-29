@@ -1,6 +1,8 @@
 #ifndef HUAYAN_CORE_SERVICES_CONTRACTS_IBINDINGENGINE_H
 #define HUAYAN_CORE_SERVICES_CONTRACTS_IBINDINGENGINE_H
 
+#include "huayanshared_export.h"
+
 #include <QObject>
 #include <QString>
 #include <QVariant>
@@ -27,7 +29,7 @@
 /// 注意：BindingModel 为 V1.1 新增的结构化模型类型，在实现层定义。
 ///       接口层使用 QVariantMap 传递 BindingModel 数据，避免对 incomplete type 的依赖。
 ///
-class IBindingEngine : public QObject
+class HUAYANSHARED_EXPORT IBindingEngine : public QObject
 {
     Q_OBJECT
 

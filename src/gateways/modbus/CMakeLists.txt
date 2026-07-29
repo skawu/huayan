@@ -33,7 +33,7 @@ if(NOT libmodbus_FOUND)
     configure_file(${libmodbus_src_dir}/modbus-version.h.in
                    ${CMAKE_CURRENT_BINARY_DIR}/modbus-version.h @ONLY)
 
-    add_library(modbus STATIC
+    add_library(modbus ${HUAYAN_LIB_TYPE}
         ${libmodbus_src_dir}/modbus.c
         ${libmodbus_src_dir}/modbus-data.c
         ${libmodbus_src_dir}/modbus-rtu.c

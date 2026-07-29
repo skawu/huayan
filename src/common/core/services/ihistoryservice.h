@@ -1,6 +1,8 @@
 #ifndef HUAYAN_CORE_SERVICES_IHISTORYSERVICE_H
 #define HUAYAN_CORE_SERVICES_IHISTORYSERVICE_H
 
+#include "huayanshared_export.h"
+
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -73,7 +75,7 @@ struct TrendConfig {
 /// - 数据归档/压缩 → V1.2+
 /// - 实时数据订阅（WebSocket）→ V2.0+
 ///
-class IHistoryService : public QObject
+class HUAYANSHARED_EXPORT IHistoryService : public QObject
 {
     Q_OBJECT
 

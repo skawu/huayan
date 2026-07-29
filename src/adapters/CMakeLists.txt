@@ -1,4 +1,4 @@
-add_library(hy_adapters STATIC
+add_library(hy_adapters ${HUAYAN_LIB_TYPE}
     mock-sparkplug/HyMockSparkplugAdapter.cpp
 )
 

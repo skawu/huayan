@@ -1,118 +1,18 @@
-> Status: canonical-draft
-> History: 2026-06-06 created for V0.8.1.0 documentation supplementation
-> Language: EN
-> Pair: docs/03-architecture/deployment/single-process-deployment.md
+# Deployment document migration notice
 
-# Single-Process Deployment Guide
+> 状态：已被替代  
+> 当前事实源：`docs/zh-CN/09-部署运维/` 与 `docs/zh-CN/04-系统架构/部署视图.md`  
+> 迁移任务：#1028
 
-This guide explains how to build the Huayan Runtime from source and run it in single-process mode. This is the default V0.1 deployment mode for local validation, demos, and small standalone projects.
+本文原有内容属于历史部署方案或候选实现，不再承担现行产品、架构或运维事实源职责。
 
-## 1. Prerequisites
+请使用：
 
-| Dependency | Minimum Version | Notes |
-|------------|----------------|-------|
-| Qt | 6.8.3 | Qt Core, Quick, QuickControls2, QuickTemplates2, QuickLayouts, QuickDialogs2, Network, Sql |
-| CMake | 3.27 | Build system |
-| Ninja | 1.10 | Build tool (recommended) |
-| C++ Compiler | GCC 11+ / Clang 14+ | C++20 support |
-| Git | 2.30+ | Source control |
+- `docs/zh-CN/09-部署运维/部署运维总览.md`
+- `docs/zh-CN/09-部署运维/安装与离线部署指南.md`
+- `docs/zh-CN/09-部署运维/配置管理指南.md`
+- `docs/zh-CN/09-部署运维/升级与回滚指南.md`
+- `docs/zh-CN/09-部署运维/故障诊断指南.md`
+- `docs/zh-CN/04-系统架构/部署视图.md`
 
-System dependency installation (Ubuntu 22.04):
-
-```bash
-# Install Qt 6.8.3 (via online installer or package manager)
-# Install build tools
-sudo apt install cmake ninja-build build-essential git
-```
-
-## 2. Building from Source
-
-```bash
-# Clone repository
-git clone --recursive https://github.com/skawu/huayan.git
-cd huayan
-
-# Configure CMake (Release mode)
-cmake -B build -G Ninja \
-    -DCMAKE_PREFIX_PATH=/opt/Qt/6.8.3/gcc_64 \
-    -DCMAKE_BUILD_TYPE=Release
-
-# Build
-cmake --build build --parallel
-
-# Run tests
-ctest --test-dir build --output-on-failure
-```
-
-Build artifacts:
-- Runtime executable: `build/bin/SCADARuntime`
-- Shared library: `build/lib/libHuayanShared.so`
-
-### 2.1 Debug Build
-
-```bash
-cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
-cmake --build build --parallel
-ctest --test-dir build --output-on-failure
-```
-
-Debug mode includes assertions and verbose logging, suitable for development.
-
-## 3. Running the Runtime
-
-```bash
-# Run minimal demo project
-./build/bin/SCADARuntime --project examples/runtime-minimal/minimal-demo.hy
-
-# Run V0.1 validation project
-./build/bin/SCADARuntime --project examples/v0.1/minimal-runtime-project/minimal-runtime-project.hy
-```
-
-## 4. Environment Variables Reference
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `QT_QPA_PLATFORM` | (auto) | Qt graphics platform (xcb, wayland, offscreen) |
-| `QT_LOGGING_RULES` | (none) | Qt logging rule control |
-| `HUAYAN_DATA_DIR` | `./data` | Data files directory |
-| `HUAYAN_LOG_DIR` | `./logs` | Log files directory |
-| `HUAYAN_CONFIG_DIR` | `./config` | Configuration files directory |
-
-## 5. Directory Layout
-
-Recommended directory structure for single-process deployment:
-
-```
-huayan/
-├── build/                        # Build directory
-│   ├── bin/
-│   │   └── SCADARuntime          # Runtime executable
-│   └── lib/
-│       └── libHuayanShared.so    # Shared library
-├── examples/                     # Example projects
-├── data/                         # Runtime data
-│   └── <project>/
-│       ├── tags/                 # Tag data
-│       └── events/               # Event history
-├── logs/                         # Log output
-│   └── runtime.log
-├── config/                       # Runtime configuration
-│   └── runtime.ini
-└── projects/                     # .hy project files
-    └── my-project.hy
-```
-
-## 6. Deployment Verification
-
-Use the unified validation script to verify correct deployment:
-
-```bash
-python tools/validation/validate_v0_1.py --build-dir build
-```
-
-## 7. Known Limitations
-
-- Single-process mode does not support cross-machine deployment
-- Data persistence relies on JSON files (no external database)
-- MQTT communication is local; network MQTT requires separated mode
-- No horizontal scaling support for multiple instances
+迁移说明：旧单进程、Docker Compose、MQTT、K3S/Kubernetes 与生产拓扑描述只作为历史输入由 Git 保留，不是跨版本默认承诺。具体平台、拓扑、端口、数据库、节点、资源和命令必须由版本部署基线批准并验证。

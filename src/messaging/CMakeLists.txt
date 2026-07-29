@@ -1,4 +1,4 @@
-add_library(hy_messaging STATIC
+add_library(hy_messaging ${HUAYAN_LIB_TYPE}
     bus/HyEmbeddedBus.cpp
 )
 

@@ -1,6 +1,8 @@
 #ifndef HUAYAN_CORE_SERVICES_DATASOURCEMANAGER_H
 #define HUAYAN_CORE_SERVICES_DATASOURCEMANAGER_H
 
+#include "huayanshared_export.h"
+
 #include <QObject>
 #include <QHash>
 #include <QList>
@@ -21,7 +23,7 @@ class QTimer;
 ///
 /// 架构位置：
 ///   RuntimeDataBridge ← DataSourceManager → IProtocolAdapter (×N)
-class DataSourceManager : public QObject
+class HUAYANSHARED_EXPORT DataSourceManager : public QObject
 {
     Q_OBJECT
 

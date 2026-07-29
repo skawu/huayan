@@ -1,5 +1,5 @@
 schema_version: "1.0"
-baseline_issue: "#963"
+baseline_issue: "#965"
 source_plan: HY-DOC-GOV-001@7.1
 status_codes:
   covered: 已覆盖
@@ -12,80 +12,80 @@ items:
     required: [文档治理标准, 信息架构, 分类存放规则, 事实源登记表, 术语表]
     target_category: 00-文档治理
     owner: documentation-governance-owner
-    status: partial
-    display_status: 部分覆盖
-    evidence: [HY-DOC-GOV-001, HY-DOC-GOV-STD-001]
-    missing: [信息架构, 分类存放规则, 术语表]
+    status: covered
+    display_status: 已覆盖
+    evidence: [HY-DOC-GOV-001, HY-DOC-GOV-STD-001, HY-DOC-IA-001, HY-DOC-PLACE-001, HY-DOC-META-001, HY-DOC-LIFE-001, HY-DOC-WRITE-001, HY-DOC-SSOT-001, HY-DOC-I18N-001, HY-DOC-TERM-001]
+    missing: []
     batch: C1
   - id: P0-ENG
     name: 工程管理基线
     required: [生命周期裁剪, 配置管理, 质量保证, 风险管理]
     target_category: 01-工程管理
     owner: engineering-management-owner
-    status: missing
-    display_status: 缺失
-    evidence: []
-    missing: [生命周期裁剪, 配置管理, 质量保证, 风险管理]
+    status: covered
+    display_status: 已覆盖
+    evidence: [HY-ENG-LIFE-001, HY-ENG-CM-001, HY-ENG-QA-001, HY-ENG-RISK-001]
+    missing: []
     batch: C2
   - id: P0-PROD
     name: 产品定义与边界
     required: [产品定义, 产品边界, 角色, 能力地图]
     target_category: 02-产品定义
     owner: product-owner
-    status: missing
-    display_status: 缺失
-    evidence: []
-    missing: [产品定义, 产品边界, 角色, 能力地图]
+    status: covered
+    display_status: 已覆盖
+    evidence: [HY-PROD-DEF-001, HY-PROD-BOUND-001, HY-PROD-ROLE-001, HY-PROD-CAP-001]
+    missing: []
     batch: C3
   - id: P0-BIZ
     name: 场景与业务架构
     required: [场景架构总览, 业务架构总览]
     target_category: 02-产品定义
     owner: product-owner
-    status: missing
-    display_status: 缺失
-    evidence: []
-    missing: [场景架构总览, 业务架构总览]
+    status: covered
+    display_status: 已覆盖
+    evidence: [HY-PROD-SCENE-001, HY-PROD-BIZ-001]
+    missing: []
     batch: C4
   - id: P0-REQ
     name: 需求规格
     required: [利益相关方需求, 系统需求, 软件需求, 质量属性需求, 安全需求]
     target_category: 03-需求规格
     owner: requirements-owner
-    status: missing
-    display_status: 缺失
-    evidence: []
-    missing: [利益相关方需求, 系统需求, 软件需求, 质量属性需求, 安全需求]
+    status: covered
+    display_status: 已覆盖
+    evidence: [HY-REQ-STK-001, HY-REQ-SYS-001, HY-REQ-SW-001, HY-REQ-QUA-001, HY-REQ-SEC-001]
+    missing: []
     batch: C5
   - id: P0-ARCH-VIEWS
     name: 系统架构视图
     required: [架构说明总览, 系统上下文, 逻辑视图, 运行视图, 数据视图, 集成视图, 部署视图]
     target_category: 04-系统架构
     owner: architecture-owner
-    status: partial
-    display_status: 部分覆盖
-    evidence: [ADR-HY-005, ADR-HY-006, ADR-HY-007, ADR-HY-008]
-    missing: [架构说明总览, 系统上下文, 逻辑视图, 运行视图, 数据视图, 集成视图, 部署视图]
+    status: covered
+    display_status: 已覆盖
+    evidence: [HY-ARCH-OVR-001, HY-ARCH-CTX-001, HY-ARCH-LOG-001, HY-ARCH-RUN-001, HY-ARCH-DATA-001, HY-ARCH-INT-001, HY-ARCH-DEP-001]
+    missing: []
     batch: C6
   - id: P0-ARCH-CORE
     name: 核心与子系统架构
     required: [模型驱动核心架构, Designer架构, Runtime架构, 服务目录]
     target_category: 04-系统架构
     owner: architecture-owner
-    status: partial
-    display_status: 部分覆盖
-    evidence: [ADR-HY-007, services/README.md]
-    missing: [模型驱动核心架构, Designer架构, Runtime架构]
+    status: covered
+    display_status: 已覆盖
+    evidence: [HY-ARCH-CORE-001, HY-ARCH-DES-001, HY-ARCH-RT-001, ADR-HY-007]
+    missing: []
     batch: C7
   - id: P0-SWD
     name: 核心软件设计
     required: [工程文档模型, 模型资产, Designer核心详细设计, Runtime核心详细设计]
     target_category: 05-软件设计
     owner: software-design-owner
-    status: partial
-    display_status: 部分覆盖
-    evidence: [ADR-HY-008, HY-SWD-BUILD-001]
-    missing: [工程文档模型, 模型资产, Designer核心详细设计, Runtime核心详细设计]
+    status: covered
+    display_status: 已覆盖
+    evidence: [HY-SWD-PDOC-001, HY-SWD-ASSET-001, HY-SWD-DES-001, HY-SWD-RT-001, ADR-HY-008, HY-SWD-BUILD-001]
+    missing: []
     dependencies: ["#930 G5"]
     batch: C8-C11
   - id: P0-DEV
@@ -93,40 +93,40 @@ items:
     required: [开发者快速开始, 本地构建测试, 源码边界]
     target_category: 07-开发指南
     owner: development-owner
-    status: partial
-    display_status: 部分覆盖
-    evidence: [HY-DEV-BUILD-001, ADR-HY-006]
-    missing: [开发者快速开始]
+    status: covered
+    display_status: 已覆盖
+    evidence: [HY-DEV-QUICK-001, HY-DEV-BUILD-001, ADR-HY-006]
+    missing: []
     batch: C12
   - id: P0-SEC
     name: 安全合规
     required: [安全适用性, 安全开发生命周期, 威胁模型, 依赖与许可证基线]
     target_category: 08-安全合规
     owner: security-compliance-owner
-    status: missing
-    display_status: 缺失
-    evidence: []
-    missing: [安全适用性, 安全开发生命周期, 威胁模型, 依赖与许可证基线]
+    status: covered
+    display_status: 已覆盖
+    evidence: [HY-SEC-SCOPE-001, HY-SEC-SDLC-001, HY-SEC-THREAT-001, HY-SEC-DEP-001, HY-REQ-SEC-001]
+    missing: []
     batch: C13
   - id: P0-OPS
     name: 部署运维
     required: [部署总览, 安装, 配置, 升级回滚, 故障诊断]
     target_category: 09-部署运维
     owner: operations-owner
-    status: missing
-    display_status: 缺失
-    evidence: []
-    missing: [部署总览, 安装, 配置, 升级回滚, 故障诊断]
+    status: covered
+    display_status: 已覆盖
+    evidence: [HY-OPS-OVR-001, HY-OPS-INSTALL-001, HY-OPS-CONFIG-001, HY-OPS-UPGRADE-001, HY-OPS-DIAG-001]
+    missing: []
     batch: C14
   - id: P0-UX
     name: 体验设计
     required: [体验原则, 设计系统, Designer交互设计入口, Runtime交互设计入口]
     target_category: 06-体验设计
     owner: ux-owner
-    status: blocked
-    display_status: 受阻
-    evidence: ["#930 G1-G4"]
-    missing: [设计系统, Designer交互设计入口, Runtime交互设计入口]
+    status: covered
+    display_status: 已覆盖
+    evidence: [HY-UX-PRIN-001, HY-UX-DS-001, HY-UX-DES-001, HY-UX-RT-001, "#930 G1-G7"]
+    missing: []
     dependencies: ["#930 G5"]
     batch: C10
   - id: P0-VV
@@ -134,30 +134,30 @@ items:
     required: [验证确认策略, 系统测试规格, 用户验收规格, L0-L6追踪矩阵]
     target_category: 10-测试验收
     owner: qa-owner
-    status: missing
-    display_status: 缺失
-    evidence: []
-    missing: [验证确认策略, 系统测试规格, 用户验收规格, L0-L6追踪矩阵]
+    status: covered
+    display_status: 已覆盖
+    evidence: [HY-VV-STRAT-001, HY-VV-SYS-001, HY-VV-UAT-001, HY-VV-TRACE-001]
+    missing: []
     batch: C15
   - id: P0-REL
     name: 版本发布
     required: [版本策略, 兼容策略, 支持策略, 发布门禁]
     target_category: 11-版本发布
     owner: release-owner
-    status: partial
-    display_status: 部分覆盖
-    evidence: [HY-REL-BUILD-001]
-    missing: [版本策略, 兼容策略, 支持策略]
+    status: covered
+    display_status: 已覆盖
+    evidence: [HY-REL-VER-001, HY-REL-COMP-001, HY-REL-SUP-001, HY-REL-BUILD-001]
+    missing: []
     batch: C15
   - id: P0-USER
     name: 用户文档
     required: [用户文档总览, Designer用户指南, Runtime操作指南]
     target_category: 12-用户文档
     owner: user-documentation-owner
-    status: missing
-    display_status: 缺失
-    evidence: []
-    missing: [用户文档总览, Designer用户指南, Runtime操作指南]
+    status: covered
+    display_status: 已覆盖
+    evidence: [HY-USER-OVR-001, HY-USER-DES-001, HY-USER-RT-001]
+    missing: []
     dependencies: ["#930 G5"]
     batch: C16
   - id: P0-NAV
@@ -165,8 +165,8 @@ items:
     required: [docs总入口, 各角色阅读路径]
     target_category: 00-文档治理
     owner: documentation-governance-owner
-    status: partial
-    display_status: 部分覆盖
-    evidence: [docs/README.md, docs/zh-CN/README.md]
-    missing: [各角色阅读路径]
+    status: covered
+    display_status: 已覆盖
+    evidence: [docs/README.md, HY-DOC-INDEX-ZH-001, HY-DOC-IA-001]
+    missing: []
     batch: C1

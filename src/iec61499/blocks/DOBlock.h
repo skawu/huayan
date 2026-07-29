@@ -1,6 +1,8 @@
 #ifndef HUAYAN_IEC61499_BLOCKS_DOBLOCK_H
 #define HUAYAN_IEC61499_BLOCKS_DOBLOCK_H
 
+#include "huayan_iec61499_model_export.h"
+
 #include "../FunctionBlock.h"
 
 /// @brief 数字量输出功能块（DOBlock）
@@ -17,7 +19,7 @@
 /// executeAlgorithm "WRITE":
 ///   将 VALUE 按 INVERT 反相后输出到 CURRENT_OUTPUT。
 ///   首次 WRITE 前 CURRENT_OUTPUT 取 INITIAL_STATE 值（不反相）。
-class DOBlock : public BasicFunctionBlock
+class HUAYAN_IEC61499_MODEL_EXPORT DOBlock : public BasicFunctionBlock
 {
     Q_OBJECT
     Q_PROPERTY(bool invert READ invert WRITE setInvert NOTIFY invertChanged)

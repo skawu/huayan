@@ -1,6 +1,8 @@
 #ifndef HUAYAN_IEC61499_BLOCKS_AIBLOCK_H
 #define HUAYAN_IEC61499_BLOCKS_AIBLOCK_H
 
+#include "huayan_iec61499_model_export.h"
+
 #include "../FunctionBlock.h"
 
 /// @brief 模拟量输入功能块（AIBlock）
@@ -17,7 +19,7 @@
 /// executeAlgorithm "UPDATE":
 ///   将数据输入端口 RAW_VALUE（通过 customProperties 传入或直接修改 dataInputs）
 ///   进行量程缩放和可选低通滤波后输出到 VALUE 端口。
-class AIBlock : public BasicFunctionBlock
+class HUAYAN_IEC61499_MODEL_EXPORT AIBlock : public BasicFunctionBlock
 {
     Q_OBJECT
     Q_PROPERTY(double scalingMin READ scalingMin WRITE setScalingMin NOTIFY scalingMinChanged)

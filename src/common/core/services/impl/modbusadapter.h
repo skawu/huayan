@@ -1,6 +1,8 @@
 #ifndef HUAYAN_CORE_SERVICES_IMPL_MODBUSADAPTER_H
 #define HUAYAN_CORE_SERVICES_IMPL_MODBUSADAPTER_H
 
+#include "huayanshared_export.h"
+
 #include "../iprotocoladapter.h"
 #include "../ihistoryservice.h"
 #include "modbusclient.h"
@@ -22,7 +24,7 @@
 ///
 /// 内部使用 ModbusClient 封装 libmodbus 交互，保持职责分离。
 ///
-class ModbusAdapter : public IProtocolAdapter
+class HUAYANSHARED_EXPORT ModbusAdapter : public IProtocolAdapter
 {
     Q_OBJECT
 

@@ -1,6 +1,8 @@
 #ifndef HUAYAN_CORE_SERVICES_IMPL_MEMORYTRENDSERVICE_H
 #define HUAYAN_CORE_SERVICES_IMPL_MEMORYTRENDSERVICE_H
 
+#include "huayanshared_export.h"
+
 #include "../ihistoryservice.h"
 #include "../itagservice.h"
 
@@ -33,7 +35,7 @@
 /// - 数据归档/压缩 → V1.2+
 /// - 数据采样模式聚合（Average/Min/Max）→ V1.2+
 ///
-class MemoryTrendService : public IHistoryService
+class HUAYANSHARED_EXPORT MemoryTrendService : public IHistoryService
 {
     Q_OBJECT
 

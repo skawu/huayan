@@ -1,6 +1,8 @@
 #ifndef HUAYAN_CORE_SERVICES_IMPL_MOCKPROTOCOLADAPTER_H
 #define HUAYAN_CORE_SERVICES_IMPL_MOCKPROTOCOLADAPTER_H
 
+#include "huayanshared_export.h"
+
 #include "../iprotocoladapter.h"
 
 #include <QMap>
@@ -16,7 +18,7 @@
 ///
 /// 自动注册到 ProtocolAdapterRegistry，type 为 "mock"。
 ///
-class MockProtocolAdapter : public IProtocolAdapter
+class HUAYANSHARED_EXPORT MockProtocolAdapter : public IProtocolAdapter
 {
     Q_OBJECT
 

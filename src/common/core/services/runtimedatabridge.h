@@ -1,6 +1,8 @@
 #ifndef HUAYAN_CORE_SERVICES_RUNTIMEDATABRIDGE_H
 #define HUAYAN_CORE_SERVICES_RUNTIMEDATABRIDGE_H
 
+#include "huayanshared_export.h"
+
 #include <QObject>
 #include <QHash>
 #include <QPointer>
@@ -11,7 +13,7 @@
 
 class ITagService;
 
-class RuntimeDataBridge : public QObject
+class HUAYANSHARED_EXPORT RuntimeDataBridge : public QObject
 {
     Q_OBJECT
     friend class IProtocolAdapter;
