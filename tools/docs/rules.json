@@ -263,7 +263,8 @@
       ],
       [
         "schemaVersion",
-        "projectId"
+        "projectId",
+        "pages"
       ],
       [
         "entryPageId",
@@ -276,11 +277,20 @@
       [
         "tagBindings",
         "adapterMappings"
+      ],
+      [
+        "documentVersion",
+        "documentType",
+        "project",
+        "metadata"
       ]
     ],
     "forbidden_path_names": [
       "fixture",
       "fixtures"
+    ],
+    "additional_formal_doc_roots": [
+      "docs/03-architecture"
     ]
   }
 }
