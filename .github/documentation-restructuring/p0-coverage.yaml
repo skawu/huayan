@@ -123,10 +123,10 @@ items:
     required: [体验原则, 设计系统, Designer交互设计入口, Runtime交互设计入口]
     target_category: 06-体验设计
     owner: ux-owner
-    status: blocked
-    display_status: 受阻
-    evidence: ["#930 G1-G4"]
-    missing: [设计系统, Designer交互设计入口, Runtime交互设计入口]
+    status: covered
+    display_status: 已覆盖
+    evidence: [HY-UX-PRIN-001, HY-UX-DS-001, HY-UX-DES-001, HY-UX-RT-001, "#930 G1-G7"]
+    missing: []
     dependencies: ["#930 G5"]
     batch: C10
   - id: P0-VV
