@@ -9,6 +9,7 @@ product_definition_phase_issue: "#986"
 scenario_business_phase_issue: "#988"
 requirements_phase_issue: "#992"
 architecture_views_phase_issue: "#994"
+core_subsystems_phase_issue: "#996"
 migration_mode: true
 canonical_human_source_locale: zh-CN
 machine_sources:
@@ -227,6 +228,21 @@ topics:
   - topic: architecture-deployment-view
     doc_id: HY-ARCH-DEP-001
     source_path: docs/zh-CN/04-系统架构/部署视图.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: architecture-model-driven-core
+    doc_id: HY-ARCH-CORE-001
+    source_path: docs/zh-CN/04-系统架构/模型驱动核心架构.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: architecture-designer
+    doc_id: HY-ARCH-DES-001
+    source_path: docs/zh-CN/04-系统架构/Designer架构.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: architecture-runtime-subsystem
+    doc_id: HY-ARCH-RT-001
+    source_path: docs/zh-CN/04-系统架构/Runtime架构.md
     lifecycle_code: effective
     canonical: true
   - topic: architecture-technology-baseline
