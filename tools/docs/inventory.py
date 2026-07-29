@@ -277,7 +277,9 @@ def validate_ledger_coverage(
     for path in sorted(current_paths - registered_paths):
         errors.append(f"文档资产未登记到迁移台账：{path}")
     for path in sorted(registered_paths - current_paths):
-        errors.append(f"迁移台账存在已失效资产：{path}")
+        state = ledger_by_path[path].get("decision_state", "")
+        if state not in {"migrated", "closed"}:
+            errors.append(f"迁移台账存在未闭环的已失效资产：{path}")
 
     immutable_fields = (
         "file_type",
@@ -302,7 +304,16 @@ def validate_ledger_coverage(
             errors.append(f"缺少迁移台账分片索引：{index_path}")
         else:
             with index_path.open(encoding="utf-8-sig", newline="") as stream:
-                index_rows = {item["file"]: item for item in csv.DictReader(stream)}
+                raw_index_rows = list(csv.DictReader(stream))
+            index_names = [item.get("file", "") for item in raw_index_rows]
+            duplicate_index_names = sorted(
+                name for name, count in Counter(index_names).items() if count > 1
+            )
+            errors.extend(
+                f"迁移台账分片索引 file 重复：{name}"
+                for name in duplicate_index_names
+            )
+            index_rows = {item.get("file", ""): item for item in raw_index_rows}
             if set(index_rows) != set(rows_by_file):
                 errors.append("迁移台账分片索引与实际文件集合不一致")
             for name, file_rows in rows_by_file.items():
@@ -314,11 +325,14 @@ def validate_ledger_coverage(
                     errors.append(f"迁移台账分片索引行数不一致：{name}")
                 if item.get("sha256") != digest(file):
                     errors.append(f"迁移台账分片索引摘要不一致：{name}")
+                zones = {row.get("source_zone", "") for row in file_rows}
+                if len(zones) != 1 or item.get("source_zone") not in zones:
+                    errors.append(f"迁移台账分片索引来源区域不一致：{name}")
     return errors
 
 
 def _inline_list(body: str, field: str) -> tuple[list[str] | None, str | None]:
-    match = re.search(rf"(?m)^    {field}: \\[(.*)\\]$", body)
+    match = re.search(rf"(?m)^    {field}: \[(.*)\]$", body)
     if not match:
         return None, f"缺少或未使用行内列表字段：{field}"
     raw = match.group(1).strip()
@@ -343,11 +357,17 @@ def validate_p0_coverage(path: Path) -> list[str]:
 
     matches = list(
         re.finditer(
-            r"(?ms)^  - id: (?P<id>P0-[A-Z-]+)\\n(?P<body>.*?)(?=^  - id: |\\Z)",
+            r"(?ms)^  - id: (?P<id>P0-[A-Z-]+)\n(?P<body>.*?)(?=^  - id: |\Z)",
             text,
         )
     )
-    actual_ids = {match.group("id") for match in matches}
+    item_ids = [match.group("id") for match in matches]
+    actual_ids = set(item_ids)
+    errors.extend(
+        f"P0 覆盖矩阵条目重复：{item}"
+        for item, count in sorted(Counter(item_ids).items())
+        if count > 1
+    )
     errors.extend(
         f"P0 覆盖矩阵缺少条目：{item}"
         for item in sorted(P0_IDS - actual_ids)
@@ -413,8 +433,12 @@ def validate_p0_coverage(path: Path) -> list[str]:
             evidence is None or evidence or missing is None or missing != required
         ):
             errors.append(f"P0 覆盖矩阵 {item_id} missing 必须无证据且缺口等于 required")
-        elif status == "blocked" and (missing is None or not missing):
-            errors.append(f"P0 覆盖矩阵 {item_id} blocked 必须列出缺口")
+        elif status == "blocked":
+            has_dependencies = bool(re.search(r"(?m)^    dependencies: \[.+\]$", body))
+            if missing is None or not missing:
+                errors.append(f"P0 覆盖矩阵 {item_id} blocked 必须列出缺口")
+            if (evidence is None or not evidence) and not has_dependencies:
+                errors.append(f"P0 覆盖矩阵 {item_id} blocked 必须列出证据或依赖")
     return errors
 
 
