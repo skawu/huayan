@@ -306,7 +306,7 @@ def _yaml_root_keys(text: str) -> set[str]:
             continue
         if line[:1].isspace():
             continue
-        match = re.match(r"^[\\\"']?([^:\\\"']+?)[\\\"']?\\s*:", line)
+        match = re.match(r"^[\"']?([^:\"']+?)[\"']?\s*:", line)
         if match:
             keys.add(match.group(1).strip())
     return keys
@@ -315,7 +315,7 @@ def _yaml_root_keys(text: str) -> set[str]:
 def _has_serialized_key(text: str, key: str) -> bool:
     if f'"{key}"' in text or f"'{key}'" in text:
         return True
-    return re.search(rf"(?m)^\\s*{re.escape(key)}\\s*:", text) is not None
+    return re.search(rf"(?m)^\s*{re.escape(key)}\s*:", text) is not None
 
 
 def _contains_project_document_instance(text: str, signatures: list[list[str]]) -> bool:
