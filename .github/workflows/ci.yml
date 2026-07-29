@@ -1,4 +1,4 @@
-name: CI/CD 流水线
+name: CI
 
 on:
   pull_request:
@@ -22,6 +22,7 @@ concurrency:
 
 env:
   HUAYAN_QT_VERSION: '6.8.3'
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
 
 jobs:
   classify:
@@ -148,6 +149,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Setup Qt
         uses: jurplel/install-qt-action@v4
@@ -164,37 +167,30 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential cmake ccache libgl1-mesa-dev libxcb-cursor0 libxkbcommon-dev
+          sudo apt-get install -y --no-install-recommends build-essential cmake ccache libgl1-mesa-dev libxcb-cursor0 libxkbcommon-dev ninja-build
 
-      - name: Configure dependency-safe CMake profile
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ runner.os }}-ccache-ci-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-ccache-ci-
+
+      - name: Run unified CI pipeline (desktop-core / gcc_64)
         shell: bash
-        run: >
-          cmake -B build
-          -DCMAKE_BUILD_TYPE=Release
-          -DHUAYAN_BUILD_CORE=ON
-          -DHUAYAN_BUILD_GATEWAYS=ON
-          -DHUAYAN_BUILD_REALTIME=OFF
-          -DHUAYAN_BUILD_PROJECT_MGMT=OFF
-          -DHUAYAN_BUILD_MODBUS=OFF
-          -DHUAYAN_BUILD_MQTT=OFF
-          -DHUAYAN_BUILD_TESTS=ON
-          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-          -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
-
-      - name: Build
-        run: cmake --build build --config Release --parallel
-
-      - name: Test
-        run: ctest --test-dir build -C Release --output-on-failure
+        run: ./build.sh ci --recipe ci-linux-gcc --verbose
 
   build-windows:
-    name: Build and test (Windows manual/full)
+    name: Build and test (Windows)
     needs: [classify, light-check]
     if: needs.classify.outputs.run_windows == 'true'
     runs-on: windows-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Setup Qt
         uses: jurplel/install-qt-action@v4
@@ -206,22 +202,18 @@ jobs:
           modules: qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
           cache: true
 
-      - name: Configure dependency-safe CMake profile
-        shell: pwsh
-        run: >
-          cmake -B build
-          -DCMAKE_BUILD_TYPE=Release
-          -DHUAYAN_BUILD_CORE=ON
-          -DHUAYAN_BUILD_GATEWAYS=ON
-          -DHUAYAN_BUILD_REALTIME=OFF
-          -DHUAYAN_BUILD_PROJECT_MGMT=OFF
-          -DHUAYAN_BUILD_MODBUS=OFF
-          -DHUAYAN_BUILD_MQTT=OFF
-          -DHUAYAN_BUILD_TESTS=ON
-          -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
+      - name: Install dependencies
+        shell: bash
+        run: choco install -y ccache ninja
 
-      - name: Build
-        run: cmake --build build --config Release --parallel
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ runner.os }}-ccache-ci-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-ccache-ci-
 
-      - name: Test
-        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Run unified CI pipeline (desktop-core / msvc2022_64)
+        shell: cmd
+        run: build.cmd ci --recipe ci-windows-msvc --verbose

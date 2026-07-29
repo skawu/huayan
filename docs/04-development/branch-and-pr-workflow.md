@@ -41,7 +41,7 @@
 
 合并前必须在 PR 描述或评论中给出以下验证结果：
 
-1. **Invoke-V1Build.ps1 结果** — 构建是否通过
+1. **`build.cmd dev --recipe dev` 结果** — 构建是否通过
 2. **Designer smoke 结果** — Designer 启动验证
 3. **Runtime smoke 结果** — Runtime 启动验证
 4. **V1 sample projects 结果** — 样例工程加载验证
@@ -87,7 +87,7 @@
 
 ### 4.4 main 合并前要求
 
-- Invoke-V1Build.ps1 通过
+- `build.cmd dev --recipe dev` 通过
 - Designer/Runtime smoke 通过
 - 相关样例验证通过
 - 编码检查通过
@@ -128,7 +128,7 @@ git push origin fix/license-correction
 #    - 描述：Closes #xx
 
 # 5. 在 PR 中附上验证结果
-#    - Invoke-V1Build.ps1 ✅
+#    - build.cmd dev --recipe dev ✅
 #    - Designer smoke ✅
 #    - Runtime smoke ✅
 #    - V1 sample projects ✅

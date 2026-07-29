@@ -44,6 +44,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_release = sub.add_parser("release", help="发布流水线：构建/安装/打包/验证")
     add_recipe(p_release, "release")
 
+    p_nightly = sub.add_parser("nightly", help="夜间全量流水线：全平台全量构建/测试/安装")
+    add_recipe(p_nightly, "nightly-full-platform")
+
     p_report = sub.add_parser("report", help="显示最近一次构建报告")
 
     p_ci = sub.add_parser("ci", help="CI 流水线（统一入口）")
@@ -74,6 +77,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return orchestrator_mod.run_dev(args.recipe, verbose=verbose)
         if command == "release":
             return orchestrator_mod.run_release(args.recipe, verbose=verbose)
+        if command == "nightly":
+            return orchestrator_mod.run_nightly(args.recipe, verbose=verbose)
         if command == "report":
             return orchestrator_mod.run_report()
         if command == "ci":

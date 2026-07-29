@@ -41,7 +41,7 @@
 |------|------|
 | `CMakeLists.txt` | `set(SCADA_DESIGNER_NAME "SCADADesigner")` / `set(SCADA_RUNTIME_NAME "SCADARuntime")` |
 | `designer/CMakeLists.txt` | Designer 目标名含 SCADA |
-| `build.sh` / `clean.sh` | 构建脚本中引用 SCADA 路径 |
+| `build.sh` / `build.cmd` | 构建脚本中引用 SCADA 路径（`clean.sh` 已退役） |
 | `designer/src/designer_entry.cpp` | 应用名称含 SCADA |
 
 ## 4. 评估
@@ -77,7 +77,7 @@
 
 2. **二进制改名**：`SCADADesigner` → `HyDesigner`，`SCADARuntime` → `HyRuntime`。需同时修改 CMake 目标名、入口文件和文档引用。
 3. **启动脚本改名**：`scada_launcher.sh` → `huayan_launcher.sh`。需同时修改脚本内容中的引用。
-4. **构建脚本清理**：`build.sh` / `clean.sh` 中 SCADA 引用路径更新。
+4. **构建脚本清理**：`build.sh` / `build.cmd` 中 SCADA 引用路径更新（`clean.sh` 已退役）。
 
 ## 6. 结论
 

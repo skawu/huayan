@@ -2,7 +2,7 @@
 
 This module wires the discovery, configuration, stage and reporting layers
 together and implements every user facing command: ``doctor``, ``env``,
-``explain``, ``verify``, ``dev``, ``release``, ``report`` and ``ci``.
+``explain``, ``verify``, ``dev``, ``release``, ``nightly``, ``report`` and ``ci``.
 
 The engine deliberately keeps CMake as the build/test/install/package fact
 source: it only forwards a generated ``CMakeUserPresets.json`` and invokes
@@ -876,6 +876,10 @@ def run_release(recipe_name: str = "release", runner=None, probe=None, verbose: 
 
 
 def run_ci(recipe_name: str, runner=None, probe=None, verbose: bool = False) -> int:
+    return run_pipeline(recipe_name, runner=runner, probe=probe, verbose=verbose)
+
+
+def run_nightly(recipe_name: str = "nightly-full-platform", runner=None, probe=None, verbose: bool = False) -> int:
     return run_pipeline(recipe_name, runner=runner, probe=probe, verbose=verbose)
 
 

@@ -3,7 +3,7 @@
 ## 1. 面向不同模型/IDE 执行者的统一规则
 
 ### 1.1 构建命令统一
-- **唯一推荐构建入口**：`tools/product/Invoke-V1Build.ps1`
+- **唯一推荐构建入口**：`build.cmd`（Windows）/ `build.sh`（Linux，build.cmd 的 POSIX 别名），转发到 `tools/build/huayan_build.py`
 - **固定构建链**：Qt 6.8.3 + MinGW 13.1.0 + Ninja + CMake
 - **固定路径**：`C:/Qt/6.8.3/mingw_64`
 - **构建目录**：顶层 `build/`，禁止子构建目录
@@ -35,8 +35,9 @@
 ### 2.2 构建执行
 1. **推荐方式**：
    ```powershell
-   powershell -ExecutionPolicy Bypass -File tools/product/Invoke-V1Build.ps1
+   build.cmd dev --recipe dev
    ```
+   或 Linux 下 `./build.sh dev --recipe dev`；CI 使用 `build.cmd ci --recipe ci-linux-gcc`（Linux）/ `build.cmd ci --recipe ci-windows-msvc`（Windows）。
 2. **备选方式**（仅用于调试）：
    - VSCode + CMake Tools：
      - CMake: 清理
@@ -61,10 +62,10 @@ powershell -ExecutionPolicy Bypass -File tools/validation/regression/Invoke-Wind
 
 # 资源与编码检查
 powershell -ExecutionPolicy Bypass -File tools/validation/regression/Invoke-V1ResourceAssetsCheck.ps1
-powershell -ExecutionPolicy Bypass -File tools/validation/Invoke-EncodingCheck.ps1
+python tools/ai-governance/check_text_encoding.py docs/ examples/ tools/
 
-# 产品流水线
-powershell -ExecutionPolicy Bypass -File tools/product/Invoke-ProductPipeline.ps1 -BuildDir build -ProjectPath examples/projects/v1/huayan-v1-baseline.hy
+# 产品流水线（统一入口）
+build.cmd release --recipe release
 ```
 
 ## 2.4 分支与 PR 规则
@@ -91,10 +92,10 @@ powershell -ExecutionPolicy Bypass -File tools/product/Invoke-ProductPipeline.ps
 ### 3.1 必须包含内容
 1. **最终 SHA**：完整 40 位 Git commit SHA
 2. **commit 列表**：本轮所有 commit 信息
-3. **构建结果**：`Invoke-V1Build.ps1` 执行结果
+3. **构建结果**：`build.cmd dev --recipe dev`（或对应 CI recipe）执行结果
 4. **Designer 验证**：`Invoke-DesignerSmoke.ps1` 结果
 5. **Runtime 验证**：`Invoke-RuntimeSmoke.ps1` 结果
-6. **Product pipeline**：`Invoke-ProductPipeline.ps1` 结果
+6. **Product pipeline**：`build.cmd release --recipe release` 结果
 7. **Git 状态**：`git status --short --branch` 输出
 
 ### 3.2 报告格式
@@ -148,7 +149,7 @@ powershell -ExecutionPolicy Bypass -File tools/product/Invoke-ProductPipeline.ps
 ## 6. 责任与要求
 
 - **所有模型执行者**：执行任务前必须阅读本文件
-- **所有提交者**：确保构建通过 `Invoke-V1Build.ps1`
+- **所有提交者**：确保构建通过 `build.cmd dev --recipe dev`（或对应 CI recipe）
 - **所有验证者**：确保完整执行验证链
 - **GitHub Issue #14**：本规则用于关闭 #14 工程治理问题
 

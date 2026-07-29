@@ -101,7 +101,7 @@ QML 可以使用这些注入对象完成 HMI 展示和受控交互，但不得�
 1. 文档静态检查：`git diff --check`。
 2. 编码检查：`python tools/ai-governance/check_text_encoding.py`。
 3. QML 直连协议检查：确认 `runtime/qml/` 未新增 Modbus、MQTT、Socket、serial 等协议访问。
-4. Runtime 构建或启动验证：在本地构建环境可用时执行 `tools/product/Invoke-V1Build.ps1` 或 Runtime smoke。
+4. Runtime 构建或启动验证：在本地构建环境可用时执行 `build.cmd dev --recipe dev` 或 Runtime smoke。
 
 如果构建被既有环境或依赖问题阻断，PR 必须如实记录阻断点，不得把未执行项写成通过。
 

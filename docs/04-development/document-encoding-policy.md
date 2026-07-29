@@ -11,7 +11,8 @@
 - `tools/**/*.ps1`（会写文件或转换编码的脚本）
 
 ## 3. 提交前最小校验
-- 必跑 `tools/validation/Invoke-EncodingCheck.ps1`。
+- 提交前运行 `python tools/ai-governance/check_text_encoding.py <files>` 校验文本编码；
+  该检查亦由 CI 的 `text-encoding-check` 工作流在 PR 上自动执行。
 - 校验失败时禁止提交；必须先修复乱码或编码问题。
 - 对活跃中文文件至少做一次内容人工复核（标题、关键段落、中文字段值）。
 

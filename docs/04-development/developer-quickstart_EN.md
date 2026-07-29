@@ -40,11 +40,16 @@ Constraints:
 - Build directory is fixed to the top-level `build/`
 - `build/xxx` subdirectories are not used as formal acceptance paths
 
-## 4. Script Workflow (Automation and Regression)
+## 4. Unified Build Entry (Automation and Regression)
 
-- Local build recommended entry: `tools/product/Invoke-V1Build.ps1` (formerly `Invoke-LocalBuild.ps1`)
-- Product pipeline entry: `tools/product/Invoke-ProductPipeline.ps1`
-- Validation script entry: `tools/validation/`
+- The only public build entry: `build.cmd` (Windows) / `build.sh` (Linux, the POSIX alias of build.cmd). All build, test, install, package and release flows are forwarded to `tools/build/huayan_build.py`.
+- Common commands:
+  - Dev pipeline: `build.cmd dev --recipe dev`
+  - CI pipeline: `build.cmd ci --recipe ci-linux-gcc` (Linux) / `build.cmd ci --recipe ci-windows-msvc` (Windows)
+  - Release pipeline: `build.cmd release --recipe release`
+  - Static verify: `build.cmd verify`
+  - Environment doctor: `build.cmd doctor`
+- Validation script entry: `tools/validation/` (remaining Python validation scripts)
 - Model execution rules: `docs/04-development/model-execution-rules.md`
 
 Note: The script workflow does not replace the basic IDE workflow. It is used for batch validation, regression, and delivery chain checks.

@@ -35,14 +35,20 @@
 - 构建目录固定使用顶层 `build/`
 - 不使用 `build/xxx` 子目录作为正式验收路径
 
-## 4. 脚本工作流（自动化与回归）
+## 4. 统一构建入口（自动化与回归）
 
-- 本地构建推荐入口：`tools/product/Invoke-V1Build.ps1`（旧称 `Invoke-LocalBuild.ps1`）
-- 产品流水线入口：`tools/product/Invoke-ProductPipeline.ps1`
-- 验证脚本入口：`tools/validation/`
+- 唯一公开构建入口：`build.cmd`（Windows）/ `build.sh`（Linux，build.cmd 的 POSIX 别名）。
+  所有构建、测试、安装、打包、发布均通过该入口转发到 `tools/build/huayan_build.py`。
+- 常用命令：
+  - 开发流水线：`build.cmd dev --recipe dev`
+  - CI 流水线：`build.cmd ci --recipe ci-linux-gcc`（Linux）/ `build.cmd ci --recipe ci-windows-msvc`（Windows）
+  - 发布流水线：`build.cmd release --recipe release`
+  - 静态校验：`build.cmd verify`
+  - 环境体检：`build.cmd doctor`
+- 验证脚本入口：`tools/validation/`（保留的 Python 校验脚本）
 - 模型执行规则：`docs/04-development/model-execution-rules.md`
 
-说明：脚本工作流不替代最基础 IDE 工作流，而是用于批量验证、回归和交付链检查。
+说明：旧版 `tools/product/*.ps1` 与 `build.bat`/`clean.sh`/`setup_env.sh` 已退役，统一由 `build.cmd`/`build.sh` 取代。脚本工作流用于批量验证、回归和交付链检查。
 
 ## 5. 样例工程
 

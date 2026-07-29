@@ -77,7 +77,7 @@ Refs #<number>
 ### 本地验证
 
 - **验证命令**：
-<!-- 例如：git diff --check / python tools/ai-governance/check_text_encoding.py / pwsh tools/product/Invoke-V1Build.ps1 -->
+<!-- 例如：git diff --check / python tools/ai-governance/check_text_encoding.py / build.cmd dev --recipe dev / build.sh ci --recipe ci-linux-gcc -->
 
 - **验证结果**：
 <!-- 粘贴验证命令的实际输出；如无法执行，写 blocked / skip reason，不得伪造通过。 -->

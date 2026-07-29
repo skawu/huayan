@@ -70,7 +70,7 @@ python <script> --help
 Qt / QML / C++ 变更：
 
 ```powershell
-pwsh tools/product/Invoke-V1Build.ps1
+build.cmd dev --recipe dev
 ```
 
 ## 7. 任务回写乱码自检

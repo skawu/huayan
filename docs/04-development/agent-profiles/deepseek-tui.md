@@ -187,7 +187,7 @@ python tools/ai-governance/check_text_encoding.py
 Qt / QML / C++ 变更：
 
 ```powershell
-pwsh tools/product/Invoke-V1Build.ps1
+build.cmd dev --recipe dev
 ```
 
 需要 CTest 时：
