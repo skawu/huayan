@@ -5,7 +5,8 @@
 > 本文件是迁移控制记录，不是产品或 AI 执行事实源。
 > F1：PR #1049 merged-main（2dac82f0）  
 > F2-A1：PR #1054 merged-main（878d34a9）  
-> F2-A2：#1055 执行中
+> F2-A2：PR #1056 merged-main（3c49db75）  
+> F2-A3：#1057 执行中
 
 ## 目标
 

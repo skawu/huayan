@@ -49,7 +49,6 @@ legacy_roots:
   policy: migration-input-only
   additions_forbidden: true
   paths:
-    - docs/02-roadmap/
     - docs/03-architecture/
     - docs/04-development/
     - docs/06-design/
