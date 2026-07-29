@@ -150,7 +150,7 @@ jobs:
           PY
 
   build-linux:
-    name: Build & test (Linux / GCC / Qt ${{ env.HUAYAN_QT_VERSION }})
+    name: Build & test (Linux / GCC / Qt 6.8.3)
     needs: [classify, light-check]
     if: needs.classify.outputs.run_build == 'true'
     runs-on: ubuntu-latest
@@ -201,7 +201,7 @@ jobs:
           ccache -s
 
   build-windows-msvc:
-    name: Build & test (Windows / MSVC2022 / Qt ${{ env.HUAYAN_QT_VERSION }})
+    name: Build & test (Windows / MSVC2022 / Qt 6.8.3)
     needs: [classify, light-check]
     if: needs.classify.outputs.run_build == 'true'
     runs-on: windows-latest
@@ -249,7 +249,7 @@ jobs:
           ccache -s
 
   build-windows-mingw:
-    name: Build & test (Windows / MinGW64 / Qt ${{ env.HUAYAN_QT_VERSION }})
+    name: Build & test (Windows / MinGW64 / Qt 6.8.3)
     needs: [classify, light-check]
     if: needs.classify.outputs.run_build == 'true'
     runs-on: windows-latest
