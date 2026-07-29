@@ -9,7 +9,7 @@ generation_mode: manual
 lifecycle_code: draft
 lifecycle: 草稿
 implementation_scope: target
-document_revision: "0.2"
+document_revision: "0.3"
 product_baseline: all
 owner: release-owner
 reviewers: []
@@ -26,6 +26,7 @@ supersedes: []
 trace_links:
   - "#932"
   - "#948"
+  - "#1015"
 generated_from: null
 ---
 
@@ -34,7 +35,7 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-DOC-CAT-11 | 0.2 | 草稿 | Huayan 全生命周期 |
+| HY-DOC-CAT-11 | 0.3 | 草稿 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
@@ -55,7 +56,7 @@ generated_from: null
 
 ## 本类别内容
 
-- [Huayan 发布构建与制品验证规范](发布构建与制品验证规范.md)（评审中）
+- [Huayan 发布构建与制品验证规范](发布构建与制品验证规范.md)（已生效，目标发布基线）
 - 版本兼容与支持策略、发布流程、文档基线规范和版本记录将在迁移任务中逐项登记。
 
 ## 约束与限制
@@ -72,6 +73,7 @@ generated_from: null
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 0.3 | 2026-07-29 | 根据 D6-1 更新发布构建规范的生效状态说明 | 发布负责人 | 项目负责人 |
 | 0.1 | 2026-07-28 | 建立版本发布类别入口 | 文档治理负责人 | 待审核 |
 | 0.2 | 2026-07-29 | 登记发布构建与制品验证规范 | 文档治理负责人 | 待审核 |
 

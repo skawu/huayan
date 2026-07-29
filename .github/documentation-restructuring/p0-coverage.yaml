@@ -93,10 +93,10 @@ items:
     required: [开发者快速开始, 本地构建测试, 源码边界]
     target_category: 07-开发指南
     owner: development-owner
-    status: partial
-    display_status: 部分覆盖
-    evidence: [HY-DEV-BUILD-001, ADR-HY-006]
-    missing: [开发者快速开始]
+    status: covered
+    display_status: 已覆盖
+    evidence: [HY-DEV-QUICK-001, HY-DEV-BUILD-001, ADR-HY-006]
+    missing: []
     batch: C12
   - id: P0-SEC
     name: 安全合规

@@ -9,7 +9,7 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "1.3"
+document_revision: "1.4"
 product_baseline: all
 owner: software-design-owner
 reviewers: [architecture-owner, requirements-owner, qa-owner]
@@ -30,6 +30,7 @@ trace_links:
   - "#1000"
   - "#1003"
   - "#1005"
+  - "#1015"
 generated_from: null
 ---
 
@@ -38,7 +39,7 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-DOC-CAT-05 | 1.3 | 已生效 | Huayan 全生命周期 |
+| HY-DOC-CAT-05 | 1.4 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
@@ -63,7 +64,7 @@ generated_from: null
 - [模型与资产详细设计](模型与资产详细设计.md)（已生效）
 - [Designer 核心详细设计](Designer核心详细设计.md)（已生效）
 - [Runtime 核心详细设计](Runtime核心详细设计.md)（已生效）
-- [Huayan 构建系统设计](构建系统设计.md)（评审中）
+- [Huayan 构建系统设计](构建系统设计.md)（已生效，目标设计基线）
 - 软件设计总览、核心领域设计、服务详细设计及应用详细设计将在迁移任务中逐项登记。
 
 ## 约束与限制
@@ -81,6 +82,7 @@ generated_from: null
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.4 | 2026-07-29 | 根据 D6-1 将构建系统设计登记为已生效目标基线 | 软件设计负责人 | 项目负责人 |
 | 1.3 | 2026-07-29 | 登记 C11 Runtime 核心详细设计并关闭 P0-SWD | 软件设计负责人 | 项目负责人 |
 | 1.2 | 2026-07-29 | 登记 C10 Designer 核心详细设计 | 软件设计负责人 | 项目负责人 |
 | 1.1 | 2026-07-29 | 登记 C9 模型与资产详细设计 | 软件设计负责人 | 项目负责人 |
