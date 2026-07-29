@@ -103,10 +103,10 @@ items:
     required: [安全适用性, 安全开发生命周期, 威胁模型, 依赖与许可证基线]
     target_category: 08-安全合规
     owner: security-compliance-owner
-    status: missing
-    display_status: 缺失
-    evidence: []
-    missing: [安全适用性, 安全开发生命周期, 威胁模型, 依赖与许可证基线]
+    status: covered
+    display_status: 已覆盖
+    evidence: [HY-SEC-SCOPE-001, HY-SEC-SDLC-001, HY-SEC-THREAT-001, HY-SEC-DEP-001, HY-REQ-SEC-001]
+    missing: []
     batch: C13
   - id: P0-OPS
     name: 部署运维
