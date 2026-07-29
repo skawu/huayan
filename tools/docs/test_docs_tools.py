@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import csv
 import subprocess
 import sys
 import tempfile
@@ -11,7 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from inventory import iter_documents
+from inventory import FIELDNAMES, inventory_rows, iter_documents, validate_ledger_coverage
 from validate_docs import changed_paths
 
 
@@ -33,6 +34,57 @@ class InventoryTests(unittest.TestCase):
 
             found = {path.relative_to(root).as_posix() for path in iter_documents(root)}
             self.assertTrue(set(assets).issubset(found))
+
+    def test_control_data_does_not_inventory_itself(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            control = root / ".github/documentation-restructuring/README.md"
+            control.parent.mkdir(parents=True)
+            control.write_text("# Control\n", encoding="utf-8")
+            self.assertEqual([], list(iter_documents(root)))
+
+    def test_missing_ledger_row_fails_coverage(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "docs/README.md"
+            source.parent.mkdir(parents=True)
+            source.write_text("# Docs\n", encoding="utf-8")
+            ledger = root / "ledger.csv"
+            with ledger.open("w", encoding="utf-8-sig", newline="") as stream:
+                writer = csv.DictWriter(stream, fieldnames=FIELDNAMES)
+                writer.writeheader()
+            errors = validate_ledger_coverage(inventory_rows(root), ledger)
+            self.assertTrue(any("docs/README.md" in error for error in errors))
+
+    def test_complete_ledger_passes_coverage(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "docs/README.md"
+            source.parent.mkdir(parents=True)
+            source.write_text("# Docs\n", encoding="utf-8")
+            rows = inventory_rows(root)
+            ledger = root / "ledger.csv"
+            with ledger.open("w", encoding="utf-8-sig", newline="") as stream:
+                writer = csv.DictWriter(stream, fieldnames=FIELDNAMES)
+                writer.writeheader()
+                writer.writerows(rows)
+            self.assertEqual([], validate_ledger_coverage(rows, ledger))
+
+    def test_split_ledger_directory_passes_coverage(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "docs/README.md"
+            source.parent.mkdir(parents=True)
+            source.write_text("# Docs\n", encoding="utf-8")
+            rows = inventory_rows(root)
+            ledger_dir = root / "ledger"
+            ledger_dir.mkdir()
+            ledger = ledger_dir / "ledger-docs-01.csv"
+            with ledger.open("w", encoding="utf-8-sig", newline="") as stream:
+                writer = csv.DictWriter(stream, fieldnames=FIELDNAMES)
+                writer.writeheader()
+                writer.writerows(rows)
+            self.assertEqual([], validate_ledger_coverage(rows, ledger_dir))
 
 
 class ChangedPathsTests(unittest.TestCase):
