@@ -398,9 +398,26 @@ def _install_dir(ctx: Context) -> Path:
     return ctx.repo.install_dir / ctx.recipe.name
 
 
+def _detect_ccache() -> Optional[str]:
+    """Return the ccache executable path when available on PATH.
+
+    When present, the orchestrator injects it as the CMake compiler launcher so
+    that CI/local rebuilds reuse cached object files. This keeps the ccache
+    configuration genuinely effective instead of a no-op cache restore.
+    """
+    return shutil.which("ccache")
+
+
 def _run_configure(ctx: Context, extra_cache: Optional[dict] = None) -> proc_mod.CommandResult:
     preset_name = f"huayan-{ctx.recipe.name}"
     args = [ctx.toolchain.cmake.path, "--preset", preset_name]
+    launcher = _detect_ccache()
+    if launcher:
+        args += [
+            f"-DCMAKE_C_COMPILER_LAUNCHER={launcher}",
+            f"-DCMAKE_CXX_COMPILER_LAUNCHER={launcher}",
+        ]
+        log_mod.echo_env("ccache", f"使用编译器加速缓存：{launcher}")
     if extra_cache:
         for k, v in extra_cache.items():
             args += [f"-D{k}={v}"]

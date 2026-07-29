@@ -6,7 +6,7 @@
   "note": "现状盘点：在统一构建体系落地前的基线。本文件为样例，运行时由编排器在 build/reports/baseline.json 生成最新版。",
   "publicBuildEntries": {
     "before": ["build.sh (legacy)", "build.bat (legacy)", "tools/product/Invoke-*.ps1", "tools/validation/Invoke-*.ps1", "根 CMake 命令 (CI 内联 -DHUAYAN_*)"],
-    "afterIntent": ["build.cmd (Windows)", "build.sh (Linux 别名 of build.cmd)", "tools/build/huayan_build.py"]
+    "afterIntent": ["build.cmd (Windows, sole public entry)", "python3 tools/build/huayan_build.py (Linux/macOS equivalent, NOT a second public entry)", "tools/build/huayan_build.py"]
   },
   "cmakeConfigSwitches": [
     "HUAYAN_BUILD_PLATFORM_CORE=ON",

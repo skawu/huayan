@@ -6,12 +6,17 @@
 > 旧入口 `build.bat` / `clean.sh` / `setup_env.sh` / `tools/product/*.ps1` /
 > `tools/validation/*.ps1` 已退役；旧 CI 中的内联 `-DHUAYAN_*` 配置也已迁移到统一入口。
 
+> ⚠️ **文档定位（compat 快照）**：本文件为 `build/complete-build-system-931` 分支的工作快照，
+> **不是** canonical 事实源。统一构建体系的正式事实源为
+> `docs/zh-CN/05-软件设计/构建系统设计.md`（doc_id HY-SWD-BUILD-001，生命周期 `评审中`）。
+> 本文件仅作迁移期兼容参考，后续将合并回正式事实源树。
+
 ## 1. 唯一公开入口
 
 | 平台 | 入口 | 说明 |
 | --- | --- | --- |
 | Windows | `build.cmd` | 仅定位 Python 并转发参数，不查找 Qt、不拼 CMake 参数、不部署 DLL |
-| Linux / POSIX | `build.sh` | `build.cmd` 的 POSIX 别名，命令模型完全一致 |
+| Linux / POSIX | `python3 tools/build/huayan_build.py` | `build.cmd` 的等价调用（**非独立公开入口**）；Windows 以 `build.cmd` 为唯一公开入口，POSIX 不提供独立脚本别名（`build.sh` 已退役） |
 
 入口只负责转发到 `tools/build/huayan_build.py`。**所有构建逻辑都在
 `tools/build/huayan_build` 包内实现。**
@@ -117,12 +122,14 @@ buildType + kitSelector），并通过 `config/schemas/recipe.schema.json` 校�
 
 | 工作流 | 触发 | 入口 |
 | --- | --- | --- |
-| `.github/workflows/ci.yml` | PR / push main / dispatch | `build.cmd ci --recipe ci-linux-gcc`（Linux）/ `ci-windows-msvc`（Windows） |
+| `.github/workflows/ci.yml` | PR / push main / dispatch | `python3 tools/build/huayan_build.py ci --recipe ci-linux-gcc`（Linux）/ `build.cmd ci --recipe ci-windows-msvc`（Windows）/ `build.cmd ci --recipe ci-windows-mingw`（Windows MinGW） |
 | `.github/workflows/nightly.yml` | 每日 cron + dispatch | `build.cmd nightly --recipe nightly-full-platform`（Linux/Windows 矩阵） |
 | `.github/workflows/release.yml` | `v*` tag + dispatch | `build.cmd release --recipe release`（Linux/Windows 矩阵，上传制品） |
 
-Qt 由 `jurplel/install-qt-action` 安装（设置 `Qt6_DIR`，编排器据此发现 Kit），
-并启用 Qt 缓存与 ccache 缓存。CI 的 `checkout` 使用 `submodules: recursive`
+Qt 由 `jurplel/install-qt-action` 安装（设置 `Qt6_DIR`，编排器据此发现 Kit）并启用 Qt 缓存。
+ccache 由编排器在检测到 `ccache` 时注入为 `CMAKE_C_COMPILER_LAUNCHER` /
+`CMAKE_CXX_COMPILER_LAUNCHER`（CI 已安装 `ccache` 并通过 `actions/cache` 恢复缓存目录，
+每个构建 Job 末尾的 `ccache -s` 验证命中率）。CI 的 `checkout` 使用 `submodules: recursive`
 （满足 `dependency` 阶段子模块锁定校验）。
 
 ## 10. 本地验证（无 Qt 环境）

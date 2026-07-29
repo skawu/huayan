@@ -42,10 +42,14 @@ Constraints:
 
 ## 4. Unified Build Entry (Automation and Regression)
 
-- The only public build entry: `build.cmd` (Windows) / `build.sh` (Linux, the POSIX alias of build.cmd). All build, test, install, package and release flows are forwarded to `tools/build/huayan_build.py`.
+- **The only public build entry: `build.cmd` (Windows).** It is the single public entry at the repository root; it only locates Python and forwards arguments to `tools/build/huayan_build.py`.
+- On Linux / macOS, invoke the same Python module that `build.cmd` wraps (equivalent, no second public entry):
+  ```bash
+  python3 tools/build/huayan_build.py <command> --recipe <name> [--verbose]
+  ```
 - Common commands:
-  - Dev pipeline: `build.cmd dev --recipe dev`
-  - CI pipeline: `build.cmd ci --recipe ci-linux-gcc` (Linux) / `build.cmd ci --recipe ci-windows-msvc` (Windows)
+  - Dev pipeline: `build.cmd dev --recipe dev` (Windows) / `python3 tools/build/huayan_build.py dev --recipe dev` (Linux)
+  - CI pipeline: `build.cmd ci --recipe ci-linux-gcc` (Linux) / `build.cmd ci --recipe ci-windows-msvc` (Windows) / `build.cmd ci --recipe ci-windows-mingw` (Windows MinGW)
   - Release pipeline: `build.cmd release --recipe release`
   - Static verify: `build.cmd verify`
   - Environment doctor: `build.cmd doctor`

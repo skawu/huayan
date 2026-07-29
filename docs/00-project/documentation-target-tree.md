@@ -78,7 +78,7 @@ documentation-governance-standard.md
 documentation-information-architecture_CN.md
 documentation-information-architecture_EN.md
 documentation-target-tree.md
-scada-naming-compatibility-review.md
+legacy-product-naming-compatibility-review.md
 ```
 
 ### 3.3 `docs/01-product/`

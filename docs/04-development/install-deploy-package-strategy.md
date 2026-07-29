@@ -14,7 +14,7 @@
 - 默认安装目录统一收口到 `build/install`
 - `qml.exe` 验证链只做 smoke-test，不承担正式安装语义
 - 开发者可以继续显式传入 `-DCMAKE_INSTALL_PREFIX=...` 覆盖默认值
-- 顶层 `build.cmd` / `build.sh`（build.cmd 的 POSIX 别名）默认安装目录统一到 `build/install`
+- 顶层 `build.cmd`（Windows 唯一公开入口；Linux/macOS 等价调用 `python3 tools/build/huayan_build.py`）默认安装目录统一到 `build/install`
 
 ## 发布态 deploy 策略
 

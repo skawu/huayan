@@ -3,7 +3,7 @@
 ## 1. 面向不同模型/IDE 执行者的统一规则
 
 ### 1.1 构建命令统一
-- **唯一推荐构建入口**：`build.cmd`（Windows）/ `build.sh`（Linux，build.cmd 的 POSIX 别名），转发到 `tools/build/huayan_build.py`
+- **唯一公开构建入口**：`build.cmd`（Windows 唯一公开入口）；Linux / macOS 等价调用为 `python3 tools/build/huayan_build.py`（非独立公开入口，`build.sh` 已退役）。两者均转发到 `tools/build/huayan_build.py`
 - **固定构建链**：Qt 6.8.3 + MinGW 13.1.0 + Ninja + CMake
 - **固定路径**：`C:/Qt/6.8.3/mingw_64`
 - **构建目录**：顶层 `build/`，禁止子构建目录
@@ -37,7 +37,7 @@
    ```powershell
    build.cmd dev --recipe dev
    ```
-   或 Linux 下 `./build.sh dev --recipe dev`；CI 使用 `build.cmd ci --recipe ci-linux-gcc`（Linux）/ `build.cmd ci --recipe ci-windows-msvc`（Windows）。
+   或 Linux / macOS 下 `python3 tools/build/huayan_build.py dev --recipe dev`；CI 使用 `python3 tools/build/huayan_build.py ci --recipe ci-linux-gcc`（Linux）/ `build.cmd ci --recipe ci-windows-msvc`（Windows）/ `build.cmd ci --recipe ci-windows-mingw`（Windows MinGW）。
 2. **备选方式**（仅用于调试）：
    - VSCode + CMake Tools：
      - CMake: 清理

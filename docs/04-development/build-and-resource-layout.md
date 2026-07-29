@@ -24,7 +24,7 @@ This document records the active build and resource layout after PR-02 cleanup.
 - [`shared/CMakeLists.txt`](/f:/workspace/scada/huayan/shared/CMakeLists.txt) defines `HuayanShared` as a compiled static library target.
 - [`designer/CMakeLists.txt`](/f:/workspace/scada/huayan/designer/CMakeLists.txt) builds `SCADADesigner` and links `HuayanShared`.
 - [`runtime/CMakeLists.txt`](/f:/workspace/scada/huayan/runtime/CMakeLists.txt) builds `SCADARuntime` and links `HuayanShared`.
-- [`build.sh`](/f:/workspace/scada/huayan/build.sh) is retained as a helper script, but it configures and builds from the repository root instead of configuring `shared`, `designer`, and `runtime` separately.
+- The unified build entry (`build.cmd` on Windows; `python3 tools/build/huayan_build.py` on Linux/macOS) configures and builds from the repository root instead of configuring `shared`, `designer`, and `runtime` separately. The legacy `build.sh` helper is retired.
 
 ## 当前有效构建图
 
@@ -32,7 +32,7 @@ This document records the active build and resource layout after PR-02 cleanup.
 - [`shared/CMakeLists.txt`](/f:/workspace/scada/huayan/shared/CMakeLists.txt) 定义编译后的 `HuayanShared` 静态库 target。
 - [`designer/CMakeLists.txt`](/f:/workspace/scada/huayan/designer/CMakeLists.txt) 构建 `SCADADesigner` 并链接 `HuayanShared`。
 - [`runtime/CMakeLists.txt`](/f:/workspace/scada/huayan/runtime/CMakeLists.txt) 构建 `SCADARuntime` 并链接 `HuayanShared`。
-- [`build.sh`](/f:/workspace/scada/huayan/build.sh) 保留为辅助脚本，但从仓库根目录统一配置和构建。
+- 统一构建入口（Windows 为 `build.cmd`；Linux/macOS 为 `python3 tools/build/huayan_build.py`）从仓库根目录统一配置和构建。旧 `build.sh` 辅助脚本已退役。
 
 ## Resource Strategy
 
@@ -99,7 +99,7 @@ The following files are treated as legacy, not active entry points for the curre
 1. Runtime resource loading now points to `qrc:/runtime/RuntimeShell.qml`, which matches the qrc registration path.
 2. Designer and Runtime both link the same compiled shared target.
 3. Root-level CMake no longer relies on a global include path for `shared`.
-4. `build.sh` no longer configures subprojects independently.
+4. The unified entry no longer configures subprojects independently.
 5. The resource file no longer registers multiple competing Designer and Runtime entry QML files.
 
 ## 本次修复的路径问题
@@ -107,7 +107,7 @@ The following files are treated as legacy, not active entry points for the curre
 1. Runtime 资源加载路径改为 `qrc:/runtime/RuntimeShell.qml`，与 qrc 注册路径一致。
 2. Designer 和 Runtime 均链接同一个编译后的 shared target。
 3. 顶层 CMake 不再依赖 `shared` 的全局 include 路径。
-4. `build.sh` 不再分别对各子目录独立配置 CMake。
+4. 统一入口不再分别对各子目录独立配置 CMake。
 5. `resources.qrc` 不再继续注册多套互相竞争的 Designer / Runtime 入口 QML。
 
 ## Historical Note

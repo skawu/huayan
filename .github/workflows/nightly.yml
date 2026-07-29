@@ -25,7 +25,7 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            entry: ./build.sh
+            entry: python3 tools/build/huayan_build.py
             qt_host: linux
             qt_arch: linux_gcc_64
           - os: windows-latest

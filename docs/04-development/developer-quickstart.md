@@ -37,18 +37,21 @@
 
 ## 4. 统一构建入口（自动化与回归）
 
-- 唯一公开构建入口：`build.cmd`（Windows）/ `build.sh`（Linux，build.cmd 的 POSIX 别名）。
-  所有构建、测试、安装、打包、发布均通过该入口转发到 `tools/build/huayan_build.py`。
+- **唯一公开构建入口：`build.cmd`（Windows）**。它是仓库根目录唯一对外公开入口，只负责定位 Python 并转发参数到 `tools/build/huayan_build.py`，不查找 Qt、不拼 CMake 参数、不部署 DLL。
+- 在 Linux / macOS 上，直接调用 `build.cmd` 所封装的同一 Python 模块（二者等价，不存在第二个公开入口）：
+  ```bash
+  python3 tools/build/huayan_build.py <command> --recipe <name> [--verbose]
+  ```
 - 常用命令：
-  - 开发流水线：`build.cmd dev --recipe dev`
-  - CI 流水线：`build.cmd ci --recipe ci-linux-gcc`（Linux）/ `build.cmd ci --recipe ci-windows-msvc`（Windows）
+  - 开发流水线：`build.cmd dev --recipe dev`（Windows）/ `python3 tools/build/huayan_build.py dev --recipe dev`（Linux）
+  - CI 流水线：`build.cmd ci --recipe ci-linux-gcc`（Linux）/ `build.cmd ci --recipe ci-windows-msvc`（Windows）/ `build.cmd ci --recipe ci-windows-mingw`（Windows MinGW）
   - 发布流水线：`build.cmd release --recipe release`
   - 静态校验：`build.cmd verify`
   - 环境体检：`build.cmd doctor`
 - 验证脚本入口：`tools/validation/`（保留的 Python 校验脚本）
 - 模型执行规则：`docs/04-development/model-execution-rules.md`
 
-说明：旧版 `tools/product/*.ps1` 与 `build.bat`/`clean.sh`/`setup_env.sh` 已退役，统一由 `build.cmd`/`build.sh` 取代。脚本工作流用于批量验证、回归和交付链检查。
+说明：旧版 `tools/product/*.ps1` 与 `build.bat`/`build.sh`/`clean.sh`/`setup_env.sh` 已退役，统一由 `build.cmd`（Windows）及其封装的 Python 模块（Linux/macOS）取代。脚本工作流用于批量验证、回归和交付链检查。
 
 ## 5. 样例工程
 
