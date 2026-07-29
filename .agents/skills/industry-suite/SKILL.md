@@ -22,8 +22,9 @@ Create a file only when the answer is clear and the file has a stable owner and 
 
 | Content type | Path |
 |---|---|
-| Product specification | `docs/01-product/industry-suites/` |
-| Architecture specification | `docs/03-architecture/` |
+| Cross-version product or scenario fact | `docs/zh-CN/02-产品定义/` (merge into the existing canonical topic) |
+| Cross-version architecture fact | `docs/zh-CN/04-系统架构/` (merge into the existing canonical topic) |
+| Reusable model or asset contract | `docs/zh-CN/05-软件设计/模型与资产详细设计.md` or the owning code module |
 | Runnable sample project | `examples/industry-suites/` |
 | Implementation code | `src/`, `designer/`, `runtime/`, or existing code module path |
 | Test input or fixture | `tests/fixtures/` |
@@ -46,26 +47,17 @@ An industry suite may contain these concepts:
 
 Do not create every concept as a separate file unless it is needed for review, reuse, or implementation.
 
-For a new industry, start with the smallest useful form:
-
-```text
-industry-suite.md
-scenario-index.md
-```
-
-Split into Scenario Pack, Device Pack, Integration Pack, Demo Package, or examples only after implementation or delivery requires it.
+For a new industry, start with one GitHub Issue that identifies the reusable scenario, asset, integration, and acceptance deltas. Update an existing canonical document only when the change is a reviewed cross-version fact. Create implementation-bound files only after code, examples, or tests have a real consumer.
 
 ## Existing suite rule
 
-For the coal mining suite, prefer editing or merging existing files before adding new files.
+The former coal-mining documents under `docs/01-product/industry-suites/` are retired migration history and must not be restored. Use the effective scenario architecture and model/asset design as the specification boundary; use GitHub Issues for version-specific delivery scope.
 
 When adding runnable examples, place assets under:
 
 ```text
 examples/industry-suites/coal-mining/
 ```
-
-Keep `docs/01-product/industry-suites/coal-mining/` as specifications and references only.
 
 ## Execution guardrails
 
