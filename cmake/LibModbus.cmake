@@ -86,6 +86,9 @@ function(huayan_add_bundled_libmodbus source_dir)
             _DEFAULT_SOURCE
             _POSIX_C_SOURCE=200809L
         )
+        # Force-include <netinet/ip.h> so IPTOS_LOWDELAY (used in modbus-tcp.c)
+        # is visible without patching the bundled submodule source.
+        target_compile_options(libmodbus PRIVATE -include netinet/ip.h)
     endif()
 
     set_target_properties(libmodbus PROPERTIES

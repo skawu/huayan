@@ -488,11 +488,12 @@ def _stage_integration(ctx: Context, extra_cache=None):
 
 def _stage_boundary(ctx: Context, extra_cache=None):
     report = boundary_mod.check_qt_boundary(ctx.repo)
-    ctx.report.reports.append(str(ctx.repo.reports_dir / "boundary-report.json"))
+    out = boundary_mod.write_boundary_report(ctx.repo, report, scope=ctx.scope.name)
+    ctx.report.reports.append(str(out))
     if not report.ok:
         detail = "; ".join(f"{v.path}:{v.line} {v.detail}" for v in report.violations[:10])
-        return False, f"Qt 边界违规：{len(report.violations)} 处。{detail}", [], {"code": BuildErrorCode.VERIFY_FAILED.value, "violations": len(report.violations)}
-    return True, f"Qt 边界检查通过（扫描 {report.scanned} 个 CMake 文件）。", [str(ctx.repo.reports_dir / "boundary-report.json")], None
+        return False, f"Qt 边界违规：{len(report.violations)} 处。{detail}", [str(out)], {"code": BuildErrorCode.VERIFY_FAILED.value, "violations": len(report.violations)}
+    return True, f"Qt 边界检查通过（扫描 {report.scanned} 个 CMake 文件）。", [str(out)], None
 
 
 def _stage_contract(ctx: Context, extra_cache=None):

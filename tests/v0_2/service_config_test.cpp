@@ -3,15 +3,21 @@
 #include <cassert>
 #include <cstdlib>
 #include <string>
+#ifdef _WIN32
+#include <process.h>
+#define HUAYAN_SETENV(n, v) _putenv_s(n, v)
+#else
+#define HUAYAN_SETENV(n, v) setenv(n, v, 1)
+#endif
 
 int main()
 {
     using huayan::foundation::config::ServiceConfigProvider;
 
     // 未设置 HUAYAN_CONFIG_FILE 时退化为纯环境变量行为
-    (void)_putenv_s("HUAYAN_TEST_SVC_STR", "from-env");
-    (void)_putenv_s("HUAYAN_TEST_SVC_INT", "42");
-    (void)_putenv_s("HUAYAN_TEST_SVC_BOOL", "true");
+    (void)HUAYAN_SETENV("HUAYAN_TEST_SVC_STR", "from-env");
+    (void)HUAYAN_SETENV("HUAYAN_TEST_SVC_INT", "42");
+    (void)HUAYAN_SETENV("HUAYAN_TEST_SVC_BOOL", "true");
 
     {
         ServiceConfigProvider p;
@@ -25,7 +31,7 @@ int main()
     }
 
     // 非法数字保留默认
-    (void)_putenv_s("HUAYAN_TEST_SVC_BADINT", "not-a-number");
+    (void)HUAYAN_SETENV("HUAYAN_TEST_SVC_BADINT", "not-a-number");
     {
         ServiceConfigProvider p;
         assert(p.getInt("svc.int", "HUAYAN_TEST_SVC_BADINT", 99) == 99);

@@ -160,3 +160,26 @@ def _is_under(rel: Path, root: Path) -> bool:
     if len(root_parts) > len(rel_parts):
         return False
     return rel_parts[: len(root_parts)] == root_parts
+
+
+def write_boundary_report(repo: repo_mod.Repository, report: BoundaryReport,
+                          scope: Optional[str] = None) -> Path:
+    """Persist the boundary report to build/reports/boundary-report.json."""
+    repo.reports_dir.mkdir(parents=True, exist_ok=True)
+    out = repo.reports_dir / "boundary-report.json"
+    payload = {
+        "schemaVersion": "1.0",
+        "command": "boundary",
+        "scope": scope,
+        "ok": report.ok,
+        "scanned": report.scanned,
+        "violations": [v.to_dict() for v in report.violations],
+        "generatedAt": _now_iso(),
+    }
+    out.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+    return out
+
+
+def _now_iso() -> str:
+    from datetime import datetime, timezone
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

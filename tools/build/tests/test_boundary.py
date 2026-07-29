@@ -56,3 +56,20 @@ def test_exempt_qt_dir_not_flagged():
         assert all("src/common/_boundary_probe_tmp" not in v.path for v in report.violations)
     finally:
         shutil.rmtree(probe_dir, ignore_errors=True)
+
+
+def test_write_boundary_report(tmp_path):
+    repo = config_mod.Repository(REPO_ROOT)
+    repo.reports_dir = tmp_path  # redirect output into an isolated dir
+    report = boundary_mod.BoundaryReport(ok=True, violations=[], scanned=7)
+    out = boundary_mod.write_boundary_report(repo, report, scope="backend-local")
+    assert out.exists()
+    payload = __import__("json").loads(out.read_text(encoding="utf-8"))
+    assert payload["schemaVersion"] == "1.0"
+    assert payload["command"] == "boundary"
+    assert payload["scope"] == "backend-local"
+    assert payload["ok"] is True
+    assert payload["scanned"] == 7
+    assert payload["violations"] == []
+    assert "generatedAt" in payload
+

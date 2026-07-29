@@ -47,7 +47,6 @@ def generate_preset(
                 "generator": "Ninja",
                 "binaryDir": str(work_dir),
                 "cacheVariables": cache_variables,
-                "condition": {"type": "always"},
             }
         ],
         "buildPresets": [

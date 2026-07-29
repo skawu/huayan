@@ -11,6 +11,10 @@ endif()
 
 include(GNUInstallDirs)
 
+# Threads is linked by several standard C++ service targets (services/*).
+# Make the imported Threads::Threads target available globally.
+find_package(Threads)
+
 if(DEFINED ENV{QTDIR})
     list(PREPEND CMAKE_PREFIX_PATH "$ENV{QTDIR}")
 elseif(WIN32 AND EXISTS "C:/Qt/6.8.3/mingw_64")
@@ -35,10 +39,17 @@ option(HUAYAN_BUILD_SERVICE_SKELETONS "Build standard hy-* service entrypoints" 
 option(HUAYAN_BUILD_TESTS "Build Huayan unit tests" ON)
 option(HUAYAN_BUILD_MODBUS "Build libmodbus-backed Modbus components" OFF)
 option(HUAYAN_BUILD_MQTT "Build Paho MQTT-backed components" OFF)
+option(HUAYAN_BUILD_OPCUA "Build open62541-backed OPC UA components" OFF)
 option(HUAYAN_USE_BUNDLED_LIBMODBUS "Build libmodbus from dependence/libmodbus" ON)
 option(HUAYAN_USE_SYSTEM_LIBMODBUS "Use a system libmodbus instead of the bundled submodule" OFF)
 option(HUAYAN_USE_BUNDLED_PAHO "Use bundled/offline Paho MQTT archives" OFF)
 option(HUAYAN_ALLOW_FETCHCONTENT "Allow dependency FetchContent fallbacks" OFF)
+
+# ── Scope resolution (unified build system) ─────────────────
+# Translate the orchestrator-selected HUAYAN_SCOPE into the existing
+# HUAYAN_BUILD_* options. No new boolean switches are introduced here.
+include(cmake/HuayanOptions.cmake)
+huayan_apply_scope()
 
 if(HUAYAN_BUILD_GATEWAYS AND NOT HUAYAN_BUILD_PLATFORM_CORE)
     message(FATAL_ERROR "HUAYAN_BUILD_GATEWAYS requires HUAYAN_BUILD_PLATFORM_CORE")
@@ -236,19 +247,28 @@ install(
     DESTINATION "examples/projects"
 )
 
-install(
-    FILES
+# Install user docs when present. These docs are authored/committed separately
+# and may be absent in minimal checkouts; never fail the install when missing.
+set(_huayan_user_docs "")
+foreach(_doc
         "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/sample-projects-v1.md"
         "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/quick-start-from-package-v1.md"
-        "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/first-hour-experience-v1.md"
-    DESTINATION "docs/user"
-)
+        "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/first-hour-experience-v1.md")
+    if(EXISTS "${_doc}")
+        list(APPEND _huayan_user_docs "${_doc}")
+    endif()
+endforeach()
 
-install(
-    FILES "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/quick-start-from-package-v1.md"
-    DESTINATION "."
-    RENAME "README_CN.md"
-)
+if(_huayan_user_docs)
+    install(FILES ${_huayan_user_docs} DESTINATION "docs/user")
+endif()
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/quick-start-from-package-v1.md")
+    install(
+        FILES "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/quick-start-from-package-v1.md"
+        DESTINATION "."
+        RENAME "README_CN.md"
+    )
+endif()
 
 set(CPACK_PACKAGE_NAME "Huayan")
 set(CPACK_PACKAGE_VENDOR "Huayan")
@@ -270,5 +290,15 @@ elseif(UNIX AND NOT APPLE)
     set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
     set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS OFF)
 endif()
+
+# ── Qt / standard C++ boundary gate (unified build system) ──
+# Enforce the scope's Qt usage policy and the standard C++ link-closure rule
+# after every target is defined. This is the configure-time backstop to the
+# static source-tree boundary scan performed by the orchestrator.
+include(cmake/HuayanStandardCpp.cmake)
+include(cmake/HuayanQtPolicy.cmake)
+include(cmake/HuayanTargets.cmake)
+huayan_verify_scope_targets()
+huayan_enforce_qt_boundary()
 
 include(CPack)

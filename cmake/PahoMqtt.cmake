@@ -1,5 +1,16 @@
 include_guard(GLOBAL)
 
+# huayan_resolve_paho_mqtt(<out-target>)
+# Returns the name of the built Paho MQTT C target so callers (e.g.
+# apps/runtime) can link it without hard-coding the static/shared variant.
+function(huayan_resolve_paho_mqtt out_target)
+    if(TARGET paho-mqtt3c-static)
+        set(${out_target} paho-mqtt3c-static PARENT_SCOPE)
+    else()
+        set(${out_target} paho-mqtt3c PARENT_SCOPE)
+    endif()
+endfunction()
+
 # paho.mqtt.c 第三方 MQTT 客户端协议库（bundled submodule）。
 # 集中管理其 CMake 选项，避免散落在各业务服务里用 CACHE FORCE 写死，
 # 导致后续新服务重复引入时发生选项冲突。
