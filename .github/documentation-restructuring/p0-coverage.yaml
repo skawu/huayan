@@ -154,10 +154,10 @@ items:
     required: [用户文档总览, Designer用户指南, Runtime操作指南]
     target_category: 12-用户文档
     owner: user-documentation-owner
-    status: missing
-    display_status: 缺失
-    evidence: []
-    missing: [用户文档总览, Designer用户指南, Runtime操作指南]
+    status: covered
+    display_status: 已覆盖
+    evidence: [HY-USER-OVR-001, HY-USER-DES-001, HY-USER-RT-001]
+    missing: []
     dependencies: ["#930 G5"]
     batch: C16
   - id: P0-NAV
