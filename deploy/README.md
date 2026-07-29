@@ -1,31 +1,27 @@
 # Huayan Deploy
 
-> Status: placeholder
-> Last updated: 2026-05-22
-> Architecture baseline: docs/03-architecture/deployment-architecture.md
+> Status: code-adjacent asset index  
+> Canonical operations baseline: `docs/zh-CN/09-部署运维/`  
+> Canonical architecture boundary: `docs/zh-CN/04-系统架构/部署视图.md`
 
 ## Purpose
 
-This directory holds deployment-related documents, scripts, and configuration
-templates for Huayan Runtime and Designer.
+This directory holds deployment-related scripts, configuration templates, package inputs, and experimental assets. Directory or file presence does not prove a deployment mode is supported, verified, or deliverable.
 
-## Deployment modes
+## Asset status
 
-Huayan supports three deployment modes defined in the deployment architecture:
+- `compose/`, `k3s/`, `k8s/`, and `package/` are local assets with independent maturity.
+- A concrete release may use only assets explicitly named and validated by its version deployment baseline.
+- No topology in this directory is the cross-version default.
+- Production credentials, customer addresses, secrets, engineering instances, and proprietary topology must not be committed here.
 
-| Mode | Status in V0.1 | Description |
-|------|----------------|-------------|
-| **single** (single-process embedded) | ✅ Default for V0.1 | Runtime Frontend + Backend in one process |
-| **separated** (frontend/backend split) | 🔲 Placeholder — target architecture | MQTT-based split deployment |
-| **k3s** (Kubernetes cluster) | 🔲 Placeholder — target architecture | High-availability cluster deployment |
+## Use
 
-## V0.1 scope
-
-V0.1 implements **single-process embedded backend only**. The `compose/`, `k3s/`,
-and `package/` subdirectories are placeholders for future separated/k3s deployment
-work. No real deployment scripts or Dockerfiles are provided in V0.1.
+Before using an asset, verify its owner, target version, supported environment, dependencies, configuration inputs, security boundary, health criteria, upgrade/rollback path, and L6 evidence. Missing evidence means the asset is not deliverable.
 
 ## References
 
-- [Deployment Architecture](../docs/03-architecture/deployment-architecture.md)
-- [Runtime Embedded Backend Boundary V0.1](../docs/03-architecture/runtime-embedded-backend-boundary-v0.1.md)
+- [Deployment operations overview](../docs/zh-CN/09-部署运维/部署运维总览.md)
+- [Installation and offline deployment](../docs/zh-CN/09-部署运维/安装与离线部署指南.md)
+- [Deployment architecture view](../docs/zh-CN/04-系统架构/部署视图.md)
+- GitHub Issue #1028
