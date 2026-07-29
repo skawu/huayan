@@ -1,4 +1,4 @@
-add_library(hy_binding STATIC
+add_library(hy_binding ${HUAYAN_LIB_TYPE}
     HyBindingService.cpp
 )
 

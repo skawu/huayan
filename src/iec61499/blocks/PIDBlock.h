@@ -1,6 +1,8 @@
 #ifndef HUAYAN_IEC61499_BLOCKS_PIDBLOCK_H
 #define HUAYAN_IEC61499_BLOCKS_PIDBLOCK_H
 
+#include "huayan_iec61499_model_export.h"
+
 #include "../FunctionBlock.h"
 
 /// @brief PID 控制器功能块（PIDBlock）
@@ -23,7 +25,7 @@
 ///     D = KD * (error - prevError) / dt
 ///     OUTPUT = P + integral + D
 ///   Kp/Ki/Kd 固定不变（不自适应）。
-class PIDBlock : public BasicFunctionBlock
+class HUAYAN_IEC61499_MODEL_EXPORT PIDBlock : public BasicFunctionBlock
 {
     Q_OBJECT
     Q_PROPERTY(double setpoint READ setpoint WRITE setSetpoint NOTIFY setpointChanged)

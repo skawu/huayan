@@ -1,6 +1,8 @@
 #ifndef HUAYAN_CORE_SERVICES_ITAGSERVICE_H
 #define HUAYAN_CORE_SERVICES_ITAGSERVICE_H
 
+#include "huayanshared_export.h"
+
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -9,7 +11,7 @@
 
 #include "tagquality.h"
 
-class ITagService : public QObject
+class HUAYANSHARED_EXPORT ITagService : public QObject
 {
     Q_OBJECT
 

@@ -1,7 +1,7 @@
 # ── I18nManager: Thread-safe internationalization for Huayan ──────
 # V0.6.1.0 — i18n framework
 
-add_library(HuayanI18n STATIC
+add_library(HuayanI18n ${HUAYAN_LIB_TYPE}
     I18nManager.h
     I18nManager.cpp
 )

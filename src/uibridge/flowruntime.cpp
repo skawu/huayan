@@ -1,7 +1,7 @@
 #include "flowruntime.h"
-#include "bindingengine.h"
+#include "core/services/impl/bindingengine.h"
 #include "actionexecutor.h"
-#include "../runtimedatabridge.h"
+#include "core/services/runtimedatabridge.h"
 #include <QDebug>
 
 FlowRuntime::FlowRuntime(BindingEngine *bindingEngine,

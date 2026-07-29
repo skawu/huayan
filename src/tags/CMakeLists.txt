@@ -1,4 +1,4 @@
-add_library(hy_tags STATIC
+add_library(hy_tags ${HUAYAN_LIB_TYPE}
     HyTagService.cpp
 )
 

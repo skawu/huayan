@@ -1,6 +1,8 @@
 #ifndef HUAYAN_IEC61499_BLOCKS_AOBLOCK_H
 #define HUAYAN_IEC61499_BLOCKS_AOBLOCK_H
 
+#include "huayan_iec61499_model_export.h"
+
 #include "../FunctionBlock.h"
 
 /// @brief 模拟量输出功能块（AOBlock）
@@ -16,7 +18,7 @@
 ///
 /// executeAlgorithm "WRITE":
 ///   将 VALUE 限幅到 [RANGE_MIN, RANGE_MAX] 后输出到 CURRENT_OUTPUT。
-class AOBlock : public BasicFunctionBlock
+class HUAYAN_IEC61499_MODEL_EXPORT AOBlock : public BasicFunctionBlock
 {
     Q_OBJECT
     Q_PROPERTY(double rangeMin READ rangeMin WRITE setRangeMin NOTIFY rangeMinChanged)

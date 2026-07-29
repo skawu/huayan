@@ -1,6 +1,8 @@
 #ifndef HUAYAN_CORE_SERVICES_IMPL_FLOWRUNTIME_H
 #define HUAYAN_CORE_SERVICES_IMPL_FLOWRUNTIME_H
 
+#include "huayanuibridge_export.h"
+
 #include <QObject>
 #include <QString>
 #include <QVariant>
@@ -22,7 +24,7 @@ class RuntimeDataBridge;
 /// - 连接 RuntimeDataBridge::tagValueChanged → BindingEngine::refreshBinding
 /// - 提供 initialize() 完成初始化设置
 ///
-class FlowRuntime : public QObject
+class HUAYANUIBRIDGE_EXPORT FlowRuntime : public QObject
 {
     Q_OBJECT
 

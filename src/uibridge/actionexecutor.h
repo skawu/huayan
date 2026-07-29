@@ -1,6 +1,8 @@
 #ifndef HUAYAN_CORE_SERVICES_IMPL_ACTIONEXECUTOR_H
 #define HUAYAN_CORE_SERVICES_IMPL_ACTIONEXECUTOR_H
 
+#include "huayanuibridge_export.h"
+
 #include "contracts/services/iactionexecutor.h"
 #include <QMap>
 #include <QSet>
@@ -25,7 +27,7 @@ class RuntimeDataBridge;
 /// - 条件执行（condition）→ V1.2+
 /// - 延迟执行（delay）→ V1.2+
 ///
-class ActionExecutor : public IActionExecutor
+class HUAYANUIBRIDGE_EXPORT ActionExecutor : public IActionExecutor
 {
     Q_OBJECT
 

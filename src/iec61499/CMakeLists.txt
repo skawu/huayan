@@ -6,7 +6,7 @@
 # 依赖：
 #   - Qt6::Core（QObject, QJsonObject, QVariant 等）
 
-add_library(huayan_iec61499_model STATIC
+add_library(huayan_iec61499_model ${HUAYAN_LIB_TYPE}
     Connection.h
     DeviceModel.h
     ECCEngine.h
@@ -63,9 +63,18 @@ add_library(huayan_iec61499_model STATIC
     validator/validator.cpp
 )
 
+include(GenerateExportHeader)
+# AT3：生成导出宏头，供跨 DLL 边界消费的 QObject 类（功能块/SIFB/Block 等）标注
+generate_export_header(huayan_iec61499_model
+    BASE_NAME huayan_iec61499_model
+    EXPORT_FILE_NAME huayan_iec61499_model_export.h
+)
+target_sources(huayan_iec61499_model PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/huayan_iec61499_model_export.h)
+
 target_include_directories(huayan_iec61499_model
     PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_BINARY_DIR}
     PRIVATE
     ${CMAKE_SOURCE_DIR}/src/common
 )
@@ -73,6 +82,7 @@ target_include_directories(huayan_iec61499_model
 target_link_libraries(huayan_iec61499_model
     PUBLIC
     Qt6::Core
+    HuayanShared
 )
 
 # ── CLI 工具: huayan_model_validator ─────────────────────────
