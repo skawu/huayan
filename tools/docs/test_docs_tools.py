@@ -148,11 +148,43 @@ class InventoryTests(unittest.TestCase):
                 writer.writerow(["file", "source_zone", "row_count", "sha256"])
                 writer.writerow([
                     ledger.name,
-                    "docs",
+                    rows[0]["source_zone"],
                     len(rows),
                     hashlib.sha256(ledger.read_bytes()).hexdigest(),
                 ])
             self.assertEqual([], validate_ledger_coverage(rows, ledger_dir))
+
+    def test_split_ledger_rejects_index_zone_drift_and_duplicates(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "docs/README.md"
+            source.parent.mkdir(parents=True)
+            source.write_text("# Docs\n", encoding="utf-8")
+            rows = inventory_rows(root)
+            ledger_dir = root / "ledger"
+            ledger_dir.mkdir()
+            ledger = ledger_dir / "ledger-docs-01.csv"
+            with ledger.open("w", encoding="utf-8-sig", newline="") as stream:
+                writer = csv.DictWriter(stream, fieldnames=FIELDNAMES)
+                writer.writeheader()
+                writer.writerows(rows)
+            import hashlib
+            index = ledger_dir.parent / "migration-ledger-index.csv"
+            with index.open("w", encoding="utf-8-sig", newline="") as stream:
+                writer = csv.writer(stream)
+                writer.writerow(["file", "source_zone", "row_count", "sha256"])
+                item = [ledger.name, "wrong-zone", len(rows), hashlib.sha256(ledger.read_bytes()).hexdigest()]
+                writer.writerow(item)
+                writer.writerow(item)
+            errors = validate_ledger_coverage(rows, ledger_dir)
+            self.assertTrue(any("file 重复" in error for error in errors))
+            self.assertTrue(any("来源区域不一致" in error for error in errors))
+
+    def test_docs_quality_workflow_has_no_path_filter(self) -> None:
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/docs-quality.yml").read_text(encoding="utf-8")
+        self.assertNotIn("paths:", workflow)
+        self.assertNotIn("paths-ignore:", workflow)
 
     def test_p0_matrix_requires_all_ids_and_localized_status(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
