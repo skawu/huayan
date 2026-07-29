@@ -1,6 +1,8 @@
 #ifndef HUAYAN_CORE_AUDIT_RUNTIMEAUDITLOG_H
 #define HUAYAN_CORE_AUDIT_RUNTIMEAUDITLOG_H
 
+#include "huayanshared_export.h"
+
 #include <QObject>
 #include <QString>
 #include <QVector>
@@ -33,7 +35,7 @@ struct AuditEntry {
 /// The static watchActionExecutor() helper connects to either the
 /// huayan::control::ActionExecutor (runtime) or the shared ActionExecutor
 /// (IActionExecutor) signals and automatically records audit entries.
-class RuntimeAuditLog : public QObject
+class HUAYANSHARED_EXPORT RuntimeAuditLog : public QObject
 {
     Q_OBJECT
 

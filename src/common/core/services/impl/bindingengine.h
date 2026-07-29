@@ -1,6 +1,8 @@
 #ifndef HUAYAN_CORE_SERVICES_IMPL_BINDINGENGINE_H
 #define HUAYAN_CORE_SERVICES_IMPL_BINDINGENGINE_H
 
+#include "huayanshared_export.h"
+
 #include "contracts/services/ibindingengine.h"
 #include <QMap>
 #include <QSet>
@@ -25,7 +27,7 @@ class RuntimeDataBridge;
 /// - 表达式/转换支持（transformExpression）→ V1.2+
 /// - 多源绑定 → V1.2+
 ///
-class BindingEngine : public IBindingEngine
+class HUAYANSHARED_EXPORT BindingEngine : public IBindingEngine
 {
     Q_OBJECT
 

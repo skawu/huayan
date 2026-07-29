@@ -1,11 +1,13 @@
 #ifndef HUAYAN_CORE_WIDGETS_WIDGETFACTORY_H
 #define HUAYAN_CORE_WIDGETS_WIDGETFACTORY_H
 
+#include "huayanshared_export.h"
+
 #include <QObject>
 #include <QVariantList>
 #include <QVariantMap>
 
-class WidgetFactory : public QObject
+class HUAYANSHARED_EXPORT WidgetFactory : public QObject
 {
     Q_OBJECT
 

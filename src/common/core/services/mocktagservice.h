@@ -1,13 +1,15 @@
 #ifndef HUAYAN_CORE_SERVICES_MOCKTAGSERVICE_H
 #define HUAYAN_CORE_SERVICES_MOCKTAGSERVICE_H
 
+#include "huayanshared_export.h"
+
 #include "itagservice.h"
 
 #include <QDateTime>
 #include <QMap>
 #include <QTimer>
 
-class MockTagService : public ITagService
+class HUAYANSHARED_EXPORT MockTagService : public ITagService
 {
     Q_OBJECT
 
