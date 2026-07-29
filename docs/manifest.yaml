@@ -13,6 +13,7 @@ core_subsystems_phase_issue: "#996"
 project_document_design_phase_issue: "#998"
 model_assets_design_phase_issue: "#1000"
 designer_core_design_phase_issue: "#1003"
+runtime_core_design_phase_issue: "#1005"
 migration_mode: true
 canonical_human_source_locale: zh-CN
 machine_sources:
@@ -196,6 +197,11 @@ topics:
   - topic: software-design-designer-core
     doc_id: HY-SWD-DES-001
     source_path: docs/zh-CN/05-软件设计/Designer核心详细设计.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: software-design-runtime-core
+    doc_id: HY-SWD-RT-001
+    source_path: docs/zh-CN/05-软件设计/Runtime核心详细设计.md
     lifecycle_code: effective
     canonical: true
   - topic: build-system-design
