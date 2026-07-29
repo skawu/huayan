@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1",
+  "schema_version": "1.2",
   "cxx_standard": "20",
   "cxx_standard_files": [
     "CMakeLists.txt",
@@ -34,6 +34,262 @@
     "src/common",
     "src/iec61499",
     "src/storage/rustfs"
+  ],
+  "source_directory_governance": [
+    {
+      "path": "src/common",
+      "status": "transition",
+      "owner": "architecture-owner",
+      "current_targets": ["HuayanShared"],
+      "target_layers": [
+        "src/domain",
+        "src/application",
+        "src/runtime",
+        "src/infrastructure",
+        "src/adapters/qt",
+        "apps"
+      ],
+      "allowed_dependencies": [
+        "src/foundation",
+        "src/domain",
+        "src/application",
+        "src/runtime",
+        "Qt-only-in-explicit-adapter"
+      ],
+      "forbidden_dependencies": [
+        "services",
+        "unowned-common-layer"
+      ],
+      "migration_issues": [
+        "#973",
+        "#1020",
+        "#1021",
+        "#1022",
+        "#1023",
+        "#1024",
+        "#1025",
+        "#975"
+      ],
+      "exit_condition": "HuayanShared 已退役，项目模型、后台能力、运行时核心和 Qt 适配分别进入目标层，src/common 目录删除。"
+    },
+    {
+      "path": "src/contracts",
+      "status": "transition",
+      "owner": "application-architecture-owner",
+      "current_targets": ["HuayanShared-source-list"],
+      "target_layers": [
+        "src/application",
+        "src/adapters/qt"
+      ],
+      "allowed_dependencies": [
+        "src/foundation",
+        "src/domain",
+        "src/application",
+        "Qt-only-in-explicit-adapter"
+      ],
+      "forbidden_dependencies": [
+        "schemas-as-cpp-mirror",
+        "unowned-contract-layer"
+      ],
+      "migration_issues": [
+        "#1021",
+        "#975",
+        "#1036"
+      ],
+      "exit_condition": "Binding 端口、Qt Action 接口和认证占位接口按所有权迁移或删除，src/contracts 目录清零并删除。"
+    },
+    {
+      "path": "src/iec61499",
+      "status": "transition-specialized",
+      "owner": "iec61499-owner",
+      "current_targets": ["huayan_iec61499_model"],
+      "target_layers": [
+        "src/domain/iec61499",
+        "src/application/iec61499",
+        "src/runtime/iec61499",
+        "src/adapters/qt/iec61499"
+      ],
+      "allowed_dependencies": [
+        "src/foundation",
+        "src/domain",
+        "src/application",
+        "src/runtime",
+        "Qt-only-in-explicit-adapter"
+      ],
+      "forbidden_dependencies": [
+        "HuayanShared",
+        "Qt-in-core"
+      ],
+      "migration_issues": [
+        "#976",
+        "#977",
+        "#978"
+      ],
+      "exit_condition": "IEC 61499 领域、序列化/ProjectDocument 适配和 Qt 包装分层完成，核心无 Qt/HuayanShared 依赖，旧专项根目录退出。"
+    },
+    {
+      "path": "src/storage/rustfs",
+      "status": "transition-specialized",
+      "owner": "storage-owner",
+      "current_targets": ["huayan_rustfs_interface"],
+      "target_layers": [
+        "src/storage",
+        "src/infrastructure/storage"
+      ],
+      "allowed_dependencies": [
+        "src/foundation",
+        "src/application/storage"
+      ],
+      "forbidden_dependencies": [
+        "Qt",
+        "network-rustfs-client-in-v1"
+      ],
+      "migration_issues": [
+        "#959"
+      ],
+      "exit_condition": "存储端口和本地实现标准 C++ 化，Qt 适配移出内层，旧 rustfs 专项目录或例外删除。"
+    },
+    {
+      "path": "src/platform/common",
+      "status": "transition",
+      "owner": "foundation-owner",
+      "current_targets": ["hy_common"],
+      "target_layers": [
+        "src/foundation"
+      ],
+      "allowed_dependencies": [
+        "standard-library"
+      ],
+      "forbidden_dependencies": [
+        "domain-rules",
+        "Qt"
+      ],
+      "migration_issues": [
+        "#1033"
+      ],
+      "exit_condition": "HyValue 进入 foundation，全部调用方迁移，hy_common target 与 src/platform/common 删除。"
+    },
+    {
+      "path": "src/model/project-model",
+      "status": "transition",
+      "owner": "engineering-model-owner",
+      "current_targets": ["hy_project_model"],
+      "target_layers": [
+        "src/domain/engineering",
+        "src/application/engineering",
+        "src/runtime"
+      ],
+      "allowed_dependencies": [
+        "src/foundation",
+        "schemas/project-document.schema.json-via-adapter"
+      ],
+      "forbidden_dependencies": [
+        "second-project-persistence-format",
+        "Qt"
+      ],
+      "migration_issues": [
+        "#973"
+      ],
+      "exit_condition": "HyProjectDocument 不再形成第二套持久化模型，ProjectDocument 领域类型、加载用例和 RuntimeModelSnapshot 分层归位，hy_project_model 与旧目录删除。"
+    },
+    {
+      "path": "src/messaging",
+      "status": "transition",
+      "owner": "runtime-architecture-owner",
+      "current_targets": ["hy_messaging"],
+      "target_layers": [
+        "src/application/messaging",
+        "src/runtime/messaging",
+        "src/infrastructure/messaging"
+      ],
+      "allowed_dependencies": [
+        "src/foundation",
+        "src/application",
+        "src/runtime"
+      ],
+      "forbidden_dependencies": [
+        "network-mqtt-implementation",
+        "Qt"
+      ],
+      "migration_issues": [
+        "#1034"
+      ],
+      "exit_condition": "消息端口与进程内 EmbeddedBus 实现分层，调用方依赖正式端口，hy_messaging 与 src/messaging 退出。"
+    },
+    {
+      "path": "src/tags",
+      "status": "transition",
+      "owner": "runtime-data-owner",
+      "current_targets": ["hy_tags"],
+      "target_layers": [
+        "src/domain/tag",
+        "src/application/tag",
+        "src/runtime/tag"
+      ],
+      "allowed_dependencies": [
+        "src/foundation",
+        "src/application/messaging"
+      ],
+      "forbidden_dependencies": [
+        "concrete-protocol-adapter",
+        "Qt"
+      ],
+      "migration_issues": [
+        "#1020"
+      ],
+      "exit_condition": "Tag 值、质量、订阅端口和运行时状态分层完成，具体总线/协议依赖反转，hy_tags 与 src/tags 退出。"
+    },
+    {
+      "path": "src/binding",
+      "status": "transition",
+      "owner": "runtime-binding-owner",
+      "current_targets": ["hy_binding"],
+      "target_layers": [
+        "src/domain/binding",
+        "src/application/binding",
+        "src/runtime/binding"
+      ],
+      "allowed_dependencies": [
+        "src/foundation",
+        "src/domain",
+        "src/application/tag",
+        "src/runtime"
+      ],
+      "forbidden_dependencies": [
+        "Qt",
+        "QML",
+        "second-binding-interface"
+      ],
+      "migration_issues": [
+        "#1021"
+      ],
+      "exit_condition": "Binding 规则、应用编排和运行时投影归入目标层，运行绑定服务只装配，hy_binding 与 src/binding 退出。"
+    },
+    {
+      "path": "src/uibridge",
+      "status": "transition-qt-adapter",
+      "owner": "qt-adapter-owner",
+      "current_targets": ["HuayanUiBridge"],
+      "target_layers": [
+        "src/adapters/qt",
+        "apps"
+      ],
+      "allowed_dependencies": [
+        "src/application",
+        "src/runtime",
+        "Qt6::Core",
+        "Qt6::Gui",
+        "Qt6::Quick"
+      ],
+      "forbidden_dependencies": [
+        "domain-rule-ownership",
+        "HuayanShared"
+      ],
+      "migration_issues": [
+        "#975"
+      ],
+      "exit_condition": "Action/Flow 的核心规则进入 application/runtime，Qt 对象操作仅留显式 Qt Adapter，HuayanUiBridge 对 HuayanShared 的依赖解除并按目标命名归位。"
+    }
   ],
   "reverse_dependency_rules": [
     {
