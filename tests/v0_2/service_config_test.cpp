@@ -4,14 +4,28 @@
 #include <cstdlib>
 #include <string>
 
+namespace {
+
+void setTestEnvironment(const char* name, const char* value)
+{
+#ifdef _WIN32
+    const int result = _putenv_s(name, value);
+#else
+    const int result = setenv(name, value, 1);
+#endif
+    assert(result == 0);
+}
+
+} // namespace
+
 int main()
 {
     using huayan::foundation::config::ServiceConfigProvider;
 
     // 未设置 HUAYAN_CONFIG_FILE 时退化为纯环境变量行为
-    (void)_putenv_s("HUAYAN_TEST_SVC_STR", "from-env");
-    (void)_putenv_s("HUAYAN_TEST_SVC_INT", "42");
-    (void)_putenv_s("HUAYAN_TEST_SVC_BOOL", "true");
+    setTestEnvironment("HUAYAN_TEST_SVC_STR", "from-env");
+    setTestEnvironment("HUAYAN_TEST_SVC_INT", "42");
+    setTestEnvironment("HUAYAN_TEST_SVC_BOOL", "true");
 
     {
         ServiceConfigProvider p;
@@ -25,7 +39,7 @@ int main()
     }
 
     // 非法数字保留默认
-    (void)_putenv_s("HUAYAN_TEST_SVC_BADINT", "not-a-number");
+    setTestEnvironment("HUAYAN_TEST_SVC_BADINT", "not-a-number");
     {
         ServiceConfigProvider p;
         assert(p.getInt("svc.int", "HUAYAN_TEST_SVC_BADINT", 99) == 99);
