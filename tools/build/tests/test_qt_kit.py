@@ -193,3 +193,62 @@ def test_discover_install_qt_action_workspace_layout():
         c.kit_id == "gcc_64" and c.qt_version == "6.8.3" and c.qt_prefix == str(prefix)
         for c in cands
     ), cands
+
+
+def test_discover_qt_root_dir_env_points_at_prefix():
+    """install-qt-action reliably exports QT_ROOT_DIR to the install prefix on CI.
+
+    This is the single most robust signal and must be honoured even when
+    Qt6_DIR / QTDIR / QT_DIR are not exported.
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        prefix = Path(tmp) / "gcc_64"
+        cmake_dir = prefix / "lib" / "cmake" / "Qt6"
+        cmake_dir.mkdir(parents=True)
+        (cmake_dir / "Qt6Config.cmake").write_text('message(STATUS "Qt6")\n')
+        (cmake_dir / "Qt6ConfigVersion.cmake").write_text('set(PACKAGE_VERSION "6.8.3")\n')
+        (prefix / "plugins").mkdir()
+        (prefix / "qml").mkdir()
+        os.environ["QT_ROOT_DIR"] = str(prefix)
+        try:
+            probe = qt_kit_mod.RealKitProbe()
+            cands = probe.discover("linux", empty_override())
+        finally:
+            os.environ.pop("QT_ROOT_DIR", None)
+    assert any(
+        c.kit_id == "gcc_64" and c.qt_version == "6.8.3" and c.qt_prefix == str(prefix)
+        for c in cands
+    ), cands
+
+
+def test_discover_install_qt_action_runner_workspace_layout():
+    """Real CI layout: Qt under GITHUB_WORKSPACE/../Qt/<ver>/<kit>.
+
+    On GitHub runners Qt is installed under RUNNER_WORKSPACE/Qt (i.e. the
+    parent of GITHUB_WORKSPACE). RUNNER_WORKSPACE is not always exported, so
+    the probe must also scan GITHUB_WORKSPACE/../Qt.
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Path(tmp) / "huayan"
+        repo.mkdir()
+        prefix = Path(tmp) / "Qt" / "6.8.3" / "gcc_64"
+        cmake_dir = prefix / "lib" / "cmake" / "Qt6"
+        cmake_dir.mkdir(parents=True)
+        (cmake_dir / "Qt6Config.cmake").write_text('message(STATUS "Qt6")\n')
+        (cmake_dir / "Qt6ConfigVersion.cmake").write_text('set(PACKAGE_VERSION "6.8.3")\n')
+        (prefix / "plugins").mkdir()
+        (prefix / "qml").mkdir()
+        os.environ["GITHUB_WORKSPACE"] = str(repo)
+        # Deliberately NOT setting RUNNER_WORKSPACE to reproduce the failing case.
+        saved = os.environ.pop("RUNNER_WORKSPACE", None)
+        try:
+            probe = qt_kit_mod.RealKitProbe()
+            cands = probe.discover("linux", empty_override())
+        finally:
+            os.environ.pop("GITHUB_WORKSPACE", None)
+            if saved is not None:
+                os.environ["RUNNER_WORKSPACE"] = saved
+    assert any(
+        c.kit_id == "gcc_64" and c.qt_version == "6.8.3" and c.qt_prefix == str(prefix)
+        for c in cands
+    ), cands

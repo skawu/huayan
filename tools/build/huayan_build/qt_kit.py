@@ -28,6 +28,7 @@ from typing import Optional
 from . import cmake_discovery
 from . import compiler as compiler_mod
 from .errors import BuildError, BuildErrorCode
+from . import log as log_mod
 from . import local_override as override_mod
 from . import ninja as ninja_mod
 from . import proc as proc_mod
@@ -292,10 +293,11 @@ class RealKitProbe(KitProbe):
 
         # 2) Environment variables.
         # install-qt-action (and friends) expose the Qt location via several
-        # variables: Qt6_DIR points at the cmake package dir (.../lib/cmake/Qt6)
-        # while QT_DIR / QTDIR point at the installation prefix. _from_prefix
-        # tolerates both shapes.
-        for env_name in ("QTDIR", "QT_DIR", "Qt6_DIR"):
+        # variables. Qt6_DIR points at the cmake package dir (.../lib/cmake/Qt6);
+        # QT_ROOT_DIR / QT_DIR / QTDIR point at the installation prefix. On CI,
+        # Qt6_DIR is reliably set but QT_ROOT_DIR (the prefix) is the most
+        # robust single signal. _from_prefix tolerates both shapes.
+        for env_name in ("QT_ROOT_DIR", "QTDIR", "QT_DIR", "Qt6_DIR"):
             value = os.environ.get(env_name)
             if value:
                 cand = self._from_prefix(value, host_os, origin=f"env:{env_name}")
@@ -318,6 +320,17 @@ class RealKitProbe(KitProbe):
                 continue
             seen.add(cand.qt_cmake_package_dir)
             unique.append(cand)
+        logger = log_mod.get_logger()
+        for cand in unique:
+            logger.debug(
+                "[kit-probe] candidate %s @ %s origin=%s cmake=%s",
+                cand.kit_id, cand.qt_version, cand.origin, cand.qt_cmake_package_dir,
+            )
+        if not unique:
+            logger.debug(
+                "[kit-probe] no Qt candidate found. GITHUB_WORKSPACE=%s RUNNER_WORKSPACE=%s",
+                os.environ.get("GITHUB_WORKSPACE"), os.environ.get("RUNNER_WORKSPACE"),
+            )
         return unique
 
     def _from_override(self, override: override_mod.LocalOverride, host_os: str):
@@ -396,12 +409,25 @@ class RealKitProbe(KitProbe):
                         if cand:
                             out.append(cand)
         # install-qt-action default install roots (GITHUB_WORKSPACE/Qt, RUNNER_WORKSPACE/Qt)
+        # plus the parent of GITHUB_WORKSPACE (which equals RUNNER_WORKSPACE when set,
+        # guarding against RUNNER_WORKSPACE being unset on some runner images).
+        ws_roots = []
         for ws_env in ("GITHUB_WORKSPACE", "RUNNER_WORKSPACE"):
             ws = os.environ.get(ws_env)
             if ws:
-                qt_root = Path(ws) / "Qt"
-                if qt_root.exists():
-                    out.extend(self._scan_qt_root(qt_root, "windows", "install-qt-action"))
+                ws_roots.append(Path(ws))
+        gh_ws = os.environ.get("GITHUB_WORKSPACE")
+        if gh_ws:
+            ws_roots.append(Path(gh_ws).parent)
+        seen_ws: set[str] = set()
+        for ws in ws_roots:
+            key = str(ws).replace("\\", "/").rstrip("/")
+            if key in seen_ws:
+                continue
+            seen_ws.add(key)
+            qt_root = ws / "Qt"
+            if qt_root.exists():
+                out.extend(self._scan_qt_root(qt_root, "windows", "install-qt-action"))
         return out
 
     def _windows_qtpaths(self) -> list[QtKitCandidate]:
@@ -441,12 +467,25 @@ class RealKitProbe(KitProbe):
                         if cand:
                             out.append(cand)
         # install-qt-action default install roots (GITHUB_WORKSPACE/Qt, RUNNER_WORKSPACE/Qt)
+        # plus the parent of GITHUB_WORKSPACE (which equals RUNNER_WORKSPACE when set,
+        # guarding against RUNNER_WORKSPACE being unset on some runner images).
+        ws_roots = []
         for ws_env in ("GITHUB_WORKSPACE", "RUNNER_WORKSPACE"):
             ws = os.environ.get(ws_env)
             if ws:
-                qt_root = Path(ws) / "Qt"
-                if qt_root.exists():
-                    out.extend(self._scan_qt_root(qt_root, "linux", "install-qt-action"))
+                ws_roots.append(Path(ws))
+        gh_ws = os.environ.get("GITHUB_WORKSPACE")
+        if gh_ws:
+            ws_roots.append(Path(gh_ws).parent)
+        seen_ws: set[str] = set()
+        for ws in ws_roots:
+            key = str(ws).replace("\\", "/").rstrip("/")
+            if key in seen_ws:
+                continue
+            seen_ws.add(key)
+            qt_root = ws / "Qt"
+            if qt_root.exists():
+                out.extend(self._scan_qt_root(qt_root, "linux", "install-qt-action"))
         return out
 
     def _scan_qt_root(self, qt_root: Path, host_os: str, origin: str) -> list[QtKitCandidate]:
