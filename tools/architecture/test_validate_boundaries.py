@@ -110,6 +110,13 @@ class BoundaryValidationTests(unittest.TestCase):
         )
         self.assertTrue(any("反向目录依赖" in error for error in self.validate()))
 
+    def test_nested_directory_named_services_is_not_top_level_dependency(self) -> None:
+        (self.root / "src/domain/CMakeLists.txt").write_text(
+            "target_sources(domain PRIVATE ../contracts/services/port.hpp)\n",
+            encoding="utf-8",
+        )
+        self.assertEqual([], self.validate())
+
 
 if __name__ == "__main__":
     unittest.main()
