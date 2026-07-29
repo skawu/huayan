@@ -1,10 +1,10 @@
-# Documentation governance standard（已替代）
+# Documentation governance standard (Superseded)
 
-本文件是旧文档体系的迁移指针，不再作为当前规范或事实源。
+This legacy file is retained only as a migration pointer. It is no longer a current standard or source of truth.
 
-- 当前来源：[打开替代文档](../en-US/README.md)
-- 生命周期：已替代
-- 迁移任务：[#965](https://github.com/skawu/huayan/issues/965)
-- 历史内容：由 Git 历史保留
+- Current source: [Open the effective Chinese source](../zh-CN/00-文档治理/文档治理标准.md)
+- Lifecycle: Superseded
+- Migration task: [#965](https://github.com/skawu/huayan/issues/965)
+- Historical content: retained in Git history
 
-不得在本路径继续新增或恢复规范性内容。
+Do not add or restore normative content at this path.
