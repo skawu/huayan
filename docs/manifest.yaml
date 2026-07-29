@@ -18,6 +18,7 @@ developer_guide_phase_issue: "#1015"
 security_compliance_phase_issue: "#1026"
 deployment_operations_phase_issue: "#1028"
 verification_release_phase_issue: "#1037"
+user_documentation_phase_issue: "#1039"
 migration_mode: true
 canonical_human_source_locale: zh-CN
 machine_sources:
@@ -376,6 +377,21 @@ topics:
   - topic: release-support-strategy
     doc_id: HY-REL-SUP-001
     source_path: docs/zh-CN/11-版本发布/支持策略.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: user-documentation-overview
+    doc_id: HY-USER-OVR-001
+    source_path: docs/zh-CN/12-用户文档/用户文档总览.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: user-guide-designer
+    doc_id: HY-USER-DES-001
+    source_path: docs/zh-CN/12-用户文档/Designer用户指南.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: user-guide-runtime
+    doc_id: HY-USER-RT-001
+    source_path: docs/zh-CN/12-用户文档/Runtime操作指南.md
     lifecycle_code: effective
     canonical: true
 machine_contracts:
