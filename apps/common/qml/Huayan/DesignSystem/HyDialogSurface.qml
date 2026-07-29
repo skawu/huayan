@@ -8,8 +8,8 @@ import Huayan.DesignSystem
 // 非交互容器：状态为 Default；遮罩与高阴影均来自统一令牌。
 Item {
     id: root
-    implicitWidth: 420
-    implicitHeight: 240
+    implicitWidth: 420 // hy-allow-geometry: 默认占位宽度，供使用方布局覆盖，非冻结样式
+    implicitHeight: 240 // hy-allow-geometry: 默认占位高度，供使用方布局覆盖，非冻结样式
 
     property string title: ""
     default property alias content: body.data

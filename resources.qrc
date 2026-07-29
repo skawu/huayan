@@ -223,6 +223,20 @@
         <file alias="apps/common/qml/theme/HySharedDesignTokens.qml">apps/common/qml/theme/HySharedDesignTokens.qml</file>
         <file alias="apps/common/qml/theme/ThemeTokens.qml">apps/common/qml/theme/ThemeTokens.qml</file>
         <file alias="apps/common/qml/theme/qmldir">apps/common/qml/theme/qmldir</file>
+        <!-- AT-01: Designer Alpha 设计系统基座 (Huayan.DesignSystem) -->
+        <file alias="Huayan/DesignSystem/qmldir">apps/common/qml/Huayan/DesignSystem/qmldir</file>
+        <file alias="Huayan/DesignSystem/HyTokens.qml">apps/common/qml/Huayan/DesignSystem/HyTokens.qml</file>
+        <file alias="Huayan/DesignSystem/HyTheme.qml">apps/common/qml/Huayan/DesignSystem/HyTheme.qml</file>
+        <file alias="Huayan/DesignSystem/HyButton.qml">apps/common/qml/Huayan/DesignSystem/HyButton.qml</file>
+        <file alias="Huayan/DesignSystem/HyToolButton.qml">apps/common/qml/Huayan/DesignSystem/HyToolButton.qml</file>
+        <file alias="Huayan/DesignSystem/HyTextField.qml">apps/common/qml/Huayan/DesignSystem/HyTextField.qml</file>
+        <file alias="Huayan/DesignSystem/HyListItemDelegate.qml">apps/common/qml/Huayan/DesignSystem/HyListItemDelegate.qml</file>
+        <file alias="Huayan/DesignSystem/HyTableCellDelegate.qml">apps/common/qml/Huayan/DesignSystem/HyTableCellDelegate.qml</file>
+        <file alias="Huayan/DesignSystem/HyTabItem.qml">apps/common/qml/Huayan/DesignSystem/HyTabItem.qml</file>
+        <file alias="Huayan/DesignSystem/HyTag.qml">apps/common/qml/Huayan/DesignSystem/HyTag.qml</file>
+        <file alias="Huayan/DesignSystem/HyBadge.qml">apps/common/qml/Huayan/DesignSystem/HyBadge.qml</file>
+        <file alias="Huayan/DesignSystem/HyPanel.qml">apps/common/qml/Huayan/DesignSystem/HyPanel.qml</file>
+        <file alias="Huayan/DesignSystem/HyDialogSurface.qml">apps/common/qml/Huayan/DesignSystem/HyDialogSurface.qml</file>
         <file>apps/common/qml/components/base/HyPanel.qml</file>
         <file>apps/common/qml/components/base/HyCard.qml</file>
         <file>apps/common/qml/components/base/HyButton.qml</file>

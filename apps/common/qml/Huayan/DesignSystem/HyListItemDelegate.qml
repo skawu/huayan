@@ -5,12 +5,16 @@ import QtQuick.Layouts
 import Huayan.DesignSystem
 
 // HyListItemDelegate —— 列表/树项原语。
-// 支持状态：Default / Hover / Pressed / Selected / Disabled / Focused。
-// 选中态与按下态相互独立：选中用浅蓝背景 + 左侧品牌条 + 品牌文字表达。
+// 支持状态：Default / Hover / Pressed / Selected / Disabled / Focused；
+// Read-only / Loading / Error 不适用（N/A）。
+// 键盘可达：Tab 聚焦；Enter/Return 触发；Space 按下显示 pressed、松开触发。
+// 状态优先级：Pressed 高于 Selected —— 已选中项按下时必须出现按下反馈；
+// 选中用浅蓝背景 + 左侧品牌条（非颜色线索）+ 品牌文字表达。
 Item {
     id: root
-    implicitWidth: 240
+    implicitWidth: 240 // hy-allow-geometry: 默认占位宽度，供使用方布局覆盖，非冻结样式
     implicitHeight: HyTokens.controlHeightMd + HyTokens.controlPaddingY
+    activeFocusOnTab: true
 
     property string text: ""
     property string subtext: ""
@@ -19,10 +23,33 @@ Item {
     property bool selected: false
     signal clicked()
 
+    property bool _keyHeld: false
+    readonly property bool effectivePressed: ma.pressed || root._keyHeld
+
+    Keys.onPressed: (event) => {
+        if (!root.enabled)
+            return
+        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+            root.clicked()
+            event.accepted = true
+        } else if (event.key === Qt.Key_Space && !event.isAutoRepeat) {
+            root._keyHeld = true
+            event.accepted = true
+        }
+    }
+    Keys.onReleased: (event) => {
+        if (event.key === Qt.Key_Space && !event.isAutoRepeat && root._keyHeld) {
+            root._keyHeld = false
+            if (root.enabled)
+                root.clicked()
+            event.accepted = true
+        }
+    }
+
     readonly property color resolvedFill: {
         if (!root.enabled) return HyTheme.controlDisabledFill
+        if (root.effectivePressed) return HyTheme.controlFillPressed
         if (root.selected) return HyTheme.controlSelectedFill
-        if (ma.pressed) return HyTheme.controlFillPressed
         if (ma.containsMouse) return HyTheme.controlFillHover
         return "transparent"
     }
@@ -34,8 +61,8 @@ Item {
 
     readonly property string controlState: {
         if (!root.enabled) return "disabled"
+        if (root.effectivePressed) return "pressed"
         if (root.selected) return "selected"
-        if (ma.pressed) return "pressed"
         if (root.activeFocus) return "focused"
         if (ma.containsMouse) return "hover"
         return "default"
@@ -65,7 +92,7 @@ Item {
     Rectangle {
         visible: root.selected && root.enabled
         x: 0
-        width: 3
+        width: HyTokens.selectionBarWidth
         height: parent.height
         color: HyTheme.controlSelectedBorder
         radius: HyTokens.radiusXs

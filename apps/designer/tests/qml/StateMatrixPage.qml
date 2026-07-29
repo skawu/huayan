@@ -64,6 +64,7 @@ Window {
                     spacing: HyTokens.spaceMd
                     ColumnLayout { spacing: 2; Text { text: "default"; color: HyTheme.textSecondary } HyToolButton { text: "工具" } }
                     ColumnLayout { spacing: 2; Text { text: "selected"; color: HyTheme.textSecondary } HyToolButton { text: "选中"; checkable: true; checked: true } }
+                    ColumnLayout { spacing: 2; Text { text: "selected+pressed"; color: HyTheme.textSecondary } HyToolButton { objectName: "selPressTool"; text: "选中按下"; checkable: true; checked: true } }
                     ColumnLayout { spacing: 2; Text { text: "disabled"; color: HyTheme.textSecondary } HyToolButton { text: "禁用"; enabled: false } }
                 }
             }
@@ -115,8 +116,8 @@ Window {
                     }
                     RowLayout {
                         spacing: HyTokens.spaceMd
-                        ColumnLayout { spacing: 2; Text { text: "tag tones"; color: HyTheme.textSecondary } RowLayout { spacing: HyTokens.spaceXs; HyTag { text: "正常"; tone: "good" } HyTag { text: "警告"; tone: "warning" } HyTag { text: "严重"; tone: "critical" } HyTag { text: "离线"; tone: "offline" } HyTag { text: "禁用"; tone: "good"; enabled: false } } }
-                        ColumnLayout { spacing: 2; Text { text: "badge tones"; color: HyTheme.textSecondary } RowLayout { spacing: HyTokens.spaceXs; HyBadge { text: "3"; tone: "neutral" } HyBadge { text: "12"; tone: "good" } HyBadge { text: "5"; tone: "warning" } HyBadge { text: "1"; tone: "critical" } } }
+                        ColumnLayout { spacing: 2; Text { text: "tag 工业语义 (8)"; color: HyTheme.textSecondary } RowLayout { spacing: HyTokens.spaceXs; HyTag { text: "正常"; tone: "good" } HyTag { text: "不确定"; tone: "uncertain" } HyTag { text: "坏值"; tone: "bad" } HyTag { text: "警告"; tone: "warning" } HyTag { text: "严重"; tone: "critical" } HyTag { text: "过期"; tone: "stale" } HyTag { text: "模拟"; tone: "simulated" } HyTag { text: "离线"; tone: "offline" } HyTag { text: "禁用"; tone: "good"; enabled: false } } }
+                        ColumnLayout { spacing: 2; Text { text: "badge 工业语义 (8)"; color: HyTheme.textSecondary } RowLayout { spacing: HyTokens.spaceXs; HyBadge { text: "3"; tone: "neutral" } HyBadge { text: "12"; tone: "good" } HyBadge { text: "2"; tone: "uncertain" } HyBadge { text: "4"; tone: "bad" } HyBadge { text: "5"; tone: "warning" } HyBadge { text: "1"; tone: "critical" } HyBadge { text: "6"; tone: "stale" } HyBadge { text: "7"; tone: "simulated" } HyBadge { text: "0"; tone: "offline" } } }
                     }
                 }
             }

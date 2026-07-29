@@ -4,20 +4,48 @@ import QtQuick
 import QtQuick.Layouts
 import Huayan.DesignSystem
 
-// HyTabItem —— 可选择标签原语。
-// 支持状态：Default / Hover / Selected / Disabled / Focused。
-// 选中态：底部品牌条 + 品牌文字 + 加粗；与按下态区分。
+// HyTabItem —— 可选择标签原语（可点击，必须覆盖 pressed）。
+// 支持状态：Default / Hover / Pressed / Selected / Disabled / Focused；
+// Read-only / Loading / Error 不适用（N/A）。
+// 键盘可达：Tab 聚焦；Enter/Return 触发；Space 按下显示 pressed、松开触发。
+// 状态优先级：Pressed 高于 Selected —— 已选中标签按下时必须出现按下反馈。
+// 选中态：底部品牌条（非颜色线索）+ 品牌文字 + 加粗。
 Item {
     id: root
-    implicitWidth: Math.max(96, tabText.implicitWidth + HyTokens.controlPaddingX * 2)
+    implicitWidth: Math.max(HyTokens.tabMinWidth, tabText.implicitWidth + HyTokens.controlPaddingX * 2)
     implicitHeight: HyTokens.controlHeightLg
+    activeFocusOnTab: true
 
     property string text: ""
     property bool selected: false
     signal clicked()
 
+    property bool _keyHeld: false
+    readonly property bool effectivePressed: ma.pressed || root._keyHeld
+
+    Keys.onPressed: (event) => {
+        if (!root.enabled)
+            return
+        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+            root.clicked()
+            event.accepted = true
+        } else if (event.key === Qt.Key_Space && !event.isAutoRepeat) {
+            root._keyHeld = true
+            event.accepted = true
+        }
+    }
+    Keys.onReleased: (event) => {
+        if (event.key === Qt.Key_Space && !event.isAutoRepeat && root._keyHeld) {
+            root._keyHeld = false
+            if (root.enabled)
+                root.clicked()
+            event.accepted = true
+        }
+    }
+
     readonly property color resolvedFill: {
         if (!root.enabled) return HyTheme.controlDisabledFill
+        if (root.effectivePressed) return HyTheme.controlFillPressed
         if (root.selected) return HyTheme.controlSelectedFill
         if (ma.containsMouse) return HyTheme.controlFillHover
         return "transparent"
@@ -30,6 +58,7 @@ Item {
 
     readonly property string controlState: {
         if (!root.enabled) return "disabled"
+        if (root.effectivePressed) return "pressed"
         if (root.selected) return "selected"
         if (root.activeFocus) return "focused"
         if (ma.containsMouse) return "hover"
@@ -61,7 +90,7 @@ Item {
         anchors.bottom: parent.bottom
         anchors.horizontalCenter: parent.horizontalCenter
         width: parent.width - HyTokens.spaceMd
-        height: 2
+        height: HyTokens.selectionBarThickness
         color: HyTheme.controlSelectedBorder
         radius: HyTokens.radiusXs
     }

@@ -9,8 +9,8 @@ import Huayan.DesignSystem
 // 阴影用统一令牌（shadowColor / 偏移 / 透明度）表达，不做逐控件硬编码。
 Item {
     id: root
-    implicitWidth: 240
-    implicitHeight: 140
+    implicitWidth: 240 // hy-allow-geometry: 默认占位宽度，供使用方布局覆盖，非冻结样式
+    implicitHeight: 140 // hy-allow-geometry: 默认占位高度，供使用方布局覆盖，非冻结样式
 
     property string title: ""
     property int elevation: 1          // 0 无阴影, 1 低, 2 中, 3 高

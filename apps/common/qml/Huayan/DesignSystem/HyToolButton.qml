@@ -5,12 +5,16 @@ import QtQuick.Layouts
 import Huayan.DesignSystem
 
 // HyToolButton —— 工具按钮原语（图标 + 可选文字）。
-// 支持状态：Default / Hover / Pressed / Selected(checkable) / Disabled / Focused。
+// 支持状态：Default / Hover / Pressed / Selected(checkable) / Disabled / Focused；
+// Read-only / Loading / Error 不适用（N/A）。
+// 键盘可达：Tab 聚焦；Enter/Return 触发；Space 按下显示 pressed、松开触发。
+// 状态优先级：Pressed 高于 Selected —— 已选中项按下时必须出现按下反馈。
 Item {
     id: root
     implicitWidth: Math.max(HyTokens.controlHeightMd,
                            contentRow.implicitWidth + HyTokens.controlPaddingX * 2)
     implicitHeight: HyTokens.controlHeightMd
+    activeFocusOnTab: true
 
     property string text: ""
     property url iconSource: ""
@@ -19,11 +23,40 @@ Item {
     signal clicked()
 
     readonly property bool _selected: root.checkable && root.checked
+    property bool _keyHeld: false
+    readonly property bool effectivePressed: ma.pressed || root._keyHeld
+
+    function _activate() {
+        if (!root.enabled)
+            return
+        if (root.checkable)
+            root.checked = !root.checked
+        root.clicked()
+    }
+
+    Keys.onPressed: (event) => {
+        if (!root.enabled)
+            return
+        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+            root._activate()
+            event.accepted = true
+        } else if (event.key === Qt.Key_Space && !event.isAutoRepeat) {
+            root._keyHeld = true
+            event.accepted = true
+        }
+    }
+    Keys.onReleased: (event) => {
+        if (event.key === Qt.Key_Space && !event.isAutoRepeat && root._keyHeld) {
+            root._keyHeld = false
+            root._activate()
+            event.accepted = true
+        }
+    }
 
     readonly property color resolvedFill: {
         if (!root.enabled) return HyTheme.controlDisabledFill
+        if (root.effectivePressed) return HyTheme.controlFillPressed
         if (root._selected) return HyTheme.controlSelectedFill
-        if (ma.pressed) return HyTheme.controlFillPressed
         if (ma.containsMouse) return HyTheme.controlFillHover
         return HyTheme.controlFill
     }
@@ -40,8 +73,8 @@ Item {
 
     readonly property string controlState: {
         if (!root.enabled) return "disabled"
+        if (root.effectivePressed) return "pressed"
         if (root._selected) return "selected"
-        if (ma.pressed) return "pressed"
         if (root.activeFocus) return "focused"
         if (ma.containsMouse) return "hover"
         return "default"
@@ -103,10 +136,6 @@ Item {
         anchors.fill: parent
         hoverEnabled: true
         enabled: root.enabled
-        onClicked: {
-            if (!root.enabled) return
-            if (root.checkable) root.checked = !root.checked
-            root.clicked()
-        }
+        onClicked: root._activate()
     }
 }

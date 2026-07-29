@@ -40,10 +40,14 @@ QtObject {
     readonly property color borderStrong: HyTokens.borderStrong
     readonly property color focusRing: HyTokens.borderFocus
 
-    // ── 语义状态色 ──
+    // ── 语义状态色（工业语义完整集透传）──
     readonly property color stateGood: HyTokens.stateGood
+    readonly property color stateUncertain: HyTokens.stateUncertain
+    readonly property color stateBad: HyTokens.stateBad
     readonly property color stateWarning: HyTokens.stateWarning
     readonly property color stateCritical: HyTokens.stateCritical
+    readonly property color stateStale: HyTokens.stateStale
+    readonly property color stateSimulated: HyTokens.stateSimulated
     readonly property color stateOffline: HyTokens.stateOffline
 
     // ── 统一控件调色板（状态 -> 颜色集中映射）──
@@ -63,12 +67,12 @@ QtObject {
     readonly property color controlSelectedBorder: HyTokens.brandPrimary
 
     // 禁用态：浅灰填充 + 降饱和文字，与只读态区分。
-    readonly property color controlDisabledFill: "#F1F4F8"
+    readonly property color controlDisabledFill: HyTokens.fillDisabled
     readonly property color controlDisabledText: HyTokens.textDisabled
     readonly property color controlDisabledBorder: HyTokens.borderSubtle
 
-    // 只读态：极浅填充 + 虚线边框（非颜色线索），文字保持可读。
-    readonly property color controlReadOnlyFill: "#F8FAFC"
+    // 只读态：极浅填充 + 强边框与“只读”文案（非颜色线索），文字保持可读。
+    readonly property color controlReadOnlyFill: HyTokens.fillReadOnly
     readonly property color controlReadOnlyText: HyTokens.textPrimary
     readonly property color controlReadOnlyBorder: HyTokens.borderStrong
 
@@ -79,9 +83,9 @@ QtObject {
     readonly property color inputBorderHover: HyTokens.borderStrong
     readonly property color inputBorderFocus: HyTokens.brandPrimary
     readonly property color inputErrorBorder: HyTokens.stateCritical
-    readonly property color inputDisabledFill: "#F1F4F8"
+    readonly property color inputDisabledFill: HyTokens.fillDisabled
     readonly property color inputDisabledText: HyTokens.textDisabled
-    readonly property color inputReadOnlyFill: "#F8FAFC"
+    readonly property color inputReadOnlyFill: HyTokens.fillReadOnly
     readonly property color inputReadOnlyText: HyTokens.textPrimary
     readonly property color inputReadOnlyBorder: HyTokens.borderStrong
 

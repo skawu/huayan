@@ -6,18 +6,44 @@ import QtQuick.Shapes
 import Huayan.DesignSystem
 
 // HyButton —— 基础按钮原语。
-// 支持状态：Default / Hover / Pressed / Disabled / Focused / Loading(busy)。
-// 按钮为非 toggle 控件，Selected 不适用。所有视觉均来自 HyTheme 令牌调色板。
+// 支持状态：Default / Hover / Pressed / Disabled / Focused / Loading(busy)；
+// 按钮为非 toggle 控件，Selected / Read-only / Error 不适用（N/A）。
+// 键盘可达：Tab 聚焦；Enter/Return 触发；Space 按下显示 pressed、松开触发。
 Item {
     id: root
     implicitWidth: Math.max(HyTokens.controlHeightMd * 2,
                             contentRow.implicitWidth + HyTokens.controlPaddingX * 2)
     implicitHeight: HyTokens.controlHeightMd
+    activeFocusOnTab: true
 
     property string text: ""
     property string variant: "primary"   // primary | secondary | ghost
     property bool busy: false
     signal clicked()
+
+    // 键盘按下反馈（Space 持续按下期间为 true）。
+    property bool _keyHeld: false
+    readonly property bool effectivePressed: ma.pressed || root._keyHeld
+
+    Keys.onPressed: (event) => {
+        if (!root.enabled || root.busy)
+            return
+        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+            root.clicked()
+            event.accepted = true
+        } else if (event.key === Qt.Key_Space && !event.isAutoRepeat) {
+            root._keyHeld = true
+            event.accepted = true
+        }
+    }
+    Keys.onReleased: (event) => {
+        if (event.key === Qt.Key_Space && !event.isAutoRepeat && root._keyHeld) {
+            root._keyHeld = false
+            if (root.enabled && !root.busy)
+                root.clicked()
+            event.accepted = true
+        }
+    }
 
     // ── 调色板（按 variant 解析，统一来自 HyTheme）──
     readonly property color baseFill: variant === "primary" ? HyTheme.accent
@@ -36,7 +62,7 @@ Item {
 
     readonly property color resolvedFill: {
         if (!root.enabled) return HyTheme.controlDisabledFill
-        if (ma.pressed) return pressedFill
+        if (root.effectivePressed) return pressedFill
         if (ma.containsMouse) return hoverFill
         return baseFill
     }
@@ -50,7 +76,7 @@ Item {
     readonly property string controlState: {
         if (!root.enabled) return "disabled"
         if (root.busy) return "loading"
-        if (ma.pressed) return "pressed"
+        if (root.effectivePressed) return "pressed"
         if (root.activeFocus) return "focused"
         if (ma.containsMouse) return "hover"
         return "default"
@@ -108,7 +134,7 @@ Item {
             }
             RotationAnimator on rotation {
                 from: 0; to: 360; loops: Animation.Infinite
-                duration: 900; running: root.busy
+                duration: HyTokens.motionSpinner; running: root.busy
             }
         }
 
