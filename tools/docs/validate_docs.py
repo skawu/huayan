@@ -113,6 +113,11 @@ def validate_structure(
             if missing:
                 errors.append(f"中文十三类骨架不完整：{', '.join(missing)}")
 
+    for retired in rules.get("retired_roots", []):
+        retired_path = root / retired
+        if retired_path.exists():
+            errors.append(f"已下线目录禁止重新出现：{retired}")
+
     if strict_legacy:
         for path in root.rglob("*"):
             posix = path.relative_to(root).as_posix()
@@ -128,6 +133,8 @@ def validate_structure(
             errors.append(f"不得新增禁止路径：{path}")
         if any(path == legacy or path.startswith(legacy + "/") for legacy in rules["legacy_roots"]):
             errors.append(f"不得向旧文档体系新增长期内容：{path}")
+        if any(path == retired or path.startswith(retired + "/") for retired in rules.get("retired_roots", [])):
+            errors.append(f"不得恢复已下线目录：{path}")
 
 
 def validate_target_docs(root: Path, rules: dict, errors: list[str]) -> None:
