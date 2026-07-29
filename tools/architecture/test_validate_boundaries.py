@@ -21,7 +21,7 @@ class BoundaryValidationTests(unittest.TestCase):
                 {"from": "src", "forbidden_paths": ["services"]},
                 {"from": "services", "forbidden_paths": ["apps"]},
             ],
-            "source_suffixes": [".h", ".cpp", ".cmake"],
+            "source_suffixes": [".h", ".hpp", ".cpp", ".cmake"],
             "excluded_path_names": ["build", ".git"],
         }
         for rel in ["sdk/cpp", "src/domain", "src/domain/legacy", "services/demo"]:
