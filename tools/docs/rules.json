@@ -244,5 +244,43 @@
       "### 文档事实源与迁移影响",
       "### 文档治理批准"
     ]
+  },
+  "project_document_redline": {
+    "schema_path": "schemas/project-document.schema.json",
+    "forbidden_schema_keys": [
+      "examples"
+    ],
+    "formal_doc_suffixes": [
+      ".md",
+      ".json",
+      ".yaml",
+      ".yml"
+    ],
+    "instance_signatures": [
+      [
+        "metadata",
+        "model"
+      ],
+      [
+        "schemaVersion",
+        "projectId"
+      ],
+      [
+        "entryPageId",
+        "pages"
+      ],
+      [
+        "assetReferences",
+        "deploymentProfileRef"
+      ],
+      [
+        "tagBindings",
+        "adapterMappings"
+      ]
+    ],
+    "forbidden_path_names": [
+      "fixture",
+      "fixtures"
+    ]
   }
 }
