@@ -2,8 +2,8 @@ set(SRC src/main.cpp
     src/schema_wiring.cpp src/MqttRepository.cpp src/MqttServiceImpl.cpp)
 set(LIB_SRC src/MqttRepository.cpp src/MqttServiceImpl.cpp)
 
-# ── 集成 paho.mqtt.c（第三方协议库，选项集中在 cmake/PahoMqtt.cmake） ──
-include(${CMAKE_SOURCE_DIR}/cmake/PahoMqtt.cmake)
+# ── 集成 paho.mqtt.c（第三方协议库，选项集中在 cmake/dependencies/PahoMqtt.cmake） ──
+include(${CMAKE_SOURCE_DIR}/cmake/dependencies/PahoMqtt.cmake)
 if(TARGET paho-mqtt3c-static)
     set(PAHO_LINK paho-mqtt3c-static)
 else()

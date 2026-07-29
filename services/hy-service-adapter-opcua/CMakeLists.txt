@@ -2,8 +2,8 @@ set(SRC src/main.cpp
     src/schema_wiring.cpp src/OpcuaRepository.cpp src/OpcuaServiceImpl.cpp)
 set(LIB_SRC src/OpcuaRepository.cpp src/OpcuaServiceImpl.cpp)
 
-# ── 集成 open62541（第三方协议库，选项集中在 cmake/Open62541.cmake） ──
-include(${CMAKE_SOURCE_DIR}/cmake/Open62541.cmake)
+# ── 集成 open62541（第三方协议库，选项集中在 cmake/dependencies/Open62541.cmake） ──
+include(${CMAKE_SOURCE_DIR}/cmake/dependencies/Open62541.cmake)
 if(TARGET open62541::open62541)
     set(OPCUA_LINK open62541::open62541)
 else()

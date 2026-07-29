@@ -460,10 +460,15 @@ def _stage_environment(ctx: Context, extra_cache=None):
 
 def _stage_dependency(ctx: Context, extra_cache=None):
     statuses = dependency_mod.check_dependencies(ctx.repo)
+    out = dependency_mod.write_dependency_report(ctx.repo, statuses)
+    ctx.report.reports.append(str(out))
     required_missing = [s for s in statuses if s.required and not s.present]
     if required_missing:
-        return False, f"缺失必需依赖：{', '.join(s.name for s in required_missing)}", [], {"code": BuildErrorCode.DEPENDENCY_MISSING.value, "missing": [s.name for s in required_missing]}
-    return True, f"依赖就绪：{len(statuses)} 项。", [], None
+        return False, f"缺失必需依赖：{', '.join(s.name for s in required_missing)}", [str(out)], {"code": BuildErrorCode.DEPENDENCY_MISSING.value, "missing": [s.name for s in required_missing]}
+    mismatched = [s for s in statuses if s.required and s.present and s.commit_match is False]
+    if mismatched:
+        return False, f"依赖提交与锁不一致：{', '.join(s.name for s in mismatched)}", [str(out)], {"code": BuildErrorCode.DEPENDENCY_INVALID.value, "mismatched": [s.name for s in mismatched]}
+    return True, f"依赖就绪：{len(statuses)} 项（全部匹配依赖锁）。", [str(out)], None
 
 
 def _stage_configure(ctx: Context, extra_cache=None):

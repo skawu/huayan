@@ -166,7 +166,7 @@ if(HUAYAN_BUILD_CORE)
                 INTERFACE_INCLUDE_DIRECTORIES "${HUAYAN_LIBMODBUS_INCLUDE_DIR}"
             )
         elseif(HUAYAN_USE_BUNDLED_LIBMODBUS)
-            include(cmake/LibModbus.cmake)
+            include(cmake/dependencies/LibModbus.cmake)
             huayan_add_bundled_libmodbus(
                 "${CMAKE_CURRENT_SOURCE_DIR}/dependence/libmodbus"
             )

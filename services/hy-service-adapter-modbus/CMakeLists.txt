@@ -3,7 +3,7 @@ set(MBSRC src/main.cpp
 set(MB_LIB_SRC src/ModbusRepository.cpp src/ModbusServiceImpl.cpp)
 
 # 引入 bundled libmodbus 协议库
-include(${CMAKE_SOURCE_DIR}/cmake/LibModbus.cmake)
+include(${CMAKE_SOURCE_DIR}/cmake/dependencies/LibModbus.cmake)
 huayan_add_bundled_libmodbus(${CMAKE_SOURCE_DIR}/dependence/libmodbus)
 
 add_executable(hy-service-adapter-modbus ${MBSRC})

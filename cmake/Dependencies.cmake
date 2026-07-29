@@ -7,10 +7,10 @@
 
 include_guard(GLOBAL)
 
-include(${CMAKE_CURRENT_LIST_DIR}/DependencyOptions.cmake)
-include(${CMAKE_CURRENT_LIST_DIR}/PahoMqtt.cmake)
-include(${CMAKE_CURRENT_LIST_DIR}/Spdlog.cmake)
-include(${CMAKE_CURRENT_LIST_DIR}/PostgreSQL.cmake)
-include(${CMAKE_CURRENT_LIST_DIR}/LibModbus.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/dependencies/DependencyOptions.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/dependencies/PahoMqtt.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/dependencies/Spdlog.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/dependencies/PostgreSQL.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/dependencies/LibModbus.cmake)
 
 set(HUAYAN_DEPENDENCY_ENTRY_READY ON CACHE INTERNAL "Huayan central dependency entry has been loaded")
