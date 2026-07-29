@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - "docs/**"
+      - "schemas/project-document.schema.json"
+      - "schemas/project.schema.json"
+      - "schemas/project/project.schema.json"
       - "tools/docs/**"
       - "README*.md"
       - "AGENTS.md"
@@ -16,6 +19,9 @@ on:
       - main
     paths:
       - "docs/**"
+      - "schemas/project-document.schema.json"
+      - "schemas/project.schema.json"
+      - "schemas/project/project.schema.json"
       - "tools/docs/**"
       - "README*.md"
       - "AGENTS.md"
