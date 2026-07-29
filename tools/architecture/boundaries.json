@@ -1,9 +1,17 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "cxx_standard": "20",
   "cxx_standard_files": [
     "CMakeLists.txt",
     "sdk/cpp/CMakeLists.txt"
+  ],
+  "cxx_standard_scan_roots": [
+    "apps",
+    "services",
+    "src",
+    "sdk",
+    "tests",
+    "tools"
   ],
   "qt_forbidden_roots": [
     "services",
