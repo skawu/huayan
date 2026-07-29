@@ -222,6 +222,98 @@ def validate_manifest(root: Path, errors: list[str]) -> None:
             errors.append(f"manifest 未登记治理不变量：{invariant}")
 
 
+def _find_forbidden_json_keys(value: object, forbidden: set[str], path: str = "$") -> list[str]:
+    found: list[str] = []
+    if isinstance(value, dict):
+        for key, child in value.items():
+            child_path = f"{path}.{key}"
+            if key in forbidden:
+                found.append(child_path)
+            found.extend(_find_forbidden_json_keys(child, forbidden, child_path))
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            found.extend(_find_forbidden_json_keys(child, forbidden, f"{path}[{index}]"))
+    return found
+
+
+def _fenced_blocks(text: str) -> list[str]:
+    blocks: list[str] = []
+    marker: str | None = None
+    current: list[str] = []
+    for line in text.splitlines():
+        stripped = line.lstrip()
+        prefix = stripped[:3]
+        if marker is None and prefix in {"```", "~~~"}:
+            marker = prefix
+            current = []
+            continue
+        if marker is not None and stripped.startswith(marker):
+            blocks.append("\n".join(current))
+            marker = None
+            current = []
+            continue
+        if marker is not None:
+            current.append(line)
+    return blocks
+
+
+def _has_serialized_key(text: str, key: str) -> bool:
+    if f'"{key}"' in text or f"'{key}'" in text:
+        return True
+    return re.search(rf"(?m)^\s*{re.escape(key)}\s*:", text) is not None
+
+
+def _looks_like_schema_definition(text: str) -> bool:
+    return (
+        _has_serialized_key(text, "$schema")
+        or (_has_serialized_key(text, "properties") and _has_serialized_key(text, "type"))
+    )
+
+
+def _contains_project_document_instance(text: str, signatures: list[list[str]]) -> bool:
+    if _looks_like_schema_definition(text):
+        return False
+    return any(all(_has_serialized_key(text, key) for key in group) for group in signatures)
+
+
+def validate_project_document_redline(root: Path, rules: dict, errors: list[str]) -> None:
+    policy = rules.get("project_document_redline", {})
+    if not policy:
+        errors.append("缺少 ProjectDocument 文档红线配置")
+        return
+
+    schema_path = root / policy.get("schema_path", "schemas/project-document.schema.json")
+    if not schema_path.exists():
+        errors.append(f"缺少 ProjectDocument 唯一机器事实源：{schema_path.relative_to(root)}")
+    else:
+        try:
+            schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            errors.append(f"ProjectDocument Schema 无法解析：{exc}")
+        else:
+            forbidden = set(policy.get("forbidden_schema_keys", ["examples"]))
+            for location in _find_forbidden_json_keys(schema, forbidden):
+                errors.append(f"ProjectDocument Schema 禁止出现示例键：{location}")
+
+    signatures = policy.get("instance_signatures", [])
+    forbidden_names = set(policy.get("forbidden_path_names", ["fixture", "fixtures"]))
+    suffixes = set(policy.get("formal_doc_suffixes", [".md", ".json", ".yaml", ".yml"]))
+    for locale in rules.get("locales", {}):
+        locale_root = root / "docs" / locale
+        if not locale_root.exists():
+            continue
+        for path in sorted(locale_root.rglob("*")):
+            if not path.is_file() or path.suffix.lower() not in suffixes:
+                continue
+            rel = path.relative_to(root)
+            if any(part.lower() in forbidden_names for part in rel.parts):
+                errors.append(f"正式文档目录禁止存放测试夹具：{rel}")
+            text = path.read_text(encoding="utf-8")
+            samples = _fenced_blocks(text) if path.suffix.lower() == ".md" else [text]
+            if any(_contains_project_document_instance(sample, signatures) for sample in samples):
+                errors.append(f"正式文档禁止包含 ProjectDocument 完整或局部实例：{rel}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", default=".")
@@ -240,13 +332,14 @@ def main() -> int:
     validate_target_docs(root, rules, errors)
     validate_governance_controls(root, rules, errors)
     validate_manifest(root, errors)
+    validate_project_document_redline(root, rules, errors)
 
     if errors:
         print("文档门禁失败：")
         for error in errors:
             print(f"- {error}")
         return 1
-    print("文档门禁通过：目录、状态本地化、统一文档外壳与治理不变量均符合 V7.1。")
+    print("文档门禁通过：目录、状态本地化、统一文档外壳、治理不变量与 ProjectDocument 无实例红线均符合 V7.1。")
     return 0
 
 
