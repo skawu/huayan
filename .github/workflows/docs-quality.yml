@@ -1,36 +1,11 @@
 name: 文档质量门禁
 
+# 台账覆盖校验枚举全仓文档资产，因此该工作流必须在所有 PR 和 main 推送上运行。
 on:
   pull_request:
-    paths:
-      - "docs/**"
-      - "schemas/project-document.schema.json"
-      - "schemas/project.schema.json"
-      - "schemas/project/project.schema.json"
-      - "tools/docs/**"
-      - "README*.md"
-      - "AGENTS.md"
-      - ".github/documentation-restructuring/**"
-      - ".github/workflows/docs-quality.yml"
-      - ".github/CODEOWNERS"
-      - ".github/PULL_REQUEST_TEMPLATE.md"
-      - ".github/ISSUE_TEMPLATE/documentation-governance.yml"
   push:
     branches:
       - main
-    paths:
-      - "docs/**"
-      - "schemas/project-document.schema.json"
-      - "schemas/project.schema.json"
-      - "schemas/project/project.schema.json"
-      - "tools/docs/**"
-      - "README*.md"
-      - "AGENTS.md"
-      - ".github/documentation-restructuring/**"
-      - ".github/workflows/docs-quality.yml"
-      - ".github/CODEOWNERS"
-      - ".github/PULL_REQUEST_TEMPLATE.md"
-      - ".github/ISSUE_TEMPLATE/documentation-governance.yml"
 
 permissions:
   contents: read
