@@ -59,6 +59,48 @@ TestCase {
         verify(colorEq(HyTheme.inputReadOnlyFill, HyTokens.fillReadOnly))
     }
 
+    // ── 字体合同 ──
+
+    function test_font_tokens_single_family() {
+        // 字体令牌必须是单一字体族，不得为 CSS 风格逗号列表。
+        verify(HyTokens.fontFamily.length > 0, "fontFamily 不得为空")
+        verify(HyTokens.fontFamily.indexOf(",") === -1, "fontFamily 不得是逗号列表")
+        verify(HyTokens.fontCodeFamily.length > 0, "fontCodeFamily 不得为空")
+        verify(HyTokens.fontCodeFamily.indexOf(",") === -1, "fontCodeFamily 不得是逗号列表")
+        // HyTheme 必须原样转发令牌（无散值）。
+        compare(HyTheme.fontFamily, HyTokens.fontFamily)
+        compare(HyTheme.fontCodeFamily, HyTokens.fontCodeFamily)
+    }
+
+    function test_font_tokens_resolvable_by_fontdatabase() {
+        // Qt.fontFamilies() 即 QFontDatabase::families() 的 QML 暴露。
+        var available = Qt.fontFamilies()
+        // Windows 基线优先：候选可用时令牌必须解析为首选族。
+        if (available.indexOf("Microsoft YaHei UI") !== -1)
+            compare(HyTokens.fontFamily, "Microsoft YaHei UI")
+        if (available.indexOf("Cascadia Code") !== -1)
+            compare(HyTokens.fontCodeFamily, "Cascadia Code")
+        // 令牌必须可由 QFontDatabase 解析，或（候选全部缺失时）等于受控回退族。
+        function checkToken(token, candidates, name) {
+            if (available.indexOf(token) !== -1)
+                return
+            for (var i = 0; i < candidates.length; ++i)
+                verify(available.indexOf(candidates[i]) === -1,
+                       name + " 未取候选中可用族: " + candidates[i])
+            compare(token, Qt.application.font.family,
+                    name + " 候选全缺失时必须回退到系统默认 UI 字体族")
+        }
+        checkToken(HyTokens.fontFamily, HyTokens.fontFamilyCandidates, "fontFamily")
+        checkToken(HyTokens.fontCodeFamily, HyTokens.fontCodeFamilyCandidates, "fontCodeFamily")
+    }
+
+    function test_font_fallback_controlled() {
+        // 跨平台缺字体场景：候选全部缺失时必须走受控回退（单一族、非逗号列表、非空）。
+        var fb = HyTokens.resolveFontFamily(["__hy_no_such_font_a__", "__hy_no_such_font_b__"])
+        compare(fb, Qt.application.font.family)
+        verify(fb.indexOf(",") === -1, "回退结果不得是逗号列表")
+    }
+
     function test_industrial_semantics_complete() {
         // 工业语义完整集：Good / Uncertain / Bad / Warning / Critical / Stale / Simulated / Offline。
         var names = ["stateGood", "stateUncertain", "stateBad", "stateWarning",

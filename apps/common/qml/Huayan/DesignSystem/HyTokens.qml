@@ -63,8 +63,26 @@ QtObject {
     readonly property color borderFocus: "#2563EB"
 
     // ── 字体族 ──
-    readonly property string fontFamily: "Segoe UI, Microsoft YaHei UI, PingFang SC, sans-serif"
-    readonly property string fontCodeFamily: "Cascadia Code, Consolas, Menlo, monospace"
+    // 字体合同：令牌值必须是单一 Qt 可解析字体族，禁止 CSS 风格逗号列表。
+    // 候选按平台优先级排列（Windows 基线优先 Microsoft YaHei UI / Cascadia Code），
+    // 运行时经 QFontDatabase（QML 暴露为 Qt.fontFamilies()）解析首个可用族；
+    // 候选全部缺失时受控回退到系统默认 UI 字体族。
+    // 不引入字体文件、第三方依赖或在线下载。
+    readonly property var fontFamilyCandidates: ["Microsoft YaHei UI", "Segoe UI", "PingFang SC", "Noto Sans CJK SC"]
+    readonly property var fontCodeFamilyCandidates: ["Cascadia Code", "Consolas", "Menlo", "Noto Sans Mono"]
+    readonly property string fontFamily: resolveFontFamily(fontFamilyCandidates)
+    readonly property string fontCodeFamily: resolveFontFamily(fontCodeFamilyCandidates)
+
+    // 受控字体回退：返回候选中首个 QFontDatabase 可解析的字体族；
+    // 全部缺失时回退到系统默认 UI 字体族（跨平台受控 fallback，仍为单一族）。
+    function resolveFontFamily(candidates) {
+        const available = Qt.fontFamilies()
+        for (let i = 0; i < candidates.length; ++i) {
+            if (available.indexOf(candidates[i]) !== -1)
+                return candidates[i]
+        }
+        return Qt.application.font.family
+    }
 
     // ── 字号（像素，G2 冻结字体层级）──
     readonly property int fontSizeWorkspaceTitle: 20
