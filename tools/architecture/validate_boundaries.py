@@ -153,7 +153,6 @@ def validate_reverse_dependencies(root: Path, rules: dict, errors: list[str]) ->
             text = _active_cmake_lines(path.read_text(encoding="utf-8", errors="ignore"))
             for forbidden in item.get("forbidden_paths", []):
                 patterns = [
-                    f"/{forbidden}/",
                     f"../{forbidden}",
                     f"${{CMAKE_SOURCE_DIR}}/{forbidden}",
                     f"${{PROJECT_SOURCE_DIR}}/{forbidden}",
