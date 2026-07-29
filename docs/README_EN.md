@@ -23,4 +23,4 @@ The following effective Chinese documents are the current governance sources:
 - [Multilingual content management](zh-CN/00-文档治理/多语言内容管理规范.md)
 - [Project glossary](zh-CN/00-文档治理/项目术语表.md)
 
-`docs/00-project/` has been retired and must not be restored. The remaining legacy directories `docs/01-product/` through `docs/04-development/`, `docs/06-design/`, `docs/07-release/`, `docs/architecture/`, and `docs/huayan/` are migration inputs only until their controlled disposition is completed; none is a current governance source.
+`docs/00-project/` and `docs/01-product/` have been retired and must not be restored. The remaining legacy directories `docs/02-roadmap/` through `docs/04-development/`, `docs/06-design/`, `docs/07-release/`, `docs/architecture/`, and `docs/huayan/` are migration inputs only until their controlled disposition is completed; none is a current governance source.
