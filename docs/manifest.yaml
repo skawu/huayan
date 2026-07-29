@@ -19,6 +19,7 @@ security_compliance_phase_issue: "#1026"
 deployment_operations_phase_issue: "#1028"
 verification_release_phase_issue: "#1037"
 user_documentation_phase_issue: "#1039"
+ux_baseline_remediation_issue: "#1041"
 migration_mode: true
 canonical_human_source_locale: zh-CN
 machine_sources:
@@ -392,6 +393,26 @@ topics:
   - topic: user-guide-runtime
     doc_id: HY-USER-RT-001
     source_path: docs/zh-CN/12-用户文档/Runtime操作指南.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: experience-design-principles
+    doc_id: HY-UX-PRIN-001
+    source_path: docs/zh-CN/06-体验设计/体验设计原则.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: experience-design-system
+    doc_id: HY-UX-DS-001
+    source_path: docs/zh-CN/06-体验设计/设计系统.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: experience-designer-interaction
+    doc_id: HY-UX-DES-001
+    source_path: docs/zh-CN/06-体验设计/Designer交互设计入口.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: experience-runtime-interaction
+    doc_id: HY-UX-RT-001
+    source_path: docs/zh-CN/06-体验设计/Runtime交互设计入口.md
     lifecycle_code: effective
     canonical: true
 machine_contracts:
