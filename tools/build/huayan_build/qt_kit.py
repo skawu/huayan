@@ -355,23 +355,22 @@ class RealKitProbe(KitProbe):
 
     def _from_prefix(self, prefix: str, host_os: str, origin: str) -> Optional[QtKitCandidate]:
         prefix_path = Path(prefix)
-        # Qt6Config.cmake lives in <prefix>/lib/cmake/Qt6 for a normal prefix.
-        # install-qt-action sets Qt6_DIR directly to that cmake package dir,
-        # so tolerate the value already being the cmake dir.
-        cmake_dir = prefix_path / "lib" / "cmake" / "Qt6"
-        if not cmake_dir.exists():
-            cmake_dir = prefix_path / "CMake"  # some bundles use CMake/
-        if not cmake_dir.exists():
-            if (prefix_path / "Qt6Config.cmake").exists():
-                cmake_dir = prefix_path  # value is the cmake package dir itself
-            else:
-                return None
+        logger = log_mod.get_logger()
+        # Locate the Qt6 cmake package dir. Qt6Config.cmake lives in
+        # <prefix>/lib/cmake/Qt6 (or lib64/cmake/Qt6) for a normal prefix;
+        # install-qt-action may point Qt6_DIR directly at that dir, or at the
+        # install prefix. Fall back to a bounded filesystem search.
+        cmake_dir = self._locate_qt6_cmake_dir(prefix_path)
+        if cmake_dir is None:
+            logger.debug("[kit-probe] %s: no Qt6Config.cmake under %s", origin, prefix)
+            return None
         version = _read_qt_version(cmake_dir)
         if not version:
+            logger.debug("[kit-probe] %s: unreadable Qt version at %s", origin, cmake_dir)
             return None
         # Resolve the installation prefix that owns the plugins/ and qml/ trees.
         norm = str(cmake_dir).replace("\\", "/").rstrip("/")
-        if norm.endswith("/lib/cmake/Qt6"):
+        if norm.endswith("/lib/cmake/Qt6") or norm.endswith("/lib64/cmake/Qt6"):
             qt_prefix = cmake_dir.parent.parent.parent
         elif norm.endswith("/CMake"):
             qt_prefix = cmake_dir.parent
@@ -389,6 +388,40 @@ class RealKitProbe(KitProbe):
             qt_qml_dir=str(qml) if qml.exists() else None,
             origin=origin,
         )
+
+    def _locate_qt6_cmake_dir(self, prefix_path: Path) -> Optional[Path]:
+        """Find the directory containing Qt6Config.cmake for a prefix or dir."""
+        direct = (
+            prefix_path / "lib" / "cmake" / "Qt6",
+            prefix_path / "lib64" / "cmake" / "Qt6",
+            prefix_path / "CMake",
+            prefix_path,  # value already points at the cmake package dir
+        )
+        for cand in direct:
+            if (
+                (cand / "Qt6Config.cmake").exists()
+                or (cand / "Qt6ConfigVersion.cmake").exists()
+                or (cand / "Qt6ConfigVersionImpl.cmake").exists()
+            ):
+                return cand
+        # Last resort: bounded recursive search (depth <= 4).
+        return self._find_qt6_config(prefix_path, max_depth=4)
+
+    def _find_qt6_config(self, root: Path, max_depth: int = 4) -> Optional[Path]:
+        stack = [(root, 0)]
+        while stack:
+            d, depth = stack.pop()
+            if depth > max_depth:
+                continue
+            if (d / "Qt6Config.cmake").exists():
+                return d
+            try:
+                for child in d.iterdir():
+                    if child.is_dir():
+                        stack.append((child, depth + 1))
+            except OSError:
+                continue
+        return None
 
     def _windows_common_dirs(self) -> list[QtKitCandidate]:
         out: list[QtKitCandidate] = []
@@ -524,16 +557,29 @@ def _qtpaths_query(binary: str, key: str) -> Optional[str]:
 
 
 def _read_qt_version(cmake_dir: Path) -> Optional[str]:
-    # Qt6ConfigVersion.cmake contains 'set(PACKAGE_VERSION "6.8.3")'
-    version_file = cmake_dir / "Qt6ConfigVersion.cmake"
-    if version_file.exists():
+    """Read the Qt version from a cmake package dir.
+
+    In Qt6 the version is published in one of:
+      * ``Qt6ConfigVersion.cmake``     -- older / some bundle layouts.
+      * ``Qt6ConfigVersionImpl.cmake`` -- the common Qt6.x convention where the
+        main file only ``include()`` s the *Impl file that actually sets
+        ``PACKAGE_VERSION``. Reading only the main file yields no version on
+        official Qt6 installs, which is exactly why discovery failed on CI.
+
+    The value may be quoted (``"6.8.3"``) or unquoted.
+    """
+    for name in ("Qt6ConfigVersion.cmake", "Qt6ConfigVersionImpl.cmake"):
+        version_file = cmake_dir / name
+        if not version_file.exists():
+            continue
         try:
             text = version_file.read_text(encoding="utf-8", errors="replace")
-            m = re.search(r'PACKAGE_VERSION\s+"([\d.]+)"', text)
-            if m:
-                return m.group(1)
-        except Exception:
-            return None
+        except OSError:
+            continue
+        m = re.search(r'PACKAGE_VERSION\s+"([\d.]+)"', text) or \
+            re.search(r'PACKAGE_VERSION\s+([\d.]+)', text)
+        if m:
+            return m.group(1)
     return None
 
 

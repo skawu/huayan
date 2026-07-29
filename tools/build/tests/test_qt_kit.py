@@ -252,3 +252,34 @@ def test_discover_install_qt_action_runner_workspace_layout():
         c.kit_id == "gcc_64" and c.qt_version == "6.8.3" and c.qt_prefix == str(prefix)
         for c in cands
     ), cands
+
+
+def test_discover_qt6_version_in_impl_file():
+    """Official Qt6 installs publish PACKAGE_VERSION in Qt6ConfigVersionImpl.cmake.
+
+    Qt6ConfigVersion.cmake only ``include()`` s the *Impl file; reading the main
+    file alone finds no version and silently drops the candidate (the real CI
+    failure). The probe must read the *Impl file too.
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        prefix = Path(tmp) / "gcc_64"
+        cmake_dir = prefix / "lib" / "cmake" / "Qt6"
+        cmake_dir.mkdir(parents=True)
+        (cmake_dir / "Qt6Config.cmake").write_text('include("${CMAKE_CURRENT_LIST_DIR}/Qt6ConfigVersionImpl.cmake")\n')
+        # Main version file includes the Impl; the version lives ONLY in the Impl.
+        (cmake_dir / "Qt6ConfigVersion.cmake").write_text(
+            'include("${CMAKE_CURRENT_LIST_DIR}/Qt6ConfigVersionImpl.cmake")\n'
+        )
+        (cmake_dir / "Qt6ConfigVersionImpl.cmake").write_text('set(PACKAGE_VERSION "6.8.3")\n')
+        (prefix / "plugins").mkdir()
+        (prefix / "qml").mkdir()
+        os.environ["QT_ROOT_DIR"] = str(prefix)
+        try:
+            probe = qt_kit_mod.RealKitProbe()
+            cands = probe.discover("linux", empty_override())
+        finally:
+            os.environ.pop("QT_ROOT_DIR", None)
+    assert any(
+        c.kit_id == "gcc_64" and c.qt_version == "6.8.3" and c.qt_prefix == str(prefix)
+        for c in cands
+    ), cands
