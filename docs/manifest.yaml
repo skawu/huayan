@@ -5,6 +5,7 @@ implementation_issue: "#932"
 architecture_phase_issue: "#942"
 governance_phase_issue: "#965"
 engineering_management_phase_issue: "#969"
+product_definition_phase_issue: "#986"
 migration_mode: true
 canonical_human_source_locale: zh-CN
 machine_sources:
@@ -118,6 +119,26 @@ topics:
   - topic: engineering-risk-management
     doc_id: HY-ENG-RISK-001
     source_path: docs/zh-CN/01-工程管理/风险管理规范.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: product-definition
+    doc_id: HY-PROD-DEF-001
+    source_path: docs/zh-CN/02-产品定义/Huayan产品定义.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: product-boundary
+    doc_id: HY-PROD-BOUND-001
+    source_path: docs/zh-CN/02-产品定义/产品边界与非目标.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: product-roles
+    doc_id: HY-PROD-ROLE-001
+    source_path: docs/zh-CN/02-产品定义/角色与利益相关方.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: product-capability-map
+    doc_id: HY-PROD-CAP-001
+    source_path: docs/zh-CN/02-产品定义/产品能力地图.md
     lifecycle_code: effective
     canonical: true
   - topic: build-system-design
