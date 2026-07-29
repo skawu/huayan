@@ -351,7 +351,7 @@ def validate_p0_coverage(path: Path) -> list[str]:
         return [f"缺少 P0 必备文档覆盖矩阵：{path}"]
     text = path.read_text(encoding="utf-8")
     errors: list[str] = []
-    source_plan = re.search(r'(?m)^source_plan: "?([^"\\n]+)"?$', text)
+    source_plan = re.search(r'(?m)^source_plan: "?([^"\n]+)"?$', text)
     if not source_plan or source_plan.group(1) != P0_SOURCE_PLAN:
         errors.append(f"P0 覆盖矩阵 source_plan 必须为 {P0_SOURCE_PLAN}")
 
