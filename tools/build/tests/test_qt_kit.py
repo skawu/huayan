@@ -171,3 +171,25 @@ def test_discover_qt_dir_env_points_at_prefix():
         c.kit_id == "gcc_64" and c.qt_version == "6.8.3" and c.qt_prefix == str(prefix)
         for c in cands
     ), cands
+
+
+def test_discover_install_qt_action_workspace_layout():
+    """install-qt-action installs Qt under $GITHUB_WORKSPACE/Qt/<ver>/<kit>."""
+    with tempfile.TemporaryDirectory() as tmp:
+        prefix = Path(tmp) / "Qt" / "6.8.3" / "gcc_64"
+        cmake_dir = prefix / "lib" / "cmake" / "Qt6"
+        cmake_dir.mkdir(parents=True)
+        (cmake_dir / "Qt6Config.cmake").write_text('message(STATUS "Qt6")\n')
+        (cmake_dir / "Qt6ConfigVersion.cmake").write_text('set(PACKAGE_VERSION "6.8.3")\n')
+        (prefix / "plugins").mkdir()
+        (prefix / "qml").mkdir()
+        os.environ["GITHUB_WORKSPACE"] = tmp
+        try:
+            probe = qt_kit_mod.RealKitProbe()
+            cands = probe.discover("linux", empty_override())
+        finally:
+            os.environ.pop("GITHUB_WORKSPACE", None)
+    assert any(
+        c.kit_id == "gcc_64" and c.qt_version == "6.8.3" and c.qt_prefix == str(prefix)
+        for c in cands
+    ), cands

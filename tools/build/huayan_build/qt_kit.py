@@ -395,6 +395,13 @@ class RealKitProbe(KitProbe):
                         cand = self._from_prefix(str(kit_dir), "windows", origin="filesystem")
                         if cand:
                             out.append(cand)
+        # install-qt-action default install roots (GITHUB_WORKSPACE/Qt, RUNNER_WORKSPACE/Qt)
+        for ws_env in ("GITHUB_WORKSPACE", "RUNNER_WORKSPACE"):
+            ws = os.environ.get(ws_env)
+            if ws:
+                qt_root = Path(ws) / "Qt"
+                if qt_root.exists():
+                    out.extend(self._scan_qt_root(qt_root, "windows", "install-qt-action"))
         return out
 
     def _windows_qtpaths(self) -> list[QtKitCandidate]:
@@ -433,6 +440,28 @@ class RealKitProbe(KitProbe):
                         cand = self._from_prefix(str(kit_dir), "linux", origin="filesystem")
                         if cand:
                             out.append(cand)
+        # install-qt-action default install roots (GITHUB_WORKSPACE/Qt, RUNNER_WORKSPACE/Qt)
+        for ws_env in ("GITHUB_WORKSPACE", "RUNNER_WORKSPACE"):
+            ws = os.environ.get(ws_env)
+            if ws:
+                qt_root = Path(ws) / "Qt"
+                if qt_root.exists():
+                    out.extend(self._scan_qt_root(qt_root, "linux", "install-qt-action"))
+        return out
+
+    def _scan_qt_root(self, qt_root: Path, host_os: str, origin: str) -> list[QtKitCandidate]:
+        """Scan <qt_root>/<version>/<kit> for Qt installations."""
+        out: list[QtKitCandidate] = []
+        if not qt_root.exists():
+            return out
+        for version_dir in qt_root.iterdir():
+            if not version_dir.is_dir():
+                continue
+            for kit_dir in version_dir.iterdir():
+                if kit_dir.is_dir():
+                    cand = self._from_prefix(str(kit_dir), host_os, origin=origin)
+                    if cand:
+                        out.append(cand)
         return out
 
 
