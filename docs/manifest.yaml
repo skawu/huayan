@@ -1,5 +1,5 @@
 schema_version: "1.0"
-manifest_revision: "0.1"
+manifest_revision: "0.2"
 baseline: "skawu/huayan@f6124ed00cc7c028dbf5a0449d78a3ad0e397b6c"
 implementation_issue: "#932"
 architecture_phase_issue: "#942"
@@ -63,25 +63,6 @@ topics:
     source_path: docs/zh-CN/00-文档治理/文档状态与评审规范.md
     lifecycle_code: in-review
     canonical: false
-
-machine_contracts:
-  - topic: project-document-persistence
-    path: schemas/project-document.schema.json
-    role: canonical
-    instance_content_allowed: false
-  - topic: legacy-runtime-project-v0
-    path: schemas/project.schema.json
-    role: compatibility
-    instance_content_allowed: false
-  - topic: project-metadata-compatibility
-    path: schemas/project/project.schema.json
-    role: compatibility
-    instance_content_allowed: false
-  - topic: project-document-test-fixtures
-    path: tests/fixtures/
-    role: test-evidence
-    normative: false
-
   - topic: architecture-technology-baseline
     doc_id: ADR-HY-005
     source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-005-C++20与Qt技术基线.md
@@ -102,3 +83,20 @@ machine_contracts:
     source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-008-ProjectDocument持久化契约.md
     lifecycle_code: effective
     canonical: true
+machine_contracts:
+  - topic: project-document-persistence
+    path: schemas/project-document.schema.json
+    role: canonical
+    instance_content_allowed: false
+  - topic: legacy-runtime-project-v0
+    path: schemas/project.schema.json
+    role: compatibility
+    instance_content_allowed: false
+  - topic: project-metadata-compatibility
+    path: schemas/project/project.schema.json
+    role: compatibility
+    instance_content_allowed: false
+  - topic: project-document-test-fixtures
+    path: tests/fixtures/
+    role: test-evidence
+    normative: false
