@@ -8,7 +8,7 @@ on:
       - main
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   validate:
@@ -36,58 +36,3 @@ jobs:
         with:
           name: documentation-migration-ledger
           path: build/docs/migration-ledger.csv
-
-  apply-1060-fix:
-    name: 临时生成 #1060 CMake 修复与台账
-    if: github.event_name == 'pull_request' && github.head_ref == 'build/threads-package-1060'
-    runs-on: ubuntu-latest
-    steps:
-      - name: 检出任务分支
-        uses: actions/checkout@v4
-        with:
-          ref: build/threads-package-1060
-          fetch-depth: 0
-
-      - name: 同步并插入公共 Threads 依赖
-        run: |
-          git pull --rebase origin build/threads-package-1060
-          python - <<'PY'
-          from pathlib import Path
-
-          path = Path('CMakeLists.txt')
-          text = path.read_text(encoding='utf-8')
-          declaration = 'find_package(Threads REQUIRED)'
-          if declaration not in text:
-              marker = 'include(GNUInstallDirs)\n'
-              if text.count(marker) != 1:
-                  raise SystemExit('无法唯一定位 GNUInstallDirs 公共依赖区')
-              replacement = (
-                  marker
-                  + '\n# Standard C++ services use Threads::Threads independently of Qt.\n'
-                  + declaration
-                  + '\n'
-              )
-              text = text.replace(marker, replacement, 1)
-              path.write_text(text, encoding='utf-8')
-          PY
-
-          python tools/docs/inventory.py \
-            --refresh-ledger \
-            --tracking-issue '#1060' \
-            --new-reason '无 Qt 服务配置显式 Threads 依赖的机器盘点字段同步'
-          python tools/docs/inventory.py --check-ledger
-
-      - name: 提交受控变更
-        run: |
-          git add \
-            CMakeLists.txt \
-            .github/documentation-restructuring/migration-ledger/ledger-code-adjacent-01.csv \
-            .github/documentation-restructuring/migration-ledger-index.csv
-          if git diff --cached --quiet; then
-            echo "目标修复与台账无需更新。"
-            exit 0
-          fi
-          git config user.name "huayan-governance-bot"
-          git config user.email "huayan-governance-bot@users.noreply.github.com"
-          git commit -m "build(cmake): 显式声明标准线程包 (#1060)"
-          git push origin HEAD:build/threads-package-1060
