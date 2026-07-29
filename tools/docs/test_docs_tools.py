@@ -12,7 +12,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from inventory import FIELDNAMES, inventory_rows, iter_documents, validate_ledger_coverage
+from inventory import (
+    FIELDNAMES,
+    inventory_rows,
+    iter_documents,
+    validate_ledger_coverage,
+    validate_p0_coverage,
+)
 from validate_docs import changed_paths
 
 
@@ -84,7 +90,35 @@ class InventoryTests(unittest.TestCase):
                 writer = csv.DictWriter(stream, fieldnames=FIELDNAMES)
                 writer.writeheader()
                 writer.writerows(rows)
+            index = ledger_dir.parent / "migration-ledger-index.csv"
+            import hashlib
+            with index.open("w", encoding="utf-8-sig", newline="") as stream:
+                writer = csv.writer(stream)
+                writer.writerow(["file", "source_zone", "row_count", "sha256"])
+                writer.writerow([
+                    ledger.name,
+                    "docs",
+                    len(rows),
+                    hashlib.sha256(ledger.read_bytes()).hexdigest(),
+                ])
             self.assertEqual([], validate_ledger_coverage(rows, ledger_dir))
+
+    def test_p0_matrix_requires_all_ids_and_localized_status(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "p0.yaml"
+            path.write_text(
+                "items:\n"
+                "  - id: P0-GOV\n"
+                "    target_category: 00-文档治理\n"
+                "    owner: documentation-governance-owner\n"
+                "    status: partial\n"
+                "    display_status: Partial\n"
+                "    batch: C1\n",
+                encoding="utf-8",
+            )
+            errors = validate_p0_coverage(path)
+            self.assertTrue(any("缺少条目" in error for error in errors))
+            self.assertTrue(any("状态未本地化" in error for error in errors))
 
 
 class ChangedPathsTests(unittest.TestCase):
