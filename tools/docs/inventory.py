@@ -6,6 +6,8 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import re
+from collections import Counter
 from pathlib import Path
 
 
@@ -34,6 +36,42 @@ FIELDNAMES = [
     "decision_state",
     "reason",
 ]
+REQUIRED_LEDGER_VALUES = {
+    "source_path",
+    "sha256",
+    "source_zone",
+    "authority_state",
+    "disposition",
+    "tracking_issue",
+    "validation_state",
+    "decision_state",
+    "reason",
+}
+DECISION_STATES = {"pending", "decided", "migrated", "closed"}
+P0_IDS = {
+    "P0-GOV",
+    "P0-ENG",
+    "P0-PROD",
+    "P0-BIZ",
+    "P0-REQ",
+    "P0-ARCH-VIEWS",
+    "P0-ARCH-CORE",
+    "P0-SWD",
+    "P0-DEV",
+    "P0-SEC",
+    "P0-OPS",
+    "P0-UX",
+    "P0-VV",
+    "P0-REL",
+    "P0-USER",
+    "P0-NAV",
+}
+P0_STATUS_DISPLAY = {
+    "covered": "已覆盖",
+    "partial": "部分覆盖",
+    "missing": "缺失",
+    "blocked": "受阻",
+}
 
 OWNER_BY_CATEGORY = {
     "00-文档治理": "documentation-governance-owner",
@@ -184,19 +222,94 @@ def validate_ledger_coverage(
     if not files:
         return [f"迁移台账目录没有 ledger-*.csv 分片：{ledger_path}"]
     ledger_paths: list[str] = []
+    rows_by_file: dict[str, list[dict[str, str]]] = {}
+    errors: list[str] = []
     for file in files:
         with file.open(encoding="utf-8-sig", newline="") as stream:
             reader = csv.DictReader(stream)
             missing_fields = [field for field in FIELDNAMES if field not in (reader.fieldnames or [])]
             if missing_fields:
                 return [f"迁移台账分片 {file.name} 缺少字段：{', '.join(missing_fields)}"]
-            ledger_paths.extend(item["source_path"] for item in reader)
-    duplicates = sorted(path for path in set(ledger_paths) if ledger_paths.count(path) > 1)
-    errors = [f"迁移台账 source_path 重复：{path}" for path in duplicates]
+            file_rows = list(reader)
+            rows_by_file[file.name] = file_rows
+            for line_number, item in enumerate(file_rows, 2):
+                ledger_paths.append(item["source_path"])
+                for field in REQUIRED_LEDGER_VALUES:
+                    if not item[field].strip():
+                        errors.append(f"迁移台账 {file.name}:{line_number} 缺少值：{field}")
+                if item["decision_state"] not in DECISION_STATES:
+                    errors.append(
+                        f"迁移台账 {file.name}:{line_number} decision_state 非法："
+                        f"{item['decision_state']}"
+                    )
+                if not re.fullmatch(r"[0-9a-f]{64}", item["sha256"]):
+                    errors.append(f"迁移台账 {file.name}:{line_number} sha256 非法")
+
+    duplicates = sorted(path for path, count in Counter(ledger_paths).items() if count > 1)
+    errors.extend(f"迁移台账 source_path 重复：{path}" for path in duplicates)
     current_paths = {str(row["source_path"]) for row in rows}
     registered_paths = set(ledger_paths)
     for path in sorted(current_paths - registered_paths):
         errors.append(f"文档资产未登记到迁移台账：{path}")
+
+    if ledger_path.is_dir():
+        index_path = ledger_path.parent / "migration-ledger-index.csv"
+        if not index_path.exists():
+            errors.append(f"缺少迁移台账分片索引：{index_path}")
+        else:
+            with index_path.open(encoding="utf-8-sig", newline="") as stream:
+                index_rows = {item["file"]: item for item in csv.DictReader(stream)}
+            if set(index_rows) != set(rows_by_file):
+                errors.append("迁移台账分片索引与实际文件集合不一致")
+            for name, file_rows in rows_by_file.items():
+                item = index_rows.get(name)
+                if not item:
+                    continue
+                file = ledger_path / name
+                if item.get("row_count") != str(len(file_rows)):
+                    errors.append(f"迁移台账分片索引行数不一致：{name}")
+                if item.get("sha256") != digest(file):
+                    errors.append(f"迁移台账分片索引摘要不一致：{name}")
+    return errors
+
+
+def validate_p0_coverage(path: Path) -> list[str]:
+    if not path.exists():
+        return [f"缺少 P0 必备文档覆盖矩阵：{path}"]
+    text = path.read_text(encoding="utf-8")
+    matches = list(
+        re.finditer(
+            r"(?ms)^  - id: (?P<id>P0-[A-Z-]+)\n(?P<body>.*?)(?=^  - id: |\Z)",
+            text,
+        )
+    )
+    actual_ids = {match.group("id") for match in matches}
+    errors = [
+        f"P0 覆盖矩阵缺少条目：{item}"
+        for item in sorted(P0_IDS - actual_ids)
+    ]
+    errors.extend(
+        f"P0 覆盖矩阵存在未知条目：{item}"
+        for item in sorted(actual_ids - P0_IDS)
+    )
+    for match in matches:
+        item_id = match.group("id")
+        body = match.group("body")
+        values: dict[str, str] = {}
+        for field in ("target_category", "owner", "status", "display_status", "batch"):
+            item = re.search(rf"(?m)^    {field}: (.+)$", body)
+            if not item:
+                errors.append(f"P0 覆盖矩阵 {item_id} 缺少字段：{field}")
+            else:
+                values[field] = item.group(1).strip()
+        status = values.get("status")
+        if status and status not in P0_STATUS_DISPLAY:
+            errors.append(f"P0 覆盖矩阵 {item_id} 状态码非法：{status}")
+        elif status and values.get("display_status") != P0_STATUS_DISPLAY[status]:
+            errors.append(
+                f"P0 覆盖矩阵 {item_id} 状态未本地化："
+                f"{status} 应显示“{P0_STATUS_DISPLAY[status]}”"
+            )
     return errors
 
 
@@ -231,6 +344,11 @@ def main() -> int:
     if args.check_ledger:
         ledger_path = (root / args.check_ledger).resolve()
         errors = validate_ledger_coverage(rows, ledger_path)
+        errors.extend(
+            validate_p0_coverage(
+                root / ".github/documentation-restructuring/p0-coverage.yaml"
+            )
+        )
         if errors:
             print("迁移台账覆盖校验失败：")
             for error in errors:
