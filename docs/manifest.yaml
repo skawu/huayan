@@ -17,6 +17,7 @@ runtime_core_design_phase_issue: "#1005"
 developer_guide_phase_issue: "#1015"
 security_compliance_phase_issue: "#1026"
 deployment_operations_phase_issue: "#1028"
+verification_release_phase_issue: "#1037"
 migration_mode: true
 canonical_human_source_locale: zh-CN
 machine_sources:
@@ -340,6 +341,41 @@ topics:
   - topic: operations-troubleshooting
     doc_id: HY-OPS-DIAG-001
     source_path: docs/zh-CN/09-部署运维/故障诊断指南.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: verification-validation-strategy
+    doc_id: HY-VV-STRAT-001
+    source_path: docs/zh-CN/10-测试验收/验证与确认策略.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: system-test-specification
+    doc_id: HY-VV-SYS-001
+    source_path: docs/zh-CN/10-测试验收/系统测试规格.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: user-acceptance-specification
+    doc_id: HY-VV-UAT-001
+    source_path: docs/zh-CN/10-测试验收/用户验收规格.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: lifecycle-traceability
+    doc_id: HY-VV-TRACE-001
+    source_path: docs/zh-CN/10-测试验收/L0-L6追踪矩阵.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: release-version-strategy
+    doc_id: HY-REL-VER-001
+    source_path: docs/zh-CN/11-版本发布/版本策略.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: release-compatibility-strategy
+    doc_id: HY-REL-COMP-001
+    source_path: docs/zh-CN/11-版本发布/兼容策略.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: release-support-strategy
+    doc_id: HY-REL-SUP-001
+    source_path: docs/zh-CN/11-版本发布/支持策略.md
     lifecycle_code: effective
     canonical: true
 machine_contracts:
