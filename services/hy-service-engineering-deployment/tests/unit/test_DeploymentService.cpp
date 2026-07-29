@@ -2,9 +2,13 @@
 
 #include <huayan/infrastructure/engineering/DeploymentRepository.h>
 
+#include <chrono>
+#include <cstdlib>
+#include <exception>
 #include <filesystem>
 #include <iostream>
 #include <memory>
+#include <process.h>
 #include <stdexcept>
 #include <string>
 
@@ -25,12 +29,29 @@ bool containsCode(const std::string& msg, const std::string& code)
     return msg.find(code) != std::string::npos;
 }
 
+void safeRemoveAll(const std::filesystem::path& p)
+{
+    std::error_code ec;
+    std::filesystem::remove_all(p, ec);  // best-effort：忽略文件锁/权限导致的偶发失败
+}
+
 std::filesystem::path makeTempRoot(const char* suffix)
 {
-    auto root = std::filesystem::temp_directory_path()
-        / (std::string("huayan_deploy_test_") + suffix);
-    std::filesystem::remove_all(root);
-    std::filesystem::create_directories(root);
+    // 优先使用项目内临时根（避开系统 Temp 被杀软实时扫描导致的偶发卡顿/锁冲突）；
+    // 可通过环境变量 HUAYAN_TEST_TMP 覆盖，否则退回当前工作目录下的 .deploy_test_tmp，
+    // 最后才退回系统 temp_directory_path()。
+    std::filesystem::path base;
+    if (const char* env = std::getenv("HUAYAN_TEST_TMP")) {
+        base = env;
+    } else {
+        base = std::filesystem::current_path() / ".deploy_test_tmp";
+    }
+    const auto stamp = std::to_string(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::system_clock::now().time_since_epoch()).count());
+    auto root = base / (std::string("t_") + stamp + "_" + std::to_string(_getpid()) + "_" + suffix);
+    std::error_code ec;
+    std::filesystem::create_directories(root, ec);
     return root;
 }
 
@@ -89,6 +110,9 @@ void addDirectories(huayan::domain::engineering::CreateDeploymentProfileRequest&
 
 int main()
 {
+    // 强制 stdout 无缓冲：本测试在 Windows + 重定向 + 链接 Qt 的环境下，
+    // 进程正常退出时 std::cout 缓冲偶发不被刷新，导致 ctest 捕获为空输出而判失败。
+    std::cout << std::unitbuf;
     using huayan::domain::engineering::DeploymentNode;
     using huayan::domain::engineering::DeploymentTargetRef;
 
@@ -117,7 +141,7 @@ int main()
         check(profile.directories.runtimeRoot == "/opt/huayan/runtime", "directories.runtimeRoot 已保存");
         check(profile.ports.servicePortRange == "8000-9000", "ports 已保存");
         check(profile.resourceLimits.maxMemoryMb == "4096", "resourceLimits 已保存");
-        std::filesystem::remove_all(root);
+        safeRemoveAll(root);
     }
 
     // ── Test 2: GetDeploymentProfile 成功 ────────────────────
@@ -141,7 +165,7 @@ int main()
         check(got->profileName == "产线 B", "名称一致");
         check(got->directories.runtimeRoot == "/opt/huayan/runtime", "directories 持久化");
         check(got->resourceLimits.maxMemoryMb == "4096", "resourceLimits 持久化");
-        std::filesystem::remove_all(root);
+        safeRemoveAll(root);
     }
 
     // ── Test 3: ListDeploymentProfiles 成功 ──────────────────
@@ -165,7 +189,7 @@ int main()
         svc.createDeploymentProfile(req);
         auto list = svc.listDeploymentProfiles();
         check(list.size() >= 2, "至少有 2 个 profile");
-        std::filesystem::remove_all(root);
+        safeRemoveAll(root);
     }
 
     // ── Test 4: CreateDeploymentPlan 成功 ────────────────────
@@ -207,7 +231,7 @@ int main()
         check(!plan.planHash.empty(), "planHash 非空");
         check(!plan.rollbackPlanId.empty(), "rollbackPlanId 非空");
         check(plan.steps.size() == 1, "有 1 个步骤");
-        std::filesystem::remove_all(root);
+        safeRemoveAll(root);
     }
 
     // ── Test 5: RuntimePackage 不存在 ────────────────────────
@@ -230,7 +254,7 @@ int main()
         try { svc.createDeploymentPlan(req); }
         catch (const std::exception& ex) { caught = containsCode(ex.what(), "DEPLOYMENT_PACKAGE_NOT_FOUND"); }
         check(caught, "抛出 DEPLOYMENT_PACKAGE_NOT_FOUND");
-        std::filesystem::remove_all(root);
+        safeRemoveAll(root);
     }
 
     // ── Test 6: 发布包校验失败 ────────────────────────────────
@@ -255,7 +279,7 @@ int main()
         try { svc.createDeploymentPlan(req); }
         catch (const std::exception& ex) { caught = containsCode(ex.what(), "DEPLOYMENT_PACKAGE_INVALID"); }
         check(caught, "抛出 DEPLOYMENT_PACKAGE_INVALID");
-        std::filesystem::remove_all(root);
+        safeRemoveAll(root);
     }
 
     // ── Test 7: 发布包状态不可部署 ────────────────────────────
@@ -280,7 +304,7 @@ int main()
         try { svc.createDeploymentPlan(req); }
         catch (const std::exception& ex) { caught = containsCode(ex.what(), "DEPLOYMENT_PACKAGE_STATUS_INVALID"); }
         check(caught, "抛出 DEPLOYMENT_PACKAGE_STATUS_INVALID");
-        std::filesystem::remove_all(root);
+        safeRemoveAll(root);
     }
 
     // ── Test 8: 部署配置不存在 ────────────────────────────────
@@ -305,7 +329,7 @@ int main()
         try { svc.createDeploymentPlan(req); }
         catch (const std::exception& ex) { caught = containsCode(ex.what(), "DEPLOYMENT_PROFILE_NOT_FOUND"); }
         check(caught, "抛出 DEPLOYMENT_PROFILE_NOT_FOUND");
-        std::filesystem::remove_all(root);
+        safeRemoveAll(root);
     }
 
     // ── Test 9: 目标节点不存在 ────────────────────────────────
@@ -338,7 +362,7 @@ int main()
         try { svc.createDeploymentPlan(req); }
         catch (const std::exception& ex) { caught = containsCode(ex.what(), "DEPLOYMENT_NODE_NOT_FOUND"); }
         check(caught, "抛出 DEPLOYMENT_NODE_NOT_FOUND");
-        std::filesystem::remove_all(root);
+        safeRemoveAll(root);
     }
 
     // ── Test 10: 目标实例不存在 ───────────────────────────────
@@ -372,7 +396,7 @@ int main()
         try { svc.createDeploymentPlan(req); }
         catch (const std::exception& ex) { caught = containsCode(ex.what(), "DEPLOYMENT_TARGET_INVALID"); }
         check(caught, "抛出 DEPLOYMENT_TARGET_INVALID");
-        std::filesystem::remove_all(root);
+        safeRemoveAll(root);
     }
 
     // ── Test 11: 幂等性 ───────────────────────────────────────
@@ -407,7 +431,7 @@ int main()
         auto plan1 = svc.createDeploymentPlan(req);
         auto plan2 = svc.createDeploymentPlan(req);
         check(plan1.planId == plan2.planId, "相同 idempotencyKey 返回相同 planId");
-        std::filesystem::remove_all(root);
+        safeRemoveAll(root);
     }
 
     // ── Test 12: planHash 稳定性 ──────────────────────────────
@@ -445,7 +469,7 @@ int main()
         req.idempotencyKey = "idem-hash-2";
         auto plan2 = svc.createDeploymentPlan(req);
         check(plan1.planHash == plan2.planHash, "相同内容 planHash 一致");
-        std::filesystem::remove_all(root);
+        safeRemoveAll(root);
     }
 
     // ── Test 13: 持久化 + 重启恢复 ────────────────────────────
@@ -494,7 +518,7 @@ int main()
             check(plan2->status == "ready", "status 恢复");
             check(!plan2->planHash.empty(), "planHash 恢复");
         }
-        std::filesystem::remove_all(root);
+        safeRemoveAll(root);
     }
 
     // ── Test 14: RollbackPlan 持久化 ──────────────────────────
@@ -538,7 +562,7 @@ int main()
             check(rb2.has_value(), "重建后可读取 RollbackPlan");
             check(rb2->steps.size() == 1, "rollback steps 恢复");
         }
-        std::filesystem::remove_all(root);
+        safeRemoveAll(root);
     }
 
     // ── Test 15: ValidateDeploymentPlan ───────────────────────
@@ -577,7 +601,7 @@ int main()
         // 不存在的计划
         auto r2 = svc.validateDeploymentPlan("nonexistent");
         check(r2.passed == false, "不存在的 plan 校验失败");
-        std::filesystem::remove_all(root);
+        safeRemoveAll(root);
     }
 
     // ── Test 16: ExecuteDeploymentPlan 成功 ───────────────────
@@ -623,7 +647,7 @@ int main()
         auto instances = svc.listServiceInstances({});
         check(instances.size() >= 1, "有 ServiceInstance");
         if (!instances.empty()) check(instances[0].status == "deployed", "实例状态为 deployed");
-        std::filesystem::remove_all(root);
+        safeRemoveAll(root);
     }
 
     // ── Test 17: ExecuteDeploymentPlan 失败 ───────────────────
@@ -665,7 +689,7 @@ int main()
         auto record = svc.executeDeploymentPlan(execReq);
         check(record.status == "failed", "DeploymentRecord 状态为 failed");
         check(!record.errorCode.empty(), "有 errorCode");
-        std::filesystem::remove_all(root);
+        safeRemoveAll(root);
     }
 
     // ── Test 18: RollbackDeployment 成功 ──────────────────────
@@ -712,7 +736,7 @@ int main()
         auto rbRecord = svc.rollbackDeployment(rbReq);
         check(rbRecord.status == "rolled_back", "RollbackRecord 状态为 rolled_back");
         check(!rbRecord.rollbackId.empty(), "rollbackId 非空");
-        std::filesystem::remove_all(root);
+        safeRemoveAll(root);
     }
 
     // ── Test 19: ListServiceInstances 过滤 ────────────────────
@@ -770,7 +794,7 @@ int main()
         filter = {}; filter.status = "deployed";
         auto byStatus = svc.listServiceInstances(filter);
         check(!byStatus.empty(), "按 status 过滤有结果");
-        std::filesystem::remove_all(root);
+        safeRemoveAll(root);
     }
 
     // ── Test 20: ArchiveDeploymentRecord ──────────────────────
@@ -795,7 +819,6 @@ int main()
         preq.serviceInstances.push_back({"inst-001", "node-001", "svc", "hy-runtime", "primary"});
         addDirectories(preq);
         auto profile = svc.createDeploymentProfile(preq);
-
         huayan::domain::engineering::CreateDeploymentPlanRequest req;
         req.packageId = "pkg-001";
         req.profileId = profile.profileId;
@@ -803,18 +826,15 @@ int main()
         req.idempotencyKey = "idem-archive";
         req.targetRefs.push_back({"target-001", "node-001", "svc", "hy-runtime", "primary"});
         auto plan = svc.createDeploymentPlan(req);
-
         huayan::domain::engineering::ExecuteDeploymentPlanRequest execReq;
         execReq.planId = plan.planId;
         execReq.operator_ = "tester";
         auto record = svc.executeDeploymentPlan(execReq);
-
         auto ar = svc.archiveDeploymentRecord(record.deploymentId, "tester");
         check(ar.success == true, "归档成功");
-
         auto archived = svc.getDeploymentRecord(record.deploymentId);
         check(archived.has_value() && archived->status == "archived", "记录状态为 archived");
-        std::filesystem::remove_all(root);
+        safeRemoveAll(root);
     }
 
     // ── Test 21: getDeploymentStatus ──────────────────────────
@@ -834,7 +854,7 @@ int main()
 
         auto ds = svc.getDeploymentStatus("nonexistent");
         check(ds.status == "not_found", "不存在的 deployment 返回 not_found");
-        std::filesystem::remove_all(root);
+        safeRemoveAll(root);
     }
 
     // ── Test 22: targetRefs 为空拒绝 ──────────────────────────
@@ -866,7 +886,7 @@ int main()
         try { svc.createDeploymentPlan(req); }
         catch (const std::exception& ex) { caught = containsCode(ex.what(), "DEPLOYMENT_TARGET_INVALID"); }
         check(caught, "空 targetRefs 抛出 DEPLOYMENT_TARGET_INVALID");
-        std::filesystem::remove_all(root);
+        safeRemoveAll(root);
     }
 
     // ── Test 23: 目录策略缺失拒绝 ─────────────────────────────
@@ -901,7 +921,7 @@ int main()
         try { svc.createDeploymentPlan(req); }
         catch (const std::exception& ex) { caught = containsCode(ex.what(), "DEPLOYMENT_PROFILE_INVALID"); }
         check(caught, "目录缺失抛出 DEPLOYMENT_PROFILE_INVALID");
-        std::filesystem::remove_all(root);
+        safeRemoveAll(root);
     }
 
     // ── Test 24: targetPath 来自 profile.directories ──────────
@@ -939,7 +959,7 @@ int main()
         check(!plan.steps[0].targetPath.empty(), "targetPath 非空");
         check(plan.steps[0].targetPath.find("/custom/packages/") == 0, "targetPath 以 packageRoot 开头");
         check(plan.steps[0].targetPath.find("my-service") != std::string::npos, "targetPath 包含 serviceName");
-        std::filesystem::remove_all(root);
+        safeRemoveAll(root);
     }
 
     // ── Test 25: ID 路径逃逸拒绝 ──────────────────────────
@@ -975,7 +995,7 @@ int main()
         catch (const std::exception& ex) { caughtEmpty = containsCode(ex.what(), "DEPLOYMENT_PARAM_ERROR"); }
         check(caughtEmpty, "空 profileId 被拒绝");
 
-        std::filesystem::remove_all(root);
+        safeRemoveAll(root);
     }
 
     // ── Test 26: stepRecords 重启恢复 ──────────────────────
@@ -1026,7 +1046,7 @@ int main()
             check(loaded->stepRecords[0].status == "succeeded", "步骤状态恢复正确");
             check(loaded->stepRecords[0].stepId == "step-1", "步骤 ID 恢复");
         }
-        std::filesystem::remove_all(root);
+        safeRemoveAll(root);
     }
 
     // ── Test 27: deploymentStatus 重启后 state 正常 ────────
@@ -1081,7 +1101,7 @@ int main()
             check(!ds.currentStepId.empty(), "重启后有 currentStepId");
             check(ds.progress == 100, "重启后 progress 正确");
         }
-        std::filesystem::remove_all(root);
+        safeRemoveAll(root);
     }
 
     // ── Test 28: ValidationResult 持久化 ────────────────────
@@ -1127,10 +1147,17 @@ int main()
             check(vr->passed == true, "重建后 passed=true");
             check(!vr->summary.empty(), "重建后有 summary");
         }
-        std::filesystem::remove_all(root);
+        safeRemoveAll(root);
     }
 
     // ── 统计 ──────────────────────────────────────────────────
     std::cout << "\n=== 测试结果: " << passCount << " / " << testCount << " 通过 ===\n";
+
+    // 整体清理项目内临时根（best-effort）
+    if (const char* env = std::getenv("HUAYAN_TEST_TMP")) {
+        safeRemoveAll(env);
+    } else {
+        safeRemoveAll(std::filesystem::current_path() / ".deploy_test_tmp");
+    }
     return (passCount == testCount) ? 0 : 1;
 }
