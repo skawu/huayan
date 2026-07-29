@@ -36,32 +36,3 @@ jobs:
         with:
           name: documentation-migration-ledger
           path: build/docs/migration-ledger.csv
-
-  configure-1060:
-    name: 临时验证 #1060 无 Qt 服务配置
-    if: github.event_name == 'pull_request' && github.head_ref == 'build/threads-package-1060'
-    runs-on: ubuntu-24.04
-    steps:
-      - name: 检出仓库与离线依赖
-        uses: actions/checkout@v4
-        with:
-          submodules: recursive
-
-      - name: 安装构建依赖
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build
-
-      - name: 配置标准 C++ 与服务范围
-        run: >-
-          cmake -S . -B build-threads -G Ninja
-          -DCMAKE_BUILD_TYPE=Release
-          -DHUAYAN_BUILD_PLATFORM_CORE=ON
-          -DHUAYAN_BUILD_CORE=OFF
-          -DHUAYAN_BUILD_GATEWAYS=ON
-          -DHUAYAN_BUILD_SERVICE_SKELETONS=ON
-          -DHUAYAN_BUILD_REALTIME=OFF
-          -DHUAYAN_BUILD_PROJECT_MGMT=OFF
-          -DHUAYAN_BUILD_MODBUS=OFF
-          -DHUAYAN_BUILD_MQTT=OFF
-          -DHUAYAN_BUILD_TESTS=ON
