@@ -82,10 +82,10 @@ items:
     required: [工程文档模型, 模型资产, Designer核心详细设计, Runtime核心详细设计]
     target_category: 05-软件设计
     owner: software-design-owner
-    status: partial
-    display_status: 部分覆盖
-    evidence: [HY-SWD-PDOC-001, HY-SWD-ASSET-001, HY-SWD-DES-001, ADR-HY-008, HY-SWD-BUILD-001]
-    missing: [Runtime核心详细设计]
+    status: covered
+    display_status: 已覆盖
+    evidence: [HY-SWD-PDOC-001, HY-SWD-ASSET-001, HY-SWD-DES-001, HY-SWD-RT-001, ADR-HY-008, HY-SWD-BUILD-001]
+    missing: []
     dependencies: ["#930 G5"]
     batch: C8-C11
   - id: P0-DEV
