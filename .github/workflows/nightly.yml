@@ -71,7 +71,6 @@ jobs:
             ${{ runner.os }}-ccache-nightly-
 
       - name: Run unified nightly pipeline (full-platform)
-        shell: ${{ matrix.os == 'windows-latest' && 'cmd' || 'bash' }}
         run: ${{ matrix.entry }} nightly --recipe nightly-full-platform --verbose
 
       - name: Upload nightly report

@@ -71,7 +71,6 @@ jobs:
             ${{ runner.os }}-ccache-release-
 
       - name: Run unified release pipeline (full-platform)
-        shell: ${{ matrix.os == 'windows-latest' && 'cmd' || 'bash' }}
         run: ${{ matrix.entry }} release --recipe release --verbose
 
       - name: Upload packages
