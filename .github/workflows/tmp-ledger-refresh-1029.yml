@@ -1,6 +1,9 @@
 name: 临时生成 #1029 迁移台账制品
 
 on:
+  pull_request:
+    branches:
+      - main
   push:
     branches:
       - test/linux-pid-portability-1029
