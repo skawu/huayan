@@ -16,6 +16,7 @@ designer_core_design_phase_issue: "#1003"
 runtime_core_design_phase_issue: "#1005"
 developer_guide_phase_issue: "#1015"
 security_compliance_phase_issue: "#1026"
+deployment_operations_phase_issue: "#1028"
 migration_mode: true
 canonical_human_source_locale: zh-CN
 machine_sources:
@@ -314,6 +315,31 @@ topics:
   - topic: architecture-project-document-contract
     doc_id: ADR-HY-008
     source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-008-ProjectDocument持久化契约.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: deployment-operations-overview
+    doc_id: HY-OPS-OVR-001
+    source_path: docs/zh-CN/09-部署运维/部署运维总览.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: installation-offline-deployment
+    doc_id: HY-OPS-INSTALL-001
+    source_path: docs/zh-CN/09-部署运维/安装与离线部署指南.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: operations-configuration
+    doc_id: HY-OPS-CONFIG-001
+    source_path: docs/zh-CN/09-部署运维/配置管理指南.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: operations-upgrade-rollback
+    doc_id: HY-OPS-UPGRADE-001
+    source_path: docs/zh-CN/09-部署运维/升级与回滚指南.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: operations-troubleshooting
+    doc_id: HY-OPS-DIAG-001
+    source_path: docs/zh-CN/09-部署运维/故障诊断指南.md
     lifecycle_code: effective
     canonical: true
 machine_contracts:
