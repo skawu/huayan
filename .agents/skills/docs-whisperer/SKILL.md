@@ -46,7 +46,7 @@ Huayan documentation spans product, architecture, development, AI governance, re
 
 ### Scenario: New doc added without index update
 - **Tool**: `git diff --name-only`, file read of `docs/README.md` and `docs/README_CN.md`
-- **Preconditions**: PR adds `docs/03-architecture/new-diagram.md` but neither `docs/README.md` nor `docs/README_CN.md` is updated.
+- **Preconditions**: PR adds `docs/zh-CN/04-系统架构/新视图.md` but neither `docs/zh-CN/04-系统架构/README.md` nor `docs/zh-CN/README.md` is updated.
 - **Steps**: Compare changed file list against both index files; verify the new doc is referenced under the correct section.
 - **Expected Result**: Review flags this as Warn with a suggestion to update the index.
 - **Evidence**: Review comment citing the missing index entry and suggested table row.
