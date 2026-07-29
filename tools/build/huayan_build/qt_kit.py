@@ -353,14 +353,19 @@ class RealKitProbe(KitProbe):
             origin="local-override",
         )
 
-    def _from_prefix(self, prefix: str, host_os: str, origin: str) -> Optional[QtKitCandidate]:
+    def _from_prefix(
+        self, prefix: str, host_os: str, origin: str, allow_recursive: bool = True
+    ) -> Optional[QtKitCandidate]:
         prefix_path = Path(prefix)
         logger = log_mod.get_logger()
         # Locate the Qt6 cmake package dir. Qt6Config.cmake lives in
         # <prefix>/lib/cmake/Qt6 (or lib64/cmake/Qt6) for a normal prefix;
         # install-qt-action may point Qt6_DIR directly at that dir, or at the
-        # install prefix. Fall back to a bounded filesystem search.
-        cmake_dir = self._locate_qt6_cmake_dir(prefix_path)
+        # install prefix. Fall back to a bounded filesystem search -- but only
+        # for explicit, specific prefixes (an env var or a concrete kit dir),
+        # never for broad system roots like /usr which would recurse into
+        # protected subtrees and raise PermissionError.
+        cmake_dir = self._locate_qt6_cmake_dir(prefix_path, allow_recursive=allow_recursive)
         if cmake_dir is None:
             logger.debug("[kit-probe] %s: no Qt6Config.cmake under %s", origin, prefix)
             return None
@@ -389,7 +394,7 @@ class RealKitProbe(KitProbe):
             origin=origin,
         )
 
-    def _locate_qt6_cmake_dir(self, prefix_path: Path) -> Optional[Path]:
+    def _locate_qt6_cmake_dir(self, prefix_path: Path, allow_recursive: bool = True) -> Optional[Path]:
         """Find the directory containing Qt6Config.cmake for a prefix or dir."""
         direct = (
             prefix_path / "lib" / "cmake" / "Qt6",
@@ -398,14 +403,15 @@ class RealKitProbe(KitProbe):
             prefix_path,  # value already points at the cmake package dir
         )
         for cand in direct:
-            if (
-                (cand / "Qt6Config.cmake").exists()
-                or (cand / "Qt6ConfigVersion.cmake").exists()
-                or (cand / "Qt6ConfigVersionImpl.cmake").exists()
-            ):
+            if _safe_exists(cand / "Qt6Config.cmake") or \
+               _safe_exists(cand / "Qt6ConfigVersion.cmake") or \
+               _safe_exists(cand / "Qt6ConfigVersionImpl.cmake"):
                 return cand
-        # Last resort: bounded recursive search (depth <= 4).
-        return self._find_qt6_config(prefix_path, max_depth=4)
+        # Last resort: bounded recursive search (depth <= 4) -- only for
+        # explicit, specific prefixes, never broad system roots.
+        if allow_recursive:
+            return self._find_qt6_config(prefix_path, max_depth=4)
+        return None
 
     def _find_qt6_config(self, root: Path, max_depth: int = 4) -> Optional[Path]:
         stack = [(root, 0)]
@@ -413,7 +419,7 @@ class RealKitProbe(KitProbe):
             d, depth = stack.pop()
             if depth > max_depth:
                 continue
-            if (d / "Qt6Config.cmake").exists():
+            if _safe_exists(d / "Qt6Config.cmake"):
                 return d
             try:
                 for child in d.iterdir():
@@ -422,6 +428,7 @@ class RealKitProbe(KitProbe):
             except OSError:
                 continue
         return None
+
 
     def _windows_common_dirs(self) -> list[QtKitCandidate]:
         out: list[QtKitCandidate] = []
@@ -484,8 +491,10 @@ class RealKitProbe(KitProbe):
 
     def _linux_common_dirs(self) -> list[QtKitCandidate]:
         out: list[QtKitCandidate] = []
+        # Broad system roots: only the well-known fixed cmake locations, never
+        # a recursive walk (would descend into protected dirs -> PermissionError).
         for prefix in ("/usr", "/usr/local"):
-            cand = self._from_prefix(prefix, "linux", origin="filesystem")
+            cand = self._from_prefix(prefix, "linux", origin="filesystem", allow_recursive=False)
             if cand:
                 out.append(cand)
         # Custom Qt installs under /opt/Qt/<version>/<kit>
@@ -535,6 +544,15 @@ class RealKitProbe(KitProbe):
                     if cand:
                         out.append(cand)
         return out
+
+
+def _safe_exists(path: Path) -> bool:
+    """``Path.exists()`` that swallows permission/OS errors (e.g. descending
+    into protected dirs such as /usr/lib/ssl/private during a broad scan)."""
+    try:
+        return path.exists()
+    except OSError:
+        return False
 
 
 def _qtpaths_query(binary: str, key: str) -> Optional[str]:
