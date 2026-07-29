@@ -1,147 +1,51 @@
-# DataSourceNode 最小模型
+# DataSourceNode 格式约束（迁移输入）
 
-> Status: canonical
-> Maintainer: Project Owner
-> Last updated: 2026-05-19
+> Status: migration-input
+> Maintainer: Software Design Owner
+> Last updated: 2026-07-29
 > 关联：#151、#273、#152
 
 ## 模型定位
 
-DataSourceNode 是 ProjectDocument 中定义外部数据来源的最小模型。每个 DataSourceNode 描述一类协议的连接配置和点位映射。
+DataSourceNode 描述外部数据来源的配置格式和点位映射关系，不包含实时协议执行逻辑。协议连接、轮询、重连和数据转换由对应 Adapter 实现。
 
-DataSourceNode 不包含实时协议实现，只包含配置和元数据。协议实现由对应的 Adapter（如 ModbusAdapter）负责。
+本页只保留字段、类型和约束，不提供任何数据源、设备、网络地址、点位或 ProjectDocument 实例。阶段 C 将其迁移到软件设计体系并与目标 Schema 核验。
 
-## 最小字段
+## 顶层字段
 
-| 字段 | 类型 | 必需 | 说明 |
-|------|------|------|------|
-| id | string | ✅ | 数据源唯一标识 |
-| type | string | ✅ | 数据源类型：`static` / `mock` / `modbusTcp` |
-| name | string | | 数据源名称，用于日志和 UI |
-| enabled | bool | | 是否启用，默认 true |
-| config | object | | 协议特定配置（host/port/retry 等） |
-| tagMappings | array | | 点位映射列表 |
+| 字段 | 类型 | 必需 | 约束 |
+|---|---|---:|---|
+| `id` | string | 是 | 在所属工程范围内唯一 |
+| `type` | string | 是 | 必须引用已登记的数据源类型 |
+| `name` | string | 否 | 仅用于显示和诊断 |
+| `enabled` | boolean | 否 | 缺省行为由目标 Schema 定义 |
+| `config` | object | 否 | 结构由对应 Adapter 契约约束 |
+| `tagMappings` | array | 否 | 每项必须符合点位映射格式 |
 
-### tagMappings 字段
+## 点位映射字段
 
-| 字段 | 类型 | 必需 | 说明 |
-|------|------|------|------|
-| tagName | string | ✅ | 关联的 tag 名称 |
-| address | int | ✅ | 寄存器地址（Modbus） |
-| quantity | int | | 寄存器数量，默认 1 |
-| slaveId | int | | 从站 ID，默认 1 |
-| registerType | string | | 寄存器类型：`holding`/`input`/`coil` |
-| dataType | string | | 数据类型：`uint16`/`int16`/`uint32`/`int32`/`float32` |
-| scale | double | | 缩放系数，默认 1.0 |
-| offset | double | | 偏移量，默认 0.0 |
+| 字段 | 类型 | 必需 | 约束 |
+|---|---|---:|---|
+| `tagName` | string | 是 | 引用已定义的 Tag |
+| `address` | integer/string | 依协议 | 地址语法由协议 Adapter 约束 |
+| `quantity` | integer | 否 | 必须为正数 |
+| `slaveId` | integer | 依协议 | 取值范围由协议约束 |
+| `registerType` | string | 依协议 | 必须属于 Adapter 支持集合 |
+| `dataType` | string | 是 | 必须属于平台数据类型目录 |
+| `scale` | number | 否 | 数据变换参数 |
+| `offset` | number | 否 | 数据变换参数 |
 
-## 三种数据源类型
+## 类型职责
 
-### static
+| 类型类别 | 配置职责 | 执行职责 |
+|---|---|---|
+| 静态数据源 | 声明受控常量或测试输入格式 | 由测试/模拟 Adapter 提供 |
+| 模拟数据源 | 声明变化模式与质量状态格式 | 由模拟服务执行 |
+| Modbus TCP | 声明连接参数与寄存器映射格式 | 由 Modbus Adapter 执行 |
 
-适用于恒定值的测试场景。Adapter 以固定频率返回预设值。
+## 关系与限制
 
-```json
-{
-  "id": "static-temp",
-  "type": "static",
-  "name": "温度恒定模拟",
-  "enabled": true,
-  "config": {
-    "values": { "temperature": 23.5, "pressure": 0.8 }
-  }
-}
-```
-
-### mock
-
-适用于 Quality 状态验证场景。通过 `MockTagService` 提供固定值、周期变化值和 Quality 状态变化。
-
-```json
-{
-  "id": "mock-quality",
-  "type": "mock",
-  "name": "质量变化模拟",
-  "enabled": true,
-  "config": {
-    "points": [
-      { "name": "temperature", "dataType": "double", "simulation": "periodic" },
-      { "name": "pressure", "dataType": "double", "simulation": "fixed" },
-      { "name": "motor_status", "dataType": "string", "simulation": "periodic" },
-      { "name": "quality_check", "dataType": "double", "simulation": "quality-change" }
-    ]
-  }
-}
-```
-
-### modbusTcp
-
-适用于真实 Modbus TCP 设备连接。
-
-```json
-{
-  "id": "modbus-pump",
-  "type": "modbusTcp",
-  "name": "水泵 Modbus",
-  "enabled": true,
-  "config": {
-    "host": "192.168.1.100",
-    "port": 502,
-    "timeoutMs": 1000,
-    "retryCount": 3,
-    "reconnectIntervalMs": 5000,
-    "pollingIntervalMs": 1000
-  },
-  "tagMappings": [
-    { "tagName": "pump_pressure", "address": 0, "quantity": 1,
-      "registerType": "holding", "dataType": "uint16", "scale": 0.1 },
-    { "tagName": "pump_status", "address": 1, "quantity": 1,
-      "registerType": "coil" }
-  ]
-}
-```
-
-## 数据流关系
-
-```text
-DataSourceNode → Config → ProtocolAdapter → tagValueReceived
-                                                   ↓
-                                              RuntimeDataBridge
-                                                   ↓
-                                              TagService (tag + quality)
-                                                   ↓
-                                              BindingEngine → UI Property
-```
-
-- DataSourceNode.tagMappings 中的 `tagName` 与 ProjectDocument.tags 中的 `name` 对应
-- DataSourceNode.config 被 ProtocolAdapter.configure() 消费
-- DataSourceNode 本身不直接参与 Runtime 数据流，它只提供配置入口
-
-## 与 #273 的一致性
-
-DataSourceNode 位于 ProjectDocument 的 `dataSources` 字段中：
-
-```json
-{
-  "schemaVersion": "1.0.0",
-  "projectId": "minimal-demo",
-  "name": "Runtime Minimal Demo",
-  "dataSources": [
-    {
-      "id": "mock-quality",
-      "type": "mock",
-      "name": "质量变化模拟",
-      "enabled": true,
-      "tagMappings": []
-    }
-  ],
-  "tags": [...],
-  "pages": [...]
-}
-```
-
-## 当前实现状态
-
-- C++ 类 `DataSourceNode`：已实现（shared/core/project/datasourcenode.h/cpp）
-- 单元测试：test_datasourcenode（11 用例，覆盖序列化和错误处理）
-- ProjectDocument 顶层示例中的 dataSources 占位：待补充
+- `tagMappings.tagName` 只能引用工程中已定义的 Tag。
+- `config` 只能由匹配 `type` 的 Adapter 解释。
+- DataSourceNode 不直接写入 UI，不拥有运行数据，也不替代 Binding。
+- 本页不是 ProjectDocument 根格式事实源；最终字段以目标 Schema 和专项软件设计为准。
