@@ -134,20 +134,20 @@ items:
     required: [验证确认策略, 系统测试规格, 用户验收规格, L0-L6追踪矩阵]
     target_category: 10-测试验收
     owner: qa-owner
-    status: missing
-    display_status: 缺失
-    evidence: []
-    missing: [验证确认策略, 系统测试规格, 用户验收规格, L0-L6追踪矩阵]
+    status: covered
+    display_status: 已覆盖
+    evidence: [HY-VV-STRAT-001, HY-VV-SYS-001, HY-VV-UAT-001, HY-VV-TRACE-001]
+    missing: []
     batch: C15
   - id: P0-REL
     name: 版本发布
     required: [版本策略, 兼容策略, 支持策略, 发布门禁]
     target_category: 11-版本发布
     owner: release-owner
-    status: partial
-    display_status: 部分覆盖
-    evidence: [HY-REL-BUILD-001]
-    missing: [版本策略, 兼容策略, 支持策略]
+    status: covered
+    display_status: 已覆盖
+    evidence: [HY-REL-VER-001, HY-REL-COMP-001, HY-REL-SUP-001, HY-REL-BUILD-001]
+    missing: []
     batch: C15
   - id: P0-USER
     name: 用户文档
