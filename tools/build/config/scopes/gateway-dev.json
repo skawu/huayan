@@ -1,0 +1,9 @@
+{
+  "$schema": "../../schemas/scope.schema.json",
+  "schemaVersion": "1.0",
+  "name": "gateway-dev",
+  "description": "协议网关开发与集成测试范围。",
+  "products": ["gateway"],
+  "features": ["platform-core", "gateways"],
+  "qtUsage": "forbidden"
+}

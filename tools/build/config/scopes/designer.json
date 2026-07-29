@@ -1,0 +1,9 @@
+{
+  "$schema": "../../schemas/scope.schema.json",
+  "schemaVersion": "1.0",
+  "name": "designer",
+  "description": "Designer 与其直接依赖的标准 C++ 核心。",
+  "products": ["designer"],
+  "features": ["platform-core", "designer-core"],
+  "qtUsage": "required"
+}
