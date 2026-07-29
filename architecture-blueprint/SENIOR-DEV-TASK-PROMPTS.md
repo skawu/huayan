@@ -15,7 +15,7 @@ Last updated: 2026-07-28
 ## T1 服务命名规范与空桩归并（#869, P0）
 
 - **背景**：`services/` 下 36 个 `hy-*` 服务存在三套命名体系，且 `hy-tag-service`、`hy-alarm-service`、`hy-binding-service` 等为**空目录**孤儿空桩，真实实现在 `src/domain` 与 `hy-service-runtime-*`。
-- **任务**：① 统一命名规范 `hy-service-{bounded-context}-{capability}`（runtime/engineering/adapter/domain 四族）；② 每个空桩决策删除或并入 `hy-service-runtime-*`；③ 更新 `docs/architecture/boundary-index.md` 覆盖全部 36 服务且命名一致。
+- **任务**：① 统一命名规范 `hy-service-{bounded-context}-{capability}`（runtime/engineering/adapter/domain 四族）；② 每个空桩决策删除或并入 `hy-service-runtime-*`；③ 以 `docs/zh-CN/04-系统架构/ADR/ADR-HY-007-服务能力与成熟度目录.md` 为唯一人工目录，核对 13 个目标部署单元与 `services/CMakeLists.txt` 一致。
 - **约束**：切勿误删 `src/` 真实实现；分支隔离；中文提交；不扩大范围。
 - **退出标准**：`boundary-index.md` 列出全部 36 服务且命名一致；空桩已删或并入；`grep` 零悬空引用；`structure_guard` 通过。
 
