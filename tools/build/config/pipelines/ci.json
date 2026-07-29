@@ -1,0 +1,8 @@
+{
+  "$schema": "../../schemas/pipeline.schema.json",
+  "schemaVersion": "1.0",
+  "name": "ci",
+  "stages": ["environment", "dependency", "configure", "build", "unit", "contract", "integration", "boundary", "install", "install-smoke", "report"],
+  "failFast": true
+}
+
