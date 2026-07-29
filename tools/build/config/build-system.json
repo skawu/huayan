@@ -1,0 +1,74 @@
+{
+  "$schema": "../schemas/build-system.schema.json",
+  "schemaVersion": "1.0",
+  "requiredQtVersion": "6.8.3",
+  "minimumCMakeVersion": "3.22.0",
+  "minimumPythonVersion": "3.11.0",
+  "cppStandard": 20,
+  "generator": "Ninja",
+  "paths": {
+    "work": "build/work",
+    "install": "build/install",
+    "packages": "build/packages",
+    "unpacked": "build/unpacked",
+    "verify": "build/verify",
+    "cache": "build/cache",
+    "logs": "build/logs",
+    "reports": "build/reports"
+  },
+  "kitPolicy": {
+    "windowsPreferredKits": [
+      "mingw_64",
+      "msvc2022_64"
+    ],
+    "linuxPreferredKits": [
+      "gcc_64"
+    ],
+    "ambiguityPolicy": "fail",
+    "allowNetworkBootstrap": false
+  },
+  "recipes": {
+    "dev": {
+      "scope": "desktop-core",
+      "pipeline": "dev",
+      "buildType": "Debug",
+      "kitSelector": "host-auto"
+    },
+    "verify": {
+      "scope": "desktop-core",
+      "pipeline": "verify",
+      "buildType": "Debug",
+      "kitSelector": "host-auto"
+    },
+    "ci-linux-gcc": {
+      "scope": "desktop-core",
+      "pipeline": "ci",
+      "buildType": "Release",
+      "kitSelector": "gcc_64"
+    },
+    "ci-windows-msvc": {
+      "scope": "desktop-core",
+      "pipeline": "ci",
+      "buildType": "Release",
+      "kitSelector": "msvc2022_64"
+    },
+    "ci-windows-mingw": {
+      "scope": "desktop-core",
+      "pipeline": "ci",
+      "buildType": "Release",
+      "kitSelector": "mingw_64"
+    },
+    "nightly-full-platform": {
+      "scope": "full-platform",
+      "pipeline": "nightly",
+      "buildType": "RelWithDebInfo",
+      "kitSelector": "host-auto"
+    },
+    "release": {
+      "scope": "full-platform",
+      "pipeline": "release",
+      "buildType": "Release",
+      "kitSelector": "host-auto"
+    }
+  }
+}

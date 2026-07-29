@@ -1,0 +1,9 @@
+{
+  "$schema": "../../schemas/scope.schema.json",
+  "schemaVersion": "1.0",
+  "name": "desktop-core",
+  "description": "Designer、Runtime 与桌面端共享核心。",
+  "products": ["designer", "runtime"],
+  "features": ["platform-core", "designer-core", "runtime-core"],
+  "qtUsage": "required"
+}

@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://huayan.local/schemas/pipeline.schema.json",
+  "title": "Huayan build pipeline",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "name", "stages", "failFast"],
+  "properties": {
+    "$schema": {"type": "string"},
+    "schemaVersion": {"const": "1.0"},
+    "name": {"pattern": "^[a-z][a-z0-9-]*$", "type": "string"},
+    "stages": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "environment",
+          "dependency",
+          "configure",
+          "build",
+          "unit",
+          "contract",
+          "integration",
+          "boundary",
+          "sanitizer",
+          "coverage",
+          "benchmark",
+          "install",
+          "install-smoke",
+          "package",
+          "package-smoke",
+          "license",
+          "sbom",
+          "checksum",
+          "report"
+        ]
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "failFast": {"type": "boolean"}
+  }
+}
+
