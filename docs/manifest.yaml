@@ -68,16 +68,43 @@ topics:
     source_path: docs/zh-CN/05-软件设计/构建系统设计.md
     lifecycle_code: in-review
     canonical: false
+    trace_links:
+      - "#931"
+      - "#948"
+      - "#949"
+      - "#950"
+      - "#951"
+      - "#952"
+      - "#953"
+      - "PR #1052"
   - topic: unified-build-guide
     doc_id: HY-DEV-BUILD-001
     source_path: docs/zh-CN/07-开发指南/统一构建使用指南.md
     lifecycle_code: in-review
     canonical: false
+    trace_links:
+      - "#931"
+      - "#948"
+      - "#949"
+      - "#950"
+      - "#951"
+      - "#952"
+      - "#953"
+      - "PR #1052"
   - topic: release-build-validation
     doc_id: HY-REL-BUILD-001
     source_path: docs/zh-CN/11-版本发布/发布构建与制品验证规范.md
     lifecycle_code: in-review
     canonical: false
+    trace_links:
+      - "#931"
+      - "#948"
+      - "#949"
+      - "#950"
+      - "#951"
+      - "#952"
+      - "#953"
+      - "PR #1052"
   - topic: architecture-technology-baseline
     doc_id: ADR-HY-005
     source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-005-C++20与Qt技术基线.md

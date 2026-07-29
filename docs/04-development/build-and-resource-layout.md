@@ -1,5 +1,7 @@
 # Build And Resource Layout
 
+> ⚠️ 兼容性说明 / Compat note: 本文为 `docs/04-development/` 遗留布局说明快照，非 canonical 事实源。构建入口以 `build.cmd`（Linux/macOS 等价入口 `python3 tools/build/huayan_build.py`）为准；正式事实源见 `docs/zh-CN/05-软件设计/构建系统设计.md`。
+
 This document records the active build and resource layout after PR-02 cleanup.
 
 本文档记录 PR-02 清理后的有效构建与资源布局。

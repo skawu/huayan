@@ -1,5 +1,7 @@
 # 华颜 V1.0.0.0 模型执行规则
 
+> ⚠️ 兼容性说明：本文为 `docs/04-development/` 遗留执行规则快照，非 canonical 事实源。构建体系以 `docs/zh-CN/05-软件设计/构建系统设计.md` 与 `docs/zh-CN/07-开发指南/统一构建使用指南.md` 为准；唯一公开入口为 `build.cmd`（Linux/macOS 等价入口 `python3 tools/build/huayan_build.py`）。
+
 ## 1. 面向不同模型/IDE 执行者的统一规则
 
 ### 1.1 构建命令统一
