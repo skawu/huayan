@@ -4,7 +4,8 @@ on:
   pull_request:
     paths:
       - "CMakeLists.txt"
-      - "sdk/cpp/CMakeLists.txt"
+      - "**/CMakeLists.txt"
+      - "**/*.cmake"
       - "apps/**"
       - "services/**"
       - "src/**"
@@ -16,7 +17,8 @@ on:
       - main
     paths:
       - "CMakeLists.txt"
-      - "sdk/cpp/CMakeLists.txt"
+      - "**/CMakeLists.txt"
+      - "**/*.cmake"
       - "apps/**"
       - "services/**"
       - "src/**"
