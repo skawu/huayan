@@ -85,6 +85,11 @@ if(HUAYAN_BUILD_TESTS)
         ${CMAKE_SOURCE_DIR}/src/foundation/include
         ${CMAKE_SOURCE_DIR}/src/infrastructure/include
     )
+    if(NOT WIN32)
+        target_include_directories(test_engineering_project_document_schema PRIVATE
+            ${CMAKE_SOURCE_DIR}/tests/support/posix
+        )
+    endif()
     target_link_libraries(test_engineering_project_document_schema PRIVATE
         hy_application
         hy_domain
