@@ -3,7 +3,7 @@
 > 状态：规范  
 > 语言：中文主体  
 > 维护人：Project Owner  
-> 最后更新：2026-07-28
+> 最后更新：2026-07-29
 
 `.agents/` 是 Huayan 唯一的 AI Agent 规则与执行资产目录，根 `AGENTS.md` 是唯一入口。
 
@@ -25,7 +25,7 @@
 - `skills/` 不是任务事实源，不得绕过 GitHub Issue/PR。
 - `commands/` 不得隐式更换技术栈、工具链或安全边界。
 - `external/` 只保存评估和适配信息，不代表默认启用。
-- `docs/05-ai-project-os/` 是迁移输入，不再作为 AI 制度主链。
+- 已下线的 `docs/05-ai-project-os/` 禁止恢复；历史内容由 Git 与 #1047 追踪，不属于当前阅读链。
 
 ## 读取规则
 

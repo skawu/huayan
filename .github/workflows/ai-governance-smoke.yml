@@ -42,7 +42,7 @@ jobs:
           python tools/ai-governance/check_text_encoding.py \
             AGENTS.md \
             .agents/README.md \
-            docs/05-ai-project-os/skills/README.md \
+            .agents/external/external-skill-references.md \
             tools/ai-governance/check_agent_assets.py \
             tools/ai-governance/check_pr_writeback.py \
             tools/ai-governance/check_atomic_issue.py
