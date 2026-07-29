@@ -20,7 +20,7 @@ Huayan 是面向工业现场与工程交付的模型驱动工业应用平台。�
 | `../README.md` | 项目概览。 |
 | `00-project/product-target_CN.md` | 产品目标规格。 |
 | `01-product/capability-map_CN.md` | 产品能力规格。 |
-| `03-architecture/README_CN.md` | 架构入口。 |
+| `docs/architecture/technical-architecture.md` | 架构入口。 |
 | `04-development/README_CN.md` | 开发入口。 |
 | `06-design/README_CN.md` | 设计入口。 |
 | `07-release/README_CN.md` | 发布入口。 |

@@ -48,3 +48,10 @@ python tools/docs/inventory.py
 - [文档编写规范](zh-CN/00-文档治理/文档编写规范.md)
 - [事实源与基线管理规范](zh-CN/00-文档治理/事实源与基线管理规范.md)
 - [迁移任务 #932](https://github.com/skawu/huayan/issues/932)
+
+## 规划与迁移（Alpha-1，迁移期）
+
+> 以下为 Alpha-1 阶段规划与架构重置基线，属于迁移期输入，不进入长期正式规范。
+
+- [Alpha-1 新旧架构依赖与迁移矩阵](architecture/alpha-1-migration-matrix.md)
+- [架构重置 T1–T9 高级开发任务基线](../architecture-blueprint/SENIOR-DEV-TASK-PROMPTS.md)
