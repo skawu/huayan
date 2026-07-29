@@ -1,8 +1,8 @@
 ﻿source_path,file_type,size_bytes,sha256,source_zone,authority_state,disposition,target_category,target_path,canonical_topic,conflict_group,merge_sources,content_owner,approver,tracking_issue,migration_pr,validation_state,decision_state,reason
 docs/DEPENDENCY_REVIEW.md,md,8992,95f50b8a53ec9c2637402650f1e790f5ca07d77e469704888ec4ba5ea60c24d2,docs-unclassified,unclassified,unclassified-review,,,,,,,,#932,,inventoried,pending,docs 内其他内容：必须人工确定目标类别
 docs/README.md,md,3152,cb68e9ae66ad072b96b57b68c92aced27371ed9fbda259cdee799118fd23d100,docs-unclassified,unclassified,unclassified-review,,,,,,,,#932,,inventoried,pending,docs 内其他内容：必须人工确定目标类别
-docs/README_CN.md,md,922,7bb38734d61d844a76f1c756d198e5be7a23a2a37c8a3ae2079610d3baa17bed,docs-unclassified,unclassified,unclassified-review,,,,,,,,#932,,inventoried,pending,docs 内其他内容：必须人工确定目标类别
-docs/README_EN.md,md,5047,bc782367ae364fcdc9f1985623b2b4b48e4156e83a367c939aec6bc4a581b487,docs-unclassified,unclassified,unclassified-review,,,,,,,,#932,,inventoried,pending,docs 内其他内容：必须人工确定目标类别
+docs/README_CN.md,md,426,942913d0cb803cb9c637482eeb2e22404bd9da06c39322c10abfbd7e202bc181,docs-unclassified,unclassified,unclassified-review,,,,,,,,#932,,inventoried,pending,docs 内其他内容：必须人工确定目标类别
+docs/README_EN.md,md,1539,40f3fcc8966ab15a7ca6385d0240a3ea1593fe246b88e0ff35bd3bc4c2b2a368,docs-unclassified,unclassified,unclassified-review,,,,,,,,#932,,inventoried,pending,docs 内其他内容：必须人工确定目标类别
 docs/SBOM_SPEC.md,md,8597,9d4b8519898cff66149a019682b8b4510242abc2eb6f5ce1d98884bf1caf1d38,docs-unclassified,unclassified,unclassified-review,,,,,,,,#932,,inventoried,pending,docs 内其他内容：必须人工确定目标类别
 docs/api/README.md,md,3761,74829690e604a46a1f5ffa3a7d8cc4293dfe1724f47a1a046ac08dda276796ae,docs-unclassified,unclassified,unclassified-review,,,,,,,,#932,,inventoried,pending,docs 内其他内容：必须人工确定目标类别
 docs/api/openapi.yaml,yaml,14981,2044d9a681cea505f01b6969dbcdad85506df42ce9e03080189775ff204f24f5,docs-unclassified,unclassified,unclassified-review,,,,,,,,#932,,inventoried,pending,docs 内其他内容：必须人工确定目标类别
@@ -97,5 +97,5 @@ docs/archive/roles/project-owner.md,md,1403,e3bc9e7f0c8d00bf3d897d7357e459a56809
 docs/archive/roles/release-manager.md,md,1388,5ea2a01bd22db7f050ec40a7a5558322a1f9ee52636c75b15a64d9557c5efdd4,docs-unclassified,unclassified,unclassified-review,,,,,,,,#932,,inventoried,pending,docs 内其他内容：必须人工确定目标类别
 docs/archive/roles/reviewer.md,md,1285,b417d8eb232745bf11290cec9cb0eaa73f1bb8546c68404c5faec4e21f33d3bb,docs-unclassified,unclassified,unclassified-review,,,,,,,,#932,,inventoried,pending,docs 内其他内容：必须人工确定目标类别
 docs/archive/roles/uiux-designer.md,md,1488,78391a9ef56da477b03451c0b58c7fc4b85061e2eb04b7103e645218b2158ed1,docs-unclassified,unclassified,unclassified-review,,,,,,,,#932,,inventoried,pending,docs 内其他内容：必须人工确定目标类别
-docs/manifest.yaml,yaml,4945,1fae8db2a76b2d3714c39169ee00c9c07bd381ce4d3d65f02df9cb2a9f912ae8,docs-unclassified,unclassified,unclassified-review,,,,,,,,#932,,inventoried,pending,docs 内其他内容：必须人工确定目标类别
+docs/manifest.yaml,yaml,4935,e01030e14d7ee47686b6ffaa48a073ebf10c2c4c95f421c764c81f401db347f0,docs-unclassified,unclassified,unclassified-review,,,,,,,,#932,,inventoried,pending,docs 内其他内容：必须人工确定目标类别
 docs/release-security-gate-checklist.md,md,7784,403f5cb1b742a3ee45de2a9f0d88500f57844dc2b7e3253b559244b08e252e7a,docs-unclassified,unclassified,unclassified-review,,,,,,,,#932,,inventoried,pending,docs 内其他内容：必须人工确定目标类别
