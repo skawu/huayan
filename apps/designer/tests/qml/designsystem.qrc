@@ -1,0 +1,17 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="Huayan/DesignSystem/qmldir">../../../common/qml/Huayan/DesignSystem/qmldir</file>
+        <file alias="Huayan/DesignSystem/HyTokens.qml">../../../common/qml/Huayan/DesignSystem/HyTokens.qml</file>
+        <file alias="Huayan/DesignSystem/HyTheme.qml">../../../common/qml/Huayan/DesignSystem/HyTheme.qml</file>
+        <file alias="Huayan/DesignSystem/HyButton.qml">../../../common/qml/Huayan/DesignSystem/HyButton.qml</file>
+        <file alias="Huayan/DesignSystem/HyToolButton.qml">../../../common/qml/Huayan/DesignSystem/HyToolButton.qml</file>
+        <file alias="Huayan/DesignSystem/HyTextField.qml">../../../common/qml/Huayan/DesignSystem/HyTextField.qml</file>
+        <file alias="Huayan/DesignSystem/HyListItemDelegate.qml">../../../common/qml/Huayan/DesignSystem/HyListItemDelegate.qml</file>
+        <file alias="Huayan/DesignSystem/HyTableCellDelegate.qml">../../../common/qml/Huayan/DesignSystem/HyTableCellDelegate.qml</file>
+        <file alias="Huayan/DesignSystem/HyTabItem.qml">../../../common/qml/Huayan/DesignSystem/HyTabItem.qml</file>
+        <file alias="Huayan/DesignSystem/HyTag.qml">../../../common/qml/Huayan/DesignSystem/HyTag.qml</file>
+        <file alias="Huayan/DesignSystem/HyBadge.qml">../../../common/qml/Huayan/DesignSystem/HyBadge.qml</file>
+        <file alias="Huayan/DesignSystem/HyPanel.qml">../../../common/qml/Huayan/DesignSystem/HyPanel.qml</file>
+        <file alias="Huayan/DesignSystem/HyDialogSurface.qml">../../../common/qml/Huayan/DesignSystem/HyDialogSurface.qml</file>
+    </qresource>
+</RCC>
