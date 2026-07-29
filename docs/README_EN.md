@@ -1,95 +1,26 @@
 # Huayan Documentation Center
 
-> Status: scoped-reference
-> Language: EN
-> Last updated: 2026-06-01
-> Pair: docs/README_CN.md
+Huayan uses Chinese as the canonical human-readable source. English, German, and Russian content is maintained as controlled translation only when a reviewed translation exists.
 
-This is the documentation center for Huayan.
+## Language entry points
 
-Huayan is a model-driven industrial application platform for industrial sites and engineering delivery. This documentation center is being rebuilt around user roles, document classes, and bilingual CN / EN document pairs.
+- [简体中文](zh-CN/README.md) — canonical documentation
+- [English](en-US/README.md) — controlled translation entry
+- [Deutsch](de-DE/README.md) — controlled translation entry
+- [Русский](ru-RU/README.md) — controlled translation entry
 
-[简体中文](README_CN.md)
+## Current governance sources
 
----
+The following effective Chinese documents are the current governance sources:
 
-## Find documents by audience
+- [Documentation governance standard](zh-CN/00-文档治理/文档治理标准.md)
+- [Documentation information architecture](zh-CN/00-文档治理/文档信息架构.md)
+- [Content classification and placement](zh-CN/00-文档治理/文档分类与存放规则.md)
+- [Metadata standard](zh-CN/00-文档治理/文档编号与元数据规范.md)
+- [Lifecycle and review standard](zh-CN/00-文档治理/文档状态与评审规范.md)
+- [Writing standard](zh-CN/00-文档治理/文档编写规范.md)
+- [Source-of-truth and baseline management](zh-CN/00-文档治理/事实源与基线管理规范.md)
+- [Multilingual content management](zh-CN/00-文档治理/多语言内容管理规范.md)
+- [Project glossary](zh-CN/00-文档治理/项目术语表.md)
 
-| Audience | Start here | Purpose |
-|---|---|---|
-| Evaluator | `../README.md`, `01-product/`, `02-roadmap/` | Understand what Huayan is, current maturity, and release boundary |
-| User | `../README.md`, `07-release/`, `examples/` | Run examples and understand current limitations |
-| Product / PO / Business owner | `01-product/`, `02-roadmap/` | Product positioning, business architecture, roadmap, release gate |
-| Architect | `03-architecture/` | Technical architecture, model, Runtime / Designer boundaries |
-| Developer / Contributor | `04-development/`, `../tests/README.md` | Build, test, dependencies, security, CI, contribution workflow |
-| Designer / UI/UX | `06-design/` | Design system, UI/UX, visual assets, high-fidelity handoff |
-| QA / Release Manager | `07-release/`, `02-roadmap/` | Release checklist, validation, known limitations |
-| AI Worker / PO Agent | `../AGENTS.md`, `05-ai-project-os/README.md`, `05-ai-project-os/README_CN.md` | Handoff, execution protocol, Batch, PO / worker coordination |
-| Maintainer / Governance | `00-project/` | Documentation governance, decisions, archive rules |
-
----
-
-## Find documents by class
-
-| Class | Directory | Current role |
-|---|---|---|
-| Project / Governance | `00-project/` | Project facts, documentation governance, decisions, current state |
-| Product / Business | `01-product/` | Product positioning, business architecture, product boundaries |
-| Roadmap / Planning | `02-roadmap/` | Roadmap, milestone, release gate |
-| Architecture / Model | `03-architecture/` | Technical architecture, ProjectDocument, Runtime, Designer, protocol / data / event model |
-| Development / Engineering | `04-development/` | Build, test, dependency, security, CI, contribution rules |
-| AI Project OS | `05-ai-project-os/` | AI handoff, worker coordination, Batch, PO agent rules |
-| Design / UX / Assets | `06-design/` | Design system, UI/UX, visual assets |
-| Release / QA | `07-release/` | Release notes, release checklist, validation reports, known limitations |
-| Archive / Historical | `archive/` | Historical materials only; not current fact source |
-
----
-
-## Current canonical governance documents
-
-| Document | Purpose |
-|---|---|
-| `00-project/documentation-information-architecture_CN.md` | Documentation classes, audiences, entry points, bilingual naming rules |
-| `00-project/documentation-information-architecture_EN.md` | English pair of the information architecture standard |
-| `00-project/documentation-governance-standard.md` | Documentation governance, status, lifecycle, PR requirements |
-| `00-project/documentation-target-tree.md` | Target directory tree and directory responsibilities |
-| `00-project/documentation-index.md` | Documentation index and canonical reading order |
-
----
-
-## Current product and architecture facts
-
-| Document | Purpose |
-|---|---|
-| `01-product/product-definition.md` | Product definition |
-| `01-product/product-rebaseline.md` | Product re-baseline |
-| `01-product/business-architecture.md` | Business architecture |
-| `03-architecture/technical-architecture.md` | Technical architecture |
-| `03-architecture/runtime-frontend-backend-mqtt-architecture.md` | Runtime frontend / backend / MQTT architecture |
-| `02-roadmap/v0.1-runtime-release-gate.md` | V0.1 release gate |
-| `00-project/decision-log.md` | Project decision log |
-
----
-
-## Current development and AI workflow entries
-
-| Document | Purpose |
-|---|---|
-| `04-development/local-build-test-baseline.md` | Local build and CTest baseline |
-| `04-development/ci-cost-and-trigger-strategy.md` | CI cost and trigger strategy |
-| `../tests/README.md` | Test documentation |
-| `../AGENTS.md` | AI unified entry |
-| `05-ai-project-os/README.md` | AI Project OS directory index and file status map |
-| `05-ai-project-os/README_CN.md` | AI Project OS directory index Chinese entry |
-| `05-ai-project-os/agent-handoff-index.md` | AI agent handoff index |
-| `05-ai-project-os/huayan-agent-context-pack.md` | Agent Context Pack |
-| `05-ai-project-os/po-worker-coordination-hard-gate.md` | PO / worker coordination hard gate |
-| `05-ai-project-os/ai-project-os-core.md` | Tool-agnostic AI Project OS core abstraction |
-| `05-ai-project-os/huayan-implementation-profile.md` | Huayan-specific implementation profile for the AI Project OS core |
-| `05-ai-project-os/tool-adapter-policy.md` | Tool adapter and external-tool governance policy |
-
----
-
-## Archive rule
-
-`archive/` is read-only historical material. It can support traceability, but it must not override canonical documents and must not be used by workers as a task source.
+Legacy directories such as `docs/00-project/` through `docs/07-release/`, `docs/architecture/`, and `docs/huayan/` are migration inputs only. They are not current governance sources.
