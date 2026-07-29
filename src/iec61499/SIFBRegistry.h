@@ -1,6 +1,8 @@
 #ifndef HUAYAN_IEC61499_SIFBREGISTRY_H
 #define HUAYAN_IEC61499_SIFBREGISTRY_H
 
+#include "huayan_iec61499_model_export.h"
+
 #include "FBTypeDefinition.h"
 #include "FunctionBlock.h"
 
@@ -73,7 +75,7 @@ private:
 /// 数据输入：topic（QString）、payload（QVariant）
 /// 数据输出：receivedPayload（QVariant）、timestamp（qint64）
 /// V0.4+ 才会接入实际 MQTT 客户端。
-class MQTTInputSIFB : public ServiceInterfaceFunctionBlock
+class HUAYAN_IEC61499_MODEL_EXPORT MQTTInputSIFB : public ServiceInterfaceFunctionBlock
 {
     Q_OBJECT
 public:
@@ -86,7 +88,7 @@ public:
 /// 数据输入：topic（QString）、payload（QVariant）
 /// 数据输出：resultCode（int）、errorMessage（QString）
 /// V0.4+ 才会接入实际 MQTT 客户端。
-class MQTTOutputSIFB : public ServiceInterfaceFunctionBlock
+class HUAYAN_IEC61499_MODEL_EXPORT MQTTOutputSIFB : public ServiceInterfaceFunctionBlock
 {
     Q_OBJECT
 public:
@@ -100,7 +102,7 @@ public:
 /// 数据输入：adapterType（QString）、requestData（QVariantMap）
 /// 数据输出：responseData（QVariantMap）、statusCode（int）
 /// V0.4+ 才会实现实际桥接逻辑。
-class InternalAdapterSIFB : public ServiceInterfaceFunctionBlock
+class HUAYAN_IEC61499_MODEL_EXPORT InternalAdapterSIFB : public ServiceInterfaceFunctionBlock
 {
     Q_OBJECT
 public:

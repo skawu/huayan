@@ -1,7 +1,7 @@
 #include <QSignalSpy>
 #include <QTest>
 
-#include "core/services/impl/actionexecutor.h"
+#include "uibridge/actionexecutor.h"
 #include "core/services/mocktagservice.h"
 #include "core/services/runtimedatabridge.h"
 #include "core/services/statictagservice.h"

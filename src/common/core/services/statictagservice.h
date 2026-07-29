@@ -1,6 +1,8 @@
 #ifndef HUAYAN_CORE_SERVICES_STATICTAGSERVICE_H
 #define HUAYAN_CORE_SERVICES_STATICTAGSERVICE_H
 
+#include "huayanshared_export.h"
+
 #include "tagquality.h"
 #include "itagservice.h"
 
@@ -8,7 +10,7 @@
 #include <QJsonValue>
 #include <QMap>
 
-class StaticTagService : public ITagService
+class HUAYANSHARED_EXPORT StaticTagService : public ITagService
 {
     Q_OBJECT
 

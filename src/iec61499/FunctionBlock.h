@@ -1,6 +1,8 @@
 #ifndef HUAYAN_IEC61499_FUNCTIONBLOCK_H
 #define HUAYAN_IEC61499_FUNCTIONBLOCK_H
 
+#include "huayan_iec61499_model_export.h"
+
 #include "CompositeFBTypeDefinition.h"
 #include "Connection.h"
 #include "FBPort.h"
@@ -23,7 +25,7 @@
 /// - BasicFunctionBlock：基本功能块（含 ECC）
 /// - CompositeFunctionBlock：复合功能块（含子功能块网络）
 /// - ServiceInterfaceFunctionBlock：服务接口功能块（适配外部协议）
-class FunctionBlock : public QObject
+class HUAYAN_IEC61499_MODEL_EXPORT FunctionBlock : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QString name READ name WRITE setName NOTIFY nameChanged)
@@ -218,7 +220,7 @@ struct ECCResource
 /// 含 ECC 执行控制图的基本功能块。
 /// IEC 61499 Level 1 中，基本功能块是最小的可执行单元。
 /// ECC 状态机执行逻辑由 Task 4 实现。
-class BasicFunctionBlock : public FunctionBlock
+class HUAYAN_IEC61499_MODEL_EXPORT BasicFunctionBlock : public FunctionBlock
 {
     Q_OBJECT
     Q_PROPERTY(QString initialState READ initialState WRITE setInitialState NOTIFY initialStateChanged)
@@ -305,7 +307,7 @@ public:
 /// 由子功能块网络组成的功能块。
 /// 内部包含子 FB 列表及子 FB 之间的事件/数据连接。
 /// 复合功能块的调度由 Task 5 实现。
-class CompositeFunctionBlock : public FunctionBlock
+class HUAYAN_IEC61499_MODEL_EXPORT CompositeFunctionBlock : public FunctionBlock
 {
     Q_OBJECT
 
@@ -356,7 +358,7 @@ private:
 /// 适配外部协议服务的功能块。
 /// 通过 IProtocolAdapter 接口与外部设备或系统通信。
 /// 适配器配置由外部注入，不在此类型中实例化具体协议驱动。
-class ServiceInterfaceFunctionBlock : public FunctionBlock
+class HUAYAN_IEC61499_MODEL_EXPORT ServiceInterfaceFunctionBlock : public FunctionBlock
 {
     Q_OBJECT
     Q_PROPERTY(QString adapterType READ adapterType WRITE setAdapterType NOTIFY adapterTypeChanged)
@@ -395,7 +397,7 @@ signals:
 /// 嵌套在资源内部的功能块网络，与复合功能块结构类似，
 /// 但没有独立的类型定义 — 直接嵌套在资源中。
 /// 内部包含子 FB 列表及子 FB 之间的事件/数据连接。
-class SubapplicationBlock : public FunctionBlock
+class HUAYAN_IEC61499_MODEL_EXPORT SubapplicationBlock : public FunctionBlock
 {
     Q_OBJECT
 

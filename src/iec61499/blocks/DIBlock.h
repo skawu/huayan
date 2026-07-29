@@ -1,6 +1,8 @@
 #ifndef HUAYAN_IEC61499_BLOCKS_DIBLOCK_H
 #define HUAYAN_IEC61499_BLOCKS_DIBLOCK_H
 
+#include "huayan_iec61499_model_export.h"
+
 #include "../FunctionBlock.h"
 
 /// @brief 数字量输入功能块（DIBlock）
@@ -17,7 +19,7 @@
 /// executeAlgorithm "UPDATE":
 ///   读取 RAW_VALUE，应用反相（INVERT=true 时取反），
 ///   消抖逻辑通过 DEBOUNCE_MS 控制（连续稳定 timeMs 以上才切换输出）。
-class DIBlock : public BasicFunctionBlock
+class HUAYAN_IEC61499_MODEL_EXPORT DIBlock : public BasicFunctionBlock
 {
     Q_OBJECT
     Q_PROPERTY(int debounceMs READ debounceMs WRITE setDebounceMs NOTIFY debounceMsChanged)

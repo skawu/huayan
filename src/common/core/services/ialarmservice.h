@@ -1,6 +1,8 @@
 #ifndef HUAYAN_CORE_SERVICES_IALARMSERVICE_H
 #define HUAYAN_CORE_SERVICES_IALARMSERVICE_H
 
+#include "huayanshared_export.h"
+
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -94,7 +96,7 @@ struct AlarmEvent {
 /// - 告警分级/升级 → V1.2+
 /// - 告警抑制/屏蔽 → V1.2+
 ///
-class IAlarmService : public QObject
+class HUAYANSHARED_EXPORT IAlarmService : public QObject
 {
     Q_OBJECT
 

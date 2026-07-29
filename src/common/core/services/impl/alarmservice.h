@@ -1,6 +1,8 @@
 #ifndef HUAYAN_CORE_SERVICES_IMPL_ALARMSERVICE_H
 #define HUAYAN_CORE_SERVICES_IMPL_ALARMSERVICE_H
 
+#include "huayanshared_export.h"
+
 #include "../ialarmservice.h"
 #include "../itagservice.h"
 
@@ -32,7 +34,7 @@
 /// - 分级/升级 → V1.2+
 /// - 抑制/屏蔽 → V1.2+
 ///
-class AlarmService : public IAlarmService
+class HUAYANSHARED_EXPORT AlarmService : public IAlarmService
 {
     Q_OBJECT
 

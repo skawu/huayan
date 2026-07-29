@@ -1,6 +1,8 @@
 #ifndef HUAYAN_IEC61499_DEVICEMODEL_H
 #define HUAYAN_IEC61499_DEVICEMODEL_H
 
+#include "huayan_iec61499_model_export.h"
+
 #include "Connection.h"
 #include "FunctionBlock.h"
 #include "FbTypes.h"
@@ -15,7 +17,7 @@
 ///
 /// 在一个 Resource 内部，包含一组功能块实例及其连接关系。
 /// 对应 IEC 61499 中 Resource 下的一层 FB 网络。
-class FBNetwork : public QObject
+class HUAYAN_IEC61499_MODEL_EXPORT FBNetwork : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QString name READ name WRITE setName NOTIFY nameChanged)
@@ -75,7 +77,7 @@ protected:
 /// 设备内部的一个逻辑执行容器。
 /// 每个 Resource 包含一个功能块网络（FBNetwork），
 /// 拥有独立的执行线程或调度上下文。
-class Resource : public QObject
+class HUAYAN_IEC61499_MODEL_EXPORT Resource : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QString name READ name WRITE setName NOTIFY nameChanged)
@@ -125,7 +127,7 @@ protected:
 /// Level 1 范围：
 /// - 定义 Device 的类型结构和序列化接口
 /// - 不实现设备通信或远程管理
-class DeviceModel : public QObject
+class HUAYAN_IEC61499_MODEL_EXPORT DeviceModel : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QString name READ name WRITE setName NOTIFY nameChanged)

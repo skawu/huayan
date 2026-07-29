@@ -1,4 +1,4 @@
-add_library(hy_project_model STATIC
+add_library(hy_project_model ${HUAYAN_LIB_TYPE}
     HyProjectModelEngine.cpp
 )
 

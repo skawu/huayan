@@ -1,6 +1,8 @@
 #ifndef HUAYAN_CORE_SERVICES_IPROTOCOLADAPTER_H
 #define HUAYAN_CORE_SERVICES_IPROTOCOLADAPTER_H
 
+#include "huayanshared_export.h"
+
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -27,7 +29,7 @@
 /// - OPC UA 适配器 → V2.0+
 /// - 断线重连机制 → V1.2+
 ///
-class IProtocolAdapter : public QObject
+class HUAYANSHARED_EXPORT IProtocolAdapter : public QObject
 {
     Q_OBJECT
 

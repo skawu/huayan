@@ -12,7 +12,7 @@
 # 依赖:
 #   - Qt6::Core（QFile, QDir, QByteArray, QStringList 等）
 
-add_library(huayan_rustfs_interface STATIC
+add_library(huayan_rustfs_interface ${HUAYAN_LIB_TYPE}
     rustfs_client.h
     local_fs_rustfs.h
     local_fs_rustfs.cpp

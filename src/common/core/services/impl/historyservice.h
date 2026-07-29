@@ -1,6 +1,8 @@
 #ifndef HUAYAN_CORE_SERVICES_IMPL_HISTORYSERVICE_H
 #define HUAYAN_CORE_SERVICES_IMPL_HISTORYSERVICE_H
 
+#include "huayanshared_export.h"
+
 #include "../ihistoryservice.h"
 #include "../itagservice.h"
 
@@ -110,7 +112,7 @@ private:
 /// - 可替换的 JSON Lines 文件持久化后端
 /// - CSV 导出
 ///
-class HistoryService : public IHistoryService
+class HUAYANSHARED_EXPORT HistoryService : public IHistoryService
 {
     Q_OBJECT
 

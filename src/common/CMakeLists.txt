@@ -1,4 +1,4 @@
-add_library(HuayanShared STATIC
+add_library(HuayanShared ${HUAYAN_LIB_TYPE}
     ../contracts/services/ibindingengine.h
     ../contracts/services/iactionexecutor.h
     ../contracts/services/iauthservice.h
@@ -35,10 +35,6 @@ add_library(HuayanShared STATIC
     core/services/iauthservice.h
     core/services/impl/bindingengine.cpp
     core/services/impl/bindingengine.h
-    core/services/impl/actionexecutor.cpp
-    core/services/impl/actionexecutor.h
-    core/services/impl/flowruntime.cpp
-    core/services/impl/flowruntime.h
     core/services/impl/mockprotocoladapter.cpp
     core/services/impl/mockprotocoladapter.h
     core/services/impl/alarmservice.cpp
@@ -69,11 +65,22 @@ add_library(HuayanShared STATIC
     core/audit/RuntimeAuditLog.h
 )
 
+include(GenerateExportHeader)
+# AT1/AT3：生成导出宏头文件，供跨 DLL 边界消费的 QObject 类逐类标注
+# （MSVC 下 WINDOWS_EXPORT_ALL_SYMBOLS 无法导出 QObject 的 staticMetaObject，
+#  非 QObject 类仍由 WINDOWS_EXPORT_ALL_SYMBOLS 自动导出）。
+generate_export_header(HuayanShared
+    BASE_NAME huayanshared
+    EXPORT_FILE_NAME huayanshared_export.h
+)
+target_sources(HuayanShared PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/huayanshared_export.h)
+
 # 共享库只暴露正式根目录，已退役的 components/models/themes/utils 目录不再保留。
 target_include_directories(HuayanShared
     PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/..
+    ${CMAKE_CURRENT_BINARY_DIR}
 )
 
 if(HUAYAN_BUILD_MODBUS)
@@ -99,10 +106,6 @@ FetchContent_MakeAvailable(spdlog)
 target_link_libraries(HuayanShared
     PUBLIC
     Qt6::Core
-    Qt6::Quick
-    Qt6::QuickControls2
-    Qt6::Network
-    Qt6::Sql
     HuayanI18n
     spdlog::spdlog_header_only
 )
