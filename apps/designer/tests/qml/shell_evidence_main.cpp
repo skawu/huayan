@@ -4,8 +4,6 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QImage>
-#include <QQuickItem>
-#include <QQuickItemGrabResult>
 #include <QQuickWindow>
 #include <QQmlApplicationEngine>
 #include <QSGRendererInterface>
@@ -40,18 +38,11 @@ int main(int argc, char* argv[])
     window->setHeight(1080);
     window->show();
 
-    QTimer::singleShot(500, [window, output, &app]() {
-        const auto grab = window->contentItem()->grabToImage(QSize(1920, 1080));
-        if (!grab) {
-            app.exit(1);
-            return;
-        }
-        QObject::connect(grab.data(), &QQuickItemGrabResult::ready, [grab, output, &app]() {
-            const QImage image = grab->image();
-            const bool validSize = image.size() == QSize(1920, 1080);
-            const bool saved = validSize && image.save(output, "PNG");
-            app.exit(saved ? 0 : 1);
-        });
+    QTimer::singleShot(600, [window, output, &app]() {
+        const QImage image = window->grabWindow();
+        const bool validSize = image.size() == QSize(1920, 1080);
+        const bool saved = validSize && image.save(output, "PNG");
+        app.exit(saved ? 0 : 1);
     });
 
     return app.exec();
