@@ -31,7 +31,7 @@ description: Facilitate Huayan project retrospectives with structured root cause
   - 预防措施
   - 是否需要更新 AGENTS.md / Skills（若是，指明具体文件）
 - 改进行动项清单（每项指定负责人、截止日期、关联 Issue）。
-- 复盘报告证据路径：写入对应 Issue 评论或 `docs/archive/retrospectives/`。
+- 复盘报告证据路径：写入对应 Issue/PR 评论；需要版本化交付时使用 GitHub Release 或正式受控文档。
 
 ## Steps
 
