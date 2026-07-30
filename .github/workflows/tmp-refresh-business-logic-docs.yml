@@ -1,0 +1,44 @@
+name: Temporary Refresh Business Logic Docs
+
+on:
+  push:
+    branches:
+      - docs/business-logic-engine-baseline
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    if: ${{ !contains(github.event.head_commit.message, '[docs-refresh]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+        with:
+          ref: docs/business-logic-engine-baseline
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Refresh document control headers
+        run: python tools/docs/render_control_header.py
+
+      - name: Refresh documentation migration ledger
+        run: python tools/docs/inventory.py --refresh-ledger
+
+      - name: Commit refreshed generated governance data
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs .github/documentation-restructuring/migration-ledger
+          if git diff --cached --quiet; then
+            echo "No refresh changes required."
+            exit 0
+          fi
+          git commit -m "docs: refresh control headers and ledger [docs-refresh]"
+          git push origin HEAD:docs/business-logic-engine-baseline
