@@ -8,15 +8,15 @@ normative_level: informative
 generation_mode: manual
 lifecycle_code: draft
 lifecycle: Черновик
-implementation_scope: target
-document_revision: "0.1"
+implementation_scope: current
+document_revision: "0.2"
 product_baseline: all
 owner: documentation-governance-owner
 reviewers: []
 approver: project-owner
 approved_on: null
 effective_on: null
-last_reviewed: 2026-07-28
+last_reviewed: 2026-07-30
 review_due: 2027-01-28
 classification: internal
 retention_class: product-lifecycle
@@ -32,11 +32,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | Код документа | Редакция | Статус | Базовая версия |
 |---|---|---|---|
-| HY-DOC-INDEX-RU-001 | 0.1 | Черновик | Жизненный цикл Huayan |
+| HY-DOC-INDEX-RU-001 | 0.2 | Черновик | Жизненный цикл Huayan |
 
 | Владелец содержания | Утвердил | Дата вступления | Последняя проверка |
 |---|---|---|---|
-| Ответственный за документацию | Руководитель проекта | — | 2026-07-28 |
+| Ответственный за документацию | Руководитель проекта | — | 2026-07-30 |
 <!-- DOC-CONTROL:END -->
 
-Русская структура подготовлена для контролируемых переводов из канонического китайского источника. Тематический каталог создаётся только после появления проверенного перевода.
+Это контролируемая точка входа для русских переводов, производных от канонического китайского источника. Текущий статус — Черновик; содержание нельзя представлять как действующий факт о продукте.

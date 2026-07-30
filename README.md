@@ -28,7 +28,7 @@ Huayan 是模型驱动工业应用平台，不是普通 SCADA/HMI。平台以结
 | `src/` | 可复用平台源码：领域、应用、运行时、网关、存储、协议和基础设施 |
 | `schemas/` | 模块、服务、工具和部署适配器共享的机器契约 |
 | `deploy/` | 部署与工程交付资产 |
-| `docs/` | 受控生命周期文档和迁移期文档入口 |
+| `docs/` | 受控生命周期文档与多语言入口 |
 | `tools/` | 仓库治理、CI 和工程工具 |
 | `tests/` | 测试套件和验证夹具 |
 | `assets/` | 共享资源和设计资产 |
@@ -36,12 +36,12 @@ Huayan 是模型驱动工业应用平台，不是普通 SCADA/HMI。平台以结
 ## 架构与文档入口
 
 - [文档中心](docs/README.md)
-- [中文目标文档体系（迁移中）](docs/zh-CN/README.md)
+- [中文正式文档体系](docs/zh-CN/README.md)
 - [源码目录边界](src/README.md)
 - [服务目录](services/README.md)
 - [AI Agent 唯一根入口](AGENTS.md)
 
-文档体系正在按 [Issue #932](https://github.com/skawu/huayan/issues/932) 从旧目录迁移到四语言受控结构。迁移期间，只有 `lifecycle_code: effective` 且登记为 `canonical` 的文档可以作为当前人类可读事实源；字段级事实优先以 `schemas/`、代码、CMake 和测试为准。
+中文正式文档体系已切换为唯一当前人类可读事实源；只有 `lifecycle_code: effective` 且 `source_role: canonical` 的文档具有正式效力。字段级事实优先以 `schemas/`、代码、CMake 和测试为准；动态任务与验证证据进入 GitHub Issue/PR。
 
 主要代码边界方向：
 
@@ -64,7 +64,7 @@ schemas/*
 
 ## 从源码构建
 
-当前本地构建使用 CMake、Ninja、C++20 和 Qt 6.8.3。统一构建入口正在由 [Issue #931](https://github.com/skawu/huayan/issues/931) 建设；完成前使用仓库当前可用命令：
+构建以 [统一构建使用指南](docs/zh-CN/07-开发指南/统一构建使用指南.md) 与当前 CMake 配置为准：
 
 ```bash
 git clone --recursive https://github.com/skawu/huayan.git
