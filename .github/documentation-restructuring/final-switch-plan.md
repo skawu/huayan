@@ -29,7 +29,7 @@
 > F4：PR #1128 merged-main（461e7f6a）  
 > F5：PR #1133 merged-main（31a8f768）  
 > F5b：PR #1138 merged-main（65a3a521）  
-> F6：in-progress（#1137；1192/1192 台账已闭环，终验通过待合并）
+> F6：PR #1140 merged-main（5cf4432e）；completed（1192/1192 台账闭环）
 
 ## 目标
 
