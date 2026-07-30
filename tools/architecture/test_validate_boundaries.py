@@ -1,10 +1,25 @@
 #!/usr/bin/env python3
 
+import copy
 import tempfile
 import unittest
 from pathlib import Path
 
 import validate_boundaries
+
+
+def governance_entry(path: str, *, issue: str = "#100") -> dict:
+    return {
+        "path": path,
+        "status": "transition",
+        "owner": "test-owner",
+        "current_targets": ["test-target"],
+        "target_layers": ["src/domain"],
+        "allowed_dependencies": ["src/foundation"],
+        "forbidden_dependencies": ["services"],
+        "migration_issues": [issue],
+        "exit_condition": "调用方迁移完成并删除旧目录。",
+    }
 
 
 class BoundaryValidationTests(unittest.TestCase):
@@ -17,6 +32,9 @@ class BoundaryValidationTests(unittest.TestCase):
             "cxx_standard_scan_roots": ["apps", "services", "src", "sdk", "tests", "tools"],
             "qt_forbidden_roots": ["src/domain", "services"],
             "qt_legacy_exceptions": ["src/domain/legacy"],
+            "source_directory_governance": [
+                governance_entry("src/domain/legacy")
+            ],
             "reverse_dependency_rules": [
                 {"from": "src", "forbidden_paths": ["services"]},
                 {"from": "services", "forbidden_paths": ["apps"]},
@@ -114,6 +132,74 @@ class BoundaryValidationTests(unittest.TestCase):
         (self.root / "src/domain/CMakeLists.txt").write_text(
             "target_sources(domain PRIVATE ../contracts/services/port.hpp)\n",
             encoding="utf-8",
+        )
+        self.assertEqual([], self.validate())
+
+    def test_missing_governance_table_fails(self) -> None:
+        self.rules.pop("source_directory_governance")
+        self.assertTrue(any("缺少 source_directory_governance" in error for error in self.validate()))
+
+    def test_qt_legacy_exception_requires_governance_entry(self) -> None:
+        self.rules["source_directory_governance"] = []
+        errors = self.validate()
+        self.assertTrue(any("source_directory_governance" in error for error in errors))
+
+    def test_missing_owner_fails(self) -> None:
+        self.rules = copy.deepcopy(self.rules)
+        self.rules["source_directory_governance"][0]["owner"] = ""
+        self.assertTrue(any("缺少唯一 owner" in error for error in self.validate()))
+
+    def test_missing_exit_condition_fails(self) -> None:
+        self.rules = copy.deepcopy(self.rules)
+        self.rules["source_directory_governance"][0]["exit_condition"] = ""
+        self.assertTrue(any("缺少退出条件" in error for error in self.validate()))
+
+    def test_empty_migration_issues_fails(self) -> None:
+        self.rules = copy.deepcopy(self.rules)
+        self.rules["source_directory_governance"][0]["migration_issues"] = []
+        self.assertTrue(any("migration_issues" in error for error in self.validate()))
+
+    def test_invalid_migration_issue_fails(self) -> None:
+        self.rules = copy.deepcopy(self.rules)
+        self.rules["source_directory_governance"][0]["migration_issues"] = ["later"]
+        self.assertTrue(any("迁移 Issue 格式非法" in error for error in self.validate()))
+
+    def test_nonexistent_governed_directory_fails(self) -> None:
+        self.rules = copy.deepcopy(self.rules)
+        self.rules["source_directory_governance"].append(
+            governance_entry("src/missing/common", issue="#101")
+        )
+        self.assertTrue(any("过渡目录不存在" in error for error in self.validate()))
+
+    def test_noncanonical_governance_path_fails(self) -> None:
+        self.rules = copy.deepcopy(self.rules)
+        self.rules["source_directory_governance"][0]["path"] = "src/domain//legacy"
+        self.assertTrue(any("规范 POSIX" in error for error in self.validate()))
+
+    def test_duplicate_governance_list_item_fails(self) -> None:
+        self.rules = copy.deepcopy(self.rules)
+        self.rules["source_directory_governance"][0]["target_layers"] = [
+            "src/domain",
+            "src/domain",
+        ]
+        self.assertTrue(any("无重复" in error for error in self.validate()))
+
+    def test_allowed_and_forbidden_dependency_overlap_fails(self) -> None:
+        self.rules = copy.deepcopy(self.rules)
+        self.rules["source_directory_governance"][0]["forbidden_dependencies"] = [
+            "src/foundation"
+        ]
+        self.assertTrue(any("存在重叠" in error for error in self.validate()))
+
+    def test_new_unowned_fallback_directory_fails(self) -> None:
+        (self.root / "src/feature/common").mkdir(parents=True)
+        self.assertTrue(any("新增无 Owner 的兜底目录" in error for error in self.validate()))
+
+    def test_governed_fallback_directory_passes(self) -> None:
+        (self.root / "src/feature/common").mkdir(parents=True)
+        self.rules = copy.deepcopy(self.rules)
+        self.rules["source_directory_governance"].append(
+            governance_entry("src/feature/common", issue="#101")
         )
         self.assertEqual([], self.validate())
 
