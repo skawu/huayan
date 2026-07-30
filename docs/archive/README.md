@@ -1,6 +1,6 @@
 # Huayan Archive Directory
 
-> Status: canonical-draft
+> Status: historical-index
 > Language: EN
 > Maintainer: Project Owner
 > Last updated: 2026-05-21
@@ -39,10 +39,9 @@ This directory is the current top-level entry for historical and superseded docu
 ## Migration Relation
 
 - `docs/archive/` is the target directory for superseded or historical materials after later cleanup tasks move them out of current directories.
-- Legacy directories such as `docs/project-brain/`, `docs/epics/`, `docs/records/`, and other numbering-conflict directories remain migration debt until later tasks archive, merge, or delete them.
-- This task adds the archive top-level entry only; it does not migrate any existing historical documents.
+- Historical placement is governed by the current documentation system; archive content never regains current or canonical authority.
 
 ## Archive Reminder
 
 - Everything under `docs/archive/` is traceability first and current-fact-source never.
-- If you need the current answer, return to `../README.md` or the relevant target directory under `docs/00-project/` through `docs/07-release/`.
+- If you need the current answer, return to `../README.md`, the governed Chinese source under `docs/zh-CN/`, or the applicable machine fact source.
