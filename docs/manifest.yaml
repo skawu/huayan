@@ -49,9 +49,6 @@ legacy_roots:
   policy: migration-input-only
   additions_forbidden: true
   paths:
-    - docs/04-development/
-    - docs/06-design/
-    - docs/07-release/
     - docs/huayan/
 topics:
   - topic: document-system-restructuring-plan

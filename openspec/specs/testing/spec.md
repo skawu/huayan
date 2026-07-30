@@ -7,11 +7,11 @@ description: >
   / smoke / integration test conventions, CI integration, local validation
   priority, validation scripts, and evidence collection.
 change:
-  - docs/04-development/local-build-test-baseline.md
-  - docs/04-development/ci-workflow-guide.md
-  - docs/04-development/ci-cost-and-trigger-strategy.md
-  - docs/04-development/validation-evidence-policy.md
-  - docs/04-development/audit-system.md
+  - docs/zh-CN/10-测试验收/验证与确认策略.md
+  - docs/zh-CN/07-开发指南/统一构建使用指南.md
+  - docs/zh-CN/05-软件设计/构建系统设计.md
+  - docs/zh-CN/10-测试验收/验证与确认策略.md
+  - docs/zh-CN/10-测试验收/验证与确认策略.md
   - tests/README.md
   - tests/unit/CMakeLists.txt
   - tests/smoke/CMakeLists.txt
@@ -425,11 +425,11 @@ Release validation is governed by the Release Process spec. Key evidence types:
 | Build artifacts | Release gate pipeline | GitHub Release artifacts |
 | CTest results | Release gate CTest run | docs/archive/records/ |
 | Validation script results | validate_v0_1.py run | PR body or release note |
-| Manual acceptance | Manual acceptance guide | docs/07-release/ records |
+| Manual acceptance | Version-bound UAT and Owner evidence | Owning Issue / PR / GitHub Release record |
 
 ### 9.4 Validation Evidence Policy
 
-From `docs/04-development/validation-evidence-policy.md`:
+From `docs/zh-CN/10-测试验收/验证与确认策略.md`:
 
 - **Active evidence**: Keep the latest validation set for the current active page family and the latest smoke test evidence active
 - **Archive evidence**: Move superseded rounds, old screenshots, and duplicate groups to `docs/validation/archive/`
@@ -474,11 +474,11 @@ The following are explicitly out of scope for the current testing specification:
 
 | Document | Why |
 |----------|-----|
-| `docs/04-development/local-build-test-baseline.md` | Build commands, CTest execution, test addition flow |
-| `docs/04-development/ci-workflow-guide.md` | CI path classification, CTest in CI, build caching |
-| `docs/04-development/ci-cost-and-trigger-strategy.md` | CI quota strategy, validation priority, failure classification |
-| `docs/04-development/validation-evidence-policy.md` | Active/archive evidence lifecycle, per-round rules |
-| `docs/04-development/audit-system.md` | Audit levels and release-adjacent gates |
+| `docs/zh-CN/10-测试验收/验证与确认策略.md` | Build commands, CTest execution, test addition flow |
+| `docs/zh-CN/07-开发指南/统一构建使用指南.md` | CI path classification, CTest in CI, build caching |
+| `docs/zh-CN/05-软件设计/构建系统设计.md` | CI quota strategy, validation priority, failure classification |
+| `docs/zh-CN/10-测试验收/验证与确认策略.md` | Active/archive evidence lifecycle, per-round rules |
+| `docs/zh-CN/10-测试验收/验证与确认策略.md` | Audit levels and release-adjacent gates |
 | `tests/README.md` | Test directory structure, CTest list, adding new tests |
 | `tests/unit/CMakeLists.txt` | Unit test registration macros and current test list |
 | `tests/smoke/CMakeLists.txt` | Smoke test registration macro |

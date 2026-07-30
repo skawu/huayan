@@ -81,19 +81,7 @@ Each long-lived document must have a status header block:
 
 ### 2.4 Directory Boundaries
 
-New documents may only enter these directories:
-
-| Directory | Responsibility |
-|---|---|
-| `docs/00-project/` | Project facts, governance, current state |
-| `docs/01-product/` | Product positioning, business architecture |
-| `docs/02-roadmap/` | Roadmap, milestones, release gates |
-| `docs/03-architecture/` | Technical architecture, Runtime, Designer, models |
-| `docs/04-development/` | Build, test, security, CI, contribution |
-| `docs/05-ai-project-os/` | AI collaboration, worker specs, Batch |
-| `docs/06-design/` | UI/UX, design system, visual assets |
-| `docs/07-release/` | Release notes, checklists |
-| `docs/archive/` | Historical read-only materials |
+New central documents may only enter the thirteen governed categories under `docs/zh-CN/`. Controlled translations may enter `docs/en-US/`, `docs/de-DE/`, and `docs/ru-RU/` under the multilingual governance rules. `docs/archive/` is historical and read-only; it is not a current fact source. AI execution rules belong to `AGENTS.md` and `.agents/`, while component-local facts remain code-adjacent.
 
 ### 2.5 Decision Records
 

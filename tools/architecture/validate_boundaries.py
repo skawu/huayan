@@ -11,6 +11,7 @@ from pathlib import Path
 
 QT_INCLUDE_RE = re.compile(r'^\s*#\s*include\s*[<"]Q[A-Za-z0-9_./-]+[>"]', re.MULTILINE)
 QT_LINK_RE = re.compile(r'\bQt6::[A-Za-z0-9_]+')
+ISSUE_RE = re.compile(r'^#[1-9][0-9]*$')
 CMAKE_CXX_STANDARD_RE = re.compile(
     r'set\s*\(\s*CMAKE_CXX_STANDARD\s+([^\s\)]+)',
     re.IGNORECASE,
@@ -25,6 +26,14 @@ CXX_STANDARD_ORDER = {
     20: 4,
     23: 5,
     26: 6,
+}
+FALLBACK_DIRECTORY_NAMES = {"common", "shared", "contracts"}
+GOVERNANCE_REQUIRED_LISTS = {
+    "current_targets",
+    "target_layers",
+    "allowed_dependencies",
+    "forbidden_dependencies",
+    "migration_issues",
 }
 
 
@@ -163,11 +172,109 @@ def validate_reverse_dependencies(root: Path, rules: dict, errors: list[str]) ->
                     )
 
 
+def _valid_nonempty_string(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _valid_unique_nonempty_string_list(value: object) -> bool:
+    return (
+        isinstance(value, list)
+        and bool(value)
+        and all(_valid_nonempty_string(item) for item in value)
+        and len(value) == len(set(value))
+    )
+
+
+def validate_source_directory_governance(root: Path, rules: dict, errors: list[str]) -> None:
+    entries = rules.get("source_directory_governance")
+    if not isinstance(entries, list) or not entries:
+        errors.append("缺少 source_directory_governance 过渡目录治理表")
+        return
+
+    governed: dict[str, dict] = {}
+    for index, entry in enumerate(entries):
+        label = f"source_directory_governance[{index}]"
+        if not isinstance(entry, dict):
+            errors.append(f"{label} 必须为对象")
+            continue
+
+        path_value = entry.get("path")
+        if not _valid_nonempty_string(path_value):
+            errors.append(f"{label} 缺少 path")
+            continue
+
+        raw_rel = str(path_value)
+        rel_path = Path(raw_rel)
+        canonical_rel = rel_path.as_posix()
+        if (
+            raw_rel != raw_rel.strip()
+            or raw_rel != canonical_rel
+            or rel_path.is_absolute()
+            or ".." in rel_path.parts
+            or not canonical_rel.startswith("src/")
+        ):
+            errors.append(f"过渡目录 path 必须为规范 POSIX src/ 相对路径：{raw_rel!r}")
+            continue
+        rel = canonical_rel
+
+        if rel in governed:
+            errors.append(f"过渡目录重复登记：{rel}")
+            continue
+        governed[rel] = entry
+
+        if not (root / rel).is_dir():
+            errors.append(f"治理表登记的过渡目录不存在：{rel}")
+        status = entry.get("status")
+        if not _valid_nonempty_string(status) or not str(status).startswith("transition"):
+            errors.append(f"{rel} 的 status 必须为 transition 类状态")
+        if not _valid_nonempty_string(entry.get("owner")):
+            errors.append(f"{rel} 缺少唯一 owner")
+        if not _valid_nonempty_string(entry.get("exit_condition")):
+            errors.append(f"{rel} 缺少退出条件")
+
+        for field in sorted(GOVERNANCE_REQUIRED_LISTS):
+            if not _valid_unique_nonempty_string_list(entry.get(field)):
+                errors.append(f"{rel} 的 {field} 必须为非空且无重复的字符串列表")
+
+        issues = entry.get("migration_issues", [])
+        if isinstance(issues, list):
+            for issue in issues:
+                if not isinstance(issue, str) or not ISSUE_RE.fullmatch(issue):
+                    errors.append(f"{rel} 的迁移 Issue 格式非法：{issue!r}")
+
+        allowed = entry.get("allowed_dependencies")
+        forbidden = entry.get("forbidden_dependencies")
+        if isinstance(allowed, list) and isinstance(forbidden, list):
+            overlap = sorted(set(allowed) & set(forbidden))
+            if overlap:
+                errors.append(
+                    f"{rel} 的允许/禁止依赖存在重叠：{', '.join(overlap)}"
+                )
+
+    for exception in rules.get("qt_legacy_exceptions", []):
+        if exception not in governed:
+            errors.append(f"Qt legacy exception 未登记 Owner/退出条件：{exception}")
+
+    src_root = root / "src"
+    if src_root.is_dir():
+        for path in src_root.rglob("*"):
+            if not path.is_dir() or is_generally_excluded(path, root, rules):
+                continue
+            if path.name not in FALLBACK_DIRECTORY_NAMES:
+                continue
+            rel = path.relative_to(root).as_posix()
+            if rel not in governed:
+                errors.append(
+                    f"新增无 Owner 的兜底目录：{rel}；common/shared/contracts 必须先登记治理事实"
+                )
+
+
 def validate(root: Path, rules: dict) -> list[str]:
     errors: list[str] = []
     validate_cxx_standard(root, rules, errors)
     validate_qt_boundaries(root, rules, errors)
     validate_reverse_dependencies(root, rules, errors)
+    validate_source_directory_governance(root, rules, errors)
     return errors
 
 
@@ -182,7 +289,9 @@ def main() -> int:
         for error in errors:
             print(f"- {error}")
         return 1
-    print("架构边界门禁通过：C++20、后台无 Qt 与源码/进程依赖方向符合 D1/D2。")
+    print(
+        "架构边界门禁通过：C++20、后台无 Qt、源码/进程依赖方向及过渡目录治理符合 D1/D2。"
+    )
     return 0
 
 

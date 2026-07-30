@@ -53,7 +53,7 @@ Huayan documentation spans product, architecture, development, AI governance, re
 
 ### Scenario: Stale last-updated on a frequently changed doc
 - **Tool**: file read of the doc frontmatter + `git log` on the file
-- **Preconditions**: `docs/04-development/build-guide.md` shows `Last updated: 2025-01-15` but has been modified in 3 PRs since April 2026.
+- **Preconditions**: `docs/zh-CN/07-开发指南/统一构建使用指南.md` shows a stale `last_reviewed` value but has been modified in 3 PRs since April 2026.
 - **Steps**: Read frontmatter date; run `git log --oneline --format="%ad" -- <file>` to get actual last-modify dates; compare.
 - **Expected Result**: Review flags this as Warn with the correct last-updated date suggested.
 - **Evidence**: Review comment with `git log` evidence and suggested frontmatter correction.
