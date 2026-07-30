@@ -21,7 +21,7 @@ Huayan is a model-driven industrial application platform, not a conventional SCA
 | `src/` | Reusable domain, application, runtime, gateway, storage, protocol, and infrastructure code |
 | `schemas/` | Machine-readable contracts shared across modules and processes |
 | `deploy/` | Deployment and delivery assets |
-| `docs/` | Controlled lifecycle documentation and migration entrypoints |
+| `docs/` | Controlled lifecycle documentation and multilingual entrypoints |
 | `tools/` | Repository governance, CI, and engineering tools |
 | `tests/` | Test suites and validation fixtures |
 | `assets/` | Shared design and product assets |
@@ -34,11 +34,11 @@ Huayan is a model-driven industrial application platform, not a conventional SCA
 - [Services](services/README.md)
 - [AI agent entry](AGENTS.md)
 
-The documentation system is being migrated under [Issue #932](https://github.com/skawu/huayan/issues/932). During migration, only documents marked `effective` and registered as canonical are authoritative human-readable sources. Machine-readable contracts, code, CMake, and tests take precedence for field-level facts.
+The Chinese canonical documentation tree is the sole current human-readable source. Only documents marked `effective` and registered as canonical are authoritative. Machine-readable contracts, code, CMake, and tests take precedence for field-level facts; dynamic work and validation evidence belong in GitHub Issues and Pull Requests.
 
 ## Build
 
-The current baseline uses CMake, Ninja, C++20, and Qt 6.8.3. A unified build entry is being established under [Issue #931](https://github.com/skawu/huayan/issues/931).
+Use the [unified build guide](docs/zh-CN/07-开发指南/统一构建使用指南.md) and the current CMake configuration as the build source of truth.
 
 ```bash
 git clone --recursive https://github.com/skawu/huayan.git
