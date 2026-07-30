@@ -1,7 +1,7 @@
 # 阶段 F 最终切换处置基线
 
 > Tracking: #1046 / #1047  
-> 状态：F1 已裁决；F2～F6 按前置合并顺序执行  
+> 状态：F1～F6 completed；文档事实与治理证据已闭环  
 > 本文件是迁移控制记录，不是产品或 AI 执行事实源。
 > F1：PR #1049 merged-main（2dac82f0）  
 > F2-A1：PR #1054 merged-main（878d34a9）  
@@ -32,7 +32,8 @@
 > F5b：PR #1138 merged-main（65a3a521）  
 > F6：PR #1140 merged-main（5cf4432e）；control-only completion record  
 > F6 evidence corrective：PR #1144 merged-main（a62e8fc4）；真实断链、无主项与重复事实源已闭环  
-> F6 P1 residual corrective：PR #1143；合并后移除回流快照、台账外旧文档与孤立元数据
+> F6 P1 residual corrective：PR #1143 merged-main（1cb65f2f）；回流快照、台账外旧文档与孤立元数据已移除  
+> F6：completed（1192/1192 closed；零真实断链、零无主、零重复中央事实源、零非法文档目录）
 
 ## 目标
 
