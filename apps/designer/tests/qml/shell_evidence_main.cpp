@@ -1,16 +1,17 @@
+#include <QByteArray>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QImage>
 #include <QQuickItem>
 #include <QQuickItemGrabResult>
 #include <QQuickWindow>
 #include <QQmlApplicationEngine>
 #include <QSGRendererInterface>
+#include <QSize>
 #include <QTimer>
 #include <QUrl>
-
-#include <memory>
 
 int main(int argc, char* argv[])
 {
