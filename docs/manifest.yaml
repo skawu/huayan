@@ -48,8 +48,7 @@ locales:
 legacy_roots:
   policy: migration-input-only
   additions_forbidden: true
-  paths:
-    - docs/huayan/
+  paths: []
 topics:
   - topic: document-system-restructuring-plan
     doc_id: HY-DOC-GOV-001
