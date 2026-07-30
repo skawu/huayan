@@ -364,7 +364,7 @@ topics:
   - topic: architecture-kit-asset-contract
     doc_id: ADR-HY-010
     source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-010-Kit契约与内置资产唯一表示.md
-    lifecycle_code: effective
+    lifecycle_code: in-review
     canonical: true
     trace_links:
       - "#1000"
