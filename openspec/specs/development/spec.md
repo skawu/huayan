@@ -7,17 +7,13 @@ description: >
   conventions, CTest and test requirements, CI pipeline and triggers, and
   local validation flow.
 change:
+  - AGENTS.md
   - .agents/rules/git-review-rules.md
   - .agents/skills/pr/SKILL.md
   - .agents/rules/qt-cmake-qml-rules.md
-  - docs/zh-CN/07-开发指南/统一构建使用指南.md
   - docs/zh-CN/05-软件设计/构建系统设计.md
-  - docs/zh-CN/10-测试验收/验证与确认策略.md
   - docs/zh-CN/07-开发指南/统一构建使用指南.md
-  - docs/zh-CN/05-软件设计/构建系统设计.md
   - docs/zh-CN/10-测试验收/验证与确认策略.md
-  - AGENTS.md
-  - AGENTS.md
 ---
 
 # Huayan Development Process Specification
@@ -56,14 +52,9 @@ Create (from main) -> Develop -> Local Validation -> Push -> PR -> Verify -> Mer
 
 After merge, both remote and local branches must be deleted. See `branch-and-pr-workflow.md` section 7 for the full lifecycle.
 
-### 1.5 Push-to-main Exceptions
+### 1.5 Mainline Protection
 
-Direct push to `main` is allowed only for:
-- Emergency fixes (build block, release block)
-- Explicitly authorized small-scope doc corrections
-- Project maintainer explicit request
-
-Must document reason in the final report. See `branch-and-pr-workflow.md` section 5.
+All changes, including emergency fixes and small documentation corrections, must use an independent branch and Pull Request. No role may treat task urgency or maintainer instruction as permission to push directly to `main`. Merge authority follows `AGENTS.md` and the active Git review rules.
 
 ---
 
