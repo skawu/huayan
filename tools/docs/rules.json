@@ -212,9 +212,7 @@
     "classification",
     "retention_class"
   ],
-  "legacy_roots": [
-    "docs/huayan"
-  ],
+  "legacy_roots": [],
   "forbidden_path_fragments": [
     "/V1.0/",
     "/.agent/"
@@ -292,6 +290,7 @@
     "docs/architecture",
     "docs/04-development",
     "docs/06-design",
-    "docs/07-release"
+    "docs/07-release",
+    "docs/huayan"
   ]
 }
