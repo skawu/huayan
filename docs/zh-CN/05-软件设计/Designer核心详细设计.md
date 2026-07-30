@@ -9,14 +9,14 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "1.0"
+document_revision: "1.1"
 product_baseline: all
 owner: software-design-owner
 reviewers: [architecture-owner, ux-owner, requirements-owner, qa-owner, security-compliance-owner]
 approver: project-owner
 approved_on: 2026-07-29
 effective_on: 2026-07-29
-last_reviewed: 2026-07-29
+last_reviewed: 2026-07-30
 review_due: 2027-01-29
 classification: internal
 retention_class: product-lifecycle
@@ -32,11 +32,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-SWD-DES-001 | 1.0 | 已生效 | Huayan 全生命周期 |
+| HY-SWD-DES-001 | 1.1 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 软件设计负责人 | 项目负责人 | 2026-07-29 | 2026-07-29 |
+| 软件设计负责人 | 项目负责人 | 2026-07-29 | 2026-07-30 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -45,7 +45,7 @@ generated_from: null
 
 ## 适用范围
 
-覆盖 23 个主页面/主任务界面和 7 个一级工作区背后的软件协作。页面数量、导航、视觉和交互以 #930 G1～G7、R1～R30 为产品事实；ProjectDocument 字段以唯一 Schema 为事实。本文不复制页面规格或 ProjectDocument 实例。
+覆盖 23 个主页面/主任务界面和 7 个一级工作区背后的软件协作。页面身份、导航和稳定交互以《Designer 信息架构与页面基线》及体验设计文档为产品事实；动态实现范围与验收由对应 Atomic Task 规定；ProjectDocument 字段以唯一 Schema 为事实。本文不复制页面规格或 ProjectDocument 实例。
 
 ## 目标读者
 
@@ -191,6 +191,7 @@ Designer 禁止直连现场设备、协议客户端或私有 Runtime 存储。�
 
 ## 相关文档与追踪
 
+- [Designer 信息架构与页面基线](../06-体验设计/Designer信息架构与页面基线.md)
 - [Designer 架构](../04-系统架构/Designer架构.md)
 - [工程文档模型详细设计](工程文档模型详细设计.md)
 - [模型与资产详细设计](模型与资产详细设计.md)
@@ -202,4 +203,5 @@ Designer 禁止直连现场设备、协议客户端或私有 Runtime 存储。�
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.1 | 2026-07-30 | 将 Designer 页面事实改为引用正式信息架构基线，动态实现范围回归 Atomic Task | 软件设计负责人 | 项目负责人 |
 | 1.0 | 2026-07-29 | 建立 Designer 会话、四层 seam、编辑、校验、预览发布和受控联机详细设计 | 软件设计负责人 | 项目负责人 |
