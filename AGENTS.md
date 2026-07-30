@@ -17,7 +17,7 @@ Huayan 是模型驱动工业应用平台，不是普通 SCADA/HMI。
 5. 当前 GitHub Issue 或 Pull Request
 6. 与修改范围直接相关的组件 README、代码、Schema 和已生效正式文档
 
-不得从归档文档、旧任务清单或 `docs/05-ai-project-os/` 领取工作。旧 AI 文档只作为迁移输入，长期规则必须迁入 `.agents/`。
+不得从归档文档、旧任务清单或任何已退出当前树的 AI 制度领取工作。`docs/05-ai-project-os/` 已在 #1047 下线，禁止恢复为规则、任务或阅读入口。
 
 ## 任务与 GitHub 红线
 
@@ -56,7 +56,7 @@ Huayan 是模型驱动工业应用平台，不是普通 SCADA/HMI。
 
 ## 文档规则
 
-- 文档体系治理以 `docs/manifest.yaml`、`tools/docs/rules.json` 和 `docs/zh-CN/00-文档治理/` 为迁移目标。
+- 文档体系治理以 `docs/manifest.yaml`、`tools/docs/rules.json` 和 `docs/zh-CN/00-文档治理/` 为当前唯一中央事实源。
 - 新的长期正式文档只能进入四语言目标结构或规定的代码旁位置。
 - 禁止向 `docs/00-project`～`07-release`、`docs/architecture` 和 `docs/huayan` 新增长期内容。
 - 读者可见状态必须使用文档所在语言。

@@ -11,6 +11,9 @@ endif()
 
 include(GNUInstallDirs)
 
+# Standard C++ services use Threads::Threads independently of Qt.
+find_package(Threads REQUIRED)
+
 if(DEFINED ENV{QTDIR})
     list(PREPEND CMAKE_PREFIX_PATH "$ENV{QTDIR}")
 elseif(WIN32 AND EXISTS "C:/Qt/6.8.3/mingw_64")

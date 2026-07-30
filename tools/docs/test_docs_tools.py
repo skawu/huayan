@@ -19,7 +19,7 @@ from inventory import (
     validate_ledger_coverage,
     validate_p0_coverage,
 )
-from validate_docs import changed_paths
+from validate_docs import changed_paths, validate_structure
 
 
 class InventoryTests(unittest.TestCase):
@@ -264,6 +264,31 @@ class InventoryTests(unittest.TestCase):
             )
             errors = validate_p0_coverage(path)
             self.assertTrue(any("必须同时有证据和缺口" in error for error in errors))
+
+
+class RetiredRootTests(unittest.TestCase):
+    def test_retired_root_is_rejected_without_strict_mode(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            retired = root / "docs/05-ai-project-os/README.md"
+            retired.parent.mkdir(parents=True)
+            retired.write_text("# Forbidden\n", encoding="utf-8")
+            for locale in ("zh-CN", "en-US", "de-DE", "ru-RU"):
+                (root / "docs" / locale).mkdir(parents=True)
+            rules = {
+                "locales": {
+                    "zh-CN": {"directories": []},
+                    "en-US": {"directories": []},
+                    "de-DE": {"directories": []},
+                    "ru-RU": {"directories": []},
+                },
+                "forbidden_path_fragments": [],
+                "legacy_roots": [],
+                "retired_roots": ["docs/05-ai-project-os"],
+            }
+            errors: list[str] = []
+            validate_structure(root, rules, errors, None, False)
+            self.assertTrue(any("已下线目录禁止重新出现" in error for error in errors))
 
 
 class ChangedPathsTests(unittest.TestCase):

@@ -6,24 +6,32 @@ document_type: category-index
 source_role: canonical
 normative_level: informative
 generation_mode: manual
-lifecycle_code: draft
-lifecycle: 草稿
-implementation_scope: target
-document_revision: "0.1"
+lifecycle_code: effective
+lifecycle: 已生效
+implementation_scope: current-and-target
+document_revision: "1.1"
 product_baseline: all
 owner: product-owner
-reviewers: []
+reviewers:
+  - requirements-owner
+  - architecture-owner
+  - ux-owner
 approver: project-owner
-approved_on: null
-effective_on: null
-last_reviewed: 2026-07-28
-review_due: 2027-01-28
+approved_on: 2026-07-29
+effective_on: 2026-07-29
+last_reviewed: 2026-07-29
+review_due: 2027-01-29
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: null
 source_commit: null
-supersedes: []
-trace_links: ["#932"]
+supersedes:
+  - docs/01-product/README.md
+  - docs/01-product/README_CN.md
+trace_links:
+  - "#932"
+  - "#986"
+  - "#988"
 generated_from: null
 ---
 
@@ -32,40 +40,59 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-DOC-CAT-02 | 0.1 | 草稿 | Huayan 全生命周期 |
+| HY-DOC-CAT-02 | 1.1 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 产品负责人 | 项目负责人 | — | 2026-07-28 |
+| 产品负责人 | 项目负责人 | 2026-07-29 | 2026-07-29 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
 
-回答 Huayan 为什么做、为谁做、由什么组成以及产品和业务边界是什么。
+提供 Huayan 产品定位、边界、角色、能力和场景/业务架构的统一入口，回答 Huayan 为什么做、为谁做、承担什么以及当前与目标能力如何区分。
 
 ## 适用范围
 
-覆盖定位、角色、能力、场景架构和业务架构。
+覆盖 L0 产品事实与 L1 场景业务入口。必须级软件需求、技术架构、实现细节和动态路线图分别进入需求、架构、设计与 GitHub 协作载体。
 
 ## 目标读者
 
-项目负责人、产品、业务、架构、市场和交付人员。
+项目负责人、产品与业务人员、需求与架构人员、体验设计人员、交付人员和生态扩展者。
 
-## 本类别内容
+## 已生效产品事实
 
-产品定义、产品边界、利益相关方、能力地图、场景定义和业务领域模型。
+- [Huayan 产品定义](Huayan产品定义.md)：平台定位、核心问题、价值、组成和产品原则。
+- [产品边界与非目标](产品边界与非目标.md)：平台责任、外部系统边界、SCADA/HMI 边界和需求准入。
+- [角色与利益相关方](角色与利益相关方.md)：核心用户、扩展角色、利益相关方和任务链。
+- [产品能力地图](产品能力地图.md)：稳定能力域、成熟度口径、当前基线和目标关系。
+
+上述四份文档共同闭环 P0-PROD，但每个事实主题仍只有一份 canonical 文档；摘要不得替代源文档。
+
+## 已生效场景与业务事实
+
+- [场景架构总览](场景架构总览.md)：场景定义、分类维度、生命周期、行业治理与准入。
+- [业务架构总览](业务架构总览.md)：端到端价值流、业务能力、业务对象及核心/行业/交付边界。
+
+上述两份文档闭环 P0-BIZ。旧 `docs/01-product/`、`docs/huayan/` 与归档材料只作为迁移输入，不承担当前产品或业务架构事实。
 
 ## 约束与限制
 
-Huayan 必须定义为模型驱动工业应用平台，不得降格为普通 SCADA/HMI。
+- Huayan 必须定义为模型驱动工业应用平台，不得降格为普通 SCADA/HMI。
+- 当前能力、目标能力和版本承诺必须分开；路线图、目录和构建目标不证明已经交付。
+- 本目录不得复制 ProjectDocument 字段、具体工程实例、服务细目或动态任务清单。
 
 ## 相关文档与追踪
 
 - [需求规格](../03-需求规格/README.md)
-- GitHub Issue #932
+- [系统架构](../04-系统架构/README.md)
+- [中文文档中心](../README.md)
+- `docs/manifest.yaml`
+- GitHub Issue #986
 
 ## 修订记录
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.1 | 2026-07-29 | 增加 P0-BIZ 场景与业务架构入口 | 产品负责人 | 项目负责人 |
+| 1.0 | 2026-07-29 | 建立四项 P0-PROD 唯一事实入口并隔离后续 P0-BIZ | 产品负责人 | 项目负责人 |
 | 0.1 | 2026-07-28 | 建立产品定义类别入口 | 文档治理负责人 | 待审核 |

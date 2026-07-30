@@ -12,4 +12,4 @@ Not implemented. V0.1 only supports single-process embedded backend.
 
 ## Reference
 
-- [Deployment Architecture](../../docs/03-architecture/deployment-architecture.md)
+- [Deployment Architecture](../../docs/zh-CN/04-系统架构/部署视图.md)
