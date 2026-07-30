@@ -1,0 +1,6 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="designer/qml/shell/HyDesignerShell.qml">HyDesignerShell.qml</file>
+        <file alias="designer/qml/workspaces/HyWorkspacePage.qml">../workspaces/HyWorkspacePage.qml</file>
+    </qresource>
+</RCC>
