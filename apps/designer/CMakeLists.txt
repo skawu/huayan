@@ -40,6 +40,7 @@ qt_add_executable(HuayanDesigner
     ../../services/hy-service-engineering-asset/src/AssetServiceImpl.h
     ../../services/hy-service-engineering-asset/src/AssetRepository.cpp
     ../../resources.qrc
+    qml/shell/designer_shell.qrc
 )
 
 target_include_directories(HuayanDesigner
@@ -119,8 +120,7 @@ huayan_deploy_qt_app(
 # 统一完成（cmake/package/QtDeploy.cmake），此处不再重复，避免双部署与
 # 引用未定义变量 huayan_designer_deploy_script 导致配置期报错。迁移自 #1117。
 
-# ── AT-01: Designer Alpha 设计系统 QML 状态矩阵测试与证据 ──
-# 注册允许的最小集成修改：仅新增独立测试目标，不改动现有 Designer 构建链路。
+# ── AT-01 / AT-02: Designer QML 状态、应用壳与路由契约测试 ──
 if(HUAYAN_BUILD_TESTS)
     find_package(Qt6 6.8 REQUIRED COMPONENTS QuickTest)
 
@@ -178,5 +178,24 @@ if(HUAYAN_BUILD_TESTS)
                 "$<TARGET_FILE_DIR:HuayanDesignerStateMatrixEvidence>/design-system-state-matrix.png"
         WORKING_DIRECTORY "${_ds_test_src}")
     set_tests_properties(Designer.DesignSystem.Evidence PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # 4) AT-02 应用壳契约：7 工作区、P01-P23 路由和工作区上下文恢复。
+    add_executable(HuayanDesignerShellContract
+        "${_ds_test_src}/tst_shell_contract.cpp"
+        ../../resources.qrc
+        qml/shell/designer_shell.qrc
+    )
+    target_link_libraries(HuayanDesignerShellContract PRIVATE
+        Qt6::Core
+        Qt6::Quick
+        Qt6::Qml
+        Qt6::QuickControls2
+        Qt6::QuickLayouts
+    )
+    add_test(NAME Designer.Shell.RouteContract
+        COMMAND HuayanDesignerShellContract
+        WORKING_DIRECTORY "${_ds_test_src}")
+    set_tests_properties(Designer.Shell.RouteContract PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
