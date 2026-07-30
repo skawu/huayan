@@ -145,7 +145,7 @@ class Orchestrator:
     ) -> Toolchain:
         host_os = platform.system().lower()
         if scope.qt_usage == "forbidden":
-            return self._resolve_stdcpp_toolchain(host_os, override, config)
+            return self._resolve_stdcpp_toolchain(host_os, override, config, recipe)
         kit = qt_kit_mod.discover_kit(
             repo, override, config, self.runner, host_os, recipe.kit_selector,
             probe=self.probe,
@@ -161,10 +161,19 @@ class Orchestrator:
         )
 
     def _resolve_stdcpp_toolchain(
-        self, host_os: str, override: override_mod.LocalOverride, config: config_mod.BuildSystemConfig
+        self,
+        host_os: str,
+        override: override_mod.LocalOverride,
+        config: config_mod.BuildSystemConfig,
+        recipe: Optional[config_mod.Recipe] = None,
     ) -> Toolchain:
         # For pure standard C++ scopes, anchor on the host compiler family.
-        if override.kit_selector:
+        # Honour an explicit recipe kitSelector (e.g. msvc2022_64 for a Windows
+        # MSVC backend-local run) before falling back to the local override or
+        # the platform default (mingw_64 on Windows, gcc_64 elsewhere).
+        if recipe and recipe.kit_selector and recipe.kit_selector != "host-auto":
+            kit_id = recipe.kit_selector
+        elif override.kit_selector:
             kit_id = override.kit_selector
         elif host_os == "windows":
             kit_id = "mingw_64"

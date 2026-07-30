@@ -82,6 +82,36 @@
       "pipeline": "release",
       "buildType": "Release",
       "kitSelector": "host-auto"
+    },
+    "release-msvc-backend-local": {
+      "scope": "backend-local",
+      "pipeline": "release",
+      "buildType": "Release",
+      "kitSelector": "msvc2022_64"
+    },
+    "release-msvc-designer": {
+      "scope": "designer",
+      "pipeline": "release",
+      "buildType": "Release",
+      "kitSelector": "msvc2022_64"
+    },
+    "release-msvc-runtime-minimal": {
+      "scope": "runtime-minimal",
+      "pipeline": "release",
+      "buildType": "Release",
+      "kitSelector": "msvc2022_64"
+    },
+    "release-msvc-desktop-core": {
+      "scope": "desktop-core",
+      "pipeline": "release",
+      "buildType": "Release",
+      "kitSelector": "msvc2022_64"
+    },
+    "release-msvc-full-platform": {
+      "scope": "full-platform",
+      "pipeline": "release",
+      "buildType": "Release",
+      "kitSelector": "msvc2022_64"
     }
   }
 }
