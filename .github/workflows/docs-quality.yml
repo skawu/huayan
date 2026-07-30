@@ -24,9 +24,11 @@ jobs:
         run: python -m unittest discover -s tools/docs -p "test_*.py"
 
       - name: 校验文档
+        env:
+          DOCS_CHANGED_BASE: ${{ github.event_name == 'push' && github.event.before || 'origin/main' }}
         run: |
           python tools/docs/render_control_header.py --check
-          python tools/docs/validate_docs.py --changed-base origin/main --strict-legacy
+          python tools/docs/validate_docs.py --changed-base "$DOCS_CHANGED_BASE" --strict-legacy
 
       - name: 生成并核对文档资产台账
         run: python tools/docs/inventory.py --check-ledger

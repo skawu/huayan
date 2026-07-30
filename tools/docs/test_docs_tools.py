@@ -314,6 +314,48 @@ class ChangedPathsTests(unittest.TestCase):
         self.git(root, "commit", "-m", "initial")
         return self.git(root, "rev-parse", "HEAD")
 
+    def test_retired_addition_root_allows_existing_tree_but_rejects_new_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.init_repo(root)
+            existing = root / "archive/services-legacy/source.py"
+            existing.parent.mkdir(parents=True)
+            existing.write_text("# historical source\n", encoding="utf-8")
+            self.git(root, "add", ".")
+            self.git(root, "commit", "-m", "add existing archive source")
+            base = self.git(root, "rev-parse", "HEAD")
+
+            rules = {
+                "locales": {
+                    "zh-CN": {"directories": []},
+                    "en-US": {"directories": []},
+                    "de-DE": {"directories": []},
+                    "ru-RU": {"directories": []},
+                },
+                "forbidden_path_fragments": [],
+                "legacy_roots": [],
+                "retired_roots": [],
+                "retired_addition_roots": ["archive"],
+            }
+            existing_errors: list[str] = []
+            validate_structure(root, rules, existing_errors, base, False)
+            self.assertFalse(
+                any("冻结历史根" in error for error in existing_errors),
+                existing_errors,
+            )
+
+            restored = root / "archive/user/user-manual-v1-outline.md"
+            restored.parent.mkdir(parents=True)
+            restored.write_text("# Restored legacy manual\n", encoding="utf-8")
+            self.git(root, "add", ".")
+            self.git(root, "commit", "-m", "restore legacy document")
+            errors: list[str] = []
+            validate_structure(root, rules, errors, base, False)
+            self.assertTrue(
+                any("不得向冻结历史根新增内容" in error for error in errors),
+                errors,
+            )
+
     def test_invalid_base_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
