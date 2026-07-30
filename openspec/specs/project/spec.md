@@ -89,7 +89,7 @@ New documents may only enter these directories:
 | `docs/01-product/` | Product positioning, business architecture |
 | `docs/02-roadmap/` | Roadmap, milestones, release gates |
 | `docs/03-architecture/` | Technical architecture, Runtime, Designer, models |
-| `docs/04-development/` | Build, test, security, CI, contribution |
+| `docs/zh-CN/07-开发指南/` | Build, test, security, CI, contribution |
 | `docs/05-ai-project-os/` | AI collaboration, worker specs, Batch |
 | `docs/06-design/` | UI/UX, design system, visual assets |
 | `docs/07-release/` | Release notes, checklists |
