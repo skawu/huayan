@@ -1,6 +1,6 @@
 name: 文档质量门禁
 
-# 台账覆盖校验枚举全仓文档资产，因此该工作流必须在所有 PR 和 main 推送上运行。
+# 文档结构、严格遗留路径与资产台账校验必须在所有 PR 和 main 推送上运行。
 on:
   pull_request:
   push:
@@ -26,13 +26,13 @@ jobs:
       - name: 校验文档
         run: |
           python tools/docs/render_control_header.py --check
-          python tools/docs/validate_docs.py --changed-base origin/main
+          python tools/docs/validate_docs.py --changed-base origin/main --strict-legacy
 
-      - name: 生成并核对迁移台账
+      - name: 生成并核对文档资产台账
         run: python tools/docs/inventory.py --check-ledger
 
-      - name: 保存迁移台账
+      - name: 保存文档资产台账
         uses: actions/upload-artifact@v4
         with:
-          name: documentation-migration-ledger
+          name: documentation-asset-ledger
           path: build/docs/migration-ledger.csv
