@@ -25,7 +25,8 @@
 > F3-C4：PR #1119 merged-main（d6c3e252）  
 > F3-C5：PR #1123 Draft（#1121）  
 > F3-C corrective：PR #1125 merged-main（b19d3442）  
-> F4：PR #1128 Draft（#1124）
+> F4：PR #1128 merged-main（461e7f6a）  
+> F5：PR #1132 Draft（#1131）
 
 ## 目标
 
