@@ -292,6 +292,9 @@
     "docs/06-design",
     "docs/07-release",
     "docs/huayan",
-    "docs/archive"
+    "docs/archive",
+    "docs/README_CN.md",
+    "docs/README_EN.md",
+    "docs/api"
   ]
 }
