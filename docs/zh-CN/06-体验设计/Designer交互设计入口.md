@@ -9,7 +9,7 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "1.0"
+document_revision: "1.1"
 product_baseline: all
 owner: ux-owner
 reviewers:
@@ -20,7 +20,7 @@ reviewers:
 approver: project-owner
 approved_on: 2026-07-29
 effective_on: 2026-07-29
-last_reviewed: 2026-07-29
+last_reviewed: 2026-07-30
 review_due: 2027-01-29
 classification: internal
 retention_class: product-lifecycle
@@ -38,11 +38,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-UX-DES-001 | 1.0 | 已生效 | Huayan 全生命周期 |
+| HY-UX-DES-001 | 1.1 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 体验设计负责人 | 项目负责人 | 2026-07-29 | 2026-07-29 |
+| 体验设计负责人 | 项目负责人 | 2026-07-29 | 2026-07-30 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -61,7 +61,7 @@ generated_from: null
 
 G2 冻结“工作区活动栏 → 上下文资源树 → 编辑器页签”三层导航；面板可折叠、可调整，不自由漂浮。新建工程先进入项目驾驶舱；继续开发恢复上下文；驾驶舱始终可访问。局部属性、Binding 和状态进入右侧检查器，复杂全局逻辑进入逻辑工作区。
 
-七个一级工作区承载九个功能域；具体名称/页面与版本实现状态由 #930 G1-G7 和版本证据引用，不在本入口复制第二份清单。
+七个一级工作区承载九个功能域；工作区名称、P01–P23 页面身份、主要任务和稳定实现投影以[Designer 信息架构与页面基线](Designer信息架构与页面基线.md)为唯一正式清单。版本实现状态仍由当前代码、测试及对应 Issue/PR 证据证明。
 
 ## 主流程
 
@@ -96,6 +96,7 @@ G3 冻结八阶段流程只用于首次配置和缺口修复，完成后回归�
 
 - [体验设计原则](体验设计原则.md)
 - [设计系统](设计系统.md)
+- [Designer 信息架构与页面基线](Designer信息架构与页面基线.md)
 - [Designer 架构](../04-系统架构/Designer架构.md)
 - [Designer 核心详细设计](../05-软件设计/Designer核心详细设计.md)
 - GitHub Issue #930、#1041
@@ -104,4 +105,5 @@ G3 冻结八阶段流程只用于首次配置和缺口修复，完成后回归�
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.1 | 2026-07-30 | 将七工作区和 P01–P23 页面清单切换到正式 canonical 基线 | 体验设计负责人 | 项目负责人 |
 | 1.0 | 2026-07-29 | 建立 G1-G7 Designer 交互唯一入口 | 体验设计负责人 | 项目负责人 |

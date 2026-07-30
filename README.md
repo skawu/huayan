@@ -64,15 +64,24 @@ schemas/*
 
 ## 从源码构建
 
-构建以 [统一构建使用指南](docs/zh-CN/07-开发指南/统一构建使用指南.md) 与当前 CMake 配置为准：
+构建以 [统一构建使用指南](docs/zh-CN/07-开发指南/统一构建使用指南.md) 和统一编排器为正式入口：
 
 ```bash
 git clone --recursive https://github.com/skawu/huayan.git
 cd huayan
-cmake -B build -G Ninja -DCMAKE_PREFIX_PATH=/path/to/Qt/6.8.3 -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel
-ctest --test-dir build --output-on-failure
+
+# Windows
+build.cmd doctor
+build.cmd dev
+build.cmd verify
+
+# Linux / macOS
+python3 tools/build/huayan_build.py doctor
+python3 tools/build/huayan_build.py dev
+python3 tools/build/huayan_build.py verify
 ```
+
+直接 CMake/Ninja/CTest 只用于受控兼容和问题定位，不是新的正式构建入口。
 
 ## 应用入口
 

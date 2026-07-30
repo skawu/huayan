@@ -1,5 +1,5 @@
 schema_version: "1.0"
-manifest_revision: "0.8"
+manifest_revision: "0.9"
 baseline: "skawu/huayan@461e7f6a67a46ae1af2cde7380b8adbde2d9552c"
 implementation_issue: "#932"
 architecture_phase_issue: "#942"
@@ -21,6 +21,7 @@ deployment_operations_phase_issue: "#1028"
 verification_release_phase_issue: "#1037"
 user_documentation_phase_issue: "#1039"
 ux_baseline_remediation_issue: "#1041"
+documentation_validation_issue: "#1151"
 migration_mode: false
 canonical_human_source_locale: zh-CN
 machine_sources:
@@ -449,6 +450,14 @@ topics:
     source_path: docs/zh-CN/06-体验设计/Designer交互设计入口.md
     lifecycle_code: effective
     canonical: true
+  - topic: experience-designer-information-architecture
+    doc_id: HY-UX-DES-002
+    source_path: docs/zh-CN/06-体验设计/Designer信息架构与页面基线.md
+    lifecycle_code: effective
+    canonical: true
+    trace_links:
+      - "#930"
+      - "#1151"
   - topic: experience-runtime-interaction
     doc_id: HY-UX-RT-001
     source_path: docs/zh-CN/06-体验设计/Runtime交互设计入口.md
