@@ -93,6 +93,31 @@ struct TagTemplateDefinition {
     std::string unit;
 };
 
+struct VariableDefinition {
+    std::string id;
+    std::string dataType;
+};
+
+struct MethodDefinition {
+    std::string id;
+    std::string name;
+    std::string permission;
+};
+
+struct StateMachineDefinition {
+    std::string id;
+    std::vector<std::string> states;
+};
+
+struct ObjectTypeDefinition {
+    std::string id;
+    std::string name;
+    std::string baseType;
+    std::vector<VariableDefinition> variables;
+    std::vector<MethodDefinition> methods;
+    std::string stateMachineRef;
+};
+
 struct KitDefinition {
     AssetId id;
     std::string name;
@@ -104,6 +129,9 @@ struct KitDefinition {
     std::vector<TagTemplateDefinition> tagTemplates;
     std::vector<std::string> alarmRules;
     std::vector<std::string> trendConfigs;
+    std::vector<ObjectTypeDefinition> objectTypes;
+    std::vector<MethodDefinition> methods;
+    std::vector<StateMachineDefinition> stateMachines;
 };
 
 struct TemplatePageDefinition {
