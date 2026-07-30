@@ -11,7 +11,8 @@
 > F2-A5：PR #1067 merged-main（7a38d727）  
 > F2-A6：PR #1070 merged-main（08acaa69）  
 > F2-A7：PR #1072 merged-main（0c023f36）  
-> F3-A1：PR #1074 Draft（#1073）
+> F3-A1：PR #1074 merged-main（814c0e48）  
+> F3-A2：Draft（#1075）
 
 ## 目标
 
