@@ -1,4 +1,4 @@
 ﻿source_path,file_type,size_bytes,sha256,source_zone,authority_state,disposition,target_category,target_path,canonical_topic,conflict_group,merge_sources,content_owner,approver,tracking_issue,migration_pr,validation_state,decision_state,reason
-docs/de-DE/README.md,md,1253,5fcaab380e359a83389f129c1e189b5dc065fe51453a0ed18a5f1f77dff39762,controlled-translation,derived-review,translation-review,,,,,,,,#932,,inventoried,pending,受控译文：核对源修订和翻译覆盖等级
-docs/en-US/README.md,md,1272,782f35b48008c406be0aa4dec989b154e5411dbf6e99278840a78c8b65eb1040,controlled-translation,derived-review,translation-review,,,,,,,,#932,,inventoried,pending,受控译文：核对源修订和翻译覆盖等级
-docs/ru-RU/README.md,md,1612,684f36e6bdbf70958c36fd83e098becff49855fbab700b6ea0d3a35f142fcd7d,controlled-translation,derived-review,translation-review,,,,,,,,#932,,inventoried,pending,受控译文：核对源修订和翻译覆盖等级
+docs/de-DE/README.md,md,1252,08db6468f96f593285ab59f5ae9d4dae85bc866464188810fa97e504cf284466,controlled-translation,derived-review,translation-review,,,,,,,,#1124,#1128,fact-verified,closed,F4 已切换为稳定入口并移除迁移态、旧路径或过期构建导航
+docs/en-US/README.md,md,1269,64c9d20992be6a948061b2deb320c55d4467ee7479554db1314df3cf0748d291,controlled-translation,derived-review,translation-review,,,,,,,,#1124,#1128,fact-verified,closed,F4 已切换为稳定入口并移除迁移态、旧路径或过期构建导航
+docs/ru-RU/README.md,md,1646,64564a99356da97938eaaf587731ade3f49cc860a3f2769a14526fb235c3ed5c,controlled-translation,derived-review,translation-review,,,,,,,,#1124,#1128,fact-verified,closed,F4 已切换为稳定入口并移除迁移态、旧路径或过期构建导航
