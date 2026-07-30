@@ -1,5 +1,5 @@
 schema_version: "1.0"
-manifest_revision: "0.7"
+manifest_revision: "0.8"
 baseline: "skawu/huayan@461e7f6a67a46ae1af2cde7380b8adbde2d9552c"
 implementation_issue: "#932"
 architecture_phase_issue: "#942"
@@ -10,6 +10,7 @@ scenario_business_phase_issue: "#988"
 requirements_phase_issue: "#992"
 architecture_views_phase_issue: "#994"
 core_subsystems_phase_issue: "#996"
+model_system_baseline_issue: "#1149"
 project_document_design_phase_issue: "#998"
 model_assets_design_phase_issue: "#1000"
 designer_core_design_phase_issue: "#1003"
@@ -308,6 +309,16 @@ topics:
     source_path: docs/zh-CN/04-系统架构/部署视图.md
     lifecycle_code: effective
     canonical: true
+  - topic: architecture-model-system
+    doc_id: HY-ARCH-MODEL-001
+    source_path: docs/zh-CN/04-系统架构/Huayan模型体系总体设计.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: architecture-model-system-map
+    doc_id: HY-ARCH-MAP-001
+    source_path: docs/zh-CN/04-系统架构/Huayan模型体系设计思维导图.md
+    lifecycle_code: effective
+    canonical: true
   - topic: architecture-model-driven-core
     doc_id: HY-ARCH-CORE-001
     source_path: docs/zh-CN/04-系统架构/模型驱动核心架构.md
@@ -341,6 +352,11 @@ topics:
   - topic: architecture-project-document-contract
     doc_id: ADR-HY-008
     source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-008-ProjectDocument持久化契约.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: architecture-model-system-baseline
+    doc_id: ADR-HY-009
+    source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-009-模型体系总体设计基线.md
     lifecycle_code: effective
     canonical: true
   - topic: deployment-operations-overview
