@@ -25,7 +25,7 @@ README_EN.md,md,2173,ea9667818a5fdc95ce276335b185361ea02a38c45671fe23eda76a9cb95
 SECURITY.md,md,10124,853737c1cd9a67d8dd2aa7f1ca745cd19f7c88d2431fa6509c4724cc11e041eb,code-adjacent,local-fact-review,entry-review,,,,,,,,#932,,inventoried,pending,仓库或组件入口：核对与中央文档的链接边界
 THIRD-PARTY-NOTICES.md,md,15187,1497787124206940cd16176fe3e21342538cf45a51c48078306995465d4d87d3,code-adjacent,local-fact-review,component-review,,,,,,,,#932,,inventoried,pending,代码旁文档：确认只描述组件局部事实
 apps/common/i18n/CMakeLists.txt,txt,532,0405cef0408486b9eb14391b1a530fe411c4b0044ff58d4bee1dfc295d03c4b3,code-adjacent,local-fact-review,component-review,,,,,,,,#932,,inventoried,pending,代码旁文档：确认只描述组件局部事实
-apps/designer/CMakeLists.txt,txt,4007,95c86bdf62aa51bf8dc3c0b5467158c806fe9f7499563c42c4a1b95e83454706,code-adjacent,local-fact-review,component-review,,,,,,,,#932,,inventoried,pending,代码旁文档：确认只描述组件局部事实
+apps/designer/CMakeLists.txt,txt,6842,cab8691eb93a439afd54eec4e6a2c8b5cfddda773d7ac887bb7f1797667b3e87,code-adjacent,local-fact-review,component-review,,,,,,,,#932,,inventoried,pending,代码旁文档：确认只描述组件局部事实
 apps/runtime/CMakeLists.txt,txt,3022,ad50b16d6293271137585351c5524752b271232222afde22fd66ff56041f6f66,code-adjacent,local-fact-review,component-review,,,,,,,,#932,,inventoried,pending,代码旁文档：确认只描述组件局部事实
 architecture-blueprint/SENIOR-DEV-TASK-PROMPTS.md,md,6811,d2c4756484d8118866e1f3844e6c390e91eb03bc151328cad539221e523e0fde,code-adjacent,local-fact-review,component-review,,,,,,,,#932,,inventoried,pending,代码旁文档：确认只描述组件局部事实
 archive/00-project/document-governance.md,md,3067,e9f3850f014a145f4307dc9166b1ad6ecf6c9e970068510f3aae5a3edc609ad7,code-adjacent,local-fact-review,component-review,,,,,,,,#932,,inventoried,pending,代码旁文档：确认只描述组件局部事实
