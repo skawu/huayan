@@ -14,7 +14,7 @@
     "description": { "type": "string" },
     "components": {
       "type": "array",
-      "items": { "type": "string", "minLength": 1 },
+      "items": { "$ref": "#/$defs/assetReference" },
       "uniqueItems": true
     },
     "tagTemplates": {
@@ -57,45 +57,20 @@
           "baseType": { "type": "string", "description": "继承的 OPC UA 对象类型标识，如 40223:Pumps" },
           "variables": {
             "type": "array",
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["id", "dataType"],
-              "properties": {
-                "id": { "type": "string" },
-                "dataType": { "type": "string" }
-              }
-            }
+            "items": { "$ref": "#/$defs/variableDefinition" }
           },
           "methods": {
             "type": "array",
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["id", "name"],
-              "properties": {
-                "id": { "type": "string" },
-                "name": { "type": "string" }
-              }
-            }
+            "items": { "$ref": "#/$defs/methodDefinition" }
           },
-          "stateMachineRef": { "type": "string", "description": "关联 stateMachines[].id" }
+          "stateMachineRef": { "type": "string", "minLength": 1, "description": "关联 stateMachines[].id" }
         }
       }
     },
     "methods": {
       "type": "array",
       "description": "套件级方法（操作命令），与 component.actions 对齐",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["id", "name"],
-        "properties": {
-          "id": { "type": "string" },
-          "name": { "type": "string" },
-          "permission": { "type": "string" }
-        }
-      }
+      "items": { "$ref": "#/$defs/methodDefinition" }
     },
     "stateMachines": {
       "type": "array",
@@ -108,10 +83,41 @@
           "id": { "type": "string", "minLength": 1 },
           "states": {
             "type": "array",
-            "items": { "type": "string" },
-            "minItems": 1
+            "items": { "type": "string", "minLength": 1 },
+            "minItems": 1,
+            "uniqueItems": true
           }
         }
+      }
+    }
+  },
+  "$defs": {
+    "assetReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "version": { "type": "string", "minLength": 1 }
+      }
+    },
+    "variableDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "dataType"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "dataType": { "type": "string", "minLength": 1 }
+      }
+    },
+    "methodDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "permission": { "type": "string" }
       }
     }
   }
