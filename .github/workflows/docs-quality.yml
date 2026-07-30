@@ -6,10 +6,9 @@ on:
   push:
     branches:
       - main
-      - docs/business-logic-engine-baseline
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   validate:
@@ -19,26 +18,7 @@ jobs:
       - name: 检出仓库
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref || github.ref }}
           fetch-depth: 0
-
-      - name: 临时刷新本分支的文档控制头与迁移台账
-        if: ${{ github.event_name == 'push' && github.ref_name == 'docs/business-logic-engine-baseline' && !contains(github.event.head_commit.message, '[docs-refresh]') }}
-        shell: bash
-        run: |
-          python tools/docs/render_control_header.py
-          python tools/docs/inventory.py --refresh-ledger \
-            --tracking-issue "#1148" \
-            --new-reason "将已确认的业务逻辑引擎能力整合到中文 canonical 文档体系"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs .github/documentation-restructuring/migration-ledger
-          if git diff --cached --quiet; then
-            echo "No governance refresh changes required."
-          else
-            git commit -m "docs: refresh control headers and ledger [docs-refresh]"
-            git push origin HEAD:docs/business-logic-engine-baseline
-          fi
 
       - name: 运行文档工具回归测试
         run: python -m unittest discover -s tools/docs -p "test_*.py"
