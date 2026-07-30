@@ -28,7 +28,9 @@ def find_cmake(
         candidate = override_path
     else:
         for name in ("cmake", "cmake3"):
-            found = shutil.which(name)
+            found = runner.find_program(name) if runner is not None else None
+            if not found:
+                found = shutil.which(name)
             if found:
                 candidate = found
                 break

@@ -32,11 +32,16 @@ def find_ninja(
     if override_path:
         candidate = override_path
     else:
-        candidate = (
-            shutil.which("ninja")
-            or shutil.which("ninja-build")
-            or find_in_dirs(("ninja", "ninja-build"), search_dirs)
-        )
+        candidate = None
+        for name in ("ninja", "ninja-build"):
+            found = runner.find_program(name) if runner is not None else None
+            if not found:
+                found = shutil.which(name)
+            if found:
+                candidate = found
+                break
+        if not candidate:
+            candidate = find_in_dirs(("ninja", "ninja-build"), search_dirs)
 
     if not candidate:
         raise BuildError(

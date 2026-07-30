@@ -11,6 +11,7 @@ that compilers emitting Chinese diagnostics do not crash the orchestrator.
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import time
 from dataclasses import dataclass, field
@@ -53,6 +54,14 @@ class Runner:
         capture: bool = True,
     ) -> CommandResult:
         raise NotImplementedError
+
+    def find_program(self, name: str) -> Optional[str]:
+        """Resolve a program path for tool discovery.
+
+        The default implementation uses ``PATH`` (``shutil.which``). Test
+        runners override this so discovery never depends on the host toolchain.
+        """
+        return shutil.which(name)
 
 
 class SubprocessRunner(Runner):
@@ -135,6 +144,22 @@ class FakeRunner(Runner):
             duration_ms=result.duration_ms,
             cwd=str(cwd) if cwd else None,
         )
+
+    def find_program(self, name: str) -> Optional[str]:
+        """Return a synthesized path when the runner has a canned response.
+
+        This lets ``find_compiler_for_kit`` / ``find_cmake`` / ``find_ninja``
+        resolve without any real toolchain on the host: a test that registers
+        a ``g++`` / ``cmake`` / ``ninja`` response makes discovery succeed.
+        """
+        from pathlib import Path as _Path
+
+        if name in self.responses:
+            return name
+        base = _Path(name).name
+        if base in self.responses:
+            return base
+        return None
 
 
 def run(

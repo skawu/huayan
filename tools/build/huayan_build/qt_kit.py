@@ -220,15 +220,31 @@ def find_compiler_for_kit(
     return _find_gcc_compiler(runner)
 
 
+def _locate_program(runner: proc_mod.Runner, names: tuple[str, ...]) -> Optional[str]:
+    """Resolve a program path via the injected runner first (so tests can fake
+    discovery without a real toolchain), falling back to ``shutil.which`` on the
+    real host. This decouples ``find_compiler_for_kit`` from the host PATH.
+    """
+    for name in names:
+        if runner is not None:
+            found = runner.find_program(name)
+            if found:
+                return found
+        found = shutil.which(name)
+        if found:
+            return found
+    return None
+
+
 def _find_gcc_compiler(runner: proc_mod.Runner) -> compiler_mod.Compiler:
-    path = shutil.which("g++") or shutil.which("gcc")
+    path = _locate_program(runner, ("g++", "gcc"))
     if not path:
         raise BuildError(BuildErrorCode.COMPILER_NOT_FOUND, "未找到 GCC (g++)。")
     return compiler_mod.discover_compiler(path, runner=runner, origin="system")
 
 
 def _find_clang_compiler(runner: proc_mod.Runner) -> compiler_mod.Compiler:
-    path = shutil.which("clang++") or shutil.which("clang")
+    path = _locate_program(runner, ("clang++", "clang"))
     if not path:
         raise BuildError(BuildErrorCode.COMPILER_NOT_FOUND, "未找到 Clang (clang++)。")
     return compiler_mod.discover_compiler(path, runner=runner, origin="system")
@@ -237,7 +253,7 @@ def _find_clang_compiler(runner: proc_mod.Runner) -> compiler_mod.Compiler:
 def _find_mingw_compiler(runner: proc_mod.Runner) -> compiler_mod.Compiler:
     # Prefer a MinGW g++ on PATH (x86_64-w64-mingw32-g++ or g++.exe in a mingw tree).
     for name in ("x86_64-w64-mingw32-g++.exe", "x86_64-w64-mingw32-g++", "g++.exe", "g++"):
-        path = shutil.which(name)
+        path = _locate_program(runner, (name,))
         if path and compiler_mod.detect_family_from_path(path) is compiler_mod.CompilerFamily.MINGW:
             return compiler_mod.discover_compiler(path, runner=runner, origin="system")
     raise BuildError(BuildErrorCode.COMPILER_NOT_FOUND, "未找到 MinGW 编译器。")
