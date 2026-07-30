@@ -71,7 +71,7 @@ The system SHALL define the V0.3.x series as the Designer Tools track, building 
 - **WHEN** V0.3.1.0 is delivered
 - **THEN** the system SHALL provide: professional canvas with drag-and-drop, undo/redo, layer management, and alignment grid
 - **THEN** the system SHALL provide: component registration, categorization, search, and property panel
-- **THEN** the system SHALL provide: binding visual editor with property panel, expression editing, and binding preview (852-line hi-fi design → see `docs/archive/design/binding-action-hifi-handoff.md`)
+- **THEN** the system SHALL provide: binding visual editor with property panel, expression editing, and binding preview
 - **THEN** the system SHALL provide: dirty state indicator and unsaved change prompt
 
 #### Scenario: V0.3.2.0 project management
@@ -130,7 +130,7 @@ The system SHALL define the V0.5.x series as the Runtime track, building industr
 - **WHEN** V0.5.2.0 is delivered
 - **THEN** the system SHALL support: Runtime action executor writing back to devices through the protocol gateway, enhanced action types, and alarm rule configuration, alarm list display, and alarm acknowledgment
 - **THEN** the system SHALL provide: Alarm Overlay (alarm-linked overlay layer)
-- **THEN** the system SHALL provide: action visual editor (Action UI Editor) with event-condition configuration, action parameter orchestration, and execution sequence preview — depends on V0.5.x EventFlow capability (see `docs/archive/epics/v1.1-eventflow.md`)
+- **THEN** the system SHALL provide: action visual editor (Action UI Editor) with event-condition configuration, action parameter orchestration, and execution sequence preview — depends on V0.5.x EventFlow capability
 
 #### Scenario: V0.5.3.0 historical data and diagnostics
 - **WHEN** V0.5.3.0 is delivered
