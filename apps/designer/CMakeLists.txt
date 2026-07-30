@@ -198,4 +198,24 @@ if(HUAYAN_BUILD_TESTS)
         WORKING_DIRECTORY "${_ds_test_src}")
     set_tests_properties(Designer.Shell.RouteContract PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # 5) AT-02 1920x1080 应用壳截图证据。
+    add_executable(HuayanDesignerShellEvidence
+        "${_ds_test_src}/shell_evidence_main.cpp"
+        ../../resources.qrc
+        qml/shell/designer_shell.qrc
+    )
+    target_link_libraries(HuayanDesignerShellEvidence PRIVATE
+        Qt6::Core
+        Qt6::Quick
+        Qt6::Qml
+        Qt6::QuickControls2
+        Qt6::QuickLayouts
+    )
+    add_test(NAME Designer.Shell.Evidence
+        COMMAND HuayanDesignerShellEvidence
+                "$<TARGET_FILE_DIR:HuayanDesignerShellEvidence>/designer-at02-shell-1920x1080.png"
+        WORKING_DIRECTORY "${_ds_test_src}")
+    set_tests_properties(Designer.Shell.Evidence PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
