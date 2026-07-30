@@ -7,16 +7,16 @@ description: >
   conventions, CTest and test requirements, CI pipeline and triggers, and
   local validation flow.
 change:
-  - docs/04-development/branch-and-pr-workflow.md
-  - docs/04-development/pr-merge-gate.md
-  - docs/04-development/naming-conventions.md
-  - docs/04-development/cmake-build-and-install.md
-  - docs/04-development/build-and-resource-layout.md
-  - docs/04-development/local-build-test-baseline.md
-  - docs/04-development/ci-workflow-guide.md
-  - docs/04-development/ci-cost-and-trigger-strategy.md
-  - docs/04-development/validation-evidence-policy.md
-  - docs/04-development/model-execution-rules.md
+  - .agents/rules/git-review-rules.md
+  - .agents/skills/pr/SKILL.md
+  - .agents/rules/qt-cmake-qml-rules.md
+  - docs/zh-CN/07-开发指南/统一构建使用指南.md
+  - docs/zh-CN/05-软件设计/构建系统设计.md
+  - docs/zh-CN/10-测试验收/验证与确认策略.md
+  - docs/zh-CN/07-开发指南/统一构建使用指南.md
+  - docs/zh-CN/05-软件设计/构建系统设计.md
+  - docs/zh-CN/10-测试验收/验证与确认策略.md
+  - AGENTS.md
   - AGENTS.md
 ---
 
@@ -457,15 +457,15 @@ Source: `model-execution-rules.md`, `branch-and-pr-workflow.md`.
 
 | Document | Purpose |
 |----------|---------|
-| `docs/04-development/branch-and-pr-workflow.md` | Branch strategy, PR workflow, lifecycle |
-| `docs/04-development/pr-merge-gate.md` | Merge gate rules, PR types, hard gates |
-| `docs/04-development/naming-conventions.md` | QML and C++ naming conventions |
-| `docs/04-development/cmake-build-and-install.md` | CMake build and install conventions |
-| `docs/04-development/build-and-resource-layout.md` | Build targets, resource layout, include policy |
-| `docs/04-development/local-build-test-baseline.md` | Local build and CTest minimum baseline |
-| `docs/04-development/ci-workflow-guide.md` | CI pipeline path classification and triggers |
-| `docs/04-development/ci-cost-and-trigger-strategy.md` | CI cost strategy and trigger discipline |
-| `docs/04-development/validation-evidence-policy.md` | Validation evidence active/archive policy |
-| `docs/04-development/model-execution-rules.md` | Model execution process rules and build chain |
-| `docs/04-development/repository-structure-v1-map.md` | Repository directory structure and `Hy*` naming |
+| `.agents/rules/git-review-rules.md` | Branch strategy, PR workflow, lifecycle |
+| `.agents/skills/pr/SKILL.md` | Merge gate rules, PR types, hard gates |
+| `.agents/rules/qt-cmake-qml-rules.md` | QML and C++ naming conventions |
+| `docs/zh-CN/07-开发指南/统一构建使用指南.md` | CMake build and install conventions |
+| `docs/zh-CN/05-软件设计/构建系统设计.md` | Build targets, resource layout, include policy |
+| `docs/zh-CN/10-测试验收/验证与确认策略.md` | Local build and CTest minimum baseline |
+| `docs/zh-CN/07-开发指南/统一构建使用指南.md` | CI pipeline path classification and triggers |
+| `docs/zh-CN/05-软件设计/构建系统设计.md` | CI cost strategy and trigger discipline |
+| `docs/zh-CN/10-测试验收/验证与确认策略.md` | Validation evidence active/archive policy |
+| `AGENTS.md` | Model execution process rules and build chain |
+| `docs/zh-CN/04-系统架构/ADR/ADR-HY-006-源码目录与进程边界.md` | Repository directory structure and `Hy*` naming |
 | `AGENTS.md` | Build/test commands, Qt/QML rules, completion definition |
