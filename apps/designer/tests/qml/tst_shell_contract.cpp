@@ -1,3 +1,4 @@
+#include <QByteArray>
 #include <QGuiApplication>
 #include <QMetaObject>
 #include <QObject>
