@@ -28,8 +28,10 @@
 > F3：completed（docs-unclassified 100/100；code-adjacent 470/470）  
 > F4：PR #1128 merged-main（461e7f6a）  
 > F5：PR #1133 merged-main（31a8f768）  
+> F5 corrective：PR #1135 merged-main（196f3e2）  
 > F5b：PR #1138 merged-main（65a3a521）  
-> F6：PR #1140 merged-main（5cf4432e）；completed（1192/1192 台账闭环）
+> F6：PR #1140 merged-main（5cf4432e）；control-only completion record  
+> F6 evidence corrective：PR #1144；合并后完成真实断链、无主项与重复事实源闭环
 
 ## 目标
 
