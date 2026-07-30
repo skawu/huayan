@@ -1,5 +1,7 @@
 # 遗留产品命名兼容性审查
 
+> Huayan 是模型驱动的工业应用平台。文档中出现的旧标识仅用于记录历史兼容性问题，不代表产品定位，也不得用于新增代码、目录、target、制品或文档命名。
+>
 > Status: draft
 > Maintainer: Project Owner
 > Last updated: 2026-07-29

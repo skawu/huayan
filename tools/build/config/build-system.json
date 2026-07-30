@@ -69,6 +69,18 @@
       "pipeline": "release",
       "buildType": "Release",
       "kitSelector": "host-auto"
+    },
+    "dev-backend-local": {
+      "scope": "backend-local",
+      "pipeline": "dev",
+      "buildType": "Debug",
+      "kitSelector": "host-auto"
+    },
+    "release-backend-local": {
+      "scope": "backend-local",
+      "pipeline": "release",
+      "buildType": "Release",
+      "kitSelector": "host-auto"
     }
   }
 }
