@@ -7,12 +7,12 @@ maintainer: Project Owner
 sources:
   - AGENTS.md
   - .agents/skills/security-buddy/SKILL.md
-  - docs/04-development/data-components-security-baseline.md
-  - docs/04-development/release-security-gate.md
-  - docs/04-development/runtime-external-access-boundary.md
-  - docs/04-development/SBOM_SPEC.md
-  - docs/04-development/DEPENDENCY_REVIEW.md
-  - docs/04-development/audit-system.md
+  - docs/zh-CN/08-安全合规/依赖与许可证基线.md
+  - docs/zh-CN/08-安全合规/安全开发生命周期规范.md
+  - docs/zh-CN/05-软件设计/Runtime核心详细设计.md
+  - docs/zh-CN/08-安全合规/依赖与许可证基线.md
+  - docs/zh-CN/08-安全合规/依赖与许可证基线.md
+  - docs/zh-CN/10-测试验收/验证与确认策略.md
 ---
 
 # Huayan Security & Compliance Specification
