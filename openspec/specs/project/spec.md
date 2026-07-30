@@ -1,7 +1,7 @@
 # Project & Governance
 
 > Domain: Project & Governance
-> Sources: `docs/00-project/`, `AGENTS.md`, `README.md`
+> Sources: `docs/zh-CN/00-文档治理/`, `AGENTS.md`, `README.md`
 
 ---
 
@@ -83,9 +83,17 @@ Each long-lived document must have a status header block:
 
 New central documents may only enter the thirteen governed categories under `docs/zh-CN/`. Controlled translations may enter `docs/en-US/`, `docs/de-DE/`, and `docs/ru-RU/` under the multilingual governance rules. `docs/archive/` is historical and read-only; it is not a current fact source. AI execution rules belong to `AGENTS.md` and `.agents/`, while component-local facts remain code-adjacent.
 
+Long-lived engineering content is classified by responsibility, not by the retired development root:
+
+| Responsibility | Governed category |
+|---|---|
+| Development, build, contribution and developer workflows | `docs/zh-CN/07-开发指南/` |
+| Security, dependency and compliance baselines | `docs/zh-CN/08-安全合规/` |
+| Test strategy, verification evidence and acceptance | `docs/zh-CN/10-测试验收/` |
+
 ### 2.5 Decision Records
 
-Key project decisions are recorded in `docs/00-project/decision-log.md`. Each entry includes date, decision description, and related Issue/PR reference. Task execution details belong in Issues, PRs, audit reports, and execution records.
+Cross-version architecture decisions are recorded in `docs/zh-CN/04-系统架构/ADR/`. Product, governance, release, and task-specific rulings remain in their approved canonical documents and owning GitHub Issues/PRs. Task execution details belong in Issues, PRs, audit reports, and execution records.
 
 ### 2.6 Documentation PR Requirements
 
