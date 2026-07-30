@@ -81,7 +81,7 @@ Each long-lived document must have a status header block:
 
 ### 2.4 Directory Boundaries
 
-New central documents may only enter the thirteen governed categories under `docs/zh-CN/`. Controlled translations may enter `docs/en-US/`, `docs/de-DE/`, and `docs/ru-RU/` under the multilingual governance rules. `docs/archive/` is historical and read-only; it is not a current fact source. AI execution rules belong to `AGENTS.md` and `.agents/`, while component-local facts remain code-adjacent.
+New central documents may only enter the thirteen governed categories under `docs/zh-CN/`. Controlled translations may enter `docs/en-US/`, `docs/de-DE/`, and `docs/ru-RU/` under the multilingual governance rules. Retired documentation is available only through Git and Issue/PR history; no archive directory is a current fact source or write target. AI execution rules belong to `AGENTS.md` and `.agents/`, while component-local facts remain code-adjacent.
 
 Long-lived engineering content is classified by responsibility, not by the retired development root:
 
