@@ -295,6 +295,7 @@
     "docs/archive",
     "docs/README_CN.md",
     "docs/README_EN.md",
-    "docs/api"
+    "docs/api",
+    "archive"
   ]
 }
