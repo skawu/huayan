@@ -14,7 +14,7 @@
 > F3-A1：PR #1074 merged-main（814c0e48）  
 > F3-A2：PR #1079 merged-main（ff5f7f49）  
 > F3-A3：PR #1081 merged-main（84ceeae9）  
-> F3-A4：PR pending Draft（#1085）
+> F3-A4：PR #1088 Draft（#1085）
 
 ## 目标
 
