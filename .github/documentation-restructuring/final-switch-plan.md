@@ -27,7 +27,7 @@
 > F3-C corrective：PR #1125 merged-main（b19d3442）  
 > F3：completed（docs-unclassified 100/100；code-adjacent 470/470）  
 > F4：PR #1128 merged-main（461e7f6a）  
-> F5：Issue #1130 / PR pending
+> F5：PR #1133 Draft（#1130）
 
 ## 目标
 
