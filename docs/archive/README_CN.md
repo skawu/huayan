@@ -1,6 +1,6 @@
 # Huayan Archive 目录
 
-> Status: canonical-draft
+> Status: historical-index
 > Language: CN
 > Maintainer: Project Owner
 > Last updated: 2026-05-21
@@ -39,10 +39,9 @@
 ## 与旧目录的迁移关系
 
 - `docs/archive/` 是 superseded 或历史材料在后续清理任务中的目标目录。
-- `docs/project-brain/`、`docs/epics/`、`docs/records/` 以及其他编号冲突目录仍属于迁移债务，需由后续任务决定归档、合并或删除。
-- 本任务只补齐 archive 顶层入口，不迁移任何现有历史文档。
+- 历史材料的归档位置由当前文档治理体系控制；进入 archive 后不得恢复当前或 canonical 权威。
 
 ## Archive 提醒
 
 - `docs/archive/` 下的所有内容都以追溯优先，绝不能当作当前事实源。
-- 如果你需要当前答案，应返回 `../README.md` 或 `docs/00-project/` 到 `docs/07-release/` 的目标目录入口。
+- 如果你需要当前答案，应返回 `../README.md`、`docs/zh-CN/` 中文正式体系或相应机器事实源。
