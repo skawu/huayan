@@ -27,8 +27,8 @@ def iter_markdown(root: Path, targets: list[str]) -> list[Path]:
 
 
 def is_archive_doc(path: Path) -> bool:
-    text_path = path.as_posix()
-    return "/archive/" in text_path or text_path.startswith("archive/") or text_path.startswith("docs/archive/")
+    """Return true only for the repository-level historical archive root."""
+    return path.as_posix().startswith("archive/")
 
 
 def check_file(path: Path) -> list[str]:
