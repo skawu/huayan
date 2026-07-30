@@ -17,7 +17,8 @@
 > F3-A4：PR #1087 merged-main（594f3dc3）  
 > F3-A5：PR #1093 merged-main（cfcc76a9）  
 > F3-B1：PR #1099 merged-main（4ae53622）  
-> F3-B1b：PR #1102 Draft（#1094）
+> F3-B1b：PR #1102 merged-main（eeaed14c）  
+> F3-B2：PR #1106 Draft（#1101）
 
 ## 目标
 
