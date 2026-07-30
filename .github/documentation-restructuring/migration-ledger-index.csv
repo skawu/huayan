@@ -1,7 +1,7 @@
 ﻿file,source_zone,row_count,sha256
-ledger-ai-governance-01.csv,ai-governance,66,a54601c54173a1774c69e1c29ccc42bafde6d6ea82323437bd6aabf0b6618fb2
+ledger-ai-governance-01.csv,ai-governance,66,cfd219d7ca84adcf70f7516b429c59bd4dc2b3c639412c5e68f45d87f0180665
 ledger-code-adjacent-01.csv,code-adjacent,250,5aa77971e2a5242ad5bbc3720a1bea9bf3530c78b8297641d5a4403417539274
-ledger-code-adjacent-02.csv,code-adjacent,220,63c4be388321f174694c8088488de589ed55fc5da811d1e5bc2a2d2f3572a31e
+ledger-code-adjacent-02.csv,code-adjacent,220,25f369121f3ff6ec7be6f3c831ab2c022a674b439c8da29bebd42e49ec44b661
 ledger-controlled-translation-01.csv,controlled-translation,3,274a96b2177f950cc3e3854a16649a75709c448ed0cf54ecb6e7e1cf417c9438
 ledger-docs-unclassified-01.csv,docs-unclassified,100,566c85c317988b46b41378097d56c944b7612f1323e2e4d7e5449f422d2fb760
 ledger-huayan-migration-input-01.csv,huayan-migration-input,101,c3060420344bb8031912c53475d7e1997db5436a96c007faeacf6a74ebffd141
