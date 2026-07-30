@@ -9,7 +9,7 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "1.2"
+document_revision: "1.3"
 product_baseline: all
 owner: architecture-owner
 reviewers: [requirements-owner, software-design-owner, operations-owner, qa-owner]
@@ -23,7 +23,7 @@ retention_class: product-lifecycle
 source_doc_id: null
 source_commit: null
 supersedes: []
-trace_links: ["#932", "#942", "#994", "#996", "#1149"]
+trace_links: ["#932", "#942", "#994", "#996", "#1149", "#1155"]
 generated_from: null
 ---
 
@@ -32,7 +32,7 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-DOC-CAT-04 | 1.2 | 已生效 | Huayan 全生命周期 |
+| HY-DOC-CAT-04 | 1.3 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
@@ -77,6 +77,7 @@ generated_from: null
 - [ADR-HY-007：服务能力、部署单元与成熟度目录](ADR/ADR-HY-007-服务能力与成熟度目录.md)
 - [ADR-HY-008：ProjectDocument 持久化契约与旧工程格式](ADR/ADR-HY-008-ProjectDocument持久化契约.md)
 - [ADR-HY-009：采用 Huayan 模型体系 V1.1 作为总体设计基线](ADR/ADR-HY-009-模型体系总体设计基线.md)
+- [ADR-HY-010：Kit 契约与内置资产唯一表示](ADR/ADR-HY-010-Kit契约与内置资产唯一表示.md)
 
 ## 阅读规则
 
@@ -94,12 +95,13 @@ generated_from: null
 
 - [需求规格](../03-需求规格/README.md)
 - [软件设计](../05-软件设计/README.md)
-- GitHub Issue #942、#994、#1149
+- GitHub Issue #942、#994、#1149、#1155
 
 ## 修订记录
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.3 | 2026-07-30 | 登记 ADR-HY-010，冻结 Kit 契约、版本引用与内置资产唯一表示 | 架构负责人 | 项目负责人 |
 | 1.2 | 2026-07-30 | 登记 Huayan 模型体系总体设计、配套思维导图和 ADR-HY-009 | 架构负责人 | 项目负责人 |
 | 1.1 | 2026-07-29 | 登记 C7 模型驱动核心、Designer、Runtime 与服务目录入口 | 架构负责人 | 项目负责人 |
 | 1.0 | 2026-07-29 | 建立七项 C6 架构视图并收敛系统架构入口 | 架构负责人 | 项目负责人 |
