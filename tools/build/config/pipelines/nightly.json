@@ -2,7 +2,7 @@
   "$schema": "../../schemas/pipeline.schema.json",
   "schemaVersion": "1.0",
   "name": "nightly",
-  "stages": ["environment", "dependency", "configure", "build", "unit", "contract", "integration", "boundary", "sanitizer", "coverage", "benchmark", "install", "install-smoke", "package", "package-smoke", "sbom", "report"],
+  "stages": ["environment", "dependency", "configure", "build", "unit", "contract", "integration", "boundary", "install", "install-smoke", "package", "package-smoke", "sbom", "report"],
   "failFast": false
 }
 

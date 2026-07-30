@@ -167,7 +167,7 @@ def write_dependency_report(repo: repo_mod.Repository, statuses: list[Dependency
     repo.reports_dir.mkdir(parents=True, exist_ok=True)
     out = repo.reports_dir / "dependency-report.json"
     ok = all(
-        (not s.required) or (s.present and s.commit_match is not False)
+        (not s.required) or (s.present and s.commit_match is True)
         for s in statuses
     )
     payload = {

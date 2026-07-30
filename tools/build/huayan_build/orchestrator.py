@@ -502,12 +502,12 @@ def _stage_build(ctx: Context, extra_cache=None):
 
 
 def _stage_unit(ctx: Context, extra_cache=None):
-    res = _run_tests(ctx, label="unit")
+    res = _run_tests(ctx)
     return res.ok, res.stdout[-3000:] + res.stderr[-2000:], [], _err_if(res, BuildErrorCode.TEST_FAILED)
 
 
 def _stage_integration(ctx: Context, extra_cache=None):
-    res = _run_tests(ctx, label="integration")
+    res = _run_tests(ctx)
     return res.ok, res.stdout[-3000:] + res.stderr[-2000:], [], _err_if(res, BuildErrorCode.TEST_FAILED)
 
 
@@ -660,7 +660,7 @@ def _stage_coverage(ctx: Context, extra_cache=None):
 
 
 def _stage_benchmark(ctx: Context, extra_cache=None):
-    res = _run_tests(ctx, label="benchmark")
+    res = _run_tests(ctx)
     return res.ok, res.stdout[-2000:] + res.stderr[-1000:], [], _err_if(res, BuildErrorCode.TEST_FAILED)
 
 
@@ -790,7 +790,13 @@ def _unpack(archive: Path, dest: Path) -> None:
     else:
         # tar.* / tgz / deb — use tar if available.
         if shutil.which("tar"):
-            subprocess.run(["tar", "xf", str(archive), "-C", str(dest)], check=False, capture_output=True)
+            res = subprocess.run(["tar", "xf", str(archive), "-C", str(dest)], check=False, capture_output=True)
+            if res.returncode != 0:
+                raise BuildError(
+                    BuildErrorCode.PACKAGE_FAILED,
+                    f"解包失败：{archive} -> {dest} (tar exited {res.returncode})",
+                    context={"stderr": res.stderr.decode("utf-8", errors="replace")[-500:]},
+                )
 
 
 def _generate_sbom(ctx: Context, out: Path) -> None:
@@ -804,7 +810,7 @@ def _generate_sbom(ctx: Context, out: Path) -> None:
             "component": {
                 "type": "application",
                 "name": "Huayan",
-                "version": ctx.config.required_qt_version,
+                "version": ctx.config.product_version,
             }
         },
         "components": [

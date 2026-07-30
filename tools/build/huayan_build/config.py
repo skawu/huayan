@@ -70,6 +70,7 @@ class KitPolicy:
 class BuildSystemConfig:
     schema_version: str
     required_qt_version: str
+    product_version: str
     minimum_cmake_version: str
     minimum_python_version: str
     cpp_standard: int
@@ -153,6 +154,7 @@ def load_build_system(repo: Repository) -> BuildSystemConfig:
     return BuildSystemConfig(
         schema_version=raw["schemaVersion"],
         required_qt_version=raw["requiredQtVersion"],
+        product_version=raw.get("productVersion", "0.0.0.0"),
         minimum_cmake_version=raw["minimumCMakeVersion"],
         minimum_python_version=raw["minimumPythonVersion"],
         cpp_standard=raw["cppStandard"],
