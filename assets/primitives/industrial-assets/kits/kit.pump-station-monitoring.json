@@ -6,8 +6,14 @@
   "scenario": "泵站监控",
   "description": "面向井下泵站、供液泵站、排水泵站的设备状态、指标、告警和趋势基础套件。",
   "components": [
-    "component.industrial.pump",
-    "component.industrial.metric-card"
+    {
+      "id": "component.industrial.pump",
+      "version": "0.1.0"
+    },
+    {
+      "id": "component.industrial.metric-card",
+      "version": "0.1.0"
+    }
   ],
   "tagTemplates": [
     {
@@ -42,9 +48,26 @@
     "pump.pressure.trend",
     "pump.flow.trend"
   ],
+  "methods": [
+    {
+      "id": "start",
+      "name": "启动",
+      "permission": "operator"
+    },
+    {
+      "id": "stop",
+      "name": "停止",
+      "permission": "operator"
+    },
+    {
+      "id": "reset",
+      "name": "复位",
+      "permission": "maintainer"
+    }
+  ],
   "objectTypes": [
     {
-      "id": "Pump",
+      "id": "objectType.industrial.pump",
       "name": "工业泵",
       "baseType": "40223:Pumps",
       "variables": [
@@ -54,17 +77,17 @@
         { "id": "flow", "dataType": "double" }
       ],
       "methods": [
-        { "id": "start", "name": "启动" },
-        { "id": "stop", "name": "停止" },
-        { "id": "reset", "name": "复位" }
+        { "id": "start", "name": "启动", "permission": "operator" },
+        { "id": "stop", "name": "停止", "permission": "operator" },
+        { "id": "reset", "name": "复位", "permission": "maintainer" }
       ],
-      "stateMachineRef": "pump-state"
+      "stateMachineRef": "pump.operating"
     }
   ],
   "stateMachines": [
     {
-      "id": "pump-state",
-      "states": ["Running", "Fault", "Idle"]
+      "id": "pump.operating",
+      "states": ["Stopped", "Starting", "Running", "Stopping", "Fault"]
     }
   ]
 }
