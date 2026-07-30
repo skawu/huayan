@@ -16,9 +16,9 @@ env:
 
 jobs:
   evidence:
-    name: 生成 1920x1080 状态矩阵证据（Windows）
-    runs-on: windows-latest
-    timeout-minutes: 60
+    name: 生成 1920x1080 状态矩阵证据（Linux Qt 6.8 + fonts-noto-cjk）
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -29,19 +29,29 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.HUAYAN_QT_VERSION }}
-          host: windows
+          host: linux
           target: desktop
-          arch: win64_msvc2022_64
+          arch: linux_gcc_64
           modules: qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
           cache: true
 
+      - name: Install build dependencies and CJK fonts
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build libgl1-mesa-dev libxcb-cursor0 libxkbcommon-dev fonts-noto-cjk
+          fc-list | grep -i noto | head -5
+
       - name: Configure
-        shell: pwsh
+        shell: bash
         run: >
-          cmake -B build
+          cmake -S . -B build-evidence -G Ninja
           -DCMAKE_BUILD_TYPE=Release
+          -DHUAYAN_BUILD_PLATFORM_CORE=ON
           -DHUAYAN_BUILD_CORE=ON
           -DHUAYAN_BUILD_GATEWAYS=OFF
+          -DHUAYAN_BUILD_SERVICE_SKELETONS=OFF
           -DHUAYAN_BUILD_REALTIME=OFF
           -DHUAYAN_BUILD_PROJECT_MGMT=OFF
           -DHUAYAN_BUILD_MODBUS=OFF
@@ -50,26 +60,24 @@ jobs:
           -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
 
       - name: Build evidence target
-        run: cmake --build build --config Release --target HuayanDesignerStateMatrixEvidence --parallel
+        run: cmake --build build-evidence --target HuayanDesignerStateMatrixEvidence --parallel 2
 
       - name: Run evidence renderer
-        shell: pwsh
+        shell: bash
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          $exe = Get-ChildItem -Recurse -Path build -Filter HuayanDesignerStateMatrixEvidence.exe | Select-Object -First 1
-          if (-not $exe) { throw "HuayanDesignerStateMatrixEvidence.exe not found" }
-          New-Item -ItemType Directory -Force -Path evidence-out | Out-Null
-          $out = (Resolve-Path evidence-out).Path + "\design-system-state-matrix.png"
-          Push-Location apps/designer/tests/qml
-          & $exe.FullName $out
-          if ($LASTEXITCODE -ne 0) { throw "evidence renderer exit code $LASTEXITCODE" }
-          Pop-Location
+          set -euo pipefail
+          exe=$(find build-evidence -type f -name HuayanDesignerStateMatrixEvidence | head -1)
+          test -n "$exe"
+          mkdir -p evidence-out
+          out="$(pwd)/evidence-out/design-system-state-matrix.png"
+          (cd apps/designer/tests/qml && "$GITHUB_WORKSPACE/$exe" "$out")
 
       - name: Verify 3 PNGs are 1920x1080
         shell: bash
         run: |
-          python - <<'PY'
+          python3 - <<'PY'
           import struct, sys, pathlib
           names = [
               "design-system-state-matrix.png",
