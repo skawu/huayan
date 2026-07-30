@@ -1,0 +1,10 @@
+{
+  "serviceName": "hy-service-storage-history",
+  "storage": {
+    "history": {
+      "storageRoot": "/userdata/huayan/storage/history",
+      "logLevel": "info"
+    }
+  },
+  "healthCheckEnabled": true
+}
