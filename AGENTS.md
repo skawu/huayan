@@ -17,7 +17,7 @@ Huayan 是模型驱动工业应用平台，不是普通 SCADA/HMI。
 5. 当前 GitHub Issue 或 Pull Request
 6. 与修改范围直接相关的组件 README、代码、Schema 和已生效正式文档
 
-不得从归档文档、旧任务清单或任何已退出当前树的 AI 制度领取工作。`docs/05-ai-project-os/` 已在 #1047 下线，禁止恢复为规则、任务或阅读入口。
+不得从归档文档、旧任务清单或任何 `tools/docs/rules.json` 已登记的 `retired_roots` 领取工作；这些路径禁止恢复为规则、任务或阅读入口。
 
 ## 任务与 GitHub 红线
 
@@ -51,14 +51,14 @@ Huayan 是模型驱动工业应用平台，不是普通 SCADA/HMI。
 1. 修改或新增 `.qml` 后必须检查 `resources.qrc` 和 `qmldir`。
 2. 修改启动链路后必须验证 QML import path、`rootObjects()`、错误页和启动日志。
 3. 修改 `CMakeLists.txt` 必须说明 target、source、resource 和原因。
-4. 构建与测试必须使用仓库正式入口；Issue #931 完成前使用当前 CMake/Ninja 命令，不得由 Agent 临时更换技术栈。
+4. 构建与测试必须使用 `docs/zh-CN/07-开发指南/统一构建使用指南.md` 与当前 CMake 配置，不得由 Agent 临时更换技术栈。
 5. 工具链缺失时必须输出诊断并失败，不得静默切换 Qt、编译器或构建方法。
 
 ## 文档规则
 
 - 文档体系治理以 `docs/manifest.yaml`、`tools/docs/rules.json` 和 `docs/zh-CN/00-文档治理/` 为当前唯一中央事实源。
 - 新的长期正式文档只能进入四语言目标结构或规定的代码旁位置。
-- 禁止向 `docs/00-project`～`07-release`、`docs/architecture` 和 `docs/huayan` 新增长期内容。
+- `tools/docs/rules.json` 登记的 `retired_roots` 禁止恢复或新增长期内容。
 - 读者可见状态必须使用文档所在语言。
 - 正式文档必须使用统一 YAML、文档控制表、正文外壳、专用骨架和修订记录。
 - 字段级事实以 `schemas/`、代码、CMake 和测试为准。
