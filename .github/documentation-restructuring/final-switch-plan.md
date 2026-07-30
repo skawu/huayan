@@ -28,7 +28,8 @@
 > F3：completed（docs-unclassified 100/100；code-adjacent 470/470）  
 > F4：PR #1128 merged-main（461e7f6a）  
 > F5：PR #1133 Draft（#1130）  
-> F5b：PR #1138 Draft（#1131）
+> F5b：PR #1138 merged-main（65a3a521）  
+> F6：Draft（#1137）
 
 ## 目标
 
