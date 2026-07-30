@@ -19,6 +19,14 @@ add_test(
         ${CMAKE_SOURCE_DIR}/assets/primitives/industrial-assets
         --report ${CMAKE_BINARY_DIR}/reports/builtin-asset-package.json
 )
-set_tests_properties(test_builtin_asset_package PROPERTIES
-    LABELS "assets;contract;offline"
+add_test(
+    NAME test_builtin_asset_package_fail_closed
+    COMMAND
+        ${Python3_EXECUTABLE}
+        ${CMAKE_SOURCE_DIR}/tests/assets/test_builtin_asset_package.py
+)
+set_tests_properties(
+    test_builtin_asset_package
+    test_builtin_asset_package_fail_closed
+    PROPERTIES LABELS "assets;contract;offline"
 )
