@@ -93,7 +93,7 @@ Long-lived engineering content is classified by responsibility, not by the retir
 
 ### 2.5 Decision Records
 
-Key project decisions are recorded in `docs/00-project/decision-log.md`. Each entry includes date, decision description, and related Issue/PR reference. Task execution details belong in Issues, PRs, audit reports, and execution records.
+Cross-version architecture decisions are recorded in `docs/zh-CN/04-系统架构/ADR/`. Product, governance, release, and task-specific rulings remain in their approved canonical documents and owning GitHub Issues/PRs. Task execution details belong in Issues, PRs, audit reports, and execution records.
 
 ### 2.6 Documentation PR Requirements
 
