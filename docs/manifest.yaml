@@ -1,5 +1,5 @@
 schema_version: "1.0"
-manifest_revision: "0.9"
+manifest_revision: "1.0"
 baseline: "skawu/huayan@461e7f6a67a46ae1af2cde7380b8adbde2d9552c"
 implementation_issue: "#932"
 architecture_phase_issue: "#942"
@@ -22,6 +22,7 @@ verification_release_phase_issue: "#1037"
 user_documentation_phase_issue: "#1039"
 ux_baseline_remediation_issue: "#1041"
 documentation_validation_issue: "#1151"
+asset_contract_alignment_issue: "#1155"
 migration_mode: false
 canonical_human_source_locale: zh-CN
 machine_sources:
@@ -360,6 +361,14 @@ topics:
     source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-009-模型体系总体设计基线.md
     lifecycle_code: effective
     canonical: true
+  - topic: architecture-kit-asset-contract
+    doc_id: ADR-HY-010
+    source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-010-Kit契约与内置资产唯一表示.md
+    lifecycle_code: effective
+    canonical: true
+    trace_links:
+      - "#1000"
+      - "#1155"
   - topic: deployment-operations-overview
     doc_id: HY-OPS-OVR-001
     source_path: docs/zh-CN/09-部署运维/部署运维总览.md
