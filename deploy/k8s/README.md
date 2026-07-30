@@ -302,5 +302,5 @@ k3s ctr images import /path/to/image.tar
 ## Reference
 
 - [Docker Compose topology](../../deploy/compose/docker-compose.yml)
-- [Deployment Architecture](../../docs/03-architecture/deployment-architecture.md)
-- [Architecture Overview](../../docs/03-architecture/runtime-frontend-backend-mqtt-architecture.md)
+- [Deployment Architecture](../../docs/zh-CN/04-系统架构/部署视图.md)
+- [Architecture Overview](../../docs/zh-CN/04-系统架构/Runtime架构.md)

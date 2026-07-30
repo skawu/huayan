@@ -213,11 +213,6 @@
     "retention_class"
   ],
   "legacy_roots": [
-    "docs/03-architecture",
-    "docs/04-development",
-    "docs/06-design",
-    "docs/07-release",
-    "docs/architecture",
     "docs/huayan"
   ],
   "forbidden_path_fragments": [
@@ -286,14 +281,17 @@
       "fixture",
       "fixtures"
     ],
-    "additional_formal_doc_roots": [
-      "docs/03-architecture"
-    ]
+    "additional_formal_doc_roots": []
   },
   "retired_roots": [
     "docs/05-ai-project-os",
     "docs/00-project",
     "docs/01-product",
-    "docs/02-roadmap"
+    "docs/02-roadmap",
+    "docs/03-architecture",
+    "docs/architecture",
+    "docs/04-development",
+    "docs/06-design",
+    "docs/07-release"
   ]
 }

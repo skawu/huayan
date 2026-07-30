@@ -1,0 +1,12 @@
+{
+  "serviceName": "hy-service-adapter-mqtt",
+  "adapter": {
+    "mqtt": {
+      "brokerHost": "",
+      "brokerPort": 1883,
+      "reconnectIntervalSec": 10,
+      "logLevel": "info"
+    }
+  },
+  "healthCheckEnabled": true
+}
