@@ -31,7 +31,8 @@
 > F5 corrective：PR #1135 merged-main（196f3e2）  
 > F5b：PR #1138 merged-main（65a3a521）  
 > F6：PR #1140 merged-main（5cf4432e）；control-only completion record  
-> F6 evidence corrective：PR #1144；合并后完成真实断链、无主项与重复事实源闭环
+> F6 evidence corrective：PR #1144 merged-main（a62e8fc4）；真实断链、无主项与重复事实源已闭环  
+> F6 P1 residual corrective：PR #1143；合并后移除回流快照、台账外旧文档与孤立元数据
 
 ## 目标
 
