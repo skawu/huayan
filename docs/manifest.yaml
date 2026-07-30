@@ -20,7 +20,7 @@ deployment_operations_phase_issue: "#1028"
 verification_release_phase_issue: "#1037"
 user_documentation_phase_issue: "#1039"
 ux_baseline_remediation_issue: "#1041"
-migration_mode: true
+migration_mode: false
 canonical_human_source_locale: zh-CN
 machine_sources:
   - schemas/
@@ -35,7 +35,7 @@ governance_invariants:
 locales:
   zh-CN:
     role: canonical
-    status: building
+    status: stable
   en-US:
     role: derived
     status: prepared
@@ -45,10 +45,6 @@ locales:
   ru-RU:
     role: derived
     status: prepared
-legacy_roots:
-  policy: migration-input-only
-  additions_forbidden: true
-  paths: []
 topics:
   - topic: document-system-restructuring-plan
     doc_id: HY-DOC-GOV-001
