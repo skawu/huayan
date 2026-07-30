@@ -10,7 +10,7 @@
 > F2-A4：PR #1064 merged-main（b4a42be）  
 > F2-A5：PR #1067 merged-main（7a38d727）  
 > F2-A6：PR #1070 merged-main（08acaa69）  
-> F2-A7：#1071 执行中
+> F2-A7：PR #1072 Draft（#1071）
 
 ## 目标
 
