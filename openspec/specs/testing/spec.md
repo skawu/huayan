@@ -429,12 +429,13 @@ Release validation is governed by the Release Process spec. Key evidence types:
 
 ### 9.4 Validation Evidence Policy
 
-From `docs/zh-CN/10-测试验收/验证与确认策略.md`:
+The canonical policy is `docs/zh-CN/10-测试验收/验证与确认策略.md`:
 
-- **Active evidence**: Keep the latest validation set for the current active page family and the latest smoke test evidence active
-- **Archive evidence**: Move superseded rounds, old screenshots, and duplicate groups to `docs/validation/archive/`
-- **Per-round rule**: Each new validation round should identify which evidence stays active and which can be archived
-- **Governance action**: If no archival move is made, note `Governance action: archive review completed, no move this round`
+- Release-blocking conclusions must trace from L6 evidence to applicable requirements or an explicit governance, regulatory, or release constraint.
+- Evidence must identify the version, commit or artifact digest, supported environment, result status, deviations, known risks, and owning Issue/PR or release record.
+- Missing, blocked, infrastructure-failed, unexecuted, or untraceable evidence must not be reported as passed.
+- Reruns retain the original failure and the associated fix or environment explanation.
+- Storage paths, retention periods, and archive moves are version-bound controls; this OpenSpec does not invent a fixed `docs/validation/archive/` lifecycle.
 
 ---
 
