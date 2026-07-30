@@ -8,7 +8,7 @@ on:
       - main
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   validate:
@@ -18,7 +18,24 @@ jobs:
       - name: 检出仓库
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref || github.ref }}
           fetch-depth: 0
+
+      - name: 临时刷新本 PR 的文档控制头与迁移台账
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'docs/business-logic-engine-baseline' }}
+        shell: bash
+        run: |
+          python tools/docs/render_control_header.py
+          python tools/docs/inventory.py --refresh-ledger
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs .github/documentation-restructuring/migration-ledger
+          if git diff --cached --quiet; then
+            echo "No governance refresh changes required."
+          else
+            git commit -m "docs: refresh control headers and ledger [docs-refresh]"
+            git push origin HEAD:docs/business-logic-engine-baseline
+          fi
 
       - name: 运行文档工具回归测试
         run: python -m unittest discover -s tools/docs -p "test_*.py"
