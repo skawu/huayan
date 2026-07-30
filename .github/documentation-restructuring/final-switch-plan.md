@@ -27,8 +27,9 @@
 > F3-C corrective：PR #1125 merged-main（b19d3442）  
 > F3：completed（docs-unclassified 100/100；code-adjacent 470/470）  
 > F4：PR #1128 merged-main（461e7f6a）  
-> F5：PR #1133 Draft（#1130）  
-> F5b：PR #1138 Draft（#1131）
+> F5：PR #1133 merged-main（31a8f768）  
+> F5b：PR #1138 merged-main（65a3a521）  
+> F6：in-progress（#1137；1192/1192 台账已闭环，终验通过待合并）
 
 ## 目标
 
