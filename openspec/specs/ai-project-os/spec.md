@@ -123,7 +123,7 @@ Adapt the universal AI Project OS Core to Huayan's repository, technology stack,
 | Validation | Local build, CTest, smoke, encoding check, CI classification | Local validation preferred in private repo phase |
 | Review | PR Review, Worker self-review, OMO review | Review does not equal Owner Gate |
 | Gate | Owner Gate | Product, architecture, security, release, final acceptance |
-| Record | GitHub Issue/PR comments, docs/archive/audits, docs/archive/records | Process records do not replace fact sources |
+| Record | GitHub Issue/PR comments, Actions artifacts, GitHub Release records | Process records do not replace fact sources |
 
 ### 2.3 Huayan Technology Mainline
 
