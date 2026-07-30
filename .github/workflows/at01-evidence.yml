@@ -1,0 +1,98 @@
+# 一次性 workflow：仅用于 AT-01（Issue #990 / PR #1018）视觉证据 artifact 生成。
+# artifact 上传后本文件将在后续提交中删除，最终 PR diff 不保留本文件。
+name: AT-01 视觉证据
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/930-at-01-designer-design-system]
+    paths: ['.github/workflows/at01-evidence.yml']
+
+permissions:
+  contents: read
+
+env:
+  HUAYAN_QT_VERSION: '6.8.3'
+
+jobs:
+  evidence:
+    name: 生成 1920x1080 状态矩阵证据（Windows）
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.HUAYAN_QT_VERSION }}
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          modules: qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
+          cache: true
+
+      - name: Configure
+        shell: pwsh
+        run: >
+          cmake -B build
+          -DCMAKE_BUILD_TYPE=Release
+          -DHUAYAN_BUILD_CORE=ON
+          -DHUAYAN_BUILD_GATEWAYS=OFF
+          -DHUAYAN_BUILD_REALTIME=OFF
+          -DHUAYAN_BUILD_PROJECT_MGMT=OFF
+          -DHUAYAN_BUILD_MODBUS=OFF
+          -DHUAYAN_BUILD_MQTT=OFF
+          -DHUAYAN_BUILD_TESTS=ON
+          -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
+
+      - name: Build evidence target
+        run: cmake --build build --config Release --target HuayanDesignerStateMatrixEvidence --parallel
+
+      - name: Run evidence renderer
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          $exe = Get-ChildItem -Recurse -Path build -Filter HuayanDesignerStateMatrixEvidence.exe | Select-Object -First 1
+          if (-not $exe) { throw "HuayanDesignerStateMatrixEvidence.exe not found" }
+          New-Item -ItemType Directory -Force -Path evidence-out | Out-Null
+          $out = (Resolve-Path evidence-out).Path + "\design-system-state-matrix.png"
+          Push-Location apps/designer/tests/qml
+          & $exe.FullName $out
+          if ($LASTEXITCODE -ne 0) { throw "evidence renderer exit code $LASTEXITCODE" }
+          Pop-Location
+
+      - name: Verify 3 PNGs are 1920x1080
+        shell: bash
+        run: |
+          python - <<'PY'
+          import struct, sys, pathlib
+          names = [
+              "design-system-state-matrix.png",
+              "design-system-state-matrix-textfield.png",
+              "design-system-state-matrix-selpressed.png",
+          ]
+          ok = True
+          for n in names:
+              p = pathlib.Path("evidence-out") / n
+              if not p.exists():
+                  print("MISSING:", p); ok = False; continue
+              d = p.read_bytes()
+              w, h = struct.unpack(">II", d[16:24])
+              print(n, w, "x", h, len(d), "bytes")
+              if (w, h) != (1920, 1080):
+                  print("BAD SIZE:", n); ok = False
+          sys.exit(0 if ok else 1)
+          PY
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: at01-design-system-evidence-${{ github.sha }}
+          path: evidence-out/*.png
+          if-no-files-found: error
+          retention-days: 30
