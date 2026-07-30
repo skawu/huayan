@@ -9,3 +9,16 @@ target_compile_options(test_asset_registry_smoke PRIVATE
 )
 
 add_test(NAME test_asset_registry_smoke COMMAND test_asset_registry_smoke)
+
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(
+    NAME test_builtin_asset_package
+    COMMAND
+        ${Python3_EXECUTABLE}
+        ${CMAKE_SOURCE_DIR}/tools/assets/validate_builtin_asset_package.py
+        ${CMAKE_SOURCE_DIR}/assets/primitives/industrial-assets
+        --report ${CMAKE_BINARY_DIR}/reports/builtin-asset-package.json
+)
+set_tests_properties(test_builtin_asset_package PROPERTIES
+    LABELS "assets;contract;offline"
+)
