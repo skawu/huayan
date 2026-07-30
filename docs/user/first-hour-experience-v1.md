@@ -1,1 +1,0 @@
-First hour experience guide
