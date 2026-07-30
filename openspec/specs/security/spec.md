@@ -43,7 +43,7 @@ Primary domains:
 | Never commit API keys, tokens, certificates, passwords, production configuration, or customer data | Mandatory pre-commit check; security-buddy scans git diff |
 | Environment variable templates and placeholder config files are allowed | Use `***` or `your-xxx-here` placeholders |
 | `.env` files must not be tracked in git | `.env` must be in `.gitignore` |
-| Examples and tests must use mock or placeholder values only | See docs/zh-CN/08-安全合规/安全开发生命周期规范.md §8 for allowed placeholders |
+| Examples and tests must use mock or placeholder values only | See docs/zh-CN/08-安全合规/安全开发生命周期规范.md for allowed placeholders |
 
 ### 2.2 Owner Gate Security Boundary
 
@@ -51,14 +51,14 @@ Primary domains:
 
 | Gate Item | Authority | Source |
 |---|---|---|
-| MCP server installation or enablement | Owner Gate required | AGENTS.md §安全边界 |
-| Credential or secret access outside environment variables | Owner Gate required | AGENTS.md §安全边界 |
-| Webhook registration or modification | Owner Gate required | AGENTS.md §安全边界 |
-| Network permission changes (new outbound/inbound) | Owner Gate required | AGENTS.md §安全边界 |
-| External Skill or Plugin evaluation or use | Owner Gate required before use | AGENTS.md §安全边界 |
-| Worker adding external tools to project default config | Prohibited | AGENTS.md §安全边界 |
-| AGPL component evaluation for integration | Owner Gate required | docs/zh-CN/08-安全合规/依赖与许可证基线.md §5 |
-| TDengine client direct linking | Owner Gate required if copyleft risk | docs/zh-CN/08-安全合规/安全开发生命周期规范.md §3 |
+| MCP server installation or enablement | Owner Gate required | AGENTS.md（安全与依赖红线） |
+| Credential or secret access outside environment variables | Owner Gate required | AGENTS.md（安全与依赖红线） |
+| Webhook registration or modification | Owner Gate required | AGENTS.md（安全与依赖红线） |
+| Network permission changes (new outbound/inbound) | Owner Gate required | AGENTS.md（安全与依赖红线） |
+| External Skill or Plugin evaluation or use | Owner Gate required before use | AGENTS.md（安全与依赖红线） |
+| Worker adding external tools to project default config | Prohibited | AGENTS.md（安全与依赖红线） |
+| AGPL component evaluation for integration | Owner Gate required | docs/zh-CN/08-安全合规/依赖与许可证基线.md |
+| TDengine client direct linking | Owner Gate required if copyleft risk | docs/zh-CN/08-安全合规/安全开发生命周期规范.md |
 
 ### 2.3 AI Agent Security Boundary
 
@@ -67,11 +67,11 @@ Primary domains:
 | Rule | Source |
 |---|---|
 | Workers must not enable MCP, hooks, webhooks, external Skill Pack, auto-fix loop, auto-merge, or auto-close by default | AGENTS.md |
-| Workers must not commit API keys, tokens, credentials, private package URLs, or production connection strings | docs/zh-CN/08-安全合规/依赖与许可证基线.md §11 |
-| Workers must not add dependencies without reading docs/zh-CN/08-安全合规/依赖与许可证基线.md | docs/zh-CN/08-安全合规/依赖与许可证基线.md §11 |
-| Workers must not claim dependency review passed without evidence | docs/zh-CN/08-安全合规/依赖与许可证基线.md §11 |
-| Workers must not bypass Owner Gate for high-risk dependencies | docs/zh-CN/08-安全合规/依赖与许可证基线.md §11 |
-| Workers must not hide high-risk dependencies in examples, scripts, or generated files | docs/zh-CN/08-安全合规/依赖与许可证基线.md §9 |
+| Workers must not commit API keys, tokens, credentials, private package URLs, or production connection strings | docs/zh-CN/08-安全合规/依赖与许可证基线.md |
+| Workers must not add dependencies without reading docs/zh-CN/08-安全合规/依赖与许可证基线.md | docs/zh-CN/08-安全合规/依赖与许可证基线.md |
+| Workers must not claim dependency review passed without evidence | docs/zh-CN/08-安全合规/依赖与许可证基线.md |
+| Workers must not bypass Owner Gate for high-risk dependencies | docs/zh-CN/08-安全合规/依赖与许可证基线.md |
+| Workers must not hide high-risk dependencies in examples, scripts, or generated files | docs/zh-CN/08-安全合规/依赖与许可证基线.md |
 
 ## 3. OWASP Guidelines Application
 
@@ -500,27 +500,27 @@ If any item fails, the PR must be blocked, split, or escalated through Owner Gat
 
 | Rule | Source |
 |---|---|
-| Update SBOM rules when adding, removing, or changing dependencies | docs/zh-CN/08-安全合规/依赖与许可证基线.md §9 |
-| Distinguish external service from bundled dependency | docs/zh-CN/08-安全合规/依赖与许可证基线.md §9 |
-| Read docs/zh-CN/08-安全合规/依赖与许可证基线.md before adding dependencies | docs/zh-CN/08-安全合规/依赖与许可证基线.md §11 |
-| Search repository for existing dependency records | docs/zh-CN/08-安全合规/依赖与许可证基线.md §11 |
-| Classify dependency and license before use | docs/zh-CN/08-安全合规/依赖与许可证基线.md §11 |
-| Use `blocked` or `needs-owner-gate` when license or security status is unclear | docs/zh-CN/08-安全合规/依赖与许可证基线.md §11 |
-| Avoid modifying business code in same PR as dependency governance unless Issue explicitly allows | docs/zh-CN/08-安全合规/依赖与许可证基线.md §11 |
+| Update SBOM rules when adding, removing, or changing dependencies | docs/zh-CN/08-安全合规/依赖与许可证基线.md |
+| Distinguish external service from bundled dependency | docs/zh-CN/08-安全合规/依赖与许可证基线.md |
+| Read docs/zh-CN/08-安全合规/依赖与许可证基线.md before adding dependencies | docs/zh-CN/08-安全合规/依赖与许可证基线.md |
+| Search repository for existing dependency records | docs/zh-CN/08-安全合规/依赖与许可证基线.md |
+| Classify dependency and license before use | docs/zh-CN/08-安全合规/依赖与许可证基线.md |
+| Use `blocked` or `needs-owner-gate` when license or security status is unclear | docs/zh-CN/08-安全合规/依赖与许可证基线.md |
+| Avoid modifying business code in same PR as dependency governance unless Issue explicitly allows | docs/zh-CN/08-安全合规/依赖与许可证基线.md |
 
 ### 13.2 Prohibited Actions
 
 | Action | Source |
 |---|---|
-| Commit API keys, tokens, credentials, private package URLs, or production connection strings | docs/zh-CN/08-安全合规/依赖与许可证基线.md §11 |
-| Vendor third-party code without recording source and license | docs/zh-CN/08-安全合规/依赖与许可证基线.md §11 |
-| Add Qt modules without module-level license review | docs/zh-CN/08-安全合规/依赖与许可证基线.md §11 |
-| Claim dependency review passed without evidence | docs/zh-CN/08-安全合规/依赖与许可证基线.md §11 |
-| Bypass Owner Gate for high-risk dependencies | docs/zh-CN/08-安全合规/依赖与许可证基线.md §11 |
-| Use SBOM generation as permission to add a dependency | docs/zh-CN/08-安全合规/依赖与许可证基线.md §9 |
-| Hide high-risk dependencies in examples, scripts, or generated files | docs/zh-CN/08-安全合规/依赖与许可证基线.md §9 |
-| Mark GPL-only, Commercial-only, AGPL, or unknown-license components as accepted without Owner Gate | docs/zh-CN/08-安全合规/依赖与许可证基线.md §9 |
-| Commit generated SBOM files with local absolute paths, private package URLs, secrets, or machine-specific data | docs/zh-CN/08-安全合规/依赖与许可证基线.md §9 |
+| Commit API keys, tokens, credentials, private package URLs, or production connection strings | docs/zh-CN/08-安全合规/依赖与许可证基线.md |
+| Vendor third-party code without recording source and license | docs/zh-CN/08-安全合规/依赖与许可证基线.md |
+| Add Qt modules without module-level license review | docs/zh-CN/08-安全合规/依赖与许可证基线.md |
+| Claim dependency review passed without evidence | docs/zh-CN/08-安全合规/依赖与许可证基线.md |
+| Bypass Owner Gate for high-risk dependencies | docs/zh-CN/08-安全合规/依赖与许可证基线.md |
+| Use SBOM generation as permission to add a dependency | docs/zh-CN/08-安全合规/依赖与许可证基线.md |
+| Hide high-risk dependencies in examples, scripts, or generated files | docs/zh-CN/08-安全合规/依赖与许可证基线.md |
+| Mark GPL-only, Commercial-only, AGPL, or unknown-license components as accepted without Owner Gate | docs/zh-CN/08-安全合规/依赖与许可证基线.md |
+| Commit generated SBOM files with local absolute paths, private package URLs, secrets, or machine-specific data | docs/zh-CN/08-安全合规/依赖与许可证基线.md |
 
 ## 14. Reference Mapping
 
@@ -528,7 +528,7 @@ If any item fails, the PR must be blocked, split, or escalated through Owner Gat
 
 | Spec Section | Primary Source |
 |---|---|
-| §2 Security Boundaries | AGENTS.md §安全边界 |
+| §2 Security Boundaries | AGENTS.md（安全与依赖红线） |
 | §3 OWASP Guidelines | security-buddy SKILL.md |
 | §4 Code Security Review | security-buddy SKILL.md |
 | §5 Dependency License Policy | docs/zh-CN/08-安全合规/依赖与许可证基线.md |
@@ -538,5 +538,5 @@ If any item fails, the PR must be blocked, split, or escalated through Owner Gat
 | §9 Runtime External Access | docs/zh-CN/05-软件设计/Runtime核心详细设计.md |
 | §10 SBOM Specification | docs/zh-CN/08-安全合规/依赖与许可证基线.md |
 | §11 Release Security Gate | docs/zh-CN/08-安全合规/安全开发生命周期规范.md |
-| §12 PR Review Checklist | docs/zh-CN/05-软件设计/Runtime核心详细设计.md §9, security-buddy SKILL.md |
-| §13 AI Worker Rules | docs/zh-CN/08-安全合规/依赖与许可证基线.md, docs/zh-CN/08-安全合规/依赖与许可证基线.md |
+| §12 PR Review Checklist | docs/zh-CN/05-软件设计/Runtime核心详细设计.md, security-buddy SKILL.md |
+| §13 AI Worker Rules | docs/zh-CN/08-安全合规/依赖与许可证基线.md |
