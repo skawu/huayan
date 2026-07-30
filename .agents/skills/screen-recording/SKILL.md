@@ -25,9 +25,9 @@ description: Record and produce technical screen recordings of Huayan Runtime an
 
 - 录制视频文件（MP4/H.264 格式），存放路径：
   - 调试/临时：`build/validation/visual/`（不提交）
-  - 发布证据：`docs/07-release/screenshots/`（经审查后提交）
+  - 受控证据：仅当独立、已批准的任务明确指定治理目标路径和审核人时才可提交；本 Skill 不提供默认入库目录
 - 录屏清单表（文件、组件、时长、大小、状态）。
-- 证据路径：`docs/07-release/screenshots/<version>_<component>_<description>.mp4`
+- 默认证据路径：`build/validation/visual/<version>_<component>_<description>.mp4`（不提交）；永久路径必须由批准任务显式提供
 
 ## Steps
 
@@ -35,7 +35,7 @@ description: Record and produce technical screen recordings of Huayan Runtime an
 2. **选择录制工具**：优先使用 `SCADARuntime --record <output.mp4>`；不可用时使用系统工具（Windows: OBS Studio/ShareX；Linux: OBS Studio/gnome-screen-recorder）。
 3. **执行录制**：按预定操作路径执行，保持操作流畅稳定，每段 ≤30 秒。
 4. **检查内容合规**：确认录制画面上无桌面背景、无 IDE、无终端命令、无个人信息、无本地路径。
-5. **命名与存档**：按 `<version>_<component>_<description>.mp4` 命名，存入对应目录，单文件 ≤50MB。
+5. **命名与存档**：按 `<version>_<component>_<description>.mp4` 命名，默认保存到 `build/validation/visual/` 或系统临时目录且不提交；只有批准任务可指定永久目标，单文件 ≤50MB。
 6. **输出证据表**：生成录屏清单 Markdown 表格，标注每段录屏的状态。
 
 ## QA Scenarios
