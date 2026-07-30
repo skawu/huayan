@@ -33,6 +33,7 @@ from . import local_override as override_mod
 from . import ninja as ninja_mod
 from . import proc as proc_mod
 from . import tool as tool_mod
+from . import toolsearch
 from . import versioning
 
 
@@ -96,19 +97,28 @@ def _arch_from_kit(kit_id: str) -> str:
 
 
 def kit_id_from_prefix(prefix: str, host_os: str) -> str:
-    """Derive the kit id from a Qt installation prefix path."""
+    """Derive the kit id from a Qt installation prefix path.
+
+    The kit id must stay unique per *toolchain family + architecture*: an
+    official Qt online-installer host commonly ships ``msvc2022_64`` next to
+    ``msvc2022_arm64`` and ``mingw_64`` next to ``llvm-mingw_64``. Collapsing
+    those onto a single id makes two physically different kits look identical
+    and the ambiguity policy then fails a perfectly valid machine.
+    """
     name = Path(prefix).name.lower()
+    arch_suffix = "arm64" if ("arm64" in name or "aarch64" in name) else "64"
+    if "llvm-mingw" in name or "llvm_mingw" in name:
+        return f"llvm-mingw_{arch_suffix}"
     if "mingw" in name:
-        return "mingw_64"
+        return f"mingw_{arch_suffix}"
     if "msvc" in name:
         m = re.search(r"msvc(\d+)", name)
-        if m:
-            return f"msvc{m.group(1)}_64"
-        return "msvc2022_64"
+        year = m.group(1) if m else "2022"
+        return f"msvc{year}_{arch_suffix}"
     if "clang" in name:
-        return "clang_64"
+        return f"clang_{arch_suffix}"
     if "gcc" in name:
-        return "gcc_64"
+        return f"gcc_{arch_suffix}"
     # Default by platform: Linux system Qt is gcc; Windows fallback unknown.
     return "gcc_64" if host_os != "windows" else "mingw_64"
 
@@ -199,6 +209,10 @@ def find_compiler_for_kit(
 
     if kit_id.startswith("msvc"):
         return _find_msvc_compiler(runner)
+    if kit_id.startswith("llvm-mingw"):
+        # llvm-mingw kits are clang based; routing them to the GCC finder would
+        # silently pair a Qt build with a foreign toolchain.
+        return _find_clang_compiler(runner)
     if kit_id.startswith("mingw"):
         return _find_mingw_compiler(runner)
     if kit_id.startswith("clang"):
@@ -622,11 +636,12 @@ def assemble_kit(
             f"编译器 ABI ({compiler.abi}) 与 Qt Kit ABI ({candidate.abi}) 不匹配。",
             context={"compiler": compiler.id, "kit": candidate.kit_id},
         )
+    tool_dirs = toolsearch.qt_bundled_tool_dirs(candidate.qt_prefix)
     cmake = cmake_discovery.find_cmake(
-        policy_min_cmake, runner=runner, override_path=override.cmake
+        policy_min_cmake, runner=runner, override_path=override.cmake, search_dirs=tool_dirs
     )
     ninja = ninja_mod.find_ninja(
-        policy_min_ninja, runner=runner, override_path=override.ninja
+        policy_min_ninja, runner=runner, override_path=override.ninja, search_dirs=tool_dirs
     )
     return QtKit(
         kit_id=candidate.kit_id,

@@ -52,6 +52,43 @@ def test_select_ambiguous():
         assert exc.code is BuildErrorCode.QT_KIT_AMBIGUOUS
 
 
+def test_kit_id_distinguishes_architecture_and_llvm_mingw():
+    """官方 Qt 在线安装器的并存 Kit 必须映射为互不相同的 kit id。"""
+    assert qt_kit_mod.kit_id_from_prefix("C:/Qt/6.8.3/msvc2022_64", "windows") == "msvc2022_64"
+    assert qt_kit_mod.kit_id_from_prefix("C:/Qt/6.8.3/msvc2022_arm64", "windows") == "msvc2022_arm64"
+    assert qt_kit_mod.kit_id_from_prefix("C:/Qt/6.8.3/mingw_64", "windows") == "mingw_64"
+    assert qt_kit_mod.kit_id_from_prefix("C:/Qt/6.8.3/llvm-mingw_64", "windows") == "llvm-mingw_64"
+    assert qt_kit_mod.kit_id_from_prefix("/opt/Qt/6.8.3/gcc_64", "linux") == "gcc_64"
+
+
+def test_arm64_kit_reports_aarch64_abi():
+    """arm64 Kit 的 ABI 不得退化为 x86_64，否则会与主机编译器错配。"""
+    assert make_candidate("msvc2022_arm64").abi == "msvc-aarch64"
+    assert make_candidate("msvc2022_64").abi == "msvc-x86_64"
+
+
+def test_select_windows_host_with_all_official_kits_installed():
+    """真实宿主机：msvc2022_64 / msvc2022_arm64 / mingw_64 / llvm-mingw_64 并存。
+
+    这是 Qt 在线安装器的常见组合，不得被判定为 Kit 歧义。
+    """
+    cands = [
+        make_candidate("llvm-mingw_64", prefix="C:/Qt/6.8.3/llvm-mingw_64"),
+        make_candidate("mingw_64", prefix="C:/Qt/6.8.3/mingw_64"),
+        make_candidate("msvc2022_64", prefix="C:/Qt/6.8.3/msvc2022_64"),
+        make_candidate("msvc2022_arm64", prefix="C:/Qt/6.8.3/msvc2022_arm64"),
+    ]
+    assert qt_kit_mod.select_qt_kit(
+        cands, FakePolicy(), "6.8.3", "windows", "msvc2022_64"
+    ).kit_id == "msvc2022_64"
+    assert qt_kit_mod.select_qt_kit(
+        cands, FakePolicy(), "6.8.3", "windows", "mingw_64"
+    ).kit_id == "mingw_64"
+    assert qt_kit_mod.select_qt_kit(
+        cands, FakePolicy(), "6.8.3", "windows", "host-auto"
+    ).kit_id == "mingw_64"
+
+
 def test_select_version_mismatch():
     cands = [make_candidate("gcc_64", version="6.7.0")]
     try:

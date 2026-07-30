@@ -3,22 +3,25 @@
 from __future__ import annotations
 
 import shutil
-from typing import Optional
+from typing import Optional, Sequence
 
 from . import proc as proc_mod
 from . import tool as tool_mod
 from .errors import BuildError, BuildErrorCode
 from . import versioning
+from .toolsearch import find_in_dirs
 
 
 def find_cmake(
     minimum_version: str,
     runner: Optional[proc_mod.Runner] = None,
     override_path: Optional[str] = None,
+    search_dirs: Optional[Sequence[str]] = None,
 ) -> tool_mod.Tool:
     """Locate a CMake satisfying ``minimum_version``.
 
-    Search order: explicit override, then ``PATH`` (``cmake`` / ``cmake3``).
+    Search order: explicit override, ``PATH`` (``cmake`` / ``cmake3``), then
+    Kit adjacent directories such as ``<QtRoot>/Tools/CMake_64/bin``.
     """
     candidate: Optional[str] = None
     if override_path:
@@ -29,12 +32,17 @@ def find_cmake(
             if found:
                 candidate = found
                 break
+        if not candidate:
+            candidate = find_in_dirs(("cmake", "cmake3"), search_dirs)
 
     if not candidate:
         raise BuildError(
             BuildErrorCode.CMAKE_NOT_FOUND,
-            "未在 PATH 或本机覆盖中找到 CMake。",
-            context={"minimumVersion": minimum_version},
+            "未在 PATH、Kit 附带目录或本机覆盖中找到 CMake。",
+            context={
+                "minimumVersion": minimum_version,
+                "searchDirs": list(search_dirs or []),
+            },
         )
 
     version: Optional[str] = None
