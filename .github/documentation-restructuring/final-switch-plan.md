@@ -33,7 +33,8 @@
 > F6：PR #1140 merged-main（5cf4432e）；control-only completion record  
 > F6 evidence corrective：PR #1144 merged-main（a62e8fc4）；真实断链、无主项与重复事实源已闭环  
 > F6 P1 residual corrective：PR #1143 merged-main（1cb65f2f）；回流快照、台账外旧文档与孤立元数据已移除  
-> F6：completed（1192/1192 closed；零真实断链、零无主、零重复中央事实源、零非法文档目录）
+> F6：completed（1192/1192 closed；零真实断链、零无主、零重复中央事实源、零非法文档目录）  
+> F6 post-review corrective：#1146（archive 增量冻结与 OpenSpec 活动上下文修正，随纠正 PR 合入完成）
 
 ## 目标
 

@@ -281,6 +281,9 @@
     ],
     "additional_formal_doc_roots": []
   },
+  "retired_addition_roots": [
+    "archive"
+  ],
   "retired_roots": [
     "docs/05-ai-project-os",
     "docs/00-project",

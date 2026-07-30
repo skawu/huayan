@@ -135,6 +135,11 @@ def validate_structure(
             errors.append(f"不得向旧文档体系新增长期内容：{path}")
         if any(path == retired or path.startswith(retired + "/") for retired in rules.get("retired_roots", [])):
             errors.append(f"不得恢复已下线目录：{path}")
+        if any(
+            path == frozen or path.startswith(frozen + "/")
+            for frozen in rules.get("retired_addition_roots", [])
+        ):
+            errors.append(f"不得向冻结历史根新增内容：{path}")
 
 
 def validate_target_docs(root: Path, rules: dict, errors: list[str]) -> None:
