@@ -16,9 +16,11 @@ target_compile_features(hy-service-governance-version PRIVATE cxx_std_20)
 install(TARGETS hy-service-governance-version
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
-install(FILES config/default.json
-    DESTINATION ${CMAKE_INSTALL_SYSCONFDIR}/huayan/hy-service-governance-version
-)
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/config/default.json")
+    install(FILES config/default.json
+        DESTINATION ${CMAKE_INSTALL_SYSCONFDIR}/huayan/hy-service-governance-version
+    )
+endif()
 
 if(HUAYAN_BUILD_TESTS)
     enable_testing()

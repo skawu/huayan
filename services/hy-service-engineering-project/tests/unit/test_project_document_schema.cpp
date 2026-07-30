@@ -9,8 +9,14 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <process.h>
 #include <string>
+#ifdef _WIN32
+#include <process.h>
+#define HUAYAN_GETPID _getpid
+#else
+#include <unistd.h>
+#define HUAYAN_GETPID getpid
+#endif
 
 int main()
 {
@@ -30,7 +36,7 @@ int main()
         std::chrono::duration_cast<std::chrono::nanoseconds>(
             std::chrono::system_clock::now().time_since_epoch()).count());
     const auto tmpRoot = std::filesystem::temp_directory_path()
-        / ("huayan_proj_schema_test_" + stamp + "_" + std::to_string(_getpid()));
+        / ("huayan_proj_schema_test_" + stamp + "_" + std::to_string(HUAYAN_GETPID()));
     std::filesystem::create_directories(tmpRoot);
 
     huayan::infrastructure::engineering::ProjectRepository repo(tmpRoot);

@@ -431,12 +431,12 @@ When Actions are unavailable, validate in this order. All code changes must sati
 For release-critical or P0 tasks, execute the full validation chain:
 
 ```
-1. Invoke-V1Build.ps1 (or equivalent cmake build)
+1. build.cmd dev --recipe dev (or equivalent unified build entry)
 2. Designer smoke (Invoke-DesignerSmoke.ps1)
 3. Runtime smoke (Invoke-RuntimeSmoke.ps1 --project <project>)
 4. Sample projects validation (Invoke-V1SampleProjects.ps1)
-5. Product pipeline (Invoke-ProductPipeline.ps1)
-6. Resource and encoding check
+5. Product pipeline (build.cmd release --recipe release)
+6. Resource and encoding check (python tools/ai-governance/check_text_encoding.py)
 7. Git status clean
 ```
 

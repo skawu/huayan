@@ -1,0 +1,94 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: huayan-release-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HUAYAN_QT_VERSION: '6.8.3'
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+
+jobs:
+  release:
+    name: Build & package (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            entry: python3 tools/build/huayan_build.py
+            qt_host: linux
+            qt_arch: linux_gcc_64
+          - os: windows-latest
+            entry: build.cmd
+            qt_host: windows
+            qt_arch: win64_msvc2022_64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.HUAYAN_QT_VERSION }}
+          host: ${{ matrix.qt_host }}
+          target: desktop
+          arch: ${{ matrix.qt_arch }}
+          modules: qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
+          cache: true
+
+      - name: Install dependencies (Linux)
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake ccache libgl1-mesa-dev libxcb-cursor0 libxkbcommon-dev ninja-build
+
+      - name: Install dependencies (Windows)
+        if: matrix.os == 'windows-latest'
+        shell: bash
+        run: choco install -y ccache ninja
+
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ runner.os }}-ccache-release-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-ccache-release-
+
+      - name: Run unified release pipeline (full-platform)
+        run: ${{ matrix.entry }} release --recipe release --verbose
+
+      - name: Upload packages
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: huayan-packages-${{ matrix.os }}
+          path: |
+            build/packages/*
+            build/reports/release-report.json
+            build/reports/checksums.sha256
+            build/reports/sbom.json
+          if-no-files-found: warn
+
+      - name: Upload release report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: huayan-release-report-${{ matrix.os }}
+          path: build/reports/
+          if-no-files-found: ignore

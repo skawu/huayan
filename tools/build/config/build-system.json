@@ -2,6 +2,7 @@
   "$schema": "../schemas/build-system.schema.json",
   "schemaVersion": "1.0",
   "requiredQtVersion": "6.8.3",
+  "productVersion": "1.0.0.0",
   "minimumCMakeVersion": "3.22.0",
   "minimumPythonVersion": "3.11.0",
   "cppStandard": 20,
@@ -66,6 +67,18 @@
     },
     "release": {
       "scope": "full-platform",
+      "pipeline": "release",
+      "buildType": "Release",
+      "kitSelector": "host-auto"
+    },
+    "dev-backend-local": {
+      "scope": "backend-local",
+      "pipeline": "dev",
+      "buildType": "Debug",
+      "kitSelector": "host-auto"
+    },
+    "release-backend-local": {
+      "scope": "backend-local",
       "pipeline": "release",
       "buildType": "Release",
       "kitSelector": "host-auto"

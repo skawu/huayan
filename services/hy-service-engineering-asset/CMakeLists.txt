@@ -18,9 +18,11 @@ target_compile_features(hy-service-engineering-asset PRIVATE cxx_std_20)
 install(TARGETS hy-service-engineering-asset
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
-install(FILES config/default.json
-    DESTINATION ${CMAKE_INSTALL_SYSCONFDIR}/huayan/hy-service-engineering-asset
-)
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/config/default.json")
+    install(FILES config/default.json
+        DESTINATION ${CMAKE_INSTALL_SYSCONFDIR}/huayan/hy-service-engineering-asset
+    )
+endif()
 
 if(HUAYAN_BUILD_TESTS)
     enable_testing()

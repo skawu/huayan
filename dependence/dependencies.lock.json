@@ -1,0 +1,86 @@
+{
+  "$schema": "dependencies.lock.schema.json",
+  "schemaVersion": "1.0",
+  "generatedBy": "huayan_build dependency lock",
+  "policy": "offline",
+  "dependencies": [
+    {
+      "name": "libmodbus",
+      "commit": "a9b025d12289855490b10d77461c99e001abfc0f",
+      "version": "v3.2.0",
+      "required": true,
+      "localDir": "libmodbus",
+      "sourceType": "submodule",
+      "license": "LGPL-2.1+",
+      "scopes": [
+        "desktop-core",
+        "full-platform"
+      ],
+      "note": "Modbus 协议栈；desktop-core/full-platform 经 HUAYAN_BUILD_MODBUS 启用。"
+    },
+    {
+      "name": "spdlog",
+      "commit": "79524ddd08a4ec981b7fea76afd08ee05f83755d",
+      "version": "",
+      "required": true,
+      "localDir": "spdlog",
+      "sourceType": "submodule",
+      "license": "MIT",
+      "scopes": [
+        "runtime-minimal",
+        "designer",
+        "desktop-core",
+        "backend-local",
+        "gateway-dev",
+        "full-platform"
+      ],
+      "note": "日志库；全 Scope 通用。"
+    },
+    {
+      "name": "paho.mqtt.c",
+      "commit": "4a939ddb01eea581a32fd6f0adcfee51b91d2601",
+      "version": "v1.3.16",
+      "required": true,
+      "localDir": "paho.mqtt.c",
+      "sourceType": "submodule",
+      "license": "EPL-2.0/EDL-1.0",
+      "scopes": [
+        "desktop-core",
+        "full-platform"
+      ],
+      "note": "MQTT 客户端；desktop-core/full-platform 经 HUAYAN_BUILD_MQTT 启用。"
+    },
+    {
+      "name": "open62541",
+      "commit": "3bdeed5dfe8309cecabf36e04afe956b7f72ebd8",
+      "version": "v1.4.11.1",
+      "required": true,
+      "localDir": "open62541",
+      "sourceType": "submodule",
+      "license": "MPL-2.0",
+      "scopes": [
+        "gateway-dev",
+        "full-platform"
+      ],
+      "note": "OPC UA 协议栈；gateway-dev/full-platform 经 HUAYAN_BUILD_GATEWAYS/OPCUA 启用。"
+    },
+    {
+      "name": "rapidjson",
+      "commit": "f54b0e47a08782a6131cc3d60f94d038fa6e0a51",
+      "version": "v1.1.0",
+      "required": true,
+      "localDir": "rapidjson",
+      "sourceType": "submodule",
+      "license": "MIT",
+      "scopes": [
+        "runtime-minimal",
+        "designer",
+        "desktop-core",
+        "backend-local",
+        "gateway-dev",
+        "full-platform"
+      ],
+      "note": "JSON 解析；全 Scope 通用。"
+    }
+  ]
+}

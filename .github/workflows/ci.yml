@@ -1,4 +1,4 @@
-name: CI/CD 流水线
+name: CI
 
 on:
   pull_request:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       full_matrix:
-        description: "运行 Windows 全量构建"
+        description: "强制运行完整三平台构建矩阵（即使文档型变更）"
         required: false
         default: false
         type: boolean
@@ -22,6 +22,7 @@ concurrency:
 
 env:
   HUAYAN_QT_VERSION: '6.8.3'
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
 
 jobs:
   classify:
@@ -29,8 +30,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       category: ${{ steps.classify.outputs.category }}
-      requires_qt_build: ${{ steps.classify.outputs.requires_qt_build }}
-      run_windows: ${{ steps.classify.outputs.run_windows }}
+      docs_only: ${{ steps.classify.outputs.docs_only }}
+      run_build: ${{ steps.classify.outputs.run_build }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -61,52 +62,68 @@ jobs:
           printf 'Changed files:\n'
           printf '  %s\n' "${files[@]:-<none>}"
 
+          docs_only="true"
           category="docs-governance-only"
-          requires_qt_build="false"
-          run_windows="false"
+          has_qt_build="false"
 
           for file in "${files[@]}"; do
             [[ -z "$file" ]] && continue
 
             if [[ "$file" == release/* || "$file" == deploy/* ]]; then
+              docs_only="false"
               category="release-deploy"
-              requires_qt_build="true"
-              run_windows="true"
+              has_qt_build="true"
               break
             fi
 
             if [[ "$file" == *.cpp || "$file" == *.h || "$file" == *.hpp || "$file" == *.cxx || "$file" == CMakeLists.txt || "$file" == */CMakeLists.txt || "$file" == cmake/* || "$file" == src/* || "$file" == apps/* || "$file" == services/* || "$file" == tests/* || "$file" == resources.qrc ]]; then
+              docs_only="false"
               category="code"
-              requires_qt_build="true"
+              has_qt_build="true"
               continue
             fi
 
             if [[ "$file" == *.qml || "$file" == qml/* || "$file" == assets/* || "$file" == apps/common/qml/* ]]; then
-              if [[ "$category" != "code" ]]; then
-                category="qml-or-ui"
-              fi
-              requires_qt_build="true"
+              docs_only="false"
+              if [[ "$category" != "code" ]]; then category="qml-or-ui"; fi
+              has_qt_build="true"
+              continue
+            fi
+
+            if [[ "$file" == tools/build/* || "$file" == build.cmd || "$file" == build.sh ]]; then
+              # 构建体系变更（编排器、recipe、schema、CI 流程）必须触发构建。
+              docs_only="false"
+              if [[ "$category" != "code" ]]; then category="code"; fi
+              has_qt_build="true"
               continue
             fi
 
             if [[ "$file" == docs/* || "$file" == README.md || "$file" == README_*.md || "$file" == .github/* || "$file" == .agents/* || "$file" == .omo/* || "$file" == openspec/* || "$file" == tools/ai-governance/* || "$file" == tools/project/* || "$file" == scripts/ai/* ]]; then
+              # 这些路径不把 PR 归类为“代码/Qt 构建”，但仍可能包含构建体系变更；
+              # 仅当全部变更都属于此类时才视为 docs-only。
               continue
             fi
 
+            docs_only="false"
             category="code"
-            requires_qt_build="true"
+            has_qt_build="true"
           done
 
           if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.full_matrix }}" == "true" ]]; then
-            run_windows="true"
-            requires_qt_build="true"
+            docs_only="false"
             category="manual-full-matrix"
+            has_qt_build="true"
           fi
 
+          run_build="false"
+          if [[ "$docs_only" == "false" ]]; then
+            run_build="true"
+          fi
+
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+          echo "run_build=$run_build" >> "$GITHUB_OUTPUT"
           echo "category=$category" >> "$GITHUB_OUTPUT"
-          echo "requires_qt_build=$requires_qt_build" >> "$GITHUB_OUTPUT"
-          echo "run_windows=$run_windows" >> "$GITHUB_OUTPUT"
-          echo "CI category: $category"
+          echo "CI category: $category (docs_only=$docs_only, run_build=$run_build)"
 
   light-check:
     name: Light repository checks
@@ -141,13 +158,15 @@ jobs:
           PY
 
   build-linux:
-    name: Build and test (Linux)
+    name: Build & test (Linux / GCC / Qt 6.8.3)
     needs: [classify, light-check]
-    if: needs.classify.outputs.requires_qt_build == 'true'
+    if: needs.classify.outputs.run_build == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Setup Qt
         uses: jurplel/install-qt-action@v4
@@ -164,37 +183,41 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential cmake ccache libgl1-mesa-dev libxcb-cursor0 libxkbcommon-dev
+          sudo apt-get install -y --no-install-recommends build-essential cmake ccache libgl1-mesa-dev libxcb-cursor0 libxkbcommon-dev ninja-build
 
-      - name: Configure dependency-safe CMake profile
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ runner.os }}-ccache-ci-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-ccache-ci-
+
+      - name: Run unified CI pipeline (desktop-core / gcc_64)
         shell: bash
-        run: >
-          cmake -B build
-          -DCMAKE_BUILD_TYPE=Release
-          -DHUAYAN_BUILD_CORE=ON
-          -DHUAYAN_BUILD_GATEWAYS=ON
-          -DHUAYAN_BUILD_REALTIME=OFF
-          -DHUAYAN_BUILD_PROJECT_MGMT=OFF
-          -DHUAYAN_BUILD_MODBUS=OFF
-          -DHUAYAN_BUILD_MQTT=OFF
-          -DHUAYAN_BUILD_TESTS=ON
-          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-          -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
+        run: python3 tools/build/huayan_build.py ci --recipe ci-linux-gcc --verbose
 
-      - name: Build
-        run: cmake --build build --config Release --parallel
+      - name: Verify ccache hit rate (Linux / GCC)
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUILD_DIR="build/work/ci-linux-gcc"
+          find "$BUILD_DIR" -name '*.o' -delete 2>/dev/null || true
+          find "$BUILD_DIR" -name '*.obj' -delete 2>/dev/null || true
+          cmake --build "$BUILD_DIR" --parallel
+          echo "=== ccache stats (Linux) ==="
+          ccache -s
 
-      - name: Test
-        run: ctest --test-dir build -C Release --output-on-failure
-
-  build-windows:
-    name: Build and test (Windows manual/full)
+  build-windows-msvc:
+    name: Build & test (Windows / MSVC2022 / Qt 6.8.3)
     needs: [classify, light-check]
-    if: needs.classify.outputs.run_windows == 'true'
+    if: needs.classify.outputs.run_build == 'true'
     runs-on: windows-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Setup Qt
         uses: jurplel/install-qt-action@v4
@@ -206,22 +229,84 @@ jobs:
           modules: qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
           cache: true
 
-      - name: Configure dependency-safe CMake profile
-        shell: pwsh
-        run: >
-          cmake -B build
-          -DCMAKE_BUILD_TYPE=Release
-          -DHUAYAN_BUILD_CORE=ON
-          -DHUAYAN_BUILD_GATEWAYS=ON
-          -DHUAYAN_BUILD_REALTIME=OFF
-          -DHUAYAN_BUILD_PROJECT_MGMT=OFF
-          -DHUAYAN_BUILD_MODBUS=OFF
-          -DHUAYAN_BUILD_MQTT=OFF
-          -DHUAYAN_BUILD_TESTS=ON
-          -DCMAKE_PREFIX_PATH="${{ env.Qt6_DIR }}"
+      - name: Install dependencies
+        shell: bash
+        run: choco install -y ccache ninja
 
-      - name: Build
-        run: cmake --build build --config Release --parallel
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ runner.os }}-ccache-ci-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-ccache-ci-
 
-      - name: Test
-        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Run unified CI pipeline (desktop-core / msvc2022_64)
+        shell: cmd
+        run: build.cmd ci --recipe ci-windows-msvc --verbose
+
+      - name: Verify ccache hit rate (Windows / MSVC)
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUILD_DIR="build/work/ci-windows-msvc"
+          find "$BUILD_DIR" -name '*.obj' -delete 2>/dev/null || true
+          find "$BUILD_DIR" -name '*.o' -delete 2>/dev/null || true
+          cmake --build "$BUILD_DIR" --parallel
+          echo "=== ccache stats (MSVC) ==="
+          ccache -s
+
+  build-windows-mingw:
+    name: Build & test (Windows / MinGW64 / Qt 6.8.3)
+    needs: [classify, light-check]
+    if: needs.classify.outputs.run_build == 'true'
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Qt (MinGW)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.HUAYAN_QT_VERSION }}
+          host: windows
+          target: desktop
+          arch: win64_mingw_64
+          modules: qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
+          cache: true
+
+      - name: Install dependencies
+        shell: bash
+        run: choco install -y ccache ninja
+
+      - name: Add MinGW to PATH
+        shell: bash
+        run: |
+          QT_DIR="${Qt6_DIR:-C:/Qt/6.8.3/mingw_64}"
+          echo "$QT_DIR/../../../Tools/mingw1310_64/bin" >> "$GITHUB_PATH"
+          echo "$QT_DIR/bin" >> "$GITHUB_PATH"
+
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ runner.os }}-ccache-ci-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-ccache-ci-
+
+      - name: Run unified CI pipeline (desktop-core / mingw_64)
+        shell: cmd
+        run: build.cmd ci --recipe ci-windows-mingw --verbose
+
+      - name: Verify ccache hit rate (Windows / MinGW)
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUILD_DIR="build/work/ci-windows-mingw"
+          find "$BUILD_DIR" -name '*.obj' -delete 2>/dev/null || true
+          find "$BUILD_DIR" -name '*.o' -delete 2>/dev/null || true
+          cmake --build "$BUILD_DIR" --parallel
+          echo "=== ccache stats (MinGW) ==="
+          ccache -s

@@ -3,7 +3,7 @@ set(MBSRC src/main.cpp
 set(MB_LIB_SRC src/ModbusRepository.cpp src/ModbusServiceImpl.cpp)
 
 # 引入 bundled libmodbus 协议库
-include(${CMAKE_SOURCE_DIR}/cmake/LibModbus.cmake)
+include(${CMAKE_SOURCE_DIR}/cmake/dependencies/LibModbus.cmake)
 huayan_add_bundled_libmodbus(${CMAKE_SOURCE_DIR}/dependence/libmodbus)
 
 add_executable(hy-service-adapter-modbus ${MBSRC})
@@ -11,7 +11,9 @@ target_include_directories(hy-service-adapter-modbus PRIVATE src ${CMAKE_SOURCE_
 target_compile_features(hy-service-adapter-modbus PRIVATE cxx_std_20)
 target_link_libraries(hy-service-adapter-modbus PRIVATE libmodbus::libmodbus hy_foundation)
 install(TARGETS hy-service-adapter-modbus RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(FILES config/default.json DESTINATION ${CMAKE_INSTALL_SYSCONFDIR}/huayan/hy-service-adapter-modbus)
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/config/default.json")
+    install(FILES config/default.json DESTINATION ${CMAKE_INSTALL_SYSCONFDIR}/huayan/hy-service-adapter-modbus)
+endif()
 if(HUAYAN_BUILD_TESTS)
   add_executable(test_modbus_adapter tests/unit/test_ModbusAdapter.cpp ${MB_LIB_SRC})
   target_include_directories(test_modbus_adapter PRIVATE src ${CMAKE_SOURCE_DIR}/src/domain/include)

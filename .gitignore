@@ -46,8 +46,10 @@ Makefile
 CPackConfig.cmake
 CPackSourceConfig.cmake
 *.cmake
-# 保留 cmake/ 下的项目级依赖模块（受控第三方依赖接入，需纳入版本控制）
+# 保留 cmake/ 下的项目级模块（受控第三方依赖接入 + 构建/打包体系，需纳入版本控制）
 !cmake/*.cmake
+!cmake/dependencies/*.cmake
+!cmake/package/*.cmake
 
 
 # QML 插件产物
@@ -222,3 +224,8 @@ other_branches.txt
 qml_refs.txt
 resources.qrc.rej
 *.rej
+
+# 统一构建生成文件（不提交）
+CMakeUserPresets.json
+.huayan/
+!tools/build/

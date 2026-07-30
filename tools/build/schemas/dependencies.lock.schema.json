@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://huayan.local/schemas/dependencies.lock.schema.json",
+  "title": "Huayan dependency lock",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "policy", "dependencies"],
+  "properties": {
+    "schemaVersion": {"const": "1.0"},
+    "generatedBy": {"type": "string"},
+    "policy": {"enum": ["offline", "online"]},
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "commit", "required", "localDir"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1},
+          "commit": {"type": "string", "pattern": "^[0-9a-f]{7,40}$"},
+          "version": {"type": "string"},
+          "required": {"type": "boolean"},
+          "localDir": {"type": "string", "minLength": 1},
+          "sourceType": {"enum": ["submodule", "archive", "system"]},
+          "license": {"type": "string"},
+          "scopes": {"type": "array", "items": {"type": "string"}},
+          "note": {"type": "string"}
+        }
+      }
+    }
+  }
+}

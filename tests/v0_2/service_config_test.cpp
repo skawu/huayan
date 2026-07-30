@@ -3,6 +3,12 @@
 #include <cassert>
 #include <cstdlib>
 #include <string>
+#ifdef _WIN32
+#include <process.h>
+#define HUAYAN_SETENV(n, v) _putenv_s(n, v)
+#else
+#define HUAYAN_SETENV(n, v) setenv(n, v, 1)
+#endif
 
 namespace {
 

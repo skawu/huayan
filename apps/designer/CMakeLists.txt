@@ -106,24 +106,14 @@ install(
     PATTERN "qmldir" PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
 )
 
-qt_generate_deploy_script(
+# Official Qt 6 deploy: copies the Qt runtime, plugins and QML imports into the
+# install tree via windeployqt / macdeployqt. Implemented in cmake/package/QtDeploy.cmake.
+huayan_deploy_qt_app(
     TARGET HuayanDesigner
-    OUTPUT_SCRIPT huayan_designer_deploy_script
-    CONTENT "
-set(_huayan_deploy_tool_options \"\")
-if(__QT_DEPLOY_SYSTEM_NAME STREQUAL \"Windows\")
-    list(APPEND _huayan_deploy_tool_options
-        --qmldir [[${CMAKE_CURRENT_SOURCE_DIR}/qml]]
-        --qmldir [[${CMAKE_CURRENT_SOURCE_DIR}/../common/qml]]
-    )
-endif()
-
-qt_deploy_runtime_dependencies(
-    EXECUTABLE $<TARGET_FILE:HuayanDesigner>
-    PLUGINS_DIR .
-    QML_DIR qml
-    GENERATE_QT_CONF
-    DEPLOY_TOOL_OPTIONS \${_huayan_deploy_tool_options}
+    QML_DIRS
+        "${CMAKE_CURRENT_SOURCE_DIR}/qml"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../common/qml"
+)
 )
 
 qt_deploy_qml_imports(
@@ -131,7 +121,6 @@ qt_deploy_qml_imports(
     QML_DIR qml
     PLUGINS_DIR .
 )
-"
 )
 install(SCRIPT ${huayan_designer_deploy_script})
 

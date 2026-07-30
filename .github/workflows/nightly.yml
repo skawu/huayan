@@ -1,0 +1,82 @@
+name: Nightly
+
+on:
+  schedule:
+    # 每日 03:17 UTC 触发全平台全量构建，捕捉 scope / 依赖 / 边界回归。
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: huayan-nightly-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HUAYAN_QT_VERSION: '6.8.3'
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
+
+jobs:
+  nightly:
+    name: Nightly full-platform (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            entry: python3 tools/build/huayan_build.py
+            qt_host: linux
+            qt_arch: linux_gcc_64
+          - os: windows-latest
+            entry: build.cmd
+            qt_host: windows
+            qt_arch: win64_msvc2022_64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.HUAYAN_QT_VERSION }}
+          host: ${{ matrix.qt_host }}
+          target: desktop
+          arch: ${{ matrix.qt_arch }}
+          modules: qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
+          cache: true
+
+      - name: Install dependencies (Linux)
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake ccache libgl1-mesa-dev libxcb-cursor0 libxkbcommon-dev ninja-build
+
+      - name: Install dependencies (Windows)
+        if: matrix.os == 'windows-latest'
+        shell: bash
+        run: choco install -y ccache ninja
+
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ runner.os }}-ccache-nightly-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-ccache-nightly-
+
+      - name: Run unified nightly pipeline (full-platform)
+        run: ${{ matrix.entry }} nightly --recipe nightly-full-platform --verbose
+
+      - name: Upload nightly report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-report-${{ matrix.os }}
+          path: build/reports/
+          if-no-files-found: ignore

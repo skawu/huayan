@@ -38,10 +38,21 @@ option(HUAYAN_BUILD_SERVICE_SKELETONS "Build standard hy-* service entrypoints" 
 option(HUAYAN_BUILD_TESTS "Build Huayan unit tests" ON)
 option(HUAYAN_BUILD_MODBUS "Build libmodbus-backed Modbus components" OFF)
 option(HUAYAN_BUILD_MQTT "Build Paho MQTT-backed components" OFF)
+option(HUAYAN_BUILD_OPCUA "Build open62541-backed OPC UA components" OFF)
 option(HUAYAN_USE_BUNDLED_LIBMODBUS "Build libmodbus from dependence/libmodbus" ON)
 option(HUAYAN_USE_SYSTEM_LIBMODBUS "Use a system libmodbus instead of the bundled submodule" OFF)
 option(HUAYAN_USE_BUNDLED_PAHO "Use bundled/offline Paho MQTT archives" OFF)
 option(HUAYAN_ALLOW_FETCHCONTENT "Allow dependency FetchContent fallbacks" OFF)
+
+# ── Scope resolution (unified build system) ─────────────────
+# Translate the orchestrator-selected HUAYAN_SCOPE into the existing
+# HUAYAN_BUILD_* options. No new boolean switches are introduced here.
+include(cmake/HuayanOptions.cmake)
+huayan_apply_scope()
+
+# Official Qt 6 application deployment helper (windeployqt / macdeployqt).
+# Defined unconditionally; a no-op on non-Qt scopes.
+include(cmake/package/QtDeploy.cmake)
 
 # ── 链接策略：动态优先（AT1~5，2026-07-29 Owner 裁决）────────
 # 自有编译库与第三方库统一优先动态链接；header-only 库不受影响。
@@ -173,7 +184,7 @@ if(HUAYAN_BUILD_CORE)
                 INTERFACE_INCLUDE_DIRECTORIES "${HUAYAN_LIBMODBUS_INCLUDE_DIR}"
             )
         elseif(HUAYAN_USE_BUNDLED_LIBMODBUS)
-            include(cmake/LibModbus.cmake)
+            include(cmake/dependencies/LibModbus.cmake)
             huayan_add_bundled_libmodbus(
                 "${CMAKE_CURRENT_SOURCE_DIR}/dependence/libmodbus"
             )
@@ -242,18 +253,18 @@ if(HUAYAN_BUILD_TESTS)
     endif()
 endif()
 
-if(WIN32 AND HUAYAN_BUILD_CORE)
-    install(
-        FILES ${HUAYAN_WINDOWS_QT_QUICK_DEPLOY_LIBRARIES}
-        DESTINATION ${CMAKE_INSTALL_BINDIR}
-    )
-endif()
+# ── Repository-level install rules (single source of truth for packaging) ──
+include(cmake/package/InstallRules.cmake)
 
-# Install V1 examples and user docs into package artifacts.
-install(
-    DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/examples/projects/v1"
-    DESTINATION "examples/projects"
-)
+# ── Qt / standard C++ boundary gate (unified build system) ──
+# Enforce the scope's Qt usage policy and the standard C++ link-closure rule
+# after every target is defined. This is the configure-time backstop to the
+# static source-tree boundary scan performed by the orchestrator.
+include(cmake/HuayanStandardCpp.cmake)
+include(cmake/HuayanQtPolicy.cmake)
+include(cmake/HuayanTargets.cmake)
+huayan_verify_scope_targets()
+huayan_enforce_qt_boundary()
 
 install(
     FILES

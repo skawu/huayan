@@ -19,6 +19,7 @@
     "$schema": {"type": "string"},
     "schemaVersion": {"const": "1.0"},
     "requiredQtVersion": {"type": "string", "pattern": "^6\\.8\\.3(?:$|\\.)"},
+    "productVersion": {"type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+\\.\\d+$"},
     "minimumCMakeVersion": {"type": "string"},
     "minimumPythonVersion": {"type": "string"},
     "cppStandard": {"const": 20},

@@ -8,9 +8,15 @@
 #include <filesystem>
 #include <iostream>
 #include <memory>
-#include <process.h>
 #include <stdexcept>
 #include <string>
+#ifdef _WIN32
+#include <process.h>
+#define HUAYAN_GETPID _getpid
+#else
+#include <unistd.h>
+#define HUAYAN_GETPID getpid
+#endif
 
 namespace {
 
@@ -49,7 +55,7 @@ std::filesystem::path makeTempRoot(const char* suffix)
     const auto stamp = std::to_string(
         std::chrono::duration_cast<std::chrono::nanoseconds>(
             std::chrono::system_clock::now().time_since_epoch()).count());
-    auto root = base / (std::string("t_") + stamp + "_" + std::to_string(_getpid()) + "_" + suffix);
+    auto root = base / (std::string("t_") + stamp + "_" + std::to_string(HUAYAN_GETPID()) + "_" + suffix);
     std::error_code ec;
     std::filesystem::create_directories(root, ec);
     return root;

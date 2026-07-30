@@ -1,0 +1,94 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "build-baseline",
+  "generatedAt": "2026-07-29",
+  "generatedBy": "build-system-unification-task-#931",
+  "note": "现状盘点：在统一构建体系落地前的基线。本文件为样例，运行时由编排器在 build/reports/baseline.json 生成最新版。",
+  "publicBuildEntries": {
+    "before": ["build.sh (legacy)", "build.bat (legacy)", "tools/product/Invoke-*.ps1", "tools/validation/Invoke-*.ps1", "根 CMake 命令 (CI 内联 -DHUAYAN_*)"],
+    "afterIntent": ["build.cmd (Windows, sole public entry)", "python3 tools/build/huayan_build.py (Linux/macOS equivalent, NOT a second public entry)", "tools/build/huayan_build.py"]
+  },
+  "cmakeConfigSwitches": [
+    "HUAYAN_BUILD_PLATFORM_CORE=ON",
+    "HUAYAN_BUILD_CORE=ON",
+    "HUAYAN_BUILD_REALTIME=ON",
+    "HUAYAN_BUILD_PROJECT_MGMT=OFF",
+    "HUAYAN_BUILD_GATEWAYS=ON",
+    "HUAYAN_BUILD_SERVICE_SKELETONS=ON",
+    "HUAYAN_BUILD_TESTS=ON",
+    "HUAYAN_BUILD_MODBUS=OFF",
+    "HUAYAN_BUILD_MQTT=OFF",
+    "HUAYAN_USE_BUNDLED_LIBMODBUS=ON",
+    "HUAYAN_USE_SYSTEM_LIBMODBUS=OFF",
+    "HUAYAN_USE_BUNDLED_PAHO=OFF",
+    "HUAYAN_ALLOW_FETCHCONTENT=OFF"
+  ],
+  "productTargets": {
+    "qtApplications": ["HuayanDesigner", "HuayanRuntime", "HuayanPrototypeReview"],
+    "standardCppServices": [
+      "hy-service-engineering-project", "hy-service-engineering-asset",
+      "hy-service-engineering-package", "hy-service-engineering-deployment",
+      "hy-service-engineering-release", "hy-service-governance-version",
+      "hy-service-runtime-engine", "hy-service-runtime-binding",
+      "hy-service-runtime-monitor", "hy-service-storage-history",
+      "hy-service-adapter-modbus", "hy-service-adapter-mqtt",
+      "hy-service-adapter-opcua"
+    ],
+    "gateways": ["huayan_modbus_gateway", "huayan_opcua_gateway"]
+  },
+  "qtTargets": ["HuayanDesigner", "HuayanRuntime", "HuayanShared", "HuayanI18n", "huayan_iec61499_model", "huayan_rustfs_interface"],
+  "standardCppTargets": [
+    "hy_foundation", "hy_domain", "hy_application", "hy_infrastructure",
+    "hy_protocols", "hy_runtime_core", "hy_storage_core", "hy_common",
+    "hy_project_model", "hy_messaging", "hy_adapters", "hy_tags", "hy_binding",
+    "hy_gateway_core", "hy_gateway"
+  ],
+  "thirdPartyDependencies": {
+    "governance": "dependence/ (git submodules) + cmake/dependencies/",
+    "submodules": ["libmodbus", "spdlog", "paho.mqtt.c", "open62541", "rapidjson"],
+    "submoduleState": "EMPTY in default checkout (must git submodule update --init --recursive)",
+    "sbomMetadataPresent": false
+  },
+  "installRules": {
+    "location": "根 CMakeLists.txt (examples, docs, WIN32 Qt Quick deploy libs)",
+    "componentModel": "none (flat install)"
+  },
+  "cpackState": {
+    "present": true,
+    "generators": "Windows: ZIP;NSIS / Linux: DEB;TGZ",
+    "componentPackages": false,
+    "rulesLocation": "根 CMakeLists.txt (not yet migrated to cmake/package/)"
+  },
+  "ciDuplicatedCMake": {
+    "present": true,
+    "location": ".github/workflows/ci.yml",
+    "detail": "内联 -DHUAYAN_BUILD_* 长参数（Windows/Linux 各一处）"
+  },
+  "legacyScripts": [
+    "build.sh", "build.bat", "clean.sh", "setup_env.sh",
+    "tools/product/Invoke-LocalBuild.ps1", "tools/product/Invoke-V1Build.ps1",
+    "tools/product/Invoke-ProductPipeline.ps1", "tools/validation/Invoke-EncodingCheck.ps1"
+  ],
+  "windowsToolchainProbe": [
+    "硬编码 C:/Qt/6.8.3/mingw_64 (build.sh / CMakeLists)",
+    "QTDIR 环境变量 (setup_env.sh / CMakeLists)",
+    "Qt 安装目录扫描 (规划中)"
+  ],
+  "linuxToolchainProbe": [
+    "QTDIR / Qt6_DIR 环境变量 (CMakeLists)",
+    "系统 Qt (规划中)",
+    "qtpaths6 (规划中)"
+  ],
+  "testState": {
+    "ctestCount": 42,
+    "labels": "none (无 CTest LABELS)",
+    "categories": ["unit (Qt+stdcpp)", "service (stdcpp)", "integration", "benchmark", "smoke"]
+  },
+  "knownIssues": [
+    "huayan_resolve_paho_mqtt 未定义（PahoMqtt.cmake 缺失该函数），HUAYAN_BUILD_MQTT=ON 时 Runtime/网关链接失败",
+    "build.sh 目标名过期：SCADADesigner/SCADARuntime 应为 HuayanDesigner/HuayanRuntime",
+    "产品 PowerShell 脚本引用旧路径/exe 名",
+    "Threads::Threads 未显式 find_package(Threads)",
+    "dependence/ 子模块全空，CI/本地必须 submodule update"
+  ]
+}
