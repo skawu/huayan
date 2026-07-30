@@ -18,7 +18,7 @@
 > F3-A5：PR #1093 merged-main（cfcc76a9）  
 > F3-B1：PR #1099 merged-main（4ae53622）  
 > F3-B1b：PR #1102 merged-main（eeaed14c）  
-> F3-B2：Issue #1104 / PR pending
+> F3-B2：PR #1105 Draft（#1104）
 
 ## 目标
 
