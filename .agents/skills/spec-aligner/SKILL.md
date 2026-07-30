@@ -27,7 +27,7 @@ description: Align Huayan implementation with OpenSpec/BMAD/Spec Kit specificati
 |---|---|---|
 | 原始需求文本 | GitHub Issue、OpenSpec 文件、BMAD 规范、Spec Kit 文件 | 需求的核心描述，可能为自然语言或结构化规范 |
 | 受影响的模块/文件列表 | `docs/zh-CN/04-系统架构/`、`git grep` | 需要分析变更对哪些模块产生冲击 |
-| 已有规范文档 | `docs/archive/specs/`、Issue 历史评论 | 旧版范围文档供差异对比 |
+| 已有规范文档 | Git/Issue/PR 历史、当前 OpenSpec/BMAD/Spec Kit 文件 | 历史范围只作差异证据，当前规范以受控文件为准 |
 | 项目架构信息 | `CMakeLists.txt`、`resources.qrc`、`qmldir` | 确定 QML 组件、C++ 模块、CMake target 的约束 |
 
 ## Outputs
