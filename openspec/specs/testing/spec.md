@@ -423,7 +423,7 @@ Release validation is governed by the Release Process spec. Key evidence types:
 | Evidence Type | How Collected | Stored In |
 |---------------|---------------|-----------|
 | Build artifacts | Release gate pipeline | GitHub Release artifacts |
-| CTest results | Release gate CTest run | docs/archive/records/ |
+| CTest results | Release gate CTest run | GitHub Actions artifact and owning Issue/PR or Release record |
 | Validation script results | validate_v0_1.py run | PR body or release note |
 | Manual acceptance | Version-bound UAT and Owner evidence | Owning Issue / PR / GitHub Release record |
 
