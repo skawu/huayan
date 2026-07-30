@@ -298,6 +298,7 @@
     "docs/api",
     "archive",
     ".pr-assets/screenshots",
-    "openspec/changes/archive"
+    "openspec/changes/archive",
+    "README_CN.md"
   ]
 }
