@@ -299,6 +299,21 @@
     "archive",
     ".pr-assets/screenshots",
     "openspec/changes/archive",
-    "README_CN.md"
+    "README_CN.md",
+    "openspec/specs/ai-project-os",
+    "openspec/specs/architecture",
+    "openspec/specs/atomic-task-gate",
+    "openspec/specs/batch-pipeline",
+    "openspec/specs/ci-cd-strategy",
+    "openspec/specs/codegraph-index",
+    "openspec/specs/design",
+    "openspec/specs/development",
+    "openspec/specs/po-agent",
+    "openspec/specs/product",
+    "openspec/specs/project",
+    "openspec/specs/release",
+    "openspec/specs/roadmap",
+    "openspec/specs/security",
+    "openspec/specs/testing"
   ]
 }

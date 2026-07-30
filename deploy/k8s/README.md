@@ -6,7 +6,7 @@
 
 ## Overview
 
-This directory provides a Helm chart for deploying the Huayan microservice stack
+The repository provides a Helm chart under `deploy/charts/huayan` for deploying the Huayan microservice stack
 on Kubernetes. The chart covers all 9 services defined in the microservice topology.
 
 ### Architecture
@@ -87,10 +87,10 @@ docker build -t huayan-history:local -f services/history/Dockerfile .
 
 ```bash
 # Default install (pre-built images from registry)
-helm install huayan ./charts/huayan --namespace huayan --create-namespace
+helm install huayan ./deploy/charts/huayan --namespace huayan --create-namespace
 
 # With local builds (uses "Never" pull policy)
-helm install huayan ./charts/huayan \
+helm install huayan ./deploy/charts/huayan \
   --namespace huayan --create-namespace \
   --set realtime.image.build.enabled=true \
   --set modbus-gateway.image.build.enabled=true \
@@ -99,13 +99,13 @@ helm install huayan ./charts/huayan \
   --set history.image.build.enabled=true
 
 # Custom registry and tag
-helm install huayan ./charts/huayan \
+helm install huayan ./deploy/charts/huayan \
   --namespace huayan --create-namespace \
   --set global.registry=myregistry.example.com \
   --set project-service.image.tag=v1.0.0
 
 # With Ingress and TLS
-helm install huayan ./charts/huayan \
+helm install huayan ./deploy/charts/huayan \
   --namespace huayan --create-namespace \
   --set ingress.hosts[0].host=huayan.example.com \
   --set ingress.tls[0].hosts[0]=huayan.example.com \
@@ -143,9 +143,9 @@ curl http://localhost:8086/api/v1/health
 
 ## Configuration
 
-### values.yaml Reference
+### values.yaml reference
 
-All configurable parameters are documented in [`charts/huayan/values.yaml`](../../charts/huayan/values.yaml).
+All configurable parameters are documented in [`deploy/charts/huayan/values.yaml`](../charts/huayan/values.yaml).
 Key sections:
 
 | Section | Description |
@@ -167,25 +167,25 @@ Key sections:
 
 ```bash
 # Change resource limits
-helm upgrade huayan ./charts/huayan \
+helm upgrade huayan ./deploy/charts/huayan \
   --set postgresql.resources.requests.memory=512Mi \
   --set postgresql.resources.limits.memory=2Gi
 
 # Disable a service (e.g., rustfs if not needed)
-helm upgrade huayan ./charts/huayan \
+helm upgrade huayan ./deploy/charts/huayan \
   --set rustfs.enabled=false
 
 # Change Mosquitto configuration
-helm upgrade huayan ./charts/huayan \
+helm upgrade huayan ./deploy/charts/huayan \
   --set mosquitto.config.extra[0]="allow_anonymous false" \
   --set mosquitto.config.extra[1]="password_file /mosquitto/config/pwfile"
 
 # Use existing PVC for PostgreSQL
-helm upgrade huayan ./charts/huayan \
+helm upgrade huayan ./deploy/charts/huayan \
   --set postgresql.persistence.existingClaim=my-existing-pvc
 
 # Set PostgreSQL password
-helm upgrade huayan ./charts/huayan \
+helm upgrade huayan ./deploy/charts/huayan \
   --set postgresSecret.password=MyS3cur3P@ss
 ```
 
