@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - main
+      - docs/business-logic-engine-baseline
 
 permissions:
   contents: write
@@ -21,8 +22,8 @@ jobs:
           ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref || github.ref }}
           fetch-depth: 0
 
-      - name: 临时刷新本 PR 的文档控制头与迁移台账
-        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'docs/business-logic-engine-baseline' }}
+      - name: 临时刷新本分支的文档控制头与迁移台账
+        if: ${{ github.event_name == 'push' && github.ref_name == 'docs/business-logic-engine-baseline' && !contains(github.event.head_commit.message, '[docs-refresh]') }}
         shell: bash
         run: |
           python tools/docs/render_control_header.py
