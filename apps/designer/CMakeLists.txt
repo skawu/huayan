@@ -114,13 +114,11 @@ huayan_deploy_qt_app(
         "${CMAKE_CURRENT_SOURCE_DIR}/qml"
         "${CMAKE_CURRENT_SOURCE_DIR}/../common/qml"
 )
-)
 
 qt_deploy_qml_imports(
     TARGET HuayanDesigner
     QML_DIR qml
     PLUGINS_DIR .
-)
 )
 install(SCRIPT ${huayan_designer_deploy_script})
 
