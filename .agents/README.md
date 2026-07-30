@@ -25,7 +25,7 @@
 - `skills/` 不是任务事实源，不得绕过 GitHub Issue/PR。
 - `commands/` 不得隐式更换技术栈、工具链或安全边界。
 - `external/` 只保存评估和适配信息，不代表默认启用。
-- 已下线的 `docs/05-ai-project-os/` 禁止恢复；历史内容由 Git 与 #1047 追踪，不属于当前阅读链。
+- `tools/docs/rules.json` 登记的已下线路径禁止恢复；历史内容由 Git/GitHub 追踪，不属于当前阅读链。
 
 ## 读取规则
 
@@ -48,4 +48,4 @@ Agent 只读取与当前任务直接相关的规则和 Skill，不批量加载�
 - `.agents/rules/documentation-governance.md`
 - `docs/README.md`
 - `tools/docs/README.md`
-- 当前文档迁移 Issue
+- 当前文档任务 Issue/PR
