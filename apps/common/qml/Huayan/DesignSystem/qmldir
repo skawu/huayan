@@ -1,0 +1,13 @@
+module Huayan.DesignSystem
+singleton HyTokens 1.0 HyTokens.qml
+singleton HyTheme 1.0 HyTheme.qml
+HyButton 1.0 HyButton.qml
+HyToolButton 1.0 HyToolButton.qml
+HyTextField 1.0 HyTextField.qml
+HyListItemDelegate 1.0 HyListItemDelegate.qml
+HyTableCellDelegate 1.0 HyTableCellDelegate.qml
+HyTabItem 1.0 HyTabItem.qml
+HyTag 1.0 HyTag.qml
+HyBadge 1.0 HyBadge.qml
+HyPanel 1.0 HyPanel.qml
+HyDialogSurface 1.0 HyDialogSurface.qml
