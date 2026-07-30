@@ -23,9 +23,11 @@
 > F3-C2：PR #1111 merged-main（d609a70f）  
 > F3-C3：PR #1115 merged-main（9024358f）  
 > F3-C4：PR #1119 merged-main（d6c3e252）  
-> F3-C5：PR #1123 Draft（#1121）  
+> F3-C5：PR #1123 merged-main（d297728b）  
 > F3-C corrective：PR #1125 merged-main（b19d3442）  
-> F4：PR #1128 Draft（#1124）
+> F3：completed（docs-unclassified 100/100；code-adjacent 470/470）  
+> F4：PR #1128 merged-main（461e7f6a）  
+> F5：Issue #1130 / PR pending
 
 ## 目标
 

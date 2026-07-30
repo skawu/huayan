@@ -1,6 +1,6 @@
 schema_version: "1.0"
-manifest_revision: "0.6"
-baseline: "skawu/huayan@db294a94f7e281202f34e161dcc2db625cd72775"
+manifest_revision: "0.7"
+baseline: "skawu/huayan@461e7f6a67a46ae1af2cde7380b8adbde2d9552c"
 implementation_issue: "#932"
 architecture_phase_issue: "#942"
 governance_phase_issue: "#965"
@@ -20,7 +20,7 @@ deployment_operations_phase_issue: "#1028"
 verification_release_phase_issue: "#1037"
 user_documentation_phase_issue: "#1039"
 ux_baseline_remediation_issue: "#1041"
-migration_mode: true
+migration_mode: false
 canonical_human_source_locale: zh-CN
 machine_sources:
   - schemas/
@@ -35,18 +35,18 @@ governance_invariants:
 locales:
   zh-CN:
     role: canonical
-    status: building
+    status: effective
   en-US:
     role: derived
-    status: prepared
+    status: draft
   de-DE:
     role: derived
-    status: prepared
+    status: draft
   ru-RU:
     role: derived
-    status: prepared
+    status: draft
 legacy_roots:
-  policy: migration-input-only
+  policy: retired-and-guarded
   additions_forbidden: true
   paths: []
 topics:
