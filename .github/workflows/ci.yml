@@ -355,3 +355,59 @@ jobs:
           cmake --build "$BUILD_DIR" --parallel
           echo "=== ccache stats (Linux / ${{ matrix.scope }}) ==="
           ccache -s
+
+  build-windows-stdcxx:
+    name: Build & test (Windows / standard C++ scopes)
+    needs: [classify, light-check]
+    if: needs.classify.outputs.run_build == 'true'
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [backend-local, gateway-dev]
+        include:
+          - platform: win-msvc
+            qt_arch: win64_msvc2022_64
+          - platform: win-mingw
+            qt_arch: win64_mingw_64
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      # 标准 C++ Scope（backend-local / gateway-dev）不依赖 Qt，跳过 Qt 下载以加速。
+      - name: Install dependencies
+        shell: bash
+        run: choco install -y ccache ninja
+
+      - name: Add MinGW to PATH
+        if: matrix.qt_arch == 'win64_mingw_64'
+        shell: bash
+        run: |
+          QT_DIR="${Qt6_DIR:-C:/Qt/6.8.3/mingw_64}"
+          echo "$QT_DIR/../../../Tools/mingw1310_64/bin" >> "$GITHUB_PATH"
+          echo "$QT_DIR/bin" >> "$GITHUB_PATH"
+
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ runner.os }}-ccache-ci-stdcxx-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-ccache-ci-stdcxx-
+
+      - name: Run unified CI pipeline (${{ matrix.scope }} / ${{ matrix.platform }})
+        shell: cmd
+        run: build.cmd verify --scope ${{ matrix.scope }} --platform ${{ matrix.platform }} --config Release --verbose
+
+      - name: Verify ccache hit rate (Windows / ${{ matrix.platform }} / ${{ matrix.scope }})
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUILD_DIR="build/${{ matrix.platform }}-release-${{ matrix.scope }}"
+          find "$BUILD_DIR" -name '*.obj' -delete 2>/dev/null || true
+          find "$BUILD_DIR" -name '*.o' -delete 2>/dev/null || true
+          cmake --build "$BUILD_DIR" --parallel
+          echo "=== ccache stats (Windows / ${{ matrix.platform }}) ==="
+          ccache -s
