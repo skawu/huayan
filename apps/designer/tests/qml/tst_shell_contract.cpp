@@ -96,6 +96,8 @@ int main(int argc, char* argv[])
     }
 
     // Context preservation: each workspace must restore its most recently active page.
+    // 上面的 P01~P23 遍历结束后，项目工作区最近打开的页面是它的最后一页 P06，
+    // 模型工作区是 P09；随后显式激活 P08 使模型工作区的最近页变为 P08。
     if (!require(invokeBool(root, "activatePage", QStringLiteral("P08")),
                  "failed to activate model page")) {
         return 1;
@@ -104,8 +106,8 @@ int main(int argc, char* argv[])
                  "failed to return to project workspace")) {
         return 1;
     }
-    if (!require(root->property("activePageId").toString() == QStringLiteral("P04"),
-                 "project workspace did not restore P04")) {
+    if (!require(root->property("activePageId").toString() == QStringLiteral("P06"),
+                 "project workspace did not restore its most recent page P06")) {
         return 1;
     }
     if (!require(invokeBool(root, "activateWorkspace", QStringLiteral("model")),
@@ -114,6 +116,32 @@ int main(int argc, char* argv[])
     }
     if (!require(root->property("activePageId").toString() == QStringLiteral("P08"),
                  "model workspace did not restore P08")) {
+        return 1;
+    }
+
+    // 页签路由：直接跳到其它工作区的页面时，被离开工作区的上下文不得丢失。
+    if (!require(invokeBool(root, "activatePage", QStringLiteral("P02")),
+                 "failed to jump to a project page from the model workspace")) {
+        return 1;
+    }
+    if (!require(root->property("activeWorkspaceId").toString() == QStringLiteral("project"),
+                 "cross-workspace page jump did not switch the active workspace")) {
+        return 1;
+    }
+    if (!require(invokeBool(root, "activateWorkspace", QStringLiteral("model")),
+                 "failed to switch back to the model workspace")) {
+        return 1;
+    }
+    if (!require(root->property("activePageId").toString() == QStringLiteral("P08"),
+                 "model workspace lost its context after a cross-workspace page jump")) {
+        return 1;
+    }
+    if (!require(invokeBool(root, "activateWorkspace", QStringLiteral("project")),
+                 "failed to switch back to the project workspace")) {
+        return 1;
+    }
+    if (!require(root->property("activePageId").toString() == QStringLiteral("P02"),
+                 "project workspace did not restore the page opened via tab routing")) {
         return 1;
     }
 

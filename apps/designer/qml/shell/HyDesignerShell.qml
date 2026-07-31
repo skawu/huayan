@@ -179,11 +179,17 @@ ApplicationWindow {
             return false
 
         const workspaceId = workspaceIdForPage(pageId)
+        const nextLastPages = Object.assign({}, lastPageByWorkspace)
+
+        // 页签路由可直接跳到其它工作区的页面。跳转前必须先记录被离开工作区的
+        // 当前页，否则该工作区的上下文会退回到过期的历史页。
+        if (activeWorkspaceId.length > 0 && activePageId.length > 0)
+            nextLastPages[activeWorkspaceId] = activePageId
+
         if (workspaceId.length > 0)
             activeWorkspaceId = workspaceId
         activePageId = pageId
 
-        const nextLastPages = Object.assign({}, lastPageByWorkspace)
         nextLastPages[activeWorkspaceId] = pageId
         lastPageByWorkspace = nextLastPages
 
