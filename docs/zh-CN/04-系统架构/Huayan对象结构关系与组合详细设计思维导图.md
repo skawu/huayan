@@ -6,16 +6,16 @@ document_type: model-structure-relation-composition-map
 source_role: canonical
 normative_level: informative
 generation_mode: manual
-lifecycle_code: in-review
-lifecycle: 评审中
+lifecycle_code: effective
+lifecycle: 已生效
 implementation_scope: target
-document_revision: "0.3"
+document_revision: "1.0"
 product_baseline: all
 owner: architecture-owner
 reviewers: [product-owner, software-design-owner, qa-owner]
 approver: project-owner
-approved_on: null
-effective_on: null
+approved_on: 2026-07-31
+effective_on: 2026-07-31
 last_reviewed: 2026-07-31
 review_due: 2027-01-31
 classification: internal
@@ -32,16 +32,16 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-ARCH-MAP-STRUCTURE-001 | 0.3 | 评审中 | Huayan 全生命周期 |
+| HY-ARCH-MAP-STRUCTURE-001 | 1.0 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 待批准 | 2026-07-31 |
+| 架构负责人 | 项目负责人 | 2026-07-31 | 2026-07-31 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
 
-以可导入思维导图工具的 Markdown 层级结构，展示《Huayan 对象结构、关系与组合详细设计》0.3 的核心语义、边界、不变量和 D4～D9 接口。
+以可导入思维导图工具的 Markdown 层级结构，展示《Huayan 对象结构、关系与组合详细设计》1.0 的核心语义、边界、不变量和 D4～D9 接口。
 
 ## 适用范围
 
@@ -311,9 +311,9 @@ generated_from: null
 
 ## 两轮自审结论
 
-第一轮完成组合拥有图与关系图、强拥有、单父、无环、有限森林、部件身份和共享对象边界收敛。第二轮完成二元关系内核、端点角色、方向/对称/逆关系、结构操作、递归、专业化和动态发现边界收敛。当前进入必要 Owner Gate。
+第一轮完成组合拥有图与关系图、强拥有、单父、无环、有限森林、部件身份和共享对象边界收敛。第二轮完成二元关系内核、端点角色、方向/对称/逆关系、结构操作、递归、专业化和动态发现边界收敛。项目负责人已于 2026-07-31 批准 D3 十项冻结结论，本文与规范性正文同步生效。
 
-## 必要审核点
+## 已批准冻结项
 
 1. 强拥有、单父、无环、有限森林；
 2. 根对象、组合对象、部件声明和部件实例边界；
@@ -341,6 +341,7 @@ generated_from: null
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.0 | 2026-07-31 | 与规范性正文同步批准并生效，二十九条核心不变量作为 D4～D9 强制输入 | 架构负责人 | 项目负责人批准 |
 | 0.3 | 2026-07-31 | 与规范性正文第二轮生命周期与可实现性自审同步 | 架构负责人 | 评审中 |
 | 0.2 | 2026-07-31 | 与规范性正文第一轮结构与所有权自审同步 | 架构负责人 | 评审中 |
 | 0.1 | 2026-07-31 | 建立 D3 结构关系思维导图初稿 | 架构负责人 | 评审中 |
