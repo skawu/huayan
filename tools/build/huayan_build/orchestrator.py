@@ -28,6 +28,7 @@ from . import config as config_mod
 from . import dependency as dependency_mod
 from . import local_override as override_mod
 from . import log as log_mod
+from . import msvc_env as msvc_env_mod
 from . import ninja as ninja_mod
 from . import preset as preset_mod
 from . import proc as proc_mod
@@ -84,6 +85,7 @@ class Context:
     report: report_mod.BuildReport
     stages: list[stages_mod.Stage] = field(default_factory=list)
     package_smoke: dict = field(default_factory=dict)
+    _pipeline_env_cache: Optional[dict] = None
 
 
 class Orchestrator:
@@ -404,6 +406,40 @@ def _work_dir(ctx: Context) -> Path:
     return ctx.repo.recipe_work_dir(ctx.recipe.name)
 
 
+def _pipeline_env(ctx: Context) -> Optional[dict]:
+    """流水线子进程环境。
+
+    * MSVC Kit：cl.exe 必须运行在 vcvarsall 初始化后的环境（INCLUDE/LIB/PATH），
+      否则 Ninja + cl 的 CMake 编译器探测直接失败；
+    * Qt Kit：把 <QtPrefix>/bin 前置到 PATH，保证 ctest 阶段的 Qt 测试进程与
+      windeployqt/qmlimportscanner 等部署工具可解析 Qt DLL。
+
+    返回 None 表示继承当前环境（非 MSVC 且无 Qt 的场景）。
+    仅使用真实 SubprocessRunner 时才有副作用；结果按 Context 缓存。
+    """
+    if ctx._pipeline_env_cache is not None:
+        return ctx._pipeline_env_cache or None
+
+    env = dict(os.environ)
+    changed = False
+    if ctx.toolchain.compiler.family is compiler_mod.CompilerFamily.MSVC:
+        arch = msvc_env_mod.msvc_arch_token(ctx.toolchain.arch)
+        captured = msvc_env_mod.capture_msvc_env(ctx.toolchain.compiler.cxx_path, arch)
+        if captured:
+            env = msvc_env_mod.merge_env(env, captured)
+            changed = True
+    if ctx.toolchain.qt and ctx.toolchain.qt.qt_prefix:
+        qt_bin = str(Path(ctx.toolchain.qt.qt_prefix) / "bin")
+        env["PATH"] = qt_bin + os.pathsep + env.get("PATH", "")
+        qml_dir = ctx.toolchain.qt.qt_qml_dir
+        if qml_dir:
+            env.setdefault("QML2_IMPORT_PATH", qml_dir)
+        changed = True
+
+    ctx._pipeline_env_cache = env if changed else {}
+    return env if changed else None
+
+
 def _install_dir(ctx: Context) -> Path:
     return ctx.repo.install_dir / ctx.recipe.name
 
@@ -431,13 +467,14 @@ def _run_configure(ctx: Context, extra_cache: Optional[dict] = None) -> proc_mod
     if extra_cache:
         for k, v in extra_cache.items():
             args += [f"-D{k}={v}"]
-    return ctx.runner.run(args, cwd=ctx.repo.root, timeout=1800)
+    return ctx.runner.run(args, cwd=ctx.repo.root, env=_pipeline_env(ctx), timeout=1800)
 
 
 def _run_build(ctx: Context) -> proc_mod.CommandResult:
     return ctx.runner.run(
         [ctx.toolchain.cmake.path, "--build", str(_work_dir(ctx))],
         cwd=ctx.repo.root,
+        env=_pipeline_env(ctx),
         timeout=3600,
     )
 
@@ -446,7 +483,7 @@ def _run_tests(ctx: Context, label: Optional[str] = None) -> proc_mod.CommandRes
     args = [_cmake_tool("ctest", ctx.toolchain), "--test-dir", str(_work_dir(ctx)), "--output-on-failure"]
     if label:
         args += ["-L", label]
-    return ctx.runner.run(args, cwd=ctx.repo.root, timeout=1800)
+    return ctx.runner.run(args, cwd=ctx.repo.root, env=_pipeline_env(ctx), timeout=1800)
 
 
 def _run_install(ctx: Context) -> proc_mod.CommandResult:
@@ -459,6 +496,7 @@ def _run_install(ctx: Context) -> proc_mod.CommandResult:
             str(_install_dir(ctx)),
         ],
         cwd=ctx.repo.root,
+        env=_pipeline_env(ctx),
         timeout=1200,
     )
 
@@ -472,6 +510,7 @@ def _run_package(ctx: Context) -> proc_mod.CommandResult:
             "-B", str(ctx.repo.packages_dir),
         ],
         cwd=ctx.repo.root,
+        env=_pipeline_env(ctx),
         timeout=1800,
     )
 

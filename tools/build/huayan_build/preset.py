@@ -31,6 +31,11 @@ def generate_preset(
         "CMAKE_GENERATOR": "Ninja",
         "HUAYAN_SCOPE": scope.name,
     }
+    # Ninja 可能不在 PATH（例如仅存在于 <QtRoot>/Tools/Ninja）。编排器已经
+    # 解析出了确切路径，必须转发给 CMake，否则 configure 阶段报
+    # "CMake was unable to find a build program corresponding to Ninja"。
+    if kit.ninja and kit.ninja.path:
+        cache_variables["CMAKE_MAKE_PROGRAM"] = kit.ninja.path
     # Point CMake at the Qt installation prefix via CMAKE_PREFIX_PATH so that
     # find_package(Qt6) resolves the Qt6Config.cmake shipped by the Kit.
     cache_variables["CMAKE_PREFIX_PATH"] = kit.qt_prefix or ""
