@@ -6,16 +6,16 @@ document_type: model-state-command-event-behavior-map
 source_role: canonical
 normative_level: informative
 generation_mode: manual
-lifecycle_code: in-review
-lifecycle: 评审中
+lifecycle_code: effective
+lifecycle: 已生效
 implementation_scope: target
-document_revision: "0.3"
+document_revision: "1.0"
 product_baseline: all
 owner: architecture-owner
 reviewers: [product-owner, software-design-owner, qa-owner]
 approver: project-owner
-approved_on: null
-effective_on: null
+approved_on: 2026-07-31
+effective_on: 2026-07-31
 last_reviewed: 2026-07-31
 review_due: 2027-01-31
 classification: internal
@@ -32,16 +32,16 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-ARCH-MAP-BEHAVIOR-001 | 0.3 | 评审中 | Huayan 全生命周期 |
+| HY-ARCH-MAP-BEHAVIOR-001 | 1.0 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 待批准 | 2026-07-31 |
+| 架构负责人 | 项目负责人 | 2026-07-31 | 2026-07-31 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
 
-以可导入思维导图工具的 Markdown 层级结构，展示《Huayan 状态、命令与事件行为模型详细设计》0.3 的核心语义、边界、不变量和 D5～D9 接口。
+以可导入思维导图工具的 Markdown 层级结构，展示《Huayan 状态、命令与事件行为模型详细设计》1.0 的核心语义、边界、不变量和 D5～D9 接口。
 
 ## 适用范围
 
@@ -446,9 +446,9 @@ generated_from: null
 
 ## 两轮自审结论
 
-第一轮完成状态定义/当前状态、状态域、初始化同步、命令请求/执行、事件发生/投递等事实边界收敛。第二轮完成命令终态、成功判定、超时取消、幂等重试、事件不可变、因果部分顺序、组合行为和恢复对账语义收敛。当前进入必要 Owner Gate。
+第一轮完成状态定义/当前状态、状态域、初始化同步、命令请求/执行、事件发生/投递等事实边界收敛。第二轮完成命令终态、成功判定、超时取消、幂等重试、事件不可变、因果部分顺序、组合行为和恢复对账语义收敛。项目负责人已批准 D4 十项冻结结论，本文转为 **1.0 已生效**。
 
-## 必要审核点
+## 批准结论
 
 1. 状态域、状态定义、当前状态事实和状态转换事实的边界；
 2. 多正交状态域与未知、未同步状态事实的处理；
@@ -477,6 +477,7 @@ generated_from: null
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.0 | 2026-07-31 | 项目负责人批准 D4 十项冻结结论，与规范性正文同步生效 | 架构负责人 | 项目负责人批准 |
 | 0.3 | 2026-07-31 | 与规范性正文第二轮生命周期、因果与可实现性自审同步 | 架构负责人 | 评审中 |
 | 0.2 | 2026-07-31 | 与规范性正文第一轮状态与事实边界自审同步 | 架构负责人 | 评审中 |
 | 0.1 | 2026-07-31 | 建立 D4 行为模型思维导图初稿 | 架构负责人 | 评审中 |
