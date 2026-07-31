@@ -1,15 +1,13 @@
 # HuayanTargets.cmake — Scope → product/target boundary.
 #
 # Maps a Scope to the products it is expected to build and verifies, at
-# configure time, that the active configuration is consistent with that Scope.
-# The authoritative Scope/product definitions live in
-# tools/build/config/scopes/*.json; this module mirrors the product mapping so
-# CMake can emit a diagnostics summary and (optionally) a target manifest.
+# configure time, that the active build graph really contains the corresponding
+# targets. The authoritative Scope/product definitions live in
+# cmake/scope-targets.cmake — CMake itself is the single source of truth.
 
 include_guard(GLOBAL)
 
-# Scope → 产品清单来自 cmake/scope-targets.cmake（唯一事实源，镜像
-# tools/build/config/scopes/*.json）。
+# Scope → 产品清单/target 映射来自 cmake/scope-targets.cmake（唯一事实源）。
 include(${CMAKE_CURRENT_LIST_DIR}/scope-targets.cmake)
 
 # huayan_scope_products(<scope> <out-var>)
@@ -49,20 +47,57 @@ function(huayan_scope_satisfied SCOPE OUT_VAR)
 endfunction()
 
 # huayan_verify_scope_targets()
-# Emits a STATUS summary of the active scope and its expected products. Called
-# once after add_subdirectory() so the resolved options are visible.
+#
+# Scope target truth 门禁：在所有 add_subdirectory() 完成后调用，逐个校验
+# 当前 Scope 声明的产品所对应的 CMake target 真实存在于构建图中。
+#
+# 这是「Scope 唯一事实来自 CMake target truth」的落点：Scope 声明什么产品，
+# 构建图就必须真的产出对应 target，否则配置期直接失败，不允许出现
+# 「Scope 说要构建、实际什么都没生成」的静默漂移。
 function(huayan_verify_scope_targets)
     if(NOT DEFINED HUAYAN_SCOPE OR HUAYAN_SCOPE STREQUAL "")
         return()
     endif()
+
     huayan_scope_products(${HUAYAN_SCOPE} _products)
-    huayan_scope_satisfied(${HUAYAN_SCOPE} _ok)
-    if(_ok)
-        message(STATUS
-            "Huayan: scope '${HUAYAN_SCOPE}' -> products: ${_products}")
-    else()
-        message(WARNING
-            "Huayan: scope '${HUAYAN_SCOPE}' configured but product options do "
-            "not match its expected product set (${_products}).")
+    if(_products STREQUAL "")
+        message(FATAL_ERROR
+            "Huayan: scope '${HUAYAN_SCOPE}' 未在 cmake/scope-targets.cmake 中声明产品清单。")
     endif()
+
+    huayan_scope_satisfied(${HUAYAN_SCOPE} _ok)
+    if(NOT _ok)
+        message(FATAL_ERROR
+            "Huayan: scope '${HUAYAN_SCOPE}' 的构建选项与其产品集 (${_products}) 不一致。")
+    endif()
+
+    set(_missing "")
+    set(_present "")
+    foreach(_product IN LISTS _products)
+        set(_expected "${HUAYAN_PRODUCT_TARGETS_${_product}}")
+        if(_expected STREQUAL "")
+            message(FATAL_ERROR
+                "Huayan: 产品 '${_product}' 未在 cmake/scope-targets.cmake 中声明 target 映射。")
+        endif()
+        foreach(_tgt IN LISTS _expected)
+            if(TARGET ${_tgt})
+                list(APPEND _present "${_tgt}")
+            else()
+                list(APPEND _missing "${_product}:${_tgt}")
+            endif()
+        endforeach()
+    endforeach()
+
+    if(_missing)
+        string(REPLACE ";" "\n    - " _m "${_missing}")
+        message(FATAL_ERROR
+            "Huayan: scope '${HUAYAN_SCOPE}' 声明的以下 target 未出现在构建图中：\n"
+            "    - ${_m}\n"
+            "  请检查 cmake/HuayanOptions.cmake 的 Scope→选项映射，"
+            "或更新 cmake/scope-targets.cmake 的产品→target 映射。")
+    endif()
+
+    list(LENGTH _present _n)
+    message(STATUS
+        "Huayan: scope '${HUAYAN_SCOPE}' -> products: ${_products} (${_n} 个 target 已校验)")
 endfunction()

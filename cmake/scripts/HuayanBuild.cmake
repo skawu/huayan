@@ -1,0 +1,301 @@
+# HuayanBuild.cmake — 统一构建调度器（CMake Script Mode）
+#
+# 由 build.cmd / build.sh 以 `cmake -DHUAYAN_ACTION=<action> ... -P` 方式调用。
+# 本脚本是 Python 编排器（tools/build/huayan_build/orchestrator.py）的原生替代，
+# 只使用 CMake / CTest / CPack 原生能力，不调用 Python、PowerShell 或包管理器。
+#
+# 输入变量：
+#   HUAYAN_ACTION     doctor | dev | verify | release | clean
+#   HUAYAN_ROOT       仓库根目录
+#   HUAYAN_SCOPE      构建范围（默认 desktop-core，release 默认 full-platform）
+#   HUAYAN_CONFIG     Debug | Release（默认按 action 推断）
+#   HUAYAN_PLATFORM   win-msvc | win-mingw | linux-gcc（默认按宿主推断）
+#   HUAYAN_PRESET     直接指定 preset，覆盖 platform/config/scope 组合
+#   HUAYAN_QT_PREFIX  Qt 6.8.3 前缀目录
+#   HUAYAN_JOBS       并行任务数
+#   HUAYAN_VERBOSE    ON | OFF
+
+cmake_minimum_required(VERSION 3.25)
+
+# ── 0. 前置校验 ─────────────────────────────────────────────────────────────
+if(CMAKE_VERSION VERSION_LESS "3.25")
+    message(FATAL_ERROR
+        "[FAIL] 需要 CMake 3.25 或更高版本（当前 ${CMAKE_VERSION}）。\n"
+        "       CMakePresets v6（workflowPresets）与 cpack --preset 依赖该版本。")
+endif()
+
+if(NOT DEFINED HUAYAN_ROOT)
+    message(FATAL_ERROR "[FAIL] 未提供 HUAYAN_ROOT。请通过 build.cmd / build.sh 调用本脚本。")
+endif()
+get_filename_component(HUAYAN_ROOT "${HUAYAN_ROOT}" ABSOLUTE)
+
+if(NOT DEFINED HUAYAN_ACTION)
+    set(HUAYAN_ACTION "dev")
+endif()
+
+if(NOT DEFINED HUAYAN_VERBOSE)
+    set(HUAYAN_VERBOSE OFF)
+endif()
+
+list(APPEND CMAKE_MODULE_PATH "${HUAYAN_ROOT}/cmake" "${HUAYAN_ROOT}/cmake/scripts")
+
+include("${HUAYAN_ROOT}/cmake/scope-targets.cmake")
+include("${HUAYAN_ROOT}/cmake/scripts/HuayanScriptUtils.cmake")
+include("${HUAYAN_ROOT}/cmake/scripts/HuayanDoctor.cmake")
+include("${HUAYAN_ROOT}/cmake/scripts/HuayanVerify.cmake")
+include("${HUAYAN_ROOT}/cmake/scripts/HuayanSmoke.cmake")
+include("${HUAYAN_ROOT}/cmake/scripts/HuayanReport.cmake")
+
+# ── 1. 归一化参数 ───────────────────────────────────────────────────────────
+if(NOT DEFINED HUAYAN_SCOPE OR HUAYAN_SCOPE STREQUAL "")
+    if(HUAYAN_ACTION STREQUAL "release")
+        set(HUAYAN_SCOPE "full-platform")
+    else()
+        set(HUAYAN_SCOPE "desktop-core")
+    endif()
+endif()
+
+if(NOT HUAYAN_SCOPE IN_LIST HUAYAN_SCOPE_LIST)
+    string(REPLACE ";" ", " _scopes "${HUAYAN_SCOPE_LIST}")
+    message(FATAL_ERROR
+        "[FAIL] 未知 Scope: ${HUAYAN_SCOPE}\n"
+        "       可用 Scope（唯一事实源 cmake/scope-targets.cmake）： ${_scopes}")
+endif()
+
+if(NOT DEFINED HUAYAN_CONFIG OR HUAYAN_CONFIG STREQUAL "")
+    if(HUAYAN_ACTION STREQUAL "release")
+        set(HUAYAN_CONFIG "Release")
+    else()
+        set(HUAYAN_CONFIG "Debug")
+    endif()
+endif()
+
+string(TOLOWER "${HUAYAN_CONFIG}" _cfg_lower)
+if(_cfg_lower STREQUAL "debug")
+    set(HUAYAN_CONFIG "Debug")
+elseif(_cfg_lower STREQUAL "release")
+    set(HUAYAN_CONFIG "Release")
+else()
+    message(FATAL_ERROR "[FAIL] 未知构建配置: ${HUAYAN_CONFIG}（可用 Debug | Release）")
+endif()
+
+huayan_detect_platform(HUAYAN_PLATFORM)
+
+if(NOT DEFINED HUAYAN_PRESET OR HUAYAN_PRESET STREQUAL "")
+    set(HUAYAN_PRESET "${HUAYAN_PLATFORM}-${_cfg_lower}-${HUAYAN_SCOPE}")
+endif()
+
+set(HUAYAN_BUILD_DIR "${HUAYAN_ROOT}/build/${HUAYAN_PRESET}")
+set(HUAYAN_INSTALL_DIR "${HUAYAN_BUILD_DIR}/install")
+set(HUAYAN_REPORT_DIR "${HUAYAN_ROOT}/build/reports")
+set(HUAYAN_ARTIFACT_DIR "${HUAYAN_ROOT}/build/artifacts")
+
+huayan_product_version(HUAYAN_PRODUCT_VERSION)
+
+# ── 2. 抬头 ────────────────────────────────────────────────────────────────
+huayan_banner("Huayan 构建 · ${HUAYAN_ACTION}")
+huayan_kv("Scope"    "${HUAYAN_SCOPE}")
+huayan_kv("Config"   "${HUAYAN_CONFIG}")
+huayan_kv("Platform" "${HUAYAN_PLATFORM}")
+huayan_kv("Preset"   "${HUAYAN_PRESET}")
+huayan_kv("Version"  "${HUAYAN_PRODUCT_VERSION}")
+huayan_kv("BuildDir" "${HUAYAN_BUILD_DIR}")
+
+# ── 3. 阶段实现 ─────────────────────────────────────────────────────────────
+
+# environment：工具链体检（doctor 的非致命子集）
+function(huayan_stage_environment)
+    huayan_stage_begin("environment")
+    huayan_doctor_run(_ok QUIET)
+    if(NOT _ok)
+        message(FATAL_ERROR
+            "[FAIL] environment 阶段失败。请先运行 `build.cmd doctor` 查看详细诊断。")
+    endif()
+    huayan_stage_end("environment")
+endfunction()
+
+# dependency：依赖锁与 submodule 校验
+function(huayan_stage_dependency)
+    huayan_stage_begin("dependency")
+    huayan_check_dependencies("${HUAYAN_SCOPE}" _dep_ok)
+    if(NOT _dep_ok)
+        message(FATAL_ERROR
+            "[FAIL] dependency 阶段失败：必需依赖未就绪。\n"
+            "       请执行： git submodule update --init --recursive")
+    endif()
+    huayan_stage_end("dependency")
+endfunction()
+
+function(huayan_stage_configure)
+    huayan_stage_begin("configure")
+    set(_args --preset "${HUAYAN_PRESET}")
+    if(DEFINED HUAYAN_QT_PREFIX AND NOT HUAYAN_QT_PREFIX STREQUAL "")
+        list(APPEND _args "-DCMAKE_PREFIX_PATH=${HUAYAN_QT_PREFIX}")
+    endif()
+    huayan_exec(WORKING_DIRECTORY "${HUAYAN_ROOT}"
+                COMMAND "${CMAKE_COMMAND}" ${_args})
+    huayan_stage_end("configure")
+endfunction()
+
+function(huayan_stage_build)
+    huayan_stage_begin("build")
+    set(_args --build --preset "${HUAYAN_PRESET}")
+    if(DEFINED HUAYAN_JOBS AND NOT HUAYAN_JOBS STREQUAL "")
+        list(APPEND _args --parallel "${HUAYAN_JOBS}")
+    endif()
+    huayan_exec(WORKING_DIRECTORY "${HUAYAN_ROOT}"
+                COMMAND "${CMAKE_COMMAND}" ${_args})
+    huayan_stage_end("build")
+endfunction()
+
+# 按 CTest label 运行测试；label 无匹配用例时不视为失败。
+function(huayan_stage_tests _label)
+    huayan_stage_begin("${_label}")
+    huayan_ctest_label("${_label}" _rc)
+    if(NOT _rc EQUAL 0)
+        message(FATAL_ERROR "[FAIL] ${_label} 测试未通过（ctest 退出码 ${_rc}）。")
+    endif()
+    huayan_stage_end("${_label}")
+endfunction()
+
+function(huayan_stage_install)
+    huayan_stage_begin("install")
+    huayan_exec(WORKING_DIRECTORY "${HUAYAN_ROOT}"
+                COMMAND "${CMAKE_COMMAND}"
+                        --install "${HUAYAN_BUILD_DIR}"
+                        --config "${HUAYAN_CONFIG}"
+                        --prefix "${HUAYAN_INSTALL_DIR}")
+    huayan_stage_end("install")
+endfunction()
+
+function(huayan_stage_install_smoke)
+    huayan_stage_begin("install-smoke")
+    huayan_smoke_install("${HUAYAN_INSTALL_DIR}" "${HUAYAN_SCOPE}" _ok)
+    if(NOT _ok)
+        message(FATAL_ERROR "[FAIL] install-smoke 未通过。")
+    endif()
+    huayan_smoke_tree_clean("${HUAYAN_INSTALL_DIR}" "${HUAYAN_ROOT}" _clean)
+    if(NOT _clean)
+        message(FATAL_ERROR "[FAIL] 安装树洁净检查未通过：检测到开发期路径泄漏或构建内部文件。")
+    endif()
+    huayan_write_install_report("${HUAYAN_INSTALL_DIR}" "${HUAYAN_REPORT_DIR}/install-report.json")
+    huayan_stage_end("install-smoke")
+endfunction()
+
+function(huayan_stage_package)
+    huayan_stage_begin("package")
+    huayan_exec(WORKING_DIRECTORY "${HUAYAN_BUILD_DIR}"
+                COMMAND "${CMAKE_CPACK_COMMAND}"
+                        -C "${HUAYAN_CONFIG}"
+                        -B "${HUAYAN_ARTIFACT_DIR}")
+    huayan_stage_end("package")
+endfunction()
+
+function(huayan_stage_package_smoke)
+    huayan_stage_begin("package-smoke")
+    huayan_smoke_package("${HUAYAN_ARTIFACT_DIR}" "${HUAYAN_SCOPE}" _ok)
+    if(NOT _ok)
+        message(FATAL_ERROR "[FAIL] package-smoke 未通过。")
+    endif()
+    huayan_stage_end("package-smoke")
+endfunction()
+
+function(huayan_stage_license)
+    huayan_stage_begin("license")
+    huayan_collect_licenses("${HUAYAN_ROOT}" "${HUAYAN_ARTIFACT_DIR}/licenses" _count)
+    huayan_kv("许可证文件" "${_count} 个")
+    huayan_stage_end("license")
+endfunction()
+
+function(huayan_stage_sbom)
+    huayan_stage_begin("sbom")
+    huayan_write_sbom("${HUAYAN_ROOT}" "${HUAYAN_ARTIFACT_DIR}/sbom.json")
+    huayan_stage_end("sbom")
+endfunction()
+
+function(huayan_stage_checksum)
+    huayan_stage_begin("checksum")
+    huayan_write_checksums("${HUAYAN_ARTIFACT_DIR}" "${HUAYAN_ARTIFACT_DIR}/SHA256SUMS.txt" _n)
+    huayan_kv("校验制品" "${_n} 个")
+    huayan_stage_end("checksum")
+endfunction()
+
+function(huayan_stage_report)
+    huayan_stage_begin("report")
+    huayan_write_report("${HUAYAN_REPORT_DIR}/latest.json")
+    if(HUAYAN_ACTION STREQUAL "release")
+        huayan_write_release_report("${HUAYAN_ARTIFACT_DIR}"
+                                    "${HUAYAN_REPORT_DIR}/release-report.json")
+    endif()
+    huayan_stage_end("report")
+endfunction()
+
+# ── 4. 动作分派 ─────────────────────────────────────────────────────────────
+if(HUAYAN_ACTION STREQUAL "doctor")
+    huayan_doctor_run(_ok)
+    if(NOT _ok)
+        message(FATAL_ERROR "[FAIL] doctor 检查未通过，请按上方提示修复后重试。")
+    endif()
+    message(NOTICE "[ OK ] doctor 检查通过。")
+
+elseif(HUAYAN_ACTION STREQUAL "clean")
+    foreach(_dir "${HUAYAN_BUILD_DIR}" "${HUAYAN_INSTALL_DIR}")
+        if(EXISTS "${_dir}")
+            message(NOTICE "[CLEAN] 移除 ${_dir}")
+            file(REMOVE_RECURSE "${_dir}")
+        endif()
+    endforeach()
+    if(NOT DEFINED HUAYAN_PRESET_EXPLICIT AND EXISTS "${HUAYAN_ARTIFACT_DIR}")
+        message(NOTICE "[CLEAN] 移除 ${HUAYAN_ARTIFACT_DIR}")
+        file(REMOVE_RECURSE "${HUAYAN_ARTIFACT_DIR}")
+    endif()
+    message(NOTICE "[ OK ] 清理完成。")
+
+elseif(HUAYAN_ACTION STREQUAL "dev")
+    # 对齐旧 pipelines/dev.json
+    huayan_stage_environment()
+    huayan_stage_configure()
+    huayan_stage_build()
+    huayan_stage_tests("unit")
+    huayan_stage_install()
+    huayan_stage_install_smoke()
+    huayan_stage_report()
+    message(NOTICE "[ OK ] dev 流水线完成。")
+
+elseif(HUAYAN_ACTION STREQUAL "verify")
+    # 对齐旧 pipelines/verify.json
+    huayan_stage_environment()
+    huayan_stage_configure()
+    huayan_stage_build()
+    huayan_stage_tests("unit")
+    huayan_stage_tests("contract")
+    huayan_stage_tests("integration")
+    huayan_stage_tests("boundary")
+    huayan_stage_install()
+    huayan_stage_install_smoke()
+    huayan_stage_report()
+    message(NOTICE "[ OK ] verify 流水线完成。")
+
+elseif(HUAYAN_ACTION STREQUAL "release")
+    # 对齐旧 pipelines/release.json
+    huayan_stage_environment()
+    huayan_stage_dependency()
+    huayan_stage_configure()
+    huayan_stage_build()
+    huayan_stage_tests("unit")
+    huayan_stage_tests("contract")
+    huayan_stage_tests("integration")
+    huayan_stage_tests("boundary")
+    huayan_stage_install()
+    huayan_stage_install_smoke()
+    huayan_stage_package()
+    huayan_stage_package_smoke()
+    huayan_stage_license()
+    huayan_stage_sbom()
+    huayan_stage_checksum()
+    huayan_stage_report()
+    message(NOTICE "[ OK ] release 流水线完成。制品目录： ${HUAYAN_ARTIFACT_DIR}")
+
+else()
+    message(FATAL_ERROR "[FAIL] 未知动作: ${HUAYAN_ACTION}")
+endif()

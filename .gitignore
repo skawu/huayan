@@ -47,9 +47,12 @@ CPackConfig.cmake
 CPackSourceConfig.cmake
 *.cmake
 # 保留 cmake/ 下的项目级模块（受控第三方依赖接入 + 构建/打包体系，需纳入版本控制）
+# 注意：上面的 *.cmake 是全仓库通配，任何新增的 cmake 子目录都必须在此显式放行，
+# 否则新模块会被静默忽略、无法入库（#1194 期间 cmake/scripts/ 即因此差点漏提交）。
 !cmake/*.cmake
 !cmake/dependencies/*.cmake
 !cmake/package/*.cmake
+!cmake/scripts/*.cmake
 
 
 # QML 插件产物

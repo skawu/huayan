@@ -6,11 +6,14 @@
 # boolean switches: a Scope only re-drives the established feature flags that
 # already gate add_subdirectory() calls in the top-level CMakeLists.txt.
 #
-# The authoritative Scope definitions live in tools/build/config/scopes/*.json
-# (qtUsage + products + features). The mapping below mirrors that table so the
-# CMake configure step is the fact source for "what gets built".
+# The authoritative Scope definitions live in cmake/scope-targets.cmake
+# (products + qtUsage + features). This module only translates that table into
+# the HUAYAN_BUILD_* options, so the CMake configure step remains the single
+# fact source for "what gets built".
 
 include_guard(GLOBAL)
+
+include("${CMAKE_CURRENT_LIST_DIR}/scope-targets.cmake")
 
 # Derived Qt usage policy for the active scope. Empty means "no scope set".
 set(HUAYAN_SCOPE_QT_USAGE "" CACHE STRING
@@ -19,36 +22,13 @@ set(HUAYAN_SCOPE_QT_USAGE "" CACHE STRING
 # huayan_scope_qt_usage(<scope> <out-var>)
 # Returns the qtUsage of a scope: required | forbidden | mixed | "" (unknown).
 function(huayan_scope_qt_usage SCOPE OUT_VAR)
-    if(SCOPE STREQUAL "runtime-minimal" OR SCOPE STREQUAL "designer"
-            OR SCOPE STREQUAL "desktop-core")
-        set(${OUT_VAR} "required" PARENT_SCOPE)
-    elseif(SCOPE STREQUAL "backend-local" OR SCOPE STREQUAL "gateway-dev")
-        set(${OUT_VAR} "forbidden" PARENT_SCOPE)
-    elseif(SCOPE STREQUAL "full-platform")
-        set(${OUT_VAR} "mixed" PARENT_SCOPE)
-    else()
-        set(${OUT_VAR} "" PARENT_SCOPE)
-    endif()
+    set(${OUT_VAR} "${HUAYAN_SCOPE_QT_USAGE_${SCOPE}}" PARENT_SCOPE)
 endfunction()
 
 # huayan_scope_features(<scope> <out-var>)
 # Returns the feature list carried by a scope (used for diagnostics only).
 function(huayan_scope_features SCOPE OUT_VAR)
-    if(SCOPE STREQUAL "runtime-minimal")
-        set(${OUT_VAR} "platform-core;runtime-core" PARENT_SCOPE)
-    elseif(SCOPE STREQUAL "designer")
-        set(${OUT_VAR} "platform-core;designer-core" PARENT_SCOPE)
-    elseif(SCOPE STREQUAL "desktop-core")
-        set(${OUT_VAR} "platform-core;designer-core;runtime-core" PARENT_SCOPE)
-    elseif(SCOPE STREQUAL "backend-local")
-        set(${OUT_VAR} "platform-core;service-skeletons" PARENT_SCOPE)
-    elseif(SCOPE STREQUAL "gateway-dev")
-        set(${OUT_VAR} "platform-core;gateways" PARENT_SCOPE)
-    elseif(SCOPE STREQUAL "full-platform")
-        set(${OUT_VAR} "platform-core;designer-core;runtime-core;service-skeletons;gateways" PARENT_SCOPE)
-    else()
-        set(${OUT_VAR} "" PARENT_SCOPE)
-    endif()
+    set(${OUT_VAR} "${HUAYAN_SCOPE_FEATURES_${SCOPE}}" PARENT_SCOPE)
 endfunction()
 
 # huayan_apply_scope()

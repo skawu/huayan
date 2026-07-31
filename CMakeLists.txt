@@ -88,6 +88,14 @@ endif()
 # 否则先加入的子目录（如 services/）中的 add_test 不会注册进 ctest。
 if(HUAYAN_BUILD_TESTS)
     enable_testing()
+
+    # ── CTest 分层标签（#1194 原生构建体系）────────────────────
+    # CTest 测试属性是目录作用域的，顶层无法为子目录中的用例补 LABELS
+    # （CMake 3.28 才有 set_property(TEST ... DIRECTORY)，本仓库最低 3.22）。
+    # 因此在此接管 add_test，让标签在测试定义现场生效。必须先于所有
+    # add_subdirectory() 调用。
+    include(cmake/HuayanTestLabels.cmake)
+    huayan_enable_test_labeling()
 endif()
 
 # ── Qt6（仅 Designer / Runtime 等界面目标需要）────────────
@@ -354,6 +362,15 @@ if(HUAYAN_BUILD_CORE)
             )
         endif()
     endforeach()
+endif()
+
+# ── 源码树静态门禁与分层统计（#1194 原生构建体系）────────────────────
+# 标签本身已在 add_test() 现场打好（见文件前部 huayan_enable_test_labeling）。
+# 这里补注册 boundary / encoding 两个静态门禁用例，并输出分层统计，
+# 取代旧 Python 编排器中按阶段调用 ctest 却实际匹配 0 个用例的空转实现。
+if(HUAYAN_BUILD_TESTS)
+    huayan_register_source_gates()
+    huayan_test_label_summary()
 endif()
 
 set(CPACK_PACKAGE_NAME "Huayan")
