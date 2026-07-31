@@ -1,9 +1,0 @@
-{
-  "$schema": "../../schemas/scope.schema.json",
-  "schemaVersion": "1.0",
-  "name": "full-platform",
-  "description": "发布用完整平台范围，仅在全部受控依赖可用时启用。",
-  "products": ["designer", "runtime", "backend", "gateway"],
-  "features": ["platform-core", "designer-core", "runtime-core", "service-skeletons", "gateways"],
-  "qtUsage": "mixed"
-}

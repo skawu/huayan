@@ -6,13 +6,20 @@
 #   orchestrator._stage_license
 #   orchestrator._stage_checksum
 #
-# 输出文件与旧体系保持同名同结构，便于 CI 与既有消费方平滑切换：
-#   build/reports/latest.json
-#   build/reports/install-report.json
-#   build/reports/release-report.json
-#   build/artifacts/sbom.json
-#   build/artifacts/SHA256SUMS.txt
-#   build/artifacts/licenses/
+# 报告的 JSON 结构与旧 report.py 等价（键名、类型、语义一一对应），但落盘
+# 布局做了一处有意的调整：旧体系把可发布制品散在 build/packages/，又把 sbom
+# 与 checksums 混进 build/reports/，导致「哪些文件是要发出去的」没有单一位置。
+# 新布局按用途二分——build/artifacts/ 是可发布制品，build/reports/ 是过程报告：
+#
+#   build/reports/latest.json           （旧：同路径）
+#   build/reports/install-report.json   （旧：同路径）
+#   build/reports/release-report.json   （旧：同路径）
+#   build/artifacts/<包文件>            （旧：build/packages/*）
+#   build/artifacts/sbom.json           （旧：build/reports/sbom.json）
+#   build/artifacts/SHA256SUMS.txt      （旧：build/reports/checksums.sha256）
+#   build/artifacts/licenses/           （旧：无，许可证未归档）
+#
+# 消费方（release workflow 的 upload-artifact、发布规范文档）已同步到新路径。
 
 include_guard(GLOBAL)
 

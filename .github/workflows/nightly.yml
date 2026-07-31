@@ -25,11 +25,15 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            entry: python3 tools/build/huayan_build.py
+            entry: ./build.sh
+            entry_shell: bash
+            platform: linux-gcc
             qt_host: linux
             qt_arch: linux_gcc_64
           - os: windows-latest
             entry: build.cmd
+            entry_shell: cmd
+            platform: win-msvc
             qt_host: windows
             qt_arch: win64_msvc2022_64
     runs-on: ${{ matrix.os }}
@@ -70,13 +74,21 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-ccache-nightly-
 
+      # 旧体系有一条独立的 nightly 流水线，配置为 RelWithDebInfo，而 release
+      # 用 Release —— 意味着每晚验证的从来不是真正要发出去的那套配置。新体系
+      # 直接复用 release 动作与 Release 配置，让 nightly 成为发布链的每日预演。
+      # 相比旧 nightly 还多跑 license 与 checksum 两阶段（旧的没有）。
       - name: Run unified nightly pipeline (full-platform)
-        run: ${{ matrix.entry }} nightly --recipe nightly-full-platform --verbose
+        shell: ${{ matrix.entry_shell }}
+        run: ${{ matrix.entry }} release --scope full-platform --platform ${{ matrix.platform }} --config Release --verbose
 
       - name: Upload nightly report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: nightly-report-${{ matrix.os }}
-          path: build/reports/
+          path: |
+            build/reports/
+            build/artifacts/sbom.json
+            build/artifacts/SHA256SUMS.txt
           if-no-files-found: ignore

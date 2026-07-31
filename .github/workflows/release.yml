@@ -25,11 +25,15 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            entry: python3 tools/build/huayan_build.py
+            entry: ./build.sh
+            entry_shell: bash
+            platform: linux-gcc
             qt_host: linux
             qt_arch: linux_gcc_64
           - os: windows-latest
             entry: build.cmd
+            entry_shell: cmd
+            platform: win-msvc
             qt_host: windows
             qt_arch: win64_msvc2022_64
     runs-on: ${{ matrix.os }}
@@ -71,18 +75,19 @@ jobs:
             ${{ runner.os }}-ccache-release-
 
       - name: Run unified release pipeline (full-platform)
-        run: ${{ matrix.entry }} release --recipe release --verbose
+        shell: ${{ matrix.entry_shell }}
+        run: ${{ matrix.entry }} release --scope full-platform --platform ${{ matrix.platform }} --config Release --verbose
 
+      # 制品落盘位置已收敛到 build/artifacts/（旧体系散在 build/packages/ 与
+      # build/reports/，见 cmake/scripts/HuayanReport.cmake 顶部说明）。
       - name: Upload packages
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: huayan-packages-${{ matrix.os }}
           path: |
-            build/packages/*
+            build/artifacts/*
             build/reports/release-report.json
-            build/reports/checksums.sha256
-            build/reports/sbom.json
           if-no-files-found: warn
 
       - name: Upload release report

@@ -1,9 +1,0 @@
-{
-  "$schema": "../../schemas/scope.schema.json",
-  "schemaVersion": "1.0",
-  "name": "runtime-minimal",
-  "description": "Runtime 最小可运行范围，不包含 Designer 和非必要后台服务。",
-  "products": ["runtime"],
-  "features": ["platform-core", "runtime-core"],
-  "qtUsage": "required"
-}

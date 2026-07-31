@@ -222,8 +222,9 @@ function(huayan_doctor_run _out_ok)
         endif()
     endif()
 
-    # 8. 依赖检出
-    huayan_check_dependencies("${HUAYAN_SCOPE}" _dep_ok)
+    # 8. 依赖检出（体检只看存在性；提交漂移由 dependency 阶段的 STRICT 校验负责，
+    #    见 cmake/scripts/HuayanScriptUtils.cmake。QUIET 避免与该阶段重复刷屏。）
+    huayan_check_dependencies("${HUAYAN_SCOPE}" _dep_ok QUIET)
     if(_dep_ok)
         _hy_check("依赖锁" TRUE "当前 Scope 所需 submodule 已检出")
     else()

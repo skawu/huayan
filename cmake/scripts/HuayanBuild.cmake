@@ -114,14 +114,16 @@ function(huayan_stage_environment)
     huayan_stage_end("environment")
 endfunction()
 
-# dependency：依赖锁与 submodule 校验
+# dependency：依赖锁严格校验（存在性 + 检出提交与锁文件一致）
+#
+# 这一阶段是离线策略的执行点：依赖不仅要在，还必须停在锁定提交。少了提交校验，
+# SBOM 里那串 commit 就只是照抄锁文件、无人核实的声明。
 function(huayan_stage_dependency)
     huayan_stage_begin("dependency")
-    huayan_check_dependencies("${HUAYAN_SCOPE}" _dep_ok)
+    huayan_check_dependencies("${HUAYAN_SCOPE}" _dep_ok STRICT)
     if(NOT _dep_ok)
         message(FATAL_ERROR
-            "[FAIL] dependency 阶段失败：必需依赖未就绪。\n"
-            "       请执行： git submodule update --init --recursive")
+            "[FAIL] dependency 阶段失败：依赖未就绪或未停在锁定提交。")
     endif()
     huayan_stage_end("dependency")
 endfunction()
@@ -263,8 +265,18 @@ elseif(HUAYAN_ACTION STREQUAL "dev")
     message(NOTICE "[ OK ] dev 流水线完成。")
 
 elseif(HUAYAN_ACTION STREQUAL "verify")
-    # 对齐旧 pipelines/verify.json
+    # 对齐旧 pipelines/verify.json + pipelines/ci.json。
+    #
+    # 旧体系把「本地 verify」和「CI」分成两条流水线，两者唯一的实质差别是
+    # ci.json 多一个 dependency 阶段。这个切分是有害的：离线依赖策略
+    # （submodule 必须存在且停在锁定提交）只在 CI 上把关，本地 verify 通过
+    # 不代表 CI 会通过，开发者要到推上去才发现依赖漂移。
+    #
+    # 新体系只保留一条 verify，并入 dependency 阶段，使其成为旧 ci 的超集：
+    # 本地跑通即 CI 跑通，CI 也不再需要独立的 ci 动作。
+    # （dev 仍不做依赖校验，它是快速内环。）
     huayan_stage_environment()
+    huayan_stage_dependency()
     huayan_stage_configure()
     huayan_stage_build()
     huayan_stage_tests("unit")

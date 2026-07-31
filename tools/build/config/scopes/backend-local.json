@@ -1,9 +1,0 @@
-{
-  "$schema": "../../schemas/scope.schema.json",
-  "schemaVersion": "1.0",
-  "name": "backend-local",
-  "description": "本地后台与平台核心，禁止使用 Qt 库。",
-  "products": ["backend"],
-  "features": ["platform-core", "service-skeletons"],
-  "qtUsage": "forbidden"
-}

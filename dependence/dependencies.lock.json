@@ -1,7 +1,7 @@
 {
   "$schema": "dependencies.lock.schema.json",
   "schemaVersion": "1.0",
-  "generatedBy": "huayan_build dependency lock",
+  "generatedBy": "huayan dependency lock",
   "policy": "offline",
   "dependencies": [
     {

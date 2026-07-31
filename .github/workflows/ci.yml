@@ -90,8 +90,9 @@ jobs:
               continue
             fi
 
-            if [[ "$file" == tools/build/* || "$file" == build.cmd || "$file" == build.sh ]]; then
-              # 构建体系变更（编排器、recipe、schema、CI 流程）必须触发构建。
+            if [[ "$file" == build.cmd || "$file" == build.sh || "$file" == CMakePresets.json || "$file" == dependence/dependencies.lock.json ]]; then
+              # 构建体系变更必须触发构建。入口脚本、Presets 与依赖锁在这里覆盖；
+              # cmake/* 与 CMakeLists.txt 已由上面的代码规则覆盖。
               docs_only="false"
               if [[ "$category" != "code" ]]; then category="code"; fi
               has_qt_build="true"
@@ -195,13 +196,13 @@ jobs:
 
       - name: Run unified CI pipeline (desktop-core / gcc_64)
         shell: bash
-        run: python3 tools/build/huayan_build.py ci --recipe ci-linux-gcc --verbose
+        run: ./build.sh verify --scope desktop-core --platform linux-gcc --config Release --verbose
 
       - name: Verify ccache hit rate (Linux / GCC)
         shell: bash
         run: |
           set -euo pipefail
-          BUILD_DIR="build/work/ci-linux-gcc"
+          BUILD_DIR="build/linux-gcc-release-desktop-core"
           find "$BUILD_DIR" -name '*.o' -delete 2>/dev/null || true
           find "$BUILD_DIR" -name '*.obj' -delete 2>/dev/null || true
           cmake --build "$BUILD_DIR" --parallel
@@ -243,13 +244,13 @@ jobs:
 
       - name: Run unified CI pipeline (desktop-core / msvc2022_64)
         shell: cmd
-        run: build.cmd ci --recipe ci-windows-msvc --verbose
+        run: build.cmd verify --scope desktop-core --platform win-msvc --config Release --verbose
 
       - name: Verify ccache hit rate (Windows / MSVC)
         shell: bash
         run: |
           set -euo pipefail
-          BUILD_DIR="build/work/ci-windows-msvc"
+          BUILD_DIR="build/win-msvc-release-desktop-core"
           find "$BUILD_DIR" -name '*.obj' -delete 2>/dev/null || true
           find "$BUILD_DIR" -name '*.o' -delete 2>/dev/null || true
           cmake --build "$BUILD_DIR" --parallel
@@ -298,13 +299,13 @@ jobs:
 
       - name: Run unified CI pipeline (desktop-core / mingw_64)
         shell: cmd
-        run: build.cmd ci --recipe ci-windows-mingw --verbose
+        run: build.cmd verify --scope desktop-core --platform win-mingw --config Release --verbose
 
       - name: Verify ccache hit rate (Windows / MinGW)
         shell: bash
         run: |
           set -euo pipefail
-          BUILD_DIR="build/work/ci-windows-mingw"
+          BUILD_DIR="build/win-mingw-release-desktop-core"
           find "$BUILD_DIR" -name '*.obj' -delete 2>/dev/null || true
           find "$BUILD_DIR" -name '*.o' -delete 2>/dev/null || true
           cmake --build "$BUILD_DIR" --parallel

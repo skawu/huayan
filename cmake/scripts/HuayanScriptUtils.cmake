@@ -175,7 +175,16 @@ endfunction()
 #
 # 事实源为 dependence/dependencies.lock.json：每条依赖自带 required 与 scopes，
 # 因此「当前 Scope 需要哪些依赖」由锁文件决定，脚本不再硬编码任何依赖名单。
+#
+# huayan_check_dependencies(<scope> <out-ok> [STRICT] [QUIET])
+#
+#   STRICT  额外校验 submodule 实际检出的提交号与锁文件一致。离线策略的核心
+#           保证是「依赖停在锁定提交」，只查目录非空是查不出漂移的 —— 而 SBOM
+#           恰恰是照抄锁文件里的 commit 对外声明的，不校验就等于让 SBOM 说一个
+#           没人核实过的数。dependency 阶段用 STRICT，doctor 只做存在性体检。
+#   QUIET   不逐条打印「就绪」，仅在异常时输出（供 doctor 复用，避免重复刷屏）。
 function(huayan_check_dependencies _scope _ok_var)
+    cmake_parse_arguments(_HYD "STRICT;QUIET" "" "" ${ARGN})
     set(${_ok_var} TRUE PARENT_SCOPE)
 
     set(_lock "${HUAYAN_ROOT}/dependence/dependencies.lock.json")
@@ -192,6 +201,7 @@ function(huayan_check_dependencies _scope _ok_var)
     endif()
 
     set(_missing)
+    set(_drifted)
     math(EXPR _last "${_n} - 1")
     foreach(_i RANGE ${_last})
         string(JSON _dep GET "${_json}" dependencies ${_i})
@@ -232,8 +242,43 @@ function(huayan_check_dependencies _scope _ok_var)
         file(GLOB _entries "${_dir}/*")
         if(NOT EXISTS "${_dir}" OR _entries STREQUAL "")
             list(APPEND _missing "${_name}")
+            continue()
+        endif()
+
+        # 非 STRICT：只报存在性。
+        if(NOT _HYD_STRICT)
+            if(NOT _HYD_QUIET)
+                huayan_kv("依赖 ${_name}" "就绪")
+            endif()
+            continue()
+        endif()
+
+        # STRICT：比对锁定提交与实际检出提交。
+        string(JSON _locked ERROR_VARIABLE _elc GET "${_dep}" commit)
+        if(_elc OR _locked STREQUAL "")
+            huayan_warn("依赖 ${_name} 在锁文件中未记录 commit，无法校验漂移。")
+            continue()
+        endif()
+
+        huayan_submodule_commit("${_dir}" _actual)
+        if(_actual STREQUAL "")
+            huayan_warn("无法读取依赖 ${_name} 的检出提交，跳过漂移校验。")
+            continue()
+        endif()
+
+        # 锁文件可能记全 40 位，实际读到的也可能是全长；按前缀双向匹配，
+        # 与旧 dependency.check_dependencies 的判定保持一致。
+        string(FIND "${_actual}" "${_locked}" _p1)
+        string(FIND "${_locked}" "${_actual}" _p2)
+        if(_p1 EQUAL 0 OR _p2 EQUAL 0)
+            if(NOT _HYD_QUIET)
+                string(SUBSTRING "${_actual}" 0 12 _short)
+                huayan_kv("依赖 ${_name}" "就绪 @ ${_short}")
+            endif()
         else()
-            huayan_kv("依赖 ${_name}" "就绪")
+            string(SUBSTRING "${_actual}" 0 12 _short_a)
+            string(SUBSTRING "${_locked}" 0 12 _short_l)
+            list(APPEND _drifted "${_name}（锁定 ${_short_l}，实际 ${_short_a}）")
         endif()
     endforeach()
 
@@ -241,5 +286,74 @@ function(huayan_check_dependencies _scope _ok_var)
         string(REPLACE ";" ", " _m "${_missing}")
         message(NOTICE "[FAIL] 当前 Scope '${_scope}' 需要但未检出的依赖： ${_m}")
         set(${_ok_var} FALSE PARENT_SCOPE)
+    endif()
+
+    if(_drifted)
+        message(NOTICE "[FAIL] 以下依赖未停在锁定提交（离线策略不允许静默漂移）：")
+        foreach(_d IN LISTS _drifted)
+            message(NOTICE "         - ${_d}")
+        endforeach()
+        message(NOTICE
+            "       请执行： git submodule update --init --recursive\n"
+            "       若确需变更依赖版本，应同步更新 dependence/dependencies.lock.json。")
+        set(${_ok_var} FALSE PARENT_SCOPE)
+    endif()
+endfunction()
+
+# ── 读取 submodule 实际检出的提交号 ─────────────────────────────────────────
+#
+# 优先用 git；git 不可用时回退到解析 .git 文件/目录，保证在无 git 的构建机上
+# 也不会因为拿不到提交号就把整条链判失败（此时降级为告警，见调用处）。
+function(huayan_submodule_commit _dir _out)
+    set(${_out} "" PARENT_SCOPE)
+
+    find_program(_hy_git NAMES git NO_CACHE)
+    if(_hy_git)
+        execute_process(
+            COMMAND "${_hy_git}" rev-parse HEAD
+            WORKING_DIRECTORY "${_dir}"
+            OUTPUT_VARIABLE _sha
+            RESULT_VARIABLE _rc
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+            ERROR_QUIET)
+        if(_rc EQUAL 0 AND NOT _sha STREQUAL "")
+            set(${_out} "${_sha}" PARENT_SCOPE)
+            return()
+        endif()
+    endif()
+
+    # 回退：submodule 的 .git 通常是指向父仓库 modules/ 的 gitfile。
+    set(_gitpath "${_dir}/.git")
+    if(NOT EXISTS "${_gitpath}")
+        return()
+    endif()
+    if(IS_DIRECTORY "${_gitpath}")
+        set(_gitdir "${_gitpath}")
+    else()
+        file(READ "${_gitpath}" _gf)
+        string(STRIP "${_gf}" _gf)
+        if(NOT _gf MATCHES "^gitdir:[ \t]*(.+)$")
+            return()
+        endif()
+        set(_gitdir "${CMAKE_MATCH_1}")
+        if(NOT IS_ABSOLUTE "${_gitdir}")
+            set(_gitdir "${_dir}/${_gitdir}")
+        endif()
+    endif()
+
+    if(NOT EXISTS "${_gitdir}/HEAD")
+        return()
+    endif()
+    file(READ "${_gitdir}/HEAD" _head)
+    string(STRIP "${_head}" _head)
+    if(_head MATCHES "^ref:[ \t]*(.+)$")
+        set(_ref "${CMAKE_MATCH_1}")
+        if(EXISTS "${_gitdir}/${_ref}")
+            file(READ "${_gitdir}/${_ref}" _sha)
+            string(STRIP "${_sha}" _sha)
+            set(${_out} "${_sha}" PARENT_SCOPE)
+        endif()
+    elseif(_head MATCHES "^[0-9a-fA-F]+$")
+        set(${_out} "${_head}" PARENT_SCOPE)
     endif()
 endfunction()
