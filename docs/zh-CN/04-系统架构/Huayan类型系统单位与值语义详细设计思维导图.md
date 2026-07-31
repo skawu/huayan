@@ -6,16 +6,16 @@ document_type: model-type-value-semantics-map
 source_role: canonical
 normative_level: informative
 generation_mode: manual
-lifecycle_code: in-review
-lifecycle: 评审中
+lifecycle_code: effective
+lifecycle: 已生效
 implementation_scope: target
-document_revision: "0.3"
+document_revision: "1.0"
 product_baseline: all
 owner: architecture-owner
 reviewers: [product-owner, software-design-owner, qa-owner]
 approver: project-owner
-approved_on: null
-effective_on: null
+approved_on: 2026-07-31
+effective_on: 2026-07-31
 last_reviewed: 2026-07-31
 review_due: 2027-01-31
 classification: internal
@@ -32,16 +32,16 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-ARCH-MAP-TYPE-001 | 0.3 | 评审中 | Huayan 全生命周期 |
+| HY-ARCH-MAP-TYPE-001 | 1.0 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 待批准 | 2026-07-31 |
+| 架构负责人 | 项目负责人 | 2026-07-31 | 2026-07-31 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
 
-以可导入思维导图工具的 Markdown 层级结构，展示《Huayan 类型系统、单位与值语义详细设计》0.3 的核心语义、边界、不变量和 D3～D9 接口。
+以可导入思维导图工具的 Markdown 层级结构，展示《Huayan 类型系统、单位与值语义详细设计》1.0 的核心语义、边界、不变量和 D3～D9 接口。
 
 ## 适用范围
 
@@ -336,9 +336,9 @@ generated_from: null
 
 ## 两轮自审结论
 
-第一轮完成值载荷/值事实、Optional/Nullable、Reference、单位/显示单位、时间值/时间元数据和配置/运行值边界收敛。第二轮完成名义类型、精确/近似数值、数量种类、枚举成员身份、转换等级、质量传播和约束责任收敛。当前进入必要 Owner Gate。
+第一轮完成值载荷/值事实、Optional/Nullable、Reference、单位/显示单位、时间值/时间元数据和配置/运行值边界收敛。第二轮完成名义类型、精确/近似数值、数量种类、枚举成员身份、转换等级、质量传播和约束责任收敛。项目负责人于 2026-07-31 批准 D2 十项核心结论，本文与规范性正文同步转为 1.0 已生效。
 
-## 必要审核点
+## 批准结论
 
 1. 自定义枚举、结构和语义标量采用名义类型；
 2. Integer、Decimal、Real 不由机器位宽定义；
@@ -348,7 +348,7 @@ generated_from: null
 6. 值载荷与时间、质量、来源组成的值事实边界；
 7. Good、Uncertain、Bad、Unknown 四级质量主分类；
 8. 默认值、初始值、当前值、替代值的事实所有权；
-9. 四级类型转换关系；
+9. 同一类型、直接赋值、安全隐式转换、显式转换和不兼容的兼容等级；
 10. 二十五条 D2 核心不变量。
 
 ## 相关文档与追踪
@@ -361,6 +361,7 @@ generated_from: null
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.0 | 2026-07-31 | 与规范性正文同步生效，D2 十项核心结论和二十五条不变量正式冻结 | 架构负责人 | 项目负责人 |
 | 0.3 | 2026-07-31 | 与规范性正文第二轮自审同步 | 架构负责人 | 评审中 |
 | 0.2 | 2026-07-31 | 与规范性正文第一轮自审同步 | 架构负责人 | 评审中 |
 | 0.1 | 2026-07-31 | 建立 D2 类型系统思维导图初稿 | 架构负责人 | 评审中 |
