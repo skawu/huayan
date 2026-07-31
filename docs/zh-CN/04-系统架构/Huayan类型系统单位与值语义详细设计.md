@@ -6,16 +6,16 @@ document_type: model-type-value-semantics-design
 source_role: canonical
 normative_level: normative
 generation_mode: manual
-lifecycle_code: in-review
-lifecycle: 评审中
+lifecycle_code: effective
+lifecycle: 已生效
 implementation_scope: target
-document_revision: "0.3"
+document_revision: "1.0"
 product_baseline: all
 owner: architecture-owner
 reviewers: [product-owner, requirements-owner, software-design-owner, qa-owner]
 approver: project-owner
-approved_on: null
-effective_on: null
+approved_on: 2026-07-31
+effective_on: 2026-07-31
 last_reviewed: 2026-07-31
 review_due: 2027-01-31
 classification: internal
@@ -32,11 +32,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-ARCH-MODEL-TYPE-001 | 0.3 | 评审中 | Huayan 全生命周期 |
+| HY-ARCH-MODEL-TYPE-001 | 1.0 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 待批准 | 2026-07-31 |
+| 架构负责人 | 项目负责人 | 2026-07-31 | 2026-07-31 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -541,11 +541,11 @@ D2 冻结以下原则：
 - 明确派生质量和替代值不得静默提升为原始 Good 值；
 - 将跨字段和条件约束保留给 D7，避免 D2 预设约束语言。
 
-两轮自审未发现需要修改模型体系 1.3 或 D1 1.0 的内容，也未进入 D3～D9 的机器结构和实现设计。当前结论为：**D2 0.3 内容自审通过，进入必要 Owner Gate。**
+两轮自审未发现需要修改模型体系 1.3 或 D1 1.0 的内容，也未进入 D3～D9 的机器结构和实现设计。项目负责人于 2026-07-31 批准 D2 十项核心结论，本文转为 1.0 已生效。
 
-## 必要审核点
+## 批准结论
 
-项目负责人需要确认以下冻结项：
+项目负责人批准以下冻结项：
 
 1. 自定义枚举、结构和语义标量采用名义类型；
 2. 内置数值类型采用 Integer、Decimal、Real，不由机器位宽定义；
@@ -555,7 +555,7 @@ D2 冻结以下原则：
 6. 值载荷与时间、质量、来源组成的值事实边界；
 7. Good、Uncertain、Bad、Unknown 四级质量主分类；
 8. 默认值、初始值、当前值、替代值的事实所有权；
-9. 直接赋值、安全隐式转换、显式转换和不兼容四级关系；
+9. 同一类型、直接赋值、安全隐式转换、显式转换和不兼容的兼容等级；
 10. 二十五条 D2 核心不变量。
 
 ## 相关文档与追踪
@@ -569,6 +569,7 @@ D2 冻结以下原则：
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.0 | 2026-07-31 | 项目负责人批准 D2 十项核心结论，二十五条核心不变量正式作为 D3～D9 强制输入 | 架构负责人 | 项目负责人 |
 | 0.3 | 2026-07-31 | 第二轮可实现性与歧义自审，冻结名义类型、数量种类、质量和转换等级等候选结论 | 架构负责人 | 评审中 |
 | 0.2 | 2026-07-31 | 第一轮结构与边界自审 | 架构负责人 | 评审中 |
 | 0.1 | 2026-07-31 | 建立 D2 类型、单位与值语义初稿 | 架构负责人 | 评审中 |
