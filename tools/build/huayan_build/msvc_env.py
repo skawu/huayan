@@ -84,17 +84,22 @@ def msvc_arch_token(arch: str) -> str:
 
 
 def merge_env(base: dict[str, str], captured: dict[str, str]) -> dict[str, str]:
-    """以捕获到的 MSVC 环境覆盖 base（大小写不敏感地替换 PATH 等键）。"""
+    """以捕获到的 MSVC 环境覆盖 base（大小写不敏感）。
+
+    Windows 环境变量键大小写不敏感，但 Python dict 大小写敏感：vcvars 输出
+    ``Path=...`` 而 ``os.environ`` 是 ``PATH``。若直接改键名会产生 Path/PATH
+    双键，子进程环境块中哪个生效未定义，实际后果是 vcvars PATH 被静默丢弃
+    （Windows SDK 的 rc.exe/mt.exe 因此不可见）。这里统一保留 base 中已有的
+    键名写法，仅覆盖值。
+    """
     if not captured:
         return dict(base)
     merged = dict(base)
     lower_map = {k.lower(): k for k in merged}
     for name, value in captured.items():
-        existing = lower_map.get(name.lower())
-        if existing is not None and existing != name:
-            merged.pop(existing)
-        merged[name] = value
-        lower_map[name.lower()] = name
+        canonical = lower_map.get(name.lower(), name)
+        merged[canonical] = value
+        lower_map[name.lower()] = canonical
     return merged
 
 
