@@ -6,16 +6,16 @@ document_type: model-state-command-event-behavior-design
 source_role: canonical
 normative_level: normative
 generation_mode: manual
-lifecycle_code: in-review
-lifecycle: 评审中
+lifecycle_code: effective
+lifecycle: 已生效
 implementation_scope: target
-document_revision: "0.3"
+document_revision: "1.0"
 product_baseline: all
 owner: architecture-owner
 reviewers: [product-owner, requirements-owner, software-design-owner, qa-owner]
 approver: project-owner
-approved_on: null
-effective_on: null
+approved_on: 2026-07-31
+effective_on: 2026-07-31
 last_reviewed: 2026-07-31
 review_due: 2027-01-31
 classification: internal
@@ -32,11 +32,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-ARCH-MODEL-BEHAVIOR-001 | 0.3 | 评审中 | Huayan 全生命周期 |
+| HY-ARCH-MODEL-BEHAVIOR-001 | 1.0 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 待批准 | 2026-07-31 |
+| 架构负责人 | 项目负责人 | 2026-07-31 | 2026-07-31 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -849,11 +849,11 @@ D4 行为模型用于监督、编排、交互和可追踪执行，不替代 PLC�
 - 明确组合对象行为必须显式委派、聚合或投影；
 - 明确当前投影、历史事实、重启恢复和晚到结果的关系。
 
-两轮自审未发现需要修改模型体系 1.3、D1 1.0、D2 1.0 或 D3 1.0 的内容，也未进入 D5～D9 的机器结构和实现设计。当前结论为：**D4 0.3 内容自审通过，进入必要 Owner Gate。**
+两轮自审未发现需要修改模型体系 1.3、D1 1.0、D2 1.0 或 D3 1.0 的内容，也未进入 D5～D9 的机器结构和实现设计。项目负责人已批准 D4 十项冻结结论，本文转为 **1.0 已生效**。
 
-## 必要审核点
+## 批准结论
 
-项目负责人需要确认以下冻结项：
+项目负责人于 2026-07-31 批准以下冻结项：
 
 1. 状态域、状态定义、当前状态事实和状态转换事实的边界；
 2. 多正交状态域与未知、未同步状态事实的处理；
@@ -883,6 +883,7 @@ D4 行为模型用于监督、编排、交互和可追踪执行，不替代 PLC�
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.0 | 2026-07-31 | 项目负责人批准 D4 十项冻结结论，三十九条核心不变量正式生效 | 架构负责人 | 项目负责人批准 |
 | 0.3 | 2026-07-31 | 第二轮生命周期、因果与可实现性自审，收敛命令终态、超时取消、幂等重试、事件顺序和组合行为 | 架构负责人 | 评审中 |
 | 0.2 | 2026-07-31 | 第一轮状态与事实边界自审 | 架构负责人 | 评审中 |
 | 0.1 | 2026-07-31 | 建立 D4 状态、命令与事件行为模型初稿 | 架构负责人 | 评审中 |
