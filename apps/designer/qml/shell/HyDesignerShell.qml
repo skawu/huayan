@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Shapes
 import Huayan.DesignSystem 1.0
 import "../workspaces" as Workspaces
 
@@ -210,20 +211,13 @@ ApplicationWindow {
             anchors.rightMargin: HyTokens.spaceLg
             spacing: HyTokens.spaceMd
 
-            Rectangle {
+            Image {
                 width: 32
                 height: 32
-                radius: HyTokens.radiusMd
-                color: HyTokens.brandPrimary
-
-                Text {
-                    anchors.centerIn: parent
-                    text: "H"
-                    color: HyTokens.textOnAccent
-                    font.family: HyTokens.fontFamily
-                    font.pixelSize: HyTokens.fontSizePanelTitle
-                    font.weight: HyTokens.fontWeightTitle
-                }
+                source: "qrc:/designer/qml/shell/logo.png"
+                fillMode: Image.PreserveAspectFit
+                smooth: true
+                mipmap: true
             }
 
             ColumnLayout {
@@ -359,17 +353,41 @@ ApplicationWindow {
                                           : "transparent"
                             border.width: HyTokens.borderWidthDefault
 
-                            Text {
+                            // 工作区矢量图标
+                            Shape {
                                 anchors.centerIn: parent
-                                text: activityButton.parent.modelData.shortLabel
-                                color: root.activeWorkspaceId === activityButton.parent.modelData.id
-                                       ? HyTokens.brandPrimary
-                                       : HyTokens.textSecondary
-                                font.family: HyTokens.fontFamily
-                                font.pixelSize: HyTokens.fontSizePanelTitle
-                                font.weight: root.activeWorkspaceId === activityButton.parent.modelData.id
-                                             ? HyTokens.fontWeightTitle
-                                             : HyTokens.fontWeightControl
+                                width: 24
+                                height: 24
+                                layer.enabled: true
+                                layer.samples: 4
+                                asynchronous: true
+
+                                ShapePath {
+                                    strokeColor: root.activeWorkspaceId === activityButton.parent.modelData.id
+                                                 ? HyTokens.brandPrimary
+                                                 : HyTokens.textSecondary
+                                    strokeWidth: 1.8
+                                    fillColor: "transparent"
+                                    capStyle: ShapePath.RoundCap
+                                    joinStyle: ShapePath.RoundJoin
+                                    startX: 0; startY: 0
+
+                                    PathSvg {
+                                        path: {
+                                            const id = activityButton.parent.modelData.id
+                                            switch (id) {
+                                            case "project": return "M3 6 L10 6 L12 4 L21 4 L21 20 L3 20 Z"
+                                            case "model":   return "M12 2 L22 8 L22 18 L12 22 L2 18 L2 8 Z M12 12 L22 8 M12 12 L2 8 M12 12 L12 22"
+                                            case "screen":  return "M2 4 L22 4 L22 16 L2 16 Z M8 20 L16 20 M12 16 L12 20"
+                                            case "data":    return "M5 3 L19 3 L19 6 C19 8 15 9 12 9 C9 9 5 8 5 6 Z M5 6 L5 12 C5 14 9 15 12 15 C15 15 19 14 19 12 L19 6 M5 12 L5 18 C5 20 9 21 12 21 C15 21 19 20 19 18 L19 12"
+                                            case "logic":   return "M6 4 L6 9 M6 9 C6 12 18 4 18 9 C18 14 6 18 6 21 M6 9 L12 9"
+                                            case "run":     return "M7 4 L19 12 L7 20 Z"
+                                            case "publish": return "M12 3 L12 16 M8 8 L12 3 L16 8 M4 17 L4 20 L20 20 L20 17"
+                                            default:        return ""
+                                            }
+                                        }
+                                    }
+                                }
                             }
 
                             TapHandler {
@@ -489,6 +507,19 @@ ApplicationWindow {
                 pageTitle: root.activePage ? root.activePage.title : "未选择页面"
                 workspaceTitle: root.activeWorkspace ? root.activeWorkspace.label : ""
                 pageState: root.activePage ? root.activePage.state : "empty"
+                description: {
+                    const pid = root.activePage ? root.activePage.id : ""
+                    switch (pid) {
+                    case "P16":
+                        return "业务逻辑引擎是 Huayan 目标能力，当前 AT-02 仅建立入口和结构壳。不代表节点编辑、校验、仿真、发布或运行执行已经实现。"
+                    case "P17":
+                        return "告警规则编辑器入口已建立，告警规则定义与业务逻辑引擎协作能力由后续 Atomic Task 实现。"
+                    case "P18":
+                        return "历史策略与趋势编辑器入口已建立，历史记录策略和趋势分析能力由后续 Atomic Task 实现。"
+                    default:
+                        return "该页面路由已建立，业务能力将在后续 Atomic Task 中实现。"
+                    }
+                }
             }
 
             Rectangle {
