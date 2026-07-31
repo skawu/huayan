@@ -60,12 +60,26 @@ set(HUAYAN_PRODUCT_TARGETS_gateway "hy_gateway;hy_gateway_core")
 # ── 产品 → 已安装可执行文件（install-smoke 的依据）─────────────────────────
 #
 # 仅列出会通过 install(TARGETS ... RUNTIME) 进入 bin/ 的可执行文件。
-# 纯库产品（如 gateway）留空，install-smoke 对其只做安装树结构检查。
 set(HUAYAN_PRODUCT_EXECUTABLES_designer "HuayanDesigner")
 set(HUAYAN_PRODUCT_EXECUTABLES_runtime "HuayanRuntime")
 set(HUAYAN_PRODUCT_EXECUTABLES_backend
     "hy-service-engineering-project;hy-service-runtime-engine;hy-service-storage-history")
 set(HUAYAN_PRODUCT_EXECUTABLES_gateway "")
+
+# ── 产品 → 已安装库文件（install-smoke 的依据）─────────────────────────────
+#
+# 仅列出真正产出库文件（SHARED / STATIC）并进入安装树的 target。
+# INTERFACE 库（如 hy_gateway_core）只提供头文件与链接传递，不产出任何文件，
+# 故不在此列——否则 install-smoke 会去安装树里找一个根本不存在的产物。
+#
+# 纯库产品必须在这里声明，否则「Scope 声明的产物是否真的进了安装树」无从校验：
+# gateway-dev 此前正是因为安装规则被 Qt 门槛挡住，构建出 libhy_gateway.so
+# 却只安装了 examples/，而旧 install-smoke 只检查「至少有一个可执行」，
+# 对纯库 Scope 直接失去判断力。
+set(HUAYAN_PRODUCT_LIBRARIES_designer "")
+set(HUAYAN_PRODUCT_LIBRARIES_runtime "")
+set(HUAYAN_PRODUCT_LIBRARIES_backend "")
+set(HUAYAN_PRODUCT_LIBRARIES_gateway "hy_gateway")
 
 # ── Scope → 特性清单（诊断与报告用）────────────────────────────────────────
 set(HUAYAN_SCOPE_FEATURES_runtime-minimal "platform-core;runtime-core")

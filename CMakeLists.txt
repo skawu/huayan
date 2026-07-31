@@ -315,54 +315,10 @@ huayan_enforce_qt_boundary()
 
 
 
-# ── AT4：动态链接部署 —— 安装 Huayan 共享库、可执行文件与第三方 DLL ──
-# 动态优先策略下，运行期依赖分散到多个 DLL（与 build/bin 统一输出布局一致），
-# 安装到同一 bin 目录便于运行时同目录加载。第三方 header-only 库（spdlog/rapidjson）
-# 无 DLL，无需安装；libmodbus 已在 cmake/LibModbus.cmake 自行安装。
-if(HUAYAN_BUILD_CORE)
-    # Huayan 自有共享库（HUAYAN_LIB_TYPE = SHARED 时）
-    set(_huayan_shared_targets
-        HuayanShared
-        HuayanUiBridge
-        huayan_iec61499_model
-        huayan_rustfs_interface
-        hy_adapters
-        hy_binding
-        hy_gateway
-        modbus
-        hy_messaging
-        hy_project_model
-        hy_tags
-    )
-    foreach(_t ${_huayan_shared_targets})
-        if(TARGET ${_t})
-            install(TARGETS ${_t}
-                RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-                LIBRARY DESTINATION ${CMAKE_INSTALL_BINDIR}
-                ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
-            )
-        endif()
-    endforeach()
-
-    # 可执行程序
-    foreach(_t HuayanDesigner HuayanPrototypeReview HuayanRuntime)
-        if(TARGET ${_t})
-            install(TARGETS ${_t}
-                RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-            )
-        endif()
-    endforeach()
-
-    # 第三方共享库 DLL（动态优先：open62541 / paho.mqtt.c 已翻为 SHARED）
-    foreach(_t open62541 paho-mqtt3c)
-        if(TARGET ${_t})
-            install(TARGETS ${_t}
-                RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-                LIBRARY DESTINATION ${CMAKE_INSTALL_BINDIR}
-            )
-        endif()
-    endforeach()
-endif()
+# 说明：Huayan 共享库 / 可执行 / 第三方 DLL 的 install 规则原先写在此处，且整体
+# 被 if(HUAYAN_BUILD_CORE) 包住——那是 Qt 门槛，导致所有标准 C++ Scope
+# （gateway-dev 等）的产物根本不进安装树。规则已迁入
+# cmake/package/InstallRules.cmake 并改为按 Scope 事实源装配，见该文件。
 
 # ── 源码树静态门禁与分层统计（#1194 原生构建体系）────────────────────
 # 标签本身已在 add_test() 现场打好（见文件前部 huayan_enable_test_labeling）。

@@ -21,7 +21,7 @@
     {
       "name": "spdlog",
       "commit": "79524ddd08a4ec981b7fea76afd08ee05f83755d",
-      "version": "",
+      "version": "v1.17.0",
       "required": true,
       "localDir": "spdlog",
       "sourceType": "submodule",

@@ -272,12 +272,25 @@ function(huayan_write_sbom _root _out_path)
                     string(APPEND _components ",\n")
                 endif()
                 set(_first FALSE)
+
+                # 锁文件缺版本时不写 "version": ""。CycloneDX 允许省略该字段，
+                # 而一个空版本号在下游（漏洞比对、合规审计）会被当成有效值，
+                # 是比缺字段更糟的输入。这里改为省略并显式告警，让缺口暴露出来
+                # 而不是无声通过 —— spdlog 此前就是这么漏了很久。
+                set(_ver_field "")
+                if(_ver STREQUAL "")
+                    message(NOTICE
+                        "  [WARN] 依赖 '${_name}' 在 dependencies.lock.json 中缺少 version，"
+                        "SBOM 将省略该字段；请补齐锁文件。")
+                else()
+                    set(_ver_field "      \"version\": \"${_ver_e}\",\n")
+                endif()
+
                 string(APPEND _components
 "    {
       \"type\": \"library\",
       \"name\": \"${_name_e}\",
-      \"version\": \"${_ver_e}\",
-      \"licenses\": [\"${_lic_e}\"],
+${_ver_field}      \"licenses\": [\"${_lic_e}\"],
       \"commit\": \"${_cm_e}\"
     }")
             endforeach()
