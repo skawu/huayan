@@ -101,7 +101,7 @@ topics:
   - topic: project-glossary
     doc_id: HY-DOC-TERM-001
     source_path: docs/zh-CN/00-文档治理/项目术语表.md
-    lifecycle_code: in-review
+    lifecycle_code: effective
     canonical: true
   - topic: documentation-navigation
     doc_id: HY-DOC-INDEX-ZH-001
@@ -136,7 +136,7 @@ topics:
   - topic: product-boundary
     doc_id: HY-PROD-BOUND-001
     source_path: docs/zh-CN/02-产品定义/产品边界与非目标.md
-    lifecycle_code: in-review
+    lifecycle_code: effective
     canonical: true
   - topic: product-roles
     doc_id: HY-PROD-ROLE-001
@@ -146,7 +146,7 @@ topics:
   - topic: product-capability-map
     doc_id: HY-PROD-CAP-001
     source_path: docs/zh-CN/02-产品定义/产品能力地图.md
-    lifecycle_code: in-review
+    lifecycle_code: effective
     canonical: true
   - topic: product-scenario-architecture
     doc_id: HY-PROD-SCENE-001
@@ -156,22 +156,22 @@ topics:
   - topic: product-business-architecture
     doc_id: HY-PROD-BIZ-001
     source_path: docs/zh-CN/02-产品定义/业务架构总览.md
-    lifecycle_code: in-review
+    lifecycle_code: effective
     canonical: true
   - topic: requirements-stakeholder
     doc_id: HY-REQ-STK-001
     source_path: docs/zh-CN/03-需求规格/利益相关方需求.md
-    lifecycle_code: in-review
+    lifecycle_code: effective
     canonical: true
   - topic: requirements-system
     doc_id: HY-REQ-SYS-001
     source_path: docs/zh-CN/03-需求规格/系统需求.md
-    lifecycle_code: in-review
+    lifecycle_code: effective
     canonical: true
   - topic: requirements-software
     doc_id: HY-REQ-SW-001
     source_path: docs/zh-CN/03-需求规格/软件需求.md
-    lifecycle_code: in-review
+    lifecycle_code: effective
     canonical: true
   - topic: requirements-quality-attributes
     doc_id: HY-REQ-QUA-001
@@ -289,7 +289,7 @@ topics:
   - topic: architecture-logical-view
     doc_id: HY-ARCH-LOG-001
     source_path: docs/zh-CN/04-系统架构/逻辑视图.md
-    lifecycle_code: in-review
+    lifecycle_code: effective
     canonical: true
   - topic: architecture-runtime-view
     doc_id: HY-ARCH-RUN-001
@@ -299,7 +299,7 @@ topics:
   - topic: architecture-data-view
     doc_id: HY-ARCH-DATA-001
     source_path: docs/zh-CN/04-系统架构/数据视图.md
-    lifecycle_code: in-review
+    lifecycle_code: effective
     canonical: true
   - topic: architecture-integration-view
     doc_id: HY-ARCH-INT-001
@@ -324,17 +324,17 @@ topics:
   - topic: architecture-model-driven-core
     doc_id: HY-ARCH-CORE-001
     source_path: docs/zh-CN/04-系统架构/模型驱动核心架构.md
-    lifecycle_code: in-review
+    lifecycle_code: effective
     canonical: true
   - topic: architecture-designer
     doc_id: HY-ARCH-DES-001
     source_path: docs/zh-CN/04-系统架构/Designer架构.md
-    lifecycle_code: in-review
+    lifecycle_code: effective
     canonical: true
   - topic: architecture-runtime-subsystem
     doc_id: HY-ARCH-RT-001
     source_path: docs/zh-CN/04-系统架构/Runtime架构.md
-    lifecycle_code: in-review
+    lifecycle_code: effective
     canonical: true
   - topic: architecture-technology-baseline
     doc_id: ADR-HY-005
@@ -364,17 +364,17 @@ topics:
   - topic: architecture-iec61499-control-extension
     doc_id: ADR-HY-010
     source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-010-IEC61499控制扩展边界与4diacFORTE采用策略.md
-    lifecycle_code: in-review
+    lifecycle_code: effective
     canonical: true
   - topic: architecture-business-logic-engine
     doc_id: ADR-HY-011
     source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-011-业务逻辑引擎定位与架构边界.md
-    lifecycle_code: in-review
+    lifecycle_code: effective
     canonical: true
   - topic: software-design-business-logic-engine
     doc_id: HY-SWD-LOGIC-001
     source_path: docs/zh-CN/05-软件设计/业务逻辑引擎详细设计.md
-    lifecycle_code: in-review
+    lifecycle_code: effective
     canonical: true
 
   - topic: deployment-operations-overview
@@ -420,7 +420,7 @@ topics:
   - topic: lifecycle-traceability
     doc_id: HY-VV-TRACE-001
     source_path: docs/zh-CN/10-测试验收/L0-L6追踪矩阵.md
-    lifecycle_code: in-review
+    lifecycle_code: effective
     canonical: true
   - topic: release-version-strategy
     doc_id: HY-REL-VER-001
@@ -465,7 +465,7 @@ topics:
   - topic: experience-designer-interaction
     doc_id: HY-UX-DES-001
     source_path: docs/zh-CN/06-体验设计/Designer交互设计入口.md
-    lifecycle_code: in-review
+    lifecycle_code: effective
     canonical: true
   - topic: experience-designer-information-architecture
     doc_id: HY-UX-DES-002
@@ -478,7 +478,7 @@ topics:
   - topic: experience-runtime-interaction
     doc_id: HY-UX-RT-001
     source_path: docs/zh-CN/06-体验设计/Runtime交互设计入口.md
-    lifecycle_code: in-review
+    lifecycle_code: effective
     canonical: true
 machine_contracts:
   - topic: project-document-persistence

@@ -6,16 +6,16 @@ document_type: category-index
 source_role: canonical
 normative_level: informative
 generation_mode: manual
-lifecycle_code: in-review
-lifecycle: 评审中
+lifecycle_code: effective
+lifecycle: 已生效
 implementation_scope: current-and-target
 document_revision: "1.5"
 product_baseline: all
 owner: software-design-owner
 reviewers: [architecture-owner, requirements-owner, qa-owner]
 approver: project-owner
-approved_on: null
-effective_on: null
+approved_on: 2026-07-31
+effective_on: 2026-07-31
 last_reviewed: 2026-07-30
 review_due: 2027-01-29
 classification: internal
@@ -40,11 +40,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-DOC-CAT-05 | 1.5 | 评审中 | Huayan 全生命周期 |
+| HY-DOC-CAT-05 | 1.5 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 软件设计负责人 | 项目负责人 | — | 2026-07-30 |
+| 软件设计负责人 | 项目负责人 | 2026-07-31 | 2026-07-30 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -103,7 +103,7 @@ generated_from: null
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
-| 1.5 | 2026-07-30 | 登记业务逻辑引擎详细设计及其事实源边界 | 软件设计负责人 | 评审中 |
+| 1.5 | 2026-07-30 | 登记业务逻辑引擎详细设计及其事实源边界 | 软件设计负责人 | 项目负责人（已通过） |
 | 1.4 | 2026-07-29 | 根据 D6-1 将构建系统设计登记为已生效目标基线 | 软件设计负责人 | 项目负责人 |
 | 1.3 | 2026-07-29 | 登记 C11 Runtime 核心详细设计并关闭 P0-SWD | 软件设计负责人 | 项目负责人 |
 | 1.2 | 2026-07-29 | 登记 C10 Designer 核心详细设计 | 软件设计负责人 | 项目负责人 |

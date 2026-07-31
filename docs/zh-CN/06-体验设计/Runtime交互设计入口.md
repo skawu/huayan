@@ -6,8 +6,8 @@ document_type: runtime-interaction-design
 source_role: canonical
 normative_level: normative
 generation_mode: manual
-lifecycle_code: in-review
-lifecycle: 评审中
+lifecycle_code: effective
+lifecycle: 已生效
 implementation_scope: current-and-target
 document_revision: "1.1"
 product_baseline: all
@@ -18,8 +18,8 @@ reviewers:
   - software-design-owner
   - qa-owner
 approver: project-owner
-approved_on: null
-effective_on: null
+approved_on: 2026-07-31
+effective_on: 2026-07-31
 last_reviewed: 2026-07-30
 review_due: 2027-01-29
 classification: internal
@@ -39,11 +39,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-UX-RT-001 | 1.1 | 评审中 | Huayan 全生命周期 |
+| HY-UX-RT-001 | 1.1 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 体验设计负责人 | 项目负责人 | — | 2026-07-30 |
+| 体验设计负责人 | 项目负责人 | 2026-07-31 | 2026-07-30 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -239,5 +239,5 @@ Runtime 的价值不仅是展示“成功/失败”，还必须解释业务正�
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
-| 1.1 | 2026-07-30 | 增加业务操作、业务逻辑运行实例、原因解释和处置交互 | 体验设计负责人 | 评审中 |
+| 1.1 | 2026-07-30 | 增加业务操作、业务逻辑运行实例、原因解释和处置交互 | 体验设计负责人 | 项目负责人（已通过） |
 | 1.0 | 2026-07-29 | 建立 Runtime 状态、动作与诊断交互入口 | 体验设计负责人 | 项目负责人 |

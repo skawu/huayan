@@ -6,16 +6,16 @@ document_type: runtime-subsystem-architecture
 source_role: canonical
 normative_level: normative
 generation_mode: manual
-lifecycle_code: in-review
-lifecycle: 评审中
+lifecycle_code: effective
+lifecycle: 已生效
 implementation_scope: current-and-target
 document_revision: "1.1"
 product_baseline: all
 owner: architecture-owner
 reviewers: [requirements-owner, software-design-owner, security-compliance-owner, operations-owner, qa-owner]
 approver: project-owner
-approved_on: null
-effective_on: null
+approved_on: 2026-07-31
+effective_on: 2026-07-31
 last_reviewed: 2026-07-30
 review_due: 2027-01-29
 classification: internal
@@ -32,11 +32,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-ARCH-RT-001 | 1.1 | 评审中 | Huayan 全生命周期 |
+| HY-ARCH-RT-001 | 1.1 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | — | 2026-07-30 |
+| 架构负责人 | 项目负责人 | 2026-07-31 | 2026-07-30 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -182,5 +182,5 @@ IEC 61499 不作为业务逻辑引擎默认执行机制。现有相关实现和�
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
-| 1.1 | 2026-07-30 | 增加业务逻辑引擎运行实例、前端投影、执行和控制边界 | 架构负责人 | 评审中 |
+| 1.1 | 2026-07-30 | 增加业务逻辑引擎运行实例、前端投影、执行和控制边界 | 架构负责人 | 项目负责人（已通过） |
 | 1.0 | 2026-07-29 | 建立 Runtime 装载、执行、监测、外部控制与迁移边界 | 架构负责人 | 项目负责人 |
