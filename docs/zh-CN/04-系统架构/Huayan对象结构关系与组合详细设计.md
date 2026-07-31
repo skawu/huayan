@@ -6,16 +6,16 @@ document_type: model-structure-relation-composition-design
 source_role: canonical
 normative_level: normative
 generation_mode: manual
-lifecycle_code: in-review
-lifecycle: 评审中
+lifecycle_code: effective
+lifecycle: 已生效
 implementation_scope: target
-document_revision: "0.3"
+document_revision: "1.0"
 product_baseline: all
 owner: architecture-owner
 reviewers: [product-owner, requirements-owner, software-design-owner, qa-owner]
 approver: project-owner
-approved_on: null
-effective_on: null
+approved_on: 2026-07-31
+effective_on: 2026-07-31
 last_reviewed: 2026-07-31
 review_due: 2027-01-31
 classification: internal
@@ -32,11 +32,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-ARCH-MODEL-STRUCTURE-001 | 0.3 | 评审中 | Huayan 全生命周期 |
+| HY-ARCH-MODEL-STRUCTURE-001 | 1.0 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 待批准 | 2026-07-31 |
+| 架构负责人 | 项目负责人 | 2026-07-31 | 2026-07-31 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -637,11 +637,9 @@ Runtime、协议适配器或外部系统发现的设备、连接和拓扑首先�
 - 明确能力约束部件最终仍解析为具体对象类型版本；
 - 将动态发现和运行拓扑保持为候选或运行事实。
 
-两轮自审未发现需要修改模型体系 1.3、D1 1.0 或 D2 1.0 的内容，也未进入 D4～D9 的机器结构和实现设计。当前结论为：**D3 0.3 内容自审通过，进入必要 Owner Gate。**
+两轮自审未发现需要修改模型体系 1.3、D1 1.0 或 D2 1.0 的内容，也未进入 D4～D9 的机器结构和实现设计。项目负责人已于 2026-07-31 批准 D3 十项冻结结论，D3 1.0 自该日起生效。
 
-## 必要审核点
-
-项目负责人需要确认以下冻结项：
+## 已批准冻结项
 
 1. 强拥有、单父、无环、有限森林；
 2. 根对象、组合对象、部件声明和部件实例边界；
@@ -670,6 +668,7 @@ Runtime、协议适配器或外部系统发现的设备、连接和拓扑首先�
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.0 | 2026-07-31 | 项目负责人批准 D3 十项冻结结论，二十九条核心不变量正式生效并作为 D4～D9 强制输入 | 架构负责人 | 项目负责人批准 |
 | 0.3 | 2026-07-31 | 第二轮生命周期与可实现性自审，收敛二元关系、端点角色、结构操作、递归和发现语义 | 架构负责人 | 评审中 |
 | 0.2 | 2026-07-31 | 第一轮结构与所有权自审 | 架构负责人 | 评审中 |
 | 0.1 | 2026-07-31 | 建立 D3 对象结构、关系与组合初稿 | 架构负责人 | 评审中 |
