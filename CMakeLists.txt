@@ -14,10 +14,17 @@ include(GNUInstallDirs)
 # Standard C++ services use Threads::Threads independently of Qt.
 find_package(Threads REQUIRED)
 
-if(DEFINED ENV{QTDIR})
-    list(PREPEND CMAKE_PREFIX_PATH "$ENV{QTDIR}")
-elseif(WIN32 AND EXISTS "C:/Qt/6.8.3/mingw_64")
-    list(PREPEND CMAKE_PREFIX_PATH "C:/Qt/6.8.3/mingw_64")
+# Qt 前缀解析优先级：调用方显式指定（CMake preset / -DCMAKE_PREFIX_PATH）>
+# QTDIR 环境变量 > 本机常见安装位置回退。
+# 注意：此前无条件 PREPEND 硬编码的 mingw_64 会覆盖 preset 选定的 msvc2022_64，
+# 使 MSVC 去包含 MinGW 的 Qt 头并触发 C1189（缺 /Zc:__cplusplus）。因此仅在
+# 调用方完全未指定 CMAKE_PREFIX_PATH 时才应用回退。
+if(NOT CMAKE_PREFIX_PATH)
+    if(DEFINED ENV{QTDIR})
+        list(PREPEND CMAKE_PREFIX_PATH "$ENV{QTDIR}")
+    elseif(WIN32 AND EXISTS "C:/Qt/6.8.3/mingw_64")
+        list(PREPEND CMAKE_PREFIX_PATH "C:/Qt/6.8.3/mingw_64")
+    endif()
 endif()
 
 # Keep the default install prefix inside the build directory.
@@ -147,6 +154,18 @@ endif()
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
 # Platform core targets: standard C++, no Qt dependency.
+#
+# 标准 C++ 根目录必须保持 Qt 无关。CMAKE_AUTOMOC/AUTOUIC/AUTORCC 是目录级属性，
+# 会被后续 add_subdirectory() 继承；一旦为标准 C++ 目标开启，配置期边界门
+# （cmake/HuayanQtPolicy.cmake 的 huayan_enforce_qt_boundary）即判定其“使用 Qt”
+# 并 FATAL_ERROR。这些目标不含 Q_OBJECT，无需 autogen，故进入前关闭、退出后恢复。
+set(_huayan_saved_automoc ${CMAKE_AUTOMOC})
+set(_huayan_saved_autouic ${CMAKE_AUTOUIC})
+set(_huayan_saved_autorcc ${CMAKE_AUTORCC})
+set(CMAKE_AUTOMOC OFF)
+set(CMAKE_AUTOUIC OFF)
+set(CMAKE_AUTORCC OFF)
+
 if(HUAYAN_BUILD_PLATFORM_CORE)
     add_subdirectory(src/foundation)
     add_subdirectory(src/domain)
@@ -162,6 +181,11 @@ if(HUAYAN_BUILD_PLATFORM_CORE)
     add_subdirectory(src/tags)
     add_subdirectory(src/binding)
 endif()
+
+# 恢复 Qt autogen：以下为 Qt 界面目标。
+set(CMAKE_AUTOMOC ${_huayan_saved_automoc})
+set(CMAKE_AUTOUIC ${_huayan_saved_autouic})
+set(CMAKE_AUTORCC ${_huayan_saved_autorcc})
 
 # ── Qt 界面目标（Designer / Runtime）──────────────────────
 if(HUAYAN_BUILD_CORE)
@@ -209,7 +233,12 @@ if(HUAYAN_BUILD_CORE)
     add_subdirectory(src/storage/rustfs)
 endif()
 
-# Microservices: standalone C++20, no Qt dependency.
+# Microservices / gateways: standalone C++20, no Qt dependency.
+# 同上：services 与 src/gateways 属标准 C++ 根，autogen 必须保持关闭。
+set(CMAKE_AUTOMOC OFF)
+set(CMAKE_AUTOUIC OFF)
+set(CMAKE_AUTORCC OFF)
+
 if(HUAYAN_BUILD_REALTIME)
     if(HUAYAN_BUILD_MQTT)
         add_subdirectory(services/realtime)
@@ -231,6 +260,11 @@ endif()
 if(HUAYAN_BUILD_SERVICE_SKELETONS)
     add_subdirectory(services)
 endif()
+
+# 恢复 Qt autogen：测试目标（tests/）包含 Qt/QML 测试。
+set(CMAKE_AUTOMOC ${_huayan_saved_automoc})
+set(CMAKE_AUTOUIC ${_huayan_saved_autouic})
+set(CMAKE_AUTORCC ${_huayan_saved_autorcc})
 
 # ── 单元测试 ───────────────────────────────────────────────
 # 注：enable_testing() 已在文件前部（add_subdirectory 之前）调用。
@@ -266,19 +300,12 @@ include(cmake/HuayanTargets.cmake)
 huayan_verify_scope_targets()
 huayan_enforce_qt_boundary()
 
-install(
-    FILES
-        "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/sample-projects-v1.md"
-        "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/quick-start-from-package-v1.md"
-        "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/first-hour-experience-v1.md"
-    DESTINATION "docs/user"
-)
+# 说明：用户文档（docs/user/*）的安装规则由 cmake/package/InstallRules.cmake
+# 统一维护（打包唯一事实源），且已对缺失文件做存在性守卫。此处原有的重复且无守卫
+# 的 install(FILES ...) 会在文档治理迁移后（sample-projects-v1.md 已下线）
+# 导致 install 阶段硬失败，故移除。
 
-install(
-    FILES "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/quick-start-from-package-v1.md"
-    DESTINATION "."
-    RENAME "README_CN.md"
-)
+
 
 # ── AT4：动态链接部署 —— 安装 Huayan 共享库、可执行文件与第三方 DLL ──
 # 动态优先策略下，运行期依赖分散到多个 DLL（与 build/bin 统一输出布局一致），

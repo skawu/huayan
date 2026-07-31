@@ -7,8 +7,8 @@ the JSON report so CI and humans can see exactly where a run stopped.
 
 from __future__ import annotations
 
-import time
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Optional
 
 STATUS_PENDING = "pending"
@@ -21,16 +21,16 @@ _FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
 
 
 def _now() -> str:
-    return time.strftime(_FORMAT, time.gmtime(time.time()))
+    return datetime.now(timezone.utc).strftime(_FORMAT)
 
 
 def _elapsed(started: Optional[str], ended: Optional[str]) -> int:
     if not started or not ended:
         return 0
     try:
-        s = time.mktime(time.strptime(started, _FORMAT))
-        e = time.mktime(time.strptime(ended, _FORMAT))
-        return int((e - s) * 1000)
+        s = datetime.strptime(started, _FORMAT)
+        e = datetime.strptime(ended, _FORMAT)
+        return int((e - s).total_seconds() * 1000)
     except Exception:
         return 0
 

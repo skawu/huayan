@@ -118,6 +118,8 @@ def check_qt_boundary(repo: repo_mod.Repository, boundaries: Optional[dict] = No
 
     for cmake_file in _iter_cmake_files(repo):
         rel = cmake_file.relative_to(repo.root)
+        # 报告路径统一使用 POSIX 分隔符，避免 Windows 与 Linux 产出不一致的报告。
+        rel_text = rel.as_posix()
         if any(_is_under(rel, ex) for ex in exceptions):
             continue
         if not any(_is_under(rel, fr) for fr in forbidden):
@@ -132,7 +134,7 @@ def check_qt_boundary(repo: repo_mod.Repository, boundaries: Optional[dict] = No
             ):
                 violations.append(
                     BoundaryViolation(
-                        str(rel),
+                        rel_text,
                         lineno,
                         "qt-link-in-forbidden-root",
                         raw_line.strip(),
@@ -141,13 +143,13 @@ def check_qt_boundary(repo: repo_mod.Repository, boundaries: Optional[dict] = No
             if _AUTOMOC_RE.search(raw_line):
                 violations.append(
                     BoundaryViolation(
-                        str(rel), lineno, "automoc-in-forbidden-root", raw_line.strip()
+                        rel_text, lineno, "automoc-in-forbidden-root", raw_line.strip()
                     )
                 )
             if _FIND_QT_RE.search(raw_line):
                 violations.append(
                     BoundaryViolation(
-                        str(rel), lineno, "find-qt-in-forbidden-root", raw_line.strip()
+                        rel_text, lineno, "find-qt-in-forbidden-root", raw_line.strip()
                     )
                 )
 
