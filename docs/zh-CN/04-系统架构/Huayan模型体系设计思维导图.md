@@ -6,16 +6,16 @@ document_type: architecture-overview-map
 source_role: canonical
 normative_level: informative
 generation_mode: manual
-lifecycle_code: in-review
-lifecycle: 评审中
+lifecycle_code: effective
+lifecycle: 已生效
 implementation_scope: current-and-target
 document_revision: "1.3"
 product_baseline: all
 owner: architecture-owner
 reviewers: [product-owner, software-design-owner, qa-owner]
 approver: project-owner
-approved_on: null
-effective_on: null
+approved_on: 2026-07-31
+effective_on: 2026-07-31
 last_reviewed: 2026-07-31
 review_due: 2027-01-30
 classification: internal
@@ -32,11 +32,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-ARCH-MAP-001 | 1.3 | 评审中 | Huayan 全生命周期 |
+| HY-ARCH-MAP-001 | 1.3 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 待批准 | 2026-07-31 |
+| 架构负责人 | 项目负责人 | 2026-07-31 | 2026-07-31 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -278,5 +278,5 @@ generated_from: null
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
-| 1.3 | 2026-07-31 | 与总体设计 1.3 同步，补充六章对应、决策状态、模型与资产边界、现有表示差异及 D1～D9 顺序；不改变 V1.1 总体设计基线 | 架构负责人 | 评审中 |
+| 1.3 | 2026-07-31 | 与总体设计 1.3 同步，补充六章对应、决策状态、模型与资产边界、现有表示差异及 D1～D9 顺序；不改变 V1.1 总体设计基线 | 架构负责人 | 项目负责人 |
 | 1.1 | 2026-07-30 | 建立与模型体系总体设计 V1.1 一一对应的结构化总览 | 架构负责人 | 项目负责人 |
