@@ -8,21 +8,15 @@
 
 include_guard(GLOBAL)
 
+# Scope → 产品清单来自 cmake/scope-targets.cmake（唯一事实源，镜像
+# tools/build/config/scopes/*.json）。
+include(${CMAKE_CURRENT_LIST_DIR}/scope-targets.cmake)
+
 # huayan_scope_products(<scope> <out-var>)
 # Returns the product list a scope is expected to produce.
 function(huayan_scope_products SCOPE OUT_VAR)
-    if(SCOPE STREQUAL "runtime-minimal")
-        set(${OUT_VAR} "runtime" PARENT_SCOPE)
-    elseif(SCOPE STREQUAL "designer")
-        set(${OUT_VAR} "designer" PARENT_SCOPE)
-    elseif(SCOPE STREQUAL "desktop-core")
-        set(${OUT_VAR} "designer;runtime" PARENT_SCOPE)
-    elseif(SCOPE STREQUAL "backend-local")
-        set(${OUT_VAR} "backend" PARENT_SCOPE)
-    elseif(SCOPE STREQUAL "gateway-dev")
-        set(${OUT_VAR} "gateway" PARENT_SCOPE)
-    elseif(SCOPE STREQUAL "full-platform")
-        set(${OUT_VAR} "designer;runtime;backend;gateway" PARENT_SCOPE)
+    if(DEFINED HUAYAN_SCOPE_PRODUCTS_${SCOPE})
+        set(${OUT_VAR} "${HUAYAN_SCOPE_PRODUCTS_${SCOPE}}" PARENT_SCOPE)
     else()
         set(${OUT_VAR} "" PARENT_SCOPE)
     endif()
