@@ -23,7 +23,7 @@ last_reviewed: 2026-07-31
 review_due: null
 classification: internal
 retention_class: product-lifecycle
-source_doc_id: HY-DOC-ADR-001
+source_doc_id: null
 source_commit: null
 supersedes: []
 trace_links:
@@ -70,7 +70,6 @@ generated_from: .github/architecture/adr-registry.json
 | ADR-HY-012 | Kit 契约与内置资产唯一表示 | 已保留 | 评审中 | #1155 / #1166 |
 
 <!-- ADR-REGISTRY:END -->
-
 ## 使用规则
 
 1. 新 ADR 必须先按照《Huayan 架构决策记录管理规范》完成编号保留。
