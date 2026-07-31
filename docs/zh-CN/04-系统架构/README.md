@@ -9,21 +9,21 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "1.7"
+document_revision: "1.8"
 product_baseline: all
 owner: architecture-owner
 reviewers: [requirements-owner, software-design-owner, operations-owner, qa-owner]
 approver: project-owner
 approved_on: 2026-08-03
 effective_on: 2026-08-03
-last_reviewed: 2026-08-03
+last_reviewed: 2026-08-04
 review_due: 2027-02-03
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: null
 source_commit: null
 supersedes: []
-trace_links: ["#932", "#942", "#994", "#996", "#1149", "#1148", "#1203", "#1204", "#1205", "#1208", "#1209", "#1210"]
+trace_links: ["#932", "#942", "#994", "#996", "#1149", "#1148", "#1203", "#1204", "#1205", "#1208", "#1209", "#1210", "#1167"]
 generated_from: null
 ---
 
@@ -32,11 +32,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-DOC-CAT-04 | 1.7 | 已生效 | Huayan 全生命周期 |
+| HY-DOC-CAT-04 | 1.8 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 2026-08-03 | 2026-08-03 |
+| 架构负责人 | 项目负责人 | 2026-08-03 | 2026-08-04 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -109,6 +109,7 @@ generated_from: null
 - [ADR-HY-010：IEC 61499 控制扩展边界与 4diac FORTE 采用策略](ADR/ADR-HY-010-IEC61499控制扩展边界与4diacFORTE采用策略.md)
 - [ADR-HY-011：业务逻辑引擎定位与架构边界](ADR/ADR-HY-011-业务逻辑引擎定位与架构边界.md)
 
+ADR 编号、占用状态和责任追踪由 `.github/architecture/adr-registry.json` 统一登记。已生效 ADR 的导航索引由 `ADR/README.md` 导出；只有已生效 ADR 才属于当前架构约束，已保留或评审中的 ADR 不得展开为已生效事实。
 
 ## 阅读规则
 
@@ -132,13 +133,15 @@ generated_from: null
 - [软件设计](../05-软件设计/README.md)
 - [安全合规](../08-安全合规/README.md)
 - [测试验收](../10-测试验收/README.md)
-- GitHub Issue #942、#994、#1149、#1148、#1203、#1205
+- [架构决策记录管理规范](../00-文档治理/架构决策记录管理规范.md)
+- GitHub Issue #942、#994、#1149、#1148、#1203、#1205、#1167
 - GitHub PR #1204、#1208
 
 ## 修订记录
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.8 | 2026-08-04 | 登记 ADR 注册表与索引导航入口，新增架构决策记录管理规范链接 | 架构负责人 | 项目负责人 |
 | 1.7 | 2026-08-03 | 登记《Huayan 模型体系设计》0.13、配套思维导图和一致性复审报告，关闭专业目标读者视角下的十项规范歧义 | 架构负责人 | 项目负责人 |
 | 1.6 | 2026-08-03 | 登记 0.12 系统性复审通过结论，冻结统一模型正文为项目负责人终稿审核候选 | 架构负责人 | 待项目负责人审核 |
 | 1.5 | 2026-08-01 | 登记《Huayan 模型体系设计》0.12、横切本体与语义知识模型和内部全量复审结果 | 架构负责人 | 内部复审完成 |
