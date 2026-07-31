@@ -1,5 +1,5 @@
 schema_version: "1.0"
-manifest_revision: "0.9"
+manifest_revision: "1.0"
 baseline: "skawu/huayan@461e7f6a67a46ae1af2cde7380b8adbde2d9552c"
 implementation_issue: "#932"
 architecture_phase_issue: "#942"
@@ -11,6 +11,7 @@ requirements_phase_issue: "#992"
 architecture_views_phase_issue: "#994"
 core_subsystems_phase_issue: "#996"
 model_system_baseline_issue: "#1149"
+business_logic_engine_phase_issue: "#1148"
 project_document_design_phase_issue: "#998"
 model_assets_design_phase_issue: "#1000"
 designer_core_design_phase_issue: "#1003"
@@ -360,6 +361,22 @@ topics:
     source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-009-模型体系总体设计基线.md
     lifecycle_code: effective
     canonical: true
+  - topic: architecture-iec61499-control-extension
+    doc_id: ADR-HY-010
+    source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-010-IEC61499控制扩展边界与4diacFORTE采用策略.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: architecture-business-logic-engine
+    doc_id: ADR-HY-011
+    source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-011-业务逻辑引擎定位与架构边界.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: software-design-business-logic-engine
+    doc_id: HY-SWD-LOGIC-001
+    source_path: docs/zh-CN/05-软件设计/业务逻辑引擎详细设计.md
+    lifecycle_code: effective
+    canonical: true
+
   - topic: deployment-operations-overview
     doc_id: HY-OPS-OVR-001
     source_path: docs/zh-CN/09-部署运维/部署运维总览.md
