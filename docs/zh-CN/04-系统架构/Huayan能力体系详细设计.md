@@ -562,7 +562,7 @@ D5 冻结以下规范性状态：
 - **Unsatisfied（不满足）**：存在明确违反类型、方向、约束、行为或依赖要求的问题；
 - **Unresolved（未解析）**：能力定义版本、对象成员、依赖或映射无法确定，无法作出满足判定。
 
-有效、可发布和可执行工程中的必需能力要求不得处于 Conditionallly Satisfied、Unsatisfied 或 Unresolved。运行可用性使用独立状态，不复用符合性状态。
+有效、可发布和可执行工程中的必需能力要求不得处于 Conditionally Satisfied、Unsatisfied 或 Unresolved。运行可用性使用独立状态，不复用符合性状态。
 
 ### 校验输入
 
