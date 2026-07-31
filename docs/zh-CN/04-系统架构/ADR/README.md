@@ -47,6 +47,8 @@ generated_from: .github/architecture/adr-registry.json
 
 提供 Huayan 架构决策记录的统一阅读入口，展示已生效决策和已保留编号。编号分配与占用状态以 `.github/architecture/adr-registry.json` 为唯一机器事实源，本文不得独立分配编号。
 
+<!-- ADR-REGISTRY:BEGIN -->
+
 ## 已生效架构决策
 
 | 编号 | 决策 | 状态 | 责任追踪 |
@@ -55,7 +57,7 @@ generated_from: .github/architecture/adr-registry.json
 | [ADR-HY-006](ADR-HY-006-源码目录与进程边界.md) | 源码目录、复用代码与进程装配边界 | 已生效 | #942 |
 | [ADR-HY-007](ADR-HY-007-服务能力与成熟度目录.md) | 服务能力、部署单元与成熟度目录 | 已生效 | #942 |
 | [ADR-HY-008](ADR-HY-008-ProjectDocument持久化契约.md) | ProjectDocument 持久化契约与旧工程格式 | 已生效 | #942 |
-| [ADR-HY-009](ADR-HY-009-模型体系总体设计基线.md) | 采用 Huayan 模型体系 V1.1 作为总体设计基线 | 已生效 | #1149 / PR #1150 |
+| [ADR-HY-009](ADR-HY-009-模型体系总体设计基线.md) | 采用 Huayan 模型体系 V1.1 作为总体设计基线 | 已生效 | #1149 / #1150 |
 
 ## 已保留编号
 
@@ -63,9 +65,11 @@ generated_from: .github/architecture/adr-registry.json
 
 | 编号 | 目标决策 | 分配状态 | 文档状态 | 责任追踪 |
 |---|---|---|---|---|
-| ADR-HY-010 | IEC 61499 控制扩展边界与 4diac FORTE 采用策略 | 已保留 | 评审中 | #1148 / PR #1163 |
-| ADR-HY-011 | 业务逻辑引擎定位与架构边界 | 已保留 | 评审中 | #1148 / PR #1163 |
-| ADR-HY-012 | Kit 契约与内置资产唯一表示 | 已保留 | 评审中 | #1155 / PR #1166 |
+| ADR-HY-010 | IEC 61499 控制扩展边界与 4diac FORTE 采用策略 | 已保留 | 评审中 | #1148 / #1163 |
+| ADR-HY-011 | 业务逻辑引擎定位与架构边界 | 已保留 | 评审中 | #1148 / #1163 |
+| ADR-HY-012 | Kit 契约与内置资产唯一表示 | 已保留 | 评审中 | #1155 / #1166 |
+
+<!-- ADR-REGISTRY:END -->
 
 ## 使用规则
 
