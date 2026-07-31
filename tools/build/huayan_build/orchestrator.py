@@ -34,6 +34,7 @@ from . import proc as proc_mod
 from . import qt_kit as qt_kit_mod
 from . import report as report_mod
 from . import repo as repo_mod
+from . import scope_manifest as scope_manifest_mod
 from . import stages as stages_mod
 from . import tool as tool_mod
 from .errors import BuildError, BuildErrorCode
@@ -946,9 +947,23 @@ def run_verify(recipe_name: str = "dev", runner=None, probe=None, verbose: bool 
     except BuildError as exc:
         results.append(("config-schema", False, exc.message))
 
-    # 2) Scope target set validation (manifest present & consistent)
+    # 2) Scope target set validation: CMake 清单与 JSON Scope 定义机械一致
+    #    （不允许退化为文件存在性检查）。
     manifest = ctx.repo.cmake_dir / "scope-targets.cmake"
-    results.append(("scope-targets", manifest.exists(), f"scope-targets.cmake 存在：{manifest.exists()}"))
+    json_products = {
+        name: list(scope.products)
+        for name, scope in config_mod.load_all_scopes(ctx.repo).items()
+    }
+    manifest_problems = scope_manifest_mod.check_scope_manifest_consistency(
+        manifest, json_products
+    )
+    results.append(
+        (
+            "scope-targets",
+            not manifest_problems,
+            "CMake 与 JSON Scope 清单一致。" if not manifest_problems else "; ".join(manifest_problems[:5]),
+        )
+    )
 
     # 3) Qt / standard C++ boundary
     breport = boundary_mod.check_qt_boundary(ctx.repo)
