@@ -109,7 +109,7 @@ class Orchestrator:
 
         toolchain = self._resolve_toolchain(config, scope, override, recipe, repo)
         preset = preset_mod.generate_preset(
-            recipe, scope, toolchain.qt or _fake_qt_for_preset(toolchain), repo.recipe_work_dir(recipe.name)
+            recipe, scope, toolchain.qt or _fake_qt_for_preset(toolchain), repo.recipe_work_dir(recipe.name), repo
         )
         preset_path = preset_mod.write_preset(repo, preset)
         repo.ensure_runtime_dirs()

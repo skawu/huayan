@@ -22,6 +22,7 @@ def generate_preset(
     scope: ScopeConfig,
     kit: qt_kit_mod.QtKit,
     work_dir: Path,
+    repo=None,
 ) -> dict:
     """Build the CMakeUserPresets document for a resolved Recipe + Kit."""
     cache_variables: dict = {
@@ -39,6 +40,17 @@ def generate_preset(
     # Point CMake at the Qt installation prefix via CMAKE_PREFIX_PATH so that
     # find_package(Qt6) resolves the Qt6Config.cmake shipped by the Kit.
     cache_variables["CMAKE_PREFIX_PATH"] = kit.qt_prefix or ""
+    # 离线优先：若 dependence/<name> 已经检出（vendored submodule 含
+    # CMakeLists.txt），通过 ``FETCHCONTENT_SOURCE_DIR_<NAME>`` 让
+    # FetchContent 直接使用本地源码，满足“不得默认联网下载”红线，并使受限
+    # 网络/离线环境可复现。仅当 submodule 确实存在时设置；CI 未初始化
+    # submodule 时该键不设置，FetchContent 回退到 GIT_REPOSITORY 网络拉取。
+    if repo is not None:
+        dep_root = getattr(repo, "dependence_dir", None)
+        if dep_root is not None and Path(dep_root).is_dir():
+            for child in sorted(Path(dep_root).iterdir()):
+                if child.is_dir() and (child / "CMakeLists.txt").is_file():
+                    cache_variables[f"FETCHCONTENT_SOURCE_DIR_{child.name.upper()}"] = str(child)
 
     preset_name = f"huayan-{recipe.name}"
     return {

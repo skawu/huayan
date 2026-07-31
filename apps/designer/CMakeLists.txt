@@ -115,13 +115,6 @@ huayan_deploy_qt_app(
         "${CMAKE_CURRENT_SOURCE_DIR}/../common/qml"
 )
 
-qt_deploy_qml_imports(
-    TARGET HuayanDesigner
-    QML_DIR qml
-    PLUGINS_DIR .
-)
-install(SCRIPT ${huayan_designer_deploy_script})
-
 # ── AT-01: Designer Alpha 设计系统 QML 状态矩阵测试与证据 ──
 # 注册允许的最小集成修改：仅新增独立测试目标，不改动现有 Designer 构建链路。
 if(HUAYAN_BUILD_TESTS)
