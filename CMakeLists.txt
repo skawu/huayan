@@ -329,25 +329,7 @@ if(HUAYAN_BUILD_TESTS)
     huayan_test_label_summary()
 endif()
 
-set(CPACK_PACKAGE_NAME "Huayan")
-set(CPACK_PACKAGE_VENDOR "Huayan")
-set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
-set(CPACK_PACKAGE_INSTALL_DIRECTORY "Huayan")
-set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
-
-if(WIN32)
-    set(CPACK_GENERATOR "ZIP;NSIS")
-    set(CPACK_NSIS_DISPLAY_NAME "Huayan")
-    set(CPACK_NSIS_PACKAGE_NAME "Huayan")
-    set(CPACK_NSIS_CONTACT "Huayan Team")
-    set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)
-    set(CPACK_NSIS_MODIFY_PATH OFF)
-elseif(UNIX AND NOT APPLE)
-    set(CPACK_GENERATOR "DEB;TGZ")
-    set(CPACK_DEBIAN_PACKAGE_MAINTAINER "Huayan Team")
-    set(CPACK_DEBIAN_PACKAGE_SECTION "devel")
-    set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
-    set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS OFF)
-endif()
-
-include(CPack)
+# CPack 配置唯一事实源：cmake/package/Packaging.cmake（其末尾 include(CPack)）。
+# 不得在此处内联重复 CPACK_* 变量，否则与 Packaging.cmake 漂移；迁移自 #1117 的
+# CPack 收敛修复，并使 CPACK_PACKAGE_CHECKSUM SHA256 等设置真正生效。
+include(cmake/package/Packaging.cmake)
