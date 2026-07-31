@@ -14,8 +14,8 @@ product_baseline: all
 owner: architecture-owner
 reviewers: [requirements-owner, software-design-owner, security-compliance-owner, operations-owner, qa-owner]
 approver: project-owner
-approved_on: 2026-07-29
-effective_on: 2026-07-29
+approved_on: null
+effective_on: null
 last_reviewed: 2026-07-30
 review_due: 2027-01-29
 classification: internal
@@ -36,7 +36,7 @@ generated_from: null
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 2026-07-29 | 2026-07-30 |
+| 架构负责人 | 项目负责人 | — | 2026-07-30 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
