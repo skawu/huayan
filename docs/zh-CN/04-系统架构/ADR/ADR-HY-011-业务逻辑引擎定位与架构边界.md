@@ -8,7 +8,7 @@ normative_level: normative
 generation_mode: manual
 lifecycle_code: in-review
 lifecycle: 评审中
-implementation_scope: target
+implementation_scope: current-and-target
 document_revision: "1.0"
 product_baseline: all
 owner: architecture-owner
@@ -43,12 +43,20 @@ generated_from: null
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 待批准 | 2026-07-30 |
+| 架构负责人 | 项目负责人 | — | 2026-07-30 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
 
 裁决业务逻辑引擎在 Huayan 中的产品与架构地位、Designer 与 Runtime 的职责、与现有平台能力及外部控制系统的边界，防止该能力退化为页面脚本、协议地址流程或新的孤立低代码平台。
+
+## 适用范围
+
+适用于 Huayan 产品定义、系统架构、软件设计、体验设计、Runtime 实现和安全合规。本文不定义 ProjectDocument 具体字段、服务拓扑、部署单元或性能数值。
+
+## 目标读者
+
+产品、架构、需求、软件设计、体验设计、安全合规、测试和项目管理角色。
 
 ## 背景
 

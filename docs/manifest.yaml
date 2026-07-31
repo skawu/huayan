@@ -1,40 +1,40 @@
-schema_version: '1.0'
-manifest_revision: '1.0'
-baseline: skawu/huayan@461e7f6a67a46ae1af2cde7380b8adbde2d9552c
-implementation_issue: '#932'
-architecture_phase_issue: '#942'
-governance_phase_issue: '#965'
-engineering_management_phase_issue: '#969'
-product_definition_phase_issue: '#986'
-scenario_business_phase_issue: '#988'
-requirements_phase_issue: '#992'
-architecture_views_phase_issue: '#994'
-core_subsystems_phase_issue: '#996'
-model_system_baseline_issue: '#1149'
-business_logic_engine_phase_issue: '#1148'
-project_document_design_phase_issue: '#998'
-model_assets_design_phase_issue: '#1000'
-designer_core_design_phase_issue: '#1003'
-runtime_core_design_phase_issue: '#1005'
-developer_guide_phase_issue: '#1015'
-security_compliance_phase_issue: '#1026'
-deployment_operations_phase_issue: '#1028'
-verification_release_phase_issue: '#1037'
-user_documentation_phase_issue: '#1039'
-ux_baseline_remediation_issue: '#1041'
-documentation_validation_issue: '#1151'
+schema_version: "1.0"
+manifest_revision: "1.0"
+baseline: "skawu/huayan@461e7f6a67a46ae1af2cde7380b8adbde2d9552c"
+implementation_issue: "#932"
+architecture_phase_issue: "#942"
+governance_phase_issue: "#965"
+engineering_management_phase_issue: "#969"
+product_definition_phase_issue: "#986"
+scenario_business_phase_issue: "#988"
+requirements_phase_issue: "#992"
+architecture_views_phase_issue: "#994"
+core_subsystems_phase_issue: "#996"
+model_system_baseline_issue: "#1149"
+business_logic_engine_phase_issue: "#1148"
+project_document_design_phase_issue: "#998"
+model_assets_design_phase_issue: "#1000"
+designer_core_design_phase_issue: "#1003"
+runtime_core_design_phase_issue: "#1005"
+developer_guide_phase_issue: "#1015"
+security_compliance_phase_issue: "#1026"
+deployment_operations_phase_issue: "#1028"
+verification_release_phase_issue: "#1037"
+user_documentation_phase_issue: "#1039"
+ux_baseline_remediation_issue: "#1041"
+documentation_validation_issue: "#1151"
 migration_mode: false
 canonical_human_source_locale: zh-CN
 machine_sources:
-- schemas/
-- code
-- cmake
-- tests
+  - schemas/
+  - code
+  - cmake
+  - tests
 governance_invariants:
-- DOC-INV-01
-- DOC-INV-02
-- DOC-INV-03
-- DOC-INV-04
+  - DOC-INV-01
+  - DOC-INV-02
+  - DOC-INV-03
+  - DOC-INV-04
 locales:
   zh-CN:
     role: canonical
@@ -53,438 +53,447 @@ legacy_roots:
   additions_forbidden: true
   paths: []
 topics:
-- topic: document-system-restructuring-plan
-  doc_id: HY-DOC-GOV-001
-  source_path: docs/zh-CN/00-文档治理/文档体系重构实施方案.md
-  lifecycle_code: effective
-  canonical: true
-- topic: documentation-governance
-  doc_id: HY-DOC-GOV-STD-001
-  source_path: docs/zh-CN/00-文档治理/文档治理标准.md
-  lifecycle_code: effective
-  canonical: true
-- topic: documentation-metadata
-  doc_id: HY-DOC-META-001
-  source_path: docs/zh-CN/00-文档治理/文档编号与元数据规范.md
-  lifecycle_code: effective
-  canonical: true
-- topic: documentation-lifecycle
-  doc_id: HY-DOC-LIFE-001
-  source_path: docs/zh-CN/00-文档治理/文档状态与评审规范.md
-  lifecycle_code: effective
-  canonical: true
-- topic: documentation-information-architecture
-  doc_id: HY-DOC-IA-001
-  source_path: docs/zh-CN/00-文档治理/文档信息架构.md
-  lifecycle_code: effective
-  canonical: true
-- topic: documentation-content-placement
-  doc_id: HY-DOC-PLACE-001
-  source_path: docs/zh-CN/00-文档治理/文档分类与存放规则.md
-  lifecycle_code: effective
-  canonical: true
-- topic: documentation-writing
-  doc_id: HY-DOC-WRITE-001
-  source_path: docs/zh-CN/00-文档治理/文档编写规范.md
-  lifecycle_code: effective
-  canonical: true
-- topic: documentation-source-of-truth
-  doc_id: HY-DOC-SSOT-001
-  source_path: docs/zh-CN/00-文档治理/事实源与基线管理规范.md
-  lifecycle_code: effective
-  canonical: true
-- topic: documentation-localization
-  doc_id: HY-DOC-I18N-001
-  source_path: docs/zh-CN/00-文档治理/多语言内容管理规范.md
-  lifecycle_code: effective
-  canonical: true
-- topic: project-glossary
-  doc_id: HY-DOC-TERM-001
-  source_path: docs/zh-CN/00-文档治理/项目术语表.md
-  lifecycle_code: in-review
-  canonical: true
-- topic: documentation-navigation
-  doc_id: HY-DOC-INDEX-ZH-001
-  source_path: docs/zh-CN/README.md
-  lifecycle_code: effective
-  canonical: true
-- topic: engineering-lifecycle-tailoring
-  doc_id: HY-ENG-LIFE-001
-  source_path: docs/zh-CN/01-工程管理/生命周期裁剪规范.md
-  lifecycle_code: effective
-  canonical: true
-- topic: engineering-configuration-management
-  doc_id: HY-ENG-CM-001
-  source_path: docs/zh-CN/01-工程管理/配置管理规范.md
-  lifecycle_code: effective
-  canonical: true
-- topic: engineering-quality-assurance
-  doc_id: HY-ENG-QA-001
-  source_path: docs/zh-CN/01-工程管理/软件质量保证规范.md
-  lifecycle_code: effective
-  canonical: true
-- topic: engineering-risk-management
-  doc_id: HY-ENG-RISK-001
-  source_path: docs/zh-CN/01-工程管理/风险管理规范.md
-  lifecycle_code: effective
-  canonical: true
-- topic: product-definition
-  doc_id: HY-PROD-DEF-001
-  source_path: docs/zh-CN/02-产品定义/Huayan产品定义.md
-  lifecycle_code: effective
-  canonical: true
-- topic: product-boundary
-  doc_id: HY-PROD-BOUND-001
-  source_path: docs/zh-CN/02-产品定义/产品边界与非目标.md
-  lifecycle_code: in-review
-  canonical: true
-- topic: product-roles
-  doc_id: HY-PROD-ROLE-001
-  source_path: docs/zh-CN/02-产品定义/角色与利益相关方.md
-  lifecycle_code: effective
-  canonical: true
-- topic: product-capability-map
-  doc_id: HY-PROD-CAP-001
-  source_path: docs/zh-CN/02-产品定义/产品能力地图.md
-  lifecycle_code: in-review
-  canonical: true
-- topic: product-scenario-architecture
-  doc_id: HY-PROD-SCENE-001
-  source_path: docs/zh-CN/02-产品定义/场景架构总览.md
-  lifecycle_code: effective
-  canonical: true
-- topic: product-business-architecture
-  doc_id: HY-PROD-BIZ-001
-  source_path: docs/zh-CN/02-产品定义/业务架构总览.md
-  lifecycle_code: in-review
-  canonical: true
-- topic: requirements-stakeholder
-  doc_id: HY-REQ-STK-001
-  source_path: docs/zh-CN/03-需求规格/利益相关方需求.md
-  lifecycle_code: in-review
-  canonical: true
-- topic: requirements-system
-  doc_id: HY-REQ-SYS-001
-  source_path: docs/zh-CN/03-需求规格/系统需求.md
-  lifecycle_code: in-review
-  canonical: true
-- topic: requirements-software
-  doc_id: HY-REQ-SW-001
-  source_path: docs/zh-CN/03-需求规格/软件需求.md
-  lifecycle_code: in-review
-  canonical: true
-- topic: requirements-quality-attributes
-  doc_id: HY-REQ-QUA-001
-  source_path: docs/zh-CN/03-需求规格/质量属性需求.md
-  lifecycle_code: effective
-  canonical: true
-- topic: requirements-security
-  doc_id: HY-REQ-SEC-001
-  source_path: docs/zh-CN/03-需求规格/安全需求.md
-  lifecycle_code: effective
-  canonical: true
-- topic: software-design-project-document
-  doc_id: HY-SWD-PDOC-001
-  source_path: docs/zh-CN/05-软件设计/工程文档模型详细设计.md
-  lifecycle_code: effective
-  canonical: true
-- topic: software-design-model-assets
-  doc_id: HY-SWD-ASSET-001
-  source_path: docs/zh-CN/05-软件设计/模型与资产详细设计.md
-  lifecycle_code: effective
-  canonical: true
-- topic: software-design-designer-core
-  doc_id: HY-SWD-DES-001
-  source_path: docs/zh-CN/05-软件设计/Designer核心详细设计.md
-  lifecycle_code: effective
-  canonical: true
-- topic: software-design-runtime-core
-  doc_id: HY-SWD-RT-001
-  source_path: docs/zh-CN/05-软件设计/Runtime核心详细设计.md
-  lifecycle_code: effective
-  canonical: true
-- topic: software-design-business-logic-engine
-  doc_id: HY-SWD-LOGIC-001
-  source_path: docs/zh-CN/05-软件设计/业务逻辑引擎详细设计.md
-  lifecycle_code: in-review
-  canonical: true
-- topic: build-system-design
-  doc_id: HY-SWD-BUILD-001
-  source_path: docs/zh-CN/05-软件设计/构建系统设计.md
-  lifecycle_code: effective
-  canonical: true
-  trace_links:
-  - '#931'
-  - '#948'
-  - '#949'
-  - '#950'
-  - '#951'
-  - '#952'
-  - '#953'
-  - '#1007'
-  - '#1015'
-  - 'PR #1052'
-- topic: developer-quick-start
-  doc_id: HY-DEV-QUICK-001
-  source_path: docs/zh-CN/07-开发指南/开发者快速开始.md
-  lifecycle_code: effective
-  canonical: true
-- topic: unified-build-guide
-  doc_id: HY-DEV-BUILD-001
-  source_path: docs/zh-CN/07-开发指南/统一构建使用指南.md
-  lifecycle_code: effective
-  canonical: true
-  trace_links:
-  - '#931'
-  - '#948'
-  - '#949'
-  - '#950'
-  - '#951'
-  - '#952'
-  - '#953'
-  - '#1007'
-  - '#1015'
-  - 'PR #1052'
-- topic: release-build-validation
-  doc_id: HY-REL-BUILD-001
-  source_path: docs/zh-CN/11-版本发布/发布构建与制品验证规范.md
-  lifecycle_code: effective
-  canonical: true
-  trace_links:
-  - '#931'
-  - '#948'
-  - '#949'
-  - '#950'
-  - '#951'
-  - '#952'
-  - '#953'
-  - '#1007'
-  - '#1015'
-  - 'PR #1052'
-- topic: security-applicability
-  doc_id: HY-SEC-SCOPE-001
-  source_path: docs/zh-CN/08-安全合规/安全与合规适用性.md
-  lifecycle_code: effective
-  canonical: true
-- topic: security-development-lifecycle
-  doc_id: HY-SEC-SDLC-001
-  source_path: docs/zh-CN/08-安全合规/安全开发生命周期规范.md
-  lifecycle_code: effective
-  canonical: true
-- topic: security-threat-model
-  doc_id: HY-SEC-THREAT-001
-  source_path: docs/zh-CN/08-安全合规/Huayan威胁模型.md
-  lifecycle_code: effective
-  canonical: true
-- topic: security-dependency-license
-  doc_id: HY-SEC-DEP-001
-  source_path: docs/zh-CN/08-安全合规/依赖与许可证基线.md
-  lifecycle_code: effective
-  canonical: true
-- topic: architecture-overview
-  doc_id: HY-ARCH-OVR-001
-  source_path: docs/zh-CN/04-系统架构/架构说明总览.md
-  lifecycle_code: effective
-  canonical: true
-- topic: architecture-system-context
-  doc_id: HY-ARCH-CTX-001
-  source_path: docs/zh-CN/04-系统架构/系统上下文视图.md
-  lifecycle_code: effective
-  canonical: true
-- topic: architecture-logical-view
-  doc_id: HY-ARCH-LOG-001
-  source_path: docs/zh-CN/04-系统架构/逻辑视图.md
-  lifecycle_code: in-review
-  canonical: true
-- topic: architecture-runtime-view
-  doc_id: HY-ARCH-RUN-001
-  source_path: docs/zh-CN/04-系统架构/运行视图.md
-  lifecycle_code: effective
-  canonical: true
-- topic: architecture-data-view
-  doc_id: HY-ARCH-DATA-001
-  source_path: docs/zh-CN/04-系统架构/数据视图.md
-  lifecycle_code: in-review
-  canonical: true
-- topic: architecture-integration-view
-  doc_id: HY-ARCH-INT-001
-  source_path: docs/zh-CN/04-系统架构/集成视图.md
-  lifecycle_code: effective
-  canonical: true
-- topic: architecture-deployment-view
-  doc_id: HY-ARCH-DEP-001
-  source_path: docs/zh-CN/04-系统架构/部署视图.md
-  lifecycle_code: effective
-  canonical: true
-- topic: architecture-model-system
-  doc_id: HY-ARCH-MODEL-001
-  source_path: docs/zh-CN/04-系统架构/Huayan模型体系总体设计.md
-  lifecycle_code: effective
-  canonical: true
-- topic: architecture-model-system-map
-  doc_id: HY-ARCH-MAP-001
-  source_path: docs/zh-CN/04-系统架构/Huayan模型体系设计思维导图.md
-  lifecycle_code: effective
-  canonical: true
-- topic: architecture-model-driven-core
-  doc_id: HY-ARCH-CORE-001
-  source_path: docs/zh-CN/04-系统架构/模型驱动核心架构.md
-  lifecycle_code: in-review
-  canonical: true
-- topic: architecture-designer
-  doc_id: HY-ARCH-DES-001
-  source_path: docs/zh-CN/04-系统架构/Designer架构.md
-  lifecycle_code: in-review
-  canonical: true
-- topic: architecture-runtime-subsystem
-  doc_id: HY-ARCH-RT-001
-  source_path: docs/zh-CN/04-系统架构/Runtime架构.md
-  lifecycle_code: in-review
-  canonical: true
-- topic: architecture-technology-baseline
-  doc_id: ADR-HY-005
-  source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-005-C++20与Qt技术基线.md
-  lifecycle_code: effective
-  canonical: true
-- topic: architecture-source-process-boundaries
-  doc_id: ADR-HY-006
-  source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-006-源码目录与进程边界.md
-  lifecycle_code: effective
-  canonical: true
-- topic: architecture-service-catalog
-  doc_id: ADR-HY-007
-  source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-007-服务能力与成熟度目录.md
-  lifecycle_code: effective
-  canonical: true
-- topic: architecture-project-document-contract
-  doc_id: ADR-HY-008
-  source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-008-ProjectDocument持久化契约.md
-  lifecycle_code: effective
-  canonical: true
-- topic: architecture-model-system-baseline
-  doc_id: ADR-HY-009
-  source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-009-模型体系总体设计基线.md
-  lifecycle_code: effective
-  canonical: true
-- topic: architecture-iec61499-control-extension
-  doc_id: ADR-HY-010
-  source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-010-IEC61499控制扩展边界与4diacFORTE采用策略.md
-  lifecycle_code: in-review
-  canonical: true
-- topic: architecture-business-logic-engine
-  doc_id: ADR-HY-011
-  source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-011-业务逻辑引擎定位与架构边界.md
-  lifecycle_code: in-review
-  canonical: true
-- topic: deployment-operations-overview
-  doc_id: HY-OPS-OVR-001
-  source_path: docs/zh-CN/09-部署运维/部署运维总览.md
-  lifecycle_code: effective
-  canonical: true
-- topic: installation-offline-deployment
-  doc_id: HY-OPS-INSTALL-001
-  source_path: docs/zh-CN/09-部署运维/安装与离线部署指南.md
-  lifecycle_code: effective
-  canonical: true
-- topic: operations-configuration
-  doc_id: HY-OPS-CONFIG-001
-  source_path: docs/zh-CN/09-部署运维/配置管理指南.md
-  lifecycle_code: effective
-  canonical: true
-- topic: operations-upgrade-rollback
-  doc_id: HY-OPS-UPGRADE-001
-  source_path: docs/zh-CN/09-部署运维/升级与回滚指南.md
-  lifecycle_code: effective
-  canonical: true
-- topic: operations-troubleshooting
-  doc_id: HY-OPS-DIAG-001
-  source_path: docs/zh-CN/09-部署运维/故障诊断指南.md
-  lifecycle_code: effective
-  canonical: true
-- topic: verification-validation-strategy
-  doc_id: HY-VV-STRAT-001
-  source_path: docs/zh-CN/10-测试验收/验证与确认策略.md
-  lifecycle_code: effective
-  canonical: true
-- topic: system-test-specification
-  doc_id: HY-VV-SYS-001
-  source_path: docs/zh-CN/10-测试验收/系统测试规格.md
-  lifecycle_code: effective
-  canonical: true
-- topic: user-acceptance-specification
-  doc_id: HY-VV-UAT-001
-  source_path: docs/zh-CN/10-测试验收/用户验收规格.md
-  lifecycle_code: effective
-  canonical: true
-- topic: lifecycle-traceability
-  doc_id: HY-VV-TRACE-001
-  source_path: docs/zh-CN/10-测试验收/L0-L6追踪矩阵.md
-  lifecycle_code: in-review
-  canonical: true
-- topic: release-version-strategy
-  doc_id: HY-REL-VER-001
-  source_path: docs/zh-CN/11-版本发布/版本策略.md
-  lifecycle_code: effective
-  canonical: true
-- topic: release-compatibility-strategy
-  doc_id: HY-REL-COMP-001
-  source_path: docs/zh-CN/11-版本发布/兼容策略.md
-  lifecycle_code: effective
-  canonical: true
-- topic: release-support-strategy
-  doc_id: HY-REL-SUP-001
-  source_path: docs/zh-CN/11-版本发布/支持策略.md
-  lifecycle_code: effective
-  canonical: true
-- topic: user-documentation-overview
-  doc_id: HY-USER-OVR-001
-  source_path: docs/zh-CN/12-用户文档/用户文档总览.md
-  lifecycle_code: effective
-  canonical: true
-- topic: user-guide-designer
-  doc_id: HY-USER-DES-001
-  source_path: docs/zh-CN/12-用户文档/Designer用户指南.md
-  lifecycle_code: effective
-  canonical: true
-- topic: user-guide-runtime
-  doc_id: HY-USER-RT-001
-  source_path: docs/zh-CN/12-用户文档/Runtime操作指南.md
-  lifecycle_code: effective
-  canonical: true
-- topic: experience-design-principles
-  doc_id: HY-UX-PRIN-001
-  source_path: docs/zh-CN/06-体验设计/体验设计原则.md
-  lifecycle_code: effective
-  canonical: true
-- topic: experience-design-system
-  doc_id: HY-UX-DS-001
-  source_path: docs/zh-CN/06-体验设计/设计系统.md
-  lifecycle_code: effective
-  canonical: true
-- topic: experience-designer-interaction
-  doc_id: HY-UX-DES-001
-  source_path: docs/zh-CN/06-体验设计/Designer交互设计入口.md
-  lifecycle_code: in-review
-  canonical: true
-- topic: experience-runtime-interaction
-  doc_id: HY-UX-RT-001
-  source_path: docs/zh-CN/06-体验设计/Runtime交互设计入口.md
-  lifecycle_code: in-review
-  canonical: true
+  - topic: document-system-restructuring-plan
+    doc_id: HY-DOC-GOV-001
+    source_path: docs/zh-CN/00-文档治理/文档体系重构实施方案.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: documentation-governance
+    doc_id: HY-DOC-GOV-STD-001
+    source_path: docs/zh-CN/00-文档治理/文档治理标准.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: documentation-metadata
+    doc_id: HY-DOC-META-001
+    source_path: docs/zh-CN/00-文档治理/文档编号与元数据规范.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: documentation-lifecycle
+    doc_id: HY-DOC-LIFE-001
+    source_path: docs/zh-CN/00-文档治理/文档状态与评审规范.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: documentation-information-architecture
+    doc_id: HY-DOC-IA-001
+    source_path: docs/zh-CN/00-文档治理/文档信息架构.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: documentation-content-placement
+    doc_id: HY-DOC-PLACE-001
+    source_path: docs/zh-CN/00-文档治理/文档分类与存放规则.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: documentation-writing
+    doc_id: HY-DOC-WRITE-001
+    source_path: docs/zh-CN/00-文档治理/文档编写规范.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: documentation-source-of-truth
+    doc_id: HY-DOC-SSOT-001
+    source_path: docs/zh-CN/00-文档治理/事实源与基线管理规范.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: documentation-localization
+    doc_id: HY-DOC-I18N-001
+    source_path: docs/zh-CN/00-文档治理/多语言内容管理规范.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: project-glossary
+    doc_id: HY-DOC-TERM-001
+    source_path: docs/zh-CN/00-文档治理/项目术语表.md
+    lifecycle_code: in-review
+    canonical: true
+  - topic: documentation-navigation
+    doc_id: HY-DOC-INDEX-ZH-001
+    source_path: docs/zh-CN/README.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: engineering-lifecycle-tailoring
+    doc_id: HY-ENG-LIFE-001
+    source_path: docs/zh-CN/01-工程管理/生命周期裁剪规范.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: engineering-configuration-management
+    doc_id: HY-ENG-CM-001
+    source_path: docs/zh-CN/01-工程管理/配置管理规范.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: engineering-quality-assurance
+    doc_id: HY-ENG-QA-001
+    source_path: docs/zh-CN/01-工程管理/软件质量保证规范.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: engineering-risk-management
+    doc_id: HY-ENG-RISK-001
+    source_path: docs/zh-CN/01-工程管理/风险管理规范.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: product-definition
+    doc_id: HY-PROD-DEF-001
+    source_path: docs/zh-CN/02-产品定义/Huayan产品定义.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: product-boundary
+    doc_id: HY-PROD-BOUND-001
+    source_path: docs/zh-CN/02-产品定义/产品边界与非目标.md
+    lifecycle_code: in-review
+    canonical: true
+  - topic: product-roles
+    doc_id: HY-PROD-ROLE-001
+    source_path: docs/zh-CN/02-产品定义/角色与利益相关方.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: product-capability-map
+    doc_id: HY-PROD-CAP-001
+    source_path: docs/zh-CN/02-产品定义/产品能力地图.md
+    lifecycle_code: in-review
+    canonical: true
+  - topic: product-scenario-architecture
+    doc_id: HY-PROD-SCENE-001
+    source_path: docs/zh-CN/02-产品定义/场景架构总览.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: product-business-architecture
+    doc_id: HY-PROD-BIZ-001
+    source_path: docs/zh-CN/02-产品定义/业务架构总览.md
+    lifecycle_code: in-review
+    canonical: true
+  - topic: requirements-stakeholder
+    doc_id: HY-REQ-STK-001
+    source_path: docs/zh-CN/03-需求规格/利益相关方需求.md
+    lifecycle_code: in-review
+    canonical: true
+  - topic: requirements-system
+    doc_id: HY-REQ-SYS-001
+    source_path: docs/zh-CN/03-需求规格/系统需求.md
+    lifecycle_code: in-review
+    canonical: true
+  - topic: requirements-software
+    doc_id: HY-REQ-SW-001
+    source_path: docs/zh-CN/03-需求规格/软件需求.md
+    lifecycle_code: in-review
+    canonical: true
+  - topic: requirements-quality-attributes
+    doc_id: HY-REQ-QUA-001
+    source_path: docs/zh-CN/03-需求规格/质量属性需求.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: requirements-security
+    doc_id: HY-REQ-SEC-001
+    source_path: docs/zh-CN/03-需求规格/安全需求.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: software-design-project-document
+    doc_id: HY-SWD-PDOC-001
+    source_path: docs/zh-CN/05-软件设计/工程文档模型详细设计.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: software-design-model-assets
+    doc_id: HY-SWD-ASSET-001
+    source_path: docs/zh-CN/05-软件设计/模型与资产详细设计.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: software-design-designer-core
+    doc_id: HY-SWD-DES-001
+    source_path: docs/zh-CN/05-软件设计/Designer核心详细设计.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: software-design-runtime-core
+    doc_id: HY-SWD-RT-001
+    source_path: docs/zh-CN/05-软件设计/Runtime核心详细设计.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: build-system-design
+    doc_id: HY-SWD-BUILD-001
+    source_path: docs/zh-CN/05-软件设计/构建系统设计.md
+    lifecycle_code: effective
+    canonical: true
+    trace_links:
+      - "#931"
+      - "#948"
+      - "#949"
+      - "#950"
+      - "#951"
+      - "#952"
+      - "#953"
+      - "#1007"
+      - "#1015"
+      - "PR #1052"
+  - topic: developer-quick-start
+    doc_id: HY-DEV-QUICK-001
+    source_path: docs/zh-CN/07-开发指南/开发者快速开始.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: unified-build-guide
+    doc_id: HY-DEV-BUILD-001
+    source_path: docs/zh-CN/07-开发指南/统一构建使用指南.md
+    lifecycle_code: effective
+    canonical: true
+    trace_links:
+      - "#931"
+      - "#948"
+      - "#949"
+      - "#950"
+      - "#951"
+      - "#952"
+      - "#953"
+      - "#1007"
+      - "#1015"
+      - "PR #1052"
+  - topic: release-build-validation
+    doc_id: HY-REL-BUILD-001
+    source_path: docs/zh-CN/11-版本发布/发布构建与制品验证规范.md
+    lifecycle_code: effective
+    canonical: true
+    trace_links:
+      - "#931"
+      - "#948"
+      - "#949"
+      - "#950"
+      - "#951"
+      - "#952"
+      - "#953"
+      - "#1007"
+      - "#1015"
+      - "PR #1052"
+  - topic: security-applicability
+    doc_id: HY-SEC-SCOPE-001
+    source_path: docs/zh-CN/08-安全合规/安全与合规适用性.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: security-development-lifecycle
+    doc_id: HY-SEC-SDLC-001
+    source_path: docs/zh-CN/08-安全合规/安全开发生命周期规范.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: security-threat-model
+    doc_id: HY-SEC-THREAT-001
+    source_path: docs/zh-CN/08-安全合规/Huayan威胁模型.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: security-dependency-license
+    doc_id: HY-SEC-DEP-001
+    source_path: docs/zh-CN/08-安全合规/依赖与许可证基线.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: architecture-overview
+    doc_id: HY-ARCH-OVR-001
+    source_path: docs/zh-CN/04-系统架构/架构说明总览.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: architecture-system-context
+    doc_id: HY-ARCH-CTX-001
+    source_path: docs/zh-CN/04-系统架构/系统上下文视图.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: architecture-logical-view
+    doc_id: HY-ARCH-LOG-001
+    source_path: docs/zh-CN/04-系统架构/逻辑视图.md
+    lifecycle_code: in-review
+    canonical: true
+  - topic: architecture-runtime-view
+    doc_id: HY-ARCH-RUN-001
+    source_path: docs/zh-CN/04-系统架构/运行视图.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: architecture-data-view
+    doc_id: HY-ARCH-DATA-001
+    source_path: docs/zh-CN/04-系统架构/数据视图.md
+    lifecycle_code: in-review
+    canonical: true
+  - topic: architecture-integration-view
+    doc_id: HY-ARCH-INT-001
+    source_path: docs/zh-CN/04-系统架构/集成视图.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: architecture-deployment-view
+    doc_id: HY-ARCH-DEP-001
+    source_path: docs/zh-CN/04-系统架构/部署视图.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: architecture-model-system
+    doc_id: HY-ARCH-MODEL-001
+    source_path: docs/zh-CN/04-系统架构/Huayan模型体系总体设计.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: architecture-model-system-map
+    doc_id: HY-ARCH-MAP-001
+    source_path: docs/zh-CN/04-系统架构/Huayan模型体系设计思维导图.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: architecture-model-driven-core
+    doc_id: HY-ARCH-CORE-001
+    source_path: docs/zh-CN/04-系统架构/模型驱动核心架构.md
+    lifecycle_code: in-review
+    canonical: true
+  - topic: architecture-designer
+    doc_id: HY-ARCH-DES-001
+    source_path: docs/zh-CN/04-系统架构/Designer架构.md
+    lifecycle_code: in-review
+    canonical: true
+  - topic: architecture-runtime-subsystem
+    doc_id: HY-ARCH-RT-001
+    source_path: docs/zh-CN/04-系统架构/Runtime架构.md
+    lifecycle_code: in-review
+    canonical: true
+  - topic: architecture-technology-baseline
+    doc_id: ADR-HY-005
+    source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-005-C++20与Qt技术基线.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: architecture-source-process-boundaries
+    doc_id: ADR-HY-006
+    source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-006-源码目录与进程边界.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: architecture-service-catalog
+    doc_id: ADR-HY-007
+    source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-007-服务能力与成熟度目录.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: architecture-project-document-contract
+    doc_id: ADR-HY-008
+    source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-008-ProjectDocument持久化契约.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: architecture-model-system-baseline
+    doc_id: ADR-HY-009
+    source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-009-模型体系总体设计基线.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: architecture-iec61499-control-extension
+    doc_id: ADR-HY-010
+    source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-010-IEC61499控制扩展边界与4diacFORTE采用策略.md
+    lifecycle_code: in-review
+    canonical: true
+  - topic: architecture-business-logic-engine
+    doc_id: ADR-HY-011
+    source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-011-业务逻辑引擎定位与架构边界.md
+    lifecycle_code: in-review
+    canonical: true
+  - topic: software-design-business-logic-engine
+    doc_id: HY-SWD-LOGIC-001
+    source_path: docs/zh-CN/05-软件设计/业务逻辑引擎详细设计.md
+    lifecycle_code: in-review
+    canonical: true
+
+  - topic: deployment-operations-overview
+    doc_id: HY-OPS-OVR-001
+    source_path: docs/zh-CN/09-部署运维/部署运维总览.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: installation-offline-deployment
+    doc_id: HY-OPS-INSTALL-001
+    source_path: docs/zh-CN/09-部署运维/安装与离线部署指南.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: operations-configuration
+    doc_id: HY-OPS-CONFIG-001
+    source_path: docs/zh-CN/09-部署运维/配置管理指南.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: operations-upgrade-rollback
+    doc_id: HY-OPS-UPGRADE-001
+    source_path: docs/zh-CN/09-部署运维/升级与回滚指南.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: operations-troubleshooting
+    doc_id: HY-OPS-DIAG-001
+    source_path: docs/zh-CN/09-部署运维/故障诊断指南.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: verification-validation-strategy
+    doc_id: HY-VV-STRAT-001
+    source_path: docs/zh-CN/10-测试验收/验证与确认策略.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: system-test-specification
+    doc_id: HY-VV-SYS-001
+    source_path: docs/zh-CN/10-测试验收/系统测试规格.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: user-acceptance-specification
+    doc_id: HY-VV-UAT-001
+    source_path: docs/zh-CN/10-测试验收/用户验收规格.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: lifecycle-traceability
+    doc_id: HY-VV-TRACE-001
+    source_path: docs/zh-CN/10-测试验收/L0-L6追踪矩阵.md
+    lifecycle_code: in-review
+    canonical: true
+  - topic: release-version-strategy
+    doc_id: HY-REL-VER-001
+    source_path: docs/zh-CN/11-版本发布/版本策略.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: release-compatibility-strategy
+    doc_id: HY-REL-COMP-001
+    source_path: docs/zh-CN/11-版本发布/兼容策略.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: release-support-strategy
+    doc_id: HY-REL-SUP-001
+    source_path: docs/zh-CN/11-版本发布/支持策略.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: user-documentation-overview
+    doc_id: HY-USER-OVR-001
+    source_path: docs/zh-CN/12-用户文档/用户文档总览.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: user-guide-designer
+    doc_id: HY-USER-DES-001
+    source_path: docs/zh-CN/12-用户文档/Designer用户指南.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: user-guide-runtime
+    doc_id: HY-USER-RT-001
+    source_path: docs/zh-CN/12-用户文档/Runtime操作指南.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: experience-design-principles
+    doc_id: HY-UX-PRIN-001
+    source_path: docs/zh-CN/06-体验设计/体验设计原则.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: experience-design-system
+    doc_id: HY-UX-DS-001
+    source_path: docs/zh-CN/06-体验设计/设计系统.md
+    lifecycle_code: effective
+    canonical: true
+  - topic: experience-designer-interaction
+    doc_id: HY-UX-DES-001
+    source_path: docs/zh-CN/06-体验设计/Designer交互设计入口.md
+    lifecycle_code: in-review
+    canonical: true
+  - topic: experience-designer-information-architecture
+    doc_id: HY-UX-DES-002
+    source_path: docs/zh-CN/06-体验设计/Designer信息架构与页面基线.md
+    lifecycle_code: effective
+    canonical: true
+    trace_links:
+      - "#930"
+      - "#1151"
+  - topic: experience-runtime-interaction
+    doc_id: HY-UX-RT-001
+    source_path: docs/zh-CN/06-体验设计/Runtime交互设计入口.md
+    lifecycle_code: in-review
+    canonical: true
 machine_contracts:
-- topic: project-document-persistence
-  path: schemas/project-document.schema.json
-  role: canonical
-  instance_content_allowed: false
-- topic: legacy-runtime-project-v0
-  path: schemas/project.schema.json
-  role: compatibility
-  instance_content_allowed: false
-- topic: project-metadata-compatibility
-  path: schemas/project/project.schema.json
-  role: compatibility
-  instance_content_allowed: false
-- topic: project-document-test-fixtures
-  path: tests/fixtures/
-  role: test-evidence
-  normative: false
+  - topic: project-document-persistence
+    path: schemas/project-document.schema.json
+    role: canonical
+    instance_content_allowed: false
+  - topic: legacy-runtime-project-v0
+    path: schemas/project.schema.json
+    role: compatibility
+    instance_content_allowed: false
+  - topic: project-metadata-compatibility
+    path: schemas/project/project.schema.json
+    role: compatibility
+    instance_content_allowed: false
+  - topic: project-document-test-fixtures
+    path: tests/fixtures/
+    role: test-evidence
+    normative: false
