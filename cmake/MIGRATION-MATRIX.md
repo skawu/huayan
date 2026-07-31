@@ -9,6 +9,9 @@
 
 本矩阵为「删除 Python 前的完整盘点」。矩阵内每一项迁移完成并验证前，不得执行第五阶段删除。
 
+**当前状态**：A–G 全部迁移完成，第五阶段删除已执行（见文末删除清单）。
+矩阵自此转为「新旧对照存档」，用于回答「旧体系的某项能力现在落在哪里」。
+
 ---
 
 ## A. 命令入口层
@@ -17,12 +20,14 @@
 |---|---|---|---|---|
 | A1 | `build.cmd <cmd>` 转发 | `build.cmd`（定位 py/python/python3 后转发） | `build.cmd`（Batch）+ `build.sh`（POSIX sh） | 重写为薄入口，直接调用 `cmake -P cmake/scripts/HuayanBuild.cmake` |
 | A2 | `doctor` 子命令 | `cli.py` → `orchestrator.run_doctor` | `cmake/scripts/HuayanDoctor.cmake` | CMake Script Mode |
-| A3 | `dev` 子命令 | `orchestrator.run_dev`（pipeline dev） | `HuayanBuild.cmake` + preset `dev-*` | Presets workflow |
-| A4 | `verify` 子命令 | `orchestrator.run_verify` | `cmake/scripts/HuayanVerify.cmake` | CMake Script Mode + CTest |
-| A5 | `release` 子命令 | `orchestrator.run_release`（pipeline release） | `HuayanBuild.cmake` + preset `release-*` + CPack | Presets + CPack |
+| A3 | `dev` 子命令 | `orchestrator.run_dev`（pipeline dev） | `HuayanBuild.cmake` 的 `dev` 分支：environment→configure→build→unit→install→install-smoke→report | CMake Script Mode 调 Presets |
+| A4 | `verify` 子命令 | `orchestrator.run_verify` | `HuayanBuild.cmake` 的 `verify` 分支（并入 dependency 与 unit/contract/integration/boundary 四层测试）；边界门禁实现在 `cmake/scripts/HuayanVerify.cmake` | CMake Script Mode + CTest |
+| A5 | `release` 子命令 | `orchestrator.run_release`（pipeline release） | `HuayanBuild.cmake` 的 `release` 分支：verify 全部阶段 + package→package-smoke→license→sbom→checksum→report | CMake Script Mode + CPack |
 | A6 | `clean` 语义（旧无独立子命令，靠 recipe/工作目录） | `orchestrator._work_dir` | `build.cmd clean` → `HuayanBuild.cmake` CLEAN 模式 | 新增，`file(REMOVE_RECURSE)` |
-| A7 | `env` / `explain` / `report` / `ci` / `nightly` | `cli.py` 子命令 | `doctor --machine` / `HuayanReport.cmake` / CI 直接调用 preset | 合并到 A2/A4/A5，CI 参数入口见 G1 |
-| A8 | argparse 参数解析（`--recipe` `--verbose` `--machine`） | `cli.py` | Batch/sh 参数解析 + `-D` 传入 CMake Script | 手写解析，语义收敛为 `--scope/--config/--preset` |
+| A7 | `env` / `explain` | `cli.py` 子命令 | `doctor`（抬头输出 Scope/Config/Platform/Preset/Version/BuildDir + Scope 声明的产品与产物，后者直接读 `cmake/scope-targets.cmake`） | 合并进 A2，不再单设子命令 |
+| A8 | `report` 子命令 | `cli.py` → 打印 `latest.json` 摘要 | 取消。报告仍由 `HuayanReport.cmake` 写入 `build/reports/latest.json`，直接查看该文件 | 有意取消：只为 cat 一个 JSON 而维护一个子命令不划算 |
+| A9 | `ci` / `nightly` 子命令 | `cli.py` 子命令 + recipe | `verify` / `release` + `--scope`（见 G1、G2） | 取消独立子命令；`verify` 已并入原 `ci` 独有的 dependency 阶段，成为其超集 |
+| A10 | argparse 参数解析（`--recipe` `--verbose` `--machine`） | `cli.py` | Batch/sh 参数解析 + `-D` 传入 CMake Script | 手写解析，语义收敛为 `--scope/--config/--platform/--preset` |
 
 ## B. 环境与工具链发现（doctor）
 
@@ -59,14 +64,15 @@
 |---|---|---|---|---|
 | D1 | configure | `_run_configure` / `_stage_configure` | `cmake --preset <p>` | Presets |
 | D2 | build | `_run_build` / `_stage_build` | `cmake --build --preset <p>` | Presets |
-| D3 | unit 测试 | `_stage_unit`（ctest -L unit） | `ctest --preset <p>-unit`（testPresets label filter） | CTest Presets |
-| D4 | integration 测试 | `_stage_integration`（ctest -L integration） | `ctest --preset <p>-integration` | CTest Presets |
-| D5 | contract 测试 | `_stage_contract` | `ctest --preset <p>-contract` | CTest Presets |
-| D6 | 边界检查（Qt/标准 C++ 源码树静态扫描） | `boundary.py: check_qt_boundary` + `tools/architecture/boundaries.json` | `cmake/scripts/HuayanBoundary.cmake`（`file(GLOB_RECURSE)` + `file(STRINGS)`），注册为 CTest `boundary` 用例 | CMake Script Mode + CTest |
+| D3 | unit 测试 | `_stage_unit`（ctest -L unit） | `ctest --preset <p> --label-regex '^unit$'`（由 `huayan_stage_tests(unit)` 调用） | CTest Presets + label |
+| D4 | integration 测试 | `_stage_integration`（ctest -L integration） | `ctest --preset <p> --label-regex '^integration$'` | CTest Presets + label |
+| D5 | contract 测试 | `_stage_contract` | `ctest --preset <p> --label-regex '^contract$'` | CTest Presets + label |
+| D6 | 边界检查（Qt/标准 C++ 源码树静态扫描） | `boundary.py: check_qt_boundary` + `tools/architecture/boundaries.json` | `cmake/scripts/HuayanVerify.cmake: huayan_boundary_scan`（`file(GLOB_RECURSE)` + `file(READ)`），注册为 CTest `huayan.boundary` 用例；规则仍读 `tools/architecture/boundaries.json` | CMake Script Mode + CTest |
+| D6a | 边界报告落盘 | `boundary.py: write_boundary_report` → `build/reports/boundary-report.json` | `cmake/scripts/HuayanVerify.cmake: huayan_write_boundary_report` → 同路径同结构（`schemaVersion`/`command`/`scope`/`ok`/`scanned`/`violations[{path,line,rule,detail}]`/`generatedAt`） | CMake Script Mode |
 | D7 | 配置期 Qt 边界门禁 | `cmake/HuayanQtPolicy.cmake: huayan_enforce_qt_boundary` | 原地保留 | 无需迁移 |
 | D8 | 标准 C++ 门禁 | `cmake/HuayanStandardCpp.cmake` | 原地保留 | 无需迁移 |
 | D9 | sanitizer / coverage / benchmark 阶段 | `_stage_sanitizer/_stage_coverage/_stage_benchmark` | preset cache 变量（`HUAYAN_ENABLE_ASAN` 等）+ CTest label | 降级为 preset 选项，非编排阶段 |
-| D10 | 依赖锁校验（submodule + `dependencies.lock.json`） | `dependency.py` | `cmake/scripts/HuayanDependency.cmake`（由 doctor/verify 调用） | CMake Script Mode 读 JSON（`string(JSON ...)`） |
+| D10 | 依赖锁校验（submodule + `dependencies.lock.json`） | `dependency.py: check_dependencies` | `cmake/scripts/HuayanScriptUtils.cmake: huayan_check_dependencies`；`doctor` 用存在性体检（`QUIET`），`verify`/`release` 用 `STRICT` 比对锁定提交与实际检出提交 | CMake Script Mode 读 JSON（`string(JSON ...)`） |
 | D11 | 文本编码 / 乱码检查 | `orchestrator._check_text_encoding` → subprocess 调用 `tools/ai-governance/check_text_encoding.py` | **归位文档治理侧**：`tools/ai-governance/check_text_encoding.py` 原地保留，由治理脚本与 CI 直接执行；构建链不再调用 | 不迁移（见下方说明 D11） |
 
 ### 说明 D11：文本编码检查为何不迁入 CMake
@@ -114,8 +120,19 @@
 
 | # | 旧能力 | 旧实现位置 | 新实现位置 | 迁移方式 |
 |---|---|---|---|---|
-| F1 | recipe 定义（dev/verify/ci-*/release/nightly） | `build-system.json: recipes` | `CMakePresets.json` `workflowPresets` | CMake Workflow Presets |
-| F2 | pipeline 阶段列表 | `tools/build/config/pipelines/*.json` | workflow preset 的 `steps` | 同上 |
+| F1 | recipe 定义（dev/verify/ci-*/release/nightly） | `build-system.json: recipes` | 收敛为「动作 × Scope × 平台 × 配置」四维组合，不再有 recipe 这层命名实体；`CMakePresets.json` 的 9 个 `workflowPresets`（`<platform>-dev/verify/release`）提供纯 CMake 侧的等价捷径 | 取消 recipe 命名空间 + CMake Workflow Presets |
+| F2 | pipeline 阶段列表 | `tools/build/config/pipelines/*.json` | `HuayanBuild.cmake` 的动作分派分支（见 A3/A4/A5） | 阶段列表进代码，不再是可配置 JSON |
+
+### 说明 F1/F2：workflow preset 不等于完整流水线
+
+`cmake --workflow --preset <platform>-release` 只能表达 configure / build / test /
+package 四类步骤——这是 CMake Workflow Presets 规范本身的限制。install、
+install-smoke、license 归档、SBOM、SHA256 校验和、报告落盘都无法写进 workflow preset。
+
+因此**完整发布链的唯一事实源是 `HuayanBuild.cmake` 的动作分派**，workflow preset 只是
+给纯 CMake 用户（IDE、不想经过入口脚本的场景）提供的编译+测试捷径。发布必须走
+`build.cmd release` / `./build.sh release`，不能用 `cmake --workflow` 代替，否则产出的
+包没有经过 install-smoke、也没有 SBOM 与校验和。
 | F3 | failFast | `pipelines/*.json: failFast` | Batch/sh 入口 `if errorlevel` / `set -e` | 脚本原生 |
 | F4 | 阶段状态追踪与耗时 | `stages.py` | `HuayanReport.cmake` 累积 + CTest 输出 | 简化：CTest 已提供用例级耗时 |
 | F5 | 错误码体系（BuildErrorCode） | `errors.py` | 入口脚本退出码 + `message(FATAL_ERROR)` 前缀约定 | 收敛为「非 0 即失败 + 明确错误文案」 |
@@ -127,23 +144,38 @@
 
 | # | 旧能力 | 旧实现位置 | 新实现位置 | 迁移方式 |
 |---|---|---|---|---|
-| G1 | CI 参数入口 | `.github/workflows/ci.yml`：`python3 tools/build/huayan_build.py ci --recipe ci-*` | `./build.sh verify --scope <s>` / `build.cmd verify --scope <s>` | 改写 workflow |
-| G2 | nightly 全平台 | `nightly.yml` | `build.cmd release --scope full-platform` | 改写 workflow |
-| G3 | release 制品 | `release.yml` | `build.cmd release` + `cpack --preset` | 改写 workflow |
-| G4 | 编排器自测 | `_run_orchestrator_unit_tests` + `tools/build/tests/**` | 删除（仅验证 Python 编排器的用例） | 第五阶段删除 |
+| G1 | CI 参数入口 | `.github/workflows/ci.yml`：`python3 tools/build/huayan_build.py ci --recipe ci-*` | `./build.sh verify --scope desktop-core --platform <p> --config Release` | 已改写 workflow（三个 job） |
+| G2 | nightly 全平台 | `nightly.yml`（recipe `nightly-full-platform`，RelWithDebInfo） | `<entry> release --scope full-platform --config Release` | 已改写。配置由 RelWithDebInfo 改为 Release —— 旧 nightly 验证的配置与 release 不同，等于每晚没在预演真正要发的那套 |
+| G3 | release 制品 | `release.yml` | `<entry> release --scope full-platform --config Release` | 已改写；制品路径同步到 `build/artifacts/` |
+| G4 | 编排器自测 | `_run_orchestrator_unit_tests` + `tools/build/tests/**` | 删除（仅验证 Python 编排器的用例） | 已随第五阶段删除 |
+| G5 | CI 变更分类规则 | `ci.yml` classify：`tools/build/*` 触发构建 | `build.sh` / `build.cmd` / `CMakePresets.json` / `dependence/dependencies.lock.json` | 已改写；`cmake/*` 与 `CMakeLists.txt` 由既有代码规则覆盖 |
 
 ---
 
-## 待删除清单（第五阶段，仅在上表全部完成后执行）
+## 删除清单（第五阶段 · 已执行）
+
+已删除，`tools/build/` 目录不再存在：
 
 - `tools/build/huayan_build.py`
-- `tools/build/huayan_build/**`（20 个模块）
+- `tools/build/huayan_build/**`（21 个模块）
 - `tools/build/config/build-system.json`
-- `tools/build/config/scopes/**`、`tools/build/config/pipelines/**`
-- `tools/build/schemas/**`
-- `tools/build/tests/**`（仅验证 Python 编排器的用例）
+- `tools/build/config/scopes/**`（6 个）、`tools/build/config/pipelines/**`（5 个）
+- `tools/build/schemas/build-system.schema.json`、`pipeline.schema.json`、`scope.schema.json`
+- `tools/build/tests/**`（11 个用例，均只验证 Python 编排器本身）
+- `tools/build/README.md`
 
-保留：Python 可继续用于与构建无关的可选开发工具，但不得被 `build.cmd`、CTest、CI 或发布流程强制调用。
+未删除、已迁移位置：
+
+- `tools/build/schemas/dependencies.lock.schema.json` → `dependence/dependencies.lock.schema.json`。
+  锁文件本身仍是依赖校验与 SBOM 的事实源，其 schema 属于长期资产；挪到锁文件同级后，
+  锁文件里那个一直悬空的 `"$schema": "dependencies.lock.schema.json"` 相对引用也终于解析得到。
+
+**注意（避免误删）**：仓库根目录的 `schemas/` 是产品数据契约（`project.schema.json`、
+`page.schema.json`、`tag-service-config.schema.json` 等），与构建体系无关，不在删除范围。
+本次删除只涉及 `tools/build/` 下的构建私有 schema。
+
+保留：Python 可继续用于与构建无关的可选开发工具（如 `tools/ai-governance/`、`tools/ci/`），
+但不得被 `build.cmd` / `build.sh`、CTest、CI 构建流程或发布流程强制调用。
 
 ## 无法直接迁移 / 需降级的能力（需 Owner 知悉）
 

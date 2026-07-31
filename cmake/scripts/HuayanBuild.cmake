@@ -101,6 +101,24 @@ huayan_kv("Preset"   "${HUAYAN_PRESET}")
 huayan_kv("Version"  "${HUAYAN_PRODUCT_VERSION}")
 huayan_kv("BuildDir" "${HUAYAN_BUILD_DIR}")
 
+# 当前 Scope 声明了哪些产品与产物 —— 这是旧 `explain` 子命令的核心信息，
+# 直接读 cmake/scope-targets.cmake（唯一事实源），不另设解释器。
+if(HUAYAN_ACTION STREQUAL "doctor")
+    set(_hy_products "${HUAYAN_SCOPE_PRODUCTS_${HUAYAN_SCOPE}}")
+    if(_hy_products)
+        string(REPLACE ";" ", " _hy_products_text "${_hy_products}")
+        huayan_kv("Products" "${_hy_products_text}")
+        foreach(_hy_p IN LISTS _hy_products)
+            set(_hy_arts "${HUAYAN_PRODUCT_EXECUTABLES_${_hy_p}}")
+            list(APPEND _hy_arts ${HUAYAN_PRODUCT_LIBRARIES_${_hy_p}})
+            if(_hy_arts)
+                string(REPLACE ";" ", " _hy_arts_text "${_hy_arts}")
+                huayan_kv("  ${_hy_p}" "${_hy_arts_text}")
+            endif()
+        endforeach()
+    endif()
+endif()
+
 # ── 3. 阶段实现 ─────────────────────────────────────────────────────────────
 
 # environment：工具链体检（doctor 的非致命子集）
