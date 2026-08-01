@@ -6,24 +6,24 @@ document_type: architecture-overview-map
 source_role: canonical
 normative_level: informative
 generation_mode: manual
-lifecycle_code: effective
-lifecycle: 已生效
+lifecycle_code: in-review
+lifecycle: 评审中
 implementation_scope: current-and-target
-document_revision: "1.3"
+document_revision: "0.11"
 product_baseline: all
 owner: architecture-owner
-reviewers: [product-owner, software-design-owner, qa-owner]
+reviewers: [product-owner, requirements-owner, software-design-owner, security-compliance-owner, qa-owner]
 approver: project-owner
-approved_on: 2026-07-31
-effective_on: 2026-07-31
-last_reviewed: 2026-07-31
-review_due: 2027-01-30
+approved_on: null
+effective_on: null
+last_reviewed: 2026-08-01
+review_due: 2027-02-01
 classification: internal
 retention_class: product-lifecycle
-source_doc_id: HY-ARCH-MODEL-001
+source_doc_id: HY-ARCH-MODEL-DESIGN-001
 source_commit: null
 supersedes: []
-trace_links: ["#1149", "#1160", "#1169"]
+trace_links: ["#1203"]
 generated_from: null
 ---
 
@@ -32,251 +32,520 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-ARCH-MAP-001 | 1.3 | 已生效 | Huayan 全生命周期 |
+| HY-ARCH-MAP-001 | 0.11 | 评审中 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 2026-07-31 | 2026-07-31 |
+| 架构负责人 | 项目负责人 | — | 2026-08-01 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
 
-以可复制、可导入思维导图工具的 Markdown 层级结构，提供《Huayan 模型体系总体设计》V1.1 基线、文档修订 1.3 的快速总览和评审入口。
+以可复制、可导入思维导图工具的 Markdown 层级结构，提供《Huayan 模型体系设计》0.11 评审稿的总体结构、详细设计、事实边界和核心不变量摘要。
 
-## 适用范围
+本文只提供结构化摘要，不形成独立模型语义。发生歧义时，以《Huayan 模型体系设计》正文为准。
 
-本文只展示 Huayan 模型体系的六个主体分支、正式术语、边界和详细设计顺序，不替代总体设计正文。本文与总体设计发生歧义时，以《Huayan 模型体系总体设计》为准。
-
-## 目标读者
-
-产品、需求、架构、软件设计、开发、测试和文档维护人员。
-
-## 思维导图
-
-```markdown
 # Huayan 模型体系设计
 
-- 设计目标
-  - 统一工业语义
-  - 以工业对象为应用主体
-  - 连接数据、表现、行为与监测
-  - 支持组合、复用与行业扩展
-  - 保证模型可验证、可演进
-  - 避免页面、Tag、协议、资产和代码各自形成语义
+## 第一部分：总体设计
 
-- 工业对象模型
-  - 对象结构
-    - 部件
-    - 组成
-    - 层级
-    - 连接
-    - 依赖
-    - 协作关系
-  - 对象属性
-    - 参数属性
-    - 配置属性
-    - 测量属性
-    - 计算属性
-    - 默认值按属性类别适用
-    - 时间与质量按语义适用
-  - 对象行为
-    - 状态
-      - 状态集合
-      - 初始状态
-      - 状态转换
-      - 转换条件
-    - 命令
-      - 输入参数
-      - 前置条件
-      - 执行结果
-      - 状态影响
-      - 超时与结果未知待 D4 冻结
-    - 事件
-      - 事件类型
-      - 事件来源
-      - 发生时间
-      - 事件载荷
-      - 质量与可信度按来源适用
-  - 对象约束
-    - 类型约束
-    - 取值约束
-    - 结构约束
-    - 关系约束
-    - 状态约束
-    - 行为约束
+### 1. 产品定位与模型目标
 
-- 工业应用模型
-  - 数据连接
-    - 数据源
-    - 数据映射
-    - 数据绑定
-    - 时间、质量、更新与错误语义按连接适用
-  - 表现编排
-    - 页面
-    - 组件
-    - 图形
-    - 交互
-  - 行为编排
-    - 条件
-    - 规则
-    - 动作
-    - 联动
-    - Command 是对象接口
-    - Action 是应用执行语义
-    - Method 不是规范性对象行为术语
-  - 监测定义
-    - 告警定义
-    - 趋势定义
-    - 历史策略
-    - 诊断规则
-  - 对象与应用协作
-    - 外部数据映射为属性、状态或事件
-    - 对象状态和事件触发规则
-    - 规则产生应用动作
-    - 动作调用对象命令
-    - 对象语义投影为页面组件
-    - 属性、状态和事件驱动监测
+- 模型驱动工业应用平台
+- 本地优先
+- 工业对象作为应用主体
+- SCADA/HMI 是可承载形态，不是上位定义
+- 完整工程闭环
+  - 场景与需求
+  - 工业对象建模
+  - 工程实例化
+  - 数据接入与映射
+  - 页面、行为与监测
+  - 校验、预览与发布
+  - 运行、诊断与维护
+  - 模型与资产复用
+- 设计事实与运行事实分离
+- 定义与实例分离
+- 一套语义，多种受控表示
 
-- 模型组织与复用
-  - 定义与实例
-    - 定义描述一类对象
-    - 实例表示具体对象
-    - 实例只覆盖定义允许内容
-  - 原子与组合
-    - 原子模型描述基础对象
-    - 组合模型描述装备与系统
-    - 组合对象仍具备完整对象语义
-  - 参数化
-    - 规格差异
-    - 可选部件
-    - 场景参数
-    - 可选能力组合
-  - 复用策略
-    - 参数化适配同型差异
-    - 组合构建复杂对象
-    - 能力解耦使用者与具体类型
-    - 继承仅用于稳定专业化关系
-  - 能力体系
-    - 能力定义
-      - 接口要求
-      - 语义要求
-    - 能力实现
-      - 对象类型声明实现能力
-    - 能力要求
-      - 组件、规则和组合模型声明所需能力
-    - 能力符合性
-      - 校验接口与语义是否满足
-  - 专业化扩展
-    - 平台通用语义
-    - 通用工业模型
-    - 行业模型
-    - 企业模型
-    - 具体对象实例
+### 2. 产品闭环对模型的要求
 
-- 模型基础机制
-  - 稳定身份
-    - 独立于名称
-    - 独立于存储位置
-    - 独立于界面位置
-  - 类型系统
-    - 基础类型
-    - 枚举类型
-    - 结构类型
-    - 集合类型
-    - 单位与量纲
-    - 范围与可空性
-  - 显式引用
-    - 来源明确
-    - 目标明确
-    - 类型兼容
-    - 影响可分析
+- 工程创建
+  - 空白工程
+  - 内置模板
+  - 用户模板
+  - 示例工程复制
+  - 外部导入
+  - 既有工程复制
+- 工业对象建模
+- 数据接入
+  - 来源
+  - 三类时间
+  - 质量
+  - 类型与单位转换
+  - 迟到、乱序、重复和缺口
+- 页面与交互
+- 行为配置
+- 监测配置
+- 校验与预览
+- 发布与运行
+- 升级与维护
+
+### 3. 模型体系总体结构
+
+- 公共模型基础
+  - 身份
+  - 类型与单位
+  - 值事实
+  - 引用
+  - 表达式
   - 约束与校验
-    - 类型校验
-    - 结构校验
-    - 引用校验
-    - 关系校验
-    - 能力符合性校验
-    - 行为校验
-    - 兼容校验
-    - 执行顺序由详细设计确定
-  - 版本与演进
-    - 版本明确
-    - 兼容可判断
-    - 变更可追踪
-    - 迁移可验证
-  - 多表示一致
-    - 统一语义
-    - 表示结构可不同
-    - 身份与引用保持一致
-    - 转换过程可追踪
-  - 定义与运行事实分离
-    - 模型定义描述对象应该是什么
-    - 运行事实描述对象当前是什么
+  - 版本、兼容和迁移
+- 核心语义模型
+  - 工业对象模型
+  - 工业应用模型
+- 工程聚合模型
+- 资产与复用模型
+- 发布与运行投影模型
+- 五个组成部分不是简单线性五层
+  - 公共基础约束全部模型
+  - 资产向工程提供版本化内容
+  - 核心定义约束工程实例
+  - 工程经校验形成发布与运行投影
 
-- 模型体系边界
-  - 术语边界
-    - 工业对象不是页面组件
-    - 属性不是简单 Tag
-    - 命令不是普通代码方法
-    - 事件不是持续状态
-    - 状态不是无语义枚举属性
-    - 能力不是分类标签
-  - 表示边界
-    - 页面不定义工业对象语义
-    - 协议不定义工业对象语义
-    - 代码类不反向定义模型内核
-    - 工程文件与持久化机制不属于模型语义内核
-    - 发布部署与运行实现仅消费模型投影
-  - 模型与资产
-    - ModelDefinition 与 CapabilityDefinition 定义语义
-    - Component 消费对象接口或声明能力要求
-    - Kit 聚合版本化引用，不定义对象语义
-    - Template 引用 Kit、骨架和参数
-    - AssetPackage 负责封装与分发
-  - 外部标准
-    - 外部标准通过映射接入
-    - OPC UA baseType 不反向定义对象类型
-    - IEC 61499 不是核心模型
-  - 现有表示差异
-    - Kit Schema 的 objectTypes/methods/stateMachines 是过渡表示
-    - 不能作为 D1 上位输入
-    - 由 D8/D9 依据 D1-D7 结果裁决
-  - 验证场景
-    - 泵站
-    - 机床或生产单元
-    - 纯逻辑服务
-  - 详细设计顺序
-    - D1 模型核心语义
-    - D2 类型系统、单位与值语义
-    - D3 对象结构、关系与组合
-    - D4 状态、命令与事件行为模型
-    - D5 能力体系
-    - D6 工业应用模型
-    - D7 约束、校验、版本与迁移
-    - D8 工程、资产、Designer、Runtime 与发布投影
-    - D9 Schema、C++ 领域模型与模型编译/转换设计
-  - 禁止提前实现
-    - 不由现有 Schema、代码、UI 或资产字段补全模型语义
-    - 不建立第二套对象行为语义
-    - 不把运行事实回写为模型定义
-    - 不在规范性模型设计中嵌入具体工程实例
-  - 责任边界
-    - Huayan 不承担确定性控制与功能安全
-```
+### 4. 模型间总体关系
 
-## 约束与限制
+- 定义 → 工程实例 → 发布基线 → 运行事实
+- 外部数据 → 对象事实 → 应用规则 → Action → Command
+- 对象语义 → 页面和组件
+- 对象事实与应用结果 → 告警、趋势、历史和诊断
+- 定义与能力 → 组件和资产 → Kit/Template → 工程
+- 外部标准与协议 → 显式映射 → Huayan 模型语义
 
-本文不得独立新增、修改或删减总体设计语义；不得加入工程文件字段、C++ 类、运行实例或具体工程实例。思维导图节点使用短语表达，详细定义和约束统一读取总体设计正文。
+### 5. 事实所有权
 
-## 相关文档与追踪
+- 对象成员定义 → 对象类型定义
+- 能力语义 → 能力定义
+- 对象实例和配置 → 工程模型
+- 应用角色、连接、页面、行为和监测 → 应用定义或应用实例
+- 工程身份与修订 → 工程模型
+- 资产封装 → 资产与复用模型
+- 发布锁定 → 发布基线
+- 当前值、状态、事件、执行、告警和诊断 → 运行事实
+- 历史值与轨迹 → 运行历史
+- 工作区状态 → 用户工作区
+- 授权和审计 → 安全与审计事实域，模型保存要求或引用
 
-- [Huayan 模型体系总体设计](Huayan模型体系总体设计.md)
-- [ADR-HY-009：采用 Huayan 模型体系 V1.1 作为总体设计基线](ADR/ADR-HY-009-模型体系总体设计基线.md)
-- GitHub Issue #1149、#1160、#1169
+### 6. 总体设计原则
+
+- 工业对象优先
+- 定义、实例、发布和运行分离
+- 组合优先，继承受限
+- 稳定身份
+- 显式引用和具体版本
+- 状态、Command、Event 分离
+- Data Connection、Relation 和页面连线分离
+- Action 不替代 Command
+- Event 发生与投递分离
+- 告警定义与告警实例分离
+- 离线与在线同一工程语义
+- 授权、能力、可用性和现场许可分离
+- 迟到和历史修正可追踪
+- 规模和性能由版本质量基线管理
+
+### 7. 模型生命周期
+
+- Definition
+  - Draft
+  - Effective
+  - Deprecated
+  - Retired
+- Engineering Project
+  - Draft
+  - Validated
+  - Release Candidate
+  - Released
+  - Superseded / Archived
+- Runtime
+  - Published
+  - Deployed
+  - Admitted
+  - Activated
+  - Deactivated
+  - Rolled Back / Replaced
+
+### 8. 模型体系边界
+
+- 工业控制边界
+  - 不替代 PLC/DCS/SIS
+  - 不承担确定性联锁和功能安全
+  - 外部控制系统保留最终拒绝权
+- 用户界面边界
+- 运行高可用与冗余边界
+  - 不在模型中规定主备和集群策略
+  - 运行实例和接管关系需有稳定身份
+- 智能辅助边界
+  - 只形成建议或候选变更
+- 规模与质量边界
+  - HY-QUA-003 管理版本最大工程规模
+- 授权与审计边界
+  - 主体、角色、权限
+  - 二次确认
+  - 双人复核
+  - 外部审批
+  - 控制权移交
+  - 审计关联
+
+### 9. 产品级验证场景
+
+- 泵站或流体输送
+- 机床或生产单元
+- 纯逻辑工业服务
+- 三类场景使用同一基础语义
+
+## 第二部分：详细设计
+
+### 10. 公共语义基础
+
+- Model Definition
+- Object Type Definition / Object Instance
+- Industrial Application Definition / Instance
+- 稳定身份
+- 名称和路径不是身份
+- 版本范围与具体版本
+- 解析失败不得回退最新版
+
+### 11. 类型、单位和值语义
+
+- 基础类型
+  - Boolean
+  - Integer
+  - Decimal
+  - Real
+  - String
+  - Binary
+  - Instant
+  - LocalDate
+  - LocalTime
+  - LocalDateTime
+  - Duration
+  - Reference
+- 复合类型
+  - Enum
+  - Struct
+  - Variant
+  - Sequence
+  - Set
+  - Map
+- 名义类型和语义标量
+- 禁止无类型逃逸
+- Optional 与 Nullable 分离
+- Present / Absent
+- Absent Reason
+- Null 不是缺失
+- Unknown / Invalid 不是普通值
+- 量纲、数量种类和单位
+- 值事实
+  - 存在性
+  - 载荷
+  - 源时间
+  - 接收时间
+  - 处理时间
+  - 质量
+  - 来源
+- Good / Uncertain / Bad / Unknown Quality
+- Default / Initial / Configuration / Current / Substituted 分离
+
+### 12. 表达式与约束语义
+
+- 类型化
+- 确定性
+- 可终止
+- 无副作用
+- 明确不可变快照
+- 纯函数白名单
+- 跨对象引用
+  - 显式声明输入
+  - 稳定引用
+  - 同一快照
+  - 禁止任意图遍历
+- 历史值查询
+  - 普通 Condition 不直接查询历史
+  - 由有界监测或历史聚合形成输入
+  - 明确窗口、时间、质量和迟到策略
+- 三值逻辑
+  - True
+  - False
+  - Unknown
+- 求值基础设施失败独立报告
+- 具体机器文法服从机器契约详细设计
+
+### 13. 工业对象模型
+
+- Object Type Definition
+- Object Instance
+- Property
+  - Parameter
+  - Configuration
+  - Measurement
+  - Computed
+- Part
+  - 强拥有
+  - 有限、单父、无环
+- Relation
+  - 不拥有端点
+  - 独立身份
+- State Domain
+  - 多正交状态域
+  - 定义初始状态不等于现场当前状态
+- Command
+  - Definition
+  - Request
+  - Authorization
+  - Acceptance / Rejection
+  - Execution
+  - Result
+  - Authoritative Completion
+  - Idempotency
+  - Retry
+  - Concurrency
+  - OutcomeUnknown
+  - Recovery / Reconciliation
+  - 二次确认、双人复核和控制权移交
+- Event
+  - Definition
+  - Occurrence
+  - Delivery
+  - Subscription
+  - 三类时间
+  - 迟到、乱序、重复和回放
+- Capability
+  - Definition
+  - Requirement
+  - Implementation
+  - Conformance
+  - Runtime Availability
+  - Runtime Readiness
+- Object Constraint
+
+### 14. 工业应用模型
+
+- Industrial Application Definition / Instance
+- Application Object Role
+- Data Connection
+  - Source / Target
+  - Type / Unit
+  - Time / Quality
+  - Direction
+  - Read / Write / Echo / Reconciliation
+  - Late Data Policy
+- Presentation Orchestration
+  - Page
+  - Component Instance
+  - Navigation
+  - Presentation Binding
+  - Interaction
+  - Authorization Requirement
+- Behavior Orchestration
+  - Trigger
+  - Condition
+  - Rule
+  - Action
+  - Action Plan
+  - Bounded Retry / Wait / Loop
+  - Sensitive Step Approval
+- Monitoring Definition
+  - Alarm
+  - Trend
+  - History
+  - Diagnostic
+  - Alarm Flood Control
+  - First-Out
+  - Late Data Re-evaluation
+
+### 15. 工程模型
+
+- Project Identity
+- Project Revision
+- Object Instance
+- Industrial Application Instance
+- Page / Navigation
+- Data Source / Data Connection
+- Behavior / Monitoring Configuration
+- Asset Reference
+- Validation Summary
+- Draft / Effective
+- Offline / Online Same Semantics
+- Import / Export / Migration
+
+### 16. 资产与复用模型
+
+- Built-in / User / Enterprise / Industry Asset
+- Component
+- Kit
+- Template
+- Sample Project
+- AssetPackage
+- Asset 不解释模型语义
+- Template 实例化创建新身份
+- Template 升级不静默修改用户工程
+
+### 17. 发布与运行投影
+
+- Release Baseline
+- Release Candidate
+- Runtime Projection
+- Runtime Instance
+- Runtime Facts
+  - Current Value
+  - Current State
+  - Event Occurrence
+  - Command Execution
+  - Action Execution
+  - Capability Availability
+  - Member Readiness
+  - Alarm / Diagnostic
+  - Control Authority
+- Runtime History
+- Activation / Deactivation / Rollback
+
+### 18. 约束、校验与诊断
+
+- 校验覆盖
+  - 结构和身份
+  - 版本和引用
+  - 类型和单位
+  - 表达式
+  - 对象结构和行为
+  - 能力
+  - 应用
+  - 授权和审计要求
+  - 资产
+  - 发布和运行接纳
+- 问题代码
+  - TYPE
+  - OBJ
+  - CAP
+  - APP
+  - ENG
+  - ASSET
+  - PUB
+  - RT
+  - MIG
+  - SEC
+  - EXT
+- 严重度
+  - Blocker
+  - Error
+  - Warning
+  - Info
+- 校验模式
+  - Draft Editing
+  - Interactive Validation
+  - Full Validation
+  - Effective Baseline
+  - Publish
+  - RuntimePackage Build
+  - Runtime Admission
+  - Runtime Continuous Check
+
+### 19. 版本、兼容与迁移
+
+- 独立版本对象
+- 方向相关兼容
+- Compatible
+- Conditionally Compatible
+- Incompatible
+- Unresolved
+- 显式迁移
+- 身份连续性
+- 对象替换创建新身份
+
+### 20. 跨模型引用与一致性
+
+- 正式引用终点
+- 反向引用影响
+- 派生、缓存和索引
+- 同一成员跨数据、页面、规则、监测和运行保持一致
+
+### 21. 典型产品流程
+
+- 空白工程创建应用
+- 模板创建工程
+- 自定义对象模型
+- 自定义组件
+- 数据接入到对象语义
+- 页面操作到 Command
+- 迟到数据与历史修正
+- 模型升级
+
+### 22. 外部标准和协议映射
+
+- 映射原则
+- OPC UA
+- AAS
+- IEC 61499
+- Modbus
+- MQTT
+- CAN
+- Traditional Tag
+- ISA-18.2
+  - 告警生命周期语义对应
+  - 不构成合规或认证声明
+- 外部 Method → Huayan Command
+
+### 23. 术语表
+
+- Model Definition
+- Object Type Definition
+- Object Instance
+- Industrial Application Definition / Instance
+- Property
+- State Domain
+- Command
+- Event
+- Part
+- Relation
+- Capability
+- Availability
+- Readiness
+- Data Connection
+- Action / Action Plan
+- Monitoring Definition
+- Project Revision
+- Release Baseline
+- Runtime Projection
+- OutcomeUnknown
+- Authorization Requirement
+
+### 24. 核心不变量
+
+- 唯一事实源
+- 稳定身份
+- 具体版本锁定
+- 类型和值语义
+- 表达式纯函数和三值逻辑
+- 对象、状态、Command 和 Event 边界
+- 能力符合、可用性和就绪性
+- 应用连接、表现、行为和监测
+- 工程、资产、发布和运行边界
+- 授权、审计和现场控制权
+- 版本、迁移和外部映射
+- 不变量关联问题域
+
+### 25. 文档关系与权威性
+
+- 统一正文取代旧总体设计
+- 统一正文取代旧落地总览
+- 专题详细设计只细化，不改变
+- 思维导图只摘要
+- 质量属性需求管理规模预算
+- 安全需求和威胁模型管理授权与审计上位要求
+- 机器契约详细设计管理表达式机器文法和技术表示
 
 ## 修订记录
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
-| 1.3 | 2026-07-31 | 与总体设计 1.3 同步，补充六章对应、决策状态、模型与资产边界、现有表示差异及 D1～D9 顺序；不改变 V1.1 总体设计基线 | 架构负责人 | 项目负责人 |
-| 1.1 | 2026-07-30 | 建立与模型体系总体设计 V1.1 一一对应的结构化总览 | 架构负责人 | 项目负责人 |
+| 0.11 | 2026-08-01 | 与《Huayan 模型体系设计》0.11 同步，覆盖总体设计、详细设计、授权审计、表达式边界、质量规模和 ISA-18.2 映射 | 架构负责人 | 评审中 |
+| 1.3 | 2026-07-31 | 旧总体设计六分支摘要 | 架构负责人 | 项目负责人 |
