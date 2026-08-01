@@ -1,6 +1,6 @@
 ---
 doc_id: HY-ARCH-MODEL-AUDIT-002
-title: Huayan 模型体系设计完整性审查报告
+title: Huayan 模型体系设计完整性内部复审报告
 locale: zh-CN
 document_type: architecture-completeness-audit
 source_role: canonical
@@ -9,7 +9,7 @@ generation_mode: manual
 lifecycle_code: in-review
 lifecycle: 评审中
 implementation_scope: current-and-target
-document_revision: "0.9"
+document_revision: "0.10"
 product_baseline: all
 owner: architecture-owner
 reviewers: [product-owner, requirements-owner, software-design-owner, security-compliance-owner, designer-owner, runtime-owner, qa-owner]
@@ -21,18 +21,18 @@ review_due: 2026-08-31
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: HY-ARCH-MODEL-DESIGN-001
-source_commit: 5dae10f2fd35d8b6f287fe99dbefe680fee7638a
+source_commit: ed024ea0f96d0e33816a9ac305fe8f34230196db
 supersedes: []
 trace_links: ["#1203"]
 generated_from: null
 ---
 
-# Huayan 模型体系设计完整性审查报告
+# Huayan 模型体系设计完整性内部复审报告
 
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-ARCH-MODEL-AUDIT-002 | 0.9 | 评审中 | 《Huayan 模型体系设计》0.11 |
+| HY-ARCH-MODEL-AUDIT-002 | 0.10 | 评审中 | 《Huayan 模型体系设计》0.12 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
@@ -41,230 +41,321 @@ generated_from: null
 
 ## 目的
 
-审查《Huayan 模型体系设计》0.11 是否完整承接已生效模型专题设计、产品和需求基线，是否保持唯一事实源、跨文档语义一致性和产品闭环，并判断其是否具备提交项目负责人最终审核的条件。
+对《Huayan 模型体系设计》进行一次不依赖原编写结论的内部全量复审，检查总体设计与详细设计是否连续、是否完整承接现有模型专题设计、是否覆盖产品闭环、是否存在事实源冲突、语义压缩、遗漏、二义性或越界内容，并在提交项目负责人审核前完成修正。
 
-本报告只评价模型设计完整性和一致性，不评价代码、Schema、进程、服务部署或实现完成度。
+本报告属于架构负责人内部复审，不代替项目负责人审核，也不构成独立第三方审计。
 
 ## 审查对象
 
-- 《Huayan 模型体系设计》0.11；
-- 《Huayan 模型体系设计思维导图》0.11；
+- 《Huayan 模型体系设计》0.12；
+- 《Huayan 模型体系设计思维导图》0.12；
 - ADR-HY-009 1.1；
-- 系统架构入口 1.4。
+- 系统架构入口 1.4；
+- PR #1204 中的文档替代关系和评审状态。
 
 ## 对照基线
 
-- 《Huayan 产品定义》及正式需求规格；
+- 用户提供的《Huayan 模型体系设计 rev 0.10 系统性复审报告》；
+- 《Huayan 产品定义》与正式需求规格；
 - 《Huayan 质量属性需求》；
 - 《Huayan 安全需求》；
 - 《Huayan 威胁模型》；
-- 模型核心语义、类型与值、结构与关系、状态命令事件、能力、工业应用、校验版本迁移、技术域投影和机器契约专题设计。
+- 模型核心语义、类型与值、结构与关系、状态命令事件、能力、工业应用、约束校验版本迁移、技术域投影和机器契约专题设计；
+- Huayan 创建工程、对象建模、数据接入、页面与交互、行为与监测、发布运行、升级维护的产品闭环。
 
-旧《D1-D9 完整性审查报告》只证明其原审查范围，不作为本报告对新统一正文的通过证据。
+旧《Huayan 模型体系 D1-D9 完整性审查报告》只证明其原审查范围，不作为本报告对统一正文的通过证据。
 
-## 总体结论
+# 1. 内部复审发现
 
-**审查通过，可以提交项目负责人进行产品终稿审核。**
+## 1.1 0.11 详细语义压缩过度
 
-《Huayan 模型体系设计》0.11 已形成总体设计与详细设计连续结构，未发现会导致模型语义分叉的未关闭阻断项。工业对象模型和工业应用模型保持核心语义地位，工程、资产、发布和运行投影的事实所有权清晰，公共类型、行为、能力、表达式、授权、校验、版本和迁移规则能够共同支撑完整产品闭环。
+内部复审发现，0.11 为集中处理外部复审意见而对正文进行了整体改写，文档从 0.10 的 2318 行压缩为 1487 行。虽然外部复审指出的授权、表达式、质量规模和 ISA-18.2 等问题得到修正，但压缩过程中丢失或弱化了多项已经在专题设计中冻结的详细语义。
 
-本结论不等于项目负责人批准。文档在批准前继续保持“评审中”。
+主要缺失包括：
 
-# 1. 规范事实源审查
+- 来源与证据；
+- Enum、Struct、Variant、Reference 和集合的详细语义；
+- 数值精度、时间转换、质量传播、配置值与运行值分离；
+- 状态转换事实和跨状态域边界；
+- 能力元素方向、五类实现、方向兼容和逐元素证据；
+- 应用绑定状态、数据权威、写入生命周期、转换链和反馈环；
+- Rule Evaluation、Action 生命周期、补偿和恢复；
+- Alarm Instance、当前投影与不可变生命周期历史；
+- 工程候选、工作区 Sidecar、离在线对账和冲突合并；
+- RuntimeSnapshot 与 RuntimePackage 的分离；
+- Validation Run、增量与完整校验等价；
+- Change Set、影响分析、迁移执行、历史迁移和退役。
 
-## 1.1 统一正文
+该问题属于产品终稿完整性问题，必须在提交项目负责人审核前修复。
 
-统一正文通过 `supersedes` 和第 25 章明确：批准生效后取代旧《Huayan 模型体系总体设计》和旧《总体设计到详细设计落地总览》。专题详细设计只细化统一正文，不形成并列事实源。
+## 1.2 本体与语义知识缺少正式位置
 
-## 1.2 评审状态
+现有模型已能表达对象、应用、工程和运行，但行业概念、分类、术语对齐、外部标准语义和可解释推断缺少正式产品位置。
 
-统一正文、思维导图、ADR-HY-009 和系统架构入口均保持评审状态，未在项目负责人批准前宣称生效。main 上既有有效基线在批准前继续有效，不存在评审稿提前覆盖正式基线的问题。
+若完全排除本体与语义知识，行业分类、AI 语义上下文、外部 SemanticId、企业术语和资产语义检索可能分别建立私有知识结构，形成新的事实源分叉。
 
-## 1.3 入口同步
+若把本体提升为与工业对象模型并列的第三核心模型，又会与对象类型、能力和 Relation 形成重复语义。
 
-系统架构入口已登记统一正文、配套思维导图和本审查报告。ADR-HY-009 已改为采用统一正文作为模型基线，并明确旧审查报告不覆盖新正文。
+复审裁定：将“本体与语义知识模型”纳入统一正文，定位为横切语义扩展和版本化语义资产，不作为第三核心语义域，不作为 Huayan 上位元模型，不替代工程失败关闭校验，也不复制高频运行事实。
 
-**结论：通过。**
+该裁定属于新增产品设计内容，需要项目负责人在终稿审核时重点确认。
 
-# 2. 总体结构审查
+## 1.3 规范来源字段不准确
 
-统一正文采用五个协作组成部分，而不是错误的线性五层：
+0.11 frontmatter 将旧总体设计写入 `source_doc_id`，同时又通过 `supersedes` 声明取代旧总体设计，容易被理解为新正文只是旧文档的派生副本。
 
-1. 公共模型基础；
-2. 核心语义模型；
-3. 工程聚合模型；
-4. 资产与复用模型；
-5. 发布与运行投影模型。
+0.12 已将 `source_doc_id` 调整为 `null`，保留 `supersedes`，明确统一正文是独立规范性事实源。
 
-资产与复用模型位于工程创建和复用上游，向工程提供版本化内容；核心语义模型约束工程实例；工程经校验和发布锁定形成运行投影。方向与产品实际使用方式一致。
+## 1.4 自审报告独立性表述不准确
 
-总体结构到详细章节具有明确映射，并覆盖文档关系与权威性章节。
+原 0.9 报告标题和结论容易被理解为独立完整性审计，但报告与主文档由同一架构责任人编制。
 
-**结论：通过。**
+0.10 已明确改为“完整性内部复审报告”，说明其不代替项目负责人审核和独立审计。
 
-# 3. 类型与值语义审查
+# 2. 对外复审意见关闭情况
 
-统一正文与类型专题设计保持以下一致性：
+## 2.1 授权与审计
 
-- 使用 Instant、LocalDate、LocalTime、LocalDateTime 和 Duration；
-- 支持名义类型和语义标量；
-- 禁止无约束 Any、任意 JSON 和无类型字典进入有效模型；
-- Present/Absent 为存在性主轴；
-- Null 只属于明确 Nullable<T>；
-- Unknown 和 Invalid 不作为普通值类型成员；
-- 值事实区分源时间、接收时间和处理时间；
-- 质量、来源、替代和过期不嵌入载荷。
+已关闭：
+
+- 建立独立“授权与审计边界”章节；
+- 明确上位要求属于《Huayan 安全需求》和《Huayan 威胁模型》；
+- Command 授权覆盖二次确认、双人复核、职责分离、外部审批和控制权移交；
+- 未授权、未审批或控制权不成立的请求进入 Rejected；
+- 授权通过、Command 接受和现场最终许可严格分离；
+- 敏感操作保留主体、对象、时间、来源、结果和版本审计关联。
+
+结论：关闭。
+
+## 2.2 表达式能力和文法归属
+
+已关闭：
+
+- 跨对象表达式被定义为显式声明的多输入求值；
+- 禁止名称导航和任意运行时图搜索；
+- 普通约束和 Condition 不直接发起无界历史查询；
+- 历史窗口由监测或历史聚合形成受控输入；
+- 明确窗口范围、时间、质量、迟到和成本边界；
+- 具体机器结构和文法由机器契约专题设计承接。
+
+结论：关闭。
+
+## 2.3 规模量级归属
+
+已确认《Huayan 质量属性需求》HY-REQ-QUA-001 是正式责任文档，HY-QUA-003 规定每个发布候选必须声明并验证最大工程规模，覆盖页面、组件、点位、模型、资产、规则和并发边界。
+
+统一正文不写入未经版本批准的固定数值，但要求集合、窗口、循环、图遍历、重试和历史查询在模型语义上有界。
+
+结论：关闭。
+
+## 2.4 ISA-18.2
+
+已在外部标准映射中增加 ISA-18.2 告警语义对应，覆盖激活、清除、确认、抑制、搁置、禁用、静音、洪泛控制和首出，并明确不构成合规或认证声明。
+
+结论：关闭。
+
+## 2.5 不变量与问题代码
+
+核心不变量已增加关联问题域，并新增 ONT 问题域。TYPE、OBJ、CAP、APP、ENG、ASSET、ONT、PUB、RT、MIG、SEC、EXT 可用于校验、审查和定位。
+
+结论：关闭。
+
+## 2.6 README、ADR、思维导图和新审查
+
+- 系统架构 README 已登记统一正文、思维导图和内部复审报告；
+- ADR-HY-009 已改为采用统一正文作为模型基线；
+- 思维导图已与 0.12 章节结构和本体模型同步；
+- 本报告覆盖 0.12，不再借用旧审查报告。
+
+结论：关闭。
+
+# 3. 总体设计复审
+
+## 3.1 产品定位
+
+统一正文保持 Huayan“模型驱动工业应用平台”定位，没有退化为 SCADA/HMI、页面组态工具、Tag 系统或 IEC 61499 工具。
+
+## 3.2 产品闭环
+
+正文覆盖：
+
+```text
+工程创建
+→ 对象建模
+→ 数据接入
+→ 页面与交互
+→ 行为与监测
+→ 行业知识与资产复用
+→ 校验与预览
+→ 发布与运行
+→ 升级与维护
+```
+
+每一步均能在详细设计中找到正式模型承载，不存在总体流程没有下位模型或详细章节无法回到总体目标的断点。
+
+## 3.3 五个组成部分
+
+五个组成部分保持非线性协作关系：
+
+- 公共模型基础约束所有模型；
+- 工业对象和工业应用构成核心语义；
+- 工程聚合具体实例和配置；
+- 资产向工程提供版本化内容；
+- 发布和运行投影从有效工程派生。
+
+本体与语义知识模型采用横切位置，不改变五个组成部分，不升级为第三核心模型。
+
+结论：通过。
+
+# 4. 详细设计复审
+
+## 4.1 公共语义和类型
+
+0.12 已恢复并统一：
+
+- Definition、Instance、Projection 和 Runtime Fact；
+- Stable Identity、Version Reference、Source 和 Evidence；
+- Enum、Struct、Variant、Sequence、Set、Map 和 Reference；
+- Nominal Type 和 Semantic Scalar；
+- Optional、Nullable、Present、Absent、Null、Unknown 和 Invalid；
+- 精确数值、近似数值、范围、容差、舍入和溢出；
+- Dimension、Quantity Kind、Unit 和 Quantity Operation；
+- Instant、LocalDate、LocalTime、LocalDateTime 和 Duration；
+- Source Time、Receive Time、Processing Time、Quality、Provenance、Stale 和 Substituted；
+- Default、Initial、Configuration、Current 和 Substituted Value。
 
 未发现与类型专题设计的新增冲突。
 
-**结论：通过。**
+## 4.2 工业对象
 
-# 4. 表达式与约束审查
+0.12 已覆盖：
 
-统一正文已经冻结：
+- Object Type 与 Object Instance；
+- Property 分类和写入生命周期；
+- Part 拥有图、基数、重复身份、复制、替换和引用影响；
+- Relation 端点角色和复杂多方关系对象化；
+- 多正交 State Domain、Current State Fact 和 State Transition Fact；
+- Command 定义、请求、授权、接受、执行、结果、幂等、重试、取消、并发和 OutcomeUnknown；
+- Event 定义、发生、投递、时间、顺序、迟到、重复和回放；
+- Capability Element、Requirement、Direct/Delegated/Aggregated/Derived/Adapted Implementation、方向兼容、符合性证据、Availability 和 Readiness。
 
-- 类型化、确定性、可终止和无副作用；
-- 不可变求值快照；
-- 纯函数白名单；
-- True、False、Unknown 完整真值表；
-- 基础设施失败独立于 Unknown；
-- 跨对象输入必须显式声明并通过稳定引用解析；
-- 禁止名称导航和任意图遍历；
-- 普通 Condition 和约束不直接执行无界历史查询；
-- 历史窗口由受控监测或聚合形成有界输入；
-- 具体机器文法和结构由机器契约专题设计承接。
+未发现对象、行为或能力语义回退。
 
-表达能力和文法归属均已明确，不再依赖实现者自行假设。
+## 4.3 工业应用
 
-**结论：通过。**
+0.12 已恢复：
 
-# 5. 状态、命令与事件审查
+- Application Definition、Instance、Object Role 和 Engineering Binding；
+- Candidate、Resolved、Invalid、Unavailable 绑定状态；
+- Data Endpoint、Direction、Authority、Transform、Time、Quality、Provenance 和 Write Lifecycle；
+- 双向对账和反馈环边界；
+- Page、Component、Presentation Binding、Interaction 和 Workspace Sidecar；
+- Trigger、Condition、Rule、Rule Evaluation、Action、Action Execution 和 Action Plan；
+- Compensation、Deduplication、Recovery 和非幂等操作边界；
+- Alarm Definition、Alarm Instance、Lifecycle、Flood Control、First-Out、Trend、History、Diagnostic 和 Notification Boundary。
 
-## 5.1 命令授权
+未发现数据连接、页面、行为和监测重复拥有对象语义。
 
-Command 定义已纳入授权要求和审计要求，可以表达主体、角色、权限、二次确认、双人复核、职责分离、外部审批、外部控制权移交和授权有效期。
+## 4.4 工程、资产、发布和运行
 
-未授权或控制权不成立的请求进入 Rejected，不得记录为 Failed。Huayan 授权通过不替代外部控制器、现场联锁、保护和安全条件的最终裁决。
+0.12 已覆盖：
 
-## 5.2 OutcomeUnknown
+- Project Identity、Revision、Application Binding、Candidate Discovery、Workspace Sidecar、Offline/Online、Conflict Merge 和 Import/Export；
+- Model、Capability、Application、Ontology、Component、Kit、Template、Sample Project、AssetPackage 和 Dependency Closure；
+- Engineering Baseline、Release Candidate、Release Baseline、RuntimeSnapshot、RuntimePackage、Deployment、Load、Admission 和 Activation；
+- Runtime Fact、Runtime History、Current Projection、Recovery、Version 和 Rollback。
 
-OutcomeUnknown 被定义为未决状态，不是明确终态。后续权威证据可以形成 Succeeded、Failed 或 Cancelled 恢复结论并更新当前投影，但不得改写原不确定历史事实。
+ProjectDocument、资产、RuntimePackage 和知识图谱均没有被提升为第二模型事实源。
 
-## 5.3 事件与迟到事实
+## 4.5 校验、版本和迁移
 
-Event 发生、订阅、投递和消费分离；迟到、乱序、重复、缺口和回放具有明确策略；回放默认不得重新执行 Command 或 Action；历史修正形成新事实而不删除原事实。
+0.12 已覆盖：
 
-未发现与状态、Command、Event 专题设计的新增冲突。
+- Constraint Definition、Validation Configuration、Validation Run、Evaluation Result、Issue 和 Summary；
+- Blocker、Error、Warning、Info；
+- Full 与 Incremental 语义等价；
+- Unresolved、Violated、Unknown 和 Internal Failure；
+- 受控例外与不可豁免边界；
+- 方向相关兼容；
+- Change Set 和 Impact Analysis；
+- Migration Plan、Execution、Result、范围、回退、前向修复、身份连续性、Deprecated 和 Retired。
 
-**结论：通过。**
+未发现通过版本号、名称相似或加载器静默修复代替兼容与迁移的语义。
 
-# 6. 能力体系审查
+# 5. 本体与语义知识复审
 
-统一正文完整区分：
+## 5.1 纳入必要性
 
-- 定义符合性；
-- 实例符合性；
-- 运行可用性；
-- 成员运行就绪性。
+Huayan 的行业模型、外部标准映射、资产检索和智能辅助需要正式承载概念、分类、同义词、语义关系和可解释推断。完全排除会迫使这些能力建立私有知识结构。
 
-运行可用性保留时间、质量、来源和原因，不退化为布尔标签。能力符合性不授予权限，也不证明当前操作安全。
+## 5.2 定位合理性
 
-未发现与能力专题设计的新增冲突。
+0.12 将本体定义为横切语义扩展，并冻结：
 
-**结论：通过。**
+- Ontology Definition；
+- Concept Definition；
+- Semantic Relation Definition；
+- Ontology-to-Model Mapping；
+- Inference Rule 和 Inference Result；
+- Open World 与 Engineering Fail-Closed 分离；
+- Engineering Semantic Context；
+- Runtime Knowledge Projection；
+- OWL、RDF、SKOS 作为外部表示。
 
-# 7. 工业应用与监测审查
+## 5.3 风险控制
 
-工业应用完整覆盖对象角色、数据连接、表现编排、行为编排和监测定义。
+以下风险已经被约束：
 
-数据连接保留方向、类型、单位、三类时间、质量、权威、读写、回显、对账和迟到策略。页面和组件不拥有对象事实。Trigger、Condition、Rule、Action、Action Plan 和 Command 保持清晰边界。
+- 本体不得复制对象成员；
+- Concept 不等于 Object Type；
+- Semantic Relation 不等于 Part 或 Relation；
+- 推断结果不得直接修改工程；
+- 工程锁定具体本体版本；
+- 本体开放世界推断不替代工程校验；
+- 运行知识投影不复制高频运行历史；
+- 外部本体格式不成为工程或对象模型内核。
 
-告警模型分离激活、清除、确认、抑制、搁置、禁用和静音，并增加洪泛控制、首出和迟到数据重评。ISA-18.2 作为语义映射参考被显式登记，同时明确不构成认证或合规声明。
+结论：设计位置合理，建议项目负责人批准其纳入统一正文。
 
-**结论：通过。**
+# 6. 文档质量复审
 
-# 8. 工程、资产、发布与运行审查
+## 6.1 总分结构
 
-- 工业应用定义与应用实例分离；
-- 离线与在线使用同一工程模型；
-- Template 实例化创建新工程和元素身份；
-- Template 升级不静默修改用户工程；
-- AssetPackage 不解释模型语义；
-- 发布基线不可变；
-- 部署、接纳和激活分离；
-- 运行事实和历史不反向成为工程定义；
-- 能力运行可用性、成员就绪性和控制权状态进入运行事实。
+第一部分回答产品定位、目标、总体结构、事实所有权、生命周期和边界；第二部分逐项展开公共基础、对象、应用、工程、资产、发布运行、校验迁移、本体、产品流程和外部映射。
 
-未发现第二工程事实源或第二运行事实源。
+总体设计中的每个组成部分均有详细章节，详细章节均能回到产品闭环和事实所有权，连贯性满足终稿要求。
 
-**结论：通过。**
+## 6.2 正式性
 
-# 9. 校验、版本和迁移审查
+正文没有以开发阶段、任务、计划、Issue、PR、讨论过程或整改清单组织内容。修订历史只记录版本变化，不把过程性内容写入规范章节。
 
-统一正文采用 Blocker、Error、Warning、Info 四级严重度。Effective Baseline、Publish、RuntimePackage Build 和 Runtime Admission 均阻断未处置 Blocker 与 Error。
+正文没有讨论进程、线程、服务部署、任务管理器、代码类、数据库表或具体 Schema 字段。
 
-校验模式完整覆盖 Draft Editing、Interactive Validation、Full Validation、Effective Baseline、Publish、RuntimePackage Build、Runtime Admission 和 Runtime Continuous Check。
+## 6.3 术语和不变量
 
-兼容采用方向相关判定，迁移不依赖名称相似，实例升级和对象替换的身份规则明确。
+术语表覆盖对象、应用、工程、发布运行、授权和本体。核心不变量使用稳定标识、正文条款和问题域，能够作为后续专题设计、校验和审核的上位约束。
 
-未发现与校验、版本和迁移专题设计的新增冲突。
+# 7. 尚需项目负责人裁决的内容
 
-**结论：通过。**
+内部复审后未发现阻止提交审核的语义缺口，但以下内容属于产品负责人必须明确批准的设计裁决：
 
-# 10. 安全、授权与审计审查
+1. 本体与语义知识模型作为横切模型纳入产品模型体系；
+2. 本体不作为第三核心模型，不取代工业对象和工业应用；
+3. OWL、RDF、SKOS 只作为外部表示和交换方式；
+4. 0.12 批准后取代旧总体设计和落地总览；
+5. 专题详细设计继续作为受控细化文档，发生歧义时服从统一正文。
 
-统一正文第 8.6 节建立集中授权与审计边界，模型只保存稳定授权要求或引用，不复制用户目录、凭据、角色成员关系、策略执行机制和审计存储。
+# 8. 内部复审结论
 
-上位要求明确指向《Huayan 安全需求》，威胁和信任边界指向《Huayan 威胁模型》。授权、能力符合、运行可用和现场最终许可保持分离。
+**内部复审通过，可以提交项目负责人进行产品终稿审核。**
 
-**结论：通过。**
+与 0.11 相比，0.12 不再以压缩篇幅换取表面统一，而是恢复了专题设计中的关键详细语义，并将总体设计、详细设计、产品流程、事实所有权和不变量重新连成完整设计链。
 
-# 11. 质量与规模审查
-
-统一正文不伪造跨版本固定规模数值，并明确由《Huayan 质量属性需求》管理版本质量预算。HY-QUA-003 已作为最大工程规模的正式归属，覆盖页面、组件、点位、模型、资产、规则和并发边界。
-
-模型自身对集合、窗口、循环、重试和历史查询规定受控上限，避免无界语义。
-
-**结论：通过。**
-
-# 12. 产品场景验证审查
-
-统一正文恢复并使用同一语义验证：
-
-1. 泵站或流体输送；
-2. 机床或生产单元；
-3. 纯逻辑工业服务。
-
-三类场景共同覆盖物理对象、组合对象、结构关系、状态、Command、Event、能力、页面、数据、行为、监测、版本迁移和非物理工业服务，没有引入场景专用模型内核。
-
-**结论：通过。**
-
-# 13. 核心不变量审查
-
-核心不变量使用稳定规则标识，并关联正文条款和问题域。覆盖唯一事实源、身份、版本、类型、表达式、对象、Command、Event、能力、应用、工程、资产、发布、运行、安全、迁移和外部映射。
-
-不变量和校验问题域共享 TYPE、OBJ、CAP、APP、ENG、ASSET、PUB、RT、MIG、SEC、EXT 分类，可直接用于后续校验规则和审查定位。
-
-**结论：通过。**
-
-# 14. 审查结论
-
-《Huayan 模型体系设计》0.11 已关闭此前专业复审中剩余的以下问题：
-
-- 授权与审计缺少集中边界和正式上位归属；
-- Command 授权未显式覆盖二次确认、双人复核和控制权移交；
-- 表达式跨对象能力和历史查询边界不明确；
-- 表达式机器文法归属不明确；
-- 工程规模量级缺少正式责任文档；
-- ISA-18.2 未进入外部语义映射；
-- 不变量未与问题域形成关联；
-- 系统架构入口、ADR 和思维导图未同步；
-- 新统一正文缺少覆盖自身范围的完整性审查。
-
-未发现影响项目负责人审核的阻断性模型缺口。建议项目负责人按产品终稿标准审核《Huayan 模型体系设计》0.11、配套思维导图、ADR-HY-009 1.1 和本报告。
+当前文档包保持评审状态。只有项目负责人批准后，主文档、思维导图、ADR 和系统架构入口才能转为已生效并合并。
 
 ## 修订记录
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
-| 0.9 | 2026-08-01 | 建立覆盖《Huayan 模型体系设计》0.11 的完整性和跨文档一致性审查 | 架构负责人 | 待项目负责人批准 |
+| 0.10 | 2026-08-01 | 对《Huayan 模型体系设计》0.12 完成内部全量复审，记录 0.11 语义压缩问题、0.12 修复结果和本体模型裁决建议 | 架构负责人 | 内部复审完成，待项目负责人审核 |
+| 0.9 | 2026-08-01 | 对 0.11 建立初步完整性审查 | 架构负责人 | 被本次内部全量复审取代 |
