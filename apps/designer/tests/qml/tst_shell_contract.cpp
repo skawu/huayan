@@ -1,8 +1,10 @@
 #include <QByteArray>
 #include <QGuiApplication>
+#include <QJsonDocument>
 #include <QMetaObject>
 #include <QObject>
 #include <QQmlApplicationEngine>
+#include <QString>
 #include <QStringList>
 #include <QUrl>
 #include <QVariant>
@@ -29,6 +31,26 @@ bool require(bool condition, const char* message)
         return false;
     }
     return true;
+}
+
+QStringList invokeStringList(QObject* target, const char* method)
+{
+    QVariant result;
+    const bool invoked = QMetaObject::invokeMethod(
+        target,
+        method,
+        Q_RETURN_ARG(QVariant, result));
+    if (!invoked)
+        return QStringList{};
+    return result.toStringList();
+}
+
+// lastPageByWorkspace / openTabs 为 QML var 属性，持有 JS 引用类型。
+// 判断“调用非法路由后未变化”必须按值快照，不能持有引用。
+QString snapshotVariant(const QVariant& value)
+{
+    return QString::fromUtf8(
+        QJsonDocument::fromVariant(value).toJson(QJsonDocument::Compact));
 }
 
 }  // namespace
@@ -143,6 +165,74 @@ int main(int argc, char* argv[])
     if (!require(root->property("activePageId").toString() == QStringLiteral("P02"),
                  "project workspace did not restore the page opened via tab routing")) {
         return 1;
+    }
+
+    // ---- P00 fallback 契约：P00 只是无有效页面时的 UI fallback，不是正式路由。----
+    // 运行时验证，不得用源码字符串搜索代替。
+    const QStringList officialPages = invokeStringList(root, "pageIds");
+    if (!require(officialPages.size() == 23,
+                 "pageIds() must return exactly 23 official pages")) {
+        return 1;
+    }
+    if (!require(!officialPages.contains(QStringLiteral("P00")),
+                 "pageIds() must not contain the P00 fallback")) {
+        return 1;
+    }
+
+    {
+        const QString beforeWorkspace = root->property("activeWorkspaceId").toString();
+        const QString beforePage = root->property("activePageId").toString();
+        const QString beforeTabs = snapshotVariant(root->property("openTabs"));
+
+        if (!require(!invokeBool(root, "activatePage", QStringLiteral("P00")),
+                     "activatePage(\"P00\") must return false")) {
+            return 1;
+        }
+        if (!require(root->property("activeWorkspaceId").toString() == beforeWorkspace,
+                     "activatePage(\"P00\") must not change activeWorkspaceId")) {
+            return 1;
+        }
+        if (!require(root->property("activePageId").toString() == beforePage,
+                     "activatePage(\"P00\") must not change activePageId")) {
+            return 1;
+        }
+        if (!require(snapshotVariant(root->property("openTabs")) == beforeTabs,
+                     "activatePage(\"P00\") must not add a P00 tab")) {
+            return 1;
+        }
+    }
+
+    // ---- 非法路由无污染契约：不存在的工作区/页面不得产生任何伪状态。----
+    // 放在合法路由与上下文恢复验证之后，确保比对的是被填充过的真实状态而非初始状态。
+    {
+        const QString beforeWorkspace = root->property("activeWorkspaceId").toString();
+        const QString beforePage = root->property("activePageId").toString();
+        const QString beforeLastByWs = snapshotVariant(root->property("lastPageByWorkspace"));
+        const QString beforeTabs = snapshotVariant(root->property("openTabs"));
+
+        if (!require(!invokeBool(root, "activateWorkspace", QStringLiteral("nonexistent")),
+                     "activateWorkspace(\"nonexistent\") must return false")) {
+            return 1;
+        }
+        if (!require(root->property("activeWorkspaceId").toString() == beforeWorkspace &&
+                         root->property("activePageId").toString() == beforePage &&
+                         snapshotVariant(root->property("lastPageByWorkspace")) == beforeLastByWs &&
+                         snapshotVariant(root->property("openTabs")) == beforeTabs,
+                     "activateWorkspace(\"nonexistent\") must not mutate any routing state")) {
+            return 1;
+        }
+
+        if (!require(!invokeBool(root, "activatePage", QStringLiteral("P99")),
+                     "activatePage(\"P99\") must return false")) {
+            return 1;
+        }
+        if (!require(root->property("activeWorkspaceId").toString() == beforeWorkspace &&
+                         root->property("activePageId").toString() == beforePage &&
+                         snapshotVariant(root->property("lastPageByWorkspace")) == beforeLastByWs &&
+                         snapshotVariant(root->property("openTabs")) == beforeTabs,
+                     "activatePage(\"P99\") must not mutate any routing state")) {
+            return 1;
+        }
     }
 
     return 0;
