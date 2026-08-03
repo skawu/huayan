@@ -9,21 +9,21 @@ generation_mode: manual
 lifecycle_code: in-review
 lifecycle: 评审中
 implementation_scope: current-and-target
-document_revision: "1.2"
+document_revision: "1.3"
 product_baseline: all
 owner: architecture-owner
 reviewers: [product-owner, requirements-owner, software-design-owner, security-compliance-owner, qa-owner]
 approver: project-owner
 approved_on: null
 effective_on: null
-last_reviewed: 2026-08-01
-review_due: 2027-02-01
+last_reviewed: 2026-08-03
+review_due: 2027-02-03
 classification: internal
 retention_class: permanent-record
 source_doc_id: HY-ARCH-MODEL-DESIGN-001
 source_commit: ed024ea0f96d0e33816a9ac305fe8f34230196db
 supersedes: []
-trace_links: ["#1149", "#1203"]
+trace_links: ["#1149", "#1203", "#1204"]
 generated_from: null
 ---
 
@@ -32,11 +32,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| ADR-HY-009 | 1.2 | 评审中 | Huayan 全生命周期 |
+| ADR-HY-009 | 1.3 | 评审中 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | — | 2026-08-01 |
+| 架构负责人 | 项目负责人 | — | 2026-08-03 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -49,7 +49,9 @@ generated_from: null
 
 ## 状态
 
-本修订处于评审中。在《Huayan 模型体系设计》获项目负责人批准并生效前，ADR-HY-009 1.0 和《Huayan 模型体系总体设计》继续作为 main 上的现行基线。
+本修订处于项目负责人终稿审核阶段。在《Huayan 模型体系设计》获项目负责人批准并生效前，ADR-HY-009 1.0 和《Huayan 模型体系总体设计》继续作为 main 上的现行基线。
+
+《Huayan 模型体系设计》0.12 已完成内部全量复审和外部系统性复审，原 4 项阻塞、11 项重要和 8 项建议问题均已关闭。0.12 现冻结为终稿审核候选，不再因非阻塞实现建议继续修改产品语义。
 
 本修订批准生效后，后续设计和实现必须遵循《Huayan 模型体系设计》；改变其总体结构、核心模型域、本体定位或核心不变量时，必须先修订本 ADR 和统一正文。
 
@@ -128,6 +130,13 @@ generated_from: null
 - ProjectDocument 仍按 ADR-HY-008 管理唯一工程根持久化契约。
 - 安全和质量的上位约束分别读取《Huayan 安全需求》和《Huayan 质量属性需求》。
 
+## 评审证据
+
+- 《Huayan 模型体系设计完整性内部复审报告》1.0：内部全量复审通过；
+- 《Huayan 模型体系设计 0.12 系统性复审报告》1.0：系统性复审通过；
+- 两份复审均确认 0.12 达到项目负责人产品终稿审核条件；
+- 系统性复审列出的剩余事项属于项目负责人产品裁决或后续实现评审，不构成继续修改产品终稿的理由。
+
 ## 文档替代关系
 
 《Huayan 模型体系设计》批准生效后：
@@ -136,7 +145,7 @@ generated_from: null
 - 取代《Huayan 模型体系总体设计到详细设计落地总览》的阅读承接职责；
 - 既有专题详细设计继续作为受控细化文档；
 - 旧完整性审查报告只证明其当时审查范围，不作为新统一正文的通过证据；
-- 新统一正文由《Huayan 模型体系设计完整性内部复审报告》覆盖，并仍须项目负责人审核。
+- 新统一正文由内部全量复审和外部系统性复审共同覆盖，并仍须项目负责人批准。
 
 ## 后果
 
@@ -166,15 +175,18 @@ generated_from: null
 - [Huayan 模型体系设计](../Huayan模型体系设计.md)
 - [Huayan 模型体系设计思维导图](../Huayan模型体系设计思维导图.md)
 - [Huayan 模型体系设计完整性内部复审报告](../Huayan模型体系设计完整性审查报告.md)
+- [Huayan 模型体系设计 0.12 系统性复审报告](../Huayan模型体系设计系统性复审报告.md)
 - [ADR-HY-008：ProjectDocument 持久化契约](ADR-HY-008-ProjectDocument持久化契约.md)
 - [Huayan 安全需求](../../03-需求规格/安全需求.md)
 - [Huayan 质量属性需求](../../03-需求规格/质量属性需求.md)
 - GitHub Issue #1149、#1203
+- GitHub PR #1204
 
 ## 修订记录
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
-| 1.2 | 2026-08-01 | 同步《Huayan 模型体系设计》0.12，恢复完整详细语义并冻结本体与语义知识的横切位置 | 架构负责人 | 内部复审完成，待项目负责人审核 |
+| 1.3 | 2026-08-03 | 登记内部全量复审和外部系统性复审通过结论，冻结 0.12 为项目负责人终稿审核候选 | 架构负责人 | 待项目负责人审核 |
+| 1.2 | 2026-08-01 | 同步《Huayan 模型体系设计》0.12，恢复完整详细语义并冻结本体与语义知识的横切位置 | 架构负责人 | 内部复审完成 |
 | 1.1 | 2026-08-01 | 采用总体设计与详细设计一体化的统一正文作为模型基线 | 架构负责人 | 内部复审发现详细语义压缩过度 |
 | 1.0 | 2026-07-30 | 采用 Huayan 模型体系 V1.1 作为总体设计基线 | 架构负责人 | 项目负责人 |
