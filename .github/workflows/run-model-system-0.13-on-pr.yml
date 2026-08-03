@@ -24,14 +24,17 @@ jobs:
         run: |
           python - <<'PY'
           from pathlib import Path
-          import textwrap
 
           workflow = Path('.github/workflows/finalize-model-system-0.13.yml').read_text(encoding='utf-8')
           marker_start = "          python - <<'PY'\n"
           marker_end = "\n          PY\n\n      - name: Commit 0.13 and remove one-shot workflow"
           start = workflow.index(marker_start) + len(marker_start)
           end = workflow.index(marker_end, start)
-          script = textwrap.dedent(workflow[start:end])
+          raw_script = workflow[start:end]
+          script = '\n'.join(
+              line[10:] if line.startswith('          ') else line
+              for line in raw_script.splitlines()
+          ) + '\n'
           exec(compile(script, 'finalize-model-system-0.13.py', 'exec'), {})
           PY
 
