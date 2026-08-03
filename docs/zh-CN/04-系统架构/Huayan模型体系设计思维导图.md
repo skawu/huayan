@@ -16,14 +16,14 @@ reviewers: [product-owner, requirements-owner, software-design-owner, security-c
 approver: project-owner
 approved_on: null
 effective_on: null
-last_reviewed: 2026-08-01
-review_due: 2027-02-01
+last_reviewed: 2026-08-03
+review_due: 2027-02-03
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: HY-ARCH-MODEL-DESIGN-001
 source_commit: ed024ea0f96d0e33816a9ac305fe8f34230196db
 supersedes: []
-trace_links: ["#1203"]
+trace_links: ["#1203", "#1204"]
 generated_from: null
 ---
 
@@ -32,18 +32,20 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-ARCH-MAP-001 | 0.12 | 评审中 | Huayan 全生命周期 |
+| HY-ARCH-MAP-001 | 0.12 | 评审中·终稿候选 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | — | 2026-08-01 |
+| 架构负责人 | 项目负责人 | — | 2026-08-03 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
 
-以可复制、可导入思维导图工具的 Markdown 层级结构，提供《Huayan 模型体系设计》0.12 评审稿的总体结构、详细设计、事实边界和核心不变量摘要。
+以可复制、可导入思维导图工具的 Markdown 层级结构，提供《Huayan 模型体系设计》0.12 终稿审核候选的总体结构、详细设计、事实边界和核心不变量摘要。
 
 本文只提供结构化摘要，不形成独立模型语义。发生歧义时，以《Huayan 模型体系设计》正文为准。
+
+0.12 已完成内部全量复审和外部系统性复审。思维导图与统一正文同步冻结，不再因非阻塞实现建议继续修改。
 
 # Huayan 模型体系设计
 
@@ -573,6 +575,6 @@ generated_from: null
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
-| 0.12 | 2026-08-01 | 与《Huayan 模型体系设计》0.12 同步，恢复完整详细语义并纳入横切本体与语义知识模型 | 架构负责人 | 内部复审完成，待项目负责人审核 |
+| 0.12 | 2026-08-03 | 完成内部全量复审与外部系统性复审，冻结为项目负责人终稿审核候选 | 架构负责人 | 待项目负责人审核 |
 | 0.11 | 2026-08-01 | 覆盖授权审计、表达式边界、质量规模和 ISA-18.2 映射 | 架构负责人 | 内部复审发现详细语义压缩过度 |
 | 1.3 | 2026-07-31 | 旧总体设计摘要 | 架构负责人 | 项目负责人 |
