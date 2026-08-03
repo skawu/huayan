@@ -202,19 +202,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential cmake ccache libgl1-mesa-dev libxcb-cursor0 libxkbcommon-dev ninja-build
 
-      - name: Probe -Wno-error=template-body support (linux-gcc)
-        shell: bash
-        run: |
-          set -uo pipefail
-          # 该选项只有 GCC 15+ 认识；GCC < 15 遇到它会直接编译失败，不能无条件设置。
-          g++ --version | head -1
-          if echo 'int main(){return 0;}' | g++ -x c++ -Wno-error=template-body -fsyntax-only - 2>/dev/null; then
-            echo "CMAKE_CXX_FLAGS=-Wno-error=template-body" >> "$GITHUB_ENV"
-            echo "[OK] 编译器接受 -Wno-error=template-body，已启用（GCC 15+）"
-          else
-            echo "[SKIP] 编译器不认识 -Wtemplate-body（GCC < 15），保持默认 flags"
-          fi
-
       - name: Restore ccache
         uses: actions/cache@v4
         with:
@@ -326,7 +313,7 @@ jobs:
           version: ${{ env.HUAYAN_QT_VERSION }}
           host: windows
           target: desktop
-          arch: win64_mingw_64
+          arch: win64_mingw
           modules: qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
           cache: true
 
@@ -356,18 +343,6 @@ jobs:
           echo "$MINGW_BIN" >> "$GITHUB_PATH"
           "$MINGW_BIN/gcc.exe" --version
           "$MINGW_BIN/g++.exe" --version
-
-      - name: Probe -Wno-error=template-body support (Qt Kit MinGW)
-        shell: bash
-        run: |
-          set -uo pipefail
-          # 该选项只有 GCC 15+ 认识；GCC < 15 遇到它会直接编译失败，不能无条件设置。
-          if echo 'int main(){return 0;}' | g++ -x c++ -Wno-error=template-body -fsyntax-only - 2>/dev/null; then
-            echo "CMAKE_CXX_FLAGS=-Wno-error=template-body" >> "$GITHUB_ENV"
-            echo "[OK] 编译器接受 -Wno-error=template-body，已启用（GCC 15+）"
-          else
-            echo "[SKIP] 编译器不认识 -Wtemplate-body（GCC < 15），保持默认 flags"
-          fi
 
       - name: Run unified CI pipeline (${{ matrix.scope }} / mingw_64)
         shell: cmd
@@ -406,19 +381,6 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential cmake ccache ninja-build
-
-      - name: Probe -Wno-error=template-body support (linux-gcc)
-        shell: bash
-        run: |
-          set -uo pipefail
-          # 该选项只有 GCC 15+ 认识；GCC < 15 遇到它会直接编译失败，不能无条件设置。
-          g++ --version | head -1
-          if echo 'int main(){return 0;}' | g++ -x c++ -Wno-error=template-body -fsyntax-only - 2>/dev/null; then
-            echo "CMAKE_CXX_FLAGS=-Wno-error=template-body" >> "$GITHUB_ENV"
-            echo "[OK] 编译器接受 -Wno-error=template-body，已启用（GCC 15+）"
-          else
-            echo "[SKIP] 编译器不认识 -Wtemplate-body（GCC < 15），保持默认 flags"
-          fi
 
       - name: Restore ccache
         uses: actions/cache@v4
@@ -490,23 +452,6 @@ jobs:
           set -euo pipefail
           where gcc && gcc --version
           where g++ && g++ --version
-
-      - name: Probe -Wno-error=template-body support (win-mingw)
-        if: matrix.platform == 'win-mingw'
-        shell: bash
-        run: |
-          set -uo pipefail
-          # vendored rapidjson 自 GCC 15 起会把 template-body 诊断升级为错误，需要容忍该警告。
-          # 但该选项不能无差别设成 job 级 CMAKE_CXX_FLAGS：GCC < 15 不认识 -Wtemplate-body，
-          # 遇到 -Wno-error=template-body 会直接编译失败（实测 GCC 13.3：
-          # cc1plus: error: '-Wno-error=template-body': no option '-Wtemplate-body'），
-          # MSVC 也只会当作未知选项告警。因此必须先探测编译器是否接受再决定是否启用。
-          if echo 'int main(){return 0;}' | g++ -x c++ -Wno-error=template-body -fsyntax-only - 2>/dev/null; then
-            echo "CMAKE_CXX_FLAGS=-Wno-error=template-body" >> "$GITHUB_ENV"
-            echo "[OK] 编译器接受 -Wno-error=template-body，已启用（GCC 15+）"
-          else
-            echo "[SKIP] 编译器不认识 -Wtemplate-body（GCC < 15），保持默认 flags"
-          fi
 
       - name: Restore ccache
         uses: actions/cache@v4
@@ -587,7 +532,7 @@ jobs:
           version: ${{ env.HUAYAN_QT_VERSION }}
           host: windows
           target: desktop
-          arch: win64_mingw_64
+          arch: win64_mingw
           modules: qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
           cache: true
 
@@ -622,21 +567,6 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
-
-      - name: Probe -Wno-error=template-body support (GCC 平台)
-        if: matrix.platform != 'win-msvc'
-        shell: bash
-        run: |
-          set -uo pipefail
-          # 同 build-windows-stdcxx：该选项只有 GCC 15+ 认识，GCC < 15 会直接编译失败，
-          # 因此按实际编译器探测后再启用，禁止无差别设成 job 级 CMAKE_CXX_FLAGS。
-          g++ --version | head -1
-          if echo 'int main(){return 0;}' | g++ -x c++ -Wno-error=template-body -fsyntax-only - 2>/dev/null; then
-            echo "CMAKE_CXX_FLAGS=-Wno-error=template-body" >> "$GITHUB_ENV"
-            echo "[OK] 编译器接受 -Wno-error=template-body，已启用（GCC 15+）"
-          else
-            echo "[SKIP] 编译器不认识 -Wtemplate-body（GCC < 15），保持默认 flags"
-          fi
 
       - name: Restore ccache
         uses: actions/cache@v4
