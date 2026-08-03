@@ -47,11 +47,11 @@ generated_from: null
 
 0.13 已完成一致性复审。思维导图与统一正文同步生效，不再因非阻塞易读性或实现建议继续修改。
 
-# Huayan 模型体系设计
+## Huayan 模型体系设计
 
-## 第一部分：总体设计
+### 第一部分：总体设计
 
-### 0. 目标读者与前置阅读
+#### 0. 目标读者与前置阅读
 
 - 项目、产品、架构、模型、Designer、Runtime、安全与测试负责人
 - 承担模型下位设计和实现的高级工程人员
@@ -62,7 +62,7 @@ generated_from: null
   - Designer 与 Runtime 产品职责
 - 不是产品介绍、用户说明书或新成员入门材料
 
-### 1. 产品定位与模型目标
+#### 1. 产品定位与模型目标
 
 - 模型驱动工业应用平台
 - 本地优先
@@ -82,7 +82,7 @@ generated_from: null
 - 一套语义，多种受控表示
 - 行业可扩展与语义可解释
 
-### 2. 产品闭环对模型的要求
+#### 2. 产品闭环对模型的要求
 
 - 工程创建
 - 工业对象建模
@@ -100,7 +100,7 @@ generated_from: null
 - 发布与运行
 - 升级与维护
 
-### 3. 模型体系总体结构
+#### 3. 模型体系总体结构
 
 - 五个协作组成部分
   - 公共模型基础
@@ -119,7 +119,7 @@ generated_from: null
   - 工程锁定本体版本作为语义上下文
   - 知识投影不复制高频运行历史
 
-### 4. 模型间总体关系
+#### 4. 模型间总体关系
 
 - 定义 → 工程实例 → 发布基线 → RuntimeSnapshot → RuntimePackage → 运行事实
 - 外部数据 → 对象事实 → Rule → Action → Command
@@ -130,7 +130,7 @@ generated_from: null
 - Semantic Relation → 显式映射 → Relation Definition / Relation Role 等关系型元素
 - 外部标准与协议 → 显式映射 → Huayan 模型语义
 
-### 5. 事实所有权
+#### 5. 事实所有权
 
 - 对象成员定义 → Object Type Definition
 - 能力语义 → Capability Definition
@@ -149,7 +149,7 @@ generated_from: null
 - 工作区状态 → Workspace Sidecar
 - 授权和审计 → Security and Audit Facts，模型保存要求或引用
 
-### 6. 总体设计原则
+#### 6. 总体设计原则
 
 - 工业对象优先
 - 定义、实例、发布和运行分离
@@ -168,7 +168,7 @@ generated_from: null
 - 本体开放世界推断不替代工程失败关闭校验
 - 推断结果经确认后才能成为工程事实
 
-### 7. 生命周期
+#### 7. 生命周期
 
 - Definition
   - Draft
@@ -201,7 +201,7 @@ generated_from: null
   - Confirmed
   - Invalidated
 
-### 8. 模型体系边界
+#### 8. 模型体系边界
 
 - 工业控制边界
 - 用户界面边界
@@ -213,7 +213,7 @@ generated_from: null
   - OWL/RDF/图数据库不是工程事实源
   - 高频运行事实不复制为知识事实源
 
-### 9. 产品级验证场景
+#### 9. 产品级验证场景
 
 - 泵站或流体输送
 - 机床或生产单元
@@ -221,9 +221,9 @@ generated_from: null
 - 三类场景使用同一基础语义
 - 行业分类和语义映射不改变对象模型
 
-## 第二部分：详细设计
+### 第二部分：详细设计
 
-### 10. 公共语义基础
+#### 10. 公共语义基础
 
 - Model Definition
 - Definition / Instance / Projection
@@ -233,7 +233,7 @@ generated_from: null
 - 版本范围与具体版本
 - 来源与证据
 
-### 11. 类型、单位和值语义
+#### 11. 类型、单位和值语义
 
 - 基础类型
   - Boolean
@@ -281,7 +281,7 @@ generated_from: null
 - 质量传播、过期和替代
 - Default / Initial / Configuration / Current / Substituted 分离
 
-### 12. 表达式与约束语义
+#### 12. 表达式与约束语义
 
 - 类型化
 - 确定性
@@ -302,7 +302,7 @@ generated_from: null
 - 基础设施失败独立报告
 - 具体机器文法服从机器契约详细设计
 
-### 13. 工业对象模型
+#### 13. 工业对象模型
 
 - Object Type Definition
 - Object Instance
@@ -356,7 +356,7 @@ generated_from: null
   - Runtime Readiness
 - Object Constraint
 
-### 14. 工业应用模型
+#### 14. 工业应用模型
 
 - Industrial Application Definition / Instance
 - Application Object Role
@@ -410,7 +410,7 @@ generated_from: null
   - Diagnostic
   - Fact / Notification Separation
 
-### 15. 工程模型
+#### 15. 工程模型
 
 - Project Identity
 - Project Revision
@@ -430,7 +430,7 @@ generated_from: null
 - Conflict Merge by Stable Identity
 - Import / Export / Migration
 
-### 16. 资产与复用模型
+#### 16. 资产与复用模型
 
 - Model / Capability / Application / Ontology Asset
 - Component
@@ -444,7 +444,7 @@ generated_from: null
 - Template 实例化创建新身份
 - Template 升级不静默修改用户工程
 
-### 17. 发布与运行投影
+#### 17. 发布与运行投影
 
 - Engineering Baseline
 - Release Candidate
@@ -462,7 +462,7 @@ generated_from: null
 - Version and Recovery
 - Rollback
 
-### 18. 约束、校验与诊断
+#### 18. 约束、校验与诊断
 
 - Constraint Definition
 - Validation Configuration
@@ -477,7 +477,7 @@ generated_from: null
 - Unresolved / Violated / Unknown / Internal Failure
 - Controlled Exception and Non-Waivable Boundary
 
-### 19. 版本、兼容与迁移
+#### 19. 版本、兼容与迁移
 
 - Independent Versioned Artifacts
 - Deterministic Version Resolution
@@ -493,7 +493,7 @@ generated_from: null
 - Identity Continuity
 - Deprecation and Retirement
 
-### 20. 跨模型引用与一致性
+#### 20. 跨模型引用与一致性
 
 - 正式引用终点
 - 反向引用影响
@@ -501,7 +501,7 @@ generated_from: null
 - 同一成员跨数据、页面、规则、监测和运行保持一致
 - 同一 Concept 跨资产、外部映射和工程语义上下文保持一致
 
-### 21. 本体与语义知识模型
+#### 21. 本体与语义知识模型
 
 - 横切定位
 - Ontology Definition
@@ -523,7 +523,7 @@ generated_from: null
 - Runtime Knowledge Projection
 - OWL / RDF / SKOS as External Representation
 
-### 22. 典型产品流程
+#### 22. 典型产品流程
 
 - 空白工程创建应用
 - Template 创建工程
@@ -535,7 +535,7 @@ generated_from: null
 - 行业语义映射
 - 模型、本体和资产升级
 
-### 23. 外部标准和协议映射
+#### 23. 外部标准和协议映射
 
 - Mapping Principle
 - OPC UA
@@ -549,7 +549,7 @@ generated_from: null
 - OWL / RDF / SKOS
 - External Method → Huayan Command
 
-### 24. 术语表
+#### 24. 术语表
 
 - Model Definition / Model Element
 - Object Type / Object Instance
@@ -567,7 +567,7 @@ generated_from: null
 - Authorization Requirement
 - Ontology Definition / Concept / Semantic Relation / Semantic Mapping / Inference Result
 
-### 25. 核心不变量
+#### 25. 核心不变量
 
 - 唯一事实源
 - 稳定身份和具体版本
@@ -585,7 +585,7 @@ generated_from: null
 - 本体、映射、推断和开放世界边界
 - 外部标准映射
 
-### 26. 文档关系与权威性
+#### 26. 文档关系与权威性
 
 - 统一正文取代旧总体设计
 - 统一正文取代旧落地总览
@@ -595,6 +595,25 @@ generated_from: null
 - 安全需求和威胁模型管理授权与审计上位要求
 - 机器契约详细设计管理表达式机器文法和技术表示
 - 本体产品语义由统一正文直接规定
+
+## 适用范围
+
+适用于快速定位对应规范的结构、概念和关系；具体语义、约束和例外以对应规范正文为准。
+
+## 目标读者
+
+已经阅读对应规范正文，需要快速定位结构与关系的产品、架构、软件设计、开发和测试人员。
+
+## 约束与限制
+
+本文是信息性摘要，不得替代对应规范正文，不得从图示或层级自行推导正文未定义的产品语义。
+
+## 相关文档与追踪
+
+- 当前模型规范：`docs/zh-CN/04-系统架构/Huayan模型体系设计.md`
+- 模型基线决策：`docs/zh-CN/04-系统架构/ADR/ADR-HY-009-模型体系总体设计基线.md`
+- 文档体系产品表达终验：GitHub Issue #1209
+- 模型事实源纠正：GitHub Issue #1210
 
 ## 修订记录
 

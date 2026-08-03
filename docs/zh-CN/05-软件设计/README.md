@@ -16,7 +16,7 @@ reviewers: [architecture-owner, requirements-owner, qa-owner]
 approver: project-owner
 approved_on: 2026-07-31
 effective_on: 2026-07-31
-last_reviewed: 2026-07-30
+last_reviewed: 2026-08-03
 review_due: 2027-01-29
 classification: internal
 retention_class: product-lifecycle
@@ -24,6 +24,8 @@ source_doc_id: null
 source_commit: null
 supersedes: []
 trace_links:
+  - "#1209"
+  - "#1210"
   - "#932"
   - "#948"
   - "#998"
@@ -44,7 +46,7 @@ generated_from: null
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 软件设计负责人 | 项目负责人 | 2026-07-31 | 2026-07-30 |
+| 软件设计负责人 | 项目负责人 | 2026-07-31 | 2026-08-03 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -72,7 +74,7 @@ generated_from: null
 ## 业务逻辑引擎设计阅读顺序
 
 1. 先读 [ADR-HY-011](../04-系统架构/ADR/ADR-HY-011-业务逻辑引擎定位与架构边界.md) 理解产品和架构边界。
-2. 涉及模型语义时，以 [Huayan 模型体系总体设计](../04-系统架构/Huayan模型体系总体设计.md) 和 [ADR-HY-009](../04-系统架构/ADR/ADR-HY-009-模型体系总体设计基线.md) 为上位依据，不在业务逻辑引擎设计中重新定义模型。
+2. 涉及模型语义时，以 [Huayan 模型体系设计](../04-系统架构/Huayan模型体系设计.md) 和 [ADR-HY-009](../04-系统架构/ADR/ADR-HY-009-模型体系总体设计基线.md) 为上位依据，不在业务逻辑引擎设计中重新定义模型。
 3. 再读 [业务逻辑引擎详细设计](业务逻辑引擎详细设计.md) 理解设计期、发布、运行实例、执行轨迹、Action 协作和扩展语义。
 4. ProjectDocument、资产、Designer 和 Runtime 的通用机制分别以四份已生效详细设计为准；专项设计只补充业务逻辑引擎差异，不建立平行实现。
 5. 涉及 IEC 61499 或 4diac FORTE 时读取 [ADR-HY-010](../04-系统架构/ADR/ADR-HY-010-IEC61499控制扩展边界与4diacFORTE采用策略.md)。

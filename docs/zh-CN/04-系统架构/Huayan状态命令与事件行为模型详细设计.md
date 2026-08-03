@@ -16,14 +16,14 @@ reviewers: [product-owner, requirements-owner, software-design-owner, qa-owner]
 approver: project-owner
 approved_on: 2026-07-31
 effective_on: 2026-07-31
-last_reviewed: 2026-07-31
+last_reviewed: 2026-08-03
 review_due: 2027-01-31
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: HY-ARCH-MODEL-CORE-001
 source_commit: null
 supersedes: []
-trace_links: ["#1180", "#1176", "#1173", "#1171"]
+trace_links: ["#1180", "#1176", "#1173", "#1171", "#1209", "#1210"]
 generated_from: null
 ---
 
@@ -36,7 +36,7 @@ generated_from: null
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 2026-07-31 | 2026-07-31 |
+| 架构负责人 | 项目负责人 | 2026-07-31 | 2026-08-03 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -876,8 +876,12 @@ D4 行为模型用于监督、编排、交互和可追踪执行，不替代 PLC�
 - [Huayan 类型系统、单位与值语义详细设计](Huayan类型系统单位与值语义详细设计.md)
 - [Huayan 对象结构、关系与组合详细设计](Huayan对象结构关系与组合详细设计.md)
 - [Huayan 状态、命令与事件行为模型详细设计思维导图](Huayan状态命令与事件行为模型详细设计思维导图.md)
-- [Huayan 模型体系总体设计](Huayan模型体系总体设计.md)
+- [Huayan 模型体系设计](Huayan模型体系设计.md)
 - GitHub Issue #1180、#1176、#1173、#1171
+
+## 目标读者
+
+项目负责人、产品、需求、架构、软件设计、Designer、Runtime、安全和测试负责人，以及承担相关下位设计与实现的高级工程人员。
 
 ## 修订记录
 

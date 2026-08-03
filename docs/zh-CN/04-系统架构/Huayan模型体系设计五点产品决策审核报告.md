@@ -3,11 +3,11 @@ doc_id: HY-ARCH-MODEL-DECISION-REVIEW-001
 title: Huayan 模型体系设计五点产品决策审核报告
 locale: zh-CN
 document_type: product-decision-review
-source_role: review-evidence
+source_role: canonical
 normative_level: informative
-generation_mode: external-review
-lifecycle_code: approved
-lifecycle: 已通过
+generation_mode: manual
+lifecycle_code: effective
+lifecycle: 已生效
 implementation_scope: current-and-target
 document_revision: "1.0"
 product_baseline: all
@@ -23,11 +23,21 @@ retention_class: permanent-record
 source_doc_id: HY-ARCH-MODEL-DESIGN-001
 source_commit: d1b3062
 supersedes: []
-trace_links: ["#1203", "#1204"]
+trace_links: ["#1203", "#1204", "#1209", "#1210"]
 generated_from: null
 ---
 
 # Huayan 模型体系设计 v0.12 — 五点产品决策审核报告
+
+<!-- DOC-CONTROL:BEGIN -->
+| 文档编号 | 修订版本 | 文档状态 | 适用基线 |
+|---|---|---|---|
+| HY-ARCH-MODEL-DECISION-REVIEW-001 | 1.0 | 已生效 | Huayan 全生命周期 |
+
+| 内容责任人 | 批准人 | 生效日期 | 最近复审 |
+|---|---|---|---|
+| 项目负责人 | 项目负责人 | 2026-08-03 | 2026-08-03 |
+<!-- DOC-CONTROL:END -->
 
 **审核对象**：`HY-ARCH-MODEL-DESIGN-001` rev 0.12（commit `d1b3062`，2631 行）
 **审核范围**：五点产品决策是否在文档中准确、充分、一致地落实
@@ -113,3 +123,32 @@ generated_from: null
 ## 最终判定
 
 《Huayan 模型体系设计》v0.12 已满足产品终稿批准条件。完成第 26.1 节术语统一后，可以转为已生效版本并合并。
+
+## 目的
+
+记录本文所述对象的设计、审查或摘要目的，并在对应规范边界内提供可追踪依据，不建立与当前上位规范并列的产品语义。
+
+## 适用范围
+
+适用于所标明版本和范围的审查结论、证据与历史追踪；不用于替代当前产品规范、代码、Schema、测试或版本实现证据。
+
+## 目标读者
+
+项目负责人、产品、需求、架构、软件设计、安全、测试和文档治理负责人，以及需要核查审查证据的高级工程人员。
+
+## 约束与限制
+
+本文只记录审查范围、结论和证据，不新增产品语义，不声明实现完成；当前规范以《Huayan 模型体系设计》0.13 为准，当前实现以代码、Schema、测试和版本证据为准。
+
+## 相关文档与追踪
+
+- 当前模型规范：`docs/zh-CN/04-系统架构/Huayan模型体系设计.md`
+- 模型基线决策：`docs/zh-CN/04-系统架构/ADR/ADR-HY-009-模型体系总体设计基线.md`
+- 文档体系产品表达终验：GitHub Issue #1209
+- 模型事实源纠正：GitHub Issue #1210
+
+## 修订记录
+
+| 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
+|---|---|---|---|---|
+| 1.0 | 2026-08-03 | 纳入统一文档结构与模型事实源终验追踪 | 文档责任人 | 项目负责人 |

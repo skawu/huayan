@@ -16,14 +16,14 @@ reviewers: [product-owner, requirements-owner, software-design-owner, qa-owner]
 approver: project-owner
 approved_on: 2026-07-31
 effective_on: 2026-07-31
-last_reviewed: 2026-07-31
+last_reviewed: 2026-08-03
 review_due: 2027-01-31
 classification: internal
 retention_class: product-lifecycle
-source_doc_id: HY-ARCH-MODEL-001
+source_doc_id: HY-ARCH-MODEL-DESIGN-001
 source_commit: null
 supersedes: []
-trace_links: ["#1171", "#1169", "#1149"]
+trace_links: ["#1171", "#1169", "#1149", "#1209", "#1210"]
 generated_from: null
 ---
 
@@ -36,12 +36,12 @@ generated_from: null
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 2026-07-31 | 2026-07-31 |
+| 架构负责人 | 项目负责人 | 2026-07-31 | 2026-08-03 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
 
-在《Huayan 模型体系总体设计》1.3 的约束下，冻结模型定义、对象类型定义、对象实例、对象成员、组合与变体、稳定身份、版本引用和事实分离的核心语义，为 D2～D9 提供统一输入。
+在《Huayan 模型体系设计》1.3 的约束下，冻结模型定义、对象类型定义、对象实例、对象成员、组合与变体、稳定身份、版本引用和事实分离的核心语义，为 D2～D9 提供统一输入。
 
 本文定义与技术表示无关的产品语义，不定义 JSON 字段、C++ 类、数据库表、ViewModel、Runtime 对象、工程文件结构、资产包结构或进程接口。
 
@@ -410,11 +410,19 @@ D1 结论正式生效，可作为 D2～D9 的强制上位输入。
 
 ## 相关文档与追踪
 
-- [Huayan 模型体系总体设计](Huayan模型体系总体设计.md)
+- [Huayan 模型体系设计](Huayan模型体系设计.md)
 - [Huayan 模型体系设计思维导图](Huayan模型体系设计思维导图.md)
 - [Huayan 模型核心语义详细设计思维导图](Huayan模型核心语义详细设计思维导图.md)
 - [ADR-HY-009：模型体系总体设计基线](ADR/ADR-HY-009-模型体系总体设计基线.md)
 - GitHub Issue #1171、#1169、#1149
+
+## 目标读者
+
+项目负责人、产品、需求、架构、软件设计、Designer、Runtime、安全和测试负责人，以及承担相关下位设计与实现的高级工程人员。
+
+## 约束与限制
+
+本文不得改变《Huayan 产品定义》、正式需求和《Huayan 模型体系设计》0.13 的上位边界；字段、代码、进程、部署和当前实现状态以对应机器事实及测试证据为准。
 
 ## 修订记录
 

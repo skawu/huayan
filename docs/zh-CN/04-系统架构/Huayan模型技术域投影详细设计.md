@@ -16,14 +16,14 @@ reviewers: [product-owner, requirements-owner, software-design-owner, qa-owner]
 approver: project-owner
 approved_on: null
 effective_on: null
-last_reviewed: 2026-07-31
+last_reviewed: 2026-08-03
 review_due: 2027-01-31
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: HY-ARCH-MODEL-CORE-001
 source_commit: null
 supersedes: []
-trace_links: ["#1192", "#1189", "#1185", "#1182", "#1180", "#1176", "#1173", "#1171"]
+trace_links: ["#1192", "#1189", "#1185", "#1182", "#1180", "#1176", "#1173", "#1171", "#1209", "#1210"]
 generated_from: null
 ---
 
@@ -36,7 +36,7 @@ generated_from: null
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 待批准 | 2026-07-31 |
+| 架构负责人 | 项目负责人 | — | 2026-08-03 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -908,7 +908,7 @@ D9 至少需要冻结：
 
 ## 相关文档与追踪
 
-- [Huayan 模型体系总体设计](Huayan模型体系总体设计.md)
+- [Huayan 模型体系设计](Huayan模型体系设计.md)
 - [Huayan 模型核心语义详细设计](Huayan模型核心语义详细设计.md)
 - [Huayan 类型系统、单位与值语义详细设计](Huayan类型系统单位与值语义详细设计.md)
 - [Huayan 对象结构、关系与组合详细设计](Huayan对象结构关系与组合详细设计.md)

@@ -1,5 +1,5 @@
 schema_version: "1.0"
-manifest_revision: "1.0"
+manifest_revision: "1.1"
 baseline: "skawu/huayan@461e7f6a67a46ae1af2cde7380b8adbde2d9552c"
 implementation_issue: "#932"
 architecture_phase_issue: "#942"
@@ -23,6 +23,7 @@ verification_release_phase_issue: "#1037"
 user_documentation_phase_issue: "#1039"
 ux_baseline_remediation_issue: "#1041"
 documentation_validation_issue: "#1151"
+documentation_expression_validation_issue: "#1209"
 migration_mode: false
 canonical_human_source_locale: zh-CN
 machine_sources:
@@ -312,10 +313,15 @@ topics:
     lifecycle_code: effective
     canonical: true
   - topic: architecture-model-system
-    doc_id: HY-ARCH-MODEL-001
-    source_path: docs/zh-CN/04-系统架构/Huayan模型体系总体设计.md
+    doc_id: HY-ARCH-MODEL-DESIGN-001
+    source_path: docs/zh-CN/04-系统架构/Huayan模型体系设计.md
     lifecycle_code: effective
     canonical: true
+    trace_links:
+      - "#1203"
+      - "#1208"
+      - "#1209"
+      - "#1210"
   - topic: architecture-model-system-map
     doc_id: HY-ARCH-MAP-001
     source_path: docs/zh-CN/04-系统架构/Huayan模型体系设计思维导图.md

@@ -16,14 +16,14 @@ reviewers: [product-owner, requirements-owner, software-design-owner, qa-owner]
 approver: project-owner
 approved_on: 2026-07-31
 effective_on: 2026-07-31
-last_reviewed: 2026-07-31
+last_reviewed: 2026-08-03
 review_due: 2027-01-31
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: HY-ARCH-MODEL-CORE-001
 source_commit: null
 supersedes: []
-trace_links: ["#1173", "#1171", "#1169"]
+trace_links: ["#1173", "#1171", "#1169", "#1209", "#1210"]
 generated_from: null
 ---
 
@@ -36,7 +36,7 @@ generated_from: null
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 2026-07-31 | 2026-07-31 |
+| 架构负责人 | 项目负责人 | 2026-07-31 | 2026-08-03 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -561,9 +561,17 @@ D2 冻结以下原则：
 ## 相关文档与追踪
 
 - [Huayan 模型核心语义详细设计](Huayan模型核心语义详细设计.md)
-- [Huayan 模型体系总体设计](Huayan模型体系总体设计.md)
+- [Huayan 模型体系设计](Huayan模型体系设计.md)
 - [Huayan 类型系统、单位与值语义详细设计思维导图](Huayan类型系统单位与值语义详细设计思维导图.md)
 - GitHub Issue #1173、#1171、#1169
+
+## 目标读者
+
+项目负责人、产品、需求、架构、软件设计、Designer、Runtime、安全和测试负责人，以及承担相关下位设计与实现的高级工程人员。
+
+## 约束与限制
+
+本文不得改变《Huayan 产品定义》、正式需求和《Huayan 模型体系设计》0.13 的上位边界；字段、代码、进程、部署和当前实现状态以对应机器事实及测试证据为准。
 
 ## 修订记录
 

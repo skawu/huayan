@@ -6,8 +6,8 @@ document_type: model-system-architecture
 source_role: canonical
 normative_level: normative
 generation_mode: manual
-lifecycle_code: effective
-lifecycle: 已生效
+lifecycle_code: superseded
+lifecycle: 已替代
 implementation_scope: current-and-target
 document_revision: "1.3"
 product_baseline: all
@@ -16,27 +16,29 @@ reviewers: [product-owner, requirements-owner, software-design-owner, qa-owner]
 approver: project-owner
 approved_on: 2026-07-31
 effective_on: 2026-07-31
-last_reviewed: 2026-07-31
-review_due: 2027-01-30
+last_reviewed: 2026-08-03
+review_due: null
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: null
 source_commit: null
 supersedes: []
-trace_links: ["#930", "#996", "#1149", "#1160", "#1169"]
+trace_links: ["#930", "#996", "#1149", "#1160", "#1169", "#1209", "#1210"]
 generated_from: null
 ---
 
 # Huayan 模型体系总体设计
 
+> **已替代：**本文已由 [《Huayan 模型体系设计》0.13](Huayan模型体系设计.md) 取代，仅保留用于历史追踪，不得作为当前产品、架构、软件设计或实现依据。
+
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-ARCH-MODEL-001 | 1.3 | 已生效 | Huayan 全生命周期 |
+| HY-ARCH-MODEL-001 | 1.3 | 已替代 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 2026-07-31 | 2026-07-31 |
+| 架构负责人 | 项目负责人 | 2026-07-31 | 2026-08-03 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -520,6 +522,10 @@ D1～D7 冻结模型语义；D8 冻结各技术域如何受控表示和消费模
 - [Huayan 模型与资产详细设计](../05-软件设计/模型与资产详细设计.md)
 - [Huayan 工程文档模型详细设计](../05-软件设计/工程文档模型详细设计.md)
 - GitHub Issue #1149、#1160、#1169
+
+## 约束与限制
+
+本文已被替代，只保留历史追踪价值，不得作为当前事实源，不得用于新增产品、架构、软件设计或实现结论。
 
 ## 修订记录
 
