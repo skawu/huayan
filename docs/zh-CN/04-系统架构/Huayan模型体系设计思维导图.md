@@ -9,7 +9,7 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "0.12"
+document_revision: "0.13"
 product_baseline: all
 owner: architecture-owner
 reviewers: [product-owner, requirements-owner, software-design-owner, security-compliance-owner, qa-owner]
@@ -23,7 +23,7 @@ retention_class: product-lifecycle
 source_doc_id: HY-ARCH-MODEL-DESIGN-001
 source_commit: d1b30625fba0f1f7e2ab448bbc886151489ef043
 supersedes: []
-trace_links: ["#1203", "#1204"]
+trace_links: ["#1203", "#1204", "#1205"]
 generated_from: null
 ---
 
@@ -32,7 +32,7 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-ARCH-MAP-001 | 0.12 | 已生效 | Huayan 全生命周期 |
+| HY-ARCH-MAP-001 | 0.13 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
@@ -41,7 +41,7 @@ generated_from: null
 
 ## 目的
 
-以可复制、可导入思维导图工具的 Markdown 层级结构，提供《Huayan 模型体系设计》0.12 已生效基线的总体结构、详细设计、事实边界和核心不变量摘要。
+以可复制、可导入思维导图工具的 Markdown 层级结构，提供《Huayan 模型体系设计》0.13 已生效基线的总体结构、详细设计、事实边界和核心不变量摘要。
 
 本文只提供结构化摘要，不形成独立模型语义。发生歧义时，以《Huayan 模型体系设计》正文为准。
 
@@ -50,6 +50,17 @@ generated_from: null
 # Huayan 模型体系设计
 
 ## 第一部分：总体设计
+
+### 0. 目标读者与前置阅读
+
+- 项目、产品、架构、模型、Designer、Runtime、安全与测试负责人
+- 承担模型下位设计和实现的高级工程人员
+- 前置阅读
+  - Huayan 产品定义
+  - 正式需求基线
+  - Huayan 工程主流程
+  - Designer 与 Runtime 产品职责
+- 不是产品介绍、用户说明书或新成员入门材料
 
 ### 1. 产品定位与模型目标
 
@@ -66,7 +77,7 @@ generated_from: null
   - 校验、预览与发布
   - 运行、诊断与维护
   - 模型、知识与资产复用
-- 设计事实、知识事实与运行事实分离
+- 设计事实、知识定义事实、候选派生知识、已确认知识与运行事实分离
 - 定义、实例、发布与运行投影分离
 - 一套语义，多种受控表示
 - 行业可扩展与语义可解释
@@ -164,12 +175,13 @@ generated_from: null
 - Engineering Project
   - Draft
   - Validated
-  - Release Candidate
-  - Released
+  - Effective
   - Superseded / Archived
 - Runtime
-  - Published
-  - Built
+  - Effective Engineering Baseline
+  - Release Candidate
+  - Release Baseline
+  - RuntimePackage Build
   - Deployed
   - Loaded
   - Admitted
@@ -347,10 +359,18 @@ generated_from: null
   - Candidate
   - Resolved
   - Invalid
-  - Unavailable
+  - Unresolved
 - Data Connection
   - Endpoint Category
   - Direction
+    - Read
+    - Write
+    - Bidirectional
+  - Value Formation
+    - Direct
+    - Transformed
+    - Derived
+    - Arbitrated
   - Authority Model
   - Transform Chain
   - Time / Quality / Provenance
@@ -575,6 +595,7 @@ generated_from: null
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 0.13 | 2026-08-03 | 与统一正文 0.13 同步，反映目标读者、生命周期、绑定状态、交互调用链、知识事实层次、连接分类和本体映射的一致性收口 | 架构负责人 | 项目负责人 |
 | 0.12 | 2026-08-03 | 完成内部全量复审与外部系统性复审，冻结为项目负责人终稿审核候选 | 架构负责人 | 待项目负责人审核 |
 | 0.11 | 2026-08-01 | 覆盖授权审计、表达式边界、质量规模和 ISA-18.2 映射 | 架构负责人 | 内部复审发现详细语义压缩过度 |
 | 1.3 | 2026-07-31 | 旧总体设计摘要 | 架构负责人 | 项目负责人 |
