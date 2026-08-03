@@ -56,12 +56,10 @@ if(NOT libmodbus_FOUND)
 endif()
 
 # ── spdlog (structured JSON logging) ──────────────────────────
-include(FetchContent)
-FetchContent_Declare(spdlog
-    GIT_REPOSITORY https://github.com/gabime/spdlog.git
-    GIT_TAG v1.15.0
-)
-FetchContent_MakeAvailable(spdlog)
+# 统一走集中解析器：默认消费 dependence/spdlog 子模块（锁文件 v1.17.0），
+# 不再无条件联网 FetchContent。
+include(${CMAKE_SOURCE_DIR}/cmake/dependencies/Spdlog.cmake)
+huayan_resolve_spdlog()
 
 # ── huayan_modbus_gateway executable ─────────────────────────────
 add_executable(huayan_modbus_gateway

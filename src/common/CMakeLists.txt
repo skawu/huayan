@@ -96,12 +96,11 @@ if(HUAYAN_BUILD_MODBUS)
 endif()
 
 # ── spdlog (header-only structured logging) ─────────────────────
-include(FetchContent)
-FetchContent_Declare(spdlog
-    GIT_REPOSITORY https://github.com/gabime/spdlog.git
-    GIT_TAG v1.15.0
-)
-FetchContent_MakeAvailable(spdlog)
+# 统一走集中解析器：默认消费 dependence/spdlog 子模块（锁文件 v1.17.0），
+# 不再无条件联网 FetchContent。解析器内部已做 Qt autogen 隔离，
+# 因此在本目录（AUTOMOC=ON）调用不会污染 spdlog 目标。
+include(${CMAKE_SOURCE_DIR}/cmake/dependencies/Spdlog.cmake)
+huayan_resolve_spdlog()
 
 target_link_libraries(HuayanShared
     PUBLIC
