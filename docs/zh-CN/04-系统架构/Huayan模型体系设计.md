@@ -6,18 +6,18 @@ document_type: model-system-design
 source_role: canonical
 normative_level: normative
 generation_mode: manual
-lifecycle_code: in-review
-lifecycle: 评审中
+lifecycle_code: effective
+lifecycle: 已生效
 implementation_scope: current-and-target
 document_revision: "0.12"
 product_baseline: all
 owner: architecture-owner
 reviewers: [product-owner, requirements-owner, software-design-owner, designer-owner, runtime-owner, security-compliance-owner, qa-owner]
 approver: project-owner
-approved_on: null
-effective_on: null
-last_reviewed: 2026-08-01
-review_due: 2026-08-31
+approved_on: 2026-08-03
+effective_on: 2026-08-03
+last_reviewed: 2026-08-03
+review_due: 2027-02-03
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: null
@@ -25,7 +25,7 @@ source_commit: null
 supersedes:
   - HY-ARCH-MODEL-001
   - HY-ARCH-MODEL-LANDING-001
-trace_links: ["#1203"]
+trace_links: ["#1203", "#1204"]
 generated_from: null
 ---
 
@@ -34,11 +34,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-ARCH-MODEL-DESIGN-001 | 0.12 | 评审中 | Huayan 全生命周期 |
+| HY-ARCH-MODEL-DESIGN-001 | 0.12 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | — | 2026-08-01 |
+P26-08-0326-08-03 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -2591,7 +2591,7 @@ OWL、RDF 和 SKOS 可以作为本体与语义知识的外部交换或技术投�
 - 《Huayan 模型体系总体设计》；
 - 《Huayan 模型体系总体设计到详细设计落地总览》。
 
-配套思维导图和专项设计只提供摘要或更细粒度说明，发生歧义时服从本文。字段级机器表示、软件结构和运行部署不得反向改变本文语义。
+配套思维导图和专题详细设计只提供摘要或更细粒度说明，发生歧义时服从本文。字段级机器表示、软件结构和运行部署不得反向改变本文语义。
 
 ## 26.2 上位产品与需求
 
@@ -2625,7 +2625,7 @@ OWL、RDF 和 SKOS 可以作为本体与语义知识的外部交换或技术投�
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
-| 0.12 | 2026-08-01 | 完成内部全量复审：恢复被压缩的类型、来源、对象、能力、应用、工程、发布运行、校验和迁移详细语义；纳入横切本体与语义知识模型；强化唯一事实源、产品闭环和核心不变量 | 架构负责人 | 待项目负责人审核 |
+| 0.12 | 2026-08-01 | 完成内部全量复审：恢复被压缩的类型、来源、对象、能力、应用、工程、发布运行、校验和迁移详细语义；纳入横切本体与语义知识模型；强化唯一事实源、产品闭环和核心不变量 | 架构负责人 | 项目负责人 |
 | 0.11 | 2026-08-01 | 完成专业复审遗留项收口：表达式、授权审计、质量规模、ISA-18.2、不变量和文档治理 | 架构负责人 | 内部复审发现详细语义压缩过度 |
 | 0.10 | 2026-08-01 | 对齐类型、行为、能力、校验、迟到数据、告警管理和文档治理要求 | 架构负责人 | 评审中 |
 | 0.9 | 2026-08-01 | 形成总体设计与详细设计一体化评审稿 | 架构负责人 | 评审中 |

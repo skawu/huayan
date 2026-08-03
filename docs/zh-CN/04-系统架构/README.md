@@ -6,16 +6,16 @@ document_type: category-index
 source_role: canonical
 normative_level: informative
 generation_mode: manual
-lifecycle_code: in-review
-lifecycle: 评审中
+lifecycle_code: effective
+lifecycle: 已生效
 implementation_scope: current-and-target
 document_revision: "1.6"
 product_baseline: all
 owner: architecture-owner
 reviewers: [requirements-owner, software-design-owner, operations-owner, qa-owner]
 approver: project-owner
-approved_on: null
-effective_on: null
+approved_on: 2026-08-03
+effective_on: 2026-08-03
 last_reviewed: 2026-08-03
 review_due: 2027-02-03
 classification: internal
@@ -32,11 +32,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-DOC-CAT-04 | 1.6 | 评审中 | Huayan 全生命周期 |
+| HY-DOC-CAT-04 | 1.6 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | — | 2026-08-03 |
+P26-08-0326-08-03 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -65,16 +65,16 @@ generated_from: null
 
 ### 统一模型体系规范
 
-- [Huayan 模型体系设计](Huayan模型体系设计.md)（0.12，评审中，终稿候选）
+- [Huayan 模型体系设计](Huayan模型体系设计.md)（0.12，已生效）
 - [Huayan 模型体系设计思维导图](Huayan模型体系设计思维导图.md)（0.12，配套摘要）
 - [Huayan 模型体系设计完整性内部复审报告](Huayan模型体系设计完整性审查报告.md)（0.10，内部复审通过）
 - [Huayan 模型体系设计 0.12 系统性复审报告](Huayan模型体系设计系统性复审报告.md)（1.0，系统性复审通过）
 
 《Huayan 模型体系设计》采用“总体设计—详细设计”总分结构，覆盖公共基础、工业对象、工业应用、工程、资产、发布运行、校验迁移以及横切本体与语义知识模型。
 
-0.12 已完成外部系统性复审：原 4 项阻塞、11 项重要和 8 项建议问题均已关闭；新增本体与语义知识、迁移和外部映射的边界审查通过。当前模型正文冻结为项目负责人终稿审核候选，不再因非阻塞实现建议继续修改产品语义。
+0.12 已完成外部系统性复审：原 4 项阻塞、11 项重要和 8 项建议问题均已关闭；新增本体与语义知识、迁移和外部映射的边界审查通过。模型正文已由项目负责人批准并生效；后续变更必须遵循正式变更控制。
 
-该文档批准生效后，取代《Huayan 模型体系总体设计》和《Huayan 模型体系总体设计到详细设计落地总览》，成为模型语义的统一规范性人类事实源。在批准前，main 上既有已生效总体设计继续保持现行基线。
+该文档已批准生效，取代《Huayan 模型体系总体设计》和《Huayan 模型体系总体设计到详细设计落地总览》，成为模型语义的统一规范性人类事实源。
 
 ### 模型专题设计
 
@@ -103,10 +103,10 @@ generated_from: null
 - [ADR-HY-006：源码目录、复用代码与进程装配边界](ADR/ADR-HY-006-源码目录与进程边界.md)
 - [ADR-HY-007：服务能力、部署单元与成熟度目录](ADR/ADR-HY-007-服务能力与成熟度目录.md)
 - [ADR-HY-008：ProjectDocument 持久化契约与旧工程格式](ADR/ADR-HY-008-ProjectDocument持久化契约.md)
+- [ADR-HY-009：采用《Huayan 模型体系设计》作为统一模型基线](ADR/ADR-HY-009-模型体系总体设计基线.md)
 
 ## 评审中架构决策
 
-- [ADR-HY-009：采用《Huayan 模型体系设计》作为统一模型基线](ADR/ADR-HY-009-模型体系总体设计基线.md)
 - [ADR-HY-011：业务逻辑引擎定位与架构边界](ADR/ADR-HY-011-业务逻辑引擎定位与架构边界.md)
 - [ADR-HY-010：IEC 61499 控制扩展边界与 4diac FORTE 采用策略](ADR/ADR-HY-010-IEC61499控制扩展边界与4diacFORTE采用策略.md)
 

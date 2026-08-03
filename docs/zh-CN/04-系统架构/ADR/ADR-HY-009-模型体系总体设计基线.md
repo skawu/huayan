@@ -6,22 +6,22 @@ document_type: architecture-decision-record
 source_role: canonical
 normative_level: normative
 generation_mode: manual
-lifecycle_code: in-review
-lifecycle: 评审中
+lifecycle_code: effective
+lifecycle: 已生效
 implementation_scope: current-and-target
 document_revision: "1.3"
 product_baseline: all
 owner: architecture-owner
 reviewers: [product-owner, requirements-owner, software-design-owner, security-compliance-owner, qa-owner]
 approver: project-owner
-approved_on: null
-effective_on: null
+approved_on: 2026-08-03
+effective_on: 2026-08-03
 last_reviewed: 2026-08-03
 review_due: 2027-02-03
 classification: internal
 retention_class: permanent-record
 source_doc_id: HY-ARCH-MODEL-DESIGN-001
-source_commit: ed024ea0f96d0e33816a9ac305fe8f34230196db
+source_commit: d1b30625fba0f1f7e2ab448bbc886151489ef043
 supersedes: []
 trace_links: ["#1149", "#1203", "#1204"]
 generated_from: null
@@ -32,11 +32,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| ADR-HY-009 | 1.3 | 评审中 | Huayan 全生命周期 |
+| ADR-HY-009 | 1.3 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | — | 2026-08-03 |
+P26-08-0326-08-03 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -49,9 +49,9 @@ generated_from: null
 
 ## 状态
 
-本修订处于项目负责人终稿审核阶段。在《Huayan 模型体系设计》获项目负责人批准并生效前，ADR-HY-009 1.0 和《Huayan 模型体系总体设计》继续作为 main 上的现行基线。
+本修订已由项目负责人于 2026-08-03 批准并生效。《Huayan 模型体系设计》0.12 自本修订生效之日起成为 Huayan 模型体系的统一规范性人类事实源，ADR-HY-009 1.0 与旧总体设计不再作为现行模型基线。
 
-《Huayan 模型体系设计》0.12 已完成内部全量复审和外部系统性复审，原 4 项阻塞、11 项重要和 8 项建议问题均已关闭。0.12 现冻结为终稿审核候选，不再因非阻塞实现建议继续修改产品语义。
+《Huayan 模型体系设计》0.12 已完成内部全量复审和外部系统性复审，原 4 项阻塞、11 项重要和 8 项建议问题均已关闭。0.12 现作为已生效产品模型基线；除经正式变更控制批准外，不得修改其产品语义。
 
 本修订批准生效后，后续设计和实现必须遵循《Huayan 模型体系设计》；改变其总体结构、核心模型域、本体定位或核心不变量时，必须先修订本 ADR 和统一正文。
 

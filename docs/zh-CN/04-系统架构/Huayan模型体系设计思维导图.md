@@ -6,22 +6,22 @@ document_type: architecture-overview-map
 source_role: canonical
 normative_level: informative
 generation_mode: manual
-lifecycle_code: in-review
-lifecycle: 评审中
+lifecycle_code: effective
+lifecycle: 已生效
 implementation_scope: current-and-target
 document_revision: "0.12"
 product_baseline: all
 owner: architecture-owner
 reviewers: [product-owner, requirements-owner, software-design-owner, security-compliance-owner, qa-owner]
 approver: project-owner
-approved_on: null
-effective_on: null
+approved_on: 2026-08-03
+effective_on: 2026-08-03
 last_reviewed: 2026-08-03
 review_due: 2027-02-03
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: HY-ARCH-MODEL-DESIGN-001
-source_commit: ed024ea0f96d0e33816a9ac305fe8f34230196db
+source_commit: d1b30625fba0f1f7e2ab448bbc886151489ef043
 supersedes: []
 trace_links: ["#1203", "#1204"]
 generated_from: null
@@ -32,16 +32,16 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-ARCH-MAP-001 | 0.12 | 评审中·终稿候选 | Huayan 全生命周期 |
+| HY-ARCH-MAP-001 | 0.12 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | — | 2026-08-03 |
+P26-08-0326-08-03 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
 
-以可复制、可导入思维导图工具的 Markdown 层级结构，提供《Huayan 模型体系设计》0.12 终稿审核候选的总体结构、详细设计、事实边界和核心不变量摘要。
+以可复制、可导入思维导图工具的 Markdown 层级结构，提供《Huayan 模型体系设计》0.12 已生效基线的总体结构、详细设计、事实边界和核心不变量摘要。
 
 本文只提供结构化摘要，不形成独立模型语义。发生歧义时，以《Huayan 模型体系设计》正文为准。
 
