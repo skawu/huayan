@@ -1,0 +1,63 @@
+name: Fix finalized model document control rows
+
+on:
+  push:
+    branches:
+      - docs/1203-huayan-model-system-design
+    paths:
+      - .github/workflows/finalize-model-system-docs-fix.yml
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: docs/1203-huayan-model-system-design
+          fetch-depth: 0
+      - name: Repair document-control approval rows
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          files = [
+              Path('docs/zh-CN/04-系统架构/Huayan模型体系设计.md'),
+              Path('docs/zh-CN/04-系统架构/Huayan模型体系设计思维导图.md'),
+              Path('docs/zh-CN/04-系统架构/ADR/ADR-HY-009-模型体系总体设计基线.md'),
+              Path('docs/zh-CN/04-系统架构/README.md'),
+          ]
+          expected = '| 架构负责人 | 项目负责人 | 2026-08-03 | 2026-08-03 |'
+
+          for path in files:
+              lines = path.read_text(encoding='utf-8').splitlines()
+              start = lines.index('<!-- DOC-CONTROL:BEGIN -->')
+              end = lines.index('<!-- DOC-CONTROL:END -->')
+              separators = [i for i in range(start, end) if lines[i] == '|---|---|---|---|']
+              if len(separators) != 2:
+                  raise RuntimeError(f'{path}: expected two document-control separators, got {len(separators)}')
+              lines[separators[1] + 1] = expected
+              path.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+
+          for path in files:
+              text = path.read_text(encoding='utf-8')
+              if expected not in text:
+                  raise RuntimeError(f'{path}: approval row repair failed')
+              if 'P26-08-03' in text:
+                  raise RuntimeError(f'{path}: corrupted approval row remains')
+          PY
+      - name: Commit repair and remove one-shot workflow
+        shell: bash
+        run: |
+          git config user.name "huayan-doc-governance[bot]"
+          git config user.email "huayan-doc-governance[bot]@users.noreply.github.com"
+          git rm .github/workflows/finalize-model-system-docs-fix.yml
+          git add docs/zh-CN/04-系统架构/Huayan模型体系设计.md \
+                  docs/zh-CN/04-系统架构/Huayan模型体系设计思维导图.md \
+                  docs/zh-CN/04-系统架构/ADR/ADR-HY-009-模型体系总体设计基线.md \
+                  docs/zh-CN/04-系统架构/README.md
+          git commit -m "docs(model): 修复终稿文控表批准信息"
+          git push origin HEAD:docs/1203-huayan-model-system-design
