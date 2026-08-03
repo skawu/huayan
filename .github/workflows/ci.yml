@@ -158,11 +158,16 @@ jobs:
           print(f'SVG/XML validation passed: {len(files)} files checked')
           PY
 
+  # ── Qt Scope 矩阵：designer / runtime-minimal / desktop-core × {linux-gcc} ──
   build-linux:
-    name: Build & test (Linux / GCC / Qt 6.8.3)
+    name: Build & test (Linux / GCC / Qt / ${{ matrix.scope }})
     needs: [classify, light-check]
     if: needs.classify.outputs.run_build == 'true'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [desktop-core, designer, runtime-minimal]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -190,30 +195,35 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ${{ runner.os }}-ccache-ci-${{ github.sha }}
+          key: ${{ runner.os }}-ccache-ci-${{ matrix.scope }}-${{ github.sha }}
           restore-keys: |
-            ${{ runner.os }}-ccache-ci-
+            ${{ runner.os }}-ccache-ci-${{ matrix.scope }}-
 
-      - name: Run unified CI pipeline (desktop-core / gcc_64)
+      - name: Run unified CI pipeline (${{ matrix.scope }} / gcc_64)
         shell: bash
-        run: ./build.sh verify --scope desktop-core --platform linux-gcc --config Release --verbose
+        run: ./build.sh verify --scope ${{ matrix.scope }} --platform linux-gcc --config Release --verbose
 
-      - name: Verify ccache hit rate (Linux / GCC)
+      - name: Verify ccache hit rate (Linux / GCC / ${{ matrix.scope }})
         shell: bash
         run: |
           set -euo pipefail
-          BUILD_DIR="build/linux-gcc-release-desktop-core"
+          BUILD_DIR="build/linux-gcc-release-${{ matrix.scope }}"
           find "$BUILD_DIR" -name '*.o' -delete 2>/dev/null || true
           find "$BUILD_DIR" -name '*.obj' -delete 2>/dev/null || true
           cmake --build "$BUILD_DIR" --parallel
-          echo "=== ccache stats (Linux) ==="
+          echo "=== ccache stats (Linux / ${{ matrix.scope }}) ==="
           ccache -s
 
+  # ── Qt Scope 矩阵：designer / runtime-minimal / desktop-core × {win-msvc} ──
   build-windows-msvc:
-    name: Build & test (Windows / MSVC2022 / Qt 6.8.3)
+    name: Build & test (Windows / MSVC2022 / Qt / ${{ matrix.scope }})
     needs: [classify, light-check]
     if: needs.classify.outputs.run_build == 'true'
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [desktop-core, designer, runtime-minimal]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -238,30 +248,51 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ${{ runner.os }}-ccache-ci-${{ github.sha }}
+          key: ${{ runner.os }}-ccache-ci-${{ matrix.scope }}-${{ github.sha }}
           restore-keys: |
-            ${{ runner.os }}-ccache-ci-
+            ${{ runner.os }}-ccache-ci-${{ matrix.scope }}-
 
-      - name: Run unified CI pipeline (desktop-core / msvc2022_64)
+      - name: Prepare MSVC 2022 x64 toolchain and print toolchain versions
         shell: cmd
-        run: build.cmd verify --scope desktop-core --platform win-msvc --config Release --verbose
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set VS_DIR=%%i
+          if not defined VS_DIR (
+            echo [FAIL] 未找到 Visual Studio 2022 安装
+            exit /b 1
+          )
+          call "%VS_DIR%\VC\Auxiliary\Build\vcvars64.bat"
+          where cl && cl
+          where cmake && cmake --version
+          where ninja && ninja --version
 
-      - name: Verify ccache hit rate (Windows / MSVC)
+      - name: Run unified CI pipeline (${{ matrix.scope }} / msvc2022_64)
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set VS_DIR=%%i
+          call "%VS_DIR%\VC\Auxiliary\Build\vcvars64.bat"
+          build.cmd verify --scope ${{ matrix.scope }} --platform win-msvc --config Release --verbose
+
+      - name: Verify ccache hit rate (Windows / MSVC / ${{ matrix.scope }})
         shell: bash
         run: |
           set -euo pipefail
-          BUILD_DIR="build/win-msvc-release-desktop-core"
+          BUILD_DIR="build/win-msvc-release-${{ matrix.scope }}"
           find "$BUILD_DIR" -name '*.obj' -delete 2>/dev/null || true
           find "$BUILD_DIR" -name '*.o' -delete 2>/dev/null || true
           cmake --build "$BUILD_DIR" --parallel
-          echo "=== ccache stats (MSVC) ==="
+          echo "=== ccache stats (MSVC / ${{ matrix.scope }}) ==="
           ccache -s
 
+  # ── Qt Scope 矩阵：designer / runtime-minimal / desktop-core × {win-mingw} ──
   build-windows-mingw:
-    name: Build & test (Windows / MinGW64 / Qt 6.8.3)
+    name: Build & test (Windows / MinGW64 / Qt / ${{ matrix.scope }})
     needs: [classify, light-check]
     if: needs.classify.outputs.run_build == 'true'
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [desktop-core, designer, runtime-minimal]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -278,42 +309,48 @@ jobs:
           modules: qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
           cache: true
 
-      - name: Install dependencies
+      - name: Install dependencies (Qt Scope 使用 Qt Kit 自带 MinGW，不抢装 Chocolatey MinGW)
         shell: bash
         run: choco install -y ccache ninja
-
-      - name: Add MinGW to PATH
-        shell: bash
-        run: |
-          QT_DIR="${Qt6_DIR:-C:/Qt/6.8.3/mingw_64}"
-          echo "$QT_DIR/../../../Tools/mingw1310_64/bin" >> "$GITHUB_PATH"
-          echo "$QT_DIR/bin" >> "$GITHUB_PATH"
 
       - name: Restore ccache
         uses: actions/cache@v4
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ${{ runner.os }}-ccache-ci-${{ github.sha }}
+          key: ${{ runner.os }}-ccache-ci-mingw-${{ matrix.scope }}-${{ github.sha }}
           restore-keys: |
-            ${{ runner.os }}-ccache-ci-
+            ${{ runner.os }}-ccache-ci-mingw-${{ matrix.scope }}-
 
-      - name: Run unified CI pipeline (desktop-core / mingw_64)
-        shell: cmd
-        run: build.cmd verify --scope desktop-core --platform win-mingw --config Release --verbose
-
-      - name: Verify ccache hit rate (Windows / MinGW)
+      - name: Verify Qt Kit MinGW toolchain (Qt Scope 必须用 Qt 6.8.3 MinGW Kit 匹配编译器)
         shell: bash
         run: |
           set -euo pipefail
-          BUILD_DIR="build/win-mingw-release-desktop-core"
+          # install-qt-action 会把 Qt Kit 的 MinGW 置于此路径并写入环境变量
+          echo "Qt6_DIR=$Qt6_DIR"
+          echo "CMAKE_PREFIX_PATH=$CMAKE_PREFIX_PATH"
+          # 仅将 Qt Kit 自带 MinGW 加入 PATH（不引入任何 Chocolatey MinGW）
+          echo "C:/Qt/6.8.3/mingw_64/bin" >> "$GITHUB_PATH"
+          where gcc && gcc --version
+          where g++ && g++ --version
+
+      - name: Run unified CI pipeline (${{ matrix.scope }} / mingw_64)
+        shell: cmd
+        run: build.cmd verify --scope ${{ matrix.scope }} --platform win-mingw --config Release --verbose
+
+      - name: Verify ccache hit rate (Windows / MinGW / ${{ matrix.scope }})
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUILD_DIR="build/win-mingw-release-${{ matrix.scope }}"
           find "$BUILD_DIR" -name '*.obj' -delete 2>/dev/null || true
           find "$BUILD_DIR" -name '*.o' -delete 2>/dev/null || true
           cmake --build "$BUILD_DIR" --parallel
-          echo "=== ccache stats (MinGW) ==="
+          echo "=== ccache stats (MinGW / ${{ matrix.scope }}) ==="
           ccache -s
 
+  # ── 标准 C++ Scope 矩阵：backend-local / gateway-dev × {linux-gcc} ──
   build-linux-stdcxx:
-    name: Build & test (Linux / GCC / standard C++ scopes)
+    name: Build & test (Linux / GCC / standard C++ / ${{ matrix.scope }})
     needs: [classify, light-check]
     if: needs.classify.outputs.run_build == 'true'
     runs-on: ubuntu-latest
@@ -338,9 +375,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ${{ runner.os }}-ccache-ci-stdcxx-${{ github.sha }}
+          key: ${{ runner.os }}-ccache-ci-stdcxx-${{ matrix.scope }}-${{ github.sha }}
           restore-keys: |
-            ${{ runner.os }}-ccache-ci-stdcxx-
+            ${{ runner.os }}-ccache-ci-stdcxx-${{ matrix.scope }}-
 
       - name: Run unified CI pipeline (${{ matrix.scope }} / gcc_64)
         shell: bash
@@ -356,8 +393,9 @@ jobs:
           echo "=== ccache stats (Linux / ${{ matrix.scope }}) ==="
           ccache -s
 
+  # ── 标准 C++ Scope 矩阵：backend-local / gateway-dev × {win-msvc, win-mingw}（笛卡尔积） ──
   build-windows-stdcxx:
-    name: Build & test (Windows / standard C++ scopes)
+    name: Build & test (Windows / standard C++ / ${{ matrix.scope }} / ${{ matrix.platform }})
     needs: [classify, light-check]
     if: needs.classify.outputs.run_build == 'true'
     runs-on: windows-latest
@@ -365,11 +403,12 @@ jobs:
       fail-fast: false
       matrix:
         scope: [backend-local, gateway-dev]
+        platform: [win-msvc, win-mingw]
         include:
           - platform: win-msvc
-            qt_arch: win64_msvc2022_64
+            use_vcvars: 'true'
           - platform: win-mingw
-            qt_arch: win64_mingw_64
+            use_vcvars: 'false'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -381,25 +420,47 @@ jobs:
         shell: bash
         run: choco install -y ccache ninja
 
-      - name: Add MinGW to PATH
-        if: matrix.qt_arch == 'win64_mingw_64'
+      - name: Install MinGW-w64 toolchain (Qt-free Scope 可安装独立 MinGW-w64)
+        if: matrix.platform == 'win-mingw'
         shell: bash
         run: |
-          QT_DIR="${Qt6_DIR:-C:/Qt/6.8.3/mingw_64}"
-          echo "$QT_DIR/../../../Tools/mingw1310_64/bin" >> "$GITHUB_PATH"
-          echo "$QT_DIR/bin" >> "$GITHUB_PATH"
+          set -euo pipefail
+          choco install -y mingw --version=13.1.0
+          echo "C:/tools/mingw64/bin" >> "$GITHUB_PATH"
+
+      - name: Print MinGW toolchain versions (Qt-free win-mingw)
+        if: matrix.platform == 'win-mingw'
+        shell: bash
+        run: |
+          set -euo pipefail
+          where gcc && gcc --version
+          where g++ && g++ --version
+
+      - name: Prepare MSVC 2022 x64 toolchain (win-msvc)
+        if: matrix.use_vcvars == 'true'
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set VS_DIR=%%i
+          if not defined VS_DIR (echo [FAIL] 未找到 VS2022 & exit /b 1)
+          call "%VS_DIR%\VC\Auxiliary\Build\vcvars64.bat"
+          where cl && cl
 
       - name: Restore ccache
         uses: actions/cache@v4
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ${{ runner.os }}-ccache-ci-stdcxx-${{ github.sha }}
+          key: ${{ runner.os }}-ccache-ci-stdcxx-${{ matrix.platform }}-${{ matrix.scope }}-${{ github.sha }}
           restore-keys: |
-            ${{ runner.os }}-ccache-ci-stdcxx-
+            ${{ runner.os }}-ccache-ci-stdcxx-${{ matrix.platform }}-${{ matrix.scope }}-
 
       - name: Run unified CI pipeline (${{ matrix.scope }} / ${{ matrix.platform }})
         shell: cmd
-        run: build.cmd verify --scope ${{ matrix.scope }} --platform ${{ matrix.platform }} --config Release --verbose
+        run: |
+          if "${{ matrix.use_vcvars }}"=="true" (
+            for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set VS_DIR=%%i
+            call "%VS_DIR%\VC\Auxiliary\Build\vcvars64.bat"
+          )
+          build.cmd verify --scope ${{ matrix.scope }} --platform ${{ matrix.platform }} --config Release --verbose
 
       - name: Verify ccache hit rate (Windows / ${{ matrix.platform }} / ${{ matrix.scope }})
         shell: bash
@@ -411,3 +472,119 @@ jobs:
           cmake --build "$BUILD_DIR" --parallel
           echo "=== ccache stats (Windows / ${{ matrix.platform }}) ==="
           ccache -s
+
+  # ── full-platform 矩阵：三平台 release 全流程 ──
+  build-full-platform:
+    name: Release & package (full-platform / ${{ matrix.platform }})
+    needs: [classify, light-check]
+    if: needs.classify.outputs.run_build == 'true'
+    runs-on: ${{ matrix.runs_on }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-gcc
+            runs_on: ubuntu-latest
+          - platform: win-msvc
+            runs_on: windows-latest
+          - platform: win-mingw
+            runs_on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Qt (Linux)
+        if: matrix.platform == 'linux-gcc'
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.HUAYAN_QT_VERSION }}
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          modules: qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
+          cache: true
+
+      - name: Setup Qt (Windows MSVC)
+        if: matrix.platform == 'win-msvc'
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.HUAYAN_QT_VERSION }}
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          modules: qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
+          cache: true
+
+      - name: Setup Qt (Windows MinGW)
+        if: matrix.platform == 'win-mingw'
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.HUAYAN_QT_VERSION }}
+          host: windows
+          target: desktop
+          arch: win64_mingw_64
+          modules: qtserialbus qtserialport qtcharts qt3d qtwebsockets qtwebchannel qtshadertools qtimageformats
+          cache: true
+
+      - name: Install Linux deps
+        if: matrix.platform == 'linux-gcc'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake ccache libgl1-mesa-dev libxcb-cursor0 libxkbcommon-dev ninja-build
+
+      - name: Install Windows deps
+        if: matrix.platform != 'linux-gcc'
+        shell: bash
+        run: choco install -y ccache ninja
+
+      - name: Install MinGW-w64 toolchain (win-mingw 真实安装)
+        if: matrix.platform == 'win-mingw'
+        shell: bash
+        run: |
+          set -euo pipefail
+          choco install -y mingw --version=13.1.0
+          echo "C:/tools/mingw64/bin" >> "$GITHUB_PATH"
+          echo "C:/Qt/6.8.3/mingw_64/bin" >> "$GITHUB_PATH"
+
+      - name: Prepare MSVC 2022 x64 toolchain (win-msvc)
+        if: matrix.platform == 'win-msvc'
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set VS_DIR=%%i
+          if not defined VS_DIR (echo [FAIL] 未找到 VS2022 & exit /b 1)
+          call "%VS_DIR%\VC\Auxiliary\Build\vcvars64.bat"
+          where cl && cl
+
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ runner.os }}-ccache-ci-full-${{ matrix.platform }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-ccache-ci-full-${{ matrix.platform }}-
+
+      - name: Run unified release pipeline (full-platform / ${{ matrix.platform }})
+        if: matrix.platform == 'linux-gcc'
+        shell: bash
+        run: ./build.sh release --scope full-platform --platform linux-gcc --config Release --verbose
+
+      - name: Run unified release pipeline (full-platform / ${{ matrix.platform }})
+        if: matrix.platform != 'linux-gcc'
+        shell: cmd
+        run: |
+          if "${{ matrix.platform }}"=="win-msvc" (
+            for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set VS_DIR=%%i
+            call "%VS_DIR%\VC\Auxiliary\Build\vcvars64.bat"
+          )
+          build.cmd release --scope full-platform --platform ${{ matrix.platform }} --config Release --verbose
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: huayan-full-platform-${{ matrix.platform }}
+          path: build/artifacts
+          if-no-files-found: warn
