@@ -28,8 +28,89 @@ jobs:
           python - <<'PY'
           from pathlib import Path
 
-          path = Path('docs/zh-CN/05-软件设计/业务逻辑引擎详细设计.md')
-          text = path.read_text(encoding='utf-8')
+          root = Path('docs/zh-CN')
+
+          def replace_exact(path: Path, old: str, new: str) -> None:
+              text = path.read_text(encoding='utf-8')
+              count = text.count(old)
+              if count != 1:
+                  raise RuntimeError(f'{path}: expected one occurrence of {old!r}, got {count}')
+              path.write_text(text.replace(old, new, 1), encoding='utf-8')
+
+          def replace_all(path: Path, old: str, new: str, minimum: int = 1) -> None:
+              text = path.read_text(encoding='utf-8')
+              count = text.count(old)
+              if count < minimum:
+                  raise RuntimeError(f'{path}: expected at least {minimum} occurrence(s) of {old!r}, got {count}')
+              path.write_text(text.replace(old, new), encoding='utf-8')
+
+          business = root / '02-产品定义/业务架构总览.md'
+          replace_exact(
+              business,
+              '| 运行执行 | 通过 Runtime 和相关平台能力装载并执行已发布工程和业务逻辑。 | 不替代 PLC/DCS/SIS 的控制和安全责任。 |',
+              '| 运行执行 | 通过 Runtime 和相关平台能力装载已接纳 RuntimePackage，执行其 RuntimeSnapshot 中的工业应用和业务逻辑运行投影。 | 不替代 PLC/DCS/SIS 的控制和安全责任。 |',
+          )
+          replace_exact(
+              business,
+              '- 以版本化发布内容进入 Runtime；',
+              '- 经 Release Baseline 派生为 RuntimeSnapshot 并封装进 RuntimePackage 后进入 Runtime；',
+          )
+          replace_exact(
+              business,
+              '- 现场运行是发布工程的执行路径：Runtime 及平台能力依据批准工程服务授权用户任务，并明确展示业务执行状态和结果。',
+              '- 现场运行是已接纳 RuntimePackage 的执行路径：Runtime 依据其 RuntimeSnapshot 和 Release Baseline 追踪服务授权用户任务，并明确展示业务执行状态和结果。',
+          )
+          replace_exact(
+              business,
+              '| 项目交付 | 项目工程、现场适配、业务逻辑发布版本、版本绑定制品与验收证据。 | 不可追踪手工修改和未受控凭据。 |',
+              '| 项目交付 | 项目工程、现场适配、Release Baseline、RuntimeSnapshot、RuntimePackage 与验收证据。 | 不可追踪手工修改和未受控凭据。 |',
+          )
+
+          designer = root / '04-系统架构/Designer架构.md'
+          replace_exact(
+              designer,
+              '所有页面、模型、数据、绑定、动作、业务逻辑、告警、趋势和发布操作最终转化为应用用例，不由 QML 直接修改深层持久化结构。Designer 消费 ProjectDocument 机器契约但不复制字段事实；业务逻辑定义的物理结构、资产实例化、引用解析和兼容结果由核心/工程端口提供。',
+              '所有页面、模型、数据、绑定、Action、业务逻辑聚合、告警、趋势和发布操作最终转化为应用用例，不由 QML 直接修改深层持久化结构。Designer 消费 ProjectDocument 机器契约但不复制字段事实；业务逻辑聚合的机器投影、资产实例化、引用解析和兼容结果由核心/工程端口提供。',
+          )
+          replace_exact(
+              designer,
+              '- 业务节点不得直接访问协议或私有存储；敏感动作必须进入受控 Action/Adapter 管道。',
+              '- 业务节点不得直接访问协议或私有存储；敏感动作必须进入 Action → Command Request/受控属性写入 → Adapter 正式管道。',
+          )
+
+          runtime = root / '04-系统架构/Runtime架构.md'
+          replace_all(runtime, '业务逻辑发布输入', 'RuntimeSnapshot 中的业务逻辑运行投影')
+          replace_exact(
+              runtime,
+              '- 进程重启从批准制品和配置重建；第一阶段不自动继续中断的业务逻辑运行实例，中断实例必须进入恢复评估或转人工状态，展示中断事实、已完成步骤、最后已知外部结果和处置入口，不得根据未验证内存快照继续执行。已完成的设备动作不能被假定自动撤销；结果未知的敏感动作不得自动重试；第一阶段不存在自动跨进程恢复继续执行。',
+              '- 进程重启从已接纳 RuntimePackage 和受控配置重建；第一阶段不自动继续中断的业务逻辑运行实例，中断实例必须进入恢复评估或转人工状态，展示中断事实、已完成步骤、最后已知外部结果和处置入口，不得根据未验证内存快照继续执行。已完成的设备动作不能被假定自动撤销；结果未知的敏感动作不得自动重试；第一阶段不存在自动跨进程恢复继续执行。',
+          )
+          replace_exact(
+              runtime,
+              '制品与业务逻辑装载、版本兼容、无云运行、运行实例生命周期、顺序/分支/并行/等待、超时重试、人工确认、数据质量、Binding/Rule/Action、告警趋势、越权写入、外部拒绝、结果未知、协议失效、历史故障、恢复回滚、资源稳定性和审计完整性共同构成验收证据。',
+              'RuntimePackage 与业务逻辑运行投影装载、版本兼容、无云运行、运行实例生命周期、顺序/分支/并行/等待、超时重试、人工确认、数据质量、Binding/Rule/Action/Command、告警趋势、越权写入、外部拒绝、结果未知、协议失效、历史故障、恢复回滚、资源稳定性和审计完整性共同构成验收证据。',
+          )
+
+          data = root / '04-系统架构/数据视图.md'
+          replace_exact(
+              data,
+              '本文只冻结事实关系和所有权，不决定业务逻辑定义是内嵌集合、受控引用还是子 Schema，也不决定运行实例和轨迹的数据库或文件结构。',
+              '本文只冻结事实关系和所有权，不决定 Industrial Application Definition / Instance 中业务逻辑聚合采用内嵌集合、受控引用还是子 Schema，也不决定运行实例和轨迹的数据库或文件结构。',
+          )
+          replace_exact(
+              data,
+              '3. 业务逻辑执行只消费已批准发布输入和受控运行数据，不在运行期静默改变定义。',
+              '3. 业务逻辑执行只消费已接纳 RuntimePackage 中的 RuntimeSnapshot 和受控运行数据，不在运行期静默改变定义。',
+          )
+          replace_exact(
+              data,
+              '模板实例化后形成工程内业务逻辑定义，并保留来源和版本追踪；模板升级不得静默修改已经发布的工程定义。',
+              '模板实例化后形成 Industrial Application Instance 中的业务逻辑聚合，并保留来源和版本追踪；模板升级不得静默修改已经发布的工程实例。',
+          )
+          replace_all(data, '业务逻辑发布输入', 'RuntimeSnapshot 中的业务逻辑运行投影')
+          replace_all(data, '业务逻辑定义、运行实例', '业务逻辑聚合、运行实例')
+
+          logic = root / '05-软件设计/业务逻辑引擎详细设计.md'
           replacements = {
               '- 设备动作继续通过 Action 和 Adapter 执行；':
               '- 设备动作继续通过 Action → Command Request/受控属性写入 → Adapter 执行；',
@@ -47,10 +128,7 @@ jobs:
               '5. 对 Action 节点建立 Action Request/Execution；Invoke Command 继续形成 Command Request，受控属性写入进入独立写入生命周期。',
           }
           for old, new in replacements.items():
-              if text.count(old) != 1:
-                  raise RuntimeError(f'expected exactly one occurrence: {old!r}')
-              text = text.replace(old, new, 1)
-          path.write_text(text, encoding='utf-8')
+              replace_exact(logic, old, new)
           PY
 
       - name: Audit residual terminology
@@ -89,6 +167,8 @@ jobs:
               'Runtime 以只读方式装载发布工程',
               '已批准的工程/制品引用、业务逻辑发布输入',
               '装载并执行已发布工程',
+              '发布工程的执行路径',
+              '进程重启从批准制品和配置重建',
           ]
           failures = []
           for path in files:
@@ -98,6 +178,19 @@ jobs:
                       failures.append(f'{path}: {term}')
           if failures:
               raise RuntimeError('residual ambiguous wording:\n' + '\n'.join(failures))
+
+          required = {
+              'docs/zh-CN/02-产品定义/业务架构总览.md': ['Release Baseline', 'RuntimeSnapshot', 'RuntimePackage'],
+              'docs/zh-CN/04-系统架构/Designer架构.md': ['Action → Command Request/受控属性写入 → Adapter'],
+              'docs/zh-CN/04-系统架构/Runtime架构.md': ['已接纳 RuntimePackage', 'Command Request', '独立写入生命周期'],
+              'docs/zh-CN/04-系统架构/数据视图.md': ['Industrial Application Instance 中的业务逻辑聚合', 'RuntimeSnapshot 中的业务逻辑运行投影'],
+              'docs/zh-CN/05-软件设计/业务逻辑引擎详细设计.md': ['Action Request/Execution', 'Command Request', 'RuntimeSnapshot / RuntimePackage'],
+          }
+          for name, terms in required.items():
+              text = Path(name).read_text(encoding='utf-8')
+              missing = [term for term in terms if term not in text]
+              if missing:
+                  raise RuntimeError(f'{name}: required terms missing: {missing}')
           PY
 
       - name: Refresh ledger and validate
