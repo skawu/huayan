@@ -25,7 +25,7 @@ source_commit: null
 supersedes:
   - HY-ARCH-MODEL-001
   - HY-ARCH-MODEL-LANDING-001
-trace_links: ["#1203", "#1204", "#1205"]
+trace_links: ["#1203", "#1204", "#1205", "#1208"]
 generated_from: null
 ---
 
@@ -379,10 +379,14 @@ Huayan 模型体系由五个组成部分构成。五者不是简单线性层级�
 ```text
 本体概念
 → 通过显式映射分类或解释
-→ 对象类型 / 能力 / Relation / 资产
+→ 对象类型 / 能力 / 资产及其他概念型模型元素
+
+本体语义关系
+→ 通过显式映射解释关系语义
+→ Relation Definition / Relation Role 及其他关系型模型元素
 ```
 
-本体概念不等于对象类型，本体关系不等于 Part 或 Relation，本体推断不等于工程配置或运行事实。
+本体概念不等于对象类型，本体语义关系不等于 Part 或 Relation，本体推断不等于工程配置或运行事实。
 
 ## 4.5 模型与外部系统关系
 
@@ -409,7 +413,8 @@ Huayan 模型体系由五个组成部分构成。五者不是简单线性层级�
 | 本体概念与 Huayan 模型元素的映射 | 语义映射定义 |
 | 本体内推断规则 | 所属本体定义 |
 | 独立推断规则 | 所属受控语义规则集 |
-| 推断结论和证据 | 派生知识事实 |
+| 尚未确认的推断结论和证据 | 候选派生知识 |
+| 经批准的推断结论和确认记录 | 已确认知识 |
 | 发布修订、依赖锁和目标配置 | 发布基线 |
 | 当前值、状态、事件、执行、告警和诊断 | 运行事实 |
 | 历史值、事件、执行轨迹和历史告警 | 运行历史 |
@@ -1162,13 +1167,13 @@ Command Request 表示调用意图，不表示对象已接受责任。请求至�
 ├──→ Rejected [终结]
 └──→ Accepted
      └──→ InProgress
-├──→ Succeeded [终结]
-├──→ Failed [终结]
-├──→ Cancelled [终结]
-└──→ OutcomeUnknown
-     ├──⇢ Succeeded [终结]
-     ├──⇢ Failed [终结]
-     └──⇢ Cancelled [终结]
+          ├──→ Succeeded [终结]
+          ├──→ Failed [终结]
+          ├──→ Cancelled [终结]
+          └──→ OutcomeUnknown
+               ├──⇢ Succeeded [终结]
+               ├──⇢ Failed [终结]
+               └──⇢ Cancelled [终结]
 ```
 
 Rejected 表示未承担执行责任；Failed 表示已接受后明确失败；Accepted 不等于 Succeeded；调用者等待超时不等于失败；取消请求不等于已取消。
@@ -1626,11 +1631,13 @@ Alarm Instance 是运行事实，至少关联告警定义版本、对象或应�
 
 工程目录和资源树用于组织内容，不自动建立对象 Part、Relation、页面导航或运行关系。具有业务语义的结构必须通过正式模型元素表达。
 
-## 15.4 草稿、有效基线和发布候选
+## 15.4 草稿与有效工程基线
 
 草稿可以存在未完成配置、未解析引用、不满足能力要求、暂时校验失败和尚未锁定版本。
 
-进入 Effective Baseline、Release Candidate 或 Release Baseline 前，所有适用 Blocker 和 Error 必须关闭，所有必需引用和版本必须解析，所有必需绑定必须 Resolved。
+工程修订进入 Validated 或 Effective 前，所有适用 Blocker 和 Error 必须关闭，所有必需引用和版本必须解析，所有必需绑定必须 Resolved。
+
+Release Candidate 和 Release Baseline 由第 17 章基于 Effective Engineering Baseline 独立形成，不属于工程模型状态。
 
 ## 15.5 工程绑定和发现
 
@@ -2233,7 +2240,7 @@ Concept 不得直接映射为 Relation Definition。只有当某种关系在 Hua
 - 结论；
 - 证据链；
 - 确定性或可信状态；
-- 是否经过工程确认；
+- 确认状态、确认主体、确认时间和确认依据；
 - 失效条件。
 
 推断结果不得自动成为对象类型、对象实例、工程绑定或运行事实。
@@ -2364,7 +2371,7 @@ Template 后续升级不自动改变用户工程。
 ```text
 导入或创建本体定义
 → 建立 Concept 和 Semantic Relation
-→ 映射对象类型、能力、Relation 和资产
+→ 分别将 Concept 映射到概念型模型元素、将 Semantic Relation 映射到关系型模型元素
 → 记录等价程度和不可映射语义
 → 校验并形成有效本体版本
 → 工程锁定语义上下文
@@ -2545,6 +2552,10 @@ OWL、RDF 和 SKOS 可以作为本体与语义知识的外部交换或技术投�
 | CAP-RUN-001 | 定义符合性、实例符合性、运行可用性和就绪性必须分离 | 13.8.7 | CAP/RT |
 | CAP-AUTH-001 | 能力符合性不授予权限，也不证明当前操作安全 | 13.8.7 | CAP/SEC |
 | APP-BIND-001 | 动态发现只形成 Candidate，必需绑定在有效应用中必须 Resolved | 14.3 | APP/ENG |
+| APP-BIND-002 | 工程绑定解析状态与运行可用性必须分离 | 14.3 | APP/ENG/RT |
+| APP-CONN-002 | Data Connection 方向与值形成方式必须分轴表达 | 14.4.4 | APP/TYPE |
+| APP-INTERACT-001 | 组件产生业务影响的操作必须通过 Action | 14.5.4 | APP/OBJ |
+| ENG-LIFE-001 | 工程修订生命周期不得包含 Release Candidate 或 Release Baseline | 7.2、15.4、17.1 | ENG/PUB |
 | APP-CONN-001 | Data Connection 不得等同于 Relation、页面连线或协议地址 | 14.4.1 | APP |
 | APP-REF-001 | 对象成员端点必须解析到实例、成员身份和版本 | 14.4.3 | APP |
 | APP-AUTH-001 | 数据权威和冲突策略必须显式，禁止未声明的最后到达者获胜 | 14.4.4 | APP |
@@ -2593,6 +2604,8 @@ OWL、RDF 和 SKOS 可以作为本体与语义知识的外部交换或技术投�
 | ONT-CORE-001 | 本体不得建立第二套工业对象成员语义 | 21.1～21.5 | ONT/OBJ |
 | ONT-ID-001 | 概念名称和外部 IRI 不得代替 Huayan 稳定概念身份 | 21.3、23.7 | ONT |
 | ONT-MAP-001 | 本体与模型映射必须显式、版本化并保留不可映射语义 | 21.5 | ONT/EXT |
+| ONT-MAP-002 | Concept 与 Semantic Relation 必须分别映射概念型和关系型模型元素 | 21.5 | ONT/EXT |
+| ONT-KNOW-001 | 知识定义事实、候选派生知识和已确认知识必须分层 | 7.4、21.7 | ONT/ENG |
 | ONT-INFER-001 | 推断结果属于派生知识，不得直接修改有效工程 | 21.7 | ONT/ENG |
 | ONT-OWA-001 | 本体开放世界推断不得替代工程失败关闭校验 | 21.8 | ONT/ENG |
 | ONT-RUN-001 | 知识投影不得形成第二套高频运行历史 | 21.10 | ONT/RT |

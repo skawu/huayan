@@ -21,9 +21,9 @@ review_due: 2027-02-03
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: HY-ARCH-MODEL-DESIGN-001
-source_commit: d1b30625fba0f1f7e2ab448bbc886151489ef043
+source_commit: null
 supersedes: []
-trace_links: ["#1203", "#1204", "#1205"]
+trace_links: ["#1203", "#1204", "#1205", "#1208"]
 generated_from: null
 ---
 
@@ -45,7 +45,7 @@ generated_from: null
 
 本文只提供结构化摘要，不形成独立模型语义。发生歧义时，以《Huayan 模型体系设计》正文为准。
 
-0.12 已完成内部全量复审和外部系统性复审。思维导图与统一正文同步冻结，不再因非阻塞实现建议继续修改。
+0.13 已完成一致性复审。思维导图与统一正文同步生效，不再因非阻塞易读性或实现建议继续修改。
 
 # Huayan 模型体系设计
 
@@ -126,7 +126,8 @@ generated_from: null
 - 对象语义 → 页面与 Component
 - 对象事实与应用结果 → 告警、趋势、历史和诊断
 - 模型、能力和本体 → Component / Kit / Template / AssetPackage → 工程
-- 本体 Concept → 显式映射 → 对象类型 / 能力 / Relation / 资产
+- Concept → 显式映射 → 对象类型 / 能力 / 资产等概念型元素
+- Semantic Relation → 显式映射 → Relation Definition / Relation Role 等关系型元素
 - 外部标准与协议 → 显式映射 → Huayan 模型语义
 
 ### 5. 事实所有权
@@ -134,10 +135,12 @@ generated_from: null
 - 对象成员定义 → Object Type Definition
 - 能力语义 → Capability Definition
 - 对象实例和配置 → Engineering Project
-- 应用角色、连接、页面、行为和监测 → Application Definition / Instance
+- 可复用应用结构 → Industrial Application Definition
+- 对象分配、成员绑定和工程特定配置 → Industrial Application Instance
 - 本体概念和语义关系 → Ontology Definition
 - 本体与模型映射 → Semantic Mapping Definition
-- 推断结论 → Derived Knowledge Fact
+- 未确认推断结论 → Candidate Derived Knowledge
+- 经批准推断结论 → Confirmed Knowledge
 - 工程身份与修订 → Engineering Project
 - 资产封装 → Asset and Reuse Model
 - 发布锁定 → Release Baseline
@@ -188,13 +191,15 @@ generated_from: null
   - Activated
   - Deactivated
   - Rolled Back / Replaced
-- Knowledge
-  - Ontology / Mapping / Rule Version
-  - Candidate
+- Knowledge Definition
+  - Draft
   - Effective
   - Deprecated
   - Retired
-  - Derived Result / Invalidated Result
+- Derived Knowledge
+  - Candidate
+  - Confirmed
+  - Invalidated
 
 ### 8. 模型体系边界
 
@@ -418,7 +423,7 @@ generated_from: null
 - Ontology and Semantic Mapping Reference
 - Asset Reference
 - Validation Summary
-- Draft / Effective / Release Candidate
+- Draft / Validated / Effective / Superseded / Archived
 - Discovery Produces Candidate Only
 - Workspace Sidecar
 - Offline / Online Same Semantics
@@ -512,7 +517,7 @@ generated_from: null
 - Ontology ↔ Huayan Model Mapping
 - External Standard ↔ Ontology Mapping
 - Inference Rule
-- Inference Result
+- Candidate Inference Result / Confirmed Knowledge
 - Open World vs Engineering Fail-Closed
 - Engineering Semantic Context
 - Runtime Knowledge Projection

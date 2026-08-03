@@ -23,7 +23,7 @@ retention_class: product-lifecycle
 source_doc_id: null
 source_commit: null
 supersedes: []
-trace_links: ["#932", "#942", "#994", "#996", "#1149", "#1148", "#1203", "#1204", "#1205"]
+trace_links: ["#932", "#942", "#994", "#996", "#1149", "#1148", "#1203", "#1204", "#1205", "#1208"]
 generated_from: null
 ---
 
@@ -135,7 +135,7 @@ generated_from: null
 - [安全合规](../08-安全合规/README.md)
 - [测试验收](../10-测试验收/README.md)
 - GitHub Issue #942、#994、#1149、#1148、#1203、#1205
-- GitHub PR #1204
+- GitHub PR #1204、#1208
 
 ## 修订记录
 

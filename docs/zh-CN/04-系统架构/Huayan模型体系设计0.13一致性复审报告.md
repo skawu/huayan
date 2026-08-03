@@ -23,7 +23,7 @@ retention_class: product-lifecycle
 source_doc_id: HY-ARCH-MODEL-DESIGN-001
 source_commit: null
 supersedes: []
-trace_links: ["#1205"]
+trace_links: ["#1205", "#1208"]
 generated_from: null
 ---
 
@@ -83,6 +83,8 @@ generated_from: null
 ## 范围控制验证
 
 0.13 未新增核心模型、未改变事实源总体结构、未引入代码、Schema、进程、线程、服务部署或实现计划。修订仅涉及规范一致性、分类轴分离、状态边界和生效措辞。
+
+主文档、思维导图、ADR-HY-009 和系统架构入口已同步；Command 分支图、工程模型章节、产品流程和核心不变量经过交叉复核，未保留相互矛盾的旧表述。
 
 ## 复审结论
 
