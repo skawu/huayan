@@ -325,13 +325,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # install-qt-action 会把 Qt Kit 的 MinGW 置于此路径并写入环境变量
+          # install-qt-action 将 Qt6_DIR 指向 <qt>/mingw_64/lib/cmake/Qt6，
+          # 其工具链 bin 位于 <qt>/mingw_64/bin（随 runner 实际安装路径变化，
+          # 不可硬编码 C:/Qt）。仅将 Qt Kit 自带 MinGW 加入 PATH（不引入 Chocolatey MinGW）。
           echo "Qt6_DIR=$Qt6_DIR"
           echo "CMAKE_PREFIX_PATH=$CMAKE_PREFIX_PATH"
-          # 仅将 Qt Kit 自带 MinGW 加入 PATH（不引入任何 Chocolatey MinGW）
-          echo "C:/Qt/6.8.3/mingw_64/bin" >> "$GITHUB_PATH"
-          where gcc && gcc --version
-          where g++ && g++ --version
+          MINGW_BIN="$(dirname "$(dirname "$Qt6_DIR")")/bin"
+          echo "MINGW_BIN=$MINGW_BIN"
+          echo "$MINGW_BIN" >> "$GITHUB_PATH"
+          "$MINGW_BIN/gcc.exe" --version
+          "$MINGW_BIN/g++.exe" --version
 
       - name: Run unified CI pipeline (${{ matrix.scope }} / mingw_64)
         shell: cmd

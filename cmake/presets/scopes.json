@@ -11,7 +11,8 @@
       "hidden": true,
       "description": "仅 Runtime 产品（Qt required）。",
       "cacheVariables": {
-        "HUAYAN_SCOPE": "runtime-minimal"
+        "HUAYAN_SCOPE": "runtime-minimal",
+        "HUAYAN_BUILD_MQTT": "ON"
       }
     },
     {
@@ -19,7 +20,8 @@
       "hidden": true,
       "description": "仅 Designer 产品（Qt required）。",
       "cacheVariables": {
-        "HUAYAN_SCOPE": "designer"
+        "HUAYAN_SCOPE": "designer",
+        "HUAYAN_BUILD_MQTT": "ON"
       }
     },
     {
@@ -27,7 +29,8 @@
       "hidden": true,
       "description": "Designer + Runtime 桌面核心（Qt required）。",
       "cacheVariables": {
-        "HUAYAN_SCOPE": "desktop-core"
+        "HUAYAN_SCOPE": "desktop-core",
+        "HUAYAN_BUILD_MQTT": "ON"
       }
     },
     {
@@ -51,7 +54,8 @@
       "hidden": true,
       "description": "全平台：Designer + Runtime + 后台服务 + 网关（Qt mixed）。",
       "cacheVariables": {
-        "HUAYAN_SCOPE": "full-platform"
+        "HUAYAN_SCOPE": "full-platform",
+        "HUAYAN_BUILD_MQTT": "ON"
       }
     }
   ]

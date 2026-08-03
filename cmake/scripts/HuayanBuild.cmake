@@ -318,6 +318,7 @@ function(huayan_stage_test_inventory)
     message(NOTICE "  Scope=${HUAYAN_SCOPE} Action=${HUAYAN_ACTION} CTest 总用例数=${_total}")
 
     # 各标签的用例数量（依据 huayan_test_label_summary 生成的 label 维度）。
+    set(_per_label_block "")
     set(_labels unit contract integration boundary smoke benchmark thirdparty)
     foreach(_l IN LISTS _labels)
         execute_process(
@@ -330,15 +331,20 @@ function(huayan_stage_test_inventory)
         if(_l_rc EQUAL 0)
             string(REGEX MATCH "Total Tests: ([0-9]+)" _lm "${_l_out}")
             if(_lm)
-                message(NOTICE "    label[${_l}] = ${CMAKE_MATCH_1}")
+                set(_l_n "${CMAKE_MATCH_1}")
+                message(NOTICE "    label[${_l}] = ${_l_n}")
+                string(APPEND _per_label_block "label[${_l}] = ${_l_n}\n")
             endif()
         endif()
     endforeach()
 
     # 当前 Action 要求的必需标签：dev 必需 unit；verify/release 必需 unit + contract。
     set(_required_labels unit)
+    # 注：contract 标签仅部分 Scope 提供，迁移阶段不强制为「必需」，避免误杀
+    # 仅有 unit/integration/boundary 的 Scope。verify/release 的「深度」要求改为：
+    # 至少存在一种高于 unit 的验证标签（contract/integration/boundary/smoke 之一）。
     if(HUAYAN_ACTION STREQUAL "verify" OR HUAYAN_ACTION STREQUAL "release")
-        list(APPEND _required_labels contract)
+        list(APPEND _required_labels huayan_higher_level)
     endif()
 
     set(_missing_required OFF)
@@ -357,6 +363,18 @@ function(huayan_stage_test_inventory)
         set(_rl_n 0)
         if(_rlm)
             set(_rl_n "${CMAKE_MATCH_1}")
+        endif()
+        if(_rl STREQUAL "huayan_higher_level")
+            # 虚拟标签：contract+integration+boundary+smoke 任一存在即满足
+            foreach(_hl IN ITEMS contract integration boundary smoke)
+                string(REGEX MATCH "label\\[${_hl}\\] = ([0-9]+)" _hlm "${_per_label_block}")
+                if(_hlm)
+                    math(EXPR _rl_n "${_rl_n} + ${CMAKE_MATCH_1}")
+                endif()
+            endforeach()
+            if(_rl_n GREATER 0)
+                message(NOTICE "  [OK] 高于 unit 的验证标签合计 ${_rl_n}（contract/integration/boundary/smoke）")
+            endif()
         endif()
         if(_rl_n EQUAL 0 AND NOT _allow_empty)
             message(NOTICE "  [FAIL] 必需标签 '${_rl}' 匹配数为 0（Action=${HUAYAN_ACTION}）")
