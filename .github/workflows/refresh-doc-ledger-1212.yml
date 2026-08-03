@@ -1,0 +1,53 @@
+name: Refresh documentation ledger 1212
+
+on:
+  pull_request:
+    branches:
+      - main
+    types: [synchronize, reopened]
+    paths:
+      - .github/workflows/refresh-doc-ledger-1212.yml
+      - AGENTS.md
+      - .agents/README.md
+      - docs/README.md
+      - docs/zh-CN/README.md
+
+permissions:
+  contents: write
+
+jobs:
+  refresh:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@v4
+        with:
+          ref: docs/1212-agent-reading-path
+          fetch-depth: 0
+
+      - name: Refresh controlled documentation ledger
+        shell: bash
+        run: |
+          python tools/docs/inventory.py \
+            --refresh-ledger \
+            --tracking-issue "#1209" \
+            --new-reason "文档体系产品表达终验、模型基线纠正与专业阅读入口更新后的受控资产登记"
+
+      - name: Validate documentation and ledger
+        shell: bash
+        run: |
+          python -m unittest discover -s tools/docs -p "test_*.py"
+          python tools/docs/render_control_header.py --check
+          python tools/docs/validate_docs.py --changed-base origin/main --strict-legacy
+          python tools/docs/inventory.py --check-ledger
+
+      - name: Commit refreshed ledger and remove temporary workflow
+        shell: bash
+        run: |
+          git config user.name "huayan-doc-governance[bot]"
+          git config user.email "huayan-doc-governance[bot]@users.noreply.github.com"
+          git rm .github/workflows/refresh-doc-ledger-1212.yml
+          git add .github/documentation-restructuring
+          git commit -m "docs(validation): 刷新终验后的文档资产台账"
+          git push origin HEAD:docs/1212-agent-reading-path
