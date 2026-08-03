@@ -399,6 +399,10 @@ jobs:
     needs: [classify, light-check]
     if: needs.classify.outputs.run_build == 'true'
     runs-on: windows-latest
+    env:
+      # rapidjson vendored 旧版在 GCC 15 下把 template-body 警告升级为错误，
+      # 本机基线 GCC（11/12/13）不触发；仅 Windows MinGW（choco 拉到 GCC 15）需要容忍。
+      CMAKE_CXX_FLAGS: -Wno-error=template-body
     strategy:
       fail-fast: false
       matrix:
@@ -414,6 +418,12 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
+
+      - name: Prepare MSVC 2022 x64 toolchain (job 级持久化)
+        if: matrix.use_vcvars == 'true'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
 
       # 标准 C++ Scope（backend-local / gateway-dev）不依赖 Qt，跳过 Qt 下载以加速。
       - name: Install dependencies
@@ -435,15 +445,6 @@ jobs:
           set -euo pipefail
           where gcc && gcc --version
           where g++ && g++ --version
-
-      - name: Prepare MSVC 2022 x64 toolchain (win-msvc)
-        if: matrix.use_vcvars == 'true'
-        shell: cmd
-        run: |
-          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set VS_DIR=%%i
-          if not defined VS_DIR (echo [FAIL] 未找到 VS2022 & exit /b 1)
-          call "%VS_DIR%\VC\Auxiliary\Build\vcvars64.bat"
-          where cl && cl
 
       - name: Restore ccache
         uses: actions/cache@v4
@@ -479,6 +480,10 @@ jobs:
     needs: [classify, light-check]
     if: needs.classify.outputs.run_build == 'true'
     runs-on: ${{ matrix.runs_on }}
+    env:
+      # rapidjson vendored 旧版在 GCC 15 下把 template-body 警告升级为错误；
+      # 仅 Windows MinGW（choco 拉到 GCC 15）需要容忍，其他平台无影响。
+      CMAKE_CXX_FLAGS: -Wno-error=template-body
     strategy:
       fail-fast: false
       matrix:
@@ -548,16 +553,17 @@ jobs:
           set -euo pipefail
           choco install -y mingw --version=13.1.0
           echo "C:/tools/mingw64/bin" >> "$GITHUB_PATH"
-          echo "C:/Qt/6.8.3/mingw_64/bin" >> "$GITHUB_PATH"
+          # Qt Kit 的 MinGW bin：由 Qt6_DIR 推导（install-qt-action 设置的 Qt6_DIR
+          # 指向 <qt>/mingw_64/lib/cmake/Qt6），其 bin 位于 <qt>/mingw_64/bin。
+          MINGW_BIN="$(dirname "$(dirname "$Qt6_DIR")")/bin"
+          echo "MINGW_BIN=$MINGW_BIN"
+          echo "$MINGW_BIN" >> "$GITHUB_PATH"
 
-      - name: Prepare MSVC 2022 x64 toolchain (win-msvc)
+      - name: Prepare MSVC 2022 x64 toolchain (win-msvc, job 级持久化)
         if: matrix.platform == 'win-msvc'
-        shell: cmd
-        run: |
-          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set VS_DIR=%%i
-          if not defined VS_DIR (echo [FAIL] 未找到 VS2022 & exit /b 1)
-          call "%VS_DIR%\VC\Auxiliary\Build\vcvars64.bat"
-          where cl && cl
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
 
       - name: Restore ccache
         uses: actions/cache@v4
