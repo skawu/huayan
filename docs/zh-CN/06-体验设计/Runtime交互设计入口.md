@@ -9,7 +9,7 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "1.1"
+document_revision: "1.2"
 product_baseline: all
 owner: ux-owner
 reviewers:
@@ -18,9 +18,9 @@ reviewers:
   - software-design-owner
   - qa-owner
 approver: project-owner
-approved_on: 2026-07-31
-effective_on: 2026-07-31
-last_reviewed: 2026-07-30
+approved_on: 2026-08-03
+effective_on: 2026-08-03
+last_reviewed: 2026-08-03
 review_due: 2027-01-29
 classification: internal
 retention_class: product-lifecycle
@@ -28,6 +28,8 @@ source_doc_id: null
 source_commit: null
 supersedes: []
 trace_links:
+  - "#1209"
+  - "#1214"
   - "#930"
   - "#1041"
   - "#1148"
@@ -39,11 +41,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-UX-RT-001 | 1.1 | 已生效 | Huayan 全生命周期 |
+| HY-UX-RT-001 | 1.2 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 体验设计负责人 | 项目负责人 | 2026-07-31 | 2026-07-30 |
+| 体验设计负责人 | 项目负责人 | 2026-08-03 | 2026-08-03 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -75,9 +77,9 @@ Runtime 的价值不仅是展示“成功/失败”，还必须解释业务正�
 
 ## 启动与装载
 
-启动过程展示版本、工程/配置修订、业务逻辑发布内容和装载阶段。Schema、引用、资产、业务节点、依赖或兼容失败时失败关闭，保留可定位诊断；窗口出现或进程存在不等于运行就绪。
+启动过程展示 RuntimePackage、RuntimeSnapshot、Release Baseline/工程修订追踪、部署配置和装载/接纳/激活阶段。完整性、引用、资产、业务节点、依赖或兼容失败时失败关闭；窗口出现或进程存在不等于运行就绪。
 
-业务逻辑发布输入未验证、版本不兼容或存在未知节点时，不得降级为部分运行或隐式跳过。
+RuntimePackage 中的业务逻辑运行投影未验证、版本不兼容或存在未知节点时，不得降级为部分运行或隐式跳过；Runtime 不得直接读取可变工程补齐内容。
 
 ## 业务操作入口
 
@@ -168,7 +170,7 @@ Runtime 的价值不仅是展示“成功/失败”，还必须解释业务正�
 
 ## 受控动作
 
-动作交互按顺序呈现用户/权限、对象、目标值/影响、确认、Runtime/Backend 判定、外部联锁结果、执行结果和审计。业务逻辑中的动作同样进入完整 Action/Adapter 管道，不允许无限重试或从 QML 直连设备/协议。
+动作交互按顺序呈现 Action Request/Execution、用户/权限、对象、目标值/影响和确认。Invoke Command Action 必须继续呈现 Command Request、Command 接受/拒绝、Command Execution/Result；Controlled Property Write 呈现独立写入生命周期；随后展示 Adapter 映射、外部联锁、Action Result 和审计。QML 不得直连设备/协议。
 
 必须区分：
 
@@ -239,5 +241,6 @@ Runtime 的价值不仅是展示“成功/失败”，还必须解释业务正�
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.2 | 2026-08-03 | 对齐 RuntimePackage 装载与 Action/Command 结果交互 | 体验设计负责人 | 项目负责人 |
 | 1.1 | 2026-07-30 | 增加业务操作、业务逻辑运行实例、原因解释和处置交互 | 体验设计负责人 | 项目负责人（已通过） |
 | 1.0 | 2026-07-29 | 建立 Runtime 状态、动作与诊断交互入口 | 体验设计负责人 | 项目负责人 |

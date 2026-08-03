@@ -9,21 +9,21 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "1.1"
+document_revision: "1.2"
 product_baseline: all
 owner: architecture-owner
 reviewers: [requirements-owner, software-design-owner, security-compliance-owner, operations-owner, qa-owner]
 approver: project-owner
-approved_on: 2026-07-31
-effective_on: 2026-07-31
-last_reviewed: 2026-07-30
+approved_on: 2026-08-03
+effective_on: 2026-08-03
+last_reviewed: 2026-08-03
 review_due: 2027-01-29
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: null
 source_commit: null
 supersedes: []
-trace_links: ["#930", "#942", "#996", "#1148"]
+trace_links: ["#930", "#942", "#996", "#1148", "#1209", "#1214"]
 generated_from: null
 ---
 
@@ -32,11 +32,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-ARCH-RT-001 | 1.1 | 已生效 | Huayan 全生命周期 |
+| HY-ARCH-RT-001 | 1.2 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 2026-07-31 | 2026-07-30 |
+| 架构负责人 | 项目负责人 | 2026-08-03 | 2026-08-03 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -73,16 +73,16 @@ Runtime 是已发布工业应用的运行宿主与用户交互入口之一。它
 
 ## 输入与输出
 
-- 输入：已批准的工程/制品引用、业务逻辑发布输入、版本与兼容结果、受控配置、外部数据与质量、用户或系统请求。
+- 输入：已接纳 RuntimePackage 及其 RuntimeSnapshot、Release Baseline/工程修订追踪、受控部署配置、外部数据与质量、用户或系统 Action Request。
 - 输出：工程运行状态、业务逻辑运行实例状态、当前步骤、等待与结果、绑定结果、告警/趋势/诊断、动作结果、历史写入和审计关联。
 - 工程事实与运行状态分离：Runtime 不把实时值、业务逻辑运行实例、执行轨迹或临时诊断写回为工程定义；需要持久化的变更必须回到受控工程和发布链。
 
 ## 启动与装载
 
-1. 核验制品身份、完整性、工程版本、业务逻辑发布输入、依赖、配置边界和兼容结果。
+1. 核验 RuntimePackage 身份、完整性、其 RuntimeSnapshot、Release Baseline、工程修订追踪、锁定依赖、配置边界和兼容结果。
 2. 失败时停止装载并给出可分类、可定位结果，不回退到未知工程或隐式默认路径。
-3. 建立工程运行上下文、业务逻辑计划、Binding、监测和 Adapter 配置，再启动批准能力。
-4. 业务逻辑发布输入必须不可变、版本绑定且与工程修订可追踪；未验证脚本、QML 或动态库不得作为默认运行内容。
+3. 从 RuntimeSnapshot 建立工程运行上下文、业务逻辑运行计划、Binding、监测和 Adapter 配置，再启动批准能力；不得回读可变 ProjectDocument 补齐语义。
+4. 业务逻辑运行计划必须是 RuntimeSnapshot 内部不可变投影，并随 RuntimePackage 版本绑定、可追溯 Release Baseline 和工程修订；不得形成独立旁路包。
 5. 形成版本、工程摘要、业务逻辑摘要、配置、启动结果和诊断证据。
 6. 无云、无外部 AI 和外部网络受限时，批准的现场核心路径仍可运行。
 
@@ -119,7 +119,7 @@ Runtime 前端通过受控查询端口获取业务逻辑运行投影，至少能
 
 ## 数据与事件协作
 
-外部数据经 Adapter 进入受控运行边界，保留来源、时间、质量和错误状态；binding 将运行值映射到工程对象；Event/Rule 提供触发和条件；engine 创建并推进业务逻辑运行实例；Action 协调受控请求；monitor 管理告警、实时趋势、业务状态投影和诊断；history 与 audit 保存长期事实。
+外部数据经 Adapter 进入受控运行边界，保留来源、时间、质量和错误状态；binding 将运行值映射到工程对象；Event/Rule 提供触发和条件；engine 创建并推进业务逻辑运行实例；Action 协调受控请求。Invoke Command Action 形成 Command Request 并跟踪 Command Execution/Result，受控属性写入使用独立写入生命周期，Adapter 只映射已经解析的 Command 或写入；monitor、history 与 audit 保持各自事实。
 
 业务逻辑引擎组合这些能力，不复制其事实或建立第二套动作、协议、告警、历史和审计体系。用户请求必须得到接受、拒绝、失败、超时、未知或完成等明确最终结果，不以 UI 点击或发送成功等同设备动作完成。
 
@@ -182,5 +182,6 @@ IEC 61499 不作为业务逻辑引擎默认执行机制。现有相关实现和�
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.2 | 2026-08-03 | 明确生产 RuntimePackage 装载及 Action/Command 执行链 | 架构负责人 | 项目负责人 |
 | 1.1 | 2026-07-30 | 增加业务逻辑引擎运行实例、前端投影、执行和控制边界 | 架构负责人 | 项目负责人（已通过） |
 | 1.0 | 2026-07-29 | 建立 Runtime 装载、执行、监测、外部控制与迁移边界 | 架构负责人 | 项目负责人 |

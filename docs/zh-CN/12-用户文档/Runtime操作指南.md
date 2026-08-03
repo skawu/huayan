@@ -9,7 +9,7 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "1.0"
+document_revision: "1.1"
 product_baseline: all
 owner: user-documentation-owner
 reviewers:
@@ -18,9 +18,9 @@ reviewers:
   - qa-owner
   - operations-owner
 approver: project-owner
-approved_on: 2026-07-29
-effective_on: 2026-07-29
-last_reviewed: 2026-07-29
+approved_on: 2026-08-03
+effective_on: 2026-08-03
+last_reviewed: 2026-08-03
 review_due: 2027-01-29
 classification: internal
 retention_class: product-lifecycle
@@ -28,6 +28,8 @@ source_doc_id: null
 source_commit: null
 supersedes: []
 trace_links:
+  - "#1209"
+  - "#1214"
   - "#930"
   - "#1039"
 generated_from: null
@@ -38,20 +40,20 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-USER-RT-001 | 1.0 | 已生效 | Huayan 全生命周期 |
+| HY-USER-RT-001 | 1.1 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 用户文档负责人 | 项目负责人 | 2026-07-29 | 2026-07-29 |
+| 用户文档负责人 | 项目负责人 | 2026-08-03 | 2026-08-03 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
 
-指导运行操作员在批准版本和部署边界内装载工程、观察状态、诊断异常并执行获授权动作。
+指导运行操作员在批准版本和部署边界内装载已接纳 RuntimePackage、观察状态、诊断异常并执行获授权 Action/Command。
 
 ## 适用范围
 
-覆盖 Runtime 启动前检查、工程装载、运行状态、数据/绑定/动作/规则/告警/趋势协作、诊断、恢复和退出。
+覆盖 Runtime 启动前检查、RuntimePackage 装载与接纳、运行状态、数据/Binding/Action/Command/规则/告警/趋势协作、诊断、恢复和退出。
 
 ## 目标读者
 
@@ -59,13 +61,13 @@ generated_from: null
 
 ## 使用前准备
 
-确认版本、制品摘要、支持环境、部署配置、工程发布包、权限、外部连接责任、已知限制和回滚入口。仅使用经 Designer 发布并通过版本验证的工程；不要直接编辑发布包或把未验证样例用于生产。
+确认版本、RuntimePackage 摘要、RuntimeSnapshot/Release Baseline 追踪、支持环境、部署配置、权限、外部连接责任、已知限制和回滚入口。仅使用经发布链构建并通过接纳校验的 RuntimePackage；不要直接编辑运行包或把未验证样例用于生产。
 
 ## 启动与装载
 
 1. 按版本化安装/启动入口运行 Runtime。
-2. 核对产品版本、工程修订、配置修订和环境标识。
-3. Runtime 以只读方式装载发布工程，执行 Schema、引用、资产/依赖和兼容校验。
+2. 核对产品版本、RuntimePackage、RuntimeSnapshot、Release Baseline/工程修订追踪、配置修订和环境标识。
+3. Runtime 以只读方式装载 RuntimePackage 并执行完整性、引用、资产/依赖和兼容校验，不直接装载可变 ProjectDocument。
 4. 校验失败、版本未知、资源缺失或工程被篡改时失败关闭并保留最后已知可用状态。
 5. 健康检查通过后才进入运行就绪；窗口可见或进程存在不等于就绪。
 
@@ -82,9 +84,9 @@ generated_from: null
 1. 识别当前用户与权限。
 2. 显示对象、目标、影响和当前状态。
 3. 在需要时取得用户确认。
-4. 通过 Runtime/Backend 受控动作链。
-5. 接受外部 PLC/DCS/SIS 的许可、联锁和保护结果。
-6. 记录请求、判定、执行、结果和失败原因。
+4. 通过 Runtime/Backend 提交 Action Request；Invoke Command Action 形成 Command Request，受控属性写入进入独立写入生命周期。
+5. Adapter 映射已解析的 Command 或写入，并接受外部 PLC/DCS/SIS 的许可、联锁和保护结果。
+6. 分别记录 Action、Command/写入、外部判定、执行结果和失败原因。
 
 界面确认不是功能安全保护层。不得重放危险动作、无限重试、绕过权限或从 QML 直接写设备/协议。
 
@@ -123,4 +125,5 @@ generated_from: null
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.1 | 2026-08-03 | 统一 RuntimePackage 装载和受控 Command 操作说明 | 用户文档负责人 | 项目负责人 |
 | 1.0 | 2026-07-29 | 建立 Runtime 装载、观察、受控动作与恢复指南 | 用户文档负责人 | 项目负责人 |
