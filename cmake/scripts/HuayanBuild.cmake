@@ -40,6 +40,7 @@ endif()
 list(APPEND CMAKE_MODULE_PATH "${HUAYAN_ROOT}/cmake" "${HUAYAN_ROOT}/cmake/scripts")
 
 include("${HUAYAN_ROOT}/cmake/scope-targets.cmake")
+include("${HUAYAN_ROOT}/cmake/HuayanTestLabels.cmake")
 include("${HUAYAN_ROOT}/cmake/scripts/HuayanScriptUtils.cmake")
 include("${HUAYAN_ROOT}/cmake/scripts/HuayanDoctor.cmake")
 include("${HUAYAN_ROOT}/cmake/scripts/HuayanVerify.cmake")
@@ -240,6 +241,127 @@ function(huayan_stage_checksum)
     huayan_stage_end("checksum")
 endfunction()
 
+# 零测试守卫：禁止「CTest 返回 0，但 No tests were found」被记为通过。
+#
+# 零测试守卫：在 configure 之后立即调用，禁止「CTest 返回 0，但 No tests were found」。
+#
+# 守卫至少验证：
+#   1. 当前构建目录存在；
+#   2. ctest -N 成功；
+#   3. 当前 Scope 总测试数大于 0；
+#   4. 当前 Action 要求的必需标签匹配数大于 0；
+#   5. 输出 Scope、Action、总数与各标签数量。
+#
+# designer / runtime-minimal / desktop-core 等带测试 Scope 必须有真实 CTest 用例；
+# 若 PR 误删测试源或 label 全部被 noTestsAction 吞掉，直接 FATAL_ERROR。
+function(huayan_stage_test_inventory)
+    huayan_stage_begin("test-inventory")
+
+    if(NOT EXISTS "${HUAYAN_BUILD_DIR}")
+        message(FATAL_ERROR
+            "[FAIL] 构建目录不存在，无法清点测试： ${HUAYAN_BUILD_DIR}")
+    endif()
+
+    # 调试逃生口：默认不存在或为 OFF；仅本地排障使用，CI 不设置，不得用于正式验收。
+    set(_allow_empty "$ENV{HUAYAN_ALLOW_EMPTY_TESTS}")
+    if(_allow_empty STREQUAL "1" OR _allow_empty STREQUAL "ON" OR _allow_empty STREQUAL "TRUE")
+        set(_allow_empty ON)
+        message(WARNING "[WARNING] HUAYAN_ALLOW_EMPTY_TESTS 已启用，零测试守卫降级为告警（仅限本地调试）。")
+    else()
+        set(_allow_empty OFF)
+    endif()
+
+    huayan_test_label_summary("${HUAYAN_BUILD_DIR}")
+
+    # 用 ctest -N 统计当前 Scope 的「全部」CTest 用例数（不按 label 过滤）。
+    execute_process(
+        COMMAND "${CTEST_COMMAND}" -N
+        WORKING_DIRECTORY "${HUAYAN_BUILD_DIR}"
+        OUTPUT_VARIABLE _ctest_out
+        ERROR_VARIABLE _ctest_err
+        RESULT_VARIABLE _ctest_rc
+    )
+    if(NOT _ctest_rc EQUAL 0)
+        message(FATAL_ERROR "[FAIL] 无法运行 ctest -N：${_ctest_err}")
+    endif()
+    string(REGEX MATCH "Total Tests: ([0-9]+)" _m "${_ctest_out}")
+    if(NOT _m)
+        message(FATAL_ERROR "[FAIL] ctest -N 输出缺少 Total Tests 行：${_ctest_out}")
+    endif()
+    set(_total "${CMAKE_MATCH_1}")
+    message(NOTICE "  Scope=${HUAYAN_SCOPE} Action=${HUAYAN_ACTION} CTest 总用例数=${_total}")
+
+    # 各标签的用例数量（依据 huayan_test_label_summary 生成的 label 维度）。
+    set(_labels unit contract integration boundary smoke benchmark thirdparty)
+    foreach(_l IN LISTS _labels)
+        execute_process(
+            COMMAND "${CTEST_COMMAND}" -N -L "${_l}"
+            WORKING_DIRECTORY "${HUAYAN_BUILD_DIR}"
+            OUTPUT_VARIABLE _l_out
+            ERROR_VARIABLE _l_err
+            RESULT_VARIABLE _l_rc
+        )
+        if(_l_rc EQUAL 0)
+            string(REGEX MATCH "Total Tests: ([0-9]+)" _lm "${_l_out}")
+            if(_lm)
+                message(NOTICE "    label[${_l}] = ${CMAKE_MATCH_1}")
+            endif()
+        endif()
+    endforeach()
+
+    # 当前 Action 要求的必需标签：dev 必需 unit；verify/release 必需 unit + contract。
+    set(_required_labels unit)
+    if(HUAYAN_ACTION STREQUAL "verify" OR HUAYAN_ACTION STREQUAL "release")
+        list(APPEND _required_labels contract)
+    endif()
+
+    set(_missing_required OFF)
+    foreach(_rl IN LISTS _required_labels)
+        execute_process(
+            COMMAND "${CTEST_COMMAND}" -N -L "${_rl}"
+            WORKING_DIRECTORY "${HUAYAN_BUILD_DIR}"
+            OUTPUT_VARIABLE _rl_out
+            ERROR_VARIABLE _rl_err
+            RESULT_VARIABLE _rl_rc
+        )
+        if(NOT _rl_rc EQUAL 0)
+            message(FATAL_ERROR "[FAIL] 无法运行 ctest -N -L ${_rl}：${_rl_err}")
+        endif()
+        string(REGEX MATCH "Total Tests: ([0-9]+)" _rlm "${_rl_out}")
+        set(_rl_n 0)
+        if(_rlm)
+            set(_rl_n "${CMAKE_MATCH_1}")
+        endif()
+        if(_rl_n EQUAL 0 AND NOT _allow_empty)
+            message(NOTICE "  [FAIL] 必需标签 '${_rl}' 匹配数为 0（Action=${HUAYAN_ACTION}）")
+            set(_missing_required ON)
+        endif()
+    endforeach()
+
+    if(_allow_empty)
+        if(_total EQUAL 0)
+            message(WARNING "[WARNING] 总测试数为 0，但因逃生口启用仅告警。")
+        endif()
+        if(_missing_required)
+            message(WARNING "[WARNING] 必需标签缺失，但因逃生口启用仅告警。")
+        endif()
+    else()
+        if(_total EQUAL 0)
+            message(FATAL_ERROR
+                "[FAIL] 当前 Scope 的 CTest 用例总数为 0。"
+                " 零测试伪通过被禁止（见构建体系验收第七节）。")
+        endif()
+        if(_missing_required)
+            message(FATAL_ERROR
+                "[FAIL] 当前 Action '${HUAYAN_ACTION}' 要求的必需标签匹配数为 0。"
+                " 必需测试缺失被禁止（见构建体系验收第七节）。")
+        endif()
+    endif()
+
+    message(NOTICE "  [OK] test-inventory 通过（${_total} 个用例）。")
+    huayan_stage_end("test-inventory")
+endfunction()
+
 function(huayan_stage_report)
     huayan_stage_begin("report")
     huayan_write_report("${HUAYAN_REPORT_DIR}/latest.json")
@@ -275,6 +397,7 @@ elseif(HUAYAN_ACTION STREQUAL "dev")
     # 对齐旧 pipelines/dev.json
     huayan_stage_environment()
     huayan_stage_configure()
+    huayan_stage_test_inventory()
     huayan_stage_build()
     huayan_stage_tests("unit")
     huayan_stage_install()
@@ -296,6 +419,7 @@ elseif(HUAYAN_ACTION STREQUAL "verify")
     huayan_stage_environment()
     huayan_stage_dependency()
     huayan_stage_configure()
+    huayan_stage_test_inventory()
     huayan_stage_build()
     huayan_stage_tests("unit")
     huayan_stage_tests("contract")
@@ -311,6 +435,7 @@ elseif(HUAYAN_ACTION STREQUAL "release")
     huayan_stage_environment()
     huayan_stage_dependency()
     huayan_stage_configure()
+    huayan_stage_test_inventory()
     huayan_stage_build()
     huayan_stage_tests("unit")
     huayan_stage_tests("contract")

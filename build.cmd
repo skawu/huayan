@@ -104,25 +104,39 @@ if not defined HY_CMAKE (
 )
 
 rem ── 4. 转交 CMake Script Mode ──────────────────────────────────────────────
+rem 注意：不使用统一参数字符串二次展开（%HY_ARGS% 会把含空格路径拆参）。
+rem 每个 -D 参数都用双引号整体包裹为单个 argv，路径内的空格被安全保留。
 set "HY_SCRIPT=%HY_ROOT%\cmake\scripts\HuayanBuild.cmake"
 if not exist "%HY_SCRIPT%" (
     echo [FAIL] 缺少构建脚本: %HY_SCRIPT%
     endlocal & exit /b 4
 )
 
-set "HY_ARGS=-DHUAYAN_ACTION=%HY_ACTION%"
-set "HY_ARGS=%HY_ARGS% -DHUAYAN_ROOT=%HY_ROOT%"
-set "HY_ARGS=%HY_ARGS% -DHUAYAN_VERBOSE=%HY_VERBOSE%"
-if defined HY_SCOPE     set "HY_ARGS=%HY_ARGS% -DHUAYAN_SCOPE=%HY_SCOPE%"
-if defined HY_CONFIG    set "HY_ARGS=%HY_ARGS% -DHUAYAN_CONFIG=%HY_CONFIG%"
-if defined HY_PLATFORM  set "HY_ARGS=%HY_ARGS% -DHUAYAN_PLATFORM=%HY_PLATFORM%"
-if defined HY_PRESET    set "HY_ARGS=%HY_ARGS% -DHUAYAN_PRESET=%HY_PRESET%"
-if defined HY_QT_PREFIX set "HY_ARGS=%HY_ARGS% -DHUAYAN_QT_PREFIX=%HY_QT_PREFIX%"
-if defined HY_JOBS      set "HY_ARGS=%HY_ARGS% -DHUAYAN_JOBS=%HY_JOBS%"
+rem 构造可选 -D 片段，每个片段作为独立引号 token（值含空格也不拆）
+set "HY_QT_ARG="
+if defined HY_QT_PREFIX set "HY_QT_ARG=-D"HUAYAN_QT_PREFIX=%HY_QT_PREFIX%""
 
-if "%HY_VERBOSE%"=="ON" echo [CMD] "%HY_CMAKE%" %HY_ARGS% -P "%HY_SCRIPT%"
+set "HY_PRESET_ARG="
+if defined HY_PRESET set "HY_PRESET_ARG=-D"HUAYAN_PRESET=%HY_PRESET%""
 
-"%HY_CMAKE%" %HY_ARGS% -P "%HY_SCRIPT%"
+set "HY_SCOPE_ARG="
+if defined HY_SCOPE set "HY_SCOPE_ARG=-D"HUAYAN_SCOPE=%HY_SCOPE%""
+
+set "HY_CONFIG_ARG="
+if defined HY_CONFIG set "HY_CONFIG_ARG=-D"HUAYAN_CONFIG=%HY_CONFIG%""
+
+set "HY_PLATFORM_ARG="
+if defined HY_PLATFORM set "HY_PLATFORM_ARG=-D"HUAYAN_PLATFORM=%HY_PLATFORM%""
+
+set "HY_JOBS_ARG="
+if defined HY_JOBS set "HY_JOBS_ARG=-D"HUAYAN_JOBS=%HY_JOBS%""
+
+if "%HY_VERBOSE%"=="ON" (
+    echo [CMD] "%HY_CMAKE%" -DHUAYAN_ACTION=%HY_ACTION% -DHUAYAN_ROOT="%HY_ROOT%" -DHUAYAN_VERBOSE=%HY_VERBOSE% %HY_SCOPE_ARG% %HY_CONFIG_ARG% %HY_PLATFORM_ARG% %HY_PRESET_ARG% %HY_QT_ARG% %HY_JOBS_ARG% -P "%HY_SCRIPT%"
+)
+
+rem HUAYAN_ROOT 恒定存在，始终加引号包裹以保留仓库路径中的空格
+"%HY_CMAKE%" -DHUAYAN_ACTION=%HY_ACTION% -DHUAYAN_ROOT="%HY_ROOT%" -DHUAYAN_VERBOSE=%HY_VERBOSE% %HY_SCOPE_ARG% %HY_CONFIG_ARG% %HY_PLATFORM_ARG% %HY_PRESET_ARG% %HY_QT_ARG% %HY_JOBS_ARG% -P "%HY_SCRIPT%"
 set "HY_RC=%ERRORLEVEL%"
 
 endlocal & exit /b %HY_RC%
