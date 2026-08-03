@@ -9,7 +9,7 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "0.12"
+document_revision: "0.13"
 product_baseline: all
 owner: architecture-owner
 reviewers: [product-owner, requirements-owner, software-design-owner, security-compliance-owner, qa-owner]
@@ -21,9 +21,9 @@ review_due: 2027-02-03
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: HY-ARCH-MODEL-DESIGN-001
-source_commit: d1b30625fba0f1f7e2ab448bbc886151489ef043
+source_commit: null
 supersedes: []
-trace_links: ["#1203", "#1204"]
+trace_links: ["#1203", "#1204", "#1205", "#1208"]
 generated_from: null
 ---
 
@@ -32,7 +32,7 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-ARCH-MAP-001 | 0.12 | 已生效 | Huayan 全生命周期 |
+| HY-ARCH-MAP-001 | 0.13 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
@@ -41,15 +41,26 @@ generated_from: null
 
 ## 目的
 
-以可复制、可导入思维导图工具的 Markdown 层级结构，提供《Huayan 模型体系设计》0.12 已生效基线的总体结构、详细设计、事实边界和核心不变量摘要。
+以可复制、可导入思维导图工具的 Markdown 层级结构，提供《Huayan 模型体系设计》0.13 已生效基线的总体结构、详细设计、事实边界和核心不变量摘要。
 
 本文只提供结构化摘要，不形成独立模型语义。发生歧义时，以《Huayan 模型体系设计》正文为准。
 
-0.12 已完成内部全量复审和外部系统性复审。思维导图与统一正文同步冻结，不再因非阻塞实现建议继续修改。
+0.13 已完成一致性复审。思维导图与统一正文同步生效，不再因非阻塞易读性或实现建议继续修改。
 
 # Huayan 模型体系设计
 
 ## 第一部分：总体设计
+
+### 0. 目标读者与前置阅读
+
+- 项目、产品、架构、模型、Designer、Runtime、安全与测试负责人
+- 承担模型下位设计和实现的高级工程人员
+- 前置阅读
+  - Huayan 产品定义
+  - 正式需求基线
+  - Huayan 工程主流程
+  - Designer 与 Runtime 产品职责
+- 不是产品介绍、用户说明书或新成员入门材料
 
 ### 1. 产品定位与模型目标
 
@@ -66,7 +77,7 @@ generated_from: null
   - 校验、预览与发布
   - 运行、诊断与维护
   - 模型、知识与资产复用
-- 设计事实、知识事实与运行事实分离
+- 设计事实、知识定义事实、候选派生知识、已确认知识与运行事实分离
 - 定义、实例、发布与运行投影分离
 - 一套语义，多种受控表示
 - 行业可扩展与语义可解释
@@ -115,7 +126,8 @@ generated_from: null
 - 对象语义 → 页面与 Component
 - 对象事实与应用结果 → 告警、趋势、历史和诊断
 - 模型、能力和本体 → Component / Kit / Template / AssetPackage → 工程
-- 本体 Concept → 显式映射 → 对象类型 / 能力 / Relation / 资产
+- Concept → 显式映射 → 对象类型 / 能力 / 资产等概念型元素
+- Semantic Relation → 显式映射 → Relation Definition / Relation Role 等关系型元素
 - 外部标准与协议 → 显式映射 → Huayan 模型语义
 
 ### 5. 事实所有权
@@ -123,10 +135,12 @@ generated_from: null
 - 对象成员定义 → Object Type Definition
 - 能力语义 → Capability Definition
 - 对象实例和配置 → Engineering Project
-- 应用角色、连接、页面、行为和监测 → Application Definition / Instance
+- 可复用应用结构 → Industrial Application Definition
+- 对象分配、成员绑定和工程特定配置 → Industrial Application Instance
 - 本体概念和语义关系 → Ontology Definition
 - 本体与模型映射 → Semantic Mapping Definition
-- 推断结论 → Derived Knowledge Fact
+- 未确认推断结论 → Candidate Derived Knowledge
+- 经批准推断结论 → Confirmed Knowledge
 - 工程身份与修订 → Engineering Project
 - 资产封装 → Asset and Reuse Model
 - 发布锁定 → Release Baseline
@@ -164,25 +178,28 @@ generated_from: null
 - Engineering Project
   - Draft
   - Validated
-  - Release Candidate
-  - Released
+  - Effective
   - Superseded / Archived
 - Runtime
-  - Published
-  - Built
+  - Effective Engineering Baseline
+  - Release Candidate
+  - Release Baseline
+  - RuntimePackage Build
   - Deployed
   - Loaded
   - Admitted
   - Activated
   - Deactivated
   - Rolled Back / Replaced
-- Knowledge
-  - Ontology / Mapping / Rule Version
-  - Candidate
+- Knowledge Definition
+  - Draft
   - Effective
   - Deprecated
   - Retired
-  - Derived Result / Invalidated Result
+- Derived Knowledge
+  - Candidate
+  - Confirmed
+  - Invalidated
 
 ### 8. 模型体系边界
 
@@ -347,10 +364,18 @@ generated_from: null
   - Candidate
   - Resolved
   - Invalid
-  - Unavailable
+  - Unresolved
 - Data Connection
   - Endpoint Category
   - Direction
+    - Read
+    - Write
+    - Bidirectional
+  - Value Formation
+    - Direct
+    - Transformed
+    - Derived
+    - Arbitrated
   - Authority Model
   - Transform Chain
   - Time / Quality / Provenance
@@ -398,7 +423,7 @@ generated_from: null
 - Ontology and Semantic Mapping Reference
 - Asset Reference
 - Validation Summary
-- Draft / Effective / Release Candidate
+- Draft / Validated / Effective / Superseded / Archived
 - Discovery Produces Candidate Only
 - Workspace Sidecar
 - Offline / Online Same Semantics
@@ -492,7 +517,7 @@ generated_from: null
 - Ontology ↔ Huayan Model Mapping
 - External Standard ↔ Ontology Mapping
 - Inference Rule
-- Inference Result
+- Candidate Inference Result / Confirmed Knowledge
 - Open World vs Engineering Fail-Closed
 - Engineering Semantic Context
 - Runtime Knowledge Projection
@@ -575,6 +600,7 @@ generated_from: null
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 0.13 | 2026-08-03 | 与统一正文 0.13 同步，反映目标读者、生命周期、绑定状态、交互调用链、知识事实层次、连接分类和本体映射的一致性收口 | 架构负责人 | 项目负责人 |
 | 0.12 | 2026-08-03 | 完成内部全量复审与外部系统性复审，冻结为项目负责人终稿审核候选 | 架构负责人 | 待项目负责人审核 |
 | 0.11 | 2026-08-01 | 覆盖授权审计、表达式边界、质量规模和 ISA-18.2 映射 | 架构负责人 | 内部复审发现详细语义压缩过度 |
 | 1.3 | 2026-07-31 | 旧总体设计摘要 | 架构负责人 | 项目负责人 |
