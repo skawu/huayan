@@ -6,12 +6,21 @@ on:
       - docs/1210-fix-model-baseline-sources
     paths:
       - .github/workflows/run-doc-validation-corrective-1210.yml
+      - tools/docs/fix_model_baseline_sources_1210.py
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened]
+    paths:
+      - .github/workflows/run-doc-validation-corrective-1210.yml
+      - tools/docs/fix_model_baseline_sources_1210.py
 
 permissions:
   contents: write
 
 jobs:
   correct:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Checkout corrective branch
