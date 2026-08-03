@@ -19,26 +19,22 @@ env:
 
 jobs:
   nightly:
-    name: Nightly full-platform (${{ matrix.os }})
+    # 用 platform 而非 os 命名：矩阵里有两个 windows-latest（MSVC 与 MinGW），
+    # 用 os 会让两个 cell 同名，既无法区分也会造成上传制品重名。
+    name: Nightly full-platform (${{ matrix.platform }})
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: ubuntu-latest
-            entry: ./build.sh
-            entry_shell: bash
             platform: linux-gcc
             qt_host: linux
             qt_arch: linux_gcc_64
           - os: windows-latest
-            entry: build.cmd
-            entry_shell: cmd
             platform: win-msvc
             qt_host: windows
             qt_arch: win64_msvc2022_64
           - os: windows-latest
-            entry: build.cmd
-            entry_shell: cmd
             platform: win-mingw
             qt_host: windows
             qt_arch: win64_mingw_64
@@ -72,13 +68,33 @@ jobs:
         shell: bash
         run: choco install -y ccache ninja
 
-      - name: Add MinGW to PATH
-        if: matrix.qt_arch == 'win64_mingw_64'
+      - name: Add Qt Kit MinGW to PATH
+        if: matrix.platform == 'win-mingw'
         shell: bash
         run: |
-          QT_DIR="${Qt6_DIR:-C:/Qt/6.8.3/mingw_64}"
-          echo "$QT_DIR/../../../Tools/mingw1310_64/bin" >> "$GITHUB_PATH"
-          echo "$QT_DIR/bin" >> "$GITHUB_PATH"
+          set -euo pipefail
+          # install-qt-action 把 Qt6_DIR 指向 <qt>/mingw_64/lib/cmake/Qt6，
+          # 工具链 bin 位于 <qt>/mingw_64/bin。安装根目录随 runner 变化，
+          # 不可硬编码 C:/Qt 或 Tools/mingw1310_64（同 ci.yml 的处理方式）。
+          MINGW_BIN="$(dirname "$(dirname "$Qt6_DIR")")/bin"
+          echo "MINGW_BIN=$MINGW_BIN"
+          echo "$MINGW_BIN" >> "$GITHUB_PATH"
+          "$MINGW_BIN/g++.exe" --version
+
+      - name: Probe -Wno-error=template-body support (GCC 平台)
+        if: matrix.platform != 'win-msvc'
+        shell: bash
+        run: |
+          set -uo pipefail
+          # 该选项只有 GCC 15+ 认识；GCC < 15 遇到它会直接编译失败
+          # （cc1plus: error: no option '-Wtemplate-body'），因此探测后再启用。
+          g++ --version | head -1
+          if echo 'int main(){return 0;}' | g++ -x c++ -Wno-error=template-body -fsyntax-only - 2>/dev/null; then
+            echo "CMAKE_CXX_FLAGS=-Wno-error=template-body" >> "$GITHUB_ENV"
+            echo "[OK] 编译器接受 -Wno-error=template-body，已启用（GCC 15+）"
+          else
+            echo "[SKIP] 编译器不认识 -Wtemplate-body（GCC < 15），保持默认 flags"
+          fi
 
       - name: Restore ccache
         uses: actions/cache@v4
@@ -92,15 +108,26 @@ jobs:
       # 用 Release —— 意味着每晚验证的从来不是真正要发出去的那套配置。新体系
       # 直接复用 release 动作与 Release 配置，让 nightly 成为发布链的每日预演。
       # 相比旧 nightly 还多跑 license 与 checksum 两阶段（旧的没有）。
-      - name: Run unified nightly pipeline (full-platform)
-        shell: ${{ matrix.entry_shell }}
-        run: ${{ matrix.entry }} release --scope full-platform --platform ${{ matrix.platform }} --config Release --verbose
+      # 入口脚本按平台分成两个 step：`shell:` 是少数完全不允许出现表达式的字段，
+      # 写成 shell: ${{ matrix.entry_shell }} 会让整个 workflow 无法被 GitHub 解析
+      # （每次 push 都产生一个 0 秒、0 job 的失败 run，且 schedule 触发同样失效）。
+      - name: Run unified nightly pipeline (full-platform / Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: ./build.sh release --scope full-platform --platform ${{ matrix.platform }} --config Release --verbose
 
+      - name: Run unified nightly pipeline (full-platform / Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: build.cmd release --scope full-platform --platform ${{ matrix.platform }} --config Release --verbose
+
+      # 制品名按 platform 区分：upload-artifact@v4 不允许同名制品，
+      # 而 win-msvc 与 win-mingw 的 matrix.os 都是 windows-latest。
       - name: Upload nightly report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: nightly-report-${{ matrix.os }}
+          name: nightly-report-${{ matrix.platform }}
           path: |
             build/reports/
             build/artifacts/sbom.json
