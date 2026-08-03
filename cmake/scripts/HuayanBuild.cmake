@@ -47,6 +47,30 @@ include("${HUAYAN_ROOT}/cmake/scripts/HuayanVerify.cmake")
 include("${HUAYAN_ROOT}/cmake/scripts/HuayanSmoke.cmake")
 include("${HUAYAN_ROOT}/cmake/scripts/HuayanReport.cmake")
 
+# ── 0.5 外部工具定位（Script Mode 兼容）─────────────────────────────────────
+# CMake Script Mode（`cmake -P`）不调用 project()，因此 CMAKE_CTEST_COMMAND /
+# CMAKE_CPACK_COMMAND 不会由 CMake 自动设置。这里统一解析为可用命令，
+# 确保守卫与 release 阶段在 Script Mode 下也能调用 ctest / cpack。
+if(DEFINED CMAKE_CTEST_COMMAND AND CMAKE_CTEST_COMMAND)
+    set(CTEST_COMMAND "${CMAKE_CTEST_COMMAND}")
+else()
+    get_filename_component(_hy_cm_bin "${CMAKE_COMMAND}" DIRECTORY)
+    find_program(CTEST_COMMAND NAMES ctest HINTS "${_hy_cm_bin}")
+    if(NOT CTEST_COMMAND)
+        set(CTEST_COMMAND "ctest")  # 最终回退到 PATH
+    endif()
+endif()
+
+if(DEFINED CMAKE_CPACK_COMMAND AND CMAKE_CPACK_COMMAND)
+    set(CPACK_COMMAND "${CMAKE_CPACK_COMMAND}")
+else()
+    get_filename_component(_hy_cp_bin "${CMAKE_COMMAND}" DIRECTORY)
+    find_program(CPACK_COMMAND NAMES cpack HINTS "${_hy_cp_bin}")
+    if(NOT CPACK_COMMAND)
+        set(CPACK_COMMAND "cpack")  # 最终回退到 PATH
+    endif()
+endif()
+
 # ── 1. 归一化参数 ───────────────────────────────────────────────────────────
 if(NOT DEFINED HUAYAN_SCOPE OR HUAYAN_SCOPE STREQUAL "")
     if(HUAYAN_ACTION STREQUAL "release")
@@ -206,7 +230,7 @@ endfunction()
 function(huayan_stage_package)
     huayan_stage_begin("package")
     huayan_exec(WORKING_DIRECTORY "${HUAYAN_BUILD_DIR}"
-                COMMAND "${CMAKE_CPACK_COMMAND}"
+                COMMAND "${CPACK_COMMAND}"
                         -C "${HUAYAN_CONFIG}"
                         -B "${HUAYAN_ARTIFACT_DIR}")
     huayan_stage_end("package")
@@ -271,7 +295,9 @@ function(huayan_stage_test_inventory)
         set(_allow_empty OFF)
     endif()
 
-    huayan_test_label_summary("${HUAYAN_BUILD_DIR}")
+    # 注意：不在 Script Mode 下调用 huayan_test_label_summary()——
+    # 该函数依赖 configure 进程的 GLOBAL 属性，Script Mode 独立进程里为空，
+    # 会误报“0 用例”并覆写 huayan-test-labels.json。守卫以 ctest -N 真实输出为准。
 
     # 用 ctest -N 统计当前 Scope 的「全部」CTest 用例数（不按 label 过滤）。
     execute_process(
