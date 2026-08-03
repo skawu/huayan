@@ -35,7 +35,6 @@ jobs:
 
           root = Path('docs/zh-CN/04-系统架构')
           date = '2026-08-03'
-
           reports = [
               {
                   'path': root / 'Huayan模型体系设计系统性复审报告.md',
@@ -66,9 +65,9 @@ jobs:
               if not match:
                   raise RuntimeError('inline trace_links missing')
               values = match.group(1).strip()
-              for item in ('"#1209"', '"#1210"'):
-                  if item not in values:
-                      values = f'{values}, {item}' if values else item
+              for trace in ('"#1209"', '"#1210"'):
+                  if trace not in values:
+                      values = f'{values}, {trace}' if values else trace
               return text[:match.start()] + f'trace_links: [{values}]' + text[match.end():]
 
           for item in reports:
@@ -94,16 +93,16 @@ jobs:
           |---|---|---|---|
           | {item["owner"]} | {item["approver"]} | {date} | {date} |
           <!-- DOC-CONTROL:END -->'''
-                  # Strip workflow indentation from the inserted Markdown only.
                   control = '\n'.join(line[10:] if line.startswith('          ') else line for line in control.splitlines())
                   text = text[:h1.end()] + control + text[h1.end():]
 
               path.write_text(text, encoding='utf-8')
           PY
 
-      - name: Validate documentation
+      - name: Regenerate and validate documentation
         shell: bash
         run: |
+          python tools/docs/render_control_header.py
           python tools/docs/render_control_header.py --check
           python tools/docs/validate_docs.py --changed-base origin/main
           python tools/docs/inventory.py
