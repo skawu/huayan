@@ -1,0 +1,51 @@
+name: Run model system 0.13 closeout on PR
+
+on:
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: write
+
+jobs:
+  finalize:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+          fetch-depth: 0
+
+      - name: Execute embedded closeout script
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import textwrap
+
+          workflow = Path('.github/workflows/finalize-model-system-0.13.yml').read_text(encoding='utf-8')
+          marker_start = "          python - <<'PY'\n"
+          marker_end = "\n          PY\n\n      - name: Commit 0.13 and remove one-shot workflow"
+          start = workflow.index(marker_start) + len(marker_start)
+          end = workflow.index(marker_end, start)
+          script = textwrap.dedent(workflow[start:end])
+          exec(compile(script, 'finalize-model-system-0.13.py', 'exec'), {})
+          PY
+
+      - name: Commit closeout and remove temporary workflows
+        shell: bash
+        run: |
+          git config user.name "huayan-doc-governance[bot]"
+          git config user.email "huayan-doc-governance[bot]@users.noreply.github.com"
+          git rm .github/workflows/finalize-model-system-0.13.yml
+          git rm .github/workflows/run-model-system-0.13-on-pr.yml
+          git add docs/zh-CN/04-系统架构/Huayan模型体系设计.md \
+                  docs/zh-CN/04-系统架构/Huayan模型体系设计思维导图.md \
+                  docs/zh-CN/04-系统架构/Huayan模型体系设计0.13一致性复审报告.md \
+                  docs/zh-CN/04-系统架构/ADR/ADR-HY-009-模型体系总体设计基线.md \
+                  docs/zh-CN/04-系统架构/README.md
+          git commit -m "docs(model): 发布模型体系设计 0.13 一致性收口"
+          git push origin HEAD:${{ github.head_ref }}
