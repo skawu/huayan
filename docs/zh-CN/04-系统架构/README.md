@@ -23,7 +23,7 @@ retention_class: product-lifecycle
 source_doc_id: null
 source_commit: null
 supersedes: []
-trace_links: ["#932", "#942", "#994", "#996", "#1149", "#1148", "#1203", "#1204", "#1205", "#1208"]
+trace_links: ["#932", "#942", "#994", "#996", "#1149", "#1148", "#1203", "#1204", "#1205", "#1208", "#1209", "#1210"]
 generated_from: null
 ---
 
@@ -106,11 +106,9 @@ generated_from: null
 - [ADR-HY-007：服务能力、部署单元与成熟度目录](ADR/ADR-HY-007-服务能力与成熟度目录.md)
 - [ADR-HY-008：ProjectDocument 持久化契约与旧工程格式](ADR/ADR-HY-008-ProjectDocument持久化契约.md)
 - [ADR-HY-009：采用《Huayan 模型体系设计》作为统一模型基线](ADR/ADR-HY-009-模型体系总体设计基线.md)
-
-## 评审中架构决策
-
-- [ADR-HY-011：业务逻辑引擎定位与架构边界](ADR/ADR-HY-011-业务逻辑引擎定位与架构边界.md)
 - [ADR-HY-010：IEC 61499 控制扩展边界与 4diac FORTE 采用策略](ADR/ADR-HY-010-IEC61499控制扩展边界与4diacFORTE采用策略.md)
+- [ADR-HY-011：业务逻辑引擎定位与架构边界](ADR/ADR-HY-011-业务逻辑引擎定位与架构边界.md)
+
 
 ## 阅读规则
 

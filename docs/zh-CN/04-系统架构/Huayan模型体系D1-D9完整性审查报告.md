@@ -6,8 +6,8 @@ document_type: model-system-completeness-audit
 source_role: canonical
 normative_level: informative
 generation_mode: manual
-lifecycle_code: effective
-lifecycle: 已生效
+lifecycle_code: superseded
+lifecycle: 已替代
 implementation_scope: current-and-target
 product_baseline: all
 document_revision: "1.0"
@@ -16,27 +16,29 @@ reviewers: [product-owner, requirements-owner, software-design-owner, runtime-ow
 approver: project-owner
 approved_on: 2026-07-31
 effective_on: 2026-07-31
-last_reviewed: 2026-07-31
-review_due: 2027-01-31
+last_reviewed: 2026-08-03
+review_due: null
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: HY-ARCH-MODEL-001
 source_commit: null
 supersedes: []
-trace_links: ["#1195", "#1192", "#1189", "#1185", "#1182", "#1180", "#1176", "#1173", "#1171"]
+trace_links: ["#1195", "#1192", "#1189", "#1185", "#1182", "#1180", "#1176", "#1173", "#1171", "#1209", "#1210"]
 generated_from: null
 ---
 
 # Huayan 模型体系 D1-D9 完整性审查报告
 
+> **已替代：**本文已由 [《Huayan 模型体系设计完整性内部复审报告》1.0](Huayan模型体系设计完整性审查报告.md) 取代，仅保留用于历史追踪，不得作为当前产品、架构、软件设计或实现依据。
+
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-ARCH-MODEL-AUDIT-001 | 1.0 | 已生效 | Huayan 全生命周期 |
+| HY-ARCH-MODEL-AUDIT-001 | 1.0 | 已替代 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 2026-07-31 | 2026-07-31 |
+| 架构负责人 | 项目负责人 | 2026-07-31 | 2026-08-03 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -58,7 +60,7 @@ generated_from: null
 
 当前仍有实施债务，但均已在 D9 中给出兼容、迁移和退场路线，不属于模型设计缺口。
 
-# 1. 审查范围
+## 1. 审查范围
 
 - 《Huayan 模型体系总体设计》1.3；
 - D1《模型核心语义详细设计》；
@@ -74,7 +76,7 @@ generated_from: null
 
 审查方法包括：自顶向下覆盖、横向术语一致性、反向实现追踪、负面边界检查和迁移可实现性检查。
 
-# 2. D1-D9 覆盖结果
+## 2. D1-D9 覆盖结果
 
 | 阶段 | 已解决问题 | 结论 |
 |---|---|---|
@@ -101,9 +103,9 @@ generated_from: null
 → 机器契约与编译实现
 ```
 
-# 3. 核心一致性审查
+## 3. 核心一致性审查
 
-## 3.1 定义、实例和运行事实
+### 3.1 定义、实例和运行事实
 
 全体系保持：
 
@@ -117,7 +119,7 @@ ProjectDocument 不保存当前运行值，Runtime State 不反向覆盖工程�
 
 结论：通过。
 
-## 3.2 身份、版本和引用
+### 3.2 身份、版本和引用
 
 统一使用 DefinitionId、ElementId、ObjectInstanceId、RelationInstanceId、ExecutionId、ArtifactId 及其强类型引用。名称、路径、数组下标、协议地址和 QML 对象名均不作为正式身份。
 
@@ -125,7 +127,7 @@ ProjectDocument 不保存当前运行值，Runtime State 不反向覆盖工程�
 
 结论：通过。
 
-## 3.3 类型和值事实
+### 3.3 类型和值事实
 
 体系完整覆盖：
 
@@ -142,7 +144,7 @@ D9 机器表示没有削弱 D2 的精度和事实边界。
 
 结论：通过。
 
-## 3.4 对象、行为、能力和应用
+### 3.4 对象、行为、能力和应用
 
 - 部件保持单父、有限、无环；
 - 原始关系保持二元内核；
@@ -159,7 +161,7 @@ D9 已为上述语义建立对应 Schema、C++ 类型和编译阶段。
 
 结论：通过。
 
-## 3.5 约束、版本和迁移
+### 3.5 约束、版本和迁移
 
 体系一致支持：
 
@@ -173,7 +175,7 @@ D9 已为上述语义建立对应 Schema、C++ 类型和编译阶段。
 
 结论：通过。
 
-# 4. 事实所有权审查
+## 4. 事实所有权审查
 
 | 事实类别 | 唯一责任主体 | 结论 |
 |---|---|---|
@@ -185,9 +187,9 @@ D9 已为上述语义建立对应 Schema、C++ 类型和编译阶段。
 
 未发现第二事实源设计。
 
-# 5. 技术域投影审查
+## 5. 技术域投影审查
 
-## 5.1 ProjectDocument
+### 5.1 ProjectDocument
 
 - `schemas/project-document.schema.json` 保持唯一工程根契约；
 - 模型语义通过公共和定义 Schema 引用；
@@ -196,25 +198,25 @@ D9 已为上述语义建立对应 Schema、C++ 类型和编译阶段。
 
 结论：可实施。
 
-## 5.2 Designer
+### 5.2 Designer
 
 领域编辑模型、ViewModel、QML、编辑命令、诊断视图和 sidecar 已分离。QML 不直接写 ProjectDocument，在线视图不拥有 Runtime 事实。
 
 结论：可实施。
 
-## 5.3 Runtime
+### 5.3 Runtime
 
 RuntimeSnapshot、RuntimePackage、Runtime State 和 Runtime History 已分离。Runtime 只消费具体版本锁定的不可变包，不静默迁移工程。
 
 结论：可实施。
 
-## 5.4 资产与发布
+### 5.4 资产与发布
 
 ModelDefinition 和 CapabilityDefinition 定义语义；Component 消费接口；Kit 聚合引用；Template 提供工程骨架；AssetPackage 负责封装与分发。旧 Kit 语义字段有明确隔离和迁移路线。
 
 结论：可实施。
 
-# 6. 机器承载与编译闭环
+## 6. 机器承载与编译闭环
 
 | 语义域 | Schema | C++ 模块 | 编译阶段 |
 |---|---|---|---|
@@ -247,7 +249,7 @@ ModelDefinition 和 CapabilityDefinition 定义语义；Component 消费接口�
 
 结论：通过。
 
-# 7. 当前实现差距
+## 7. 当前实现差距
 
 当前已识别：
 
@@ -269,7 +271,7 @@ ModelDefinition 和 CapabilityDefinition 定义语义；Component 消费接口�
 - 让 QML、Runtime 或协议结构成为模型事实源；
 - 先写技术结构再反向删减模型语义。
 
-# 8. 有意留给实施阶段的参数
+## 8. 有意留给实施阶段的参数
 
 以下内容不构成设计缺口：
 
@@ -283,7 +285,7 @@ ModelDefinition 和 CapabilityDefinition 定义语义；Component 消费接口�
 
 这些参数均已有明确语义约束和验收条件，可以在实施阶段选择而不改变模型体系。
 
-# 9. 实施准备度
+## 9. 实施准备度
 
 可直接启动七个实施阶段：
 
@@ -306,7 +308,7 @@ VII. 旧模型和旧字段退场
 - 发布前通过完整编译；
 - 发现上位语义冲突立即停止，不由开发人员自行解释。
 
-# 10. 完成边界
+## 10. 完成边界
 
 本轮已完成：
 
@@ -327,7 +329,7 @@ VII. 旧模型和旧字段退场
 
 尚未完成的是上述设计的代码和 Schema 实施，不属于本轮模型设计任务。
 
-## 最终判定
+### 最终判定
 
 **Huayan 模型体系已经从总体架构、核心语义、类型结构、行为能力、工业应用、约束演进、技术域投影到机器实现设计形成完整闭环。模型设计阶段正式完成，可以进入实施任务拆分与开发。**
 
@@ -336,6 +338,18 @@ VII. 旧模型和旧字段退场
 - [Huayan 模型机器契约、C++ 领域模型与编译器详细设计](Huayan模型机器契约C++领域模型与编译器详细设计.md)
 - [Huayan 模型机器契约、C++ 领域模型与编译器详细设计思维导图](Huayan模型机器契约C++领域模型与编译器详细设计思维导图.md)
 - GitHub Issue #1195
+
+## 适用范围
+
+适用于所标明版本和范围的审查结论、证据与历史追踪；不用于替代当前产品规范、代码、Schema、测试或版本实现证据。
+
+## 目标读者
+
+历史追踪、迁移审查和文档治理人员。当前产品、架构、软件设计和实现人员必须阅读《Huayan 模型体系设计》0.13。
+
+## 约束与限制
+
+本文已被替代，只保留历史追踪价值，不得作为当前事实源，不得用于新增产品、架构、软件设计或实现结论。
 
 ## 修订记录
 

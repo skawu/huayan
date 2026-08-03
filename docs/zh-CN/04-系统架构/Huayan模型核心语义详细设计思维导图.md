@@ -16,14 +16,14 @@ reviewers: [product-owner, software-design-owner, qa-owner]
 approver: project-owner
 approved_on: 2026-07-31
 effective_on: 2026-07-31
-last_reviewed: 2026-07-31
+last_reviewed: 2026-08-03
 review_due: 2027-01-31
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: HY-ARCH-MODEL-CORE-001
 source_commit: null
 supersedes: []
-trace_links: ["#1171", "#1169", "#1149"]
+trace_links: ["#1171", "#1169", "#1149", "#1209", "#1210"]
 generated_from: null
 ---
 
@@ -36,7 +36,7 @@ generated_from: null
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 2026-07-31 | 2026-07-31 |
+| 架构负责人 | 项目负责人 | 2026-07-31 | 2026-08-03 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -304,8 +304,16 @@ generated_from: null
 ## 相关文档与追踪
 
 - [Huayan 模型核心语义详细设计](Huayan模型核心语义详细设计.md)
-- [Huayan 模型体系总体设计](Huayan模型体系总体设计.md)
+- [Huayan 模型体系设计](Huayan模型体系设计.md)
 - GitHub Issue #1171、#1169、#1149
+
+## 目标读者
+
+已经阅读对应规范正文，需要快速定位结构与关系的产品、架构、软件设计、开发和测试人员。
+
+## 约束与限制
+
+本文是信息性摘要，不得替代对应规范正文，不得从图示或层级自行推导正文未定义的产品语义。
 
 ## 修订记录
 

@@ -22,7 +22,7 @@ reviewers:
 approver: project-owner
 approved_on: 2026-07-31
 effective_on: 2026-07-31
-last_reviewed: 2026-07-30
+last_reviewed: 2026-08-03
 review_due: null
 classification: internal
 retention_class: product-lifecycle
@@ -30,6 +30,8 @@ source_doc_id: null
 source_commit: null
 supersedes: []
 trace_links:
+  - "#1209"
+  - "#1210"
   - "#1148"
 generated_from: null
 ---
@@ -43,7 +45,7 @@ generated_from: null
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 2026-07-31 | 2026-07-30 |
+| 架构负责人 | 项目负责人 | 2026-07-31 | 2026-08-03 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -72,7 +74,7 @@ Huayan 建设“业务逻辑引擎”作为面向工业应用系统级业务的�
 
 ## 与模型体系的关系
 
-业务逻辑引擎遵循已经生效的《Huayan 模型体系总体设计》和 ADR-HY-009，不在本 ADR 中重新定义工业对象、对象属性、状态、命令、事件、能力定义或能力符合性。
+业务逻辑引擎遵循已经生效的《Huayan 模型体系设计》和 ADR-HY-009，不在本 ADR 中重新定义工业对象、对象属性、状态、命令、事件、能力定义或能力符合性。
 
 业务逻辑默认以工程中的工业对象、对象行为、状态、事件、能力要求和已批准平台能力表达业务语义；Tag、协议地址和原始变量只用于 Binding、适配配置和受控高级诊断，不得成为跨项目业务逻辑和模板复用的主要依据。
 
@@ -217,7 +219,7 @@ IEC 61499 不作为业务逻辑引擎的默认工程模型和执行机制。现�
 
 ## 相关文档与追踪
 
-- [Huayan 模型体系总体设计](../Huayan模型体系总体设计.md)
+- [Huayan 模型体系设计](../Huayan模型体系设计.md)
 - [ADR-HY-009：模型体系总体设计基线](ADR-HY-009-模型体系总体设计基线.md)
 - [产品能力地图](../../02-产品定义/产品能力地图.md)
 - [产品边界与非目标](../../02-产品定义/产品边界与非目标.md)

@@ -16,14 +16,14 @@ reviewers: [product-owner, software-design-owner, runtime-owner, designer-owner,
 approver: project-owner
 approved_on: 2026-07-31
 effective_on: 2026-07-31
-last_reviewed: 2026-07-31
+last_reviewed: 2026-08-03
 review_due: 2027-01-31
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: HY-ARCH-MODEL-CORE-001
 source_commit: null
 supersedes: []
-trace_links: ["#1195", "#1192", "#1189", "#1185", "#1182", "#1180", "#1176", "#1173", "#1171"]
+trace_links: ["#1195", "#1192", "#1189", "#1185", "#1182", "#1180", "#1176", "#1173", "#1171", "#1209", "#1210"]
 generated_from: null
 ---
 
@@ -36,7 +36,7 @@ generated_from: null
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 2026-07-31 | 2026-07-31 |
+| 架构负责人 | 项目负责人 | 2026-07-31 | 2026-08-03 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -78,9 +78,9 @@ generated_from: null
 - Schema、序列化、校验、迁移和编译器开发人员；
 - 测试、质量、安全、实施和运维人员。
 
-# 1. 设计基线与现状诊断
+## 1. 设计基线与现状诊断
 
-## 1.1 上位设计输入
+### 1.1 上位设计输入
 
 D9 必须完整继承以下已经冻结的设计：
 
@@ -95,7 +95,7 @@ D9 必须完整继承以下已经冻结的设计：
 
 任何机器结构若无法表达上述语义，不允许通过删减语义来适配实现。
 
-## 1.2 当前机器契约问题
+### 1.2 当前机器契约问题
 
 当前 `schemas/project-document.schema.json` 仍是 ProjectDocument 持久化机器事实源，但存在以下目标差距：
 
@@ -108,7 +108,7 @@ D9 必须完整继承以下已经冻结的设计：
 
 当前 `schemas/assets/kit.schema.json` 同时包含 Kit 聚合字段与 `objectTypes`、`variables`、`methods`、简化 `stateMachines`、外部 `baseType`，这些字段只能视为过渡表示，不能继续扩展为模型内核。
 
-## 1.3 当前 C++ 模型问题
+### 1.3 当前 C++ 模型问题
 
 当前实现存在多套并行模型：
 
@@ -130,9 +130,9 @@ D9 必须完整继承以下已经冻结的设计：
 
 D9 的目标不是在这些结构上继续叠加字段，而是建立唯一目标模型，并通过兼容适配器逐步收敛。
 
-# 2. 目标机器契约分层
+## 2. 目标机器契约分层
 
-## 2.1 总体分层
+### 2.1 总体分层
 
 ```text
 模型语义契约
@@ -157,7 +157,7 @@ RuntimePackage 交付容器
 只引用、组织和分发模型语义与工程骨架
 ```
 
-## 2.2 Schema 目标目录
+### 2.2 Schema 目标目录
 
 目标目录如下：
 
@@ -190,7 +190,7 @@ schemas/
 - Schema 逐步统一到 Draft 2020-12；
 - Draft-04 到 2020-12 的切换必须通过显式版本和兼容读取完成，不允许静默替换。
 
-## 2.3 依赖方向
+### 2.3 依赖方向
 
 ```text
 common
@@ -218,9 +218,9 @@ assets
 - RuntimeSnapshot 反向成为 ProjectDocument 的编辑事实源；
 - 协议 Schema 反向定义对象成员。
 
-# 3. 公共机器原语
+## 3. 公共机器原语
 
-## 3.1 身份类型
+### 3.1 身份类型
 
 机器契约必须区分：
 
@@ -236,7 +236,7 @@ assets
 
 兼容读取器可以接收既有字符串 ID，但必须形成显式 `LegacyIdentityMapping`，不得按名称重新生成身份。
 
-## 3.2 版本类型
+### 3.2 版本类型
 
 - 定义、Schema、能力、约束、迁移计划和资产使用 SemVer 2.0；
 - `ExactVersion` 表示已解析具体版本；
@@ -245,7 +245,7 @@ assets
 - 版本比较由专用解析器完成，禁止字符串大小比较；
 - 已生效版本不可原地改写。
 
-## 3.3 引用类型
+### 3.3 引用类型
 
 规范引用包括：
 
@@ -276,7 +276,7 @@ ArtifactRef
 
 名称、路径、数组下标、协议地址、QML objectName 和数据库主键不能替代规范引用。
 
-## 3.4 类型引用
+### 3.4 类型引用
 
 `TypeRef` 是判别联合，覆盖：
 
@@ -291,7 +291,7 @@ ArtifactRef
 
 `Any` 不允许作为正式对象成员、命令参数、事件载荷或能力元素的最终类型。开放扩展必须使用带命名空间、版本和 Schema 的受控扩展类型。
 
-## 3.5 值表示
+### 3.5 值表示
 
 机器值与 C++ 值均必须保持 D2 精度语义：
 
@@ -308,7 +308,7 @@ ArtifactRef
 - Reference：使用结构化 Ref；
 - Collection：显式元素类型、顺序语义和唯一性约束。
 
-## 3.6 值事实
+### 3.6 值事实
 
 `ValueFact` 至少包括：
 
@@ -324,7 +324,7 @@ ArtifactRef
 
 `Null` 是允许的值载荷，不与 Absent、Unknown 或 Invalid 合并。
 
-## 3.7 诊断与证据
+### 3.7 诊断与证据
 
 统一 `Diagnostic` 结构包括：
 
@@ -342,9 +342,9 @@ ArtifactRef
 
 诊断代码和结构是核心事实，中文或英文文本只是显示投影。
 
-# 4. 模型语义机器契约
+## 4. 模型语义机器契约
 
-## 4.1 定义公共头
+### 4.1 定义公共头
 
 所有正式定义使用统一 `DefinitionHeader`：
 
@@ -370,7 +370,7 @@ ArtifactRef
 
 重命名不改变 ID；含义、方向或职责本质改变必须创建新 ElementId。
 
-## 4.2 ObjectTypeDefinition
+### 4.2 ObjectTypeDefinition
 
 对象类型定义包含：
 
@@ -388,7 +388,7 @@ ArtifactRef
 
 属性、状态、命令和事件分别具有独立判别结构，不使用统一 `members: [{type:string,...}]` 字符串袋。
 
-## 4.3 属性定义
+### 4.3 属性定义
 
 属性定义至少包括：
 
@@ -405,7 +405,7 @@ ArtifactRef
 
 协议地址不属于属性定义。
 
-## 4.4 状态域定义
+### 4.4 状态域定义
 
 状态域包括：
 
@@ -420,7 +420,7 @@ ArtifactRef
 
 状态名数组不构成完整状态域。
 
-## 4.5 命令定义
+### 4.5 命令定义
 
 命令定义包括：
 
@@ -436,7 +436,7 @@ ArtifactRef
 
 外部 Method 只能通过 Adapter 映射进入命令，不成为核心术语。
 
-## 4.6 事件定义
+### 4.6 事件定义
 
 事件定义包括：
 
@@ -451,7 +451,7 @@ ArtifactRef
 
 事件发生事实与消息投递事实使用不同机器类型。
 
-## 4.7 部件与关系
+### 4.7 部件与关系
 
 部件声明包括：
 
@@ -473,7 +473,7 @@ ArtifactRef
 
 复杂多方联系必须提升为对象类型，不在关系实例中继续添加第三、第四端点。
 
-## 4.8 CapabilityDefinition
+### 4.8 CapabilityDefinition
 
 能力定义包括：
 
@@ -487,7 +487,7 @@ ArtifactRef
 
 对象类型的能力实现使用逐元素 `CapabilityElementMapping`，保存实现方式、目标正式成员和符合性证据。
 
-## 4.9 IndustrialApplicationDefinition
+### 4.9 IndustrialApplicationDefinition
 
 工业应用定义包括：
 
@@ -502,7 +502,7 @@ ArtifactRef
 
 应用定义只引用对象正式成员和能力元素，不复制属性、命令或事件定义。
 
-## 4.10 ConstraintDefinition 与 MigrationPlan
+### 4.10 ConstraintDefinition 与 MigrationPlan
 
 约束定义包括：
 
@@ -526,9 +526,9 @@ ArtifactRef
 - 回退或前向修复策略；
 - 计划摘要和签名。
 
-# 5. ProjectDocument 根契约
+## 5. ProjectDocument 根契约
 
-## 5.1 根职责
+### 5.1 根职责
 
 ProjectDocument 是一个具体工程的设计期真相和持久化聚合，必须包含：
 
@@ -544,7 +544,7 @@ ProjectDocument 是一个具体工程的设计期真相和持久化聚合，必�
 
 ProjectDocument 不保存 Runtime 当前值、当前状态、命令执行、事件发生和告警运行实例。
 
-## 5.2 根结构目标
+### 5.2 根结构目标
 
 目标根字段按职责划分为：
 
@@ -567,7 +567,7 @@ extensions
 
 字段名是目标设计，不要求一次性替换当前结构；迁移必须保持旧格式可读并形成显式版本升级。
 
-## 5.3 解析锁
+### 5.3 解析锁
 
 `resolutionLock` 保存：
 
@@ -580,7 +580,7 @@ extensions
 
 有效工程不得保留“最新版”或未解析 VersionRange。
 
-## 5.4 工程对象图
+### 5.4 工程对象图
 
 `objectGraph` 保存：
 
@@ -593,7 +593,7 @@ extensions
 
 名称和树路径只用于显示，不构成引用。
 
-## 5.5 工业应用实例
+### 5.5 工业应用实例
 
 `applicationModel` 保存：
 
@@ -605,11 +605,11 @@ extensions
 - 监测定义实例；
 - 受控覆盖和参数。
 
-## 5.6 表现和工作区边界
+### 5.6 表现和工作区边界
 
 ProjectDocument 可以保存共享页面、组件实例、布局和表现绑定。个人选择、缩放、面板展开、临时过滤和调试断点默认保存到 Designer sidecar，不进入 ProjectDocument。
 
-## 5.7 Schema 演进
+### 5.7 Schema 演进
 
 ProjectDocument Schema 演进遵循：
 
@@ -621,9 +621,9 @@ ProjectDocument Schema 演进遵循：
 6. 任何不可逆转换先 Dry Run，并保存迁移结果；
 7. 旧文件历史不被重写。
 
-# 6. Runtime 与交付契约
+## 6. Runtime 与交付契约
 
-## 6.1 ResolvedProjectModel
+### 6.1 ResolvedProjectModel
 
 编译器在 ProjectDocument 与 RuntimeSnapshot 之间生成内存态 `ResolvedProjectModel`：
 
@@ -636,7 +636,7 @@ ProjectDocument Schema 演进遵循：
 
 它是编译器内部权威 IR，不直接作为长期持久化事实源。
 
-## 6.2 RuntimeSnapshot
+### 6.2 RuntimeSnapshot
 
 RuntimeSnapshot 是不可变运行语义快照，至少包括：
 
@@ -654,7 +654,7 @@ RuntimeSnapshot 是不可变运行语义快照，至少包括：
 
 RuntimeSnapshot 不保存 Runtime 当前事实。
 
-## 6.3 RuntimePackageManifest
+### 6.3 RuntimePackageManifest
 
 RuntimePackageManifest 包括：
 
@@ -670,7 +670,7 @@ RuntimePackageManifest 包括：
 
 包中不得存在 VersionRange、未解析引用和外部“最新版”。
 
-## 6.4 Runtime State
+### 6.4 Runtime State
 
 运行状态使用独立存储和接口：
 
@@ -684,9 +684,9 @@ RuntimePackageManifest 包括：
 
 当前视图可以重建，历史事实不可变。
 
-# 7. 资产机器契约
+## 7. 资产机器契约
 
-## 7.1 Component
+### 7.1 Component
 
 Component 机器契约只能声明：
 
@@ -699,7 +699,7 @@ Component 机器契约只能声明：
 
 组件不重新定义工业对象属性、命令或状态。
 
-## 7.2 Kit
+### 7.2 Kit
 
 Kit 目标契约只聚合版本化引用：
 
@@ -712,7 +712,7 @@ Kit 目标契约只聚合版本化引用：
 
 当前 `objectTypes`、`variables`、`methods`、`stateMachines`、`baseType` 进入 `legacySemanticPayload` 兼容读取区，禁止新增生产语义。迁移完成后从规范契约移除。
 
-## 7.3 Template
+### 7.3 Template
 
 Template 包括：
 
@@ -726,7 +726,7 @@ Template 包括：
 
 Template 创建工程后，工程实例拥有自己的稳定身份，不能继续依赖模板内部位置作为身份。
 
-## 7.4 AssetPackage
+### 7.4 AssetPackage
 
 AssetPackageManifest 包括：
 
@@ -740,9 +740,9 @@ AssetPackageManifest 包括：
 
 资产包是交付容器，不是模型语义事实源。
 
-# 8. 标准 C++20 领域模型
+## 8. 标准 C++20 领域模型
 
-## 8.1 模块划分
+### 8.1 模块划分
 
 目标模块：
 
@@ -764,7 +764,7 @@ huayan::model::serialization
 
 核心模块不依赖 Qt、QML、数据库客户端、网络协议库和 UI 框架。
 
-## 8.2 强类型身份
+### 8.2 强类型身份
 
 使用不同 C++ 值类型而非统一 `std::string`：
 
@@ -787,7 +787,7 @@ ArtifactId
 - 空值禁止；
 - 不隐式转换为其他 ID 类型。
 
-## 8.3 版本与引用值对象
+### 8.3 版本与引用值对象
 
 ```text
 SemanticVersion
@@ -801,7 +801,7 @@ ArtifactRef
 
 解析失败返回结构化 Result，不抛出不可定位的通用异常。
 
-## 8.4 类型与值
+### 8.4 类型与值
 
 C++ `TypeRef` 使用 `std::variant` 或等价判别联合；`Value` 使用明确变体：
 
@@ -821,11 +821,11 @@ C++ `TypeRef` 使用 `std::variant` 或等价判别联合；`Value` 使用明确
 
 Decimal 使用专用精确类型，不使用 double 代替。时间使用 `std::chrono` 和明确时区/UTC 约束。
 
-## 8.5 不可变定义
+### 8.5 不可变定义
 
 已解析定义以不可变值对象或 `shared_ptr<const T>` 暴露。修改通过 Builder 或定义修订命令产生新版本，不允许调用者原地修改已生效定义。
 
-## 8.6 聚合根
+### 8.6 聚合根
 
 主要聚合根：
 
@@ -841,7 +841,7 @@ Decimal 使用专用精确类型，不使用 double 代替。时间使用 `std::
 
 聚合根内部成员使用稳定 ID 索引，禁止依赖 vector 下标作为身份。
 
-## 8.7 序列化隔离
+### 8.7 序列化隔离
 
 领域类型不直接包含 JSON、QVariant、QObject、数据库 ORM 和协议类型。
 
@@ -859,7 +859,7 @@ ProtocolMappingAdapter
 
 序列化 DTO 可以与领域类型结构不同，但映射必须有测试和诊断。
 
-## 8.8 Result 与诊断
+### 8.8 Result 与诊断
 
 C++20 不依赖 `std::expected`。项目提供统一：
 
@@ -871,7 +871,7 @@ Result<T>
 
 禁止使用 `bool validate(...)` 作为权威校验接口。布尔值只能是结果的便捷投影。
 
-## 8.9 仓储接口
+### 8.9 仓储接口
 
 核心接口包括：
 
@@ -884,9 +884,9 @@ Result<T>
 
 Repository 不负责猜测版本和静默迁移，解析与迁移由专门服务承担。
 
-# 9. 模型编译器架构
+## 9. 模型编译器架构
 
-## 9.1 编译器定位
+### 9.1 编译器定位
 
 模型编译器把工程和定义输入转换为可验证、可重复、不可变的运行投影。它不是 Runtime 执行器，也不是 Designer 文件读写工具。
 
@@ -915,49 +915,49 @@ Runtime IR / Asset Closure / Publish Manifest
 RuntimeSnapshot + RuntimePackage
 ```
 
-## 9.2 编译阶段
+### 9.2 编译阶段
 
-### P0 输入接纳
+#### P0 输入接纳
 
 - 识别 Schema 版本；
 - 校验编码和基本完整性；
 - 选择兼容读取器；
 - 记录输入摘要。
 
-### P1 结构解析
+#### P1 结构解析
 
 - JSON Schema 结构校验；
 - 构建 DTO；
 - 保留字段位置和来源信息；
 - 不执行语义猜测。
 
-### P2 规范化
+#### P2 规范化
 
 - 旧格式迁移到当前内存模型；
 - 规范化 ID、版本、时间和十进制；
 - 形成规范字段路径；
 - 保存迁移证据。
 
-### P3 版本解析
+#### P3 版本解析
 
 - 解析 DefinitionSelector 和 VersionRange；
 - 检查来源、签名和兼容规则；
 - 锁定具体版本；
 - 形成 resolutionLock。
 
-### P4 符号表构建
+#### P4 符号表构建
 
 - 注册定义、元素、对象、关系、应用角色和资产身份；
 - 检查重复和身份冲突；
 - 建立跨定义和跨工程索引。
 
-### P5 引用链接
+#### P5 引用链接
 
 - 解析 DefinitionRef、ElementRef、ObjectRef 和 ObjectMemberRef；
 - 检查类别、作用域和版本；
 - 未解析引用形成 Blocker。
 
-### P6 类型和值校验
+#### P6 类型和值校验
 
 - 类型身份和方向；
 - Optional、Nullable 和值存在性；
@@ -965,14 +965,14 @@ RuntimeSnapshot + RuntimePackage
 - 精度、值域和转换；
 - 默认、初始和替代值规则。
 
-### P7 结构校验
+#### P7 结构校验
 
 - 部件单父、无环、有限；
 - 基数和类型约束；
 - 关系端点、角色、方向和基数；
 - 分离、替换和共享对象规则。
 
-### P8 行为校验
+#### P8 行为校验
 
 - 状态域完整性；
 - 命令生命周期和完成条件；
@@ -980,7 +980,7 @@ RuntimeSnapshot + RuntimePackage
 - 事件载荷、来源、因果和顺序；
 - 组合对象行为映射。
 
-### P9 能力符合性
+#### P9 能力符合性
 
 - 逐元素映射；
 - 输入/输出方向兼容；
@@ -988,7 +988,7 @@ RuntimeSnapshot + RuntimePackage
 - 委派、聚合、派生和适配路径；
 - 定义符合性和实例符合性证据。
 
-### P10 工业应用校验
+#### P10 工业应用校验
 
 - 对象角色和绑定；
 - 数据连接方向、权威和转换；
@@ -996,14 +996,14 @@ RuntimeSnapshot + RuntimePackage
 - 告警、趋势、历史和诊断；
 - 幂等、循环、恢复和运行边界。
 
-### P11 约束与发布闭包
+#### P11 约束与发布闭包
 
 - 执行 D7 约束；
 - 汇总 Blocker/Error/Warning/Info；
 - 检查全部依赖和资产闭包；
 - 对发布配置失败关闭。
 
-### P12 Lowering 与优化
+#### P12 Lowering 与优化
 
 - 生成运行入口索引；
 - 生成 Adapter 转换计划；
@@ -1013,7 +1013,7 @@ RuntimeSnapshot + RuntimePackage
 - 删除仅设计期信息；
 - 不改变语义结果。
 
-### P13 产物生成
+#### P13 产物生成
 
 - RuntimeSnapshot；
 - RuntimePackageManifest；
@@ -1021,7 +1021,7 @@ RuntimeSnapshot + RuntimePackage
 - 诊断与证据报告；
 - 语义摘要和内容摘要。
 
-## 9.3 编译器接口
+### 9.3 编译器接口
 
 目标接口：
 
@@ -1047,7 +1047,7 @@ CompileOutput
 
 编译器对同一输入、同一规则版本和同一目标配置必须产生同一语义结果和摘要。
 
-## 9.4 中间表示
+### 9.4 中间表示
 
 编译器至少维护：
 
@@ -1060,7 +1060,7 @@ CompileOutput
 
 这些 IR 不要求与 JSON 或 C++ 公开领域类型一一同构。
 
-## 9.5 确定性构建
+### 9.5 确定性构建
 
 确定性要求：
 
@@ -1080,7 +1080,7 @@ CompileOutput
 - `contentDigest`：完整序列化内容摘要；
 - `buildDigest`：输入、工具链和目标配置摘要。
 
-## 9.6 增量编译
+### 9.6 增量编译
 
 增量编译基于稳定身份依赖图：
 
@@ -1096,9 +1096,9 @@ CompileOutput
 
 增量结果用于 Designer 交互反馈；发布前必须执行权威完整编译，增量结果不能单独批准发布。
 
-# 10. 校验、兼容与迁移实现
+## 10. 校验、兼容与迁移实现
 
-## 10.1 校验配置
+### 10.1 校验配置
 
 统一支持：
 
@@ -1112,7 +1112,7 @@ CompileOutput
 
 不同配置共享诊断结构，但覆盖范围和阻断规则不同。
 
-## 10.2 约束表达执行器
+### 10.2 约束表达执行器
 
 约束表达执行器必须：
 
@@ -1126,7 +1126,7 @@ CompileOutput
 
 脚本扩展必须运行在受限、版本化沙箱中，并通过受控函数注册表访问数据。
 
-## 10.3 兼容评估
+### 10.3 兼容评估
 
 兼容评估输入：
 
@@ -1147,7 +1147,7 @@ CompileOutput
 - 必需迁移；
 - 受影响引用。
 
-## 10.4 迁移执行器
+### 10.4 迁移执行器
 
 迁移执行器采用计划驱动：
 
@@ -1178,9 +1178,9 @@ analyze
 
 迁移不得按相似名称自动确认歧义映射。
 
-# 11. Designer、Runtime 与服务接入
+## 11. Designer、Runtime 与服务接入
 
-## 11.1 Designer
+### 11.1 Designer
 
 Designer 通过标准 C++ Facade 使用模型系统：
 
@@ -1203,7 +1203,7 @@ Qt 层只完成：
 
 QML 不直接序列化 ProjectDocument，不直接修改领域聚合。
 
-## 11.2 Runtime
+### 11.2 Runtime
 
 Runtime 只接收：
 
@@ -1226,7 +1226,7 @@ verify package
 
 Runtime 不加载 Designer 草稿，不执行 VersionRange 解析，不静默迁移工程。
 
-## 11.3 Adapter
+### 11.3 Adapter
 
 Adapter 提供：
 
@@ -1239,13 +1239,13 @@ Adapter 提供：
 
 Adapter 不能创建模型内核新语义。
 
-## 11.4 资产与发布服务
+### 11.4 资产与发布服务
 
 资产服务按 ArtifactRef 和摘要提供不可变内容。发布服务调用完整编译器，不自行实现第二套解析、校验和依赖闭包逻辑。
 
-# 12. 现有实现收敛路线
+## 12. 现有实现收敛路线
 
-## 12.1 EngineeringModels.h
+### 12.1 EngineeringModels.h
 
 目标处置：
 
@@ -1255,7 +1255,7 @@ Adapter 不能创建模型内核新语义。
 - 通过 `LegacyEngineeringModelAdapter` 转换到目标 ProjectDocument；
 - 完成兼容迁移后废弃聚合头。
 
-## 12.2 HyProjectDocument.h
+### 12.2 HyProjectDocument.h
 
 目标处置：
 
@@ -1265,7 +1265,7 @@ Adapter 不能创建模型内核新语义。
 - Designer 和 Runtime 不再直接依赖该类型；
 - 替换完成后删除。
 
-## 12.3 ProjectValidator
+### 12.3 ProjectValidator
 
 当前 Qt `ProjectValidator` 只作为 UI 兼容层：
 
@@ -1274,7 +1274,7 @@ Adapter 不能创建模型内核新语义。
 - `allowedTagDataTypes()`、`allowedActionTypes()` 等硬编码列表由类型库和定义库替代；
 - 权威接口由 bool 迁移为 `Result<ValidationReport>`。
 
-## 12.4 HyRuntimeModelSnapshot
+### 12.4 HyRuntimeModelSnapshot
 
 目标处置：
 
@@ -1283,7 +1283,7 @@ Adapter 不能创建模型内核新语义。
 - 旧绑定服务通过兼容适配器读取；
 - Runtime 完成切换后删除。
 
-## 12.5 HyProjectModelEngine
+### 12.5 HyProjectModelEngine
 
 目标处置：
 
@@ -1293,7 +1293,7 @@ Adapter 不能创建模型内核新语义。
 - `buildRuntimeSnapshot` 只能基于完整编译结果；
 - 最终拆分为清晰服务，不再承担所有职责。
 
-## 12.6 Kit Schema
+### 12.6 Kit Schema
 
 目标处置：
 
@@ -1304,9 +1304,9 @@ Adapter 不能创建模型内核新语义。
 5. 新格式写出不再包含旧字段；
 6. 经过一个明确兼容窗口后移除读取支持。
 
-# 13. 实施阶段
+## 13. 实施阶段
 
-## 阶段 I：基础值对象
+### 阶段 I：基础值对象
 
 - ID、Version、Ref；
 - TypeRef、Value、ValueFact；
@@ -1315,7 +1315,7 @@ Adapter 不能创建模型内核新语义。
 
 验收：标准 C++20、无 Qt、单元测试覆盖解析和不变量。
 
-## 阶段 II：Schema 模块化
+### 阶段 II：Schema 模块化
 
 - 建立 common 和 type-system；
 - 建立对象、能力、应用、约束和迁移 Schema；
@@ -1324,7 +1324,7 @@ Adapter 不能创建模型内核新语义。
 
 验收：不存在第二根契约，旧工程可读，新工程可验证。
 
-## 阶段 III：领域模型
+### 阶段 III：领域模型
 
 - 建立不可变定义聚合；
 - 建立强类型工程聚合；
@@ -1333,7 +1333,7 @@ Adapter 不能创建模型内核新语义。
 
 验收：核心模块无字符串袋和 Qt 类型。
 
-## 阶段 IV：解析、校验与迁移
+### 阶段 IV：解析、校验与迁移
 
 - Schema 接纳；
 - 版本解析和符号表；
@@ -1342,7 +1342,7 @@ Adapter 不能创建模型内核新语义。
 
 验收：D1～D7 每条不变量均有测试映射。
 
-## 阶段 V：编译与发布
+### 阶段 V：编译与发布
 
 - ResolvedProjectModel；
 - RuntimeIR；
@@ -1352,7 +1352,7 @@ Adapter 不能创建模型内核新语义。
 
 验收：同输入可重复产出相同摘要，未解析依赖失败关闭。
 
-## 阶段 VI：Designer 与 Runtime 接线
+### 阶段 VI：Designer 与 Runtime 接线
 
 - Designer 领域会话和命令；
 - Qt ViewModel 适配；
@@ -1361,7 +1361,7 @@ Adapter 不能创建模型内核新语义。
 
 验收：UI 和 Runtime 不再直接依赖旧 DTO。
 
-## 阶段 VII：旧实现退场
+### 阶段 VII：旧实现退场
 
 - 停止写出旧格式；
 - 清除重复模型；
@@ -1371,7 +1371,7 @@ Adapter 不能创建模型内核新语义。
 
 验收：仓库中只保留一套目标领域模型和受控兼容适配器。
 
-# 14. 验收矩阵
+## 14. 验收矩阵
 
 | 设计域 | 机器契约 | C++ 类型 | 编译阶段 | 权威测试 |
 |---|---|---|---|---|
@@ -1386,7 +1386,7 @@ Adapter 不能创建模型内核新语义。
 | Runtime | runtime-snapshot | runtime | P12～P13 | 确定性、接纳、历史边界 |
 | 资产与发布 | asset/package manifest | asset/runtime | P11～P13 | 闭包、摘要、签名 |
 
-# 15. D9 核心不变量
+## 15. D9 核心不变量
 
 1. ProjectDocument 保持唯一工程根契约；
 2. 模型语义 Schema 不依赖 ProjectDocument；
@@ -1449,7 +1449,7 @@ Adapter 不能创建模型内核新语义。
 59. 旧模型只能通过兼容适配器进入目标模型；
 60. 任何实现不得用技术便利削减 D1～D8 已冻结语义。
 
-# 16. 约束与限制
+## 16. 约束与限制
 
 - 本文不直接改变现有 Schema 和代码；
 - 实施必须分阶段保持已有工程可读；
@@ -1457,9 +1457,9 @@ Adapter 不能创建模型内核新语义。
 - 确定性控制和功能安全仍由 PLC、DCS、SIS 或专用控制器承担；
 - Runtime 的高可用、进程调度和数据库选型不属于模型语义内核。
 
-# 17. 相关文档与追踪
+## 17. 相关文档与追踪
 
-- [Huayan 模型体系总体设计](Huayan模型体系总体设计.md)
+- [Huayan 模型体系设计](Huayan模型体系设计.md)
 - [Huayan 模型核心语义详细设计](Huayan模型核心语义详细设计.md)
 - [Huayan 类型系统、单位与值语义详细设计](Huayan类型系统单位与值语义详细设计.md)
 - [Huayan 对象结构、关系与组合详细设计](Huayan对象结构关系与组合详细设计.md)
@@ -1471,8 +1471,25 @@ Adapter 不能创建模型内核新语义。
 - [Huayan 模型体系 D1-D9 完整性审查报告](Huayan模型体系D1-D9完整性审查报告.md)
 - GitHub Issue #1195
 
-# 18. 修订记录
+## 18. 修订记录
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
 | 1.0 | 2026-07-31 | 冻结 D9 机器契约、C++20 领域模型、编译器和现有实现收敛设计 | 架构负责人 | 项目负责人批准 |
+
+## 约束与限制
+
+本文不得改变《Huayan 产品定义》、正式需求和《Huayan 模型体系设计》0.13 的上位边界；字段、代码、进程、部署和当前实现状态以对应机器事实及测试证据为准。
+
+## 相关文档与追踪
+
+- 当前模型规范：`docs/zh-CN/04-系统架构/Huayan模型体系设计.md`
+- 模型基线决策：`docs/zh-CN/04-系统架构/ADR/ADR-HY-009-模型体系总体设计基线.md`
+- 文档体系产品表达终验：GitHub Issue #1209
+- 模型事实源纠正：GitHub Issue #1210
+
+## 修订记录
+
+| 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
+|---|---|---|---|---|
+| 1.0 | 2026-08-03 | 纳入统一文档结构与模型事实源终验追踪 | 文档责任人 | 项目负责人 |

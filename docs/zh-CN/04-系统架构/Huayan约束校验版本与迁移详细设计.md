@@ -16,14 +16,14 @@ reviewers: [product-owner, requirements-owner, software-design-owner, qa-owner]
 approver: project-owner
 approved_on: null
 effective_on: null
-last_reviewed: 2026-07-31
+last_reviewed: 2026-08-03
 review_due: 2027-01-31
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: HY-ARCH-MODEL-CORE-001
 source_commit: null
 supersedes: []
-trace_links: ["#1187", "#1185", "#1182", "#1180", "#1176", "#1173", "#1171"]
+trace_links: ["#1187", "#1185", "#1182", "#1180", "#1176", "#1173", "#1171", "#1209", "#1210"]
 generated_from: null
 ---
 
@@ -36,7 +36,7 @@ generated_from: null
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 待批准 | 2026-07-31 |
+| 架构负责人 | 项目负责人 | — | 2026-08-03 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -1016,7 +1016,7 @@ Runtime Admission 不能通过猜测默认值、忽略未知字段或按名称�
 - [Huayan 能力体系详细设计](Huayan能力体系详细设计.md)
 - [Huayan 工业应用模型详细设计](Huayan工业应用模型详细设计.md)
 - [Huayan 约束、校验、版本与迁移详细设计思维导图](Huayan约束校验版本与迁移详细设计思维导图.md)
-- [Huayan 模型体系总体设计](Huayan模型体系总体设计.md)
+- [Huayan 模型体系设计](Huayan模型体系设计.md)
 - GitHub Issue #1187、#1185、#1182、#1180、#1176、#1173、#1171
 
 ## 修订记录
