@@ -79,7 +79,7 @@
 
 旧编排器并未自己实现编码检查，只是 `subprocess` 调用文档治理脚本
 `tools/ai-governance/check_text_encoding.py`。该脚本检测的是**文档乱码**
-（U+FFFD 替换字符、`Ã`/`â€`/`ä¸` 等 mojibake 片段、平假名残留、CJK 语境下的孤立
+（U+FFFD 替换字符、UTF-8 误解读拉丁字节片段、平假名残留、CJK 语境下的孤立
 问号、高密度问号串），扫描范围是 `README.md` / `docs` / `tools` /
 `.github/workflows` / `schemas`，并排除 `archive`。
 
