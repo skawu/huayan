@@ -1,0 +1,42 @@
+name: Run documentation corrective 1210
+
+on:
+  push:
+    branches:
+      - docs/1210-fix-model-baseline-sources
+    paths:
+      - .github/workflows/run-doc-validation-corrective-1210.yml
+
+permissions:
+  contents: write
+
+jobs:
+  correct:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout corrective branch
+        uses: actions/checkout@v4
+        with:
+          ref: docs/1210-fix-model-baseline-sources
+          fetch-depth: 0
+
+      - name: Apply corrective
+        run: python tools/docs/fix_model_baseline_sources_1210.py
+
+      - name: Validate documentation
+        shell: bash
+        run: |
+          python tools/docs/render_control_header.py --check
+          python tools/docs/validate_docs.py --changed-base origin/main
+          python tools/docs/inventory.py
+
+      - name: Commit corrective and remove temporary runner
+        shell: bash
+        run: |
+          git config user.name "huayan-doc-governance[bot]"
+          git config user.email "huayan-doc-governance[bot]@users.noreply.github.com"
+          git rm .github/workflows/run-doc-validation-corrective-1210.yml
+          git rm tools/docs/fix_model_baseline_sources_1210.py
+          git add docs
+          git commit -m "docs(validation): 修复模型体系双重有效事实源"
+          git push origin HEAD:docs/1210-fix-model-baseline-sources
