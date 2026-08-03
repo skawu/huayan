@@ -252,15 +252,14 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-ccache-ci-${{ matrix.scope }}-
 
-      - name: Prepare MSVC 2022 x64 toolchain and print toolchain versions
+      - name: Prepare MSVC 2022 x64 toolchain (持久化到全 job 环境)
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Print toolchain versions
         shell: cmd
         run: |
-          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set VS_DIR=%%i
-          if not defined VS_DIR (
-            echo [FAIL] 未找到 Visual Studio 2022 安装
-            exit /b 1
-          )
-          call "%VS_DIR%\VC\Auxiliary\Build\vcvars64.bat"
           where cl && cl
           where cmake && cmake --version
           where ninja && ninja --version
@@ -268,8 +267,6 @@ jobs:
       - name: Run unified CI pipeline (${{ matrix.scope }} / msvc2022_64)
         shell: cmd
         run: |
-          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set VS_DIR=%%i
-          call "%VS_DIR%\VC\Auxiliary\Build\vcvars64.bat"
           build.cmd verify --scope ${{ matrix.scope }} --platform win-msvc --config Release --verbose
 
       - name: Verify ccache hit rate (Windows / MSVC / ${{ matrix.scope }})

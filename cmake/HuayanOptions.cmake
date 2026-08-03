@@ -62,6 +62,8 @@ function(huayan_apply_scope)
     # products they contain actually require.
     foreach(_opt PLATFORM_CORE CORE REALTIME PROJECT_MGMT GATEWAYS
             SERVICE_SKELETONS TESTS MODBUS MQTT OPCUA)
+        # 清除普通变量遮蔽（option() 可能已创建普通变量），确保 CACHE 变量生效
+        unset(HUAYAN_BUILD_${_opt})
         set(HUAYAN_BUILD_${_opt} OFF CACHE BOOL "" FORCE)
     endforeach()
 
