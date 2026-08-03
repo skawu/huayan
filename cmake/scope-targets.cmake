@@ -16,11 +16,12 @@
 #   2. HUAYAN_SCOPE_PRODUCTS_<scope>
 #   3. HUAYAN_SCOPE_QT_USAGE_<scope>
 #   4. HUAYAN_SCOPE_FEATURES_<scope>
-#   5. CMakePresets.json 中对应的 preset 组合
+#   5. HUAYAN_SCOPE_REQUIRED_TEST_LABELS_<scope>
+#   6. CMakePresets.json 中对应的 preset 组合
 
 include_guard(GLOBAL)
 
-set(HUAYAN_SCOPE_TARGETS_MANIFEST_VERSION 2)
+set(HUAYAN_SCOPE_TARGETS_MANIFEST_VERSION 3)
 
 set(HUAYAN_SCOPE_LIST
     runtime-minimal
@@ -89,3 +90,39 @@ set(HUAYAN_SCOPE_FEATURES_backend-local "platform-core;service-skeletons")
 set(HUAYAN_SCOPE_FEATURES_gateway-dev "platform-core;gateways")
 set(HUAYAN_SCOPE_FEATURES_full-platform
     "platform-core;designer-core;runtime-core;service-skeletons;gateways")
+
+# ── Scope → 必需 CTest 标签（零测试守卫的依据）──────────────────────────────
+#
+# #1194 的实质缺陷是：旧编排器按 `ctest -L <label>` 分阶段跑测试，而仓库里没有
+# 任何测试设过 LABELS，于是每个阶段都匹配 0 个用例并静默通过。补齐标签之后，
+# 还必须有一道守卫禁止「匹配 0 个用例也算通过」，否则同类假绿会换个形式复发。
+#
+# 这里声明的是**每个 Scope 必须真实存在的层级**，由 huayan_stage_test_inventory()
+# 在 configure 之后逐条核验；声明了却匹配 0 个用例，即判定构建图与事实源漂移。
+#
+# 声明依据（全部取自根 CMakeLists.txt 的实际门控与本地实测，不是估计值）：
+#   - unit      tests/v0_2(3) + tests/assets(1) 受 HUAYAN_BUILD_PLATFORM_CORE 门控，
+#               而 6 个 Scope 的特性清单**都**含 platform-core，故对所有 Scope 恒成立。
+#   - boundary  huayan_register_source_gates() 在 HUAYAN_BUILD_TESTS 下无条件注册，
+#               对所有 Scope 恒成立。
+#   - contract  契约用例全部定义在 services/**，受 HUAYAN_BUILD_SERVICE_SKELETONS
+#               门控，故仅 backend-local 与 full-platform 具备。
+#   - integration tests/gateways 受 HUAYAN_BUILD_GATEWAYS 门控，故仅 gateway-dev
+#               与 full-platform 具备。
+#
+# 两个反面教材，改动前请务必读懂：
+#   1. 不得把 contract 无差别列为所有 Scope 的必需标签。runtime-minimal /
+#      designer / desktop-core / gateway-dev 根本不构建 services/，
+#      那样会把守卫变成误杀 18 个 CI cell 中 12 个的假门禁。
+#   2. 不得改用「contract+integration+boundary+smoke 合计 > 0」这类聚合条件。
+#      boundary 对每个 Scope 恒 >= 1，该合计永远为真，等于没有门禁。
+#
+# Qt Scope（runtime-minimal / designer / desktop-core）需要 Qt 才能配置，
+# 其 integration / smoke 的实际注册数以 CI 实跑清点为准；在取得实测证据之前
+# 只声明可证的 unit 与 boundary——宁可少声明，也不做无据断言。
+set(HUAYAN_SCOPE_REQUIRED_TEST_LABELS_runtime-minimal "unit;boundary")
+set(HUAYAN_SCOPE_REQUIRED_TEST_LABELS_designer "unit;boundary")
+set(HUAYAN_SCOPE_REQUIRED_TEST_LABELS_desktop-core "unit;boundary")
+set(HUAYAN_SCOPE_REQUIRED_TEST_LABELS_backend-local "unit;contract;boundary")
+set(HUAYAN_SCOPE_REQUIRED_TEST_LABELS_gateway-dev "unit;integration;boundary")
+set(HUAYAN_SCOPE_REQUIRED_TEST_LABELS_full-platform "unit;contract;integration;boundary")

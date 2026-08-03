@@ -99,9 +99,20 @@ jobs:
               continue
             fi
 
+            if [[ "$file" == .github/workflows/* ]]; then
+              # 工作流自身就是构建矩阵的定义。若把它并入下面的 .github/* 文档白名单，
+              # 只改 ci.yml 的 PR 会被判成 docs-only 而跳过全部 verify cell，
+              # 等于“改了构建矩阵却从不验证这次改动”。必须在文档规则之前提前拦截。
+              docs_only="false"
+              if [[ "$category" != "code" ]]; then category="code"; fi
+              has_qt_build="true"
+              continue
+            fi
+
             if [[ "$file" == docs/* || "$file" == README.md || "$file" == README_*.md || "$file" == .github/* || "$file" == .agents/* || "$file" == .omo/* || "$file" == openspec/* || "$file" == tools/ai-governance/* || "$file" == tools/project/* || "$file" == scripts/ai/* ]]; then
               # 这些路径不把 PR 归类为“代码/Qt 构建”，但仍可能包含构建体系变更；
               # 仅当全部变更都属于此类时才视为 docs-only。
+              # 注意：.github/workflows/* 已在上面提前拦截，不会落到这里。
               continue
             fi
 
@@ -190,6 +201,19 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential cmake ccache libgl1-mesa-dev libxcb-cursor0 libxkbcommon-dev ninja-build
+
+      - name: Probe -Wno-error=template-body support (linux-gcc)
+        shell: bash
+        run: |
+          set -uo pipefail
+          # 该选项只有 GCC 15+ 认识；GCC < 15 遇到它会直接编译失败，不能无条件设置。
+          g++ --version | head -1
+          if echo 'int main(){return 0;}' | g++ -x c++ -Wno-error=template-body -fsyntax-only - 2>/dev/null; then
+            echo "CMAKE_CXX_FLAGS=-Wno-error=template-body" >> "$GITHUB_ENV"
+            echo "[OK] 编译器接受 -Wno-error=template-body，已启用（GCC 15+）"
+          else
+            echo "[SKIP] 编译器不认识 -Wtemplate-body（GCC < 15），保持默认 flags"
+          fi
 
       - name: Restore ccache
         uses: actions/cache@v4
@@ -333,6 +357,18 @@ jobs:
           "$MINGW_BIN/gcc.exe" --version
           "$MINGW_BIN/g++.exe" --version
 
+      - name: Probe -Wno-error=template-body support (Qt Kit MinGW)
+        shell: bash
+        run: |
+          set -uo pipefail
+          # 该选项只有 GCC 15+ 认识；GCC < 15 遇到它会直接编译失败，不能无条件设置。
+          if echo 'int main(){return 0;}' | g++ -x c++ -Wno-error=template-body -fsyntax-only - 2>/dev/null; then
+            echo "CMAKE_CXX_FLAGS=-Wno-error=template-body" >> "$GITHUB_ENV"
+            echo "[OK] 编译器接受 -Wno-error=template-body，已启用（GCC 15+）"
+          else
+            echo "[SKIP] 编译器不认识 -Wtemplate-body（GCC < 15），保持默认 flags"
+          fi
+
       - name: Run unified CI pipeline (${{ matrix.scope }} / mingw_64)
         shell: cmd
         run: build.cmd verify --scope ${{ matrix.scope }} --platform win-mingw --config Release --verbose
@@ -371,6 +407,19 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential cmake ccache ninja-build
 
+      - name: Probe -Wno-error=template-body support (linux-gcc)
+        shell: bash
+        run: |
+          set -uo pipefail
+          # 该选项只有 GCC 15+ 认识；GCC < 15 遇到它会直接编译失败，不能无条件设置。
+          g++ --version | head -1
+          if echo 'int main(){return 0;}' | g++ -x c++ -Wno-error=template-body -fsyntax-only - 2>/dev/null; then
+            echo "CMAKE_CXX_FLAGS=-Wno-error=template-body" >> "$GITHUB_ENV"
+            echo "[OK] 编译器接受 -Wno-error=template-body，已启用（GCC 15+）"
+          else
+            echo "[SKIP] 编译器不认识 -Wtemplate-body（GCC < 15），保持默认 flags"
+          fi
+
       - name: Restore ccache
         uses: actions/cache@v4
         with:
@@ -399,10 +448,6 @@ jobs:
     needs: [classify, light-check]
     if: needs.classify.outputs.run_build == 'true'
     runs-on: windows-latest
-    env:
-      # rapidjson vendored 旧版在 GCC 15 下把 template-body 警告升级为错误，
-      # 本机基线 GCC（11/12/13）不触发；仅 Windows MinGW（choco 拉到 GCC 15）需要容忍。
-      CMAKE_CXX_FLAGS: -Wno-error=template-body
     strategy:
       fail-fast: false
       matrix:
@@ -446,6 +491,23 @@ jobs:
           where gcc && gcc --version
           where g++ && g++ --version
 
+      - name: Probe -Wno-error=template-body support (win-mingw)
+        if: matrix.platform == 'win-mingw'
+        shell: bash
+        run: |
+          set -uo pipefail
+          # vendored rapidjson 自 GCC 15 起会把 template-body 诊断升级为错误，需要容忍该警告。
+          # 但该选项不能无差别设成 job 级 CMAKE_CXX_FLAGS：GCC < 15 不认识 -Wtemplate-body，
+          # 遇到 -Wno-error=template-body 会直接编译失败（实测 GCC 13.3：
+          # cc1plus: error: '-Wno-error=template-body': no option '-Wtemplate-body'），
+          # MSVC 也只会当作未知选项告警。因此必须先探测编译器是否接受再决定是否启用。
+          if echo 'int main(){return 0;}' | g++ -x c++ -Wno-error=template-body -fsyntax-only - 2>/dev/null; then
+            echo "CMAKE_CXX_FLAGS=-Wno-error=template-body" >> "$GITHUB_ENV"
+            echo "[OK] 编译器接受 -Wno-error=template-body，已启用（GCC 15+）"
+          else
+            echo "[SKIP] 编译器不认识 -Wtemplate-body（GCC < 15），保持默认 flags"
+          fi
+
       - name: Restore ccache
         uses: actions/cache@v4
         with:
@@ -480,10 +542,6 @@ jobs:
     needs: [classify, light-check]
     if: needs.classify.outputs.run_build == 'true'
     runs-on: ${{ matrix.runs_on }}
-    env:
-      # rapidjson vendored 旧版在 GCC 15 下把 template-body 警告升级为错误；
-      # 仅 Windows MinGW（choco 拉到 GCC 15）需要容忍，其他平台无影响。
-      CMAKE_CXX_FLAGS: -Wno-error=template-body
     strategy:
       fail-fast: false
       matrix:
@@ -564,6 +622,21 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
+
+      - name: Probe -Wno-error=template-body support (GCC 平台)
+        if: matrix.platform != 'win-msvc'
+        shell: bash
+        run: |
+          set -uo pipefail
+          # 同 build-windows-stdcxx：该选项只有 GCC 15+ 认识，GCC < 15 会直接编译失败，
+          # 因此按实际编译器探测后再启用，禁止无差别设成 job 级 CMAKE_CXX_FLAGS。
+          g++ --version | head -1
+          if echo 'int main(){return 0;}' | g++ -x c++ -Wno-error=template-body -fsyntax-only - 2>/dev/null; then
+            echo "CMAKE_CXX_FLAGS=-Wno-error=template-body" >> "$GITHUB_ENV"
+            echo "[OK] 编译器接受 -Wno-error=template-body，已启用（GCC 15+）"
+          else
+            echo "[SKIP] 编译器不认识 -Wtemplate-body（GCC < 15），保持默认 flags"
+          fi
 
       - name: Restore ccache
         uses: actions/cache@v4

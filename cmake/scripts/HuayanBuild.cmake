@@ -317,8 +317,7 @@ function(huayan_stage_test_inventory)
     set(_total "${CMAKE_MATCH_1}")
     message(NOTICE "  Scope=${HUAYAN_SCOPE} Action=${HUAYAN_ACTION} CTest 总用例数=${_total}")
 
-    # 各标签的用例数量（依据 huayan_test_label_summary 生成的 label 维度）。
-    set(_per_label_block "")
+    # 逐标签清点实际匹配数。
     set(_labels unit contract integration boundary smoke benchmark thirdparty)
     foreach(_l IN LISTS _labels)
         execute_process(
@@ -328,77 +327,100 @@ function(huayan_stage_test_inventory)
             ERROR_VARIABLE _l_err
             RESULT_VARIABLE _l_rc
         )
+        set(_count_${_l} 0)
         if(_l_rc EQUAL 0)
             string(REGEX MATCH "Total Tests: ([0-9]+)" _lm "${_l_out}")
             if(_lm)
-                set(_l_n "${CMAKE_MATCH_1}")
-                message(NOTICE "    label[${_l}] = ${_l_n}")
-                string(APPEND _per_label_block "label[${_l}] = ${_l_n}\n")
+                set(_count_${_l} "${CMAKE_MATCH_1}")
             endif()
         endif()
+        message(NOTICE "    label[${_l}] = ${_count_${_l}}")
     endforeach()
 
-    # 当前 Action 要求的必需标签：dev 必需 unit；verify/release 必需 unit + contract。
-    set(_required_labels unit)
-    # 注：contract 标签仅部分 Scope 提供，迁移阶段不强制为「必需」，避免误杀
-    # 仅有 unit/integration/boundary 的 Scope。verify/release 的「深度」要求改为：
-    # 至少存在一种高于 unit 的验证标签（contract/integration/boundary/smoke 之一）。
-    if(HUAYAN_ACTION STREQUAL "verify" OR HUAYAN_ACTION STREQUAL "release")
-        list(APPEND _required_labels huayan_higher_level)
+    # ── 标签清单对账 ────────────────────────────────────────────────────────
+    #
+    # configure 期由 cmake/HuayanTestLabels.cmake 落盘的 huayan-test-labels.json
+    # 记录了「打标时认为属于各层的用例」，而 ctest -N -L 反映的是「CTest 里真正
+    # 带该 LABELS 的用例」。两者本应逐一相等；一旦某个用例的 LABELS 在 add_test
+    # 之后被 set_tests_properties 覆盖，它就会悄悄掉出分层门禁——数量对不上是
+    # 唯一能发现这类漂移的信号，因此这里逐标签核对。
+    set(_manifest "${HUAYAN_BUILD_DIR}/huayan-test-labels.json")
+    set(_drifted "")
+    if(NOT EXISTS "${_manifest}")
+        message(FATAL_ERROR
+            "[FAIL] 缺少测试标签清单：${_manifest}\n"
+            "       configure 阶段未生成该文件，说明 CTest 分层标签未生效。")
+    endif()
+    file(READ "${_manifest}" _manifest_json)
+    string(JSON _n_labels ERROR_VARIABLE _json_err LENGTH "${_manifest_json}")
+    if(_json_err)
+        message(FATAL_ERROR "[FAIL] 测试标签清单不是合法 JSON：${_json_err}")
+    endif()
+    if(_n_labels GREATER 0)
+        math(EXPR _last "${_n_labels} - 1")
+        foreach(_i RANGE 0 ${_last})
+            string(JSON _ml MEMBER "${_manifest_json}" ${_i})
+            string(JSON _declared LENGTH "${_manifest_json}" "${_ml}")
+            if(NOT DEFINED _count_${_ml})
+                # 清单出现了未纳入清点范围的新标签，同样属于需要显式处理的漂移。
+                list(APPEND _drifted "${_ml}(清单 ${_declared}，未纳入清点标签集)")
+            elseif(NOT _declared EQUAL "${_count_${_ml}}")
+                list(APPEND _drifted "${_ml}(清单 ${_declared} != ctest ${_count_${_ml}})")
+            endif()
+        endforeach()
     endif()
 
-    set(_missing_required OFF)
+    # ── 必需标签：以 Scope 唯一事实源为准 ───────────────────────────────────
+    #
+    # 不对所有 Scope 一律强制 contract——契约用例定义在 services/**，受
+    # HUAYAN_BUILD_SERVICE_SKELETONS 门控，runtime-minimal / designer /
+    # desktop-core / gateway-dev 根本不构建它，强制即误杀。
+    #
+    # 也不采用「contract+integration+boundary+smoke 合计 > 0」这类聚合条件：
+    # boundary 由 huayan_register_source_gates() 对每个 Scope 无条件注册，
+    # 该合计恒 >= 1，条件永远为真，等于没有门禁。
+    #
+    # 正确做法是让每个 Scope 在事实源里声明自己必须具备哪些层级，
+    # 见 cmake/scope-targets.cmake 的 HUAYAN_SCOPE_REQUIRED_TEST_LABELS_<scope>。
+    set(_required_labels "${HUAYAN_SCOPE_REQUIRED_TEST_LABELS_${HUAYAN_SCOPE}}")
+    if(NOT _required_labels)
+        message(FATAL_ERROR
+            "[FAIL] Scope '${HUAYAN_SCOPE}' 未在 cmake/scope-targets.cmake 声明 "
+            "HUAYAN_SCOPE_REQUIRED_TEST_LABELS_<scope>，零测试守卫无从判定。")
+    endif()
+
+    set(_missing "")
     foreach(_rl IN LISTS _required_labels)
-        execute_process(
-            COMMAND "${CTEST_COMMAND}" -N -L "${_rl}"
-            WORKING_DIRECTORY "${HUAYAN_BUILD_DIR}"
-            OUTPUT_VARIABLE _rl_out
-            ERROR_VARIABLE _rl_err
-            RESULT_VARIABLE _rl_rc
-        )
-        if(NOT _rl_rc EQUAL 0)
-            message(FATAL_ERROR "[FAIL] 无法运行 ctest -N -L ${_rl}：${_rl_err}")
-        endif()
-        string(REGEX MATCH "Total Tests: ([0-9]+)" _rlm "${_rl_out}")
-        set(_rl_n 0)
-        if(_rlm)
-            set(_rl_n "${CMAKE_MATCH_1}")
-        endif()
-        if(_rl STREQUAL "huayan_higher_level")
-            # 虚拟标签：contract+integration+boundary+smoke 任一存在即满足
-            foreach(_hl IN ITEMS contract integration boundary smoke)
-                string(REGEX MATCH "label\\[${_hl}\\] = ([0-9]+)" _hlm "${_per_label_block}")
-                if(_hlm)
-                    math(EXPR _rl_n "${_rl_n} + ${CMAKE_MATCH_1}")
-                endif()
-            endforeach()
-            if(_rl_n GREATER 0)
-                message(NOTICE "  [OK] 高于 unit 的验证标签合计 ${_rl_n}（contract/integration/boundary/smoke）")
-            endif()
-        endif()
-        if(_rl_n EQUAL 0 AND NOT _allow_empty)
-            message(NOTICE "  [FAIL] 必需标签 '${_rl}' 匹配数为 0（Action=${HUAYAN_ACTION}）")
-            set(_missing_required ON)
+        if(NOT DEFINED _count_${_rl} OR _count_${_rl} EQUAL 0)
+            list(APPEND _missing "${_rl}")
         endif()
     endforeach()
+    string(REPLACE ";" " " _required_text "${_required_labels}")
+    message(NOTICE "  必需标签（Scope 事实源）：${_required_text}")
 
-    if(_allow_empty)
-        if(_total EQUAL 0)
-            message(WARNING "[WARNING] 总测试数为 0，但因逃生口启用仅告警。")
-        endif()
-        if(_missing_required)
-            message(WARNING "[WARNING] 必需标签缺失，但因逃生口启用仅告警。")
-        endif()
-    else()
-        if(_total EQUAL 0)
+    # ── 汇总裁决 ────────────────────────────────────────────────────────────
+    set(_failed "")
+    if(_total EQUAL 0)
+        list(APPEND _failed "当前 Scope 的 CTest 用例总数为 0")
+    endif()
+    if(_missing)
+        string(REPLACE ";" " " _missing_text "${_missing}")
+        list(APPEND _failed "Scope 声明的必需标签匹配数为 0：${_missing_text}")
+    endif()
+    if(_drifted)
+        string(REPLACE ";" " " _drift_text "${_drifted}")
+        list(APPEND _failed "标签清单与 ctest 实际匹配数不一致：${_drift_text}")
+    endif()
+
+    if(_failed)
+        string(REPLACE ";" "\n       - " _failed_text "${_failed}")
+        if(_allow_empty)
+            message(WARNING "[WARNING] 零测试守卫命中，但因逃生口启用仅告警：\n       - ${_failed_text}")
+        else()
             message(FATAL_ERROR
-                "[FAIL] 当前 Scope 的 CTest 用例总数为 0。"
-                " 零测试伪通过被禁止（见构建体系验收第七节）。")
-        endif()
-        if(_missing_required)
-            message(FATAL_ERROR
-                "[FAIL] 当前 Action '${HUAYAN_ACTION}' 要求的必需标签匹配数为 0。"
-                " 必需测试缺失被禁止（见构建体系验收第七节）。")
+                "[FAIL] 零测试守卫未通过（Scope=${HUAYAN_SCOPE} Action=${HUAYAN_ACTION}）：\n"
+                "       - ${_failed_text}\n"
+                "       零测试伪通过被禁止：必需标签匹配 0 个用例不得记为成功。")
         endif()
     endif()
 
