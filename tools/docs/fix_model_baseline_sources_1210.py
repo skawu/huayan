@@ -68,7 +68,7 @@ def set_control_status(text: str, status: str) -> str:
     cells[2] = status
     lines[status_row] = "| " + " | ".join(cells) + " |"
     new_block = "\n".join(lines)
-    return text[:begin] + new_block + text[end:]
+    return text[:begin] + new_block + "\n" + text[end:]
 
 
 def add_trace_links(text: str) -> str:
