@@ -10,6 +10,7 @@ on:
       - tools/docs/align_project_asset_package_chain_1216.py
       - tools/docs/align_root_readme_package_chain_1216.py
       - tools/docs/align_upstream_runtime_package_chain_1216.py
+      - tools/docs/patch_upstream_alignment_assertion_1216.py
 
 permissions:
   contents: write
@@ -24,6 +25,9 @@ jobs:
         with:
           ref: docs/1216-align-project-asset-package-chain
           fetch-depth: 0
+
+      - name: Correct alignment assertion
+        run: python tools/docs/patch_upstream_alignment_assertion_1216.py
 
       - name: Apply project asset package alignment
         run: |
@@ -59,6 +63,7 @@ jobs:
           git rm tools/docs/align_project_asset_package_chain_1216.py
           git rm tools/docs/align_root_readme_package_chain_1216.py
           git rm tools/docs/align_upstream_runtime_package_chain_1216.py
+          git rm tools/docs/patch_upstream_alignment_assertion_1216.py
           git add README.md docs .github/documentation-restructuring
           git commit -m "docs(validation): 统一工程资产与发布包事实链"
           git push origin HEAD:docs/1216-align-project-asset-package-chain
