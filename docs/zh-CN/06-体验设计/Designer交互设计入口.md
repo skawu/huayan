@@ -9,7 +9,7 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "1.2"
+document_revision: "1.3"
 product_baseline: all
 owner: ux-owner
 reviewers:
@@ -18,9 +18,9 @@ reviewers:
   - software-design-owner
   - qa-owner
 approver: project-owner
-approved_on: 2026-07-31
-effective_on: 2026-07-31
-last_reviewed: 2026-07-30
+approved_on: 2026-08-03
+effective_on: 2026-08-03
+last_reviewed: 2026-08-03
 review_due: 2027-01-29
 classification: internal
 retention_class: product-lifecycle
@@ -28,6 +28,8 @@ source_doc_id: null
 source_commit: null
 supersedes: []
 trace_links:
+  - "#1209"
+  - "#1214"
   - "#930"
   - "#1041"
   - "#1148"
@@ -39,11 +41,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-UX-DES-001 | 1.2 | 已生效 | Huayan 全生命周期 |
+| HY-UX-DES-001 | 1.3 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 体验设计负责人 | 项目负责人 | 2026-07-31 | 2026-07-30 |
+| 体验设计负责人 | 项目负责人 | 2026-08-03 | 2026-08-03 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -72,7 +74,7 @@ G3 冻结八阶段流程只用于首次配置和缺口修复，完成后回归�
 
 ## 业务逻辑工作区
 
-业务逻辑工作区用于设计、配置、校验和仿真业务逻辑。用户编辑的是业务目标、工程对象、触发、条件、步骤、等待、超时、失败和人工参与，不是底层“引擎代码”。
+业务逻辑工作区用于设计、配置、校验和仿真 Industrial Application Definition / Instance 中的行为编排聚合。用户编辑的是业务目标、对象角色与工程绑定、Trigger、Condition、Rule、Action、Action Plan、等待、失败和人工参与，不是底层“引擎代码”或独立业务模型。
 
 建议稳定交互结构为：
 
@@ -113,7 +115,7 @@ Mock 仿真必须清晰标记“模拟”，不连接现场 Adapter，不调用�
 
 ## 在线与动作
 
-离线工程是基线。在线模式先满足只读诊断与受控发布，不允许任意热修改。Action 配置显式呈现参数、互锁、权限、协议写入、结果和审计；业务逻辑中的敏感动作同样进入完整 Action/Adapter 管道，画布节点不得直连协议客户端。
+离线工程是基线。在线模式先满足只读诊断与受控发布，不允许任意热修改。Action 配置显式呈现参数、互锁、权限、结果和审计；Invoke Command Action 必须形成 Command Request 并显示 Command 结果，Controlled Property Write 必须显示独立写入状态，之后才由 Adapter 映射到外部边界。画布节点不得直连协议客户端。
 
 Designer 在线查看业务逻辑运行实例时，默认只读展示当前步骤、等待、结果和诊断。ChangeSet 回流由用户显式比较、评审和应用，不直接修改生产运行实例。
 
@@ -160,6 +162,7 @@ Designer 在线查看业务逻辑运行实例时，默认只读展示当前步�
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.3 | 2026-08-03 | 对齐业务逻辑编辑与 Action/Command 交互表达 | 体验设计负责人 | 项目负责人 |
 | 1.2 | 2026-07-30 | 在既有逻辑工作区中增加业务逻辑引擎设计、校验和仿真交互边界 | 体验设计负责人 | 项目负责人（已通过） |
 | 1.1 | 2026-07-30 | 根据 #1041 补充在线只读、冻结信息架构和 G3 流程入口 | 体验设计负责人 | 项目负责人 |
 | 1.0 | 2026-07-29 | 建立 G1-G7 Designer 交互唯一入口 | 体验设计负责人 | 项目负责人 |

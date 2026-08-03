@@ -9,21 +9,21 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "1.1"
+document_revision: "1.2"
 product_baseline: all
 owner: architecture-owner
 reviewers: [product-owner, ux-owner, software-design-owner, qa-owner]
 approver: project-owner
-approved_on: 2026-07-31
-effective_on: 2026-07-31
-last_reviewed: 2026-07-30
+approved_on: 2026-08-03
+effective_on: 2026-08-03
+last_reviewed: 2026-08-03
 review_due: 2027-01-29
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: null
 source_commit: null
 supersedes: []
-trace_links: ["#930", "#942", "#996", "#1148"]
+trace_links: ["#930", "#942", "#996", "#1148", "#1209", "#1214"]
 generated_from: null
 ---
 
@@ -32,11 +32,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-ARCH-DES-001 | 1.1 | 已生效 | Huayan 全生命周期 |
+| HY-ARCH-DES-001 | 1.2 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 2026-07-31 | 2026-07-30 |
+| 架构负责人 | 项目负责人 | 2026-08-03 | 2026-08-03 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -57,6 +57,12 @@ Designer 是工程 IDE，不是 Runtime 前端、后台服务或现场设备控�
 
 Designer 中的业务逻辑工作区用于设计、配置、校验和仿真业务逻辑，不是“引擎开发环境”，也不新增第八个一级工作区。业务逻辑引擎的生产执行责任属于 Runtime 后台。
 
+## 业务逻辑模型归属
+
+Designer 中的“业务逻辑定义”是 Industrial Application Definition / Instance 行为编排的编辑聚合：可复用结构属于 Industrial Application Definition 或版本化模板/资产，工程对象选择、成员绑定和工程特定参数属于 Industrial Application Instance。Designer 不维护独立业务逻辑工程根，也不复制 Trigger、Condition、Rule、Action、Action Plan 或对象 Command 的语义。
+
+发布准备从已验证工程形成 Release Baseline、RuntimeSnapshot 和 RuntimePackage。Designer 可以编排和呈现构建任务，但生产 Runtime 不直接装载 Designer 工作副本或可变 ProjectDocument。
+
 ## 模块边界
 
 | 模块 | 责任 | 禁止 |
@@ -73,7 +79,7 @@ Designer 中的业务逻辑工作区用于设计、配置、校验和仿真业�
 ## 主要输入与输出
 
 - 输入：用户任务、工程修订、业务逻辑设计意图、工程对象、资产/模板、Schema/版本约束、Runtime/Backend 的受控状态与诊断。
-- 输出：工程命令和修订、业务逻辑定义、校验问题、仿真结果、差异与影响摘要、发布请求、审计关联和明确成功/失败结果。
+- 输出：工程命令和修订、Industrial Application Instance 中的业务逻辑聚合、校验问题、仿真结果、差异与影响摘要、Release Baseline/RuntimePackage 构建请求、审计关联和明确成功/失败结果。
 - 产品页面负责表达用户任务；架构端口负责保证命令、状态和事实边界，二者不得互相替代。
 
 ## 业务逻辑工作区
@@ -108,7 +114,7 @@ Mock 仿真使用虚构或显式模拟的输入和对象状态，不得连接现
 
 ## 与模型驱动核心协作
 
-所有页面、模型、数据、绑定、动作、业务逻辑、告警、趋势和发布操作最终转化为应用用例，不由 QML 直接修改深层持久化结构。Designer 消费 ProjectDocument 机器契约但不复制字段事实；业务逻辑定义的物理结构、资产实例化、引用解析和兼容结果由核心/工程端口提供。
+所有页面、模型、数据、绑定、Action、业务逻辑聚合、告警、趋势和发布操作最终转化为应用用例，不由 QML 直接修改深层持久化结构。Designer 消费 ProjectDocument 机器契约但不复制字段事实；业务逻辑聚合的机器投影、资产实例化、引用解析和兼容结果由核心/工程端口提供。
 
 业务逻辑工作区默认使用工程对象和公开能力。Tag、协议地址和原始变量可在 Binding、适配配置或高级诊断中呈现，但不得成为通用业务逻辑模板的主要语义。
 
@@ -117,7 +123,7 @@ Mock 仿真使用虚构或显式模拟的输入和对象状态，不得连接现
 - UI 组件扩展只进入表现与受控组件 Adapter。
 - 模型、业务逻辑模板、业务节点和其他资产扩展通过来源、版本、兼容、能力要求、权限与验证边界进入工程。
 - 工具面板和行业工作区可扩展，但不得改变一级工作区、工程格式和发布/在线安全边界。
-- 业务节点不得直接访问协议或私有存储；敏感动作必须进入受控 Action/Adapter 管道。
+- 业务节点不得直接访问协议或私有存储；敏感动作必须进入 Action → Command Request/受控属性写入 → Adapter 正式管道。
 - 插件加载、ABI、任意脚本和沙箱方案未获批准，不在本文冻结。
 
 ## 当前、目标与迁移
@@ -157,5 +163,6 @@ Mock 仿真使用虚构或显式模拟的输入和对象状态，不得连接现
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.2 | 2026-08-03 | 明确 Designer 业务逻辑聚合与发布准备边界 | 架构负责人 | 项目负责人 |
 | 1.1 | 2026-07-30 | 增加业务逻辑工作区、校验仿真和发布协作架构边界 | 架构负责人 | 项目负责人（已通过） |
 | 1.0 | 2026-07-29 | 建立 Designer 技术承载、离线基线与受控联机边界 | 架构负责人 | 项目负责人 |

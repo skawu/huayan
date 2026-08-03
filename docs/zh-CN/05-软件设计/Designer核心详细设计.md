@@ -9,21 +9,21 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "1.1"
+document_revision: "1.2"
 product_baseline: all
 owner: software-design-owner
 reviewers: [architecture-owner, ux-owner, requirements-owner, qa-owner, security-compliance-owner]
 approver: project-owner
-approved_on: 2026-07-29
-effective_on: 2026-07-29
-last_reviewed: 2026-07-30
+approved_on: 2026-08-03
+effective_on: 2026-08-03
+last_reviewed: 2026-08-03
 review_due: 2027-01-29
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: null
 source_commit: null
 supersedes: []
-trace_links: ["#930", "#996", "#998", "#1000", "#1003"]
+trace_links: ["#930", "#996", "#998", "#1000", "#1003", "#1209", "#1214"]
 generated_from: null
 ---
 
@@ -32,11 +32,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-SWD-DES-001 | 1.1 | 已生效 | Huayan 全生命周期 |
+| HY-SWD-DES-001 | 1.2 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 软件设计负责人 | 项目负责人 | 2026-07-29 | 2026-07-30 |
+| 软件设计负责人 | 项目负责人 | 2026-08-03 | 2026-08-03 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -62,6 +62,12 @@ generated_from: null
 - 在线变化通过 ChangeSet 差异、校验、人工合并形成新修订。
 - Action 不直连协议客户端；发布校验分阻断、警告、提示、通过。
 - 现有代码是迁移输入，不能反向修改冻结产品设计。
+
+## 业务逻辑工程投影
+
+Designer 业务逻辑编辑器操作 Industrial Application Definition / Instance 的行为编排投影，而不是独立业务逻辑模型。Trigger、Condition、Rule、Action、Action Plan、对象角色和工程绑定仍由统一模型语义拥有；业务逻辑画布、节点和连接只是受控编辑表示。
+
+可复用业务结构进入 Industrial Application Definition 或版本化模板/资产；具体对象分配、成员绑定和工程特定配置进入 Industrial Application Instance。保存、撤销、校验和迁移必须保持这一所有权边界。
 
 ## 逻辑分层
 
@@ -150,7 +156,7 @@ Designer 禁止直连现场设备、协议客户端或私有 Runtime 存储。�
 
 ## 发布协作
 
-发布请求绑定工程修订、目标配置、锁定资产依赖和验证结果。PackageBuildPort 返回任务 ID、阶段、四级问题、制品身份或失败。Designer 只呈现和编排，不在 QML 中组装 RuntimePackage。
+发布请求绑定工程修订、目标配置、锁定模型/本体/资产依赖和验证结果，先形成 Release Baseline，再派生 RuntimeSnapshot 并构建 RuntimePackage。PackageBuildPort 返回任务 ID、阶段、四级问题、RuntimePackage 身份或失败；Designer 只呈现和编排，不在 QML 中组装运行包。
 
 构建成功不等于部署许可；发布、部署、运行和回滚证据属于各自责任域。RuntimePackage、运行快照和在线状态不得替代用户工程。
 
@@ -203,5 +209,6 @@ Designer 禁止直连现场设备、协议客户端或私有 Runtime 存储。�
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.2 | 2026-08-03 | 明确业务逻辑聚合与 RuntimePackage 发布协作 | 软件设计负责人 | 项目负责人 |
 | 1.1 | 2026-07-30 | 将 Designer 页面事实改为引用正式信息架构基线，动态实现范围回归 Atomic Task | 软件设计负责人 | 项目负责人 |
 | 1.0 | 2026-07-29 | 建立 Designer 会话、四层 seam、编辑、校验、预览发布和受控联机详细设计 | 软件设计负责人 | 项目负责人 |

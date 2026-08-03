@@ -9,7 +9,7 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "1.0"
+document_revision: "1.1"
 product_baseline: all
 owner: user-documentation-owner
 reviewers:
@@ -18,9 +18,9 @@ reviewers:
   - qa-owner
   - operations-owner
 approver: project-owner
-approved_on: 2026-07-29
-effective_on: 2026-07-29
-last_reviewed: 2026-07-29
+approved_on: 2026-08-03
+effective_on: 2026-08-03
+last_reviewed: 2026-08-03
 review_due: 2027-01-29
 classification: internal
 retention_class: product-lifecycle
@@ -28,6 +28,8 @@ source_doc_id: null
 source_commit: null
 supersedes: []
 trace_links:
+  - "#1209"
+  - "#1214"
   - "#930"
   - "#1039"
 generated_from: null
@@ -38,11 +40,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-USER-DES-001 | 1.0 | 已生效 | Huayan 全生命周期 |
+| HY-USER-DES-001 | 1.1 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 用户文档负责人 | 项目负责人 | 2026-07-29 | 2026-07-29 |
+| 用户文档负责人 | 项目负责人 | 2026-08-03 | 2026-08-03 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -71,7 +73,7 @@ Designer 的目标一级工作区为 #930 冻结的七项工作区；具体名�
 4. 从受控资产包选择定义并显式实例化；实例与来源资产不隐式双向同步。
 5. 持续校验引用、Schema、冲突和发布前条件。
 6. 预览仅消费当前会话的可验证快照，不替代发布。
-7. 发布固定工程修订、资产/依赖和版本证据，供 Runtime 只读装载。
+7. 发布先固定 Release Baseline，再派生 RuntimeSnapshot 并构建 RuntimePackage，供生产 Runtime 只读装载；Runtime 不直接装载 Designer 工作副本。
 
 ## 工程会话与保存
 
@@ -85,7 +87,7 @@ Designer 的目标一级工作区为 #930 冻结的七项工作区；具体名�
 
 - 校验：报告错误、警告、来源和修复位置；没有结果时不能称通过。
 - 预览：用于检查布局和行为，仍处于 Designer 会话边界。
-- 发布：固定可追踪工程修订，执行适用测试/制品规则；发布成功不由界面提示单独证明。
+- 发布：固定 Release Baseline，派生 RuntimeSnapshot 并构建 RuntimePackage；构建、部署、接纳和激活分别留证，成功不由界面提示单独证明。
 
 ## 离线与受控联机
 
@@ -120,4 +122,5 @@ ChangeSet 回流必须显式比较、评审和应用到工程会话，不允许�
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.1 | 2026-08-03 | 对齐发布基线、RuntimeSnapshot 与 RuntimePackage 使用说明 | 用户文档负责人 | 项目负责人 |
 | 1.0 | 2026-07-29 | 建立 Designer 角色任务与受控联机指南 | 用户文档负责人 | 项目负责人 |
