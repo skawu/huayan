@@ -23,6 +23,20 @@ jobs:
           ref: docs/1214-align-logic-command-runtime-chain
           fetch-depth: 0
 
+      - name: Correct alignment assertion
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          path = Path('tools/docs/align_logic_command_runtime_chain_1214.py')
+          text = path.read_text(encoding='utf-8')
+          old = '"05-软件设计/Runtime核心详细设计.md": ["不得直接装载可变 ProjectDocument", "Command Execution/Result", "Controlled Property Write"],'
+          new = '"05-软件设计/Runtime核心详细设计.md": ["不得直接装载可变 ProjectDocument", "Command Request", "Action Result", "Controlled Property Write"],'
+          if old not in text:
+              raise RuntimeError('alignment assertion target missing')
+          path.write_text(text.replace(old, new, 1), encoding='utf-8')
+          PY
+
       - name: Apply cross-document alignment
         run: python tools/docs/align_logic_command_runtime_chain_1214.py
 
