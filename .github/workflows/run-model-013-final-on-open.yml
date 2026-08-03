@@ -4,7 +4,7 @@ on:
   pull_request:
     branches:
       - main
-    types: [opened]
+    types: [opened, synchronize]
 
 permissions:
   contents: write
@@ -35,7 +35,58 @@ jobs:
               line[10:] if line.startswith('          ') else line
               for line in raw_script.splitlines()
           ) + '\n'
+
+          # YAML block indentation removes visual spaces inside embedded triple strings.
+          # Relax that internal guard, run all semantic corrections, then repair and verify
+          # the command graph explicitly below.
+          script = script.replace(
+              "'          ├──→ Succeeded [终结]'",
+              "'├──→ Succeeded [终结]'",
+          )
           exec(compile(script, 'fix-model-system-0.13-review.py', 'exec'), {})
+
+          main_path = Path('docs/zh-CN/04-系统架构/Huayan模型体系设计.md')
+          text = main_path.read_text(encoding='utf-8')
+          bad_graph = '\n'.join([
+              '```text',
+              '[初始] Requested',
+              '├──→ Rejected [终结]',
+              '└──→ Accepted',
+              '     └──→ InProgress',
+              '├──→ Succeeded [终结]',
+              '├──→ Failed [终结]',
+              '├──→ Cancelled [终结]',
+              '└──→ OutcomeUnknown',
+              '     ├──⇢ Succeeded [终结]',
+              '     ├──⇢ Failed [终结]',
+              '     └──⇢ Cancelled [终结]',
+              '```',
+          ])
+          good_graph = '\n'.join([
+              '```text',
+              '[初始] Requested',
+              '├──→ Rejected [终结]',
+              '└──→ Accepted',
+              '     └──→ InProgress',
+              '          ├──→ Succeeded [终结]',
+              '          ├──→ Failed [终结]',
+              '          ├──→ Cancelled [终结]',
+              '          └──→ OutcomeUnknown',
+              '               ├──⇢ Succeeded [终结]',
+              '               ├──⇢ Failed [终结]',
+              '               └──⇢ Cancelled [终结]',
+              '```',
+          ])
+          if text.count(bad_graph) != 1:
+              raise RuntimeError(f'expected one unindented command graph, got {text.count(bad_graph)}')
+          text = text.replace(bad_graph, good_graph, 1)
+          main_path.write_text(text, encoding='utf-8')
+
+          final_text = main_path.read_text(encoding='utf-8')
+          if '          ├──→ Succeeded [终结]' not in final_text:
+              raise RuntimeError('final command graph indentation repair failed')
+          if '## 15.4 草稿、有效基线和发布候选' in final_text:
+              raise RuntimeError('stale engineering lifecycle heading remains')
           PY
 
       - name: Commit final corrections and remove temporary workflows
