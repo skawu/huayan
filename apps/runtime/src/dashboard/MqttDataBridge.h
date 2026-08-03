@@ -1,38 +1,43 @@
 #pragma once
-/// Huayan V0.5.1.0 — MQTT Data Bridge for Runtime Dashboard.
+/// Huayan Runtime — 运行投影桥（Issue #1187）。
 ///
-/// QObject wrapper around paho-mqtt-cpp async_client.
-/// - Connects to MQTT broker (default: tcp://localhost:1883)
-/// - Subscribes to huayan/v1/tags/# for real-time tag data
-/// - Parses JSON payloads with {value, quality, timestamp} schema
-/// - Exposes tag values + quality to QML via Q_PROPERTY + signals
-/// - Supports mock/real data toggle
-/// - Emits connection status changes for diagnostic panel
+/// 本类是 Runtime 的 **Qt 投影层**，不是 MQTT 客户端封装。
+///
+/// 边界约束（架构裁决 D）：
+/// - 只订阅受控消息端口（Huayan::Messaging::HyEmbeddedBus）与命令端口
+///   （Huayan::Messaging::IHyRuntimeCommandPort）；
+/// - 不得包含 paho 头文件、不得创建 Broker Client、不得拥有连接重试、
+///   不得直接 publish/subscribe MQTT Topic；
+/// - 只负责 Tag 值/质量/诊断/命令结果投影到 QML，以及 Qt 线程切换与信号通知。
+///
+/// TODO(#1187 后续): 类名保留为 MqttDataBridge 以避免一次性大规模 QML/上下文
+/// 变更，后续独立 Atomic Task 更名为 RuntimeDataProjection。名称中的 "Mqtt"
+/// 已不再代表协议归属。
 
 #include <QObject>
 #include <QString>
-#include <QJsonObject>
 #include <QTimer>
 #include <QHash>
 #include <QMutex>
 #include <QVector>
-#include <QQmlEngine>
-#include <QJSEngine>
-#include <atomic>
-#include <memory>
-#include <string>
+#include <QVariantList>
+#include <QVariantMap>
 
-// Forward declarations
-namespace mqtt {
-    class async_client;
-    class callback;
-    class connect_options;
-}
+#include <memory>
+
+namespace Huayan::Messaging {
+class HyEmbeddedBus;
+class IHyRuntimeCommandPort;
+} // namespace Huayan::Messaging
 
 namespace huayan {
 namespace dashboard {
 
-/// Tag quality codes (matching OPC UA / Sparkplug B convention)
+/// Huayan 归一化质量码（Issue #1188）。
+///
+/// 注意：这是 **Huayan 平台内部归一化** 的三态质量，**不等同于** OPC UA
+/// StatusCode，也 **不等同于** Sparkplug B 的质量语义。外部协议数值到本枚举
+/// 的映射由 Adapter 层显式完成（见 HyMqttPayloadCodec::mapExternalQualityCode）。
 enum class TagQuality : int {
     Good       = 0,
     Bad        = 1,
@@ -57,17 +62,18 @@ struct TagDataPoint {
 /// Device source diagnostic info
 struct SourceDiagnostic {
     QString name;
-    QString type;          // "mqtt", "modbus", "opcua"
+    QString type;          // "mqtt", "modbus", "opcua", "mock"
     SourceStatus status = SourceStatus::Disconnected;
     QString lastHeartbeat;
+    QString detail;
     int messageCount = 0;
 };
 
 class MqttDataBridge : public QObject {
     Q_OBJECT
-    Q_PROPERTY(bool mockMode READ mockMode WRITE setMockMode NOTIFY mockModeChanged)
+    Q_PROPERTY(bool mockMode READ mockMode NOTIFY mockModeChanged)
     Q_PROPERTY(bool connected READ isConnected NOTIFY connectionChanged)
-    Q_PROPERTY(QString brokerUrl READ brokerUrl WRITE setBrokerUrl NOTIFY brokerUrlChanged)
+    Q_PROPERTY(QString brokerUrl READ brokerUrl NOTIFY brokerUrlChanged)
     Q_PROPERTY(QVariantList diagnostics READ diagnostics NOTIFY diagnosticsChanged)
 
 public:
@@ -77,13 +83,35 @@ public:
     MqttDataBridge(const MqttDataBridge&) = delete;
     MqttDataBridge& operator=(const MqttDataBridge&) = delete;
 
+    // ── 组合根装配接口（非 QML 可见）────────────────────────────
+
+    /// 订阅受控运行投影总线。只允许由组合根调用。
+    void attachRuntimeBus(Huayan::Messaging::HyEmbeddedBus *bus);
+
+    /// 取消订阅并断开与总线的关联。
+    void detachRuntimeBus();
+
+    /// 绑定写侧端口（由 Adapter 实现）。为空表示当前无可用写通道。
+    void setCommandPort(Huayan::Messaging::IHyRuntimeCommandPort *port);
+
+    /// 显式声明 **主 MQTT 会话** 的来源标识（Issue #1188）。
+    ///
+    /// `connected` 属性只能由该来源（且 kind 为 "mqtt"）的状态驱动。
+    /// 未配置主会话来源时，`connected` 恒为 false —— 失败关闭，绝不猜测。
+    /// Modbus / OPC UA / mock / `<source>/protocol` 诊断一律不得改变连接状态。
+    void setPrimarySourceName(const QString &sourceName);
+
+    /// 当前主会话来源标识。
+    QString primarySourceName() const { return primarySource_; }
+
+    /// 展示用的数据源地址；仅用于诊断显示，不触发任何连接动作。
+    void setBrokerUrl(const QString &url);
+
+    /// 显式启用/停用模拟数据源。生产默认关闭；只能由启动参数、构建选项
+    /// 或测试 fixture 打开，绝不因为“连不上 Broker”而自动开启。
+    void setMockEnabled(bool enabled);
+
     // ── QML-accessible methods ──────────────────────────────────
-
-    /// Connect to the MQTT broker (async, non-blocking)
-    Q_INVOKABLE void connectToBroker();
-
-    /// Disconnect from broker
-    Q_INVOKABLE void disconnectFromBroker();
 
     /// Get current value for a tag path "area/device/tag"
     Q_INVOKABLE double tagValue(const QString &tagPath) const;
@@ -94,15 +122,16 @@ public:
     /// Get display string for tag quality
     Q_INVOKABLE QString tagQualityLabel(const QString &tagPath) const;
 
-    /// Publish a tag value (control command)
-    Q_INVOKABLE void publishTag(const QString &area, const QString &device,
+    /// 下发写命令。经命令端口执行；端口不可用时返回 false 并给出诊断，
+    /// 不得静默成功。
+    Q_INVOKABLE bool publishTag(const QString &area, const QString &device,
                                 const QString &tag, double value);
 
-    /// Subscribe to a specific tag topic
-    Q_INVOKABLE void subscribeTag(const QString &area, const QString &device,
-                                   const QString &tag);
+    /// 请求观测某个 Tag。经命令端口执行。
+    Q_INVOKABLE bool subscribeTag(const QString &area, const QString &device,
+                                  const QString &tag);
 
-    /// Generate mock data (used when in mock mode)
+    /// 生成一轮模拟数据（仅在显式启用模拟数据源时有效）。
     Q_INVOKABLE void generateMockData();
 
     /// Source health by index
@@ -111,12 +140,10 @@ public:
     // ── Properties ──────────────────────────────────────────────
 
     bool mockMode() const { return mockMode_; }
-    void setMockMode(bool enabled);
 
     bool isConnected() const { return connected_; }
 
-    QString brokerUrl() const { return QString::fromStdString(brokerUri_); }
-    void setBrokerUrl(const QString &url);
+    QString brokerUrl() const { return brokerUrl_; }
 
     QVariantList diagnostics() const;
 
@@ -139,35 +166,40 @@ signals:
     /// Individual tag signal for QML binding
     void tagValueChanged(const QString &tagPath);
 
+    /// 命令下发失败（写/订阅），供 QML 提示与诊断面板使用。
+    void commandFailed(const QString &tagPath, const QString &reason);
+
 private slots:
     void onMockTimerTick();
 
-private:
-    friend class MqttCallbackAdapter;
+    /// 受控采样投影入口。总线可能在协议线程回调，统一以队列连接切回 Qt 线程。
+    void applyTagSample(const QString &tagPath, double value, int quality, qint64 timestampMs);
 
-    // ── MQTT internals ──────────────────────────────────────────
-    void setupPahoClient();
-    void onMqttConnected();
-    void onMqttConnectionLost(const std::string &cause);
-    void onMqttMessageArrived(const std::string &topic, const std::string &payload);
-    void parseTagPayload(const std::string &topic, const QJsonObject &json);
+    /// 受控数据源状态投影入口。
+    void applySourceStatus(const QString &source, const QString &kind,
+                           int state, const QString &detail);
+
+private:
+    class BusListener;
+    friend class BusListener;
+
     void updateSourceDiagnostic(const QString &sourceName, const QString &type,
-                                 SourceStatus status);
+                                SourceStatus status, const QString &detail);
 
     // ── Mock data helpers ───────────────────────────────────────
     void initMockTags();
     void updateMockTag(const QString &tagPath);
 
     // ── State ───────────────────────────────────────────────────
-    std::string brokerUri_;
-    std::string clientId_;
-    bool mockMode_ = true;      // Start in mock mode by default
+    QString brokerUrl_;
+    /// 主 MQTT 会话来源标识；空表示未装配主会话，connected 恒为 false。
+    QString primarySource_;
+    bool mockMode_ = false;     // 生产默认不进入 mock
     bool connected_ = false;
 
-    // paho objects (declared in order that ensures proper destruction)
-    std::shared_ptr<mqtt::callback> callback_;
-    std::unique_ptr<mqtt::async_client> client_;
-    std::unique_ptr<mqtt::connect_options> connectOpts_;
+    Huayan::Messaging::HyEmbeddedBus *bus_ = nullptr;
+    Huayan::Messaging::IHyRuntimeCommandPort *commandPort_ = nullptr;
+    std::unique_ptr<BusListener> listener_;
 
     // Tag data store: tagPath -> TagDataPoint
     mutable QMutex dataMutex_;
@@ -176,7 +208,6 @@ private:
     // Device diagnostics
     mutable QMutex diagMutex_;
     QVector<SourceDiagnostic> diagnostics_;
-    int diagnosticCounters_[3] = {0, 0, 0};  // MQTT broker, Modbus, OPC UA
 
     // Mock data timer
     QTimer *mockTimer_ = nullptr;

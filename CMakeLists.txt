@@ -346,7 +346,8 @@ if(HUAYAN_BUILD_CORE)
     endforeach()
 
     # 第三方共享库 DLL（动态优先：open62541 / paho.mqtt.c 已翻为 SHARED）
-    foreach(_t open62541 paho-mqtt3c)
+    # paho-mqtt3a 为异步客户端，src/adapters 的 MQTT Adapter 运行期依赖它。
+    foreach(_t open62541 paho-mqtt3c paho-mqtt3a)
         if(TARGET ${_t})
             install(TARGETS ${_t}
                 RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}

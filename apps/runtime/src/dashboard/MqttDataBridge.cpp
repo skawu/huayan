@@ -1,47 +1,116 @@
-/// Huayan V0.5.1.0 — MqttDataBridge implementation.
+/// Huayan Runtime — 运行投影桥实现（Issue #1187）。
 ///
-/// Bridges MQTT real-time tag data into QML via Q_PROPERTY + signals.
-/// Supports mock mode for development and testing.
+/// 本文件只做三件事：
+///   1. 订阅受控运行投影消息（Tag 采样 / 数据源状态）；
+///   2. 把受控消息投影到 QML（值、质量、时间、来源、诊断）；
+///   3. 通过命令端口下发写请求，并把失败明确暴露出来。
+///
+/// 严禁出现：paho 头文件、Broker Client、连接重试、MQTT Topic 直接收发。
 
 #include "MqttDataBridge.h"
 
-#include <QDateTime>
-#include <QJsonDocument>
-#include <QJsonObject>
-#include <QJsonArray>
-#include <QRandomGenerator>
-#include <QDebug>
+#include "messaging/bus/HyEmbeddedBus.h"
+#include "messaging/ports/HyRuntimeContracts.h"
+#include "messaging/ports/IHyRuntimeCommandPort.h"
 
-// paho-mqtt-cpp headers
-#include <mqtt/async_client.h>
-#include <mqtt/callback.h>
-#include <mqtt/connect_options.h>
+#include <QDateTime>
+#include <QDebug>
+#include <QMetaObject>
+#include <QRandomGenerator>
+
+#include <cmath>
 
 namespace huayan {
 namespace dashboard {
 
+namespace {
+
+using Huayan::Messaging::HyRuntimeQuality;
+using Huayan::Messaging::HyRuntimeSourceState;
+
+constexpr const char *kMockSourceName = "mock-feed";
+
+TagQuality toTagQuality(HyRuntimeQuality quality)
+{
+    switch (quality) {
+    case HyRuntimeQuality::Good:
+        return TagQuality::Good;
+    case HyRuntimeQuality::Uncertain:
+        return TagQuality::Uncertain;
+    case HyRuntimeQuality::Bad:
+        break;
+    }
+    return TagQuality::Bad;
+}
+
+SourceStatus toSourceStatus(HyRuntimeSourceState state)
+{
+    switch (state) {
+    case HyRuntimeSourceState::Disconnected:
+        return SourceStatus::Disconnected;
+    case HyRuntimeSourceState::Connecting:
+        return SourceStatus::Connecting;
+    case HyRuntimeSourceState::Connected:
+        return SourceStatus::Connected;
+    case HyRuntimeSourceState::Error:
+        break;
+    }
+    return SourceStatus::Error;
+}
+
+} // namespace
+
 // ══════════════════════════════════════════════════════════════════
-// MQTT callback adapter
+// BusListener —— 受控消息订阅端；负责 Qt 线程切换
 // ══════════════════════════════════════════════════════════════════
 
-class MqttCallbackAdapter : public mqtt::callback {
+class MqttDataBridge::BusListener final : public Huayan::Messaging::HyBusListener {
 public:
-    explicit MqttCallbackAdapter(MqttDataBridge *bridge) : bridge_(bridge) {}
+    explicit BusListener(MqttDataBridge *bridge) : bridge_(bridge) {}
 
-    void connected(const std::string & /*cause*/) override {
-        bridge_->onMqttConnected();
-    }
+    void onBusMessage(const Huayan::Messaging::HyBusMessage &message) override
+    {
+        if (bridge_ == nullptr) {
+            return;
+        }
 
-    void connection_lost(const std::string &cause) override {
-        bridge_->onMqttConnectionLost(cause);
-    }
+        MqttDataBridge *bridge = bridge_;
 
-    void message_arrived(mqtt::const_message_ptr msg) override {
-        bridge_->onMqttMessageArrived(msg->get_topic(), msg->get_payload_str());
+        Huayan::Messaging::HyRuntimeTagSample sample;
+        if (Huayan::Messaging::tryReadTagSample(message, &sample)) {
+            const QString tagPath = QString::fromStdString(sample.tagPath);
+            const double value = sample.value;
+            const int quality = static_cast<int>(toTagQuality(sample.quality));
+            const auto timestampMs = static_cast<qint64>(sample.timestampMs);
+
+            // AutoConnection：协议线程 -> 队列投递，Qt 线程 -> 直接调用。
+            QMetaObject::invokeMethod(
+                bridge,
+                [bridge, tagPath, value, quality, timestampMs] {
+                    bridge->applyTagSample(tagPath, value, quality, timestampMs);
+                },
+                Qt::AutoConnection);
+            return;
+        }
+
+        Huayan::Messaging::HyRuntimeSourceStatus status;
+        if (Huayan::Messaging::tryReadSourceStatus(message, &status)) {
+            const QString source = QString::fromStdString(status.source);
+            const QString kind = QString::fromStdString(status.kind);
+            const int state = static_cast<int>(toSourceStatus(status.state));
+            const QString detail = QString::fromStdString(status.detail);
+
+            QMetaObject::invokeMethod(
+                bridge,
+                [bridge, source, kind, state, detail] {
+                    bridge->applySourceStatus(source, kind, state, detail);
+                },
+                Qt::AutoConnection);
+        }
     }
 
 private:
-    MqttDataBridge *bridge_;
+    MqttDataBridge *bridge_ = nullptr;
 };
 
 // ══════════════════════════════════════════════════════════════════
@@ -50,235 +119,189 @@ private:
 
 MqttDataBridge::MqttDataBridge(QObject *parent)
     : QObject(parent)
-    , brokerUri_("tcp://localhost:1883")
-    , clientId_("huayan-runtime-dashboard")
+    , listener_(std::make_unique<BusListener>(this))
 {
-    // Initialize mock tags
-    initMockTags();
-
-    // Mock data timer (1 second intervals)
     mockTimer_ = new QTimer(this);
     mockTimer_->setInterval(1000);
     connect(mockTimer_, &QTimer::timeout, this, &MqttDataBridge::onMockTimerTick);
 
-    if (mockMode_) {
-        mockTimer_->start();
-    }
-
-    qInfo() << "MqttDataBridge initialized (mock mode:" << mockMode_ << ")";
+    qInfo() << "MqttDataBridge (runtime projection) initialized; mock disabled by default";
 }
 
 MqttDataBridge::~MqttDataBridge()
 {
-    if (client_ && client_->is_connected()) {
-        try {
-            client_->disconnect()->wait();
-        } catch (...) {
-            // Silently ignore disconnect errors during shutdown
-        }
-    }
+    detachRuntimeBus();
 }
 
-// ── Connection ──────────────────────────────────────────────────
+// ── 组合根装配 ──────────────────────────────────────────────────
 
-void MqttDataBridge::connectToBroker()
+void MqttDataBridge::attachRuntimeBus(Huayan::Messaging::HyEmbeddedBus *bus)
 {
-    if (mockMode_) {
-        qInfo() << "MqttDataBridge: in mock mode, not connecting to broker";
+    if (bus_ == bus) {
+        return;
+    }
+    detachRuntimeBus();
+    if (bus == nullptr) {
         return;
     }
 
+    bus_ = bus;
+    bus_->subscribe(Huayan::Messaging::HyRuntimeSchema::kTagTopicFilter, listener_.get());
+    bus_->subscribe(Huayan::Messaging::HyRuntimeSchema::kSourceTopicFilter, listener_.get());
+}
+
+void MqttDataBridge::detachRuntimeBus()
+{
+    if (bus_ == nullptr) {
+        return;
+    }
+    bus_->unsubscribe(Huayan::Messaging::HyRuntimeSchema::kTagTopicFilter, listener_.get());
+    bus_->unsubscribe(Huayan::Messaging::HyRuntimeSchema::kSourceTopicFilter, listener_.get());
+    bus_ = nullptr;
+}
+
+void MqttDataBridge::setCommandPort(Huayan::Messaging::IHyRuntimeCommandPort *port)
+{
+    commandPort_ = port;
+}
+
+void MqttDataBridge::setPrimarySourceName(const QString &sourceName)
+{
+    if (primarySource_ == sourceName) {
+        return;
+    }
+    primarySource_ = sourceName;
+
+    // 主会话身份变化时，连接状态必须回落到 false，等待新主会话上报。
     if (connected_) {
-        qInfo() << "MqttDataBridge: already connected";
+        connected_ = false;
+        emit connectionChanged();
+    }
+
+    qInfo() << "MqttDataBridge: primary MQTT session source =" << primarySource_;
+}
+
+void MqttDataBridge::setBrokerUrl(const QString &url)
+{
+    if (brokerUrl_ == url) {
+        return;
+    }
+    brokerUrl_ = url;
+    emit brokerUrlChanged();
+}
+
+void MqttDataBridge::setMockEnabled(bool enabled)
+{
+    if (mockMode_ == enabled) {
+        return;
+    }
+    mockMode_ = enabled;
+
+    if (mockMode_) {
+        initMockTags();
+        mockTimer_->start();
+        qInfo() << "MqttDataBridge: mock data source explicitly ENABLED";
+    } else {
+        mockTimer_->stop();
+        updateSourceDiagnostic(QString::fromLatin1(kMockSourceName), QStringLiteral("mock"),
+                               SourceStatus::Disconnected, QStringLiteral("模拟数据源已停用"));
+        qInfo() << "MqttDataBridge: mock data source disabled";
+    }
+
+    emit mockModeChanged();
+}
+
+// ── 受控消息投影 ────────────────────────────────────────────────
+
+void MqttDataBridge::applyTagSample(const QString &tagPath, double value,
+                                    int quality, qint64 timestampMs)
+{
+    if (tagPath.isEmpty()) {
         return;
     }
 
-    qInfo() << "MqttDataBridge: connecting to" << QString::fromStdString(brokerUri_);
-    setupPahoClient();
-}
-
-void MqttDataBridge::disconnectFromBroker()
-{
-    if (client_ && client_->is_connected()) {
-        try {
-            client_->disconnect()->wait();
-        } catch (...) {}
+    {
+        QMutexLocker lock(&dataMutex_);
+        tagData_[tagPath] = {value, static_cast<TagQuality>(quality), timestampMs};
     }
-    connected_ = false;
-    emit connectionChanged();
 
-    updateSourceDiagnostic("MQTT Broker", "mqtt", SourceStatus::Disconnected);
+    emit tagUpdated(tagPath, value, quality, timestampMs);
+    emit tagValueChanged(tagPath);
 }
 
-void MqttDataBridge::setupPahoClient()
+void MqttDataBridge::applySourceStatus(const QString &source, const QString &kind,
+                                       int state, const QString &detail)
 {
-    try {
-        callback_ = std::make_shared<MqttCallbackAdapter>(this);
-        client_ = std::make_unique<mqtt::async_client>(brokerUri_, clientId_);
-        client_->set_callback(*callback_);
+    if (source.isEmpty()) {
+        return;
+    }
 
-        connectOpts_ = std::make_unique<mqtt::connect_options>();
-        connectOpts_->set_keep_alive_interval(20);
-        connectOpts_->set_clean_session(true);
-        connectOpts_->set_automatic_reconnect(true);
+    const auto status = static_cast<SourceStatus>(state);
+    updateSourceDiagnostic(source, kind.isEmpty() ? QStringLiteral("mqtt") : kind, status, detail);
 
-        client_->connect(*connectOpts_)->wait();
-        updateSourceDiagnostic("MQTT Broker", "mqtt", SourceStatus::Connecting);
-    } catch (const mqtt::exception &e) {
-        qWarning() << "MqttDataBridge: connection failed:" << e.what();
-        connected_ = false;
-        updateSourceDiagnostic("MQTT Broker", "mqtt", SourceStatus::Error);
+    // ── 连接状态唯一来源：主 MQTT 会话（Issue #1188）───────────────
+    //
+    // 以下来源 **一律不得** 改变 connected：
+    //   - Modbus / OPC UA 等其他协议数据源；
+    //   - mock 模拟源；
+    //   - "<source>/protocol" 报文解析诊断（kind = "protocol"）；
+    //   - 任何未显式声明为主会话的来源。
+    //
+    // 未配置主会话来源时保持失败关闭：connected 恒为 false。
+    if (primarySource_.isEmpty()) {
+        return;
+    }
+    if (source != primarySource_) {
+        return;
+    }
+    if (kind != QStringLiteral("mqtt")) {
+        // 同名但非会话身份（例如协议诊断）不得翻转连接状态。
+        return;
+    }
+
+    const bool nowConnected = (status == SourceStatus::Connected);
+    if (nowConnected != connected_) {
+        connected_ = nowConnected;
         emit connectionChanged();
     }
 }
 
-// ── MQTT Callbacks ──────────────────────────────────────────────
-
-void MqttDataBridge::onMqttConnected()
-{
-    connected_ = true;
-    updateSourceDiagnostic("MQTT Broker", "mqtt", SourceStatus::Connected);
-    emit connectionChanged();
-
-    // Subscribe to all tag topics
-    try {
-        client_->subscribe("huayan/v1/tags/#", 1);
-        client_->subscribe("_sys/discovery/#", 1);
-        client_->subscribe("_sys/health/#", 1);
-        qInfo() << "MqttDataBridge: subscribed to huayan/v1/tags/#";
-    } catch (const mqtt::exception &e) {
-        qWarning() << "MqttDataBridge: subscribe failed:" << e.what();
-    }
-}
-
-void MqttDataBridge::onMqttConnectionLost(const std::string &cause)
-{
-    connected_ = false;
-    qWarning() << "MqttDataBridge: connection lost:" << QString::fromStdString(cause);
-    updateSourceDiagnostic("MQTT Broker", "mqtt", SourceStatus::Disconnected);
-    emit connectionChanged();
-}
-
-void MqttDataBridge::onMqttMessageArrived(const std::string &topic,
-                                            const std::string &payload)
-{
-    // Parse JSON payload
-    QJsonParseError err;
-    QJsonDocument doc = QJsonDocument::fromJson(
-        QByteArray::fromStdString(payload), &err);
-
-    if (err.error != QJsonParseError::NoError || !doc.isObject()) {
-        return;  // Non-JSON message, ignore
-    }
-
-    QJsonObject json = doc.object();
-
-    // Check for service discovery/health messages
-    std::string topicStr = topic;
-    if (topicStr.rfind("_sys/", 0) == 0) {
-        // Parse discovery heartbeat or health response
-        QString sourceName = json.value("name").toString();
-        if (sourceName.isEmpty()) return;
-
-        QString status = json.value("status").toString();
-
-        SourceStatus s = SourceStatus::Disconnected;
-        if (status == "ok") s = SourceStatus::Connected;
-        else if (status == "starting") s = SourceStatus::Connecting;
-        else s = SourceStatus::Error;
-
-        // Determine type from name
-        QString type = "mqtt";
-        if (sourceName.contains("modbus", Qt::CaseInsensitive)) type = "modbus";
-        else if (sourceName.contains("opcua", Qt::CaseInsensitive)
-                 || sourceName.contains("opc-ua", Qt::CaseInsensitive)) type = "opcua";
-        else if (sourceName.contains("realtime", Qt::CaseInsensitive)) type = "mqtt";
-
-        updateSourceDiagnostic(sourceName, type, s);
-        return;
-    }
-
-    // Parse tag data topic: huayan/v1/tags/{area}/{device}/{tag}
-    parseTagPayload(topic, json);
-}
-
-void MqttDataBridge::parseTagPayload(const std::string &topic,
-                                      const QJsonObject &json)
-{
-    // Topic format: huayan/v1/tags/{area}/{device}/{tag}
-    // Extract the path after "huayan/v1/tags/"
-    std::string prefix = "huayan/v1/tags/";
-    if (topic.rfind(prefix, 0) != 0) return;
-
-    std::string tagPath = topic.substr(prefix.size());
-
-    // Also accept Sparkplug B style: spBv1.0/group/NDATA/device
-    std::string spPrefix = "spBv1.0/";
-    if (topic.rfind(spPrefix, 0) == 0) {
-        auto parts = topic.find("/NDATA/");
-        if (parts != std::string::npos) {
-            tagPath = topic.substr(parts + 7);
-        }
-    }
-
-    if (tagPath.empty()) return;
-
-    QString qTagPath = QString::fromStdString(tagPath);
-
-    double value = json.value("value").toDouble(json.value("v").toDouble(0.0));
-    int quality = json.value("quality").toInt(json.value("q").toInt(0));
-    qint64 timestamp = json.value("timestamp").toDouble(
-                           json.value("ts").toDouble(
-                               QDateTime::currentSecsSinceEpoch()));
-
-    // Map quality: 0=Good, non-zero with specific semantics
-    TagQuality tagQ = TagQuality::Good;
-    QString qStr = json.value("qualityText").toString(
-                       json.value("qt").toString());
-    if (qStr == "Bad" || quality >= 192) tagQ = TagQuality::Bad;
-    else if (qStr == "Uncertain" || (quality >= 64 && quality < 192))
-        tagQ = TagQuality::Uncertain;
-
-    {
-        QMutexLocker lock(&dataMutex_);
-        tagData_[qTagPath] = {value, tagQ, timestamp};
-    }
-
-    emit tagUpdated(qTagPath, value, static_cast<int>(tagQ), timestamp);
-    emit tagValueChanged(qTagPath);
-}
-
 void MqttDataBridge::updateSourceDiagnostic(const QString &sourceName,
-                                             const QString &type,
-                                             SourceStatus status)
+                                            const QString &type,
+                                            SourceStatus status,
+                                            const QString &detail)
 {
-    QMutexLocker lock(&diagMutex_);
+    {
+        QMutexLocker lock(&diagMutex_);
 
-    // Try to update existing entry
-    for (auto &diag : diagnostics_) {
-        if (diag.name == sourceName) {
-            diag.status = status;
-            diag.messageCount++;
-            if (status == SourceStatus::Connected) {
-                diag.lastHeartbeat = QDateTime::currentDateTime()
-                    .toString("hh:mm:ss");
+        bool found = false;
+        for (auto &diag : diagnostics_) {
+            if (diag.name == sourceName) {
+                diag.type = type;
+                diag.status = status;
+                diag.detail = detail;
+                diag.messageCount++;
+                if (status == SourceStatus::Connected) {
+                    diag.lastHeartbeat = QDateTime::currentDateTime().toString("hh:mm:ss");
+                }
+                found = true;
+                break;
             }
-            emit diagnosticsChanged();
-            return;
+        }
+
+        if (!found) {
+            SourceDiagnostic diag;
+            diag.name = sourceName;
+            diag.type = type;
+            diag.status = status;
+            diag.detail = detail;
+            diag.messageCount = 1;
+            if (status == SourceStatus::Connected) {
+                diag.lastHeartbeat = QDateTime::currentDateTime().toString("hh:mm:ss");
+            }
+            diagnostics_.append(diag);
         }
     }
-
-    // Add new entry
-    SourceDiagnostic diag;
-    diag.name = sourceName;
-    diag.type = type;
-    diag.status = status;
-    diag.messageCount = 1;
-    if (status == SourceStatus::Connected) {
-        diag.lastHeartbeat = QDateTime::currentDateTime()
-            .toString("hh:mm:ss");
-    }
-    diagnostics_.append(diag);
 
     emit diagnosticsChanged();
 }
@@ -307,7 +330,7 @@ int MqttDataBridge::tagQuality(const QString &tagPath) const
 
 QString MqttDataBridge::tagQualityLabel(const QString &tagPath) const
 {
-    int q = tagQuality(tagPath);
+    const int q = tagQuality(tagPath);
     switch (static_cast<TagQuality>(q)) {
         case TagQuality::Good:      return QStringLiteral("Good");
         case TagQuality::Uncertain: return QStringLiteral("Uncertain");
@@ -316,68 +339,52 @@ QString MqttDataBridge::tagQualityLabel(const QString &tagPath) const
     }
 }
 
-void MqttDataBridge::publishTag(const QString &area, const QString &device,
-                                 const QString &tag, double value)
+// ── 命令下发（只经受控端口）──────────────────────────────────────
+
+bool MqttDataBridge::publishTag(const QString &area, const QString &device,
+                                const QString &tag, double value)
 {
-    if (mockMode_) {
-        // In mock mode, update the local data store directly
-        QString tagPath = area + "/" + device + "/" + tag;
-        {
-            QMutexLocker lock(&dataMutex_);
-            tagData_[tagPath] = {value, TagQuality::Good,
-                                 QDateTime::currentSecsSinceEpoch()};
-        }
-        emit tagUpdated(tagPath, value, static_cast<int>(TagQuality::Good),
-                        QDateTime::currentSecsSinceEpoch());
-        emit tagValueChanged(tagPath);
-        return;
+    const QString tagPath = area + QLatin1Char('/') + device + QLatin1Char('/') + tag;
+
+    if (commandPort_ == nullptr) {
+        const QString reason = QStringLiteral("运行命令端口未装配，写请求被拒绝");
+        qWarning() << "MqttDataBridge:" << reason << tagPath;
+        emit commandFailed(tagPath, reason);
+        return false;
     }
 
-    if (!client_ || !client_->is_connected()) {
-        qWarning() << "MqttDataBridge: not connected, cannot publish";
-        return;
+    std::string error;
+    if (!commandPort_->writeTag(tagPath.toStdString(), value, &error)) {
+        const QString reason = QString::fromStdString(error);
+        qWarning() << "MqttDataBridge: write failed" << tagPath << reason;
+        emit commandFailed(tagPath, reason);
+        return false;
     }
-
-    // Build JSON payload
-    QJsonObject payload;
-    payload["value"] = value;
-    payload["quality"] = 0;
-    payload["qualityText"] = "Good";
-    payload["timestamp"] = QDateTime::currentSecsSinceEpoch();
-
-    std::string topic = "huayan/v1/tags/"
-        + area.toStdString() + "/"
-        + device.toStdString() + "/"
-        + tag.toStdString();
-
-    std::string jsonStr = QJsonDocument(payload).toJson(
-        QJsonDocument::Compact).toStdString();
-
-    try {
-        client_->publish(topic, jsonStr, 1, false);
-    } catch (const mqtt::exception &e) {
-        qWarning() << "MqttDataBridge: publish failed:" << e.what();
-    }
+    return true;
 }
 
-void MqttDataBridge::subscribeTag(const QString &area, const QString &device,
-                                   const QString &tag)
+bool MqttDataBridge::subscribeTag(const QString &area, const QString &device,
+                                  const QString &tag)
 {
-    if (mockMode_ || !client_ || !client_->is_connected()) return;
+    const QString tagPath = area + QLatin1Char('/') + device + QLatin1Char('/') + tag;
 
-    std::string topic = "huayan/v1/tags/"
-        + area.toStdString() + "/"
-        + device.toStdString() + "/"
-        + tag.toStdString();
-
-    try {
-        client_->subscribe(topic, 1);
-    } catch (const mqtt::exception &e) {
-        qWarning() << "MqttDataBridge: subscribe failed:" << e.what();
+    if (commandPort_ == nullptr) {
+        const QString reason = QStringLiteral("运行命令端口未装配，订阅请求被拒绝");
+        emit commandFailed(tagPath, reason);
+        return false;
     }
+
+    std::string error;
+    if (!commandPort_->observeTag(tagPath.toStdString(), &error)) {
+        const QString reason = QString::fromStdString(error);
+        qWarning() << "MqttDataBridge: observe failed" << tagPath << reason;
+        emit commandFailed(tagPath, reason);
+        return false;
+    }
+    return true;
 }
 
-// ── Mock Data ───────────────────────────────────────────────────
+// ── Mock Data（必须显式启用）─────────────────────────────────────
 
 void MqttDataBridge::initMockTags()
 {
@@ -401,19 +408,16 @@ void MqttDataBridge::initMockTags()
     mockTags_["Drainage/Tanks/Level01"]      = {2.5,   0.05, 0.0,   5.0, 0};
     mockTags_["Drainage/Tanks/Flow01"]       = {120,   1.0,  0.0, 300,   0};
 
-    // Initialize tag data from mock state
+    const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
     for (auto it = mockTags_.constBegin(); it != mockTags_.constEnd(); ++it) {
-        {
-            QMutexLocker lock(&dataMutex_);
-            tagData_[it.key()] = {it->value, TagQuality::Good,
-                                  QDateTime::currentSecsSinceEpoch()};
-        }
+        QMutexLocker lock(&dataMutex_);
+        tagData_[it.key()] = {it->value, TagQuality::Good, nowMs};
     }
 
-    // Initialize diagnostics with known sources
-    updateSourceDiagnostic("MQTT Broker", "mqtt", SourceStatus::Connected);
-    updateSourceDiagnostic("Modbus Gateway", "modbus", SourceStatus::Connected);
-    updateSourceDiagnostic("OPC UA Gateway", "opcua", SourceStatus::Connected);
+    // 模拟源单独登记为 kind="mock"，绝不冒充 MQTT / Modbus / OPC UA 真实连接。
+    updateSourceDiagnostic(QString::fromLatin1(kMockSourceName), QStringLiteral("mock"),
+                           SourceStatus::Connected,
+                           QStringLiteral("模拟数据源（显式启用）"));
 
     qInfo() << "MqttDataBridge: initialized" << mockTags_.size() << "mock tags";
 }
@@ -421,94 +425,56 @@ void MqttDataBridge::initMockTags()
 void MqttDataBridge::updateMockTag(const QString &tagPath)
 {
     auto it = mockTags_.find(tagPath);
-    if (it == mockTags_.end()) return;
+    if (it == mockTags_.end()) {
+        return;
+    }
 
     MockTagState &state = it.value();
     state.tick++;
 
-    // Apply trend with some noise
-    int randInt = QRandomGenerator::global()->bounded(-50, 51);  // [-50, 50]
-    double noise = static_cast<double>(randInt) * 0.01;
+    const int randInt = QRandomGenerator::global()->bounded(-50, 51);  // [-50, 50]
+    const double noise = static_cast<double>(randInt) * 0.01;
     double newValue = state.value + state.trend + noise;
 
-    // Oscillate for certain tags
-    if (tagPath.contains("CH4") || tagPath.contains("CO") || 
+    if (tagPath.contains("CH4") || tagPath.contains("CO") ||
         tagPath.contains("O2") || tagPath.contains("H2S")) {
-        newValue += sin(state.tick * 0.1) * 2.0;
+        newValue += std::sin(state.tick * 0.1) * 2.0;
     }
 
-    // Stay within bounds
     if (newValue < state.min) newValue = state.min;
     if (newValue > state.max) newValue = state.max;
 
     state.value = newValue;
 
-    // Simulate occasional Bad quality for Pump P101 (every 30th tick)
     int qualityVal = 0;
     if (tagPath.contains("P101") && (state.tick % 30 == 0)) {
         qualityVal = 1; // Bad
     }
 
-    {
-        QMutexLocker lock(&dataMutex_);
-        tagData_[tagPath] = {state.value, static_cast<TagQuality>(qualityVal),
-                             QDateTime::currentSecsSinceEpoch()};
-    }
-
-    emit tagUpdated(tagPath, state.value, qualityVal,
-                    QDateTime::currentSecsSinceEpoch());
-    emit tagValueChanged(tagPath);
+    applyTagSample(tagPath, state.value, qualityVal, QDateTime::currentMSecsSinceEpoch());
 }
 
 void MqttDataBridge::generateMockData()
 {
-    for (auto it = mockTags_.constBegin(); it != mockTags_.constEnd(); ++it) {
-        updateMockTag(it.key());
+    if (!mockMode_) {
+        qWarning() << "MqttDataBridge: mock data requested while mock mode is disabled — ignored";
+        return;
+    }
+    const QList<QString> keys = mockTags_.keys();
+    for (const QString &key : keys) {
+        updateMockTag(key);
     }
 }
 
 void MqttDataBridge::onMockTimerTick()
 {
-    if (!mockMode_) return;
+    if (!mockMode_) {
+        return;
+    }
     generateMockData();
 }
 
-// ── Properties ──────────────────────────────────────────────────
-
-void MqttDataBridge::setMockMode(bool enabled)
-{
-    if (mockMode_ == enabled) return;
-    mockMode_ = enabled;
-
-    if (mockMode_) {
-        // Switch to mock: disconnect from broker, start mock timer
-        disconnectFromBroker();
-        mockTimer_->start();
-        initMockTags();
-        qInfo() << "MqttDataBridge: switched to mock mode";
-    } else {
-        // Switch to real: stop mock timer, connect to broker
-        mockTimer_->stop();
-        connectToBroker();
-        qInfo() << "MqttDataBridge: switched to real mode";
-    }
-
-    emit mockModeChanged();
-}
-
-void MqttDataBridge::setBrokerUrl(const QString &url)
-{
-    if (brokerUri_ == url.toStdString()) return;
-    brokerUri_ = url.toStdString();
-
-    if (!mockMode_ && connected_) {
-        // Reconnect with new URL
-        disconnectFromBroker();
-        connectToBroker();
-    }
-
-    emit brokerUrlChanged();
-}
+// ── Diagnostics ─────────────────────────────────────────────────
 
 QVariantList MqttDataBridge::diagnostics() const
 {
@@ -520,6 +486,7 @@ QVariantList MqttDataBridge::diagnostics() const
         entry["type"] = diag.type;
         entry["status"] = static_cast<int>(diag.status);
         entry["lastHeartbeat"] = diag.lastHeartbeat;
+        entry["detail"] = diag.detail;
         entry["messageCount"] = diag.messageCount;
         result.append(entry);
     }
@@ -529,7 +496,9 @@ QVariantList MqttDataBridge::diagnostics() const
 QVariantMap MqttDataBridge::diagnosticAt(int index) const
 {
     QMutexLocker lock(&diagMutex_);
-    if (index < 0 || index >= diagnostics_.size()) return {};
+    if (index < 0 || index >= diagnostics_.size()) {
+        return {};
+    }
 
     const auto &diag = diagnostics_.at(index);
     QVariantMap entry;
@@ -537,6 +506,7 @@ QVariantMap MqttDataBridge::diagnosticAt(int index) const
     entry["type"] = diag.type;
     entry["status"] = static_cast<int>(diag.status);
     entry["lastHeartbeat"] = diag.lastHeartbeat;
+    entry["detail"] = diag.detail;
     entry["messageCount"] = diag.messageCount;
     return entry;
 }

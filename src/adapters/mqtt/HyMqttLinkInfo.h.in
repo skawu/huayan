@@ -1,0 +1,10 @@
+#pragma once
+/// 由 CMake 生成（src/adapters/CMakeLists.txt），记录 hy_adapters 实际链接的
+/// Paho MQTT C target 名称。Issue #1188 用它做机械断言：
+/// HyPahoMqttAdapter 使用 MQTTAsync_* API，必须链接异步客户端
+/// （paho-mqtt3a / paho-mqtt3a-static），不得链接同步的 paho-mqtt3c。
+///
+/// 本文件不包含任何 paho 类型，可安全暴露给上层与测试。
+
+#define HUAYAN_PAHO_LINK_TARGET "@HUAYAN_PAHO_ASYNC_TARGET@"
+#define HUAYAN_PAHO_LINK_IS_ASYNC 1

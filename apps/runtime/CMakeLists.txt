@@ -22,12 +22,9 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 
-set(_HUAYAN_CMAKE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../cmake")
-if(NOT EXISTS "${_HUAYAN_CMAKE_DIR}/Dependencies.cmake")
-    message(FATAL_ERROR "Huayan dependency entry not found: ${_HUAYAN_CMAKE_DIR}/Dependencies.cmake")
-endif()
-include("${_HUAYAN_CMAKE_DIR}/Dependencies.cmake")
-huayan_resolve_paho_mqtt(PAHO_CPP_TARGET)
+# Issue #1187：Runtime 不再直接依赖任何 MQTT 协议库。
+# MQTT 会话收敛在 hy_adapters（src/adapters/mqtt），paho 在那里 PRIVATE 链接，
+# 本目标只消费 hy_messaging 的受控运行投影。
 
 qt_add_executable(HuayanRuntime
     src/main.cpp
@@ -37,7 +34,7 @@ qt_add_executable(HuayanRuntime
     src/bridge/HyRuntimeBridge.h
     src/bridge/HyRuntimeBridge.cpp
 
-    # Dashboard: real-time data bridge (V0.5.1.0)
+    # Dashboard: 运行投影桥（受控消息 -> QML；不含协议实现）
     src/dashboard/MqttDataBridge.h
     src/dashboard/MqttDataBridge.cpp
 
@@ -54,6 +51,8 @@ qt_add_executable(HuayanRuntime
 target_include_directories(HuayanRuntime
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../contracts
 )
 
 set_target_properties(HuayanRuntime PROPERTIES
@@ -77,7 +76,7 @@ target_link_libraries(HuayanRuntime PRIVATE
     hy_adapters
     hy_tags
     hy_binding
-    ${PAHO_CPP_TARGET}
+    HuayanUiBridge
 )
 
 target_compile_features(HuayanRuntime PRIVATE cxx_std_20)

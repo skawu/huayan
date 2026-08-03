@@ -27,8 +27,8 @@
 #include "core/services/tagservicefactory.h"
 #include "core/services/datasourcemanager.h"
 #include "core/services/impl/bindingengine.h"
-#include "core/services/impl/actionexecutor.h"
-#include "core/services/impl/flowruntime.h"
+#include "uibridge/actionexecutor.h"
+#include "uibridge/flowruntime.h"
 #include "core/services/impl/alarmservice.h"
 #include "core/services/impl/historyservice.h"
 #include "core/project/projectdocument.h"
@@ -40,7 +40,16 @@
 #include "core/iec61499/IEC61499RuntimeManager.h"
 #include "dashboard/MqttDataBridge.h"
 
+// ── 组合根依赖（Issue #1187）──────────────────────────────────
+// 同进程 ≠ 同边界：MQTT 会话属于 Adapter，Runtime 只装配、不持有协议客户端。
+#include "messaging/bus/HyEmbeddedBus.h"
+#if defined(HUAYAN_HAS_MQTT_ADAPTER)
+#include "adapters/mqtt/HyPahoMqttAdapter.h"
+#endif
+
 #include <QMetaType>
+
+#include <memory>
 
 // IEC 61499 block registry — force linker to include static init
 // IEC 61499 block registry — force-link to include static init
@@ -151,6 +160,20 @@ int main(int argc, char *argv[])
         QStringLiteral("sec"),
         QStringLiteral("15")
     ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("mqtt-broker"),
+        QStringLiteral("MQTT broker URI consumed by the MQTT adapter."),
+        QStringLiteral("uri"),
+        QStringLiteral("tcp://localhost:1883")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("no-mqtt"),
+        QStringLiteral("Do not start the MQTT adapter (runtime stays disconnected).")
+    ));
+    parser.addOption(QCommandLineOption(
+        QStringList() << QStringLiteral("mock-data"),
+        QStringLiteral("Explicitly enable the mock data source (never enabled automatically).")
+    ));
     parser.process(app);
     
     // ????QML??
@@ -257,13 +280,78 @@ int main(int argc, char *argv[])
                 << "alarm rules from project";
     }
 
-    // ── 创建 MqttDataBridge 并连接到 RuntimeDataBridge ──────
-    // 数据流: MqttDataBridge → RuntimeDataBridge → ITagService → AlarmService
+    // ── 组合根（Issue #1187）：Adapter → 受控总线 → Qt 投影 → QML ──
+    //
+    // 依赖方向：
+    //   paho.mqtt.c → HyPahoMqttAdapter → hy_messaging 受控消息
+    //               → MqttDataBridge（Qt 投影）→ QML
+    //
+    // 第一阶段允许同进程组合，但 MQTT 会话仍完全属于 Adapter：
+    // QML 与 Qt 投影层都拿不到协议客户端对象。
+    static Huayan::Messaging::HyEmbeddedBus runtimeBus;
+
     auto *mqttDataBridge = new huayan::dashboard::MqttDataBridge(&app);
+    mqttDataBridge->attachRuntimeBus(&runtimeBus);
+    mqttDataBridge->setBrokerUrl(parser.value(QStringLiteral("mqtt-broker")));
+
+    // 数据流: 受控投影 → RuntimeDataBridge → ITagService → AlarmService
     QObject::connect(mqttDataBridge, &huayan::dashboard::MqttDataBridge::tagUpdated,
         [runtimeDataBridge](const QString &tagPath, double value, int /*quality*/, qint64 /*timestamp*/) {
             runtimeDataBridge->updateTagValue(tagPath, QVariant(value));
         });
+
+#if defined(HUAYAN_HAS_MQTT_ADAPTER)
+    static std::unique_ptr<Huayan::Adapters::Mqtt::HyPahoMqttAdapter> mqttAdapter;
+    if (!parser.isSet(QStringLiteral("no-mqtt"))) {
+        Huayan::Adapters::Mqtt::HyMqttAdapterConfig mqttConfig;
+        mqttConfig.brokerUri = parser.value(QStringLiteral("mqtt-broker")).toStdString();
+        mqttConfig.clientId = "huayan-runtime-dashboard";
+        // 启动阶段不允许长时间阻塞 GUI 线程。首连失败即明确失败，
+        // 运行端保持 disconnected/error，不静默成功、不自动切换 mock。
+        mqttConfig.connectTimeoutMs = 1500;
+
+        mqttAdapter = std::make_unique<Huayan::Adapters::Mqtt::HyPahoMqttAdapter>(
+            &runtimeBus, mqttConfig);
+        mqttDataBridge->setCommandPort(mqttAdapter.get());
+
+        // Issue #1188：组合根显式声明主 MQTT 会话身份。
+        // `connected` 只由该来源驱动；Modbus / OPC UA / mock /
+        // "<source>/protocol" 报文诊断一律不得改变连接状态。
+        mqttDataBridge->setPrimarySourceName(
+            QString::fromStdString(mqttAdapter->primarySourceName()));
+
+        std::string mqttError;
+        if (!mqttAdapter->start(&mqttError)) {
+            // 无 Broker 时明确失败：诊断面板保持 disconnected/error，
+            // 绝不自动切换到模拟数据。
+            qWarning().noquote()
+                << "MQTT adapter failed to start:" << QString::fromStdString(mqttError);
+        } else {
+            qInfo().noquote() << "MQTT adapter connected to"
+                              << parser.value(QStringLiteral("mqtt-broker"));
+        }
+
+        QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, []() {
+            if (mqttAdapter) {
+                mqttAdapter->stop();
+                mqttAdapter.reset();
+            }
+        });
+    } else {
+        qInfo() << "MQTT adapter disabled by --no-mqtt";
+    }
+#else
+    qWarning() << "Runtime built without MQTT adapter (HUAYAN_BUILD_MQTT=OFF)";
+#endif
+
+    // 模拟数据源只能显式启用；生产默认关闭，不因连接失败而自动进入。
+    const bool mockDataRequested =
+        parser.isSet(QStringLiteral("mock-data"))
+        || qEnvironmentVariableIntValue("HUAYAN_RUNTIME_MOCK_DATA") == 1;
+    if (mockDataRequested) {
+        mqttDataBridge->setMockEnabled(true);
+        qInfo() << "Mock data source enabled explicitly by startup option";
+    }
 
     // ── 创建并初始化 HistoryService（趋势/历史数据采样 + 文件持久化）───
     auto *trendService = new HistoryService(tagService, &app);
