@@ -9,21 +9,21 @@ generation_mode: manual
 lifecycle_code: in-review
 lifecycle: 评审中
 implementation_scope: current-and-target
-document_revision: "1.5"
+document_revision: "1.6"
 product_baseline: all
 owner: architecture-owner
 reviewers: [requirements-owner, software-design-owner, operations-owner, qa-owner]
 approver: project-owner
 approved_on: null
 effective_on: null
-last_reviewed: 2026-08-01
-review_due: 2027-02-01
+last_reviewed: 2026-08-03
+review_due: 2027-02-03
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: null
 source_commit: null
 supersedes: []
-trace_links: ["#932", "#942", "#994", "#996", "#1149", "#1148", "#1203"]
+trace_links: ["#932", "#942", "#994", "#996", "#1149", "#1148", "#1203", "#1204"]
 generated_from: null
 ---
 
@@ -32,11 +32,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-DOC-CAT-04 | 1.5 | 评审中 | Huayan 全生命周期 |
+| HY-DOC-CAT-04 | 1.6 | 评审中 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | — | 2026-08-01 |
+| 架构负责人 | 项目负责人 | — | 2026-08-03 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -65,11 +65,14 @@ generated_from: null
 
 ### 统一模型体系规范
 
-- [Huayan 模型体系设计](Huayan模型体系设计.md)（0.12，评审中）
+- [Huayan 模型体系设计](Huayan模型体系设计.md)（0.12，评审中，终稿候选）
 - [Huayan 模型体系设计思维导图](Huayan模型体系设计思维导图.md)（0.12，配套摘要）
-- [Huayan 模型体系设计完整性内部复审报告](Huayan模型体系设计完整性审查报告.md)（0.10）
+- [Huayan 模型体系设计完整性内部复审报告](Huayan模型体系设计完整性审查报告.md)（0.10，内部复审通过）
+- [Huayan 模型体系设计 0.12 系统性复审报告](Huayan模型体系设计系统性复审报告.md)（1.0，系统性复审通过）
 
 《Huayan 模型体系设计》采用“总体设计—详细设计”总分结构，覆盖公共基础、工业对象、工业应用、工程、资产、发布运行、校验迁移以及横切本体与语义知识模型。
+
+0.12 已完成外部系统性复审：原 4 项阻塞、11 项重要和 8 项建议问题均已关闭；新增本体与语义知识、迁移和外部映射的边界审查通过。当前模型正文冻结为项目负责人终稿审核候选，不再因非阻塞实现建议继续修改产品语义。
 
 该文档批准生效后，取代《Huayan 模型体系总体设计》和《Huayan 模型体系总体设计到详细设计落地总览》，成为模型语义的统一规范性人类事实源。在批准前，main 上既有已生效总体设计继续保持现行基线。
 
@@ -117,6 +120,7 @@ generated_from: null
 6. 涉及业务逻辑执行边界时，读取 ADR-HY-011；涉及 IEC 61499 时读取 ADR-HY-010。
 7. `target`、`transition` 和 `candidate` 不得表述为当前已实现。
 8. 评审中文档不覆盖 main 上的当前有效修订，只有批准并生效后才成为正式基线。
+9. 系统性复审中的实现阶段建议不作为继续改动产品终稿的理由；产品语义只有发现阻塞性错误或项目负责人提出明确修改时才重新打开。
 
 ## 约束与限制
 
@@ -129,12 +133,14 @@ generated_from: null
 - [安全合规](../08-安全合规/README.md)
 - [测试验收](../10-测试验收/README.md)
 - GitHub Issue #942、#994、#1149、#1148、#1203
+- GitHub PR #1204
 
 ## 修订记录
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
-| 1.5 | 2026-08-01 | 登记《Huayan 模型体系设计》0.12、横切本体与语义知识模型和内部全量复审结果 | 架构负责人 | 评审中 |
+| 1.6 | 2026-08-03 | 登记 0.12 系统性复审通过结论，冻结统一模型正文为项目负责人终稿审核候选 | 架构负责人 | 待项目负责人审核 |
+| 1.5 | 2026-08-01 | 登记《Huayan 模型体系设计》0.12、横切本体与语义知识模型和内部全量复审结果 | 架构负责人 | 内部复审完成 |
 | 1.4 | 2026-08-01 | 登记统一正文 0.11、思维导图和初步完整性审查 | 架构负责人 | 内部复审发现主文档详细语义压缩过度 |
 | 1.3 | 2026-07-30 | 登记业务逻辑引擎与 IEC 61499 两项评审中 ADR，并保持模型体系 V1.1 架构入口 | 架构负责人 | 项目负责人 |
 | 1.2 | 2026-07-30 | 登记 Huayan 模型体系总体设计、配套思维导图和 ADR-HY-009 | 架构负责人 | 项目负责人 |
