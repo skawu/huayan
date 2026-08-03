@@ -1,12 +1,6 @@
 name: Run documentation corrective 1210
 
 on:
-  push:
-    branches:
-      - docs/1210-fix-model-baseline-sources
-    paths:
-      - .github/workflows/run-doc-validation-corrective-1210.yml
-      - tools/docs/fix_model_baseline_sources_1210.py
   pull_request:
     branches:
       - main
@@ -20,7 +14,7 @@ permissions:
 
 jobs:
   correct:
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Checkout corrective branch
@@ -31,6 +25,81 @@ jobs:
 
       - name: Apply corrective
         run: python tools/docs/fix_model_baseline_sources_1210.py
+
+      - name: Normalize review evidence governance
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+
+          root = Path('docs/zh-CN/04-系统架构')
+          date = '2026-08-03'
+
+          reports = [
+              {
+                  'path': root / 'Huayan模型体系设计系统性复审报告.md',
+                  'doc_id': 'HY-ARCH-MODEL-REVIEW-003',
+                  'revision': '1.0',
+                  'baseline': '《Huayan 模型体系设计》0.12',
+                  'owner': '架构复审人',
+                  'approver': '架构复审人',
+              },
+              {
+                  'path': root / 'Huayan模型体系设计五点产品决策审核报告.md',
+                  'doc_id': 'HY-ARCH-MODEL-DECISION-REVIEW-001',
+                  'revision': '1.0',
+                  'baseline': '《Huayan 模型体系设计》0.12',
+                  'owner': '项目负责人',
+                  'approver': '项目负责人',
+              },
+          ]
+
+          def replace_meta(text: str, key: str, value: str) -> str:
+              updated, count = re.subn(rf'(?m)^{re.escape(key)}:.*$', f'{key}: {value}', text, count=1)
+              if count != 1:
+                  raise RuntimeError(f'{key} missing')
+              return updated
+
+          def add_trace(text: str) -> str:
+              match = re.search(r'(?m)^trace_links:\s*\[(.*?)\]\s*$', text)
+              if not match:
+                  raise RuntimeError('inline trace_links missing')
+              values = match.group(1).strip()
+              for item in ('"#1209"', '"#1210"'):
+                  if item not in values:
+                      values = f'{values}, {item}' if values else item
+              return text[:match.start()] + f'trace_links: [{values}]' + text[match.end():]
+
+          for item in reports:
+              path = item['path']
+              text = path.read_text(encoding='utf-8')
+              text = replace_meta(text, 'source_role', 'canonical')
+              text = replace_meta(text, 'generation_mode', 'manual')
+              text = replace_meta(text, 'lifecycle_code', 'effective')
+              text = replace_meta(text, 'lifecycle', '已生效')
+              text = replace_meta(text, 'last_reviewed', date)
+              text = add_trace(text)
+
+              if '<!-- DOC-CONTROL:BEGIN -->' not in text:
+                  h1 = re.search(r'(?m)^# .+$', text)
+                  if not h1:
+                      raise RuntimeError(f'{path}: H1 missing')
+                  control = f'''\n\n<!-- DOC-CONTROL:BEGIN -->
+          | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
+          |---|---|---|---|
+          | {item["doc_id"]} | {item["revision"]} | 已生效 | {item["baseline"]} |
+
+          | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
+          |---|---|---|---|
+          | {item["owner"]} | {item["approver"]} | {date} | {date} |
+          <!-- DOC-CONTROL:END -->'''
+                  # Strip workflow indentation from the inserted Markdown only.
+                  control = '\n'.join(line[10:] if line.startswith('          ') else line for line in control.splitlines())
+                  text = text[:h1.end()] + control + text[h1.end():]
+
+              path.write_text(text, encoding='utf-8')
+          PY
 
       - name: Validate documentation
         shell: bash
