@@ -65,7 +65,7 @@ jobs:
           git config user.name "huayan-doc-governance[bot]"
           git config user.email "huayan-doc-governance[bot]@users.noreply.github.com"
           git rm .github/workflows/run-doc-alignment-1214.yml
-          git rm tools/docs/align_logic_command_runtime_chain_1214.py
+          git rm -f tools/docs/align_logic_command_runtime_chain_1214.py
           git add docs .github/documentation-restructuring
           git commit -m "docs(validation): 对齐业务逻辑与发布运行事实链"
           git push origin HEAD:docs/1214-align-logic-command-runtime-chain
