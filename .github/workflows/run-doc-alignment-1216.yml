@@ -9,6 +9,7 @@ on:
       - .github/workflows/run-doc-alignment-1216.yml
       - tools/docs/align_project_asset_package_chain_1216.py
       - tools/docs/align_root_readme_package_chain_1216.py
+      - tools/docs/align_upstream_runtime_package_chain_1216.py
 
 permissions:
   contents: write
@@ -28,6 +29,7 @@ jobs:
         run: |
           python tools/docs/align_project_asset_package_chain_1216.py
           python tools/docs/align_root_readme_package_chain_1216.py
+          python tools/docs/align_upstream_runtime_package_chain_1216.py
 
       - name: Regenerate document control headers
         run: python tools/docs/render_control_header.py
@@ -56,6 +58,7 @@ jobs:
           git rm .github/workflows/run-doc-alignment-1216.yml
           git rm tools/docs/align_project_asset_package_chain_1216.py
           git rm tools/docs/align_root_readme_package_chain_1216.py
+          git rm tools/docs/align_upstream_runtime_package_chain_1216.py
           git add README.md docs .github/documentation-restructuring
           git commit -m "docs(validation): 统一工程资产与发布包事实链"
           git push origin HEAD:docs/1216-align-project-asset-package-chain
