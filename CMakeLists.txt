@@ -57,6 +57,39 @@ option(HUAYAN_ALLOW_FETCHCONTENT "Allow dependency FetchContent fallbacks" OFF)
 include(cmake/HuayanOptions.cmake)
 huayan_apply_scope()
 
+# ── 产品边界（#1200 P1-6）：Scope 唯一事实源决定加入哪些 Qt 界面产品 ──
+# 由 HUAYAN_SCOPE_PRODUCTS_<scope>（cmake/scope-targets.cmake）推导 designer /
+# runtime 是否加入构建图，取代原先“HUAYAN_BUILD_CORE 下无条件加 designer”的漂移
+# （那会让 runtime-minimal 实际产出 Designer + Runtime）。
+#   runtime-minimal → 仅 apps/runtime
+#   designer        → 仅 apps/designer
+#   desktop-core    → 二者
+#   full-platform   → 二者
+#   backend-local / gateway-dev → 二者都不加
+# legacy（无 HUAYAN_SCOPE）保持显式 option() 行为。
+set(_huayan_wants_designer FALSE)
+set(_huayan_wants_runtime FALSE)
+if(DEFINED HUAYAN_SCOPE AND NOT HUAYAN_SCOPE STREQUAL "")
+    set(_huayan_products "${HUAYAN_SCOPE_PRODUCTS_${HUAYAN_SCOPE}}")
+    if("designer" IN_LIST _huayan_products)
+        set(_huayan_wants_designer TRUE)
+    endif()
+    if("runtime" IN_LIST _huayan_products)
+        set(_huayan_wants_runtime TRUE)
+    endif()
+else()
+    set(_huayan_wants_designer ${HUAYAN_BUILD_CORE})
+    set(_huayan_wants_runtime ${HUAYAN_BUILD_CORE})
+endif()
+
+# Runtime 要求 MQTT；Scope 声明了 Runtime 却未启用 MQTT 属配置矛盾，直接失败，
+# 不得静默跳过（否则 SBOM/install-smoke 会声称含 Runtime 而实际没有）。
+if(_huayan_wants_runtime AND NOT HUAYAN_BUILD_MQTT)
+    message(FATAL_ERROR
+        "Scope '${HUAYAN_SCOPE}' 声明包含 Runtime 产品，但 HUAYAN_BUILD_MQTT=OFF。"
+        "Runtime 当前依赖 Paho MQTT，启用 MQTT（或改用不含 Runtime 的 Scope）。")
+endif()
+
 # Official Qt 6 application deployment helper (windeployqt / macdeployqt).
 # Defined unconditionally; a no-op on non-Qt scopes.
 include(cmake/package/QtDeploy.cmake)
@@ -231,11 +264,15 @@ if(HUAYAN_BUILD_CORE)
     add_subdirectory(src/common)
     add_subdirectory(src/uibridge)
     add_subdirectory(apps/common/i18n)
-    add_subdirectory(apps/designer)
-    if(HUAYAN_BUILD_MQTT)
+    if(_huayan_wants_designer)
+        add_subdirectory(apps/designer)
+    else()
+        message(STATUS "Skipping apps/designer：当前 Scope '${HUAYAN_SCOPE}' 未声明 Designer 产品")
+    endif()
+    if(_huayan_wants_runtime)
         add_subdirectory(apps/runtime)
     else()
-        message(STATUS "Skipping HuayanRuntime because HUAYAN_BUILD_MQTT=OFF and the target currently requires Paho MQTT")
+        message(STATUS "Skipping apps/runtime：当前 Scope '${HUAYAN_SCOPE}' 未声明 Runtime 产品")
     endif()
     add_subdirectory(src/iec61499)
     add_subdirectory(src/storage/rustfs)
@@ -293,6 +330,11 @@ if(HUAYAN_BUILD_TESTS)
         add_subdirectory(tests/runtime_e2e)
         add_subdirectory(tests/benchmark)
     endif()
+
+    # ── 构建体系原生脚本测试（#1200 P1）：preset / 依赖锁 / SBOM / MinGW ──
+    # 全部用 `cmake -P` 运行，不引入 Python。随任一 Scope 构建一并注册，
+    # 保证构建体系自身的修复在 CI 上持续受验。
+    add_subdirectory(cmake/scripts/tests)
 endif()
 
 # ── Repository-level install rules (single source of truth for packaging) ──

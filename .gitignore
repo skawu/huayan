@@ -53,6 +53,7 @@ CPackSourceConfig.cmake
 !cmake/dependencies/*.cmake
 !cmake/package/*.cmake
 !cmake/scripts/*.cmake
+!cmake/scripts/tests/*.cmake
 
 
 # QML 插件产物

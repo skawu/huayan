@@ -9,28 +9,25 @@
     {
       "name": "hy-scope-runtime-minimal",
       "hidden": true,
-      "description": "仅 Runtime 产品（Qt required）。",
+      "description": "仅 Runtime 产品（Qt required）。特性由 scope-targets.cmake / HuayanOptions.cmake 统一推导。",
       "cacheVariables": {
-        "HUAYAN_SCOPE": "runtime-minimal",
-        "HUAYAN_BUILD_MQTT": "ON"
+        "HUAYAN_SCOPE": "runtime-minimal"
       }
     },
     {
       "name": "hy-scope-designer",
       "hidden": true,
-      "description": "仅 Designer 产品（Qt required）。",
+      "description": "仅 Designer 产品（Qt required）。特性由 scope-targets.cmake / HuayanOptions.cmake 统一推导。",
       "cacheVariables": {
-        "HUAYAN_SCOPE": "designer",
-        "HUAYAN_BUILD_MQTT": "ON"
+        "HUAYAN_SCOPE": "designer"
       }
     },
     {
       "name": "hy-scope-desktop-core",
       "hidden": true,
-      "description": "Designer + Runtime 桌面核心（Qt required）。",
+      "description": "Designer + Runtime 桌面核心（Qt required）。特性由 scope-targets.cmake / HuayanOptions.cmake 统一推导。",
       "cacheVariables": {
-        "HUAYAN_SCOPE": "desktop-core",
-        "HUAYAN_BUILD_MQTT": "ON"
+        "HUAYAN_SCOPE": "desktop-core"
       }
     },
     {
@@ -52,10 +49,9 @@
     {
       "name": "hy-scope-full-platform",
       "hidden": true,
-      "description": "全平台：Designer + Runtime + 后台服务 + 网关（Qt mixed）。",
+      "description": "全平台：Designer + Runtime + 后台服务 + 网关（Qt mixed）。特性由 scope-targets.cmake / HuayanOptions.cmake 统一推导。",
       "cacheVariables": {
-        "HUAYAN_SCOPE": "full-platform",
-        "HUAYAN_BUILD_MQTT": "ON"
+        "HUAYAN_SCOPE": "full-platform"
       }
     }
   ]

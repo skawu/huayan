@@ -46,6 +46,7 @@ include("${HUAYAN_ROOT}/cmake/scripts/HuayanDoctor.cmake")
 include("${HUAYAN_ROOT}/cmake/scripts/HuayanVerify.cmake")
 include("${HUAYAN_ROOT}/cmake/scripts/HuayanSmoke.cmake")
 include("${HUAYAN_ROOT}/cmake/scripts/HuayanReport.cmake")
+include("${HUAYAN_ROOT}/cmake/scripts/HuayanPreset.cmake")
 
 # ── 0.5 外部工具定位（Script Mode 兼容）─────────────────────────────────────
 # CMake Script Mode（`cmake -P`）不调用 project()，因此 CMAKE_CTEST_COMMAND /
@@ -72,41 +73,117 @@ else()
 endif()
 
 # ── 1. 归一化参数 ───────────────────────────────────────────────────────────
-if(NOT DEFINED HUAYAN_SCOPE OR HUAYAN_SCOPE STREQUAL "")
-    if(HUAYAN_ACTION STREQUAL "release")
-        set(HUAYAN_SCOPE "full-platform")
-    else()
-        set(HUAYAN_SCOPE "desktop-core")
+# 先记录每个维度是否“显式给定”，再决定默认值；显式 preset 必须严格匹配官方格式
+# 并与其反推的 platform/config/scope 与调用方显式维度保持一致，任何冲突直接失败
+# （#1200 P1-4：不得让 `--preset` 悄悄落到默认 desktop-core/Debug/<宿主>）。
+set(_hy_scope_explicit FALSE)
+set(_hy_config_explicit FALSE)
+set(_hy_platform_explicit FALSE)
+set(_hy_preset_explicit FALSE)
+if(DEFINED HUAYAN_SCOPE AND NOT HUAYAN_SCOPE STREQUAL "")
+    set(_hy_scope_explicit TRUE)
+endif()
+if(DEFINED HUAYAN_CONFIG AND NOT HUAYAN_CONFIG STREQUAL "")
+    set(_hy_config_explicit TRUE)
+endif()
+if(DEFINED HUAYAN_PLATFORM AND NOT HUAYAN_PLATFORM STREQUAL "")
+    set(_hy_platform_explicit TRUE)
+endif()
+if(DEFINED HUAYAN_PRESET AND NOT HUAYAN_PRESET STREQUAL "")
+    set(_hy_preset_explicit TRUE)
+endif()
+
+# 显式 preset：反推三维并校验一致性。
+if(_hy_preset_explicit)
+    huayan_parse_preset("${HUAYAN_PRESET}"
+        _hy_preset_platform _hy_preset_cfg_lower _hy_preset_scope _hy_preset_ok)
+    if(NOT _hy_preset_ok)
+        string(REPLACE ";" ", " _scopes_text "${HUAYAN_SCOPE_LIST}")
+        message(FATAL_ERROR
+            "[FAIL] 非法 preset： ${HUAYAN_PRESET}\n"
+            "       合法格式： <platform>-<config>-<scope>\n"
+            "         platform ∈ win-msvc | win-mingw | linux-gcc\n"
+            "         config   ∈ debug | release\n"
+            "         scope    ∈ ${_scopes_text}\n"
+            "       示例： linux-gcc-release-backend-local")
     endif()
+
+    # preset 显式提供的三维与调用方显式维度必须完全一致，不得静默覆盖。
+    if(_hy_scope_explicit AND NOT HUAYAN_SCOPE STREQUAL "${_hy_preset_scope}")
+        message(FATAL_ERROR
+            "[FAIL] preset '${HUAYAN_PRESET}' 反推 scope=${_hy_preset_scope}，"
+            "与显式 --scope ${HUAYAN_SCOPE} 冲突。")
+    endif()
+    if(_hy_config_explicit AND NOT _hy_preset_cfg_lower STREQUAL "debug"
+       AND NOT _hy_preset_cfg_lower STREQUAL "release")
+        # 理论不可达（正则已限定），防御性保留
+        message(FATAL_ERROR "[FAIL] preset config 解析异常： ${HUAYAN_PRESET}")
+    endif()
+    if(_hy_config_explicit)
+        string(TOLOWER "${HUAYAN_CONFIG}" _hy_cfg_lower_dup)
+        if(_hy_cfg_lower_dup STREQUAL "debug" OR _hy_cfg_lower_dup STREQUAL "release")
+            if(NOT _hy_cfg_lower_dup STREQUAL _hy_preset_cfg_lower)
+                message(FATAL_ERROR
+                    "[FAIL] preset '${HUAYAN_PRESET}' 反推 config=${_hy_preset_cfg_lower}，"
+                    "与显式 --config ${HUAYAN_CONFIG} 冲突。")
+            endif()
+        endif()
+    endif()
+    if(_hy_platform_explicit AND NOT HUAYAN_PLATFORM STREQUAL "${_hy_preset_platform}")
+        message(FATAL_ERROR
+            "[FAIL] preset '${HUAYAN_PRESET}' 反推 platform=${_hy_preset_platform}，"
+            "与显式 --platform ${HUAYAN_PLATFORM} 冲突。")
+    endif()
+
+    # preset 权威：三维全部取自 preset。
+    set(HUAYAN_SCOPE "${_hy_preset_scope}")
+    set(HUAYAN_PLATFORM "${_hy_preset_platform}")
+    set(_cfg_lower "${_hy_preset_cfg_lower}")
+    if(_cfg_lower STREQUAL "debug")
+        set(HUAYAN_CONFIG "Debug")
+    else()
+        set(HUAYAN_CONFIG "Release")
+    endif()
+    # clean 流程据此避免误删全局 artifacts
+    set(HUAYAN_PRESET_EXPLICIT TRUE)
 endif()
 
-if(NOT HUAYAN_SCOPE IN_LIST HUAYAN_SCOPE_LIST)
-    string(REPLACE ";" ", " _scopes "${HUAYAN_SCOPE_LIST}")
-    message(FATAL_ERROR
-        "[FAIL] 未知 Scope: ${HUAYAN_SCOPE}\n"
-        "       可用 Scope（唯一事实源 cmake/scope-targets.cmake）： ${_scopes}")
-endif()
+# 非显式 preset 时，按显式维度 + 默认值补齐三维。
+if(NOT _hy_preset_explicit)
+    if(NOT _hy_scope_explicit)
+        if(HUAYAN_ACTION STREQUAL "release")
+            set(HUAYAN_SCOPE "full-platform")
+        else()
+            set(HUAYAN_SCOPE "desktop-core")
+        endif()
+    endif()
 
-if(NOT DEFINED HUAYAN_CONFIG OR HUAYAN_CONFIG STREQUAL "")
-    if(HUAYAN_ACTION STREQUAL "release")
+    if(NOT HUAYAN_SCOPE IN_LIST HUAYAN_SCOPE_LIST)
+        string(REPLACE ";" ", " _scopes "${HUAYAN_SCOPE_LIST}")
+        message(FATAL_ERROR
+            "[FAIL] 未知 Scope: ${HUAYAN_SCOPE}\n"
+            "       可用 Scope（唯一事实源 cmake/scope-targets.cmake）： ${_scopes}")
+    endif()
+
+    if(NOT _hy_config_explicit)
+        if(HUAYAN_ACTION STREQUAL "release")
+            set(HUAYAN_CONFIG "Release")
+        else()
+            set(HUAYAN_CONFIG "Debug")
+        endif()
+    endif()
+
+    string(TOLOWER "${HUAYAN_CONFIG}" _cfg_lower)
+    if(_cfg_lower STREQUAL "debug")
+        set(HUAYAN_CONFIG "Debug")
+    elseif(_cfg_lower STREQUAL "release")
         set(HUAYAN_CONFIG "Release")
     else()
-        set(HUAYAN_CONFIG "Debug")
+        message(FATAL_ERROR "[FAIL] 未知构建配置: ${HUAYAN_CONFIG}（可用 Debug | Release）")
     endif()
-endif()
 
-string(TOLOWER "${HUAYAN_CONFIG}" _cfg_lower)
-if(_cfg_lower STREQUAL "debug")
-    set(HUAYAN_CONFIG "Debug")
-elseif(_cfg_lower STREQUAL "release")
-    set(HUAYAN_CONFIG "Release")
-else()
-    message(FATAL_ERROR "[FAIL] 未知构建配置: ${HUAYAN_CONFIG}（可用 Debug | Release）")
-endif()
+    huayan_detect_platform(HUAYAN_PLATFORM)
 
-huayan_detect_platform(HUAYAN_PLATFORM)
-
-if(NOT DEFINED HUAYAN_PRESET OR HUAYAN_PRESET STREQUAL "")
     set(HUAYAN_PRESET "${HUAYAN_PLATFORM}-${_cfg_lower}-${HUAYAN_SCOPE}")
 endif()
 

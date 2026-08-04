@@ -100,4 +100,30 @@ function(huayan_verify_scope_targets)
     list(LENGTH _present _n)
     message(STATUS
         "Huayan: scope '${HUAYAN_SCOPE}' -> products: ${_products} (${_n} 个 target 已校验)")
+
+    # ── 排他校验（P1-6）：当前 Scope 不应出现“非本 Scope 已知产品”的 target ──
+    # 防止 Scope 声明 runtime-minimal 却把 Designer 一起加进构建图（曾发生的漂移）。
+    # legacy 无 Scope 模式跳过排他检查（显式 option 由调用方全权控制）。
+    set(_all_products "designer;runtime;backend;gateway")
+    set(_excluded "")
+    foreach(_prod IN LISTS _all_products)
+        if(_prod IN_LIST _products)
+            continue()
+        endif()
+        set(_expected_excluded "${HUAYAN_PRODUCT_TARGETS_${_prod}}")
+        foreach(_tgt IN LISTS _expected_excluded)
+            if(TARGET ${_tgt})
+                list(APPEND _excluded "${_prod}:${_tgt}")
+            endif()
+        endforeach()
+    endforeach()
+
+    if(_excluded)
+        string(REPLACE ";" "\n    - " _ex "${_excluded}")
+        message(FATAL_ERROR
+            "Huayan: scope '${HUAYAN_SCOPE}' 不应包含以下其他产品的 target，但构建图中出现了：\n"
+            "    - ${_ex}\n"
+            "  这表明 Scope 的产品边界与实际构建图不一致。请检查"
+            " cmake/HuayanOptions.cmake 的 Scope→选项映射与顶层 CMakeLists.txt 的 add_subdirectory 门控。")
+    endif()
 endfunction()
