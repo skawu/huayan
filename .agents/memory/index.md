@@ -12,6 +12,7 @@
 | 架构与依赖 | `topics/architecture.md` | 微服务划分、第三方依赖、链接策略、配置加载器、Schema 约束 |
 | 已知既存缺陷 | `topics/known-defects.md` | 非回归的既存缺陷与规避手段（须标注"非回归，勿误判"） |
 | 工具环境陷阱 | `topics/tooling-traps.md` | execute_command / Git / QtTest / CodeGraph 等可复用陷阱与绕过法 |
+| 跨 AI 协作红线 | `topics/ai-collaboration.md` | 需要其它 AI 协助必须显式给任务指令、不得仅靠 Issue/PR 写入即假定对方执行 |
 
 ## 使用约定
 

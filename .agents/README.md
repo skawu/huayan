@@ -22,7 +22,7 @@
 └── scripts/     兼容与同步脚本
 ```
 
-- `rules/` 可以细化 `AGENTS.md`，不得与其冲突。
+- `rules/` 可以细化 `AGENTS.md`，不得与其冲突。现有规则：`autonomous-execution.md`（自主执行节奏）、`security-rules.md`（安全 / Git / 测试红线）、`documentation-governance.md`（文档治理）、`ai-collaboration.md`（跨 AI 协作红线）。
 - `skills/` 不是任务事实源，不得绕过 GitHub Issue/PR。
 - `commands/` 不得隐式更换技术栈、工具链或安全边界。
 - `external/` 只保存评估和适配信息，不代表默认启用。
