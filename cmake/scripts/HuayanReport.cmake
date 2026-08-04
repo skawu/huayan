@@ -230,10 +230,23 @@ ${_entries}
     message(NOTICE "  发布报告已写入： ${_out_path}")
 endfunction()
 
-# ── SBOM（替代 orchestrator._generate_sbom）─────────────────────────────────
+# ── SBOM（SPDX 2.3 JSON，替代 orchestrator._generate_sbom）──────────────────
 #
-# 数据源为版本库内的 dependencies.lock.json 与已检出的 submodule 提交号，
-# 全程离线，不访问网络、不调用外部包管理器。
+# 正式发布规范要求 build/artifacts/sbom.json 为 SPDX JSON SBOM（不可改为 CycloneDX）。
+# 数据源为版本库内的 dependencies.lock.json，全程离线，不访问网络、不调用外部
+# 包管理器。生成后立即用 CMake 原生 string(JSON) 自校验，非法即失败。
+#
+# SPDXID 只允许合法字符；依赖名中的非法字符会被规范化后再嵌入 SPDXID。
+# documentNamespace 每次构建唯一（产品版本 + git commit + UTC 时间 + Scope）。
+function(huayan_spdx_id_sanitize _in _out)
+    # SPDXID 允许：字母、数字、'.'、'-'。其余一律替换为 '-'
+    string(REGEX REPLACE "[^A-Za-z0-9.-]" "-" _s "${_in}")
+    if(_s STREQUAL "")
+        set(_s "unnamed")
+    endif()
+    set(${_out} "${_s}" PARENT_SCOPE)
+endfunction()
+
 function(huayan_write_sbom _root _out_path)
     get_filename_component(_dir "${_out_path}" DIRECTORY)
     file(MAKE_DIRECTORY "${_dir}")
@@ -241,10 +254,43 @@ function(huayan_write_sbom _root _out_path)
     huayan_now_iso(_ts)
     huayan_gather_repository("${_root}" _commit _branch _dirty)
 
-    set(_components "")
-    set(_first TRUE)
+    # documentNamespace：唯一 URI，含版本/commit/时间/Scope，绝不能为空。
+    huayan_spdx_id_sanitize("${HUAYAN_SCOPE}" _scope_id)
+    string(REGEX REPLACE "[^A-Za-z0-9.-]" "-" _commit_id "${_commit}")
+    string(REGEX REPLACE "[^A-Za-z0-9.-]" "-" _ts_id "${_ts}")
+    set(_document_namespace
+        "https://huayan.example.com/spdx/${HUAYAN_PRODUCT_VERSION}/${_commit_id}/${_ts_id}-${_scope_id}")
 
+    set(_packages "")
+    set(_relationships "")
+    set(_n_deps 0)
+    set(_all_spdxids "")
+    # 根产品 package 已作为 packages 数组的第一项；此后追加的依赖 package
+    # 都必须先补逗号。_first_pkg 从 FALSE 起，保证每个依赖都带前导逗号。
+    set(_first_pkg FALSE)
+    set(_first_rel TRUE)
+
+    # ── 根产品 package ───────────────────────────────────────────────────
+    set(_pkg_count 1)
+    set(_root_spdxid "SPDXRef-Package-Huayan")
+    huayan_json_escape("${HUAYAN_PRODUCT_VERSION}" _ver_e)
+    set(_packages
+"    {
+      \"SPDXID\": \"${_root_spdxid}\",
+      \"name\": \"HuayanSCADA\",
+      \"versionInfo\": \"${_ver_e}\",
+      \"downloadLocation\": \"NOASSERTION\",
+      \"filesAnalyzed\": false,
+      \"licenseConcluded\": \"NOASSERTION\",
+      \"licenseDeclared\": \"NOASSERTION\",
+      \"copyrightText\": \"NOASSERTION\"
+    }")
+    list(APPEND _all_spdxids "${_root_spdxid}")
+
+    # ── 锁定依赖 packages ────────────────────────────────────────────────
     set(_lock "${_root}/dependence/dependencies.lock.json")
+    set(_dep_source_type "")
+    set(_dep_local_dir "")
     if(EXISTS "${_lock}")
         file(READ "${_lock}" _json)
         string(JSON _n ERROR_VARIABLE _e LENGTH "${_json}" dependencies)
@@ -269,66 +315,204 @@ function(huayan_write_sbom _root _out_path)
                 if(_e4)
                     set(_commit_dep "")
                 endif()
+                string(JSON _src_type ERROR_VARIABLE _e5 GET "${_dep}" sourceType)
+                if(NOT _e5)
+                    set(_dep_source_type "${_src_type}")
+                else()
+                    set(_dep_source_type "")
+                endif()
+                string(JSON _loc ERROR_VARIABLE _e6 GET "${_dep}" localDir)
+                if(NOT _e6)
+                    set(_dep_local_dir "${_loc}")
+                else()
+                    set(_dep_local_dir "")
+                endif()
 
                 huayan_json_escape("${_name}" _name_e)
                 huayan_json_escape("${_ver}" _ver_e)
                 huayan_json_escape("${_lic}" _lic_e)
                 huayan_json_escape("${_commit_dep}" _cm_e)
+                huayan_json_escape("${_dep_source_type}" _src_e)
+                huayan_json_escape("${_dep_local_dir}" _loc_e)
 
-                if(NOT _first)
-                    string(APPEND _components ",\n")
+                # SPDXID 规范化并保证唯一
+                huayan_spdx_id_sanitize("${_name}" _dep_id_base)
+                set(_dep_spdxid "SPDXRef-Package-${_dep_id_base}")
+                # 规范化后可能与根产品/其他依赖撞名，追加序号保证唯一
+                set(_suffix 0)
+                while(_dep_spdxid IN_LIST _all_spdxids)
+                    math(EXPR _suffix "${_suffix} + 1")
+                    set(_dep_spdxid "SPDXRef-Package-${_dep_id_base}-${_suffix}")
+                endwhile()
+                list(APPEND _all_spdxids "${_dep_spdxid}")
+
+                # SPDX 要求合法许可证表达式；锁文件用 '/' 表示“或”，转成 SPDX 'OR'
+                if(_lic MATCHES "/")
+                    string(REPLACE "/" " OR " _lic "${_lic}")
                 endif()
-                set(_first FALSE)
-
-                # 锁文件缺版本时不写 "version": ""。CycloneDX 允许省略该字段，
-                # 而一个空版本号在下游（漏洞比对、合规审计）会被当成有效值，
-                # 是比缺字段更糟的输入。这里改为省略并显式告警，让缺口暴露出来
-                # 而不是无声通过 —— spdlog 此前就是这么漏了很久。
-                set(_ver_field "")
-                if(_ver STREQUAL "")
-                    message(NOTICE
-                        "  [WARN] 依赖 '${_name}' 在 dependencies.lock.json 中缺少 version，"
-                        "SBOM 将省略该字段；请补齐锁文件。")
+                huayan_json_escape("${_lic}" _lic_e)
+                if(_lic STREQUAL "")
+                    set(_lic_declared "NOASSERTION")
                 else()
-                    set(_ver_field "      \"version\": \"${_ver_e}\",\n")
+                    set(_lic_declared "${_lic}")
+                endif()
+                huayan_json_escape("${_lic_declared}" _lic_declared_e)
+
+                # version 为空时省略（空版本号是比缺字段更糟的输入）
+                set(_ver_field "")
+                if(NOT _ver STREQUAL "")
+                    set(_ver_field "      \"versionInfo\": \"${_ver_e}\",\n")
                 endif()
 
-                string(APPEND _components
+                # packageComment 记录锁定 commit 与 sourceType/localDir
+                set(_comment "locked commit ${_cm_e}")
+                if(NOT _dep_source_type STREQUAL "")
+                    string(APPEND _comment " (sourceType=${_src_e})")
+                endif()
+                if(NOT _dep_local_dir STREQUAL "")
+                    string(APPEND _comment " localDir=${_loc_e}")
+                endif()
+                huayan_json_escape("${_comment}" _comment_e)
+
+                if(NOT _first_pkg)
+                    string(APPEND _packages ",\n")
+                endif()
+                set(_first_pkg FALSE)
+                math(EXPR _pkg_count "${_pkg_count} + 1")
+                math(EXPR _n_deps "${_n_deps} + 1")
+
+                string(APPEND _packages
 "    {
-      \"type\": \"library\",
+      \"SPDXID\": \"${_dep_spdxid}\",
       \"name\": \"${_name_e}\",
-${_ver_field}      \"licenses\": [\"${_lic_e}\"],
-      \"commit\": \"${_cm_e}\"
+${_ver_field}      \"downloadLocation\": \"NOASSERTION\",
+      \"filesAnalyzed\": false,
+      \"licenseConcluded\": \"${_lic_declared_e}\",
+      \"licenseDeclared\": \"${_lic_declared_e}\",
+      \"copyrightText\": \"NOASSERTION\",
+      \"packageComment\": \"${_comment_e}\"
+    }")
+
+                # relationships：根产品 DEPENDS_ON 每个依赖
+                if(NOT _first_rel)
+                    string(APPEND _relationships ",\n")
+                endif()
+                set(_first_rel FALSE)
+                string(APPEND _relationships
+"    {
+      \"spdxElementId\": \"${_root_spdxid}\",
+      \"relationshipType\": \"DEPENDS_ON\",
+      \"relatedSpdxElement\": \"${_dep_spdxid}\"
     }")
             endforeach()
         endif()
     endif()
 
-    huayan_json_escape("${_commit}" _commit_e)
+    # 根产品补 DESCRIBES 关系（SPDX 要求 DOCUMENT DESCRIBES 至少一个 package）
+    set(_describes
+"    {
+      \"spdxElementId\": \"SPDXRef-DOCUMENT\",
+      \"relationshipType\": \"DESCRIBES\",
+      \"relatedSpdxElement\": \"${_root_spdxid}\"
+    }")
+    if(_relationships STREQUAL "")
+        set(_relationships "${_describes}")
+    else()
+        string(APPEND _relationships ",\n${_describes}")
+    endif()
+
+    huayan_json_escape("${_document_namespace}" _ns_e)
 
     file(WRITE "${_out_path}"
 "{
-  \"bomFormat\": \"CycloneDX\",
-  \"specVersion\": \"1.5\",
-  \"version\": 1,
-  \"metadata\": {
-    \"timestamp\": \"${_ts}\",
-    \"component\": {
-      \"type\": \"application\",
-      \"name\": \"HuayanSCADA\",
-      \"version\": \"${HUAYAN_PRODUCT_VERSION}\"
-    },
-    \"properties\": [
-      { \"name\": \"huayan:scope\", \"value\": \"${HUAYAN_SCOPE}\" },
-      { \"name\": \"huayan:commit\", \"value\": \"${_commit_e}\" }
+  \"spdxVersion\": \"SPDX-2.3\",
+  \"dataLicense\": \"CC0-1.0\",
+  \"SPDXID\": \"SPDXRef-DOCUMENT\",
+  \"name\": \"HuayanSCADA SBOM\",
+  \"documentNamespace\": \"${_ns_e}\",
+  \"creationInfo\": {
+    \"created\": \"${_ts}\",
+    \"creators\": [
+      \"Tool: Huayan Native CMake Build\"
     ]
   },
-  \"components\": [
-${_components}
+  \"packages\": [
+${_packages}
+  ],
+  \"relationships\": [
+${_relationships}
   ]
 }
 ")
-    message(NOTICE "  SBOM 已写入： ${_out_path}")
+
+    # ── 生成后自校验（CMake 原生 string(JSON)，不调用 Python）────────────
+    set(_ok TRUE)
+    file(READ "${_out_path}" _out_json)
+    string(JSON _sv ERROR_VARIABLE _je GET "${_out_json}" spdxVersion)
+    if(_je OR NOT _sv STREQUAL "SPDX-2.3")
+        set(_ok FALSE)
+        message(NOTICE "  [FAIL] SBOM spdxVersion != SPDX-2.3（${_sv}）")
+    endif()
+    string(JSON _dl ERROR_VARIABLE _je2 GET "${_out_json}" dataLicense)
+    if(_je2 OR NOT _dl STREQUAL "CC0-1.0")
+        set(_ok FALSE)
+        message(NOTICE "  [FAIL] SBOM dataLicense != CC0-1.0（${_dl}）")
+    endif()
+    string(JSON _did ERROR_VARIABLE _je3 GET "${_out_json}" SPDXID)
+    if(_je3 OR NOT _did STREQUAL "SPDXRef-DOCUMENT")
+        set(_ok FALSE)
+        message(NOTICE "  [FAIL] SBOM SPDXID != SPDXRef-DOCUMENT（${_did}）")
+    endif()
+    string(JSON _n_doc ERROR_VARIABLE _je4 LENGTH "${_out_json}" packages)
+    if(_je4)
+        set(_ok FALSE)
+        message(NOTICE "  [FAIL] SBOM packages 无法解析")
+    elseif(NOT _n_doc EQUAL _pkg_count)
+        set(_ok FALSE)
+        message(NOTICE
+            "  [FAIL] SBOM packages 数量 ${_n_doc} != 锁依赖数+1（${_pkg_count}）")
+    endif()
+    string(JSON _n_deps_doc ERROR_VARIABLE _je5 LENGTH "${_out_json}" relationships)
+    if(_je5)
+        set(_ok FALSE)
+        message(NOTICE "  [FAIL] SBOM relationships 无法解析")
+    else()
+        # 校验每个依赖都有 DEPENDS_ON，且存在 DESCRIBES
+        set(_depends_seen 0)
+        set(_describes_seen FALSE)
+        if(_n_deps_doc GREATER 0)
+            math(EXPR _rlast "${_n_deps_doc} - 1")
+            foreach(_r RANGE ${_rlast})
+                string(JSON _rel GET "${_out_json}" relationships ${_r})
+                string(JSON _rt GET "${_rel}" relationshipType)
+                if(_rt STREQUAL "DEPENDS_ON")
+                    math(EXPR _depends_seen "${_depends_seen} + 1")
+                elseif(_rt STREQUAL "DESCRIBES")
+                    string(JSON _rel_src GET "${_rel}" spdxElementId)
+                    if(_rel_src STREQUAL "SPDXRef-DOCUMENT")
+                        set(_describes_seen TRUE)
+                    endif()
+                endif()
+            endforeach()
+        endif()
+        if(NOT _depends_seen EQUAL _n_deps)
+            set(_ok FALSE)
+            message(NOTICE
+                "  [FAIL] DEPENDS_ON 关系数 ${_depends_seen} != 锁依赖数 ${_n_deps}")
+        endif()
+        if(NOT _describes_seen)
+            set(_ok FALSE)
+            message(NOTICE "  [FAIL] SBOM 缺少 DOCUMENT DESCRIBES 关系")
+        endif()
+    endif()
+
+    if(NOT _ok)
+        message(FATAL_ERROR
+            "[FAIL] 生成的 SPDX SBOM 自校验未通过： ${_out_path}")
+    endif()
+
+    message(NOTICE
+        "  SBOM 已写入： ${_out_path}（SPDX-2.3，${_pkg_count} 个 package，${_n_deps} 个依赖）")
 endfunction()
 
 # ── 许可证收集（替代 orchestrator._stage_license）───────────────────────────

@@ -11,7 +11,7 @@
       "required": true,
       "localDir": "libmodbus",
       "sourceType": "submodule",
-      "license": "LGPL-2.1+",
+      "license": "LGPL-2.1-or-later",
       "scopes": [
         "desktop-core",
         "full-platform"
@@ -43,8 +43,9 @@
       "required": true,
       "localDir": "paho.mqtt.c",
       "sourceType": "submodule",
-      "license": "EPL-2.0/EDL-1.0",
+      "license": "EPL-2.0 OR EDL-1.0",
       "scopes": [
+        "runtime-minimal",
         "desktop-core",
         "full-platform"
       ],
