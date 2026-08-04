@@ -1,26 +1,34 @@
-# 长期记忆摘要（Huayan 跨 Agent 共享）
+# Huayan 跨 Agent 共享摘要
 
-> 本文件仅为指针与最热事实摘要。完整事实见 `topics/*.md`，归属登记表见 `index.md`。
-> 行数硬上限 150；超限须下沉到 topics/。最后更新：2026-08-04
+> 作用：极短导航与少量未被正式 Rule/文档承接的稳定协作偏好。  
+> 权威边界、写入规则和失效机制见 `.agents/memory/README.md`。  
+> 最后复审：2026-08-04；硬上限：150 行。
 
-## 速查（最热事实）
+## 必读上位入口
 
-- 项目定位：模型驱动工业应用平台（禁用 "SCADA/HMI 为其展示形态之一"）。
-- git 纪律：不在 main 直推；一分支一原子变更；清理临时文件保留 IDE 私有数据目录及 `.codegraph/`/`build/`/`services/*/config/`。
-- 构建基线：Qt6 `C:\Qt\6.8.3\msvc2022_64` + Ninja `C:\Qt\Tools\Ninja` + CMake 3.30.5；`-DHUAYAN_BUILD_REALTIME=OFF -DHUAYAN_BUILD_MQTT=ON -DFETCHCONTENT_SOURCE_DIR_SPDLOG=<repo>/dependence/spdlog`。
-- 编译质量：非第三方 warning/error 必须为 0。
-- 执行护栏：命令硬上限 300s、禁自建临时脚本、LFS/partial-clone 挂起须用索引级管线或代理环境变量绕过。
+- 项目身份、Authority、Route、Preflight、验证和 DoD：`AGENTS.md`
+- Agent 资产与生命周期：`.agents/registry.json`、`.agents/README.md`
+- Git、安全和测试红线：`.agents/rules/security-rules.md`、`.agents/rules/git-review-rules.md`
+- 自主连续执行：`.agents/rules/autonomous-execution.md`
+- 跨 AI 显式任务派发：`.agents/rules/ai-collaboration.md`
+- 构建与测试入口：`docs/zh-CN/07-开发指南/统一构建使用指南.md`、`build.cmd`、`build.sh`
+- 服务目录与成熟度：`docs/zh-CN/04-系统架构/ADR/ADR-HY-007-服务能力与成熟度目录.md`
+- 动态任务、缺陷、Gate、验证和 PR 状态：当前 GitHub Issue / Pull Request
 
-## 主题索引（详见 index.md）
+## memory 内保留的独有偏好
 
-| 主题 | 文件 |
-|------|------|
-| 用户红线与偏好 | `topics/user-preferences.md` |
-| 环境与构建基线 | `topics/env-build.md` |
-| 架构与依赖 | `topics/architecture.md` |
-| 已知既存缺陷（非回归） | `topics/known-defects.md` |
-| 工具环境陷阱 | `topics/tooling-traps.md` |
+- PR 审查面向用户时优先给出 6 要点快速摘要：关联、做了什么、改动面、红线自检、验证、建议。完整 finding 和证据仍写入 GitHub PR。
 
-## 动态信息源（不存本目录）
+详细来源与唯一归属见 `index.md` 和 `topics/user-preferences.md`。
 
-- 当前分支 / 进行中任务 / PR 状态 → 以 GitHub Issue/PR 为唯一动态源，勿写入本记忆层。
+## 主题导航
+
+| 文件 | 作用 |
+|---|---|
+| `topics/user-preferences.md` | 独有协作偏好与制度入口指针 |
+| `topics/env-build.md` | 当前正式构建入口导航，不保存个人路径或时点结果 |
+| `topics/architecture.md` | 正式架构/机器事实导航，不保存第二份架构正文 |
+| `topics/known-defects.md` | GitHub 缺陷入口规则，不维护永久“非回归”清单 |
+| `topics/tooling-traps.md` | Adapter/Skill 导航，不保存具体 Agent 或本机陷阱 |
+
+本目录不保存当前分支、进行中任务、CI 状态、固定本机工具链、代理、凭据、一次性测试计数或历史故障结论。
