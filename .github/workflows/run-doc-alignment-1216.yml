@@ -1,5 +1,6 @@
 name: Run documentation alignment 1216
 
+# Recovery retry triggered after Owner approved package contract A on 2026-08-04.
 on:
   workflow_dispatch:
   push:
