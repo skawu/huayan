@@ -114,19 +114,23 @@ if(_hy_preset_explicit)
             "[FAIL] preset '${HUAYAN_PRESET}' 反推 scope=${_hy_preset_scope}，"
             "与显式 --scope ${HUAYAN_SCOPE} 冲突。")
     endif()
-    if(_hy_config_explicit AND NOT _hy_preset_cfg_lower STREQUAL "debug"
-       AND NOT _hy_preset_cfg_lower STREQUAL "release")
-        # 理论不可达（正则已限定），防御性保留
-        message(FATAL_ERROR "[FAIL] preset config 解析异常： ${HUAYAN_PRESET}")
-    endif()
+    # 显式 --config 必须先自证合法，再与 preset 比对。preset 正则已保证 preset
+    # 自身的 config 合法，需要校验的是调用方给的值：先前的写法只在显式值恰好是
+    # debug/release 时才比对，`--config Foo` 会跳过比对并被 preset 静默覆盖成
+    # Release —— 用户以为构建了 Foo，实际拿到 Release，属静默篡改。
     if(_hy_config_explicit)
-        string(TOLOWER "${HUAYAN_CONFIG}" _hy_cfg_lower_dup)
-        if(_hy_cfg_lower_dup STREQUAL "debug" OR _hy_cfg_lower_dup STREQUAL "release")
-            if(NOT _hy_cfg_lower_dup STREQUAL _hy_preset_cfg_lower)
-                message(FATAL_ERROR
-                    "[FAIL] preset '${HUAYAN_PRESET}' 反推 config=${_hy_preset_cfg_lower}，"
-                    "与显式 --config ${HUAYAN_CONFIG} 冲突。")
-            endif()
+        string(TOLOWER "${HUAYAN_CONFIG}" _hy_explicit_cfg_lower)
+
+        if(NOT _hy_explicit_cfg_lower STREQUAL "debug"
+           AND NOT _hy_explicit_cfg_lower STREQUAL "release")
+            message(FATAL_ERROR
+                "[FAIL] 未知构建配置: ${HUAYAN_CONFIG}（可用 Debug | Release）")
+        endif()
+
+        if(NOT _hy_explicit_cfg_lower STREQUAL "${_hy_preset_cfg_lower}")
+            message(FATAL_ERROR
+                "[FAIL] preset '${HUAYAN_PRESET}' 反推 config=${_hy_preset_cfg_lower}，"
+                "与显式 --config ${HUAYAN_CONFIG} 冲突。")
         endif()
     endif()
     if(_hy_platform_explicit AND NOT HUAYAN_PLATFORM STREQUAL "${_hy_preset_platform}")

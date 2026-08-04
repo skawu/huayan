@@ -56,16 +56,112 @@ foreach(_bad IN LISTS _illegal)
 endforeach()
 message(NOTICE "[OK] 非法 preset 用例全部被拒绝")
 
-# 预定义 preset 与显式 scope 冲突必须失败：此处由 huayan_parse_preset 返回的
-# 反推结果与调用方显式值比对；测试直接验证“解析得到与显式值不同”即应判失败。
-set(_conflicts_ok TRUE)
-huayan_parse_preset("linux-gcc-release-backend-local" _p _c _s _ok)
-if(_s STREQUAL "designer")
-    set(_conflicts_ok FALSE)
+# ── 真实子进程用例：证明 HuayanBuild.cmake 确实拒绝冲突 ────────────────────
+#
+# 仅比较 huayan_parse_preset 的返回值只能证明「解析结果不同」，无法证明入口
+# 真的会失败 —— 静默覆盖同样满足「解析结果不同」。因此这里直接以子进程调用
+# HuayanBuild.cmake，用退出码作为判据。
+#
+# 用 HUAYAN_ACTION=clean：冲突在参数归一化阶段（脚本前段）就触发，早于任何
+# 需要 Qt / 编译器 / 依赖检出的阶段，因此本测试对环境无要求。
+function(_expect_build_failure _label)
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}"
+                ${ARGN}
+                "-DHUAYAN_ACTION=clean"
+                "-DHUAYAN_ROOT=${HUAYAN_ROOT}"
+                -P "${HUAYAN_ROOT}/cmake/scripts/HuayanBuild.cmake"
+        RESULT_VARIABLE _rc
+        OUTPUT_VARIABLE _out
+        ERROR_VARIABLE _err
+    )
+
+    if(_rc EQUAL 0)
+        message(FATAL_ERROR
+            "[FAIL] 期望失败却成功： ${_label}\n${_out}\n${_err}")
+    endif()
+
+    message(NOTICE "[OK]   拒绝： ${_label}")
+endfunction()
+
+_expect_build_failure("preset 与 scope 冲突"
+    "-DHUAYAN_PRESET=linux-gcc-release-backend-local"
+    "-DHUAYAN_SCOPE=designer")
+
+_expect_build_failure("preset 与 config 冲突"
+    "-DHUAYAN_PRESET=linux-gcc-release-backend-local"
+    "-DHUAYAN_CONFIG=Debug")
+
+_expect_build_failure("preset 与 platform 冲突"
+    "-DHUAYAN_PRESET=linux-gcc-release-backend-local"
+    "-DHUAYAN_PLATFORM=win-msvc")
+
+# 回归防线：非法显式 config 曾被 preset 静默覆盖成 Release（不报错）。
+_expect_build_failure("preset + 非法 config=Foo"
+    "-DHUAYAN_PRESET=linux-gcc-release-backend-local"
+    "-DHUAYAN_CONFIG=Foo")
+
+_expect_build_failure("非法 preset"
+    "-DHUAYAN_PRESET=linux-gcc-debug-foobar")
+
+message(NOTICE "[OK] preset 与 scope/config/platform 真实冲突用例全部被拒绝")
+
+# `--config ""` 的实际语义：入口按「未显式提供」处理（空串不算显式），
+# 因此应当成功并由 preset 决定 config。这里断言入口的实际契约而非臆测。
+execute_process(
+    COMMAND "${CMAKE_COMMAND}"
+            "-DHUAYAN_PRESET=linux-gcc-release-backend-local"
+            "-DHUAYAN_CONFIG="
+            "-DHUAYAN_ACTION=clean"
+            "-DHUAYAN_ROOT=${HUAYAN_ROOT}"
+            -P "${HUAYAN_ROOT}/cmake/scripts/HuayanBuild.cmake"
+    RESULT_VARIABLE _rc_empty
+    OUTPUT_VARIABLE _out_empty
+    ERROR_VARIABLE _err_empty
+)
+if(NOT _rc_empty EQUAL 0)
+    message(FATAL_ERROR
+        "[FAIL] preset + 空 config 期望按「未显式」放行却失败：\n${_out_empty}\n${_err_empty}")
 endif()
-if(NOT _conflicts_ok)
-    message(FATAL_ERROR "preset 反推 scope 与显式 --scope designer 冲突未被拒绝")
+message(NOTICE "[OK]   放行： preset + 空 --config（空串视为未显式提供）")
+
+# 正向：preset 与完全一致的三维参数必须成功。
+#
+# clean 会删除 build/<preset> 目录，因此这里把 HUAYAN_ROOT 指向一个临时仓库根，
+# 绝不触碰真实制品目录。临时根只需提供脚本 include 所需的 cmake/ 目录，
+# 直接复用真实仓库的 cmake/ 内容。
+set(_fake_root "$ENV{TEMP}")
+if(NOT _fake_root)
+    set(_fake_root "$ENV{TMPDIR}")
 endif()
-message(NOTICE "[OK] preset 与 scope/config/platform 冲突判定正确")
+if(NOT _fake_root)
+    set(_fake_root "/tmp")
+endif()
+set(_fake_root "${_fake_root}/huayan_preset_test_root")
+
+file(REMOVE_RECURSE "${_fake_root}")
+file(MAKE_DIRECTORY "${_fake_root}")
+file(COPY "${HUAYAN_ROOT}/cmake" DESTINATION "${_fake_root}")
+
+execute_process(
+    COMMAND "${CMAKE_COMMAND}"
+            "-DHUAYAN_PRESET=linux-gcc-release-backend-local"
+            "-DHUAYAN_SCOPE=backend-local"
+            "-DHUAYAN_CONFIG=Release"
+            "-DHUAYAN_PLATFORM=linux-gcc"
+            "-DHUAYAN_ACTION=clean"
+            "-DHUAYAN_ROOT=${_fake_root}"
+            -P "${_fake_root}/cmake/scripts/HuayanBuild.cmake"
+    RESULT_VARIABLE _rc_ok
+    OUTPUT_VARIABLE _out_ok
+    ERROR_VARIABLE _err_ok
+)
+file(REMOVE_RECURSE "${_fake_root}")
+
+if(NOT _rc_ok EQUAL 0)
+    message(FATAL_ERROR
+        "[FAIL] preset + 完全一致的三维参数期望成功却失败：\n${_out_ok}\n${_err_ok}")
+endif()
+message(NOTICE "[OK]   放行： preset + 完全一致的 scope/config/platform")
 
 message(NOTICE "  [OK] test_preset_parse 通过")

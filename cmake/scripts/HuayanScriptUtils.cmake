@@ -5,6 +5,15 @@
 
 include_guard(GLOBAL)
 
+# Scope 唯一事实源（纯数据 + include_guard，可在 Script Mode 重复 include）。
+# 依赖锁校验要判定 scopes 数组里的值是否为已知 Scope，必须能拿到
+# HUAYAN_SCOPE_LIST；单独 include 本文件的调用方（如原生脚本测试）不应被迫
+# 自己先 include scope-targets.cmake。
+if(NOT DEFINED HUAYAN_SCOPE_LIST AND DEFINED HUAYAN_ROOT
+   AND EXISTS "${HUAYAN_ROOT}/cmake/scope-targets.cmake")
+    include("${HUAYAN_ROOT}/cmake/scope-targets.cmake")
+endif()
+
 # ── 输出 ────────────────────────────────────────────────────────────────────
 
 function(huayan_banner _title)
@@ -282,17 +291,57 @@ function(huayan_check_dependencies _scope _ok_var)
             string(JSON _required GET "${_dep}" required)
 
             # ── scopes 类型必须合法（可选，缺省视为全 Scope）──────────────
-            string(JSON _ns ERROR_VARIABLE _es LENGTH "${_dep}" scopes)
-            if(_es)
-                # 无 scopes 字段：视为全 Scope 通用
+            #
+            # 必须先用 TYPE 判存在性与类型，不能用 LENGTH 探测：LENGTH 对
+            # 字符串/对象/数字同样报错，用它区分「字段缺失」会把类型非法的锁
+            # 误判成「无 scopes 字段」，进而当成全 Scope 通用放行（fail-open）。
+            # TYPE 只在字段真正不存在时报错，是唯一可靠的存在性判据。
+            string(JSON _scopes_type ERROR_VARIABLE _scopes_type_error
+                   TYPE "${_dep}" scopes)
+            if(_scopes_type_error)
+                # 字段确实不存在：兼容现有契约，视为全 Scope 通用
                 set(_scopes_present FALSE)
+            elseif(NOT _scopes_type STREQUAL "ARRAY")
+                list(APPEND _problems
+                    "依赖 '${_name}' 的 scopes 类型非法（应为数组，实际 ${_scopes_type}）")
+                continue()
             else()
-                string(JSON _scopes_type ERROR_VARIABLE _est TYPE "${_dep}" scopes)
-                if(NOT _scopes_type STREQUAL "ARRAY")
-                    list(APPEND _problems "依赖 '${_name}' 的 scopes 类型非法（应为数组，实际 ${_scopes_type}）")
-                    continue()
-                endif()
+                string(JSON _ns LENGTH "${_dep}" scopes)
                 set(_scopes_present TRUE)
+            endif()
+
+            # 数组每一项必须是非空字符串，且必须是 HUAYAN_SCOPE_LIST 中的已知
+            # Scope。未知 Scope 多半是拼写错误，静默放过会让该依赖在目标 Scope
+            # 下被跳过，最终以「缺目录」或链接失败的形式远距离爆炸。
+            set(_scopes_bad FALSE)
+            if(_scopes_present AND _ns GREATER 0)
+                math(EXPR _scheck_last "${_ns} - 1")
+                foreach(_k RANGE ${_scheck_last})
+                    string(JSON _sv_type ERROR_VARIABLE _esvt
+                           TYPE "${_dep}" scopes ${_k})
+                    if(_esvt OR NOT _sv_type STREQUAL "STRING")
+                        list(APPEND _problems
+                            "依赖 '${_name}' 的 scopes[${_k}] 类型非法（应为字符串，实际 ${_sv_type}）")
+                        set(_scopes_bad TRUE)
+                        break()
+                    endif()
+                    string(JSON _sv GET "${_dep}" scopes ${_k})
+                    if(_sv STREQUAL "")
+                        list(APPEND _problems "依赖 '${_name}' 的 scopes[${_k}] 为空字符串")
+                        set(_scopes_bad TRUE)
+                        break()
+                    endif()
+                    if(DEFINED HUAYAN_SCOPE_LIST AND NOT _sv IN_LIST HUAYAN_SCOPE_LIST)
+                        string(REPLACE ";" ", " _scope_list_text "${HUAYAN_SCOPE_LIST}")
+                        list(APPEND _problems
+                            "依赖 '${_name}' 的 scopes[${_k}] 是未知 Scope '${_sv}'（可用： ${_scope_list_text}）")
+                        set(_scopes_bad TRUE)
+                        break()
+                    endif()
+                endforeach()
+            endif()
+            if(_scopes_bad)
+                continue()
             endif()
 
             # ── 重复 name / localDir 检测 ────────────────────────────────

@@ -25,7 +25,17 @@ endif()
 
 # 临时工作区：<tmp>/dependence/dependencies.lock.json，并把真实 submodule 目录
 # 以硬链接/拷贝方式放入（dependency 函数只检查目录非空，用占位文件即可满足存在性）。
-set(_tmp "${CMAKE_CURRENT_BINARY_DIR}/dep_test_work")
+# 注意：Script Mode（cmake -P）下 CMAKE_CURRENT_BINARY_DIR 就是调用时的工作目录，
+# 直接在其下建临时目录会把 dep_test_work/ 拉进仓库工作区（污染 git status）。
+# 统一放到系统临时目录，测试自身负责清理。
+set(_tmp "$ENV{TEMP}")
+if(NOT _tmp)
+    set(_tmp "$ENV{TMPDIR}")
+endif()
+if(NOT _tmp)
+    set(_tmp "/tmp")
+endif()
+set(_tmp "${_tmp}/huayan_dep_test_work")
 file(REMOVE_RECURSE "${_tmp}")
 file(MAKE_DIRECTORY "${_tmp}/dependence")
 
@@ -104,7 +114,45 @@ _assert_ok(FALSE "重复依赖 name")
 _write_lock("{\"dependencies\":[{\"name\":\"missingdir\",\"localDir\":\"missingdir\",\"version\":\"v1\",\"license\":\"MIT\",\"required\":true,\"sourceType\":\"submodule\",\"commit\":\"cccc\",\"scopes\":[\"backend-local\"]}]}")
 _assert_ok(FALSE "必需依赖目录缺失")
 
-# ── 8. commit 漂移（STRICT）───────────────────────────────────────────────
+# ── 8. scopes 类型非法（必须失败，不得当成「字段缺失 → 全 Scope 通用」）──
+#
+# 回归防线：曾用 `string(JSON ... LENGTH ... scopes)` 的报错来判断字段是否存在。
+# LENGTH 对字符串/对象/数字同样报错，于是类型非法的锁被误判为「无 scopes 字段」
+# 并按全 Scope 通用放行（fail-open）。以下用例必须全部被拒绝。
+#
+# 每个用例都提供完整合法的其余字段，确保失败原因只可能来自 scopes 本身；
+# localDir 一律用真实存在的 spdlog 占位目录，避免「目录缺失」抢先判失败而让
+# 用例失去针对性。
+set(_scope_case_head "{\"dependencies\":[{\"name\":\"scopecase\",\"localDir\":\"spdlog\",\"version\":\"v1\",\"license\":\"MIT\",\"required\":true,\"sourceType\":\"submodule\",\"commit\":\"aaaa\",\"scopes\":")
+set(_scope_case_tail "}]}")
+
+_write_lock("${_scope_case_head}\"backend-local\"${_scope_case_tail}")
+_assert_ok(FALSE "scopes 为字符串")
+
+_write_lock("${_scope_case_head}{\"name\":\"backend-local\"}${_scope_case_tail}")
+_assert_ok(FALSE "scopes 为对象")
+
+_write_lock("${_scope_case_head}1${_scope_case_tail}")
+_assert_ok(FALSE "scopes 为数字")
+
+_write_lock("${_scope_case_head}[1]${_scope_case_tail}")
+_assert_ok(FALSE "scopes 数组包含数字")
+
+_write_lock("${_scope_case_head}[\"\"]${_scope_case_tail}")
+_assert_ok(FALSE "scopes 数组包含空字符串")
+
+_write_lock("${_scope_case_head}[\"not-a-real-scope\"]${_scope_case_tail}")
+_assert_ok(FALSE "scopes 数组包含未知 Scope")
+
+# 正向：scopes 字段缺失 → 视为全 Scope 通用，其余字段合法即应通过。
+_write_lock("{\"dependencies\":[{\"name\":\"scopecase\",\"localDir\":\"spdlog\",\"version\":\"v1\",\"license\":\"MIT\",\"required\":true,\"sourceType\":\"submodule\",\"commit\":\"aaaa\"}]}")
+_assert_ok(TRUE "scopes 字段缺失（视为全 Scope 通用）")
+
+# 正向：合法 scopes 数组（含当前 Scope）应通过。
+_write_lock("${_scope_case_head}[\"backend-local\",\"full-platform\"]${_scope_case_tail}")
+_assert_ok(TRUE "合法 scopes 数组")
+
+# ── 9. commit 漂移（STRICT）───────────────────────────────────────────────
 _write_lock("{\"dependencies\":[{\"name\":\"spdlog\",\"localDir\":\"spdlog\",\"version\":\"v1.17.0\",\"license\":\"MIT\",\"required\":true,\"sourceType\":\"submodule\",\"commit\":\"0000000000000000000000000000000000000000\",\"scopes\":[\"backend-local\"]}]}")
 set(HUAYAN_ROOT "${_tmp}")
 huayan_check_dependencies("backend-local" _ok STRICT QUIET)
