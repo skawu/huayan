@@ -17,7 +17,9 @@
       "source_path": "docs/zh-CN/04-系统架构/ADR/ADR-HY-005-C++20与Qt技术基线.md",
       "issue": "#942",
       "pull_request": null,
-      "reserved_on": "2026-07-29"
+      "reserved_on": "2026-07-29",
+      "approved_on": "2026-07-29",
+      "effective_on": "2026-07-29"
     },
     {
       "number": 6,
@@ -28,7 +30,9 @@
       "source_path": "docs/zh-CN/04-系统架构/ADR/ADR-HY-006-源码目录与进程边界.md",
       "issue": "#942",
       "pull_request": null,
-      "reserved_on": "2026-07-29"
+      "reserved_on": "2026-07-29",
+      "approved_on": "2026-07-29",
+      "effective_on": "2026-07-29"
     },
     {
       "number": 7,
@@ -39,7 +43,9 @@
       "source_path": "docs/zh-CN/04-系统架构/ADR/ADR-HY-007-服务能力与成熟度目录.md",
       "issue": "#942",
       "pull_request": null,
-      "reserved_on": "2026-07-29"
+      "reserved_on": "2026-07-29",
+      "approved_on": "2026-07-29",
+      "effective_on": "2026-07-29"
     },
     {
       "number": 8,
@@ -50,7 +56,9 @@
       "source_path": "docs/zh-CN/04-系统架构/ADR/ADR-HY-008-ProjectDocument持久化契约.md",
       "issue": "#942",
       "pull_request": null,
-      "reserved_on": "2026-07-29"
+      "reserved_on": "2026-07-29",
+      "approved_on": "2026-08-03",
+      "effective_on": "2026-08-03"
     },
     {
       "number": 9,
@@ -61,29 +69,35 @@
       "source_path": "docs/zh-CN/04-系统架构/ADR/ADR-HY-009-模型体系总体设计基线.md",
       "issue": "#1149",
       "pull_request": "#1150",
-      "reserved_on": "2026-07-30"
+      "reserved_on": "2026-07-30",
+      "approved_on": "2026-08-03",
+      "effective_on": "2026-08-03"
     },
     {
       "number": 10,
       "doc_id": "ADR-HY-010",
       "title": "IEC 61499 控制扩展边界与 4diac FORTE 采用策略",
-      "allocation_state": "reserved",
-      "document_lifecycle": "in-review",
+      "allocation_state": "active",
+      "document_lifecycle": "effective",
       "source_path": "docs/zh-CN/04-系统架构/ADR/ADR-HY-010-IEC61499控制扩展边界与4diacFORTE采用策略.md",
       "issue": "#1148",
       "pull_request": "#1163",
-      "reserved_on": "2026-07-31"
+      "reserved_on": "2026-07-31",
+      "approved_on": "2026-07-31",
+      "effective_on": "2026-07-31"
     },
     {
       "number": 11,
       "doc_id": "ADR-HY-011",
       "title": "业务逻辑引擎定位与架构边界",
-      "allocation_state": "reserved",
-      "document_lifecycle": "in-review",
+      "allocation_state": "active",
+      "document_lifecycle": "effective",
       "source_path": "docs/zh-CN/04-系统架构/ADR/ADR-HY-011-业务逻辑引擎定位与架构边界.md",
       "issue": "#1148",
       "pull_request": "#1163",
-      "reserved_on": "2026-07-31"
+      "reserved_on": "2026-07-31",
+      "approved_on": "2026-08-03",
+      "effective_on": "2026-08-03"
     },
     {
       "number": 12,
