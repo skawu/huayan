@@ -331,11 +331,16 @@ int main(int argc, char *argv[])
                               << parser.value(QStringLiteral("mqtt-broker"));
         }
 
-        QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, []() {
+        // Issue #1188 P0-3：退出顺序必须先断开写端口，再 stop/reset Adapter，
+        // 避免 QML/信号在 Adapter 释放后继续解引用悬空 commandPort。
+        // 顺序：setCommandPort(nullptr) → stop Adapter → reset Adapter → detach bus。
+        QObject::connect(&app, &QCoreApplication::aboutToQuit, &app, [mqttDataBridge]() {
             if (mqttAdapter) {
+                mqttDataBridge->setCommandPort(nullptr);
                 mqttAdapter->stop();
                 mqttAdapter.reset();
             }
+            mqttDataBridge->detachRuntimeBus();
         });
     } else {
         qInfo() << "MQTT adapter disabled by --no-mqtt";

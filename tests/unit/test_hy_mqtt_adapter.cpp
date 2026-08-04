@@ -21,7 +21,12 @@
 // CMake 生成：记录 hy_adapters 实际链接的 Paho target 名称。
 #include "HyMqttLinkInfo.h"
 
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 using Huayan::Adapters::Mqtt::HyMqttAdapterConfig;
@@ -139,6 +144,11 @@ private slots:
     void duplicateConnectedCallbacksSubscribeOnce();
     void lateCallbacksAfterStopAreIgnored();
     void startStopStartKeepsStateConsistent();
+
+    // ── Issue #1188 P0-1：代际隔离与并发安全 ──────────────────
+    void staleGenerationCallbackIsDropped();
+    void concurrentStopWaitsForInflightCallback();
+    void decodeSourceStatusForcesExternalAuthority();
 
     // ── Issue #1188 §6：Sparkplug B 明确不支持 ────────────────
     void sparkplugTopicIsRejectedAsUnsupportedEncoding();
@@ -277,7 +287,7 @@ void TestHyMqttAdapter::messageArrivedProducesControlledSample()
     bus.addListener(&listener);
 
     HyPahoMqttAdapter adapter(&bus, unreachableConfig());
-    adapter.handleMessage("huayan/v1/tags/Ventilation/Fans/F101",
+    adapter.handleMessage(adapter.currentGeneration(), "huayan/v1/tags/Ventilation/Fans/F101",
                           R"({"value":1450.5,"quality":0,"timestampMs":1700000000000})");
 
     QCOMPARE(listener.messages.size(), std::size_t(1));
@@ -297,7 +307,7 @@ void TestHyMqttAdapter::malformedPayloadProducesProtocolDiagnostic()
     bus.addListener(&listener);
 
     HyPahoMqttAdapter adapter(&bus, unreachableConfig());
-    adapter.handleMessage("huayan/v1/tags/Area/Device/Tag", "not-json");
+    adapter.handleMessage(adapter.currentGeneration(), "huayan/v1/tags/Area/Device/Tag", "not-json");
 
     QVERIFY2(hasSourceState(listener.messages, HyRuntimeSourceState::Error),
              "非法报文必须产生明确的协议诊断");
@@ -317,12 +327,12 @@ void TestHyMqttAdapter::protocolErrorDoesNotChangeConnectionState()
     bus.addListener(&listener);
 
     HyPahoMqttAdapter adapter(&bus, unreachableConfig());
-    adapter.handleConnected();
+    adapter.handleConnected(adapter.currentGeneration());
     QVERIFY(adapter.isConnected());
 
-    adapter.handleProtocolError("解析失败");
-    adapter.handleMessage("huayan/v1/tags/Area/Device/Tag", "not-json");
-    adapter.handleMessage("spBv1.0/group/DDATA/edge/device", "\x08\x01");
+    adapter.handleProtocolError(adapter.currentGeneration(), "解析失败");
+    adapter.handleMessage(adapter.currentGeneration(), "huayan/v1/tags/Area/Device/Tag", "not-json");
+    adapter.handleMessage(adapter.currentGeneration(), "spBv1.0/group/DDATA/edge/device", "\x08\x01");
 
     QVERIFY2(adapter.isConnected(), "协议错误不得改变主会话连接状态");
     QCOMPARE(countSourceState(listener.messages, "mqtt-test", HyRuntimeSourceState::Disconnected),
@@ -337,10 +347,10 @@ void TestHyMqttAdapter::connectionLostPublishesDisconnected()
     bus.addListener(&listener);
 
     HyPahoMqttAdapter adapter(&bus, unreachableConfig());
-    adapter.handleConnected();
+    adapter.handleConnected(adapter.currentGeneration());
     QVERIFY(adapter.isConnected());
 
-    adapter.handleConnectionLost("broker closed");
+    adapter.handleConnectionLost(adapter.currentGeneration(), "broker closed");
 
     QVERIFY(!adapter.isConnected());
     QCOMPARE(countSourceState(listener.messages, "mqtt-test", HyRuntimeSourceState::Disconnected),
@@ -362,18 +372,18 @@ void TestHyMqttAdapter::duplicateConnectedCallbacksSubscribeOnce()
     HyPahoMqttAdapter adapter(&bus, config);
 
     // 模拟 connectOptions.onSuccess 与 MQTTAsync_setConnected 同时触发。
-    adapter.handleConnected();
-    adapter.handleConnected();
-    adapter.handleConnected();
+    adapter.handleConnected(adapter.currentGeneration());
+    adapter.handleConnected(adapter.currentGeneration());
+    adapter.handleConnected(adapter.currentGeneration());
 
     QVERIFY(adapter.isConnected());
     QCOMPARE(adapter.autoSubscribeRunCount(), std::size_t(1));
     QCOMPARE(countSourceState(listener.messages, "mqtt-test", HyRuntimeSourceState::Connected), 1);
 
     // 掉线后重新连接：允许再次自动订阅（false→true 转换）。
-    adapter.handleConnectionLost("broker closed");
-    adapter.handleConnected();
-    adapter.handleConnected();
+    adapter.handleConnectionLost(adapter.currentGeneration(), "broker closed");
+    adapter.handleConnected(adapter.currentGeneration());
+    adapter.handleConnected(adapter.currentGeneration());
     QCOMPARE(adapter.autoSubscribeRunCount(), std::size_t(2));
     QCOMPARE(countSourceState(listener.messages, "mqtt-test", HyRuntimeSourceState::Connected), 2);
 }
@@ -385,7 +395,7 @@ void TestHyMqttAdapter::lateCallbacksAfterStopAreIgnored()
     bus.addListener(&listener);
 
     HyPahoMqttAdapter adapter(&bus, unreachableConfig());
-    adapter.handleConnected();
+    adapter.handleConnected(adapter.currentGeneration());
     QVERIFY(adapter.isConnected());
 
     adapter.stop();
@@ -396,11 +406,11 @@ void TestHyMqttAdapter::lateCallbacksAfterStopAreIgnored()
     const std::size_t messageCount = listener.messages.size();
 
     // stop 之后的迟到回调一律被丢弃。
-    adapter.handleConnected();
-    adapter.handleConnected();
-    adapter.handleConnectionLost("late");
-    adapter.handleConnectFailed("late failure");
-    adapter.handleMessage("huayan/v1/tags/Area/Device/Tag",
+    adapter.handleConnected(adapter.currentGeneration());
+    adapter.handleConnected(adapter.currentGeneration());
+    adapter.handleConnectionLost(adapter.currentGeneration(), "late");
+    adapter.handleConnectFailed(adapter.currentGeneration(), "late failure");
+    adapter.handleMessage(adapter.currentGeneration(), "huayan/v1/tags/Area/Device/Tag",
                           R"({"value":1.0,"quality":0,"timestampMs":1700000000000})");
 
     QVERIFY2(!adapter.isConnected(), "stop 后的迟到回调不得重新置 connected");
@@ -449,7 +459,7 @@ void TestHyMqttAdapter::sparkplugTopicIsRejectedAsUnsupportedEncoding()
     HyPahoMqttAdapter adapter(&bus, unreachableConfig());
 
     // 即使载荷“看起来像” JSON，也不得按 JSON 解析。
-    adapter.handleMessage("spBv1.0/Plant/DDATA/Edge/Device",
+    adapter.handleMessage(adapter.currentGeneration(), "spBv1.0/Plant/DDATA/Edge/Device",
                           R"({"value":1.0,"quality":0,"timestampMs":1700000000000})");
 
     QCOMPARE(countTagSamples(listener.messages), 0);
@@ -737,6 +747,137 @@ void TestHyMqttAdapter::encodeTagCommandFailsClosed()
     QVERIFY(encodeTagCommand(std::numeric_limits<double>::quiet_NaN(), kGoodTimestamp).empty());
     QVERIFY(encodeTagCommand(std::numeric_limits<double>::infinity(), kGoodTimestamp).empty());
     QVERIFY(encodeTagCommand(1.0, -1).empty());
+}
+
+// ══════════════════════════════════════════════════════════════
+// Issue #1188 P0-1：代际隔离与并发安全
+// ══════════════════════════════════════════════════════════════
+
+void TestHyMqttAdapter::staleGenerationCallbackIsDropped()
+{
+    HyEmbeddedBus bus;
+    RecordingListener listener;
+    bus.addListener(&listener);
+
+    HyPahoMqttAdapter adapter(&bus, unreachableConfig());
+
+    // 第一代会话：直接驱动协议入口（模拟连接成功）。
+    adapter.handleConnected(adapter.currentGeneration());
+    QVERIFY(adapter.isConnected());
+    const std::uint64_t firstGen = adapter.currentGeneration();
+
+    // 停止第一代：关闭该代回调接纳。
+    adapter.stop();
+    QVERIFY(!adapter.isConnected());
+
+    // 第二次 start（无 Broker 会失败，但会打开新的 generation）。
+    std::string error;
+    QVERIFY(!adapter.start(&error));
+    const std::uint64_t secondGen = adapter.currentGeneration();
+    QVERIFY2(secondGen > firstGen, "每次 start 必须递增 generation");
+
+    // 旧代回调在第二代期间到达：必须被丢弃，不能改变连接状态或发布消息。
+    const std::size_t before = listener.messages.size();
+    adapter.handleConnected(firstGen);                          // 旧代 connected
+    adapter.handleConnectionLost(firstGen, "stale lost");       // 旧代 lost
+    adapter.handleConnectFailed(firstGen, "stale failure");     // 旧代 failure
+    adapter.handleMessage(firstGen, "huayan/v1/tags/Area/Device/Tag",
+                          R"({"value":1.0,"quality":0,"timestampMs":1700000000000})");
+
+    QVERIFY2(!adapter.isConnected(), "旧代 connected 不得改变新一代连接状态");
+    QCOMPARE(adapter.autoSubscribeRunCount(), std::size_t(0));
+    QCOMPARE(listener.messages.size(), before);
+}
+
+void TestHyMqttAdapter::concurrentStopWaitsForInflightCallback()
+{
+    HyEmbeddedBus bus;
+    RecordingListener listener;
+    bus.addListener(&listener);
+
+    HyPahoMqttAdapter adapter(&bus, unreachableConfig());
+    adapter.handleConnected(adapter.currentGeneration());
+    QVERIFY(adapter.isConnected());
+
+    // 确定性并发测试：让回调通过接纳闸门后暂停（onCallbackEntered 钩子），
+    // 另一线程执行 stop，验证 stop 必须等待已进入回调退出后才销毁句柄。
+    std::mutex latchMutex;
+    std::condition_variable latchCv;
+    bool callbackPaused = false;
+    bool callbackResumed = false;
+
+    adapter.onCallbackEntered = [&] {
+        std::unique_lock<std::mutex> lock(latchMutex);
+        callbackPaused = true;
+        latchCv.notify_all();
+        latchCv.wait(lock, [&] { return callbackResumed; });
+    };
+
+    const std::uint64_t gen = adapter.currentGeneration();
+    std::thread callbackThread([&] {
+        adapter.handleConnectionLost(gen, "simulated-lost");
+    });
+
+    // 主线程等待回调已通过接纳（in-flight == 1）。
+    {
+        std::unique_lock<std::mutex> lock(latchMutex);
+        latchCv.wait(lock, [&] { return callbackPaused; });
+    }
+    QCOMPARE(adapter.inflightCallbackCount(), std::uint64_t(1));
+
+    std::atomic<bool> stopFinished{false};
+    std::thread stopThread([&] {
+        adapter.stop();
+        stopFinished.store(true);
+    });
+
+    // 回调仍暂停：stop 必须阻塞等待 in-flight 归零。
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    QVERIFY2(!stopFinished.load(), "stop 必须等待已进入回调退出后才返回");
+
+    // 释放回调：处理后回调退出，stop 才能继续完成销毁。
+    {
+        std::lock_guard<std::mutex> lock(latchMutex);
+        callbackResumed = true;
+    }
+    latchCv.notify_all();
+
+    callbackThread.join();
+    stopThread.join();
+
+    QVERIFY(!adapter.isConnected());
+    QCOMPARE(adapter.inflightCallbackCount(), std::uint64_t(0));
+}
+
+void TestHyMqttAdapter::decodeSourceStatusForcesExternalAuthority()
+{
+    using Huayan::Adapters::Mqtt::decodeSourceStatus;
+    using Huayan::Messaging::HyRuntimeSourceAuthority;
+
+    HyRuntimeSourceStatus status;
+    std::string error;
+
+    // 即使 `_sys/*` 报文 name 与主源同名、status=connected，权威也固定
+    // ExternalSource——不因 name 获得 Session 权威（Issue #1188 P0-2）。
+    QVERIFY2(decodeSourceStatus("_sys/health/x",
+                                R"({"name":"mqtt-broker","status":"connected"})",
+                                &status, &error),
+             error.c_str());
+    QCOMPARE(QString::fromStdString(status.source), QStringLiteral("mqtt-broker"));
+    QCOMPARE(QString::fromStdString(status.kind), QStringLiteral("mqtt"));
+    QCOMPARE(static_cast<int>(status.state),
+             static_cast<int>(HyRuntimeSourceState::Connected));
+    QCOMPARE(static_cast<int>(status.authority),
+             static_cast<int>(HyRuntimeSourceAuthority::ExternalSource));
+    QVERIFY2(Huayan::Messaging::validateSourceStatus(status, &error), error.c_str());
+
+    // Disconnected 报文同样固定 ExternalSource。
+    error.clear();
+    QVERIFY(decodeSourceStatus("_sys/health/x",
+                               R"({"name":"mqtt-broker","status":"disconnected"})",
+                               &status, &error));
+    QCOMPARE(static_cast<int>(status.authority),
+             static_cast<int>(HyRuntimeSourceAuthority::ExternalSource));
 }
 
 QTEST_GUILESS_MAIN(TestHyMqttAdapter)

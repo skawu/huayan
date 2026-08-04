@@ -177,7 +177,8 @@ private slots:
 
     /// 受控数据源状态投影入口。
     void applySourceStatus(const QString &source, const QString &kind,
-                           int state, const QString &detail);
+                           int state, const QString &detail,
+                           int authority);
 
 private:
     class BusListener;

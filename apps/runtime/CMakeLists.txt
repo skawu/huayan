@@ -46,6 +46,11 @@ qt_add_executable(HuayanRuntime
     src/alarm/AlarmRule.h
     src/alarm/AlarmManager.h
     src/alarm/AlarmManager.cpp
+
+    # IEC 61499 runtime manager (V0.5.x)：main.cpp 直接引用
+    # （ECCEngine/DeviceModel/FunctionBlock/Serializer 由 huayan_iec61499_model 提供）
+    src/core/iec61499/IEC61499RuntimeManager.h
+    src/core/iec61499/IEC61499RuntimeManager.cpp
 )
 
 target_include_directories(HuayanRuntime

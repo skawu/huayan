@@ -42,6 +42,25 @@ enum class HyRuntimeSourceState : int {
     Error = 3,
 };
 
+/// 受控状态消息的 **权威来源**（Issue #1188 P0-2）。
+///
+/// 把“状态类型”与“协议类别”分开：`kind` 只描述 mqtt/modbus/opcua 协议类别，
+/// **不承担权威判断**；谁有资格改变 Runtime 连接状态由 `authority` 决定。
+///
+/// 约定：
+/// - `Session`            —— Adapter 的真实 connect/lost/fail/stop 会话回调。
+///   只有 `Session` 且 source 为主会话来源时，Runtime `connected` 才允许变化；
+/// - `ExternalSource`     —— `_sys/*` 外部业务报文的解码结果，**固定**，
+///   不因报文中 `name` 字段获得 Session 权威；
+/// - `ProtocolDiagnostic` —— 报文/编码/订阅等协议错误诊断，只写诊断、不改变连接状态；
+/// - `Mock`               —— 显式启用的模拟数据源。
+enum class HyRuntimeSourceAuthority : int {
+    Session = 0,
+    ExternalSource = 1,
+    ProtocolDiagnostic = 2,
+    Mock = 3,
+};
+
 /// 单个 Tag 采样点的受控投影形状。
 struct HyRuntimeTagSample {
     std::string tagPath;
@@ -58,6 +77,9 @@ struct HyRuntimeSourceStatus {
     std::string source;
     /// 来源类别："mqtt" / "modbus" / "opcua" / "mock"。必填。
     std::string kind;
+    /// 权威来源（Issue #1188 P0-2）。必填；由 Adapter 显式设置，
+    /// 不得从外部报文 `name` 推导出 `Session`。
+    HyRuntimeSourceAuthority authority = HyRuntimeSourceAuthority::ExternalSource;
     HyRuntimeSourceState state = HyRuntimeSourceState::Disconnected;
     /// 失败原因；成功时可为空。协议错误必须在此显式暴露，不得静默吞掉。
     std::string detail;
@@ -105,6 +127,9 @@ bool isValidQualityCode(std::int64_t code);
 /// 判断整数值是否是合法的数据源状态码。
 bool isValidSourceStateCode(std::int64_t code);
 
+/// 判断整数值是否是合法的数据源权威来源码。
+bool isValidSourceAuthorityCode(std::int64_t code);
+
 /// 编码：受控采样 -> Bus 消息。
 HyBusMessage makeTagSampleMessage(const HyRuntimeTagSample& sample);
 
@@ -127,5 +152,6 @@ std::int64_t nowMillisSinceEpoch();
 /// 质量码与可读名互转（诊断/日志用）。
 const char* qualityName(HyRuntimeQuality quality);
 const char* sourceStateName(HyRuntimeSourceState state);
+const char* sourceAuthorityName(HyRuntimeSourceAuthority authority);
 
 } // namespace Huayan::Messaging

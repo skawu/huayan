@@ -157,6 +157,12 @@ bool isValidSourceStateCode(std::int64_t code)
         && code <= static_cast<std::int64_t>(HyRuntimeSourceState::Error);
 }
 
+bool isValidSourceAuthorityCode(std::int64_t code)
+{
+    return code >= static_cast<std::int64_t>(HyRuntimeSourceAuthority::Session)
+        && code <= static_cast<std::int64_t>(HyRuntimeSourceAuthority::Mock);
+}
+
 std::string tagTopicFor(const std::string& tagPath)
 {
     return std::string(HyRuntimeSchema::kTagTopicPrefix) + tagPath;
@@ -210,6 +216,10 @@ bool validateSourceStatus(const HyRuntimeSourceStatus& status, std::string* erro
         setError(error, "数据源状态码非法: " + status.source);
         return false;
     }
+    if (!isValidSourceAuthorityCode(static_cast<std::int64_t>(status.authority))) {
+        setError(error, "数据源权威来源码非法: " + status.source);
+        return false;
+    }
     if (!isValidTimestampMs(status.timestampMs)) {
         setError(error, "数据源状态时间戳非法: " + status.source);
         return false;
@@ -239,6 +249,7 @@ HyBusMessage makeSourceStatusMessage(const HyRuntimeSourceStatus& status)
     message.timestamp = toTimePoint(status.timestampMs);
     message.payload.emplace("source", status.source);
     message.payload.emplace("kind", status.kind);
+    message.payload.emplace("authority", static_cast<std::int64_t>(status.authority));
     message.payload.emplace("state", static_cast<std::int64_t>(status.state));
     message.payload.emplace("detail", status.detail);
     message.payload.emplace("timestampMs", status.timestampMs);
@@ -336,6 +347,16 @@ bool tryReadSourceStatus(const HyBusMessage& message,
     }
     status.state = static_cast<HyRuntimeSourceState>(state);
 
+    std::int64_t authority = 0;
+    if (!requireInt(message, "authority", &authority, error)) {
+        return false;
+    }
+    if (!isValidSourceAuthorityCode(authority)) {
+        setError(error, "受控消息数据源权威来源码非法: " + std::to_string(authority));
+        return false;
+    }
+    status.authority = static_cast<HyRuntimeSourceAuthority>(authority);
+
     if (!requireInt(message, "timestampMs", &status.timestampMs, error)) {
         return false;
     }
@@ -380,6 +401,21 @@ const char* sourceStateName(HyRuntimeSourceState state)
         break;
     }
     return "Error";
+}
+
+const char* sourceAuthorityName(HyRuntimeSourceAuthority authority)
+{
+    switch (authority) {
+    case HyRuntimeSourceAuthority::Session:
+        return "Session";
+    case HyRuntimeSourceAuthority::ExternalSource:
+        return "ExternalSource";
+    case HyRuntimeSourceAuthority::ProtocolDiagnostic:
+        return "ProtocolDiagnostic";
+    case HyRuntimeSourceAuthority::Mock:
+        break;
+    }
+    return "Mock";
 }
 
 } // namespace Huayan::Messaging

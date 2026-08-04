@@ -99,11 +99,12 @@ public:
             const QString kind = QString::fromStdString(status.kind);
             const int state = static_cast<int>(toSourceStatus(status.state));
             const QString detail = QString::fromStdString(status.detail);
+            const int authority = static_cast<int>(status.authority);
 
             QMetaObject::invokeMethod(
                 bridge,
-                [bridge, source, kind, state, detail] {
-                    bridge->applySourceStatus(source, kind, state, detail);
+                [bridge, source, kind, state, detail, authority] {
+                    bridge->applySourceStatus(source, kind, state, detail, authority);
                 },
                 Qt::AutoConnection);
         }
@@ -230,7 +231,8 @@ void MqttDataBridge::applyTagSample(const QString &tagPath, double value,
 }
 
 void MqttDataBridge::applySourceStatus(const QString &source, const QString &kind,
-                                       int state, const QString &detail)
+                                       int state, const QString &detail,
+                                       int authority)
 {
     if (source.isEmpty()) {
         return;
@@ -239,13 +241,15 @@ void MqttDataBridge::applySourceStatus(const QString &source, const QString &kin
     const auto status = static_cast<SourceStatus>(state);
     updateSourceDiagnostic(source, kind.isEmpty() ? QStringLiteral("mqtt") : kind, status, detail);
 
-    // ── 连接状态唯一来源：主 MQTT 会话（Issue #1188）───────────────
+    // ── 连接状态唯一来源：主 MQTT 会话 + Session 权威（Issue #1188 P0-2）──
     //
     // 以下来源 **一律不得** 改变 connected：
     //   - Modbus / OPC UA 等其他协议数据源；
     //   - mock 模拟源；
     //   - "<source>/protocol" 报文解析诊断（kind = "protocol"）；
-    //   - 任何未显式声明为主会话的来源。
+    //   - 任何未显式声明为主会话的来源；
+    //   - `_sys/*` 外部业务报文（authority != Session）——即使 source 与主源
+    //     同名、kind 同为 "mqtt"，也不能伪造或翻转连接状态。
     //
     // 未配置主会话来源时保持失败关闭：connected 恒为 false。
     if (primarySource_.isEmpty()) {
@@ -256,6 +260,11 @@ void MqttDataBridge::applySourceStatus(const QString &source, const QString &kin
     }
     if (kind != QStringLiteral("mqtt")) {
         // 同名但非会话身份（例如协议诊断）不得翻转连接状态。
+        return;
+    }
+    if (authority != static_cast<int>(Huayan::Messaging::HyRuntimeSourceAuthority::Session)) {
+        // 非 Session 权威（ExternalSource / ProtocolDiagnostic / Mock）
+        // 不得驱动 connected。
         return;
     }
 

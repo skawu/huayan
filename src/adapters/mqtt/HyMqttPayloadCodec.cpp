@@ -13,6 +13,7 @@ namespace Huayan::Adapters::Mqtt {
 namespace {
 
 using Huayan::Messaging::HyRuntimeQuality;
+using Huayan::Messaging::HyRuntimeSourceAuthority;
 using Huayan::Messaging::HyRuntimeSourceState;
 using Huayan::Messaging::HyRuntimeSourceStatus;
 using Huayan::Messaging::HyRuntimeTagSample;
@@ -491,6 +492,10 @@ bool decodeSourceStatus(const std::string& topic,
     HyRuntimeSourceStatus status;
     status.source = name;
     status.kind = inferSourceKind(name);
+    // Issue #1188 P0-2：`_sys/*` 外部业务报文**固定**为 ExternalSource，
+    // 绝不因报文中 `name` 字段获得 Session 权威。Runtime `connected`
+    // 只接受 “主 source + Session 权威” 的状态。
+    status.authority = HyRuntimeSourceAuthority::ExternalSource;
     status.state = state;
     status.detail = detail;
     status.timestampMs = timestampMs;
