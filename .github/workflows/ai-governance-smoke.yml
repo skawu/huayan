@@ -6,13 +6,13 @@ on:
     paths:
       - "AGENTS.md"
       - ".agents/**"
-      - "docs/05-ai-project-os/**"
       - "tools/ai-governance/**"
+      - ".github/ISSUE_TEMPLATE/dev_task.yml"
       - ".github/workflows/ai-governance-smoke.yml"
   workflow_dispatch:
     inputs:
       strict:
-        description: "Run advisory checks in strict mode"
+        description: "Run Agent asset checks in strict mode"
         required: true
         default: "false"
         type: choice
@@ -25,7 +25,7 @@ permissions:
 
 jobs:
   ai-governance-smoke:
-    name: AI governance advisory smoke
+    name: AI governance V2 smoke
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -42,12 +42,17 @@ jobs:
           python tools/ai-governance/check_text_encoding.py \
             AGENTS.md \
             .agents/README.md \
-            .agents/external/external-skill-references.md \
+            .agents/registry.json \
+            .agents/rules/git-review-rules.md \
+            .agents/rules/qt-cmake-qml-rules.md \
+            .agents/rules/security-rules.md \
+            .github/ISSUE_TEMPLATE/dev_task.yml \
             tools/ai-governance/check_agent_assets.py \
+            tools/ai-governance/check_local_ai_tooling.py \
             tools/ai-governance/check_pr_writeback.py \
             tools/ai-governance/check_atomic_issue.py
 
-      - name: Run agent assets check
+      - name: Run Registry and Agent asset check
         shell: bash
         run: |
           set -euo pipefail
@@ -56,6 +61,12 @@ jobs:
           else
             python tools/ai-governance/check_agent_assets.py
           fi
+
+      - name: Run local Coding Agent readiness check
+        shell: bash
+        run: |
+          set -euo pipefail
+          python tools/ai-governance/check_local_ai_tooling.py
 
       - name: Run PR write-back template check
         shell: bash
