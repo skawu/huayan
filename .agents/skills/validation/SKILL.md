@@ -25,6 +25,7 @@ description: Canonical Huayan validation owner that executes the Registry profil
 | Issue / PR | GitHub | 目标、范围、非范围、验收标准和 Owner Gate |
 | Route ID | Registry | 唯一任务路由 |
 | Validation profile | Registry | `required_checks` 与 canonical source |
+| Evidence rule | `.agents/rules/evidence-format.md` | Active、工具中立的统一记录契约 |
 | Base / Head | GitHub / Git | 可复核提交或分支基线 |
 | Changed files | Diff | 与允许范围逐项对应 |
 | 平台与工具 | 当前环境 | OS、工具版本、可用性和限制 |
@@ -43,8 +44,9 @@ description: Canonical Huayan validation owner that executes the Registry profil
 
 ## Steps
 
-1. **读取任务和 Profile**
+1. **读取任务、Profile 与 Evidence Rule**
    - 读取根契约、当前 Issue/PR、Route ID 和 Registry validation profile；
+   - 读取 active `.agents/rules/evidence-format.md` 作为统一记录字段和正式证据位置契约；
    - 从 profile 获取 required checks，不自行发明默认构建、测试或编码命令；
    - 补充 Issue 明确要求的 task-specific checks。
 
@@ -97,6 +99,7 @@ description: Canonical Huayan validation owner that executes the Registry profil
 验证本 Skill 自身执行完整性：
 
 - Route ID 与 validation profile 可追溯；
+- Evidence Rule 已读取且字段未被工具专属格式覆盖；
 - required checks 来自 Registry，而不是本 Skill 的固定命令；
 - changed files 与范围已核对；
 - 每个 required/task-specific check 均有结果；
