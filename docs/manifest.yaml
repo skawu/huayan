@@ -382,6 +382,16 @@ topics:
     source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-011-业务逻辑引擎定位与架构边界.md
     lifecycle_code: effective
     canonical: true
+  - topic: architecture-adr-governance-standard
+    doc_id: HY-DOC-GOV-ADR
+    source_path: docs/zh-CN/00-文档治理/架构决策记录管理规范.md
+    lifecycle_code: review
+    canonical: true
+  - topic: architecture-adr-index
+    doc_id: HY-DOC-ADR-INDEX
+    source_path: docs/zh-CN/04-系统架构/ADR/README.md
+    lifecycle_code: effective
+    canonical: true
   - topic: software-design-business-logic-engine
     doc_id: HY-SWD-LOGIC-001
     source_path: docs/zh-CN/05-软件设计/业务逻辑引擎详细设计.md
@@ -508,3 +518,7 @@ machine_contracts:
     path: tests/fixtures/
     role: test-evidence
     normative: false
+  - topic: adr-registry
+    path: .github/architecture/adr-registry.json
+    role: governance
+    instance_content_allowed: false
