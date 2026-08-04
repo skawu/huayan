@@ -1,115 +1,115 @@
 ---
 name: evidence-format
-description: Standardized evidence format templates for Huayan task verification, with task-type variants.
+description: Tool-neutral validation evidence record for Huayan tasks, with GitHub Issue or PR as the formal evidence location.
 ---
+
+# 验证证据记录规则
 
 ## Purpose
 
-每个 Huayan 任务完成后必须产出标准化验证证据。本模板定义了四种任务类型的证据格式，确保证据的可审计性和可复现性。
+统一 Huayan 治理、文档、代码、QML、CMake、发布和人工验收的证据字段，使验证结果可追溯、可复核、可比较。
 
-## Mandatory Fields
+本规则不规定具体构建命令；具体检查由 `.agents/registry.json` 的 validation profile 与当前 Issue 验收标准决定。正式证据只能写入当前 GitHub Issue/PR。
 
-每个证据条目必须包含以下 6 个字段：
+## Mandatory fields
 
-| 字段 | 说明 |
-|------|------|
-| 路径 | 证据文件路径（`.omo/evidence/` 下） |
-| 任务类型 | 代码类 / 文档类 / 治理类 / 调研类 |
-| 验证工具 | 使用的命令或工具 |
-| 预期结果 | 验证通过的预期条件 |
-| 实际结果 | 命令或工具的实际输出摘要 |
-| 通过/失败 | PASS / FAIL |
+每个 check 使用同一组字段：
 
-## Task-Type Templates
+| 字段 | 要求 |
+|---|---|
+| Task / Route | Issue/PR、Route ID、validation profile |
+| Check ID | Profile 或任务定义的稳定标识 |
+| Method | 精确命令、人工步骤、静态审查或连接器查询 |
+| Environment | OS、工具版本、Scope、base/head 等必要上下文 |
+| Expected | 可验证预期，不使用“正常”“无问题”等空泛表述 |
+| Actual | 退出码、计数、关键输出或观察结果 |
+| Result | `PASS` / `FAIL` / `NOT-RUN` / `BLOCKED` |
+| Classification | `regression` / `pre-existing-defect` / `environment` / `infrastructure` / `n/a` |
+| Evidence | PR 评论、日志、报告、截图或 artifact 指针 |
+| Limitation | 未覆盖范围、证据限制和剩余风险 |
 
-### 代码类
+## Result semantics
 
-适用场景：C++/QML 代码修改、新增功能、bugfix。
+- `PASS`：本次检查按记录的方法实际执行，结果满足 Expected；
+- `FAIL`：实际执行且不满足 Expected；
+- `NOT-RUN`：检查未执行，必须说明缺失能力、原因和影响；
+- `BLOCKED`：由于 Gate、依赖、事实冲突、安全或权限条件不能合法执行。
 
-```markdown
-## 证据：{task-id}
+不得把没有实际 step 的 CI、旧日志、历史截图或他人环境结果标记为本次 PASS。
 
-- **路径**: `.omo/evidence/{task-id}.txt`
-- **任务类型**: 代码类
-- **验证工具**: `cmake --build build` / `ctest` / `lsp_diagnostics`
-- **预期结果**:
-  - 构建成功（exit code 0）
-  - 全部测试通过
-  - LSP 零错误
-- **实际结果**:
-  - 构建：{exit code} / {错误摘要}
-  - 测试：{N}/{N} passed
-  - LSP：{N} errors
-- **通过/失败**: PASS / FAIL
-```
+## Failure classification
 
-### 文档类
+- `regression`：由当前变更引入或直接导致；
+- `pre-existing-defect`：可在可信基线复现，且有当前机器事实或 GitHub Issue 支持；
+- `environment`：本地工具、Kit、依赖、权限或运行环境缺失；
+- `infrastructure`：Runner、Actions、网络服务、配额或平台执行链故障；
+- `n/a`：PASS 或无需失败分类的非失败结果。
 
-适用场景：README、文档、注释、markdown 修改。
+`quota-limited`、`runner-no-steps`、`network-outage` 等写入 Actual/Limitation，归入 `infrastructure`，不建立平行一级分类。
 
-```markdown
-## 证据：{task-id}
+## Formal evidence location
 
-- **路径**: `.omo/evidence/{task-id}.txt`
-- **任务类型**: 文档类
-- **验证工具**: `grep` / diff review / encoding check
-- **预期结果**:
-  - 术语一致性：关键术语无矛盾
-  - diff 范围：仅包含任务范围内的文件
-  - 编码检查通过
-- **实际结果**:
-  - 术语一致性：{N} 处检查，无矛盾
-  - diff 范围：{N} 个文件，符合范围
-  - 编码检查：PASS / FAIL
-- **通过/失败**: PASS / FAIL
-```
+- 当前 GitHub Issue/PR 是正式验证事实源；
+- PR body 可以保存总体摘要，逐项结果优先写入 PR/Issue 评论；
+- 本地日志、`build/reports/**`、截图、录屏、临时目录和 Adapter 输出只是附件；
+- 附件必须通过路径、artifact、提交或评论链接被正式回写引用；
+- `.omo/`、`.opencode/`、`.claude/` 或任何工具私有目录不得成为通用证据根。
 
-### 治理类
-
-适用场景：AGENTS.md、spec.md、governance 规则变更。
+## Evidence template
 
 ```markdown
-## 证据：{task-id}
+## Validation Evidence
 
-- **路径**: `.omo/evidence/{task-id}.txt`
-- **任务类型**: 治理类
-- **验证工具**: `grep` / cross-reference consistency check
-- **预期结果**:
-  - 规则变更对比：新旧规则一致且完整
-  - cross-reference grep 零矛盾
-  - 双语同步（CN/EN）一致
-- **实际结果**:
-  - 规则变更对比：{变更摘要}
-  - cross-reference：{N} 处检查，{N} 处一致
-  - 双语同步：{CN/EN 文件数} 对同步
-- **通过/失败**: PASS / FAIL
+- Task / Route: #<issue> / <route-id>
+- Profile: <profile-id>
+- Base / Head: <base> / <head>
+- Environment: <OS, tool versions, Scope>
+
+| Check ID | Method | Expected | Actual | Result | Classification | Evidence / Limitation |
+|---|---|---|---|---|---|---|
+| <id> | <command, review or connector method> | <expected> | <exit code / count / summary> | PASS/FAIL/NOT-RUN/BLOCKED | <class> | <pointer / limitation> |
+
+- Overall: PASS / FAIL / NOT-RUN / BLOCKED
+- Ready: yes / no
+- Owner waiver: none / <GitHub link>
 ```
 
-### 调研类
+## Recording rules
 
-适用场景：技术调研、方案评估、依赖分析。
+1. 一项 check 一行，不合并不同退出码或不同依赖的检查；
+2. Method 必须足以让第三方重复执行或理解人工审查过程；
+3. Actual 只摘录关键输出和计数，完整日志作为附件；
+4. Required check 为 FAIL/NOT-RUN/BLOCKED 时，Ready 必须为 no，除非有当前 Owner 对该具体门禁的书面豁免；
+5. 修复后重跑时保留前次失败记录，并新增本次结果；
+6. CI 不能替代 Issue/Registry 要求的本地或任务专项验证；
+7. Review 只能判断证据是否充分，不得改写原始结果或自行制造 PASS。
 
-```markdown
-## 证据：{task-id}
+## Security and privacy
 
-- **路径**: `.omo/evidence/{task-id}.txt`
-- **任务类型**: 调研类
-- **验证工具**: 来源引用 / 对比分析
-- **预期结果**:
-  - 调研结果摘要清晰
-  - 来源引用完整（官方文档、社区资源）
-  - 结论明确（推荐/不推荐/需进一步验证）
-- **实际结果**:
-  - 调研摘要：{摘要}
-  - 来源引用：{N} 个来源
-  - 结论：{结论}
-- **通过/失败**: PASS / FAIL / NEEDS-FURTHER
-```
+- 不粘贴密钥、Token、证书、生产配置、客户数据和现场拓扑；
+- 敏感路径只保留完成审查所需的最小摘要；
+- 发现真实凭据时停止回写原文，记录“敏感信息已发现并转人工处置”；
+- 超长日志必须使用 artifact/文件指针，不在评论中完整复制。
 
-## Standards
+## Forbidden
 
-- 证据文件统一存放在 `.omo/evidence/` 目录下。
-- 文件名格式：`{task-id}.txt` 或 `{task-id}.md`。
-- 每个证据文件必须包含至少一个完整的模板条目。
-- 多个验证步骤可在同一证据文件中以多个模板条目记录。
-- 证据是 PR review 和 audit 的强制性输入。
+- 强制使用特定 CLI、LSP、Adapter 或本地目录；
+- 把某个工具的临时 evidence 目录写成项目规范；
+- 使用“应该通过”“看起来正常”代替实际结果；
+- 省略 NOT-RUN/BLOCKED 的影响和风险；
+- 用 CI 红/绿状态替代命令、step、退出码和任务验收；
+- 修改、删除或弱化测试与检查来得到 PASS；
+- 伪造时间、环境、输出、截图、计数或 Owner 豁免。
+
+## Validation
+
+一份合格证据必须满足：
+
+- Task、Route、Profile、Base/Head 可追溯；
+- 每个 required/task-specific check 字段完整；
+- Result 与 Actual 一致；
+- 失败分类有证据；
+- 正式记录位于当前 GitHub Issue/PR；
+- 附件有可访问指针；
+- Overall 和 Ready 与逐项结果一致；
+- 无敏感信息泄露。
