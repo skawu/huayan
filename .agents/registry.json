@@ -160,7 +160,7 @@
     {
       "id": "governance.agent-assets",
       "rules": ["git-review", "security", "documentation-governance"],
-      "skills": ["atomic-task-gate", "planning", "owner-gate", "validation", "pr"],
+      "skills": ["atomic-task-gate", "branch-lifecycle", "planning", "owner-gate", "validation", "git-commit", "pr"],
       "semantic_sources": ["AGENTS.md", ".agents/registry.json", "current Issue/PR"],
       "machine_sources": ["actual .agents paths", "tools/ai-governance/", "tools/docs/rules.json"],
       "validation_profile": "governance",
@@ -178,7 +178,7 @@
     {
       "id": "ui.qml",
       "rules": ["git-review", "security", "qt-cmake-qml"],
-      "skills": ["atomic-task-gate", "branch-lifecycle", "coding", "qt-cmake-qml-debug", "ui-ux-pro-max", "validation", "pr"],
+      "skills": ["atomic-task-gate", "branch-lifecycle", "coding", "qt-cmake-qml-debug", "ui-ux-pro-max", "validation", "git-commit", "pr"],
       "semantic_sources": ["current Issue/PR", "effective UX and product facts"],
       "machine_sources": ["QML", "resources.qrc", "qmldir", "CMake", "tests"],
       "validation_profile": "qml-ui",
@@ -187,7 +187,7 @@
     {
       "id": "build.cmake",
       "rules": ["git-review", "security", "qt-cmake-qml"],
-      "skills": ["atomic-task-gate", "branch-lifecycle", "coding", "validation", "code-review", "pr"],
+      "skills": ["atomic-task-gate", "branch-lifecycle", "coding", "validation", "git-commit", "pr"],
       "semantic_sources": ["current Issue/PR", "unified build guide"],
       "machine_sources": ["CMakeLists.txt", "CMakePresets.json", "cmake/", "tests"],
       "validation_profile": "cmake-build",
@@ -196,7 +196,7 @@
     {
       "id": "docs.formal",
       "rules": ["documentation-governance", "git-review"],
-      "skills": ["atomic-task-gate", "docs-whisperer", "validation", "pr"],
+      "skills": ["atomic-task-gate", "branch-lifecycle", "docs-whisperer", "validation", "git-commit", "pr"],
       "semantic_sources": ["current Issue/PR", "upper-level canonical document", "docs/README.md"],
       "machine_sources": ["docs/manifest.yaml", "tools/docs/rules.json", "schemas and code when field-level facts are involved"],
       "validation_profile": "formal-docs",
@@ -205,7 +205,7 @@
     {
       "id": "architecture.design",
       "rules": ["documentation-governance", "security"],
-      "skills": ["atomic-task-gate", "planning", "owner-gate"],
+      "skills": ["atomic-task-gate", "branch-lifecycle", "planning", "owner-gate", "docs-whisperer", "validation", "git-commit", "pr"],
       "semantic_sources": ["product definition", "requirements", "model system", "effective architecture and ADR"],
       "machine_sources": ["schemas", "code", "CMake", "deployment and tests for current implementation state"],
       "validation_profile": "formal-docs",
@@ -223,7 +223,7 @@
     {
       "id": "release.delivery",
       "rules": ["git-review", "security"],
-      "skills": ["owner-gate", "release-executor", "validation", "pr"],
+      "skills": ["owner-gate", "branch-lifecycle", "release-executor", "validation", "git-commit", "pr"],
       "semantic_sources": ["approved release task", "release and deployment documents"],
       "machine_sources": ["CMake install", "CPack", "SBOM", "checksums", "release tests"],
       "validation_profile": "release",
