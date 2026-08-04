@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "canonical": false,
+  "adapters": [
+    {
+      "id": "opencode-office-deliverable",
+      "tool": "opencode",
+      "canonical": false,
+      "source": ".agents/adapters/opencode/agents/office-deliverable.md",
+      "target": ".opencode/agents/office-deliverable.md",
+      "sync_mode": "copy",
+      "required": false,
+      "managed_marker": "HUAYAN-MANAGED: opencode-office-deliverable",
+      "allow_orphan_delete": false
+    }
+  ]
+}

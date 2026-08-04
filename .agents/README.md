@@ -16,23 +16,25 @@
 ├── registry.json  任务路由与资产生命周期机器事实源
 ├── README.md      人类可读索引
 ├── rules/         长期、工具中立的项目规则
-├── skills/        单一职责、可验证的执行方法
+├── skills/        单一职责、可验证、项目本地维护的执行方法
 ├── memory/        由正式事实派生的跨 Agent 受控共享摘要
+├── adapters/      工具专属配置与同步 manifest，全部 canonical=false
 ├── commands/      可选命令入口，不得覆盖 Skill 和构建规范
 ├── templates/     GitHub Issue/PR 回写模板
 ├── examples/      非规范示例
-├── external/      外部 Skill/Plugin 评估快照
-└── scripts/       工具适配与同步脚本，canonical=false
+├── external/      带日期的外部评估快照，canonical=false
+└── scripts/       manifest 驱动的工具适配同步入口，canonical=false
 ```
 
 职责边界：
 
-- `rules/` 细化长期约束，不写具体工具操作流程；
-- `skills/` 提供执行方法，不是任务事实源，不得绕过 GitHub Issue/PR；
-- `memory/` 是相对私有 Agent 瞬态记忆的受控共享副本，只保存由上位事实源派生的稳定摘要，不得覆盖正式文档、机器事实或 GitHub 动态状态；
+- `rules/` 细化长期约束，不写具体工具运行参数；
+- `skills/` 提供工具中立的项目执行方法，不是任务事实源，不得绕过 GitHub Issue/PR；
+- `memory/` 只保存由上位事实源派生的稳定摘要，不得覆盖正式文档、机器事实或 GitHub 动态状态；
+- `adapters/` 保存 OpenCode、Claude、OMO 等工具专属 mode、temperature、permission、目标路径和同步计划，全部声明 `canonical=false`；
 - `templates/` 只规定回写结构，不固定与任务类型无关的命令；
-- `commands/`、`examples/`、`scripts/` 和工具目录是辅助层，不能取得 canonical 权威；
-- `external/` 只记录评估、来源、批准状态和风险，不表示默认启用；
+- `commands/`、`examples/` 和 `scripts/` 是辅助入口，不能取得 canonical 权威；
+- `external/` 只保存评估日期、来源线索、采用方式、历史 Gate 和待复核风险；旧快照不代表当前许可证、版本、遥测或安全结论；
 - `tools/docs/rules.json` 登记的 retired root 禁止恢复为规则、任务或阅读入口。
 
 ## 2. 使用方式
@@ -55,7 +57,7 @@
 
 | 任务类型 | Route ID | 主要用途 |
 |---|---|---|
-| Agent 治理 | `governance.agent-assets` | AGENTS、Registry、Rule、Skill、memory、模板和治理脚本 |
+| Agent 治理 | `governance.agent-assets` | AGENTS、Registry、Rule、Skill、memory、adapter、模板和治理脚本 |
 | 标准 C++ | `code.cpp` | 无 Qt 的后台、领域与应用代码 |
 | Qt/QML | `ui.qml` | Designer、Runtime 和共享 UI |
 | 构建 | `build.cmake` | CMake、Preset、安装、打包与依赖入口 |
@@ -68,13 +70,13 @@
 
 ## 4. 必需资产与条件资产
 
-- `rules` / `skills`：当前 route 每次都必须读取和执行的最小链；
-- `conditional_rules` / `conditional_skills`：只有 `when` 条件满足时才加载；
+- `rules` / `skills`：当前 route 每次必须读取和执行的最小链；
+- `conditional_rules` / `conditional_skills`：只有 `when` 条件满足时加载；
 - `cross_cutting_rules`：跨 route 触发，如全部任务的 security、实现阶段的 autonomous execution、跨 Agent 协作时的 collaboration。
 
 示例：
 
-- 普通 QML 缺陷不默认加载 UI 设计 Skill；只有视觉、交互或冻结体验变化时才加载；
+- 普通 QML 缺陷不默认加载 UI 设计 Skill；只有视觉、交互或冻结体验变化时才加载 `huayan-ui-ux`；
 - 正常实现不默认加载 Qt 调试 Skill；只有复现/诊断 Qt、QML、CMake 故障时才加载；
 - Atomic 治理任务不默认加载 Planning；只有 Gate 判为非 Atomic 时才加载；
 - 当前 PR review 不默认加载全部 Qt/文档规则，只按 changed files 条件加载。
@@ -116,9 +118,30 @@ Cross-cutting Rule 只补充 route，不得替代任务分类和上位事实源�
 
 “Core”表示项目级基础能力，不表示每个 route 都应全量加载。实际执行只读取 route 的必需 Skill 和命中的条件 Skill。
 
-专项 Skill 只在 route 明确引用时加载。`release-executor`、`branch-cleanup` 等受限 Skill 不得因目录存在而自动执行。
+专项 Skill 只在 route 明确引用时加载。`huayan-ui-ux` 是 Huayan 本地维护的 Qt/QML UI/UX 专项 Skill；外部品牌兼容 ID `ui-ux-pro-max` 只做 redirect。`release-executor`、`branch-cleanup` 等受限 Skill 不得因目录存在而自动执行。
 
-## 8. 产品事实、机器事实与共享 memory
+## 8. Adapter 与同步规则
+
+`.agents/adapters/manifest.json` 是工具副本同步计划的唯一来源。当前规则：
+
+- 只同步 manifest 明确登记的 source/target，不扫描并复制全部 Skill；
+- `.agents/scripts/sync_agent_assets.py --check` 只读检查 missing、stale 和 marker-managed orphan；
+- `--write` 只覆盖或创建登记目标；默认不删除未知文件或 orphan；
+- `.sh` / `.ps1` 只是薄 wrapper，必须调用同一个 Python 实现并转发退出码；
+- optional 工具根不存在时可跳过；required 目标缺失才阻断；
+- 同步器离线运行，不安装工具、不访问网络、不读取凭据；
+- 工具目录中的副本不得反向覆盖 `.agents/`，也不得成为 Rule/Skill/产品事实源；
+- 实际安装、启用、网络、遥测、凭据或外部能力变更仍需独立 Owner Gate。
+
+## 9. 外部评估快照
+
+- `.agents/external/` 是 non-canonical 历史快照，不是当前供应链事实源；
+- 每次实际采用前必须固定 source ref，重新核验 LICENSE、NOTICE、数据流、权限、遥测和采用方式；
+- `NOASSERTION` 或 `not-verified` 只表示证据不足，不自动等于允许或拒绝；
+- 历史“允许方法论参考”不等于允许安装、vendor 或启用；
+- README 不复述具体外部工具结论，具体快照与证据方法只在 `external/` 中维护。
+
+## 10. 产品事实、机器事实与共享 memory
 
 Rule/Skill 只管理执行方式，不能覆盖产品事实。产品语义仍按根契约规定的链路读取：
 
@@ -140,17 +163,17 @@ Rule/Skill 只管理执行方式，不能覆盖产品事实。产品语义仍按
 - 与正式文档、机器事实或 GitHub 状态冲突时，以上位事实源为准并修正 memory；
 - `index.md` 的“唯一事实”仅指 memory 层内部去重，不表示取代项目正式事实所有者。
 
-## 9. 资产变更规则
+## 11. 资产变更规则
 
-- 新增、修改、重定向、降级或删除 Rule/Skill/memory 主题必须通过独立治理任务和 PR；
-- 任何新增 Skill 必须登记 Registry，声明状态、类别、风险和 Owner Gate；
+- 新增、修改、重定向、降级或删除 Rule/Skill/memory/adapter 必须通过独立治理任务和 PR；
+- 新增 Skill 必须登记 Registry，声明状态、类别、风险和 Owner Gate；
 - 新增 Rule 必须登记 Registry，并声明是否为 route Rule 或 cross-cutting Rule；
 - redirect 必须有有效 `replaced_by`，不得形成环；
-- 工具适配副本不得反向覆盖 `.agents/`；
+- Adapter 必须登记 manifest/Registry、声明 `canonical=false`，工具副本不得反向覆盖源；
 - 普通业务 PR 不得顺手修改 Agent 治理资产；
 - 变更后至少运行 Registry/资产检查、文本编码检查和任务要求的 validation profile。
 
-## 10. 文档治理入口
+## 12. 文档治理入口
 
 涉及正式文档时，route 必须包含：
 
