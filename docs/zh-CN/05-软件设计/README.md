@@ -9,14 +9,14 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "1.5"
+document_revision: "1.6"
 product_baseline: all
 owner: software-design-owner
 reviewers: [architecture-owner, requirements-owner, qa-owner]
 approver: project-owner
 approved_on: 2026-07-31
 effective_on: 2026-07-31
-last_reviewed: 2026-08-03
+last_reviewed: 2026-08-04
 review_due: 2027-01-29
 classification: internal
 retention_class: product-lifecycle
@@ -25,7 +25,7 @@ source_commit: null
 supersedes: []
 trace_links:
   - "#1209"
-  - "#1210"
+  - "#1214"
   - "#932"
   - "#948"
   - "#998"
@@ -42,11 +42,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-DOC-CAT-05 | 1.5 | 已生效 | Huayan 全生命周期 |
+| HY-DOC-CAT-05 | 1.6 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 软件设计负责人 | 项目负责人 | 2026-07-31 | 2026-08-03 |
+| 软件设计负责人 | 项目负责人 | 2026-07-31 | 2026-08-04 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -67,7 +67,7 @@ generated_from: null
 - [模型与资产详细设计](模型与资产详细设计.md)（已生效）
 - [Designer 核心详细设计](Designer核心详细设计.md)（已生效）
 - [Runtime 核心详细设计](Runtime核心详细设计.md)（已生效）
-- [业务逻辑引擎详细设计](业务逻辑引擎详细设计.md)（评审中）
+- [业务逻辑引擎详细设计](业务逻辑引擎详细设计.md)（已生效，目标设计基线）
 - [Huayan 构建系统设计](构建系统设计.md)（已生效，目标设计基线）
 - 软件设计总览、核心领域设计、服务详细设计及应用详细设计将在迁移任务中逐项登记。
 
@@ -90,7 +90,7 @@ generated_from: null
 
 ## 约束与限制
 
-字段级契约必须引用 `schemas/`，不得在文档中维护第二份字段事实。评审中的业务逻辑引擎文档不得被表述为当前实现完成或版本交付事实。
+字段级契约必须引用 `schemas/`，不得在文档中维护第二份字段事实。《业务逻辑引擎详细设计》虽已生效，但其 `implementation_scope` 为 `target`；不得将目标设计表述为当前实现完成或版本交付事实。
 
 ## 相关文档与追踪
 
@@ -100,11 +100,14 @@ generated_from: null
 - GitHub Issue #932
 - GitHub Issue #948
 - GitHub Issue #1148
+- GitHub Issue #1209
+- GitHub Issue #1214
 
 ## 修订记录
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.6 | 2026-08-04 | 对齐业务逻辑引擎详细设计的已生效状态，并明确其仍为目标设计而非实现完成证据 | 软件设计负责人 | 项目负责人 |
 | 1.5 | 2026-07-30 | 登记业务逻辑引擎详细设计及其事实源边界 | 软件设计负责人 | 项目负责人（已通过） |
 | 1.4 | 2026-07-29 | 根据 D6-1 将构建系统设计登记为已生效目标基线 | 软件设计负责人 | 项目负责人 |
 | 1.3 | 2026-07-29 | 登记 C11 Runtime 核心详细设计并关闭 P0-SWD | 软件设计负责人 | 项目负责人 |
