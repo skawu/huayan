@@ -1,6 +1,17 @@
 name: Run documentation alignment 1216
 
 on:
+  workflow_dispatch:
+  push:
+    branches:
+      - docs/1216-align-project-asset-package-chain
+    paths:
+      - .github/workflows/run-doc-alignment-1216.yml
+      - tools/docs/align_project_asset_package_chain_1216.py
+      - tools/docs/align_root_readme_package_chain_1216.py
+      - tools/docs/align_upstream_runtime_package_chain_1216.py
+      - tools/docs/patch_upstream_alignment_assertion_1216.py
+      - tools/docs/align_contract_glossary_experience_1216.py
   pull_request:
     branches:
       - main
@@ -18,7 +29,7 @@ permissions:
 
 jobs:
   align:
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - name: Checkout alignment branch
