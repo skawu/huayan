@@ -40,13 +40,16 @@
 1. 从根 `AGENTS.md` 开始；
 2. 读取当前 GitHub Issue/PR；
 3. 在 `registry.json` 的 `task_routes` 中选择唯一 route；
-4. 读取 route 指定的 Rule、Skill、事实源和 validation profile；
-5. 按触发条件加载 Registry 的 cross-cutting Rule；
-6. 只在任务明确需要时读取相关 memory 主题；
-7. 把 Preflight 回写 GitHub 后再执行；
-8. 无法唯一路由、资产缺失或事实冲突时停止，不自行拼接流程。
+4. 读取 route 的必需 Rule、Skill、事实源和 validation profile；
+5. 只在 `when` 条件满足时加载 `conditional_rules` 和 `conditional_skills`；
+6. 按触发条件加载 Registry 的 cross-cutting Rule；
+7. 只在任务明确需要时读取相关 memory 主题；
+8. 把 Preflight 回写 GitHub 后再执行；
+9. 无法唯一路由、资产缺失或事实冲突时停止，不自行拼接流程。
 
-禁止批量加载全部 Skill 或 memory 来代替任务分类。Registry 的 `needs-review`、`manual-only`、`restricted` 和 `redirected` 资产不得被当作默认 Core Skill。
+若请求尚未形成 Issue，只能做 intake-only：创建/补全 Issue 并返回指针，不能开始仓库实现、创建实现分支或执行外部安装。
+
+禁止批量加载全部 Skill、Rule 或 memory 来代替任务分类。条件资产不因目录存在而默认加载；Registry 的 `needs-review`、`manual-only`、`restricted` 和 `redirected` 资产不得被当作默认执行链。
 
 ## 3. 当前任务路由
 
@@ -61,9 +64,22 @@
 | PR 审查 | `review.pr` | 当前 Pull Request 的范围、代码和证据审查 |
 | 发布 | `release.delivery` | 受控发布、安装包和交付制品 |
 
-具体 Rule、Skill、事实源和停止条件只以 `registry.json` 为准。
+具体必需/条件 Rule、Skill、事实源和停止条件只以 `registry.json` 为准。
 
-## 4. Cross-cutting Rule
+## 4. 必需资产与条件资产
+
+- `rules` / `skills`：当前 route 每次都必须读取和执行的最小链；
+- `conditional_rules` / `conditional_skills`：只有 `when` 条件满足时才加载；
+- `cross_cutting_rules`：跨 route 触发，如全部任务的 security、实现阶段的 autonomous execution、跨 Agent 协作时的 collaboration。
+
+示例：
+
+- 普通 QML 缺陷不默认加载 UI 设计 Skill；只有视觉、交互或冻结体验变化时才加载；
+- 正常实现不默认加载 Qt 调试 Skill；只有复现/诊断 Qt、QML、CMake 故障时才加载；
+- Atomic 治理任务不默认加载 Planning；只有 Gate 判为非 Atomic 时才加载；
+- 当前 PR review 不默认加载全部 Qt/文档规则，只按 changed files 条件加载。
+
+## 5. Cross-cutting Rule
 
 - `security`：全部任务；
 - `autonomous-execution`：实现或长任务在 Preflight 完成后连续推进；
@@ -71,7 +87,7 @@
 
 Cross-cutting Rule 只补充 route，不得替代任务分类和上位事实源。
 
-## 5. 生命周期状态
+## 6. 生命周期状态
 
 | 状态 | 含义 |
 |---|---|
@@ -84,9 +100,9 @@ Cross-cutting Rule 只补充 route，不得替代任务分类和上位事实源�
 
 迁移台账只描述文档重构处置状态，不能替代本 Registry 的运行生命周期。
 
-## 6. Core Skill Pack
+## 7. Core Skill Pack
 
-当前默认核心执行链由 Registry 控制，核心候选为：
+当前核心能力由 Registry 控制：
 
 - `atomic-task-gate`
 - `owner-gate`
@@ -94,12 +110,15 @@ Cross-cutting Rule 只补充 route，不得替代任务分类和上位事实源�
 - `planning`
 - `coding`
 - `validation`
+- `git-commit`
 - `pr`
 - `code-review`
 
+“Core”表示项目级基础能力，不表示每个 route 都应全量加载。实际执行只读取 route 的必需 Skill 和命中的条件 Skill。
+
 专项 Skill 只在 route 明确引用时加载。`release-executor`、`branch-cleanup` 等受限 Skill 不得因目录存在而自动执行。
 
-## 7. 产品事实、机器事实与共享 memory
+## 8. 产品事实、机器事实与共享 memory
 
 Rule/Skill 只管理执行方式，不能覆盖产品事实。产品语义仍按根契约规定的链路读取：
 
@@ -121,7 +140,7 @@ Rule/Skill 只管理执行方式，不能覆盖产品事实。产品语义仍按
 - 与正式文档、机器事实或 GitHub 状态冲突时，以上位事实源为准并修正 memory；
 - `index.md` 的“唯一事实”仅指 memory 层内部去重，不表示取代项目正式事实所有者。
 
-## 8. 资产变更规则
+## 9. 资产变更规则
 
 - 新增、修改、重定向、降级或删除 Rule/Skill/memory 主题必须通过独立治理任务和 PR；
 - 任何新增 Skill 必须登记 Registry，声明状态、类别、风险和 Owner Gate；
@@ -131,7 +150,7 @@ Rule/Skill 只管理执行方式，不能覆盖产品事实。产品语义仍按
 - 普通业务 PR 不得顺手修改 Agent 治理资产；
 - 变更后至少运行 Registry/资产检查、文本编码检查和任务要求的 validation profile。
 
-## 9. 文档治理入口
+## 10. 文档治理入口
 
 涉及正式文档时，route 必须包含：
 
