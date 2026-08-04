@@ -1,22 +1,34 @@
-# 记忆索引（Single Source of Truth 登记表）
+# memory 内部归属索引
 
-> 每条持久事实仅在此登记一次，指向唯一归属文件。禁止同事实在多处复制正文。
-> 最后更新：2026-08-04
+> 本索引只用于 `.agents/memory/` 层内部去重，不是 Huayan 项目事实的 Single Source of Truth。  
+> 产品、架构、实现、任务和验证仍由 `AGENTS.md` 规定的正式所有者承担。  
+> 最后复审：2026-08-04。
 
-## 主题与归属文件
+## memory-owned 条目
 
-| 主题 | 归属文件 | 内容范围 |
-|------|----------|----------|
-| 用户红线与偏好 | `topics/user-preferences.md` | 项目定位、git 纪律、编译质量、工作风格、PR 评审约定等稳定偏好 |
-| 环境与构建基线 | `topics/env-build.md` | Qt/CMake/Ninja 版本、可用配置基线、运行/ctest 环境要求、缓存污染处理 |
-| 架构与依赖 | `topics/architecture.md` | 微服务划分、第三方依赖、链接策略、配置加载器、Schema 约束 |
-| 已知既存缺陷 | `topics/known-defects.md` | 非回归的既存缺陷与规避手段（须标注"非回归，勿误判"） |
-| 工具环境陷阱 | `topics/tooling-traps.md` | execute_command / Git / QtTest / CodeGraph 等可复用陷阱与绕过法 |
-| 跨 AI 协作红线 | `topics/ai-collaboration.md` | 需要其它 AI 协助必须显式给任务指令、不得仅靠 Issue/PR 写入即假定对方执行 |
+当前只有一条未被 Rule/正式文档完整承接的稳定协作偏好：
 
-## 使用约定
+| memory_id | 唯一归属 | source_type | source_ref | reviewed_on | 内容 |
+|---|---|---|---|---|---|
+| `preference.pr-review-six-point-summary` | `topics/user-preferences.md` | Project Owner collaboration preference | #1242 审计冻结矩阵；既有长期协作约定 | 2026-08-04 | 面向用户的 PR 快速审核优先使用“关联、做了什么、改动面、红线自检、验证、建议”6 要点；完整 finding 仍写入 PR |
 
-- Agent 读记忆时先读本索引，再按需读对应 `topics/*.md`，不批量加载无关主题。
-- 新增持久事实：先在对应 topics 文件追加，再在本索引登记（若无合适主题则新建文件并登记）。
-- 修改事实：只改归属文件正文 + 本索引登记行，禁止在 MEMORY.md 复制正文。
-- 易过期动态信息（当前分支、进行中任务）**不登记**——以 Issue/PR 为源。
+## 导航文件
+
+以下文件只提供上位事实入口，不拥有独立项目事实：
+
+| 文件 | source_type | source_ref | reviewed_on | 导航范围 |
+|---|---|---|---|---|
+| `topics/user-preferences.md` | Rules / Owner preference | `AGENTS.md`、active Rules、#1242 | 2026-08-04 | 制度指针与独有 PR 摘要偏好 |
+| `topics/env-build.md` | Formal guide / machine facts | `docs/zh-CN/07-开发指南/统一构建使用指南.md`、`build.cmd`、`build.sh`、Registry profiles | 2026-08-04 | 构建入口与环境选择 |
+| `topics/architecture.md` | Effective ADR / machine facts | ADR-HY-007、`services/CMakeLists.txt`、Schema/代码/CMake | 2026-08-04 | 服务目录与当前实现入口 |
+| `topics/known-defects.md` | GitHub dynamic facts | 当前 Issue/PR；legacy realtime 决策 #1243 | 2026-08-04 | 缺陷登记和失效规则 |
+| `topics/tooling-traps.md` | Adapter / Skill | `.agents/adapters/manifest.json`、Registry 条件 Skill、当前 Issue/PR | 2026-08-04 | 工具适配与诊断入口 |
+
+## 使用规则
+
+- 只有确实由 memory 拥有的独有稳定摘要进入“memory-owned 条目”；
+- Rule、正式文档、Schema、代码、CMake、测试和 GitHub 已拥有的事实只建立导航，不复制正文；
+- 动态任务、缺陷、CI、分支和一次性验证不得登记为 memory-owned；
+- 新增条目必须包含 `source_type`、`source_ref`、`reviewed_on` 和唯一归属；
+- 来源失效、Issue 关闭或上位事实变化时，应删除/修订本层摘要，而不是覆盖上位事实；
+- Agent 按需读取单个导航文件，不批量加载全部 topics。
