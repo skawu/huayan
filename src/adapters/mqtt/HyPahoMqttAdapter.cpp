@@ -46,37 +46,22 @@ void setError(std::string* error, std::string text)
     }
 }
 
-// ── paho C 回调 ────────────────────────────────────────────────
+// ── paho C 回调（内部包装）──────────────────────────────────────
 //
-// 所有回调 context 都是 CallbackContext*（由 Adapter 持有）。回调进入
-// Adapter 时必须携带注册时的 generation；Adapter 在 beginCallback 中校验
+// 所有回调 context 都是 CallbackContext*（每代独立，generation 不可变）。
+// 回调进入 Adapter 前先原子加载 ctx->adapter（Adapter 析构前已置 null），
+// 再携带 ctx->generation 进入 handleXxx；beginCallback 校验
 // `generation == 当前代`，旧代回调一律丢弃，不能 settle 或污染新一代会话。
-
-void onConnectedCb(void* context, char* cause)
-{
-    auto* ctx = static_cast<CallbackContext*>(context);
-    if (ctx == nullptr || ctx->adapter == nullptr) {
-        return;
-    }
-    (void)cause;
-    // 与 connectOptions.onSuccess 可能同时触发；handleConnected() 幂等。
-    ctx->adapter->handleConnected(ctx->generation);
-}
-
-void onConnectionLostCb(void* context, char* cause)
-{
-    auto* ctx = static_cast<CallbackContext*>(context);
-    if (ctx == nullptr || ctx->adapter == nullptr) {
-        return;
-    }
-    ctx->adapter->handleConnectionLost(
-        ctx->generation, cause != nullptr ? std::string(cause) : std::string("连接丢失"));
-}
+//
+// connected/lost 的包装入口是公开静态方法（dispatchConnected /
+// dispatchConnectionLost），供 paho 注册与测试共用；message/success/failure
+// 因参数含 paho 类型，保持在匿名 namespace。
 
 int onMessageArrivedCb(void* context, char* topicName, int topicLen, MQTTAsync_message* message)
 {
     auto* ctx = static_cast<CallbackContext*>(context);
-    if (ctx != nullptr && ctx->adapter != nullptr && topicName != nullptr && message != nullptr) {
+    auto* adapter = ctx != nullptr ? ctx->adapter.load() : nullptr;
+    if (adapter != nullptr && topicName != nullptr && message != nullptr) {
         const std::size_t nameLength =
             topicLen > 0 ? static_cast<std::size_t>(topicLen) : std::strlen(topicName);
         const std::string topic(topicName, nameLength);
@@ -85,7 +70,7 @@ int onMessageArrivedCb(void* context, char* topicName, int topicLen, MQTTAsync_m
             message->payloadlen > 0 ? static_cast<std::size_t>(message->payloadlen) : 0U;
         const std::string payload(static_cast<const char*>(message->payload), payloadLength);
 
-        ctx->adapter->handleMessage(ctx->generation, topic, payload);
+        adapter->handleMessage(ctx->generation, topic, payload);
     }
 
     MQTTAsync_freeMessage(&message);
@@ -96,15 +81,17 @@ int onMessageArrivedCb(void* context, char* topicName, int topicLen, MQTTAsync_m
 void onConnectSuccessCb(void* context, MQTTAsync_successData* /*response*/)
 {
     auto* ctx = static_cast<CallbackContext*>(context);
-    if (ctx != nullptr && ctx->adapter != nullptr) {
-        ctx->adapter->handleConnected(ctx->generation);
+    auto* adapter = ctx != nullptr ? ctx->adapter.load() : nullptr;
+    if (adapter != nullptr) {
+        adapter->handleConnected(ctx->generation);
     }
 }
 
 void onConnectFailureCb(void* context, MQTTAsync_failureData* response)
 {
     auto* ctx = static_cast<CallbackContext*>(context);
-    if (ctx == nullptr || ctx->adapter == nullptr) {
+    auto* adapter = ctx != nullptr ? ctx->adapter.load() : nullptr;
+    if (adapter == nullptr) {
         return;
     }
 
@@ -117,10 +104,33 @@ void onConnectFailureCb(void* context, MQTTAsync_failureData* response)
         }
         detail += "）";
     }
-    ctx->adapter->handleConnectFailed(ctx->generation, detail);
+    adapter->handleConnectFailed(ctx->generation, detail);
 }
 
 } // namespace
+
+void HyPahoMqttAdapter::dispatchConnected(void* context, char* cause)
+{
+    auto* ctx = static_cast<CallbackContext*>(context);
+    auto* adapter = ctx != nullptr ? ctx->adapter.load() : nullptr;
+    if (adapter == nullptr) {
+        return;
+    }
+    (void)cause;
+    // 与 connectOptions.onSuccess 可能同时触发；handleConnected() 幂等。
+    adapter->handleConnected(ctx->generation);
+}
+
+void HyPahoMqttAdapter::dispatchConnectionLost(void* context, char* cause)
+{
+    auto* ctx = static_cast<CallbackContext*>(context);
+    auto* adapter = ctx != nullptr ? ctx->adapter.load() : nullptr;
+    if (adapter == nullptr) {
+        return;
+    }
+    adapter->handleConnectionLost(
+        ctx->generation, cause != nullptr ? std::string(cause) : std::string("连接丢失"));
+}
 
 HyPahoMqttAdapter::HyPahoMqttAdapter(Huayan::Messaging::HyEmbeddedBus* bus,
                                      HyMqttAdapterConfig config)
@@ -131,6 +141,13 @@ HyPahoMqttAdapter::HyPahoMqttAdapter(Huayan::Messaging::HyEmbeddedBus* bus,
 
 HyPahoMqttAdapter::~HyPahoMqttAdapter()
 {
+    // 先使所有 context 失效（原子置 null），旧/进行中的回调不再能访问本对象；
+    // 随后 stop 等待回调与操作归零并销毁句柄；contexts 随成员析构最后释放。
+    for (auto& ctx : m_contexts) {
+        if (ctx) {
+            ctx->adapter.store(nullptr);
+        }
+    }
     stop();
 }
 
@@ -149,6 +166,21 @@ std::uint64_t HyPahoMqttAdapter::inflightCallbackCount() const
 {
     std::lock_guard<std::mutex> lock(m_sessionMutex);
     return m_inFlightCallbacks;
+}
+
+std::uint64_t HyPahoMqttAdapter::inflightOperationCount() const
+{
+    std::lock_guard<std::mutex> lock(m_sessionMutex);
+    return m_inFlightOperations;
+}
+
+const CallbackContext* HyPahoMqttAdapter::currentContext() const
+{
+    std::lock_guard<std::mutex> lock(m_sessionMutex);
+    if (m_contexts.empty()) {
+        return nullptr;
+    }
+    return m_contexts.back().get();
 }
 
 // ── 回调接纳与代际同步（Issue #1188 P0-1）───────────────────────
@@ -179,6 +211,8 @@ void HyPahoMqttAdapter::endCallback()
     m_sessionCv.notify_all();
 }
 
+// ── 会话生命周期 ────────────────────────────────────────────────
+
 void HyPahoMqttAdapter::failStart(const std::string& detail, std::string* error)
 {
     setError(error, detail);
@@ -186,12 +220,16 @@ void HyPahoMqttAdapter::failStart(const std::string& detail, std::string* error)
     void* handleToDestroy = nullptr;
     {
         std::unique_lock<std::mutex> lock(m_sessionMutex);
-        // 先关闭回调闸门并关闭当前代：销毁过程中的迟到回调一律丢弃。
+        // 先关闭回调闸门、关闭当前代并取消 start operation：销毁过程中的
+        // 迟到回调与进行中操作全部被排除。
         m_lifecycle.store(Lifecycle::Stopped);
         ++m_generation;
+        m_startPending = false;
         m_connected.store(false);
-        // 等待已进入回调退出，之后才允许销毁句柄。
-        m_sessionCv.wait(lock, [this] { return m_inFlightCallbacks == 0; });
+        // 等待已进入回调与已登记操作归零，之后才允许销毁句柄。
+        m_sessionCv.wait(lock, [this] {
+            return m_inFlightCallbacks == 0 && m_inFlightOperations == 0;
+        });
         handleToDestroy = m_handle;
         m_handle = nullptr;
     }
@@ -209,7 +247,7 @@ bool HyPahoMqttAdapter::start(std::string* error)
         std::lock_guard<std::mutex> lock(m_sessionMutex);
         const Lifecycle current = m_lifecycle.load();
         if (current == Lifecycle::Starting || current == Lifecycle::Running
-            || m_handle != nullptr) {
+            || m_handle != nullptr || m_startPending) {
             setError(error, "MQTT 会话已启动");
             return false;
         }
@@ -228,6 +266,25 @@ bool HyPahoMqttAdapter::start(std::string* error)
         m_connectDetail.clear();
     }
 
+    // ── 阶段1（锁内）：占用 generation、进入 Starting、登记 start operation ──
+    // 必须在 MQTTAsync_create 之前完成，使并发 stop() 能够取消本次 start。
+    std::uint64_t gen = 0;
+    {
+        std::lock_guard<std::mutex> lock(m_sessionMutex);
+        ++m_generation;
+        gen = m_generation;
+        m_lifecycle.store(Lifecycle::Starting);
+        m_connected.store(false);
+        m_autoSubscribeRuns.store(0);
+        m_startPending = true;
+    }
+
+    // 测试钩子（锁外）：让 start 停在“已占用代、尚未 create”。
+    if (onCreateEntered) {
+        onCreateEntered();
+    }
+
+    // ── 阶段2（锁外）：MQTTAsync_create ──
     MQTTAsync handle = nullptr;
     int rc = MQTTAsync_create(&handle,
                               m_config.brokerUri.c_str(),
@@ -239,51 +296,111 @@ bool HyPahoMqttAdapter::start(std::string* error)
         return false;
     }
 
-    // 打开新一代：句柄、代、生命周期转换都在同一把会话锁内完成。
+    // ── 阶段3a（锁内）：核对是否被 stop 取消；未取消则建立会话状态并登记
+    //    operation lease（保护 handle 不被 stop 在 setCallbacks/connect 期间销毁）──
+    // setCallbacks/setConnected/connect 移到**锁外**执行：MQTTAsync_connect 会
+    // 启动 paho 内部线程并加内部锁，若在持 m_sessionMutex 时调用，会与 paho
+    // 线程回调（beginCallback 拿 m_sessionMutex）形成潜在锁序反转（TSAN
+    // lock-order-inversion）。handle 由 operation lease 保护，stop/failStart
+    // 必须等待 operation 归零后才能销毁。
+    bool cancelled = false;
+    std::string stageError;
+    CallbackContext* ctxRaw = nullptr;
     {
         std::lock_guard<std::mutex> lock(m_sessionMutex);
-        ++m_generation;
-        m_handle = handle;
-        m_callbackContext.adapter = this;
-        m_callbackContext.generation = m_generation;
-        m_lifecycle.store(Lifecycle::Starting);
-        m_connected.store(false);
-        m_autoSubscribeRuns.store(0);
+        if (!m_startPending || m_lifecycle.load() != Lifecycle::Starting
+            || gen != m_generation) {
+            // 被 stop/failStart 取消：不注册回调、不 connect。
+            cancelled = true;
+            stageError = "MQTT 会话已停止";
+        } else {
+            // 每代独立 context：generation 在构造后不可变。
+            auto ctx = std::make_unique<CallbackContext>();
+            ctx->adapter.store(this);
+            ctx->generation = gen;
+            ctxRaw = ctx.get();
+            m_contexts.push_back(std::move(ctx));
+
+            m_handle = handle;
+            ++m_inFlightOperations;
+        }
     }
 
-    rc = MQTTAsync_setCallbacks(handle, &m_callbackContext,
-                                onConnectionLostCb, onMessageArrivedCb, nullptr);
-    if (rc != MQTTASYNC_SUCCESS) {
-        failStart("注册 MQTT 回调失败: " + describeRc(rc), error);
+    if (cancelled) {
+        MQTTAsync_destroy(&handle);
+        setError(error, stageError);
         return false;
     }
 
-    // 自动重连由 Adapter 持有，Qt 投影层不得再实现任何重试。
-    // 返回码必须检查：注册失败意味着重连后无法恢复订阅，属于明确启动失败。
-    rc = MQTTAsync_setConnected(handle, &m_callbackContext, onConnectedCb);
-    if (rc != MQTTASYNC_SUCCESS) {
-        failStart("注册 MQTT 重连回调失败: " + describeRc(rc), error);
+    // ── 阶段3b（锁外）：注册回调并发起 connect（operation lease 保护 handle）──
+    int setRc = MQTTAsync_setCallbacks(handle, ctxRaw,
+                                       &dispatchConnectionLost,
+                                       &onMessageArrivedCb,
+                                       nullptr);
+    if (setRc != MQTTASYNC_SUCCESS) {
+        stageError = "注册 MQTT 回调失败: " + describeRc(setRc);
+    } else {
+        // 自动重连由 Adapter 持有，Qt 投影层不得再实现任何重试。
+        setRc = MQTTAsync_setConnected(handle, ctxRaw, &dispatchConnected);
+        if (setRc != MQTTASYNC_SUCCESS) {
+            stageError = "注册 MQTT 重连回调失败: " + describeRc(setRc);
+        } else {
+            MQTTAsync_connectOptions options = MQTTAsync_connectOptions_initializer;
+            options.keepAliveInterval = m_config.keepAliveSeconds;
+            options.cleansession = m_config.cleanSession ? 1 : 0;
+            options.automaticReconnect = m_config.automaticReconnect ? 1 : 0;
+            options.minRetryInterval = 1;
+            options.maxRetryInterval = 30;
+            options.context = ctxRaw;
+            options.onSuccess = &onConnectSuccessCb;
+            options.onFailure = &onConnectFailureCb;
+
+            const int connectRc = MQTTAsync_connect(handle, &options);
+            if (connectRc != MQTTASYNC_SUCCESS) {
+                stageError = "发起 MQTT 连接失败: " + describeRc(connectRc);
+            }
+        }
+    }
+
+    // ── 阶段3c（锁内）：归还 operation；若失败或被 stop 取消则取回并销毁句柄 ──
+    bool connectIssued = false;
+    void* handleToDestroy = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(m_sessionMutex);
+        if (m_inFlightOperations > 0) {
+            --m_inFlightOperations;
+        }
+        m_sessionCv.notify_all();
+
+        if (stageError.empty()
+            && m_startPending
+            && m_lifecycle.load() == Lifecycle::Starting
+            && gen == m_generation) {
+            connectIssued = true;
+            m_startPending = false;
+        } else {
+            // 注册/connect 失败，或 stop 已并发取消（lifecycle != Starting）：
+            // 取回 handle 由本函数销毁（stop 在等 operation 归零，不会碰）。
+            handleToDestroy = m_handle;
+            m_handle = nullptr;
+            if (stageError.empty()) {
+                stageError = "MQTT 会话已停止";
+            }
+        }
+    }
+
+    if (handleToDestroy != nullptr) {
+        auto handleToDestroyRaw = static_cast<MQTTAsync>(handleToDestroy);
+        MQTTAsync_destroy(&handleToDestroyRaw);
+    }
+
+    if (!connectIssued) {
+        setError(error, stageError);
+        publishSourceStatus(HyRuntimeSourceState::Error, stageError);
         return false;
     }
 
-    publishSourceStatus(HyRuntimeSourceState::Connecting, {});
-
-    MQTTAsync_connectOptions options = MQTTAsync_connectOptions_initializer;
-    options.keepAliveInterval = m_config.keepAliveSeconds;
-    options.cleansession = m_config.cleanSession ? 1 : 0;
-    options.automaticReconnect = m_config.automaticReconnect ? 1 : 0;
-    options.minRetryInterval = 1;
-    options.maxRetryInterval = 30;
-    options.context = &m_callbackContext;
-    options.onSuccess = onConnectSuccessCb;
-    options.onFailure = onConnectFailureCb;
-
-    rc = MQTTAsync_connect(handle, &options);
-    if (rc != MQTTASYNC_SUCCESS) {
-        failStart("发起 MQTT 连接失败: " + describeRc(rc), error);
-        return false;
-    }
-
+    // ── 阶段4（锁外）：等待 connect settle ──
     bool succeeded = false;
     std::string detail;
     {
@@ -315,17 +432,21 @@ void HyPahoMqttAdapter::stop()
     void* handleToDestroy = nullptr;
     {
         std::unique_lock<std::mutex> lock(m_sessionMutex);
-        // 先关闭回调闸门并关闭当前代：此后所有回调都被丢弃，不会翻转连接状态。
+        // 先关闭回调闸门、关闭当前代并取消 start operation：此后所有回调与
+        // 新操作都被丢弃/拒绝，不会翻转连接状态。
         const Lifecycle previous = m_lifecycle.exchange(Lifecycle::Stopped);
         ++m_generation;
+        m_startPending = false;
 
         // 唤醒可能仍在等待的 start()，避免 stop 与 start 竞争时挂死。
         if (previous == Lifecycle::Starting || previous == Lifecycle::Running) {
             settleConnect(false, "MQTT 会话已停止");
         }
 
-        // 等待已进入回调退出，之后才允许销毁句柄。
-        m_sessionCv.wait(lock, [this] { return m_inFlightCallbacks == 0; });
+        // 等待已进入回调与已登记操作均归零，之后才允许销毁句柄。
+        m_sessionCv.wait(lock, [this] {
+            return m_inFlightCallbacks == 0 && m_inFlightOperations == 0;
+        });
         handleToDestroy = m_handle;
         m_handle = nullptr;
     }
@@ -355,6 +476,16 @@ bool HyPahoMqttAdapter::isReady() const
     return isConnected();
 }
 
+// ── 会话操作租约（Issue #1188 P1）───────────────────────────────
+//
+// subscribe/publish 不得持 m_sessionMutex 调用 Paho，也不得在锁内发布
+// Bus 诊断（listener 可能同步回调 stop/命令路径造成锁重入死锁）。做法：
+//   1. 锁内验证 generation/handle/connected，operation-in-flight 加一，
+//      取得稳定句柄（stop/failStart 需等 operation 归零才能销毁）；
+//   2. 解锁后调用 MQTTAsync_subscribe/send；
+//   3. operation-in-flight 减一并通知；
+//   4. 失败诊断在锁外发布。
+
 bool HyPahoMqttAdapter::subscribe(const std::string& topicFilter, std::string* error)
 {
     if (topicFilter.empty()) {
@@ -362,20 +493,31 @@ bool HyPahoMqttAdapter::subscribe(const std::string& topicFilter, std::string* e
         return false;
     }
 
-    // m_handle 的读取与 paho 调用都在会话锁内完成：stop/failStart 只有在
-    // 等回调 in-flight 归零后才销毁句柄，而外部调用者（命令端口）与 stop
-    // 通过本锁互斥，杜绝“已销毁句柄被继续使用”。
-    std::lock_guard<std::mutex> lock(m_sessionMutex);
-    if (m_handle == nullptr || !m_connected.load()) {
-        setError(error, "MQTT 会话未连接，订阅被拒绝");
-        return false;
+    void* handle = nullptr;
+    {
+        std::unique_lock<std::mutex> lock(m_sessionMutex);
+        if (m_handle == nullptr || !m_connected.load()) {
+            setError(error, "MQTT 会话未连接，订阅被拒绝");
+            return false;
+        }
+        ++m_inFlightOperations;
+        handle = m_handle;
     }
 
     MQTTAsync_responseOptions options = MQTTAsync_responseOptions_initializer;
-    const int rc = MQTTAsync_subscribe(static_cast<MQTTAsync>(m_handle),
+    const int rc = MQTTAsync_subscribe(static_cast<MQTTAsync>(handle),
                                        topicFilter.c_str(),
                                        m_config.qos,
                                        &options);
+
+    {
+        std::unique_lock<std::mutex> lock(m_sessionMutex);
+        if (m_inFlightOperations > 0) {
+            --m_inFlightOperations;
+        }
+    }
+    m_sessionCv.notify_all();
+
     if (rc != MQTTASYNC_SUCCESS) {
         const std::string detail = "订阅 " + topicFilter + " 失败: " + describeRc(rc);
         setError(error, detail);
@@ -394,20 +536,34 @@ bool HyPahoMqttAdapter::publish(const std::string& topic,
         return false;
     }
 
-    std::lock_guard<std::mutex> lock(m_sessionMutex);
-    if (m_handle == nullptr || !m_connected.load()) {
-        setError(error, "MQTT 会话未连接，发布被拒绝");
-        return false;
+    void* handle = nullptr;
+    {
+        std::unique_lock<std::mutex> lock(m_sessionMutex);
+        if (m_handle == nullptr || !m_connected.load()) {
+            setError(error, "MQTT 会话未连接，发布被拒绝");
+            return false;
+        }
+        ++m_inFlightOperations;
+        handle = m_handle;
     }
 
     MQTTAsync_responseOptions options = MQTTAsync_responseOptions_initializer;
-    const int rc = MQTTAsync_send(static_cast<MQTTAsync>(m_handle),
+    const int rc = MQTTAsync_send(static_cast<MQTTAsync>(handle),
                                   topic.c_str(),
                                   static_cast<int>(payload.size()),
                                   payload.data(),
                                   m_config.qos,
                                   0,
                                   &options);
+
+    {
+        std::unique_lock<std::mutex> lock(m_sessionMutex);
+        if (m_inFlightOperations > 0) {
+            --m_inFlightOperations;
+        }
+    }
+    m_sessionCv.notify_all();
+
     if (rc != MQTTASYNC_SUCCESS) {
         const std::string detail = "发布 " + topic + " 失败: " + describeRc(rc);
         setError(error, detail);

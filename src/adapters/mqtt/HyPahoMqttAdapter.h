@@ -22,6 +22,20 @@
 ///   （`<sourceName>/protocol`），绝不改变主会话连接状态；
 /// - connected 回调幂等：只有 false→true 转换才触发自动订阅；
 /// - stop() 之后的迟到回调不得把状态重新置为 connected。
+///
+/// 代际与并发安全（Issue #1188 P0-1/P0-2/P1）：
+/// - 每次 start() 创建**独立且 generation 不可变**的 CallbackContext；
+///   旧会话 context 不得被新会话复用或覆盖，旧句柄迟到回调永远携带旧 generation，
+///   在 beginCallback 中被丢弃；
+/// - context.adapter 为原子指针：Adapter 析构前先使其失效，再完成句柄销毁与释放，
+///   杜绝“回调使用已析构 Adapter”；
+/// - start() 在 MQTTAsync_create 之前于锁内占用 generation 并进入 Starting，
+///   create 返回后再次核对是否被 stop 取消；被取消则销毁新建句柄、不注册回调、
+///   不发起 connect，start 明确失败，stop 返回后不会再次恢复 Starting/Running；
+/// - subscribe/publish 采用**会话操作租约**：锁内验证并登记 operation-in-flight、
+///   取得稳定句柄，解锁后调用 Paho，结束后归还；stop/failStart 等待回调与操作
+///   均归零后才销毁句柄；诊断发布一律在锁外进行，避免 Bus listener 同步回调
+///   造成锁重入死锁。
 
 #include "HyMqttAdapterConfig.h"
 #include "IHyMqttSession.h"
@@ -34,8 +48,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <string>
+#include <vector>
 
 namespace Huayan::Messaging {
 class HyEmbeddedBus;
@@ -47,12 +63,14 @@ class HyPahoMqttAdapter;
 
 /// 传给 paho 回调的上下文（Issue #1188 P0-1）。
 ///
-/// 每个 start() 都会递增 generation；回调必须携带注册时的 generation，
-/// 进入回调时校验 `generation == 当前代`，旧代回调一律丢弃。
-/// 对象由 Adapter 持有（不随句柄销毁），stop 等待所有已进入回调退出后，
-/// 才允许销毁句柄或复用本上下文。
+/// 每个 start() 创建**独立**实例，`generation` 在构造后**不可变**——
+/// 旧会话 context 永远不会被新会话覆盖，因此旧句柄的迟到回调始终携带旧代
+/// generation，在 beginCallback 中被丢弃。`adapter` 为原子指针：Adapter 析构
+/// 前先置 null 使 context 失效，杜绝回调访问已析构对象。
 struct CallbackContext {
-    HyPahoMqttAdapter* adapter = nullptr;
+    /// 持有本 context 的 Adapter；Adapter 析构前置 null。
+    std::atomic<HyPahoMqttAdapter*> adapter{nullptr};
+    /// 注册时所在的会话代（不可变）。
     std::uint64_t generation = 0;
 };
 
@@ -86,6 +104,13 @@ public:
     bool writeTag(const std::string& tagPath, double value, std::string* error) override;
     bool observeTag(const std::string& tagPath, std::string* error) override;
 
+    // ── 真实回调包装入口（paho 注册与测试共用）──────────────────
+    // 从匿名 namespace 提到公开静态方法：测试可以“保存第一代 context 指针，
+    // 开启第二代后通过第一代 context 走真实回调路径”验证旧代丢弃，
+    // 而不是直接把 firstGen 整数传给 handler。
+    static void dispatchConnected(void* context, char* cause);
+    static void dispatchConnectionLost(void* context, char* cause);
+
     // ── 协议事件入口 ───────────────────────────────────────────
     // 由 paho 回调线程调用；单元测试亦可直接驱动，从而在没有 Broker 的
     // 情况下覆盖“消息到达 / 断线 / 协议错误”路径。
@@ -111,12 +136,14 @@ public:
     void handleProtocolError(std::uint64_t generation, const std::string& detail);
 
     // ── 测试钩子（生产不设置，无影响）─────────────────────────────
-    // 用于确定性并发测试：回调**通过接纳闸门后**、处理开始前调用
-    // onCallbackEntered；处理结束、离开闸门前调用 onCallbackLeaving。
-    // 测试借此用 latch/barrier 控制“回调已通过接纳但尚未完成”，
-    // 从而在不依赖概率的前提下验证 stop 等待与句柄安全。
+    // 用于确定性并发测试：
+    //   * onCallbackEntered / onCallbackLeaving —— 回调通过接纳闸门后/离开前；
+    //   * onCreateEntered —— start() 已在锁内占用 generation 并进入 Starting，
+    //     在调用 MQTTAsync_create 之前（锁外）调用；测试借此让 start 停在
+    //     “已占用代、尚未 create”，再并发执行 stop 验证取消语义。
     std::function<void()> onCallbackEntered;
     std::function<void()> onCallbackLeaving;
+    std::function<void()> onCreateEntered;
 
     /// 自动订阅执行次数（测试用）。false→true 转换才自增。
     std::size_t autoSubscribeRunCount() const { return m_autoSubscribeRuns.load(); }
@@ -126,6 +153,12 @@ public:
 
     /// 当前已进入、尚未退出的回调数（测试用）。
     std::uint64_t inflightCallbackCount() const;
+
+    /// 当前已登记、尚未归还的会话操作数（测试用）。
+    std::uint64_t inflightOperationCount() const;
+
+    /// 当前代的 CallbackContext 指针（测试用）。
+    const CallbackContext* currentContext() const;
 
     /// 会话生命周期。
     ///
@@ -146,12 +179,14 @@ public:
 private:
     // ── 回调接纳与代际同步（Issue #1188 P0-1）─────────────────────
     //
-    // 由 `m_sessionMutex` 保护的会话状态（句柄、代、回调接纳、活跃回调数）
-    // 是所有协议回调与 stop/failStart 之间的唯一同步点：
+    // 由 `m_sessionMutex` 保护的会话状态（句柄、代、回调接纳、活跃回调/操作数）
+    // 是所有协议回调、会话操作与 stop/failStart 之间的唯一同步点：
     //   * 回调进入：锁内校验 lifecycle != Stopped 且 generation == 当前代，
     //     通过后 in-flight++，随后在锁外执行处理（in-flight 保护句柄不被销毁）；
-    //   * stop/failStart：锁内关闭当前代（lifecycle=Stopped、++generation），
-    //     等待 in-flight 归零，之后才销毁句柄；
+    //   * 会话操作（subscribe/publish）：锁内验证并登记 operation-in-flight、
+    //     取得稳定句柄，锁外调用 Paho，结束后归还；
+    //   * stop/failStart：锁内关闭当前代（lifecycle=Stopped、++generation、
+    //     取消 m_startPending），等待回调与操作均归零，之后才销毁句柄；
     //   * 旧代回调（generation 不匹配）在锁内被直接丢弃，
     //     不可能 settle 或污染新一代 start。
     bool beginCallback(std::uint64_t generation);
@@ -167,17 +202,23 @@ private:
     Huayan::Messaging::HyEmbeddedBus* m_bus = nullptr;
     HyMqttAdapterConfig m_config;
 
-    /// 传给 paho 的上下文（含 generation）。由本对象持有。
-    CallbackContext m_callbackContext;
+    /// 每代独立 CallbackContext（generation 不可变；adapter 原子可失效）。
+    /// 生命周期覆盖对应 MQTTAsync handle 的销毁。
+    std::vector<std::unique_ptr<CallbackContext>> m_contexts;
 
-    /// 保护 m_handle / m_generation / m_inFlightCallbacks 及生命周期转换。
+    /// 保护 m_handle / m_generation / m_inFlightCallbacks / m_inFlightOperations
+    /// / m_startPending 及生命周期转换。
     mutable std::mutex m_sessionMutex;
     std::condition_variable m_sessionCv;
     std::uint64_t m_generation = 0;
     std::uint64_t m_inFlightCallbacks = 0;
+    std::uint64_t m_inFlightOperations = 0;
+    /// 本次 start operation 是否仍在进行（create/connect 完成前为 true）。
+    /// stop/failStart 置 false 以取消；create 返回后据此判断是否被取消。
+    bool m_startPending = false;
 
     /// paho MQTTAsync 句柄；以不透明指针持有，避免头文件泄漏协议类型。
-    /// 读写由 m_sessionMutex 保护；销毁前必须等待 in-flight 归零。
+    /// 读写由 m_sessionMutex 保护；销毁前必须等待回调与操作均归零。
     void* m_handle = nullptr;
 
     /// 会话生命周期闸门：Stopped 之后的迟到回调一律被丢弃。

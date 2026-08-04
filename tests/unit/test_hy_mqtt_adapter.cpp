@@ -150,6 +150,11 @@ private slots:
     void concurrentStopWaitsForInflightCallback();
     void decodeSourceStatusForcesExternalAuthority();
 
+    // ── Issue #1188 第二轮 Review：独立 CallbackContext / create 竞态 / 操作租约 ──
+    void staleContextPointerCallbackIsDropped();
+    void concurrentStopDuringCreateCancelsStart();
+    void diagnosticCallbackStopDoesNotDeadlock();
+
     // ── Issue #1188 §6：Sparkplug B 明确不支持 ────────────────
     void sparkplugTopicIsRejectedAsUnsupportedEncoding();
     void topicClassificationIsExplicit();
@@ -878,6 +883,159 @@ void TestHyMqttAdapter::decodeSourceStatusForcesExternalAuthority()
                                &status, &error));
     QCOMPARE(static_cast<int>(status.authority),
              static_cast<int>(HyRuntimeSourceAuthority::ExternalSource));
+}
+
+// ══════════════════════════════════════════════════════════════
+// Issue #1188 第二轮 Review：独立 CallbackContext / create 竞态 / 操作租约
+// ══════════════════════════════════════════════════════════════
+
+void TestHyMqttAdapter::staleContextPointerCallbackIsDropped()
+{
+    using Huayan::Adapters::Mqtt::CallbackContext;
+
+    HyEmbeddedBus bus;
+    RecordingListener listener;
+    bus.addListener(&listener);
+
+    HyPahoMqttAdapter adapter(&bus, unreachableConfig());
+
+    // 第一次 start：无 Broker 失败，但会创建独立的 gen1 CallbackContext。
+    std::string error;
+    QVERIFY(!adapter.start(&error));
+    const CallbackContext* ctx1 = adapter.currentContext();
+    QVERIFY2(ctx1 != nullptr, "每次 start 必须创建独立 CallbackContext");
+    const std::uint64_t gen1 = ctx1->generation;
+
+    // 第二次 start：打开新的 gen2（不可变 context，不覆盖 ctx1）。
+    // 注：start 失败后 failStart 会再递增一次代，因此“当前代”大于
+    // ctx2->generation；ctx2->generation 才是第二次 start 实际建立的代。
+    error.clear();
+    QVERIFY(!adapter.start(&error));
+    const CallbackContext* ctx2 = adapter.currentContext();
+    QVERIFY2(ctx2 != nullptr && ctx2 != ctx1, "第二代必须使用独立 CallbackContext");
+    const std::uint64_t gen2 = ctx2->generation;
+    QVERIFY2(gen2 > gen1, "每次 start 必须递增 generation");
+    QVERIFY2(adapter.currentGeneration() > gen2, "start 失败后 failStart 关闭当前代");
+
+    // 通过第一代 context 走**真实回调包装入口**（不是直接传 firstGen 整数）：
+    // 旧句柄迟到回调即使拿到 ctx1，也携带 gen1，必须被丢弃。
+    const std::size_t before = listener.messages.size();
+    HyPahoMqttAdapter::dispatchConnected(const_cast<CallbackContext*>(ctx1), nullptr);
+    HyPahoMqttAdapter::dispatchConnectionLost(
+        const_cast<CallbackContext*>(ctx1), const_cast<char*>("stale"));
+
+    QVERIFY2(!adapter.isConnected(), "旧 CallbackContext 回调不得改变连接状态");
+    QCOMPARE(adapter.autoSubscribeRunCount(), std::size_t(0));
+    QCOMPARE(listener.messages.size(), before);
+}
+
+void TestHyMqttAdapter::concurrentStopDuringCreateCancelsStart()
+{
+    HyEmbeddedBus bus;
+    RecordingListener listener;
+    bus.addListener(&listener);
+
+    HyPahoMqttAdapter adapter(&bus, unreachableConfig());
+
+    // 确定性并发：start 已占用 generation 并进入 Starting，但停在 create 之前。
+    std::mutex latchMutex;
+    std::condition_variable latchCv;
+    bool entered = false;
+    bool release = false;
+
+    adapter.onCreateEntered = [&] {
+        {
+            std::lock_guard<std::mutex> lock(latchMutex);
+            entered = true;
+        }
+        latchCv.notify_all();
+        std::unique_lock<std::mutex> lock(latchMutex);
+        latchCv.wait(lock, [&] { return release; });
+    };
+
+    std::string error;
+    bool started = true;
+    std::thread startThread([&] {
+        started = adapter.start(&error);
+    });
+
+    // 主线程等待 start 停在 create 前（已占用代、Starting）。
+    {
+        std::unique_lock<std::mutex> lock(latchMutex);
+        latchCv.wait(lock, [&] { return entered; });
+    }
+    QCOMPARE(adapter.lifecycle(), HyPahoMqttAdapter::Lifecycle::Starting);
+
+    // 并发 stop：取消本次 start generation，返回。
+    adapter.stop();
+    QCOMPARE(adapter.lifecycle(), HyPahoMqttAdapter::Lifecycle::Stopped);
+
+    // 释放 create：start 的 create 返回后锁内核对发现被取消，
+    // 必须销毁新建句柄、不注册回调、不 connect、start 明确失败。
+    {
+        std::lock_guard<std::mutex> lock(latchMutex);
+        release = true;
+    }
+    latchCv.notify_all();
+
+    startThread.join();
+
+    QVERIFY2(!started, "被 stop 取消的 start 必须失败");
+    QVERIFY(!error.empty());
+    QCOMPARE(adapter.lifecycle(), HyPahoMqttAdapter::Lifecycle::Stopped);
+    QVERIFY(!adapter.isConnected());
+    QCOMPARE(adapter.inflightCallbackCount(), std::uint64_t(0));
+    QCOMPARE(adapter.inflightOperationCount(), std::uint64_t(0));
+}
+
+void TestHyMqttAdapter::diagnosticCallbackStopDoesNotDeadlock()
+{
+    HyEmbeddedBus bus;
+
+    // listener 收到诊断（协议诊断发布）时触发 stop。
+    //
+    // 语义说明：stop() 的正确行为是“等待已进入回调退出后销毁句柄”，因此
+    // 在 **Adapter 回调线程内同步**调 stop 会自等待（固有语义，不是锁问题）。
+    // P1 要验证的是：诊断发布**不持会话锁**，listener 能正常进入并启动 stop；
+    // 这里让 listener 在收到诊断时**另起线程**执行 stop，验证：
+    //   1. 诊断发布路径不持锁（否则 stop 线程无法获得 m_sessionMutex）；
+    //   2. stop 正确等待回调 in-flight 归零，不访问已销毁句柄，不死锁。
+    struct StopOnDiagnosticListener final : public Huayan::Messaging::HyBusListener {
+        HyPahoMqttAdapter* adapter = nullptr;
+        std::atomic<bool> stopStarted{false};
+        std::thread stopThread;
+
+        ~StopOnDiagnosticListener() override
+        {
+            if (stopThread.joinable()) {
+                stopThread.join();
+            }
+        }
+
+        void onBusMessage(const Huayan::Messaging::HyBusMessage&) override
+        {
+            if (adapter != nullptr && !stopStarted.exchange(true)) {
+                stopThread = std::thread([this] { adapter->stop(); });
+            }
+        }
+    };
+    StopOnDiagnosticListener listener;
+    bus.addListener(&listener);
+
+    HyPahoMqttAdapter adapter(&bus, unreachableConfig());
+    listener.adapter = &adapter;
+
+    // 触发协议诊断（publishDiagnostic → listener 起 stop 线程）。
+    adapter.handleProtocolError(adapter.currentGeneration(), "boom");
+
+    // handleProtocolError 返回后回调已结束；stop 线程应已拿到锁并完成销毁。
+    if (listener.stopThread.joinable()) {
+        listener.stopThread.join();
+    }
+    QVERIFY2(listener.stopStarted.load(), "listener 必须收到诊断并触发 stop");
+    QVERIFY(!adapter.isConnected());
+    QCOMPARE(adapter.lifecycle(), HyPahoMqttAdapter::Lifecycle::Stopped);
+    QCOMPARE(adapter.inflightCallbackCount(), std::uint64_t(0));
 }
 
 QTEST_GUILESS_MAIN(TestHyMqttAdapter)
