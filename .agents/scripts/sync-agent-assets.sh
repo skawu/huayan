@@ -1,24 +1,11 @@
 #!/usr/bin/env bash
-# Huayan AI Agent 资产同步脚本（Unix）
-# 从 .agents/（规范源）单向往工具专用目录复制。
+# Thin Unix wrapper for the canonical offline adapter sync implementation.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-AGENTS="$ROOT/.agents"
+PYTHON_BIN="${PYTHON:-python3}"
 
-echo "[sync-agent-assets] 正在同步 .agents/ -> 工具兼容目录..."
+if [ "$#" -eq 0 ]; then
+  set -- --check
+fi
 
-for tool_dir in ".opencode" ".claude"; do
-  if [ -d "$ROOT/$tool_dir" ]; then
-    for skill_dir in "$AGENTS/skills"/*/; do
-      skill_name="$(basename "$skill_dir")"
-      target="$ROOT/$tool_dir/skills/$skill_name/SKILL.md"
-      if [ ! -f "$target" ]; then
-        mkdir -p "$(dirname "$target")"
-        cp "$skill_dir/SKILL.md" "$target"
-        echo "  [复制] $target"
-      fi
-    done
-  fi
-done
-
-echo "[sync-agent-assets] 完成。.agents/ 是规范源。"
+exec "$PYTHON_BIN" "$ROOT/.agents/scripts/sync_agent_assets.py" --repo-root "$ROOT" "$@"
