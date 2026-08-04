@@ -124,7 +124,15 @@ def check_registry(root: Path) -> CheckResult:
     except (OSError, json.JSONDecodeError) as exc:
         return CheckResult(False, ".agents/registry.json", f"invalid - {exc}", True)
 
-    routes = data.get("task_routes") if isinstance(data, dict) else None
+    if not isinstance(data, dict):
+        return CheckResult(
+            False,
+            ".agents/registry.json",
+            "invalid - registry root must be a JSON object",
+            True,
+        )
+
+    routes = data.get("task_routes")
     if data.get("schema_version") != 2 or not isinstance(routes, list) or not routes:
         return CheckResult(
             False,
