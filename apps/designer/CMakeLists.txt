@@ -216,6 +216,20 @@ if(HUAYAN_BUILD_TESTS)
         COMMAND HuayanDesignerShellEvidence
                 "$<TARGET_FILE_DIR:HuayanDesignerShellEvidence>/designer-at02-shell-1920x1080.png"
         WORKING_DIRECTORY "${_ds_test_src}")
+    # 记录当前 git Head 供视觉证据 manifest 溯源（配置期读取，失败则留空）。
+    find_package(Git QUIET)
+    if(NOT GIT_EXECUTABLE)
+        set(GIT_EXECUTABLE "git")
+    endif()
+    execute_process(
+        COMMAND "${GIT_EXECUTABLE}" rev-parse HEAD
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        OUTPUT_VARIABLE _at02_evidence_head
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET)
+    if(NOT _at02_evidence_head)
+        set(_at02_evidence_head "unknown")
+    endif()
     set_tests_properties(Designer.Shell.Evidence PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;AT02_EVIDENCE_HEAD=${_at02_evidence_head}")
 endif()
