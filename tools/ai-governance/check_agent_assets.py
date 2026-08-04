@@ -84,7 +84,6 @@ def build_map(
         return {}
     result: dict[str, dict[str, Any]] = {}
     paths: set[str] = set()
-    valid_statuses = set(data.get("status_values", []))
     for index, entry in enumerate(entries):
         where = f"{group}[{index}]"
         if not isinstance(entry, dict):
@@ -105,7 +104,7 @@ def build_map(
             paths.add(path)
             if not nonempty_file(repo / path):
                 errors.append(f"registered {group} path missing or empty: {path}")
-        if status not in valid_statuses:
+        if status not in statuses:
             errors.append(f"{where} has unknown status: {status}")
     return result
 
@@ -157,8 +156,16 @@ def validate(repo: Path, data: dict[str, Any]) -> list[str]:
         errors.append("registry schema_version must be 2")
 
     status = data.get("status_values")
-    if not isinstance(status, list) or not status or len(status) != len(set(status)):
-        errors.append("status_values must be a non-empty unique list")
+    if (
+        not isinstance(status, list)
+        or not status
+        or not all(isinstance(item, str) and item.strip() for item in status)
+        or len(status) != len(set(status))
+    ):
+        errors.append("status_values must be a non-empty unique string list")
+        status_set = {item for item in status or [] if isinstance(item, str)} if isinstance(status, list) else set()
+    else:
+        status_set = set(status)
 
     authority = data.get("authority")
     if not isinstance(authority, dict):
@@ -173,13 +180,13 @@ def validate(repo: Path, data: dict[str, Any]) -> list[str]:
         if not strings(authority.get("machine_facts")):
             errors.append("authority.machine_facts must be a non-empty string list")
 
-    rules = build_map(repo, data, "rules", RULE_OK, errors)
-    skills = build_map(repo, data, "skills", SKILL_OK, errors)
+    rules = build_map(repo, data, "rules", status_set, errors)
+    skills = build_map(repo, data, "skills", status_set, errors)
 
     actual_rules = {p.relative_to(repo).as_posix() for p in (repo / ".agents/rules").glob("*.md") if p.is_file()}
     actual_skills = {p.relative_to(repo).as_posix() for p in (repo / ".agents/skills").glob("*/SKILL.md") if p.is_file()}
-    registered_rules = {entry.get("path") for entry in rules.values()}
-    registered_skills = {entry.get("path") for entry in skills.values()}
+    registered_rules = {entry.get("path") for entry in rules.values() if isinstance(entry.get("path"), str)}
+    registered_skills = {entry.get("path") for entry in skills.values() if isinstance(entry.get("path"), str)}
     for path in sorted(actual_rules - registered_rules):
         errors.append(f"unregistered rule: {path}")
     for path in sorted(registered_rules - actual_rules):
@@ -307,7 +314,7 @@ def validate(repo: Path, data: dict[str, Any]) -> list[str]:
         errors.append("adapters must be a list")
     else:
         seen: set[str] = set()
-        valid_statuses = set(data.get("status_values", []))
+        valid_statuses = status_set
         for index, entry in enumerate(adapters):
             if not isinstance(entry, dict):
                 errors.append(f"adapters[{index}] must be an object")
