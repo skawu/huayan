@@ -7,18 +7,9 @@ on:
       - "AGENTS.md"
       - ".agents/**"
       - "tools/ai-governance/**"
-      - ".github/ISSUE_TEMPLATE/dev_task.yml"
+      - ".github/ISSUE_TEMPLATE/**"
       - ".github/workflows/ai-governance-smoke.yml"
   workflow_dispatch:
-    inputs:
-      strict:
-        description: "Run Agent asset checks in strict mode"
-        required: true
-        default: "false"
-        type: choice
-        options:
-          - "false"
-          - "true"
 
 permissions:
   contents: read
@@ -32,47 +23,97 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Show Python version
-        shell: bash
         run: python --version
 
-      - name: Run text encoding check
-        shell: bash
-        run: |
-          set -euo pipefail
-          python tools/ai-governance/check_text_encoding.py \
-            AGENTS.md \
-            .agents/README.md \
-            .agents/registry.json \
-            .agents/rules/ai-collaboration.md \
-            .agents/rules/autonomous-execution.md \
-            .agents/rules/git-review-rules.md \
-            .agents/rules/qt-cmake-qml-rules.md \
-            .agents/rules/security-rules.md \
-            .agents/memory/README.md \
-            .github/ISSUE_TEMPLATE/dev_task.yml \
-            tools/ai-governance/check_agent_assets.py \
-            tools/ai-governance/check_local_ai_tooling.py \
-            tools/ai-governance/check_pr_writeback.py \
-            tools/ai-governance/check_atomic_issue.py
+      - name: Run governance unit and negative-fixture tests
+        id: tests
+        continue-on-error: true
+        run: python -m unittest discover -s tools/ai-governance/tests -p "test_*.py"
 
-      - name: Run Registry and Agent asset check
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.strict }}" == "true" ]]; then
-            python tools/ai-governance/check_agent_assets.py --strict
-          else
-            python tools/ai-governance/check_agent_assets.py
-          fi
+      - name: Check text encoding
+        id: encoding
+        if: always()
+        continue-on-error: true
+        run: python tools/ai-governance/check_text_encoding.py
 
-      - name: Run local Coding Agent readiness check
-        shell: bash
-        run: |
-          set -euo pipefail
-          python tools/ai-governance/check_local_ai_tooling.py
+      - name: Check Registry and asset closure
+        id: assets
+        if: always()
+        continue-on-error: true
+        run: python tools/ai-governance/check_agent_assets.py --strict
 
-      - name: Run PR write-back template check
-        shell: bash
+      - name: Check active references
+        id: references
+        if: always()
+        continue-on-error: true
+        run: python tools/ai-governance/check_agent_references.py
+
+      - name: Check Skill lifecycle format
+        id: skills
+        if: always()
+        continue-on-error: true
+        run: python tools/ai-governance/check_agent_skill_format.py
+
+      - name: Check task route policies
+        id: routes
+        if: always()
+        continue-on-error: true
+        run: python tools/ai-governance/check_agent_routes.py
+
+      - name: Check command freshness
+        id: commands
+        if: always()
+        continue-on-error: true
+        run: python tools/ai-governance/check_agent_command_freshness.py
+
+      - name: Check tool neutrality
+        id: neutrality
+        if: always()
+        continue-on-error: true
+        run: python tools/ai-governance/check_agent_tool_neutrality.py
+
+      - name: Check shared memory boundaries
+        id: memory
+        if: always()
+        continue-on-error: true
+        run: python tools/ai-governance/check_agent_memory.py
+
+      - name: Check PR write-back template
+        id: pr_template
+        if: always()
+        continue-on-error: true
+        run: python tools/ai-governance/check_pr_writeback.py --template
+
+      - name: Fail closed when any governance check failed
+        if: always()
+        env:
+          TESTS: ${{ steps.tests.outcome }}
+          ENCODING: ${{ steps.encoding.outcome }}
+          ASSETS: ${{ steps.assets.outcome }}
+          REFERENCES: ${{ steps.references.outcome }}
+          SKILLS: ${{ steps.skills.outcome }}
+          ROUTES: ${{ steps.routes.outcome }}
+          COMMANDS: ${{ steps.commands.outcome }}
+          NEUTRALITY: ${{ steps.neutrality.outcome }}
+          MEMORY: ${{ steps.memory.outcome }}
+          PR_TEMPLATE: ${{ steps.pr_template.outcome }}
         run: |
           set -euo pipefail
-          python tools/ai-governance/check_pr_writeback.py
+          failed=0
+          for item in \
+            "tests=$TESTS" \
+            "encoding=$ENCODING" \
+            "assets=$ASSETS" \
+            "references=$REFERENCES" \
+            "skills=$SKILLS" \
+            "routes=$ROUTES" \
+            "commands=$COMMANDS" \
+            "neutrality=$NEUTRALITY" \
+            "memory=$MEMORY" \
+            "pr_template=$PR_TEMPLATE"; do
+            echo "$item"
+            if [[ "${item#*=}" != "success" ]]; then
+              failed=1
+            fi
+          done
+          exit "$failed"
