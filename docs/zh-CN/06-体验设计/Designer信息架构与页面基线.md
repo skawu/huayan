@@ -14,16 +14,16 @@ product_baseline: all
 owner: ux-owner
 reviewers: [product-owner, architecture-owner, software-design-owner, qa-owner]
 approver: project-owner
-approved_on: 2026-08-03
-effective_on: 2026-08-03
-last_reviewed: 2026-08-03
-review_due: 2027-01-30
+approved_on: 2026-08-04
+effective_on: 2026-08-04
+last_reviewed: 2026-08-04
+review_due: 2027-02-04
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: null
 source_commit: null
 supersedes: []
-trace_links: ["#930", "#1151", "#1209", "#1216"]
+trace_links: ["#930", "#1151", "#1209"]
 generated_from: null
 ---
 
@@ -36,7 +36,7 @@ generated_from: null
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 体验设计负责人 | 项目负责人 | 2026-08-03 | 2026-08-03 |
+| 体验设计负责人 | 项目负责人 | 2026-08-04 | 2026-08-04 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -64,12 +64,12 @@ generated_from: null
 | 1 | 项目 | 工程入口、创建、导入、驾驶舱、结构导航与设置 | P01–P06 |
 | 2 | 模型 | 模型浏览、定义与实例配置 | P07–P09 |
 | 3 | 画面 | 页面、画布及组件/图元资产编排 | P10–P12 |
-| 4 | 数据 | 数据源、Tag/点位映射与 Binding | P13–P15 |
-| 5 | 逻辑 | 动作、规则、告警、历史与趋势策略 | P16–P18 |
-| 6 | 运行配置 | 校验、问题定位、预览仿真与在线诊断 | P19–P21 |
+| 4 | 数据 | 数据源、Tag/点位导入、映射和质量 | P13–P14 |
+| 5 | 逻辑 | Binding、Action、事件、条件与规则编排 | P15–P16 |
+| 6 | 运行配置 | 告警、历史、趋势、校验、问题定位、预览仿真与在线诊断 | P17–P21 |
 | 7 | 发布 | 部署目标、发布配置、构建与证据 | P22–P23 |
 
-七个工作区承载九个功能域，不要求功能域与工作区一一对应。首次配置和缺口修复可以使用八阶段引导；引导完成后必须回归七工作区，不得把 Designer 永久实现为线性向导。
+七个工作区承载九个功能域，不要求功能域与工作区一一对应。Binding 与 Action 共享对象选择、调试和受控写入上下文，因此进入“逻辑”工作区；Alarm、History 与 Trend 共享运行规则和时间语义，因此进入“运行配置”工作区。首次配置和缺口修复可以使用八阶段引导；引导完成后必须回归七工作区，不得把 Designer 永久实现为线性向导。
 
 ## 二十三个主页面
 
@@ -97,7 +97,7 @@ generated_from: null
 | P20 | 预览与仿真 | 从固定、已验证的工程修订投影启动隔离预览或仿真；该投影不是生产 RuntimeSnapshot |
 | P21 | 在线诊断 | 通过 Runtime Backend 执行只读诊断、差异查看和受控操作 |
 | P22 | 部署目标与发布配置 | 选择部署目标、锁定依赖并配置发布参数 |
-| P23 | 构建、发布与证据 | 发起 Release Baseline、RuntimeSnapshot、RuntimePackage 构建任务并呈现校验、失败、部署准备和审计证据 |
+| P23 | 构建、发布与证据 | 发起 Release Baseline、RuntimeSnapshot、RuntimePackage 构建任务并呈现校验、制品、失败、部署准备和审计证据 |
 
 ## 页面、用例与实现映射
 
@@ -144,12 +144,12 @@ G2/G3 Owner Gate 已通过的交互原型是 Designer 应用壳和连续工程�
 - [设计系统](设计系统.md)
 - [Designer 架构](../04-系统架构/Designer架构.md)
 - [Designer 核心详细设计](../05-软件设计/Designer核心详细设计.md)
-- GitHub Issue #930、#1151
+- GitHub Issue #930、#1151、#1209、#1216
 
 ## 修订记录
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
-| 1.2 | 2026-08-03 | 区分预览工程修订投影与生产 RuntimeSnapshot/RuntimePackage | 体验设计负责人 | 项目负责人 |
+| 1.2 | 2026-08-04 | 按 G1–G6 冻结基线恢复 Binding/Action 与 Alarm/History/Trend 的工作区归属，并区分预览工程修订投影与生产 RuntimeSnapshot/RuntimePackage | 体验设计负责人 | 项目负责人 |
 | 1.1 | 2026-07-30 | 登记 G2/G3 固定原型版本与三张持久静态验收参考 | 体验设计负责人 | 项目负责人 |
 | 1.0 | 2026-07-30 | 将已批准的七工作区、23 页面及其稳定实现投影恢复为正式 canonical 基线 | 体验设计负责人 | 项目负责人 |
