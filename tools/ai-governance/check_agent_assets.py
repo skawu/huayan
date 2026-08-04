@@ -15,9 +15,11 @@ REQUIRED_PATHS = [
     ".agents/templates/PR_TEMPLATE.md",
     ".agents/templates/issue-intake.md",
     ".agents/templates/atomic-task-plan.md",
+    ".agents/templates/openspec-change.md",
     ".agents/templates/pr-writeback.md",
     ".agents/templates/review-evidence.md",
     ".agents/skills/atomic-task-gate/SKILL.md",
+    ".agents/external/external-skill-references.md",
     "tools/ai-governance/check_text_encoding.py",
     "tools/ai-governance/check_agent_assets.py",
     "tools/ai-governance/check_pr_writeback.py",
@@ -65,6 +67,13 @@ def discover_asset_files(root: Path, directory: str, filename: str) -> set[str]:
         for path in sorted(asset_root.glob(f"*/{filename}"))
         if path.is_file()
     }
+
+
+def file_is_nonempty(path: Path) -> bool:
+    try:
+        return bool(path.read_text(encoding="utf-8-sig").strip())
+    except (OSError, UnicodeError):
+        return False
 
 
 def validate_registry(root: Path, registry: dict[str, Any]) -> list[str]:
@@ -122,8 +131,11 @@ def validate_registry(root: Path, registry: dict[str, Any]) -> list[str]:
                 if path_text in seen_paths:
                     errors.append(f"duplicate {group} path: {path_text}")
                 seen_paths.add(path_text)
-                if not (root / path_text).is_file():
+                asset_path = root / path_text
+                if not asset_path.is_file():
                     errors.append(f"registered {group} path missing: {path_text}")
+                elif not file_is_nonempty(asset_path):
+                    errors.append(f"registered {group} path empty or unreadable: {path_text}")
 
             if status not in status_set:
                 errors.append(f"{location} has unknown status: {status}")
@@ -254,8 +266,11 @@ def main() -> int:
     print("# Huayan Agent Assets Check")
     for path_text in REQUIRED_PATHS:
         path = root / path_text
-        if path.is_file():
+        if path.is_file() and file_is_nonempty(path):
             print(f"[OK] {path_text}")
+        elif path.is_file():
+            print(f"[EMPTY] {path_text}")
+            errors.append(f"required path empty or unreadable: {path_text}")
         else:
             print(f"[MISSING] {path_text}")
             errors.append(f"required path missing: {path_text}")
