@@ -26,7 +26,7 @@
 - `skills/` 不是任务事实源，不得绕过 GitHub Issue/PR。
 - `commands/` 不得隐式更换技术栈、工具链或安全边界。
 - `external/` 只保存评估和适配信息，不代表默认启用。
-- `memory/` 是项目级事实的**权威副本**，跨 Agent 共享且纳入 Git 版本治理；其治理规范见 `.agents/memory/README.md`。与 IDE 私有记忆 `.codebuddy/memory/`（瞬态、不版本化）不同：本目录只承载整合后的精炼持久事实，禁止堆积每日日志，禁止同事实多处复制（Single Source of Truth，见 `.agents/memory/index.md`）。CodeBuddy 仍只写 `.codebuddy/memory/`，整合时由 Agent 将其精华并入本目录。
+- `memory/` 是项目级事实的**权威副本**，跨 Agent 共享且纳入 Git 版本治理；其治理规范见 `.agents/memory/README.md`。与任意 Coding Agent 的私有瞬态记忆（不版本化、不在本仓库）不同：本目录只承载整合后的精炼持久事实，禁止堆积每日日志，禁止同事实多处复制（Single Source of Truth，见 `.agents/memory/index.md`）。本目录刻意不绑定任何特定 Coding Agent。
 - `tools/docs/rules.json` 登记的已下线路径禁止恢复；历史内容由 Git/GitHub 追踪，不属于当前阅读链。
 
 ## 读取规则

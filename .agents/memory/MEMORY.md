@@ -6,7 +6,7 @@
 ## 速查（最热事实）
 
 - 项目定位：模型驱动工业应用平台（禁用 "SCADA/HMI 为其展示形态之一"）。
-- git 纪律：不在 main 直推；一分支一原子变更；清理临时文件保留 `.codebuddy/`/`.codegraph/`/`build/`/`services/*/config/`。
+- git 纪律：不在 main 直推；一分支一原子变更；清理临时文件保留 IDE 私有数据目录及 `.codegraph/`/`build/`/`services/*/config/`。
 - 构建基线：Qt6 `C:\Qt\6.8.3\msvc2022_64` + Ninja `C:\Qt\Tools\Ninja` + CMake 3.30.5；`-DHUAYAN_BUILD_REALTIME=OFF -DHUAYAN_BUILD_MQTT=ON -DFETCHCONTENT_SOURCE_DIR_SPDLOG=<repo>/dependence/spdlog`。
 - 编译质量：非第三方 warning/error 必须为 0。
 - 执行护栏：命令硬上限 300s、禁自建临时脚本、LFS/partial-clone 挂起须用索引级管线或代理环境变量绕过。
