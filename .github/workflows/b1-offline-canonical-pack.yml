@@ -1,0 +1,90 @@
+name: Build B1 Offline Canonical Pack
+
+on:
+  push:
+    branches:
+      - docs/b1-offline-canonical-pack
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build offline package
+        shell: bash
+        run: |
+          set -euo pipefail
+          PACK="Huayan_B1_Canonical_Pack"
+          rm -rf "$PACK" "${PACK}.zip"
+          mkdir -p "$PACK"
+
+          cp -a AGENTS.md "$PACK/"
+          cp -a .agents "$PACK/"
+          mkdir -p "$PACK/docs"
+          cp -a docs/README.md docs/manifest.yaml "$PACK/docs/"
+          cp -a docs/zh-CN "$PACK/docs/"
+
+          cat > "$PACK/PACK-README.md" <<'EOF'
+          # Huayan B1 离线 canonical 学习包
+
+          本包用于 HY-OD-002 的 B1 canonical 交叉验证。
+
+          ## 阅读顺序
+
+          1. `AGENTS.md`
+          2. `.agents/README.md`
+          3. `docs/README.md`
+          4. `docs/zh-CN/README.md`
+          5. `docs/manifest.yaml`
+          6. 按 `docs/zh-CN/README.md` 和 manifest 登记的正式阅读路径学习。
+
+          ## 事实源规则
+
+          - `docs/zh-CN/` 是中文唯一人类可读 canonical 事实源。
+          - `docs/manifest.yaml` 决定稳定主题、文档编号、路径和生命周期。
+          - 本包不包含历史聊天、Issue 审查答案或人工标准答案。
+          - 本包内容必须与 `SOURCE_COMMIT.txt` 标识的仓库提交一起使用。
+          - HY-OD-002 仍作为外部待验证候选单独提供，不在本包内伪装为 canonical 文档。
+
+          ## B1 目标
+
+          独立比较 HY-OD-002 与正式文档体系，重点检查：
+
+          - 产品定位与非目标；
+          - Industrial Application Definition / Instance；
+          - ProjectDocument、工程修订、发布与运行事实链；
+          - Release Baseline、RuntimeSnapshot、RuntimePackage 与“工业应用包”术语；
+          - Designer、Runtime、业务逻辑引擎和 Adapter 边界；
+          - 本体与语义知识模型定位；
+          - current、target、transition、candidate 和 version-bound；
+          - 文档生命周期、事实源优先级与冲突处理。
+
+          学习期间不得读取 #1209、#1220、#1223 的评分和审查结论。
+          EOF
+
+          git rev-parse HEAD > "$PACK/SOURCE_COMMIT.txt"
+          printf '%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$PACK/BUILT_AT_UTC.txt"
+
+          (
+            cd "$PACK"
+            find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+          )
+
+          zip -qr "${PACK}.zip" "$PACK"
+          sha256sum "${PACK}.zip" > "${PACK}.zip.sha256"
+
+      - name: Upload canonical pack
+        uses: actions/upload-artifact@v4
+        with:
+          name: Huayan_B1_Canonical_Pack
+          path: |
+            Huayan_B1_Canonical_Pack.zip
+            Huayan_B1_Canonical_Pack.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
