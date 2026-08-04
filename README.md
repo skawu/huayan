@@ -64,7 +64,9 @@ schemas/*
 
 ## 从源码构建
 
-构建以 [统一构建使用指南](docs/zh-CN/07-开发指南/统一构建使用指南.md) 和统一编排器为正式入口：
+构建以 [统一构建使用指南](docs/zh-CN/07-开发指南/统一构建使用指南.md) 为准。唯一构建链是
+`build.cmd` / `build.sh` → CMake Script Mode → CMakePresets → CMake/CTest/CPack，
+不依赖 Python、PowerShell 或任何第三方包管理器：
 
 ```bash
 git clone --recursive https://github.com/skawu/huayan.git
@@ -76,12 +78,17 @@ build.cmd dev
 build.cmd verify
 
 # Linux / macOS
-python3 tools/build/huayan_build.py doctor
-python3 tools/build/huayan_build.py dev
-python3 tools/build/huayan_build.py verify
+./build.sh doctor
+./build.sh dev
+./build.sh verify
 ```
 
-直接 CMake/Ninja/CTest 只用于受控兼容和问题定位，不是新的正式构建入口。
+两个入口是同一套 CMake 脚本的平台外壳，命令与选项完全一致。常用选项包括
+`--scope`（backend-local / designer / runtime-minimal / desktop-core /
+gateway-dev / full-platform）、`--config`、`--platform`，详见 `build.sh help`。
+
+直接使用 CMakePresets 或裸 CMake/Ninja/CTest 仍然可行（Presets 是公开的，便于 IDE 集成
+与问题定位）；入口脚本在其之上提供环境体检、分层测试、安装树与制品校验的编排。
 
 ## 应用入口
 

@@ -1,7 +1,7 @@
 {
   "$schema": "dependencies.lock.schema.json",
   "schemaVersion": "1.0",
-  "generatedBy": "huayan_build dependency lock",
+  "generatedBy": "huayan dependency lock",
   "policy": "offline",
   "dependencies": [
     {
@@ -11,7 +11,7 @@
       "required": true,
       "localDir": "libmodbus",
       "sourceType": "submodule",
-      "license": "LGPL-2.1+",
+      "license": "LGPL-2.1-or-later",
       "scopes": [
         "desktop-core",
         "full-platform"
@@ -21,7 +21,7 @@
     {
       "name": "spdlog",
       "commit": "79524ddd08a4ec981b7fea76afd08ee05f83755d",
-      "version": "",
+      "version": "v1.17.0",
       "required": true,
       "localDir": "spdlog",
       "sourceType": "submodule",
@@ -43,8 +43,9 @@
       "required": true,
       "localDir": "paho.mqtt.c",
       "sourceType": "submodule",
-      "license": "EPL-2.0/EDL-1.0",
+      "license": "EPL-2.0 OR EDL-1.0",
       "scopes": [
+        "runtime-minimal",
         "desktop-core",
         "full-platform"
       ],

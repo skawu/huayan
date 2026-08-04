@@ -13,6 +13,69 @@
 # paths below use `CMAKE_SOURCE_DIR` (the top-level project) on purpose.
 # ============================================================================
 
+# ── Huayan 目标安装规则（#1194：从根 CMakeLists 迁入，去掉 Qt 门槛）────────
+#
+# 这些规则原先写在根 CMakeLists 末尾，并整体包在 if(HUAYAN_BUILD_CORE) 里。
+# HUAYAN_BUILD_CORE 表达的是「构建 Qt 界面目标」，把它当作安装开关会导致所有
+# 标准 C++ Scope 的产物根本不进安装树：例如 gateway-dev 会构建出
+# libhy_gateway.so 却只安装 examples/，打出来的包不含任何产品二进制。
+#
+# 正确做法是让安装列表与 Scope 解耦：下面每一项都用 if(TARGET) 守卫，
+# 当前 Scope 没构建的目标自动跳过，因此同一份规则对六个 Scope 都成立。
+# 安装树是否真的拿到了 Scope 声明的产物，由 install-smoke 按
+# cmake/scope-targets.cmake 的 target truth 反查（见 HuayanSmoke.cmake）。
+#
+# 动态优先策略下运行期依赖分散在多个动态库，统一装进 bin/ 便于同目录加载。
+# header-only 库（spdlog / rapidjson）无产物，无需安装；
+# libmodbus 由 cmake/dependencies/LibModbus.cmake 自行安装；
+# 各 hy-service-* 可执行在自己的 CMakeLists 中安装（target 规则就近维护）。
+
+set(_huayan_install_libraries
+    HuayanShared
+    HuayanUiBridge
+    huayan_iec61499_model
+    huayan_rustfs_interface
+    hy_adapters
+    hy_binding
+    hy_gateway
+    hy_gateway_core
+    modbus
+    hy_messaging
+    hy_project_model
+    hy_tags
+)
+foreach(_t IN LISTS _huayan_install_libraries)
+    if(TARGET ${_t})
+        # INTERFACE 库（如 hy_gateway_core）不产出文件，install(TARGETS) 对其
+        # 没有意义，跳过以免留下空规则。
+        get_target_property(_huayan_type ${_t} TYPE)
+        if(NOT _huayan_type STREQUAL "INTERFACE_LIBRARY")
+            install(TARGETS ${_t}
+                RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+                LIBRARY DESTINATION ${CMAKE_INSTALL_BINDIR}
+                ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+            )
+        endif()
+    endif()
+endforeach()
+
+# Qt 界面可执行（非 Qt Scope 下这些 target 不存在，自动跳过）。
+foreach(_t HuayanDesigner HuayanPrototypeReview HuayanRuntime)
+    if(TARGET ${_t})
+        install(TARGETS ${_t} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    endif()
+endforeach()
+
+# 第三方共享库（动态优先：open62541 / paho.mqtt.c 已翻为 SHARED）。
+foreach(_t open62541 paho-mqtt3c)
+    if(TARGET ${_t})
+        install(TARGETS ${_t}
+            RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+            LIBRARY DESTINATION ${CMAKE_INSTALL_BINDIR}
+        )
+    endif()
+endforeach()
+
 # ── Windows Qt Quick deploy libraries (official Qt, guarded by HUAYAN_HAS_QT) ──
 # The per-app windeployqt step (qt_generate_deploy_script, see QtDeploy.cmake)
 # already copies the Qt runtime. This explicit list covers the Quick style

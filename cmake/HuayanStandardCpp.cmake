@@ -3,13 +3,13 @@
 # Targets whose SOURCE_DIR is under any HUAYAN_STDCPP_ROOTS must remain pure
 # standard C++: they must never depend (directly or transitively) on Qt. This
 # module hosts the authoritative root list (mirroring the boundary baseline in
-# tools/architecture/boundaries.json and tools/build/huayan_build/boundary.py)
-# and the helpers consumed by HuayanQtPolicy.cmake.
+# tools/architecture/boundaries.json) and the helpers consumed by
+# HuayanQtPolicy.cmake.
 
 include_guard(GLOBAL)
 
 # Source roots that must remain Qt-free. Kept in sync with the static boundary
-# gate (tools/build/huayan_build/boundary.py + tools/architecture/boundaries.json)
+# gate (cmake/scripts/HuayanVerify.cmake + tools/architecture/boundaries.json)
 # so the configure-time check and the source-tree scan agree.
 set(HUAYAN_STDCPP_ROOTS
     "src/foundation"
@@ -30,8 +30,8 @@ set(HUAYAN_STDCPP_ROOTS
     CACHE INTERNAL "Source roots that must remain pure standard C++ (no Qt)")
 
 # Roots that live *under* a HUAYAN_STDCPP_ROOTS entry but are legitimately
-# Qt-bearing. These mirror the `qt_legacy_exceptions` list in
-# tools/build/huayan_build/boundary.py so both gates exempt the same paths.
+# Qt-bearing. These mirror the `qt_legacy_exceptions` list consumed by
+# cmake/scripts/HuayanVerify.cmake so both gates exempt the same paths.
 # `src/storage/rustfs` is a Qt-backed object-storage adapter (QFile/QDir) that
 # lives under the otherwise std-C++ `src/storage` root.
 set(HUAYAN_STDCPP_ROOT_EXCEPTIONS
