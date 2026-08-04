@@ -18,6 +18,7 @@
 ├── templates/   Issue、PR、计划和验证模板
 ├── examples/    使用示例
 ├── external/    外部 Skill/Plugin 评估记录
+├── memory/      跨 Agent 共享、纳入版本治理的长期记忆层
 └── scripts/     兼容与同步脚本
 ```
 
@@ -25,6 +26,7 @@
 - `skills/` 不是任务事实源，不得绕过 GitHub Issue/PR。
 - `commands/` 不得隐式更换技术栈、工具链或安全边界。
 - `external/` 只保存评估和适配信息，不代表默认启用。
+- `memory/` 是项目级事实的**权威副本**，跨 Agent 共享且纳入 Git 版本治理；其治理规范见 `.agents/memory/README.md`。与 IDE 私有记忆 `.codebuddy/memory/`（瞬态、不版本化）不同：本目录只承载整合后的精炼持久事实，禁止堆积每日日志，禁止同事实多处复制（Single Source of Truth，见 `.agents/memory/index.md`）。CodeBuddy 仍只写 `.codebuddy/memory/`，整合时由 Agent 将其精华并入本目录。
 - `tools/docs/rules.json` 登记的已下线路径禁止恢复；历史内容由 Git/GitHub 追踪，不属于当前阅读链。
 
 ## 读取规则
