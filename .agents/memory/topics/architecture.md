@@ -1,28 +1,36 @@
-# 架构与依赖
+# 架构与实现事实导航
 
-> 稳定架构事实。最后更新：2026-08-04（自既有瞬态记忆整合迁入）
+> lifecycle: active-derived  
+> source_type: effective architecture / machine facts  
+> source_ref: `docs/zh-CN/04-系统架构/ADR/ADR-HY-007-服务能力与成熟度目录.md`、`services/CMakeLists.txt`、Schema/代码/CMake/测试  
+> reviewed_on: 2026-08-04
 
-## 服务与模块
+本文件不保存第二份服务清单、依赖目录、链接策略、配置加载器或 Schema 行为正文。
 
-- 13 个 hy-service-* 微服务。
-- Designer V0.1 离线优先，C++ 桥接层嵌入 ProjectRepository + AssetRepository。
+## 读取顺序
 
-## 第三方依赖（dependence/ 5 子模块）
+1. 产品、模型、架构和部署语义：读取当前已生效产品/需求/模型文档与 ADR；
+2. 服务目标、部署单元和成熟度：读取 ADR-HY-007；
+3. 当前 build-integrated 服务：读取 `services/CMakeLists.txt` 和当前 Scope/CMake；
+4. 字段、接口和实现行为：读取 Schema、代码和测试；
+5. 动态实现进度、缺陷和验证：读取当前 GitHub Issue/PR。
 
-- libmodbus / spdlog / paho.mqtt.c / open62541 client / rapidjson（JSON 统一 rapidjson）。
+## 事实边界
 
-## 链接策略（动态优先，PR #967）
+- “目标部署单元”“已进入 CMake”“已实现”“已验证”“可交付”是不同状态，不得用服务数量摘要互相替代；
+- Designer、Runtime、服务、ProjectDocument、数据和发布边界不得从旧 PR、memory 或局部代码推导；
+- 第三方依赖的实际来源、版本、构建方式和许可证由当前 submodule/wrapper/CMake/SBOM/许可证证据所有；
+- 链接策略、export 宏、配置加载器和 Schema 支持范围以当前代码/CMake/测试为准；
+- 机器事实与有效架构互斥时，列出冲突并进入 Owner/Architecture 裁决，不用 memory 选择一方。
 
-- BUILD_SHARED_LIBS 默认 ON；核心层 SHARED + generate_export_header。
-- Qt UI 依赖独立 `src/uibridge/`；install DLL 到 bin。
-- MSVC `WINDOWS_EXPORT_ALL_SYMBOLS` 对 QObject `staticMetaObject` 有盲区，须逐类 export 宏。
+## 已退役内容
 
-## 配置加载器（PR #908）
+以下旧摘要不再作为长期架构事实：
 
-- `ServiceConfig.h`：env 为主 + `HUAYAN_CONFIG_FILE` JSON 覆盖。
-- 引用 foundation 头须显式 link hy_foundation。
+- 固定“13 个服务”而不区分目标/实现/成熟度；
+- Designer V0.1、旧 Repository 嵌入方式等版本时点描述；
+- “dependence/ 5 子模块”或固定依赖列表；
+- PR #967/#908 的实现摘要作为现行规范；
+- `BUILD_SHARED_LIBS`、`WINDOWS_EXPORT_ALL_SYMBOLS`、ServiceConfig、rapidjson/SchemaRegistry 行为的历史结论。
 
-## Schema 约束
-
-- rapidjson 仅 draft-04，`$defs`/`$ref` 不支持（SchemaDocument 构造失败会 abort()）。
-- SchemaRegistry 降级为 required 字段检查。
+需要了解这些事项时必须读取当前正式所有者，不能依据本文件恢复旧方案。
