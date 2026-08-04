@@ -10,6 +10,7 @@ body:
         AI must write execution plan and results back to this Issue. Chat is not a task source.
 
         **Atomic Task Gate required:** before implementation, the AI must classify this Issue as Epic / Parent Task / Atomic Task / needs-splitting. Only Atomic Task may be implemented directly.
+        The AI must read `AGENTS.md`, select one route from `.agents/registry.json`, and write a Preflight before editing.
         If this is part of a batch task, the AI must record file/section ownership and conflict avoidance before changing files.
 
   - type: dropdown
@@ -83,13 +84,15 @@ body:
     id: context_refs
     attributes:
       label: context_refs
-      description: Required context files. AI must read these before execution.
+      description: Required current context. Add only task-relevant effective documents and machine facts.
       value: |
         - AGENTS.md
-        - docs/05-ai-project-os/agent-handoff-index.md
-        - docs/05-ai-project-os/ai-development-standard.md
-        - docs/05-ai-project-os/atomic-task-local-validation-branch-cleanup.md
-        - docs/05-ai-project-os/ai-project-os.md
+        - .agents/registry.json
+        - .agents/README.md
+        - 当前 GitHub Issue / Pull Request
+        - docs/README.md
+        - 与任务直接相关的已生效产品、需求、模型、架构、体验或开发文档
+        - 与修改范围直接相关的代码、Schema、CMake、部署清单和测试
     validations:
       required: true
 
@@ -97,8 +100,8 @@ body:
     id: validation
     attributes:
       label: Required local validation
-      description: What local validation must be performed or reported? Actions are not the only hard gate before Huayan is public.
-      placeholder: Build / CTest / runtime startup / install structure / manual verification / etc.
+      description: Select the validation profile from .agents/registry.json, then add task-specific checks. Actions are not the only hard gate before Huayan is public.
+      placeholder: build.cmd / build.sh validation profile, CTest, runtime startup, document checks, install structure, manual verification, etc.
     validations:
       required: true
 
