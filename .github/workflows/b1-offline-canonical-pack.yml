@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - docs/b1-offline-canonical-pack
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
