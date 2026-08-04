@@ -9,16 +9,16 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "1.0"
+document_revision: "1.1"
 product_baseline: all
 owner: product-owner
 reviewers:
   - architecture-owner
   - engineering-management-owner
 approver: project-owner
-approved_on: 2026-07-29
-effective_on: 2026-07-29
-last_reviewed: 2026-07-29
+approved_on: 2026-08-03
+effective_on: 2026-08-03
+last_reviewed: 2026-08-03
 review_due: 2027-01-29
 classification: internal
 retention_class: product-lifecycle
@@ -29,6 +29,8 @@ supersedes:
   - docs/01-product/product-rebaseline.md
   - docs/00-project/product-target_CN.md
 trace_links:
+  - "#1209"
+  - "#1216"
   - "#986"
 generated_from: null
 ---
@@ -38,11 +40,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-PROD-DEF-001 | 1.0 | 已生效 | Huayan 全生命周期 |
+| HY-PROD-DEF-001 | 1.1 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 产品负责人 | 项目负责人 | 2026-07-29 | 2026-07-29 |
+| 产品负责人 | 项目负责人 | 2026-08-03 | 2026-08-03 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -90,7 +92,7 @@ Huayan 解决的核心问题是：如何让工业应用从场景与需求出发�
 | 组成 | 产品职责 |
 |---|---|
 | Designer | 面向工业应用工程的设计与配置环境，负责工程建模、界面与资产编排、数据/绑定/动作等配置、校验和发布准备。 |
-| Runtime | 装载并执行已发布工程，负责运行呈现、状态订阅、动作闭环、诊断及现场运行相关能力。 |
+| Runtime | 接纳并装载 RuntimePackage，执行其中的 RuntimeSnapshot，负责运行呈现、状态订阅、动作闭环、诊断及现场运行相关能力；不直接装载可变 ProjectDocument。 |
 | 工程模型与契约 | 规定跨 Designer、Runtime、服务和工具共享的工程语义；字段级事实只由 `schemas/` 等机器源定义。 |
 | 平台服务 | 为工程、资产、运行、适配、存储、发布和治理提供受控的进程与能力边界。 |
 | 工程与行业资产 | 承载可复用组件、模板、模型、适配与交付资产；具体成熟度由能力地图和验证证据判定。 |
@@ -131,4 +133,5 @@ Huayan 解决的核心问题是：如何让工业应用从场景与需求出发�
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.1 | 2026-08-03 | 统一产品定义中的 RuntimePackage 生产装载语义 | 产品负责人 | 项目负责人 |
 | 1.0 | 2026-07-29 | 合并旧产品定义、目标规格和重基线材料，建立唯一产品定位与价值链 | 产品负责人 | 项目负责人 |

@@ -9,7 +9,7 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "1.2"
+document_revision: "1.3"
 product_baseline: all
 owner: software-design-owner
 reviewers: [architecture-owner, ux-owner, requirements-owner, qa-owner, security-compliance-owner]
@@ -23,7 +23,7 @@ retention_class: product-lifecycle
 source_doc_id: null
 source_commit: null
 supersedes: []
-trace_links: ["#930", "#996", "#998", "#1000", "#1003", "#1209", "#1214"]
+trace_links: ["#930", "#996", "#998", "#1000", "#1003", "#1209", "#1214", "#1216"]
 generated_from: null
 ---
 
@@ -32,7 +32,7 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-SWD-DES-001 | 1.2 | 已生效 | Huayan 全生命周期 |
+| HY-SWD-DES-001 | 1.3 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
@@ -142,7 +142,7 @@ Designer 通过 AssetCatalogQueryPort 获取带来源、版本、兼容和验证
 
 ## 预览与仿真
 
-预览/仿真从固定、已验证的工程快照启动，使用独立预览会话；不直接运行 Designer 的可变对象。预览中的实时值、临时操作和模拟状态属于运行投影，不写回工程。
+预览/仿真从固定、已验证的工程修订投影（Preview Engineering Snapshot）启动，使用独立预览会话；该投影不是生产 RuntimeSnapshot，也不直接运行 Designer 的可变对象。预览中的实时值、临时操作和模拟状态属于非生产运行投影，不写回工程。
 
 需要将仿真发现转为工程修改时，生成明确建议或 ChangeSet，由用户审查并通过正常命令链提交。预览失败不影响最后有效工程修订。
 
@@ -209,6 +209,7 @@ Designer 禁止直连现场设备、协议客户端或私有 Runtime 存储。�
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.3 | 2026-08-03 | 区分预览工程修订投影与 RuntimeSnapshot | 软件设计负责人 | 项目负责人 |
 | 1.2 | 2026-08-03 | 明确业务逻辑聚合与 RuntimePackage 发布协作 | 软件设计负责人 | 项目负责人 |
 | 1.1 | 2026-07-30 | 将 Designer 页面事实改为引用正式信息架构基线，动态实现范围回归 Atomic Task | 软件设计负责人 | 项目负责人 |
 | 1.0 | 2026-07-29 | 建立 Designer 会话、四层 seam、编辑、校验、预览发布和受控联机详细设计 | 软件设计负责人 | 项目负责人 |
