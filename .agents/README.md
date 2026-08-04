@@ -1,77 +1,124 @@
-# Huayan AI Agent 资产目录
+# Huayan AI Agent 资产索引
 
 > 状态：规范  
 > 语言：中文主体  
 > 维护人：Project Owner  
-> 最后更新：2026-08-03
+> 最后更新：2026-08-04
 
-`.agents/` 是 Huayan 唯一的 AI Agent 规则与执行资产目录，根 `AGENTS.md` 是唯一入口。
+根 `AGENTS.md` 是 Huayan AI Agent 的唯一入口和最高项目执行契约。  
+`.agents/registry.json` 是任务路由、Rule/Skill 生命周期和验证 profile 的机器事实源。  
+本 README 只提供人类可读导航，不维护第二套执行制度。
 
-## 目录职责
+## 1. 目录职责
 
 ```text
 .agents/
-├── README.md
-├── rules/       长期项目规则
-├── skills/      可复用执行技能
-├── commands/    命令模板
-├── templates/   Issue、PR、计划和验证模板
-├── examples/    使用示例
-├── external/    外部 Skill/Plugin 评估记录
-└── scripts/     兼容与同步脚本
+├── registry.json  任务路由与资产生命周期机器事实源
+├── README.md      人类可读索引
+├── rules/         长期、工具中立的项目规则
+├── skills/        单一职责、可验证的执行方法
+├── commands/      可选命令入口，不得覆盖 Skill 和构建规范
+├── templates/     GitHub Issue/PR 回写模板
+├── examples/      非规范示例
+├── external/      外部 Skill/Plugin 评估快照
+└── scripts/       工具适配与同步脚本，canonical=false
 ```
 
-- `rules/` 可以细化 `AGENTS.md`，不得与其冲突。
-- `skills/` 不是任务事实源，不得绕过 GitHub Issue/PR。
-- `commands/` 不得隐式更换技术栈、工具链或安全边界。
-- `external/` 只保存评估和适配信息，不代表默认启用。
-- `tools/docs/rules.json` 登记的已下线路径禁止恢复；历史内容由 Git/GitHub 追踪，不属于当前阅读链。
+职责边界：
 
-## 读取规则
+- `rules/` 细化长期约束，不写具体工具操作流程；
+- `skills/` 提供执行方法，不是任务事实源，不得绕过 GitHub Issue/PR；
+- `templates/` 只规定回写结构，不固定与任务类型无关的命令；
+- `commands/`、`examples/`、`scripts/` 和工具目录是辅助层，不能取得 canonical 权威；
+- `external/` 只记录评估、来源、批准状态和风险，不表示默认启用；
+- `tools/docs/rules.json` 登记的 retired root 禁止恢复为规则、任务或阅读入口。
 
-Agent 只读取与当前任务直接相关的规则和 Skill，不批量加载无关上下文。发生**执行指令冲突**时优先级为：
+## 2. 使用方式
 
-1. 当前 Owner 决策；
-2. 根 `AGENTS.md`；
-3. `.agents/rules/`；
-4. 当前 Atomic Task；
-5. 具体 Skill 与工具适配说明。
+1. 从根 `AGENTS.md` 开始；
+2. 读取当前 GitHub Issue/PR；
+3. 在 `registry.json` 的 `task_routes` 中选择唯一 route；
+4. 只读取 route 指定的 Rule、Skill、事实源和 validation profile；
+5. 把 Preflight 回写 GitHub 后再执行；
+6. 无法唯一路由、资产缺失或事实冲突时停止，不自行拼接流程。
 
-## 产品事实源读取规则
+禁止批量加载全部 Skill 来代替任务分类。Registry 的 `needs-review`、`manual-only`、`restricted` 和 `redirected` 资产不得被当作默认 Core Skill。
 
-执行指令优先级不等于产品事实源优先级。Atomic Task、Skill、代码注释和历史讨论不得覆盖已生效的上位产品事实，除非当前 Owner 决策明确批准变更并同步修订正式基线。
+## 3. 当前任务路由
 
-涉及产品、架构、子系统或跨域设计时，Agent 按以下语义链建立最小必要上下文：
+| 任务类型 | Route ID | 主要用途 |
+|---|---|---|
+| Agent 治理 | `governance.agent-assets` | AGENTS、Registry、Rule、Skill、模板和治理脚本 |
+| 标准 C++ | `code.cpp` | 无 Qt 的后台、领域与应用代码 |
+| Qt/QML | `ui.qml` | Designer、Runtime 和共享 UI |
+| 构建 | `build.cmake` | CMake、Preset、安装、打包与依赖入口 |
+| 正式文档 | `docs.formal` | 中央正式文档与文档治理 |
+| 架构设计 | `architecture.design` | 产品、模型、架构、ADR 和跨域设计 |
+| PR 审查 | `review.pr` | 当前 Pull Request 的范围、代码和证据审查 |
+| 发布 | `release.delivery` | 受控发布、安装包和交付制品 |
+
+具体 Rule、Skill、事实源和停止条件只以 `registry.json` 为准。
+
+## 4. 生命周期状态
+
+| 状态 | 含义 |
+|---|---|
+| `active` | 可由对应 route 正常调用 |
+| `restricted` | 只有明确任务范围或 Gate 满足时可使用 |
+| `manual-only` | 按需人工触发，不进入默认执行链 |
+| `redirected` | 兼容入口；必须转到 `replaced_by`，不得继续扩展 |
+| `retired` | 禁止活动调用，只保留历史追踪 |
+| `needs-review` | 当前保留但未进入默认 Core 路由，等待专项收敛 |
+
+迁移台账只描述文档重构处置状态，不能替代本 Registry 的运行生命周期。
+
+## 5. Core Skill Pack
+
+当前默认核心执行链由 Registry 控制，核心候选为：
+
+- `atomic-task-gate`
+- `owner-gate`
+- `branch-lifecycle`
+- `planning`
+- `coding`
+- `validation`
+- `pr`
+- `code-review`
+
+专项 Skill 只在 route 明确引用时加载。`release-executor`、`branch-cleanup` 等受限 Skill 不得因目录存在而自动执行。
+
+## 6. 产品事实与机器事实
+
+Rule/Skill 只管理执行方式，不能覆盖产品事实。产品语义仍按根契约规定的链路读取：
 
 ```text
 产品定义与边界
 → 正式需求
-→ 统一模型体系（任务涉及模型、工程、数据、页面、行为、发布、Runtime 或资产时）
-→ 对应系统架构与体验设计
-→ 软件设计与开发指南
-→ 代码、Schema、CMake、部署清单与测试证据
+→ 统一模型体系
+→ 架构、ADR 与体验设计
+→ 软件设计、开发指南和测试验收
+→ Schema、代码、CMake、部署与测试证据
 ```
 
-不同事实类型按其正式所有者判断：
+动态任务、计划、验证、Owner Gate 和完成证据必须进入当前 GitHub Issue/PR。
 
-- 产品定位、用户、场景、能力与非目标：产品定义；
-- 可验证产品行为和质量、安全要求：需求规格；
-- 模型语义、事实所有权和工程—发布—运行边界：《Huayan 模型体系设计》；
-- 子系统职责与技术边界：已生效架构和 ADR；
-- 字段、接口和当前实现状态：Schema、代码、构建、部署及测试证据；
-- 动态任务、进度和一次性验证：当前 Issue/PR。
+## 7. 资产变更规则
 
-遇到两份已生效文档互斥时，必须列出冲突并停止相关设计，不得根据“更合理”或“更新日期更近”自行选择。局部修复不涉及产品语义时，继续遵循按需读取原则，不要求全量加载文档。
+- 新增、修改、重定向、降级或删除 Rule/Skill 必须通过独立治理任务和 PR；
+- 任何新增 Skill 必须登记 Registry，声明状态、类别、风险和 Owner Gate；
+- redirect 必须有有效 `replaced_by`，不得形成环；
+- 工具适配副本不得反向覆盖 `.agents/`；
+- 普通业务 PR 不得顺手修改 Agent 治理资产；
+- 变更后至少运行 Registry/资产检查、文本编码检查和任务要求的验证 profile。
 
-## 现有 Skills
+## 8. 文档治理入口
 
-现有 Skills 继续保留并逐项治理。新增、更新、停用或删除 Skill 必须通过独立任务和评审，不得在普通业务 PR 中顺手修改。
-
-## 文档治理
-
-涉及正式文档时必须读取：
+涉及正式文档时，route 必须包含：
 
 - `.agents/rules/documentation-governance.md`
 - `docs/README.md`
-- `tools/docs/README.md`
-- 当前文档任务 Issue/PR
+- `docs/manifest.yaml`
+- `tools/docs/rules.json`
+- 当前文档任务和被治理文档的上位事实源
+
+文档格式修复不得顺带修改产品语义。
