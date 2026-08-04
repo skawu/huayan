@@ -178,125 +178,235 @@ endfunction()
 #
 # huayan_check_dependencies(<scope> <out-ok> [STRICT] [QUIET])
 #
+#   fail-closed：函数入口先把 _ok 置 FALSE，只有全部检查通过才置 TRUE。任何
+#   结构性缺陷（锁文件缺失/非法/为空、字段缺失或类型非法、重复、目录缺失、
+#   STRICT 下提交漂移或不可读）都必须让 verify/release 失败，不得以 warning 糊弄。
+#
 #   STRICT  额外校验 submodule 实际检出的提交号与锁文件一致。离线策略的核心
 #           保证是「依赖停在锁定提交」，只查目录非空是查不出漂移的 —— 而 SBOM
 #           恰恰是照抄锁文件里的 commit 对外声明的，不校验就等于让 SBOM 说一个
 #           没人核实过的数。dependency 阶段用 STRICT，doctor 只做存在性体检。
 #   QUIET   不逐条打印「就绪」，仅在异常时输出（供 doctor 复用，避免重复刷屏）。
+#
+#   失败时统一把原因追加到局部 _problems 列表；函数末尾统一打印并置 _ok=FALSE。
+#   doctor 调用（QUIET + 非 STRICT）时，失败不会显示「依赖健康」，只显示缺陷。
 function(huayan_check_dependencies _scope _ok_var)
     cmake_parse_arguments(_HYD "STRICT;QUIET" "" "" ${ARGN})
-    set(${_ok_var} TRUE PARENT_SCOPE)
+    set(${_ok_var} FALSE PARENT_SCOPE)
+
+    set(_problems)
+    # 结构性问题（不可继续逐条解析）单独置 flag；一旦置位，后续仍尝试尽量多报，
+    # 但末尾必置 FALSE。
+    set(_fatal_structure FALSE)
 
     set(_lock "${HUAYAN_ROOT}/dependence/dependencies.lock.json")
     if(NOT EXISTS "${_lock}")
-        huayan_warn("未找到 ${_lock}，跳过依赖锁校验。")
-        return()
+        list(APPEND _problems "锁文件不存在：${_lock}")
+        set(_fatal_structure TRUE)
+    else()
+        file(READ "${_lock}" _json)
+        # file(READ) 失败时 _json 为空，靠下面的 JSON 解析兜底报“非法 JSON”。
+        string(JSON _deps_type ERROR_VARIABLE _json_err TYPE "${_json}" dependencies)
+        if(_json_err)
+            list(APPEND _problems "依赖锁不是合法 JSON：${_json_err}")
+            set(_fatal_structure TRUE)
+        elseif(NOT _deps_type STREQUAL "ARRAY")
+            list(APPEND _problems "dependencies 字段不是数组（实际类型 ${_deps_type}）")
+            set(_fatal_structure TRUE)
+        else()
+            string(JSON _n LENGTH "${_json}" dependencies)
+            if(_n EQUAL 0)
+                list(APPEND _problems "dependencies 为空数组（不允许空依赖锁通过）")
+                set(_fatal_structure TRUE)
+            endif()
+        endif()
     endif()
 
-    file(READ "${_lock}" _json)
-    string(JSON _n ERROR_VARIABLE _e LENGTH "${_json}" dependencies)
-    if(_e OR _n EQUAL 0)
-        huayan_warn("依赖锁未声明任何依赖，跳过校验。")
-        return()
-    endif()
-
+    set(_seen_names)
+    set(_seen_dirs)
     set(_missing)
     set(_drifted)
-    math(EXPR _last "${_n} - 1")
-    foreach(_i RANGE ${_last})
-        string(JSON _dep GET "${_json}" dependencies ${_i})
-        string(JSON _name GET "${_dep}" name)
-        string(JSON _local ERROR_VARIABLE _el GET "${_dep}" localDir)
-        if(_el)
-            set(_local "${_name}")
-        endif()
 
-        # required=false 的依赖缺失不判失败
-        string(JSON _required ERROR_VARIABLE _er GET "${_dep}" required)
-        if(_er OR NOT _required)
-            continue()
-        endif()
+    # 只有锁结构可解析时才逐条解析。
+    if(NOT _fatal_structure)
+        math(EXPR _last "${_n} - 1")
+        foreach(_i RANGE ${_last})
+            # 依赖项必须是对象
+            string(JSON _dep_type ERROR_VARIABLE _edt TYPE "${_json}" dependencies ${_i})
+            if(_edt OR NOT _dep_type STREQUAL "OBJECT")
+                list(APPEND _problems "dependencies[${_i}] 不是对象")
+                continue()
+            endif()
+            string(JSON _dep GET "${_json}" dependencies ${_i})
 
-        # 依赖是否属于当前 Scope
-        set(_in_scope FALSE)
-        string(JSON _ns ERROR_VARIABLE _es LENGTH "${_dep}" scopes)
-        if(_es)
-            # 未声明 scopes 视为全 Scope 通用
-            set(_in_scope TRUE)
-        elseif(_ns GREATER 0)
-            math(EXPR _slast "${_ns} - 1")
-            foreach(_j RANGE ${_slast})
-                string(JSON _s GET "${_dep}" scopes ${_j})
-                if(_s STREQUAL "${_scope}")
-                    set(_in_scope TRUE)
-                    break()
+            # ── 必填标量字段（缺失/空即判失败）──────────────────────────
+            string(JSON _name ERROR_VARIABLE _en GET "${_dep}" name)
+            if(_en OR _name STREQUAL "")
+                list(APPEND _problems "依赖项 ${_i} 缺少或为空 name")
+                continue()
+            endif()
+
+            string(JSON _local ERROR_VARIABLE _el GET "${_dep}" localDir)
+            if(_el OR _local STREQUAL "")
+                list(APPEND _problems "依赖 '${_name}' 缺少或为空 localDir")
+                continue()
+            endif()
+
+            string(JSON _source ERROR_VARIABLE _esrc GET "${_dep}" sourceType)
+            if(_esrc OR _source STREQUAL "")
+                list(APPEND _problems "依赖 '${_name}' 缺少 sourceType")
+                continue()
+            endif()
+
+            string(JSON _license ERROR_VARIABLE _elic GET "${_dep}" license)
+            if(_elic OR _license STREQUAL "")
+                list(APPEND _problems "依赖 '${_name}' 缺少 license")
+                continue()
+            endif()
+
+            string(JSON _version ERROR_VARIABLE _ever GET "${_dep}" version)
+            if(_ever OR _version STREQUAL "")
+                list(APPEND _problems "依赖 '${_name}' 缺少 version")
+                continue()
+            endif()
+
+            # ── required 类型必须合法（布尔）──────────────────────────────
+            string(JSON _required_type ERROR_VARIABLE _ert TYPE "${_dep}" required)
+            if(_ert)
+                list(APPEND _problems "依赖 '${_name}' 缺少 required")
+                continue()
+            elseif(NOT _required_type STREQUAL "BOOLEAN")
+                list(APPEND _problems "依赖 '${_name}' 的 required 类型非法（应为布尔，实际 ${_required_type}）")
+                continue()
+            endif()
+            string(JSON _required GET "${_dep}" required)
+
+            # ── scopes 类型必须合法（可选，缺省视为全 Scope）──────────────
+            string(JSON _ns ERROR_VARIABLE _es LENGTH "${_dep}" scopes)
+            if(_es)
+                # 无 scopes 字段：视为全 Scope 通用
+                set(_scopes_present FALSE)
+            else()
+                string(JSON _scopes_type ERROR_VARIABLE _est TYPE "${_dep}" scopes)
+                if(NOT _scopes_type STREQUAL "ARRAY")
+                    list(APPEND _problems "依赖 '${_name}' 的 scopes 类型非法（应为数组，实际 ${_scopes_type}）")
+                    continue()
                 endif()
-            endforeach()
-        endif()
-
-        if(NOT _in_scope)
-            continue()
-        endif()
-
-        set(_dir "${HUAYAN_ROOT}/dependence/${_local}")
-        file(GLOB _entries "${_dir}/*")
-        if(NOT EXISTS "${_dir}" OR _entries STREQUAL "")
-            list(APPEND _missing "${_name}")
-            continue()
-        endif()
-
-        # 非 STRICT：只报存在性。
-        if(NOT _HYD_STRICT)
-            if(NOT _HYD_QUIET)
-                huayan_kv("依赖 ${_name}" "就绪")
+                set(_scopes_present TRUE)
             endif()
-            continue()
-        endif()
 
-        # STRICT：比对锁定提交与实际检出提交。
-        string(JSON _locked ERROR_VARIABLE _elc GET "${_dep}" commit)
-        if(_elc OR _locked STREQUAL "")
-            huayan_warn("依赖 ${_name} 在锁文件中未记录 commit，无法校验漂移。")
-            continue()
-        endif()
-
-        huayan_submodule_commit("${_dir}" _actual)
-        if(_actual STREQUAL "")
-            huayan_warn("无法读取依赖 ${_name} 的检出提交，跳过漂移校验。")
-            continue()
-        endif()
-
-        # 锁文件可能记全 40 位，实际读到的也可能是全长；按前缀双向匹配，
-        # 与旧 dependency.check_dependencies 的判定保持一致。
-        string(FIND "${_actual}" "${_locked}" _p1)
-        string(FIND "${_locked}" "${_actual}" _p2)
-        if(_p1 EQUAL 0 OR _p2 EQUAL 0)
-            if(NOT _HYD_QUIET)
-                string(SUBSTRING "${_actual}" 0 12 _short)
-                huayan_kv("依赖 ${_name}" "就绪 @ ${_short}")
+            # ── 重复 name / localDir 检测 ────────────────────────────────
+            if(_name IN_LIST _seen_names)
+                list(APPEND _problems "重复依赖 name：${_name}")
             endif()
-        else()
-            string(SUBSTRING "${_actual}" 0 12 _short_a)
-            string(SUBSTRING "${_locked}" 0 12 _short_l)
-            list(APPEND _drifted "${_name}（锁定 ${_short_l}，实际 ${_short_a}）")
-        endif()
-    endforeach()
+            if(_local IN_LIST _seen_dirs)
+                list(APPEND _problems "重复依赖 localDir：${_local}")
+            endif()
+            list(APPEND _seen_names "${_name}")
+            list(APPEND _seen_dirs "${_local}")
 
-    if(_missing)
-        string(REPLACE ";" ", " _m "${_missing}")
-        message(NOTICE "[FAIL] 当前 Scope '${_scope}' 需要但未检出的依赖： ${_m}")
-        set(${_ok_var} FALSE PARENT_SCOPE)
+            # ── required submodule 必须记录 commit（STRICT 下用得上）──────
+            if(_required AND _source STREQUAL "submodule")
+                string(JSON _commit ERROR_VARIABLE _ec GET "${_dep}" commit)
+                if(_ec OR _commit STREQUAL "")
+                    list(APPEND _problems "依赖 '${_name}' 为 required submodule 但缺少 commit")
+                    continue()
+                endif()
+            endif()
+
+            # ── 是否属于当前 Scope ────────────────────────────────────────
+            set(_in_scope TRUE)
+            if(_scopes_present AND _ns EQUAL 0)
+                # 显式声明了空 scopes 数组：不属于任何 Scope，跳过（不判失败）
+                set(_in_scope FALSE)
+            elseif(_scopes_present)
+                set(_in_scope FALSE)
+                math(EXPR _slast "${_ns} - 1")
+                foreach(_j RANGE ${_slast})
+                    string(JSON _s GET "${_dep}" scopes ${_j})
+                    if(_s STREQUAL "${_scope}")
+                        set(_in_scope TRUE)
+                        break()
+                    endif()
+                endforeach()
+            endif()
+
+            if(NOT _in_scope)
+                continue()
+            endif()
+
+            # ── 目录存在性（当前 Scope 必需目录缺失即失败；required=false 不强制）─
+            # 注意：仅对 required=true 的依赖做目录存在性强制。可选依赖缺目录属于
+            # “功能未启用”，不是锁文件结构性缺陷，不应让整条链失败。
+            set(_dir "${HUAYAN_ROOT}/dependence/${_local}")
+            file(GLOB _entries "${_dir}/*")
+            if(NOT EXISTS "${_dir}" OR _entries STREQUAL "")
+                if(_required)
+                    list(APPEND _missing "${_name}")
+                endif()
+                continue()
+            endif()
+
+            # 非 STRICT：只报存在性。
+            if(NOT _HYD_STRICT)
+                if(NOT _HYD_QUIET)
+                    huayan_kv("依赖 ${_name}" "就绪")
+                endif()
+                continue()
+            endif()
+
+            # STRICT：比对锁定提交与实际检出提交；任何一步不可读即判失败
+            # （fail-closed：拿不到“停在锁定提交”的证据，就不允许放行）。
+            string(JSON _locked ERROR_VARIABLE _elc GET "${_dep}" commit)
+            if(_elc OR _locked STREQUAL "")
+                list(APPEND _problems "依赖 '${_name}' 缺少 commit，STRICT 无法校验漂移")
+                continue()
+            endif()
+
+            huayan_submodule_commit("${_dir}" _actual)
+            if(_actual STREQUAL "")
+                list(APPEND _problems "依赖 '${_name}' 无法读取检出提交，STRICT 判定失败")
+                continue()
+            endif()
+
+            # 锁文件可能记全 40 位，实际读到的也可能是全长；按前缀双向匹配，
+            # 与旧 dependency.check_dependencies 的判定保持一致。
+            string(FIND "${_actual}" "${_locked}" _p1)
+            string(FIND "${_locked}" "${_actual}" _p2)
+            if(_p1 EQUAL 0 OR _p2 EQUAL 0)
+                if(NOT _HYD_QUIET)
+                    string(SUBSTRING "${_actual}" 0 12 _short)
+                    huayan_kv("依赖 ${_name}" "就绪 @ ${_short}")
+                endif()
+            else()
+                string(SUBSTRING "${_actual}" 0 12 _short_a)
+                string(SUBSTRING "${_locked}" 0 12 _short_l)
+                list(APPEND _drifted "${_name}（锁定 ${_short_l}，实际 ${_short_a}）")
+            endif()
+        endforeach()
     endif()
 
+    # ── 汇总输出与裁决（fail-closed：任一问题即 FALSE）─────────────────────
+    if(_missing)
+        string(REPLACE ";" ", " _m "${_missing}")
+        list(APPEND _problems "当前 Scope '${_scope}' 需要但未检出的依赖： ${_m}")
+    endif()
     if(_drifted)
-        message(NOTICE "[FAIL] 以下依赖未停在锁定提交（离线策略不允许静默漂移）：")
-        foreach(_d IN LISTS _drifted)
-            message(NOTICE "         - ${_d}")
+        string(REPLACE ";" ", " _d "${_drifted}")
+        list(APPEND _problems "以下依赖未停在锁定提交（离线策略不允许静默漂移）： ${_d}")
+    endif()
+
+    if(_problems)
+        message(NOTICE "[FAIL] 依赖锁校验未通过（fail-closed，_ok=FALSE）：")
+        foreach(_p IN LISTS _problems)
+            message(NOTICE "       - ${_p}")
         endforeach()
         message(NOTICE
-            "       请执行： git submodule update --init --recursive\n"
-            "       若确需变更依赖版本，应同步更新 dependence/dependencies.lock.json。")
+            "       请检查 dependence/dependencies.lock.json 与 submodule 检出状态；\n"
+            "       若确需变更依赖版本，应同步更新锁文件。")
         set(${_ok_var} FALSE PARENT_SCOPE)
+    else()
+        set(${_ok_var} TRUE PARENT_SCOPE)
     endif()
 endfunction()
 
