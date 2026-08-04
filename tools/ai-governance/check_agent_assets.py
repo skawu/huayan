@@ -7,18 +7,12 @@ import sys
 from pathlib import Path
 from typing import Any
 
-REGISTRY_PATH = ".agents/registry.json"
-REQUIRED_PATHS = [
-    "AGENTS.md",
-    ".agents/README.md",
-    REGISTRY_PATH,
-    ".agents/memory/README.md",
-    ".agents/templates/PR_TEMPLATE.md",
-    ".agents/templates/issue-intake.md",
-    ".agents/templates/atomic-task-plan.md",
-    ".agents/templates/openspec-change.md",
-    ".agents/templates/pr-writeback.md",
-    ".agents/templates/review-evidence.md",
+REGISTRY = ".agents/registry.json"
+REQUIRED = [
+    "AGENTS.md", ".agents/README.md", REGISTRY, ".agents/memory/README.md",
+    ".agents/templates/PR_TEMPLATE.md", ".agents/templates/issue-intake.md",
+    ".agents/templates/atomic-task-plan.md", ".agents/templates/openspec-change.md",
+    ".agents/templates/pr-writeback.md", ".agents/templates/review-evidence.md",
     ".agents/skills/atomic-task-gate/SKILL.md",
     ".agents/external/external-skill-references.md",
     "tools/ai-governance/check_text_encoding.py",
@@ -26,28 +20,48 @@ REQUIRED_PATHS = [
     "tools/ai-governance/check_pr_writeback.py",
     "tools/ai-governance/check_atomic_issue.py",
 ]
-RETIRED_PATHS = ["docs/05-ai-project-os"]
-SKILLS_DIR = ".agents/skills"
-RULES_DIR = ".agents/rules"
-REQUIRED_REGISTRY_KEYS = {
-    "schema_version",
-    "authority",
-    "status_values",
-    "rules",
-    "cross_cutting_rules",
-    "skills",
-    "memory_layers",
-    "validation_profiles",
-    "task_routes",
-    "adapters",
+TOP_KEYS = {
+    "schema_version", "authority", "status_values", "rules",
+    "cross_cutting_rules", "skills", "memory_layers",
+    "validation_profiles", "task_routes", "adapters",
 }
+ROUTES = {
+    "governance.agent-assets", "code.cpp", "ui.qml", "build.cmake",
+    "docs.formal", "architecture.design", "review.pr", "release.delivery",
+}
+PROFILES = {
+    "governance", "formal-docs", "cpp-code", "qml-ui",
+    "cmake-build", "review", "release",
+}
+SKILL_OK = {"active", "restricted"}
+RULE_OK = {"active"}
 
 
-def repo_root() -> Path:
+def root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
-def load_registry(path: Path) -> dict[str, Any]:
+def nonempty_file(path: Path) -> bool:
+    try:
+        return path.is_file() and bool(path.read_text(encoding="utf-8-sig").strip())
+    except (OSError, UnicodeError):
+        return False
+
+
+def relpath(value: Any) -> bool:
+    if not isinstance(value, str) or not value.strip():
+        return False
+    path = Path(value)
+    return not path.is_absolute() and ".." not in path.parts
+
+
+def strings(value: Any) -> bool:
+    return isinstance(value, list) and bool(value) and all(
+        isinstance(item, str) and item.strip() for item in value
+    )
+
+
+def load(path: Path) -> dict[str, Any]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
@@ -61,305 +75,285 @@ def load_registry(path: Path) -> dict[str, Any]:
     return data
 
 
-def discover_asset_files(root: Path, directory: str, filename: str) -> set[str]:
-    asset_root = root / directory
-    if not asset_root.exists():
+def build_map(
+    repo: Path, data: dict[str, Any], group: str, statuses: set[str], errors: list[str]
+) -> dict[str, dict[str, Any]]:
+    entries = data.get(group)
+    if not isinstance(entries, list):
+        errors.append(f"registry {group} must be a list")
+        return {}
+    result: dict[str, dict[str, Any]] = {}
+    paths: set[str] = set()
+    valid_statuses = set(data.get("status_values", []))
+    for index, entry in enumerate(entries):
+        where = f"{group}[{index}]"
+        if not isinstance(entry, dict):
+            errors.append(f"{where} must be an object")
+            continue
+        asset_id, path, status = entry.get("id"), entry.get("path"), entry.get("status")
+        if not isinstance(asset_id, str) or not asset_id.strip():
+            errors.append(f"{where} has invalid id")
+            continue
+        if asset_id in result:
+            errors.append(f"duplicate {group} id: {asset_id}")
+        result[asset_id] = entry
+        if not relpath(path):
+            errors.append(f"{where} has invalid path")
+        else:
+            if path in paths:
+                errors.append(f"duplicate {group} path: {path}")
+            paths.add(path)
+            if not nonempty_file(repo / path):
+                errors.append(f"registered {group} path missing or empty: {path}")
+        if status not in valid_statuses:
+            errors.append(f"{where} has unknown status: {status}")
+    return result
+
+
+def route_assets(
+    route_id: str,
+    field: str,
+    value: Any,
+    assets: dict[str, dict[str, Any]],
+    allowed: set[str],
+    errors: list[str],
+    conditional: bool = False,
+) -> set[str]:
+    if value is None and conditional:
         return set()
-    return {
-        path.relative_to(root).as_posix()
-        for path in sorted(asset_root.glob(f"*/{filename}"))
-        if path.is_file()
-    }
+    if not isinstance(value, list):
+        errors.append(f"{route_id}.{field} must be a list")
+        return set()
+    found: set[str] = set()
+    for index, item in enumerate(value):
+        if conditional:
+            if not isinstance(item, dict):
+                errors.append(f"{route_id}.{field}[{index}] must be an object")
+                continue
+            asset_id, when = item.get("id"), item.get("when")
+            if not isinstance(when, str) or not when.strip():
+                errors.append(f"empty when condition for {route_id}: {asset_id}")
+        else:
+            asset_id = item
+        if not isinstance(asset_id, str) or not asset_id.strip():
+            errors.append(f"{route_id}.{field}[{index}] has invalid id")
+            continue
+        if asset_id in found:
+            errors.append(f"duplicate asset in {route_id}.{field}: {asset_id}")
+        found.add(asset_id)
+        asset = assets.get(asset_id)
+        prefix = "conditional " if conditional else ""
+        if asset is None:
+            errors.append(f"unknown {prefix}asset for {route_id}: {asset_id}")
+        elif asset.get("status") not in allowed:
+            errors.append(f"non-executable {prefix}asset for {route_id}: {asset_id}")
+    return found
 
 
-def file_is_nonempty(path: Path) -> bool:
-    try:
-        return bool(path.read_text(encoding="utf-8-sig").strip())
-    except (OSError, UnicodeError):
-        return False
-
-
-def validate_registry(root: Path, registry: dict[str, Any]) -> list[str]:
+def validate(repo: Path, data: dict[str, Any]) -> list[str]:
     errors: list[str] = []
-
-    missing_keys = sorted(REQUIRED_REGISTRY_KEYS - set(registry))
-    for key in missing_keys:
-        errors.append(f"registry missing top-level key: {key}")
-
-    if registry.get("schema_version") != 2:
+    errors += [f"registry missing top-level key: {key}" for key in sorted(TOP_KEYS - set(data))]
+    if data.get("schema_version") != 2:
         errors.append("registry schema_version must be 2")
 
-    status_values = registry.get("status_values", [])
-    if not isinstance(status_values, list) or not status_values:
-        errors.append("registry status_values must be a non-empty list")
-        status_set: set[str] = set()
+    status = data.get("status_values")
+    if not isinstance(status, list) or not status or len(status) != len(set(status)):
+        errors.append("status_values must be a non-empty unique list")
+
+    authority = data.get("authority")
+    if not isinstance(authority, dict):
+        errors.append("authority must be an object")
     else:
-        status_set = {str(value) for value in status_values}
-        if len(status_set) != len(status_values):
-            errors.append("registry status_values contains duplicates")
+        for key in ("root_contract", "human_index", "product_entry"):
+            value = authority.get(key)
+            if not relpath(value) or not nonempty_file(repo / value):
+                errors.append(f"authority.{key} path missing or invalid: {value}")
+        if not isinstance(authority.get("task_source"), str) or not authority["task_source"].strip():
+            errors.append("authority.task_source must be non-empty")
+        if not strings(authority.get("machine_facts")):
+            errors.append("authority.machine_facts must be a non-empty string list")
 
-    entry_maps: dict[str, dict[str, dict[str, Any]]] = {}
-    for group in ("rules", "skills"):
-        entries = registry.get(group, [])
-        if not isinstance(entries, list):
-            errors.append(f"registry {group} must be a list")
-            entry_maps[group] = {}
-            continue
+    rules = build_map(repo, data, "rules", RULE_OK, errors)
+    skills = build_map(repo, data, "skills", SKILL_OK, errors)
 
-        by_id: dict[str, dict[str, Any]] = {}
-        seen_paths: set[str] = set()
+    actual_rules = {p.relative_to(repo).as_posix() for p in (repo / ".agents/rules").glob("*.md") if p.is_file()}
+    actual_skills = {p.relative_to(repo).as_posix() for p in (repo / ".agents/skills").glob("*/SKILL.md") if p.is_file()}
+    registered_rules = {entry.get("path") for entry in rules.values()}
+    registered_skills = {entry.get("path") for entry in skills.values()}
+    for path in sorted(actual_rules - registered_rules):
+        errors.append(f"unregistered rule: {path}")
+    for path in sorted(registered_rules - actual_rules):
+        errors.append(f"registered rule not found: {path}")
+    for path in sorted(actual_skills - registered_skills):
+        errors.append(f"unregistered skill: {path}")
+    for path in sorted(registered_skills - actual_skills):
+        errors.append(f"registered skill not found: {path}")
+
+    cross: set[str] = set()
+    entries = data.get("cross_cutting_rules")
+    if not isinstance(entries, list):
+        errors.append("cross_cutting_rules must be a list")
+    else:
         for index, entry in enumerate(entries):
-            location = f"{group}[{index}]"
-            if not isinstance(entry, dict):
-                errors.append(f"{location} must be an object")
-                continue
-
-            asset_id = entry.get("id")
-            path_text = entry.get("path")
-            status = entry.get("status")
-            if not isinstance(asset_id, str) or not asset_id.strip():
-                errors.append(f"{location} has invalid id")
-                continue
-            if asset_id in by_id:
-                errors.append(f"duplicate {group} id: {asset_id}")
-            else:
-                by_id[asset_id] = entry
-
-            if not isinstance(path_text, str) or not path_text.strip():
-                errors.append(f"{location} has invalid path")
-            else:
-                normalized = Path(path_text)
-                if normalized.is_absolute() or ".." in normalized.parts:
-                    errors.append(f"{location} path must be repository-relative: {path_text}")
-                if path_text in seen_paths:
-                    errors.append(f"duplicate {group} path: {path_text}")
-                seen_paths.add(path_text)
-                asset_path = root / path_text
-                if not asset_path.is_file():
-                    errors.append(f"registered {group} path missing: {path_text}")
-                elif not file_is_nonempty(asset_path):
-                    errors.append(f"registered {group} path empty or unreadable: {path_text}")
-
-            if status not in status_set:
-                errors.append(f"{location} has unknown status: {status}")
-
-        entry_maps[group] = by_id
-
-    actual_skills = discover_asset_files(root, SKILLS_DIR, "SKILL.md")
-    registered_skills = {
-        str(entry.get("path"))
-        for entry in registry.get("skills", [])
-        if isinstance(entry, dict) and isinstance(entry.get("path"), str)
-    }
-    for path_text in sorted(actual_skills - registered_skills):
-        errors.append(f"unregistered skill: {path_text}")
-    for path_text in sorted(registered_skills - actual_skills):
-        errors.append(f"registry skill not found in actual directory: {path_text}")
-
-    actual_rules = {
-        path.relative_to(root).as_posix()
-        for path in sorted((root / RULES_DIR).glob("*.md"))
-        if path.is_file()
-    }
-    registered_rules = {
-        str(entry.get("path"))
-        for entry in registry.get("rules", [])
-        if isinstance(entry, dict) and isinstance(entry.get("path"), str)
-    }
-    for path_text in sorted(actual_rules - registered_rules):
-        errors.append(f"unregistered rule: {path_text}")
-    for path_text in sorted(registered_rules - actual_rules):
-        errors.append(f"registry rule not found in actual directory: {path_text}")
-
-    rule_map = entry_maps.get("rules", {})
-    cross_cutting_rules = registry.get("cross_cutting_rules", [])
-    if not isinstance(cross_cutting_rules, list):
-        errors.append("registry cross_cutting_rules must be a list")
-    else:
-        cross_ids: set[str] = set()
-        for index, entry in enumerate(cross_cutting_rules):
             if not isinstance(entry, dict):
                 errors.append(f"cross_cutting_rules[{index}] must be an object")
                 continue
-            rule_id = entry.get("id")
-            if not isinstance(rule_id, str) or not rule_id:
-                errors.append(f"cross_cutting_rules[{index}] has invalid id")
-            elif rule_id in cross_ids:
-                errors.append(f"duplicate cross-cutting rule id: {rule_id}")
-            elif rule_id not in rule_map:
-                errors.append(f"cross-cutting rule references unknown rule: {rule_id}")
+            rule_id, when = entry.get("id"), entry.get("applies_when")
+            if not isinstance(rule_id, str) or rule_id in cross:
+                errors.append(f"invalid or duplicate cross-cutting rule: {rule_id}")
+            elif rule_id not in rules or rules[rule_id].get("status") not in RULE_OK:
+                errors.append(f"cross-cutting rule is unknown or inactive: {rule_id}")
             else:
-                cross_ids.add(rule_id)
+                cross.add(rule_id)
+            if not isinstance(when, str) or not when.strip():
+                errors.append(f"cross-cutting rule has empty applies_when: {rule_id}")
 
-    skill_map = entry_maps.get("skills", {})
-    for asset_id, entry in skill_map.items():
-        if entry.get("status") != "redirected":
-            continue
-        replacement = entry.get("replaced_by")
-        if not isinstance(replacement, str) or not replacement:
-            errors.append(f"redirected skill missing replaced_by: {asset_id}")
-        elif replacement not in skill_map:
-            errors.append(f"redirected skill target missing: {asset_id} -> {replacement}")
-        elif skill_map[replacement].get("status") in {"redirected", "retired"}:
-            errors.append(
-                f"redirected skill target is not executable: {asset_id} -> {replacement}"
-            )
+    for skill_id, entry in skills.items():
+        if entry.get("status") == "redirected":
+            target = entry.get("replaced_by")
+            if target not in skills or skills[target].get("status") not in SKILL_OK:
+                errors.append(f"invalid redirect: {skill_id} -> {target}")
 
-    memory_layers = registry.get("memory_layers", [])
-    if not isinstance(memory_layers, list):
-        errors.append("registry memory_layers must be a list")
+    memories = data.get("memory_layers")
+    if not isinstance(memories, list):
+        errors.append("memory_layers must be a list")
     else:
-        memory_ids: set[str] = set()
-        for index, entry in enumerate(memory_layers):
-            location = f"memory_layers[{index}]"
+        seen: set[str] = set()
+        for index, entry in enumerate(memories):
             if not isinstance(entry, dict):
-                errors.append(f"{location} must be an object")
+                errors.append(f"memory_layers[{index}] must be an object")
                 continue
-            memory_id = entry.get("id")
-            path_text = entry.get("path")
-            status = entry.get("status")
-            if not isinstance(memory_id, str) or not memory_id:
-                errors.append(f"{location} has invalid id")
-            elif memory_id in memory_ids:
-                errors.append(f"duplicate memory layer id: {memory_id}")
+            memory_id, path = entry.get("id"), entry.get("path")
+            if not isinstance(memory_id, str) or memory_id in seen:
+                errors.append(f"invalid or duplicate memory id: {memory_id}")
             else:
-                memory_ids.add(memory_id)
-            if not isinstance(path_text, str) or not (root / path_text).is_file():
-                errors.append(f"registered memory layer path missing: {path_text}")
-            if status not in status_set:
-                errors.append(f"{location} has unknown status: {status}")
+                seen.add(memory_id)
+            if not relpath(path) or not nonempty_file(repo / path):
+                errors.append(f"memory path missing or invalid: {path}")
             if entry.get("canonical") is not False:
-                errors.append(f"memory layer must declare canonical=false: {memory_id}")
+                errors.append(f"memory must declare canonical=false: {memory_id}")
+            if not strings(entry.get("subordinate_to")):
+                errors.append(f"memory subordinate_to must be non-empty: {memory_id}")
 
-    profiles = registry.get("validation_profiles", [])
     profile_ids: set[str] = set()
+    profiles = data.get("validation_profiles")
     if not isinstance(profiles, list):
-        errors.append("registry validation_profiles must be a list")
+        errors.append("validation_profiles must be a list")
     else:
-        for index, profile in enumerate(profiles):
-            if not isinstance(profile, dict):
+        for index, entry in enumerate(profiles):
+            if not isinstance(entry, dict):
                 errors.append(f"validation_profiles[{index}] must be an object")
                 continue
-            profile_id = profile.get("id")
-            if not isinstance(profile_id, str) or not profile_id:
-                errors.append(f"validation_profiles[{index}] has invalid id")
-            elif profile_id in profile_ids:
-                errors.append(f"duplicate validation profile id: {profile_id}")
+            profile_id = entry.get("id")
+            if not isinstance(profile_id, str) or profile_id in profile_ids:
+                errors.append(f"invalid or duplicate profile id: {profile_id}")
             else:
                 profile_ids.add(profile_id)
+            if not isinstance(entry.get("canonical_source"), str) or not entry["canonical_source"].strip():
+                errors.append(f"profile canonical_source empty: {profile_id}")
+            if not strings(entry.get("required_checks")):
+                errors.append(f"profile required_checks empty: {profile_id}")
+    if profile_ids != PROFILES:
+        errors.append("validation profile ids do not match V2 baseline")
 
-    routes = registry.get("task_routes", [])
     route_ids: set[str] = set()
-    if not isinstance(routes, list) or not routes:
-        errors.append("registry task_routes must be a non-empty list")
+    routes = data.get("task_routes")
+    if not isinstance(routes, list):
+        errors.append("task_routes must be a list")
     else:
         for index, route in enumerate(routes):
-            location = f"task_routes[{index}]"
             if not isinstance(route, dict):
-                errors.append(f"{location} must be an object")
+                errors.append(f"task_routes[{index}] must be an object")
                 continue
             route_id = route.get("id")
-            if not isinstance(route_id, str) or not route_id:
-                errors.append(f"{location} has invalid id")
+            if not isinstance(route_id, str) or route_id in route_ids:
+                errors.append(f"invalid or duplicate route id: {route_id}")
                 continue
-            if route_id in route_ids:
-                errors.append(f"duplicate task route id: {route_id}")
             route_ids.add(route_id)
+            req_rules = route_assets(route_id, "rules", route.get("rules"), rules, RULE_OK, errors)
+            cond_rules = route_assets(route_id, "conditional_rules", route.get("conditional_rules"), rules, RULE_OK, errors, True)
+            req_skills = route_assets(route_id, "skills", route.get("skills"), skills, SKILL_OK, errors)
+            cond_skills = route_assets(route_id, "conditional_skills", route.get("conditional_skills"), skills, SKILL_OK, errors, True)
+            for asset in sorted(req_rules & cond_rules):
+                errors.append(f"rule is both required and conditional in {route_id}: {asset}")
+            for asset in sorted(req_skills & cond_skills):
+                errors.append(f"skill is both required and conditional in {route_id}: {asset}")
+            for asset in sorted((req_rules | cond_rules) & cross):
+                errors.append(f"route duplicates cross-cutting rule in {route_id}: {asset}")
+            if route.get("validation_profile") not in profile_ids:
+                errors.append(f"unknown validation profile for {route_id}")
+            for field in ("semantic_sources", "machine_sources", "stop_conditions"):
+                if not strings(route.get(field)):
+                    errors.append(f"{route_id}.{field} must be non-empty")
+            if route_id != "review.pr":
+                baseline = {"atomic-task-gate", "branch-lifecycle", "validation", "git-commit", "pr"}
+                for missing in sorted(baseline - req_skills):
+                    errors.append(f"writable route {route_id} missing: {missing}")
+            if route_id in {"code.cpp", "ui.qml", "build.cmake"} and "coding" not in req_skills:
+                errors.append(f"implementation route {route_id} missing: coding")
+            if route_id in {"docs.formal", "architecture.design"} and "docs-whisperer" not in req_skills:
+                errors.append(f"document route {route_id} missing: docs-whisperer")
+            if route_id == "architecture.design" and "planning" not in req_skills:
+                errors.append("architecture.design missing: planning")
+            if route_id == "review.pr" and req_skills != {"code-review"}:
+                errors.append("review.pr required skills must be exactly code-review")
+            if route_id == "release.delivery" and not {"owner-gate", "release-executor"} <= req_skills:
+                errors.append("release.delivery missing owner-gate or release-executor")
+    if route_ids != ROUTES:
+        errors.append("task route ids do not match V2 baseline")
 
-            for rule_id in route.get("rules", []):
-                if rule_id not in rule_map:
-                    errors.append(f"{route_id} references unknown rule: {rule_id}")
-            for skill_id in route.get("skills", []):
-                skill = skill_map.get(skill_id)
-                if skill is None:
-                    errors.append(f"{route_id} references unknown skill: {skill_id}")
-                elif skill.get("status") in {"redirected", "retired"}:
-                    errors.append(
-                        f"{route_id} references non-executable skill: {skill_id}"
-                    )
-            profile_id = route.get("validation_profile")
-            if profile_id not in profile_ids:
-                errors.append(
-                    f"{route_id} references unknown validation profile: {profile_id}"
-                )
-
-    adapters = registry.get("adapters", [])
+    adapters = data.get("adapters")
     if not isinstance(adapters, list):
-        errors.append("registry adapters must be a list")
+        errors.append("adapters must be a list")
     else:
-        adapter_ids: set[str] = set()
-        for index, adapter in enumerate(adapters):
-            if not isinstance(adapter, dict):
+        seen: set[str] = set()
+        valid_statuses = set(data.get("status_values", []))
+        for index, entry in enumerate(adapters):
+            if not isinstance(entry, dict):
                 errors.append(f"adapters[{index}] must be an object")
                 continue
-            adapter_id = adapter.get("id")
-            if not isinstance(adapter_id, str) or not adapter_id:
-                errors.append(f"adapters[{index}] has invalid id")
-            elif adapter_id in adapter_ids:
-                errors.append(f"duplicate adapter id: {adapter_id}")
+            adapter_id, path = entry.get("id"), entry.get("path")
+            if not isinstance(adapter_id, str) or adapter_id in seen:
+                errors.append(f"invalid or duplicate adapter id: {adapter_id}")
             else:
-                adapter_ids.add(adapter_id)
-            if adapter.get("canonical") is not False:
-                errors.append(
-                    f"adapter must declare canonical=false: {adapter_id or index}"
-                )
-
+                seen.add(adapter_id)
+            if not relpath(path):
+                errors.append(f"adapter path invalid: {path}")
+            if entry.get("status") not in valid_statuses:
+                errors.append(f"adapter status invalid: {adapter_id}")
+            if entry.get("canonical") is not False:
+                errors.append(f"adapter must declare canonical=false: {adapter_id}")
     return errors
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(
-        description="Check Huayan's single-root AI Agent assets and V2 Registry"
-    )
-    parser.add_argument(
-        "--strict",
-        action="store_true",
-        help="Compatibility flag. Core Registry and retired-root checks always fail closed.",
-    )
+    parser = argparse.ArgumentParser(description="Check Huayan V2 Agent assets")
+    parser.add_argument("--strict", action="store_true", help="Compatibility flag; checks always fail closed")
     parser.parse_args()
-
-    root = repo_root()
+    repo = root()
     errors: list[str] = []
-
     print("# Huayan Agent Assets Check")
-    for path_text in REQUIRED_PATHS:
-        path = root / path_text
-        if path.is_file() and file_is_nonempty(path):
-            print(f"[OK] {path_text}")
-        elif path.is_file():
-            print(f"[EMPTY] {path_text}")
-            errors.append(f"required path empty or unreadable: {path_text}")
+    for value in REQUIRED:
+        if nonempty_file(repo / value):
+            print(f"[OK] {value}")
         else:
-            print(f"[MISSING] {path_text}")
-            errors.append(f"required path missing: {path_text}")
-
-    for path_text in RETIRED_PATHS:
-        path = root / path_text
-        if path.exists():
-            print(f"[RETIRED-ROOT-RESTORED] {path_text}")
-            errors.append(f"retired root restored: {path_text}")
+            print(f"[MISSING/EMPTY] {value}")
+            errors.append(f"required path missing or empty: {value}")
+    for value in ("docs/05-ai-project-os",):
+        if (repo / value).exists():
+            errors.append(f"retired root restored: {value}")
         else:
-            print(f"[RETIRED] {path_text}")
-
-    registry_path = root / REGISTRY_PATH
-    if registry_path.is_file():
+            print(f"[RETIRED] {value}")
+    if (repo / REGISTRY).is_file():
         try:
-            registry = load_registry(registry_path)
-            registry_errors = validate_registry(root, registry)
+            errors.extend(validate(repo, load(repo / REGISTRY)))
         except ValueError as exc:
-            registry_errors = [str(exc)]
-        if registry_errors:
-            print("[REGISTRY] invalid")
-            errors.extend(registry_errors)
-        else:
-            print("[REGISTRY] valid")
-
+            errors.append(str(exc))
     if errors:
         print("\nstatus: blocked")
         for error in errors:
             print(f"- {error}")
         return 1
-
     print("\nstatus: ready")
     return 0
 
