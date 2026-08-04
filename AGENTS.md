@@ -47,10 +47,13 @@ Huayan 是**模型驱动工业应用平台**，不是普通 SCADA/HMI。
 1. 读取 `AGENTS.md`；
 2. 读取当前 GitHub Issue/PR，确认它是正式任务源；
 3. 在 `.agents/registry.json` 中选择唯一 `task_routes[].id`；
-4. 读取该 route 指定的 Rule、Skill、语义事实源、机器事实源和 validation profile；
-5. 按触发条件加载 Registry 的 cross-cutting Rule；
-6. 按需读取 `.agents/README.md`、`docs/README.md`、受影响组件入口和明确需要的 memory 主题；
-7. 完成 Preflight 后才允许修改文件。
+4. 读取该 route 的必需 Rule、Skill、语义事实源、机器事实源和 validation profile；
+5. 只在触发条件满足时加载该 route 的 `conditional_rules`、`conditional_skills`；
+6. 按触发条件加载 Registry 的 cross-cutting Rule；
+7. 按需读取 `.agents/README.md`、`docs/README.md`、受影响组件入口和明确需要的 memory 主题；
+8. 完成 Preflight 后才允许修改仓库、配置、分支或外部执行状态。
+
+若 Owner 的明确请求尚未形成 GitHub Issue，只允许执行 **intake-only**：创建或补全 Issue、记录 Gate 所需事实并返回 Issue 指针。intake-only 不得修改仓库文件、创建实现分支、安装工具、访问生产环境或开始产品实现。Issue 建立后必须重新按上述顺序执行。
 
 核心任务路由：
 
@@ -65,11 +68,11 @@ Huayan 是**模型驱动工业应用平台**，不是普通 SCADA/HMI。
 | Pull Request 审查 | `review.pr` |
 | 发布交付 | `release.delivery` |
 
-无法唯一选择 route，或 route 所需资产缺失、互斥时，必须停止并回写事实缺口，不得自行拼装执行流程。
+无法唯一选择 route，或 route 所需资产缺失、互斥时，必须停止并回写事实缺口，不得自行拼装执行流程。条件资产不因目录存在而默认加载。
 
 ## 4. 强制 Preflight
 
-任何写操作前，必须在 GitHub Issue/PR 记录以下内容：
+任何仓库文件、配置、外部执行、分支或发布写操作前，必须在 GitHub Issue/PR 记录以下内容：
 
 ```text
 任务类型 / Route ID：
@@ -82,6 +85,8 @@ Owner Gate：
 必读语义事实源：
 机器事实源：
 Validation profile：
+必需 Rule / Skill：
+命中的条件 Rule / Skill：
 适用 cross-cutting Rule：
 停止条件：
 开放 PR / 依赖冲突：
@@ -146,7 +151,7 @@ AGENTS.md
 
 ### 6.1 GitHub 与任务
 
-- 聊天只承载任务指针和必要结论；完整任务、计划、验证和复核证据必须回写 GitHub Issue/PR。
+- 聊天只承载 intake 指令、任务指针和必要结论；完整任务、计划、验证和复核证据必须回写 GitHub Issue/PR。
 - 每项实现使用独立分支和 PR；禁止直接修改、推送或合并 `main`。
 - 禁止 force-push、自动清理工作区和未经确认的破坏性历史改写；具体 Git 红线见 `.agents/rules/security-rules.md`。
 - PR 不得自动合并；合并由 PO Agent、PO Proxy 或 Owner 裁决。
