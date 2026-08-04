@@ -1,110 +1,158 @@
 ---
 name: code-review
-description: Systematic pre-merge code review for Huayan — correctness, security, Qt/QML/CMake compliance, scope alignment, PR scope compliance, security vulnerability scan, and CI workflow review.
+description: Canonical read-only pre-merge review of one Huayan Pull Request against its linked Issue, complete diff, active rules, and validation evidence.
 ---
+
+# code-review
 
 ## Purpose
 
-Every Huayan PR must pass a structured code review before merge. This skill provides a checklist-driven review covering requirement matching, unrelated changes, test coverage, documentation, security, Qt/QML/CMake rules, license compliance, PR hygiene, PR scope compliance, security vulnerability scan, and CI workflow review. Review is advisory — never approve or merge.
+对**当前一个 Pull Request**执行 pre-merge 只读审查，核对范围、正确性、契约同步、验证证据，以及由 changed files 触发的安全、许可证、QML/CMake、workflow 和文档专项检查。
+
+本 Skill 是 `review.pr` route 的唯一 active Owner。它不修改代码、不执行 Audit 生命周期、不批准或合并 PR，也不替代 `validation`。
 
 ## When to use
 
-- A PR is marked ready for review.
-- Task specifies "review" or "code-review" in its description.
-- Before replying to a rework request from PO review.
-- As a self-review step before pushing a PR update.
-- A PR introduces new dependencies requiring license audit.
-- A PR modifies `.github/workflows/*.yml` and needs CI workflow audit.
+- 当前 PR 已有 linked Issue、完整 diff 和可读验证证据；
+- PR 转 Ready 前的独立审查；
+- 实现 Agent 需要只读 self-review 后返回 Coding 修复；
+- PR 更新后需要针对新 head 重新审查；
+- 兼容入口 `pr-review`、`ci-workflow-review` 或 `security-buddy` 被用于当前 PR 时。
+
+周期、里程碑、事后或跨任务制度检查应显式使用 `audit`，不得加载本 Skill 代替。
 
 ## Inputs
 
-- PR number and linked Issue number.
-- Changed file list (`gh pr diff <N> --name-only`).
-- Issue scope and acceptance criteria.
-- Current branch diff context.
-- Workflow YAML paths (if `.github/workflows/` modified).
+| 输入 | 来源 | 要求 |
+|---|---|---|
+| PR / linked Issue | GitHub | PR、Issue、范围、非范围、验收和动态裁决可读 |
+| Base / Head SHA | GitHub / Git | 固定审查基线 |
+| Changed files / full patch | PR | 必须完整，不能只看摘要 |
+| Gate / dependencies | GitHub | Atomic、Owner Gate、前置 PR 和开放冲突 |
+| Validation profile / evidence | Registry / PR | required checks、环境、退出码、结果、分类与限制 |
+| Active rules | Registry | review.pr route、conditional rules、cross-cutting rules |
+| Effective facts | Docs / machine facts | 仅加载与本 PR 变更相关的事实 |
+| Conditional assets | Changed files | QML、CMake、dependency、workflow、security、docs 等按需加载 |
+
+获取方式可以是 GitHub Connector/API、local git 或受控 CLI；`gh` 不是能力前提。
 
 ## Outputs
 
-- Per-item review verdict: pass / warn / fail.
-- Concrete, actionable findings referencing file paths and line numbers.
-- Classification: Block (must fix before merge), Warn (should fix), Info (note only).
-- Security vulnerability findings with OWASP severity.
-- CI workflow audit table: per-workflow permissions/secrets/runner/triggers.
-- GitHub write-back: review comment on the PR.
+### Finding severity
+
+唯一使用：
+
+- `Blocker`：必须修复或取得当前 Owner 对该 finding 的明确豁免；
+- `Important`：应在当前 PR 修复；延期需独立 Issue 与授权理由；
+- `Normal`：非阻断改进，不得掩盖真实风险；
+- `Info`：事实说明或无需行动。
+
+每个 finding 必须包含：Finding ID、Severity、Path:Line/可复核对象、事实与影响、证据、Required action、Blocking。
+
+### Review conclusion
+
+只能使用：
+
+- `BLOCKED`
+- `NEEDS-REWORK`
+- `NO-BLOCKING-FINDINGS`
+- `INCOMPLETE-EVIDENCE`
+
+`NO-BLOCKING-FINDINGS` 不等于批准、合并授权或 Validation PASS。
 
 ## Steps
 
-### A. 标准代码审查
+1. **确认可审查性**
+   - 核对 PR、linked Issue、base/head、完整 changed files/patch、Gate、依赖和验证证据；
+   - 缺失 linked Issue、完整 diff 或关键证据时输出 `INCOMPLETE-EVIDENCE`；
+   - head 变化后旧 review 失效，必须基于新 head 重审。
 
-1. **Confirm requirement match**: verify each changed file traces to the linked Issue scope. Flag out-of-scope changes.
-2. **Check for unrelated changes**: files modified without Issue justification, style-only changes in unrelated modules, dependency bumps with no explanation.
-3. **Verify test coverage**: look for new or updated test code, validation evidence referenced in PR, or an explicit reason why tests are not applicable.
-4. **Check documentation**: behavior changes must update docs. API/schema changes must update relevant architecture or development docs.
-5. **Security scan**: no hardcoded secrets, tokens, passwords, API keys, or internal paths. No path traversal vulnerabilities. No unsafe string formatting for shell/DB.
-6. **Qt/QML/CMake compliance**: modified `.qml` → check `resources.qrc` updated; new `.qml` component → confirm `qmldir` or `resources.qrc` registration; modified `CMakeLists.txt` → verify target/source/resource change is explained; no GPL-only or Commercial-only dependency introduced.
-7. **PR hygiene**: body references Issue, description is complete, no whitespace-only damage, commit messages follow `type(scope): description` format.
+2. **范围映射**
+   - 将每个 changed file 和主要 hunk 映射到 Issue 目标与验收；
+   - 检查禁止范围、无关重构、依赖越界和多目标混入；
+   - 无法解释的文件或 hunk 形成 finding。
 
-### B. PR Scope Compliance
+3. **正确性与契约**
+   - 检查正常路径、错误路径、边界条件、资源生命周期和兼容性；
+   - 核对 Schema/API/CMake/tests/docs/manifest 与实现同步；
+   - 不根据局部代码覆盖上位产品、模型或架构事实。
 
-8. **Scope drift check**: compare changed files against Issue acceptance criteria. Flag any file changed without Issue justification.
-9. **Regression risk**: check for refactors touching unrelated subsystems, stale fact references, invalid doc links, or governance pattern drift.
-10. **Validation evidence adequacy**: verify build, test, encoding check results are present in PR comments or referenced. Flag missing or inadequate evidence.
+4. **验证充分性**
+   - 按 Registry validation profile 和 Issue task-specific checks 审查方法、环境、退出码、Actual、Result、Classification 和 Limitation；
+   - 不重新成为 Validation Owner，也不把红色/绿色 CI 状态当作完整证据；
+   - 可执行只读复核或核对日志/制品，但不修改被测对象。
 
-### C. Security Vulnerability Scan
+5. **按 changed files 进行专项检查**
+   - QML/UI：resource/qmldir/import、状态、启动与视觉证据；
+   - CMake/build/package：target、source、resource、dependency、Scope、install、test；
+   - Dependency：来源、版本、SPDX/许可证、离线性、供应链和 Owner Gate；
+   - Workflow：permissions、secrets、runner、trigger、checkout、外部访问与 Owner Gate，按实际用途判断，不使用无上下文绝对结论；
+   - Security：凭据、注入、路径遍历、日志泄露、敏感数据和不安全默认值；
+   - Docs/Schema：事实 Owner、元数据、链接、字段和变更同步。
 
-11. **Secrets and credentials**: grep for `password`、`token`、`secret`、`api_key`、`cert` patterns in new/changed code. Confirm test placeholders are annotated with `TEST_PLACEHOLDER`.
-12. **Log leakage**: scan for `qDebug`、`qWarning`、`spdlog`、`std::cout` calls that may output credentials, tokens, or sensitive paths.
-13. **Injection prevention**: check user input paths (SQL queries, shell commands, file path concatenation) for parameterized/escaped handling.
-14. **Path traversal**: verify file I/O with user-controlled paths is normalized and scope-restricted.
-15. **Dependency license check**: read `CMakeLists.txt` for new `find_package`/`FetchContent` entries. Confirm SPDX license is Apache 2.0 / MIT / BSD / LGPL-compatible. Block GPL-only or Commercial-only.
-16. **Configuration leak**: check diff for production configs, connection strings, internal API endpoints.
+6. **形成 findings**
+   - 合并重复问题，按 Blocker → Important → Normal → Info 排序；
+   - 使用项目唯一 severity；可附 CWE/OWASP 类别，但不得建立第二套安全等级；
+   - 新 QML 未注册等问题按实际不可达和验收影响判断，不固定为某一等级。
 
-### D. CI Workflow Review
+7. **输出结论并回写 PR**
+   - 有 Blocker：`BLOCKED`；
+   - 无 Blocker但有需当前 PR 修复的 Important：`NEEDS-REWORK`；
+   - 证据不足：`INCOMPLETE-EVIDENCE`；
+   - 其余：`NO-BLOCKING-FINDINGS`；
+   - 实现 Agent在 self-review 中发现问题时，退出 Review 并返回 Coding 修复；Review Skill 本身不写代码。
 
-17. **List changed workflows**: from `git diff --name-only`, filter `.github/workflows/*.yml`.
-18. **Permissions**: verify default is `contents: read`. Flag `write` permissions without documented justification.
-19. **Secrets in workflows**: `${{ secrets.GITHUB_TOKEN }}` is safe. Custom secrets need intent declared in PR body. Flag `echo ${{ secrets.X }}` as log exposure.
-20. **Runner**: `ubuntu-latest` safe. `self-hosted` requires Owner Gate approval comment on PR.
-21. **Checkout**: `fetch-depth: 0` only when full history essential (e.g. branch-cleanup). Default to shallow.
-22. **Triggers**: `pull_request_target` is dangerous — flag immediately. Verify branch filters on `push:`.
-23. **Owner Gate**: release/deploy workflow changes or self-hosted runner changes require Owner Gate approval.
+## Validation
 
-9. **Summarize findings** by severity. Write to PR. Keep chat short.
+- linked Issue、base/head、完整 diff 和 changed-file count 已记录；
+- 每个主要 hunk 能映射到范围或形成 finding；
+- Validation profile 与证据已核对，但未被本 Skill重跑为第二 Owner；
+- 条件专项只在相关 changed files/风险触发时执行；
+- 每个 finding 字段完整、去重并使用唯一 severity；
+- Conclusion 与 findings/evidence 一致；
+- Review 基于当前 head；
+- Reviewer 未修改代码、approve、merge、close 或改变 PR 状态。
+
+## GitHub write-back
+
+在当前 PR 回写：
+
+```markdown
+## Code Review
+
+- PR / Issue: #<pr> / #<issue>
+- Base / Head: <base> / <head>
+- Route / Profile: review.pr / review
+- Changed files: <count>
+- Gate / Dependencies: <summary>
+- Validation evidence: <summary>
+
+| ID | Severity | Path:Line / Object | Finding & Impact | Evidence | Required Action | Blocking |
+|---|---|---|---|---|---|---|
+
+- Conditional review: QML / CMake / dependency / workflow / security / docs
+- Conclusion: BLOCKED / NEEDS-REWORK / NO-BLOCKING-FINDINGS / INCOMPLETE-EVIDENCE
+- Unresolved blockers / evidence gaps: <list>
+```
 
 ## Forbidden
 
-- Do not merge, approve, or close the PR.
-- Do not modify code during review.
-- Do not widen the review scope beyond the PR diff.
-- Do not skip security or CI workflow checks when applicable.
+- 修改代码、测试、workflow、Issue/PR 内容来消除 finding；
+- approve、merge、close、改变 Ready/Draft 状态或代替 Owner/PO 裁决；
+- 审查 linked Issue 之外的仓库历史、里程碑或跨任务制度执行；
+- 只看 changed filenames、PR 摘要或部分 patch 就给无阻断结论；
+- 自行重跑并改写 Validation 结果为第二套完成定义；
+- 使用 Block/Warn/OWASP severity 等平行等级；
+- 复述真实凭据或敏感数据；
+- 将“常见 runner/permission 配置”无条件判安全或危险。
 
-## QA Scenarios
+## Stop conditions
 
-### Scenario: QML file added without resources.qrc update
-- **Tool**: `gh pr diff --name-only`, file read
-- **Preconditions**: PR adds `src/runtime/qml/NewPanel.qml` but does not touch `resources.qrc`.
-- **Steps**: Compare changed file list against `resources.qrc` contents; check if the new QML is referenced.
-- **Expected Result**: Review marks this as Warn (new component unreachable at runtime) with reference to `resources.qrc`.
-- **Evidence**: Review comment citing the new QML path and the relevant `.qrc` file.
-
-### Scenario: Hardcoded secret in C++ source
-- **Tool**: grep on changed files
-- **Preconditions**: A `.cpp` file contains `const QString apiKey = "sk-xxxxx";`.
-- **Steps**: Scan changed files for patterns matching secret/key/token/password; verify whether it's a real secret or test placeholder.
-- **Expected Result**: Review marks this as Block with concrete line reference. If test placeholder, suggest `TEST_PLACEHOLDER` comment.
-- **Evidence**: Review comment with file path, line number, and suggested fix.
-
-### Scenario: CI workflow introduces self-hosted runner
-- **Tool**: `git diff`, file read of `.github/workflows/*.yml`
-- **Preconditions**: A PR changes `runs-on: ubuntu-latest` to `runs-on: self-hosted`.
-- **Steps**: Read the workflow file; confirm no Owner Gate approval comment exists on the PR.
-- **Expected Result**: Review marks this as Block until Owner Gate approval is recorded.
-- **Evidence**: Review comment on PR.
-
-### Scenario: Workflow logs a secret
-- **Tool**: `git diff`, grep for `${{ secrets.` in changed YAML
-- **Preconditions**: A workflow step contains `echo ${{ secrets.DEPLOY_KEY }}`.
-- **Steps**: Grep changed files for secret interpolation in `run:` blocks; trace output destination.
-- **Expected Result**: Review marks this as Block with explanation of exposure risk.
-- **Evidence**: Review comment + code suggestion to use masked output or environment variable.
+- 无 linked Issue 或无法确定范围；
+- full diff/patch 不完整；
+- base/head 变化使审查基线失效；
+- 依赖 PR、Owner Gate 或 required validation 未决；
+- 发现真实凭据，必须停止复述并进入安全处置；
+- 需要改变产品、模型、架构、安全策略或权限才能判断；
+- 证据来源互斥或无法验证；
+- 当前请求实际是周期/事后审计，应转交 `audit`。

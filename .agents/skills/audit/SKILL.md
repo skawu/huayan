@@ -1,113 +1,150 @@
 ---
 name: audit
-description: Audit AI Agent outputs for traceability, gateway compliance, scope fidelity, evidence completeness, PR compliance, security vulnerabilities, and CI/CD workflow correctness against Huayan governance standards.
+description: Manual-only, read-only Huayan governance audit across completed tasks, milestones, periods, or explicitly defined control samples.
 ---
+
+# audit
 
 ## Purpose
 
-对 AI Agent（Worker、PO 代理等）的执行输出及 PR 变更进行审计，确保每个任务的执行路径可追溯、符合网关（Atomic Task Gate、Owner Gate）要求、范围无漂移、证据链完整、无安全漏洞、CI/CD 工作流配置正确。审计结果作为持续改进和合规证据。
+对**已完成任务集合、里程碑、时间区间、Agent 输出批次或治理制度**执行事后、周期或跨任务审计，评估可追溯性、制度执行、例外授权、重复缺陷和改进机会。
+
+本 Skill 不承担当前 PR 的 pre-merge review，不进入 `review.pr` route，不修改被审计对象，不执行发布或修复。
 
 ## When to use
 
-- 任务完成标记 `completed` 后需要审计归档。
-- PO 要求对 Worker 执行结果进行合规抽查。
-- 发现执行异常需要回溯问题根因。
-- 项目治理周期性审计（如里程碑审计）。
-- PR Review 中需要 scope compliance、regression risk 和 validation evidence 审查。
-- 需要 OWASP 安全扫描（机密泄露、注入、日志泄漏、许可证违规）。
-- CI/CD 工作流变更需要审计（权限、密钥、运行器、触发器）。
-- 发布前最终安全检查。
+仅在以下任一条件明确存在时手动加载：
+
+- 独立 Audit Issue 定义了 scope、period、sample/corpus 和 controls；
+- Owner/PO 明确要求里程碑、周期、事后或跨任务审计；
+- 需要统计 Gate、Preflight、Validation、Review、合并或分支生命周期的制度执行情况；
+- 需要对一组已完成事实进行安全、workflow、许可证或治理专项抽样。
+
+当前单个 PR 的合并前审查必须使用 `code-review`。
 
 ## Inputs
 
-| 输入 | 来源 | 说明 |
+| 输入 | 来源 | 要求 |
 |---|---|---|
-| GitHub Issue | `gh issue view` | 任务源头和完成状态 |
-| GitHub PR | `gh pr view` | 代码变更记录 |
-| PR diff | `gh pr diff <N>` | 变更文件内容和列表 |
-| 执行日志 | Issue/PR comments | 步骤记录和证据 |
-| 治理规范 | `.agents/rules/`、`AGENTS.md` | 合规基准 |
-| Workflow YAML | `.github/workflows/*.yml` | CI/CD 配置审计 |
-| 变更文件列表 | `git diff --name-only` | Scope 合规检查输入 |
+| Audit Issue / Owner instruction | GitHub | scope、period、sample/corpus、criteria、controls 和授权 |
+| Completed Issue/PR set | GitHub | 编号、状态、base/head、合并和分支记录 |
+| Governance baseline | AGENTS / Registry / Rules | 适用版本和生效区间明确 |
+| Evidence corpus | Issue/PR comments / artifacts | Gate、Preflight、Validation、Review、Owner waiver 等 |
+| Sampling method | Audit plan | 全量或可复核抽样方式 |
+| Conditional controls | Audit plan | security/workflow/license/release 等仅在明确范围内执行 |
 
 ## Outputs
 
-| 产出 | 路径/形式 | 说明 |
-|---|---|---|
-| 审计报告 | GitHub Issue comment | 逐项合规检查结果 |
-| 不合规项清单 | Issue comment | 每项问题、严重度和修复建议 |
-| 审计结论 | Issue comment | PASS / NEEDS-REWORK / BLOCKED |
-| 安全检查报告 | PR Review comment | OWASP 扫描结果（机密/注入/日志/许可证） |
-| CI/CD 审计表 | PR Review comment | 每 workflow 权限/密钥/运行器/触发器检查 |
+### Finding severity
+
+与 Code Review 共用项目唯一 finding severity：
+
+- `Blocker`
+- `Important`
+- `Normal`
+- `Info`
+
+Audit 中的 Blocker 表示治理或合规风险需要立即建立纠正任务，不代表本 Skill直接阻止某个当前 PR。
+
+### Audit conclusion
+
+只能使用：
+
+- `PASS`
+- `IMPROVEMENT-REQUIRED`
+- `NON-COMPLIANT`
+- `INCOMPLETE-EVIDENCE`
+
+输出还包括审计范围、样本、controls、例外、证据缺口、聚合指标、findings 和独立纠正 Issue 建议/编号。
 
 ## Steps
 
-### A. AI Agent 执行审计
+1. **定义审计计划**
+   - 固定 scope、period、sample/corpus、criteria、controls 和适用治理版本；
+   - 明确全量/抽样方法、排除项和证据来源；
+   - 缺少计划时不开始审计。
 
-1. **来源追溯**：确认执行起点为 GitHub Issue，范围与 Action Plan 一致。
-2. **网关合规**：检查 Atomic Task Gate（是否直接开发了 epic/parent）和 Owner Gate（是否跳过裁决）。
-3. **范围保真**：对比 Issue 范围和实际变更文件，检查范围漂移。
-4. **证据完整性**：检查构建、测试、编码检查的验证证据是否存在且分类正确。
-5. **生命周期合规**：检查 PR merged-main、源分支删除、Issue completed 状态。
-6. **回写完整性**：检查 claimed、result、验证证据是否写回 GitHub，chat 是否仅作指针。
-7. **QA 验证**：审计结论自身是否可被第三方复现（所有检查点有 GitHub 事实支撑）。
+2. **建立事实清单**
+   - 收集已完成 Issue/PR、Gate、Route、Preflight、Validation、Review、Owner waiver、合并和分支生命周期记录；
+   - 记录缺失或不可访问证据，不以聊天或 memory 补造。
 
-### B. PR Scope 合规与 Regression Risk
+3. **检查制度执行**
+   - 按审计 controls 检查 Atomic Gate、Owner Gate、route、范围、validation profile、Evidence、review、合并和 Issue/分支闭环；
+   - 不逐 hunk 重新执行当前 PR Code Review；
+   - 只使用审计期内实际生效的规则。
 
-8. **Scope compliance**：逐文件检查变更是否映射到 Issue 范围，标记漂移文件（scope drift）。
-9. **Regression risk 评估**：检查变更是否引入重构风险、过期引用、失效链接、治理漂移。
-10. **Validation evidence 审查**：确认本地验证证据（构建、测试、编码检查）已提交并在 PR 中可查。
+4. **聚合跨任务模式**
+   - 识别重复缺陷、异常豁免、范围漂移、证据缺口、工具/Runner 问题和制度误用；
+   - 区分单例与系统性问题；
+   - 记录分母、样本量和推断限制。
 
-### C. 安全漏洞扫描
+5. **执行条件专项 controls**
+   - 只有 Audit plan 明确包含时，才检查 security、workflow、license、release 或其他专项；
+   - 专项审计面向 corpus 和制度执行，不复制当前 PR 的逐 hunk checklist；
+   - 发现真实凭据时停止复述并转安全处置。
 
-11. **机密扫描**：用 grep 搜索 `git diff` 中是否出现 `password`、`token`、`secret`、`api_key`、`cert`、`.env` 等关键字，逐一确认是否为占位符或真实凭据。
-12. **日志安全检查**：搜索变更代码中所有 `qDebug`、`qWarning`、`spdlog`、`std::cout` 调用，确认未输出凭据、令牌、敏感路径。
-13. **注入检查**：检查用户输入处理代码（SQL 查询、shell 命令构造、文件路径拼接）是否经过消毒与参数化处理。
-14. **路径遍历检查**：检查文件 I/O 代码中用户可控路径是否经过规范化与范围限制。
-15. **许可证检查**：读取 `CMakeLists.txt` 中新增的 `find_package` 和 `FetchContent`，确认所有新依赖使用允许的许可证（Apache 2.0 / MIT / BSD / LGPL），排除 GPL-only 和 Commercial-only。
-16. **配置泄露检查**：检查 `git diff` 中是否包含生产环境配置、数据库连接字符串、API 端点等。
-17. **汇总报告**：将所有发现按严重程度分类，标注 Must-Fix / Should-Fix / Info。
+6. **形成 findings 与例外**
+   - 每项记录 ID、severity、control、sample/object、事实、影响、证据、例外授权和纠正建议；
+   - 去重并区分已授权例外、未授权偏离和证据不足；
+   - 不修改被审计 Issue/PR、代码或配置。
 
-### D. CI/CD 工作流审计
-
-18. **列出变更**：从 `git diff --name-only` 获取所有变更的 workflow 文件路径。
-19. **权限检查**：确认 default 为 `contents: read`，标记任何 `write` 权限且无正当理由的情况。
-20. **密钥检查**：`${{ secrets.GITHUB_TOKEN }}` 安全。自定义密钥（如 `WECOM_WEBHOOK`）要求 PR body 声明用途。标记 `echo ${{ secrets.X }}` 等日志暴露。
-21. **运行器检查**：`ubuntu-latest` 安全。`self-hosted` 需 Owner Gate。`windows-latest` 仅限 Windows 专项测试。
-22. **签出检查**：`fetch-depth: 0` 仅当完整历史必需时使用（如 branch-cleanup），默认浅克隆。
-23. **触发器检查**：`pull_request_target` 立即标记。验证 `push:` 上的分支过滤配置。
-24. **Owner Gate 判定**：涉及 release/deploy 或 self-hosted runner 的变更需 Owner Gate。
-25. **严重度分类**：Block（阻塞合并）、Warn（建议修复）、Ok（通过）。
+7. **输出结论和纠正路径**
+   - 全部 controls 满足且证据完整：PASS；
+   - 有非合规但未达到制度失效：IMPROVEMENT-REQUIRED；
+   - 存在重大/系统性未授权偏离：NON-COMPLIANT；
+   - 样本/事实无法支撑结论：INCOMPLETE-EVIDENCE；
+   - 需要修复时创建或建议独立 Issue，当前 Audit 不直接实现。
 
 ## Validation
 
-- 所有检查点均有 GitHub 事实链接。
-- 审计结论明确（PASS / NEEDS-REWORK / BLOCKED）。
-- 不合规项附严重度和修复建议。
-- 审计报告写入对应 Issue comment。
-- 安全发现写入 PR Review 评论，标注文件路径和行号。
-- CI/CD 审计表每 workflow 独立评估。
+- 存在明确 Audit Issue/指令和计划；
+- scope、period、sample/corpus、criteria、controls 可复核；
+- 使用了正确治理版本；
+- findings 只基于 GitHub/仓库/制品事实；
+- 统计包含样本量、分母和限制；
+- conditional controls 未被无条件应用；
+- Audit 未调用 Code Review、未逐 hunk 审当前 PR、未修改被审对象；
+- Conclusion 与 findings/evidence 一致；
+- 纠正项以独立 Issue 建议或编号回写。
 
 ## GitHub write-back
 
-- 审计报告写入对应 Issue comment（或新建独立审计 Issue）。
-- 不合规项逐条列出，附 GitHub 链接作为证据。
-- Chat reply 仅输出审计结论摘要（≤ 3 行）。
-- 安全审查和 CI/CD 审计以 PR Review 评论形式回写。
-- 高风险发现（Block 级别）单独列出 Must-Fix 清单。
+在 Audit Issue 回写：
+
+```markdown
+## Governance Audit
+
+- Scope / Period: <...>
+- Sample / Corpus: <method + count>
+- Baseline / Controls: <governance version + list>
+- Exclusions / Limitations: <...>
+
+| ID | Severity | Control | Sample/Object | Finding & Impact | Evidence / Exception | Corrective Action |
+|---|---|---|---|---|---|---|
+
+- Metrics / recurring patterns: <...>
+- Conclusion: PASS / IMPROVEMENT-REQUIRED / NON-COMPLIANT / INCOMPLETE-EVIDENCE
+- Corrective Issues: none / <list>
+```
 
 ## Forbidden
 
-- 不可跳过任意审计检查点。
-- 不可仅凭 chat 记录做出审计结论（必须以 GitHub 为准）。
-- 不可对不合规项自行修复（审计只报告，修复需另建 Issue）。
-- 不可修改被审计的 Issue/PR 来掩盖问题。
-- 不可在审计中扩展现有变更范围。
+- 用于当前单个 PR 的 pre-merge review、approval 或 merge；
+- 修改被审计 Issue/PR、代码、workflow、规则、标签或状态；
+- 对所有 Audit 无条件执行安全、workflow、许可证等全部 controls；
+- 复制 Code Review 的逐 hunk scope/security/CI checklist；
+- 依据聊天、memory 或不完整样本形成确定结论；
+- 隐藏分母、样本偏差、例外或证据缺口；
+- 直接实施纠正措施或发布；
+- 复述凭据、生产配置或客户敏感数据。
 
-## Blocked conditions
+## Stop conditions
 
-- 被审计的 Issue/PR 信息不完整，无法追溯。
-- 治理规范缺失对应条款，无法判定合规性。
-- 审计发现需要 Owner 裁决但未响应。
-- 证据链断裂无法形成完整审计结论。
-- CI/CD 变更涉及 `self-hosted` 运行器但无 Owner Gate 批准记录。
+- 无明确 Audit Issue/Owner 指令；
+- scope、period、sample/corpus、criteria 或 controls 缺失；
+- 治理基线版本无法确定；
+- 证据不可访问或样本不足以支持结论；
+- 审计需要未批准权限、凭据、外部系统或客户数据；
+- 发现需要产品、架构、安全策略或权限裁决；
+- 请求实际是当前 PR Review，应转交 `code-review`；
+- 发现真实凭据或重大安全事件，需要立即停止常规审计并转安全处置。
