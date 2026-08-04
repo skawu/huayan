@@ -15,7 +15,7 @@ Huayan 是模型驱动工业应用平台，不是普通 SCADA/HMI。平台以结
 ## 产品组成
 
 - Designer：工业应用工程 IDE，负责工程建模、画面与资产编排、绑定、动作、告警、历史、校验和发布。
-- Runtime：装载并执行已发布工程，提供状态订阅、动作闭环、告警趋势、诊断和现场运行能力。
+- Runtime：接纳并装载 RuntimePackage，执行其中的 RuntimeSnapshot，提供状态订阅、动作闭环、告警趋势、诊断和现场运行能力。
 - 平台服务：围绕工程、资产、运行、协议适配、发布和治理提供受控服务能力。
 - `schemas/`：跨模块、跨进程和工程文件的机器可读契约来源。
 
@@ -90,14 +90,16 @@ gateway-dev / full-platform）、`--config`、`--platform`，详见 `build.sh he
 直接使用 CMakePresets 或裸 CMake/Ninja/CTest 仍然可行（Presets 是公开的，便于 IDE 集成
 与问题定位）；入口脚本在其之上提供环境体检、分层测试、安装树与制品校验的编排。
 
-## 应用入口
+## 当前开发与调试入口
 
 ```bash
 ./build/bin/HuayanDesigner
 ./build/bin/HuayanRuntime --project <project-file.hy>
 ```
 
-可执行文件和演示工程以当前构建配置和发布说明为准。
+`HuayanRuntime --project <project-file.hy>` 是当前代码存在的开发/兼容入口，用于实现验证和迁移，不代表生产 Runtime 获准直接装载 ProjectDocument。目标生产链固定为 `Release Baseline → RuntimeSnapshot → RuntimePackage → Admission / Activation`，生产 Runtime 只装载已接纳 RuntimePackage。
+
+可执行文件和演示工程以当前构建配置和发布说明为准；当前实现状态由代码和测试判断，不得反向修改正式产品语义。
 
 ## 协作与治理
 

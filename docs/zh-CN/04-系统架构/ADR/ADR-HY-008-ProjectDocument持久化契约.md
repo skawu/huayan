@@ -9,21 +9,21 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "1.0"
+document_revision: "1.1"
 product_baseline: all
 owner: architecture-owner
 reviewers: []
 approver: project-owner
-approved_on: 2026-07-29
-effective_on: 2026-07-29
-last_reviewed: 2026-07-29
+approved_on: 2026-08-03
+effective_on: 2026-08-03
+last_reviewed: 2026-08-03
 review_due: 2027-01-29
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: null
 source_commit: null
 supersedes: []
-trace_links: ["#942", "#944", "#911"]
+trace_links: ["#942", "#944", "#911", "#1209", "#1216"]
 generated_from: null
 ---
 
@@ -32,11 +32,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| ADR-HY-008 | 1.0 | 已生效 | Huayan 全生命周期 |
+| ADR-HY-008 | 1.1 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 2026-07-29 | 2026-07-29 |
+| 架构负责人 | 项目负责人 | 2026-08-03 | 2026-08-03 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -45,7 +45,7 @@ generated_from: null
 
 ## 适用范围
 
-适用于 Designer 保存、工程服务管理、Runtime 构建与加载、Schema 生成参考、旧工程迁移、序列化测试和正式文档。
+适用于 Designer 保存、工程服务管理、发布链读取固定工程修订、Schema 生成参考、旧工程迁移、序列化测试和正式文档；生产 Runtime 只消费已接纳 RuntimePackage，不直接加载 ProjectDocument。
 
 ## 目标读者
 
@@ -53,9 +53,9 @@ generated_from: null
 
 ## 唯一事实源
 
-schemas/project-document.schema.json 是工程持久化 ProjectDocument 的唯一目标机器事实源。它当前是与 ProjectRepository 和序列化测试闭环的已验证基线，但在版本、字段约束和 Runtime 加载闭环全部完成前不得称为完全冻结。
+schemas/project-document.schema.json 是工程持久化 ProjectDocument 的唯一目标机器事实源。它当前是与 ProjectRepository 和序列化测试闭环的已验证基线，但在版本、字段约束、Release Baseline 派生以及 RuntimePackage 构建与接纳闭环全部完成前不得称为完全冻结。
 
-Designer、工程服务与 Runtime 最终必须围绕同一 ProjectDocument。Designer 的窗口布局、工作区状态和撤销栈使用独立 sidecar，不进入 ProjectDocument。
+Designer 与工程服务围绕同一 ProjectDocument 和工程修订协作；发布链只读取固定、已验证的工程修订形成 Release Baseline，再派生 RuntimeSnapshot 并构建 RuntimePackage。生产 Runtime 不直接读取 ProjectDocument，只装载已接纳 RuntimePackage。Designer 的窗口布局、工作区状态和撤销栈使用独立 sidecar，不进入 ProjectDocument。
 
 ## 契约地位
 
@@ -90,7 +90,7 @@ Designer、工程服务与 Runtime 最终必须围绕同一 ProjectDocument。De
 3. 明确 additionalProperties 策略。
 4. 统一时间、状态、revision 起点和 ID 语义。
 5. 建立 ProjectModel、页面、绑定、动作、规则、告警、趋势和 Adapter 映射的引用或生成关系。
-6. 通过序列化 round-trip、旧格式迁移与 Runtime 加载测试。
+6. 通过序列化 round-trip、旧格式迁移、Release Baseline/RuntimeSnapshot 派生、RuntimePackage 构建与 Runtime 接纳/装载测试。
 7. 文档与 Schema 无具体实例的静态门禁持续通过。
 
 ## 验证与门禁
@@ -119,4 +119,5 @@ Designer、工程服务与 Runtime 最终必须围绕同一 ProjectDocument。De
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.1 | 2026-08-03 | 纠正 ProjectDocument 与生产 RuntimePackage 的交接边界 | 架构负责人 | 项目负责人 |
 | 1.0 | 2026-07-29 | 按 D4 Owner 裁决建立唯一契约与无实例红线 | 架构负责人 | 项目负责人 |
