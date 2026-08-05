@@ -11,6 +11,7 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from agent_governance.diagnostics import Reporter
 from agent_governance.registry import Registry, RegistryError, EXECUTABLE_SKILL_STATUSES
+from agent_governance.repository import read_text
 
 
 def _ids(value, conditional=False):
@@ -38,6 +39,7 @@ def check(root: Path) -> Reporter:
     required_routes = policies.get("required_routes", [])
     if not isinstance(required_routes, list) or set(required_routes) != set(route_map):
         reporter.error("T001", "required_routes must exactly match Registry task routes", ".agents/registry.json")
+        required_routes = []
     writable_routes = set(policies.get("writable_routes", []))
     writable_required = set(policies.get("writable_route_required_skills", []))
     implementation_routes = set(policies.get("implementation_routes", []))
@@ -70,6 +72,23 @@ def check(root: Path) -> Reporter:
         for item in route.get("conditional_skills", []) if isinstance(route.get("conditional_skills"), list) else []:
             if isinstance(item, dict) and not str(item.get("when", "")).strip():
                 reporter.error("T008", f"conditional Skill has empty when: {route_id}.{item.get('id')}", ".agents/registry.json")
+        stops = route.get("stop_conditions")
+        if isinstance(stops, list) and len(stops) != len({str(item).strip().casefold() for item in stops}):
+            reporter.error("T011", f"route has duplicate stop conditions: {route_id}", ".agents/registry.json")
+    readme_path = root / ".agents/README.md"
+    if not readme_path.is_file():
+        reporter.error("T009", "Agent README is missing", ".agents/README.md")
+    else:
+        readme = read_text(readme_path)
+        for route_id in required_routes:
+            if route_id not in readme:
+                reporter.error("T009", f"Agent README does not list route: {route_id}", ".agents/README.md")
+    security = [
+        item for item in registry.data.get("cross_cutting_rules", [])
+        if isinstance(item, dict) and item.get("id") == "security"
+    ]
+    if len(security) != 1 or str(security[0].get("applies_when", "")).strip().casefold() != "all tasks":
+        reporter.error("T010", "security cross-cutting Rule must apply to all tasks", ".agents/registry.json")
     return reporter
 
 
