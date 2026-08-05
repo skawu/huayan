@@ -23,6 +23,7 @@ BACKTICK_PATH_RE = re.compile(
 )
 ALLOW_MARKERS = ("allow-missing-reference", "example-path", "placeholder-path")
 URL_PREFIXES = ("http://", "https://", "mailto:", "tel:")
+REPO_ROOT_PREFIXES = ("AGENTS.md", ".agents/", "tools/ai-governance/", ".github/")
 SKILL_SCAN_STATUSES = {"active", "restricted", "manual-only"}
 RULE_SCAN_STATUSES = {"active"}
 
@@ -56,14 +57,23 @@ def _target_path(root: Path, source: Path, target: str) -> tuple[Path, str | Non
     path_part, separator, anchor = raw.partition("#")
     if not path_part:
         return source, anchor or None
-    candidate = root / path_part.lstrip("/") if path_part.startswith("/") else source.parent / path_part
+    if path_part.startswith("/"):
+        candidate = root / path_part.lstrip("/")
+    elif path_part.startswith(REPO_ROOT_PREFIXES):
+        candidate = root / path_part
+    else:
+        candidate = source.parent / path_part
     return candidate.resolve(strict=False), anchor if separator else None
 
 
 def _scan_files(root: Path, registry: Registry) -> list[Path]:
     values = [
-        "AGENTS.md", ".agents/README.md", ".agents/commands", ".agents/templates",
-        ".github/ISSUE_TEMPLATE", ".github/workflows",
+        "AGENTS.md",
+        ".agents/README.md",
+        ".agents/commands",
+        ".agents/templates",
+        ".github/ISSUE_TEMPLATE",
+        ".github/workflows",
     ]
     for entry in registry.entries("rules"):
         if entry.get("status") in RULE_SCAN_STATUSES and isinstance(entry.get("path"), str):
