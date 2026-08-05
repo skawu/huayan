@@ -5,9 +5,17 @@
 
 namespace huayan::application::assets {
 
-// Transitional bootstrap only. The canonical target is a validated, versioned
-// built-in AssetPackage. New product assets must not be added as a second
-// hard-coded catalog; this bootstrap remains until the package loader replaces it.
+// 迁移 bootstrap，仅供过渡使用。
+//
+// 唯一正式事实源是经校验的、带版本的内置 AssetPackage
+// （assets/primitives/industrial-assets/**，见 ADR-HY-012）。
+//
+// 约束：
+//   - 不得在此新增正式产品资产；
+//   - 不得在此加入模型对象、方法或状态机定义（模型语义由模型体系唯一定义）；
+//   - 不得使其成为与 AssetPackage 并列的长期事实源。
+//
+// 待 AssetPackage 加载链路完全替代后，本 bootstrap 应被移除。
 
 [[nodiscard]] inline domain::assets::ComponentDefinition makeIndustrialPumpComponent()
 {
@@ -89,36 +97,6 @@ namespace huayan::application::assets {
     };
     kit.alarmRules = {"pump.fault.active", "pump.pressure.high", "pump.flow.low"};
     kit.trendConfigs = {"pump.pressure.trend", "pump.flow.trend"};
-    kit.methods = {
-        MethodDefinition{"start", "启动", "operator"},
-        MethodDefinition{"stop", "停止", "operator"},
-        MethodDefinition{"reset", "复位", "maintainer"},
-    };
-    kit.stateMachines = {
-        StateMachineDefinition{
-            "pump.operating",
-            {"Stopped", "Starting", "Running", "Stopping", "Fault"},
-        },
-    };
-    kit.objectTypes = {
-        ObjectTypeDefinition{
-            "objectType.industrial.pump",
-            "工业泵",
-            "40223:Pumps",
-            {
-                VariableDefinition{"running", "bool"},
-                VariableDefinition{"fault", "bool"},
-                VariableDefinition{"pressure", "double"},
-                VariableDefinition{"flow", "double"},
-            },
-            {
-                MethodDefinition{"start", "启动", "operator"},
-                MethodDefinition{"stop", "停止", "operator"},
-                MethodDefinition{"reset", "复位", "maintainer"},
-            },
-            "pump.operating",
-        },
-    };
     return kit;
 }
 

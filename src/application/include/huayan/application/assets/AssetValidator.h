@@ -62,6 +62,8 @@ public:
         return result;
     }
 
+    /// Kit 校验只覆盖纯资产合同：身份、版本与 id + version 引用完整性。
+    /// 对象类型、方法、状态机等模型语义不由资产层校验，也不由资产层定义。
     [[nodiscard]] AssetValidationResult validateKit(const domain::assets::KitDefinition& kit,
                                                      const AssetRegistry& registry) const
     {
@@ -76,7 +78,26 @@ public:
             result.add("kit.version.empty", "kit version must not be empty", kit.id.value);
         }
 
+        std::unordered_set<std::string> componentRefs;
         for (const auto& component : kit.components) {
+            if (component.id.empty()) {
+                result.add("kit.component.id.empty",
+                           "kit component reference id must not be empty",
+                           kit.id.value);
+                continue;
+            }
+            if (component.version.empty()) {
+                result.add("kit.component.version.empty",
+                           "kit component reference must pin an explicit version",
+                           kit.id.value + ":" + component.id.value);
+                continue;
+            }
+            if (!componentRefs.insert(component.id.value + "@" + component.version.value).second) {
+                result.add("kit.component.duplicate",
+                           "kit must not reference the same component id/version twice",
+                           kit.id.value + ":" + component.id.value);
+                continue;
+            }
             const auto registered = registry.findComponent(component.id.value);
             if (!registered.has_value()) {
                 result.add("kit.component.missing",
@@ -84,111 +105,12 @@ public:
                            kit.id.value + ":" + component.id.value);
                 continue;
             }
-            if (!component.version.empty() && registered->version.value != component.version.value) {
+            if (registered->version.value != component.version.value) {
                 result.add("kit.component.versionMismatch",
                            "kit component reference version does not match the registered component",
                            kit.id.value + ":" + component.id.value);
             }
         }
-
-        std::unordered_set<std::string> stateMachineIds;
-        for (const auto& stateMachine : kit.stateMachines) {
-            if (stateMachine.id.empty()) {
-                result.add("kit.stateMachine.id.empty",
-                           "state machine id must not be empty",
-                           kit.id.value);
-                continue;
-            }
-            if (!stateMachineIds.insert(stateMachine.id).second) {
-                result.add("kit.stateMachine.id.duplicate",
-                           "state machine id must be unique within a kit",
-                           kit.id.value + ":" + stateMachine.id);
-            }
-            if (stateMachine.states.empty()) {
-                result.add("kit.stateMachine.states.empty",
-                           "state machine must contain at least one state",
-                           kit.id.value + ":" + stateMachine.id);
-            }
-            std::unordered_set<std::string> states;
-            for (const auto& state : stateMachine.states) {
-                if (state.empty()) {
-                    result.add("kit.stateMachine.state.empty",
-                               "state name must not be empty",
-                               kit.id.value + ":" + stateMachine.id);
-                } else if (!states.insert(state).second) {
-                    result.add("kit.stateMachine.state.duplicate",
-                               "state names must be unique within a state machine",
-                               kit.id.value + ":" + stateMachine.id + ":" + state);
-                }
-            }
-        }
-
-        std::unordered_set<std::string> methodIds;
-        for (const auto& method : kit.methods) {
-            if (method.id.empty() || method.name.empty()) {
-                result.add("kit.method.invalid",
-                           "kit method id and name must not be empty",
-                           kit.id.value);
-                continue;
-            }
-            if (!methodIds.insert(method.id).second) {
-                result.add("kit.method.id.duplicate",
-                           "kit method id must be unique",
-                           kit.id.value + ":" + method.id);
-            }
-        }
-
-        std::unordered_set<std::string> objectTypeIds;
-        for (const auto& objectType : kit.objectTypes) {
-            if (objectType.id.empty() || objectType.name.empty()) {
-                result.add("kit.objectType.invalid",
-                           "object type id and name must not be empty",
-                           kit.id.value);
-                continue;
-            }
-            if (!objectTypeIds.insert(objectType.id).second) {
-                result.add("kit.objectType.id.duplicate",
-                           "object type id must be unique within a kit",
-                           kit.id.value + ":" + objectType.id);
-            }
-            if (!objectType.stateMachineRef.empty()
-                && !stateMachineIds.contains(objectType.stateMachineRef)) {
-                result.add("kit.objectType.stateMachine.missing",
-                           "object type references an unknown state machine",
-                           kit.id.value + ":" + objectType.id + ":" + objectType.stateMachineRef);
-            }
-
-            std::unordered_set<std::string> variableIds;
-            for (const auto& variable : objectType.variables) {
-                if (variable.id.empty() || variable.dataType.empty()) {
-                    result.add("kit.objectType.variable.invalid",
-                               "object type variable id and dataType must not be empty",
-                               kit.id.value + ":" + objectType.id);
-                    continue;
-                }
-                if (!variableIds.insert(variable.id).second) {
-                    result.add("kit.objectType.variable.id.duplicate",
-                               "object type variable id must be unique",
-                               kit.id.value + ":" + objectType.id + ":" + variable.id);
-                }
-            }
-
-            std::unordered_set<std::string> objectMethodIds;
-            for (const auto& method : objectType.methods) {
-                if (method.id.empty() || method.name.empty()) {
-                    result.add("kit.objectType.method.invalid",
-                               "object type method id and name must not be empty",
-                               kit.id.value + ":" + objectType.id);
-                    continue;
-                }
-                if (!objectMethodIds.insert(method.id).second) {
-                    result.add("kit.objectType.method.id.duplicate",
-                               "object type method id must be unique",
-                               kit.id.value + ":" + objectType.id + ":" + method.id);
-                }
-            }
-        }
-
         return result;
     }
 
@@ -214,7 +136,26 @@ public:
         if (templ.pages.empty()) {
             result.add("template.pages.empty", "template must contain at least one page", templ.id.value);
         }
+        std::unordered_set<std::string> kitRefs;
         for (const auto& kit : templ.requiredKits) {
+            if (kit.id.empty()) {
+                result.add("template.kit.id.empty",
+                           "template kit reference id must not be empty",
+                           templ.id.value);
+                continue;
+            }
+            if (kit.version.empty()) {
+                result.add("template.kit.version.empty",
+                           "template kit reference must pin an explicit version",
+                           templ.id.value + ":" + kit.id.value);
+                continue;
+            }
+            if (!kitRefs.insert(kit.id.value + "@" + kit.version.value).second) {
+                result.add("template.kit.duplicate",
+                           "template must not reference the same kit id/version twice",
+                           templ.id.value + ":" + kit.id.value);
+                continue;
+            }
             const auto registered = registry.findKit(kit.id.value);
             if (!registered.has_value()) {
                 result.add("template.kit.missing",
@@ -222,7 +163,7 @@ public:
                            templ.id.value + ":" + kit.id.value);
                 continue;
             }
-            if (!kit.version.empty() && registered->version.value != kit.version.value) {
+            if (registered->version.value != kit.version.value) {
                 result.add("template.kit.versionMismatch",
                            "template kit reference version does not match the registered kit",
                            templ.id.value + ":" + kit.id.value);
@@ -234,7 +175,26 @@ public:
                            "template page id, title and templateType must be set",
                            templ.id.value);
             }
+            std::unordered_set<std::string> starterRefs;
             for (const auto& item : page.starterItems) {
+                if (item.id.empty()) {
+                    result.add("template.page.component.id.empty",
+                               "template page component reference id must not be empty",
+                               templ.id.value + ":" + page.id);
+                    continue;
+                }
+                if (item.version.empty()) {
+                    result.add("template.page.component.version.empty",
+                               "template page component reference must pin an explicit version",
+                               templ.id.value + ":" + page.id + ":" + item.id.value);
+                    continue;
+                }
+                if (!starterRefs.insert(item.id.value + "@" + item.version.value).second) {
+                    result.add("template.page.component.duplicate",
+                               "template page must not reference the same component id/version twice",
+                               templ.id.value + ":" + page.id + ":" + item.id.value);
+                    continue;
+                }
                 const auto registered = registry.findComponent(item.id.value);
                 if (!registered.has_value()) {
                     result.add("template.page.component.missing",
@@ -242,7 +202,7 @@ public:
                                templ.id.value + ":" + page.id + ":" + item.id.value);
                     continue;
                 }
-                if (!item.version.empty() && registered->version.value != item.version.value) {
+                if (registered->version.value != item.version.value) {
                     result.add("template.page.component.versionMismatch",
                                "template page component version does not match the registered component",
                                templ.id.value + ":" + page.id + ":" + item.id.value);
