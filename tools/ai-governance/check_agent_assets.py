@@ -11,6 +11,42 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from agent_governance.diagnostics import Reporter
 from agent_governance.registry import Registry, RegistryError, validate_registry
+from agent_governance.repository import normalize_path
+
+
+def _actual_files(root: Path, pattern: str) -> set[str]:
+    return {
+        normalize_path(path.relative_to(root))
+        for path in root.glob(pattern)
+        if path.is_file()
+    }
+
+
+def _registered_files(registry: Registry, group: str, prefix: str) -> set[str]:
+    result: set[str] = set()
+    for entry in registry.entries(group):
+        value = entry.get("path")
+        if isinstance(value, str) and value.startswith(prefix):
+            path = registry.root / value
+            if path.suffix or path.is_file():
+                result.add(normalize_path(value))
+    return result
+
+
+def _check_bidirectional_closure(reporter: Reporter, registry: Registry) -> None:
+    groups = (
+        ("rules", ".agents/rules/*.md", ".agents/rules/"),
+        ("skills", ".agents/skills/*/SKILL.md", ".agents/skills/"),
+        ("adapters", ".agents/adapters/**/*", ".agents/adapters/"),
+        ("external_assets", ".agents/external/*.md", ".agents/external/"),
+    )
+    for group, pattern, prefix in groups:
+        actual = _actual_files(registry.root, pattern)
+        registered = _registered_files(registry, group, prefix)
+        for path in sorted(actual - registered):
+            reporter.error("A001", f"unregistered {group} asset", path)
+        for path in sorted(registered - actual):
+            reporter.error("A002", f"registered {group} asset is absent", path)
 
 
 def check(root: Path) -> Reporter:
@@ -22,6 +58,7 @@ def check(root: Path) -> Reporter:
         return reporter
     try:
         reporter.extend(validate_registry(registry))
+        _check_bidirectional_closure(reporter, registry)
     except (OSError, UnicodeError, ValueError, TypeError) as exc:
         reporter.error(
             "R002",
