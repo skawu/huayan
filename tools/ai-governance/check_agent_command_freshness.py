@@ -20,14 +20,14 @@ BASE_SCAN_ROOTS = [
     ".github/ISSUE_TEMPLATE",
     ".github/workflows",
 ]
-EXECUTABLE_SKILL_STATUSES = {"active", "restricted", "manual-only"}
+CURRENT_SKILL_STATUSES = {"active", "restricted"}
 
 
 def _scan_roots(registry: Registry) -> list[str]:
     roots = list(BASE_SCAN_ROOTS)
     for entry in registry.entries("skills"):
         if (
-            entry.get("status") in EXECUTABLE_SKILL_STATUSES
+            entry.get("status") in CURRENT_SKILL_STATUSES
             and isinstance(entry.get("path"), str)
         ):
             roots.append(entry["path"])
