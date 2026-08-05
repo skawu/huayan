@@ -5,6 +5,18 @@
 
 namespace huayan::application::assets {
 
+// 迁移 bootstrap，仅供过渡使用。
+//
+// 唯一正式事实源是经校验的、带版本的内置 AssetPackage
+// （assets/primitives/industrial-assets/**，见 ADR-HY-012）。
+//
+// 约束：
+//   - 不得在此新增正式产品资产；
+//   - 不得在此加入模型对象、方法或状态机定义（模型语义由模型体系唯一定义）；
+//   - 不得使其成为与 AssetPackage 并列的长期事实源。
+//
+// 待 AssetPackage 加载链路完全替代后，本 bootstrap 应被移除。
+
 [[nodiscard]] inline domain::assets::ComponentDefinition makeIndustrialPumpComponent()
 {
     using namespace domain::assets;

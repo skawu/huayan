@@ -93,6 +93,11 @@ struct TagTemplateDefinition {
     std::string unit;
 };
 
+/// Kit 是纯资产聚合：它只按 id + version 复用和分发已有资产，
+/// 不拥有属性、状态、命令、事件、能力或对象类型的解释权。
+/// 对象类型、方法与状态机等模型语义由模型体系（Huayan 模型体系设计）唯一定义，
+/// 资产层不得反向定义或再解释，故此处刻意不提供
+/// ObjectTypeDefinition / MethodDefinition / StateMachineDefinition / VariableDefinition。
 struct KitDefinition {
     AssetId id;
     std::string name;

@@ -6,8 +6,14 @@
   "scenario": "泵站监控",
   "description": "面向井下泵站、供液泵站、排水泵站的设备状态、指标、告警和趋势基础套件。",
   "components": [
-    "component.industrial.pump",
-    "component.industrial.metric-card"
+    {
+      "id": "component.industrial.pump",
+      "version": "0.1.0"
+    },
+    {
+      "id": "component.industrial.metric-card",
+      "version": "0.1.0"
+    }
   ],
   "tagTemplates": [
     {
@@ -41,30 +47,5 @@
   "trendConfigs": [
     "pump.pressure.trend",
     "pump.flow.trend"
-  ],
-  "objectTypes": [
-    {
-      "id": "Pump",
-      "name": "工业泵",
-      "baseType": "40223:Pumps",
-      "variables": [
-        { "id": "running", "dataType": "bool" },
-        { "id": "fault", "dataType": "bool" },
-        { "id": "pressure", "dataType": "double" },
-        { "id": "flow", "dataType": "double" }
-      ],
-      "methods": [
-        { "id": "start", "name": "启动" },
-        { "id": "stop", "name": "停止" },
-        { "id": "reset", "name": "复位" }
-      ],
-      "stateMachineRef": "pump-state"
-    }
-  ],
-  "stateMachines": [
-    {
-      "id": "pump-state",
-      "states": ["Running", "Fault", "Idle"]
-    }
   ]
 }

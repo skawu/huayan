@@ -27,7 +27,7 @@
     },
     "requiredKits": {
       "type": "array",
-      "items": { "type": "string", "minLength": 1 },
+      "items": { "$ref": "#/$defs/assetReference" },
       "uniqueItems": true
     },
     "pages": {
@@ -43,9 +43,21 @@
           "templateType": { "type": "string", "minLength": 1 },
           "starterItems": {
             "type": "array",
-            "items": { "type": "string", "minLength": 1 }
+            "items": { "$ref": "#/$defs/assetReference" },
+            "uniqueItems": true
           }
         }
+      }
+    }
+  },
+  "$defs": {
+    "assetReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "version": { "type": "string", "minLength": 1 }
       }
     }
   }

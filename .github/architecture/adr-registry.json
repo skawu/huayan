@@ -103,12 +103,14 @@
       "number": 12,
       "doc_id": "ADR-HY-012",
       "title": "Kit 契约与内置资产唯一表示",
-      "allocation_state": "reserved",
-      "document_lifecycle": "in-review",
+      "allocation_state": "active",
+      "document_lifecycle": "effective",
       "source_path": "docs/zh-CN/04-系统架构/ADR/ADR-HY-012-Kit契约与内置资产唯一表示.md",
       "issue": "#1155",
       "pull_request": "#1166",
-      "reserved_on": "2026-07-31"
+      "reserved_on": "2026-07-31",
+      "approved_on": "2026-08-05",
+      "effective_on": "2026-08-05"
     }
   ]
 }

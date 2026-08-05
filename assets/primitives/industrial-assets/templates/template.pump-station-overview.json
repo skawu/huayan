@@ -11,7 +11,10 @@
     "height": 1080
   },
   "requiredKits": [
-    "kit.pump-station.monitoring"
+    {
+      "id": "kit.pump-station.monitoring",
+      "version": "0.1.0"
+    }
   ],
   "pages": [
     {
@@ -19,8 +22,14 @@
       "title": "泵站监控总览",
       "templateType": "overview-p0",
       "starterItems": [
-        "component.industrial.metric-card",
-        "component.industrial.pump"
+        {
+          "id": "component.industrial.metric-card",
+          "version": "0.1.0"
+        },
+        {
+          "id": "component.industrial.pump",
+          "version": "0.1.0"
+        }
       ]
     }
   ]
