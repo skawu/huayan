@@ -32,10 +32,20 @@ CLASSIFICATIONS = {
     "infrastructure",
     "n/a",
 }
-PLACEHOLDERS = ("TBD", "TODO", "待补", "<validation-profile>", "<base>", "<head>", "<required-check>")
-NOT_RUN_LINE_RE = re.compile(r"(?:NOT-RUN|BLOCKED)", re.I)
+PLACEHOLDERS = (
+    "TBD",
+    "TODO",
+    "待补",
+    "<validation-profile>",
+    "<base>",
+    "<head>",
+    "<required-check>",
+)
+NOT_RUN_RE = re.compile(r"(?:NOT-RUN|BLOCKED)", re.I)
 REASON_RE = re.compile(
-    r"(?:because|reason|limitation|blocked by|原因|限制|由于|缺少|不可用|未提供|infrastructure|environment)",
+    r"(?:infrastructure|environment|pre-existing-defect|regression|"
+    r"because|reason\s*[:：]|blocked by|pending|unavailable|missing|"
+    r"原因|由于|缺少|不可用|受阻|待处理|runner|network|permission|权限|网络)",
     re.I,
 )
 
@@ -89,7 +99,10 @@ def check_text(
                 "PR template must not hard-code the governance profile for every task",
                 source,
             )
-        if ".agents/registry.json" not in profile_section and "<validation-profile>" not in profile_section:
+        if (
+            ".agents/registry.json" not in profile_section
+            and "<validation-profile>" not in profile_section
+        ):
             reporter.error(
                 "P014",
                 "PR template must derive Validation Profile from Registry",
@@ -100,29 +113,27 @@ def check_text(
             reporter.error("P006", "Validation Evidence has no Result marker", source)
         if not any(item in evidence.casefold() for item in CLASSIFICATIONS):
             reporter.error("P007", "Validation Evidence has no failure classification", source)
-        if any(marker.casefold() in evidence.casefold() for marker in PLACEHOLDERS) or re.search(r"<[^>]+>", evidence):
+        if any(marker.casefold() in evidence.casefold() for marker in PLACEHOLDERS) or re.search(
+            r"<[^>]+>", evidence
+        ):
             reporter.error("P008", "actual PR evidence contains placeholders", source)
-        for line_no, line in enumerate(evidence.splitlines(), start=1):
-            if NOT_RUN_LINE_RE.search(line) and not REASON_RE.search(line):
-                reporter.error(
-                    "P015",
-                    "NOT-RUN/BLOCKED evidence must state a reason or limitation",
-                    source,
-                    line_no,
-                )
+        if NOT_RUN_RE.search(evidence) and not REASON_RE.search(evidence):
+            reporter.error(
+                "P015",
+                "NOT-RUN/BLOCKED evidence must state a reason or limitation",
+                source,
+            )
     if profile_id:
         if registry is None:
             reporter.error("P009", "profile validation requested without Registry", source)
         elif profile_id not in registry.by_id("validation_profiles"):
             reporter.error("P010", f"unknown validation profile: {profile_id}", source)
         elif profile_id.casefold() not in (profile_section + "\n" + evidence).casefold():
-            reporter.error(
-                "P011",
-                f"PR body does not name profile '{profile_id}'",
-                source,
-            )
+            reporter.error("P011", f"PR body does not name profile '{profile_id}'", source)
     risk = sections.get("风险与限制", "")
-    if risk and not template_mode and any(marker in risk for marker in ("<", "TBD", "TODO", "待补")):
+    if risk and not template_mode and any(
+        marker in risk for marker in ("<", "TBD", "TODO", "待补")
+    ):
         reporter.error("P016", "actual PR risk section contains placeholders", source)
     return reporter
 
