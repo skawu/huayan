@@ -9,7 +9,7 @@ import sys
 VALID_SEVERITIES = {"ERROR", "WARNING", "INFO"}
 
 
-@dataclass(frozen=True, order=True)
+@dataclass(frozen=True)
 class Diagnostic:
     code: str
     severity: str
@@ -47,8 +47,23 @@ class Reporter:
     def warning_count(self) -> int:
         return sum(item.severity == "WARNING" for item in self._items)
 
-    def add(self, code: str, severity: str, message: str, path: str | Path = "", line: int | None = None) -> None:
-        self._items.append(Diagnostic(code, severity, message, str(path).replace("\\", "/") if path else "", line))
+    def add(
+        self,
+        code: str,
+        severity: str,
+        message: str,
+        path: str | Path = "",
+        line: int | None = None,
+    ) -> None:
+        self._items.append(
+            Diagnostic(
+                code,
+                severity,
+                message,
+                str(path).replace("\\", "/") if path else "",
+                line,
+            )
+        )
 
     def error(self, code: str, message: str, path: str | Path = "", line: int | None = None) -> None:
         self.add(code, "ERROR", message, path, line)
@@ -64,9 +79,22 @@ class Reporter:
 
     def emit(self, stream: TextIO | None = None) -> None:
         output = stream or sys.stdout
-        for item in sorted(self._items):
+        ordered = sorted(
+            self._items,
+            key=lambda item: (
+                item.code,
+                item.severity,
+                item.path,
+                -1 if item.line is None else item.line,
+                item.message,
+            ),
+        )
+        for item in ordered:
             print(item.render(), file=output)
-        print(f"summary: errors={self.error_count} warnings={self.warning_count} diagnostics={len(self._items)}", file=output)
+        print(
+            f"summary: errors={self.error_count} warnings={self.warning_count} diagnostics={len(self._items)}",
+            file=output,
+        )
 
     def exit_code(self, *, warnings_as_errors: bool = False) -> int:
         return 1 if self.error_count or (warnings_as_errors and self.warning_count) else 0
