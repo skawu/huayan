@@ -17,6 +17,7 @@
 #include "Sha256.h"
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -244,6 +245,18 @@ namespace detail {
     const auto kitPaths = requireUniqueStrings(catalog, "kits", "catalog.json");
     const auto componentPaths = requireUniqueStrings(catalog, "components", "catalog.json");
 
+    // 登记路径在用于库存比对前必须先通过包内路径解析，确保逃逸路径（如 ../x）
+    // 按 escape 原因失败关闭，而不是被库存检查先行拦截。
+    for (const auto& path : componentPaths) {
+        (void)resolvePackagePath(packageRoot, path);
+    }
+    for (const auto& path : kitPaths) {
+        (void)resolvePackagePath(packageRoot, path);
+    }
+    for (const auto& path : templatePaths) {
+        (void)resolvePackagePath(packageRoot, path);
+    }
+
     // 资源清单：登记项必须覆盖所有资产文件，并给出 SHA-256。
     const auto& resources = requireMember(catalog, "resources", "catalog.json");
     if (!resources.isArray() || resources.asArray().empty()) {
@@ -294,7 +307,48 @@ namespace detail {
         }
     }
 
+    // 每个资源条目的 kind 必须合法，且与该路径所属登记集合一致；
+    // bytes 必须是非负整数，且等于磁盘实际字节数。
+    std::map<std::string, std::string> pathToExpectedKind;
+    for (const auto& [kind, path] : declaredAssets) {
+        pathToExpectedKind.emplace(path, kind);
+    }
+    static const std::set<std::string> kKnownKinds{"component", "kit", "template"};
+    for (const auto& resource : resources.asArray()) {
+        const auto path = requireNonEmptyString(resource, "path", "catalog.json:resources");
+        const auto kind = requireNonEmptyString(resource, "kind", "catalog.json:resources");
+        if (kKnownKinds.find(kind) == kKnownKinds.end()) {
+            throw AssetPackageError("catalog.json:resources: unknown resource kind '" + kind
+                                    + "' for " + path);
+        }
+        const auto expected = pathToExpectedKind.find(path);
+        if (expected == pathToExpectedKind.end() || expected->second != kind) {
+            throw AssetPackageError("catalog.json:resources: resource kind mismatch for " + path
+                                    + " (declared '" + kind + "')");
+        }
+        const auto& bytesMember = requireMember(resource, "bytes", "catalog.json:resources");
+        if (!bytesMember.isNumber() || bytesMember.asNumber() < 0.0
+            || bytesMember.asNumber() != std::floor(bytesMember.asNumber())) {
+            throw AssetPackageError("catalog.json:resources: bytes must be a non-negative integer for "
+                                    + path);
+        }
+        const auto absolute = resolvePackagePath(packageRoot, path);
+        if (!std::filesystem::is_regular_file(absolute)) {
+            throw AssetPackageError("missing package resource: " + path);
+        }
+        const auto actualBytes =
+            static_cast<long long>(std::filesystem::file_size(absolute));
+        if (static_cast<long long>(bytesMember.asNumber()) != actualBytes) {
+            throw AssetPackageError("catalog.json:resources: byte-size mismatch for " + path
+                                    + " (declared " + std::to_string(static_cast<long long>(
+                                                            bytesMember.asNumber()))
+                                    + ", actual " + std::to_string(actualBytes) + ")");
+        }
+    }
+
     // 磁盘实际文件必须与登记清单一一对应（未登记文件必须拒绝）。
+    // 除明确豁免的 catalog.json / README.md 外，包内所有普通文件都必须登记，
+    // 不限于 .json。
     std::set<std::string> onDiskAssets;
     for (const auto& entry : std::filesystem::recursive_directory_iterator(packageRoot)) {
         if (!entry.is_regular_file()) {
@@ -303,9 +357,6 @@ namespace detail {
         const auto relative =
             std::filesystem::relative(entry.path(), packageRoot).generic_string();
         if (relative == "catalog.json" || relative == "README.md") {
-            continue;
-        }
-        if (entry.path().extension() != ".json") {
             continue;
         }
         onDiskAssets.insert(relative);

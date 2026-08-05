@@ -7,6 +7,8 @@
 // 这不是产品级 JSON 库，也不构成第二套资产事实源；它只负责把包内文档读成内存结构。
 
 #include <cstddef>
+#include <cstdio>
+#include <cmath>
 #include <map>
 #include <memory>
 #include <stdexcept>
@@ -106,7 +108,23 @@ public:
         return *array_;
     }
 
+    [[nodiscard]] JsonArray& asArray()
+    {
+        if (!isArray()) {
+            throw JsonError("value is not an array");
+        }
+        return *array_;
+    }
+
     [[nodiscard]] const JsonObject& asObject() const
+    {
+        if (!isObject()) {
+            throw JsonError("value is not an object");
+        }
+        return *object_;
+    }
+
+    [[nodiscard]] JsonObject& asObject()
     {
         if (!isObject()) {
             throw JsonError("value is not an object");
@@ -122,6 +140,24 @@ public:
         }
         const auto it = object_->find(key);
         return it == object_->end() ? nullptr : &it->second;
+    }
+
+    [[nodiscard]] JsonValue* find(const std::string& key)
+    {
+        if (!isObject()) {
+            return nullptr;
+        }
+        const auto it = object_->find(key);
+        return it == object_->end() ? nullptr : &it->second;
+    }
+
+    /// 设置/覆盖对象成员（测试辅助：用于修改 catalog 字段后回写）。
+    void setMember(const std::string& key, JsonValue value)
+    {
+        if (type_ != Type::Object) {
+            throw JsonError("cannot set member on non-object JSON value");
+        }
+        (*object_)[key] = std::move(value);
     }
 
 private:
@@ -320,6 +356,10 @@ private:
                 break;
             }
             if (c != '\\') {
+                // 字符串中禁止未转义的控制字符（0x00～0x1F）。
+                if (static_cast<unsigned char>(c) <= 0x1F) {
+                    throw JsonError("unescaped control character in JSON string");
+                }
                 out.push_back(c);
                 continue;
             }
@@ -337,21 +377,27 @@ private:
             case 'r': out.push_back('\r'); break;
             case 't': out.push_back('\t'); break;
             case 'u': {
-                unsigned int codepoint = parseHex4();
-                if (codepoint >= 0xD800 && codepoint <= 0xDBFF) {
+                const unsigned int high = parseHex4();
+                if (high >= 0xD800 && high <= 0xDBFF) {
+                    // high surrogate 后必须是合法 low surrogate。
                     if (pos_ + 1 < text_.size() && text_[pos_] == '\\' && text_[pos_ + 1] == 'u') {
                         pos_ += 2;
                         const unsigned int low = parseHex4();
                         if (low >= 0xDC00 && low <= 0xDFFF) {
-                            codepoint = 0x10000 + ((codepoint - 0xD800) << 10) + (low - 0xDC00);
+                            const unsigned int codepoint =
+                                0x10000 + ((high - 0xD800) << 10) + (low - 0xDC00);
+                            appendUtf8(out, codepoint);
                         } else {
                             throw JsonError("invalid low surrogate in JSON string");
                         }
                     } else {
                         throw JsonError("unpaired high surrogate in JSON string");
                     }
+                } else if (high >= 0xDC00 && high <= 0xDFFF) {
+                    throw JsonError("unpaired low surrogate in JSON string");
+                } else {
+                    appendUtf8(out, high);
                 }
-                appendUtf8(out, codepoint);
                 break;
             }
             default:
@@ -361,25 +407,68 @@ private:
         return out;
     }
 
+    // 严格 JSON 数字语法（RFC 8259）：
+    //   -?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?
+    // 返回起点；调用方用 consumeNumber 确认整个数字 token 被完整消费。
+    [[nodiscard]] std::size_t scanNumberStart() const
+    {
+        std::size_t p = pos_;
+        if (p < text_.size() && text_[p] == '-') {
+            ++p;
+        }
+        if (p >= text_.size()) {
+            return pos_;  // 无效
+        }
+        if (text_[p] == '0') {
+            ++p;
+        } else if (text_[p] >= '1' && text_[p] <= '9') {
+            ++p;
+            while (p < text_.size() && text_[p] >= '0' && text_[p] <= '9') {
+                ++p;
+            }
+        } else {
+            return pos_;  // 无效
+        }
+        if (p < text_.size() && text_[p] == '.') {
+            ++p;
+            if (p >= text_.size() || text_[p] < '0' || text_[p] > '9') {
+                return pos_;  // 无效：小数点后必须至少一位数字
+            }
+            while (p < text_.size() && text_[p] >= '0' && text_[p] <= '9') {
+                ++p;
+            }
+        }
+        if (p < text_.size() && (text_[p] == 'e' || text_[p] == 'E')) {
+            ++p;
+            if (p < text_.size() && (text_[p] == '+' || text_[p] == '-')) {
+                ++p;
+            }
+            if (p >= text_.size() || text_[p] < '0' || text_[p] > '9') {
+                return pos_;  // 无效：指数部分必须至少一位数字
+            }
+            while (p < text_.size() && text_[p] >= '0' && text_[p] <= '9') {
+                ++p;
+            }
+        }
+        return p;
+    }
+
     double parseNumber()
     {
         const std::size_t start = pos_;
-        if (pos_ < text_.size() && (text_[pos_] == '-' || text_[pos_] == '+')) {
-            ++pos_;
-        }
-        while (pos_ < text_.size()) {
-            const char c = text_[pos_];
-            if ((c >= '0' && c <= '9') || c == '.' || c == 'e' || c == 'E' || c == '-' || c == '+') {
-                ++pos_;
-            } else {
-                break;
-            }
-        }
-        if (start == pos_) {
+        const std::size_t end = scanNumberStart();
+        if (end == pos_) {
             throw JsonError("invalid JSON number");
         }
+        const std::string token = text_.substr(start, end - start);
         try {
-            return std::stod(text_.substr(start, pos_ - start));
+            std::size_t consumed = 0;
+            const double value = std::stod(token, &consumed);
+            if (consumed != token.size()) {
+                throw JsonError("invalid JSON number");
+            }
+            pos_ = end;
+            return value;
         } catch (const std::exception&) {
             throw JsonError("invalid JSON number");
         }
@@ -394,6 +483,97 @@ private:
 [[nodiscard]] inline JsonValue parseJson(const std::string& text)
 {
     return detail::JsonParser{text}.parse();
+}
+
+/// 将 JsonValue 序列化为紧凑 JSON（仅测试辅助，覆盖对象/数组/字符串/数字/布尔/null）。
+inline std::string stringify(const JsonValue& value);
+
+namespace detail {
+inline void appendStringified(std::string& out, const JsonValue& value)
+{
+    switch (value.type()) {
+    case JsonValue::Type::Null:
+        out += "null";
+        break;
+    case JsonValue::Type::Bool:
+        out += value.asBool() ? "true" : "false";
+        break;
+    case JsonValue::Type::Number: {
+        const double n = value.asNumber();
+        if (n == std::floor(n) && std::abs(n) < 1e15) {
+            out += std::to_string(static_cast<long long>(n));
+        } else {
+            out += std::to_string(n);
+        }
+        break;
+    }
+    case JsonValue::Type::String: {
+        out += '"';
+        for (const char c : value.asString()) {
+            switch (c) {
+            case '"': out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\b': out += "\\b"; break;
+            case '\f': out += "\\f"; break;
+            case '\n': out += "\\n"; break;
+            case '\r': out += "\\r"; break;
+            case '\t': out += "\\t"; break;
+            default:
+                if (static_cast<unsigned char>(c) <= 0x1F) {
+                    char buf[8];
+                    std::snprintf(buf, sizeof(buf), "\\u%04x", static_cast<unsigned>(c));
+                    out += buf;
+                } else {
+                    out.push_back(c);
+                }
+            }
+        }
+        out += '"';
+        break;
+    }
+    case JsonValue::Type::Array: {
+        out += '[';
+        const auto& arr = value.asArray();
+        for (std::size_t i = 0; i < arr.size(); ++i) {
+            if (i != 0) {
+                out += ',';
+            }
+            appendStringified(out, arr[i]);
+        }
+        out += ']';
+        break;
+    }
+    case JsonValue::Type::Object: {
+        out += '{';
+        const auto& obj = value.asObject();
+        bool first = true;
+        for (const auto& [key, val] : obj) {
+            if (!first) {
+                out += ',';
+            }
+            first = false;
+            out += '"';
+            for (const char c : key) {
+                if (c == '"' || c == '\\') {
+                    out += '\\';
+                }
+                out.push_back(c);
+            }
+            out += "\":";
+            appendStringified(out, val);
+        }
+        out += '}';
+        break;
+    }
+    }
+}
+}  // namespace detail
+
+inline std::string stringify(const JsonValue& value)
+{
+    std::string out;
+    detail::appendStringified(out, value);
+    return out;
 }
 
 }  // namespace huayan::tests::assets
