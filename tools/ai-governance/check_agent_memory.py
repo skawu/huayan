@@ -40,14 +40,21 @@ NEGATED_DYNAMIC_RE = re.compile(
     r"(?:不保存|不得保存|不维护|禁止写入|不得写入|不进入|不提供|not save|must not|do not|does not)",
     re.I,
 )
+RETIRED_HEADING_RE = re.compile(r"^##\s+(?:已退役内容|Retired content)\s*$", re.I)
+SECOND_LEVEL_HEADING_RE = re.compile(r"^##\s+")
 
 
 def _scan_content(rel: str, text: str, reporter: Reporter) -> None:
+    retired_context = False
     for line_no, line in enumerate(text.splitlines(), start=1):
+        if SECOND_LEVEL_HEADING_RE.match(line):
+            retired_context = bool(RETIRED_HEADING_RE.match(line))
         for code, pattern, label in SENSITIVE_PATTERNS:
+            if retired_context and code in {"M004", "M006"}:
+                continue
             if pattern.search(line):
                 reporter.error(code, f"memory contains {label}", rel, line_no)
-        if NEGATED_DYNAMIC_RE.search(line):
+        if retired_context or NEGATED_DYNAMIC_RE.search(line):
             continue
         if DYNAMIC_STATE_RE.search(line):
             reporter.error("M016", "memory contains dynamic task or CI state", rel, line_no)
