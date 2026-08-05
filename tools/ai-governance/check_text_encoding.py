@@ -11,9 +11,17 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from agent_governance.diagnostics import Reporter
-from agent_governance.repository import iter_files, normalize_path
+from agent_governance.repository import iter_files, normalize_path, resolve_repo_path
 
-DEFAULT_ROOTS = ["AGENTS.md", ".agents", "docs", "tools", ".github/workflows", "schemas"]
+DEFAULT_ROOTS = [
+    "AGENTS.md",
+    ".agents",
+    "docs",
+    "tools",
+    ".github/ISSUE_TEMPLATE",
+    ".github/workflows",
+    "schemas",
+]
 GARBLED_EXTENSIONS = {".md", ".txt", ".json", ".yaml", ".yml"}
 QUESTION_RUN = re.compile(r"\?{4,}")
 HIRAGANA = re.compile(r"[\u3040-\u309f]")
@@ -48,16 +56,48 @@ def check_file(root: Path, path: Path) -> Reporter:
     return reporter
 
 
+def check(
+    root: Path,
+    targets: list[str],
+    *,
+    include_archive: bool = False,
+    strict: bool = False,
+) -> Reporter:
+    reporter = Reporter()
+    valid_targets: list[str] = []
+    for target in targets:
+        try:
+            path = resolve_repo_path(root, target)
+        except ValueError as exc:
+            reporter.error("E007", str(exc), target)
+            continue
+        if not path.exists():
+            if strict:
+                reporter.error("E008", "explicit encoding target does not exist", target)
+            continue
+        valid_targets.append(target)
+    for path in iter_files(root, valid_targets, include_archives=include_archive):
+        reporter.extend(check_file(root, path).items)
+    return reporter
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Check Huayan governed text encoding")
     parser.add_argument("paths", nargs="*", default=DEFAULT_ROOTS)
     parser.add_argument("--repo-root", type=Path, default=Path.cwd())
     parser.add_argument("--include-archive", action="store_true")
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Fail when an explicitly requested path is absent.",
+    )
     args = parser.parse_args()
-    root = args.repo_root.resolve()
-    reporter = Reporter()
-    for path in iter_files(root, args.paths, include_archives=args.include_archive):
-        reporter.extend(check_file(root, path).items)
+    reporter = check(
+        args.repo_root.resolve(),
+        args.paths,
+        include_archive=args.include_archive,
+        strict=args.strict,
+    )
     reporter.emit()
     return reporter.exit_code()
 
