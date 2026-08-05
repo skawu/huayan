@@ -68,8 +68,12 @@ def _check_manifest(root: Path, reporter: Reporter) -> None:
             reporter.error("N007", f"adapter id is missing or duplicated: {adapter_id}", where)
         else:
             ids.add(adapter_id)
+        if entry.get("canonical") is not False:
+            reporter.error("N013", "adapter manifest entry must declare canonical=false", where)
         if not _valid_relative(source) or not str(source).startswith(".agents/adapters/"):
             reporter.error("N008", f"adapter source must stay under .agents/adapters/: {source}", where)
+        elif not (root / str(source)).is_file():
+            reporter.error("N012", f"adapter source does not exist: {source}", where)
         if (
             not _valid_relative(target)
             or not any(str(target).startswith(prefix) for prefix in APPROVED_TARGET_ROOTS)
