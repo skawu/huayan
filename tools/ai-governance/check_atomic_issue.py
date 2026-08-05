@@ -20,10 +20,12 @@ CLASSIFICATIONS = {"atomic-task", "needs-splitting", "parent", "epic", "blocked"
 CLAIMABILITY = {"claimable", "not-claimable"}
 NEXT_ACTIONS = {"claim", "plan-split", "await-owner", "resolve-conflict", "complete-input"}
 SECTION_ALIASES = {
-    "goal": ("目标", "Goal", "Target"),
+    "goal": ("目标", "Goal", "Target", "Problem / bug / engineering need"),
     "scope": ("允许修改范围", "Scope", "变更范围"),
     "non_scope": ("禁止修改范围", "Non-scope", "不做范围"),
     "acceptance": ("验收标准", "Acceptance criteria"),
+    "dependencies": ("依赖", "Dependencies", "Depends on"),
+    "stop_conditions": ("停止条件", "Stop conditions"),
 }
 
 
@@ -42,7 +44,14 @@ def _csv(value: str) -> set[str]:
     return {item.strip().casefold() for item in value.split(",") if item.strip()}
 
 
-def check_text(text: str, *, labels: set[str] | None = None, owner_gate_override: str | None = None, source: str = "<issue>") -> Reporter:
+def check_text(
+    text: str,
+    *,
+    labels: set[str] | None = None,
+    owner_gate_override: str | None = None,
+    open_pr_check: str | None = None,
+    source: str = "<issue>",
+) -> Reporter:
     reporter = Reporter()
     labels = {item.casefold() for item in (labels or set())}
     inline_labels = _value(text, ("labels", "标签"))
@@ -86,6 +95,14 @@ def check_text(text: str, *, labels: set[str] | None = None, owner_gate_override
         reporter.error("G013", "claimable Issue must use next action 'claim'", source)
     if claimability == "not-claimable" and next_action == "claim":
         reporter.error("G014", "not-claimable Issue must not use next action 'claim'", source)
+    if open_pr_check is None:
+        reporter.info(
+            "G017",
+            "offline structure precheck cannot prove there is no overlapping open PR; runtime GitHub check is still required",
+            source,
+        )
+    elif open_pr_check.casefold() not in {"clear", "none", "no-overlap"}:
+        reporter.error("G018", f"open PR runtime check is not clear: {open_pr_check}", source)
     return reporter
 
 
@@ -94,18 +111,27 @@ def main() -> int:
     parser.add_argument("--file", required=True)
     parser.add_argument("--labels", default="")
     parser.add_argument("--owner-gate", default="")
+    parser.add_argument("--open-pr-check")
     parser.add_argument("--repo-root", type=Path, default=Path.cwd())
     args = parser.parse_args()
     root = args.repo_root.resolve()
     try:
         path = resolve_repo_path(root, args.file)
     except ValueError as exc:
-        reporter = Reporter(); reporter.error("G015", str(exc), args.file)
+        reporter = Reporter()
+        reporter.error("G015", str(exc), args.file)
     else:
         if not path.is_file():
-            reporter = Reporter(); reporter.error("G016", "Issue body file is missing", args.file)
+            reporter = Reporter()
+            reporter.error("G016", "Issue body file is missing", args.file)
         else:
-            reporter = check_text(read_text(path), labels=_csv(args.labels), owner_gate_override=args.owner_gate or None, source=args.file)
+            reporter = check_text(
+                read_text(path),
+                labels=_csv(args.labels),
+                owner_gate_override=args.owner_gate or None,
+                open_pr_check=args.open_pr_check,
+                source=args.file,
+            )
     reporter.emit()
     return reporter.exit_code()
 
