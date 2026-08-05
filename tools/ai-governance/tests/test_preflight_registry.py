@@ -27,6 +27,17 @@ class PreflightRegistryTests(unittest.TestCase):
                 "required_checks": ["governance"],
             }
         )
+        data["task_routes"].append(
+            {
+                "id": "governance.agent-assets",
+                "rules": ["git-review"],
+                "skills": ["atomic-task-gate"],
+                "semantic_sources": ["AGENTS.md"],
+                "machine_sources": ["tools/ai-governance/"],
+                "validation_profile": "governance",
+                "stop_conditions": ["external tool enablement without Owner Gate"],
+            }
+        )
         registry_path = self.root / ".agents/registry.json"
         registry_path.parent.mkdir(parents=True, exist_ok=True)
         registry_path.write_text(
@@ -84,6 +95,47 @@ class PreflightRegistryTests(unittest.TestCase):
         text = text.replace("Validation profile: review", "Validation profile: unresolved")
         text = text.replace("Next action: claim", "Next action: await-owner")
         self.assertEqual(self.check(text).error_count, 0)
+
+    def test_root_preflight_template_splits_route_id_field(self) -> None:
+        # 回归守卫：根 AGENTS.md §4 强制 Preflight 模板必须提供独立
+        # 「任务类型：」与「Route ID：」，不得再使用组合字段「任务类型 / Route ID：」。
+        agents = (ROOT.parent.parent / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertNotIn(
+            "任务类型 / Route ID：",
+            agents,
+            "根 AGENTS.md 不得再使用组合字段「任务类型 / Route ID：」",
+        )
+        self.assertIn("任务类型：", agents)
+        self.assertIn("Route ID：", agents)
+
+    def test_root_template_route_id_is_machine_parseable(self) -> None:
+        # 用根模板字段风格（独立 Route ID：）构造预检草稿，证明机器解析器
+        # 能正确解析独立 Route ID 字段，正向预检不再产生 G005。
+        draft = (
+            "# Test\n\n"
+            "## 目标\nOne goal.\n\n"
+            "## 允许修改范围\n- a\n\n"
+            "## 禁止修改范围\n- b\n\n"
+            "## 验收标准\n- pass\n\n"
+            "## 依赖\n- none\n\n"
+            "## 停止条件\n- scope drift\n\n"
+            "- Classification: atomic-task\n"
+            "- Claimability: claimable\n"
+            "- 任务类型：feature\n"
+            "- Route ID：governance.agent-assets\n"
+            "- Validation profile：governance\n"
+            "- Owner Gate：not-required\n"
+            "- Next action: claim\n"
+        )
+        reporter = self.check(draft)
+        self.assertEqual(reporter.error_count, 0)
+        self.assertNotIn("G005", self.codes(reporter))
+
+    def test_combined_route_id_field_is_rejected(self) -> None:
+        # 回归守卫：组合字段「任务类型 / Route ID：」必须被 checker 拒绝（G005），
+        # 确保拆分是机器解析契约的硬要求，而非偶然。
+        draft = VALID_ISSUE.replace("Route ID: review.pr", "任务类型 / Route ID: review.pr")
+        self.assertIn("G005", self.codes(self.check(draft)))
 
 
 if __name__ == "__main__":

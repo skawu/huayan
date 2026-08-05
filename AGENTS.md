@@ -75,7 +75,8 @@ Huayan 是**模型驱动工业应用平台**，不是普通 SCADA/HMI。
 任何仓库文件、配置、外部执行、分支或发布写操作前，必须在 GitHub Issue/PR 记录以下内容：
 
 ```text
-任务类型 / Route ID：
+任务类型：
+Route ID：
 Atomic Task Gate：
 Owner Gate：
 当前分支：
