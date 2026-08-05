@@ -1,15 +1,18 @@
 # Atomic Task Plan 回写模板
 
-> 用途：Atomic Task Gate 通过后，在当前 GitHub Issue/PR 回写可执行计划。具体验证从 Registry profile 读取，不在模板中固定通用命令。
+> 用途：Atomic Task Gate 通过后，在当前 GitHub Issue/PR 回写可执行计划。Route 与验证 Profile 必须从 `.agents/registry.json` 原样读取，不在模板中固定通用命令。
 
 ## 任务结论
 
 - Issue：#<编号>
-- Route ID：<registry task route>
+- Registry source：`.agents/registry.json@<commit-or-branch>`
+- Route ID：<精确复制 task_routes[].id；不可自造>
+- Validation profile：<精确复制该 route.validation_profile>
 - Atomic Task Gate：PASS / BLOCKED
 - Owner Gate：not-required / required / pending / blocked
 - 当前分支：<branch>
 - Base / Head：<base> / <head 或 planned>
+- Machine precheck：PASS / <check_atomic_issue.py 稳定错误码>
 
 ## 执行范围
 
@@ -45,7 +48,7 @@
 
 ## Validation Plan
 
-- Profile：<registry validation_profile>
+- Profile：<必须与上方 Validation profile 完全一致>
 - Canonical source：<profile canonical_source>
 - Required checks：
   - <从 profile 复制的 Check ID / 精确方法>
@@ -66,6 +69,18 @@
 - 风险：<无或具体风险>
 - 降级/回退：<不改变语义的安全方案；无则写无>
 - 失败分类预期：regression / pre-existing-defect / environment / infrastructure / n/a
+
+## 首次回写前机器预检
+
+1. 将包含 Issue 目标、范围、非范围、验收标准、依赖、停止条件和 Gate 字段的完整草稿保存为 UTF-8 文件；
+2. 执行：
+
+```bash
+python tools/ai-governance/check_atomic_issue.py --file <preflight-file> --open-pr-check <clear|none|no-overlap>
+```
+
+3. 自造 Route、未知 Profile、Route/Profile 错配、claimable unresolved 或其他错误必须修正后再回写；
+4. checker 非零退出时不得创建实现分支或声明 claimable。
 
 ## 回写要求
 

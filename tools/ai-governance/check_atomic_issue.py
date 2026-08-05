@@ -11,6 +11,7 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from agent_governance.diagnostics import Reporter
 from agent_governance.markdown import section_text
+from agent_governance.registry import Registry, RegistryError
 from agent_governance.repository import read_text, resolve_repo_path
 
 STOP_LABELS = {"epic", "parent", "parent-task", "needs-splitting", "blocked"}
@@ -19,6 +20,7 @@ STOP_OWNER_GATE = {"required", "pending", "blocked"}
 CLASSIFICATIONS = {"atomic-task", "needs-splitting", "parent", "epic", "blocked"}
 CLAIMABILITY = {"claimable", "not-claimable"}
 NEXT_ACTIONS = {"claim", "plan-split", "await-owner", "resolve-conflict", "complete-input"}
+UNRESOLVED = "unresolved"
 SECTION_ALIASES = {
     "goal": ("目标", "Goal", "Target", "Problem / bug / engineering need"),
     "scope": ("允许修改范围", "Scope", "变更范围"),
@@ -44,9 +46,73 @@ def _csv(value: str) -> set[str]:
     return {item.strip().casefold() for item in value.split(",") if item.strip()}
 
 
+def _identifier(value: str | None) -> str | None:
+    if value is None:
+        return None
+    normalized = value.strip().strip("`").strip()
+    return normalized or None
+
+
+def _check_registry_route_profile(
+    reporter: Reporter,
+    *,
+    registry: Registry | None,
+    route_id: str | None,
+    profile_id: str | None,
+    classification: str | None,
+    claimability: str | None,
+    next_action: str | None,
+    source: str,
+) -> None:
+    if route_id is None or profile_id is None:
+        return
+
+    route_unresolved = route_id.casefold() == UNRESOLVED
+    profile_unresolved = profile_id.casefold() == UNRESOLVED
+
+    if route_unresolved != profile_unresolved:
+        reporter.error(
+            "G023",
+            "Route ID and Validation profile must both be concrete Registry values or both be unresolved",
+            source,
+        )
+        return
+
+    if route_unresolved:
+        if classification == "atomic-task" or claimability == "claimable" or next_action == "claim":
+            reporter.error(
+                "G022",
+                "claimable or atomic implementation tasks cannot use unresolved Route/Profile",
+                source,
+            )
+        return
+
+    if registry is None:
+        return
+
+    routes = registry.by_id("task_routes")
+    profiles = registry.by_id("validation_profiles")
+    route = routes.get(route_id)
+    profile = profiles.get(profile_id)
+
+    if route is None:
+        reporter.error("G019", f"unknown Registry Route ID: {route_id}", source)
+    if profile is None:
+        reporter.error("G020", f"unknown Registry Validation profile: {profile_id}", source)
+    if route is not None and profile is not None:
+        expected = route.get("validation_profile")
+        if expected != profile_id:
+            reporter.error(
+                "G021",
+                f"Route/Profile mismatch: route '{route_id}' requires profile '{expected}', got '{profile_id}'",
+                source,
+            )
+
+
 def check_text(
     text: str,
     *,
+    registry: Registry | None = None,
     labels: set[str] | None = None,
     owner_gate_override: str | None = None,
     open_pr_check: str | None = None,
@@ -71,10 +137,14 @@ def check_text(
     claimability = claimability.split("/", 1)[0].strip().casefold() if claimability else None
     if claimability not in CLAIMABILITY:
         reporter.error("G004", f"invalid or missing claimability: {claimability}", source)
-    if not _value(text, ("route id", "route")):
+
+    route_id = _identifier(_value(text, ("route id", "route")))
+    profile_id = _identifier(_value(text, ("validation profile", "profile")))
+    if route_id is None:
         reporter.error("G005", "missing Route ID", source)
-    if not _value(text, ("validation profile", "profile")):
+    if profile_id is None:
         reporter.error("G006", "missing Validation profile", source)
+
     owner_gate_value = owner_gate_override or _value(text, ("owner gate",))
     owner_gate = owner_gate_value.strip().casefold() if owner_gate_value else ""
     if not owner_gate:
@@ -95,6 +165,18 @@ def check_text(
         reporter.error("G013", "claimable Issue must use next action 'claim'", source)
     if claimability == "not-claimable" and next_action == "claim":
         reporter.error("G014", "not-claimable Issue must not use next action 'claim'", source)
+
+    _check_registry_route_profile(
+        reporter,
+        registry=registry,
+        route_id=route_id,
+        profile_id=profile_id,
+        classification=classification,
+        claimability=claimability,
+        next_action=next_action,
+        source=source,
+    )
+
     if open_pr_check is None:
         reporter.info(
             "G017",
@@ -115,6 +197,15 @@ def main() -> int:
     parser.add_argument("--repo-root", type=Path, default=Path.cwd())
     args = parser.parse_args()
     root = args.repo_root.resolve()
+
+    try:
+        registry = Registry.load(root)
+    except RegistryError as exc:
+        reporter = Reporter()
+        reporter.error("R001", str(exc), ".agents/registry.json")
+        reporter.emit()
+        return reporter.exit_code()
+
     try:
         path = resolve_repo_path(root, args.file)
     except ValueError as exc:
@@ -127,6 +218,7 @@ def main() -> int:
         else:
             reporter = check_text(
                 read_text(path),
+                registry=registry,
                 labels=_csv(args.labels),
                 owner_gate_override=args.owner_gate or None,
                 open_pr_check=args.open_pr_check,
