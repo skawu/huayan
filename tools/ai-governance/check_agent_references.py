@@ -24,7 +24,7 @@ BACKTICK_PATH_RE = re.compile(
 ALLOW_MARKERS = ("allow-missing-reference", "example-path", "placeholder-path")
 URL_PREFIXES = ("http://", "https://", "mailto:", "tel:")
 REPO_ROOT_PREFIXES = ("AGENTS.md", ".agents/", "tools/ai-governance/", ".github/")
-SKILL_SCAN_STATUSES = {"active", "restricted", "manual-only"}
+SKILL_SCAN_STATUSES = {"active", "restricted"}
 RULE_SCAN_STATUSES = {"active"}
 
 
