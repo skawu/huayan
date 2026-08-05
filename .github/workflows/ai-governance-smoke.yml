@@ -34,7 +34,7 @@ jobs:
         id: encoding
         if: always()
         continue-on-error: true
-        run: python tools/ai-governance/check_text_encoding.py
+        run: python tools/ai-governance/check_text_encoding.py --strict
 
       - name: Check Registry and asset closure
         id: assets
