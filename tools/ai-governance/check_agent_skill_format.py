@@ -14,9 +14,20 @@ from agent_governance.markdown import has_heading, parse_metadata
 from agent_governance.registry import Registry, RegistryError
 from agent_governance.repository import read_text, resolve_repo_path
 
-FULL_SECTIONS = ["Purpose", "When to use", "Inputs", "Outputs", "Steps", "Validation", "GitHub write-back", "Forbidden", "Stop conditions"]
+FULL_SECTIONS = [
+    "Purpose",
+    "When to use",
+    "Inputs",
+    "Outputs",
+    "Steps",
+    "Validation",
+    "GitHub write-back",
+    "Forbidden",
+    "Stop conditions",
+]
+MANUAL_SECTIONS = ["Purpose", "When to use", "Inputs", "Outputs"]
 REDIRECT_SECTIONS = ["Purpose", "Redirect", "Forbidden"]
-FULL_STATUSES = {"active", "restricted", "manual-only"}
+FULL_STATUSES = {"active", "restricted"}
 
 
 def check(root: Path) -> Reporter:
@@ -44,7 +55,14 @@ def check(root: Path) -> Reporter:
             reporter.error("S002", f"front matter name must equal Registry id '{skill_id}'", path_value)
         if not metadata.values.get("description"):
             reporter.error("S003", "front matter description is required", path_value)
-        required = REDIRECT_SECTIONS if status == "redirected" else FULL_SECTIONS if status in FULL_STATUSES else []
+        if status == "redirected":
+            required = REDIRECT_SECTIONS
+        elif status in FULL_STATUSES:
+            required = FULL_SECTIONS
+        elif status == "manual-only":
+            required = MANUAL_SECTIONS
+        else:
+            required = []
         for section in required:
             if not has_heading(text, section):
                 reporter.error("S004", f"missing required section: {section}", path_value)
@@ -52,7 +70,14 @@ def check(root: Path) -> Reporter:
             registry_target = entry.get("replaced_by")
             if metadata.values.get("replaced_by") != registry_target:
                 reporter.error("S006", f"front matter replaced_by must equal Registry target '{registry_target}'", path_value)
-            for forbidden in ("When to use", "Inputs", "Outputs", "Steps", "Validation", "QA Scenarios"):
+            for forbidden in (
+                "When to use",
+                "Inputs",
+                "Outputs",
+                "Steps",
+                "Validation",
+                "QA Scenarios",
+            ):
                 if has_heading(text, forbidden):
                     reporter.error("S007", f"redirected Skill must not retain section: {forbidden}", path_value)
         elif metadata.values.get("replaced_by"):
