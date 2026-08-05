@@ -1,6 +1,6 @@
 # 跨 AI 协作红线（持久事实）
 
-> 归属：`.agents/rules/ai-collaboration.md` 为本事实的规范源；本文件仅作记忆层索引副本。
+> 归属：`.agents/rules/ai-collaboration.md` 为本事实的规范源；本文件仅作记忆层索引副本。最后更新：2026-08-05（07-25~08-05 日志整合补全）
 
 ## 红线
 
@@ -9,6 +9,12 @@
 禁止：仅在 GitHub Issue/PR 写入需求即默认对方会自动识别并接手——这是无效的协作预期。Issue/PR 是状态/决策的可审计记录，不是任务派发通道。
 
 理由：不同 Agent 的上下文注入、读取链、运行期护栏各异，写入 Issue/PR 不保证被特定 Agent 读取或理解。
+
+## 多 Agent 并行推送同一分支的红线
+
+- 远端分支可能被环境 Agent / 构建 Agent 强制更新，盲目 `force-push` 会 clobber 他人工作。
+- 动作前必须 `git fetch --prune` 复核远端 head；分叉时 `reset` 对齐远端而非重放本地陈旧提交。
+- 与跨 AI 协作红线同源：任何 Agent 对共享远端分支的写操作，须先确认无其他 Agent 正在并发改写。
 
 ## 适用范围
 
