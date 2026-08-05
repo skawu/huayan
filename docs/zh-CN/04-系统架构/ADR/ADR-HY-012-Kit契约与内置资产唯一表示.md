@@ -16,7 +16,7 @@ reviewers: [product-owner, software-design-owner, qa-owner, security-compliance-
 approver: project-owner
 approved_on: null
 effective_on: null
-last_reviewed: 2026-07-30
+last_reviewed: 2026-08-05
 review_due: 2027-01-30
 classification: internal
 retention_class: permanent-record
@@ -36,16 +36,27 @@ generated_from: null
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | — | 2026-07-30 |
+| 架构负责人 | 项目负责人 | — | 2026-08-05 |
 <!-- DOC-CONTROL:END -->
 
 ## 状态
 
-**提议 / 待验收。** 本 ADR 随 Draft PR #1166 进入评审。只有 #1166 完成真实构建与契约测试、通过评审并合入 `main` 后，才允许将本文转为 `effective`；在此之前不得把本文描述为已批准或已生效事实。
+**提议 / 待验收。** 本 ADR 随 Draft PR #1166 进入评审，编号已由 ADR-HY-010 改正为 ADR-HY-012（ADR-HY-010 已在 #1163 分配给 IEC 61499 控制扩展）。
+
+PR #1166 已完成资产合同实现、内置资产包离线校验与统一构建验证（`build.cmd verify --scope backend-local` 全阶段通过）。但 `tools/docs/validate_adr_registry.py` 的 `LOCKED_RESERVED` 治理锁（#1167 引入）当前显式禁止 ADR-HY-012 提前激活，而该文件不在本 Atomic Task 允许修改范围内。
+
+因此本文保持 `reserved / in-review`，`approved_on` 与 `effective_on` 留空，等待 PO Agent 裁决解锁后再收口为 `active / effective`。
 
 ## 目的
 
-提出并验证 Kit、Template、Component、模型/对象定义、GraphicResource 与 AssetPackage 的稳定关系，消除 Schema、C++ 类型、硬编码 catalog、QRC 资源和工程资产仓储之间的并列事实源，使 AT-03 能够在本决策通过后基于唯一机器契约建立资产加载与视觉呈现。
+提出并验证 Kit、Template、Component、GraphicResource 与 AssetPackage 的稳定关系，消除 Schema、C++ 类型、硬编码 catalog、QRC 资源和工程资产仓储之间的并列事实源，并明确资产层只复用和分发模型定义、不拥有模型语义解释权，使 AT-03 能够在本决策通过后基于唯一机器契约建立资产加载与视觉呈现。
+
+## 目标读者
+
+- 架构负责人与软件设计负责人：确认资产域与模型体系的职责边界；
+- 资产、Designer 与 Runtime 开发者：按本 ADR 实现资产定义、校验与离线加载；
+- 测试与质量负责人：据此设计资产合同与失败关闭用例；
+- 产品负责人与安全合规负责人：确认内置资产的只读、离线、许可证与完整性要求。
 
 ## 适用范围
 
@@ -57,11 +68,11 @@ generated_from: null
 
 当前仓库存在三类不一致：
 
-1. `schemas/assets/kit.schema.json` 已定义 `objectTypes`、`methods` 和 `stateMachines`，但 `domain::assets::KitDefinition` 未形成完整投影；
+1. `schemas/assets/kit.schema.json` 曾定义 `objectTypes`、`methods` 和 `stateMachines`，使资产层反向定义了属性、状态、命令与对象类型，与已生效的模型体系冲突；
 2. Kit 和 Template 的 C++ 类型使用带版本的 `AssetReference`，Schema 仍使用无版本字符串引用；
 3. 内置泵站资产同时由硬编码 `IndustrialAssetCatalog.h`、QRC/文件资源和工程资产仓储表达，缺少唯一目标表示。
 
-若继续并存，Designer、Runtime、资产服务和测试可能读取不同内容，并以相同 Asset ID 产生不同语义。
+若继续并存，Designer、Runtime、资产服务和测试可能读取不同内容，并以相同 Asset ID 产生不同语义；资产层自带对象类型与状态机更会与模型体系形成两套互相矛盾的行为定义。
 
 ## 备选方案
 
@@ -93,8 +104,8 @@ generated_from: null
 
 | 概念 | 稳定职责 | 允许引用 | 禁止承担 |
 |---|---|---|---|
-| Component | Designer/Runtime 入口、可编辑属性、可绑定属性、动作和默认尺寸 | GraphicResource、模型/对象要求 | 工程实例、现场值、资产包元数据 |
-| Kit | 场景级组合与能力入口，聚合版本化 Component 引用、Tag 模板、告警/趋势配置、对象类型、方法和状态机 | Component、对象/能力定义、资源依赖 | 用户工程、页面实例、RuntimePackage |
+| Component | Designer/Runtime 入口、可编辑属性、可绑定属性、动作和默认尺寸 | GraphicResource、对模型定义的引用 | 工程实例、现场值、资产包元数据、模型语义的定义权 |
+| Kit | 场景级组合入口，聚合版本化 Component 引用、Tag 模板、告警/趋势配置 | Component、资源依赖 | 用户工程、页面实例、RuntimePackage、对象类型/方法/状态机等模型语义 |
 | Template | 生成工程或页面内容的复用定义 | 版本化 Kit 和 Component 引用 | 示例工程、可编辑工程根、运行包 |
 | GraphicResource | SVG/PNG/QML 资源及锚点、尺寸、状态变体等资源元数据 | Component 或 AssetPackage | 模型语义、对象行为、工程事实 |
 | AssetPackage | Manifest、canonical 资产定义、资源、依赖、兼容、摘要和许可证的交付容器 | Component/Kit/Template/GraphicResource | ProjectDocument、RuntimePackage、插件执行环境 |
@@ -134,7 +145,20 @@ Builtin AssetPackage
 
 不得同时在仓储字段和定义 JSON 中维护两套名称、版本、依赖或入口事实；存在重复字段时必须指定单向派生规则并由测试验证。
 
-### 6. 硬编码 catalog 的迁移身份
+### 6. 资产层不拥有模型语义
+
+- 属性、状态、命令、事件、能力和对象类型由模型体系（见《Huayan模型体系设计》）唯一定义；
+- 资产层只按 `id + version` 复用和分发已有模型定义，不得反向定义或再解释；
+- `objectTypes`、Kit 级 `methods`、`stateMachines`、`VariableDefinition`、`MethodDefinition`、`StateMachineDefinition`、`ObjectTypeDefinition` 不得出现在资产 Schema、领域类型、bootstrap catalog 或资产校验器中；
+- 不得以 OPC UA `baseType` 作为 Huayan 对象类型基础，也不得以字符串状态集合定义对象行为。
+
+### 7. 正式验证不依赖 Python
+
+- `build.cmd`/`build.sh`、CMake configure/build、CTest、install 和 package 链路不得调用 Python；
+- 内置资产包校验由标准 C++20 + CTest 承担，复用 AssetRegistry、AssetValidator 与 CMake 摘要能力；
+- 不得保留与正式校验器并列的第二套 Python 实现。
+
+### 8. 硬编码 catalog 的迁移身份
 
 `IndustrialAssetCatalog.h` 与 `BuiltinRuntimeAssets.h` 仅作为当前过渡 bootstrap：
 
@@ -145,9 +169,9 @@ Builtin AssetPackage
 
 ## 兼容与验证要求
 
-1. Schema 能验证 Component、Kit、Template 定义及版本化引用。
-2. C++ 投影完整覆盖 Kit 的对象类型、变量、方法和状态机。
-3. Validator 拒绝缺失依赖、版本不匹配、重复 ID、未知状态机和空状态。
+1. Schema 能验证 Component、Kit、Template 定义及版本化引用，并以 `additionalProperties: false` 拒绝资产层出现 `objectTypes`、`methods`、`stateMachines` 等模型语义字段。
+2. C++ 投影与 Schema 字段一一对应，且同样不包含对象类型、变量、方法和状态机。
+3. Validator 拒绝缺失依赖、版本不匹配、未钉版本、重复引用和重复 ID。
 4. 同一内置包在无网络环境中可重复加载并得到相同内容摘要与投影。
 5. QML 只消费只读目录投影，不读取磁盘、不解析深层 JSON、不建立第二 catalog。
 6. Runtime 只消费发布阶段锁定的资产结果，不从 Designer 可写目录执行任意资产。
