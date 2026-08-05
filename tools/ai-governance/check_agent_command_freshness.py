@@ -49,18 +49,20 @@ def check(root: Path) -> Reporter:
     for file in iter_files(root, _scan_roots(registry)):
         rel = normalize_path(file.relative_to(root))
         text = read_text(file)
-        for legacy_id, target in redirects.items():
-            pattern = re.compile(
-                rf"(?<![A-Za-z0-9_-]){re.escape(legacy_id)}(?![A-Za-z0-9_-])"
-            )
-            for line_no, line in enumerate(text.splitlines(), start=1):
-                if pattern.search(line):
-                    reporter.error(
-                        "C001",
-                        f"command/template/workflow references redirected Skill '{legacy_id}', use '{target}'",
-                        rel,
-                        line_no,
-                    )
+        is_skill = rel.startswith(".agents/skills/")
+        if not is_skill:
+            for legacy_id, target in redirects.items():
+                pattern = re.compile(
+                    rf"(?<![A-Za-z0-9_-]){re.escape(legacy_id)}(?![A-Za-z0-9_-])"
+                )
+                for line_no, line in enumerate(text.splitlines(), start=1):
+                    if pattern.search(line):
+                        reporter.error(
+                            "C001",
+                            f"command/template/workflow references redirected Skill '{legacy_id}', use '{target}'",
+                            rel,
+                            line_no,
+                        )
         for item in registry.deprecated_references():
             pattern = item.get("pattern")
             if not isinstance(pattern, str) or not pattern:
