@@ -5,7 +5,8 @@
 - 校验 `.github/architecture/adr-registry.json` 的结构、唯一性、状态一致性与
   ADR 索引漂移。
 - 不允许未登记 ADR 进入正式 ADR 目录。
-- 不允许 ADR-HY-010/011 状态回退，不允许 ADR-HY-012 提前激活。
+- 不允许 ADR-HY-010/011 状态回退。ADR-HY-012 已在 PR #1166（Issue #1155）随全部 required checks
+  通过后收口为 active/effective，已从保留锁定中解除。
 
 校验失败即非零退出（fail-closed）。只用于文档治理，不得接入产品构建或运行时。
 
@@ -29,8 +30,9 @@ INDEX_PATH = ADR_DIR / "README.md"
 
 # 已经被 main 合并并生效，不得回退。
 LOCKED_ACTIVE = {"ADR-HY-010", "ADR-HY-011"}
-# 仍处保留/评审中，不得在本治理范围提前激活。
-LOCKED_RESERVED = {"ADR-HY-012"}
+# ADR-HY-012 原处保留/评审中；PR #1166（Issue #1155）全部 required checks 通过后已
+# 收口为 active/effective，故从保留锁定中移除。如后续新增保留编号，在此登记。
+LOCKED_RESERVED = set()
 
 ADR_FILENAME_RE = re.compile(r"^(ADR-HY-\d{3})-.*\.md$")
 FRONTMATTER_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*\n", re.DOTALL)

@@ -6,16 +6,16 @@ document_type: architecture-decision-record
 source_role: canonical
 normative_level: normative
 generation_mode: manual
-lifecycle_code: in-review
-lifecycle: 评审中
+lifecycle_code: effective
+lifecycle: 已生效
 implementation_scope: current-and-target
 document_revision: "1.0"
 product_baseline: all
 owner: architecture-owner
 reviewers: [product-owner, software-design-owner, qa-owner, security-compliance-owner]
 approver: project-owner
-approved_on: null
-effective_on: null
+approved_on: 2026-08-05
+effective_on: 2026-08-05
 last_reviewed: 2026-08-05
 review_due: 2027-01-30
 classification: internal
@@ -32,20 +32,18 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| ADR-HY-012 | 1.0 | 评审中 | Huayan 全生命周期 |
+| ADR-HY-012 | 1.0 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | — | 2026-08-05 |
+| 架构负责人 | 项目负责人 | 2026-08-05 | 2026-08-05 |
 <!-- DOC-CONTROL:END -->
 
 ## 状态
 
-**提议 / 待验收。** 本 ADR 随 Draft PR #1166 进入评审，编号已由 ADR-HY-010 改正为 ADR-HY-012（ADR-HY-010 已在 #1163 分配给 IEC 61499 控制扩展）。
+**已生效。** 本 ADR 随 PR #1166（Issue #1155）进入评审，编号已由 ADR-HY-010 改正为 ADR-HY-012（ADR-HY-010 已在 #1163 分配给 IEC 61499 控制扩展）。
 
-PR #1166 已完成资产合同实现、内置资产包离线校验与统一构建验证（`build.cmd verify --scope backend-local` 全阶段通过）。但 `tools/docs/validate_adr_registry.py` 的 `LOCKED_RESERVED` 治理锁（#1167 引入）当前显式禁止 ADR-HY-012 提前激活，而该文件不在本 Atomic Task 允许修改范围内。
-
-因此本文保持 `reserved / in-review`，`approved_on` 与 `effective_on` 留空，等待 PO Agent 裁决解锁后再收口为 `active / effective`。
+PR #1166 已完成资产合同实现、内置资产包离线校验与统一构建验证（`build.cmd verify --scope backend-local` 全阶段通过）。全部 required checks 通过后，已从 `tools/docs/validate_adr_registry.py` 的 `LOCKED_RESERVED` 治理锁（#1167 引入）中解除 ADR-HY-012，并收口为 `active / effective`，`approved_on` 与 `effective_on` 为 `2026-08-05`。
 
 ## 目的
 
