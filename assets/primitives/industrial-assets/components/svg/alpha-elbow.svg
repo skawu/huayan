@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100" width="160" height="100">
+  <title>弯头连接 Alpha 资产</title>
+  <g fill="none" stroke="#7fb2d9" stroke-width="2">
+    <path d="M0 50 L70 50 Q90 50 90 30 L90 0" stroke="#9fd0ee" stroke-width="14" fill="none"/>
+    <path d="M0 50 L70 50 Q90 50 90 30 L90 0" stroke="#7fb2d9" stroke-width="2" fill="none"/>
+    <circle cx="90" cy="30" r="6" fill="#1c2c3a" stroke="#9fd0ee"/>
+  </g>
+</svg>

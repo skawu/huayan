@@ -342,6 +342,33 @@
         <file>assets/primitives/industrial-assets/components/component.industrial-metric-card.json</file>
         <file>assets/primitives/industrial-assets/kits/kit.pump-station-monitoring.json</file>
         <file>assets/primitives/industrial-assets/templates/template.pump-station-overview.json</file>
+        <!-- AT-03: Alpha 泵站资产（13 类正式 SVG + 组件 JSON，单一真源） -->
+        <file>assets/primitives/industrial-assets/components/svg/alpha-pump.svg</file>
+        <file>assets/primitives/industrial-assets/components/svg/alpha-tank.svg</file>
+        <file>assets/primitives/industrial-assets/components/svg/alpha-valve.svg</file>
+        <file>assets/primitives/industrial-assets/components/svg/alpha-pipe-h.svg</file>
+        <file>assets/primitives/industrial-assets/components/svg/alpha-pipe-v.svg</file>
+        <file>assets/primitives/industrial-assets/components/svg/alpha-elbow.svg</file>
+        <file>assets/primitives/industrial-assets/components/svg/alpha-level-gauge.svg</file>
+        <file>assets/primitives/industrial-assets/components/svg/alpha-pressure-gauge.svg</file>
+        <file>assets/primitives/industrial-assets/components/svg/alpha-status-light.svg</file>
+        <file>assets/primitives/industrial-assets/components/svg/alpha-control-button.svg</file>
+        <file>assets/primitives/industrial-assets/components/svg/alpha-digital-display.svg</file>
+        <file>assets/primitives/industrial-assets/components/svg/alpha-alarm-entry.svg</file>
+        <file>assets/primitives/industrial-assets/components/svg/alpha-trend-entry.svg</file>
+        <file>assets/primitives/industrial-assets/components/component.alpha-pump.json</file>
+        <file>assets/primitives/industrial-assets/components/component.alpha-tank.json</file>
+        <file>assets/primitives/industrial-assets/components/component.alpha-valve.json</file>
+        <file>assets/primitives/industrial-assets/components/component.alpha-pipe-h.json</file>
+        <file>assets/primitives/industrial-assets/components/component.alpha-pipe-v.json</file>
+        <file>assets/primitives/industrial-assets/components/component.alpha-elbow.json</file>
+        <file>assets/primitives/industrial-assets/components/component.alpha-level-gauge.json</file>
+        <file>assets/primitives/industrial-assets/components/component.alpha-pressure-gauge.json</file>
+        <file>assets/primitives/industrial-assets/components/component.alpha-status-light.json</file>
+        <file>assets/primitives/industrial-assets/components/component.alpha-control-button.json</file>
+        <file>assets/primitives/industrial-assets/components/component.alpha-digital-display.json</file>
+        <file>assets/primitives/industrial-assets/components/component.alpha-alarm-entry.json</file>
+        <file>assets/primitives/industrial-assets/components/component.alpha-trend-entry.json</file>
 
         <!-- primitives/ - connected SVG asset system -->
         <file>assets/primitives/alarm/alarm-ack-badge.svg</file>

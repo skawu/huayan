@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100" width="160" height="100">
+  <title>液位仪表 Alpha 资产</title>
+  <g fill="none" stroke="#7fb2d9" stroke-width="2">
+    <rect x="64" y="10" width="32" height="80" rx="4" fill="#0e1722"/>
+    <rect x="68" y="40" width="24" height="46" rx="2" fill="#13324a" stroke="#9fd0ee"/>
+    <path d="M68 62 L92 62 M68 50 L92 50" stroke="#3a5a72"/>
+    <path d="M100 30 L120 30 L120 70 L100 70 Z" fill="#13202c" stroke="#9fd0ee"/>
+    <path d="M104 64 L116 36" stroke="#9fd0ee"/>
+  </g>
+</svg>

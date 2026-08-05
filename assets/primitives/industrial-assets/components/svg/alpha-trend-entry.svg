@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100" width="160" height="100">
+  <title>趋势入口 Alpha 资产</title>
+  <g fill="none" stroke="#7fb2d9" stroke-width="2">
+    <rect x="30" y="24" width="100" height="52" rx="4" fill="#0e1722" stroke="#3a5a72"/>
+    <polyline points="38,64 56,50 74,58 92,38 110,46 122,30" stroke="#4dd0e1" stroke-width="2"/>
+    <path d="M38 64 L122 64" stroke="#3a5a72"/>
+  </g>
+</svg>

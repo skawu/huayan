@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100" width="160" height="100">
+  <title>告警入口 Alpha 资产</title>
+  <g fill="none" stroke="#7fb2d9" stroke-width="2">
+    <path d="M80 18 L96 44 L86 44 L92 70 L68 70 L74 44 L64 44 Z" fill="#3a1414" stroke="#ff6b6b"/>
+    <circle cx="80" cy="80" r="4" fill="#ff6b6b"/>
+  </g>
+</svg>

@@ -17,6 +17,7 @@
 #include <QtGui/QWindow>
 #include <memory>
 
+#include "asset/DesignerAssetModel.h"
 #include "core/services/itagservice.h"
 #include "core/services/mocktagservice.h"
 #include "core/services/statictagservice.h"
@@ -397,6 +398,12 @@ int main(int argc, char *argv[]) {
                      onlineCfgMgr, &OnlineConfigManager::handleMqttMessage);
     qmlRegisterSingletonInstance("Huayan.Online", 1, 0, "MqttConnectionManager", mqttMgr);
     qmlRegisterSingletonInstance("Huayan.Online", 1, 0, "OnlineConfigManager", onlineCfgMgr);
+
+    // AT-03：只读资产加载与状态合成单例（消费生产 AssetPackage 校验实现）
+    DesignerAssetModel *assetModel = new DesignerAssetModel(&engine);
+    assetModel->loadFromQrc(QStringLiteral(":/assets/primitives/industrial-assets"));
+    qmlRegisterSingletonInstance<DesignerAssetModel>("Huayan.Designer.Assets", 1, 0, "DesignerAssets", assetModel);
+
     engine.addImportPath(QStringLiteral("qrc:/"));
     engine.addImportPath(QStringLiteral(":/"));
     QObject::connect(&engine, &QQmlApplicationEngine::warnings, &app, [&appendStartupLog](const QList<QQmlError> &warnings) {

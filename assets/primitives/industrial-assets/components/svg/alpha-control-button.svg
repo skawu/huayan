@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100" width="160" height="100">
+  <title>控制按钮 Alpha 资产</title>
+  <g fill="none" stroke="#7fb2d9" stroke-width="2">
+    <rect x="56" y="30" width="48" height="40" rx="6" fill="#13202c" stroke="#9fd0ee"/>
+    <circle cx="80" cy="50" r="12" fill="#1c2c3a" stroke="#36d399"/>
+    <path d="M80 42 L80 58 M72 50 L88 50" stroke="#36d399"/>
+  </g>
+</svg>

@@ -1,0 +1,13 @@
+{
+  "id": "alpha.tank",
+  "version": "1.0.0",
+  "kind": "component",
+  "name": "水箱",
+  "source": "builtin",
+  "designerEntryUri": "qrc:/assets/primitives/industrial-assets/components/svg/alpha-tank.svg",
+  "defaultSize": { "width": 160, "height": 100 },
+  "anchors": ["inlet-top", "outlet-bottom", "probe"],
+  "supportedStates": ["good", "uncertain", "bad", "warning", "critical", "stale", "simulated", "offline"],
+  "license": "Apache-2.0",
+  "origin": "project-authored"
+}

@@ -1,0 +1,12 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+    <qresource prefix="/Huayan/Designer/Assets">
+        <file>qmldir</file>
+        <file>HyIcon.qml</file>
+        <file>HyAssetLoader.qml</file>
+        <file>HyIndustrialGlyph.qml</file>
+        <file>HySemanticState.qml</file>
+        <file>PumpStationBoard.qml</file>
+        <file>SemanticStateMatrix.qml</file>
+    </qresource>
+</RCC>

@@ -1,0 +1,13 @@
+{
+  "id": "alpha.control-button",
+  "version": "1.0.0",
+  "kind": "component",
+  "name": "控制按钮",
+  "source": "builtin",
+  "designerEntryUri": "qrc:/assets/primitives/industrial-assets/components/svg/alpha-control-button.svg",
+  "defaultSize": { "width": 160, "height": 100 },
+  "anchors": ["signal", "power"],
+  "supportedStates": ["good", "uncertain", "bad", "warning", "critical", "stale", "simulated", "offline"],
+  "license": "Apache-2.0",
+  "origin": "project-authored"
+}

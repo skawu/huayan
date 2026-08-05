@@ -1,0 +1,7 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+    <qresource prefix="/">
+        <file>at03/qmldir</file>
+        <file>at03/tst_at03_assets.qml</file>
+    </qresource>
+</RCC>

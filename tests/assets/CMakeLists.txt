@@ -40,3 +40,22 @@ add_test(
         ${CMAKE_SOURCE_DIR}/assets/primitives/industrial-assets
         ${CMAKE_CURRENT_BINARY_DIR}/scratch/builtin-asset-package
 )
+
+# AT-03：生产 AssetPackage 加载 seam 验证。
+#
+# 关键约束：测试与生产消费「同一套」校验实现（src/infrastructure 的
+# AssetPackageReader + src/application 的 AssetPackageQuery），不保留
+# 测试版/生产版两套 JSON 或包校验实现。资源字节来自内存桩，不读磁盘。
+add_executable(test_at03_asset_loading at03_asset_loading_test.cpp)
+
+target_include_directories(test_at03_asset_loading PRIVATE ${CMAKE_SOURCE_DIR}/src/infrastructure/include)
+target_link_libraries(test_at03_asset_loading PRIVATE hy_application hy_infrastructure)
+
+target_compile_features(test_at03_asset_loading PRIVATE cxx_std_20)
+
+target_compile_options(test_at03_asset_loading PRIVATE
+    $<$<CXX_COMPILER_ID:MSVC>:/utf-8>
+)
+
+add_test(NAME test_at03_asset_loading
+    COMMAND test_at03_asset_loading ${CMAKE_SOURCE_DIR}/assets/primitives/industrial-assets)

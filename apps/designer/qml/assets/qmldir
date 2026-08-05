@@ -1,0 +1,6 @@
+module Huayan.Designer.Assets
+
+HyIcon 1.0 HyIcon.qml
+HyAssetLoader 1.0 HyAssetLoader.qml
+HyIndustrialGlyph 1.0 HyIndustrialGlyph.qml
+HySemanticState 1.0 HySemanticState.qml

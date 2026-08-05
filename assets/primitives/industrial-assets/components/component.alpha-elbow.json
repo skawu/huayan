@@ -1,0 +1,13 @@
+{
+  "id": "alpha.elbow",
+  "version": "1.0.0",
+  "kind": "component",
+  "name": "弯头连接",
+  "source": "builtin",
+  "designerEntryUri": "qrc:/assets/primitives/industrial-assets/components/svg/alpha-elbow.svg",
+  "defaultSize": { "width": 160, "height": 100 },
+  "anchors": ["inlet", "outlet", "center"],
+  "supportedStates": ["good", "uncertain", "bad", "warning", "critical", "stale", "simulated", "offline"],
+  "license": "Apache-2.0",
+  "origin": "project-authored"
+}

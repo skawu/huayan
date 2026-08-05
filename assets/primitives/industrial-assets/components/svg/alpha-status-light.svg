@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100" width="160" height="100">
+  <title>状态灯 Alpha 资产</title>
+  <g fill="none" stroke="#7fb2d9" stroke-width="2">
+    <rect x="68" y="20" width="24" height="44" rx="4" fill="#0e1722" stroke="#3a5a72"/>
+    <circle cx="80" cy="32" r="7" fill="#36d399" stroke="#9fd0ee"/>
+    <circle cx="80" cy="52" r="7" fill="#13202c" stroke="#3a5a72"/>
+  </g>
+</svg>

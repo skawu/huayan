@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 100" width="160" height="100">
+  <title>垂直管道 Alpha 资产</title>
+  <g fill="none" stroke="#7fb2d9" stroke-width="2">
+    <rect x="72" y="0" width="16" height="100" rx="4" fill="#13202c"/>
+    <path d="M76 0 L76 100 M84 0 L84 100" stroke="#3a5a72"/>
+  </g>
+</svg>

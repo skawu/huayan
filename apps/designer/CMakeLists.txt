@@ -32,6 +32,8 @@ qt_add_executable(HuayanDesigner
     src/online/MqttConnectionManager.h
     src/online/OnlineConfigManager.cpp
     src/online/OnlineConfigManager.h
+    src/asset/DesignerAssetModel.cpp
+    src/asset/DesignerAssetModel.h
     # 嵌入工程服务（离线模式：直接编译进 Designer 二进制）
     ../../services/hy-service-engineering-project/src/ProjectServiceImpl.cpp
     ../../services/hy-service-engineering-project/src/ProjectServiceImpl.h
@@ -41,6 +43,7 @@ qt_add_executable(HuayanDesigner
     ../../services/hy-service-engineering-asset/src/AssetRepository.cpp
     ../../resources.qrc
     qml/shell/designer_shell.qrc
+    qml/assets/assets.qrc
 )
 
 target_include_directories(HuayanDesigner
@@ -67,6 +70,8 @@ target_link_libraries(HuayanDesigner PRIVATE
     Qt6::Network
     HuayanShared
     huayan_iec61499_model
+    hy_application
+    hy_infrastructure
 )
 
 install(TARGETS HuayanDesigner
@@ -232,4 +237,39 @@ if(HUAYAN_BUILD_TESTS)
     endif()
     set_tests_properties(Designer.Shell.Evidence PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;AT02_EVIDENCE_HEAD=${_at02_evidence_head}")
+
+    # ── AT-03: 资产加载与状态体系 QML 测试 + 视觉证据 ──
+    set(_at03_test_src "${CMAKE_CURRENT_SOURCE_DIR}/tests/qml")
+
+    # QML 原语与状态矩阵（QtQuickTest）
+    add_executable(HuayanDesignerAt03AssetsTest
+        "${_at03_test_src}/tst_at03_assets.cpp"
+        "${_at03_test_src}/at03_assets.qrc"
+        qml/assets/assets.qrc
+        ../../resources.qrc
+    )
+    target_link_libraries(HuayanDesignerAt03AssetsTest PRIVATE
+        Qt6::Core Qt6::Quick Qt6::Qml Qt6::QuickTest
+    )
+    add_test(NAME Designer.Assets.At03Primitives
+        COMMAND HuayanDesignerAt03AssetsTest
+        WORKING_DIRECTORY "${_at03_test_src}/at03")
+    set_tests_properties(Designer.Assets.At03Primitives PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # 视觉证据：6 张截图（offscreen 渲染，仅验收用）
+    add_executable(HuayanDesignerAt03Evidence
+        "${_at03_test_src}/at03_evidence_main.cpp"
+        qml/assets/assets.qrc
+        ../../resources.qrc
+    )
+    target_link_libraries(HuayanDesignerAt03Evidence PRIVATE
+        Qt6::Core Qt6::Quick Qt6::Qml
+    )
+    add_test(NAME Designer.Assets.At03Evidence
+        COMMAND HuayanDesignerAt03Evidence
+                "$<TARGET_FILE_DIR:HuayanDesignerAt03Evidence>"
+        WORKING_DIRECTORY "${_at03_test_src}")
+    set_tests_properties(Designer.Assets.At03Evidence PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()

@@ -38,6 +38,84 @@
       "kind": "template",
       "bytes": 861,
       "sha256": "bb8c68edc3248068ea6451e1eff769bf3f575450097f7c45fe1d968a8b551289"
+    },
+    {
+      "path": "components/component.alpha-pump.json",
+      "kind": "component",
+      "bytes": 481,
+      "sha256": "860dec6488539c0300e05e81e54a12ba588cd36b4d594202c74e2ebb5b80f396"
+    },
+    {
+      "path": "components/component.alpha-tank.json",
+      "kind": "component",
+      "bytes": 479,
+      "sha256": "5def8f6dd4a9caa90b40cad4ad83e92e162ad8c6a842e73af9ba46f199884312"
+    },
+    {
+      "path": "components/component.alpha-valve.json",
+      "kind": "component",
+      "bytes": 469,
+      "sha256": "e3f9d5c6cd50d927c7febe0120b3e69d0bf45490f0cbc6bf0ba1ab28846ad816"
+    },
+    {
+      "path": "components/component.alpha-pipe-h.json",
+      "kind": "component",
+      "bytes": 467,
+      "sha256": "04d3ca6f8f485b39ca806ad7e6c4b4e58e9f203b52856d0b8a82924e1caf74e8"
+    },
+    {
+      "path": "components/component.alpha-pipe-v.json",
+      "kind": "component",
+      "bytes": 467,
+      "sha256": "fb3e86e40baa50f9874a3e7088eabdf8b83e3dae93772467569128d23a2bdeda"
+    },
+    {
+      "path": "components/component.alpha-elbow.json",
+      "kind": "component",
+      "bytes": 477,
+      "sha256": "77c194a8a2d71b8c27f7e07b7fbb4e34559abd25ab8399f5f16a2e62a49cc3b1"
+    },
+    {
+      "path": "components/component.alpha-level-gauge.json",
+      "kind": "component",
+      "bytes": 479,
+      "sha256": "1adcebc4a1fdad55c317ad1cd6261560a4a34bc90c59b74097602faf14457f57"
+    },
+    {
+      "path": "components/component.alpha-pressure-gauge.json",
+      "kind": "component",
+      "bytes": 484,
+      "sha256": "01a093db72b8c212f42fd7e1d05b3902d763b5f3a4253d6b9af34798f0e2eda6"
+    },
+    {
+      "path": "components/component.alpha-status-light.json",
+      "kind": "component",
+      "bytes": 478,
+      "sha256": "24a218c26f6f4b0e1aaab9dc8d0b27488462f333b683132b31951f026e4fabd0"
+    },
+    {
+      "path": "components/component.alpha-control-button.json",
+      "kind": "component",
+      "bytes": 485,
+      "sha256": "8bdbe629acfc0cc36c88d6e5b4813a3a63ea3e402101b9a18f60255f85d80d60"
+    },
+    {
+      "path": "components/component.alpha-digital-display.json",
+      "kind": "component",
+      "bytes": 487,
+      "sha256": "849b75055b67d897ba4521e7c485a999174eae6286b5f458052baf5de934380a"
+    },
+    {
+      "path": "components/component.alpha-alarm-entry.json",
+      "kind": "component",
+      "bytes": 477,
+      "sha256": "c3a367700078af406058371bc465279bd870d012d9491959017fc07468b48a71"
+    },
+    {
+      "path": "components/component.alpha-trend-entry.json",
+      "kind": "component",
+      "bytes": 479,
+      "sha256": "2f26065c6b3d86402d6a17f6033c209d8fb75762f28358985475ffb8aa36cb41"
     }
   ],
   "templates": [
@@ -48,6 +126,19 @@
   ],
   "components": [
     "components/component.industrial-pump.json",
-    "components/component.industrial-metric-card.json"
+    "components/component.industrial-metric-card.json",
+    "components/component.alpha-pump.json",
+    "components/component.alpha-tank.json",
+    "components/component.alpha-valve.json",
+    "components/component.alpha-pipe-h.json",
+    "components/component.alpha-pipe-v.json",
+    "components/component.alpha-elbow.json",
+    "components/component.alpha-level-gauge.json",
+    "components/component.alpha-pressure-gauge.json",
+    "components/component.alpha-status-light.json",
+    "components/component.alpha-control-button.json",
+    "components/component.alpha-digital-display.json",
+    "components/component.alpha-alarm-entry.json",
+    "components/component.alpha-trend-entry.json"
   ]
 }
