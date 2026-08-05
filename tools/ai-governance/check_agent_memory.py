@@ -27,7 +27,9 @@ SENSITIVE_PATTERNS = [
 DYNAMIC_KEYS = {"current_branch", "head_sha", "ci_status", "current_pr", "current_issue"}
 REQUIRED_TOPIC_METADATA = {"lifecycle", "source_type", "source_ref", "reviewed_on"}
 DYNAMIC_STATE_RE = re.compile(
-    r"(?:current|当前|进行中|待合并|latest|最新)\s*(?:branch|分支|PR|pull request|Issue|CI|workflow|任务|状态)",
+    r"(?:current|当前|进行中|待合并|latest|最新)\s*"
+    r"(?:branch|分支|PR|pull request|Issue|CI|workflow|任务)"
+    r"(?:\s*#?\d+|\s*(?:is|为|=|:)|.{0,20}(?:open|closed|green|red|pending|queued|通过|失败|待合并|进行中))",
     re.I,
 )
 POINT_IN_TIME_TEST_RE = re.compile(
