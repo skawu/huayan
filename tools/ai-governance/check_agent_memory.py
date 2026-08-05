@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+from datetime import date
 import re
 import sys
 from pathlib import Path
@@ -25,6 +26,31 @@ SENSITIVE_PATTERNS = [
 ]
 DYNAMIC_KEYS = {"current_branch", "head_sha", "ci_status", "current_pr", "current_issue"}
 REQUIRED_TOPIC_METADATA = {"lifecycle", "source_type", "source_ref", "reviewed_on"}
+DYNAMIC_STATE_RE = re.compile(
+    r"(?:current|当前|进行中|待合并|latest|最新)\s*(?:branch|分支|PR|pull request|Issue|CI|workflow|任务|状态)",
+    re.I,
+)
+POINT_IN_TIME_TEST_RE = re.compile(
+    r"\b\d+\s*/\s*\d+\b.{0,24}(?:pass|passed|green|通过|全绿)",
+    re.I,
+)
+NEGATED_DYNAMIC_RE = re.compile(
+    r"(?:不保存|不得保存|不维护|禁止写入|不得写入|不进入|不提供|not save|must not|do not|does not)",
+    re.I,
+)
+
+
+def _scan_content(rel: str, text: str, reporter: Reporter) -> None:
+    for line_no, line in enumerate(text.splitlines(), start=1):
+        for code, pattern, label in SENSITIVE_PATTERNS:
+            if pattern.search(line):
+                reporter.error(code, f"memory contains {label}", rel, line_no)
+        if NEGATED_DYNAMIC_RE.search(line):
+            continue
+        if DYNAMIC_STATE_RE.search(line):
+            reporter.error("M016", "memory contains dynamic task or CI state", rel, line_no)
+        if POINT_IN_TIME_TEST_RE.search(line):
+            reporter.error("M016", "memory contains a point-in-time test count", rel, line_no)
 
 
 def check(root: Path) -> Reporter:
@@ -48,9 +74,11 @@ def check(root: Path) -> Reporter:
         max_lines = registry.policies.get("memory", {}).get("max_summary_lines", 150)
         if not isinstance(max_lines, int) or max_lines <= 0:
             max_lines = 150
-        count = len(read_text(summary_path).splitlines())
+        summary_text = read_text(summary_path)
+        count = len(summary_text.splitlines())
         if count > max_lines:
             reporter.error("M007", f"MEMORY.md exceeds {max_lines} lines: {count}", ".agents/memory/MEMORY.md")
+        _scan_content(".agents/memory/MEMORY.md", summary_text, reporter)
     topics_root = root / ".agents/memory/topics"
     topic_files = sorted(path for path in topics_root.glob("*.md") if path.is_file())
     for path in topic_files:
@@ -66,16 +94,21 @@ def check(root: Path) -> Reporter:
             reporter.error("M010", "memory topic source_ref is empty", rel)
         for key in DYNAMIC_KEYS & set(metadata.values):
             reporter.error("M011", f"dynamic metadata key is forbidden in memory: {key}", rel)
-        for code, pattern, label in SENSITIVE_PATTERNS:
-            for line_no, line in enumerate(text.splitlines(), start=1):
-                if pattern.search(line):
-                    reporter.error(code, f"memory contains {label}", rel, line_no)
+        review_due = metadata.values.get("review_due")
+        if review_due:
+            if not valid_iso_date(review_due):
+                reporter.error("M014", f"memory topic review_due is not ISO date: {review_due}", rel)
+            elif date.fromisoformat(review_due) < date.today():
+                reporter.error("M015", f"memory topic review_due has expired: {review_due}", rel)
+        _scan_content(rel, text, reporter)
     if (topics_root / "ai-collaboration.md").exists():
         reporter.error("M012", "memory duplicates active ai-collaboration Rule", ".agents/memory/topics/ai-collaboration.md")
     index_path = root / ".agents/memory/index.md"
     if index_path.is_file():
         ids: list[str] = []
-        for line in read_text(index_path).splitlines():
+        index_text = read_text(index_path)
+        _scan_content(".agents/memory/index.md", index_text, reporter)
+        for line in index_text.splitlines():
             if "memory_id" in line.casefold() or not line.lstrip().startswith("|"):
                 continue
             cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
