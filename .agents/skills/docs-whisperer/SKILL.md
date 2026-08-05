@@ -57,3 +57,23 @@ Huayan documentation spans product, architecture, development, AI governance, re
 - **Steps**: Read frontmatter date; run `git log --oneline --format="%ad" -- <file>` to get actual last-modify dates; compare.
 - **Expected Result**: Review flags this as Warn with the correct last-updated date suggested.
 - **Evidence**: Review comment with `git log` evidence and suggested frontmatter correction.
+
+## Validation
+
+- Confirm every changed documentation file is covered by the per-file checklist.
+- Confirm findings cite the effective governance document, manifest entry, index, link, or diff evidence used to reach the conclusion.
+- Confirm archive exclusions and out-of-scope files were not treated as current documentation changes.
+- Confirm Block, Warn, and Info findings are distinguishable and actionable.
+
+## GitHub write-back
+
+- Write findings to the current Pull Request, grouped by file and severity.
+- Include the validation evidence and any unresolved limitation in the PR review or comment.
+- Do not use the chat reply as the only record of findings or completion.
+
+## Stop conditions
+
+- The PR has no linked Issue or the documentation scope cannot be determined.
+- Required canonical governance sources, manifest entries, indexes, or changed-file evidence are unavailable.
+- Product, architecture, model, or document meaning conflicts require Owner or document-owner resolution.
+- Completing the review would require modifying files outside the approved task scope.

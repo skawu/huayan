@@ -54,5 +54,45 @@ if(NOT DEFINED PAHO_BUILD_DOCUMENTATION)
     set(PAHO_BUILD_DOCUMENTATION OFF CACHE BOOL "" FORCE)
 endif()
 
+# ── Qt autogen 隔离（必须保留，勿删）────────────────────────────────────────
+# 本模块由 include() 引入，因此在“调用者的目录作用域”里执行。第一个 include 它
+# 的可能是 apps/runtime——那里为了 Qt 应用打开了目录级 CMAKE_AUTOMOC/AUTOUIC/
+# AUTORCC，而 add_subdirectory() 会把这些目录级变量继承给子目录，于是纯 C 的
+# paho 目标也被打上 AUTOMOC 属性。
+#
+# 后果不是编译错误，而是架构门禁失败：Qt 边界检查把“带 AUTOMOC 的目标”视为使用
+# Qt，链接 paho 的标准 C++ 服务（如 hy-service-adapter-mqtt）于是被判定为
+# “transitively depends on Qt”，full-platform 配置阶段直接 FATAL_ERROR。
+#
+# 因此在进入子目录前强制关闭 autogen，出来后再恢复调用者原值——既不污染第三方
+# 目标，也不影响调用者自身（apps/runtime 的 qt_add_executable 仍需 AUTOMOC）。
+set(_huayan_paho_saved_automoc "${CMAKE_AUTOMOC}")
+set(_huayan_paho_saved_autouic "${CMAKE_AUTOUIC}")
+set(_huayan_paho_saved_autorcc "${CMAKE_AUTORCC}")
+set(CMAKE_AUTOMOC OFF)
+set(CMAKE_AUTOUIC OFF)
+set(CMAKE_AUTORCC OFF)
+
 add_subdirectory(${CMAKE_SOURCE_DIR}/dependence/paho.mqtt.c
                  ${CMAKE_BINARY_DIR}/_deps/paho-mqtt-c)
+
+set(CMAKE_AUTOMOC "${_huayan_paho_saved_automoc}")
+set(CMAKE_AUTOUIC "${_huayan_paho_saved_autouic}")
+set(CMAKE_AUTORCC "${_huayan_paho_saved_autorcc}")
+unset(_huayan_paho_saved_automoc)
+unset(_huayan_paho_saved_autouic)
+unset(_huayan_paho_saved_autorcc)
+
+# 兜底：即便将来有人改动上面的作用域处理，也把已创建的 paho 目标属性显式清干净。
+foreach(_huayan_paho_target
+        paho-mqtt3c paho-mqtt3c-static
+        paho-mqtt3a paho-mqtt3a-static
+        paho-mqtt3cs paho-mqtt3cs-static
+        paho-mqtt3as paho-mqtt3as-static
+        MQTTVersion)
+    if(TARGET ${_huayan_paho_target})
+        set_target_properties(${_huayan_paho_target} PROPERTIES
+            AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+    endif()
+endforeach()
+unset(_huayan_paho_target)

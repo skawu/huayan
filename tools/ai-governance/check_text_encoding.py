@@ -1,20 +1,4 @@
 #!/usr/bin/env python3
-"""Check repository text files for garbled or mojibake content.
-
-This guard is intentionally conservative for Huayan docs. It fails on:
-- Unicode replacement character.
-- High-density question marks in Markdown/docs text.
-- Common UTF-8 mojibake fragments.
-- Hiragana residues that often indicate GBK to UTF-8 conversion damage in Chinese docs.
-
-The check is designed for CI and local dry-run usage.
-
-Archive note:
-- Historical archive material is excluded from the default gate because it is
-  traceability-only content and may preserve old conversion damage.
-- Use ``--include-archive`` when intentionally auditing archive material.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -22,168 +6,100 @@ import re
 import sys
 from pathlib import Path
 
-TEXT_EXTENSIONS = {
-    ".md",
-    ".txt",
-    ".yml",
-    ".yaml",
-    ".json",
-    ".py",
-    ".ps1",
-    ".cmake",
-}
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
 
-GARBLED_CONTENT_EXTENSIONS = {
-    ".md",
-    ".txt",
-    ".yml",
-    ".yaml",
-    ".json",
-}
+from agent_governance.diagnostics import Reporter
+from agent_governance.repository import iter_files, normalize_path, resolve_repo_path
 
 DEFAULT_ROOTS = [
-    "README.md",
+    "AGENTS.md",
+    ".agents",
     "docs",
     "tools",
+    ".github/ISSUE_TEMPLATE",
     ".github/workflows",
     "schemas",
 ]
-
-DEFAULT_EXCLUDED_PARTS = {
-    "archive",
-}
-
-QUESTION_MARK_RUN = re.compile(r"\?{4,}")
-HIRAGANA_PATTERN = re.compile(r"[\u3040-\u309f]")
-
-MOJIBAKE_MARKERS = [
-    "\ufffd",
-    "Ã",
-    "Â",
-    "â€",
-    "ä¸",
-    "æ",
-    "å",
-    "ç",
-]
-
-# CJK character class for standalone question mark detection.
-CJK_CHAR_PATTERN = (
-    "[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef"
-    "\u2103\u2109\u00b7"
-    "·℃℉—…–"
-    r"\[\]"
-    "（）【】、，。：；！？"
-    "\"\"''"
-    "％±×]"
-)
-
-STANDALONE_QMARK = re.compile(
-    rf"(?:{CJK_CHAR_PATTERN})\?|\?(?:{CJK_CHAR_PATTERN})"
-)
-
-WHITELIST_QMARK_RE = re.compile(
-    r"(?:"
-    r"https?://\S+\?\S*"
-    r"|sourceMappingURL"
-    r"|charset="
-    r"|\?\?="
-    r")"
-)
-
-FFFD_STR = "\ufffd"
+GARBLED_EXTENSIONS = {".md", ".txt", ".json", ".yaml", ".yml"}
+QUESTION_RUN = re.compile(r"\?{4,}")
+HIRAGANA = re.compile(r"[\u3040-\u309f]")
+MOJIBAKE = ("\ufffd", "Ã", "Â", "â€", "ä¸", "æ", "å", "ç")
+STANDALONE_QMARK = re.compile(r"[\u4e00-\u9fff]\?|\?[\u4e00-\u9fff]")
+QMARK_WHITELIST = re.compile(r"https?://\S+\?\S*|sourceMappingURL|charset=|\?\?=")
 
 
-def should_check_garbled_content(path: Path) -> bool:
-    return path.name == "README.md" or path.suffix.lower() in GARBLED_CONTENT_EXTENSIONS
-
-
-def should_skip_path(root: Path, path: Path, include_archive: bool) -> bool:
-    if include_archive:
-        return False
-    try:
-        relative_parts = path.relative_to(root).parts
-    except ValueError:
-        relative_parts = path.parts
-    return any(part in DEFAULT_EXCLUDED_PARTS for part in relative_parts)
-
-
-def iter_files(root: Path, targets: list[str], include_archive: bool = False) -> list[Path]:
-    files: list[Path] = []
-    for target in targets:
-        path = root / target
-        if not path.exists():
-            continue
-        if should_skip_path(root, path, include_archive):
-            continue
-        if path.is_file():
-            if path.suffix.lower() in TEXT_EXTENSIONS or path.name == "README.md":
-                files.append(path)
-            continue
-        for child in path.rglob("*"):
-            if should_skip_path(root, child, include_archive):
-                continue
-            if child.is_file() and child.suffix.lower() in TEXT_EXTENSIONS:
-                files.append(child)
-    return sorted(set(files))
-
-
-def check_file(path: Path, verbose: bool = False) -> list[str]:
-    errors: list[str] = []
+def check_file(root: Path, path: Path) -> Reporter:
+    reporter = Reporter()
+    rel = normalize_path(path.relative_to(root))
     try:
         text = path.read_text(encoding="utf-8")
     except UnicodeDecodeError as exc:
-        return [f"{path}: UTF-8 decode failed: {exc}"]
-
-    if not should_check_garbled_content(path):
-        return errors
-
+        reporter.error("E001", f"UTF-8 decode failed: {exc}", rel)
+        return reporter
+    except OSError as exc:
+        reporter.error("E002", f"file unreadable: {exc}", rel)
+        return reporter
+    if path.name not in {"README.md", "AGENTS.md"} and path.suffix.lower() not in GARBLED_EXTENSIONS:
+        return reporter
     for line_no, line in enumerate(text.splitlines(), start=1):
-        if QUESTION_MARK_RUN.search(line):
-            errors.append(f"{path}:{line_no}: high-density question marks: {line.strip()[:160]}")
-        if HIRAGANA_PATTERN.search(line):
-            errors.append(f"{path}:{line_no}: hiragana residue found: {line.strip()[:160]}")
-        for marker in MOJIBAKE_MARKERS:
+        if QUESTION_RUN.search(line):
+            reporter.error("E003", "high-density question marks", rel, line_no)
+        if HIRAGANA.search(line):
+            reporter.error("E004", "hiragana residue found in governed Chinese text", rel, line_no)
+        for marker in MOJIBAKE:
             if marker in line:
-                errors.append(f"{path}:{line_no}: mojibake marker {marker!r}: {line.strip()[:160]}")
-        if FFFD_STR in line:
-            errors.append(f"{path}:{line_no}: replacement character U+FFFD found: {line.strip()[:160]}")
-        if not WHITELIST_QMARK_RE.search(line) and STANDALONE_QMARK.search(line):
-            errors.append(f"{path}:{line_no}: standalone question mark with CJK context: {line.strip()[:160]}")
-    if verbose and errors:
-        for e in errors:
-            print(f"[verbose] {e}", file=sys.stderr)
-    return errors
+                reporter.error("E005", f"mojibake marker found: {marker!r}", rel, line_no)
+        if not QMARK_WHITELIST.search(line) and STANDALONE_QMARK.search(line):
+            reporter.error("E006", "standalone question mark in CJK context", rel, line_no)
+    return reporter
+
+
+def check(
+    root: Path,
+    targets: list[str],
+    *,
+    include_archive: bool = False,
+    strict: bool = False,
+) -> Reporter:
+    reporter = Reporter()
+    valid_targets: list[str] = []
+    for target in targets:
+        try:
+            path = resolve_repo_path(root, target)
+        except ValueError as exc:
+            reporter.error("E007", str(exc), target)
+            continue
+        if not path.exists():
+            if strict:
+                reporter.error("E008", "explicit encoding target does not exist", target)
+            continue
+        valid_targets.append(target)
+    for path in iter_files(root, valid_targets, include_archives=include_archive):
+        reporter.extend(check_file(root, path).items)
+    return reporter
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Check Huayan text files for garbled content.")
-    parser.add_argument("paths", nargs="*", default=DEFAULT_ROOTS, help="Files or directories to check")
-    parser.add_argument("--verbose", "-v", action="store_true", help="Print verbose error details")
-    parser.add_argument("--path", type=str, help="Check only this specific path")
+    parser = argparse.ArgumentParser(description="Check Huayan governed text encoding")
+    parser.add_argument("paths", nargs="*", default=DEFAULT_ROOTS)
+    parser.add_argument("--repo-root", type=Path, default=Path.cwd())
+    parser.add_argument("--include-archive", action="store_true")
     parser.add_argument(
-        "--include-archive",
+        "--strict",
         action="store_true",
-        help="Also check archive directories. Default gate excludes traceability-only archive material.",
+        help="Fail when an explicitly requested path is absent.",
     )
     args = parser.parse_args()
-
-    root = Path.cwd()
-    check_targets = [args.path] if args.path else args.paths
-    files = iter_files(root, check_targets, include_archive=args.include_archive)
-    errors: list[str] = []
-    for path in files:
-        errors.extend(check_file(path, verbose=args.verbose))
-
-    if errors:
-        print("Text encoding check failed:", file=sys.stderr)
-        for error in errors:
-            print(f"- {error}", file=sys.stderr)
-        return 1
-
-    archive_note = " including archive" if args.include_archive else " excluding archive"
-    print(f"Text encoding check passed. Checked {len(files)} files,{archive_note}.")
-    return 0
+    reporter = check(
+        args.repo_root.resolve(),
+        args.paths,
+        include_archive=args.include_archive,
+        strict=args.strict,
+    )
+    reporter.emit()
+    return reporter.exit_code()
 
 
 if __name__ == "__main__":

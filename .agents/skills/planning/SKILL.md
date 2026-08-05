@@ -1,135 +1,140 @@
 ---
 name: planning
-description: Agent capability for decomposing complex Huayan Issues into scoped action plans. Formal evidence and final decisions must be written back to GitHub Issue / PR; `.omo/` may only be used as temporary process output and is not a canonical fact source.
+description: Canonical Huayan owner for decomposing a non-atomic GitHub task into an acyclic set of atomic, independently verifiable Issues.
 ---
 
 # planning
 
 ## Purpose
 
-将复杂任务、Epic、Parent Issue 或 `needs-splitting` Issue 分解为可审查、可执行、可验证的 Action Plan。
+将 Atomic Task Gate 已判定为 `needs-splitting`、`parent`、`epic` 或因范围耦合而 blocked 的任务，拆分为可独立领取、单 PR 交付、可验证且依赖明确的 Atomic Tasks。
 
-本 Skill 只负责规划和拆分建议，不直接执行开发、不替代 Atomic Task Gate、不替代 Owner Gate、不把工具过程输出当作项目事实源。
-
-正式计划、证据、裁决和后续执行记录必须回写到 GitHub Issue / PR。
+本 Skill 是拆分与执行计划的唯一 Owner。它不重新判定 claimability，不执行实现，不修改元数据，也不自动获得创建子 Issue 的权限。
 
 ## When to use
 
-- Issue 标签为 `epic`、`parent`、`needs-splitting`，不可直接开发。
-- 任务跨多个模块或领域，需要分解为独立子任务。
-- PO 要求先输出执行计划，再分配开发或创建子 Issue。
-- 新接手任务需要理清范围、依赖、Owner Gate、验收标准和验证路径。
-- 需要为 OpenSpec、OpenCode 或 OMO 执行前提供计划输入。
+- `atomic-task-gate` 的 next action 为 `plan-split`；
+- Parent/Epic 需要建立可审计 DAG；
+- 一个目标包含多个职责边界、事实 Owner、独立验证闭环或交付顺序；
+- 已有拆分需要因依赖、范围或验收变化而修订。
+
+若没有 Atomic Gate 的非 claimable 结果，先调用 Gate，不在 Planning 内建立第二套分类。
 
 ## Inputs
 
-| 输入 | 来源 | 说明 |
+| 输入 | 来源 | 要求 |
 |---|---|---|
-| GitHub Issue | GitHub Issue | 待分解的源 Issue，必须作为正式事实源。 |
-| GitHub PR | GitHub PR | 如任务来自 PR 复核，应以 PR 描述和评论为正式事实源。 |
-| 项目架构文档 | `docs/zh-CN/04-系统架构/` 等已生效长期文档 | 仅用于理解长期架构和模块边界。 |
-| AI 治理规范 | 根 `AGENTS.md` 与 `.agents/` | 用于 Atomic Task、Owner Gate、证据和执行边界判断。 |
-| 过程材料 | `.omo/`、聊天记录、临时草稿 | 只能作为参考材料，不能替代 GitHub Issue / PR 事实源。 |
+| Parent Issue / PR | GitHub | 目标、范围、非范围、验收和动态裁决 |
+| Gate record | GitHub | classification、阻断理由、route/profile 缺口和 next action |
+| Product/engineering facts | 已生效事实源 | 仅用于识别职责与依赖边界 |
+| Registry | `.agents/registry.json` | 每个候选任务的 route、profile、Skill 与 stop conditions |
+| Machine facts | 代码、Schema、CMake、测试 | 当前实现状态和文件所有权 |
+| Existing Issues/PRs | GitHub | 防止重复、冲突和循环依赖 |
+| Creation authorization | 当前任务/Owner | 仅创建子 Issue 时必需，必须明确范围 |
 
 ## Outputs
 
-| 产出 | 正式位置 | 验证标准 |
-|---|---|---|
-| Action Plan | GitHub Issue comment 或 PR comment | 步骤编号清晰，范围、依赖、阻断点、验收标准明确。 |
-| 子 Issue 建议 | GitHub Issue comment | 每个建议子任务满足 Atomic Task 粒度。 |
-| Owner Gate 清单 | GitHub Issue comment 或 PR comment | 每个阻断点均标注触发条件和裁决需求。 |
-| 依赖关系 | GitHub Issue comment 或 PR comment | 子任务执行顺序和阻塞关系明确，无循环依赖。 |
-| 计划摘要 | Chat reply | 只输出简短摘要，并指向 GitHub 正式记录。 |
+- Parent 下的拆分 proposal；
+- 每个候选子任务的目标、允许范围、禁止范围、验收标准、Route ID、validation profile、Owner Gate、依赖和停止条件；
+- 无环依赖 DAG、可并行项和必须串行项；
+- 风险、共享接口与事实源缺口；
+- 获授权时创建的子 Issue 编号与依赖回写；
+- 未获授权时仅输出可审查提案。
 
-## Evidence policy
-
-GitHub Issue / PR 是正式证据回写位置。
-
-`.omo/` 可以作为临时工作区、草稿、过程记录或工具缓存，但不能作为以下内容的正式事实源：
-
-- Owner Gate 裁决
-- 验收结论
-- 子 Issue 范围
-- PR 完成证明
-- 发布判断
-- 架构决策
-- 长期治理基线
-
-如果 `.omo/` 中存在有价值的过程材料，必须摘要后回写到 GitHub Issue / PR，才能作为后续执行依据。
+Planning 不输出 `claimable` verdict；每个创建后的子 Issue仍需独立运行 `atomic-task-gate`。
 
 ## Steps
 
-1. **读取正式事实源**
-   - 读取源 Issue / PR 的标题、正文、评论、标签、关联 PR 和 Owner Gate 记录。
-   - 若只存在聊天或 `.omo/` 草稿，先要求回写 GitHub。
+1. **读取 Gate 与 Parent 事实**
+   - 确认 Gate 为非 claimable，next action 为 `plan-split`；
+   - 读取 Parent 全部范围、验收、Owner 决策、依赖和现有 PR；
+   - Gate 记录缺失或事实不足时停止并回写缺口。
 
-2. **确认任务类型**
-   - 判断任务是 atomic、needs-splitting、parent、epic、blocked 还是 requires-owner-gate。
-   - 不直接开发非 atomic 任务。
+2. **识别自然职责边界**
+   - 按目标、事实 Owner、接口、可审查 diff、验证闭环和交付依赖拆分；
+   - 不机械要求“一模块一任务”或“一文件一任务”；
+   - 同一职责下少量直接相关文件可属于一个 Atomic Task；
+   - 不把一个原子变更过度拆成无独立价值的碎片。
 
-3. **拆分计划**
-   - 按模块、目录、功能边界、验证边界和责任边界拆分。
-   - 每个子任务应尽量满足单模块、单开发者、单 PR、可验证。
+3. **定义候选 Atomic Tasks**
+   - 每项必须包含：
+     - 一个明确目标；
+     - 允许修改范围；
+     - 禁止修改范围；
+     - 可验证验收标准；
+     - Route ID 与 validation profile；
+     - Owner Gate 状态/触发；
+     - 前置依赖；
+     - Stop conditions；
+   - 无法唯一确定上述字段的事项保留为 blocked 设计/裁决任务，不伪装成实现任务。
 
-4. **标记依赖和顺序**
-   - 标明先后顺序、阻塞关系、共享前置条件和不能并行的原因。
+4. **建立依赖 DAG**
+   - 为每项标明 `Depends on` 或 `none`；
+   - 检查无环、无自依赖、无隐式共享分支；
+   - 前置 PR 必须合入 main 后才允许后继实现；
+   - 明确可并行项、冲突文件/接口和串行原因。
 
-5. **识别 Owner Gate**
-   - 标记安全、许可证、发布、架构、外部依赖、工具链、范围扩大等阻断点。
+5. **检查完整性与重复**
+   - 对照 Parent 目标确认没有遗漏或重复；
+   - 检查既有 Issue/PR 是否已承接相同范围；
+   - 检查所有产品、架构、安全、权限、许可证和发布事项是否正确触发 Owner Gate；
+   - 不让实现任务自行决定上位语义。
 
-6. **形成 GitHub 回写内容**
-   - 输出可直接粘贴到 Issue / PR 的 Action Plan。
-   - 若需要创建子 Issue，只输出建议清单；是否创建必须由授权范围决定。
+6. **形成拆分提案**
+   - 在 Parent Issue 评论中输出任务表和 DAG；
+   - 默认等待授权或按当前明确授权创建子 Issue；
+   - “制定计划”不等于“允许创建 Issue、改标签或关闭 Parent”。
 
-7. **验证计划质量**
-   - 检查每个子任务是否可独立执行、可验证、可回滚。
-   - 检查是否存在未记录的 Owner Gate 或事实源缺口。
-
-## GitHub write-back
-
-必须回写到 GitHub 的内容：
-
-- Action Plan
-- 子 Issue 建议或创建结果
-- Owner Gate 触发点
-- 验收标准
-- 验证路径
-- 阻塞条件
-- 事实源缺口
-
-Chat reply 只输出摘要。不得把聊天内容或 `.omo/` 文件作为唯一正式记录。
+7. **按授权创建并回写**
+   - 仅在当前任务明确授权时创建子 Issue；
+   - 创建后回写编号、Parent、依赖、顺序和 Gate 要求；
+   - 不自动关闭 Parent，不自动标记子 Issue claimable，不创建实现分支。
 
 ## Validation
 
-- 源 Issue / PR 下存在 Action Plan comment。
-- Action Plan 引用的事实均可追溯到 GitHub Issue / PR 或长期文档。
-- 每个子任务均满足或明确说明为何暂不满足 Atomic Task 粒度。
-- Owner Gate 触发点已列出。
-- `.omo/` 未被表述为正式证据源。
+- 输入包含当前 GitHub Gate 记录；
+- 每个候选子任务有完整目标、范围、非范围、验收、route、profile、Gate、依赖和 stop conditions；
+- DAG 无环且前置 PR merged-main 规则明确；
+- 没有机械“一模块一任务”或过度碎片化；
+- 没有重复既有 Issue/PR；
+- 创建动作有字段明确、范围明确的授权；
+- 创建后的每个子 Issue要求重新运行 Atomic Gate；
+- Parent 未被自动关闭或改写状态。
+
+## GitHub write-back
+
+推荐 proposal 字段：
+
+| ID | 目标 | 允许范围 | 禁止范围 | 验收标准 | Route / Profile | Owner Gate | Depends on | Stop conditions |
+|---|---|---|---|---|---|---|---|---|
+
+并附：
+
+- DAG 与可并行关系；
+- 共享接口/文件冲突；
+- 事实源和待裁决缺口；
+- 是否已授权创建；
+- 创建后的 Issue 编号与 merged-main 启动条件。
+
+正式计划只在 GitHub Issue/PR；聊天和工具草稿不是任务事实源。
 
 ## Forbidden
 
-- 不可对 `epic` / `parent` / `needs-splitting` Issue 直接开发。
-- 不可在未分解完成时创建实现 PR。
-- 不可跳过 Owner Gate 标记。
-- 不可将判定性决策委托给 Worker 自行决定。
-- 不可把 `.omo/`、聊天记录或临时草稿作为正式事实源。
-- 不可把过程记录写入长期 docs 文档体系。
-- 不可替 Owner 创建子 Issue、修改标签、关闭 Issue，除非当前任务明确授权。
+- 在无 Gate 结果时自行重新分类任务；
+- 对 Parent/Epic 直接实现或创建实现 PR；
+- 输出 claimable/blocked 的最终资格 verdict；
+- 机械要求一文件、一模块或单开发者；
+- 创建循环依赖、隐藏依赖或允许后继在前置 PR 未合并时启动；
+- 未获明确授权即创建/关闭 Issue、修改标签、milestone、assignee、title、body、state 或 project field；
+- 把特定 Agent、Plugin、Adapter 或工具目录写成 Planning 固定依赖；
+- 将聊天、临时草稿或工具输出作为唯一正式计划。
 
 ## Stop conditions
 
-- 任务范围不明确，无法确定边界。
-- 验收标准缺失。
-- 需要架构决策但无 Owner 裁决。
-- 源 Issue / PR 信息不足，无法进行有效分解。
-- 只有 `.omo/` 或聊天材料，没有 GitHub Issue / PR 事实源。
-- 拆分会改变产品目标、版本目标、Owner Gate 或发布范围。
-
-## 3O alignment
-
-- `atomic-task-gate` 判定任务是否可直接执行。
-- OpenSpec 可用于把复杂需求规格化，但不能替代 GitHub Issue / PR。
-- OpenCode 只能执行已通过门禁的 atomic 任务，不能只依据 planning 草稿开工。
-- Oh-My-OpenAgent 可辅助规划和复核，但 `.omo/` 输出必须回写 GitHub 才能成为正式依据。
-- Owner Gate 对架构、发布、安全、许可证和范围扩大保持上位约束。
+- 缺少 Atomic Gate 记录或 Parent 事实不足；
+- 拆分需要改变产品、模型、架构、UX、安全、权限、标签体系或版本目标；
+- 无法形成无环 DAG；
+- 候选任务无法确定事实 Owner、验收、route 或 profile；
+- 与现有 Issue/PR 范围冲突；
+- 请求创建或批量修改 Issue 但没有明确授权；
+- 需要外部工具、凭据或自动化权限。

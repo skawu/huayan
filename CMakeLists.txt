@@ -14,10 +14,17 @@ include(GNUInstallDirs)
 # Standard C++ services use Threads::Threads independently of Qt.
 find_package(Threads REQUIRED)
 
-if(DEFINED ENV{QTDIR})
-    list(PREPEND CMAKE_PREFIX_PATH "$ENV{QTDIR}")
-elseif(WIN32 AND EXISTS "C:/Qt/6.8.3/mingw_64")
-    list(PREPEND CMAKE_PREFIX_PATH "C:/Qt/6.8.3/mingw_64")
+# Qt 前缀解析优先级：调用方显式指定（CMake preset / -DCMAKE_PREFIX_PATH）>
+# QTDIR 环境变量 > 本机常见安装位置回退。
+# 注意：此前无条件 PREPEND 硬编码的 mingw_64 会覆盖 preset 选定的 msvc2022_64，
+# 使 MSVC 去包含 MinGW 的 Qt 头并触发 C1189（缺 /Zc:__cplusplus）。因此仅在
+# 调用方完全未指定 CMAKE_PREFIX_PATH 时才应用回退。
+if(NOT CMAKE_PREFIX_PATH)
+    if(DEFINED ENV{QTDIR})
+        list(PREPEND CMAKE_PREFIX_PATH "$ENV{QTDIR}")
+    elseif(WIN32 AND EXISTS "C:/Qt/6.8.3/mingw_64")
+        list(PREPEND CMAKE_PREFIX_PATH "C:/Qt/6.8.3/mingw_64")
+    endif()
 endif()
 
 # Keep the default install prefix inside the build directory.
@@ -50,6 +57,39 @@ option(HUAYAN_ALLOW_FETCHCONTENT "Allow dependency FetchContent fallbacks" OFF)
 include(cmake/HuayanOptions.cmake)
 huayan_apply_scope()
 
+# ── 产品边界（#1200 P1-6）：Scope 唯一事实源决定加入哪些 Qt 界面产品 ──
+# 由 HUAYAN_SCOPE_PRODUCTS_<scope>（cmake/scope-targets.cmake）推导 designer /
+# runtime 是否加入构建图，取代原先“HUAYAN_BUILD_CORE 下无条件加 designer”的漂移
+# （那会让 runtime-minimal 实际产出 Designer + Runtime）。
+#   runtime-minimal → 仅 apps/runtime
+#   designer        → 仅 apps/designer
+#   desktop-core    → 二者
+#   full-platform   → 二者
+#   backend-local / gateway-dev → 二者都不加
+# legacy（无 HUAYAN_SCOPE）保持显式 option() 行为。
+set(_huayan_wants_designer FALSE)
+set(_huayan_wants_runtime FALSE)
+if(DEFINED HUAYAN_SCOPE AND NOT HUAYAN_SCOPE STREQUAL "")
+    set(_huayan_products "${HUAYAN_SCOPE_PRODUCTS_${HUAYAN_SCOPE}}")
+    if("designer" IN_LIST _huayan_products)
+        set(_huayan_wants_designer TRUE)
+    endif()
+    if("runtime" IN_LIST _huayan_products)
+        set(_huayan_wants_runtime TRUE)
+    endif()
+else()
+    set(_huayan_wants_designer ${HUAYAN_BUILD_CORE})
+    set(_huayan_wants_runtime ${HUAYAN_BUILD_CORE})
+endif()
+
+# Runtime 要求 MQTT；Scope 声明了 Runtime 却未启用 MQTT 属配置矛盾，直接失败，
+# 不得静默跳过（否则 SBOM/install-smoke 会声称含 Runtime 而实际没有）。
+if(_huayan_wants_runtime AND NOT HUAYAN_BUILD_MQTT)
+    message(FATAL_ERROR
+        "Scope '${HUAYAN_SCOPE}' 声明包含 Runtime 产品，但 HUAYAN_BUILD_MQTT=OFF。"
+        "Runtime 当前依赖 Paho MQTT，启用 MQTT（或改用不含 Runtime 的 Scope）。")
+endif()
+
 # Official Qt 6 application deployment helper (windeployqt / macdeployqt).
 # Defined unconditionally; a no-op on non-Qt scopes.
 include(cmake/package/QtDeploy.cmake)
@@ -81,6 +121,14 @@ endif()
 # 否则先加入的子目录（如 services/）中的 add_test 不会注册进 ctest。
 if(HUAYAN_BUILD_TESTS)
     enable_testing()
+
+    # ── CTest 分层标签（#1194 原生构建体系）────────────────────
+    # CTest 测试属性是目录作用域的，顶层无法为子目录中的用例补 LABELS
+    # （CMake 3.28 才有 set_property(TEST ... DIRECTORY)，本仓库最低 3.22）。
+    # 因此在此接管 add_test，让标签在测试定义现场生效。必须先于所有
+    # add_subdirectory() 调用。
+    include(cmake/HuayanTestLabels.cmake)
+    huayan_enable_test_labeling()
 endif()
 
 # ── Qt6（仅 Designer / Runtime 等界面目标需要）────────────
@@ -147,6 +195,18 @@ endif()
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
 # Platform core targets: standard C++, no Qt dependency.
+#
+# 标准 C++ 根目录必须保持 Qt 无关。CMAKE_AUTOMOC/AUTOUIC/AUTORCC 是目录级属性，
+# 会被后续 add_subdirectory() 继承；一旦为标准 C++ 目标开启，配置期边界门
+# （cmake/HuayanQtPolicy.cmake 的 huayan_enforce_qt_boundary）即判定其“使用 Qt”
+# 并 FATAL_ERROR。这些目标不含 Q_OBJECT，无需 autogen，故进入前关闭、退出后恢复。
+set(_huayan_saved_automoc ${CMAKE_AUTOMOC})
+set(_huayan_saved_autouic ${CMAKE_AUTOUIC})
+set(_huayan_saved_autorcc ${CMAKE_AUTORCC})
+set(CMAKE_AUTOMOC OFF)
+set(CMAKE_AUTOUIC OFF)
+set(CMAKE_AUTORCC OFF)
+
 if(HUAYAN_BUILD_PLATFORM_CORE)
     add_subdirectory(src/foundation)
     add_subdirectory(src/domain)
@@ -162,6 +222,11 @@ if(HUAYAN_BUILD_PLATFORM_CORE)
     add_subdirectory(src/tags)
     add_subdirectory(src/binding)
 endif()
+
+# 恢复 Qt autogen：以下为 Qt 界面目标。
+set(CMAKE_AUTOMOC ${_huayan_saved_automoc})
+set(CMAKE_AUTOUIC ${_huayan_saved_autouic})
+set(CMAKE_AUTORCC ${_huayan_saved_autorcc})
 
 # ── Qt 界面目标（Designer / Runtime）──────────────────────
 if(HUAYAN_BUILD_CORE)
@@ -199,17 +264,26 @@ if(HUAYAN_BUILD_CORE)
     add_subdirectory(src/common)
     add_subdirectory(src/uibridge)
     add_subdirectory(apps/common/i18n)
-    add_subdirectory(apps/designer)
-    if(HUAYAN_BUILD_MQTT)
+    if(_huayan_wants_designer)
+        add_subdirectory(apps/designer)
+    else()
+        message(STATUS "Skipping apps/designer：当前 Scope '${HUAYAN_SCOPE}' 未声明 Designer 产品")
+    endif()
+    if(_huayan_wants_runtime)
         add_subdirectory(apps/runtime)
     else()
-        message(STATUS "Skipping HuayanRuntime because HUAYAN_BUILD_MQTT=OFF and the target currently requires Paho MQTT")
+        message(STATUS "Skipping apps/runtime：当前 Scope '${HUAYAN_SCOPE}' 未声明 Runtime 产品")
     endif()
     add_subdirectory(src/iec61499)
     add_subdirectory(src/storage/rustfs)
 endif()
 
-# Microservices: standalone C++20, no Qt dependency.
+# Microservices / gateways: standalone C++20, no Qt dependency.
+# 同上：services 与 src/gateways 属标准 C++ 根，autogen 必须保持关闭。
+set(CMAKE_AUTOMOC OFF)
+set(CMAKE_AUTOUIC OFF)
+set(CMAKE_AUTORCC OFF)
+
 if(HUAYAN_BUILD_REALTIME)
     if(HUAYAN_BUILD_MQTT)
         add_subdirectory(services/realtime)
@@ -232,6 +306,11 @@ if(HUAYAN_BUILD_SERVICE_SKELETONS)
     add_subdirectory(services)
 endif()
 
+# 恢复 Qt autogen：测试目标（tests/）包含 Qt/QML 测试。
+set(CMAKE_AUTOMOC ${_huayan_saved_automoc})
+set(CMAKE_AUTOUIC ${_huayan_saved_autouic})
+set(CMAKE_AUTORCC ${_huayan_saved_autorcc})
+
 # ── 单元测试 ───────────────────────────────────────────────
 # 注：enable_testing() 已在文件前部（add_subdirectory 之前）调用。
 if(HUAYAN_BUILD_TESTS)
@@ -251,6 +330,11 @@ if(HUAYAN_BUILD_TESTS)
         add_subdirectory(tests/runtime_e2e)
         add_subdirectory(tests/benchmark)
     endif()
+
+    # ── 构建体系原生脚本测试（#1200 P1）：preset / 依赖锁 / SBOM / MinGW ──
+    # 全部用 `cmake -P` 运行，不引入 Python。随任一 Scope 构建一并注册，
+    # 保证构建体系自身的修复在 CI 上持续受验。
+    add_subdirectory(cmake/scripts/tests)
 endif()
 
 # ── Repository-level install rules (single source of truth for packaging) ──
@@ -266,88 +350,28 @@ include(cmake/HuayanTargets.cmake)
 huayan_verify_scope_targets()
 huayan_enforce_qt_boundary()
 
-install(
-    FILES
-        "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/sample-projects-v1.md"
-        "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/quick-start-from-package-v1.md"
-        "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/first-hour-experience-v1.md"
-    DESTINATION "docs/user"
-)
+# 说明：用户文档（docs/user/*）的安装规则由 cmake/package/InstallRules.cmake
+# 统一维护（打包唯一事实源），且已对缺失文件做存在性守卫。此处原有的重复且无守卫
+# 的 install(FILES ...) 会在文档治理迁移后（sample-projects-v1.md 已下线）
+# 导致 install 阶段硬失败，故移除。
 
-install(
-    FILES "${CMAKE_CURRENT_SOURCE_DIR}/docs/user/quick-start-from-package-v1.md"
-    DESTINATION "."
-    RENAME "README_CN.md"
-)
 
-# ── AT4：动态链接部署 —— 安装 Huayan 共享库、可执行文件与第三方 DLL ──
-# 动态优先策略下，运行期依赖分散到多个 DLL（与 build/bin 统一输出布局一致），
-# 安装到同一 bin 目录便于运行时同目录加载。第三方 header-only 库（spdlog/rapidjson）
-# 无 DLL，无需安装；libmodbus 已在 cmake/LibModbus.cmake 自行安装。
-if(HUAYAN_BUILD_CORE)
-    # Huayan 自有共享库（HUAYAN_LIB_TYPE = SHARED 时）
-    set(_huayan_shared_targets
-        HuayanShared
-        HuayanUiBridge
-        huayan_iec61499_model
-        huayan_rustfs_interface
-        hy_adapters
-        hy_binding
-        hy_gateway
-        modbus
-        hy_messaging
-        hy_project_model
-        hy_tags
-    )
-    foreach(_t ${_huayan_shared_targets})
-        if(TARGET ${_t})
-            install(TARGETS ${_t}
-                RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-                LIBRARY DESTINATION ${CMAKE_INSTALL_BINDIR}
-                ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
-            )
-        endif()
-    endforeach()
 
-    # 可执行程序
-    foreach(_t HuayanDesigner HuayanPrototypeReview HuayanRuntime)
-        if(TARGET ${_t})
-            install(TARGETS ${_t}
-                RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-            )
-        endif()
-    endforeach()
+# 说明：Huayan 共享库 / 可执行 / 第三方 DLL 的 install 规则原先写在此处，且整体
+# 被 if(HUAYAN_BUILD_CORE) 包住——那是 Qt 门槛，导致所有标准 C++ Scope
+# （gateway-dev 等）的产物根本不进安装树。规则已迁入
+# cmake/package/InstallRules.cmake 并改为按 Scope 事实源装配，见该文件。
 
-    # 第三方共享库 DLL（动态优先：open62541 / paho.mqtt.c 已翻为 SHARED）
-    foreach(_t open62541 paho-mqtt3c)
-        if(TARGET ${_t})
-            install(TARGETS ${_t}
-                RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-                LIBRARY DESTINATION ${CMAKE_INSTALL_BINDIR}
-            )
-        endif()
-    endforeach()
+# ── 源码树静态门禁与分层统计（#1194 原生构建体系）────────────────────
+# 标签本身已在 add_test() 现场打好（见文件前部 huayan_enable_test_labeling）。
+# 这里补注册 boundary / encoding 两个静态门禁用例，并输出分层统计，
+# 取代旧 Python 编排器中按阶段调用 ctest 却实际匹配 0 个用例的空转实现。
+if(HUAYAN_BUILD_TESTS)
+    huayan_register_source_gates()
+    huayan_test_label_summary()
 endif()
 
-set(CPACK_PACKAGE_NAME "Huayan")
-set(CPACK_PACKAGE_VENDOR "Huayan")
-set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
-set(CPACK_PACKAGE_INSTALL_DIRECTORY "Huayan")
-set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
-
-if(WIN32)
-    set(CPACK_GENERATOR "ZIP;NSIS")
-    set(CPACK_NSIS_DISPLAY_NAME "Huayan")
-    set(CPACK_NSIS_PACKAGE_NAME "Huayan")
-    set(CPACK_NSIS_CONTACT "Huayan Team")
-    set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)
-    set(CPACK_NSIS_MODIFY_PATH OFF)
-elseif(UNIX AND NOT APPLE)
-    set(CPACK_GENERATOR "DEB;TGZ")
-    set(CPACK_DEBIAN_PACKAGE_MAINTAINER "Huayan Team")
-    set(CPACK_DEBIAN_PACKAGE_SECTION "devel")
-    set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
-    set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS OFF)
-endif()
-
-include(CPack)
+# CPack 配置唯一事实源：cmake/package/Packaging.cmake（其末尾 include(CPack)）。
+# 不得在此处内联重复 CPACK_* 变量，否则与 Packaging.cmake 漂移；迁移自 #1117 的
+# CPack 收敛修复，并使 CPACK_PACKAGE_CHECKSUM SHA256 等设置真正生效。
+include(cmake/package/Packaging.cmake)

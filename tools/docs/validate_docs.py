@@ -235,6 +235,33 @@ def validate_manifest(root: Path, errors: list[str]) -> None:
             errors.append(f"manifest 未登记治理不变量：{invariant}")
 
 
+def validate_adr_registry_gate(root: Path, errors: list[str]) -> None:
+    """接入 ADR 注册表校验器（fail-closed）。"""
+    script = root / "tools" / "docs" / "validate_adr_registry.py"
+    if not script.exists():
+        errors.append(f"缺少 ADR 注册表校验器：{script.relative_to(root)}")
+        return
+    try:
+        completed = subprocess.run(
+            [sys.executable, str(script), "--check"],
+            cwd=str(root),
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        errors.append(f"ADR 注册表校验器执行失败：{exc}")
+        return
+    if completed.returncode != 0:
+        errors.append("ADR 注册表校验未通过：")
+        for line in completed.stdout.splitlines():
+            if line.strip():
+                errors.append(f"  [ADR] {line}")
+        for line in completed.stderr.splitlines():
+            if line.strip():
+                errors.append(f"  [ADR] {line}")
+
+
 def _find_forbidden_json_keys(value: object, forbidden: set[str], path: str = "$") -> list[str]:
     found: list[str] = []
     if isinstance(value, dict):
@@ -421,6 +448,7 @@ def main() -> int:
     validate_governance_controls(root, rules, errors)
     validate_manifest(root, errors)
     validate_project_document_redline(root, rules, errors)
+    validate_adr_registry_gate(root, errors)
 
     if errors:
         print("文档门禁失败：")

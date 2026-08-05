@@ -40,6 +40,7 @@ qt_add_executable(HuayanDesigner
     ../../services/hy-service-engineering-asset/src/AssetServiceImpl.h
     ../../services/hy-service-engineering-asset/src/AssetRepository.cpp
     ../../resources.qrc
+    qml/shell/designer_shell.qrc
 )
 
 target_include_directories(HuayanDesigner
@@ -114,18 +115,12 @@ huayan_deploy_qt_app(
         "${CMAKE_CURRENT_SOURCE_DIR}/qml"
         "${CMAKE_CURRENT_SOURCE_DIR}/../common/qml"
 )
-)
 
-qt_deploy_qml_imports(
-    TARGET HuayanDesigner
-    QML_DIR qml
-    PLUGINS_DIR .
-)
-)
-install(SCRIPT ${huayan_designer_deploy_script})
+# 注：Qt 运行时 / QML imports 部署与 install(SCRIPT) 已由上方 huayan_deploy_qt_app
+# 统一完成（cmake/package/QtDeploy.cmake），此处不再重复，避免双部署与
+# 引用未定义变量 huayan_designer_deploy_script 导致配置期报错。迁移自 #1117。
 
-# ── AT-01: Designer Alpha 设计系统 QML 状态矩阵测试与证据 ──
-# 注册允许的最小集成修改：仅新增独立测试目标，不改动现有 Designer 构建链路。
+# ── AT-01 / AT-02: Designer QML 状态、应用壳与路由契约测试 ──
 if(HUAYAN_BUILD_TESTS)
     find_package(Qt6 6.8 REQUIRED COMPONENTS QuickTest)
 
@@ -184,4 +179,57 @@ if(HUAYAN_BUILD_TESTS)
         WORKING_DIRECTORY "${_ds_test_src}")
     set_tests_properties(Designer.DesignSystem.Evidence PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # 4) AT-02 应用壳契约：7 工作区、P01-P23 路由和工作区上下文恢复。
+    add_executable(HuayanDesignerShellContract
+        "${_ds_test_src}/tst_shell_contract.cpp"
+        ../../resources.qrc
+        qml/shell/designer_shell.qrc
+    )
+    target_link_libraries(HuayanDesignerShellContract PRIVATE
+        Qt6::Core
+        Qt6::Quick
+        Qt6::Qml
+        Qt6::QuickControls2
+        Qt6::QuickLayouts
+    )
+    add_test(NAME Designer.Shell.RouteContract
+        COMMAND HuayanDesignerShellContract
+        WORKING_DIRECTORY "${_ds_test_src}")
+    set_tests_properties(Designer.Shell.RouteContract PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # 5) AT-02 1920x1080 应用壳截图证据。
+    add_executable(HuayanDesignerShellEvidence
+        "${_ds_test_src}/shell_evidence_main.cpp"
+        ../../resources.qrc
+        qml/shell/designer_shell.qrc
+    )
+    target_link_libraries(HuayanDesignerShellEvidence PRIVATE
+        Qt6::Core
+        Qt6::Quick
+        Qt6::Qml
+        Qt6::QuickControls2
+        Qt6::QuickLayouts
+    )
+    add_test(NAME Designer.Shell.Evidence
+        COMMAND HuayanDesignerShellEvidence
+                "$<TARGET_FILE_DIR:HuayanDesignerShellEvidence>/designer-at02-shell-1920x1080.png"
+        WORKING_DIRECTORY "${_ds_test_src}")
+    # 记录当前 git Head 供视觉证据 manifest 溯源（配置期读取，失败则留空）。
+    find_package(Git QUIET)
+    if(NOT GIT_EXECUTABLE)
+        set(GIT_EXECUTABLE "git")
+    endif()
+    execute_process(
+        COMMAND "${GIT_EXECUTABLE}" rev-parse HEAD
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        OUTPUT_VARIABLE _at02_evidence_head
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET)
+    if(NOT _at02_evidence_head)
+        set(_at02_evidence_head "unknown")
+    endif()
+    set_tests_properties(Designer.Shell.Evidence PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;AT02_EVIDENCE_HEAD=${_at02_evidence_head}")
 endif()

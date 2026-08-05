@@ -15,7 +15,7 @@ Huayan 是模型驱动工业应用平台，不是普通 SCADA/HMI。平台以结
 ## 产品组成
 
 - Designer：工业应用工程 IDE，负责工程建模、画面与资产编排、绑定、动作、告警、历史、校验和发布。
-- Runtime：装载并执行已发布工程，提供状态订阅、动作闭环、告警趋势、诊断和现场运行能力。
+- Runtime：接纳并装载 RuntimePackage，执行其中的 RuntimeSnapshot，提供状态订阅、动作闭环、告警趋势、诊断和现场运行能力。
 - 平台服务：围绕工程、资产、运行、协议适配、发布和治理提供受控服务能力。
 - `schemas/`：跨模块、跨进程和工程文件的机器可读契约来源。
 
@@ -64,7 +64,9 @@ schemas/*
 
 ## 从源码构建
 
-构建以 [统一构建使用指南](docs/zh-CN/07-开发指南/统一构建使用指南.md) 和统一编排器为正式入口：
+构建以 [统一构建使用指南](docs/zh-CN/07-开发指南/统一构建使用指南.md) 为准。唯一构建链是
+`build.cmd` / `build.sh` → CMake Script Mode → CMakePresets → CMake/CTest/CPack，
+不依赖 Python、PowerShell 或任何第三方包管理器：
 
 ```bash
 git clone --recursive https://github.com/skawu/huayan.git
@@ -76,21 +78,28 @@ build.cmd dev
 build.cmd verify
 
 # Linux / macOS
-python3 tools/build/huayan_build.py doctor
-python3 tools/build/huayan_build.py dev
-python3 tools/build/huayan_build.py verify
+./build.sh doctor
+./build.sh dev
+./build.sh verify
 ```
 
-直接 CMake/Ninja/CTest 只用于受控兼容和问题定位，不是新的正式构建入口。
+两个入口是同一套 CMake 脚本的平台外壳，命令与选项完全一致。常用选项包括
+`--scope`（backend-local / designer / runtime-minimal / desktop-core /
+gateway-dev / full-platform）、`--config`、`--platform`，详见 `build.sh help`。
 
-## 应用入口
+直接使用 CMakePresets 或裸 CMake/Ninja/CTest 仍然可行（Presets 是公开的，便于 IDE 集成
+与问题定位）；入口脚本在其之上提供环境体检、分层测试、安装树与制品校验的编排。
+
+## 当前开发与调试入口
 
 ```bash
 ./build/bin/HuayanDesigner
 ./build/bin/HuayanRuntime --project <project-file.hy>
 ```
 
-可执行文件和演示工程以当前构建配置和发布说明为准。
+`HuayanRuntime --project <project-file.hy>` 是当前代码存在的开发/兼容入口，用于实现验证和迁移，不代表生产 Runtime 获准直接装载 ProjectDocument。目标生产链固定为 `Release Baseline → RuntimeSnapshot → RuntimePackage → Admission / Activation`，生产 Runtime 只装载已接纳 RuntimePackage。
+
+可执行文件和演示工程以当前构建配置和发布说明为准；当前实现状态由代码和测试判断，不得反向修改正式产品语义。
 
 ## 协作与治理
 

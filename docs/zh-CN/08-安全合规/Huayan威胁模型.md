@@ -9,7 +9,7 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "1.0"
+document_revision: "1.1"
 product_baseline: all
 owner: security-compliance-owner
 reviewers:
@@ -18,9 +18,9 @@ reviewers:
   - development-owner
   - qa-owner
 approver: project-owner
-approved_on: 2026-07-29
-effective_on: 2026-07-29
-last_reviewed: 2026-07-29
+approved_on: 2026-08-03
+effective_on: 2026-08-03
+last_reviewed: 2026-08-03
 review_due: 2027-01-29
 classification: internal
 retention_class: product-lifecycle
@@ -28,6 +28,8 @@ source_doc_id: null
 source_commit: null
 supersedes: []
 trace_links:
+  - "#1209"
+  - "#1216"
   - "#991"
   - "#992"
   - "#1026"
@@ -39,11 +41,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-SEC-THREAT-001 | 1.0 | 已生效 | Huayan 全生命周期 |
+| HY-SEC-THREAT-001 | 1.1 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 安全合规负责人 | 项目负责人 | 2026-07-29 | 2026-07-29 |
+| 安全合规负责人 | 项目负责人 | 2026-08-03 | 2026-08-03 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -60,7 +62,7 @@ generated_from: null
 
 ## 保护目标
 
-- 工程事实、模型、资产包、发布修订和兼容关系。
+- 工程事实、模型、AssetPackage、Release Baseline、RuntimeSnapshot、RuntimePackage 及其版本和兼容关系。
 - 身份、权限、凭据引用、信任材料和安全配置。
 - Runtime 受控动作、在线变更、部署和审计链。
 - 外部数据、协议连接、设备状态与控制结果。
@@ -71,9 +73,9 @@ generated_from: null
 
 | 边界 | 不可信或较低信任侧 | 受保护侧 |
 |---|---|---|
-| B1 工程导入 | 外部工程、模板、资产包 | Designer 文档会话 |
-| B2 发布交接 | 可编辑工程状态 | 固定工程修订与发布产物 |
-| B3 运行装载 | 文件、配置、扩展 | Runtime 只读装载与执行 |
+| B1 工程与资产导入 | 外部工程、Template、Sample Project、AssetPackage | Designer 文档会话与隔离资产候选 |
+| B2 发布交接 | 可编辑 ProjectDocument 工作副本与未锁定依赖 | 固定工程修订、Release Baseline、RuntimeSnapshot 与 RuntimePackage 构建链 |
+| B3 运行装载 | RuntimePackage 候选、部署配置、扩展与外部资源 | RuntimePackage 验证、Admission、Activation 与 RuntimeSnapshot 只读执行 |
 | B4 联机写入 | Designer/用户请求 | Runtime/Backend、权限、外部控制约束 |
 | B5 协议与数据 | 设备、网络、数据源 | Gateway/Adapter 与领域端口 |
 | B6 扩展 | 插件、组件、脚本或模型资产 | 平台进程和工程事实 |
@@ -81,12 +83,19 @@ generated_from: null
 | B8 供应链 | 上游源码、制品与许可证 | 构建、安装与发布链 |
 | B9 诊断导出 | 日志、审计、工程摘要 | 外部问题报告与支持渠道 |
 
+## 包与发布信任边界
+
+- AssetPackage 只承载资产、资源、依赖和兼容声明，进入工程前必须隔离、验证和登记；不得作为生产 Runtime 输入。
+- RuntimePackage 是生产 Runtime 的唯一运行交付容器；ProjectDocument、固定工程修订、Release Baseline 和 RuntimeSnapshot 均不得绕过包构建与 Admission 直接进入生产执行。
+- CPack 软件产品安装/分发包承载 Huayan 软件自身，不等于工业应用 RuntimePackage；软件安装成功不证明某个 RuntimePackage 已接纳或激活。
+- 相同显示名称或版本字符串不能替代各对象的稳定身份、摘要、来源和完整性证据。
+
 ## 威胁目录
 
 | ID | 威胁 | 主要边界 | 主要控制 | 需求追踪 |
 |---|---|---|---|---|
 | HY-THR-001 | 未授权主体执行敏感写入、部署或权限管理 | B4 | 可识别主体、最小权限、确认、审计、失败关闭 | HY-SEC-001～004 |
-| HY-THR-002 | 工程、资产、插件或制品被篡改、替换或降级 | B1～B3、B6、B8 | 来源、摘要/签名能力、版本、兼容、拒绝加载 | HY-SEC-005、012 |
+| HY-THR-002 | 工程、AssetPackage、RuntimePackage、扩展或软件产品包被篡改、替换、混淆或降级 | B1～B3、B6、B8 | 来源、稳定身份、摘要/签名能力、版本、兼容、包类型校验、拒绝导入/构建/接纳/加载 | HY-SEC-005、012 |
 | HY-THR-003 | Designer 绕过 Runtime/Backend 直接连接现场设备 | B4、B5 | 离线基线、受控适配、外部许可与审计 | HY-SEC-004、006 |
 | HY-THR-004 | 外部数据无效、重放、超时或依赖失效导致错误状态 | B5 | 输入校验、时效、序列、诊断与失败关闭 | HY-SEC-007、012 |
 | HY-THR-005 | 凭据、客户数据或现场信息进入工程、日志、仓库或制品 | B1、B8、B9 | 分离引用、最小披露、扫描能力与导出审查 | HY-SEC-010、011 |
@@ -133,4 +142,5 @@ generated_from: null
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.1 | 2026-08-03 | 区分 AssetPackage、Release Baseline、RuntimeSnapshot 与 RuntimePackage 信任边界 | 安全合规负责人 | 项目负责人 |
 | 1.0 | 2026-07-29 | 建立跨版本资产、信任边界与威胁基线 | 安全合规负责人 | 项目负责人 |

@@ -1,9 +1,8 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import "." as DesignerApp
+import "../shell" as DesignerShell
 
-DesignerApp.HyDesignerWindow {
-    // Huayan 设计器顶层窗口，直接落在正式 app 路径。
+DesignerShell.HyDesignerShell {
     title: "Huayan Designer"
 }

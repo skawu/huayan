@@ -5,88 +5,84 @@ import argparse
 import sys
 from pathlib import Path
 
-REQUIRED_PATHS = [
-    "AGENTS.md",
-    ".agents/README.md",
-    ".agents/templates/PR_TEMPLATE.md",
-    ".agents/templates/issue-intake.md",
-    ".agents/templates/atomic-task-plan.md",
-    ".agents/templates/openspec-change.md",
-    ".agents/templates/pr-writeback.md",
-    ".agents/templates/review-evidence.md",
-    ".agents/skills/atomic-task-gate/SKILL.md",
-    ".agents/external/external-skill-references.md",
-    "tools/ai-governance/check_text_encoding.py",
-    "tools/ai-governance/check_agent_assets.py",
-    "tools/ai-governance/check_pr_writeback.py",
-    "tools/ai-governance/check_atomic_issue.py",
-]
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
 
-RETIRED_PATHS = ["docs/05-ai-project-os"]
-SKILLS_DIR = ".agents/skills"
+from agent_governance.diagnostics import Reporter
+from agent_governance.registry import Registry, RegistryError, validate_registry
+from agent_governance.repository import normalize_path
 
 
-def repo_root() -> Path:
-    return Path(__file__).resolve().parents[2]
+def _actual_files(root: Path, pattern: str) -> set[str]:
+    return {
+        normalize_path(path.relative_to(root))
+        for path in root.glob(pattern)
+        if path.is_file()
+    }
 
 
-def discover_skill_files(root: Path) -> list[Path]:
-    skills_root = root / SKILLS_DIR
-    if not skills_root.exists():
-        return []
-    return sorted(skills_root.glob("*/SKILL.md"))
+def _registered_files(registry: Registry, group: str, prefix: str) -> set[str]:
+    result: set[str] = set()
+    for entry in registry.entries(group):
+        value = entry.get("path")
+        if isinstance(value, str) and value.startswith(prefix):
+            path = registry.root / value
+            if path.suffix or path.is_file():
+                result.add(normalize_path(value))
+    return result
+
+
+def _check_bidirectional_closure(reporter: Reporter, registry: Registry) -> None:
+    groups = (
+        ("rules", ".agents/rules/*.md", ".agents/rules/"),
+        ("skills", ".agents/skills/*/SKILL.md", ".agents/skills/"),
+        ("adapters", ".agents/adapters/**/*", ".agents/adapters/"),
+        ("external_assets", ".agents/external/*.md", ".agents/external/"),
+    )
+    for group, pattern, prefix in groups:
+        actual = _actual_files(registry.root, pattern)
+        registered = _registered_files(registry, group, prefix)
+        for path in sorted(actual - registered):
+            reporter.error("A001", f"unregistered {group} asset", path)
+        for path in sorted(registered - actual):
+            reporter.error("A002", f"registered {group} asset is absent", path)
+
+
+def check(root: Path) -> Reporter:
+    reporter = Reporter()
+    try:
+        registry = Registry.load(root)
+    except (RegistryError, OSError, UnicodeError) as exc:
+        reporter.error("R001", str(exc), ".agents/registry.json")
+        return reporter
+    try:
+        reporter.extend(validate_registry(registry))
+        _check_bidirectional_closure(reporter, registry)
+    except (OSError, UnicodeError, ValueError, TypeError) as exc:
+        reporter.error(
+            "R002",
+            f"Registry validation input error: {exc}",
+            ".agents/registry.json",
+        )
+    return reporter
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Check Huayan's single-root AI Agent assets"
+        description="Check Huayan Registry schema, lifecycle and asset closure"
     )
+    parser.add_argument("--repo-root", type=Path, default=Path.cwd())
     parser.add_argument(
         "--strict",
         action="store_true",
-        help="Reserved compatibility flag; retired roots and required assets always fail closed",
+        help="Treat warnings as failures. Errors always fail closed.",
     )
-    parser.parse_args()
-
-    root = repo_root()
-    errors: list[str] = []
-
-    print("# Huayan Agent Assets Check")
-    for path_text in REQUIRED_PATHS:
-        path = root / path_text
-        if path.is_file():
-            print(f"[OK] {path_text}")
-        else:
-            print(f"[MISSING] {path_text}")
-            errors.append(path_text)
-
-    for path_text in RETIRED_PATHS:
-        path = root / path_text
-        if path.exists():
-            print(f"[RETIRED-ROOT-RESTORED] {path_text}")
-            errors.append(path_text)
-        else:
-            print(f"[RETIRED] {path_text}")
-
-    skills = discover_skill_files(root)
-    if not skills:
-        print(f"[MISSING] {SKILLS_DIR}/*/SKILL.md")
-        errors.append(f"{SKILLS_DIR}/*/SKILL.md")
-    for skill in skills:
-        relative = skill.relative_to(root).as_posix()
-        if not skill.read_text(encoding="utf-8").strip():
-            print(f"[EMPTY] {relative}")
-            errors.append(relative)
-        else:
-            print(f"[OK] {relative}")
-
-    if errors:
-        print("status: blocked")
-        return 1
-
-    print("status: ready")
-    return 0
+    args = parser.parse_args()
+    reporter = check(args.repo_root.resolve())
+    reporter.emit()
+    return reporter.exit_code(warnings_as_errors=args.strict)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())

@@ -5,6 +5,12 @@
 # 这些代码天然依赖 Qt GUI/Quick 框架，按 AT-2 从核心库 HuayanShared 拆出，
 # 使 HuayanShared 不再链接 Qt UI 框架，满足"非 UI 核心层不依赖 Qt"红线。
 
+# spdlog 经集中解析器获取（幂等）。本目录虽在 src/common 之后处理、
+# 事实上总能复用它解析出的目标，但这里显式声明依赖，避免日后调整
+# add_subdirectory 顺序时出现"链接了却没人解析"的隐式耦合。
+include(${CMAKE_SOURCE_DIR}/cmake/dependencies/Spdlog.cmake)
+huayan_resolve_spdlog()
+
 add_library(HuayanUiBridge ${HUAYAN_LIB_TYPE}
     actionexecutor.cpp
     actionexecutor.h

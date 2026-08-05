@@ -1,153 +1,130 @@
 ---
 name: coding
-description: "Implement Huayan C++20/QML changes only inside an approved Issue / PR scope and task branch. Coding Agents must not commit or push directly to main, bypass PR review, expand scope, or hide failed validation."
+description: Implement scoped Huayan changes on an authorized task branch, then hand the completed change set to the canonical validation Skill.
 ---
 
 # coding
 
 ## Purpose
 
-提供 Huayan 项目 C++20 / QML 代码实现规范，确保代码符合项目约定、Qt 6.8.3+ 技术栈、CMake 组织、安全边界和开源许可边界。
+在已通过 Atomic Task Gate 的 GitHub Issue 范围内完成最小必要实现，并保持产品、架构、构建、Qt/QML、安全和许可证边界。
 
-This Skill governs source changes only inside approved Issue / PR scope and an authorized task branch.
-
-Coding Agents are not allowed to push directly to `main`.
+本 Skill 只负责**实现过程和实现边界**。最终构建、测试、静态检查、失败分类和 Ready 判断统一交给 `validation`，不得在 Coding 中维护第二套验证流程。
 
 ## When to use
 
-- 需要编写或修改 C++ 源码（`.cpp`、`.h`）。
-- 需要编写或修改 QML 组件（`.qml`）。
-- 需要修改 CMake 构建配置（`CMakeLists.txt`）。
-- 需要向 `resources.qrc` 或 `qmldir` 注册新 QML 文件。
-- Issue 已通过 Atomic Task Gate 且进入开发阶段。
+- Registry route 为 `code.cpp`、`ui.qml` 或 `build.cmake`，且任务已进入实现阶段；
+- 需要修改 C++、QML、资源注册、CMake 或任务明确允许的工程文件；
+- 当前分支是与 Issue 关联的独立任务分支。
 
-Do not use this Skill when the current branch is `main` except to stop and report the blocker.
+当前分支为 `main`、release、stable 或受保护分支时，只允许读取和报告阻断，不得编辑。
 
 ## Inputs
 
-| 输入 | 来源 | 说明 |
+| 输入 | 来源 | 要求 |
 |---|---|---|
-| GitHub Issue | GitHub Issue | 任务范围和验收标准。 |
-| GitHub PR | GitHub PR | 代码交付与 review 入口。 |
-| 当前分支 | Git branch | 必须是授权任务分支，不能是 `main`。 |
-| 现有源码 | 仓库文件 | 理解代码约定和模式。 |
-| CMake 配置 | `CMakeLists.txt` | 构建目标配置。 |
-| QML 资源 | `resources.qrc`、`qmldir` | 资源注册。 |
+| Issue / PR | GitHub | 范围、非范围、验收标准、依赖和 Owner Gate 明确 |
+| Route ID | `.agents/registry.json` | 唯一且与任务类型一致 |
+| 当前分支 | Git | 独立任务分支，不是受保护分支 |
+| 允许修改范围 | Preflight | 文件或目录边界明确 |
+| 语义事实源 | Route / Issue | 只读取与任务相关的已生效事实 |
+| 机器事实源 | 代码、Schema、CMake、测试 | 用于确认当前实现状态 |
+| Validation profile | Registry | 交付给 `validation` 的最终验证基线 |
 
 ## Outputs
 
-| 产出 | 路径/形式 | 验证标准 |
-|---|---|---|
-| 修改后的源文件 | 对应 `.cpp` / `.h` / `.qml` | LSP 诊断零错误，遵循项目代码规范，无 AI code smells。 |
-| 更新后的 CMake 文件 | `CMakeLists.txt` | 新增 `.cpp` / `.h` 已加入对应 target，无 GPL-only 依赖。 |
-| 更新后的资源文件 | `resources.qrc` 或 `qmldir` | 新增 `.qml` 已注册，启动链路可正常加载。 |
-| 构建结果 | `cmake --build build --parallel` | exit 0，无新增编译警告。 |
-| 测试结果 | `ctest --test-dir build --output-on-failure` | exit 0，全部测试通过或无新增回归。 |
-| PR 交付 | GitHub PR | 代码通过 PR 进入 main，不直接 push main。 |
+- 严格属于 Issue 范围的实现变更；
+- 受影响文件、target、resource、dependency 和行为边界摘要；
+- 供 `validation` 使用的 base/head、changed files、Scope、task-specific checks 和已知限制；
+- 未解决阻断项或 Owner Gate 缺口。
 
-## Main branch rule
-
-`main` is not a Coding Agent working branch.
-
-Allowed on `main`:
-
-- read files
-- inspect status
-- confirm that work must move to a task branch
-
-Forbidden on `main`:
-
-- edit files
-- commit
-- push
-- merge
-- rebase with write intent
-- reset
-- tag
-- release
-
-If the current branch is `main`, stop before editing and require an authorized task branch.
+Coding 不直接声明 `PASS`、Ready 或可合并；这些结论必须由 `validation` 的正式证据支持。
 
 ## Steps
 
-1. **确认任务门禁**
-   - 确认 Issue 已通过 Atomic Task Gate。
-   - 确认 Owner Gate 为 not-required 或已裁决通过。
-   - 确认当前分支不是 `main`、release、stable、protected 或 long-lived 分支。
+1. **确认门禁与分支**
+   - 读取 Issue/PR、根契约和 Registry route；
+   - 确认 Atomic Task、Owner Gate、依赖、开放 PR 冲突和当前分支；
+   - 对照 Preflight 锁定允许修改范围。
 
-2. **读取范围与源码**
-   - 读取 Issue / PR、相关源码、CMake、QML 资源文件。
-   - 明确允许修改的文件范围。
+2. **读取最小必要上下文**
+   - 读取受影响代码、测试、Schema、CMake 和相关已生效设计；
+   - 不批量加载无关 Skill、memory 或正式文档；
+   - 事实冲突时停止，不依据局部实现自行改变产品语义。
 
-3. **实现最小必要变更**
-   - 遵循现有代码风格：命名、缩进、include 顺序、QML component pattern。
-   - 不扩大 Issue / PR 范围。
-   - 不引入 GPL-only 或 Commercial-only 依赖。
+3. **实现最小变更**
+   - 复用现有模式和命名；
+   - 不顺带重构无关模块；
+   - 不引入未批准依赖、网络下载、凭据或技术栈；
+   - 不删除测试、断言、日志和错误处理来掩盖失败。
 
-4. **维护 Qt/QML 注册链路**
-   - 若添加新 `.qml` 文件，检查并更新 `resources.qrc` 和 / 或 `qmldir`。
-   - 若修改 QML import，检查启动链路和 fallback error page。
+4. **维护工程链路**
+   - 新增或移动 QML 时检查 `resources.qrc`、`qmldir` 和 import path；
+   - 修改 CMake 时记录 target、source、resource、dependency、install 和原因；
+   - 标准 C++ 层不得新增 Qt 依赖。
 
-5. **维护 CMake 链路**
-   - 若修改 `CMakeLists.txt`，明确记录 target / source / resource / dependency 变更及原因。
+5. **执行实现期快速反馈**
+   - 按当前平台和任务 Scope，优先使用统一入口：
+     - Windows：`build.cmd dev --scope <scope>`；
+     - Linux/macOS：`./build.sh dev --scope <scope>`；
+   - 命令参数以统一构建指南和当前 Registry profile 为准；
+   - 裸 CMake/CTest 只允许用于统一构建指南明确允许的定向诊断，不得形成默认流程；
+   - LSP 可用时作为补充诊断，不能成为全部任务的通用完成门槛。
 
-6. **执行验证**
-   - 运行构建命令。
-   - 运行任务要求的 CTest、smoke、UI 启动或手工验证。
-   - 无法运行时必须记录 NOT-RUN 原因。
+6. **自查范围与安全**
+   - 核对 changed files 与 Preflight；
+   - 检查凭据、许可证、资源注册、Qt 边界和无关改动；
+   - 发现范围漂移时先回退到任务边界或停止回写，不扩大 Issue。
 
-7. **准备 PR 交付**
-   - 代码变更必须通过 PR 提交。
-   - PR body 必须记录范围、验证证据、NOT-RUN 原因和风险。
-   - 不自动合并 PR，不自动关闭 Issue。
+7. **移交 Validation**
+   - 向 `validation` 提供 Route ID、profile、Issue 验收标准、base/head、changed files、平台、Scope、工具可用性、task-specific checks 和已知限制；
+   - 由 `validation` 执行最终 required checks、失败分类和 GitHub 证据回写；
+   - 验证未闭环前保持 Draft，不声明 Ready。
 
 ## Validation
 
-- 当前分支不是 `main`。
-- 当前分支是授权任务分支。
-- 变更文件属于 Issue / PR 范围。
-- `cmake --build build` 零错误通过，或记录 NOT-RUN 原因。
-- 新增 QML 文件已在 `resources.qrc` 或 `qmldir` 中注册。
-- 不包含 GPL-only 或 Commercial-only 头文件 / 库引用。
-- 未删除日志、测试、断言或错误处理。
-- PR body 已记录验证证据。
+Coding 阶段只确认移交条件：
+
+- 分支和范围符合 Preflight；
+- 实现变更已完成且无已知未记录漂移；
+- QML/CMake/依赖链路已按改动类型维护；
+- 未删除或弱化测试、安全检查、日志和错误处理；
+- 已整理 `validation` 所需全部输入；
+- 实现期快速反馈结果已记录，未运行项未伪造。
+
+最终验证标准只以 Registry validation profile、Issue 验收标准和 `validation` Skill 为准。
 
 ## GitHub write-back
 
-- 代码变更通过 PR 提交。
-- 构建和验证结果回写到 PR comment 或 PR body。
-- 阻塞项回写到 Issue / PR。
-- Chat reply 仅输出变更摘要和 PR 位置。
+- 实现计划、范围变化、阻断和结果写回当前 Issue/PR；
+- PR 正文列出变更文件、实现摘要、风险和 Validation 状态；
+- 正式验证证据由 `validation` 回写；
+- Chat 只给出简短摘要和 GitHub 指针。
 
 ## Forbidden
 
-- 不可在 `main` 上编辑、提交或 push。
-- 不可直接 push 到 `main`。
-- 不可绕过 PR review。
-- 不可自动合并 PR。
-- 不可自动关闭 Issue。
-- 不可删除日志、测试、断言或错误处理来掩盖构建失败。
-- 不可引入 GPL-only 或 Commercial-only 依赖。
-- 不可跳过 `resources.qrc` 或 `qmldir` 注册。
-- 不可引入 API 密钥、令牌、密码或生产配置。
-- 不可添加冗余注释。
+- 在 `main` 或受保护分支编辑、提交、推送、重置、变基或发布；
+- 绕过 Issue、Atomic Task Gate、Owner Gate、独立分支或 PR；
+- 在 Coding 中复制另一套验证命令、失败分类或证据格式；
+- 把裸 CMake/CTest、固定构建目录或特定 LSP 设为通用默认流程；
+- 自动声明 Ready、自动合并或自动关闭 Issue；
+- 引入 GPL-only、Commercial-only、无许可证或未批准依赖；
+- 提交凭据、生产配置、客户数据或现场敏感信息。
 
 ## Stop conditions
 
-- 当前分支是 `main`。
-- 当前分支是 release、stable、protected 或 long-lived 分支。
-- Issue 不满足 Atomic Task 标准。
-- 需要外部 API 密钥或凭据但未通过 Owner Gate。
-- 代码变更依赖未合并的 PR。
-- 构建环境不可用且无法给出 NOT-RUN 说明。
-- 变更范围超出 Issue / PR。
-- 用户要求直接 push main 或跳过 PR。
+- 当前分支为受保护分支或分支状态不安全；
+- Issue 非 Atomic、验收标准缺失或范围与开放 PR 冲突；
+- 需要未批准的产品、模型、架构、UI、安全、权限或依赖决策；
+- 前置 PR 未合并；
+- 实际修改必须越过 Preflight 范围；
+- 工具链不可用且无法形成准确的 NOT-RUN 移交；
+- 正式事实源互斥或当前实现无法支持既定语义。
 
 ## 3O alignment
 
-- `atomic-task-gate` 决定是否可以进入 coding。
-- `branch-lifecycle` 确认当前分支是否安全。
-- `git-commit` 负责提交前检查和提交信息。
-- `local-validation` / `validation` 负责验证证据。
-- `pr` 负责 PR 交付路径。
-- Owner Gate 对范围扩大、受保护分支、外部凭据、许可证和发布行为保持上位约束。
+- `atomic-task-gate` 决定是否可进入实现；
+- `branch-lifecycle` 管理任务分支；
+- `validation` 是唯一最终验证 Owner；
+- `git-commit` 与 `pr` 负责提交和 PR 交付；
+- Owner Gate 对产品、架构、安全、权限、依赖和发布决策保持上位约束。

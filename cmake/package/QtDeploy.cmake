@@ -37,9 +37,13 @@ if(NOT COMMAND huayan_deploy_qt_app)
             endforeach()
         endif()
 
+        # OUTPUT_SCRIPT 接收的是"变量名"，生成的脚本路径写入该变量，
+        # 因此 install(SCRIPT ...) 必须对该变量名再解引用一次。
+        set(_huayan_deploy_script_var "${HUAYAN_DEPLOY_TARGET}_deploy_script")
+
         qt_generate_deploy_script(
             TARGET ${HUAYAN_DEPLOY_TARGET}
-            OUTPUT_SCRIPT ${HUAYAN_DEPLOY_TARGET}_deploy_script
+            OUTPUT_SCRIPT ${_huayan_deploy_script_var}
             CONTENT "
 qt_deploy_runtime_dependencies(
     EXECUTABLE $<TARGET_FILE:${HUAYAN_DEPLOY_TARGET}>
@@ -56,6 +60,6 @@ qt_deploy_qml_imports(
 )
 "
         )
-        install(SCRIPT ${HUAYAN_DEPLOY_TARGET}_deploy_script)
+        install(SCRIPT "${${_huayan_deploy_script_var}}")
     endfunction()
 endif()

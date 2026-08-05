@@ -9,21 +9,21 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: target
-document_revision: "1.0"
+document_revision: "1.2"
 product_baseline: all
 owner: ux-owner
 reviewers: [product-owner, architecture-owner, software-design-owner, qa-owner]
 approver: project-owner
-approved_on: 2026-07-30
-effective_on: 2026-07-30
-last_reviewed: 2026-07-30
-review_due: 2027-01-30
+approved_on: 2026-08-04
+effective_on: 2026-08-04
+last_reviewed: 2026-08-04
+review_due: 2027-02-04
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: null
 source_commit: null
 supersedes: []
-trace_links: ["#930", "#1151"]
+trace_links: ["#930", "#1151", "#1209"]
 generated_from: null
 ---
 
@@ -32,11 +32,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-UX-DES-002 | 1.0 | 已生效 | Huayan 全生命周期 |
+| HY-UX-DES-002 | 1.2 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 体验设计负责人 | 项目负责人 | 2026-07-30 | 2026-07-30 |
+| 体验设计负责人 | 项目负责人 | 2026-08-04 | 2026-08-04 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -64,12 +64,12 @@ generated_from: null
 | 1 | 项目 | 工程入口、创建、导入、驾驶舱、结构导航与设置 | P01–P06 |
 | 2 | 模型 | 模型浏览、定义与实例配置 | P07–P09 |
 | 3 | 画面 | 页面、画布及组件/图元资产编排 | P10–P12 |
-| 4 | 数据 | 数据源、Tag/点位映射与 Binding | P13–P15 |
-| 5 | 逻辑 | 动作、规则、告警、历史与趋势策略 | P16–P18 |
-| 6 | 运行配置 | 校验、问题定位、预览仿真与在线诊断 | P19–P21 |
+| 4 | 数据 | 数据源、Tag/点位导入、映射和质量 | P13–P14 |
+| 5 | 逻辑 | Binding、Action、事件、条件与规则编排 | P15–P16 |
+| 6 | 运行配置 | 告警、历史、趋势、校验、问题定位、预览仿真与在线诊断 | P17–P21 |
 | 7 | 发布 | 部署目标、发布配置、构建与证据 | P22–P23 |
 
-七个工作区承载九个功能域，不要求功能域与工作区一一对应。首次配置和缺口修复可以使用八阶段引导；引导完成后必须回归七工作区，不得把 Designer 永久实现为线性向导。
+七个工作区承载九个功能域，不要求功能域与工作区一一对应。Binding 与 Action 共享对象选择、调试和受控写入上下文，因此进入“逻辑”工作区；Alarm、History 与 Trend 共享运行规则和时间语义，因此进入“运行配置”工作区。首次配置和缺口修复可以使用八阶段引导；引导完成后必须回归七工作区，不得把 Designer 永久实现为线性向导。
 
 ## 二十三个主页面
 
@@ -94,10 +94,10 @@ generated_from: null
 | P17 | 告警规则编辑器 | 配置告警条件、级别、确认和恢复语义 |
 | P18 | 历史策略与趋势编辑器 | 配置采样、历史保留和趋势展示要求 |
 | P19 | 校验与问题中心 | 聚合 Schema、引用、能力、资产和发布问题，并定位到对象与工作区 |
-| P20 | 预览与仿真 | 从固定、已验证的工程快照启动隔离预览或仿真 |
+| P20 | 预览与仿真 | 从固定、已验证的工程修订投影启动隔离预览或仿真；该投影不是生产 RuntimeSnapshot |
 | P21 | 在线诊断 | 通过 Runtime Backend 执行只读诊断、差异查看和受控操作 |
 | P22 | 部署目标与发布配置 | 选择部署目标、锁定依赖并配置发布参数 |
-| P23 | 构建、发布与证据 | 发起版本绑定的构建/发布任务并呈现校验、制品、失败和审计证据 |
+| P23 | 构建、发布与证据 | 发起 Release Baseline、RuntimeSnapshot、RuntimePackage 构建任务并呈现校验、制品、失败、部署准备和审计证据 |
 
 ## 页面、用例与实现映射
 
@@ -107,6 +107,24 @@ generated_from: null
 - 可复用业务逻辑进入 `src/application`、`src/domain` 等明确层；不得为了完成页面骨架把业务规则写入 QML。
 - 具体 Atomic Task 必须逐项声明允许目录、禁止边界、单一交付和验收证据；缺少任务规格时不得按页面编号猜测实现范围。
 - 23 个页面必须能够追踪到应用用例、状态、QML 入口和自动化验收；尚未实现的页面使用明确占位状态，不伪造业务数据或已交付能力。
+
+## 批准原型与静态视觉证据
+
+G2/G3 Owner Gate 已通过的交互原型是 Designer 应用壳和连续工程流程的视觉/交互验收输入：
+
+- 固定版本：Sites v2；
+- 源状态：`438a1d3ce3a294f928d1290ad1a8a6fb36758d67`；
+- 交互入口：<https://huayan-designer-g2.maoxudong0813.chatgpt.site>；
+- 设计基准：1920×1080、浅色现代工业工程 IDE；
+- Owner 通过记录：GitHub Issue #930 的 G2/G3 Gate。
+
+为避免站点、权限或网络不可用时失去验收锚点，仓库保留 G2 评审包中的三张静态参考。它们是按文档版面缩放后的评审截图，用于核对稳定壳层、区域、层级、相对尺寸、色彩和状态，不把截图中的虚构泵站数据提升为产品或工程事实，也不以截图像素尺寸替代 1920×1080 运行验收：
+
+- [应用壳与画布参考](assets/designer-g2/designer-shell-canvas-review.svg)
+- [项目驾驶舱参考](assets/designer-g2/designer-project-dashboard-review.svg)
+- [设计系统叠层参考](assets/designer-g2/designer-design-system-review.svg)
+
+若交互站点与静态截图不一致，稳定产品结构服从本文与已通过的 R1–R30；视觉细节按固定版本原型和设计系统共同验收，不得用当前 QML 反向改写批准设计。
 
 ## 核心验收基线
 
@@ -126,10 +144,12 @@ generated_from: null
 - [设计系统](设计系统.md)
 - [Designer 架构](../04-系统架构/Designer架构.md)
 - [Designer 核心详细设计](../05-软件设计/Designer核心详细设计.md)
-- GitHub Issue #930、#1151
+- GitHub Issue #930、#1151、#1209、#1216
 
 ## 修订记录
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.2 | 2026-08-04 | 按 G1–G6 冻结基线恢复 Binding/Action 与 Alarm/History/Trend 的工作区归属，并区分预览工程修订投影与生产 RuntimeSnapshot/RuntimePackage | 体验设计负责人 | 项目负责人 |
+| 1.1 | 2026-07-30 | 登记 G2/G3 固定原型版本与三张持久静态验收参考 | 体验设计负责人 | 项目负责人 |
 | 1.0 | 2026-07-30 | 将已批准的七工作区、23 页面及其稳定实现投影恢复为正式 canonical 基线 | 体验设计负责人 | 项目负责人 |

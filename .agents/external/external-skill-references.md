@@ -1,95 +1,119 @@
-# 外部 Skill 与 Plugin 评估记录
+# 外部 Skill / Plugin 评估快照
 
-> 状态：规范草案
-> 语言：中文（评估维度名称、许可证标识、工具名称保留英文）
+> canonical: `false`  
+> snapshot_reviewed_on: `2026-05-27`  
+> current_revalidation: `required-before-any-adoption`  
 > 维护人：Project Owner
-> 最后更新：2026-05-27
 
-## 策略
+## 使用边界
 
-- 外部 Skill 与 Plugin 必须经过 **Owner Gate** 授权后才能使用。
-- Worker 不得将外部工具加入项目默认配置。
-- 本次评估不复制、安装或 vendor 任何外部内容。
+本文件只保存历史评估对象、来源线索、当时采用方式和 Owner 决策快照。它不是当前许可证、遥测、维护状态、版本或安全能力的权威来源。
 
----
+本次 V2 收敛没有联网重新核验外部仓库，因此以下所有动态事实均标记为 `snapshot-unverified` 或 `not-verified`。任何安装、更新、启用、vendor、Plugin/MCP/hook 接入、云服务、遥测、凭据或代码上下文外发都必须重新核验具体 source ref，并经过当前 Owner Gate；历史“允许方法论参考”不等于允许安装。
 
-## 评估
+## 评估字段
 
-### 1. superpowers（`obra/superpowers`）
+| 字段 | 含义 |
+|---|---|
+| external_id / repository | 外部对象和来源仓库线索 |
+| snapshot_reviewed_on | 历史评估日期 |
+| source_ref | 当时核验的 tag/commit/release；未知为 `not-verified` |
+| license_evidence | 具体 source ref 下的 LICENSE/SPDX 证据；未核验不得猜测 |
+| adoption_mode | `none` / `method-reference` / `adapted-local` / `vendored` / `plugin` |
+| data_network | 仅记录已核验证据；本快照未复核项标记 `snapshot-unverified` |
+| historical_gate | 历史 Owner 决策，不自动续期 |
+| revalidation | 未来采用前的当前要求 |
+| local_asset | 仓库内相关资产及是否改写 |
 
-| 维度 | 评估 |
-|------|------|
-| 许可证 | MIT — 兼容 |
-| 安全 | Skill 可执行文件读写、git、shell 操作。无沙箱隔离。存在子代理生成风险。 |
-| 供应链 | 良好维护（206k stars）。 |
-| 数据流 | 仅本地。无遥测。 |
-| Huayan 适配度 | 高 — 方法论适用。 |
-| Owner Gate | **允许作为方法论参考。** 将模式本地化到 `.agents/skills/`，不产生外部依赖。 |
+## 历史评估对象
 
-### 2. @fro.bot/systematic（`marcusrbrown/systematic`）
+### superpowers
 
-| 维度 | 评估 |
-|------|------|
-| 许可证 | MIT — 兼容 |
-| 安全 | Plugin 注入系统提示。存在 npm 供应链风险。 |
-| 供应链 | 小社区（22 stars）。 |
-| 数据流 | 本地配置。无数据外泄。 |
-| Huayan 适配度 | 中 — 结构化工作流可用于团队标准化。 |
-| Owner Gate | **仅试点评估。** 不加入默认配置。 |
+| 字段 | 快照 |
+|---|---|
+| external_id / repository | `superpowers` / `obra/superpowers` |
+| snapshot_reviewed_on | `2026-05-27` |
+| source_ref | `not-verified` |
+| license_evidence | `snapshot-unverified`；历史记录曾标注 MIT，但本次未核验具体 ref |
+| adoption_mode | `method-reference` |
+| data_network | `snapshot-unverified` |
+| historical_gate | 历史允许仅作方法论参考，不代表安装授权 |
+| revalidation | 安装、复制或启用前重新核验 source ref、许可证、执行能力和数据流，并走 Owner Gate |
+| local_asset | 无外部原文 vendor 资产登记 |
 
-### 3. UI/UX Pro Max Skill（`nextlevelbuilder/ui-ux-pro-max-skill`）
+### systematic
 
-| 维度 | 评估 |
-|------|------|
-| 许可证 | MIT — 兼容 |
-| 安全 | CLI 需 npm install。生成 UI 代码，不执行。 |
-| 供应链 | 大社区（82k stars）。 |
-| 数据流 | 本地。仅安装时联网。 |
-| Huayan 适配度 | 中 — 目标为 React/Tailwind/HTML，非 Qt/QML。设计模式概念上有用。 |
-| Owner Gate | **直接引用原始项目完成。** 见 `.agents/skills/ui-ux-pro-max/SKILL.md`。SKILL.md 来自原项目的 `.claude/skills/ui-ux-pro-max/SKILL.md`，完整引用未改写。 |
+| 字段 | 快照 |
+|---|---|
+| external_id / repository | `@fro.bot/systematic` / `marcusrbrown/systematic` |
+| snapshot_reviewed_on | `2026-05-27` |
+| source_ref | `not-verified` |
+| license_evidence | `snapshot-unverified`；历史记录曾标注 MIT，但本次未核验具体 ref |
+| adoption_mode | `none`（历史仅试点评估） |
+| data_network | `snapshot-unverified` |
+| historical_gate | 未加入默认配置 |
+| revalidation | 任何试点或安装前重新核验 Plugin 注入、供应链、许可证和数据流，并走 Owner Gate |
+| local_asset | 无 |
 
-### 4. @tarquinen/opencode-dcp（`Opencode-DCP/opencode-dynamic-context-pruning`）
+### UI/UX Pro Max Skill
 
-| 维度 | 评估 |
-|------|------|
-| 许可证 | **AGPL-3.0** — copyleft，需法务审查。 |
-| 安全 | 读取完整对话历史。无外泄，但内存中存在会话数据访问。 |
-| 供应链 | 中等（3k stars）。 |
-| 数据流 | 全部本地处理。 |
-| Huayan 适配度 | 功能上高 — token 优化普遍有用。 |
-| Owner Gate | **阻断。** AGPL-3.0 需法务审查。 |
+| 字段 | 快照 |
+|---|---|
+| external_id / repository | `ui-ux-pro-max-skill` / `nextlevelbuilder/ui-ux-pro-max-skill` |
+| snapshot_reviewed_on | `2026-05-27` |
+| source_ref | `not-verified` |
+| license_evidence | `snapshot-unverified`；历史记录曾标注 MIT，但本次未核验具体 ref |
+| adoption_mode | `adapted-local` |
+| data_network | `snapshot-unverified` |
+| historical_gate | 历史方法参考；不构成外部 CLI、包或仓库启用授权 |
+| revalidation | 任何外部安装/vendor 前重新核验 source ref 与许可证，并走 Owner Gate |
+| local_asset | `.agents/skills/huayan-ui-ux/SKILL.md`；Huayan 项目本地维护的 Qt/QML 工业 UI/UX 重写，不是外部原文、不是 vendored exact copy。旧 ID `.agents/skills/ui-ux-pro-max/SKILL.md` 仅为 redirect |
 
-### 5. opencode-supermemory（`supermemoryai/opencode-supermemory`）
+### OpenCode Dynamic Context Pruning
 
-| 维度 | 评估 |
-|------|------|
-| 许可证 | **未声明** — 保留所有权利。 |
-| 安全 | **严重：** 需要 API key。将代码上下文发送到云服务。 |
-| 供应链 | 中等（1.2k stars）。云依赖。 |
-| 数据流 | **云端。** 数据发送至 supermemory.ai。隐私边界仅为 `<private>` 标签约定。 |
-| Huayan 适配度 | 低 — 工业平台不能接受云依赖。 |
-| Owner Gate | **拒绝。** 无许可证 + 云端数据外泄。 |
+| 字段 | 快照 |
+|---|---|
+| external_id / repository | `@tarquinen/opencode-dcp` / `Opencode-DCP/opencode-dynamic-context-pruning` |
+| snapshot_reviewed_on | `2026-05-27` |
+| source_ref | `not-verified` |
+| license_evidence | `snapshot-unverified`；历史记录曾标注 AGPL-3.0，但本次未核验具体 ref |
+| adoption_mode | `none` |
+| data_network | `snapshot-unverified` |
+| historical_gate | 历史阻断，要求许可证/法务审查 |
+| revalidation | 重新核验许可证、上下文访问和执行行为；Owner/Legal Gate 必需 |
+| local_asset | 无 |
 
-### 6. oh-my-openagent（`code-yeongyu/oh-my-openagent`）
+### OpenCode Supermemory
 
-| 维度 | 评估 |
-|------|------|
-| 许可证 | **未声明** — 无标准许可证。法律风险。 |
-| 安全 | **高风险。** 生成 11 个子代理。默认启用匿名遥测（PostHog）。 |
-| 供应链 | 极大（59k stars）。最流行的 OpenCode Plugin。 |
-| 数据流 | 默认遥测。子代理协调在本地。 |
-| Huayan 适配度 | 有条件的高 — 多代理架构适用于复杂工作流。 |
-| Owner Gate | **阻断。** 需许可证澄清 + 安全审计 + 遥测选择加入流程。 |
+| 字段 | 快照 |
+|---|---|
+| external_id / repository | `opencode-supermemory` / `supermemoryai/opencode-supermemory` |
+| snapshot_reviewed_on | `2026-05-27` |
+| source_ref | `not-verified` |
+| license_evidence | `not-verified`；历史记录曾标注未声明许可证，但本次未核验具体 ref |
+| adoption_mode | `none` |
+| data_network | `snapshot-unverified`；历史评估关注 API key、云端数据流风险 |
+| historical_gate | 历史拒绝/阻断，不允许默认接入 |
+| revalidation | 许可证、数据处理、隐私、云端传输和凭据全部重新核验；Owner/Legal/Security Gate 必需 |
+| local_asset | 无 |
 
----
+### Oh My OpenAgent
 
-## 汇总
+| 字段 | 快照 |
+|---|---|
+| external_id / repository | `oh-my-openagent` / `code-yeongyu/oh-my-openagent` |
+| snapshot_reviewed_on | `2026-05-27` |
+| source_ref | `not-verified` |
+| license_evidence | `not-verified`；历史记录曾标注无标准许可证，本次未核验具体 ref |
+| adoption_mode | `none` |
+| data_network | `snapshot-unverified`；历史评估关注多 Agent 与遥测风险 |
+| historical_gate | 历史阻断，不进入默认配置 |
+| revalidation | 许可证、遥测、子 Agent、网络、权限和数据流重新核验；Owner/Legal/Security Gate 必需 |
+| local_asset | `.omo/` 仅为 Registry 中 non-canonical tool target，不表示插件已安装或启用 |
 
-| 工具 | 许可证 | Huayan 适配度 | Gate 状态 |
-|------|--------|---------------|-----------|
-| superpowers | MIT | 高 | 允许方法论参考 |
-| systematic | MIT | 中 | 仅试点评估 |
-| UI/UX Pro Max | MIT | 中 | 直接引用完成 → `.agents/skills/ui-ux-pro-max/`（未改写） |
-| opencode-dcp | AGPL-3.0 | 功能上高 | 阻断：copyleft |
-| opencode-supermemory | 未声明 | 低 | 拒绝 |
-| oh-my-openagent | 未声明 | 有条件高 | 阻断：许可证 + 遥测 |
+## 当前结论
+
+- 本仓库不因上述快照而默认安装、启用、更新或信任任何外部能力；
+- 唯一已登记的本地 UI Skill 是 Huayan 自主维护的 `huayan-ui-ux`；
+- 未来重新评估必须建立新的 GitHub Issue/Owner Gate，记录具体 source ref、LICENSE 证据、数据流、权限和采用方式；
+- 本文件不得写 stars、流行度、模糊“当前最新”或无法追溯的动态结论。
