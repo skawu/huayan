@@ -15,19 +15,28 @@ from agent_governance.registry import Registry, RegistryError
 from agent_governance.repository import read_text, resolve_repo_path
 
 FULL_SECTIONS = [
-    "Purpose",
-    "When to use",
-    "Inputs",
-    "Outputs",
-    "Steps",
-    "Validation",
-    "GitHub write-back",
-    "Forbidden",
-    "Stop conditions",
+    ("Purpose",),
+    ("When to use",),
+    ("Inputs",),
+    ("Outputs",),
+    ("Steps",),
+    ("Validation",),
+    ("GitHub write-back",),
+    ("Forbidden",),
+    ("Stop conditions", "Blocked conditions"),
 ]
-MANUAL_SECTIONS = ["Purpose", "When to use", "Inputs", "Outputs"]
-REDIRECT_SECTIONS = ["Purpose", "Redirect", "Forbidden"]
+MANUAL_SECTIONS = [
+    ("Purpose",),
+    ("When to use",),
+    ("Inputs",),
+    ("Outputs",),
+]
+REDIRECT_SECTIONS = [("Purpose",), ("Redirect",), ("Forbidden",)]
 FULL_STATUSES = {"active", "restricted"}
+
+
+def _has_any_heading(text: str, aliases: tuple[str, ...]) -> bool:
+    return any(has_heading(text, alias) for alias in aliases)
 
 
 def check(root: Path) -> Reporter:
@@ -63,9 +72,13 @@ def check(root: Path) -> Reporter:
             required = MANUAL_SECTIONS
         else:
             required = []
-        for section in required:
-            if not has_heading(text, section):
-                reporter.error("S004", f"missing required section: {section}", path_value)
+        for aliases in required:
+            if not _has_any_heading(text, aliases):
+                reporter.error(
+                    "S004",
+                    f"missing required section: {' or '.join(aliases)}",
+                    path_value,
+                )
         if status == "redirected":
             registry_target = entry.get("replaced_by")
             if metadata.values.get("replaced_by") != registry_target:
