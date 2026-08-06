@@ -1,13 +1,18 @@
 {
   "id": "alpha.alarm-entry",
+  "type": "AlphaAlarmEntry",
+  "name": "Alpha 告警入口",
   "version": "1.0.0",
-  "kind": "component",
-  "name": "告警入口",
-  "source": "builtin",
-  "designerEntryUri": "qrc:/assets/primitives/industrial-assets/components/svg/alpha-alarm-entry.svg",
-  "defaultSize": { "width": 160, "height": 100 },
-  "anchors": ["signal", "ack"],
-  "supportedStates": ["good", "uncertain", "bad", "warning", "critical", "stale", "simulated", "offline"],
-  "license": "Apache-2.0",
-  "origin": "project-authored"
+  "category": "入口组件",
+  "description": "AT-03 Alpha 泵站资产：告警入口 QML 组件，signal 中心锚点。",
+  "designerEntryUri": "qrc:/assets/primitives/industrial-assets/components/AlphaAlarmEntry.qml",
+  "runtimeEntryUri": "qrc:/runtime/qml/components/alarm/HyAlarmTable.qml",
+  "defaultSize": { "width": 72, "height": 56 },
+  "editableProperties": [
+    { "id": "label", "name": "标签", "valueType": "string", "defaultValue": "告警" }
+  ],
+  "bindableProperties": [
+    { "id": "activeAlarms", "name": "活动告警数", "valueType": "int64" }
+  ],
+  "actions": []
 }

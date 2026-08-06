@@ -1,13 +1,18 @@
 {
   "id": "alpha.tank",
+  "type": "AlphaTank",
+  "name": "Alpha 水箱",
   "version": "1.0.0",
-  "kind": "component",
-  "name": "水箱",
-  "source": "builtin",
-  "designerEntryUri": "qrc:/assets/primitives/industrial-assets/components/svg/alpha-tank.svg",
-  "defaultSize": { "width": 160, "height": 100 },
-  "anchors": ["inlet-top", "outlet-bottom", "probe"],
-  "supportedStates": ["good", "uncertain", "bad", "warning", "critical", "stale", "simulated", "offline"],
-  "license": "Apache-2.0",
-  "origin": "project-authored"
+  "category": "设备组件",
+  "description": "AT-03 Alpha 泵站资产：水箱 QML 组件，带进液/出液/侧口锚点。",
+  "designerEntryUri": "qrc:/assets/primitives/industrial-assets/components/AlphaTank.qml",
+  "runtimeEntryUri": "qrc:/runtime/qml/components/process/IndustrialStorageCluster.qml",
+  "defaultSize": { "width": 160, "height": 120 },
+  "editableProperties": [
+    { "id": "label", "name": "标签", "valueType": "string", "defaultValue": "储水罐" }
+  ],
+  "bindableProperties": [
+    { "id": "level", "name": "液位", "valueType": "double", "unit": "%" }
+  ],
+  "actions": []
 }

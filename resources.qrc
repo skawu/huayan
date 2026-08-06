@@ -369,6 +369,20 @@
         <file>assets/primitives/industrial-assets/components/component.alpha-digital-display.json</file>
         <file>assets/primitives/industrial-assets/components/component.alpha-alarm-entry.json</file>
         <file>assets/primitives/industrial-assets/components/component.alpha-trend-entry.json</file>
+        <!-- AT-03: Alpha 泵站资产 QML 组件（designerEntryUri 正式入口，SVG 为内部资源） -->
+        <file>assets/primitives/industrial-assets/components/AlphaPump.qml</file>
+        <file>assets/primitives/industrial-assets/components/AlphaTank.qml</file>
+        <file>assets/primitives/industrial-assets/components/AlphaValve.qml</file>
+        <file>assets/primitives/industrial-assets/components/AlphaPipeHorizontal.qml</file>
+        <file>assets/primitives/industrial-assets/components/AlphaPipeVertical.qml</file>
+        <file>assets/primitives/industrial-assets/components/AlphaElbow.qml</file>
+        <file>assets/primitives/industrial-assets/components/AlphaLevelGauge.qml</file>
+        <file>assets/primitives/industrial-assets/components/AlphaPressureGauge.qml</file>
+        <file>assets/primitives/industrial-assets/components/AlphaStatusLight.qml</file>
+        <file>assets/primitives/industrial-assets/components/AlphaControlButton.qml</file>
+        <file>assets/primitives/industrial-assets/components/AlphaDigitalDisplay.qml</file>
+        <file>assets/primitives/industrial-assets/components/AlphaAlarmEntry.qml</file>
+        <file>assets/primitives/industrial-assets/components/AlphaTrendEntry.qml</file>
 
         <!-- primitives/ - connected SVG asset system -->
         <file>assets/primitives/alarm/alarm-ack-badge.svg</file>

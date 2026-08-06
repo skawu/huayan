@@ -1,13 +1,25 @@
 {
   "id": "alpha.pump",
+  "type": "AlphaPump",
+  "name": "Alpha 工业泵",
   "version": "1.0.0",
-  "kind": "component",
-  "name": "工业泵",
-  "source": "builtin",
-  "designerEntryUri": "qrc:/assets/primitives/industrial-assets/components/svg/alpha-pump.svg",
-  "defaultSize": { "width": 160, "height": 100 },
-  "anchors": ["inlet", "outlet", "power", "ground"],
-  "supportedStates": ["good", "uncertain", "bad", "warning", "critical", "stale", "simulated", "offline"],
-  "license": "Apache-2.0",
-  "origin": "project-authored"
+  "category": "设备组件",
+  "description": "AT-03 Alpha 泵站资产：工业泵 QML 组件，SVG 为内部资源，带 process 进出锚点。",
+  "designerEntryUri": "qrc:/assets/primitives/industrial-assets/components/AlphaPump.qml",
+  "runtimeEntryUri": "qrc:/runtime/qml/components/process/IndustrialEquipmentBlock.qml",
+  "defaultSize": {
+    "width": 140,
+    "height": 90
+  },
+  "editableProperties": [
+    { "id": "label", "name": "标签", "valueType": "string", "defaultValue": "1# 泵" }
+  ],
+  "bindableProperties": [
+    { "id": "running", "name": "运行状态", "valueType": "bool" },
+    { "id": "pressure", "name": "出口压力", "valueType": "double", "unit": "MPa" }
+  ],
+  "actions": [
+    { "id": "start", "name": "启动", "permission": "operator" },
+    { "id": "stop", "name": "停止", "permission": "operator" }
+  ]
 }

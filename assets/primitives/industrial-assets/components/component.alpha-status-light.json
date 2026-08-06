@@ -1,13 +1,17 @@
 {
   "id": "alpha.status-light",
+  "type": "AlphaStatusLight",
+  "name": "Alpha 状态灯",
   "version": "1.0.0",
-  "kind": "component",
-  "name": "状态灯",
-  "source": "builtin",
-  "designerEntryUri": "qrc:/assets/primitives/industrial-assets/components/svg/alpha-status-light.svg",
-  "defaultSize": { "width": 160, "height": 100 },
-  "anchors": ["signal", "power"],
-  "supportedStates": ["good", "uncertain", "bad", "warning", "critical", "stale", "simulated", "offline"],
-  "license": "Apache-2.0",
-  "origin": "project-authored"
+  "category": "信号组件",
+  "description": "AT-03 Alpha 泵站资产：状态灯 QML 组件，signal 中心锚点。",
+  "designerEntryUri": "qrc:/assets/primitives/industrial-assets/components/AlphaStatusLight.qml",
+  "runtimeEntryUri": "qrc:/runtime/qml/components/status/HyStatusLight.qml",
+  "defaultSize": { "width": 48, "height": 48 },
+  "editableProperties": [],
+  "bindableProperties": [
+    { "id": "running", "name": "运行", "valueType": "bool" },
+    { "id": "alarm", "name": "告警", "valueType": "bool" }
+  ],
+  "actions": []
 }

@@ -1,13 +1,18 @@
 {
   "id": "alpha.digital-display",
+  "type": "AlphaDigitalDisplay",
+  "name": "Alpha 数字显示",
   "version": "1.0.0",
-  "kind": "component",
-  "name": "数字显示",
-  "source": "builtin",
-  "designerEntryUri": "qrc:/assets/primitives/industrial-assets/components/svg/alpha-digital-display.svg",
-  "defaultSize": { "width": 160, "height": 100 },
-  "anchors": ["signal", "power"],
-  "supportedStates": ["good", "uncertain", "bad", "warning", "critical", "stale", "simulated", "offline"],
-  "license": "Apache-2.0",
-  "origin": "project-authored"
+  "category": "数据组件",
+  "description": "AT-03 Alpha 泵站资产：数字显示 QML 组件，display 中心锚点。",
+  "designerEntryUri": "qrc:/assets/primitives/industrial-assets/components/AlphaDigitalDisplay.qml",
+  "runtimeEntryUri": "qrc:/runtime/qml/components/common/HyMetricCard.qml",
+  "defaultSize": { "width": 110, "height": 52 },
+  "editableProperties": [
+    { "id": "label", "name": "标签", "valueType": "string", "defaultValue": "流量" }
+  ],
+  "bindableProperties": [
+    { "id": "value", "name": "实时值", "valueType": "double" }
+  ],
+  "actions": []
 }

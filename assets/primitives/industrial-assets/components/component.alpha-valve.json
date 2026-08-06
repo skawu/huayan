@@ -1,13 +1,21 @@
 {
   "id": "alpha.valve",
+  "type": "AlphaValve",
+  "name": "Alpha 阀门",
   "version": "1.0.0",
-  "kind": "component",
-  "name": "阀门",
-  "source": "builtin",
-  "designerEntryUri": "qrc:/assets/primitives/industrial-assets/components/svg/alpha-valve.svg",
-  "defaultSize": { "width": 160, "height": 100 },
-  "anchors": ["inlet", "outlet", "stem"],
-  "supportedStates": ["good", "uncertain", "bad", "warning", "critical", "stale", "simulated", "offline"],
-  "license": "Apache-2.0",
-  "origin": "project-authored"
+  "category": "设备组件",
+  "description": "AT-03 Alpha 泵站资产：阀门 QML 组件，带进出 process 锚点。",
+  "designerEntryUri": "qrc:/assets/primitives/industrial-assets/components/AlphaValve.qml",
+  "runtimeEntryUri": "qrc:/runtime/qml/components/process/IndustrialFlowConnector.qml",
+  "defaultSize": { "width": 90, "height": 70 },
+  "editableProperties": [
+    { "id": "label", "name": "标签", "valueType": "string", "defaultValue": "出口阀" }
+  ],
+  "bindableProperties": [
+    { "id": "open", "name": "开度", "valueType": "double", "unit": "%" }
+  ],
+  "actions": [
+    { "id": "open", "name": "打开", "permission": "operator" },
+    { "id": "close", "name": "关闭", "permission": "operator" }
+  ]
 }

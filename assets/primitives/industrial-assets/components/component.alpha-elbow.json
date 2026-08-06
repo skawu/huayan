@@ -1,13 +1,14 @@
 {
   "id": "alpha.elbow",
+  "type": "AlphaElbow",
+  "name": "Alpha 弯头",
   "version": "1.0.0",
-  "kind": "component",
-  "name": "弯头连接",
-  "source": "builtin",
-  "designerEntryUri": "qrc:/assets/primitives/industrial-assets/components/svg/alpha-elbow.svg",
-  "defaultSize": { "width": 160, "height": 100 },
-  "anchors": ["inlet", "outlet", "center"],
-  "supportedStates": ["good", "uncertain", "bad", "warning", "critical", "stale", "simulated", "offline"],
-  "license": "Apache-2.0",
-  "origin": "project-authored"
+  "category": "管网组件",
+  "description": "AT-03 Alpha 泵站资产：90° 弯头 QML 组件，左侧与顶部 process 锚点。",
+  "designerEntryUri": "qrc:/assets/primitives/industrial-assets/components/AlphaElbow.qml",
+  "runtimeEntryUri": "qrc:/runtime/qml/components/process/IndustrialFlowConnector.qml",
+  "defaultSize": { "width": 60, "height": 60 },
+  "editableProperties": [],
+  "bindableProperties": [],
+  "actions": []
 }

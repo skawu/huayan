@@ -1,13 +1,14 @@
 {
   "id": "alpha.pipe-v",
+  "type": "AlphaPipeVertical",
+  "name": "Alpha 垂直管道",
   "version": "1.0.0",
-  "kind": "component",
-  "name": "垂直管道",
-  "source": "builtin",
-  "designerEntryUri": "qrc:/assets/primitives/industrial-assets/components/svg/alpha-pipe-v.svg",
-  "defaultSize": { "width": 160, "height": 100 },
-  "anchors": ["top", "bottom"],
-  "supportedStates": ["good", "uncertain", "bad", "warning", "critical", "stale", "simulated", "offline"],
-  "license": "Apache-2.0",
-  "origin": "project-authored"
+  "category": "管网组件",
+  "description": "AT-03 Alpha 泵站资产：垂直管道 QML 组件，上下 process 锚点。",
+  "designerEntryUri": "qrc:/assets/primitives/industrial-assets/components/AlphaPipeVertical.qml",
+  "runtimeEntryUri": "qrc:/runtime/qml/components/process/IndustrialFlowConnector.qml",
+  "defaultSize": { "width": 24, "height": 160 },
+  "editableProperties": [],
+  "bindableProperties": [],
+  "actions": []
 }

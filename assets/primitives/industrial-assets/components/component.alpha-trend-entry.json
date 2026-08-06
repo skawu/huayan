@@ -1,13 +1,18 @@
 {
   "id": "alpha.trend-entry",
+  "type": "AlphaTrendEntry",
+  "name": "Alpha 趋势入口",
   "version": "1.0.0",
-  "kind": "component",
-  "name": "趋势入口",
-  "source": "builtin",
-  "designerEntryUri": "qrc:/assets/primitives/industrial-assets/components/svg/alpha-trend-entry.svg",
-  "defaultSize": { "width": 160, "height": 100 },
-  "anchors": ["signal", "power"],
-  "supportedStates": ["good", "uncertain", "bad", "warning", "critical", "stale", "simulated", "offline"],
-  "license": "Apache-2.0",
-  "origin": "project-authored"
+  "category": "入口组件",
+  "description": "AT-03 Alpha 泵站资产：趋势入口 QML 组件，signal 中心锚点。",
+  "designerEntryUri": "qrc:/assets/primitives/industrial-assets/components/AlphaTrendEntry.qml",
+  "runtimeEntryUri": "qrc:/runtime/qml/dashboard/HyTrendPanel.qml",
+  "defaultSize": { "width": 72, "height": 56 },
+  "editableProperties": [
+    { "id": "label", "name": "标签", "valueType": "string", "defaultValue": "趋势" }
+  ],
+  "bindableProperties": [
+    { "id": "series", "name": "趋势序列", "valueType": "string" }
+  ],
+  "actions": []
 }

@@ -1,14 +1,14 @@
 {
-  "id": "catalog.huayan.industrial-assets",
-  "name": "Huayan Industrial Asset Catalog",
-  "version": "0.1.0",
-  "kind": "builtin-asset-package",
+  "id": "huayan-industrial-assets",
+  "name": "Huayan Industrial Asset Package",
+  "version": "1.0.0",
   "source": "installation",
   "readOnly": true,
   "offline": true,
   "license": "Apache-2.0",
-  "description": "Builtin industrial templates, kits and components for Designer and Runtime.",
+  "description": "Builtin industrial components, kits, templates and QML/SVG resources (installation asset package).",
   "compatibility": {
+    "version": "huayan-asset-1.0",
     "componentSchema": "https://huayan.dev/schemas/assets/component.schema.json",
     "kitSchema": "https://huayan.dev/schemas/assets/kit.schema.json",
     "templateSchema": "https://huayan.dev/schemas/assets/template.schema.json"
@@ -19,103 +19,415 @@
       "path": "components/component.industrial-metric-card.json",
       "kind": "component",
       "bytes": 1005,
-      "sha256": "842b0e6882651e30116a1fd700ddd7e074a4fec4ef1aeb5b601a220f2d2f3a1b"
+      "sha256": "842b0e6882651e30116a1fd700ddd7e074a4fec4ef1aeb5b601a220f2d2f3a1b",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer",
+      "supportedStates": ["quality", "freshness", "online"]
     },
     {
       "path": "components/component.industrial-pump.json",
       "kind": "component",
       "bytes": 1516,
-      "sha256": "6c43f66feb5f7904be6f1550b014376d97700b0aa2ab365161b123ecd8ec5610"
+      "sha256": "6c43f66feb5f7904be6f1550b014376d97700b0aa2ab365161b123ecd8ec5610",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer",
+      "supportedStates": ["quality", "severity", "online"]
+    },
+    {
+      "path": "components/component.alpha-pump.json",
+      "kind": "component",
+      "bytes": 948,
+      "sha256": "004d9e85c02e908905d4d013deffaf41d543fda67ea42bf67421d647ea112804",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer",
+      "anchors": [
+        { "name": "inlet",  "x": 0.0, "y": 0.55, "direction": "left",   "purpose": "process" },
+        { "name": "outlet", "x": 1.0, "y": 0.55, "direction": "right",  "purpose": "process" },
+        { "name": "mount",  "x": 0.5, "y": 0.95, "direction": "bottom", "purpose": "power" }
+      ],
+      "supportedStates": ["quality", "severity", "freshness", "simulation", "online"]
+    },
+    {
+      "path": "components/component.alpha-tank.json",
+      "kind": "component",
+      "bytes": 703,
+      "sha256": "6a358a5da65af4ebba59ce33f6c17803b2cb9c38a526acf21583357e191ff7dd",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer",
+      "anchors": [
+        { "name": "inletTop",     "x": 0.5, "y": 0.0, "direction": "top",    "purpose": "process" },
+        { "name": "outletBottom", "x": 0.5, "y": 1.0, "direction": "bottom", "purpose": "process" },
+        { "name": "sidePort",     "x": 1.0, "y": 0.5, "direction": "right",  "purpose": "utility" }
+      ],
+      "supportedStates": ["quality", "severity", "freshness", "simulation", "online"]
+    },
+    {
+      "path": "components/component.alpha-valve.json",
+      "kind": "component",
+      "bytes": 832,
+      "sha256": "7da4aed22f3183d19f483fca234781e4007a73a792ed43400fb21c5904342e8b",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer",
+      "anchors": [
+        { "name": "inlet",  "x": 0.0, "y": 0.5, "direction": "left",  "purpose": "process" },
+        { "name": "outlet", "x": 1.0, "y": 0.5, "direction": "right", "purpose": "process" },
+        { "name": "stem",   "x": 0.5, "y": 0.0, "direction": "top",   "purpose": "power" }
+      ],
+      "supportedStates": ["quality", "severity", "freshness", "simulation", "online"]
+    },
+    {
+      "path": "components/component.alpha-pipe-h.json",
+      "kind": "component",
+      "bytes": 553,
+      "sha256": "a6402c8832ab86f9bc77ed5e16d9586b6dd9aace1cf7c156485e28dbca6fe5be",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer",
+      "anchors": [
+        { "name": "inlet",  "x": 0.0, "y": 0.5, "direction": "left",  "purpose": "process" },
+        { "name": "outlet", "x": 1.0, "y": 0.5, "direction": "right", "purpose": "process" }
+      ],
+      "supportedStates": ["quality", "freshness", "online"]
+    },
+    {
+      "path": "components/component.alpha-pipe-v.json",
+      "kind": "component",
+      "bytes": 549,
+      "sha256": "19095a63eba8ec70f09f2d15040c8a6663d3523217ec7a564699b3726a8acb17",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer",
+      "anchors": [
+        { "name": "inlet",  "x": 0.5, "y": 0.0, "direction": "top",    "purpose": "process" },
+        { "name": "outlet", "x": 0.5, "y": 1.0, "direction": "bottom", "purpose": "process" }
+      ],
+      "supportedStates": ["quality", "freshness", "online"]
+    },
+    {
+      "path": "components/component.alpha-elbow.json",
+      "kind": "component",
+      "bytes": 535,
+      "sha256": "01e08479b679cbb9eaa829ef2e9ddc7f0b38181d18b3cc2423c6675b41b942bf",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer",
+      "anchors": [
+        { "name": "inlet",  "x": 0.0, "y": 0.5, "direction": "left", "purpose": "process" },
+        { "name": "outlet", "x": 0.5, "y": 0.0, "direction": "top",  "purpose": "process" }
+      ],
+      "supportedStates": ["quality", "freshness", "online"]
+    },
+    {
+      "path": "components/component.alpha-level-gauge.json",
+      "kind": "component",
+      "bytes": 707,
+      "sha256": "0bf3869495ed09f90671a39fff56898c600e38488cdacbcc8b8efce1a817cf02",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer",
+      "anchors": [
+        { "name": "port",  "x": 0.5, "y": 0.0, "direction": "top",    "purpose": "signal" },
+        { "name": "mount", "x": 0.5, "y": 1.0, "direction": "bottom", "purpose": "utility" }
+      ],
+      "supportedStates": ["quality", "severity", "freshness", "simulation", "online"]
+    },
+    {
+      "path": "components/component.alpha-pressure-gauge.json",
+      "kind": "component",
+      "bytes": 718,
+      "sha256": "4ae7339ed38e9cc63d43f1a3ce7b1ecef10c2bef88d3a6aab5ef2c6e18f43e50",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer",
+      "anchors": [
+        { "name": "port",  "x": 0.0, "y": 0.8, "direction": "left",   "purpose": "process" },
+        { "name": "mount", "x": 0.5, "y": 1.0, "direction": "bottom", "purpose": "utility" }
+      ],
+      "supportedStates": ["quality", "severity", "freshness", "simulation", "online"]
+    },
+    {
+      "path": "components/component.alpha-status-light.json",
+      "kind": "component",
+      "bytes": 661,
+      "sha256": "42fd48c341c7d0eb2a2e83377283b425382ec06c2f68160485233aa364a28819",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer",
+      "anchors": [
+        { "name": "center", "x": 0.5, "y": 0.5, "direction": "center", "purpose": "signal" },
+        { "name": "mount",  "x": 0.5, "y": 1.0, "direction": "bottom", "purpose": "power" }
+      ],
+      "supportedStates": ["quality", "severity", "online"]
+    },
+    {
+      "path": "components/component.alpha-control-button.json",
+      "kind": "component",
+      "bytes": 705,
+      "sha256": "6d35c1363b3acc9d756eb4111550ca3f7b1a9d5c25393a2da5b0b7b088808faa",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer",
+      "anchors": [
+        { "name": "center", "x": 0.5, "y": 0.5, "direction": "center", "purpose": "power" },
+        { "name": "mount",  "x": 0.5, "y": 1.0, "direction": "bottom", "purpose": "power" }
+      ],
+      "supportedStates": ["quality", "online"]
+    },
+    {
+      "path": "components/component.alpha-digital-display.json",
+      "kind": "component",
+      "bytes": 710,
+      "sha256": "4fdbb70589177d12c10977afef501cd93fe8913dab3372c9604b9a5cf96848e1",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer",
+      "anchors": [
+        { "name": "mount",  "x": 0.5, "y": 1.0, "direction": "bottom", "purpose": "utility" },
+        { "name": "center", "x": 0.5, "y": 0.5, "direction": "center", "purpose": "display" }
+      ],
+      "supportedStates": ["quality", "freshness", "online"]
+    },
+    {
+      "path": "components/component.alpha-alarm-entry.json",
+      "kind": "component",
+      "bytes": 707,
+      "sha256": "bd7ebd1cd721124398e3637b72ec722a73de708912170ef7b1e071829e7967a4",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer",
+      "anchors": [
+        { "name": "mount",  "x": 0.5, "y": 1.0, "direction": "bottom", "purpose": "display" },
+        { "name": "center", "x": 0.5, "y": 0.5, "direction": "center", "purpose": "signal" }
+      ],
+      "supportedStates": ["severity", "quality", "online"]
+    },
+    {
+      "path": "components/component.alpha-trend-entry.json",
+      "kind": "component",
+      "bytes": 692,
+      "sha256": "52c3e7acc4a22d427ab9deb72600f3d717253b5172312607dd1d4fe9aa7e1ec5",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer",
+      "anchors": [
+        { "name": "mount",  "x": 0.5, "y": 1.0, "direction": "bottom", "purpose": "display" },
+        { "name": "center", "x": 0.5, "y": 0.5, "direction": "center", "purpose": "signal" }
+      ],
+      "supportedStates": ["quality", "freshness", "online"]
+    },
+    {
+      "path": "components/AlphaPump.qml",
+      "kind": "resource",
+      "bytes": 1402,
+      "sha256": "192cfe8db84495f8f94cd255b3f4ecf2978bc552dad12bd9d3551aba2186f6d0",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer"
+    },
+    {
+      "path": "components/AlphaTank.qml",
+      "kind": "resource",
+      "bytes": 1046,
+      "sha256": "1d7777c9533abfd8f6b810d77a851a41684a11ace5ee358ecb452437e718802f",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer"
+    },
+    {
+      "path": "components/AlphaValve.qml",
+      "kind": "resource",
+      "bytes": 1029,
+      "sha256": "f412525be7c30fcee085423f5ae47fc87886677655a556f0462a6237cfcb1af4",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer"
+    },
+    {
+      "path": "components/AlphaPipeHorizontal.qml",
+      "kind": "resource",
+      "bytes": 922,
+      "sha256": "fb6ab4d9d5866790dc2cb68f6a5db0abe938c87d24fde69d12dd43a60bc610b8",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer"
+    },
+    {
+      "path": "components/AlphaPipeVertical.qml",
+      "kind": "resource",
+      "bytes": 924,
+      "sha256": "798dc633f933438bfdc5c4a98f42acb0d20cd4e1c796a21db7da344e3865d1e0",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer"
+    },
+    {
+      "path": "components/AlphaElbow.qml",
+      "kind": "resource",
+      "bytes": 919,
+      "sha256": "55393a747f04913dbf892464da61208c301566dc2ecf295e9688a0ecaa199754",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer"
+    },
+    {
+      "path": "components/AlphaLevelGauge.qml",
+      "kind": "resource",
+      "bytes": 959,
+      "sha256": "0a670c103f4c45b545ae8ec08c71823ebb085d21ac8038c6a62f8a4646462d23",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer"
+    },
+    {
+      "path": "components/AlphaPressureGauge.qml",
+      "kind": "resource",
+      "bytes": 962,
+      "sha256": "2ffc6f03cfe2c3f03ee9682dcc73b32f0b2715cd9c709171cb943de4cf9eeb99",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer"
+    },
+    {
+      "path": "components/AlphaStatusLight.qml",
+      "kind": "resource",
+      "bytes": 931,
+      "sha256": "befc813fa7db76c335fce4609692a836fd2a69dfaa66b4e0b3e1746ba7686fb3",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer"
+    },
+    {
+      "path": "components/AlphaControlButton.qml",
+      "kind": "resource",
+      "bytes": 922,
+      "sha256": "76fe3a215a69e0e2daad04703bb2675217b59bebfc4e038cc8732141243f9bf2",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer"
+    },
+    {
+      "path": "components/AlphaDigitalDisplay.qml",
+      "kind": "resource",
+      "bytes": 942,
+      "sha256": "8d0abd331817debd8e445f945279c2db73d97a6426bfb9d6ff8f2edf05e891f8",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer"
+    },
+    {
+      "path": "components/AlphaAlarmEntry.qml",
+      "kind": "resource",
+      "bytes": 931,
+      "sha256": "055e416dd2d83e199b9ffc324f055c7c3cb7105e5621c35d43accb2431533aca",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer"
+    },
+    {
+      "path": "components/AlphaTrendEntry.qml",
+      "kind": "resource",
+      "bytes": 932,
+      "sha256": "68441aec7cc3812efbc19d034f54bdef09daefff8481c8d0075030bdf896faa9",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer"
+    },
+    {
+      "path": "components/svg/alpha-pump.svg",
+      "kind": "resource",
+      "bytes": 643,
+      "sha256": "9228ea3a0a256d28003509f800b91a83ceeaa29066035ceb5c3dc7f80eed8843",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer"
+    },
+    {
+      "path": "components/svg/alpha-tank.svg",
+      "kind": "resource",
+      "bytes": 465,
+      "sha256": "a2085b325ccb3fb0778d94bb759cb4cc572cf58b664b3704848b672942d8816e",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer"
+    },
+    {
+      "path": "components/svg/alpha-valve.svg",
+      "kind": "resource",
+      "bytes": 544,
+      "sha256": "99d6357a21850580d1daab7aba6e71ac9946a73a9dcac6edd10d4a4776f6818b",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer"
+    },
+    {
+      "path": "components/svg/alpha-pipe-h.svg",
+      "kind": "resource",
+      "bytes": 329,
+      "sha256": "bad372836e4b0b69469608e4e919a7ac075abf47a8423b6f711b336fdef78d2b",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer"
+    },
+    {
+      "path": "components/svg/alpha-pipe-v.svg",
+      "kind": "resource",
+      "bytes": 329,
+      "sha256": "5b275f68a8ee94a8f4ac127ad92a9dac5e96a5d8624ed5157bcdad671101c26b",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer"
+    },
+    {
+      "path": "components/svg/alpha-elbow.svg",
+      "kind": "resource",
+      "bytes": 454,
+      "sha256": "96e2605a1b8d2e2e5aa1ed406dc7412a43a4caeb578a51b930169d409bb82a49",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer"
+    },
+    {
+      "path": "components/svg/alpha-level-gauge.svg",
+      "kind": "resource",
+      "bytes": 548,
+      "sha256": "ab0916fdc5f05b277fcb323f949f1ea1fb2dbff37f1cd4906f9211be3ca30ce7",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer"
+    },
+    {
+      "path": "components/svg/alpha-pressure-gauge.svg",
+      "kind": "resource",
+      "bytes": 525,
+      "sha256": "3b8a0e9a21b8e9180aea20ca0e0ca20fcc41745763905d33bd00e173f25568dd",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer"
+    },
+    {
+      "path": "components/svg/alpha-status-light.svg",
+      "kind": "resource",
+      "bytes": 418,
+      "sha256": "2e751dcfdd3db8d6d4d4e0e4d82e2c2bfa7a35def3d5d48f6afa48d47b80c845",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer"
+    },
+    {
+      "path": "components/svg/alpha-control-button.svg",
+      "kind": "resource",
+      "bytes": 415,
+      "sha256": "5db0d8920b01558c643a62d3920f79245030eec8d222b2a8ea9e2d859366527b",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer"
+    },
+    {
+      "path": "components/svg/alpha-digital-display.svg",
+      "kind": "resource",
+      "bytes": 396,
+      "sha256": "2bd98a0d17aaa1a188b2fef13decbab8e50f3de33fafb9e5329f23fc25d5e831",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer"
+    },
+    {
+      "path": "components/svg/alpha-alarm-entry.svg",
+      "kind": "resource",
+      "bytes": 347,
+      "sha256": "15403d1a32f42e85e258e2aa92128323971eac7872ffa915d8615c6ec12d130a",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer"
+    },
+    {
+      "path": "components/svg/alpha-trend-entry.svg",
+      "kind": "resource",
+      "bytes": 431,
+      "sha256": "b4d32e53233f86031b041c8c6dc050e682512b51f1ea5c44d88a9bbeaf393c74",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer"
     },
     {
       "path": "kits/kit.pump-station-monitoring.json",
       "kind": "kit",
       "bytes": 1140,
-      "sha256": "d868001200926230f8c69c005524876130fce73a327ebb18f29d8d0b946ce310"
+      "sha256": "d868001200926230f8c69c005524876130fce73a327ebb18f29d8d0b946ce310",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer"
     },
     {
       "path": "templates/template.pump-station-overview.json",
       "kind": "template",
       "bytes": 861,
-      "sha256": "bb8c68edc3248068ea6451e1eff769bf3f575450097f7c45fe1d968a8b551289"
-    },
-    {
-      "path": "components/component.alpha-pump.json",
-      "kind": "component",
-      "bytes": 481,
-      "sha256": "860dec6488539c0300e05e81e54a12ba588cd36b4d594202c74e2ebb5b80f396"
-    },
-    {
-      "path": "components/component.alpha-tank.json",
-      "kind": "component",
-      "bytes": 479,
-      "sha256": "5def8f6dd4a9caa90b40cad4ad83e92e162ad8c6a842e73af9ba46f199884312"
-    },
-    {
-      "path": "components/component.alpha-valve.json",
-      "kind": "component",
-      "bytes": 469,
-      "sha256": "e3f9d5c6cd50d927c7febe0120b3e69d0bf45490f0cbc6bf0ba1ab28846ad816"
-    },
-    {
-      "path": "components/component.alpha-pipe-h.json",
-      "kind": "component",
-      "bytes": 467,
-      "sha256": "04d3ca6f8f485b39ca806ad7e6c4b4e58e9f203b52856d0b8a82924e1caf74e8"
-    },
-    {
-      "path": "components/component.alpha-pipe-v.json",
-      "kind": "component",
-      "bytes": 467,
-      "sha256": "fb3e86e40baa50f9874a3e7088eabdf8b83e3dae93772467569128d23a2bdeda"
-    },
-    {
-      "path": "components/component.alpha-elbow.json",
-      "kind": "component",
-      "bytes": 477,
-      "sha256": "77c194a8a2d71b8c27f7e07b7fbb4e34559abd25ab8399f5f16a2e62a49cc3b1"
-    },
-    {
-      "path": "components/component.alpha-level-gauge.json",
-      "kind": "component",
-      "bytes": 479,
-      "sha256": "1adcebc4a1fdad55c317ad1cd6261560a4a34bc90c59b74097602faf14457f57"
-    },
-    {
-      "path": "components/component.alpha-pressure-gauge.json",
-      "kind": "component",
-      "bytes": 484,
-      "sha256": "01a093db72b8c212f42fd7e1d05b3902d763b5f3a4253d6b9af34798f0e2eda6"
-    },
-    {
-      "path": "components/component.alpha-status-light.json",
-      "kind": "component",
-      "bytes": 478,
-      "sha256": "24a218c26f6f4b0e1aaab9dc8d0b27488462f333b683132b31951f026e4fabd0"
-    },
-    {
-      "path": "components/component.alpha-control-button.json",
-      "kind": "component",
-      "bytes": 485,
-      "sha256": "8bdbe629acfc0cc36c88d6e5b4813a3a63ea3e402101b9a18f60255f85d80d60"
-    },
-    {
-      "path": "components/component.alpha-digital-display.json",
-      "kind": "component",
-      "bytes": 487,
-      "sha256": "849b75055b67d897ba4521e7c485a999174eae6286b5f458052baf5de934380a"
-    },
-    {
-      "path": "components/component.alpha-alarm-entry.json",
-      "kind": "component",
-      "bytes": 477,
-      "sha256": "c3a367700078af406058371bc465279bd870d012d9491959017fc07468b48a71"
-    },
-    {
-      "path": "components/component.alpha-trend-entry.json",
-      "kind": "component",
-      "bytes": 479,
-      "sha256": "2f26065c6b3d86402d6a17f6033c209d8fb75762f28358985475ffb8aa36cb41"
+      "sha256": "bb8c68edc3248068ea6451e1eff769bf3f575450097f7c45fe1d968a8b551289",
+      "license": "Apache-2.0",
+      "origin": "huayan/designer"
     }
   ],
   "templates": [

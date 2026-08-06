@@ -1,13 +1,18 @@
 {
   "id": "alpha.level-gauge",
+  "type": "AlphaLevelGauge",
+  "name": "Alpha 液位仪表",
   "version": "1.0.0",
-  "kind": "component",
-  "name": "液位仪表",
-  "source": "builtin",
-  "designerEntryUri": "qrc:/assets/primitives/industrial-assets/components/svg/alpha-level-gauge.svg",
-  "defaultSize": { "width": 160, "height": 100 },
-  "anchors": ["probe", "signal"],
-  "supportedStates": ["good", "uncertain", "bad", "warning", "critical", "stale", "simulated", "offline"],
-  "license": "Apache-2.0",
-  "origin": "project-authored"
+  "category": "仪表组件",
+  "description": "AT-03 Alpha 泵站资产：液位仪表 QML 组件，signal 端口锚点。",
+  "designerEntryUri": "qrc:/assets/primitives/industrial-assets/components/AlphaLevelGauge.qml",
+  "runtimeEntryUri": "qrc:/runtime/qml/components/common/HyMetricCard.qml",
+  "defaultSize": { "width": 70, "height": 120 },
+  "editableProperties": [
+    { "id": "label", "name": "标签", "valueType": "string", "defaultValue": "液位" }
+  ],
+  "bindableProperties": [
+    { "id": "value", "name": "液位", "valueType": "double", "unit": "%" }
+  ],
+  "actions": []
 }

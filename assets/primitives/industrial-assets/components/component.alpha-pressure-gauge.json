@@ -1,13 +1,18 @@
 {
   "id": "alpha.pressure-gauge",
+  "type": "AlphaPressureGauge",
+  "name": "Alpha 压力仪表",
   "version": "1.0.0",
-  "kind": "component",
-  "name": "压力仪表",
-  "source": "builtin",
-  "designerEntryUri": "qrc:/assets/primitives/industrial-assets/components/svg/alpha-pressure-gauge.svg",
-  "defaultSize": { "width": 160, "height": 100 },
-  "anchors": ["port", "signal"],
-  "supportedStates": ["good", "uncertain", "bad", "warning", "critical", "stale", "simulated", "offline"],
-  "license": "Apache-2.0",
-  "origin": "project-authored"
+  "category": "仪表组件",
+  "description": "AT-03 Alpha 泵站资产：压力仪表 QML 组件，process 引压锚点。",
+  "designerEntryUri": "qrc:/assets/primitives/industrial-assets/components/AlphaPressureGauge.qml",
+  "runtimeEntryUri": "qrc:/runtime/qml/components/common/HyMetricCard.qml",
+  "defaultSize": { "width": 90, "height": 90 },
+  "editableProperties": [
+    { "id": "label", "name": "标签", "valueType": "string", "defaultValue": "压力" }
+  ],
+  "bindableProperties": [
+    { "id": "value", "name": "压力", "valueType": "double", "unit": "MPa" }
+  ],
+  "actions": []
 }

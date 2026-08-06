@@ -1,13 +1,18 @@
 {
   "id": "alpha.control-button",
+  "type": "AlphaControlButton",
+  "name": "Alpha 控制按钮",
   "version": "1.0.0",
-  "kind": "component",
-  "name": "控制按钮",
-  "source": "builtin",
-  "designerEntryUri": "qrc:/assets/primitives/industrial-assets/components/svg/alpha-control-button.svg",
-  "defaultSize": { "width": 160, "height": 100 },
-  "anchors": ["signal", "power"],
-  "supportedStates": ["good", "uncertain", "bad", "warning", "critical", "stale", "simulated", "offline"],
-  "license": "Apache-2.0",
-  "origin": "project-authored"
+  "category": "操作组件",
+  "description": "AT-03 Alpha 泵站资产：控制按钮 QML 组件，power 中心锚点。",
+  "designerEntryUri": "qrc:/assets/primitives/industrial-assets/components/AlphaControlButton.qml",
+  "runtimeEntryUri": "qrc:/runtime/qml/components/common/HyActionEntry.qml",
+  "defaultSize": { "width": 72, "height": 48 },
+  "editableProperties": [
+    { "id": "label", "name": "标签", "valueType": "string", "defaultValue": "启动" }
+  ],
+  "bindableProperties": [],
+  "actions": [
+    { "id": "press", "name": "按下", "permission": "operator" }
+  ]
 }
