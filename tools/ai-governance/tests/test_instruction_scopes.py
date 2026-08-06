@@ -17,7 +17,10 @@ from agent_governance.registry import (
     resolve_instruction_scopes,
     validate_path_pattern,
     path_pattern_matches,
+    collect_scope_validation,
+    collect_conflict_validation,
 )
+from agent_governance.registry import validate_registry
 from tests.test_governance import Fixture
 import check_agent_instruction_scopes
 
@@ -274,8 +277,9 @@ class InstructionScopeTests(unittest.TestCase):
             _scope("scope.bad", paths=["/abs/x", "a/../b", "a\\b", "./a", "!a"], rules=["git-review"]),
         ]
         self.fx.save_registry()
-        codes = self.codes(check_agent_instruction_scopes.check(self.fx.root))
-        self.assertTrue(codes & {"S102", "S103", "S104"})
+        # shared collector consolidates any unsafe pattern to one bad-path-pattern
+        # category; the checker maps it to S105.
+        self.assertIn("S105", self.codes(check_agent_instruction_scopes.check(self.fx.root)))
 
     def test_active_scope_needs_review_rule_rejected(self) -> None:
         # 9. active scope 引用 needs-review Rule 拒绝
@@ -333,13 +337,104 @@ class InstructionScopeTests(unittest.TestCase):
         self.assertNotIn("S025", codes)  # resolution conflict WAS blocked, so no S025
 
     def test_retired_scope_not_resolved(self) -> None:
-        self.fx.registry["instruction_scopes"] = [
+        # I1: retired scope keeps selectors/rules as audit facts, passes the
+        # schema checker (no R076/S019 mutual-exclusion), and is unconditionally
+        # skipped by the resolver even with include_shadow=True.
+        self.fx.registry["instruction_scopes"] = self.fx.registry["instruction_scopes"] + [
             _scope("scope.retired", enforcement="retired", routes=["ui.qml"],
-                   paths=["apps/**"], rules=["git-review"]),
+                   phases=["implement"], paths=["apps/**"], rules=["git-review"]),
         ]
         self.fx.save_registry()
+        # retired scope must pass the shared schema collector
+        self.assertEqual(check_agent_instruction_scopes.check(self.fx.root).error_count, 0)
+        # resolver must never match it, even with include_shadow
         result = self._resolve(include_shadow=True)
         self.assertNotIn("scope.retired", result.matched_scope_ids)
+        self.assertFalse(result.blocked)
+
+    def test_resolver_fail_closed_unknown_route(self) -> None:
+        # I2: unknown route_id must fail closed with empty assembly + blocked
+        result = self._resolve(route_id="no-such-route", phase="implement",
+                               changed_paths=["apps/a.qml"], include_shadow=True)
+        self.assertTrue(result.blocked)
+        self.assertEqual(result.assembled_rule_ids, ())
+        self.assertTrue(any("unknown route_id" in d for d in result.diagnostics))
+
+    def test_resolver_fail_closed_unknown_phase(self) -> None:
+        # I2: unknown phase must fail closed
+        result = self._resolve(route_id="ui.qml", phase="nonsense",
+                               changed_paths=["apps/a.qml"], include_shadow=True)
+        self.assertTrue(result.blocked)
+        self.assertEqual(result.assembled_rule_ids, ())
+        self.assertTrue(any("unknown phase" in d for d in result.diagnostics))
+
+    def test_resolver_fail_closed_invalid_changed_path(self) -> None:
+        # I2: non-repo-relative POSIX changed paths fail closed; no silent fixing
+        for bad in ("a\\b", "/abs", "C:/abs", "./rel", "a/../b"):
+            result = self._resolve(route_id="ui.qml", phase="implement",
+                                   changed_paths=[bad], include_shadow=True)
+            self.assertTrue(result.blocked, bad)
+            self.assertEqual(result.assembled_rule_ids, (), bad)
+            self.assertTrue(any("invalid changed path" in d for d in result.diagnostics), bad)
+
+    def test_resolver_accepts_valid_repo_relative_paths(self) -> None:
+        # I2: valid repo-relative POSIX paths (including leading dot dirs) resolve normally
+        self.fx.registry["instruction_scopes"] = [
+            _scope("scope.gh", routes=["review.pr"], phases=["review"],
+                   paths=[".github/workflows/ai-governance*.yml"], rules=["git-review"]),
+        ]
+        self.fx.save_registry()
+        result = resolve_instruction_scopes(
+            Registry.load(self.fx.root),
+            route_id="review.pr", phase="review",
+            changed_paths=[".github/workflows/ai-governance-smoke.yml"],
+            include_shadow=True,
+        )
+        self.assertFalse(result.blocked)
+        self.assertIn("scope.gh", result.matched_scope_ids)
+
+    def test_scope_conflict_validation_shared_consistency(self) -> None:
+        # I4: core validate_registry and the dedicated checker share the same
+        # scope/conflict collectors and must flag the same defect set.
+        self.fx.registry["instruction_scopes"] = [
+            _scope("scope.bad", routes=["no-such-route", 42], phases=["nonsense"],
+                   paths=["/abs", "./x"], rules=["no-such-rule", "no-such-rule", 7]),
+            _scope("scope.retired", enforcement="retired", routes=["ui.qml"],
+                   rules=["git-review"]),
+        ]
+        self.fx.registry["rules"][0]["conflicts_with"] = ["missing", "missing"]
+        self.fx.save_registry()
+
+        # shared collectors are the single source of truth
+        scope_categories = {c for c, _, _ in collect_scope_validation(Registry.load(self.fx.root))}
+        conflict_categories = {c for c, _, _ in collect_conflict_validation(Registry.load(self.fx.root))}
+        self.assertIn("unknown-route", scope_categories)
+        self.assertIn("route-non-text", scope_categories)
+        self.assertIn("unknown-phase", scope_categories)
+        self.assertIn("bad-path-pattern", scope_categories)
+        self.assertIn("unknown-rule", scope_categories)
+        self.assertIn("duplicate-rule", scope_categories)
+        self.assertIn("rules-non-text", scope_categories)
+        self.assertIn("duplicate", conflict_categories)
+        self.assertIn("unknown", conflict_categories)
+
+        # both entry points must report errors on the same defective fixture
+        core_codes = {item.code for item in validate_registry(Registry.load(self.fx.root))}
+        checker_codes = self.codes(check_agent_instruction_scopes.check(self.fx.root))
+        self.assertTrue(core_codes & {"R069", "R070", "R072", "R073", "R076", "R077", "R078", "R080"})
+        self.assertTrue(checker_codes & {"S010", "S009", "S012", "S105", "S017", "S016", "S015", "S023"})
+
+    def test_retired_scope_passes_schema_collector(self) -> None:
+        # I1: retired scope with rules/selectors retained as audit facts passes
+        # the shared schema collector (no mutual-exclusion error).
+        self.fx.registry["instruction_scopes"] = self.fx.registry["instruction_scopes"] + [
+            _scope("scope.retired-audit", enforcement="retired", routes=["ui.qml"],
+                   phases=["implement"], rules=["git-review"]),
+        ]
+        self.fx.save_registry()
+        categories = {c for c, _, _ in collect_scope_validation(Registry.load(self.fx.root))}
+        self.assertNotIn("rules-not-list-empty", categories)
+        self.assertEqual(check_agent_instruction_scopes.check(self.fx.root).error_count, 0)
 
     def test_initial_shadow_completeness(self) -> None:
         # 14. 初始 shadow scopes 完整性（回归）：真实 registry 必须含全部 5 个 shadow scope
@@ -368,10 +463,19 @@ class InstructionScopeTests(unittest.TestCase):
         self.assertIn("S029", self.codes(check_agent_instruction_scopes.check(self.fx.root)))
 
     def test_basename_glob_matches(self) -> None:
+        # I3: fixed-directory basename glob only matches direct children
         self.assertTrue(path_pattern_matches(".github/workflows/ai-governance*.yml",
                                              ".github/workflows/ai-governance-smoke.yml"))
         self.assertFalse(path_pattern_matches(".github/workflows/ai-governance*.yml",
                                               ".github/workflows/other.yml"))
+        # direct-child PASS
+        self.assertTrue(path_pattern_matches(".github/workflows/ai-governance*.yml",
+                                             ".github/workflows/ai-governance-check.yml"))
+        # nested-child FAIL: subdir must not match the fixed-directory glob
+        self.assertFalse(path_pattern_matches(".github/workflows/ai-governance*.yml",
+                                              ".github/workflows/subdir/ai-governance-x.yml"))
+        self.assertFalse(path_pattern_matches(".github/workflows/ai-governance*.yml",
+                                              ".github/workflows/deep/nested/ai-governance-x.yml"))
 
 
 if __name__ == "__main__":
