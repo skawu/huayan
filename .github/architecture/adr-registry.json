@@ -16,7 +16,7 @@
       "document_lifecycle": "in-review",
       "source_path": "docs/zh-CN/04-系统架构/ADR/ADR-HY-013-架构内核定义与边界.md",
       "issue": "#1289",
-      "pull_request": null,
+      "pull_request": "#1290",
       "reserved_on": "2026-08-06",
       "approved_on": null,
       "effective_on": null
