@@ -10,7 +10,9 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 from agent_governance.diagnostics import Reporter
-from agent_governance.registry import Registry, RegistryError, EXECUTABLE_SKILL_STATUSES
+from agent_governance.registry import (
+    Registry, RegistryError, EXECUTABLE_SKILL_STATUSES, PHASE_ENUM,
+)
 from agent_governance.repository import read_text
 
 
@@ -75,6 +77,29 @@ def check(root: Path) -> Reporter:
         stops = route.get("stop_conditions")
         if isinstance(stops, list) and len(stops) != len({str(item).strip().casefold() for item in stops}):
             reporter.error("T011", f"route has duplicate stop conditions: {route_id}", ".agents/registry.json")
+        # AT-06 (schema v4): phase_skills must carry all seven frozen phases and
+        # its union must exactly equal the route's required skills; conditional
+        # Skills must declare their frozen phases.
+        phase_skills = route.get("phase_skills")
+        if not isinstance(phase_skills, dict):
+            reporter.error("T012", f"route missing phase_skills: {route_id}", ".agents/registry.json")
+        else:
+            if list(phase_skills) != list(PHASE_ENUM):
+                reporter.error("T012", f"route phase_skills keys not all frozen phases: {route_id}", ".agents/registry.json")
+            union = set()
+            for phase in PHASE_ENUM:
+                window = phase_skills.get(phase)
+                if not isinstance(window, list):
+                    reporter.error("T012", f"route phase_skills[{phase}] not a list: {route_id}", ".agents/registry.json")
+                    continue
+                union.update(s for s in window if isinstance(s, str))
+            if union != required:
+                reporter.error(
+                    "T012", f"route phase_skills union != required skills: {route_id}", ".agents/registry.json"
+                )
+        for item in route.get("conditional_skills", []) if isinstance(route.get("conditional_skills"), list) else []:
+            if isinstance(item, dict) and "phases" not in item:
+                reporter.error("T012", f"conditional Skill missing phases: {route_id}.{item.get('id')}", ".agents/registry.json")
     readme_path = root / ".agents/README.md"
     if not readme_path.is_file():
         reporter.error("T009", "Agent README is missing", ".agents/README.md")

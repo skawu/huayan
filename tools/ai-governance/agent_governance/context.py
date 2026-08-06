@@ -32,11 +32,16 @@ from .registry import (
     Registry,
     is_valid_changed_path,
     resolve_instruction_scopes,
+    resolve_phase_skill_plan,
 )
 from .repository import resolve_repo_path
 
 
-CONTEXT_SCHEMA_VERSION = 2
+# AT-06 (schema v3): Context becomes phase-aware. Only the current-phase required
+# Skills plus the explicitly selected conditional Skills are read as Skill assets;
+# deferred route Skills are metadata-only (never read). The legacy
+# ``route_required_skills`` field is frozen to the full declared set for audit.
+CONTEXT_SCHEMA_VERSION = 3
 
 #: Canonical asset category labels used in the emitted metadata.
 CATEGORY_ROOT = "root"
@@ -146,8 +151,18 @@ class AgentContext:
     cross_cutting_rules: tuple[dict[str, str], ...] = ()
     active_scoped_rules: tuple[str, ...] = ()
     shadow_scoped_rules: tuple[str, ...] = ()
+    # Legacy audit field frozen to the full declared route Skill set (AT-06).
     route_required_skills: tuple[str, ...] = ()
     conditional_skills: tuple[dict[str, str], ...] = ()
+    # AT-06 phase-aware Skill plan fields.
+    route_declared_skills: tuple[str, ...] = ()
+    phase_required_skills: tuple[str, ...] = ()
+    deferred_route_skills: tuple[str, ...] = ()
+    eligible_conditional_skills: tuple[dict[str, str], ...] = ()
+    ineligible_conditional_skills: tuple[dict[str, str], ...] = ()
+    selected_conditional_skill_ids: tuple[str, ...] = ()
+    default_full_body_count: int = 0
+    effective_full_body_count: int = 0
     semantic_sources: tuple[str, ...] = ()
     machine_sources: tuple[str, ...] = ()
     validation_profile: str = ""
@@ -209,6 +224,14 @@ class AgentContext:
             "shadow_scoped_rules": list(self.shadow_scoped_rules),
             "route_required_skills": list(self.route_required_skills),
             "conditional_skills": list(self.conditional_skills),
+            "route_declared_skills": list(self.route_declared_skills),
+            "phase_required_skills": list(self.phase_required_skills),
+            "deferred_route_skills": list(self.deferred_route_skills),
+            "eligible_conditional_skills": list(self.eligible_conditional_skills),
+            "ineligible_conditional_skills": list(self.ineligible_conditional_skills),
+            "selected_conditional_skill_ids": list(self.selected_conditional_skill_ids),
+            "default_full_body_count": self.default_full_body_count,
+            "effective_full_body_count": self.effective_full_body_count,
             "semantic_sources": list(self.semantic_sources),
             "machine_sources": list(self.machine_sources),
             "validation_profile": self.validation_profile,
@@ -335,8 +358,14 @@ def resolve_agent_context(
     phase: str,
     changed_paths: list[str],
     include_shadow: bool = False,
+    selected_conditional_skill_ids: list[str] | None = None,
 ) -> AgentContext:
-    """Resolve a deterministic, fail-closed Agent Context over canonical facts."""
+    """Resolve a deterministic, fail-closed Agent Context over canonical facts.
+
+    ``selected_conditional_skill_ids`` (AT-06) selects eligible conditional
+    Skills whose full bodies become effective for the current phase; the frozen
+    phase plan decides which route Skills are effective vs deferred.
+    """
     diagnostics: list[str] = []
 
     # changed path validation + dedupe preserving first-seen order.
@@ -373,6 +402,17 @@ def resolve_agent_context(
         diagnostics.append(f"unknown route_id: {route_id}")
     if phase not in registry.phase_enum:
         diagnostics.append(f"unknown phase: {phase}")
+
+    # AT-06: phase-aware Skill plan. Deferred route Skills are metadata-only and
+    # never read as assets; the plan fails closed on unknown/invalid selection.
+    skill_plan = resolve_phase_skill_plan(
+        registry,
+        route_id=route_id,
+        phase=phase,
+        selected_conditional_skill_ids=selected_conditional_skill_ids,
+    )
+    if skill_plan.blocked:
+        diagnostics.extend(skill_plan.diagnostics)
 
     scope_resolution = resolve_instruction_scopes(
         registry,
@@ -505,13 +545,15 @@ def resolve_agent_context(
             )
             if asset is not None:
                 assets.append(asset)
-        for skill_id in route.get("skills", []) if isinstance(route.get("skills"), list) else []:
-            if not isinstance(skill_id, str) or not skill_id:
-                continue
+        for skill_id in skill_plan.route_declared_skill_ids:
             route_required_skills.append(skill_id)
             entry = skills.get(skill_id)
             if entry is None:
                 diagnostics.append(f"route references unknown Skill: {route_id}.{skill_id}")
+                continue
+            # AT-06: only current-phase required Skills are read as assets;
+            # deferred route Skills are validated for existence but not loaded.
+            if skill_id not in skill_plan.phase_required_skill_ids:
                 continue
             asset = _asset(
                 registry,
@@ -525,6 +567,7 @@ def resolve_agent_context(
             )
             if asset is not None:
                 assets.append(asset)
+        selected_set = set(skill_plan.selected_conditional_skill_ids)
         for item in route.get("conditional_skills", []) if isinstance(route.get("conditional_skills"), list) else []:
             # I2: conditional Skill enters the asset closure with full validation.
             if not isinstance(item, dict):
@@ -537,6 +580,9 @@ def resolve_agent_context(
             entry = skills.get(skill_id)
             if entry is None:
                 diagnostics.append(f"route references unknown conditional Skill: {route_id}.{skill_id}")
+                continue
+            # AT-06: only explicitly selected conditional Skills are read as assets.
+            if skill_id not in selected_set:
                 continue
             asset = _asset(
                 registry,
@@ -632,8 +678,21 @@ def resolve_agent_context(
         cross_cutting_rules=tuple(sorted(cross_cutting_rules, key=lambda item: (item["id"], item["applies_when"]))),
         active_scoped_rules=tuple(sorted(set(active_scoped_rules))),
         shadow_scoped_rules=tuple(sorted(set(shadow_scoped_rules))),
+        # AT-06: legacy audit field == full declared route Skill set.
         route_required_skills=tuple(sorted(set(route_required_skills))),
         conditional_skills=tuple(sorted(conditional_skills, key=lambda item: (item["id"], item["when"]))),
+        route_declared_skills=skill_plan.route_declared_skill_ids,
+        phase_required_skills=skill_plan.phase_required_skill_ids,
+        deferred_route_skills=skill_plan.deferred_route_skill_ids,
+        eligible_conditional_skills=tuple(
+            {"id": skill_id, "when": when} for skill_id, when in skill_plan.eligible_conditional_skills
+        ),
+        ineligible_conditional_skills=tuple(
+            {"id": skill_id, "when": when} for skill_id, when in skill_plan.ineligible_conditional_skills
+        ),
+        selected_conditional_skill_ids=skill_plan.selected_conditional_skill_ids,
+        default_full_body_count=skill_plan.default_full_body_count,
+        effective_full_body_count=skill_plan.effective_full_body_count,
         semantic_sources=tuple(semantic_sources),
         machine_sources=tuple(machine_sources),
         validation_profile=validation_profile,

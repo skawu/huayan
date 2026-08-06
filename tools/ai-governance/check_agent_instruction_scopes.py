@@ -18,6 +18,7 @@ if str(SCRIPT_DIR) not in sys.path:
 from agent_governance.diagnostics import Reporter
 from agent_governance.registry import (
     PHASE_ENUM,
+    SCHEMA_VERSION,
     Registry,
     RegistryError,
     SCOPE_CATEGORY_SCODES,
@@ -124,8 +125,14 @@ def check(root: Path) -> Reporter:
     except (RegistryError, OSError, UnicodeError) as exc:
         reporter.error("S001", str(exc), ".agents/registry.json")
         return reporter
-    if registry.data.get("schema_version") != 3:
-        reporter.error("S028", "instruction scopes require schema_version 3", ".agents/registry.json")
+    # Version gate: derive from the shared SCHEMA_VERSION (Owner 2026-08-06
+    # expansion for Issue #1298). Older schema versions must still fail closed.
+    if registry.data.get("schema_version") != SCHEMA_VERSION:
+        reporter.error(
+            "S028",
+            f"instruction scopes require schema_version {SCHEMA_VERSION}",
+            ".agents/registry.json",
+        )
     phase_enum = registry.data.get("phase_enum")
     if not isinstance(phase_enum, list) or list(phase_enum) != list(PHASE_ENUM):
         reporter.error("S029", "phase_enum must exactly equal the frozen V2.1 phase enum", ".agents/registry.json")

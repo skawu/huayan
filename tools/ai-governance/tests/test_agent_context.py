@@ -44,6 +44,9 @@ def _scope(id, *, enforcement="shadow", routes=None, phases=None, paths=None, ru
 def _configure_routes(fx: Fixture) -> None:
     """Add richer task routes with rules, conditional rules, skills, sources."""
     # base Fixture has one route: review.pr -> [git-review] / skills [code-review].
+    def _phase_map(skills_per_phase) -> dict:
+        return {phase: list(skills_per_phase.get(phase, [])) for phase in PHASE_ENUM}
+
     fx.registry["task_routes"].extend(
         [
             {
@@ -51,7 +54,8 @@ def _configure_routes(fx: Fixture) -> None:
                 "rules": ["git-review"],
                 "conditional_rules": [{"id": "security", "when": "safety-critical interaction"}],
                 "skills": ["code-review"],
-                "conditional_skills": [{"id": "huayan-ui-ux", "when": "visual change"}],
+                "phase_skills": _phase_map({"implement": ["code-review"], "plan": ["code-review"], "review": ["code-review"]}),
+                "conditional_skills": [{"id": "huayan-ui-ux", "when": "visual change", "phases": ["plan", "implement", "review"]}],
                 "semantic_sources": ["effective UX facts"],
                 "machine_sources": ["QML", "resources.qrc"],
                 "validation_profile": "review",
@@ -61,6 +65,7 @@ def _configure_routes(fx: Fixture) -> None:
                 "id": "governance.agent-assets",
                 "rules": ["git-review", "documentation-governance"],
                 "skills": ["code-review"],
+                "phase_skills": _phase_map({"implement": ["code-review"]}),
                 "semantic_sources": ["AGENTS.md"],
                 "machine_sources": ["tools/ai-governance/"],
                 "validation_profile": "review",
@@ -242,9 +247,17 @@ class AgentContextTests(unittest.TestCase):
         self.assertEqual(skill.category, CATEGORY_SKILL)
         # conditional rule asset present
         self.assertEqual(by_id["security"].category, CATEGORY_CONDITIONAL_RULE)
-        # conditional skill asset present (I2)
-        self.assertEqual(by_id["huayan-ui-ux"].category, CATEGORY_SKILL)
-        self.assertEqual(by_id["huayan-ui-ux"].status, "active")
+        # AT-06: unselected conditional Skills are metadata-only and must NOT
+        # enter the asset closure. Selecting one loads its asset instead.
+        self.assertNotIn("huayan-ui-ux", by_id)
+        selected_ctx = resolve_agent_context(
+            self.registry, route_id="ui.qml", phase="implement",
+            changed_paths=["apps/a.qml"], include_shadow=True,
+            selected_conditional_skill_ids=["huayan-ui-ux"],
+        )
+        selected_by_id = {a.id: a for a in selected_ctx.assets}
+        self.assertEqual(selected_by_id["huayan-ui-ux"].category, CATEGORY_SKILL)
+        self.assertEqual(selected_by_id["huayan-ui-ux"].status, "active")
         # cross-cutting asset present
         self.assertEqual(by_id["autonomous-execution"].category, CATEGORY_CROSS_CUTTING)
         # shadow scope asset
@@ -369,13 +382,22 @@ class AgentContextTests(unittest.TestCase):
         self.assertTrue(ctx.blocked)
         self.assertTrue(any("unknown conditional Skill" in d for d in ctx.diagnostics))
 
-    def test_i2_missing_conditional_skill_file_fails_closed(self) -> None:
+    def test_i2_missing_conditional_skill_file_fails_closed_when_selected(self) -> None:
+        # AT-06: an unselected conditional Skill is metadata-only, so a missing
+        # body file must NOT block the current phase. Selecting it must fail
+        # closed (its body is then required).
         (self.fx.root / ".agents/skills/huayan-ui-ux/SKILL.md").unlink()
         self.registry = Registry.load(self.fx.root)
         ctx = self._resolve(include_shadow=True)
-        self.assertTrue(ctx.blocked)
-        self.assertTrue(any("canonical asset" in d for d in ctx.diagnostics)
-                        or any("missing" in d.lower() for d in ctx.diagnostics))
+        self.assertFalse(ctx.blocked)
+        selected = resolve_agent_context(
+            self.registry, route_id="ui.qml", phase="implement",
+            changed_paths=["apps/a.qml"], include_shadow=True,
+            selected_conditional_skill_ids=["huayan-ui-ux"],
+        )
+        self.assertTrue(selected.blocked)
+        self.assertTrue(any("canonical asset" in d for d in selected.diagnostics)
+                        or any("missing" in d.lower() for d in selected.diagnostics))
 
     def test_i3_required_skill_invalid_status_fails_closed(self) -> None:
         # demote the required Skill status to needs-review -> blocked

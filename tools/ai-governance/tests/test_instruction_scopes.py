@@ -13,6 +13,7 @@ if str(ROOT) not in sys.path:
 
 from agent_governance.registry import (
     PHASE_ENUM,
+    SCHEMA_VERSION,
     Registry,
     resolve_instruction_scopes,
     validate_path_pattern,
@@ -456,6 +457,13 @@ class InstructionScopeTests(unittest.TestCase):
         self.fx.registry["schema_version"] = 2
         self.fx.save_registry()
         self.assertIn("S028", self.codes(check_agent_instruction_scopes.check(self.fx.root)))
+
+    def test_current_schema_version_passes(self) -> None:
+        # Owner 2026-08-06 (Issue #1298 expansion): the version gate derives from
+        # SCHEMA_VERSION. The current schema version must NOT trigger S028, while
+        # an older version (test_schema_v2_rejected) must still fail closed.
+        self.assertEqual(self.fx.registry["schema_version"], SCHEMA_VERSION)
+        self.assertNotIn("S028", self.codes(check_agent_instruction_scopes.check(self.fx.root)))
 
     def test_phase_enum_mismatch_rejected(self) -> None:
         self.fx.registry["phase_enum"] = ["intake", "plan"]
