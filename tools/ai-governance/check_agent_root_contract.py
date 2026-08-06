@@ -14,11 +14,14 @@ Runs a frozen matrix over the real root ``AGENTS.md`` and Registry:
 7. the eight Routes' rules/skills/conditional/profile/stop conditions match the
    frozen snapshot;
 8. the five scopes' enforcement/selectors/rules are unchanged;
-9. Context resolves without being blocked for the eight fixed scenarios;
+9. Context / Projection / Adapter resolve without being blocked for the eight
+   fixed scenarios, and Adapter receipt matches Projection metadata;
 10. root body is not copied into a Rule and Rule specialized body does not
     back-flow into root;
-11. same-input checker output is deterministic;
-12. checker/test subprocesses are zero-write and leave no bytecode.
+11. phase_enum and every Skill's identity/lifecycle fields match the frozen
+    snapshot;
+12. same-input checker output is deterministic;
+13. checker/test subprocesses are zero-write and leave no bytecode.
 
 Emits stable diagnostic codes R001..R099 and returns non-zero on any failure.
 Depends only on the standard library and the existing agent_governance modules.
@@ -37,12 +40,15 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
+from agent_governance.adapter_render import render_agent_adapter
 from agent_governance.context import resolve_agent_context
 from agent_governance.diagnostics import Reporter
+from agent_governance.projection import resolve_agent_projection
 from agent_governance.registry import Registry, RegistryError
 from agent_governance.repository import read_text
 
 ROOT_CONTRACT_PATH = "AGENTS.md"
+ADAPTER_ID = "opencode-huayan-projection"
 
 #: Frozen baseline from Issue #1296 (12,235 bytes / 236 lines).
 BASELINE_BYTES = 12235
@@ -70,13 +76,26 @@ ROOT_FORBIDDEN_SUBSTRINGS = [
     "apps/*",
 ]
 
-#: Removed specialized constraints -> the single designated Rule hosting them.
-MIGRATION_HOSTS = {
-    "resources.qrc": ".agents/rules/qt-cmake-qml-rules.md",
-    "services/hy-*": ".agents/rules/huayan-project-rules.md",
-    "统一构建使用指南": ".agents/rules/qt-cmake-qml-rules.md",
-    "retired_roots": ".agents/rules/documentation-governance.md",
-    "feature/": ".agents/rules/git-review-rules.md",
+#: Frozen migration-clause-group matrix. Each group covers one category of
+#: specialized content that Issue #1296 requires to be uniquely hosted in a
+#: designated existing Rule. key = group label, value = (designated host Rule,
+#: ordered marker phrases). Every marker must be absent from root and present in
+#: exactly one designated Rule (its host); other designated Rules must not carry
+#: it (no duplication). Known-to-be-fixed legacy names (e.g. ``feature/``) are
+#: intentionally NOT frozen here so a later legal revision is not blocked.
+MIGRATION_GROUPS = {
+    "project-layering-and-fact-reading": (
+        ".agents/rules/huayan-project-rules.md",
+        ["schemas/*", "services/hy-*"],
+    ),
+    "qt-qml-cmake": (
+        ".agents/rules/qt-cmake-qml-rules.md",
+        ["qmldir", "resources.qrc", "统一构建使用指南"],
+    ),
+    "documentation-governance": (
+        ".agents/rules/documentation-governance.md",
+        ["docs/manifest.yaml", "文档控制表", "retired_roots"],
+    ),
 }
 
 DESIGNATED_RULES = {
@@ -214,7 +233,48 @@ FROZEN_SCOPES = {
     ),
 }
 
-#: Eight fixed scenarios for Context smoke.
+#: Frozen phase_enum (Issue #1296 R4).
+FROZEN_PHASE_ENUM = ["intake", "plan", "implement", "validate", "review", "deliver", "complete"]
+
+#: Frozen Skill identity/lifecycle snapshot: id -> (path, status, category,
+#: risk, owner_gate, replaced_by).
+FROZEN_SKILLS = {
+    "atomic-task-gate": (".agents/skills/atomic-task-gate/SKILL.md", "active", "core", "high", False, None),
+    "audit": (".agents/skills/audit/SKILL.md", "manual-only", "governance", "high", False, None),
+    "branch-cleanup": (".agents/skills/branch-cleanup/SKILL.md", "restricted", "governance", "high", False, None),
+    "branch-lifecycle": (".agents/skills/branch-lifecycle/SKILL.md", "active", "core", "high", False, None),
+    "ci-workflow-review": (".agents/skills/ci-workflow-review/SKILL.md", "redirected", "compatibility", "low", False, "code-review"),
+    "code-review": (".agents/skills/code-review/SKILL.md", "active", "core", "high", False, None),
+    "coding": (".agents/skills/coding/SKILL.md", "active", "core", "high", False, None),
+    "context-pruning": (".agents/skills/context-pruning/SKILL.md", "manual-only", "utility", "medium", False, None),
+    "debug-radar": (".agents/skills/debug-radar/SKILL.md", "manual-only", "engineering", "medium", False, None),
+    "docs-migration": (".agents/skills/docs-migration/SKILL.md", "restricted", "governance", "high", False, None),
+    "docs-whisperer": (".agents/skills/docs-whisperer/SKILL.md", "active", "engineering", "medium", False, None),
+    "git-commit": (".agents/skills/git-commit/SKILL.md", "active", "engineering", "high", False, None),
+    "huayan-ui-ux": (".agents/skills/huayan-ui-ux/SKILL.md", "active", "engineering", "medium", False, None),
+    "industry-suite": (".agents/skills/industry-suite/SKILL.md", "needs-review", "engineering", "medium", False, None),
+    "issue-gardener": (".agents/skills/issue-gardener/SKILL.md", "manual-only", "governance", "medium", False, None),
+    "issue-splitter": (".agents/skills/issue-splitter/SKILL.md", "redirected", "compatibility", "low", False, "planning"),
+    "issue-triage": (".agents/skills/issue-triage/SKILL.md", "redirected", "compatibility", "low", False, "atomic-task-gate"),
+    "local-validation": (".agents/skills/local-validation/SKILL.md", "redirected", "compatibility", "low", False, "validation"),
+    "owner-gate": (".agents/skills/owner-gate/SKILL.md", "active", "core", "high", False, None),
+    "planning": (".agents/skills/planning/SKILL.md", "active", "core", "medium", False, None),
+    "pr": (".agents/skills/pr/SKILL.md", "active", "core", "high", False, None),
+    "pr-narrator": (".agents/skills/pr-narrator/SKILL.md", "manual-only", "utility", "low", False, None),
+    "pr-review": (".agents/skills/pr-review/SKILL.md", "redirected", "compatibility", "low", False, "code-review"),
+    "qt-cmake-qml-debug": (".agents/skills/qt-cmake-qml-debug/SKILL.md", "active", "engineering", "high", False, None),
+    "release-executor": (".agents/skills/release-executor/SKILL.md", "restricted", "release", "critical", True, None),
+    "repo-cartographer": (".agents/skills/repo-cartographer/SKILL.md", "manual-only", "utility", "low", False, None),
+    "retrospective-bot": (".agents/skills/retrospective-bot/SKILL.md", "manual-only", "utility", "low", False, None),
+    "screen-recording": (".agents/skills/screen-recording/SKILL.md", "manual-only", "evidence", "medium", False, None),
+    "screenshot-capture": (".agents/skills/screenshot-capture/SKILL.md", "manual-only", "evidence", "medium", False, None),
+    "security-buddy": (".agents/skills/security-buddy/SKILL.md", "redirected", "compatibility", "low", False, "code-review"),
+    "spec-aligner": (".agents/skills/spec-aligner/SKILL.md", "needs-review", "governance", "high", False, None),
+    "ui-ux-pro-max": (".agents/skills/ui-ux-pro-max/SKILL.md", "redirected", "compatibility", "low", False, "huayan-ui-ux"),
+    "validation": (".agents/skills/validation/SKILL.md", "active", "core", "high", False, None),
+}
+
+#: Eight fixed scenarios for Context / Projection / Adapter smoke.
 EIGHT_SCENARIOS = [
     ("governance.agent-assets", "implement", [".agents/registry.json"]),
     ("code.cpp", "implement", ["src/domain/Test.cpp"]),
@@ -258,21 +318,26 @@ def _check_root_forbidden(reporter: Reporter, root_text: str) -> None:
                 ROOT_CONTRACT_PATH)
 
 
-def _check_migration_hosts(reporter: Reporter, root_text: str, rules_text: dict[str, str]) -> None:
-    for marker, host in MIGRATION_HOSTS.items():
-        if marker in root_text:
-            reporter.error(
-                "R006", f"specialized marker still in root, must be hosted only in Rule: {marker!r}",
-                ROOT_CONTRACT_PATH)
-        hosts = [path for path, text in rules_text.items() if marker in text]
-        if host not in hosts:
-            reporter.error("R007", f"specialized marker {marker!r} not hosted in {host}", ROOT_CONTRACT_PATH)
-        if len(hosts) != 1:
-            reporter.error(
-                "R008",
-                f"specialized marker {marker!r} hosted in {len(hosts)} Rules, must be exactly one",
-                host if hosts else ROOT_CONTRACT_PATH,
-            )
+def _check_migration_groups(reporter: Reporter, root_text: str, rules_text: dict[str, str]) -> None:
+    for group, (host, markers) in MIGRATION_GROUPS.items():
+        for marker in markers:
+            if marker in root_text:
+                reporter.error(
+                    "R006",
+                    f"[{group}] specialized marker still in root, must be hosted only in Rule: {marker!r}",
+                    ROOT_CONTRACT_PATH)
+            hosts = [path for path, text in rules_text.items() if marker in text]
+            if host not in hosts:
+                reporter.error(
+                    "R007", f"[{group}] specialized marker {marker!r} not hosted in {host}",
+                    ROOT_CONTRACT_PATH)
+            if len(hosts) != 1:
+                reporter.error(
+                    "R008",
+                    f"[{group}] specialized marker {marker!r} hosted in {len(hosts)} Rules, "
+                    f"must be exactly one",
+                    host if hosts else ROOT_CONTRACT_PATH,
+                )
 
 
 def _check_rule_identity(reporter: Reporter, registry: Registry) -> None:
@@ -335,11 +400,39 @@ def _check_scope_frozen(reporter: Reporter, registry: Registry) -> None:
             reporter.error("R026", f"{scope_id}.rules changed", ".agents/registry.json")
 
 
+def _check_phase_and_skills_frozen(reporter: Reporter, registry: Registry) -> None:
+    if registry.data.get("phase_enum") != FROZEN_PHASE_ENUM:
+        reporter.error("R032", "phase_enum changed", ".agents/registry.json")
+    skills = {s.get("id"): s for s in registry.data.get("skills", []) if isinstance(s.get("id"), str)}
+    for skill_id, (path, status, category, risk, owner_gate, replaced_by) in FROZEN_SKILLS.items():
+        entry = skills.get(skill_id)
+        if entry is None:
+            reporter.error("R033", f"frozen Skill missing from Registry: {skill_id}", ".agents/registry.json")
+            continue
+        if entry.get("path") != path:
+            reporter.error("R034", f"{skill_id}.path changed", ".agents/registry.json")
+        if entry.get("status") != status:
+            reporter.error("R035", f"{skill_id}.status changed", ".agents/registry.json")
+        if entry.get("category") != category:
+            reporter.error("R036", f"{skill_id}.category changed", ".agents/registry.json")
+        if entry.get("risk") != risk:
+            reporter.error("R037", f"{skill_id}.risk changed", ".agents/registry.json")
+        if entry.get("owner_gate") != owner_gate:
+            reporter.error("R038", f"{skill_id}.owner_gate changed", ".agents/registry.json")
+        if entry.get("replaced_by") != replaced_by:
+            reporter.error("R039", f"{skill_id}.replaced_by changed", ".agents/registry.json")
+
+
 def _check_eight_scenarios(reporter: Reporter, registry: Registry) -> None:
     for index, (route_id, phase, paths) in enumerate(EIGHT_SCENARIOS, start=1):
         try:
             context = resolve_agent_context(
                 registry, route_id=route_id, phase=phase, changed_paths=paths, include_shadow=True)
+            projection = resolve_agent_projection(
+                registry, route_id=route_id, phase=phase, changed_paths=paths, include_shadow=True)
+            adapter = render_agent_adapter(
+                registry, adapter_id=ADAPTER_ID, route_id=route_id, phase=phase,
+                changed_paths=paths, include_shadow=True)
         except (ValueError, TypeError, OSError, UnicodeError) as exc:
             reporter.error("R027", f"scenario {index} {route_id}/{phase} raised: {exc}", ".agents/registry.json")
             continue
@@ -349,6 +442,39 @@ def _check_eight_scenarios(reporter: Reporter, registry: Registry) -> None:
                 f"scenario {index} {route_id}/{phase} Context blocked: {'; '.join(context.diagnostics)}",
                 ".agents/registry.json",
             )
+        if projection.blocked:
+            reporter.error(
+                "R027",
+                f"scenario {index} {route_id}/{phase} Projection blocked: "
+                f"{'; '.join(projection.diagnostics)}",
+                ".agents/registry.json",
+            )
+        if adapter.blocked:
+            reporter.error(
+                "R027",
+                f"scenario {index} {route_id}/{phase} Adapter blocked: {'; '.join(adapter.diagnostics)}",
+                ".agents/registry.json",
+            )
+        # Adapter receipt route/phase + payload hash/bytes must match Projection.
+        receipt = adapter.receipt or {}
+        if receipt.get("route") != projection.route:
+            reporter.error(
+                "R040", f"scenario {index} {route_id}/{phase} adapter receipt route mismatch",
+                ".agents/registry.json")
+        if receipt.get("phase") != projection.phase:
+            reporter.error(
+                "R041", f"scenario {index} {route_id}/{phase} adapter receipt phase mismatch",
+                ".agents/registry.json")
+        if adapter.projection_payload_hash != projection.required_payload_text_hash:
+            reporter.error(
+                "R042",
+                f"scenario {index} {route_id}/{phase} adapter payload hash != projection metadata",
+                ".agents/registry.json")
+        if adapter.projection_payload_unique_bytes != projection.required_payload_unique_bytes:
+            reporter.error(
+                "R043",
+                f"scenario {index} {route_id}/{phase} adapter payload bytes != projection metadata",
+                ".agents/registry.json")
 
 
 def _check_no_rule_body_crossflow(reporter: Reporter, root_text: str, rules_text: dict[str, str]) -> None:
@@ -408,10 +534,11 @@ def check(root: Path) -> Reporter:
     try:
         _check_root_bytes_and_anchors(reporter, root_text)
         _check_root_forbidden(reporter, root_text)
-        _check_migration_hosts(reporter, root_text, rules_text)
+        _check_migration_groups(reporter, root_text, rules_text)
         _check_rule_identity(reporter, registry)
         _check_route_frozen(reporter, registry)
         _check_scope_frozen(reporter, registry)
+        _check_phase_and_skills_frozen(reporter, registry)
         _check_eight_scenarios(reporter, registry)
         _check_no_rule_body_crossflow(reporter, root_text, rules_text)
         _check_determinism(reporter, root_path)
