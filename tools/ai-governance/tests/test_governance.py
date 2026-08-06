@@ -163,7 +163,7 @@ VALID_TEMPLATE = """Closes #N
 
 def valid_registry() -> dict:
     return {
-        "schema_version": 2,
+        "schema_version": 3,
         "name": "test",
         "authority": {
             "root_contract": "AGENTS.md",
@@ -175,6 +175,8 @@ def valid_registry() -> dict:
         "status_values": [
             "active", "restricted", "manual-only", "redirected", "retired", "needs-review"
         ],
+        "phase_enum": ["intake", "plan", "implement", "validate", "review", "deliver", "complete"],
+        "instruction_scopes": [],
         "rules": [
             {
                 "id": "git-review",
@@ -182,6 +184,7 @@ def valid_registry() -> dict:
                 "status": "active",
                 "owner": "owner",
                 "risk": "high",
+                "conflicts_with": [],
             },
             {
                 "id": "security",
@@ -189,6 +192,7 @@ def valid_registry() -> dict:
                 "status": "active",
                 "owner": "owner",
                 "risk": "critical",
+                "conflicts_with": [],
             },
         ],
         "cross_cutting_rules": [{"id": "security", "applies_when": "all tasks"}],

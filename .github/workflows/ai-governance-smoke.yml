@@ -42,6 +42,12 @@ jobs:
         continue-on-error: true
         run: python tools/ai-governance/check_agent_assets.py --strict
 
+      - name: Check Scoped Instruction assembly and conflicts
+        id: scopes
+        if: always()
+        continue-on-error: true
+        run: python tools/ai-governance/check_agent_instruction_scopes.py
+
       - name: Check active references
         id: references
         if: always()
@@ -90,6 +96,7 @@ jobs:
           TESTS: ${{ steps.tests.outcome }}
           ENCODING: ${{ steps.encoding.outcome }}
           ASSETS: ${{ steps.assets.outcome }}
+          SCOPES: ${{ steps.scopes.outcome }}
           REFERENCES: ${{ steps.references.outcome }}
           SKILLS: ${{ steps.skills.outcome }}
           ROUTES: ${{ steps.routes.outcome }}
@@ -104,6 +111,7 @@ jobs:
             "tests=$TESTS" \
             "encoding=$ENCODING" \
             "assets=$ASSETS" \
+            "scopes=$SCOPES" \
             "references=$REFERENCES" \
             "skills=$SKILLS" \
             "routes=$ROUTES" \
