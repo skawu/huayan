@@ -286,7 +286,7 @@ topics:
     canonical: true
   - topic: product-overall-design-system-architecture
     doc_id: HY-OD-002
-    source_path: docs/zh-CN/04-系统架构/Huayan产品总体设计与系统架构设计文档.md
+    source_path: docs/zh-CN/04-系统架构/HY-OD-002/README.md
     lifecycle_code: effective
     canonical: true
     trace_links:
