@@ -3,7 +3,7 @@
 > 状态：规范  
 > 语言：中文主体  
 > 维护人：Project Owner  
-> 最后更新：2026-08-04
+> 最后更新：2026-08-06
 
 根 `AGENTS.md` 是 Huayan AI Agent 的唯一入口和最高项目执行契约。  
 `.agents/registry.json` 是任务路由、Rule/Skill 生命周期和验证 profile 的机器事实源。  
@@ -138,6 +138,8 @@ python tools/ai-governance/check_agent_projection.py
 ```
 
 边界：`show_agent_projection` 只读 stdout、不联网不安装不写文件；`check_agent_projection.py` 对真实 Registry 运行 18 项冻结矩阵并 fail-closed，已纳入 governance validation profile 与 `ai-governance-smoke.yml`。
+
+根契约薄化（AT-05）由 `tools/ai-governance/check_agent_root_contract.py` 冻结校验：根 `AGENTS.md` 体积与七类锚点、Route/Scope/Rule 冻结快照、专项约束唯一归位、八场景 Context 不阻断、以及 checker 零写入与零 bytecode。已纳入 governance validation profile 与 `ai-governance-smoke.yml`。
 
 ## 8. Core Skill Pack
 
