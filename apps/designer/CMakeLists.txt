@@ -242,18 +242,28 @@ if(HUAYAN_BUILD_TESTS)
     set(_at03_test_src "${CMAKE_CURRENT_SOURCE_DIR}/tests/qml")
 
     # QML 原语与状态矩阵（QtQuickTest）
+    # 注册并使用真实 DesignerAssetModel + QRC AssetPackageSource + DesignerAssets 单例。
     add_executable(HuayanDesignerAt03AssetsTest
         "${_at03_test_src}/tst_at03_assets.cpp"
         "${_at03_test_src}/at03_assets.qrc"
         qml/assets/assets.qrc
+        src/asset/DesignerAssetModel.cpp
+        src/asset/DesignerAssetModel.h
         ../../resources.qrc
+    )
+    target_include_directories(HuayanDesignerAt03AssetsTest PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
     )
     target_link_libraries(HuayanDesignerAt03AssetsTest PRIVATE
         Qt6::Core Qt6::Quick Qt6::Qml Qt6::QuickTest
+        hy_application
+        hy_infrastructure
     )
     add_test(NAME Designer.Assets.At03Primitives
         COMMAND HuayanDesignerAt03AssetsTest
-        WORKING_DIRECTORY "${_at03_test_src}/at03")
+        WORKING_DIRECTORY "${_at03_test_src}")
     set_tests_properties(Designer.Assets.At03Primitives PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
@@ -261,15 +271,38 @@ if(HUAYAN_BUILD_TESTS)
     add_executable(HuayanDesignerAt03Evidence
         "${_at03_test_src}/at03_evidence_main.cpp"
         qml/assets/assets.qrc
+        src/asset/DesignerAssetModel.cpp
+        src/asset/DesignerAssetModel.h
         ../../resources.qrc
+    )
+    target_include_directories(HuayanDesignerAt03Evidence PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/application/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../src/infrastructure/include
     )
     target_link_libraries(HuayanDesignerAt03Evidence PRIVATE
         Qt6::Core Qt6::Quick Qt6::Qml
+        hy_application
+        hy_infrastructure
     )
     add_test(NAME Designer.Assets.At03Evidence
         COMMAND HuayanDesignerAt03Evidence
-                "$<TARGET_FILE_DIR:HuayanDesignerAt03Evidence>"
+                "${_at03_test_src}/baselines/at03"
         WORKING_DIRECTORY "${_at03_test_src}")
+    # 记录当前 git Head 供视觉证据 manifest 溯源（配置期读取，失败则留空）。
+    find_package(Git QUIET)
+    if(NOT GIT_EXECUTABLE)
+        set(GIT_EXECUTABLE "git")
+    endif()
+    execute_process(
+        COMMAND "${GIT_EXECUTABLE}" rev-parse HEAD
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        OUTPUT_VARIABLE _at03_evidence_head
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET)
+    if(NOT _at03_evidence_head)
+        set(_at03_evidence_head "unknown")
+    endif()
     set_tests_properties(Designer.Assets.At03Evidence PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;AT03_EVIDENCE_HEAD=${_at03_evidence_head}")
 endif()

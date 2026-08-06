@@ -1,23 +1,42 @@
-#include <QGuiApplication>
 #include <QtQuickTest>
+#include <QQmlEngine>
 #include <QDir>
 #include <QByteArray>
 
+#include "asset/DesignerAssetModel.h"
+
 // AT-03 QML 原语与状态矩阵测试（QtQuickTest）。
-// 通过 qrc 导入 Huayan.Designer.Assets 模块，验证 HyIcon / HyAssetLoader /
-// HyIndustrialGlyph / HySemanticState 的导入、状态矩阵与非颜色提示。
+// 注册并使用真实 DesignerAssetModel + QRC AssetPackageSource + DesignerAssets 单例。
+// 边界：QML 不读磁盘、不解析 JSON；测试在 C++ 侧加载 qrc 包并注入单例。
 
-int main(int argc, char** argv)
-{
-    // 将 qrc 根加入 QML 导入路径，使 Huayan.Designer.Assets 模块（位于
-    // qrc:/Huayan/Designer/Assets）可被 QtQuickTest 引擎解析。
-    qputenv("QML2_IMPORT_PATH", "qrc:/");
-    QGuiApplication app(argc, argv);
-    app.setApplicationName(QStringLiteral("HuayanDesigner.At03Assets.Test"));
+static DesignerAssetModel* g_assetModel = nullptr;
 
-    // 本 Qt 6.8 的 quick_test_main 签名为
-    //   int quick_test_main(int, char**, const char* name, const char* sourceDir)
-    // name 决定扫描的测试文件名（tst_<name>.qml）；sourceDir 取当前工作目录
-    // （CMake 将 WORKING_DIRECTORY 指向 tests/qml/at03，其中含 tst_at03_assets.qml）。
-    return quick_test_main(argc, argv, "at03_assets", ".");
-}
+class At03Setup final : public QObject {
+    Q_OBJECT
+public:
+    At03Setup()
+    {
+        qputenv("QML2_IMPORT_PATH", "qrc:/");
+    }
+
+public slots:
+    void qmlEngineAvailable(QQmlEngine* engine)
+    {
+        Q_UNUSED(engine);
+        if (!g_assetModel) {
+            g_assetModel = new DesignerAssetModel();
+            const bool ok = g_assetModel->loadFromQrc(
+                QStringLiteral(":/assets/primitives/industrial-assets"));
+            if (!ok) {
+                qWarning("At03: cannot load industrial asset package: %s",
+                         g_assetModel->errorMessage().toUtf8().constData());
+            }
+            qmlRegisterSingletonInstance<DesignerAssetModel>(
+                "Huayan.Designer.Assets", 1, 0, "DesignerAssets", g_assetModel);
+        }
+    }
+};
+
+QUICK_TEST_MAIN_WITH_SETUP(at03_assets, At03Setup)
+
+#include "tst_at03_assets.moc"
