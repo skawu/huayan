@@ -1,5 +1,5 @@
 schema_version: "1.0"
-manifest_revision: "1.2"
+manifest_revision: "1.3"
 baseline: "skawu/huayan@461e7f6a67a46ae1af2cde7380b8adbde2d9552c"
 implementation_issue: "#932"
 architecture_phase_issue: "#942"
@@ -25,6 +25,7 @@ ux_baseline_remediation_issue: "#1041"
 documentation_validation_issue: "#1151"
 documentation_expression_validation_issue: "#1209"
 asset_contract_alignment_issue: "#1155"
+overall_design_followup_issue: "#1282"
 migration_mode: false
 canonical_human_source_locale: zh-CN
 machine_sources:
@@ -283,6 +284,15 @@ topics:
     source_path: docs/zh-CN/08-安全合规/依赖与许可证基线.md
     lifecycle_code: effective
     canonical: true
+  - topic: product-overall-design-system-architecture
+    doc_id: HY-OD-002
+    source_path: docs/zh-CN/04-系统架构/Huayan产品总体设计与系统架构设计文档.md
+    lifecycle_code: effective
+    canonical: true
+    trace_links:
+      - "#1209"
+      - "#1223"
+      - "#1282"
   - topic: architecture-overview
     doc_id: HY-ARCH-OVR-001
     source_path: docs/zh-CN/04-系统架构/架构说明总览.md
@@ -406,7 +416,6 @@ topics:
     trace_links:
       - "#1000"
       - "#1155"
-
   - topic: deployment-operations-overview
     doc_id: HY-OPS-OVR-001
     source_path: docs/zh-CN/09-部署运维/部署运维总览.md
