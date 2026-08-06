@@ -60,6 +60,12 @@ jobs:
         continue-on-error: true
         run: python tools/ai-governance/check_agent_projection.py
 
+      - name: Check Agent Adapter render frozen matrix
+        id: adapter_render
+        if: always()
+        continue-on-error: true
+        run: python tools/ai-governance/check_agent_adapter_render.py
+
       - name: Check active references
         id: references
         if: always()
@@ -111,6 +117,7 @@ jobs:
           SCOPES: ${{ steps.scopes.outcome }}
           CONTEXT: ${{ steps.context.outcome }}
           PROJECTION: ${{ steps.projection.outcome }}
+          ADAPTER_RENDER: ${{ steps.adapter_render.outcome }}
           REFERENCES: ${{ steps.references.outcome }}
           SKILLS: ${{ steps.skills.outcome }}
           ROUTES: ${{ steps.routes.outcome }}
@@ -128,6 +135,7 @@ jobs:
             "scopes=$SCOPES" \
             "context=$CONTEXT" \
             "projection=$PROJECTION" \
+            "adapter_render=$ADAPTER_RENDER" \
             "references=$REFERENCES" \
             "skills=$SKILLS" \
             "routes=$ROUTES" \

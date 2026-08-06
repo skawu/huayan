@@ -13,5 +13,19 @@
       "managed_marker": "HUAYAN-MANAGED: opencode-office-deliverable",
       "allow_orphan_delete": false
     }
+  ],
+  "projection_adapters": [
+    {
+      "id": "opencode-huayan-projection",
+      "tool": "opencode",
+      "canonical": false,
+      "activation": "explicit",
+      "template": ".agents/adapters/opencode/agents/huayan-projection.md.tmpl",
+      "target": ".opencode/agents/huayan-projection.md",
+      "renderer": "opencode-agent-v1",
+      "managed_marker": "HUAYAN-MANAGED: opencode-huayan-projection",
+      "required_tool_root": false,
+      "allow_unmanaged_overwrite": false
+    }
   ]
 }
