@@ -54,6 +54,12 @@ jobs:
         continue-on-error: true
         run: python tools/ai-governance/check_agent_context.py
 
+      - name: Check Agent Projection frozen matrix
+        id: projection
+        if: always()
+        continue-on-error: true
+        run: python tools/ai-governance/check_agent_projection.py
+
       - name: Check active references
         id: references
         if: always()
@@ -104,6 +110,7 @@ jobs:
           ASSETS: ${{ steps.assets.outcome }}
           SCOPES: ${{ steps.scopes.outcome }}
           CONTEXT: ${{ steps.context.outcome }}
+          PROJECTION: ${{ steps.projection.outcome }}
           REFERENCES: ${{ steps.references.outcome }}
           SKILLS: ${{ steps.skills.outcome }}
           ROUTES: ${{ steps.routes.outcome }}
@@ -120,6 +127,7 @@ jobs:
             "assets=$ASSETS" \
             "scopes=$SCOPES" \
             "context=$CONTEXT" \
+            "projection=$PROJECTION" \
             "references=$REFERENCES" \
             "skills=$SKILLS" \
             "routes=$ROUTES" \
