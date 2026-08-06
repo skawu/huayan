@@ -63,6 +63,18 @@ def _render_text(context) -> str:
         for item in context.diagnostics:
             lines.append(f"  - {item}")
     lines.append(f"root_contract: {context.root_contract}")
+    if context.root_contract_metadata is not None:
+        meta = context.root_contract_metadata
+        lines.append(
+            f"root_contract_metadata: kind={meta.kind} path={meta.path} "
+            f"bytes={meta.bytes} sha256={meta.sha256} status={meta.status}"
+        )
+    if context.registry is not None:
+        meta = context.registry
+        lines.append(
+            f"registry: kind={meta.kind} path={meta.path} "
+            f"bytes={meta.bytes} sha256={meta.sha256} status={meta.status}"
+        )
     lines.append(f"validation_profile: {context.validation_profile}")
     lines.append("changed_paths:")
     for item in context.changed_paths or ["<none>"]:
@@ -113,14 +125,21 @@ def _render_text(context) -> str:
     if not context.assets:
         lines.append("  - <none>")
     for asset in context.assets:
+        refs = ";".join(f"{r.category}@{r.origin}" for r in asset.references)
         lines.append(
             f"  - {asset.category}/{asset.id}@{asset.origin} status={asset.status} "
-            f"bytes={asset.bytes} sha256={asset.sha256} path={asset.path}"
+            f"bytes={asset.bytes} sha256={asset.sha256} path={asset.path} refs=[{refs}]"
         )
     summary = context.size_summary()
-    lines.append(f"size_summary: total_bytes={summary['total_bytes']} asset_count={summary['asset_count']}")
+    lines.append(
+        f"size_summary: total_bytes={summary['total_bytes']} "
+        f"unique_total_bytes={summary['unique_total_bytes']} "
+        f"asset_count={summary['asset_count']} unique_file_count={summary['unique_file_count']}"
+    )
     for category, size in summary["by_category_bytes"].items():
-        lines.append(f"  {category}: {size}")
+        lines.append(f"  by_category {category}: {size}")
+    for origin, size in summary["by_origin_bytes"].items():
+        lines.append(f"  by_origin {origin}: {size}")
     return "\n".join(lines) + "\n"
 
 

@@ -12,6 +12,7 @@ if str(ROOT) not in sys.path:
 from agent_governance.context import (
     resolve_agent_context,
     CATEGORY_ROOT,
+    CATEGORY_REGISTRY,
     CATEGORY_ROUTE_RULE,
     CATEGORY_CONDITIONAL_RULE,
     CATEGORY_CROSS_CUTTING,
@@ -141,6 +142,27 @@ class AgentContextTests(unittest.TestCase):
             include_shadow=include_shadow,
         )
 
+    @staticmethod
+    def _route_by_id(fx: Fixture, route_id: str) -> dict:
+        for entry in fx.registry["task_routes"]:
+            if entry.get("id") == route_id:
+                return entry
+        raise AssertionError(f"route not found: {route_id}")
+
+    @staticmethod
+    def _rule_by_id(fx: Fixture, rule_id: str) -> dict:
+        for entry in fx.registry["rules"]:
+            if entry.get("id") == rule_id:
+                return entry
+        raise AssertionError(f"rule not found: {rule_id}")
+
+    @staticmethod
+    def _skill_by_id(fx: Fixture, skill_id: str) -> dict:
+        for entry in fx.registry["skills"]:
+            if entry.get("id") == skill_id:
+                return entry
+        raise AssertionError(f"skill not found: {skill_id}")
+
     def test_text_and_json_share_same_model(self) -> None:
         ctx = self._resolve(include_shadow=True)
         data = ctx.as_dict()
@@ -209,6 +231,8 @@ class AgentContextTests(unittest.TestCase):
         by_id = {asset.id: asset for asset in ctx.assets}
         self.assertIn("root_contract", by_id)  # AGENTS.md
         self.assertEqual(by_id["root_contract"].category, CATEGORY_ROOT)
+        self.assertIn("registry", by_id)  # .agents/registry.json
+        self.assertEqual(by_id["registry"].category, CATEGORY_REGISTRY)
         git_rule = by_id["git-review"]
         self.assertEqual(git_rule.category, CATEGORY_ROUTE_RULE)
         self.assertEqual(git_rule.status, "active")
@@ -218,10 +242,35 @@ class AgentContextTests(unittest.TestCase):
         self.assertEqual(skill.category, CATEGORY_SKILL)
         # conditional rule asset present
         self.assertEqual(by_id["security"].category, CATEGORY_CONDITIONAL_RULE)
+        # conditional skill asset present (I2)
+        self.assertEqual(by_id["huayan-ui-ux"].category, CATEGORY_SKILL)
+        self.assertEqual(by_id["huayan-ui-ux"].status, "active")
         # cross-cutting asset present
         self.assertEqual(by_id["autonomous-execution"].category, CATEGORY_CROSS_CUTTING)
         # shadow scope asset
         self.assertEqual(by_id["qt-cmake-qml"].category, CATEGORY_SHADOW_SCOPE)
+
+    def test_source_metadata_registry_and_root(self) -> None:
+        ctx = self._resolve(include_shadow=True)
+        self.assertIsNotNone(ctx.registry)
+        self.assertIsNotNone(ctx.root_contract_metadata)
+        self.assertEqual(ctx.registry.kind, "registry")
+        self.assertEqual(ctx.registry.path, ".agents/registry.json")
+        self.assertGreater(ctx.registry.bytes, 0)
+        self.assertEqual(len(ctx.registry.sha256), 64)
+        self.assertEqual(ctx.root_contract_metadata.kind, "root")
+        self.assertEqual(ctx.root_contract_metadata.path, "AGENTS.md")
+        self.assertEqual(len(ctx.root_contract_metadata.sha256), 64)
+        # root/registry hashes are also surfaced in the JSON dict
+        data = ctx.as_dict()
+        self.assertEqual(data["registry"]["sha256"], ctx.registry.sha256)
+        self.assertEqual(data["root_contract_metadata"]["sha256"], ctx.root_contract_metadata.sha256)
+
+    def test_source_hash_stable_across_identical_inputs(self) -> None:
+        ctx1 = self._resolve(include_shadow=True)
+        ctx2 = self._resolve(include_shadow=True)
+        self.assertEqual(ctx1.registry.sha256, ctx2.registry.sha256)
+        self.assertEqual(ctx1.root_contract_metadata.sha256, ctx2.root_contract_metadata.sha256)
 
     def test_sources_profile_stop_conditions(self) -> None:
         ctx = self._resolve(include_shadow=True)
@@ -269,11 +318,13 @@ class AgentContextTests(unittest.TestCase):
         self.assertTrue(ctx.blocked)
         self.assertTrue(any("canonical asset" in d for d in ctx.diagnostics))
 
-    def test_size_summary_matches_asset_bytes(self) -> None:
+    def test_size_summary_matches_unique_asset_bytes(self) -> None:
         ctx = self._resolve(include_shadow=True)
         summary = ctx.size_summary()
         self.assertEqual(summary["total_bytes"], sum(a.bytes for a in ctx.assets))
+        self.assertEqual(summary["unique_total_bytes"], summary["total_bytes"])
         self.assertEqual(summary["asset_count"], len(ctx.assets))
+        self.assertEqual(summary["unique_file_count"], len(ctx.assets))
 
     def test_deterministic_ordering_and_serialization(self) -> None:
         r1 = json.dumps(self._resolve(include_shadow=True).as_dict(), sort_keys=True)
@@ -285,6 +336,119 @@ class AgentContextTests(unittest.TestCase):
         for phase in ("plan", "implement", "review"):
             ctx = self._resolve(phase=phase, include_shadow=True)
             self.assertIn("code-review", ctx.route_required_skills, phase)
+
+    # ------------------------------------------------------------------
+    # NEEDS-REWORK regression coverage (I1..I5)
+    # ------------------------------------------------------------------
+    def test_i1_registry_hash_changes_when_content_changes(self) -> None:
+        before = self._resolve(include_shadow=True).registry.sha256
+        # mutate registry content (append a rule) -> hash must change
+        self.fx.registry["rules"].append(
+            {
+                "id": "extra-rule",
+                "path": ".agents/rules/extra-rule.md",
+                "status": "active",
+                "owner": "owner",
+                "risk": "low",
+                "conflicts_with": [],
+            }
+        )
+        self.fx.write(".agents/rules/extra-rule.md", "# extra\n")
+        self.fx.save_registry()
+        self.registry = Registry.load(self.fx.root)
+        after = self._resolve(include_shadow=True).registry.sha256
+        self.assertNotEqual(before, after)
+
+    def test_i2_unknown_conditional_skill_fails_closed(self) -> None:
+        self._route_by_id(self.fx, "ui.qml")["conditional_skills"] = [
+            {"id": "no-such-skill", "when": "visual change"},
+        ]
+        self.fx.save_registry()
+        self.registry = Registry.load(self.fx.root)
+        ctx = self._resolve(include_shadow=True)
+        self.assertTrue(ctx.blocked)
+        self.assertTrue(any("unknown conditional Skill" in d for d in ctx.diagnostics))
+
+    def test_i2_missing_conditional_skill_file_fails_closed(self) -> None:
+        (self.fx.root / ".agents/skills/huayan-ui-ux/SKILL.md").unlink()
+        self.registry = Registry.load(self.fx.root)
+        ctx = self._resolve(include_shadow=True)
+        self.assertTrue(ctx.blocked)
+        self.assertTrue(any("canonical asset" in d for d in ctx.diagnostics)
+                        or any("missing" in d.lower() for d in ctx.diagnostics))
+
+    def test_i3_required_skill_invalid_status_fails_closed(self) -> None:
+        # demote the required Skill status to needs-review -> blocked
+        self._skill_by_id(self.fx, "code-review")["status"] = "needs-review"
+        self.fx.save_registry()
+        self.registry = Registry.load(self.fx.root)
+        ctx = self._resolve(include_shadow=True)
+        self.assertTrue(ctx.blocked)
+        self.assertTrue(any("status not usable" in d for d in ctx.diagnostics))
+
+    def test_i3_conditional_rule_invalid_status_fails_closed(self) -> None:
+        # demote the conditional Rule status to needs-review -> blocked
+        self._rule_by_id(self.fx, "security")["status"] = "needs-review"
+        self.fx.save_registry()
+        self.registry = Registry.load(self.fx.root)
+        ctx = self._resolve(include_shadow=True)
+        self.assertTrue(ctx.blocked)
+        self.assertTrue(any("status not usable" in d for d in ctx.diagnostics))
+
+    def test_i3_shadow_needs_review_preview_but_not_effective(self) -> None:
+        # shadow scope may preview a needs-review Rule (frozen non-effective)
+        # but it must NOT leak into declared_effective_rule_ids.
+        self._rule_by_id(self.fx, "qt-cmake-qml")["status"] = "needs-review"
+        self.fx.save_registry()
+        self.registry = Registry.load(self.fx.root)
+        ctx = self._resolve(include_shadow=True)
+        self.assertFalse(ctx.blocked)  # shadow preview is allowed
+        self.assertIn("qt-cmake-qml", ctx.shadow_scoped_rules)
+        self.assertNotIn("qt-cmake-qml", ctx.declared_effective_rule_ids())
+
+    def test_i3_shadow_retired_fails_closed(self) -> None:
+        # retired status must never be accepted as an asset, even in shadow.
+        self._rule_by_id(self.fx, "qt-cmake-qml")["status"] = "retired"
+        self.fx.save_registry()
+        self.registry = Registry.load(self.fx.root)
+        ctx = self._resolve(include_shadow=True)
+        self.assertTrue(ctx.blocked)
+        self.assertTrue(any("status not usable" in d for d in ctx.diagnostics))
+
+    def test_i4_unique_physical_file_accounting(self) -> None:
+        # qt-cmake-qml is referenced by ui.qml Route scope AND scope.qt-qml.
+        # It must appear exactly once in assets, with both references kept.
+        self.fx.registry["instruction_scopes"] = [
+            _scope("scope.qt-qml", routes=["ui.qml"], phases=["implement"],
+                   paths=["apps/**"], rules=["qt-cmake-qml"]),
+        ]
+        # add qt-cmake-qml as a ui.qml required rule so it is referenced twice.
+        self._route_by_id(self.fx, "ui.qml")["rules"] = ["git-review", "qt-cmake-qml"]
+        self.fx.save_registry()
+        self.registry = Registry.load(self.fx.root)
+        ctx = self._resolve(include_shadow=True)
+        entries = [a for a in ctx.assets if a.id == "qt-cmake-qml"]
+        self.assertEqual(len(entries), 1)
+        origins = {r.origin for r in entries[0].references}
+        self.assertIn("ui.qml", origins)
+        self.assertIn("scope.qt-qml", origins)
+        # unique volume must equal sum over unique assets
+        summary = ctx.size_summary()
+        self.assertEqual(summary["total_bytes"], sum(a.bytes for a in ctx.assets))
+        # by_origin must show both references counted for the shared file
+        self.assertIn("ui.qml", summary["by_origin_bytes"])
+        self.assertIn("scope.qt-qml", summary["by_origin_bytes"])
+
+    def test_i5_non_utf8_asset_fails_closed(self) -> None:
+        # write invalid UTF-8 bytes to a canonical Rule file (git-review.md).
+        self.fx.write_bytes(
+            ".agents/rules/git-review.md",
+            b"# git-review\n\xff\xfe broken utf8\n",
+        )
+        self.registry = Registry.load(self.fx.root)
+        ctx = self._resolve(include_shadow=True)
+        self.assertTrue(ctx.blocked)
+        self.assertTrue(any("not valid UTF-8" in d for d in ctx.diagnostics))
 
 
 if __name__ == "__main__":

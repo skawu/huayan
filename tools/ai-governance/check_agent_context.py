@@ -150,7 +150,7 @@ def _check_frozen_matrix(reporter: Reporter, registry: Registry) -> None:
             )
             break
 
-    # 10. size summary total equals the sum of listed asset bytes.
+    # 10. size summary total equals the sum of listed unique asset bytes (I4).
     ctx = resolve_agent_context(
         registry,
         route_id="ui.qml",
@@ -164,6 +164,110 @@ def _check_frozen_matrix(reporter: Reporter, registry: Registry) -> None:
         reporter.error(
             "C008",
             f"size_summary total_bytes={summary['total_bytes']} != asset bytes sum={asset_bytes}",
+            ".agents/registry.json",
+        )
+
+    # 11. I1: Registry + root contract metadata must carry stable path/bytes/sha256.
+    ctx = resolve_agent_context(
+        registry,
+        route_id="ui.qml",
+        phase="implement",
+        changed_paths=["apps/designer/qml/Test.qml"],
+        include_shadow=True,
+    )
+    if ctx.registry is None:
+        reporter.error("C009", "registry source metadata missing", ".agents/registry.json")
+    else:
+        if not ctx.registry.path or ctx.registry.bytes <= 0 or len(ctx.registry.sha256) != 64:
+            reporter.error("C009", "registry metadata incomplete", ".agents/registry.json")
+    if ctx.root_contract_metadata is None:
+        reporter.error("C010", "root contract metadata missing", ".agents/registry.json")
+    else:
+        if len(ctx.root_contract_metadata.sha256) != 64 or ctx.root_contract_metadata.bytes <= 0:
+            reporter.error("C010", "root contract metadata incomplete", ".agents/registry.json")
+
+    # 12. I1: same-input determinism already covered above (C007). Additionally
+    # ensure the registry metadata hash stays byte-stable across two resolves.
+    first_hash = ctx.registry.sha256 if ctx.registry is not None else None
+    second_ctx = resolve_agent_context(
+        registry,
+        route_id="ui.qml",
+        phase="implement",
+        changed_paths=["apps/designer/qml/Test.qml"],
+        include_shadow=True,
+    )
+    if first_hash and second_ctx.registry and second_ctx.registry.sha256 != first_hash:
+        reporter.error("C011", "registry hash unstable across identical inputs", ".agents/registry.json")
+
+    # 13. I4: unique physical file accounting. qt-cmake-qml is referenced by both
+    # the ui.qml Route (required) and the scope.qt-qml shadow preview. It must
+    # appear exactly once in assets, with both references preserved.
+    by_path: dict[str, list[str]] = {}
+    for asset in ctx.assets:
+        by_path.setdefault(asset.path, []).extend(r.origin for r in asset.references)
+    qt_cmake_entries = [asset for asset in ctx.assets if asset.id == "qt-cmake-qml"]
+    if not qt_cmake_entries:
+        reporter.error("C012", "qt-cmake-qml asset not found in ui.qml+include_shadow", ".agents/registry.json")
+    elif len(qt_cmake_entries) != 1:
+        reporter.error(
+            "C012",
+            f"qt-cmake-qml physical asset counted {len(qt_cmake_entries)} times (must be 1)",
+            ".agents/registry.json",
+        )
+    else:
+        origins = {r.origin for r in qt_cmake_entries[0].references}
+        if "ui.qml" not in origins or "scope.qt-qml" not in origins:
+            reporter.error(
+                "C013",
+                f"qt-cmake-qml must carry ui.qml + scope.qt-qml references, got {sorted(origins)}",
+                ".agents/registry.json",
+            )
+        # total_bytes must not double-count the shared file.
+        if summary["unique_total_bytes"] != summary["total_bytes"]:
+            reporter.error("C014", "unique_total_bytes must equal total_bytes", ".agents/registry.json")
+
+    # 14. I2: conditional Skill closure. ui.qml declares conditional_skills with
+    # 'huayan-ui-ux' (and others); each must resolve to a real executable Skill
+    # asset (blocked=False proves no unknown/missing conditional Skill).
+    ctx = resolve_agent_context(
+        registry,
+        route_id="ui.qml",
+        phase="implement",
+        changed_paths=["apps/designer/qml/Test.qml"],
+        include_shadow=True,
+    )
+    if ctx.blocked:
+        reporter.error(
+            "C015",
+            "conditional Skill closure blocked (unknown/missing/non-executable conditional Skill): "
+            + "; ".join(ctx.diagnostics),
+            ".agents/registry.json",
+        )
+    conditional_skill_ids = {item["id"] for item in ctx.conditional_skills}
+    if conditional_skill_ids:
+        asset_ids = {asset.id for asset in ctx.assets}
+        missing = sorted(conditional_skill_ids - asset_ids)
+        if missing:
+            reporter.error(
+                "C016",
+                f"conditional Skills missing from asset closure: {missing}",
+                ".agents/registry.json",
+            )
+
+    # 15. I3: lifecycle status gating. All assets must carry usable statuses; a
+    # positive matrix context must not block from status failures.
+    ctx = resolve_agent_context(
+        registry,
+        route_id="ui.qml",
+        phase="implement",
+        changed_paths=["apps/designer/qml/Test.qml"],
+        include_shadow=True,
+    )
+    status_block = [d for d in ctx.diagnostics if "status not usable" in d]
+    if status_block:
+        reporter.error(
+            "C017",
+            "lifecycle status fail-closed triggered: " + "; ".join(status_block),
             ".agents/registry.json",
         )
 
