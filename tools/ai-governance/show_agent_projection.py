@@ -21,6 +21,11 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+
+# I5: this CLI is read-only and must never create __pycache__ bytecode, even on
+# a clean checkout. Disable bytecode writing before importing custom modules.
+sys.dont_write_bytecode = True
+
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -108,6 +113,14 @@ def _render_text(projection) -> str:
 
 
 def main() -> int:
+    # I5: emit deterministic UTF-8 regardless of console codepage so the JSON
+    # (including `emitted_content`) is always parseable by downstream tooling.
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+        sys.stderr.reconfigure(encoding="utf-8")
+    except (AttributeError, OSError, ValueError):
+        pass  # non-reconfigurable stream; fall through to defaults.
+
     parser = argparse.ArgumentParser(
         description="Show deterministic Agent Projection (read-only, dry-run-only)"
     )
@@ -118,13 +131,15 @@ def main() -> int:
     parser.add_argument("--include-shadow", action="store_true",
                         help="surface shadow scope Rules as preview metadata (never payload)")
     parser.add_argument("--select-rule", action="append", default=None,
-                        help="explicitly select a conditional Rule/cross-cutting id (repeatable)")
+                        help="explicitly select a route conditional Rule id (repeatable)")
     parser.add_argument("--select-skill", action="append", default=None,
                         help="explicitly select a conditional Skill id (repeatable)")
     parser.add_argument("--select-cross-cutting", action="append", default=None,
                         help="explicitly select a non-always cross-cutting Rule id (repeatable)")
     parser.add_argument("--emit-content", action="store_true",
-                        help="also print the frozen payload content to stdout (dry-run, no file writes)")
+                        help="include the frozen payload content (JSON adds an "
+                             "`emitted_content` field; text appends a content section). "
+                             "Dry-run only, no file writes")
     parser.add_argument("--format", choices=("text", "json"), default="text")
     parser.add_argument("--repo-root", type=Path, default=Path.cwd())
     args = parser.parse_args()
@@ -152,18 +167,22 @@ def main() -> int:
         return 1
 
     if args.format == "json":
+        payload = projection.as_dict()
+        if args.emit_content and not projection.blocked:
+            # I5: keep the JSON a single parseable object; emitted content is an
+            # explicit field (never arbitrary trailing text).
+            payload["emitted_content"] = projection.emit_content()
         try:
-            rendered = json.dumps(projection.as_dict(), ensure_ascii=False, sort_keys=True, indent=2)
+            rendered = json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2)
         except (TypeError, ValueError) as exc:
             print(f"[ERROR] serialization failed: {exc}", file=sys.stderr)
             return 1
         sys.stdout.write(rendered + "\n")
     else:
         sys.stdout.write(_render_text(projection))
-
-    if args.emit_content and not projection.blocked:
-        sys.stdout.write("\n--- payload content ---\n")
-        sys.stdout.write(projection.emit_content())
+        if args.emit_content and not projection.blocked:
+            sys.stdout.write("\n--- payload content ---\n")
+            sys.stdout.write(projection.emit_content())
 
     return 1 if projection.blocked else 0
 

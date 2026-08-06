@@ -3,13 +3,16 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 import sys
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+import agent_governance.projection as projection
 from agent_governance.context import resolve_agent_context
 from agent_governance.projection import (
     KIND_ROOT,
@@ -19,6 +22,7 @@ from agent_governance.projection import (
     _read_payload_bytes,
 )
 from agent_governance.registry import Registry
+from agent_governance.repository import resolve_repo_path
 from tests.test_agent_context import _configure_routes, _scope
 from tests.test_governance import Fixture
 
@@ -138,15 +142,100 @@ class AgentProjectionTests(unittest.TestCase):
         p = self._resolve(route_id="ui.qml", phase="implement", changed_paths=("apps/a.qml",),
                           selected_conditional_rule_ids=["no-such-rule"])
         self.assertTrue(p.blocked)
-        self.assertTrue(any("not a current conditional candidate" in d for d in p.diagnostics))
+        self.assertTrue(
+            any("not a current rule conditional candidate" in d for d in p.diagnostics)
+        )
 
     def test_shadow_bypass_selection_fails_closed(self) -> None:
-        # qt-cmake-qml is shadow-only (scope.qt-qml) and not a conditional candidate in the fixture.
+        # qt-cmake-qml is shadow-only (scope.qt-qml) and not a conditional candidate.
+        # I2: the deny is now explicit (shadow scope membership), not incidental.
         p = self._resolve(route_id="ui.qml", phase="implement", changed_paths=("apps/a.qml",),
                           include_shadow=True,
                           selected_conditional_rule_ids=["qt-cmake-qml"])
         self.assertTrue(p.blocked)
-        self.assertTrue(any("not a current conditional candidate" in d for d in p.diagnostics))
+        self.assertTrue(
+            any("shadow scope Rule and cannot be selected" in d for d in p.diagnostics)
+            or any("not a current rule conditional candidate" in d for d in p.diagnostics)
+        )
+
+    def test_typed_selector_cannot_select_wrong_kind(self) -> None:
+        # huayan-ui-ux is a conditional Skill; --select-rule must fail closed (I1).
+        p = self._resolve(route_id="ui.qml", phase="implement", changed_paths=("apps/a.qml",),
+                          selected_conditional_rule_ids=["huayan-ui-ux"])
+        self.assertTrue(p.blocked)
+        self.assertTrue(
+            any("not a current rule conditional candidate" in d for d in p.diagnostics)
+        )
+        # And a conditional Rule cannot be selected via --select-skill.
+        p2 = self._resolve(route_id="ui.qml", phase="implement", changed_paths=("apps/a.qml",),
+                           selected_conditional_skill_ids=["security"])
+        self.assertTrue(p2.blocked)
+        self.assertTrue(
+            any("not a current skill conditional candidate" in d for d in p2.diagnostics)
+        )
+
+    def test_cross_cutting_selector_cannot_select_route_conditional_rule(self) -> None:
+        # A route conditional Rule must not be selectable through --select-cross-cutting (I1).
+        p = self._resolve(route_id="ui.qml", phase="implement", changed_paths=("apps/a.qml",),
+                          selected_cross_cutting_rule_ids=["security"])
+        self.assertTrue(p.blocked)
+        self.assertTrue(
+            any("not a current cross_cutting conditional candidate" in d for d in p.diagnostics)
+        )
+
+    def test_same_id_multi_source_retained(self) -> None:
+        # Same rule id present both as a route conditional Rule and as a
+        # non-always cross-cutting Rule must be retained under both typed keys (I1).
+        for entry in self.fx.registry["task_routes"]:
+            if entry.get("id") == "ui.qml":
+                entry["conditional_rules"] = [
+                    {"id": "git-review", "when": "route conditional"},
+                ]
+        self.fx.registry["cross_cutting_rules"] = [
+            {"id": "security", "applies_when": "all tasks"},
+            {"id": "autonomous-execution", "applies_when": "implementation"},
+            {"id": "git-review", "applies_when": "another AI assist"},
+        ]
+        self.fx.save_registry()
+        self.registry = Registry.load(self.fx.root)
+        p = self._resolve(route_id="ui.qml", phase="implement", changed_paths=("apps/a.qml",))
+        self.assertFalse(p.blocked)
+        sources = {(c.source_kind, c.id) for c in p.conditional_candidates}
+        self.assertIn(("rule", "git-review"), sources)
+        self.assertIn(("cross_cutting", "git-review"), sources)
+        # payload must still dedupe git-review to a single physical entry.
+        entries = [a for a in p.required_payload_assets if a.id == "git-review"]
+        self.assertEqual(len(entries), 1)
+
+    def test_shadow_and_conditional_rule_selection_denied(self) -> None:
+        # I2: a Rule that is BOTH a shadow scope Rule AND a route conditional
+        # candidate must be denied when selected (explicit shadow bypass red line);
+        # unselected it stays as candidate/preview metadata.
+        for entry in self.fx.registry["task_routes"]:
+            if entry.get("id") == "ui.qml":
+                entry["conditional_rules"] = [
+                    {"id": "qt-cmake-qml", "when": "some conditional"},
+                ]
+        self.fx.registry["instruction_scopes"] = [
+            _scope("scope.qt-qml", routes=["ui.qml"], phases=["implement"],
+                   paths=["apps/**"], rules=["qt-cmake-qml"]),
+        ]
+        self.fx.save_registry()
+        self.registry = Registry.load(self.fx.root)
+        # unselected: qt-cmake-qml stays a conditional candidate (not silently moved).
+        plain = self._resolve(route_id="ui.qml", phase="implement", changed_paths=("apps/a.qml",),
+                              include_shadow=True)
+        self.assertFalse(plain.blocked)
+        self.assertIn(("rule", "qt-cmake-qml"),
+                      {(c.source_kind, c.id) for c in plain.conditional_candidates})
+        # selected: explicit shadow deny must block.
+        sel = self._resolve(route_id="ui.qml", phase="implement", changed_paths=("apps/a.qml",),
+                            include_shadow=True,
+                            selected_conditional_rule_ids=["qt-cmake-qml"])
+        self.assertTrue(sel.blocked)
+        self.assertTrue(
+            any("shadow scope Rule and cannot be selected" in d for d in sel.diagnostics)
+        )
 
     def test_payload_hash_matches_emitted_content(self) -> None:
         p = self._resolve(route_id="ui.qml", phase="implement", changed_paths=("apps/a.qml",))
@@ -205,9 +294,9 @@ class AgentProjectionTests(unittest.TestCase):
                 self.assertNotIn(forbidden, asset)
         self.assertEqual(data["required_payload_text_hash"], p.required_payload_text_hash)
 
-    def test_stale_hash_fails_closed(self) -> None:
-        # Directly exercise the stale-Hash guard: a context hash that no longer
-        # matches the on-disk file must be rejected (fail-closed).
+    def test_stale_hash_guard_unit(self) -> None:
+        # Directly exercise the stale-Hash guard function: a context hash that no
+        # longer matches the on-disk file must be rejected (fail-closed).
         asset_id = "git-review"
         entry = self.fx.registry["rules"][0]  # git-review
         path = entry["path"]
@@ -226,6 +315,36 @@ class AgentProjectionTests(unittest.TestCase):
         self.assertIsNone(result)
         self.assertTrue(any("stale Hash" in d for d in diagnostics))
 
+    def test_public_resolver_stale_hash_race_fails_closed(self) -> None:
+        # I4: prove the PUBLIC chain (resolve_agent_projection) fails closed when
+        # the same canonical file changes between Context resolution and the
+        # Projection payload re-read. We patch _read_payload_bytes to append to
+        # the payload file (simulating a concurrent writer) right before the
+        # projection re-reads it, so the re-read Hash differs from the Context.
+        original_read = projection._read_payload_bytes
+
+        def racing_read(reg, context, *, asset_id, path_value, expected_sha256, diagnostics):
+            try:
+                resolved = resolve_repo_path(reg.root, path_value)
+                if resolved.is_file():
+                    with resolved.open("a", encoding="utf-8") as fh:
+                        fh.write("\n# concurrent-writer-race\n")
+            except (OSError, ValueError):
+                pass
+            return original_read(
+                reg, context, asset_id=asset_id,
+                path_value=path_value, expected_sha256=expected_sha256,
+                diagnostics=diagnostics,
+            )
+
+        with mock.patch.object(projection, "_read_payload_bytes", side_effect=racing_read):
+            p = resolve_agent_projection(
+                self.registry, route_id="ui.qml", phase="implement",
+                changed_paths=["apps/a.qml"],
+            )
+        self.assertTrue(p.blocked)
+        self.assertTrue(any("stale Hash" in d for d in p.diagnostics))
+
     def test_zero_tool_private_write(self) -> None:
         # Projection resolution must not create any files in tool-private dirs.
         markers = (
@@ -239,6 +358,40 @@ class AgentProjectionTests(unittest.TestCase):
                       selected_conditional_skill_ids=["huayan-ui-ux"])
         for marker in markers:
             self.assertFalse(marker.exists(), f"tool-private path was created: {marker}")
+
+    def test_cli_subprocess_zero_write_and_json_parseable(self) -> None:
+        # I5: run the CLI as a subprocess against a clean temp fixture with
+        # bytecode disabled; the JSON must be parseable, the emitted-content
+        # hash must match metadata, and no file may be created or modified
+        # (including no __pycache__ bytecode).
+        cli = ROOT / "show_agent_projection.py"
+
+        def snapshot(root: Path) -> dict[str, str]:
+            state: dict[str, str] = {}
+            for p in root.rglob("*"):
+                if p.is_file():
+                    state[str(p.relative_to(root))] = _sha256_bytes(p.read_bytes())
+            return state
+
+        before = snapshot(self.fx.root)
+        result = subprocess.run(
+            [sys.executable, "-B", str(cli), "--repo-root", str(self.fx.root),
+             "--route", "ui.qml", "--phase", "implement",
+             "--changed-path", "apps/a.qml",
+             "--emit-content", "--format", "json"],
+            capture_output=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", "replace"))
+        raw = result.stdout
+        data = json.loads(raw.decode("utf-8"))  # must be parseable UTF-8 JSON
+        ec = data["emitted_content"]
+        self.assertEqual(
+            hashlib.sha256(ec.encode("utf-8")).hexdigest(),
+            data["required_payload_text_hash"],
+        )
+        after = snapshot(self.fx.root)
+        self.assertEqual(before, after, "CLI must not create or modify any file")
+        self.assertFalse((self.fx.root / "__pycache__").exists())
 
     def test_always_cross_cutting_auto_and_other_not(self) -> None:
         p = self._resolve(route_id="ui.qml", phase="implement", changed_paths=("apps/a.qml",))

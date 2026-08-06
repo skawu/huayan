@@ -56,6 +56,11 @@ KIND_ROOT = "root"
 KIND_RULE = "rule"
 KIND_SKILL = "skill"
 
+#: conditional candidate source namespaces (typed selection, Issue #1292 I1).
+SOURCE_RULE = "rule"            # conditional_rules entries
+SOURCE_SKILL = "skill"          # conditional_skills entries
+SOURCE_CROSS_CUTTING = "cross_cutting"  # non-always cross-cutting Rules
+
 #: frozen concatenation groups (Section 7 of Issue #1292).
 GROUP_ROOT = 1
 GROUP_ROUTE_RULES = 2
@@ -112,6 +117,7 @@ class ConditionalCandidate:
 
     id: str
     kind: str
+    source_kind: str
     condition: str
     path: str
     status: str
@@ -123,6 +129,7 @@ class ConditionalCandidate:
         return {
             "id": self.id,
             "kind": self.kind,
+            "source_kind": self.source_kind,
             "condition": self.condition,
             "path": self.path,
             "status": self.status,
@@ -137,11 +144,13 @@ class SelectedConditional:
     """An explicitly selected conditional Rule/Skill/cross-cutting asset.
 
     Its content enters the payload (deduped by physical path). ``condition`` is
-    the candidate's when/applies_when text.
+    the candidate's when/applies_when text. ``source_kind`` records the typed
+    namespace from which it was selected (rule/skill/cross_cutting).
     """
 
     id: str
     kind: str
+    source_kind: str
     condition: str
     path: str
     status: str
@@ -153,6 +162,7 @@ class SelectedConditional:
         return {
             "id": self.id,
             "kind": self.kind,
+            "source_kind": self.source_kind,
             "condition": self.condition,
             "path": self.path,
             "status": self.status,
@@ -319,6 +329,7 @@ def _candidate_meta(
     *,
     asset_id: str,
     kind: str,
+    source_kind: str,
     condition: str,
 ) -> ConditionalCandidate | None:
     asset = _asset_by_id(context, asset_id)
@@ -327,6 +338,7 @@ def _candidate_meta(
     return ConditionalCandidate(
         id=asset_id,
         kind=kind,
+        source_kind=source_kind,
         condition=condition,
         path=asset.path,
         status=asset.status,
@@ -336,61 +348,92 @@ def _candidate_meta(
     )
 
 
-def _build_candidate_index(context: AgentContext) -> dict[str, ConditionalCandidate]:
-    """Unselected conditional candidates keyed by id.
+def _build_candidate_index(
+    context: AgentContext,
+) -> dict[tuple[str, str], ConditionalCandidate]:
+    """Typed conditional candidate namespace keyed by ``(source_kind, id)``.
 
-    Includes conditional Rules, conditional Skills and non-always cross-cutting
-    Rules. The same physical id may appear in more than one candidate source; we
-    keep the first deterministic occurrence and merge reference origins.
+    Separates conditional Rules (SOURCE_RULE), conditional Skills
+    (SOURCE_SKILL) and non-always cross-cutting Rules (SOURCE_CROSS_CUTTING).
+    A selector consumes only the namespace it is typed for, so a Rule cannot be
+    selected through --select-skill or --select-cross-cutting and a Skill cannot
+    be selected through --select-rule. The same ``id`` present in more than one
+    source is retained under each (source_kind, id) key (never silently dropped).
     """
-    candidates: dict[str, ConditionalCandidate] = {}
-    # conditional Rules
+    candidates: dict[tuple[str, str], ConditionalCandidate] = {}
+    # conditional Rules -> SOURCE_RULE
     for item in context.conditional_rules:
         rid = item.get("id", "")
         cond = item.get("when", "")
-        meta = _candidate_meta(context, asset_id=rid, kind=KIND_RULE, condition=cond)
-        if meta is not None and rid not in candidates:
-            candidates[rid] = meta
-    # conditional Skills
+        meta = _candidate_meta(
+            context, asset_id=rid, kind=KIND_RULE,
+            source_kind=SOURCE_RULE, condition=cond,
+        )
+        if meta is not None:
+            candidates[(SOURCE_RULE, rid)] = meta
+    # conditional Skills -> SOURCE_SKILL
     for item in context.conditional_skills:
         sid = item.get("id", "")
         cond = item.get("when", "")
-        meta = _candidate_meta(context, asset_id=sid, kind=KIND_SKILL, condition=cond)
-        if meta is not None and sid not in candidates:
-            candidates[sid] = meta
-    # non-always cross-cutting Rules
+        meta = _candidate_meta(
+            context, asset_id=sid, kind=KIND_SKILL,
+            source_kind=SOURCE_SKILL, condition=cond,
+        )
+        if meta is not None:
+            candidates[(SOURCE_SKILL, sid)] = meta
+    # non-always cross-cutting Rules -> SOURCE_CROSS_CUTTING
     for item in context.cross_cutting_rules:
         if item.get("applies_when") == "all tasks":
             continue
         cid = item.get("id", "")
         cond = item.get("applies_when", "")
-        meta = _candidate_meta(context, asset_id=cid, kind=KIND_RULE, condition=cond)
-        if meta is not None and cid not in candidates:
-            candidates[cid] = meta
+        meta = _candidate_meta(
+            context, asset_id=cid, kind=KIND_RULE,
+            source_kind=SOURCE_CROSS_CUTTING, condition=cond,
+        )
+        if meta is not None:
+            candidates[(SOURCE_CROSS_CUTTING, cid)] = meta
     return candidates
 
 
 def _select_conditionals(
-    candidates: dict[str, ConditionalCandidate],
+    candidates: dict[tuple[str, str], ConditionalCandidate],
     *,
+    source_kind: str,
     ids: list[str],
+    shadow_ids: set[str],
     diagnostics: list[str],
     kind_label: str,
 ) -> tuple[SelectedConditional, ...]:
-    """Validate explicit conditional selection (fail-closed) and select them."""
+    """Validate typed conditional selection (fail-closed) and select it.
+
+    Only consumes candidates under ``source_kind``. An ``id`` that is a shadow
+    scope Rule is denied explicitly (shadow bypass is not permitted regardless
+    of candidate membership). Unknown/not-applicable ids fail closed.
+    """
     selected: list[SelectedConditional] = []
     for raw in ids or []:
         if not isinstance(raw, str) or not raw:
             diagnostics.append(f"invalid {kind_label} selection id: {raw!r}")
             continue
-        cand = candidates.get(raw)
+        if raw in shadow_ids:
+            diagnostics.append(
+                f"selected {kind_label} is a shadow scope Rule and cannot be "
+                f"selected via the conditional selector: {raw}"
+            )
+            continue
+        cand = candidates.get((source_kind, raw))
         if cand is None:
-            diagnostics.append(f"selected {kind_label} not a current conditional candidate: {raw}")
+            diagnostics.append(
+                f"selected {kind_label} not a current {source_kind} "
+                f"conditional candidate: {raw}"
+            )
             continue
         selected.append(
             SelectedConditional(
                 id=cand.id,
                 kind=cand.kind,
+                source_kind=cand.source_kind,
                 condition=cand.condition,
                 path=cand.path,
                 status=cand.status,
@@ -471,20 +514,30 @@ def resolve_agent_projection(
     candidates = _build_candidate_index(context)
 
     # fail-closed selection validation.
+    # shadow scope Rule ids: selecting any of them via a conditional selector is
+    # an explicit shadow bypass and must fail closed (Issue #1292 I2).
+    shadow_ids = set(context.shadow_scoped_rules)
+
     selected_conditionals: list[SelectedConditional] = []
     selected_conditionals.extend(
         _select_conditionals(
-            candidates, ids=sel_rules, diagnostics=diagnostics, kind_label="conditional rule"
+            candidates, source_kind=SOURCE_RULE, ids=sel_rules,
+            shadow_ids=shadow_ids, diagnostics=diagnostics,
+            kind_label="conditional rule",
         )
     )
     selected_conditionals.extend(
         _select_conditionals(
-            candidates, ids=sel_skills, diagnostics=diagnostics, kind_label="conditional skill"
+            candidates, source_kind=SOURCE_SKILL, ids=sel_skills,
+            shadow_ids=shadow_ids, diagnostics=diagnostics,
+            kind_label="conditional skill",
         )
     )
     selected_conditionals.extend(
         _select_conditionals(
-            candidates, ids=sel_cross, diagnostics=diagnostics, kind_label="cross-cutting"
+            candidates, source_kind=SOURCE_CROSS_CUTTING, ids=sel_cross,
+            shadow_ids=shadow_ids, diagnostics=diagnostics,
+            kind_label="cross-cutting",
         )
     )
 
@@ -590,11 +643,12 @@ def resolve_agent_projection(
     unique_bytes = sum(asset.bytes for asset in payload_assets)
     unicode_chars = sum(len(chunk.decode("utf-8")) for chunk in payload_content)
 
-    # unselected conditional candidates (all candidates minus selected ids).
-    selected_ids = {s.id for s in selected_conditionals}
+    # unselected conditional candidates (all typed candidates minus selected
+    # (source_kind, id) entries). Deterministic order by (source_kind, id).
+    selected_keys = {(s.source_kind, s.id) for s in selected_conditionals}
     unselected_candidates = tuple(
-        cand for cand in sorted(candidates.values(), key=lambda c: c.id)
-        if cand.id not in selected_ids
+        cand for cand in sorted(candidates.values(), key=lambda c: (c.source_kind, c.id))
+        if (cand.source_kind, cand.id) not in selected_keys
     )
     shadow_previews = _build_shadow_previews(context)
 

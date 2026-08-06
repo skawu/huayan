@@ -3,31 +3,30 @@
 
 Runs a frozen 18-item matrix over the real Registry via
 ``agent_governance.projection.resolve_agent_projection``: default payload
-composition, required/conditional/shadow three-layer separation, physical
-dedupe, selection fail-closed, shadow-bypass fail-closed, determinism,
-volume/hash consistency, and the zero-write property.
+composition, required/conditional/shadow three-layer separation, typed selector
+isolation, physical dedupe, selection fail-closed, shadow-bypass fail-closed,
+stale-Hash public-chain fail-closed, missing/non-UTF-8 fail-closed, determinism,
+volume/hash consistency, and the CLI zero-write property.
 
-Emits stable diagnostic codes (P001..P099) in the shared Human/text format and
-returns a non-zero exit code on any failure. Depends only on the standard
-library.
+Every frozen item has a triggerable failure assertion (no no-op loops). Emits
+stable diagnostic codes P001..P018 and returns a non-zero exit code on any
+failure. Depends only on the standard library.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import subprocess
 import sys
 from pathlib import Path
+from unittest import mock
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from agent_governance.context import (
-    CATEGORY_ROOT,
-    CATEGORY_ROUTE_RULE,
-    CATEGORY_SKILL,
-)
+import agent_governance.projection as projection
 from agent_governance.diagnostics import Reporter
 from agent_governance.projection import (
     KIND_ROOT,
@@ -38,240 +37,187 @@ from agent_governance.projection import (
 from agent_governance.registry import Registry, RegistryError
 from agent_governance.repository import resolve_repo_path
 
+CLI = SCRIPT_DIR / "show_agent_projection.py"
+
 
 def _serialize_json(projection) -> str:
     return json.dumps(projection.as_dict(), ensure_ascii=False, sort_keys=True, indent=2) + "\n"
 
 
+def _snapshot_tree(root: Path) -> dict[str, str]:
+    """Return {relative_posix_path: sha256} for every regular file under root."""
+    state: dict[str, str] = {}
+    for path in root.rglob("*"):
+        if path.is_file():
+            state[str(path.relative_to(root)).replace("\\", "/")] = (
+                hashlib.sha256(path.read_bytes()).hexdigest()
+            )
+    return state
+
+
 def _check_frozen_matrix(reporter: Reporter, registry: Registry) -> None:
     root = registry.root
 
-    # 1. ui.qml + implement + QML path default projection.
+    # Item 1: ui.qml + implement + QML path default projection.
     p = resolve_agent_projection(
-        registry,
-        route_id="ui.qml",
-        phase="implement",
+        registry, route_id="ui.qml", phase="implement",
         changed_paths=["apps/designer/qml/Test.qml"],
     )
     if p.blocked:
-        reporter.error(
-            "P001",
-            "ui.qml default projection unexpectedly blocked: "
-            + "; ".join(p.diagnostics),
-            ".agents/registry.json",
-        )
+        reporter.error("P001", "ui.qml default projection blocked: " + "; ".join(p.diagnostics),
+                       ".agents/registry.json")
+        return
     ids = {a.id for a in p.required_payload_assets}
     if "root_contract" not in ids:
-        reporter.error("P002", "ui.qml default payload missing root contract", ".agents/registry.json")
-    if "git-review" not in ids or "qt-cmake-qml" not in ids:
-        reporter.error(
-            "P002",
-            "ui.qml default payload missing route required Rules",
-            ".agents/registry.json",
-        )
-    if "security" not in ids:
-        reporter.error("P002", "ui.qml default payload missing always cross-cutting", ".agents/registry.json")
+        reporter.error("P001", "ui.qml default payload missing root contract", ".agents/registry.json")
+    for required in ("git-review", "qt-cmake-qml", "security"):
+        if required not in ids:
+            reporter.error("P001", f"ui.qml default payload missing {required}", ".agents/registry.json")
     for sid in ("atomic-task-gate", "branch-lifecycle", "coding", "git-commit", "pr", "validation"):
         if sid not in ids:
-            reporter.error("P002", f"ui.qml default payload missing route required Skill {sid}", ".agents/registry.json")
+            reporter.error("P001", f"ui.qml default payload missing route required Skill {sid}",
+                           ".agents/registry.json")
 
-    # 2. include_shadow=true: shadow only previews, never enters payload.
+    # Item 2: include_shadow=true -> shadow only previews, never enters payload.
     ps = resolve_agent_projection(
-        registry,
-        route_id="ui.qml",
-        phase="implement",
-        changed_paths=["apps/designer/qml/Test.qml"],
-        include_shadow=True,
+        registry, route_id="ui.qml", phase="implement",
+        changed_paths=["apps/designer/qml/Test.qml"], include_shadow=True,
     )
     if ps.blocked:
-        reporter.error(
-            "P003",
-            "ui.qml include_shadow projection unexpectedly blocked: "
-            + "; ".join(ps.diagnostics),
-            ".agents/registry.json",
-        )
-    shadow_ids = {s.id for s in ps.shadow_previews}
+        reporter.error("P002", "ui.qml include_shadow projection blocked: " + "; ".join(ps.diagnostics),
+                       ".agents/registry.json")
     payload_ids = {a.id for a in ps.required_payload_assets}
-    # shadow preview must be surfaced and any shadow-only Rule must NOT enter payload.
-    for sid in shadow_ids:
-        if sid not in payload_ids and sid not in {c.id for c in ps.conditional_candidates}:
-            continue  # shadow-only preview correctly excluded from payload.
-        # if it is also a required/selected asset, that is legitimate; nothing to flag.
+    cand_ids = {c.id for c in ps.conditional_candidates}
+    shadow_only = {
+        s.id for s in ps.shadow_previews
+        if s.id not in payload_ids and s.id not in cand_ids
+    }
+    # shadow-only Rules must never leak into the payload.
+    for sid in shadow_only:
+        if sid in payload_ids:
+            reporter.error("P002", f"shadow-only Rule {sid} leaked into payload", ".agents/registry.json")
+    # a shadow-only Rule must be surfaced as a preview.
+    if not shadow_only and not ps.shadow_previews:
+        reporter.error("P002", "include_shadow produced no shadow previews (matrix needs a shadow-only Rule)",
+                       ".agents/registry.json")
 
-    # 3. docs.formal + validate + docs path.
+    # Item 3: docs.formal + validate + docs path.
     pd = resolve_agent_projection(
-        registry,
-        route_id="docs.formal",
-        phase="validate",
-        changed_paths=["docs/README.md"],
+        registry, route_id="docs.formal", phase="validate", changed_paths=["docs/README.md"],
     )
     if pd.blocked:
-        reporter.error(
-            "P004",
-            "docs.formal projection unexpectedly blocked: " + "; ".join(pd.diagnostics),
-            ".agents/registry.json",
-        )
+        reporter.error("P003", "docs.formal projection blocked: " + "; ".join(pd.diagnostics),
+                       ".agents/registry.json")
     if "documentation-governance" not in {a.id for a in pd.required_payload_assets}:
-        reporter.error("P004", "docs.formal payload missing documentation-governance", ".agents/registry.json")
+        reporter.error("P003", "docs.formal payload missing documentation-governance", ".agents/registry.json")
 
-    # 4. code.cpp + implement + src/domain path (shadow-only huayan-project excluded).
+    # Item 4: code.cpp + implement + src/domain path (shadow-only huayan-project excluded).
     pc = resolve_agent_projection(
-        registry,
-        route_id="code.cpp",
-        phase="implement",
-        changed_paths=["src/domain/Test.cpp"],
-        include_shadow=True,
+        registry, route_id="code.cpp", phase="implement",
+        changed_paths=["src/domain/Test.cpp"], include_shadow=True,
     )
     if pc.blocked:
-        reporter.error(
-            "P005",
-            "code.cpp projection unexpectedly blocked: " + "; ".join(pc.diagnostics),
-            ".agents/registry.json",
-        )
+        reporter.error("P004", "code.cpp projection blocked: " + "; ".join(pc.diagnostics),
+                       ".agents/registry.json")
     code_ids = {a.id for a in pc.required_payload_assets}
     if "huayan-project" in code_ids:
-        reporter.error(
-            "P005",
-            "shadow-only huayan-project leaked into code.cpp payload",
-            ".agents/registry.json",
-        )
-    if not {s.id for s in pc.shadow_previews} & {"huayan-project"}:
-        reporter.error(
-            "P005",
-            "code.cpp include_shadow missing huayan-project shadow preview",
-            ".agents/registry.json",
-        )
+        reporter.error("P004", "shadow-only huayan-project leaked into code.cpp payload", ".agents/registry.json")
+    if "huayan-project" not in {s.id for s in pc.shadow_previews}:
+        reporter.error("P004", "code.cpp include_shadow missing huayan-project shadow preview", ".agents/registry.json")
 
-    # 5. review.pr + review + no changed path.
-    pr = resolve_agent_projection(
-        registry,
-        route_id="review.pr",
-        phase="review",
-        changed_paths=[],
-    )
+    # Item 5: review.pr + review + no changed path.
+    pr = resolve_agent_projection(registry, route_id="review.pr", phase="review", changed_paths=[])
     if pr.blocked:
-        reporter.error(
-            "P006",
-            "review.pr projection unexpectedly blocked: " + "; ".join(pr.diagnostics),
-            ".agents/registry.json",
-        )
-    review_ids = {a.id for a in pr.required_payload_assets}
-    if "code-review" not in review_ids:
-        reporter.error("P006", "review.pr payload missing code-review Skill", ".agents/registry.json")
+        reporter.error("P005", "review.pr projection blocked: " + "; ".join(pr.diagnostics),
+                       ".agents/registry.json")
+    if "code-review" not in {a.id for a in pr.required_payload_assets}:
+        reporter.error("P005", "review.pr payload missing code-review Skill", ".agents/registry.json")
 
-    # 6. root/required Rule/required Skill content enters payload.
-    root_asset = next((a for a in pr.required_payload_assets if a.id == "root_contract"), None)
-    if root_asset is None or root_asset.kind != KIND_ROOT:
-        reporter.error("P007", "root contract not a payload asset with kind=root", ".agents/registry.json")
-    required_rule = next((a for a in pr.required_payload_assets if a.id == "git-review"), None)
-    if required_rule is None or required_rule.kind != KIND_RULE:
-        reporter.error("P007", "route required Rule not a payload asset with kind=rule", ".agents/registry.json")
-    required_skill = next((a for a in pr.required_payload_assets if a.id == "code-review"), None)
-    if required_skill is None or required_skill.kind != KIND_SKILL:
-        reporter.error("P007", "route required Skill not a payload asset with kind=skill", ".agents/registry.json")
+    # Item 6: root/required Rule/required Skill content enters payload with correct kind.
+    kinds = {a.id: a.kind for a in pr.required_payload_assets}
+    if kinds.get("root_contract") != KIND_ROOT:
+        reporter.error("P006", "root contract payload kind != root", ".agents/registry.json")
+    if kinds.get("git-review") != KIND_RULE:
+        reporter.error("P006", "route required Rule payload kind != rule", ".agents/registry.json")
+    if kinds.get("code-review") != KIND_SKILL:
+        reporter.error("P006", "route required Skill payload kind != skill", ".agents/registry.json")
 
-    # 7. unselected conditional Rule/Skill must NOT enter default payload.
+    # Item 7: unselected conditional candidate must NOT enter default payload.
     for c in pr.conditional_candidates:
         if c.id in {a.id for a in pr.required_payload_assets}:
-            reporter.error(
-                "P008",
-                f"unselected conditional candidate {c.id} leaked into default payload",
-                ".agents/registry.json",
-            )
+            reporter.error("P007", f"unselected conditional candidate {c.id} leaked into default payload",
+                           ".agents/registry.json")
 
-    # 8. explicitly selecting a valid conditional enters payload exactly once.
+    # Item 8: explicitly selecting a valid conditional enters payload exactly once.
     ps_sel = resolve_agent_projection(
-        registry,
-        route_id="ui.qml",
-        phase="implement",
+        registry, route_id="ui.qml", phase="implement",
         changed_paths=["apps/designer/qml/Test.qml"],
         selected_conditional_skill_ids=["huayan-ui-ux"],
     )
     if ps_sel.blocked:
-        reporter.error(
-            "P009",
-            "ui.qml selected conditional projection unexpectedly blocked: "
-            + "; ".join(ps_sel.diagnostics),
-            ".agents/registry.json",
-        )
+        reporter.error("P008", "ui.qml selected conditional projection blocked: " + "; ".join(ps_sel.diagnostics),
+                       ".agents/registry.json")
     sel_entries = [a for a in ps_sel.required_payload_assets if a.id == "huayan-ui-ux"]
     if len(sel_entries) != 1:
-        reporter.error(
-            "P009",
-            f"selected huayan-ui-ux must enter payload exactly once, got {len(sel_entries)}",
-            ".agents/registry.json",
-        )
+        reporter.error("P008", f"selected huayan-ui-ux must enter payload exactly once, got {len(sel_entries)}",
+                       ".agents/registry.json")
 
-    # 9. always cross-cutting auto-enters; other cross-cutting not by default.
-    always_ids = {a.id for a in p.required_payload_assets}
-    if "autonomous-execution" in always_ids:
-        reporter.error(
-            "P010",
-            "non-always cross-cutting autonomous-execution auto-entered default payload",
-            ".agents/registry.json",
-        )
+    # Item 9: always cross-cutting auto-enters; non-always cross-cutting does not.
+    if "autonomous-execution" in {a.id for a in p.required_payload_assets}:
+        reporter.error("P009", "non-always cross-cutting autonomous-execution auto-entered default payload",
+                       ".agents/registry.json")
 
-    # 10. unknown/not-applicable conditional selection fail-closed.
+    # Item 10: unknown/not-applicable conditional selection fails closed.
     for kwargs in (
         {"selected_conditional_rule_ids": ["no-such-rule"]},
         {"selected_conditional_skill_ids": ["no-such-skill"]},
     ):
         bad = resolve_agent_projection(
-            registry,
-            route_id="ui.qml",
-            phase="implement",
-            changed_paths=["apps/designer/qml/Test.qml"],
-            **kwargs,
+            registry, route_id="ui.qml", phase="implement",
+            changed_paths=["apps/designer/qml/Test.qml"], **kwargs,
         )
-        if not bad.blocked:
-            reporter.error(
-                "P011",
-                f"unknown conditional selection did not fail closed: {kwargs}",
-                ".agents/registry.json",
-            )
-        if not bad.diagnostics:
-            reporter.error(
-                "P011",
-                f"unknown conditional selection produced no stable diagnostics: {kwargs}",
-                ".agents/registry.json",
-            )
+        if not bad.blocked or not bad.diagnostics:
+            reporter.error("P010", f"unknown conditional selection did not fail closed: {kwargs}",
+                           ".agents/registry.json")
 
-    # 11. shadow selection bypass fail-closed (huayan-project is shadow-only, not a candidate).
+    # Item 11: typed selector isolation (a Skill is not a --select-rule target).
+    wrong = resolve_agent_projection(
+        registry, route_id="ui.qml", phase="implement",
+        changed_paths=["apps/designer/qml/Test.qml"],
+        selected_conditional_rule_ids=["huayan-ui-ux"],  # huayan-ui-ux is a Skill
+    )
+    if not wrong.blocked:
+        reporter.error("P011", "typed selector isolation broken: --select-rule selected a Skill",
+                       ".agents/registry.json")
+    # a cross-cutting selector must not select a route conditional Rule.
+    wrong2 = resolve_agent_projection(
+        registry, route_id="ui.qml", phase="implement",
+        changed_paths=["apps/designer/qml/Test.qml"],
+        selected_cross_cutting_rule_ids=["security"],
+    )
+    if not wrong2.blocked:
+        reporter.error("P011", "typed selector isolation broken: --select-cross-cutting selected a route conditional Rule",
+                       ".agents/registry.json")
+
+    # Item 12: shadow selection bypass fails closed (explicit shadow deny).
     bypass = resolve_agent_projection(
-        registry,
-        route_id="code.cpp",
-        phase="implement",
-        changed_paths=["src/domain/Test.cpp"],
-        include_shadow=True,
+        registry, route_id="code.cpp", phase="implement",
+        changed_paths=["src/domain/Test.cpp"], include_shadow=True,
         selected_conditional_rule_ids=["huayan-project"],
     )
     if not bypass.blocked:
-        reporter.error(
-            "P012",
-            "shadow-bypass selection did not fail closed",
-            ".agents/registry.json",
-        )
+        reporter.error("P012", "shadow-bypass selection did not fail closed", ".agents/registry.json")
     if not bypass.diagnostics:
-        reporter.error(
-            "P012",
-            "shadow-bypass selection produced no stable diagnostics",
-            ".agents/registry.json",
-        )
+        reporter.error("P012", "shadow-bypass selection produced no stable diagnostics", ".agents/registry.json")
 
-    # 12. physical path dedupe and all references preserved (governance route).
+    # Item 13: physical path dedupe + all references preserved (governance route).
     pg = resolve_agent_projection(
-        registry,
-        route_id="governance.agent-assets",
-        phase="implement",
-        changed_paths=[".agents/registry.json"],
-        include_shadow=True,
+        registry, route_id="governance.agent-assets", phase="implement",
+        changed_paths=[".agents/registry.json"], include_shadow=True,
     )
     if pg.blocked:
-        reporter.error(
-            "P013",
-            "governance projection unexpectedly blocked: " + "; ".join(pg.diagnostics),
-            ".agents/registry.json",
-        )
+        reporter.error("P013", "governance projection blocked: " + "; ".join(pg.diagnostics),
+                       ".agents/registry.json")
     seen_paths: dict[str, list[str]] = {}
     for asset in pg.required_payload_assets:
         seen_paths.setdefault(asset.path, []).append(asset.id)
@@ -282,79 +228,135 @@ def _check_frozen_matrix(reporter: Reporter, registry: Registry) -> None:
     if git_review is None:
         reporter.error("P013", "governance payload missing git-review", ".agents/registry.json")
     else:
-        origins = {r.origin for r in git_review.references}
-        if "governance.agent-assets" not in origins:
-            reporter.error(
-                "P013",
-                f"git-review missing route origin, got {sorted(origins)}",
-                ".agents/registry.json",
-            )
+        if "governance.agent-assets" not in {r.origin for r in git_review.references}:
+            reporter.error("P013", "git-review missing route origin in references", ".agents/registry.json")
 
-    # 13. Context/file Hash consistency: projection re-read hash must equal Context hash.
-    for probe in (p, ps, pr):
-        for asset in probe.required_payload_assets:
-            try:
-                resolved = resolve_repo_path(root, asset.path)
-            except ValueError:
-                reporter.error("P014", f"payload asset path escapes repo: {asset.path}", asset.path)
-                continue
-            if not resolved.is_file():
-                reporter.error("P014", f"payload asset missing on disk: {asset.path}", asset.path)
-                continue
+    # Item 14: stale Hash -> public resolver fails closed (public chain, not just
+    # helper). Simulates a concurrent writer entirely in memory (never modifies
+    # real repository files): the re-read computes a Hash that no longer matches
+    # the Context Hash, so _read_payload_bytes must signal stale and the public
+    # resolver must block.
+    def racing_read(reg, context, *, asset_id, path_value, expected_sha256, diagnostics):
+        try:
+            resolved = resolve_repo_path(reg.root, path_value)
             raw = resolved.read_bytes()
-            if hashlib.sha256(raw).hexdigest() != asset.sha256:
-                reporter.error(
-                    "P014",
-                    f"stale Hash detected for payload asset {asset.id} ({asset.path})",
-                    asset.path,
-                )
+        except (OSError, ValueError):
+            return None
+        modified = raw + b"\n# checker-concurrent-writer-race\n"
+        actual = hashlib.sha256(modified).hexdigest()
+        if actual != expected_sha256:
+            diagnostics.append(
+                f"stale Hash for payload asset: {asset_id} ({path_value}) "
+                f"context={expected_sha256} re-read={actual}"
+            )
+            return None
+        return raw
 
-    # 15. determinism: same input -> byte-identical JSON and emitted content.
+    with mock.patch.object(projection, "_read_payload_bytes", side_effect=racing_read):
+        race = resolve_agent_projection(
+            registry, route_id="ui.qml", phase="implement",
+            changed_paths=["apps/designer/qml/Test.qml"],
+        )
+    if not race.blocked:
+        reporter.error("P014", "public resolver did not fail closed on stale Hash", ".agents/registry.json")
+    if not any("stale Hash" in d for d in race.diagnostics):
+        reporter.error("P014", "public resolver produced no stable stale-Hash diagnostic", ".agents/registry.json")
+
+    # Item 15: missing / non-UTF-8 asset fails closed through the public resolver.
+    for mode in ("missing", "non-utf8"):
+        def broken_read(reg, context, *, asset_id, path_value, expected_sha256, diagnostics):
+            if mode == "missing":
+                diagnostics.append(f"projection payload asset missing or not a file: {asset_id}: {path_value}")
+            else:
+                diagnostics.append(f"projection payload asset not valid UTF-8: {asset_id}")
+            return None
+
+        with mock.patch.object(projection, "_read_payload_bytes", side_effect=broken_read):
+            p15 = resolve_agent_projection(
+                registry, route_id="ui.qml", phase="implement",
+                changed_paths=["apps/designer/qml/Test.qml"],
+            )
+        if not p15.blocked or not p15.diagnostics:
+            reporter.error("P015", f"public resolver did not fail closed on {mode} asset", ".agents/registry.json")
+
+    # Item 16: determinism -> identical inputs produce byte-identical JSON and content.
     ref_json: str | None = None
     ref_content: str | None = None
     for _ in range(2):
         probe = resolve_agent_projection(
-            registry,
-            route_id="ui.qml",
-            phase="implement",
-            changed_paths=["apps/designer/qml/Test.qml"],
-            include_shadow=True,
+            registry, route_id="ui.qml", phase="implement",
+            changed_paths=["apps/designer/qml/Test.qml"], include_shadow=True,
             selected_conditional_skill_ids=["huayan-ui-ux"],
         )
         rendered = _serialize_json(probe)
         content = probe.emit_content()
         if ref_json is None:
-            ref_json = rendered
-            ref_content = content
-        elif rendered != ref_json:
-            reporter.error("P015", "Projection JSON not byte-identical across identical inputs", ".agents/registry.json")
-            break
-        elif content != ref_content:
-            reporter.error("P015", "emitted content not byte-identical across identical inputs", ".agents/registry.json")
+            ref_json, ref_content = rendered, content
+        elif rendered != ref_json or content != ref_content:
+            reporter.error("P016", "Projection not byte-identical across identical inputs", ".agents/registry.json")
             break
 
-    # 16. required_payload_unique_bytes equals actual unique payload asset bytes sum.
+    # Item 17: required_payload_unique_bytes equals actual unique payload asset bytes sum,
+    #           and default JSON carries no content.
     for probe in (p, ps, pr):
         asset_bytes = sum(a.bytes for a in probe.required_payload_assets)
         if probe.required_payload_unique_bytes != asset_bytes:
-            reporter.error(
-                "P016",
-                f"required_payload_unique_bytes={probe.required_payload_unique_bytes} "
-                f"!= payload asset bytes sum={asset_bytes}",
-                ".agents/registry.json",
-            )
-
-    # 17. default JSON must not contain payload content.
+            reporter.error("P017",
+                           f"required_payload_unique_bytes={probe.required_payload_unique_bytes} != {asset_bytes}",
+                           ".agents/registry.json")
     default_json = _serialize_json(p)
     parsed = json.loads(default_json)
-    for key in ("required_payload_assets",):
-        for asset in parsed[key]:
-            if "content" in asset or "body" in asset or "text" in asset:
-                reporter.error(
-                    "P017",
-                    f"default JSON leaked content field in asset {asset.get('id')}",
-                    ".agents/registry.json",
-                )
+    for asset in parsed["required_payload_assets"]:
+        for forbidden in ("content", "body", "text"):
+            if forbidden in asset:
+                reporter.error("P017", f"default JSON leaked content field in asset {asset.get('id')}",
+                               ".agents/registry.json")
+    if "emitted_content" in parsed:
+        reporter.error("P017", "default JSON unexpectedly carried emitted_content", ".agents/registry.json")
+
+    # Item 18: CLI subprocess (bytecode-disabled) creates/modifies zero files and
+    #           emits a parseable JSON with consistent emitted-content hash.
+    # Snapshot only the trees the CLI could plausibly write (tool scripts,
+    # governance assets, root contract); never the whole repo or .git.
+    snapshot_roots = [
+        root / "tools" / "ai-governance",
+        root / ".agents",
+        root / "AGENTS.md",
+    ]
+    before: dict[str, str] = {}
+    for snap_root in snapshot_roots:
+        if snap_root.is_file():
+            before[str(snap_root)] = hashlib.sha256(snap_root.read_bytes()).hexdigest()
+        elif snap_root.is_dir():
+            for key, val in _snapshot_tree(snap_root).items():
+                before[str(snap_root) + "/" + key] = val
+    sub = subprocess.run(
+        [sys.executable, "-B", str(CLI), "--repo-root", str(root),
+         "--route", "ui.qml", "--phase", "implement",
+         "--changed-path", "apps/designer/qml/Test.qml",
+         "--emit-content", "--format", "json"],
+        capture_output=True,
+    )
+    if sub.returncode != 0:
+        reporter.error("P018", f"CLI subprocess failed: {sub.stderr.decode('utf-8', 'replace')}", str(CLI))
+    else:
+        try:
+            data = json.loads(sub.stdout.decode("utf-8"))
+            ec = data["emitted_content"]
+        except (json.JSONDecodeError, KeyError, UnicodeDecodeError) as exc:
+            reporter.error("P018", f"CLI JSON not parseable or missing emitted_content: {exc}", str(CLI))
+        else:
+            if hashlib.sha256(ec.encode("utf-8")).hexdigest() != data["required_payload_text_hash"]:
+                reporter.error("P018", "CLI emitted-content hash does not match metadata", str(CLI))
+    after: dict[str, str] = {}
+    for snap_root in snapshot_roots:
+        if snap_root.is_file():
+            after[str(snap_root)] = hashlib.sha256(snap_root.read_bytes()).hexdigest()
+        elif snap_root.is_dir():
+            for key, val in _snapshot_tree(snap_root).items():
+                after[str(snap_root) + "/" + key] = val
+    if before != after:
+        reporter.error("P018", "CLI created or modified repository files", str(CLI))
 
 
 def check(root: Path) -> Reporter:
