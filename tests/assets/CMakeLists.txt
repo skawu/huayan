@@ -25,7 +25,12 @@ add_test(NAME test_asset_registry_smoke COMMAND test_asset_registry_smoke)
 # 该用例只读扫描安装态资产包，并在临时目录内构造失败关闭场景。
 add_executable(test_builtin_asset_package builtin_asset_package_test.cpp)
 
-target_include_directories(test_builtin_asset_package PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(test_builtin_asset_package PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_SOURCE_DIR}/src/application/include
+    ${CMAKE_SOURCE_DIR}/src/infrastructure/include
+)
+target_link_libraries(test_builtin_asset_package PRIVATE hy_application hy_infrastructure)
 
 target_compile_features(test_builtin_asset_package PRIVATE cxx_std_20)
 
@@ -48,7 +53,9 @@ add_test(
 # 测试版/生产版两套 JSON 或包校验实现。资源字节来自内存桩，不读磁盘。
 add_executable(test_at03_asset_loading at03_asset_loading_test.cpp)
 
-target_include_directories(test_at03_asset_loading PRIVATE ${CMAKE_SOURCE_DIR}/src/infrastructure/include)
+target_include_directories(test_at03_asset_loading PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/application/include
+    ${CMAKE_SOURCE_DIR}/src/infrastructure/include)
 target_link_libraries(test_at03_asset_loading PRIVATE hy_application hy_infrastructure)
 
 target_compile_features(test_at03_asset_loading PRIVATE cxx_std_20)

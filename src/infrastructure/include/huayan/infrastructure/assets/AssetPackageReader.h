@@ -1,676 +1,559 @@
 #pragma once
 
-#include <cstdint>
-#include <cstddef>
+// 统一正式 AssetPackage 校验实现（infrastructure，唯一实现）。
+//
+// 分层（ADR-HY-012 / AT-03 最终整改）：
+//   application 拥有 DTO / 错误分类 / 查询接口 / Source 端口；
+//   infrastructure 实现 Source 与 readAssetPackage() 校验器，消费
+//   application::assets 的 DTO，返回 AssetPackageProjection。
+//
+// 本文件是生产与测试「唯一」共享的包校验实现：
+//   - test_builtin_asset_package 与 test_at03_asset_loading 均消费同一实现；
+//   - 旧 tests/assets/support/ 仅作薄转发或删除，不保留第二套解析/校验逻辑。
+//
+// 严格能力（不得退化）见 JsonReader.h / Sha256.h 与专项测试。
+
+#include <huayan/application/assets/AssetPackageQuery.h>
+#include <huayan/application/assets/AssetTypes.h>
+#include <huayan/infrastructure/assets/JsonReader.h>
+#include <huayan/infrastructure/assets/Sha256.h>
+
 #include <algorithm>
-#include <functional>
+#include <cmath>
 #include <map>
 #include <optional>
-#include <sstream>
-#include <stdexcept>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
 
-// 纯 C++20、无 Qt、无文件系统依赖的只读 AssetPackage 校验与投影实现。
-//
-// 设计边界（ADR-HY-012 / AT-03）：
-//   - 本头文件只接收「已载入内存的字节」，不主动打开磁盘或 qrc；
-//   - 资源字节由调用方（Qt qrc 适配器 / 测试内存桩）提供，保证
-//     production 与 test 消费同一套校验逻辑（单一实现，无双实现）；
-//   - 所有失败均 fail-closed：任何无法确定的情况都归类为错误并返回错误码。
-
 namespace huayan::infrastructure::assets {
 
-// ── 错误分类（fail-closed 枚举）──────────────────────────────
-enum class AssetLoadErrorCode {
-    None,
-    Missing,            // 包根、catalog 或登记资源缺失
-    Corrupt,            // 摘要损坏 / JSON 非法
-    VersionMismatch,    // 资产版本与请求版本不一致
-    DuplicateIdentity,  // 重复 id+version 身份冲突
-    Incompatible,       // 兼容性不满足
-    ReadOnlyViolation,  // 只读来源被要求写入
-    UnsupportedEntry,   // 入口 URI 不支持 / kind 未知
-};
+using huayan::application::assets::AssetAnchor;
+using huayan::application::assets::AssetKind;
+using huayan::application::assets::AssetLoadErrorCode;
+using huayan::application::assets::AssetLoadState;
+using huayan::application::assets::AssetPackageProjection;
+using huayan::application::assets::AssetPackageReadOptions;
+using huayan::application::assets::AssetPackageSource;
+using huayan::application::assets::AssetProjection;
+using huayan::application::assets::parseAssetKind;
 
-[[nodiscard]] constexpr std::string_view toString(AssetLoadErrorCode code) noexcept
+namespace detail {
+
+using json::JsonValue;
+using json::parseJson;
+
+// ── 包内相对路径规范化与安全校验 ─────────────────────────────
+// 拒绝：绝对路径、../、盘符、UNC、非法 scheme、空路径。
+[[nodiscard]] inline bool isSafeRelativePath(std::string_view rel)
 {
-    switch (code) {
-        case AssetLoadErrorCode::None:
-            return "none";
-        case AssetLoadErrorCode::Missing:
-            return "missing";
-        case AssetLoadErrorCode::Corrupt:
-            return "corrupt";
-        case AssetLoadErrorCode::VersionMismatch:
-            return "version-mismatch";
-        case AssetLoadErrorCode::DuplicateIdentity:
-            return "duplicate-identity";
-        case AssetLoadErrorCode::Incompatible:
-            return "incompatible";
-        case AssetLoadErrorCode::ReadOnlyViolation:
-            return "read-only-violation";
-        case AssetLoadErrorCode::UnsupportedEntry:
-            return "unsupported-entry";
+    if (rel.empty()) return false;
+    const std::string s{rel};
+
+    // 绝对路径 / 盘符 / UNC / 反斜杠
+    if (s.front() == '/' || s.front() == '\\') return false;
+    if (s.size() >= 2 && s[1] == ':') return false;               // C: 盘符
+    if (s.size() >= 2 && s[0] == '\\' && s[1] == '\\') return false;  // UNC
+
+    // 非法 scheme（如 qrc:/、file://、http://）
+    const std::size_t colon = s.find(':');
+    if (colon != std::string::npos) return false;
+
+    // 规范化：不允许任何段为 ".."
+    std::size_t start = 0;
+    while (start <= s.size()) {
+        std::size_t end = s.find('/', start);
+        if (end == std::string::npos) end = s.size();
+        const std::string seg = s.substr(start, end - start);
+        if (seg == "..") return false;
+        start = end + 1;
     }
-    return "unknown";
+    return true;
 }
 
-enum class AssetLoadState {
-    Unloaded,
-    Loading,
-    Ready,
-    Missing,
-    Corrupt,
-    Incompatible,
-    Error,
-};
-
-enum class AssetKind {
-    Unknown,
-    Component,
-    Kit,
-    Template,
-};
-
-[[nodiscard]] constexpr std::string_view toString(AssetKind kind) noexcept
+// 验证 digest 是否为 64 位小写十六进制
+[[nodiscard]] inline bool isLowerHex64(std::string_view s)
 {
-    switch (kind) {
-        case AssetKind::Component:
-            return "component";
-        case AssetKind::Kit:
-            return "kit";
-        case AssetKind::Template:
-            return "template";
-        case AssetKind::Unknown:
-            return "unknown";
+    if (s.size() != 64) return false;
+    for (char c : s) {
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
     }
-    return "unknown";
+    return true;
 }
 
-// 单资产只读投影（QML 消费对象的数据镜像，不含模型语义）
-struct AssetProjection {
-    std::string id;
-    std::string version;
-    AssetKind kind{AssetKind::Unknown};
-    std::string source;            // 包 id 或 "builtin"
-    bool readOnly{true};
-    bool offline{true};
-    bool compatible{true};
-    std::string compatibilityReason;
-    std::string contentDigest;     // sha256 of the asset JSON content
-    std::string designerEntryUri;  // e.g. qrc:/assets/.../comp.xxx.qml
-    std::int32_t defaultWidth{160};
-    std::int32_t defaultHeight{100};
-    AssetLoadState loadState{AssetLoadState::Unloaded};
-    AssetLoadErrorCode errorCode{AssetLoadErrorCode::None};
-    std::string errorMessage;
-    std::vector<std::string> anchors;        // 可机器枚举的连接锚点 id
-    std::vector<std::string> supportedStates; // 该资产支持的状态维度值
-};
-
-// 包级只读投影
-struct AssetPackageProjection {
-    std::string packageId;
-    std::string packageVersion;
-    std::string packageDigest;
-    bool readOnly{true};
-    bool compatible{true};
-    std::string compatibilityReason;
-    AssetLoadState loadState{AssetLoadState::Unloaded};
-    AssetLoadErrorCode errorCode{AssetLoadErrorCode::None};
-    std::string errorMessage;
-    std::map<std::string, AssetProjection> assets; // key = id|version
-};
-
-// ── 自包含 SHA-256（FIPS 180-4，纯头文件，无第三方依赖）──────
-class Sha256 final {
-public:
-    Sha256() { reset(); }
-
-    void reset()
-    {
-        h_[0] = 0x6a09e667u;
-        h_[1] = 0xbb67ae85u;
-        h_[2] = 0x3c6ef372u;
-        h_[3] = 0xa54ff53au;
-        h_[4] = 0x510e527fu;
-        h_[5] = 0x9b05688cu;
-        h_[6] = 0x1f83d9abu;
-        h_[7] = 0x5be0cd19u;
-        len_ = 0;
-        bufLen_ = 0;
-    }
-
-    void update(const std::string& data) { updateImpl(data.data(), data.size()); }
-
-    // 返回小写十六进制摘要
-    std::string finalize()
-    {
-        // 填充
-        std::uint64_t bitLen = len_ * 8;
-        pushByte(0x80);
-        while (bufLen_ != 56) {
-            pushByte(0x00);
-        }
-        for (int i = 7; i >= 0; --i) {
-            pushByte(static_cast<unsigned char>((bitLen >> (i * 8)) & 0xff));
-        }
-        std::string out;
-        out.reserve(64);
-        for (std::uint32_t w : h_) {
-            for (int i = 7; i >= 0; --i) {
-                char c = "0123456789abcdef"[(w >> (i * 4)) & 0xf];
-                out.push_back(c);
-            }
-        }
-        reset();
-        return out;
-    }
-
-    static std::string digest(const std::string& data)
-    {
-        Sha256 s;
-        s.update(data);
-        return s.finalize();
-    }
-
-private:
-    static constexpr std::uint32_t K[64] = {
-        0x428a2f98u, 0x71374491u, 0xb5c0fbcfu, 0xe9b5dba5u, 0x3956c25bu, 0x59f111f1u,
-        0x923f82a4u, 0xab1c5ed5u, 0xd807aa98u, 0x12835b01u, 0x243185beu, 0x550c7dc3u,
-        0x72be5d74u, 0x80deb1feu, 0x9bdc06a7u, 0xc19bf174u, 0xe49b69c1u, 0xefbe4786u,
-        0x0fc19dc6u, 0x240ca1ccu, 0x2de92c6fu, 0x4a7484aau, 0x5cb0a9dcu, 0x76f988dau,
-        0x983e5152u, 0xa831c66du, 0xb00327c8u, 0xbf597fc7u, 0xc6e00bf3u, 0xd5a79147u,
-        0x06ca6351u, 0x14292967u, 0x27b70a85u, 0x2e1b2138u, 0x4d2c6dfcu, 0x53380d13u,
-        0x650a7354u, 0x766a0abbu, 0x81c2c92eu, 0x92722c85u, 0xa2bfe8a1u, 0xa81a664bu,
-        0xc24b8b70u, 0xc76c51a3u, 0xd192e819u, 0xd6990624u, 0xf40e3585u, 0x106aa070u,
-        0x19a4c116u, 0x1e376c08u, 0x2748774cu, 0x34b0bcb5u, 0x391c0cb3u, 0x4ed8aa4au,
-        0x5b9cca4fu, 0x682e6ff3u, 0x748f82eeu, 0x78a5636fu, 0x84c87814u, 0x8cc70208u,
-        0x90befffau, 0xa4506cebu, 0xbef9a3f7u, 0xc67178f2u};
-
-    std::uint32_t h_[8]{};
-    unsigned char block_[64]{};
-    std::size_t bufLen_{0};
-    std::uint64_t len_{0};
-
-    static std::uint32_t rotr(std::uint32_t x, unsigned n) { return (x >> n) | (x << (32 - n)); }
-
-    void processBlock(const unsigned char* p)
-    {
-        std::uint32_t w[64];
-        for (int i = 0; i < 16; ++i) {
-            w[i] = (static_cast<std::uint32_t>(p[i * 4]) << 24)
-                 | (static_cast<std::uint32_t>(p[i * 4 + 1]) << 16)
-                 | (static_cast<std::uint32_t>(p[i * 4 + 2]) << 8)
-                 | (static_cast<std::uint32_t>(p[i * 4 + 3]));
-        }
-        for (int i = 16; i < 64; ++i) {
-            std::uint32_t s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >> 3);
-            std::uint32_t s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >> 10);
-            w[i] = w[i - 16] + s0 + w[i - 7] + s1;
-        }
-        std::uint32_t a = h_[0], b = h_[1], c = h_[2], d = h_[3];
-        std::uint32_t e = h_[4], f = h_[5], g = h_[6], hh = h_[7];
-        for (int i = 0; i < 64; ++i) {
-            std::uint32_t S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
-            std::uint32_t ch = (e & f) ^ ((~e) & g);
-            std::uint32_t t1 = hh + S1 + ch + K[i] + w[i];
-            std::uint32_t S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
-            std::uint32_t maj = (a & b) ^ (a & c) ^ (b & c);
-            std::uint32_t t2 = S0 + maj;
-            hh = g;
-            g = f;
-            f = e;
-            e = d + t1;
-            d = c;
-            c = b;
-            b = a;
-            a = t1 + t2;
-        }
-        h_[0] += a;
-        h_[1] += b;
-        h_[2] += c;
-        h_[3] += d;
-        h_[4] += e;
-        h_[5] += f;
-        h_[6] += g;
-        h_[7] += hh;
-    }
-
-    void updateImpl(const char* data, std::size_t size)
-    {
-        std::size_t i = 0;
-        while (i < size) {
-            block_[bufLen_++] = static_cast<unsigned char>(data[i++]);
-            ++len_;
-            if (bufLen_ == 64) {
-                processBlock(block_);
-                bufLen_ = 0;
-            }
-        }
-    }
-
-    void pushByte(unsigned char b)
-    {
-        block_[bufLen_++] = b;
-        ++len_;
-        if (bufLen_ == 64) {
-            processBlock(block_);
-            bufLen_ = 0;
-        }
-    }
-};
-
-// ── 校验选项 ───────────────────────────────────────────────
-struct AssetPackageReadOptions {
-    bool requireDigest{true};          // 校验资源 sha256
-    bool failOnUnlistedFile{true};     // 包内存在未登记普通文件 → 失败
-    std::string expectCompatibility{"huayan-asset-1.0"}; // 兼容性契约
-};
-
-// 资源内容提供器：调用方按需给出资源相对路径对应的内存字节。
-using ResourceBytesProvider = std::function<std::optional<std::string>(std::string_view relativePath)>;
-
-// 解析并校验一个 AssetPackage（catalog + 各资源 JSON）。
-// 纯 C++，无 Qt、无文件系统。production 与 test 共用此实现。
-[[nodiscard]] AssetPackageProjection readAssetPackage(
-    std::string_view packageId,
-    std::string_view packageVersion,
-    std::string_view catalogJson,
-    ResourceBytesProvider resourceBytes,
-    const AssetPackageReadOptions& options = {});
-
-// ─────────────────────────────────────────────────────────────
-// 实现（header-only，保持 hy_infrastructure INTERFACE 约束）
-// 自包含最小 JSON 读取器（无 rapidjson 依赖，覆盖资产包文档结构）。
-// 注意：所有 #include 已在文件顶部全局作用域完成，本命名空间内不再引入标准库。
-// ─────────────────────────────────────────────────────────────
-
-namespace huayan::infrastructure::assets::detail {
-
-class JsonError : public std::runtime_error {
-public:
-    explicit JsonError(const std::string& m) : std::runtime_error(m) {}
-};
-
-class JValue;
-using JObject = std::map<std::string, JValue>;
-using JArray = std::vector<JValue>;
-
-class JValue {
-public:
-    enum class T { Null, Bool, Number, String, Array, Object };
-    JValue() : t_(T::Null) {}
-    explicit JValue(bool b) : t_(T::Bool), b_(b) {}
-    explicit JValue(double n) : t_(T::Number), n_(n) {}
-    explicit JValue(std::string s) : t_(T::String), s_(std::move(s)) {}
-    explicit JValue(JArray a) : t_(T::Array), a_(std::move(a)) {}
-    explicit JValue(JObject o) : t_(T::Object), o_(std::move(o)) {}
-
-    T type() const { return t_; }
-    bool isObject() const { return t_ == T::Object; }
-    bool isArray() const { return t_ == T::Array; }
-    bool isString() const { return t_ == T::String; }
-    bool isNumber() const { return t_ == T::Number; }
-    bool isBool() const { return t_ == T::Bool; }
-
-    const std::string& asString() const { return s_; }
-    double asNumber() const { return n_; }
-    bool asBool() const { return b_; }
-    const JArray& asArray() const { return a_; }
-    const JObject& asObject() const { return o_; }
-
-    bool has(const std::string& k) const { return t_ == T::Object && o_.find(k) != o_.end(); }
-    const JValue& operator[](const std::string& k) const
-    {
-        static const JValue nullv;
-        if (t_ != T::Object) return nullv;
-        auto it = o_.find(k);
-        return it == o_.end() ? nullv : it->second;
-    }
-
-private:
-    T t_;
-    bool b_{false};
-    double n_{0};
-    std::string s_;
-    JArray a_;
-    JObject o_;
-};
-
-[[nodiscard]] inline JValue parseJson(std::string_view src)
+// 受控锚点方向与用途枚举
+[[nodiscard]] inline bool isDirection(std::string_view d)
 {
-    std::size_t i = 0;
-    const auto skipWs = [&]() {
-        while (i < src.size() && (src[i] == ' ' || src[i] == '\t' || src[i] == '\n' || src[i] == '\r'))
-            ++i;
-    };
-    std::function<JValue()> parseValue;
-    parseValue = [&]() -> JValue {
-        skipWs();
-        if (i >= src.size()) throw JsonError("unexpected end of json");
-        char c = src[i];
-        if (c == '{') {
-            ++i;
-            JObject obj;
-            skipWs();
-            if (i < src.size() && src[i] == '}') { ++i; return JValue(std::move(obj)); }
-            while (true) {
-                skipWs();
-                if (src[i] != '"') throw JsonError("expected object key string");
-                // key
-                ++i;
-                std::string key;
-                while (i < src.size() && src[i] != '"') {
-                    if (src[i] == '\\' && i + 1 < src.size()) { ++i; key.push_back(src[i]); }
-                    else key.push_back(src[i]);
-                    ++i;
-                }
-                if (i >= src.size()) throw JsonError("unterminated key");
-                ++i;  // closing quote
-                skipWs();
-                if (src[i] != ':') throw JsonError("expected ':'");
-                ++i;
-                JValue v = parseValue();
-                obj[key] = std::move(v);
-                skipWs();
-                if (src[i] == ',') { ++i; continue; }
-                if (src[i] == '}') { ++i; break; }
-                throw JsonError("expected ',' or '}'");
-            }
-            return JValue(std::move(obj));
-        }
-        if (c == '[') {
-            ++i;
-            JArray arr;
-            skipWs();
-            if (i < src.size() && src[i] == ']') { ++i; return JValue(std::move(arr)); }
-            while (true) {
-                arr.push_back(parseValue());
-                skipWs();
-                if (src[i] == ',') { ++i; continue; }
-                if (src[i] == ']') { ++i; break; }
-                throw JsonError("expected ',' or ']'");
-            }
-            return JValue(std::move(arr));
-        }
-        if (c == '"') {
-            ++i;
-            std::string s;
-            while (i < src.size() && src[i] != '"') {
-                if (src[i] == '\\' && i + 1 < src.size()) {
-                    ++i;
-                    char e = src[i];
-                    if (e == 'n') s.push_back('\n');
-                    else if (e == 't') s.push_back('\t');
-                    else if (e == 'r') s.push_back('\r');
-                    else if (e == 'u') {
-                        // 简化：跳过 \u 转义（资产文档不含）
-                        i += 4;
-                        s.push_back('?');
-                        continue;
-                    } else s.push_back(e);
-                } else {
-                    s.push_back(src[i]);
-                }
-                ++i;
-            }
-            if (i >= src.size()) throw JsonError("unterminated string");
-            ++i;
-            return JValue(std::move(s));
-        }
-        if (c == 't' && src.substr(i, 4) == "true") { i += 4; return JValue(true); }
-        if (c == 'f' && src.substr(i, 5) == "false") { i += 5; return JValue(false); }
-        if (c == 'n' && src.substr(i, 4) == "null") { i += 4; return JValue(); }
-        if (c == '-' || (c >= '0' && c <= '9')) {
-            std::size_t start = i;
-            while (i < src.size() && ((src[i] >= '0' && src[i] <= '9') || src[i] == '.' || src[i] == 'e'
-                                    || src[i] == 'E' || src[i] == '+' || src[i] == '-'))
-                ++i;
-            return JValue(std::stod(std::string(src.substr(start, i - start))));
-        }
-        throw JsonError(std::string("unexpected token: ") + c);
-    };
-    JValue v = parseValue();
-    skipWs();
-    if (i != src.size()) throw JsonError("trailing characters after json value");
-    return v;
+    return d == "left" || d == "right" || d == "top" || d == "bottom" || d == "center";
+}
+[[nodiscard]] inline bool isPurpose(std::string_view p)
+{
+    return p == "process" || p == "utility" || p == "signal" || p == "power" || p == "ground"
+           || p == "display";
 }
 
-[[nodiscard]] inline AssetKind parseKind(std::string_view s) noexcept
-{
-    if (s == "component") return AssetKind::Component;
-    if (s == "kit") return AssetKind::Kit;
-    if (s == "template") return AssetKind::Template;
-    return AssetKind::Unknown;
-}
+}  // namespace detail
 
-[[nodiscard]] inline AssetProjection projectAsset(const JValue& obj, std::string_view content, AssetKind forcedKind)
-{
-    AssetProjection p;
-    p.contentDigest = Sha256::digest(std::string(content));
-    p.loadState = AssetLoadState::Ready;
-    p.errorCode = AssetLoadErrorCode::None;
-    p.readOnly = true;
-    p.offline = true;
-
-    if (obj.has("id") && obj["id"].isString()) p.id = obj["id"].asString();
-    if (obj.has("version") && obj["version"].isString()) p.version = obj["version"].asString();
-    if (obj.has("designerEntryUri") && obj["designerEntryUri"].isString())
-        p.designerEntryUri = obj["designerEntryUri"].asString();
-    if (obj.has("source") && obj["source"].isString()) p.source = obj["source"].asString();
-
-    p.kind = forcedKind;
-    if (obj.has("defaultSize") && obj["defaultSize"].isObject()) {
-        const JValue& ds = obj["defaultSize"];
-        if (ds.has("width") && ds["width"].isNumber()) p.defaultWidth = static_cast<std::int32_t>(ds["width"].asNumber());
-        if (ds.has("height") && ds["height"].isNumber()) p.defaultHeight = static_cast<std::int32_t>(ds["height"].asNumber());
-    }
-    if (obj.has("anchors") && obj["anchors"].isArray()) {
-        for (const auto& a : obj["anchors"].asArray())
-            if (a.isString()) p.anchors.push_back(a.asString());
-    }
-    if (obj.has("supportedStates") && obj["supportedStates"].isArray()) {
-        for (const auto& s : obj["supportedStates"].asArray())
-            if (s.isString()) p.supportedStates.push_back(s.asString());
-    }
-    return p;
-}
-
-}  // namespace huayan::infrastructure::assets::detail
-
-// 注意：以下 readAssetPackage 定义已在文件顶部
-// `namespace huayan::infrastructure::assets {`（line 23）作用域内，
-// 不再重新打开同名命名空间，避免嵌套为 `assets::assets`。
-
+// 读取并校验一个 AssetPackage（catalog + 各资源），返回只读投影。
+// 生产（Designer QRC Source）与测试（文件系统 / 内存桩）共用本实现。
 [[nodiscard]] inline AssetPackageProjection readAssetPackage(
     std::string_view packageId,
     std::string_view packageVersion,
-    std::string_view catalogJson,
-    ResourceBytesProvider resourceBytes,
-    const AssetPackageReadOptions& options)
+    const AssetPackageSource& source,
+    const AssetPackageReadOptions& options = {})
 {
     using namespace huayan::infrastructure::assets::detail;
+
+    auto fail = [&](AssetLoadState st, AssetLoadErrorCode c, std::string msg) {
+        AssetPackageProjection p;
+        p.packageId = std::string(packageId);
+        p.packageVersion = std::string(packageVersion);
+        p.loadState = st;
+        p.errorCode = c;
+        p.errorMessage = std::move(msg);
+        return p;
+    };
+
+    // 1. package 根存在（Source 层面：catalog.json 存在）
+    if (!source.exists("catalog.json")) {
+        return fail(AssetLoadState::Missing, AssetLoadErrorCode::Missing,
+                    "missing catalog.json in package root");
+    }
+
+    // 2. 读取 catalog
+    auto catalogRaw = source.readFile("catalog.json");
+    if (!catalogRaw.has_value()) {
+        return fail(AssetLoadState::Missing, AssetLoadErrorCode::Missing,
+                    "cannot read catalog.json");
+    }
+
+    JsonValue cat;
+    try {
+        cat = parseJson(*catalogRaw);
+    } catch (const std::exception& e) {
+        return fail(AssetLoadState::Corrupt, AssetLoadErrorCode::Corrupt,
+                    std::string("catalog.json is not valid JSON: ") + e.what());
+    }
+    if (!cat.isObject()) {
+        return fail(AssetLoadState::Corrupt, AssetLoadErrorCode::Corrupt,
+                    "catalog.json is not a JSON object");
+    }
+
     AssetPackageProjection pkg;
     pkg.packageId = std::string(packageId);
     pkg.packageVersion = std::string(packageVersion);
     pkg.loadState = AssetLoadState::Ready;
     pkg.errorCode = AssetLoadErrorCode::None;
 
-    if (!resourceBytes) {
-        pkg.loadState = AssetLoadState::Error;
-        pkg.errorCode = AssetLoadErrorCode::Corrupt;
-        pkg.errorMessage = "resource provider unavailable";
-        return pkg;
+    // 3. 顶层字段：id / version / license / source / readOnly / offline
+    auto reqString = [&](const char* key) -> std::optional<std::string> {
+        const JsonValue* v = cat.find(key);
+        if (v == nullptr || !v->isString() || v->asString().empty()) return std::nullopt;
+        return v->asString();
+    };
+
+    const auto catId = reqString("id");
+    const auto catVersion = reqString("version");
+    if (!catId.has_value() || !catVersion.has_value()) {
+        return fail(AssetLoadState::Corrupt, AssetLoadErrorCode::Corrupt,
+                    "catalog.json missing 'id' or 'version'");
+    }
+    if (*catId != packageId || *catVersion != packageVersion) {
+        return fail(AssetLoadState::VersionMismatch, AssetLoadErrorCode::VersionMismatch,
+                    "catalog id/version mismatch (expected " + std::string(packageId) + "@"
+                        + std::string(packageVersion) + ", got " + *catId + "@" + *catVersion + ")");
     }
 
-    JValue cat;
-    try {
-        cat = parseJson(catalogJson);
-    } catch (const std::exception&) {
-        pkg.loadState = AssetLoadState::Corrupt;
-        pkg.errorCode = AssetLoadErrorCode::Corrupt;
-        pkg.errorMessage = "catalog.json is not valid JSON";
-        return pkg;
+    // license
+    const auto license = reqString("license");
+    if (!license.has_value()) {
+        return fail(AssetLoadState::Corrupt, AssetLoadErrorCode::Corrupt,
+                    "catalog.json missing 'license'");
     }
-    if (!cat.isObject()) {
-        pkg.loadState = AssetLoadState::Corrupt;
-        pkg.errorCode = AssetLoadErrorCode::Corrupt;
-        pkg.errorMessage = "catalog.json is not a JSON object";
-        return pkg;
+    pkg.license = *license;
+
+    // source=installation
+    const std::string sourceStr =
+        (cat.find("source") != nullptr && cat.find("source")->isString())
+            ? cat.find("source")->asString()
+            : "";
+    if (sourceStr != "installation") {
+        return fail(AssetLoadState::Corrupt, AssetLoadErrorCode::Corrupt,
+                    "catalog.json: source must be 'installation'");
     }
 
-    // 兼容性检查（支持 "string" 或 { componentSchema, kitSchema, templateSchema } 两种形态）
-    if (cat.has("compatibility")) {
-        const JValue& comp = cat["compatibility"];
-        bool compatible = true;
-        if (comp.isString()) {
-            compatible = (comp.asString() == options.expectCompatibility);
-        } else if (comp.isObject()) {
-            compatible = comp.has("componentSchema") && comp.has("kitSchema") && comp.has("templateSchema");
-        } else {
-            compatible = false;
-        }
-        if (!compatible) {
-            std::string reason = "incompatible compatibility";
-            if (comp.isString()) reason += ": " + comp.asString();
+    // readOnly=true / offline=true
+    const bool readOnly =
+        (cat.find("readOnly") != nullptr && cat.find("readOnly")->isBool())
+            ? cat.find("readOnly")->asBool()
+            : false;
+    const bool offline =
+        (cat.find("offline") != nullptr && cat.find("offline")->isBool())
+            ? cat.find("offline")->asBool()
+            : false;
+    if (!readOnly) {
+        return fail(AssetLoadState::Error, AssetLoadErrorCode::ReadOnlyViolation,
+                    "installation package must be readOnly");
+    }
+    if (!offline) {
+        return fail(AssetLoadState::Error, AssetLoadErrorCode::ReadOnlyViolation,
+                    "installation package must be offline");
+    }
+    pkg.readOnly = readOnly;
+    pkg.offline = offline;
+
+    // 4. compatibility 完整且匹配
+    const JsonValue* comp = cat.find("compatibility");
+    if (comp == nullptr || !comp->isObject() || comp->find("componentSchema") == nullptr
+        || comp->find("kitSchema") == nullptr || comp->find("templateSchema") == nullptr) {
+        return fail(AssetLoadState::Incompatible, AssetLoadErrorCode::Incompatible,
+                    "catalog.json: compatibility must include componentSchema/kitSchema/templateSchema");
+    }
+    if (!options.expectCompatibility.empty()) {
+        const JsonValue* ver = comp->find("version");
+        if (ver != nullptr && ver->isString() && ver->asString() != options.expectCompatibility) {
             pkg.compatible = false;
-            pkg.compatibilityReason = reason;
-            pkg.loadState = AssetLoadState::Incompatible;
-            pkg.errorCode = AssetLoadErrorCode::Incompatible;
-            pkg.errorMessage = pkg.compatibilityReason;
-            return pkg;
+            pkg.compatibilityReason = "incompatible compatibility: " + ver->asString();
+            return fail(AssetLoadState::Incompatible, AssetLoadErrorCode::Incompatible,
+                        pkg.compatibilityReason);
+        }
+    }
+    pkg.compatible = true;
+
+    // 5. dependencies 闭合（内置包禁止外部依赖）
+    const JsonValue* deps = cat.find("dependencies");
+    if (deps == nullptr || !deps->isArray()) {
+        return fail(AssetLoadState::Corrupt, AssetLoadErrorCode::Corrupt,
+                    "catalog.json: dependencies must be an array");
+    }
+    if (!deps->asArray().empty()) {
+        return fail(AssetLoadState::Corrupt, AssetLoadErrorCode::Corrupt,
+                    "catalog.json: unresolved package dependency (dependencies must be empty)");
+    }
+
+    // 6. resources[] 解析
+    const JsonValue* resources = cat.find("resources");
+    if (resources == nullptr || !resources->isArray() || resources->asArray().empty()) {
+        return fail(AssetLoadState::Corrupt, AssetLoadErrorCode::Corrupt,
+                    "catalog.json: resources must be a non-empty array");
+    }
+
+    struct ResourceEntry {
+        std::string path;
+        AssetKind kind{AssetKind::Unknown};
+        std::int64_t bytes{0};
+        std::string sha256;
+        std::string license;
+        std::string origin;
+        // 结构化锚点与受控状态维度（放 catalog 资源条目而非 component JSON，
+        // 保持 component.schema.json additionalProperties:false 严格合规）
+        std::vector<AssetAnchor> anchors;
+        std::vector<std::string> supportedStates;
+    };
+    std::map<std::string, ResourceEntry> entries;
+    std::set<std::string> seenPaths;
+    for (const auto& res : resources->asArray()) {
+        if (!res.isObject()) {
+            return fail(AssetLoadState::Corrupt, AssetLoadErrorCode::Corrupt,
+                        "catalog.json:resources: entry must be an object");
+        }
+        const JsonValue* pv = res.find("path");
+        if (pv == nullptr || !pv->isString() || pv->asString().empty()) {
+            return fail(AssetLoadState::Corrupt, AssetLoadErrorCode::Corrupt,
+                        "catalog.json:resources: entry missing non-empty 'path'");
+        }
+        const std::string path = pv->asString();
+        if (!isSafeRelativePath(path)) {
+            return fail(AssetLoadState::Corrupt, AssetLoadErrorCode::PathEscape,
+                        "catalog.json:resources: unsafe path '" + path + "'");
+        }
+        if (!seenPaths.insert(path).second) {
+            return fail(AssetLoadState::Corrupt, AssetLoadErrorCode::Corrupt,
+                        "catalog.json:resources: duplicate resource path '" + path + "'");
+        }
+
+        const JsonValue* kv = res.find("kind");
+        const AssetKind kind =
+            (kv != nullptr && kv->isString()) ? parseAssetKind(kv->asString()) : AssetKind::Unknown;
+        if (kind == AssetKind::Unknown) {
+            return fail(AssetLoadState::UnsupportedEntry, AssetLoadErrorCode::UnsupportedEntry,
+                        "catalog.json:resources: unknown/unsupported kind for '" + path + "'");
+        }
+
+        const JsonValue* bv = res.find("bytes");
+        if (bv == nullptr || !bv->isNumber() || bv->asNumber() < 0
+            || bv->asNumber() != std::floor(bv->asNumber())) {
+            return fail(AssetLoadState::Corrupt, AssetLoadErrorCode::Corrupt,
+                        "catalog.json:resources: 'bytes' must be a non-negative integer for '" + path
+                            + "'");
+        }
+        const auto bytes = static_cast<std::int64_t>(bv->asNumber());
+
+        const JsonValue* sv = res.find("sha256");
+        if (sv == nullptr || !sv->isString() || !isLowerHex64(sv->asString())) {
+            return fail(AssetLoadState::Corrupt, AssetLoadErrorCode::Corrupt,
+                        "catalog.json:resources: 'sha256' must be 64 lowercase hex for '" + path
+                            + "'");
+        }
+
+        ResourceEntry e;
+        e.path = path;
+        e.kind = kind;
+        e.bytes = bytes;
+        e.sha256 = sv->asString();
+        if (options.requireLicense) {
+            const JsonValue* lv = res.find("license");
+            const JsonValue* ov = res.find("origin");
+            if (lv == nullptr || !lv->isString() || lv->asString().empty()) {
+                return fail(AssetLoadState::Corrupt, AssetLoadErrorCode::Corrupt,
+                            "catalog.json:resources: missing 'license' for '" + path + "'");
+            }
+            if (ov == nullptr || !ov->isString() || ov->asString().empty()) {
+                return fail(AssetLoadState::Corrupt, AssetLoadErrorCode::Corrupt,
+                            "catalog.json:resources: missing 'origin' for '" + path + "'");
+            }
+            e.license = lv->asString();
+            e.origin = ov->asString();
+        }
+
+        // 结构化锚点（catalog 资源条目，保持 component JSON 严格合规）
+        const JsonValue* anchors = res.find("anchors");
+        if (anchors != nullptr && anchors->isArray()) {
+            std::set<std::string> names;
+            for (const auto& a : anchors->asArray()) {
+                if (!a.isObject()) continue;
+                const JsonValue* nv = a.find("name");
+                const JsonValue* xv = a.find("x");
+                const JsonValue* yv = a.find("y");
+                const JsonValue* dv = a.find("direction");
+                const JsonValue* pv2 = a.find("purpose");
+                if (nv == nullptr || !nv->isString() || nv->asString().empty()) continue;
+                if (xv == nullptr || !xv->isNumber() || yv == nullptr || !yv->isNumber()) continue;
+                const double x = xv->asNumber();
+                const double y = yv->asNumber();
+                if (x < 0.0 || x > 1.0 || y < 0.0 || y > 1.0) continue;
+                const std::string dir = dv != nullptr && dv->isString() ? dv->asString() : "";
+                const std::string purpose = pv2 != nullptr && pv2->isString() ? pv2->asString() : "";
+                if (!isDirection(dir) || !isPurpose(purpose)) continue;
+                if (!names.insert(nv->asString()).second) continue;  // 名称唯一
+                AssetAnchor anchor;
+                anchor.name = nv->asString();
+                anchor.x = x;
+                anchor.y = y;
+                anchor.direction = dir;
+                anchor.purpose = purpose;
+                e.anchors.push_back(std::move(anchor));
+            }
+        }
+
+        // 受控状态维度
+        const JsonValue* states = res.find("supportedStates");
+        if (states != nullptr && states->isArray()) {
+            for (const auto& s : states->asArray()) {
+                if (s.isString() && !s.asString().empty()) e.supportedStates.push_back(s.asString());
+            }
+        }
+
+        entries.emplace(path, std::move(e));
+    }
+
+    // 6b. failOnUnlistedFile：包内全部普通文件必须登记（catalog.json / README.md 豁免）
+    if (options.failOnUnlistedFile) {
+        std::set<std::string> onDisk;
+        for (const auto& f : source.listFiles()) {
+            if (f == "catalog.json" || f == "README.md") continue;
+            onDisk.insert(f);
+        }
+        std::set<std::string> declared;
+        for (const auto& [p, e] : entries) {
+            (void)e;
+            declared.insert(p);
+        }
+        if (onDisk != declared) {
+            std::string missing;
+            for (const auto& f : onDisk) {
+                if (declared.find(f) == declared.end()) {
+                    if (!missing.empty()) missing += ", ";
+                    missing += f;
+                }
+            }
+            std::string unlisted;
+            for (const auto& p : declared) {
+                if (onDisk.find(p) == onDisk.end()) {
+                    if (!unlisted.empty()) unlisted += ", ";
+                    unlisted += p;
+                }
+            }
+            return fail(AssetLoadState::Corrupt, AssetLoadErrorCode::Corrupt,
+                        "catalog.json: resource inventory mismatch between catalog and package files"
+                            + (missing.empty() ? "" : " (unlisted: " + missing + ")")
+                            + (unlisted.empty() ? "" : " (missing: " + unlisted + ")"));
         }
     }
 
-    if (cat.has("readOnly") && cat["readOnly"].isBool())
-        pkg.readOnly = cat["readOnly"].asBool();
+    // 7. 逐资源加载、校验字节、摘要、JSON 合法性，构造投影
+    std::map<std::string, AssetProjection> assetMap;
+    std::map<std::string, std::string> identityDigests;  // id|version -> digest
+    Sha256 packageHasher;
 
-    // 只读违规：安装态来源必须只读
-    std::string source = "installation";
-    if (cat.has("source") && cat["source"].isString()) source = cat["source"].asString();
-    if (source == "installation" && !pkg.readOnly) {
-        pkg.loadState = AssetLoadState::Error;
-        pkg.errorCode = AssetLoadErrorCode::ReadOnlyViolation;
-        pkg.errorMessage = "installation package must be read-only";
-        return pkg;
-    }
-
-    if (!cat.has("resources") || !cat["resources"].isArray()) {
-        pkg.loadState = AssetLoadState::Corrupt;
-        pkg.errorCode = AssetLoadErrorCode::Corrupt;
-        pkg.errorMessage = "catalog.json missing 'resources' array";
-        return pkg;
-    }
-
-    std::map<std::string, std::string> registered;
-    for (const auto& res : cat["resources"].asArray()) {
-        if (!res.isObject()) continue;
-        std::string rel;
-        if (res.has("path") && res["path"].isString()) rel = res["path"].asString();
-        if (rel.empty()) {
-            pkg.loadState = AssetLoadState::Corrupt;
-            pkg.errorCode = AssetLoadErrorCode::Corrupt;
-            pkg.errorMessage = "resource entry missing 'path'";
-            return pkg;
-        }
-        registered[rel] = "";
-    }
-
-    std::map<std::string, std::string> loadedContents;
-    for (auto& [rel, _] : registered) {
-        auto bytes = resourceBytes(rel);
+    for (const auto& [path, e] : entries) {
+        auto bytes = source.readFile(path);
         if (!bytes.has_value()) {
-            pkg.loadState = AssetLoadState::Missing;
-            pkg.errorCode = AssetLoadErrorCode::Missing;
-            pkg.errorMessage = "missing package resource: " + rel;
-            return pkg;
+            return fail(AssetLoadState::Missing, AssetLoadErrorCode::Missing,
+                        "missing package resource: " + path);
         }
-        loadedContents[rel] = std::move(*bytes);
-    }
+        // 先校验内容摘要（内容篡改优先于字节数），再校验字节数。
+        const std::string contentDigest = Sha256::hexDigestOf(*bytes);
+        if (options.requireDigest && contentDigest != e.sha256) {
+            return fail(AssetLoadState::Corrupt, AssetLoadErrorCode::Corrupt,
+                        "content digest mismatch for " + path);
+        }
+        if (static_cast<std::int64_t>(bytes->size()) != e.bytes) {
+            return fail(AssetLoadState::Corrupt, AssetLoadErrorCode::Corrupt,
+                        "catalog.json:resources: byte-size mismatch for " + path + " (declared "
+                            + std::to_string(e.bytes) + ", actual " + std::to_string(bytes->size())
+                            + ")");
+        }
 
-    std::map<std::string, std::string> seenIdentities;
-    const JArray& resourceList = cat["resources"].asArray();
-    for (const auto& res : resourceList) {
-        std::string rel;
-        if (res.has("path") && res["path"].isString()) rel = res["path"].asString();
-        auto cit = loadedContents.find(rel);
-        if (cit == loadedContents.end()) continue;
-        const std::string& content = cit->second;
+        packageHasher.update(path);
+        packageHasher.update(std::string{"\0", 1});
+        packageHasher.update(contentDigest);
+        packageHasher.update(std::string{"\n"});
 
-        JValue doc;
-        try {
-            doc = parseJson(content);
-        } catch (const std::exception&) {
+        const bool isDefinition = (e.kind == AssetKind::Component || e.kind == AssetKind::Kit
+                                   || e.kind == AssetKind::Template);
+        if (!isDefinition) {
+            // resource（QML/SVG/PNG）：不解析 JSON，直接登记
             AssetProjection p;
-            p.loadState = AssetLoadState::Corrupt;
-            p.errorCode = AssetLoadErrorCode::Corrupt;
-            p.errorMessage = "resource content is not valid JSON: " + rel;
-            pkg.assets[rel] = std::move(p);
-            pkg.loadState = AssetLoadState::Corrupt;
-            pkg.errorCode = AssetLoadErrorCode::Corrupt;
-            pkg.errorMessage = p.errorMessage;
-            return pkg;
+            p.id = path;
+            p.version = std::string(packageVersion);
+            p.kind = e.kind;
+            p.readOnly = true;
+            p.offline = true;
+            p.compatible = true;
+            p.contentDigest = contentDigest;
+            p.loadState = AssetLoadState::Ready;
+            p.errorCode = AssetLoadErrorCode::None;
+            assetMap[path] = std::move(p);
+            continue;
+        }
+
+        JsonValue doc;
+        try {
+            doc = parseJson(*bytes);
+        } catch (const std::exception& ex) {
+            return fail(AssetLoadState::Corrupt, AssetLoadErrorCode::Corrupt,
+                        path + ": " + ex.what());
         }
         if (!doc.isObject()) {
-            pkg.loadState = AssetLoadState::Corrupt;
-            pkg.errorCode = AssetLoadErrorCode::Corrupt;
-            pkg.errorMessage = "resource not a JSON object: " + rel;
-            return pkg;
+            return fail(AssetLoadState::Corrupt, AssetLoadErrorCode::Corrupt,
+                        path + ": top-level JSON value must be an object");
         }
 
-        AssetKind kind = AssetKind::Unknown;
-        if (res.has("kind") && res["kind"].isString()) kind = parseKind(res["kind"].asString());
-        if (kind == AssetKind::Unknown && doc.has("kind") && doc["kind"].isString())
-            kind = parseKind(doc["kind"].asString());
-        if (kind == AssetKind::Unknown) {
-            pkg.loadState = AssetLoadState::Error;
-            pkg.errorCode = AssetLoadErrorCode::UnsupportedEntry;
-            pkg.errorMessage = "unsupported asset kind in: " + rel;
-            return pkg;
+        AssetProjection p;
+        p.kind = e.kind;
+        p.contentDigest = contentDigest;
+        p.readOnly = true;
+        p.offline = true;
+        p.compatible = true;
+        p.loadState = AssetLoadState::Ready;
+        p.errorCode = AssetLoadErrorCode::None;
+
+        auto needStr = [&](const char* key, std::string* out) -> bool {
+            const JsonValue* v = doc.find(key);
+            if (v == nullptr || !v->isString() || v->asString().empty()) return false;
+            *out = v->asString();
+            return true;
+        };
+        if (!needStr("id", &p.id) || !needStr("version", &p.version)) {
+            return fail(AssetLoadState::Corrupt, AssetLoadErrorCode::Corrupt,
+                        path + ": asset definition missing 'id'/'version'");
         }
 
-        AssetProjection p = projectAsset(doc, content, kind);
-
-        if (options.requireDigest && res.has("sha256") && res["sha256"].isString()) {
-            std::string expect = res["sha256"].asString();
-            if (!expect.empty() && p.contentDigest != expect) {
-                p.loadState = AssetLoadState::Corrupt;
-                p.errorCode = AssetLoadErrorCode::Corrupt;
-                p.errorMessage = "content digest mismatch: " + rel;
-                pkg.assets[rel] = p;
-                pkg.loadState = AssetLoadState::Corrupt;
-                pkg.errorCode = AssetLoadErrorCode::Corrupt;
-                pkg.errorMessage = p.errorMessage;
-                return pkg;
+        // 仅 Component 需要 type/category/runtimeEntryUri（符合 component.schema.json）
+        if (e.kind == AssetKind::Component) {
+            if (!needStr("type", &p.type) || !needStr("category", &p.category)
+                || !needStr("runtimeEntryUri", &p.runtimeEntryUri)) {
+                return fail(AssetLoadState::Corrupt, AssetLoadErrorCode::Corrupt,
+                            path + ": component missing required type/category/runtimeEntryUri");
+            }
+        } else {
+            // Kit/Template 不得携带 Component 专属字段（type/category/runtimeEntryUri），
+            // 用于捕获「resource kind 与内容不一致」。
+            if (doc.find("type") != nullptr || doc.find("category") != nullptr
+                || doc.find("runtimeEntryUri") != nullptr) {
+                return fail(AssetLoadState::Corrupt, AssetLoadErrorCode::Corrupt,
+                            path + ": resource kind mismatch (declared "
+                                + std::string(huayan::application::assets::toString(e.kind).data())
+                                + " but JSON carries component-only fields)");
             }
         }
 
-        std::string identity = p.id + "|" + p.version;
-        auto dup = seenIdentities.find(identity);
-        if (dup != seenIdentities.end()) {
-            if (dup->second != p.contentDigest) {
-                p.errorCode = AssetLoadErrorCode::DuplicateIdentity;
-                p.errorMessage = "conflicting content for duplicate asset identity: " + identity;
-                pkg.assets[rel] = p;
-                pkg.loadState = AssetLoadState::Error;
-                pkg.errorCode = AssetLoadErrorCode::DuplicateIdentity;
-                pkg.errorMessage = p.errorMessage;
-                return pkg;
+        // designerEntryUri：Component 必填；scheme 仅允许受控 qrc:/。
+        // 若入口指向本包前缀（qrc:/assets/primitives/industrial-assets/），
+        // 必须指向同包已登记且为 resource kind 的条目；
+        // 指向共享 Designer/Runtime 基础设施（qrc:/designer/... 等）的受控
+        // 入口仅校验 scheme，作为包外受控共享入口接受。
+        if (e.kind == AssetKind::Component) {
+            if (!needStr("designerEntryUri", &p.designerEntryUri)) {
+                return fail(AssetLoadState::Corrupt, AssetLoadErrorCode::Corrupt,
+                            path + ": component missing designerEntryUri");
             }
-            p.errorCode = AssetLoadErrorCode::DuplicateIdentity;
-            p.errorMessage = "duplicate asset identity: " + identity;
+            if (p.designerEntryUri.rfind("qrc:/", 0) != 0) {
+                return fail(AssetLoadState::UnsupportedEntry, AssetLoadErrorCode::UnsupportedEntry,
+                            path + ": designerEntryUri must use qrc:/ scheme");
+            }
+            // 包前缀（qrc 全路径）。catalog 资源 path 为包内相对路径，
+            // 因此把 qrc 全路径中该前缀去掉后得到包内相对路径再匹配登记条目。
+            constexpr std::string_view kPackagePrefix = "qrc:/assets/primitives/industrial-assets/";
+            if (p.designerEntryUri.rfind(kPackagePrefix.data(), 0, kPackagePrefix.size()) == 0) {
+                std::string entryRel = p.designerEntryUri.substr(kPackagePrefix.size());
+                while (!entryRel.empty() && entryRel.front() == '/') entryRel.erase(entryRel.begin());
+                auto it = entries.find(entryRel);
+                if (it == entries.end()) {
+                    return fail(AssetLoadState::Error, AssetLoadErrorCode::InvalidEntry,
+                                path + ": designerEntryUri not registered: " + p.designerEntryUri);
+                }
+                if (it->second.kind != AssetKind::Resource) {
+                    return fail(AssetLoadState::Error, AssetLoadErrorCode::InvalidEntry,
+                                path + ": designerEntryUri must point to a resource-kind entry: "
+                                    + p.designerEntryUri);
+                }
+            }
+        } else {
+            p.designerEntryUri = "qrc:/" + path;
         }
-        seenIdentities[identity] = p.contentDigest;
-        pkg.assets[identity] = std::move(p);
+
+        const JsonValue* ds = doc.find("defaultSize");
+        if (ds != nullptr && ds->isObject()) {
+            const JsonValue* w = ds->find("width");
+            const JsonValue* h = ds->find("height");
+            if (w != nullptr && w->isNumber()) p.defaultWidth = static_cast<std::int32_t>(w->asNumber());
+            if (h != nullptr && h->isNumber()) p.defaultHeight = static_cast<std::int32_t>(h->asNumber());
+        }
+
+        // 锚点与受控状态维度来自 catalog 资源条目（保持 component JSON 严格合规）
+        p.anchors = e.anchors;
+        p.supportedStates = e.supportedStates;
+
+        // 重复身份：相同内容重复必须失败，不同内容重复也必须失败
+        const std::string identity = p.id + "|" + p.version;
+        auto dup = identityDigests.find(identity);
+        if (dup != identityDigests.end()) {
+            return fail(AssetLoadState::Error, AssetLoadErrorCode::DuplicateIdentity,
+                        dup->second == contentDigest ? "duplicate asset identity " + identity
+                                                     : "conflicting content for duplicate asset identity "
+                                                           + identity);
+        }
+        identityDigests.emplace(identity, contentDigest);
+        assetMap.emplace(identity, std::move(p));
     }
 
-    std::ostringstream catDigestSrc;
-    catDigestSrc << packageId << packageVersion;
-    for (auto& [id, p] : pkg.assets) catDigestSrc << id << p.contentDigest;
-    pkg.packageDigest = Sha256::digest(catDigestSrc.str());
+    pkg.packageDigest = packageHasher.hexDigest();
+    pkg.assets = std::move(assetMap);
+    pkg.loadState = AssetLoadState::Ready;
+    pkg.errorCode = AssetLoadErrorCode::None;
     return pkg;
 }
 

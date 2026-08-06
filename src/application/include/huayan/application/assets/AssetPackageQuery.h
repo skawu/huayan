@@ -1,54 +1,58 @@
 #pragma once
 
-#include <huayan/infrastructure/assets/AssetPackageReader.h>
+#include <huayan/application/assets/AssetTypes.h>
 
-#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
-// 应用层只读资产查询接口（纯 C++，无 Qt / 无文件系统）。
+// 应用层只读资产查询接口与 Source 端口（纯 C++，无 Qt / QML / filesystem）。
 //
-// 职责：
-//   - 把基础设施层（installation-state AssetPackage）的读取与校验封装为
-//     稳定、只读、可查询的投影；
-//   - 不暴露模型对象类型、方法、状态机、现场 Tag 或工程实例；
-//   - 提供按 id/version 查询、错误分类、状态合成所需元数据的只读访问。
+// 分层（ADR-HY-012 / AT-03 最终整改）：
+//   application 拥有查询接口、Source 端口与只读投影持有；
+//   infrastructure 实现 Source 与校验器，并依赖本层端口与 DTO；
+//   Designer Qt adapter 装配 infrastructure + application。
 //
-// 资源字节由调用方（Qt qrc 适配器）注入，本层不接触磁盘或 qrc。
+// 本文件不得 include <huayan/infrastructure/**>。
 
 namespace huayan::application::assets {
 
+// 只读 AssetPackage Source 端口：由 infrastructure 实现具体来源
+// （文件系统 / QRC / 测试内存桩），本层不关心字节从哪来。
+struct AssetPackageSource {
+    virtual ~AssetPackageSource() = default;
+
+    // 枚举包内全部普通文件的相对路径。
+    [[nodiscard]] virtual std::vector<std::string> listFiles() const = 0;
+    // 按包内相对路径读取文件字节；不存在返回 nullopt。
+    [[nodiscard]] virtual std::optional<std::string> readFile(std::string_view relativePath) const = 0;
+    // 判断包内相对路径是否存在。
+    [[nodiscard]] virtual bool exists(std::string_view relativePath) const = 0;
+};
+
+// 读取/校验选项（input DTO，属于应用层契约）。
+struct AssetPackageReadOptions {
+    bool requireDigest{true};                // 校验资源 sha256
+    bool failOnUnlistedFile{true};           // 包内存在未登记普通文件 → 失败（必须实际生效）
+    bool requireLicense{true};               // 资源条目必须登记 license 与 origin
+    std::string expectCompatibility{"huayan-asset-1.0"};  // 兼容性契约
+};
+
+// 按 id（可选 version）从已加载投影查询；不拥有加载能力。
 class AssetPackageQuery final {
 public:
-    explicit AssetPackageQuery(std::string packageRootQrcPrefix = ":/assets/primitives/industrial-assets")
-        : packageRootQrcPrefix_(std::move(packageRootQrcPrefix))
-    {
-    }
+    void assign(AssetPackageProjection proj) noexcept { projection_ = std::move(proj); }
 
-    // 加载并校验一个位于 qrc 前缀下的包（packageRoot 指向含 catalog.json 的目录）。
-    // resourceBytes 由调用方提供（通常从 QResource 读取）。
-    void load(std::string_view packageId,
-              std::string_view packageVersion,
-              std::string_view catalogJson,
-              huayan::infrastructure::assets::ResourceBytesProvider resourceBytes,
-              const huayan::infrastructure::assets::AssetPackageReadOptions& options = {})
-    {
-        projection_ = huayan::infrastructure::assets::readAssetPackage(
-            packageId, packageVersion, catalogJson, std::move(resourceBytes), options);
-    }
-
-    [[nodiscard]] const huayan::infrastructure::assets::AssetPackageProjection& projection() const noexcept { return projection_; }
+    [[nodiscard]] const AssetPackageProjection& projection() const noexcept { return projection_; }
 
     [[nodiscard]] bool ok() const noexcept
     {
-        return projection_.errorCode == huayan::infrastructure::assets::AssetLoadErrorCode::None
-               && projection_.loadState == huayan::infrastructure::assets::AssetLoadState::Ready;
+        return projection_.errorCode == AssetLoadErrorCode::None
+               && projection_.loadState == AssetLoadState::Ready;
     }
 
-    // 按 id（可选 version）查询只读投影。
-    [[nodiscard]] std::optional<huayan::infrastructure::assets::AssetProjection> find(std::string_view id,
+    [[nodiscard]] std::optional<AssetProjection> find(std::string_view id,
                                                       std::string_view version = "") const
     {
         for (const auto& [key, p] : projection_.assets) {
@@ -59,9 +63,9 @@ public:
         return std::nullopt;
     }
 
-    [[nodiscard]] std::vector<huayan::infrastructure::assets::AssetProjection> listByKind(huayan::infrastructure::assets::AssetKind kind) const
+    [[nodiscard]] std::vector<AssetProjection> listByKind(AssetKind kind) const
     {
-        std::vector<huayan::infrastructure::assets::AssetProjection> out;
+        std::vector<AssetProjection> out;
         for (const auto& [key, p] : projection_.assets) {
             if (p.kind == kind) out.push_back(p);
         }
@@ -76,8 +80,7 @@ public:
     }
 
 private:
-    std::string packageRootQrcPrefix_;
-    huayan::infrastructure::assets::AssetPackageProjection projection_;
+    AssetPackageProjection projection_;
 };
 
 }  // namespace huayan::application::assets
