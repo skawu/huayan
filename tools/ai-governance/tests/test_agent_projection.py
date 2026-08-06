@@ -211,6 +211,7 @@ class AgentProjectionTests(unittest.TestCase):
         # I2: a Rule that is BOTH a shadow scope Rule AND a route conditional
         # candidate must be denied when selected (explicit shadow bypass red line);
         # unselected it stays as candidate/preview metadata.
+        # R1: the deny must hold in BOTH include_shadow=false and true modes.
         for entry in self.fx.registry["task_routes"]:
             if entry.get("id") == "ui.qml":
                 entry["conditional_rules"] = [
@@ -222,20 +223,22 @@ class AgentProjectionTests(unittest.TestCase):
         ]
         self.fx.save_registry()
         self.registry = Registry.load(self.fx.root)
-        # unselected: qt-cmake-qml stays a conditional candidate (not silently moved).
+        # unselected (include_shadow=true): qt-cmake-qml stays a conditional candidate.
         plain = self._resolve(route_id="ui.qml", phase="implement", changed_paths=("apps/a.qml",),
                               include_shadow=True)
         self.assertFalse(plain.blocked)
         self.assertIn(("rule", "qt-cmake-qml"),
                       {(c.source_kind, c.id) for c in plain.conditional_candidates})
-        # selected: explicit shadow deny must block.
-        sel = self._resolve(route_id="ui.qml", phase="implement", changed_paths=("apps/a.qml",),
-                            include_shadow=True,
-                            selected_conditional_rule_ids=["qt-cmake-qml"])
-        self.assertTrue(sel.blocked)
-        self.assertTrue(
-            any("shadow scope Rule and cannot be selected" in d for d in sel.diagnostics)
-        )
+        # selected + include_shadow=true: explicit shadow deny must block.
+        for mode in (False, True):  # R1: deny independent of display switch.
+            sel = self._resolve(route_id="ui.qml", phase="implement",
+                                changed_paths=("apps/a.qml",), include_shadow=mode,
+                                selected_conditional_rule_ids=["qt-cmake-qml"])
+            self.assertTrue(sel.blocked, f"include_shadow={mode} must block")
+            self.assertTrue(
+                any("shadow scope Rule and cannot be selected" in d for d in sel.diagnostics),
+                f"include_shadow={mode} missing stable deny diagnostic",
+            )
 
     def test_payload_hash_matches_emitted_content(self) -> None:
         p = self._resolve(route_id="ui.qml", phase="implement", changed_paths=("apps/a.qml",))

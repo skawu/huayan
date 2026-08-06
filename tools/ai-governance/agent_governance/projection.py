@@ -514,9 +514,21 @@ def resolve_agent_projection(
     candidates = _build_candidate_index(context)
 
     # fail-closed selection validation.
-    # shadow scope Rule ids: selecting any of them via a conditional selector is
+    # Shadow scope Rule ids: selecting any of them via a conditional selector is
     # an explicit shadow bypass and must fail closed (Issue #1292 I2).
-    shadow_ids = set(context.shadow_scoped_rules)
+    # R1: the deny set must be independent of the include_shadow display switch.
+    # A default (include_shadow=false) Context does not surface shadow Rules, so
+    # resolve a guard Context with include_shadow=True purely for the deny set.
+    # It affects only deny/blocked determination and never changes the primary
+    # projection's shadow_previews or payload.
+    if include_shadow:
+        shadow_ids = set(context.shadow_scoped_rules)
+    else:
+        guard_context = resolve_agent_context(
+            registry, route_id=route_id, phase=phase,
+            changed_paths=changed_paths, include_shadow=True,
+        )
+        shadow_ids = set(guard_context.shadow_scoped_rules)
 
     selected_conditionals: list[SelectedConditional] = []
     selected_conditionals.extend(

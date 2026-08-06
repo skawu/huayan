@@ -15,6 +15,7 @@ failure. Depends only on the standard library.
 from __future__ import annotations
 
 import argparse
+import copy
 import hashlib
 import json
 import subprocess
@@ -78,7 +79,11 @@ def _check_frozen_matrix(reporter: Reporter, registry: Registry) -> None:
             reporter.error("P001", f"ui.qml default payload missing route required Skill {sid}",
                            ".agents/registry.json")
 
-    # Item 2: include_shadow=true -> shadow only previews, never enters payload.
+    # Item 2: include_shadow=true must NOT change the required payload at all;
+    # shadow scope Rules are previews only. The include_shadow=false projection
+    # `p` (item 1) and include_shadow=true projection `ps` must have identical
+    # payload assets (path/id/hash/order), payload hash and unique bytes; only
+    # shadow_previews may differ (and ps must surface at least one preview).
     ps = resolve_agent_projection(
         registry, route_id="ui.qml", phase="implement",
         changed_paths=["apps/designer/qml/Test.qml"], include_shadow=True,
@@ -86,20 +91,36 @@ def _check_frozen_matrix(reporter: Reporter, registry: Registry) -> None:
     if ps.blocked:
         reporter.error("P002", "ui.qml include_shadow projection blocked: " + "; ".join(ps.diagnostics),
                        ".agents/registry.json")
-    payload_ids = {a.id for a in ps.required_payload_assets}
-    cand_ids = {c.id for c in ps.conditional_candidates}
-    shadow_only = {
-        s.id for s in ps.shadow_previews
-        if s.id not in payload_ids and s.id not in cand_ids
-    }
-    # shadow-only Rules must never leak into the payload.
-    for sid in shadow_only:
-        if sid in payload_ids:
-            reporter.error("P002", f"shadow-only Rule {sid} leaked into payload", ".agents/registry.json")
-    # a shadow-only Rule must be surfaced as a preview.
-    if not shadow_only and not ps.shadow_previews:
-        reporter.error("P002", "include_shadow produced no shadow previews (matrix needs a shadow-only Rule)",
-                       ".agents/registry.json")
+    else:
+        def _payload_key(probe):
+            return [
+                (a.path, a.id, a.sha256, a.content_order)
+                for a in probe.required_payload_assets
+            ]
+        if _payload_key(p) != _payload_key(ps):
+            reporter.error(
+                "P002",
+                "include_shadow changed the required payload assets (path/id/hash/order)",
+                ".agents/registry.json",
+            )
+        if p.required_payload_text_hash != ps.required_payload_text_hash:
+            reporter.error(
+                "P002",
+                "include_shadow changed required_payload_text_hash",
+                ".agents/registry.json",
+            )
+        if p.required_payload_unique_bytes != ps.required_payload_unique_bytes:
+            reporter.error(
+                "P002",
+                "include_shadow changed required_payload_unique_bytes",
+                ".agents/registry.json",
+            )
+        if not ps.shadow_previews:
+            reporter.error(
+                "P002",
+                "include_shadow produced no shadow previews",
+                ".agents/registry.json",
+            )
 
     # Item 3: docs.formal + validate + docs path.
     pd = resolve_agent_projection(
@@ -262,7 +283,8 @@ def _check_frozen_matrix(reporter: Reporter, registry: Registry) -> None:
     if not any("stale Hash" in d for d in race.diagnostics):
         reporter.error("P014", "public resolver produced no stable stale-Hash diagnostic", ".agents/registry.json")
 
-    # Item 15: missing / non-UTF-8 asset fails closed through the public resolver.
+    # Item 15: missing / non-UTF-8 / non-executable-status asset fails closed
+    # through the public resolver.
     for mode in ("missing", "non-utf8"):
         def broken_read(reg, context, *, asset_id, path_value, expected_sha256, diagnostics):
             if mode == "missing":
@@ -278,6 +300,26 @@ def _check_frozen_matrix(reporter: Reporter, registry: Registry) -> None:
             )
         if not p15.blocked or not p15.diagnostics:
             reporter.error("P015", f"public resolver did not fail closed on {mode} asset", ".agents/registry.json")
+
+    # R3: non-executable lifecycle status fails closed through the public
+    # resolver. Build an in-memory Registry via copy.deepcopy (never touching
+    # real repository files), set a ui.qml route required Rule to a status that
+    # is not usable, and assert resolve_agent_projection() blocks with a
+    # "status not usable" diagnostic.
+    mutated = copy.deepcopy(registry.data)
+    for rule in mutated.get("rules", []):
+        if isinstance(rule, dict) and rule.get("id") == "git-review":
+            rule["status"] = "needs-review"  # not in EXECUTABLE_RULE_STATUSES
+    in_memory = Registry(root=registry.root, data=mutated)
+    p15b = resolve_agent_projection(
+        in_memory, route_id="ui.qml", phase="implement",
+        changed_paths=["apps/designer/qml/Test.qml"],
+    )
+    if not p15b.blocked:
+        reporter.error("P015", "public resolver did not fail closed on non-executable status", ".agents/registry.json")
+    if not any("status not usable" in d for d in p15b.diagnostics):
+        reporter.error("P015", "non-executable status produced no 'status not usable' diagnostic",
+                       ".agents/registry.json")
 
     # Item 16: determinism -> identical inputs produce byte-identical JSON and content.
     ref_json: str | None = None
