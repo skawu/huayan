@@ -18,6 +18,7 @@
 ## memory 内保留的独有偏好
 
 - PR 审查面向用户时优先给出 6 要点快速摘要：关联、做了什么、改动面、红线自检、验证、建议。完整 finding 和证据仍写入 GitHub PR。
+- 工作区收尾纪律：任务完成 ≠ 仅 commit+push；收尾须 `git status` 干净、临时文件全清、交付报告附状态摘要；工作目录即当前仓库，本地临时内容用完即清（即使被 gitignore 忽略）；禁 `git add .`/`-A`/`clean`。来源：#1275 PO 复核后用户质询裁决（2026-08-06）。
 
 详细来源与唯一归属见 `index.md` 和 `topics/user-preferences.md`。
 
