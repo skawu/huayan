@@ -48,6 +48,12 @@ jobs:
         continue-on-error: true
         run: python tools/ai-governance/check_agent_instruction_scopes.py
 
+      - name: Check Agent Context frozen matrix
+        id: context
+        if: always()
+        continue-on-error: true
+        run: python tools/ai-governance/check_agent_context.py
+
       - name: Check active references
         id: references
         if: always()
@@ -97,6 +103,7 @@ jobs:
           ENCODING: ${{ steps.encoding.outcome }}
           ASSETS: ${{ steps.assets.outcome }}
           SCOPES: ${{ steps.scopes.outcome }}
+          CONTEXT: ${{ steps.context.outcome }}
           REFERENCES: ${{ steps.references.outcome }}
           SKILLS: ${{ steps.skills.outcome }}
           ROUTES: ${{ steps.routes.outcome }}
@@ -112,6 +119,7 @@ jobs:
             "encoding=$ENCODING" \
             "assets=$ASSETS" \
             "scopes=$SCOPES" \
+            "context=$CONTEXT" \
             "references=$REFERENCES" \
             "skills=$SKILLS" \
             "routes=$ROUTES" \
