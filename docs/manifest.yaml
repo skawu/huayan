@@ -416,6 +416,13 @@ topics:
     trace_links:
       - "#1000"
       - "#1155"
+  - topic: architecture-kernel-boundaries
+    doc_id: ADR-HY-013
+    source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-013-架构内核定义与边界.md
+    lifecycle_code: in-review
+    canonical: true
+    trace_links:
+      - "#1289"
   - topic: deployment-operations-overview
     doc_id: HY-OPS-OVR-001
     source_path: docs/zh-CN/09-部署运维/部署运维总览.md
