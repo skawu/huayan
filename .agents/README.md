@@ -3,7 +3,7 @@
 > 状态：规范  
 > 语言：中文主体  
 > 维护人：Project Owner  
-> 最后更新：2026-08-04
+> 最后更新：2026-08-06
 
 根 `AGENTS.md` 是 Huayan AI Agent 的唯一入口和最高项目执行契约。  
 `.agents/registry.json` 是任务路由、Rule/Skill 生命周期和验证 profile 的机器事实源。  
@@ -139,6 +139,8 @@ python tools/ai-governance/check_agent_projection.py
 
 边界：`show_agent_projection` 只读 stdout、不联网不安装不写文件；`check_agent_projection.py` 对真实 Registry 运行 18 项冻结矩阵并 fail-closed，已纳入 governance validation profile 与 `ai-governance-smoke.yml`。
 
+根契约薄化（AT-05）由 `tools/ai-governance/check_agent_root_contract.py` 冻结校验：根 `AGENTS.md` 体积与七类锚点、Route/Scope/Rule 冻结快照、专项约束唯一归位、八场景 Context 不阻断、以及 checker 零写入与零 bytecode。已纳入 governance validation profile 与 `ai-governance-smoke.yml`。
+
 ## 8. Core Skill Pack
 
 当前核心能力由 Registry 控制：
@@ -169,6 +171,16 @@ python tools/ai-governance/check_agent_projection.py
 - 同步器离线运行，不安装工具、不访问网络、不读取凭据；
 - 工具目录中的副本不得反向覆盖 `.agents/`，也不得成为 Rule/Skill/产品事实源；
 - 实际安装、启用、网络、遥测、凭据或外部能力变更仍需独立 Owner Gate。
+
+### 9.1 Projection 投影 Adapter
+
+`.agents/adapters/manifest.json` 的 `projection_adapters` 区域登记**显式启用**的投影 Adapter：把 `AgentProjection`（AT-04B1）冻结 payload 通过模板渲染为工具 agent 文件。渲染只读取该区域，不改动 `adapters` 静态同步语义。
+
+- 渲染入口 `tools/ai-governance/render_agent_adapter.py`，三种互斥模式：`--stdout`（只输出，不写文件）、`--check`（分类固定目标状态，非零退出）、`--write`（仅原子写 manifest 固定目标，显式操作）；
+- 冻结矩阵校验 `tools/ai-governance/check_agent_adapter_render.py`；
+- 模板不是事实源，只含 front matter、managed marker、generated-file 警告、receipt 占位与 payload 插入位，占位符 `{{MANAGED_MARKER}}`/`{{RECEIPT_JSON}}`/`{{PROJECTION_PAYLOAD}}` 各恰好一次；
+- 只接受 manifest 登记的固定 template/target，不接受任意输出路径、Shell、URL；`--write` 不执行 Git、不提交 `.opencode/**`、不修改 `.gitignore`；
+- 渲染目标不自动成为默认 Agent，activation 显式；实际启用仍需独立 Owner Gate。
 
 ## 10. 外部评估快照
 
