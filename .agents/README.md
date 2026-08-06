@@ -170,6 +170,16 @@ python tools/ai-governance/check_agent_projection.py
 - 工具目录中的副本不得反向覆盖 `.agents/`，也不得成为 Rule/Skill/产品事实源；
 - 实际安装、启用、网络、遥测、凭据或外部能力变更仍需独立 Owner Gate。
 
+### 9.1 Projection 投影 Adapter
+
+`.agents/adapters/manifest.json` 的 `projection_adapters` 区域登记**显式启用**的投影 Adapter：把 `AgentProjection`（AT-04B1）冻结 payload 通过模板渲染为工具 agent 文件。渲染只读取该区域，不改动 `adapters` 静态同步语义。
+
+- 渲染入口 `tools/ai-governance/render_agent_adapter.py`，三种互斥模式：`--stdout`（只输出，不写文件）、`--check`（分类固定目标状态，非零退出）、`--write`（仅原子写 manifest 固定目标，显式操作）；
+- 冻结矩阵校验 `tools/ai-governance/check_agent_adapter_render.py`；
+- 模板不是事实源，只含 front matter、managed marker、generated-file 警告、receipt 占位与 payload 插入位，占位符 `{{MANAGED_MARKER}}`/`{{RECEIPT_JSON}}`/`{{PROJECTION_PAYLOAD}}` 各恰好一次；
+- 只接受 manifest 登记的固定 template/target，不接受任意输出路径、Shell、URL；`--write` 不执行 Git、不提交 `.opencode/**`、不修改 `.gitignore`；
+- 渲染目标不自动成为默认 Agent，activation 显式；实际启用仍需独立 Owner Gate。
+
 ## 10. 外部评估快照
 
 - `.agents/external/` 是 non-canonical 历史快照，不是当前供应链事实源；
