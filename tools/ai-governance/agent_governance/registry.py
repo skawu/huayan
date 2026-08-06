@@ -10,6 +10,7 @@ from .repository import normalize_path, resolve_repo_path, read_text
 
 
 REGISTRY_PATH = ".agents/registry.json"
+SCHEMA_VERSION = 3
 REQUIRED_TOP_LEVEL = {
     "schema_version", "name", "authority", "status_values", "rules",
     "cross_cutting_rules", "skills", "memory_layers", "validation_profiles",
@@ -21,6 +22,18 @@ ENTRY_GROUPS = (
 )
 EXECUTABLE_SKILL_STATUSES = {"active", "restricted"}
 EXECUTABLE_RULE_STATUSES = {"active"}
+
+# V2.1 Scoped Instruction: frozen phase enum (schema v3).
+PHASE_ENUM = ("intake", "plan", "implement", "validate", "review", "deliver", "complete")
+# V2.1 Scoped Instruction: scope enforcement states.
+ENFORCEMENT_VALUES = {"shadow", "active", "retired"}
+# V2.1 Scoped Instruction: a scope may only add Rules; embedded content is forbidden.
+FORBIDDEN_SCOPE_FIELDS = (
+    "content", "prompt", "markdown", "override", "replace",
+    "precedence_content", "exclude_rules",
+)
+# V2.1 Scoped Instruction: rules usable by an active scope.
+SCOPE_EXECUTABLE_RULE_STATUSES = {"active"}
 
 
 class RegistryError(ValueError):
@@ -64,9 +77,240 @@ class Registry:
         value = self.policies.get("deprecated_references", [])
         return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
 
+    @property
+    def phase_enum(self) -> tuple[str, ...]:
+        value = self.data.get("phase_enum", PHASE_ENUM)
+        if isinstance(value, list) and all(isinstance(item, str) and item for item in value):
+            return tuple(value)
+        return PHASE_ENUM
+
+    def scopes(self) -> list[dict[str, Any]]:
+        return self.entries("instruction_scopes")
+
+    def conflict_map(self) -> dict[str, set[str]]:
+        """Return symmetric rule conflict adjacency derived from rules' conflicts_with."""
+        result: dict[str, set[str]] = {}
+        for rule_id, entry in self.by_id("rules").items():
+            result.setdefault(rule_id, set())
+            raw = entry.get("conflicts_with")
+            if isinstance(raw, list):
+                for target in raw:
+                    if isinstance(target, str) and target:
+                        result[rule_id].add(target)
+        # enforce symmetry defensively (validation also enforces it)
+        for left, targets in list(result.items()):
+            for right in list(targets):
+                if right in result:
+                    result[right].add(left)
+        return result
+
 
 def _string_list(value: Any) -> bool:
     return isinstance(value, list) and all(isinstance(item, str) and item.strip() for item in value)
+
+
+# ---------------------------------------------------------------------------
+# V2.1 Scoped Instruction path-pattern semantics (path-only selectors).
+# Allowed forms (case-sensitive, repo-relative POSIX):
+#   - exact path, e.g. "src/foo.cpp"
+#   - directory prefix, e.g. "apps/**", "src/domain/**"
+#   - suffix glob, e.g. "**/*.qml"
+#   - file/name glob, e.g. "**/qmldir", "**/resources.qrc"
+#   - basename glob under a fixed directory, e.g. ".github/workflows/ai-governance*.yml"
+#     (glob only allowed in the final path segment; matches the basename)
+# Forbidden: absolute, backslash, "..", "./", empty, negation "!", env "$"/"%".
+# ---------------------------------------------------------------------------
+def _validate_basename_segment(segment: str) -> bool:
+    if not segment or ".." in segment or "/" in segment:
+        return False
+    return True
+
+
+def validate_path_pattern(pattern: Any, reporter: Reporter | None = None, location: str = "") -> bool:
+    if not isinstance(pattern, str) or not pattern:
+        if reporter is not None:
+            reporter.error("S101", "path pattern must be non-empty text", location)
+        return False
+    if pattern.startswith("/") or (len(pattern) > 1 and pattern[1] == ":"):
+        if reporter is not None:
+            reporter.error("S102", f"absolute path pattern forbidden: {pattern}", location)
+        return False
+    if "\\" in pattern or ".." in pattern or "./" in pattern or pattern in {".", "/"}:
+        if reporter is not None:
+            reporter.error("S103", f"unsafe path pattern (backslash/.././): {pattern}", location)
+        return False
+    if "!" in pattern or "$" in pattern or "%" in pattern:
+        if reporter is not None:
+            reporter.error("S104", f"negation or env-var path pattern forbidden: {pattern}", location)
+        return False
+    if pattern.startswith("**/"):
+        rest = pattern[3:]
+        if not rest or "*" in rest or "?" in rest or "[" in rest:
+            # only suffix glob "**/*.ext" or exact name "**/name" is allowed
+            if not (rest.startswith("*.") and "*" not in rest[2:] and "?" not in rest and "[" not in rest):
+                if reporter is not None:
+                    reporter.error("S105", f"unsupported glob under **/: {pattern}", location)
+                return False
+        return True
+    if pattern.endswith("/**"):
+        prefix = pattern[:-3]
+        if not prefix or "*" in prefix or "?" in prefix or "[" in prefix:
+            if reporter is not None:
+                reporter.error("S105", f"unsupported directory glob: {pattern}", location)
+            return False
+        return True
+    if "*" in pattern or "?" in pattern or "[" in pattern:
+        # basename glob under a fixed directory, e.g. dir/name*.ext
+        directory, _, basename = pattern.rpartition("/")
+        if not directory or not _validate_basename_segment(basename):
+            if reporter is not None:
+                reporter.error("S105", f"unsupported glob in exact path: {pattern}", location)
+            return False
+        # directory must be a fixed path without globs
+        if "*" in directory or "?" in directory or "[" in directory:
+            if reporter is not None:
+                reporter.error("S105", f"unsupported glob in directory prefix: {pattern}", location)
+            return False
+    return True
+
+
+def _posix_rel(path: str) -> str:
+    """Minimally normalize a repo-relative POSIX path without destroying leading
+    dot segments (normalize_path's lstrip would corrupt '.github/...')."""
+    value = path.replace("\\", "/")
+    if value.startswith("./"):
+        value = value[2:]
+    return value
+
+
+def path_pattern_matches(pattern: str, changed_path: str) -> bool:
+    value = _posix_rel(changed_path)
+    if pattern.endswith("/**"):
+        prefix = pattern[:-3]
+        return value == prefix or value.startswith(prefix + "/")
+    if pattern.startswith("**/"):
+        rest = pattern[3:]
+        if rest.startswith("*."):
+            suffix = rest[1:]
+            return value.endswith(suffix)
+        return value.rsplit("/", 1)[-1] == rest
+    if "*" in pattern or "?" in pattern or "[" in pattern:
+        # basename glob under a fixed directory using fnmatch on the basename
+        from fnmatch import fnmatchcase
+
+        directory, _, basename = pattern.rpartition("/")
+        if not value.startswith(directory + "/"):
+            return False
+        changed_basename = value.rsplit("/", 1)[-1]
+        return fnmatchcase(changed_basename, basename)
+    return value == pattern
+
+
+# ---------------------------------------------------------------------------
+# V2.1 Scoped Instruction resolution.
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class ScopeResolution:
+    matched_scope_ids: tuple[str, ...] = ()
+    assembled_rule_ids: tuple[str, ...] = ()
+    rule_sources: tuple[tuple[str, str], ...] = ()  # (rule_id, scope_id)
+    diagnostics: tuple[str, ...] = ()
+    blocked: bool = False
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "matched_scope_ids": list(self.matched_scope_ids),
+            "assembled_rule_ids": list(self.assembled_rule_ids),
+            "rule_sources": [{"rule": rule, "scope": scope} for rule, scope in self.rule_sources],
+            "diagnostics": list(self.diagnostics),
+            "blocked": self.blocked,
+        }
+
+
+def _selector_matches(scope: dict[str, Any], *, route_id: str, phase: str, changed_paths: list[str]) -> bool:
+    selectors = scope.get("selectors")
+    if not isinstance(selectors, dict):
+        return False
+    provided_any = False
+    routes = selectors.get("routes")
+    if isinstance(routes, list):
+        provided_any = True
+        if route_id not in routes:
+            return False
+    phases = selectors.get("phases")
+    if isinstance(phases, list):
+        provided_any = True
+        if phase not in phases:
+            return False
+    paths = selectors.get("paths")
+    if isinstance(paths, list) and paths:
+        provided_any = True
+        if not any(path_pattern_matches(pattern, changed) for pattern in paths for changed in changed_paths):
+            return False
+    return provided_any
+
+
+
+def resolve_instruction_scopes(
+    registry: Registry,
+    *,
+    route_id: str,
+    phase: str,
+    changed_paths: list[str],
+    include_shadow: bool = False,
+) -> ScopeResolution:
+    """Assemble additive Rule IDs from matching instruction scopes.
+
+    Default excludes shadow scopes. ``include_shadow=True`` is only for migration
+    review and AT-04 observability. Returns a blocked resolution when a matched
+    active scope references a non-active Rule or the assembled set contains an
+    explicit ``conflicts_with`` pair (fail-closed; never pick an ordering).
+    """
+    diagnostics: list[str] = []
+    changed = [_posix_rel(p) for p in (changed_paths or [])]
+    matched: list[str] = []
+    rule_sources: list[tuple[str, str]] = []
+    for scope in registry.scopes():
+        scope_id = scope.get("id")
+        if not isinstance(scope_id, str) or not scope_id:
+            continue
+        enforcement = scope.get("enforcement", "shadow")
+        if enforcement == "retired":
+            continue
+        if enforcement == "shadow" and not include_shadow:
+            continue
+        if not _selector_matches(scope, route_id=route_id, phase=phase, changed_paths=changed):
+            continue
+        matched.append(scope_id)
+        for rule_id in scope.get("rules", []):
+            if isinstance(rule_id, str) and rule_id:
+                rule_sources.append((rule_id, scope_id))
+                if enforcement == "active" and registry.by_id("rules").get(rule_id, {}).get("status") not in SCOPE_EXECUTABLE_RULE_STATUSES:
+                    diagnostics.append(f"active scope {scope_id} references non-active Rule {rule_id}")
+
+    # stable ordering: by first appearance in registry scope order
+    seen: list[str] = []
+    for rule_id, _source in rule_sources:
+        if rule_id not in seen:
+            seen.append(rule_id)
+
+    blocked = False
+    if diagnostics:
+        blocked = True
+    conflicts = registry.conflict_map()
+    for i in range(len(seen)):
+        for j in range(i + 1, len(seen)):
+            left, right = seen[i], seen[j]
+            if right in conflicts.get(left, set()):
+                diagnostics.append(f"resolved Rule conflict: {left} <-> {right}")
+                blocked = True
+    return ScopeResolution(
+        matched_scope_ids=tuple(matched),
+        assembled_rule_ids=tuple(seen),
+        rule_sources=tuple(rule_sources),
+        diagnostics=tuple(diagnostics),
+        blocked=blocked,
+    )
 
 
 def _check_entries(reporter: Reporter, registry: Registry, group: str, status_set: set[str]) -> dict[str, dict[str, Any]]:
@@ -116,13 +360,112 @@ def _check_entries(reporter: Reporter, registry: Registry, group: str, status_se
     return result
 
 
+def _check_instruction_scopes(reporter: Reporter, registry: Registry) -> None:
+    raw = registry.data.get("instruction_scopes")
+    if raw is None:
+        # schema v3 requires instruction_scopes; initial set may be empty but key must exist.
+        reporter.error("R060", "instruction_scopes is missing", REGISTRY_PATH)
+        return
+    if not isinstance(raw, list):
+        reporter.error("R061", "instruction_scopes must be a list", REGISTRY_PATH)
+        return
+    rules = registry.by_id("rules")
+    seen: set[str] = set()
+    for index, scope in enumerate(raw):
+        location = f"{REGISTRY_PATH}#instruction_scopes[{index}]"
+        if not isinstance(scope, dict):
+            reporter.error("R062", "instruction_scopes entry must be an object", location)
+            continue
+        scope_id = scope.get("id")
+        if not isinstance(scope_id, str) or not scope_id:
+            reporter.error("R063", "scope id must be non-empty text", location)
+            continue
+        if scope_id in seen:
+            reporter.error("R064", f"duplicate scope id: {scope_id}", location)
+        seen.add(scope_id)
+        if not scope_id.startswith("scope."):
+            reporter.error("R065", f"scope id must start with 'scope.': {scope_id}", location)
+        enforcement = scope.get("enforcement")
+        if enforcement not in ENFORCEMENT_VALUES:
+            reporter.error("R066", f"invalid enforcement value: {enforcement}", location)
+        for forbidden in FORBIDDEN_SCOPE_FIELDS:
+            if forbidden in scope:
+                reporter.error("R067", f"forbidden field in scope: {scope_id}.{forbidden}", location)
+        selectors = scope.get("selectors")
+        if not isinstance(selectors, dict) or not selectors:
+            reporter.error("R068", f"scope selectors missing or empty: {scope_id}", location)
+            continue
+        routes = selectors.get("routes")
+        phases = selectors.get("phases")
+        paths = selectors.get("paths")
+        provided = 0
+        if isinstance(routes, list):
+            provided += 1
+            for value in routes:
+                if not isinstance(value, str) or value not in registry.by_id("task_routes"):
+                    reporter.error("R069", f"scope references unknown route: {scope_id}.{value}", location)
+        if isinstance(phases, list):
+            provided += 1
+            phase_enum = set(registry.phase_enum)
+            for value in phases:
+                if not isinstance(value, str) or value not in phase_enum:
+                    reporter.error("R070", f"scope references unknown phase: {scope_id}.{value}", location)
+        if isinstance(paths, list):
+            if paths:
+                provided += 1
+                for value in paths:
+                    if not validate_path_pattern(value, reporter, location):
+                        continue
+        if provided == 0:
+            reporter.error("R071", f"scope must provide at least one selector category: {scope_id}", location)
+        referenced = scope.get("rules")
+        if not isinstance(referenced, list) or not referenced:
+            reporter.error("R072", f"scope rules must be a non-empty list: {scope_id}", location)
+            continue
+        referenced = [item for item in referenced if isinstance(item, str)]
+        if len(referenced) != len(set(referenced)):
+            reporter.error("R073", f"scope has duplicate rule ids: {scope_id}", location)
+        for rule_id in referenced:
+            entry = rules.get(rule_id)
+            if entry is None:
+                reporter.error("R074", f"scope references unknown Rule: {scope_id}.{rule_id}", location)
+            elif enforcement == "active" and entry.get("status") not in SCOPE_EXECUTABLE_RULE_STATUSES:
+                reporter.error("R075", f"active scope references non-active Rule: {scope_id}.{rule_id}", location)
+            elif enforcement == "retired":
+                reporter.error("R076", f"retired scope must not reference rules: {scope_id}", location)
+
+
+def _check_conflicts(reporter: Reporter, registry: Registry) -> None:
+    rules = registry.by_id("rules")
+    for rule_id, entry in rules.items():
+        raw = entry.get("conflicts_with")
+        if raw is None:
+            continue
+        if not isinstance(raw, list):
+            reporter.error("R077", f"conflicts_with must be a list: {rule_id}", REGISTRY_PATH)
+            continue
+        targets = [item for item in raw if isinstance(item, str)]
+        if len(targets) != len(set(targets)):
+            reporter.error("R078", f"conflicts_with has duplicates: {rule_id}", REGISTRY_PATH)
+        if rule_id in targets:
+            reporter.error("R079", f"Rule conflicts with itself: {rule_id}", REGISTRY_PATH)
+        for target in targets:
+            if target not in rules:
+                reporter.error("R080", f"conflicts_with target unknown: {rule_id} -> {target}", REGISTRY_PATH)
+        # symmetry: if A lists B, B must list A
+        for target in targets:
+            target_list = rules.get(target, {}).get("conflicts_with")
+            if not isinstance(target_list, list) or rule_id not in target_list:
+                reporter.error("R081", f"conflicts_with not symmetric: {rule_id} <-> {target}", REGISTRY_PATH)
+
+
 def validate_registry(registry: Registry) -> tuple[Diagnostic, ...]:
     reporter = Reporter()
     data = registry.data
     for key in sorted(REQUIRED_TOP_LEVEL - set(data)):
         reporter.error("R003", f"missing top-level key: {key}", REGISTRY_PATH)
-    if data.get("schema_version") != 2:
-        reporter.error("R004", "schema_version must be 2", REGISTRY_PATH)
+    if data.get("schema_version") != SCHEMA_VERSION:
+        reporter.error("R004", f"schema_version must be {SCHEMA_VERSION}", REGISTRY_PATH)
     statuses = data.get("status_values")
     if not _string_list(statuses) or not statuses:
         reporter.error("R009", "status_values must be a non-empty string list", REGISTRY_PATH)
@@ -275,4 +618,7 @@ def validate_registry(registry: Registry) -> tuple[Diagnostic, ...]:
                     reporter.error("R049", f"deprecated reference pattern is empty: {ref_id}", REGISTRY_PATH)
                 if not _string_list(item.get("allowed_paths", [])):
                     reporter.error("R050", f"deprecated reference allowed_paths invalid: {ref_id}", REGISTRY_PATH)
+
+    _check_instruction_scopes(reporter, registry)
+    _check_conflicts(reporter, registry)
     return reporter.items

@@ -102,7 +102,18 @@ Cross-cutting Rule 只补充 route，不得替代任务分类和上位事实源�
 
 迁移台账只描述文档重构处置状态，不能替代本 Registry 的运行生命周期。
 
-## 7. Core Skill Pack
+## 7. Scoped Instruction（V2.1 装配元数据）
+
+Scoped Instruction 是 Registry 对 Rule 的装配元数据，不是第二份规则正文：
+
+- `instruction_scopes` 中的 scope 只引用 `.agents/rules/` 已登记的 Rule ID；
+- canonical Rule 正文仍只有 `.agents/rules/**` 一份；
+- 所有初始 scope 均为 `shadow`：可由解析器/后续可观测工具显示，但不进入默认执行上下文，因此不改变 V2 当前 Agent 实际加载链；
+- shadow scope 不进入正式装配；只有 `active` scope 才进入；
+- 解析语义为 additive-only：多个命中 scope 的 Rule 取稳定并集并去重，不支持 override/exclude/priority；命中显式 `conflicts_with` 时失败关闭；
+- 工具 Adapter 与上下文可观测入口（`show_agent_context` 等）由 V2.1 AT-04 承接，本任务不提供。
+
+## 8. Core Skill Pack
 
 当前核心能力由 Registry 控制：
 
@@ -120,7 +131,7 @@ Cross-cutting Rule 只补充 route，不得替代任务分类和上位事实源�
 
 专项 Skill 只在 route 明确引用时加载。`huayan-ui-ux` 是 Huayan 本地维护的 Qt/QML UI/UX 专项 Skill；外部品牌兼容 ID `ui-ux-pro-max` 只做 redirect。`release-executor`、`branch-cleanup` 等受限 Skill 不得因目录存在而自动执行。
 
-## 8. Adapter 与同步规则
+## 9. Adapter 与同步规则
 
 `.agents/adapters/manifest.json` 是工具副本同步计划的唯一来源。当前规则：
 
@@ -133,7 +144,7 @@ Cross-cutting Rule 只补充 route，不得替代任务分类和上位事实源�
 - 工具目录中的副本不得反向覆盖 `.agents/`，也不得成为 Rule/Skill/产品事实源；
 - 实际安装、启用、网络、遥测、凭据或外部能力变更仍需独立 Owner Gate。
 
-## 9. 外部评估快照
+## 10. 外部评估快照
 
 - `.agents/external/` 是 non-canonical 历史快照，不是当前供应链事实源；
 - 每次实际采用前必须固定 source ref，重新核验 LICENSE、NOTICE、数据流、权限、遥测和采用方式；
@@ -141,7 +152,7 @@ Cross-cutting Rule 只补充 route，不得替代任务分类和上位事实源�
 - 历史“允许方法论参考”不等于允许安装、vendor 或启用；
 - README 不复述具体外部工具结论，具体快照与证据方法只在 `external/` 中维护。
 
-## 10. 产品事实、机器事实与共享 memory
+## 11. 产品事实、机器事实与共享 memory
 
 Rule/Skill 只管理执行方式，不能覆盖产品事实。产品语义仍按根契约规定的链路读取：
 
@@ -163,7 +174,7 @@ Rule/Skill 只管理执行方式，不能覆盖产品事实。产品语义仍按
 - 与正式文档、机器事实或 GitHub 状态冲突时，以上位事实源为准并修正 memory；
 - `index.md` 的“唯一事实”仅指 memory 层内部去重，不表示取代项目正式事实所有者。
 
-## 11. 资产变更规则
+## 12. 资产变更规则
 
 - 新增、修改、重定向、降级或删除 Rule/Skill/memory/adapter 必须通过独立治理任务和 PR；
 - 新增 Skill 必须登记 Registry，声明状态、类别、风险和 Owner Gate；
@@ -173,7 +184,7 @@ Rule/Skill 只管理执行方式，不能覆盖产品事实。产品语义仍按
 - 普通业务 PR 不得顺手修改 Agent 治理资产；
 - 变更后至少运行 Registry/资产检查、文本编码检查和任务要求的 validation profile。
 
-## 12. 文档治理入口
+## 13. 文档治理入口
 
 涉及正式文档时，route 必须包含：
 
