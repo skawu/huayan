@@ -126,6 +126,19 @@ python tools/ai-governance/check_agent_context.py
 
 边界：`show_agent_context` 不联网、不安装、不执行 Shell、不修改仓库或工具私有目标；`check_agent_context.py` 对真实 Registry 运行冻结矩阵并 fail-closed，已纳入 governance validation profile 与 `ai-governance-smoke.yml`。
 
+Projection 层（AT-04B1）在 Context 之上建立只读、确定性、dry-run-only 的 Adapter Projection：把必需正文资产 / 条件候选 / shadow preview 三层分离，物理去重并度量唯一 payload 体积。它只复用 `resolve_agent_context()`，不复制 Route/Scope/path/Hash 逻辑；不生成工具私有语法、不写入工具私有目录、不启用 Adapter（工具格式与同步由 AT-04B2 承接）。默认 JSON 不含正文，仅 `--emit-content` 向 stdout dry-run 输出拼接内容：
+
+```bash
+python tools/ai-governance/show_agent_projection.py \
+  --route ui.qml --phase implement --changed-path apps/designer/qml/Test.qml
+python tools/ai-governance/show_agent_projection.py \
+  --route ui.qml --phase implement --changed-path apps/designer/qml/Test.qml \
+  --include-shadow --emit-content --format text
+python tools/ai-governance/check_agent_projection.py
+```
+
+边界：`show_agent_projection` 只读 stdout、不联网不安装不写文件；`check_agent_projection.py` 对真实 Registry 运行 18 项冻结矩阵并 fail-closed，已纳入 governance validation profile 与 `ai-governance-smoke.yml`。
+
 ## 8. Core Skill Pack
 
 当前核心能力由 Registry 控制：
