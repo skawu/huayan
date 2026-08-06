@@ -111,7 +111,20 @@ Scoped Instruction 是 Registry 对 Rule 的装配元数据，不是第二份规
 - 所有初始 scope 均为 `shadow`：可由解析器/后续可观测工具显示，但不进入默认执行上下文，因此不改变 V2 当前 Agent 实际加载链；
 - shadow scope 不进入正式装配；只有 `active` scope 才进入；
 - 解析语义为 additive-only：多个命中 scope 的 Rule 取稳定并集并去重，不支持 override/exclude/priority；命中显式 `conflicts_with` 时失败关闭；
-- 工具 Adapter 与上下文可观测入口（`show_agent_context` 等）由 V2.1 AT-04 承接，本任务不提供。
+- 上下文可观测入口 `show_agent_context`（AT-04A，`tools/ai-governance/`）是只读确定性解析层，只展示现有 canonical facts 的装配关系与资产体积；shadow 仅作 preview，不进入 effective；Phase 当前不裁剪 Skill；工具 Adapter 渲染与同步由后继 AT-04B 承接，本层不生成任何工具私有目标。
+
+Context CLI 是只读可观测入口，示例（其余参数见 `--help`）：
+
+```bash
+python tools/ai-governance/show_agent_context.py \
+  --route ui.qml --phase implement --changed-path apps/designer/qml/Test.qml
+python tools/ai-governance/show_agent_context.py \
+  --route ui.qml --phase implement --changed-path apps/designer/qml/Test.qml \
+  --include-shadow --format json
+python tools/ai-governance/check_agent_context.py
+```
+
+边界：`show_agent_context` 不联网、不安装、不执行 Shell、不修改仓库或工具私有目标；`check_agent_context.py` 对真实 Registry 运行冻结矩阵并 fail-closed，已纳入 governance validation profile 与 `ai-governance-smoke.yml`。
 
 ## 8. Core Skill Pack
 
