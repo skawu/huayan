@@ -112,7 +112,15 @@ def main() -> int:
 
     if args.write:
         ok, message = atomic_write_target(registry, result)
-        print(f"[{('WRITTEN' if ok else 'BLOCKED')}] {args.adapter}: {message}")
+        # B5: report the actual action — CURRENT when already current, WRITTEN
+        # when bytes were replaced, BLOCKED on fail-closed refusal.
+        if not ok:
+            label = "BLOCKED"
+        elif message.startswith("CURRENT"):
+            label = "CURRENT"
+        else:
+            label = "WRITTEN"
+        print(f"[{label}] {args.adapter}: {message}")
         return 0 if ok else 1
 
     if args.check:

@@ -4,21 +4,37 @@ Renders a frozen ``AgentProjection`` payload into an explicitly-managed OpenCode
 adapter target via a template registered in the ``projection_adapters`` region
 of ``.agents/adapters/manifest.json``.
 
-This layer:
-- MUST call ``resolve_agent_projection()`` and never re-implement Route, Scope,
-  path, status, Hash, asset-closure, typed-selector or shadow-deny logic;
-- renders only a registered projection adapter target (no arbitrary output path,
-  template, Shell, URL, or tool enrollment);
-- fails closed on unknown adapter, blocked Projection, invalid template
-  placeholders (unknown/missing/duplicate), unmanaged/foreign-marker targets
-  and non-atomic writes;
-- is deterministic: the same inputs produce byte-identical receipt JSON and
-  rendered bytes/hash; stdout and the written target always match.
+Contract (Issue #1294, NEEDS-REWORK B1-B6):
 
-The renderer itself never performs Git, never writes tool-private directories,
-never enables any Adapter by default (activation is explicit), and never copies
-Huayan product facts, root contract, Rule/Skill body or task flows into the
-template: payload text comes only from ``AgentProjection.emit_content()``.
+- **Global adapter ownership (B1)** — ``adapters`` + ``projection_adapters`` are
+  one global namespace: id, target and managed_marker are globally unique; the
+  pilot allows exactly one ``opencode`` projection adapter; templates must sit
+  strictly under ``.agents/adapters/``; ``allow_unmanaged_overwrite`` may only
+  be ``false`` (any other value fails closed).
+- **Precise marker ownership (B2)** — markers are owned globally; the own marker
+  must appear on its frozen template header line (not anywhere in the text);
+  foreign owners are resolved before the own owner; own-marker+foreign-marker is
+  always ``blocked``; ``classify_target()`` truthfully returns ``foreign-marker``.
+- **Arbitrary Markdown payload boundary (B3)** — the template must render the
+  payload as its final raw-byte section with no closing delimiter; any triple/
+  quadruple backtick, HTML comment, marker-like or placeholder-like payload text
+  cannot break the header/receipt boundaries; the embedded payload is the trailing
+  byte slice starting at ``payload_offset``.
+- **Three-way integrity (B4)** — before rendering, the renderer must prove
+  ``sha256(emit_content()) == required_payload_text_hash`` and
+  ``len(emit_content().encode()) == required_payload_unique_bytes``; a mismatch
+  is ``blocked``. Checkers must compare the actual embedded trailing slice
+  against the receipt and the Projection metadata.
+- **Write field semantics (B5)** — ``required_tool_root=true`` with a missing
+  tool root is ``blocked`` and creates nothing; ``allow_unmanaged_overwrite``
+  is rejected; ``--write`` on a current target reports ``CURRENT``, not
+  ``WRITTEN``.
+
+The renderer never performs Git, never writes tool-private directories beyond
+the manifest-fixed target during an explicit ``--write``, never enables any
+Adapter by default (activation is explicit), and never copies Huayan product
+facts, root contract, Rule/Skill body or task flows into the template: the
+payload text comes only from ``AgentProjection.emit_content()``.
 """
 from __future__ import annotations
 
@@ -32,28 +48,26 @@ from pathlib import Path
 from typing import Any
 
 from .projection import resolve_agent_projection
-from .registry import Registry, RegistryError
+from .registry import Registry
 from .repository import read_text, resolve_repo_path
 
 
 ADAPTER_SCHEMA_VERSION = 1
 RENDERED_SCHEMA_VERSION = 1
 
-#: placeholder tokens the template must contain, each exactly once.
 PLACEHOLDER_MARKER = "{{MANAGED_MARKER}}"
 PLACEHOLDER_RECEIPT = "{{RECEIPT_JSON}}"
 PLACEHOLDER_PAYLOAD = "{{PROJECTION_PAYLOAD}}"
 ALL_PLACEHOLDERS = (PLACEHOLDER_MARKER, PLACEHOLDER_RECEIPT, PLACEHOLDER_PAYLOAD)
 
-#: accepted renderer identifiers.
 APPROVED_RENDERERS = {"opencode-agent-v1"}
-#: accepted activation modes (explicit-only for pilot).
 APPROVED_ACTIVATIONS = {"explicit"}
-#: approved tool roots for projection adapter targets.
 APPROVED_TOOL_ROOTS = {"opencode": ".opencode"}
 
-#: manifest top-level key for projection adapters.
+ADAPTERS_KEY = "adapters"
 PROJECTION_ADAPTERS_KEY = "projection_adapters"
+
+MANAGED_MARKER_PREFIX = "HUAYAN-MANAGED:"
 
 _PLACEHOLDER_RE = re.compile(r"\{\{[^}]*\}\}")
 
@@ -76,29 +90,40 @@ class ProjectionAdapter:
     required_tool_root: bool
     allow_unmanaged_overwrite: bool
 
-    def as_dict(self) -> dict[str, Any]:
-        return {
-            "id": self.id,
-            "tool": self.tool,
-            "activation": self.activation,
-            "template": self.template,
-            "target": self.target,
-            "renderer": self.renderer,
-            "managed_marker": self.managed_marker,
-            "required_tool_root": self.required_tool_root,
-            "allow_unmanaged_overwrite": self.allow_unmanaged_overwrite,
-        }
+
+@dataclass(frozen=True)
+class OwnerRecord:
+    """One adapter owner (static ``adapters`` or ``projection_adapters``)."""
+
+    adapter_id: str
+    tool: str
+    target: str
+    marker: str
+    region: str
+
+
+@dataclass(frozen=True)
+class GlobalAdapterOwnership:
+    """Global ownership registry across both manifest regions."""
+
+    all_by_id: dict[str, OwnerRecord]
+    projection_ids: frozenset[str]
+
+    def foreign_markers(self, exclude_id: str) -> list[str]:
+        return [
+            rec.marker for rec in self.all_by_id.values()
+            if rec.adapter_id != exclude_id
+        ]
+
+    def marker_owner(self, marker: str) -> str | None:
+        for rec in self.all_by_id.values():
+            if rec.marker == marker:
+                return rec.adapter_id
+        return None
 
 
 @dataclass(frozen=True)
 class AdapterRenderResult:
-    """Deterministic render result for one adapter + projection.
-
-    ``blocked`` mirrors a blocked Projection and adds render-local fail-closed
-    conditions. A blocked result never carries a rendered_text or a
-    ``rendered_bytes`` usable as a writable target.
-    """
-
     adapter_schema_version: int = ADAPTER_SCHEMA_VERSION
     adapter_id: str = ""
     tool: str = ""
@@ -117,6 +142,7 @@ class AdapterRenderResult:
     source_context_hash: str = ""
     projection_payload_hash: str = ""
     projection_payload_unique_bytes: int = 0
+    payload_offset: int = 0
     rendered_sha256: str = ""
     rendered_bytes: int = 0
     receipt: dict[str, Any] | None = None
@@ -146,6 +172,7 @@ class AdapterRenderResult:
             "source_context_hash": self.source_context_hash,
             "projection_payload_hash": self.projection_payload_hash,
             "projection_payload_unique_bytes": self.projection_payload_unique_bytes,
+            "payload_offset": self.payload_offset,
             "rendered_sha256": self.rendered_sha256,
             "rendered_bytes": self.rendered_bytes,
             "receipt": self.receipt,
@@ -154,15 +181,6 @@ class AdapterRenderResult:
 
 def _sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
-
-
-def _valid_relative(value: object, label: str) -> bool:
-    if not isinstance(value, str) or not value.strip():
-        raise AdapterError(f"{label} must be non-empty text")
-    path = Path(value)
-    if path.is_absolute() or ".." in path.parts or "\\" in path.parts:
-        raise AdapterError(f"{label} must be a repository-relative POSIX path: {value!r}")
-    return True
 
 
 def _require_text(entry: dict[str, Any], key: str, where: str) -> str:
@@ -179,11 +197,30 @@ def _require_bool(entry: dict[str, Any], key: str, where: str) -> bool:
     return value
 
 
-def load_projection_adapters(manifest_path: Path) -> list[ProjectionAdapter]:
-    """Parse and validate the ``projection_adapters`` region of the adapter manifest.
+def _valid_relative(value: str, label: str) -> None:
+    path = Path(value)
+    if path.is_absolute() or ".." in path.parts or "\\" in path.parts:
+        raise AdapterError(f"{label} must be a repository-relative POSIX path: {value!r}")
 
-    Fail-closed on schema/entry-level violations. ``adapters`` region semantics
-    are untouched (this function only reads ``projection_adapters``).
+
+def _is_within(path: Path, parent: Path) -> bool:
+    try:
+        path.relative_to(parent)
+    except ValueError:
+        return False
+    return True
+
+
+def load_global_ownership(manifest_path: Path) -> GlobalAdapterOwnership:
+    """Parse both manifest regions and build a global adapter ownership registry.
+
+    Fail-closed on:
+      - schema/canonical violations;
+      - id / target / managed_marker collisions across the two regions;
+      - a second ``opencode`` projection adapter (pilot allows exactly one);
+      - ``allow_unmanaged_overwrite`` other than ``false``;
+      - projection templates not strictly under ``.agents/adapters/``;
+      - projection targets not under the approved tool root.
     """
     try:
         data = json.loads(read_text(manifest_path))
@@ -201,16 +238,57 @@ def load_projection_adapters(manifest_path: Path) -> list[ProjectionAdapter]:
         raise AdapterError("adapter manifest must declare canonical=false")
 
     root = manifest_path.resolve().parents[2]
-    raw_items = data.get(PROJECTION_ADAPTERS_KEY)
-    if raw_items is None:
-        return []
-    if not isinstance(raw_items, list):
+    all_by_id: dict[str, OwnerRecord] = {}
+    projection_ids: set[str] = set()
+
+    def check_global_uniqueness(value: str, kind: str, owner_id: str, seen: dict[str, str]) -> None:
+        if value in seen:
+            raise AdapterError(
+                f"global {kind} collision: {value!r} owned by {seen[value]!r} and {owner_id!r}"
+            )
+        seen[value] = owner_id
+
+    id_seen: dict[str, str] = {}
+    target_seen: dict[str, str] = {}
+    marker_seen: dict[str, str] = {}
+
+    # ---- static ``adapters`` region (must keep parity with sync_agent_assets) ----
+    static_raw = data.get(ADAPTERS_KEY)
+    if static_raw is not None:
+        if not isinstance(static_raw, list):
+            raise AdapterError(f"{ADAPTERS_KEY} must be a list")
+        for index, raw in enumerate(static_raw):
+            where = f"{ADAPTERS_KEY}[{index}]"
+            if not isinstance(raw, dict):
+                raise AdapterError(f"{where} must be an object")
+            item_id = _require_text(raw, "id", where)
+            tool = _require_text(raw, "tool", where)
+            source = _require_text(raw, "source", where)
+            target = _require_text(raw, "target", where)
+            marker = _require_text(raw, "managed_marker", where)
+            if raw.get("canonical") is not False:
+                raise AdapterError(f"{where}.canonical must be false")
+            if not marker.startswith(MANAGED_MARKER_PREFIX):
+                raise AdapterError(f"{where}.managed_marker must start with '{MANAGED_MARKER_PREFIX}'")
+            _valid_relative(source, f"{where}.source")
+            _valid_relative(target, f"{where}.target")
+            check_global_uniqueness(item_id, "id", item_id, id_seen)
+            check_global_uniqueness(target, "target", item_id, target_seen)
+            check_global_uniqueness(marker, "managed_marker", item_id, marker_seen)
+            all_by_id[item_id] = OwnerRecord(
+                adapter_id=item_id, tool=tool, target=target,
+                marker=marker, region=ADAPTERS_KEY,
+            )
+
+    # ---- ``projection_adapters`` region ----
+    proj_raw = data.get(PROJECTION_ADAPTERS_KEY)
+    if proj_raw is None:
+        proj_raw = []
+    if not isinstance(proj_raw, list):
         raise AdapterError(f"{PROJECTION_ADAPTERS_KEY} must be a list")
 
-    items: list[ProjectionAdapter] = []
-    ids: set[str] = set()
-    targets: set[str] = set()
-    for index, raw in enumerate(raw_items):
+    opencode_projection_count = 0
+    for index, raw in enumerate(proj_raw):
         where = f"{PROJECTION_ADAPTERS_KEY}[{index}]"
         if not isinstance(raw, dict):
             raise AdapterError(f"{where} must be an object")
@@ -226,10 +304,6 @@ def load_projection_adapters(manifest_path: Path) -> list[ProjectionAdapter]:
 
         if raw.get("canonical") is not False:
             raise AdapterError(f"{where}.canonical must be false")
-        if item_id in ids:
-            raise AdapterError(f"duplicate projection adapter id: {item_id}")
-        if target in targets:
-            raise AdapterError(f"duplicate projection adapter target: {target}")
         if activation not in APPROVED_ACTIVATIONS:
             raise AdapterError(
                 f"unsupported activation for {item_id}: {activation} "
@@ -245,56 +319,93 @@ def load_projection_adapters(manifest_path: Path) -> list[ProjectionAdapter]:
                 f"unsupported renderer for {item_id}: {renderer} "
                 f"(approved: {sorted(APPROVED_RENDERERS)})"
             )
-        if not marker.startswith("HUAYAN-MANAGED:"):
-            raise AdapterError(f"managed_marker must start with 'HUAYAN-MANAGED:': {item_id}")
+        if not marker.startswith(MANAGED_MARKER_PREFIX):
+            raise AdapterError(
+                f"{where}.managed_marker must start with '{MANAGED_MARKER_PREFIX}'"
+            )
+        if allow_unmanaged is not False:
+            # B1/B5: pilot only allows false; anything else fails closed.
+            raise AdapterError(
+                f"{where}.allow_unmanaged_overwrite must be false (got {allow_unmanaged})"
+            )
 
         _valid_relative(template, f"{where}.template")
         _valid_relative(target, f"{where}.target")
-        canonical_root = (root / ".agents").resolve(strict=False)
-        approved_target_root = (root / APPROVED_TOOL_ROOTS[tool]).resolve(strict=False)
-        if not _is_within((root / template).resolve(strict=False), canonical_root):
-            raise AdapterError(f"template must be under .agents/: {template}")
-        if not _is_within((root / target).resolve(strict=False), approved_target_root):
-            raise AdapterError(f"target must be under {APPROVED_TOOL_ROOTS[tool]}/: {target}")
-
-        ids.add(item_id)
-        targets.add(target)
-        items.append(
-            ProjectionAdapter(
-                id=item_id,
-                tool=tool,
-                activation=activation,
-                template=template,
-                target=target,
-                renderer=renderer,
-                managed_marker=marker,
-                required_tool_root=required_tool_root,
-                allow_unmanaged_overwrite=allow_unmanaged,
+        adapters_root = (root / ".agents" / "adapters").resolve(strict=False)
+        if not _is_within((root / template).resolve(strict=False), adapters_root):
+            raise AdapterError(
+                f"template must be strictly under .agents/adapters/: {template}"
             )
+        approved_target_root = (root / APPROVED_TOOL_ROOTS[tool]).resolve(strict=False)
+        if not _is_within((root / target).resolve(strict=False), approved_target_root):
+            raise AdapterError(
+                f"target must be under {APPROVED_TOOL_ROOTS[tool]}/: {target}"
+            )
+
+        check_global_uniqueness(item_id, "id", item_id, id_seen)
+        check_global_uniqueness(target, "target", item_id, target_seen)
+        check_global_uniqueness(marker, "managed_marker", item_id, marker_seen)
+
+        if tool == "opencode":
+            opencode_projection_count += 1
+        projection_ids.add(item_id)
+        all_by_id[item_id] = OwnerRecord(
+            adapter_id=item_id, tool=tool, target=target,
+            marker=marker, region=PROJECTION_ADAPTERS_KEY,
         )
+
+    if opencode_projection_count != 1:
+        raise AdapterError(
+            f"pilot requires exactly one opencode projection adapter, got {opencode_projection_count}"
+        )
+    return GlobalAdapterOwnership(
+        all_by_id=all_by_id, projection_ids=frozenset(projection_ids),
+    )
+
+
+def load_projection_adapters(manifest_path: Path) -> list[ProjectionAdapter]:
+    """Return the validated projection adapters from the global ownership."""
+    ownership = load_global_ownership(manifest_path)
+    items: list[ProjectionAdapter] = []
+    for adapter_id in ownership.projection_ids:
+        rec = ownership.all_by_id[adapter_id]
+        raw = _load_raw_projection(manifest_path, adapter_id)
+        items.append(ProjectionAdapter(
+            id=adapter_id,
+            tool=rec.tool,
+            activation=_require_text(raw, "activation", adapter_id),
+            template=_require_text(raw, "template", adapter_id),
+            target=rec.target,
+            renderer=_require_text(raw, "renderer", adapter_id),
+            managed_marker=rec.marker,
+            required_tool_root=_require_bool(raw, "required_tool_root", adapter_id),
+            allow_unmanaged_overwrite=_require_bool(
+                raw, "allow_unmanaged_overwrite", adapter_id),
+        ))
     return items
 
 
-def _is_within(path: Path, parent: Path) -> bool:
-    try:
-        path.relative_to(parent)
-    except ValueError:
-        return False
-    return True
+def _load_raw_projection(manifest_path: Path, adapter_id: str) -> dict[str, Any]:
+    data = json.loads(read_text(manifest_path))
+    for raw in data.get(PROJECTION_ADAPTERS_KEY, []):
+        if raw.get("id") == adapter_id:
+            return raw
+    raise AdapterError(f"projection adapter {adapter_id} not found in manifest")
 
 
-def adapter_by_id(registry: Registry, adapter_id: str) -> ProjectionAdapter:
-    """Look up a registered projection adapter by id (fail-closed on unknown)."""
-    manifest_path = registry.root / ".agents/adapters/manifest.json"
-    items = load_projection_adapters(manifest_path)
-    for item in items:
+def load_projection_adapter_by_id(registry: Registry, adapter_id: str) -> ProjectionAdapter:
+    for item in load_projection_adapters(registry.root / ".agents/adapters/manifest.json"):
         if item.id == adapter_id:
             return item
     raise AdapterError(f"unknown projection adapter: {adapter_id}")
 
 
+def load_ownership_for_registry(registry: Registry) -> GlobalAdapterOwnership:
+    return load_global_ownership(registry.root / ".agents/adapters/manifest.json")
+
+
 def _template_bytes(registry: Registry, adapter: ProjectionAdapter) -> tuple[str, bytes]:
-    """Read the template, validate placeholders each exactly once."""
+    """Read the template, validate placeholders each exactly once and no unknown."""
     template_path = resolve_repo_path(registry.root, adapter.template)
     if not template_path.is_file():
         raise AdapterError(f"template missing: {adapter.template}")
@@ -310,11 +421,20 @@ def _template_bytes(registry: Registry, adapter: ProjectionAdapter) -> tuple[str
                 f"template placeholder {placeholder} must appear exactly once, got {count}: "
                 f"{adapter.template}"
             )
-    # no unknown {{...}} placeholders
     for match in _PLACEHOLDER_RE.finditer(text):
         token = match.group(0)
         if token not in ALL_PLACEHOLDERS:
             raise AdapterError(f"unknown template placeholder: {token}")
+    # B3: payload must be the final raw-byte section (no closing delimiter after it).
+    if not text.rstrip().endswith(PLACEHOLDER_PAYLOAD):
+        raise AdapterError(
+            f"template must end with {PLACEHOLDER_PAYLOAD} as its final section: {adapter.template}"
+        )
+    # B2: marker must sit on its own frozen header line (standalone line).
+    if PLACEHOLDER_MARKER not in text.splitlines():
+        raise AdapterError(
+            f"template must place {PLACEHOLDER_MARKER} on its own line: {adapter.template}"
+        )
     return adapter.template, raw
 
 
@@ -325,7 +445,12 @@ def _receipt_dict(
     template_sha256: str,
     selected_conditional_ids: list[str],
     payload_hash: str,
+    payload_offset: int,
 ) -> dict[str, Any]:
+    # NOTE: rendered_sha256 / rendered_bytes are intentionally NOT embedded in the
+    # receipt to avoid a self-referential hash (the rendered file would contain the
+    # hash of itself). The receipt carries the independently verifiable hashes:
+    # payload hash + unique bytes + payload_offset + template hash + source hash.
     return {
         "adapter_id": adapter.id,
         "tool": adapter.tool,
@@ -339,6 +464,7 @@ def _receipt_dict(
         "projection_schema_version": projection.projection_schema_version,
         "projection_payload_hash": payload_hash,
         "projection_payload_unique_bytes": projection.required_payload_unique_bytes,
+        "payload_offset": payload_offset,
         "selected_conditional_ids": sorted(selected_conditional_ids),
         "template_sha256": template_sha256,
         "rendered_schema_version": RENDERED_SCHEMA_VERSION,
@@ -364,12 +490,10 @@ def render_agent_adapter(
     produces a blocked result with no writable rendered bytes.
     """
     try:
-        adapter = adapter_by_id(registry, adapter_id)
+        adapter = load_projection_adapter_by_id(registry, adapter_id)
     except AdapterError as exc:
         return AdapterRenderResult(
-            blocked=True,
-            diagnostics=(str(exc),),
-            adapter_id=adapter_id,
+            blocked=True, diagnostics=(str(exc),), adapter_id=adapter_id,
         )
 
     base = dict(
@@ -393,14 +517,11 @@ def render_agent_adapter(
         selected_conditional_skill_ids=selected_conditional_skill_ids,
         selected_cross_cutting_rule_ids=selected_cross_cutting_rule_ids,
     )
-
     if projection.blocked:
         return AdapterRenderResult(
-            **base,
-            blocked=True,
+            **base, blocked=True,
             diagnostics=tuple(projection.diagnostics),
-            route=projection.route,
-            phase=projection.phase,
+            route=projection.route, phase=projection.phase,
             changed_paths=tuple(changed_paths),
             source_context_hash=projection.source_context_hash,
         )
@@ -410,65 +531,117 @@ def render_agent_adapter(
         template_sha256 = _sha256(template_raw)
     except AdapterError as exc:
         return AdapterRenderResult(
-            **base,
-            blocked=True,
-            diagnostics=(str(exc),),
-            route=projection.route,
-            phase=projection.phase,
+            **base, blocked=True, diagnostics=(str(exc),),
+            route=projection.route, phase=projection.phase,
             changed_paths=tuple(changed_paths),
             source_context_hash=projection.source_context_hash,
         )
 
+    # ---- B4: three-way integrity before rendering ----
     payload = projection.emit_content()
-    payload_hash = _sha256(payload.encode("utf-8"))
+    payload_bytes = payload.encode("utf-8")
+    payload_hash = _sha256(payload_bytes)
+    if payload_hash != projection.required_payload_text_hash:
+        return AdapterRenderResult(
+            **base, blocked=True,
+            diagnostics=(
+                "payload hash mismatch: renderer "
+                f"{payload_hash} != projection metadata "
+                f"{projection.required_payload_text_hash}",
+            ),
+            route=projection.route, phase=projection.phase,
+            changed_paths=tuple(changed_paths),
+            source_context_hash=projection.source_context_hash,
+        )
+    if len(payload_bytes) != projection.required_payload_unique_bytes:
+        return AdapterRenderResult(
+            **base, blocked=True,
+            diagnostics=(
+                "payload byte-size mismatch: renderer "
+                f"{len(payload_bytes)} != projection metadata "
+                f"{projection.required_payload_unique_bytes}",
+            ),
+            route=projection.route, phase=projection.phase,
+            changed_paths=tuple(changed_paths),
+            source_context_hash=projection.source_context_hash,
+        )
 
-    selected_conditional_ids = [
-        s.id for s in projection.selected_conditionals
-    ]
-    receipt = _receipt_dict(
-        adapter=adapter,
-        projection=projection,
-        template_sha256=template_sha256,
-        selected_conditional_ids=selected_conditional_ids,
-        payload_hash=payload_hash,
-    )
-    receipt_json = json.dumps(receipt, ensure_ascii=False, sort_keys=True)
-
+    selected_conditional_ids = [s.id for s in projection.selected_conditionals]
     template_text = template_raw.decode("utf-8")
-    rendered = (
+
+    # payload_offset is the byte length of everything before the
+    # {{PROJECTION_PAYLOAD}} token after substituting marker + receipt. Because
+    # payload_offset is itself a receipt field, its decimal length affects the
+    # offset; iterate to a fixed point (converges in 1-2 steps).
+    payload_offset = 0
+    for _ in range(4):
+        receipt = _receipt_dict(
+            adapter=adapter, projection=projection, template_sha256=template_sha256,
+            selected_conditional_ids=selected_conditional_ids, payload_hash=payload_hash,
+            payload_offset=payload_offset,
+        )
+        receipt_json = json.dumps(receipt, ensure_ascii=False, sort_keys=True)
+        head_with_receipt = (
+            template_text
+            .replace(PLACEHOLDER_MARKER, adapter.managed_marker)
+            .replace(PLACEHOLDER_RECEIPT, receipt_json)
+        )
+        computed = len(
+            head_with_receipt[:head_with_receipt.index(PLACEHOLDER_PAYLOAD)].encode("utf-8")
+        )
+        if computed == payload_offset:
+            break
+        payload_offset = computed
+
+    rendered_text = (
         template_text
         .replace(PLACEHOLDER_MARKER, adapter.managed_marker)
         .replace(PLACEHOLDER_RECEIPT, receipt_json)
         .replace(PLACEHOLDER_PAYLOAD, payload)
     )
-    rendered_bytes = rendered.encode("utf-8")
-    rendered_sha256 = _sha256(rendered_bytes)
+    rendered_bytes_out = rendered_text.encode("utf-8")
+    rendered_sha256 = _sha256(rendered_bytes_out)
 
     return AdapterRenderResult(
         **base,
         template_sha256=template_sha256,
         blocked=False,
         diagnostics=(),
-        route=projection.route,
-        phase=projection.phase,
+        route=projection.route, phase=projection.phase,
         changed_paths=tuple(changed_paths),
         source_context_hash=projection.source_context_hash,
         projection_payload_hash=payload_hash,
         projection_payload_unique_bytes=projection.required_payload_unique_bytes,
+        payload_offset=payload_offset,
         rendered_sha256=rendered_sha256,
-        rendered_bytes=len(rendered_bytes),
+        rendered_bytes=len(rendered_bytes_out),
         receipt=receipt,
-        _rendered_text=rendered,
+        _rendered_text=rendered_text,
     )
+
+
+def extract_embedded_payload(rendered_bytes: bytes, payload_offset: int) -> bytes:
+    """Return the embedded payload (the trailing raw-byte section, B3).
+
+    Because the payload is the final section, it is exactly
+    ``rendered_bytes[payload_offset:]``. This is used by Checkers to prove the
+    embedded payload matches the receipt hash and the Projection metadata.
+    """
+    if payload_offset < 0 or payload_offset > len(rendered_bytes):
+        raise AdapterError(
+            f"payload_offset {payload_offset} out of range for {len(rendered_bytes)} bytes"
+        )
+    return rendered_bytes[payload_offset:]
 
 
 def classify_target(registry: Registry, result: AdapterRenderResult) -> tuple[str, str]:
     """Classify the manifest-fixed target state for ``--check``/``--write``.
 
-    Returns ``(status, detail)`` where status is one of:
-    ``skipped`` (tool root missing, not required), ``missing``, ``current``,
-    ``stale``, ``unmanaged`` (exists but no exact managed marker),
-    ``foreign-marker`` (marker belongs to another adapter).
+    Returns ``(status, detail)``. Statuses:
+    ``blocked`` (result blocked / required tool root missing / non-regular file),
+    ``skipped`` (optional tool root missing), ``missing``, ``current``, ``stale``,
+    ``unmanaged`` (no own marker), ``foreign-marker`` (a foreign owner's marker is
+    present — resolved before the own owner; own+foreign is always blocked).
     """
     if result.blocked:
         return "blocked", "; ".join(result.diagnostics)
@@ -476,7 +649,7 @@ def classify_target(registry: Registry, result: AdapterRenderResult) -> tuple[st
     tool_root = (registry.root / APPROVED_TOOL_ROOTS[result.tool]).resolve(strict=False)
     if not tool_root.is_dir():
         if result.required_tool_root:
-            return "blocked", "required tool root missing"
+            return "blocked", "required tool root missing (zero-create)"
         return "skipped", "optional tool root missing"
     if not target_path.exists():
         return "missing", f"expected sha256={result.rendered_sha256}"
@@ -484,21 +657,38 @@ def classify_target(registry: Registry, result: AdapterRenderResult) -> tuple[st
         return "blocked", "target exists but is not a regular file"
     try:
         actual = target_path.read_bytes()
-    except OSError as exc:
-        return "blocked", f"target unreadable: {exc}"
-    try:
         text = actual.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        return "blocked", f"target is not UTF-8: {exc}"
-    marker = result.managed_marker
-    if not marker:
-        return "unmanaged", "target has no known managed marker"
-    if marker not in text:
-        return "unmanaged", "target does not contain the exact managed marker"
-    # foreign-marker: a different projection adapter's exact marker is present.
-    for item in load_projection_adapters(registry.root / ".agents/adapters/manifest.json"):
-        if item.id != result.adapter_id and item.managed_marker in text:
-            return "foreign-marker", f"target contains marker of {item.id}"
+    except (OSError, UnicodeError) as exc:
+        return "blocked", f"target unreadable: {exc}"
+
+    ownership = load_ownership_for_registry(registry)
+
+    # B2: resolve foreign owners FIRST. A foreign marker (static or projection)
+    # makes this target foreign-owned, regardless of the own marker.
+    foreign_present = [
+        marker for marker in ownership.foreign_markers(result.adapter_id)
+        if marker in text.splitlines()
+    ]
+    own_marker = result.managed_marker
+    own_present = bool(own_marker) and own_marker in text.splitlines()
+
+    if foreign_present:
+        owners = [
+            ownership.marker_owner(m) for m in foreign_present
+            if ownership.marker_owner(m) is not None
+        ]
+        if own_present:
+            return "blocked", (
+                "target contains own marker AND foreign marker(s): "
+                f"{','.join(sorted(owners))}"
+            )
+        return "foreign-marker", (
+            "target contains foreign marker(s): " + ",".join(sorted(owners))
+        )
+
+    if not own_present:
+        return "unmanaged", "target does not contain the exact managed marker line"
+
     expected = result.rendered_text().encode("utf-8")
     if actual == expected:
         return "current", f"sha256={result.rendered_sha256}"
@@ -508,18 +698,34 @@ def classify_target(registry: Registry, result: AdapterRenderResult) -> tuple[st
 def atomic_write_target(registry: Registry, result: AdapterRenderResult) -> tuple[bool, str]:
     """Write the rendered target atomically via same-directory temp + os.replace().
 
-    Fails closed on unmanaged/foreign-marker targets and never leaves a temp file.
-    Returns ``(ok, message)``.
+    B5 semantics:
+    - ``required_tool_root=true`` with a missing tool root is ``blocked`` and
+      creates nothing;
+    - ``allow_unmanaged_overwrite`` is rejected (must be ``false``);
+    - never overwrites a target without the exact own marker line, and never
+      overwrites a foreign-owned target;
+    - on ``current`` reports ``CURRENT`` (no change) instead of ``WRITTEN``;
+    - never leaves a temp file on failure.
     """
     if result.blocked:
         return False, "blocked: " + "; ".join(result.diagnostics)
-    target_path = resolve_repo_path(registry.root, result.target_path)
-    expected = result.rendered_text().encode("utf-8")
-    marker = result.managed_marker
+    if result.allow_unmanaged_overwrite is not False:
+        return False, "blocked: allow_unmanaged_overwrite must be false"
 
-    if not target_path.parent.is_dir():
-        # may create the fixed target parent directory only (never any other file).
+    target_path = resolve_repo_path(registry.root, result.target_path)
+    tool_root = (registry.root / APPROVED_TOOL_ROOTS[result.tool]).resolve(strict=False)
+    if not tool_root.is_dir():
+        if result.required_tool_root:
+            # B5: zero-create on required root missing.
+            return False, "blocked: required tool root missing (zero-create)"
+        # optional tool root missing: create only the fixed target parent dir.
+        if not target_path.parent.is_dir():
+            target_path.parent.mkdir(parents=True, exist_ok=True)
+    elif not target_path.parent.is_dir():
         target_path.parent.mkdir(parents=True, exist_ok=True)
+
+    expected = result.rendered_text().encode("utf-8")
+    ownership = load_ownership_for_registry(registry)
 
     if target_path.exists():
         if not target_path.is_file():
@@ -529,14 +735,22 @@ def atomic_write_target(registry: Registry, result: AdapterRenderResult) -> tupl
             text = actual.decode("utf-8")
         except (OSError, UnicodeError) as exc:
             return False, f"target unreadable: {exc}"
-        if marker not in text:
-            return False, "target does not contain the exact managed marker (unmanaged; not overwriting)"
-        # foreign-marker: a different projection adapter's exact marker is present.
-        for item in load_projection_adapters(registry.root / ".agents/adapters/manifest.json"):
-            if item.id != result.adapter_id and item.managed_marker in text:
-                return False, f"target contains another adapter marker {item.id}; not overwriting"
+        own_marker = result.managed_marker
+        own_present = bool(own_marker) and own_marker in text.splitlines()
+        foreign_present = [
+            m for m in ownership.foreign_markers(result.adapter_id)
+            if m in text.splitlines()
+        ]
+        if foreign_present:
+            owners = sorted({
+                ownership.marker_owner(m) for m in foreign_present
+                if ownership.marker_owner(m) is not None
+            })
+            return False, f"blocked: target contains foreign marker(s) {owners}; not overwriting"
+        if not own_present:
+            return False, "blocked: target has no exact managed marker (unmanaged; not overwriting)"
         if actual == expected:
-            return True, "current (no change)"
+            return True, "CURRENT: target already current (no change)"
 
     fd = None
     tmp_name = None
@@ -547,9 +761,9 @@ def atomic_write_target(registry: Registry, result: AdapterRenderResult) -> tupl
             handle.write(expected)
         os.replace(tmp_name, str(target_path))
         tmp_name = None
-        return True, f"written sha256={result.rendered_sha256}"
+        return True, f"WRITTEN: sha256={result.rendered_sha256}"
     except OSError as exc:
-        return False, f"atomic write failed: {exc}"
+        return False, f"blocked: atomic write failed: {exc}"
     finally:
         if fd is not None:
             try:
