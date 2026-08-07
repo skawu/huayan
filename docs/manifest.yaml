@@ -419,7 +419,7 @@ topics:
   - topic: architecture-kernel-boundaries
     doc_id: ADR-HY-013
     source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-013-架构内核定义与边界.md
-    lifecycle_code: in-review
+    lifecycle_code: effective
     canonical: true
     trace_links:
       - "#1289"

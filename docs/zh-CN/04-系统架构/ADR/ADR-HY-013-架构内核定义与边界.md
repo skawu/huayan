@@ -6,8 +6,8 @@ document_type: architecture-decision-record
 source_role: canonical
 normative_level: normative
 generation_mode: manual
-lifecycle_code: in-review
-lifecycle: 评审中
+lifecycle_code: effective
+lifecycle: 已生效
 implementation_scope: current-and-target
 document_revision: "1.2"
 product_baseline: all
@@ -20,8 +20,8 @@ reviewers:
   - security-compliance-owner
   - qa-owner
 approver: project-owner
-approved_on: null
-effective_on: null
+approved_on: 2026-08-07
+effective_on: 2026-08-07
 last_reviewed: 2026-08-07
 review_due: null
 classification: internal
@@ -41,16 +41,16 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| ADR-HY-013 | 1.2 | 评审中 | Huayan 全生命周期 |
+| ADR-HY-013 | 1.2 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | — | 2026-08-07 |
+| 架构负责人 | 项目负责人 | 2026-08-07 | 2026-08-07 |
 <!-- DOC-CONTROL:END -->
 
 ## 状态
 
-本修订处于 **评审中**，供统筹评审与项目负责人边界核准。在项目负责人核准并更新为 `effective` 前，本 ADR 不构成当前架构约束，不得被下位设计或实现引用为已生效事实。
+本 ADR 已于 **2026-08-07** 经项目负责人核准并生效（V1.2），构成当前架构约束，可供下位设计与实现引用为已生效事实。其四类架构内核定义、边界、协作规则、事实所有权与准入条件即日起作为 Huayan 正式架构决策。
 
 ## 目的
 
@@ -230,4 +230,4 @@ HY-OD-002 已明确“架构内核”是跨产品生命周期保持稳定的规�
 |---|---|---|---|---|
 | 1.0 | 2026-08-06 | 按 HY-OD-002 V2.1 固化四类架构内核定义、边界、协作、事实所有权与准入条件 | 架构负责人 | 评审中，待统筹评审与项目负责人核准 |
 | 1.1 | 2026-08-06 | 按统筹评审整改：①纠正 W1-2/W2/ADR-HY-014 编号关系；②恢复完整发布运行链（含 Effective Engineering Baseline、Release Candidate，Load/Admission/Activation 归运行链）；③明确业务逻辑引擎为跨生命周期能力引擎（与 ADR-HY-011 一致）；④收紧运行执行内核事实所有权（Monitor/Adapter/History/Audit 独立 Owner） | 架构负责人 | 评审中，待统筹复审 |
-| 1.2 | 2026-08-07 | 按高级开发工程师 Agent 执行指令（PR #1290 评论 5202291572）整改：①纠正协作规则第 6 条中将能力引擎视为内核固定投影的上下级错误表述，改为能力引擎受架构内核约束但不被内核拥有；②W2 的引擎矩阵统一改为 W2 架构映射矩阵；③W1-2 统一表述为"能力引擎体系与准入标准（ADR-HY-014）"；④保持 lifecycle_code=in-review、不申请 effective | 架构负责人 | 评审中，待统筹终审 |
+| 1.2 | 2026-08-07 | 按高级开发工程师 Agent 执行指令（PR #1290 评论 5202291572）整改：①纠正协作规则第 6 条中将能力引擎视为内核固定投影的上下级错误表述，改为能力引擎受架构内核约束但不被内核拥有；②W2 的引擎矩阵统一改为 W2 架构映射矩阵；③W1-2 统一表述为"能力引擎体系与准入标准（ADR-HY-014）"；④保持 lifecycle_code=in-review、不申请 effective | 架构负责人 | 项目负责人已核准并生效（2026-08-07） |
