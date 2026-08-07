@@ -426,7 +426,7 @@ topics:
   - topic: architecture-capability-engines
     doc_id: ADR-HY-014
     source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-014-能力引擎体系与准入标准.md
-    lifecycle_code: in-review
+    lifecycle_code: effective
     canonical: true
     trace_links:
       - "#1305"

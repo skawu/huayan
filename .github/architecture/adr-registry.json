@@ -25,12 +25,14 @@
       "number": 14,
       "doc_id": "ADR-HY-014",
       "title": "Huayan 能力引擎体系与准入标准",
-      "allocation_state": "reserved",
-      "document_lifecycle": "in-review",
+      "allocation_state": "active",
+      "document_lifecycle": "effective",
       "source_path": "docs/zh-CN/04-系统架构/ADR/ADR-HY-014-能力引擎体系与准入标准.md",
       "issue": "#1305",
       "pull_request": "#1306",
-      "reserved_on": "2026-08-07"
+      "reserved_on": "2026-08-07",
+      "approved_on": "2026-08-07",
+      "effective_on": "2026-08-07"
     },
     {
       "number": 5,
