@@ -156,6 +156,8 @@ python tools/ai-governance/check_agent_projection.py
 
 渐进式 Skill 装载（AT-06）由 `tools/ai-governance/check_agent_phase_loading.py` 冻结校验 24 项矩阵：Registry schema v4、八 Route × 七 Phase 默认 body count ≤ 2、phase union 与原 skills 一致、conditional phases 冻结、deferred／selected conditional 负向矩阵、Context v3／Projection v2 一致性、Adapter receipt 记录 projection schema v2、零写入零 bytecode、以及 AT-05 vs AT-06 payload 对比。已纳入 governance validation profile 与 `ai-governance-smoke.yml`。
 
+Skill 生命周期收敛（AT-08）由 `tools/ai-governance/check_agent_skill_lifecycle.py` 冻结校验 12 项 Machine gate：Skill `needs-review` 必须为 0、status 只能用既有枚举、redirect 必须有合法 `replaced_by` 且 replacement 非 redirected/retired/needs-review、retired 不得被 Route 引用、restricted（无 owner-gate）/manual-only 不得进入默认 phase_skills、不得新增 Skill ID、Core Skill 与八 Route/Phase/Profile/Scope/Rule/Adapter 结构不漂移、governance 检查集仅唯一新增本 checker、CLI 确定性零写入零 bytecode。`industry-suite` / `spec-aligner` 已按证据收敛为 `manual-only`。已纳入 governance validation profile 与 `ai-governance-smoke.yml`。
+
 ## 8. Core Skill Pack
 
 当前核心能力由 Registry 控制：

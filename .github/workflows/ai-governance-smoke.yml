@@ -102,6 +102,12 @@ jobs:
         continue-on-error: true
         run: python -B tools/ai-governance/check_git_delivery_boundaries.py
 
+      - name: Check Skill lifecycle convergence
+        id: skill_lifecycle
+        if: always()
+        continue-on-error: true
+        run: python -B tools/ai-governance/check_agent_skill_lifecycle.py
+
       - name: Check task route policies
         id: routes
         if: always()
@@ -148,6 +154,7 @@ jobs:
           SKILLS: ${{ steps.skills.outcome }}
           CORE_SKILL_BOUNDARIES: ${{ steps.core_skill_boundaries.outcome }}
           GIT_DELIVERY_BOUNDARIES: ${{ steps.git_delivery_boundaries.outcome }}
+          SKILL_LIFECYCLE: ${{ steps.skill_lifecycle.outcome }}
           ROUTES: ${{ steps.routes.outcome }}
           COMMANDS: ${{ steps.commands.outcome }}
           NEUTRALITY: ${{ steps.neutrality.outcome }}
@@ -170,6 +177,7 @@ jobs:
             "skills=$SKILLS" \
             "core_skill_boundaries=$CORE_SKILL_BOUNDARIES" \
             "git_delivery_boundaries=$GIT_DELIVERY_BOUNDARIES" \
+            "skill_lifecycle=$SKILL_LIFECYCLE" \
             "routes=$ROUTES" \
             "commands=$COMMANDS" \
             "neutrality=$NEUTRALITY" \
