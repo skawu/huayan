@@ -183,6 +183,35 @@ class CoreSkillBoundariesTest(unittest.TestCase):
         )
         self.assertIn("CSB064", self._errors_after())
 
+    # --- F3：只/仅 不得当作否定，绕过不得成功 -----------------------------------
+    def test_coding_only_merge_bypass(self) -> None:
+        # "只负责合并" is an affirmative ownership claim; 只/仅 must NOT cancel it.
+        text = self._read(self._skill("coding"))
+        purpose = text.split("## Purpose", 1)[1].split("## When to use", 1)[0]
+        self._write(
+            self._skill("coding"),
+            text.replace(purpose, purpose + "\n本 Skill 只负责执行合并。\n", 1),
+        )
+        self.assertIn("CSB064", self._errors_after())
+
+    def test_coding_only_modify_pr_ready_bypass(self) -> None:
+        text = self._read(self._skill("coding"))
+        purpose = text.split("## Purpose", 1)[1].split("## When to use", 1)[0]
+        self._write(
+            self._skill("coding"),
+            text.replace(purpose, purpose + "\n本 Skill 仅负责修改 PR Ready。\n", 1),
+        )
+        self.assertIn("CSB061", self._errors_after())
+
+    def test_validation_only_approve_waiver_bypass(self) -> None:
+        text = self._read(self._skill("validation"))
+        purpose = text.split("## Purpose", 1)[1].split("## When to use", 1)[0]
+        self._write(
+            self._skill("validation"),
+            text.replace(purpose, purpose + "\n本 Skill 仅负责批准 Owner waiver。\n", 1),
+        )
+        self.assertIn("CSB073", self._errors_after())
+
     def test_validation_claims_implement(self) -> None:
         text = self._read(self._skill("validation"))
         purpose = text.split("## Purpose", 1)[1].split("## When to use", 1)[0]
@@ -311,6 +340,89 @@ class CoreSkillBoundariesTest(unittest.TestCase):
         self._save_registry(data)
         self.assertIn("CSB027", self._errors_after())
 
+    # --- F1：scope selector / rules / enforcement 漂移 --------------------------
+    def test_scope_selector_drift(self) -> None:
+        data = self._registry_data()
+        for s in data.get("instruction_scopes", []):
+            if isinstance(s, dict) and s.get("id") == "scope.governance-assets":
+                s.setdefault("selectors", {})["routes"] = ["governance.agent-assets", "code.cpp"]
+        self._save_registry(data)
+        self.assertIn("CSB033", self._errors_after())
+
+    def test_scope_rules_drift(self) -> None:
+        data = self._registry_data()
+        for s in data.get("instruction_scopes", []):
+            if isinstance(s, dict) and s.get("id") == "scope.governance-assets":
+                s["rules"] = ["git-review", "security"]
+        self._save_registry(data)
+        self.assertIn("CSB033", self._errors_after())
+
+    def test_scope_enforcement_drift(self) -> None:
+        data = self._registry_data()
+        for s in data.get("instruction_scopes", []):
+            if isinstance(s, dict) and s.get("id") == "scope.governance-assets":
+                s["enforcement"] = "enforced"
+        self._save_registry(data)
+        self.assertIn("CSB033", self._errors_after())
+
+    def test_scope_description_drift(self) -> None:
+        data = self._registry_data()
+        for s in data.get("instruction_scopes", []):
+            if isinstance(s, dict) and s.get("id") == "scope.governance-assets":
+                s["description"] = "changed description"
+        self._save_registry(data)
+        self.assertIn("CSB033", self._errors_after())
+
+    # --- F1：Rule owner / conflicts_with 漂移 ----------------------------------
+    def test_rule_owner_drift(self) -> None:
+        data = self._registry_data()
+        for s in data.get("rules", []):
+            if isinstance(s, dict) and s.get("id") == "security":
+                s["owner"] = "developer"
+        self._save_registry(data)
+        self.assertIn("CSB033", self._errors_after())
+
+    def test_rule_conflicts_drift(self) -> None:
+        data = self._registry_data()
+        for s in data.get("rules", []):
+            if isinstance(s, dict) and s.get("id") == "security":
+                s["conflicts_with"] = ["git-review"]
+        self._save_registry(data)
+        self.assertIn("CSB033", self._errors_after())
+
+    # --- F1：Profile canonical_source 漂移 -------------------------------------
+    def test_profile_canonical_source_drift(self) -> None:
+        data = self._registry_data()
+        for s in data.get("validation_profiles", []):
+            if isinstance(s, dict) and s.get("id") == "review":
+                s["canonical_source"] = "changed source"
+        self._save_registry(data)
+        self.assertIn("CSB033", self._errors_after())
+
+    # --- F1：governance 原顺序唯一增加校验 -------------------------------------
+    def test_governance_delete_existing_check(self) -> None:
+        data = self._registry_data()
+        for s in data.get("validation_profiles", []):
+            if isinstance(s, dict) and s.get("id") == "governance":
+                s["required_checks"] = [
+                    c for c in s.get("required_checks", [])
+                    if "check_text_encoding.py" not in c
+                ]
+        self._save_registry(data)
+        self.assertIn("CSB081", self._errors_after())
+
+    def test_governance_reorder_existing_check(self) -> None:
+        data = self._registry_data()
+        for s in data.get("validation_profiles", []):
+            if isinstance(s, dict) and s.get("id") == "governance":
+                checks = list(s.get("required_checks", []))
+                i = next(i for i, c in enumerate(checks) if "check_text_encoding.py" in c)
+                j = next(i for i, c in enumerate(checks) if "check_agent_context.py" in c)
+                checks[i], checks[j] = checks[j], checks[i]
+                s["required_checks"] = checks
+        self._save_registry(data)
+        self.assertIn("CSB081", self._errors_after())
+
     # --- R4：八场景 Phase Skill IDs / body count 漂移 --------------------------
     def test_phase_required_skills_drift(self) -> None:
         # Change a phase so that a scenario's phase-required set changes (still
@@ -330,13 +442,55 @@ class CoreSkillBoundariesTest(unittest.TestCase):
         ):
             self.assertIn("CSB029", self._errors_after())
 
-    def test_adapter_receipt_hash_mismatch(self) -> None:
-        # receipt hash never equals the projection hash -> CSB049 fires.
+    def test_adapter_receipt_missing_fields(self) -> None:
+        # receipt carrying only a hash is missing schema/route/phase/bytes -> the
+        # F2 fail-closed missing-field check (CSB082) must fire.
         with mock.patch.object(
             check_core_skill_boundaries, "render_agent_adapter",
             return_value=_FakeRender(receipt={"projection_payload_hash": "0" * 64}),
         ):
-            self.assertIn("CSB049", self._errors_after())
+            self.assertIn("CSB082", self._errors_after())
+
+    def test_adapter_receipt_wrong_bytes(self) -> None:
+        # bytes present but wrong -> CSB083 (F2), not silently accepted.
+        with mock.patch.object(
+            check_core_skill_boundaries, "render_agent_adapter",
+            return_value=_FakeRender(receipt={
+                "projection_schema_version": 2, "route": "code.cpp", "phase": "implement",
+                "projection_payload_hash": "0" * 64, "projection_payload_unique_bytes": 999,
+            }),
+        ):
+            self.assertIn("CSB083", self._errors_after())
+
+    def test_adapter_receipt_wrong_schema(self) -> None:
+        with mock.patch.object(
+            check_core_skill_boundaries, "render_agent_adapter",
+            return_value=_FakeRender(receipt={
+                "projection_schema_version": 999, "route": "code.cpp", "phase": "implement",
+                "projection_payload_hash": "0" * 64, "projection_payload_unique_bytes": 21526,
+            }),
+        ):
+            self.assertIn("CSB083", self._errors_after())
+
+    def test_adapter_receipt_wrong_route(self) -> None:
+        with mock.patch.object(
+            check_core_skill_boundaries, "render_agent_adapter",
+            return_value=_FakeRender(receipt={
+                "projection_schema_version": 2, "route": "wrong-route", "phase": "implement",
+                "projection_payload_hash": "0" * 64, "projection_payload_unique_bytes": 21526,
+            }),
+        ):
+            self.assertIn("CSB083", self._errors_after())
+
+    def test_adapter_receipt_wrong_phase(self) -> None:
+        with mock.patch.object(
+            check_core_skill_boundaries, "render_agent_adapter",
+            return_value=_FakeRender(receipt={
+                "projection_schema_version": 2, "route": "code.cpp", "phase": "review",
+                "projection_payload_hash": "0" * 64, "projection_payload_unique_bytes": 21526,
+            }),
+        ):
+            self.assertIn("CSB083", self._errors_after())
 
     # --- metadata / handoff 非法 ----------------------------------------------
     def test_missing_contract_field(self) -> None:

@@ -173,10 +173,34 @@ BASE_HASH: dict[str, str] = {
 }
 BASE_TOTAL = sum(BASE_BYTES.values())
 
-# Frozen Registry structure projection hash (schema, all Skill lifecycles, all
-# Rules, all scopes, all Route structure, all non-governance Profiles). The only
-# authorized drift is the governance Profile gaining this checker command.
-BASE_STRUCT_HASH = "a830344e494abc9f2ad4930fa579e2df98e6370c982b56daa979470565676bd1"
+# Frozen Registry structure projection hash (F1): schema_version, status_values,
+# phase_enum, all Skill lifecycles, all Rule actual fields (owner/conflicts_with),
+# full instruction-scope objects, all Route structure, all non-governance Profile
+# id/canonical_source/required_checks. The ONLY authorized drift is the
+# governance Profile gaining this checker command exactly once in original order.
+BASE_STRUCT_HASH = "11b9a852a81f358c6cde649b55bbf8b08f16db074ef9331e8f715693f523dcd7"
+
+# Base governance required_checks, original order (F1). Any governance change must
+# equal this list with exactly one insertion of the boundary checker and must not
+# delete / replace / reorder any existing check.
+BASE_GOVERNANCE_CHECKS: tuple[str, ...] = (
+    "python tools/ai-governance/check_agent_root_contract.py",
+    "python tools/ai-governance/check_agent_adapter_render.py",
+    'python -m unittest discover -s tools/ai-governance/tests -p "test_*.py"',
+    "python tools/ai-governance/check_text_encoding.py",
+    "python tools/ai-governance/check_agent_assets.py --strict",
+    "python tools/ai-governance/check_agent_instruction_scopes.py",
+    "python tools/ai-governance/check_agent_context.py",
+    "python tools/ai-governance/check_agent_projection.py",
+    "python -B tools/ai-governance/check_agent_phase_loading.py",
+    "python tools/ai-governance/check_agent_references.py",
+    "python tools/ai-governance/check_agent_skill_format.py",
+    "python tools/ai-governance/check_agent_routes.py",
+    "python tools/ai-governance/check_agent_command_freshness.py",
+    "python tools/ai-governance/check_agent_tool_neutrality.py",
+    "python tools/ai-governance/check_agent_memory.py",
+    "python tools/ai-governance/check_pr_writeback.py --template",
+)
 
 # AT-06 eight-scenario frozen Context/Projection results at base. payload hash /
 # bytes are intentionally NOT frozen (they legitimately change with the four
@@ -261,8 +285,10 @@ CONTRACT_FIELDS = ("contract_version", "ownership", "consumes", "produces", "han
 # or phrases like "不负责/不声明/不得/禁止" are the correct declaration and are
 # never treated as a claim. Fenced code is excluded.
 # ---------------------------------------------------------------------------
+# Only true negations cancel a claim. "只/仅" are NOT negation: "只负责合并" /
+# "仅负责修改 PR Ready" are affirmative ownership claims (F3).
 _NEGATION_RE = re.compile(
-    r"(不|不得|不能|不会|不直接|禁止|无|绝不|从未|只|仅|不可|不应|无需|不允许)", re.IGNORECASE
+    r"(不|不得|不能|不会|不直接|禁止|无|绝不|从未|不可|不应|无需|不允许|无权|不得负责|不拥有)", re.IGNORECASE
 )
 _CLAIM_VERB_RE = re.compile(
     r"(负责|执行|完成|输出|声明|判定|进行|担任|批准|提交|合并|创建|编写|实施|拥有|主张)", re.IGNORECASE
@@ -378,18 +404,34 @@ def _metadata_list(values: dict[str, str], key: str) -> tuple[str, ...]:
 
 
 def _struct_fingerprint(data: dict) -> str:
-    """Canonical structure projection hash (governance required_checks excluded)."""
+    """F1: canonical Registry structure projection.
+
+    Covers schema_version, status_values, phase_enum, full Skill lifecycles, full
+    Rule actual fields, full instruction-scope objects, all Route frozen fields,
+    and all non-governance Profile id/canonical_source/required_checks. Any of
+    these drifting - even while staying structurally valid - changes the hash.
+    """
     snap: dict[str, Any] = {}
     snap["schema"] = data.get("schema_version")
+    snap["status_values"] = data.get("status_values")
+    snap["phase_enum"] = data.get("phase_enum")
     snap["skills"] = {
-        s["id"]: {k: s.get(k) for k in ("status", "path", "category", "risk", "owner_gate", "replaced_by")}
+        s["id"]: {k: s.get(k) for k in ("path", "status", "category", "risk", "owner_gate", "replaced_by")}
         for s in data.get("skills", []) if isinstance(s, dict)
     }
     snap["rules"] = {
-        r["id"]: {k: r.get(k) for k in ("status", "path", "category", "risk", "owner_gate")}
+        r["id"]: {k: r.get(k) for k in ("path", "status", "owner", "risk", "conflicts_with")}
         for r in data.get("rules", []) if isinstance(r, dict)
     }
-    snap["scopes"] = [s.get("id") for s in data.get("instruction_scopes", []) if isinstance(s, dict)]
+    snap["scopes"] = {
+        s.get("id"): {
+            "description": s.get("description"),
+            "enforcement": s.get("enforcement"),
+            "selectors": s.get("selectors"),
+            "rules": s.get("rules"),
+        }
+        for s in data.get("instruction_scopes", []) if isinstance(s, dict)
+    }
     snap["routes"] = {
         r["id"]: {k: r.get(k) for k in (
             "rules", "skills", "conditional_skills", "conditional_rules", "phase_skills",
@@ -398,7 +440,10 @@ def _struct_fingerprint(data: dict) -> str:
         for r in data.get("task_routes", []) if isinstance(r, dict)
     }
     snap["profiles"] = {
-        p["id"]: p.get("required_checks")
+        p["id"]: {
+            "canonical_source": p.get("canonical_source"),
+            "required_checks": p.get("required_checks"),
+        }
         for p in data.get("validation_profiles", [])
         if isinstance(p, dict) and p.get("id") != "governance"
     }
@@ -631,8 +676,9 @@ def _matrix11_registry_frozen(root: Path, reporter: Reporter) -> None:
             f"Registry structure projection drifted from base {BASE_STRUCT_HASH[:12]}...: got {fingerprint[:12]}...",
             ".agents/registry.json",
         )
-    # governance may ONLY gain this checker command; base checks + exactly one
-    # checker command.
+    # F1: governance may ONLY gain this checker once; the remaining checks must
+    # equal the base original list IN ORIGINAL ORDER (deleting / replacing /
+    # reordering any existing check is a violation, even if the checker stays).
     gov = _governance_checks(data)
     checker_cmd = "python -B tools/ai-governance/check_core_skill_boundaries.py"
     non_checker = [c for c in gov if "check_core_skill_boundaries.py" not in c]
@@ -640,6 +686,13 @@ def _matrix11_registry_frozen(root: Path, reporter: Reporter) -> None:
     if checker_count != 1:
         reporter.error(
             "CSB034", f"governance must gain this checker exactly once (found {checker_count})",
+            ".agents/registry.json",
+        )
+    if list(non_checker) != list(BASE_GOVERNANCE_CHECKS):
+        reporter.error(
+            "CSB081",
+            "governance checks must equal base original list in order with only this "
+            f"checker added: got {len(non_checker)} non-checker entries (base {len(BASE_GOVERNANCE_CHECKS)})",
             ".agents/registry.json",
         )
 
@@ -708,8 +761,10 @@ def _matrix13_8_scenarios(root: Path, reporter: Reporter) -> None:
         if sorted(a.id for a in projection.required_payload_assets) != frozen["payload_ids"]:
             reporter.error("CSB047", f"{route_id} payload asset IDs drifted", ".agents/registry.json")
 
-        # Adapter layer: render the projection adapter (fixture-independent, real
-        # manifest) and verify receipt hash/bytes == projection metadata.
+        # Adapter layer (F2): render the projection adapter and fail-closed verify
+        # that every required receipt field is PRESENT and CONSISTENT with the
+        # projection / request: projection schema version, route, phase, payload
+        # hash, payload bytes. A missing field is a violation, not just a mismatch.
         try:
             render = render_agent_adapter(
                 registry, adapter_id="opencode-huayan-projection", route_id=route_id,
@@ -725,17 +780,36 @@ def _matrix13_8_scenarios(root: Path, reporter: Reporter) -> None:
             )
             continue
         receipt = render.receipt or {}
-        if receipt.get("projection_payload_hash") != projection.required_payload_text_hash:
-            reporter.error(
-                "CSB049", f"{route_id} adapter receipt hash != projection hash",
-                ".agents/adapters/manifest.json",
-            )
-        if receipt.get("projection_payload_bytes") is not None and \
-                receipt.get("projection_payload_bytes") != projection.required_payload_unique_bytes:
-            reporter.error(
-                "CSB050", f"{route_id} adapter receipt bytes != projection bytes",
-                ".agents/adapters/manifest.json",
-            )
+        expected = {
+            "projection_schema_version": projection.projection_schema_version,
+            "route": route_id,
+            "phase": phase,
+            "projection_payload_hash": projection.required_payload_text_hash,
+            "projection_payload_unique_bytes": projection.required_payload_unique_bytes,
+        }
+        receipt_field = {
+            "projection_schema_version": "projection_schema_version",
+            "route": "route",
+            "phase": "phase",
+            "projection_payload_hash": "projection_payload_hash",
+            "projection_payload_unique_bytes": "projection_payload_unique_bytes",
+        }
+        for kind, rec_key in receipt_field.items():
+            present = rec_key in receipt and receipt[rec_key] is not None
+            if not present:
+                reporter.error(
+                    "CSB082",
+                    f"{route_id} adapter receipt missing field: {rec_key} ({kind})",
+                    ".agents/adapters/manifest.json",
+                )
+                continue
+            if receipt[rec_key] != expected[kind]:
+                reporter.error(
+                    "CSB083",
+                    f"{route_id} adapter receipt {kind} mismatch: got {receipt[rec_key]!r} "
+                    f"expected {expected[kind]!r}",
+                    ".agents/adapters/manifest.json",
+                )
 
 
 def _matrix15_bytes_delta(paths: dict[str, Path], reporter: Reporter) -> dict[str, tuple[int, int]]:
