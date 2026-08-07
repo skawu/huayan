@@ -4,10 +4,23 @@
   "owner": "architecture-owner",
   "governance_issue": "#1167",
   "number_format": "ADR-HY-%03d",
-  "next_unassigned_number": 13,
+  "next_unassigned_number": 14,
   "number_reuse_forbidden": true,
   "reservation_required_before_draft": true,
   "records": [
+    {
+      "number": 13,
+      "doc_id": "ADR-HY-013",
+      "title": "Huayan 架构内核定义与边界",
+      "allocation_state": "active",
+      "document_lifecycle": "effective",
+      "source_path": "docs/zh-CN/04-系统架构/ADR/ADR-HY-013-架构内核定义与边界.md",
+      "issue": "#1289",
+      "pull_request": "#1290",
+      "reserved_on": "2026-08-06",
+      "approved_on": "2026-08-07",
+      "effective_on": "2026-08-07"
+    },
     {
       "number": 5,
       "doc_id": "ADR-HY-005",
