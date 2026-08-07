@@ -187,6 +187,7 @@ BASE_GOVERNANCE_CHECKS: tuple[str, ...] = (
     "python tools/ai-governance/check_agent_root_contract.py",
     "python tools/ai-governance/check_agent_adapter_render.py",
     'python -m unittest discover -s tools/ai-governance/tests -p "test_*.py"',
+    "python -B tools/ai-governance/check_git_delivery_boundaries.py",
     "python tools/ai-governance/check_text_encoding.py",
     "python tools/ai-governance/check_agent_assets.py --strict",
     "python tools/ai-governance/check_agent_instruction_scopes.py",
