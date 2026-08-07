@@ -9,7 +9,7 @@ generation_mode: manual
 lifecycle_code: in-review
 lifecycle: 评审中
 implementation_scope: current-and-target
-document_revision: "1.1"
+document_revision: "1.2"
 product_baseline: all
 owner: architecture-owner
 reviewers:
@@ -22,7 +22,7 @@ reviewers:
 approver: project-owner
 approved_on: null
 effective_on: null
-last_reviewed: 2026-08-06
+last_reviewed: 2026-08-07
 review_due: null
 classification: internal
 retention_class: product-lifecycle
@@ -41,11 +41,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| ADR-HY-013 | 1.1 | 评审中 | Huayan 全生命周期 |
+| ADR-HY-013 | 1.2 | 评审中 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | — | 2026-08-06 |
+| 架构负责人 | 项目负责人 | — | 2026-08-07 |
 <!-- DOC-CONTROL:END -->
 
 ## 状态
@@ -230,4 +230,4 @@ HY-OD-002 已明确“架构内核”是跨产品生命周期保持稳定的规�
 |---|---|---|---|---|
 | 1.0 | 2026-08-06 | 按 HY-OD-002 V2.1 固化四类架构内核定义、边界、协作、事实所有权与准入条件 | 架构负责人 | 评审中，待统筹评审与项目负责人核准 |
 | 1.1 | 2026-08-06 | 按统筹评审整改：①纠正 W1-2/W2/ADR-HY-014 编号关系；②恢复完整发布运行链（含 Effective Engineering Baseline、Release Candidate，Load/Admission/Activation 归运行链）；③明确业务逻辑引擎为跨生命周期能力引擎（与 ADR-HY-011 一致）；④收紧运行执行内核事实所有权（Monitor/Adapter/History/Audit 独立 Owner） | 架构负责人 | 评审中，待统筹复审 |
-| 1.2 | 2026-08-06 | 按高级开发工程师 Agent 执行指令（PR #1290 评论 5202291572）整改：①纠正协作规则第 6 条中将能力引擎视为内核固定投影的上下级错误表述，改为能力引擎受架构内核约束但不被内核拥有；②W2 的引擎矩阵统一改为 W2 架构映射矩阵；③W1-2 统一表述为"能力引擎体系与准入标准（ADR-HY-014）"；④保持 lifecycle_code=in-review、不申请 effective | 架构负责人 | 评审中，待统筹终审 |
+| 1.2 | 2026-08-07 | 按高级开发工程师 Agent 执行指令（PR #1290 评论 5202291572）整改：①纠正协作规则第 6 条中将能力引擎视为内核固定投影的上下级错误表述，改为能力引擎受架构内核约束但不被内核拥有；②W2 的引擎矩阵统一改为 W2 架构映射矩阵；③W1-2 统一表述为"能力引擎体系与准入标准（ADR-HY-014）"；④保持 lifecycle_code=in-review、不申请 effective | 架构负责人 | 评审中，待统筹终审 |
