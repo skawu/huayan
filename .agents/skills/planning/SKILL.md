@@ -1,6 +1,11 @@
 ---
 name: planning
 description: Canonical Huayan owner for decomposing a non-atomic GitHub task into an acyclic set of atomic, independently verifiable Issues.
+contract_version: "1"
+ownership: task-decomposition
+consumes: gate-record|parent-facts|repository-facts
+produces: decomposition-plan
+handoff_to: atomic-task-gate
 ---
 
 # planning
@@ -35,60 +40,23 @@ description: Canonical Huayan owner for decomposing a non-atomic GitHub task int
 ## Outputs
 
 - Parent 下的拆分 proposal；
-- 每个候选子任务的目标、允许范围、禁止范围、验收标准、Route ID、validation profile、Owner Gate、依赖和停止条件；
+- 每个候选子任务的目标、允许/禁止范围、验收标准、Route ID、validation profile、Owner Gate、依赖和停止条件；
 - 无环依赖 DAG、可并行项和必须串行项；
 - 风险、共享接口与事实源缺口；
 - 获授权时创建的子 Issue 编号与依赖回写；
 - 未获授权时仅输出可审查提案。
 
-Planning 不输出 `claimable` verdict；每个创建后的子 Issue仍需独立运行 `atomic-task-gate`。
+Planning 不输出 `claimable` verdict；每个创建后的子 Issue 仍需独立运行 `atomic-task-gate`。
 
 ## Steps
 
-1. **读取 Gate 与 Parent 事实**
-   - 确认 Gate 为非 claimable，next action 为 `plan-split`；
-   - 读取 Parent 全部范围、验收、Owner 决策、依赖和现有 PR；
-   - Gate 记录缺失或事实不足时停止并回写缺口。
-
-2. **识别自然职责边界**
-   - 按目标、事实 Owner、接口、可审查 diff、验证闭环和交付依赖拆分；
-   - 不机械要求“一模块一任务”或“一文件一任务”；
-   - 同一职责下少量直接相关文件可属于一个 Atomic Task；
-   - 不把一个原子变更过度拆成无独立价值的碎片。
-
-3. **定义候选 Atomic Tasks**
-   - 每项必须包含：
-     - 一个明确目标；
-     - 允许修改范围；
-     - 禁止修改范围；
-     - 可验证验收标准；
-     - Route ID 与 validation profile；
-     - Owner Gate 状态/触发；
-     - 前置依赖；
-     - Stop conditions；
-   - 无法唯一确定上述字段的事项保留为 blocked 设计/裁决任务，不伪装成实现任务。
-
-4. **建立依赖 DAG**
-   - 为每项标明 `Depends on` 或 `none`；
-   - 检查无环、无自依赖、无隐式共享分支；
-   - 前置 PR 必须合入 main 后才允许后继实现；
-   - 明确可并行项、冲突文件/接口和串行原因。
-
-5. **检查完整性与重复**
-   - 对照 Parent 目标确认没有遗漏或重复；
-   - 检查既有 Issue/PR 是否已承接相同范围；
-   - 检查所有产品、架构、安全、权限、许可证和发布事项是否正确触发 Owner Gate；
-   - 不让实现任务自行决定上位语义。
-
-6. **形成拆分提案**
-   - 在 Parent Issue 评论中输出任务表和 DAG；
-   - 默认等待授权或按当前明确授权创建子 Issue；
-   - “制定计划”不等于“允许创建 Issue、改标签或关闭 Parent”。
-
-7. **按授权创建并回写**
-   - 仅在当前任务明确授权时创建子 Issue；
-   - 创建后回写编号、Parent、依赖、顺序和 Gate 要求；
-   - 不自动关闭 Parent，不自动标记子 Issue claimable，不创建实现分支。
+1. **读取 Gate 与 Parent 事实**：确认 Gate 为非 claimable、next action 为 `plan-split`；记录缺失或事实不足时停止并回写缺口。
+2. **识别自然职责边界**：按目标、事实 Owner、接口、可审查 diff、验证闭环和交付依赖拆分；不机械“一模块一任务”。
+3. **定义候选 Atomic Tasks**：每项必须含目标、允许/禁止范围、验收、Route ID 与 profile、Owner Gate、依赖、Stop conditions；无法唯一确定字段的保留为阻断设计任务。
+4. **建立依赖 DAG**：为每项标明 `Depends on` 或 `none`；检查无环、无自依赖；前置 PR 合入 main 后才允许后继实现。
+5. **检查完整性与重复**：对照 Parent 目标确认无遗漏重复；检查既有 Issue/PR 是否已承接；确认上位语义正确触发 Owner Gate。
+6. **形成拆分提案**：在 Parent Issue 评论输出任务表和 DAG；“制定计划”不等于“允许创建 Issue、改标签或关闭 Parent”。
+7. **按授权创建并回写**：仅在明确授权时创建子 Issue；不自动关闭 Parent，不自动标记子 Issue claimable，不创建实现分支。
 
 ## Validation
 
@@ -98,25 +66,28 @@ Planning 不输出 `claimable` verdict；每个创建后的子 Issue仍需独立
 - 没有机械“一模块一任务”或过度碎片化；
 - 没有重复既有 Issue/PR；
 - 创建动作有字段明确、范围明确的授权；
-- 创建后的每个子 Issue要求重新运行 Atomic Gate；
+- 创建后的每个子 Issue 要求重新运行 Atomic Gate；
 - Parent 未被自动关闭或改写状态。
 
 ## GitHub write-back
 
-推荐 proposal 字段：
-
-| ID | 目标 | 允许范围 | 禁止范围 | 验收标准 | Route / Profile | Owner Gate | Depends on | Stop conditions |
-|---|---|---|---|---|---|---|---|---|
-
-并附：
-
-- DAG 与可并行关系；
-- 共享接口/文件冲突；
-- 事实源和待裁决缺口；
-- 是否已授权创建；
-- 创建后的 Issue 编号与 merged-main 启动条件。
+推荐 proposal 字段：ID / 目标 / 允许范围 / 禁止范围 / 验收标准 / Route+Profile / Owner Gate / Depends on / Stop conditions，并附 DAG、共享接口冲突、事实源缺口、是否已授权创建、创建后的 Issue 编号与 merged-main 启动条件。
 
 正式计划只在 GitHub Issue/PR；聊天和工具草稿不是任务事实源。
+
+## Contract
+
+| 字段 | 值 |
+|---|---|
+| contract_version | 1 |
+| ownership | task-decomposition |
+| consumes | gate-record / parent-facts / repository-facts |
+| produces | decomposition-plan |
+| handoff_to | atomic-task-gate |
+
+## Handoff
+
+每个创建后的子 Issue 必须重新交回 `atomic-task-gate`；Planning 不得直接把子任务标为 claimable。
 
 ## Forbidden
 

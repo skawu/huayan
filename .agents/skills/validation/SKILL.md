@@ -1,6 +1,11 @@
 ---
 name: validation
 description: Canonical Huayan validation owner that executes the Registry profile, classifies failures, and writes auditable evidence to the current GitHub Issue or PR.
+contract_version: "1"
+ownership: final-verification
+consumes: change-set-handoff|validation-profile|task-acceptance|repository-diff
+produces: validation-evidence
+handoff_to: coding|code-review|pr|owner-gate
 ---
 
 # validation
@@ -23,6 +28,7 @@ description: Canonical Huayan validation owner that executes the Registry profil
 | 输入 | 来源 | 要求 |
 |---|---|---|
 | Issue / PR | GitHub | 目标、范围、非范围、验收标准和 Owner Gate |
+| Change-set handoff | Coding | `change-set-handoff` 或等价交付物 |
 | Route ID | Registry | 唯一任务路由 |
 | Validation profile | Registry | `required_checks` 与 canonical source |
 | Evidence rule | `.agents/rules/evidence-format.md` | Active、工具中立的统一记录契约 |
@@ -31,68 +37,27 @@ description: Canonical Huayan validation owner that executes the Registry profil
 | 平台与工具 | 当前环境 | OS、工具版本、可用性和限制 |
 | Scope / target | Issue / 构建指南 | 与任务产品或构建范围一致 |
 | Task-specific checks | Issue | 启动、视觉、手工、Schema、安装或其他验收 |
-| 调试结果 | Coding / Debug | 仅作为输入，不替代最终验证 |
 
 ## Outputs
 
 - 每个 required check 与 task-specific check 的统一证据条目；
 - 总体结果：`PASS` / `FAIL` / `NOT-RUN` / `BLOCKED`；
 - 失败分类：`regression` / `pre-existing-defect` / `environment` / `infrastructure` / `n/a`；
-- Ready 判断、Draft 保持原因或 Owner 豁免指针；
+- 验证门禁是否满足的判断和 Owner 豁免指针；
 - 当前 Issue/PR 中可复核的正式证据；
 - 日志、报告、截图或 artifact 的受控指针和已知限制。
 
 ## Steps
 
-1. **读取任务、Profile 与 Evidence Rule**
-   - 读取根契约、当前 Issue/PR、Route ID 和 Registry validation profile；
-   - 读取 active `.agents/rules/evidence-format.md` 作为统一记录字段和正式证据位置契约；
-   - 从 profile 获取 required checks，不自行发明默认构建、测试或编码命令；
-   - 补充 Issue 明确要求的 task-specific checks。
-
-2. **核对基线与范围**
-   - 记录 base、head、changed files、平台、Scope 和工具版本；
-   - 将每个 changed file 映射到允许范围；
-   - 范围漂移、依赖未合并或事实冲突时标记 `BLOCKED`，不继续宣称完成。
-
-3. **建立执行顺序**
-   - 按 profile 和任务依赖确定检查顺序；
-   - 构建失败时只跳过依赖该构建产物的测试、启动或打包；
-   - diff、编码、Registry、静态范围、安全等独立检查在安全可行时继续执行；
-   - 任何跳过项必须记录 `NOT-RUN` 或 `BLOCKED` 及原因。
-
-4. **执行 Required Checks**
-   - 使用 profile 规定的精确命令或检查方法；
-   - C++、QML、CMake 和 release 默认使用统一构建入口与任务 Scope；
-   - raw CMake/CTest 只有在 profile、统一构建指南或明确诊断任务允许时才可使用；
-   - 人工或连接器检查必须说明方法和可复核对象。
-
-5. **执行 Task-specific Checks**
-   - 按 Issue 验收启动、UI 状态、视觉、Schema、安装树、文档结构、发布制品或手工检查；
-   - 无运行环境时记录 NOT-RUN，不使用截图、旧日志或 CI 状态冒充本次执行。
-
-6. **记录证据**
-   - 每项记录 Check ID、Method、Environment、Expected、Actual、Result、Classification、Evidence 和 Limitation；
-   - 精确保留命令/方法、退出码、关键计数和制品位置；
-   - 长日志只给摘要与 artifact/日志指针，不泄露凭据或敏感数据。
-
-7. **分类失败**
-   - `regression`：由本次变更引入或直接暴露；
-   - `pre-existing-defect`：在可比较基线中已存在，并有当前 Issue/机器证据；
-   - `environment`：本地工具、Kit、依赖、权限或运行环境缺失；
-   - `infrastructure`：Runner、Actions、网络服务、配额或平台执行链未实际运行；
-   - `quota-limited`、`runner-no-steps` 等只作为 infrastructure 原因，不建立平行一级枚举。
-
-8. **形成总体结论**
-   - 全部 required checks 与验收检查 PASS，且无未裁决 Gate：总体 PASS；
-   - 任一 required check FAIL：总体 FAIL；
-   - required check 无法执行：总体 NOT-RUN 或 BLOCKED；
-   - required check 为 FAIL、NOT-RUN 或 BLOCKED 时不得声明 ready-for-merge，除非当前 Owner 对该具体门禁有书面豁免。
-
-9. **GitHub 回写**
-   - 将证据表、总体结论、限制和 Ready 判断写回当前 Issue/PR；
-   - 修复后只重跑受影响检查和必要依赖链，同时保留前次失败审计记录；
-   - Chat 只输出摘要和 GitHub 指针。
+1. **读取任务、Profile 与 Evidence Rule**：读取根契约、当前 Issue/PR、Route ID 和 Registry validation profile；读取 active evidence-format rule；从 profile 获取 required checks，不自行发明默认构建、测试或编码命令；补充 Issue 明确的 task-specific checks。
+2. **核对基线与范围**：记录 base、head、changed files、平台、Scope 和工具版本；将每个 changed file 映射到允许范围；范围漂移、依赖未合并或事实冲突时标记 `BLOCKED`。
+3. **建立执行顺序**：按 profile 和任务依赖确定检查顺序；构建失败只跳过依赖该构建产物的检查；独立检查在安全可行时继续；任何跳过项必须记录 `NOT-RUN` 或 `BLOCKED` 及原因。
+4. **执行 Required Checks**：使用 profile 规定的精确命令或检查方法；raw CMake/CTest 只有在 profile、统一构建指南或明确诊断任务允许时才可使用。
+5. **执行 Task-specific Checks**：按 Issue 验收启动、UI 状态、视觉、Schema、安装树、文档结构、发布制品或手工检查；无运行环境时记录 NOT-RUN，不使用截图、旧日志或 CI 状态冒充本次执行。
+6. **记录证据**：每项记录 Check ID、Method、Environment、Expected、Actual、Result、Classification、Evidence 和 Limitation；长日志只给摘要与指针，不泄露凭据。
+7. **分类失败**：`regression` / `pre-existing-defect` / `environment` / `infrastructure`；`quota-limited`、`runner-no-steps` 等只作为 infrastructure 原因，不建立平行一级枚举。
+8. **形成总体结论**：全部 required/验收检查 PASS 且无未裁决 Gate → 总体 PASS；任一 required FAIL → 总体 FAIL；required 无法执行 → 总体 NOT-RUN 或 BLOCKED。
+9. **GitHub 回写**：将证据表、总体结论、门禁判断和限制写回当前 Issue/PR；修复后只重跑受影响检查和必要依赖链，同时保留前次失败审计记录。
 
 ## Validation
 
@@ -105,31 +70,30 @@ description: Canonical Huayan validation owner that executes the Registry profil
 - 每个 required/task-specific check 均有结果；
 - 失败使用统一分类并有证据；
 - NOT-RUN/BLOCKED 说明缺失能力、影响和风险；
-- Ready 判断与检查结果一致；
 - 正式证据已写入当前 GitHub Issue/PR。
 
 ## GitHub write-back
 
-推荐统一格式：
-
-```markdown
-## Validation Evidence
-
-- Task / Route: #<issue> / <route-id>
-- Profile: <profile-id>
-- Base / Head: <base> / <head>
-- Environment: <OS, tools, Scope>
-
-| Check ID | Method | Expected | Actual | Result | Classification | Evidence / Limitation |
-|---|---|---|---|---|---|---|
-| <id> | <command or method> | <expected> | <exit code / summary> | PASS/FAIL/NOT-RUN/BLOCKED | <class> | <pointer / limit> |
-
-- Overall: PASS / FAIL / NOT-RUN / BLOCKED
-- Ready: yes / no
-- Owner waiver: none / <link>
-```
+推荐统一格式：包含 Task/Route、Profile、Base/Head、Environment、Check ID/Method/Expected/Actual/Result/Classification/Evidence 证据表、Overall（四态）、验证门禁是否满足。
 
 本地日志、`build/reports/**`、截图和 Adapter 临时目录只能作为附件；GitHub 回写才是正式任务证据。
+
+## Contract
+
+| 字段 | 值 |
+|---|---|
+| contract_version | 1 |
+| ownership | final-verification |
+| consumes | change-set-handoff / validation-profile / task-acceptance / repository-diff |
+| produces | validation-evidence |
+| handoff_to | coding / code-review / pr / owner-gate |
+
+## Handoff
+
+- `regression` → `coding`；
+- 验证门禁满足 → `code-review` / `pr`；
+- NOT-RUN/BLOCKED 且需要决策或豁免 → `owner-gate`；
+- Validation 只提供证据和门禁结论，不执行分支/Commit/PR/Review/Merge 或 Owner waiver 职责。
 
 ## Forbidden
 
@@ -141,7 +105,7 @@ description: Canonical Huayan validation owner that executes the Registry profil
 - 伪造退出码、日志、截图、测试计数或环境；
 - 修改测试、断言、检查器或被测代码来掩盖失败；
 - 在证据中输出凭据、客户数据、生产配置或完整敏感日志；
-- required check 未通过且无 Owner 豁免时声明 Ready。
+- 直接声称或修改 `ready-for-merge` / Merge / Owner waiver，或替代 Code Review / PR 交付职责。
 
 ## Stop conditions
 
