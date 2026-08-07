@@ -90,6 +90,12 @@ jobs:
         continue-on-error: true
         run: python tools/ai-governance/check_agent_skill_format.py
 
+      - name: Check Core Skill contract boundaries
+        id: core_skill_boundaries
+        if: always()
+        continue-on-error: true
+        run: python -B tools/ai-governance/check_core_skill_boundaries.py
+
       - name: Check task route policies
         id: routes
         if: always()
@@ -134,6 +140,7 @@ jobs:
           ROOT_CONTRACT: ${{ steps.root_contract.outcome }}
           REFERENCES: ${{ steps.references.outcome }}
           SKILLS: ${{ steps.skills.outcome }}
+          CORE_SKILL_BOUNDARIES: ${{ steps.core_skill_boundaries.outcome }}
           ROUTES: ${{ steps.routes.outcome }}
           COMMANDS: ${{ steps.commands.outcome }}
           NEUTRALITY: ${{ steps.neutrality.outcome }}
@@ -154,6 +161,7 @@ jobs:
             "root_contract=$ROOT_CONTRACT" \
             "references=$REFERENCES" \
             "skills=$SKILLS" \
+            "core_skill_boundaries=$CORE_SKILL_BOUNDARIES" \
             "routes=$ROUTES" \
             "commands=$COMMANDS" \
             "neutrality=$NEUTRALITY" \
