@@ -185,6 +185,20 @@ Issue / Registry facts → atomic-task-gate → gate-record
 
 `ownership` 与 `produces` 在四 Skill 中唯一；`consumes`/`handoff_to` 按 Issue #1303 顺序冻结。三个 redirect 兼容入口 `issue-triage` → `atomic-task-gate`、`issue-splitter` → `planning`、`local-validation` → `validation` 只做 redirect，不复制上述职责。契约由 `tools/ai-governance/check_core_skill_boundaries.py` 冻结校验 18 项矩阵，已纳入 governance validation profile 与 `ai-governance-smoke.yml`。
 
+### 8.2 Git Delivery Skill Contract（AT-07B）
+
+`branch-lifecycle`、`git-commit`、`pr`、`code-review`、`owner-gate` 五个 active delivery Skill 通过 YAML front matter 声明机器可验证的职责契约（单一 Owner、明确输入/输出产物、精确 Handoff），正文 `Contract`/`Handoff` 章节与 front matter 保持一致：
+
+| Skill | ownership | produces | handoff_to |
+|---|---|---|---|
+| `branch-lifecycle` | branch-state-lifecycle | branch-state | coding / git-commit / pr / branch-cleanup / owner-gate |
+| `git-commit` | commit-formation | commit-record | pr / coding / owner-gate |
+| `pr` | pr-delivery-lifecycle | pr-record | code-review / owner-gate / branch-lifecycle / branch-cleanup |
+| `code-review` | pr-review-findings | review-record | coding / validation / pr / owner-gate |
+| `owner-gate` | owner-decision-recording | owner-gate-record | atomic-task-gate / branch-lifecycle / coding / validation / pr / release-executor |
+
+`ownership` 与 `produces` 在五 Skill 中唯一，且不与 AT-07A 四个 Core Skill 的 `produces` 冲突。`consumes`/`handoff_to` 按 Issue #1307 顺序冻结。三个 review redirect 兼容入口 `pr-review` → `code-review`、`ci-workflow-review` → `code-review`、`security-buddy` → `code-review` 只做 redirect，不复制职责；`branch-cleanup` 保持 `restricted`。Registry `governance_policies.git_policy` 冻结分支命名、保护与合并规则。契约由 `tools/ai-governance/check_git_delivery_boundaries.py` 冻结校验 18 项矩阵，已纳入 governance validation profile 与 `ai-governance-smoke.yml`。
+
 ## 9. Adapter 与同步规则
 
 `.agents/adapters/manifest.json` 是工具副本同步计划的唯一来源。当前规则：
