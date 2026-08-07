@@ -423,6 +423,13 @@ topics:
     canonical: true
     trace_links:
       - "#1289"
+  - topic: architecture-capability-engines
+    doc_id: ADR-HY-014
+    source_path: docs/zh-CN/04-系统架构/ADR/ADR-HY-014-能力引擎体系与准入标准.md
+    lifecycle_code: in-review
+    canonical: true
+    trace_links:
+      - "#1305"
   - topic: deployment-operations-overview
     doc_id: HY-OPS-OVR-001
     source_path: docs/zh-CN/09-部署运维/部署运维总览.md
