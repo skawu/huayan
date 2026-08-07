@@ -178,7 +178,7 @@ BASE_TOTAL = sum(BASE_BYTES.values())
 # full instruction-scope objects, all Route structure, all non-governance Profile
 # id/canonical_source/required_checks. The ONLY authorized drift is the
 # governance Profile gaining this checker command exactly once in original order.
-BASE_STRUCT_HASH = "11b9a852a81f358c6cde649b55bbf8b08f16db074ef9331e8f715693f523dcd7"
+BASE_STRUCT_HASH = "c25912508b5bdc70e51d6fe138ee21914b8c5d878a5912a525e626b552ad78cd"
 
 # Base governance required_checks, original order (F1). Any governance change must
 # equal this list with exactly one insertion of the boundary checker and must not
@@ -188,6 +188,7 @@ BASE_GOVERNANCE_CHECKS: tuple[str, ...] = (
     "python tools/ai-governance/check_agent_adapter_render.py",
     'python -m unittest discover -s tools/ai-governance/tests -p "test_*.py"',
     "python -B tools/ai-governance/check_git_delivery_boundaries.py",
+    "python -B tools/ai-governance/check_agent_skill_lifecycle.py",
     "python tools/ai-governance/check_text_encoding.py",
     "python tools/ai-governance/check_agent_assets.py --strict",
     "python tools/ai-governance/check_agent_instruction_scopes.py",

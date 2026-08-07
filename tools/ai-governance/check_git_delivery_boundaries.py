@@ -188,7 +188,7 @@ BASE_TOTAL = sum(BASE_BYTES.values())
 # id/canonical_source/required_checks. governance_policies (incl. git_policy) is
 # intentionally NOT part of this fingerprint; the governance Profile may only
 # gain this checker command exactly once in original order.
-BASE_STRUCT_HASH = "11b9a852a81f358c6cde649b55bbf8b08f16db074ef9331e8f715693f523dcd7"
+BASE_STRUCT_HASH = "c25912508b5bdc70e51d6fe138ee21914b8c5d878a5912a525e626b552ad78cd"
 
 # Base governance required_checks (before this task, includes the AT-07A boundary
 # checker). Any governance change must equal this list with exactly one insertion
@@ -199,6 +199,7 @@ BASE_GOVERNANCE_CHECKS: tuple[str, ...] = (
     "python tools/ai-governance/check_agent_adapter_render.py",
     'python -m unittest discover -s tools/ai-governance/tests -p "test_*.py"',
     "python -B tools/ai-governance/check_core_skill_boundaries.py",
+    "python -B tools/ai-governance/check_agent_skill_lifecycle.py",
     "python tools/ai-governance/check_text_encoding.py",
     "python tools/ai-governance/check_agent_assets.py --strict",
     "python tools/ai-governance/check_agent_instruction_scopes.py",
