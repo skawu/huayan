@@ -78,7 +78,7 @@ handoff_to: coding|validation|pr|owner-gate
 
 | ID | Severity | Object / Path | 事实与影响 | Evidence | Required action | Blocking |
 |----|----------|---------------|------------|----------|-----------------|----------|
-| R1 | Important | `src/foo.cpp` | 越界写入 | 第 42 行 | 加边界检查 | no |
+| <ID> | <Severity> | <Object / Path> | <事实与影响> | <Evidence> | <Required action> | <Blocking> |
 
 ### Validation / Evidence gaps
 

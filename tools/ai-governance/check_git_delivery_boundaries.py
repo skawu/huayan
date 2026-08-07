@@ -653,7 +653,7 @@ def _matrix12_git_policy_frozen(root: Path, reporter: Reporter) -> None:
         )
     if list(non_checker) != list(BASE_GOVERNANCE_CHECKS):
         reporter.error(
-            "GDB081",
+            "GDB333",
             "governance checks must equal base original list in order with only this "
             f"checker added: got {len(non_checker)} non-checker entries (base {len(BASE_GOVERNANCE_CHECKS)})",
             ".agents/registry.json",
@@ -916,21 +916,38 @@ def evaluate_mergeability(state: DeliveryState) -> Decision:
     return Decision(True, "", "mergeable")
 
 
+_FORCE_OP_TOKEN = {
+    "force": "force-push",
+    "force_with_lease": "force-with-lease",
+}
+
+
 def evaluate_force(state: DeliveryState) -> Decision:
-    if state.force or state.force_with_lease:
-        override = state.force_override
-        valid_override = (
-            override is not None
-            and override.state in ("approved", "approved-with-boundary")
-            and override.source.strip() and override.maker.strip()
-            and override.applies_to.strip() and override.boundary.strip()
-            and not _owner_expired(override, state.now_iso)
-        )
-        if not valid_override:
-            code = "GDB308" if state.force else "GDB309"
-            return Decision(False, code, "force / force-with-lease blocked without valid Owner Gate override")
-        return Decision(True, "", "force allowed under explicit Owner override")
-    return Decision(True, "", "no force push")
+    if not (state.force or state.force_with_lease):
+        return Decision(True, "", "no force push")
+    # which operation is being requested?
+    op = "force_with_lease" if state.force_with_lease else "force"
+    override = state.force_override
+    # F2: force override MUST reuse the unified Owner-record validation
+    # (scope is delegated here so force can emit operation-specific codes).
+    base = evaluate_owner_record(override, state, check_scope=False)
+    if not base.ok:
+        # pending / illegal-state / expired / forged authorization failures
+        # surface their own codes; fall back to the force-specific code only
+        # when no override record exists at all.
+        if override is None:
+            code = "GDB308" if op == "force" else "GDB309"
+            return Decision(False, code, "force / force-with-lease blocked: no Owner Gate override")
+        return base
+    # F2: bind to the exact Issue scope.
+    if state.issue_id and override.applies_to != state.issue_id:
+        return Decision(False, "GDB331", f"force override applies to {override.applies_to}, not current issue {state.issue_id}")
+    # F2: the boundary must cover the exact operation token.
+    token = _FORCE_OP_TOKEN[op]
+    boundary_norm = override.boundary.lower()
+    if token not in boundary_norm:
+        return Decision(False, "GDB332", f"force override boundary {override.boundary!r} does not cover {token}")
+    return Decision(True, "", f"force allowed under explicit Owner override ({token})")
 
 
 def _pr_head_or(state: DeliveryState) -> str:
@@ -956,7 +973,14 @@ def _owner_expired(record: OwnerRecord, now_iso: str | None) -> bool:
     return now_iso > record.expires_at
 
 
-def evaluate_owner_record(record: OwnerRecord | None, state: DeliveryState) -> Decision:
+def evaluate_owner_record(record: OwnerRecord | None, state: DeliveryState,
+                          check_scope: bool = True) -> Decision:
+    """Unified Owner-record validation.
+
+    When ``check_scope=True`` (merge path) the applies-to / boundary mismatch
+    surfaces as GDB322. When ``check_scope=False`` (force path) the scope is left
+    to the caller so it can emit operation-specific GDB331/GDB332 codes.
+    """
     if record is None:
         return Decision(False, "GDB319", "owner-gate-record missing")
     if record.state not in OWNER_GATE_STATES:
@@ -970,7 +994,7 @@ def evaluate_owner_record(record: OwnerRecord | None, state: DeliveryState) -> D
             return Decision(False, "GDB322", "approved owner record missing applies-to/boundary")
         if _owner_expired(record, state.now_iso):
             return Decision(False, "GDB323", "owner record expired")
-        if state.issue_id and record.applies_to != state.issue_id:
+        if check_scope and state.issue_id and record.applies_to != state.issue_id:
             return Decision(False, "GDB322", "owner record over boundary (applies_to mismatch)")
         return Decision(True, "", "owner authorization valid")
     if record.state == "pending":

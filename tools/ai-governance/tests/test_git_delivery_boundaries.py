@@ -286,7 +286,7 @@ class GitDeliveryBoundariesTest(unittest.TestCase):
                     c for c in s.get("required_checks", []) if "check_text_encoding.py" not in c
                 ]
         self._save_registry(data)
-        self.assertIn("GDB081", self._errors_after())
+        self.assertIn("GDB333", self._errors_after())
 
     def test_governance_reorder_existing_check(self) -> None:
         data = self._registry_data()
@@ -298,7 +298,7 @@ class GitDeliveryBoundariesTest(unittest.TestCase):
                 checks[i], checks[j] = checks[j], checks[i]
                 s["required_checks"] = checks
         self._save_registry(data)
-        self.assertIn("GDB081", self._errors_after())
+        self.assertIn("GDB333", self._errors_after())
 
     # --- Adapter blocked / receipt 不一致 ------------------------------------
     def test_adapter_blocked(self) -> None:
@@ -480,9 +480,65 @@ class GitDeliveryPolicyTest(unittest.TestCase):
         self.assertEqual("GDB309", d.code)
 
     def test_force_with_valid_override_allowed(self) -> None:
-        st = m.DeliveryState(force=True, force_override=_valid_owner())
+        st = m.DeliveryState(force=True, issue_id="1307",
+                             force_override=_valid_owner(boundary="force-push"))
         d = m.evaluate_force(st)
         self.assertTrue(d.ok)
+
+    # --- F2: force override must bind the exact issue + operation ----------
+    def _force_owner(self, **kw) -> m.OwnerRecord:
+        base = dict(state="approved", maker="po", source="github", applies_to="1307",
+                    boundary="force-push", expires_at=None)
+        base.update(kw)
+        return m.OwnerRecord(**base)
+
+    def test_force_wrong_issue(self) -> None:
+        st = m.DeliveryState(force=True, issue_id="1307",
+                             force_override=self._force_owner(applies_to="9999"))
+        d = m.evaluate_force(st)
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB331", d.code)
+
+    def test_force_with_lease_wrong_issue(self) -> None:
+        st = m.DeliveryState(force_with_lease=True, issue_id="1307",
+                             force_override=self._force_owner(applies_to="9999"))
+        d = m.evaluate_force(st)
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB331", d.code)
+
+    def test_force_wrong_operation_boundary(self) -> None:
+        st = m.DeliveryState(force=True, issue_id="1307",
+                             force_override=self._force_owner(boundary="force-with-lease"))
+        d = m.evaluate_force(st)
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB332", d.code)
+
+    def test_force_with_lease_boundary_must_cover_lease(self) -> None:
+        st = m.DeliveryState(force_with_lease=True, issue_id="1307",
+                             force_override=self._force_owner(boundary="force-push"))
+        d = m.evaluate_force(st)
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB332", d.code)
+
+    def test_force_with_lease_valid_exact_override(self) -> None:
+        st = m.DeliveryState(force_with_lease=True, issue_id="1307",
+                             force_override=self._force_owner(boundary="force-with-lease"))
+        d = m.evaluate_force(st)
+        self.assertTrue(d.ok)
+
+    def test_force_expired_override(self) -> None:
+        st = m.DeliveryState(force=True, issue_id="1307", now_iso="2026-08-08T00:00:00",
+                             force_override=self._force_owner(expires_at="2026-08-07T00:00:00"))
+        d = m.evaluate_force(st)
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB323", d.code)
+
+    def test_force_pending_override(self) -> None:
+        st = m.DeliveryState(force=True, issue_id="1307",
+                             force_override=self._force_owner(state="pending"))
+        d = m.evaluate_force(st)
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB324", d.code)
 
     # --- Ready gate --------------------------------------------------------
     def test_draft_allowed_without_validation(self) -> None:
@@ -617,6 +673,79 @@ class GitDeliveryPolicyTest(unittest.TestCase):
         self.assertTrue(all(d.ok for d in ds))
 
 
+# ---------------------------------------------------------------------------
+# F3: error-code uniqueness. Scans the checker source for every Reporter
+# emission and every OVERSIGHT_CLAIMS code, and asserts no code is reused for a
+# different semantic (cross-matrix collision). Same-code reuse is allowed only
+# within one function / one clause with identical meaning (explicit allow-list).
+# ---------------------------------------------------------------------------
+import re as _re
+
+
+class ErrorCodeUniquenessTest(unittest.TestCase):
+    def test_no_cross_semantic_error_code_reuse(self) -> None:
+        src = (ROOT / "check_git_delivery_boundaries.py").read_text(encoding="utf-8")
+        # collect OVERSIGHT_CLAIMS codes (body-ownership matrix).
+        oversight: dict[str, int] = {}
+        for m in _re.finditer(r'"(GDB\d{3})"', src):
+            code = m.group(1)
+            # codes defined inside OVERSIGHT_CLAIMS tuple literals are line 255..285 block
+            line = src[:m.start()].count("\n") + 1
+            oversight[code] = oversight.get(code, 0) + 1
+        # collect every Reporter.error / Reporter.info emission.
+        emissions: dict[str, int] = {}
+        for m in _re.finditer(r'reporter\.(?:error|info)\(\s*"(GDB\d{3})"', src):
+            emissions[m.group(1)] = emissions.get(m.group(1), 0) + 1
+        # codes that legitimately repeat because they appear both as a literal in
+        # OVERSIGHT_CLAIMS mapping and as a Decision in the evaluator are only OK
+        # if the mapping literal is the sole definition and the evaluator reuse is
+        # the intended same-semantic caller. Track collisions explicitly.
+        defined_codes = set(oversight)
+        # A code is a cross-semantic collision if it is emitted by Reporter in more
+        # than one *different* function. We approximate by counting distinct
+        # enclosing `def `/method blocks per code.
+        blocks: dict[str, set] = {}
+        lines = src.splitlines()
+        for m in _re.finditer(r'reporter\.(?:error|info)\(\s*"(GDB\d{3})"', src):
+            code = m.group(1)
+            lineno = src[:m.start()].count("\n")
+            # find nearest preceding def/line
+            func = "module"
+            for i in range(lineno, -1, -1):
+                if lines[i].startswith("def ") or (lines[i].strip().startswith("def ")):
+                    func = lines[i].strip()
+                    break
+            blocks.setdefault(code, set()).add(func)
+        collisions = [c for c, fns in blocks.items() if len(fns) > 1]
+        # GDB325 appears twice inside evaluate_post_merge (same function, same
+        # post-merge semantics) -> allowed. GDB319/322 legitimately repeat inside
+        # evaluate_owner_record (same function). Allow those known same-semantic.
+        allowed_multi = {"GDB325", "GDB319", "GDB322"}
+        bad = [c for c in collisions if c not in allowed_multi]
+        self.assertEqual([], bad, f"cross-semantic error codes reused: {bad}")
+        # F3: GDB081 must NOT be used for governance drift; that is now GDB333.
+        self.assertNotIn("GDB081", emissions)
+
+    def test_governance_drift_uses_dedicated_code(self) -> None:
+        src = (ROOT / "check_git_delivery_boundaries.py").read_text(encoding="utf-8")
+        # governance required_checks drift must emit GDB333, never GDB081.
+        self.assertIn('"GDB333"', src)
+        # the GDB081 code remains only in OVERSIGHT_CLAIMS (owner-gate PASS claim).
+        gdb081_uses = src.count("GDB081")
+        self.assertEqual(1, gdb081_uses,
+                         "GDB081 must be used exactly once (owner-gate PASS claim)")
+
+    def test_f2_scope_boundary_codes_unique(self) -> None:
+        src = (ROOT / "check_git_delivery_boundaries.py").read_text(encoding="utf-8")
+        # count only actual emissions (Decision(False, "GDBxxx") / reporter.x("GDBxxx")),
+        # excluding docstring/comment mentions.
+        emit = _re.findall(r'(?:Decision\([^,]+,\s*"GDB\d{3}"|reporter\.(?:error|info)\(\s*"GDB\d{3}")', src)
+        gdb331 = sum(1 for e in emit if "GDB331" in e)
+        gdb332 = sum(1 for e in emit if "GDB332" in e)
+        self.assertEqual(1, gdb331, "GDB331 must be unique (force scope mismatch)")
+        self.assertEqual(1, gdb332, "GDB332 must be unique (force boundary mismatch)")
+
+
 # --- R1 / R3 / R4 正文契约测试 ------------------------------------------------
 class GitDeliveryBodyContractTest(unittest.TestCase):
     def setUp(self) -> None:
@@ -649,11 +778,33 @@ class GitDeliveryBodyContractTest(unittest.TestCase):
         self.assertIn("post-merge", pr)
         self.assertIn("MERGED", pr)
 
+    # --- F1: pr Stop conditions must not re-block Draft creation -----------
+    def test_pr_stop_conditions_do_not_block_draft(self) -> None:
+        pr = self._text("pr")
+        # extract the Stop conditions section body.
+        stop = pr.split("## Stop conditions", 1)[1].split("## Handoff", 1)[0]
+        # the missing-evidence clause must explicitly limit to Ready/merge.
+        self.assertIn("只阻断 Ready/merge", stop)
+        self.assertIn("不阻断创建或维护 Draft PR", stop)
+
     def test_code_review_findings_fields_present(self) -> None:
         cr = self._text("code-review")
         for field in ("ID", "Severity", "Object / Path", "Evidence",
                       "Required action", "Blocking", "Validation / Evidence gaps"):
             self.assertIn(field, cr)
+
+    # --- F4: code-review findings table must be a pure placeholder ---------
+    def test_code_review_template_is_placeholder_only(self) -> None:
+        cr = self._text("code-review")
+        # no fictional example rows.
+        self.assertNotIn("src/foo.cpp", cr)
+        self.assertNotIn("越界写入", cr)
+        self.assertNotIn("第 42 行", cr)
+        self.assertNotIn("加边界检查", cr)
+        # placeholder tokens present.
+        self.assertIn("<ID>", cr)
+        self.assertIn("<Severity>", cr)
+        self.assertIn("<Blocking>", cr)
 
 
 if __name__ == "__main__":

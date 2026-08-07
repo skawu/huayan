@@ -25,14 +25,14 @@ handoff_to: coding|git-commit|pr|branch-cleanup|owner-gate
 
 ## Inputs
 
-- `gate-record`：Atomic Task Gate 的分支是否需要存在的裁决。
+- `gate-record`：Atomic Task Gate 对分支是否需要存在的裁决。
 - `git-policy`：Registry 冻结的分支命名与保护规则。
-- `repository-state`：本地/远端分支名、当前分支、base 分支、PR 状态、mergeability、冲突状态。
+- `repository-state`：本地/远端分支、当前分支、base 分支、PR 状态、mergeability、冲突状态。
 - `pr-state`：开放 PR 的 head 分支、base、状态与关联 Issue。
 
 ## Outputs
 
-Default output `branch-state`：分支是否存在与类别（main/release/protected/active-PR/task）、是否落后 main、是否 diverged、是否 conflict、是否 remote-only、阻塞原因与下一步建议、Issue/PR 回写摘要。Authorized output：仅在明确授权且无停止条件时执行受限范围内的安全分支写操作并回写。
+Default output `branch-state`：分支类别（main/release/protected/active-PR/task）、是否落后 main、diverged/conflict/remote-only、阻塞原因与建议、回写摘要。Authorized output：仅在明确授权且无停止条件时执行受限安全分支写操作并回写。
 
 ## Contract
 

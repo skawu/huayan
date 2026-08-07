@@ -26,13 +26,13 @@ Do not use this Skill on `main` except to inspect status and stop.
 ## Inputs
 
 - `change-set-handoff`：Coding 交付的变更范围与目标。
-- `branch-state`：当前分支是否安全、是否可提交。
+- `branch-state`：当前分支是否安全、可提交。
 - `validation-evidence`：Issue/PR 要求或已完成的验证证据。
 - `git-policy`：Registry 冻结的分支、提交与 PR 规则。
 
 ## Outputs
 
-`commit-record`：提交 SHA、message、changed files、关联 Issue 编号，或未通过检查时的 blocker 列表、Issue/PR 回写摘要。No output from this Skill may claim changes were pushed to `main`.
+`commit-record`：提交 SHA、message、changed files、关联 Issue，或 blocker 列表、回写摘要。No output from this Skill may claim changes were pushed to `main`.
 
 ## Main branch rule
 

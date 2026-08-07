@@ -70,7 +70,7 @@ Ready 仅当：最新 head 有有效 `validation-evidence` 与 `NO-BLOCKING-FIND
 ## Stop conditions
 
 - 无关联 Issue。
-- 最新 head 无有效验证证据或 review-record。
+- 最新 head 缺有效验证证据或 review-record：只阻断 Ready/merge，不阻断创建或维护 Draft PR。
 - 存在未决 Owner Gate、依赖、范围或开放 review 阻断。
 - 合并授权缺失或 expected head 无法固定。
 
