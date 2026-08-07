@@ -148,6 +148,98 @@ class PhaseLoadingTest(unittest.TestCase):
                                         selected_conditional_skill_ids=["huayan-ui-ux", "huayan-ui-ux"])
         self.assertTrue(plan.blocked)  # duplicate
 
+    def test_a2_malformed_phase_plan_fails_closed(self) -> None:
+        # A2: missing / non-dict / wrong-union phase_skills blocks without a checker.
+        for route_id in ("code.cpp", "architecture.design"):
+            base = resolve_phase_skill_plan(self.registry, route_id=route_id, phase="implement")
+            self.assertFalse(base.blocked)
+            # missing phase_skills
+            data = self._load_data()
+            for r in data["task_routes"]:
+                if r["id"] == route_id:
+                    r.pop("phase_skills", None)
+            self._save(data)
+            self._reload()
+            plan = resolve_phase_skill_plan(self.registry, route_id=route_id, phase="implement")
+            self.assertTrue(plan.blocked)
+            self.assertTrue(any("phase_skills" in d for d in plan.diagnostics))
+            # non-dict phase_skills
+            data = self._load_data()
+            for r in data["task_routes"]:
+                if r["id"] == route_id:
+                    r["phase_skills"] = ["intake"]
+            self._save(data)
+            self._reload()
+            plan = resolve_phase_skill_plan(self.registry, route_id=route_id, phase="implement")
+            self.assertTrue(plan.blocked)
+
+    def test_a2_phase_union_mismatch_fails_closed(self) -> None:
+        data = self._load_data()
+        for r in data["task_routes"]:
+            if r["id"] == "code.cpp":
+                r["phase_skills"]["plan"] = ["release-executor"]  # not declared on code.cpp
+        self._save(data)
+        self._reload()
+        plan = resolve_phase_skill_plan(self.registry, route_id="code.cpp", phase="implement")
+        self.assertTrue(plan.blocked)
+        self.assertTrue(any("union" in d for d in plan.diagnostics))
+
+    def test_a2_unknown_declared_skill_fails_closed(self) -> None:
+        data = self._load_data()
+        for r in data["task_routes"]:
+            if r["id"] == "code.cpp":
+                r["skills"] = ["coding", "no-such-skill"]
+        self._save(data)
+        self._reload()
+        plan = resolve_phase_skill_plan(self.registry, route_id="code.cpp", phase="implement")
+        self.assertTrue(plan.blocked)
+        self.assertTrue(any("unknown Skill" in d for d in plan.diagnostics))
+
+    def test_a2_non_executable_lifecycle_fails_closed(self) -> None:
+        data = self._load_data()
+        for r in data["task_routes"]:
+            if r["id"] == "code.cpp":
+                r["skills"] = ["coding", "atomic-task-gate"]
+                r["phase_skills"]["intake"] = ["atomic-task-gate"]
+                r["phase_skills"]["implement"] = ["coding"]
+        for s in data["skills"]:
+            if s["id"] == "atomic-task-gate":
+                s["status"] = "retired"  # non-executable lifecycle
+        self._save(data)
+        self._reload()
+        plan = resolve_phase_skill_plan(self.registry, route_id="code.cpp", phase="implement")
+        self.assertTrue(plan.blocked)
+        self.assertTrue(any("not executable" in d for d in plan.diagnostics))
+
+    def test_a2_illegal_conditional_phases_fails_closed(self) -> None:
+        # A2: declared conditional phases must match the frozen window; mismatch
+        # and unknown-phase values block independently.
+        data = self._load_data()
+        for r in data["task_routes"]:
+            if r["id"] == "ui.qml":
+                r["conditional_skills"] = [{"id": "huayan-ui-ux", "when": "visual change",
+                                            "phases": ["implement"]}]
+        self._save(data)
+        self._reload()
+        plan = resolve_phase_skill_plan(self.registry, route_id="ui.qml", phase="implement")
+        self.assertTrue(plan.blocked)
+        self.assertTrue(any("frozen window" in d for d in plan.diagnostics))
+        # unknown phase value
+        data = self._load_data()
+        for r in data["task_routes"]:
+            if r["id"] == "ui.qml":
+                r["conditional_skills"] = [{"id": "huayan-ui-ux", "when": "visual change",
+                                            "phases": ["plan", "not-a-phase"]}]
+        self._save(data)
+        self._reload()
+        plan = resolve_phase_skill_plan(self.registry, route_id="ui.qml", phase="implement")
+        self.assertTrue(plan.blocked)
+        self.assertTrue(any("unknown phase" in d for d in plan.diagnostics))
+
+    def _load_data(self) -> dict:
+        import json as _json
+        return _json.loads((self.fx / ".agents/registry.json").read_text(encoding="utf-8"))
+
     def test_selected_conditional_enters_payload(self) -> None:
         plan = resolve_phase_skill_plan(self.registry, route_id="ui.qml", phase="plan")
         eligible = [skill_id for skill_id, _when in plan.eligible_conditional_skills]
@@ -179,6 +271,87 @@ class PhaseLoadingTest(unittest.TestCase):
             self.assertEqual(tuple(ctx.phase_required_skills), plan.phase_required_skill_ids)
             self.assertEqual(tuple(ctx.deferred_route_skills), plan.deferred_route_skill_ids)
             self.assertEqual(ctx.default_full_body_count, plan.default_full_body_count)
+
+    def test_a1_route_required_skills_equals_declared_all_phases(self) -> None:
+        # A1: legacy route_required_skills must equal route_declared_skills in
+        # value AND order for every route x phase.
+        for route_id in self.registry.by_id("task_routes"):
+            for phase in PHASE_ENUM:
+                ctx = resolve_agent_context(
+                    self.registry, route_id=route_id, phase=phase, changed_paths=["x.md"],
+                )
+                if ctx.blocked:
+                    continue
+                self.assertEqual(
+                    tuple(ctx.route_required_skills), tuple(ctx.route_declared_skills),
+                    f"{route_id}/{phase} route_required_skills != route_declared_skills",
+                )
+                self.assertEqual(
+                    tuple(ctx.route_required_skills),
+                    tuple(self.registry.by_id("task_routes")[route_id].get("skills", [])),
+                    f"{route_id}/{phase} route_required_skills != route.skills order",
+                )
+
+    def test_a4_non_utf8_current_phase_blocks_deferred_does_not(self) -> None:
+        # A4.3: current-phase required Skill body with non-UTF-8 -> blocks; a
+        # deferred Skill body with non-UTF-8 -> does not block the current phase.
+        route_id, phase = "code.cpp", "implement"
+        ctx = resolve_agent_context(self.registry, route_id=route_id, phase=phase, changed_paths=["a.cpp"])
+        self.assertFalse(ctx.blocked, ctx.diagnostics)
+        # Corrupt the phase-effective 'coding' body to non-UTF-8 -> block.
+        coding_files = [f for f in (self.fx / ".agents/skills/coding").rglob("*") if f.is_file()] \
+            if (self.fx / ".agents/skills/coding").exists() else []
+        original = {f: f.read_bytes() for f in coding_files}
+        for f in coding_files:
+            f.write_bytes(b"\xff\xfe non-utf8 body")
+        self._reload()
+        ctx = resolve_agent_context(self.registry, route_id=route_id, phase=phase, changed_paths=["a.cpp"])
+        self.assertTrue(ctx.blocked)
+        # Restore coding so only the deferred body is corrupt.
+        for f, content in original.items():
+            f.write_bytes(content)
+        self._reload()
+        ctx = resolve_agent_context(self.registry, route_id=route_id, phase=phase, changed_paths=["a.cpp"])
+        self.assertFalse(ctx.blocked, ctx.diagnostics)
+        # Corrupt a deferred body (git-commit) to non-UTF-8 -> must NOT block.
+        git_commit_skill = self.fx / ".agents/skills/git-commit"
+        if git_commit_skill.exists():
+            for f in git_commit_skill.rglob("*"):
+                if f.is_file():
+                    f.write_bytes(b"\xff\xfe non-utf8 body")
+            self._reload()
+            ctx = resolve_agent_context(self.registry, route_id=route_id, phase=phase, changed_paths=["a.cpp"])
+            self.assertFalse(ctx.blocked, ctx.diagnostics)
+
+    def test_a4_checker_deterministic_and_zero_write(self) -> None:
+        # A4.4: the phase-loading checker CLI is byte-deterministic across runs and
+        # leaves no bytecode / writes nothing outside the workspace.
+        cmd = [sys.executable, "-B", str(ROOT / "check_agent_phase_loading.py"),
+               "--repo-root", str(REPO_ROOT)]
+        r1 = subprocess.run(cmd, capture_output=True, text=True)
+        r2 = subprocess.run(cmd, capture_output=True, text=True)
+        self.assertEqual(0, r1.returncode, r1.stdout + r1.stderr)
+        self.assertEqual(r1.stdout, r2.stdout, "stdout differs across runs")
+        self.assertEqual(r1.stderr, r2.stderr, "stderr differs across runs")
+        # zero bytecode anywhere under the governance tree.
+        for pycache in (ROOT / "__pycache__", ROOT / "agent_governance/__pycache__",
+                        ROOT / "tests/__pycache__"):
+            self.assertFalse(pycache.exists(), f"bytecode left behind: {pycache}")
+
+    def test_a3_profile_uniquely_contains_phase_checker(self) -> None:
+        # A3 + A4.5: governance profile required_checks contains the phase-loading
+        # checker exactly once (and only the governance profile carries it).
+        data = self._load_data()
+        profile_ids = [p.get("id") for p in data["validation_profiles"]]
+        self.assertIn("governance", profile_ids)
+        probe = "python -B tools/ai-governance/check_agent_phase_loading.py"
+        for vp in data["validation_profiles"]:
+            checks = vp.get("required_checks", [])
+            count = sum(1 for c in checks if c.strip() == probe)
+            if vp.get("id") == "governance":
+                self.assertEqual(1, count, "governance profile must contain phase checker exactly once")
+            else:
+                self.assertEqual(0, count, f"{vp.get('id')} profile must not carry phase checker")
 
     def test_checker_runs_clean_zero_write(self) -> None:
         """The checker CLI passes on the real repo and leaves no bytecode."""

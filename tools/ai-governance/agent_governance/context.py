@@ -678,8 +678,10 @@ def resolve_agent_context(
         cross_cutting_rules=tuple(sorted(cross_cutting_rules, key=lambda item: (item["id"], item["applies_when"]))),
         active_scoped_rules=tuple(sorted(set(active_scoped_rules))),
         shadow_scoped_rules=tuple(sorted(set(shadow_scoped_rules))),
-        # AT-06: legacy audit field == full declared route Skill set.
-        route_required_skills=tuple(sorted(set(route_required_skills))),
+        # AT-06 (A1): legacy audit field MUST equal route_declared_skills exactly
+        # (same value AND order). Bind directly to the shared plan; never sort or
+        # dedupe, so the audit field cannot drift from route_declared_skills.
+        route_required_skills=skill_plan.route_declared_skill_ids,
         conditional_skills=tuple(sorted(conditional_skills, key=lambda item: (item["id"], item["when"]))),
         route_declared_skills=skill_plan.route_declared_skill_ids,
         phase_required_skills=skill_plan.phase_required_skill_ids,

@@ -491,35 +491,6 @@ class PhaseSkillPlan:
         }
 
 
-def _frozen_phase_skills_for(registry: Registry, route_id: str) -> dict[str, tuple[str, ...]]:
-    """Return the frozen skill->phases window for a route (from phase-keyed data).
-
-    Consumes the registry's phase-keyed ``phase_skills`` (all seven phase keys)
-    and inverts it to a skill->phases map, matching the frozen matrix. A route
-    Skill not listed in any phase defaults to an empty window (never loaded).
-    """
-    route = registry.by_id("task_routes").get(route_id)
-    if route is None:
-        return {}
-    declared = [s for s in route.get("skills", []) if isinstance(s, str)]
-    raw = route.get("phase_skills")
-    skill_to_phases: dict[str, tuple[str, ...]] = {}
-    if isinstance(raw, dict):
-        for phase in PHASE_ENUM:
-            window = raw.get(phase)
-            if isinstance(window, list):
-                for skill_id in window:
-                    if not isinstance(skill_id, str) or not skill_id:
-                        continue
-                    skill_to_phases.setdefault(skill_id, []).append(phase)  # type: ignore[arg-type]
-    # Deterministic skill->phases preserving phase enum order; unknown/missing
-    # route Skills default to an empty window (deferred, never loaded).
-    return {
-        skill_id: tuple(skill_to_phases.get(skill_id, ()))
-        for skill_id in declared
-    }
-
-
 def _frozen_conditional_phases(registry: Registry, route_id: str, skill_id: str) -> tuple[str, ...]:
     """Return the frozen phase window for a conditional Skill on a route.
 
@@ -568,16 +539,72 @@ def resolve_phase_skill_plan(
                               diagnostics=(f"unknown phase: {phase}",), blocked=True)
 
     declared_skills = [s for s in route.get("skills", []) if isinstance(s, str)]
-    # route_declared_skills keeps full required set; only the phase-effective
-    # subset is loaded into Context/Projection payloads.
-    phase_required = [
-        s for s in declared_skills if phase in _frozen_phase_skills_for(registry, route_id)[s]
-    ]
+    declared_set = set(declared_skills)
+
+    # --- A2: fail closed independent of any external checker. -------------------
+    # 1) malformed phase plan: phase_skills must be a dict carrying all seven
+    #    phases as lists of valid, duplicate-free route Skill ids.
+    raw_phase_skills = route.get("phase_skills")
+    if not isinstance(raw_phase_skills, dict):
+        diagnostics.append(f"route has no phase_skills plan: {route_id}")
+        blocked = True
+        phase_plan: dict[str, tuple[str, ...]] = {}
+    else:
+        phase_plan = {}
+        seen_in_phase: dict[str, list[str]] = {}
+        for ph in PHASE_ENUM:
+            window = raw_phase_skills.get(ph)
+            if not isinstance(window, list):
+                diagnostics.append(f"malformed phase plan: {route_id}.phase_skills[{ph}] not a list")
+                blocked = True
+                continue
+            if any(not isinstance(item, str) or not item for item in window):
+                diagnostics.append(f"malformed phase plan: {route_id}.phase_skills[{ph}] non-text skill id")
+                blocked = True
+                continue
+            if len(window) != len(set(window)):
+                diagnostics.append(f"malformed phase plan: {route_id}.phase_skills[{ph}] duplicate skill id")
+                blocked = True
+            phase_plan[ph] = tuple(window)
+            seen_in_phase[ph] = list(window)
+        if list(raw_phase_skills) != list(PHASE_ENUM):
+            diagnostics.append(
+                f"malformed phase plan: {route_id}.phase_skills keys not exactly {list(PHASE_ENUM)}"
+            )
+            blocked = True
+        # phase union must equal the declared route Skills.
+        union = set()
+        for ph in PHASE_ENUM:
+            union.update(seen_in_phase.get(ph, []))
+        if union != declared_set:
+            diagnostics.append(
+                f"malformed phase plan: {route_id}.phase_skills union != declared skills: "
+                f"missing={sorted(declared_set - union)} extra={sorted(union - declared_set)}"
+            )
+            blocked = True
+
+    # 2) unknown declared Skill + 3) non-executable lifecycle, for EVERY declared
+    #    route Skill (phase-effective or deferred) -> fail closed.
+    for skill_id in declared_skills:
+        entry = skills.get(skill_id)
+        if entry is None:
+            diagnostics.append(f"route references unknown Skill: {route_id}.{skill_id}")
+            blocked = True
+            continue
+        if entry.get("status") not in LOADABLE_SKILL_STATUSES:
+            diagnostics.append(f"route Skill not executable: {route_id}.{skill_id} ({entry.get('status')})")
+            blocked = True
+
+    # Invert the phase-keyed plan to a skill->phases map for resolution.
+    skill_to_phases: dict[str, tuple[str, ...]] = {}
+    for skill_id in declared_skills:
+        skill_to_phases[skill_id] = tuple(ph for ph in PHASE_ENUM if skill_id in phase_plan.get(ph, ()))
+    # Phase-effective vs deferred subset (frozen windows are the source of truth).
+    phase_required = [s for s in declared_skills if phase in skill_to_phases.get(s, ())]
     deferred = [s for s in declared_skills if s not in phase_required]
 
     cond_raw = route.get("conditional_skills", [])
     cond_list = [c for c in cond_raw if isinstance(c, dict)]
-    required_set = set(declared_skills)
     eligible: list[tuple[str, str]] = []
     ineligible: list[tuple[str, str]] = []
     for cond in cond_list:
@@ -587,7 +614,7 @@ def resolve_phase_skill_plan(
             diagnostics.append(f"malformed conditional Skill on {route_id}")
             blocked = True
             continue
-        if skill_id in required_set:
+        if skill_id in declared_set:
             diagnostics.append(f"conditional Skill also required on route: {route_id}.{skill_id}")
             blocked = True
             continue
@@ -596,7 +623,31 @@ def resolve_phase_skill_plan(
             diagnostics.append(f"conditional Skill unknown or non-executable: {route_id}.{skill_id}")
             blocked = True
             continue
-        window = _frozen_conditional_phases(registry, route_id, skill_id)
+        # A2: validate the declared conditional phases (illegal -> fail closed).
+        declared_phases = cond.get("phases")
+        expected_phases = _frozen_conditional_phases(registry, route_id, skill_id)
+        if not isinstance(declared_phases, list) or not declared_phases:
+            diagnostics.append(f"conditional Skill missing/invalid phases: {route_id}.{skill_id}")
+            blocked = True
+            declared_phases_list: list[str] = []
+        else:
+            declared_phases_list = [p for p in declared_phases if isinstance(p, str)]
+            if any(not isinstance(p, str) or not p for p in declared_phases):
+                diagnostics.append(f"conditional Skill phases non-text: {route_id}.{skill_id}")
+                blocked = True
+            if len(declared_phases) != len(set(declared_phases_list)):
+                diagnostics.append(f"conditional Skill phases duplicate: {route_id}.{skill_id}")
+                blocked = True
+            if any(p not in PHASE_ENUM for p in declared_phases_list):
+                diagnostics.append(f"conditional Skill phases unknown phase: {route_id}.{skill_id}")
+                blocked = True
+            if tuple(declared_phases_list) != expected_phases:
+                diagnostics.append(
+                    f"conditional Skill phases != frozen window: {route_id}.{skill_id} "
+                    f"{declared_phases_list} != {list(expected_phases)}"
+                )
+                blocked = True
+        window = expected_phases
         if phase in window:
             eligible.append((skill_id, when))
         else:
