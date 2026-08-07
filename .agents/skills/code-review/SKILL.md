@@ -27,7 +27,7 @@ handoff_to: coding|validation|pr|owner-gate
 
 - `pr-record`：PR 编号、base/head、状态与证据指针。
 - `linked-issue`：Issue 的范围、非范围、验收和动态裁决。
-- `full-diff`：完整 changed files/patch，必须完整。
+- `full-diff`：完整 changed files/patch。
 - `validation-evidence`：required checks、环境、退出码、结果、分类与限制。
 - `active-rules`：review.pr route、conditional rules、cross-cutting rules。
 
@@ -39,9 +39,7 @@ handoff_to: coding|validation|pr|owner-gate
 
 ## Contract
 
-本 Skill 是 `pr-review-findings` 的唯一 Owner，只产生 `review-record`。它对一个 PR 的固定 base/head 和完整 diff 做只读 pre-merge 审查，核对范围、正确性、契约同步、证据充分性和条件专项，输出 finding 与 `BLOCKED / NEEDS-REWORK / NO-BLOCKING-FINDINGS / INCOMPLETE-EVIDENCE` review-record。
-
-本 Skill 不得修改代码/测试/Issue/PR 内容，不得执行 Validation、改变 Draft/Ready、approve、merge、close 或批准 Owner waiver。head 变化后旧 review-record 失效。
+本 Skill 是 `pr-review-findings` 的唯一 Owner，只产生 `review-record`。它对一个 PR 的固定 base/head 和完整 diff 做只读 pre-merge 审查，核对范围、正确性、契约同步、证据充分性和条件专项，输出 finding 与 `BLOCKED / NEEDS-REWORK / NO-BLOCKING-FINDINGS / INCOMPLETE-EVIDENCE` review-record。不得修改代码/测试/Issue/PR，不得执行 Validation、改变 Draft/Ready、approve、merge、close 或批准 Owner waiver；head 变化后旧 review-record 失效。
 
 ## Steps
 
@@ -75,6 +73,16 @@ handoff_to: coding|validation|pr|owner-gate
 - Route / Profile: review.pr / review
 - Changed files: <count>
 - Conclusion: BLOCKED / NEEDS-REWORK / NO-BLOCKING-FINDINGS / INCOMPLETE-EVIDENCE
+
+### Findings
+
+| ID | Severity | Object / Path | 事实与影响 | Evidence | Required action | Blocking |
+|----|----------|---------------|------------|----------|-----------------|----------|
+| R1 | Important | `src/foo.cpp` | 越界写入 | 第 42 行 | 加边界检查 | no |
+
+### Validation / Evidence gaps
+
+- <未覆盖的验证项或证据缺口，或 "none">
 ```
 
 ## Forbidden

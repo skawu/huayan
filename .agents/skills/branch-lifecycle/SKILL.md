@@ -18,8 +18,8 @@ handoff_to: coding|git-commit|pr|branch-cleanup|owner-gate
 
 ## When to use
 
-- 开始新的 Atomic Task，需按 `git_policy` 建议或创建合规任务分支。
-- 需检查任务分支是否落后 main、是否存在冲突或非快进风险。
+- 开始新的 Atomic Task，需按 `git_policy` 创建合规任务分支。
+- 需检查任务分支是否落后 main、冲突或非快进风险。
 - 需判断分支状态并输出 `branch-state`。
 - 合并后需验证源分支是否已由 GitHub 自动删除。
 
@@ -89,6 +89,6 @@ Stop and write back to Issue / PR when:
 
 - `branch-state` 安全且可继续 → `coding`。
 - 任务分支上可形成 Commit → `git-commit`。
-- PR 状态已存在或需创建/更新 PR → `pr`。
+- PR 状态已存在或需创建/更新 → `pr`。
 - 需实际删除已合并源分支 → restricted `branch-cleanup`。
-- 受保护 / release / 历史重写 / 权限决策 → `owner-gate`。
+- 受保护/release/历史重写/权限决策 → `owner-gate`。

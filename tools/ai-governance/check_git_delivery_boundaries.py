@@ -693,34 +693,34 @@ def _matrix15_8_scenarios(root: Path, reporter: Reporter) -> None:
         )
         if context.blocked:
             reporter.error(
-                "GDB038", f"AT-06 context blocked: route={route_id} phase={phase}: {context.diagnostics}",
+                "GDB200", f"AT-06 context blocked: route={route_id} phase={phase}: {context.diagnostics}",
                 ".agents/registry.json",
             )
             continue
         if sorted(context.route_declared_skills) != frozen["declared"]:
-            reporter.error("GDB039", f"{route_id} route-declared skills drifted", ".agents/registry.json")
+            reporter.error("GDB201", f"{route_id} route-declared skills drifted", ".agents/registry.json")
         if sorted(context.phase_required_skills) != frozen["phase_req"]:
-            reporter.error("GDB040", f"{route_id} phase-required skills drifted", ".agents/registry.json")
+            reporter.error("GDB202", f"{route_id} phase-required skills drifted", ".agents/registry.json")
         if sorted(context.deferred_route_skills) != frozen["deferred"]:
-            reporter.error("GDB041", f"{route_id} deferred skills drifted", ".agents/registry.json")
+            reporter.error("GDB203", f"{route_id} deferred skills drifted", ".agents/registry.json")
         if sorted(context.selected_conditional_skill_ids) != frozen["selected"]:
-            reporter.error("GDB042", f"{route_id} selected conditional skills drifted", ".agents/registry.json")
+            reporter.error("GDB204", f"{route_id} selected conditional skills drifted", ".agents/registry.json")
         if context.default_full_body_count != frozen["default_body"]:
-            reporter.error("GDB043", f"{route_id} default body count drifted", ".agents/registry.json")
+            reporter.error("GDB205", f"{route_id} default body count drifted", ".agents/registry.json")
         if context.effective_full_body_count != frozen["eff_body"]:
-            reporter.error("GDB044", f"{route_id} effective body count drifted", ".agents/registry.json")
+            reporter.error("GDB206", f"{route_id} effective body count drifted", ".agents/registry.json")
 
         projection = resolve_agent_projection(
             registry, route_id=route_id, phase=phase, changed_paths=[changed]
         )
         if projection.blocked:
             reporter.error(
-                "GDB038", f"AT-06 projection blocked: route={route_id} phase={phase}: {projection.diagnostics}",
+                "GDB200", f"AT-06 projection blocked: route={route_id} phase={phase}: {projection.diagnostics}",
                 ".agents/registry.json",
             )
             continue
         if sorted(a.id for a in projection.required_payload_assets) != frozen["payload_ids"]:
-            reporter.error("GDB045", f"{route_id} payload asset IDs drifted", ".agents/registry.json")
+            reporter.error("GDB207", f"{route_id} payload asset IDs drifted", ".agents/registry.json")
 
         try:
             render = render_agent_adapter(
@@ -728,11 +728,11 @@ def _matrix15_8_scenarios(root: Path, reporter: Reporter) -> None:
                 phase=phase, changed_paths=[changed],
             )
         except (AdapterError, OSError, ValueError, TypeError) as exc:
-            reporter.error("GDB046", f"{route_id} adapter render error: {exc}", ".agents/adapters/manifest.json")
+            reporter.error("GDB208", f"{route_id} adapter render error: {exc}", ".agents/adapters/manifest.json")
             continue
         if render.blocked:
             reporter.error(
-                "GDB038", f"AT-06 adapter blocked: route={route_id} phase={phase}: {render.diagnostics}",
+                "GDB200", f"AT-06 adapter blocked: route={route_id} phase={phase}: {render.diagnostics}",
                 ".agents/adapters/manifest.json",
             )
             continue
@@ -755,14 +755,14 @@ def _matrix15_8_scenarios(root: Path, reporter: Reporter) -> None:
             present = rec_key in receipt and receipt[rec_key] is not None
             if not present:
                 reporter.error(
-                    "GDB047",
+                    "GDB209",
                     f"{route_id} adapter receipt missing field: {rec_key} ({kind})",
                     ".agents/adapters/manifest.json",
                 )
                 continue
             if receipt[rec_key] != expected[kind]:
                 reporter.error(
-                    "GDB048",
+                    "GDB210",
                     f"{route_id} adapter receipt {kind} mismatch: got {receipt[rec_key]!r} "
                     f"expected {expected[kind]!r}",
                     ".agents/adapters/manifest.json",
@@ -789,6 +789,243 @@ def _matrix16_bytes_delta(paths: dict[str, Path], reporter: Reporter) -> dict[st
             "GDB031", f"five-Skill total {total} must be below base {BASE_TOTAL}", ".agents/skills/"
         )
     return deltas
+
+
+# ---------------------------------------------------------------------------
+# R2: Pure, fixture-able, zero-network Git delivery state gates (Issue #1307).
+#
+# These evaluators are fail-closed pure functions over structured facts. They
+# never touch GitHub/network/disk, never create a second fact source, and accept
+# any injectable fixture. Each decision maps to a unique stable GDB30x code.
+# ---------------------------------------------------------------------------
+from dataclasses import dataclass, field
+
+
+@dataclass(frozen=True)
+class Decision:
+    ok: bool
+    code: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class BranchFact:
+    name: str
+    is_legacy: bool = False
+    grandfathered: bool = False
+
+
+@dataclass(frozen=True)
+class OwnerRecord:
+    state: str = "not-required"          # frozen six states
+    maker: str = ""
+    source: str = ""                      # GitHub comment / PR review / written approval
+    applies_to: str = ""                  # issue/pr/head/operation boundary
+    expires_at: str | None = None         # ISO datetime or None
+    boundary: str = ""                    # granted boundary
+
+
+@dataclass(frozen=True)
+class Evidence:
+    head: str = ""
+    valid: bool = False
+    blocking_findings: bool = True        # True => has blocking findings (invalid for Ready)
+
+
+@dataclass(frozen=True)
+class MergeRequest:
+    method: str = "squash"
+    expected_head: str | None = None
+    current_head: str = ""
+    authorized_by: OwnerRecord | None = None
+    authorization_record: OwnerRecord | None = None
+
+
+@dataclass(frozen=True)
+class PostMergeFact:
+    issue_closed: bool = False
+    source_branch_exists: bool = False
+    merged: bool = False
+
+
+@dataclass(frozen=True)
+class DeliveryState:
+    issue_id: str = ""
+    branches: list[BranchFact] = field(default_factory=list)
+    open_prs: int = 0
+    supersedes_clear: bool = False
+    old_pr_closed: bool = False
+    behind_main: bool = False
+    conflict: bool = False
+    diverged: bool = False
+    non_fast_forward: bool = False
+    force: bool = False
+    force_with_lease: bool = False
+    pr_is_draft: bool = True
+    current_head: str = ""
+    review: Evidence = field(default_factory=Evidence)
+    validation: Evidence = field(default_factory=Evidence)
+    merge: MergeRequest | None = None
+    post_merge: PostMergeFact | None = None
+    git_policy: dict[str, Any] = field(default_factory=lambda: dict(GIT_POLICY_EXPECTED))
+    force_override: OwnerRecord | None = None
+    now_iso: str | None = None
+
+
+def _branch_allowed(branch: str, policy: dict[str, Any]) -> bool:
+    pattern = policy.get("branch_pattern", "")
+    if not pattern:
+        return False
+    return re.match(pattern, branch) is not None
+
+
+def evaluate_branch_name(state: DeliveryState) -> Decision:
+    for b in state.branches:
+        if _branch_allowed(b.name, state.git_policy):
+            continue
+        if b.is_legacy and state.git_policy.get("existing_branches_grandfathered") and b.grandfathered:
+            continue
+        return Decision(False, "GDB300", f"illegal branch name: {b.name}")
+    return Decision(True, "", "branch names accepted")
+
+
+def evaluate_one_issue_activity(state: DeliveryState) -> list[Decision]:
+    out: list[Decision] = []
+    active = [b for b in state.branches if not b.is_legacy]
+    superseded = state.supersedes_clear and state.old_pr_closed
+    if state.git_policy.get("one_issue_one_active_branch") and len(active) > 1 and not superseded:
+        out.append(Decision(False, "GDB302", f"multiple active branches for issue {state.issue_id}"))
+    if state.git_policy.get("one_issue_one_open_pr") and state.open_prs > 1:
+        out.append(Decision(False, "GDB303", f"multiple open PRs for issue {state.issue_id}"))
+    if len(active) > 1 and not superseded:
+        out.append(Decision(False, "GDB304", "replacement branch lacks clear supersedes or old PR not closed"))
+    if not out:
+        out.append(Decision(True, "", "one-issue activity acceptable"))
+    return out
+
+
+def evaluate_mergeability(state: DeliveryState) -> Decision:
+    if state.conflict:
+        return Decision(False, "GDB305", "merge conflict present")
+    if state.diverged:
+        return Decision(False, "GDB306", "branch diverged from base")
+    if state.non_fast_forward:
+        return Decision(False, "GDB307", "non-fast-forward update blocked")
+    if state.behind_main:
+        return Decision(True, "GDB328", "behind main: informational, not blocking")
+    return Decision(True, "", "mergeable")
+
+
+def evaluate_force(state: DeliveryState) -> Decision:
+    if state.force or state.force_with_lease:
+        override = state.force_override
+        valid_override = (
+            override is not None
+            and override.state in ("approved", "approved-with-boundary")
+            and override.source.strip() and override.maker.strip()
+            and override.applies_to.strip() and override.boundary.strip()
+            and not _owner_expired(override, state.now_iso)
+        )
+        if not valid_override:
+            code = "GDB308" if state.force else "GDB309"
+            return Decision(False, code, "force / force-with-lease blocked without valid Owner Gate override")
+        return Decision(True, "", "force allowed under explicit Owner override")
+    return Decision(True, "", "no force push")
+
+
+def _pr_head_or(state: DeliveryState) -> str:
+    return state.current_head or state.validation.head or state.review.head
+
+
+def evaluate_ready_gate(state: DeliveryState) -> Decision:
+    if state.pr_is_draft:
+        return Decision(True, "", "Draft PR may be created without full validation")
+    head = _pr_head_or(state)
+    if not state.validation.valid or state.validation.head != head:
+        return Decision(False, "GDB313", "validation missing or bound to a different head")
+    if not state.review.valid or state.review.blocking_findings:
+        return Decision(False, "GDB312", "Ready requires a NO-BLOCKING-FINDINGS review-record")
+    if state.validation.head != state.review.head:
+        return Decision(False, "GDB314", "validation and review must bind the same current head")
+    return Decision(True, "", "Ready gate satisfied")
+
+
+def _owner_expired(record: OwnerRecord, now_iso: str | None) -> bool:
+    if not record.expires_at or not now_iso:
+        return False
+    return now_iso > record.expires_at
+
+
+def evaluate_owner_record(record: OwnerRecord | None, state: DeliveryState) -> Decision:
+    if record is None:
+        return Decision(False, "GDB319", "owner-gate-record missing")
+    if record.state not in OWNER_GATE_STATES:
+        return Decision(False, "GDB319", f"illegal owner state: {record.state}")
+    if record.state in ("approved", "approved-with-boundary"):
+        if not record.maker.strip():
+            return Decision(False, "GDB320", "approved owner record missing decision maker")
+        if not record.source.strip():
+            return Decision(False, "GDB321", "approved owner record missing GitHub source")
+        if not record.applies_to.strip() or not record.boundary.strip():
+            return Decision(False, "GDB322", "approved owner record missing applies-to/boundary")
+        if _owner_expired(record, state.now_iso):
+            return Decision(False, "GDB323", "owner record expired")
+        if state.issue_id and record.applies_to != state.issue_id:
+            return Decision(False, "GDB322", "owner record over boundary (applies_to mismatch)")
+        return Decision(True, "", "owner authorization valid")
+    if record.state == "pending":
+        return Decision(False, "GDB324", "pending owner record cannot authorize")
+    if record.state == "blocked":
+        return Decision(False, "GDB329", "blocked owner record is legal but does not grant merge authorization")
+    if record.state in ("not-required", "needs-clarification"):
+        return Decision(False, "GDB330", f"owner state {record.state} does not grant merge authorization")
+    return Decision(False, "GDB319", f"illegal owner state: {record.state}")
+
+
+def evaluate_merge_authorization(state: DeliveryState) -> Decision:
+    req = state.merge
+    if req is None:
+        return Decision(True, "", "no merge requested")
+    if req.method != "squash":
+        return Decision(False, "GDB315", "merge must be squash")
+    if req.expected_head is None or not req.expected_head:
+        return Decision(False, "GDB317", "merge expected head missing")
+    if req.expected_head != req.current_head:
+        return Decision(False, "GDB318", f"expected head {req.expected_head} != current {req.current_head}")
+    auth = evaluate_owner_record(req.authorization_record, state)
+    if not auth.ok:
+        return auth
+    return Decision(True, "", "merge authorization valid")
+
+
+def evaluate_post_merge(state: DeliveryState) -> list[Decision]:
+    if state.post_merge is None:
+        return [Decision(True, "", "no post-merge facts")]
+    out: list[Decision] = []
+    if not state.post_merge.merged:
+        out.append(Decision(False, "GDB325", "post-merge requires PR merged"))
+    if not state.post_merge.issue_closed:
+        out.append(Decision(False, "GDB325", "issue not closed after merge"))
+    if state.post_merge.source_branch_exists:
+        out.append(Decision(False, "GDB326", "source branch still exists: hand off to branch-cleanup"))
+    else:
+        out.append(Decision(True, "GDB327", "source branch auto-deleted after merge"))
+    if any(not d.ok for d in out):
+        return out
+    return [Decision(True, "", "post-merge acceptable")]
+
+
+def evaluate_delivery(state: DeliveryState) -> list[Decision]:
+    """Run the full fail-closed Git delivery gate chain over injected facts."""
+    decisions: list[Decision] = []
+    decisions.append(evaluate_branch_name(state))
+    decisions.extend(evaluate_one_issue_activity(state))
+    decisions.append(evaluate_mergeability(state))
+    decisions.append(evaluate_force(state))
+    decisions.append(evaluate_ready_gate(state))
+    decisions.append(evaluate_merge_authorization(state))
+    decisions.extend(evaluate_post_merge(state))
+    return decisions
 
 
 def check(root: Path) -> Reporter:

@@ -36,7 +36,7 @@ Do not use this Skill on `main` except to inspect status and stop.
 
 ## Main branch rule
 
-`main` is read-only for Coding Agents. Allowed on `main`: inspect branch/status, read files, report that work must move to a task branch. Forbidden on `main`: commit, amend, push, merge, rebase with write intent, reset, tag release, change protected branch settings. If the current branch is `main`, stop before committing and write back the blocker.
+`main` is read-only for Coding Agents. Allowed on `main`: inspect branch/status, read files, report that work must move to a task branch. Forbidden on `main`: commit, amend, push, merge, rebase with write intent, reset, tag release, change protected branch settings. If current branch is `main`, stop before committing and write back the blocker.
 
 ## Contract
 
@@ -74,7 +74,7 @@ Do not use this Skill on `main` except to inspect status and stop.
 - Bypass PR review, auto-merge a PR, or close an Issue based only on local commit preparation.
 - Skip hooks or remove validation to make a commit pass.
 - Stage secrets, credentials, production config, customer data, or local-only files.
-- Create/sync branches, create/Ready a PR, claim Validation PASS, perform Review or Merge, or delete source branches.
+- Create/sync branches, create/Ready a PR, claim Validation PASS, perform Review/Merge, or delete source branches.
 - Hide non-fast-forward, divergence, or conflict risk.
 
 ## Stop conditions
@@ -84,12 +84,11 @@ Stop and write back the blocker when:
 - Current branch is `main`, or release/stable/protected/long-lived.
 - Branch is not linked to a GitHub Issue/PR.
 - Staged changes exceed the Issue/PR scope, or include secrets or local config.
-- Commit would require force-push or history rewrite.
-- Validation cannot be run and no NOT-RUN rationale is available.
+- Commit would require force-push or history rewrite, or validation cannot run with no NOT-RUN rationale.
 - The request asks to push directly to `main`.
 
 ## Handoff
 
-- 已有 `commit-record` 且 PR 状态可创建/更新 → `pr`。
+- 已有 `commit-record` 且 PR 可创建/更新 → `pr`。
 - Commit 需先修复或重新形成变更 → `coding`。
 - 提交/历史重写/权限决策 → `owner-gate`。

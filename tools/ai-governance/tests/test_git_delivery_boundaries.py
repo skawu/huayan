@@ -306,14 +306,14 @@ class GitDeliveryBoundariesTest(unittest.TestCase):
             check_git_delivery_boundaries, "render_agent_adapter",
             return_value=_FakeRender(blocked=True, diagnostics=["boom"]),
         ):
-            self.assertIn("GDB038", self._errors_after())
+            self.assertIn("GDB200", self._errors_after())
 
     def test_adapter_receipt_missing_fields(self) -> None:
         with mock.patch.object(
             check_git_delivery_boundaries, "render_agent_adapter",
             return_value=_FakeRender(receipt={"projection_payload_hash": "0" * 64}),
         ):
-            self.assertIn("GDB047", self._errors_after())
+            self.assertIn("GDB209", self._errors_after())
 
     def test_adapter_receipt_wrong_bytes(self) -> None:
         with mock.patch.object(
@@ -323,7 +323,7 @@ class GitDeliveryBoundariesTest(unittest.TestCase):
                 "projection_payload_hash": "0" * 64, "projection_payload_unique_bytes": 999,
             }),
         ):
-            self.assertIn("GDB048", self._errors_after())
+            self.assertIn("GDB210", self._errors_after())
 
     # --- CLI 确定性 + 完整树零写入快照 ----------------------------------------
     def test_cli_deterministic(self) -> None:
@@ -360,6 +360,300 @@ class GitDeliveryBoundariesTest(unittest.TestCase):
             capture_output=True,
         )
         self.assertEqual(0, result.returncode, result.stdout.decode("utf-8", "replace") + result.stderr.decode("utf-8", "replace"))
+
+
+# ---------------------------------------------------------------------------
+# R2 / R6: pure, fixture-based Git delivery policy evaluator tests. Each test
+# asserts on the Decision object (code + ok), not only a presence set, so a
+# same-code error elsewhere cannot cause a false pass (R5).
+# ---------------------------------------------------------------------------
+m = check_git_delivery_boundaries
+
+
+def _valid_owner(state="approved", **kw) -> m.OwnerRecord:
+    base = dict(state=state, maker="po", source="github", applies_to="1307",
+                boundary="merge", expires_at=None)
+    base.update(kw)
+    return m.OwnerRecord(**base)
+
+
+def _ready_state(**kw) -> m.DeliveryState:
+    base = dict(
+        issue_id="1307",
+        branches=[m.BranchFact(name="governance/1307-git-delivery-boundaries")],
+        open_prs=1,
+        pr_is_draft=False,
+        current_head="abc123",
+        validation=m.Evidence(head="abc123", valid=True, blocking_findings=False),
+        review=m.Evidence(head="abc123", valid=True, blocking_findings=False),
+    )
+    base.update(kw)
+    return m.DeliveryState(**base)
+
+
+class GitDeliveryPolicyTest(unittest.TestCase):
+    # --- branch name ------------------------------------------------------
+    def test_branch_name_valid(self) -> None:
+        st = m.DeliveryState(branches=[m.BranchFact(name="governance/1307-git-delivery-boundaries")])
+        d = m.evaluate_branch_name(st)
+        self.assertTrue(d.ok)
+        self.assertEqual("", d.code)
+
+    def test_branch_name_illegal(self) -> None:
+        st = m.DeliveryState(branches=[m.BranchFact(name="main")])
+        d = m.evaluate_branch_name(st)
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB300", d.code)
+
+    def test_legacy_grandfathered_allowed(self) -> None:
+        st = m.DeliveryState(branches=[m.BranchFact(name="old-branch", is_legacy=True, grandfathered=True)])
+        d = m.evaluate_branch_name(st)
+        self.assertTrue(d.ok)
+
+    def test_legacy_not_grandfathered_blocked(self) -> None:
+        st = m.DeliveryState(branches=[m.BranchFact(name="old-branch", is_legacy=True, grandfathered=False)])
+        d = m.evaluate_branch_name(st)
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB300", d.code)
+
+    # --- one-issue activity ----------------------------------------------
+    def test_duplicate_active_branch(self) -> None:
+        st = m.DeliveryState(issue_id="1",
+                             branches=[m.BranchFact(name="governance/1-a"), m.BranchFact(name="governance/1-b")])
+        ds = m.evaluate_one_issue_activity(st)
+        self.assertIn("GDB302", [d.code for d in ds])
+
+    def test_duplicate_open_pr(self) -> None:
+        st = m.DeliveryState(issue_id="1", open_prs=2,
+                             branches=[m.BranchFact(name="governance/1-a")])
+        ds = m.evaluate_one_issue_activity(st)
+        self.assertIn("GDB303", [d.code for d in ds])
+
+    def test_supersedes_legal(self) -> None:
+        st = m.DeliveryState(issue_id="1", open_prs=1, supersedes_clear=True, old_pr_closed=True,
+                             branches=[m.BranchFact(name="governance/1-a"), m.BranchFact(name="governance/1-b")])
+        ds = m.evaluate_one_issue_activity(st)
+        self.assertTrue(all(d.ok for d in ds))
+
+    def test_supersedes_without_old_pr_closed_blocked(self) -> None:
+        st = m.DeliveryState(issue_id="1", supersedes_clear=True, old_pr_closed=False,
+                             branches=[m.BranchFact(name="governance/1-a"), m.BranchFact(name="governance/1-b")])
+        ds = m.evaluate_one_issue_activity(st)
+        self.assertIn("GDB304", [d.code for d in ds])
+
+    # --- mergeability ------------------------------------------------------
+    def test_behind_main_not_blocking(self) -> None:
+        st = m.DeliveryState(behind_main=True)
+        d = m.evaluate_mergeability(st)
+        self.assertTrue(d.ok)
+        self.assertEqual("GDB328", d.code)
+
+    def test_conflict_blocked(self) -> None:
+        st = m.DeliveryState(conflict=True)
+        d = m.evaluate_mergeability(st)
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB305", d.code)
+
+    def test_diverged_blocked(self) -> None:
+        st = m.DeliveryState(diverged=True)
+        d = m.evaluate_mergeability(st)
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB306", d.code)
+
+    def test_non_fast_forward_blocked(self) -> None:
+        st = m.DeliveryState(non_fast_forward=True)
+        d = m.evaluate_mergeability(st)
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB307", d.code)
+
+    # --- force -------------------------------------------------------------
+    def test_force_blocked(self) -> None:
+        st = m.DeliveryState(force=True)
+        d = m.evaluate_force(st)
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB308", d.code)
+
+    def test_force_with_lease_blocked(self) -> None:
+        st = m.DeliveryState(force_with_lease=True)
+        d = m.evaluate_force(st)
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB309", d.code)
+
+    def test_force_with_valid_override_allowed(self) -> None:
+        st = m.DeliveryState(force=True, force_override=_valid_owner())
+        d = m.evaluate_force(st)
+        self.assertTrue(d.ok)
+
+    # --- Ready gate --------------------------------------------------------
+    def test_draft_allowed_without_validation(self) -> None:
+        st = m.DeliveryState(pr_is_draft=True)
+        d = m.evaluate_ready_gate(st)
+        self.assertTrue(d.ok)
+
+    def test_ready_missing_validation(self) -> None:
+        st = _ready_state(validation=m.Evidence(head="abc123", valid=False))
+        d = m.evaluate_ready_gate(st)
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB313", d.code)
+
+    def test_ready_stale_validation(self) -> None:
+        st = _ready_state(validation=m.Evidence(head="old", valid=True, blocking_findings=False))
+        d = m.evaluate_ready_gate(st)
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB313", d.code)
+
+    def test_ready_blocking_review(self) -> None:
+        st = _ready_state(review=m.Evidence(head="abc123", valid=True, blocking_findings=True))
+        d = m.evaluate_ready_gate(st)
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB312", d.code)
+
+    def test_ready_stale_review(self) -> None:
+        st = _ready_state(review=m.Evidence(head="old", valid=True, blocking_findings=False))
+        d = m.evaluate_ready_gate(st)
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB314", d.code)
+
+    def test_ready_satisfied(self) -> None:
+        d = m.evaluate_ready_gate(_ready_state())
+        self.assertTrue(d.ok)
+
+    # --- merge authorization ----------------------------------------------
+    def test_merge_wrong_method(self) -> None:
+        st = _ready_state(merge=m.MergeRequest(method="merge", expected_head="abc123", current_head="abc123"))
+        d = m.evaluate_merge_authorization(st)
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB315", d.code)
+
+    def test_merge_expected_head_missing(self) -> None:
+        st = _ready_state(merge=m.MergeRequest(method="squash", expected_head=None, current_head="abc123"))
+        d = m.evaluate_merge_authorization(st)
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB317", d.code)
+
+    def test_merge_expected_head_mismatch(self) -> None:
+        st = _ready_state(merge=m.MergeRequest(method="squash", expected_head="xyz", current_head="abc123"))
+        d = m.evaluate_merge_authorization(st)
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB318", d.code)
+
+    def test_merge_no_authorization(self) -> None:
+        st = _ready_state(merge=m.MergeRequest(method="squash", expected_head="abc123", current_head="abc123"))
+        d = m.evaluate_merge_authorization(st)
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB319", d.code)
+
+    def test_merge_valid(self) -> None:
+        st = _ready_state(merge=m.MergeRequest(
+            method="squash", expected_head="abc123", current_head="abc123",
+            authorization_record=_valid_owner()))
+        d = m.evaluate_merge_authorization(st)
+        self.assertTrue(d.ok)
+
+    # --- owner record ------------------------------------------------------
+    def test_owner_illegal_state(self) -> None:
+        st = m.DeliveryState(issue_id="1307")
+        d = m.evaluate_owner_record(_valid_owner(state="PASS"), st)
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB319", d.code)
+
+    def test_owner_missing_maker(self) -> None:
+        st = m.DeliveryState(issue_id="1307")
+        d = m.evaluate_owner_record(_valid_owner(maker=""), st)
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB320", d.code)
+
+    def test_owner_missing_source(self) -> None:
+        st = m.DeliveryState(issue_id="1307")
+        d = m.evaluate_owner_record(_valid_owner(source=""), st)
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB321", d.code)
+
+    def test_owner_over_boundary(self) -> None:
+        st = m.DeliveryState(issue_id="1307")
+        d = m.evaluate_owner_record(_valid_owner(applies_to="9999"), st)
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB322", d.code)
+
+    def test_owner_expired(self) -> None:
+        st = m.DeliveryState(issue_id="1307", now_iso="2026-08-08T00:00:00")
+        d = m.evaluate_owner_record(_valid_owner(expires_at="2026-08-07T00:00:00"), st)
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB323", d.code)
+
+    def test_owner_pending_cannot_authorize(self) -> None:
+        st = m.DeliveryState(issue_id="1307")
+        d = m.evaluate_owner_record(_valid_owner(state="pending"), st)
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB324", d.code)
+
+    def test_owner_valid(self) -> None:
+        st = m.DeliveryState(issue_id="1307")
+        d = m.evaluate_owner_record(_valid_owner(), st)
+        self.assertTrue(d.ok)
+
+    def test_owner_blocked_is_valid_state(self) -> None:
+        # R1: blocked is a legal Owner Gate six-state conclusion (not an
+        # illegal-state error), but it does not grant merge authorization.
+        st = m.DeliveryState(issue_id="1307")
+        d = m.evaluate_owner_record(_valid_owner(state="blocked"), st)
+        self.assertFalse(d.ok)  # blocked does not grant merge
+        self.assertEqual("GDB329", d.code)  # legal-but-not-authorizing, distinct from illegal GDB319
+
+    # --- post-merge ---------------------------------------------------------
+    def test_post_merge_issue_open(self) -> None:
+        st = m.DeliveryState(post_merge=m.PostMergeFact(merged=True, issue_closed=False))
+        ds = m.evaluate_post_merge(st)
+        self.assertIn("GDB325", [d.code for d in ds])
+
+    def test_post_merge_branch_remains(self) -> None:
+        st = m.DeliveryState(post_merge=m.PostMergeFact(merged=True, issue_closed=True, source_branch_exists=True))
+        ds = m.evaluate_post_merge(st)
+        self.assertIn("GDB326", [d.code for d in ds])
+
+    def test_post_merge_auto_delete_ok(self) -> None:
+        st = m.DeliveryState(post_merge=m.PostMergeFact(merged=True, issue_closed=True, source_branch_exists=False))
+        ds = m.evaluate_post_merge(st)
+        self.assertTrue(all(d.ok for d in ds))
+
+
+# --- R1 / R3 / R4 正文契约测试 ------------------------------------------------
+class GitDeliveryBodyContractTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.fx = _build_fixture()
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.fx, ignore_errors=True)
+
+    def _text(self, skill_id: str) -> str:
+        return (self.fx / SKILL_PATHS[skill_id]).read_text(encoding="utf-8")
+
+    def test_owner_gate_blocked_legal_and_pass_illegal(self) -> None:
+        og = self._text("owner-gate")
+        # blocked must appear as a legal six-state, PASS must be negated.
+        self.assertIn("`blocked` 是冻结六态之一", og)
+        self.assertIn("`PASS` 不属于", og)
+        # no affirmative PASS conclusion in normative text.
+        self.assertNotIn("结论：PASS", og)
+
+    def test_pr_no_direct_branch_state_input(self) -> None:
+        pr = self._text("pr")
+        self.assertIn("本 Skill 不直接读取 `branch-state`", pr)
+        # consumes must not list branch-state
+        fm = pr.split("---", 2)[1]
+        self.assertNotIn("branch-state", fm.split("produces: pr-record", 1)[0])
+
+    def test_pr_phase_based_validation(self) -> None:
+        pr = self._text("pr")
+        self.assertIn("Draft/Ready", pr)
+        self.assertIn("post-merge", pr)
+        self.assertIn("MERGED", pr)
+
+    def test_code_review_findings_fields_present(self) -> None:
+        cr = self._text("code-review")
+        for field in ("ID", "Severity", "Object / Path", "Evidence",
+                      "Required action", "Blocking", "Validation / Evidence gaps"):
+            self.assertIn(field, cr)
 
 
 if __name__ == "__main__":
