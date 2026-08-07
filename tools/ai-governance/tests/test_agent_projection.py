@@ -166,12 +166,15 @@ class AgentProjectionTests(unittest.TestCase):
         self.assertTrue(
             any("not a current rule conditional candidate" in d for d in p.diagnostics)
         )
-        # And a conditional Rule cannot be selected via --select-skill.
+        # And a conditional Rule cannot be selected via --select-skill. Under AT-06
+        # the phase-aware skill plan fails closed first (a Rule id is not an eligible
+        # conditional Skill), so we accept either the plan or the selector diagnostic.
         p2 = self._resolve(route_id="ui.qml", phase="implement", changed_paths=("apps/a.qml",),
                            selected_conditional_skill_ids=["security"])
         self.assertTrue(p2.blocked)
         self.assertTrue(
             any("not a current skill conditional candidate" in d for d in p2.diagnostics)
+            or any("selected conditional Skill not eligible" in d for d in p2.diagnostics)
         )
 
     def test_cross_cutting_selector_cannot_select_route_conditional_rule(self) -> None:

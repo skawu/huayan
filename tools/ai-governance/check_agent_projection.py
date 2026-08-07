@@ -74,9 +74,15 @@ def _check_frozen_matrix(reporter: Reporter, registry: Registry) -> None:
     for required in ("git-review", "qt-cmake-qml", "security"):
         if required not in ids:
             reporter.error("P001", f"ui.qml default payload missing {required}", ".agents/registry.json")
-    for sid in ("atomic-task-gate", "branch-lifecycle", "coding", "git-commit", "pr", "validation"):
+    # AT-06: only phase-effective required Skills enter the default payload; the
+    # remaining declared Skills are deferred (metadata-only) in the implement phase.
+    for sid in ("coding",):
         if sid not in ids:
-            reporter.error("P001", f"ui.qml default payload missing route required Skill {sid}",
+            reporter.error("P001", f"ui.qml default payload missing phase-effective Skill {sid}",
+                           ".agents/registry.json")
+    for sid in ("atomic-task-gate", "branch-lifecycle", "git-commit", "pr", "validation"):
+        if sid in ids:
+            reporter.error("P001", f"ui.qml default payload must NOT load deferred Skill {sid}",
                            ".agents/registry.json")
 
     # Item 2: include_shadow=true must NOT change the required payload at all;

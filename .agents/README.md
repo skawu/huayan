@@ -111,7 +111,8 @@ Scoped Instruction 是 Registry 对 Rule 的装配元数据，不是第二份规
 - 所有初始 scope 均为 `shadow`：可由解析器/后续可观测工具显示，但不进入默认执行上下文，因此不改变 V2 当前 Agent 实际加载链；
 - shadow scope 不进入正式装配；只有 `active` scope 才进入；
 - 解析语义为 additive-only：多个命中 scope 的 Rule 取稳定并集并去重，不支持 override/exclude/priority；命中显式 `conflicts_with` 时失败关闭；
-- 上下文可观测入口 `show_agent_context`（AT-04A，`tools/ai-governance/`）是只读确定性解析层，只展示现有 canonical facts 的装配关系与资产体积；shadow 仅作 preview，不进入 effective；Phase 当前不裁剪 Skill；工具 Adapter 渲染与同步由后继 AT-04B 承接，本层不生成任何工具私有目标。
+- 上下文可观测入口 `show_agent_context`（AT-04A，`tools/ai-governance/`）是只读确定性解析层，只展示现有 canonical facts 的装配关系与资产体积；shadow 仅作 preview，不进入 effective；工具 Adapter 渲染与同步由后继 AT-04B 承接，本层不生成任何工具私有目标。
+- 渐进式 Skill 装载（AT-06，schema v4）：每个 Route 的 `phase_skills` 冻结决定 Skill 在哪些 Phase 作为完整正文装载；当前 Phase 只装载本阶段必需 Skill 与显式选择的合法 conditional Skill，deferred／未选 conditional Skill 只保留 Registry 元数据、不读取正文、不进入 Context／Projection payload。唯一解析入口为 `agent_governance.registry.resolve_phase_skill_plan()`，由 `check_agent_phase_loading.py` 冻结校验 24 项矩阵。
 
 Context CLI 是只读可观测入口，示例（其余参数见 `--help`）：
 
@@ -140,6 +141,8 @@ python tools/ai-governance/check_agent_projection.py
 边界：`show_agent_projection` 只读 stdout、不联网不安装不写文件；`check_agent_projection.py` 对真实 Registry 运行 18 项冻结矩阵并 fail-closed，已纳入 governance validation profile 与 `ai-governance-smoke.yml`。
 
 根契约薄化（AT-05）由 `tools/ai-governance/check_agent_root_contract.py` 冻结校验：根 `AGENTS.md` 体积与七类锚点、Route/Scope/Rule 冻结快照、专项约束唯一归位、八场景 Context 不阻断、以及 checker 零写入与零 bytecode。已纳入 governance validation profile 与 `ai-governance-smoke.yml`。
+
+渐进式 Skill 装载（AT-06）由 `tools/ai-governance/check_agent_phase_loading.py` 冻结校验 24 项矩阵：Registry schema v4、八 Route × 七 Phase 默认 body count ≤ 2、phase union 与原 skills 一致、conditional phases 冻结、deferred／selected conditional 负向矩阵、Context v3／Projection v2 一致性、Adapter receipt 记录 projection schema v2、零写入零 bytecode、以及 AT-05 vs AT-06 payload 对比。已纳入 governance validation profile 与 `ai-governance-smoke.yml`。
 
 ## 8. Core Skill Pack
 

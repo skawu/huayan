@@ -163,7 +163,7 @@ VALID_TEMPLATE = """Closes #N
 
 def valid_registry() -> dict:
     return {
-        "schema_version": 3,
+        "schema_version": 4,
         "name": "test",
         "authority": {
             "root_contract": "AGENTS.md",
@@ -241,6 +241,15 @@ def valid_registry() -> dict:
                 "id": "review.pr",
                 "rules": ["git-review"],
                 "skills": ["code-review"],
+                "phase_skills": {
+                    "intake": [],
+                    "plan": [],
+                    "implement": [],
+                    "validate": [],
+                    "review": ["code-review"],
+                    "deliver": [],
+                    "complete": [],
+                },
                 "semantic_sources": ["Issue"],
                 "machine_sources": ["diff"],
                 "validation_profile": "review",

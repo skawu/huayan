@@ -60,6 +60,12 @@ jobs:
         continue-on-error: true
         run: python tools/ai-governance/check_agent_projection.py
 
+      - name: Check AT-06 phase-aware Skill loading matrix
+        id: phase_loading
+        if: always()
+        continue-on-error: true
+        run: python -B tools/ai-governance/check_agent_phase_loading.py
+
       - name: Check Agent Adapter render frozen matrix
         id: adapter_render
         if: always()
@@ -123,6 +129,7 @@ jobs:
           SCOPES: ${{ steps.scopes.outcome }}
           CONTEXT: ${{ steps.context.outcome }}
           PROJECTION: ${{ steps.projection.outcome }}
+          PHASE_LOADING: ${{ steps.phase_loading.outcome }}
           ADAPTER_RENDER: ${{ steps.adapter_render.outcome }}
           ROOT_CONTRACT: ${{ steps.root_contract.outcome }}
           REFERENCES: ${{ steps.references.outcome }}
@@ -142,6 +149,7 @@ jobs:
             "scopes=$SCOPES" \
             "context=$CONTEXT" \
             "projection=$PROJECTION" \
+            "phase_loading=$PHASE_LOADING" \
             "adapter_render=$ADAPTER_RENDER" \
             "root_contract=$ROOT_CONTRACT" \
             "references=$REFERENCES" \
