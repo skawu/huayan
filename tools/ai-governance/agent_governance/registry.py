@@ -10,7 +10,10 @@ from .repository import normalize_path, resolve_repo_path, read_text
 
 
 REGISTRY_PATH = ".agents/registry.json"
-SCHEMA_VERSION = 3
+# V2.1 scoped instruction (AT-06): schema v4 adds per-route ``phase_skills`` and
+# per-conditional-Skill ``phases``. The phase enum, route ids, skills/conditional
+# ids and lifecycle remain frozen; only additive skill loading becomes phase-aware.
+SCHEMA_VERSION = 4
 REQUIRED_TOP_LEVEL = {
     "schema_version", "name", "authority", "status_values", "rules",
     "cross_cutting_rules", "skills", "memory_layers", "validation_profiles",
@@ -34,6 +37,103 @@ FORBIDDEN_SCOPE_FIELDS = (
 )
 # V2.1 Scoped Instruction: rules usable by an active scope.
 SCOPE_EXECUTABLE_RULE_STATUSES = {"active"}
+
+# ---------------------------------------------------------------------------
+# AT-06 phase-aware Skill loading (schema v4).
+# FROZEN_PHASE_SKILLS is the machine-frozen matrix, phase-keyed with all seven
+# phase keys in fixed order, exactly matching the AT-06 spec (Issue #1298 §2).
+# A route Skill is *effective* only in the phases that list it; in all other
+# phases it is *deferred* (metadata-only, never read into the payload). Each
+# phase's default body count must be <= 2 (the "no +4 Rule/Skill in a single
+# phase" contract). This matrix is consumed by resolve_phase_skill_plan() and
+# enforced by check_agent_phase_loading.py / validate_registry v4; it must not
+# be edited in an agentic local task.
+# ---------------------------------------------------------------------------
+FROZEN_PHASE_SKILLS: dict[str, dict[str, tuple[str, ...]]] = {
+    "governance.agent-assets": {
+        "intake": ("atomic-task-gate", "branch-lifecycle"),
+        "plan": (),
+        "implement": (),
+        "validate": ("validation",),
+        "review": (),
+        "deliver": ("git-commit", "pr"),
+        "complete": ("branch-lifecycle",),
+    },
+    "code.cpp": {
+        "intake": ("atomic-task-gate", "branch-lifecycle"),
+        "plan": (),
+        "implement": ("coding",),
+        "validate": ("validation",),
+        "review": (),
+        "deliver": ("git-commit", "pr"),
+        "complete": ("branch-lifecycle",),
+    },
+    "ui.qml": {
+        "intake": ("atomic-task-gate", "branch-lifecycle"),
+        "plan": (),
+        "implement": ("coding",),
+        "validate": ("validation",),
+        "review": (),
+        "deliver": ("git-commit", "pr"),
+        "complete": ("branch-lifecycle",),
+    },
+    "build.cmake": {
+        "intake": ("atomic-task-gate", "branch-lifecycle"),
+        "plan": (),
+        "implement": ("coding",),
+        "validate": ("validation",),
+        "review": (),
+        "deliver": ("git-commit", "pr"),
+        "complete": ("branch-lifecycle",),
+    },
+    "docs.formal": {
+        "intake": ("atomic-task-gate", "branch-lifecycle"),
+        "plan": (),
+        "implement": ("docs-whisperer",),
+        "validate": ("validation",),
+        "review": (),
+        "deliver": ("git-commit", "pr"),
+        "complete": ("branch-lifecycle",),
+    },
+    "architecture.design": {
+        "intake": ("atomic-task-gate", "branch-lifecycle"),
+        "plan": ("planning", "docs-whisperer"),
+        "implement": ("docs-whisperer",),
+        "validate": ("validation",),
+        "review": (),
+        "deliver": ("git-commit", "pr"),
+        "complete": ("branch-lifecycle",),
+    },
+    "review.pr": {
+        "intake": (),
+        "plan": (),
+        "implement": (),
+        "validate": (),
+        "review": ("code-review",),
+        "deliver": (),
+        "complete": (),
+    },
+    "release.delivery": {
+        "intake": ("atomic-task-gate", "branch-lifecycle"),
+        "plan": ("owner-gate",),
+        "implement": (),
+        "validate": ("validation",),
+        "review": (),
+        "deliver": ("owner-gate", "release-executor"),
+        "complete": ("git-commit", "pr"),
+    },
+}
+# Frozen per-conditional-Skill phase windows (schema v4). ``owner-gate`` below is
+# only the *non-release* conditional case; for release.delivery owner-gate is a
+# required Skill driven by FROZEN_PHASE_SKILLS instead.
+FROZEN_CONDITIONAL_PHASES: dict[str, tuple[str, ...]] = {
+    "planning": ("plan",),
+    "qt-cmake-qml-debug": ("implement", "validate"),
+    "huayan-ui-ux": ("plan", "implement", "review"),
+    "owner-gate": ("intake", "plan", "implement", "validate", "review", "deliver"),
+}
+# Skill lifecycle that may still be loaded when declared on a route / selected.
+LOADABLE_SKILL_STATUSES = EXECUTABLE_SKILL_STATUSES
 
 
 class RegistryError(ValueError):
@@ -345,6 +445,256 @@ def resolve_instruction_scopes(
     )
 
 
+# ---------------------------------------------------------------------------
+# AT-06 phase-aware Skill plan (schema v4).
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class PhaseSkillPlan:
+    """Deterministic, fail-closed phase-aware Skill loading plan for a route.
+
+    Built by :func:`resolve_phase_skill_plan` -- the single shared entry point
+    consumed by Context (v3), Projection (v2) and the AT-06 checker so the three
+    cannot drift. ``blocked`` is True whenever any runtime or registry rule is
+    violated; callers must then refuse to read/load any Skill asset.
+    """
+    route_id: str
+    phase: str
+    route_declared_skill_ids: tuple[str, ...] = ()
+    phase_required_skill_ids: tuple[str, ...] = ()
+    deferred_route_skill_ids: tuple[str, ...] = ()
+    eligible_conditional_skills: tuple[tuple[str, str], ...] = ()  # (id, when)
+    ineligible_conditional_skills: tuple[tuple[str, str], ...] = ()  # (id, when)
+    selected_conditional_skill_ids: tuple[str, ...] = ()
+    default_full_body_count: int = 0
+    effective_full_body_count: int = 0
+    diagnostics: tuple[str, ...] = ()
+    blocked: bool = False
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "route_id": self.route_id,
+            "phase": self.phase,
+            "route_declared_skill_ids": list(self.route_declared_skill_ids),
+            "phase_required_skill_ids": list(self.phase_required_skill_ids),
+            "deferred_route_skill_ids": list(self.deferred_route_skill_ids),
+            "eligible_conditional_skills": [
+                {"id": skill_id, "when": when} for skill_id, when in self.eligible_conditional_skills
+            ],
+            "ineligible_conditional_skills": [
+                {"id": skill_id, "when": when} for skill_id, when in self.ineligible_conditional_skills
+            ],
+            "selected_conditional_skill_ids": list(self.selected_conditional_skill_ids),
+            "default_full_body_count": self.default_full_body_count,
+            "effective_full_body_count": self.effective_full_body_count,
+            "diagnostics": list(self.diagnostics),
+            "blocked": self.blocked,
+        }
+
+
+def _frozen_conditional_phases(registry: Registry, route_id: str, skill_id: str) -> tuple[str, ...]:
+    """Return the frozen phase window for a conditional Skill on a route.
+
+    For the non-release ``owner-gate`` conditional the window is the frozen
+    FROZEN_CONDITIONAL_PHASES["owner-gate"]; otherwise the Skill's own frozen
+    window. A conditional Skill with no frozen window defaults to empty (never
+    loadable), failing closed.
+    """
+    if skill_id == "owner-gate":
+        route = registry.by_id("task_routes").get(route_id)
+        if route is not None and "owner-gate" in {s for s in route.get("skills", []) if isinstance(s, str)}:
+            # release.delivery drives owner-gate as a required Skill; no window here.
+            return ()
+    return FROZEN_CONDITIONAL_PHASES.get(skill_id, ())
+
+
+def resolve_phase_skill_plan(
+    registry: Registry,
+    *,
+    route_id: str,
+    phase: str,
+    selected_conditional_skill_ids: list[str] | None = None,
+) -> PhaseSkillPlan:
+    """Resolve the phase-aware Skill loading plan for a route/phase (fail-closed).
+
+    Rules enforced here (mirrored by validate_registry v4 and the AT-06 checker):
+      * unknown route / unknown phase / unknown selection -> blocked
+      * duplicate selection -> blocked
+      * a selected Skill must be an *eligible* conditional Skill for the route AND
+        have a frozen phase window containing ``phase`` -> otherwise blocked
+      * a conditional Skill must not also be a required route Skill
+      * required Skills outside their phase window are *deferred* (never loaded)
+      * non-executable lifecycle Skills are never loaded and fail closed
+      * default/effective full body count per phase must be <= 2 (frozen contract)
+    """
+    diagnostics: list[str] = []
+    blocked = False
+    routes = registry.by_id("task_routes")
+    skills = registry.by_id("skills")
+    route = routes.get(route_id)
+    if route is None:
+        return PhaseSkillPlan(route_id=route_id, phase=phase,
+                              diagnostics=(f"unknown route_id: {route_id}",), blocked=True)
+    if phase not in PHASE_ENUM:
+        return PhaseSkillPlan(route_id=route_id, phase=phase,
+                              diagnostics=(f"unknown phase: {phase}",), blocked=True)
+
+    declared_skills = [s for s in route.get("skills", []) if isinstance(s, str)]
+    declared_set = set(declared_skills)
+
+    # --- A2: fail closed independent of any external checker. -------------------
+    # 1) malformed phase plan: phase_skills must be a dict carrying all seven
+    #    phases as lists of valid, duplicate-free route Skill ids.
+    raw_phase_skills = route.get("phase_skills")
+    if not isinstance(raw_phase_skills, dict):
+        diagnostics.append(f"route has no phase_skills plan: {route_id}")
+        blocked = True
+        phase_plan: dict[str, tuple[str, ...]] = {}
+    else:
+        phase_plan = {}
+        seen_in_phase: dict[str, list[str]] = {}
+        for ph in PHASE_ENUM:
+            window = raw_phase_skills.get(ph)
+            if not isinstance(window, list):
+                diagnostics.append(f"malformed phase plan: {route_id}.phase_skills[{ph}] not a list")
+                blocked = True
+                continue
+            if any(not isinstance(item, str) or not item for item in window):
+                diagnostics.append(f"malformed phase plan: {route_id}.phase_skills[{ph}] non-text skill id")
+                blocked = True
+                continue
+            if len(window) != len(set(window)):
+                diagnostics.append(f"malformed phase plan: {route_id}.phase_skills[{ph}] duplicate skill id")
+                blocked = True
+            phase_plan[ph] = tuple(window)
+            seen_in_phase[ph] = list(window)
+        if list(raw_phase_skills) != list(PHASE_ENUM):
+            diagnostics.append(
+                f"malformed phase plan: {route_id}.phase_skills keys not exactly {list(PHASE_ENUM)}"
+            )
+            blocked = True
+        # phase union must equal the declared route Skills.
+        union = set()
+        for ph in PHASE_ENUM:
+            union.update(seen_in_phase.get(ph, []))
+        if union != declared_set:
+            diagnostics.append(
+                f"malformed phase plan: {route_id}.phase_skills union != declared skills: "
+                f"missing={sorted(declared_set - union)} extra={sorted(union - declared_set)}"
+            )
+            blocked = True
+
+    # 2) unknown declared Skill + 3) non-executable lifecycle, for EVERY declared
+    #    route Skill (phase-effective or deferred) -> fail closed.
+    for skill_id in declared_skills:
+        entry = skills.get(skill_id)
+        if entry is None:
+            diagnostics.append(f"route references unknown Skill: {route_id}.{skill_id}")
+            blocked = True
+            continue
+        if entry.get("status") not in LOADABLE_SKILL_STATUSES:
+            diagnostics.append(f"route Skill not executable: {route_id}.{skill_id} ({entry.get('status')})")
+            blocked = True
+
+    # Invert the phase-keyed plan to a skill->phases map for resolution.
+    skill_to_phases: dict[str, tuple[str, ...]] = {}
+    for skill_id in declared_skills:
+        skill_to_phases[skill_id] = tuple(ph for ph in PHASE_ENUM if skill_id in phase_plan.get(ph, ()))
+    # Phase-effective vs deferred subset (frozen windows are the source of truth).
+    phase_required = [s for s in declared_skills if phase in skill_to_phases.get(s, ())]
+    deferred = [s for s in declared_skills if s not in phase_required]
+
+    cond_raw = route.get("conditional_skills", [])
+    cond_list = [c for c in cond_raw if isinstance(c, dict)]
+    eligible: list[tuple[str, str]] = []
+    ineligible: list[tuple[str, str]] = []
+    for cond in cond_list:
+        skill_id = cond.get("id")
+        when = cond.get("when")
+        if not isinstance(skill_id, str) or not skill_id or not isinstance(when, str) or not when:
+            diagnostics.append(f"malformed conditional Skill on {route_id}")
+            blocked = True
+            continue
+        if skill_id in declared_set:
+            diagnostics.append(f"conditional Skill also required on route: {route_id}.{skill_id}")
+            blocked = True
+            continue
+        entry = skills.get(skill_id)
+        if entry is None or entry.get("status") not in LOADABLE_SKILL_STATUSES:
+            diagnostics.append(f"conditional Skill unknown or non-executable: {route_id}.{skill_id}")
+            blocked = True
+            continue
+        # A2: validate the declared conditional phases (illegal -> fail closed).
+        declared_phases = cond.get("phases")
+        expected_phases = _frozen_conditional_phases(registry, route_id, skill_id)
+        if not isinstance(declared_phases, list) or not declared_phases:
+            diagnostics.append(f"conditional Skill missing/invalid phases: {route_id}.{skill_id}")
+            blocked = True
+            declared_phases_list: list[str] = []
+        else:
+            declared_phases_list = [p for p in declared_phases if isinstance(p, str)]
+            if any(not isinstance(p, str) or not p for p in declared_phases):
+                diagnostics.append(f"conditional Skill phases non-text: {route_id}.{skill_id}")
+                blocked = True
+            if len(declared_phases) != len(set(declared_phases_list)):
+                diagnostics.append(f"conditional Skill phases duplicate: {route_id}.{skill_id}")
+                blocked = True
+            if any(p not in PHASE_ENUM for p in declared_phases_list):
+                diagnostics.append(f"conditional Skill phases unknown phase: {route_id}.{skill_id}")
+                blocked = True
+            if tuple(declared_phases_list) != expected_phases:
+                diagnostics.append(
+                    f"conditional Skill phases != frozen window: {route_id}.{skill_id} "
+                    f"{declared_phases_list} != {list(expected_phases)}"
+                )
+                blocked = True
+        window = expected_phases
+        if phase in window:
+            eligible.append((skill_id, when))
+        else:
+            ineligible.append((skill_id, when))
+
+    selections = [s for s in (selected_conditional_skill_ids or []) if isinstance(s, str) and s]
+    if len(selections) != len(set(selections)):
+        diagnostics.append(f"duplicate conditional Skill selection: {selections}")
+        blocked = True
+    eligible_ids = [skill_id for skill_id, _when in eligible]
+    selected: list[str] = []
+    for sel in selections:
+        if sel not in eligible_ids:
+            diagnostics.append(
+                f"selected conditional Skill not eligible in phase '{phase}': {route_id}.{sel}"
+            )
+            blocked = True
+        elif sel not in selected:
+            selected.append(sel)
+
+    default_full_body_count = len(phase_required)
+    effective_full_body_count = default_full_body_count + len(selected)
+    # Frozen contract (Issue #1298 §4): default (unselected) full body count must
+    # be <= 2. Explicitly selected conditional Skills MAY raise the effective
+    # count above 2, but that must stay explicit and observable.
+    if default_full_body_count > 2:
+        diagnostics.append(
+            f"phase '{phase}' default full body count {default_full_body_count} exceeds frozen limit 2"
+        )
+        blocked = True
+
+    return PhaseSkillPlan(
+        route_id=route_id,
+        phase=phase,
+        route_declared_skill_ids=tuple(declared_skills),
+        phase_required_skill_ids=tuple(phase_required),
+        deferred_route_skill_ids=tuple(deferred),
+        eligible_conditional_skills=tuple(eligible),
+        ineligible_conditional_skills=tuple(ineligible),
+        selected_conditional_skill_ids=tuple(selected),
+        default_full_body_count=default_full_body_count,
+        effective_full_body_count=effective_full_body_count,
+        diagnostics=tuple(diagnostics),
+        blocked=blocked,
+    )
+
+
 def _check_entries(reporter: Reporter, registry: Registry, group: str, status_set: set[str]) -> dict[str, dict[str, Any]]:
     raw = registry.data.get(group)
     if not isinstance(raw, list):
@@ -610,6 +960,100 @@ def collect_conflict_validation(registry: Registry) -> list[tuple[str, str, str]
     return issues
 
 
+def _check_phase_skill_matrix(reporter: Reporter, registry: Registry) -> None:
+    """AT-06 (schema v4) validation of per-route phase_skills and conditional phases.
+
+    Enforces the frozen matrix contract so Context/Projection cannot drift:
+      * route phase_skills must exactly match FROZEN_PHASE_SKILLS for that route
+      * every route Skill must have a (possibly empty) frozen phase window
+      * every phase window must only contain valid phases and no duplicates
+      * each phase default full body count (phase_skills length) must be <= 2
+      * conditional Skill phases must exactly match FROZEN_CONDITIONAL_PHASES
+      * a conditional Skill must not also be a required route Skill
+    """
+    routes = registry.by_id("task_routes")
+    skills = registry.by_id("skills")
+    for route_id, route in routes.items():
+        phase_skills = route.get("phase_skills")
+        if not isinstance(phase_skills, dict):
+            reporter.error("R090", f"{route_id}.phase_skills must be an object", REGISTRY_PATH)
+            continue
+        declared_skills = [s for s in route.get("skills", []) if isinstance(s, str)]
+        declared_set = set(declared_skills)
+        # Frozen contract: all seven phase keys present in fixed enum order.
+        if list(phase_skills) != list(PHASE_ENUM):
+            reporter.error(
+                "R091",
+                f"{route_id}.phase_skills keys must be exactly the seven frozen phases "
+                f"in order: {list(phase_skills)}",
+                REGISTRY_PATH,
+            )
+        # phase union must equal the route's required skills set.
+        union: set[str] = set()
+        for phase in PHASE_ENUM:
+            window = phase_skills.get(phase)
+            if not isinstance(window, list):
+                reporter.error("R092", f"{route_id}.phase_skills[{phase}] must be a skill list", REGISTRY_PATH)
+                continue
+            if any(not isinstance(s, str) or not s for s in window):
+                reporter.error("R092", f"{route_id}.phase_skills[{phase}] has non-text skill id", REGISTRY_PATH)
+            if len(window) != len(set(window)):
+                reporter.error("R093", f"{route_id}.phase_skills[{phase}] has duplicate skills", REGISTRY_PATH)
+            for skill_id in window:
+                if isinstance(skill_id, str) and skill_id:
+                    union.add(skill_id)
+                    if skill_id not in skills:
+                        reporter.error("R094", f"{route_id}.phase_skills references unknown Skill: {skill_id}", REGISTRY_PATH)
+            if len(window) > 2:
+                reporter.error(
+                    "R095", f"{route_id} phase '{phase}' default body count {len(window)} exceeds 2", REGISTRY_PATH
+                )
+        if union != declared_set:
+            reporter.error(
+                "R096",
+                f"{route_id}.phase_skills union must exactly match required skills: "
+                f"missing={sorted(declared_set - union)} extra={sorted(union - declared_set)}",
+                REGISTRY_PATH,
+            )
+        frozen = FROZEN_PHASE_SKILLS.get(route_id, {})
+        for phase in PHASE_ENUM:
+            if tuple(phase_skills.get(phase, [])) != frozen.get(phase, ()):
+                reporter.error(
+                    "R097",
+                    f"{route_id}.phase_skills[{phase}] deviates from frozen matrix: "
+                    f"{phase_skills.get(phase)} != {list(frozen.get(phase, ()))}",
+                    REGISTRY_PATH,
+                )
+        for cond in route.get("conditional_skills", []):
+            if not isinstance(cond, dict):
+                continue
+            skill_id = cond.get("id")
+            if not isinstance(skill_id, str) or not skill_id:
+                continue
+            if skill_id in declared_set:
+                reporter.error(
+                    "R101", f"conditional Skill also required on route: {route_id}.{skill_id}", REGISTRY_PATH
+                )
+            phases = cond.get("phases")
+            if not isinstance(phases, list) or not all(isinstance(p, str) and p for p in phases):
+                reporter.error("R098", f"{route_id}.{skill_id}.phases must be a phase list", REGISTRY_PATH)
+                continue
+            if any(p not in PHASE_ENUM for p in phases):
+                reporter.error("R099", f"{route_id}.{skill_id}.phases has unknown phase", REGISTRY_PATH)
+            if skill_id == "owner-gate" and "owner-gate" in declared_set:
+                # release.delivery drives owner-gate as required; phases list must be empty.
+                expected: tuple[str, ...] = ()
+            else:
+                expected = FROZEN_CONDITIONAL_PHASES.get(skill_id, ())
+            if tuple(phases) != expected:
+                reporter.error(
+                    "R100",
+                    f"{route_id}.{skill_id}.phases deviates from frozen window: "
+                    f"{phases} != {list(expected)}",
+                    REGISTRY_PATH,
+                )
+
+
 def _check_instruction_scopes(reporter: Reporter, registry: Registry) -> None:
     for category, message, location in collect_scope_validation(registry):
         reporter.error(SCOPE_CATEGORY_RCODES.get(category, "R088"), message, location)
@@ -782,6 +1226,7 @@ def validate_registry(registry: Registry) -> tuple[Diagnostic, ...]:
                 if not _string_list(item.get("allowed_paths", [])):
                     reporter.error("R050", f"deprecated reference allowed_paths invalid: {ref_id}", REGISTRY_PATH)
 
+    _check_phase_skill_matrix(reporter, registry)
     _check_instruction_scopes(reporter, registry)
     _check_conflicts(reporter, registry)
     return reporter.items

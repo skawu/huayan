@@ -49,7 +49,11 @@ from .registry import Registry
 from .repository import read_text, resolve_repo_path
 
 
-PROJECTION_SCHEMA_VERSION = 1
+# AT-06 (schema v2): Projection becomes phase-aware. Only current-phase required
+# Skills plus explicitly selected conditional Skills are injected as payload
+# content; deferred route Skills are metadata-only (never read). Legacy
+# ``route_required_skills`` payload group is replaced by the phase-effective set.
+PROJECTION_SCHEMA_VERSION = 2
 
 #: payload asset kinds (frozen contract).
 KIND_ROOT = "root"
@@ -219,6 +223,15 @@ class AgentProjection:
     shadow_previews: tuple[ShadowPreview, ...] = ()
     route: str = ""
     phase: str = ""
+    # AT-06 phase-aware Skill metadata (mirrors the Context v3 plan).
+    route_declared_skills: tuple[str, ...] = ()
+    phase_required_skills: tuple[str, ...] = ()
+    deferred_route_skills: tuple[str, ...] = ()
+    eligible_conditional_skills: tuple[dict[str, str], ...] = ()
+    ineligible_conditional_skills: tuple[dict[str, str], ...] = ()
+    selected_conditional_skill_ids: tuple[str, ...] = ()
+    default_full_body_count: int = 0
+    effective_full_body_count: int = 0
     semantic_sources: tuple[str, ...] = ()
     machine_sources: tuple[str, ...] = ()
     validation_profile: str = ""
@@ -252,6 +265,14 @@ class AgentProjection:
             "shadow_previews": [s.as_dict() for s in self.shadow_previews],
             "route": self.route,
             "phase": self.phase,
+            "route_declared_skills": list(self.route_declared_skills),
+            "phase_required_skills": list(self.phase_required_skills),
+            "deferred_route_skills": list(self.deferred_route_skills),
+            "eligible_conditional_skills": list(self.eligible_conditional_skills),
+            "ineligible_conditional_skills": list(self.ineligible_conditional_skills),
+            "selected_conditional_skill_ids": list(self.selected_conditional_skill_ids),
+            "default_full_body_count": self.default_full_body_count,
+            "effective_full_body_count": self.effective_full_body_count,
             "semantic_sources": list(self.semantic_sources),
             "machine_sources": list(self.machine_sources),
             "validation_profile": self.validation_profile,
@@ -482,6 +503,7 @@ def resolve_agent_projection(
         phase=phase,
         changed_paths=changed_paths,
         include_shadow=include_shadow,
+        selected_conditional_skill_ids=sel_skills,
     )
 
     diagnostics: list[str] = list(context.diagnostics)
@@ -500,6 +522,14 @@ def resolve_agent_projection(
         diagnostics=tuple(sorted(set(diagnostics))),
         route=context.route_id,
         phase=context.phase,
+        route_declared_skills=context.route_declared_skills,
+        phase_required_skills=context.phase_required_skills,
+        deferred_route_skills=context.deferred_route_skills,
+        eligible_conditional_skills=context.eligible_conditional_skills,
+        ineligible_conditional_skills=context.ineligible_conditional_skills,
+        selected_conditional_skill_ids=context.selected_conditional_skill_ids,
+        default_full_body_count=context.default_full_body_count,
+        effective_full_body_count=context.effective_full_body_count,
         semantic_sources=context.semantic_sources,
         machine_sources=context.machine_sources,
         validation_profile=context.validation_profile,
@@ -567,7 +597,9 @@ def resolve_agent_projection(
         (GROUP_ALWAYS_CROSS_CUTTING, KIND_RULE, always_cross),
         (GROUP_SELECTED_CONDITIONAL_RULES, KIND_RULE,
          sorted(s.id for s in selected_conditionals if s.kind == KIND_RULE)),
-        (GROUP_ROUTE_SKILLS, KIND_SKILL, list(context.route_required_skills)),
+        # AT-06: only phase-effective required Skills enter the default payload;
+        # deferred route Skills are metadata-only (see projection metadata).
+        (GROUP_ROUTE_SKILLS, KIND_SKILL, list(context.phase_required_skills)),
         (GROUP_SELECTED_CONDITIONAL_SKILLS, KIND_SKILL,
          sorted(s.id for s in selected_conditionals if s.kind == KIND_SKILL)),
     ]
@@ -644,6 +676,14 @@ def resolve_agent_projection(
             diagnostics=tuple(sorted(set(diagnostics))),
             route=context.route_id,
             phase=context.phase,
+            route_declared_skills=context.route_declared_skills,
+            phase_required_skills=context.phase_required_skills,
+            deferred_route_skills=context.deferred_route_skills,
+            eligible_conditional_skills=context.eligible_conditional_skills,
+            ineligible_conditional_skills=context.ineligible_conditional_skills,
+            selected_conditional_skill_ids=context.selected_conditional_skill_ids,
+            default_full_body_count=context.default_full_body_count,
+            effective_full_body_count=context.effective_full_body_count,
             semantic_sources=context.semantic_sources,
             machine_sources=context.machine_sources,
             validation_profile=context.validation_profile,
@@ -681,6 +721,14 @@ def resolve_agent_projection(
         shadow_previews=shadow_previews,
         route=context.route_id,
         phase=context.phase,
+        route_declared_skills=context.route_declared_skills,
+        phase_required_skills=context.phase_required_skills,
+        deferred_route_skills=context.deferred_route_skills,
+        eligible_conditional_skills=context.eligible_conditional_skills,
+        ineligible_conditional_skills=context.ineligible_conditional_skills,
+        selected_conditional_skill_ids=context.selected_conditional_skill_ids,
+        default_full_body_count=context.default_full_body_count,
+        effective_full_body_count=context.effective_full_body_count,
         semantic_sources=context.semantic_sources,
         machine_sources=context.machine_sources,
         validation_profile=context.validation_profile,
@@ -711,6 +759,9 @@ def _context_hash_source(context: AgentContext) -> str:
         "active_scoped_rules": list(context.active_scoped_rules),
         "cross_cutting_rules": list(context.cross_cutting_rules),
         "route_required_skills": list(context.route_required_skills),
+        "phase_required_skills": list(context.phase_required_skills),
+        "deferred_route_skills": list(context.deferred_route_skills),
+        "selected_conditional_skill_ids": list(context.selected_conditional_skill_ids),
         "conditional_rules": list(context.conditional_rules),
         "conditional_skills": list(context.conditional_skills),
         "assets": sorted((a.path, a.sha256) for a in context.assets),

@@ -243,16 +243,34 @@ def _check_frozen_matrix(reporter: Reporter, registry: Registry) -> None:
             + "; ".join(ctx.diagnostics),
             ".agents/registry.json",
         )
+    # AT-06: unselected conditional Skills are metadata-only and must NOT enter
+    # the asset closure. Only explicitly selected (and phase-eligible) conditional
+    # Skills are read as assets. Default Context never selects any.
     conditional_skill_ids = {item["id"] for item in ctx.conditional_skills}
     if conditional_skill_ids:
         asset_ids = {asset.id for asset in ctx.assets}
-        missing = sorted(conditional_skill_ids - asset_ids)
-        if missing:
+        leaked = sorted(conditional_skill_ids & asset_ids)
+        if leaked:
             reporter.error(
                 "C016",
-                f"conditional Skills missing from asset closure: {missing}",
+                f"unselected conditional Skills must NOT enter the asset closure: {leaked}",
                 ".agents/registry.json",
             )
+    # Selecting a phase-eligible conditional Skill must load its asset.
+    selected_ctx = resolve_agent_context(
+        registry,
+        route_id="ui.qml",
+        phase="implement",
+        changed_paths=["apps/designer/qml/Test.qml"],
+        include_shadow=True,
+        selected_conditional_skill_ids=["huayan-ui-ux"],
+    )
+    if not selected_ctx.blocked and "huayan-ui-ux" not in {a.id for a in selected_ctx.assets}:
+        reporter.error(
+            "C016",
+            "selected conditional Skill 'huayan-ui-ux' missing from asset closure",
+            ".agents/registry.json",
+        )
 
     # 15. I3: lifecycle status gating. All assets must carry usable statuses; a
     # positive matrix context must not block from status failures.
