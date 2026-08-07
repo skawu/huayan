@@ -1,6 +1,11 @@
 ---
 name: coding
 description: Implement scoped Huayan changes on an authorized task branch, then hand the completed change set to the canonical validation Skill.
+contract_version: "1"
+ownership: scoped-implementation
+consumes: gate-record|branch-state|preflight-scope|repository-facts
+produces: change-set-handoff
+handoff_to: validation
 ---
 
 # coding
@@ -9,7 +14,7 @@ description: Implement scoped Huayan changes on an authorized task branch, then 
 
 在已通过 Atomic Task Gate 的 GitHub Issue 范围内完成最小必要实现，并保持产品、架构、构建、Qt/QML、安全和许可证边界。
 
-本 Skill 只负责**实现过程和实现边界**。最终构建、测试、静态检查、失败分类和 Ready 判断统一交给 `validation`，不得在 Coding 中维护第二套验证流程。
+本 Skill 只负责**实现过程和实现边界**。最终验证、失败分类和验证门禁结论统一交给 `validation`；`validation` 不拥有 PR Ready 判断，PR Ready / Review / 交付状态属于 `pr` 与 `code-review`。Coding 自身不声明、不拥有、不修改 PR Ready，也不在 Coding 中维护第二套验证流程。
 
 ## When to use
 
@@ -24,11 +29,11 @@ description: Implement scoped Huayan changes on an authorized task branch, then 
 | 输入 | 来源 | 要求 |
 |---|---|---|
 | Issue / PR | GitHub | 范围、非范围、验收标准、依赖和 Owner Gate 明确 |
+| Gate record | GitHub | 有效 `gate-record`，确认可进入实现 |
 | Route ID | `.agents/registry.json` | 唯一且与任务类型一致 |
 | 当前分支 | Git | 独立任务分支，不是受保护分支 |
 | 允许修改范围 | Preflight | 文件或目录边界明确 |
-| 语义事实源 | Route / Issue | 只读取与任务相关的已生效事实 |
-| 机器事实源 | 代码、Schema、CMake、测试 | 用于确认当前实现状态 |
+| 语义/机器事实源 | Route / repo | 只读取与任务相关的已生效事实 |
 | Validation profile | Registry | 交付给 `validation` 的最终验证基线 |
 
 ## Outputs
@@ -42,44 +47,13 @@ Coding 不直接声明 `PASS`、Ready 或可合并；这些结论必须由 `vali
 
 ## Steps
 
-1. **确认门禁与分支**
-   - 读取 Issue/PR、根契约和 Registry route；
-   - 确认 Atomic Task、Owner Gate、依赖、开放 PR 冲突和当前分支；
-   - 对照 Preflight 锁定允许修改范围。
-
-2. **读取最小必要上下文**
-   - 读取受影响代码、测试、Schema、CMake 和相关已生效设计；
-   - 不批量加载无关 Skill、memory 或正式文档；
-   - 事实冲突时停止，不依据局部实现自行改变产品语义。
-
-3. **实现最小变更**
-   - 复用现有模式和命名；
-   - 不顺带重构无关模块；
-   - 不引入未批准依赖、网络下载、凭据或技术栈；
-   - 不删除测试、断言、日志和错误处理来掩盖失败。
-
-4. **维护工程链路**
-   - 新增或移动 QML 时检查 `resources.qrc`、`qmldir` 和 import path；
-   - 修改 CMake 时记录 target、source、resource、dependency、install 和原因；
-   - 标准 C++ 层不得新增 Qt 依赖。
-
-5. **执行实现期快速反馈**
-   - 按当前平台和任务 Scope，优先使用统一入口：
-     - Windows：`build.cmd dev --scope <scope>`；
-     - Linux/macOS：`./build.sh dev --scope <scope>`；
-   - 命令参数以统一构建指南和当前 Registry profile 为准；
-   - 裸 CMake/CTest 只允许用于统一构建指南明确允许的定向诊断，不得形成默认流程；
-   - LSP 可用时作为补充诊断，不能成为全部任务的通用完成门槛。
-
-6. **自查范围与安全**
-   - 核对 changed files 与 Preflight；
-   - 检查凭据、许可证、资源注册、Qt 边界和无关改动；
-   - 发现范围漂移时先回退到任务边界或停止回写，不扩大 Issue。
-
-7. **移交 Validation**
-   - 向 `validation` 提供 Route ID、profile、Issue 验收标准、base/head、changed files、平台、Scope、工具可用性、task-specific checks 和已知限制；
-   - 由 `validation` 执行最终 required checks、失败分类和 GitHub 证据回写；
-   - 验证未闭环前保持 Draft，不声明 Ready。
+1. **确认门禁与分支**：读取 Issue/PR、根契约和 Registry route；确认 Atomic Task、Owner Gate、依赖、开放 PR 冲突和当前分支；对照 Preflight 锁定允许修改范围。
+2. **读取最小必要上下文**：读取受影响代码、测试、Schema、CMake 和相关已生效设计；不批量加载无关 Skill、memory 或文档；事实冲突时停止。
+3. **实现最小变更**：复用现有模式和命名；不顺带重构无关模块；不引入未批准依赖、网络下载、凭据或技术栈；不删除测试、断言、日志和错误处理来掩盖失败。
+4. **维护工程链路**：新增或移动 QML 时检查 `resources.qrc`、`qmldir` 和 import path；修改 CMake 时记录 target、source、resource、dependency、install 和原因；标准 C++ 层不得新增 Qt 依赖。
+5. **执行实现期快速反馈**：按当前 Route/Profile 和统一构建指南解析命令，不维护固定的第二套验证命令；LSP 只能作为补充诊断，不能成为全部任务的通用完成门槛。
+6. **自查范围与安全**：核对 changed files 与 Preflight；检查凭据、许可证、资源注册、Qt 边界和无关改动；发现范围漂移时回退到任务边界或停止回写。
+7. **移交 Validation**：向 `validation` 提供 Route ID、profile、Issue 验收标准、base/head、changed files、平台、Scope、工具可用性、task-specific checks 和已知限制；验证未闭环前保持 Draft，不声明 Ready。
 
 ## Validation
 
@@ -101,12 +75,26 @@ Coding 阶段只确认移交条件：
 - 正式验证证据由 `validation` 回写；
 - Chat 只给出简短摘要和 GitHub 指针。
 
+## Contract
+
+| 字段 | 值 |
+|---|---|
+| contract_version | 1 |
+| ownership | scoped-implementation |
+| consumes | gate-record / branch-state / preflight-scope / repository-facts |
+| produces | change-set-handoff |
+| handoff_to | validation |
+
+## Handoff
+
+完成的最小变更集合以 `change-set-handoff` 移交 `validation`；不直接进入 Review、Commit、PR、Merge 或 Owner waiver。
+
 ## Forbidden
 
 - 在 `main` 或受保护分支编辑、提交、推送、重置、变基或发布；
 - 绕过 Issue、Atomic Task Gate、Owner Gate、独立分支或 PR；
 - 在 Coding 中复制另一套验证命令、失败分类或证据格式；
-- 把裸 CMake/CTest、固定构建目录或特定 LSP 设为通用默认流程；
+- 把裸 CMake/CTest、固定构建目录、固定 `build.cmd dev`/`build.sh dev` 或特定 LSP 设为通用默认流程；
 - 自动声明 Ready、自动合并或自动关闭 Issue；
 - 引入 GPL-only、Commercial-only、无许可证或未批准依赖；
 - 提交凭据、生产配置、客户数据或现场敏感信息。

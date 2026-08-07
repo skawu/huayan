@@ -162,6 +162,29 @@ python tools/ai-governance/check_agent_projection.py
 
 专项 Skill 只在 route 明确引用时加载。`huayan-ui-ux` 是 Huayan 本地维护的 Qt/QML UI/UX 专项 Skill；外部品牌兼容 ID `ui-ux-pro-max` 只做 redirect。`release-executor`、`branch-cleanup` 等受限 Skill 不得因目录存在而自动执行。
 
+### 8.1 Core Skill Contract（AT-07A）
+
+`atomic-task-gate`、`planning`、`coding`、`validation` 四个 active Core Skill 通过 YAML front matter 声明机器可验证的职责契约（单一 Owner、明确输入/输出产物、精确 Handoff），正文 `Contract`/`Handoff` 章节与 front matter 保持一致：
+
+| Skill | ownership | produces | handoff_to |
+|---|---|---|---|
+| `atomic-task-gate` | execution-eligibility | gate-record | planning / branch-lifecycle / owner-gate |
+| `planning` | task-decomposition | decomposition-plan | atomic-task-gate |
+| `coding` | scoped-implementation | change-set-handoff | validation |
+| `validation` | final-verification | validation-evidence | coding / code-review / pr / owner-gate |
+
+契约链：
+
+```text
+Issue / Registry facts → atomic-task-gate → gate-record
+  ├─ non-atomic → planning → decomposition-plan → child Issue → atomic-task-gate
+  ├─ claimable  → branch-lifecycle → coding → change-set-handoff → validation
+  │     → validation-evidence → coding / code-review / pr / owner-gate
+  └─ pending decision → owner-gate
+```
+
+`ownership` 与 `produces` 在四 Skill 中唯一；`consumes`/`handoff_to` 按 Issue #1303 顺序冻结。三个 redirect 兼容入口 `issue-triage` → `atomic-task-gate`、`issue-splitter` → `planning`、`local-validation` → `validation` 只做 redirect，不复制上述职责。契约由 `tools/ai-governance/check_core_skill_boundaries.py` 冻结校验 18 项矩阵，已纳入 governance validation profile 与 `ai-governance-smoke.yml`。
+
 ## 9. Adapter 与同步规则
 
 `.agents/adapters/manifest.json` 是工具副本同步计划的唯一来源。当前规则：
