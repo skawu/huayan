@@ -29,7 +29,7 @@
       "document_lifecycle": "in-review",
       "source_path": "docs/zh-CN/04-系统架构/ADR/ADR-HY-014-能力引擎体系与准入标准.md",
       "issue": "#1305",
-      "pull_request": "#TBD",
+      "pull_request": "#1306",
       "reserved_on": "2026-08-07"
     },
     {
