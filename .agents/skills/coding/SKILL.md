@@ -14,7 +14,7 @@ handoff_to: validation
 
 在已通过 Atomic Task Gate 的 GitHub Issue 范围内完成最小必要实现，并保持产品、架构、构建、Qt/QML、安全和许可证边界。
 
-本 Skill 只负责**实现过程和实现边界**。最终构建、测试、静态检查、失败分类和 Ready 判断统一交给 `validation`，不得在 Coding 中维护第二套验证流程。
+本 Skill 只负责**实现过程和实现边界**。最终验证、失败分类和验证门禁结论统一交给 `validation`；`validation` 不拥有 PR Ready 判断，PR Ready / Review / 交付状态属于 `pr` 与 `code-review`。Coding 自身不声明、不拥有、不修改 PR Ready，也不在 Coding 中维护第二套验证流程。
 
 ## When to use
 

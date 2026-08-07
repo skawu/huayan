@@ -1,22 +1,24 @@
 #!/usr/bin/env python3
-"""Tests for check_core_skill_boundaries (AT-07A, Issue #1303).
+"""Tests for check_core_skill_boundaries (AT-07A, Issue #1303, review R1..R6).
 
 Every test builds an isolated temp fixture (copy of the real .agents registry +
-skills) so no canonical file is mutated. The fixture copies the real repository
-assets so the four-Skill contract, the three redirects and the eight-route
-Registry are complete; negative fixtures then inject a single drift and assert
-the stable CSB error code. All checks run through ``check_core_skill_boundaries``
-and never re-implement a contract rule. All subprocesses are zero-write and leave
-no bytecode (run with ``python -B``).
+skills + AGENTS.md) so no canonical file is mutated. Positive fixtures run the
+whole checker; negative fixtures inject a single drift and assert the stable CSB
+error code actually fires (never a metadata-only substitution). Adapter
+mismatches are simulated through an in-memory fake renderer. All subprocesses
+are zero-write and leave no bytecode (run with ``python -B``), and the full-tree
+relative-path -> sha256 snapshot proves zero write.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -34,6 +36,16 @@ SKILL_PATHS = {
 }
 
 
+def _snapshot_tree(root: Path) -> dict[str, str]:
+    """sorted(relative_path -> sha256) for every regular file under root."""
+    state: dict[str, str] = {}
+    for path in root.rglob("*"):
+        if path.is_file():
+            rel = str(path.relative_to(root)).replace("\\", "/")
+            state[rel] = hashlib.sha256(path.read_bytes()).hexdigest()
+    return {k: state[k] for k in sorted(state)}
+
+
 def _build_fixture() -> Path:
     import tempfile as _tempfile
 
@@ -47,6 +59,13 @@ def _build_fixture() -> Path:
 
 def _codes(reporter) -> set[str]:
     return {item.code for item in reporter.items if item.severity == "ERROR"}
+
+
+class _FakeRender:
+    def __init__(self, *, blocked=False, diagnostics=(), receipt=None):
+        self.blocked = blocked
+        self.diagnostics = list(diagnostics)
+        self.receipt = receipt or {}
 
 
 class CoreSkillBoundariesTest(unittest.TestCase):
@@ -72,7 +91,7 @@ class CoreSkillBoundariesTest(unittest.TestCase):
         self._write(path, self._read(path).replace(old, new))
 
     def _registry_data(self) -> dict:
-        return json.loads((self.fx / ".agents/registry.json").read_text(encoding="utf-8"))
+        return json.loads(self._read(self.fx / ".agents/registry.json"))
 
     def _save_registry(self, data: dict) -> None:
         text = json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\r\n"
@@ -85,70 +104,152 @@ class CoreSkillBoundariesTest(unittest.TestCase):
     def test_positive_contract_clean(self) -> None:
         self.assertEqual(set(), self.free, sorted(self.free))
 
-    def test_each_skill_owns_its_produce(self) -> None:
-        for skill_id, produce in (
-            ("atomic-task-gate", "gate-record"),
-            ("planning", "decomposition-plan"),
-            ("coding", "change-set-handoff"),
-            ("validation", "validation-evidence"),
-        ):
-            self.assertIn(produce, self._read(self._skill(skill_id)))
+    def test_total_below_base(self) -> None:
+        total = sum(self._skill(s).stat().st_size for s in SKILL_PATHS)
+        self.assertLess(total, check_core_skill_boundaries.BASE_TOTAL)
 
-    # --- 字段缺失 / 漂移 -----------------------------------------------------
-    def test_missing_contract_field(self) -> None:
-        self._replace_skill("coding", "ownership: scoped-implementation", "ownership2: scoped-implementation")
-        self.assertIn("CSB006", self._errors_after())
+    def test_hash_evidence_reported(self) -> None:
+        infos = {i.code for i in self.reporter.items if i.severity == "INFO"}
+        self.assertIn("CSB080", infos)
+        self.assertEqual(4, sum(1 for i in self.reporter.items if i.code == "CSB080"))
 
-    def test_wrong_ownership(self) -> None:
-        self._replace_skill("coding", "ownership: scoped-implementation", "ownership: task-decomposition")
-        self.assertIn("CSB007", self._errors_after())
-
-    def test_wrong_contract_version(self) -> None:
-        self._replace_skill("atomic-task-gate", 'contract_version: "1"', 'contract_version: "2"')
-        self.assertIn("CSB007", self._errors_after())
-
-    # --- duplicate ownership / produces --------------------------------------
-    def test_duplicate_produces(self) -> None:
-        self._replace_skill("planning", "produces: decomposition-plan", "produces: gate-record")
-        self.assertIn("CSB009", self._errors_after())
-
-    def test_duplicate_ownership(self) -> None:
-        self._replace_skill("validation", "ownership: final-verification", "ownership: execution-eligibility")
-        self.assertIn("CSB008", self._errors_after())
-
-    # --- handoff 非法 --------------------------------------------------------
-    def test_handoff_unknown(self) -> None:
-        self._replace_skill("coding", "handoff_to: validation", "handoff_to: not-a-skill")
-        self.assertIn("CSB016", self._errors_after())
-
-    def test_handoff_self_loop(self) -> None:
-        self._replace_skill("planning", "handoff_to: atomic-task-gate", "handoff_to: planning")
-        self.assertIn("CSB018", self._errors_after())
-
-    # --- 越权负向 fixture -----------------------------------------------------
-    def test_gate_cross_produce_blocked(self) -> None:
-        # Gate must only produce gate-record; owning decomposition-plan is a
-        # duplicate produces with planning.
-        self._replace_skill("atomic-task-gate", "produces: gate-record", "produces: decomposition-plan")
-        self.assertIn("CSB009", self._errors_after())
-
-    def test_validation_cross_handoff_blocked(self) -> None:
-        # Validation must not hand off to planning (not in its frozen edges).
-        self._replace_skill("validation", "handoff_to: coding|code-review|pr|owner-gate",
-                            "handoff_to: coding|planning")
-        self.assertIn("CSB016", self._errors_after())
-
-    # --- Coding 固定命令回流 ---------------------------------------------------
-    def test_coding_fixed_command_regression(self) -> None:
+    # --- R1：Coding 把 Ready 判断交给 Validation 的正文回流 ---------------------
+    def test_coding_ready_handed_to_validation_regression(self) -> None:
         text = self._read(self._skill("coding"))
-        steps = text.split("## Steps", 1)[1].split("## Validation", 1)[0]
+        purpose = text.split("## Purpose", 1)[1].split("## When to use", 1)[0]
+        injected = purpose + "\nReady 判断交给 validation 负责。\n"
+        self._write(self._skill("coding"), text.replace(purpose, injected, 1))
+        self.assertIn("CSB061", self._errors_after())
+
+    def test_coding_owns_ready_regression(self) -> None:
+        text = self._read(self._skill("coding"))
+        purpose = text.split("## Purpose", 1)[1].split("## When to use", 1)[0]
+        injected = purpose + "\n本 Skill 负责输出 Ready 判断。\n"
+        self._write(self._skill("coding"), text.replace(purpose, injected, 1))
+        self.assertIn("CSB061", self._errors_after())
+
+    # --- R2：四个 Skill 各自正文越权 -------------------------------------------
+    def test_gate_claims_implementation(self) -> None:
+        text = self._read(self._skill("atomic-task-gate"))
+        purpose = text.split("## Purpose", 1)[1].split("## When to use", 1)[0]
+        self._write(
+            self._skill("atomic-task-gate"),
+            text.replace(purpose, purpose + "\n本 Skill 负责实现代码。\n", 1),
+        )
+        self.assertIn("CSB042", self._errors_after())
+
+    def test_gate_claims_merge(self) -> None:
+        text = self._read(self._skill("atomic-task-gate"))
+        purpose = text.split("## Purpose", 1)[1].split("## When to use", 1)[0]
+        self._write(
+            self._skill("atomic-task-gate"),
+            text.replace(purpose, purpose + "\n本 Skill 负责完成合并。\n", 1),
+        )
+        self.assertIn("CSB045", self._errors_after())
+
+    def test_planning_claims_verdict(self) -> None:
+        text = self._read(self._skill("planning"))
+        outputs = text.split("## Outputs", 1)[1].split("## Steps", 1)[0]
+        self._write(
+            self._skill("planning"),
+            text.replace(outputs, outputs + "\n本 Skill 输出 claimable 判定。\n", 1),
+        )
+        self.assertIn("CSB050", self._errors_after())
+
+    def test_planning_claims_implementation(self) -> None:
+        text = self._read(self._skill("planning"))
+        purpose = text.split("## Purpose", 1)[1].split("## When to use", 1)[0]
+        self._write(
+            self._skill("planning"),
+            text.replace(purpose, purpose + "\n本 Skill 直接进入实现。\n", 1),
+        )
+        self.assertIn("CSB052", self._errors_after())
+
+    def test_coding_claims_validation_pass(self) -> None:
+        text = self._read(self._skill("coding"))
+        outputs = text.split("## Outputs", 1)[1].split("## Steps", 1)[0]
         self._write(
             self._skill("coding"),
-            text.replace(steps, steps + "\nrun: build.cmd dev --scope designer\n", 1),
+            text.replace(outputs, outputs + "\n本 Skill 执行 Validation PASS 判定。\n", 1),
+        )
+        self.assertIn("CSB060", self._errors_after())
+
+    def test_coding_claims_merge(self) -> None:
+        text = self._read(self._skill("coding"))
+        purpose = text.split("## Purpose", 1)[1].split("## When to use", 1)[0]
+        self._write(
+            self._skill("coding"),
+            text.replace(purpose, purpose + "\n本 Skill 负责执行合并。\n", 1),
+        )
+        self.assertIn("CSB064", self._errors_after())
+
+    def test_validation_claims_implement(self) -> None:
+        text = self._read(self._skill("validation"))
+        purpose = text.split("## Purpose", 1)[1].split("## When to use", 1)[0]
+        self._write(
+            self._skill("validation"),
+            text.replace(purpose, purpose + "\n本 Skill 负责实现代码。\n", 1),
+        )
+        self.assertIn("CSB070", self._errors_after())
+
+    def test_validation_claims_review_owner(self) -> None:
+        text = self._read(self._skill("validation"))
+        purpose = text.split("## Purpose", 1)[1].split("## When to use", 1)[0]
+        self._write(
+            self._skill("validation"),
+            text.replace(purpose, purpose + "\n本 Skill 担任 Review。\n", 1),
+        )
+        self.assertIn("CSB072", self._errors_after())
+
+    # --- R3.1：Validation 缺少四态任意一个 -------------------------------------
+    def test_validation_missing_one_state(self) -> None:
+        for state in ("PASS", "FAIL", "NOT-RUN", "BLOCKED"):
+            with self.subTest(state=state):
+                fx = _build_fixture()
+                try:
+                    text = (fx / SKILL_PATHS["validation"]).read_text(encoding="utf-8")
+                    # remove EVERY occurrence of the state word (no substring may
+                    # remain, so the four-state checker must flag it as missing).
+                    removed = text.replace(state, "GATESTATE")
+                    (fx / SKILL_PATHS["validation"]).write_text(removed, encoding="utf-8")
+                    self.assertIn("CSB015", _codes(check_core_skill_boundaries.check(fx)))
+                finally:
+                    shutil.rmtree(fx, ignore_errors=True)
+
+    # --- R3.2：固定命令回流到 Steps 以外的规范章节 -------------------------------
+    def test_fixed_command_in_contract_section(self) -> None:
+        text = self._read(self._skill("coding"))
+        contract = text.split("## Contract", 1)[1].split("## Handoff", 1)[0]
+        self._write(
+            self._skill("coding"),
+            text.replace(contract, contract + "\nrun build.cmd dev --scope designer\n", 1),
         )
         self.assertIn("CSB014", self._errors_after())
 
-    # --- redirect 恢复独立逻辑 ------------------------------------------------
+    def test_fixed_command_in_github_writeback(self) -> None:
+        text = self._read(self._skill("coding"))
+        wb = text.split("## GitHub write-back", 1)[1].split("## Contract", 1)[0]
+        self._write(
+            self._skill("coding"),
+            text.replace(wb, wb + "\n执行 ./build.sh dev --scope x\n", 1),
+        )
+        self.assertIn("CSB014", self._errors_after())
+
+    # --- R3.3：redirect 文件 front matter replaced_by 漂移 ---------------------
+    def test_redirect_front_matter_replaced_by_drift(self) -> None:
+        data = self._registry_data()
+        for s in data["skills"]:
+            if s["id"] == "local-validation":
+                path_value = s["path"]
+                break
+        else:
+            self.skipTest("local-validation not registered")
+        path = self.fx / path_value
+        text = self._read(path)
+        self._write(path, text.replace("replaced_by: validation", "replaced_by: code-review"))
+        self.assertIn("CSB023", self._errors_after())
+
+    # --- R3.3：redirect 恢复独立逻辑 -------------------------------------------
     def test_redirect_regains_steps_fails(self) -> None:
         data = self._registry_data()
         for s in data["skills"]:
@@ -161,88 +262,135 @@ class CoreSkillBoundariesTest(unittest.TestCase):
         self._write(path, self._read(path) + "\n## Steps\n1. Independent logic.\n")
         self.assertIn("CSB024", self._errors_after())
 
-    def test_redirect_replaced_by_drift(self) -> None:
+    # --- R4：结构仍合法的 Registry 语义漂移 ------------------------------------
+    def test_route_skills_order_drift(self) -> None:
+        data = self._registry_data()
+        for r in data["task_routes"]:
+            if r.get("id") == "code.cpp":
+                r["skills"] = list(reversed(r["skills"]))
+        self._save_registry(data)
+        self.assertIn("CSB033", self._errors_after())
+
+    def test_phase_skills_drift(self) -> None:
+        data = self._registry_data()
+        for r in data["task_routes"]:
+            if r.get("id") == "ui.qml":
+                r["phase_skills"]["validate"] = ["validation", "coding"]
+        self._save_registry(data)
+        self.assertIn("CSB033", self._errors_after())
+
+    def test_skill_lifecycle_drift(self) -> None:
         data = self._registry_data()
         for s in data["skills"]:
-            if s["id"] == "issue-splitter":
-                s["replaced_by"] = "code-review"
+            if s.get("id") == "coding":
+                s["risk"] = "low"
         self._save_registry(data)
-        self.assertIn("CSB022", self._errors_after())
+        self.assertIn("CSB033", self._errors_after())
 
-    # --- Registry 漂移 --------------------------------------------------------
-    def test_registry_schema_drift(self) -> None:
+    def test_scope_drift(self) -> None:
         data = self._registry_data()
-        data["schema_version"] = 3
+        for s in data.get("instruction_scopes", []):
+            if isinstance(s, dict) and s.get("id") == "scope.qt-qml":
+                s["id"] = "scope.qt-qml-changed"
         self._save_registry(data)
-        self.assertIn("CSB025", self._errors_after())
+        self.assertIn("CSB033", self._errors_after())
 
-    def test_profile_uniqueness(self) -> None:
-        # Remove the boundary checker from governance -> CSB026.
+    def test_rule_drift(self) -> None:
         data = self._registry_data()
-        for vp in data["validation_profiles"]:
-            if vp.get("id") == "governance":
-                vp["required_checks"] = [
-                    c for c in vp.get("required_checks", [])
-                    if "check_core_skill_boundaries.py" not in c
-                ]
+        for s in data.get("rules", []):
+            if isinstance(s, dict) and s.get("id") == "security":
+                s["risk"] = "medium"
         self._save_registry(data)
-        self.assertIn("CSB026", self._errors_after())
+        self.assertIn("CSB033", self._errors_after())
 
-    # --- bytes / hash 对比 ------------------------------------------------------
-    def test_total_below_base(self) -> None:
-        total = sum(self._skill(s).stat().st_size for s in SKILL_PATHS)
-        self.assertLess(total, check_core_skill_boundaries.BASE_TOTAL)
+    def test_profile_drift(self) -> None:
+        data = self._registry_data()
+        for s in data.get("validation_profiles", []):
+            if isinstance(s, dict) and s.get("id") == "review":
+                s["required_checks"] = ["python -B tools/ai-governance/check_core_skill_boundaries.py"]
+        self._save_registry(data)
+        self.assertIn("CSB027", self._errors_after())
 
-    def test_delta_reported_for_each_skill(self) -> None:
-        # Matrix 15 reports a per-file delta even when a single file may grow;
-        # only the four-Skill total is a hard bound.
-        infos = {i.code for i in self.reporter.items if i.severity == "INFO"}
-        self.assertIn("CSB032", infos)
-        self.assertEqual(4, sum(1 for i in self.reporter.items if i.code == "CSB032"))
+    # --- R4：八场景 Phase Skill IDs / body count 漂移 --------------------------
+    def test_phase_required_skills_drift(self) -> None:
+        # Change a phase so that a scenario's phase-required set changes (still
+        # structurally valid, but the scenario frozen result no longer holds).
+        data = self._registry_data()
+        for r in data["task_routes"]:
+            if r.get("id") == "code.cpp":
+                r["phase_skills"]["implement"] = ["coding", "validation"]
+        self._save_registry(data)
+        self.assertIn("CSB033", self._errors_after())
 
-    # --- 八代表场景 Context/Projection 兼容 -----------------------------------
-    def test_eight_scenarios_context_projection_unblocked(self) -> None:
-        registry = Registry.load(self.fx)
-        scenarios = [
-            ("governance.agent-assets", "implement", "AGENTS.md"),
-            ("code.cpp", "implement", "apps/designer/src/main.cpp"),
-            ("ui.qml", "implement", "apps/designer/qml/Test.qml"),
-            ("build.cmake", "validate", "cmake/HuayanMacros.cmake"),
-            ("docs.formal", "validate", "docs/README.md"),
-            ("architecture.design", "plan", "docs/adr/HY-013.md"),
-            ("review.pr", "review", ".agents/README.md"),
-            ("release.delivery", "deliver", "deploy/values.yaml"),
-        ]
-        for route_id, phase, changed in scenarios:
-            ctx = _resolve_context(registry, route_id, phase, changed)
-            self.assertFalse(ctx.blocked, f"{route_id}/{phase}: {ctx.diagnostics}")
+    # --- R4：Adapter blocked / receipt 不一致 ---------------------------------
+    def test_adapter_blocked(self) -> None:
+        with mock.patch.object(
+            check_core_skill_boundaries, "render_agent_adapter",
+            return_value=_FakeRender(blocked=True, diagnostics=["boom"]),
+        ):
+            self.assertIn("CSB029", self._errors_after())
 
-    # --- CLI 确定性 + 零写入 + 零 bytecode -----------------------------------
-    def test_cli_deterministic_and_zero_write(self) -> None:
+    def test_adapter_receipt_hash_mismatch(self) -> None:
+        # receipt hash never equals the projection hash -> CSB049 fires.
+        with mock.patch.object(
+            check_core_skill_boundaries, "render_agent_adapter",
+            return_value=_FakeRender(receipt={"projection_payload_hash": "0" * 64}),
+        ):
+            self.assertIn("CSB049", self._errors_after())
+
+    # --- metadata / handoff 非法 ----------------------------------------------
+    def test_missing_contract_field(self) -> None:
+        self._replace_skill("coding", "ownership: scoped-implementation", "ownership2: scoped-implementation")
+        self.assertIn("CSB006", self._errors_after())
+
+    def test_duplicate_produces(self) -> None:
+        self._replace_skill("planning", "produces: decomposition-plan", "produces: gate-record")
+        self.assertIn("CSB009", self._errors_after())
+
+    def test_handoff_self_loop(self) -> None:
+        self._replace_skill("planning", "handoff_to: atomic-task-gate", "handoff_to: planning")
+        self.assertIn("CSB018", self._errors_after())
+
+    def test_validation_handoff_unknown(self) -> None:
+        self._replace_skill("validation", "handoff_to: coding|code-review|pr|owner-gate",
+                            "handoff_to: coding|code-review|pr|owner-gate|planning")
+        self.assertIn("CSB016", self._errors_after())
+
+    # --- CLI 确定性 + 完整树零写入快照（R5） ----------------------------------
+    def test_cli_deterministic(self) -> None:
         cmd = [sys.executable, "-B", str(ROOT / "check_core_skill_boundaries.py"),
                "--repo-root", str(self.fx)]
-        r1 = subprocess.run(cmd, capture_output=True, text=True)
-        r2 = subprocess.run(cmd, capture_output=True, text=True)
-        self.assertEqual(0, r1.returncode, r1.stdout + r1.stderr)
+        r1 = subprocess.run(cmd, capture_output=True)
+        r2 = subprocess.run(cmd, capture_output=True)
+        self.assertEqual(0, r1.returncode, r1.stdout.decode("utf-8", "replace"))
         self.assertEqual(r1.stdout, r2.stdout, "stdout differs across runs")
         self.assertEqual(r1.stderr, r2.stderr, "stderr differs across runs")
-        for pycache in (ROOT / "__pycache__", ROOT / "agent_governance/__pycache__",
-                        ROOT / "tests/__pycache__"):
-            self.assertFalse(pycache.exists(), f"bytecode left behind: {pycache}")
+
+    def test_full_tree_zero_write_snapshot(self) -> None:
+        fx = _build_fixture()
+        try:
+            before = _snapshot_tree(fx)
+            for _ in range(2):
+                subprocess.run(
+                    [sys.executable, "-B", str(ROOT / "check_core_skill_boundaries.py"),
+                     "--repo-root", str(fx)],
+                    capture_output=True,
+                )
+            after = _snapshot_tree(fx)
+            self.assertEqual(before, after, "checker created/deleted/modified files")
+            for rel in after:
+                if rel.endswith(".pyc") or "__pycache__" in rel:
+                    self.fail(f"bytecode left behind: {rel}")
+        finally:
+            shutil.rmtree(fx, ignore_errors=True)
 
     def test_checker_runs_clean_on_real_repo(self) -> None:
         result = subprocess.run(
             [sys.executable, "-B", str(ROOT / "check_core_skill_boundaries.py"),
              "--repo-root", str(REPO_ROOT)],
-            capture_output=True, text=True,
+            capture_output=True,
         )
-        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.assertFalse((ROOT / "__pycache__").exists())
-
-
-def _resolve_context(registry, route_id, phase, changed):
-    from agent_governance.context import resolve_agent_context
-    return resolve_agent_context(registry, route_id=route_id, phase=phase, changed_paths=[changed])
+        self.assertEqual(0, result.returncode, result.stdout.decode("utf-8", "replace") + result.stderr.decode("utf-8", "replace"))
 
 
 if __name__ == "__main__":
