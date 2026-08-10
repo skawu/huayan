@@ -6,8 +6,8 @@ document_type: product-definition
 source_role: canonical
 normative_level: normative
 generation_mode: manual
-lifecycle_code: effective
-lifecycle: 已生效
+lifecycle_code: in-review
+lifecycle: 评审中
 implementation_scope: current-and-target
 document_revision: "1.2"
 product_baseline: all
@@ -16,8 +16,8 @@ reviewers:
   - architecture-owner
   - engineering-management-owner
 approver: project-owner
-approved_on: 2026-08-03
-effective_on: 2026-08-03
+approved_on: null
+effective_on: null
 last_reviewed: 2026-08-10
 review_due: 2027-01-29
 classification: internal
@@ -40,11 +40,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-PROD-DEF-001 | 1.2 | 已生效 | Huayan 全生命周期 |
+| HY-PROD-DEF-001 | 1.2 | 评审中 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 产品负责人 | 项目负责人 | 2026-08-03 | 2026-08-10 |
+| 产品负责人 | 项目负责人 | — | 2026-08-10 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -135,6 +135,6 @@ Huayan 解决的核心问题是：如何让工业应用从场景与需求出发�
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
-| 1.2 | 2026-08-10 | 统一产品定位与 Designer/Runtime 形态表述，承接 Owner 冻结三段文字 | 产品负责人 | 项目负责人 |
+| 1.2 | 2026-08-10 | 统一产品定位与 Designer/Runtime 形态表述，承接 Owner 冻结三段文字 | 产品负责人 | 评审中 |
 | 1.1 | 2026-08-03 | 统一产品定义中的 RuntimePackage 生产装载语义 | 产品负责人 | 项目负责人 |
 | 1.0 | 2026-07-29 | 合并旧产品定义、目标规格和重基线材料，建立唯一产品定位与价值链 | 产品负责人 | 项目负责人 |

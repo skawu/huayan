@@ -6,16 +6,16 @@ document_type: model-system-design
 source_role: canonical
 normative_level: normative
 generation_mode: manual
-lifecycle_code: effective
-lifecycle: 已生效
+lifecycle_code: in-review
+lifecycle: 评审中
 implementation_scope: current-and-target
 document_revision: "0.14"
 product_baseline: all
 owner: architecture-owner
 reviewers: [product-owner, requirements-owner, software-design-owner, designer-owner, runtime-owner, security-compliance-owner, qa-owner]
 approver: project-owner
-approved_on: 2026-08-03
-effective_on: 2026-08-03
+approved_on: null
+effective_on: null
 last_reviewed: 2026-08-10
 review_due: 2027-02-03
 classification: internal
@@ -34,11 +34,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-ARCH-MODEL-DESIGN-001 | 0.14 | 已生效 | Huayan 全生命周期 |
+| HY-ARCH-MODEL-DESIGN-001 | 0.14 | 评审中 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 2026-08-03 | 2026-08-10 |
+| 架构负责人 | 项目负责人 | — | 2026-08-10 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -2674,7 +2674,7 @@ OWL、RDF 和 SKOS 可以作为本体与语义知识的外部交换或技术投�
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
-| 0.14 | 2026-08-10 | 统一产品定位与 Designer/Runtime 形态表述，承接 Owner 冻结三段文字 | 架构负责人 | 项目负责人 |
+| 0.14 | 2026-08-10 | 统一产品定位与 Designer/Runtime 形态表述，承接 Owner 冻结三段文字 | 架构负责人 | 评审中 |
 | 0.13 | 2026-08-03 | 完成规范一致性收口：修正 Command 生命周期图，统一交互调用链，分离工程绑定与运行可用性、工程生命周期与发布运行链路、连接方向与值形成方式，明确知识事实层次、本体映射类别、事实所有权和目标读者 | 架构负责人 | 项目负责人 |
 | 0.12 | 2026-08-01 | 完成内部全量复审：恢复被压缩的类型、来源、对象、能力、应用、工程、发布运行、校验和迁移详细语义；纳入横切本体与语义知识模型；强化唯一事实源、产品闭环和核心不变量 | 架构负责人 | 项目负责人 |
 | 0.11 | 2026-08-01 | 完成专业复审遗留项收口：表达式、授权审计、质量规模、ISA-18.2、不变量和文档治理 | 架构负责人 | 内部复审发现详细语义压缩过度 |

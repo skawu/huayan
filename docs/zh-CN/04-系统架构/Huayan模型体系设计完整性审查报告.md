@@ -6,16 +6,16 @@ document_type: architecture-completeness-audit
 source_role: canonical
 normative_level: informative
 generation_mode: manual
-lifecycle_code: effective
-lifecycle: 已生效
+lifecycle_code: in-review
+lifecycle: 评审中
 implementation_scope: current-and-target
 document_revision: "1.1"
 product_baseline: all
 owner: architecture-owner
 reviewers: [product-owner, requirements-owner, software-design-owner, security-compliance-owner, designer-owner, runtime-owner, qa-owner]
 approver: architecture-owner
-approved_on: 2026-08-03
-effective_on: 2026-08-03
+approved_on: null
+effective_on: null
 last_reviewed: 2026-08-10
 review_due: 2027-02-03
 classification: internal
@@ -32,11 +32,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-ARCH-MODEL-AUDIT-002 | 1.1 | 已生效 | Huayan 全生命周期 |
+| HY-ARCH-MODEL-AUDIT-002 | 1.1 | 评审中 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 架构负责人 | 2026-08-03 | 2026-08-10 |
+| 架构负责人 | 架构负责人 | — | 2026-08-10 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -379,7 +379,7 @@ Huayan 的行业模型、外部标准映射、资产检索和智能辅助需要�
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
-| 1.1 | 2026-08-10 | 统一产品定位与 Designer/Runtime 形态表述，承接 Owner 冻结三段文字 | 架构负责人 | 项目负责人 |
+| 1.1 | 2026-08-10 | 统一产品定位与 Designer/Runtime 形态表述，承接 Owner 冻结三段文字 | 架构负责人 | 评审中 |
 | 1.0 | 2026-08-03 | 完成内部全量复审并登记外部系统性复审通过结论，冻结 0.12 为终稿审核候选 | 架构负责人 | 内部复审通过 |
 | 0.10 | 2026-08-01 | 对《Huayan 模型体系设计》0.12 完成内部全量复审 | 架构负责人 | 内部复审完成 |
 | 0.9 | 2026-08-01 | 对 0.11 建立初步完整性审查 | 架构负责人 | 被内部全量复审取代 |

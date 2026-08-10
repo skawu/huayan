@@ -6,8 +6,8 @@ document_type: category-index
 source_role: canonical
 normative_level: informative
 generation_mode: manual
-lifecycle_code: effective
-lifecycle: 已生效
+lifecycle_code: in-review
+lifecycle: 评审中
 implementation_scope: current-and-target
 document_revision: "1.2"
 product_baseline: all
@@ -17,8 +17,8 @@ reviewers:
   - architecture-owner
   - ux-owner
 approver: project-owner
-approved_on: 2026-07-29
-effective_on: 2026-07-29
+approved_on: null
+effective_on: null
 last_reviewed: 2026-08-10
 review_due: 2027-01-29
 classification: internal
@@ -40,11 +40,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-DOC-CAT-02 | 1.2 | 已生效 | Huayan 全生命周期 |
+| HY-DOC-CAT-02 | 1.2 | 评审中 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 产品负责人 | 项目负责人 | 2026-07-29 | 2026-08-10 |
+| 产品负责人 | 项目负责人 | — | 2026-08-10 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -93,7 +93,7 @@ generated_from: null
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
-| 1.2 | 2026-08-10 | 统一产品定位与 Designer/Runtime 形态表述，承接 Owner 冻结三段文字 | 产品负责人 | 项目负责人 |
+| 1.2 | 2026-08-10 | 统一产品定位与 Designer/Runtime 形态表述，承接 Owner 冻结三段文字 | 产品负责人 | 评审中 |
 | 1.1 | 2026-07-29 | 增加 P0-BIZ 场景与业务架构入口 | 产品负责人 | 项目负责人 |
 | 1.0 | 2026-07-29 | 建立四项 P0-PROD 唯一事实入口并隔离后续 P0-BIZ | 产品负责人 | 项目负责人 |
 | 0.1 | 2026-07-28 | 建立产品定义类别入口 | 文档治理负责人 | 待审核 |
