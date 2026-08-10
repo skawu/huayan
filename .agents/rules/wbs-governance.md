@@ -203,11 +203,23 @@ DEMOTE_TO_TASK_CANDIDATE
 
 ## 9. 与本 Rule 的加载边界
 
-- 本 Rule 只在 WBS planning/review 语义下加载，不要求所有 architecture task 无条件加载；
+**目标加载边界（Target State）：**
+
+`wbs-governance` 只应在 WBS planning / WBS review 语义下生效，不应成为所有 `architecture.design` 任务的无条件规则。
+
+**当前状态（Current State）：**
+
+Registry schema v4 已注册 `wbs-governance`，但尚不能表达 rule-level conditional loading，因此 Pack A 不将本 Rule 自动装配到现有 Route。
+
+**后续（#1461）：**
+
+#1461 在设计 wbs-planner 集成时负责解决条件加载/上下文装配问题。在该能力正式实现前，Agent 只能在明确进行 WBS planning/review 时根据任务契约显式加载本 Rule。
+
+**不改变：**
+
 - 不新增 task route；
 - 不改变现有 8 Route；
-- 不破坏 `planning → atomic-task-gate` 现有 Core Skill ownership；
-- 当前 Registry schema v4 尚无法表达 rule 的 conditional loading，该设计输入记录到 #1461。
+- 不破坏 `planning → atomic-task-gate` 现有 Core Skill ownership。
 
 ## 10. 必须验证
 

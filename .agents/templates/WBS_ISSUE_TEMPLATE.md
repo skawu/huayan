@@ -1,6 +1,6 @@
 # [WBS] <TD/Parent> WBS-<NN> <名称>
 
-> 本工作包为 V0.0 第一层 WBS Work Package。Work Type = WBS；Product Stage = <阶段>；Version = <版本>；Gate = Not Ready（定义正文不执行实际工作、不将 Gate 置为 Passed）。
+> 本 Issue 为 WBS Work Package。Work Type = WBS；Product Stage / Version / Area / Priority / Risk / Gate 等 Project 字段必须根据其 Parent 和当前正式规划填写（本模板不固定任何版本或阶段）。Gate = Not Ready（定义正文不执行实际工作、不将 Gate 置为 Passed）。
 
 ## 工作包定义
 
@@ -33,7 +33,7 @@
 
 ## 交付物
 
-<!-- 写出具体交付物：详细设计章节 / 契约 / Schema / 状态机 / 接口定义 / 对比矩阵 / ADR / PoC / 测试规范 / 构建基线 / 工程骨架 / Gate 审核记录。禁止只写“工作包结果”。 -->
+<!-- 写出具体交付物：详细设计章节 / 契约 / Schema / 状态机 / 接口定义 / 对比矩阵 / ADR / PoC / 测试设计或测试基线 / 构建基线 / 文档类交付物 / 工程基线。禁止只写“工作包结果”。注意：如果候选工作项的唯一职责是证据收集、准入判断或 Pass/Block Decision，应停止创建 WBS，并按 `Work Type = Gate` 处理（WBS ≠ Gate）。 -->
 
 ## 独立验收判据
 
