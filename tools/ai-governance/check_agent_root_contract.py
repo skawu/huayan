@@ -170,7 +170,7 @@ FROZEN_ROUTES = {
         ["atomic-task-gate", "branch-lifecycle", "planning", "docs-whisperer", "validation",
          "git-commit", "pr"],
         [],
-        ["owner-gate"],
+        ["owner-gate", "wbs-planner"],
         "formal-docs",
         ["conflicting effective facts", "missing Owner decision",
          "downstream implementation used to override product facts"],

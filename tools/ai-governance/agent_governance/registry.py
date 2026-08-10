@@ -131,6 +131,7 @@ FROZEN_CONDITIONAL_PHASES: dict[str, tuple[str, ...]] = {
     "qt-cmake-qml-debug": ("implement", "validate"),
     "huayan-ui-ux": ("plan", "implement", "review"),
     "owner-gate": ("intake", "plan", "implement", "validate", "review", "deliver"),
+    "wbs-planner": ("plan",),
 }
 # Skill lifecycle that may still be loaded when declared on a route / selected.
 LOADABLE_SKILL_STATUSES = EXECUTABLE_SKILL_STATUSES
