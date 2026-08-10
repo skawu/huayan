@@ -6,8 +6,8 @@ document_type: capability-architecture-traceability-matrix
 source_role: derivative
 normative_level: non-normative
 generation_mode: manual
-lifecycle_code: in-review
-lifecycle: 评审中
+lifecycle_code: effective
+lifecycle: 已生效
 implementation_scope: version-bound
 document_revision: "3.0"
 product_baseline: V0.0.0.0
@@ -17,8 +17,8 @@ reviewers:
   - software-design-owner
   - security-compliance-owner
 approver: project-owner
-approved_on: null
-effective_on: null
+approved_on: 2026-08-10
+effective_on: 2026-08-10
 last_reviewed: 2026-08-10
 review_due: 2027-02-06
 classification: internal
@@ -37,11 +37,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-ARCH-MAP-TD01-001 | 3.0 | 评审中（待项目负责人验收） | V0.0.0.0 |
+| HY-ARCH-MAP-TD01-001 | 3.0 | 已生效 | V0.0.0.0 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人（待验收） | — | 2026-08-10 |
+| 架构负责人 | 项目负责人 | 2026-08-10 | 2026-08-10 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -69,7 +69,7 @@ generated_from: null
 | # | 列 | 含义 |
 |---|---|---|
 | 1 | Product Stage | 版本阶段（V0.1~V1.0） |
-| 2 | Product Version | 定版版本号（V0.x.0.0） |
+| 2 | Product Version | 正式功能修订版本号（V0.x.n.0 / V1.0.n.0） |
 | 3 | Functional Revision | 正式功能修订名称（定版版本规划逐条） |
 | 4 | Capability | 该修订形成的产品能力概括 |
 | 5 | Architecture Layer | 逻辑分层（用户应用与UI / 应用与运行核心 / 领域与基础 / 外部边界 / 机器契约 / SDK与工具 / 部署与资产） |
