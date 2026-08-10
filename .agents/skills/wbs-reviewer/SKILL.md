@@ -71,7 +71,7 @@ owner_gate_required = true      → approved_for_task_planning = false
 3. **Horizontal Sibling Review**：逐项检查 duplicate deliverable、duplicate acceptance、overlapping responsibility、false split（可合并但被技术名词拆碎）、oversized WBS（一个 WBS 含多个独立验收目标）、action-only WBS（只是动作/文件修改/Task）、missing work、false dependency。对每个 WBS 给出唯一 `KEEP / MERGE_CANDIDATE / SPLIT_CANDIDATE / DEMOTE_TO_TASK_CANDIDATE`。
 4. **Vertical Responsibility**：按 `Detailed Design → 怎么设计 / ADR → 为什么选择 / PoC → 是否可行 / Engineering Baseline → 如何正式落工程 / Gate → 证据是否足以 Pass/Block` 判断；**关键词相同不能直接判重复**，职责重叠才是重复。
 5. **Gate vs WBS 分离**：识别 `Gate Work Item ≠ WBS Work Package`。若候选项唯一职责是 Evidence collection / admission decision / Pass / Block / Freeze Decision，必须指出 `Work Type should be Gate`，不得保留为 WBS。
-6. **Existing Artifact Coverage**：按两维审核——Asset Role（Authority / Input / Historical Evidence / Existing Implementation）× Coverage（Fully Covers / Partially Covers / Conflicts / Obsolete / Missing）。识别 `Existing Implementation ≠ Completed WBS`、`Historical Evidence ≠ Current Authority`。禁止用 A/B/C/D 单维分类。
+6. **Existing Artifact Coverage**：按两维审核——Asset Role（Authority / Input / Historical Evidence / Existing Implementation）× Coverage（Fully Covers / Partially Covers / Conflicts / Obsolete / Missing，其中 `Conflicts / Obsolete` 是一个联合状态，共 4 个精确状态）。识别 `Existing Implementation ≠ Completed WBS`、`Historical Evidence ≠ Current Authority`。禁止用 A/B/C/D 单维分类；禁止拆成 5 个 Coverage 状态；禁止把 Conflicts 与 Obsolete 用连字符组合成独立机器枚举名。
 7. **Empty-content review**：识别空洞模板句及同类变体；Goal/Deliverable/Acceptance 缺少明确对象、成果、判据时不得通过。
 8. **形成结论**：输出 `wbs-review-result`；根据发现设置 `revision_required` / `owner_gate_required` / `approved_for_task_planning`。
 
@@ -102,11 +102,42 @@ owner_gate_required = true      → approved_for_task_planning = false
 
 ## Handoff
 
-`wbs-review-result` 按 verdict 分支交接，Reviewer 不自行继续：
+`wbs-review-result` 按 verdict 分支交接，Reviewer 不自行继续。三个 verdict 分支：
 
-- `revision_required=true` → 交回 `wbs-planner`（主 handoff）修订 candidate plan；Reviewer 不直接修改后再“自己通过”；
-- `owner_gate_required=true` → 进入 `owner-gate`（Product Version / architecture semantic / security boundary 变更不由 Reviewer 裁决）；
-- `approved_for_task_planning=true` → 交给 `planning` 做 Atomic Task DAG；Reviewer 不生成 Atomic Task。
+### Case R1 — Revision Required
+
+```text
+revision_required = true
+approved_for_task_planning = false
+handoff = wbs-planner
+```
+
+Reviewer 不修改 candidate plan；不直接进入 `planning`；不生成 Atomic Tasks。交回 `wbs-planner` 修订后须重新 review，不得“自己修、自己通过”。
+
+### Case R2 — Owner Gate Required
+
+```text
+owner_gate_required = true
+approved_for_task_planning = false
+handoff = owner-gate
+```
+
+触发语义至少包括：Product Version change、architecture semantic change、security boundary change。Reviewer 不自行裁决这些语义，交由 `owner-gate`。
+
+### Case R3 — Review PASS
+
+```text
+revision_required = false
+AND
+owner_gate_required = false
+AND
+semantic review = PASS
+→
+approved_for_task_planning = true
+handoff = planning
+```
+
+Reviewer **不生成 Atomic Tasks**；Atomic Task DAG 由 `planning` 产生。
 
 ## Forbidden
 
