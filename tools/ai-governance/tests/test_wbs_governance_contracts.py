@@ -60,15 +60,36 @@ class WbsReviewerContractTest(unittest.TestCase):
         self.assertNotIn("- `Obsolete`", self.rule_text)
 
     def test_reviewer_coverage_matches_rule_exactly(self) -> None:
-        """Reviewer Coverage tokens must equal the Rule's authoritative 4-state set."""
+        """Reviewer Coverage list must EQUAL the Rule's authoritative 4-state set exactly.
+
+        This verifies an exact 4-state enumeration, not merely that all four words
+        appear somewhere. Any 5-token inline string or missing state must fail.
+        """
         self.assertIn("二维 Artifact Coverage", self.skill_text)
         for role in COVERAGE_ROLE_EXPECTED:
             self.assertIn(role, self.skill_text, f"Reviewer missing Asset Role: {role}")
-        for state in COVERAGE_STATE_EXPECTED:
-            self.assertIn(state, self.skill_text, f"Reviewer missing Coverage state: {state}")
-        # Reviewer must not use a hyphenated enum name or a 5-state split.
+        # Negative: the machine-parsable 5-token split must never appear.
+        self.assertNotIn(
+            "Fully Covers / Partially Covers / Conflicts / Obsolete / Missing",
+            self.skill_text,
+        )
         self.assertNotIn("Conflicts-Obsolete", self.skill_text)
-        self.assertIn("Conflicts / Obsolete", self.skill_text)
+        # Exact list equality from the explicit Coverage block (no new parser;
+        # deterministic line-based extraction of the canonical 4-item list).
+        coverage_states: list[str] = []
+        in_coverage = False
+        for line in self.skill_text.splitlines():
+            s = line.strip()
+            if s == "Coverage:":
+                in_coverage = True
+                continue
+            if in_coverage:
+                if s == "":
+                    break
+                if s.startswith("- "):
+                    coverage_states.append(s[2:].strip())
+        self.assertEqual(COVERAGE_STATE_EXPECTED, coverage_states,
+                         "Reviewer Coverage must be the exact 4-state list")
 
     def test_outputs_contain_all_fields(self) -> None:
         self.assertIn("## Outputs", self.skill_text)
