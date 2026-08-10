@@ -72,11 +72,13 @@ WBS 治理：`.agents/rules/wbs-governance.md` 冻结 WBS 语义、四类边界�
 
 `wbs-planner`：`Product Version / Technical Baseline → first-layer WBS/Gate candidate plan`。把已批准产品/技术基线下沉为第一层 WBS/Gate 候选计划；不拆 Atomic Task；负责 create / revise / restructure 与按 review result 修订。作为 conditional skill 接入 `architecture.design`（`plan` phase），不进入 `implement` 默认链。
 
-`wbs-reviewer`（#1462，尚未实现）：`candidate plan → semantic quality review`，独立审核粒度/重复/缺失/层级/语义；`wbs-planner` 不代替 reviewer，也不"自己拆、自己审、自己通过"。
+`wbs-reviewer`：`candidate / existing WBS/Gate → semantic quality review`。独立审核粒度/重复/缺失/层级/责任/语义质量，输出 `wbs-review-result`（revision / owner-gate / approved）；不拆分、不判 claimability、不裁决 Product Version、不做 PR code review。作为 conditional skill 接入 `architecture.design`（`plan` phase）。`wbs-planner` 不代替 reviewer，也不"自己拆、自己审、自己通过"。
 
-`planning`：`approved WBS / Parent Task → Atomic Task DAG`。在 `architecture.design` 中已改为 conditional skill（仅当需要 scope decomposition 或把已批准 WBS/Parent Task 拆成 Atomic Task DAG 时在 `plan` phase 加载），不再作为默认 required skill。`planning` 与 `wbs-planner` 在机器上互斥：同一 plan context 同时显式选择两者会 fail-closed（conflicting ownership）。
+`planning`：`approved WBS / Parent Task → Atomic Task DAG`。在 `architecture.design` 中为 conditional skill（仅当需要 scope decomposition 或把已批准 WBS/Parent Task 拆成 Atomic Task DAG 时在 `plan` phase 加载），不再作为默认 required skill。
 
-在 #1462 尚未实现时：`wbs-planner` 输出仅作 **candidate plan**（`review_required=true`），不自动创建正式 WBS/Gate，不进入 `planning`。
+三个 decomposition/review owner 在机器上互斥：`wbs-planner`、`wbs-reviewer`、`planning` 中任意两者在同一 plan context 同时显式选择都会 fail-closed（conflicting ownership）。三者应通过 handoff 串行工作：Planner 创建 candidate → Reviewer 独立 review → 通过后 Planning 拆 Atomic Task DAG；`planning + wbs-planner`、`wbs-reviewer + wbs-planner`、`wbs-reviewer + planning` 均不允许并行。
+
+`wbs-planner` 输出始终标记 `review_required=true`：每个 wbs-plan 必须经过独立 `wbs-reviewer` 复核（revision → wbs-planner、semantic ambiguity → owner-gate、PASS → planning）后才允许进入 `planning`。
 
 ## 4. 必需资产与条件资产
 

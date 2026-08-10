@@ -136,14 +136,24 @@ FROZEN_CONDITIONAL_PHASES: dict[str, tuple[str, ...]] = {
     "huayan-ui-ux": ("plan", "implement", "review"),
     "owner-gate": ("intake", "plan", "implement", "validate", "review", "deliver"),
     "wbs-planner": ("plan",),
+    "wbs-reviewer": ("plan",),
 }
 # Mutually-exclusive Skill ownership: two Skills in the same frozen pair must NOT
-# both be explicitly selected in one plan context. ``wbs-planner`` owns
-# Product Version / Technical Baseline -> first-layer WBS decomposition; ``planning``
-# owns approved WBS / Parent Task -> Atomic Task DAG. Selecting both in one context
-# is an ownership conflict and MUST fail closed (see resolve_phase_skill_plan).
+# both be explicitly selected in one plan context. The three decomposition/review
+# owners share a single ``architecture.design / plan`` context and must work in
+# serial handoff, never in parallel:
+#   * ``wbs-planner`` owns Product Version / Technical Baseline -> first-layer WBS
+#     decomposition (creates candidate plan);
+#   * ``wbs-reviewer`` owns WBS/Gate semantic quality review (independently reviews);
+#   * ``planning`` owns approved WBS / Parent Task -> Atomic Task DAG.
+# Selecting any two of these three in one context is an ownership conflict and
+# MUST fail closed (see resolve_phase_skill_plan).
 MUTUALLY_EXCLUSIVE_OWNERSHIP: frozenset[frozenset[str]] = frozenset(
-    {frozenset({"wbs-planner", "planning"})}
+    {
+        frozenset({"wbs-planner", "planning"}),
+        frozenset({"wbs-reviewer", "wbs-planner"}),
+        frozenset({"wbs-reviewer", "planning"}),
+    }
 )
 # Skill lifecycle that may still be loaded when declared on a route / selected.
 LOADABLE_SKILL_STATUSES = EXECUTABLE_SKILL_STATUSES

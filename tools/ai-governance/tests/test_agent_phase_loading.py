@@ -323,6 +323,95 @@ class PhaseLoadingTest(unittest.TestCase):
         self.assertTrue(ctx.blocked)
         self.assertTrue(any("mutually exclusive" in d for d in ctx.diagnostics))
 
+    def test_select_only_wbs_reviewer(self) -> None:
+        # #1462 Scenario B: selecting wbs-reviewer alone must NOT block; wbs-planner
+        # and planning stay unselected, and the wbs-reviewer Skill asset is loaded.
+        plan = resolve_phase_skill_plan(
+            self.registry, route_id="architecture.design", phase="plan",
+            selected_conditional_skill_ids=["wbs-reviewer"],
+        )
+        self.assertFalse(plan.blocked, plan.diagnostics)
+        self.assertIn("wbs-reviewer", plan.selected_conditional_skill_ids)
+        self.assertNotIn("wbs-planner", plan.selected_conditional_skill_ids)
+        self.assertNotIn("planning", plan.selected_conditional_skill_ids)
+        ctx = resolve_agent_context(
+            self.registry, route_id="architecture.design", phase="plan",
+            changed_paths=["docs/adr/x.md"], selected_conditional_skill_ids=["wbs-reviewer"],
+        )
+        self.assertFalse(ctx.blocked, ctx.diagnostics)
+        loaded = {a.id for a in ctx.assets if a.category == "skill"}
+        self.assertIn("wbs-reviewer", loaded)
+        self.assertNotIn("wbs-planner", loaded)
+        self.assertNotIn("planning", loaded)
+
+    def test_reviewer_plus_planner_fails_closed(self) -> None:
+        # #1462 Scenario D: wbs-planner + wbs-reviewer in one context is an ownership
+        # conflict and MUST fail closed with a stable semantic diagnostic.
+        plan = resolve_phase_skill_plan(
+            self.registry, route_id="architecture.design", phase="plan",
+            selected_conditional_skill_ids=["wbs-planner", "wbs-reviewer"],
+        )
+        self.assertTrue(plan.blocked)
+        joined = " ".join(plan.diagnostics)
+        self.assertIn("conflicting Skill ownership selected together", joined)
+        self.assertIn("mutually exclusive", joined)
+        ctx = resolve_agent_context(
+            self.registry, route_id="architecture.design", phase="plan",
+            changed_paths=["docs/adr/x.md"],
+            selected_conditional_skill_ids=["wbs-planner", "wbs-reviewer"],
+        )
+        self.assertTrue(ctx.blocked)
+
+    def test_reviewer_plus_planning_fails_closed(self) -> None:
+        # #1462 Scenario E: wbs-reviewer + planning in one context is an ownership
+        # conflict and MUST fail closed.
+        plan = resolve_phase_skill_plan(
+            self.registry, route_id="architecture.design", phase="plan",
+            selected_conditional_skill_ids=["wbs-reviewer", "planning"],
+        )
+        self.assertTrue(plan.blocked)
+        joined = " ".join(plan.diagnostics)
+        self.assertIn("conflicting Skill ownership selected together", joined)
+        self.assertIn("mutually exclusive", joined)
+        ctx = resolve_agent_context(
+            self.registry, route_id="architecture.design", phase="plan",
+            changed_paths=["docs/adr/x.md"],
+            selected_conditional_skill_ids=["wbs-reviewer", "planning"],
+        )
+        self.assertTrue(ctx.blocked)
+
+    def test_planner_plus_planning_fails_closed_regression(self) -> None:
+        # #1462 Scenario F: wbs-planner + planning stays fail-closed (#1461 contract
+        # must not regress).
+        plan = resolve_phase_skill_plan(
+            self.registry, route_id="architecture.design", phase="plan",
+            selected_conditional_skill_ids=["planning", "wbs-planner"],
+        )
+        self.assertTrue(plan.blocked)
+        self.assertTrue(any("mutually exclusive" in d for d in plan.diagnostics))
+
+    def test_wbs_reviewer_contract(self) -> None:
+        # #1462 Scenario contract validation (B18, fixture validation): the
+        # wbs-reviewer Skill is registered active on architecture.design (plan) and
+        # its front matter declares the reviewer ownership contract. This is a
+        # deterministic, offline fixture check for the reviewer behavior contract.
+        skills = self.registry.by_id("skills")
+        self.assertIn("wbs-reviewer", skills)
+        self.assertEqual("active", skills["wbs-reviewer"].get("status"))
+        self.assertEqual(".agents/skills/wbs-reviewer/SKILL.md", skills["wbs-reviewer"].get("path"))
+        route = self.registry.by_id("task_routes")["architecture.design"]
+        cond = {c.get("id"): c for c in route.get("conditional_skills", [])}
+        self.assertIn("wbs-reviewer", cond)
+        self.assertEqual(["plan"], cond["wbs-reviewer"].get("phases"))
+        reviewer_md = self.fx / ".agents/skills/wbs-reviewer/SKILL.md"
+        self.assertTrue(reviewer_md.is_file(), "wbs-reviewer SKILL.md missing in fixture")
+        import re as _re
+        text = reviewer_md.read_text(encoding="utf-8")
+        front = text.split("---", 2)[1]
+        for expected in ("ownership: wbs-quality-review", "produces: wbs-review-result",
+                         "handoff_to: wbs-planner", "consumes: wbs-plan"):
+            self.assertIn(expected, front, f"wbs-reviewer front matter missing: {expected}")
+
     def test_default_full_body_count_le2(self) -> None:
         for route_id in self.registry.by_id("task_routes"):
             for phase in PHASE_ENUM:
