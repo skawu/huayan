@@ -46,8 +46,12 @@ SCOPE_EXECUTABLE_RULE_STATUSES = {"active"}
 # phases it is *deferred* (metadata-only, never read into the payload). Each
 # phase's default body count must be <= 2 (the "no +4 Rule/Skill in a single
 # phase" contract). This matrix is consumed by resolve_phase_skill_plan() and
-# enforced by check_agent_phase_loading.py / validate_registry v4; it must not
-# be edited in an agentic local task.
+# enforced by check_agent_phase_loading.py / validate_registry v4.
+# NOTE: these frozen governance matrices are the machine fact for skill loading.
+# Ordinary product/development tasks MUST NOT modify them. Only an explicitly
+# Owner-authorized AI governance evolution may change them under control, and
+# any change MUST be synchronized across Registry, checker, fingerprint and
+# regression tests.
 # ---------------------------------------------------------------------------
 FROZEN_PHASE_SKILLS: dict[str, dict[str, tuple[str, ...]]] = {
     "governance.agent-assets": {
@@ -97,7 +101,7 @@ FROZEN_PHASE_SKILLS: dict[str, dict[str, tuple[str, ...]]] = {
     },
     "architecture.design": {
         "intake": ("atomic-task-gate", "branch-lifecycle"),
-        "plan": ("planning", "docs-whisperer"),
+        "plan": ("docs-whisperer",),
         "implement": ("docs-whisperer",),
         "validate": ("validation",),
         "review": (),
@@ -131,7 +135,16 @@ FROZEN_CONDITIONAL_PHASES: dict[str, tuple[str, ...]] = {
     "qt-cmake-qml-debug": ("implement", "validate"),
     "huayan-ui-ux": ("plan", "implement", "review"),
     "owner-gate": ("intake", "plan", "implement", "validate", "review", "deliver"),
+    "wbs-planner": ("plan",),
 }
+# Mutually-exclusive Skill ownership: two Skills in the same frozen pair must NOT
+# both be explicitly selected in one plan context. ``wbs-planner`` owns
+# Product Version / Technical Baseline -> first-layer WBS decomposition; ``planning``
+# owns approved WBS / Parent Task -> Atomic Task DAG. Selecting both in one context
+# is an ownership conflict and MUST fail closed (see resolve_phase_skill_plan).
+MUTUALLY_EXCLUSIVE_OWNERSHIP: frozenset[frozenset[str]] = frozenset(
+    {frozenset({"wbs-planner", "planning"})}
+)
 # Skill lifecycle that may still be loaded when declared on a route / selected.
 LOADABLE_SKILL_STATUSES = EXECUTABLE_SKILL_STATUSES
 
@@ -667,6 +680,19 @@ def resolve_phase_skill_plan(
             blocked = True
         elif sel not in selected:
             selected.append(sel)
+
+    # Mutually-exclusive ownership (wbs-planner vs planning): selecting both in one
+    # plan context is an ownership conflict and MUST fail closed. This is an explicit
+    # conflict declaration, not an implicit "disable one when the other is chosen".
+    selected_set = set(selected)
+    for pair in MUTUALLY_EXCLUSIVE_OWNERSHIP:
+        both = sorted(pair & selected_set)
+        if len(both) == 2:
+            diagnostics.append(
+                f"conflicting Skill ownership selected together: {route_id}/{phase}: "
+                f"{both[0]} and {both[1]} are mutually exclusive"
+            )
+            blocked = True
 
     default_full_body_count = len(phase_required)
     effective_full_body_count = default_full_body_count + len(selected)

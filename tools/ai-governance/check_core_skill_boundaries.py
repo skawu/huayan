@@ -178,7 +178,7 @@ BASE_TOTAL = sum(BASE_BYTES.values())
 # full instruction-scope objects, all Route structure, all non-governance Profile
 # id/canonical_source/required_checks. The ONLY authorized drift is the
 # governance Profile gaining this checker command exactly once in original order.
-BASE_STRUCT_HASH = "6bcee48f01cedda8412f0507ee760413bd1b3f1e3b430c047aa57f3283c911a5"
+BASE_STRUCT_HASH = "83c9cd884a4be30101adf4415bb77df9199f143bc6fe77b412929fd56bcc066e"
 
 # Base governance required_checks, original order (F1). Any governance change must
 # equal this list with exactly one insertion of the boundary checker and must not
@@ -244,11 +244,11 @@ BASE_FROZEN: dict[str, dict[str, Any]] = {
     },
     "architecture.design": {
         "phase": "plan", "changed": "docs/adr/HY-013.md",
-        "declared": ["atomic-task-gate", "branch-lifecycle", "docs-whisperer", "git-commit", "planning", "pr", "validation"],
-        "phase_req": ["docs-whisperer", "planning"],
+        "declared": ["atomic-task-gate", "branch-lifecycle", "docs-whisperer", "git-commit", "pr", "validation"],
+        "phase_req": ["docs-whisperer"],
         "deferred": ["atomic-task-gate", "branch-lifecycle", "git-commit", "pr", "validation"],
-        "selected": [], "default_body": 2, "eff_body": 2,
-        "payload_ids": ["docs-whisperer", "documentation-governance", "git-review", "planning", "root_contract", "security"],
+        "selected": [], "default_body": 1, "eff_body": 1,
+        "payload_ids": ["docs-whisperer", "documentation-governance", "git-review", "root_contract", "security"],
     },
     "review.pr": {
         "phase": "review", "changed": ".agents/README.md",
