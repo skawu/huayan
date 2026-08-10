@@ -178,7 +178,7 @@ BASE_TOTAL = sum(BASE_BYTES.values())
 # full instruction-scope objects, all Route structure, all non-governance Profile
 # id/canonical_source/required_checks. The ONLY authorized drift is the
 # governance Profile gaining this checker command exactly once in original order.
-BASE_STRUCT_HASH = "11b9a852a81f358c6cde649b55bbf8b08f16db074ef9331e8f715693f523dcd7"
+BASE_STRUCT_HASH = "6bcee48f01cedda8412f0507ee760413bd1b3f1e3b430c047aa57f3283c911a5"
 
 # Base governance required_checks, original order (F1). Any governance change must
 # equal this list with exactly one insertion of the boundary checker and must not
