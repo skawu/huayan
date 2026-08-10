@@ -252,6 +252,77 @@ class PhaseLoadingTest(unittest.TestCase):
         self.assertIn("huayan-ui-ux", {a.id for a in ctx.assets if a.category == "skill"})
         self.assertIn("huayan-ui-ux", ctx.selected_conditional_skill_ids)
 
+    def test_architecture_design_default_plan_loads_only_docs_whisperer(self) -> None:
+        # Route architecture.design, phase=plan, no conditional selection: the
+        # default plan skill is docs-whisperer only; neither planner is loaded.
+        plan = resolve_phase_skill_plan(self.registry, route_id="architecture.design", phase="plan")
+        self.assertFalse(plan.blocked, plan.diagnostics)
+        self.assertEqual(("docs-whisperer",), plan.phase_required_skill_ids)
+        self.assertNotIn("planning", plan.selected_conditional_skill_ids)
+        self.assertNotIn("wbs-planner", plan.selected_conditional_skill_ids)
+        # planning / wbs-planner are eligible conditional Skills in this phase, so
+        # asserting they are NOT *loaded* (i.e. not selected) is the real contract.
+        eligible_ids = [skill_id for skill_id, _when in plan.eligible_conditional_skills]
+        self.assertIn("planning", eligible_ids)
+        self.assertIn("wbs-planner", eligible_ids)
+        self.assertEqual(1, plan.default_full_body_count)
+
+    def test_select_only_wbs_planner(self) -> None:
+        # Selecting wbs-planner alone must NOT block; planning stays unselected and
+        # the wbs-planner Skill asset must actually appear in the Context payload.
+        plan = resolve_phase_skill_plan(
+            self.registry, route_id="architecture.design", phase="plan",
+            selected_conditional_skill_ids=["wbs-planner"],
+        )
+        self.assertFalse(plan.blocked, plan.diagnostics)
+        self.assertIn("wbs-planner", plan.selected_conditional_skill_ids)
+        self.assertNotIn("planning", plan.selected_conditional_skill_ids)
+        ctx = resolve_agent_context(
+            self.registry, route_id="architecture.design", phase="plan",
+            changed_paths=["docs/adr/x.md"], selected_conditional_skill_ids=["wbs-planner"],
+        )
+        self.assertFalse(ctx.blocked, ctx.diagnostics)
+        loaded = {a.id for a in ctx.assets if a.category == "skill"}
+        self.assertIn("wbs-planner", loaded)
+        self.assertNotIn("planning", loaded)
+
+    def test_select_only_planning(self) -> None:
+        # Selecting planning alone must NOT block; wbs-planner stays unselected.
+        plan = resolve_phase_skill_plan(
+            self.registry, route_id="architecture.design", phase="plan",
+            selected_conditional_skill_ids=["planning"],
+        )
+        self.assertFalse(plan.blocked, plan.diagnostics)
+        self.assertIn("planning", plan.selected_conditional_skill_ids)
+        self.assertNotIn("wbs-planner", plan.selected_conditional_skill_ids)
+        ctx = resolve_agent_context(
+            self.registry, route_id="architecture.design", phase="plan",
+            changed_paths=["docs/adr/x.md"], selected_conditional_skill_ids=["planning"],
+        )
+        self.assertFalse(ctx.blocked, ctx.diagnostics)
+        loaded = {a.id for a in ctx.assets if a.category == "skill"}
+        self.assertIn("planning", loaded)
+        self.assertNotIn("wbs-planner", loaded)
+
+    def test_select_both_planners_fails_closed(self) -> None:
+        # planning + wbs-planner in one context is an ownership conflict and MUST
+        # fail closed with a stable semantic diagnostic (not just blocked=True).
+        plan = resolve_phase_skill_plan(
+            self.registry, route_id="architecture.design", phase="plan",
+            selected_conditional_skill_ids=["planning", "wbs-planner"],
+        )
+        self.assertTrue(plan.blocked)
+        joined = " ".join(plan.diagnostics)
+        self.assertIn("conflicting Skill ownership selected together", joined)
+        self.assertIn("mutually exclusive", joined)
+        ctx = resolve_agent_context(
+            self.registry, route_id="architecture.design", phase="plan",
+            changed_paths=["docs/adr/x.md"],
+            selected_conditional_skill_ids=["planning", "wbs-planner"],
+        )
+        self.assertTrue(ctx.blocked)
+        self.assertTrue(any("mutually exclusive" in d for d in ctx.diagnostics))
+
     def test_default_full_body_count_le2(self) -> None:
         for route_id in self.registry.by_id("task_routes"):
             for phase in PHASE_ENUM:
