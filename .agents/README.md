@@ -68,6 +68,8 @@
 
 具体必需/条件 Rule、Skill、事实源和停止条件只以 `registry.json` 为准。
 
+WBS 治理：`.agents/rules/wbs-governance.md` 冻结 WBS 语义、四类边界判定（KEEP/MERGE/SPLIT/DEMOTE）、四问 Gate、Existing Artifact Coverage 与同主题责任矩阵；配套模板 `.agents/templates/WBS_ISSUE_TEMPLATE.md` 与 `.agents/templates/WBS_REVIEW_TEMPLATE.md`。本 Rule 只在 WBS planning/review 语义下加载，不要求所有 architecture task 无条件加载；`wbs-planner` 与 `wbs-reviewer` Skill 属后续 #1461/#1462。
+
 ## 4. 必需资产与条件资产
 
 - `rules` / `skills`：当前 route 每次必须读取和执行的最小链；
