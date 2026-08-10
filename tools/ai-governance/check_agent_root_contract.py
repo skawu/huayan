@@ -167,10 +167,10 @@ FROZEN_ROUTES = {
     ),
     "architecture.design": (
         ["documentation-governance", "git-review"],
-        ["atomic-task-gate", "branch-lifecycle", "planning", "docs-whisperer", "validation",
+        ["atomic-task-gate", "branch-lifecycle", "docs-whisperer", "validation",
          "git-commit", "pr"],
         [],
-        ["owner-gate", "wbs-planner"],
+        ["owner-gate", "wbs-planner", "planning"],
         "formal-docs",
         ["conflicting effective facts", "missing Owner decision",
          "downstream implementation used to override product facts"],

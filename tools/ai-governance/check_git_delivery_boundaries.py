@@ -188,7 +188,7 @@ BASE_TOTAL = sum(BASE_BYTES.values())
 # id/canonical_source/required_checks. governance_policies (incl. git_policy) is
 # intentionally NOT part of this fingerprint; the governance Profile may only
 # gain this checker command exactly once in original order.
-BASE_STRUCT_HASH = "69f8a8539ae1094370464e67ccc7f23208e67de088941b94300c8f0773437b8c"
+BASE_STRUCT_HASH = "83c9cd884a4be30101adf4415bb77df9199f143bc6fe77b412929fd56bcc066e"
 
 # Base governance required_checks (before this task, includes the AT-07A boundary
 # checker). Any governance change must equal this list with exactly one insertion

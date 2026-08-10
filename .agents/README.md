@@ -70,7 +70,13 @@
 
 WBS 治理：`.agents/rules/wbs-governance.md` 冻结 WBS 语义、四类边界判定（KEEP/MERGE/SPLIT/DEMOTE）、四问 Gate、Existing Artifact Coverage 与同主题责任矩阵；配套模板 `.agents/templates/WBS_ISSUE_TEMPLATE.md` 与 `.agents/templates/WBS_REVIEW_TEMPLATE.md`。`wbs-governance` 已注册为 WBS 治理 Rule；目标生效范围仅为 WBS planning/review。当前 Registry schema v4 尚未提供 rule-level conditional loading，因此 Pack A 不将其无条件加入现有 Route；具体条件装配由 #1461 处理。
 
-`wbs-planner`：`Product Version / Technical Baseline → WBS/Gate candidate first-layer plan`。把已批准产品/技术基线下沉为第一层 WBS 与 Gate 候选计划；不拆 Atomic Task；revision/review 语义由 #1462 `wbs-reviewer` 负责；rule 来源为 `wbs-governance`。作为 conditional skill 接入 `architecture.design`（`plan` phase），不进入 `implement` 默认链。
+`wbs-planner`：`Product Version / Technical Baseline → first-layer WBS/Gate candidate plan`。把已批准产品/技术基线下沉为第一层 WBS/Gate 候选计划；不拆 Atomic Task；负责 create / revise / restructure 与按 review result 修订。作为 conditional skill 接入 `architecture.design`（`plan` phase），不进入 `implement` 默认链。
+
+`wbs-reviewer`（#1462，尚未实现）：`candidate plan → semantic quality review`，独立审核粒度/重复/缺失/层级/语义；`wbs-planner` 不代替 reviewer，也不"自己拆、自己审、自己通过"。
+
+`planning`：`approved WBS / Parent Task → Atomic Task DAG`。在 `architecture.design` 中已改为 conditional skill（仅当需要 scope decomposition 或把已批准 WBS/Parent Task 拆成 Atomic Task DAG 时在 `plan` phase 加载），不再作为默认 required skill。`planning` 与 `wbs-planner` 在机器上互斥：同一 plan context 同时显式选择两者会 fail-closed（conflicting ownership）。
+
+在 #1462 尚未实现时：`wbs-planner` 输出仅作 **candidate plan**（`review_required=true`），不自动创建正式 WBS/Gate，不进入 `planning`。
 
 ## 4. 必需资产与条件资产
 

@@ -18,11 +18,14 @@ handoff_to: wbs-reviewer
 
 ## When to use
 
-- 任务要求从已批准 Product Version / Technical Baseline / Parent Capability **创建、修订、重构或评审**第一层 WBS 结构时；
+- 任务要求从已批准 Product Version / Technical Baseline / Parent Capability **创建、修订或重构**第一层 WBS/Gate candidate plan 时；
 - Parent 需要先形成第一层工作项结构、再进入下游实现计划时；
-- 需要在 WBS 与 Gate 之间做出语义区分（哪些是工作包、哪些是 Pass/Block 判定）。
+- 需要在 WBS 与 Gate 之间做出语义区分（哪些是工作包、哪些是 Pass/Block 判定）；
+- 根据已经存在的 `wbs-reviewer` review result 对计划进行 **revision** 时。
 
 只在 `plan` phase 由任务契约显式触发时加载；不进入 `implement` 默认链。
+
+**禁止**：对已有 WBS 做独立语义质量审核属于 `wbs-reviewer`（#1462，ownership=`wbs-quality-review`），不得由 `wbs-planner` 代替。
 
 ## Inputs
 
@@ -49,7 +52,7 @@ handoff_to: wbs-reviewer
 2. **Independent Outcomes**：识别 Parent 必须形成的独立成果；不机械"一模块一 WBS、一文件一 WBS、一 PR 一 WBS、一个 Agent 一 WBS"。
 3. **Candidate Work Items**：区分 `WBS Candidate`（产生独立工作成果）与 `Gate Candidate`（只收集 Evidence 并形成 Pass/Block Decision）；**Gate Candidate 不得包装成 WBS**。
 4. **Four-question Gate**：每个 WBS Candidate 执行 ① 能否独立验收 ② 合并后是否仍保持独立目的 ③ 是否包含多个独立验收目标 ④ 是成果还是动作；输出 `KEEP / MERGE_CANDIDATE / SPLIT_CANDIDATE / DEMOTE_TO_TASK_CANDIDATE`。
-5. **Horizontal Review**：检查 sibling overlap、missing work、duplicated deliverable、orphan result、false dependency。
+5. **Horizontal Review**（**planner self-check**）：对候选结构做明显的 sibling overlap、missing work、duplicated deliverable、orphan result、false dependency 自检。这是 **planner self-check**，**不是** `wbs-quality-review`；最终独立语义审核仍由 `wbs-reviewer`（#1462）完成，`wbs-planner` 不自行通过自己的计划。
 6. **Vertical Responsibility**：按 `Detailed Design → 怎么设计 / ADR → 为什么选 / PoC → 是否可行 / Engineering → 如何落工程 / Gate → 是否允许通过` 判断边界；关键词相同不代表重复。
 7. **DAG**：输出第一层工作项 DAG（允许 WBS→WBS、WBS→Gate、Gate→downstream decision）；**不输出 Atomic Task DAG**。
 
@@ -97,7 +100,8 @@ handoff_to: wbs-reviewer
 - 把 Gate Candidate 包装成 WBS；
 - 直接输出 claimable Atomic Task；
 - 直接创建实现分支或 PR；
-- 在 `wbs-reviewer` 未建立时自动创建正式 WBS/Gate，或把手动交接改写为直接 `handoff_to = planning` 绕过独立审核。
+- 在 `wbs-reviewer` 未建立时自动创建正式 WBS/Gate，或把手动交接改写为直接 `handoff_to = planning` 绕过独立审核；
+- 对已有 WBS 做独立语义质量审核、判断已有 WBS 是否重复、或对 KEEP/MERGE/SPLIT 作最终审核批准——这些属于 `wbs-reviewer`（#1462），不得由 `wbs-planner` 代替；本 Skill 不做"自己拆、自己审、自己通过"。
 
 ## Stop conditions
 
