@@ -9,14 +9,14 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "0.13"
+document_revision: "0.14"
 product_baseline: all
 owner: architecture-owner
 reviewers: [product-owner, requirements-owner, software-design-owner, security-compliance-owner, qa-owner]
 approver: project-owner
 approved_on: 2026-08-03
 effective_on: 2026-08-03
-last_reviewed: 2026-08-03
+last_reviewed: 2026-08-10
 review_due: 2027-02-03
 classification: internal
 retention_class: product-lifecycle
@@ -32,11 +32,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-ARCH-MAP-001 | 0.13 | 已生效 | Huayan 全生命周期 |
+| HY-ARCH-MAP-001 | 0.14 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 2026-08-03 | 2026-08-03 |
+| 架构负责人 | 项目负责人 | 2026-08-03 | 2026-08-10 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -67,7 +67,7 @@ generated_from: null
 - 模型驱动工业应用平台
 - 本地优先
 - 工业对象作为应用主体
-- SCADA/HMI 是可承载形态，不是上位定义
+- 设计器与运行时共享统一模型、工程、发布与运行语义
 - 完整工程闭环
   - 场景与需求
   - 工业对象建模
@@ -619,6 +619,7 @@ generated_from: null
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 0.14 | 2026-08-10 | 统一产品定位与 Designer/Runtime 形态表述，承接 Owner 冻结三段文字 | 架构负责人 | 项目负责人 |
 | 0.13 | 2026-08-03 | 与统一正文 0.13 同步，反映目标读者、生命周期、绑定状态、交互调用链、知识事实层次、连接分类和本体映射的一致性收口 | 架构负责人 | 项目负责人 |
 | 0.12 | 2026-08-03 | 完成内部全量复审与外部系统性复审，冻结为项目负责人终稿审核候选 | 架构负责人 | 待项目负责人审核 |
 | 0.11 | 2026-08-01 | 覆盖授权审计、表达式边界、质量规模和 ISA-18.2 映射 | 架构负责人 | 内部复审发现详细语义压缩过度 |

@@ -2,7 +2,7 @@
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-> An open-source, model-driven industrial application platform for industrial sites and engineering delivery.
+> A model-driven industrial application platform for industrial sites and engineering delivery.
 
 [简体中文](README.md) | English
 
@@ -10,7 +10,13 @@
 
 ## What Huayan is
 
-Huayan is a model-driven industrial application platform, not a conventional SCADA/HMI product. Structured engineering models drive application design, runtime execution, service integration, and engineering delivery.
+Huayan is a model-driven industrial application platform for industrial sites and engineering delivery.
+
+Huayan builds the user interaction interfaces of industrial applications through configuration, and provides two forms: the Designer and the Runtime. The Designer is oriented to the design, configuration, validation, and release preparation of industrial applications; the Runtime is oriented to the loading, execution, and on-site interaction of released industrial applications.
+
+The Designer and the Runtime share unified model, engineering, release, and runtime semantics, and together constitute the complete lifecycle of industrial applications from design to operation.
+
+Structured engineering models drive application design, runtime execution, service integration, and engineering delivery.
 
 ## Repository map
 

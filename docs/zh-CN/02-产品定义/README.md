@@ -9,7 +9,7 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "1.1"
+document_revision: "1.2"
 product_baseline: all
 owner: product-owner
 reviewers:
@@ -19,7 +19,7 @@ reviewers:
 approver: project-owner
 approved_on: 2026-07-29
 effective_on: 2026-07-29
-last_reviewed: 2026-07-29
+last_reviewed: 2026-08-10
 review_due: 2027-01-29
 classification: internal
 retention_class: product-lifecycle
@@ -40,11 +40,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-DOC-CAT-02 | 1.1 | 已生效 | Huayan 全生命周期 |
+| HY-DOC-CAT-02 | 1.2 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 产品负责人 | 项目负责人 | 2026-07-29 | 2026-07-29 |
+| 产品负责人 | 项目负责人 | 2026-07-29 | 2026-08-10 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -62,7 +62,7 @@ generated_from: null
 ## 已生效产品事实
 
 - [Huayan 产品定义](Huayan产品定义.md)：平台定位、核心问题、价值、组成和产品原则。
-- [产品边界与非目标](产品边界与非目标.md)：平台责任、外部系统边界、SCADA/HMI 边界和需求准入。
+- [产品边界与非目标](产品边界与非目标.md)：平台责任、外部系统边界、应用形态边界和需求准入。
 - [角色与利益相关方](角色与利益相关方.md)：核心用户、扩展角色、利益相关方和任务链。
 - [产品能力地图](产品能力地图.md)：稳定能力域、成熟度口径、当前基线和目标关系。
 
@@ -77,7 +77,7 @@ generated_from: null
 
 ## 约束与限制
 
-- Huayan 必须定义为模型驱动工业应用平台，不得降格为普通 SCADA/HMI。
+- Huayan 以模型驱动工业应用平台为统一定位，同时提供设计器（Designer）与运行时（Runtime）两种形态。
 - 当前能力、目标能力和版本承诺必须分开；路线图、目录和构建目标不证明已经交付。
 - 本目录不得复制 ProjectDocument 字段、具体工程实例、服务细目或动态任务清单。
 
@@ -93,6 +93,7 @@ generated_from: null
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.2 | 2026-08-10 | 统一产品定位与 Designer/Runtime 形态表述，承接 Owner 冻结三段文字 | 产品负责人 | 项目负责人 |
 | 1.1 | 2026-07-29 | 增加 P0-BIZ 场景与业务架构入口 | 产品负责人 | 项目负责人 |
 | 1.0 | 2026-07-29 | 建立四项 P0-PROD 唯一事实入口并隔离后续 P0-BIZ | 产品负责人 | 项目负责人 |
 | 0.1 | 2026-07-28 | 建立产品定义类别入口 | 文档治理负责人 | 待审核 |

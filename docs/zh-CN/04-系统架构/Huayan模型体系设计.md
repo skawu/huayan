@@ -9,14 +9,14 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "0.13"
+document_revision: "0.14"
 product_baseline: all
 owner: architecture-owner
 reviewers: [product-owner, requirements-owner, software-design-owner, designer-owner, runtime-owner, security-compliance-owner, qa-owner]
 approver: project-owner
 approved_on: 2026-08-03
 effective_on: 2026-08-03
-last_reviewed: 2026-08-03
+last_reviewed: 2026-08-10
 review_due: 2027-02-03
 classification: internal
 retention_class: product-lifecycle
@@ -34,11 +34,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-ARCH-MODEL-DESIGN-001 | 0.13 | 已生效 | Huayan 全生命周期 |
+| HY-ARCH-MODEL-DESIGN-001 | 0.14 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 2026-08-03 | 2026-08-03 |
+| 架构负责人 | 项目负责人 | 2026-08-03 | 2026-08-10 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -105,7 +105,11 @@ generated_from: null
 
 #### 1.1 产品定位
 
-Huayan 是面向工业现场与工程交付的开源、轻量、本地优先的模型驱动工业应用平台。
+Huayan 是面向工业现场与工程交付的模型驱动工业应用平台。
+
+Huayan 采用组态方式构建工业应用的用户交互界面，并提供设计器（Designer）与运行时（Runtime）两种形态。Designer 面向工业应用的设计、配置、校验与发布准备，Runtime 面向已发布工业应用的加载、运行与现场交互。
+
+Designer 与 Runtime 共享统一的模型、工程、发布和运行语义，共同构成工业应用从设计到运行的完整生命周期。
 
 Huayan 通过统一模型将以下产品活动连接为一条可追踪的工程链：
 
@@ -120,7 +124,7 @@ Huayan 通过统一模型将以下产品活动连接为一条可追踪的工程�
 → 模型、知识与资产复用
 ```
 
-SCADA/HMI 是 Huayan 可以承载的工业应用形态之一，不是 Huayan 的上位定义。模型体系必须同时适用于设备监控、生产单元应用、工业服务、边缘应用和其他模型驱动工业应用。
+模型体系必须同时适用于设备监控、生产单元应用、工业服务、边缘应用和其他模型驱动工业应用，不以任一单一行业或界面形态定义模型边界。
 
 #### 1.2 模型体系目标
 
@@ -2670,6 +2674,7 @@ OWL、RDF 和 SKOS 可以作为本体与语义知识的外部交换或技术投�
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 0.14 | 2026-08-10 | 统一产品定位与 Designer/Runtime 形态表述，承接 Owner 冻结三段文字 | 架构负责人 | 项目负责人 |
 | 0.13 | 2026-08-03 | 完成规范一致性收口：修正 Command 生命周期图，统一交互调用链，分离工程绑定与运行可用性、工程生命周期与发布运行链路、连接方向与值形成方式，明确知识事实层次、本体映射类别、事实所有权和目标读者 | 架构负责人 | 项目负责人 |
 | 0.12 | 2026-08-01 | 完成内部全量复审：恢复被压缩的类型、来源、对象、能力、应用、工程、发布运行、校验和迁移详细语义；纳入横切本体与语义知识模型；强化唯一事实源、产品闭环和核心不变量 | 架构负责人 | 项目负责人 |
 | 0.11 | 2026-08-01 | 完成专业复审遗留项收口：表达式、授权审计、质量规模、ISA-18.2、不变量和文档治理 | 架构负责人 | 内部复审发现详细语义压缩过度 |
