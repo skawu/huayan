@@ -497,12 +497,13 @@ huayan_iec61499_model depends on HuayanShared
 | Product -> External | `Ex` | 一端为 N=41 内 first-party PRODUCT，另一端为 EXTERNAL / EXTERNAL_BUNDLED | 43 |
 | Inventory Non-product -> External | `Eav` | 一端为 N=41 内 non-product（DEV_TOOL / PROTOTYPE_REVIEW），另一端为 EXTERNAL / EXTERNAL_BUNDLED | 5 |
 | Product -> Auxiliary | `Ea` | 一端为 N=41 内 first-party PRODUCT，另一端为 AUXILIARY_TEST / AUXILIARY_VERIFICATION / AUXILIARY_EXAMPLE | 53 |
-| External <-> External/Auxiliary（两端均 N=41 外） | `Ee` | 双端均为 N=41 外（EXTERNAL / EXTERNAL_BUNDLED / AUXILIARY_* 任意组合） | 32 |
+| N=41 EXTERNAL_BUNDLED <-> External | `Ebx` | 一端为 N=41 内 EXTERNAL_BUNDLED（`modbus`），另一端为 N=41 外 EXTERNAL | 1 |
+| External <-> External/Auxiliary（两端均 N=41 外） | `Ee` | 双端均为 N=41 外（outside EXTERNAL / AUXILIARY_* 任意组合，不含 N=41 内 EXTERNAL_BUNDLED） | 31 |
 | **合计** | | 去重后 observed direct edge 总数 | **200** |
 
 > `HuayanDesignerModuleCheck`、`HuayanDesignerStateMatrix*`、`HuayanDesignerShell*` 等 Designer 校验工具均**不属于 N=41**，归 `AUXILIARY_VERIFICATION`，仅在 `Ea`/`Ee` 另表保留，不进入 Canonical Product Inventory Edge count。
 > `rapidjson` 实际来自 `dependence/rapidjson`（第三方 header-only JSON 库），**不得归 Auxiliary Test/Verification**，按实际来源归 `EXTERNAL`，其边 `rapidjson -> hy_foundation` 计入 `Ex`。
-> `ws2_32 -> modbus` 双端均为 N=41 外（EXTERNAL -> EXTERNAL_BUNDLED），计入 `Ee`，**不计入** first-party ↔ external。
+> `modbus` ∈ N=41（row=41，Role=EXTERNAL_BUNDLED），非 N=41 外 target。其边 `ws2_32 -> modbus`（`ws2_32` 为 N=41 外 EXTERNAL）计入独立 `Ebx`（N=41 EXTERNAL_BUNDLED <-> External），**不计入** `Ee`（Ee 仅限双端均 N=41 外）；`modbus -> huayan_modbus_gateway`（PRODUCT）计入 `Ex`。
 > `Qt6::* -> HuayanPrototypeReview`（PROTOTYPE_REVIEW ∈ N=41）一端为 N=41 内 non-product、一端为 EXTERNAL，归 `Eav`，不归入 `Ea`（Auxiliary 必须是测试/校验/example 类程序，非产品内部 target）。
 
 ### 6.1 Canonical Product Inventory Ledger（`Epp` = 66）
@@ -704,9 +705,17 @@ huayan_iec61499_model depends on HuayanShared
 | `Qt6::QuickLayouts` | `HuayanPrototypeReview` | EXTERNAL | PROTOTYPE_REVIEW | `apps/designer/CMakeLists.txt` |
 | `Qt6::QuickTemplates2` | `HuayanPrototypeReview` | EXTERNAL | PROTOTYPE_REVIEW | `apps/designer/CMakeLists.txt` |
 
-### 6.6 External <-> External/Auxiliary Ledger（`Ee` = 32，双端均 N=41 外）
+### 6.5b N=41 EXTERNAL_BUNDLED <-> External Ledger（`Ebx` = 1）
 
-> 双端均为 N=41 外（EXTERNAL / EXTERNAL_BUNDLED / AUXILIARY_* 任意组合），**不参与** first-party ↔ external 统计。
+> 一端为 N=41 内 EXTERNAL_BUNDLED（`modbus`，row=41，非 N=41 外 target），另一端为 N=41 外 EXTERNAL。`modbus` 全量 scope 覆盖：其另一条边 `modbus -> huayan_modbus_gateway`（PRODUCT）计入 `Ex`，本表仅承载其与 N=41 外 EXTERNAL 的边。
+
+| Provider Target | Consumer Target | Provider Role (Canonical) | Consumer Role (Canonical) | Evidence CMake |
+|---|---|---|---|---|
+| `ws2_32` | `modbus` | EXTERNAL | EXTERNAL_BUNDLED | `src/gateways/modbus/CMakeLists.txt` |
+
+### 6.6 External <-> External/Auxiliary Ledger（`Ee` = 31，双端均 N=41 外）
+
+> 双端均为 N=41 外（outside EXTERNAL / AUXILIARY_* 任意组合，**不含** N=41 内 EXTERNAL_BUNDLED），**不参与** first-party ↔ external 统计。
 
 | Provider Target | Consumer Target | Provider Role (Canonical) | Consumer Role (Canonical) | Evidence CMake |
 |---|---|---|---|---|
@@ -741,7 +750,6 @@ huayan_iec61499_model depends on HuayanShared
 | `open62541::open62541` | `test_opcua_adapter` | EXTERNAL | AUXILIARY_TEST | `services/hy-service-adapter-opcua/CMakeLists.txt` |
 | `paho-mqtt3c` | `test_mqtt_adapter` | EXTERNAL | AUXILIARY_TEST | `services/hy-service-adapter-mqtt/CMakeLists.txt` |
 | `paho-mqtt3c-static` | `test_mqtt_adapter` | EXTERNAL | AUXILIARY_TEST | `services/hy-service-adapter-mqtt/CMakeLists.txt` |
-| `ws2_32` | `modbus` | EXTERNAL | EXTERNAL_BUNDLED | `src/gateways/modbus/CMakeLists.txt` |
 
 ### 6.7 Scope 机械 Gate
 
@@ -757,12 +765,17 @@ Et  = 1
 Ex  = 43
 Eav = 5
 Ea  = 53
-Ee  = 32
+Ebx = 1
+Ee  = 31
 
 total unique direct edges = 200
 Scope overlap = 0
 Scope missing = 0
+Scope definition/member mismatch = 0
 Direction terminology conflict = 0
+
+modbus ∈ N41 coverage   = PASS  (modbus -> huayan_modbus_gateway ∈ Ex; ws2_32 -> modbus ∈ Ebx)
+N41 X-class edge scope coverage = PASS
 
 Epp red-line (WBS-02 唯一主口径 = PRODUCT -> PRODUCT):
   Epp contains PRODUCT/PRODUCT only   = PASS
@@ -961,13 +974,16 @@ Exact Direct Dependency Ledger (机械扫描, 一条 direct edge 一行, scope �
   Product -> External                      = Ex  = 43
   Inventory Non-product -> External        = Eav = 5
   Product -> Auxiliary                      = Ea  = 53
-  External <-> External/Auxiliary (双端 N=41 外) = Ee = 32
+  N=41 EXTERNAL_BUNDLED <-> External        = Ebx = 1
+  External <-> External/Auxiliary (双端 N=41 外) = Ee = 31
   Observed direct edges total              = 200
   Scope overlap                                   = 0
   Scope missing                                   = 0
+  Scope definition/member mismatch               = 0
   Inventory-excluded targets in Product Edge Scope = 0
   Outside-N41 external misclassified as auxiliary  = 0
   N41 non-product edge outside scope definition    = 0
+  N41 X-class (EXTERNAL_BUNDLED) edge scope coverage = PASS  (modbus ∈ N=41: -> huayan_modbus_gateway ∈ Ex, ws2_32 -> modbus ∈ Ebx)
   External->External mixed into Product External Scope = 0
   Direction terminology conflict                  = 0
   Exact direct dependency edges missing from ledger = 0
@@ -1023,5 +1039,5 @@ Physical restructuring = 0
 | 0.2 | 2026-08-11 | Final Gate v2：Observed 基数机械拆分（P=37/D=1/R=1/X=1/O=0，合计 40）；ProjectDocument 事实所有权唯一归 M-ENG-RELEASE；资产内核重承载（engineering-asset/governance-version）消除 storage-only；新增 M-HISTORY（独立 History 事实）；六引擎改跨生命周期投影矩阵；13/13 service 追踪；依赖图按 CMake 逐边核对 | 架构负责人 | 项目负责人复验：主体认可，CU 基线仍不达标 |
 | 0.3 | 2026-08-11 | Final Gate v3：①Compilation Unit = 一 CMake target 一行，消除 TCU-ENG/TCU-RUNTIME/TCU-PLATFORM/TCU-ASSET 等 Group；②建立 Target CU Ledger（42 行，K=38 product CU）；③两套正交分类 Role+Disposition，Inventory row=40，N=40 算术 PASS；④M-HISTORY 去第五内核化（Storage/History domain），新增 M-AUDIT（审计事实独立 Owner）；⑤四内核恒 4，移出 M-HISTORY；⑥Storage/RustFS Primary 归 M-PLATFORM-INFRA；⑦M-UI-RUNTIME 显式投影；⑧13 hy-service 逐行 exact-one Primary；⑨新增 4.3 Existing→Target 一一追踪；⑩修订 Mechanical Gate 全部指标 | 架构负责人 | 待项目负责人复验 |
 | 0.4 | 2026-08-11 | Final Gate v4 收口：①Inventory 机械重算为 N=41（行 1-41），P=38（行 1-38 PRODUCT），删除原 40/37 错误；②删除 TCU-AUDIT 独立 executable candidate（不制造第 14 部署单元，ADR-HY-007 仅 13）；M-AUDIT 改为现有 TCU-SHARED/TCU-RUNTIME-SHELL Hosted 投影；③Target CU Ledger 行=41（38 PRODUCT+1 TOOL+1 PROTO+1 EXT），K=38，删 cross-check；④删除 M-DATA/M-MONITOR dangling 引用（TCU-BINDING/TCU-SVC-RT-MONITOR 仅 Primary M-RUNTIME-EXEC）；⑤智能辅助独立 hy_intelligence target 不在 WBS-01 冻结；⑥新增 Gate：invalid/dangling module ref=0、unapproved audit candidate=0、approved deployment units=13、PR body==doc stats=PASS；⑦PR body 同步最终统计 | 架构负责人 | 待项目负责人复验 |
-| 0.5 | 2026-08-11 | Final Gate v5（Owner Gate 前最后收口）：①废除禁止规则 `not in N=41 => AUXILIARY`；Outside-N41 target 按实际 CMake 来源细分 EXTERNAL / EXTERNAL_BUNDLED / AUXILIARY_TEST / AUXILIARY_VERIFICATION / AUXILIARY_EXAMPLE；②`rapidjson` 实为 `dependence/rapidjson` 第三方 JSON 库，归 EXTERNAL（`rapidjson -> hy_foundation` 计入 Ex），不归 Auxiliary；③重新设计 Edge Scope 为 Epp/Et/Ex/Eav/Ea/Ee 六类，逐行覆盖实际成员，新增 `Eav`（N=41 non-product -> External）承载 `Qt6::* -> HuayanPrototypeReview`（PROTOTYPE_REVIEW ∈ N=41），不再误入 Ea/Ee；④机械重算：N=41（P=38/D=1/R=1/X=1/O=0），Epp=66/Et=1/Ex=43/Eav=5/Ea=53/Ee=32，去重 unique direct edges=200；⑤唯一性 Gate：Scope overlap=0、Scope missing=0、Canonical role mismatch=0、Outside-N41 external misclassified auxiliary=0、N41 non-product scope mismatch=0、External->External mixed into first-party external=0；⑥Epp red-line：PRODUCT/PRODUCT only=PASS、Inventory-excluded/DEV_TOOL/PROTOTYPE_REVIEW/EXTERNAL in Epp 均=0；⑦Ledger/§6.x/scope def/§10 Mechanical Gate/§6.7 Final Gate/PR body 全部同源，旧统计残留清零 | 架构负责人 | 待项目负责人复验（Owner Gate 前最后收口） |
 | 1.0 | 2026-08-11 | 项目负责人最终验收通过；固定 17 个逻辑模块、38 个产品 Target CU、41 个 Observed target、4 类架构内核、6 类能力引擎跨生命周期投影、13 个批准部署单元及 History/Audit 独立事实边界；文档由 in-review 0.4 升级为 effective 1.0 | 架构负责人 | 项目负责人（已生效） |
+| 1.1 | 2026-08-11 | Evidence correction（生效版本 1.0 后的证据一致性修正，非 pre-effective 0.x）：①Canonical Role Map 成为唯一角色事实源，修正角色错标（huayan_modbus_gateway/opcua_gateway=PRODUCT、huayan_model_validator=DEV_TOOL、HuayanPrototypeReview=PROTOTYPE_REVIEW、modbus=EXTERNAL_BUNDLED∈N=41 row=41）；②Outside-N41 target 按实际 CMake 来源细分 EXTERNAL/EXTERNAL_BUNDLED/AUXILIARY_TEST/AUXILIARY_VERIFICATION/AUXILIARY_EXAMPLE（废除 `not in N=41 => AUXILIARY` 禁止规则）；③Exact Direct Dependency Ledger 机械重建为七类 scope（Epp/Et/Ex/Eav/Ea/Ebx/Ee），逐行覆盖实际成员，`rapidjson` 归 EXTERNAL（`rapidjson->hy_foundation`∈Ex），`modbus`∈N=41 全量覆盖（`modbus->huayan_modbus_gateway`∈Ex、`ws2_32->modbus`∈新增 Ebx）；④scope partition 互斥且完备（sum=200=total）；⑤History/Audit 事实归属分离（ProjectDocument 唯一归 M-ENG-RELEASE、M-AUDIT 投影仅 TCU-SHARED/TCU-RUNTIME-SHELL）；⑥41/38 统计纠错（Inventory 40→41、Product 37→38） | 架构负责人 | 待项目负责人复验（Owner Gate 前最后收口） |
