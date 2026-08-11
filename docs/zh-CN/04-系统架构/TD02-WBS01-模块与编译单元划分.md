@@ -161,17 +161,17 @@ TD-02 后续 WBS 负责人、模块/CMake 重排负责人（TD-19）、Cpp 开�
 **基数统计（机械拆分，由表格逐行数出，不是预设）**：
 
 ```text
-Observed repository CMake targets (N) = 40
-  First-party product targets (P)        = 37   (行 1-38 中除 X；即行 1-38 共 38，减去 X 行 41 → 实际 P = 行 1-38 排除 X = 37)
+Inventory row count (N) = 41   (行 1-41 逐行机械计数)
+
+  First-party product targets (P)        = 38   (行 1-38 均为 PRODUCT)
   Developer/CLI tools (D)               = 1    (行 39 huayan_model_validator)
   Prototype/review targets (R)          = 1    (行 40 HuayanPrototypeReview)
   Bundled/third-party targets (X)       = 1    (行 41 modbus = FetchContent libmodbus)
   Out-of-scope targets (O)              = 0
-  P + D + R + X + O = 37 + 1 + 1 + 1 + 0 = 40 = N  : PASS
+  P + D + R + X + O = 38 + 1 + 1 + 1 + 0 = 41 = N  : PASS
 
-Inventory row count  = 40
-Role classification missing      = 0   (每行均有唯一 Role)
-Disposition missing              = 0   (每行均有唯一 Disposition)
+Role classification missing      = 0   (41/41 均有唯一 Role)
+Disposition missing              = 0   (41/41 均有唯一 Disposition)
 ```
 
 > 注（排除项，不计入 N）：`tests/`、`build/`、`dependence/`、`cmake/` 下所有 target（含 `HuayanDesignerStateMatrix`、`HuayanDesignerModuleCheck`、`HuayanDesignerStateMatrixEvidence`、`HuayanDesignerShellContract`、`HuayanDesignerShellEvidence`、`huayan-sdk-test`、`example-basic-read`、`example-write-control`、各 `test_*`、`huayan_benchmark`、`RUSTFS_INTERFACE_TEST` 等）按本 WBS 范围定义排除，不得同时出现在 Observed 分母中。
@@ -235,7 +235,7 @@ Disposition missing              = 0   (每行均有唯一 Disposition)
 | TCU-MESSAGING | `hy_messaging` | SHARED | EXISTING_KEEP | M-PLATFORM-COMMON | — | `hy_messaging` | `src/messaging` | Not implied |
 | TCU-ADAPTERS | `hy_adapters` | SHARED | EXISTING_KEEP | M-ADAPTER | — | `hy_adapters` | `src/adapters` | Not implied |
 | TCU-TAGS | `hy_tags` | SHARED | EXISTING_KEEP | M-RUNTIME-EXEC | M-PLATFORM-COMMON(消费) | `hy_tags` | `src/tags` | Not implied |
-| TCU-BINDING | `hy_binding` | SHARED | EXISTING_KEEP | M-RUNTIME-EXEC | M-DATA(承载) | `hy_binding` | `src/binding` | Not implied |
+| TCU-BINDING | `hy_binding` | SHARED | EXISTING_KEEP | M-RUNTIME-EXEC | — | `hy_binding` | `src/binding` | Not implied |
 | TCU-PROJECT-MODEL | `hy_project_model` | SHARED | EXISTING_ADAPT | M-ENG-RELEASE | M-MODEL(消费) | `hy_project_model` | `src/model/project-model` | Not implied |
 | TCU-IEC61499-MODEL | `huayan_iec61499_model` | SHARED | EXISTING_KEEP | M-MODEL | — | `huayan_iec61499_model` | `src/iec61499` | Not implied |
 | TCU-SHARED | `HuayanShared` | SHARED | EXISTING_ADAPT | M-UI-DESIGNER | M-ENG-RELEASE/M-MODEL/M-AUDIT(过渡混装) | `HuayanShared` | `src/common` | Not implied |
@@ -256,20 +256,19 @@ Disposition missing              = 0   (每行均有唯一 Disposition)
 | TCU-SVC-GOV-VERSION | `hy-service-governance-version` | EXECUTABLE | EXISTING_KEEP | M-ASSET-META | — | `hy-service-governance-version` | `services/...governance-version` | Existing executable |
 | TCU-SVC-RT-ENGINE | `hy-service-runtime-engine` | EXECUTABLE | EXISTING_KEEP | M-RUNTIME-EXEC | — | `hy-service-runtime-engine` | `services/...runtime-engine` | Existing executable |
 | TCU-SVC-RT-BINDING | `hy-service-runtime-binding` | EXECUTABLE | EXISTING_KEEP | M-RUNTIME-EXEC | — | `hy-service-runtime-binding` | `services/...runtime-binding` | Existing executable |
-| TCU-SVC-RT-MONITOR | `hy-service-runtime-monitor` | EXECUTABLE | EXISTING_KEEP | M-RUNTIME-EXEC | M-MONITOR(承载) | `hy-service-runtime-monitor` | `services/...runtime-monitor` | Existing executable |
+| TCU-SVC-RT-MONITOR | `hy-service-runtime-monitor` | EXECUTABLE | EXISTING_KEEP | M-RUNTIME-EXEC | — | `hy-service-runtime-monitor` | `services/...runtime-monitor` | Existing executable |
 | TCU-SVC-ADP-MODBUS | `hy-service-adapter-modbus` | EXECUTABLE | EXISTING_KEEP | M-ADAPTER | — | `hy-service-adapter-modbus` | `services/...adapter-modbus` | Existing executable |
 | TCU-SVC-ADP-MQTT | `hy-service-adapter-mqtt` | EXECUTABLE | EXISTING_KEEP | M-ADAPTER | — | `hy-service-adapter-mqtt` | `services/...adapter-mqtt` | Existing executable |
 | TCU-SVC-ADP-OPCUA | `hy-service-adapter-opcua` | EXECUTABLE | EXISTING_KEEP | M-ADAPTER | — | `hy-service-adapter-opcua` | `services/...adapter-opcua` | Existing executable |
 | TCU-SVC-STORE-HISTORY | `hy-service-storage-history` | EXECUTABLE | EXISTING_KEEP | M-HISTORY | M-AUDIT(可选联动) | `hy-service-storage-history` | `services/...storage-history` | Existing executable |
-| TCU-AUDIT | `hy-service-audit`（候选） | EXECUTABLE | TARGET_CANDIDATE | M-AUDIT | — | 无（当前代码位于 `HuayanShared`/`HuayanRuntime` audit） | `services/...audit`（候选） | Deferred to TD-15 |
 | TCU-MODEL-VALIDATOR | `huayan_model_validator` | EXECUTABLE | TOOL | （工具，不属产品模块） | — | `huayan_model_validator` | `src/iec61499` | Existing executable |
 | TCU-PROTOTYPE | `HuayanPrototypeReview` | EXECUTABLE | PROTOTYPE | （原型，不属产品模块） | — | `HuayanPrototypeReview` | `apps/designer` | Existing executable |
 | TCU-MODBUS-EXT | `modbus` | SHARED | EXTERNAL | （bundled 第三方） | gateway | `modbus` | `src/gateways/modbus` | Not implied |
 
-**Target CU Ledger 行数 = 42**（37 product + 1 audit candidate + 1 tool + 1 prototype + 1 external + 1 cross-check；其中 product Target CU = 38，TOOL/PROTOTYPE/EXTERNAL 单列不计入 product K）。
-**Target product compilation units (K) = 38**（37 现有 first-party product target 各自 1 个 CU，+ TCU-AUDIT 作为本 WBS 冻结的 Target Candidate = 1）。
+**Target CU Ledger 行数 = 41**（38 PRODUCT + 1 TOOL + 1 PROTOTYPE + 1 EXTERNAL；无 cross-check、无 audit candidate 行）。
+**Target product compilation units (K) = 38**（38 个现有 first-party product target 各自 1:1 对应一个 Target CU；TOOL/PROTOTYPE/EXTERNAL 不计入 K）。
 
-> 说明：M-HISTORY 的 Primary CU 是现有 `hy-service-storage-history`（EXISTING_KEEP），不新增候选 target；M-AUDIT 当前无独立 CMake target，但事实所有权独立，本 WBS 冻结 TCU-AUDIT 候选 CU 以满足"逻辑模块有编译投影"。
+> 说明：M-HISTORY 的 Primary CU 是现有 `hy-service-storage-history`（EXISTING_KEEP），不新增候选 target。M-AUDIT 当前无独立 CMake target，事实所有权独立，其编译投影承载于现有 `TCU-SHARED`(HuayanShared 过渡 audit 实现) 与 `TCU-RUNTIME-SHELL`(HuayanRuntime 运行期 audit 投影)；本 WBS 不冻结 `hy-service-audit` 独立 target / 第 14 个部署单元（需未来证据 + ADR，ADR-HY-007 仅 13 个部署单元）。
 > `modbus` 归入 EXTERNAL（第三方 bundled），不计入 K。
 > 工具/原型不映射产品逻辑模块，仅占位一行。
 
@@ -280,7 +279,7 @@ Disposition missing              = 0   (每行均有唯一 Disposition)
 | Engineering Group | TCU-APP、TCU-PROJECT-MODEL、TCU-SVC-ENG-PROJECT、TCU-SVC-ENG-ASSET、TCU-SVC-ENG-PACKAGE、TCU-SVC-ENG-DEPLOY、TCU-SVC-ENG-RELEASE、TCU-SVC-GOV-VERSION | 工程与发布事实聚合 / 资产与版本治理 |
 | Runtime Group | TCU-RUNTIME-CORE、TCU-BINDING、TCU-TAGS、TCU-SVC-RT-ENGINE、TCU-SVC-RT-BINDING、TCU-SVC-RT-MONITOR、TCU-RUNTIME-SHELL | 运行执行、绑定/标签、监测诊断 |
 | Adapter Group | TCU-ADAPTERS、TCU-GATEWAY、TCU-GATEWAY-CORE、TCU-MODBUS-GW、TCU-OPCUA-GW、TCU-SVC-ADP-MODBUS、TCU-SVC-ADP-MQTT、TCU-SVC-ADP-OPCUA | 协议/设备适配 |
-| Storage/History Group | TCU-STORAGE-CORE、TCU-RUSTFS、TCU-SVC-STORE-HISTORY、TCU-AUDIT | 持久化基础设施 + History/Audit 事实 |
+| Storage/History Group | TCU-STORAGE-CORE、TCU-RUSTFS、TCU-SVC-STORE-HISTORY | 持久化基础设施 + History 事实（Audit 投影见 TCU-SHARED/TCU-RUNTIME-SHELL） |
 | UI Group | TCU-SHARED、TCU-I18N、TCU-UIBRIDGE、TCU-DESIGNER、M-UI-RUNTIME(承载于 TCU-RUNTIME-SHELL/TCU-UIBRIDGE) | Designer/Runtime 界面与桥接 |
 | Platform Group | TCU-FOUND、TCU-DOMAIN、TCU-COMMON、TCU-INFRA、TCU-PROTOCOLS、TCU-MESSAGING | 基础/平台公共/基础设施契约 |
 
@@ -306,7 +305,7 @@ Disposition missing              = 0   (每行均有唯一 Disposition)
 | M-SDK | TCU-SDK | ✓ |
 | M-EXT-AI | TCU-APP（接口扩展位，独立 target 待 WBS-03） | ✓ |
 | M-HISTORY | TCU-SVC-STORE-HISTORY | ✓ |
-| M-AUDIT | TCU-AUDIT（候选）/ `HuayanShared`·`HuayanRuntime` audit 实现（过渡 Hosted） | ✓ |
+| M-AUDIT | TCU-SHARED（Hosted / transitional audit 实现）、TCU-RUNTIME-SHELL（Hosted / runtime audit 投影） | ✓（无独立 CU，事实所有权独立；Dedicated CU 不在 WBS-01 冻结） |
 
 > **Target logical modules without compilation projection = 0**（17/17 均有投影）。
 > M-UI-RUNTIME 不要求新建库；承载于 `HuayanRuntime`（Hosted/Secondary Module）与 `HuayanUiBridge` 即满足投影。
@@ -511,7 +510,7 @@ graph TD
 | 数据与绑定引擎 | Designer 绑定定义（`HuayanShared` bindingmodel） | 工程修订/发布绑定投影（`hy_project_model` + engineering svc） | Runtime binding 求值（`hy_binding`/`hy_tags` + `hy-service-runtime-binding`）+ Adapter 连接事实消费（`hy_adapters`/adapter svc） | 绑定定义事实归工程聚合；连接事实由 Adapter 提供 | `hy_binding`、`hy_tags`、`hy_adapters`、`hy_gateway`、`hy-service-runtime-binding`、adapter svc ×3 |
 | 业务逻辑引擎 | Designer 逻辑设计/校验/仿真（`HuayanShared` actionmodel + `HuayanUiBridge` FlowRuntime/ActionExecutor 设计态） | 发布投影（`hy_project_model` 动作/流程定义 + engineering svc 打包） | Runtime 受控执行 + 监视 + 诊断 + 审计（`hy-service-runtime-engine` 生产执行，`hy-service-runtime-monitor` 监视，`hy-service-storage-history` 审计） | **非 Runtime-only**：设计/校验/仿真/发布/执行/监视/诊断/审计全生命周期；仅生产执行责任属 Runtime Engine | `HuayanShared`、`HuayanUiBridge`、`hy_project_model`、`hy_runtime_core`、`hy-service-runtime-engine`、`hy-service-runtime-monitor` |
 | 监测诊断引擎 | Designer 监测/诊断规则定义（`HuayanShared` alarm/诊断规则编辑） | 工程/发布投影（`hy_project_model` 监测规则 + engineering svc） | Runtime monitor/diagnosis（`hy-service-runtime-monitor`） | History/Audit 作为**独立事实消费者/提供者**（M-HISTORY / `hy-service-storage-history`），不被诊断引擎笼统拥有 | `HuayanShared`、`hy_project_model`、`hy-service-runtime-monitor`、（消费）`hy-service-storage-history` |
-| 智能辅助引擎 | Designer 辅助（Target extension / no dedicated CU yet） | 发布辅助校验（Target extension / no dedicated CU yet） | Runtime 建议/解释（Target extension / no dedicated CU yet） | 不拥有业务事实；不强行新建微服务 | 暂挂 `hy_application` 扩展位；`hy_intelligence` = TARGET_CANDIDATE（当前无 CU） |
+| 智能辅助引擎 | Designer 辅助（M-EXT-AI 通过 `HuayanShared` 设计态投影） | 发布辅助校验（M-EXT-AI 通过 `hy_application` 扩展契约投影） | Runtime 建议/解释（M-EXT-AI 通过 `HuayanRuntime` 运行期投影） | 不拥有业务事实；不强行新建微服务 | M-EXT-AI 当前编译投影 = `TCU-APP`(hy_application 扩展契约) + Designer/Runtime 现有投影；独立 `hy_intelligence` target **不在 WBS-01 冻结**（决策延至 WBS-03 / 后续证据） |
 
 覆盖确认：6/6 引擎均给出 Designer + Engineering/Publish + Runtime 三投影；无 Runtime-only 退化；无能力引擎事实所有权重复（ProjectDocument→M-ENG-RELEASE，History→M-HISTORY，模型语义→M-MODEL）。
 
@@ -591,24 +590,34 @@ Role partition:
   Prototype/review targets (R)     = 1   (HuayanPrototypeReview)
   Bundled/third-party (X)          = 1   (modbus = FetchContent libmodbus)
   Out-of-scope (O)                 = 0
-  P + D + R + X + O = 37 + 1 + 1 + 1 + 0 = 40 : PASS
+  P + D + R + X + O = 38 + 1 + 1 + 1 + 0 = 41 : PASS
 
-Inventory row count                = 40
-Role classification missing        = 0   (40/40 均有唯一 Role)
-Disposition missing                = 0   (40/40 均有唯一 Disposition)
+Inventory row count                = 41
+Role classification missing        = 0   (41/41 均有唯一 Role)
+Disposition missing                = 0   (41/41 均有唯一 Disposition)
 
 Target logical modules (M)         = 17  (含 M-HISTORY、M-AUDIT；内核模块仅 4)
 Target logical modules without CU projection = 0  (17/17 均有投影，见 4.2)
+Invalid logical module reference   = 0   (所有 M-* 均存在于第三章 Catalog)
+Dangling logical module reference  = 0   (无 M-DATA / M-MONITOR 等悬空引用)
 
 Target product compilation units (K) = 38
-  (37 现有 first-party product target 各 1 CU + TCU-AUDIT 冻结候选 = 1)
-Target CU Ledger rows              = 42  (含 TOOL/PROTOTYPE/EXTERNAL 占位)
+  (38 现有 first-party product target 各 1:1 对应一个 Target CU)
+Target product CU ledger rows       = 38
+Target CU Ledger total rows          = 41  (38 PRODUCT + 1 TOOL + 1 PROTOTYPE + 1 EXTERNAL)
 Target CU without primary module   = 0
 Target CU with multiple primary module = 0   (Primary 字段无 "M-X / M-Y")
 Duplicate proposed target name      = 0
 
-Existing first-party product without target mapping = 0   (37/37 均映射，见 4.3)
+Existing first-party product without target mapping = 0   (38/38 均映射，见 4.3)
 Existing first-party product duplicate primary mapping = 0
+
+Audit fact owner                   = M-AUDIT
+Audit current compilation projection = existing Hosted targets (TCU-SHARED / TCU-RUNTIME-SHELL)
+Unapproved audit service/executable candidate = 0   (WBS-01 不冻结 hy-service-audit)
+
+Approved deployment units          = 13  (ADR-HY-007；不含 audit)
+Unapproved deployment unit introduced = 0
 
 hy-service observed = 13
 hy-service traced   = 13
@@ -619,7 +628,7 @@ ProjectDocument primary fact owner  = 1   (M-ENG-RELEASE)
 Model semantic fact owner           = 1   (M-MODEL)
 Asset metadata primary fact owner   = 1   (M-ASSET-META: engineering-asset/governance-version)
 History primary fact owner          = 1   (M-HISTORY: hy-service-storage-history)
-Audit primary fact owner            = 1   (M-AUDIT: TCU-AUDIT 候选，代码位于 HuayanShared/HuayanRuntime)
+Audit primary fact owner            = 1   (M-AUDIT: 无独立 target，投影承载于 TCU-SHARED/TCU-RUNTIME-SHELL)
 History/Audit fact ownership overlap = 0
 Engineering ownership overlap        = 0
 Model ownership overlap             = 0
@@ -644,6 +653,8 @@ Existing dependency unsupported edges = 0  (每条边均有 CMake 证据)
 Existing dependency missing edges   = 0  (已知 CMake 边均已入图)
 Dependency arrow semantics documented = PASS
 Target dependency cycles           = 0
+
+PR body stats == document stats    = PASS
 
 Qt policy prematurely frozen = 0
 Process assumptions introduced  = 0
@@ -691,3 +702,4 @@ Physical restructuring = 0
 | 0.1 | 2026-08-11 | 建立 TD-02 WBS-01 模块与编译单元划分：Authority/Input、Existing Inventory(45)、Target Module Catalog(15)、Module→Compilation Unit Matrix、四内核/六引擎映射、Existing→Target Gap Matrix、Mechanical Gate；不实际重排目录、不修改 CMake/源码/HY-OD-002/ADR | 架构负责人 | 待项目负责人验收 |
 | 0.2 | 2026-08-11 | Final Gate v2：Observed 基数机械拆分（P=37/D=1/R=1/X=1/O=0，合计 40）；ProjectDocument 事实所有权唯一归 M-ENG-RELEASE；资产内核重承载（engineering-asset/governance-version）消除 storage-only；新增 M-HISTORY（独立 History 事实）；六引擎改跨生命周期投影矩阵；13/13 service 追踪；依赖图按 CMake 逐边核对 | 架构负责人 | 项目负责人复验：主体认可，CU 基线仍不达标 |
 | 0.3 | 2026-08-11 | Final Gate v3：①Compilation Unit = 一 CMake target 一行，消除 TCU-ENG/TCU-RUNTIME/TCU-PLATFORM/TCU-ASSET 等 Group；②建立 Target CU Ledger（42 行，K=38 product CU）；③两套正交分类 Role+Disposition，Inventory row=40，N=40 算术 PASS；④M-HISTORY 去第五内核化（Storage/History domain），新增 M-AUDIT（审计事实独立 Owner）；⑤四内核恒 4，移出 M-HISTORY；⑥Storage/RustFS Primary 归 M-PLATFORM-INFRA；⑦M-UI-RUNTIME 显式投影；⑧13 hy-service 逐行 exact-one Primary；⑨新增 4.3 Existing→Target 一一追踪；⑩修订 Mechanical Gate 全部指标 | 架构负责人 | 待项目负责人复验 |
+| 0.4 | 2026-08-11 | Final Gate v4 收口：①Inventory 机械重算为 N=41（行 1-41），P=38（行 1-38 PRODUCT），删除原 40/37 错误；②删除 TCU-AUDIT 独立 executable candidate（不制造第 14 部署单元，ADR-HY-007 仅 13）；M-AUDIT 改为现有 TCU-SHARED/TCU-RUNTIME-SHELL Hosted 投影；③Target CU Ledger 行=41（38 PRODUCT+1 TOOL+1 PROTO+1 EXT），K=38，删 cross-check；④删除 M-DATA/M-MONITOR dangling 引用（TCU-BINDING/TCU-SVC-RT-MONITOR 仅 Primary M-RUNTIME-EXEC）；⑤智能辅助独立 hy_intelligence target 不在 WBS-01 冻结；⑥新增 Gate：invalid/dangling module ref=0、unapproved audit candidate=0、approved deployment units=13、PR body==doc stats=PASS；⑦PR body 同步最终统计 | 架构负责人 | 待项目负责人复验 |
