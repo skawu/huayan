@@ -61,7 +61,7 @@ tags:
 > 本工作包为 V0.0 第一层 WBS Work Package。Work Type = WBS；Product Stage = V0.0；Version = V0.0.0.0。
 > 本 WBS **只评估候选是否真的需要改变上位架构事实，并形成 ADR 待办 / Owner 决策队列**；不执行任何架构变更、不修改 HY-OD-002、不修改现有 effective ADR、不创建最终 ADR。
 
-## 一、目的
+## 目的
 
 承接 WBS-03 1.0（effective）识别的 9 个 WBS-04 Evaluation Candidate，逐项完成：
 （1）当前 Authority 已定义什么；（2）当前缺失的究竟是什么；（3）缺失性质判定；
@@ -70,19 +70,19 @@ tags:
 
 最终为每个 Candidate 给出唯一 Evaluation Verdict，并据此形成 ADR Todo 与 Owner Decision Queue。
 
-## 二、适用范围
+## 适用范围
 
 - 输入：WBS-03 1.0 effective（merge `db19144f`）；HY-OD-002 V2.1；已生效 ADR-HY-005～014。
 - 评估对象：CG-02、CG-03、CG-04、CG-05、CG-06、CG-07、CG-08、CG-15、CG-16 共 9 项。
 - 边界：不执行架构变更；不修改 Authority/ADR；不创建最终 ADR。
 
-## 三、目标读者
+## 目标读者
 
 - 项目负责人 / 统筹负责人：消费 Verdict、ADR Todo 与 Owner Decision Queue 做裁决。
 - TD-17（#1328）：仅当 Verdict = CHANGE_REQUIRED 时承接 ADR 编制。
 - TD-02～TD-18 各详细设计 Owner：消费 EXISTING_EXTENSION_SUFFICIENT / DOWNSTREAM_DETAIL_SUFFICIENT 结论承接详细设计。
 
-## 四、约束与限制
+## 约束与限制
 
 - 不得修改 HY-OD-002 V2.1、不得修改已生效 ADR、不得修改冻结产品版本规划。
 - 不得在本 WBS 内直接批准任何架构变更；OWNER_DECISION_REQUIRED 项必须交 Owner Gate。
