@@ -6,19 +6,19 @@ document_type: design-deliverable
 source_role: canonical
 normative_level: informational
 generation_mode: manual
-lifecycle_code: in-review
-lifecycle: 评审中
+lifecycle_code: effective
+lifecycle: 已生效
 implementation_scope: version-bound
-document_revision: "0.1"
+document_revision: "1.0"
 product_baseline: V0.0.0.0
 product_stage: V0.0
 owner: architecture-owner
 author: 架构负责人
 reviewers:
   - project-owner
-approver: project-owner
-approved_on: null
-effective_on: null
+approver: 项目负责人
+approved_on: 2026-08-11
+effective_on: 2026-08-11
 last_reviewed: 2026-08-11
 review_due: 2027-02-11
 classification: internal
@@ -35,11 +35,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| TD02-WBS01-MODULE-COMPILATION-UNITS | 0.1 | 评审中 | V0.0.0.0 |
+| TD02-WBS01-MODULE-COMPILATION-UNITS | 1.0 | 已生效 | V0.0.0.0 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 待项目负责人验收 | 2026-08-11 |
+| 架构负责人 | 项目负责人 | 2026-08-11 | 2026-08-11 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -508,8 +508,8 @@ graph TD
 | 模型引擎 | Designer 模型定义/编辑/校验（`HuayanShared` 模型编辑 + `huayan_iec61499_model`） | ProjectDocument 工程投影、发布时版本化模型投影（M-ENG-RELEASE：`hy_project_model` + engineering svc） | Runtime 类型/身份/语义解析（`hy-service-runtime-engine`） | 模型语义事实归 M-MODEL；**模型引擎不拥有 ProjectDocument** | `huayan_iec61499_model`、`hy_application`、engineering svc、`hy-service-runtime-engine` |
 | 界面组态引擎 | Designer 页面/布局/组件/交互编辑（`HuayanShared` UI 模型 + `HuayanUiBridge`） | 工程修订中的界面定义、发布后界面投影（M-ENG-RELEASE：`hy_project_model` 页面模型） | Runtime UI 消费固定界面投影（`HuayanRuntime` + `HuayanUiBridge`） | 界面定义事实归工程聚合（M-ENG-RELEASE），Runtime 只读投影 | `HuayanShared`、`HuayanUiBridge`、`HuayanI18n`、`HuayanRuntime` |
 | 数据与绑定引擎 | Designer 绑定定义（`HuayanShared` bindingmodel） | 工程修订/发布绑定投影（`hy_project_model` + engineering svc） | Runtime binding 求值（`hy_binding`/`hy_tags` + `hy-service-runtime-binding`）+ Adapter 连接事实消费（`hy_adapters`/adapter svc） | 绑定定义事实归工程聚合；连接事实由 Adapter 提供 | `hy_binding`、`hy_tags`、`hy_adapters`、`hy_gateway`、`hy-service-runtime-binding`、adapter svc ×3 |
-| 业务逻辑引擎 | Designer 逻辑设计/校验/仿真（`HuayanShared` actionmodel + `HuayanUiBridge` FlowRuntime/ActionExecutor 设计态） | 发布投影（`hy_project_model` 动作/流程定义 + engineering svc 打包） | Runtime 受控执行 + 监视 + 诊断 + 审计（`hy-service-runtime-engine` 生产执行，`hy-service-runtime-monitor` 监视，`hy-service-storage-history` 审计） | **非 Runtime-only**：设计/校验/仿真/发布/执行/监视/诊断/审计全生命周期；仅生产执行责任属 Runtime Engine | `HuayanShared`、`HuayanUiBridge`、`hy_project_model`、`hy_runtime_core`、`hy-service-runtime-engine`、`hy-service-runtime-monitor` |
-| 监测诊断引擎 | Designer 监测/诊断规则定义（`HuayanShared` alarm/诊断规则编辑） | 工程/发布投影（`hy_project_model` 监测规则 + engineering svc） | Runtime monitor/diagnosis（`hy-service-runtime-monitor`） | History/Audit 作为**独立事实消费者/提供者**（M-HISTORY / `hy-service-storage-history`），不被诊断引擎笼统拥有 | `HuayanShared`、`hy_project_model`、`hy-service-runtime-monitor`、（消费）`hy-service-storage-history` |
+| 业务逻辑引擎 | Designer 逻辑设计/校验/仿真（`HuayanShared` actionmodel + `HuayanUiBridge` FlowRuntime/ActionExecutor 设计态） | 发布投影（`hy_project_model` 动作/流程定义 + engineering svc 打包） | Runtime 受控执行 + 监视 + 诊断（`hy-service-runtime-engine` 生产执行，`hy-service-runtime-monitor` 监视/诊断） | **非 Runtime-only**：设计/校验/仿真/发布/执行/监视/诊断全生命周期；仅生产执行责任属 Runtime Engine；**审计事实由 M-AUDIT 独立拥有，不由业务逻辑引擎或 `hy-service-storage-history` 拥有** | `HuayanShared`、`HuayanUiBridge`、`hy_project_model`、`hy_runtime_core`、`hy-service-runtime-engine`、`hy-service-runtime-monitor` |
+| 监测诊断引擎 | Designer 监测/诊断规则定义（`HuayanShared` alarm/诊断规则编辑） | 工程/发布投影（`hy_project_model` 监测规则 + engineering svc） | Runtime monitor/diagnosis（`hy-service-runtime-monitor`） | **History 与 Audit 必须拆开**：长期历史事实 → M-HISTORY → `hy-service-storage-history`（独立保存）；责任/审计事实 → M-AUDIT（当前编译投影承载于 `TCU-SHARED`/`TCU-RUNTIME-SHELL`）。二者 fact ownership 独立、compilation projection 可不同，均不被监测诊断引擎笼统拥有 | `HuayanShared`、`hy_project_model`、`hy-service-runtime-monitor`、（消费 History）`hy-service-storage-history` |
 | 智能辅助引擎 | Designer 辅助（M-EXT-AI 通过 `HuayanShared` 设计态投影） | 发布辅助校验（M-EXT-AI 通过 `hy_application` 扩展契约投影） | Runtime 建议/解释（M-EXT-AI 通过 `HuayanRuntime` 运行期投影） | 不拥有业务事实；不强行新建微服务 | M-EXT-AI 当前编译投影 = `TCU-APP`(hy_application 扩展契约) + Designer/Runtime 现有投影；独立 `hy_intelligence` target **不在 WBS-01 冻结**（决策延至 WBS-03 / 后续证据） |
 
 覆盖确认：6/6 引擎均给出 Designer + Engineering/Publish + Runtime 三投影；无 Runtime-only 退化；无能力引擎事实所有权重复（ProjectDocument→M-ENG-RELEASE，History→M-HISTORY，模型语义→M-MODEL）。
@@ -582,10 +582,10 @@ hy-service-storage-history trace = PASS（Primary=M-HISTORY，非 M-ASSET-META�
 ## 十、Mechanical Gate
 
 ```text
-Observed repository targets = 40
+Observed repository targets = 41
 
 Role partition:
-  First-party product targets (P) = 37
+  First-party product targets (P) = 38
   Developer/CLI tools (D)          = 1   (huayan_model_validator)
   Prototype/review targets (R)     = 1   (HuayanPrototypeReview)
   Bundled/third-party (X)          = 1   (modbus = FetchContent libmodbus)
@@ -600,6 +600,11 @@ Target logical modules (M)         = 17  (含 M-HISTORY、M-AUDIT；内核模块
 Target logical modules without CU projection = 0  (17/17 均有投影，见 4.2)
 Invalid logical module reference   = 0   (所有 M-* 均存在于第三章 Catalog)
 Dangling logical module reference  = 0   (无 M-DATA / M-MONITOR 等悬空引用)
+
+History references routed to M-HISTORY only = PASS
+Audit references routed to M-AUDIT only    = PASS
+storage-history claimed as Audit owner      = 0
+History/Audit mixed owner references        = 0
 
 Target product compilation units (K) = 38
   (38 现有 first-party product target 各 1:1 对应一个 Target CU)
@@ -703,3 +708,4 @@ Physical restructuring = 0
 | 0.2 | 2026-08-11 | Final Gate v2：Observed 基数机械拆分（P=37/D=1/R=1/X=1/O=0，合计 40）；ProjectDocument 事实所有权唯一归 M-ENG-RELEASE；资产内核重承载（engineering-asset/governance-version）消除 storage-only；新增 M-HISTORY（独立 History 事实）；六引擎改跨生命周期投影矩阵；13/13 service 追踪；依赖图按 CMake 逐边核对 | 架构负责人 | 项目负责人复验：主体认可，CU 基线仍不达标 |
 | 0.3 | 2026-08-11 | Final Gate v3：①Compilation Unit = 一 CMake target 一行，消除 TCU-ENG/TCU-RUNTIME/TCU-PLATFORM/TCU-ASSET 等 Group；②建立 Target CU Ledger（42 行，K=38 product CU）；③两套正交分类 Role+Disposition，Inventory row=40，N=40 算术 PASS；④M-HISTORY 去第五内核化（Storage/History domain），新增 M-AUDIT（审计事实独立 Owner）；⑤四内核恒 4，移出 M-HISTORY；⑥Storage/RustFS Primary 归 M-PLATFORM-INFRA；⑦M-UI-RUNTIME 显式投影；⑧13 hy-service 逐行 exact-one Primary；⑨新增 4.3 Existing→Target 一一追踪；⑩修订 Mechanical Gate 全部指标 | 架构负责人 | 待项目负责人复验 |
 | 0.4 | 2026-08-11 | Final Gate v4 收口：①Inventory 机械重算为 N=41（行 1-41），P=38（行 1-38 PRODUCT），删除原 40/37 错误；②删除 TCU-AUDIT 独立 executable candidate（不制造第 14 部署单元，ADR-HY-007 仅 13）；M-AUDIT 改为现有 TCU-SHARED/TCU-RUNTIME-SHELL Hosted 投影；③Target CU Ledger 行=41（38 PRODUCT+1 TOOL+1 PROTO+1 EXT），K=38，删 cross-check；④删除 M-DATA/M-MONITOR dangling 引用（TCU-BINDING/TCU-SVC-RT-MONITOR 仅 Primary M-RUNTIME-EXEC）；⑤智能辅助独立 hy_intelligence target 不在 WBS-01 冻结；⑥新增 Gate：invalid/dangling module ref=0、unapproved audit candidate=0、approved deployment units=13、PR body==doc stats=PASS；⑦PR body 同步最终统计 | 架构负责人 | 待项目负责人复验 |
+| 1.0 | 2026-08-11 | 项目负责人最终验收通过；固定 17 个逻辑模块、38 个产品 Target CU、41 个 Observed target、4 类架构内核、6 类能力引擎跨生命周期投影、13 个批准部署单元及 History/Audit 独立事实边界；文档由 in-review 0.4 升级为 effective 1.0 | 架构负责人 | 项目负责人（已生效） |
