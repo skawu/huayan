@@ -6,10 +6,10 @@ document_type: evaluation
 source_role: derivative
 normative_level: non-normative
 generation_mode: manual
-lifecycle_code: in-review
-lifecycle: 评审中
+lifecycle_code: effective
+lifecycle: 已生效
 implementation_scope: version-bound
-document_revision: "0.1"
+document_revision: "1.0"
 product_baseline: V0.0.0.0
 product_stage: V0.0
 owner: architecture-owner
@@ -17,8 +17,8 @@ author: 架构负责人
 reviewers:
   - project-owner
 approver: project-owner
-approved_on: null
-effective_on: null
+approved_on: 2026-08-11
+effective_on: 2026-08-11
 last_reviewed: 2026-08-11
 review_due: null
 classification: internal
@@ -49,11 +49,11 @@ tags:
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-ARCH-GAP-TD01-004 | 0.1 | 评审中 | V0.0.0.0 |
+| HY-ARCH-GAP-TD01-004 | 1.0 | 已生效 | V0.0.0.0 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 待项目负责人验收 | 2026-08-11 |
+| 架构负责人 | 项目负责人 | 2026-08-11 | 2026-08-11 |
 <!-- DOC-CONTROL:END -->
 
 # TD-01 WBS-04 架构变更候选与 ADR 待办
@@ -135,14 +135,14 @@ tags:
 
 - **Current Authority**：HY-OD-002 V2.1 K3 安全边界横切声明；TD-12 已含本地/系统/服务身份、认证授权端口、后期集中身份扩展、审计基础机制。
 - **Missing Fact**：是否需"独立集中身份服务"的**架构事实所有权裁决**——TD-12 给了后期扩展点，但是否升级为独立服务归属属多方案决策。
-- **Verdict**：`OWNER_DECISION_REQUIRED`——存在"仅 TD-12 内部详细设计扩展"与"设立独立集中身份服务"两个同等合理架构方案，证据不足以由 Agent 单独裁决。
-- **Impact**：Designer=N/A；Runtime=TD-12 服务身份表示；Package=N/A；部署=独立服务需编排；安全=TD-12 信任边界扩展；数据/运行事实所有权=身份/审计事实归属；V0.2～V0.6=早期最小实现即可；V0.7～V1.0=集中身份扩展期。
-- **Cost**：中（若设独立服务需 ADR + 迁移）。
-- **Alt-A**：TD-12 内部扩展，不立独立服务（推荐优先，收益未证）。
-- **Alt-B**：设立独立集中身份服务，需新 ADR 裁决事实所有权。
-- **Recommendation**：先 Alt-A；若现场多站点强制集中身份再走 Alt-B 由 Owner 裁决。
-- **ADR Needed**：仅当 Owner 选 Alt-B。
-- **Owner Gate**：Yes。
+- **Verdict**：`OWNER_DECISION_REQUIRED`（评估期）→ **`DOWNSTREAM_DETAIL_SUFFICIENT`（Owner 裁决后）**——Owner 裁决采用 Alt-A，不设独立集中身份服务，身份/权限/审计作为安全横切能力由 TD-12 内部下沉，仅作下位详细设计。
+- **Impact**：Designer=N/A；Runtime=TD-12 服务身份表示；Package=N/A；部署=无独立服务；安全=TD-12 信任边界扩展；数据/运行事实所有权=身份/审计事实归属（TD-12 内部）；V0.2～V0.6=早期最小实现即可；V0.7～V1.0=集中身份扩展期（经受控决策进入）。
+- **Cost**：低（TD-12 内部详细设计，无架构变更）。
+- **Alt-A**：TD-12 内部扩展，不立独立服务（**Owner 选定**）。
+- **Alt-B**：设立独立集中身份服务，需新 ADR 裁决事实所有权（未采纳）。
+- **Recommendation**：执行 Alt-A；交 TD-12 内部详细设计承接。
+- **ADR Needed**：No（Owner 裁决）。
+- **Owner Gate**：Resolved。
 
 ### CG-04 智能辅助引擎设计辅助架构承担者与安全边界
 
@@ -174,14 +174,14 @@ tags:
 
 - **Current Authority**：HY-OD-002 K6 已声明恢复/回滚事实；ADR-HY-007 部署单元口径；TD-06/TD-13/TD-16 负责生命周期/部署/测试。
 - **Missing Fact**：是否需"现在冻结的故障域决策（上位）"还是 TD-06/13/16 可定义的详细设计。HA 目标能力已有上位事实，故障域划分可下位设计，但是否需上位故障域 ADR 属多方案。
-- **Verdict**：`OWNER_DECISION_REQUIRED`——故障域是否需要作为冻结上位架构事实裁决，证据不足。
-- **Impact**：Designer=N/A；Runtime=TD-06 重启/恢复；Package=TD-13 部署冗余；部署=TD-13；安全=N/A；数据/运行事实所有权=恢复事实；V0.2～V0.6=单节点高可用；V0.7～V1.0=多节点 HA。
-- **Cost**：中（若上位故障域 ADR）。
-- **Alt-A**：TD-06/13/16 详细设计故障域（推荐优先）。
-- **Alt-B**：新增 HA 故障域 ADR 冻结上位事实。
-- **Recommendation**：先 Alt-A；跨多站点强 HA 再走 Alt-B 由 Owner 裁决。
-- **ADR Needed**：仅当 Owner 选 Alt-B。
-- **Owner Gate**：Yes。
+- **Verdict**：`OWNER_DECISION_REQUIRED`（评估期）→ **`DOWNSTREAM_DETAIL_SUFFICIENT`（Owner 裁决后）**——Owner 裁决采用 Alt-A，不在 V0.0 冻结 HA 故障域上位 ADR，具体故障域/恢复链由 TD-06/TD-13/TD-16 详细设计。
+- **Impact**：Designer=N/A；Runtime=TD-06 重启/恢复；Package=TD-13 部署冗余；部署=TD-13；安全=N/A；数据/运行事实所有权=恢复事实；V0.2～V0.6=单节点高可用；V0.7～V1.0=多节点 HA（详细设计承接）。
+- **Cost**：低（详细设计，无上位 ADR）。
+- **Alt-A**：TD-06/13/16 详细设计故障域（**Owner 选定**）。
+- **Alt-B**：新增 HA 故障域 ADR 冻结上位事实（未采纳）。
+- **Recommendation**：执行 Alt-A；交 TD-06/13/16 详细设计承接。
+- **ADR Needed**：No（Owner 裁决）。
+- **Owner Gate**：Resolved。
 
 ### CG-07 系统级备份恢复与灾难恢复（DR 承担者）
 
@@ -240,10 +240,10 @@ tags:
 | Candidate | Verdict | ADR Needed | Owner Gate |
 |---|---|---|---|
 | CG-02 | EXISTING_EXTENSION_SUFFICIENT | No | No |
-| CG-03 | OWNER_DECISION_REQUIRED | 条件 | Yes |
+| CG-03 | DOWNSTREAM_DETAIL_SUFFICIENT（Owner 裁决后） | No | Resolved |
 | CG-04 | DOWNSTREAM_DETAIL_SUFFICIENT | No | No |
 | CG-05 | DOWNSTREAM_DETAIL_SUFFICIENT | No | No |
-| CG-06 | OWNER_DECISION_REQUIRED | 条件 | Yes |
+| CG-06 | DOWNSTREAM_DETAIL_SUFFICIENT（Owner 裁决后） | No | Resolved |
 | CG-07 | DOWNSTREAM_DETAIL_SUFFICIENT | No | No |
 | CG-08 | DOWNSTREAM_DETAIL_SUFFICIENT | No | No |
 | CG-15 | DOCUMENT_CORRECTION_ONLY | No | No |
@@ -255,9 +255,9 @@ tags:
 |---|---|---|
 | CHANGE_REQUIRED | 0 | — |
 | EXISTING_EXTENSION_SUFFICIENT | 1 | CG-02 |
-| DOWNSTREAM_DETAIL_SUFFICIENT | 4 | CG-04、CG-05、CG-07、CG-08 |
+| DOWNSTREAM_DETAIL_SUFFICIENT | 6 | CG-03、CG-04、CG-05、CG-06、CG-07、CG-08 |
 | DOCUMENT_CORRECTION_ONLY | 2 | CG-15、CG-16 |
-| OWNER_DECISION_REQUIRED | 2 | CG-03、CG-06 |
+| OWNER_DECISION_REQUIRED | 0 | — |
 | 合计 | 9 | 9/9 evaluated |
 
 ## 九、ADR Todo
@@ -269,7 +269,7 @@ tags:
 |---|---|---|---|---|---|---|
 | （无） | — | — | — | — | — | — |
 
-注：CG-03、CG-06 为 OWNER_DECISION_REQUIRED，若 Owner 裁决选择"设立独立服务/冻结上位故障域"，再由 TD-17 按 ADR 注册治理流程新建 ADR Todo；本 WBS 不预建。
+注：CG-03、CG-06 原评估为 OWNER_DECISION_REQUIRED，Owner 裁决均已选 Alt-A，最终 Verdict = DOWNSTREAM_DETAIL_SUFFICIENT，ADR Needed = No；本 WBS 不预建任何 ADR Todo，CG-03/CG-06 原条件性 ADR 路由全部取消。
 
 ## 十、Owner Decision Queue
 
@@ -281,6 +281,12 @@ tags:
 - **关键取舍**：Alt-B 增加部署/运维复杂度与迁移成本，当前多站点现场需求未强制；Alt-A 收益/成本更优但需确认现场是否强制集中身份。
 - **不决策影响**：TD-12 可按 Alt-A 先推进不阻塞；若后期强制集中身份再补 ADR，无架构返工风险（扩展点已预留）。
 
+#### Owner Decision / Resolution（ODQ-01）
+
+- **裁决**：采用 Alt-A，不设独立集中身份服务。身份、权限、审计继续作为安全横切能力，由 TD-12（#1323）负责下沉：本地用户身份、系统运行身份、服务身份、身份事实所有权、认证/授权端口、审计基础机制、集中身份后续接入契约。
+- **约束**：不得仅因未来存在"集中身份"能力，就提前创建独立服务、新微服务、新部署单元或新上位 ADR；只有未来真实出现独立数据所有权、故障隔离、独立伸缩、独立安全域、独立部署/运维价值，才重新进入受控架构决策。
+- **最终 Verdict**：`DOWNSTREAM_DETAIL_SUFFICIENT`；ADR Needed = No；Owner Gate = Resolved；Primary downstream = TD-12（#1323）。
+
 ### ODQ-02：CG-06 控制面 HA 故障域
 
 - **问题**：HA 故障域是否需作为冻结的上位架构事实（新增 ADR），还是由 TD-06/TD-13/TD-16 详细设计定义即可？
@@ -289,15 +295,21 @@ tags:
 - **关键取舍**：Alt-B 提前冻结可能限制后续多站点拓扑灵活性；Alt-A 保留扩展位。
 - **不决策影响**：TD-06/13/16 可按 Alt-A 推进；跨多站点强 HA 场景再补 ADR。
 
+#### Owner Decision / Resolution（ODQ-02）
+
+- **裁决**：不在 V0.0 新增或冻结"HA 故障域"上位 ADR。保持现有稳定事实：Runtime 本地独立运行；集中管理/控制面失联不得破坏已批准 Runtime 的本地运行；系统存在恢复、回滚和连续运行要求；不提前冻结未来多站点 HA 拓扑。
+- **约束**：具体设计交 TD-06 Runtime 生命周期与故障隔离、TD-13 发布部署激活回退、TD-16 故障注入与测试验证，包括故障检测、恢复顺序、单节点恢复、多节点冗余候选、故障注入、HA 验证、具体拓扑；若后续详细设计证明必须改变部署单元、稳定责任边界、公开契约或新增独立事实所有权，届时再进入 TD-17。
+- **最终 Verdict**：`DOWNSTREAM_DETAIL_SUFFICIENT`；ADR Needed = No；Owner Gate = Resolved；Primary downstream = TD-06；Secondary = TD-13 / TD-16。
+
 ## 十一、Candidate → Downstream Trace
 
 | Candidate | Verdict | Downstream Consumer（详细设计承接） |
 |---|---|---|
 | CG-02 | EXISTING_EXTENSION_SUFFICIENT | TD-06（#1317）管理端口；TD-13（#1324）集中管理协议 |
-| CG-03 | OWNER_DECISION_REQUIRED | TD-12（#1323）身份扩展（待 Owner 裁决） |
+| CG-03 | DOWNSTREAM_DETAIL_SUFFICIENT | TD-12（#1323）身份扩展（Owner 裁决：TD-12 内部下沉，不设独立服务） |
 | CG-04 | DOWNSTREAM_DETAIL_SUFFICIENT | TD-12/TD-15/TD-18 |
 | CG-05 | DOWNSTREAM_DETAIL_SUFFICIENT | TD-15/TD-18 |
-| CG-06 | OWNER_DECISION_REQUIRED | TD-06/TD-13/TD-16（待 Owner 裁决） |
+| CG-06 | DOWNSTREAM_DETAIL_SUFFICIENT | TD-06（#1317）/TD-13（#1324）/TD-16（故障隔离与验证，Owner 裁决：不新增 HA 上位 ADR） |
 | CG-07 | DOWNSTREAM_DETAIL_SUFFICIENT | TD-11（#1322）/TD-13 |
 | CG-08 | DOWNSTREAM_DETAIL_SUFFICIENT | TD-12（#1323） |
 | CG-15 | DOCUMENT_CORRECTION_ONLY | TD-19 WBS-07（#1448）索引登记 + V2.1 勘误 |
@@ -306,7 +318,7 @@ tags:
 ## 十二、无遗漏机械校验
 
 ```text
-WBS-03 Evaluation Candidates = 9
+Candidates = 9
 Evaluated = 9
 Missing = 0
 
@@ -316,9 +328,16 @@ Multiple Verdict = 0
 
 CHANGE_REQUIRED = 0
 EXISTING_EXTENSION_SUFFICIENT = 1
-DOWNSTREAM_DETAIL_SUFFICIENT = 4
+DOWNSTREAM_DETAIL_SUFFICIENT = 6
 DOCUMENT_CORRECTION_ONLY = 2
-OWNER_DECISION_REQUIRED = 2
+OWNER_DECISION_REQUIRED = 0
+
+ADR Todo = 0
+Unresolved Owner Decision = 0
+
+Resolved Owner Decisions = 2
+ODQ-01 = Resolved
+ODQ-02 = Resolved
 
 Total Verdict = 9
 
@@ -328,6 +347,13 @@ CHANGE_REQUIRED without ADR Todo = 0
 Document correction incorrectly creating ADR = 0
 
 Owner Decision items with decision packet = ALL PASS (ODQ-01, ODQ-02)
+Owner Decision items resolved = ALL PASS (ODQ-01, ODQ-02)
+
+Consistency checks:
+- Candidate → downstream trace 与最终 Verdict 一致 = PASS
+- CG-03 不再指向独立集中身份服务 = PASS
+- CG-06 不再要求新 HA ADR = PASS
+- TD-17 不存在无条件 ADR 输入 = PASS
 ```
 
 ## 相关文档与追踪
@@ -348,3 +374,4 @@ Owner Decision items with decision packet = ALL PASS (ODQ-01, ODQ-02)
 | 修订 | 日期 | 说明 | 作者 | 审批 |
 |---|---|---|---|---|
 | 0.1 | 2026-08-11 | 建立 WBS-04 架构变更候选评估，9/9 全量评估；Verdict：EXISTING_EXTENSION_SUFFICIENT=1、DOWNSTREAM_DETAIL_SUFFICIENT=4、DOCUMENT_CORRECTION_ONLY=2、OWNER_DECISION_REQUIRED=2、CHANGE_REQUIRED=0；ADR Todo=0；Owner Decision Queue=2（CG-03、CG-06）；不修改 Authority/ADR | 架构负责人 | 待项目负责人验收 |
+| 1.0 | 2026-08-11 | Owner 裁决落地（ODQ-01/CG-03、ODQ-02/CG-06 均选 Alt-A → DOWNSTREAM_DETAIL_SUFFICIENT）；最终 Verdict：CHANGE_REQUIRED=0、EXISTING_EXTENSION_SUFFICIENT=1、DOWNSTREAM_DETAIL_SUFFICIENT=6、DOCUMENT_CORRECTION_ONLY=2、OWNER_DECISION_REQUIRED=0；ADR Todo=0；Unresolved Owner Decision=0；不创建任何 ADR Todo，CG-03/CG-06 原条件性 ADR 路由全部取消；收口 effective | 架构负责人 | 项目负责人验收 |
