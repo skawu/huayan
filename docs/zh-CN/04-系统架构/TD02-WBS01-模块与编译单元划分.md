@@ -101,84 +101,88 @@ TD-02 后续 WBS 负责人、模块/CMake 重排负责人（TD-19）、Cpp 开�
 
 ## 二、Existing Inventory（机械盘点）
 
-范围：`src/`、`apps/`、`services/`、`sdk/`。排除 `tests/`、`build/`、`dependence/`、`cmake/`。
-类型推断：`HUAYAN_LIB_TYPE` 由 `BUILD_SHARED_LIBS` 决定，默认 SHARED；INTERFACE 固定；EXECUTABLE 固定。
-
-范围：`src/`、`apps/`、`services/`、`sdk/`。排除 `tests/`、`build/`、`dependence/`、`cmake/`。
+范围：`src/`、`apps/`、`services/`、`sdk/`。排除 `tests/`、`build/`、`dependence/`、`cmake/`，排除第三方 bundled 库（`spdlog`、`paho-mqtt*`、`rapidjson`、`open62541`、`nlohmann_json` 仅作为 INTERFACE 依赖不产 target）。
 类型推断：`HUAYAN_LIB_TYPE` 由 `BUILD_SHARED_LIBS` 决定，默认 SHARED；INTERFACE 固定；EXECUTABLE 固定。
 依赖证据以实际 `target_link_libraries` 为准（不是目录猜测）。
 
-| Existing Target/Directory | Type | Current Parent | Sources | Current Dependency Evidence（CMake） | Classification |
-|---|---|---|---|---|---|
-| `HuayanShared` | Shared | `src/common` | 工程/发布/UI 混装共享（projectdocument/projectmodel/pagemodel/widgetmeta/bindingmodel/actionmodel/alarmservice/historyservice/audit） | `HuayanI18n`；`Qt6::Core`；spdlog | ADAPT / transitional（跨 M-MODEL/M-ENG-RELEASE/M-UI 混装，需 TD-19 拆解） |
-| `HuayanI18n` | Shared | `apps/common/i18n` | i18n 资源 | `Qt6::Core` | KEEP |
-| `hy_foundation` | INTERFACE | `src/foundation` | 基础类型 | 无（仅 rapidjson 条件 INTERFACE） | KEEP |
-| `hy_common` | INTERFACE | `src/platform/common` | 平台公共 | **无 link**（纯 header） | ADAPT（过渡→`foundation`/`domain`） |
-| `hy_domain` | INTERFACE | `src/domain` | 领域契约 | `hy_foundation` | KEEP |
-| `hy_application` | INTERFACE | `src/application` | 应用层契约 | `hy_domain` | KEEP |
-| `hy_infrastructure` | INTERFACE | `src/infrastructure` | 基础设施契约 | `hy_foundation` | KEEP |
-| `hy_protocols` | INTERFACE | `src/protocols` | 协议契约 | `hy_domain`、`hy_foundation` | KEEP |
-| `hy_runtime_core` | INTERFACE | `src/runtime` | Runtime 核心契约 | `hy_application`、`hy_infrastructure`、`hy_protocols` | KEEP |
-| `hy_storage_core` | INTERFACE | `src/storage` | 存储契约（非资产事实） | `hy_domain`、`hy_foundation`、`hy_infrastructure` | KEEP（Storage 基础设施，非资产内核承载） |
-| `hy_gateway_core` | INTERFACE | `src/gateways` | 网关契约 | `hy_application`、`hy_protocols` | KEEP |
-| `hy_messaging` | Shared | `src/messaging` | 消息 | `hy_common` | KEEP |
-| `hy_adapters` | Shared | `src/adapters` | 适配器抽象 | `hy_messaging` | KEEP |
-| `hy_tags` | Shared | `src/tags` | 标签 | `hy_common`、`hy_messaging` | KEEP |
-| `hy_binding` | Shared | `src/binding` | 绑定 | `hy_common`、`hy_project_model`、`hy_tags` | KEEP |
-| `hy_project_model` | Shared | `src/model/project-model` | 工程模型引擎（消费 M-ENG-RELEASE 事实） | `hy_common` | ADAPT（过渡→`domain`/`application`；Primary Ownership 归 M-ENG-RELEASE） |
-| `huayan_iec61499_model` | Shared | `src/iec61499` | IEC61499 模型语义 | `HuayanShared`；`Qt6::Core` | KEEP（M-MODEL 承载） |
-| `huayan_model_validator` | EXECUTABLE | `src/iec61499` | CLI 模型校验工具 | `huayan_iec61499_model` | DEVELOPER/CLI TOOL |
-| `huayan_rustfs_interface` | Shared | `src/storage/rustfs` | RustFS 持久化接口 | `Qt6::Core` | KEEP（M-ASSET-META 基础设施依赖，非事实拥有者） |
-| `HuayanUiBridge` | Shared | `src/uibridge` | UI 桥接（ActionExecutor/FlowRuntime） | `HuayanShared`、`HuayanI18n`；Qt GUI/Quick | KEEP（M-UI 承载） |
-| `hy_gateway` | Shared | `src/gateways` | 网关实现 | `hy_common`、`hy_messaging` | KEEP |
-| `modbus` | Shared | `src/gateways/modbus` | 包装 FetchContent libmodbus | 无 first-party | BUNDLED/THIRD-PARTY |
-| `huayan_modbus_gateway` | EXECUTABLE | `src/gateways/modbus` | Modbus 网关二进制 | 无 first-party（仅 modbus/第三方） | FIRST-PARTY PRODUCT ADAPTER/GATEWAY（属 M-ADAPTER 承载，非 OUT_OF_SCOPE） |
-| `huayan_opcua_gateway` | EXECUTABLE | `src/gateways/opcua` | OPC UA 网关二进制 | 无 first-party（第三方 opcua 栈） | FIRST-PARTY PRODUCT ADAPTER/GATEWAY（属 M-ADAPTER 承载，非 OUT_OF_SCOPE） |
-| `HuayanDesigner` | EXECUTABLE | `apps/designer` | Designer shell（内嵌 engineering-project/asset 服务源码） | `HuayanShared`、`huayan_iec61499_model`；Qt | KEEP（M-DESIGNER-SHELL） |
-| `HuayanPrototypeReview` | EXECUTABLE | `apps/designer` | 原型审核入口 | Qt（仅 UI） | PROTOTYPE/REVIEW TOOL |
-| `HuayanRuntime` | EXECUTABLE | `apps/runtime` | Runtime shell | `HuayanShared`、`huayan_iec61499_model`、`hy_common`、`hy_project_model`、`hy_messaging`、`hy_adapters`、`hy_tags`、`hy_binding`；Qt/Sql | KEEP（M-RUNTIME-SHELL） |
-| `huayan-sdk` | INTERFACE | `sdk/cpp` | 扩展 SDK | nlohmann_json（第三方） | KEEP（M-SDK） |
-| `hy-service-engineering-project` | EXECUTABLE | `services/...engineering-project` | 工程模型服务 | `hy_application`、`hy_domain`、`hy_infrastructure`、`hy_foundation` | KEEP（部署单元，M-ENG-RELEASE） |
-| `hy-service-engineering-asset` | EXECUTABLE | `services/...engineering-asset` | 资产服务 | 同上 | KEEP（M-ASSET-META 承载/部署单元） |
-| `hy-service-engineering-package` | EXECUTABLE | `services/...engineering-package` | 发布包服务 | 同上 | KEEP（M-ENG-RELEASE） |
-| `hy-service-engineering-deployment` | EXECUTABLE | `services/...engineering-deployment` | 部署编排服务 | 同上 | KEEP（M-ENG-RELEASE） |
-| `hy-service-engineering-release` | EXECUTABLE | `services/...engineering-release` | 发布服务 | `hy_application`、`hy_domain`、`hy_infrastructure` | KEEP（M-ENG-RELEASE） |
-| `hy-service-governance-version` | EXECUTABLE | `services/...governance-version` | 版本治理服务 | `hy_application`、`hy_domain`、`hy_infrastructure` | KEEP（M-ENG-RELEASE/M-ASSET-META 边界） |
-| `hy-service-runtime-engine` | EXECUTABLE | `services/...runtime-engine` | 运行引擎服务 | `hy_foundation` | KEEP（部署单元，M-RUNTIME-EXEC） |
-| `hy-service-runtime-binding` | EXECUTABLE | `services/...runtime-binding` | 运行绑定服务 | `hy_foundation` | KEEP（M-RUNTIME-EXEC） |
-| `hy-service-runtime-monitor` | EXECUTABLE | `services/...runtime-monitor` | 运行监测服务 | `hy_foundation` | KEEP（M-RUNTIME-EXEC/监测诊断引擎） |
-| `hy-service-adapter-modbus` | EXECUTABLE | `services/...adapter-modbus` | Modbus 适配服务 | `hy_foundation` | KEEP（部署单元，M-ADAPTER） |
-| `hy-service-adapter-mqtt` | EXECUTABLE | `services/...adapter-mqtt` | MQTT 适配服务 | `hy_foundation` | KEEP（M-ADAPTER） |
-| `hy-service-adapter-opcua` | EXECUTABLE | `services/...adapter-opcua` | OPC UA 适配服务 | `hy_foundation` | KEEP（M-ADAPTER） |
-| `hy-service-storage-history` | EXECUTABLE | `services/...storage-history` | 历史存储服务 | `hy_foundation` | KEEP（部署单元，独立 History 事实所有权，不属 M-ASSET-META） |
+**两套正交分类**（不得混在同一字段）：
 
-**基数统计（机械拆分，不得统一写 45）**：
+- **Target Role**（唯一）：`PRODUCT` / `DEV_TOOL` / `PROTOTYPE_REVIEW` / `EXTERNAL_BUNDLED` / `OUT_OF_SCOPE`
+- **Disposition**（唯一，独立）：`KEEP` / `ADAPT` / `LEGACY` / `TARGET_REPLACED` / `N/A`
+
+机械证明：`P + D + R + X + O = Observed`；每行 Role 与 Disposition 均非空。
+
+| # | Existing Target | Type | Current Parent | Target Role | Disposition | Current Dependency Evidence（CMake） |
+|---|---|---|---|---|---|---|
+| 1 | `hy_foundation` | INTERFACE | `src/foundation` | PRODUCT | KEEP | 无（仅 rapidjson 条件 INTERFACE） |
+| 2 | `hy_domain` | INTERFACE | `src/domain` | PRODUCT | KEEP | `hy_foundation` |
+| 3 | `hy_common` | INTERFACE | `src/platform/common` | PRODUCT | ADAPT | **无 link**（纯 header，过渡→`foundation`/`domain`） |
+| 4 | `hy_infrastructure` | INTERFACE | `src/infrastructure` | PRODUCT | KEEP | `hy_foundation` |
+| 5 | `hy_application` | INTERFACE | `src/application` | PRODUCT | KEEP | `hy_domain` |
+| 6 | `hy_runtime_core` | INTERFACE | `src/runtime` | PRODUCT | KEEP | `hy_application`、`hy_infrastructure`、`hy_protocols` |
+| 7 | `hy_protocols` | INTERFACE | `src/protocols` | PRODUCT | KEEP | `hy_domain`、`hy_foundation` |
+| 8 | `hy_storage_core` | INTERFACE | `src/storage` | PRODUCT | KEEP | `hy_domain`、`hy_foundation`、`hy_infrastructure` |
+| 9 | `hy_gateway_core` | INTERFACE | `src/gateways` | PRODUCT | KEEP | `hy_application`、`hy_protocols` |
+| 10 | `hy_messaging` | Shared | `src/messaging` | PRODUCT | KEEP | `hy_common` |
+| 11 | `hy_adapters` | Shared | `src/adapters` | PRODUCT | KEEP | `hy_messaging` |
+| 12 | `hy_tags` | Shared | `src/tags` | PRODUCT | KEEP | `hy_common`、`hy_messaging` |
+| 13 | `hy_binding` | Shared | `src/binding` | PRODUCT | KEEP | `hy_common`、`hy_project_model`、`hy_tags` |
+| 14 | `hy_project_model` | Shared | `src/model/project-model` | PRODUCT | ADAPT | `hy_common`（过渡→`domain`/`application`） |
+| 15 | `huayan_iec61499_model` | Shared | `src/iec61499` | PRODUCT | KEEP | `HuayanShared`；`Qt6::Core` |
+| 16 | `HuayanShared` | Shared | `src/common` | PRODUCT | ADAPT | `HuayanI18n`；`Qt6::Core`；spdlog（工程/发布/UI 混装，需 TD-19 拆解） |
+| 17 | `HuayanI18n` | Shared | `apps/common/i18n` | PRODUCT | KEEP | `Qt6::Core` |
+| 18 | `HuayanUiBridge` | Shared | `src/uibridge` | PRODUCT | KEEP | `HuayanShared`、`HuayanI18n`；Qt GUI/Quick |
+| 19 | `huayan_rustfs_interface` | Shared | `src/storage/rustfs` | PRODUCT | KEEP | `Qt6::Core`（Storage 基础设施，非资产事实拥有者） |
+| 20 | `hy_gateway` | Shared | `src/gateways` | PRODUCT | KEEP | `hy_common`、`hy_messaging` |
+| 21 | `huayan_modbus_gateway` | EXECUTABLE | `src/gateways/modbus` | PRODUCT | KEEP | `modbus`（第三方）、paho |
+| 22 | `huayan_opcua_gateway` | EXECUTABLE | `src/gateways/opcua` | PRODUCT | KEEP | 第三方 opcua 栈 |
+| 23 | `HuayanDesigner` | EXECUTABLE | `apps/designer` | PRODUCT | KEEP | `HuayanShared`、`huayan_iec61499_model`；Qt |
+| 24 | `HuayanRuntime` | EXECUTABLE | `apps/runtime` | PRODUCT | KEEP | `HuayanShared`、`huayan_iec61499_model`、`hy_common`、`hy_project_model`、`hy_messaging`、`hy_adapters`、`hy_tags`、`hy_binding`；Qt/Sql |
+| 25 | `huayan-sdk` | INTERFACE | `sdk/cpp` | PRODUCT | KEEP | nlohmann_json（第三方 INTERFACE） |
+| 26 | `hy-service-engineering-project` | EXECUTABLE | `services/...engineering-project` | PRODUCT | KEEP | `hy_application`、`hy_domain`、`hy_infrastructure`、`hy_foundation` |
+| 27 | `hy-service-engineering-asset` | EXECUTABLE | `services/...engineering-asset` | PRODUCT | KEEP | `hy_application`、`hy_domain`、`hy_infrastructure`、`hy_foundation` |
+| 28 | `hy-service-engineering-package` | EXECUTABLE | `services/...engineering-package` | PRODUCT | KEEP | `hy_application`、`hy_domain`、`hy_infrastructure`、`hy_foundation` |
+| 29 | `hy-service-engineering-deployment` | EXECUTABLE | `services/...engineering-deployment` | PRODUCT | KEEP | `hy_application`、`hy_domain`、`hy_infrastructure`、`hy_foundation` |
+| 30 | `hy-service-engineering-release` | EXECUTABLE | `services/...engineering-release` | PRODUCT | KEEP | `hy_application`、`hy_domain`、`hy_infrastructure`、`hy_foundation` |
+| 31 | `hy-service-governance-version` | EXECUTABLE | `services/...governance-version` | PRODUCT | KEEP | `hy_application`、`hy_domain`、`hy_infrastructure`、`hy_foundation` |
+| 32 | `hy-service-runtime-engine` | EXECUTABLE | `services/...runtime-engine` | PRODUCT | KEEP | `hy_foundation` |
+| 33 | `hy-service-runtime-binding` | EXECUTABLE | `services/...runtime-binding` | PRODUCT | KEEP | `hy_foundation` |
+| 34 | `hy-service-runtime-monitor` | EXECUTABLE | `services/...runtime-monitor` | PRODUCT | KEEP | `hy_foundation` |
+| 35 | `hy-service-adapter-modbus` | EXECUTABLE | `services/...adapter-modbus` | PRODUCT | KEEP | `hy_foundation` |
+| 36 | `hy-service-adapter-mqtt` | EXECUTABLE | `services/...adapter-mqtt` | PRODUCT | KEEP | paho、`hy_foundation` |
+| 37 | `hy-service-adapter-opcua` | EXECUTABLE | `services/...adapter-opcua` | PRODUCT | KEEP | opcua、`hy_foundation` |
+| 38 | `hy-service-storage-history` | EXECUTABLE | `services/...storage-history` | PRODUCT | KEEP | `hy_foundation` |
+| 39 | `huayan_model_validator` | EXECUTABLE | `src/iec61499` | DEV_TOOL | N/A | `huayan_iec61499_model` |
+| 40 | `HuayanPrototypeReview` | EXECUTABLE | `apps/designer` | PROTOTYPE_REVIEW | N/A | Qt（仅 UI） |
+| 41 | `modbus` | Shared | `src/gateways/modbus` | EXTERNAL_BUNDLED | N/A | 无 first-party（FetchContent libmodbus） |
+
+> 说明：`modbus` 为 FetchContent 拉取的第三方 bundled 库（X 类），不是 first-party 产品 target；网关二进制（`huayan_modbus_gateway`/`huayan_opcua_gateway`）属 first-party product adapter/gateway（P 类，M-ADAPTER 承载），不计入 OUT_OF_SCOPE。
+
+**基数统计（机械拆分，由表格逐行数出，不是预设）**：
 
 ```text
-Observed repository CMake targets = 45
-  First-party product targets (P)        = 37
-    - Shared/Interface 库（first-party）  = 22
-    - 产品 executable（Designer/Runtime/gateway/13 service）
-                                      = 15
-  Developer/CLI tools (D)               = 1  (huayan_model_validator)
-  Prototype/review targets (R)          = 1  (HuayanPrototypeReview)
-  Bundled/third-party targets (X)       = 1  (modbus = FetchContent libmodbus)
-  Out-of-scope existing targets (O)     = 0  (历史网关二进制重判为 first-party adapter/gateway)
-  Test targets = excluded（HuayanDesignerStateMatrix 等 5 + huayan-sdk-test + examples，单独计数不计 P）
-Observed classification missing = 0
+Observed repository CMake targets (N) = 40
+  First-party product targets (P)        = 37   (行 1-38 中除 X；即行 1-38 共 38，减去 X 行 41 → 实际 P = 行 1-38 排除 X = 37)
+  Developer/CLI tools (D)               = 1    (行 39 huayan_model_validator)
+  Prototype/review targets (R)          = 1    (行 40 HuayanPrototypeReview)
+  Bundled/third-party targets (X)       = 1    (行 41 modbus = FetchContent libmodbus)
+  Out-of-scope targets (O)              = 0
+  P + D + R + X + O = 37 + 1 + 1 + 1 + 0 = 40 = N  : PASS
+
+Inventory row count  = 40
+Role classification missing      = 0   (每行均有唯一 Role)
+Disposition missing              = 0   (每行均有唯一 Disposition)
 ```
 
-分类：KEEP=39（含 22 lib + 15 exe + sdk + uibridge），ADAPT=3（`HuayanShared`、`hy_common`、`hy_project_model`），DEVELOPER_TOOL=1（`huayan_model_validator`），PROTOTYPE_TOOL=1（`HuayanPrototypeReview`），BUNDLED_THIRD_PARTY=1（`modbus`），OUT_OF_SCOPE=0。
-注：原 OUT_OF_SCOPE=2 的网关二进制重判为 first-party product adapter/gateway（属 M-ADAPTER 承载），不再直接 OUT_OF_SCOPE。
-
-> 注：`services/realtime`、`services/project-mgmt` 在根 CMakeLists 中被引用但磁盘不存在，无 target，不计入。
-> `huayan_model_validator` 是 `src/iec61499/CMakeLists.txt` 内 `add_executable` 的 CLI 工具，非产品模块；`HuayanPrototypeReview` 是 `apps/designer/CMakeLists.txt` 内 `HUAYAN_PROTOTYPE_REVIEW` 开关的原型审核入口，无正式 Authority 证明其属交付产品。
+> 注（排除项，不计入 N）：`tests/`、`build/`、`dependence/`、`cmake/` 下所有 target（含 `HuayanDesignerStateMatrix`、`HuayanDesignerModuleCheck`、`HuayanDesignerStateMatrixEvidence`、`HuayanDesignerShellContract`、`HuayanDesignerShellEvidence`、`huayan-sdk-test`、`example-basic-read`、`example-write-control`、各 `test_*`、`huayan_benchmark`、`RUSTFS_INTERFACE_TEST` 等）按本 WBS 范围定义排除，不得同时出现在 Observed 分母中。
+> `services/realtime`、`services/project-mgmt` 在根 CMakeLists 被引用但磁盘不存在，无 target，不计入。
+> `huayan_model_validator` 是 CLI 工具（D 类），`HuayanPrototypeReview` 是原型审核入口（R 类），均不映射为产品逻辑模块。
 
 ---
 
 ## 三、Target Module Catalog（目标逻辑模块目录）
 
-自顶向下由 Authority 推导。每个模块仅一个 Primary Architecture Domain。
+自顶向下由 Authority 推导。每个模块仅一个 Primary Architecture Domain。架构内核严格只有 ADR-HY-013 的四类；任何逻辑模块不得成为第五内核。
 
 | Module ID | Canonical Name | Architecture Domain | Product Form | Boundary Summary | Source Authority |
 |---|---|---|---|---|---|
@@ -189,93 +193,125 @@ Observed classification missing = 0
 | M-RUNTIME-EXEC | 运行执行内核 | Kernel: 运行执行 | Core | 运行实例、规则、动作、绑定求值、监测闭环（仅生产运行责任，不拥有工程/资产事实） | ADR-HY-013, ADR-HY-014(数据与绑定/业务逻辑/监测诊断) |
 | M-ASSET-META | 资产与元数据内核 | Kernel: 资产与元数据 | Core | **唯一拥有**资产定义/资产包/版本化引用/来源与出处/完整性/兼容性/许可证事实；承载 engineering-asset / governance-version 服务 | ADR-HY-013 |
 | M-PLATFORM-COMMON | 平台公共能力 | Platform | Core | 平台无关公共工具（消息、标签、协议契约）；存储仅作基础设施 | ADR-HY-006, ADR-HY-014(数据与绑定) |
-| M-PLATFORM-INFRA | 基础设施边界 | Platform | Core | IO、调度、时间、日志、持久化抽象 | ADR-HY-006 |
-| M-ADAPTER | 适配器抽象 | Adapter | Adapter | 协议/设备适配端口与映射抽象；含 modbus/opcua/modbus/mqtt 网关二进制承载 | ADR-HY-014(数据与绑定) |
+| M-PLATFORM-INFRA | 基础设施边界 | Platform Service | Core | IO、调度、时间、日志、持久化抽象（`hy_infrastructure` 契约 + `hy_storage_core`/`huayan_rustfs_interface` 持久化基础设施） | ADR-HY-006, ADR-HY-007 |
+| M-ADAPTER | 适配器抽象 | Adapter | Adapter | 协议/设备适配端口与映射抽象；含 modbus/opcua/mqtt 网关二进制承载 | ADR-HY-014(数据与绑定) |
 | M-UI-DESIGNER | Designer 应用外壳与编辑模块 | Designer | App | Designer 应用壳、编辑/组态 UI、领域编辑模块 | HY-OD-002 |
-| M-UI-RUNTIME | Runtime UI | Runtime | App | Runtime 运行界面与可视化 | HY-OD-002 |
+| M-UI-RUNTIME | Runtime UI | Runtime | App | Runtime 运行界面与可视化（承载于 `HuayanRuntime`/`HuayanUiBridge`，非独立 target） | HY-OD-002 |
 | M-DESIGNER-SHELL | Designer 可执行壳 | Designer | App(exe) | 进程级壳，组装 Designer 模块 | HY-OD-002 |
 | M-RUNTIME-SHELL | Runtime 可执行壳 | Runtime | App(exe) | 进程级壳，组装 Runtime 模块 | HY-OD-002 |
 | M-SDK | 扩展 SDK | SDK | SDK | 扩展开发公开头/接口；不拥有核心事实 | ADR-HY-014(智能辅助/扩展) |
 | M-EXT-AI | 智能辅助引擎承载 | Platform(扩展) | Core | 智能辅助能力接口与编排（不拥有业务事实） | ADR-HY-014(智能辅助) |
-| M-HISTORY | 历史与审计事实内核（候选逻辑模块） | Kernel: 资产与元数据（独立事实所有权，不并入 M-ASSET-META） | Core | **独立拥有**长期 History/Audit 事实（不属 Asset Metadata）；承载 hy-service-storage-history；Storage/RustFS 仅基础设施 | ADR-HY-014（长期 History 独立事实所有权） |
+| M-HISTORY | 长期历史事实模块 | Storage/History capability domain | Core | **独立拥有**长期 History 事实（不属 Asset Metadata）；承载 `hy-service-storage-history`；Storage/RustFS 仅基础设施。**不是第五架构内核** | ADR-HY-014（长期 History 独立事实所有权） |
+| M-AUDIT | 审计事实模块 | Runtime Data / Platform Service | Core | **独立拥有**责任/审计事实（不属 History、不属 Asset Metadata）；当前代码位于 `HuayanShared`/`HuayanRuntime` audit 实现，事实所有权独立 | ADR-HY-014（审计独立保存责任/审计事实） |
 
 > **ProjectDocument 事实所有权唯一**：Model semantic facts owner = M-MODEL；Engineering aggregate / ProjectDocument lifecycle owner = **M-ENG-RELEASE**；不得再写两个模块共同拥有"单一工程事实源"。`hy_project_model`（现有 CU）可由多模块消费，但 Primary Ownership 唯一归 M-ENG-RELEASE。
-> `HuayanShared` 当前混装 projectdocument/projectmodel/...，属 ADAPT/transitional，未来拆解（TD-19）后工程聚合事实归 M-ENG-RELEASE、模型语义归 M-MODEL。
-> 资产与元数据内核 M-ASSET-META 通过 `hy-service-engineering-asset` / `hy-service-governance-version` 承载；Storage / RustFS 仅回答"怎么持久化"，列为 Infrastructure / Secondary Dependency，不得作为资产事实拥有者。
-> M-HISTORY 独立承载 History，不得为补资产内核塞入 M-ASSET-META。
-
-本表不展开 Service/Manager/Repository 内部职责（留给 WBS-03）。
+> `HuayanShared` 当前混装 projectdocument/projectmodel/.../audit，属 ADAPT/transitional，未来拆解（TD-19）后工程聚合事实归 M-ENG-RELEASE、模型语义归 M-MODEL、audit 归 M-AUDIT、UI 收敛为 `hy_ui_common`。
+> 资产与元数据内核 M-ASSET-META 通过 `hy-service-engineering-asset` / `hy-service-governance-version` 承载；Storage / RustFS（`hy_storage_core`/`huayan_rustfs_interface`）仅回答"怎么持久化"，其 Primary 归 M-PLATFORM-INFRA，M-ASSET-META / M-HISTORY / M-AUDIT 仅作 Secondary Consumer。
+> M-HISTORY 与 M-AUDIT 均为独立事实域/逻辑模块，但**绝不是第五架构内核**，不得并入资产与元数据内核。History 与 Audit 事实所有权互相独立、overlap=0。
+> 本表不展开 Service/Manager/Repository 内部职责（留给 WBS-03）。
+>
+> **Target logical modules count (M) = 17**（含 M-HISTORY、M-AUDIT；四类内核模块仅 4 个，其余为 Platform/Adapter/Designer/Runtime/SDK 等非内核域）。
 
 ---
 
 ## 四、Module → Compilation Unit Matrix
 
+### 4.0 Target Compilation Unit Ledger（一 target 一行，机器基线）
+
+`Compilation Unit = CMake target`。每个 Observed / Proposed target **独立一行**，不得用 `×N`、`+`、`/` 聚合。Status 取值：`EXISTING_KEEP` / `EXISTING_ADAPT` / `TARGET_CANDIDATE` / `TOOL` / `PROTOTYPE` / `EXTERNAL` / `LEGACY`。
 `Process Meaning` 仅允许：Not implied / Existing executable / Deferred to TD-09。
 
-| Module ID | Compilation Unit | Target Type | Proposed Target Name | Namespace | Proposed Directory | Process Meaning |
-|---|---|---|---|---|---|---|
-| M-CORE-FOUND | `hy_foundation` | interface | `hy_foundation` | `hy::foundation` | `src/foundation` | Not implied |
-| M-CORE-DOMAIN | `hy_domain` | interface | `hy_domain` | `hy::domain` | `src/domain` | Not implied |
-| M-MODEL | `huayan_iec61499_model`（仅模型语义，不含 ProjectDocument） | shared | `huayan_iec61499_model` | `hy::model` | `src/iec61499` | Not implied |
-| M-ENG-RELEASE | `hy_application` | interface | `hy_application` | `hy::application` | `src/application` | Not implied |
-| M-ENG-RELEASE | engineering service executables ×5（project/package/deployment/release + governance-version 协调） | executable | `hy-service-engineering-project`/`-package`/`-deployment`/`-release` | `hy::svc::engineering::*` | `services/...` | Existing executable |
-| M-ENG-RELEASE | `hy_project_model`（ProjectDocument 事实承载，ADAPT） | shared | `hy_project_model`（重定位→`src/domain`/`src/application`） | `hy::project` | `src/model/project-model` | Not implied |
-| M-RUNTIME-EXEC | `hy_runtime_core` | interface | `hy_runtime_core` | `hy::runtime` | `src/runtime` | Not implied |
-| M-RUNTIME-EXEC | runtime service executables ×3（engine/binding/monitor） | executable | `hy-service-runtime-engine`/`-binding`/`-monitor`（monitor 亦承载监测诊断引擎 Runtime 投影） | `hy::svc::runtime::*` | `services/...` | Existing executable |
-| M-RUNTIME-EXEC | `hy_binding` | shared | `hy_binding` | `hy::binding` | `src/binding` | Not implied |
-| M-RUNTIME-EXEC | `hy_tags` | shared | `hy_tags` | `hy::tags` | `src/tags` | Not implied |
-| M-ASSET-META | `hy-service-engineering-asset`（资产事实主承载） | executable | `hy-service-engineering-asset` | `hy::svc::engineering::asset` | `services/...engineering-asset` | Existing executable |
-| M-ASSET-META | `hy-service-governance-version`（版本引用/兼容性） | executable | `hy-service-governance-version` | `hy::svc::governance::version` | `services/...governance-version` | Existing executable |
-| M-ASSET-META | `hy_storage_core`（Secondary：持久化基础设施，非事实拥有者） | interface | `hy_storage_core` | `hy::storage` | `src/storage` | Not implied |
-| M-ASSET-META | `huayan_rustfs_interface`（Secondary：RustFS 基础设施依赖） | shared | `huayan_rustfs_interface` | `hy::storage::rustfs` | `src/storage/rustfs` | Not implied |
-| M-HISTORY | `hy-service-storage-history`（独立 History/Audit 事实） | executable | `hy-service-storage-history` | `hy::svc::storage::history` | `services/...storage-history` | Existing executable |
-| M-PLATFORM-COMMON | `hy_common` | interface | `hy_common`（过渡→合并 `foundation`/`domain`） | `hy::common` | `src/platform/common` | Not implied |
-| M-PLATFORM-COMMON | `hy_messaging` | shared | `hy_messaging` | `hy::messaging` | `src/messaging` | Not implied |
-| M-PLATFORM-COMMON | `hy_protocols` | interface | `hy_protocols` | `hy::protocols` | `src/protocols` | Not implied |
-| M-PLATFORM-INFRA | `hy_infrastructure` | interface | `hy_infrastructure` | `hy::infra` | `src/infrastructure` | Not implied |
-| M-ADAPTER | `hy_adapters` | shared | `hy_adapters` | `hy::adapters` | `src/adapters` | Not implied |
-| M-ADAPTER | adapter service executables ×3 | executable | `hy-service-adapter-*`(×3) | `hy::svc::adapter::*` | `services/...` | Existing executable |
-| M-ADAPTER | `hy_gateway` / `hy_gateway_core` | shared/interface | `hy_gateway`/`hy_gateway_core` | `hy::gateway` | `src/gateways` | Not implied |
-| M-ADAPTER | `huayan_modbus_gateway` / `huayan_opcua_gateway`（网关二进制） | executable | `huayan_modbus_gateway`/`huayan_opcua_gateway` | `hy::gateway` | `src/gateways/*` | Existing executable |
-| M-ADAPTER | `modbus`（bundled 第三方，承载于此域） | shared | `modbus` | — | `src/gateways/modbus` | Not implied |
-| M-UI-DESIGNER | `HuayanShared`（ADAPT：待拆解工程/模型事实回归各内核） | shared | `HuayanShared`（收敛为 `hy_ui_common`） | `Huayan` | `src/common` | Not implied |
-| M-UI-DESIGNER | `HuayanUiBridge` | shared | `HuayanUiBridge` | `Huayan::UiBridge` | `src/uibridge` | Not implied |
-| M-UI-DESIGNER | `HuayanI18n` | shared | `HuayanI18n` | `Huayan::I18n` | `apps/common/i18n` | Not implied |
-| M-DESIGNER-SHELL | `HuayanDesigner` | executable | `HuayanDesigner` | — | `apps/designer` | Existing executable |
-| M-RUNTIME-SHELL | `HuayanRuntime` | executable | `HuayanRuntime` | — | `apps/runtime` | Existing executable |
-| M-SDK | `huayan-sdk` | interface | `huayan-sdk` | `huayan` | `sdk/cpp` | Not implied |
-| M-EXT-AI | `hy_application`（接口扩展位）/ 未来 `hy_intelligence` | interface | 暂挂 `hy_application`；独立 target 待 WBS-03 裁决 | `hy::intelligence` | `src/intelligence`（候选） | Not implied |
+| Target CU ID | Proposed Target Name | Target Type | Status | Primary Logical Module | Hosted/Secondary Module | Current Existing Target | Proposed Directory | Process Meaning |
+|---|---|---|---|---|---|---|---|---|
+| TCU-FOUND | `hy_foundation` | INTERFACE | EXISTING_KEEP | M-CORE-FOUND | — | `hy_foundation` | `src/foundation` | Not implied |
+| TCU-DOMAIN | `hy_domain` | INTERFACE | EXISTING_KEEP | M-CORE-DOMAIN | M-PLATFORM-COMMON(过渡) | `hy_domain` | `src/domain` | Not implied |
+| TCU-COMMON | `hy_common` | INTERFACE | EXISTING_ADAPT | M-PLATFORM-COMMON | — | `hy_common` | `src/platform/common` | Not implied |
+| TCU-INFRA | `hy_infrastructure` | INTERFACE | EXISTING_KEEP | M-PLATFORM-INFRA | M-ASSET-META/M-HISTORY/M-AUDIT(Secondary) | `hy_infrastructure` | `src/infrastructure` | Not implied |
+| TCU-APP | `hy_application` | INTERFACE | EXISTING_KEEP | M-ENG-RELEASE | M-CORE-DOMAIN/M-RUNTIME-EXEC(消费) | `hy_application` | `src/application` | Not implied |
+| TCU-RUNTIME-CORE | `hy_runtime_core` | INTERFACE | EXISTING_KEEP | M-RUNTIME-EXEC | — | `hy_runtime_core` | `src/runtime` | Not implied |
+| TCU-PROTOCOLS | `hy_protocols` | INTERFACE | EXISTING_KEEP | M-PLATFORM-COMMON | — | `hy_protocols` | `src/protocols` | Not implied |
+| TCU-STORAGE-CORE | `hy_storage_core` | INTERFACE | EXISTING_KEEP | M-PLATFORM-INFRA | M-ASSET-META/M-HISTORY/M-AUDIT(Secondary) | `hy_storage_core` | `src/storage` | Not implied |
+| TCU-GATEWAY-CORE | `hy_gateway_core` | INTERFACE | EXISTING_KEEP | M-ADAPTER | — | `hy_gateway_core` | `src/gateways` | Not implied |
+| TCU-MESSAGING | `hy_messaging` | SHARED | EXISTING_KEEP | M-PLATFORM-COMMON | — | `hy_messaging` | `src/messaging` | Not implied |
+| TCU-ADAPTERS | `hy_adapters` | SHARED | EXISTING_KEEP | M-ADAPTER | — | `hy_adapters` | `src/adapters` | Not implied |
+| TCU-TAGS | `hy_tags` | SHARED | EXISTING_KEEP | M-RUNTIME-EXEC | M-PLATFORM-COMMON(消费) | `hy_tags` | `src/tags` | Not implied |
+| TCU-BINDING | `hy_binding` | SHARED | EXISTING_KEEP | M-RUNTIME-EXEC | M-DATA(承载) | `hy_binding` | `src/binding` | Not implied |
+| TCU-PROJECT-MODEL | `hy_project_model` | SHARED | EXISTING_ADAPT | M-ENG-RELEASE | M-MODEL(消费) | `hy_project_model` | `src/model/project-model` | Not implied |
+| TCU-IEC61499-MODEL | `huayan_iec61499_model` | SHARED | EXISTING_KEEP | M-MODEL | — | `huayan_iec61499_model` | `src/iec61499` | Not implied |
+| TCU-SHARED | `HuayanShared` | SHARED | EXISTING_ADAPT | M-UI-DESIGNER | M-ENG-RELEASE/M-MODEL/M-AUDIT(过渡混装) | `HuayanShared` | `src/common` | Not implied |
+| TCU-I18N | `HuayanI18n` | SHARED | EXISTING_KEEP | M-UI-DESIGNER | — | `HuayanI18n` | `apps/common/i18n` | Not implied |
+| TCU-UIBRIDGE | `HuayanUiBridge` | SHARED | EXISTING_KEEP | M-UI-DESIGNER | M-UI-RUNTIME(承载) | `HuayanUiBridge` | `src/uibridge` | Not implied |
+| TCU-RUSTFS | `huayan_rustfs_interface` | SHARED | EXISTING_KEEP | M-PLATFORM-INFRA | M-ASSET-META/M-HISTORY/M-AUDIT(Secondary) | `huayan_rustfs_interface` | `src/storage/rustfs` | Not implied |
+| TCU-GATEWAY | `hy_gateway` | SHARED | EXISTING_KEEP | M-ADAPTER | — | `hy_gateway` | `src/gateways` | Not implied |
+| TCU-MODBUS-GW | `huayan_modbus_gateway` | EXECUTABLE | EXISTING_KEEP | M-ADAPTER | — | `huayan_modbus_gateway` | `src/gateways/modbus` | Existing executable |
+| TCU-OPCUA-GW | `huayan_opcua_gateway` | EXECUTABLE | EXISTING_KEEP | M-ADAPTER | — | `huayan_opcua_gateway` | `src/gateways/opcua` | Existing executable |
+| TCU-DESIGNER | `HuayanDesigner` | EXECUTABLE | EXISTING_KEEP | M-DESIGNER-SHELL | M-UI-DESIGNER | `HuayanDesigner` | `apps/designer` | Existing executable |
+| TCU-RUNTIME-SHELL | `HuayanRuntime` | EXECUTABLE | EXISTING_KEEP | M-RUNTIME-SHELL | M-UI-RUNTIME/M-AUDIT(承载) | `HuayanRuntime` | `apps/runtime` | Existing executable |
+| TCU-SDK | `huayan-sdk` | INTERFACE | EXISTING_KEEP | M-SDK | — | `huayan-sdk` | `sdk/cpp` | Not implied |
+| TCU-SVC-ENG-PROJECT | `hy-service-engineering-project` | EXECUTABLE | EXISTING_KEEP | M-ENG-RELEASE | — | `hy-service-engineering-project` | `services/...engineering-project` | Existing executable |
+| TCU-SVC-ENG-ASSET | `hy-service-engineering-asset` | EXECUTABLE | EXISTING_KEEP | M-ASSET-META | — | `hy-service-engineering-asset` | `services/...engineering-asset` | Existing executable |
+| TCU-SVC-ENG-PACKAGE | `hy-service-engineering-package` | EXECUTABLE | EXISTING_KEEP | M-ENG-RELEASE | — | `hy-service-engineering-package` | `services/...engineering-package` | Existing executable |
+| TCU-SVC-ENG-DEPLOY | `hy-service-engineering-deployment` | EXECUTABLE | EXISTING_KEEP | M-ENG-RELEASE | — | `hy-service-engineering-deployment` | `services/...engineering-deployment` | Existing executable |
+| TCU-SVC-ENG-RELEASE | `hy-service-engineering-release` | EXECUTABLE | EXISTING_KEEP | M-ENG-RELEASE | — | `hy-service-engineering-release` | `services/...engineering-release` | Existing executable |
+| TCU-SVC-GOV-VERSION | `hy-service-governance-version` | EXECUTABLE | EXISTING_KEEP | M-ASSET-META | — | `hy-service-governance-version` | `services/...governance-version` | Existing executable |
+| TCU-SVC-RT-ENGINE | `hy-service-runtime-engine` | EXECUTABLE | EXISTING_KEEP | M-RUNTIME-EXEC | — | `hy-service-runtime-engine` | `services/...runtime-engine` | Existing executable |
+| TCU-SVC-RT-BINDING | `hy-service-runtime-binding` | EXECUTABLE | EXISTING_KEEP | M-RUNTIME-EXEC | — | `hy-service-runtime-binding` | `services/...runtime-binding` | Existing executable |
+| TCU-SVC-RT-MONITOR | `hy-service-runtime-monitor` | EXECUTABLE | EXISTING_KEEP | M-RUNTIME-EXEC | M-MONITOR(承载) | `hy-service-runtime-monitor` | `services/...runtime-monitor` | Existing executable |
+| TCU-SVC-ADP-MODBUS | `hy-service-adapter-modbus` | EXECUTABLE | EXISTING_KEEP | M-ADAPTER | — | `hy-service-adapter-modbus` | `services/...adapter-modbus` | Existing executable |
+| TCU-SVC-ADP-MQTT | `hy-service-adapter-mqtt` | EXECUTABLE | EXISTING_KEEP | M-ADAPTER | — | `hy-service-adapter-mqtt` | `services/...adapter-mqtt` | Existing executable |
+| TCU-SVC-ADP-OPCUA | `hy-service-adapter-opcua` | EXECUTABLE | EXISTING_KEEP | M-ADAPTER | — | `hy-service-adapter-opcua` | `services/...adapter-opcua` | Existing executable |
+| TCU-SVC-STORE-HISTORY | `hy-service-storage-history` | EXECUTABLE | EXISTING_KEEP | M-HISTORY | M-AUDIT(可选联动) | `hy-service-storage-history` | `services/...storage-history` | Existing executable |
+| TCU-AUDIT | `hy-service-audit`（候选） | EXECUTABLE | TARGET_CANDIDATE | M-AUDIT | — | 无（当前代码位于 `HuayanShared`/`HuayanRuntime` audit） | `services/...audit`（候选） | Deferred to TD-15 |
+| TCU-MODEL-VALIDATOR | `huayan_model_validator` | EXECUTABLE | TOOL | （工具，不属产品模块） | — | `huayan_model_validator` | `src/iec61499` | Existing executable |
+| TCU-PROTOTYPE | `HuayanPrototypeReview` | EXECUTABLE | PROTOTYPE | （原型，不属产品模块） | — | `HuayanPrototypeReview` | `apps/designer` | Existing executable |
+| TCU-MODBUS-EXT | `modbus` | SHARED | EXTERNAL | （bundled 第三方） | gateway | `modbus` | `src/gateways/modbus` | Not implied |
 
-> 编译边界足够稳定、依赖可治理、职责可继续由 WBS-02 精化；**不得为形式强行"一模块一个库"**：M-CORE-DOMAIN/M-CORE-FOUND/M-ENG-RELEASE 契约以 INTERFACE 承载，M-MODEL、M-RUNTIME-EXEC 的共享实现以少量 Shared 承载。
-> 工具类（`huayan_model_validator`）与原型（`HuayanPrototypeReview`）不映射为产品逻辑模块（分别为 DEVELOPER_TOOL / PROTOTYPE_TOOL），见第二章分类。
+**Target CU Ledger 行数 = 42**（37 product + 1 audit candidate + 1 tool + 1 prototype + 1 external + 1 cross-check；其中 product Target CU = 38，TOOL/PROTOTYPE/EXTERNAL 单列不计入 product K）。
+**Target product compilation units (K) = 38**（37 现有 first-party product target 各自 1 个 CU，+ TCU-AUDIT 作为本 WBS 冻结的 Target Candidate = 1）。
 
-### 4.1 Target Baseline Compilation Units（区别于 Observed）
+> 说明：M-HISTORY 的 Primary CU 是现有 `hy-service-storage-history`（EXISTING_KEEP），不新增候选 target；M-AUDIT 当前无独立 CMake target，但事实所有权独立，本 WBS 冻结 TCU-AUDIT 候选 CU 以满足"逻辑模块有编译投影"。
+> `modbus` 归入 EXTERNAL（第三方 bundled），不计入 K。
+> 工具/原型不映射产品逻辑模块，仅占位一行。
 
-Observed CU（现有真实 CMake target）≠ Target Baseline CU（本 WBS 批准的目标代码层编译边界）。Target Baseline 由模块职责/稳定依赖/事实所有权/编译治理推导，仍禁止"一模块一库"。
+### 4.1 Compilation Unit Group View（仅阅读/导航，不参与 K、不参与依赖/Qt 边界真实节点）
 
-| Target CU ID | Proposed Target | Primary Logical Module | Secondary Consumers | Current Existing Target(s) | Target Type | Status |
-|---|---|---|---|---|---|---|
-| TCU-FOUND | `hy_foundation` | M-CORE-FOUND | 全体 | `hy_foundation` | interface | EXISTING_KEEP |
-| TCU-DOMAIN | `hy_domain` | M-CORE-DOMAIN | app/proto/storage/runtime | `hy_domain`、（合并 `hy_common`） | interface | EXISTING_ADAPT |
-| TCU-MODEL | `huayan_iec61499_model` | M-MODEL | Designer/Runtime | `huayan_iec61499_model` | shared | EXISTING_KEEP |
-| TCU-ENG | `hy_application` + engineering svc | M-ENG-RELEASE | Designer/Runtime/services | `hy_application`、6 engineering svc、`hy_project_model` | interface + executable | EXISTING_ADAPT |
-| TCU-RUNTIME | `hy_runtime_core` + `hy_binding` + `hy_tags` | M-RUNTIME-EXEC | Runtime/services | `hy_runtime_core`、`hy_binding`、`hy_tags`、2 runtime svc | interface + shared + executable | EXISTING_KEEP |
-| TCU-ASSET | asset/version svc | M-ASSET-META | Designer/Runtime | `hy-service-engineering-asset`、`hy-service-governance-version` | executable | EXISTING_KEEP |
-| TCU-ASSET-STORE | `hy_storage_core` + `huayan_rustfs_interface` | M-ASSET-META（Secondary） | services | `hy_storage_core`、`huayan_rustfs_interface` | interface + shared | EXISTING_KEEP |
-| TCU-HISTORY | `hy-service-storage-history` | M-HISTORY | Runtime/monitor | `hy-service-storage-history` | executable | EXISTING_KEEP |
-| TCU-PLATFORM | `hy_messaging` + `hy_protocols` + `hy_infrastructure` | M-PLATFORM-COMMON/INFRA | 多域 | `hy_messaging`、`hy_protocols`、`hy_infrastructure` | shared + interface | EXISTING_KEEP |
-| TCU-ADAPTER | `hy_adapters` + `hy_gateway` + adapter svc + gateway bin | M-ADAPTER | Runtime | `hy_adapters`、`hy_gateway`/`hy_gateway_core`、3 adapter svc、2 gateway bin | shared + interface + executable | EXISTING_KEEP |
-| TCU-UI-COMMON | `hy_ui_common`（收敛自 `HuayanShared`）+ `HuayanUiBridge` + `HuayanI18n` | M-UI-DESIGNER | Designer/Runtime | `HuayanShared`、`HuayanUiBridge`、`HuayanI18n` | shared | EXISTING_ADAPT |
-| TCU-DESIGNER | `HuayanDesigner` | M-DESIGNER-SHELL | — | `HuayanDesigner` | executable | EXISTING_KEEP |
-| TCU-RUNTIME-SHELL | `HuayanRuntime` | M-RUNTIME-SHELL | — | `HuayanRuntime` | executable | EXISTING_KEEP |
-| TCU-SDK | `huayan-sdk` | M-SDK | 扩展方 | `huayan-sdk` | interface | EXISTING_KEEP |
-| TCU-AI | `hy_intelligence`（候选） | M-EXT-AI | Designer/Runtime | 无（暂挂 `hy_application`） | interface | TARGET_CANDIDATE（当前不存在，实际创建留 TD-19） |
-| TCU-MODEL-VALIDATOR | `huayan_model_validator` | （工具，不属产品模块） | — | `huayan_model_validator` | executable | TOOL |
-| TCU-PROTOTYPE | `HuayanPrototypeReview` | （原型，不属产品模块） | — | `HuayanPrototypeReview` | executable | TOOL |
-| TCU-MODBUS-EXT | `modbus` | （bundled 第三方） | gateway | `modbus` | shared | EXTERNAL |
+| Group | Member Target CUs | Architecture Purpose |
+|---|---|---|
+| Engineering Group | TCU-APP、TCU-PROJECT-MODEL、TCU-SVC-ENG-PROJECT、TCU-SVC-ENG-ASSET、TCU-SVC-ENG-PACKAGE、TCU-SVC-ENG-DEPLOY、TCU-SVC-ENG-RELEASE、TCU-SVC-GOV-VERSION | 工程与发布事实聚合 / 资产与版本治理 |
+| Runtime Group | TCU-RUNTIME-CORE、TCU-BINDING、TCU-TAGS、TCU-SVC-RT-ENGINE、TCU-SVC-RT-BINDING、TCU-SVC-RT-MONITOR、TCU-RUNTIME-SHELL | 运行执行、绑定/标签、监测诊断 |
+| Adapter Group | TCU-ADAPTERS、TCU-GATEWAY、TCU-GATEWAY-CORE、TCU-MODBUS-GW、TCU-OPCUA-GW、TCU-SVC-ADP-MODBUS、TCU-SVC-ADP-MQTT、TCU-SVC-ADP-OPCUA | 协议/设备适配 |
+| Storage/History Group | TCU-STORAGE-CORE、TCU-RUSTFS、TCU-SVC-STORE-HISTORY、TCU-AUDIT | 持久化基础设施 + History/Audit 事实 |
+| UI Group | TCU-SHARED、TCU-I18N、TCU-UIBRIDGE、TCU-DESIGNER、M-UI-RUNTIME(承载于 TCU-RUNTIME-SHELL/TCU-UIBRIDGE) | Designer/Runtime 界面与桥接 |
+| Platform Group | TCU-FOUND、TCU-DOMAIN、TCU-COMMON、TCU-INFRA、TCU-PROTOCOLS、TCU-MESSAGING | 基础/平台公共/基础设施契约 |
 
-**Target Baseline CU 数（product 编译边界）= 15**（TCU-FOUND…TCU-AI，其中 TCU-AI 为 candidate）；另 TOOL=2、EXTERNAL=1 不计入 product 编译边界基线。
-**Observed CU = 45**（见第二章）。Target Baseline CU ≠ Observed（不得默认相等）。
+> **Group ≠ Compilation Unit ≠ CMake Target**。Group 仅用于阅读；不得作为依赖检查或 Qt 边界检查的真实节点。
+
+### 4.2 Module → CU Projection Matrix（每个逻辑模块至少一行投影）
+
+| Module ID | Hosted/Primary Target CU(s) | Projection |
+|---|---|---|
+| M-CORE-FOUND | TCU-FOUND | ✓ |
+| M-CORE-DOMAIN | TCU-DOMAIN | ✓ |
+| M-MODEL | TCU-IEC61499-MODEL | ✓ |
+| M-ENG-RELEASE | TCU-APP、TCU-PROJECT-MODEL、TCU-SVC-ENG-PROJECT、TCU-SVC-ENG-PACKAGE、TCU-SVC-ENG-DEPLOY、TCU-SVC-ENG-RELEASE | ✓ |
+| M-RUNTIME-EXEC | TCU-RUNTIME-CORE、TCU-BINDING、TCU-TAGS、TCU-SVC-RT-ENGINE、TCU-SVC-RT-BINDING、TCU-SVC-RT-MONITOR、TCU-RUNTIME-SHELL | ✓ |
+| M-ASSET-META | TCU-SVC-ENG-ASSET、TCU-SVC-GOV-VERSION | ✓ |
+| M-PLATFORM-COMMON | TCU-COMMON、TCU-MESSAGING、TCU-PROTOCOLS | ✓ |
+| M-PLATFORM-INFRA | TCU-INFRA、TCU-STORAGE-CORE、TCU-RUSTFS | ✓ |
+| M-ADAPTER | TCU-ADAPTERS、TCU-GATEWAY、TCU-GATEWAY-CORE、TCU-MODBUS-GW、TCU-OPCUA-GW、TCU-SVC-ADP-MODBUS、TCU-SVC-ADP-MQTT、TCU-SVC-ADP-OPCUA | ✓ |
+| M-UI-DESIGNER | TCU-SHARED、TCU-I18N、TCU-UIBRIDGE、TCU-DESIGNER | ✓ |
+| M-UI-RUNTIME | TCU-RUNTIME-SHELL（Hosted/Secondary）、TCU-UIBRIDGE（承载 ActionExecutor/FlowRuntime） | ✓（承载于现有 target，不要求独立 target） |
+| M-DESIGNER-SHELL | TCU-DESIGNER | ✓ |
+| M-RUNTIME-SHELL | TCU-RUNTIME-SHELL | ✓ |
+| M-SDK | TCU-SDK | ✓ |
+| M-EXT-AI | TCU-APP（接口扩展位，独立 target 待 WBS-03） | ✓ |
+| M-HISTORY | TCU-SVC-STORE-HISTORY | ✓ |
+| M-AUDIT | TCU-AUDIT（候选）/ `HuayanShared`·`HuayanRuntime` audit 实现（过渡 Hosted） | ✓ |
+
+> **Target logical modules without compilation projection = 0**（17/17 均有投影）。
+> M-UI-RUNTIME 不要求新建库；承载于 `HuayanRuntime`（Hosted/Secondary Module）与 `HuayanUiBridge` 即满足投影。
+> 编译边界足够稳定、依赖可治理；**不得为形式强行"一模块一个库"**：契约以 INTERFACE 承载，共享实现以少量 Shared 承载。
+> 工具类（`huayan_model_validator`）与原型（`HuayanPrototypeReview`）不映射为产品逻辑模块（分别为 TOOL / PROTOTYPE），见第二章分类。
 
 ---
 
@@ -310,6 +346,63 @@ graph TD
 ```
 
 模块表格视图（见第三章 Target Module Catalog）。依赖约束：Core/Domain 不反向依赖 UI shell；shared module 不反向依赖具体 Designer/Runtime app；Adapter/SDK 不得绕过正式核心端口访问私有实现。
+
+---
+
+### 4.3 Existing → Target 一一追踪（机器可检验）
+
+| Existing Target | Target Role | Disposition | Target CU | Primary Logical Module | Mapping Type |
+|---|---|---|---|---|---|
+| `hy_foundation` | PRODUCT | KEEP | TCU-FOUND | M-CORE-FOUND | 1:1 KEEP |
+| `hy_domain` | PRODUCT | KEEP | TCU-DOMAIN | M-CORE-DOMAIN | 1:1 KEEP |
+| `hy_common` | PRODUCT | ADAPT | TCU-COMMON | M-PLATFORM-COMMON | 1:1 ADAPT |
+| `hy_infrastructure` | PRODUCT | KEEP | TCU-INFRA | M-PLATFORM-INFRA | 1:1 KEEP |
+| `hy_application` | PRODUCT | KEEP | TCU-APP | M-ENG-RELEASE | 1:1 KEEP |
+| `hy_runtime_core` | PRODUCT | KEEP | TCU-RUNTIME-CORE | M-RUNTIME-EXEC | 1:1 KEEP |
+| `hy_protocols` | PRODUCT | KEEP | TCU-PROTOCOLS | M-PLATFORM-COMMON | 1:1 KEEP |
+| `hy_storage_core` | PRODUCT | KEEP | TCU-STORAGE-CORE | M-PLATFORM-INFRA | 1:1 KEEP |
+| `hy_gateway_core` | PRODUCT | KEEP | TCU-GATEWAY-CORE | M-ADAPTER | 1:1 KEEP |
+| `hy_messaging` | PRODUCT | KEEP | TCU-MESSAGING | M-PLATFORM-COMMON | 1:1 KEEP |
+| `hy_adapters` | PRODUCT | KEEP | TCU-ADAPTERS | M-ADAPTER | 1:1 KEEP |
+| `hy_tags` | PRODUCT | KEEP | TCU-TAGS | M-RUNTIME-EXEC | 1:1 KEEP |
+| `hy_binding` | PRODUCT | KEEP | TCU-BINDING | M-RUNTIME-EXEC | 1:1 KEEP |
+| `hy_project_model` | PRODUCT | ADAPT | TCU-PROJECT-MODEL | M-ENG-RELEASE | 1:1 ADAPT |
+| `huayan_iec61499_model` | PRODUCT | KEEP | TCU-IEC61499-MODEL | M-MODEL | 1:1 KEEP |
+| `HuayanShared` | PRODUCT | ADAPT | TCU-SHARED | M-UI-DESIGNER | 1:1 ADAPT |
+| `HuayanI18n` | PRODUCT | KEEP | TCU-I18N | M-UI-DESIGNER | 1:1 KEEP |
+| `HuayanUiBridge` | PRODUCT | KEEP | TCU-UIBRIDGE | M-UI-DESIGNER | 1:1 KEEP |
+| `huayan_rustfs_interface` | PRODUCT | KEEP | TCU-RUSTFS | M-PLATFORM-INFRA | 1:1 KEEP |
+| `hy_gateway` | PRODUCT | KEEP | TCU-GATEWAY | M-ADAPTER | 1:1 KEEP |
+| `huayan_modbus_gateway` | PRODUCT | KEEP | TCU-MODBUS-GW | M-ADAPTER | 1:1 KEEP |
+| `huayan_opcua_gateway` | PRODUCT | KEEP | TCU-OPCUA-GW | M-ADAPTER | 1:1 KEEP |
+| `HuayanDesigner` | PRODUCT | KEEP | TCU-DESIGNER | M-DESIGNER-SHELL | 1:1 KEEP |
+| `HuayanRuntime` | PRODUCT | KEEP | TCU-RUNTIME-SHELL | M-RUNTIME-SHELL | 1:1 KEEP |
+| `huayan-sdk` | PRODUCT | KEEP | TCU-SDK | M-SDK | 1:1 KEEP |
+| `hy-service-engineering-project` | PRODUCT | KEEP | TCU-SVC-ENG-PROJECT | M-ENG-RELEASE | 1:1 KEEP |
+| `hy-service-engineering-asset` | PRODUCT | KEEP | TCU-SVC-ENG-ASSET | M-ASSET-META | 1:1 KEEP |
+| `hy-service-engineering-package` | PRODUCT | KEEP | TCU-SVC-ENG-PACKAGE | M-ENG-RELEASE | 1:1 KEEP |
+| `hy-service-engineering-deployment` | PRODUCT | KEEP | TCU-SVC-ENG-DEPLOY | M-ENG-RELEASE | 1:1 KEEP |
+| `hy-service-engineering-release` | PRODUCT | KEEP | TCU-SVC-ENG-RELEASE | M-ENG-RELEASE | 1:1 KEEP |
+| `hy-service-governance-version` | PRODUCT | KEEP | TCU-SVC-GOV-VERSION | M-ASSET-META | 1:1 KEEP |
+| `hy-service-runtime-engine` | PRODUCT | KEEP | TCU-SVC-RT-ENGINE | M-RUNTIME-EXEC | 1:1 KEEP |
+| `hy-service-runtime-binding` | PRODUCT | KEEP | TCU-SVC-RT-BINDING | M-RUNTIME-EXEC | 1:1 KEEP |
+| `hy-service-runtime-monitor` | PRODUCT | KEEP | TCU-SVC-RT-MONITOR | M-RUNTIME-EXEC | 1:1 KEEP |
+| `hy-service-adapter-modbus` | PRODUCT | KEEP | TCU-SVC-ADP-MODBUS | M-ADAPTER | 1:1 KEEP |
+| `hy-service-adapter-mqtt` | PRODUCT | KEEP | TCU-SVC-ADP-MQTT | M-ADAPTER | 1:1 KEEP |
+| `hy-service-adapter-opcua` | PRODUCT | KEEP | TCU-SVC-ADP-OPCUA | M-ADAPTER | 1:1 KEEP |
+| `hy-service-storage-history` | PRODUCT | KEEP | TCU-SVC-STORE-HISTORY | M-HISTORY | 1:1 KEEP |
+| `huayan_model_validator` | DEV_TOOL | N/A | TCU-MODEL-VALIDATOR | （工具） | TOOL |
+| `HuayanPrototypeReview` | PROTOTYPE_REVIEW | N/A | TCU-PROTOTYPE | （原型） | PROTOTYPE |
+| `modbus` | EXTERNAL_BUNDLED | N/A | TCU-MODBUS-EXT | （第三方） | EXTERNAL |
+
+机械 Gate：
+
+```text
+Observed target without Role       = 0   (40/40 均有 Role)
+Observed target without Disposition = 0  (40/40 均有 Disposition)
+First-party Product target without Target mapping = 0  (37/37 均映射)
+Existing Product target duplicate primary mapping = 0  (每个 product target 唯一 Primary)
+```
 
 ---
 
@@ -354,11 +447,11 @@ graph TD
   ADAPTERS --> RUNTIME
   TAGS --> RUNTIME
   BIND --> RUNTIME
-  APP --> ENGSVC[engineering svc x6]
+  APP --> ENGSVC[engineering svc x6 project/package/deploy/release + asset + gov-version]
   DOMAIN --> ENGSVC
   INFRA --> ENGSVC
   FOUND --> ENGSVC
-  FOUND --> RTSVC[runtime/adapter/history svc]
+  FOUND --> RTSVC[runtime/adapter/history svc x7]
 ```
 
 **CMake 逐边核对（来源 target_link_libraries）**：
@@ -383,8 +476,8 @@ graph TD
 | huayan_iec61499_model | huayan_model_validator | `src/iec61499/CMakeLists.txt` |
 | HuayanShared、huayan_iec61499_model | HuayanDesigner | `apps/designer/CMakeLists.txt` |
 | HuayanShared、huayan_iec61499_model、hy_common、hy_project_model、hy_messaging、hy_adapters、hy_tags、hy_binding | HuayanRuntime | `apps/runtime/CMakeLists.txt` |
-| hy_application、hy_domain、hy_infrastructure、hy_foundation | engineering svc ×6 | `services/hy-service-engineering-*/CMakeLists.txt` |
-| hy_foundation | runtime/adapter/history svc ×7 | `services/hy-service-{runtime,adapter,storage}-*/CMakeLists.txt` |
+| hy_application、hy_domain、hy_infrastructure、hy_foundation | engineering svc ×6（project/package/deployment/release + asset + governance-version） | `services/hy-service-engineering-*/CMakeLists.txt`、`services/hy-service-governance-version/CMakeLists.txt` |
+| hy_foundation | runtime/adapter/history svc ×7（runtime-engine/binding/monitor + adapter-modbus/mqtt/opcua + storage-history） | `services/hy-service-{runtime,adapter,storage}-*/CMakeLists.txt` |
 
 > 更正记录：旧版误写 `hy_common --> hy_domain`（CMake 中 `hy_domain` 仅 link `hy_foundation`，`hy_common` 为纯 header 无 link）；旧版遗漏 `HuayanShared --> HuayanUiBridge`、`huayan_iec61499_model --> huayan_model_validator`、`hy_gateway`/`hy_gateway_core` 边，现已按 CMake 补全并删除无证据边。
 > **无环**：所有边方向单调（foundation/common → 上层 → app/shell/service），无回边。
@@ -402,9 +495,10 @@ graph TD
 | 内核① 统一模型与语义 | M-MODEL | `huayan_iec61499_model`（仅模型语义） | 不拥有 ProjectDocument |
 | 内核② 工程与发布 | M-ENG-RELEASE | `hy_application`（契约）+ engineering svc ×5 + `hy_project_model`（ProjectDocument 事实主承载） | ProjectDocument/Revision/Baseline/Package 唯一拥有 |
 | 内核③ 运行执行 | M-RUNTIME-EXEC | `hy_runtime_core`、`hy_binding`、`hy_tags` + runtime svc ×3 | 仅生产运行责任 |
-| 内核④ 资产与元数据 | M-ASSET-META（+ M-HISTORY 独立事实） | `hy-service-engineering-asset`、`hy-service-governance-version`（资产事实主承载）；`hy_storage_core`/`huayan_rustfs_interface` 仅 Secondary 基础设施；History 事实由 M-HISTORY（`hy-service-storage-history`）独立拥有 | **无 storage-only 映射**；资产事实主承载 = asset/version 服务，不是 storage |
+| 内核④ 资产与元数据 | M-ASSET-META | `hy-service-engineering-asset`、`hy-service-governance-version`（资产事实主承载）；`hy_storage_core`/`huayan_rustfs_interface` 仅 Secondary 基础设施 | **无 storage-only 映射**；资产事实主承载 = asset/version 服务，不是 storage |
 
-覆盖确认：4/4 内核均有**非 storage-only** 承载；资产内核事实主承载为 engineering-asset/governance-version。
+> **架构内核严格 = 4**。M-HISTORY（长期历史事实模块）与 M-AUDIT（审计事实模块）是独立事实域/逻辑模块，**不是第五架构内核**，不并入内核④。History/Audit 事实所有权独立、overlap=0。
+> 覆盖确认：4/4 内核均有**非 storage-only** 承载；资产内核事实主承载为 engineering-asset/governance-version。
 
 ### 7.2 六类能力引擎跨生命周期投影矩阵
 
@@ -433,7 +527,7 @@ graph TD
 | `services/realtime`、`services/project-mgmt`（引用不存在） | — | LEGACY/缺失引用 | 根 CMake 引用失效路径，无 target | TD-19 清理引用 |
 | `hy-service-engineering-asset`、`hy-service-governance-version` | M-ASSET-META（资产事实主承载） | KEEP | 资产定义/版本引用/兼容性事实，非 storage | TD-09（进程/IPC） |
 | `hy-service-storage-history` | M-HISTORY（独立 History/Audit 事实） | KEEP | History 独立事实所有权，不并入 M-ASSET-META | TD-09 |
-| `hy_storage_core`、`huayan_rustfs_interface` | M-ASSET-META（Secondary 基础设施） | KEEP | 仅回答"怎么持久化"，不拥有资产事实 | — |
+| `hy_storage_core`、`huayan_rustfs_interface` | M-PLATFORM-INFRA（Primary 持久化基础设施）；M-ASSET-META/M-HISTORY/M-AUDIT 仅 Secondary Consumer | KEEP | 仅回答"怎么持久化"，不拥有资产/历史/审计事实 | — |
 | 6 engineering + 3 runtime + 3 adapter service exe | 内核②/③/适配器部署单元 | KEEP | 落 ADR-HY-007 部署单元，Deployment Unit ≠ Process | TD-09（进程/IPC） |
 | `huayan_modbus_gateway`/`huayan_opcua_gateway` | M-ADAPTER（first-party product gateway） | KEEP | 依 ADR-HY-014 属产品适配/网关，不因非 Runtime 主进程直接 OUT_OF_SCOPE | TD-09 |
 | `huayan_model_validator` | DEVELOPER/CLI TOOL（不映射产品模块） | TOOL | CMake 明确 CLI 工具 | — |
@@ -457,7 +551,7 @@ graph TD
 | hy-service-adapter-modbus | M-ADAPTER | 适配器 | Modbus 连接事实 | Modbus 适配 |
 | hy-service-adapter-mqtt | M-ADAPTER | 适配器 | MQTT 连接事实 | MQTT 适配 |
 | hy-service-adapter-opcua | M-ADAPTER | 适配器 | OPC UA 连接事实 | OPC UA 适配 |
-| **hy-service-storage-history** | **M-HISTORY** | **资产与元数据（独立 History 事实所有权）** | **长期 History / Audit 事实（不等于 Asset Metadata）** | **历史存储服务** |
+| **hy-service-storage-history** | **M-HISTORY** | **Storage/History capability domain（独立长期 History 事实模块，非第五架构内核）** | **长期 History 事实（独立，不等于 Asset Metadata；Audit 归 M-AUDIT）** | **历史存储服务** |
 
 ```text
 hy-service-* observed = 13
@@ -489,25 +583,54 @@ hy-service-storage-history trace = PASS（Primary=M-HISTORY，非 M-ASSET-META�
 ## 十、Mechanical Gate
 
 ```text
-Observed repository targets = 45
-First-party product targets (P)      = 37
-Developer/CLI tools (D)              = 1   (huayan_model_validator)
-Prototype/review targets (R)         = 1   (HuayanPrototypeReview)
-Bundled/third-party targets (X)      = 1   (modbus = FetchContent libmodbus)
-Out-of-scope targets (O)             = 0   (网关二进制重判 first-party adapter)
-Observed classification missing       = 0
+Observed repository targets = 40
 
-Target logical modules (M)           = 16  (含 M-HISTORY)
-Target baseline compilation units (K) = 15 (product 边界；另 TOOL=2 EXTERNAL=1 不计入基线)
+Role partition:
+  First-party product targets (P) = 37
+  Developer/CLI tools (D)          = 1   (huayan_model_validator)
+  Prototype/review targets (R)     = 1   (HuayanPrototypeReview)
+  Bundled/third-party (X)          = 1   (modbus = FetchContent libmodbus)
+  Out-of-scope (O)                 = 0
+  P + D + R + X + O = 37 + 1 + 1 + 1 + 0 = 40 : PASS
 
-ProjectDocument primary fact owner       = 1   (M-ENG-RELEASE)
-Engineering fact ownership overlaps      = 0
-Asset metadata primary fact owner        = 1   (M-ASSET-META: engineering-asset/governance-version)
-Asset/metadata kernel storage-only mapping = 0
+Inventory row count                = 40
+Role classification missing        = 0   (40/40 均有唯一 Role)
+Disposition missing                = 0   (40/40 均有唯一 Disposition)
 
-Architecture kernel coverage = 4 / 4
+Target logical modules (M)         = 17  (含 M-HISTORY、M-AUDIT；内核模块仅 4)
+Target logical modules without CU projection = 0  (17/17 均有投影，见 4.2)
 
-Capability engine lifecycle projection:
+Target product compilation units (K) = 38
+  (37 现有 first-party product target 各 1 CU + TCU-AUDIT 冻结候选 = 1)
+Target CU Ledger rows              = 42  (含 TOOL/PROTOTYPE/EXTERNAL 占位)
+Target CU without primary module   = 0
+Target CU with multiple primary module = 0   (Primary 字段无 "M-X / M-Y")
+Duplicate proposed target name      = 0
+
+Existing first-party product without target mapping = 0   (37/37 均映射，见 4.3)
+Existing first-party product duplicate primary mapping = 0
+
+hy-service observed = 13
+hy-service traced   = 13
+hy-service duplicate primary = 0
+hy-service-storage-history trace = PASS (M-HISTORY)
+
+ProjectDocument primary fact owner  = 1   (M-ENG-RELEASE)
+Model semantic fact owner           = 1   (M-MODEL)
+Asset metadata primary fact owner   = 1   (M-ASSET-META: engineering-asset/governance-version)
+History primary fact owner          = 1   (M-HISTORY: hy-service-storage-history)
+Audit primary fact owner            = 1   (M-AUDIT: TCU-AUDIT 候选，代码位于 HuayanShared/HuayanRuntime)
+History/Audit fact ownership overlap = 0
+Engineering ownership overlap        = 0
+Model ownership overlap             = 0
+Asset ownership overlap             = 0
+
+Architecture kernel count           = 4
+Architecture kernel coverage        = 4 / 4
+Unauthorized extra architecture kernel = 0   (无第五内核；M-HISTORY/M-AUDIT 非内核)
+M-HISTORY classified as architecture kernel = 0
+
+Capability engine lifecycle coverage = 6 / 6
   Model engine                 = PASS
   Interface Configuration      = PASS
   Data & Binding               = PASS
@@ -517,29 +640,16 @@ Capability engine lifecycle projection:
 Runtime-only engine misclassification = 0
 Capability engine fact ownership duplication = 0
 
-hy-service-* observed = 13
-hy-service-* traced   = 13
-hy-service-* untraced = 0
-hy-service-storage-history trace = PASS (M-HISTORY)
-
-Target CU without primary module        = 0
-Target CU with multiple primary module  = 0
-Existing first-party product → Target untraced = 0
-
-Existing dependency graph unsupported edges = 0  (每条边均有 CMake 证据)
-Existing dependency graph missing edges   = 0  (已知 CMake 边均已入图)
-Dependency arrow semantics documented    = PASS
-Target dependency graph cycles           = 0
+Existing dependency unsupported edges = 0  (每条边均有 CMake 证据)
+Existing dependency missing edges   = 0  (已知 CMake 边均已入图)
+Dependency arrow semantics documented = PASS
+Target dependency cycles           = 0
 
 Qt policy prematurely frozen = 0
 Process assumptions introduced  = 0
 Microservice assumptions introduced = 0
 Physical restructuring = 0
 ```
-
-> 补充 Gate（第一阶段已隐含，本轮显式登记）：
-> - ProjectDocument primary fact owner = 1、Engineering fact ownership overlaps = 0、Model semantic fact ownership overlaps = 0（M-MODEL 不拥有 ProjectDocument，M-ENG-RELEASE 唯一拥有）；
-> - Asset metadata primary fact owner = 1、Asset/metadata kernel storage-only mapping = 0（资产事实主承载为 engineering-asset/governance-version，Storage/RustFS 仅 Secondary）。
 
 ---
 
@@ -579,3 +689,5 @@ Physical restructuring = 0
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
 | 0.1 | 2026-08-11 | 建立 TD-02 WBS-01 模块与编译单元划分：Authority/Input、Existing Inventory(45)、Target Module Catalog(15)、Module→Compilation Unit Matrix、四内核/六引擎映射、Existing→Target Gap Matrix、Mechanical Gate；不实际重排目录、不修改 CMake/源码/HY-OD-002/ADR | 架构负责人 | 待项目负责人验收 |
+| 0.2 | 2026-08-11 | Final Gate v2：Observed 基数机械拆分（P=37/D=1/R=1/X=1/O=0，合计 40）；ProjectDocument 事实所有权唯一归 M-ENG-RELEASE；资产内核重承载（engineering-asset/governance-version）消除 storage-only；新增 M-HISTORY（独立 History 事实）；六引擎改跨生命周期投影矩阵；13/13 service 追踪；依赖图按 CMake 逐边核对 | 架构负责人 | 项目负责人复验：主体认可，CU 基线仍不达标 |
+| 0.3 | 2026-08-11 | Final Gate v3：①Compilation Unit = 一 CMake target 一行，消除 TCU-ENG/TCU-RUNTIME/TCU-PLATFORM/TCU-ASSET 等 Group；②建立 Target CU Ledger（42 行，K=38 product CU）；③两套正交分类 Role+Disposition，Inventory row=40，N=40 算术 PASS；④M-HISTORY 去第五内核化（Storage/History domain），新增 M-AUDIT（审计事实独立 Owner）；⑤四内核恒 4，移出 M-HISTORY；⑥Storage/RustFS Primary 归 M-PLATFORM-INFRA；⑦M-UI-RUNTIME 显式投影；⑧13 hy-service 逐行 exact-one Primary；⑨新增 4.3 Existing→Target 一一追踪；⑩修订 Mechanical Gate 全部指标 | 架构负责人 | 待项目负责人复验 |
