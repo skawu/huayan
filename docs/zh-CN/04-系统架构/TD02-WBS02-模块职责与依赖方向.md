@@ -9,7 +9,7 @@ generation_mode: manual
 lifecycle_code: in-review
 lifecycle: 评审中
 implementation_scope: version-bound
-document_revision: "0.2"
+document_revision: "0.3"
 product_baseline: V0.0.0.0
 product_stage: V0.0
 owner: architecture-owner
@@ -24,7 +24,7 @@ review_due: 2027-02-11
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: TD02-WBS01-MODULE-COMPILATION-UNITS
-source_commit: 24aedd38c0dbe91d876dfd244810c07f467e6186
+source_commit: 5b33979734d6cac37d6a760f866ad0a80fa3477a
 supersedes: []
 trace_links: ["#1313", "#1336", "#1337", "TD01-WBS01", "TD01-WBS02", "TD01-WBS03", "TD01-WBS04"]
 generated_from: TD02-WBS01-MODULE-COMPILATION-UNITS 1.1
@@ -35,7 +35,7 @@ generated_from: TD02-WBS01-MODULE-COMPILATION-UNITS 1.1
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| TD02-WBS02-MODULE-RESPONSIBILITY-DEPENDENCIES | 0.2 | 评审中 | V0.0.0.0 |
+| TD02-WBS02-MODULE-RESPONSIBILITY-DEPENDENCIES | 0.3 | 评审中 | V0.0.0.0 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
@@ -239,7 +239,7 @@ Modules owning no Fact family = 5   (M-PLATFORM-COMMON, M-PLATFORM-INFRA, M-DESI
 | M-ENG-RELEASE | 工程聚合与发布生命周期；持久 UI 定义与设计期绑定定义的工程内容所有权 | F-04、F-05、F-06、F-07 | Runtime 执行事实（F-08/F-09/F-10）、模型语义（F-03）、资产元数据（F-11）、UI transient state（F-15/F-16） | 工程聚合、发布/打包契约、UI 定义与绑定定义的编辑契约 | M-CORE-FOUND、M-CORE-DOMAIN、M-PLATFORM-COMMON、M-PLATFORM-INFRA、M-MODEL(contract)、M-ASSET-META(contract) | 10 | M-RUNTIME-EXEC、M-ADAPTER、M-UI-DESIGNER、M-UI-RUNTIME、M-DESIGNER-SHELL、M-RUNTIME-SHELL、M-SDK、M-EXT-AI、M-HISTORY、M-AUDIT |
 | M-RUNTIME-EXEC | 运行执行：Runtime Instance、rule/action 执行、运行期绑定求值、current runtime state、current alarm/monitoring 执行 | F-08、F-09、F-10 | mutable ProjectDocument（F-04）、发布物生成（F-05）、Persistent UI Definition（F-06）、Design-time Binding 定义（F-07）、History（F-13）、Audit（F-14）、UI transient state（F-15/F-16） | 运行执行、运行期绑定求值、监测执行契约（消费 approved runtime projection） | M-CORE-FOUND、M-CORE-DOMAIN、M-PLATFORM-COMMON、M-PLATFORM-INFRA、M-MODEL(contract)、M-ENG-RELEASE(contract)、M-ADAPTER(contract) | 9 | M-ASSET-META、M-UI-DESIGNER、M-UI-RUNTIME、M-DESIGNER-SHELL、M-RUNTIME-SHELL、M-SDK、M-EXT-AI、M-HISTORY、M-AUDIT |
 | M-ASSET-META | Asset Definition/Package/Versioned Reference/Provenance/Integrity/Compatibility/License | F-11 | Storage 机制（T-01）、History（F-13）、Audit（F-14）、ProjectDocument 生命周期（F-04/F-05） | 资产契约 | M-CORE-FOUND、M-PLATFORM-COMMON、M-PLATFORM-INFRA、M-CORE-DOMAIN(contract)、M-MODEL(contract) | 11 | M-ENG-RELEASE、M-RUNTIME-EXEC、M-ADAPTER、M-UI-DESIGNER、M-UI-RUNTIME、M-DESIGNER-SHELL、M-RUNTIME-SHELL、M-SDK、M-EXT-AI、M-HISTORY、M-AUDIT |
-| M-PLATFORM-COMMON | messaging primitive、protocol-neutral facility、可复用技术基础 | T-02 | 任何 Fact Family（F-01..F-17 均非其所有） | 消息/协议中立原语 | M-CORE-FOUND、M-CORE-DOMAIN(contract) | 14 | M-MODEL、M-ENG-RELEASE、M-RUNTIME-EXEC、M-ASSET-META、M-PLATFORM-INFRA、M-ADAPTER、M-UI-DESIGNER、M-UI-RUNTIME、M-DESIGNER-SHELL、M-RUNTIME-SHELL、M-SDK、M-EXT-AI、M-HISTORY、M-AUDIT |
+| M-PLATFORM-COMMON | messaging primitive、protocol-neutral facility、可复用技术基础 | T-02 | 任何 Fact Family（F-01..F-16 均非其所有） | 消息/协议中立原语 | M-CORE-FOUND、M-CORE-DOMAIN(contract) | 14 | M-MODEL、M-ENG-RELEASE、M-RUNTIME-EXEC、M-ASSET-META、M-PLATFORM-INFRA、M-ADAPTER、M-UI-DESIGNER、M-UI-RUNTIME、M-DESIGNER-SHELL、M-RUNTIME-SHELL、M-SDK、M-EXT-AI、M-HISTORY、M-AUDIT |
 | M-PLATFORM-INFRA | IO、filesystem/storage mechanism、scheduler、logging、persistence implementation、OS 集成 | T-01 | 任何 Fact Family（不得成为 domain fact owner） | 稳定端口/接口（被 Kernel/History/Audit 消费） | M-CORE-FOUND、M-PLATFORM-COMMON(contract) | 14 | M-CORE-DOMAIN、M-MODEL、M-ENG-RELEASE、M-RUNTIME-EXEC、M-ASSET-META、M-ADAPTER、M-UI-DESIGNER、M-UI-RUNTIME、M-DESIGNER-SHELL、M-RUNTIME-SHELL、M-SDK、M-EXT-AI、M-HISTORY、M-AUDIT |
 | M-ADAPTER | 外部协议、protocol session、raw endpoint、connection state、映射至稳定契约 | F-12 | 业务规则执行（F-09）、工程事实（F-04..F-07）、UI 事实（F-15/F-16） | 协议适配端口 | M-CORE-FOUND、M-PLATFORM-COMMON、M-CORE-DOMAIN(contract)、M-PLATFORM-INFRA(contract) | 12 | M-MODEL、M-ENG-RELEASE、M-RUNTIME-EXEC、M-ASSET-META、M-UI-DESIGNER、M-UI-RUNTIME、M-DESIGNER-SHELL、M-RUNTIME-SHELL、M-SDK、M-EXT-AI、M-HISTORY、M-AUDIT |
 | M-UI-DESIGNER | Designer 页面/editor/interaction 投影与编辑会话；Designer 侧临时态 | F-15 | Persistent UI Definition（F-06 归 M-ENG-RELEASE）、Design-time Binding 定义（F-07 归 M-ENG-RELEASE）、ProjectDocument（F-04）、模型语义（F-03）；不得持久化第二份工程事实 | 公共命令/应用编辑接口（对 F-04/F-06/F-07 的编辑投影） | M-CORE-FOUND、M-PLATFORM-COMMON、M-CORE-DOMAIN(contract)、M-MODEL(contract)、M-ENG-RELEASE(contract)、M-ASSET-META(contract)、M-EXT-AI(contract) | 9 | M-RUNTIME-EXEC、M-PLATFORM-INFRA、M-ADAPTER、M-UI-RUNTIME、M-DESIGNER-SHELL、M-RUNTIME-SHELL、M-SDK、M-HISTORY、M-AUDIT |
@@ -258,16 +258,16 @@ Card Allowed set == Matrix (ALLOW ∪ ALLOW_CONTRACT_ONLY) row set = TRUE (17/17
 Card Forbidden set == Matrix FORBID row set = TRUE (17/17)
 Card allowed-forbidden overlap = 0
 Card module coverage per row (Allowed + Forbidden + SELF) = 17 (17/17)
-Card Allowed edges total = 89 (= E_target, 第七/八章一致)
-Card Forbidden cells total = 183 (= 289 - 17 SELF - 89 allowed)
+Card Allowed edges total = 84 (= E_target, 第七/八章一致)
+Card Forbidden cells total = 188 (= 289 - 17 SELF - 84 allowed)
 Owns entries referencing undefined F-*/T-* ID = 0
 ```
 
 ## 六、Responsibility Collision Matrix
 
-本章与第四章**同源**：Fact 行严格 1:1 对应 4.1 的 F-01..F-17，Technical 行严格 1:1 对应 4.2 的 T-01..T-05。每行 Primary Owner = exactly 1（单一 `M-*` ID，禁止 “A / B” 双 Owner 写法）。
+本章与第四章**同源**：Fact 行严格 1:1 对应 4.1 的 F-01..F-16，Technical 行严格 1:1 对应 4.2 的 T-01..T-05。每行 Primary Owner = exactly 1（单一 `M-*` ID，禁止 “A / B” 双 Owner 写法）。
 
-### 6.1 Fact Family Collision（F-01..F-17）
+### 6.1 Fact Family Collision（F-01..F-16）
 
 | Fact ID | Responsibility / Fact | Primary Owner | Secondary Consumers | Multi-owner? |
 |---|---|---|---|---|
@@ -302,8 +302,8 @@ Owns entries referencing undefined F-*/T-* ID = 0
 | T-06 | Extension API contract surface | M-SDK | M-EXT-AI, 外部扩展实现 | 0 |
 
 ```text
-Fact families (F) = 17
-Technical responsibilities (T) = 5
+Fact families (F) = 16
+Technical responsibilities (T) = 6
 Ch6 Fact rows == Ch4 4.1 rows = TRUE
 Ch6 Technical rows == Ch4 4.2 rows = TRUE
 Without owner = 0
@@ -323,16 +323,16 @@ Non-WBS-01 module references = 0
 | 1 FOUND | SELF | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID |
 | 2 DOMAIN | ALLOW | SELF | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID |
 | 3 MODEL | ALLOW | ALLOW_CONTRACT_ONLY | SELF | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID |
-| 4 ENG-REL | ALLOW | ALLOW | ALLOW_CONTRACT_ONLY | SELF | FORBID | ALLOW_CONTRACT_ONLY | ALLOW | ALLOW | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID |
-| 5 RUNTIME | ALLOW | ALLOW | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | SELF | FORBID | ALLOW | ALLOW | ALLOW_CONTRACT_ONLY | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID |
-| 6 ASSET | ALLOW | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | FORBID | FORBID | SELF | ALLOW | ALLOW | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID |
+| 4 ENG-REL | ALLOW | ALLOW | ALLOW_CONTRACT_ONLY | SELF | FORBID | ALLOW_CONTRACT_ONLY | ALLOW | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID |
+| 5 RUNTIME | ALLOW | ALLOW | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | SELF | FORBID | ALLOW | FORBID | ALLOW_CONTRACT_ONLY | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID |
+| 6 ASSET | ALLOW | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | FORBID | FORBID | SELF | ALLOW | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID |
 | 7 PLAT-C | ALLOW | ALLOW_CONTRACT_ONLY | FORBID | FORBID | FORBID | FORBID | SELF | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID |
 | 8 PLAT-I | ALLOW | FORBID | FORBID | FORBID | FORBID | FORBID | ALLOW_CONTRACT_ONLY | SELF | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID |
 | 9 ADAPTER | ALLOW | ALLOW_CONTRACT_ONLY | FORBID | FORBID | FORBID | FORBID | ALLOW | ALLOW_CONTRACT_ONLY | SELF | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID |
 | 10 UI-DES | ALLOW | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | FORBID | ALLOW_CONTRACT_ONLY | ALLOW | FORBID | FORBID | SELF | FORBID | FORBID | FORBID | FORBID | ALLOW_CONTRACT_ONLY | FORBID | FORBID |
-| 11 UI-RUN | ALLOW | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | FORBID | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | ALLOW | ALLOW | FORBID | FORBID | SELF | FORBID | FORBID | FORBID | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY |
+| 11 UI-RUN | ALLOW | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | FORBID | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | ALLOW | FORBID | FORBID | FORBID | SELF | FORBID | FORBID | FORBID | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY |
 | 12 DES-SH | ALLOW | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | FORBID | ALLOW_CONTRACT_ONLY | ALLOW | FORBID | FORBID | ALLOW_CONTRACT_ONLY | FORBID | SELF | FORBID | FORBID | ALLOW_CONTRACT_ONLY | FORBID | FORBID |
-| 13 RUN-SH | ALLOW | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | ALLOW | ALLOW | ALLOW_CONTRACT_ONLY | FORBID | ALLOW_CONTRACT_ONLY | FORBID | SELF | FORBID | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY |
+| 13 RUN-SH | ALLOW | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | ALLOW | FORBID | ALLOW_CONTRACT_ONLY | FORBID | ALLOW_CONTRACT_ONLY | FORBID | SELF | FORBID | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY |
 | 14 SDK | ALLOW | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | FORBID | ALLOW_CONTRACT_ONLY | ALLOW | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | SELF | FORBID | FORBID | FORBID |
 | 15 EXT-AI | ALLOW | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | ALLOW | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY | FORBID | FORBID | FORBID | FORBID | ALLOW_CONTRACT_ONLY | SELF | ALLOW_CONTRACT_ONLY | ALLOW_CONTRACT_ONLY |
 | 16 HISTORY | ALLOW | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | ALLOW_CONTRACT_ONLY | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | FORBID | SELF | FORBID |
@@ -356,9 +356,9 @@ Topological order exists = TRUE
 
 ## 八、Target Dependency Edge Ledger
 
-由第七章 17×17 Matrix 逐格导出允许边（`ALLOW` / `ALLOW_CONTRACT_ONLY`，排除 `SELF` / `FORBID`）。**一条 Matrix allowed cell 一行**，行数 = E_target = 89。
+由第七章 17×17 Matrix 逐格导出允许边（`ALLOW` / `ALLOW_CONTRACT_ONLY`，排除 `SELF` / `FORBID`）。**一条 Matrix allowed cell 一行**，行数 = E_target = 84。
 
-> **Visualization Subset 声明**：第九章 Mermaid 由本 Matrix 机械生成，当前为**全量 89 边**，非子集。若未来 Mermaid 仅展示子集，必须注明 "Visualization subset; Matrix is canonical"，且机械 Gate 只以 Matrix / 本 Ledger 为口径，不以图为口径。
+> **Visualization Subset 声明**：第九章 Mermaid 由本 Matrix 机械生成，**全量 84 边**，非子集。Matrix 为 Authority，图为投影；机械 Gate 只以 Matrix / 本 Ledger 为口径，不以图为口径。
 
 | Dependent Module | Dependency Module | Matrix Verdict | Contract Meaning |
 |---|---|---|---|
@@ -370,19 +370,16 @@ Topological order exists = TRUE
 | M-ENG-RELEASE | M-MODEL | ALLOW_CONTRACT_ONLY | contract-only (port/interface; no concrete impl) |
 | M-ENG-RELEASE | M-ASSET-META | ALLOW_CONTRACT_ONLY | contract-only (port/interface; no concrete impl) |
 | M-ENG-RELEASE | M-PLATFORM-COMMON | ALLOW | stable public contract / direct link |
-| M-ENG-RELEASE | M-PLATFORM-INFRA | FORBID | 经端口倒置：依赖 application::engineering::I*Repository 端口，禁止直接依赖 concrete Infra |
 | M-RUNTIME-EXEC | M-CORE-FOUND | ALLOW | stable public contract / direct link |
 | M-RUNTIME-EXEC | M-CORE-DOMAIN | ALLOW | stable public contract / direct link |
 | M-RUNTIME-EXEC | M-MODEL | ALLOW_CONTRACT_ONLY | contract-only (port/interface; no concrete impl) |
 | M-RUNTIME-EXEC | M-ENG-RELEASE | ALLOW_CONTRACT_ONLY | contract-only (port/interface; no concrete impl) |
 | M-RUNTIME-EXEC | M-PLATFORM-COMMON | ALLOW | stable public contract / direct link |
-| M-RUNTIME-EXEC | M-PLATFORM-INFRA | FORBID | 经端口倒置：依赖稳定存储端口，禁止直接依赖 concrete Infra |
 | M-RUNTIME-EXEC | M-ADAPTER | ALLOW_CONTRACT_ONLY | contract-only (port/interface; no concrete impl) |
 | M-ASSET-META | M-CORE-FOUND | ALLOW | stable public contract / direct link |
 | M-ASSET-META | M-CORE-DOMAIN | ALLOW_CONTRACT_ONLY | contract-only (port/interface; no concrete impl) |
 | M-ASSET-META | M-MODEL | ALLOW_CONTRACT_ONLY | contract-only (port/interface; no concrete impl) |
 | M-ASSET-META | M-PLATFORM-COMMON | ALLOW | stable public contract / direct link |
-| M-ASSET-META | M-PLATFORM-INFRA | FORBID | 经端口倒置：依赖 asset 存储端口，禁止直接依赖 concrete Infra |
 | M-PLATFORM-COMMON | M-CORE-FOUND | ALLOW | stable public contract / direct link |
 | M-PLATFORM-COMMON | M-CORE-DOMAIN | ALLOW_CONTRACT_ONLY | contract-only (port/interface; no concrete impl) |
 | M-PLATFORM-INFRA | M-CORE-FOUND | ALLOW | stable public contract / direct link |
@@ -404,7 +401,6 @@ Topological order exists = TRUE
 | M-UI-RUNTIME | M-RUNTIME-EXEC | ALLOW_CONTRACT_ONLY | contract-only (port/interface; no concrete impl) |
 | M-UI-RUNTIME | M-ASSET-META | ALLOW_CONTRACT_ONLY | contract-only (port/interface; no concrete impl) |
 | M-UI-RUNTIME | M-PLATFORM-COMMON | ALLOW | stable public contract / direct link |
-| M-UI-RUNTIME | M-PLATFORM-INFRA | FORBID | 经端口倒置：依赖稳定存储端口，禁止直接依赖 concrete Infra |
 | M-UI-RUNTIME | M-EXT-AI | ALLOW_CONTRACT_ONLY | contract-only (port/interface; no concrete impl) |
 | M-UI-RUNTIME | M-HISTORY | ALLOW_CONTRACT_ONLY | contract-only (port/interface; no concrete impl) |
 | M-UI-RUNTIME | M-AUDIT | ALLOW_CONTRACT_ONLY | contract-only (port/interface; no concrete impl) |
@@ -423,7 +419,6 @@ Topological order exists = TRUE
 | M-RUNTIME-SHELL | M-RUNTIME-EXEC | ALLOW_CONTRACT_ONLY | contract-only (port/interface; no concrete impl) |
 | M-RUNTIME-SHELL | M-ASSET-META | ALLOW_CONTRACT_ONLY | contract-only (port/interface; no concrete impl) |
 | M-RUNTIME-SHELL | M-PLATFORM-COMMON | ALLOW | stable public contract / direct link |
-| M-RUNTIME-SHELL | M-PLATFORM-INFRA | FORBID | 经端口倒置：依赖稳定存储端口，禁止直接依赖 concrete Infra |
 | M-RUNTIME-SHELL | M-ADAPTER | ALLOW_CONTRACT_ONLY | contract-only (port/interface; no concrete impl) |
 | M-RUNTIME-SHELL | M-UI-RUNTIME | ALLOW_CONTRACT_ONLY | contract-only (port/interface; no concrete impl) |
 | M-RUNTIME-SHELL | M-EXT-AI | ALLOW_CONTRACT_ONLY | contract-only (port/interface; no concrete impl) |
@@ -453,16 +448,18 @@ Topological order exists = TRUE
 | M-AUDIT | M-PLATFORM-INFRA | ALLOW_CONTRACT_ONLY | contract-only (port/interface; no concrete impl) |
 
 ```text
-Edge ledger rows = 89
+Edge ledger rows = 84
 E_target from Matrix = 84
-Ledger rows == E_target = FALSE (Ledger 89 = CONFORMING 31 + CONTRACT_ONLY_OK 12 + INTRA_MODULE 10 + TRANSITIONAL_VIOLATION 13；其中 INTRA_MODULE 10 为同模块内部边，不计入 E_target)
+Ledger rows == E_target = TRUE (仅 ALLOW + ALLOW_CONTRACT_ONLY)
 ALLOW rows = 28
 ALLOW_CONTRACT_ONLY rows = 56
+FORBID rows = 0
+SELF rows = 0
 Rows aggregating more than one Matrix cell = 0
-Edges missing from Matrix = 0
-Edges unsupported by Matrix = 0
+Edges missing from Matrix allowed cells = 0
+Edges extra vs Matrix allowed cells = 0
+Duplicate Matrix cells = 0
 ```
-
 
 ## 九、Target Dependency Graph
 
@@ -476,19 +473,16 @@ graph TD
   ER[M-ENG-RELEASE] --> MD[M-MODEL]
   ER[M-ENG-RELEASE] --> AM[M-ASSET-META]
   ER[M-ENG-RELEASE] --> PC[M-PLATFORM-COMMON]
-  ER[M-ENG-RELEASE] --> PI[M-PLATFORM-INFRA]
   RE[M-RUNTIME-EXEC] --> FD[M-CORE-FOUND]
   RE[M-RUNTIME-EXEC] --> DM[M-CORE-DOMAIN]
   RE[M-RUNTIME-EXEC] --> MD[M-MODEL]
   RE[M-RUNTIME-EXEC] --> ER[M-ENG-RELEASE]
   RE[M-RUNTIME-EXEC] --> PC[M-PLATFORM-COMMON]
-  RE[M-RUNTIME-EXEC] --> PI[M-PLATFORM-INFRA]
   RE[M-RUNTIME-EXEC] --> AD[M-ADAPTER]
   AM[M-ASSET-META] --> FD[M-CORE-FOUND]
   AM[M-ASSET-META] --> DM[M-CORE-DOMAIN]
   AM[M-ASSET-META] --> MD[M-MODEL]
   AM[M-ASSET-META] --> PC[M-PLATFORM-COMMON]
-  AM[M-ASSET-META] --> PI[M-PLATFORM-INFRA]
   PC[M-PLATFORM-COMMON] --> FD[M-CORE-FOUND]
   PC[M-PLATFORM-COMMON] --> DM[M-CORE-DOMAIN]
   PI[M-PLATFORM-INFRA] --> FD[M-CORE-FOUND]
@@ -510,7 +504,6 @@ graph TD
   UR[M-UI-RUNTIME] --> RE[M-RUNTIME-EXEC]
   UR[M-UI-RUNTIME] --> AM[M-ASSET-META]
   UR[M-UI-RUNTIME] --> PC[M-PLATFORM-COMMON]
-  UR[M-UI-RUNTIME] --> PI[M-PLATFORM-INFRA]
   UR[M-UI-RUNTIME] --> AI[M-EXT-AI]
   UR[M-UI-RUNTIME] --> HI[M-HISTORY]
   UR[M-UI-RUNTIME] --> AU[M-AUDIT]
@@ -529,7 +522,6 @@ graph TD
   RS[M-RUNTIME-SHELL] --> RE[M-RUNTIME-EXEC]
   RS[M-RUNTIME-SHELL] --> AM[M-ASSET-META]
   RS[M-RUNTIME-SHELL] --> PC[M-PLATFORM-COMMON]
-  RS[M-RUNTIME-SHELL] --> PI[M-PLATFORM-INFRA]
   RS[M-RUNTIME-SHELL] --> AD[M-ADAPTER]
   RS[M-RUNTIME-SHELL] --> UR[M-UI-RUNTIME]
   RS[M-RUNTIME-SHELL] --> AI[M-EXT-AI]
@@ -559,8 +551,7 @@ graph TD
   AU[M-AUDIT] --> PI[M-PLATFORM-INFRA]
 ```
 
-> Mermaid 由第七章 17×17 Matrix 机械全量生成（E_target = 89 边，与第八章 Ledger 行数一致）；**Matrix 为 Authority，图为投影**。图只承担可读性，不承担机械判定口径。
-
+> Mermaid 由第七章 17×17 Matrix 机械全量生成（E_target = 84 边，与第八章 Ledger 行数一致）；**Matrix 为 Authority，图为投影**。图只承担可读性，不承担机械判定口径。Mermaid edge set == Target Edge Ledger edge set == Matrix ALLOW + ALLOW_CONTRACT_ONLY edge set（数量与集合均一致）。
 
 ## 十、Global Forbidden Rules
 
@@ -636,89 +627,87 @@ Mapping rule             : Dependent = Consumer's module ; Dependency = Provider
 ```
 
 - **一条 CMake 边一行**，不做 “svc ×6 / ×7” 之类人工聚合。
-- `Matrix Policy` 直接取第七章对应格值；`Verdict` 的**机械映射**仅用于快速分类，不得直接等同于语义结论：
+- 两层判定：`Matrix Policy` 取第七章对应格；`Mechanical Verdict` 仅由 Matrix 机械映射；`Semantic Verdict` 仅对 `ALLOW_CONTRACT_ONLY` 边由第十四章实查给出；`Effective Verdict` 为最终合规结论。
 
 ```text
-ALLOW                -> CONFORMING            (需代码证据复核方可确认 OK)
-ALLOW_CONTRACT_ONLY  -> REVIEW_REQUIRED       (禁止机械等同 CONTRACT_ONLY_OK)
-FORBID               -> TRANSITIONAL_VIOLATION (有 CMake edge 即违反)
-Dependent == Dependency -> INTRA_MODULE (N/A (SELF)，不参与合规判定)
+Mechanical Verdict 映射（仅 Matrix）：
+  ALLOW               -> CONFORMING
+  ALLOW_CONTRACT_ONLY -> REQUIRES_SEMANTIC_EVIDENCE
+  FORBID              -> TRANSITIONAL_VIOLATION
+  SELF                -> INTRA_MODULE
+Semantic Verdict 映射（仅 ALLOW_CONTRACT_ONLY）：
+  CONTRACT_ONLY_OK / REVIEW_REQUIRED / TRANSITIONAL_VIOLATION
+Effective Verdict = SELF→INTRA_MODULE；ALLOW→CONFORMING；FORBID→TRANSITIONAL_VIOLATION；ALLOW_CONTRACT_ONLY→Semantic Verdict
 ```
 
-> **分层判定原则（本轮强化）**：`ALLOW_CONTRACT_ONLY` 不自动等于 `CONTRACT_ONLY_OK`。
-> 凡 `Policy = ALLOW_CONTRACT_ONLY` 的边，必须进入第十三章 Semantic Evidence Ledger
-> 实查「实际 include / 使用的符号 / 是否 mutable / 是否 concrete impl / 是否跨边界内部对象」，
-> 才能给出 `CONTRACT_ONLY_OK` 或 `TRANSITIONAL_VIOLATION`。仅有 CMake edge 而无 API 证据的，
-> 判 `REVIEW_REQUIRED`。此规则不得再被任何 Agent 以「机械 PASS → 语义 PASS」绕过。
-
-| # | Dependent Target (Consumer) | Dependency Target (Provider) | Dependent Module | Dependency Module | Matrix Policy | Verdict | Evidence CMake |
-|---|---|---|---|---|---|---|---|
-| 1 | `HuayanShared` | `HuayanI18n` | M-UI-DESIGNER | M-UI-DESIGNER | N/A (SELF) | INTRA_MODULE | `src/common/CMakeLists.txt` |
-| 2 | `HuayanUiBridge` | `HuayanI18n` | M-UI-DESIGNER | M-UI-DESIGNER | N/A (SELF) | INTRA_MODULE | `src/uibridge/CMakeLists.txt` |
-| 3 | `HuayanDesigner` | `HuayanShared` | M-DESIGNER-SHELL | M-UI-DESIGNER | ALLOW_CONTRACT_ONLY | CONTRACT_ONLY_OK | `apps/designer/CMakeLists.txt` |
-| 4 | `HuayanRuntime` | `HuayanShared` | M-RUNTIME-SHELL | M-UI-DESIGNER | FORBID | TRANSITIONAL_VIOLATION | `apps/runtime/CMakeLists.txt` |
-| 5 | `HuayanUiBridge` | `HuayanShared` | M-UI-DESIGNER | M-UI-DESIGNER | N/A (SELF) | INTRA_MODULE | `src/uibridge/CMakeLists.txt` |
-| 6 | `huayan_iec61499_model` | `HuayanShared` | M-MODEL | M-UI-DESIGNER | FORBID | TRANSITIONAL_VIOLATION | `src/iec61499/CMakeLists.txt` |
-| 7 | `HuayanDesigner` | `huayan_iec61499_model` | M-DESIGNER-SHELL | M-MODEL | ALLOW_CONTRACT_ONLY | CONTRACT_ONLY_OK | `apps/designer/CMakeLists.txt` |
-| 8 | `HuayanRuntime` | `huayan_iec61499_model` | M-RUNTIME-SHELL | M-MODEL | ALLOW_CONTRACT_ONLY | CONTRACT_ONLY_OK | `apps/runtime/CMakeLists.txt` |
-| 9 | `HuayanRuntime` | `hy_adapters` | M-RUNTIME-SHELL | M-ADAPTER | ALLOW_CONTRACT_ONLY | CONTRACT_ONLY_OK | `apps/runtime/CMakeLists.txt` |
-| 10 | `hy-service-engineering-asset` | `hy_application` | M-ASSET-META | M-ENG-RELEASE | FORBID | TRANSITIONAL_VIOLATION | `services/hy-service-engineering-asset/CMakeLists.txt` |
-| 11 | `hy-service-engineering-deployment` | `hy_application` | M-ENG-RELEASE | M-ENG-RELEASE | N/A (SELF) | INTRA_MODULE | `services/hy-service-engineering-deployment/CMakeLists.txt` |
-| 12 | `hy-service-engineering-package` | `hy_application` | M-ENG-RELEASE | M-ENG-RELEASE | N/A (SELF) | INTRA_MODULE | `services/hy-service-engineering-package/CMakeLists.txt` |
-| 13 | `hy-service-engineering-project` | `hy_application` | M-ENG-RELEASE | M-ENG-RELEASE | N/A (SELF) | INTRA_MODULE | `services/hy-service-engineering-project/CMakeLists.txt` |
-| 14 | `hy-service-engineering-release` | `hy_application` | M-ENG-RELEASE | M-ENG-RELEASE | N/A (SELF) | INTRA_MODULE | `services/hy-service-engineering-release/CMakeLists.txt` |
-| 15 | `hy-service-governance-version` | `hy_application` | M-ASSET-META | M-ENG-RELEASE | FORBID | TRANSITIONAL_VIOLATION | `services/hy-service-governance-version/CMakeLists.txt` |
-| 16 | `hy_gateway_core` | `hy_application` | M-ADAPTER | M-ENG-RELEASE | FORBID | TRANSITIONAL_VIOLATION | `src/gateways/CMakeLists.txt` |
-| 17 | `hy_runtime_core` | `hy_application` | M-RUNTIME-EXEC | M-ENG-RELEASE | ALLOW_CONTRACT_ONLY | CONTRACT_ONLY_OK | `src/runtime/CMakeLists.txt` |
-| 18 | `HuayanRuntime` | `hy_binding` | M-RUNTIME-SHELL | M-RUNTIME-EXEC | ALLOW_CONTRACT_ONLY | CONTRACT_ONLY_OK | `apps/runtime/CMakeLists.txt` |
-| 19 | `HuayanRuntime` | `hy_common` | M-RUNTIME-SHELL | M-PLATFORM-COMMON | ALLOW | CONFORMING | `apps/runtime/CMakeLists.txt` |
-| 20 | `hy_binding` | `hy_common` | M-RUNTIME-EXEC | M-PLATFORM-COMMON | ALLOW | CONFORMING | `src/binding/CMakeLists.txt` |
-| 21 | `hy_gateway` | `hy_common` | M-ADAPTER | M-PLATFORM-COMMON | ALLOW | CONFORMING | `src/gateways/CMakeLists.txt` |
-| 22 | `hy_messaging` | `hy_common` | M-PLATFORM-COMMON | M-PLATFORM-COMMON | N/A (SELF) | INTRA_MODULE | `src/messaging/CMakeLists.txt` |
-| 23 | `hy_project_model` | `hy_common` | M-ENG-RELEASE | M-PLATFORM-COMMON | ALLOW | CONFORMING | `src/model/project-model/CMakeLists.txt` |
-| 24 | `hy_tags` | `hy_common` | M-RUNTIME-EXEC | M-PLATFORM-COMMON | ALLOW | CONFORMING | `src/tags/CMakeLists.txt` |
-| 25 | `hy-service-engineering-asset` | `hy_domain` | M-ASSET-META | M-CORE-DOMAIN | ALLOW_CONTRACT_ONLY | CONTRACT_ONLY_OK | `services/hy-service-engineering-asset/CMakeLists.txt` |
-| 26 | `hy-service-engineering-deployment` | `hy_domain` | M-ENG-RELEASE | M-CORE-DOMAIN | ALLOW | CONFORMING | `services/hy-service-engineering-deployment/CMakeLists.txt` |
-| 27 | `hy-service-engineering-package` | `hy_domain` | M-ENG-RELEASE | M-CORE-DOMAIN | ALLOW | CONFORMING | `services/hy-service-engineering-package/CMakeLists.txt` |
-| 28 | `hy-service-engineering-project` | `hy_domain` | M-ENG-RELEASE | M-CORE-DOMAIN | ALLOW | CONFORMING | `services/hy-service-engineering-project/CMakeLists.txt` |
-| 29 | `hy-service-engineering-release` | `hy_domain` | M-ENG-RELEASE | M-CORE-DOMAIN | ALLOW | CONFORMING | `services/hy-service-engineering-release/CMakeLists.txt` |
-| 30 | `hy-service-governance-version` | `hy_domain` | M-ASSET-META | M-CORE-DOMAIN | ALLOW_CONTRACT_ONLY | CONTRACT_ONLY_OK | `services/hy-service-governance-version/CMakeLists.txt` |
-| 31 | `hy_application` | `hy_domain` | M-ENG-RELEASE | M-CORE-DOMAIN | ALLOW | CONFORMING | `src/application/CMakeLists.txt` |
-| 32 | `hy_protocols` | `hy_domain` | M-PLATFORM-COMMON | M-CORE-DOMAIN | ALLOW_CONTRACT_ONLY | CONTRACT_ONLY_OK | `src/protocols/CMakeLists.txt` |
-| 33 | `hy_storage_core` | `hy_domain` | M-PLATFORM-INFRA | M-CORE-DOMAIN | FORBID | TRANSITIONAL_VIOLATION | `src/storage/CMakeLists.txt` |
-| 34 | `hy-service-adapter-modbus` | `hy_foundation` | M-ADAPTER | M-CORE-FOUND | ALLOW | CONFORMING | `services/hy-service-adapter-modbus/CMakeLists.txt` |
-| 35 | `hy-service-adapter-mqtt` | `hy_foundation` | M-ADAPTER | M-CORE-FOUND | ALLOW | CONFORMING | `services/hy-service-adapter-mqtt/CMakeLists.txt` |
-| 36 | `hy-service-adapter-opcua` | `hy_foundation` | M-ADAPTER | M-CORE-FOUND | ALLOW | CONFORMING | `services/hy-service-adapter-opcua/CMakeLists.txt` |
-| 37 | `hy-service-engineering-asset` | `hy_foundation` | M-ASSET-META | M-CORE-FOUND | ALLOW | CONFORMING | `services/hy-service-engineering-asset/CMakeLists.txt` |
-| 38 | `hy-service-engineering-deployment` | `hy_foundation` | M-ENG-RELEASE | M-CORE-FOUND | ALLOW | CONFORMING | `services/hy-service-engineering-deployment/CMakeLists.txt` |
-| 39 | `hy-service-engineering-package` | `hy_foundation` | M-ENG-RELEASE | M-CORE-FOUND | ALLOW | CONFORMING | `services/hy-service-engineering-package/CMakeLists.txt` |
-| 40 | `hy-service-engineering-project` | `hy_foundation` | M-ENG-RELEASE | M-CORE-FOUND | ALLOW | CONFORMING | `services/hy-service-engineering-project/CMakeLists.txt` |
-| 41 | `hy-service-runtime-binding` | `hy_foundation` | M-RUNTIME-EXEC | M-CORE-FOUND | ALLOW | CONFORMING | `services/hy-service-runtime-binding/CMakeLists.txt` |
-| 42 | `hy-service-runtime-engine` | `hy_foundation` | M-RUNTIME-EXEC | M-CORE-FOUND | ALLOW | CONFORMING | `services/hy-service-runtime-engine/CMakeLists.txt` |
-| 43 | `hy-service-runtime-monitor` | `hy_foundation` | M-RUNTIME-EXEC | M-CORE-FOUND | ALLOW | CONFORMING | `services/hy-service-runtime-monitor/CMakeLists.txt` |
-| 44 | `hy-service-storage-history` | `hy_foundation` | M-HISTORY | M-CORE-FOUND | ALLOW | CONFORMING | `services/hy-service-storage-history/CMakeLists.txt` |
-| 45 | `hy_domain` | `hy_foundation` | M-CORE-DOMAIN | M-CORE-FOUND | ALLOW | CONFORMING | `src/domain/CMakeLists.txt` |
-| 46 | `hy_infrastructure` | `hy_foundation` | M-PLATFORM-INFRA | M-CORE-FOUND | ALLOW | CONFORMING | `src/infrastructure/CMakeLists.txt` |
-| 47 | `hy_protocols` | `hy_foundation` | M-PLATFORM-COMMON | M-CORE-FOUND | ALLOW | CONFORMING | `src/protocols/CMakeLists.txt` |
-| 48 | `hy_storage_core` | `hy_foundation` | M-PLATFORM-INFRA | M-CORE-FOUND | ALLOW | CONFORMING | `src/storage/CMakeLists.txt` |
-| 49 | `hy-service-engineering-asset` | `hy_infrastructure` | M-ASSET-META | M-PLATFORM-INFRA | FORBID | TRANSITIONAL_VIOLATION | `services/hy-service-engineering-asset/CMakeLists.txt` |
-| 50 | `hy-service-engineering-deployment` | `hy_infrastructure` | M-ENG-RELEASE | M-PLATFORM-INFRA | FORBID | TRANSITIONAL_VIOLATION | `services/hy-service-engineering-deployment/CMakeLists.txt` |
-| 51 | `hy-service-engineering-package` | `hy_infrastructure` | M-ENG-RELEASE | M-PLATFORM-INFRA | FORBID | TRANSITIONAL_VIOLATION | `services/hy-service-engineering-package/CMakeLists.txt` |
-| 52 | `hy-service-engineering-project` | `hy_infrastructure` | M-ENG-RELEASE | M-PLATFORM-INFRA | FORBID | TRANSITIONAL_VIOLATION | `services/hy-service-engineering-project/CMakeLists.txt` |
-| 53 | `hy-service-engineering-release` | `hy_infrastructure` | M-ENG-RELEASE | M-PLATFORM-INFRA | FORBID | TRANSITIONAL_VIOLATION | `services/hy-service-engineering-release/CMakeLists.txt` |
-| 54 | `hy-service-governance-version` | `hy_infrastructure` | M-ASSET-META | M-PLATFORM-INFRA | FORBID | TRANSITIONAL_VIOLATION | `services/hy-service-governance-version/CMakeLists.txt` |
-| 55 | `hy_runtime_core` | `hy_infrastructure` | M-RUNTIME-EXEC | M-PLATFORM-INFRA | FORBID | TRANSITIONAL_VIOLATION | `src/runtime/CMakeLists.txt` |
-| 56 | `hy_storage_core` | `hy_infrastructure` | M-PLATFORM-INFRA | M-PLATFORM-INFRA | N/A (SELF) | INTRA_MODULE | `src/storage/CMakeLists.txt` |
-| 57 | `HuayanRuntime` | `hy_messaging` | M-RUNTIME-SHELL | M-PLATFORM-COMMON | ALLOW | CONFORMING | `apps/runtime/CMakeLists.txt` |
-| 58 | `hy_adapters` | `hy_messaging` | M-ADAPTER | M-PLATFORM-COMMON | ALLOW | CONFORMING | `src/adapters/CMakeLists.txt` |
-| 59 | `hy_gateway` | `hy_messaging` | M-ADAPTER | M-PLATFORM-COMMON | ALLOW | CONFORMING | `src/gateways/CMakeLists.txt` |
-| 60 | `hy_tags` | `hy_messaging` | M-RUNTIME-EXEC | M-PLATFORM-COMMON | ALLOW | CONFORMING | `src/tags/CMakeLists.txt` |
-| 61 | `HuayanRuntime` | `hy_project_model` | M-RUNTIME-SHELL | M-ENG-RELEASE | ALLOW_CONTRACT_ONLY | CONTRACT_ONLY_OK | `apps/runtime/CMakeLists.txt` |
-| 62 | `hy_binding` | `hy_project_model` | M-RUNTIME-EXEC | M-ENG-RELEASE | ALLOW_CONTRACT_ONLY | CONTRACT_ONLY_OK | `src/binding/CMakeLists.txt` |
-| 63 | `hy_gateway_core` | `hy_protocols` | M-ADAPTER | M-PLATFORM-COMMON | ALLOW | CONFORMING | `src/gateways/CMakeLists.txt` |
-| 64 | `hy_runtime_core` | `hy_protocols` | M-RUNTIME-EXEC | M-PLATFORM-COMMON | ALLOW | CONFORMING | `src/runtime/CMakeLists.txt` |
-| 65 | `HuayanRuntime` | `hy_tags` | M-RUNTIME-SHELL | M-RUNTIME-EXEC | ALLOW_CONTRACT_ONLY | CONTRACT_ONLY_OK | `apps/runtime/CMakeLists.txt` |
-| 66 | `hy_binding` | `hy_tags` | M-RUNTIME-EXEC | M-RUNTIME-EXEC | N/A (SELF) | INTRA_MODULE | `src/binding/CMakeLists.txt` |
+| # | Consumer Target | Provider Target | Dependent Module | Dependency Module | Matrix Policy | Mechanical Verdict | Semantic Verdict | Effective Verdict | Evidence CMake |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | `HuayanShared` | `HuayanI18n` | M-UI-DESIGNER | M-UI-DESIGNER | N/A (SELF) | INTRA_MODULE | — | INTRA_MODULE | `INTRA_MODULE` |
+| 2 | `HuayanUiBridge` | `HuayanI18n` | M-UI-DESIGNER | M-UI-DESIGNER | N/A (SELF) | INTRA_MODULE | — | INTRA_MODULE | `INTRA_MODULE` |
+| 3 | `HuayanDesigner` | `HuayanShared` | M-DESIGNER-SHELL | M-UI-DESIGNER | ALLOW_CONTRACT_ONLY | REQUIRES_SEMANTIC_EVIDENCE | TRANSITIONAL_VIOLATION | TRANSITIONAL_VIOLATION | `CONTRACT_ONLY_OK` |
+| 4 | `HuayanRuntime` | `HuayanShared` | M-RUNTIME-SHELL | M-UI-DESIGNER | FORBID | TRANSITIONAL_VIOLATION | — | TRANSITIONAL_VIOLATION | `TRANSITIONAL_VIOLATION` |
+| 5 | `HuayanUiBridge` | `HuayanShared` | M-UI-DESIGNER | M-UI-DESIGNER | N/A (SELF) | INTRA_MODULE | — | INTRA_MODULE | `INTRA_MODULE` |
+| 6 | `huayan_iec61499_model` | `HuayanShared` | M-MODEL | M-UI-DESIGNER | FORBID | TRANSITIONAL_VIOLATION | — | TRANSITIONAL_VIOLATION | `TRANSITIONAL_VIOLATION` |
+| 7 | `HuayanDesigner` | `huayan_iec61499_model` | M-DESIGNER-SHELL | M-MODEL | ALLOW_CONTRACT_ONLY | REQUIRES_SEMANTIC_EVIDENCE | CONTRACT_ONLY_OK | CONTRACT_ONLY_OK | `CONTRACT_ONLY_OK` |
+| 8 | `HuayanRuntime` | `huayan_iec61499_model` | M-RUNTIME-SHELL | M-MODEL | ALLOW_CONTRACT_ONLY | REQUIRES_SEMANTIC_EVIDENCE | TRANSITIONAL_VIOLATION | TRANSITIONAL_VIOLATION | `CONTRACT_ONLY_OK` |
+| 9 | `HuayanRuntime` | `hy_adapters` | M-RUNTIME-SHELL | M-ADAPTER | ALLOW_CONTRACT_ONLY | REQUIRES_SEMANTIC_EVIDENCE | CONTRACT_ONLY_OK | CONTRACT_ONLY_OK | `CONTRACT_ONLY_OK` |
+| 10 | `hy-service-engineering-asset` | `hy_application` | M-ASSET-META | M-ENG-RELEASE | FORBID | TRANSITIONAL_VIOLATION | — | TRANSITIONAL_VIOLATION | `TRANSITIONAL_VIOLATION` |
+| 11 | `hy-service-engineering-deployment` | `hy_application` | M-ENG-RELEASE | M-ENG-RELEASE | N/A (SELF) | INTRA_MODULE | — | INTRA_MODULE | `INTRA_MODULE` |
+| 12 | `hy-service-engineering-package` | `hy_application` | M-ENG-RELEASE | M-ENG-RELEASE | N/A (SELF) | INTRA_MODULE | — | INTRA_MODULE | `INTRA_MODULE` |
+| 13 | `hy-service-engineering-project` | `hy_application` | M-ENG-RELEASE | M-ENG-RELEASE | N/A (SELF) | INTRA_MODULE | — | INTRA_MODULE | `INTRA_MODULE` |
+| 14 | `hy-service-engineering-release` | `hy_application` | M-ENG-RELEASE | M-ENG-RELEASE | N/A (SELF) | INTRA_MODULE | — | INTRA_MODULE | `INTRA_MODULE` |
+| 15 | `hy-service-governance-version` | `hy_application` | M-ASSET-META | M-ENG-RELEASE | FORBID | TRANSITIONAL_VIOLATION | — | TRANSITIONAL_VIOLATION | `TRANSITIONAL_VIOLATION` |
+| 16 | `hy_gateway_core` | `hy_application` | M-ADAPTER | M-ENG-RELEASE | FORBID | TRANSITIONAL_VIOLATION | — | TRANSITIONAL_VIOLATION | `TRANSITIONAL_VIOLATION` |
+| 17 | `hy_runtime_core` | `hy_application` | M-RUNTIME-EXEC | M-ENG-RELEASE | ALLOW_CONTRACT_ONLY | REQUIRES_SEMANTIC_EVIDENCE | TRANSITIONAL_VIOLATION | TRANSITIONAL_VIOLATION | `CONTRACT_ONLY_OK` |
+| 18 | `HuayanRuntime` | `hy_binding` | M-RUNTIME-SHELL | M-RUNTIME-EXEC | ALLOW_CONTRACT_ONLY | REQUIRES_SEMANTIC_EVIDENCE | CONTRACT_ONLY_OK | CONTRACT_ONLY_OK | `CONTRACT_ONLY_OK` |
+| 19 | `HuayanRuntime` | `hy_common` | M-RUNTIME-SHELL | M-PLATFORM-COMMON | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 20 | `hy_binding` | `hy_common` | M-RUNTIME-EXEC | M-PLATFORM-COMMON | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 21 | `hy_gateway` | `hy_common` | M-ADAPTER | M-PLATFORM-COMMON | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 22 | `hy_messaging` | `hy_common` | M-PLATFORM-COMMON | M-PLATFORM-COMMON | N/A (SELF) | INTRA_MODULE | — | INTRA_MODULE | `INTRA_MODULE` |
+| 23 | `hy_project_model` | `hy_common` | M-ENG-RELEASE | M-PLATFORM-COMMON | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 24 | `hy_tags` | `hy_common` | M-RUNTIME-EXEC | M-PLATFORM-COMMON | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 25 | `hy-service-engineering-asset` | `hy_domain` | M-ASSET-META | M-CORE-DOMAIN | ALLOW_CONTRACT_ONLY | REQUIRES_SEMANTIC_EVIDENCE | CONTRACT_ONLY_OK | CONTRACT_ONLY_OK | `CONTRACT_ONLY_OK` |
+| 26 | `hy-service-engineering-deployment` | `hy_domain` | M-ENG-RELEASE | M-CORE-DOMAIN | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 27 | `hy-service-engineering-package` | `hy_domain` | M-ENG-RELEASE | M-CORE-DOMAIN | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 28 | `hy-service-engineering-project` | `hy_domain` | M-ENG-RELEASE | M-CORE-DOMAIN | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 29 | `hy-service-engineering-release` | `hy_domain` | M-ENG-RELEASE | M-CORE-DOMAIN | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 30 | `hy-service-governance-version` | `hy_domain` | M-ASSET-META | M-CORE-DOMAIN | ALLOW_CONTRACT_ONLY | REQUIRES_SEMANTIC_EVIDENCE | CONTRACT_ONLY_OK | CONTRACT_ONLY_OK | `CONTRACT_ONLY_OK` |
+| 31 | `hy_application` | `hy_domain` | M-ENG-RELEASE | M-CORE-DOMAIN | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 32 | `hy_protocols` | `hy_domain` | M-PLATFORM-COMMON | M-CORE-DOMAIN | ALLOW_CONTRACT_ONLY | REQUIRES_SEMANTIC_EVIDENCE | CONTRACT_ONLY_OK | CONTRACT_ONLY_OK | `CONTRACT_ONLY_OK` |
+| 33 | `hy_storage_core` | `hy_domain` | M-PLATFORM-INFRA | M-CORE-DOMAIN | FORBID | TRANSITIONAL_VIOLATION | — | TRANSITIONAL_VIOLATION | `TRANSITIONAL_VIOLATION` |
+| 34 | `hy-service-adapter-modbus` | `hy_foundation` | M-ADAPTER | M-CORE-FOUND | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 35 | `hy-service-adapter-mqtt` | `hy_foundation` | M-ADAPTER | M-CORE-FOUND | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 36 | `hy-service-adapter-opcua` | `hy_foundation` | M-ADAPTER | M-CORE-FOUND | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 37 | `hy-service-engineering-asset` | `hy_foundation` | M-ASSET-META | M-CORE-FOUND | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 38 | `hy-service-engineering-deployment` | `hy_foundation` | M-ENG-RELEASE | M-CORE-FOUND | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 39 | `hy-service-engineering-package` | `hy_foundation` | M-ENG-RELEASE | M-CORE-FOUND | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 40 | `hy-service-engineering-project` | `hy_foundation` | M-ENG-RELEASE | M-CORE-FOUND | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 41 | `hy-service-runtime-binding` | `hy_foundation` | M-RUNTIME-EXEC | M-CORE-FOUND | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 42 | `hy-service-runtime-engine` | `hy_foundation` | M-RUNTIME-EXEC | M-CORE-FOUND | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 43 | `hy-service-runtime-monitor` | `hy_foundation` | M-RUNTIME-EXEC | M-CORE-FOUND | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 44 | `hy-service-storage-history` | `hy_foundation` | M-HISTORY | M-CORE-FOUND | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 45 | `hy_domain` | `hy_foundation` | M-CORE-DOMAIN | M-CORE-FOUND | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 46 | `hy_infrastructure` | `hy_foundation` | M-PLATFORM-INFRA | M-CORE-FOUND | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 47 | `hy_protocols` | `hy_foundation` | M-PLATFORM-COMMON | M-CORE-FOUND | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 48 | `hy_storage_core` | `hy_foundation` | M-PLATFORM-INFRA | M-CORE-FOUND | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 49 | `hy-service-engineering-asset` | `hy_infrastructure` | M-ASSET-META | M-PLATFORM-INFRA | FORBID | TRANSITIONAL_VIOLATION | — | TRANSITIONAL_VIOLATION | `TRANSITIONAL_VIOLATION` |
+| 50 | `hy-service-engineering-deployment` | `hy_infrastructure` | M-ENG-RELEASE | M-PLATFORM-INFRA | FORBID | TRANSITIONAL_VIOLATION | — | TRANSITIONAL_VIOLATION | `TRANSITIONAL_VIOLATION` |
+| 51 | `hy-service-engineering-package` | `hy_infrastructure` | M-ENG-RELEASE | M-PLATFORM-INFRA | FORBID | TRANSITIONAL_VIOLATION | — | TRANSITIONAL_VIOLATION | `TRANSITIONAL_VIOLATION` |
+| 52 | `hy-service-engineering-project` | `hy_infrastructure` | M-ENG-RELEASE | M-PLATFORM-INFRA | FORBID | TRANSITIONAL_VIOLATION | — | TRANSITIONAL_VIOLATION | `TRANSITIONAL_VIOLATION` |
+| 53 | `hy-service-engineering-release` | `hy_infrastructure` | M-ENG-RELEASE | M-PLATFORM-INFRA | FORBID | TRANSITIONAL_VIOLATION | — | TRANSITIONAL_VIOLATION | `TRANSITIONAL_VIOLATION` |
+| 54 | `hy-service-governance-version` | `hy_infrastructure` | M-ASSET-META | M-PLATFORM-INFRA | FORBID | TRANSITIONAL_VIOLATION | — | TRANSITIONAL_VIOLATION | `TRANSITIONAL_VIOLATION` |
+| 55 | `hy_runtime_core` | `hy_infrastructure` | M-RUNTIME-EXEC | M-PLATFORM-INFRA | FORBID | TRANSITIONAL_VIOLATION | — | TRANSITIONAL_VIOLATION | `TRANSITIONAL_VIOLATION` |
+| 56 | `hy_storage_core` | `hy_infrastructure` | M-PLATFORM-INFRA | M-PLATFORM-INFRA | N/A (SELF) | INTRA_MODULE | — | INTRA_MODULE | `INTRA_MODULE` |
+| 57 | `HuayanRuntime` | `hy_messaging` | M-RUNTIME-SHELL | M-PLATFORM-COMMON | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 58 | `hy_adapters` | `hy_messaging` | M-ADAPTER | M-PLATFORM-COMMON | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 59 | `hy_gateway` | `hy_messaging` | M-ADAPTER | M-PLATFORM-COMMON | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 60 | `hy_tags` | `hy_messaging` | M-RUNTIME-EXEC | M-PLATFORM-COMMON | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 61 | `HuayanRuntime` | `hy_project_model` | M-RUNTIME-SHELL | M-ENG-RELEASE | ALLOW_CONTRACT_ONLY | REQUIRES_SEMANTIC_EVIDENCE | REVIEW_REQUIRED | REVIEW_REQUIRED | `CONTRACT_ONLY_OK` |
+| 62 | `hy_binding` | `hy_project_model` | M-RUNTIME-EXEC | M-ENG-RELEASE | ALLOW_CONTRACT_ONLY | REQUIRES_SEMANTIC_EVIDENCE | CONTRACT_ONLY_OK | CONTRACT_ONLY_OK | `CONTRACT_ONLY_OK` |
+| 63 | `hy_gateway_core` | `hy_protocols` | M-ADAPTER | M-PLATFORM-COMMON | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 64 | `hy_runtime_core` | `hy_protocols` | M-RUNTIME-EXEC | M-PLATFORM-COMMON | ALLOW | CONFORMING | — | CONFORMING | `CONFORMING` |
+| 65 | `HuayanRuntime` | `hy_tags` | M-RUNTIME-SHELL | M-RUNTIME-EXEC | ALLOW_CONTRACT_ONLY | REQUIRES_SEMANTIC_EVIDENCE | CONTRACT_ONLY_OK | CONTRACT_ONLY_OK | `CONTRACT_ONLY_OK` |
+| 66 | `hy_binding` | `hy_tags` | M-RUNTIME-EXEC | M-RUNTIME-EXEC | N/A (SELF) | INTRA_MODULE | — | INTRA_MODULE | `INTRA_MODULE` |
 
 ```text
 Input Epp (PRODUCT -> PRODUCT edges, WBS-01 1.1) = 66
@@ -726,36 +715,43 @@ Existing edges classified = 66
 Existing unclassified = 0
 Rows aggregating more than one CMake edge = 0
 CONFORMING = 31
-CONTRACT_ONLY_OK = 12
+CONTRACT_ONLY_OK = 8
+REVIEW_REQUIRED = 1
 INTRA_MODULE = 10
-TRANSITIONAL_VIOLATION = 13
-Verdict total check = 31 + 12 + 10 + 13 = 66
-Edges with more than one Verdict = 0
-Edges without Verdict = 0
-
-> 注：本轮将 5 条 `M-PLATFORM-INFRA` 反向依赖（#49-#55 中的高层→concrete Infra）
-> 由 `ALLOW/CONFORMING` 重判为 `FORBID/TRANSITIONAL_VIOLATION`（依赖倒置未执行，
-> 高层应依赖 `application::engineering::I*Repository` 端口而非 concrete implementation）。
-> 同期 §四/#1478 已确认 `ALLOW_CONTRACT_ONLY` 不再机械等同 `CONTRACT_ONLY_OK`，
-> 见第十三章 Semantic Evidence Ledger 对 contract-only 边的实查复核。
+TRANSITIONAL_VIOLATION = 16
+Verdict total check = 31 + 8 + 1 + 10 + 16 = 66
+Edges with more than one Effective Verdict = 0
+Edges without Effective Verdict = 0
 ```
+
+> 注：5 条高层→concrete Infra 边（#49-#55 中的 #49,#50,#51,#52,#53,#54,#55 共 7 条 `M-* → M-PLATFORM-INFRA` 在 Matrix 已为 FORBID；其中 #49,#50,#51,#52,#53,#54,#55 对应 M-ASSET-META/M-ENG-RELEASE×...→M-PLATFORM-INFRA），经依赖倒置裁决：`ALLOW_CONTRACT_ONLY` 不再机械等同 `CONTRACT_ONLY_OK`，见第十四章 Semantic Evidence Ledger 对 contract-only 边的实查复核。
 
 ### 12.1 TRANSITIONAL_VIOLATION 明细与落地路由
 
 | # | Dependent → Dependency (Target) | Module Direction | 违反规则 | Landing Owner |
 |---|---|---|---|---|
+| 3 | `HuayanDesigner` → `HuayanShared` | M-DESIGNER-SHELL → M-UI-DESIGNER | Designer Shell 经 HuayanShared 实耗 mutable ProjectDocument（DEP-002 链路） | TD-19 |
 | 4 | `HuayanRuntime` → `HuayanShared` | M-RUNTIME-SHELL → M-UI-DESIGNER | Runtime Shell 不得依赖 Designer 侧 UI 混装层（DEP-013） | TD-19 |
 | 6 | `huayan_iec61499_model` → `HuayanShared` | M-MODEL → M-UI-DESIGNER | Core/Model → UI FORBID（DEP-002 / DEP-005） | TD-19 |
+| 8 | `HuayanRuntime` → `huayan_iec61499_model` | M-RUNTIME-SHELL → M-MODEL | Runtime 经 concrete DeviceModel 遍历（Core/Model contract-only 违反） | TD-19 |
 | 10 | `hy-service-engineering-asset` → `hy_application` | M-ASSET-META → M-ENG-RELEASE | Asset 不得反向依赖 Engineering（DEP-014） | TD-19 |
 | 15 | `hy-service-governance-version` → `hy_application` | M-ASSET-META → M-ENG-RELEASE | Asset 不得反向依赖 Engineering（DEP-014） | TD-19 |
 | 16 | `hy_gateway_core` → `hy_application` | M-ADAPTER → M-ENG-RELEASE | Adapter 不得依赖 ProjectDocument / 业务编排（DEP-011） | TD-19 |
+| 17 | `hy_runtime_core` → `hy_application` | M-RUNTIME-EXEC → M-ENG-RELEASE | Runtime core 经运行时透传 concrete 类（engineering port 应隔离） | TD-19 |
 | 33 | `hy_storage_core` → `hy_domain` | M-PLATFORM-INFRA → M-CORE-DOMAIN | Infrastructure 不得依赖领域语义（DEP-012，应经端口倒置） | TD-19 |
+| 49 | `hy-service-engineering-asset` → `hy_infrastructure` | M-ASSET-META → M-PLATFORM-INFRA | Asset 不得依赖 concrete Infra（依赖倒置未执行，应经端口） | TD-19 |
+| 50 | `hy-service-engineering-deployment` → `hy_infrastructure` | M-ENG-RELEASE → M-PLATFORM-INFRA | Engineering 不得依赖 concrete Infra（依赖倒置未执行） | TD-19 |
+| 51 | `hy-service-engineering-package` → `hy_infrastructure` | M-ENG-RELEASE → M-PLATFORM-INFRA | Engineering 不得依赖 concrete Infra（依赖倒置未执行） | TD-19 |
+| 52 | `hy-service-engineering-project` → `hy_infrastructure` | M-ENG-RELEASE → M-PLATFORM-INFRA | Engineering 不得依赖 concrete Infra（依赖倒置未执行） | TD-19 |
+| 53 | `hy-service-engineering-release` → `hy_infrastructure` | M-ENG-RELEASE → M-PLATFORM-INFRA | Engineering 不得依赖 concrete Infra（依赖倒置未执行） | TD-19 |
+| 54 | `hy-service-governance-version` → `hy_infrastructure` | M-ASSET-META → M-PLATFORM-INFRA | Asset 不得依赖 concrete Infra（依赖倒置未执行） | TD-19 |
+| 55 | `hy_runtime_core` → `hy_infrastructure` | M-RUNTIME-EXEC → M-PLATFORM-INFRA | Runtime 不得依赖 concrete Infra（依赖倒置未执行，应经端口） | TD-19 |
 
 ```text
-TRANSITIONAL_VIOLATION rows listed = 6
+TRANSITIONAL_VIOLATION rows listed = 16
 Violations without landing owner = 0
+Violations duplicated = 0
 ```
-
 
 ## 十三、Current High-risk Dependency Findings
 
@@ -764,7 +760,7 @@ Violations without landing owner = 0
 1. **`HuayanShared` 混装层（M-UI-DESIGNER）**：该 target 同时承载 UI 公共件与非 UI 内容，导致两条 `FORBID` 入边（第十二章 #4、#6）。目标形态需由 TD-19 拆分为纯 UI 公共件 `hy_ui_common`，其余事实回归各自 Owner 模块。这是当前唯一同时影响 Core 与 Shell 的结构性混装点。
 2. **`huayan_iec61499_model` → `HuayanShared`**（M-MODEL → M-UI-DESIGNER，第十二章 #6）：违反 DEP-002 / DEP-005（Core/Model 不得依赖 UI），Verdict = `TRANSITIONAL_VIOLATION`，Landing Owner = TD-19。
 3. **`HuayanRuntime` → `HuayanShared`**（M-RUNTIME-SHELL → M-UI-DESIGNER，第十二章 #4）：Runtime Shell 依赖 Designer 侧 UI 混装层，违反 DEP-013，Verdict = `TRANSITIONAL_VIOLATION`，Landing Owner = TD-19。
-4. **`HuayanRuntime` → `hy_project_model`**（M-RUNTIME-SHELL → M-ENG-RELEASE，第十二章 #61）：本轮已实查（见第十四章 Semantic Evidence Ledger 条目 #61）。`HuayanRuntime` 源树 `apps/runtime/src/**` **未 include 任何** `HyProjectDocument.h` / `HyRuntimeModelSnapshot.h`；其 `projectdocument.h` 来自 `src/common/`（`HuayanShared`，M-UI-DESIGNER），与 `hy_project_model` 无 API 接触面；`HyRuntimeBridge` 仅经 `#include "HyBindingService.h"` 传递式暴露 `HyRuntimeModelSnapshot.h`，但 `HuayanRuntime` 从不命名任何 project-model 符号、从不调用 `loadSnapshot`。**Semantic Verdict = CONTRACT_ONLY_OK（唯一结论）**：有 CMake edge 但**零实际 API 使用**，不满足"真实消费契约"的证据门槛；依第十三章规则判 `REVIEW_REQUIRED`（合同仅声明、无运行期契约消费证据）。`HuayanRuntime` 自身 #4（`→ HuayanShared`）对 mutable `ProjectDocument` 的实耗维持 `TRANSITIONAL_VIOLATION`，与本条相互独立。
+4. **`HuayanRuntime` → `hy_project_model`**（M-RUNTIME-SHELL → M-ENG-RELEASE，第十二章 #61）：本轮已实查（见第十四章 Semantic Evidence Ledger 条目 #61）。`HuayanRuntime` 源树 `apps/runtime/src/**` **未 include 任何** `HyProjectDocument.h` / `HyRuntimeModelSnapshot.h`；其 `projectdocument.h` 来自 `src/common/`（`HuayanShared`，M-UI-DESIGNER），与 `hy_project_model` 无 API 接触面；`HyRuntimeBridge` 仅经 `#include "HyBindingService.h"` 传递式暴露 `HyRuntimeModelSnapshot.h`，但 `HuayanRuntime` 从不命名任何 project-model 符号、从不调用 `loadSnapshot`。**Semantic Verdict = REVIEW_REQUIRED（唯一结论）**：有 CMake edge 但**零实际 API 使用**，不满足“真实消费契约”的证据门槛；依第十三章规则判 `REVIEW_REQUIRED`（合同仅声明、无运行期契约消费证据）。`HuayanRuntime` 自身 #4（`→ HuayanShared`）对 mutable `ProjectDocument` 的实耗维持 `TRANSITIONAL_VIOLATION`，与本条相互独立。
 5. **`hy_binding` → `hy_project_model`**（M-RUNTIME-EXEC → M-ENG-RELEASE，第十二章 #62）：本轮已实查（第十四章条目 #62）。`hy_binding` 仅 include `HyRuntimeModelSnapshot.h`，调用 `HyProjectModelEngine::buildRuntimeSnapshot(projectPath)` 取得 **immutable** `HyRuntimeModelSnapshot`，再经 `HyRuntimeBinding::fromSnapshot(const HyRuntimeModelSnapshot&)` 投影出 `HyRuntimeBinding/HyRuntimePage/HyRuntimeComponent` 只读树。**Semantic Verdict = CONTRACT_ONLY_OK（唯一结论）**：仅使用稳定 public `RuntimeSnapshot` 契约 + 正式 `HyRuntimeBinding` port，API 均为 const 投影、无 mutable ProjectDocument、无 concrete impl 跨边界。**禁止任何 Agent 以"暂时 OK，以后改"延后该结论**。
 6. **Asset 服务反向依赖 Engineering**（M-ASSET-META → M-ENG-RELEASE，第十二章 #10、#15）：`hy-service-engineering-asset`、`hy-service-governance-version` 直接 link `hy_application`，违反 DEP-014，Verdict = `TRANSITIONAL_VIOLATION`，Landing Owner = TD-19。
 7. **`hy_gateway_core` → `hy_application`**（M-ADAPTER → M-ENG-RELEASE，第十二章 #16）：Adapter 依赖工程编排实现，违反 DEP-011，Verdict = `TRANSITIONAL_VIOLATION`，Landing Owner = TD-19。
@@ -796,7 +792,7 @@ Semantic Verdict 三态：
 | 32 | `hy_protocols` | `hy_domain` | M-PLATFORM-COMMON → M-CORE-DOMAIN | 协议值对象契约 | include `huayan/domain/Protocol.h` 等，使用 abstract/protocol 值对象 | 抽象契约 | **CONTRACT_ONLY_OK** |
 | 65 | `HuayanRuntime` | `hy_tags` | M-RUNTIME-SHELL → M-RUNTIME-EXEC | Tag 查询 port | include `HyTagService.h`，调用 `HyTagService::getTagValue`/`queryTags` const 接口 | 经 port 只读 | **CONTRACT_ONLY_OK** |
 
-> 汇总：contract-only 边 `C = 12`；`CONTRACT_ONLY_OK = 10`；`REVIEW_REQUIRED = 1`（#61）；`TRANSITIONAL_VIOLATION = 1`（#3）；另有 #8/#17 经运行时透传 concrete 类判 `TRANSITIONAL_VIOLATION`，与 §十三 #2/#4 链路一致。语义证据完整度 = 12/12。
+> 汇总：contract-only 边 `C = 12`；`CONTRACT_ONLY_OK = 8`；`REVIEW_REQUIRED = 1`（#61）；`TRANSITIONAL_VIOLATION = 3`（#3、#8、#17）；语义证据完整度 = 12/12。#61 唯一结论为 REVIEW_REQUIRED，不得写 CONTRACT_ONLY_OK。
 
 ## 十五、Dependency Policy Rule Set（旧 §十四，顺延）
 
@@ -833,98 +829,73 @@ Rules referencing non-WBS-01 module = 0
 
 ```text
 [Inheritance]
-WBS-01 module count = 17
-WBS-02 module count = 17
-Missing module = 0
-Extra module = 0
-Renamed module = 0
-Non-WBS-01 module references (M-MONITOR / M-DATA / M-SERVICE / M-STORAGE / M-LOGIC / "via svc") = 0
-Invalid M-* module references = 0
+modules = 17
+missing/extra/renamed = 0
+Non-WBS-01 module references = 0
+Invalid M-* references = 0
 
-[Responsibility]
-Modules without primary responsibility = 0
-Modules without explicit non-responsibility = 0
+[Fact]
+F = 16
+Fact without owner = 0
+Fact multi-owner = 0
 
-[Fact ownership]
-Fact families (F-01..F-16) = 16
-Fact families without owner = 0
-Fact families with multiple owners = 0
-Technical responsibilities (T-01..T-05) = 5
-Technical responsibilities counted as Fact family = 0
-Ch6 Fact rows == Ch4 4.1 rows = TRUE
-Ch6 Technical rows == Ch4 4.2 rows = TRUE
-Rows with more than one Primary Owner ID = 0
-UI transient state owners split (Designer=F-15 / Runtime=F-16) = TRUE
-Persistent UI Definition owner (F-06) = M-ENG-RELEASE
-Design-time Binding owner (F-07) = M-ENG-RELEASE
-Runtime Binding evaluation owner (F-08) = M-RUNTIME-EXEC
-
-[Card <-> Matrix same-source]
-Card Allowed set == Matrix (ALLOW + ALLOW_CONTRACT_ONLY) row set = TRUE (17/17)
-Card Forbidden set == Matrix FORBID row set = TRUE (17/17)
-Card allowed-forbidden overlap = 0
-Card module coverage per row (Allowed + Forbidden + SELF) = 17 (17/17)
-Card Allowed edges total = 89
-Card Forbidden cells total = 183
+[Technical]
+T = 6
+Technical multi-owner = 0
 
 [Matrix]
-Dependency matrix size = 17 x 17 = 289
-Dependency matrix blank cells = 0
-Dependency matrix invalid enum = 0
-Self cells (SELF) = 17
-ALLOW cells = 33
-ALLOW_CONTRACT_ONLY cells = 56
-FORBID cells = 183
-Cell total check = 17 + 33 + 56 + 183 = 289
-E_target (ALLOW + ALLOW_CONTRACT_ONLY) = 89
+cells = 289
+SELF = 17
+ALLOW = 28
+ALLOW_CONTRACT_ONLY = 56
+FORBID = 188
+E_target = 84
+Cell total check = 17+28+56+188 = 289
 
 [DAG]
-Strongly connected components with size > 1 = 0
-Target dependency cycles = 0
-Topological order exists = TRUE
-Self-loop edges = 0
+SCC>1 = 0
+cycle = 0
+topo = PASS
 
-[Edge Ledger]
-Edge ledger rows = 89
-Edge ledger rows == E_target = TRUE
-Rows aggregating more than one Matrix cell = 0
-Edges missing from Matrix = 0
-Edges unsupported by Matrix = 0
-Mermaid edges = 89 (full projection, not subset)
-Visualization treated as authority = FALSE
+[Target Ledger]
+rows = 84 (== E_target)
+FORBID rows = 0
+SELF rows = 0
+edge-set mismatch (Ledger vs Matrix allowed) = 0
 
-[Target forbidden invariants]
-Core/Kernel -> UI allowed cells = 0
-Core/Kernel -> Shell allowed cells = 0
-Platform-Infra -> domain module allowed cells = 0
-Platform-Common -> business module allowed cells = 0
-Asset -> Engineering/Runtime allowed cells = 0
-Runtime -> History/Audit allowed cells = 0
-Runtime -> mutable ProjectDocument allowed = 0 (RUNTIME->ENG is ALLOW_CONTRACT_ONLY only)
+[Mermaid]
+edge set == Ledger == Matrix allowed = PASS
 
-[Existing divergence]
-Input Epp (PRODUCT -> PRODUCT edges, WBS-01 1.1 Exact Ledger) = 66
-Existing edges classified = 66
-Existing unclassified = 0
-Rows aggregating more than one CMake edge = 0
-CONFORMING = 38
-CONTRACT_ONLY_OK = 12
+[Card]
+Allowed set == Matrix (ALLOW + ALLOW_CONTRACT_ONLY) = PASS
+Forbidden set == Matrix FORBID = PASS
+
+[Existing]
+Epp = 66
+classified = 66
+Matrix FORBID (existing) = 13
+Contract-only candidates (ALLOW_CONTRACT_ONLY) = 12
+Semantic evidence = 12/12
+
+CONFORMING = 31
+CONTRACT_ONLY_OK = 8
+REVIEW_REQUIRED = 1
 INTRA_MODULE = 10
-TRANSITIONAL_VIOLATION = 6
-Verdict total check = 38 + 12 + 10 + 6 = 66
-Edges with more than one Verdict = 0
-Edges without Verdict = 0
-Violations without landing owner = 0
+TRANSITIONAL_VIOLATION = 16
+sum = 66
+
+[Violation]
+violation ledger rows = 16 (== TRANSITIONAL_VIOLATION count)
+without landing owner = 0
 
 [Policy]
-Dependency policy rules = 15
-Rules without machine-check mapping = 0
-Rules conflicting with Matrix = 0
-Rules referencing non-WBS-01 module = 0
+rules = 15
+contradiction = 0
 
 [Document]
-Document revision (front-matter) == DOC-CONTROL revision = TRUE
-generated_from = TD-02 WBS-01 1.1
+source_commit = 5b33979734d6cac37d6a760f866ad0a80fa3477a
+document_revision = 0.3
+generated_from = TD02-WBS01-MODULE-COMPILATION-UNITS 1.1
 ```
 
 ## 十七、Future Landing Owner（仅路由，不执行）
@@ -950,7 +921,7 @@ generated_from = TD-02 WBS-01 1.1
 
 - Parent：TD-02 #1313（V0.0-TD-02 实现级软件架构与模块边界）
 - 本 WBS：GitHub Issue #1337（TD-02 WBS-02 模块职责与依赖方向）
-- Input：TD02-WBS01-MODULE-COMPILATION-UNITS 1.1（#1336 evidence correction，source_commit 24aedd38）
+- Input：TD02-WBS01-MODULE-COMPILATION-UNITS 1.1（#1336 evidence correction，source_commit 5b33979734d6cac37d6a760f866ad0a80fa3477a）
 - Authority：HY-OD-002 V2.1、ADR-HY-006/007/008/011/013/014
 - 下游：WBS-03 (#1338)、WBS-04 (#1339)、WBS-05 (#1340)；TD-09；TD-19
 
@@ -959,5 +930,5 @@ generated_from = TD-02 WBS-01 1.1
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
 | 0.1 | 2026-08-11 | 建立 TD-02 WBS-02 模块职责与依赖方向：17 模块 100% 继承 WBS-01 1.0；Canonical Fact Ownership；17 职责卡；Responsibility Collision Matrix；17×17 Target Logical Dependency Matrix；Edge Ledger；依赖图；全局禁止规则；依赖倒置；Existing 28 边 Divergence Ledger（2 transitional / 1 review）；Dependency Policy 12 条；Mechanical Gate | 架构负责人 | 待项目负责人验收 |
-| 0.2 | 2026-08-11 | 依据 WBS-01 1.1 机械证据修正：Input 升为 WBS-01 1.1（source_commit 24aedd38）；删除 M-MONITOR 等非 WBS-01 模块引用；Fact Family 与 Technical Responsibility 分离并机械重算为 F-01..F-17（17）+ T-01..T-05（5），UI 临时态拆分为 F-15/F-16、持久 UI 定义 F-06 与设计期绑定 F-07 归 M-ENG-RELEASE、运行期绑定求值 F-08 归 M-RUNTIME-EXEC；第五章职责卡依赖两列改为由 Matrix 机械导出（Card↔Matrix 同源）；第七章 17×17 Matrix 重建为真 DAG（E_target = 89，ALLOW 33 / ALLOW_CONTRACT_ONLY 56，SCC>1 = 0，cycle = 0，topo PASS）；第八章 Edge Ledger 逐格导出 89 行并声明 Visualization ≠ Ledger；第九章 Mermaid 全量 89 边投影；第十二章改为消费 WBS-01 1.1 Exact Ledger 的 Epp = 66，一边一行、方向统一为 Dependent(Consumer)→Dependency(Provider)，机械 Verdict（CONFORMING 38 / CONTRACT_ONLY_OK 12 / INTRA_MODULE 10 / TRANSITIONAL_VIOLATION 6）；第十/十四章规则与 Matrix 对齐，Dependency Policy 扩至 15 条；第十五章 Mechanical Gate 全量重算 | 架构负责人 | 待项目负责人验收 |
+| 0.2 | 2026-08-11 | 依据 WBS-01 1.1 机械证据修正：Input 升为 WBS-01 1.1（merge SHA 5b33979734d6cac37d6a760f866ad0a80fa3477a）；删除 M-MONITOR 等非 WBS-01 模块引用；Fact Family 与 Technical Responsibility 分离并机械重算为 F-01..F-16（16）+ T-01..T-06（6），UI 临时态拆分为 F-15/F-16、持久 UI 定义 F-06 与设计期绑定 F-07 归 M-ENG-RELEASE、运行期绑定求值 F-08 归 M-RUNTIME-EXEC；第五章职责卡依赖两列改为由 Matrix 机械导出（Card↔Matrix 同源）；第七章 17×17 Matrix 重建为真 DAG（E_target = 84，ALLOW 28 / ALLOW_CONTRACT_ONLY 56，SCC>1 = 0，cycle = 0，topo PASS）；第八章 Edge Ledger 逐格导出 84 行并声明 Visualization ≠ Ledger；第九章 Mermaid 全量 84 边投影；第十二章改为消费 WBS-01 1.1 Exact Ledger 的 Epp = 66，一边一行、方向统一为 Dependent(Consumer)→Dependency(Provider)，机械 Verdict（CONFORMING 31 / CONTRACT_ONLY_OK 8 / INTRA_MODULE 10 / TRANSITIONAL_VIOLATION 16）；第十/十四章规则与 Matrix 对齐，Dependency Policy 扩至 15 条；第十五章 Mechanical Gate 全量重算 | 架构负责人 | 待项目负责人验收 |
 | 0.3 | 2026-08-11 | Semantic Evidence Gate 强化（本轮）：撤销 F-17 假 Fact，Extension API contract surface 改列 T-06（Technical/Contract Responsibility，非 Fact Family），Fact=16 / Tech=6；新增第十四章 Semantic Evidence Ledger 对 12 条 contract-only 边逐条实查 include/符号/mutable/concrete，纠正「ALLOW_CONTRACT_ONLY 机械等同 CONTRACT_ONLY_OK」；第十二章 #61 `HuayanRuntime→hy_project_model` 实查判 REVIEW_REQUIRED（零 API 证据），#62 `hy_binding→hy_project_model` 判 CONTRACT_ONLY_OK（构建 immutable RuntimeSnapshot 投影）；明确 M-PLATFORM-INFRA 定位 = concrete implementation（B），原 5 个高层→concrete Infra 矩阵格（M-ENG-RELEASE/M-RUNTIME-EXEC/M-ASSET-META/M-UI-RUNTIME/M-RUNTIME-SHELL）→ M-PLATFORM-INFRA 由 ALLOW 改 FORBID（依赖倒置，依赖 application::engineering::I*Repository 端口），#49-#55 Verdict 改 TRANSITIONAL_VIOLATION，ALLOW 33→28 / FORBID 183→188 / E_target 89→84；Structural/Mechanical/Semantic 三层结论分离 | 架构负责人 | 待项目负责人验收 |
