@@ -6,10 +6,10 @@ document_type: architecture-consistency-review
 source_role: derivative
 normative_level: non-normative
 generation_mode: manual
-lifecycle_code: in-review
-lifecycle: 评审中
+lifecycle_code: effective
+lifecycle: 已生效
 implementation_scope: version-bound
-document_revision: "0.1"
+document_revision: "1.0"
 product_baseline: V0.0.0.0
 owner: architecture-owner
 reviewers:
@@ -17,8 +17,8 @@ reviewers:
   - software-design-owner
   - security-compliance-owner
 approver: project-owner
-approved_on: null
-effective_on: null
+approved_on: 2026-08-11
+effective_on: 2026-08-11
 last_reviewed: 2026-08-11
 review_due: null
 classification: internal
@@ -37,11 +37,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-ARCH-REVIEW-TD01-002 | 0.1 | 评审中 | V0.0.0.0 |
+| HY-ARCH-REVIEW-TD01-002 | 1.0 | 已生效 | V0.0.0.0 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 待项目负责人验收 | 2026-08-11 |
+| 架构负责人 | 项目负责人 | 2026-08-11 | 2026-08-11 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -423,7 +423,7 @@ Authority 为《Huayan 模型体系设计》0.13 与 HY-OD-002 V2.1。
 
 本文只做一致性判定，不修复任何被审文档，不改变任何已生效架构结论，不定义 Schema、类、接口、进程拓扑或部署单元。本文不修改 HY-OD-002 V2.1、ADR-HY-005～014、《Huayan 模型体系设计》0.13 与 TD-01 WBS-01 矩阵的任何产品事实。
 
-本文的判定结论在项目负责人验收前为 `in-review`，不得被下位设计引用为已生效事实。
+本文的判定结论已由项目负责人验收，生命周期为 `effective`，可作为 WBS-03 及后续架构变更方案的正式输入引用。
 
 ## 相关文档与追踪
 
@@ -439,3 +439,4 @@ Authority 为《Huayan 模型体系设计》0.13 与 HY-OD-002 V2.1。
 | 修订版本 | 日期 | 变更说明 | 内容责任人 | 批准人 |
 |---|---|---|---|---|
 | 0.1 | 2026-08-11 | 建立 TD-01 WBS-02 现有架构文档一致性审查，完成 AT-01～AT-08，审查 51 份文档 | 架构负责人 | 待项目负责人验收 |
+| 1.0 | 2026-08-11 | 项目负责人验收通过，正式生效；lifecycle 切换为 effective，审查结论 51/19/27/0/5/0 不变 | 架构负责人 | 项目负责人 |
