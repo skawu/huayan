@@ -9,7 +9,7 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: version-bound
-document_revision: "1.0"
+document_revision: "1.1"
 product_baseline: V0.0.0.0
 product_stage: V0.0
 owner: architecture-owner
@@ -35,7 +35,7 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| TD02-WBS01-MODULE-COMPILATION-UNITS | 1.0 | 已生效 | V0.0.0.0 |
+| TD02-WBS01-MODULE-COMPILATION-UNITS | 1.1 | 已生效 | V0.0.0.0 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
@@ -260,7 +260,7 @@ Disposition missing              = 0   (41/41 均有唯一 Disposition)
 | TCU-SVC-ADP-MODBUS | `hy-service-adapter-modbus` | EXECUTABLE | EXISTING_KEEP | M-ADAPTER | — | `hy-service-adapter-modbus` | `services/...adapter-modbus` | Existing executable |
 | TCU-SVC-ADP-MQTT | `hy-service-adapter-mqtt` | EXECUTABLE | EXISTING_KEEP | M-ADAPTER | — | `hy-service-adapter-mqtt` | `services/...adapter-mqtt` | Existing executable |
 | TCU-SVC-ADP-OPCUA | `hy-service-adapter-opcua` | EXECUTABLE | EXISTING_KEEP | M-ADAPTER | — | `hy-service-adapter-opcua` | `services/...adapter-opcua` | Existing executable |
-| TCU-SVC-STORE-HISTORY | `hy-service-storage-history` | EXECUTABLE | EXISTING_KEEP | M-HISTORY | M-AUDIT(可选联动) | `hy-service-storage-history` | `services/...storage-history` | Existing executable |
+| TCU-SVC-STORE-HISTORY | `hy-service-storage-history` | EXECUTABLE | EXISTING_KEEP | M-HISTORY | — | `hy-service-storage-history` | `services/...storage-history` | Existing executable |
 | TCU-MODEL-VALIDATOR | `huayan_model_validator` | EXECUTABLE | TOOL | （工具，不属产品模块） | — | `huayan_model_validator` | `src/iec61499` | Existing executable |
 | TCU-PROTOTYPE | `HuayanPrototypeReview` | EXECUTABLE | PROTOTYPE | （原型，不属产品模块） | — | `HuayanPrototypeReview` | `apps/designer` | Existing executable |
 | TCU-MODBUS-EXT | `modbus` | SHARED | EXTERNAL | （bundled 第三方） | gateway | `modbus` | `src/gateways/modbus` | Not implied |
@@ -397,15 +397,17 @@ graph TD
 机械 Gate：
 
 ```text
-Observed target without Role       = 0   (40/40 均有 Role)
-Observed target without Disposition = 0  (40/40 均有 Disposition)
-First-party Product target without Target mapping = 0  (37/37 均映射)
+Observed target without Role       = 0   (41/41 均有 Role)
+Observed target without Disposition = 0  (41/41 均有 Disposition)
+First-party Product target without Target mapping = 0  (38/38 均映射)
 Existing Product target duplicate primary mapping = 0  (每个 product target 唯一 Primary)
 ```
 
 ---
 
 ## 六、Compilation Unit View
+
+> **Visualization Graph ≠ Exact Direct Dependency Ledger**：下图 Mermaid 为按 service group 的**聚合阅读图**（含 `svc x6` / `svc x7` 聚合节点），**不得**用于机械 Gate。逐边账（一条 direct dependency 一行）见 §十 CMake 逐边核对 Exact Direct Dependency Ledger；所有机械 Gate 仅使用 Exact Ledger。
 
 **箭头语义**：`Provider --> Consumer`（箭头由被依赖方指向依赖方，即 A --> B 表示 B 的 `target_link_libraries` 含 A）。下图**每一条边均来自实际 CMake `target_link_libraries` / INTERFACE 依赖**，以 CMake 为准。
 
@@ -453,33 +455,165 @@ graph TD
   FOUND --> RTSVC[runtime/adapter/history svc x7]
 ```
 
-**CMake 逐边核对（来源 target_link_libraries）**：
+**CMake 逐边核对（机械扫描来源 target_link_libraries，一条 direct dependency 一行）**：
 
-| Provider | Consumer | CMake 证据文件 |
-|---|---|---|
-| hy_foundation | hy_domain | `src/domain/CMakeLists.txt` |
-| hy_foundation | hy_infrastructure | `src/infrastructure/CMakeLists.txt` |
-| hy_foundation、hy_domain | hy_protocols | `src/protocols/CMakeLists.txt` |
-| hy_domain | hy_application | `src/application/CMakeLists.txt` |
-| hy_domain、hy_foundation、hy_infrastructure | hy_storage_core | `src/storage/CMakeLists.txt` |
-| hy_common | hy_messaging | `src/messaging/CMakeLists.txt` |
-| hy_messaging | hy_adapters | `src/adapters/CMakeLists.txt` |
-| hy_common、hy_messaging | hy_tags | `src/tags/CMakeLists.txt` |
-| hy_common、hy_project_model、hy_tags | hy_binding | `src/binding/CMakeLists.txt` |
-| hy_common | hy_project_model | `src/model/project-model/CMakeLists.txt` |
-| hy_common、hy_messaging | hy_gateway | `src/gateways/CMakeLists.txt` |
-| hy_application、hy_protocols | hy_gateway_core | `src/gateways/CMakeLists.txt` |
-| HuayanI18n | HuayanShared | `src/common/CMakeLists.txt` |
-| HuayanShared | huayan_iec61499_model | `src/iec61499/CMakeLists.txt` |
-| HuayanShared、HuayanI18n | HuayanUiBridge | `src/uibridge/CMakeLists.txt` |
-| huayan_iec61499_model | huayan_model_validator | `src/iec61499/CMakeLists.txt` |
-| HuayanShared、huayan_iec61499_model | HuayanDesigner | `apps/designer/CMakeLists.txt` |
-| HuayanShared、huayan_iec61499_model、hy_common、hy_project_model、hy_messaging、hy_adapters、hy_tags、hy_binding | HuayanRuntime | `apps/runtime/CMakeLists.txt` |
-| hy_application、hy_domain、hy_infrastructure、hy_foundation | engineering svc ×6（project/package/deployment/release + asset + governance-version） | `services/hy-service-engineering-*/CMakeLists.txt`、`services/hy-service-governance-version/CMakeLists.txt` |
-| hy_foundation | runtime/adapter/history svc ×7（runtime-engine/binding/monitor + adapter-modbus/mqtt/opcua + storage-history） | `services/hy-service-{runtime,adapter,storage}-*/CMakeLists.txt` |
+| Provider Target | Consumer Target | Provider Role | Consumer Role | Evidence CMake |
+|---|---|---|---|---|
+| `${OPCUA_LINK}` | `hy-service-adapter-opcua` | EXTERNAL | first-party | `services/hy-service-adapter-opcua/CMakeLists.txt` |
+| `${PAHO_CPP_TARGET}` | `HuayanRuntime` | EXTERNAL | first-party | `apps/runtime/CMakeLists.txt` |
+| `${PAHO_CPP_TARGET}` | `huayan_modbus_gateway` | EXTERNAL | TOOL | `src/gateways/modbus/CMakeLists.txt` |
+| `${PAHO_CPP_TARGET}` | `huayan_opcua_gateway` | EXTERNAL | TOOL | `src/gateways/opcua/CMakeLists.txt` |
+| `${PAHO_LINK}` | `hy-service-adapter-mqtt` | EXTERNAL | first-party | `services/hy-service-adapter-mqtt/CMakeLists.txt` |
+| `Qt6::Core` | `HuayanDesigner` | EXTERNAL | first-party | `apps/designer/CMakeLists.txt` |
+| `Qt6::Core` | `HuayanDesignerModuleCheck` | EXTERNAL | TOOL | `apps/designer/CMakeLists.txt` |
+| `Qt6::Core` | `HuayanDesignerShellContract` | EXTERNAL | TOOL | `apps/designer/CMakeLists.txt` |
+| `Qt6::Core` | `HuayanDesignerShellEvidence` | EXTERNAL | TOOL | `apps/designer/CMakeLists.txt` |
+| `Qt6::Core` | `HuayanDesignerStateMatrix` | EXTERNAL | TOOL | `apps/designer/CMakeLists.txt` |
+| `Qt6::Core` | `HuayanDesignerStateMatrixEvidence` | EXTERNAL | TOOL | `apps/designer/CMakeLists.txt` |
+| `Qt6::Core` | `HuayanI18n` | EXTERNAL | first-party | `apps/common/i18n/CMakeLists.txt` |
+| `Qt6::Core` | `HuayanPrototypeReview` | EXTERNAL | TOOL | `apps/designer/CMakeLists.txt` |
+| `Qt6::Core` | `HuayanRuntime` | EXTERNAL | first-party | `apps/runtime/CMakeLists.txt` |
+| `Qt6::Core` | `HuayanShared` | EXTERNAL | first-party | `src/common/CMakeLists.txt` |
+| `Qt6::Core` | `HuayanUiBridge` | EXTERNAL | first-party | `src/uibridge/CMakeLists.txt` |
+| `Qt6::Core` | `huayan_iec61499_model` | EXTERNAL | first-party | `src/iec61499/CMakeLists.txt` |
+| `Qt6::Core` | `huayan_rustfs_interface` | EXTERNAL | first-party | `src/storage/rustfs/CMakeLists.txt` |
+| `Qt6::Gui` | `HuayanUiBridge` | EXTERNAL | first-party | `src/uibridge/CMakeLists.txt` |
+| `Qt6::Network` | `HuayanDesigner` | EXTERNAL | first-party | `apps/designer/CMakeLists.txt` |
+| `Qt6::Network` | `HuayanRuntime` | EXTERNAL | first-party | `apps/runtime/CMakeLists.txt` |
+| `Qt6::Qml` | `HuayanDesignerModuleCheck` | EXTERNAL | TOOL | `apps/designer/CMakeLists.txt` |
+| `Qt6::Qml` | `HuayanDesignerShellContract` | EXTERNAL | TOOL | `apps/designer/CMakeLists.txt` |
+| `Qt6::Qml` | `HuayanDesignerShellEvidence` | EXTERNAL | TOOL | `apps/designer/CMakeLists.txt` |
+| `Qt6::Qml` | `HuayanDesignerStateMatrix` | EXTERNAL | TOOL | `apps/designer/CMakeLists.txt` |
+| `Qt6::Qml` | `HuayanDesignerStateMatrixEvidence` | EXTERNAL | TOOL | `apps/designer/CMakeLists.txt` |
+| `Qt6::Quick` | `HuayanDesigner` | EXTERNAL | first-party | `apps/designer/CMakeLists.txt` |
+| `Qt6::Quick` | `HuayanDesignerModuleCheck` | EXTERNAL | TOOL | `apps/designer/CMakeLists.txt` |
+| `Qt6::Quick` | `HuayanDesignerShellContract` | EXTERNAL | TOOL | `apps/designer/CMakeLists.txt` |
+| `Qt6::Quick` | `HuayanDesignerShellEvidence` | EXTERNAL | TOOL | `apps/designer/CMakeLists.txt` |
+| `Qt6::Quick` | `HuayanDesignerStateMatrix` | EXTERNAL | TOOL | `apps/designer/CMakeLists.txt` |
+| `Qt6::Quick` | `HuayanDesignerStateMatrixEvidence` | EXTERNAL | TOOL | `apps/designer/CMakeLists.txt` |
+| `Qt6::Quick` | `HuayanPrototypeReview` | EXTERNAL | TOOL | `apps/designer/CMakeLists.txt` |
+| `Qt6::Quick` | `HuayanRuntime` | EXTERNAL | first-party | `apps/runtime/CMakeLists.txt` |
+| `Qt6::Quick` | `HuayanUiBridge` | EXTERNAL | first-party | `src/uibridge/CMakeLists.txt` |
+| `Qt6::QuickControls2` | `HuayanDesigner` | EXTERNAL | first-party | `apps/designer/CMakeLists.txt` |
+| `Qt6::QuickControls2` | `HuayanDesignerShellContract` | EXTERNAL | TOOL | `apps/designer/CMakeLists.txt` |
+| `Qt6::QuickControls2` | `HuayanDesignerShellEvidence` | EXTERNAL | TOOL | `apps/designer/CMakeLists.txt` |
+| `Qt6::QuickControls2` | `HuayanPrototypeReview` | EXTERNAL | TOOL | `apps/designer/CMakeLists.txt` |
+| `Qt6::QuickControls2` | `HuayanRuntime` | EXTERNAL | first-party | `apps/runtime/CMakeLists.txt` |
+| `Qt6::QuickControls2` | `HuayanUiBridge` | EXTERNAL | first-party | `src/uibridge/CMakeLists.txt` |
+| `Qt6::QuickDialogs2` | `HuayanDesigner` | EXTERNAL | first-party | `apps/designer/CMakeLists.txt` |
+| `Qt6::QuickDialogs2` | `HuayanRuntime` | EXTERNAL | first-party | `apps/runtime/CMakeLists.txt` |
+| `Qt6::QuickLayouts` | `HuayanDesigner` | EXTERNAL | first-party | `apps/designer/CMakeLists.txt` |
+| `Qt6::QuickLayouts` | `HuayanDesignerShellContract` | EXTERNAL | TOOL | `apps/designer/CMakeLists.txt` |
+| `Qt6::QuickLayouts` | `HuayanDesignerShellEvidence` | EXTERNAL | TOOL | `apps/designer/CMakeLists.txt` |
+| `Qt6::QuickLayouts` | `HuayanPrototypeReview` | EXTERNAL | TOOL | `apps/designer/CMakeLists.txt` |
+| `Qt6::QuickLayouts` | `HuayanRuntime` | EXTERNAL | first-party | `apps/runtime/CMakeLists.txt` |
+| `Qt6::QuickTemplates2` | `HuayanDesigner` | EXTERNAL | first-party | `apps/designer/CMakeLists.txt` |
+| `Qt6::QuickTemplates2` | `HuayanPrototypeReview` | EXTERNAL | TOOL | `apps/designer/CMakeLists.txt` |
+| `Qt6::QuickTemplates2` | `HuayanRuntime` | EXTERNAL | first-party | `apps/runtime/CMakeLists.txt` |
+| `Qt6::QuickTest` | `HuayanDesignerStateMatrix` | EXTERNAL | TOOL | `apps/designer/CMakeLists.txt` |
+| `Qt6::Sql` | `HuayanRuntime` | EXTERNAL | first-party | `apps/runtime/CMakeLists.txt` |
+| `Qt6::Test` | `HuayanDesignerModuleCheck` | EXTERNAL | TOOL | `apps/designer/CMakeLists.txt` |
+| `Threads::Threads` | `hy-service-engineering-asset` | EXTERNAL | first-party | `services/hy-service-engineering-asset/CMakeLists.txt` |
+| `Threads::Threads` | `hy-service-engineering-deployment` | EXTERNAL | first-party | `services/hy-service-engineering-deployment/CMakeLists.txt` |
+| `Threads::Threads` | `hy-service-engineering-package` | EXTERNAL | first-party | `services/hy-service-engineering-package/CMakeLists.txt` |
+| `Threads::Threads` | `hy-service-engineering-project` | EXTERNAL | first-party | `services/hy-service-engineering-project/CMakeLists.txt` |
+| `Threads::Threads` | `hy-service-engineering-release` | EXTERNAL | first-party | `services/hy-service-engineering-release/CMakeLists.txt` |
+| `Threads::Threads` | `hy-service-governance-version` | EXTERNAL | first-party | `services/hy-service-governance-version/CMakeLists.txt` |
+| `libmodbus` | `HuayanShared` | EXTERNAL | first-party | `src/common/CMakeLists.txt` |
+| `libmodbus::libmodbus` | `hy-service-adapter-modbus` | EXTERNAL | first-party | `services/hy-service-adapter-modbus/CMakeLists.txt` |
+| `nlohmann_json::nlohmann_json` | `huayan-sdk` | EXTERNAL | first-party | `sdk/cpp/CMakeLists.txt` |
+| `open62541::open62541` | `huayan_opcua_gateway` | EXTERNAL | TOOL | `src/gateways/opcua/CMakeLists.txt` |
+| `rapidjson` | `hy_foundation` | EXTERNAL | first-party | `src/foundation/CMakeLists.txt` |
+| `spdlog::spdlog_header_only` | `HuayanShared` | EXTERNAL | first-party | `src/common/CMakeLists.txt` |
+| `spdlog::spdlog_header_only` | `HuayanUiBridge` | EXTERNAL | first-party | `src/uibridge/CMakeLists.txt` |
+| `spdlog::spdlog_header_only` | `huayan_modbus_gateway` | EXTERNAL | TOOL | `src/gateways/modbus/CMakeLists.txt` |
+| `spdlog::spdlog_header_only` | `huayan_opcua_gateway` | EXTERNAL | TOOL | `src/gateways/opcua/CMakeLists.txt` |
+| `ws2_32` | `modbus` | EXTERNAL | first-party | `src/gateways/modbus/CMakeLists.txt` |
+| `HuayanI18n` | `HuayanShared` | first-party | first-party | `src/common/CMakeLists.txt` |
+| `HuayanI18n` | `HuayanUiBridge` | first-party | first-party | `src/uibridge/CMakeLists.txt` |
+| `HuayanShared` | `HuayanDesigner` | first-party | first-party | `apps/designer/CMakeLists.txt` |
+| `HuayanShared` | `HuayanRuntime` | first-party | first-party | `apps/runtime/CMakeLists.txt` |
+| `HuayanShared` | `HuayanUiBridge` | first-party | first-party | `src/uibridge/CMakeLists.txt` |
+| `HuayanShared` | `huayan_iec61499_model` | first-party | first-party | `src/iec61499/CMakeLists.txt` |
+| `huayan_iec61499_model` | `HuayanDesigner` | first-party | first-party | `apps/designer/CMakeLists.txt` |
+| `huayan_iec61499_model` | `HuayanRuntime` | first-party | first-party | `apps/runtime/CMakeLists.txt` |
+| `hy_adapters` | `HuayanRuntime` | first-party | first-party | `apps/runtime/CMakeLists.txt` |
+| `hy_application` | `hy-service-engineering-asset` | first-party | first-party | `services/hy-service-engineering-asset/CMakeLists.txt` |
+| `hy_application` | `hy-service-engineering-deployment` | first-party | first-party | `services/hy-service-engineering-deployment/CMakeLists.txt` |
+| `hy_application` | `hy-service-engineering-package` | first-party | first-party | `services/hy-service-engineering-package/CMakeLists.txt` |
+| `hy_application` | `hy-service-engineering-project` | first-party | first-party | `services/hy-service-engineering-project/CMakeLists.txt` |
+| `hy_application` | `hy-service-engineering-release` | first-party | first-party | `services/hy-service-engineering-release/CMakeLists.txt` |
+| `hy_application` | `hy-service-governance-version` | first-party | first-party | `services/hy-service-governance-version/CMakeLists.txt` |
+| `hy_application` | `hy_gateway_core` | first-party | first-party | `src/gateways/CMakeLists.txt` |
+| `hy_application` | `hy_runtime_core` | first-party | first-party | `src/runtime/CMakeLists.txt` |
+| `hy_binding` | `HuayanRuntime` | first-party | first-party | `apps/runtime/CMakeLists.txt` |
+| `hy_common` | `HuayanRuntime` | first-party | first-party | `apps/runtime/CMakeLists.txt` |
+| `hy_common` | `hy_binding` | first-party | first-party | `src/binding/CMakeLists.txt` |
+| `hy_common` | `hy_gateway` | first-party | first-party | `src/gateways/CMakeLists.txt` |
+| `hy_common` | `hy_messaging` | first-party | first-party | `src/messaging/CMakeLists.txt` |
+| `hy_common` | `hy_project_model` | first-party | first-party | `src/model/project-model/CMakeLists.txt` |
+| `hy_common` | `hy_tags` | first-party | first-party | `src/tags/CMakeLists.txt` |
+| `hy_domain` | `hy-service-engineering-asset` | first-party | first-party | `services/hy-service-engineering-asset/CMakeLists.txt` |
+| `hy_domain` | `hy-service-engineering-deployment` | first-party | first-party | `services/hy-service-engineering-deployment/CMakeLists.txt` |
+| `hy_domain` | `hy-service-engineering-package` | first-party | first-party | `services/hy-service-engineering-package/CMakeLists.txt` |
+| `hy_domain` | `hy-service-engineering-project` | first-party | first-party | `services/hy-service-engineering-project/CMakeLists.txt` |
+| `hy_domain` | `hy-service-engineering-release` | first-party | first-party | `services/hy-service-engineering-release/CMakeLists.txt` |
+| `hy_domain` | `hy-service-governance-version` | first-party | first-party | `services/hy-service-governance-version/CMakeLists.txt` |
+| `hy_domain` | `hy_application` | first-party | first-party | `src/application/CMakeLists.txt` |
+| `hy_domain` | `hy_protocols` | first-party | first-party | `src/protocols/CMakeLists.txt` |
+| `hy_domain` | `hy_storage_core` | first-party | first-party | `src/storage/CMakeLists.txt` |
+| `hy_foundation` | `hy-service-adapter-modbus` | first-party | first-party | `services/hy-service-adapter-modbus/CMakeLists.txt` |
+| `hy_foundation` | `hy-service-adapter-mqtt` | first-party | first-party | `services/hy-service-adapter-mqtt/CMakeLists.txt` |
+| `hy_foundation` | `hy-service-adapter-opcua` | first-party | first-party | `services/hy-service-adapter-opcua/CMakeLists.txt` |
+| `hy_foundation` | `hy-service-engineering-asset` | first-party | first-party | `services/hy-service-engineering-asset/CMakeLists.txt` |
+| `hy_foundation` | `hy-service-engineering-deployment` | first-party | first-party | `services/hy-service-engineering-deployment/CMakeLists.txt` |
+| `hy_foundation` | `hy-service-engineering-package` | first-party | first-party | `services/hy-service-engineering-package/CMakeLists.txt` |
+| `hy_foundation` | `hy-service-engineering-project` | first-party | first-party | `services/hy-service-engineering-project/CMakeLists.txt` |
+| `hy_foundation` | `hy-service-runtime-binding` | first-party | first-party | `services/hy-service-runtime-binding/CMakeLists.txt` |
+| `hy_foundation` | `hy-service-runtime-engine` | first-party | first-party | `services/hy-service-runtime-engine/CMakeLists.txt` |
+| `hy_foundation` | `hy-service-runtime-monitor` | first-party | first-party | `services/hy-service-runtime-monitor/CMakeLists.txt` |
+| `hy_foundation` | `hy-service-storage-history` | first-party | first-party | `services/hy-service-storage-history/CMakeLists.txt` |
+| `hy_foundation` | `hy_domain` | first-party | first-party | `src/domain/CMakeLists.txt` |
+| `hy_foundation` | `hy_infrastructure` | first-party | first-party | `src/infrastructure/CMakeLists.txt` |
+| `hy_foundation` | `hy_protocols` | first-party | first-party | `src/protocols/CMakeLists.txt` |
+| `hy_foundation` | `hy_storage_core` | first-party | first-party | `src/storage/CMakeLists.txt` |
+| `hy_infrastructure` | `hy-service-engineering-asset` | first-party | first-party | `services/hy-service-engineering-asset/CMakeLists.txt` |
+| `hy_infrastructure` | `hy-service-engineering-deployment` | first-party | first-party | `services/hy-service-engineering-deployment/CMakeLists.txt` |
+| `hy_infrastructure` | `hy-service-engineering-package` | first-party | first-party | `services/hy-service-engineering-package/CMakeLists.txt` |
+| `hy_infrastructure` | `hy-service-engineering-project` | first-party | first-party | `services/hy-service-engineering-project/CMakeLists.txt` |
+| `hy_infrastructure` | `hy-service-engineering-release` | first-party | first-party | `services/hy-service-engineering-release/CMakeLists.txt` |
+| `hy_infrastructure` | `hy-service-governance-version` | first-party | first-party | `services/hy-service-governance-version/CMakeLists.txt` |
+| `hy_infrastructure` | `hy_runtime_core` | first-party | first-party | `src/runtime/CMakeLists.txt` |
+| `hy_infrastructure` | `hy_storage_core` | first-party | first-party | `src/storage/CMakeLists.txt` |
+| `hy_messaging` | `HuayanRuntime` | first-party | first-party | `apps/runtime/CMakeLists.txt` |
+| `hy_messaging` | `hy_adapters` | first-party | first-party | `src/adapters/CMakeLists.txt` |
+| `hy_messaging` | `hy_gateway` | first-party | first-party | `src/gateways/CMakeLists.txt` |
+| `hy_messaging` | `hy_tags` | first-party | first-party | `src/tags/CMakeLists.txt` |
+| `hy_project_model` | `HuayanRuntime` | first-party | first-party | `apps/runtime/CMakeLists.txt` |
+| `hy_project_model` | `hy_binding` | first-party | first-party | `src/binding/CMakeLists.txt` |
+| `hy_protocols` | `hy_gateway_core` | first-party | first-party | `src/gateways/CMakeLists.txt` |
+| `hy_protocols` | `hy_runtime_core` | first-party | first-party | `src/runtime/CMakeLists.txt` |
+| `hy_tags` | `HuayanRuntime` | first-party | first-party | `apps/runtime/CMakeLists.txt` |
+| `hy_tags` | `hy_binding` | first-party | first-party | `src/binding/CMakeLists.txt` |
+| `huayan-sdk` | `example-basic-read` | first-party | TOOL | `sdk/examples/CMakeLists.txt` |
+| `huayan-sdk` | `example-write-control` | first-party | TOOL | `sdk/examples/CMakeLists.txt` |
+| `huayan_iec61499_model` | `huayan_model_validator` | first-party | TOOL | `src/iec61499/CMakeLists.txt` |
+| `modbus` | `huayan_modbus_gateway` | first-party | TOOL | `src/gateways/modbus/CMakeLists.txt` |
 
-> 更正记录：旧版误写 `hy_common --> hy_domain`（CMake 中 `hy_domain` 仅 link `hy_foundation`，`hy_common` 为纯 header 无 link）；旧版遗漏 `HuayanShared --> HuayanUiBridge`、`huayan_iec61499_model --> huayan_model_validator`、`hy_gateway`/`hy_gateway_core` 边，现已按 CMake 补全并删除无证据边。
-> **无环**：所有边方向单调（foundation/common → 上层 → app/shell/service），无回边。
+**机械扫描统计（禁止聚合，一条 direct dependency 一行）**：
+
+- PRODUCT → PRODUCT direct edge = Epp = **66**
+- PRODUCT → TOOL 或 TOOL consuming PRODUCT = Et = **4**
+- first-party → EXTERNAL / EXTERNAL → first-party = Ex = **70**
+- Observed direct edges total = Etotal = Epp + Et + Ex = **140**
+
+> **Visualization Graph ≠ Exact Direct Dependency Ledger**：§六 Mermaid 为按 service group 的聚合阅读图，**不得**用于机械 Gate；本 Exact Ledger 为逐边账。所有机械 Gate 仅使用本 Exact Ledger。
+
+机械 Gate：
+
+- Exact direct dependency edges missing from ledger = 0
+- Unsupported direct dependency edges = 0
+- storage-history references to Audit = 0
 
 编译单元表格视图（见第二章 Existing Inventory 与第四章 Matrix / Target Baseline CU）。
 
@@ -525,7 +659,7 @@ graph TD
 | `hy_common`（纯 header 过渡） | M-CORE-FOUND / M-CORE-DOMAIN | ADAPT | 平台公共应并入基础/领域核心 | TD-19 |
 | `services/realtime`、`services/project-mgmt`（引用不存在） | — | LEGACY/缺失引用 | 根 CMake 引用失效路径，无 target | TD-19 清理引用 |
 | `hy-service-engineering-asset`、`hy-service-governance-version` | M-ASSET-META（资产事实主承载） | KEEP | 资产定义/版本引用/兼容性事实，非 storage | TD-09（进程/IPC） |
-| `hy-service-storage-history` | M-HISTORY（独立 History/Audit 事实） | KEEP | History 独立事实所有权，不并入 M-ASSET-META | TD-09 |
+| `hy-service-storage-history` | M-HISTORY（独立长期 History 事实） | KEEP | History 独立事实所有权，不并入 M-ASSET-META | TD-09 |
 | `hy_storage_core`、`huayan_rustfs_interface` | M-PLATFORM-INFRA（Primary 持久化基础设施）；M-ASSET-META/M-HISTORY/M-AUDIT 仅 Secondary Consumer | KEEP | 仅回答"怎么持久化"，不拥有资产/历史/审计事实 | — |
 | 6 engineering + 3 runtime + 3 adapter service exe | 内核②/③/适配器部署单元 | KEEP | 落 ADR-HY-007 部署单元，Deployment Unit ≠ Process | TD-09（进程/IPC） |
 | `huayan_modbus_gateway`/`huayan_opcua_gateway` | M-ADAPTER（first-party product gateway） | KEEP | 依 ADR-HY-014 属产品适配/网关，不因非 Runtime 主进程直接 OUT_OF_SCOPE | TD-09 |
@@ -658,6 +792,15 @@ Existing dependency unsupported edges = 0  (每条边均有 CMake 证据)
 Existing dependency missing edges   = 0  (已知 CMake 边均已入图)
 Dependency arrow semantics documented = PASS
 Target dependency cycles           = 0
+
+Exact Direct Dependency Ledger (机械扫描, 一条 direct edge 一行):
+  PRODUCT -> PRODUCT direct edge   = Epp = 66
+  TOOL consuming / consumed edge   = Et  = 4
+  first-party -> EXTERNAL edge     = Ex  = 70
+  Observed direct edges total      = Etotal = 140
+  Exact direct dependency edges missing from ledger = 0
+  Unsupported direct dependency edges             = 0
+  storage-history references to Audit             = 0
 
 PR body stats == document stats    = PASS
 
