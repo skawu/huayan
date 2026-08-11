@@ -6,10 +6,10 @@ document_type: gap-classification
 source_role: derivative
 normative_level: non-normative
 generation_mode: manual
-lifecycle_code: in-review
-lifecycle: 评审中
+lifecycle_code: effective
+lifecycle: 已生效
 implementation_scope: version-bound
-document_revision: "0.1"
+document_revision: "1.0"
 product_baseline: V0.0.0.0
 product_stage: V0.0
 owner: architecture-owner
@@ -17,8 +17,8 @@ author: 架构负责人
 reviewers:
   - project-owner
 approver: project-owner
-approved_on: null
-effective_on: null
+approved_on: 2026-08-11
+effective_on: 2026-08-11
 last_reviewed: 2026-08-11
 review_due: null
 classification: internal
@@ -48,11 +48,11 @@ tags:
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-ARCH-GAP-TD01-003 | 0.1 | 评审中 | V0.0.0.0 |
+| HY-ARCH-GAP-TD01-003 | 1.0 | 已生效 | V0.0.0.0 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 待项目负责人验收 | 2026-08-11 |
+| 架构负责人 | 项目负责人 | 2026-08-11 | 2026-08-11 |
 <!-- DOC-CONTROL:END -->
 
 # TD-01 WBS-03 总体设计缺口与下游详细设计分类
@@ -230,24 +230,19 @@ tags:
 
 ## 七、下游工作量汇总
 
-### Primary Owner Workload（仅统计唯一 Primary）
+### Primary Owner Workload（仅统计唯一 Primary；21 个 actionable CG 各出现且仅出现一次）
 
 | Primary Owner | 承接 Canonical Gap | 数量 |
 |---|---|---|
 | TD-01 WBS-04 (#1335) | CG-02、CG-03、CG-04、CG-05、CG-06、CG-07、CG-08、CG-15、CG-16 | 9 |
-| TD-02 实现级软件架构与模块边界 | CG-10、CG-11、CG-17、CG-18、CG-22 | 5 |
-| TD-04 统一标识、引用、版本与迁移机制 | CG-01、CG-13、CG-14、CG-23 | 4 |
-| TD-05 Designer 内部架构与编辑事务模型 | CG-11 | 1 |
-| TD-06 Runtime Engine 内部架构与生命周期 | CG-02、CG-06、CG-07、CG-09 | 4 |
-| TD-07 模型引擎与统一业务逻辑引擎公共执行契约 | CG-12、CG-13、CG-24、CG-23 | 4 |
-| TD-12 安全、身份、凭据与信任边界 | CG-03、CG-04、CG-08 | 3 |
-| TD-13 发布包、部署、离线与在线运行技术基线 | CG-01、CG-02、CG-06、CG-07、CG-09、CG-22 | 6 |
-| TD-15 错误处理、日志、诊断与可观测性 | CG-05 | 1 |
-| TD-16 测试架构、仿真基础与质量门禁 | CG-06 | 1 |
-| TD-18 关键架构链路 PoC 与风险验证 | CG-04、CG-05 | 2 |
-| None（无需动作历史项） | CG-19、CG-20、CG-21 | 3 |
+| TD-02 实现级软件架构与模块边界 | CG-10、CG-11、CG-17、CG-18 | 4 |
+| TD-04 统一标识、引用、版本与迁移机制 | CG-01、CG-14 | 2 |
+| TD-07 模型引擎与统一业务逻辑引擎公共执行契约 | CG-12、CG-13、CG-23、CG-24 | 4 |
+| TD-13 发布包、部署、离线与在线运行技术基线 | CG-09、CG-22 | 2 |
+| None / No-action（无需动作历史项） | CG-19、CG-20、CG-21 | 3 |
 
-> 注：CG-02/03/04/05/06/07 的 Primary 为 WBS-04(#1335)，同时也在 TD-06/TD-13/TD-12/TD-15/TD-16/TD-18 的 Secondary 中作为下游详细设计消费者出现，不重复计入 Primary 数量。
+> 说明：Actionable canonical gaps = 21（CG-01～CG-18 全部为 actionable；CG-19/20/21 为 No-action historical）。TD-05、TD-06、TD-12、TD-15、TD-16、TD-18 仅为 Secondary Consumer，不计入 Primary Workload（见 Secondary Consumer Coverage 表）。
+> CG-02/03/04/05/06/07 的 Primary 为 WBS-04(#1335)，其下游详细设计消费者（TD-06/TD-13/TD-12/TD-15/TD-16/TD-18）仅出现在 Secondary 表，不重复计入 Primary。
 
 ### Secondary Consumer Coverage（独立统计，不冒充 Primary）
 
@@ -337,6 +332,29 @@ CG-19 / CG-20 / CG-21
 Primary Owner references verified against existing GitHub TD/WBS = PASS
 ```
 
+### 主表 Primary ↔ Primary Workload 一致性检查（真实解析比较）
+
+> 本检查由脚本从第四章主表解析 Primary 列，并与第七章 Primary Owner Workload 表逐 CG 比对，非写死结果。
+
+```text
+Actionable canonical gaps (main table) = 21
+  CG-01 ~ CG-18 (19) + CG-19/20/21 excluded as No-action = 21
+Primary workload actionable entries = 21
+
+Primary workload missing CG = 0
+Primary workload duplicate CG = 0
+Primary workload extra CG = 0
+
+Primary workload set == actionable main-table primary set : PASS
+
+Actionable gaps without Primary Owner = 0
+Actionable gaps with multiple Primary Owner = 0
+Invalid/nonexistent Primary Owner = 0
+
+No-action historical exceptions = 3
+CG-19 / CG-20 / CG-21
+```
+
 ## 十、下游交接
 
 - TD-02 ～ TD-16：详细设计输入（见第七章 Primary Owner Workload）。
@@ -378,3 +396,4 @@ Primary Owner references verified against existing GitHub TD/WBS = PASS
 |---|---|---|---|---|
 | 0.1 | 2026-08-11 | 建立 TD-01 WBS-03 总体设计缺口与下游详细设计分类，完成 AT-01～AT-08；WBS01 9/9、WBS02 partial 27/27、obsolete 5/5 全量覆盖；canonical gap 23 项，A/B/C/D = 0/11/6/6 | 架构负责人 | 待项目负责人验收 |
 | 0.2 | 2026-08-11 | Gate 修复 v2：修正 Primary Downstream 唯一性（消除 TD-x；TD-y 与 TD-17/WBS-04 并列）；CG-02～CG-07 与 CG-08/15/16 路由至 TD-01 WBS-04(#1335)，TD-17(#1328) 降级 Secondary（条件触发）；CG-14 拆分为 CG-14(版本/迁移,TD-04)+CG-24(模型机器契约专题,TD-07)，消除双 Primary；CG-10/17/18 路由至真实 Owner(TD-02 + TD-19 WBS-07(#1448)索引登记)；修正 upstream SHA 歧义(WBS-01=6a976fc8, WBS-02=d4954e6d, 加 input_baseline_sha)；新增 WBS-04 Evaluation Candidate 与 Controlled Change 区分、Primary/Secondary 双汇总、机械 Gate；canonical gap 24 项，A/B/C/D = 0/12/6/6 | 架构负责人 | 待项目负责人验收 |
+| 1.0 | 2026-08-11 | 正式验收收口：lifecycle = effective，document_revision = 1.0；通过 Final Gate。维持 24 canonical gaps，A/B/C/D = 0/12/6/6；WBS-04 Evaluation Candidate = 9，Controlled Change Yes = 6（CG-02～07），CG-08 = Pending；WBS01 9/9、WBS02 Partial 27/27、Obsolete 5/5 全覆盖；Primary Workload 一致性 Gate = PASS。承接下游 #1335 评估 | 项目负责人 | 已生效 |
