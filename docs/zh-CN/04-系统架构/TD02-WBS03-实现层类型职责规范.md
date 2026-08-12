@@ -212,7 +212,7 @@ Specialization 描述类型的**实现形态**，**不是第七类职责**。当
 - **owned_resource**：界面会话状态。
 - **lifecycle**：与视图/编辑器会话一致。
 - **invariant**：UI 状态一致性（无悬空引用、命令队列有序）。
-- **命名**：以 `Controller` 结尾或名实相符（如 `ActionExecutor` 承担 Runtime UI 动作分发）。
+- **命名**：以 `Controller` 结尾或名实相符（如 `CanvasController` 承担画布交互控制）。
 - **Specialization 适用**：`none`、`impl`。
 
 ## 五、两轴 Verdict 体系
@@ -360,7 +360,7 @@ EvidenceUniverse              = 90
 
 | ID | Symbol | File Path | CMake Target | WBS-01 Module | Canonical | Specialization | Responsibility Evidence | State Ownership | Lifecycle | Type Verdict | Arch Conformance | Target Landing | Confidence | Issue / Gap |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| M01 | I18nManager | apps/common/i18n/I18nManager.h | TCU-I18N (apps) | M-UI-DESIGNER | Manager | static | 翻译资源管理；显式单例 `instance()`，私有构造，**无 invariant 声明** | 翻译表/基目录 | 进程级单例 | CONFORMING | WBS02_CONFORMING | M-UI-DESIGNER | high | G7 |
+| M01 | I18nManager | apps/common/i18n/I18nManager.h | TCU-I18N (apps) | M-UI-DESIGNER | Manager | static | 翻译资源管理；显式单例 `instance()`，私有构造，**无 invariant 声明**（header 仅单例 + 资源成员，未声明一致性约束） | 翻译表/基目录 | 进程级单例 | REVIEW_REQUIRED | WBS02_CONFORMING | M-UI-DESIGNER | high | G7 |
 | M02 | MqttConnectionManager | apps/designer/src/online/MqttConnectionManager.h | TCU-DESIGNER (apps) | M-UI-DESIGNER | Manager | none | 设计器在线 MQTT 连接管理 | 连接状态 | 进程内 | CONFORMING | WBS02_CONFORMING | M-UI-DESIGNER | high | — |
 | M03 | OnlineConfigManager | apps/designer/src/online/OnlineConfigManager.h | TCU-DESIGNER (apps) | M-UI-DESIGNER | Manager | none | 在线配置管理 | 配置状态 | 进程内 | CONFORMING | WBS02_CONFORMING | M-UI-DESIGNER | high | — |
 | M04 | DataSourceManager | src/common/core/services/datasourcemanager.h | HuayanShared | M-UI-DESIGNER (TCU-SHARED) | Manager | none | 数据源集合管理 | 数据源集合 | 进程内 | CONFORMING | REVIEW_REQUIRED | M-RUNTIME-EXEC | medium | G8/G9 |
@@ -420,21 +420,21 @@ EvidenceUniverse              = 90
 | E03 | HyProjectModelEngine | src/model/project-model/HyProjectModelEngine.h | TCU-PROJECT-MODEL (apps/src) | M-ENG-RELEASE | Engine | impl | 工程模型引擎 | 模型状态 | 进程内 | CONFORMING | WBS02_CONFORMING | M-ENG-RELEASE | high | — |
 | E04 | IBindingEngine | src/contracts/services/ibindingengine.h | contracts 契约库 | M-CORE-DOMAIN (候选) | Engine | port | 绑定引擎契约 | 无 | 接口 | CONFORMING | REVIEW_REQUIRED | M-RUNTIME-EXEC | medium | G9 |
 
-### 7.6 Controller（4 项）
+### 7.6 Controller（3 项）
 
 | ID | Symbol | File Path | CMake Target | WBS-01 Module | Canonical | Specialization | Responsibility Evidence | State Ownership | Lifecycle | Type Verdict | Arch Conformance | Target Landing | Confidence | Issue / Gap |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | C01 | CanvasController | apps/designer/src/canvas/CanvasController.h | TCU-DESIGNER (apps) | M-UI-DESIGNER | Controller | none | 画布交互控制 | 画布状态 | 进程内 | CONFORMING | WBS02_CONFORMING | M-UI-DESIGNER | high | — |
 | C02 | DeviceModelEditorController | apps/designer/src/editor/DeviceModelEditorController.h | TCU-DESIGNER (apps) | M-UI-DESIGNER | Controller | none | 设备模型编辑控制 | 编辑状态 | 进程内 | CONFORMING | WBS02_CONFORMING | M-UI-DESIGNER | high | — |
 | C03 | ProjectDocumentController | apps/designer/src/projectdocumentcontroller.h | TCU-DESIGNER (apps) | M-UI-DESIGNER | Controller | none | 工程文档控制 | 文档状态 | 进程内 | CONFORMING | WBS02_CONFORMING | M-UI-DESIGNER | high | — |
-| C04 | ActionExecutor | apps/runtime/src/control/ActionExecutor.h | HuayanRuntime | M-UI-RUNTIME | Controller | impl | 设备控制动作执行 + MQTT write-back 分发 + pending/history + QML 投影（WBS-01 明确 TCU-UIBRIDGE 承载 ActionExecutor） | 动作状态 | 进程内 | CONFORMING | WBS02_CONFORMING | M-UI-RUNTIME | high | — |
 
-### 7.7 SPLIT_RESPONSIBILITY（2 项）
+### 7.7 SPLIT_RESPONSIBILITY（3 项）
 
 | ID | Symbol | File Path | CMake Target | WBS-01 Module | Canonical | Specialization | Responsibility Evidence | State Ownership | Lifecycle | Type Verdict | Arch Conformance | Target Landing | Confidence | Issue / Gap |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | X01 | AlarmManager | apps/runtime/src/alarm/AlarmManager.h/.cpp | HuayanRuntime | M-RUNTIME-EXEC (Hosted in shell) | SPLIT_RESPONSIBILITY | none | alarm rule CRUD + 事件评估 + acknowledge/clear + active alarms + history + **JSON 文件持久化**（QFile 原子写 tmp→rename）+ QML 投影（Q_PROPERTY/Q_INVOKABLE）→ 混合 F-10 / F-13 / T-01 / F-16 职责 | 告警规则/事件/历史 | 进程内 | MISNAMED_OR_OVERLOADED | TRANSITIONAL_VIOLATION | M-RUNTIME-EXEC（主）＋M-HISTORY（历史）＋M-UI-RUNTIME（投影） | high | G1 |
 | X02 | IEC61499RuntimeManager | apps/runtime/src/core/iec61499/IEC61499RuntimeManager.h | HuayanRuntime | M-RUNTIME-EXEC (Hosted in shell) | SPLIT_RESPONSIBILITY | none | DeviceModel load + ECCEngine 初始化 + FB 集合 + event routing + data propagation + cycle execution + sendEvent + start/stop → **Manager + Engine 混合** | 运行时实例状态 | 进程内 | MISNAMED_OR_OVERLOADED | TRANSITIONAL_VIOLATION | M-RUNTIME-EXEC | high | G2 |
+| X03 | ActionExecutor | apps/runtime/src/control/ActionExecutor.h | HuayanRuntime | M-UI-RUNTIME (TCU-UIBRIDGE) | SPLIT_RESPONSIBILITY | impl | Q_INVOKABLE `executeAction/executeActionEx/toggleTag/setSetpoint/cancelAction`（UI inbound）+ `processActionResult`（MQTT result 订阅处理）+ pending/retry/history 执行状态 + `doPublishAction/doPublishActionJson`（**MQTT write-back**，`huayan/v1/action/{area}/{device}/{tag}`）+ Q_PROPERTY QML 投影 → 混合 F-16 / F-09 / M-ADAPTER 职责 | 动作 pending/history 状态 | 进程内 | MISNAMED_OR_OVERLOADED | TRANSITIONAL_VIOLATION | M-UI-RUNTIME（投影）＋M-RUNTIME-EXEC（执行）＋M-ADAPTER（协议 write-back） | high | G10 |
 
 ### 7.8 汇总（由上述逐项登记派生，非预填）
 
@@ -445,21 +445,21 @@ Canonical Category:
   Manager               = 8
   Repository            = 17
   Adapter               = 15
-  Controller            = 4
-  SPLIT_RESPONSIBILITY  = 2
+  Controller            = 3
+  SPLIT_RESPONSIBILITY  = 3
   REVIEW_REQUIRED       = 0
   sum                   = 90
 
 Type Responsibility Verdict:
-  CONFORMING                = 77
+  CONFORMING                = 75
   ACCEPTABLE_SPECIALIZATION = 2
-  REVIEW_REQUIRED           = 2
-  MISNAMED_OR_OVERLOADED    = 9
+  REVIEW_REQUIRED           = 3
+  MISNAMED_OR_OVERLOADED    = 10
   sum                       = 90
 
 Architecture Conformance:
-  WBS02_CONFORMING      = 59
-  TRANSITIONAL_VIOLATION = 25
+  WBS02_CONFORMING      = 58
+  TRANSITIONAL_VIOLATION = 26
   REVIEW_REQUIRED       = 6
   sum                   = 90
 ```
@@ -517,13 +517,27 @@ Architecture Conformance:
 
 > 结论：`*ServiceImpl` 均独立形成 evidence；不实现 `I*Service` 接口、位于 `huayan::infrastructure::*` 命名空间、直接依赖 concrete Repository 的 ServiceImpl 与 WBS-03 Service 定义（application/use-case + 端口依赖）冲突，属 **Infrastructure Service 过渡形态**，全部登记为 Existing Gap。
 
+### 8.5 ActionExecutor（X03）
+
+- **实际代码职责**（`apps/runtime/src/control/ActionExecutor.h/.cpp`）：`executeAction` / `executeActionEx` / `toggleTag` / `setSetpoint` / `cancelAction` / `clearHistory`（Q_INVOKABLE，UI inbound）、`processActionResult`（MQTT result 订阅处理）、pending action state（`pendingActions_`，含 `retryCount`）、action history（`actionHistory_`）、retry/execution state、`doPublishAction` / `doPublishActionJson`（**MQTT write-back**，`huayan/v1/action/{area}/{device}/{tag}`，经 `MqttDataBridge` 发布）、Q_PROPERTY `pendingActions/actionHistory` QML 投影。
+- **WBS-02 对照**：
+  - `F-09 Runtime Instance / rule / action execution` → Owner = `M-RUNTIME-EXEC`；
+  - `F-10 current runtime state` → Owner = `M-RUNTIME-EXEC`；
+  - `F-16 Runtime transient UI state` → Owner = `M-UI-RUNTIME`；
+  - protocol / session mapping → Owner = `M-ADAPTER`。
+- **判定**：
+  - Canonical = `SPLIT_RESPONSIBILITY`（UI inbound / projection + runtime action execution + protocol write-back 三职责混合，无法由单一六类覆盖）；
+  - Type Responsibility Verdict = `MISNAMED_OR_OVERLOADED`（名称仅体现"动作执行"一类，实际混合三类职责）；
+  - Architecture Conformance = `TRANSITIONAL_VIOLATION`（MQTT write-back 越界至 M-ADAPTER 语义、action 执行状态落 M-RUNTIME-EXEC，当前整体承载于 M-UI-RUNTIME TCU-UIBRIDGE）；
+  - Target / Landing：UI inbound / projection 部分留 `M-UI-RUNTIME`；runtime action execution（pending/retry/history、executeAction 编排）拆至 `M-RUNTIME-EXEC`；protocol write-back（MQTT publish/subscribe result）拆至 `M-ADAPTER`（经稳定端口）。
+
 ## 九、Manager Gate（两轴输出）
 
 每个 Manager 继续登记 `owned_resource / lifecycle / invariant` 三要素，同时输出两轴 Verdict。三要素齐全**不自动**推出 `WBS02_CONFORMING`。
 
 | Symbol | owned_resource | lifecycle | invariant | Type Verdict | Arch Conformance | 备注 |
 | --- | --- | --- | --- | --- | --- | --- |
-| I18nManager (M01) | translations / baseDir | 进程级单例 | **缺失** | CONFORMING | WBS02_CONFORMING | singleton violation（G7） |
+| I18nManager (M01) | translations / baseDir | 进程级单例 | **缺失** | REVIEW_REQUIRED | WBS02_CONFORMING | invariant 缺失 → Manager Gate 不完整 + singleton violation（G7） |
 | MqttConnectionManager (M02) | 连接集合 | 进程内 | 连接存活 | CONFORMING | WBS02_CONFORMING | — |
 | OnlineConfigManager (M03) | 配置状态 | 进程内 | 配置一致 | CONFORMING | WBS02_CONFORMING | — |
 | DataSourceManager (M04) | 数据源集合 | 进程内 | 数据源唯一 | CONFORMING | REVIEW_REQUIRED | G8/G9 |
@@ -538,8 +552,8 @@ Architecture Conformance:
 
 ```text
 Manager candidates          = 10   (7 个 Manager 后缀 + FBTypeRegistry + SIFBRegistry + HyGatewayRegistry)
-Manager evidence complete   = 8    (M01–M08)
-Manager evidence incomplete = 2    (AlarmManager / IEC61499RuntimeManager → SPLIT_RESPONSIBILITY)
+Manager evidence complete   = 7    (M02–M08)
+Manager evidence incomplete = 3    (I18nManager invariant 缺失 → REVIEW_REQUIRED；AlarmManager / IEC61499RuntimeManager → SPLIT_RESPONSIBILITY)
 Existing singleton violations = 1  (I18nManager 显式单例且无 invariant；FBTypeRegistry/SIFBRegistry 单例列入 G7 复核)
 ```
 
@@ -631,8 +645,8 @@ Normative WBS-03 → WBS-02 contradictions = 0
 ### 11.2 Existing WBS-02 architecture conformance（当前代码债务事实）
 
 ```text
-WBS02_CONFORMING      = 59
-TRANSITIONAL_VIOLATION = 25
+WBS02_CONFORMING      = 58
+TRANSITIONAL_VIOLATION = 26
 REVIEW_REQUIRED       = 6
 sum                   = 90  (= EvidenceUniverse)
 ```
@@ -668,9 +682,9 @@ sum                   = 90  (= EvidenceUniverse)
 
 ```text
 singleton violations        = 1   (I18nManager)
-misnamed / overloaded types = 9   (Type Verdict = MISNAMED_OR_OVERLOADED)
-architecture violations     = 25  (Arch Conformance = TRANSITIONAL_VIOLATION)
-review required (Type)      = 2
+misnamed / overloaded types = 10  (Type Verdict = MISNAMED_OR_OVERLOADED)
+architecture violations     = 26  (Arch Conformance = TRANSITIONAL_VIOLATION)
+review required (Type)      = 3
 review required (Arch)      = 6
 ```
 
@@ -678,7 +692,7 @@ review required (Arch)      = 6
 
 ## 十三、Gap Ledger（重算）
 
-> 原 G1–G6 不视为冻结数字。本修订版基于完整 Evidence Universe（90 项）重新派生，Gap count = 9（≠6 为允许值）。
+> 原 G1–G6 不视为冻结数字。本修订版基于完整 Evidence Universe（90 项）重新派生，Gap count = 10（≠6 为允许值）。
 
 | ID | Gap 描述 | 涉及 Evidence | 类别 |
 | --- | --- | --- | --- |
@@ -691,9 +705,10 @@ review required (Arch)      = 6
 | G7 | I18nManager 显式单例无 invariant；FBTypeRegistry/SIFBRegistry 单例纳入复核 | M01, M06, M07 | singleton |
 | G8 | TCU-SHARED（M-UI-DESIGNER）过渡承载 runtime/storage/protocol 职责（13 项），需按 WBS-02 归属迁移 | S19-S21, S25-S29, M04, A01-A03, A08 | Arch violation（transitional hosting） |
 | G9 | REVIEW_REQUIRED 归属待核对（ECCEngine 执行语义 vs M-MODEL、契约层归属等） | E01, E04, S22, S28, S29, M04 | review required |
+| G10 | ActionExecutor 三职责混合（UI inbound / runtime action execution / protocol write-back），需拆分落地至 M-UI-RUNTIME / M-RUNTIME-EXEC / M-ADAPTER | X03 | SPLIT + Arch violation |
 
 ```text
-Gap count = 9
+Gap count = 10
 ```
 
 > 禁止为了维持旧统计而压缩证据；Gap 数量与证据 Universe 派生一致。
@@ -798,4 +813,5 @@ git diff --check
 
 | 版本 | 日期 | 修订人 | 摘要 |
 | --- | --- | --- | --- |
-| 0.1 | 2026-08-12 | WBS-03 Owner | Final Gate 修复版：Evidence Universe（90 项）、Evidence Ledger（15 字段）、两轴 Verdict、Canonical 8 终态闭合、Specialization 枚举、Decision Tree 补 impl 分支、Mechanical Gate 分层（Normative 0 FAIL + Existing Gap Metrics）、WBS-02 Conflict 统计拆分、Gap Ledger 重算（9 项）、验证命令真实路径与 Validation 结果记录。保持 revision 0.1 / lifecycle in-review / PR OPEN+Draft。 |
+| 0.1 | 2026-08-12 | WBS-03 Owner | Final Gate 修复版：Evidence Universe（90 项）、Evidence Ledger（15 字段）、两轴 Verdict、Canonical 8 终态闭合、Specialization 枚举、Decision Tree 补 impl 分支、Mechanical Gate 分层（Normative 0 FAIL + Existing Gap Metrics）、WBS-02 Conflict 统计拆分、Gap Ledger 重算（10 项）、验证命令真实路径与 Validation 结果记录。保持 revision 0.1 / lifecycle in-review / PR OPEN+Draft。 |
+| 0.1 | 2026-08-12 | WBS-03 Owner | 同 PR 最终修复（第二轮 Final Gate）：I18nManager 缺 invariant 由 CONFORMING 重判 REVIEW_REQUIRED（Manager evidence complete 8→7，incomplete 2→3）；ActionExecutor 实码确认 UI inbound + runtime action execution + MQTT write-back 三职责混合，由 Controller 重判 SPLIT_RESPONSIBILITY（X03），Arch = TRANSITIONAL_VIOLATION（F-09/F-16/M-ADAPTER 拆分方向登记）；派生数字全量重算（CONFORMING 75 / REVIEW_REQUIRED(Type) 3 / MISNAMED 10 / WBS02_CONFORMING 58 / TRANSITIONAL 26），Gap Ledger 新增 G10，Gap count = 10。 |
