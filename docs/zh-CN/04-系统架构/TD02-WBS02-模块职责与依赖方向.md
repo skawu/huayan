@@ -6,21 +6,21 @@ document_type: design-deliverable
 source_role: canonical
 normative_level: informational
 generation_mode: manual
-lifecycle_code: in-review
-lifecycle: 评审中
+lifecycle_code: effective
+lifecycle: 已生效
 implementation_scope: version-bound
-document_revision: "0.3"
+document_revision: "1.0"
 product_baseline: V0.0.0.0
 product_stage: V0.0
 owner: architecture-owner
 author: 架构负责人
 reviewers:
   - project-owner
-approver: project-owner
-approved_on: null
-effective_on: null
-last_reviewed: 2026-08-11
-review_due: 2027-02-11
+approver: 项目负责人
+approved_on: 2026-08-12
+effective_on: 2026-08-12
+last_reviewed: 2026-08-12
+review_due: 2027-02-12
 classification: internal
 retention_class: product-lifecycle
 source_doc_id: TD02-WBS01-MODULE-COMPILATION-UNITS
@@ -35,11 +35,11 @@ generated_from: TD02-WBS01-MODULE-COMPILATION-UNITS 1.1
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| TD02-WBS02-MODULE-RESPONSIBILITY-DEPENDENCIES | 0.3 | 评审中 | V0.0.0.0 |
+| TD02-WBS02-MODULE-RESPONSIBILITY-DEPENDENCIES | 1.0 | 已生效 | V0.0.0.0 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 待项目负责人验收 | 2026-08-11 |
+| 架构负责人 | 项目负责人 | 2026-08-12 | 2026-08-12 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -929,3 +929,4 @@ generated_from = TD02-WBS01-MODULE-COMPILATION-UNITS 1.1
 | 0.1 | 2026-08-11 | 建立 TD-02 WBS-02 模块职责与依赖方向：17 模块 100% 继承 WBS-01 1.0；Canonical Fact Ownership；17 职责卡；Responsibility Collision Matrix；17×17 Target Logical Dependency Matrix；Edge Ledger；依赖图；全局禁止规则；依赖倒置；Existing 28 边 Divergence Ledger（2 transitional / 1 review）；Dependency Policy 12 条；Mechanical Gate | 架构负责人 | 待项目负责人验收 |
 | 0.2 | 2026-08-11 | 依据 WBS-01 1.1 机械证据修正：Input 升为 WBS-01 1.1（merge SHA 5b33979734d6cac37d6a760f866ad0a80fa3477a）；删除 M-MONITOR 等非 WBS-01 模块引用；Fact Family 与 Technical Responsibility 分离并机械重算为 F-01..F-16（16）+ T-01..T-06（6），UI 临时态拆分为 F-15/F-16、持久 UI 定义 F-06 与设计期绑定 F-07 归 M-ENG-RELEASE、运行期绑定求值 F-08 归 M-RUNTIME-EXEC；第五章职责卡依赖两列改为由 Matrix 机械导出（Card↔Matrix 同源）；第七章 17×17 Matrix 重建为真 DAG（E_target = 84，ALLOW 28 / ALLOW_CONTRACT_ONLY 56，SCC>1 = 0，cycle = 0，topo PASS）；第八章 Edge Ledger 逐格导出 84 行并声明 Visualization ≠ Ledger；第九章 Mermaid 全量 84 边投影；第十二章改为消费 WBS-01 1.1 Exact Ledger 的 Epp = 66，一边一行、方向统一为 Dependent(Consumer)→Dependency(Provider)，机械 Verdict（CONFORMING 31 / CONTRACT_ONLY_OK 8 / INTRA_MODULE 10 / TRANSITIONAL_VIOLATION 16）；第十/十四章规则与 Matrix 对齐，Dependency Policy 扩至 15 条；第十五章 Mechanical Gate 全量重算 | 架构负责人 | 待项目负责人验收 |
 | 0.3 | 2026-08-11 | Semantic Evidence Gate 强化（本轮）：撤销 F-17 假 Fact，Extension API contract surface 改列 T-06（Technical/Contract Responsibility，非 Fact Family），Fact=16 / Tech=6；新增第十四章 Semantic Evidence Ledger 对 12 条 contract-only 边逐条实查 include/符号/mutable/concrete，纠正「ALLOW_CONTRACT_ONLY 机械等同 CONTRACT_ONLY_OK」；第十二章 #61 `HuayanRuntime→hy_project_model` 实查判 REVIEW_REQUIRED（零 API 证据），#62 `hy_binding→hy_project_model` 判 CONTRACT_ONLY_OK（构建 immutable RuntimeSnapshot 投影）；明确 M-PLATFORM-INFRA 定位 = concrete implementation（B），原 5 个高层→concrete Infra 矩阵格（M-ENG-RELEASE/M-RUNTIME-EXEC/M-ASSET-META/M-UI-RUNTIME/M-RUNTIME-SHELL）→ M-PLATFORM-INFRA 由 ALLOW 改 FORBID（依赖倒置，依赖 application::engineering::I*Repository 端口），#49-#55 Verdict 改 TRANSITIONAL_VIOLATION，ALLOW 33→28 / FORBID 183→188 / E_target 89→84；Structural/Mechanical/Semantic 三层结论分离 | 架构负责人 | 待项目负责人验收 |
+| 1.0 | 2026-08-12 | 项目负责人 Final Gate 验收通过；冻结 17 模块职责、17×17 逻辑依赖矩阵、Fact/Technical ownership、Target Edge Ledger、Existing Epp 66 边两层 Verdict、Semantic Evidence、Violation Landing 与 Dependency Policy；文控转为 effective。 | 架构负责人 | 项目负责人 |
