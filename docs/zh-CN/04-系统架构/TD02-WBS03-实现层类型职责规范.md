@@ -6,10 +6,10 @@ document_type: design-deliverable
 source_role: canonical
 normative_level: informational
 generation_mode: manual
-lifecycle_code: in-review
-lifecycle: 评审中
+lifecycle_code: effective
+lifecycle: 已生效
 implementation_scope: version-bound
-document_revision: "0.1"
+document_revision: "1.0"
 product_baseline: V0.0.0.0
 product_stage: V0.0
 owner: architecture-owner
@@ -17,9 +17,9 @@ author: 架构负责人
 reviewers:
   - project-owner
 approver: 项目负责人
-approved_on: ""
-effective_on: ""
-last_reviewed: ""
+approved_on: 2026-08-12
+effective_on: 2026-08-12
+last_reviewed: 2026-08-12
 review_due: 2027-02-12
 classification: internal
 retention_class: product-lifecycle
@@ -35,11 +35,11 @@ generated_from: TD02-WBS02-MODULE-RESPONSIBILITY-DEPENDENCIES 1.0
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| TD02-WBS03-IMPLEMENTATION-TYPE-RESPONSIBILITIES | 0.1 | 评审中 | V0.0.0.0 |
+| TD02-WBS03-IMPLEMENTATION-TYPE-RESPONSIBILITIES | 1.0 | 已生效 | V0.0.0.0 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | — |  |
+| 架构负责人 | 项目负责人 | 2026-08-12 | 2026-08-12 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -813,5 +813,5 @@ git diff --check
 
 | 版本 | 日期 | 修订人 | 摘要 |
 | --- | --- | --- | --- |
-| 0.1 | 2026-08-12 | WBS-03 Owner | Final Gate 修复版：Evidence Universe（90 项）、Evidence Ledger（15 字段）、两轴 Verdict、Canonical 8 终态闭合、Specialization 枚举、Decision Tree 补 impl 分支、Mechanical Gate 分层（Normative 0 FAIL + Existing Gap Metrics）、WBS-02 Conflict 统计拆分、Gap Ledger 重算（10 项）、验证命令真实路径与 Validation 结果记录。保持 revision 0.1 / lifecycle in-review / PR OPEN+Draft。 |
-| 0.1 | 2026-08-12 | WBS-03 Owner | 同 PR 最终修复（第二轮 Final Gate）：I18nManager 缺 invariant 由 CONFORMING 重判 REVIEW_REQUIRED（Manager evidence complete 8→7，incomplete 2→3）；ActionExecutor 实码确认 UI inbound + runtime action execution + MQTT write-back 三职责混合，由 Controller 重判 SPLIT_RESPONSIBILITY（X03），Arch = TRANSITIONAL_VIOLATION（F-09/F-16/M-ADAPTER 拆分方向登记）；派生数字全量重算（CONFORMING 75 / REVIEW_REQUIRED(Type) 3 / MISNAMED 10 / WBS02_CONFORMING 58 / TRANSITIONAL 26），Gap Ledger 新增 G10，Gap count = 10。 |
+| 0.1 | 2026-08-12 | WBS-03 Owner | Final Gate 修复版（两轮）：第一轮建立 Evidence Universe（90 项）、Evidence Ledger（15 字段）、两轴 Verdict、Canonical 8 终态闭合、Specialization 枚举、Decision Tree 补 impl 分支、Mechanical Gate 分层（Normative 0 FAIL + Existing Gap Metrics）、WBS-02 Conflict 统计拆分、Gap Ledger 重算（10 项）、验证命令真实路径与 Validation 结果记录；第二轮 I18nManager 缺 invariant 由 CONFORMING 重判 REVIEW_REQUIRED（Manager evidence complete 8→7，incomplete 2→3），ActionExecutor 实码确认 UI inbound + runtime action execution + MQTT write-back 三职责混合，由 Controller 重判 SPLIT_RESPONSIBILITY（X03），Arch = TRANSITIONAL_VIOLATION（F-09/F-16/M-ADAPTER 拆分方向登记），派生数字全量重算（CONFORMING 75 / REVIEW_REQUIRED(Type) 3 / MISNAMED 10 / WBS02_CONFORMING 58 / TRANSITIONAL 26），Gap Ledger 新增 G10，Gap count = 10。保持 revision 0.1 / lifecycle in-review / PR OPEN+Draft。 |
+| 1.0 | 2026-08-12 | WBS-03 Owner | 项目负责人 Final Gate 验收通过；冻结六类 Responsibility Cards、90 项 Evidence Universe、两轴 Verdict、Manager Gate、Decision Tree、Existing Gap Ledger；文控转为 effective。 |
