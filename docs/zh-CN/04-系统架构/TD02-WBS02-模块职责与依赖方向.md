@@ -122,11 +122,8 @@ generated_from = TD02-WBS01-MODULE-COMPILATION-UNITS 1.1
 | Existing Target Inventory | Observed target | 41 |
 | Product target | first-party PRODUCT target | 38 |
 | Exact Direct Dependency Ledger `Epp` | PRODUCT → PRODUCT 直接边 | 66 |
-| Exact Direct Dependency Ledger `Et` | 涉 TOOL 直接边 | 4 |
-| Exact Direct Dependency Ledger `Ex` | first-party → EXTERNAL 直接边 | 70 |
-| Exact Direct Dependency Ledger `Etotal` | 全部直接边 | 140 |
 
-本文件第十二章仅消费 `Epp = 66`（TOOL / EXTERNAL 边不参与逻辑模块依赖判定）。
+本 WBS 只消费 `Epp = 66`，作为 Existing PRODUCT→PRODUCT 逻辑模块依赖判定的输入（TOOL / EXTERNAL 边不参与逻辑模块依赖判定）。`Et` / `Ex` / `Eav` / `Ea` / `Ebx` / `Ee` / `total` 等其余 dependency scope 及总计，完全以 TD-02 WBS-01 1.1 为唯一事实源。WBS-02 不复制、不维护这些统计，避免形成第二套派生事实。
 
 规则：Existing 违反 Target Rules 时，**记录差异，不反向修改 Target Rules**。
 
