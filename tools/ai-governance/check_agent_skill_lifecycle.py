@@ -138,8 +138,9 @@ FROZEN_CORE_CONTRACTS: dict[str, dict[str, str]] = {
 # id/canonical_source/required_checks. The governance Profile may ONLY gain this
 # checker command exactly once in original order.
 # Rebaseline (WBS Pack #1466/#1467/#1468 + industry-suite/spec-aligner 收敛 manual-only
-# + governance 纳入 lifecycle checker + R1 adapters/governance canonical_source 冻结扩展) 后重算：665bb000...
-BASE_STRUCT_HASH = "665bb0009159971139f5e388a71c9d1b198dfd72085fcbf43560f69befa1d23a"
+# + governance 纳入 lifecycle checker + R1 adapters/governance canonical_source 冻结扩展
+# + F2 完整 adapter object 冻结) 后重算：747dffcb...
+BASE_STRUCT_HASH = "747dffcbd4bee16ba629e02115791a9b7beed6a4451b0594a108e51087e7f6d3"
 
 # Base governance required_checks (before this task adds the lifecycle checker),
 # original order. The governance Profile must equal this list plus exactly one
@@ -216,9 +217,10 @@ def _struct_fingerprint(data: dict) -> str:
         for p in data.get("validation_profiles", [])
         if isinstance(p, dict)
     }
-    # R1: 完整 adapters 机器结构必须冻结（Machine Gate 9）。
+    # R1: 完整 adapters 机器结构必须冻结（Machine Gate 9）。冻结完整 adapter
+    # object（id 作 key，其余全部字段原样进入投影，不裁剪字段）。
     snap["adapters"] = {
-        a["id"]: {k: a.get(k) for k in ("path", "status", "canonical", "required")}
+        a["id"]: {k: v for k, v in a.items() if k != "id"}
         for a in data.get("adapters", []) if isinstance(a, dict)
     }
     return _sha256(json.dumps(snap, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))

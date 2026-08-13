@@ -188,10 +188,15 @@ BASE_TOTAL = sum(BASE_BYTES.values())
 # id/canonical_source/required_checks. governance_policies (incl. git_policy) is
 # intentionally NOT part of this fingerprint; the governance Profile may only
 # gain this checker command exactly once in original order.
-BASE_STRUCT_HASH = "3cb3fbc4badcc594b168a1fadd939db2731e9f6b59f306d9fd8f2a52e4c0244d"
+# Frozen Registry structure projection hash (matrix 13). Rebaselined for
+# #1309: current origin/main + AT-08 lifecycle checker (mechanical rebaseline only).
+BASE_STRUCT_HASH = "d2903d610fec8daf46e685ac1b3d7dadfaeb07df7e39be540f8c9db13f81d326"
 
-# Base governance required_checks (before this task, includes the AT-07A boundary
-# checker). Any governance change must equal this list with exactly one insertion
+# Base governance required_checks (excluding this checker itself; GDB333 compares
+# the registry's governance checks after removing this command). Rebaselined for
+# #1309 to current origin/main + AT-08 lifecycle checker (mechanical rebaseline
+# only); the lifecycle checker is now a permanent member of the governance
+# profile. Any governance change must equal this list with exactly one insertion
 # of the git-delivery boundary checker and must not delete / replace / reorder any
 # existing check.
 BASE_GOVERNANCE_CHECKS: tuple[str, ...] = (
@@ -199,6 +204,7 @@ BASE_GOVERNANCE_CHECKS: tuple[str, ...] = (
     "python tools/ai-governance/check_agent_adapter_render.py",
     'python -m unittest discover -s tools/ai-governance/tests -p "test_*.py"',
     "python -B tools/ai-governance/check_core_skill_boundaries.py",
+    "python -B tools/ai-governance/check_agent_skill_lifecycle.py",
     "python tools/ai-governance/check_text_encoding.py",
     "python tools/ai-governance/check_agent_assets.py --strict",
     "python tools/ai-governance/check_agent_instruction_scopes.py",

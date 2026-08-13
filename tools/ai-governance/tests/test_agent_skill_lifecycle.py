@@ -334,6 +334,19 @@ class SkillLifecycleTests(unittest.TestCase):
         _save_registry_data(self.fx, data)
         self.assertIn("SLC011", self._errors())
 
+    # -- F2 收口: 完整 adapter object 内字段（canonical / required）漂移触发 SLC011 -
+    def test_adapter_full_object_drift_fails(self) -> None:
+        data = _load_registry_data(self.fx)
+        adapters = data.get("adapters", [])
+        self.assertTrue(adapters, "fixture 必须含 adapters")
+        # 篡改 F2 才纳入冻结投影的 canonical / required 字段之一。
+        target = next((a for a in adapters if "canonical" in a), adapters[0])
+        target["canonical"] = not bool(target.get("canonical"))
+        if "required" in target:
+            target["required"] = not bool(target.get("required"))
+        _save_registry_data(self.fx, data)
+        self.assertIn("SLC011", self._errors())
+
     # -- R2: AT-07A Core Skill contract 漂移触发 SLC015 ------------------
     def test_core_contract_at07a_drift_fails(self) -> None:
         md = self.fx / ".agents" / "skills" / "atomic-task-gate" / "SKILL.md"
