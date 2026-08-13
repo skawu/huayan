@@ -139,8 +139,8 @@ FROZEN_CORE_CONTRACTS: dict[str, dict[str, str]] = {
 # checker command exactly once in original order.
 # Rebaseline (WBS Pack #1466/#1467/#1468 + industry-suite/spec-aligner 收敛 manual-only
 # + governance 纳入 lifecycle checker + R1 adapters/governance canonical_source 冻结扩展
-# + F2 完整 adapter object 冻结) 后重算：747dffcb...
-BASE_STRUCT_HASH = "747dffcbd4bee16ba629e02115791a9b7beed6a4451b0594a108e51087e7f6d3"
+# + F2 完整 adapter object 冻结 + #1497 governance 纳入 collaboration checker) 后重算：b0fa0eb2...
+BASE_STRUCT_HASH = "b0fa0eb25bbb9949dba0861ee5e4833a823f2a7b2e7faf96f60260d3fe42f3f3"
 
 # Base governance required_checks (before this task adds the lifecycle checker),
 # original order. The governance Profile must equal this list plus exactly one
@@ -164,8 +164,8 @@ BASE_GOVERNANCE_CHECKS: tuple[str, ...] = (
     "python tools/ai-governance/check_agent_tool_neutrality.py",
     "python tools/ai-governance/check_agent_memory.py",
     "python tools/ai-governance/check_pr_writeback.py --template",
+    "python -B tools/ai-governance/check_agent_collaboration.py",
 )
-
 CHECKER_CMD = "python -B tools/ai-governance/check_agent_skill_lifecycle.py"
 
 

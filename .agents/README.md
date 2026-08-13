@@ -97,7 +97,7 @@ WBS 治理：`.agents/rules/wbs-governance.md` 冻结 WBS 语义、四类边界�
 
 - `security`：全部任务；
 - `autonomous-execution`：实现或长任务在 Preflight 完成后连续推进；
-- `ai-collaboration`：调用其他 AI、子 Agent、Plugin 或外部 Agent 时必须显式派发任务。
+- `ai-collaboration`：调用其他 AI、子 Agent、Plugin 或外部 Agent 时必须显式派发任务；协议已升级为「事实源与转发职责分离」——GitHub Issue/PR 是完整任务事实源，转发只写引用+必要增量（见 `.agents/rules/ai-collaboration.md`）。标准信封模板：`.agents/templates/agent-task-relay.md`（任务转发）、`.agents/templates/agent-result.md`（结果回执）。`目标 Agent：` 字段仅在多 Agent 并行且路由有歧义时使用，单 Agent 流程不强制。
 
 Cross-cutting Rule 只补充 route，不得替代任务分类和上位事实源。
 

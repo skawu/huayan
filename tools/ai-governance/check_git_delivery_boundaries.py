@@ -218,8 +218,8 @@ BASE_GOVERNANCE_CHECKS: tuple[str, ...] = (
     "python tools/ai-governance/check_agent_tool_neutrality.py",
     "python tools/ai-governance/check_agent_memory.py",
     "python tools/ai-governance/check_pr_writeback.py --template",
+    "python -B tools/ai-governance/check_agent_collaboration.py",
 )
-
 # Frozen git_policy (matrix 12), field order frozen.
 GIT_POLICY_FIELD_ORDER: tuple[str, ...] = (
     "default_base", "branch_pattern", "branch_types", "one_issue_one_active_branch",
