@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -178,6 +179,40 @@ class SkillLifecycleTests(unittest.TestCase):
         _save_registry_data(self.fx, data)
         self.assertIn("SLC009", self._errors())
 
+    # -- R3: retired 经 conditional_skills[].id 引用触发 SLC009 ----------
+    def test_retired_via_conditional_skills_fails(self) -> None:
+        data = _load_registry_data(self.fx)
+        data["skills"].append({
+            "id": "retired-probe",
+            "path": ".agents/skills/retired-probe/SKILL.md",
+            "status": "retired",
+            "category": "utility",
+            "risk": "low",
+            "owner_gate": False,
+        })
+        for route in data["task_routes"]:
+            if route["id"] == "governance.agent-assets":
+                route.setdefault("conditional_skills", []).append({"id": "retired-probe", "when": "always"})
+        _save_registry_data(self.fx, data)
+        self.assertIn("SLC009", self._errors())
+
+    # -- R3: retired 经 phase_skills 某 phase value 引用触发 SLC009 ------
+    def test_retired_via_phase_skills_fails(self) -> None:
+        data = _load_registry_data(self.fx)
+        data["skills"].append({
+            "id": "retired-probe",
+            "path": ".agents/skills/retired-probe/SKILL.md",
+            "status": "retired",
+            "category": "utility",
+            "risk": "low",
+            "owner_gate": False,
+        })
+        for route in data["task_routes"]:
+            if route["id"] == "governance.agent-assets":
+                route.setdefault("phase_skills", {})["implement"] = ["retired-probe"]
+        _save_registry_data(self.fx, data)
+        self.assertIn("SLC009", self._errors())
+
     # -- Machine gate 6: manual-only in default phase_skills fails.
     def test_manual_only_default_phase_skills_fails(self) -> None:
         data = _load_registry_data(self.fx)
@@ -239,28 +274,95 @@ class SkillLifecycleTests(unittest.TestCase):
         self.assertEqual(r1.stderr, r2.stderr)
         self.assertEqual(r1.returncode, r2.returncode)
 
-    # -- Zero-write + no bytecode over the full fixture tree.
+    # -- R5: Zero-write + no bytecode over the FULL fixture tree.
     def test_subprocess_zero_write_and_no_bytecode(self) -> None:
         gov = self.fx / "tools" / "ai-governance"
-        shutil.copytree(ROOT / "agent_governance", gov / "agent_governance")
+        gov.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(
+            ROOT / "agent_governance", gov / "agent_governance",
+            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"),
+        )
         shutil.copy2(ROOT / "check_agent_skill_lifecycle.py", gov / "check_agent_skill_lifecycle.py")
         cli_fx = gov / "check_agent_skill_lifecycle.py"
 
         def snapshot():
-            files = {str(p.relative_to(gov)): _sha256(p.read_bytes()) for p in gov.rglob("*") if p.is_file()}
-            pycache = sorted(str(p.relative_to(gov)) for p in gov.rglob("__pycache__") if p.is_dir())
-            return files, pycache
+            # 排序后的相对路径 + 内容 sha256 快照（整个 fixture root）。
+            state = {
+                str(p.relative_to(self.fx)).replace("\\", "/"): _sha256(p.read_bytes())
+                for p in self.fx.rglob("*") if p.is_file()
+            }
+            return {k: state[k] for k in sorted(state)}
 
-        before_files, before_pycache = snapshot()
+        def bytecode_dirs():
+            return sorted(
+                str(p.relative_to(self.fx)).replace("\\", "/")
+                for p in self.fx.rglob("__pycache__") if p.is_dir()
+            ) + sorted(
+                str(p.relative_to(self.fx)).replace("\\", "/")
+                for p in self.fx.rglob("*.pyc") if p.is_file()
+            )
+
+        before = snapshot()
+        before_bc = bytecode_dirs()
         subprocess.run(
             [sys.executable, "-B", str(cli_fx), "--repo-root", str(self.fx)],
             capture_output=True,
             check=False,
+            env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
         )
-        after_files, after_pycache = snapshot()
-        self.assertEqual(after_files, before_files)
-        self.assertEqual(after_pycache, before_pycache)
-        self.assertEqual(after_pycache, [])
+        after = snapshot()
+        after_bc = bytecode_dirs()
+        self.assertEqual(after, before, "子进程不得写入/修改 fixture tree 任何文件")
+        self.assertEqual(after_bc, before_bc, "子进程不得生成 __pycache__ / .pyc")
+        self.assertEqual(after_bc, [], "fixture tree 必须无 bytecode 缓存")
+
+    # -- R1: adapter 结构漂移触发 SLC011 ---------------------------------
+    def test_adapter_drift_fails(self) -> None:
+        data = _load_registry_data(self.fx)
+        adapters = data.get("adapters", [])
+        self.assertTrue(adapters, "fixture 必须含 adapters")
+        adapters[0]["status"] = "archived" if adapters[0].get("status") != "archived" else "active"
+        _save_registry_data(self.fx, data)
+        self.assertIn("SLC011", self._errors())
+
+    # -- R1: governance canonical_source 漂移触发 SLC011 -----------------
+    def test_governance_canonical_source_drift_fails(self) -> None:
+        data = _load_registry_data(self.fx)
+        for p in data["validation_profiles"]:
+            if p["id"] == "governance":
+                p["canonical_source"] = "TAMPERED canonical_source"
+        _save_registry_data(self.fx, data)
+        self.assertIn("SLC011", self._errors())
+
+    # -- R2: AT-07A Core Skill contract 漂移触发 SLC015 ------------------
+    def test_core_contract_at07a_drift_fails(self) -> None:
+        md = self.fx / ".agents" / "skills" / "atomic-task-gate" / "SKILL.md"
+        text = _read(md).replace("ownership: execution-eligibility", "ownership: TAMPERED", 1)
+        _write(md, text)
+        self.assertIn("SLC015", self._errors())
+
+    # -- R2: AT-07B delivery Skill contract 漂移触发 SLC015 -------------
+    def test_core_contract_at07b_drift_fails(self) -> None:
+        md = self.fx / ".agents" / "skills" / "git-commit" / "SKILL.md"
+        text = _read(md).replace("handoff_to: pr|coding|owner-gate", "handoff_to: TAMPERED", 1)
+        _write(md, text)
+        self.assertIn("SLC015", self._errors())
+
+    # -- R4: restricted 唯一例外之外越界触发 SLC010 ----------------------
+    def test_restricted_outside_exception_fails(self) -> None:
+        data = _load_registry_data(self.fx)
+        for route in data["task_routes"]:
+            # 越界：release-executor (restricted) 出现在 release.delivery 的非 deliver phase。
+            if route["id"] == "release.delivery":
+                route.setdefault("phase_skills", {}).setdefault("review", []).append("release-executor")
+        _save_registry_data(self.fx, data)
+        self.assertIn("SLC010", self._errors())
+
+    # -- R4: 唯一正例 (release.delivery, deliver, release-executor) 不触发 SLC010
+    def test_restricted_precise_exception_passes(self) -> None:
+        # 基线已含该精确例外，整个 checker 在不动 fixture 时应零错误。
+        reporter = self._check()
+        self.assertNotIn("SLC010", _codes(reporter))
 
 
 if __name__ == "__main__":

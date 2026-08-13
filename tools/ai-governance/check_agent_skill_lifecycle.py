@@ -58,6 +58,7 @@ from agent_governance.registry import (
     RegistryError,
     validate_registry,
 )
+from agent_governance import markdown as _md
 
 # ---------------------------------------------------------------------------
 # Frozen contract (Issue #1309 evidence-backed decisions).
@@ -106,6 +107,9 @@ FROZEN_SKILLS: dict[str, tuple[Any, ...]] = {
     "spec-aligner": (".agents/skills/spec-aligner/SKILL.md", "manual-only", "governance", "high", False, None),
     "ui-ux-pro-max": (".agents/skills/ui-ux-pro-max/SKILL.md", "redirected", "compatibility", "low", False, "huayan-ui-ux"),
     "validation": (".agents/skills/validation/SKILL.md", "active", "core", "high", False, None),
+    # WBS Pack (#1466/#1467/#1468) rebaseline：已生效 active Skill，作为新 baseline 纳入冻结。
+    "wbs-planner": (".agents/skills/wbs-planner/SKILL.md", "active", "governance", "high", False, None),
+    "wbs-reviewer": (".agents/skills/wbs-reviewer/SKILL.md", "active", "governance", "high", False, None),
 }
 
 # AT-07A Core + AT-07B delivery Skills whose status must stay frozen (identity).
@@ -114,12 +118,28 @@ FROZEN_ACTIVE_SKILLS = (
     "branch-lifecycle", "git-commit", "pr", "code-review", "owner-gate",
 )
 
+# R2: AT-07A/07B Core/delivery Skill 只读冻结 contract（front matter 机器事实）。
+# 仅校验 ownership / produces / handoff_to 三项；不读正文语义。
+FROZEN_CORE_CONTRACTS: dict[str, dict[str, str]] = {
+    "atomic-task-gate": {"ownership": "execution-eligibility", "produces": "gate-record", "handoff_to": "planning|branch-lifecycle|owner-gate"},
+    "planning": {"ownership": "task-decomposition", "produces": "decomposition-plan", "handoff_to": "atomic-task-gate"},
+    "coding": {"ownership": "scoped-implementation", "produces": "change-set-handoff", "handoff_to": "validation"},
+    "validation": {"ownership": "final-verification", "produces": "validation-evidence", "handoff_to": "coding|code-review|pr|owner-gate"},
+    "branch-lifecycle": {"ownership": "branch-state-lifecycle", "produces": "branch-state", "handoff_to": "coding|git-commit|pr|branch-cleanup|owner-gate"},
+    "git-commit": {"ownership": "commit-formation", "produces": "commit-record", "handoff_to": "pr|coding|owner-gate"},
+    "pr": {"ownership": "pr-delivery-lifecycle", "produces": "pr-record", "handoff_to": "code-review|owner-gate|branch-lifecycle|branch-cleanup"},
+    "code-review": {"ownership": "pr-review-findings", "produces": "review-record", "handoff_to": "coding|validation|pr|owner-gate"},
+    "owner-gate": {"ownership": "owner-decision-recording", "produces": "owner-gate-record", "handoff_to": "atomic-task-gate|branch-lifecycle|coding|validation|pr|release-executor"},
+}
+
 # Frozen Registry structure projection hash (matrix 9): schema, status_values,
 # phase_enum, full Skill lifecycles, all Rule fields, full instruction-scope
 # objects, all Route structure, and all non-governance Profile
 # id/canonical_source/required_checks. The governance Profile may ONLY gain this
 # checker command exactly once in original order.
-BASE_STRUCT_HASH = "c25912508b5bdc70e51d6fe138ee21914b8c5d878a5912a525e626b552ad78cd"
+# Rebaseline (WBS Pack #1466/#1467/#1468 + industry-suite/spec-aligner 收敛 manual-only
+# + governance 纳入 lifecycle checker + R1 adapters/governance canonical_source 冻结扩展) 后重算：665bb000...
+BASE_STRUCT_HASH = "665bb0009159971139f5e388a71c9d1b198dfd72085fcbf43560f69befa1d23a"
 
 # Base governance required_checks (before this task adds the lifecycle checker),
 # original order. The governance Profile must equal this list plus exactly one
@@ -194,7 +214,12 @@ def _struct_fingerprint(data: dict) -> str:
             "required_checks": p.get("required_checks"),
         }
         for p in data.get("validation_profiles", [])
-        if isinstance(p, dict) and p.get("id") != "governance"
+        if isinstance(p, dict)
+    }
+    # R1: 完整 adapters 机器结构必须冻结（Machine Gate 9）。
+    snap["adapters"] = {
+        a["id"]: {k: a.get(k) for k in ("path", "status", "canonical", "required")}
+        for a in data.get("adapters", []) if isinstance(a, dict)
     }
     return _sha256(json.dumps(snap, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
 
@@ -249,6 +274,29 @@ def _matrix8_core_active_frozen(root: Path, reporter: Reporter,
             reporter.error("SLC005", f"Core/delivery Skill must stay active: {skill_id}", ".agents/registry.json")
 
 
+def _matrix8b_core_contract_frozen(root: Path, reporter: Reporter) -> None:
+    """R2: AT-07A/07B Core/delivery Skill 的 ownership/produces/handoff_to 只读冻结。
+
+    仅读取各自 SKILL.md 的 YAML front matter 三项 contract，与 FROZEN_CORE_CONTRACTS
+    比对；不触及正文语义。任何漂移报 SLC015。
+    """
+    for skill_id, frozen in FROZEN_CORE_CONTRACTS.items():
+        skill_md = root / ".agents" / "skills" / skill_id / "SKILL.md"
+        if not skill_md.exists():
+            reporter.error("SLC015", f"Core/delivery Skill 正文缺失: {skill_id}", str(skill_md))
+            continue
+        meta = _md.parse_metadata(skill_md.read_text(encoding="utf-8"))
+        for field in ("ownership", "produces", "handoff_to"):
+            actual = (meta.values.get(field) or "").strip()
+            expected = frozen.get(field, "")
+            if actual != expected:
+                reporter.error(
+                    "SLC015",
+                    f"{skill_id}.{field} contract drifted (frozen={expected!r}, got={actual!r})",
+                    str(skill_md),
+                )
+
+
 def _matrix4_redirects_legal(root: Path, reporter: Reporter,
                              skills: dict[str, dict[str, Any]]) -> None:
     for skill_id, entry in skills.items():
@@ -278,20 +326,35 @@ def _matrix5_retired_not_referenced(root: Path, reporter: Reporter, data: dict) 
     for route in data.get("task_routes", []):
         if not isinstance(route, dict):
             continue
+        # R3: 明确遍历三类引用 —— route.skills / conditional_skills[].id /
+        # phase_skills 各 phase 的 value 列表（phase_skills 是 dict，不再按 list 误遍历）。
         referenced: set[str] = set()
-        for field in ("skills", "phase_skills"):
-            for sid in route.get(field, []) or []:
-                if isinstance(sid, dict):
-                    referenced.add(sid.get("id", ""))
-                elif isinstance(sid, str):
-                    referenced.add(sid)
+        for sid in route.get("skills", []) or []:
+            if isinstance(sid, str):
+                referenced.add(sid)
+            elif isinstance(sid, dict):
+                referenced.add(sid.get("id", ""))
         for cond in route.get("conditional_skills", []) or []:
             if isinstance(cond, dict):
                 referenced.add(cond.get("id", ""))
+        phase_skills = route.get("phase_skills", {})
+        if isinstance(phase_skills, dict):
+            for _phase, sids in phase_skills.items():
+                for sid in sids or []:
+                    if isinstance(sid, str):
+                        referenced.add(sid)
+                    elif isinstance(sid, dict):
+                        referenced.add(sid.get("id", ""))
         for rid in retired & referenced:
             reporter.error(
                 "SLC009", f"retired Skill {rid} referenced by route {route.get('id')}", ".agents/registry.json",
             )
+
+
+# R4: restricted 默认 phase 加载唯一精确例外（AT-06 已冻结）。
+# 仅 (route_id, phase, skill_id) == ("release.delivery", "deliver", "release-executor")
+# 允许；manual-only 始终禁止；其它 restricted / 其它 route / 其它 phase 均 fail-closed。
+RESTRICTED_DEFAULT_EXCEPTION = ("release.delivery", "deliver", "release-executor")
 
 
 def _matrix6_restricted_manual_not_default_loaded(root: Path, reporter: Reporter, data: dict) -> None:
@@ -302,6 +365,7 @@ def _matrix6_restricted_manual_not_default_loaded(root: Path, reporter: Reporter
         phase_skills = route.get("phase_skills", {})
         if not isinstance(phase_skills, dict):
             continue
+        route_id = route.get("id")
         for phase, sids in phase_skills.items():
             if not isinstance(sids, list):
                 continue
@@ -315,24 +379,22 @@ def _matrix6_restricted_manual_not_default_loaded(root: Path, reporter: Reporter
                     continue
                 status = entry.get("status")
                 if status == "manual-only":
-                    # manual-only has no Owner-gate protection and must never be
-                    # loaded through a route default phase_skills.
+                    # manual-only 无 Owner-gate 保护，绝不得经 route 默认 phase_skills 加载。
                     reporter.error(
                         "SLC010",
                         f"{sid} (manual-only) must not be in default phase_skills of "
-                        f"route {route.get('id')} phase {phase}",
+                        f"route {route_id} phase {phase}",
                         ".agents/registry.json",
                     )
-                elif status == "restricted" and not entry.get("owner_gate"):
-                    # A restricted Skill is only acceptable in a phase_skills if
-                    # it is Owner-gate protected; otherwise it would be loaded
-                    # without explicit authorization.
-                    reporter.error(
-                        "SLC010",
-                        f"{sid} (restricted, no owner_gate) must not be in default phase_skills of "
-                        f"route {route.get('id')} phase {phase}",
-                        ".agents/registry.json",
-                    )
+                elif status == "restricted":
+                    # R4: 仅精确例外允许；其它任何 restricted/route/phase 越界均 fail-closed。
+                    if (route_id, phase, sid) != RESTRICTED_DEFAULT_EXCEPTION:
+                        reporter.error(
+                            "SLC010",
+                            f"{sid} (restricted) not allowed in default phase_skills of "
+                            f"route {route_id} phase {phase} (only {RESTRICTED_DEFAULT_EXCEPTION} allowed)",
+                            ".agents/registry.json",
+                        )
 
 
 def _matrix9_structure_frozen(root: Path, reporter: Reporter, data: dict) -> None:
@@ -386,6 +448,7 @@ def check(root: Path) -> Reporter:
     _matrix1_2_no_needs_review_and_enum(root, reporter, skills)
     _matrix3_7_frozen_identity(root, reporter, skills)
     _matrix8_core_active_frozen(root, reporter, skills)
+    _matrix8b_core_contract_frozen(root, reporter)
     _matrix4_redirects_legal(root, reporter, skills)
     _matrix5_retired_not_referenced(root, reporter, data)
     _matrix6_restricted_manual_not_default_loaded(root, reporter, data)
