@@ -112,6 +112,23 @@ class GitDeliveryBoundariesTest(unittest.TestCase):
         self.assertIn("GDB090", infos)
         self.assertEqual(5, sum(1 for i in self.reporter.items if i.code == "GDB090"))
 
+    # --- F4: 机械 rebaseline 后 frozen baseline 与当前 head 一致 ------------
+    def test_frozen_baseline_matches_current_head(self) -> None:
+        # BASE_STRUCT_HASH 必须等于当前 registry 的结构投影。
+        data = self._registry_data()
+        fp = check_git_delivery_boundaries._struct_fingerprint(data)
+        self.assertEqual(
+            fp, check_git_delivery_boundaries.BASE_STRUCT_HASH,
+            "BASE_STRUCT_HASH 未同步到当前 main + AT-08 lifecycle 终态",
+        )
+        # BASE_GOVERNANCE_CHECKS 必须等于当前 governance checks 去掉本 checker 自身。
+        gov = check_git_delivery_boundaries._governance_checks(data)
+        non_checker = [c for c in gov if "check_git_delivery_boundaries.py" not in c]
+        self.assertEqual(
+            list(non_checker), list(check_git_delivery_boundaries.BASE_GOVERNANCE_CHECKS),
+            "BASE_GOVERNANCE_CHECKS 未同步到当前 governance profile 终态",
+        )
+
     # --- 越权回归：branch-lifecycle -------------------------------------------
     def test_branch_claims_merge(self) -> None:
         text = self._read(self._skill("branch-lifecycle"))

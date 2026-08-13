@@ -106,8 +106,8 @@ Cross-cutting Rule 只补充 route，不得替代任务分类和上位事实源�
 | 状态 | 含义 |
 |---|---|
 | `active` | 可由对应 route 正常调用 |
-| `restricted` | 只有明确任务范围或 Gate 满足时可使用 |
-| `manual-only` | 按需人工触发，不进入默认执行链 |
+| `restricted` | 默认禁止进入默认 phase_skills；唯一被 grandfather 的例外仅 `(release.delivery, deliver, release-executor)` 精确三元组，其余所有 restricted Skill 一律 fail-closed |
+| `manual-only` | 按需人工触发，禁止进入任何默认 phase_skills 加载 |
 | `redirected` | 兼容入口；必须转到 `replaced_by`，不得继续扩展 |
 | `retired` | 禁止活动调用，只保留历史追踪 |
 | `needs-review` | 当前保留但未进入默认 Core 路由，等待专项收敛 |
@@ -155,6 +155,8 @@ python tools/ai-governance/check_agent_projection.py
 根契约薄化（AT-05）由 `tools/ai-governance/check_agent_root_contract.py` 冻结校验：根 `AGENTS.md` 体积与七类锚点、Route/Scope/Rule 冻结快照、专项约束唯一归位、八场景 Context 不阻断、以及 checker 零写入与零 bytecode。已纳入 governance validation profile 与 `ai-governance-smoke.yml`。
 
 渐进式 Skill 装载（AT-06）由 `tools/ai-governance/check_agent_phase_loading.py` 冻结校验 24 项矩阵：Registry schema v4、八 Route × 七 Phase 默认 body count ≤ 2、phase union 与原 skills 一致、conditional phases 冻结、deferred／selected conditional 负向矩阵、Context v3／Projection v2 一致性、Adapter receipt 记录 projection schema v2、零写入零 bytecode、以及 AT-05 vs AT-06 payload 对比。已纳入 governance validation profile 与 `ai-governance-smoke.yml`。
+
+Skill 生命周期收敛（AT-08）由 `tools/ai-governance/check_agent_skill_lifecycle.py` 冻结校验 12 项 Machine gate：Skill `needs-review` 必须为 0、status 只能用既有枚举、redirect 必须有合法 `replaced_by` 且 replacement 非 redirected/retired/needs-review、retired 不得被 Route 引用、restricted（无 owner-gate）/manual-only 不得进入默认 phase_skills、不得新增 Skill ID、Core Skill 与八 Route/Phase/Profile/Scope/Rule/Adapter 结构不漂移、governance 检查集仅唯一新增本 checker、CLI 确定性零写入零 bytecode。`industry-suite` / `spec-aligner` 已按证据收敛为 `manual-only`。已纳入 governance validation profile 与 `ai-governance-smoke.yml`。
 
 ## 8. Core Skill Pack
 

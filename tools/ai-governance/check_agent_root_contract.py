@@ -252,7 +252,7 @@ FROZEN_SKILLS = {
     "docs-whisperer": (".agents/skills/docs-whisperer/SKILL.md", "active", "engineering", "medium", False, None),
     "git-commit": (".agents/skills/git-commit/SKILL.md", "active", "engineering", "high", False, None),
     "huayan-ui-ux": (".agents/skills/huayan-ui-ux/SKILL.md", "active", "engineering", "medium", False, None),
-    "industry-suite": (".agents/skills/industry-suite/SKILL.md", "needs-review", "engineering", "medium", False, None),
+    "industry-suite": (".agents/skills/industry-suite/SKILL.md", "manual-only", "engineering", "medium", False, None),
     "issue-gardener": (".agents/skills/issue-gardener/SKILL.md", "manual-only", "governance", "medium", False, None),
     "issue-splitter": (".agents/skills/issue-splitter/SKILL.md", "redirected", "compatibility", "low", False, "planning"),
     "issue-triage": (".agents/skills/issue-triage/SKILL.md", "redirected", "compatibility", "low", False, "atomic-task-gate"),
@@ -269,7 +269,7 @@ FROZEN_SKILLS = {
     "screen-recording": (".agents/skills/screen-recording/SKILL.md", "manual-only", "evidence", "medium", False, None),
     "screenshot-capture": (".agents/skills/screenshot-capture/SKILL.md", "manual-only", "evidence", "medium", False, None),
     "security-buddy": (".agents/skills/security-buddy/SKILL.md", "redirected", "compatibility", "low", False, "code-review"),
-    "spec-aligner": (".agents/skills/spec-aligner/SKILL.md", "needs-review", "governance", "high", False, None),
+    "spec-aligner": (".agents/skills/spec-aligner/SKILL.md", "manual-only", "governance", "high", False, None),
     "ui-ux-pro-max": (".agents/skills/ui-ux-pro-max/SKILL.md", "redirected", "compatibility", "low", False, "huayan-ui-ux"),
     "validation": (".agents/skills/validation/SKILL.md", "active", "core", "high", False, None),
 }
