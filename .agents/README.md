@@ -106,8 +106,8 @@ Cross-cutting Rule 只补充 route，不得替代任务分类和上位事实源�
 | 状态 | 含义 |
 |---|---|
 | `active` | 可由对应 route 正常调用 |
-| `restricted` | 只有明确任务范围或 Gate 满足时可使用 |
-| `manual-only` | 按需人工触发，不进入默认执行链 |
+| `restricted` | 默认禁止进入默认 phase_skills；唯一被 grandfather 的例外仅 `(release.delivery, deliver, release-executor)` 精确三元组，其余所有 restricted Skill 一律 fail-closed |
+| `manual-only` | 按需人工触发，禁止进入任何默认 phase_skills 加载 |
 | `redirected` | 兼容入口；必须转到 `replaced_by`，不得继续扩展 |
 | `retired` | 禁止活动调用，只保留历史追踪 |
 | `needs-review` | 当前保留但未进入默认 Core 路由，等待专项收敛 |

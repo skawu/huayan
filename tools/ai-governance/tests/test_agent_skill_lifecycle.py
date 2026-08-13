@@ -347,6 +347,16 @@ class SkillLifecycleTests(unittest.TestCase):
         _save_registry_data(self.fx, data)
         self.assertIn("SLC011", self._errors())
 
+    # -- G1 收口: 新增当前 Registry 不存在的未知 adapter 字段也触发 SLC011 -----
+    def test_adapter_unknown_field_drift_fails(self) -> None:
+        data = _load_registry_data(self.fx)
+        adapters = data.get("adapters", [])
+        self.assertTrue(adapters, "fixture 必须含 adapters")
+        # 完整 object 投影后，任何非当前白名单/非当前 schema 的字段都改变快照。
+        adapters[0]["future_field"] = "tampered"
+        _save_registry_data(self.fx, data)
+        self.assertIn("SLC011", self._errors())
+
     # -- R2: AT-07A Core Skill contract 漂移触发 SLC015 ------------------
     def test_core_contract_at07a_drift_fails(self) -> None:
         md = self.fx / ".agents" / "skills" / "atomic-task-gate" / "SKILL.md"
@@ -368,6 +378,18 @@ class SkillLifecycleTests(unittest.TestCase):
             # 越界：release-executor (restricted) 出现在 release.delivery 的非 deliver phase。
             if route["id"] == "release.delivery":
                 route.setdefault("phase_skills", {}).setdefault("review", []).append("release-executor")
+        _save_registry_data(self.fx, data)
+        self.assertIn("SLC010", self._errors())
+
+    # -- G2 收口: restricted 非例外 Skill (branch-cleanup) 进入默认 phase_skills
+    #    触发 SLC010（即使在 deliver phase 也禁止，唯一例外仅 release-executor）---
+    def test_restricted_non_exception_default_phase_fails(self) -> None:
+        data = _load_registry_data(self.fx)
+        for route in data["task_routes"]:
+            # branch-cleanup 是 restricted 但非 (release.delivery, deliver, release-executor)
+            # 唯一例外；放入默认 phase_skills 必须 fail-closed。
+            if route["id"] == "release.delivery":
+                route.setdefault("phase_skills", {}).setdefault("deliver", []).append("branch-cleanup")
         _save_registry_data(self.fx, data)
         self.assertIn("SLC010", self._errors())
 
