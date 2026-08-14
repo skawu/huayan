@@ -190,9 +190,13 @@ def _matrix(data: dict[str,Any], policies:list[dict[str,Any]], reporter:Reporter
         else:by_id[pid]=p
     missing=sorted(REQUIRED_POLICY_IDS-set(by_id))
     if missing:reporter.error("PC002",f"missing required policy ids: {', '.join(missing)}",REGISTRY_PATH)
+    extra=sorted(set(by_id)-REQUIRED_POLICY_IDS)
+    if extra:reporter.error("PC002",f"unsupported/self-declared policy ids: {', '.join(extra)}",REGISTRY_PATH)
     classes={p.get("class") for p in policies if isinstance(p.get("class"),str)}
     mc=sorted(REQUIRED_CLASSES-classes)
     if mc:reporter.error("PC002",f"missing required policy classes: {', '.join(mc)}",REGISTRY_PATH)
+    unknown=sorted(classes-REQUIRED_CLASSES)
+    if unknown:reporter.error("PC002",f"unsupported policy classes: {', '.join(unknown)}",REGISTRY_PATH)
     for pid in REQUIRED_POLICY_IDS:
         p=by_id.get(pid); expected=required_class(pid)
         if p is not None and p.get("class")!=expected:reporter.error("PC002",f"policy class mismatch: {pid} must be {expected}",REGISTRY_PATH)
