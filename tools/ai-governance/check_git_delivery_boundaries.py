@@ -219,6 +219,7 @@ BASE_GOVERNANCE_CHECKS: tuple[str, ...] = (
     "python tools/ai-governance/check_agent_memory.py",
     "python tools/ai-governance/check_pr_writeback.py --template",
     "python -B tools/ai-governance/check_agent_collaboration.py",
+    "python -B tools/ai-governance/check_policy_enforcement_coverage.py",
 )
 # Frozen git_policy (matrix 12), field order frozen.
 GIT_POLICY_FIELD_ORDER: tuple[str, ...] = (
@@ -823,19 +824,19 @@ class BranchFact:
 
 @dataclass(frozen=True)
 class OwnerRecord:
-    state: str = "not-required"          # frozen six states
+    state: str = "not-required"
     maker: str = ""
-    source: str = ""                      # GitHub comment / PR review / written approval
-    applies_to: str = ""                  # issue/pr/head/operation boundary
-    expires_at: str | None = None         # ISO datetime or None
-    boundary: str = ""                    # granted boundary
+    source: str = ""
+    applies_to: str = ""
+    expires_at: str | None = None
+    boundary: str = ""
 
 
 @dataclass(frozen=True)
 class Evidence:
     head: str = ""
     valid: bool = False
-    blocking_findings: bool = True        # True => has blocking findings (invalid for Ready)
+    blocking_findings: bool = True
 
 
 @dataclass(frozen=True)
@@ -931,24 +932,16 @@ _FORCE_OP_TOKEN = {
 def evaluate_force(state: DeliveryState) -> Decision:
     if not (state.force or state.force_with_lease):
         return Decision(True, "", "no force push")
-    # which operation is being requested?
     op = "force_with_lease" if state.force_with_lease else "force"
     override = state.force_override
-    # F2: force override MUST reuse the unified Owner-record validation
-    # (scope is delegated here so force can emit operation-specific codes).
     base = evaluate_owner_record(override, state, check_scope=False)
     if not base.ok:
-        # pending / illegal-state / expired / forged authorization failures
-        # surface their own codes; fall back to the force-specific code only
-        # when no override record exists at all.
         if override is None:
             code = "GDB308" if op == "force" else "GDB309"
             return Decision(False, code, "force / force-with-lease blocked: no Owner Gate override")
         return base
-    # F2: bind to the exact Issue scope.
     if state.issue_id and override.applies_to != state.issue_id:
         return Decision(False, "GDB331", f"force override applies to {override.applies_to}, not current issue {state.issue_id}")
-    # F2: the boundary must cover the exact operation token.
     token = _FORCE_OP_TOKEN[op]
     boundary_norm = override.boundary.lower()
     if token not in boundary_norm:
