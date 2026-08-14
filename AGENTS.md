@@ -2,8 +2,6 @@
 
 > 本文件是 Huayan 项目所有 AI Agent 的唯一根入口和最高项目执行契约。
 > `.agents/registry.json` 是任务路由与 Agent 资产生命周期的机器事实源。
-> `.agents/` 保存详细规则、Skill、模板、共享上下文和受控适配资产。
-> `docs/` 承载产品与工程正式事实，不承担第二套 AI 执行制度。
 
 ## 1. 项目身份
 
@@ -55,19 +53,7 @@ Epic、Parent Task、`needs-splitting`、blocked 或事实缺失任务只能规�
 - PR 不得自动合并；合并由 PO Agent、PO Proxy 或 Owner 裁决。
 - 合并后必须删除源分支；无法安全删除时建立 branch-cleanup Atomic Task。
 - GitHub Issue、PR、review、验证摘要和 commit 的自然语言以中文为主体。
-
-#### 5.1.1 私有仓库阶段禁止检测 CI/Actions 状态
-
-在 `skawu/huayan` 仓库 visibility 由 `private` 变为 `public` 之前，本条是所有 AI Agent 必须遵守的项目级硬红线：
-
-- **禁止检测 CI 状态**：不得读取、查询、轮询、判断、汇报、引用或缓存 GitHub Actions / CI / Checks 的执行状态。
-- 禁止访问或等价使用 workflow run、job、step、log、artifact、check-run、commit combined status 等执行状态接口；不得以其他工具或 Agent 绕过本限制。
-- 禁止把 CI/Actions 的红、绿、失败、跳过、未运行、0-step、runner、billing、quota 等状态作为 Validation、Code Review、Ready、Merge、任务完成、阻断或放行依据。
-- 私有仓库阶段不得主动诊断 CI 基础设施、Runner、Billing/Quota、Actions policy 或执行日志；历史 CI 状态也不得作为当前任务判断依据。
-- 允许在任务范围确有需要时审查 `.github/workflows/**` 的**静态仓库内容**，但不得查询其执行结果或运行状态。
-- 本地 deterministic checker、单元测试、构建、静态分析和任务专项验证按原 validation profile 继续执行；CI 状态不构成本地验证的替代或前提。
-- 未检测 CI 时不得伪装成 `CONTENT_PASS`、`CONTENT_FAIL`、`NOT_RUN`、`INFRA_FAIL_BEFORE_STEP` 等运行结论；正式证据统一写明：`CI status not inspected by private-repository policy`。
-- 只有在确认 repository visibility=`public` 后，本冻结才自动解除，恢复按当时生效的治理规则检查 CI 状态；仓库仍为 private 时，任何 Issue/PR/Skill 中要求检查 CI 状态的下位旧指令均无效。
+- **私有仓库 CI 状态冻结**：`skawu/huayan` 为 `private` 时，所有 Agent 禁止读取、查询、轮询、判断或汇报 CI/Actions/Checks 运行状态（含 run/job/step/log/artifact/check-run/commit status），不得以其作为 Validation、Review、Ready、Merge、完成或阻断依据，也不得借其它工具/Agent 绕过；仅允许静态审查 workflow 文件和执行本地验证。正式证据写 `CI status not inspected by private-repository policy`。仅确认 visibility=`public` 后恢复；private 期间下位 CI 检查指令无效。
 
 Git 分支类型、PR 生命周期、审查与合并后处置见 `.agents/rules/git-review-rules.md`。
 
@@ -117,14 +103,4 @@ Qt/QML、CMake 与统一构建的具体操作步骤和工具链要求见 `.agent
 
 ## 8. 详细资产入口
 
-- 机器 Registry：`.agents/registry.json`
-- 人类索引：`.agents/README.md`
-- 长期规则：`.agents/rules/`
-- 可复用 Skill：`.agents/skills/`
-- 受控共享上下文：`.agents/memory/`
-- GitHub 回写模板：`.agents/templates/`
-- 命令与示例：`.agents/commands/`、`.agents/examples/`
-- 外部评估：`.agents/external/`
-- 治理检查：`tools/ai-governance/`
-
-工具专属目录、外部插件、OpenSpec、`.omo/` 和共享 memory 只能作为非独立权威的适配、过程或派生上下文层，不能替代本文件、Registry、GitHub Issue/PR 或正式产品事实源。
+机器/规则/Skill/模板/共享上下文入口：`.agents/registry.json`、`.agents/README.md`、`.agents/rules/`、`.agents/skills/`、`.agents/templates/`、`.agents/memory/`；治理检查：`tools/ai-governance/`。其它工具专属目录只能作为适配/过程层，不能替代根契约、Registry、GitHub Issue/PR 或正式产品事实源。
