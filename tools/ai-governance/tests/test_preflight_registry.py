@@ -11,7 +11,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from agent_governance.registry import Registry
-from check_atomic_issue import check_text
+from check_atomic_issue import check_precheck_evidence, check_text
 from tests.test_governance import VALID_ISSUE, valid_registry
 
 
@@ -61,6 +61,9 @@ class PreflightRegistryTests(unittest.TestCase):
             source="preflight.md",
         )
 
+    def check_evidence(self, text: str):
+        return check_precheck_evidence(text, source="gate-record.md")
+
     def test_exact_registry_route_and_profile_pass(self) -> None:
         self.assertEqual(self.check(VALID_ISSUE).error_count, 0)
         quoted = VALID_ISSUE.replace("Route ID: review.pr", "Route ID: `review.pr`")
@@ -95,6 +98,59 @@ class PreflightRegistryTests(unittest.TestCase):
         text = text.replace("Validation profile: review", "Validation profile: unresolved")
         text = text.replace("Next action: claim", "Next action: await-owner")
         self.assertEqual(self.check(text).error_count, 0)
+
+    def test_gate_only_execution_word_is_not_a_classification(self) -> None:
+        text = VALID_ISSUE.replace("Classification: atomic-task", "Classification: gate-only")
+        reporter = self.check(text)
+        self.assertIn("G003", self.codes(reporter))
+
+    def test_read_only_execution_mode_does_not_change_atomic_classification(self) -> None:
+        text = VALID_ISSUE + "\nExecution mode: read-only Gate + Preflight only; no implementation.\n"
+        self.assertEqual(self.check(text).error_count, 0)
+
+    def test_precheck_evidence_rejects_script_name_without_result(self) -> None:
+        reporter = self.check_evidence(
+            "Machine precheck command: python tools/ai-governance/check_atomic_issue.py --file draft.md\n"
+        )
+        codes = self.codes(reporter)
+        self.assertIn("G025", codes)
+        self.assertIn("G026", codes)
+
+    def test_precheck_evidence_accepts_pass_shape(self) -> None:
+        reporter = self.check_evidence(
+            "Machine precheck command: python tools/ai-governance/check_atomic_issue.py --file draft.md --open-pr-check clear\n"
+            "Machine precheck result: PASS\n"
+            "Machine precheck exit code: 0\n"
+            "Machine precheck diagnostics: none\n"
+        )
+        self.assertEqual(reporter.error_count, 0)
+
+    def test_precheck_evidence_accepts_fail_shape_with_diagnostics(self) -> None:
+        reporter = self.check_evidence(
+            "Machine precheck command: python tools/ai-governance/check_atomic_issue.py --file draft.md --open-pr-check overlap\n"
+            "Machine precheck result: FAIL\n"
+            "Machine precheck exit code: 1\n"
+            "Machine precheck diagnostics: G018 open PR overlap\n"
+        )
+        self.assertEqual(reporter.error_count, 0)
+
+    def test_precheck_evidence_rejects_result_exit_code_mismatch(self) -> None:
+        reporter = self.check_evidence(
+            "Machine precheck command: python tools/ai-governance/check_atomic_issue.py --file draft.md\n"
+            "Machine precheck result: PASS\n"
+            "Machine precheck exit code: 1\n"
+            "Machine precheck diagnostics: none\n"
+        )
+        self.assertIn("G027", self.codes(reporter))
+
+    def test_failed_precheck_requires_diagnostics(self) -> None:
+        reporter = self.check_evidence(
+            "Machine precheck command: python tools/ai-governance/check_atomic_issue.py --file draft.md\n"
+            "Machine precheck result: FAIL\n"
+            "Machine precheck exit code: 1\n"
+            "Machine precheck diagnostics: none\n"
+        )
+        self.assertIn("G028", self.codes(reporter))
 
     def test_root_preflight_template_splits_route_id_field(self) -> None:
         # 回归守卫：根 AGENTS.md §4 强制 Preflight 模板必须提供独立
