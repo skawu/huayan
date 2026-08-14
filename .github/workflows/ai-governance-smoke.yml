@@ -138,6 +138,12 @@ jobs:
         continue-on-error: true
         run: python -B tools/ai-governance/check_agent_collaboration.py
 
+      - name: Check Policy-as-Code enforcement coverage
+        id: policy_coverage
+        if: always()
+        continue-on-error: true
+        run: python -B tools/ai-governance/check_policy_enforcement_coverage.py
+
       - name: Check PR write-back template
         id: pr_template
         if: always()
@@ -166,6 +172,7 @@ jobs:
           NEUTRALITY: ${{ steps.neutrality.outcome }}
           MEMORY: ${{ steps.memory.outcome }}
           COLLABORATION: ${{ steps.collaboration.outcome }}
+          POLICY_COVERAGE: ${{ steps.policy_coverage.outcome }}
           PR_TEMPLATE: ${{ steps.pr_template.outcome }}
         run: |
           set -euo pipefail
@@ -190,6 +197,7 @@ jobs:
             "neutrality=$NEUTRALITY" \
             "memory=$MEMORY" \
             "collaboration=$COLLABORATION" \
+            "policy_coverage=$POLICY_COVERAGE" \
             "pr_template=$PR_TEMPLATE"; do
             echo "$item"
             if [[ "${item#*=}" != "success" ]]; then

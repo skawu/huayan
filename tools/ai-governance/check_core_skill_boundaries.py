@@ -208,6 +208,7 @@ BASE_GOVERNANCE_CHECKS: tuple[str, ...] = (
     "python tools/ai-governance/check_agent_memory.py",
     "python tools/ai-governance/check_pr_writeback.py --template",
     "python -B tools/ai-governance/check_agent_collaboration.py",
+    "python -B tools/ai-governance/check_policy_enforcement_coverage.py",
 )
 # AT-06 eight-scenario frozen Context/Projection results at base. payload hash /
 # bytes are intentionally NOT frozen (they legitimately change with the four

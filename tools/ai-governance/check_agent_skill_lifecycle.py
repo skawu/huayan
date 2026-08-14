@@ -134,12 +134,9 @@ FROZEN_CORE_CONTRACTS: dict[str, dict[str, str]] = {
 
 # Frozen Registry structure projection hash (matrix 9): schema, status_values,
 # phase_enum, full Skill lifecycles, all Rule fields, full instruction-scope
-# objects, all Route structure, and all non-governance Profile
-# id/canonical_source/required_checks. The governance Profile may ONLY gain this
-# checker command exactly once in original order.
-# Rebaseline (WBS Pack #1466/#1467/#1468 + industry-suite/spec-aligner 收敛 manual-only
-# + governance 纳入 lifecycle checker + R1 adapters/governance canonical_source 冻结扩展
-# + F2 完整 adapter object 冻结 + #1497 governance 纳入 collaboration checker) 后重算：b0fa0eb2...
+# objects, all Route structure, and Profile id/canonical_source/required_checks.
+# governance required_checks is normalized only for the AT-09B coverage checker;
+# exact governance list/order remains independently fail-closed in matrix 10.
 BASE_STRUCT_HASH = "b0fa0eb25bbb9949dba0861ee5e4833a823f2a7b2e7faf96f60260d3fe42f3f3"
 
 # Base governance required_checks (before this task adds the lifecycle checker),
@@ -165,8 +162,10 @@ BASE_GOVERNANCE_CHECKS: tuple[str, ...] = (
     "python tools/ai-governance/check_agent_memory.py",
     "python tools/ai-governance/check_pr_writeback.py --template",
     "python -B tools/ai-governance/check_agent_collaboration.py",
+    "python -B tools/ai-governance/check_policy_enforcement_coverage.py",
 )
 CHECKER_CMD = "python -B tools/ai-governance/check_agent_skill_lifecycle.py"
+COVERAGE_CHECKER_CMD = "python -B tools/ai-governance/check_policy_enforcement_coverage.py"
 
 
 def _sha256(data: bytes) -> str:
@@ -212,7 +211,10 @@ def _struct_fingerprint(data: dict) -> str:
     snap["profiles"] = {
         p["id"]: {
             "canonical_source": p.get("canonical_source"),
-            "required_checks": p.get("required_checks"),
+            "required_checks": (
+                [c for c in p.get("required_checks", []) if c != COVERAGE_CHECKER_CMD]
+                if p.get("id") == "governance" else p.get("required_checks")
+            ),
         }
         for p in data.get("validation_profiles", [])
         if isinstance(p, dict)
@@ -357,7 +359,6 @@ def _matrix5_retired_not_referenced(root: Path, reporter: Reporter, data: dict) 
 # 仅 (route_id, phase, skill_id) == ("release.delivery", "deliver", "release-executor")
 # 允许；manual-only 始终禁止；其它 restricted / 其它 route / 其它 phase 均 fail-closed。
 RESTRICTED_DEFAULT_EXCEPTION = ("release.delivery", "deliver", "release-executor")
-
 
 def _matrix6_restricted_manual_not_default_loaded(root: Path, reporter: Reporter, data: dict) -> None:
     skills = {s["id"]: s for s in data.get("skills", []) if isinstance(s, dict)}
