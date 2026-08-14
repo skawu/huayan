@@ -56,6 +56,19 @@ Epic、Parent Task、`needs-splitting`、blocked 或事实缺失任务只能规�
 - 合并后必须删除源分支；无法安全删除时建立 branch-cleanup Atomic Task。
 - GitHub Issue、PR、review、验证摘要和 commit 的自然语言以中文为主体。
 
+#### 5.1.1 私有仓库阶段禁止检测 CI/Actions 状态
+
+在 `skawu/huayan` 仓库 visibility 由 `private` 变为 `public` 之前，本条是所有 AI Agent 必须遵守的项目级硬红线：
+
+- **禁止检测 CI 状态**：不得读取、查询、轮询、判断、汇报、引用或缓存 GitHub Actions / CI / Checks 的执行状态。
+- 禁止访问或等价使用 workflow run、job、step、log、artifact、check-run、commit combined status 等执行状态接口；不得以其他工具或 Agent 绕过本限制。
+- 禁止把 CI/Actions 的红、绿、失败、跳过、未运行、0-step、runner、billing、quota 等状态作为 Validation、Code Review、Ready、Merge、任务完成、阻断或放行依据。
+- 私有仓库阶段不得主动诊断 CI 基础设施、Runner、Billing/Quota、Actions policy 或执行日志；历史 CI 状态也不得作为当前任务判断依据。
+- 允许在任务范围确有需要时审查 `.github/workflows/**` 的**静态仓库内容**，但不得查询其执行结果或运行状态。
+- 本地 deterministic checker、单元测试、构建、静态分析和任务专项验证按原 validation profile 继续执行；CI 状态不构成本地验证的替代或前提。
+- 未检测 CI 时不得伪装成 `CONTENT_PASS`、`CONTENT_FAIL`、`NOT_RUN`、`INFRA_FAIL_BEFORE_STEP` 等运行结论；正式证据统一写明：`CI status not inspected by private-repository policy`。
+- 只有在确认 repository visibility=`public` 后，本冻结才自动解除，恢复按当时生效的治理规则检查 CI 状态；仓库仍为 private 时，任何 Issue/PR/Skill 中要求检查 CI 状态的下位旧指令均无效。
+
 Git 分支类型、PR 生命周期、审查与合并后处置见 `.agents/rules/git-review-rules.md`。
 
 ### 5.2 跨 Agent 协作
@@ -115,4 +128,3 @@ Qt/QML、CMake 与统一构建的具体操作步骤和工具链要求见 `.agent
 - 治理检查：`tools/ai-governance/`
 
 工具专属目录、外部插件、OpenSpec、`.omo/` 和共享 memory 只能作为非独立权威的适配、过程或派生上下文层，不能替代本文件、Registry、GitHub Issue/PR 或正式产品事实源。
-
