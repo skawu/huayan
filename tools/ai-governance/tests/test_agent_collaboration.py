@@ -215,7 +215,7 @@ class CollaborationContractTest(unittest.TestCase):
     def test_status_enum_unknown_fails(self) -> None:
         self._rewrite(
             ".agents/templates/agent-result.md",
-            lambda text: text.replace("completed | partial", "completed | wip", 1),
+            lambda text: text.replace("状态：completed | partial", "状态：completed | wip"),
         )
         _, out = self._run()
         self.assertIn("AC005", out)
