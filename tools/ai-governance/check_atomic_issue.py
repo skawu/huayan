@@ -20,6 +20,7 @@ STOP_OWNER_GATE = {"required", "pending", "blocked"}
 CLASSIFICATIONS = {"atomic-task", "needs-splitting", "parent", "epic", "blocked"}
 CLAIMABILITY = {"claimable", "not-claimable"}
 NEXT_ACTIONS = {"claim", "plan-split", "await-owner", "resolve-conflict", "complete-input"}
+PRECHECK_RESULTS = {"pass", "fail"}
 UNRESOLVED = "unresolved"
 SECTION_ALIASES = {
     "goal": ("目标", "Goal", "Target", "Problem / bug / engineering need"),
@@ -109,6 +110,96 @@ def _check_registry_route_profile(
             )
 
 
+def check_precheck_evidence(text: str, *, source: str = "<issue>") -> Reporter:
+    """Validate the auditable evidence fields copied from the real semantic precheck run."""
+    reporter = Reporter()
+
+    command = _identifier(
+        _value(
+            text,
+            (
+                "machine precheck command",
+                "precheck command",
+                "machine precheck method",
+            ),
+        )
+    )
+    if command is None:
+        reporter.error(
+            "G024",
+            "missing Machine precheck command/method; script name or existence alone is not execution evidence",
+            source,
+        )
+
+    result_value = _identifier(
+        _value(text, ("machine precheck result", "precheck result"))
+    )
+    result = result_value.casefold() if result_value else None
+    if result not in PRECHECK_RESULTS:
+        reporter.error(
+            "G025",
+            f"invalid or missing Machine precheck result: {result_value}",
+            source,
+        )
+
+    exit_value = _identifier(
+        _value(
+            text,
+            (
+                "machine precheck exit code",
+                "precheck exit code",
+                "machine precheck rc",
+                "precheck rc",
+            ),
+        )
+    )
+    exit_code: int | None = None
+    if exit_value is None:
+        reporter.error("G026", "missing Machine precheck exit code", source)
+    else:
+        try:
+            exit_code = int(exit_value)
+        except ValueError:
+            reporter.error(
+                "G026",
+                f"Machine precheck exit code must be an integer, got: {exit_value}",
+                source,
+            )
+
+    if result in PRECHECK_RESULTS and exit_code is not None:
+        inconsistent = (result == "pass" and exit_code != 0) or (
+            result == "fail" and exit_code == 0
+        )
+        if inconsistent:
+            reporter.error(
+                "G027",
+                f"Machine precheck result/exit-code mismatch: result={result.upper()} exit_code={exit_code}",
+                source,
+            )
+
+    diagnostics = _identifier(
+        _value(
+            text,
+            (
+                "machine precheck diagnostics",
+                "precheck diagnostics",
+                "machine precheck diagnostic",
+            ),
+        )
+    )
+    if result == "fail" and (
+        diagnostics is None
+        or diagnostics.casefold() in {"none", "n/a", "na", "not-applicable"}
+    ):
+        reporter.error(
+            "G028",
+            "failed Machine precheck must record stable diagnostic code(s) or a concise diagnostic summary",
+            source,
+        )
+
+    return reporter
+
+
 def check_text(
     text: str,
     *,
@@ -188,15 +279,46 @@ def check_text(
     return reporter
 
 
+def _resolve_input_file(root: Path, file_arg: str) -> tuple[Reporter | None, Path | None]:
+    try:
+        path = resolve_repo_path(root, file_arg)
+    except ValueError as exc:
+        reporter = Reporter()
+        reporter.error("G015", str(exc), file_arg)
+        return reporter, None
+    if not path.is_file():
+        reporter = Reporter()
+        reporter.error("G016", "Issue body file is missing", file_arg)
+        return reporter, None
+    return None, path
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Check a Huayan Issue/Preflight body")
     parser.add_argument("--file", required=True)
     parser.add_argument("--labels", default="")
     parser.add_argument("--owner-gate", default="")
     parser.add_argument("--open-pr-check")
+    parser.add_argument(
+        "--check-precheck-evidence",
+        action="store_true",
+        help="Validate only final gate-record Machine precheck evidence fields",
+    )
     parser.add_argument("--repo-root", type=Path, default=Path.cwd())
     args = parser.parse_args()
     root = args.repo_root.resolve()
+
+    input_error, path = _resolve_input_file(root, args.file)
+    if input_error is not None:
+        input_error.emit()
+        return input_error.exit_code()
+    assert path is not None
+
+    text = read_text(path)
+    if args.check_precheck_evidence:
+        reporter = check_precheck_evidence(text, source=args.file)
+        reporter.emit()
+        return reporter.exit_code()
 
     try:
         registry = Registry.load(root)
@@ -206,24 +328,14 @@ def main() -> int:
         reporter.emit()
         return reporter.exit_code()
 
-    try:
-        path = resolve_repo_path(root, args.file)
-    except ValueError as exc:
-        reporter = Reporter()
-        reporter.error("G015", str(exc), args.file)
-    else:
-        if not path.is_file():
-            reporter = Reporter()
-            reporter.error("G016", "Issue body file is missing", args.file)
-        else:
-            reporter = check_text(
-                read_text(path),
-                registry=registry,
-                labels=_csv(args.labels),
-                owner_gate_override=args.owner_gate or None,
-                open_pr_check=args.open_pr_check,
-                source=args.file,
-            )
+    reporter = check_text(
+        text,
+        registry=registry,
+        labels=_csv(args.labels),
+        owner_gate_override=args.owner_gate or None,
+        open_pr_check=args.open_pr_check,
+        source=args.file,
+    )
     reporter.emit()
     return reporter.exit_code()
 
