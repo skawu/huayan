@@ -14,6 +14,10 @@ handoff_to: coding|validation|pr|owner-gate
 
 对**当前一个 Pull Request**执行 pre-merge 只读审查，核对范围、正确性、契约同步、验证证据，以及由 changed files 触发的安全、许可证、QML/CMake、workflow 和文档专项检查，输出 `review-record`。本 Skill 是 `review.pr` route 的唯一 active Owner，不修改代码、不执行 Audit 生命周期、不批准或合并 PR，也不替代 `validation`；只输出 review-record。
 
+### Private-repository CI status freeze
+
+Owner Decision #2087 生效期间，只要 `skawu/huayan` visibility 仍为 `private`，Code Review **不得读取、查询、轮询、判断或引用 CI/Actions/Checks 执行状态**，也不得访问 workflow run/job/step/log/artifact/check-run/commit combined status 等状态接口。Review 只能审查 PR/Issue、完整 diff、Validation 已形成的允许证据以及 workflow 静态定义；CI 状态不得形成 finding、evidence gap、阻断或放行依据。正式 review 仅记录：`CI status not inspected by private-repository policy`。只有确认 repository visibility=`public` 后才恢复按届时规则检查 CI 状态。
+
 ## When to use
 
 - 当前 PR 已有 linked Issue、完整 diff 和可读验证证据。
@@ -31,7 +35,7 @@ handoff_to: coding|validation|pr|owner-gate
 - `validation-evidence`：required checks、环境、退出码、结果、分类与限制。
 - `active-rules`：review.pr route、conditional rules、cross-cutting rules。
 
-获取方式可以是 GitHub Connector/API、local git 或受控 CLI；`gh` 不是能力前提。
+获取方式可以是 GitHub Connector/API、local git 或受控 CLI；`gh` 不是能力前提。private-repository CI status freeze 生效时，任何获取方式都不得访问 CI/Actions/Checks 执行状态接口。
 
 ## Outputs
 
@@ -43,11 +47,11 @@ handoff_to: coding|validation|pr|owner-gate
 
 ## Steps
 
-1. **确认可审查性**：核对 PR、linked Issue、base/head、完整 changed files/patch、Gate、依赖和验证证据。缺失 linked Issue、完整 diff 或关键证据时输出 `INCOMPLETE-EVIDENCE`；head 变化后旧 review 失效，须基于新 head 重审。
+1. **确认可审查性**：核对 PR、linked Issue、base/head、完整 changed files/patch、Gate、依赖和验证证据。缺失 linked Issue、完整 diff 或关键证据时输出 `INCOMPLETE-EVIDENCE`；head 变化后旧 review 失效，须基于新 head 重审。private-repository policy 排除的 CI 状态不属于关键证据，不得因未读取 CI 而判证据不完整。
 2. **范围映射**：将每个 changed file 和主要 hunk 映射到 Issue 目标与验收；检查禁止范围、无关重构、依赖越界和多目标混入。无法解释的文件或 hunk 形成 finding。
 3. **正确性与契约**：检查正常/错误路径、边界条件、资源生命周期和兼容性；核对 Schema/API/CMake/tests/docs/manifest 与实现同步。不根据局部代码覆盖上位产品、模型或架构事实。
-4. **验证充分性**：按 Registry validation profile 与 task-specific checks 审查方法、环境、退出码、Actual、Result、Classification、Limitation。不重跑为第二 Validation Owner，不把红/绿 CI 当完整证据；可只读复核但不修改被测对象。
-5. **按 changed files 专项检查**：QML/UI（resource/qmldir/import、状态、视觉证据）；CMake/build/package（target、source、resource、dependency、Scope、install、test）；Dependency（来源、版本、SPDX/许可证、离线性、供应链、Owner Gate）；Workflow（permissions、secrets、runner、trigger、checkout、外部访问、Owner Gate）；Security（凭据、注入、路径遍历、日志泄露、敏感数据、不安全默认值）；Docs/Schema（事实 Owner、元数据、链接、字段同步）。
+4. **验证充分性**：按 Registry validation profile 与 task-specific checks 审查方法、环境、退出码、Actual、Result、Classification、Limitation。不重跑为第二 Validation Owner；private-repository CI status freeze 生效时不读取红/绿/失败/跳过/0-step 等 CI 状态，也不把其缺失视为 evidence gap。
+5. **按 changed files 专项检查**：QML/UI（resource/qmldir/import、状态、视觉证据）；CMake/build/package（target、source、resource、dependency、Scope、install、test）；Dependency（来源、版本、SPDX/许可证、离线性、供应链、Owner Gate）；Workflow（仅静态检查 permissions、secrets、runner、trigger、checkout、外部访问、Owner Gate，不读取执行状态）；Security（凭据、注入、路径遍历、日志泄露、敏感数据、不安全默认值）；Docs/Schema（事实 Owner、元数据、链接、字段同步）。
 6. **形成 findings**：合并重复，按 Blocker→Important→Normal→Info 排序。使用项目唯一 severity，可附 CWE/OWASP 类别但不建第二套安全等级。
 7. **输出结论并回写 PR**：有 Blocker→`BLOCKED`；无 Blocker 但有需当前 PR 修复的 Important→`NEEDS-REWORK`；证据不足→`INCOMPLETE-EVIDENCE`；其余→`NO-BLOCKING-FINDINGS`。self-review 发现问题时退出 Review 返回 Coding 修复；Review Skill 本身不写代码。
 
@@ -56,6 +60,7 @@ handoff_to: coding|validation|pr|owner-gate
 - linked Issue、base/head、完整 diff 和 changed-file count 已记录。
 - 每个主要 hunk 能映射到范围或形成 finding。
 - Validation profile 与证据已核对，但未重跑为第二 Owner。
+- private-repository policy 生效时，没有读取或判断任何 CI/Actions/Checks 执行状态，并记录固定说明。
 - 条件专项只在相关 changed files/风险触发时执行。
 - 每个 finding 字段完整、去重并使用唯一 severity。
 - Conclusion 与 findings/evidence 一致；Review 基于当前 head。
@@ -85,8 +90,11 @@ handoff_to: coding|validation|pr|owner-gate
 - <未覆盖的验证项或证据缺口，或 "none">
 ```
 
+private-repository policy 生效时另记：`CI status not inspected by private-repository policy`。
+
 ## Forbidden
 
+- private-repository CI status freeze 生效时读取、查询、轮询、判断或引用任何 CI/Actions/Checks 执行状态，或通过其他工具/Agent 绕过该限制。
 - 修改代码、测试、workflow、Issue/PR 内容来消除 finding。
 - approve、merge、close、改变 Ready/Draft 状态或代替 Owner/PO 裁决。
 - 审查 linked Issue 之外的仓库历史、里程碑或跨任务制度执行。

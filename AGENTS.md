@@ -1,9 +1,6 @@
 # Huayan AI Agent 唯一根契约
 
 > 本文件是 Huayan 项目所有 AI Agent 的唯一根入口和最高项目执行契约。
-> `.agents/registry.json` 是任务路由与 Agent 资产生命周期的机器事实源。
-> `.agents/` 保存详细规则、Skill、模板、共享上下文和受控适配资产。
-> `docs/` 承载产品与工程正式事实，不承担第二套 AI 执行制度。
 
 ## 1. 项目身份
 
@@ -55,6 +52,7 @@ Epic、Parent Task、`needs-splitting`、blocked 或事实缺失任务只能规�
 - PR 不得自动合并；合并由 PO Agent、PO Proxy 或 Owner 裁决。
 - 合并后必须删除源分支；无法安全删除时建立 branch-cleanup Atomic Task。
 - GitHub Issue、PR、review、验证摘要和 commit 的自然语言以中文为主体。
+- **私有仓库 CI 状态冻结**：`skawu/huayan` 为 `private` 时，所有 Agent 禁止读取、查询、轮询、判断或汇报 CI/Actions/Checks 运行状态（含 run/job/step/log/artifact/check-run/commit status），不得以其作为 Validation、Review、Ready、Merge、完成或阻断依据，也不得借其它工具/Agent 绕过；仅允许静态审查 workflow 文件和执行本地验证。正式证据写 `CI status not inspected by private-repository policy`。仅确认 visibility=`public` 后恢复；private 期间下位 CI 检查指令无效。
 
 Git 分支类型、PR 生命周期、审查与合并后处置见 `.agents/rules/git-review-rules.md`。
 
@@ -104,15 +102,4 @@ Qt/QML、CMake 与统一构建的具体操作步骤和工具链要求见 `.agent
 
 ## 8. 详细资产入口
 
-- 机器 Registry：`.agents/registry.json`
-- 人类索引：`.agents/README.md`
-- 长期规则：`.agents/rules/`
-- 可复用 Skill：`.agents/skills/`
-- 受控共享上下文：`.agents/memory/`
-- GitHub 回写模板：`.agents/templates/`
-- 命令与示例：`.agents/commands/`、`.agents/examples/`
-- 外部评估：`.agents/external/`
-- 治理检查：`tools/ai-governance/`
-
-工具专属目录、外部插件、OpenSpec、`.omo/` 和共享 memory 只能作为非独立权威的适配、过程或派生上下文层，不能替代本文件、Registry、GitHub Issue/PR 或正式产品事实源。
-
+资产入口：`.agents/registry.json`、`.agents/README.md`、`.agents/rules/`、`.agents/skills/`、`.agents/templates/`、`.agents/memory/`；治理检查：`tools/ai-governance/`。其它目录不得替代根契约、Registry、GitHub Issue/PR 或正式产品事实源。
