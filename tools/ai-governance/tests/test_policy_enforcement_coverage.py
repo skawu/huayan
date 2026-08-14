@@ -65,9 +65,12 @@ def _write_fixture(root: Path) -> None:
                 paths.add(ref[5:])
         for etype, ref in executors:
             if etype == "checker":
-                parts = ref.split()
-                script = next(x for x in parts if x.endswith(".py"))
-                paths.add(script)
+                if ref == c.UNITTEST_CMD:
+                    paths.add("tools/ai-governance/tests/.fixture")
+                else:
+                    parts = ref.split()
+                    script = next(x for x in parts if x.endswith(".py"))
+                    paths.add(script)
     paths.add("tools/ai-governance/check_policy_enforcement_coverage.py")
     for rel in paths:
         path = root / rel
@@ -147,6 +150,10 @@ class PolicyCoverageTest(unittest.TestCase):
 
     def test_dangling_checker_fails(self) -> None:
         d = self._data(); p=self._policy(d,"authority.root"); p["executors"]=[{"type":"checker","ref":"python tools/ai-governance/nope.py"}]; self._save(d)
+        _, out = self._run(); self.assertIn("PC005", out)
+
+    def test_side_effects_requires_unittest_executor(self) -> None:
+        d = self._data(); p=self._policy(d,"checker.side-effects"); p["executors"]=[{"type":"checker","ref":c.CORE_CMD}]; self._save(d)
         _, out = self._run(); self.assertIn("PC005", out)
 
     def test_dangling_workflow_step_fails(self) -> None:
