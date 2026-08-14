@@ -132,6 +132,10 @@ class PolicyCoverageTest(unittest.TestCase):
         d = self._data(); d["enforcement_coverage"]["policies"].append(copy.deepcopy(d["enforcement_coverage"]["policies"][0])); self._save(d)
         _, out = self._run(); self.assertIn("PC002", out)
 
+    def test_extra_policy_fails(self) -> None:
+        d = self._data(); extra=copy.deepcopy(d["enforcement_coverage"]["policies"][0]); extra["id"]="candidate.self-declared"; d["enforcement_coverage"]["policies"].append(extra); self._save(d)
+        _, out = self._run(); self.assertIn("PC002", out)
+
     def test_wrong_class_fails(self) -> None:
         d = self._data(); self._policy(d, "git.default_base")["class"] = "owner-decision"; self._save(d)
         _, out = self._run(); self.assertIn("PC002", out)
