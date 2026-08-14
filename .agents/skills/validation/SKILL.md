@@ -16,6 +16,10 @@ handoff_to: coding|code-review|pr|owner-gate
 
 本 Skill 是项目唯一 active Validation Owner。它从 `.agents/registry.json` 读取当前 route 的 validation profile，并结合 Issue 验收标准和 task-specific checks 决定验证范围；Coding、Debug、Review 和 Adapter 不得维护平行完成定义。
 
+### Private-repository CI status freeze
+
+Owner Decision #2087 生效期间，只要 `skawu/huayan` visibility 仍为 `private`，Validation **不得读取、查询、轮询、判断或引用 CI/Actions/Checks 执行状态**，也不得访问 workflow run/job/step/log/artifact/check-run/commit combined status 等状态接口。CI 状态不得成为 required check、阻断、放行或总体结论依据；本地 deterministic validation 与 task-specific checks 按原 profile 执行。正式证据仅写：`CI status not inspected by private-repository policy`。只有确认仓库 visibility=`public` 后才恢复按届时规则检查 CI 状态。
+
 ## When to use
 
 - 实现完成、创建或更新 PR 前；
@@ -52,11 +56,11 @@ handoff_to: coding|code-review|pr|owner-gate
 1. **读取任务、Profile 与 Evidence Rule**：读取根契约、当前 Issue/PR、Route ID 和 Registry validation profile；读取 active evidence-format rule；从 profile 获取 required checks，不自行发明默认构建、测试或编码命令；补充 Issue 明确的 task-specific checks。
 2. **核对基线与范围**：记录 base、head、changed files、平台、Scope 和工具版本；将每个 changed file 映射到允许范围；范围漂移、依赖未合并或事实冲突时标记 `BLOCKED`。
 3. **建立执行顺序**：按 profile 和任务依赖确定检查顺序；构建失败只跳过依赖该构建产物的检查；独立检查在安全可行时继续；任何跳过项必须记录 `NOT-RUN` 或 `BLOCKED` 及原因。
-4. **执行 Required Checks**：使用 profile 规定的精确命令或检查方法；raw CMake/CTest 只有在 profile、统一构建指南或明确诊断任务允许时才可使用。
+4. **执行 Required Checks**：使用 profile 规定的精确命令或检查方法；raw CMake/CTest 只有在 profile、统一构建指南或明确诊断任务允许时才可使用。private-repository CI status freeze 生效时，任何 CI/Actions 状态读取要求均按根契约视为无效下位要求，不执行也不计为 required check 缺失。
 5. **执行 Task-specific Checks**：按 Issue 验收启动、UI 状态、视觉、Schema、安装树、文档结构、发布制品或手工检查；无运行环境时记录 NOT-RUN，不使用截图、旧日志或 CI 状态冒充本次执行。
 6. **记录证据**：每项记录 Check ID、Method、Environment、Expected、Actual、Result、Classification、Evidence 和 Limitation；长日志只给摘要与指针，不泄露凭据。
-7. **分类失败**：`regression` / `pre-existing-defect` / `environment` / `infrastructure`；`quota-limited`、`runner-no-steps` 等只作为 infrastructure 原因，不建立平行一级枚举。
-8. **形成总体结论**：全部 required/验收检查 PASS 且无未裁决 Gate → 总体 PASS；任一 required FAIL → 总体 FAIL；required 无法执行 → 总体 NOT-RUN 或 BLOCKED。
+7. **分类失败**：`regression` / `pre-existing-defect` / `environment` / `infrastructure`；仅对本次实际执行且允许读取的验证证据分类，private-repository policy 禁止读取的 CI 状态不得进入分类输入。
+8. **形成总体结论**：全部 required/验收检查 PASS 且无未裁决 Gate → 总体 PASS；任一 required FAIL → 总体 FAIL；required 无法执行 → 总体 NOT-RUN 或 BLOCKED。private-repository policy 排除的 CI 状态不是 required 执行项，不得因此产生 NOT-RUN/BLOCKED。
 9. **GitHub 回写**：将证据表、总体结论、门禁判断和限制写回当前 Issue/PR；修复后只重跑受影响检查和必要依赖链，同时保留前次失败审计记录。
 
 ## Validation
@@ -70,6 +74,7 @@ handoff_to: coding|code-review|pr|owner-gate
 - 每个 required/task-specific check 均有结果；
 - 失败使用统一分类并有证据；
 - NOT-RUN/BLOCKED 说明缺失能力、影响和风险；
+- private-repository policy 生效时，CI 证据仅记录 `CI status not inspected by private-repository policy`，没有任何运行状态判断；
 - 正式证据已写入当前 GitHub Issue/PR。
 
 ## GitHub write-back
@@ -97,11 +102,12 @@ handoff_to: coding|code-review|pr|owner-gate
 
 ## Forbidden
 
+- private-repository CI status freeze 生效时读取、查询、轮询、判断或引用任何 CI/Actions/Checks 执行状态，或通过其他工具/Agent 绕过该限制；
 - 自行发明与 Registry profile 无关的通用默认命令；
 - 将裸 CMake/CTest、固定构建目录、特定 LSP 或特定产品 smoke 设为所有任务强制流程；
 - 因 CI 存在而跳过 required local/task checks；
 - 构建失败后跳过所有独立安全、diff、编码或静态检查；
-- 把红色 Actions 状态自动归类为 regression，或把 0-step Runner 失败解释为内容 PASS；
+- 把红色 Actions 状态自动归类为 regression，或把 0-step Runner 失败解释为内容 PASS；private-repository policy 生效时更不得读取这些状态；
 - 伪造退出码、日志、截图、测试计数或环境；
 - 修改测试、断言、检查器或被测代码来掩盖失败；
 - 在证据中输出凭据、客户数据、生产配置或完整敏感日志；
