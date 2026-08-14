@@ -12,7 +12,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[3]
 ROOT = REPO_ROOT / "AGENTS.md"
 
-HEADING = "#### 5.1.1 私有仓库阶段禁止检测 CI/Actions 状态"
+POLICY_MARKER = "**私有仓库 CI 状态冻结**"
 EVIDENCE_TEXT = "CI status not inspected by private-repository policy"
 
 
@@ -26,29 +26,25 @@ class PrivateRepoCiStatusPolicyTest(unittest.TestCase):
         self.assertIn("本文件是 Huayan 项目所有 AI Agent 的唯一根入口和最高项目执行契约", self.text)
 
     def test_private_repo_ci_status_freeze_is_present(self) -> None:
-        self.assertIn(HEADING, self.text)
-        self.assertIn("仓库 visibility 由 `private` 变为 `public` 之前", self.text)
-        self.assertIn("**禁止检测 CI 状态**", self.text)
+        self.assertIn(POLICY_MARKER, self.text)
+        self.assertIn("`skawu/huayan` 为 `private` 时", self.text)
+        self.assertIn("所有 Agent 禁止读取、查询、轮询、判断或汇报 CI/Actions/Checks 运行状态", self.text)
 
     def test_execution_status_interfaces_are_explicitly_forbidden(self) -> None:
         for token in (
-            "workflow run", "job", "step", "log", "artifact", "check-run",
-            "commit combined status",
+            "run/job/step/log/artifact/check-run/commit status",
+            "Validation", "Review", "Ready", "Merge",
         ):
-            self.assertIn(token, self.text, f"missing forbidden CI status surface: {token}")
-        self.assertIn("不得以其他工具或 Agent 绕过本限制", self.text)
+            self.assertIn(token, self.text, f"missing frozen CI boundary: {token}")
+        self.assertIn("不得借其它工具/Agent 绕过", self.text)
 
     def test_static_workflow_review_and_local_validation_remain_allowed(self) -> None:
-        self.assertIn("`.github/workflows/**` 的**静态仓库内容**", self.text)
-        self.assertIn("本地 deterministic checker、单元测试、构建、静态分析", self.text)
+        self.assertIn("仅允许静态审查 workflow 文件和执行本地验证", self.text)
 
-    def test_no_fake_runtime_classification_and_lower_rules_cannot_override(self) -> None:
+    def test_public_transition_and_lower_instructions_are_explicit(self) -> None:
         self.assertIn(EVIDENCE_TEXT, self.text)
-        self.assertIn("下位旧指令均无效", self.text)
-        for runtime_state in (
-            "`CONTENT_PASS`", "`CONTENT_FAIL`", "`NOT_RUN`", "`INFRA_FAIL_BEFORE_STEP`",
-        ):
-            self.assertIn(runtime_state, self.text)
+        self.assertIn("仅确认 visibility=`public` 后恢复", self.text)
+        self.assertIn("private 期间下位 CI 检查指令无效", self.text)
 
 
 if __name__ == "__main__":
