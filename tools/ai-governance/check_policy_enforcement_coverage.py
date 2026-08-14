@@ -122,9 +122,9 @@ def required_binding(pid: str) -> tuple[list[str], list[tuple[str, str]]]:
         "validation.four-state-evidence":(["skill:validation"],[("checker",CORE_CMD)]),
         "collaboration.explicit-relay":(["rule:ai-collaboration"],[("checker",COLLAB_CMD),("workflow","ai-governance-smoke.yml#collaboration")]),
         "checker.side-effects":(["rule:security"],[("checker",UNITTEST_CMD)]),
-        "wbs.governance":(["rule:wbs-governance"],[("checker",LIFECYCLE_CMD)]),
+        "wbs.governance":(["rule:wbs-governance"],[("checker",UNITTEST_CMD)]),
         "wbs.planner":(["skill:wbs-planner"],[("checker",LIFECYCLE_CMD)]),
-        "wbs.reviewer":(["skill:wbs-reviewer"],[("checker",LIFECYCLE_CMD)]),
+        "wbs.reviewer":(["skill:wbs-reviewer"],[("checker",UNITTEST_CMD)]),
     }
     return table[pid]
 
