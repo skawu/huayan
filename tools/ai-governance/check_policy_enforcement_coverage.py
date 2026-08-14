@@ -18,6 +18,7 @@ from agent_governance.diagnostics import Reporter  # noqa: E402
 
 REGISTRY_PATH = ".agents/registry.json"
 CHECKER_CMD = "python -B tools/ai-governance/check_policy_enforcement_coverage.py"
+UNITTEST_CMD = 'python -m unittest discover -s tools/ai-governance/tests -p "test_*.py"'
 SMOKE_PATH = ".github/workflows/ai-governance-smoke.yml"
 SMOKE_STEP_ID = "policy_coverage"
 CORE_CMD = "python -B tools/ai-governance/check_core_skill_boundaries.py"
@@ -32,7 +33,7 @@ COLLAB_CMD = "python -B tools/ai-governance/check_agent_collaboration.py"
 BASE_GOVERNANCE_CHECKS: tuple[str, ...] = (
     ROOT_CMD,
     "python tools/ai-governance/check_agent_adapter_render.py",
-    'python -m unittest discover -s tools/ai-governance/tests -p "test_*.py"',
+    UNITTEST_CMD,
     CORE_CMD, GIT_CMD, LIFECYCLE_CMD,
     "python tools/ai-governance/check_text_encoding.py",
     ASSETS_CMD, SCOPE_CMD,
@@ -120,7 +121,7 @@ def required_binding(pid: str) -> tuple[list[str], list[tuple[str, str]]]:
         "git.merge-cleanup":(["skill:pr","skill:branch-lifecycle"],[("checker",GIT_CMD)]),
         "validation.four-state-evidence":(["skill:validation"],[("checker",CORE_CMD)]),
         "collaboration.explicit-relay":(["rule:ai-collaboration"],[("checker",COLLAB_CMD),("workflow","ai-governance-smoke.yml#collaboration")]),
-        "checker.side-effects":(["rule:security"],[("checker",CORE_CMD),("checker",GIT_CMD),("checker",LIFECYCLE_CMD),("checker",COLLAB_CMD)]),
+        "checker.side-effects":(["rule:security"],[("checker",UNITTEST_CMD)]),
         "wbs.governance":(["rule:wbs-governance"],[("checker",LIFECYCLE_CMD)]),
         "wbs.planner":(["skill:wbs-planner"],[("checker",LIFECYCLE_CMD)]),
         "wbs.reviewer":(["skill:wbs-reviewer"],[("checker",LIFECYCLE_CMD)]),
@@ -171,6 +172,8 @@ def _source_exists(root: Path, data: dict[str,Any], ref: str) -> bool:
 
 
 def _checker_exists(root: Path, command: str) -> bool:
+    if command == UNITTEST_CMD:
+        return (root / "tools/ai-governance/tests").is_dir()
     try: parts=shlex.split(command)
     except ValueError:return False
     if not parts or not parts[0].startswith("python"):return False
