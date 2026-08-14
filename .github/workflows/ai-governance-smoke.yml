@@ -132,6 +132,12 @@ jobs:
         continue-on-error: true
         run: python tools/ai-governance/check_agent_memory.py
 
+      - name: Check Agent collaboration relay/result contract
+        id: collaboration
+        if: always()
+        continue-on-error: true
+        run: python -B tools/ai-governance/check_agent_collaboration.py
+
       - name: Check PR write-back template
         id: pr_template
         if: always()
@@ -159,6 +165,7 @@ jobs:
           COMMANDS: ${{ steps.commands.outcome }}
           NEUTRALITY: ${{ steps.neutrality.outcome }}
           MEMORY: ${{ steps.memory.outcome }}
+          COLLABORATION: ${{ steps.collaboration.outcome }}
           PR_TEMPLATE: ${{ steps.pr_template.outcome }}
         run: |
           set -euo pipefail
@@ -182,6 +189,7 @@ jobs:
             "commands=$COMMANDS" \
             "neutrality=$NEUTRALITY" \
             "memory=$MEMORY" \
+            "collaboration=$COLLABORATION" \
             "pr_template=$PR_TEMPLATE"; do
             echo "$item"
             if [[ "${item#*=}" != "success" ]]; then
