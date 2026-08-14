@@ -1,7 +1,6 @@
 # Huayan AI Agent 唯一根契约
 
 > 本文件是 Huayan 项目所有 AI Agent 的唯一根入口和最高项目执行契约。
-> `.agents/registry.json` 是任务路由与 Agent 资产生命周期的机器事实源。
 
 ## 1. 项目身份
 
@@ -103,4 +102,4 @@ Qt/QML、CMake 与统一构建的具体操作步骤和工具链要求见 `.agent
 
 ## 8. 详细资产入口
 
-机器/规则/Skill/模板/共享上下文入口：`.agents/registry.json`、`.agents/README.md`、`.agents/rules/`、`.agents/skills/`、`.agents/templates/`、`.agents/memory/`；治理检查：`tools/ai-governance/`。其它工具专属目录只能作为适配/过程层，不能替代根契约、Registry、GitHub Issue/PR 或正式产品事实源。
+资产入口：`.agents/registry.json`、`.agents/README.md`、`.agents/rules/`、`.agents/skills/`、`.agents/templates/`、`.agents/memory/`；治理检查：`tools/ai-governance/`。其它目录不得替代根契约、Registry、GitHub Issue/PR 或正式产品事实源。
