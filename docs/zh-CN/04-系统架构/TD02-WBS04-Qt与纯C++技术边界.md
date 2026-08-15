@@ -26,7 +26,7 @@ retention_class: product-lifecycle
 source_doc_id: TD02-WBS03-IMPLEMENTATION-TYPE-RESPONSIBILITIES
 supersedes: []
 trace_links: ["#1313", "#1339", "#2163", "TD02-WBS01-MODULE-COMPILATION-UNITS", "TD02-WBS02-MODULE-RESPONSIBILITY-DEPENDENCIES", "TD02-WBS03-IMPLEMENTATION-TYPE-RESPONSIBILITIES"]
-generated_from: TD02-WBS01-MODULE-COMPILATION-UNITS 1.1
+generated_from: TD02-WBS03-IMPLEMENTATION-TYPE-RESPONSIBILITIES
 ---
 
 # TD-02 WBS-04 Qt 与纯 C++ 技术边界
@@ -290,7 +290,7 @@ Qt 应用 / UI 层。允许直接使用：Qt Core、Qt GUI、Qt Quick、QML、ev
 - current target：`huayan_iec61499_model`
 - 当前机器事实：links `Qt6::Core`、links `HuayanShared`；当前源码 include Qt 类型（如 `QObject`、`QJson*`、`QVariant` 等）。
 - WBS-01 映射：M-MODEL，因此目标态必须纯 C++。
-- owner：architecture-owner
+- owner：iec61499-owner
 - target layer / 目标分层：`src/domain/iec61499`、`src/application/iec61499`、`src/runtime/iec61499`；Qt wrapper → `src/adapters/qt/iec61499`。
 - forbidden dependency：M-MODEL 核心不得依赖 Qt；public API / ABI 不得出现 Qt 类型。
 - migration issue / downstream：#976、#977、#978、TD-19。
@@ -302,7 +302,7 @@ Qt 应用 / UI 层。允许直接使用：Qt Core、Qt GUI、Qt Quick、QML、ev
 - current target：`huayan_rustfs_interface`
 - 当前机器事实：links `Qt6::Core`，使用 `QFile`、`QDir`、`QByteArray`、`QStringList` 等 Qt 类型。
 - WBS-01 映射：M-PLATFORM-INFRA，目标态 STANDARD_CPP。
-- owner：architecture-owner
+- owner：storage-owner
 - target layer：STANDARD_CPP；Qt 类型不得成为 storage public contract。设计层可举例采用 `std::filesystem`、`std::string`、`std::vector` / `std::span`、项目自有 byte / value 类型（**示例，不在本 AT 决定具体新 API**）。
 - forbidden dependency：storage public contract 不得出现 Qt 类型；不得 link Qt。
 - migration issue / downstream：#959、TD-19。
@@ -314,7 +314,7 @@ Qt 应用 / UI 层。允许直接使用：Qt Core、Qt GUI、Qt Quick、QML、ev
 - current target：`HuayanUiBridge`
 - 当前机器事实：links `Qt6::Core`、`Qt6::Gui`、`Qt6::Quick`、`Qt6::QuickControls2`——这些 Qt 依赖本身**合法**（属于 QT_ADAPTER 允许范围）。
 - 当前问题：依赖 `HuayanShared`，形成过渡耦合（transitional coupling）。
-- owner：architecture-owner
+- owner：qt-adapter-owner
 - target layer：QT_ADAPTER；核心 Action / Flow rule 应归 application / runtime，Qt object / QML 树操作留在 explicit Qt adapter。
 - forbidden dependency：不得成为核心业务规则 / 状态机的事实源；需解除对 `HuayanShared` 的耦合。
 - migration issue / downstream：#975、TD-19。
