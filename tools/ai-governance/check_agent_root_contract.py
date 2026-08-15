@@ -4,7 +4,10 @@
 Runs a frozen matrix over the real root ``AGENTS.md`` and Registry:
 
 1. root is valid UTF-8, non-empty, and carries stable path/bytes/sha256;
-2. the seven global root-contract anchors are present;
+2. the seven global root-contract anchors are present, and the GitHub bootstrap
+   fallback (connector/MCP -> authenticated ``gh api``, no PAT request, no chat
+   substitute, no gate relaxation) is fixed inside the startup protocol so it is
+   visible before the formal Issue/PR is read (Issue #2174);
 3. root UTF-8 bytes <= 8,500 and >= 30% below the frozen baseline;
 4. root no longer carries the eight-route manual table, bare build commands,
    specific dev-guide paths, or directory-level specialized lists;
@@ -65,6 +68,35 @@ ROOT_ANCHORS = [
     ("evidence-dod", "Definition of Done"),
     ("asset-entries", "tools/ai-governance"),
 ]
+
+#: GitHub bootstrap fallback (Issue #2174). The root startup protocol must make
+#: the fallback visible *before* the formal Issue/PR is read, otherwise an Agent
+#: whose connector/MCP fails on authentication cannot discover any recovery path
+#: (bootstrap chicken-and-egg). Each element is required independently so that
+#: deleting or weakening any single one fails closed.
+#: (label, tuple-of-accepted-substrings) -- any one accepted spelling satisfies
+#: the element; an empty match set is a hard failure.
+GITHUB_BOOTSTRAP_FALLBACK_ELEMENTS = [
+    # preferred channel is the project connector/MCP.
+    ("preferred-connector", ("connector/MCP", "connector / MCP", "MCP")),
+    # authenticated gh api is the mandatory second channel.
+    ("gh-api-fallback", ("`gh api`", "gh api")),
+    # the fallback is gated on authentication/transport/connection failure.
+    ("failure-trigger", ("认证", "传输", "连接")),
+    # only when *both* channels fail may an environment block be declared.
+    ("both-channels-exhausted", ("两条通道都失败", "两条通道均失败", "都失败才")),
+    # never ask the Owner for a PAT/Token.
+    ("no-token-request", ("PAT/Token", "PAT、Token", "PAT")),
+    # chat-pasted body must not replace the formal GitHub fact source.
+    ("no-chat-substitute", ("聊天粘贴", "粘贴")),
+    # the fallback swaps the transport only; it relaxes no gate.
+    ("no-gate-relaxation", ("不放宽", "只换读写通道", "仅换读写通道")),
+]
+
+#: The fallback must live in the startup-protocol section (before the Issue is
+#: read), not merely somewhere in the document.
+STARTUP_SECTION_HEADING = "## 3. Registry 驱动的启动协议"
+STARTUP_SECTION_NEXT = "## 4."
 
 #: Sentinel phrases that must NOT appear in root (route/scope/dir-level detail).
 ROOT_FORBIDDEN_SUBSTRINGS = [
@@ -310,6 +342,41 @@ def _check_root_bytes_and_anchors(reporter: Reporter, root_text: str) -> None:
             reporter.error("R004", f"missing root anchor: {label} ({needle!r})", ROOT_CONTRACT_PATH)
 
 
+def _startup_section(root_text: str) -> str:
+    """Return the startup-protocol section body, or '' when it is absent."""
+    start = root_text.find(STARTUP_SECTION_HEADING)
+    if start < 0:
+        return ""
+    end = root_text.find(STARTUP_SECTION_NEXT, start + len(STARTUP_SECTION_HEADING))
+    return root_text[start:] if end < 0 else root_text[start:end]
+
+
+def _check_github_bootstrap_fallback(reporter: Reporter, root_text: str) -> None:
+    """Fail closed unless the GitHub bootstrap fallback is fixed in root (#2174).
+
+    The fallback must be reachable at startup, i.e. inside the startup-protocol
+    section, because an Agent that cannot read the Issue cannot rely on any
+    constraint stated only inside that Issue.
+    """
+    section = _startup_section(root_text)
+    if not section:
+        reporter.error(
+            "R032",
+            f"startup-protocol section missing: {STARTUP_SECTION_HEADING!r}; "
+            "GitHub bootstrap fallback cannot be anchored",
+            ROOT_CONTRACT_PATH,
+        )
+        return
+    for label, accepted in GITHUB_BOOTSTRAP_FALLBACK_ELEMENTS:
+        if not any(needle in section for needle in accepted):
+            reporter.error(
+                "R033",
+                f"GitHub bootstrap fallback element missing from startup protocol: "
+                f"{label} (expected one of {list(accepted)!r})",
+                ROOT_CONTRACT_PATH,
+            )
+
+
 def _check_root_forbidden(reporter: Reporter, root_text: str) -> None:
     for needle in ROOT_FORBIDDEN_SUBSTRINGS:
         if needle in root_text:
@@ -533,6 +600,7 @@ def check(root: Path) -> Reporter:
 
     try:
         _check_root_bytes_and_anchors(reporter, root_text)
+        _check_github_bootstrap_fallback(reporter, root_text)
         _check_root_forbidden(reporter, root_text)
         _check_migration_groups(reporter, root_text, rules_text)
         _check_rule_identity(reporter, registry)

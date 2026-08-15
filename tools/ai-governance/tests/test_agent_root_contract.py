@@ -276,6 +276,75 @@ class RootContractTests(unittest.TestCase):
         reporter = self._check()
         self.assertIn("R027", {d.code for d in reporter.items})
 
+    # -- GitHub bootstrap fallback (Issue #2174).
+    def _step2_line(self, text: str) -> str:
+        for line in text.split("\n"):
+            if line.startswith("2. "):
+                return line
+        self.fail("startup protocol step 2 not found in root")
+
+    def test_bootstrap_fallback_positive_real_root(self) -> None:
+        """Real root carries every fallback element inside the startup protocol."""
+        section = mod._startup_section(_read(self.fx / "AGENTS.md"))
+        self.assertTrue(section, "startup-protocol section must be present")
+        for label, accepted in mod.GITHUB_BOOTSTRAP_FALLBACK_ELEMENTS:
+            self.assertTrue(
+                any(n in section for n in accepted),
+                f"real root missing fallback element {label}")
+        reporter = self._check()
+        self.assertEqual(reporter.error_count, 0, [d.render() for d in reporter.items])
+
+    def test_bootstrap_fallback_regression_to_pre_fix_step2_fails(self) -> None:
+        """R01-S2 #2169 regression: bare step 2 must fail closed."""
+        root = self.fx / "AGENTS.md"
+        text = _read(root)
+        _write(root, text.replace(
+            self._step2_line(text),
+            "2. 读取当前 GitHub Issue/PR，确认它是正式任务源；"))
+        reporter = self._check()
+        self.assertIn("R033", {d.code for d in reporter.items})
+        self.assertGreater(reporter.error_count, 0)
+
+    def test_bootstrap_fallback_each_element_removal_fails(self) -> None:
+        """Deleting any single element must fail closed, not just deleting all."""
+        root = self.fx / "AGENTS.md"
+        pristine = _read(root)
+        for label, accepted in mod.GITHUB_BOOTSTRAP_FALLBACK_ELEMENTS:
+            with self.subTest(element=label):
+                text = pristine
+                for needle in accepted:
+                    text = text.replace(needle, "")
+                _write(root, text)
+                codes = {d.code for d in self._check().items}
+                self.assertIn("R033", codes, f"removing {label} did not fail closed")
+        _write(root, pristine)
+
+    def test_bootstrap_fallback_outside_startup_section_fails(self) -> None:
+        """Fallback stated only after the startup protocol is not reachable."""
+        root = self.fx / "AGENTS.md"
+        text = _read(root)
+        step2 = self._step2_line(text)
+        moved = text.replace(step2, "2. 读取当前 GitHub Issue/PR，确认它是正式任务源；")
+        # append the very same clause *below* the startup protocol section.
+        moved += "\n\n## 9. 附录\n\n" + step2[3:] + "\n"
+        _write(root, moved)
+        reporter = self._check()
+        self.assertIn("R033", {d.code for d in reporter.items})
+
+    def test_bootstrap_fallback_missing_startup_heading_fails(self) -> None:
+        root = self.fx / "AGENTS.md"
+        text = _read(root)
+        self.assertIn(mod.STARTUP_SECTION_HEADING, text)
+        _write(root, text.replace(mod.STARTUP_SECTION_HEADING, "## 3. 启动"))
+        reporter = self._check()
+        self.assertIn("R032", {d.code for d in reporter.items})
+
+    def test_bootstrap_fallback_keeps_byte_gate(self) -> None:
+        """The fallback must fit under the frozen 8,500-byte gate."""
+        data = (self.fx / "AGENTS.md").read_bytes()
+        self.assertLessEqual(len(data), mod.BYTES_TARGET)
+        self.assertEqual(mod.BYTES_TARGET, 8500, "root byte gate must not be relaxed")
+
     # -- determinism.
     def test_deterministic_output(self) -> None:
         r1 = self._check()
