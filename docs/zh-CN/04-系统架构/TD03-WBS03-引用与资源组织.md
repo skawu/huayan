@@ -79,7 +79,7 @@ generated_from: TD03-WBS02-ENGINEERING-CONTENT-DOMAINS
 
 WBS-01 已冻结：ProjectDocument 根只有 7 个 canonical envelope；**外部版本化依赖唯一声明/锁定 owner = OPTIONAL `references`**。WBS-02 已冻结：`content.resources` 承载工程自有资源逻辑清单。WBS-03 不得新增 root sibling，不得修改其它 envelope 的既有职责。
 
-`references` 与 `content.resources` 是工程"对外依赖"与"自有资源"的两种不同事实，必须分离；二者共享同一解析契约，但归属与生命周期不同。
+`references` 与 `content.resources` 是工程“对外依赖”与“自有资源”的两种不同事实，必须分离；二者共享同一解析契约，但归属与生命周期不同。
 
 ## 2. root `references`：EXTERNAL 版本化依赖唯一 owner（不扩权）
 
@@ -97,7 +97,7 @@ INTRA_PROJECT 引用（工程内 domain 间引用）**不进 root `references` �
 
 content domain 若引用外部元素，必须通过 root `references` 中的 dependency lock + target identity 解析，**禁止在各 domain 重复 version / source / locator 锁定**。
 
-Resolution Result 是派生 validation fact（解析投影），不是第二事实源，也不得进入 root `validation` 作为独立落盘字段；**不得自创 `references.resolutions` canonical slot**。Resolution Result 只作为派生 validation fact、非第二 Authority，具体承载交下位设计；本文不保留"列表分类可机器派生""Resolution Result 可进入 root validation"等 Candidate 未冻结的落盘推断。
+Resolution Result 是派生 validation fact（解析投影），不是第二事实源，也不得进入 root `validation` 作为独立落盘字段；**不得自创 `references.resolutions` canonical slot**。Resolution Result 只作为派生 validation fact、非第二 Authority，具体承载交下位设计；本文不保留“列表分类可机器派生”“Resolution Result 可进入 root validation”等 Candidate 未冻结的落盘推断。
 
 ## 3. `ReferenceSpec` 冻结伪 IDL（严格恢复 #1343/#2177）
 
@@ -183,7 +183,7 @@ EngineeringResourceDescriptor
 - `Draft` 可使用受控 `versionRequirement`；
 - `Effective` 前必须解析并记录 `concrete version`、`source`、`resolution context` 与一致性证据（consistency evidence）；
 - `versionRequirement` 的 range 只表示候选集合，不表示已选定；
-- 禁止"最新版"（implicit latest/current/newest = 0）；
+- 禁止“最新版”（implicit latest/current/newest = 0）；
 - 版本语法、产品/资产/Schema 版本关系由 TD-04/WBS-05 冻结，本 WBS 不定义 SemVer 等具体格式。
 
 ## 7. Integrity（补齐）
@@ -195,16 +195,9 @@ EngineeringResourceDescriptor
 
 ## 8. Package / Import-Export Closure（补齐整节）
 
-- 所有摘要为 **algorithm-tagged content digest**；V0.0 至少 SHA-256。
-- digest 不替代 identity / version；digest mismatch ⇒ `IntegrityFailed`。
-- `REQUIRED` resource 的 `Missing` / `IntegrityFailed` 阻断 `Validated` / `Effective` / `Release`。
-- `OPTIONAL` failure 显式降级，**不得静默用旧缓存**；缓存只能以 resolved identity/version/digest 为 key 的派生缓存，不反向成为事实源。
-
-## 7. Package / Import-Export Closure（补齐整节）
-
 - 导出 / 打包 manifest 是 root `references` + `content.resources` 的**派生运输清单**，不是 Authority。
 - `REQUIRED` project-owned members 进入闭包；external dependencies 记录 locked identity/version/source/integrity，**不复制为工程自有资源**。
-- 导入先校验 manifest / digest / dependencies，再物化；缺失 / 损坏不得生成"表面有效"工程。
+- 导入先校验 manifest / digest / dependencies，再物化；缺失 / 损坏不得生成“表面有效”工程。
 - 具体 package 文件格式 non-scope（由后续工程包设计落地），本 WBS 只冻结语义闭包与校验顺序。
 
 ## 9. Current → Target 机器事实映射（严格回到 #1343/#2177 evidence）
