@@ -26,8 +26,8 @@ retention_class: product-lifecycle
 source_doc_id: TD03-WBS02-ENGINEERING-CONTENT-DOMAINS
 source_commit: null
 supersedes: []
-trace_links: ["#1314", "#1347", "#2177", "ADR-HY-008", "ADR-HY-009", "TD03-WBS01-PROJECTDOCUMENT-TOP-SCHEMA", "TD03-WBS02-ENGINEERING-CONTENT-DOMAINS", "Huayan模型体系设计#0.13"]
-generated_from: TD03-WBS01-PROJECTDOCUMENT-TOP-SCHEMA
+trace_links: ["#1314", "#1343", "#1347", "#2177", "ADR-HY-008", "ADR-HY-009", "TD03-WBS01-PROJECTDOCUMENT-TOP-SCHEMA", "TD03-WBS02-ENGINEERING-CONTENT-DOMAINS", "Huayan模型体系设计#0.13"]
+generated_from: TD03-WBS02-ENGINEERING-CONTENT-DOMAINS
 ---
 
 <!-- DOC-CONTROL:BEGIN -->
@@ -44,13 +44,13 @@ generated_from: TD03-WBS01-PROJECTDOCUMENT-TOP-SCHEMA
 
 ## 目的
 
-把 `TD-03 WBS-03` Design Authority（`#1347` comment `5302412216`）已冻结的 **Reference 与 Resource 组织** 落成唯一正式架构设计文档。本 AT 只编码已批准设计、只读核对 Authority / Existing machine facts；不修改 canonical JSON Schema、C++、CMake、tests、workflow、.agents、HY-OD、ADR、模型体系正文或 WBS-01/02 已合并文档。
+把 `TD-03 WBS-03` Coordinator Design Candidate（`#1343` comment `5302412216`，Design Authority PASS）已冻结的 **Reference / Resource 组织** 落成唯一正式架构设计文档。本 AT 只编码已批准设计、只读核对 Authority / Existing machine facts；不修改 canonical JSON Schema、C++、CMake、tests、workflow、.agents、HY-OD、ADR、模型体系正文或 WBS-01/02 已合并文档。
 
 ## 适用范围
 
-- 适用对象：ProjectDocument 作为工程聚合根下，根 OPTIONAL `references` 的版本化引用组织，以及 `content.resources` 的工程自有资源组织；二者统一的解析契约。
-- 适用环节：`references` 一级结构、stable identity 引用、version 要求、跨资源解析契约、资源归属与逻辑清单、引用/资源边界与唯一归属不变量。
-- 不适用：root `schemaVersion/metadata/revision/content/validation/extensions` 职责（WBS-01）、`content` 12-domain 组织（WBS-02）、Stable ID / URI / Reference 的**具体编码字节方案**（WBS-03 仅用抽象 `IdentityRef` / `VersionRequirement`，编码交 TD-04）、revision/save/recovery（WBS-04）、兼容/迁移算法（WBS-05）、测试 fixture（WBS-06）、机器 Schema/C++ 落地。
+- 适用对象：ProjectDocument 作为工程聚合根下，根 OPTIONAL `references` 的**外部版本化依赖唯一声明/锁定 owner**，以及 `content.resources` 的工程自有资源描述组织；二者统一的解析契约。
+- 适用环节：`references` 作为 EXTERNAL 依赖唯一 owner 的语义、`content.resources` 的 EngineeringResourceDescriptor、requiredness/scope、确定性 fail-closed 解析、完整性、导出/导入闭包。
+- 不适用：root `schemaVersion/metadata/revision/content/validation/extensions` 职责（WBS-01）、`content` 12-domain 组织（WBS-02）、`IdentityRef`/`VersionRequirement` 的**具体字节编码**（交 TD-04）、revision/save/recovery（WBS-04）、兼容/迁移算法（WBS-05）、测试 fixture（WBS-06）、机器 Schema/C++ 落地、package 文件格式细节。
 
 ## 目标读者
 
@@ -68,170 +68,195 @@ generated_from: TD03-WBS01-PROJECTDOCUMENT-TOP-SCHEMA
   - `HY-OD-002 V2.1`（ProjectDocument 是工程持久化唯一逻辑根；Designer 编辑工程修订；生产 Runtime 消费已接纳 RuntimePackage）
   - `TD03-WBS01-PROJECTDOCUMENT-TOP-SCHEMA`（已生效 WBS-01 顶层契约）
   - `TD03-WBS02-ENGINEERING-CONTENT-DOMAINS`（已生效 WBS-02 content 子域）
-  - `TD-03 WBS-03 Design Candidate`（#1347 comment `5302412216`）
+  - `TD-03 WBS-03 Coordinator Design Candidate`（#1343 comment `5302412216`）
+  - TD-03/TD-04 接口分工 note（#1347 comment `5302413354`）
+- 接口分工（#1347 comment `5302413354`）：本 WBS 冻结容器语义/requiredness/scope/解析规则/版本锁定要求/资源组织/完整性；`IdentityRef`/`VersionRequirement` 具体编码字节由 TD-04 冻结。本文不重新定义其编码。
 - 本文不引入与 ADR-HY-009 冻结模型语义相冲突的内容；Schema/代码不得反向新增模型语义。
-- 本文为 `评审中（in-review）` 状态的设计规范，冻结的是 WBS-03 `references`/`content.resources`/解析契约；TD-04 的 Identity/Version 具体编码不在本范围。
-- 接口分工（#1347 comment `5302413354`）：本 WBS 用抽象 `IdentityRef` / `VersionRequirement` 表达引用意图；具体 identity/version 编码字节由 TD-04 WBS 冻结。HyIdentity / HyVersion / Reference 解析入口遵循该接口，本文不重新定义其编码。
+- 本文为 `评审中（in-review）` 状态的设计规范，冻结的是 WBS-03 `references` 外部依赖 owner + `content.resources` + 解析契约；TD-04 的 Identity/Version 具体编码不在本范围。
+- 本文不修改、不覆盖 #1343 comment `5302412216` 已冻结设计；修复以 Authority 为准，不扩权修改 Authority。
 
 ## 1. 上位不变量
 
-WBS-01 已冻结：ProjectDocument 根只有 7 个 canonical envelope；版本化外部依赖只能进入 OPTIONAL `references`。WBS-02 已冻结：`content.resources` 承载工程自有资源逻辑清单。WBS-03 不得新增 root sibling，不得修改其它 envelope 的既有职责。
+WBS-01 已冻结：ProjectDocument 根只有 7 个 canonical envelope；**外部版本化依赖唯一声明/锁定 owner = OPTIONAL `references`**。WBS-02 已冻结：`content.resources` 承载工程自有资源逻辑清单。WBS-03 不得新增 root sibling，不得修改其它 envelope 的既有职责。
 
 `references` 与 `content.resources` 是工程"对外依赖"与"自有资源"的两种不同事实，必须分离；二者共享同一解析契约，但归属与生命周期不同。
 
-## 2. `ProjectDocument.references` canonical 一级结构
+## 2. root `references`：EXTERNAL 版本化依赖唯一 owner（不扩权）
 
-```text
-references (OPTIONAL)
-├── assets?        : AssetReferenceList        # 外部资产库引用
-├── packages?      : PackageReferenceList      # 外部 package 引用
-├── models?        : ModelDefinitionReferenceList  # 外部模型定义引用
-├── ontologies?    : OntologyReferenceList     # 外部本体/语义上下文引用
-├── contexts?      : ContextReferenceList       # 其它外部上下文/环境引用
-└── resolutions?   : ResolutionRecordList       # 解析记录/result projection (read-only)
-```
+`#1343`/#2177 只冻结：**root `references` 是 EXTERNAL 版本化依赖的唯一声明/锁定 owner**，至少覆盖以下外部依赖类别：
 
-`references` 整体 OPTIONAL；其下 6 个一级列表 OPTIONAL。以上列表均为"引用意图 + 版本要求"的声明，不是目标实体副本。
+- 外部 definition/model（外部模型定义 / 模型库版本锁）
+- 外部 asset / AssetPackage（资产 / 资产包版本锁）
+- 外部 ontology / semantic-context（本体 / 语义上下文版本锁）
+- 外部 immutable resource（外部不可变资源版本锁）
 
-`resolutions` 只能保存已执行解析的只读结果投影（resolved locator/resolved version/resolved integrity），不得作为 primary source of truth；当声明与解析记录冲突，以声明为准并触发校验/告警。
+`references` 不得拆分为 assets/packages/models/ontologies/contexts/resolutions 等预定一级列表（不得扩权成 6 个 canonical slot）；其内部结构在机器落地时由统一 `ReferenceSpec` 表达，列表分类可机器派生，不预先固化一级 key。
 
-## 3. `ReferenceSpec` 统一引用规范（每个列表项）
+INTRA_PROJECT 引用（工程内 domain 间引用）**不进 root `references` 重复登记**；它们直接在 `content` 各 domain 内以 `IdentityRef` 表达。
+
+Resolution Result 是派生 validation fact（解析投影），不是第二事实源；**不得自创 `references.resolutions` canonical slot**。解析结果可进入 root `validation`（WBS-01）或派生缓存，但不得成为 ProjectDocument 的独立顶层事实。
+
+## 3. `ReferenceSpec` 冻结伪 IDL（严格恢复 #1343/#2177）
 
 ```text
 ReferenceSpec
-├── id            : IdentityRef           # stable identity ref (抽象)
-├── kind          : ReferenceKind         # asset|package|model|ontology|context
-├── version       : VersionRequirement    # 抽象版本要求, 非具体编码
-├── scope         : ReferenceScope        # build|runtime (或二者)
-├── requiredness  : ReferenceRequiredness # required|optional
-├── integrity?    : IntegritySpec         # 可选完整性/校验要求
-└── notes?        : string                # 人类可读说明, 非事实
+├── scope              : ReferenceScope          # INTRA_PROJECT | EXTERNAL
+├── requirement        : ReferenceRequirement   # REQUIRED | OPTIONAL
+├── targetKind         : ReferenceTargetKind    # 被引用实体类型 (definition/model/asset/assetPackage/ontology/semanticContext/externalImmutableResource)
+├── targetIdentity     : IdentityRef            # 稳定身份引用 (抽象, 编码交 TD-04)
+├── versionRequirement?: VersionRequirement     # 版本要求 (抽象, 编码交 TD-04)
+├── resolvedVersion?   : VersionRef             # 解析得到的实际版本 (派生, 非事实源)
+├── dependencyRef?     : IdentityRef            # 该依赖自身在 references 中的引用 (如适用)
+├── locatorHints?      : LocatorHints           # 仅定位提示, 不作为身份/权威来源
+└── integrity?         : IntegritySpec          # 算法标记的内容摘要 (V0.0 至少 SHA-256)
 ```
 
-- `id` 是抽象 stable identity reference，**不得**由 path / URI 字符串 / 名称 / 数组位置充当事实身份。
-- `version` 是抽象版本要求（如 range / exact / min），具体编码由 TD-04。
-- `scope` 标明该引用在工程构建期、运行期或两者所需。
-- `requiredness` 标明缺失该引用是否阻断对应阶段。
-- `integrity` 表达校验意图（hash/signature 抽象），不规定算法细节。
+- `scope`：`INTRA_PROJECT`（工程内）或 `EXTERNAL`（外部版本化依赖）；不是 build/runtime。
+- `requirement`：`REQUIRED` 或 `OPTIONAL`，属于**消费关系**（该引用是否被本工程必须消费），不是生命周期阶段。
+- `targetIdentity` 是抽象稳定身份引用，**不得**由 path / URI 字符串 / 名称 / 数组位置 / 协议地址充当事实身份。
+- `versionRequirement` 是抽象版本要求（range/exact/min），具体编码由 TD-04。
+- `resolvedVersion` / `dependencyRef` / `locatorHints` / `integrity` 为可选派生或提示字段，不反向成为 primary 事实。
 
-## 4. `ResourceManifest`（content.resources 工程自有资源）
+## 4. `content.resources`：EngineeringResourceDescriptor（严格恢复 #1343/#2177）
 
 ```text
 content.resources (OPTIONAL)
-└── items? : ResourceItemList
+└── items? : EngineeringResourceDescriptorList
 
-ResourceItem
-├── id         : IdentityRef      # 工程自有资源 stable identity (抽象)
-├── kind       : ResourceKind     # 自有资源分类
-├── locator?    : LocatorSpec     # 资源位置/解析意图 (抽象)
-├── embedded?   : EmbeddedRef     # 仅指向 content/references 的引用, 不得内嵌 opaque/binary
-├── size?      : SizeSpec         # 抽象大小/约束, 不承载实际字节
-├── integrity? : IntegritySpec    # 校验意图
-└── notes?     : string           # 人类可读说明
+EngineeringResourceDescriptor
+├── identity     : IdentityRef      # 工程自有资源稳定身份 (抽象)
+├── kind         : ResourceKind     # 自有资源分类
+├── mediaType    : MediaType        # 资源媒体类型
+├── sizeBytes?   : integer          # 抽象大小, 不承载实际字节
+├── digest       : IntegritySpec    # 算法标记内容摘要, REQUIRED
+└── packageLocator? : PackageLocator # 包内/外置位置提示, 仅 hint
 ```
 
-- `content.resources` 只保存工程自有资源的**逻辑清单与归属**，不保存外部 Asset/Package 版本依赖（那属于根 `references`）。
-- `embedded` 只能引用已存在于 `content` 或 `references` 的资源，禁止把 opaque blob / binary 直接内嵌进 ResourceItem。
-- 大资源物理组织/package 归属由 TD-04 定义；本 WBS 只冻结"逻辑归属 + 引用意图"。
+- `content.resources` 只保存工程自有资源的**逻辑描述（descriptor）**，不保存外部 Asset/Package 版本依赖（那属于根 `references`）。
+- `digest` 为 **REQUIRED**：algorithm-tagged content digest，V0.0 至少 SHA-256；digest 不替代 identity/version。
+- generic opaque / binary payload **不得内嵌 ProjectDocument**；project-owned payload 外置，Document 只存 descriptor。
+- 其它 domain 按 resource `identity` 引用资源；path / package-relative locator 仅作 hint，不作为权威定位。
+- 小型结构化工程语义应进入所属 canonical domain（WBS-02），**不得转成 generic inline/base64** 塞入 `content.resources`。
+- 外部 Asset / Package / external immutable resource 归 root `references`（第 2 节），不进 `content.resources`。
+- package 物理组织细节不归 TD-04；TD-04 此接口只负责 Identity/Version 编码。
 
-## 5. Resolver Contract（统一解析契约）
+## 5. Required / Optional + Resolver Contract（确定性 fail-closed）
 
-解析契约对 `references` 与 `content.resources` 统一适用：
+**阶段语义：**
+- `Draft`：`REQUIRED`/`OPTIONAL` 均可暂时 unresolved，但必须显式记录为待解决问题（不可静默视为已解决）。
+- `Validated` / `Effective`：所有 `REQUIRED` 必须 `Resolved`；`OPTIONAL` 缺失保留 `Absent`/`Unresolved`（不阻断，但显式标注）。
+- `Effective` 已 resolved 的 external dependency 必须带 **concrete version + source / resolution context**。
 
-1. 解析输入 = `IdentityRef` + `VersionRequirement` + `scope`。
-2. 解析结果投影写入对应 `resolutions`（只读），含 resolved locator / resolved version / resolved integrity / resolved-at / resolver-id。
-3. 解析不允许用 implicit `latest` 作为稳定解析依据：version 要求为 `latest` 时必须显式标记，并在 Effective 校验中告警或禁止进入发布。
-4. 不允许 silent fallback：当首选解析失败，不得静默改用其它 identity/version；必须显式失败并进入校验阻断。
-5. 外部实体的 primary source of truth 在外部系统；ProjectDocument 内只有引用声明与只读解析投影。
-6. 同一 `IdentityRef` 在同一 references 列表内不得重复声明为两个独立 primary 引用（唯一归属）。
-7. 资源归属唯一：一个 ResourceItem 只属于 `content.resources`；外部资源依赖只走 `references`，不双重登记。
-8. 解析投影不可作为发布基线的事实来源；发布以声明 + 已接纳 RuntimePackage 为准。
+**Resolver 固定 8 步：**
+1. 确定 `scope` 与 `targetKind`；
+2. 解析 `targetIdentity` 为稳定 `IdentityRef`（不回退到 name/path/URI）；
+3. `targetKind` 校验（类型与引用一致）；
+4. 外部依赖定位到 root `references` 唯一 external root dependency 声明；
+5. 应用 `versionRequirement` 求 concrete version（禁止 implicit latest/current/newest）；
+6. 记录 concrete version + source / resolution context；
+7. `locatorHints` 仅作定位 hint，不替代 identity/version 权威；
+8. 计算/校验 `integrity`（digest）；产出显式 Resolution Result。
 
-## 6. 边界与唯一归属不变量
+**Resolution Result 至少六类：**
+`Resolved` / `Unresolved` / `Missing` / `VersionConflict` / `KindMismatch` / `IntegrityFailed`。
+授权失败 / 可访问性失败**不得伪装成 `Missing`**（须单独显式状态，不掩盖权限问题）。
 
-- 外部 Asset / Package / 模型定义 / 本体 / 上下文版本锁 → root `references`（不是 `content.resources`）。
-- 工程自有资源逻辑清单与归属 → `content.resources`。
-- 稳定 identity 不得由路径/URI/名称/位置决定；`IdentityRef` 是抽象标识引用。
-- 同一工程实体 ID 不得在 `references` 与 `content.resources` 各登记一次形成 shadow copy。
-- consumer 可缓存派生投影，但缓存不进入 canonical ProjectDocument。
-- `references.resolutions` 为只读投影，不反向成为 primary。
+**禁止行为（deterministic fail-closed）：**
+- 禁止 name / path / URI / protocol-address 作为 fallback 身份；
+- 禁止 implicit `latest` / `current` / `newest` 选择（implicit latest selection = 0）；
+- 禁止本地已有版本静默采用（无显式 versionRequirement 匹配时不得采用本地版本）；
+- 禁止网络 / 缓存失败静默切源；
+- 禁止解析失败后沿用旧 target。
 
-## 7. Current → Target 机器事实映射
+## 6. Integrity（补齐）
+
+- 所有摘要为 **algorithm-tagged content digest**；V0.0 至少 SHA-256。
+- digest 不替代 identity / version；digest mismatch ⇒ `IntegrityFailed`。
+- `REQUIRED` resource 的 `Missing` / `IntegrityFailed` 阻断 `Validated` / `Effective` / `Release`。
+- `OPTIONAL` failure 显式降级，**不得静默用旧缓存**；缓存只能以 resolved identity/version/digest 为 key 的派生缓存，不反向成为事实源。
+
+## 7. Package / Import-Export Closure（补齐整节）
+
+- 导出 / 打包 manifest 是 root `references` + `content.resources` 的**派生运输清单**，不是 Authority。
+- `REQUIRED` project-owned members 进入闭包；external dependencies 记录 locked identity/version/source/integrity，**不复制为工程自有资源**。
+- 导入先校验 manifest / digest / dependencies，再物化；缺失 / 损坏不得生成"表面有效"工程。
+- 具体 package 文件格式 non-scope（由后续工程包设计落地），本 WBS 只冻结语义闭包与校验顺序。
+
+## 8. Current → Target 机器事实映射（严格回到 #1343/#2177 evidence）
 
 当前 `schemas/project-document.schema.json` / `ProjectModel.h` / `HyProjectDocument.h` 仍是 Existing：
 
 | # | Current（既有机器事实） | Target（WBS-03 目标） |
 |---|---|---|
-| M1 | root `assetReferences`（flat array） | `references.assets`（AssetReferenceList，每项 ReferenceSpec） |
-| M2 | root `deploymentProfileRef`（单 ref） | 按语义拆分：外部 profile identity/version → `references.contexts`；环境无关发布意图 → `content.releaseConfig`（WBS-02） |
-| M3 | `model.adapterMappings` / `model.tagBindings` 内含外部 endpoint/asset 引用 | 相应外部依赖 → `references.packages`/`references.assets`；binding 语义仍归 WBS-02 `content.data` |
-| M4 | `ProjectModel.h` / `HyProjectDocument.h` 内 resource/project 字段散列 | 自有资源 → `content.resources.items`；外部依赖 → `references` |
-| M5 | legacy `project.schema.json` 的 `dataSources`（含 endpoint+version） | 外部数据源依赖 → `references.packages`/`references.assets`；数据连接语义归 WBS-02 `content.data` |
-| M6 | 当前无统一 `IdentityRef`/`VersionRequirement` | 抽象引用规范由 WBS-03 冻结；具体编码交 TD-04 |
-| M7 | 当前无 `resolutions` 只读投影 | WBS-03 解析投影结构 |
-| M8 | 当前解析隐含 `latest`/fallback 行为 | 显式 `latest` 标记 + 禁止 silent fallback（Resolver Contract 3/4） |
+| M1 | root `assetReferences`（assetId/assetVersion/packageId） | 进入 root `references` 外部依赖条目（targetKind=asset/assetPackage, targetIdentity/versionRequirement 抽象） |
+| M2 | root `deploymentProfileRef`（profileId/profileVersion） | 外部 profile identity/version lock → root `references`；环境无关 release intent → `content.releaseConfig`（WBS-02） |
+| M3 | `ProjectModel::ModelPage.layoutPath` | presentation 按 `content.resources` resource `identity` 引用；`layoutPath` 仅作 locator hint，不充当定位权威 |
+| M4 | legacy `pages/theme/resource-path` | presentation / resource descriptor 的 compatibility input（路径仅 hint），不反向成为 Authority |
+| M5 | 协议地址 / adapter mapping（`model.adapterMappings`） | 仍属 `content.data`（WBS-02），不是 Resource / Identity；本 WBS 不迁移为 references |
 
 Legacy `schemas/project.schema.json` 仅兼容输入，其 `dataSources/assets` 映射同上；不得让 legacy root shape 反向成为 WBS-03 Authority。
 
-## 8. Existing Gap Ledger
+（删除此前将 `adapterMappings`/`tagBindings` 推断为外部 endpoint/asset 引用、将 legacy `dataSources` 推到 packages/assets 的扩权映射——无 Authority 支持。）
+
+## 9. Existing Gap Ledger（严格 #2177 G1~G12 语义）
 
 | Gap | Current（既有机器事实） | Target / Handoff |
 |---|---|---|
-| G1 | root `assetReferences` 为 flat array，无统一 ReferenceSpec | `references.assets` 等列表，每项符合 ReferenceSpec |
-| G2 | `deploymentProfileRef` 单 ref 混淆外部 profile 与发布意图 | 拆分到 `references.contexts` 与 `content.releaseConfig` |
-| G3 | 外部 endpoint/asset/package 散落在 model binding 与 dataSources | 外部依赖统一进入 `references` |
-| G4 | 无 `content.resources` 自有资源逻辑清单 | WBS-03 引入 `content.resources.items` |
-| G5 | 资源内嵌 opaque/binary 风险 | ResourceItem.embedded 只能引用 content/references，禁止内嵌 opaque/binary |
-| G6 | 无抽象 `IdentityRef`/`VersionRequirement` | WBS-03 抽象引用规范；编码交 TD-04 |
-| G7 | 无 `resolutions` 只读投影，解析结果无处承载 | WBS-03 `references.resolutions` |
-| G8 | 解析隐含 latest/fallback | Resolver Contract 显式 latest 标记 + 禁止 silent fallback |
-| G9 | 同一 asset/package 可能在 references 与 resources 双重登记 | 唯一归属不变量（第 6 节） |
-| G10 | `ProjectModel.h`/`HyProjectDocument.h` 不同 Existing shape | 均不得反向定义 target；代码向 WBS-03 目标收敛 |
-| G11 | legacy project schema 的 dataSources/assets 是 compatibility shape | 非 target；仅兼容输入，不反向成为 Authority |
-| G12 | 当前无机械检查能证明"引用唯一归属 + 无 implicit latest" | 唯一归属/解析约束（第 5/6 节）由下位校验/工具落实，本 WBS 只冻结规则 |
+| G1 | 无统一的 root external dependency registry | root `references` 作为 EXTERNAL 版本化依赖唯一 owner |
+| G2 | `assetReferences` 字段不足（缺 ontology/semantic-context/immutable resource） | references 覆盖 definition/model、asset/assetPackage、ontology/semantic-context、external immutable resource |
+| G3 | `deploymentProfileRef` 混淆外部 profile 与发布意图 | 拆分到 `references`（外部 lock）+ `content.releaseConfig`（环境无关意图） |
+| G4 | `ModelPage.layoutPath` 路径定位资源 | resource 以 `identity` 引用，`layoutPath` 仅 locator hint |
+| G5 | required/optional 未形式化 | ReferenceSpec.requirement = REQUIRED/OPTIONAL |
+| G6 | 解析非确定性（implicit latest / fallback） | 确定性 fail-closed Resolver Contract（8 步 + 禁止项） |
+| G7 | 无 concrete-version lock，无 no-latest | Effective 外部依赖须 concrete version + source；implicit latest selection=0 |
+| G8 | `content.resources` manifest 缺失 | EngineeringResourceDescriptor（digest required） |
+| G9 | payload 可能内嵌 ProjectDocument | project-owned payload 外置；Document 只存 descriptor；禁止 generic opaque/binary 内嵌 |
+| G10 | 无 digest/integrity | algorithm-tagged digest（SHA-256 起），digest mismatch⇒IntegrityFailed |
+| G11 | 无导出/导入闭包校验 | Package/import-export closure（第 7 节） |
+| G12 | 无统一 mechanical gate | 统一 Mechanical Acceptance（第 10 节），由下位校验/工具落实 |
 
 不得把 Gap 反向写成 Target 许可。
 
-## 9. Explicit non-scope
+## 10. Mechanical Acceptance（机器可验收，固定集合）
+
+- reference scopes = 2（INTRA_PROJECT / EXTERNAL）；
+- requiredness values = 2（REQUIRED / OPTIONAL）；
+- root `references` external dependency owner = exactly 1；
+- intra-project refs duplicated into root `references` = 0；
+- name / path / URI / protocol-address as stable identity = 0；
+- implicit latest selection = 0；
+- Effective required unresolved refs = 0；
+- Effective resolved external dependency without concrete version / source = 0；
+- external Asset / Package in `content.resources` = 0；
+- generic opaque / binary embedded in ProjectDocument = 0；
+- project-owned resource descriptor owner `content.resources` = exactly 1；
+- required package resource without integrity digest = 0；
+- export manifest parallel Authority = 0；
+- hidden network / cache fallback = 0；
+- Existing Gap Ledger >= 12；
+- concrete ProjectDocument JSON/YAML instance in formal doc = 0；
+- frozen model semantic mutation = 0；
+- machine schema / code mutation = 0。
+
+## 11. Explicit non-scope
 
 本 WBS 不定义：
-- `IdentityRef` / `VersionRequirement` 的具体字节编码（交 TD-04）；
+- `IdentityRef` / `VersionRequirement` 具体字节编码（交 TD-04）；
 - 具体 URI/URN/路径 scheme；
 - resolver 网络/存储实现；
-- resource 物理嵌入/package manifest 细节（TD-04）；
+- package 文件格式细节（TD-04 此接口只负责 Identity/Version）；
 - revision/save/journal/atomic recovery（WBS-04）；
 - schema compatibility/migration algorithm（WBS-05）；
 - RuntimeSnapshot/RuntimePackage 内部结构；
 - 机器 Schema/C++ 实际改造。
 
-## 10. 无实例红线（No-Instance Red Line）
+## 12. 无实例红线（No-Instance Red Line）
 
 继承 ADR-HY-008：
 - 正式文档禁止完整或局部 ProjectDocument JSON/YAML 实例；
-- 禁止具体 asset/package/ontology/model/context 引用值、具体 locator、具体 hash、具体 endpoint；
+- 禁止具体 asset/package/ontology/model/context 引用值、具体 locator、具体 hash、具体 endpoint、具体 layoutPath 值；
 - 禁止复制 tests fixture；
-- 规范性伪 IDL、字段/域名、抽象 `IdentityRef`/`VersionRequirement`、约束常量不视为具体实例。
-
-## 11. Mechanical Acceptance（机器可验收）
-
-- references canonical top-level slots = 6（assets/packages/models/ontologies/contexts/resolutions）；
-- references required top-level slots = 0（整体 OPTIONAL）；
-- ReferenceSpec required fields = 2（id, kind）或（id, version）按 kind；
-- ReferenceSpec optional fields = 5；
-- resource manifest scope = 1（content.resources）；
-- resource item required fields = 1（id）；
-- resolver contract rules = 8；
-- implicit `latest` as stable resolution = 0（必须显式标记）；
-- silent fallback on resolve failure = 0；
-- external asset/package/version lock in content.resources = 0；
-- path/URI/name as stable identity = 0；
-- embedded opaque/binary in ResourceItem = 0；
-- WBS-03 introduced ProjectDocument root siblings = 0；
-- Current→Target mapping rows = 8 canonical existing mappings；
-- Existing Gap Ledger >= 12；
-- concrete ProjectDocument JSON/YAML instance in formal doc = 0；
-- frozen model semantic mutation = 0；
-- machine schema/code mutation = 0。
+- 规范性伪 IDL、字段/域名、抽象 `IdentityRef`/`VersionRequirement`、`EngineeringResourceDescriptor` 结构、约束常量不视为具体实例。
 
 ## 相关文档与追踪
 
@@ -242,10 +267,10 @@ Legacy `schemas/project.schema.json` 仅兼容输入，其 `dataSources/assets` 
   - `HY-OD-002 V2.1`
   - `docs/zh-CN/04-系统架构/TD03-WBS01-ProjectDocument顶层Schema.md`
   - `docs/zh-CN/04-系统架构/TD03-WBS02-工程子域组织结构.md`
-  - `TD-03 WBS-03 Design Candidate`（#1347 comment `5302412216`）
+  - `TD-03 WBS-03 Coordinator Design Candidate`（#1343 comment `5302412216`）
   - TD-03/TD-04 接口分工 note（#1347 comment `5302413354`）
-- Parent：`#1347`（TD-03 WBS-03 候选）/ `#1314`（TD-03 总体）
-- 下游接口：TD-04 WBS（Identity/Version 具体编码）
+- Parent WBS：`#1343`（TD-03 WBS-03 候选）/ `#1314`（TD-03 总体）
+- Cross-TD interface note：`#1347`（TD-04 WBS-01，仅接口分工，非 Authority）
 - 关联既有：`docs/zh-CN/04-系统架构/TD02-WBS05-架构依赖红线与自动检查方案.md`（同类架构文档范式）
 - 既有机器事实（只读）：`schemas/project-document.schema.json`、`schemas/project.schema.json`、`src/domain/include/huayan/domain/engineering/ProjectDocument.h`、`src/domain/include/huayan/domain/engineering/ProjectModel.h`、`src/model/project-model/HyProjectDocument.h`
 
@@ -253,4 +278,5 @@ Legacy `schemas/project.schema.json` 仅兼容输入，其 `dataSources/assets` 
 
 | 版本 | 日期 | 修订人 | 说明 |
 | --- | --- | --- | --- |
-| 0.1 | 2026-08-15 | 架构负责人 | 初稿，按 #1347 comment 5302412216 冻结 references 6-slot / ResourceManifest / Resolver Contract / 12 Gap Ledger |
+| 0.1 | 2026-08-15 | 架构负责人 | 初稿，按 #1343 comment 5302412216 冻结 references 外部依赖 owner + ResourceManifest + Resolver Contract |
+| 0.1-r1 | 2026-08-15 | 架构负责人 | 按 Coordinator Review 4943965280 全量修复：Design Candidate 改 #1343、ReferenceSpec 恢复冻结伪 IDL、root references 不扩权成 6-slot、Resolver Contract 8 步+6 类 Result+禁止 implicit latest/fallback、EngineeringResourceDescriptor(digest required)、Integrity、Package closure、G1~G12、Mechanical Acceptance 固定集合 |
