@@ -82,16 +82,18 @@ generated_from: TD02-WBS04-QT-STANDARD-CPP-BOUNDARY
 | 修订版本 | 日期 | 说明 |
 |---|---|---|
 | 0.1 | 2026-08-15 | 初版：12 红线、三层门禁、coverage matrix、机器事实只读验证、debt ratchet、触发/阻断流；冻结设计落地，未实现执行器。 |
+| 0.2 | 2026-08-15 | 整改 Coordinator Review R1~R7：R1 17 模块改为 WBS-01/WBS-02 正式 M-* ID；R2 deployment units Authority 改为 ADR-HY-007；R3 reverse_dependency_rules 方向与主体按 boundaries.json 修正；R4 fallback_directory_names 归位到 validate_boundaries.py 常量（非 JSON 字段）；R5 AR-06/Read-only 表修正 root configure-time 集成已存在、GAP 为覆盖不足；R6 test_validate_service_layout.py 实际存在；R7 AR-01 恢复 First-party Product Target Trace Completeness 正式语义。机器事实零改动。 |
 
 ## 冻结事实（机器事实只读提取，不得修改）
 
 以下数值来自仓库已生效机器事实，本 AT 仅读取引用，未改写：
 
 - **WBS-02 Logical Dependency Matrix（Authority）**：17×17，SELF=17，ALLOW=28，ALLOW_CONTRACT_ONLY=56，FORBID=188，allowed edges=84，cycles=0。
-- **17 逻辑模块**：application、runtime、domain、foundation、infrastructure、adapters、gateways、protocols、storage、platform、binding、tags、messaging、model、contracts、common、services（以 WBS-02 章节清单为准）。
+- **17 逻辑模块（WBS-01/WBS-02 正式 Module ID，M-* 格式）**：`M-CORE-FOUND`、`M-CORE-DOMAIN`、`M-MODEL`、`M-ENG-RELEASE`、`M-RUNTIME-EXEC`、`M-ASSET-META`、`M-PLATFORM-COMMON`、`M-PLATFORM-INFRA`、`M-ADAPTER`、`M-UI-DESIGNER`、`M-UI-RUNTIME`、`M-DESIGNER-SHELL`、`M-RUNTIME-SHELL`、`M-SDK`、`M-EXT-AI`、`M-HISTORY`、`M-AUDIT`（以 WBS-01 Target Module Catalog / WBS-02 17-module Inheritance Gate 为准，非目录名）。
 - **WBS-04 Qt target categories = 3**：`STANDARD_CPP`、`QT_ADAPTER`、`QT_APPLICATION`。
-- **WBS-01 deployment units = 13**：以 ADR-HY-007 目标部署目录为准（`hy-service-engineering-project` 等 13 个）。
-- **`tools/architecture/boundaries.json`**：`reverse_dependency_rules`（services→apps/src 反向阻断、apps→services 反向阻断等文本路径扫描）、`source_directory_governance`（12 个 transition 目录，含 `src/common`、`src/contracts`、`src/iec61499`、`src/storage/rustfs`、`src/uibridge` 等，每条含 path/owner/status/target_layers/allowed_dependencies/forbidden_dependencies/migration_issues/exit_condition）、`qt_legacy_exceptions`（3 个）、`qt_forbidden_roots`、`fallback_directory_names = {common, shared, contracts}`、`cxx_standard = 20`。
+- **ADR-HY-007 deployment units = 13**（Authority 为 ADR-HY-007，非 WBS-01；WBS-01 是模块/编译单元基线）：`hy-service-engineering-project`、`hy-service-engineering-asset`、`hy-service-engineering-package`、`hy-service-engineering-deployment`、`hy-service-engineering-release`、`hy-service-governance-version`、`hy-service-runtime-engine`、`hy-service-runtime-binding`、`hy-service-runtime-monitor`、`hy-service-adapter-modbus`、`hy-service-adapter-mqtt`、`hy-service-adapter-opcua`、`hy-service-storage-history`。
+- **`tools/architecture/boundaries.json`**：`reverse_dependency_rules`（**机器事实原文**：`from=src` 禁止引用 `apps`/`services`，即 `src → apps/services` 反向阻断；`from=services` 禁止引用 `apps`，即 `services → apps` 反向阻断；无 `apps → services` 条目）、`source_directory_governance`（12 个 transition 目录，含 `src/common`、`src/contracts`、`src/iec61499`、`src/storage/rustfs`、`src/uibridge` 等，每条含 path/owner/status/target_layers/allowed_dependencies/forbidden_dependencies/migration_issues/exit_condition）、`qt_legacy_exceptions`（3 个）、`qt_forbidden_roots`、`cxx_standard = 20`。
+- **`tools/architecture/validate_boundaries.py` 常量**（非 boundaries.json 字段）：`FALLBACK_DIRECTORY_NAMES = {"common", "shared", "contracts"}`（行 30；用于 `source_directory_governance` 校验：未登记的兜底目录名报错）。
 - **`validate_service_layout.py`**：13 个目标部署单元执行快照（`TARGET_SERVICE_UNITS`），与 ADR-HY-007 严格一致。
 - **`validate_boundaries.py`**：C++20 基线、`qt_forbidden_roots` 头文件/链接扫描、`reverse_dependency_rules` 文本扫描、`source_directory_governance` 治理校验。
 
@@ -99,9 +101,9 @@ generated_from: TD02-WBS04-QT-STANDARD-CPP-BOUNDARY
 
 每条标注当前机器覆盖状态（GAP / PARTIAL / COVERED），来源于 Issues 强制 Current Coverage Matrix。
 
-### AR-01 Target Graph Authority
+### AR-01 First-party Product Target Trace Completeness
 
-CMake target graph（`target_properties` + 真实 `LINK_LIBRARIES` closure）是依赖方向唯一 Authority；文本目录扫描仅作 fast-fail。
+每个 first-party PRODUCT target 唯一映射一个 Primary Logical Module；不允许未归属、重复 Primary、隐式新增 target。
 
 - 当前 `huayan_declare_target()` 只有定义、无实际仓库调用，记录为 **ENFORCEMENT_GAP**。
 
@@ -142,11 +144,11 @@ WBS-02 17×17 Matrix 是唯一 Authority：
 
 唯一方向：`QT_APPLICATION → QT_ADAPTER → STANDARD_CPP`；反向全部禁止。
 
-当前：`huayan_enforce_qt_boundary()` 在 `cmake/HuayanQtPolicy.cmake` 已定义，但仓库 root 调用与 configure 集成待 TD-19 → **PARTIAL / GAP**。
+当前：`huayan_enforce_qt_boundary()` 已在仓库根 `CMakeLists.txt`（行 351）configure 阶段实际调用，`huayan_verify_scope_targets()` 亦已在根 `CMakeLists.txt`（行 350）调用；root configure-time integration **已存在**。当前 GAP 是**目标层覆盖不足**：target category declaration completeness（`huayan_declare_target()` 未实际使用）、module-edge enforcement、public ABI / include-dir / compile-definition / generated-code 的 Qt 泄漏扫描不足 → **PARTIAL / GAP**。
 
 ### AR-07 Source / Process Reverse Dependency
 
-继承 ADR-HY-006：`src → apps/services` forbidden；`services → apps` forbidden；composition/process shell 不得成为 core 反向 dependency。
+继承 ADR-HY-006，与 `boundaries.json` `reverse_dependency_rules` 机器事实一致：`src → apps/services` forbidden（from=src 禁止引用 apps/services）；`services → apps` forbidden（from=services 禁止引用 apps）；机器事实**无** `apps → services` 反向条目；composition/process shell 不得成为 core 反向 dependency。
 
 当前 `reverse_dependency_rules` 仅为文本路径扫描 → **PARTIAL**。
 
@@ -264,9 +266,9 @@ architecture gate target-state 至少监听：
 | 复核项 | 读数 | 证据位置 |
 |---|---|---|
 | `huayan_declare_target` 定义/调用 | 已定义（`cmake/HuayanQtPolicy.cmake:27`），仓库无实际调用 | grep `cmake/`：12 匹配，调用点缺失 → 与 AR-01/AR-04 GAP 一致 |
-| `huayan_enforce_qt_boundary` root 调用 | 已定义（`cmake/HuayanQtPolicy.cmake:115`），root 调用待接入 verify | `cmake/MIGRATION-MATRIX.md` 注 "接入 verify" 待办 → 与 AR-06 PARTIAL 一致 |
+| `huayan_enforce_qt_boundary` root 调用 | 已定义（`cmake/HuayanQtPolicy.cmake:115`），且已在根 `CMakeLists.txt:351` configure 阶段实际调用（同文件 `huayan_verify_scope_targets()` 在 `CMakeLists.txt:350` 调用） | root configure-time integration 已存在；当前 GAP 为 target category declaration / module-edge / ABI-include-compile-def 覆盖不足 → 与 AR-06 PARTIAL/GAP 一致 |
 | `huayan_verify_scope_targets` root 调用 | 已定义（`cmake/HuayanTargets.cmake:57`） | `cmake/scope-targets.cmake:52` 描述 → 与 AR-09 COVERED 一致 |
-| `validate_service_layout` repository test | 仓库内 `test_validate_service_layout.py` 当前不存在（0 匹配） | 属 COVERED 函数的测试待补，不在本轮范围（AR-08 函数 COVERED，但 repo test 待补） |
+| `validate_service_layout` repository test | 文件 `tools/architecture/test_validate_service_layout.py` 存在，含 `ServiceLayoutValidationTests`（6 例）与 `RepositoryServiceLayoutTests.test_repository_layout_matches_adr_hy_007`（断言仓库布局与 ADR-HY-007 13 部署单元一致） | 与 AR-08 COVERED 一致 |
 | architecture workflow path filters 是否含 `sdk/**` | 不含；当前仅 `CMakeLists.txt / **/*.cmake / apps/** / services/** / src/** / schemas/** / tools/architecture/**` | `.github/workflows/architecture-baseline.yml:5-27` → 与 AR-12 CI_TRIGGER_GAP 一致 |
 | `boundaries.json` reverse dependency rules & transition governance | `reverse_dependency_rules`（文本路径扫描）、`source_directory_governance`（12 条 transition 目录，每条含 owner/status/target/allowed/forbidden/issues/exit_condition）、`qt_legacy_exceptions`（3）、`fallback_directory_names={common,shared,contracts}` | `tools/architecture/boundaries.json` → 与 AR-07/AR-10 PARTIAL/COVERED 一致 |
 | WBS-02 Matrix counts | 289 / SELF 17 / ALLOW 28 / CONTRACT_ONLY 56 / FORBID 188 / allowed 84 / cycles 0 | WBS-02 章节 → 与冻结事实一致 |
