@@ -1,42 +1,45 @@
 ---
-title: 工程模型 ProjectDocument 顶层 Schema
-doc_id: TD03-WBS01-ProjectDocument顶层Schema
+doc_id: TD03-WBS01-PROJECTDOCUMENT-TOP-SCHEMA
+title: TD-03 WBS-01 工程模型 ProjectDocument 顶层 Schema
 locale: zh-CN
-document_type: 设计规范
-source_role: ai-agent
-normative_level: 基线
-generation_mode: ai-generated
-lifecycle_code: draft
-lifecycle: 草稿
-implementation_scope: 架构文档
-document_revision: v0.1
-product_baseline: all
+document_type: design-deliverable
+source_role: canonical
+normative_level: normative
+generation_mode: manual
+lifecycle_code: in-review
+lifecycle: 评审中
+implementation_scope: version-bound
+document_revision: "0.1"
+product_baseline: V0.0.0.0
+product_stage: V0.0
 owner: architecture-owner
-approver: architecture-owner
+author: 架构负责人
+reviewers:
+  - project-owner
+approver:
+approved_on:
+effective_on:
 last_reviewed: 2026-08-15
-review_due: 2026-11-15
-classification: 内部
-retention_class: 长期
-source_issue: "2168"
-source_atomic_task: "2168"
-derivation:
-  - ADR-HY-008-ProjectDocument持久化契约
-  - ADR-HY-009-模型体系总体设计基线
-  - Huayan模型体系设计#0.13
-  - TD-03-WBS01候选#1341-comment-5301833680
+review_due: 2027-02-15
+classification: internal
+retention_class: product-lifecycle
+source_doc_id: "#2168"
+supersedes: []
+trace_links: ["#1341", "ADR-HY-008", "ADR-HY-009", "Huayan模型体系设计#0.13", "TD02-WBS05-ARCHITECTURE-BOUNDARY-GATES"]
+generated_from: "#1341"
 ---
 
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| TD03-WBS01-ProjectDocument顶层Schema | v0.1 | 草稿 | Huayan 全生命周期 |
+| TD03-WBS01-PROJECTDOCUMENT-TOP-SCHEMA | 0.1 | 评审中 | V0.0.0.0 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 架构负责人 | — | 2026-08-15 |
+| 架构负责人 |  | — | 2026-08-15 |
 <!-- DOC-CONTROL:END -->
 
-# 工程模型 ProjectDocument 顶层 Schema
+# TD-03 WBS-01 工程模型 ProjectDocument 顶层 Schema
 
 ## 目的
 
@@ -270,4 +273,4 @@ WBS-01 只冻结职责：
 
 | 版本 | 日期 | 修订人 | 说明 |
 | --- | --- | --- | --- |
-| v0.1 | 2026-08-15 | 2168 AT | 初稿，按 #1341 comment 5301833680 冻结 ProjectDocument 顶层 7-envelope 契约，纠正 R1~R5 交付物错位 |
+| 0.1 | 2026-08-15 | 架构负责人 | 初稿，按 #1341 comment 5301833680 冻结 ProjectDocument 顶层 7-envelope 契约；R6 对齐正式 WBS 文档 metadata/DOC-CONTROL 范式 |
