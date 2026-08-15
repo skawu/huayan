@@ -23,10 +23,11 @@ last_reviewed: 2026-08-15
 review_due: 2027-02-15
 classification: internal
 retention_class: product-lifecycle
-source_doc_id: "#2168"
+source_doc_id: null
+source_commit: null
 supersedes: []
-trace_links: ["#1341", "ADR-HY-008", "ADR-HY-009", "Huayan模型体系设计#0.13", "TD02-WBS05-ARCHITECTURE-BOUNDARY-GATES"]
-generated_from: "#1341"
+trace_links: ["#1314", "#1341", "#2168", "ADR-HY-008", "ADR-HY-009", "Huayan模型体系设计#0.13", "TD02-WBS05-ARCHITECTURE-BOUNDARY-GATES"]
+generated_from: null
 ---
 
 <!-- DOC-CONTROL:BEGIN -->
@@ -66,7 +67,7 @@ generated_from: "#1341"
   - `Huayan模型体系设计.md#0.13`（模型体系总体设计）
   - `TD-03 WBS-01 Design Candidate`（#1341 comment `5301833680`）
 - 本文不引入与 ADR-HY-009 冻结模型语义相冲突的内容；Schema/代码不得反向新增模型语义。
-- 本文为 `草稿（Draft）` 状态的设计规范，冻结的是 WBS-01 顶层契约；WBS-02~05 的内部契约不在本范围。
+- 本文为 `评审中（in-review）` 状态的设计规范，冻结的是 WBS-01 顶层契约；WBS-02~05 的内部契约不在本范围。
 
 ## 1. Authority / Evidence 分类
 
