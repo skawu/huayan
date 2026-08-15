@@ -79,7 +79,7 @@ TD-03 WBS-04 唯一正式设计交付物；适用 ProjectDocument 保存/恢复�
 - WBS-04 只描述 **backend-neutral 逻辑契约**：stage → durable → atomic publish 的逻辑阶段与语义不变量；
 - WBS-04 不得冻结 file backend 的 `.tmp` 命名、目录、OS syscall、SQLite/WAL 或数据库选型；
 - file backend 可映射为 durable staging + atomic replace/head switch；DB/log backend 可映射为 transaction/append + conditional head update；具体物理实现交 TD-11；
-- 运算 journal 生命周期 ≠ 工程 revision 生命周期。
+- operational journal 生命周期（运行控制 journal）≠ 工程 revision 生命周期。
 
 ## 3. Authority Lineage（正文必须显式）
 
@@ -267,28 +267,44 @@ WBS-04 的原子保存边界只覆盖：
 | M11 | file-system ProjectRepository 是当前实现 | target contract storage-backend-neutral；TD-11 决定 file/DB/log mapping |
 | M12 | validation/snapshot 有独立文件/接口 | 明确不被自动并入 ProjectDocument save transaction |
 
-## 15. Existing Gap Ledger（严格 #1344 语义）
+## 15. Existing Gap Ledger（严格 #1344 语义，>=12）
 
 - G04-TXN-01：固定 `.tmp + rename` 是实现技巧，尚无统一 logical commit contract。
 - G04-TXN-02：无 stage durability / commit durability 双 barrier 语义。
 - G04-TXN-03：无 transaction correlation / recovery record / commit evidence。
 - G04-TXN-04：`loadFromDisk` 不识别 incomplete save，不做 deterministic recovery。
 - G04-TXN-05：`saveProjectModel` 先修改 memory，再 flush，失败可 memory > disk。
+- G04-TXN-06：`saveProjectDocument` / `updateAndFlush` 同样存在 memory-before-flush inconsistency（in-memory view 先于 durable commit）。
+- G04-TXN-07：optimistic base check 仅覆盖 `saveProjectModel`，不是统一 save contract（其它保存入口无 base 绑定）。
+- G04-TXN-08：OutcomeUnknown 缺 idempotent reconciliation，存在 duplicate revision 风险（崩溃后盲目重试生成第二 revision）。
+- G04-TXN-09：缺 permission / no-space / write-failed / durability-failed / integrity-failed structured failure semantics。
+- G04-TXN-10：Existing `revisionNumber/revisions[]` 尚未收敛到 WBS-01 target `revision` envelope。
+- G04-TXN-11：当前实现强绑定 filesystem shape，缺 backend-neutral transaction capability contract。
+- G04-TXN-12：缺可供 TD-18 PoC-1 直接使用的 crash-point / recovery mechanical oracle（可机械判定的崩溃点恢复判据）。
 
-## 16. Mechanical Acceptance（机器可验收，固定集合）
+（以上为 Existing debt 清单，不是本 WBS 的 Target allowance；Target 由 §5~§13 冻结契约与 §16 Mechanical Acceptance 定义。）
 
-- committed head 个数 = exactly 1（per Project Identity）；
-- candidate 在 commit point 前作为 current head 可读 = 0；
-- pre-commit failure 改变 committed head = 0；
-- save 成功早于 durable commit evidence = 0；
-- crash/restart 用 mtime/path/name/dir-order 推断 current revision = 0；
-- recovery metadata 进入 ProjectDocument `content/provenance` = 0；
-- 第 8 个 root envelope 被新增 = 0；
-- successful transaction committed revision delta ≠ 1（除初始 0） = 0；
-- stale-base 覆盖新 head = 0；
-- OutcomeUnknown 直接重试生成新 revision = 0；
-- RecoveryRequired 静默伪装为 Committed = 0；
-- concrete ProjectDocument JSON/YAML instance in formal doc = 0；
+## 16. Mechanical Acceptance（机器可验收，严格恢复 #1344 固定全集）
+
+- authoritative committed head / Project Identity = exactly 1；
+- initial committed revision sequence = 0；
+- successful save committed revision delta = exactly 1；
+- aborted / conflict save committed revision delta = 0；
+- candidate visible as committed before commit point = 0；
+- success returned before durable commit evidence = 0；
+- pre-commit failure mutates committed head = 0；
+- stale-base overwrite allowance = 0；
+- OutcomeUnknown blind retry allowance = 0；
+- same transaction retry duplicate revision = 0；
+- orphan stage promoted without commit evidence = 0；
+- mtime / path / temp filename used as commit truth = 0；
+- recovery operational metadata stored in ProjectDocument `content/provenance` = 0；
+- WBS-04 introduced ProjectDocument root sibling = 0；
+- Draft save requiring Effective / Release completeness = 0；
+- Release / Runtime / workspace facts inside save transaction = 0；
+- concrete filesystem / OS / database API frozen by WBS-04 = 0；
+- Existing Gap Ledger >= 12；
+- concrete ProjectDocument JSON / YAML instance in formal doc = 0；
 - machine schema / code mutation = 0。
 
 ## 17. Explicit non-scope
