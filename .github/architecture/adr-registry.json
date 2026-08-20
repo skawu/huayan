@@ -16,7 +16,7 @@
       "document_lifecycle": "in-review",
       "source_path": "docs/zh-CN/04-系统架构/ADR/ADR-HY-015-统一身份版本与迁移兼容机制.md",
       "issue": "#1315",
-      "pull_request": "#TBD",
+      "pull_request": "#2197",
       "reserved_on": "2026-08-20",
       "approved_on": null,
       "effective_on": null
