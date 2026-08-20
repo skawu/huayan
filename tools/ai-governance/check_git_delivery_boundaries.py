@@ -190,7 +190,7 @@ BASE_TOTAL = sum(BASE_BYTES.values())
 # gain this checker command exactly once in original order.
 # Frozen Registry structure projection hash (matrix 13). Rebaselined for
 # #1309: current origin/main + AT-08 lifecycle checker (mechanical rebaseline only).
-BASE_STRUCT_HASH = "d2903d610fec8daf46e685ac1b3d7dadfaeb07df7e39be540f8c9db13f81d326"
+BASE_STRUCT_HASH = "1857bd70da556637e594d307077894af5c398d08a3794ae36d4693cab0aa99e6"
 
 # Base governance required_checks (excluding this checker itself; GDB333 compares
 # the registry's governance checks after removing this command). Rebaselined for
