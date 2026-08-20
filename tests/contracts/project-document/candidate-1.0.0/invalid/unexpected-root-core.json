@@ -1,0 +1,22 @@
+{
+  "schemaVersion": "1.0.0",
+  "metadata": {
+    "projectId": "prj-fictional-invalid-0002",
+    "name": "Fictional Invalid Unexpected Root",
+    "createdAt": "2026-08-20T00:00:00Z",
+    "updatedAt": "2026-08-20T00:00:00Z",
+    "owner": "fictional-team-generic"
+  },
+  "revision": {
+    "revisionId": "rev-fictional-unexpected-0001",
+    "sequence": 0,
+    "parentRevision": null,
+    "committedAt": "2026-08-20T00:00:00Z",
+    "committedBy": "fictional-actor-generic",
+    "changeSummary": "unexpected canonical core root field (fictional)"
+  },
+  "unknownCanonicalRootField": {
+    "shouldNotExist": true
+  },
+  "content": {}
+}

@@ -1,0 +1,152 @@
+{
+  "schema": "td03-wbs06-candidate-manifest/1.0.0",
+  "candidateSchemaVersion": "1.0.0",
+  "note": "Unique case registry for TD-03 WBS-06 candidate fixtures. Test index only; not a second source of truth. Authority refs point to WBS-01~05 frozen contracts and #1346 Candidate.",
+  "authorityRefs": [
+    "#1346 (comment 5355221486)",
+    "#1421 (comment 5355223229)",
+    "#1436 (comment 5355224804)",
+    "TD03-WBS01-PROJECTDOCUMENT-TOP-SCHEMA",
+    "TD03-WBS02-ENGINEERING-CONTENT-DOMAINS",
+    "TD03-WBS03-REFERENCE-RESOURCE-ORGANIZATION",
+    "TD03-WBS04-SAVE-TRANSACTION-RECOVERY-CONTRACT",
+    "TD03-WBS05-SCHEMA-VERSION-COMPATIBILITY"
+  ],
+  "cases": [
+    {
+      "id": "valid-minimal",
+      "path": "valid/minimal.json",
+      "kind": "valid",
+      "checkLayer": "schema",
+      "expected": "persistence-valid; 4 required root; schemaVersion=1.0.0; initial revision sequence=0; content empty",
+      "authorityRefs": ["WBS-01 §required-root", "WBS-04 §5 initial sequence=0", "WBS-05 §3 1.0.0"],
+      "notes": "not described as current machine-supported"
+    },
+    {
+      "id": "valid-all-domains",
+      "path": "valid/all-domains.json",
+      "kind": "valid",
+      "checkLayer": "schema",
+      "expected": "persistence-valid; content keys exactly 12 domains",
+      "authorityRefs": ["WBS-02 exactly-12"],
+      "notes": "settings/definitions/objects/applications/presentation/data/behavior/monitoring/semantics/resources/releaseConfig/provenance"
+    },
+    {
+      "id": "valid-references-resources",
+      "path": "valid/references-resources.json",
+      "kind": "valid",
+      "checkLayer": "semantic",
+      "expected": "persistence-valid; INTRA_PROJECT+EXTERNAL; REQUIRED+OPTIONAL; external only in root references; project-owned only in content.resources; digest/integrity present; no path/locator identity; no implicit latest",
+      "authorityRefs": ["WBS-03 ReferenceSpec/root references/content.resources/integrity/no-latest"],
+      "notes": "two scopes + two requiredness"
+    },
+    {
+      "id": "valid-draft-unresolved",
+      "path": "valid/draft-unresolved.json",
+      "kind": "valid",
+      "checkLayer": "gate",
+      "expected": "persistence-valid; Effective/Release-blocked due to unresolved OPTIONAL reference",
+      "authorityRefs": ["WBS-03 required-vs-optional", "WBS-05 §12 Effective/Release Gate"],
+      "notes": "Draft does not force Effective completeness"
+    },
+    {
+      "id": "valid-opaque-extension",
+      "path": "valid/opaque-extension.json",
+      "kind": "valid",
+      "checkLayer": "semantic",
+      "expected": "persistence-valid; unknown namespaced extension preserved opaquely; not part of Effective/Release semantics",
+      "authorityRefs": ["WBS-01 closed core + explicit extension", "WBS-05 §7 extensions"],
+      "notes": "opaque preserve >= 1"
+    },
+    {
+      "id": "invalid-missing-required-root",
+      "path": "invalid/missing-required-root.json",
+      "kind": "invalid",
+      "checkLayer": "schema",
+      "expected": "reject; missing required root schemaVersion",
+      "authorityRefs": ["WBS-01 required root = schemaVersion/metadata/revision/content"],
+      "notes": "single-fault"
+    },
+    {
+      "id": "invalid-unexpected-root-core",
+      "path": "invalid/unexpected-root-core.json",
+      "kind": "invalid",
+      "checkLayer": "schema",
+      "expected": "reject; unknown canonical core root field",
+      "authorityRefs": ["WBS-01 closed core"],
+      "notes": "single-fault"
+    },
+    {
+      "id": "invalid-unexpected-content-domain",
+      "path": "invalid/unexpected-content-domain.json",
+      "kind": "invalid",
+      "checkLayer": "schema",
+      "expected": "reject; content contains undefined domain key",
+      "authorityRefs": ["WBS-02 exactly-12 domains"],
+      "notes": "single-fault"
+    },
+    {
+      "id": "invalid-invalid-schema-version",
+      "path": "invalid/invalid-schema-version.json",
+      "kind": "invalid",
+      "checkLayer": "schema",
+      "expected": "reject; schemaVersion not exactly MAJOR.MINOR.PATCH (3 components)",
+      "authorityRefs": ["WBS-05 §3 SchemaVersion format"],
+      "notes": "single-fault"
+    },
+    {
+      "id": "invalid-implicit-latest-reference",
+      "path": "invalid/implicit-latest-reference.json",
+      "kind": "invalid",
+      "checkLayer": "semantic",
+      "expected": "reject; versionRequirement uses implicit latest/current/newest",
+      "authorityRefs": ["WBS-03 no implicit latest", "WBS-05 §9"],
+      "notes": "single-fault"
+    },
+    {
+      "id": "invalid-external-resource-shadow-copy",
+      "path": "invalid/external-resource-shadow-copy.json",
+      "kind": "invalid",
+      "checkLayer": "semantic",
+      "expected": "reject; external dependency copied/shadowed into content.resources",
+      "authorityRefs": ["WBS-03 external dependency only in root references"],
+      "notes": "single-fault"
+    },
+    {
+      "id": "invalid-recovery-metadata-in-document",
+      "path": "invalid/recovery-metadata-in-document.json",
+      "kind": "invalid",
+      "checkLayer": "semantic",
+      "expected": "reject; recovery control metadata embedded in content/provenance (second fact source)",
+      "authorityRefs": ["WBS-04 §4 recovery metadata not in content/provenance"],
+      "notes": "single-fault"
+    },
+    {
+      "id": "legacy-precanonical-minimal",
+      "path": "legacy/precanonical-minimal.json",
+      "kind": "legacy",
+      "checkLayer": "compatibility",
+      "expected": "pre-canonical controlled migration input; not assigned guessed canonical version",
+      "authorityRefs": ["WBS-05 §3 pre-canonical Existing", "WBS-05 §9 legacy classifier"],
+      "notes": "migration target = canonical 1.0.0 via controlled path, not in-place authority"
+    },
+    {
+      "id": "compatibility-oracle",
+      "path": "compatibility/cases.json",
+      "kind": "compatibility",
+      "checkLayer": "compatibility",
+      "expected": "covers COMPATIBLE/MIGRATION_REQUIRED/BREAKING/UNSUPPORTED + D7 UNRESOLVED + future writable deny + same-major no-shortcut",
+      "authorityRefs": ["WBS-05 §6 four-level outcome + D7", "WBS-05 §7/§9"],
+      "notes": "7 oracle cases"
+    },
+    {
+      "id": "recovery-oracle",
+      "path": "recovery/cases.json",
+      "kind": "recovery",
+      "checkLayer": "recovery",
+      "expected": "exactly 6 WBS-04 recovery decisions; backend-neutral",
+      "authorityRefs": ["WBS-04 §11 six recovery decisions"],
+      "notes": "does not freeze TD-11 backend"
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "schemaVersion": "1.0.0",
+  "metadata": {
+    "projectId": "prj-fictional-sample-0004",
+    "name": "Fictional Sample Project Delta",
+    "description": "Draft with explicit unresolved/optional references — persistence-valid, Effective/Release-blocked (test-only candidate).",
+    "createdAt": "2026-08-20T00:00:00Z",
+    "updatedAt": "2026-08-20T00:00:00Z",
+    "owner": "fictional-team-generic"
+  },
+  "revision": {
+    "revisionId": "rev-fictional-draft-0001",
+    "sequence": 0,
+    "parentRevision": null,
+    "committedAt": "2026-08-20T00:00:00Z",
+    "committedBy": "fictional-actor-generic",
+    "changeSummary": "draft candidate with unresolved optional references (fictional)"
+  },
+  "references": [
+    {
+      "scope": "EXTERNAL",
+      "requirement": "OPTIONAL",
+      "targetKind": "assetPackage",
+      "targetIdentity": {"type": "asset-package-ref", "id": "ext-fictional-unresolved-0001"},
+      "versionRequirement": {"kind": "min", "version": "1.0.0"},
+      "dependencyRef": {"type": "root-external-dependency-ref", "id": "dep-fictional-unresolved-0001"},
+      "integrity": {"algorithm": "SHA-256", "value": "0000000000000000000000000000000000000000000000000000000000000000"}
+    }
+  ],
+  "content": {
+    "definitions": {
+      "dataTypes": [
+        {"id": "def-fictional-type-0001", "name": "Fictional Measurement Type", "kind": "scalar"}
+      ]
+    }
+  }
+}

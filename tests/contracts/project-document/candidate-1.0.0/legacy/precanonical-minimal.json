@@ -1,0 +1,19 @@
+{
+  "schemaVersion": "pre-canonical-existing-v0",
+  "metadata": {
+    "projectId": "prj-fictional-legacy-0001",
+    "name": "Fictional Precanonical Minimal",
+    "createdAt": "2026-08-20T00:00:00Z",
+    "updatedAt": "2026-08-20T00:00:00Z",
+    "owner": "fictional-team-generic"
+  },
+  "revision": {
+    "revisionId": "rev-fictional-legacy-0001",
+    "sequence": 0,
+    "parentRevision": null,
+    "committedAt": "2026-08-20T00:00:00Z",
+    "committedBy": "fictional-actor-generic",
+    "changeSummary": "pre-canonical minimal legacy input (fictional)"
+  },
+  "content": {}
+}

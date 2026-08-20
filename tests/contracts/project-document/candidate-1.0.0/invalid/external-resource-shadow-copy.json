@@ -1,0 +1,43 @@
+{
+  "schemaVersion": "1.0.0",
+  "metadata": {
+    "projectId": "prj-fictional-invalid-0006",
+    "name": "Fictional Invalid Shadow Copy",
+    "createdAt": "2026-08-20T00:00:00Z",
+    "updatedAt": "2026-08-20T00:00:00Z",
+    "owner": "fictional-team-generic"
+  },
+  "revision": {
+    "revisionId": "rev-fictional-shadow-0001",
+    "sequence": 0,
+    "parentRevision": null,
+    "committedAt": "2026-08-20T00:00:00Z",
+    "committedBy": "fictional-actor-generic",
+    "changeSummary": "external dependency shadow-copied into content.resources (fictional)"
+  },
+  "references": [
+    {
+      "scope": "EXTERNAL",
+      "requirement": "REQUIRED",
+      "targetKind": "assetPackage",
+      "targetIdentity": {"type": "asset-package-ref", "id": "ext-fictional-shadow-0001"},
+      "versionRequirement": {"kind": "exact", "version": "2.0.0"},
+      "dependencyRef": {"type": "root-external-dependency-ref", "id": "dep-fictional-shadow-0001"},
+      "integrity": {"algorithm": "SHA-256", "value": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"}
+    }
+  ],
+  "content": {
+    "resources": {
+      "assets": [
+        {
+          "identity": {"type": "resource-ref", "id": "ext-fictional-shadow-0001"},
+          "kind": "package",
+          "mediaType": "application/zip",
+          "sizeBytes": 2048,
+          "digest": {"algorithm": "SHA-256", "value": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"},
+          "packageLocator": {"hint": "vendor/shadow-copy.zip"}
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "schemaVersion": "1.0",
+  "metadata": {
+    "projectId": "prj-fictional-invalid-0004",
+    "name": "Fictional Invalid Schema Version",
+    "createdAt": "2026-08-20T00:00:00Z",
+    "updatedAt": "2026-08-20T00:00:00Z",
+    "owner": "fictional-team-generic"
+  },
+  "revision": {
+    "revisionId": "rev-fictional-badsv-0001",
+    "sequence": 0,
+    "parentRevision": null,
+    "committedAt": "2026-08-20T00:00:00Z",
+    "committedBy": "fictional-actor-generic",
+    "changeSummary": "schemaVersion not exactly 3 components (fictional)"
+  },
+  "content": {}
+}

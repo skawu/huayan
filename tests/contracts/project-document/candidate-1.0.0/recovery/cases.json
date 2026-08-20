@@ -1,0 +1,74 @@
+{
+  "schema": "td03-wbs04-recovery-oracle/1.0.0",
+  "note": "WBS-04 fixed 6 recovery decisions. Oracle input/output semantics only; does not freeze TD-11 temp/journal/WAL/DB implementation.",
+  "cases": [
+    {
+      "id": "recovery-001-base-valid-staged-only",
+      "description": "committed base valid; candidate only staged; no commit evidence => base remains head; candidate orphan/stage cleanup, never promoted.",
+      "evidence": {
+        "committedBaseValid": true,
+        "candidateStagedOnly": true,
+        "commitEvidence": null
+      },
+      "expectedDecision": "BASE_RETAINED",
+      "promoteCandidate": false,
+      "authorityRefs": ["#1344", "WBS-04 §11/Decision 1"]
+    },
+    {
+      "id": "recovery-002-commit-evidence-valid",
+      "description": "durable commit evidence points to candidate and candidate digest/closure valid => candidate is committed head; idempotent return Committed.",
+      "evidence": {
+        "committedBaseValid": true,
+        "candidateStagedOnly": false,
+        "commitEvidence": {"pointsTo": "candidate", "valid": true}
+      },
+      "expectedDecision": "COMMITTED",
+      "promoteCandidate": false,
+      "authorityRefs": ["#1344", "WBS-04 §11/Decision 2"]
+    },
+    {
+      "id": "recovery-003-already-same-committed",
+      "description": "committed head already same transaction/candidate => idempotent success; must not generate second revision.",
+      "evidence": {
+        "committedHeadIsCandidate": true,
+        "sameTransactionRef": true
+      },
+      "expectedDecision": "COMMITTED_IDEMPOTENT",
+      "promoteCandidate": false,
+      "authorityRefs": ["#1344", "WBS-04 §11/Decision 3"]
+    },
+    {
+      "id": "recovery-004-evidence-points-but-corrupt",
+      "description": "commit evidence points to candidate but candidate missing/corrupt/integrity-failed => RecoveryRequired; never silently fallback and fake success.",
+      "evidence": {
+        "commitEvidence": {"pointsTo": "candidate", "valid": true},
+        "candidateValid": false
+      },
+      "expectedDecision": "RECOVERY_REQUIRED",
+      "promoteCandidate": false,
+      "authorityRefs": ["#1344", "WBS-04 §11/Decision 4"]
+    },
+    {
+      "id": "recovery-005-conflicting-evidence",
+      "description": "evidence conflicts or head/base/candidate cannot be uniquely determined => RecoveryRequired fail-closed.",
+      "evidence": {
+        "conflictingEvidence": true,
+        "uniqueDetermination": false
+      },
+      "expectedDecision": "RECOVERY_REQUIRED",
+      "promoteCandidate": false,
+      "authorityRefs": ["#1344", "WBS-04 §11/Decision 5"]
+    },
+    {
+      "id": "recovery-006-stale-temp-only",
+      "description": "only stale temp/stage found, no commit proof => never infer head by mtime/name/path; does not become head.",
+      "evidence": {
+        "staleTempOnly": true,
+        "commitEvidence": null
+      },
+      "expectedDecision": "BASE_RETAINED",
+      "promoteCandidate": false,
+      "authorityRefs": ["#1344", "WBS-04 §11/Decision 6"]
+    }
+  ]
+}
