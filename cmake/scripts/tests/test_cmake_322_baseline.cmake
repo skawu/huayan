@@ -1,0 +1,58 @@
+cmake_minimum_required(VERSION 3.22)
+
+if(NOT DEFINED HUAYAN_ROOT OR HUAYAN_ROOT STREQUAL "")
+    message(FATAL_ERROR "HUAYAN_ROOT is required")
+endif()
+
+set(_presets "${HUAYAN_ROOT}/CMakePresets.json")
+set(_dispatcher "${HUAYAN_ROOT}/cmake/scripts/HuayanBuild.cmake")
+set(_entry "${HUAYAN_ROOT}/build.cmd")
+set(_root_cmake "${HUAYAN_ROOT}/CMakeLists.txt")
+
+foreach(_file IN ITEMS "${_presets}" "${_dispatcher}" "${_entry}" "${_root_cmake}")
+    if(NOT EXISTS "${_file}")
+        message(FATAL_ERROR "required build baseline file missing: ${_file}")
+    endif()
+endforeach()
+
+file(READ "${_presets}" _preset_text)
+string(JSON _preset_version ERROR_VARIABLE _json_error GET "${_preset_text}" version)
+if(_json_error)
+    message(FATAL_ERROR "CMakePresets.json is not valid JSON: ${_json_error}")
+endif()
+if(NOT _preset_version EQUAL 3)
+    message(FATAL_ERROR "CMakePresets.json must stay on schema v3 for CMake 3.22 compatibility; got v${_preset_version}")
+endif()
+
+string(JSON _min_major GET "${_preset_text}" cmakeMinimumRequired major)
+string(JSON _min_minor GET "${_preset_text}" cmakeMinimumRequired minor)
+if(NOT _min_major EQUAL 3 OR NOT _min_minor EQUAL 22)
+    message(FATAL_ERROR "CMakePresets minimum must be 3.22; got ${_min_major}.${_min_minor}")
+endif()
+
+foreach(_forbidden IN ITEMS "\"include\"" "\"packagePresets\"" "\"workflowPresets\"")
+    string(FIND "${_preset_text}" "${_forbidden}" _found)
+    if(NOT _found EQUAL -1)
+        message(FATAL_ERROR "CMakePresets contains CMake >3.22-only field: ${_forbidden}")
+    endif()
+endforeach()
+
+file(READ "${_root_cmake}" _root_cmake_text)
+if(NOT _root_cmake_text MATCHES "cmake_minimum_required\\(VERSION 3\\.22\\)")
+    message(FATAL_ERROR "root CMakeLists.txt minimum must remain 3.22")
+endif()
+
+file(READ "${_dispatcher}" _dispatcher_text)
+if(NOT _dispatcher_text MATCHES "cmake_minimum_required\\(VERSION 3\\.22\\)")
+    message(FATAL_ERROR "HuayanBuild.cmake minimum must be 3.22")
+endif()
+if(_dispatcher_text MATCHES "CMake 3\\.25|VERSION_LESS \"3\\.25\"")
+    message(FATAL_ERROR "HuayanBuild.cmake still contains the retired 3.25 minimum")
+endif()
+
+file(READ "${_entry}" _entry_text)
+if(_entry_text MATCHES "CMake 3\\.25")
+    message(FATAL_ERROR "build.cmd still tells developers to install CMake 3.25")
+endif()
+
+message(STATUS "Huayan Ubuntu 22.04 / CMake 3.22 baseline guard: PASS")
