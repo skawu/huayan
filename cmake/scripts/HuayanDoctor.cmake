@@ -7,7 +7,7 @@
 include_guard(GLOBAL)
 
 set(HUAYAN_REQUIRED_QT_VERSION "6.8.3")
-set(HUAYAN_MINIMUM_CMAKE_VERSION "3.25")
+set(HUAYAN_MINIMUM_CMAKE_VERSION "3.22")
 
 # ── 内部：记录一条检查结果 ──────────────────────────────────────────────────
 macro(_hy_check _name _ok _detail)
