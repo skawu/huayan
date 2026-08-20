@@ -107,7 +107,7 @@ if not defined HY_CMAKE (
     )
 )
 if not defined HY_CMAKE (
-    echo [FAIL] 未找到 cmake。请安装 CMake 3.25 或更高版本并加入 PATH。
+    echo [FAIL] 未找到 cmake。请安装 CMake 3.22 或更高版本并加入 PATH。
     endlocal & exit /b 3
 )
 set "HY_SCRIPT=%HY_ROOT%\cmake\scripts\HuayanBuild.cmake"
@@ -236,7 +236,7 @@ if command -v cmake >/dev/null 2>&1; then HY_CMAKE=cmake; else
     done
 fi
 if [ -z "$HY_CMAKE" ]; then
-    echo "[FAIL] 未找到 cmake。请安装 CMake 3.25 或更高版本并加入 PATH。" >&2
+    echo "[FAIL] 未找到 cmake。请安装 CMake 3.22 或更高版本并加入 PATH。" >&2
     exit 3
 fi
 HY_SCRIPT="$HY_ROOT/cmake/scripts/HuayanBuild.cmake"
