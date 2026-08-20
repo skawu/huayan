@@ -1,8 +1,8 @@
 # Huayan 构建体系迁移矩阵（Python 编排器 → 脚本入口 + CMake 原生能力）
 
 - 关联任务：#1194
-- 相关：#931 #1076 #1077 #1117
-- 目标：以 `build.cmd` / `build.sh` 薄入口 + `CMakePresets.json` + CMake Script Mode + CTest + CPack
+- 相关：#931 #1076 #1077 #1117 #2190
+- 目标：以根 `build.cmd` 单一跨平台薄入口 + `CMakePresets.json` + CMake Script Mode + CTest + CPack
   完整替代 `tools/build/huayan_build.py` 及 `tools/build/huayan_build/**`，删除 Python 构建编排器。
 - 约束：不得引入 PowerShell 核心依赖、Python 替代品、新包管理器或默认网络下载；
   Scope 唯一事实来自 CMake target truth（`cmake/scope-targets.cmake`），不得建立第二套 JSON 解释器。
@@ -12,13 +12,17 @@
 **当前状态**：A–G 全部迁移完成，第五阶段删除已执行（见文末删除清单）。
 矩阵自此转为「新旧对照存档」，用于回答「旧体系的某项能力现在落在哪里」。
 
+> #2190 勘误：PR #1200 曾把平台薄入口实现为根 `build.cmd` + 根 `build.sh` 两个文件，
+> 与 #948/#949/#1194 已批准的“唯一跨平台 `build.cmd`”基线冲突。#2190 已恢复根
+> `build.cmd` 单一 polyglot 入口；下表“旧能力/旧实现位置”保留历史事实，“新实现位置”按当前事实修正。
+
 ---
 
 ## A. 命令入口层
 
 | # | 旧能力 | 旧实现位置 | 新实现位置 | 迁移方式 |
 |---|---|---|---|---|
-| A1 | `build.cmd <cmd>` 转发 | `build.cmd`（定位 py/python/python3 后转发） | `build.cmd`（Batch）+ `build.sh`（POSIX sh） | 重写为薄入口，直接调用 `cmake -P cmake/scripts/HuayanBuild.cmake` |
+| A1 | `build.cmd <cmd>` 转发 | `build.cmd`（定位 py/python/python3 后转发） | 根 `build.cmd`（Windows Batch / POSIX Shell polyglot） | 重写为单一薄入口，直接调用 `cmake -P cmake/scripts/HuayanBuild.cmake` |
 | A2 | `doctor` 子命令 | `cli.py` → `orchestrator.run_doctor` | `cmake/scripts/HuayanDoctor.cmake` | CMake Script Mode |
 | A3 | `dev` 子命令 | `orchestrator.run_dev`（pipeline dev） | `HuayanBuild.cmake` 的 `dev` 分支：environment→configure→build→unit→install→install-smoke→report | CMake Script Mode 调 Presets |
 | A4 | `verify` 子命令 | `orchestrator.run_verify` | `HuayanBuild.cmake` 的 `verify` 分支（并入 dependency 与 unit/contract/integration/boundary 四层测试）；边界门禁实现在 `cmake/scripts/HuayanVerify.cmake` | CMake Script Mode + CTest |
@@ -27,7 +31,7 @@
 | A7 | `env` / `explain` | `cli.py` 子命令 | `doctor`（抬头输出 Scope/Config/Platform/Preset/Version/BuildDir + Scope 声明的产品与产物，后者直接读 `cmake/scope-targets.cmake`） | 合并进 A2，不再单设子命令 |
 | A8 | `report` 子命令 | `cli.py` → 打印 `latest.json` 摘要 | 取消。报告仍由 `HuayanReport.cmake` 写入 `build/reports/latest.json`，直接查看该文件 | 有意取消：只为 cat 一个 JSON 而维护一个子命令不划算 |
 | A9 | `ci` / `nightly` 子命令 | `cli.py` 子命令 + recipe | `verify` / `release` + `--scope`（见 G1、G2） | 取消独立子命令；`verify` 已并入原 `ci` 独有的 dependency 阶段，成为其超集 |
-| A10 | argparse 参数解析（`--recipe` `--verbose` `--machine`） | `cli.py` | Batch/sh 参数解析 + `-D` 传入 CMake Script | 手写解析，语义收敛为 `--scope/--config/--platform/--preset` |
+| A10 | argparse 参数解析（`--recipe` `--verbose` `--machine`） | `cli.py` | `build.cmd` 内 Windows Batch / POSIX Shell 双解析分支 + `-D` 传入 CMake Script | 手写解析，语义收敛为 `--scope/--config/--platform/--preset` |
 
 ## B. 环境与工具链发现（doctor）
 
@@ -96,7 +100,7 @@
    构建链不调用它，反而避免了在 `build.cmd` 中重新引入 Python 依赖。
 
 因此该门禁由 CI 的**文档治理作业**执行（见 G 段），与构建作业解耦。
-当前状态：`python tools/ai-governance/check_text_encoding.py` 通过（278 个文件）。
+当前状态：历史 #1194 验收曾记录该检查通过；当前结果以当前 PR/CI 验证证据为准。
 
 ## E. 安装与发布链
 
@@ -131,9 +135,10 @@ install-smoke、license 归档、SBOM、SHA256 校验和、报告落盘都无法
 
 因此**完整发布链的唯一事实源是 `HuayanBuild.cmake` 的动作分派**，workflow preset 只是
 给纯 CMake 用户（IDE、不想经过入口脚本的场景）提供的编译+测试捷径。发布必须走
-`build.cmd release` / `./build.sh release`，不能用 `cmake --workflow` 代替，否则产出的
-包没有经过 install-smoke、也没有 SBOM 与校验和。
-| F3 | failFast | `pipelines/*.json: failFast` | Batch/sh 入口 `if errorlevel` / `set -e` | 脚本原生 |
+根 `build.cmd release`；Windows 使用 `build.cmd release`，Linux/macOS 使用同一文件
+`./build.cmd release`。不能用 `cmake --workflow` 代替，否则产出的包没有经过
+install-smoke、也没有 SBOM 与校验和。
+| F3 | failFast | `pipelines/*.json: failFast` | `build.cmd` 内 Batch `if errorlevel` / POSIX `set -e` | 脚本原生 |
 | F4 | 阶段状态追踪与耗时 | `stages.py` | `HuayanReport.cmake` 累积 + CTest 输出 | 简化：CTest 已提供用例级耗时 |
 | F5 | 错误码体系（BuildErrorCode） | `errors.py` | 入口脚本退出码 + `message(FATAL_ERROR)` 前缀约定 | 收敛为「非 0 即失败 + 明确错误文案」 |
 | F6 | 日志格式化 | `log.py` | `message(STATUS/NOTICE)` | CMake 原生 |
@@ -144,11 +149,11 @@ install-smoke、license 归档、SBOM、SHA256 校验和、报告落盘都无法
 
 | # | 旧能力 | 旧实现位置 | 新实现位置 | 迁移方式 |
 |---|---|---|---|---|
-| G1 | CI 参数入口 | `.github/workflows/ci.yml`：`python3 tools/build/huayan_build.py ci --recipe ci-*` | `./build.sh verify --scope desktop-core --platform <p> --config Release` | 已改写 workflow（三个 job） |
-| G2 | nightly 全平台 | `nightly.yml`（recipe `nightly-full-platform`，RelWithDebInfo） | `<entry> release --scope full-platform --config Release` | 已改写。配置由 RelWithDebInfo 改为 Release —— 旧 nightly 验证的配置与 release 不同，等于每晚没在预演真正要发的那套 |
-| G3 | release 制品 | `release.yml` | `<entry> release --scope full-platform --config Release` | 已改写；制品路径同步到 `build/artifacts/` |
+| G1 | CI 参数入口 | `.github/workflows/ci.yml`：`python3 tools/build/huayan_build.py ci --recipe ci-*` | Linux `./build.cmd verify --scope <scope> --platform linux-gcc --config Release`；Windows 同一文件 `build.cmd verify ...` | 已改写 workflow；#2190 统一为单入口 |
+| G2 | nightly 全平台 | `nightly.yml`（recipe `nightly-full-platform`，RelWithDebInfo） | 根 `build.cmd` 的 `release --scope full-platform --config Release` | 已改写。配置由 RelWithDebInfo 改为 Release；Linux/macOS 以 `./build.cmd` 调用同一文件 |
+| G3 | release 制品 | `release.yml` | 根 `build.cmd` 的 `release --scope full-platform --config Release` | 已改写；制品路径同步到 `build/artifacts/` |
 | G4 | 编排器自测 | `_run_orchestrator_unit_tests` + `tools/build/tests/**` | 删除（仅验证 Python 编排器的用例） | 已随第五阶段删除 |
-| G5 | CI 变更分类规则 | `ci.yml` classify：`tools/build/*` 触发构建 | `build.sh` / `build.cmd` / `CMakePresets.json` / `dependence/dependencies.lock.json` | 已改写；`cmake/*` 与 `CMakeLists.txt` 由既有代码规则覆盖 |
+| G5 | CI 变更分类规则 | `ci.yml` classify：`tools/build/*` 触发构建 | `build.cmd` / `CMakePresets.json` / `dependence/dependencies.lock.json` | 已改写；`cmake/*` 与 `CMakeLists.txt` 由既有代码规则覆盖；#2190 不再承认第二根入口 |
 
 ---
 
@@ -175,7 +180,7 @@ install-smoke、license 归档、SBOM、SHA256 校验和、报告落盘都无法
 本次删除只涉及 `tools/build/` 下的构建私有 schema。
 
 保留：Python 可继续用于与构建无关的可选开发工具（如 `tools/ai-governance/`、`tools/ci/`），
-但不得被 `build.cmd` / `build.sh`、CTest、CI 构建流程或发布流程强制调用。
+但不得被根 `build.cmd`、CTest、CI 构建流程或发布流程强制调用。
 
 ## 无法直接迁移 / 需降级的能力（需 Owner 知悉）
 
