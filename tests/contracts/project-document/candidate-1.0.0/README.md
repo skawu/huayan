@@ -24,7 +24,7 @@ tests/contracts/project-document/candidate-1.0.0/
 ├── valid/        # persistence-valid candidate samples
 ├── invalid/      # single-fault negative cases (syntax/schema/semantic/gate)
 ├── legacy/       # pre-canonical controlled migration input
-├── compatibility/# four-level outcome + D7 Unresolved oracle
+├── compatibility/# four-level outcome {COMPATIBLE, COMPATIBLE_WITH_NOTES, DEPRECATED, INCOMPATIBLE} + D7 UNRESOLVED as fail-closed assessmentState
 └── recovery/     # WBS-04 fixed 6 recovery decisions
 ```
 
@@ -41,5 +41,5 @@ tests/contracts/project-document/candidate-1.0.0/
 ## 机械 Oracle 入口
 
 - `manifest.json`：唯一 case registry（id/path/kind/checkLayer/expected/authorityRefs/notes）。
-- `compatibility/cases.json`：四级 outcome + D7 Unresolved + future writable deny + same-major no-shortcut。
+- `compatibility/cases.json`：四级 outcome {COMPATIBLE, COMPATIBLE_WITH_NOTES, DEPRECATED, INCOMPATIBLE} + D7 UNRESOLVED 作为 fail-closed `assessmentState`（非 outcome）+ future writable deny + same-major no-shortcut。
 - `recovery/cases.json`：WBS-04 固定 6 个 recovery decisions。

@@ -1,12 +1,9 @@
 {
   "schemaVersion": "1.0.0",
   "metadata": {
-    "projectId": "prj-fictional-sample-0003",
+    "id": "prj-fictional-sample-0003",
     "name": "Fictional Sample Project Gamma",
-    "description": "Reference and resource ownership fixture (test-only candidate).",
-    "createdAt": "2026-08-20T00:00:00Z",
-    "updatedAt": "2026-08-20T00:00:00Z",
-    "owner": "fictional-team-generic"
+    "description": "Reference and resource ownership fixture (test-only candidate). Reference/resource fields use abstract non-normative tokens only; concrete IdentityRef/VersionRequirement machine encoding deferred to TD-04."
   },
   "revision": {
     "revisionId": "rev-fictional-refres-0001",
@@ -18,46 +15,37 @@
   },
   "references": [
     {
-      "scope": "INTRA_PROJECT",
-      "requirement": "REQUIRED",
-      "targetKind": "definition",
-      "targetIdentity": {"type": "definition-ref", "id": "def-fictional-type-0001"},
-      "versionRequirement": {"kind": "exact", "version": "1.0.0"}
-    },
-    {
       "scope": "EXTERNAL",
       "requirement": "REQUIRED",
       "targetKind": "assetPackage",
-      "targetIdentity": {"type": "asset-package-ref", "id": "ext-fictional-pkg-0001"},
-      "versionRequirement": {"kind": "exact", "version": "2.3.1"},
-      "dependencyRef": {"type": "root-external-dependency-ref", "id": "dep-fictional-ext-0001"},
+      "target": "ext-fictional-pkg-0001",
+      "requiredVersion": "2.3.1",
+      "dependencyRef": "dep-fictional-ext-0001",
       "integrity": {"algorithm": "SHA-256", "value": "f1c1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a"}
     },
     {
       "scope": "EXTERNAL",
       "requirement": "OPTIONAL",
       "targetKind": "ontology",
-      "targetIdentity": {"type": "ontology-ref", "id": "ext-fictional-onto-0001"},
-      "versionRequirement": {"kind": "min", "version": "1.4.0"},
-      "dependencyRef": {"type": "root-external-dependency-ref", "id": "dep-fictional-ext-0002"},
+      "target": "ext-fictional-onto-0001",
+      "requiredVersion": ">=1.4.0",
+      "dependencyRef": "dep-fictional-ext-0002",
       "integrity": {"algorithm": "SHA-256", "value": "a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8"}
     }
   ],
   "content": {
     "definitions": {
-      "dataTypes": [
-        {"id": "def-fictional-type-0001", "name": "Fictional Measurement Type", "kind": "scalar"}
-      ]
+      "fictionalTypePresence": {}
     },
     "resources": {
       "assets": [
         {
-          "identity": {"type": "resource-ref", "id": "res-fictional-asset-0001"},
+          "ref": "res-fictional-asset-0001",
           "kind": "image",
           "mediaType": "image/svg+xml",
           "sizeBytes": 1024,
           "digest": {"algorithm": "SHA-256", "value": "d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5"},
-          "packageLocator": {"hint": "assets/fictional-icon.svg"}
+          "locatorHint": "assets/fictional-icon.svg"
         }
       ]
     }

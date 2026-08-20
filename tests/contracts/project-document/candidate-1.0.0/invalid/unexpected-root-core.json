@@ -1,11 +1,8 @@
 {
   "schemaVersion": "1.0.0",
   "metadata": {
-    "projectId": "prj-fictional-invalid-0002",
-    "name": "Fictional Invalid Unexpected Root",
-    "createdAt": "2026-08-20T00:00:00Z",
-    "updatedAt": "2026-08-20T00:00:00Z",
-    "owner": "fictional-team-generic"
+    "id": "prj-fictional-invalid-0002",
+    "name": "Fictional Invalid Unexpected Root"
   },
   "revision": {
     "revisionId": "rev-fictional-unexpected-0001",

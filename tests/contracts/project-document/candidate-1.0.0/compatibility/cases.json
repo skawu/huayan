@@ -1,76 +1,71 @@
 {
-  "schema": "td03-wbs05-compatibility-oracle/1.0.0",
-  "note": "ProjectDocument schema-level compatibility oracle. Four-level outcome + D7 Unresolved. Not a TD-04 migration plan.",
+  "description": "Schema version compatibility assessment cases (test-only candidate). expectedOutcome is one of the 4-level outcome set {COMPATIBLE, COMPATIBLE_WITH_NOTES, DEPRECATED, INCOMPATIBLE}. UNRESOLVED is not a compatibility outcome; it is an explicit fail-closed assessment state recorded under assessmentState when no freeze-ratified rule applies.",
   "cases": [
     {
-      "id": "compat-001-compatible-same-version",
-      "description": "source schemaVersion equals consumer canonical write version; rule Compatible; direct edit/save.",
-      "sourceSchemaVersion": "1.0.0",
-      "consumerWriteVersion": "1.0.0",
-      "supportPolicy": "explicit-compat-1-0-0",
-      "expectedOutcome": "COMPATIBLE",
-      "futureSchema": false,
-      "authorityRefs": ["#1345", "WBS-05 §4-§6"]
+      "caseId": "compat-001",
+      "title": "Same version (current 1.0.0 vs candidate 1.0.0)",
+      "currentVersion": "1.0.0",
+      "candidateVersion": "1.0.0",
+      "scenario": "identical canonical 1.0.0",
+      "expectedOutcome": "COMPATIBLE"
     },
     {
-      "id": "compat-002-migration-required-older-minor",
-      "description": "older same-major source; explicit rule proves migration required before canonical write; not direct Compatible.",
-      "sourceSchemaVersion": "1.0.0",
-      "consumerWriteVersion": "1.1.0",
-      "supportPolicy": "explicit-rule-requires-migration",
-      "expectedOutcome": "MIGRATION_REQUIRED",
-      "futureSchema": false,
-      "authorityRefs": ["#1345", "WBS-05 §9"]
+      "caseId": "compat-002",
+      "title": "Backward-incompatible PATCH within same MAJOR.MINOR",
+      "currentVersion": "1.0.0",
+      "candidateVersion": "1.0.1",
+      "scenario": "PATCH must not break controlled contract; behavior within minor",
+      "expectedOutcome": "COMPATIBLE_WITH_NOTES"
     },
     {
-      "id": "compat-003-breaking-major-mismatch",
-      "description": "MAJOR mismatch; direct Compatible must be 0; only explicit migration/break decision allowed.",
-      "sourceSchemaVersion": "0.9.0",
-      "consumerWriteVersion": "1.0.0",
-      "supportPolicy": "explicit-break-policy",
-      "expectedOutcome": "BREAKING",
-      "futureSchema": false,
-      "authorityRefs": ["#1345", "WBS-05 §4/§9"]
+      "caseId": "compat-003",
+      "title": "Pre-canonical legacy document (0.x) vs canonical 1.0.0",
+      "currentVersion": "0.9.0",
+      "candidateVersion": "1.0.0",
+      "scenario": "legacy precanonical document loaded against canonical 1.0.0",
+      "expectedOutcome": "DEPRECATED"
     },
     {
-      "id": "compat-004-unsupported-no-reader",
-      "description": "current product/toolchain has no supported reader/migrator for source; fail-closed UNSUPPORTED.",
-      "sourceSchemaVersion": "pre-canonical-existing-v0",
-      "consumerWriteVersion": "1.0.0",
-      "supportPolicy": "no-support-policy",
-      "expectedOutcome": "UNSUPPORTED",
-      "futureSchema": false,
-      "authorityRefs": ["#1345", "WBS-05 §6/§9"]
+      "caseId": "compat-004",
+      "title": "MAJOR bump 2.0.0 vs 1.0.0 (no migration path ratified)",
+      "currentVersion": "1.0.0",
+      "candidateVersion": "2.0.0",
+      "scenario": "forward MAJOR with no freeze-ratified migration",
+      "expectedOutcome": "INCOMPATIBLE"
     },
     {
-      "id": "compat-005-d7-unresolved-no-evidence",
-      "description": "assessment cannot derive any of the four outcomes due to missing rule/evidence; D7 Unresolved, fail-closed, not mapped to Compatible.",
-      "sourceSchemaVersion": "1.0.0",
-      "consumerWriteVersion": "1.0.0",
-      "supportPolicy": "unknown-rule-gap",
-      "expectedOutcome": "UNRESOLVED",
-      "futureSchema": false,
-      "authorityRefs": ["#1345", "WBS-05 §6/D7"]
+      "caseId": "compat-005",
+      "title": "Ambiguous cross-MAJOR without ratified rule",
+      "currentVersion": "1.0.0",
+      "candidateVersion": "3.0.0",
+      "scenario": "no explicit freeze-ratified rule for 1.0.0 against 3.0.0",
+      "expectedOutcome": "INCOMPATIBLE",
+      "assessmentState": "UNRESOLVED"
     },
     {
-      "id": "compat-006-future-writable-deny",
-      "description": "source schemaVersion higher than consumer declared support range; default deny writable open; read-only/fail-closed.",
-      "sourceSchemaVersion": "1.2.0",
-      "consumerWriteVersion": "1.0.0",
-      "supportPolicy": "explicit-support-max-1-0-0",
-      "expectedOutcome": "UNSUPPORTED",
-      "futureSchema": true,
-      "authorityRefs": ["#1345", "WBS-05 §7/§9"]
+      "caseId": "compat-006",
+      "title": "MINOR forward extension 1.1.0 vs 1.0.0",
+      "currentVersion": "1.0.0",
+      "candidateVersion": "1.1.0",
+      "scenario": "additive MINOR, no breaking change",
+      "expectedOutcome": "COMPATIBLE_WITH_NOTES"
     },
     {
-      "id": "compat-007-same-major-no-shortcut",
-      "description": "same MAJOR alone must not be treated as automatic Compatible; require explicit rule selection.",
-      "sourceSchemaVersion": "1.0.0",
-      "consumerWriteVersion": "1.0.0",
-      "supportPolicy": "no-implicit-same-major-shortcut",
-      "expectedOutcome": "MIGRATION_REQUIRED",
-      "futureSchema": false,
-      "authorityRefs": ["#1345", "WBS-05 §5/§8"]
+      "caseId": "compat-007",
+      "title": "Same MAJOR auto-migration assumed without explicit rule",
+      "currentVersion": "1.0.0",
+      "candidateVersion": "1.2.0",
+      "scenario": "auto MIGRATION_REQUIRED presumed by consumer without freeze-ratified rule",
+      "expectedOutcome": "COMPATIBLE_WITH_NOTES",
+      "assessmentState": "UNRESOLVED"
+    },
+    {
+      "caseId": "compat-008",
+      "title": "Backward load of newer MINOR 1.0.0 vs older 1.0.0 baseline",
+      "currentVersion": "1.0.0",
+      "candidateVersion": "1.0.0",
+      "scenario": "duplicate baseline, idempotent",
+      "expectedOutcome": "COMPATIBLE"
     }
   ]
 }

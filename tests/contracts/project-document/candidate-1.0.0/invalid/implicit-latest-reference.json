@@ -1,11 +1,8 @@
 {
   "schemaVersion": "1.0.0",
   "metadata": {
-    "projectId": "prj-fictional-invalid-0005",
-    "name": "Fictional Invalid Implicit Latest",
-    "createdAt": "2026-08-20T00:00:00Z",
-    "updatedAt": "2026-08-20T00:00:00Z",
-    "owner": "fictional-team-generic"
+    "id": "prj-fictional-invalid-0005",
+    "name": "Fictional Invalid Implicit Latest"
   },
   "revision": {
     "revisionId": "rev-fictional-latest-0001",
@@ -20,9 +17,9 @@
       "scope": "EXTERNAL",
       "requirement": "REQUIRED",
       "targetKind": "assetPackage",
-      "targetIdentity": {"type": "asset-package-ref", "id": "ext-fictional-latest-0001"},
-      "versionRequirement": {"kind": "latest", "version": "latest"},
-      "dependencyRef": {"type": "root-external-dependency-ref", "id": "dep-fictional-latest-0001"}
+      "target": "ext-fictional-latest-0001",
+      "requiredVersion": "latest",
+      "dependencyRef": "dep-fictional-latest-0001"
     }
   ],
   "content": {}

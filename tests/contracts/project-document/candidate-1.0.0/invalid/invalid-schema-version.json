@@ -1,11 +1,8 @@
 {
   "schemaVersion": "1.0",
   "metadata": {
-    "projectId": "prj-fictional-invalid-0004",
-    "name": "Fictional Invalid Schema Version",
-    "createdAt": "2026-08-20T00:00:00Z",
-    "updatedAt": "2026-08-20T00:00:00Z",
-    "owner": "fictional-team-generic"
+    "id": "prj-fictional-invalid-0004",
+    "name": "Fictional Invalid Schema Version"
   },
   "revision": {
     "revisionId": "rev-fictional-badsv-0001",

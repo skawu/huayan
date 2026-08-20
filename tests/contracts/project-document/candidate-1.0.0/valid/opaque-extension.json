@@ -1,12 +1,9 @@
 {
   "schemaVersion": "1.0.0",
   "metadata": {
-    "projectId": "prj-fictional-sample-0005",
+    "id": "prj-fictional-sample-0005",
     "name": "Fictional Sample Project Epsilon",
-    "description": "Unknown namespaced extension preserved opaquely (test-only candidate).",
-    "createdAt": "2026-08-20T00:00:00Z",
-    "updatedAt": "2026-08-20T00:00:00Z",
-    "owner": "fictional-team-generic"
+    "description": "Unknown namespaced extension preserved opaquely (test-only candidate)."
   },
   "revision": {
     "revisionId": "rev-fictional-ext-0001",

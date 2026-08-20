@@ -1,10 +1,7 @@
 {
   "metadata": {
-    "projectId": "prj-fictional-invalid-0001",
-    "name": "Fictional Invalid Missing Root",
-    "createdAt": "2026-08-20T00:00:00Z",
-    "updatedAt": "2026-08-20T00:00:00Z",
-    "owner": "fictional-team-generic"
+    "id": "prj-fictional-invalid-0001",
+    "name": "Fictional Invalid Missing Root"
   },
   "revision": {
     "revisionId": "rev-fictional-missing-0001",

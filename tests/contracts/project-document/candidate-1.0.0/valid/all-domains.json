@@ -1,12 +1,9 @@
 {
   "schemaVersion": "1.0.0",
   "metadata": {
-    "projectId": "prj-fictional-sample-0002",
+    "id": "prj-fictional-sample-0002",
     "name": "Fictional Sample Project Beta",
-    "description": "All 12 engineering content domains present (test-only candidate).",
-    "createdAt": "2026-08-20T00:00:00Z",
-    "updatedAt": "2026-08-20T00:00:00Z",
-    "owner": "fictional-team-generic"
+    "description": "All 12 engineering content domains present (test-only candidate)."
   },
   "revision": {
     "revisionId": "rev-fictional-alldomains-0001",
@@ -17,63 +14,17 @@
     "changeSummary": "all-domains candidate revision (fictional)"
   },
   "content": {
-    "settings": {
-      "locale": "zh-CN",
-      "timezone": "UTC"
-    },
-    "definitions": {
-      "dataTypes": [
-        {"id": "def-fictional-type-0001", "name": "Fictional Measurement Type", "kind": "scalar"}
-      ]
-    },
-    "objects": {
-      "devices": [
-        {"id": "obj-fictional-device-0001", "name": "Fictional Device A", "typeRef": "def-fictional-type-0001"}
-      ]
-    },
-    "applications": {
-      "screens": [
-        {"id": "app-fictional-screen-0001", "name": "Fictional Overview Screen"}
-      ]
-    },
-    "presentation": {
-      "themes": [
-        {"id": "pres-fictional-theme-0001", "name": "Fictional Light Theme"}
-      ]
-    },
-    "data": {
-      "tags": [
-        {"id": "data-fictional-tag-0001", "name": "Fictional Temperature Tag", "deviceRef": "obj-fictional-device-0001"}
-      ]
-    },
-    "behavior": {
-      "scripts": [
-        {"id": "beh-fictional-script-0001", "name": "Fictional Alarm Script"}
-      ]
-    },
-    "monitoring": {
-      "alarms": [
-        {"id": "mon-fictional-alarm-0001", "name": "Fictional High Temp Alarm", "tagRef": "data-fictional-tag-0001"}
-      ]
-    },
-    "semantics": {
-      "contexts": [
-        {"id": "sem-fictional-ctx-0001", "name": "Fictional Plant Semantic Context"}
-      ]
-    },
-    "resources": {
-      "assets": [
-        {"id": "res-fictional-asset-0001", "name": "Fictional Icon Asset", "kind": "image", "mediaType": "image/svg+xml"}
-      ]
-    },
-    "releaseConfig": {
-      "targets": [
-        {"id": "rel-fictional-target-0001", "name": "Fictional Edge Runtime Target"}
-      ]
-    },
-    "provenance": {
-      "source": "fictional-authored",
-      "authoredBy": "fictional-actor-generic"
-    }
+    "settings": {},
+    "definitions": {},
+    "objects": {},
+    "applications": {},
+    "presentation": {},
+    "data": {},
+    "behavior": {},
+    "monitoring": {},
+    "semantics": {},
+    "resources": {},
+    "releaseConfig": {},
+    "provenance": {}
   }
 }

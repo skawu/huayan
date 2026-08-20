@@ -1,11 +1,8 @@
 {
   "schemaVersion": "1.0.0",
   "metadata": {
-    "projectId": "prj-fictional-invalid-0007",
-    "name": "Fictional Invalid Recovery Metadata",
-    "createdAt": "2026-08-20T00:00:00Z",
-    "updatedAt": "2026-08-20T00:00:00Z",
-    "owner": "fictional-team-generic"
+    "id": "prj-fictional-invalid-0007",
+    "name": "Fictional Invalid Recovery Metadata"
   },
   "revision": {
     "revisionId": "rev-fictional-recov-0001",
