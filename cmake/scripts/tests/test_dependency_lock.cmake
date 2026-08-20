@@ -10,7 +10,7 @@
 # 注意：huayan_check_dependencies 读取 ${HUAYAN_ROOT}/dependence/dependencies.lock.json。
 # 本测试把 HUAYAN_ROOT 指向临时工作区（拷贝真实锁 + 必要 submodule），逐个改写
 # 锁文件做负向用例，最后恢复真实锁验证正向。
-cmake_minimum_required(VERSION 3.25)
+cmake_minimum_required(VERSION 3.22)
 
 if(NOT DEFINED HUAYAN_ROOT)
     message(FATAL_ERROR "需提供 -DHUAYAN_ROOT=<仓库根>")
