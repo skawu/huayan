@@ -1,0 +1,26 @@
+{
+  "schemaVersion": "1.0.0",
+  "metadata": {
+    "id": "prj-fictional-invalid-0007",
+    "name": "Fictional Invalid Recovery Metadata"
+  },
+  "revision": {
+    "revisionId": "rev-fictional-recov-0001",
+    "sequence": 0,
+    "parentRevision": null,
+    "committedAt": "2026-08-20T00:00:00Z",
+    "committedBy": "fictional-actor-generic",
+    "changeSummary": "recovery control metadata embedded in document (fictional)"
+  },
+  "content": {
+    "settings": {"locale": "zh-CN"},
+    "provenance": {
+      "source": "fictional-authored",
+      "recoveryMetadata": {
+        "transactionRef": "txn-fictional-0001",
+        "stageRef": "stage-fictional-0001",
+        "commitEvidence": "evidence-fictional-0001"
+      }
+    }
+  }
+}

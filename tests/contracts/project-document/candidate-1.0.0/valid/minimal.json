@@ -1,0 +1,17 @@
+{
+  "schemaVersion": "1.0.0",
+  "metadata": {
+    "id": "prj-fictional-sample-0001",
+    "name": "Fictional Sample Project Alpha",
+    "description": "Minimal Draft-persistable candidate fixture (test-only, not current machine-supported)."
+  },
+  "revision": {
+    "revisionId": "rev-fictional-initial-0001",
+    "sequence": 0,
+    "parentRevision": null,
+    "committedAt": "2026-08-20T00:00:00Z",
+    "committedBy": "fictional-actor-generic",
+    "changeSummary": "initial candidate revision (fictional)"
+  },
+  "content": {}
+}

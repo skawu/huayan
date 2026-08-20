@@ -1,0 +1,15 @@
+{
+  "metadata": {
+    "id": "prj-fictional-invalid-0001",
+    "name": "Fictional Invalid Missing Root"
+  },
+  "revision": {
+    "revisionId": "rev-fictional-missing-0001",
+    "sequence": 0,
+    "parentRevision": null,
+    "committedAt": "2026-08-20T00:00:00Z",
+    "committedBy": "fictional-actor-generic",
+    "changeSummary": "missing schemaVersion root (fictional)"
+  },
+  "content": {}
+}

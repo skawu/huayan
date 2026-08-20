@@ -1,0 +1,32 @@
+{
+  "schemaVersion": "1.0.0",
+  "metadata": {
+    "id": "prj-fictional-sample-0004",
+    "name": "Fictional Sample Project Delta",
+    "description": "Draft with explicit unresolved REQUIRED reference — persistence-valid, Effective/Release-blocked (test-only candidate)."
+  },
+  "revision": {
+    "revisionId": "rev-fictional-draft-0001",
+    "sequence": 0,
+    "parentRevision": null,
+    "committedAt": "2026-08-20T00:00:00Z",
+    "committedBy": "fictional-actor-generic",
+    "changeSummary": "draft candidate with unresolved REQUIRED reference (fictional)"
+  },
+  "references": [
+    {
+      "scope": "EXTERNAL",
+      "requirement": "REQUIRED",
+      "targetKind": "assetPackage",
+      "targetIdentity": "ext-fictional-unresolved-0001",
+      "versionRequirement": "1.0.0",
+      "dependencyRef": "dep-fictional-unresolved-0001",
+      "integrity": {"algorithm": "SHA-256", "value": "0000000000000000000000000000000000000000000000000000000000000000"}
+    }
+  ],
+  "content": {
+    "definitions": {
+      "fictionalTypePresence": {}
+    }
+  }
+}
