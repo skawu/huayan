@@ -102,7 +102,7 @@ body:
     attributes:
       label: Required local validation
       description: Select the validation profile from .agents/registry.json, then add task-specific checks. Actions are not the only hard gate before Huayan is public.
-      placeholder: build.cmd / build.sh validation profile, CTest, runtime startup, document checks, install structure, manual verification, etc.
+      placeholder: build.cmd (Windows) / ./build.cmd (Linux/macOS), CTest, runtime startup, document checks, install structure, manual verification, etc.
     validations:
       required: true
 
