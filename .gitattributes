@@ -1,0 +1,3 @@
+# The public cross-platform build entry must keep a POSIX shebang on Linux while
+# remaining a Windows .cmd file. Do not apply this EOL rule to other .cmd files.
+build.cmd text eol=lf
