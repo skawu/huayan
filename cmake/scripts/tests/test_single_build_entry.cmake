@@ -1,0 +1,153 @@
+# test_single_build_entry.cmake — 唯一跨平台 build.cmd 入口回归门禁
+#
+# 用法： cmake -DHUAYAN_ROOT=<repo> -P cmake/scripts/tests/test_single_build_entry.cmake
+# 退出码 0 = 通过；非 0 = 失败。
+#
+# #2190 固化 #948/#949/#1194 已批准基线：
+#   - 根 build.cmd 是唯一公开构建入口；
+#   - 同一文件同时服务 Windows Batch 与 POSIX Shell；
+#   - Git mode=100755，首行 LF shebang；
+#   - 根 build.sh 不得重新出现；
+#   - current 文档、CI、模板与活动 Agent 资产不得重新把 build.sh 当作入口。
+cmake_minimum_required(VERSION 3.25)
+
+if(NOT DEFINED HUAYAN_ROOT)
+    message(FATAL_ERROR "需提供 -DHUAYAN_ROOT=<仓库根>")
+endif()
+
+get_filename_component(HUAYAN_ROOT "${HUAYAN_ROOT}" ABSOLUTE)
+set(_entry "${HUAYAN_ROOT}/build.cmd")
+set(_legacy_entry "${HUAYAN_ROOT}/build.sh")
+set(_attributes "${HUAYAN_ROOT}/.gitattributes")
+
+if(NOT EXISTS "${_entry}")
+    message(FATAL_ERROR "[FAIL] 根 build.cmd 不存在：${_entry}")
+endif()
+
+if(EXISTS "${_legacy_entry}")
+    message(FATAL_ERROR "[FAIL] 根 build.sh 被重新引入；公开构建入口必须唯一为 build.cmd")
+endif()
+
+# 以 HEX 读取，避免文本模式隐藏 CRLF。首行必须精确为 '#!/bin/sh\n'，
+# 且整个 polyglot 文件不得含 CR，保证 POSIX checkout 后 shebang 可直接执行。
+file(READ "${_entry}" _entry_hex HEX)
+string(TOLOWER "${_entry_hex}" _entry_hex)
+set(_expected_shebang_hex "23212f62696e2f73680a")
+string(LENGTH "${_expected_shebang_hex}" _shebang_hex_len)
+string(SUBSTRING "${_entry_hex}" 0 ${_shebang_hex_len} _actual_shebang_hex)
+if(NOT _actual_shebang_hex STREQUAL _expected_shebang_hex)
+    message(FATAL_ERROR
+        "[FAIL] build.cmd 首行必须精确为 LF 结尾的 #!/bin/sh；"
+        "实际前缀 HEX=${_actual_shebang_hex}")
+endif()
+string(FIND "${_entry_hex}" "0d" _cr_index)
+if(NOT _cr_index EQUAL -1)
+    message(FATAL_ERROR "[FAIL] build.cmd 含 CR 字节；POSIX polyglot 入口必须保持 LF")
+endif()
+
+if(NOT EXISTS "${_attributes}")
+    message(FATAL_ERROR "[FAIL] 缺少 .gitattributes，无法稳定保证 build.cmd LF")
+endif()
+file(READ "${_attributes}" _attributes_text)
+string(FIND "${_attributes_text}" "build.cmd text eol=lf" _eol_rule_index)
+if(_eol_rule_index EQUAL -1)
+    message(FATAL_ERROR "[FAIL] .gitattributes 缺少单文件规则：build.cmd text eol=lf")
+endif()
+
+find_program(_git git)
+if(NOT _git)
+    message(FATAL_ERROR "[FAIL] 未找到 git，无法验证 build.cmd Git mode")
+endif()
+
+execute_process(
+    COMMAND "${_git}" ls-files -s -- build.cmd
+    WORKING_DIRECTORY "${HUAYAN_ROOT}"
+    OUTPUT_VARIABLE _entry_index
+    ERROR_VARIABLE _entry_index_err
+    RESULT_VARIABLE _entry_index_rc
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+)
+if(NOT _entry_index_rc EQUAL 0)
+    message(FATAL_ERROR "[FAIL] git ls-files -s build.cmd 失败：${_entry_index_err}")
+endif()
+if(NOT _entry_index MATCHES "^100755 ")
+    message(FATAL_ERROR
+        "[FAIL] build.cmd Git mode 必须为 100755；实际索引记录：${_entry_index}")
+endif()
+
+execute_process(
+    COMMAND "${_git}" ls-files -- build.sh
+    WORKING_DIRECTORY "${HUAYAN_ROOT}"
+    OUTPUT_VARIABLE _legacy_index
+    ERROR_VARIABLE _legacy_index_err
+    RESULT_VARIABLE _legacy_index_rc
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+)
+if(NOT _legacy_index_rc EQUAL 0)
+    message(FATAL_ERROR "[FAIL] git ls-files build.sh 失败：${_legacy_index_err}")
+endif()
+if(NOT _legacy_index STREQUAL "")
+    message(FATAL_ERROR "[FAIL] 根 build.sh 仍被 Git 跟踪：${_legacy_index}")
+endif()
+
+# Linux/macOS 必须验证“直接执行”而不只是 `sh build.cmd`，同时覆盖 executable bit、
+# shebang、polyglot shell 分支和 help 基础语义。Windows 的 Batch 分支由 Windows CI
+# 对 build.cmd verify/release 的真实调用覆盖。
+if(UNIX)
+    execute_process(
+        COMMAND "${_entry}" help
+        WORKING_DIRECTORY "${HUAYAN_ROOT}"
+        OUTPUT_VARIABLE _help_out
+        ERROR_VARIABLE _help_err
+        RESULT_VARIABLE _help_rc
+    )
+    if(NOT _help_rc EQUAL 0)
+        message(FATAL_ERROR
+            "[FAIL] POSIX 直接执行 ./build.cmd help 失败（rc=${_help_rc}）：\n${_help_err}")
+    endif()
+    string(FIND "${_help_out}" "Huayan 统一构建入口" _help_marker)
+    if(_help_marker EQUAL -1)
+        message(FATAL_ERROR "[FAIL] ./build.cmd help 未输出预期入口标识")
+    endif()
+endif()
+
+# #2190 搜索分类中的 current-to-fix 表面。历史迁移记录、ADR 和负向测试 fixture
+# 不在本清单内，允许它们保留可追溯历史；下面这些 current 表面一旦回流 build.sh
+# 就应立即阻断 PR，即使该 PR 仅修改文档而不触发完整构建矩阵。
+set(_current_entry_surfaces
+    "README.md"
+    "cmake/scripts/HuayanBuild.cmake"
+    "docs/zh-CN/05-软件设计/构建系统设计.md"
+    "docs/zh-CN/07-开发指南/统一构建使用指南.md"
+    "docs/zh-CN/07-开发指南/开发者快速开始.md"
+    "docs/zh-CN/11-版本发布/发布构建与制品验证规范.md"
+    ".github/workflows/ci.yml"
+    ".github/workflows/nightly.yml"
+    ".github/workflows/release.yml"
+    ".github/ISSUE_TEMPLATE/dev_task.yml"
+    ".github/PULL_REQUEST_TEMPLATE.md"
+    ".agents/registry.json"
+    ".agents/rules/qt-cmake-qml-rules.md"
+    ".agents/skills/coding/SKILL.md"
+    ".agents/skills/qt-cmake-qml-debug/SKILL.md"
+    ".agents/memory/MEMORY.md"
+    ".agents/memory/index.md"
+    ".agents/memory/topics/env-build.md"
+)
+
+foreach(_rel IN LISTS _current_entry_surfaces)
+    set(_path "${HUAYAN_ROOT}/${_rel}")
+    if(NOT EXISTS "${_path}")
+        message(FATAL_ERROR "[FAIL] current 构建入口表面不存在：${_rel}")
+    endif()
+    file(READ "${_path}" _text)
+    string(FIND "${_text}" "build.sh" _legacy_ref)
+    if(NOT _legacy_ref EQUAL -1)
+        message(FATAL_ERROR
+            "[FAIL] current 构建入口表面仍引用 build.sh：${_rel}；"
+            "历史引用必须留在明确历史/负向测试位置")
+    endif()
+endforeach()
+
+message(NOTICE "[OK] 唯一跨平台 build.cmd 入口回归门禁通过")
+message(NOTICE "  [OK] test_single_build_entry 通过")
