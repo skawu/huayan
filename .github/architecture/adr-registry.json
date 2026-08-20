@@ -4,10 +4,23 @@
   "owner": "architecture-owner",
   "governance_issue": "#1167",
   "number_format": "ADR-HY-%03d",
-  "next_unassigned_number": 15,
+  "next_unassigned_number": 16,
   "number_reuse_forbidden": true,
   "reservation_required_before_draft": true,
   "records": [
+    {
+      "number": 15,
+      "doc_id": "ADR-HY-015",
+      "title": "统一身份、版本与迁移兼容机制",
+      "allocation_state": "reserved",
+      "document_lifecycle": "in-review",
+      "source_path": "docs/zh-CN/04-系统架构/ADR/ADR-HY-015-统一身份版本与迁移兼容机制.md",
+      "issue": "#1315",
+      "pull_request": "#2197",
+      "reserved_on": "2026-08-20",
+      "approved_on": null,
+      "effective_on": null
+    },
     {
       "number": 13,
       "doc_id": "ADR-HY-013",
