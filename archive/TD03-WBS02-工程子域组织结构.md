@@ -1,13 +1,13 @@
 ---
-doc_id: TD03-WBS02-ENGINEERING-CONTENT-DOMAINS
-title: TD-03 WBS-02 工程子域组织结构
+doc_id: TD03-WBS02-ENGINEERING-CONTENT-DOMAINS-RETIRED-2176
+title: TD-03 WBS-02 工程子域组织结构（已退役，被 #2192 取代）
 locale: zh-CN
 document_type: design-deliverable
 source_role: canonical
 normative_level: normative
 generation_mode: manual
-lifecycle_code: in-review
-lifecycle: 评审中
+lifecycle_code: retired
+lifecycle: 已退役
 implementation_scope: version-bound
 document_revision: "0.1"
 product_baseline: V0.0.0.0
@@ -26,7 +26,9 @@ retention_class: product-lifecycle
 source_doc_id: TD03-WBS01-PROJECTDOCUMENT-TOP-SCHEMA
 source_commit: null
 supersedes: []
-trace_links: ["#1314", "#1342", "#2175", "ADR-HY-008", "ADR-HY-009", "TD03-WBS01-PROJECTDOCUMENT-TOP-SCHEMA", "Huayan模型体系设计#0.13"]
+superseded_by: TD03-WBS02-ENGINEERING-CONTENT-DOMAINS
+retirement_reason: "基于已 superseded 的 Authority #1342 comment 5302010335；由 Issue #2192 / PR 当前 AT 的正式 WBS-02 文档（基于 #1346/#1348）取代"
+trace_links: ["#1314", "#1342", "#2175", "#2192", "ADR-HY-008", "ADR-HY-009", "TD03-WBS01-PROJECTDOCUMENT-TOP-SCHEMA", "Huayan模型体系设计#0.13"]
 generated_from: TD03-WBS01-PROJECTDOCUMENT-TOP-SCHEMA
 ---
 

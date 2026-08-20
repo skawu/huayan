@@ -533,6 +533,31 @@ topics:
     source_path: docs/zh-CN/06-体验设计/Runtime交互设计入口.md
     lifecycle_code: effective
     canonical: true
+  - topic: td03-wbs01-projectdocument-top-schema
+    doc_id: TD03-WBS01-PROJECTDOCUMENT-TOP-SCHEMA
+    source_path: docs/zh-CN/04-系统架构/TD03-WBS01-ProjectDocument顶层Schema.md
+    lifecycle_code: in-review
+    canonical: true
+  - topic: td03-wbs02-engineering-content-domains
+    doc_id: TD03-WBS02-ENGINEERING-CONTENT-DOMAINS
+    source_path: docs/zh-CN/04-系统架构/TD03-WBS02-工程内容域组织.md
+    lifecycle_code: in-review
+    canonical: true
+    trace_links:
+      - "#2192"
+      - "#1346"
+      - "#1348"
+  - topic: td03-wbs03-reference-resource-organization
+    doc_id: TD03-WBS03-REFERENCE-RESOURCE-ORGANIZATION
+    source_path: docs/zh-CN/04-系统架构/TD03-WBS03-引用与资源组织.md
+    lifecycle_code: in-review
+    canonical: true
+  - topic: td03-wbs02-engineering-content-domains-retired-2176
+    doc_id: TD03-WBS02-ENGINEERING-CONTENT-DOMAINS-RETIRED-2176
+    source_path: archive/TD03-WBS02-工程子域组织结构.md
+    lifecycle_code: retired
+    canonical: false
+    superseded_by: TD03-WBS02-ENGINEERING-CONTENT-DOMAINS
 machine_contracts:
   - topic: project-document-persistence
     path: schemas/project-document.schema.json
