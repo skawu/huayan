@@ -40,6 +40,20 @@ if(NOT _actual_shebang_hex STREQUAL _expected_shebang_hex)
         "[FAIL] build.cmd 首行必须精确为 LF 结尾的 #!/bin/sh；"
         "实际前缀 HEX=${_actual_shebang_hex}")
 endif()
+
+# #2190 PRE-REVIEW BLOCKER 固化：第二行 polyglot echo 必须以精确 LF 字节存在，
+# 且 ">NUL " 必须紧贴 >/dev/null、不得再带反斜杠转义引号，否则 POSIX 下会把
+# ">NUL" 解析为真实重定向从而创建/截断名为 NUL 的文件。这里在入口执行前以
+# 静态 HEX 精确校验前两行，阻断回归。
+set(_expected_first2_hex
+    "23212f62696e2f73680a6563686f205c22203c3c275f5f48554159414e5f504f4c59474c4f545f5f27203e2f6465762f6e756c6c20223e4e554c20220a")
+string(LENGTH "${_expected_first2_hex}" _first2_hex_len)
+string(SUBSTRING "${_entry_hex}" 0 ${_first2_hex_len} _actual_first2_hex)
+if(NOT _actual_first2_hex STREQUAL _expected_first2_hex)
+    message(FATAL_ERROR
+        "[FAIL] build.cmd 前两行必须精确为 LF 字节的 polyglot 头；"
+        "实际前缀 HEX=${_actual_first2_hex}")
+endif()
 string(FIND "${_entry_hex}" "0d" _cr_index)
 if(NOT _cr_index EQUAL -1)
     message(FATAL_ERROR "[FAIL] build.cmd 含 CR 字节；POSIX polyglot 入口必须保持 LF")

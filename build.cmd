@@ -1,5 +1,5 @@
 #!/bin/sh
-echo \" <<'__HUAYAN_POLYGLOT__' >/dev/null \">NUL \"
+echo \" <<'__HUAYAN_POLYGLOT__' >/dev/null ">NUL "
 @echo off
 rem ============================================================================
 rem Huayan 统一构建入口（Windows Batch / POSIX Shell）
