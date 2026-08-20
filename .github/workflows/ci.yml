@@ -90,8 +90,8 @@ jobs:
               continue
             fi
 
-            if [[ "$file" == build.cmd || "$file" == build.sh || "$file" == CMakePresets.json || "$file" == dependence/dependencies.lock.json ]]; then
-              # 构建体系变更必须触发构建。入口脚本、Presets 与依赖锁在这里覆盖；
+            if [[ "$file" == build.cmd || "$file" == CMakePresets.json || "$file" == dependence/dependencies.lock.json ]]; then
+              # 构建体系变更必须触发构建。唯一入口脚本、Presets 与依赖锁在这里覆盖；
               # cmake/* 与 CMakeLists.txt 已由上面的代码规则覆盖。
               docs_only="false"
               if [[ "$category" != "code" ]]; then category="code"; fi
@@ -146,6 +146,10 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Validate single cross-platform build entry
+        shell: bash
+        run: cmake -DHUAYAN_ROOT="${{ github.workspace }}" -P cmake/scripts/tests/test_single_build_entry.cmake
 
       - name: Validate SVG/XML assets
         shell: bash
@@ -212,7 +216,7 @@ jobs:
 
       - name: Run unified CI pipeline (${{ matrix.scope }} / gcc_64)
         shell: bash
-        run: ./build.sh verify --scope ${{ matrix.scope }} --platform linux-gcc --config Release --verbose
+        run: ./build.cmd verify --scope ${{ matrix.scope }} --platform linux-gcc --config Release --verbose
 
       - name: Verify ccache hit rate (Linux / GCC / ${{ matrix.scope }})
         shell: bash
@@ -418,7 +422,7 @@ jobs:
 
       - name: Run unified CI pipeline (${{ matrix.scope }} / gcc_64)
         shell: bash
-        run: ./build.sh verify --scope ${{ matrix.scope }} --platform linux-gcc --config Release --verbose
+        run: ./build.cmd verify --scope ${{ matrix.scope }} --platform linux-gcc --config Release --verbose
 
       - name: Verify ccache hit rate (Linux / GCC / ${{ matrix.scope }})
         shell: bash
@@ -633,7 +637,7 @@ jobs:
       - name: Run unified release pipeline (full-platform / ${{ matrix.platform }})
         if: matrix.platform == 'linux-gcc'
         shell: bash
-        run: ./build.sh release --scope full-platform --platform linux-gcc --config Release --verbose
+        run: ./build.cmd release --scope full-platform --platform linux-gcc --config Release --verbose
 
       - name: Run unified release pipeline (full-platform / ${{ matrix.platform }})
         if: matrix.platform != 'linux-gcc'

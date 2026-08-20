@@ -64,9 +64,7 @@ schemas/*
 
 ## 从源码构建
 
-构建以 [统一构建使用指南](docs/zh-CN/07-开发指南/统一构建使用指南.md) 为准。唯一构建链是
-`build.cmd` / `build.sh` → CMake Script Mode → CMakePresets → CMake/CTest/CPack，
-不依赖 Python、PowerShell 或任何第三方包管理器：
+构建以 [统一构建使用指南](docs/zh-CN/07-开发指南/统一构建使用指南.md) 为准。唯一公开构建入口是根 `build.cmd`；同一个文件同时支持 Windows Batch 与 POSIX Shell，统一转交 CMake Script Mode → CMakePresets → CMake/CTest/CPack，不依赖 Python、PowerShell 或任何第三方包管理器：
 
 ```bash
 git clone --recursive https://github.com/skawu/huayan.git
@@ -78,17 +76,14 @@ build.cmd dev
 build.cmd verify
 
 # Linux / macOS
-./build.sh doctor
-./build.sh dev
-./build.sh verify
+./build.cmd doctor
+./build.cmd dev
+./build.cmd verify
 ```
 
-两个入口是同一套 CMake 脚本的平台外壳，命令与选项完全一致。常用选项包括
-`--scope`（backend-local / designer / runtime-minimal / desktop-core /
-gateway-dev / full-platform）、`--config`、`--platform`，详见 `build.sh help`。
+Windows 与 Linux/macOS 使用同一个入口文件，命令和参数完全一致。常用选项包括 `--scope`（backend-local / designer / runtime-minimal / desktop-core / gateway-dev / full-platform）、`--config`、`--platform`，详见 `build.cmd help`（Linux/macOS 使用 `./build.cmd help`）。
 
-直接使用 CMakePresets 或裸 CMake/Ninja/CTest 仍然可行（Presets 是公开的，便于 IDE 集成
-与问题定位）；入口脚本在其之上提供环境体检、分层测试、安装树与制品校验的编排。
+直接使用 CMakePresets 或裸 CMake/Ninja/CTest 仍然可行（Presets 是公开的，便于 IDE 集成与问题定位）；入口脚本在其之上提供环境体检、分层测试、安装树与制品校验的编排。
 
 ## 当前开发与调试入口
 

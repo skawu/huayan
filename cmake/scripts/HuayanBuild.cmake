@@ -1,6 +1,6 @@
 # HuayanBuild.cmake — 统一构建调度器（CMake Script Mode）
 #
-# 由 build.cmd / build.sh 以 `cmake -DHUAYAN_ACTION=<action> ... -P` 方式调用。
+# 由根 build.cmd 调用：Windows 使用 `build.cmd`，POSIX 使用同一文件 `./build.cmd`。
 # 本脚本是 Python 编排器（tools/build/huayan_build/orchestrator.py）的原生替代，
 # 只使用 CMake / CTest / CPack 原生能力，不调用 Python、PowerShell 或包管理器。
 #
@@ -25,7 +25,7 @@ if(CMAKE_VERSION VERSION_LESS "3.25")
 endif()
 
 if(NOT DEFINED HUAYAN_ROOT)
-    message(FATAL_ERROR "[FAIL] 未提供 HUAYAN_ROOT。请通过 build.cmd / build.sh 调用本脚本。")
+    message(FATAL_ERROR "[FAIL] 未提供 HUAYAN_ROOT。请通过根 build.cmd 调用本脚本。")
 endif()
 get_filename_component(HUAYAN_ROOT "${HUAYAN_ROOT}" ABSOLUTE)
 

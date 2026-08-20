@@ -137,7 +137,7 @@ FROZEN_CORE_CONTRACTS: dict[str, dict[str, str]] = {
 # objects, all Route structure, and Profile id/canonical_source/required_checks.
 # governance required_checks is normalized only for the AT-09B coverage checker;
 # exact governance list/order remains independently fail-closed in matrix 10.
-BASE_STRUCT_HASH = "b0fa0eb25bbb9949dba0861ee5e4833a823f2a7b2e7faf96f60260d3fe42f3f3"
+BASE_STRUCT_HASH = "e4c9f8a08abadb94366e9d1bd51d9542698c0a71055817cf6b758a1f6be6f865"
 
 # Base governance required_checks (before this task adds the lifecycle checker),
 # original order. The governance Profile must equal this list plus exactly one
