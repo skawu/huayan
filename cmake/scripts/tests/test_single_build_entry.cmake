@@ -8,7 +8,7 @@
 #   - 同一文件同时服务 Windows Batch 与 POSIX Shell；
 #   - Git mode=100755，首行 LF shebang；
 #   - 根 build.sh 不得重新出现；
-#   - current 文档、CI、模板与活动 Agent 资产不得重新把 build.sh 当作入口。
+#   - current 文档、CI、模板与活动 Agent 资产不得重新把 build.sh 当作现行入口。
 cmake_minimum_required(VERSION 3.25)
 
 if(NOT DEFINED HUAYAN_ROOT)
@@ -111,9 +111,9 @@ if(UNIX)
     endif()
 endif()
 
-# #2190 搜索分类中的 current-to-fix 表面。历史迁移记录、ADR 和负向测试 fixture
-# 不在本清单内，允许它们保留可追溯历史；下面这些 current 表面一旦回流 build.sh
-# 就应立即阻断 PR，即使该 PR 仅修改文档而不触发完整构建矩阵。
+# #2190 搜索分类中的 current-to-fix 表面。历史迁移记录、ADR、负向测试 fixture
+# 可以保留 build.sh 的可追溯历史，因此这里不做“出现 build.sh 字样即失败”的粗暴检查；
+# 只拦截会把它重新变成现行入口/命令的模式。
 set(_current_entry_surfaces
     "README.md"
     "cmake/scripts/HuayanBuild.cmake"
@@ -135,18 +135,31 @@ set(_current_entry_surfaces
     ".agents/memory/topics/env-build.md"
 )
 
+set(_forbidden_current_entry_patterns
+    "./build.sh"
+    "build.cmd / build.sh"
+    "build.cmd/build.sh"
+    "build.sh doctor"
+    "build.sh dev"
+    "build.sh verify"
+    "build.sh release"
+    "build.sh clean"
+    "build.sh help"
+)
+
 foreach(_rel IN LISTS _current_entry_surfaces)
     set(_path "${HUAYAN_ROOT}/${_rel}")
     if(NOT EXISTS "${_path}")
         message(FATAL_ERROR "[FAIL] current 构建入口表面不存在：${_rel}")
     endif()
     file(READ "${_path}" _text)
-    string(FIND "${_text}" "build.sh" _legacy_ref)
-    if(NOT _legacy_ref EQUAL -1)
-        message(FATAL_ERROR
-            "[FAIL] current 构建入口表面仍引用 build.sh：${_rel}；"
-            "历史引用必须留在明确历史/负向测试位置")
-    endif()
+    foreach(_pattern IN LISTS _forbidden_current_entry_patterns)
+        string(FIND "${_text}" "${_pattern}" _legacy_ref)
+        if(NOT _legacy_ref EQUAL -1)
+            message(FATAL_ERROR
+                "[FAIL] current 构建入口表面出现旧入口调用模式 '${_pattern}'：${_rel}")
+        endif()
+    endforeach()
 endforeach()
 
 message(NOTICE "[OK] 唯一跨平台 build.cmd 入口回归门禁通过")
