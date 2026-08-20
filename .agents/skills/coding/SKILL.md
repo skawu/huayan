@@ -94,7 +94,7 @@ Coding 阶段只确认移交条件：
 - 在 `main` 或受保护分支编辑、提交、推送、重置、变基或发布；
 - 绕过 Issue、Atomic Task Gate、Owner Gate、独立分支或 PR；
 - 在 Coding 中复制另一套验证命令、失败分类或证据格式；
-- 把裸 CMake/CTest、固定构建目录、固定 `build.cmd dev` 或特定 LSP 设为通用默认流程；
+- 把裸 CMake/CTest、固定构建目录、固定 `build.cmd dev`/`build.sh dev` 或特定 LSP 设为通用默认流程；
 - 自动声明 Ready、自动合并或自动关闭 Issue；
 - 引入 GPL-only、Commercial-only、无许可证或未批准依赖；
 - 提交凭据、生产配置、客户数据或现场敏感信息。

@@ -2,16 +2,15 @@
 
 > lifecycle: active-derived  
 > source_type: formal build guide / Registry validation profiles / current CMake  
-> source_ref: `docs/zh-CN/07-开发指南/统一构建使用指南.md`、根 `build.cmd`、`.agents/registry.json`  
-> reviewed_on: 2026-08-20
+> source_ref: `docs/zh-CN/07-开发指南/统一构建使用指南.md`、`build.cmd`、`build.sh`、`.agents/registry.json`  
+> reviewed_on: 2026-08-04
 
 本文件不保存固定个人工具路径、一次性全绿计数、旧裸 CMake 命令或历史构建参数。
 
 ## 当前入口
 
-- 根 `build.cmd` 是唯一公开构建入口；
-- Windows：`build.cmd <command> [options]`；
-- Linux/macOS：同一文件使用 `./build.cmd <command> [options]`；
+- Windows：以仓库 `build.cmd` 和当前任务 Route/Profile 为入口；
+- Linux/macOS：以仓库 `build.sh` 和当前任务 Route/Profile 为入口；
 - 具体 `doctor/dev/verify/release`、Scope、Preset、Qt Kit 和构建目录以正式统一构建指南及当前脚本输出为准；
 - Qt/CMake/编译器/生成器不得因本机可用性静默切换；缺失时由 doctor/validation 记录 environment 或 infrastructure 证据；
 - raw CMake/CTest 只在正式构建指南或定向诊断明确允许时使用，不形成第二构建流程。

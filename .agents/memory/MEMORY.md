@@ -2,7 +2,7 @@
 
 > 作用：极短导航与少量未被正式 Rule/文档承接的稳定协作偏好。  
 > 权威边界、写入规则和失效机制见 `.agents/memory/README.md`。  
-> 最后复审：2026-08-20；硬上限：150 行。
+> 最后复审：2026-08-04；硬上限：150 行。
 
 ## 必读上位入口
 
@@ -11,7 +11,7 @@
 - Git、安全和测试红线：`.agents/rules/security-rules.md`、`.agents/rules/git-review-rules.md`
 - 自主连续执行：`.agents/rules/autonomous-execution.md`
 - 跨 AI 显式任务派发：`.agents/rules/ai-collaboration.md`
-- 构建与测试入口：`docs/zh-CN/07-开发指南/统一构建使用指南.md`、根 `build.cmd`（Windows `build.cmd`；Linux/macOS `./build.cmd`）
+- 构建与测试入口：`docs/zh-CN/07-开发指南/统一构建使用指南.md`、`build.cmd`、`build.sh`
 - 服务目录与成熟度：`docs/zh-CN/04-系统架构/ADR/ADR-HY-007-服务能力与成熟度目录.md`
 - 动态任务、缺陷、Gate、验证和 PR 状态：当前 GitHub Issue / Pull Request
 
