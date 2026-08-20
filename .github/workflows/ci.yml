@@ -147,6 +147,10 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Validate single cross-platform build entry
+        shell: bash
+        run: cmake -DHUAYAN_ROOT="${{ github.workspace }}" -P cmake/scripts/tests/test_single_build_entry.cmake
+
       - name: Validate SVG/XML assets
         shell: bash
         run: |
