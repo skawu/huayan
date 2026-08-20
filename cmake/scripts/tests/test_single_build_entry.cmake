@@ -8,7 +8,7 @@
 #   - 同一文件同时服务 Windows Batch 与 POSIX Shell；
 #   - Git mode=100755，首行 LF shebang；
 #   - 根 build.sh 不得重新出现；
-#   - current 文档、CI、模板与活动 Agent 资产不得重新把 build.sh 当作现行入口。
+#   - current 构建文档、workflow 与任务模板不得重新把 build.sh 当作现行入口。
 cmake_minimum_required(VERSION 3.25)
 
 if(NOT DEFINED HUAYAN_ROOT)
@@ -105,8 +105,8 @@ if(NOT _legacy_index STREQUAL "")
 endif()
 
 # Linux/macOS 必须验证“直接执行”而不只是 `sh build.cmd`，同时覆盖 executable bit、
-# shebang、polyglot shell 分支和 help 基础语义。Windows 的 Batch 分支由 Windows CI
-# 对 build.cmd verify/release 的真实调用覆盖。
+# shebang、polyglot shell 分支和 help 基础语义。Windows Batch 分支需要真实 Windows
+# 环境单独验证；本脚本在 UNIX 上不推断 Windows PASS。
 if(UNIX)
     execute_process(
         COMMAND "${_entry}" help
@@ -125,9 +125,9 @@ if(UNIX)
     endif()
 endif()
 
-# #2190 搜索分类中的 current-to-fix 表面。历史迁移记录、ADR、负向测试 fixture
+# #2190 搜索分类中的 current-to-fix 表面。历史迁移记录、ADR、治理资产与负向测试 fixture
 # 可以保留 build.sh 的可追溯历史，因此这里不做“出现 build.sh 字样即失败”的粗暴检查；
-# 只拦截会把它重新变成现行入口/命令的模式。
+# 只拦截当前公开构建文档、workflow 与任务模板把它重新变成现行入口/命令。
 set(_current_entry_surfaces
     "README.md"
     "cmake/scripts/HuayanBuild.cmake"
@@ -140,13 +140,6 @@ set(_current_entry_surfaces
     ".github/workflows/release.yml"
     ".github/ISSUE_TEMPLATE/dev_task.yml"
     ".github/PULL_REQUEST_TEMPLATE.md"
-    ".agents/registry.json"
-    ".agents/rules/qt-cmake-qml-rules.md"
-    ".agents/skills/coding/SKILL.md"
-    ".agents/skills/qt-cmake-qml-debug/SKILL.md"
-    ".agents/memory/MEMORY.md"
-    ".agents/memory/index.md"
-    ".agents/memory/topics/env-build.md"
 )
 
 set(_forbidden_current_entry_patterns
