@@ -101,7 +101,12 @@ SchemaVersion = MAJOR.MINOR.PATCH
 - 只表示 ProjectDocument persistence contract version；
 - 不等于 Product Version / engineering revision / asset/model version / RuntimePackage version / JSON Schema `$schema` dialect / validator version。
 
-首个 canonical ProjectDocument schema version = `1.0.0`；pre-canonical Existing / LegacyProjectV0 不得被补一个猜测版本后直接当 canonical。
+首个 canonical ProjectDocument schema version 的生效必须同时表达两条 Authority 原义：
+
+1. **当前 `schemas/project-document.schema.json` 仍是 pre-freeze Existing machine shape**：它不因文件存在而自动获得任何猜测的 canonical numeric version；在 WBS-01~06 契约完成并首次统一 machine landing 之前，该文件身份为 pre-canonical Existing / LegacyProjectV0，不是 canonical `1.0.0`。
+2. **只有 TD-03 WBS-01~06 契约完成并首次统一 machine landing 后，首个 canonical ProjectDocument persistence schema version 才是 `1.0.0`**：canonical `1.0.0` 是契约冻结 + 首次统一 landing 的结果，不是当前既有文件预先具备的身份。
+
+pre-canonical Existing / LegacyProjectV0 不得被补一个猜测版本后直接当 canonical；在首次统一 landing 完成前，不得声称任何工程已处于 canonical `1.0.0` 写状态。
 
 ## 4. MAJOR / MINOR / PATCH 语义
 
