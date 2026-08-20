@@ -17,7 +17,7 @@
 
 ## 构建与验证
 
-- 默认使用 `build.cmd`（Windows）或 `build.sh`（Linux/macOS）的 `doctor`、`dev`、`verify`、`release` 命令。
+- 根 `build.cmd` 是唯一公开构建入口；Windows 使用 `build.cmd <command>`，Linux/macOS 使用同一文件 `./build.cmd <command>`。`doctor`、`dev`、`verify`、`release` 的命令与参数语义跨平台一致。
 - 裸 `cmake`、`cmake --build`、`ctest` 只允许用于统一构建指南明确允许的 IDE 集成、定向诊断或复现，不得替代规范入口。
 - 工具链缺失、Qt Kit 歧义或 ABI 不匹配时必须失败并列出诊断；不得静默切换编译器、Qt、生成器或技术栈。
 - QML/UI 任务还必须执行当前 Issue 规定的启动、状态、视觉或人工验收。
