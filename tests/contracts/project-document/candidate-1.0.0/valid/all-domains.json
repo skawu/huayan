@@ -1,0 +1,30 @@
+{
+  "schemaVersion": "1.0.0",
+  "metadata": {
+    "id": "prj-fictional-sample-0002",
+    "name": "Fictional Sample Project Beta",
+    "description": "All 12 engineering content domains present (test-only candidate)."
+  },
+  "revision": {
+    "revisionId": "rev-fictional-alldomains-0001",
+    "sequence": 0,
+    "parentRevision": null,
+    "committedAt": "2026-08-20T00:00:00Z",
+    "committedBy": "fictional-actor-generic",
+    "changeSummary": "all-domains candidate revision (fictional)"
+  },
+  "content": {
+    "settings": {},
+    "definitions": {},
+    "objects": {},
+    "applications": {},
+    "presentation": {},
+    "data": {},
+    "behavior": {},
+    "monitoring": {},
+    "semantics": {},
+    "resources": {},
+    "releaseConfig": {},
+    "provenance": {}
+  }
+}

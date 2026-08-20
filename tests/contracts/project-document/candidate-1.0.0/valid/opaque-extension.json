@@ -1,0 +1,28 @@
+{
+  "schemaVersion": "1.0.0",
+  "metadata": {
+    "id": "prj-fictional-sample-0005",
+    "name": "Fictional Sample Project Epsilon",
+    "description": "Unknown namespaced extension preserved opaquely (test-only candidate)."
+  },
+  "revision": {
+    "revisionId": "rev-fictional-ext-0001",
+    "sequence": 0,
+    "parentRevision": null,
+    "committedAt": "2026-08-20T00:00:00Z",
+    "committedBy": "fictional-actor-generic",
+    "changeSummary": "opaque extension candidate revision (fictional)"
+  },
+  "content": {
+    "settings": {
+      "locale": "zh-CN"
+    }
+  },
+  "extensions": {
+    "x-fictional-vendor-generic": {
+      "vendorData": {
+        "note": "opaque payload preserved as-is; not part of Effective/Release business semantics"
+      }
+    }
+  }
+}

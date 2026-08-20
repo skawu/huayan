@@ -1,0 +1,26 @@
+{
+  "schemaVersion": "1.0.0",
+  "metadata": {
+    "id": "prj-fictional-invalid-0005",
+    "name": "Fictional Invalid Implicit Latest"
+  },
+  "revision": {
+    "revisionId": "rev-fictional-latest-0001",
+    "sequence": 0,
+    "parentRevision": null,
+    "committedAt": "2026-08-20T00:00:00Z",
+    "committedBy": "fictional-actor-generic",
+    "changeSummary": "implicit latest version selection (fictional)"
+  },
+  "references": [
+    {
+      "scope": "EXTERNAL",
+      "requirement": "REQUIRED",
+      "targetKind": "assetPackage",
+      "targetIdentity": "ext-fictional-latest-0001",
+      "versionRequirement": "latest",
+      "dependencyRef": "dep-fictional-latest-0001"
+    }
+  ],
+  "content": {}
+}
