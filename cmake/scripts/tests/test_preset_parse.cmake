@@ -8,7 +8,7 @@
 #   2. 非法 preset 必须失败；
 #   3. preset 与显式 scope/config/platform 冲突必须失败（由 HuayanBuild.cmake 的
 #      归一化逻辑负责，此处直接校验 huayan_parse_preset 的失败语义）。
-cmake_minimum_required(VERSION 3.25)
+cmake_minimum_required(VERSION 3.22)
 
 if(NOT DEFINED HUAYAN_ROOT)
     message(FATAL_ERROR "需提供 -DHUAYAN_ROOT=<仓库根>")
