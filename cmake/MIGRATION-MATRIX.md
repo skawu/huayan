@@ -1,9 +1,10 @@
 # Huayan 构建体系迁移矩阵（Python 编排器 → 脚本入口 + CMake 原生能力）
 
 - 关联任务：#1194
-- 相关：#931 #1076 #1077 #1117 #2190
+- 相关：#931 #1076 #1077 #1117 #2190 #2200
 - 目标：以根 `build.cmd` 单一跨平台薄入口 + `CMakePresets.json` + CMake Script Mode + CTest + CPack
   完整替代 `tools/build/huayan_build.py` 及 `tools/build/huayan_build/**`，删除 Python 构建编排器。
+- 最低 Linux 开发环境：Ubuntu 22.04 LTS；最低 CMake：3.22；根 `CMakePresets.json` 使用 schema v3。
 - 约束：不得引入 PowerShell 核心依赖、Python 替代品、新包管理器或默认网络下载；
   Scope 唯一事实来自 CMake target truth（`cmake/scope-targets.cmake`），不得建立第二套 JSON 解释器。
 
@@ -13,8 +14,12 @@
 矩阵自此转为「新旧对照存档」，用于回答「旧体系的某项能力现在落在哪里」。
 
 > #2190 勘误：PR #1200 曾把平台薄入口实现为根 `build.cmd` + 根 `build.sh` 两个文件，
-> 与 #948/#949/#1194 已批准的“唯一跨平台 `build.cmd`”基线冲突。#2190 已恢复根
+> 与 #948/#949/#1194 已批准的“唯一跨平台 `build.cmd`”基线冲突。#2190/#2191 已恢复根
 > `build.cmd` 单一 polyglot 入口；下表“旧能力/旧实现位置”保留历史事实，“新实现位置”按当前事实修正。
+>
+> #2200 收口：最低 Linux 开发环境冻结为 Ubuntu 22.04 LTS / CMake 3.22。为兼容 CMake 3.22，
+> 根 `CMakePresets.json` 收敛到 schema v3，并将原 `cmake/presets/` v6 分片机械展开到根文件；
+> `workflowPresets` / `packagePresets` 退役，动作与发布阶段继续由 `HuayanBuild.cmake` 单一编排。
 
 ---
 
@@ -43,7 +48,7 @@
 | B4 | MSVC 发现（vswhere） | `qt_kit.py/compiler.py` | `CMakePresets.json` MSVC preset + CMake 内建 VS/Ninja 生成器探测 | 交给 CMake 与 `vcvarsall`（由 Developer Prompt 或 preset 环境提供） |
 | B5 | MinGW / GCC 发现 | `compiler.py: find_compiler_for_kit` | preset `CMAKE_C(XX)_COMPILER` + `HuayanDoctor.cmake` 校验 | CMake `find_program` |
 | B6 | 编译器与 Qt ABI 匹配性校验 | `qt_kit.py` kitPolicy | `HuayanDoctor.cmake` 断言（mkspec vs `CMAKE_CXX_COMPILER_ID`） | 配置期 `message(FATAL_ERROR)` |
-| B7 | CMake 可执行发现与最低版本 | `cmake_discovery.py` | 入口脚本 `where/command -v cmake` + `cmake_minimum_required` | 脚本 + CMake 原生 |
+| B7 | CMake 可执行发现与最低版本 | `cmake_discovery.py` | 根 `build.cmd` 定位 `cmake`；根 `CMakeLists.txt`、`HuayanBuild.cmake` 与 `HuayanDoctor.cmake` 统一最低 3.22 | 脚本 + CMake 原生；#2200 用原生回归测试防止最低版本重新抬高 |
 | B8 | Ninja 发现 | `ninja.py` | preset `"generator": "Ninja"` + doctor `find_program(NINJA)` | CMake 原生 |
 | B9 | ccache 探测 | `orchestrator._detect_ccache` | `HuayanDoctor.cmake` `find_program(CCACHE)` → `CMAKE_<LANG>_COMPILER_LAUNCHER` | 可选，缺失即跳过（不再是硬依赖） |
 | B10 | 本地覆盖 `.huayan/build.local.json` | `local_override.py` | `CMakeUserPresets.json`（CMake 官方本地覆盖机制） | 用官方机制替代私有 JSON |
@@ -59,7 +64,7 @@
 | C3 | Scope → 特性开关 | `config.py` features → `-D` 注入 | `cmake/HuayanOptions.cmake: huayan_apply_scope()` | 已存在，保持 |
 | C4 | Scope → Qt 用途 | `scopes/*.json` qtUsage | `huayan_scope_qt_usage()` | 已存在，保持 |
 | C5 | Scope target 存在性校验 | Python 侧比对 | `huayan_verify_scope_targets()`（生成期 `FATAL_ERROR`） | 已存在，接入 verify |
-| C6 | 五 Scope 的 preset 表达 | recipe + `-DHUAYAN_SCOPE=` | `cmake/presets/scopes.json` × `platforms.json` | Presets `inherits` 组合 |
+| C6 | 六 Scope 的 preset 表达 | recipe + `-DHUAYAN_SCOPE=` | 根 `CMakePresets.json` 中 `hy-scope-*` hidden preset，与 `hy-plat-*` / `hy-cfg-*` / `hy-base` 组合 | schema v3 `inherits` 组合；#2200 删除 `cmake/presets/` v6 分片 |
 | C7 | `CMakeUserPresets.json` 生成 | `preset.py: generate_preset/write_preset/remove_preset` | 取消生成，改为版本库内 `CMakePresets.json` | 删除生成器 |
 
 ## D. 配置 / 构建 / 测试
@@ -100,7 +105,7 @@
    构建链不调用它，反而避免了在 `build.cmd` 中重新引入 Python 依赖。
 
 因此该门禁由 CI 的**文档治理作业**执行（见 G 段），与构建作业解耦。
-当前状态：历史 #1194 验收曾记录该检查通过；当前结果以当前 PR/CI 验证证据为准。
+当前状态：历史 #1194 验收曾记录该检查通过；当前结果以当前 PR 的独立验证证据为准。
 
 ## E. 安装与发布链
 
@@ -110,7 +115,7 @@
 | E2 | Qt 部署（windeployqt） | Python 调用 | `cmake/package/QtDeploy.cmake: huayan_deploy_qt_app` | 已存在，保持 |
 | E3 | install-smoke（安装树可运行性） | `_stage_install_smoke` | `cmake/scripts/HuayanSmoke.cmake` INSTALL 模式 | CMake Script Mode，注册为 CTest |
 | E4 | install 树洁净检查（无开发期路径泄漏） | `_verify_install_tree_clean` + `_scan_for_dev_paths` | `HuayanSmoke.cmake` CLEAN_TREE 模式 | `file(GLOB_RECURSE)` + `file(STRINGS)` 扫描 |
-| E5 | package（CPack） | `_run_package` / `_stage_package` | `cpack --preset <p>` / `cmake/package/Packaging.cmake` | CPack Presets |
+| E5 | package（CPack） | `_run_package` / `_stage_package` | `HuayanBuild.cmake: huayan_stage_package()` 调 `cpack -C <config> -B build/artifacts`，CPack 规则在 `cmake/package/Packaging.cmake` | CPack 原生命令；不依赖 `packagePresets` |
 | E6 | package-smoke（解包后可运行） | `_stage_package_smoke` + `_unpack` | `HuayanSmoke.cmake` PACKAGE 模式（`file(ARCHIVE_EXTRACT)`） | CMake 原生解包 |
 | E7 | 干净目录 smoke | `_stage_package_smoke` 中临时目录 | `HuayanSmoke.cmake` 独立临时目录 | 同上 |
 | E8 | manifest 生成 | `report.py: write_install_report/write_release_report` | `cmake/scripts/HuayanReport.cmake` MANIFEST 模式 | `string(JSON SET)` 组装 |
@@ -124,20 +129,20 @@
 
 | # | 旧能力 | 旧实现位置 | 新实现位置 | 迁移方式 |
 |---|---|---|---|---|
-| F1 | recipe 定义（dev/verify/ci-*/release/nightly） | `build-system.json: recipes` | 收敛为「动作 × Scope × 平台 × 配置」四维组合，不再有 recipe 这层命名实体；`CMakePresets.json` 的 9 个 `workflowPresets`（`<platform>-dev/verify/release`）提供纯 CMake 侧的等价捷径 | 取消 recipe 命名空间 + CMake Workflow Presets |
+| F1 | recipe 定义（dev/verify/ci-*/release/nightly） | `build-system.json: recipes` | 收敛为「动作 × Scope × 平台 × 配置」四维；platform/config/scope 由 schema v3 `CMakePresets.json` 表达，动作唯一由 `HuayanBuild.cmake` 表达 | 取消 recipe 命名空间，不再使用 `workflowPresets` 形成第二编排层 |
 | F2 | pipeline 阶段列表 | `tools/build/config/pipelines/*.json` | `HuayanBuild.cmake` 的动作分派分支（见 A3/A4/A5） | 阶段列表进代码，不再是可配置 JSON |
 
-### 说明 F1/F2：workflow preset 不等于完整流水线
+### 说明 F1/F2：Preset 不承担完整流水线编排
 
-`cmake --workflow --preset <platform>-release` 只能表达 configure / build / test /
-package 四类步骤——这是 CMake Workflow Presets 规范本身的限制。install、
-install-smoke、license 归档、SBOM、SHA256 校验和、报告落盘都无法写进 workflow preset。
+#2200 后的 `CMakePresets.json` 使用 CMake 3.22 可消费的 schema v3，只保留 configure、build、test preset；
+不再定义 `workflowPresets` 或 `packagePresets`。因此 `dev` / `verify` / `release` 的阶段顺序没有第二份
+Preset 事实源，完整构建与发布链的唯一编排位置始终是 `HuayanBuild.cmake` 的动作分派。
 
-因此**完整发布链的唯一事实源是 `HuayanBuild.cmake` 的动作分派**，workflow preset 只是
-给纯 CMake 用户（IDE、不想经过入口脚本的场景）提供的编译+测试捷径。发布必须走
-根 `build.cmd release`；Windows 使用 `build.cmd release`，Linux/macOS 使用同一文件
-`./build.cmd release`。不能用 `cmake --workflow` 代替，否则产出的包没有经过
-install-smoke、也没有 SBOM 与校验和。
+直接 `cmake --preset` / `cmake --build --preset` / `ctest --preset` 只用于 IDE 集成与底层问题定位，
+不能替代完整 `dev` / `verify` / `release`。发布必须走根 `build.cmd release`；Windows 使用
+`build.cmd release`，Linux/macOS 使用同一文件 `./build.cmd release`。CPack 由
+`HuayanBuild.cmake` 在 release 阶段直接调用，确保 install-smoke、SBOM、许可证与校验和仍处于同一链路。
+
 | F3 | failFast | `pipelines/*.json: failFast` | `build.cmd` 内 Batch `if errorlevel` / POSIX `set -e` | 脚本原生 |
 | F4 | 阶段状态追踪与耗时 | `stages.py` | `HuayanReport.cmake` 累积 + CTest 输出 | 简化：CTest 已提供用例级耗时 |
 | F5 | 错误码体系（BuildErrorCode） | `errors.py` | 入口脚本退出码 + `message(FATAL_ERROR)` 前缀约定 | 收敛为「非 0 即失败 + 明确错误文案」 |
@@ -187,7 +192,7 @@ install-smoke、也没有 SBOM 与校验和。
 | 能力 | 结论 |
 |---|---|
 | `local_override.py`（`.huayan/build.local.json`） | 降级为 CMake 官方 `CMakeUserPresets.json`，语义等价但文件格式变更 |
-| `stages.py` 细粒度阶段耗时 | 降级为 workflow 步骤级 + CTest 用例级耗时 |
+| `stages.py` 细粒度阶段耗时 | 降级为 `HuayanBuild.cmake` 动作阶段状态 + CTest 用例级耗时 |
 | `errors.py` 结构化错误码 | 降级为退出码 + 文案约定，不再输出机器可读错误码 |
 | `schema.py` JSON schema 校验 | 取消（私有配置 JSON 已删除，无校验对象） |
 | vswhere 精确 MSVC 实例选择 | 交由 CMake 生成器 / `vcvarsall` 环境，preset 可显式指定 `toolset` |
