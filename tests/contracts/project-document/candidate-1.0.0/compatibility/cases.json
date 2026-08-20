@@ -40,7 +40,6 @@
       "currentVersion": "1.0.0",
       "candidateVersion": "3.0.0",
       "scenario": "no explicit freeze-ratified rule/evidence for 1.0.0 against 3.0.0",
-      "expectedOutcome": "BREAKING",
       "assessmentState": "UNRESOLVED"
     },
     {
@@ -58,7 +57,6 @@
       "currentVersion": "1.0.0",
       "candidateVersion": "1.2.0",
       "scenario": "auto MIGRATION_REQUIRED presumed without freeze-ratified rule",
-      "expectedOutcome": "MIGRATION_REQUIRED",
       "assessmentState": "UNRESOLVED"
     }
   ]
