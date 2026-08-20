@@ -127,7 +127,7 @@ jobs:
       - name: Run unified nightly pipeline (full-platform / Linux)
         if: runner.os == 'Linux'
         shell: bash
-        run: ./build.sh release --scope full-platform --platform ${{ matrix.platform }} --config Release --verbose
+        run: ./build.cmd release --scope full-platform --platform ${{ matrix.platform }} --config Release --verbose
 
       - name: Run unified nightly pipeline (full-platform / Windows)
         if: runner.os == 'Windows'
