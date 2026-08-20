@@ -6,7 +6,7 @@
 # 复现 #1200 P1-1 的路径推导：从 Qt6_DIR=<kit>/lib/cmake/Qt6 反推 QT_KIT_ROOT
 # （上三级）、QT_INSTALL_ROOT（再上两级），再在 <install>/Tools 下唯一命中
 # g++.exe/gcc.exe 所在的 bin。用合成目录树验证推导公式与唯一性判定。
-cmake_minimum_required(VERSION 3.25)
+cmake_minimum_required(VERSION 3.22)
 
 if(NOT DEFINED HUAYAN_ROOT)
     message(FATAL_ERROR "需提供 -DHUAYAN_ROOT=<仓库根>")

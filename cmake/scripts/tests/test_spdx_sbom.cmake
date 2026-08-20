@@ -5,7 +5,7 @@
 #
 # 校验：spdxVersion / dataLicense / SPDXID / packages 数量 = 锁依赖数+1 /
 #       所有 SPDXID 唯一 / 每个依赖均有 DEPENDS_ON / 存在 DESCRIBES / JSON 可解析。
-cmake_minimum_required(VERSION 3.25)
+cmake_minimum_required(VERSION 3.22)
 
 if(NOT DEFINED HUAYAN_ROOT)
     message(FATAL_ERROR "需提供 -DHUAYAN_ROOT=<仓库根>")
