@@ -9,7 +9,7 @@
 #   - Git mode=100755，首行 LF shebang；
 #   - 根 build.sh 不得重新出现；
 #   - current 构建文档、workflow 与任务模板不得重新把 build.sh 当作现行入口。
-cmake_minimum_required(VERSION 3.25)
+cmake_minimum_required(VERSION 3.22)
 
 if(NOT DEFINED HUAYAN_ROOT)
     message(FATAL_ERROR "需提供 -DHUAYAN_ROOT=<仓库根>")
