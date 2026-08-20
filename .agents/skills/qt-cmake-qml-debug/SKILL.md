@@ -50,9 +50,9 @@ description: Troubleshoot Huayan Qt, QML and CMake failures without becoming a p
    - 不改变产品流程、架构边界、技术栈或默认构建方法。
 
 2. **使用统一入口复现**
-   - 先运行当前平台对应的统一入口：
+   - 先运行根 `build.cmd` 统一入口：
      - Windows：`build.cmd doctor --scope <scope>`，必要时 `build.cmd dev --scope <scope>`；
-     - Linux/macOS：`./build.sh doctor --scope <scope>`，必要时 `./build.sh dev --scope <scope>`；
+     - Linux/macOS：`./build.cmd doctor --scope <scope>`，必要时 `./build.cmd dev --scope <scope>`；
    - 使用 Issue/Registry 指定的实际 Scope；
    - 记录工具链解析、preset、构建目录、target 和失败阶段。
 
