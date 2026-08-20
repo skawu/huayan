@@ -41,13 +41,55 @@ set "HY_VERBOSE=OFF"
 :parse_args
 if "%~1"=="" goto parse_done
 set "HY_ARG=%~1"
-if /i "%HY_ARG%"=="--scope"     ( set "HY_SCOPE=%~2"     & shift & shift & goto parse_args )
-if /i "%HY_ARG%"=="--config"    ( set "HY_CONFIG=%~2"    & shift & shift & goto parse_args )
-if /i "%HY_ARG%"=="--platform"  ( set "HY_PLATFORM=%~2"  & shift & shift & goto parse_args )
-if /i "%HY_ARG%"=="--preset"    ( set "HY_PRESET=%~2"    & shift & shift & goto parse_args )
-if /i "%HY_ARG%"=="--qt-prefix" ( set "HY_QT_PREFIX=%~2" & shift & shift & goto parse_args )
-if /i "%HY_ARG%"=="--jobs"      ( set "HY_JOBS=%~2"      & shift & shift & goto parse_args )
-if /i "%HY_ARG%"=="--verbose"   ( set "HY_VERBOSE=ON"    & shift & goto parse_args )
+if /i "%HY_ARG%"=="--scope" (
+    call :need_value "%HY_ARG%" "%~2"
+    if errorlevel 1 endlocal & exit /b 2
+    set "HY_SCOPE=%~2"
+    shift
+    shift
+    goto parse_args
+)
+if /i "%HY_ARG%"=="--config" (
+    call :need_value "%HY_ARG%" "%~2"
+    if errorlevel 1 endlocal & exit /b 2
+    set "HY_CONFIG=%~2"
+    shift
+    shift
+    goto parse_args
+)
+if /i "%HY_ARG%"=="--platform" (
+    call :need_value "%HY_ARG%" "%~2"
+    if errorlevel 1 endlocal & exit /b 2
+    set "HY_PLATFORM=%~2"
+    shift
+    shift
+    goto parse_args
+)
+if /i "%HY_ARG%"=="--preset" (
+    call :need_value "%HY_ARG%" "%~2"
+    if errorlevel 1 endlocal & exit /b 2
+    set "HY_PRESET=%~2"
+    shift
+    shift
+    goto parse_args
+)
+if /i "%HY_ARG%"=="--qt-prefix" (
+    call :need_value "%HY_ARG%" "%~2"
+    if errorlevel 1 endlocal & exit /b 2
+    set "HY_QT_PREFIX=%~2"
+    shift
+    shift
+    goto parse_args
+)
+if /i "%HY_ARG%"=="--jobs" (
+    call :need_value "%HY_ARG%" "%~2"
+    if errorlevel 1 endlocal & exit /b 2
+    set "HY_JOBS=%~2"
+    shift
+    shift
+    goto parse_args
+)
+if /i "%HY_ARG%"=="--verbose" ( set "HY_VERBOSE=ON" & shift & goto parse_args )
 echo [FAIL] 未知选项: %HY_ARG%
 echo.
 call :usage
@@ -94,6 +136,12 @@ if "%HY_VERBOSE%"=="ON" (
 "%HY_CMAKE%" -DHUAYAN_ACTION=%HY_ACTION% -DHUAYAN_ROOT="%HY_ROOT%" -DHUAYAN_VERBOSE=%HY_VERBOSE% %HY_SCOPE_ARG% %HY_CONFIG_ARG% %HY_PLATFORM_ARG% %HY_PRESET_ARG% %HY_QT_ARG% %HY_JOBS_ARG% -P "%HY_SCRIPT%"
 set "HY_RC=%ERRORLEVEL%"
 endlocal & exit /b %HY_RC%
+:need_value
+if "%~2"=="" (
+    echo [FAIL] 选项 %~1 缺少取值
+    exit /b 1
+)
+exit /b 0
 :usage
 echo Huayan 统一构建入口
 echo.
