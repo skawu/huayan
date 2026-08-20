@@ -1,71 +1,65 @@
 {
-  "description": "Schema version compatibility assessment cases (test-only candidate). expectedOutcome is one of the 4-level outcome set {COMPATIBLE, COMPATIBLE_WITH_NOTES, DEPRECATED, INCOMPATIBLE}. UNRESOLVED is not a compatibility outcome; it is an explicit fail-closed assessment state recorded under assessmentState when no freeze-ratified rule applies.",
+  "description": "Schema version compatibility assessment oracle (test-only candidate). expectedOutcome is one of the WBS-05 §8 frozen four-level set {COMPATIBLE, MIGRATION_REQUIRED, BREAKING, UNSUPPORTED}. D7 UNRESOLVED is an assessment state, NOT a fifth outcome; it is recorded under assessmentState when no freeze-ratified rule/evidence applies. No fake-filling of an outcome.",
+  "outcomes": ["COMPATIBLE", "MIGRATION_REQUIRED", "BREAKING", "UNSUPPORTED"],
   "cases": [
     {
       "caseId": "compat-001",
-      "title": "Same version (current 1.0.0 vs candidate 1.0.0)",
+      "title": "Exact supported source→write version",
       "currentVersion": "1.0.0",
       "candidateVersion": "1.0.0",
-      "scenario": "identical canonical 1.0.0",
+      "scenario": "identical canonical 1.0.0, explicit supported source→write",
       "expectedOutcome": "COMPATIBLE"
     },
     {
       "caseId": "compat-002",
-      "title": "Backward-incompatible PATCH within same MAJOR.MINOR",
+      "title": "Explicit supported migration path",
       "currentVersion": "1.0.0",
-      "candidateVersion": "1.0.1",
-      "scenario": "PATCH must not break controlled contract; behavior within minor",
-      "expectedOutcome": "COMPATIBLE_WITH_NOTES"
+      "candidateVersion": "1.1.0",
+      "scenario": "freeze-ratified migration path exists between versions",
+      "expectedOutcome": "MIGRATION_REQUIRED"
     },
     {
       "caseId": "compat-003",
-      "title": "Pre-canonical legacy document (0.x) vs canonical 1.0.0",
-      "currentVersion": "0.9.0",
-      "candidateVersion": "1.0.0",
-      "scenario": "legacy precanonical document loaded against canonical 1.0.0",
-      "expectedOutcome": "DEPRECATED"
+      "title": "Known semantics cannot be preserved",
+      "currentVersion": "1.0.0",
+      "candidateVersion": "2.0.0",
+      "scenario": "forward MAJOR removes/renames semantics with no compatible mapping",
+      "expectedOutcome": "BREAKING"
     },
     {
       "caseId": "compat-004",
-      "title": "MAJOR bump 2.0.0 vs 1.0.0 (no migration path ratified)",
+      "title": "No supported reader/migrator/support policy",
       "currentVersion": "1.0.0",
-      "candidateVersion": "2.0.0",
-      "scenario": "forward MAJOR with no freeze-ratified migration",
-      "expectedOutcome": "INCOMPATIBLE"
+      "candidateVersion": "9.0.0",
+      "scenario": "no supported reader, migrator, or support policy for target",
+      "expectedOutcome": "UNSUPPORTED"
     },
     {
       "caseId": "compat-005",
-      "title": "Ambiguous cross-MAJOR without ratified rule",
+      "title": "Evidence/rule insufficient (cross-MAJOR)",
       "currentVersion": "1.0.0",
       "candidateVersion": "3.0.0",
-      "scenario": "no explicit freeze-ratified rule for 1.0.0 against 3.0.0",
-      "expectedOutcome": "INCOMPATIBLE",
+      "scenario": "no explicit freeze-ratified rule/evidence for 1.0.0 against 3.0.0",
+      "expectedOutcome": "BREAKING",
       "assessmentState": "UNRESOLVED"
     },
     {
       "caseId": "compat-006",
-      "title": "MINOR forward extension 1.1.0 vs 1.0.0",
-      "currentVersion": "1.0.0",
-      "candidateVersion": "1.1.0",
-      "scenario": "additive MINOR, no breaking change",
-      "expectedOutcome": "COMPATIBLE_WITH_NOTES"
+      "title": "Newer unsupported source writable-open = false",
+      "currentVersion": "2.0.0",
+      "candidateVersion": "1.0.0",
+      "scenario": "newer source loaded into older writer; writable-open must be denied",
+      "expectedOutcome": "UNSUPPORTED",
+      "writableOpen": false
     },
     {
       "caseId": "compat-007",
-      "title": "Same MAJOR auto-migration assumed without explicit rule",
+      "title": "Same-MAJOR without explicit rule must not auto-pass",
       "currentVersion": "1.0.0",
       "candidateVersion": "1.2.0",
-      "scenario": "auto MIGRATION_REQUIRED presumed by consumer without freeze-ratified rule",
-      "expectedOutcome": "COMPATIBLE_WITH_NOTES",
+      "scenario": "auto MIGRATION_REQUIRED presumed without freeze-ratified rule",
+      "expectedOutcome": "MIGRATION_REQUIRED",
       "assessmentState": "UNRESOLVED"
-    },
-    {
-      "caseId": "compat-008",
-      "title": "Backward load of newer MINOR 1.0.0 vs older 1.0.0 baseline",
-      "currentVersion": "1.0.0",
-      "candidateVersion": "1.0.0",
-      "scenario": "duplicate baseline, idempotent",
-      "expectedOutcome": "COMPATIBLE"
     }
   ]
 }

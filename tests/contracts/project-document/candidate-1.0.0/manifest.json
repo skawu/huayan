@@ -36,16 +36,16 @@
       "path": "valid/references-resources.json",
       "kind": "valid",
       "checkLayer": "semantic",
-      "expected": "persistence-valid; INTRA_PROJECT+EXTERNAL; REQUIRED+OPTIONAL; external only in root references; project-owned only in content.resources; digest/integrity present; no path/locator identity; no implicit latest",
-      "authorityRefs": ["WBS-03 ReferenceSpec/root references/content.resources/integrity/no-latest"],
-      "notes": "two scopes + two requiredness"
+      "expected": "persistence-valid; root references EXTERNAL only (REQUIRED+OPTIONAL); project-owned resource only in content.resources; digest/integrity present; no path/locator identity; no implicit latest",
+      "authorityRefs": ["WBS-03 ReferenceSpec/root references EXTERNAL-only/content.resources/integrity/no-latest"],
+      "notes": "root references only EXTERNAL per clarification 5355373290 #3; INTRA_PROJECT coverage expressed in owning content domain semantic oracle (not root references)"
     },
     {
       "id": "valid-draft-unresolved",
       "path": "valid/draft-unresolved.json",
       "kind": "valid",
       "checkLayer": "gate",
-      "expected": "persistence-valid; Effective/Release-blocked due to unresolved OPTIONAL reference",
+      "expected": "persistence-valid; Effective/Release-blocked due to unresolved REQUIRED reference (true blocker)",
       "authorityRefs": ["WBS-03 required-vs-optional", "WBS-05 §12 Effective/Release Gate"],
       "notes": "Draft does not force Effective completeness"
     },

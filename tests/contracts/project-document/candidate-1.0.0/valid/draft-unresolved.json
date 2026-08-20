@@ -18,8 +18,8 @@
       "scope": "EXTERNAL",
       "requirement": "REQUIRED",
       "targetKind": "assetPackage",
-      "target": "ext-fictional-unresolved-0001",
-      "requiredVersion": "1.0.0",
+      "targetIdentity": "ext-fictional-unresolved-0001",
+      "versionRequirement": "1.0.0",
       "dependencyRef": "dep-fictional-unresolved-0001",
       "integrity": {"algorithm": "SHA-256", "value": "0000000000000000000000000000000000000000000000000000000000000000"}
     }

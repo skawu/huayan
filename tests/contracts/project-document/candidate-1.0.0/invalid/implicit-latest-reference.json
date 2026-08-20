@@ -17,8 +17,8 @@
       "scope": "EXTERNAL",
       "requirement": "REQUIRED",
       "targetKind": "assetPackage",
-      "target": "ext-fictional-latest-0001",
-      "requiredVersion": "latest",
+      "targetIdentity": "ext-fictional-latest-0001",
+      "versionRequirement": "latest",
       "dependencyRef": "dep-fictional-latest-0001"
     }
   ],

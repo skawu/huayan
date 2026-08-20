@@ -17,8 +17,8 @@
       "scope": "EXTERNAL",
       "requirement": "REQUIRED",
       "targetKind": "assetPackage",
-      "target": "ext-fictional-shadow-0001",
-      "requiredVersion": "2.0.0",
+      "targetIdentity": "ext-fictional-shadow-0001",
+      "versionRequirement": "2.0.0",
       "dependencyRef": "dep-fictional-shadow-0001",
       "integrity": {"algorithm": "SHA-256", "value": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"}
     }
@@ -27,12 +27,12 @@
     "resources": {
       "assets": [
         {
-          "ref": "ext-fictional-shadow-0001",
+          "identity": "ext-fictional-shadow-0001",
           "kind": "package",
           "mediaType": "application/zip",
           "sizeBytes": 2048,
           "digest": {"algorithm": "SHA-256", "value": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"},
-          "locatorHint": "vendor/shadow-copy.zip"
+          "packageLocator": "vendor/shadow-copy.zip"
         }
       ]
     }
