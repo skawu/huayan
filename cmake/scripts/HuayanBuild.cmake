@@ -15,13 +15,13 @@
 #   HUAYAN_JOBS       并行任务数
 #   HUAYAN_VERBOSE    ON | OFF
 
-cmake_minimum_required(VERSION 3.25)
+cmake_minimum_required(VERSION 3.22)
 
 # ── 0. 前置校验 ─────────────────────────────────────────────────────────────
-if(CMAKE_VERSION VERSION_LESS "3.25")
+if(CMAKE_VERSION VERSION_LESS "3.22")
     message(FATAL_ERROR
-        "[FAIL] 需要 CMake 3.25 或更高版本（当前 ${CMAKE_VERSION}）。\n"
-        "       CMakePresets v6（workflowPresets）与 cpack --preset 依赖该版本。")
+        "[FAIL] 需要 CMake 3.22 或更高版本（当前 ${CMAKE_VERSION}）。\n"
+        "       Huayan 最低 Linux 开发环境基线为 Ubuntu 22.04 LTS / CMake 3.22。")
 endif()
 
 if(NOT DEFINED HUAYAN_ROOT)
