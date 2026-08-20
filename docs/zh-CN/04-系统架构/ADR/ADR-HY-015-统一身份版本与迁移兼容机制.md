@@ -6,8 +6,8 @@ document_type: architecture-decision-record
 source_role: canonical
 normative_level: normative
 generation_mode: manual
-lifecycle_code: in-review
-lifecycle: 评审中
+lifecycle_code: effective
+lifecycle: 已生效
 implementation_scope: current-and-target
 document_revision: "0.1"
 product_baseline: V0.0.0.0
@@ -16,8 +16,8 @@ reviewers:
   - software-design-owner
   - qa-owner
 approver: project-owner
-approved_on: null
-effective_on: null
+approved_on: 2026-08-20
+effective_on: 2026-08-20
 last_reviewed: 2026-08-20
 review_due: null
 classification: internal
@@ -48,16 +48,16 @@ generated_from: TD04-WBS03-05-VERSION-MIGRATION-COMPATIBILITY
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| ADR-HY-015 | 0.1 | 评审中 | V0.0.0.0 |
+| ADR-HY-015 | 0.1 | 已生效 | V0.0.0.0 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 架构负责人 | 项目负责人 | 待批准 | 2026-08-20 |
+| 架构负责人 | 项目负责人 | 2026-08-20 | 2026-08-20 |
 <!-- DOC-CONTROL:END -->
 
 ## 状态
 
-本 ADR 当前为 **评审中（in-review）**。ADR-HY-015 编号已按 ADR 注册流程由 #1315 责任 Issue 保留；在项目负责人批准并完成 `active/effective` 登记前，本 ADR **不是当前已生效架构约束**。
+本 ADR 已于 **2026-08-20** 经项目负责人 Owner Gate 批准并正式生效。ADR-HY-015 即日起构成 Huayan 当前架构约束；其字段级/接口级细节继续由 TD-04 WBS-01~05 正式成果承担，ProjectDocument schema-specific 规则继续由 TD-03 唯一拥有。
 
 ## 目的
 
@@ -309,4 +309,4 @@ kind = EXACT | RANGE
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
-| 0.1 | 2026-08-20 | 基于 TD-04 WBS-01~05 已冻结设计形成 ADR 草案；补齐 Parent #1315 明列的稳定引用/临时编辑引用架构分层，不改变已冻结 CanonicalId/Version/Migration/Compatibility 语义 | 架构负责人 | 待项目负责人批准 |
+| 0.1 | 2026-08-20 | 基于 TD-04 WBS-01~05 已冻结设计形成 ADR；补齐 Parent #1315 明列的稳定引用/临时编辑引用架构分层，不改变已冻结 CanonicalId/Version/Migration/Compatibility 语义 | 架构负责人 | 项目负责人 |
