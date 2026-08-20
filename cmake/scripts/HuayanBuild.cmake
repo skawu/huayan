@@ -560,8 +560,8 @@ elseif(HUAYAN_ACTION STREQUAL "verify")
     # （submodule 必须存在且停在锁定提交）只在 CI 上把关，本地 verify 通过
     # 不代表 CI 会通过，开发者要到推上去才发现依赖漂移。
     #
-    # 新体系只保留一条 verify，并入 dependency 阶段，使其成为旧 ci 的超集：
-    # 本地跑通即 CI 跑通，CI 也不再需要独立的 ci 动作。
+    # 新体系只保留一条 verify，并入 dependency 阶段，使其成为旧 ci 的超集；
+    # 本地与 CI 消费相同动作语义，但各运行环境的 PASS/FAIL 必须分别取证。
     # （dev 仍不做依赖校验，它是快速内环。）
     huayan_stage_environment()
     huayan_stage_dependency()
