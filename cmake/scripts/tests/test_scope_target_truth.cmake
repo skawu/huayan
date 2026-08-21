@@ -9,7 +9,7 @@
 #   - desktop-core / full-platform 含二者；
 #   - backend-local / gateway-dev 不含二者；
 #   - 所有产品都在 HUAYAN_PRODUCT_TARGETS_<p> 中声明了非空 target 映射。
-cmake_minimum_required(VERSION 3.25)
+cmake_minimum_required(VERSION 3.22)
 
 if(NOT DEFINED HUAYAN_ROOT)
     message(FATAL_ERROR "需提供 -DHUAYAN_ROOT=<仓库根>")
