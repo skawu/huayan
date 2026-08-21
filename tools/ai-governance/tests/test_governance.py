@@ -614,10 +614,6 @@ class GovernanceTests(unittest.TestCase):
         self.assertNotIn("Copy-Item", ps1_text)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 def _code_review_skill_text(repo_root: Path) -> str:
     return (repo_root / ".agents" / "skills" / "code-review" / "SKILL.md").read_text(
         encoding="utf-8"
