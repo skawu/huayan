@@ -5,7 +5,8 @@ rem ============================================================================
 rem Huayan 统一构建入口（Windows Batch / POSIX Shell）
 rem
 rem 唯一公开入口与构建链： build.cmd -> CMake Script Mode -> CMakePresets -> CMake/CTest/CPack
-rem 本入口不依赖 Python、PowerShell 或任何第三方包管理器。
+rem 默认 Development Kit 以 Qt SDK Root 为工具分发锚点，优先复用 Tools/CMake/Ninja；
+rem 系统工具保持 fallback，最低兼容基线仍为 Ubuntu 22.04 / CMake 3.22。
 rem ============================================================================
 
 setlocal EnableExtensions EnableDelayedExpansion
@@ -92,8 +93,36 @@ endlocal & exit /b 2
 echo [FAIL] 选项 %HY_ARG% 缺少取值
 endlocal & exit /b 2
 :parse_done
+
+rem ── Development Kit bootstrap：先解析 Qt SDK Root，再选择 CMake/Ninja ─────
+set "HY_QT_SDK_ROOT="
+if defined HY_QT_PREFIX call :qt_sdk_root_from_kit "%HY_QT_PREFIX%"
+if not defined HY_QT_SDK_ROOT if defined QTDIR call :qt_sdk_root_from_kit "%QTDIR%"
+if not defined HY_QT_SDK_ROOT if defined Qt6_DIR call :qt_sdk_root_from_qt6_dir "%Qt6_DIR%"
+if not defined HY_QT_SDK_ROOT if exist "%SystemDrive%\Qt\Tools" set "HY_QT_SDK_ROOT=%SystemDrive%\Qt"
+if not defined HY_QT_SDK_ROOT if defined USERPROFILE if exist "%USERPROFILE%\Qt\Tools" set "HY_QT_SDK_ROOT=%USERPROFILE%\Qt"
+
 set "HY_CMAKE="
-where cmake >nul 2>nul && set "HY_CMAKE=cmake"
+set "HY_CMAKE_SOURCE="
+if defined HUAYAN_CMAKE (
+    if exist "%HUAYAN_CMAKE%" (
+        set "HY_CMAKE=%HUAYAN_CMAKE%"
+        set "HY_CMAKE_SOURCE=explicit"
+    ) else (
+        echo [FAIL] HUAYAN_CMAKE 指定的 CMake 不存在: %HUAYAN_CMAKE%
+        endlocal & exit /b 3
+    )
+)
+if not defined HY_CMAKE if defined HY_QT_SDK_ROOT if exist "%HY_QT_SDK_ROOT%\Tools\CMake\bin\cmake.exe" (
+    set "HY_CMAKE=%HY_QT_SDK_ROOT%\Tools\CMake\bin\cmake.exe"
+    set "HY_CMAKE_SOURCE=Qt SDK"
+)
+if not defined HY_CMAKE (
+    for /f "delims=" %%I in ('where cmake 2^>nul') do if not defined HY_CMAKE (
+        set "HY_CMAKE=%%I"
+        set "HY_CMAKE_SOURCE=PATH/System"
+    )
+)
 if not defined HY_CMAKE (
     for %%P in (
         "%ProgramFiles%\CMake\bin\cmake.exe"
@@ -103,13 +132,43 @@ if not defined HY_CMAKE (
         "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe"
         "%ProgramFiles%\Microsoft Visual Studio\2022\BuildTools\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe"
     ) do (
-        if not defined HY_CMAKE if exist %%P set "HY_CMAKE=%%~P"
+        if not defined HY_CMAKE if exist %%P (
+            set "HY_CMAKE=%%~P"
+            set "HY_CMAKE_SOURCE=System fallback"
+        )
     )
 )
 if not defined HY_CMAKE (
-    echo [FAIL] 未找到 cmake。请安装 CMake 3.22 或更高版本并加入 PATH。
+    echo [FAIL] 未找到 CMake。优先检查 Qt SDK Tools/CMake；fallback 最低要求 CMake 3.22。
     endlocal & exit /b 3
 )
+
+set "HY_NINJA="
+set "HY_NINJA_SOURCE="
+if defined HUAYAN_NINJA (
+    if exist "%HUAYAN_NINJA%" (
+        set "HY_NINJA=%HUAYAN_NINJA%"
+        set "HY_NINJA_SOURCE=explicit"
+    ) else (
+        echo [FAIL] HUAYAN_NINJA 指定的 Ninja 不存在: %HUAYAN_NINJA%
+        endlocal & exit /b 3
+    )
+)
+if not defined HY_NINJA if defined HY_QT_SDK_ROOT if exist "%HY_QT_SDK_ROOT%\Tools\Ninja\ninja.exe" (
+    set "HY_NINJA=%HY_QT_SDK_ROOT%\Tools\Ninja\ninja.exe"
+    set "HY_NINJA_SOURCE=Qt SDK"
+)
+if not defined HY_NINJA (
+    for /f "delims=" %%I in ('where ninja 2^>nul') do if not defined HY_NINJA (
+        set "HY_NINJA=%%I"
+        set "HY_NINJA_SOURCE=PATH/System"
+    )
+)
+if defined HY_NINJA (
+    for %%I in ("%HY_NINJA%") do set "HY_NINJA_DIR=%%~dpI"
+    set "PATH=!HY_NINJA_DIR!;!PATH!"
+)
+
 set "HY_SCRIPT=%HY_ROOT%\cmake\scripts\HuayanBuild.cmake"
 if not exist "%HY_SCRIPT%" (
     echo [FAIL] 缺少构建脚本: %HY_SCRIPT%
@@ -127,19 +186,41 @@ set "HY_PLATFORM_ARG="
 if defined HY_PLATFORM set "HY_PLATFORM_ARG=-D"HUAYAN_PLATFORM=%HY_PLATFORM%""
 set "HY_JOBS_ARG="
 if defined HY_JOBS set "HY_JOBS_ARG=-D"HUAYAN_JOBS=%HY_JOBS%""
+set "HY_SDK_ROOT_ARG="
+if defined HY_QT_SDK_ROOT set "HY_SDK_ROOT_ARG=-D"HUAYAN_QT_SDK_ROOT_HINT=%HY_QT_SDK_ROOT%""
+set "HY_CMAKE_SOURCE_ARG=-D"HUAYAN_CMAKE_SOURCE=%HY_CMAKE_SOURCE%""
+set "HY_NINJA_ARG="
+if defined HY_NINJA set "HY_NINJA_ARG=-D"HUAYAN_NINJA_PATH_HINT=%HY_NINJA%""
+set "HY_NINJA_SOURCE_ARG="
+if defined HY_NINJA_SOURCE set "HY_NINJA_SOURCE_ARG=-D"HUAYAN_NINJA_SOURCE=%HY_NINJA_SOURCE%""
 if "%HY_VERBOSE%"=="ON" (
-    echo [CMD] "%HY_CMAKE%" -DHUAYAN_ACTION=%HY_ACTION% -DHUAYAN_ROOT="%HY_ROOT%" -DHUAYAN_VERBOSE=%HY_VERBOSE% %HY_SCOPE_ARG% %HY_CONFIG_ARG% %HY_PLATFORM_ARG% %HY_PRESET_ARG% %HY_QT_ARG% %HY_JOBS_ARG% -P "%HY_SCRIPT%"
+    echo [CMD] "%HY_CMAKE%" -DHUAYAN_ACTION=%HY_ACTION% -DHUAYAN_ROOT="%HY_ROOT%" -DHUAYAN_VERBOSE=%HY_VERBOSE% %HY_SCOPE_ARG% %HY_CONFIG_ARG% %HY_PLATFORM_ARG% %HY_PRESET_ARG% %HY_QT_ARG% %HY_JOBS_ARG% %HY_SDK_ROOT_ARG% %HY_CMAKE_SOURCE_ARG% %HY_NINJA_ARG% %HY_NINJA_SOURCE_ARG% -P "%HY_SCRIPT%"
 )
-"%HY_CMAKE%" -DHUAYAN_ACTION=%HY_ACTION% -DHUAYAN_ROOT="%HY_ROOT%" -DHUAYAN_VERBOSE=%HY_VERBOSE% %HY_SCOPE_ARG% %HY_CONFIG_ARG% %HY_PLATFORM_ARG% %HY_PRESET_ARG% %HY_QT_ARG% %HY_JOBS_ARG% -P "%HY_SCRIPT%"
+"%HY_CMAKE%" -DHUAYAN_ACTION=%HY_ACTION% -DHUAYAN_ROOT="%HY_ROOT%" -DHUAYAN_VERBOSE=%HY_VERBOSE% %HY_SCOPE_ARG% %HY_CONFIG_ARG% %HY_PLATFORM_ARG% %HY_PRESET_ARG% %HY_QT_ARG% %HY_JOBS_ARG% %HY_SDK_ROOT_ARG% %HY_CMAKE_SOURCE_ARG% %HY_NINJA_ARG% %HY_NINJA_SOURCE_ARG% -P "%HY_SCRIPT%"
 set "HY_RC=%ERRORLEVEL%"
 endlocal & exit /b %HY_RC%
+
+:qt_sdk_root_from_kit
+set "_HY_KIT=%~1"
+if not defined _HY_KIT exit /b 0
+for %%I in ("%_HY_KIT%\..") do set "_HY_VERSION_DIR=%%~fI"
+for %%I in ("!_HY_VERSION_DIR!\..") do set "HY_QT_SDK_ROOT=%%~fI"
+exit /b 0
+
+:qt_sdk_root_from_qt6_dir
+set "_HY_QT6_DIR=%~1"
+if not defined _HY_QT6_DIR exit /b 0
+for %%I in ("%_HY_QT6_DIR%\..\..\..") do set "_HY_QT_KIT=%%~fI"
+call :qt_sdk_root_from_kit "!_HY_QT_KIT!"
+exit /b 0
+
 :usage
 echo Huayan 统一构建入口
 echo.
 echo   build.cmd ^<command^> [options]
 echo.
 echo 命令：
-echo   doctor    环境与工具链体检（Qt Kit / 编译器 / CMake / Ninja / 依赖锁）
+echo   doctor    环境与工具链体检（Qt SDK / Qt Kit / 编译器 / CMake / Ninja / 依赖锁）
 echo   dev       configure + build + 单元测试
 echo   verify    dev + 边界/契约/集成测试 + install + install-smoke
 echo   release   verify + package + 干净目录 smoke + manifest/SBOM/license/SHA-256
@@ -152,9 +233,13 @@ echo                       desktop-core ^| gateway-dev ^| full-platform
 echo   --config ^<name^>     Debug ^| Release
 echo   --platform ^<name^>   win-msvc ^| win-mingw ^| linux-gcc
 echo   --preset ^<name^>     直接指定 CMakePresets 名称
-echo   --qt-prefix ^<path^>  Qt 6.8.3 前缀目录
+echo   --qt-prefix ^<path^>  Qt 6.8.3 Kit 前缀目录
 echo   --jobs ^<n^>          并行编译任务数
 echo   --verbose             输出详细命令
+echo.
+echo 环境覆盖：
+echo   HUAYAN_CMAKE          显式 CMake 可执行文件；优先于 Qt SDK Tools/CMake
+echo   HUAYAN_NINJA          显式 Ninja 可执行文件；优先于 Qt SDK Tools/Ninja
 echo.
 echo 示例：
 echo   build.cmd doctor
@@ -176,7 +261,7 @@ Huayan 统一构建入口
   ./build.cmd <command> [options]
 
 命令：
-  doctor    环境与工具链体检（Qt Kit / 编译器 / CMake / Ninja / 依赖锁）
+  doctor    环境与工具链体检（Qt SDK / Qt Kit / 编译器 / CMake / Ninja / 依赖锁）
   dev       configure + build + 单元测试
   verify    dev + 边界/契约/集成测试 + install + install-smoke
   release   verify + package + 干净目录 smoke + manifest/SBOM/license/SHA-256
@@ -189,9 +274,13 @@ Huayan 统一构建入口
   --config <name>     Debug | Release
   --platform <name>   win-msvc | win-mingw | linux-gcc
   --preset <name>     直接指定 CMakePresets 名称
-  --qt-prefix <path>  Qt 6.8.3 前缀目录
+  --qt-prefix <path>  Qt 6.8.3 Kit 前缀目录
   --jobs <n>          并行编译任务数
   --verbose           输出详细命令
+
+环境覆盖：
+  HUAYAN_CMAKE        显式 CMake 可执行文件；优先于 Qt SDK Tools/CMake
+  HUAYAN_NINJA        显式 Ninja 可执行文件；优先于 Qt SDK Tools/Ninja
 
 示例：
   ./build.cmd doctor
@@ -199,6 +288,18 @@ Huayan 统一构建入口
   ./build.cmd verify --scope full-platform --platform linux-gcc
   ./build.cmd release --scope full-platform --config Release
 EOF_USAGE
+}
+qt_sdk_root_from_kit() {
+    kit=${1%/}
+    [ -n "$kit" ] || return 0
+    version_dir=$(dirname -- "$kit")
+    dirname -- "$version_dir"
+}
+qt_sdk_root_from_qt6_dir() {
+    qt6_dir=${1%/}
+    [ -n "$qt6_dir" ] || return 0
+    kit=$(dirname -- "$(dirname -- "$(dirname -- "$qt6_dir")")")
+    qt_sdk_root_from_kit "$kit"
 }
 HY_ACTION=${1:-help}
 if [ $# -gt 0 ]; then shift; fi
@@ -229,24 +330,81 @@ while [ $# -gt 0 ]; do
         *) echo "[FAIL] 未知选项: $1" >&2; echo "" >&2; usage >&2; exit 2 ;;
     esac
 done
+
+# Development Kit bootstrap：显式覆盖 > Qt SDK Tools > PATH/System fallback。
+HY_QT_SDK_ROOT=
+if [ -n "$HY_QT_PREFIX" ]; then
+    HY_QT_SDK_ROOT=$(qt_sdk_root_from_kit "$HY_QT_PREFIX")
+elif [ -n "${QTDIR:-}" ]; then
+    HY_QT_SDK_ROOT=$(qt_sdk_root_from_kit "$QTDIR")
+elif [ -n "${Qt6_DIR:-}" ]; then
+    HY_QT_SDK_ROOT=$(qt_sdk_root_from_qt6_dir "$Qt6_DIR")
+elif [ -d /opt/Qt/Tools ]; then
+    HY_QT_SDK_ROOT=/opt/Qt
+elif [ -n "${HOME:-}" ] && [ -d "$HOME/Qt/Tools" ]; then
+    HY_QT_SDK_ROOT="$HOME/Qt"
+fi
+
 HY_CMAKE=
-if command -v cmake >/dev/null 2>&1; then HY_CMAKE=cmake; else
+HY_CMAKE_SOURCE=
+if [ -n "${HUAYAN_CMAKE:-}" ]; then
+    if [ ! -x "$HUAYAN_CMAKE" ]; then
+        echo "[FAIL] HUAYAN_CMAKE 指定的 CMake 不存在或不可执行: $HUAYAN_CMAKE" >&2
+        exit 3
+    fi
+    HY_CMAKE=$HUAYAN_CMAKE
+    HY_CMAKE_SOURCE="explicit"
+elif [ -n "$HY_QT_SDK_ROOT" ] && [ -x "$HY_QT_SDK_ROOT/Tools/CMake/bin/cmake" ]; then
+    HY_CMAKE="$HY_QT_SDK_ROOT/Tools/CMake/bin/cmake"
+    HY_CMAKE_SOURCE="Qt SDK"
+elif command -v cmake >/dev/null 2>&1; then
+    HY_CMAKE=$(command -v cmake)
+    HY_CMAKE_SOURCE="PATH/System"
+else
     for candidate in /usr/local/bin/cmake /usr/bin/cmake /opt/cmake/bin/cmake; do
-        if [ -x "$candidate" ]; then HY_CMAKE=$candidate; break; fi
+        if [ -x "$candidate" ]; then HY_CMAKE=$candidate; HY_CMAKE_SOURCE="System fallback"; break; fi
     done
 fi
 if [ -z "$HY_CMAKE" ]; then
-    echo "[FAIL] 未找到 cmake。请安装 CMake 3.22 或更高版本并加入 PATH。" >&2
+    echo "[FAIL] 未找到 CMake。优先检查 Qt SDK Tools/CMake；fallback 最低要求 CMake 3.22。" >&2
     exit 3
 fi
+
+HY_NINJA=
+HY_NINJA_SOURCE=
+if [ -n "${HUAYAN_NINJA:-}" ]; then
+    if [ ! -x "$HUAYAN_NINJA" ]; then
+        echo "[FAIL] HUAYAN_NINJA 指定的 Ninja 不存在或不可执行: $HUAYAN_NINJA" >&2
+        exit 3
+    fi
+    HY_NINJA=$HUAYAN_NINJA
+    HY_NINJA_SOURCE="explicit"
+elif [ -n "$HY_QT_SDK_ROOT" ] && [ -x "$HY_QT_SDK_ROOT/Tools/Ninja/ninja" ]; then
+    HY_NINJA="$HY_QT_SDK_ROOT/Tools/Ninja/ninja"
+    HY_NINJA_SOURCE="Qt SDK"
+elif command -v ninja >/dev/null 2>&1; then
+    HY_NINJA=$(command -v ninja)
+    HY_NINJA_SOURCE="PATH/System"
+elif command -v ninja-build >/dev/null 2>&1; then
+    HY_NINJA=$(command -v ninja-build)
+    HY_NINJA_SOURCE="PATH/System"
+fi
+if [ -n "$HY_NINJA" ]; then
+    PATH="$(dirname -- "$HY_NINJA"):$PATH"
+    export PATH
+fi
+
 HY_SCRIPT="$HY_ROOT/cmake/scripts/HuayanBuild.cmake"
 if [ ! -f "$HY_SCRIPT" ]; then echo "[FAIL] 缺少构建脚本: $HY_SCRIPT" >&2; exit 4; fi
-set -- "-DHUAYAN_ACTION=$HY_ACTION" "-DHUAYAN_ROOT=$HY_ROOT" "-DHUAYAN_VERBOSE=$HY_VERBOSE"
+set -- "-DHUAYAN_ACTION=$HY_ACTION" "-DHUAYAN_ROOT=$HY_ROOT" "-DHUAYAN_VERBOSE=$HY_VERBOSE" "-DHUAYAN_CMAKE_SOURCE=$HY_CMAKE_SOURCE"
 if [ -n "$HY_SCOPE" ]; then set -- "$@" "-DHUAYAN_SCOPE=$HY_SCOPE"; fi
 if [ -n "$HY_CONFIG" ]; then set -- "$@" "-DHUAYAN_CONFIG=$HY_CONFIG"; fi
 if [ -n "$HY_PLATFORM" ]; then set -- "$@" "-DHUAYAN_PLATFORM=$HY_PLATFORM"; fi
 if [ -n "$HY_PRESET" ]; then set -- "$@" "-DHUAYAN_PRESET=$HY_PRESET"; fi
 if [ -n "$HY_QT_PREFIX" ]; then set -- "$@" "-DHUAYAN_QT_PREFIX=$HY_QT_PREFIX"; fi
 if [ -n "$HY_JOBS" ]; then set -- "$@" "-DHUAYAN_JOBS=$HY_JOBS"; fi
+if [ -n "$HY_QT_SDK_ROOT" ]; then set -- "$@" "-DHUAYAN_QT_SDK_ROOT_HINT=$HY_QT_SDK_ROOT"; fi
+if [ -n "$HY_NINJA" ]; then set -- "$@" "-DHUAYAN_NINJA_PATH_HINT=$HY_NINJA"; fi
+if [ -n "$HY_NINJA_SOURCE" ]; then set -- "$@" "-DHUAYAN_NINJA_SOURCE=$HY_NINJA_SOURCE"; fi
 if [ "$HY_VERBOSE" = "ON" ]; then echo "[CMD] $HY_CMAKE $* -P $HY_SCRIPT"; fi
 exec "$HY_CMAKE" "$@" -P "$HY_SCRIPT"
