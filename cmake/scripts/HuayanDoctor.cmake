@@ -1,13 +1,15 @@
 # HuayanDoctor.cmake — 环境与工具链体检（CMake Script Mode）
 #
-# 替代旧 Python 编排器的 qt_kit.py / compiler.py / cmake_discovery.py / ninja.py
-# 以及 orchestrator._doctor_checks。全部检查基于 CMake 原生 find_program 与
-# Qt 官方 qmake/qtpaths 查询，不扫描注册表、不调用 vswhere、不联网。
+# 默认开发环境以 Qt SDK Root 为 Development Kit 工具分发锚点；CMake/Ninja
+# 优先复用 Qt SDK Tools，系统工具保持 fallback。编译器仍按平台原生来源选择：
+# Linux GCC / Windows MSVC / Qt SDK 配套 MinGW。全程不联网、不安装工具。
 
 include_guard(GLOBAL)
 
 set(HUAYAN_REQUIRED_QT_VERSION "6.8.3")
 set(HUAYAN_MINIMUM_CMAKE_VERSION "3.22")
+
+include("${CMAKE_CURRENT_LIST_DIR}/HuayanDevelopmentKit.cmake")
 
 # ── 内部：记录一条检查结果 ──────────────────────────────────────────────────
 macro(_hy_check _name _ok _detail)
@@ -23,24 +25,30 @@ macro(_hy_note _name _detail)
     list(APPEND _hy_lines "  [WARN] ${_name}: ${_detail}")
 endmacro()
 
-# ── Qt Kit 发现（替代 qt_kit.discover_kit / select_qt_kit）─────────────────
+# ── Qt Kit 发现 ─────────────────────────────────────────────────────────────
 #
-# huayan_find_qt(<prefix-hint> <out-prefix> <out-version> <out-mkspec>)
-# 任一未找到时输出空串。
-function(huayan_find_qt _hint _o_prefix _o_version _o_mkspec)
+# huayan_find_qt(<prefix-hint> <out-prefix> <out-version> <out-mkspec> <out-sdk-root>)
+# 任一未找到时输出空串。Qt SDK Root 从真实 QT_INSTALL_PREFIX 反推，不把 /opt/Qt
+# 或 C:/Qt 当作唯一位置；常见目录仅作为最后的 discovery seed。
+function(huayan_find_qt _hint _o_prefix _o_version _o_mkspec _o_sdk_root)
     set(${_o_prefix} "" PARENT_SCOPE)
     set(${_o_version} "" PARENT_SCOPE)
     set(${_o_mkspec} "" PARENT_SCOPE)
+    set(${_o_sdk_root} "" PARENT_SCOPE)
 
-    # 候选前缀：显式提示 > QTDIR > CMAKE_PREFIX_PATH > 常见安装位置
+    # 候选前缀：显式提示 > QTDIR > Qt6_DIR 反推 > CMAKE_PREFIX_PATH > 常见安装位置。
     set(_hints)
     if(NOT _hint STREQUAL "")
         list(APPEND _hints "${_hint}")
     endif()
-    if(DEFINED ENV{QTDIR})
+    if(DEFINED ENV{QTDIR} AND NOT "$ENV{QTDIR}" STREQUAL "")
         list(APPEND _hints "$ENV{QTDIR}")
     endif()
-    if(DEFINED ENV{CMAKE_PREFIX_PATH})
+    if(DEFINED ENV{Qt6_DIR} AND NOT "$ENV{Qt6_DIR}" STREQUAL "")
+        get_filename_component(_qt6_kit "$ENV{Qt6_DIR}/../../.." ABSOLUTE)
+        list(APPEND _hints "${_qt6_kit}")
+    endif()
+    if(DEFINED ENV{CMAKE_PREFIX_PATH} AND NOT "$ENV{CMAKE_PREFIX_PATH}" STREQUAL "")
         list(APPEND _hints "$ENV{CMAKE_PREFIX_PATH}")
     endif()
     if(CMAKE_HOST_WIN32)
@@ -52,6 +60,7 @@ function(huayan_find_qt _hint _o_prefix _o_version _o_mkspec)
              "/opt/Qt/${HUAYAN_REQUIRED_QT_VERSION}/gcc_64"
              "$ENV{HOME}/Qt/${HUAYAN_REQUIRED_QT_VERSION}/gcc_64")
     endif()
+    list(REMOVE_DUPLICATES _hints)
 
     set(_bin_hints)
     foreach(_h IN LISTS _hints)
@@ -83,12 +92,15 @@ function(huayan_find_qt _hint _o_prefix _o_version _o_mkspec)
                     OUTPUT_VARIABLE _spec
                     OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
 
+    huayan_qt_sdk_root_from_prefix("${_prefix}" _sdk_root)
+
     set(${_o_prefix} "${_prefix}" PARENT_SCOPE)
     set(${_o_version} "${_ver}" PARENT_SCOPE)
     set(${_o_mkspec} "${_spec}" PARENT_SCOPE)
+    set(${_o_sdk_root} "${_sdk_root}" PARENT_SCOPE)
 endfunction()
 
-# ── Qt ABI 与平台匹配性（替代 kitPolicy）────────────────────────────────────
+# ── Qt ABI 与平台匹配性 ─────────────────────────────────────────────────────
 function(huayan_qt_abi_matches _mkspec _platform _out)
     set(${_out} TRUE PARENT_SCOPE)
     if(_mkspec STREQUAL "")
@@ -116,26 +128,45 @@ function(huayan_doctor_run _out_ok)
         set(_quiet TRUE)
     endif()
 
-    # 1. CMake
+    # 先发现 Qt Kit / SDK Root，因为 Ninja 的默认来源依赖 SDK Root。
+    set(_qt_usage "${HUAYAN_SCOPE_QT_USAGE_${HUAYAN_SCOPE}}")
+    set(_hint "")
+    if(DEFINED HUAYAN_QT_PREFIX AND NOT HUAYAN_QT_PREFIX STREQUAL "")
+        set(_hint "${HUAYAN_QT_PREFIX}")
+    endif()
+    huayan_find_qt("${_hint}" _qt_prefix _qt_version _qt_mkspec _qt_sdk_root)
+
+    # build.cmd 可在 CMake 启动前已从 Qt SDK Tools 找到工具；当 Qt 本身在当前
+    # Scope 被禁止或 qmake 未发现时，保留 bootstrap root 作为工具来源事实。
+    if(_qt_sdk_root STREQUAL "" AND DEFINED HUAYAN_QT_SDK_ROOT_HINT
+       AND NOT HUAYAN_QT_SDK_ROOT_HINT STREQUAL "")
+        set(_qt_sdk_root "${HUAYAN_QT_SDK_ROOT_HINT}")
+    endif()
+
+    if(NOT _qt_sdk_root STREQUAL "")
+        _hy_check("Qt SDK Root" TRUE "${_qt_sdk_root}")
+    endif()
+
+    # 1. CMake：当前 CMAKE_COMMAND 就是 build.cmd 选中的 bootstrap CMake。
+    set(_cmake_source "")
+    if(DEFINED HUAYAN_CMAKE_SOURCE AND NOT HUAYAN_CMAKE_SOURCE STREQUAL "")
+        set(_cmake_source "${HUAYAN_CMAKE_SOURCE}")
+    else()
+        huayan_tool_is_from_qt_sdk("${CMAKE_COMMAND}" "${_qt_sdk_root}" _cmake_from_sdk)
+        if(_cmake_from_sdk)
+            set(_cmake_source "Qt SDK")
+        else()
+            set(_cmake_source "PATH/System")
+        endif()
+    endif()
     if(CMAKE_VERSION VERSION_GREATER_EQUAL "${HUAYAN_MINIMUM_CMAKE_VERSION}")
-        _hy_check("CMake" TRUE "${CMAKE_VERSION} (${CMAKE_COMMAND})")
+        _hy_check("CMake" TRUE "${CMAKE_VERSION} (${CMAKE_COMMAND}; source=${_cmake_source})")
     else()
         _hy_check("CMake" FALSE
-                  "${CMAKE_VERSION} 低于要求的 ${HUAYAN_MINIMUM_CMAKE_VERSION}")
+                  "${CMAKE_VERSION} 低于要求的 ${HUAYAN_MINIMUM_CMAKE_VERSION} (${CMAKE_COMMAND}; source=${_cmake_source})")
     endif()
 
-    # 2. Ninja
-    unset(_ninja CACHE)
-    find_program(_ninja NAMES ninja ninja-build NO_CACHE)
-    if(_ninja)
-        execute_process(COMMAND "${_ninja}" --version
-                        OUTPUT_VARIABLE _nv OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-        _hy_check("Ninja" TRUE "${_nv} (${_ninja})")
-    else()
-        _hy_check("Ninja" FALSE "未找到 ninja，请安装后加入 PATH")
-    endif()
-
-    # 3. 编译器
+    # 2. 编译器：Linux/MSVC 保持 native host 来源；MinGW 由调用环境/Qt Kit 提供。
     if(HUAYAN_PLATFORM STREQUAL "win-msvc")
         unset(_cl CACHE)
         find_program(_cl NAMES cl NO_CACHE)
@@ -157,20 +188,13 @@ function(huayan_doctor_run _out_ok)
         endif()
     endif()
 
-    # 4. Qt（是否必需由 Scope 的 qtUsage 决定）
-    set(_qt_usage "${HUAYAN_SCOPE_QT_USAGE_${HUAYAN_SCOPE}}")
-    set(_hint "")
-    if(DEFINED HUAYAN_QT_PREFIX)
-        set(_hint "${HUAYAN_QT_PREFIX}")
-    endif()
-    huayan_find_qt("${_hint}" _qt_prefix _qt_version _qt_mkspec)
-
+    # 3. Qt（是否必需由 Scope 的 qtUsage 决定）。
     if(_qt_usage STREQUAL "forbidden")
         if(_qt_version STREQUAL "")
-            _hy_check("Qt" TRUE "Scope '${HUAYAN_SCOPE}' 不使用 Qt，跳过")
+            _hy_check("Qt" TRUE "Scope '${HUAYAN_SCOPE}' 不链接 Qt，跳过 Qt Library 检查")
         else()
             _hy_check("Qt" TRUE
-                      "Scope '${HUAYAN_SCOPE}' 不使用 Qt（宿主存在 ${_qt_version}，构建时忽略）")
+                      "Scope '${HUAYAN_SCOPE}' 不链接 Qt（SDK 存在 ${_qt_version}，仅可复用通用 Tools）")
         endif()
     elseif(_qt_version STREQUAL "")
         _hy_check("Qt" FALSE
@@ -190,7 +214,57 @@ function(huayan_doctor_run _out_ok)
         endif()
     endif()
 
-    # 5. Git（缺失只影响报告中的版本信息，非致命）
+    # 4. Ninja：显式覆盖 > build.cmd 已解析的 Qt SDK Ninja > Qt SDK candidate > PATH。
+    set(_ninja "")
+    set(_ninja_source "")
+    if(DEFINED HUAYAN_NINJA_PATH_HINT AND NOT HUAYAN_NINJA_PATH_HINT STREQUAL ""
+       AND EXISTS "${HUAYAN_NINJA_PATH_HINT}")
+        set(_ninja "${HUAYAN_NINJA_PATH_HINT}")
+        if(DEFINED HUAYAN_NINJA_SOURCE AND NOT HUAYAN_NINJA_SOURCE STREQUAL "")
+            set(_ninja_source "${HUAYAN_NINJA_SOURCE}")
+        endif()
+    endif()
+
+    if(_ninja STREQUAL "")
+        huayan_qt_sdk_ninja_candidate("${_qt_sdk_root}" _sdk_ninja)
+        if(NOT _sdk_ninja STREQUAL "")
+            set(_ninja "${_sdk_ninja}")
+            set(_ninja_source "Qt SDK")
+        endif()
+    endif()
+
+    if(_ninja STREQUAL "")
+        unset(_hy_ninja CACHE)
+        find_program(_hy_ninja NAMES ninja ninja-build NO_CACHE)
+        if(_hy_ninja)
+            set(_ninja "${_hy_ninja}")
+            set(_ninja_source "PATH/System")
+        endif()
+    endif()
+
+    if(NOT _ninja STREQUAL "")
+        execute_process(COMMAND "${_ninja}" --version
+                        OUTPUT_VARIABLE _nv ERROR_VARIABLE _ne RESULT_VARIABLE _nrc
+                        OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_STRIP_TRAILING_WHITESPACE)
+        if(_nrc EQUAL 0)
+            if(_ninja_source STREQUAL "")
+                huayan_tool_is_from_qt_sdk("${_ninja}" "${_qt_sdk_root}" _ninja_from_sdk)
+                if(_ninja_from_sdk)
+                    set(_ninja_source "Qt SDK")
+                else()
+                    set(_ninja_source "PATH/System")
+                endif()
+            endif()
+            _hy_check("Ninja" TRUE "${_nv} (${_ninja}; source=${_ninja_source})")
+        else()
+            _hy_check("Ninja" FALSE "候选不可执行：${_ninja} (${_ne})")
+        endif()
+    else()
+        _hy_check("Ninja" FALSE
+                  "未找到 Ninja；Qt SDK Tools/Ninja 与 PATH/System 均无可用候选")
+    endif()
+
+    # 5. Git（缺失只影响报告中的版本信息，非致命）。
     unset(_git CACHE)
     find_program(_git NAMES git NO_CACHE)
     if(_git)
@@ -199,7 +273,7 @@ function(huayan_doctor_run _out_ok)
         _hy_note("Git" "未找到 git，构建报告将缺少提交信息")
     endif()
 
-    # 6. ccache（可选加速）
+    # 6. ccache（可选加速）。
     unset(_ccache CACHE)
     find_program(_ccache NAMES ccache NO_CACHE)
     if(_ccache)
@@ -208,7 +282,7 @@ function(huayan_doctor_run _out_ok)
         _hy_note("ccache" "未安装，编译不会使用缓存加速（不影响正确性）")
     endif()
 
-    # 7. CMakePresets 与目标 preset
+    # 7. CMakePresets 与目标 preset。
     set(_presets "${HUAYAN_ROOT}/CMakePresets.json")
     if(NOT EXISTS "${_presets}")
         _hy_check("CMakePresets" FALSE "缺少 ${_presets}")
@@ -222,8 +296,7 @@ function(huayan_doctor_run _out_ok)
         endif()
     endif()
 
-    # 8. 依赖检出（体检只看存在性；提交漂移由 dependency 阶段的 STRICT 校验负责，
-    #    见 cmake/scripts/HuayanScriptUtils.cmake。QUIET 避免与该阶段重复刷屏。）
+    # 8. 依赖检出（体检只看存在性；提交漂移由 dependency 阶段 STRICT 校验）。
     huayan_check_dependencies("${HUAYAN_SCOPE}" _dep_ok QUIET)
     if(_dep_ok)
         _hy_check("依赖锁" TRUE "当前 Scope 所需 submodule 已检出")
