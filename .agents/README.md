@@ -76,6 +76,8 @@ WBS 治理：`.agents/rules/wbs-governance.md` 冻结 WBS 语义、四类边界�
 
 `planning`：`approved WBS / Parent Task → Atomic Task DAG`。在 `architecture.design` 中为 conditional skill（仅当需要 scope decomposition 或把已批准 WBS/Parent Task 拆成 Atomic Task DAG 时在 `plan` phase 加载），不再作为默认 required skill。
 
+`architecture.design` 的 GitHub Project 交互统一归入 **`project-planning-operation` execution mode**：仅 projection / 审计已批准 WBS / Parent Goal / FR-FE / DDG-IRG 事实，不拥有 WBS decomposition、review 或 task planning；写操作受 `autonomous-execution.md` 的 Project-only mutation write-guard 约束，父目标再锚定受 Parent Goal Re-anchor Gate 约束。详见 `.agents/rules/wbs-governance.md` §9 与 `.agents/rules/autonomous-execution.md`。
+
 三个 decomposition/review owner 在机器上互斥：`wbs-planner`、`wbs-reviewer`、`planning` 中任意两者在同一 plan context 同时显式选择都会 fail-closed（conflicting ownership）。三者应通过 handoff 串行工作：Planner 创建 candidate → Reviewer 独立 review → 通过后 Planning 拆 Atomic Task DAG；`planning + wbs-planner`、`wbs-reviewer + wbs-planner`、`wbs-reviewer + planning` 均不允许并行。
 
 `wbs-planner` 输出始终标记 `review_required=true`：每个 wbs-plan 必须经过独立 `wbs-reviewer` 复核（revision → wbs-planner、semantic ambiguity → owner-gate、PASS → planning）后才允许进入 `planning`。
