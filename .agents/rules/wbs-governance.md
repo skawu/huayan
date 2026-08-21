@@ -234,6 +234,17 @@ WBS review
 - 不创建第二份 WBS 治理规则；
 - 不破坏 `planning → atomic-task-gate` 现有 Core Skill ownership。
 
+### Project Planning Projection（内容归属与执行模式）
+
+WBS / First-layer WBS / 下游 Atomic Task 的**内容所有权（content ownership）**始终归属 Product / WBS planning 事实源；Project 仅承载这些已批准事实的**投影、聚合与审计视图**。本 Rule 不把 WBS decomposition、review、task planning 归属给 Project operations。
+
+`architecture.design` Route 的 GitHub Project 交互统一归入 **`project-planning-operation` execution mode**：
+
+- 输入：经 `wbs-planner` / `wbs-reviewer` 已批准的 WBS 事实（Issue body、Parent Goal、FR/FE、DDG/IRG）；
+- 行为边界：仅 projection（读取/汇总/状态同步）、不得 mutate WBS 分解、不得替代 review、不得自行发起 task planning；
+- 输出：审计轨迹与投影视图，回写受 `autonomous-execution.md` 的 Project-only mutation write-guard 约束；
+- 归属：不新增 Route，不修改 Registry schema，不拥有 planning 语义。
+
 ## 10. 必须验证
 
 变更 `.agents` 治理资产后，至少运行：

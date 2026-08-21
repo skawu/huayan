@@ -29,6 +29,40 @@
 - 完成后直接交付**可验收的成果**：构建通过、自测结果、变更说明，交由用户验收。
 - 不自行合并主分支、不自行强制推送；验收后的合并动作依项目流程由用户 / Owner 裁决。
 
+## Project-only mutation write-guard（Project 操作写保护）
+
+经 `architecture.design` 的 `project-planning-operation` execution mode 与 GitHub Project 交互时，本 mode **只拥有 Project projection / audit**，不拥有 WBS decomposition、review 或 task planning：
+
+- **只读投影优先**：默认仅读取 / 聚合已批准的 WBS / Parent Goal / FR-FE / DDG-IRG 事实，生成审计视图；
+- **禁止 family（默认）**：`project-planning-operation` 不得把以下列入允许 mutation family —— WBS body mutation、repository file / branch / commit / PR、Milestone、Product / WBS semantic mutation。WBS body 修订必须回到 `architecture.design + wbs-planner` 的独立 planning task；
+- **写前 Mutation Plan（最小）**：任何被显式授权的 Project 写操作前必须记录：
+  - `target Project`：目标 Project 标识；
+  - `allowed mutation family`：本操作允许的 mutation 类别（仅限 Project 字段 / native hierarchy 投影内）；
+  - `expected item/edge/view delta/count`：预期增量与计数；
+  - `forbidden mutation family`：明确禁止的类别（含上述默认禁止项）；
+- **写后 full read-back（最小）**：写后必须回读并校验 `expected delta == actual delta` 且 `unrelated delta = 0`；不满足则 fail-closed，停止并回写事实缺口；
+- **禁止越权**：不得借 Project 视图替代 review（`wbs-reviewer`）、不得自行发起 task planning、不得改写 WBS decomposition / Product Version / FR / FE / DDG / IRG；
+- **回写落点**：仅向已授权的 Issue / PR 评论或 body 回写，不创建未授权 Atomic Task、不创建 branch / PR。
+
+## Parent Goal Re-anchor Gate（父目标再锚定门）
+
+本 Gate 防两类漂移：错误 Parent（引用缺失/替换/与 Authority 冲突），以及**合法 Parent 下的主线漂移**（Parent 正确，但被某个 child 的局部优化连续吸走主线）。进入 `architecture.design` 计划阶段（plan）或任何跨 Parent 的 WBS / Atomic Task 设计前，必须先完成父目标再锚定；**每个 child / Atomic Task 完成后，在创建、派发或切换到下一 child 前，强制形成最小 re-anchor record**：
+
+- `Parent Goal`：当前有效父目标及其权威事实源；
+- `Completed Child`：刚完成的 child / Atomic Task；
+- `Remaining`：Parent Goal 尚未完成的直接剩余成果清单；
+- `Next Direct Step`：拟创建的下一 child / 直接步骤；
+- `Drift Check`：断言 `Next Direct Step` 是 `Remaining` 的直接成果、且非已 `Completed Child` 的局部优化。
+
+**Gate 通过条件**：`Next Direct Step` 能证明直接承接 `Remaining`，且 `Drift Check` 通过。
+
+**fail-closed 处置**：
+- 若 `Next Direct Step` 只是刚完成 child 的局部优化、不能证明是 Parent Goal 的直接剩余成果 → 不得自动切主线，回到 `Remaining` 重新规划；
+- 若 `Parent Goal` 已完成（Remaining 为空）但仍准备创建下一 child → 禁止继续创建 child，停止并回写；
+- 若 Parent 引用缺失 / 替换 / 与 Authority 冲突 → 停止设计，回写事实缺口，不得基于推断的父目标继续分解或发起 task planning。
+
+**范围约束**：Re-anchor 只消费既有事实，不新增、不重写父目标语义；Native hierarchy 改动不在本 Gate 授权范围内。
+
 ## 与测试红线配合
 
 - 允许连续推进到自测通过，但只能通过正当修复，而非掩盖（见 `security-rules.md` §「测试与验证红线」）。
