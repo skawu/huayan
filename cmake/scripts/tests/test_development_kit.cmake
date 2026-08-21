@@ -138,7 +138,17 @@ string(FIND "${_doctor}" "_huayan_prepend_tool_dir(" _doctor_ninja_inject)
 if(_doctor_ninja_dir EQUAL -1 OR _doctor_ninja_inject EQUAL -1)
     message(FATAL_ERROR "doctor 未把二次解析到的 Ninja 注入后续 configure 子进程环境")
 endif()
-message(NOTICE "[OK]   bootstrap/doctor 均把已解析 Ninja 传给真实 CMake generator")
+
+# doctor 的 Qt 自动发现结果也必须贯通到后续 configure：
+# - SDK Root hint 要能按当前 platform 补出标准 Qt 6.8.3 Kit；
+# - 仅在 Qt 版本/ABI 已通过时导出 Qt6_ROOT，避免 find_package(Qt6) 再次丢失同一 Kit。
+string(FIND "${_doctor}" "HUAYAN_QT_SDK_ROOT_HINT" _doctor_sdk_hint)
+string(FIND "${_doctor}" "set(ENV{Qt6_ROOT}" _doctor_qt_root_export)
+string(FIND "${_doctor}" "Qt configure hint" _doctor_qt_configure_hint)
+if(_doctor_sdk_hint EQUAL -1 OR _doctor_qt_root_export EQUAL -1 OR _doctor_qt_configure_hint EQUAL -1)
+    message(FATAL_ERROR "doctor 未把 Qt SDK Root/Kit 自动发现结果贯通到后续 configure")
+endif()
+message(NOTICE "[OK]   bootstrap/doctor 已把 Ninja 与 Qt Kit 贯通到真实 CMake configure")
 
 # 5. 最低兼容基线不得因默认开发工具来源改变。
 file(READ "${HUAYAN_ROOT}/CMakePresets.json" _presets)
