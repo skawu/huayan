@@ -66,3 +66,50 @@
 ## 与测试红线配合
 
 - 允许连续推进到自测通过，但只能通过正当修复，而非掩盖（见 `security-rules.md` §「测试与验证红线」）。
+
+## A. Work Closure Gate（工作收口门）
+
+每个正式工作在进入执行前必须明确：
+1. `Work Goal`：唯一主目标；
+2. `In Scope`；
+3. `Out of Scope`；
+4. `Definition of Done / DoD`：可客观验证的结束条件；
+5. `Max Rounds`：不得大于 5；Owner 可显式设更低；
+6. 允许的结束状态：`completed | partial | blocked | needs-decision | superseded | deferred`。
+
+DoD 满足后必须进入 `CLOSING -> CLOSED`，不得因为"还能优化"继续创建 child/correction/task。
+
+## B. Scope Drift Guard（范围漂移守卫）
+
+执行中新发现事项默认不得进入当前 Scope：
+- 只有"不处理该事项就无法满足当前 DoD"的直接 blocker，才允许以**最小阻断修复**纳入当前工作；
+- 非 blocker 只能记录 Follow-up / Backlog，不得改变当前 Work Goal；
+- 不得从做 A 漂移到顺便做 B/C/D；
+- 新 blocker 纳入时必须记录它与当前 DoD 的直接因果关系。
+
+## C. Long-task Convergence Gate（长任务收敛门）
+
+以下任一条件触发后，在创建/派发下一执行轮次前必须先完成 Convergence Review：
+1. 同一 Work Goal 已完成 5 个 material rounds 仍未达到 DoD（即试图进入第 6 轮）；
+2. 连续 3 轮出现同一 failure cluster；
+3. 已声明修复的问题再次出现。
+
+`material round`：同一 Work Goal 下一个实际推进结果的 Atomic Task / correction / rerun / PR 实施轮次；纯状态读取、Owner 等待、无执行的 invalid carrier 不得用于规避或虚增轮数。
+
+Convergence Review 至少检查：Goal drift、根因判断、任务拆分、执行顺序、Validation/evaluation baseline 是否过时、正式事实源是否漂移、Agent/工具/执行环境选择是否错误、Scope 是否膨胀。
+
+Review 决策只能是：`continue | replan | consolidate | stop-scope-expansion | needs-decision`。
+
+除 `needs-decision` 外，Agent 必须自行完成调整并继续，不得把"反思本身"转交 Owner。
+
+## D. Hard Stop / Closure Record（硬停止 / 收口记录）
+
+达到 DoD 时必须形成最小 Closure Record：
+- Work Goal；
+- DoD evidence；
+- Final Scope / Out-of-Scope；
+- rounds used；
+- unresolved non-blocking follow-ups；
+- Exit State。
+
+`completed` 后禁止继续创建属于同一 Work Goal 的 child/correction；后续优化必须成为新的工作并拥有新的 Goal/Scope/DoD。

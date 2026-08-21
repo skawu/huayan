@@ -276,6 +276,39 @@ def check_text(
         )
     elif open_pr_check.casefold() not in {"clear", "none", "no-overlap"}:
         reporter.error("G018", f"open PR runtime check is not clear: {open_pr_check}", source)
+
+    # Issue #2212: Work Closure convergence limits.
+    max_rounds = _value(text, ("max rounds", "max-rounds", "max round"))
+    if max_rounds is None:
+        reporter.error(
+            "G030",
+            "missing Max Rounds; Work Closure contract requires Max Rounds 1..5",
+            source,
+        )
+    else:
+        max_rounds_norm = max_rounds.strip().strip("`").strip()
+        try:
+            rounds = int(max_rounds_norm)
+        except ValueError:
+            reporter.error(
+                "G030",
+                f"Max Rounds must be an integer 1..5, got: {max_rounds!r}",
+                source,
+            )
+        else:
+            if not (1 <= rounds <= 5):
+                reporter.error(
+                    "G030",
+                    f"Max Rounds must be in integer range 1..5, got: {rounds}",
+                    source,
+                )
+    dod_value = _value(text, ("definition of done", "dod", "完成定义"))
+    if dod_value is None or not dod_value.strip():
+        reporter.error(
+            "G031",
+            "missing or empty Definition of Done / DoD",
+            source,
+        )
     return reporter
 
 

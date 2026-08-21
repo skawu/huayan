@@ -69,6 +69,54 @@ ROOT_ANCHORS = [
     ("asset-entries", "tools/ai-governance"),
 ]
 
+#: Work Closure pointer that MUST exist in the thinned root contract (Issue #2212).
+#: The root stays a pointer only; the detailed A~D mechanism lives in the Rule.
+WORK_CLOSURE_ROOT_ANCHORS = [
+    ("work-closure-term", "工作收口"),
+    ("work-closure-rule-ref", ".agents/rules/autonomous-execution.md"),
+    ("work-closure-rounds", "Max Rounds"),
+    ("work-closure-hardstop", "DoD hard-stop"),
+    ("work-closure-nomask", "回写并停止"),
+]
+
+#: Work Closure A~D mechanism markers that MUST exist in the designated Rule.
+#: Issue #2212 frozen contract: Work Contract fields, the five-decision enum,
+#: the two early Convergence triggers, DoD hard-stop (CLOSING -> CLOSED), the
+#: Scope Drift minimal-blocker rule and the full Closure Record. Each marker is
+#: required independently so that deleting or weakening any single one fails
+#: closed (R051).
+WORK_CLOSURE_RULE_PATH = ".agents/rules/autonomous-execution.md"
+WORK_CLOSURE_RULE_ANCHORS = [
+    ("closure-gate", "Work Closure Gate"),
+    ("work-goal", "Work Goal"),
+    ("in-scope", "In Scope"),
+    ("out-of-scope", "Out of Scope"),
+    ("dod-contract", "Definition of Done"),
+    ("max-rounds", "Max Rounds"),
+    ("rounds-cap", "不得大于 5"),
+    ("exit-state", "needs-decision"),
+    ("dod-hardstop", "CLOSING -> CLOSED"),
+    ("no-post-dod-child", "child/correction"),
+    ("scope-drift", "Scope Drift"),
+    ("minimal-blocker", "最小阻断修复"),
+    ("non-blocking-followup", "Follow-up"),
+    ("drift-causality", "因果关系"),
+    ("convergence", "Long-task Convergence Gate"),
+    ("rounds-5-trigger", "5 个 material rounds"),
+    ("cluster-3-trigger", "连续 3 轮"),
+    ("regression-trigger", "已声明修复的问题再次出现"),
+    ("material-round", "material round"),
+    ("decision-enum", "continue | replan | consolidate | stop-scope-expansion | needs-decision"),
+    ("self-adjust", "自行完成调整"),
+    ("closure-record", "Closure Record"),
+    ("record-goal", "Work Goal"),
+    ("record-dod-evidence", "DoD evidence"),
+    ("record-final-scope", "Final Scope"),
+    ("record-rounds-used", "rounds used"),
+    ("record-followups", "unresolved non-blocking follow-ups"),
+    ("record-exit-state", "Exit State"),
+]
+
 #: GitHub bootstrap fallback (Issue #2174). The root startup protocol must make
 #: the fallback visible *before* the formal Issue/PR is read, otherwise an Agent
 #: whose connector/MCP fails on authentication cannot discover any recovery path
@@ -577,6 +625,24 @@ def _check_no_bytecode(reporter: Reporter, root: Path) -> None:
         reporter.error("R031", f"__pycache__ left behind: {pycache}", str(pycache))
 
 
+def _check_work_closure(reporter: Reporter, root_text: str, repo_root: Path) -> None:
+    """Issue #2212: the thinned root must keep a Work Closure pointer, and the
+    designated Rule must carry the A~D mechanism. Fail-closed on any missing marker."""
+    for label, sub in WORK_CLOSURE_ROOT_ANCHORS:
+        if sub not in root_text:
+            reporter.error("R050", f"root missing Work Closure marker: {label} ({sub!r})", ROOT_CONTRACT_PATH)
+    try:
+        rule_text = read_text(repo_root / WORK_CLOSURE_RULE_PATH)
+    except (OSError, UnicodeError) as exc:
+        reporter.error("R050", f"Work Closure Rule unreadable: {WORK_CLOSURE_RULE_PATH}: {exc}",
+                       WORK_CLOSURE_RULE_PATH)
+        return
+    for label, sub in WORK_CLOSURE_RULE_ANCHORS:
+        if sub not in rule_text:
+            reporter.error("R051", f"Rule missing Work Closure mechanism: {label} ({sub!r})",
+                           WORK_CLOSURE_RULE_PATH)
+
+
 def check(root: Path) -> Reporter:
     reporter = Reporter()
     root_path = root / ROOT_CONTRACT_PATH
@@ -609,6 +675,7 @@ def check(root: Path) -> Reporter:
         _check_phase_and_skills_frozen(reporter, registry)
         _check_eight_scenarios(reporter, registry)
         _check_no_rule_body_crossflow(reporter, root_text, rules_text)
+        _check_work_closure(reporter, root_text, root)
         _check_determinism(reporter, root_path)
         _check_no_bytecode(reporter, root)
     except (OSError, UnicodeError, ValueError, TypeError) as exc:
