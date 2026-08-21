@@ -44,6 +44,18 @@ function(huayan_find_qt _hint _o_prefix _o_version _o_mkspec _o_sdk_root)
     if(DEFINED ENV{CMAKE_PREFIX_PATH} AND NOT "$ENV{CMAKE_PREFIX_PATH}" STREQUAL "")
         list(APPEND _hints "$ENV{CMAKE_PREFIX_PATH}")
     endif()
+    # build.cmd 已经解析出 Qt SDK Root 时，按当前 platform 精确补出 Qt 6.8.3 Kit。
+    # 这样非 /opt/Qt、非 C:/Qt 的标准 Qt Online Installer 根也能进入同一发现链；
+    # 不跨 ABI 猜选，不改变显式 --qt-prefix / QTDIR / Qt6_DIR 的更高优先级。
+    if(DEFINED HUAYAN_QT_SDK_ROOT_HINT AND NOT HUAYAN_QT_SDK_ROOT_HINT STREQUAL "")
+        if(HUAYAN_PLATFORM STREQUAL "win-msvc")
+            list(APPEND _hints "${HUAYAN_QT_SDK_ROOT_HINT}/${HUAYAN_REQUIRED_QT_VERSION}/msvc2022_64")
+        elseif(HUAYAN_PLATFORM STREQUAL "win-mingw")
+            list(APPEND _hints "${HUAYAN_QT_SDK_ROOT_HINT}/${HUAYAN_REQUIRED_QT_VERSION}/mingw_64")
+        elseif(HUAYAN_PLATFORM STREQUAL "linux-gcc")
+            list(APPEND _hints "${HUAYAN_QT_SDK_ROOT_HINT}/${HUAYAN_REQUIRED_QT_VERSION}/gcc_64")
+        endif()
+    endif()
     if(CMAKE_HOST_WIN32)
         list(APPEND _hints
              "C:/Qt/${HUAYAN_REQUIRED_QT_VERSION}/msvc2022_64"
@@ -223,6 +235,11 @@ function(huayan_doctor_run _out_ok)
         _hy_check("Qt" TRUE "${_qt_version} (${_qt_prefix})")
         huayan_qt_abi_matches("${_qt_mkspec}" "${HUAYAN_PLATFORM}" _abi_ok)
         if(_abi_ok)
+            # 把 doctor 的有效 Qt Kit 发现结果贯通到后续 configure 子进程。
+            # CMake 3.22 已支持 <PackageName>_ROOT 环境变量；使用 Qt6_ROOT 比
+            # 全局污染 CMAKE_PREFIX_PATH 更精确，并保持显式 --qt-prefix 路径优先。
+            set(ENV{Qt6_ROOT} "${_qt_prefix}")
+            _hy_check("Qt configure hint" TRUE "Qt6_ROOT=${_qt_prefix}")
             _hy_check("Qt ABI" TRUE "${_qt_mkspec} 与平台 ${HUAYAN_PLATFORM} 匹配")
         else()
             _hy_check("Qt ABI" FALSE
