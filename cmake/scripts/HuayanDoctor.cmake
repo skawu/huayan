@@ -24,8 +24,6 @@ macro(_hy_note _name _detail)
     list(APPEND _hy_lines "  [WARN] ${_name}: ${_detail}")
 endmacro()
 
-# huayan_find_qt(<prefix-hint> <out-prefix> <out-version> <out-mkspec> <out-sdk-root>)
-# Qt SDK Root 从真实 QT_INSTALL_PREFIX 反推；常见目录只作为最后 discovery seed。
 function(huayan_find_qt _hint _o_prefix _o_version _o_mkspec _o_sdk_root)
     set(${_o_prefix} "" PARENT_SCOPE)
     set(${_o_version} "" PARENT_SCOPE)
@@ -105,6 +103,21 @@ function(huayan_qt_abi_matches _mkspec _platform _out)
     endif()
 endfunction()
 
+function(_huayan_prepend_tool_dir _dir)
+    if(_dir STREQUAL "")
+        return()
+    endif()
+    if(CMAKE_HOST_WIN32)
+        set(_sep ";")
+    else()
+        set(_sep ":")
+    endif()
+    string(FIND "$ENV{PATH}" "${_dir}" _found)
+    if(_found EQUAL -1)
+        set(ENV{PATH} "${_dir}${_sep}$ENV{PATH}")
+    endif()
+endfunction()
+
 function(huayan_doctor_run _out_ok)
     set(_hy_ok TRUE)
     set(_hy_lines)
@@ -129,7 +142,6 @@ function(huayan_doctor_run _out_ok)
         _hy_check("Qt SDK Root" TRUE "${_qt_sdk_root}")
     endif()
 
-    # 当前 CMAKE_COMMAND 就是 build.cmd 选择的 bootstrap CMake。
     set(_cmake_source "")
     if(DEFINED HUAYAN_CMAKE_SOURCE AND NOT HUAYAN_CMAKE_SOURCE STREQUAL "")
         set(_cmake_source "${HUAYAN_CMAKE_SOURCE}")
@@ -148,15 +160,39 @@ function(huayan_doctor_run _out_ok)
                   "${CMAKE_VERSION} 低于要求的 ${HUAYAN_MINIMUM_CMAKE_VERSION} (${CMAKE_COMMAND}; source=${_cmake_source})")
     endif()
 
-    # Compiler source policy: Linux GCC / Windows MSVC native; MinGW from active Qt Kit environment.
+    # Compiler source policy：Linux GCC / Windows MSVC native，Windows MinGW 使用
+    # Qt SDK Tools/mingw* 唯一候选；多个 Qt MinGW 版本时 fail-closed，禁止猜选。
     if(HUAYAN_PLATFORM STREQUAL "win-msvc")
         unset(_cl CACHE)
         find_program(_cl NAMES cl NO_CACHE)
         if(_cl)
-            _hy_check("编译器 MSVC" TRUE "${_cl}")
+            _hy_check("编译器 MSVC" TRUE "${_cl}; source=Visual Studio/PATH")
         else()
             _hy_check("编译器 MSVC" FALSE
                       "未找到 cl.exe。请在 “x64 Native Tools Command Prompt for VS 2022” 中运行本命令")
+        endif()
+    elseif(HUAYAN_PLATFORM STREQUAL "win-mingw")
+        huayan_qt_sdk_mingw_bin_candidate("${_qt_sdk_root}" _mingw_bin _mingw_count)
+        if(_mingw_count GREATER 1)
+            _hy_check("编译器 MinGW" FALSE
+                      "Qt SDK Tools 下发现 ${_mingw_count} 个 MinGW 候选；必须明确匹配当前 Qt Kit，禁止静默选择")
+        elseif(_mingw_count EQUAL 1)
+            _huayan_prepend_tool_dir("${_mingw_bin}")
+            set(_cxx "${_mingw_bin}/g++.exe")
+            execute_process(COMMAND "${_cxx}" -dumpversion
+                            OUTPUT_VARIABLE _gv OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+            _hy_check("编译器 MinGW" TRUE "${_gv} (${_cxx}; source=Qt SDK)")
+        else()
+            unset(_cxx CACHE)
+            find_program(_cxx NAMES g++ NO_CACHE)
+            if(_cxx)
+                execute_process(COMMAND "${_cxx}" -dumpversion
+                                OUTPUT_VARIABLE _gv OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+                _hy_check("编译器 MinGW" TRUE "${_gv} (${_cxx}; source=PATH/System fallback)")
+            else()
+                _hy_check("编译器 MinGW" FALSE
+                          "未找到与 Qt Kit 匹配的 MinGW；Qt SDK Tools/mingw* 与 PATH 均无唯一可用候选")
+            endif()
         endif()
     else()
         unset(_cxx CACHE)
@@ -164,13 +200,12 @@ function(huayan_doctor_run _out_ok)
         if(_cxx)
             execute_process(COMMAND "${_cxx}" -dumpversion
                             OUTPUT_VARIABLE _gv OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-            _hy_check("编译器 GCC" TRUE "${_gv} (${_cxx})")
+            _hy_check("编译器 GCC" TRUE "${_gv} (${_cxx}; source=Native host)")
         else()
             _hy_check("编译器 GCC" FALSE "未找到 g++")
         endif()
     endif()
 
-    # Qt usage is a product-library boundary, not a ban on generic tools distributed by Qt SDK.
     if(_qt_usage STREQUAL "forbidden")
         if(_qt_version STREQUAL "")
             _hy_check("Qt" TRUE "Scope '${HUAYAN_SCOPE}' 不链接 Qt，跳过 Qt Library 检查")
@@ -195,7 +230,6 @@ function(huayan_doctor_run _out_ok)
         endif()
     endif()
 
-    # Ninja priority: explicit/bootstrap hint > Qt SDK > PATH/System.
     set(_ninja "")
     set(_ninja_source "")
     if(DEFINED HUAYAN_NINJA_PATH_HINT AND NOT HUAYAN_NINJA_PATH_HINT STREQUAL ""
@@ -234,21 +268,8 @@ function(huayan_doctor_run _out_ok)
                     set(_ninja_source "PATH/System")
                 endif()
             endif()
-
-            # `dev/verify/release` 在 doctor 之后启动 `cmake --preset`。若 Ninja 只存在
-            # 于 Qt SDK Tools/Ninja 而不在宿主 PATH，必须把解析结果注入本 CMake 进程
-            # 的子进程环境，否则 doctor 会 PASS、configure 却因找不到 Ninja 失败。
             get_filename_component(_ninja_dir "${_ninja}" DIRECTORY)
-            if(CMAKE_HOST_WIN32)
-                set(_path_sep ";")
-            else()
-                set(_path_sep ":")
-            endif()
-            string(FIND "$ENV{PATH}" "${_ninja_dir}" _ninja_dir_in_path)
-            if(_ninja_dir_in_path EQUAL -1)
-                set(ENV{PATH} "${_ninja_dir}${_path_sep}$ENV{PATH}")
-            endif()
-
+            _huayan_prepend_tool_dir("${_ninja_dir}")
             _hy_check("Ninja" TRUE "${_nv} (${_ninja}; source=${_ninja_source})")
         else()
             _hy_check("Ninja" FALSE "候选不可执行：${_ninja} (${_ne})")
