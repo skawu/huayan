@@ -89,8 +89,28 @@ if(NOT _mingw_count2 EQUAL 2 OR NOT _mingw_ambiguous STREQUAL "")
 endif()
 message(NOTICE "[OK]   Qt SDK MinGW 唯一候选可用，多候选 fail-closed")
 
-# 4. build.cmd POSIX bootstrap 的优先级必须是 explicit > Qt SDK > PATH/System。
+# 4. build.cmd bootstrap 必须先通过 Qt 线索（含 qmake/qtpaths）解析 SDK Root，
+#    再按 explicit > Qt SDK > PATH/System 选择通用工具；常见安装目录只能是 fallback seed。
 file(READ "${HUAYAN_ROOT}/build.cmd" _entry)
+string(FIND "${_entry}" "command -v qmake6" _posix_qmake)
+string(FIND "${_entry}" "command -v qtpaths6" _posix_qtpaths)
+string(FIND "${_entry}" "[ -d /opt/Qt/Tools ]" _posix_common_root)
+if(_posix_qmake EQUAL -1 OR _posix_qtpaths EQUAL -1 OR _posix_common_root EQUAL -1
+   OR NOT (_posix_qmake LESS _posix_common_root AND _posix_qtpaths LESS _posix_common_root))
+    message(FATAL_ERROR
+        "POSIX bootstrap 必须在 /opt/Qt 等常见路径 fallback 前通过 qmake/qtpaths 发现 Qt SDK Root")
+endif()
+
+string(FIND "${_entry}" "where qmake6.exe" _win_qmake)
+string(FIND "${_entry}" "where qtpaths6.exe" _win_qtpaths)
+string(FIND "${_entry}" "%SystemDrive%\\Qt\\Tools" _win_common_root)
+if(_win_qmake EQUAL -1 OR _win_qtpaths EQUAL -1 OR _win_common_root EQUAL -1
+   OR NOT (_win_qmake LESS _win_common_root AND _win_qtpaths LESS _win_common_root))
+    message(FATAL_ERROR
+        "Windows bootstrap 必须在常见 Qt Root fallback 前通过 qmake/qtpaths 发现 Qt SDK Root")
+endif()
+message(NOTICE "[OK]   qmake/qtpaths 可在非标准安装位置参与 Qt SDK Root bootstrap")
+
 string(FIND "${_entry}" "HUAYAN_CMAKE 指定的 CMake 不存在或不可执行" _cmake_explicit)
 string(FIND "${_entry}" "elif [ -n \"$HY_QT_SDK_ROOT\" ] && [ -x \"$HY_QT_SDK_ROOT/Tools/CMake/bin/cmake\" ]; then" _cmake_sdk)
 string(FIND "${_entry}" "elif command -v cmake >/dev/null 2>&1; then" _cmake_path)
