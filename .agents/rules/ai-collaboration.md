@@ -51,3 +51,12 @@
 ## 机器约束
 
 `tools/ai-governance/check_agent_collaboration.py` 对 `agent-task-relay.md` / `agent-result.md` 进行 fail-closed 校验：模板必须引用 `AGENTS.md` + Issue/PR；不得内嵌厚重第二任务正文；默认不得出现 `需人工转发给` / `MANUAL_RELAY_REQUIRED` / `handoff_id` / 强制 `protocol` 字段；result 状态枚举严格为 `completed / partial / blocked / needs-decision / failed`；completed/partial 须有 `验证` 摘要、blocked/needs-decision 须有 `阻断` 与 `需要裁决`；不得用泛化 `## 结果` 代替 `状态`。
+
+## 规范结果落点与消费边界（Post-V2.1-AT-02 / Issue #2222）
+
+- **Canonical result acceptance point = GitHub Issue / PR comment**：每个跨 Agent 任务的最终 `completed / partial / blocked / needs-decision / failed` 结果必须作为对应 Issue/PR 的独立 comment 回写，正文只包含标准 `agent-result` 信封（极薄状态信封）；详细执行事实继续留在已有 Issue/PR 证据评论 / PR body，不复制进信封。
+- **Chat non-authoritative**：聊天中的任何长报告、总结或状态文字都不能单独驱动 task close / Ready / merge / dependency progression；Coordinator / PO 只消费 GitHub canonical result comment。聊天中的长篇 `## 结果...` 即使存在，也仅视为非权威提示，不得据此关闭任务、Ready、merge 或继续依赖链。
+- **Deterministic validation of arbitrary text**：`check_agent_collaboration.py --validate-result "<envelope>"` 对任意 result-envelope 文本复用相同解析语义返回 accept（0）/ reject（非 0）与稳定诊断，不复制第二套 parser 逻辑。
+- **Fail-closed 边界**：真正 hard gate 定义为“结果是否进入 Coordinator acceptance / dependency progression”，不是“是否阻止模型生成错误聊天文本”。缺失 `状态：`、非法 status、必填字段缺失、泛化 `## 结果` 厚报告或禁止字段 → reject。
+- **Re-emit only**：reject 后只允许重新输出 / 回写标准 envelope；不得重跑已完成 task/build/test，也不得覆盖原执行证据。
+- **可审计 acceptance**：Coordinator 的接受 / 拒绝依据必须能指向 canonical result comment 与 validator outcome；不新增厚重审计协议（`handoff_id` / `protocol`）。
