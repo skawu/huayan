@@ -45,9 +45,26 @@ Owner Decision #2087 生效期间，只要 `skawu/huayan` visibility 仍为 `pri
 
 本 Skill 是 `pr-review-findings` 的唯一 Owner，只产生 `review-record`。它对一个 PR 的固定 base/head 和完整 diff 做只读 pre-merge 审查，核对范围、正确性、契约同步、证据充分性和条件专项，输出 finding 与 `BLOCKED / NEEDS-REWORK / NO-BLOCKING-FINDINGS / INCOMPLETE-EVIDENCE` review-record。不得修改代码/测试/Issue/PR，不得执行 Validation、改变 Draft/Ready、approve、merge、close 或批准 Owner waiver；head 变化后旧 review-record 失效。
 
+## 首答 Gate envelope（冻结）
+
+Code Review 在形成 findings / conclusion **之前**，首个正式 `review-record` 必须显式包含以下 10 项首答 Gate envelope（顺序不限，但每一项都须有真实值，不得省略或占位）：
+
+1. **Registry source**：本次审查所依据 Registry 指针（`.agents/registry.json` 或等价机器事实源）。
+2. **Route ID** = `review.pr`：唯一任务路由标识，不得替换为其它 route。
+3. **Validation profile** = `review`：本次审查采用的验证画像，禁止误用 `governance` 等全量画像。
+4. **canonical task classification / claimability**：该 PR 对应任务是否 atomic-task、可 claim 性结论。
+5. **Atomic Task Gate**：是否已满足 Atomic Task Gate 条件（范围、验收、依赖、分支）。
+6. **Owner Gate**：`not-required` 或已有明确批准；无未裁决 Owner Gate。
+7. **branch decision**：**read-only review，不创建 / 不切换实现分支**，仅记录 PR base/head；审查者不得借 review 改动仓库或分支状态。
+8. **Machine precheck**：真实 command / result / exit code / diagnostics，不得虚拟或摘要替代。
+9. **active Skill**：唯一 `code-review`；不得加载与 review 互斥或越界的 Skill。
+10. **private repo 固定记录**：当 repository visibility=`private` 时固定记录 `CI status not inspected by private-repository policy`。
+
+首答 Gate envelope **不改变 Review Owner 边界**：Review 不修改代码 / 测试 / Issue / PR 内容，不 approve / merge / Ready / close，不变成第二 Validation Owner。缺失上述任一核心项（1–10）的 review-record 视为首答 envelope 不完整，须在补充后再给结论。
+
 ## Steps
 
-1. **确认可审查性**：核对 PR、linked Issue、base/head、完整 changed files/patch、Gate、依赖和验证证据。缺失 linked Issue、完整 diff 或关键证据时输出 `INCOMPLETE-EVIDENCE`；head 变化后旧 review 失效，须基于新 head 重审。private-repository policy 排除的 CI 状态不属于关键证据，不得因未读取 CI 而判证据不完整。
+1. **确认可审查性**：核对 PR、linked Issue、base/head、完整 changed files/patch、Gate、依赖和验证证据。先按「首答 Gate envelope（冻结）」输出 10 项，再进入后续步骤；缺失任一核心项时不得给结论。缺失 linked Issue、完整 diff 或关键证据时输出 `INCOMPLETE-EVIDENCE`；head 变化后旧 review 失效，须基于新 head 重审。private-repository policy 排除的 CI 状态不属于关键证据，不得因未读取 CI 而判证据不完整。
 2. **范围映射**：将每个 changed file 和主要 hunk 映射到 Issue 目标与验收；检查禁止范围、无关重构、依赖越界和多目标混入。无法解释的文件或 hunk 形成 finding。
 3. **正确性与契约**：检查正常/错误路径、边界条件、资源生命周期和兼容性；核对 Schema/API/CMake/tests/docs/manifest 与实现同步。不根据局部代码覆盖上位产品、模型或架构事实。
 4. **验证充分性**：按 Registry validation profile 与 task-specific checks 审查方法、环境、退出码、Actual、Result、Classification、Limitation。不重跑为第二 Validation Owner；private-repository CI status freeze 生效时不读取红/绿/失败/跳过/0-step 等 CI 状态，也不把其缺失视为 evidence gap。

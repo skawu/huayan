@@ -614,5 +614,69 @@ class GovernanceTests(unittest.TestCase):
         self.assertNotIn("Copy-Item", ps1_text)
 
 
+def _code_review_skill_text(repo_root: Path) -> str:
+    return (repo_root / ".agents" / "skills" / "code-review" / "SKILL.md").read_text(
+        encoding="utf-8"
+    )
+
+
+def _first_answer_envelope_required_markers() -> list[str]:
+    """首答 Gate envelope 10 项对应的核心判定标记（见 code-review SKILL.md）。"""
+    return [
+        "首答 Gate envelope",          # 章节标题
+        "Registry source",            # 1
+        "Route ID",                   # 2
+        "review.pr",                  # 2 值
+        "Validation profile",         # 3
+        "review",                     # 3 值
+        "canonical task classification",  # 4
+        "Atomic Task Gate",           # 5
+        "Owner Gate",                 # 6
+        "不创建 / 不切换实现分支",       # 7
+        "Machine precheck",           # 8
+        "active Skill",               # 9
+        "code-review",                # 9 值
+        "CI status not inspected by private-repository policy",  # 10
+    ]
+
+
+class CodeReviewFirstAnswerGateEnvelopeTests(unittest.TestCase):
+    """Issue #2158 targeted：code-review 首答 Gate envelope 正/负例。"""
+
+    def test_real_code_review_skill_has_full_envelope(self) -> None:
+        text = _code_review_skill_text(ROOT.parents[1])
+        missing = [m for m in _first_answer_envelope_required_markers() if m not in text]
+        self.assertEqual(
+            missing,
+            [],
+            f"code-review SKILL.md 缺失首答 Gate envelope 核心项: {missing}",
+        )
+        # 10 项标题顺序存在且 envelope 不改变 Review 只读边界
+        self.assertIn("首答 Gate envelope（冻结）", text)
+        self.assertIn("首答 Gate envelope **不改变 Review Owner 边界**", text)
+
+    def test_missing_envelope_in_synthetic_skill_fails(self) -> None:
+        fx = Fixture()
+        try:
+            # 用不含首答 envelope 的精简 SKILL 替换 code-review
+            fx.write(
+                ".agents/skills/code-review/SKILL.md",
+                FULL_SKILL.format(name="code-review"),
+            )
+            text = fx.root.joinpath(
+                ".agents/skills/code-review/SKILL.md"
+            ).read_text(encoding="utf-8")
+            missing = [
+                m for m in _first_answer_envelope_required_markers() if m not in text
+            ]
+            self.assertGreater(
+                len(missing),
+                0,
+                "负例用例失效：精简 SKILL 不应满足首答 envelope",
+            )
+        finally:
+            fx.close()
+
+
 if __name__ == "__main__":
     unittest.main()
