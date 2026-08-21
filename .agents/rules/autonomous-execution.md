@@ -66,3 +66,45 @@
 ## 与测试红线配合
 
 - 允许连续推进到自测通过，但只能通过正当修复，而非掩盖（见 `security-rules.md` §「测试与验证红线」）。
+
+## A. Work Closure Gate（工作收口门）
+
+Work Closure 是 Atomic Task 的硬约束：一个 Atomic Task 的实现必须收敛到**单一可验证 Round**，不得靠多轮堆砌把未达标项"收口"过去。
+
+- `Max Rounds <= 5`：连续实现最多 5 个 Round；超过即视为未收敛，停止并回写，不得继续。
+- 每个 Round 结束必须给出确定性结论，结论只能是以下 `decision` 枚举之一：
+  - `continue`：验收未全部满足，且属于同一 Atomic Task 范围，进入下一 Round；
+  - `closure`：验收标准逐项满足，写 Draft PR 并回写证据，任务收口；
+  - `blocked`：命中停止条件 / 范围漂移 / 权限或环境阻断，回写并停止。
+- 收口前必须逐条核对 Definition of Done（AGENTS.md §7）；任一条不满足不得声明 `closure`。
+- `DoD hard-stop`：一旦命中 DoD 中任一停止条件或不可修复阻断，立即 `blocked`，不得用"收口"话术掩盖未达标。
+
+## B. Scope Drift Guard（范围漂移守卫）
+
+- 任何超出 Preflight 记录"允许修改范围"的改动（新增文件、改他处代码、动 Registry/Route/Profile/Skill 身份、处理其他 Issue）均构成 **Scope Drift**。
+- 命中 Scope Drift 时：
+  - 不得静默并入当前 PR；
+  - 立即回写 Issue 说明漂移事实与原因；
+  - 置 `decision = blocked` 并停止，等待 Owner Gate 裁决是否拆分新 Atomic Task。
+- "收口"不得用于抹平 Scope Drift：范围外事项必须独立任务、独立分支、独立 PR。
+
+## C. Long-task Convergence Gate（长任务收敛门）
+
+- 单 Round 内若连续出现同类失败、验证无法收敛、或需反复重试同一验收项 → 触发收敛判定。
+- 收敛失败（达到 `Max Rounds` 或确定性验证持续失败）时，停止自测循环，回写：
+  - 已满足 / 未满足的验收项；
+  - 失败分类（本次回归 / 既存缺陷 / 环境问题 / 基础设施问题）与证据；
+  - 未运行验证必须标 `NOT-RUN` 及原因，禁止宣称 Ready。
+- 收敛门不豁免 §A 的 `Max Rounds` 与 `DoD hard-stop`。
+
+## D. Closure Record（收口记录）
+
+收口（PR）回写必须包含，且不得为空或占位：
+
+- **Head SHA / Base SHA**：实现提交后的精确 `git rev-parse HEAD` 与分支基点；
+- **Round 轨迹**：实际 Round 数、`decision` 序列、是否命中 `Max Rounds`；
+- **变更文件清单**：仅含本 Atomic Task 允许范围；
+- **确定性验证证据**：命令、环境、退出码、结果、制品位置、已知限制；失败须分类并给证据；
+- **Root bytes**：本任务对 `AGENTS.md` 字节数的影响（若改动根，须显式记录并满足 `<= 8500`）；
+- **不变项声明**：Registry / Route / Validation Profile / Skill 身份与生命周期未被本任务改变。
+- 任何 guard（A/B/C 或全局红线）不通过时，记录 `blocked` 原因并停止，不得提交 PR。
