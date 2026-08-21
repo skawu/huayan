@@ -80,15 +80,41 @@ WORK_CLOSURE_ROOT_ANCHORS = [
 ]
 
 #: Work Closure A~D mechanism markers that MUST exist in the designated Rule.
+#: Issue #2212 frozen contract: Work Contract fields, the five-decision enum,
+#: the two early Convergence triggers, DoD hard-stop (CLOSING -> CLOSED), the
+#: Scope Drift minimal-blocker rule and the full Closure Record. Each marker is
+#: required independently so that deleting or weakening any single one fails
+#: closed (R051).
 WORK_CLOSURE_RULE_PATH = ".agents/rules/autonomous-execution.md"
 WORK_CLOSURE_RULE_ANCHORS = [
     ("closure-gate", "Work Closure Gate"),
+    ("work-goal", "Work Goal"),
+    ("in-scope", "In Scope"),
+    ("out-of-scope", "Out of Scope"),
+    ("dod-contract", "Definition of Done"),
     ("max-rounds", "Max Rounds"),
-    ("decision-enum", "continue"),   # closure / blocked decision enum
+    ("rounds-cap", "不得大于 5"),
+    ("exit-state", "needs-decision"),
+    ("dod-hardstop", "CLOSING -> CLOSED"),
+    ("no-post-dod-child", "child/correction"),
     ("scope-drift", "Scope Drift"),
+    ("minimal-blocker", "最小阻断修复"),
+    ("non-blocking-followup", "Follow-up"),
+    ("drift-causality", "因果关系"),
     ("convergence", "Long-task Convergence Gate"),
+    ("rounds-5-trigger", "5 个 material rounds"),
+    ("cluster-3-trigger", "连续 3 轮"),
+    ("regression-trigger", "已声明修复的问题再次出现"),
+    ("material-round", "material round"),
+    ("decision-enum", "continue | replan | consolidate | stop-scope-expansion | needs-decision"),
+    ("self-adjust", "自行完成调整"),
     ("closure-record", "Closure Record"),
-    ("not-run", "NOT-RUN"),
+    ("record-goal", "Work Goal"),
+    ("record-dod-evidence", "DoD evidence"),
+    ("record-final-scope", "Final Scope"),
+    ("record-rounds-used", "rounds used"),
+    ("record-followups", "unresolved non-blocking follow-ups"),
+    ("record-exit-state", "Exit State"),
 ]
 
 #: GitHub bootstrap fallback (Issue #2174). The root startup protocol must make

@@ -345,6 +345,29 @@ class RootContractTests(unittest.TestCase):
         self.assertLessEqual(len(data), mod.BYTES_TARGET)
         self.assertEqual(mod.BYTES_TARGET, 8500, "root byte gate must not be relaxed")
 
+    # -- Work Closure pointer + A~D mechanism (Issue #2212): R050/R051.
+    def test_root_missing_work_closure_pointer_fails(self) -> None:
+        root = self.fx / "AGENTS.md"
+        text = _read(root)
+        modified = text.replace("工作收口", "")
+        self.assertNotEqual(modified, text)
+        _write(root, modified)
+        reporter = self._check()
+        self.assertIn("R050", {d.code for d in reporter.items})
+
+    def test_rule_missing_work_closure_mechanism_fails(self) -> None:
+        rule_path = self.fx / mod.WORK_CLOSURE_RULE_PATH
+        pristine = _read(rule_path)
+        for label, needle in mod.WORK_CLOSURE_RULE_ANCHORS:
+            with self.subTest(label=label):
+                modified = pristine.replace(needle, "")
+                if modified == pristine:
+                    continue
+                _write(rule_path, modified)
+                codes = {d.code for d in self._check().items}
+                self.assertIn("R051", codes, f"removing {label} did not fail closed")
+        _write(rule_path, pristine)
+
     # -- determinism.
     def test_deterministic_output(self) -> None:
         r1 = self._check()

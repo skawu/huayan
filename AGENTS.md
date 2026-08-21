@@ -31,7 +31,7 @@ Huayan 是**模型驱动工业应用平台**，非普通 SCADA/HMI。
 
 ## 4. Atomic Task Gate、Owner Gate 与 Preflight
 
-任何仓库文件、配置、分支或发布写操作前，须在 Issue/PR 记录 Preflight 字段：任务类型：、Route ID：、Atomic Task Gate、Owner Gate、当前分支、目标与验收标准、允许/禁止修改范围、必读语义事实源、机器事实源、Validation profile、必需 Rule/Skill、命中的条件 Rule/Skill、适用 cross-cutting Rule、停止条件、开放 PR/依赖冲突。
+任何仓库文件、配置、外部执行、分支或发布写操作前，须在 Issue/PR 记录 Preflight 字段：任务类型：、Route ID：、Atomic Task Gate、Owner Gate、当前分支、目标与验收标准、允许/禁止修改范围、必读语义事实源、机器事实源、Validation profile、必需 Rule/Skill、命中的条件 Rule/Skill、适用 cross-cutting Rule、停止条件、开放 PR/依赖冲突。
 
 满足以下条件方可实现：
 

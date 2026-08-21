@@ -69,42 +69,47 @@
 
 ## A. Work Closure Gate（工作收口门）
 
-Work Closure 是 Atomic Task 的硬约束：一个 Atomic Task 的实现必须收敛到**单一可验证 Round**，不得靠多轮堆砌把未达标项"收口"过去。
+每个正式工作在进入执行前必须明确：
+1. `Work Goal`：唯一主目标；
+2. `In Scope`；
+3. `Out of Scope`；
+4. `Definition of Done / DoD`：可客观验证的结束条件；
+5. `Max Rounds`：不得大于 5；Owner 可显式设更低；
+6. 允许的结束状态：`completed | partial | blocked | needs-decision | superseded | deferred`。
 
-- `Max Rounds <= 5`：连续实现最多 5 个 Round；超过即视为未收敛，停止并回写，不得继续。
-- 每个 Round 结束必须给出确定性结论，结论只能是以下 `decision` 枚举之一：
-  - `continue`：验收未全部满足，且属于同一 Atomic Task 范围，进入下一 Round；
-  - `closure`：验收标准逐项满足，写 Draft PR 并回写证据，任务收口；
-  - `blocked`：命中停止条件 / 范围漂移 / 权限或环境阻断，回写并停止。
-- 收口前必须逐条核对 Definition of Done（AGENTS.md §7）；任一条不满足不得声明 `closure`。
-- `DoD hard-stop`：一旦命中 DoD 中任一停止条件或不可修复阻断，立即 `blocked`，不得用"收口"话术掩盖未达标。
+DoD 满足后必须进入 `CLOSING -> CLOSED`，不得因为"还能优化"继续创建 child/correction/task。
 
 ## B. Scope Drift Guard（范围漂移守卫）
 
-- 任何超出 Preflight 记录"允许修改范围"的改动（新增文件、改他处代码、动 Registry/Route/Profile/Skill 身份、处理其他 Issue）均构成 **Scope Drift**。
-- 命中 Scope Drift 时：
-  - 不得静默并入当前 PR；
-  - 立即回写 Issue 说明漂移事实与原因；
-  - 置 `decision = blocked` 并停止，等待 Owner Gate 裁决是否拆分新 Atomic Task。
-- "收口"不得用于抹平 Scope Drift：范围外事项必须独立任务、独立分支、独立 PR。
+执行中新发现事项默认不得进入当前 Scope：
+- 只有"不处理该事项就无法满足当前 DoD"的直接 blocker，才允许以**最小阻断修复**纳入当前工作；
+- 非 blocker 只能记录 Follow-up / Backlog，不得改变当前 Work Goal；
+- 不得从做 A 漂移到顺便做 B/C/D；
+- 新 blocker 纳入时必须记录它与当前 DoD 的直接因果关系。
 
 ## C. Long-task Convergence Gate（长任务收敛门）
 
-- 单 Round 内若连续出现同类失败、验证无法收敛、或需反复重试同一验收项 → 触发收敛判定。
-- 收敛失败（达到 `Max Rounds` 或确定性验证持续失败）时，停止自测循环，回写：
-  - 已满足 / 未满足的验收项；
-  - 失败分类（本次回归 / 既存缺陷 / 环境问题 / 基础设施问题）与证据；
-  - 未运行验证必须标 `NOT-RUN` 及原因，禁止宣称 Ready。
-- 收敛门不豁免 §A 的 `Max Rounds` 与 `DoD hard-stop`。
+以下任一条件触发后，在创建/派发下一执行轮次前必须先完成 Convergence Review：
+1. 同一 Work Goal 已完成 5 个 material rounds 仍未达到 DoD（即试图进入第 6 轮）；
+2. 连续 3 轮出现同一 failure cluster；
+3. 已声明修复的问题再次出现。
 
-## D. Closure Record（收口记录）
+`material round`：同一 Work Goal 下一个实际推进结果的 Atomic Task / correction / rerun / PR 实施轮次；纯状态读取、Owner 等待、无执行的 invalid carrier 不得用于规避或虚增轮数。
 
-收口（PR）回写必须包含，且不得为空或占位：
+Convergence Review 至少检查：Goal drift、根因判断、任务拆分、执行顺序、Validation/evaluation baseline 是否过时、正式事实源是否漂移、Agent/工具/执行环境选择是否错误、Scope 是否膨胀。
 
-- **Head SHA / Base SHA**：实现提交后的精确 `git rev-parse HEAD` 与分支基点；
-- **Round 轨迹**：实际 Round 数、`decision` 序列、是否命中 `Max Rounds`；
-- **变更文件清单**：仅含本 Atomic Task 允许范围；
-- **确定性验证证据**：命令、环境、退出码、结果、制品位置、已知限制；失败须分类并给证据；
-- **Root bytes**：本任务对 `AGENTS.md` 字节数的影响（若改动根，须显式记录并满足 `<= 8500`）；
-- **不变项声明**：Registry / Route / Validation Profile / Skill 身份与生命周期未被本任务改变。
-- 任何 guard（A/B/C 或全局红线）不通过时，记录 `blocked` 原因并停止，不得提交 PR。
+Review 决策只能是：`continue | replan | consolidate | stop-scope-expansion | needs-decision`。
+
+除 `needs-decision` 外，Agent 必须自行完成调整并继续，不得把"反思本身"转交 Owner。
+
+## D. Hard Stop / Closure Record（硬停止 / 收口记录）
+
+达到 DoD 时必须形成最小 Closure Record：
+- Work Goal；
+- DoD evidence；
+- Final Scope / Out-of-Scope；
+- rounds used；
+- unresolved non-blocking follow-ups；
+- Exit State。
+
+`completed` 后禁止继续创建属于同一 Work Goal 的 child/correction；后续优化必须成为新的工作并拥有新的 Goal/Scope/DoD。
