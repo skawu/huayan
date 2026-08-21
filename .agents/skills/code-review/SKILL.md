@@ -67,7 +67,7 @@ Code Review 在形成 findings / conclusion **之前**，首个正式 `review-re
 1. **确认可审查性**：核对 PR、linked Issue、base/head、完整 changed files/patch、Gate、依赖和验证证据。先按「首答 Gate envelope（冻结）」输出 10 项，再进入后续步骤；缺失任一核心项时不得给结论。缺失 linked Issue、完整 diff 或关键证据时输出 `INCOMPLETE-EVIDENCE`；head 变化后旧 review 失效，须基于新 head 重审。private-repository policy 排除的 CI 状态不属于关键证据，不得因未读取 CI 而判证据不完整。
 2. **范围映射**：将每个 changed file 和主要 hunk 映射到 Issue 目标与验收；检查禁止范围、无关重构、依赖越界和多目标混入。无法解释的文件或 hunk 形成 finding。
 3. **正确性与契约**：检查正常/错误路径、边界条件、资源生命周期和兼容性；核对 Schema/API/CMake/tests/docs/manifest 与实现同步。不根据局部代码覆盖上位产品、模型或架构事实。
-4. **验证充分性**：按 Registry validation profile 与 task-specific checks 审查方法、环境、退出码、Actual、Result、Classification、Limitation。不重跑为第二 Validation Owner；private-repository CI status freeze 生效时不读取红/绿/失败/跳过/0-step 等 CI 状态，也不把其缺失视为 evidence gap。
+4. **验证充分性**：按 Registry validation profile 与 task-specific checks 审查方法、环境、退出码、Actual、Result、Classification、Limitation。不重跑为第二 Validation Owner；private-repository CI status freeze 生效时不读取红/绿/失败/跳过/0-step 等 CI 状态，也不把其缺失视为 evidence gap。Review 只判断证据充分性：无具体 risk 或 evidence gap 时，不得要求作者重复执行已 covered 的检查或全量重跑验证。
 5. **按 changed files 专项检查**：QML/UI（resource/qmldir/import、状态、视觉证据）；CMake/build/package（target、source、resource、dependency、Scope、install、test）；Dependency（来源、版本、SPDX/许可证、离线性、供应链、Owner Gate）；Workflow（仅静态检查 permissions、secrets、runner、trigger、checkout、外部访问、Owner Gate，不读取执行状态）；Security（凭据、注入、路径遍历、日志泄露、敏感数据、不安全默认值）；Docs/Schema（事实 Owner、元数据、链接、字段同步）。
 6. **形成 findings**：合并重复，按 Blocker→Important→Normal→Info 排序。使用项目唯一 severity，可附 CWE/OWASP 类别但不建第二套安全等级。
 7. **输出结论并回写 PR**：有 Blocker→`BLOCKED`；无 Blocker 但有需当前 PR 修复的 Important→`NEEDS-REWORK`；证据不足→`INCOMPLETE-EVIDENCE`；其余→`NO-BLOCKING-FINDINGS`。self-review 发现问题时退出 Review 返回 Coding 修复；Review Skill 本身不写代码。

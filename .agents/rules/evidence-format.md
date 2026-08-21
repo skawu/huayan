@@ -28,6 +28,22 @@ description: Tool-neutral validation evidence record for Huayan tasks, with GitH
 | Evidence | PR 评论、日志、报告、截图或 artifact 指针 |
 | Limitation | 未覆盖范围、证据限制和剩余风险 |
 
+## Validation Plan（风险比例选择语义）
+
+在逐项执行前，每个 required / task-specific check 须给出 disposition（不另建第二体系，沿用 Mandatory fields 的记录行）：
+
+| 字段 | 要求 |
+|---|---|
+| Disposition | `applicable` / `not-applicable` / `already-covered` |
+| Reason | 选择该 disposition 的依据（范围、风险或既有证据） |
+| Evidence pointer | `already-covered` 时指向可复用的既有证据位置 |
+
+- `applicable`：当前变更 / 风险 / 验收要求需要执行；
+- `not-applicable`：与本次范围无关，记录理由，不执行；
+- `already-covered`：已被既有证据（同源或等价）覆盖，复用既有证据，不重复执行，并给出 Evidence pointer。
+
+Registry `required_checks` 是选择目录而非机械执行清单；disposition 判定后才构成本次实际检查集。无具体 risk 或 evidence gap 时，不得重复执行已 covered 的检查或全量重跑。
+
 ## Result semantics
 
 - `PASS`：本次检查按记录的方法实际执行，结果满足 Expected；

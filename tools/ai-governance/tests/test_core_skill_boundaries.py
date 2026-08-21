@@ -547,5 +547,46 @@ class CoreSkillBoundariesTest(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stdout.decode("utf-8", "replace") + result.stderr.decode("utf-8", "replace"))
 
 
+class RiskProportionalValidationTests(unittest.TestCase):
+    """Issue #2216: CSB043/044/045 protect Risk-Proportional policy text."""
+
+    def _run(self, fx: Path):
+        rep = check_core_skill_boundaries.Reporter()
+        check_core_skill_boundaries._matrix_risk_proportional_validation(fx, rep)
+        return rep
+
+    def test_real_files_pass(self) -> None:
+        fx = _build_fixture()
+        try:
+            rep = self._run(fx)
+            codes = _codes(rep)
+            self.assertNotIn("CSB043", codes)
+            self.assertNotIn("CSB044", codes)
+            self.assertNotIn("CSB045", codes)
+        finally:
+            shutil.rmtree(fx, ignore_errors=True)
+
+    def test_missing_validation_policy_rejected(self) -> None:
+        fx = _build_fixture()
+        try:
+            vpath = fx / ".agents" / "skills" / "validation" / "SKILL.md"
+            text = vpath.read_text(encoding="utf-8")
+            # Strip every canonical Risk-Proportional policy marker.
+            for token in [
+                "Validation Plan", "applicable", "not-applicable", "already-covered",
+                "精准重跑", "precise rerun", "升级条件", "escalation",
+                "不得", "选择目录", "不是机械执行清单", "不自行发明",
+            ]:
+                text = text.replace(token, "")
+            vpath.write_text(text, encoding="utf-8")
+            rep = self._run(fx)
+            codes = _codes(rep)
+            self.assertIn("CSB043", codes)
+            self.assertNotIn("CSB044", codes)
+            self.assertNotIn("CSB045", codes)
+        finally:
+            shutil.rmtree(fx, ignore_errors=True)
+
+
 if __name__ == "__main__":
     unittest.main()
