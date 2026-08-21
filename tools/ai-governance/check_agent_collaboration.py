@@ -212,6 +212,56 @@ def _matrix_result(result: str, path: Path, reporter: Reporter) -> None:
             )
 
 
+def validate_result_text(text: str, reporter: Reporter | None = None) -> tuple[bool, Reporter]:
+    """Deterministic validation of an arbitrary result-envelope text (Issue #2222).
+
+    Reuses the parsing semantics of the repository template checker so there is
+    exactly one source of truth for result-envelope structure. This validates a
+    *single* canonical result comment (e.g. posted to an Issue/PR), not the
+    static template asset.
+
+    Returns (accepted, reporter). Does not read any repository asset.
+    """
+    own = reporter is None
+    rep = reporter if reporter is not None else Reporter()
+
+    if re.search(r"^##\s*结果\s*$", text, re.MULTILINE):
+        rep.error("AC008", "result envelope 使用泛化 '## 结果' 代替状态信封", "<result-text>")
+        return False, rep
+
+    status_tokens = _status_tokens(text)
+    if not status_tokens:
+        rep.error("AC005", "result envelope 缺失 '状态：' 字段", "<result-text>")
+        return False, rep
+    if len(status_tokens) != 1 or status_tokens[0] not in ALLOWED_STATUS:
+        rep.error(
+            "AC005",
+            "result status 必须且只能为 completed/partial/blocked/needs-decision/failed",
+            "<result-text>",
+        )
+        return False, rep
+
+    status = status_tokens[0]
+    if status in {"completed", "partial"}:
+        missing = [f for f in ("任务", "状态", "完成", "验证") if not _has_field(text, f)]
+        if missing:
+            rep.error("AC006", f"completed/partial envelope 缺少字段：{', '.join(missing)}", "<result-text>")
+            return False, rep
+    else:  # blocked / needs-decision / failed
+        missing = [f for f in ("任务", "状态", "阻断", "需要裁决") if not _has_field(text, f)]
+        if missing:
+            rep.error(
+                "AC007",
+                f"blocked/needs-decision/failed envelope 缺少字段：{', '.join(missing)}",
+                "<result-text>",
+            )
+            return False, rep
+
+    if own:
+        rep.emit()
+    return True, rep
+
+
 def _matrix_rule_wired(rule: str, path: Path, reporter: Reporter) -> None:
     if "agent-task-relay.md" not in rule or "agent-result.md" not in rule:
         reporter.error("AC009", "ai-collaboration.md 未登记两个标准信封模板", str(path))
@@ -294,7 +344,19 @@ def main(argv: list[str] | None = None) -> int:
         default=REPO_ROOT,
         help="repository root (default: auto-detected)",
     )
+    parser.add_argument(
+        "--validate-result",
+        dest="validate_result_text",
+        metavar="TEXT",
+        default=None,
+        help="deterministic validation of a single result-envelope text (Issue #2222)",
+    )
     args: Any = parser.parse_args(argv)
+
+    if args.validate_result_text is not None:
+        accepted, _ = validate_result_text(args.validate_result_text)
+        return 0 if accepted else 1
+
     return check(args.root)
 
 

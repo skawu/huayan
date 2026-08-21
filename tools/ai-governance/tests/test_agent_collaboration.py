@@ -316,5 +316,76 @@ class CollaborationContractTest(unittest.TestCase):
         self.assertFalse(any(p.suffix == ".pyc" for p in self.tmp.rglob("*")))
 
 
+class ResultTextValidationTest(unittest.TestCase):
+    """Issue #2222: deterministic validation of arbitrary result-envelope text."""
+
+    @staticmethod
+    def _has_error(rep, code: str) -> bool:
+        return any(it.code == code and it.severity == "ERROR" for it in rep.items)
+
+    def _valid_completed(self) -> str:
+        return (
+            "任务：Issue #2222\n"
+            "状态：completed\n"
+            "Head：abc123\n\n"
+            "完成：\n- 实现 validate-result\n\n"
+            "验证：\n- 新增 targeted tests 通过\n\n"
+            "阻断：无\n"
+            "需要裁决：无\n"
+        )
+
+    def _valid_blocked(self) -> str:
+        return (
+            "任务：Issue #2222\n"
+            "状态：blocked\n\n"
+            "阻断：\n依赖未满足\n\n"
+            "已执行：\n- 未修改仓库\n\n"
+            "需要裁决：\n是否授权新周期\n"
+        )
+
+    def test_valid_completed_accepted(self) -> None:
+        accepted, _ = c.validate_result_text(self._valid_completed())
+        self.assertTrue(accepted)
+        rc = c.main(["--validate-result", self._valid_completed()])
+        self.assertEqual(rc, 0)
+
+    def test_valid_blocked_accepted(self) -> None:
+        accepted, _ = c.validate_result_text(self._valid_blocked())
+        self.assertTrue(accepted)
+        rc = c.main(["--validate-result", self._valid_blocked()])
+        self.assertEqual(rc, 0)
+
+    def test_generic_heading_rejected(self) -> None:
+        text = "## 结果\n任务做完了，一切顺利，详见长报告...\n"
+        accepted, rep = c.validate_result_text(text)
+        self.assertFalse(accepted)
+        self.assertTrue(self._has_error(rep, "AC008"))
+        self.assertNotEqual(c.main(["--validate-result", text]), 0)
+
+    def test_missing_status_rejected(self) -> None:
+        text = "任务：Issue #2222\n完成：\n- x\n验证：\n- y\n"
+        accepted, rep = c.validate_result_text(text)
+        self.assertFalse(accepted)
+        self.assertTrue(self._has_error(rep, "AC005"))
+        self.assertNotEqual(c.main(["--validate-result", text]), 0)
+
+    def test_invalid_status_rejected(self) -> None:
+        text = "任务：Issue #2222\n状态：wip\n完成：\n- x\n验证：\n- y\n"
+        accepted, rep = c.validate_result_text(text)
+        self.assertFalse(accepted)
+        self.assertTrue(self._has_error(rep, "AC005"))
+        self.assertNotEqual(c.main(["--validate-result", text]), 0)
+
+    def test_completed_missing_validation_rejected(self) -> None:
+        text = (
+            "任务：Issue #2222\n状态：completed\nHead：abc\n\n"
+            "完成：\n- x\n\n阻断：无\n需要裁决：无\n"
+        )
+        accepted, rep = c.validate_result_text(text)
+        self.assertFalse(accepted)
+        self.assertTrue(self._has_error(rep, "AC006"))
+        self.assertNotEqual(c.main(["--validate-result", text]), 0)
+
+
 if __name__ == "__main__":
     unittest.main()
