@@ -3,7 +3,8 @@
 # #1200 P1 系列把可独立验证的构建逻辑（preset 解析 / 依赖锁 fail-closed /
 # SPDX SBOM 结构 / MinGW 路径推导）固化为 CTest 用例，全部用 `cmake -P` 运行，
 # 不引入 Python。#2190 在同一原生测试层增加唯一跨平台 build.cmd 入口回归门禁；
-# #2200 增加 Ubuntu 22.04 / CMake 3.22 最低开发环境基线门禁。
+# #2200 增加 Ubuntu 22.04 / CMake 3.22 最低开发环境基线门禁；#2204 增加
+# Qt SDK Development Kit / CMake / Ninja 工具来源与 bootstrap 优先级门禁。
 # 由根 CMakeLists.txt 在 HUAYAN_BUILD_TESTS 下 add_subdirectory。
 #
 # 通过显式声明 HUAYAN_TEST_LABEL=boundary，让 HuayanTestLabels.cmake 的 add_test
@@ -20,7 +21,8 @@ set(HUAYAN_SCRIPT_TESTS
     test_mingw_path
     test_scope_target_truth
     test_single_build_entry
-    test_cmake_322_baseline)
+    test_cmake_322_baseline
+    test_development_kit)
 
 foreach(_t IN LISTS HUAYAN_SCRIPT_TESTS)
     set(_name "script-${_t}")
