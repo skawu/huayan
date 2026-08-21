@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -584,6 +585,47 @@ class RiskProportionalValidationTests(unittest.TestCase):
             self.assertIn("CSB043", codes)
             self.assertNotIn("CSB044", codes)
             self.assertNotIn("CSB045", codes)
+        finally:
+            shutil.rmtree(fx, ignore_errors=True)
+
+    def test_code_review_missing_rpv_clause_rejected(self) -> None:
+        fx = _build_fixture()
+        try:
+            rpath = fx / ".agents" / "skills" / "code-review" / "SKILL.md"
+            text = rpath.read_text(encoding="utf-8")
+            # Remove the entire frozen Risk-Proportional section + every marker so
+            # CSB044 must fire (fail-closed: a reversely rewritten / deleted clause
+            # is caught, not silently accepted).
+            text = re.sub(r"## Risk-Proportional Validation Policy.*?(?=\n## )",
+                          "", text, flags=re.DOTALL)
+            for token in [
+                "applicable", "not-applicable", "already-covered",
+                "精准重跑", "precise rerun", "升级条件", "escalation",
+                "不得", "选择目录", "不是机械执行清单",
+            ]:
+                text = text.replace(token, "")
+            rpath.write_text(text, encoding="utf-8")
+            rep = self._run(fx)
+            codes = _codes(rep)
+            self.assertIn("CSB044", codes)
+            self.assertNotIn("CSB043", codes)
+            self.assertNotIn("CSB045", codes)
+        finally:
+            shutil.rmtree(fx, ignore_errors=True)
+
+    def test_evidence_format_missing_disposition_rejected(self) -> None:
+        fx = _build_fixture()
+        try:
+            epath = fx / ".agents" / "rules" / "evidence-format.md"
+            text = epath.read_text(encoding="utf-8")
+            for token in ["applicable", "not-applicable", "already-covered", "Validation Plan"]:
+                text = text.replace(token, "")
+            epath.write_text(text, encoding="utf-8")
+            rep = self._run(fx)
+            codes = _codes(rep)
+            self.assertIn("CSB045", codes)
+            self.assertNotIn("CSB043", codes)
+            self.assertNotIn("CSB044", codes)
         finally:
             shutil.rmtree(fx, ignore_errors=True)
 

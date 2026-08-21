@@ -128,6 +128,16 @@ private-repository policy 生效时另记：`CI status not inspected by private-
 - 需要改变产品、模型、架构、安全策略或权限才能判断，或证据来源互斥。
 - 当前请求实际是周期/事后审计，应转交 `audit`。
 
+## Risk-Proportional Validation Policy（冻结）
+
+本 Skill 在审查验证证据充分性时遵循风险比例选择语义，不得机械全跑 `required_checks` 目录，也不得在缺少具体 risk / evidence gap 时要求作者重复或全量重跑。每条验证证据在 Validation Plan 阶段应可判定为三态之一：
+
+- `applicable`：本次风险/改动确需该检查，审查其真实 command / 结果 / 退出码。
+- `not-applicable`：与本次 diff / route / profile 无关，给出理由，不计入 evidence gap。
+- `already-covered`：已被既有证据（同源或等价）覆盖，复用既有证据，不重复要求执行，并给出 Evidence pointer。
+
+Registry `required_checks` 是**选择目录而非机械执行清单**：其项须经上述三态判定后才构成本次实际检查集。既有证据复用（existing evidence reuse）有效时，相同检查不得重复要求；修复后只精准重跑受影响检查与必要依赖链（precise rerun），不要求无关项。当审查发现 high-risk / 依赖未决 / 需要 Owner 豁免时，触发升级条件（escalation triggers）转 `owner-gate`。无具体 risk 或 evidence gap → **不得**要求作者再跑一遍全量或重复验证（no duplicate / full rerun）。本 Skill 审查证据充分性，不自行重跑并改写为第二套完成定义。
+
 ## Handoff
 
 - 有阻断需修复 → `coding` / `validation`。

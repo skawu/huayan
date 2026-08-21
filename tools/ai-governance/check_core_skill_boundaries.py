@@ -875,17 +875,27 @@ def _matrix_risk_proportional_validation(root: Path, reporter: Reporter) -> None
             if not re.search(pat, text, re.IGNORECASE):
                 reporter.error("CSB043", f"validation Risk-Proportional policy 缺失：{name}", str(validation_path))
 
-    # CSB044 — code-review boundary: review only judges evidence adequacy.
+    # CSB044 — code-review must carry the frozen Risk-Proportional local clause set
+    # (Issue #2216 §6): review only judges evidence adequacy and must NOT become a
+    # second validation owner; the same six-point policy must be present and not
+    # reversely rewritten into a mechanical full-run mandate.
     if not review_path.exists():
         reporter.error("CSB044", "code-review SKILL.md 缺失 Risk-Proportional boundary 检测目标", str(review_path))
     else:
         rtext = review_path.read_text(encoding="utf-8")
-        if not re.search(r"无具体 risk|evidence gap|不得要求", rtext):
-            reporter.error(
-                "CSB044",
-                "code-review 未声明：无具体 risk/evidence gap 不得要求重复或全量验证",
-                str(review_path),
-            )
+        review_required = [
+            (r"Risk-Proportional Validation Policy|风险比例选择语义", "RPV 冻结章节标题"),
+            (r"applicable", "三态 applicable"),
+            (r"not-applicable", "三态 not-applicable"),
+            (r"already-covered", "三态 already-covered / 既有证据复用"),
+            (r"精准重跑|precise rerun", "修复后精准重跑 precise rerun"),
+            (r"升级条件|escalation", "升级条件 escalation triggers"),
+            (r"不得.*全量|no duplicate|不机械|不得重复|不重新", "无 evidence gap 不重复/全量（review 不重跑为第二 Owner）"),
+            (r"选择目录|不是机械执行清单", "registry catalog 非机械执行清单"),
+        ]
+        for pat, name in review_required:
+            if not re.search(pat, rtext, re.IGNORECASE):
+                reporter.error("CSB044", f"code-review Risk-Proportional 局部条款缺失：{name}", str(review_path))
 
     # CSB045 — evidence-format must carry the three-state disposition fields.
     if not evidence_path.exists():
