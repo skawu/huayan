@@ -224,42 +224,49 @@ def validate_result_text(text: str, reporter: Reporter | None = None) -> tuple[b
     """
     own = reporter is None
     rep = reporter if reporter is not None else Reporter()
+    ok = True
+
+    # Forbidden collaboration fields / protocol markers (matches _matrix_result).
+    for field in FORBIDDEN_FIELDS:
+        if field in text:
+            rep.error("AC004", f"result envelope 包含禁止字段：{field}", "<result-text>")
+            ok = False
+    if re.search(r"^\s*protocol\s*[:=]", text, re.MULTILINE | re.IGNORECASE):
+        rep.error("AC004", "result envelope 不得包含 protocol 版本字段", "<result-text>")
+        ok = False
 
     if re.search(r"^##\s*结果\s*$", text, re.MULTILINE):
         rep.error("AC008", "result envelope 使用泛化 '## 结果' 代替状态信封", "<result-text>")
-        return False, rep
+        ok = False
 
     status_tokens = _status_tokens(text)
     if not status_tokens:
         rep.error("AC005", "result envelope 缺失 '状态：' 字段", "<result-text>")
-        return False, rep
-    if len(status_tokens) != 1 or status_tokens[0] not in ALLOWED_STATUS:
+        ok = False
+    elif len(status_tokens) != 1 or status_tokens[0] not in ALLOWED_STATUS:
         rep.error(
             "AC005",
             "result status 必须且只能为 completed/partial/blocked/needs-decision/failed",
             "<result-text>",
         )
-        return False, rep
+        ok = False
 
-    status = status_tokens[0]
-    if status in {"completed", "partial"}:
-        missing = [f for f in ("任务", "状态", "完成", "验证") if not _has_field(text, f)]
+    if ok:
+        status = status_tokens[0]
+        if status in {"completed", "partial"}:
+            required = ("任务", "状态", "完成", "验证", "阻断", "需要裁决")
+            code = "AC006"
+        else:  # blocked / needs-decision / failed
+            required = ("任务", "状态", "阻断", "已执行", "需要裁决")
+            code = "AC007"
+        missing = [f for f in required if not _has_field(text, f)]
         if missing:
-            rep.error("AC006", f"completed/partial envelope 缺少字段：{', '.join(missing)}", "<result-text>")
-            return False, rep
-    else:  # blocked / needs-decision / failed
-        missing = [f for f in ("任务", "状态", "阻断", "需要裁决") if not _has_field(text, f)]
-        if missing:
-            rep.error(
-                "AC007",
-                f"blocked/needs-decision/failed envelope 缺少字段：{', '.join(missing)}",
-                "<result-text>",
-            )
-            return False, rep
+            rep.error(code, f"{status} envelope 缺少字段：{', '.join(missing)}", "<result-text>")
+            ok = False
 
     if own:
         rep.emit()
-    return True, rep
+    return ok, rep
 
 
 def _matrix_rule_wired(rule: str, path: Path, reporter: Reporter) -> None:

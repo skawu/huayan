@@ -386,6 +386,48 @@ class ResultTextValidationTest(unittest.TestCase):
         self.assertTrue(self._has_error(rep, "AC006"))
         self.assertNotEqual(c.main(["--validate-result", text]), 0)
 
+    def test_completed_missing_blocked_and_decision_rejected(self) -> None:
+        text = (
+            "任务：Issue #2222\n状态：completed\nHead：abc\n\n"
+            "完成：\n- x\n\n验证：\n- y\n"
+        )
+        accepted, rep = c.validate_result_text(text)
+        self.assertFalse(accepted)
+        self.assertTrue(self._has_error(rep, "AC006"))
+        self.assertNotEqual(c.main(["--validate-result", text]), 0)
+
+    def test_blocked_missing_executed_rejected(self) -> None:
+        text = (
+            "任务：Issue #2222\n状态：blocked\n\n"
+            "阻断：\n依赖未满足\n\n需要裁决：\n是否授权\n"
+        )
+        accepted, rep = c.validate_result_text(text)
+        self.assertFalse(accepted)
+        self.assertTrue(self._has_error(rep, "AC007"))
+        self.assertNotEqual(c.main(["--validate-result", text]), 0)
+
+    def test_forbidden_field_handoff_id_rejected(self) -> None:
+        text = (
+            "任务：Issue #2222\n状态：completed\nHead：abc\n"
+            "handoff_id：xyz\n\n完成：\n- x\n\n验证：\n- y\n"
+            "阻断：无\n需要裁决：无\n"
+        )
+        accepted, rep = c.validate_result_text(text)
+        self.assertFalse(accepted)
+        self.assertTrue(self._has_error(rep, "AC004"))
+        self.assertNotEqual(c.main(["--validate-result", text]), 0)
+
+    def test_reject_cli_emits_diagnostics(self) -> None:
+        import io
+        import contextlib
+
+        text = "## 结果\n任务做完了\n"
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = c.main(["--validate-result", text])
+        self.assertNotEqual(rc, 0)
+        self.assertIn("AC008", buf.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
