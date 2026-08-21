@@ -99,6 +99,16 @@ set "HY_QT_SDK_ROOT="
 if defined HY_QT_PREFIX call :qt_sdk_root_from_kit "%HY_QT_PREFIX%"
 if not defined HY_QT_SDK_ROOT if defined QTDIR call :qt_sdk_root_from_kit "%QTDIR%"
 if not defined HY_QT_SDK_ROOT if defined Qt6_DIR call :qt_sdk_root_from_qt6_dir "%Qt6_DIR%"
+if not defined HY_QT_SDK_ROOT (
+    for %%Q in (qmake6.exe qmake.exe) do if not defined HY_QT_SDK_ROOT (
+        for /f "delims=" %%I in ('where %%Q 2^>nul') do if not defined HY_QT_SDK_ROOT call :qt_sdk_root_from_qmake "%%I"
+    )
+)
+if not defined HY_QT_SDK_ROOT (
+    for %%Q in (qtpaths6.exe qtpaths.exe) do if not defined HY_QT_SDK_ROOT (
+        for /f "delims=" %%I in ('where %%Q 2^>nul') do if not defined HY_QT_SDK_ROOT call :qt_sdk_root_from_qtpaths "%%I"
+    )
+)
 if not defined HY_QT_SDK_ROOT if exist "%SystemDrive%\Qt\Tools" set "HY_QT_SDK_ROOT=%SystemDrive%\Qt"
 if not defined HY_QT_SDK_ROOT if defined USERPROFILE if exist "%USERPROFILE%\Qt\Tools" set "HY_QT_SDK_ROOT=%USERPROFILE%\Qt"
 
@@ -214,6 +224,24 @@ for %%I in ("%_HY_QT6_DIR%\..\..\..") do set "_HY_QT_KIT=%%~fI"
 call :qt_sdk_root_from_kit "!_HY_QT_KIT!"
 exit /b 0
 
+:qt_sdk_root_from_qmake
+set "_HY_QMAKE=%~1"
+if not defined _HY_QMAKE exit /b 0
+for /f "usebackq delims=" %%Q in (`"%_HY_QMAKE%" -query QT_INSTALL_PREFIX 2^>nul`) do if not defined HY_QT_SDK_ROOT (
+    call :qt_sdk_root_from_kit "%%Q"
+    if defined HY_QT_SDK_ROOT if not exist "!HY_QT_SDK_ROOT!\Tools" set "HY_QT_SDK_ROOT="
+)
+exit /b 0
+
+:qt_sdk_root_from_qtpaths
+set "_HY_QTPATHS=%~1"
+if not defined _HY_QTPATHS exit /b 0
+for /f "usebackq delims=" %%Q in (`"%_HY_QTPATHS%" --query QT_INSTALL_PREFIX 2^>nul`) do if not defined HY_QT_SDK_ROOT (
+    call :qt_sdk_root_from_kit "%%Q"
+    if defined HY_QT_SDK_ROOT if not exist "!HY_QT_SDK_ROOT!\Tools" set "HY_QT_SDK_ROOT="
+)
+exit /b 0
+
 :usage
 echo Huayan 统一构建入口
 echo.
@@ -301,6 +329,18 @@ qt_sdk_root_from_qt6_dir() {
     kit=$(dirname -- "$(dirname -- "$(dirname -- "$qt6_dir")")")
     qt_sdk_root_from_kit "$kit"
 }
+qt_sdk_root_from_qmake() {
+    tool=$1
+    prefix=$("$tool" -query QT_INSTALL_PREFIX 2>/dev/null || true)
+    [ -n "$prefix" ] || return 0
+    qt_sdk_root_from_kit "$prefix"
+}
+qt_sdk_root_from_qtpaths() {
+    tool=$1
+    prefix=$("$tool" --query QT_INSTALL_PREFIX 2>/dev/null || true)
+    [ -n "$prefix" ] || return 0
+    qt_sdk_root_from_kit "$prefix"
+}
 HY_ACTION=${1:-help}
 if [ $# -gt 0 ]; then shift; fi
 case "$HY_ACTION" in
@@ -339,9 +379,32 @@ elif [ -n "${QTDIR:-}" ]; then
     HY_QT_SDK_ROOT=$(qt_sdk_root_from_kit "$QTDIR")
 elif [ -n "${Qt6_DIR:-}" ]; then
     HY_QT_SDK_ROOT=$(qt_sdk_root_from_qt6_dir "$Qt6_DIR")
-elif [ -d /opt/Qt/Tools ]; then
+fi
+if [ -z "$HY_QT_SDK_ROOT" ]; then
+    for tool_name in qmake6 qmake; do
+        if command -v "$tool_name" >/dev/null 2>&1; then
+            candidate=$(qt_sdk_root_from_qmake "$(command -v "$tool_name")")
+            if [ -n "$candidate" ] && [ -d "$candidate/Tools" ]; then
+                HY_QT_SDK_ROOT=$candidate
+                break
+            fi
+        fi
+    done
+fi
+if [ -z "$HY_QT_SDK_ROOT" ]; then
+    for tool_name in qtpaths6 qtpaths; do
+        if command -v "$tool_name" >/dev/null 2>&1; then
+            candidate=$(qt_sdk_root_from_qtpaths "$(command -v "$tool_name")")
+            if [ -n "$candidate" ] && [ -d "$candidate/Tools" ]; then
+                HY_QT_SDK_ROOT=$candidate
+                break
+            fi
+        fi
+    done
+fi
+if [ -z "$HY_QT_SDK_ROOT" ] && [ -d /opt/Qt/Tools ]; then
     HY_QT_SDK_ROOT=/opt/Qt
-elif [ -n "${HOME:-}" ] && [ -d "$HOME/Qt/Tools" ]; then
+elif [ -z "$HY_QT_SDK_ROOT" ] && [ -n "${HOME:-}" ] && [ -d "$HOME/Qt/Tools" ]; then
     HY_QT_SDK_ROOT="$HOME/Qt"
 fi
 
