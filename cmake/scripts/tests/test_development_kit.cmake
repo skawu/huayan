@@ -1,0 +1,110 @@
+# test_development_kit.cmake — Qt SDK Development Kit 工具发现回归门禁
+#
+# 固化 #2204：Qt SDK Tools/CMake/Ninja 是默认开发工具来源；系统工具仅 fallback；
+# Ubuntu 22.04 / CMake 3.22 最低兼容基线与产品 Qt 链接边界不因此改变。
+cmake_minimum_required(VERSION 3.22)
+
+if(NOT DEFINED HUAYAN_ROOT)
+    message(FATAL_ERROR "需提供 -DHUAYAN_ROOT=<仓库根>")
+endif()
+
+include("${HUAYAN_ROOT}/cmake/scripts/HuayanDevelopmentKit.cmake")
+
+set(_tmp "$ENV{TEMP}")
+if(NOT _tmp)
+    set(_tmp "$ENV{TMPDIR}")
+endif()
+if(NOT _tmp)
+    set(_tmp "/tmp")
+endif()
+set(_sdk "${_tmp}/huayan_devkit_test/Qt")
+set(_kit "${_sdk}/6.8.3/gcc_64")
+set(_qt6_dir "${_kit}/lib/cmake/Qt6")
+file(REMOVE_RECURSE "${_tmp}/huayan_devkit_test")
+file(MAKE_DIRECTORY
+    "${_qt6_dir}"
+    "${_sdk}/Tools/CMake/bin"
+    "${_sdk}/Tools/Ninja")
+
+if(CMAKE_HOST_WIN32)
+    set(_fake_cmake "${_sdk}/Tools/CMake/bin/cmake.exe")
+    set(_fake_ninja "${_sdk}/Tools/Ninja/ninja.exe")
+else()
+    set(_fake_cmake "${_sdk}/Tools/CMake/bin/cmake")
+    set(_fake_ninja "${_sdk}/Tools/Ninja/ninja")
+endif()
+file(WRITE "${_fake_cmake}" "synthetic-cmake")
+file(WRITE "${_fake_ninja}" "synthetic-ninja")
+
+# 1. Qt Kit / Qt6_DIR 都必须能机械反推出同一个 SDK Root。
+huayan_qt_sdk_root_from_prefix("${_kit}" _root_from_kit)
+if(NOT _root_from_kit STREQUAL "${_sdk}")
+    message(FATAL_ERROR
+        "Qt Kit -> SDK Root 推导失败：expected=${_sdk}, actual=${_root_from_kit}")
+endif()
+
+huayan_qt_sdk_root_from_qt6_dir("${_qt6_dir}" _root_from_qt6)
+if(NOT _root_from_qt6 STREQUAL "${_sdk}")
+    message(FATAL_ERROR
+        "Qt6_DIR -> SDK Root 推导失败：expected=${_sdk}, actual=${_root_from_qt6}")
+endif()
+message(NOTICE "[OK]   Qt Kit / Qt6_DIR 可机械推导 Qt SDK Root")
+
+# 2. SDK 内通用工具候选必须被精确发现。
+huayan_qt_sdk_cmake_candidate("${_sdk}" _cmake_candidate)
+if(NOT _cmake_candidate STREQUAL "${_fake_cmake}")
+    message(FATAL_ERROR
+        "Qt SDK CMake 候选错误：expected=${_fake_cmake}, actual=${_cmake_candidate}")
+endif()
+
+huayan_qt_sdk_ninja_candidate("${_sdk}" _ninja_candidate)
+if(NOT _ninja_candidate STREQUAL "${_fake_ninja}")
+    message(FATAL_ERROR
+        "Qt SDK Ninja 候选错误：expected=${_fake_ninja}, actual=${_ninja_candidate}")
+endif()
+
+huayan_tool_is_from_qt_sdk("${_fake_cmake}" "${_sdk}" _cmake_from_sdk)
+huayan_tool_is_from_qt_sdk("${_fake_ninja}" "${_sdk}" _ninja_from_sdk)
+if(NOT _cmake_from_sdk OR NOT _ninja_from_sdk)
+    message(FATAL_ERROR "Qt SDK Tools 来源分类失败")
+endif()
+message(NOTICE "[OK]   Qt SDK Tools/CMake 与 Tools/Ninja 候选及来源分类正确")
+
+# 3. build.cmd POSIX bootstrap 的优先级必须是 explicit > Qt SDK > PATH/System。
+file(READ "${HUAYAN_ROOT}/build.cmd" _entry)
+string(FIND "${_entry}" "if [ -n \"\${HUAYAN_CMAKE:-}\" ]; then" _cmake_explicit)
+string(FIND "${_entry}" "elif [ -n \"$HY_QT_SDK_ROOT\" ] && [ -x \"$HY_QT_SDK_ROOT/Tools/CMake/bin/cmake\" ]; then" _cmake_sdk)
+string(FIND "${_entry}" "elif command -v cmake >/dev/null 2>&1; then" _cmake_path)
+if(_cmake_explicit EQUAL -1 OR _cmake_sdk EQUAL -1 OR _cmake_path EQUAL -1
+   OR NOT (_cmake_explicit LESS _cmake_sdk AND _cmake_sdk LESS _cmake_path))
+    message(FATAL_ERROR "build.cmd CMake 优先级不是 explicit > Qt SDK > PATH/System")
+endif()
+
+string(FIND "${_entry}" "if [ -n \"\${HUAYAN_NINJA:-}\" ]; then" _ninja_explicit)
+string(FIND "${_entry}" "elif [ -n \"$HY_QT_SDK_ROOT\" ] && [ -x \"$HY_QT_SDK_ROOT/Tools/Ninja/ninja\" ]; then" _ninja_sdk)
+string(FIND "${_entry}" "elif command -v ninja >/dev/null 2>&1; then" _ninja_path)
+if(_ninja_explicit EQUAL -1 OR _ninja_sdk EQUAL -1 OR _ninja_path EQUAL -1
+   OR NOT (_ninja_explicit LESS _ninja_sdk AND _ninja_sdk LESS _ninja_path))
+    message(FATAL_ERROR "build.cmd Ninja 优先级不是 explicit > Qt SDK > PATH/System")
+endif()
+
+# Qt SDK Ninja 必须进入 PATH，使 CMake Ninja generator 真正消费该工具，而非只在 doctor 展示。
+string(FIND "${_entry}" "PATH=\"$(dirname -- \"$HY_NINJA\"):$PATH\"" _path_inject)
+if(_path_inject EQUAL -1)
+    message(FATAL_ERROR "build.cmd 未把已解析 Ninja 目录注入子进程 PATH")
+endif()
+message(NOTICE "[OK]   build.cmd bootstrap 优先级与 Ninja generator PATH 传递正确")
+
+# 4. 最低兼容基线不得因默认开发工具来源改变。
+file(READ "${HUAYAN_ROOT}/CMakePresets.json" _presets)
+string(JSON _schema GET "${_presets}" version)
+string(JSON _major GET "${_presets}" cmakeMinimumRequired major)
+string(JSON _minor GET "${_presets}" cmakeMinimumRequired minor)
+if(NOT _schema EQUAL 3 OR NOT _major EQUAL 3 OR NOT _minor EQUAL 22)
+    message(FATAL_ERROR
+        "Qt SDK Development Kit 不得抬高 Preset/CMake 基线：schema=${_schema}, minimum=${_major}.${_minor}")
+endif()
+message(NOTICE "[OK]   CMakePresets schema v3 / CMake 3.22 最低兼容基线保持")
+
+file(REMOVE_RECURSE "${_tmp}/huayan_devkit_test")
+message(NOTICE "  [OK] test_development_kit 通过")
