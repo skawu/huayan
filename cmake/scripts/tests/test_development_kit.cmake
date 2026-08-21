@@ -71,8 +71,9 @@ endif()
 message(NOTICE "[OK]   Qt SDK Tools/CMake 与 Tools/Ninja 候选及来源分类正确")
 
 # 3. build.cmd POSIX bootstrap 的优先级必须是 explicit > Qt SDK > PATH/System。
+# 使用 POSIX 分支的唯一诊断/语句作为锚点，避免 CMake 字符串里嵌套 shell ${...} 转义。
 file(READ "${HUAYAN_ROOT}/build.cmd" _entry)
-string(FIND "${_entry}" "if [ -n \"\${HUAYAN_CMAKE:-}\" ]; then" _cmake_explicit)
+string(FIND "${_entry}" "HUAYAN_CMAKE 指定的 CMake 不存在或不可执行" _cmake_explicit)
 string(FIND "${_entry}" "elif [ -n \"$HY_QT_SDK_ROOT\" ] && [ -x \"$HY_QT_SDK_ROOT/Tools/CMake/bin/cmake\" ]; then" _cmake_sdk)
 string(FIND "${_entry}" "elif command -v cmake >/dev/null 2>&1; then" _cmake_path)
 if(_cmake_explicit EQUAL -1 OR _cmake_sdk EQUAL -1 OR _cmake_path EQUAL -1
@@ -80,7 +81,7 @@ if(_cmake_explicit EQUAL -1 OR _cmake_sdk EQUAL -1 OR _cmake_path EQUAL -1
     message(FATAL_ERROR "build.cmd CMake 优先级不是 explicit > Qt SDK > PATH/System")
 endif()
 
-string(FIND "${_entry}" "if [ -n \"\${HUAYAN_NINJA:-}\" ]; then" _ninja_explicit)
+string(FIND "${_entry}" "HUAYAN_NINJA 指定的 Ninja 不存在或不可执行" _ninja_explicit)
 string(FIND "${_entry}" "elif [ -n \"$HY_QT_SDK_ROOT\" ] && [ -x \"$HY_QT_SDK_ROOT/Tools/Ninja/ninja\" ]; then" _ninja_sdk)
 string(FIND "${_entry}" "elif command -v ninja >/dev/null 2>&1; then" _ninja_path)
 if(_ninja_explicit EQUAL -1 OR _ninja_sdk EQUAL -1 OR _ninja_path EQUAL -1
