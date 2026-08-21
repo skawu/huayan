@@ -629,6 +629,89 @@ class RiskProportionalValidationTests(unittest.TestCase):
         finally:
             shutil.rmtree(fx, ignore_errors=True)
 
+    # --- Issue #2227 fail-closed 反例 (I1..I4) ---------------------------------
+
+    def test_reversed_catalog_wording_rejected(self) -> None:
+        # I2: rewriting the canonical sentence to "required_checks 不是选择目录，
+        # 而是机械执行清单" must FAIL even though positive fragments survive.
+        fx = _build_fixture()
+        try:
+            for path in [
+                fx / ".agents" / "skills" / "validation" / "SKILL.md",
+                fx / ".agents" / "skills" / "code-review" / "SKILL.md",
+                fx / ".agents" / "rules" / "evidence-format.md",
+            ]:
+                text = path.read_text(encoding="utf-8")
+                text = re.sub(r"是选择目录而非机械执行清单|选择目录而非机械执行清单",
+                              "不是选择目录，而是机械执行清单", text)
+                path.write_text(text, encoding="utf-8")
+            rep = self._run(fx)
+            codes = _codes(rep)
+            self.assertIn("CSB043", codes)
+            self.assertIn("CSB044", codes)
+            self.assertIn("CSB045", codes)
+        finally:
+            shutil.rmtree(fx, ignore_errors=True)
+
+    def test_evidence_format_field_rows_stripped_rejected(self) -> None:
+        # I3: deleting the Disposition/Reason/Evidence pointer field rows while
+        # keeping the explanatory bullets must still FAIL (CSB045 field structure).
+        fx = _build_fixture()
+        try:
+            epath = fx / ".agents" / "rules" / "evidence-format.md"
+            text = epath.read_text(encoding="utf-8")
+            text = re.sub(r"\| Disposition \|.*\n\| Reason \|.*\n\| Evidence pointer \|.*\n",
+                          "", text)
+            text = text.replace("Check ID", "ID")
+            epath.write_text(text, encoding="utf-8")
+            rep = self._run(fx)
+            codes = _codes(rep)
+            self.assertIn("CSB045", codes)
+        finally:
+            shutil.rmtree(fx, ignore_errors=True)
+
+    def test_weakened_reuse_wording_rejected(self) -> None:
+        # I4: replacing the strict 5-condition reuse with the weakened "同源或等价"
+        # phrasing must FAIL (CSB043/044/045 require the strict conditions).
+        fx = _build_fixture()
+        try:
+            for path in [
+                fx / ".agents" / "skills" / "validation" / "SKILL.md",
+                fx / ".agents" / "skills" / "code-review" / "SKILL.md",
+
+            ]:
+                text = path.read_text(encoding="utf-8")
+                # Drop the strict-condition markers so only weakened wording remains.
+                for token in [
+                    "同一 current head", "同一 head", "同一有效环境", "可信 PASS",
+                    "没有改动触及", "Evidence pointer 可追溯", "可追溯",
+                ]:
+                    text = text.replace(token, "")
+                path.write_text(text, encoding="utf-8")
+            rep = self._run(fx)
+            codes = _codes(rep)
+            self.assertIn("CSB043", codes)
+            self.assertIn("CSB044", codes)
+        finally:
+            shutil.rmtree(fx, ignore_errors=True)
+
+    def test_plan_result_layering_required(self) -> None:
+        # I1: removing the Plan/Result layering (no "不生成 Result" / no NOT-RUN
+        # exemption) must FAIL CSB045 field-structure check.
+        fx = _build_fixture()
+        try:
+            epath = fx / ".agents" / "rules" / "evidence-format.md"
+            text = epath.read_text(encoding="utf-8")
+            for token in ["不生成 Result", "不生成新的 Result", "用 PASS 冒充",
+                          "冒充 evidence reuse", "NOT-RUN", "正常的 not-applicable"]:
+                text = text.replace(token, "")
+            epath.write_text(text, encoding="utf-8")
+            rep = self._run(fx)
+            codes = _codes(rep)
+            self.assertIn("CSB045", codes)
+        finally:
+            shutil.rmtree(fx, ignore_errors=True)
+
 
 if __name__ == "__main__":
     unittest.main()

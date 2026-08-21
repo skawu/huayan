@@ -53,13 +53,13 @@ Owner Decision #2087 生效期间，只要 `skawu/huayan` visibility 仍为 `pri
 
 ## Risk-Proportional Validation Policy（冻结）
 
-本 Skill 执行 profile 时遵循风险比例选择语义，不得机械全跑 `required_checks` 目录，也不得在缺少具体 risk / evidence gap 时重复或全量重跑。每个 required/task-specific check 在 Validation Plan 阶段判定为三态之一：
+本 Skill 遵循风险比例选择语义，不得机械全跑 `required_checks` 目录，也不得在缺少具体 risk / evidence gap 时重复或全量重跑。每个 check 在 Validation Plan 阶段判定为三态之一：
 
 - `applicable`：当前变更 / 风险 / 验收要求需要执行；
-- `not-applicable`：与本次范围无关，记录理由，不执行；
-- `already-covered`：该检查已被既有证据（同源或等价）覆盖，复用既有证据，不重复执行。
+- `not-applicable`：与本次范围无关，记录理由，不执行，不生成 Result；
+- `already-covered`：满足严格复用条件（同一 head / 同一有效环境 / 被引用证据为可信 PASS / 其后无改动触及该 check 输入或依赖 / Evidence pointer 可追溯）后，引用既有可信 PASS，不重复执行，不生成新 PASS。
 
-Registry `required_checks` 是**选择目录而非机械执行清单**：其项须经上述三态判定后才是本次实际检查集。既有证据复用（existing evidence reuse）有效时，相同检查不得重复执行；修复后只精准重跑受影响检查与必要依赖链（precise rerun），不重跑无关项。当检查发现 high-risk / 依赖未决 / 需要 Owner 豁免时，触发升级条件（escalation triggers）转 `owner-gate`。无具体 risk 或 evidence gap → **不得**再跑一遍全量或重复验证（no duplicate / full rerun）。
+Registry `required_checks` 是**选择目录而非机械执行清单**：其项须经三态判定后才是本次实际检查集，且**不是每项都机械执行**。既有证据复用有效时，相同检查不得重复执行；修复后只精准重跑受影响检查与依赖链（precise rerun）。当发现 high-risk / 依赖未决 / 需 Owner 豁免时触发升级条件（escalation triggers）转 `owner-gate`。无具体 risk 或 evidence gap → **不得**全量或重复验证（no duplicate / full rerun）。
 
 ## Steps
 

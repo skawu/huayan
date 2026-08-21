@@ -132,11 +132,11 @@ private-repository policy 生效时另记：`CI status not inspected by private-
 
 本 Skill 在审查验证证据充分性时遵循风险比例选择语义，不得机械全跑 `required_checks` 目录，也不得在缺少具体 risk / evidence gap 时要求作者重复或全量重跑。每条验证证据在 Validation Plan 阶段应可判定为三态之一：
 
-- `applicable`：本次风险/改动确需该检查，审查其真实 command / 结果 / 退出码。
-- `not-applicable`：与本次 diff / route / profile 无关，给出理由，不计入 evidence gap。
-- `already-covered`：已被既有证据（同源或等价）覆盖，复用既有证据，不重复要求执行，并给出 Evidence pointer。
+- `applicable`：本次风险/改动确需该检查，审查其真实 command / 结果 / 退出码，才进入 Result evidence。
+- `not-applicable`：与本次 diff / route / profile 无关，给出理由，不执行、不计入 evidence gap、不生成 Result（禁止用 `NOT-RUN` 表示正常 not-applicable）。
+- `already-covered`：满足严格复用条件（同一 head / 同一有效环境+范围 / 被引用证据为可信 PASS / 其后无改动触及该 check 输入·依赖·受测契约 / Evidence pointer 可追溯）后，引用既有可信 PASS，不重复要求执行、不生成新的 PASS（禁止用 `PASS` 冒充 evidence reuse）。
 
-Registry `required_checks` 是**选择目录而非机械执行清单**：其项须经上述三态判定后才构成本次实际检查集。既有证据复用（existing evidence reuse）有效时，相同检查不得重复要求；修复后只精准重跑受影响检查与必要依赖链（precise rerun），不要求无关项。当审查发现 high-risk / 依赖未决 / 需要 Owner 豁免时，触发升级条件（escalation triggers）转 `owner-gate`。无具体 risk 或 evidence gap → **不得**要求作者再跑一遍全量或重复验证（no duplicate / full rerun）。本 Skill 审查证据充分性，不自行重跑并改写为第二套完成定义。
+Registry `required_checks` 是**选择目录而非机械执行清单**：其项须经上述三态判定后才构成本次实际检查集，且**不是每项都机械执行**。既有证据复用（existing evidence reuse）有效时，相同检查不得重复要求；修复后只精准重跑受影响检查与必要依赖链（precise rerun），不要求无关项。当审查发现 high-risk / 依赖未决 / 需要 Owner 豁免时，触发升级条件（escalation triggers）转 `owner-gate`。无具体 risk 或 evidence gap → **不得**要求作者再跑一遍全量或重复验证（no duplicate / full rerun）。本 Skill 审查证据充分性，不自行重跑并改写为第二套完成定义、第二 profile 事实源或第二 checker。
 
 ## Handoff
 

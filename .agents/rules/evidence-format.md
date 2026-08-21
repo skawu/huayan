@@ -30,28 +30,49 @@ description: Tool-neutral validation evidence record for Huayan tasks, with GitH
 
 ## Validation Plan（风险比例选择语义）
 
-在逐项执行前，每个 required / task-specific check 须给出 disposition（不另建第二体系，沿用 Mandatory fields 的记录行）：
+Validation Plan 是**执行前**的选择记录，与本次实际执行的 Result 证据分层。每个 required / task-specific check 在计划阶段须给出 disposition，字段结构如下（不得用其它枚举或自由文本替代）：
 
 | 字段 | 要求 |
 |---|---|
+| Check ID | 对应 Registry `required_checks` 或 task-specific 检查的唯一标识 |
 | Disposition | `applicable` / `not-applicable` / `already-covered` |
 | Reason | 选择该 disposition 的依据（范围、风险或既有证据） |
-| Evidence pointer | `already-covered` 时指向可复用的既有证据位置 |
+| Evidence pointer | `already-covered` 时**必填**，指向可复用的既有可信证据位置；其它状态可为空 |
 
 - `applicable`：当前变更 / 风险 / 验收要求需要执行；
-- `not-applicable`：与本次范围无关，记录理由，不执行；
-- `already-covered`：已被既有证据（同源或等价）覆盖，复用既有证据，不重复执行，并给出 Evidence pointer。
+- `not-applicable`：与本次范围无关，记录理由，**不执行**，不生成 Result；
+- `already-covered`：满足下方严格复用条件后，引用既有可信 PASS，**不执行**，不生成新的 Result / PASS。
+
+### `already-covered` 严格复用条件（全部满足，禁止宽泛措辞）
+
+仅当以下 5 项**全部成立**才允许 `already-covered`，禁止用「同源或等价」等宽泛措辞替代：
+
+1. 同一 current head；
+2. 同一有效 environment / tested scope；
+3. 被引用证据本身是可信 `PASS`；
+4. 该 `PASS` 之后没有改动触及该 check 的输入、依赖或受测契约；
+5. Evidence pointer 可追溯。
+
+任一条件不能证明 → 不得标记 `already-covered`，应回退为 `applicable` 实际执行。
+
+### Validation Plan 与 Result 的分层边界
+
+- Result 四态 `PASS / FAIL / NOT-RUN / BLOCKED` **只属于本次实际执行的 check evidence**；
+- `applicable` 且本次实际执行 → 才进入 Result evidence table；
+- `not-applicable` → 不执行、不生成 Result（禁止用 `NOT-RUN` 表示正常的 not-applicable）；
+- `already-covered` → 不执行、不生成新的 `PASS`，只引用既有可信 PASS（禁止用 `PASS` 冒充 evidence reuse）；
+- `required_checks` 是选择目录而非机械执行清单：每项先判定 applicability，但不是每项都机械执行。
 
 Registry `required_checks` 是选择目录而非机械执行清单；disposition 判定后才构成本次实际检查集。无具体 risk 或 evidence gap 时，不得重复执行已 covered 的检查或全量重跑。
 
 ## Result semantics
 
-- `PASS`：本次检查按记录的方法实际执行，结果满足 Expected；
+- `PASS`：本次检查按记录的方法**实际执行**，结果满足 Expected；
 - `FAIL`：实际执行且不满足 Expected；
-- `NOT-RUN`：检查未执行，必须说明缺失能力、原因和影响；
+- `NOT-RUN`：检查**本应执行但缺失能力/条件**未执行，必须说明缺失能力、原因和影响；
 - `BLOCKED`：由于 Gate、依赖、事实冲突、安全或权限条件不能合法执行。
 
-不得把没有实际 step 的 CI、旧日志、历史截图或他人环境结果标记为本次 PASS。
+不得把没有实际 step 的 CI、旧日志、历史截图或他人环境结果标记为本次 PASS；不得用 `PASS` 冒充 evidence reuse，也不得用 `NOT-RUN` 表示正常的 `not-applicable` / `already-covered`。
 
 ## Failure classification
 
