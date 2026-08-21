@@ -4,13 +4,13 @@
 #   <Qt SDK Root>/<version>/<kit>  -> Qt Kit
 #   <Qt SDK Root>/Tools/CMake      -> 默认 CMake
 #   <Qt SDK Root>/Tools/Ninja      -> 默认 Ninja
+#   <Qt SDK Root>/Tools/mingw*/bin -> Windows MinGW Qt Kit 配套编译器
 #
 # CMake/Ninja 仍是通用构建工具；位于 Qt SDK Tools 下不意味着产品目标依赖 Qt。
 # Ubuntu 22.04 / CMake 3.22 继续是最低兼容基线，Qt SDK 较新工具只作为默认开发工具。
 
 include_guard(GLOBAL)
 
-# 从 Qt 安装前缀（例如 /opt/Qt/6.8.3/gcc_64）推导 Qt SDK Root（/opt/Qt）。
 function(huayan_qt_sdk_root_from_prefix _prefix _out)
     if(_prefix STREQUAL "")
         set(${_out} "" PARENT_SCOPE)
@@ -24,7 +24,6 @@ function(huayan_qt_sdk_root_from_prefix _prefix _out)
     set(${_out} "${_root}" PARENT_SCOPE)
 endfunction()
 
-# 从 Qt6_DIR（例如 <kit>/lib/cmake/Qt6）反推 Qt SDK Root。
 function(huayan_qt_sdk_root_from_qt6_dir _qt6_dir _out)
     if(_qt6_dir STREQUAL "")
         set(${_out} "" PARENT_SCOPE)
@@ -38,7 +37,6 @@ function(huayan_qt_sdk_root_from_qt6_dir _qt6_dir _out)
     set(${_out} "${_root}" PARENT_SCOPE)
 endfunction()
 
-# 返回 Qt SDK 内 CMake 可执行文件候选；仅检查文件存在，不执行。
 function(huayan_qt_sdk_cmake_candidate _root _out)
     set(_candidate "")
     if(NOT _root STREQUAL "")
@@ -54,7 +52,6 @@ function(huayan_qt_sdk_cmake_candidate _root _out)
     set(${_out} "${_candidate}" PARENT_SCOPE)
 endfunction()
 
-# 返回 Qt SDK 内 Ninja 可执行文件候选；仅检查文件存在，不执行。
 function(huayan_qt_sdk_ninja_candidate _root _out)
     set(_candidate "")
     if(NOT _root STREQUAL "")
@@ -70,7 +67,31 @@ function(huayan_qt_sdk_ninja_candidate _root _out)
     set(${_out} "${_candidate}" PARENT_SCOPE)
 endfunction()
 
-# 判定工具是否来自 <Qt SDK Root>/Tools/，用于 doctor 稳定展示 source。
+# Qt Online Installer 的 MinGW 位于 <SDK>/Tools/mingw*/bin。
+# 只在唯一候选时返回，避免多个 MinGW 版本存在时静默选错 ABI。
+function(huayan_qt_sdk_mingw_bin_candidate _root _out_bin _out_count)
+    set(_bins)
+    if(NOT _root STREQUAL "")
+        file(GLOB _gxx LIST_DIRECTORIES FALSE "${_root}/Tools/mingw*/bin/g++.exe")
+        foreach(_exe IN LISTS _gxx)
+            get_filename_component(_bin "${_exe}" DIRECTORY)
+            if(EXISTS "${_bin}/gcc.exe")
+                list(APPEND _bins "${_bin}")
+            endif()
+        endforeach()
+        list(REMOVE_DUPLICATES _bins)
+    endif()
+
+    list(LENGTH _bins _count)
+    if(_count EQUAL 1)
+        list(GET _bins 0 _selected)
+    else()
+        set(_selected "")
+    endif()
+    set(${_out_bin} "${_selected}" PARENT_SCOPE)
+    set(${_out_count} "${_count}" PARENT_SCOPE)
+endfunction()
+
 function(huayan_tool_is_from_qt_sdk _tool _root _out)
     set(${_out} FALSE PARENT_SCOPE)
     if(_tool STREQUAL "" OR _root STREQUAL "")
