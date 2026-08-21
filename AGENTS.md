@@ -31,9 +31,9 @@ Huayan 是**模型驱动工业应用平台**，非普通 SCADA/HMI。
 
 ## 4. Atomic Task Gate、Owner Gate 与 Preflight
 
-任何仓库文件、配置、外部执行、分支或发布写操作前，须在 GitHub Issue/PR 记录 Preflight 字段：任务类型：、Route ID：、Atomic Task Gate、Owner Gate、当前分支、目标与验收标准、允许/禁止修改范围、必读语义事实源、机器事实源、Validation profile、必需 Rule/Skill、命中的条件 Rule/Skill、适用 cross-cutting Rule、停止条件、开放 PR/依赖冲突。
+任何仓库文件、配置、外部执行、分支或发布写操作前，须在 Issue/PR 记录 Preflight 字段：任务类型：、Route ID：、Atomic Task Gate、Owner Gate、当前分支、目标与验收标准、允许/禁止修改范围、必读语义事实源、机器事实源、Validation profile、必需 Rule/Skill、命中的条件 Rule/Skill、适用 cross-cutting Rule、停止条件、开放 PR/依赖冲突。
 
-只有同时满足以下条件才可进入实现：
+满足以下条件方可实现：
 
 - 当前任务是可由一个 PR 完成的 Atomic Task；
 - Owner Gate 为 `not-required` 或已有明确批准；
@@ -41,17 +41,17 @@ Huayan 是**模型驱动工业应用平台**，非普通 SCADA/HMI。
 - 范围、非范围、验收标准和验证路径明确；
 - 前置 PR 已合并，且无同范围开放 PR 冲突。
 
-Epic、Parent Task、`needs-splitting`、blocked 或事实缺失任务只能规划、拆分或回写阻断，不得直接开发。完成 Preflight 后按 `.agents/rules/autonomous-execution.md` 推进到实现和自测闭环；只有命中停止条件、权限/环境阻断或重大歧义时暂停。
+Epic/Parent/`needs-splitting`/blocked/事实缺失任务只规划、拆分或回写阻断，不得直接开发。完成 Preflight 后按该 Rule 推进到实现与自测闭环；命中停止条件/权限或环境阻断/重大歧义即暂停。
 
 ## 5. 全局红线
 
 ### 5.1 GitHub 与任务
 
-- 聊天只承载 intake 指令、任务指针和必要结论；完整任务、计划、验证和复核证据须回写 Issue/PR。
+- 聊天只承载 intake 指令与任务指针；任务/计划/验证/复核证据须回写 Issue/PR。
 - 每项实现使用独立分支和 PR；禁止直接修改、推送或合并 `main`；禁止 force-push、自动清理工作区和未经确认的破坏性历史改写（见 `.agents/rules/security-rules.md`）。
-- PR 不得自动合并；合并由 PO Agent、PO Proxy 或 Owner 裁决。
+- PR 不自动合并；由 PO Agent/Proxy 或 Owner 裁决。
 - 合并后必须删除源分支；无法安全删除时建 branch-cleanup Atomic Task。
-- Issue、PR、review、验证摘要和 commit 的自然语言以中文为主。
+- Issue/PR/review/验证摘要/commit 以中文为主。
 - **私有仓库 CI 状态冻结**：`skawu/huayan` 为 `private` 时，所有 Agent 禁止读取、查询、轮询、判断或汇报 CI/Actions/Checks 运行状态（含 run/job/step/log/artifact/check-run/commit status），不得以其作为 Validation、Review、Ready、Merge、完成或阻断依据，也不得借其它工具/Agent 绕过；仅允许静态审查 workflow 文件和执行本地验证。正式证据写 `CI status not inspected by private-repository policy`。仅确认 visibility=`public` 后恢复；private 期间下位 CI 检查指令无效。
 
 Git 分支类型、PR 生命周期、审查与合并后处置见 `.agents/rules/git-review-rules.md`。
@@ -83,7 +83,7 @@ Qt/QML、CMake 与统一构建的操作步骤和工具链要求见 `.agents/rule
 
 - 使用 route 指定的 `validation_profile`，按改动范围补充最小充分验证。
 - 保留命令、环境、退出码、结果、制品位置和已知限制。
-- 失败必须分类为：本次回归、既存缺陷、环境或基础设施问题并给出证据；不得笼统写“与本次无关”。
+- 失败须分类为本回归/既存缺陷/环境或基础设施问题并给证据，不得笼统归因为无关。
 - 无法执行的验证标记 `NOT-RUN` 及原因；不得伪造通过。
 - 未完成要求验证时，不得声明完成或 ready-for-merge。
 - 正式证据位置是当前 GitHub Issue/PR；工具临时目录和 memory 不替代回写。
@@ -92,10 +92,10 @@ Qt/QML、CMake 与统一构建的操作步骤和工具链要求见 `.agents/rule
 
 任务只有全部满足以下条件才能声明完成：
 
-- 实际变更严格属于 Atomic Task 范围；
+- 变更严格属于 Atomic Task 范围；
 - 验收标准逐项满足；
-- route 要求的最小充分验证已通过，或未运行项明确且不允许虚假 Ready；
-- 受影响代码、Schema、CMake、测试、正式文档和必要共享摘要保持一致；
+- route 最小充分验证已通过，或 NOT-RUN 明确且禁止虚假；
+- 代码/Schema/CMake/测试/文档与共享摘要一致；
 - PR 正文和评论含范围、非范围、变更文件、验证证据、风险和 Owner Gate 状态；
 - 无未裁决 Owner Gate、开放评审阻断和依赖缺口；
 - 合并决定由授权角色作出；合并后分支清理和 Issue 回写完成。
@@ -103,3 +103,6 @@ Qt/QML、CMake 与统一构建的操作步骤和工具链要求见 `.agents/rule
 ## 8. 详细资产入口
 
 资产入口：`.agents/registry.json`、`.agents/README.md`、`.agents/rules/`、`.agents/skills/`、`.agents/templates/`、`.agents/memory/`；治理检查：`tools/ai-governance/`。其它目录不替代根契约、Registry、GitHub Issue/PR 或正式事实源。
+
+
+工作收口是 Atomic Task 硬约束，见 `.agents/rules/autonomous-execution.md` A~D：收敛到单一可验证 Round（Max Rounds<=5），命中 DoD hard-stop 即停；范围漂移/越权须回写并停止。

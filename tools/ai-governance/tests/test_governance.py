@@ -102,6 +102,8 @@ One goal.
 - Validation profile: review
 - Owner Gate: not-required
 - Next action: claim
+- Max Rounds: 3
+- Definition of Done: 验收标准逐项满足，确定性验证通过
 """
 
 VALID_PR = """Closes #1
@@ -492,6 +494,29 @@ class GovernanceTests(unittest.TestCase):
             "## 停止条件\n- scope drift\n\n", ""
         )
         self.assertIn("G002", self.codes(check_issue_text(missing)))
+
+    def test_issue_work_closure_max_rounds_fail_closed(self) -> None:
+        # G030: missing, 0, >5 and non-integer all fail closed (Issue #2212).
+        self.assertNotIn("G030", self.codes(check_issue_text(VALID_ISSUE)))
+        missing = VALID_ISSUE.replace("- Max Rounds: 3\n", "")
+        self.assertIn("G030", self.codes(check_issue_text(missing)))
+        too_high = VALID_ISSUE.replace("- Max Rounds: 3", "- Max Rounds: 6")
+        self.assertIn("G030", self.codes(check_issue_text(too_high)))
+        zero = VALID_ISSUE.replace("- Max Rounds: 3", "- Max Rounds: 0")
+        self.assertIn("G030", self.codes(check_issue_text(zero)))
+        non_integer = VALID_ISSUE.replace("- Max Rounds: 3", "- Max Rounds: abc")
+        self.assertIn("G030", self.codes(check_issue_text(non_integer)))
+
+    def test_issue_work_closure_dod_fail_closed(self) -> None:
+        # G031: Definition of Done / DoD must be present and non-empty (Issue #2212).
+        self.assertNotIn("G031", self.codes(check_issue_text(VALID_ISSUE)))
+        missing = VALID_ISSUE.replace("- Definition of Done: 验收标准逐项满足，确定性验证通过\n", "")
+        self.assertIn("G031", self.codes(check_issue_text(missing)))
+        empty = VALID_ISSUE.replace(
+            "- Definition of Done: 验收标准逐项满足，确定性验证通过",
+            "- Definition of Done:",
+        )
+        self.assertIn("G031", self.codes(check_issue_text(empty)))
 
     def test_pr_positive_placeholder_missing_risk_and_not_run_reason(self) -> None:
         registry = Registry.load(self.fx.root)
