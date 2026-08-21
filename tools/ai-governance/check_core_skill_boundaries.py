@@ -846,6 +846,71 @@ def _matrix15_bytes_delta(paths: dict[str, Path], reporter: Reporter) -> dict[st
     return deltas
 
 
+def _matrix_risk_proportional_validation(root: Path, reporter: Reporter) -> None:
+    """CSB043/044/045 (Issue #2216): the Risk-Proportional Validation policy text
+    must exist in the allowed files and must not be deleted or reversely rewritten.
+    The checker does NOT re-implement the selection engine; it only protects the
+    canonical policy text / contract in the allowed files.
+    """
+    validation_path = root / ".agents" / "skills" / "validation" / "SKILL.md"
+    review_path = root / ".agents" / "skills" / "code-review" / "SKILL.md"
+    evidence_path = root / ".agents" / "rules" / "evidence-format.md"
+
+    # CSB043 — validation Skill is the core canonical policy source.
+    if not validation_path.exists():
+        reporter.error("CSB043", "validation SKILL.md 缺失 Risk-Proportional policy 检测目标", str(validation_path))
+    else:
+        text = validation_path.read_text(encoding="utf-8")
+        required = [
+            (r"Validation Plan", "Validation Plan 先于执行"),
+            (r"applicable", "三态 applicable"),
+            (r"not-applicable", "三态 not-applicable"),
+            (r"already-covered", "三态 already-covered / 既有证据复用"),
+            (r"精准重跑|precise rerun", "修复后精准重跑 precise rerun"),
+            (r"升级条件|escalation", "升级条件 escalation triggers"),
+            (r"不得.*全量|no duplicate|不机械|不得重复", "无 evidence gap 不重复/全量"),
+            (r"选择目录|不是机械执行清单|不自行发明", "registry catalog 非机械执行清单"),
+        ]
+        for pat, name in required:
+            if not re.search(pat, text, re.IGNORECASE):
+                reporter.error("CSB043", f"validation Risk-Proportional policy 缺失：{name}", str(validation_path))
+
+    # CSB044 — code-review must carry the frozen Risk-Proportional local clause set
+    # (Issue #2216 §6): review only judges evidence adequacy and must NOT become a
+    # second validation owner; the same six-point policy must be present and not
+    # reversely rewritten into a mechanical full-run mandate.
+    if not review_path.exists():
+        reporter.error("CSB044", "code-review SKILL.md 缺失 Risk-Proportional boundary 检测目标", str(review_path))
+    else:
+        rtext = review_path.read_text(encoding="utf-8")
+        review_required = [
+            (r"Risk-Proportional Validation Policy|风险比例选择语义", "RPV 冻结章节标题"),
+            (r"applicable", "三态 applicable"),
+            (r"not-applicable", "三态 not-applicable"),
+            (r"already-covered", "三态 already-covered / 既有证据复用"),
+            (r"精准重跑|precise rerun", "修复后精准重跑 precise rerun"),
+            (r"升级条件|escalation", "升级条件 escalation triggers"),
+            (r"不得.*全量|no duplicate|不机械|不得重复|不重新", "无 evidence gap 不重复/全量（review 不重跑为第二 Owner）"),
+            (r"选择目录|不是机械执行清单", "registry catalog 非机械执行清单"),
+        ]
+        for pat, name in review_required:
+            if not re.search(pat, rtext, re.IGNORECASE):
+                reporter.error("CSB044", f"code-review Risk-Proportional 局部条款缺失：{name}", str(review_path))
+
+    # CSB045 — evidence-format must carry the three-state disposition fields.
+    if not evidence_path.exists():
+        reporter.error("CSB045", "evidence-format.md 缺失 Risk-Proportional disposition 检测目标", str(evidence_path))
+    else:
+        etext = evidence_path.read_text(encoding="utf-8")
+        for pat, name in [
+            (r"applicable", "disposition applicable"),
+            (r"not-applicable", "disposition not-applicable"),
+            (r"already-covered", "disposition already-covered"),
+        ]:
+            if not re.search(pat, etext, re.IGNORECASE):
+                reporter.error("CSB045", f"evidence-format 缺失 disposition 字段：{name}", str(evidence_path))
+
+
 def check(root: Path) -> Reporter:
     reporter = Reporter()
     try:
@@ -859,6 +924,7 @@ def check(root: Path) -> Reporter:
     _matrix5_8_ownership_edges(paths, reporter)
     _matrix7_coding_no_fixed_command(paths, reporter)
     _matrix8_validation_four_state(paths, reporter)
+    _matrix_risk_proportional_validation(root, reporter)
     _matrix9_handoff_edges(paths, reporter)
     _matrix10_redirects(root, reporter)
     _matrix11_registry_frozen(root, reporter)

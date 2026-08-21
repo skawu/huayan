@@ -67,7 +67,7 @@ Code Review 在形成 findings / conclusion **之前**，首个正式 `review-re
 1. **确认可审查性**：核对 PR、linked Issue、base/head、完整 changed files/patch、Gate、依赖和验证证据。先按「首答 Gate envelope（冻结）」输出 10 项，再进入后续步骤；缺失任一核心项时不得给结论。缺失 linked Issue、完整 diff 或关键证据时输出 `INCOMPLETE-EVIDENCE`；head 变化后旧 review 失效，须基于新 head 重审。private-repository policy 排除的 CI 状态不属于关键证据，不得因未读取 CI 而判证据不完整。
 2. **范围映射**：将每个 changed file 和主要 hunk 映射到 Issue 目标与验收；检查禁止范围、无关重构、依赖越界和多目标混入。无法解释的文件或 hunk 形成 finding。
 3. **正确性与契约**：检查正常/错误路径、边界条件、资源生命周期和兼容性；核对 Schema/API/CMake/tests/docs/manifest 与实现同步。不根据局部代码覆盖上位产品、模型或架构事实。
-4. **验证充分性**：按 Registry validation profile 与 task-specific checks 审查方法、环境、退出码、Actual、Result、Classification、Limitation。不重跑为第二 Validation Owner；private-repository CI status freeze 生效时不读取红/绿/失败/跳过/0-step 等 CI 状态，也不把其缺失视为 evidence gap。
+4. **验证充分性**：按 Registry validation profile 与 task-specific checks 审查方法、环境、退出码、Actual、Result、Classification、Limitation。不重跑为第二 Validation Owner；private-repository CI status freeze 生效时不读取红/绿/失败/跳过/0-step 等 CI 状态，也不把其缺失视为 evidence gap。Review 只判断证据充分性：无具体 risk 或 evidence gap 时，不得要求作者重复执行已 covered 的检查或全量重跑验证。
 5. **按 changed files 专项检查**：QML/UI（resource/qmldir/import、状态、视觉证据）；CMake/build/package（target、source、resource、dependency、Scope、install、test）；Dependency（来源、版本、SPDX/许可证、离线性、供应链、Owner Gate）；Workflow（仅静态检查 permissions、secrets、runner、trigger、checkout、外部访问、Owner Gate，不读取执行状态）；Security（凭据、注入、路径遍历、日志泄露、敏感数据、不安全默认值）；Docs/Schema（事实 Owner、元数据、链接、字段同步）。
 6. **形成 findings**：合并重复，按 Blocker→Important→Normal→Info 排序。使用项目唯一 severity，可附 CWE/OWASP 类别但不建第二套安全等级。
 7. **输出结论并回写 PR**：有 Blocker→`BLOCKED`；无 Blocker 但有需当前 PR 修复的 Important→`NEEDS-REWORK`；证据不足→`INCOMPLETE-EVIDENCE`；其余→`NO-BLOCKING-FINDINGS`。self-review 发现问题时退出 Review 返回 Coding 修复；Review Skill 本身不写代码。
@@ -127,6 +127,16 @@ private-repository policy 生效时另记：`CI status not inspected by private-
 - 发现真实凭据，必须停止复述并进入安全处置。
 - 需要改变产品、模型、架构、安全策略或权限才能判断，或证据来源互斥。
 - 当前请求实际是周期/事后审计，应转交 `audit`。
+
+## Risk-Proportional Validation Policy（冻结）
+
+本 Skill 在审查验证证据充分性时遵循风险比例选择语义，不得机械全跑 `required_checks` 目录，也不得在缺少具体 risk / evidence gap 时要求作者重复或全量重跑。每条验证证据在 Validation Plan 阶段应可判定为三态之一：
+
+- `applicable`：本次风险/改动确需该检查，审查其真实 command / 结果 / 退出码。
+- `not-applicable`：与本次 diff / route / profile 无关，给出理由，不计入 evidence gap。
+- `already-covered`：已被既有证据（同源或等价）覆盖，复用既有证据，不重复要求执行，并给出 Evidence pointer。
+
+Registry `required_checks` 是**选择目录而非机械执行清单**：其项须经上述三态判定后才构成本次实际检查集。既有证据复用（existing evidence reuse）有效时，相同检查不得重复要求；修复后只精准重跑受影响检查与必要依赖链（precise rerun），不要求无关项。当审查发现 high-risk / 依赖未决 / 需要 Owner 豁免时，触发升级条件（escalation triggers）转 `owner-gate`。无具体 risk 或 evidence gap → **不得**要求作者再跑一遍全量或重复验证（no duplicate / full rerun）。本 Skill 审查证据充分性，不自行重跑并改写为第二套完成定义。
 
 ## Handoff
 
