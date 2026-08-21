@@ -1,7 +1,7 @@
 # test_development_kit.cmake — Qt SDK Development Kit 工具发现回归门禁
 #
 # 固化 #2204：Qt SDK Tools/CMake/Ninja 是默认开发工具来源；系统工具仅 fallback；
-# Ubuntu 22.04 / CMake 3.22 最低兼容基线与产品 Qt 链接边界不因此改变。
+# Windows MinGW 使用 Qt SDK 配套唯一候选；最低兼容基线与 Qt 链接边界保持不变。
 cmake_minimum_required(VERSION 3.22)
 
 if(NOT DEFINED HUAYAN_ROOT)
@@ -24,7 +24,8 @@ file(REMOVE_RECURSE "${_tmp}/huayan_devkit_test")
 file(MAKE_DIRECTORY
     "${_qt6_dir}"
     "${_sdk}/Tools/CMake/bin"
-    "${_sdk}/Tools/Ninja")
+    "${_sdk}/Tools/Ninja"
+    "${_sdk}/Tools/mingw1310_64/bin")
 
 if(CMAKE_HOST_WIN32)
     set(_fake_cmake "${_sdk}/Tools/CMake/bin/cmake.exe")
@@ -35,6 +36,8 @@ else()
 endif()
 file(WRITE "${_fake_cmake}" "synthetic-cmake")
 file(WRITE "${_fake_ninja}" "synthetic-ninja")
+file(WRITE "${_sdk}/Tools/mingw1310_64/bin/g++.exe" "synthetic-gxx")
+file(WRITE "${_sdk}/Tools/mingw1310_64/bin/gcc.exe" "synthetic-gcc")
 
 # 1. Qt Kit / Qt6_DIR 都必须能机械反推出同一个 SDK Root。
 huayan_qt_sdk_root_from_prefix("${_kit}" _root_from_kit)
@@ -70,8 +73,23 @@ if(NOT _cmake_from_sdk OR NOT _ninja_from_sdk)
 endif()
 message(NOTICE "[OK]   Qt SDK Tools/CMake 与 Tools/Ninja 候选及来源分类正确")
 
-# 3. build.cmd POSIX bootstrap 的优先级必须是 explicit > Qt SDK > PATH/System。
-# 使用 POSIX 分支的唯一诊断/语句作为锚点，避免 CMake 字符串里嵌套 shell ${...} 转义。
+# 3. Windows MinGW 必须唯一命中 Qt SDK 配套工具链；多个版本时不得猜选。
+huayan_qt_sdk_mingw_bin_candidate("${_sdk}" _mingw_bin _mingw_count)
+if(NOT _mingw_count EQUAL 1 OR NOT _mingw_bin STREQUAL "${_sdk}/Tools/mingw1310_64/bin")
+    message(FATAL_ERROR
+        "Qt SDK MinGW 唯一候选解析失败：count=${_mingw_count}, bin=${_mingw_bin}")
+endif()
+file(MAKE_DIRECTORY "${_sdk}/Tools/mingw1200_64/bin")
+file(WRITE "${_sdk}/Tools/mingw1200_64/bin/g++.exe" "synthetic-gxx")
+file(WRITE "${_sdk}/Tools/mingw1200_64/bin/gcc.exe" "synthetic-gcc")
+huayan_qt_sdk_mingw_bin_candidate("${_sdk}" _mingw_ambiguous _mingw_count2)
+if(NOT _mingw_count2 EQUAL 2 OR NOT _mingw_ambiguous STREQUAL "")
+    message(FATAL_ERROR
+        "多个 Qt MinGW 候选未 fail-closed：count=${_mingw_count2}, selected=${_mingw_ambiguous}")
+endif()
+message(NOTICE "[OK]   Qt SDK MinGW 唯一候选可用，多候选 fail-closed")
+
+# 4. build.cmd POSIX bootstrap 的优先级必须是 explicit > Qt SDK > PATH/System。
 file(READ "${HUAYAN_ROOT}/build.cmd" _entry)
 string(FIND "${_entry}" "HUAYAN_CMAKE 指定的 CMake 不存在或不可执行" _cmake_explicit)
 string(FIND "${_entry}" "elif [ -n \"$HY_QT_SDK_ROOT\" ] && [ -x \"$HY_QT_SDK_ROOT/Tools/CMake/bin/cmake\" ]; then" _cmake_sdk)
@@ -89,14 +107,19 @@ if(_ninja_explicit EQUAL -1 OR _ninja_sdk EQUAL -1 OR _ninja_path EQUAL -1
     message(FATAL_ERROR "build.cmd Ninja 优先级不是 explicit > Qt SDK > PATH/System")
 endif()
 
-# Qt SDK Ninja 必须进入 PATH，使 CMake Ninja generator 真正消费该工具，而非只在 doctor 展示。
 string(FIND "${_entry}" "PATH=\"$(dirname -- \"$HY_NINJA\"):$PATH\"" _path_inject)
 if(_path_inject EQUAL -1)
     message(FATAL_ERROR "build.cmd 未把已解析 Ninja 目录注入子进程 PATH")
 endif()
-message(NOTICE "[OK]   build.cmd bootstrap 优先级与 Ninja generator PATH 传递正确")
 
-# 4. 最低兼容基线不得因默认开发工具来源改变。
+file(READ "${HUAYAN_ROOT}/cmake/scripts/HuayanDoctor.cmake" _doctor)
+string(FIND "${_doctor}" "_huayan_prepend_tool_dir(\"${_ninja_dir}\")" _doctor_ninja_inject)
+if(_doctor_ninja_inject EQUAL -1)
+    message(FATAL_ERROR "doctor 未把二次解析到的 Ninja 注入后续 configure 子进程环境")
+endif()
+message(NOTICE "[OK]   bootstrap/doctor 均把已解析 Ninja 传给真实 CMake generator")
+
+# 5. 最低兼容基线不得因默认开发工具来源改变。
 file(READ "${HUAYAN_ROOT}/CMakePresets.json" _presets)
 string(JSON _schema GET "${_presets}" version)
 string(JSON _major GET "${_presets}" cmakeMinimumRequired major)
