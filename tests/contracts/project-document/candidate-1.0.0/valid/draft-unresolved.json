@@ -1,12 +1,12 @@
 {
   "schemaVersion": "1.0.0",
   "metadata": {
-    "id": "prj-fictional-sample-0004",
+    "id": "504c5d66-1165-4258-9c97-12415e32b175",
     "name": "Fictional Sample Project Delta",
     "description": "Draft with explicit unresolved REQUIRED reference — persistence-valid, Effective/Release-blocked (test-only candidate)."
   },
   "revision": {
-    "revisionId": "rev-fictional-draft-0001",
+    "revisionId": "455395e4-3506-4307-9d39-a61d14bb4066",
     "sequence": 0,
     "parentRevision": null,
     "committedAt": "2026-08-20T00:00:00Z",
@@ -18,9 +18,9 @@
       "scope": "EXTERNAL",
       "requirement": "REQUIRED",
       "targetKind": "assetPackage",
-      "targetIdentity": "ext-fictional-unresolved-0001",
-      "versionRequirement": "1.0.0",
-      "dependencyRef": "dep-fictional-unresolved-0001",
+      "targetIdentity": "0cb5b276-2d7e-4dce-83b1-9fbdd59fa91b",
+      "versionRequirement": {"kind":"EXACT","exactVersion":"1.0.0"},
+      "dependencyRef": "d054cd45-388d-4aad-ba20-f1a78aded249",
       "integrity": {"algorithm": "SHA-256", "value": "0000000000000000000000000000000000000000000000000000000000000000"}
     }
   ],

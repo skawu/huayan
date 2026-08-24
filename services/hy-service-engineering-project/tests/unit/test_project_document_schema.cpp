@@ -42,11 +42,15 @@ int main()
     huayan::infrastructure::engineering::ProjectRepository repo(tmpRoot);
 
     ProjectDocument doc;
-    doc.metadata.id.value = "proj-real-1";
+    doc.metadata.id.value = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";  // 合法 lowercase RFC 9562 UUIDv4
     doc.metadata.name = "Real Demo";
-    doc.metadata.version = "1.0.0";
     doc.metadata.createdBy = "tester";
-    doc.revisionNumber = 0;
+    doc.schemaVersion = "1.0.0";
+    doc.revision.revisionId.value = "4f2504e0-4f89-41d3-9a0c-0305e82c3302";
+    doc.revision.sequence = 0;
+    doc.revision.committedAt = "2026-08-24T00:00:00Z";
+    doc.revision.committedBy = "tester";
+    doc.revision.changeSummary = "initial";
 
     ModelPage page;
     page.id = "pg1";
@@ -63,7 +67,7 @@ int main()
 
     repo.createProject(doc);
 
-    const auto projJson = tmpRoot / "proj-real-1" / "project.json";
+    const auto projJson = tmpRoot / doc.metadata.id.value / "project.json";
     std::ifstream in(projJson, std::ios::binary);
     const std::string json((std::istreambuf_iterator<char>(in)),
                             std::istreambuf_iterator<char>());

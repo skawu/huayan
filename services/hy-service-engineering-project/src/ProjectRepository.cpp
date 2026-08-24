@@ -1,5 +1,8 @@
 #include <huayan/infrastructure/engineering/ProjectRepository.h>
 
+#include <huayan/domain/engineering/CanonicalId.h>
+
+
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
@@ -7,12 +10,16 @@
 #include <ctime>
 #include <fstream>
 #include <iomanip>
+#include <iostream>
 #include <random>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 
 namespace huayan::infrastructure::engineering {
+
+using huayan::domain::engineering::generateCanonicalId;
+using huayan::domain::engineering::isCanonicalId;
 
 // ═══════════════════════════════════════════════════════════════════
 //  JSON 序列化（最小实现，只覆盖本服务所需字段）
@@ -460,6 +467,27 @@ static huayan::domain::engineering::AdapterMapping deserializeAdapterMapping(con
 //  序列化: ProjectMetadata
 // ═══════════════════════════════════════════════════════════════════
 
+static std::string projectStatusToString(huayan::domain::engineering::ProjectStatus s)
+{
+    using namespace huayan::domain::engineering;
+    switch (s) {
+        case ProjectStatus::Active:   return "\"active\"";
+        case ProjectStatus::Frozen:   return "\"frozen\"";
+        case ProjectStatus::Archived: return "\"archived\"";
+        case ProjectStatus::Draft:
+        default:                      return "\"draft\"";
+    }
+}
+
+static huayan::domain::engineering::ProjectStatus projectStatusFromString(std::string_view v)
+{
+    using namespace huayan::domain::engineering;
+    if (v == "active")   return ProjectStatus::Active;
+    if (v == "frozen")   return ProjectStatus::Frozen;
+    if (v == "archived") return ProjectStatus::Archived;
+    return ProjectStatus::Draft;
+}
+
 static std::string serializeMetadata(const huayan::domain::engineering::ProjectMetadata& m)
 {
     std::ostringstream oss;
@@ -468,7 +496,7 @@ static std::string serializeMetadata(const huayan::domain::engineering::ProjectM
         << "\"name\":\"" << ProjectRepository::escapeJson(m.name) << "\","
         << "\"description\":\"" << ProjectRepository::escapeJson(m.description) << "\","
         << "\"version\":\"" << ProjectRepository::escapeJson(m.version) << "\","
-        << "\"status\":" << static_cast<int>(m.status) << ","
+        << "\"status\":" << projectStatusToString(m.status) << ","
         << "\"createdBy\":\"" << ProjectRepository::escapeJson(m.createdBy) << "\","
         << "\"createdAt\":" << m.createdAt << ","
         << "\"updatedBy\":\"" << ProjectRepository::escapeJson(m.updatedBy) << "\","
@@ -486,7 +514,7 @@ static huayan::domain::engineering::ProjectMetadata deserializeMetadata(const st
     m.name = findStringField(json, "name");
     m.description = findStringField(json, "description");
     m.version = findStringField(json, "version");
-    m.status = static_cast<huayan::domain::engineering::ProjectStatus>(findIntField(json, "status"));
+    m.status = projectStatusFromString(findStringField(json, "status"));
     m.createdBy = findStringField(json, "createdBy");
     m.createdAt = findIntField(json, "createdAt");
     m.updatedBy = findStringField(json, "updatedBy");
@@ -710,27 +738,270 @@ static std::string serializeDeployRef(const huayan::domain::engineering::Deploym
 //  序列化顶层: ProjectDocument
 // ═══════════════════════════════════════════════════════════════════
 
-std::string ProjectRepository::serializeProject(const domain::engineering::ProjectDocument& doc)
+// ── serializeRevision（WBS-04 RevisionEnvelope）──
+static std::string serializeRevisionEnvelope(
+    const huayan::domain::engineering::RevisionEnvelope& r)
 {
     std::ostringstream oss;
     oss << "{"
+        << "\"revisionId\":\"" << ProjectRepository::escapeJson(r.revisionId.value) << "\","
+        << "\"sequence\":" << r.sequence << ","
+        << "\"parentRevision\":" << (r.parentRevision.empty() ? "null"
+            : "\"" + ProjectRepository::escapeJson(r.parentRevision.value) + "\"") << ","
+        << "\"sourceRevision\":" << (r.sourceRevision.empty() ? "null"
+            : "\"" + ProjectRepository::escapeJson(r.sourceRevision.value) + "\"") << ","
+        << "\"committedAt\":\"" << ProjectRepository::escapeJson(r.committedAt) << "\","
+        << "\"committedBy\":\"" << ProjectRepository::escapeJson(r.committedBy) << "\","
+        << "\"changeSummary\":\"" << ProjectRepository::escapeJson(r.changeSummary) << "\""
+        << "}";
+    return oss.str();
+}
+
+// ── serializeVersionRequirement（ADR-HY-015 EXACT|RANGE）──
+static std::string serializeVersionRequirement(
+    const huayan::domain::engineering::VersionRequirement& v)
+{
+    std::ostringstream oss;
+    oss << "{\"kind\":\""
+        << (v.kind == huayan::domain::engineering::VersionRequirementKind::Exact ? "EXACT" : "RANGE")
+        << "\"";
+    if (v.kind == huayan::domain::engineering::VersionRequirementKind::Exact) {
+        oss << ",\"exactVersion\":\"" << ProjectRepository::escapeJson(v.exactVersion) << "\"";
+    } else {
+        if (!v.minInclusive.empty())
+            oss << ",\"minInclusive\":\"" << ProjectRepository::escapeJson(v.minInclusive) << "\"";
+        if (!v.maxExclusive.empty())
+            oss << ",\"maxExclusive\":\"" << ProjectRepository::escapeJson(v.maxExclusive) << "\"";
+    }
+    oss << "}";
+    return oss.str();
+}
+
+// ── serializeReferences（WBS-03 ReferenceSpec）──
+static std::string serializeReferences(
+    const std::vector<huayan::domain::engineering::ReferenceSpec>& refs)
+{
+    std::ostringstream oss;
+    oss << "[";
+    for (size_t i = 0; i < refs.size(); ++i) {
+        if (i > 0) oss << ",";
+        const auto& r = refs[i];
+        oss << "{"
+            << "\"scope\":\""
+            << (r.scope == huayan::domain::engineering::ReferenceScope::External
+                    ? "EXTERNAL" : "INTRA_PROJECT") << "\","
+            << "\"requirement\":\""
+            << (r.requirement == huayan::domain::engineering::ReferenceRequirement::Required
+                    ? "REQUIRED" : "OPTIONAL") << "\","
+            << "\"targetKind\":\"" << ProjectRepository::escapeJson(r.targetKind) << "\","
+            << "\"targetIdentity\":\"" << ProjectRepository::escapeJson(r.targetIdentity.value) << "\"";
+        if (r.versionRequirement.kind != huayan::domain::engineering::VersionRequirementKind::Exact
+                || !r.versionRequirement.exactVersion.empty()) {
+            oss << ",\"versionRequirement\":" << serializeVersionRequirement(r.versionRequirement);
+        }
+        if (!r.resolvedVersion.empty())
+            oss << ",\"resolvedVersion\":\"" << ProjectRepository::escapeJson(r.resolvedVersion) << "\"";
+        if (!r.dependencyRef.empty())
+            oss << ",\"dependencyRef\":\"" << ProjectRepository::escapeJson(r.dependencyRef) << "\"";
+        if (!r.locatorHints.empty()) {
+            oss << ",\"locatorHints\":[";
+            for (size_t j = 0; j < r.locatorHints.size(); ++j) {
+                if (j > 0) oss << ",";
+                oss << "\"" << ProjectRepository::escapeJson(r.locatorHints[j]) << "\"";
+            }
+            oss << "]";
+        }
+        if (!r.integrity.empty())
+            oss << ",\"integrity\":\"" << ProjectRepository::escapeJson(r.integrity) << "\"";
+        oss << "}";
+    }
+    oss << "]";
+    return oss.str();
+}
+
+// 把 doc.model 扁平数组按 WBS-02 M1~M8 同步进 canonical content（当 content 对应域为空时）。
+static void syncModelIntoContent(huayan::domain::engineering::ProjectDocument& doc)
+{
+    auto& c = doc.content;
+    if (c.objects.empty()) c.objects = doc.model.objects;
+    if (c.presentation.empty()) c.presentation = doc.model.pages;
+    if (c.behaviorActions.empty()) c.behaviorActions = doc.model.actions;
+    if (c.behaviorRules.empty()) c.behaviorRules = doc.model.rules;
+    if (c.monitoringAlarms.empty()) c.monitoringAlarms = doc.model.alarms;
+    if (c.monitoringTrends.empty()) c.monitoringTrends = doc.model.trendConfigs;
+    if (c.dataTagBindings.empty()) c.dataTagBindings = doc.model.tagBindings;
+    if (c.dataAdapterMappings.empty()) c.dataAdapterMappings = doc.model.adapterMappings;
+}
+
+// 反向：把 canonical content round-trip 进兼容 model 镜像（deserialize 后用）。
+static void syncContentIntoModel(huayan::domain::engineering::ProjectDocument& doc)
+{
+    auto& c = doc.content;
+    if (!c.objects.empty()) doc.model.objects = c.objects;
+    if (!c.presentation.empty()) doc.model.pages = c.presentation;
+    if (!c.behaviorActions.empty()) doc.model.actions = c.behaviorActions;
+    if (!c.behaviorRules.empty()) doc.model.rules = c.behaviorRules;
+    if (!c.monitoringAlarms.empty()) doc.model.alarms = c.monitoringAlarms;
+    if (!c.monitoringTrends.empty()) doc.model.trendConfigs = c.monitoringTrends;
+    if (!c.dataTagBindings.empty()) doc.model.tagBindings = c.dataTagBindings;
+    if (!c.dataAdapterMappings.empty()) doc.model.adapterMappings = c.dataAdapterMappings;
+}
+
+// ── serializeContent（WBS-02 exactly 12 domains，一级 closed core）──
+static std::string serializeContent(huayan::domain::engineering::EngineeringContent& content)
+{
+    std::ostringstream oss;
+    oss << "{";
+
+    // objects
+    oss << "\"objects\":[";
+    for (size_t i = 0; i < content.objects.size(); ++i) {
+        if (i > 0) oss << ",";
+        oss << serializeModelObject(content.objects[i]);
+    }
+    oss << "],";
+
+    // presentation
+    oss << "\"presentation\":[";
+    for (size_t i = 0; i < content.presentation.size(); ++i) {
+        if (i > 0) oss << ",";
+        oss << serializeModelPage(content.presentation[i]);
+    }
+    oss << "],";
+
+    // data（M2 tagBindings + M6 adapterMappings），注入 _kind discriminator 以 round-trip
+    oss << "\"data\":[";
+    for (size_t i = 0; i < content.dataTagBindings.size(); ++i) {
+        if (i > 0) oss << ",";
+        oss << "{\"_kind\":\"tagBinding\""
+            << ",\"tagId\":\"" << ProjectRepository::escapeJson(content.dataTagBindings[i].tagId) << "\""
+            << ",\"objectId\":\"" << ProjectRepository::escapeJson(content.dataTagBindings[i].objectId) << "\""
+            << ",\"propertyName\":\"" << ProjectRepository::escapeJson(content.dataTagBindings[i].propertyName) << "\""
+            << ",\"adapterId\":\"" << ProjectRepository::escapeJson(content.dataTagBindings[i].adapterId) << "\"}";
+    }
+    for (size_t i = 0; i < content.dataAdapterMappings.size(); ++i) {
+        if (!content.dataTagBindings.empty() || i > 0) oss << ",";
+        oss << "{\"_kind\":\"adapterMapping\""
+            << ",\"adapterId\":\"" << ProjectRepository::escapeJson(content.dataAdapterMappings[i].adapterId) << "\""
+            << ",\"protocol\":\"" << ProjectRepository::escapeJson(content.dataAdapterMappings[i].protocol) << "\""
+            << ",\"mappedTagIds\":[";
+        for (size_t j = 0; j < content.dataAdapterMappings[i].mappedTagIds.size(); ++j) {
+            if (j > 0) oss << ",";
+            oss << "\"" << ProjectRepository::escapeJson(content.dataAdapterMappings[i].mappedTagIds[j]) << "\"";
+        }
+        oss << "]}";
+    }
+    oss << "],";
+
+    // behavior（M4 actions + rules）
+    oss << "\"behavior\":[";
+    for (size_t i = 0; i < content.behaviorActions.size(); ++i) {
+        if (i > 0) oss << ",";
+        oss << "{\"_kind\":\"action\""
+            << ",\"id\":\"" << ProjectRepository::escapeJson(content.behaviorActions[i].id) << "\""
+            << ",\"name\":\"" << ProjectRepository::escapeJson(content.behaviorActions[i].name) << "\""
+            << ",\"actionType\":\"" << ProjectRepository::escapeJson(content.behaviorActions[i].actionType) << "\""
+            << ",\"targetId\":\"" << ProjectRepository::escapeJson(content.behaviorActions[i].targetId) << "\"}";
+    }
+    for (size_t i = 0; i < content.behaviorRules.size(); ++i) {
+        oss << ",{\"_kind\":\"rule\""
+            << ",\"id\":\"" << ProjectRepository::escapeJson(content.behaviorRules[i].id) << "\""
+            << ",\"name\":\"" << ProjectRepository::escapeJson(content.behaviorRules[i].name) << "\""
+            << ",\"ruleType\":\"" << ProjectRepository::escapeJson(content.behaviorRules[i].ruleType) << "\""
+            << ",\"expression\":\"" << ProjectRepository::escapeJson(content.behaviorRules[i].expression) << "\"}";
+    }
+    oss << "],";
+
+    // monitoring（M5 alarms + trends）
+    oss << "\"monitoring\":[";
+    for (size_t i = 0; i < content.monitoringAlarms.size(); ++i) {
+        if (i > 0) oss << ",";
+        oss << "{\"_kind\":\"alarm\""
+            << ",\"id\":\"" << ProjectRepository::escapeJson(content.monitoringAlarms[i].id) << "\""
+            << ",\"name\":\"" << ProjectRepository::escapeJson(content.monitoringAlarms[i].name) << "\""
+            << ",\"sourceTagId\":\"" << ProjectRepository::escapeJson(content.monitoringAlarms[i].sourceTagId) << "\""
+            << ",\"condition\":\"" << ProjectRepository::escapeJson(content.monitoringAlarms[i].condition) << "\""
+            << ",\"severity\":\"" << ProjectRepository::escapeJson(content.monitoringAlarms[i].severity) << "\"}";
+    }
+    for (size_t i = 0; i < content.monitoringTrends.size(); ++i) {
+        oss << ",{\"_kind\":\"trend\""
+            << ",\"id\":\"" << ProjectRepository::escapeJson(content.monitoringTrends[i].id) << "\""
+            << ",\"tagId\":\"" << ProjectRepository::escapeJson(content.monitoringTrends[i].tagId) << "\""
+            << ",\"sampleIntervalMs\":" << content.monitoringTrends[i].sampleIntervalMs
+            << ",\"retentionPeriodSec\":" << content.monitoringTrends[i].retentionPeriodSec << "}";
+    }
+    oss << "]";
+
+    // opaque 未冻结 domain（默认空对象，省略写）
+    auto opaque = [&](const char* key, const std::string& blob) {
+        if (!blob.empty() && blob != "{}") {
+            oss << ",\"" << key << "\":" << blob;
+        }
+    };
+    opaque("settings", content.settings);
+    opaque("definitions", content.definitions);
+    opaque("applications", content.applications);
+    opaque("semantics", content.semantics);
+    opaque("resources", content.resources);
+    opaque("releaseConfig", content.releaseConfig);
+    opaque("provenance", content.provenance);
+
+    oss << "}";
+    return oss.str();
+}
+
+std::string ProjectRepository::serializeProject(const domain::engineering::ProjectDocument& inDoc)
+{
+    // canonical writer 不修改入参：在局部副本上规整
+    domain::engineering::ProjectDocument doc = inDoc;
+    // canonical writer 保证 schemaVersion 严格为 1.0.0
+    doc.schemaVersion = "1.0.0";
+    // 同步 model 镜像进 canonical content（兼容既有 service 填 model 的路径）
+    syncModelIntoContent(doc);
+
+    std::ostringstream oss;
+    oss << "{"
+        << "\"schemaVersion\":\"" << ProjectRepository::escapeJson(doc.schemaVersion) << "\","
         << "\"metadata\":" << serializeMetadata(doc.metadata) << ","
-        << "\"model\":" << serializeModel(doc.model) << ","
-        << "\"assetReferences\":[";
+        << "\"revision\":" << serializeRevisionEnvelope(doc.revision) << ","
+        << "\"content\":" << serializeContent(doc.content);
+    if (!doc.references.empty()) {
+        oss << ",\"references\":" << serializeReferences(doc.references);
+    }
+    if (doc.validation.has_value()) {
+        oss << ",\"validation\":" << serializeValidation(doc.validation.value());
+    }
+    if (!doc.extensions.empty()) {
+        oss << ",\"extensions\":{";
+        bool first = true;
+        for (const auto& [k, v] : doc.extensions) {
+            if (!first) oss << ",";
+            first = false;
+            oss << "\"" << ProjectRepository::escapeJson(k) << "\":\""
+                << ProjectRepository::escapeJson(v) << "\"";
+        }
+        oss << "}";
+    }
+
+    // ── 兼容镜像块（WBS-02 既有 service/Legacy 路径的扁平字段）──
+    // canonical content/references 是权威；下列镜像为向后兼容保留，deserialize 时回填。
+    oss << ",\"model\":" << serializeModel(doc.model);
+    oss << ",\"assetReferences\":[";
     for (size_t i = 0; i < doc.assetReferences.size(); ++i) {
         if (i > 0) oss << ",";
         oss << serializeAssetRef(doc.assetReferences[i]);
     }
-    oss << "],"
-        << "\"deploymentProfileRef\":" << serializeDeployRef(doc.deploymentProfileRef) << ","
-        << "\"revisions\":[";
+    oss << "]";
+    oss << ",\"deploymentProfileRef\":" << serializeDeployRef(doc.deploymentProfileRef);
+    oss << ",\"revisions\":[";
     for (size_t i = 0; i < doc.revisions.size(); ++i) {
         if (i > 0) oss << ",";
         oss << serializeRevision(doc.revisions[i]);
     }
-    oss << "],"
-        << "\"revisionNumber\":" << doc.revisionNumber
-        << "}";
+    oss << "]";
+    oss << ",\"revisionNumber\":" << doc.revisionNumber;
+
+    oss << "}";
     return oss.str();
 }
 
@@ -738,12 +1009,111 @@ std::string ProjectRepository::serializeProject(const domain::engineering::Proje
 //  反序列化顶层: ProjectDocument（完整双向）
 // ═══════════════════════════════════════════════════════════════════
 
-domain::engineering::ProjectDocument ProjectRepository::deserializeProject(const std::string& json)
+// ── deserializeRevisionEnvelope（WBS-04）──
+static huayan::domain::engineering::RevisionEnvelope deserializeRevisionEnvelope(
+    const std::string& json)
 {
-    domain::engineering::ProjectDocument doc;
+    huayan::domain::engineering::RevisionEnvelope r;
+    r.revisionId.value = findStringField(json, "revisionId");
+    r.sequence = findIntField(json, "sequence");
+    {
+        auto s = findStringField(json, "parentRevision");
+        if (!s.empty() && s != "null") r.parentRevision.value = s;
+    }
+    {
+        auto s = findStringField(json, "sourceRevision");
+        if (!s.empty() && s != "null") r.sourceRevision.value = s;
+    }
+    r.committedAt = findStringField(json, "committedAt");
+    r.committedBy = findStringField(json, "committedBy");
+    r.changeSummary = findStringField(json, "changeSummary");
+    return r;
+}
+
+// ── deserializeVersionRequirement（ADR-HY-015）──
+static huayan::domain::engineering::VersionRequirement deserializeVersionRequirement(
+    const std::string& json)
+{
+    huayan::domain::engineering::VersionRequirement v;
+    auto kind = findStringField(json, "kind");
+    v.kind = (kind == "RANGE")
+        ? huayan::domain::engineering::VersionRequirementKind::Range
+        : huayan::domain::engineering::VersionRequirementKind::Exact;
+    v.exactVersion = findStringField(json, "exactVersion");
+    v.minInclusive = findStringField(json, "minInclusive");
+    v.maxExclusive = findStringField(json, "maxExclusive");
+    return v;
+}
+
+// ── deserializeReferences（WBS-03）──
+static std::vector<huayan::domain::engineering::ReferenceSpec> deserializeReferences(
+    const std::string& jsonArray)
+{
+    std::vector<huayan::domain::engineering::ReferenceSpec> out;
+    size_t p = 0;
+    // parseObjectArray 接受 (json, pos)，此处直接遍历数组子串
+    auto items = parseObjectArray(jsonArray, p);
+    auto arr = readArray(jsonArray, p);
+    if (arr.empty()) return out;
+    size_t ap = 1;
+    while (ap < arr.size()) {
+        skipWs(arr, ap);
+        if (ap >= arr.size() || arr[ap] == ']') break;
+        auto sub = readObject(arr, ap);
+        if (!sub.empty()) {
+            huayan::domain::engineering::ReferenceSpec r;
+            auto scope = findStringField(sub, "scope");
+            r.scope = (scope == "INTRA_PROJECT")
+                ? huayan::domain::engineering::ReferenceScope::IntraProject
+                : huayan::domain::engineering::ReferenceScope::External;
+            auto req = findStringField(sub, "requirement");
+            r.requirement = (req == "OPTIONAL")
+                ? huayan::domain::engineering::ReferenceRequirement::Optional
+                : huayan::domain::engineering::ReferenceRequirement::Required;
+            r.targetKind = findStringField(sub, "targetKind");
+            r.targetIdentity.value = findStringField(sub, "targetIdentity");
+            // versionRequirement（可选）
+            {
+                size_t vp = 0;
+                skipWs(sub, vp);
+                if (vp < sub.size() && sub[vp] == '{') ++vp;
+                bool hasVr = false;
+                while (vp < sub.size()) {
+                    skipWs(sub, vp);
+                    if (vp >= sub.size() || sub[vp] == '}') break;
+                    auto k = parseString(sub, vp);
+                    skipWs(sub, vp);
+                    if (vp < sub.size() && sub[vp] == ':') ++vp;
+                    if (k == "versionRequirement") {
+                        auto vrSub = readObject(sub, vp);
+                        if (!vrSub.empty()) r.versionRequirement = deserializeVersionRequirement(vrSub);
+                        hasVr = true;
+                    } else {
+                        skipValue(sub, vp);
+                    }
+                    skipWs(sub, vp);
+                    if (vp < sub.size() && sub[vp] == ',') ++vp;
+                }
+                (void)hasVr;
+            }
+            r.resolvedVersion = findStringField(sub, "resolvedVersion");
+            r.dependencyRef = findStringField(sub, "dependencyRef");
+            r.integrity = findStringField(sub, "integrity");
+            out.push_back(std::move(r));
+        }
+        skipWs(arr, ap);
+        if (ap < arr.size() && arr[ap] == ',') ++ap;
+    }
+    return out;
+}
+
+// ── deserializeContent（WBS-02 12 domains → 反向 round-trip 进 model 镜像）──
+static huayan::domain::engineering::EngineeringContent deserializeContent(const std::string& json)
+{
+    huayan::domain::engineering::EngineeringContent c;
     size_t pos = 0;
     skipWs(json, pos);
-    if (pos >= json.size() || json[pos] != '{') return doc;
+    if (pos >= json.size() || json[pos] != '{') return c;
     ++pos;
 
     while (pos < json.size()) {
@@ -754,12 +1124,208 @@ domain::engineering::ProjectDocument ProjectRepository::deserializeProject(const
         if (pos < json.size() && json[pos] == ':') ++pos;
         skipWs(json, pos);
 
-        if (key == "metadata") {
+        auto items = readArray(json, pos);
+        size_t p = 0;  // parseObjectArray 需要可写 pos 引用
+        if (key == "objects") {
+            auto subs = parseObjectArray(items, p);
+            for (auto& s : subs) {
+                huayan::domain::engineering::ModelObject o;
+                o.id = findStringField(s, "id");
+                o.name = findStringField(s, "name");
+                o.type = findStringField(s, "type");
+                o.parentId = findStringField(s, "parentId");
+                c.objects.push_back(std::move(o));
+            }
+        } else if (key == "presentation") {
+            auto subs = parseObjectArray(items, p);
+            for (auto& s : subs) c.presentation.push_back(deserializeModelPage(s));
+        } else if (key == "data") {
+            auto subs = parseObjectArray(items, p);
+            for (auto& s : subs) {
+                auto kind = findStringField(s, "_kind");
+                if (kind == "adapterMapping") {
+                    huayan::domain::engineering::AdapterMapping m;
+                    m.adapterId = findStringField(s, "adapterId");
+                    m.protocol = findStringField(s, "protocol");
+                    size_t mp = 0;
+                    auto ids = readArray(s, mp);
+                    size_t ip = 1;
+                    while (ip < ids.size()) {
+                        skipWs(ids, ip);
+                        if (ip >= ids.size() || ids[ip] == ']') break;
+                        m.mappedTagIds.push_back(parseString(ids, ip));
+                        skipWs(ids, ip);
+                        if (ip < ids.size() && ids[ip] == ',') ++ip;
+                    }
+                    c.dataAdapterMappings.push_back(std::move(m));
+                } else {  // tagBinding（默认）
+                    huayan::domain::engineering::ModelTagBinding b;
+                    b.tagId = findStringField(s, "tagId");
+                    b.objectId = findStringField(s, "objectId");
+                    b.propertyName = findStringField(s, "propertyName");
+                    b.adapterId = findStringField(s, "adapterId");
+                    c.dataTagBindings.push_back(std::move(b));
+                }
+            }
+        } else if (key == "behavior") {
+            auto subs = parseObjectArray(items, p);
+            for (auto& s : subs) {
+                auto kind = findStringField(s, "_kind");
+                if (kind == "rule") {
+                    huayan::domain::engineering::ModelRule r;
+                    r.id = findStringField(s, "id");
+                    r.name = findStringField(s, "name");
+                    r.ruleType = findStringField(s, "ruleType");
+                    r.expression = findStringField(s, "expression");
+                    c.behaviorRules.push_back(std::move(r));
+                } else {  // action（默认）
+                    huayan::domain::engineering::ModelAction a;
+                    a.id = findStringField(s, "id");
+                    a.name = findStringField(s, "name");
+                    a.actionType = findStringField(s, "actionType");
+                    a.targetId = findStringField(s, "targetId");
+                    c.behaviorActions.push_back(std::move(a));
+                }
+            }
+        } else if (key == "monitoring") {
+            auto subs = parseObjectArray(items, p);
+            for (auto& s : subs) {
+                auto kind = findStringField(s, "_kind");
+                if (kind == "trend") {
+                    huayan::domain::engineering::ModelTrendConfig t;
+                    t.id = findStringField(s, "id");
+                    t.tagId = findStringField(s, "tagId");
+                    t.sampleIntervalMs = static_cast<int32_t>(findIntField(s, "sampleIntervalMs"));
+                    t.retentionPeriodSec = static_cast<int32_t>(findIntField(s, "retentionPeriodSec"));
+                    c.monitoringTrends.push_back(std::move(t));
+                } else {  // alarm（默认）
+                    huayan::domain::engineering::ModelAlarm a;
+                    a.id = findStringField(s, "id");
+                    a.name = findStringField(s, "name");
+                    a.sourceTagId = findStringField(s, "sourceTagId");
+                    a.condition = findStringField(s, "condition");
+                    a.severity = findStringField(s, "severity");
+                    c.monitoringAlarms.push_back(std::move(a));
+                }
+            }
+        } else if (key == "settings" || key == "definitions" || key == "applications"
+                || key == "semantics" || key == "resources" || key == "releaseConfig"
+                || key == "provenance") {
+            // 未冻结 domain：opaque 保留（不增产品语义），仅存原始子对象文本
+            auto sub = readObject(json, pos);
+            if (!sub.empty()) {
+                if (key == "settings") c.settings = sub;
+                else if (key == "definitions") c.definitions = sub;
+                else if (key == "applications") c.applications = sub;
+                else if (key == "semantics") c.semantics = sub;
+                else if (key == "resources") c.resources = sub;
+                else if (key == "releaseConfig") c.releaseConfig = sub;
+                else if (key == "provenance") c.provenance = sub;
+            }
+            continue;  // readObject 已消费子对象，跳过默认 skipValue
+        } else {
+            // 未知 content domain：closed core，fail-closed
+            throw std::runtime_error(
+                "canonical content unknown domain not allowed: " + key);
+        }
+
+        skipWs(json, pos);
+        if (pos < json.size() && json[pos] == ',') ++pos;
+    }
+
+    return c;
+}
+
+namespace {
+// canonical root 已知 key 集合（7 envelopes + 既有兼容镜像字段）
+// 兼容镜像（model/assetReferences/deploymentProfileRef/revisions/revisionNumber）
+// 是 pre-canonical 既有 schema 的合法顶层键，反序列化时接受并回填兼容结构；
+// 它们不属于 canonical 1.0.0 的 7 核心 envelope，但也不应被 fail-closed 拒绝。
+const char* kKnownRootKeys[] = {
+    "schemaVersion", "metadata", "revision", "content",
+    "references", "validation", "extensions",
+    "model", "assetReferences", "deploymentProfileRef", "revisions", "revisionNumber"};
+bool isKnownRootKey(const std::string& k)
+{
+    for (const auto* p : kKnownRootKeys)
+        if (k == p) return true;
+    return false;
+}
+}  // namespace
+
+domain::engineering::ProjectDocument ProjectRepository::deserializeProject(const std::string& json)
+{
+    domain::engineering::ProjectDocument doc;
+    size_t pos = 0;
+    skipWs(json, pos);
+    if (pos >= json.size() || json[pos] != '{')
+        throw std::runtime_error("canonical ProjectDocument must be a JSON object");
+
+    std::string seenSchemaVersion;
+    bool hasSchemaVersion = false;
+    ++pos;
+
+    while (pos < json.size()) {
+        skipWs(json, pos);
+        if (pos >= json.size() || json[pos] == '}') break;
+        auto key = parseString(json, pos);
+        skipWs(json, pos);
+        if (pos < json.size() && json[pos] == ':') ++pos;
+        skipWs(json, pos);
+
+        // fail-closed：未知 root/core 字段不得静默吞掉后重新保存
+        if (!isKnownRootKey(key)) {
+            throw std::runtime_error(
+                "canonical ProjectDocument unknown root/core field not allowed: " + key);
+        }
+
+        if (key == "schemaVersion") {
+            seenSchemaVersion = parseString(json, pos);
+            hasSchemaVersion = true;
+        } else if (key == "metadata") {
             auto sub = readObject(json, pos);
             if (!sub.empty()) doc.metadata = deserializeMetadata(sub);
-        } else if (key == "model") {
+        } else if (key == "revision") {
             auto sub = readObject(json, pos);
-            if (!sub.empty()) doc.model = deserializeModel(sub);
+            if (!sub.empty()) doc.revision = deserializeRevisionEnvelope(sub);
+        } else if (key == "content") {
+            auto sub = readObject(json, pos);
+            if (!sub.empty()) doc.content = deserializeContent(sub);
+        } else if (key == "references") {
+            auto sub = readArray(json, pos);
+            doc.references = deserializeReferences(sub);
+        } else if (key == "validation") {
+            auto sub = readObject(json, pos);
+            if (!sub.empty())
+                doc.validation = deserializeValidation(sub);
+        } else if (key == "extensions") {
+            auto sub = readObject(json, pos);
+            size_t ep = 1;
+            while (ep < sub.size()) {
+                skipWs(sub, ep);
+                if (ep >= sub.size() || sub[ep] == '}') break;
+                auto ek = parseString(sub, ep);
+                skipWs(sub, ep);
+                if (ep < sub.size() && sub[ep] == ':') ++ep;
+                doc.extensions[ek] = parseString(sub, ep);
+                skipWs(sub, ep);
+                if (ep < sub.size() && sub[ep] == ',') ++ep;
+            }
+        } else if (key == "model") {
+            // 兼容镜像：canonical content 优先；model 仅在 content 为空时作为回填来源
+            auto sub = readObject(json, pos);
+            if (!sub.empty()) {
+                auto m = deserializeModel(sub);
+                if (doc.content.objects.empty()) doc.content.objects = m.objects;
+                if (doc.content.presentation.empty()) doc.content.presentation = m.pages;
+                if (doc.content.behaviorActions.empty()) doc.content.behaviorActions = m.actions;
+                if (doc.content.behaviorRules.empty()) doc.content.behaviorRules = m.rules;
+                if (doc.content.monitoringAlarms.empty()) doc.content.monitoringAlarms = m.alarms;
+                if (doc.content.monitoringTrends.empty()) doc.content.monitoringTrends = m.trendConfigs;
+                if (doc.content.dataTagBindings.empty()) doc.content.dataTagBindings = m.tagBindings;
+                if (doc.content.dataAdapterMappings.empty()) doc.content.dataAdapterMappings = m.adapterMappings;
+                doc.model = std::move(m);
+            }
         } else if (key == "assetReferences") {
             auto items = parseObjectArray(json, pos);
             for (auto& sub : items) {
@@ -767,7 +1333,7 @@ domain::engineering::ProjectDocument ProjectRepository::deserializeProject(const
                 ref.assetId = findStringField(sub, "assetId");
                 ref.assetVersion = findStringField(sub, "assetVersion");
                 ref.packageId = findStringField(sub, "packageId");
-                doc.assetReferences.push_back(std::move(ref));
+                if (!ref.assetId.empty()) doc.assetReferences.push_back(std::move(ref));
             }
         } else if (key == "deploymentProfileRef") {
             auto sub = readObject(json, pos);
@@ -788,14 +1354,28 @@ domain::engineering::ProjectDocument ProjectRepository::deserializeProject(const
             }
         } else if (key == "revisionNumber") {
             doc.revisionNumber = parseInt(json, pos);
-        } else {
-            skipValue(json, pos);
         }
 
         skipWs(json, pos);
         if (pos < json.size() && json[pos] == ',') ++pos;
     }
 
+    // fail-closed：缺 schemaVersion 的 Existing/Legacy 输入不得默认补成 1.0.0
+    if (!hasSchemaVersion) {
+        throw std::runtime_error(
+            "canonical ProjectDocument missing required schemaVersion; "
+            "pre-canonical/legacy input must not be coerced to 1.0.0");
+    }
+    // fail-closed：unsupported / future schema 不得 writable-open
+    if (seenSchemaVersion != "1.0.0") {
+        throw std::runtime_error(
+            "unsupported ProjectDocument schemaVersion: " + seenSchemaVersion
+            + "; canonical writer supports exactly 1.0.0");
+    }
+    doc.schemaVersion = seenSchemaVersion;
+
+    // 反向把 canonical content round-trip 进兼容 model 镜像
+    syncContentIntoModel(doc);
     return doc;
 }
 
@@ -1017,9 +1597,16 @@ void ProjectRepository::loadFromDisk()
         auto content = readFile(projJson);
         if (content.empty()) continue;
 
-        auto doc = deserializeProject(content);
-        if (!doc.metadata.id.value.empty()) {
-            m_projects[doc.metadata.id.value] = std::move(doc);
+        try {
+            auto doc = deserializeProject(content);
+            if (!doc.metadata.id.value.empty()) {
+                m_projects[doc.metadata.id.value] = std::move(doc);
+            }
+        } catch (const std::exception& e) {
+            // fail-closed：legacy/corrupt 单工程不静默吞掉，记录并跳过该目录，
+            // 不污染已加载的 canonical 工程集合。
+            std::cerr << "[ProjectRepository] skip unloadable project "
+                      << projJson.string() << ": " << e.what() << '\n';
         }
 
         // 加载 validation
@@ -1126,18 +1713,36 @@ domain::engineering::ProjectMetadata ProjectRepository::createProject(
     domain::engineering::ProjectDocument stored = doc;
     const auto now = nowSec();
 
+    // canonical writer：metadata.id 必须是合法 CanonicalId（lowercase RFC 9562 UUIDv4）
+    if (!isCanonicalId(stored.metadata.id.value)) {
+        stored.metadata.id.value = generateCanonicalId().value;
+    }
+    stored.schemaVersion = "1.0.0";
     stored.metadata.createdAt = now;
     stored.metadata.updatedAt = now;
     stored.metadata.status = domain::engineering::ProjectStatus::Draft;
-    stored.revisionNumber = 0;
 
-    domain::engineering::ProjectRevision initialRev;
-    initialRev.revision = 0;
-    initialRev.createdBy = stored.metadata.createdBy;
-    initialRev.createdAt = now;
-    initialRev.changeSummary = "工程创建";
-    initialRev.preChangeRevision = -1;
-    stored.revisions.push_back(std::move(initialRev));
+    // WBS-04 RevisionEnvelope：initial committed revision sequence=0，parentRevision=Absent
+    stored.revision.revisionId = generateCanonicalId();
+    stored.revision.sequence = 0;
+    stored.revision.parentRevision = {};       // Absent
+    stored.revision.sourceRevision = {};        // Absent
+    stored.revision.committedAt = std::to_string(now);
+    stored.revision.committedBy = stored.metadata.createdBy;
+    stored.revision.changeSummary = "工程创建";
+
+    stored.revisionNumber = 0;
+    // 兼容镜像：保留扁平 revisions 记录（创建作为第 1 条），与 canonical revision envelope 并存
+    stored.revisions.clear();
+    {
+        domain::engineering::ProjectRevision initialRev;
+        initialRev.revision = 0;
+        initialRev.createdBy = stored.metadata.createdBy;
+        initialRev.createdAt = now;
+        initialRev.changeSummary = "工程创建";
+        initialRev.preChangeRevision = -1;
+        stored.revisions.push_back(std::move(initialRev));
+    }
 
     const auto id = stored.metadata.id.value;
     auto dir = projectDir(id);
@@ -1189,29 +1794,45 @@ int64_t ProjectRepository::saveProjectModel(
 
     auto& doc = it->second;
 
-    if (doc.revisionNumber != baseRevision) {
+    // WBS-04：expected-base conditional commit invariant（保留既有乐观锁语义）
+    if (doc.revision.sequence != baseRevision) {
         throw std::runtime_error(
             "PROJECT_VERSION_CONFLICT: project=" + key
             + " expected=" + std::to_string(baseRevision)
-            + " actual=" + std::to_string(doc.revisionNumber));
+            + " actual=" + std::to_string(doc.revision.sequence));
     }
 
     const auto now = nowSec();
-    const int64_t newRev = doc.revisionNumber + 1;
+    const int64_t newRev = doc.revision.sequence + 1;
+
+    // WBS-04 §5.4：parentRevision exactly 指向本事务 expectedBase（上一 committed head 身份）
+    const auto parentRevisionId = doc.revision.revisionId;
+    const auto sourceRevisionId = doc.revision.sourceRevision;
 
     doc.model = model;
     doc.revisionNumber = newRev;
+    doc.revision.revisionId = generateCanonicalId();   // 新 committed revision 身份
+    doc.revision.sequence = newRev;
+    doc.revision.parentRevision = parentRevisionId;     // 指向 expectedBase 的修订身份
+    doc.revision.sourceRevision = sourceRevisionId;
+    doc.revision.committedAt = std::to_string(now);
+    doc.revision.committedBy = std::string(changedBy);
+    doc.revision.changeSummary = std::string(changeSummary);
+
     doc.metadata.updatedAt = now;
     doc.metadata.updatedBy = std::string(changedBy);
     doc.metadata.status = domain::engineering::ProjectStatus::Active;
 
-    domain::engineering::ProjectRevision rev;
-    rev.revision = newRev;
-    rev.createdBy = std::string(changedBy);
-    rev.createdAt = now;
-    rev.changeSummary = std::string(changeSummary);
-    rev.preChangeRevision = baseRevision;
-    doc.revisions.push_back(std::move(rev));
+    // 兼容镜像：追加一条扁平 revision 记录（与 canonical revision envelope 并存）
+    {
+        domain::engineering::ProjectRevision rev;
+        rev.revision = newRev;
+        rev.createdBy = std::string(changedBy);
+        rev.createdAt = now;
+        rev.changeSummary = std::string(changeSummary);
+        rev.preChangeRevision = newRev - 1;
+        doc.revisions.push_back(std::move(rev));
+    }
 
     flushProject(doc);
 

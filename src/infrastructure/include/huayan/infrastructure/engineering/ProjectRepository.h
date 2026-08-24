@@ -92,7 +92,7 @@ private:
                         domain::engineering::ProjectDocument doc);
 
     // ── JSON 序列化（仅覆盖当前服务所需字段）──────────────
-    static std::string serializeProject(const domain::engineering::ProjectDocument& doc);
+    static std::string serializeProject(const domain::engineering::ProjectDocument& doc);  // 入参不修改，内部规整
     static domain::engineering::ProjectDocument deserializeProject(const std::string& json);
     static std::string serializeValidation(const domain::engineering::ModelValidationResult& r);
     static domain::engineering::ModelValidationResult deserializeValidation(const std::string& json);

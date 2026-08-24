@@ -1,12 +1,12 @@
 {
   "schemaVersion": "1.0.0",
   "metadata": {
-    "id": "prj-fictional-sample-0003",
+    "id": "52aaf086-dc0e-44e4-81f8-1165ec9caab5",
     "name": "Fictional Sample Project Gamma",
     "description": "Reference and resource ownership fixture (test-only candidate). Reference/resource wrapper names use WBS-03 frozen abstract pseudo-IDL (targetIdentity/versionRequirement/dependencyRef/identity/packageLocator); values are opaque abstract/non-normative tokens only — concrete IdentityRef/VersionRequirement/Locator machine encoding deferred to TD-04."
   },
   "revision": {
-    "revisionId": "rev-fictional-refres-0001",
+    "revisionId": "d264236f-a6e5-467b-b2e2-0f31f3fc6133",
     "sequence": 0,
     "parentRevision": null,
     "committedAt": "2026-08-20T00:00:00Z",
@@ -18,18 +18,18 @@
       "scope": "EXTERNAL",
       "requirement": "REQUIRED",
       "targetKind": "assetPackage",
-      "targetIdentity": "ext-fictional-pkg-0001",
-      "versionRequirement": "2.3.1",
-      "dependencyRef": "dep-fictional-ext-0001",
+      "targetIdentity": "a57b465e-3dd0-49ba-a382-68e63057419a",
+      "versionRequirement": {"kind":"EXACT","exactVersion":"2.3.1"},
+      "dependencyRef": "92a774fe-ce5f-4eb0-a316-22e418f4d064",
       "integrity": {"algorithm": "SHA-256", "value": "f1c1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a"}
     },
     {
       "scope": "EXTERNAL",
       "requirement": "OPTIONAL",
       "targetKind": "ontology",
-      "targetIdentity": "ext-fictional-onto-0001",
-      "versionRequirement": "1.4.0",
-      "dependencyRef": "dep-fictional-ext-0002",
+      "targetIdentity": "9a6c4f8d-a020-43bb-ad79-59cee8d520b3",
+      "versionRequirement": {"kind":"EXACT","exactVersion":"1.4.0"},
+      "dependencyRef": "7f017d67-6059-48e7-b738-8ab039db8e60",
       "integrity": {"algorithm": "SHA-256", "value": "a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8"}
     }
   ],
@@ -40,7 +40,7 @@
     "resources": {
       "assets": [
         {
-          "identity": "res-fictional-asset-0001",
+          "identity": "e69ff8ec-cf8f-4ca1-aa77-ca9bd7358b36",
           "kind": "image",
           "mediaType": "image/svg+xml",
           "sizeBytes": 1024,
