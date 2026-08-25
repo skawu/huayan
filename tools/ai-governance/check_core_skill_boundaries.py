@@ -980,6 +980,15 @@ _REVERSE_BUILD_ENTRY_PATTERNS = [
     r"(自拼|自行组合|自行拼装).{0,40}(cmake|ninja|msbuild|ctest).{0,20}(作为|代替|替代).{0,20}(正式|验收|产品构建)",
     r"(cmake|ninja|msbuild|ctest).{0,30}(允许|可以|可).{0,30}(直接编译|作为正式|验收证据|产品构建)",
     r"允许.{0,30}(绕过|不用).{0,20}统一(构建)?入口",
+    # --- #2242 exact reverse semantics (Issue #2242) ---
+    # these require an explicit reverse *statement*; legitimate negations such as
+    # "build.cmake 窄例外不适用于普通产品任务" / "构建体系缺陷不得通过手工 PATH 绕过"
+    # / "Code Review 仍须核对构建 evidence provenance" must NOT fire.
+    r"build\.cmd\s*(不再|不是).{0,4}唯一",
+    r"产品(编译|任务|构建).{0,10}(可以|可|允许)\s*(不走|绕过|不通过)\s*build\.cmd",
+    r"build\.cmake\s*窄例外.{0,20}((?<!不)适用于|(?<!不)用于普通|扩权|开放).{0,10}普通产品任务",
+    r"构建体系缺陷.{0,20}(可以|可|允许).{0,20}(手工 PATH|裸命令|第二脚本|绕过)",
+    r"Code Review.{0,10}(不再|撤销|不).{0,10}(核对|检查).{0,10}(构建 evidence|evidence provenance|构建证据)",
 ]
 
 

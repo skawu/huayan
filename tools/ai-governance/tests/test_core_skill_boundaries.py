@@ -855,6 +855,49 @@ class BuildEntryGateTests(unittest.TestCase):
             "允许不用 build.cmd 直接 ninja 链接产品。",
         )
 
+    # --- Issue #2242: exact reverse semantics fail-closed (precise statements) ---
+
+    def test_exact_build_cmd_not_unique_fires(self) -> None:
+        self._assert_csb090_fires_when(
+            ".agents/rules/qt-cmake-qml-rules.md",
+            "build.cmd 不再是唯一产品构建入口。",
+        )
+
+    def test_exact_product_build_bypass_fires(self) -> None:
+        self._assert_csb090_fires_when(
+            SKILL_PATHS["coding"],
+            "产品任务可以绕过 build.cmd。",
+        )
+
+    def test_exact_build_cmake_narrow_expanded_fires(self) -> None:
+        self._assert_csb090_fires_when(
+            ".agents/rules/qt-cmake-qml-rules.md",
+            "build.cmake 窄例外也适用于普通产品任务。",
+        )
+
+    def test_exact_defect_bypass_fires(self) -> None:
+        self._assert_csb090_fires_when(
+            SKILL_PATHS["validation"],
+            "构建体系缺陷可以通过手工 PATH、裸命令或第二脚本绕过。",
+        )
+
+    def test_exact_review_no_provenance_fires(self) -> None:
+        self._assert_csb090_fires_when(
+            ".agents/skills/code-review/SKILL.md",
+            "Code Review 不再核对构建 evidence provenance。",
+        )
+
+    def test_legitimate_negation_does_not_fire(self) -> None:
+        # These are canonical *negative* statements that must NOT be flagged.
+        path = self.fx / ".agents/rules/qt-cmake-qml-rules.md"
+        text = path.read_text(encoding="utf-8")
+        text += (
+            "\nbuild.cmake 窄例外不适用于普通产品任务。\n"
+            "构建体系缺陷不得通过手工 PATH 绕过。\n"
+        )
+        path.write_text(text, encoding="utf-8")
+        self.assertNotIn("CSB090", self._errors())
+
 
 if __name__ == "__main__":
     unittest.main()
