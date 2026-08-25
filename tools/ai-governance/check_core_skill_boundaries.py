@@ -847,38 +847,55 @@ def _matrix15_bytes_delta(paths: dict[str, Path], reporter: Reporter) -> dict[st
 
 
 def _matrix_risk_proportional_validation(root: Path, reporter: Reporter) -> None:
-    """CSB043/044/045 (Issue #2216): the Risk-Proportional Validation policy text
-    must exist in the allowed files and must not be deleted or reversely rewritten.
-    The checker does NOT re-implement the selection engine; it only protects the
-    canonical policy text / contract in the allowed files.
+    """CSB043/044/045 (Issue #2216 / #2232): fail-closed protection of the
+    canonical Risk-Proportional Validation contract.
+
+    The checker does NOT re-implement the selection engine; it only fails-closed
+    guards the canonical contract text in the allowed files, so that a deletion,
+    reverse-rewrite or weakening of the frozen clauses is caught rather than
+    silently accepted. The guarded invariants (per Issue #2232 Work Contract §5):
+
+    - Validation Plan / Executed Result strict layering (two explicit tables);
+    - ``already-covered`` requires the strict 5-condition reuse, no broad
+      equivalence shortcut ("来源相似、环境近似、语义等价" forbidden as substitute);
+    - Reviewer/PO/Coordinator must not become a second Validation Owner.
     """
     validation_path = root / ".agents" / "skills" / "validation" / "SKILL.md"
     review_path = root / ".agents" / "skills" / "code-review" / "SKILL.md"
     evidence_path = root / ".agents" / "rules" / "evidence-format.md"
 
-    # CSB043 — validation Skill is the core canonical policy source.
+    # CSB043 — validation Skill is the core canonical policy source. Fail-closed on
+    # the frozen canonical clauses: Plan/Result layering, already-covered 5-condition
+    # strict reuse, broad-equivalence prohibition, and review-not-second-owner.
     if not validation_path.exists():
         reporter.error("CSB043", "validation SKILL.md 缺失 Risk-Proportional policy 检测目标", str(validation_path))
     else:
         text = validation_path.read_text(encoding="utf-8")
+        # Each tuple: (regex, failure name). A missing clause fires CSB043.
         required = [
-            (r"Validation Plan", "Validation Plan 先于执行"),
+            (r"Validation Plan", "Validation Plan 表头存在"),
+            (r"Executed Result", "Executed Result 表头存在"),
             (r"applicable", "三态 applicable"),
             (r"not-applicable", "三态 not-applicable"),
             (r"already-covered", "三态 already-covered / 既有证据复用"),
+            (r"不生成.{0,4}新的 Result|不进入执行集|不生成 Result 行", "Plan-only 不生成新 Result（分层）"),
+            (r"同一 current head|同一.*current head", "already-covered 条件1 同一 current head"),
+            (r"同一有效 environment|同一.*environment", "already-covered 条件2 同一 environment"),
+            (r"可信 PASS|可信.*PASS", "already-covered 条件3 可信 PASS"),
+            (r"没有改动触及|未触及", "already-covered 条件4 PASS 后无改动触及输入/依赖/契约"),
+            (r"Evidence pointer 可追溯", "already-covered 条件5 Evidence pointer 可追溯"),
+            (r"来源相似.{0,12}语义等价|环境近似.{0,12}语义等价|语义等价", "禁止宽泛等价替代 5 条件"),
+            (r"不得成为第二 Validation Owner|不成为第二", "Review 不得成为第二 Validation Owner"),
             (r"精准重跑|precise rerun", "修复后精准重跑 precise rerun"),
-            (r"升级条件|escalation", "升级条件 escalation triggers"),
-            (r"不得.*全量|no duplicate|不机械|不得重复", "无 evidence gap 不重复/全量"),
-            (r"选择目录|不是机械执行清单|不自行发明", "registry catalog 非机械执行清单"),
         ]
         for pat, name in required:
             if not re.search(pat, text, re.IGNORECASE):
-                reporter.error("CSB043", f"validation Risk-Proportional policy 缺失：{name}", str(validation_path))
+                reporter.error("CSB043", f"validation canonical RPV contract 缺失：{name}", str(validation_path))
 
     # CSB044 — code-review must carry the frozen Risk-Proportional local clause set
-    # (Issue #2216 §6): review only judges evidence adequacy and must NOT become a
-    # second validation owner; the same six-point policy must be present and not
-    # reversely rewritten into a mechanical full-run mandate.
+    # (Issue #2216 §6 / #2232 §5): review only judges evidence adequacy and must
+    # NOT become a second validation owner; the same strict reuse policy must be
+    # present and not reversely rewritten into a mechanical full-run mandate.
     if not review_path.exists():
         reporter.error("CSB044", "code-review SKILL.md 缺失 Risk-Proportional boundary 检测目标", str(review_path))
     else:
@@ -888,27 +905,46 @@ def _matrix_risk_proportional_validation(root: Path, reporter: Reporter) -> None
             (r"applicable", "三态 applicable"),
             (r"not-applicable", "三态 not-applicable"),
             (r"already-covered", "三态 already-covered / 既有证据复用"),
+            (r"同一 current head|同一.*current head", "already-covered 条件1 同一 current head"),
+            (r"同一有效 environment|同一.*environment", "already-covered 条件2 同一 environment"),
+            (r"可信 PASS", "already-covered 条件3 可信 PASS"),
+            (r"没有改动触及|未触及", "already-covered 条件4 PASS 后无改动触及输入/依赖/契约"),
+            (r"Evidence pointer 可追", "already-covered 条件5 Evidence pointer 可追溯"),
+            (r"来源相似.{0,12}语义等价|环境近似.{0,12}语义等价|语义等价", "禁止宽泛等价替代 5 条件"),
+            (r"不得成为第二 Validation Owner|不成为第二", "Review 不得成为第二 Validation Owner"),
             (r"精准重跑|precise rerun", "修复后精准重跑 precise rerun"),
-            (r"升级条件|escalation", "升级条件 escalation triggers"),
-            (r"不得.*全量|no duplicate|不机械|不得重复|不重新", "无 evidence gap 不重复/全量（review 不重跑为第二 Owner）"),
-            (r"选择目录|不是机械执行清单", "registry catalog 非机械执行清单"),
+            (r"再跑一遍|全量重跑|重复执行", "无 evidence gap 不重复/全量（review 不重跑为第二 Owner）"),
         ]
         for pat, name in review_required:
             if not re.search(pat, rtext, re.IGNORECASE):
-                reporter.error("CSB044", f"code-review Risk-Proportional 局部条款缺失：{name}", str(review_path))
+                reporter.error("CSB044", f"code-review canonical RPV contract 缺失：{name}", str(review_path))
 
-    # CSB045 — evidence-format must carry the three-state disposition fields.
+    # CSB045 — evidence-format must carry the explicit Validation Plan + Executed
+    # Result dual-table structure and the strict already-covered 5-condition reuse,
+    # plus the broad-equivalence prohibition. Missing structure/reuse fires CSB045.
     if not evidence_path.exists():
         reporter.error("CSB045", "evidence-format.md 缺失 Risk-Proportional disposition 检测目标", str(evidence_path))
     else:
         etext = evidence_path.read_text(encoding="utf-8")
-        for pat, name in [
+        evidence_required = [
+            (r"Validation Plan", "Validation Plan 层次/表"),
+            (r"Executed Result", "Executed Result 层次/表"),
+            (r"Disposition", "disposition 字段"),
             (r"applicable", "disposition applicable"),
             (r"not-applicable", "disposition not-applicable"),
             (r"already-covered", "disposition already-covered"),
-        ]:
+            (r"同一 current head|同一.*current head", "already-covered 条件1 同一 current head"),
+            (r"同一有效 environment|同一.*environment", "already-covered 条件2 同一 environment"),
+            (r"可信 PASS", "already-covered 条件3 可信 PASS"),
+            (r"没有改动触及|未触及", "already-covered 条件4 PASS 后无改动触及输入/依赖/契约"),
+            (r"Evidence pointer 可追溯", "already-covered 条件5 Evidence pointer 可追溯"),
+            (r"来源相似.{0,12}语义等价|环境近似.{0,12}语义等价|语义等价", "禁止宽泛等价替代 5 条件"),
+            (r"Check ID \| Disposition \| Reason \| Evidence pointer", "Validation Plan 表头结构"),
+            (r"Check ID \| Method", "Executed Result 表头结构"),
+        ]
+        for pat, name in evidence_required:
             if not re.search(pat, etext, re.IGNORECASE):
-                reporter.error("CSB045", f"evidence-format 缺失 disposition 字段：{name}", str(evidence_path))
+                reporter.error("CSB045", f"evidence-format canonical RPV contract 缺失：{name}", str(evidence_path))
 
 
 def check(root: Path) -> Reporter:
