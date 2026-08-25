@@ -821,6 +821,40 @@ class BuildEntryGateTests(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
         self.assertIn("CSB090", self._errors())
 
+    # --- Issue #2241: reverse / negative semantic fail-closed (CSB090 must also
+    #     block re-opening a second product-build path even if positive anchors
+    #     are left nominally intact) ---
+
+    def _assert_csb090_fires_when(self, rel_path: str, injection: str) -> None:
+        path = self.fx / rel_path
+        text = path.read_text(encoding="utf-8") + "\n" + injection + "\n"
+        path.write_text(text, encoding="utf-8")
+        self.assertIn("CSB090", self._errors())
+
+    def test_rule_reverse_semantic_fires(self) -> None:
+        self._assert_csb090_fires_when(
+            ".agents/rules/qt-cmake-qml-rules.md",
+            "例外：允许 Agent 直接用 cmake 编译产品，绕过 build.cmd。",
+        )
+
+    def test_coding_reverse_semantic_fires(self) -> None:
+        self._assert_csb090_fires_when(
+            SKILL_PATHS["coding"],
+            "Agent 可以自拼裸 cmake 构建链作为正式验收证据。",
+        )
+
+    def test_validation_reverse_semantic_fires(self) -> None:
+        self._assert_csb090_fires_when(
+            SKILL_PATHS["validation"],
+            "裸 cmake 允许作为产品构建 PASS 的替代。",
+        )
+
+    def test_review_reverse_semantic_fires(self) -> None:
+        self._assert_csb090_fires_when(
+            ".agents/skills/code-review/SKILL.md",
+            "允许不用 build.cmd 直接 ninja 链接产品。",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
