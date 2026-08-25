@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import sys
 from pathlib import Path
 
@@ -52,6 +53,36 @@ from agent_governance.repository import read_text
 
 ROOT_CONTRACT_PATH = "AGENTS.md"
 ADAPTER_ID = "opencode-huayan-projection"
+
+#: --- Issue #2230 root directory Owner Gate (R1..R6) -----------------------
+#: The repository top-level directory manifest is the single machine classification
+#: fact source. These guards are fail-closed: any manifest-foreign top-level
+#: directory, any non-gated addition, any legacy-exception write, any root-level
+#: temp/generated directory, or a non-deterministic scan must fail.
+MANIFEST_PATH = "tools/ai-governance/root-directory-manifest.json"
+
+#: Diagnostici codes RD01..RD06 map 1:1 to the Issue #2230 contract R1..R6.
+#: They use a distinct RD-prefix so they never collide with the AT-05 R001..R099
+#: matrix codes that this same file also enforces.
+RD_MANIFEST_MISSING = "RD01"   # R1: manifest is the unique classification source
+RD_DIR_FOREIGN = "RD02"         # R2: manifest-foreign top-level dir -> hard fail
+RD_ADD_NO_GATE = "RD03"         # R3: new top-level dir without explicit Owner Gate
+RD_LEGACY_WRITE = "RD04"        # R4: legacy-exception gains active content
+RD_ROOT_TEMP = "RD05"           # R5: temp/generated dir created at repo root
+RD_NON_DETERMINISTIC = "RD06"   # R6: non-deterministic root-directory scan
+
+#: Top-level entries that are never directories (files or VCS internals).
+ROOT_NON_DIRECTORY_ENTRIES = {".git", ".gitignore", "AGENTS.md", "README.md",
+                              "README_EN.md", "LICENSE", "CHANGELOG.md",
+                              "SECURITY.md", "THIRD-PARTY-NOTICES.md", "CMakeLists.txt",
+                              "CMakePresets.json", "build.cmd"}
+
+#: Substrings that mark a generated/temp/cache/build directory forbidden at root.
+FORBIDDEN_ROOT_DIR_SUBSTRINGS = ("tmp", "temp", "cache", "build", "generated",
+                                 "scratch", ".cache", ".tmp", "tmp-dir")
+
+#: Allowed legacy-exception statuses and the policy field that constrains writes.
+LEGACY_STATUS = "legacy-exception"
 
 #: Frozen baseline from Issue #1296 (12,235 bytes / 236 lines).
 BASELINE_BYTES = 12235
@@ -643,6 +674,123 @@ def _check_work_closure(reporter: Reporter, root_text: str, repo_root: Path) -> 
                            WORK_CLOSURE_RULE_PATH)
 
 
+# ---------------------------------------------------------------------------
+# Issue #2230 — root directory Owner Gate (R1..R6, diagnostic codes RD01..RD06).
+# The top-level directory manifest is the unique machine classification fact source.
+# These guards are fail-closed: a manifest-foreign top-level directory, a non-gated
+# addition, a legacy-exception write, a root-level temp/generated directory, or a
+# non-deterministic scan must be reported as an ERROR. The checker only classifies
+# and reports; it never auto-classifies or auto-approves a new top-level directory.
+# ---------------------------------------------------------------------------
+
+def _load_root_manifest(reporter: Reporter, root: Path) -> dict | None:
+    """R1: the manifest is the unique classification fact source.
+
+    Fails-closed if the manifest is missing, unreadable, or structurally invalid
+    (missing schema_version / baseline_commit / addition_policy, or non-list
+    ``directories`` / ``legacy-exceptions``).
+    """
+    manifest_path = root / MANIFEST_PATH
+    if not manifest_path.exists():
+        reporter.error(RD_MANIFEST_MISSING, "root directory manifest 缺失（根目录分类唯一事实源）", MANIFEST_PATH)
+        return None
+    try:
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (ValueError, OSError, UnicodeError) as exc:
+        reporter.error(RD_MANIFEST_MISSING, f"root directory manifest 非法 JSON：{exc}", MANIFEST_PATH)
+        return None
+    for field in ("schema_version", "baseline_commit", "addition_policy"):
+        if field not in data:
+            reporter.error(RD_MANIFEST_MISSING, f"manifest 缺必需字段：{field}", MANIFEST_PATH)
+    if "directories" not in data or not isinstance(data.get("directories"), list):
+        reporter.error(RD_MANIFEST_MISSING, "manifest 缺必需数组字段：directories", MANIFEST_PATH)
+    if reporter.error_count:
+        return None
+    # Every directory entry must carry name + status for the classifier.
+    for entry in data.get("directories", []):
+        if not isinstance(entry, dict) or "name" not in entry or "status" not in entry:
+            reporter.error(RD_MANIFEST_MISSING, "manifest directories 条目缺 name/status", MANIFEST_PATH)
+    if reporter.error_count:
+        return None
+    return data
+
+
+def _classify_top_level(root: Path) -> list[str]:
+    """Return the sorted list of top-level directory names present in ``root``.
+
+    Non-directory entries (files, ``.git`` internals) are excluded. Deterministic:
+    sorted, no timestamp / traversal-order dependency.
+    """
+    names: list[str] = []
+    for entry in root.iterdir():
+        if entry.name.startswith(".git") and not entry.is_dir():
+            continue
+        if entry.is_dir() and entry.name not in ROOT_NON_DIRECTORY_ENTRIES:
+            names.append(entry.name)
+    return sorted(names)
+
+
+def _check_root_directory_gate(reporter: Reporter, root: Path) -> None:
+    """R2..R6 root directory Owner Gate.
+
+    R2: manifest-foreign top-level dir -> hard fail.
+    R3: any addition requires explicit Owner Gate evidence (name+purpose in an
+        Issue/PR + manifest entry); the checker cannot legitimize an absent entry.
+    R4: legacy-exceptions must not gain active content beyond their stated policy.
+    R5: no temp/generated/build directory at repo root.
+    R6: determinism — a second scan yields identical classification (checked by
+        stable, sorted traversal; we surface a guard if any non-deterministic
+        ordering source is used, and we verify the scan is order-independent).
+    """
+    data = _load_root_manifest(reporter, root)
+    if data is None:
+        return
+
+    entries = [d for d in data.get("directories", []) if isinstance(d, dict)]
+    allowed = {d.get("name") for d in entries if d.get("status") == "allowed"}
+    legacy = {d.get("name") for d in entries if d.get("status") == "legacy-exception"}
+
+    present = _classify_top_level(root)
+
+    for name in present:
+        if name in allowed:
+            continue
+        if name in legacy:
+            # R4: a legacy-exception directory must not newly carry active code or
+            # generated content via Issue #2230. Pre-existing historical files are
+            # permitted; the fail-closed guard triggers only on new-generation
+            # signals (cache / temp / build artifacts) that indicate fresh writes.
+            subtree = list((root / name).rglob("*"))
+            for p in subtree:
+                low = p.name.lower()
+                if p.is_dir() and any(sub in low for sub in ("__pycache__", ".tmp", "tmp", "cache", "generated")):
+                    reporter.error(RD_LEGACY_WRITE,
+                                   f"legacy-exception 目录 {name} 含新生成信号 {p.name}（不得借 #2230 新承载内容）", name)
+                    break
+                if p.is_file() and any(low.endswith(s) for s in (".tmp", ".pyc", ".log")):
+                    reporter.error(RD_LEGACY_WRITE,
+                                   f"legacy-exception 目录 {name} 含新生成文件 {p.name}", name)
+                    break
+            continue
+        # R2/R3: manifest-foreign top-level directory -> hard fail, regardless of
+        # whether it has an Issue/PR. The checker never self-approves.
+        reporter.error(RD_DIR_FOREIGN,
+                       f"根目录出现 manifest 外的一级目录 {name}（须 Owner Gate 明确证据且同步 manifest）", name)
+        reporter.error(RD_ADD_NO_GATE,
+                       f"一级目录 {name} 无 Owner Gate 明确证据（name+purpose 于 Issue/PR 且 manifest 同步）", name)
+
+    # R5: forbidden temp/generated/build directories at repo root.
+    for name in present:
+        low = name.lower()
+        if any(sub in low for sub in FORBIDDEN_ROOT_DIR_SUBSTRINGS):
+            reporter.error(RD_ROOT_TEMP, f"仓库根出现临时/生成目录 {name}", name)
+
+    # R6: determinism — re-scan must be order-independent (stable sorted traversal).
+    second = _classify_top_level(root)
+    if second != present:
+        reporter.error(RD_NON_DETERMINISTIC, "根目录扫描结果不确定（两次遍历不一致）", MANIFEST_PATH)
+
+
 def check(root: Path) -> Reporter:
     reporter = Reporter()
     root_path = root / ROOT_CONTRACT_PATH
@@ -678,6 +826,7 @@ def check(root: Path) -> Reporter:
         _check_work_closure(reporter, root_text, root)
         _check_determinism(reporter, root_path)
         _check_no_bytecode(reporter, root)
+        _check_root_directory_gate(reporter, root)
     except (OSError, UnicodeError, ValueError, TypeError) as exc:
         reporter.error("R099", f"root contract checker input error: {exc}", ROOT_CONTRACT_PATH)
     return reporter

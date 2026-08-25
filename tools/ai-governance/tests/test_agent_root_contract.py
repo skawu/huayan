@@ -27,13 +27,19 @@ DESIGNATED = list(mod.DESIGNATED_RULES)
 
 
 def _build_fixture() -> Path:
-    """Copy real repo root contract + .agents + docs into a temp root."""
+    """Copy real repo root contract + .agents + docs + root-directory manifest
+    into a temp root, so the Issue #2230 root directory gate has its fact source."""
     tmp = Path(tempfile.mkdtemp(prefix="hy-root-contract-"))
     shutil.copytree(REPO_ROOT / ".agents", tmp / ".agents")
     if (REPO_ROOT / "docs").exists():
         shutil.copytree(REPO_ROOT / "docs", tmp / "docs")
     (tmp / "AGENTS.md").write_text(
         (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8"), encoding="utf-8")
+    manifest_src = REPO_ROOT / mod.MANIFEST_PATH
+    if manifest_src.exists():
+        dest = tmp / mod.MANIFEST_PATH
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(manifest_src, dest)
     return tmp
 
 
@@ -409,6 +415,99 @@ class RootContractTests(unittest.TestCase):
         self.assertEqual(before_files, after_files, "subprocess modified files in fixture tools/")
         # no new __pycache__ (compare before/after, not just final state).
         self.assertEqual(before_pycache, after_pycache)
+
+
+class RootDirectoryGateTests(unittest.TestCase):
+    """Issue #2230 focused fail-closed tests for the root directory Owner Gate
+    (R1..R6, diagnostic codes RD01..RD06 in check_agent_root_contract)."""
+
+    def setUp(self) -> None:
+        self.fx = _build_fixture()
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.fx, ignore_errors=True)
+
+    def _codes(self):
+        rep = mod.check(self.fx)
+        return {d.code for d in rep.items}
+
+    def _manifest_data(self) -> dict:
+        return json.loads(_read(self.fx / mod.MANIFEST_PATH))
+
+    def _save_manifest(self, data: dict) -> None:
+        _write(self.fx / mod.MANIFEST_PATH,
+               json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+
+    def _legacy_name(self) -> str:
+        for entry in self._manifest_data().get("directories", []):
+            if isinstance(entry, dict) and entry.get("status") == "legacy-exception":
+                return entry["name"]
+        raise AssertionError("manifest 无 legacy-exception 条目")
+
+    # --- R1: manifest is the unique classification fact source ----------------
+    def test_r1_manifest_missing_fires_rd01(self) -> None:
+        (self.fx / mod.MANIFEST_PATH).unlink()
+        self.assertIn(mod.RD_MANIFEST_MISSING, self._codes())
+
+    def test_r1_manifest_invalid_json_fires_rd01(self) -> None:
+        _write(self.fx / mod.MANIFEST_PATH, "{ not valid json")
+        self.assertIn(mod.RD_MANIFEST_MISSING, self._codes())
+
+    def test_r1_manifest_missing_required_field_fires_rd01(self) -> None:
+        data = self._manifest_data()
+        del data["addition_policy"]
+        self._save_manifest(data)
+        self.assertIn(mod.RD_MANIFEST_MISSING, self._codes())
+
+    # --- R2/R3: manifest-foreign top-level dir + non-gated addition -----------
+    def test_r2_r3_unlisted_top_level_dir_fires(self) -> None:
+        (self.fx / "zzz_unlisted_dir").mkdir()
+        codes = self._codes()
+        self.assertIn(mod.RD_DIR_FOREIGN, codes)
+        self.assertIn(mod.RD_ADD_NO_GATE, codes)
+
+    def test_r2_allowed_dir_present_does_not_fire(self) -> None:
+        # creating an already-allowed top-level dir must not raise RD02/RD03.
+        allowed = self._manifest_data()["directories"][0]["name"]
+        (self.fx / allowed).mkdir(exist_ok=True)
+        codes = self._codes()
+        self.assertNotIn(mod.RD_DIR_FOREIGN, codes)
+        self.assertNotIn(mod.RD_ADD_NO_GATE, codes)
+
+    # --- R4: legacy-exception must not gain active content --------------------
+    def test_r4_legacy_exception_active_content_fires(self) -> None:
+        name = self._legacy_name()
+        d = self.fx / name
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "__pycache__").mkdir()
+        _write(d / "__pycache__" / "x.pyc", "binary")
+        self.assertIn(mod.RD_LEGACY_WRITE, self._codes())
+
+    def test_r4_legacy_exception_empty_does_not_fire(self) -> None:
+        name = self._legacy_name()
+        d = self.fx / name
+        d.mkdir(parents=True, exist_ok=True)
+        (d / ".gitkeep").write_text("", encoding="utf-8")
+        (d / "legacy-history.md").write_text("historical\n", encoding="utf-8")
+        self.assertNotIn(mod.RD_LEGACY_WRITE, self._codes())
+
+    # --- R5: no temp/generated/build directory at repo root -------------------
+    def test_r5_root_temp_dir_fires(self) -> None:
+        (self.fx / "tmp_gen").mkdir()
+        self.assertIn(mod.RD_ROOT_TEMP, self._codes())
+
+    # --- R6: determinism ------------------------------------------------------
+    def test_r6_scan_is_deterministic(self) -> None:
+        rep1 = mod.check(self.fx)
+        rep2 = mod.check(self.fx)
+        self.assertEqual({d.code for d in rep1.items}, {d.code for d in rep2.items})
+
+    # --- positive: canonical fixture passes all RD codes ----------------------
+    def test_positive_root_gate_passes(self) -> None:
+        codes = self._codes()
+        for rd in (mod.RD_MANIFEST_MISSING, mod.RD_DIR_FOREIGN, mod.RD_ADD_NO_GATE,
+                   mod.RD_LEGACY_WRITE, mod.RD_ROOT_TEMP, mod.RD_NON_DETERMINISTIC):
+            self.assertNotIn(rd, codes)
 
 
 if __name__ == "__main__":
