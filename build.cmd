@@ -11,6 +11,7 @@ rem ============================================================================
 
 setlocal EnableExtensions EnableDelayedExpansion
 set "HY_ROOT=%~dp0"
+set "HY_ROOT=%HY_ROOT:build=%"
 if "%HY_ROOT:~-1%"=="\" set "HY_ROOT=%HY_ROOT:~0,-1%"
 set "HY_ACTION=%~1"
 if not defined HY_ACTION set "HY_ACTION=help"
@@ -122,6 +123,10 @@ if defined HUAYAN_CMAKE (
         echo [FAIL] HUAYAN_CMAKE 指定的 CMake 不存在: %HUAYAN_CMAKE%
         endlocal & exit /b 3
     )
+)
+if not defined HY_CMAKE if defined HY_QT_SDK_ROOT if exist "%HY_QT_SDK_ROOT%\Tools\CMake_64\bin\cmake.exe" (
+    set "HY_CMAKE=%HY_QT_SDK_ROOT%\Tools\CMake_64\bin\cmake.exe"
+    set "HY_CMAKE_SOURCE=Qt SDK"
 )
 if not defined HY_CMAKE if defined HY_QT_SDK_ROOT if exist "%HY_QT_SDK_ROOT%\Tools\CMake\bin\cmake.exe" (
     set "HY_CMAKE=%HY_QT_SDK_ROOT%\Tools\CMake\bin\cmake.exe"
