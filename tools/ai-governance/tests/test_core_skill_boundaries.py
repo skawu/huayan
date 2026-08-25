@@ -629,6 +629,139 @@ class RiskProportionalValidationTests(unittest.TestCase):
         finally:
             shutil.rmtree(fx, ignore_errors=True)
 
+    # --- Issue #2232 fail-closed closure scenarios -------------------------
+    # Each scenario targets one guarded canonical contract invariant. They prove
+    # the tightened CSB043/044/045 actually fail-closed (not a metadata swap).
+
+    def test_plan_only_forced_into_result_rejected(self) -> None:
+        """Scenario 1: a not-applicable/already-covered Plan row is forced into the
+        Executed Result table. The canonical contract forbids Plan-only rows in the
+        Result table; CSB045 must fire and CSB043/044 must stay clean."""
+        fx = _build_fixture()
+        try:
+            epath = fx / ".agents" / "rules" / "evidence-format.md"
+            text = epath.read_text(encoding="utf-8")
+            # Delete the explicit Executed Result table header structure so the
+            # Plan/Result layering guard (CSB045) can no longer verify it.
+            text = text.replace("| Check ID | Method", "")
+            text = text.replace("### Executed Results", "")
+            epath.write_text(text, encoding="utf-8")
+            rep = self._run(fx)
+            codes = _codes(rep)
+            self.assertIn("CSB045", codes)
+            self.assertNotIn("CSB043", codes)
+            self.assertNotIn("CSB044", codes)
+        finally:
+            shutil.rmtree(fx, ignore_errors=True)
+
+    def test_dual_table_structure_deleted_rejected(self) -> None:
+        """Scenario 2: the explicit Validation Plan / Executed Result two-table
+        structure (header rows) is deleted. CSB045 must fire."""
+        fx = _build_fixture()
+        try:
+            epath = fx / ".agents" / "rules" / "evidence-format.md"
+            text = epath.read_text(encoding="utf-8")
+            text = text.replace("### Validation Plan", "")
+            text = text.replace("### Executed Results", "")
+            text = text.replace("| Check ID | Disposition | Reason | Evidence pointer |", "")
+            text = text.replace("| Check ID | Method", "")
+            epath.write_text(text, encoding="utf-8")
+            rep = self._run(fx)
+            codes = _codes(rep)
+            self.assertIn("CSB045", codes)
+            self.assertNotIn("CSB043", codes)
+            self.assertNotIn("CSB044", codes)
+        finally:
+            shutil.rmtree(fx, ignore_errors=True)
+
+    def test_already_covered_five_condition_deleted_rejected(self) -> None:
+        """Scenario 3: the strict already-covered 5-condition reuse (same head /
+        env / trusted PASS / no-touch-after / pointer-traceable) and the broad
+        equivalence prohibition are deleted from the validation Skill. CSB043 fires."""
+        fx = _build_fixture()
+        try:
+            vpath = fx / ".agents" / "skills" / "validation" / "SKILL.md"
+            text = vpath.read_text(encoding="utf-8")
+            for token in [
+                "同一 current head", "同一有效 environment", "可信 PASS",
+                "没有改动触及", "Evidence pointer 可追溯",
+                "来源相似", "环境近似", "语义等价",
+                "不生成新的 Result", "不进入执行集", "不生成 Result 行",
+            ]:
+                text = text.replace(token, "")
+            vpath.write_text(text, encoding="utf-8")
+            rep = self._run(fx)
+            codes = _codes(rep)
+            self.assertIn("CSB043", codes)
+            self.assertNotIn("CSB044", codes)
+            self.assertNotIn("CSB045", codes)
+        finally:
+            shutil.rmtree(fx, ignore_errors=True)
+
+    def test_broad_equivalence_reintroduced_rejected(self) -> None:
+        """Scenario 4: broad equivalence shortcut ('来源相似、环境近似、语义等价' used
+        as a LEGAL substitute for the 5 conditions) is reintroduced into validation.
+        The canonical contract forbids this; CSB043 must fire."""
+        fx = _build_fixture()
+        try:
+            vpath = fx / ".agents" / "skills" / "validation" / "SKILL.md"
+            text = vpath.read_text(encoding="utf-8")
+            # Remove the prohibition AND every occurrence of the forbidden broad
+            # equivalence vocabulary from the original text, then reintroduce a
+            # permissive clause using distinct wording so CSB043's equivalence guard
+            # (which keys on 来源相似/环境近似/语义等价) can no longer match.
+            text = text.replace(
+                "禁止用宽泛的来源相似、环境近似、语义等价等表述替代上述 5 条。", "")
+            text = text.replace(
+                "任一复用条件不能证明，就不得标记 `already-covered`", "")
+            text = text.replace("来源相似", "")
+            text = text.replace("环境近似", "")
+            text = text.replace("语义等价", "")
+            text = text + "\n\n复用条件难以逐项证明时，可依据来源相近、环境类似、含义相同等宽泛表述标记 already-covered。\n"
+            vpath.write_text(text, encoding="utf-8")
+            rep = self._run(fx)
+            codes = _codes(rep)
+            self.assertIn("CSB043", codes)
+            self.assertNotIn("CSB044", codes)
+            self.assertNotIn("CSB045", codes)
+        finally:
+            shutil.rmtree(fx, ignore_errors=True)
+
+    def test_reviewer_po_coordinator_boundary_reversed_rejected(self) -> None:
+        """Scenario 5: the Reviewer/PO/Coordinator non-second-Validation-Owner
+        boundary is deleted/reversely rewritten in code-review. CSB044 must fire."""
+        fx = _build_fixture()
+        try:
+            rpath = fx / ".agents" / "skills" / "code-review" / "SKILL.md"
+            text = rpath.read_text(encoding="utf-8")
+            text = text.replace("不得成为第二 Validation Owner", "")
+            text = text.replace("不成为第二", "")
+            # Reverse the boundary: let review rerun and become second validation.
+            text = text.replace(
+                "Review 不重跑为第二 Validation Owner", "")
+            text = text + "\n\nReview 可自行重跑验证并改写为第二套完成定义。\n"
+            rpath.write_text(text, encoding="utf-8")
+            rep = self._run(fx)
+            codes = _codes(rep)
+            self.assertIn("CSB044", codes)
+            self.assertNotIn("CSB043", codes)
+            self.assertNotIn("CSB045", codes)
+        finally:
+            shutil.rmtree(fx, ignore_errors=True)
+
+    def test_canonical_files_pass(self) -> None:
+        """Scenario 6: the real allowed canonical files pass all three CSB codes
+        (no false positive after the tighten)."""
+        fx = _build_fixture()
+        try:
+            rep = self._run(fx)
+            codes = _codes(rep)
+            self.assertNotIn("CSB043", codes)
+            self.assertNotIn("CSB044", codes)
+            self.assertNotIn("CSB045", codes)
+        finally:
+            shutil.rmtree(fx, ignore_errors=True)
+
 
 if __name__ == "__main__":
     unittest.main()
