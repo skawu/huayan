@@ -11,18 +11,25 @@ set(HUAYAN_MINIMUM_CMAKE_VERSION "3.22")
 
 include("${CMAKE_CURRENT_LIST_DIR}/HuayanDevelopmentKit.cmake")
 
-macro(_hy_check _name _ok _detail)
+# Use function (value semantics) instead of macro: a macro performs textual
+# substitution, so a _detail value containing Windows backslash paths
+# (e.g. "C:\Qt\Tools\Ninja\ninja.exe") was re-parsed as a string literal inside
+# the body and triggered "Invalid character escape '\Q'". function passes values,
+# so backslashes are no longer re-interpreted as escapes.
+function(_hy_check _name _ok _detail)
     if(${_ok})
         list(APPEND _hy_lines "  [ OK ] ${_name}: ${_detail}")
     else()
         list(APPEND _hy_lines "  [FAIL] ${_name}: ${_detail}")
-        set(_hy_ok FALSE)
+        set(_hy_ok FALSE PARENT_SCOPE)
     endif()
-endmacro()
+    set(_hy_lines "${_hy_lines}" PARENT_SCOPE)
+endfunction()
 
-macro(_hy_note _name _detail)
+function(_hy_note _name _detail)
     list(APPEND _hy_lines "  [WARN] ${_name}: ${_detail}")
-endmacro()
+    set(_hy_lines "${_hy_lines}" PARENT_SCOPE)
+endfunction()
 
 function(huayan_find_qt _hint _o_prefix _o_version _o_mkspec _o_sdk_root)
     set(${_o_prefix} "" PARENT_SCOPE)
