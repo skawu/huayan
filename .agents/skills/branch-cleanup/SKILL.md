@@ -43,6 +43,25 @@ Provide a minimal, reusable procedure for Huayan branch-cleanup atomic tasks.
 6. Re-check branch absence with both Git and GitHub API or equivalent GitHub CLI output.
 7. Write detailed result back to the cleanup Issue.
 
+## Closure & safe deletion boundary
+
+本 Skill 在合并后清理源分支时，必须遵守以下冻结收口边界（来自 `branch-lifecycle` Closure Gate，不得绕过）：
+
+1. **Disposable worktree removal**：若任务在 isolated worktree 执行，清理完成后必须 `git worktree remove` 该 worktree；残留 worktree 不得遗留于 primary。
+2. **Local task branch deletion**：PR 合并且 remote 源分支已删后，删除本地 task branch（`git branch -d`；未合并则 `git branch -D` 需显式授权）。remote PR branch 保留供 review。
+3. **Stale tracking ref prune**：`git fetch --prune` 清理本地 stale `origin/*` tracking ref。
+4. **Task temp cleanup**：任务产生的临时文件、临时 worktree、临时 tag 必须清零（temp=0, task temp tags=0）；不得遗留于工作区或 `.codebuddy/` 非保护区外。
+5. **Unknown HOLD**：pre-existing untracked 文件 / user branch / 外部 tag 一律 HOLD，不自动删除或改写。
+6. **Tag taxonomy**：
+   - release tag（`v*`）：唯一、受保护，禁止移动/删除。
+   - archive tag（`archive/branch/<name>/<date>`）：已批准保全，禁止删除/改写。
+   - task temp tag（`tmp/<agent>/<task>`）：禁止创建；发现即清除并追责。
+   - 未知 tag：HOLD，不自动删除。
+7. **merged vs closed-unmerged**：
+   - merged 源分支：remote + local 均删。
+   - closed-unmerged 分支：preservation，不删，等 Owner 归档或裁决。
+8. **completed can't bypass closure**：标记 completed 不得用于跳过上述任一清理步骤。
+
 ## Validation
 
 - `gh pr view <pr> --json state,mergedAt,mergeCommit,headRefName,baseRefName`
