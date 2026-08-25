@@ -84,6 +84,13 @@ Coding 阶段只确认移交条件：
 | consumes | gate-record / branch-state / preflight-scope / repository-facts |
 | produces | change-set-handoff |
 | handoff_to | validation |
+| build_entry | 仅 `build.cmd`（Windows）/ `./build.cmd`（POSIX）；禁止自拼裸 CMake/Ninja/MSBuild/CTest 产品构建链（窄例外见 `qt-cmake-qml-rules.md`「统一构建入口」） |
+
+### 统一构建入口硬门禁（#2235/#2236）
+
+- 任何产品 / 开发任务的编译级验证只走统一入口 `build.cmd`（Windows）/ `./build.cmd`（POSIX），并使用已定义的 command / scope / config / platform / preset 语义。
+- 禁止 Agent 自拼裸 `cmake` 构建链（含 `-S/-B`、`--build` 等子命令）、`ninja` / `make` / `msbuild`、直接 `ctest`、直接调用编译器 / linker、自造脚本编排器或 IDE 私有 build action 作为产品构建或验收替代路径。
+- 当任务通过 `build.cmd` 暴露构建体系缺陷时，不得绕过统一入口自造构建路径伪装 PASS；先分类 `task regression | pre-existing product defect | build-system defect | environment`，build-system defect 进入独立 `build.cmake` Atomic Task，当前任务按真实证据 `partial / blocked` 或受控继续。
 
 ## Handoff
 
@@ -94,7 +101,7 @@ Coding 阶段只确认移交条件：
 - 在 `main` 或受保护分支编辑、提交、推送、重置、变基或发布；
 - 绕过 Issue、Atomic Task Gate、Owner Gate、独立分支或 PR；
 - 在 Coding 中复制另一套验证命令、失败分类或证据格式；
-- 把裸 CMake/CTest、固定构建目录、固定 `build.cmd dev`/`build.sh dev` 或特定 LSP 设为通用默认流程；
+- 把裸 CMake/CTest/Ninja/MSBuild、固定构建目录或特定 LSP 设为通用默认流程，或自拼产品构建链替代统一入口 `build.cmd`（根 `build.sh` 已退役，不再作为公开入口）；
 - 自动声明 Ready、自动合并或自动关闭 Issue；
 - 引入 GPL-only、Commercial-only、无许可证或未批准依赖；
 - 提交凭据、生产配置、客户数据或现场敏感信息。

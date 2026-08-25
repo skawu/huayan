@@ -95,7 +95,7 @@ Review 审查 Validation 的风险比例选择是否符合 canonical contract，
    - `already-covered` 是否满足 5 条严格 reuse 条件且没有新造 PASS；
    - Overall 是否按 Plan dispositions 与 applicable Results 联合判定。
    Review 不重跑为第二 Validation Owner；private-repository policy 生效时不读取任何 CI runtime，也不把其缺失视为 evidence gap。
-5. **按 changed files 专项检查**：QML/UI（resource/qmldir/import、状态、视觉证据）；CMake/build/package（target、source、resource、dependency、Scope、install、test）；Dependency（来源、版本、SPDX/许可证、离线性、供应链、Owner Gate）；Workflow（仅静态检查 permissions、secrets、runner、trigger、checkout、外部访问、Owner Gate，不读取执行状态）；Security（凭据、注入、路径遍历、日志泄露、敏感数据、不安全默认值）；Docs/Schema（事实 Owner、元数据、链接、字段同步）。
+5. **按 changed files 专项检查**：QML/UI（resource/qmldir/import、状态、视觉证据）；CMake/build/package（target、source、resource、dependency、Scope、install、test）；**构建证据来源（#2235/#2236）**：凡含 C/C++/Qt/QML/CMake 产品代码或构建目标的 PR，审查其验证证据是否来自统一入口 `build.cmd`（Windows）/ `./build.cmd`（POSIX）；若作者以裸 `cmake`/`ninja`/`make`/`msbuild`/直接 `ctest`/自造脚本/IDE 私有 build action 作为产品构建或验收证据，且无 `build.cmake` 窄例外授权，应形成 finding（必要时 Blocker）；Dependency（来源、版本、SPDX/许可证、离线性、供应链、Owner Gate）；Workflow（仅静态检查 permissions、secrets、runner、trigger、checkout、外部访问、Owner Gate，不读取执行状态）；Security（凭据、注入、路径遍历、日志泄露、敏感数据、不安全默认值）；Docs/Schema（事实 Owner、元数据、链接、字段同步）。
 6. **形成 findings**：合并重复，按 Blocker→Important→Normal→Info 排序。使用项目唯一 severity，可附 CWE/OWASP 类别但不建第二套安全等级。任何新增验证要求必须在 finding 中明确写出具体 risk/evidence gap 与所需 check。
 7. **输出结论并回写 PR**：有 Blocker→`BLOCKED`；无 Blocker 但有需当前 PR 修复的 Important→`NEEDS-REWORK`；证据不足→`INCOMPLETE-EVIDENCE`；其余→`NO-BLOCKING-FINDINGS`。self-review 发现问题时退出 Review 返回 Coding/Validation；Review Skill 本身不写代码。
 
