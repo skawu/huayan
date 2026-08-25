@@ -28,44 +28,61 @@ if(EXISTS "${_legacy_entry}")
     message(FATAL_ERROR "[FAIL] 根 build.sh 被重新引入；公开构建入口必须唯一为 build.cmd")
 endif()
 
-# 以 HEX 读取，避免文本模式隐藏 CRLF。首行必须精确为 '#!/bin/sh\n'，
-# 且整个 polyglot 文件不得含 CR，保证 POSIX checkout 后 shebang 可直接执行。
+# 以 HEX 读取，避免文本模式隐藏 EOL。跨平台契约（EP-04 #2248 已批准
+# .gitattributes: build.cmd text eol=native）要求：cmd.exe 得到 CRLF、
+# POSIX checkout 得到 LF，二者都是合法的“首逻辑行 #!/bin/sh”。因此这里
+# 先做内容归一（剥除所有 CR），再校验逻辑行，避免把宿主 native EOL 误判为入口违规。
 file(READ "${_entry}" _entry_hex HEX)
 string(TOLOWER "${_entry_hex}" _entry_hex)
+string(REPLACE "0d" "" _entry_hex_nocr "${_entry_hex}")
 set(_expected_shebang_hex "23212f62696e2f73680a")
 string(LENGTH "${_expected_shebang_hex}" _shebang_hex_len)
-string(SUBSTRING "${_entry_hex}" 0 ${_shebang_hex_len} _actual_shebang_hex)
+string(SUBSTRING "${_entry_hex_nocr}" 0 ${_shebang_hex_len} _actual_shebang_hex)
 if(NOT _actual_shebang_hex STREQUAL _expected_shebang_hex)
     message(FATAL_ERROR
-        "[FAIL] build.cmd 首行必须精确为 LF 结尾的 #!/bin/sh；"
+        "[FAIL] build.cmd 首逻辑行必须精确为 LF 结尾的 #!/bin/sh（剥离 CR 后）；"
         "实际前缀 HEX=${_actual_shebang_hex}")
 endif()
 
 # #2190 PRE-REVIEW BLOCKER 固化：第二行 polyglot echo 必须以精确 LF 字节存在，
 # 且 ">NUL " 必须紧贴 >/dev/null、不得再带反斜杠转义引号，否则 POSIX 下会把
 # ">NUL" 解析为真实重定向从而创建/截断名为 NUL 的文件。这里在入口执行前以
-# 静态 HEX 精确校验前两行，阻断回归。
+# 静态 HEX 校验前两行逻辑结构（剥离 CR 以兼容 Windows native CRLF），阻断回归。
 set(_expected_first2_hex
     "23212f62696e2f73680a6563686f205c22203c3c275f5f48554159414e5f504f4c59474c4f545f5f27203e2f6465762f6e756c6c20223e4e554c20220a")
 string(LENGTH "${_expected_first2_hex}" _first2_hex_len)
-string(SUBSTRING "${_entry_hex}" 0 ${_first2_hex_len} _actual_first2_hex)
+string(SUBSTRING "${_entry_hex_nocr}" 0 ${_first2_hex_len} _actual_first2_hex)
 if(NOT _actual_first2_hex STREQUAL _expected_first2_hex)
     message(FATAL_ERROR
-        "[FAIL] build.cmd 前两行必须精确为 LF 字节的 polyglot 头；"
+        "[FAIL] build.cmd 前两行逻辑结构必须为 LF polyglot 头（剥离 CR 后）；"
         "实际前缀 HEX=${_actual_first2_hex}")
 endif()
-string(FIND "${_entry_hex}" "0d" _cr_index)
-if(NOT _cr_index EQUAL -1)
-    message(FATAL_ERROR "[FAIL] build.cmd 含 CR 字节；POSIX polyglot 入口必须保持 LF")
+# 跨平台契约（EP-04）允许 Windows native CRLF（0d0a 行尾）。这里只拦截真正的
+# 缺陷：BOM（efbbbf）与裸 CR（0d 后不是 0a，即非 CRLF 的孤立回车），不拦截正常
+# 行尾 CRLF，也不拦截 POSIX LF。
+string(FIND "${_entry_hex}" "efbbbf" _bom_index)
+if(NOT _bom_index EQUAL -1)
+    message(FATAL_ERROR "[FAIL] build.cmd 含 BOM；shebang 前不得有字节序标记")
+endif()
+# 扫描裸 CR：先剔除所有合法 CRLF 行尾（0d0a），若剩余字节仍含 0d，即为裸 CR
+# （非 CRLF 的孤立回车）。cmake 无原生 while，用 string(REPLACE) 一次剥离 CRLF。
+string(REPLACE "0d0a" "" _entry_hex_no_crlf "${_entry_hex}")
+string(FIND "${_entry_hex_no_crlf}" "0d" _bare_cr_index)
+if(NOT _bare_cr_index EQUAL -1)
+    message(FATAL_ERROR "[FAIL] build.cmd 含裸 CR（非 CRLF 的孤立回车）；仅允许 0d0a 行尾")
 endif()
 
 if(NOT EXISTS "${_attributes}")
-    message(FATAL_ERROR "[FAIL] 缺少 .gitattributes，无法稳定保证 build.cmd LF")
+    message(FATAL_ERROR "[FAIL] 缺少 .gitattributes，无法稳定保证 build.cmd 换行策略")
 endif()
 file(READ "${_attributes}" _attributes_text)
-string(FIND "${_attributes_text}" "build.cmd text eol=lf" _eol_rule_index)
-if(_eol_rule_index EQUAL -1)
-    message(FATAL_ERROR "[FAIL] .gitattributes 缺少单文件规则：build.cmd text eol=lf")
+# EP-04 (#2248) 已批准 build.cmd text eol=native：cmd.exe 得 CRLF、POSIX 得 LF。
+# 这里同时兼容历史 eol=lf 配置；拒绝缺少单文件规则或误配 eol=crlf 等回退。
+string(FIND "${_attributes_text}" "build.cmd text eol=native" _eol_native_index)
+string(FIND "${_attributes_text}" "build.cmd text eol=lf" _eol_lf_index)
+if(_eol_native_index EQUAL -1 AND _eol_lf_index EQUAL -1)
+    message(FATAL_ERROR
+        "[FAIL] .gitattributes 缺少单文件规则：build.cmd text eol=native（或兼容 eol=lf）")
 endif()
 
 find_program(_git git)
