@@ -683,12 +683,33 @@ def _check_work_closure(reporter: Reporter, root_text: str, repo_root: Path) -> 
 # and reports; it never auto-classifies or auto-approves a new top-level directory.
 # ---------------------------------------------------------------------------
 
-def _load_root_manifest(reporter: Reporter, root: Path) -> dict | None:
-    """R1: the manifest is the unique classification fact source.
+#: Issue #2230 frozen baseline contract (F1). These are hard constants: the
+#: canonical root-directory manifest MUST match them exactly, so the checker can
+#: fail-closed on any baseline drift. Do not "auto-heal" from the live tree.
+FROZEN_SCHEMA_VERSION = 1
+FROZEN_BASELINE_COMMIT = "13f608093539523a324f236c720845d7f09fdfa4"
+FROZEN_ADDITION_POLICY = "owner-gate-required"
+FROZEN_LEGACY_NAMES = ("architecture-blueprint", "archive", "logo")
+FROZEN_ALLOWED_NAMES = (
+    ".agents", ".github", "apps", "assets", "cmake", "dependence", "deploy",
+    "docs", "examples", "openspec", "schemas", "scripts", "sdk", "services",
+    "src", "tests", "tools",
+)
+FROZEN_20_NAMES = FROZEN_ALLOWED_NAMES + FROZEN_LEGACY_NAMES
+VALID_STATUSES = ("allowed", "legacy-exception")
 
-    Fails-closed if the manifest is missing, unreadable, or structurally invalid
-    (missing schema_version / baseline_commit / addition_policy, or non-list
-    ``directories`` / ``legacy-exceptions``).
+
+def _load_root_manifest(reporter: Reporter, root: Path) -> dict | None:
+    """F1: the manifest is the unique classification fact source, with a precise
+    frozen contract. Fails-closed on any of:
+    - missing / unreadable / non-JSON manifest;
+    - wrong schema_version / baseline_commit / addition_policy (exact values);
+    - missing or non-list ``directories``;
+    - entry with empty/missing name, duplicate name, empty purpose, or unknown status;
+    - baseline classification drift (legacy must be exactly the 3 frozen names;
+      allowed must be the 17 frozen names);
+    - legacy-exception entry with empty ``legacy_policy``;
+    - future (non-frozen) entry without non-empty ``owner_gate_evidence``.
     """
     manifest_path = root / MANIFEST_PATH
     if not manifest_path.exists():
@@ -699,17 +720,67 @@ def _load_root_manifest(reporter: Reporter, root: Path) -> dict | None:
     except (ValueError, OSError, UnicodeError) as exc:
         reporter.error(RD_MANIFEST_MISSING, f"root directory manifest 非法 JSON：{exc}", MANIFEST_PATH)
         return None
-    for field in ("schema_version", "baseline_commit", "addition_policy"):
-        if field not in data:
-            reporter.error(RD_MANIFEST_MISSING, f"manifest 缺必需字段：{field}", MANIFEST_PATH)
-    if "directories" not in data or not isinstance(data.get("directories"), list):
-        reporter.error(RD_MANIFEST_MISSING, "manifest 缺必需数组字段：directories", MANIFEST_PATH)
-    if reporter.error_count:
+    if not isinstance(data, dict):
+        reporter.error(RD_MANIFEST_MISSING, "manifest 顶层必须是 JSON object", MANIFEST_PATH)
         return None
-    # Every directory entry must carry name + status for the classifier.
-    for entry in data.get("directories", []):
-        if not isinstance(entry, dict) or "name" not in entry or "status" not in entry:
-            reporter.error(RD_MANIFEST_MISSING, "manifest directories 条目缺 name/status", MANIFEST_PATH)
+    # Exact-value contract.
+    if data.get("schema_version") != FROZEN_SCHEMA_VERSION:
+        reporter.error(RD_MANIFEST_MISSING, f"schema_version 必须为 {FROZEN_SCHEMA_VERSION}", MANIFEST_PATH)
+    if data.get("baseline_commit") != FROZEN_BASELINE_COMMIT:
+        reporter.error(RD_MANIFEST_MISSING, f"baseline_commit 必须为 {FROZEN_BASELINE_COMMIT}", MANIFEST_PATH)
+    if data.get("addition_policy") != FROZEN_ADDITION_POLICY:
+        reporter.error(RD_MANIFEST_MISSING, f"addition_policy 必须为 {FROZEN_ADDITION_POLICY!r}", MANIFEST_PATH)
+    if not isinstance(data.get("directories"), list):
+        reporter.error(RD_MANIFEST_MISSING, "manifest 缺必需数组字段：directories", MANIFEST_PATH)
+        return None
+
+    seen_names: set[str] = set()
+    allowed_seen: set[str] = set()
+    legacy_seen: set[str] = set()
+    for entry in data["directories"]:
+        if not isinstance(entry, dict):
+            reporter.error(RD_MANIFEST_MISSING, "directories 条目必须是 object", MANIFEST_PATH)
+            continue
+        name = entry.get("name")
+        if not isinstance(name, str) or not name.strip():
+            reporter.error(RD_MANIFEST_MISSING, "directories 条目 name 必须非空", MANIFEST_PATH)
+            continue
+        if name in seen_names:
+            reporter.error(RD_MANIFEST_MISSING, f"directories 条目 name 重复：{name}", MANIFEST_PATH)
+        seen_names.add(name)
+        if not isinstance(entry.get("purpose"), str) or not entry["purpose"].strip():
+            reporter.error(RD_MANIFEST_MISSING, f"directories 条目 {name} purpose 必须非空", MANIFEST_PATH)
+        status = entry.get("status")
+        if status not in VALID_STATUSES:
+            reporter.error(RD_MANIFEST_MISSING, f"directories 条目 {name} status 非法（仅允许 allowed|legacy-exception）", MANIFEST_PATH)
+            continue
+        if status == "legacy-exception":
+            legacy_seen.add(name)
+            if not isinstance(entry.get("legacy_policy"), str) or not entry["legacy_policy"].strip():
+                reporter.error(RD_MANIFEST_MISSING, f"legacy-exception 条目 {name} 必须非空 legacy_policy", MANIFEST_PATH)
+        else:
+            allowed_seen.add(name)
+        # Future (non-frozen) entry must carry Owner Gate evidence.
+        if name not in FROZEN_20_NAMES:
+            ev = entry.get("owner_gate_evidence")
+            if not isinstance(ev, str) or not ev.strip():
+                reporter.error(RD_ADD_NO_GATE,
+                               f"未来新增目录 {name} 缺 owner_gate_evidence（须指向正式 Owner 裁决）", MANIFEST_PATH)
+
+    # Baseline classification drift: every frozen 20 directory MUST still be present
+    # with its frozen status. Extra (future) entries are permitted only when they
+    # carry owner_gate_evidence (enforced above), so we do NOT require the directory
+    # set to equal exactly the frozen 20.
+    by_name = {d.get("name"): d for d in data.get("directories", []) if isinstance(d, dict)}
+    for name in FROZEN_LEGACY_NAMES:
+        if by_name.get(name, {}).get("status") != "legacy-exception":
+            reporter.error(RD_MANIFEST_MISSING,
+                           f"baseline 漂移：{name} 必须保持 legacy-exception 分类", MANIFEST_PATH)
+    for name in FROZEN_ALLOWED_NAMES:
+        if by_name.get(name, {}).get("status") != "allowed":
+            reporter.error(RD_MANIFEST_MISSING,
+                           f"baseline 漂移：{name} 必须保持 allowed 分类", MANIFEST_PATH)
+
     if reporter.error_count:
         return None
     return data
@@ -791,6 +862,112 @@ def _check_root_directory_gate(reporter: Reporter, root: Path) -> None:
         reporter.error(RD_NON_DETERMINISTIC, "根目录扫描结果不确定（两次遍历不一致）", MANIFEST_PATH)
 
 
+# ---------------------------------------------------------------------------
+# Issue #2230 F2 — repeatable PR changed-path gate.
+# ---------------------------------------------------------------------------
+
+#: CLI changed-file status tokens.
+_CHANGED_STATUS = {"A": "A", "M": "M", "D": "D"}
+
+
+def _normalize_top_level(path: str) -> str | None:
+    """Return the top-level directory name of a changed path, normalizing ``\\`` to
+    ``/``. Returns ``None`` for files at repo root or malformed input."""
+    norm = path.replace("\\", "/").strip("/")
+    if not norm or "/" not in norm:
+        return None
+    return norm.split("/", 1)[0]
+
+
+def _parse_changed_files(raw: list[str]) -> list[tuple[str, str]]:
+    """Parse repeatable ``--changed-file STATUS:path`` into (status, top_level)."""
+    out: list[tuple[str, str]] = []
+    for item in raw:
+        if ":" not in item:
+            # plain path: conservatively treated as Added.
+            top = _normalize_top_level(item)
+            if top:
+                out.append(("A", top))
+            continue
+        status, _, path = item.partition(":")
+        status = status.strip().upper()
+        if status not in _CHANGED_STATUS:
+            status = "A"
+        top = _normalize_top_level(path)
+        if top:
+            out.append((status, top))
+    return out
+
+
+def _check_changed_paths(reporter: Reporter, root: Path,
+                         changed: list[tuple[str, str]],
+                         owner_evidence: dict[str, str]) -> None:
+    """F2: evaluate PR changed paths against the manifest classification.
+
+    - ``A``/``M`` on a manifest-foreign top-level -> RD02 (+ RD03 if no evidence);
+    - ``D`` on a manifest-foreign top-level -> cleanup, NOT a new-root failure;
+    - ``A``/``M`` on an ``allowed`` top-level -> passes this gate;
+    - ``A``/``M`` on a ``legacy-exception`` top-level -> RD04 unless that exact
+      directory has explicit ``--owner-gate-evidence``.
+    """
+    data = _load_root_manifest(reporter, root)
+    if data is None:
+        return
+    entries = {d.get("name"): d for d in data.get("directories", []) if isinstance(d, dict)}
+    for status, top in changed:
+        entry = entries.get(top)
+        if entry is None:
+            if status == "D":
+                # cleanup deletion of an unlisted path: no new-root failure.
+                continue
+            reporter.error(RD_DIR_FOREIGN,
+                           f"变更路径首段 {top} 不在 manifest（{status} 视为未授权新增根目录）", top)
+            if top not in owner_evidence:
+                reporter.error(RD_ADD_NO_GATE, f"变更 {status}:{top} 无 Owner Gate 证据", top)
+            continue
+        if status == "D":
+            continue
+        status_kind = entry.get("status")
+        if status_kind == "allowed":
+            continue
+        if status_kind == "legacy-exception":
+            if top in owner_evidence:
+                continue
+            reporter.error(RD_LEGACY_WRITE,
+                           f"变更 {status}:{top} 命中 legacy-exception，需显式 Owner Gate 证据", top)
+
+
+# ---------------------------------------------------------------------------
+# Issue #2230 F3 — active Rule contract fail-closed (RD07).
+# ---------------------------------------------------------------------------
+
+RULE_PATH = ".agents/rules/git-review-rules.md"
+#: Canonical anchors that MUST appear in the active rule; their absence is a
+#: fail-closed gate violation (an Agent could not silently weaken the contract).
+RULE_ANCHORS = (
+    ("root-directory-manifest.json", "manifest 文件锚点"),
+    ("禁止新增 repository top-level directory", "默认禁止新增一级目录"),
+    ("exact directory name", "exact name + purpose + Owner Gate"),
+    ("间接方式绕过", "禁止间接绕过"),
+    ("manifest 外的 top-level directory", "manifest 外硬失败"),
+    ("legacy-exception", "legacy 非通用写入口"),
+    ("changed files 的首路径段", "PR 审查首路径段"),
+)
+
+
+def _check_rule_contract(reporter: Reporter, root: Path) -> None:
+    """F3: the active git-review-rules.md must carry the frozen root hard-gate
+    anchors. Deletion or reverse-rewrite of any anchor fails-closed as RD07."""
+    rule_path = root / RULE_PATH
+    if not rule_path.exists():
+        reporter.error("RD07", "git-review-rules.md 缺失根目录硬门锚点检测目标", RULE_PATH)
+        return
+    text = rule_path.read_text(encoding="utf-8")
+    for anchor, label in RULE_ANCHORS:
+        if anchor not in text:
+            reporter.error("RD07", f"git-review-rules.md 缺失根目录硬门锚点：{label}", RULE_PATH)
+
+
 def check(root: Path) -> Reporter:
     reporter = Reporter()
     root_path = root / ROOT_CONTRACT_PATH
@@ -833,10 +1010,32 @@ def check(root: Path) -> Reporter:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Check the AT-05 thinned root contract")
+    parser = argparse.ArgumentParser(description="Check the AT-05 thinned root contract + Issue #2230 root gate")
     parser.add_argument("--repo-root", type=Path, default=Path.cwd())
+    parser.add_argument("--changed-file", action="append", default=[], metavar="STATUS:path",
+                        help="repeatable PR changed path (STATUS=A|M|D). A/M=added/modified, "
+                             "D=deleted/cleanup. Plain path conservatively treated as A.")
+    parser.add_argument("--owner-gate-evidence", action="append", default=[], metavar="DIR=formal-pointer",
+                        help="repeatable explicit Owner Gate evidence for a legacy-exception "
+                             "or future root change, e.g. archive=issues/2230#comment-xxx")
     args = parser.parse_args()
-    reporter = check(args.repo_root.resolve())
+    root = args.repo_root.resolve()
+
+    reporter = check(root)  # AT-05 + working-tree root gate (R1..R6)
+
+    # F2: repeatable PR changed-path gate (A/M/D semantics).
+    changed = _parse_changed_files(args.changed_file)
+    owner_evidence: dict[str, str] = {}
+    for item in args.owner_gate_evidence:
+        if "=" in item:
+            d, _, ptr = item.partition("=")
+            owner_evidence[d.strip()] = ptr.strip()
+    if changed or owner_evidence:
+        _check_changed_paths(reporter, root, changed, owner_evidence)
+
+    # F3: active Rule contract fail-closed (RD07).
+    _check_rule_contract(reporter, root)
+
     reporter.emit()
     return reporter.exit_code()
 

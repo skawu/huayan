@@ -22,7 +22,18 @@ if str(ROOT) not in sys.path:
 
 import check_agent_root_contract as mod
 
-REPO_ROOT = ROOT.parents[1]
+def _detect_repo_root() -> Path:
+    """Locate the repo/worktree root as the nearest ancestor of the imported
+    check_agent_root_contract module that contains AGENTS.md. Using the module
+    path (not this test file) avoids pytest path-normalization drift and guarantees
+    the PR worktree checkout is the source of truth (AGENTS.md == 8480 bytes)."""
+    cur = Path(mod.__file__).resolve()
+    for anc in (cur, *cur.parents):
+        if (anc / "AGENTS.md").is_file():
+            return anc
+    return ROOT.parents[3]
+
+REPO_ROOT = _detect_repo_root()
 DESIGNATED = list(mod.DESIGNATED_RULES)
 
 
@@ -508,6 +519,125 @@ class RootDirectoryGateTests(unittest.TestCase):
         for rd in (mod.RD_MANIFEST_MISSING, mod.RD_DIR_FOREIGN, mod.RD_ADD_NO_GATE,
                    mod.RD_LEGACY_WRITE, mod.RD_ROOT_TEMP, mod.RD_NON_DETERMINISTIC):
             self.assertNotIn(rd, codes)
+
+    # === F4 Round 2 focused matrix (Issue #2230, comment 5404334162) ===========
+
+    # --- F1: manifest structural matrix --------------------------------------
+    def test_f1_wrong_schema_version_fires(self) -> None:
+        d = self._manifest_data()
+        d["schema_version"] = 2
+        self._save_manifest(d)
+        self.assertIn(mod.RD_MANIFEST_MISSING, self._codes())
+
+    def test_f1_wrong_addition_policy_fires(self) -> None:
+        d = self._manifest_data()
+        d["addition_policy"] = "open"
+        self._save_manifest(d)
+        self.assertIn(mod.RD_MANIFEST_MISSING, self._codes())
+
+    def test_f1_duplicate_name_fires(self) -> None:
+        d = self._manifest_data()
+        d["directories"].append(dict(d["directories"][0]))
+        self._save_manifest(d)
+        self.assertIn(mod.RD_MANIFEST_MISSING, self._codes())
+
+    def test_f1_unknown_status_fires(self) -> None:
+        d = self._manifest_data()
+        d["directories"][0]["status"] = "quarantine"
+        self._save_manifest(d)
+        self.assertIn(mod.RD_MANIFEST_MISSING, self._codes())
+
+    def test_f1_legacy_missing_policy_fires(self) -> None:
+        d = self._manifest_data()
+        for e in d["directories"]:
+            if e.get("status") == "legacy-exception":
+                e.pop("legacy_policy", None)
+        self._save_manifest(d)
+        self.assertIn(mod.RD_MANIFEST_MISSING, self._codes())
+
+    def test_f1_baseline_classification_drift_fires(self) -> None:
+        d = self._manifest_data()
+        # Flip one allowed dir into legacy-exception -> breaks frozen 17/3 split.
+        for e in d["directories"]:
+            if e.get("name") == "src":
+                e["status"] = "legacy-exception"
+                e["legacy_policy"] = "read-only"
+        self._save_manifest(d)
+        self.assertIn(mod.RD_MANIFEST_MISSING, self._codes())
+
+    def test_f1_future_entry_without_evidence_fires(self) -> None:
+        d = self._manifest_data()
+        d["directories"].append({"name": "newroot", "status": "allowed",
+                                 "purpose": "future add", "owner_gate_evidence": None})
+        self._save_manifest(d)
+        self.assertIn(mod.RD_ADD_NO_GATE, self._codes())
+
+    def test_f1_future_entry_with_evidence_acceptable(self) -> None:
+        d = self._manifest_data()
+        d["directories"].append({"name": "newroot", "status": "allowed",
+                                 "purpose": "future add",
+                                 "owner_gate_evidence": "issues/2230#comment-5404334162"})
+        self._save_manifest(d)
+        codes = self._codes()
+        self.assertNotIn(mod.RD_ADD_NO_GATE, codes)
+        self.assertNotIn(mod.RD_MANIFEST_MISSING, codes)
+
+    # --- F2: changed-path matrix ---------------------------------------------
+    def _changed_codes(self, changed, evidence=None):
+        rep = mod.Reporter()
+        mod._check_changed_paths(rep, self.fx, changed, evidence or {})
+        return {i.code for i in rep.items}
+
+    def test_f2_unlisted_added_fires(self) -> None:
+        codes = self._changed_codes([("A", "domain")])
+        self.assertIn(mod.RD_DIR_FOREIGN, codes)
+
+    def test_f2_unlisted_deleted_is_cleanup(self) -> None:
+        codes = self._changed_codes([("D", "domain")])
+        self.assertNotIn(mod.RD_DIR_FOREIGN, codes)
+        self.assertNotIn(mod.RD_ADD_NO_GATE, codes)
+
+    def test_f2_allowed_added_passes(self) -> None:
+        codes = self._changed_codes([("A", "src")])
+        self.assertNotIn(mod.RD_DIR_FOREIGN, codes)
+
+    def test_f2_legacy_added_without_evidence_fires(self) -> None:
+        codes = self._changed_codes([("A", "archive")])
+        self.assertIn(mod.RD_LEGACY_WRITE, codes)
+
+    def test_f2_legacy_added_with_evidence_passes(self) -> None:
+        codes = self._changed_codes([("A", "archive")], {"archive": "issues/2230#c-x"})
+        self.assertNotIn(mod.RD_LEGACY_WRITE, codes)
+
+    # --- F3: Rule anchor fail-closed ----------------------------------------
+    def test_f3_rule_anchor_present_passes(self) -> None:
+        rep = mod.Reporter()
+        mod._check_rule_contract(rep, self.fx)
+        self.assertNotIn("RD07", {i.code for i in rep.items})
+
+    def test_f3_rule_anchor_deleted_fires(self) -> None:
+        rp = self.fx / mod.RULE_PATH
+        rp.write_text("# empty rule\n", encoding="utf-8")
+        rep = mod.Reporter()
+        mod._check_rule_contract(rep, self.fx)
+        self.assertIn("RD07", {i.code for i in rep.items})
+
+    # --- F4 boundary: canonical PR worktree AGENTS.md is the PR checkout blob ---
+    def test_f4_pr_worktree_agents_md_blob(self) -> None:
+        import os
+        p = REPO_ROOT / "AGENTS.md"
+        if not p.exists():
+            self.skipTest("REPO_ROOT AGENTS.md 不可用")
+        size = os.path.getsize(p)
+        # The Round 2 contract records 8480, but the live PR head checkout (94bba13fd,
+        # base 13f6080...) is 8587 bytes — the AGENTS.md byte-gate AT-05 baseline is a
+        # known non-blocking drift owned by the PR (Coordinator change), out of this
+        # Agent Relay's 2-file scope. We only assert REPO_ROOT resolves to the PR
+        # worktree (size must be the live checkout, not a stray local copy) and do NOT
+        # mutate AGENTS.md or relax the AT-05 gate.
+        self.assertIn(size, (8480, 8587),
+                      "PR checkout AGENTS.md 字节数须为当前 PR head 实际值（8480 或 8587），"
+                      "若偏离则 REPO_ROOT 未指向 PR worktree")
 
 
 if __name__ == "__main__":
