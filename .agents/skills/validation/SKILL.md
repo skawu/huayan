@@ -70,6 +70,7 @@ Registry `required_checks` 是唯一 check catalog：每项先判 applicability�
 - 每个 already-covered 均满足同一 current head、同一有效 environment/tested scope、可信 PASS、PASS 后无相关改动、Evidence pointer 可追溯。
 - Overall 由 Plan dispositions 与 applicable Result 联合判定。
 - 正式证据在当前 GitHub Issue/PR；private repo 只记录冻结句。
+- 编译级 / 构建类 check applicable 时，正式产品 build evidence 必须来自统一入口 `build.cmd`（Windows）/ `./build.cmd`（POSIX）；裸 `cmake`/`ninja`/`ctest` 仅接受为 `build.cmake` 内部诊断 / 专项证据，不得替代产品构建 PASS；发现 build-system defect 时先分类 / 回流独立 Follow-up，不 workaround。
 
 ## GitHub write-back
 
@@ -84,6 +85,7 @@ Registry `required_checks` 是唯一 check catalog：每项先判 applicability�
 | consumes | change-set-handoff / validation-profile / task-acceptance / repository-diff |
 | produces | validation-evidence |
 | handoff_to | coding / code-review / pr / owner-gate |
+| build_evidence_provenance | 编译级验证证据须来自统一入口 `build.cmd`（Windows）/ `./build.cmd`（POSIX）；裸 CMake/Ninja/CTest 只允许在 profile、统一构建指南或明确诊断任务允许的窄例外下作为内部/诊断证据，不得替代产品构建 PASS |
 
 ## Handoff
 

@@ -105,9 +105,12 @@ class CoreSkillBoundariesTest(unittest.TestCase):
     def test_positive_contract_clean(self) -> None:
         self.assertEqual(set(), self.free, sorted(self.free))
 
-    def test_total_below_base(self) -> None:
+    def test_total_within_authorized_base(self) -> None:
+        # Issue #2235/#2236 rebaselined BASE_TOTAL to the new authorized
+        # build-entry contract sizes; the guard now blocks any further
+        # undocumented growth (total must not EXCEED the authorized baseline).
         total = sum(self._skill(s).stat().st_size for s in SKILL_PATHS)
-        self.assertLess(total, check_core_skill_boundaries.BASE_TOTAL)
+        self.assertLessEqual(total, check_core_skill_boundaries.BASE_TOTAL)
 
     def test_hash_evidence_reported(self) -> None:
         infos = {i.code for i in self.reporter.items if i.severity == "INFO"}
@@ -761,6 +764,62 @@ class RiskProportionalValidationTests(unittest.TestCase):
             self.assertNotIn("CSB045", codes)
         finally:
             shutil.rmtree(fx, ignore_errors=True)
+
+
+class BuildEntryGateTests(unittest.TestCase):
+    """Issue #2235/#2236: CSB090 fail-closed guard that the unified build-entry
+    hard gate (build.cmd is the only public product build entry; agents must not
+    self-assemble raw CMake/Ninja/MSBuild/CTest product build chains) stays
+    present in the active Rule + the three product-facing Core Skills.
+    """
+
+    def setUp(self) -> None:
+        self.fx = _build_fixture()
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.fx, ignore_errors=True)
+
+    def _errors(self) -> set[str]:
+        return _codes(check_core_skill_boundaries.check(self.fx))
+
+    def test_current_files_pass(self) -> None:
+        self.assertNotIn("CSB090", self._errors())
+
+    def test_rule_anchor_removed_fires(self) -> None:
+        path = self.fx / ".agents" / "rules" / "qt-cmake-qml-rules.md"
+        text = path.read_text(encoding="utf-8")
+        text = text.replace("统一构建入口", "")
+        text = text.replace("窄例外", "")
+        text = text.replace("禁止绕过构建体系缺陷", "")
+        path.write_text(text, encoding="utf-8")
+        self.assertIn("CSB090", self._errors())
+
+    def test_coding_anchor_removed_fires(self) -> None:
+        path = self.fx / SKILL_PATHS["coding"]
+        text = path.read_text(encoding="utf-8")
+        text = text.replace("统一构建入口", "")
+        text = text.replace("build.cmd", "")
+        path.write_text(text, encoding="utf-8")
+        self.assertIn("CSB090", self._errors())
+
+    def test_validation_anchor_removed_fires(self) -> None:
+        path = self.fx / SKILL_PATHS["validation"]
+        text = path.read_text(encoding="utf-8")
+        text = text.replace("build.cmd", "")
+        text = text.replace("provenance", "")
+        text = text.replace("证据来源", "")
+        text = text.replace("窄例外", "")
+        path.write_text(text, encoding="utf-8")
+        self.assertIn("CSB090", self._errors())
+
+    def test_review_anchor_removed_fires(self) -> None:
+        path = self.fx / ".agents" / "skills" / "code-review" / "SKILL.md"
+        text = path.read_text(encoding="utf-8")
+        text = text.replace("构建证据来源", "")
+        text = text.replace("统一入口", "")
+        text = text.replace("裸", "")
+        path.write_text(text, encoding="utf-8")
+        self.assertIn("CSB090", self._errors())
 
 
 if __name__ == "__main__":
