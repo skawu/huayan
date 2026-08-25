@@ -100,7 +100,8 @@ if(HUAYAN_BUILD_TESTS)
     )
     target_compile_features(test_engineering_project_document_schema PRIVATE cxx_std_20)
     target_compile_definitions(test_engineering_project_document_schema PRIVATE
-        SCHEMA_DIR="${CMAKE_SOURCE_DIR}/schemas")
+        SCHEMA_DIR="${CMAKE_SOURCE_DIR}/schemas"
+        FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/contracts/project-document/candidate-1.0.0")
     add_test(NAME test_engineering_project_document_schema
         COMMAND test_engineering_project_document_schema
     )

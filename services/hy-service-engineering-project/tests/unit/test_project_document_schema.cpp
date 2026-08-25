@@ -153,29 +153,26 @@ int main()
                  && !d["metadata"].HasMember("updatedBy"),
                  "metadata owns only #2199 frozen fields (R3)");
 
-        // content closed core（allowed 12 domain slots）。结构 slot 必为数组；
-        // opaque slot 为空时合法省略（不在 root 强制出现）。
-        const char* structSlots[] = {
-            "objects", "presentation", "dataTagBindings", "dataAdapterMappings",
-            "behaviorActions", "behaviorRules", "monitoringAlarms", "monitoringTrends"};
-        for (const char* s : structSlots)
-            CONTRACT(d["content"].HasMember(s) && d["content"][s].IsArray(),
-                     std::string("content struct slot present as array: ") + s);
-
-        // opaque slots 允许但可选（空时省略）
-        const char* opaqueSlots[] = {
-            "settings", "definitions", "applications", "semantics",
-            "resources", "releaseConfig", "provenance"};
-        for (const char* s : opaqueSlots)
+        // R5: content 一级 exactly 12 opaque-object slots（WBS-02 §2 冻结顺序）。
+        // 空 slot 合法省略；非空 slot 必须为 JSON object（opaque-preserve）。
+        const char* k12Slots[] = {
+            "settings", "definitions", "objects", "applications", "presentation",
+            "data", "behavior", "monitoring", "semantics", "resources",
+            "releaseConfig", "provenance"};
+        // 非空 slot（objects 等）必须为 object，不得为 array/string（R5 same-shape）
+        for (const char* s : k12Slots)
             CONTRACT(d["content"].HasMember(s) ? d["content"][s].IsObject() : true,
-                     std::string("content opaque slot allowed: ") + s);
-
-        // R5: 不得出现自创 _kind discriminator
-        // （data/behavior/monitoring 聚合键不得存在）
-        CONTRACT(!d["content"].HasMember("data")
-                 && !d["content"].HasMember("behavior")
-                 && !d["content"].HasMember("monitoring"),
-                 "no invented _kind aggregation keys (R5)");
+                     std::string("content slot is opaque object: ") + s);
+        // data/behavior/monitoring 不得拆成子一级 domain：旧子结构 key 不得出现在
+        // canonical content（若 data/behavior/monitoring 出现则须为 object，已由
+        // k12Slots 循环覆盖）。
+        CONTRACT(!d["content"].HasMember("dataTagBindings")
+                 && !d["content"].HasMember("dataAdapterMappings")
+                 && !d["content"].HasMember("behaviorActions")
+                 && !d["content"].HasMember("behaviorRules")
+                 && !d["content"].HasMember("monitoringAlarms")
+                 && !d["content"].HasMember("monitoringTrends"),
+                 "no split data/behavior/monitoring sub-domain slots (R5)");
 
         // R8: unknown root field fail-closed
         {
@@ -212,7 +209,7 @@ int main()
                 "\"metadata\":{\"id\":\"3f2504e0-4f89-41d3-9a0c-0305e82c3301\",\"name\":\"x\"},"
                 "\"revision\":{\"revisionId\":\"4f2504e0-4f89-41d3-9a0c-0305e82c3302\",\"sequence\":0,"
                 "\"committedAt\":\"2026-08-24T00:00:00Z\",\"committedBy\":\"t\",\"changeSummary\":\"i\"},"
-                "\"content\":{\"objects\":[]},"
+                "\"content\":{},"
                 "\"references\":[{\"scope\":\"EXTERNAL\",\"requirement\":\"REQUIRED\","
                 "\"targetKind\":\"asset\",\"targetIdentity\":\"3f2504e0-4f89-41d3-9a0c-0305e82c3303\","
                 "\"versionRequirement\":{\"kind\":\"latest\"}}]}";
@@ -304,25 +301,165 @@ int main()
                      "opaque content slot round-trip preserved");
         }
 
-        // R7: EXTERNAL reference + EXACT/RANGE grammar 合法
+        // R7: EXTERNAL reference + EXACT/RANGE grammar（正/负例）
         {
-            std::string okRef =
+            const std::string head =
                 "{\"schemaVersion\":\"1.0.0\","
                 "\"metadata\":{\"id\":\"3f2504e0-4f89-41d3-9a0c-0305e82c3301\",\"name\":\"x\"},"
                 "\"revision\":{\"revisionId\":\"4f2504e0-4f89-41d3-9a0c-0305e82c3302\",\"sequence\":0,"
                 "\"committedAt\":\"2026-08-24T00:00:00Z\",\"committedBy\":\"t\",\"changeSummary\":\"i\"},"
-                "\"content\":{\"objects\":[]},"
-                "\"references\":[{\"scope\":\"EXTERNAL\",\"requirement\":\"REQUIRED\","
-                "\"targetKind\":\"asset\",\"targetIdentity\":\"3f2504e0-4f89-41d3-9a0c-0305e82c3303\","
-                "\"versionRequirement\":{\"kind\":\"EXACT\",\"exactVersion\":\"1.2.3\"}}]}";
-            bool threw = false;
-            ProjectDocument rd;
-            try { rd = ProjectRepository::deserializeProject(okRef); }
-            catch (...) { threw = true; }
-            CONTRACT(!threw && rd.references.size() == 1
-                     && rd.references[0].versionRequirement.kind == VersionRequirementKind::Exact,
-                     "EXTERNAL + EXACT reference accepted (R7)");
+                "\"content\":{},";
+            auto refs = [&](const char* refJson) {
+                return head + "\"references\":[" + refJson + "]}";
+            };
+            // EXACT 正例
+            {
+                bool threw = false;
+                ProjectDocument rd;
+                try { rd = ProjectRepository::deserializeProject(
+                    refs("{\"scope\":\"EXTERNAL\",\"requirement\":\"REQUIRED\","
+                         "\"targetKind\":\"asset\",\"targetIdentity\":\"3f2504e0-4f89-41d3-9a0c-0305e82c3303\","
+                         "\"versionRequirement\":{\"kind\":\"EXACT\",\"exactVersion\":\"1.2.3\"}}")); }
+                catch (...) { threw = true; }
+                CONTRACT(!threw && rd.references.size() == 1
+                         && rd.references[0].versionRequirement.kind == VersionRequirementKind::Exact,
+                         "EXTERNAL + EXACT accepted (R7)");
+            }
+            // RANGE 正例
+            {
+                bool threw = false;
+                ProjectDocument rd;
+                try { rd = ProjectRepository::deserializeProject(
+                    refs("{\"scope\":\"EXTERNAL\",\"requirement\":\"OPTIONAL\","
+                         "\"targetKind\":\"asset\",\"targetIdentity\":\"3f2504e0-4f89-41d3-9a0c-0305e82c3303\","
+                         "\"versionRequirement\":{\"kind\":\"RANGE\",\"minInclusive\":\"1.0.0\",\"maxExclusive\":\"2.0.0\"}}")); }
+                catch (...) { threw = true; }
+                CONTRACT(!threw && rd.references.size() == 1
+                         && rd.references[0].versionRequirement.kind == VersionRequirementKind::Range,
+                         "EXTERNAL + RANGE accepted (R7)");
+            }
+            // RANGE 缺 bound 负例
+            {
+                bool threw = false;
+                try { ProjectRepository::deserializeProject(
+                    refs("{\"scope\":\"EXTERNAL\",\"requirement\":\"REQUIRED\","
+                         "\"targetKind\":\"asset\",\"targetIdentity\":\"3f2504e0-4f89-41d3-9a0c-0305e82c3303\","
+                         "\"versionRequirement\":{\"kind\":\"RANGE\"}}")); }
+                catch (...) { threw = true; }
+                CONTRACT(threw, "RANGE without bound rejected (fail-closed, R7)");
+            }
+            // 缺 versionRequirement 负例（implicit latest）
+            {
+                bool threw = false;
+                try { ProjectRepository::deserializeProject(
+                    refs("{\"scope\":\"EXTERNAL\",\"requirement\":\"REQUIRED\","
+                         "\"targetKind\":\"asset\",\"targetIdentity\":\"3f2504e0-4f89-41d3-9a0c-0305e82c3303\"}")); }
+                catch (...) { threw = true; }
+                CONTRACT(threw, "missing versionRequirement rejected (implicit latest, R7)");
+            }
+            // INTRA_PROJECT scope 负例（root references 只承载 EXTERNAL）
+            {
+                bool threw = false;
+                try { ProjectRepository::deserializeProject(
+                    refs("{\"scope\":\"INTRA_PROJECT\",\"requirement\":\"REQUIRED\","
+                         "\"targetKind\":\"asset\",\"targetIdentity\":\"3f2504e0-4f89-41d3-9a0c-0305e82c3303\","
+                         "\"versionRequirement\":{\"kind\":\"EXACT\",\"exactVersion\":\"1.2.3\"}}")); }
+                catch (...) { threw = true; }
+                CONTRACT(threw, "INTRA_PROJECT in root references rejected (WBS-03, R7)");
+            }
         }
+
+        // R8: 缺 schemaVersion fail-closed
+        {
+            std::string noVer =
+                "{\"metadata\":{\"id\":\"3f2504e0-4f89-41d3-9a0c-0305e82c3301\",\"name\":\"x\"},"
+                "\"revision\":{\"revisionId\":\"4f2504e0-4f89-41d3-9a0c-0305e82c3302\",\"sequence\":0,"
+                "\"committedAt\":\"2026-08-24T00:00:00Z\",\"committedBy\":\"t\",\"changeSummary\":\"i\"},"
+                "\"content\":{}}";
+            bool threw = false;
+            try { ProjectRepository::deserializeProject(noVer); }
+            catch (...) { threw = true; }
+            CONTRACT(threw, "missing schemaVersion rejected (fail-closed, R8)");
+        }
+
+        // R6: malformed extension 不得静默字符串化（fail-closed）
+        {
+            ProjectDocument xdoc;
+            xdoc.metadata.id.value = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
+            xdoc.metadata.name = "ExtBad";
+            xdoc.schemaVersion = "1.0.0";
+            xdoc.revision.revisionId.value = "4f2504e0-4f89-41d3-9a0c-0305e82c3302";
+            xdoc.revision.sequence = 0;
+            xdoc.revision.committedAt = "2026-08-24T00:00:00Z";
+            xdoc.revision.committedBy = "tester";
+            xdoc.revision.changeSummary = "init";
+            xdoc.extensions["x.bad"] = "this is {not json";
+            bool threw = false;
+            try { ProjectRepository::serializeProject(xdoc); }
+            catch (...) { threw = true; }
+            CONTRACT(threw, "malformed extension value fail-closed (R6)");
+        }
+
+        // R8: canonical representative read→save→read 语义 round-trip（12 slots opaque）
+        {
+            ProjectDocument rdoc;
+            rdoc.metadata.id.value = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
+            rdoc.metadata.name = "RoundTrip";
+            rdoc.schemaVersion = "1.0.0";
+            rdoc.revision.revisionId.value = "4f2504e0-4f89-41d3-9a0c-0305e82c3302";
+            rdoc.revision.sequence = 0;
+            rdoc.revision.committedAt = "2026-08-24T00:00:00Z";
+            rdoc.revision.committedBy = "tester";
+            rdoc.revision.changeSummary = "init";
+            rdoc.content.objects = "{\"items\":[{\"id\":\"o1\"}]}";
+            rdoc.content.data = "{\"tagBindings\":[],\"adapterMappings\":[]}";
+            rdoc.content.provenance = "{\"source\":\"imported\"}";
+            rdoc.extensions["x.flag"] = "{\"enabled\":true,\"n\":3}";
+            const std::string r1 = ProjectRepository::serializeProject(rdoc);
+            auto back1 = ProjectRepository::deserializeProject(r1);
+            const std::string r2 = ProjectRepository::serializeProject(back1);
+            auto back2 = ProjectRepository::deserializeProject(r2);
+            CONTRACT(back1.content.objects == rdoc.content.objects
+                     && back1.content.data == rdoc.content.data
+                     && back1.content.provenance == rdoc.content.provenance,
+                     "canonical content slots semantic round-trip (R8)");
+            CONTRACT(back1.extensions["x.flag"] == rdoc.extensions["x.flag"],
+                     "extensions opaque round-trip (R8)");
+            CONTRACT(r2 == r1, "canonical write is idempotent on second round-trip (R8)");
+        }
+
+        // R8: canonical fixture read→save→read 语义 round-trip（schema vs fixtures 同形）
+#ifdef FIXTURE_DIR
+        {
+            using huayan::foundation::schema::validateDocument;
+            using huayan::foundation::schema::SchemaCheckStatus;
+            const std::string fixtureDir = FIXTURE_DIR;
+            const std::string schemaName = "project-document.schema.json";
+            const char* validFixtures[] = {"valid/minimal.json", "valid/all-domains.json"};
+            for (const char* rel : validFixtures) {
+                const auto p = std::filesystem::path(fixtureDir) / rel;
+                std::ifstream fin(p, std::ios::binary);
+                std::string raw((std::istreambuf_iterator<char>(fin)),
+                                std::istreambuf_iterator<char>());
+                if (raw.empty()) { CONTRACT(false, std::string("fixture missing: ") + rel); continue; }
+                std::string detail;
+                const auto st = validateDocument(schemaName, raw, detail);
+                CONTRACT(st == huayan::foundation::schema::SchemaCheckStatus::Valid,
+                         std::string("fixture schema-valid: ") + rel);
+                // read→save→read 语义 round-trip（writer 输出与 fixture 同形）
+                try {
+                    auto fd = ProjectRepository::deserializeProject(raw);
+                    const std::string saved = ProjectRepository::serializeProject(fd);
+                    auto fd2 = ProjectRepository::deserializeProject(saved);
+                    const std::string saved2 = ProjectRepository::serializeProject(fd2);
+                    CONTRACT(saved2 == saved,
+                             std::string("fixture read->save->read idempotent: ") + rel);
+                } catch (const std::exception& e) {
+                    CONTRACT(false, std::string("fixture round-trip threw: ") + rel + " " + e.what());
+                }
+            }
+        }
+#endif
     }
 
     if (g_fail != 0) {

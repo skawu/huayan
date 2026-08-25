@@ -20,7 +20,7 @@
       "targetIdentity": "171f0ed0-c9cd-42e8-87fc-1629d7ae4474",
       "versionRequirement": {"kind":"EXACT","exactVersion":"2.0.0"},
       "dependencyRef": "530a4299-0cb6-43ed-986c-e0f26764d7a5",
-      "integrity": {"algorithm": "SHA-256", "value": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"}
+      "integrity": "SHA-256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
     }
   ],
   "content": {

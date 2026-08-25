@@ -61,56 +61,21 @@
     },
     "content": {
       "type": "object",
-      "description": "EngineeringContent：exactly 12 OPTIONAL canonical domain slots，一级 closed core。每 domain 独立 key，无 _kind 等未冻结内部协议（R5）。",
+      "description": "EngineeringContent：exactly 12 OPTIONAL canonical domain slots，一级 closed core。每 domain 独立 key，无 _kind 等未冻结内部协议（R5）。每个 slot 值为 opaque JSON object（内部 item schema 由 WBS-02 §9 交各 domain owner 冻结，本契约只保证一级 key 恰好 12 个且 closed core）。",
       "additionalProperties": false,
       "properties": {
-        "settings": { "type": "array", "description": "工程级环境无关设置；不得存 identity/schemaVersion/revision/runtime/release fact。", "items": { "type": "string" } },
-        "definitions": { "type": "array", "description": "本工程正式拥有的本地定义。", "items": { "type": "string" } },
-        "objects": {
-          "type": "array",
-          "description": "对象实例/配置/Part-Relation 拓扑（M1：model.objects）。",
-          "items": { "type": "string" }
-        },
-        "applications": { "type": "array", "description": "工业应用实例/角色分配/实例配置。", "items": { "type": "string" } },
-        "presentation": {
-          "type": "array",
-          "description": "页面/导航/组件实例/表现绑定（M3：model.pages）。",
-          "items": { "type": "string" }
-        },
-        "dataTagBindings": {
-          "type": "array",
-          "description": "数据源/语义绑定（M2：model.tagBindings）。",
-          "items": { "type": "string" }
-        },
-        "dataAdapterMappings": {
-          "type": "array",
-          "description": "Data Connection/Adapter 映射（M6：model.adapterMappings）。",
-          "items": { "type": "string" }
-        },
-        "behaviorActions": {
-          "type": "array",
-          "description": "Trigger/Condition/Action 配置（M4：model.actions）。",
-          "items": { "type": "string" }
-        },
-        "behaviorRules": {
-          "type": "array",
-          "description": "Rule/Action Plan 配置（M4：model.rules）。",
-          "items": { "type": "string" }
-        },
-        "monitoringAlarms": {
-          "type": "array",
-          "description": "Alarm 设计定义（M5：model.alarms）。",
-          "items": { "type": "string" }
-        },
-        "monitoringTrends": {
-          "type": "array",
-          "description": "Trend/History/Diagnostic 设计定义（M5：model.trendConfigs）。",
-          "items": { "type": "string" }
-        },
-        "semantics": { "type": "array", "description": "本体/语义映射选择与配置。", "items": { "type": "string" } },
-        "resources": { "type": "array", "description": "工程自有资源逻辑清单/描述（非外部 Asset/Package 版本依赖）。", "items": { "type": "string" } },
-        "releaseConfig": { "type": "array", "description": "环境无关发布意图（M8：deploymentProfileRef 拆分）。", "items": { "type": "string" } },
-        "provenance": { "type": "array", "description": "来源/导入/复制/迁移追踪入口；不承载 revision journal/atomic-save 事实。", "items": { "type": "string" } }
+        "settings": { "type": "object", "description": "工程级环境无关设置；不得存 identity/schemaVersion/revision/runtime/release fact。" },
+        "definitions": { "type": "object", "description": "本工程正式拥有的本地定义。" },
+        "objects": { "type": "object", "description": "对象实例/配置/Part-Relation 拓扑（M1：model.objects）。" },
+        "applications": { "type": "object", "description": "工业应用实例/角色分配/实例配置。" },
+        "presentation": { "type": "object", "description": "页面/导航/组件实例/表现绑定（M3：model.pages）。" },
+        "data": { "type": "object", "description": "数据源/Data Connection/Adapter 映射/数据语义绑定（M2+M6：model.tagBindings + model.adapterMappings，不拆成子一级 domain）。" },
+        "behavior": { "type": "object", "description": "Trigger/Condition/Rule/Action/Action Plan 配置（M4：model.actions + model.rules，不拆成子一级 domain）。" },
+        "monitoring": { "type": "object", "description": "Alarm/Trend/History/Diagnostic 设计定义与工程配置（M5：model.alarms + model.trendConfigs，不拆成子一级 domain）。" },
+        "semantics": { "type": "object", "description": "本体/语义映射选择与配置。" },
+        "resources": { "type": "object", "description": "工程自有资源逻辑清单/描述（非外部 Asset/Package 版本依赖）。" },
+        "releaseConfig": { "type": "object", "description": "环境无关发布意图（M8：deploymentProfileRef 拆分）。" },
+        "provenance": { "type": "object", "description": "来源/导入/复制/迁移追踪入口；不承载 revision journal/atomic-save 事实。" }
       }
     },
     "references": {

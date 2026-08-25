@@ -21,7 +21,7 @@
       "targetIdentity": "0cb5b276-2d7e-4dce-83b1-9fbdd59fa91b",
       "versionRequirement": {"kind":"EXACT","exactVersion":"1.0.0"},
       "dependencyRef": "d054cd45-388d-4aad-ba20-f1a78aded249",
-      "integrity": {"algorithm": "SHA-256", "value": "0000000000000000000000000000000000000000000000000000000000000000"}
+      "integrity": "SHA-256:0000000000000000000000000000000000000000000000000000000000000000"
     }
   ],
   "content": {
