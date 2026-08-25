@@ -1,3 +1,6 @@
 # The public cross-platform build entry must keep a POSIX shebang on Linux while
 # remaining a Windows .cmd file. Do not apply this EOL rule to other .cmd files.
-build.cmd text eol=lf
+# Use eol=native so Windows checkouts get CRLF (cmd.exe requires CRLF to parse
+# `set` tokens; LF merges lines and breaks parsing) while Linux checkouts keep LF
+# with a valid `#!/bin/sh` shebang as the first line.
+build.cmd text eol=native
