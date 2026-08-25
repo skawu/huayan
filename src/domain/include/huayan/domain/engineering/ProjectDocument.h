@@ -33,19 +33,20 @@ struct DeploymentProfileRef {
 /// 7 envelopes：schemaVersion/metadata/revision/content REQUIRED；
 /// references/validation/extensions OPTIONAL。
 ///
-/// 为保持既有 Qt/Legacy/Service 代码编译与运行，旧的扁平字段
+/// canonical writer 仅输出上述 7 个 envelope；任何 legacy/compat 扁平字段
 /// （model/assetReferences/deploymentProfileRef/revisions/revisionNumber）
-/// 继续保留作为内存兼容镜像，并由 standard C++ writer 在序列化时按
-/// WBS-02 M1~M8 映射到 canonical `content`/`references`。reader 反向 round-trip。
+/// 不构成 canonical persisted root 的第二事实源。
 struct ProjectDocument {
     // ── canonical 1.0.0 envelopes ──
     std::string schemaVersion{"1.0.0"};                    /// REQUIRED；writer 严格写 "1.0.0"
-    ProjectMetadata metadata;                              /// REQUIRED
+    ProjectMetadata metadata;                              /// REQUIRED（仅持 #2199 冻结字段）
     RevisionEnvelope revision;                             /// REQUIRED
     EngineeringContent content;                            /// REQUIRED（12 domain slots）
     std::vector<ReferenceSpec> references;                 /// OPTIONAL：EXTERNAL 版本化依赖唯一 owner
     std::optional<ModelValidationResult> validation;       /// OPTIONAL：当前修订校验结果
-    std::map<std::string, std::string> extensions;         /// OPTIONAL：namespaced opaque 扩展
+    // OPTIONAL：namespaced opaque 扩展。value 以 JSON 文本保存（任意 JSON value 类型），
+    // 由 canonical reader/writer 经 RapidJSON DOM 保持 round-trip 类型不丢失（R6）。
+    std::map<std::string, std::string> extensions;
 
     // ── 兼容镜像（保留，不进入 canonical 序列化）──
     ProjectModel model;
