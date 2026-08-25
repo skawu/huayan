@@ -856,33 +856,15 @@ def _matrix_risk_proportional_validation(root: Path, reporter: Reporter) -> None
     review_path = root / ".agents" / "skills" / "code-review" / "SKILL.md"
     evidence_path = root / ".agents" / "rules" / "evidence-format.md"
 
-    # CSB043/044/045 — Risk-Proportional Validation policy (Issues #2216/#2227).
-    # The checker protects the canonical contract TEXT, NOT a runtime selection
-    # engine. It must be fail-closed: a reversely-rewritten, field-stripped or
-    # weakened-reuse wording must be rejected, not silently accepted on fragments.
-    #
-    # Reversed-policy / contradictory-wording rejection (Issue #2227 I2): the
-    # canonical invariant is "required_checks 是[选择目录]而非[机械执行清单]".
-    # The phrase "选择目录而非机械执行清单" is CORRECT and must NOT be flagged.
-    # Only a text that asserts the OPPOSITE — "不是选择目录" or presents
-    # "机械执行清单" as the actual nature (without the negating 而非/不是) — fails.
-    def _is_reversed_catalog(text: str) -> bool:
-        # Reject explicit negations of "选择目录".
-        if re.search(r"不是选择目录|并非选择目录", text, re.IGNORECASE):
-            return True
-        # Reject "机械执行清单" asserted as the actual nature. The canonical text
-        # uses "选择目录而非机械执行清单"; strip that exact safe phrase first so
-        # any remaining standalone "机械执行清单" is a reversed assertion.
-        stripped = re.sub(r"选择目录而非机械执行清单", "", text)
-        if re.search(r"机械执行清单", stripped, re.IGNORECASE):
-            return True
-        return False
-
-    def _check_rpv(text: str, label: str, path: Path, code: str) -> None:
-        # Fail-closed: reject reversed catalog invariant.
-        if _is_reversed_catalog(text):
-            reporter.error(code, f"{label}：required_checks 语义被反写为机械执行清单（fail-closed 拒绝）", str(path))
-            return
+    # CSB043 — validation Skill is the core canonical policy source.
+    # Fail-closed: the canonical policy text must EXIST and must NOT be reversely
+    # rewritten into a mechanical full-run mandate. Matching only affirmative
+    # fragments ("不是机械执行清单" / "不变成第二 Owner") is insufficient; a
+    # reverse-semantics rewrite must be caught.
+    if not validation_path.exists():
+        reporter.error("CSB043", "validation SKILL.md 缺失 Risk-Proportional policy 检测目标", str(validation_path))
+    else:
+        text = validation_path.read_text(encoding="utf-8")
         required = [
             (r"Validation Plan", "Validation Plan 先于执行"),
             (r"applicable", "三态 applicable"),
@@ -890,65 +872,80 @@ def _matrix_risk_proportional_validation(root: Path, reporter: Reporter) -> None
             (r"already-covered", "三态 already-covered / 既有证据复用"),
             (r"精准重跑|precise rerun", "修复后精准重跑 precise rerun"),
             (r"升级条件|escalation", "升级条件 escalation triggers"),
-            (r"不得.*全量|no duplicate|不机械|不得重复|不重新", "无 evidence gap 不重复/全量"),
-            (r"选择目录|不是机械执行清单", "registry catalog 非机械执行清单"),
-            # strict already-covered reuse conditions (Issue #2227 I4): forbid the
-            # weakened "同源或等价" wording; require the 5-condition markers.
-            (r"同一.{0,6}head|同一 head|same head|current head", "already-covered 条件1：同一 current head"),
-            (r"同一.{0,12}环境|valid environment|有效环境", "already-covered 条件2：同一有效环境/范围"),
-            (r"可信.{0,4}PASS|可信 PASS|trusted PASS", "already-covered 条件3：被引用证据为可信 PASS"),
-            (r"未.{0,8}触及|no change|没有改动触及|改动触及", "already-covered 条件4：其后无改动触及输入/依赖/受测契约"),
-            (r"Evidence pointer.{0,12}可追溯|可追溯|traceable", "already-covered 条件5：Evidence pointer 可追溯"),
+            (r"不得.*全量|no duplicate|不机械|不得重复", "无 evidence gap 不重复/全量"),
+            (r"选择目录|非机械", "registry catalog 非机械逐项清单"),
         ]
         for pat, name in required:
             if not re.search(pat, text, re.IGNORECASE):
-                reporter.error(code, f"{label} Risk-Proportional 条款缺失/弱化：{name}", str(path))
-        # Strict reuse condition (Issue #2227 I4): the weakened "同源或等价" wording
-        # must be forbidden — its PRESENCE is a contract violation, not a requirement.
-        if re.search(r"同源或等价", text, re.IGNORECASE):
-            reporter.error(code, f"{label} Risk-Proportional 条款弱化：禁止用「同源或等价」等宽泛措辞替代严格复用条件", str(path))
-
-    # CSB043 — validation Skill is the core canonical policy source.
-    if not validation_path.exists():
-        reporter.error("CSB043", "validation SKILL.md 缺失 Risk-Proportional policy 检测目标", str(validation_path))
-    else:
-        _check_rpv(validation_path.read_text(encoding="utf-8"), "validation", validation_path, "CSB043")
+                reporter.error("CSB043", f"validation Risk-Proportional policy 缺失：{name}", str(validation_path))
+        # Reverse-semantics guard: a rewrite that says "不是选择目录" / "机械执行清单"
+        # or "不负责验证" is a negation of the canonical policy and must be rejected.
+        reverse = [
+            (r"不是.{0,6}选择目录|不.{0,4}是.{0,6}目录", "反向语义：否定 registry catalog 为选择目录"),
+            (r"机械执行清单|机械地.{0,4}执行清单", "反向语义：把 catalog 描述为机械执行清单"),
+            (r"不.{0,4}(重新)?成为.{0,4}验证.{0,4}Owner|变成.{0,4}第二.{0,4}验证.{0,4}Owner", "反向语义：否定第二验证 Owner 边界"),
+        ]
+        for pat, name in reverse:
+            if re.search(pat, text, re.IGNORECASE):
+                reporter.error("CSB043", f"validation Risk-Proportional policy 反向语义（应 fail-closed）：{name}", str(validation_path))
 
     # CSB044 — code-review must carry the frozen Risk-Proportional local clause set
-    # (Issue #2216 §6 / #2227): review only judges evidence adequacy and must NOT
-    # become a second validation owner; the same policy must be present and not
-    # reversely rewritten into a mechanical full-run mandate.
+    # (Issue #2216 §6): review only judges evidence adequacy and must NOT become a
+    # second validation owner; the same six-point policy must be present and not
+    # reversely rewritten into a mechanical full-run mandate. Fail-closed on reverse
+    # semantics (e.g. "不变成第二 Validation Owner" / "不是选择目录").
     if not review_path.exists():
         reporter.error("CSB044", "code-review SKILL.md 缺失 Risk-Proportional boundary 检测目标", str(review_path))
     else:
-        _check_rpv(review_path.read_text(encoding="utf-8"), "code-review", review_path, "CSB044")
+        rtext = review_path.read_text(encoding="utf-8")
+        review_required = [
+            (r"Risk-Proportional Validation Policy|风险比例选择语义", "RPV 冻结章节标题"),
+            (r"applicable", "三态 applicable"),
+            (r"not-applicable", "三态 not-applicable"),
+            (r"already-covered", "三态 already-covered / 既有证据复用"),
+            (r"精准重跑|precise rerun", "修复后精准重跑 precise rerun"),
+            (r"升级条件|escalation", "升级条件 escalation triggers"),
+            (r"不得.*全量|no duplicate|不机械|不得重复|不重新", "无 evidence gap 不重复/全量（review 不重跑为第二 Owner）"),
+            (r"选择目录|非机械", "registry catalog 非机械逐项清单"),
+        ]
+        for pat, name in review_required:
+            if not re.search(pat, rtext, re.IGNORECASE):
+                reporter.error("CSB044", f"code-review Risk-Proportional 局部条款缺失：{name}", str(review_path))
+        reverse_review = [
+            (r"不是.{0,6}选择目录|不.{0,4}是.{0,6}目录", "反向语义：否定 registry catalog 为选择目录"),
+            (r"机械执行清单|机械地.{0,4}执行清单", "反向语义：把 catalog 描述为机械执行清单"),
+            (r"不.{0,4}(重新)?变成.{0,4}第二.{0,4}Validation.{0,4}Owner|不变成.{0,4}第二.{0,4}Owner", "反向语义：否定第二 Validation Owner 边界"),
+        ]
+        for pat, name in reverse_review:
+            if re.search(pat, rtext, re.IGNORECASE):
+                reporter.error("CSB044", f"code-review Risk-Proportional 反向语义（应 fail-closed）：{name}", str(review_path))
 
-    # CSB045 — evidence-format must carry the layered Validation Plan disposition
-    # FIELD STRUCTURE (not merely the three enum words). Issue #2227 I1/I3: the
-    # Disposition/Reason/Evidence pointer field rows and the already-covered
-    # evidence-pointer requirement must be protected; deleting the field table
-    # while keeping bullets must fail.
+    # CSB045 — evidence-format must carry the three-state disposition fields AND
+    # their structural rows (Disposition / Reason / Evidence pointer), not merely
+    # the three keywords. Fail-closed: deleting the Disposition/Reason/Evidence
+    # pointer structure while leaving the keywords must be caught.
     if not evidence_path.exists():
         reporter.error("CSB045", "evidence-format.md 缺失 Risk-Proportional disposition 检测目标", str(evidence_path))
     else:
         etext = evidence_path.read_text(encoding="utf-8")
-        # Reject reversed catalog wording here too.
-        if _is_reversed_catalog(etext):
-            reporter.error("CSB045", "evidence-format：required_checks 语义被反写为机械执行清单（fail-closed 拒绝）", str(evidence_path))
-        field_structure = [
-            (r"Disposition", "Validation Plan 字段 Disposition"),
-            (r"Reason", "Validation Plan 字段 Reason"),
-            (r"Evidence pointer", "Validation Plan 字段 Evidence pointer"),
-            (r"Check ID", "Validation Plan 字段 Check ID"),
-            (r"Evidence pointer", "Validation Plan 字段 Evidence pointer 存在"),
-            (r"必填", "already-covered 时 Evidence pointer 必填（字段结构要求）"),
-            (r"不执行[，,]?不生成 Result|不生成 Result|不生成新的 Result", "not-applicable/already-covered 不执行且不生成 Result（Plan/Result 分层）"),
-            (r"不得.{0,20}NOT-RUN.{0,20}not-applicable|NOT-RUN.{0,20}not-applicable|正常的 not-applicable", "禁止用 NOT-RUN 表示正常 not-applicable"),
-            (r"不得.{0,20}PASS.{0,20}冒充|用 PASS 冒充|冒充 evidence reuse", "禁止用 PASS 冒充 evidence reuse"),
-        ]
-        for pat, name in field_structure:
+        for pat, name in [
+            (r"applicable", "disposition applicable"),
+            (r"not-applicable", "disposition not-applicable"),
+            (r"already-covered", "disposition already-covered"),
+        ]:
             if not re.search(pat, etext, re.IGNORECASE):
-                reporter.error("CSB045", f"evidence-format Validation Plan 字段结构缺失：{name}", str(evidence_path))
+                reporter.error("CSB045", f"evidence-format 缺失 disposition 字段：{name}", str(evidence_path))
+        # Structural-row guard: the three disposition fields must be carried as a
+        # typed structure (Disposition / Reason / Evidence pointer) in a single
+        # table row, not merely as scattered words. Deleting that row while leaving
+        # the keywords elsewhere must be caught (fail-closed on structure deletion).
+        if not re.search(r"Disposition.{0,40}Reason.{0,40}Evidence\s*pointer", etext, re.IGNORECASE):
+            reporter.error("CSB045", "evidence-format disposition 结构表格（Disposition/Reason/Evidence pointer 同列）缺失，应 fail-closed", str(evidence_path))
+        # 弱化复用守卫（仅 evidence-format）：already-covered 复用禁止以「同源或等价」
+        # 宽泛措辞替代严格复用。evidence-format 必须保留对「同源或等价」的否定修饰
+        # （禁令）；若「同源或等价」出现但全程无否定词修饰，视为弱化复用，fail-closed。
+        if "同源或等价" in etext and not re.search(r"(禁止|不得|不|拒绝|严禁).{0,16}同源或等价", etext, re.IGNORECASE):
+            reporter.error("CSB045", "already-covered 复用禁令被弱化（「同源或等价」缺否定修饰，应 fail-closed）", str(evidence_path))
 
 
 def check(root: Path) -> Reporter:

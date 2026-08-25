@@ -43,7 +43,7 @@ Owner Decision #2087 生效期间，只要 `skawu/huayan` visibility 仍为 `pri
 
 ## Contract
 
-本 Skill 是 `pr-review-findings` 的唯一 Owner，只产生 `review-record`。它对一个 PR 的固定 base/head 和完整 diff 做只读 pre-merge 审查，核对范围、正确性、契约同步、证据充分性和条件专项，输出 finding 与 `BLOCKED / NEEDS-REWORK / NO-BLOCKING-FINDINGS / INCOMPLETE-EVIDENCE` review-record。不得修改代码/测试/Issue/PR，不得执行 Validation、改变 Draft/Ready、approve、merge、close 或批准 Owner waiver；head 变化后旧 review-record 失效。
+本 Skill 是 `pr-review-findings` 的唯一 Owner，只产生 `review-record`。它对一个 PR 的固定 base/head 和完整 diff 做只读 pre-merge 审查，核对范围、正确性、契约同步、证据充分性和条件专项，输出 finding 与 `BLOCKED / NEEDS-REWORK / NO-BLOCKING-FINDINGS / INCOMPLETE-EVIDENCE` review-record。不得修改代码/测试/Issue/PR，不得执行 Validation、改变 Draft/Ready、approve、merge、close 或批准 Owner waiver；head 变化后旧 review-record 失效。Review 是独立的只读证据充分性判断者，**不得成为第二 Validation Owner**，也**不得自行重跑并改写为第二套完成定义**。
 
 ## 首答 Gate envelope（冻结）
 
@@ -60,7 +60,7 @@ Code Review 在形成 findings / conclusion **之前**，首个正式 `review-re
 9. **active Skill**：唯一 `code-review`；不得加载与 review 互斥或越界的 Skill。
 10. **private repo 固定记录**：当 repository visibility=`private` 时固定记录 `CI status not inspected by private-repository policy`。
 
-首答 Gate envelope **不改变 Review Owner 边界**：Review 不修改代码 / 测试 / Issue / PR 内容，不 approve / merge / Ready / close，不变成第二 Validation Owner。缺失上述任一核心项（1–10）的 review-record 视为首答 envelope 不完整，须在补充后再给结论。
+首答 Gate envelope **不改变 Review Owner 边界**：Review 不修改代码 / 测试 / Issue / PR 内容，不 approve / merge / Ready / close，不得成为第二 Validation Owner。缺失上述任一核心项（1–10）的 review-record 视为首答 envelope 不完整，须在补充后再给结论。
 
 ## Steps
 
@@ -132,11 +132,11 @@ private-repository policy 生效时另记：`CI status not inspected by private-
 
 本 Skill 在审查验证证据充分性时遵循风险比例选择语义，不得机械全跑 `required_checks` 目录，也不得在缺少具体 risk / evidence gap 时要求作者重复或全量重跑。每条验证证据在 Validation Plan 阶段应可判定为三态之一：
 
-- `applicable`：本次风险/改动确需该检查，审查其真实 command / 结果 / 退出码，才进入 Result evidence。
-- `not-applicable`：与本次 diff / route / profile 无关，给出理由，不执行、不计入 evidence gap、不生成 Result（禁止用 `NOT-RUN` 表示正常 not-applicable）。
-- `already-covered`：满足严格复用条件（同一 head / 同一有效环境+范围 / 被引用证据为可信 PASS / 其后无改动触及该 check 输入·依赖·受测契约 / Evidence pointer 可追溯）后，引用既有可信 PASS，不重复要求执行、不生成新的 PASS（禁止用 `PASS` 冒充 evidence reuse）。
+- `applicable`：本次风险/改动确需该检查，审查其真实 command / 结果 / 退出码。
+- `not-applicable`：与本次 diff / route / profile 无关，给出理由，不计入 evidence gap。
+- `already-covered`：已被既有证据（同源或等价）覆盖，复用既有证据，不重复要求执行，并给出 Evidence pointer。
 
-Registry `required_checks` 是**选择目录而非机械执行清单**：其项须经上述三态判定后才构成本次实际检查集，且**不是每项都机械执行**。既有证据复用（existing evidence reuse）有效时，相同检查不得重复要求；修复后只精准重跑受影响检查与必要依赖链（precise rerun），不要求无关项。当审查发现 high-risk / 依赖未决 / 需要 Owner 豁免时，触发升级条件（escalation triggers）转 `owner-gate`。无具体 risk 或 evidence gap → **不得**要求作者再跑一遍全量或重复验证（no duplicate / full rerun）。本 Skill 审查证据充分性，不自行重跑并改写为第二套完成定义、第二 profile 事实源或第二 checker。
+Registry `required_checks` 是**选择目录而非机械逐项清单**：其项须经上述三态判定后才构成本次实际检查集。既有证据复用（existing evidence reuse）有效时，相同检查不得重复要求；修复后只精准重跑受影响检查与必要依赖链（precise rerun），不要求无关项。当审查发现 high-risk / 依赖未决 / 需要 Owner 豁免时，触发升级条件（escalation triggers）转 `owner-gate`。无具体 risk 或 evidence gap → **不得**要求作者再跑一遍全量或重复验证（no duplicate / full rerun）。本 Skill 审查证据充分性，不自行重跑并改写为第二套完成定义。
 
 ## Handoff
 

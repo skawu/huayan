@@ -53,13 +53,13 @@ Owner Decision #2087 生效期间，只要 `skawu/huayan` visibility 仍为 `pri
 
 ## Risk-Proportional Validation Policy（冻结）
 
-本 Skill 遵循风险比例选择语义，不得机械全跑 `required_checks` 目录，也不得在缺少具体 risk / evidence gap 时重复或全量重跑。每个 check 在 Validation Plan 阶段判定为三态之一：
+本 Skill 执行 profile 时遵循风险比例选择语义，不得机械全跑 `required_checks` 目录，也不得在缺少具体 risk / evidence gap 时重复或全量重跑。每个 required/task-specific check 在 Validation Plan 阶段判定为三态之一：
 
 - `applicable`：当前变更 / 风险 / 验收要求需要执行；
-- `not-applicable`：与本次范围无关，记录理由，不执行，不生成 Result；
-- `already-covered`：满足严格复用条件（同一 head / 同一有效环境 / 被引用证据为可信 PASS / 其后无改动触及该 check 输入或依赖 / Evidence pointer 可追溯）后，引用既有可信 PASS，不重复执行，不生成新 PASS。
+- `not-applicable`：与本次范围无关，记录理由，不执行；
+- `already-covered`：该检查已被既有证据（同源或等价）覆盖，复用既有证据，不重复执行。
 
-Registry `required_checks` 是**选择目录而非机械执行清单**：其项须经三态判定后才是本次实际检查集，且**不是每项都机械执行**。既有证据复用有效时，相同检查不得重复执行；修复后只精准重跑受影响检查与依赖链（precise rerun）。当发现 high-risk / 依赖未决 / 需 Owner 豁免时触发升级条件（escalation triggers）转 `owner-gate`。无具体 risk 或 evidence gap → **不得**全量或重复验证（no duplicate / full rerun）。
+Registry `required_checks` 是**选择目录而非机械逐项清单**：其项须经上述三态判定后才是本次实际检查集。既有证据复用（existing evidence reuse）有效时，相同检查不得重复执行；修复后只精准重跑受影响检查与必要依赖链（precise rerun），不重跑无关项。当检查发现 high-risk / 依赖未决 / 需要 Owner 豁免时，触发升级条件（escalation triggers）转 `owner-gate`。
 
 ## Steps
 
@@ -69,9 +69,9 @@ Registry `required_checks` 是**选择目录而非机械执行清单**：其项�
 4. **执行 Required Checks**：使用 profile 规定的精确命令或检查方法；raw CMake/CTest 只有在 profile、统一构建指南或明确诊断任务允许时才可使用。private-repository CI status freeze 生效时，任何 CI/Actions 状态读取要求均按根契约视为无效下位要求，不执行也不计为 required check 缺失。
 5. **执行 Task-specific Checks**：按 Issue 验收启动、UI 状态、视觉、Schema、安装树、文档结构、发布制品或手工检查；无运行环境时记录 NOT-RUN，不使用截图、旧日志或 CI 状态冒充本次执行。
 6. **记录证据**：每项记录 Check ID、Method、Environment、Expected、Actual、Result、Classification、Evidence 和 Limitation；长日志只给摘要与指针，不泄露凭据。
-7. **分类失败**：`regression` / `pre-existing-defect` / `environment` / `infrastructure`；仅对本次实际执行且允许读取的验证证据分类，private-repository policy 禁止读取的 CI 状态不得进入分类输入。
+7. **分类失败**：`regression` / `pre-existing-defect` / `environment` / `infrastructure`；仅对本次实际执行且允许读取的验证证据分类。
 8. **形成总体结论**：全部 required/验收检查 PASS 且无未裁决 Gate → 总体 PASS；任一 required FAIL → 总体 FAIL；required 无法执行 → 总体 NOT-RUN 或 BLOCKED。private-repository policy 排除的 CI 状态不是 required 执行项，不得因此产生 NOT-RUN/BLOCKED。
-9. **GitHub 回写**：将证据表、总体结论、门禁判断和限制写回当前 Issue/PR；修复后只精准重跑受影响检查和必要依赖链（precise rerun），同时保留前次失败审计记录；无具体 risk 或 evidence gap 时，不得重复执行已 covered 的检查或全量重跑。
+9. **GitHub 回写**：将证据表、总体结论、门禁判断和限制写回当前 Issue/PR；修复后只精准重跑受影响检查和必要依赖链（precise rerun），同时保留前次失败审计记录。
 
 ## Validation
 
@@ -84,7 +84,6 @@ Registry `required_checks` 是**选择目录而非机械执行清单**：其项�
 - 每个 required/task-specific check 均有结果；
 - 失败使用统一分类并有证据；
 - NOT-RUN/BLOCKED 说明缺失能力、影响和风险；
-- private-repository policy 生效时，CI 证据仅记录 `CI status not inspected by private-repository policy`，没有任何运行状态判断；
 - 正式证据已写入当前 GitHub Issue/PR。
 
 ## GitHub write-back
@@ -136,5 +135,5 @@ Registry `required_checks` 是**选择目录而非机械执行清单**：其项�
 
 - Coding 和 Debug 只提供变更与诊断输入；
 - Validation 执行唯一最终 profile 并形成正式证据；
-- Code Review 审查证据充分性，不重新成为验证 Owner；
+- Code Review 审查证据充分性，不得成为第二 Validation Owner；
 - GitHub Issue/PR 是正式事实源，工具目录和 Adapter 只承载附件。
