@@ -10,13 +10,11 @@ endif()
 
 include("${HUAYAN_ROOT}/cmake/scripts/HuayanDevelopmentKit.cmake")
 
-set(_tmp "$ENV{TEMP}")
-if(NOT _tmp)
-    set(_tmp "$ENV{TMPDIR}")
-endif()
-if(NOT _tmp)
-    set(_tmp "/tmp")
-endif()
+# 测试根使用仓库相对/fixture 路径（worktree 内），不绑定具体用户名、盘符或某台
+# 主机 Temp（#2255）。统一经 file(TO_CMAKE_PATH) 规范化，避免 Windows 反斜杠与
+# POSIX 正斜杠混用导致 SDK Root 推导后的字符串与原始拼接不一致。
+set(_tmp "${HUAYAN_ROOT}/build/_devkit_test")
+file(TO_CMAKE_PATH "${_tmp}" _tmp)
 set(_sdk "${_tmp}/huayan_devkit_test/Qt")
 set(_kit "${_sdk}/6.8.3/gcc_64")
 set(_qt6_dir "${_kit}/lib/cmake/Qt6")
