@@ -19,6 +19,15 @@
 
 涉及 rebase、非快进更新、force-push、冲突或共享分支时，按 `branch-lifecycle` Skill 和安全 Rule 停止并回写风险；不得自行覆盖远端历史。
 
+## 仓库根目录硬门禁
+
+- `tools/ai-governance/root-directory-manifest.json` 是 repository top-level directory 的唯一机器分类事实源；目录当前已经存在，不代表未来自动获准新增同级目录。
+- 所有 Agent 默认**禁止新增 repository top-level directory**。确需新增时，当前 GitHub Issue 必须先有 Project Owner 对 **exact directory name + purpose** 的明确 Owner Gate，且同一变更必须同步更新 manifest；Agent、Reviewer、PO Proxy 或工具不得自行批准。
+- 临时、生成、测试、缓存和构建目录必须进入 manifest 已允许的既定位置或仓库工作区外；不得落到 repository root。不得通过脚本、CMake、Git 操作、工具 Adapter、`git add` 或其它间接方式绕过。
+- manifest 外的 top-level directory 一律 hard fail；例如 `domain/`、`tmp-dir/` 不因局部实现方便、名称合理或已有相似代码而获得例外。
+- `legacy-exception` 不是通用写入口：`architecture-blueprint/` 仅历史引用且不得新增 active content；`archive/` 仅 legacy quarantine，不得成为 active Authority；`logo/` 只允许迁出到 `assets/` 的收敛操作，不得新增内容。需要违反该限制时必须有当前 Owner Gate 的明确证据。
+- PR Review 必须检查 changed files 的首路径段；发现 manifest 外新增 root 或 legacy-exception 新增 active content 时，在修正前不得 Ready/merge。
+
 ## Pull Request
 
 - PR 必须引用真实 GitHub Issue，并明确范围、非范围、变更文件、验证证据、风险和 Owner Gate 状态。
