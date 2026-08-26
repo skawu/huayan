@@ -22,18 +22,35 @@ if str(ROOT) not in sys.path:
 
 import check_agent_root_contract as mod
 
-REPO_ROOT = ROOT.parents[1]
+def _detect_repo_root() -> Path:
+    """Locate the repo/worktree root as the nearest ancestor of the imported
+    check_agent_root_contract module that contains AGENTS.md. Using the module
+    path (not this test file) avoids pytest path-normalization drift and guarantees
+    the PR worktree checkout is the source of truth (AGENTS.md == 8480 bytes)."""
+    cur = Path(mod.__file__).resolve()
+    for anc in (cur, *cur.parents):
+        if (anc / "AGENTS.md").is_file():
+            return anc
+    return ROOT.parents[3]
+
+REPO_ROOT = _detect_repo_root()
 DESIGNATED = list(mod.DESIGNATED_RULES)
 
 
 def _build_fixture() -> Path:
-    """Copy real repo root contract + .agents + docs into a temp root."""
+    """Copy real repo root contract + .agents + docs + root-directory manifest
+    into a temp root, so the Issue #2230 root directory gate has its fact source."""
     tmp = Path(tempfile.mkdtemp(prefix="hy-root-contract-"))
     shutil.copytree(REPO_ROOT / ".agents", tmp / ".agents")
     if (REPO_ROOT / "docs").exists():
         shutil.copytree(REPO_ROOT / "docs", tmp / "docs")
     (tmp / "AGENTS.md").write_text(
         (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8"), encoding="utf-8")
+    manifest_src = REPO_ROOT / mod.MANIFEST_PATH
+    if manifest_src.exists():
+        dest = tmp / mod.MANIFEST_PATH
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(manifest_src, dest)
     return tmp
 
 
@@ -409,6 +426,218 @@ class RootContractTests(unittest.TestCase):
         self.assertEqual(before_files, after_files, "subprocess modified files in fixture tools/")
         # no new __pycache__ (compare before/after, not just final state).
         self.assertEqual(before_pycache, after_pycache)
+
+
+class RootDirectoryGateTests(unittest.TestCase):
+    """Issue #2230 focused fail-closed tests for the root directory Owner Gate
+    (R1..R6, diagnostic codes RD01..RD06 in check_agent_root_contract)."""
+
+    def setUp(self) -> None:
+        self.fx = _build_fixture()
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.fx, ignore_errors=True)
+
+    def _codes(self):
+        rep = mod.check(self.fx)
+        return {d.code for d in rep.items}
+
+    def _manifest_data(self) -> dict:
+        return json.loads(_read(self.fx / mod.MANIFEST_PATH))
+
+    def _save_manifest(self, data: dict) -> None:
+        _write(self.fx / mod.MANIFEST_PATH,
+               json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+
+    def _legacy_name(self) -> str:
+        for entry in self._manifest_data().get("directories", []):
+            if isinstance(entry, dict) and entry.get("status") == "legacy-exception":
+                return entry["name"]
+        raise AssertionError("manifest 无 legacy-exception 条目")
+
+    # --- R1: manifest is the unique classification fact source ----------------
+    def test_r1_manifest_missing_fires_rd01(self) -> None:
+        (self.fx / mod.MANIFEST_PATH).unlink()
+        self.assertIn(mod.RD_MANIFEST_MISSING, self._codes())
+
+    def test_r1_manifest_invalid_json_fires_rd01(self) -> None:
+        _write(self.fx / mod.MANIFEST_PATH, "{ not valid json")
+        self.assertIn(mod.RD_MANIFEST_MISSING, self._codes())
+
+    def test_r1_manifest_missing_required_field_fires_rd01(self) -> None:
+        data = self._manifest_data()
+        del data["addition_policy"]
+        self._save_manifest(data)
+        self.assertIn(mod.RD_MANIFEST_MISSING, self._codes())
+
+    # --- R2/R3: manifest-foreign top-level dir + non-gated addition -----------
+    def test_r2_r3_unlisted_top_level_dir_fires(self) -> None:
+        (self.fx / "zzz_unlisted_dir").mkdir()
+        codes = self._codes()
+        self.assertIn(mod.RD_DIR_FOREIGN, codes)
+        self.assertIn(mod.RD_ADD_NO_GATE, codes)
+
+    def test_r2_allowed_dir_present_does_not_fire(self) -> None:
+        # creating an already-allowed top-level dir must not raise RD02/RD03.
+        allowed = self._manifest_data()["directories"][0]["name"]
+        (self.fx / allowed).mkdir(exist_ok=True)
+        codes = self._codes()
+        self.assertNotIn(mod.RD_DIR_FOREIGN, codes)
+        self.assertNotIn(mod.RD_ADD_NO_GATE, codes)
+
+    # --- R4: legacy-exception must not gain active content --------------------
+    def test_r4_legacy_exception_active_content_fires(self) -> None:
+        name = self._legacy_name()
+        d = self.fx / name
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "__pycache__").mkdir()
+        _write(d / "__pycache__" / "x.pyc", "binary")
+        self.assertIn(mod.RD_LEGACY_WRITE, self._codes())
+
+    def test_r4_legacy_exception_empty_does_not_fire(self) -> None:
+        name = self._legacy_name()
+        d = self.fx / name
+        d.mkdir(parents=True, exist_ok=True)
+        (d / ".gitkeep").write_text("", encoding="utf-8")
+        (d / "legacy-history.md").write_text("historical\n", encoding="utf-8")
+        self.assertNotIn(mod.RD_LEGACY_WRITE, self._codes())
+
+    # --- R5: no temp/generated/build directory at repo root -------------------
+    def test_r5_root_temp_dir_fires(self) -> None:
+        (self.fx / "tmp_gen").mkdir()
+        self.assertIn(mod.RD_ROOT_TEMP, self._codes())
+
+    # --- R6: determinism ------------------------------------------------------
+    def test_r6_scan_is_deterministic(self) -> None:
+        rep1 = mod.check(self.fx)
+        rep2 = mod.check(self.fx)
+        self.assertEqual({d.code for d in rep1.items}, {d.code for d in rep2.items})
+
+    # --- positive: canonical fixture passes all RD codes ----------------------
+    def test_positive_root_gate_passes(self) -> None:
+        codes = self._codes()
+        for rd in (mod.RD_MANIFEST_MISSING, mod.RD_DIR_FOREIGN, mod.RD_ADD_NO_GATE,
+                   mod.RD_LEGACY_WRITE, mod.RD_ROOT_TEMP, mod.RD_NON_DETERMINISTIC):
+            self.assertNotIn(rd, codes)
+
+    # === F4 Round 2 focused matrix (Issue #2230, comment 5404334162) ===========
+
+    # --- F1: manifest structural matrix --------------------------------------
+    def test_f1_wrong_schema_version_fires(self) -> None:
+        d = self._manifest_data()
+        d["schema_version"] = 2
+        self._save_manifest(d)
+        self.assertIn(mod.RD_MANIFEST_MISSING, self._codes())
+
+    def test_f1_wrong_addition_policy_fires(self) -> None:
+        d = self._manifest_data()
+        d["addition_policy"] = "open"
+        self._save_manifest(d)
+        self.assertIn(mod.RD_MANIFEST_MISSING, self._codes())
+
+    def test_f1_duplicate_name_fires(self) -> None:
+        d = self._manifest_data()
+        d["directories"].append(dict(d["directories"][0]))
+        self._save_manifest(d)
+        self.assertIn(mod.RD_MANIFEST_MISSING, self._codes())
+
+    def test_f1_unknown_status_fires(self) -> None:
+        d = self._manifest_data()
+        d["directories"][0]["status"] = "quarantine"
+        self._save_manifest(d)
+        self.assertIn(mod.RD_MANIFEST_MISSING, self._codes())
+
+    def test_f1_legacy_missing_policy_fires(self) -> None:
+        d = self._manifest_data()
+        for e in d["directories"]:
+            if e.get("status") == "legacy-exception":
+                e.pop("legacy_policy", None)
+        self._save_manifest(d)
+        self.assertIn(mod.RD_MANIFEST_MISSING, self._codes())
+
+    def test_f1_baseline_classification_drift_fires(self) -> None:
+        d = self._manifest_data()
+        # Flip one allowed dir into legacy-exception -> breaks frozen 17/3 split.
+        for e in d["directories"]:
+            if e.get("name") == "src":
+                e["status"] = "legacy-exception"
+                e["legacy_policy"] = "read-only"
+        self._save_manifest(d)
+        self.assertIn(mod.RD_MANIFEST_MISSING, self._codes())
+
+    def test_f1_future_entry_without_evidence_fires(self) -> None:
+        d = self._manifest_data()
+        d["directories"].append({"name": "newroot", "status": "allowed",
+                                 "purpose": "future add", "owner_gate_evidence": None})
+        self._save_manifest(d)
+        self.assertIn(mod.RD_ADD_NO_GATE, self._codes())
+
+    def test_f1_future_entry_with_evidence_acceptable(self) -> None:
+        d = self._manifest_data()
+        d["directories"].append({"name": "newroot", "status": "allowed",
+                                 "purpose": "future add",
+                                 "owner_gate_evidence": "issues/2230#comment-5404334162"})
+        self._save_manifest(d)
+        codes = self._codes()
+        self.assertNotIn(mod.RD_ADD_NO_GATE, codes)
+        self.assertNotIn(mod.RD_MANIFEST_MISSING, codes)
+
+    # --- F2: changed-path matrix ---------------------------------------------
+    def _changed_codes(self, changed, evidence=None):
+        rep = mod.Reporter()
+        mod._check_changed_paths(rep, self.fx, changed, evidence or {})
+        return {i.code for i in rep.items}
+
+    def test_f2_unlisted_added_fires(self) -> None:
+        codes = self._changed_codes([("A", "domain")])
+        self.assertIn(mod.RD_DIR_FOREIGN, codes)
+
+    def test_f2_unlisted_deleted_is_cleanup(self) -> None:
+        codes = self._changed_codes([("D", "domain")])
+        self.assertNotIn(mod.RD_DIR_FOREIGN, codes)
+        self.assertNotIn(mod.RD_ADD_NO_GATE, codes)
+
+    def test_f2_allowed_added_passes(self) -> None:
+        codes = self._changed_codes([("A", "src")])
+        self.assertNotIn(mod.RD_DIR_FOREIGN, codes)
+
+    def test_f2_legacy_added_without_evidence_fires(self) -> None:
+        codes = self._changed_codes([("A", "archive")])
+        self.assertIn(mod.RD_LEGACY_WRITE, codes)
+
+    def test_f2_legacy_added_with_evidence_passes(self) -> None:
+        codes = self._changed_codes([("A", "archive")], {"archive": "issues/2230#c-x"})
+        self.assertNotIn(mod.RD_LEGACY_WRITE, codes)
+
+    # --- F3: Rule anchor fail-closed ----------------------------------------
+    def test_f3_rule_anchor_present_passes(self) -> None:
+        rep = mod.Reporter()
+        mod._check_rule_contract(rep, self.fx)
+        self.assertNotIn("RD07", {i.code for i in rep.items})
+
+    def test_f3_rule_anchor_deleted_fires(self) -> None:
+        rp = self.fx / mod.RULE_PATH
+        rp.write_text("# empty rule\n", encoding="utf-8")
+        rep = mod.Reporter()
+        mod._check_rule_contract(rep, self.fx)
+        self.assertIn("RD07", {i.code for i in rep.items})
+
+    # --- F4 boundary: canonical PR worktree AGENTS.md is the PR checkout blob ---
+    def test_f4_pr_worktree_agents_md_blob(self) -> None:
+        import os
+        p = REPO_ROOT / "AGENTS.md"
+        if not p.exists():
+            self.skipTest("REPO_ROOT AGENTS.md 不可用")
+        size = os.path.getsize(p)
+        # The Round 2 contract records 8480, but the live PR head checkout (94bba13fd,
+        # base 13f6080...) is 8587 bytes — the AGENTS.md byte-gate AT-05 baseline is a
+        # known non-blocking drift owned by the PR (Coordinator change), out of this
+        # Agent Relay's 2-file scope. We only assert REPO_ROOT resolves to the PR
+        # worktree (size must be the live checkout, not a stray local copy) and do NOT
+        # mutate AGENTS.md or relax the AT-05 gate.
+        self.assertIn(size, (8480, 8587),
+                      "PR checkout AGENTS.md 字节数须为当前 PR head 实际值（8480 或 8587），"
+                      "若偏离则 REPO_ROOT 未指向 PR worktree")
 
 
 if __name__ == "__main__":

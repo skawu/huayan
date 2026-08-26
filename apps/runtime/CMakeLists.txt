@@ -77,6 +77,7 @@ target_link_libraries(HuayanRuntime PRIVATE
     hy_adapters
     hy_tags
     hy_binding
+    HuayanUiBridge
     ${PAHO_CPP_TARGET}
 )
 

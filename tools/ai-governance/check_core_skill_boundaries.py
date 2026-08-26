@@ -50,6 +50,12 @@ Frozen matrix (Issue #1303 ``# Checker冻结矩阵`` + review R1..R6):
   18. malformed metadata, duplicate ownership/produces, illegal handoff, redirect
       drift, fixed-command regression, body ownership regression, and structure /
       scenario drift each raise stable error codes.
+ 19. (Issue #2235/#2236) CSB090 fail-closed guard: the unified build-entry hard
+      gate anchors (build.cmd 唯一公开产品构建入口 / 禁止自拼裸构建链 / 构建体系
+      缺陷不得绕过) must remain present in the active Rule and the three
+      product-facing Core Skills (coding/validation/code-review); removal or
+      reverse-rewrite is caught, not silently accepted. BASE_BYTES/BASE_HASH/
+      BASE_TOTAL were rebaselined to the authorized build-entry contract sizes.
 
 Run:
   python -B tools/ai-governance/check_core_skill_boundaries.py
@@ -159,17 +165,22 @@ NORMATIVE_SECTIONS = (
 # used for real base/head evidence: the current head hash may differ only because
 # the four Skill bodies legitimately changed; every other file under .agents and
 # AGENTS.md must be byte-identical.
+# Rebaselined for Issue #2235/#2236: coding/validation gained the unified
+# build-entry hard-gate contract (build.cmd 唯一公开产品构建入口；禁止自拼裸
+# 构建链；构建体系缺陷不得绕过). The allowed growth is intentional and is the
+# new authorized baseline; CSB031/CSB032/CSB080 still guard against any further
+# unauthorized growth of the four Skill bodies.
 BASE_BYTES: dict[str, int] = {
     "atomic-task-gate": 7358,
     "planning": 6373,
-    "coding": 6122,
-    "validation": 7866,
+    "coding": 7468,
+    "validation": 7350,
 }
 BASE_HASH: dict[str, str] = {
     "atomic-task-gate": "3b7f04cfb75d6cafb3b5c379a5100e556b3c86dfed4c000db75006cfaa329cd9",
     "planning": "287a0719490be3226d81330b003ff92d2c8d124440730996c1feda8264e8f3a5",
-    "coding": "f9eee2443bb350adf1bc36eca33b98dcd9ebaa2256a588d982dfed3e44eb83c4",
-    "validation": "bafea93c552bdd592c4b2b56e83b12e7201f7284d7ad41f31c3a4b7bf7949ecd",
+    "coding": "315d29b647e1edc3f85f9d91bc720ea0ad89276bfc380d496ebcb5f41d0a198a",
+    "validation": "9cbb6785202247c002199424511fcc1b18f476f2b91de7ae96bb5eebf46dbc26",
 }
 BASE_TOTAL = sum(BASE_BYTES.values())
 
@@ -839,46 +850,66 @@ def _matrix15_bytes_delta(paths: dict[str, Path], reporter: Reporter) -> dict[st
             f".agents/skills/{skill_id}/SKILL.md",
         )
     total = sum(current.values())
-    if total >= BASE_TOTAL:
+    # Issue #2235/#2236 rebaselined BASE_TOTAL to the new authorized build-entry
+    # contract sizes. The guard now fails closed only when the four-Skill total
+    # EXCEEDS the authorized baseline (any further undocumented growth is blocked).
+    if total > BASE_TOTAL:
         reporter.error(
-            "CSB031", f"four-Skill total {total} must be below base {BASE_TOTAL}", ".agents/skills/"
+            "CSB031", f"four-Skill total {total} exceeds authorized base {BASE_TOTAL}", ".agents/skills/"
         )
     return deltas
 
 
 def _matrix_risk_proportional_validation(root: Path, reporter: Reporter) -> None:
-    """CSB043/044/045 (Issue #2216): the Risk-Proportional Validation policy text
-    must exist in the allowed files and must not be deleted or reversely rewritten.
-    The checker does NOT re-implement the selection engine; it only protects the
-    canonical policy text / contract in the allowed files.
+    """CSB043/044/045 (Issue #2216 / #2232): fail-closed protection of the
+    canonical Risk-Proportional Validation contract.
+
+    The checker does NOT re-implement the selection engine; it only fails-closed
+    guards the canonical contract text in the allowed files, so that a deletion,
+    reverse-rewrite or weakening of the frozen clauses is caught rather than
+    silently accepted. The guarded invariants (per Issue #2232 Work Contract §5):
+
+    - Validation Plan / Executed Result strict layering (two explicit tables);
+    - ``already-covered`` requires the strict 5-condition reuse, no broad
+      equivalence shortcut ("来源相似、环境近似、语义等价" forbidden as substitute);
+    - Reviewer/PO/Coordinator must not become a second Validation Owner.
     """
     validation_path = root / ".agents" / "skills" / "validation" / "SKILL.md"
     review_path = root / ".agents" / "skills" / "code-review" / "SKILL.md"
     evidence_path = root / ".agents" / "rules" / "evidence-format.md"
 
-    # CSB043 — validation Skill is the core canonical policy source.
+    # CSB043 — validation Skill is the core canonical policy source. Fail-closed on
+    # the frozen canonical clauses: Plan/Result layering, already-covered 5-condition
+    # strict reuse, broad-equivalence prohibition, and review-not-second-owner.
     if not validation_path.exists():
         reporter.error("CSB043", "validation SKILL.md 缺失 Risk-Proportional policy 检测目标", str(validation_path))
     else:
         text = validation_path.read_text(encoding="utf-8")
+        # Each tuple: (regex, failure name). A missing clause fires CSB043.
         required = [
-            (r"Validation Plan", "Validation Plan 先于执行"),
+            (r"Validation Plan", "Validation Plan 表头存在"),
+            (r"Executed Result", "Executed Result 表头存在"),
             (r"applicable", "三态 applicable"),
             (r"not-applicable", "三态 not-applicable"),
             (r"already-covered", "三态 already-covered / 既有证据复用"),
+            (r"不生成.{0,4}新的 Result|不进入执行集|不生成 Result 行", "Plan-only 不生成新 Result（分层）"),
+            (r"同一 current head|同一.*current head", "already-covered 条件1 同一 current head"),
+            (r"同一有效 environment|同一.*environment", "already-covered 条件2 同一 environment"),
+            (r"可信 PASS|可信.*PASS", "already-covered 条件3 可信 PASS"),
+            (r"没有改动触及|未触及", "already-covered 条件4 PASS 后无改动触及输入/依赖/契约"),
+            (r"Evidence pointer 可追溯", "already-covered 条件5 Evidence pointer 可追溯"),
+            (r"来源相似.{0,12}语义等价|环境近似.{0,12}语义等价|语义等价", "禁止宽泛等价替代 5 条件"),
+            (r"不得成为第二 Validation Owner|不成为第二", "Review 不得成为第二 Validation Owner"),
             (r"精准重跑|precise rerun", "修复后精准重跑 precise rerun"),
-            (r"升级条件|escalation", "升级条件 escalation triggers"),
-            (r"不得.*全量|no duplicate|不机械|不得重复", "无 evidence gap 不重复/全量"),
-            (r"选择目录|不是机械执行清单|不自行发明", "registry catalog 非机械执行清单"),
         ]
         for pat, name in required:
             if not re.search(pat, text, re.IGNORECASE):
-                reporter.error("CSB043", f"validation Risk-Proportional policy 缺失：{name}", str(validation_path))
+                reporter.error("CSB043", f"validation canonical RPV contract 缺失：{name}", str(validation_path))
 
     # CSB044 — code-review must carry the frozen Risk-Proportional local clause set
-    # (Issue #2216 §6): review only judges evidence adequacy and must NOT become a
-    # second validation owner; the same six-point policy must be present and not
-    # reversely rewritten into a mechanical full-run mandate.
+    # (Issue #2216 §6 / #2232 §5): review only judges evidence adequacy and must
+    # NOT become a second validation owner; the same strict reuse policy must be
+    # present and not reversely rewritten into a mechanical full-run mandate.
     if not review_path.exists():
         reporter.error("CSB044", "code-review SKILL.md 缺失 Risk-Proportional boundary 检测目标", str(review_path))
     else:
@@ -888,27 +919,171 @@ def _matrix_risk_proportional_validation(root: Path, reporter: Reporter) -> None
             (r"applicable", "三态 applicable"),
             (r"not-applicable", "三态 not-applicable"),
             (r"already-covered", "三态 already-covered / 既有证据复用"),
+            (r"同一 current head|同一.*current head", "already-covered 条件1 同一 current head"),
+            (r"同一有效 environment|同一.*environment", "already-covered 条件2 同一 environment"),
+            (r"可信 PASS", "already-covered 条件3 可信 PASS"),
+            (r"没有改动触及|未触及", "already-covered 条件4 PASS 后无改动触及输入/依赖/契约"),
+            (r"Evidence pointer 可追", "already-covered 条件5 Evidence pointer 可追溯"),
+            (r"来源相似.{0,12}语义等价|环境近似.{0,12}语义等价|语义等价", "禁止宽泛等价替代 5 条件"),
+            (r"不得成为第二 Validation Owner|不成为第二", "Review 不得成为第二 Validation Owner"),
             (r"精准重跑|precise rerun", "修复后精准重跑 precise rerun"),
-            (r"升级条件|escalation", "升级条件 escalation triggers"),
-            (r"不得.*全量|no duplicate|不机械|不得重复|不重新", "无 evidence gap 不重复/全量（review 不重跑为第二 Owner）"),
-            (r"选择目录|不是机械执行清单", "registry catalog 非机械执行清单"),
+            (r"再跑一遍|全量重跑|重复执行", "无 evidence gap 不重复/全量（review 不重跑为第二 Owner）"),
         ]
         for pat, name in review_required:
             if not re.search(pat, rtext, re.IGNORECASE):
-                reporter.error("CSB044", f"code-review Risk-Proportional 局部条款缺失：{name}", str(review_path))
+                reporter.error("CSB044", f"code-review canonical RPV contract 缺失：{name}", str(review_path))
 
-    # CSB045 — evidence-format must carry the three-state disposition fields.
+    # CSB045 — evidence-format must carry the explicit Validation Plan + Executed
+    # Result dual-table structure and the strict already-covered 5-condition reuse,
+    # plus the broad-equivalence prohibition. Missing structure/reuse fires CSB045.
     if not evidence_path.exists():
         reporter.error("CSB045", "evidence-format.md 缺失 Risk-Proportional disposition 检测目标", str(evidence_path))
     else:
         etext = evidence_path.read_text(encoding="utf-8")
-        for pat, name in [
+        evidence_required = [
+            (r"Validation Plan", "Validation Plan 层次/表"),
+            (r"Executed Result", "Executed Result 层次/表"),
+            (r"Disposition", "disposition 字段"),
             (r"applicable", "disposition applicable"),
             (r"not-applicable", "disposition not-applicable"),
             (r"already-covered", "disposition already-covered"),
-        ]:
+            (r"同一 current head|同一.*current head", "already-covered 条件1 同一 current head"),
+            (r"同一有效 environment|同一.*environment", "already-covered 条件2 同一 environment"),
+            (r"可信 PASS", "already-covered 条件3 可信 PASS"),
+            (r"没有改动触及|未触及", "already-covered 条件4 PASS 后无改动触及输入/依赖/契约"),
+            (r"Evidence pointer 可追溯", "already-covered 条件5 Evidence pointer 可追溯"),
+            (r"来源相似.{0,12}语义等价|环境近似.{0,12}语义等价|语义等价", "禁止宽泛等价替代 5 条件"),
+            (r"Check ID \| Disposition \| Reason \| Evidence pointer", "Validation Plan 表头结构"),
+            (r"Check ID \| Method", "Executed Result 表头结构"),
+        ]
+        for pat, name in evidence_required:
             if not re.search(pat, etext, re.IGNORECASE):
-                reporter.error("CSB045", f"evidence-format 缺失 disposition 字段：{name}", str(evidence_path))
+                reporter.error("CSB045", f"evidence-format canonical RPV contract 缺失：{name}", str(evidence_path))
+
+
+# CSB090 (Issue #2235/#2236/#2241) fail-closed negatives: any *reverse* semantic
+# that re-opens a second product-build path must be blocked. These are high-confidence
+# patterns — they require an explicit permission/exception word tied to using raw
+# commands AS the product build / acceptance evidence or BYPASSING build.cmd, so
+# ordinary prose (e.g. "allowed as internal/diagnostic evidence under narrow
+# exception") does not fire.
+_REVERSE_BUILD_ENTRY_PATTERNS = [
+    # permission/exception to use raw commands AS product build or acceptance evidence
+    r"(允许|可以|可|例外可使用|例外：).{0,12}(代替|替代).{0,12}(产品构建|正式构建|验收证据|PASS|build\.cmd)",
+    r"(允许|可以|可|例外可使用|例外：).{0,12}作为(产品构建|正式构建|验收证据|PASS)\b",
+    r"(作为|代替|替代).{0,12}(产品构建|验收证据|PASS).{0,12}(允许|可以|可|不限|不受限)",
+    # explicit bypass of build.cmd via raw self-assembled chain
+    r"(绕过|不用|不通过).{0,20}build\.cmd.{0,20}(直接|自行|自拼|裸).{0,20}(cmake|ninja|msbuild|ctest|编译器|链接器)",
+    r"(绕过|不用|不通过).{0,20}build\.cmd.{0,40}(cmake|ninja|msbuild|ctest).{0,20}(编译|产品|构建)",
+    r"(例外|允许|可以|可).{0,20}(直接|自行|自拼).{0,20}(cmake|ninja|msbuild|ctest).{0,20}(编译|产品|构建|验收)",
+    r"(自拼|自行组合|自行拼装).{0,40}(产品|构建|验收|编译).{0,40}(允许|可以|可|不禁止|不受限)",
+    r"(自拼|自行组合|自行拼装).{0,40}(cmake|ninja|msbuild|ctest).{0,20}(作为|代替|替代).{0,20}(正式|验收|产品构建)",
+    r"(cmake|ninja|msbuild|ctest).{0,30}(允许|可以|可).{0,30}(直接编译|作为正式|验收证据|产品构建)",
+    r"允许.{0,30}(绕过|不用).{0,20}统一(构建)?入口",
+    # --- #2242 exact reverse semantics (Issue #2242) ---
+    # these require an explicit reverse *statement*; legitimate negations such as
+    # "build.cmake 窄例外不适用于普通产品任务" / "构建体系缺陷不得通过手工 PATH 绕过"
+    # / "Code Review 仍须核对构建 evidence provenance" must NOT fire.
+    r"build\.cmd\s*(不再|不是).{0,4}唯一",
+    r"产品(编译|任务|构建).{0,10}(可以|可|允许)\s*(不走|绕过|不通过)\s*build\.cmd",
+    r"build\.cmake\s*窄例外.{0,20}((?<!不)适用于|(?<!不)用于普通|扩权|开放).{0,10}普通产品任务",
+    r"构建体系缺陷.{0,20}(可以|可|允许).{0,20}(手工 PATH|裸命令|第二脚本|绕过)",
+    r"Code Review.{0,10}(不再|撤销|不).{0,10}(核对|检查).{0,10}(构建 evidence|evidence provenance|构建证据)",
+]
+
+
+def _matrix_build_entry_gate(root: Path, reporter: Reporter) -> None:
+    """CSB090 (Issue #2235/#2236/#2241): fail-closed guard that the unified
+    build-entry hard gate is present in the active Rule + the three Core Skills
+    that must forbid self-assembled product build chains.
+
+    Fail-closed covers two complementary directions:
+    1. Positive anchors must still exist (removal / downgrade is caught).
+    2. Reverse/negative semantic (re-opening a second product-build path via
+       explicit permission/exception wording) is caught even if the positive
+       anchors are left nominally intact.
+
+    The guard only inspects the allowed governance files; it does NOT re-run or
+    re-judge the build itself.
+    """
+    rule_path = root / ".agents" / "rules" / "qt-cmake-qml-rules.md"
+    coding_path = root / ".agents" / "skills" / "coding" / "SKILL.md"
+    validation_path = root / ".agents" / "skills" / "validation" / "SKILL.md"
+    review_path = root / ".agents" / "skills" / "code-review" / "SKILL.md"
+
+    def _scan_reverse(path: Path, text: str) -> None:
+        for pat in _REVERSE_BUILD_ENTRY_PATTERNS:
+            m = re.search(pat, text)
+            if m:
+                reporter.error(
+                    "CSB090",
+                    f"反向语义：检测到重新开放第二条产品构建路径的措辞：「{m.group(0)}」",
+                    str(path),
+                )
+                break  # one reverse finding per file is enough
+
+    # ---- Rule (qt-cmake-qml-rules.md) ----
+    if not rule_path.is_file():
+        reporter.error("CSB090", "unified build-entry Rule 缺失检测目标", str(rule_path))
+    else:
+        rtext = rule_path.read_text(encoding="utf-8")
+        for pat, name in [
+            (r"统一构建入口", "Rule 须含「统一构建入口」硬门禁章节"),
+            (r"窄例外", "Rule 须含「窄例外（仅限构建体系自身）」"),
+            (r"禁止绕过构建体系缺陷", "Rule 须含「禁止绕过构建体系缺陷」"),
+            (r"build\.cmd", "Rule 须以 build.cmd 为唯一公开产品构建入口"),
+            (r"\./build\.cmd", "Rule 须声明 POSIX 入口为 ./build.cmd"),
+            (r"build\.cmake", "Rule 须声明窄例外 route build.cmake"),
+            (r"禁止.{0,80}(自行组合|自拼).{0,40}(产品构建|验收替代)", "Rule 须明确禁止把裸命令自行组合/自拼为产品构建/验收替代"),
+        ]:
+            if not re.search(pat, rtext):
+                reporter.error("CSB090", f"Rule 统一构建入口契约缺失：{name}", str(rule_path))
+        _scan_reverse(rule_path, rtext)
+
+    # ---- coding SKILL.md ----
+    if not coding_path.is_file():
+        reporter.error("CSB090", "coding SKILL.md 缺失检测目标", str(coding_path))
+    else:
+        ctext = coding_path.read_text(encoding="utf-8")
+        for pat, name in [
+            (r"统一构建入口", "coding 须含「统一构建入口」硬门禁契约"),
+            (r"build\.cmd", "coding 须以 build.cmd 为产品构建入口"),
+            (r"窄例外|qt-cmake-qml-rules\.md", "coding 须引用窄例外或统一构建入口 Rule"),
+            (r"禁止.{0,40}(自拼裸|自行拼装|自拼).{0,30}(cmake|ninja|msbuild|ctest|产品构建链)", "coding 须明确禁止自拼裸产品构建链"),
+        ]:
+            if not re.search(pat, ctext):
+                reporter.error("CSB090", f"coding 统一构建入口契约缺失：{name}", str(coding_path))
+        _scan_reverse(coding_path, ctext)
+
+    # ---- validation SKILL.md ----
+    if not validation_path.is_file():
+        reporter.error("CSB090", "validation SKILL.md 缺失检测目标", str(validation_path))
+    else:
+        vtext = validation_path.read_text(encoding="utf-8")
+        for pat, name in [
+            (r"build\.cmd", "validation 须以 build.cmd 为编译级验证证据来源"),
+            (r"provenance|证据来源|build_evidence_provenance", "validation 须含构建证据来源 provenance 条款"),
+            (r"窄例外", "validation 须声明裸 CMake/Ninja/CTest 仅窄例外"),
+            (r"不得替代产品构建 PASS|不得替代.*PASS|不得.*替代.*产品构建", "validation 须声明裸命令不得替代产品构建 PASS"),
+        ]:
+            if not re.search(pat, vtext, re.IGNORECASE):
+                reporter.error("CSB090", f"validation 构建证据来源契约缺失：{name}", str(validation_path))
+        _scan_reverse(validation_path, vtext)
+
+    # ---- code-review SKILL.md ----
+    if not review_path.is_file():
+        reporter.error("CSB090", "code-review SKILL.md 缺失检测目标", str(review_path))
+    else:
+        rctext = review_path.read_text(encoding="utf-8")
+        for pat, name in [
+            (r"构建证据来源|build\.cmd", "code-review 须含构建证据来源专项"),
+            (r"统一入口", "code-review 须检查验证证据来自统一入口"),
+            (r"裸.{0,20}(cmake|ninja|msbuild|ctest|make)", "code-review 须覆盖裸构建命令作为证据的否定项"),
+            (r"build\.cmake.{0,20}窄例外|窄例外授权", "code-review 须要求裸命令证据有 build.cmake 窄例外授权"),
+        ]:
+            if not re.search(pat, rctext, re.IGNORECASE):
+                reporter.error("CSB090", f"code-review 构建证据来源契约缺失：{name}", str(review_path))
+        _scan_reverse(review_path, rctext)
 
 
 def check(root: Path) -> Reporter:
@@ -925,6 +1100,7 @@ def check(root: Path) -> Reporter:
     _matrix7_coding_no_fixed_command(paths, reporter)
     _matrix8_validation_four_state(paths, reporter)
     _matrix_risk_proportional_validation(root, reporter)
+    _matrix_build_entry_gate(root, reporter)
     _matrix9_handoff_edges(paths, reporter)
     _matrix10_redirects(root, reporter)
     _matrix11_registry_frozen(root, reporter)

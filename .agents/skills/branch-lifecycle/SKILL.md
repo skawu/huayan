@@ -92,3 +92,35 @@ Stop and write back to Issue / PR when:
 - PR 状态已存在或需创建/更新 → `pr`。
 - 需实际删除已合并源分支 → restricted `branch-cleanup`。
 - 受保护/release/历史重写/权限决策 → `owner-gate`。
+
+## Closure & Cleanup Gate
+
+本 Skill 输出的 `branch-state` 必须包含 Closure 维度，供执行环境与 `branch-cleanup` 在任务收口时校验。以下为冻结契约（不得绕过，即使任务标记 completed）：
+
+### Entry Gate（清洁隔离）
+- 执行多 Child / 多 PR 任务前，先 `git fetch --prune`，从 remote actual `main` 读取并机械校验 base/head SHA。
+- 治理/批量清理类任务必须在**新 isolated disposable worktree**（从 remote actual `main` 建独立 task branch）执行，不得 dirty primary 工作区或误改治理文件于 primary。
+- 未知 pre-existing untracked 文件 / local tag / user branch 一律标记 HOLD，禁止自动删除或改写。
+
+### Child-transition isolation
+- 每个 Ordered Child 在独立 worktree 或独立分支完成；Child 间仅通过已回写的 PR / Issue 事实传递，不得在本地偷偷复用未提交改动。
+- 每次 Child 完成 / canonical result 发布前，临时文件与临时 worktree 必须清零。
+
+### Exit Closure（收口）
+- disposable worktree 必须移除；local task branch 删除（remote PR branch 保留供 review）。
+- `git fetch --prune` 清理 stale tracking ref；工作区 temp 计数 = 0。
+- 未知 user data 保持 HOLD；task 创建的 temp tag 计数 = 0。
+- `completed` 状态不得用于绕过上述任一 closure 检查。
+
+### Branch & tag taxonomy
+- merged 源分支：PR 合并后由 `branch-cleanup` 删除 remote + local。
+- closed-unmerged 分支：保留（preservation），不删，等 Owner 归档或显式裁决。
+- release tag（`v*`）：唯一、受保护，不得移动或删除。
+- archive tag（`archive/branch/<name>/<date>`）：已批准保全，不得删除或改写。
+- task temp tag（如 `tmp/<agent>/<task>`）：禁止创建；若发现必须清除并追责。
+- 未知/外部 tag：HOLD，不自动删除。
+
+### PR lifecycle
+- PR 不自动合并；由授权角色裁决。
+- 合并后源分支清理（见 `branch-cleanup`）；无法安全删除时建 branch-cleanup Atomic Task。
+- 分支删除前必须确认所有关联 PR 已 closed/merged，且分支未被任何 open PR 使用。

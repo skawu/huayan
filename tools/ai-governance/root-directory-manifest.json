@@ -1,0 +1,130 @@
+{
+  "schema_version": 1,
+  "baseline_commit": "13f608093539523a324f236c720845d7f09fdfa4",
+  "addition_policy": "owner-gate-required",
+  "directories": [
+    {
+      "name": ".agents",
+      "status": "allowed",
+      "purpose": "AI governance assets and agent contracts",
+      "owner_gate_evidence": null
+    },
+    {
+      "name": ".github",
+      "status": "allowed",
+      "purpose": "GitHub repository configuration and static workflow definitions",
+      "owner_gate_evidence": null
+    },
+    {
+      "name": "apps",
+      "status": "allowed",
+      "purpose": "Designer Runtime and application-layer entry points",
+      "owner_gate_evidence": null
+    },
+    {
+      "name": "assets",
+      "status": "allowed",
+      "purpose": "shared product assets and canonical static resources",
+      "owner_gate_evidence": null
+    },
+    {
+      "name": "cmake",
+      "status": "allowed",
+      "purpose": "CMake modules and unified build support",
+      "owner_gate_evidence": null
+    },
+    {
+      "name": "dependence",
+      "status": "allowed",
+      "purpose": "controlled third-party dependency sources and integration",
+      "owner_gate_evidence": null
+    },
+    {
+      "name": "deploy",
+      "status": "allowed",
+      "purpose": "deployment definitions and packaging inputs",
+      "owner_gate_evidence": null
+    },
+    {
+      "name": "docs",
+      "status": "allowed",
+      "purpose": "formal documentation system",
+      "owner_gate_evidence": null
+    },
+    {
+      "name": "examples",
+      "status": "allowed",
+      "purpose": "maintained project examples",
+      "owner_gate_evidence": null
+    },
+    {
+      "name": "openspec",
+      "status": "allowed",
+      "purpose": "existing external specification-tool support root; does not authorize sibling tool roots",
+      "owner_gate_evidence": null
+    },
+    {
+      "name": "schemas",
+      "status": "allowed",
+      "purpose": "cross-module and cross-service schemas and contracts",
+      "owner_gate_evidence": null
+    },
+    {
+      "name": "scripts",
+      "status": "allowed",
+      "purpose": "repository scripts under governed locations",
+      "owner_gate_evidence": null
+    },
+    {
+      "name": "sdk",
+      "status": "allowed",
+      "purpose": "public SDK surfaces and SDK support",
+      "owner_gate_evidence": null
+    },
+    {
+      "name": "services",
+      "status": "allowed",
+      "purpose": "backend service implementations",
+      "owner_gate_evidence": null
+    },
+    {
+      "name": "src",
+      "status": "allowed",
+      "purpose": "shared core domain application and infrastructure source",
+      "owner_gate_evidence": null
+    },
+    {
+      "name": "tests",
+      "status": "allowed",
+      "purpose": "cross-cutting test assets and contract fixtures",
+      "owner_gate_evidence": null
+    },
+    {
+      "name": "tools",
+      "status": "allowed",
+      "purpose": "project tooling including AI governance enforcement",
+      "owner_gate_evidence": null
+    },
+    {
+      "name": "architecture-blueprint",
+      "status": "legacy-exception",
+      "purpose": "retained historical active-task-package references pending migration",
+      "legacy_policy": "read-only:no-new-active-content",
+      "owner_gate_evidence": null
+    },
+    {
+      "name": "archive",
+      "status": "legacy-exception",
+      "purpose": "legacy quarantine only; never an active product architecture or task authority",
+      "legacy_policy": "quarantine-only:no-new-active-authority",
+      "owner_gate_evidence": null
+    },
+    {
+      "name": "logo",
+      "status": "legacy-exception",
+      "purpose": "legacy Designer-referenced brand assets pending migration into assets",
+      "legacy_policy": "migrate-to-assets:no-new-content",
+      "owner_gate_evidence": null
+    }
+  ]
+}

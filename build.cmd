@@ -12,6 +12,17 @@ rem ============================================================================
 setlocal EnableExtensions EnableDelayedExpansion
 set "HY_ROOT=%~dp0"
 if "%HY_ROOT:~-1%"=="\" set "HY_ROOT=%HY_ROOT:~0,-1%"
+rem Path-safety: Windows 根目录必须是 build.cmd 所在目录（仓库根），
+rem 严禁任何对 "build"/"builder" 子串的字符串删除或回溯，避免相对路径解析错误。
+for %%P in ("%HY_ROOT%") do set "_HY_ROOT_NAME=%%~nxP"
+if "%_HY_ROOT_NAME%"=="build" (
+    echo [FAIL] build.cmd 必须位于仓库根目录，不能放在 build/ 子目录内。
+    endlocal & exit /b 3
+)
+if "%_HY_ROOT_NAME%"=="builder" (
+    echo [FAIL] build.cmd 必须位于仓库根目录，不能放在 builder/ 子目录内。
+    endlocal & exit /b 3
+)
 set "HY_ACTION=%~1"
 if not defined HY_ACTION set "HY_ACTION=help"
 shift
@@ -122,6 +133,11 @@ if defined HUAYAN_CMAKE (
         echo [FAIL] HUAYAN_CMAKE 指定的 CMake 不存在: %HUAYAN_CMAKE%
         endlocal & exit /b 3
     )
+)
+rem Qt SDK 实际子目录为 Tools\CMake_64（部分版本不含 Tools\CMake），优先探测。
+if not defined HY_CMAKE if defined HY_QT_SDK_ROOT if exist "%HY_QT_SDK_ROOT%\Tools\CMake_64\bin\cmake.exe" (
+    set "HY_CMAKE=%HY_QT_SDK_ROOT%\Tools\CMake_64\bin\cmake.exe"
+    set "HY_CMAKE_SOURCE=Qt SDK"
 )
 if not defined HY_CMAKE if defined HY_QT_SDK_ROOT if exist "%HY_QT_SDK_ROOT%\Tools\CMake\bin\cmake.exe" (
     set "HY_CMAKE=%HY_QT_SDK_ROOT%\Tools\CMake\bin\cmake.exe"
@@ -417,6 +433,9 @@ if [ -n "${HUAYAN_CMAKE:-}" ]; then
     fi
     HY_CMAKE=$HUAYAN_CMAKE
     HY_CMAKE_SOURCE="explicit"
+elif [ -n "$HY_QT_SDK_ROOT" ] && [ -x "$HY_QT_SDK_ROOT/Tools/CMake_64/bin/cmake" ]; then
+    HY_CMAKE="$HY_QT_SDK_ROOT/Tools/CMake_64/bin/cmake"
+    HY_CMAKE_SOURCE="Qt SDK"
 elif [ -n "$HY_QT_SDK_ROOT" ] && [ -x "$HY_QT_SDK_ROOT/Tools/CMake/bin/cmake" ]; then
     HY_CMAKE="$HY_QT_SDK_ROOT/Tools/CMake/bin/cmake"
     HY_CMAKE_SOURCE="Qt SDK"

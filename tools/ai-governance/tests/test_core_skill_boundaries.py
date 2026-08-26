@@ -105,9 +105,12 @@ class CoreSkillBoundariesTest(unittest.TestCase):
     def test_positive_contract_clean(self) -> None:
         self.assertEqual(set(), self.free, sorted(self.free))
 
-    def test_total_below_base(self) -> None:
+    def test_total_within_authorized_base(self) -> None:
+        # Issue #2235/#2236 rebaselined BASE_TOTAL to the new authorized
+        # build-entry contract sizes; the guard now blocks any further
+        # undocumented growth (total must not EXCEED the authorized baseline).
         total = sum(self._skill(s).stat().st_size for s in SKILL_PATHS)
-        self.assertLess(total, check_core_skill_boundaries.BASE_TOTAL)
+        self.assertLessEqual(total, check_core_skill_boundaries.BASE_TOTAL)
 
     def test_hash_evidence_reported(self) -> None:
         infos = {i.code for i in self.reporter.items if i.severity == "INFO"}
@@ -628,6 +631,272 @@ class RiskProportionalValidationTests(unittest.TestCase):
             self.assertNotIn("CSB044", codes)
         finally:
             shutil.rmtree(fx, ignore_errors=True)
+
+    # --- Issue #2232 fail-closed closure scenarios -------------------------
+    # Each scenario targets one guarded canonical contract invariant. They prove
+    # the tightened CSB043/044/045 actually fail-closed (not a metadata swap).
+
+    def test_plan_only_forced_into_result_rejected(self) -> None:
+        """Scenario 1: a not-applicable/already-covered Plan row is forced into the
+        Executed Result table. The canonical contract forbids Plan-only rows in the
+        Result table; CSB045 must fire and CSB043/044 must stay clean."""
+        fx = _build_fixture()
+        try:
+            epath = fx / ".agents" / "rules" / "evidence-format.md"
+            text = epath.read_text(encoding="utf-8")
+            # Delete the explicit Executed Result table header structure so the
+            # Plan/Result layering guard (CSB045) can no longer verify it.
+            text = text.replace("| Check ID | Method", "")
+            text = text.replace("### Executed Results", "")
+            epath.write_text(text, encoding="utf-8")
+            rep = self._run(fx)
+            codes = _codes(rep)
+            self.assertIn("CSB045", codes)
+            self.assertNotIn("CSB043", codes)
+            self.assertNotIn("CSB044", codes)
+        finally:
+            shutil.rmtree(fx, ignore_errors=True)
+
+    def test_dual_table_structure_deleted_rejected(self) -> None:
+        """Scenario 2: the explicit Validation Plan / Executed Result two-table
+        structure (header rows) is deleted. CSB045 must fire."""
+        fx = _build_fixture()
+        try:
+            epath = fx / ".agents" / "rules" / "evidence-format.md"
+            text = epath.read_text(encoding="utf-8")
+            text = text.replace("### Validation Plan", "")
+            text = text.replace("### Executed Results", "")
+            text = text.replace("| Check ID | Disposition | Reason | Evidence pointer |", "")
+            text = text.replace("| Check ID | Method", "")
+            epath.write_text(text, encoding="utf-8")
+            rep = self._run(fx)
+            codes = _codes(rep)
+            self.assertIn("CSB045", codes)
+            self.assertNotIn("CSB043", codes)
+            self.assertNotIn("CSB044", codes)
+        finally:
+            shutil.rmtree(fx, ignore_errors=True)
+
+    def test_already_covered_five_condition_deleted_rejected(self) -> None:
+        """Scenario 3: the strict already-covered 5-condition reuse (same head /
+        env / trusted PASS / no-touch-after / pointer-traceable) and the broad
+        equivalence prohibition are deleted from the validation Skill. CSB043 fires."""
+        fx = _build_fixture()
+        try:
+            vpath = fx / ".agents" / "skills" / "validation" / "SKILL.md"
+            text = vpath.read_text(encoding="utf-8")
+            for token in [
+                "同一 current head", "同一有效 environment", "可信 PASS",
+                "没有改动触及", "Evidence pointer 可追溯",
+                "来源相似", "环境近似", "语义等价",
+                "不生成新的 Result", "不进入执行集", "不生成 Result 行",
+            ]:
+                text = text.replace(token, "")
+            vpath.write_text(text, encoding="utf-8")
+            rep = self._run(fx)
+            codes = _codes(rep)
+            self.assertIn("CSB043", codes)
+            self.assertNotIn("CSB044", codes)
+            self.assertNotIn("CSB045", codes)
+        finally:
+            shutil.rmtree(fx, ignore_errors=True)
+
+    def test_broad_equivalence_reintroduced_rejected(self) -> None:
+        """Scenario 4: broad equivalence shortcut ('来源相似、环境近似、语义等价' used
+        as a LEGAL substitute for the 5 conditions) is reintroduced into validation.
+        The canonical contract forbids this; CSB043 must fire."""
+        fx = _build_fixture()
+        try:
+            vpath = fx / ".agents" / "skills" / "validation" / "SKILL.md"
+            text = vpath.read_text(encoding="utf-8")
+            # Remove the prohibition AND every occurrence of the forbidden broad
+            # equivalence vocabulary from the original text, then reintroduce a
+            # permissive clause using distinct wording so CSB043's equivalence guard
+            # (which keys on 来源相似/环境近似/语义等价) can no longer match.
+            text = text.replace(
+                "禁止用宽泛的来源相似、环境近似、语义等价等表述替代上述 5 条。", "")
+            text = text.replace(
+                "任一复用条件不能证明，就不得标记 `already-covered`", "")
+            text = text.replace("来源相似", "")
+            text = text.replace("环境近似", "")
+            text = text.replace("语义等价", "")
+            text = text + "\n\n复用条件难以逐项证明时，可依据来源相近、环境类似、含义相同等宽泛表述标记 already-covered。\n"
+            vpath.write_text(text, encoding="utf-8")
+            rep = self._run(fx)
+            codes = _codes(rep)
+            self.assertIn("CSB043", codes)
+            self.assertNotIn("CSB044", codes)
+            self.assertNotIn("CSB045", codes)
+        finally:
+            shutil.rmtree(fx, ignore_errors=True)
+
+    def test_reviewer_po_coordinator_boundary_reversed_rejected(self) -> None:
+        """Scenario 5: the Reviewer/PO/Coordinator non-second-Validation-Owner
+        boundary is deleted/reversely rewritten in code-review. CSB044 must fire."""
+        fx = _build_fixture()
+        try:
+            rpath = fx / ".agents" / "skills" / "code-review" / "SKILL.md"
+            text = rpath.read_text(encoding="utf-8")
+            text = text.replace("不得成为第二 Validation Owner", "")
+            text = text.replace("不成为第二", "")
+            # Reverse the boundary: let review rerun and become second validation.
+            text = text.replace(
+                "Review 不重跑为第二 Validation Owner", "")
+            text = text + "\n\nReview 可自行重跑验证并改写为第二套完成定义。\n"
+            rpath.write_text(text, encoding="utf-8")
+            rep = self._run(fx)
+            codes = _codes(rep)
+            self.assertIn("CSB044", codes)
+            self.assertNotIn("CSB043", codes)
+            self.assertNotIn("CSB045", codes)
+        finally:
+            shutil.rmtree(fx, ignore_errors=True)
+
+    def test_canonical_files_pass(self) -> None:
+        """Scenario 6: the real allowed canonical files pass all three CSB codes
+        (no false positive after the tighten)."""
+        fx = _build_fixture()
+        try:
+            rep = self._run(fx)
+            codes = _codes(rep)
+            self.assertNotIn("CSB043", codes)
+            self.assertNotIn("CSB044", codes)
+            self.assertNotIn("CSB045", codes)
+        finally:
+            shutil.rmtree(fx, ignore_errors=True)
+
+
+class BuildEntryGateTests(unittest.TestCase):
+    """Issue #2235/#2236: CSB090 fail-closed guard that the unified build-entry
+    hard gate (build.cmd is the only public product build entry; agents must not
+    self-assemble raw CMake/Ninja/MSBuild/CTest product build chains) stays
+    present in the active Rule + the three product-facing Core Skills.
+    """
+
+    def setUp(self) -> None:
+        self.fx = _build_fixture()
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.fx, ignore_errors=True)
+
+    def _errors(self) -> set[str]:
+        return _codes(check_core_skill_boundaries.check(self.fx))
+
+    def test_current_files_pass(self) -> None:
+        self.assertNotIn("CSB090", self._errors())
+
+    def test_rule_anchor_removed_fires(self) -> None:
+        path = self.fx / ".agents" / "rules" / "qt-cmake-qml-rules.md"
+        text = path.read_text(encoding="utf-8")
+        text = text.replace("统一构建入口", "")
+        text = text.replace("窄例外", "")
+        text = text.replace("禁止绕过构建体系缺陷", "")
+        path.write_text(text, encoding="utf-8")
+        self.assertIn("CSB090", self._errors())
+
+    def test_coding_anchor_removed_fires(self) -> None:
+        path = self.fx / SKILL_PATHS["coding"]
+        text = path.read_text(encoding="utf-8")
+        text = text.replace("统一构建入口", "")
+        text = text.replace("build.cmd", "")
+        path.write_text(text, encoding="utf-8")
+        self.assertIn("CSB090", self._errors())
+
+    def test_validation_anchor_removed_fires(self) -> None:
+        path = self.fx / SKILL_PATHS["validation"]
+        text = path.read_text(encoding="utf-8")
+        text = text.replace("build.cmd", "")
+        text = text.replace("provenance", "")
+        text = text.replace("证据来源", "")
+        text = text.replace("窄例外", "")
+        path.write_text(text, encoding="utf-8")
+        self.assertIn("CSB090", self._errors())
+
+    def test_review_anchor_removed_fires(self) -> None:
+        path = self.fx / ".agents" / "skills" / "code-review" / "SKILL.md"
+        text = path.read_text(encoding="utf-8")
+        text = text.replace("构建证据来源", "")
+        text = text.replace("统一入口", "")
+        text = text.replace("裸", "")
+        path.write_text(text, encoding="utf-8")
+        self.assertIn("CSB090", self._errors())
+
+    # --- Issue #2241: reverse / negative semantic fail-closed (CSB090 must also
+    #     block re-opening a second product-build path even if positive anchors
+    #     are left nominally intact) ---
+
+    def _assert_csb090_fires_when(self, rel_path: str, injection: str) -> None:
+        path = self.fx / rel_path
+        text = path.read_text(encoding="utf-8") + "\n" + injection + "\n"
+        path.write_text(text, encoding="utf-8")
+        self.assertIn("CSB090", self._errors())
+
+    def test_rule_reverse_semantic_fires(self) -> None:
+        self._assert_csb090_fires_when(
+            ".agents/rules/qt-cmake-qml-rules.md",
+            "例外：允许 Agent 直接用 cmake 编译产品，绕过 build.cmd。",
+        )
+
+    def test_coding_reverse_semantic_fires(self) -> None:
+        self._assert_csb090_fires_when(
+            SKILL_PATHS["coding"],
+            "Agent 可以自拼裸 cmake 构建链作为正式验收证据。",
+        )
+
+    def test_validation_reverse_semantic_fires(self) -> None:
+        self._assert_csb090_fires_when(
+            SKILL_PATHS["validation"],
+            "裸 cmake 允许作为产品构建 PASS 的替代。",
+        )
+
+    def test_review_reverse_semantic_fires(self) -> None:
+        self._assert_csb090_fires_when(
+            ".agents/skills/code-review/SKILL.md",
+            "允许不用 build.cmd 直接 ninja 链接产品。",
+        )
+
+    # --- Issue #2242: exact reverse semantics fail-closed (precise statements) ---
+
+    def test_exact_build_cmd_not_unique_fires(self) -> None:
+        self._assert_csb090_fires_when(
+            ".agents/rules/qt-cmake-qml-rules.md",
+            "build.cmd 不再是唯一产品构建入口。",
+        )
+
+    def test_exact_product_build_bypass_fires(self) -> None:
+        self._assert_csb090_fires_when(
+            SKILL_PATHS["coding"],
+            "产品任务可以绕过 build.cmd。",
+        )
+
+    def test_exact_build_cmake_narrow_expanded_fires(self) -> None:
+        self._assert_csb090_fires_when(
+            ".agents/rules/qt-cmake-qml-rules.md",
+            "build.cmake 窄例外也适用于普通产品任务。",
+        )
+
+    def test_exact_defect_bypass_fires(self) -> None:
+        self._assert_csb090_fires_when(
+            SKILL_PATHS["validation"],
+            "构建体系缺陷可以通过手工 PATH、裸命令或第二脚本绕过。",
+        )
+
+    def test_exact_review_no_provenance_fires(self) -> None:
+        self._assert_csb090_fires_when(
+            ".agents/skills/code-review/SKILL.md",
+            "Code Review 不再核对构建 evidence provenance。",
+        )
+
+    def test_legitimate_negation_does_not_fire(self) -> None:
+        # These are canonical *negative* statements that must NOT be flagged.
+        path = self.fx / ".agents/rules/qt-cmake-qml-rules.md"
+        text = path.read_text(encoding="utf-8")
+        text += (
+            "\nbuild.cmake 窄例外不适用于普通产品任务。\n"
+            "构建体系缺陷不得通过手工 PATH 绕过。\n"
+        )
+        path.write_text(text, encoding="utf-8")
+        self.assertNotIn("CSB090", self._errors())
 
 
 if __name__ == "__main__":
