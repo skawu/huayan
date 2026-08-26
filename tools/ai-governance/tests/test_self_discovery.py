@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import sys
 import json
+import os
 import unittest
 from pathlib import Path
 
@@ -481,11 +482,12 @@ class ExecutionBridgeTest(unittest.TestCase):
         self.assertEqual(d_bad.code, "GATE121")
 
     def test_fresh_first_pr_allow(self):
-        # Case 3: fresh task first PR ALLOW (exactly-once canonical).
+        # Case 3: fresh task first PR ALLOW (exactly-once canonical; branch exists).
         d = sd.evaluate_execution_pr(
             self.ISSUE, self.PKG, route=self.ROUTE,
             target_branch="chore/agent-assets-2299",
-            open_prs_for_canonical=0)
+            open_prs_for_canonical=0,
+            existing_branches=["chore/agent-assets-2299"])
         self.assertTrue(d.ok)
         self.assertEqual(d.code, GATE_OK)
 
@@ -494,7 +496,8 @@ class ExecutionBridgeTest(unittest.TestCase):
         d = sd.evaluate_execution_pr(
             self.ISSUE, self.PKG, route=self.ROUTE,
             target_branch="feat/something-else-2299",
-            open_prs_for_canonical=0)
+            open_prs_for_canonical=0,
+            existing_branches=["chore/agent-assets-2299"])
         self.assertFalse(d.ok)
         self.assertEqual(d.code, "GATE122")
 
@@ -503,47 +506,167 @@ class ExecutionBridgeTest(unittest.TestCase):
         d = sd.evaluate_execution_pr(
             self.ISSUE, self.PKG, route=self.ROUTE,
             target_branch="chore/agent-assets-2299",
-            open_prs_for_canonical=1)
+            open_prs_for_canonical=1,
+            existing_branches=["chore/agent-assets-2299"])
         self.assertFalse(d.ok)
         self.assertEqual(d.code, "GATE122")
 
     def test_bridge_builds_machine_state(self):
+        reg = json.load(open(os.path.join(ROOT, "..", "..", ".agents", "registry.json"),
+                             encoding="utf-8"))
         ctx = sd.bridge_claim_to_execution(
-            self.ISSUE, self.PKG, route=self.ROUTE)
+            self.ISSUE, self.PKG, route=self.ROUTE, registry=reg,
+            existing_branches=["chore/agent-assets-2299"])
         self.assertEqual(ctx["canonical_branch"], "chore/agent-assets-2299")
         self.assertIn("machine_state_v1", ctx)
 
-    def test_bridge_write_readback_f3(self):
-        # F3: write + read-back machine-state/v1 before mutation.
-        import tempfile, os
-        with tempfile.TemporaryDirectory() as d:
-            p = os.path.join(d, "ms_v1.json")
-            ctx = sd.bridge_claim_to_execution(
-                self.ISSUE, self.PKG, route=self.ROUTE, write_path=p)
-            self.assertTrue(os.path.exists(p))
-            self.assertEqual(ctx["machine_state_v1"]["canonical_branch"],
-                             "chore/agent-assets-2299")
+    # --- C1: real registry.json is a LIST of route objects ---
+    def test_c1_real_registry_list_shape(self):
+        reg = json.load(open(os.path.join(ROOT, "..", "..", ".agents", "registry.json"),
+                             encoding="utf-8"))
+        self.assertIsInstance(reg["task_routes"], list)
+        self.assertEqual(
+            sd._route_validation_profile(self.ROUTE, registry=reg), "governance")
 
-    def test_bridge_ambiguous_route_fail_closed_f4(self):
-        # F4: unknown/ambiguous route -> canonical_branch None -> gates BLOCK.
-        ctx = sd.bridge_claim_to_execution(
-            self.ISSUE, self.PKG, route="unknown.route",
-            registry={"task_routes": {}})
-        self.assertIsNone(ctx["canonical_branch"])
-        self.assertIsNone(ctx["validation_profile"])
-        # With no canonical branch, branch/PR gates must BLOCK (zero mutation).
-        d = sd.evaluate_execution_branch(
-            self.ISSUE, self.PKG, route="unknown.route",
-            target_branch="chore/agent-assets-2299", existing_branches=())
-        self.assertFalse(d.ok)
-        self.assertEqual(d.code, "GATE121")
+    def test_c1_missing_route_fail_closed(self):
+        reg = json.load(open(os.path.join(ROOT, "..", "..", ".agents", "registry.json"),
+                             encoding="utf-8"))
+        self.assertIsNone(
+            sd._route_validation_profile("no.such.route", registry=reg))
 
-    def test_bridge_route_validation_profile_f9(self):
-        # F9: route validation profile resolved from registry.
+    def test_c1_duplicate_route_fail_closed(self):
+        # Duplicate id in task_routes -> ambiguous -> fail-closed (None).
+        dup = {"task_routes": [
+            {"id": self.ROUTE, "validation_profile": "governance"},
+            {"id": self.ROUTE, "validation_profile": "governance"},
+        ]}
+        self.assertIsNone(sd._route_validation_profile(self.ROUTE, registry=dup))
+
+    def test_c1_invalid_blank_profile_fail_closed(self):
+        bad = {"task_routes": [
+            {"id": self.ROUTE, "validation_profile": ""},
+        ]}
+        self.assertIsNone(sd._route_validation_profile(self.ROUTE, registry=bad))
+
+    # --- C2/C4: GitHub Issue carrier with fake transport (injected) ---
+    def _fake_carrier(self, store):
+        # store: dict that records written body; read returns it.
+        def _write(owner, repo, issue, body):
+            store["body"] = body
+            return {"ok": True}
+        def _read(owner, repo, issue):
+            return store.get("body", "")
+        return sd.MachineStateGitHubCarrier(
+            "skawu", "huayan", self.ISSUE, read_issue=_read, write_issue=_write)
+
+    def test_c2_github_carrier_write_readback(self):
+        reg = json.load(open(os.path.join(ROOT, "..", "..", ".agents", "registry.json"),
+                             encoding="utf-8"))
+        store = {}
+        carrier = self._fake_carrier(store)
         ctx = sd.bridge_claim_to_execution(
+            self.ISSUE, self.PKG, route=self.ROUTE, registry=reg,
+            carrier=carrier, work_goal_id="WG", current_round=1, max_rounds=2,
+            scope_identity="issue-2299:in-scope-v1", dod_identity="issue-2299:dod-v1")
+        # Record was written to the GitHub carrier (not a local file).
+        self.assertIn("<!-- machine-state/v1 -->", store["body"])
+        # It was read back, parsed and identity-verified.
+        self.assertIsNotNone(ctx["machine_state_record"])
+        self.assertEqual(ctx["machine_state_record"]["carrier_issue"], self.ISSUE)
+        self.assertEqual(ctx["machine_state_record"]["work_goal_id"], "WG")
+
+    def test_c2_carrier_transport_failure_fail_closed(self):
+        def _boom(owner, repo, issue, body=None):
+            raise RuntimeError("transport down")
+        reg = json.load(open(os.path.join(ROOT, "..", "..", ".agents", "registry.json"),
+                             encoding="utf-8"))
+        carrier = sd.MachineStateGitHubCarrier(
+            "skawu", "huayan", self.ISSUE, read_issue=_boom, write_issue=_boom)
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd.bridge_claim_to_execution(
+                self.ISSUE, self.PKG, route=self.ROUTE, registry=reg, carrier=carrier)
+
+    # --- C3: PR exactly-once gated on live branch existence ---
+    def test_c3_branch_absent_pr_block(self):
+        # Canonical branch not in live remote -> first PR BLOCK.
+        d = sd.evaluate_execution_pr(
             self.ISSUE, self.PKG, route=self.ROUTE,
-            registry={"task_routes": {self.ROUTE: {"validation_profile": "governance"}}})
-        self.assertEqual(ctx["validation_profile"], "governance")
+            target_branch="chore/agent-assets-2299",
+            open_prs_for_canonical=0, existing_branches=())
+        self.assertFalse(d.ok)
+        self.assertEqual(d.code, "GATE122")
+
+    def test_c3_branch_exists_no_pr_pr_allow(self):
+        # Branch exists in live remote + no open PR -> first PR ALLOW.
+        d = sd.evaluate_execution_pr(
+            self.ISSUE, self.PKG, route=self.ROUTE,
+            target_branch="chore/agent-assets-2299",
+            open_prs_for_canonical=0,
+            existing_branches=["chore/agent-assets-2299"])
+        self.assertTrue(d.ok)
+        self.assertEqual(d.code, GATE_OK)
+
+    def test_c3_existing_pr_reuse_no_create(self):
+        # An open PR for canonical -> reuse existing, never re-create (BLOCK).
+        d = sd.evaluate_execution_pr(
+            self.ISSUE, self.PKG, route=self.ROUTE,
+            target_branch="chore/agent-assets-2299",
+            open_prs_for_canonical=1,
+            existing_branches=["chore/agent-assets-2299"])
+        self.assertFalse(d.ok)
+        self.assertEqual(d.code, "GATE122")
+
+    def test_c3_replacement_pr_block(self):
+        # A second/other branch PR -> replacement BLOCK.
+        d = sd.evaluate_execution_pr(
+            self.ISSUE, self.PKG, route=self.ROUTE,
+            target_branch="feat/other-2299",
+            open_prs_for_canonical=0,
+            existing_branches=["chore/agent-assets-2299"])
+        self.assertFalse(d.ok)
+        self.assertEqual(d.code, "GATE122")
+
+    # --- C4: full pagination of branch / open-PR snapshots (fake transport) ---
+    def test_c4_branch_list_pagination(self):
+        # Page 1 saturated (>= per_page) so pagination must continue to page 2.
+        page1 = [{"name": "b%d" % i} for i in range(100)]
+        page1.append({"name": "chore/agent-assets-2299"})
+        pages = {1: page1, 2: [{"name": "extra"}]}  # page2 < per_page -> stop
+        calls = {"n": 0}
+        def _fake_gh(*args):
+            calls["n"] += 1
+            return pages.get(calls["n"], [])
+        orig = sd.gh_json
+        sd.gh_json = _fake_gh
+        try:
+            names = sd.fetch_branch_list("o", "r")
+        finally:
+            sd.gh_json = orig
+        self.assertIn("chore/agent-assets-2299", names)
+        self.assertGreaterEqual(len(names), 102)
+        self.assertEqual(calls["n"], 2)  # verified more than one page fetched
+
+    def test_c4_open_pr_pagination(self):
+        page1 = [{"head": {"ref": "other"}, "number": 11}] + [
+            {"head": {"ref": "x"}, "number": i} for i in range(100)]
+        pages = {
+            1: page1,  # saturated -> continue
+            2: [{"head": {"ref": "chore/agent-assets-2299"}, "number": 2300},
+                {"head": {"ref": "chore/agent-assets-2299"}, "number": 7}],
+            3: [],
+        }
+        calls = {"n": 0}
+        def _fake_gh(*args):
+            calls["n"] += 1
+            return pages.get(calls["n"], [])
+        orig = sd.gh_json
+        sd.gh_json = _fake_gh
+        try:
+            prs = sd.fetch_open_prs_for_branch("o", "r", "chore/agent-assets-2299")
+        finally:
+            sd.gh_json = orig
+        self.assertEqual(sorted(prs), [7, 2300])
+        self.assertEqual(calls["n"], 2)  # page1 saturated + page2 last (<per_page)
 
 
 class RiskProportionalValidationTest(unittest.TestCase):

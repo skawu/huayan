@@ -160,6 +160,9 @@ class WorkState:
     # (replacement) PR so only the first PR is ever ALLOWed.
     existing_branches: tuple[str, ...] = ()
     open_prs_for_canonical: int = 0
+    # #2299 C3: whether the canonical branch already exists in live remote branch
+    # facts. A fresh first PR must NOT be ALLOWed before the branch exists.
+    canonical_branch_exists: bool = False
     # F3: set True only when the resolver verified a canonical causality
     # evidence pointer for a proposed new blocker in Issue/PR comments.
     blocker_causality_verified: bool = False
@@ -201,6 +204,7 @@ class WorkState:
             "canonical_branch": self.canonical_branch,
             "existing_branches": list(self.existing_branches),
             "open_prs_for_canonical": self.open_prs_for_canonical,
+            "canonical_branch_exists": self.canonical_branch_exists,
             "blocker_causality_verified": self.blocker_causality_verified,
             "blocker_causality_pointer": self.blocker_causality_pointer,
             "source_errors": list(self.source_errors),
@@ -1033,12 +1037,22 @@ def evaluate_create_pr(ws: WorkState, req: ActionRequest) -> GateDecision:
                             evidence={"pr": ws.active_pr, "active_branch": ws.active_branch})
     # Fresh task (no active branch yet): the first PR for the canonical branch is
     # ALLOWed exactly once. A second PR (open_prs_for_canonical > 0) is a
-    # replacement and BLOCKs (GATE122). No canonical branch => fail-closed.
+    # replacement and BLOCKs (GATE122). No canonical branch => fail-closed. The
+    # canonical branch MUST already exist in live remote branch facts (C3): a PR
+    # cannot be opened before its branch is created (branch absent => BLOCK).
     if ws.canonical_branch is None:
         return GateDecision(
             ok=False, code=GATE122,
             reason="fresh task has no canonical branch; cannot authorize PR creation (fail-closed)",
             evidence={"canonical_branch": None},
+        )
+    if not ws.canonical_branch_exists:
+        return GateDecision(
+            ok=False, code=GATE122,
+            reason="canonical branch does not exist in live remote facts; "
+                   "first PR BLOCK until branch is created (C3)",
+            evidence={"canonical_branch": ws.canonical_branch,
+                      "canonical_branch_exists": ws.canonical_branch_exists},
         )
     if req.target_branch != ws.canonical_branch:
         return GateDecision(

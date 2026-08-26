@@ -38,6 +38,7 @@ import re
 import subprocess
 import sys
 import uuid
+import dataclasses
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -48,8 +49,10 @@ import check_execution_contract as ec   # noqa: E402  (Ready Queue resolver #227
 import check_claim_arbitration as cc    # noqa: E402  (Claim/Lease core #2276)
 from agent_governance.runtime_gate import (  # noqa: E402  (#2299 Runtime Action Gate)
     ActionRequest, ACTION_CREATE_BRANCH, ACTION_CREATE_PR,
+    ACTION_DISPATCH_ROUND, ACTION_SCOPE_MUTATION, ACTION_SWITCH_WORK,
     evaluate_create_branch, evaluate_create_pr, WorkState, ConvergenceState,
-    GateDecision,
+    GateDecision, MachineStateRecord, serialize_machine_state_record,
+    verify_machine_state_authority, MACHINE_STATE_SCHEMA_VERSION,
 )
 
 # Explicit Task Mode / Self-discovery Mode / intake-only.
@@ -265,49 +268,75 @@ def fetch_pr_facts(owner, repo, numbers):
     return facts
 
 
-def fetch_branch_list(owner, repo):
-    """Fetch the full branch list for the repo (fail-closed).
+def fetch_branch_list(owner, repo, per_page=100):
+    """Fetch the COMPLETE branch list for the repo (fail-closed, paginated, C4).
 
-    Returns a list of branch name strings.  Any transport failure raises
-    ``SelfDiscoveryError`` -- an incomplete branch list must never be treated as
-    "no existing branch" (that would let a replacement branch slip through).
+    Full pagination: iterates pages until GitHub returns fewer than ``per_page``
+    results or an empty page -- never only the first page.  Any transport or
+    pagination failure raises ``SelfDiscoveryError`` -- an incomplete branch list
+    must never be treated as "no existing branch" (that would let a replacement
+    branch slip through).
     """
-    try:
-        data = gh_json("repos/%s/%s/branches?per_page=100" % (owner, repo))
-    except Exception as exc:
-        raise SelfDiscoveryError("branch list fetch failed: %s" % exc)
-    if not isinstance(data, list):
-        raise SelfDiscoveryError("branch list returned non-list")
     names = []
-    for item in data:
-        if isinstance(item, dict) and isinstance(item.get("name"), str):
-            names.append(item["name"])
+    page = 1
+    seen_pages = 0
+    while True:
+        try:
+            batch = gh_json("repos/%s/%s/branches?per_page=%d&page=%d"
+                            % (owner, repo, per_page, page))
+        except Exception as exc:
+            raise SelfDiscoveryError(
+                "branch list fetch failed at page %d: %s" % (page, exc))
+        if not isinstance(batch, list):
+            raise SelfDiscoveryError(
+                "branch list returned non-list at page %d" % page)
+        for item in batch:
+            if isinstance(item, dict) and isinstance(item.get("name"), str):
+                names.append(item["name"])
+        seen_pages += 1
+        if len(batch) < per_page:
+            break
+        page += 1
+        if seen_pages > 1000:
+            raise SelfDiscoveryError("branch list pagination exceeded safety cap")
     return names
 
 
-def fetch_open_prs_for_branch(owner, repo, branch):
-    """Fetch open PRs whose HEAD points at ``branch`` (fail-closed).
+def fetch_open_prs_for_branch(owner, repo, branch, per_page=100):
+    """Fetch COMPLETE open PRs whose HEAD points at ``branch`` (fail-closed, C4).
 
-    Returns a list of open PR number ints targeting ``branch``.  Any transport
-    failure raises ``SelfDiscoveryError`` -- an unreadable PR list must never be
-    treated as "no open PR" (that would let a second PR slip through).
+    Full pagination across all open PRs; an open PR targeting ``branch`` is a
+    reuse candidate.  Any transport or pagination failure raises
+    ``SelfDiscoveryError`` -- an unreadable PR list must never be treated as "no
+    open PR" (that would let a second PR slip through).
     """
-    try:
-        data = gh_json("repos/%s/%s/pulls?state=open&per_page=100&base=main"
-                       % (owner, repo))
-    except Exception as exc:
-        raise SelfDiscoveryError("open PR fetch failed: %s" % exc)
-    if not isinstance(data, list):
-        raise SelfDiscoveryError("open PR list returned non-list")
     prs = []
-    for item in data:
-        if not isinstance(item, dict):
-            continue
-        head = item.get("head") or {}
-        if head.get("ref") == branch:
-            num = item.get("number")
-            if isinstance(num, int):
-                prs.append(num)
+    page = 1
+    seen_pages = 0
+    while True:
+        try:
+            batch = gh_json("repos/%s/%s/pulls?state=open&per_page=%d&page=%d&base=main"
+                            % (owner, repo, per_page, page))
+        except Exception as exc:
+            raise SelfDiscoveryError(
+                "open PR fetch failed at page %d: %s" % (page, exc))
+        if not isinstance(batch, list):
+            raise SelfDiscoveryError(
+                "open PR list returned non-list at page %d" % page)
+        for item in batch:
+            if not isinstance(item, dict):
+                continue
+            head = item.get("head") or {}
+            if head.get("ref") == branch:
+                num = item.get("number")
+                if isinstance(num, int):
+                    prs.append(num)
+        seen_pages += 1
+        if len(batch) < per_page:
+            break
+        page += 1
+        if seen_pages > 1000:
+            raise SelfDiscoveryError("open PR pagination exceeded safety cap")
     return prs
 
 
@@ -663,16 +692,23 @@ def evaluate_execution_branch(issue_number, package_id, route=None,
 
 def evaluate_execution_pr(issue_number, package_id, route=None,
                           target_branch=None, active_branch=None,
-                          open_prs_for_canonical=0):
+                          open_prs_for_canonical=0, existing_branches=()):
     """Gate the PR-creation action for a fresh/correction task.
 
     Returns a ``GateDecision`` ALLOWing the fresh first PR exactly-once, or
-    BLOCKing any replacement/duplicate (GATE122).
+    BLOCKing any replacement/duplicate (GATE122).  ``existing_branches`` (live
+    remote facts) drives the C3 gate: a fresh first PR requires the canonical
+    branch to already exist; branch absent => BLOCK.
     """
+    cb = derive_canonical_branch(issue_number, package_id, route)
     ws = build_execution_machine_state(
         issue_number, package_id, route=route, active_branch=active_branch,
+        existing_branches=tuple(existing_branches or ()),
         open_prs_for_canonical=int(open_prs_for_canonical or 0),
     )
+    import dataclasses as _dc
+    ws = _dc.replace(
+        ws, canonical_branch_exists=bool(cb) and (cb in (ws.existing_branches or ())))
     req = ActionRequest(action=ACTION_CREATE_PR, target_branch=target_branch)
     return evaluate_create_pr(ws, req)
 
@@ -713,62 +749,132 @@ def select_rpv_validation(scope_identity, last_validated_head, current_head,
 
 
 def _route_validation_profile(route, registry=None):
-    """Resolve the route's validation profile name from the registry (F9).
+    """Resolve the route's validation profile from the REAL registry.json (C1).
 
-    Returns the profile name (e.g. ``"governance"``) or ``None`` when the route
-    is unknown.  A missing/ambiguous route yields ``None`` so the caller can
-    fail-closed (no authority, zero mutation).
+    ``registry["task_routes"]`` is a *list* of route objects, each keyed by ``id``.
+    The route must match exactly one entry; we return its ``validation_profile``.
+    Missing route, duplicate matches, or an invalid/blank profile all FAIL CLOSED
+    (return ``None``) so the caller strips canonical authority and performs zero
+    branch/PR mutation.  There is NO namespace fallback -- an unverified route is
+    never authorized.
     """
     if not route:
         return None
-    if registry and isinstance(registry, dict):
-        routes = registry.get("task_routes") or {}
-        r = routes.get(route)
-        if isinstance(r, dict):
-            return r.get("validation_profile")
-    # Fallback: derive a coarse profile from the route namespace.
-    if route.startswith("governance"):
-        return "governance"
-    return None
+    if not registry or not isinstance(registry, dict):
+        return None
+    routes = registry.get("task_routes")
+    if not isinstance(routes, list):
+        return None
+    matches = []
+    for item in routes:
+        if not isinstance(item, dict):
+            continue
+        if item.get("id") == route:
+            matches.append(item)
+    if len(matches) != 1:
+        # missing (0) or duplicate (>1) -> fail-closed
+        return None
+    profile = matches[0].get("validation_profile")
+    if not isinstance(profile, str) or not profile:
+        return None
+    return profile
 
 
-def write_readback_machine_state(machine_state, write_path):
-    """F3: persist machine-state/v1, then read it back and re-validate identity.
+class MachineStateGitHubCarrier:
+    """C2: canonical GitHub Issue carrier for machine-state/v1 authority.
 
-    The execution bridge must write the canonical machine-state/v1 and read it
-    back before any branch/PR mutation.  Returns the read-back dict.  Any write
-    or read-back failure raises ``SelfDiscoveryError`` (fail-closed: never
-    proceed to mutation on an unverified state).
+    Writes a #2297-compatible ``MachineStateRecord`` into the selected Issue and
+    reads it back through GitHub, parsing + identity-verifying before any branch/
+    PR progression.  The transport is injectable (``read_issue`` / ``write_issue``)
+    so the production path uses real ``gh`` and tests use a fake adapter.  A
+    ``.codebuddy/**`` or any local transient file is NEVER the canonical authority.
     """
-    try:
-        with open(write_path, "w", encoding="utf-8") as fh:
-            json.dump(machine_state, fh, ensure_ascii=False, indent=2)
-        with open(write_path, "r", encoding="utf-8") as fh:
-            reread = json.load(fh)
-    except Exception as exc:
-        raise SelfDiscoveryError("machine-state/v1 write/read-back failed: %s" % exc)
-    if not isinstance(reread, dict):
-        raise SelfDiscoveryError("machine-state/v1 read-back not a mapping")
-    if reread.get("canonical_branch") != machine_state.get("canonical_branch"):
-        raise SelfDiscoveryError("machine-state/v1 read-back identity mismatch")
-    return reread
+
+    def __init__(self, owner, repo, issue_number, read_issue=None, write_issue=None):
+        self._owner = owner
+        self._repo = repo
+        self._issue = int(issue_number)
+        self._read_issue = read_issue or self._default_read
+        self._write_issue = write_issue or self._default_write
+
+    def _default_read(self, owner, repo, issue):
+        return gh_json("repos/%s/%s/issues/%d" % (owner, repo, int(issue))).get("body", "")
+
+    def _default_write(self, owner, repo, issue, body):
+        return gh_json("repos/%s/%s/issues/%d" % (owner, repo, int(issue)),
+                       method="PATCH", data={"body": body})
+
+    def write_readback(self, rec):
+        """Write the record, GitHub read-back, parse + identity-verify.
+
+        Returns the verified ``MachineStateRecord``.  Any transport failure,
+        parse failure (GATE146), or identity mismatch raises ``SelfDiscoveryError``
+        (fail-closed -- never progress to mutation on an unverified state).
+        """
+        block = serialize_machine_state_record(rec)
+        try:
+            self._write_issue(self._owner, self._repo, self._issue, block)
+            body = self._read_issue(self._owner, self._repo, self._issue)
+        except Exception as exc:
+            raise SelfDiscoveryError(
+                "machine-state/v1 GitHub carrier transport failed: %s" % exc)
+        try:
+            verified = verify_machine_state_authority(
+                body, expect_work_goal_id=rec.work_goal_id)
+        except Exception as exc:
+            raise SelfDiscoveryError(
+                "machine-state/v1 GitHub read-back/parse/verify failed: %s" % exc)
+        if verified.carrier_issue != self._issue:
+            raise SelfDiscoveryError(
+                "machine-state/v1 carrier_issue identity mismatch")
+        return verified
+
+
+def build_machine_state_record(issue_number, work_goal_id, route, canonical_branch,
+                               head_sha, current_round, max_rounds,
+                               scope_identity=None, dod_identity=None,
+                               active_branch=None, active_pr=None):
+    """Build the #2297-compatible canonical ``MachineStateRecord`` (C2)."""
+    return MachineStateRecord(
+        schema_version=MACHINE_STATE_SCHEMA_VERSION,
+        work_goal_id=work_goal_id,
+        carrier_issue=int(issue_number),
+        route=route,
+        status="active",
+        current_round=int(current_round),
+        max_rounds=int(max_rounds),
+        active_branch=active_branch or canonical_branch,
+        active_pr=active_pr,
+        head_sha=head_sha,
+        scope_identity=scope_identity,
+        dod_identity=dod_identity,
+        convergence_decision=None,
+        allowed_actions=frozenset((ACTION_DISPATCH_ROUND, ACTION_SCOPE_MUTATION)),
+        forbidden_actions=frozenset((ACTION_SWITCH_WORK, ACTION_CREATE_BRANCH,
+                                     ACTION_CREATE_PR)),
+    )
 
 
 def bridge_claim_to_execution(issue_number, package_id, route=None,
                               active_branch=None, active_pr=None,
                               existing_branches=(), open_prs_for_canonical=0,
-                              head_sha=None, registry=None, write_path=None):
+                              head_sha=None, registry=None,
+                              carrier=None, work_goal_id=None,
+                              current_round=1, max_rounds=2,
+                              scope_identity=None, dod_identity=None):
     """Wire a confirmed Claim winner into the execution boundary (F1/F2).
 
-    Builds the canonical machine-state/v1 from the confirmed claim + selected
-    Issue/registry route + live GitHub branch/PR facts, derives the canonical
-    branch, and returns the gate-ready execution context.  When ``write_path``
-    is provided, the state is written and read back (F3) before being returned.
+    Builds the #2297-compatible canonical ``MachineStateRecord`` from the
+    confirmed claim + selected Issue/registry route + live GitHub branch/PR facts,
+    then writes it to the canonical GitHub Issue carrier and reads it back +
+    parses + identity-verifies (C2) before returning.  The verified record is the
+    ONLY canonical authority -- no local file is used.
 
     Fail-closed (F4): an unknown/ambiguous route (no validation profile) yields
     ``canonical_branch=None`` so downstream gates BLOCK -- zero branch/PR mutation.
     """
     profile = _route_validation_profile(route, registry=registry)
+    canonical_branch = derive_canonical_branch(issue_number, package_id, route)
     ws = build_execution_machine_state(
         issue_number, package_id, route=route,
         active_branch=active_branch, active_pr=active_pr,
@@ -776,19 +882,34 @@ def bridge_claim_to_execution(issue_number, package_id, route=None,
         open_prs_for_canonical=int(open_prs_for_canonical or 0),
         head_sha=head_sha,
     )
-    if profile is None:
-        # Ambiguous route/Scope/DoD -> strip canonical authority so gates BLOCK.
-        import dataclasses as _dc
-        ws = _dc.replace(ws, canonical_branch=None)
+    # F4: ambiguous route/Scope/DoD -> strip canonical authority so gates BLOCK
+    # (zero branch/PR mutation).  The canonical branch name is still computed
+    # below for the record, but the gate authority carries None.
+    gate_canonical = canonical_branch if profile is not None else None
+    ws = dataclasses.replace(ws, canonical_branch=gate_canonical)
+    # C3: feed live "canonical branch exists" fact into the fresh PR gate.
+    canonical_exists = bool(gate_canonical) and (gate_canonical in (ws.existing_branches or ()))
+    ws = dataclasses.replace(ws, canonical_branch_exists=canonical_exists)
     ctx = {
         "canonical_branch": ws.canonical_branch,
+        "canonical_branch_exists": canonical_exists,
         "validation_profile": profile,
         "work_state": ws,
+        "machine_state_record": None,
         "machine_state_v1": ws.as_dict(),
     }
-    if write_path:
-        ctx["machine_state_v1"] = write_readback_machine_state(
-            ws.as_dict(), write_path)
+    # C2: only when authority is established (valid route) do we write the
+    # canonical machine-state/v1 record to the GitHub Issue carrier and read it
+    # back + parse + identity-verify.  Ambiguous route -> no carrier write.
+    if carrier is not None and profile is not None:
+        rec = build_machine_state_record(
+            issue_number, work_goal_id or package_id, route, canonical_branch,
+            head_sha, current_round, max_rounds,
+            scope_identity=scope_identity, dod_identity=dod_identity,
+            active_branch=canonical_branch, active_pr=active_pr)
+        verified = carrier.write_readback(rec)
+        ctx["machine_state_record"] = verified.as_dict()
+        ctx["machine_state_v1"]["machine_state_record_issue"] = int(issue_number)
     return ctx
 
 
@@ -871,34 +992,41 @@ def main(argv=None):
     except SelfDiscoveryError as exc:
         print("FAIL-CLOSED: branch facts unavailable (%s); no branch/PR mutation" % exc)
         return 1
-    open_prs = fetch_open_prs_for_branch(args.owner, args.repo, canonical_branch)
+    try:
+        open_prs = fetch_open_prs_for_branch(args.owner, args.repo, canonical_branch)
+    except SelfDiscoveryError as exc:
+        print("FAIL-CLOSED: open PR facts unavailable (%s); no branch/PR mutation" % exc)
+        return 1
     has_canonical_branch = canonical_branch in existing_branches
     has_open_pr = len(open_prs) > 0
 
-    # F3: write + read-back machine-state/v1 before any mutation.
-    import os as _os
-    _ms_dir = ".codebuddy/execution"
-    try:
-        _os.makedirs(_ms_dir, exist_ok=True)
-    except Exception:
-        pass
-    _ms_path = _os.path.join(_ms_dir, "machine_state_v1_%d.json" % int(nxt["issue"]))
+    # C2: canonical GitHub Issue carrier -- write machine-state/v1 record to the
+    # selected Issue and GitHub read-back + parse + identity-verify before any
+    # branch/PR progression.  No .codebuddy/** local file is ever the authority.
+    carrier = MachineStateGitHubCarrier(args.owner, args.repo, nxt["issue"])
     try:
         ctx = bridge_claim_to_execution(
             nxt["issue"], nxt["package_id"], route=route,
             existing_branches=existing_branches,
             open_prs_for_canonical=len(open_prs),
+            head_sha=actual_main,
             registry=registry,
-            write_path=_ms_path,
+            carrier=carrier,
+            work_goal_id="AI-L4-AUTONOMOUS-EXECUTION-BRIDGE-02",
+            current_round=1, max_rounds=2,
+            scope_identity="issue-%d:in-scope-v1" % nxt["issue"],
+            dod_identity="issue-%d:dod-v1" % nxt["issue"],
         )
     except SelfDiscoveryError as exc:
-        print("FAIL-CLOSED: machine-state/v1 write/read-back failed (%s); "
+        print("FAIL-CLOSED: machine-state/v1 GitHub carrier failed (%s); "
               "no branch/PR mutation" % exc)
         return 1
-    print("execution authority: canonical_branch=%s validation_profile=%s"
-          % (ctx["canonical_branch"], ctx["validation_profile"]))
+    print("execution authority: canonical_branch=%s canonical_branch_exists=%s "
+          "validation_profile=%s"
+          % (ctx["canonical_branch"], ctx["canonical_branch_exists"],
+             ctx["validation_profile"]))
 
-    # F5/F6: first branch ALLOWed exactly-once; replacement/second BLOCK.
+    # F5/F6/C3: first branch ALLOWed exactly-once; replacement/second BLOCK.
     branch_decision = evaluate_execution_branch(
         nxt["issue"], nxt["package_id"], route=route,
         target_branch=canonical_branch, existing_branches=existing_branches)
@@ -907,8 +1035,9 @@ def main(argv=None):
     else:
         print("BRANCH GATE ALLOW: fresh first branch %s (exactly-once)" % canonical_branch)
 
-    # F6/F7/F8: first PR only when canonical branch exists AND no open PR;
-    # an existing open PR must be reused (never re-created); replacement/second BLOCK.
+    # C3/F6/F7/F8: first PR only when canonical branch EXISTS in live remote AND
+    # no open PR; an existing open PR must be REUSED (never re-created);
+    # replacement/second PR BLOCK.  Branch absent => BLOCK.
     if has_open_pr:
         print("PR GATE: open PR(s) %s exist for %s -> REUSE existing PR; no create"
               % (open_prs, canonical_branch))
@@ -922,7 +1051,7 @@ def main(argv=None):
         if not pr_decision.ok:
             print("PR GATE BLOCK: %s -- %s" % (pr_decision.code, pr_decision.reason))
         else:
-            print("PR GATE ALLOW: fresh first PR for %s (exactly-once)"
+            print("PR GATE ALLOW: fresh first PR for %s (exactly-once, branch exists)"
                   % canonical_branch)
 
     # F9/F10: Risk-Proportional Validation via route validation profile +
