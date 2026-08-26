@@ -396,13 +396,39 @@ class CollectDependencyNumbersTest(unittest.TestCase):
         self.assertEqual(i_set, {123, 124})
         self.assertEqual(p_set, {456})
 
-    def test_contract_error_fail_closed(self):
-        # Issue whose body lacks a huayan_execution block -> parse_execution_block
-        # raises ContractError, which the adapter must surface as
-        # SelfDiscoveryError (never silently skip the declared dependency).
-        bad = {"number": 1, "state": "open", "body": "no execution block here"}
+    def test_plain_open_issue_ignored(self):
+        # #2305: an ordinary Open Issue WITHOUT a huayan_execution marker is NOT an
+        # execution package -- it must be IGNORED for dependency collection (never
+        # DoS the Ready Queue), not raise.
+        plain = {"number": 1, "state": "open", "body": "no execution block here"}
+        i_set, p_set = sd._collect_dependency_numbers([plain])
+        self.assertEqual(i_set, set())
+        self.assertEqual(p_set, set())
+
+    def test_mixed_issues_collect_valid_only(self):
+        # #2305: a valid execution package's dependencies are collected even when
+        # ordinary Open Issues (no marker) coexist; the ordinary Issues are ignored.
+        plain1 = {"number": 1, "state": "open", "body": "ordinary issue, no block"}
+        plain2 = {"number": 2, "state": "open", "body": ""}
+        valid = make_issue(3, make_block(
+            dependencies={"issues": ["123", 124], "prs": ["456"]}))
+        i_set, p_set = sd._collect_dependency_numbers([plain1, valid, plain2])
+        self.assertEqual(i_set, {123, 124})
+        self.assertEqual(p_set, {456})
+
+    def test_malformed_marker_fail_closed(self):
+        # #2305: an Issue that DOES carry a huayan_execution marker but is malformed
+        # is fail-closed -- never silently skip a declared dependency, even though
+        # plain Open Issues without a marker are ignored.
+        import json
+        malformed = {"number": 9, "state": "open",
+                     "body": json.dumps({"huayan_execution": {
+                         "schema_version": 1,
+                         "kind": "execution-package",
+                         "package_id": "EP-MALFORMED",
+                         "dependencies": {"issues": ["not-an-int"], "prs": []}}})}
         with self.assertRaises(sd.SelfDiscoveryError):
-            sd._collect_dependency_numbers([bad])
+            sd._collect_dependency_numbers([malformed])
 
     def test_bool_rejected(self):
         issues = [make_issue(1, make_block(dependencies={"issues": [True], "prs": []}))]
@@ -426,6 +452,94 @@ class CollectDependencyNumbersTest(unittest.TestCase):
         b = make_issue(2, make_block(dependencies={"issues": [], "prs": [7]}))
         with self.assertRaises(sd.SelfDiscoveryError):
             sd._collect_dependency_numbers([a, b])
+
+
+# ---------------------------------------------------------------------------
+# #2305 V3-FINAL: actual mutation boundary FRESH gate (exactly-once).  The branch/
+# PR create gates must re-fetch live GitHub facts + re-read the machine-state/v1
+# immediately before mutation -- never reuse the entry snapshot as authority.
+# ---------------------------------------------------------------------------
+class FreshMutationGateTest(unittest.TestCase):
+    ISSUE = 2305
+    ROUTE = "governance.agent-assets"
+    PKG = "V3-FINAL-2305"
+    WG = "AI-V3-FINAL-MAIN-MUTATION-ONCE-01"
+    BRANCH = "chore/agent-assets-2305"
+    MAIN = "bea0612452058384d1127d5bcc848043b84b2175"
+
+    def _machine_body(self):
+        """An Issue body carrying a valid canonical machine-state/v1 record."""
+        import json as _json
+        rec = sd.build_machine_state_record(
+            self.ISSUE, self.WG, self.ROUTE, self.BRANCH, self.MAIN,
+            1, 1, scope_identity="issue-%d:in-scope-v1" % self.ISSUE,
+            dod_identity="issue-%d:dod-v1" % self.ISSUE)
+        block = sd.serialize_machine_state_record(rec)
+        # Wrap into an issue-shaped body (huayan_execution + machine-state).
+        ms = _json.loads(block.split("```json\n", 1)[1].rsplit("\n```", 1)[0])
+        return _json.dumps({"huayan_execution": {
+            "schema_version": 1, "kind": "execution-package",
+            "package_id": self.PKG, "state": "ready", "priority": "P0",
+            "queue_order": 0, "executor_profile": "local-senior-dev",
+            "route": self.ROUTE, "work_goal_id": self.WG,
+            "dependencies": {"issues": [], "prs": []}}}) + "\n\n" + block + "\n"
+
+    def _patch(self, branch_list, open_prs):
+        from unittest import mock
+        p1 = mock.patch.object(sd, "fetch_branch_list", return_value=branch_list)
+        p2 = mock.patch.object(
+            sd, "fetch_open_prs_for_branch", return_value=open_prs)
+        p3 = mock.patch.object(sd, "gh_json",
+                               return_value={"body": self._machine_body()})
+        p1.start(); p2.start(); p3.start()
+        self.addCleanup(p1.stop); self.addCleanup(p2.stop); self.addCleanup(p3.stop)
+
+    def test_fresh_branch_allow_when_absent(self):
+        # Branch absent in FRESH facts -> first branch ALLOW (exactly-once).
+        self._patch(branch_list=(), open_prs=())
+        res = sd.fresh_mutation_gate("o", "r", self.ISSUE, self.WG, self.ROUTE,
+                                     self.BRANCH, sd.ACTION_CREATE_BRANCH,
+                                     target_branch=self.BRANCH)
+        self.assertTrue(res["decision"].ok)
+        self.assertEqual(res["decision"].code, GATE_OK)
+
+    def test_fresh_branch_block_when_exists(self):
+        # Branch appeared in FRESH facts (even if entry snapshot was empty) ->
+        # replacement BLOCK, never a second create.
+        self._patch(branch_list=(self.BRANCH,), open_prs=())
+        res = sd.fresh_mutation_gate("o", "r", self.ISSUE, self.WG, self.ROUTE,
+                                     self.BRANCH, sd.ACTION_CREATE_BRANCH,
+                                     target_branch=self.BRANCH)
+        self.assertFalse(res["decision"].ok)
+        self.assertIn("GATE", res["decision"].code)
+
+    def test_fresh_pr_allow_when_branch_exists_no_open_pr(self):
+        self._patch(branch_list=(self.BRANCH,), open_prs=())
+        res = sd.fresh_mutation_gate("o", "r", self.ISSUE, self.WG, self.ROUTE,
+                                     self.BRANCH, sd.ACTION_CREATE_PR,
+                                     target_branch=self.BRANCH)
+        self.assertTrue(res["decision"].ok)
+        self.assertEqual(res["decision"].code, GATE_OK)
+
+    def test_fresh_pr_reuse_when_open_pr_exists(self):
+        # An open PR already exists in FRESH facts -> REUSE, never re-create.
+        self._patch(branch_list=(self.BRANCH,), open_prs=[{"number": 99, "title": "t"}])
+        res = sd.fresh_mutation_gate("o", "r", self.ISSUE, self.WG, self.ROUTE,
+                                     self.BRANCH, sd.ACTION_CREATE_PR,
+                                     target_branch=self.BRANCH)
+        self.assertFalse(res["decision"].ok)
+
+    def test_fresh_branch_pr_absent_fail_closed(self):
+        # Fresh facts fetch failure -> SelfDiscoveryError, ZERO mutation.
+        from unittest import mock
+        p = mock.patch.object(
+            sd, "fetch_branch_list",
+            side_effect=sd.SelfDiscoveryError("down"))
+        p.start(); self.addCleanup(p.stop)
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd.fresh_mutation_gate("o", "r", self.ISSUE, self.WG, self.ROUTE,
+                                   self.BRANCH, sd.ACTION_CREATE_BRANCH,
+                                   target_branch=self.BRANCH)
 
 
 # ---------------------------------------------------------------------------

@@ -544,10 +544,12 @@ def _as_int_strict(value):
 def _collect_dependency_numbers(issues):
     """Collect all dependency issue/PR numbers referenced by open execution blocks.
 
-    Fail-closed dependency adapter (Correction 4):
-      * a malformed / schema-invalid ``huayan_execution`` block raises
-        ``SelfDiscoveryError`` -- it is NOT silently skipped (skip would let an
-        agent bypass a declared dependency);
+    Mixed Open Issues (V3-FINAL #2305):
+      * an ordinary Open Issue WITHOUT a ``huayan_execution`` marker is NOT an
+        execution package -- its dependency collection is IGNORED (``continue``);
+        it must never DoS the Ready Queue (the resolver already excludes it);
+      * an Issue WITH an execution marker but malformed / schema-invalid raises
+        ``SelfDiscoveryError`` -- never silently skip a declared dependency;
       * every dependency number is canonicalized string/int -> int via
         ``_as_int_strict``; a non-strict value (bool, float, non-digit string)
         raises ``SelfDiscoveryError``;
@@ -562,6 +564,13 @@ def _collect_dependency_numbers(issues):
     issues_set, prs_set = set(), set()
     for issue in issues:
         num = issue.get("number")
+        body = (issue.get("body") or "").strip()
+        # #2305: an ordinary Open Issue without the execution marker is not an
+        # execution package -- ignore it for dependency collection. Only a block
+        # that IS present but malformed is a fail-closed error (it would hide a
+        # declared dependency, so it must not be skipped).
+        if '"huayan_execution"' not in body:
+            continue
         try:
             block = ec.parse_execution_block(issue)
             deps = block.get("dependencies", {})
@@ -768,6 +777,73 @@ def evaluate_execution_pr(issue_number, package_id, route=None,
             ws, canonical_branch_exists=bool(cb) and (cb in (ws.existing_branches or ())))
     req = ActionRequest(action=ACTION_CREATE_PR, target_branch=target_branch)
     return evaluate_create_pr(ws, req)
+
+
+# ---------------------------------------------------------------------------
+# #2305 V3-FINAL: actual mutation boundary fresh gate (exactly-once)
+# ---------------------------------------------------------------------------
+# Required behavior B: BEFORE any branch/PR create the production path must
+#   (1) FRESH fetch complete remote branch facts + open-PR facts (never reuse the
+#       snapshot taken when the task was entered);
+#   (2) FRESH read-back the canonical machine-state/v1 from the GitHub Issue and
+#       verify its identity;
+#   (3) rebuild the WorkState with those CURRENT live facts and re-run the Runtime
+#       Gate so a canonical branch/PR that already exists is REUSED/BLOCKed, never
+#       created a second time.
+# This is a production-code wrapper -- the mutation entry -- not a test helper.
+
+def fresh_mutation_facts(owner, repo, issue_number, work_goal_id, route,
+                         canonical_branch):
+    """Freshly fetch live branch/PR facts + read-back the canonical machine-state.
+
+    Fail-closed: any fetch or read-back failure raises ``SelfDiscoveryError`` so
+    the caller performs ZERO mutation on a stale/unreadable authority.  The
+    returned ``WorkState`` carries CURRENT remote facts, never the entry snapshot.
+    """
+    existing_branches = fetch_branch_list(owner, repo)
+    open_prs = fetch_open_prs_for_branch(owner, repo, canonical_branch)
+    body = gh_json("repos/%s/%s/issues/%d" % (owner, repo, int(issue_number))).get("body", "")
+    verified = verify_machine_state_authority(body, expect_work_goal_id=work_goal_id)
+    ws = machine_state_record_to_work_state(
+        verified, existing_branches=existing_branches,
+        open_prs_for_canonical=len(open_prs))
+    return {
+        "work_state": ws,
+        "verified_record": verified,
+        "existing_branches": existing_branches,
+        "open_prs": open_prs,
+    }
+
+
+def fresh_mutation_gate(owner, repo, issue_number, work_goal_id, route,
+                        canonical_branch, mutation, target_branch=None):
+    """Production mutation boundary: FRESH facts + FRESH machine-state + gate.
+
+    ``mutation`` is ``ACTION_CREATE_BRANCH`` or ``ACTION_CREATE_PR``.  This is the
+    ONLY entry the execution loop uses before performing a branch/PR create.  It
+    re-fetches GitHub live facts and re-reads the machine-state/v1 immediately
+    before gating, so a canonical branch/PR that appeared in the window between
+    entry and mutation is detected and BLOCKed/reused (exactly-once).  Returns a
+    dict with the ``GateDecision`` and the fresh facts for evidence.
+    """
+    facts = fresh_mutation_facts(owner, repo, issue_number, work_goal_id, route,
+                                 canonical_branch)
+    ws = facts["work_state"]
+    if mutation == ACTION_CREATE_BRANCH:
+        decision = evaluate_create_branch(
+            ws, ActionRequest(action=ACTION_CREATE_BRANCH, target_branch=target_branch))
+    elif mutation == ACTION_CREATE_PR:
+        decision = evaluate_create_pr(
+            ws, ActionRequest(action=ACTION_CREATE_PR, target_branch=target_branch))
+    else:
+        raise SelfDiscoveryError("fresh_mutation_gate: unknown mutation %r" % (mutation,))
+    return {
+        "decision": decision,
+        "work_state": ws,
+        "verified_record": facts["verified_record"],
+        "existing_branches": facts["existing_branches"],
+        "open_prs": facts["open_prs"],
+    }
 
 
 def select_rpv_validation(scope_identity, last_validated_head, current_head,
@@ -1094,8 +1170,12 @@ def main(argv=None):
     except SelfDiscoveryError as exc:
         print("FAIL-CLOSED: open PR facts unavailable (%s); no branch/PR mutation" % exc)
         return 1
-    has_canonical_branch = canonical_branch in existing_branches
-    has_open_pr = len(open_prs) > 0
+
+    # NOTE (#2305): `existing_branches` / `open_prs` above are the ENTRY snapshot,
+    # used ONLY to establish the machine-state authority (bridge_claim_to_execution).
+    # The actual branch/PR create gates below re-fetch FRESH live facts + re-read the
+    # machine-state immediately before mutation (fresh_mutation_gate) -- a snapshot
+    # taken at entry is never reused as the mutation authority.
 
     # C2: canonical GitHub Issue carrier -- write machine-state/v1 record to the
     # selected Issue and GitHub read-back + parse + identity-verify before any
@@ -1136,37 +1216,48 @@ def main(argv=None):
               "cannot authorize branch/PR progression")
         return 1
 
-    # F5/F6/C3: first branch ALLOWed exactly-once; replacement/second BLOCK.
-    branch_decision = evaluate_execution_branch(
-        nxt["issue"], nxt["package_id"], route=route,
-        target_branch=canonical_branch, existing_branches=existing_branches,
-        verified_record=verified)
+    # #2305 Required behavior B: actual mutation boundary must re-gate on FRESH
+    # GitHub live facts + FRESH machine-state read-back -- NEVER the entry
+    # snapshot (which may be stale by the time the create actually happens).
+    # The entry snapshot (existing_branches / open_prs) above was used ONLY to
+    # establish the machine-state authority; the branch/PR create gates below
+    # re-fetch and re-verify immediately before authorizing mutation.
+    try:
+        branch_result = fresh_mutation_gate(
+            args.owner, args.repo, nxt["issue"],
+            nxt.get("work_goal_id") or nxt["package_id"], route, canonical_branch,
+            ACTION_CREATE_BRANCH, target_branch=canonical_branch)
+        branch_decision = branch_result["decision"]
+    except SelfDiscoveryError as exc:
+        print("FAIL-CLOSED: fresh branch gate unavailable (%s); no branch mutation" % exc)
+        return 1
     if not branch_decision.ok:
         print("BRANCH GATE BLOCK: %s -- %s" % (branch_decision.code, branch_decision.reason))
     else:
-        print("BRANCH GATE ALLOW: fresh first branch %s (exactly-once)" % canonical_branch)
+        print("BRANCH GATE ALLOW: fresh first branch %s (exactly-once, live facts)"
+              % canonical_branch)
 
-    # C3/F6/F7/F8: first PR only when canonical branch EXISTS in live remote AND
-    # no open PR; an existing open PR must be REUSED (never re-created);
-    # replacement/second PR BLOCK.  Branch absent => BLOCK.
-    if has_open_pr:
+    # C3/F6/F7/F8 + #2305: first PR only when the canonical branch EXISTS in FRESH
+    # remote facts AND no open PR; an existing canonical open PR must be REUSED
+    # (never re-created); replacement/second PR BLOCK.  Branch absent => BLOCK.
+    try:
+        pr_result = fresh_mutation_gate(
+            args.owner, args.repo, nxt["issue"],
+            nxt.get("work_goal_id") or nxt["package_id"], route, canonical_branch,
+            ACTION_CREATE_PR, target_branch=canonical_branch)
+        pr_decision = pr_result["decision"]
+        pr_open_prs = pr_result["open_prs"]
+    except SelfDiscoveryError as exc:
+        print("FAIL-CLOSED: fresh PR gate unavailable (%s); no PR mutation" % exc)
+        return 1
+    if pr_open_prs:
         print("PR GATE: open PR(s) %s exist for %s -> REUSE existing PR; no create"
-              % (open_prs, canonical_branch))
-        pr_decision = GateDecision(ok=False, code="GATE122",
-                                   reason="existing PR must be reused; no re-create")
+              % (pr_open_prs, canonical_branch))
+    elif not pr_decision.ok:
+        print("PR GATE BLOCK: %s -- %s" % (pr_decision.code, pr_decision.reason))
     else:
-        # P2: pass the live full-pagination existing_branches + verified record.
-        pr_decision = evaluate_execution_pr(
-            nxt["issue"], nxt["package_id"], route=route,
-            target_branch=canonical_branch,
-            open_prs_for_canonical=len(open_prs),
-            existing_branches=existing_branches,
-            verified_record=verified)
-        if not pr_decision.ok:
-            print("PR GATE BLOCK: %s -- %s" % (pr_decision.code, pr_decision.reason))
-        else:
-            print("PR GATE ALLOW: fresh first PR for %s (exactly-once, branch exists)"
-                  % canonical_branch)
+        print("PR GATE ALLOW: fresh first PR for %s (exactly-once, branch exists, live facts)"
+              % canonical_branch)
 
     # F9/F10: Risk-Proportional Validation via route validation profile +
     # changed direct surfaces; same-head + same-env reuse; correction precise
