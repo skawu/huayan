@@ -1071,12 +1071,12 @@ static huayan::domain::engineering::EngineeringContent deserializeContentRj(cons
         v.Accept(w);
         return std::string(buf.GetString(), buf.GetSize());
     };
-    // fail-closed（#2199 Round 4/5 Finding 2）：任一已存在 canonical slot 若 value 非
-    // object，canonical reader 必须 throw，不得 silent omit / silent accept。
+    // fail-closed（#2199 Round 4/5 Finding 2 / Round 5/5 F2）：任一已存在 canonical slot
+    // 若 value 非 object，包括 JSON null，canonical reader 必须 throw，
+    // 不得 silent omit / silent accept（null 同样视为非法非 object）。
     auto readSlot = [&](const char* key, std::string& dst) {
         if (!content.HasMember(key)) return;
         const auto& v = content[key];
-        if (v.IsNull()) return;
         if (!v.IsObject())
             throw std::runtime_error(
                 std::string("canonical content slot must be an object: ") + key);

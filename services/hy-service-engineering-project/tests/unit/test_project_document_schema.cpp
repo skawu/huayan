@@ -334,6 +334,19 @@ int main()
             catch (...) { threw = true; }
             CONTRACT(threw, "non-object content slot rejected on read (no silent accept)");
         }
+        // #2199 Round 5/5 F2: 已存在 canonical slot 若 value 为 JSON null 必须 throw
+        {
+            std::string doc =
+                "{\"schemaVersion\":\"1.0.0\","
+                "\"metadata\":{\"id\":\"3f2504e0-4f89-41d3-9a0c-0305e82c3301\",\"name\":\"x\"},"
+                "\"revision\":{\"revisionId\":\"4f2504e0-4f89-41d3-9a0c-0305e82c3302\",\"sequence\":0,"
+                "\"committedAt\":\"2026-08-24T00:00:00Z\",\"committedBy\":\"t\",\"changeSummary\":\"i\"},"
+                "\"content\":{\"settings\":null}}";
+            bool threw = false;
+            try { ProjectRepository::deserializeProject(doc); }
+            catch (...) { threw = true; }
+            CONTRACT(threw, "present null content slot rejected on read (no silent accept, F2)");
+        }
 
         // R6: extensions opaque-preserve（object/number/boolean/null 不丢失类型）
         {
