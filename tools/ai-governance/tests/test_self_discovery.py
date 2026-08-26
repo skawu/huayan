@@ -1,0 +1,430 @@
+"""Focused tests for the Self-discovery Mode adapter + GitHub Ready Queue fetch.
+
+V3-AT03 (#2277): dependency-fact key canonicalization, explicit GitHub facts
+(closed Issue / merged PR satisfy, open/missing/inaccessible fail-closed), mode
+detection (explicit / self-discovery / intake-only), clean exit, and
+winner-gated claim enforcement.
+"""
+from __future__ import annotations
+
+import sys
+import json
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import check_execution_contract as ec   # resolver core (#2275)
+import self_discovery as sd
+
+
+def make_block(**overrides):
+    block = {
+        "schema_version": 1,
+        "kind": "execution-package",
+        "package_id": "EP-X",
+        "state": "ready",
+        "priority": "P1",
+        "queue_order": 100,
+        "executor_profile": "local-senior-dev",
+        "route": "governance.agent-assets",
+        "ordered_children": [1234],
+        "dependencies": {"issues": [], "prs": []},
+        "base_policy": "remote-main-at-claim",
+        "owner_gate": "not-required",
+        "max_rounds": 2,
+        "planned_exit": "completed",
+    }
+    block.update(overrides)
+    return block
+
+
+def make_issue(number, block):
+    import json
+    return {"number": number, "title": "task %d" % number, "state": "open",
+            "body": json.dumps({"huayan_execution": block})}
+
+
+def sample_registry():
+    return {"task_routes": [{"id": "governance.agent-assets"}]}
+
+
+class ModeDetectionTest(unittest.TestCase):
+
+    def test_self_discovery_trigger(self):
+        self.assertEqual(sd.detect_mode("从 AGENTS 开始执行当前 ready 工作"),
+                         sd.MODE_SELF_DISCOVERY)
+
+    def test_self_discovery_trigger_cn_agents(self):
+        self.assertEqual(sd.detect_mode("从 AGENTS 开始执行当前 ready 工作"),
+                         sd.MODE_SELF_DISCOVERY)
+
+    def test_explicit_pointer(self):
+        self.assertEqual(sd.detect_mode("执行 #1234", has_issue_pointer=True),
+                         sd.MODE_EXPLICIT)
+
+    def test_intake_only_new_requirement(self):
+        self.assertEqual(sd.detect_mode("帮我加个功能", has_owner_new_requirement=True),
+                         sd.MODE_INTAKE_ONLY)
+
+    def test_intake_only_wins_over_trigger(self):
+        self.assertEqual(
+            sd.detect_mode("执行当前 ready 工作", has_owner_new_requirement=True),
+            sd.MODE_INTAKE_ONLY)
+
+    def test_conservative_default_explicit(self):
+        self.assertEqual(sd.detect_mode("做点别的"), sd.MODE_EXPLICIT)
+
+
+class CanonicalizeKeysTest(unittest.TestCase):
+
+    def test_string_keys_to_int(self):
+        raw = {"123": {"type": "issue", "state": "closed", "satisfied": True},
+               "456": {"type": "pr", "state": "merged", "satisfied": True}}
+        out = sd.canonicalize_dependency_keys(raw)
+        self.assertEqual(set(out), {123, 456})
+        self.assertTrue(out[123]["satisfied"])
+
+    def test_empty_returns_empty(self):
+        self.assertEqual(sd.canonicalize_dependency_keys(None), {})
+        self.assertEqual(sd.canonicalize_dependency_keys({}), {})
+
+    def test_non_object_rejected(self):
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd.canonicalize_dependency_keys([1, 2])
+
+    def test_bool_key_rejected(self):
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd.canonicalize_dependency_keys({True: {"type": "issue"}})
+
+    def test_non_numeric_key_rejected(self):
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd.canonicalize_dependency_keys({"abc": {"type": "issue"}})
+
+    def test_float_key_rejected(self):
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd.canonicalize_dependency_keys({"1.5": {"type": "issue"}})
+
+    def test_negative_key_rejected(self):
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd.canonicalize_dependency_keys({"-1": {"type": "issue"}})
+
+    def test_duplicate_normalization_conflict_rejected(self):
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd.canonicalize_dependency_keys(
+                {"1": {"type": "issue"}, "01": {"type": "issue"}})
+
+    def test_bad_fact_type_rejected(self):
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd.canonicalize_dependency_keys(
+                {"1": {"type": "other", "state": "x", "satisfied": True}})
+
+    def test_bad_satisfied_type_rejected(self):
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd.canonicalize_dependency_keys(
+                {"1": {"type": "issue", "state": "closed", "satisfied": "yes"}})
+
+
+class BuildDependencyFactsTest(unittest.TestCase):
+
+    def test_closed_issue_and_merged_pr_satisfied(self):
+        facts = sd.build_dependency_facts(open_issue_numbers=set(),
+                                          merged_pr_numbers={5, 6},
+                                          closed_issue_numbers={7, 8})
+        self.assertTrue(facts[5]["satisfied"] and facts[5]["state"] == "merged")
+        self.assertTrue(facts[7]["satisfied"] and facts[7]["state"] == "closed")
+
+    def test_open_issue_not_satisfied(self):
+        facts = sd.build_dependency_facts(open_issue_numbers={9},
+                                          merged_pr_numbers=set(),
+                                          closed_issue_numbers=set())
+        self.assertFalse(facts[9]["satisfied"])
+        self.assertEqual(facts[9]["state"], "open")
+
+    def test_resolver_closed_issue_satisfies(self):
+        registry = sample_registry()
+        block = make_block(dependencies={"issues": [7], "prs": [5]})
+        facts = sd.build_dependency_facts(open_issue_numbers=set(),
+                                          merged_pr_numbers={5},
+                                          closed_issue_numbers={7})
+        self.assertTrue(ec.eligible(block, registry, dependency_facts=facts))
+
+    def test_resolver_open_dep_fails_closed(self):
+        registry = sample_registry()
+        block = make_block(dependencies={"issues": [9], "prs": []})
+        facts = sd.build_dependency_facts(open_issue_numbers={9},
+                                          merged_pr_numbers=set(),
+                                          closed_issue_numbers=set())
+        with self.assertRaises(ec.ContractError):
+            ec.eligible(block, registry, dependency_facts=facts)
+
+    def test_resolver_missing_dep_fails_closed(self):
+        registry = sample_registry()
+        block = make_block(dependencies={"issues": [42], "prs": []})
+        # No fact supplied for 42 -> unmet.
+        with self.assertRaises(ec.ContractError):
+            ec.eligible(block, registry, dependency_facts={})
+
+    def test_resolver_unmerged_pr_fails_closed(self):
+        registry = sample_registry()
+        block = make_block(dependencies={"issues": [], "prs": [5]})
+        facts = sd.build_dependency_facts(open_issue_numbers=set(),
+                                          merged_pr_numbers=set(),  # 5 not merged
+                                          closed_issue_numbers=set())
+        with self.assertRaises(ec.ContractError):
+            ec.eligible(block, registry, dependency_facts=facts)
+
+
+class SelectNextPackageTest(unittest.TestCase):
+
+    def test_no_eligible_clean_exit(self):
+        registry = sample_registry()
+        issues = [make_issue(1, make_block(state="defined", priority="P1"))]
+        nxt, resolved = sd.select_next_package(issues, registry, {})
+        self.assertIsNone(nxt)
+        self.assertEqual(len(resolved["excluded"]), 1)
+
+    def test_ready_selected(self):
+        registry = sample_registry()
+        issues = [make_issue(1, make_block(state="ready", priority="P1"))]
+        nxt, _ = sd.select_next_package(issues, registry, {})
+        self.assertEqual(nxt["issue"], 1)
+
+    def test_defined_never_becomes_ready(self):
+        registry = sample_registry()
+        defined = make_issue(2, make_block(state="defined", priority="P1"))
+        ready = make_issue(1, make_block(state="ready", priority="P1"))
+        nxt, _ = sd.select_next_package([defined, ready], registry, {})
+        self.assertEqual(nxt["issue"], 1)  # only the ready one, not defined
+
+    def test_dependency_gated(self):
+        registry = sample_registry()
+        block = make_block(state="ready", priority="P1",
+                           dependencies={"issues": [42], "prs": []})
+        issues = [make_issue(1, block)]
+        nxt, resolved = sd.select_next_package(issues, registry, {})
+        self.assertIsNone(nxt)  # dep 42 unmet -> no eligible -> clean exit
+        self.assertIn("42", resolved["excluded"][0]["reason"])
+
+
+class ClaimPayloadTest(unittest.TestCase):
+
+    def test_prepare_claim_shape(self):
+        claim = sd.prepare_claim("V3-EP02", "8a0f0b3c0a3cffd710b449e3a77f26ca539cd61c")
+        self.assertEqual(claim["package_id"], "V3-EP02")
+        self.assertEqual(claim["schema_version"], 1)
+        self.assertEqual(claim["round"], 1)
+        self.assertRegex(claim["claim_id"], r"^[0-9a-f-]{36}$")
+
+    def test_claim_passes_core_validation(self):
+        claim = sd.prepare_claim("V3-EP02", "8a0f0b3c0a3cffd710b449e3a77f26ca539cd61c")
+        import check_claim_arbitration as cc
+        self.assertTrue(cc.validate_claim({"huayan_claim": claim}))
+
+    def test_extract_claim_from_pure_json_body(self):
+        import json
+        claim = sd.prepare_claim("EP-X", "8a0f0b3c0a3cffd710b449e3a77f26ca539cd61c")
+        body = json.dumps({"huayan_claim": claim})
+        extracted = sd.extract_claim_from_comment(body)
+        self.assertEqual(extracted["claim_id"], claim["claim_id"])
+
+    def test_extract_claim_from_prose_wrapped_body(self):
+        import json
+        claim = sd.prepare_claim("EP-X", "8a0f0b3c0a3cffd710b449e3a77f26ca539cd61c")
+        body = ("# Claim\n\nprose here\n\n```json\n"
+                + json.dumps({"huayan_claim": claim}, indent=2)
+                + "\n```\n")
+        extracted = sd.extract_claim_from_comment(body)
+        self.assertEqual(extracted["agent_id"], claim["agent_id"])
+
+    def test_extract_claim_no_marker_fails(self):
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd.extract_claim_from_comment("no claim here")
+
+
+class _GhJsonPager(object):
+    """Return scripted pages for gh_json based on the page query param."""
+
+    def __init__(self, pages):
+        # pages: list of lists; pages[i] is returned for page i+1
+        self.pages = pages
+        self.calls = 0
+
+    def __call__(self, path):
+        import re
+        m = re.search(r"[?&]page=(\d+)", path)
+        page = int(m.group(1)) if m else 1
+        if page < 1 or page > len(self.pages):
+            # GitHub returns empty list past the last page
+            return []
+        self.calls += 1
+        return self.pages[page - 1]
+
+
+class FetchOpenIssuesTest(unittest.TestCase):
+    """Correction 1: complete paginated open-issue snapshot + PR exclusion."""
+
+    def test_paginates_until_short_page(self):
+        # page1 full (100), page2 partial (3). One of page1 is a PR object.
+        page1 = [{"number": i, "title": "t", "state": "open",
+                  "body": "{}"} for i in range(1, 101)]
+        page1.append({"number": 999, "title": "pr", "state": "open",
+                      "pull_request": {"url": "x"}})
+        page2 = [{"number": i, "title": "t", "state": "open",
+                  "body": "{}"} for i in range(101, 104)]
+        sd.gh_json = _GhJsonPager([page1, page2])
+        out = sd.fetch_open_issues("o", "r")
+        nums = {it["number"] for it in out}
+        self.assertEqual(len(out), 103)          # 101 + 3, PR excluded
+        self.assertNotIn(999, nums)              # PR object dropped
+
+    def test_excludes_pull_requests(self):
+        batch = [
+            {"number": 1, "state": "open", "body": "{}"},
+            {"number": 2, "state": "open", "pull_request": {"url": "x"}},
+        ]
+        sd.gh_json = lambda p: list(batch)
+        out = sd.fetch_open_issues("o", "r")
+        self.assertEqual([it["number"] for it in out], [1])
+
+    def test_pagination_failure_fail_closed(self):
+        def boom(path):
+            import re
+            page = re.search(r"[?&]page=(\d+)", path)
+            page = int(page.group(1)) if page else 1
+            if page == 2:
+                raise RuntimeError("transport down")
+            # page 1 returns a full batch so pagination continues to page 2
+            return [{"number": i, "state": "open", "body": "{}"} for i in range(100)]
+        sd.gh_json = boom
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd.fetch_open_issues("o", "r")
+
+    def test_non_list_fail_closed(self):
+        sd.gh_json = lambda p: {"unexpected": True}
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd.fetch_open_issues("o", "r")
+
+
+class FetchRemoteMainShaTest(unittest.TestCase):
+    """Correction 3: fresh remote-main SHA fetch (fail-closed)."""
+
+    def test_returns_lowercased_sha(self):
+        repo = {"default_branch": "main"}
+        branch = {"commit": {"sha": "8A0F0B3C0A3CFFD710B449E3A77F26CA539CD61C"}}
+        calls = {"n": 0}
+
+        def fake(path):
+            calls["n"] += 1
+            if path == "repos/o/r":
+                return repo
+            if path.endswith("/branches/main"):
+                return branch
+            raise AssertionError("unexpected " + path)
+
+        sd.gh_json = fake
+        sha = sd.fetch_remote_main_sha("o", "r")
+        self.assertEqual(sha, "8a0f0b3c0a3cffd710b449e3a77f26ca539cd61c")
+        self.assertEqual(calls["n"], 2)
+
+    def test_failure_fail_closed(self):
+        sd.gh_json = lambda p: (_ for _ in ()).throw(RuntimeError("down"))
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd.fetch_remote_main_sha("o", "r")
+
+    def test_malformed_sha_fail_closed(self):
+        repo = {"default_branch": "main"}
+        branch = {"commit": {"sha": "not-a-sha"}}
+        sd.gh_json = lambda p: repo if p.endswith("/repos/o/r") else branch
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd.fetch_remote_main_sha("o", "r")
+
+
+class ConfirmWinnerTest(unittest.TestCase):
+    """Corrections 2 & 3: full claim-comment snapshot + remote-main race."""
+
+    def _claim(self, remote_main_sha):
+        return sd.prepare_claim("V3-EP02", remote_main_sha)
+
+    def _comment_body(self, claim):
+        return json.dumps({"huayan_claim": claim})
+
+    def test_paginated_comments_full_snapshot(self):
+        claim = self._claim("8a0f0b3c0a3cffd710b449e3a77f26ca539cd61c")
+        # page1 full (100 filler non-claim comments) + page2 with the claim
+        page1 = [{"body": "not a claim"} for _ in range(100)]
+        page2 = [{"body": self._comment_body(claim)}]
+        sd.gh_json = _GhJsonPager([page1, page2])
+        sd.fetch_remote_main_sha = lambda o, r: claim["remote_main_sha"]
+        winner_id = sd.confirm_winner("o", "r", 2285, claim)
+        self.assertEqual(winner_id, claim["claim_id"])
+
+    def test_roundtrip_winner(self):
+        claim = self._claim("8a0f0b3c0a3cffd710b449e3a77f26ca539cd61c")
+        sd.gh_json = lambda p: [{"body": self._comment_body(claim)}]
+        sd.fetch_remote_main_sha = lambda o, r: claim["remote_main_sha"]
+        self.assertEqual(
+            sd.confirm_winner("o", "r", 2285, claim), claim["claim_id"])
+
+    def test_remote_main_changed_fail_closed(self):
+        # Claim was written against old main; main moved before reread.
+        claim = self._claim("8a0f0b3c0a3cffd710b449e3a77f26ca539cd61c")
+        sd.gh_json = lambda p: [{"body": self._comment_body(claim)}]
+        sd.fetch_remote_main_sha = lambda o, r: "ffffffffffffffffffffffffffffffffffffffff"
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd.confirm_winner("o", "r", 2285, claim)
+
+    def test_missing_claim_fail_closed(self):
+        claim = self._claim("8a0f0b3c0a3cffd710b449e3a77f26ca539cd61c")
+        sd.gh_json = lambda p: [{"body": "unrelated comment"}]
+        sd.fetch_remote_main_sha = lambda o, r: claim["remote_main_sha"]
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd.confirm_winner("o", "r", 2285, claim)
+
+
+class CollectDependencyNumbersTest(unittest.TestCase):
+    """Correction 4: fail-closed dependency adapter schema/type handling."""
+
+    def test_string_to_int_canonicalization(self):
+        issues = [make_issue(1, make_block(
+            dependencies={"issues": ["123", 124], "prs": ["456"]}))]
+        i_set, p_set = sd._collect_dependency_numbers(issues)
+        self.assertEqual(i_set, {123, 124})
+        self.assertEqual(p_set, {456})
+
+    def test_contract_error_fail_closed(self):
+        # Issue whose body lacks a huayan_execution block -> parse_execution_block
+        # raises ContractError, which the adapter must surface as
+        # SelfDiscoveryError (never silently skip the declared dependency).
+        bad = {"number": 1, "state": "open", "body": "no execution block here"}
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd._collect_dependency_numbers([bad])
+
+    def test_bool_rejected(self):
+        issues = [make_issue(1, make_block(dependencies={"issues": [True], "prs": []}))]
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd._collect_dependency_numbers(issues)
+
+    def test_non_int_string_rejected(self):
+        issues = [make_issue(1, make_block(
+            dependencies={"issues": ["abc"], "prs": []}))]
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd._collect_dependency_numbers(issues)
+
+    def test_type_mismatch_same_number_fail_closed(self):
+        issues = [make_issue(1, make_block(
+            dependencies={"issues": [7], "prs": [7]}))]
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd._collect_dependency_numbers(issues)
+
+    def test_cross_issue_type_mismatch_fail_closed(self):
+        a = make_issue(1, make_block(dependencies={"issues": [7], "prs": []}))
+        b = make_issue(2, make_block(dependencies={"issues": [], "prs": [7]}))
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd._collect_dependency_numbers([a, b])
+
+
+if __name__ == "__main__":
+    unittest.main()
