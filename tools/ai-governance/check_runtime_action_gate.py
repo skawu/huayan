@@ -64,8 +64,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         prog="check_runtime_action_gate",
         description="Pre-action Runtime Action Gate (fail-closed).",
     )
-    parser.add_argument("--action", required=True, choices=sorted(KNOWN_ACTIONS),
-                        help="action to evaluate")
+    parser.add_argument("--action", choices=sorted(KNOWN_ACTIONS), default=None,
+                        help="action to evaluate (required unless --bootstrap-legacy)")
     parser.add_argument("--issue", type=int, default=None,
                         help="GitHub Issue selector (canonical fact source, not self-report)")
     parser.add_argument("--pr", type=int, default=None,
@@ -82,6 +82,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                         help="scope-mutation: canonical causality evidence for a new blocker")
     parser.add_argument("--check-convergence", action="store_true",
                         help="R4: also require a valid canonical Convergence Review record")
+    # AI-L4-LEGACY-BOOTSTRAP-01 (#2318): explicit legacy active-work bootstrap.
+    parser.add_argument("--bootstrap-legacy", action="store_true",
+                        help="#2318: build a deterministic machine-state/v1 "
+                             "candidate for a pre-#2297 active Issue that has no "
+                             "machine-state record (read-only; never writes)")
     parser.add_argument("--json", action="store_true", help="emit JSON receipt")
     # #2297: controlled writable closure — only meaningful for adapter mutations.
     parser.add_argument("--write", action="store_true",
@@ -93,6 +98,38 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--changed-paths", default=None,
                         help="#2297 --write: comma-separated changed paths")
     args = parser.parse_args(argv)
+
+    # AI-L4-LEGACY-BOOTSTRAP-01 (#2318): explicit bootstrap channel. This is a
+    # read-only candidate generator; it NEVER writes to GitHub and NEVER issues
+    # a Runtime Gate receipt. It is intentionally NOT one of the KNOWN_ACTIONS
+    # (the normal gate remains the sole authorization path).
+    if args.bootstrap_legacy:
+        if args.action is not None:
+            print("BLOCK [GATE144] --action must be omitted with --bootstrap-legacy")
+            return 2
+        if args.issue is None:
+            print("BLOCK [GATE147] --bootstrap-legacy requires --issue")
+            return 2
+        from agent_governance.runtime_gate import (
+            bootstrap_legacy_machine_state,
+        )
+        result = bootstrap_legacy_machine_state(issue=args.issue, pr=args.pr)
+        if args.json:
+            print(json.dumps(result.as_dict(), ensure_ascii=False, indent=2))
+        else:
+            verdict = "CANDIDATE-OK" if result.ok else f"BLOCK [{result.block_code}]"
+            print(f"{verdict}")
+            for d in result.diagnostics:
+                print("diagnostic: " + d)
+            if result.unresolved_fields:
+                print("unresolved_fields: " + ", ".join(result.unresolved_fields))
+            if result.candidate_text:
+                print(result.candidate_text)
+        return 0 if result.ok else 1
+
+    if args.action is None:
+        print("BLOCK [GATE144] --action is required (unless --bootstrap-legacy)")
+        return 2
 
     resolver = GitHubWorkStateResolver()
     ws = resolver.resolve(issue=args.issue, pr=args.pr)

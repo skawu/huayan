@@ -69,6 +69,7 @@ GATE143 = "GATE143"  # new blocker without verified canonical causality evidence
 GATE144 = "GATE144"  # source/parse failure for the requested action (fail-closed)
 GATE145 = "GATE145"  # #2297: stale/mismatched Trusted Receipt fingerprint or branch
 GATE146 = "GATE146"  # #2297: missing/illegal/conflicting canonical machine-state record
+GATE147 = "GATE147"  # #2318: legacy bootstrap field cannot be uniquely resolved / not eligible
 
 
 # Statuses in which the CURRENT Work Goal may be left for a new one (case 5).
@@ -303,6 +304,46 @@ def _safe_run(cmd: Sequence[str], *, timeout: float = 20.0) -> tuple[int, str, s
         return 1, "", f"{type(exc).__name__}: {exc}"
 
 
+def _parse_paginated_json(out: str) -> Any:
+    """Deterministically parse `gh api --paginate` output (AI-L4-LEGACY-BOOTSTRAP-01).
+
+    Standard `gh api --paginate` (without `--slurp`) may return either:
+      * a single merged JSON array for array endpoints, OR
+      * one JSON document per page for object endpoints.
+
+    This helper decodes EVERY top-level JSON document in the stream and
+    aggregates them deterministically in page order:
+      * exactly one document -> that document is returned unchanged;
+      * multiple array documents -> their items are concatenated (page order);
+      * multiple object documents -> a list of those objects (page order).
+
+    Any malformed document raises ``json.JSONDecodeError`` so the resolver
+    fails closed instead of silently dropping a page. This keeps single-page and
+    multi-page behaviour identical and independent of `--slurp` support.
+    """
+    text = out.strip()
+    if not text:
+        return None
+    decoder = json.JSONDecoder()
+    docs: list[Any] = []
+    idx = 0
+    end = len(text)
+    while idx < end:
+        while idx < end and text[idx].isspace():
+            idx += 1
+        if idx >= end:
+            break
+        obj, idx = decoder.raw_decode(text, idx)
+        docs.append(obj)
+    if not docs:
+        return None
+    if len(docs) == 1:
+        return docs[0]
+    if all(isinstance(d, list) for d in docs):
+        return [item for page in docs for item in page]
+    return docs
+
+
 # Full-width colon (：) and half-width colon (:) are both accepted.
 _COLON = "：:"
 _BULLET = ("-", "*", "+", "•")
@@ -385,6 +426,11 @@ def _parse_body_facts(body: str) -> dict[str, Any]:
             out["in_scope_ids"] = set(ids)
         elif "dod identity" in label or "dod" == label:
             out["dod_identity"] = value
+        elif "route" in label:
+            # AI-L4-LEGACY-BOOTSTRAP-01 (#2318): canonical route (strip backticks).
+            m = re.search(r"[A-Za-z][\w.-]*", value)
+            if m:
+                out["route"] = m.group(0)
         elif "allowed next" in label or "allowed actions" in label:
             out["allowed_next_actions"] = {
                 a.strip() for a in value.split(",") if a.strip() in KNOWN_ACTIONS
@@ -414,6 +460,12 @@ _KNOWN_STATUS = r"(active|completed|blocked|partial|needs-decision|deferred|supe
 _STATUS_RE = re.compile(r"[Ss]tatus\s*[:：]\s*\**\s*" + _KNOWN_STATUS)
 _BRANCH_RE = re.compile(r"[Bb]ranch\s*[:：]?\s*`?([^\s`]+)")
 _PR_RE = re.compile(r"[Pp][Rr]\s*[:：]?\s*#?(\d+)")
+# AI-L4-LEGACY-BOOTSTRAP-01 (#2318): the canonical route (e.g. ``Route: code.cpp``
+# or ``Route ID: ui.qml``) is a machine field that must be uniquely resolved.
+_ROUTE_RE = re.compile(
+    r"[Rr]oute(?:\s+[Ii][Dd])?\s*[:：]?\s*`?([\w.-]+)",
+    re.IGNORECASE,
+)
 _CONV_DECISION_RE = re.compile(
     r"[Cc]onvergence [Rr]eview.*?(continue|replan|consolidate|stop-scope-expansion|needs-decision)",
     re.DOTALL,
@@ -446,6 +498,9 @@ def _parse_coordinator_comment(comment: str) -> dict[str, Any]:
     pm = _PR_RE.search(comment)
     if pm:
         out["active_pr"] = int(pm.group(1))
+    rtm = _ROUTE_RE.search(comment)
+    if rtm:
+        out["route"] = rtm.group(1)
     if "convergence" in comment.lower():
         cm = _CONV_DECISION_RE.search(comment)
         if cm:
@@ -719,16 +774,18 @@ class GitHubWorkStateResolver:
     def _gh_json(self, *args: str, paginate: bool = False) -> tuple[Any | None, str | None]:
         cmd = ["gh", "api", *args]
         if paginate:
-            cmd.extend(["--paginate", "--slurp"])
+            # AI-L4-LEGACY-BOOTSTRAP-01 (#2318): use the standard `gh api
+            # --paginate` contract. We intentionally do NOT pass `--slurp`:
+            # current gh CLI rejects `--slurp` combined with `--jq`/`--template`
+            # (the production defect this task fixes). Aggregation of the
+            # multi-page JSON stream is deterministic in `_parse_paginated_json`.
+            cmd.extend(["--paginate"])
         cmd.extend(["--jq", "."])
         rc, out, err = self._gh(cmd)
         if rc != 0:
             return None, (err or "gh failed").strip() or "gh non-zero exit"
         try:
-            data = json.loads(out)
-            if paginate and isinstance(data, list) and all(isinstance(page, list) for page in data):
-                data = [item for page in data for item in page]
-            return data, None
+            return _parse_paginated_json(out), None
         except json.JSONDecodeError as exc:
             return None, f"gh JSON invalid: {exc}"
 
@@ -1526,3 +1583,240 @@ def verify_machine_state_authority(
             context="verify_machine_state_authority",
         )
     return rec
+
+
+# ---------------------------------------------------------------------------
+# AI-L4-LEGACY-BOOTSTRAP-01 (#2318): explicit legacy active-work bootstrap.
+# ---------------------------------------------------------------------------
+# A pre-#2297 in-flight Issue (one created before the machine-state/v1 rollout)
+# carries NO canonical machine-state record in its timeline. The normal Runtime
+# Action Gate correctly keeps GATE146 fail-closed for such an Issue — there is
+# NEVER an implicit Markdown fallback. This explicit bootstrap channel builds a
+# strict machine-state/v1 *candidate* ONLY from mechanically verifiable
+# GitHub/git/existing-Authority facts, so a Coordinator can review and land it.
+#
+# Rules (hard):
+#   * Only an Issue with NO machine-state/v1 record is eligible (legacy). A new
+#     task that already carries a record is NOT eligible and BLOCKs — new tasks
+#     never auto-enter this channel.
+#   * Free-form Markdown cannot override machine facts; no caller-supplied field
+#     value is accepted (only the issue/pr selectors are taken from the caller).
+#   * Any field that cannot be uniquely resolved from canonical facts BLOCKs
+#     (GATE147) and reports an unresolved-field list — never a guessed value.
+#   * The candidate uses the SAME MachineStateRecord/parser/schema as the normal
+#     path (no second schema) and is round-trip validated.
+#   * This function NEVER writes to GitHub. It returns a candidate for review.
+
+
+@dataclass(frozen=True)
+class LegacyBootstrapResult:
+    """Deterministic outcome of a legacy machine-state bootstrap (#2318)."""
+
+    ok: bool
+    block_code: str | None = None
+    diagnostics: tuple[str, ...] = ()
+    unresolved_fields: tuple[str, ...] = ()
+    candidate: MachineStateRecord | None = None
+    candidate_text: str | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "ok": self.ok,
+            "block_code": self.block_code,
+            "diagnostics": list(self.diagnostics),
+            "unresolved_fields": list(self.unresolved_fields),
+            "candidate": self.candidate.as_dict() if self.candidate is not None else None,
+            "candidate_text": self.candidate_text,
+        }
+
+
+def _join_scope_identity(scope_ids: set, issue: int | None) -> str | None:
+    """Deterministic scope_identity from canonical In Scope ids (#2318).
+
+    Returns None when no scope ids resolve (-> bootstrap BLOCKs, no guessing).
+    """
+    if not scope_ids or issue is None:
+        return None
+    return f"issue-{issue}:in-scope-v1:{','.join(sorted(scope_ids))}"
+
+
+def bootstrap_legacy_machine_state(
+    issue: int | None = None,
+    pr: int | None = None,
+    *,
+    gh_cmd: Callable[[Sequence[str]], tuple[int, str, str]] | None = None,
+    git_cmd: Callable[[Sequence[str]], tuple[int, str, str]] | None = None,
+    repo: str = "skawu/huayan",
+) -> LegacyBootstrapResult:
+    """Explicit, fail-closed legacy active-work bootstrap (#2318).
+
+    Builds a machine-state/v1 *candidate* for a pre-#2297 Issue that has no
+    machine-state record, using only the canonical GitHub + local git facts the
+    normal resolver already consumes. Fields that cannot be uniquely resolved
+    BLOCK (GATE147) with a stable unresolved-field list. This is a read-only
+    candidate generator — it never writes to GitHub and never authorizes a
+    mutation; the Coordinator reviews and (separately) lands the record.
+    """
+    gh = gh_cmd if gh_cmd is not None else lambda c: _safe_run(c)
+    git = git_cmd if git_cmd is not None else lambda c: _safe_run(c)
+
+    def _gh_json_local(*cmd: str) -> tuple[Any | None, str | None]:
+        """Local gh JSON read sharing the production pagination aggregation."""
+        rc, out, err = gh(["gh", "api", *cmd])
+        if rc != 0:
+            return None, (err or "gh failed").strip() or "gh non-zero exit"
+        try:
+            return _parse_paginated_json(out), None
+        except json.JSONDecodeError as exc:
+            return None, f"gh JSON invalid: {exc}"
+
+    if issue is None:
+        return LegacyBootstrapResult(
+            ok=False, block_code=GATE147,
+            diagnostics=("bootstrap requires an --issue selector",),
+            unresolved_fields=("carrier_issue",),
+        )
+
+    # --- 1. Read the canonical Issue timeline (body + comments). -------------
+    data, err = _gh_json_local(f"repos/{repo}/issues/{issue}")
+    if err is not None or not isinstance(data, dict):
+        return LegacyBootstrapResult(
+            ok=False, block_code=GATE146,
+            diagnostics=(f"issue read failed: {err or 'not a dict'}",),
+            unresolved_fields=("issue",),
+        )
+    if data.get("state") != "open":
+        return LegacyBootstrapResult(
+            ok=False, block_code=GATE147,
+            diagnostics=(f"issue {issue} is not active (state={data.get('state')!r}); "
+                         "legacy bootstrap only targets active work",),
+            unresolved_fields=("status",),
+        )
+    issue_body = data.get("body") if isinstance(data.get("body"), str) else ""
+    cdata, cerr = _gh_json_local(
+        f"repos/{repo}/issues/{issue}/comments", "--paginate")
+    if cerr is not None:
+        return LegacyBootstrapResult(
+            ok=False, block_code=GATE146,
+            diagnostics=(f"issue comments read failed: {cerr}",),
+            unresolved_fields=("issue_comments",),
+        )
+    comments: list[str] = []
+    if isinstance(cdata, list):
+        comments = [c.get("body", "") for c in cdata if isinstance(c, dict)]
+
+    # --- 2. Legacy eligibility: the timeline must have NO machine-state/v1. ---
+    # If a record already exists, this is NOT a legacy task (new tasks carry a
+    # record from creation) and must not be re-bootstrapped.
+    try:
+        existing = _latest_machine_state_record([issue_body or "", *comments])
+    except RuntimeGateBlocked as exc:
+        return LegacyBootstrapResult(
+            ok=False, block_code=GATE146,
+            diagnostics=(f"existing machine-state record is malformed/conflicting: "
+                         f"{exc.decision.reason}",),
+            unresolved_fields=("machine_state",),
+        )
+    if existing is not None:
+        return LegacyBootstrapResult(
+            ok=False, block_code=GATE147,
+            diagnostics=("issue already carries a machine-state/v1 record; "
+                         "not a legacy bootstrap candidate (new tasks do not "
+                         "auto-enter this channel)",),
+            unresolved_fields=(),
+        )
+
+    # --- 3. Derive facts ONLY through the existing canonical parsing. -------
+    # Reuse the exact same normalization as the normal resolver so the candidate
+    # matches what a live resolver would produce after the record is landed.
+    body_facts = _parse_body_facts(issue_body or "")
+    coord = _latest_effective(comments)
+    unresolved: list[str] = []
+
+    def _req(label: str, value: Any) -> Any:
+        if value is None:
+            unresolved.append(label)
+        return value
+
+    # Fields the machine-state/v1 schema requires to be NON-EMPTY must resolve
+    # uniquely; anything ambiguous/missing BLOCKs (GATE147). Optional fields
+    # (head_sha, active_pr, convergence_decision) may legitimately be null.
+    work_goal_id = _req("work_goal_id", body_facts.get("work_goal_id"))
+    route = _req("route", coord.get("route") or body_facts.get("route"))
+    status = _req("status", coord.get("status")
+                  or ("active" if issue is not None else None))
+    current_round = _req("current_round",
+                         coord.get("current_round") or body_facts.get("current_round"))
+    max_rounds = _req("max_rounds",
+                      coord.get("max_rounds") or body_facts.get("max_rounds"))
+    active_branch = _req("active_branch",
+                         coord.get("active_branch") or body_facts.get("active_branch"))
+    scope_ids = set(body_facts.get("in_scope_ids") or ())
+    scope_identity = _req("scope_identity",
+                          _join_scope_identity(scope_ids, issue))
+    dod_identity = _req("dod_identity", body_facts.get("dod_identity"))
+
+    # Optional / nullable fields (no unresolved marking when absent).
+    active_pr = body_facts.get("active_pr") or coord.get("active_pr")
+    convergence = body_facts.get("convergence") or coord.get("convergence")
+    conv_decision = convergence.decision if (
+        hasattr(convergence, "decision") and convergence.decision) else None
+    allowed = frozenset(body_facts.get("allowed_next_actions", set())
+                        | coord.get("allowed_next_actions", set()))
+    forbidden = frozenset(body_facts.get("forbidden_actions", set())
+                          | coord.get("forbidden_actions", set()))
+    # head_sha: only from local git (mechanical), never caller-supplied.
+    rc, gout, gerr = git(["git", "rev-parse", "HEAD"])
+    head_sha = gout.strip() if rc == 0 and gout.strip() else None
+
+    if unresolved:
+        return LegacyBootstrapResult(
+            ok=False, block_code=GATE147,
+            diagnostics=("legacy bootstrap cannot uniquely resolve all canonical "
+                         "machine-state fields; fail-closed, no guessed values",),
+            unresolved_fields=tuple(sorted(set(unresolved))),
+        )
+
+    candidate = MachineStateRecord(
+        schema_version=MACHINE_STATE_SCHEMA_VERSION,
+        work_goal_id=work_goal_id,
+        carrier_issue=issue,
+        route=route,
+        status=status,
+        current_round=current_round,
+        max_rounds=max_rounds,
+        active_branch=active_branch,
+        active_pr=active_pr,
+        head_sha=head_sha,
+        scope_identity=scope_identity,
+        dod_identity=dod_identity,
+        convergence_decision=conv_decision,
+        allowed_actions=frozenset(allowed),
+        forbidden_actions=frozenset(forbidden),
+        source_errors=(),
+    )
+
+    # --- 4. Round-trip validation with the existing parser/schema. ----------
+    text = serialize_machine_state_record(candidate)
+    try:
+        reparsed = parse_machine_state_record(text)
+    except RuntimeGateBlocked as exc:
+        return LegacyBootstrapResult(
+            ok=False, block_code=GATE146,
+            diagnostics=(f"candidate failed round-trip parse: {exc.decision.reason}",),
+            unresolved_fields=tuple(candidate.as_dict().keys()),
+        )
+    if reparsed is None:
+        return LegacyBootstrapResult(
+            ok=False, block_code=GATE146,
+            diagnostics=("candidate did not reparse as a machine-state/v1 record",),
+            unresolved_fields=tuple(candidate.as_dict().keys()),
+        )
+    return LegacyBootstrapResult(
+        ok=True,
+        diagnostics=("legacy bootstrap candidate generated deterministically; "
+                     "review before landing (this channel never writes to GitHub)",),
+        unresolved_fields=(),
+        candidate=reparsed,
+        candidate_text=text,
+    )

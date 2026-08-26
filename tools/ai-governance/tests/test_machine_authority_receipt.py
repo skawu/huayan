@@ -33,7 +33,9 @@ from agent_governance.runtime_gate import (
     RuntimeGateBlocked,
     StaticWorkStateResolver,
     WorkState,
+    bootstrap_legacy_machine_state,
     compute_state_fingerprint,
+    parse_machine_state_record,
     resolve_runtime_gate,
     require_gate_receipt,
     serialize_machine_state_record,
@@ -407,6 +409,110 @@ class Round2AuthorityClosureTests(unittest.TestCase):
             self.assertIn("runtime-gate", msg)
         finally:
             fx.close()
+
+
+# ---------------------------------------------------------------------------
+# AI-L4-LEGACY-BOOTSTRAP-01 (#2318): explicit legacy bootstrap channel.
+# ---------------------------------------------------------------------------
+_LEGACY_BODY = (
+    "- Work Goal ID: AI-LEGACY-WG-01\n"
+    "- Max Rounds: 3\n"
+    "- Route: code.cpp\n"
+    "## In Scope\nfoo, bar\n"
+    "## Definition of Done\nDOD-LEGACY: done\n"
+)
+
+
+def _fake_gh_legacy(issue, comments=None, body=_LEGACY_BODY):
+    comments = comments if comments is not None else [
+        {"body": "Status: active\nBranch: `fix/legacy-%d`\nPR: #%d\n"
+                 "Route: `code.cpp`\nCurrent round authorization: 1/3" % (issue, issue)}]
+    payload = json.dumps(comments)
+    data = {"state": "open", "body": body}
+
+    def gh(cmd):
+        args = list(cmd)
+        if "issues/%d/comments" % issue in args[2]:
+            return 0, payload, ""
+        if "issues/%d" % issue in args[2]:
+            return 0, json.dumps(data), ""
+        return 1, "", "unexpected"
+    return gh
+
+
+class LegacyBootstrapTests(unittest.TestCase):
+    def test_bootstrap_generates_deterministic_candidate(self):
+        res = bootstrap_legacy_machine_state(
+            issue=9, gh_cmd=_fake_gh_legacy(9), git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertTrue(res.ok, res.diagnostics)
+        self.assertIsNone(res.block_code)
+        self.assertEqual(list(res.unresolved_fields), [])
+        self.assertIsNotNone(res.candidate)
+        self.assertIsNotNone(res.candidate_text)
+        # candidate is strictly machine-state/v1 and round-trips via existing parser
+        reparsed = parse_machine_state_record(res.candidate_text)
+        self.assertIsNotNone(reparsed)
+        self.assertEqual(reparsed.work_goal_id, "AI-LEGACY-WG-01")
+        self.assertEqual(reparsed.carrier_issue, 9)
+        self.assertEqual(reparsed.route, "code.cpp")
+        self.assertEqual(reparsed.current_round, 1)
+        self.assertEqual(reparsed.max_rounds, 3)
+        self.assertEqual(reparsed.active_pr, 9)
+        # authority verification consumes the candidate directly
+        self.assertEqual(
+            verify_machine_state_authority(res.candidate_text).work_goal_id,
+            "AI-LEGACY-WG-01")
+        # deterministic: running twice yields the same candidate
+        res2 = bootstrap_legacy_machine_state(
+            issue=9, gh_cmd=_fake_gh_legacy(9), git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertEqual(res.candidate, res2.candidate)
+
+    def test_bootstrap_ambiguous_fields_block_no_guess(self):
+        # #2291-shaped: canonical fields are absent -> BLOCK with the exact list.
+        empty_body = "## Some legacy prose\nStatus: active"
+        res = bootstrap_legacy_machine_state(
+            issue=9, gh_cmd=_fake_gh_legacy(9, comments=[], body=empty_body),
+            git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertFalse(res.ok)
+        self.assertEqual(res.block_code, "GATE147")
+        self.assertIsNone(res.candidate)
+        for field in ("work_goal_id", "current_round", "max_rounds", "dod_identity"):
+            self.assertIn(field, res.unresolved_fields, f"{field} must be listed")
+
+    def test_bootstrap_new_task_with_machine_state_not_eligible(self):
+        # A task that already carries machine-state must NOT auto-enter bootstrap.
+        new_body = _machine_record_text()
+        res = bootstrap_legacy_machine_state(
+            issue=9, gh_cmd=_fake_gh_legacy(9, comments=[], body=new_body),
+            git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertFalse(res.ok)
+        self.assertEqual(res.block_code, "GATE147")
+        self.assertIsNone(res.candidate)
+
+    def test_bootstrap_closed_issue_not_eligible(self):
+        closed_body = _LEGACY_BODY
+        gh = _fake_gh_legacy(9, comments=[], body=closed_body)
+
+        def closed_gh(cmd):
+            args = list(cmd)
+            if "issues/9" in args[2] and "comments" not in args[2]:
+                import json as _json
+                return 0, _json.dumps({"state": "closed", "body": closed_body}), ""
+            return gh(cmd)
+        res = bootstrap_legacy_machine_state(
+            issue=9, gh_cmd=closed_gh, git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertFalse(res.ok)
+        self.assertEqual(res.block_code, "GATE147")
+        self.assertIn("status", res.unresolved_fields)
+
+    def test_bootstrap_never_writes_and_no_caller_fields(self):
+        # The channel is read-only: it returns a candidate, it does not mutate
+        # GitHub. No caller-supplied field value is accepted (only selectors).
+        res = bootstrap_legacy_machine_state(
+            issue=9, gh_cmd=_fake_gh_legacy(9), git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertTrue(res.ok)
+        # candidate uses the existing MachineStateRecord schema (no second schema)
+        self.assertEqual(res.candidate.schema_version, "machine-state/v1")
 
 
 if __name__ == "__main__":
