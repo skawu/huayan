@@ -81,6 +81,7 @@ Provide a minimal, reusable procedure for Huayan branch-cleanup atomic tasks.
 - Do not create a PR.
 - Do not close unrelated Issues.
 - Do not delete a branch before checking merged-main and open PR usage.
+- Do not create an extra disposable worktree for the cleanup task; PRIMARY_MODE reuses the current checkout and this Skill only deletes the already-merged source branch.
 
 ## Blocked conditions
 

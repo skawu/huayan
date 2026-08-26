@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -826,3 +827,168 @@ class GitDeliveryBodyContractTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _wf(**kw) -> "check_git_delivery_boundaries.WorkspaceFact":  # type: ignore[name-defined]
+    base = dict(
+        checkout_root="/repo",
+        repo_root="/repo",
+        requested_worktree=None,
+        isolation_reason=None,
+        task_status="in_progress",
+        external_cleanup_registered=False,
+        primary_clean=True,
+        primary_unknown_user_state=False,
+        os_name="linux",
+    )
+    base.update(kw)
+    return check_git_delivery_boundaries.WorkspaceFact(**base)
+
+
+class WorkspaceGuardHotfixTest(unittest.TestCase):
+    """Issue #2290 P0 hotfix — corrected PRIMARY_MODE / EXTERNAL_WORKTREE_MODE guard."""
+
+    # --- PRIMARY_MODE default PASS ------------------------------------------
+    def test_clean_safe_primary_no_worktree_pass(self) -> None:
+        d = check_git_delivery_boundaries.evaluate_workspace_mode(_wf())
+        self.assertTrue(d.ok)
+        self.assertEqual("GDB408", d.code)
+
+    # --- PRIMARY_MODE machine-fact fail-closed ------------------------------
+    def test_primary_unknown_fact_fail(self) -> None:
+        d = check_git_delivery_boundaries.evaluate_workspace_mode(
+            _wf(primary_clean=None))
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB402", d.code)
+
+    def test_primary_dirty_fail(self) -> None:
+        d = check_git_delivery_boundaries.evaluate_workspace_mode(
+            _wf(primary_clean=False))
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB403", d.code)
+
+    def test_primary_unknown_user_state_fail(self) -> None:
+        d = check_git_delivery_boundaries.evaluate_workspace_mode(
+            _wf(primary_unknown_user_state=True))
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB403", d.code)
+
+    # --- checkout root must equal canonical repo_root -----------------------
+    def test_checkout_root_is_git_subdir_fail(self) -> None:
+        d = check_git_delivery_boundaries.evaluate_workspace_mode(
+            _wf(checkout_root="/repo/.git"))
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB401", d.code)
+
+    def test_checkout_root_is_build_subdir_fail(self) -> None:
+        d = check_git_delivery_boundaries.evaluate_workspace_mode(
+            _wf(checkout_root="/repo/build"))
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB401", d.code)
+
+    # --- EXTERNAL_WORKTREE_MODE: no reason -> FAIL --------------------------
+    def test_worktree_without_reason_fail(self) -> None:
+        d = check_git_delivery_boundaries.evaluate_workspace_mode(
+            _wf(requested_worktree="/external/iso"))
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB404", d.code)
+
+    # --- any <repo>/** target FAILS (no whitelist) --------------------------
+    def test_worktree_build_descendant_fail(self) -> None:
+        d = check_git_delivery_boundaries.evaluate_workspace_mode(
+            _wf(requested_worktree="/repo/build/x", isolation_reason="issue #2290"))
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB405", d.code)
+
+    def test_worktree_foo_descendant_fail(self) -> None:
+        d = check_git_delivery_boundaries.evaluate_workspace_mode(
+            _wf(requested_worktree="/repo/foo/x", isolation_reason="issue #2290"))
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB405", d.code)
+
+    def test_worktree_repo_root_equals_fail(self) -> None:
+        d = check_git_delivery_boundaries.evaluate_workspace_mode(
+            _wf(requested_worktree="/repo", isolation_reason="issue #2290"))
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB405", d.code)
+
+    # --- external safe target + reason + cleanup -> PASS --------------------
+    def test_external_worktree_authorized_pass(self) -> None:
+        d = check_git_delivery_boundaries.evaluate_workspace_mode(_wf(
+            requested_worktree="/external/iso",
+            isolation_reason="issue #2290 atomic isolation",
+            external_cleanup_registered=True,
+        ))
+        self.assertTrue(d.ok)
+        self.assertEqual("GDB409", d.code)
+
+    # --- Windows drive / case preservation ----------------------------------
+    def test_windows_drive_no_mix(self) -> None:
+        # C:/repo vs D:/repo must NOT be treated as equal/descendant.
+        d = check_git_delivery_boundaries.evaluate_workspace_mode(_wf(
+            checkout_root="C:/repo", repo_root="C:/repo", os_name="windows",
+            requested_worktree="D:/iso", isolation_reason="issue #2290",
+            external_cleanup_registered=True,
+        ))
+        self.assertTrue(d.ok)
+        self.assertEqual("GDB409", d.code)
+
+    def test_windows_drive_case_normalization_pass(self) -> None:
+        # Drive-letter case differs but the path is otherwise identical; on Windows
+        # the guard normalizes the drive letter so the checkout root equals repo_root.
+        d = check_git_delivery_boundaries.evaluate_workspace_mode(_wf(
+            checkout_root="C:/repo", repo_root="c:/repo", os_name="windows",
+        ))
+        self.assertTrue(d.ok)
+        self.assertEqual("GDB408", d.code)
+
+    # --- `..` / symlink realpath back into repo -> FAIL ---------------------
+    def test_worktree_dotdot_into_repo_fail(self) -> None:
+        d = check_git_delivery_boundaries.evaluate_workspace_mode(_wf(
+            requested_worktree="/repo/../repo/build/x",
+            isolation_reason="issue #2290",
+        ))
+        self.assertFalse(d.ok)
+        self.assertEqual("GDB405", d.code)
+
+    # --- malformed/absent required facts -> fail-closed ---------------------
+    def test_malformed_missing_checkout_root_fail_closed(self) -> None:
+        with self.assertRaises(check_git_delivery_boundaries.ContractError):
+            check_git_delivery_boundaries.evaluate_workspace_mode(
+                _wf(checkout_root=None, repo_root=None))
+
+    def test_unsupported_os_fail_closed(self) -> None:
+        with self.assertRaises(check_git_delivery_boundaries.ContractError):
+            check_git_delivery_boundaries.evaluate_workspace_mode(
+                _wf(os_name="freebsd"))
+
+    # --- _matrix_workspace via check(): no injection -> GDB408 info ---------
+    def test_matrix_no_injection_default(self) -> None:
+        fx = _build_fixture()
+        try:
+            reporter = check_git_delivery_boundaries.check(fx)
+            infos = {i.code for i in reporter.items if i.severity == "INFO"}
+            self.assertIn("GDB408", infos)
+        finally:
+            shutil.rmtree(fx, ignore_errors=True)
+
+    # --- _matrix_workspace via check(): injection drives GDB4xx -------------
+    def test_matrix_injection_descendant_fail(self) -> None:
+        fx = _build_fixture()
+        fact = {
+            "checkout_root": "/repo",
+            "repo_root": "/repo",
+            "requested_worktree": "/repo/build/x",
+            "isolation_reason": "issue #2290",
+            "task_status": "in_progress",
+            "external_cleanup_registered": False,
+            "primary_clean": True,
+            "primary_unknown_user_state": False,
+            "os_name": "linux",
+        }
+        try:
+            with mock.patch.dict(os.environ, {"HUAYAN_WORKSPACE_FACT": json.dumps(fact)}):
+                reporter = check_git_delivery_boundaries.check(fx)
+            self.assertIn("GDB405", _codes(reporter))
+        finally:
+            shutil.rmtree(fx, ignore_errors=True)

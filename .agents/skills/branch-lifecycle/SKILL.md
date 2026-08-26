@@ -16,6 +16,12 @@ handoff_to: coding|git-commit|pr|branch-cleanup|owner-gate
 
 任何可能影响远端分支历史、活动 PR、受保护/release/main 分支或他人工作成果的操作，都必须先停止并回写 Issue/PR，等待明确授权。
 
+## DEFAULT EXECUTION MODE
+
+默认以 **PRIMARY_MODE** 执行：当前 Huayan checkout 是默认执行面，且 **active checkout root 必须等于 canonical `repo_root`**（不得用 `<repo>/.git`、`<repo>/build` 等子目录冒充 checkout root）。machine fact 必须显式表达 primary 是否可安全执行：`primary_clean=True` 且 `primary_unknown_user_state=False`；unknown/uncommitted 用户状态或事实缺失时 PRIMARY_MODE 不得 PASS。无 extra worktree request 且 primary safe → PASS。
+
+**EXTERNAL_WORKTREE_MODE（条件）**：仅当 Issue 显式给出 issue-scoped 隔离理由（`isolation_reason`）时才允许申请额外 worktree。target canonical path 必须 **不等于 `repo_root` 且不是 `repo_root` 的任何 descendant**；任何 `<repo>/**` target（含未知目录，不使用目录白名单）一律 FAIL。target 必须是 external/safe target；cleanup registration 按 #2266 保持。Windows 必须保留并规范化 drive/UNC/case；`..`/symlink 须 realpath 后再做包含关系判断。
+
 ## When to use
 
 - 开始新的 Atomic Task，需按 `git_policy` 创建合规任务分支。
@@ -84,6 +90,8 @@ Stop and write back to Issue / PR when:
 - Local branch has uncommitted changes that could be overwritten.
 - Deleting a branch is requested but PR merge/closure cannot be verified.
 - The request would bypass PR review, Owner Gate, or Atomic Task Gate, or exceeds the linked Issue/PR scope.
+- PRIMARY_MODE isolation violation: a worktree is requested without an explicit issue-scoped isolation reason, or the target equals `repo_root` / is any `repo_root` descendant (`<repo>/**` always FAILS), or primary safety facts are missing/dirty (GDB400..GDB407).
+- The active checkout root is presented as a repo descendant (e.g. `<repo>/.git`, `<repo>/build`) instead of the canonical `repo_root`.
 
 ## Handoff
 

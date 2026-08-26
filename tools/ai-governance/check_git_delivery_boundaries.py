@@ -57,8 +57,10 @@ Run:
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import hashlib
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -87,6 +89,10 @@ from agent_governance.repository import read_text, resolve_repo_path
 # AT-06/07A checker so the two cannot drift (matrix 15).
 from check_core_skill_boundaries import BASE_FROZEN as CSB_BASE_FROZEN
 from check_core_skill_boundaries import SCENARIOS as CSB_SCENARIOS
+
+
+class ContractError(Exception):
+    """Raised when a governance contract fact is malformed or violates a hard gate."""
 
 # ---------------------------------------------------------------------------
 # Frozen contract (Issue #1307 ``# Machine-readable Skill Contract v1``).
@@ -1073,7 +1079,229 @@ def check(root: Path) -> Reporter:
             "GDB032", f"{skill_id} base={base} head={current} delta={current - base}",
             f".agents/skills/{skill_id}/SKILL.md",
         )
+    _matrix_workspace(root, reporter)
     return reporter
+
+
+# ---------------------------------------------------------------------------
+# Workspace isolation guard (Issues #2272 / #2290)
+#
+# Frozen semantics (activation-after-merge P0 hotfix):
+#   PRIMARY_MODE (default): the active/injected checkout root MUST equal the
+#       canonical repo_root. It must NOT be a descendant (e.g. `<repo>/.git`,
+#       `<repo>/build`). PRIMARY_MODE PASS additionally requires the machine
+#       fact to prove the primary is safe to execute: `primary_clean=True` and
+#       `primary_unknown_user_state=False`; missing/unknown facts are fail-closed.
+#   EXTERNAL_WORKTREE_MODE (conditional): allowed only with an explicit
+#       `isolation_reason`. The target MUST NOT equal repo_root and MUST NOT be
+#       any descendant of repo_root (`<repo>/**` always FAILS, no whitelist).
+#       Windows drive/UNC/case must be preserved; `..`/symlinks are resolved via
+#       realpath before containment checks.
+# ---------------------------------------------------------------------------
+@dataclasses.dataclass(frozen=True)
+class WorkspaceFact:
+    """Frozen snapshot of the execution workspace used by the isolation guard."""
+
+    checkout_root: str                 # active/injected checkout root (PRIMARY_MODE face)
+    repo_root: str                     # canonical repository root
+    requested_worktree: str | None     # external worktree target, if any
+    isolation_reason: str | None       # explicit issue-scoped reason
+    task_status: str | None
+    external_cleanup_registered: bool
+    primary_clean: bool | None         # machine fact: working tree clean
+    primary_unknown_user_state: bool | None  # machine fact: unknown/uncommitted user state
+    os_name: str
+
+
+def _canon(path: str) -> str:
+    """Platform-safe canonicalization: sep normalize + realpath resolve.
+
+    Preserves Windows drive letters / UNC and normalizes case on Windows via
+    os.path.realpath; resolves `..` and symlinks/junctions before comparison.
+    A leading Windows drive letter and UNC server/share are lower-cased for
+    stable comparison so ``C:/Repo`` and ``c:/repo`` are treated as equal on
+    Windows (the rest of the path keeps its on-disk case from realpath).
+    """
+    if not path:
+        return ""
+    p = path.replace("\\", "/")
+    p = re.sub(r"^/+", "/", p)
+    # realpath resolves `..`, symlinks and (on Windows) normalizes the drive/case.
+    try:
+        resolved = os.path.realpath(p)
+    except (OSError, ValueError):
+        resolved = os.path.abspath(p)
+    resolved = resolved.replace("\\", "/")
+    resolved = re.sub(r"^/+", "/", resolved)
+    # Normalize Windows drive letter / UNC share case for stable comparison.
+    m = re.match(r"^([A-Za-z]):(/.+)$", resolved)
+    if m:
+        resolved = m.group(1).lower() + ":" + m.group(2)
+    else:
+        m = re.match(r"^//([^/]+)/(.+)$", resolved)
+        if m:
+            resolved = "//" + m.group(1).lower() + "/" + m.group(2)
+    return resolved.rstrip("/")
+
+
+def _is_descendant(path: str, ancestor: str) -> bool:
+    """True when *path* is strictly inside *ancestor* (descendant, not equal)."""
+    if not path or not ancestor:
+        return False
+    norm = _canon(path)
+    root = _canon(ancestor)
+    if not root or not norm:
+        return False
+    if norm == root:
+        return False
+    try:
+        common = os.path.commonpath([norm, root])
+    except ValueError:
+        return False
+    return _canon(common) == root
+
+
+def evaluate_workspace_mode(state: WorkspaceFact) -> Decision:
+    """Fail-closed evaluation of the PRIMARY_MODE / EXTERNAL_WORKTREE_MODE contract.
+
+    Returns a Decision with one of GDB400..GDB409. Unknown/malformed facts raise
+    ContractError so the caller treats them as hard violations.
+    """
+    os_name = (state.os_name or "").strip().lower()
+    checkout = state.checkout_root
+    repo = state.repo_root
+    req = state.requested_worktree
+
+    # GDB400: required machine facts must be present and not malformed.
+    if checkout is None or repo is None or os_name not in ("windows", "linux", "darwin"):
+        raise ContractError(
+            "GDB400: workspace facts malformed (missing checkout_root/repo_root or "
+            "unsupported os)"
+        )
+
+    # GDB401: the active checkout root MUST equal the canonical repo_root.
+    # A `.git`/subdir/descendant used as the checkout root is a hard violation.
+    if _canon(checkout) != _canon(repo):
+        return Decision(
+            ok=False,
+            code="GDB401",
+            reason="PRIMARY_MODE requires the active checkout root to equal the "
+                   "canonical repo_root; a descendant (e.g. .git/build) is forbidden.",
+        )
+
+    # GDB402: missing primary safety machine facts -> fail-closed, never silent PASS.
+    if state.primary_clean is None or state.primary_unknown_user_state is None:
+        return Decision(
+            ok=False,
+            code="GDB402",
+            reason="PRIMARY_MODE requires explicit primary safety facts "
+                   "(primary_clean, primary_unknown_user_state); missing facts FAIL.",
+        )
+
+    # GDB403: unknown/uncommitted user state or dirty working tree -> FAIL.
+    if state.primary_clean is not True or state.primary_unknown_user_state is not False:
+        return Decision(
+            ok=False,
+            code="GDB403",
+            reason="PRIMARY_MODE cannot PASS with unknown/dirty user state "
+                   "(primary_clean must be True, primary_unknown_user_state False).",
+        )
+
+    # No extra worktree requested and primary safe -> PRIMARY_MODE PASS.
+    if not req:
+        return Decision(
+            ok=True,
+            code="GDB408",
+            reason="PRIMARY_MODE: clean safe primary root, no extra worktree requested.",
+        )
+
+    # ---- EXTERNAL_WORKTREE_MODE (conditional) ----
+    # GDB404: an isolation reason is mandatory.
+    if not state.isolation_reason or not state.isolation_reason.strip():
+        return Decision(
+            ok=False,
+            code="GDB404",
+            reason="EXTERNAL_WORKTREE_MODE forbids creating an extra worktree without "
+                   "an explicit, issue-scoped isolation reason.",
+        )
+
+    # GDB405: target MUST NOT equal repo_root and MUST NOT be any descendant.
+    # `<repo>/**` ALWAYS FAILS (including unknown dirs); no whitelist is used.
+    if _canon(req) == _canon(repo) or _is_descendant(req, repo):
+        return Decision(
+            ok=False,
+            code="GDB405",
+            reason="EXTERNAL_WORKTREE_MODE target must be external to the repo; "
+                   "any <repo>/** target (build/foo/unknown) FAILS.",
+        )
+
+    # GDB406: external cleanup registration is mandatory.
+    if not state.external_cleanup_registered:
+        return Decision(
+            ok=False,
+            code="GDB406",
+            reason="Requested isolation requires a registered external cleanup plan "
+                   "before the worktree may be created.",
+        )
+
+    # GDB407: task must be in-progress to justify isolation.
+    status = (state.task_status or "").strip().lower()
+    if status in ("completed", "closed", "done"):
+        return Decision(
+            ok=False,
+            code="GDB407",
+            reason="Task is already completed/closed; an isolated workspace must not "
+                   "be created at closure time.",
+        )
+
+    # GDB409: all EXTERNAL_WORKTREE_MODE gates passed — isolation authorized.
+    return Decision(
+        ok=True,
+        code="GDB409",
+        reason="EXTERNAL_WORKTREE_MODE authorized: explicit reason, external target, "
+               "cleanup registered, task in progress.",
+    )
+
+
+def _matrix_workspace(root: Path, reporter: Reporter) -> None:
+    """Load the injected workspace fact (if any) and evaluate it.
+
+    The frozen matrix is never mutated; this appends a GDB400..GDB409 level to the
+    reporter. No env injection -> informational GDB408 default only.
+    """
+    raw = os.environ.get("HUAYAN_WORKSPACE_FACT")
+    if not raw:
+        reporter.info(
+            "GDB408",
+            "PRIMARY_MODE: no workspace fact injected; reusing current checkout.",
+            str(root),
+        )
+        return
+    try:
+        data = json.loads(raw)
+        state = WorkspaceFact(
+            checkout_root=str(data.get("checkout_root", "")),
+            repo_root=str(data.get("repo_root", "")),
+            requested_worktree=data.get("requested_worktree"),
+            isolation_reason=data.get("isolation_reason"),
+            task_status=data.get("task_status"),
+            external_cleanup_registered=bool(data.get("external_cleanup_registered", False)),
+            primary_clean=data.get("primary_clean"),
+            primary_unknown_user_state=data.get("primary_unknown_user_state"),
+            os_name=str(data.get("os_name", "")),
+        )
+    except (ValueError, TypeError) as exc:
+        reporter.error("GDB400", f"malformed HUAYAN_WORKSPACE_FACT: {exc}", str(root))
+        return
+    try:
+        decision = evaluate_workspace_mode(state)
+    except ContractError as exc:
+        reporter.error("GDB400", str(exc), str(root))
+        return
+    if decision.ok:
+        reporter.info(decision.code, decision.reason, str(root))
+    else:
+        reporter.error(decision.code, decision.reason, str(root))
 
 
 def main(argv: list[str] | None = None) -> int:
