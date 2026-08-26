@@ -14,7 +14,12 @@ Huayan 是**模型驱动工业应用平台**，非普通 SCADA/HMI。
 
 ## 3. Registry 驱动的启动协议
 
-每次任务按序启动：
+启动分**两种明确模式**，其余 Registry 资产加载顺序两种模式共用：
+
+- **Explicit Task Mode**（默认）：用户/Coordinator 提供明确 Issue/PR 指针，按既有步骤启动，行为不回退；
+- **Self-discovery Mode**：用户/Coordinator 只要求“执行当前 Ready 工作”而**不提供** Issue 编号时，Agent 依据 `AGENTS.md` + `tools/ai-governance/self_discovery.py`（Ready Queue Resolver #2275 + Claim/Lease 仲裁 #2276）机械获取唯一 Package，先做 Claim 赢家确认，再建任务 worktree/branch。
+
+**Explicit Task Mode 启动步骤**（每次任务按序启动）：
 
 1. 读取 `AGENTS.md`；
 2. 读取当前 GitHub Issue/PR，确认它是正式任务源。首选 GitHub connector/MCP；其因认证、传输或连接失败时，必须改用本环境**已认证**的 `gh api`，两条通道都失败才判定环境阻断。禁止索取 PAT/Token 或以聊天粘贴替代正式 GitHub 事实源；此 fallback 只换读写通道，不放宽 Owner Gate、权限、安全、Route、Atomic Gate 与 private-CI 约束；
@@ -25,7 +30,17 @@ Huayan 是**模型驱动工业应用平台**，非普通 SCADA/HMI。
 7. 按需读取 `.agents/README.md`、`docs/README.md`、受影响组件入口和确需的 memory 主题；
 8. 完成 Preflight 后才允许改仓库、配置、分支或外部执行状态。
 
-若 Owner 的明确请求尚未形成 GitHub Issue，只允许 **intake-only**：创建或补全 Issue、记录 Gate 所需事实并返回 Issue 指针，不得改仓库、建实现分支或开始产品实现。
+**Self-discovery Mode Entry Gate**（进入真实自发现前的机械门禁，见 `tools/ai-governance/self_discovery.py`）：
+
+1. 读取仓库 identity，确认 GitHub auth channel（connector/MCP，失败则已认证 `gh api`）；不得保存 Token；
+2. `git fetch --prune` 并读取 **remote actual main**，不得使用 stale 本地 head；
+3. 用 Ready Queue Resolver 从真实 GitHub open issues 快照求 eligible queue，依赖事实须显式（closed Issue / merged PR 满足，open/missing/inaccessible fail-closed），不得把 open/backlog/defined 当 ready；
+4. 向当前 Ready Package 的 Issue 发布真实 `huayan_claim` v1 machine comment，随后从 GitHub **round-trip reread**，调用 round-trip verifier + arbitration 证明当前 Agent 是唯一 winner；
+5. **winner 确认前禁止创建 task branch/worktree 或改仓库**；claim 未赢 / owner_gate=pending / 依赖未满足 / 无 eligible ready 时 **clean exit**，不自行把 backlog 标 ready；
+6. 多个 eligible Package 时按 Resolver 的确定性顺序（P0>P1>P2>P3 → queue_order 升序 → Issue number 升序）选择第一个；
+7. Explicit Task Mode 行为不回退；canonical result/claim 必须以 GitHub comment body 真实回写，禁止把本地 path/`@file` 字符串当结果。
+
+若 Owner 的明确请求尚未形成 GitHub Issue，只允许 **intake-only**：创建或补全 Issue、记录 Gate 所需事实并返回 Issue 指针，不得改仓库、建实现分支或开始产品实现；**intake-only 不得误进入 Self-discovery 去做别的任务**。
 
 无法唯一选择 route，或 route 所需资产缺失、互斥时，须停止并回写事实缺口，不得自行拼装执行流程。条件资产不因目录存在而默认加载。
 
