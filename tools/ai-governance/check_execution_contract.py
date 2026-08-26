@@ -313,6 +313,8 @@ def resolve(issues, registry, executor_profile=None, dependency_facts=None):
         candidates.append({
             "issue": number,
             "package_id": block["package_id"],
+            "work_goal_id": block.get("work_goal_id") or block["package_id"],
+            "max_rounds": block["max_rounds"],
             "priority": block["priority"],
             "queue_order": block["queue_order"],
             "route": block["route"],
