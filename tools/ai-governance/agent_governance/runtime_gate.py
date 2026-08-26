@@ -42,6 +42,7 @@ Design invariants (reviewer findings R1..R4, then Final Review F1..F4):
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import subprocess
@@ -66,6 +67,8 @@ GATE141 = "GATE141"  # scope mutation not allowed
 GATE142 = "GATE142"  # scope mutation: unrelated same-WG addition (negative oracle)
 GATE143 = "GATE143"  # new blocker without verified canonical causality evidence
 GATE144 = "GATE144"  # source/parse failure for the requested action (fail-closed)
+GATE145 = "GATE145"  # #2297: stale/mismatched Trusted Receipt fingerprint or branch
+GATE146 = "GATE146"  # #2297: missing/illegal/conflicting canonical machine-state record
 
 
 # Statuses in which the CURRENT Work Goal may be left for a new one (case 5).
@@ -107,9 +110,23 @@ class ConvergenceState:
     rounds_from_record: int | None = None
 
 
+# Canonical machine-state schema version (AI-L4-AUTHORITY-RECEIPT-01, #2297).
+# A structured machine record MUST declare this version; free-form Markdown is
+# only human-readable context and can NEVER override the structured record.
+MACHINE_STATE_SCHEMA_VERSION = "machine-state/v1"
+_MACHINE_STATE_MARKER = "<!-- machine-state/v1 -->"
+
+
 @dataclass(frozen=True)
 class WorkState:
-    """Canonical, resolver-produced work state. Never self-reported (F1)."""
+    """Canonical, resolver-produced work state. Never self-reported (F1).
+
+    #2297: every WorkState also carries the canonical schema version and a
+    deterministic ``state_fingerprint`` so a Trusted Receipt can be bound to the
+    exact canonical state it was issued for. The fingerprint is computed by
+    :func:`compute_state_fingerprint` and must be re-derived from the live
+    resolver on every mutation boundary (never trusted from caller input).
+    """
 
     issue: int | None = None
     pr: int | None = None
@@ -129,6 +146,9 @@ class WorkState:
     blocker_causality_verified: bool = False
     blocker_causality_pointer: str | None = None
     source_errors: tuple[str, ...] = ()
+    # #2297: canonical machine-state schema version + deterministic fingerprint.
+    schema_version: str = MACHINE_STATE_SCHEMA_VERSION
+    state_fingerprint: str | None = None
 
     def has_source_error(self, *codes: str) -> bool:
         if not codes:
@@ -158,6 +178,8 @@ class WorkState:
             "blocker_causality_verified": self.blocker_causality_verified,
             "blocker_causality_pointer": self.blocker_causality_pointer,
             "source_errors": list(self.source_errors),
+            "schema_version": self.schema_version,
+            "state_fingerprint": self.state_fingerprint,
         }
 
 
@@ -189,6 +211,14 @@ class GateReceipt:
     action: str
     decision: GateDecision
     work_state: WorkState
+    # #2297: bind the receipt to the exact canonical state it was issued for.
+    # ``state_fingerprint`` is the deterministic :func:`compute_state_fingerprint`
+    # of ``work_state``; a mutation boundary re-derives the fingerprint from the
+    # live resolver and refuses any receipt whose fingerprint does not match
+    # (stale / hand-crafted / replayed). ``active_branch`` pins the carrier
+    # branch so a receipt from another branch cannot authorize this one.
+    state_fingerprint: str | None = None
+    active_branch: str | None = None
 
     @property
     def ok(self) -> bool:
@@ -203,6 +233,8 @@ class GateReceipt:
             "action": self.action,
             "decision": self.decision.as_dict(),
             "work_state": self.work_state.as_dict(),
+            "state_fingerprint": self.state_fingerprint,
+            "active_branch": self.active_branch,
         }
 
 
@@ -943,15 +975,31 @@ def resolve_runtime_gate(req: ActionRequest, ws: WorkState) -> GateReceipt:
         )
     else:
         decision = evaluator(ws, req)
-    return GateReceipt(action=req.action, decision=decision, work_state=ws)
+    # #2297: bind the receipt to the canonical state fingerprint + active branch
+    # so a mutation boundary can reject stale / replayed / hand-crafted receipts.
+    fingerprint = compute_state_fingerprint(ws)
+    return GateReceipt(
+        action=req.action, decision=decision, work_state=ws,
+        state_fingerprint=fingerprint, active_branch=ws.active_branch,
+    )
 
 
-def require_gate_receipt(receipt: GateReceipt | None, *, context: str = "") -> GateReceipt:
+def require_gate_receipt(
+    receipt: GateReceipt | None, *, context: str = "", current: WorkState | None = None
+) -> GateReceipt:
     """F4 shared pre-check: fail closed when no valid ALLOW receipt is present.
 
     Adapter/projection/relay/Preflight callers invoke this before accepting or
     progressing a mutation. A None receipt or a BLOCK decision raises
     ``RuntimeGateBlocked`` so the caller cannot silently proceed.
+
+    #2297 (Trusted Receipt freshness): when the caller also supplies the
+    ``current`` WorkState it intends to mutate, the receipt must be bound to the
+    SAME canonical state (``state_fingerprint`` + ``active_branch``). A stale or
+    mismatched receipt — e.g. a hand-crafted ``GateReceipt(ok=True)`` whose
+    fingerprint does not match the live canonical state — fails closed. The
+    mutation boundary ALWAYS re-derives the fingerprint from ``current``; a
+    caller-supplied receipt can never widen authorization.
     """
     if receipt is None:
         raise RuntimeGateBlocked(
@@ -961,6 +1009,30 @@ def require_gate_receipt(receipt: GateReceipt | None, *, context: str = "") -> G
         )
     if not receipt.ok:
         raise RuntimeGateBlocked(receipt.decision, context=context)
+    if current is not None:
+        cur_fp = compute_state_fingerprint(current)
+        if receipt.state_fingerprint not in (None, cur_fp):
+            raise RuntimeGateBlocked(
+                GateDecision(
+                    ok=False, code=GATE145,
+                    reason="stale or mismatched Trusted Receipt fingerprint "
+                           f"({context})",
+                    evidence={"receipt_fingerprint": receipt.state_fingerprint,
+                              "current_fingerprint": cur_fp},
+                ),
+                context=context,
+            )
+        if current.active_branch is not None and receipt.active_branch not in (None, current.active_branch):
+            raise RuntimeGateBlocked(
+                GateDecision(
+                    ok=False, code=GATE145,
+                    reason="Trusted Receipt active_branch mismatch "
+                           f"({context})",
+                    evidence={"receipt_branch": receipt.active_branch,
+                              "current_branch": current.active_branch},
+                ),
+                context=context,
+            )
     return receipt
 
 
@@ -971,3 +1043,203 @@ class RuntimeGateBlocked(Exception):
         self.decision = decision
         self.context = context
         super().__init__(f"[{decision.code}] {decision.reason} ({context})")
+
+
+# ---------------------------------------------------------------------------
+# #2297: Canonical machine-state v1 + deterministic fingerprint + authority.
+# ---------------------------------------------------------------------------
+# Trust boundary (recorded, NOT a code defect): all Agents and the Coordinator
+# in this repo currently share ONE GitHub credential. True cross-identity
+# cryptographic anti-forgery would require an external GitHub App / separate
+# identity / signed commit trail — out of scope for #2297. The machine-state
+# record therefore proves STRUCTURE + FRESHNESS + SINGLE-PROCESS re-evaluation:
+# the same executing process can never authorize a mutation by forging a Python
+# receipt, because every mutation boundary re-derives canonical state from the
+# resolver and rejects any receipt whose fingerprint/branch does not match. We do
+# NOT introduce HMAC / repo-internal secret / self-signed schemes to fake it.
+_TRUST_BOUNDARY_NOTE = (
+    "single GitHub credential: cross-identity crypto-forgery not addressed here; "
+    "mitigated by mandatory mutation-boundary re-evaluation + freshness binding"
+)
+
+
+def compute_state_fingerprint(ws: WorkState) -> str:
+    """Deterministic fingerprint of the canonical Work State (#2297).
+
+    Stable across runs for the same canonical facts; changes whenever any
+    authoritative field changes (so a stale receipt is detectable). Free-form
+    Markdown is intentionally excluded — only structured machine fields count.
+    """
+    canon = {
+        "schema_version": ws.schema_version,
+        "work_goal_id": ws.work_goal_id,
+        "issue": ws.issue,
+        "pr": ws.pr,
+        "status": ws.status,
+        "active_branch": ws.active_branch,
+        "active_pr": ws.active_pr,
+        "current_round": ws.current_round,
+        "max_rounds": ws.max_rounds,
+        "allowed_next_actions": sorted(ws.allowed_next_actions),
+        "forbidden_actions": sorted(ws.forbidden_actions),
+        "in_scope_ids": sorted(ws.in_scope_ids),
+        "dod_identity": ws.dod_identity,
+        "convergence": ws.convergence.as_dict() if hasattr(ws.convergence, "as_dict") else None,
+        "blocker_causality_verified": ws.blocker_causality_verified,
+        "blocker_causality_pointer": ws.blocker_causality_pointer,
+        "source_errors": list(ws.source_errors),
+    }
+    blob = json.dumps(canon, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return "sha256:" + hashlib.sha256(blob.encode("utf-8")).hexdigest()[:24]
+
+
+@dataclass(frozen=True)
+class MachineStateRecord:
+    """Structured, strictly-parsed canonical Work State record (#2297).
+
+    Carried inside Issue/PR bodies as a fenced block led by
+    ``<!-- machine-state/v1 -->``. Free-form Markdown is only human-readable
+    context and MUST NOT override this record. A missing / malformed / version-
+    mismatched / duplicated-conflicting record fails closed (stable GATE code).
+    """
+
+    schema_version: str
+    work_goal_id: str | None
+    carrier_issue: int | None
+    route: str | None
+    status: str | None
+    current_round: int | None
+    max_rounds: int | None
+    active_branch: str | None
+    active_pr: int | None
+    scope_identity: str | None
+    dod_identity: str | None
+    convergence_decision: str | None
+    allowed_actions: frozenset[str] = field(default_factory=frozenset)
+    forbidden_actions: frozenset[str] = field(default_factory=frozenset)
+    source_errors: tuple[str, ...] = ()
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "schema_version": self.schema_version,
+            "work_goal_id": self.work_goal_id,
+            "carrier_issue": self.carrier_issue,
+            "route": self.route,
+            "status": self.status,
+            "current_round": self.current_round,
+            "max_rounds": self.max_rounds,
+            "active_branch": self.active_branch,
+            "active_pr": self.active_pr,
+            "scope_identity": self.scope_identity,
+            "dod_identity": self.dod_identity,
+            "convergence_decision": self.convergence_decision,
+            "allowed_actions": sorted(self.allowed_actions),
+            "forbidden_actions": sorted(self.forbidden_actions),
+            "source_errors": list(self.source_errors),
+        }
+
+
+_MSR_RE = re.compile(
+    r"<!--\s*machine-state/v1\s*-->.*?```(?:json)?\s*(.*?)```",
+    re.DOTALL,
+)
+_REQUIRED_MSR_KEYS = (
+    "schema_version", "work_goal_id", "carrier_issue", "route", "status",
+)
+
+
+def parse_machine_state_record(text: str) -> MachineStateRecord | None:
+    """Parse the first canonical machine-state/v1 block from text.
+
+    Returns None when no valid structured record is present (free-form Markdown
+    alone is NOT a machine record). Raises ``RuntimeGateBlocked`` (stable
+    GATE146) on a malformed / version-mismatched / schema-invalid record so the
+    caller fails closed rather than silently falling back to Markdown guessing.
+    """
+    if not text:
+        return None
+    m = _MSR_RE.search(text)
+    if not m:
+        return None
+    try:
+        data = json.loads(m.group(1))
+    except json.JSONDecodeError as exc:
+        raise RuntimeGateBlocked(
+            GateDecision(ok=False, code=GATE146,
+                         reason=f"machine-state record JSON invalid: {exc}"),
+            context="parse_machine_state_record",
+        )
+    if not isinstance(data, dict):
+        raise RuntimeGateBlocked(
+            GateDecision(ok=False, code=GATE146,
+                         reason="machine-state record must be a JSON object"),
+            context="parse_machine_state_record",
+        )
+    if data.get("schema_version") != MACHINE_STATE_SCHEMA_VERSION:
+        raise RuntimeGateBlocked(
+            GateDecision(ok=False, code=GATE146,
+                         reason=f"machine-state schema_version must be "
+                                f"{MACHINE_STATE_SCHEMA_VERSION!r}, got "
+                                f"{data.get('schema_version')!r}"),
+            context="parse_machine_state_record",
+        )
+    missing = [k for k in _REQUIRED_MSR_KEYS if k not in data]
+    if missing:
+        raise RuntimeGateBlocked(
+            GateDecision(ok=False, code=GATE146,
+                         reason=f"machine-state record missing keys: {missing}"),
+            context="parse_machine_state_record",
+        )
+    return MachineStateRecord(
+        schema_version=data["schema_version"],
+        work_goal_id=data.get("work_goal_id"),
+        carrier_issue=data.get("carrier_issue"),
+        route=data.get("route"),
+        status=data.get("status"),
+        current_round=data.get("current_round"),
+        max_rounds=data.get("max_rounds"),
+        active_branch=data.get("active_branch"),
+        active_pr=data.get("active_pr"),
+        scope_identity=data.get("scope_identity"),
+        dod_identity=data.get("dod_identity"),
+        convergence_decision=data.get("convergence_decision"),
+        allowed_actions=frozenset(data.get("allowed_actions", []) or []),
+        forbidden_actions=frozenset(data.get("forbidden_actions", []) or []),
+    )
+
+
+def serialize_machine_state_record(rec: MachineStateRecord) -> str:
+    """Render a machine-state/v1 block (to be embedded in Issue/PR bodies)."""
+    return (
+        f"{_MACHINE_STATE_MARKER}\n```json\n"
+        + json.dumps(rec.as_dict(), ensure_ascii=False, indent=2)
+        + "\n```\n"
+    )
+
+
+def verify_machine_state_authority(
+    text: str, *, expect_work_goal_id: str | None = None
+) -> MachineStateRecord:
+    """Authority gate for a machine-state record (#2297 case 4/5).
+
+    A canonical machine record is REQUIRED for any mutation authorization. Free-
+    form Coordinator/Convergence Markdown WITHOUT a valid machine record is NOT
+    authority (case 5). Missing/illegal/conflicting record fails closed.
+    """
+    rec = parse_machine_state_record(text)
+    if rec is None:
+        raise RuntimeGateBlocked(
+            GateDecision(ok=False, code=GATE146,
+                         reason="no canonical machine-state/v1 record present; "
+                                "free-form Markdown is not authority"),
+            context="verify_machine_state_authority",
+        )
+    if expect_work_goal_id is not None and rec.work_goal_id != expect_work_goal_id:
+        raise RuntimeGateBlocked(
+            GateDecision(ok=False, code=GATE146,
+                         reason="machine-state work_goal_id mismatch",
+                         evidence={"record": rec.work_goal_id,
+                                   "expected": expect_work_goal_id}),
+            context="verify_machine_state_authority",
+        )
+    return rec

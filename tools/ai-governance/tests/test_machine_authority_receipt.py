@@ -1,0 +1,257 @@
+"""AI-L4-AUTHORITY-RECEIPT-01 (#2297) — 冻结 8-case authority matrix.
+
+These tests lock the Trusted Receipt authority contract: a caller-supplied
+receipt can NEVER authorize a mutation; the mutation boundary re-derives the
+canonical state from the resolver and re-evaluates the gate. Free-form Markdown
+is not authority; a canonical machine-state/v1 record is required; stale/mismatched
+/ hand-crafted receipts fail closed.
+
+Scope: the 8-case matrix + changed direct surfaces only (runtime_gate +
+adapter_render). The full governance test universe is intentionally NOT run.
+"""
+from __future__ import annotations
+
+import os
+import unittest
+
+from agent_governance.adapter_render import (
+    AdapterRenderResult,
+    mutate_adapter_target,
+    atomic_write_target,
+    render_agent_adapter,
+)
+from agent_governance.registry import Registry
+from agent_governance.runtime_gate import (
+    ACTION_DISPATCH_ROUND,
+    ACTION_SCOPE_MUTATION,
+    ActionRequest,
+    GateDecision,
+    GateReceipt,
+    MachineStateRecord,
+    RuntimeGateBlocked,
+    StaticWorkStateResolver,
+    WorkState,
+    compute_state_fingerprint,
+    resolve_runtime_gate,
+    require_gate_receipt,
+    serialize_machine_state_record,
+    verify_machine_state_authority,
+)
+from tests.test_agent_adapter_render import (
+    _base_adapter,
+    _write_manifest_with_static_owner,
+    _write_template,
+)
+from tests.test_agent_context import _configure_routes
+from tests.test_governance import Fixture
+
+
+ALLOW_FACTS = {
+    "issue": 2297, "pr": None, "status": "active",
+    "work_goal_id": "AI-L4-AUTHORITY-RECEIPT-01",
+    "allowed_next_actions": {"dispatch-round", "scope-mutation", "create-branch",
+                             "create-pr", "switch-work"},
+    "current_round": 1, "max_rounds": 2,
+    "active_branch": "chore/l4-authority-receipt-2297", "active_pr": None,
+    "convergence": None, "in_scope_ids": {"runtime-gate"},
+}
+
+
+def _ws(facts=None, **overrides) -> WorkState:
+    f = dict(ALLOW_FACTS)
+    if facts:
+        f.update(facts)
+    f.update(overrides)
+    ws = StaticWorkStateResolver(f).resolve()
+    return WorkState(**{**ws.__dict__, "state_fingerprint": compute_state_fingerprint(ws)})
+
+
+def _resolver(ws: WorkState) -> StaticWorkStateResolver:
+    return StaticWorkStateResolver({
+        "issue": ws.issue, "pr": ws.pr, "status": ws.status,
+        "work_goal_id": ws.work_goal_id,
+        "allowed_next_actions": set(ws.allowed_next_actions),
+        "current_round": ws.current_round, "max_rounds": ws.max_rounds,
+        "active_branch": ws.active_branch, "active_pr": ws.active_pr,
+        "convergence": ws.convergence, "in_scope_ids": set(ws.in_scope_ids),
+    })
+
+
+def _valid_receipt(ws: WorkState, action: str = ACTION_DISPATCH_ROUND) -> GateReceipt:
+    # A legitimately issued receipt, bound to the live canonical fingerprint.
+    return resolve_runtime_gate(ActionRequest(action), ws)
+
+
+class AuthorityReceiptMatrixTests(unittest.TestCase):
+    # Case 1 + 3: hand-crafted GateReceipt(ok=True) with a wrong fingerprint
+    # must NOT authorize a mutation (the mutation boundary recomputes).
+    def test_case1_handcrafted_ok_receipt_wrong_fingerprint_blocked(self):
+        ws = _ws()
+        fake = GateReceipt(
+            action=ACTION_DISPATCH_ROUND,
+            decision=GateDecision(ok=True, code="GATE0", reason="forged"),
+            work_state=ws,
+            state_fingerprint="sha256:" + "0" * 24,  # does not match live state
+            active_branch=ws.active_branch,
+        )
+        with self.assertRaises(RuntimeGateBlocked) as ctx:
+            require_gate_receipt(fake, context="case1", current=ws)
+        self.assertEqual(ctx.exception.decision.code, "GATE145")
+
+    # Case 2: replaying a previously valid (stale) receipt against a changed
+    # canonical state fails closed.
+    def test_case2_replayed_stale_receipt_blocked(self):
+        ws_a = _ws()
+        receipt_a = _valid_receipt(ws_a)  # legit for ws_a
+        ws_b = _ws(current_round=2)  # canonical state changed -> different fingerprint
+        with self.assertRaises(RuntimeGateBlocked) as ctx:
+            require_gate_receipt(receipt_a, context="case2", current=ws_b)
+        self.assertEqual(ctx.exception.decision.code, "GATE145")
+
+    # Case 4 + 5: free-form Markdown alone is NOT authority; a canonical
+    # machine-state/v1 record is required (GATE146).
+    def test_case4_no_machine_record_blocked(self):
+        with self.assertRaises(RuntimeGateBlocked) as ctx:
+            verify_machine_state_authority(
+                "Convergence Review: continue with free-form text only.")
+        self.assertEqual(ctx.exception.decision.code, "GATE146")
+
+    def test_case5_freeform_markdown_not_authority(self):
+        md = ("# Work Goal\nSome human readable prose.\n"
+              "Status: active\nCurrent round: 1/2")
+        with self.assertRaises(RuntimeGateBlocked) as ctx:
+            verify_machine_state_authority(md)
+        self.assertEqual(ctx.exception.decision.code, "GATE146")
+
+    # A parseable but schema-mismatched record also fails closed.
+    def test_case5_schema_mismatch_blocked(self):
+        bad = '<!-- machine-state/v1 -->\n```json\n{"schema_version": "machine-state/v0", "work_goal_id": "X"}\n```\n'
+        with self.assertRaises(RuntimeGateBlocked) as ctx:
+            verify_machine_state_authority(bad)
+        self.assertEqual(ctx.exception.decision.code, "GATE146")
+
+    # Case 6: a VALID machine state (legit receipt bound to live fingerprint)
+    # re-computes to ALLOW at the mutation boundary.
+    def test_case6_valid_machine_state_recompute_allowed(self):
+        ws = _ws()
+        resolver = _resolver(ws)
+        receipt = _valid_receipt(ws)  # bound to ws fingerprint
+        self.assertTrue(receipt.ok)
+        # freshness passes because the receipt fingerprint matches the live state
+        self.assertEqual(require_gate_receipt(receipt, context="case6", current=ws).ok, True)
+
+    # Case 7: a legitimate receipt but with a mismatched active_branch fails
+    # closed (cannot authorize a different branch).
+    def test_case7_branch_mismatch_blocked(self):
+        ws = _ws()
+        receipt = _valid_receipt(ws)
+        wrong_branch = GateReceipt(
+            action=receipt.action, decision=receipt.decision,
+            work_state=receipt.work_state,
+            state_fingerprint=receipt.state_fingerprint,
+            active_branch="someone-else/branch",
+        )
+        with self.assertRaises(RuntimeGateBlocked) as ctx:
+            require_gate_receipt(wrong_branch, context="case7", current=ws)
+        self.assertEqual(ctx.exception.decision.code, "GATE145")
+
+    # Case 8a: the CLI / mutate_adapter_target real write path completes a
+    # controlled write under a valid canonical state (mutation-boundary recompute).
+    def test_case8_adapter_write_controlled_closure_writes(self):
+        fx = Fixture()
+        try:
+            _configure_routes(fx)
+            fx.save_registry()
+            _write_template(fx)
+            _write_manifest_with_static_owner(fx, [_base_adapter()])
+            # render a real adapter result (read-only) for the write path
+            registry = Registry.load(fx.root)
+            result = render_agent_adapter(
+                registry, adapter_id="opencode-huayan-projection",
+                route_id="ui.qml", phase="implement",
+                changed_paths=["apps/a.qml"],
+            )
+            self.assertFalse(result.blocked)
+            ws = _ws()
+            resolver = _resolver(ws)
+            receipt = _valid_receipt(ws)
+            ok, msg, _ = mutate_adapter_target(
+                registry,
+                adapter_id="opencode-huayan-projection", route_id="ui.qml",
+                phase="implement", changed_paths=["apps/a.qml"],
+                resolver=resolver, req=ActionRequest(ACTION_DISPATCH_ROUND),
+                gate_receipt=receipt,
+            )
+            self.assertTrue(ok, msg)
+            self.assertIn("WRITTEN", msg)
+        finally:
+            fx.close()
+
+    # Case 8b: under an illegal (BLOCKed) canonical state the write fails closed.
+    def test_case8_blocked_state_write_fails_closed(self):
+        fx = Fixture()
+        try:
+            _configure_routes(fx)
+            fx.save_registry()
+            _write_template(fx)
+            _write_manifest_with_static_owner(fx, [_base_adapter()])
+            registry = Registry.load(fx.root)
+            ws = _ws()
+            resolver = _resolver(ws)
+            # Forge a request whose recompute is BLOCKED: no canonical allow.
+            blocked_state = WorkState(
+                issue=2297, pr=None, status="completed",
+                work_goal_id="AI-L4-AUTHORITY-RECEIPT-01",
+                allowed_next_actions=frozenset(), current_round=1, max_rounds=2,
+                active_branch="chore/l4-authority-receipt-2297",
+                state_fingerprint=None,
+            )
+            blocked_resolver = _resolver(blocked_state)
+            ok, msg, _ = mutate_adapter_target(
+                registry,
+                adapter_id="opencode-huayan-projection", route_id="ui.qml",
+                phase="implement", changed_paths=["apps/a.qml"],
+                resolver=blocked_resolver,
+                req=ActionRequest(ACTION_DISPATCH_ROUND),
+                gate_receipt=_valid_receipt(ws),
+            )
+            self.assertFalse(ok)
+            self.assertIn("blocked", msg)
+        finally:
+            fx.close()
+
+    # Direct surface: atomic_write_target recomputes and rejects a mismatched
+    # caller receipt even when one is supplied (no trust of caller input).
+    def test_direct_atomic_write_rejects_mismatched_receipt(self):
+        fx = Fixture()
+        try:
+            _configure_routes(fx)
+            fx.save_registry()
+            _write_template(fx)
+            _write_manifest_with_static_owner(fx, [_base_adapter()])
+            registry = Registry.load(fx.root)
+            result = render_agent_adapter(
+                registry, adapter_id="opencode-huayan-projection",
+                route_id="ui.qml", phase="implement",
+                changed_paths=["apps/a.qml"],
+            )
+            ws = _ws()
+            resolver = _resolver(ws)
+            fake = GateReceipt(
+                action=ACTION_DISPATCH_ROUND,
+                decision=GateDecision(ok=True, code="GATE0", reason="forged"),
+                work_state=ws,
+                state_fingerprint="sha256:" + "f" * 24,
+                active_branch=ws.active_branch,
+            )
+            ok, msg = atomic_write_target(
+                registry, result, resolver=resolver,
+                req=ActionRequest(ACTION_DISPATCH_ROUND), gate_receipt=fake)
+            self.assertFalse(ok)
+            self.assertIn("runtime-gate", msg)
+        finally:
+            fx.close()
+
+
+if __name__ == "__main__":
+    raise SystemExit(unittest.main())
