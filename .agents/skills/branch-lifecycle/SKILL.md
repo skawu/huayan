@@ -40,6 +40,7 @@ Default output `branch-state`：分支类别（main/release/protected/active-PR/
 
 ## Steps
 
+0. **PRIMARY_MODE 默认（V3 工作区模型）**：除非任务显式要求或从 Issue/PR 上下文必然推导出隔离理由，否则**直接在授权的当前 checkout 上串行执行**，不得仅因开始任务就创建额外 worktree。需要隔离时必须先说清 **WHY**（如"按指令的 per-instruction 构建隔离"），且目标须位于仓库外安全目录（build/、tools/、.codebuddy/、.codegraph/、.agents/ 等仓库内路径一律不是合法隔离目标）；任务完成前须登记外部 worktree 清理。机器门禁见 `tools/ai-governance/check_git_delivery_boundaries.py` 的 `evaluate_workspace_mode`（GDB40x）。
 1. **确认范围**：读取 Issue/PR 与 `git_policy`，确认目标分支、base 分支、范围和授权边界。无 GitHub 事实源则只输出检查清单。
 2. **读取分支状态**：检查本地/远端分支、base 分支、PR 状态和关联 Issue，识别是否为 main、release、受保护或活动 PR 分支。
 3. **判断同步风险**：判断是否落后 main、冲突、rebase/merge、非快进更新。有冲突或非快进风险则停止并回写。
@@ -71,6 +72,8 @@ Default output `branch-state`：分支类别（main/release/protected/active-PR/
 - Delete a branch before confirming all related PRs are closed/merged, or delete/rewrite a branch used by an open PR.
 - Treat branch-lifecycle as permission to perform branch-cleanup deletion.
 - Hide non-fast-forward, conflict, or divergence risk.
+- Create an extra worktree solely because a task started, without an articulated isolation reason (PRIMARY_MODE default is to reuse the current checkout).
+- Use repo-internal paths (build/, tools/, .codebuddy/, .codegraph/, .agents/, docs/, apps/, services/, cmake/, dependence/, deploy/, archive/, assets/, tests/) as a separate-worktree isolation target.
 
 ## Stop conditions
 
@@ -84,6 +87,7 @@ Stop and write back to Issue / PR when:
 - Local branch has uncommitted changes that could be overwritten.
 - Deleting a branch is requested but PR merge/closure cannot be verified.
 - The request would bypass PR review, Owner Gate, or Atomic Task Gate, or exceeds the linked Issue/PR scope.
+- A separate worktree is requested with no isolation reason, a repo-internal target, or without registered cleanup at completion (workspace-isolation fail-closed).
 
 ## Handoff
 

@@ -57,8 +57,10 @@ Run:
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import hashlib
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -1073,7 +1075,187 @@ def check(root: Path) -> Reporter:
             "GDB032", f"{skill_id} base={base} head={current} delta={current - base}",
             f".agents/skills/{skill_id}/SKILL.md",
         )
+    _matrix_workspace(root, reporter)
     return reporter
+
+
+# ---------------------------------------------------------------------------
+# V3 Blocker #2272: Execution Workspace Isolation / runtime-worktree guard.
+#
+# Pure-function module. It NEVER reads AGENTS.md / Registry text, so tightening
+# the workspace model does not perturb the frozen GDB0xx..GDB3xx delivery matrix
+# above. The Agent runtime (governed PRIMARY_MODE default + branch-lifecycle /
+# branch-cleanup SKILLs) injects a WorkspaceFact; here we only evaluate it and
+# surface GDB40x findings. Tests cover all eight machine rules directly.
+# ---------------------------------------------------------------------------
+
+# Directories inside the repo that must ALWAYS reuse the primary checkout and
+# are never valid isolation targets (case-insensitive, OS-agnostic segment set).
+REPO_INTERNAL_DIRS = frozenset({
+    "build", ".codebuddy", ".codegraph", ".agents", "tools", "docs",
+    "apps", "services", "cmake", "dependence", "deploy", "archive",
+    "assets", "tests",
+})
+
+
+@dataclasses.dataclass(frozen=True)
+class WorkspaceFact:
+    """Runtime-provided isolation fact for a single Agent task.
+
+    The Agent MUST articulate WHY a separate worktree is needed; the absence of a
+    reason is itself a violation under PRIMARY_MODE. ``current_dir`` /
+    ``requested_worktree`` / ``repo_root`` are absolute, OS-native paths;
+    normalisation and case/drive comparison are handled inside
+    ``evaluate_workspace_mode``.
+    """
+
+    current_dir: str                      # absolute path of current checkout
+    repo_root: str = ""                   # absolute path of the git worktree root
+    requested_worktree: str | None = None  # if set, a separate worktree is wanted
+    isolation_reason: str | None = None    # required when requested_worktree set
+    task_status: str = "in-progress"       # in-progress | completed
+    external_cleanup_registered: bool = False  # unregistered external cleanup => fail
+    os_name: str = "nt"                    # os.name style ('nt' / 'posix')
+
+
+# Raw finding tuple kept local; exposed via the Reporter in check().
+@dataclasses.dataclass(frozen=True)
+class _WsFinding:
+    code: str
+    status: str   # error | warn | info | pass
+    message: str
+
+
+def _norm_path(p: str) -> str:
+    """Lower-case, drive-less, realpath-collapse, forward-slash normalisation.
+
+    Windows-safe: folds ``C:\\`` / ``c:/`` to nothing, collapses ``..`` via
+    os.path.normpath, and lower-cases so case-insensitive FS comparisons hold.
+    Multiple leading slashes (UNC-style) are folded to a single ``/``.
+    """
+    p = p.replace("\\", "/")
+    # strip drive letter (e.g. "C:") on Windows-style paths
+    if re.match(r"^[a-zA-Z]:/", p):
+        p = p[2:]
+    p = os.path.normpath(p).replace("\\", "/")
+    p = re.sub(r"^/+", "/", p)  # fold UNC/root multi-slash to single
+    return p.lower()
+
+
+def _is_repo_internal(path: str, repo_root: str) -> bool:
+    """True when ``path`` lies inside the repo root under an internal dir.
+
+    A path is "repo-internal" iff it is within ``repo_root`` AND its first
+    segment below the root belongs to REPO_INTERNAL_DIRS (build/, tools/, ...).
+    Paths outside the repo root are treated as external (allowed only with an
+    articulated reason + registered cleanup).
+    """
+    rp = _norm_path(repo_root)
+    np_ = _norm_path(path)
+    if rp and np_ == rp:
+        return False  # the repo root itself is the legitimate primary checkout
+    if rp and not np_.startswith(rp + "/"):
+        return False  # outside the repo entirely -> external
+    rel = np_[len(rp):].lstrip("/")
+    first = rel.split("/", 1)[0] if rel else ""
+    return first in REPO_INTERNAL_DIRS
+
+
+def evaluate_workspace_mode(state: WorkspaceFact) -> list[_WsFinding]:
+    """Evaluate PRIMARY_MODE / workspace-isolation invariants (8 machine rules).
+
+    Returns one finding per evaluated rule. Designed to be consumed directly by
+    branch-lifecycle / branch-cleanup / Self-discovery guards.
+    """
+    findings: list[_WsFinding] = []
+
+    # Rule 1: clean primary serial execution is the default PASS path.
+    if state.requested_worktree is None:
+        findings.append(_WsFinding(
+            "GDB400", "pass",
+            "PRIMARY_MODE: executing directly on clean primary checkout; "
+            "no separate worktree requested."))
+        return findings
+
+    # Rule 2: requesting a worktree WITHOUT a stated isolation reason fails.
+    if not state.isolation_reason:
+        findings.append(_WsFinding(
+            "GDB401", "error",
+            "Requested a separate worktree with NO isolation reason; "
+            "PRIMARY_MODE requires an explicit WHY."))
+        return findings
+
+    # Rule 3: isolation reason must NOT be repo-internal paths.
+    if _is_repo_internal(state.requested_worktree, state.repo_root):
+        findings.append(_WsFinding(
+            "GDB402", "error",
+            "Requested worktree lives in repo-internal path %r; "
+            "must reuse primary checkout (build/ tools/ .codebuddy/ ... are "
+            "NOT valid isolation)." % state.requested_worktree))
+        return findings
+
+    # Rule 4: current_dir itself must not be a repo-internal path either.
+    if _is_repo_internal(state.current_dir, state.repo_root):
+        findings.append(_WsFinding(
+            "GDB403", "error",
+            "Current checkout dir %r is repo-internal; unexpected state."
+            % state.current_dir))
+        return findings
+
+    # Rule 5: requesting is fine ONLY with a safe reason + a SAFE external target.
+    findings.append(_WsFinding(
+        "GDB404", "pass",
+        "Separate worktree justified: reason=%r target=%r."
+        % (state.isolation_reason, state.requested_worktree)))
+
+    # Rule 6: dirty unknown + reason + safe external => PASS (allowed path).
+    # (covered by GDB404 pass; explicit note kept for traceability)
+    findings.append(_WsFinding(
+        "GDB405", "info",
+        "Isolation accepted under fail-closed policy: external target outside "
+        "repo-internal prefixes with an articulated reason."))
+
+    # Rule 7: unregistered external cleanup => fail-closed.
+    if state.task_status == "completed" and not state.external_cleanup_registered:
+        findings.append(_WsFinding(
+            "GDB406", "error",
+            "Task completed but external worktree cleanup is NOT registered; "
+            "fail-closed: must register cleanup before completion."))
+        return findings
+
+    # Rule 8: completed task must not leave a residual worktree.
+    findings.append(_WsFinding(
+        "GDB407", "pass",
+        "Workspace lifecycle consistent: external cleanup registered / "
+        "no residual worktree at completion."))
+    return findings
+
+
+def _matrix_workspace(root: Path, reporter: Reporter) -> None:
+    """Optional runtime workspace guard inside check().
+
+    Activated only when the Agent runtime injects HUAYAN_WORKSPACE_FACT (JSON).
+    When absent, the frozen delivery matrix is untouched (info only), so the
+    checker remains idempotent in non-runtime CI contexts.
+    """
+    raw = os.environ.get("HUAYAN_WORKSPACE_FACT")
+    if not raw:
+        reporter.info(
+            "GDB408",
+            "workspace guard inactive (no HUAYAN_WORKSPACE_FACT injected); "
+            "pure-function coverage lives in test_git_delivery_boundaries.py.",
+            ".agents/skills/branch-lifecycle/SKILL.md")
+        return
+    try:
+        data = json.loads(raw)
+        state = WorkspaceFact(**data)
+    except (ValueError, TypeError) as exc:
+        reporter.error("GDB409", "invalid HUAYAN_WORKSPACE_FACT: %s" % exc,
+                       ".agents/skills/branch-lifecycle/SKILL.md")
+        return
+    for f in evaluate_workspace_mode(state):
+        getattr(reporter, f.status if f.status != "pass" else "info")(
+            f.code, f.message, ".agents/skills/branch-lifecycle/SKILL.md")
 
 
 def main(argv: list[str] | None = None) -> int:

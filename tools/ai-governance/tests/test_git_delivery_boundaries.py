@@ -824,5 +824,98 @@ class GitDeliveryBodyContractTest(unittest.TestCase):
         self.assertIn("<Blocking>", cr)
 
 
+class WorkspaceModeGuardTest(unittest.TestCase):
+    """V3 Blocker #2272: PRIMARY_MODE / runtime-worktree isolation guard.
+
+    Pure-function coverage of evaluate_workspace_mode + _is_repo_internal over
+    the eight machine rules, including Windows case/drive and ``..`` normalisation
+    and POSIX paths.
+    """
+
+    ROOT = "C:/repo"
+
+    def _fact(self, **kw):
+        base = dict(current_dir=self.ROOT, repo_root=self.ROOT)
+        base.update(kw)
+        return check_git_delivery_boundaries.WorkspaceFact(**base)
+
+    def _codes(self, fact):
+        return {(f.code, f.status) for f in
+                check_git_delivery_boundaries.evaluate_workspace_mode(fact)}
+
+    # Rule 1: clean primary serial execution is the default PASS path.
+    def test_clean_primary_serial_pass(self):
+        self.assertIn(("GDB400", "pass"), self._codes(self._fact()))
+
+    # Rule 2: separate worktree WITHOUT an isolation reason fails.
+    def test_no_reason_fail_closed(self):
+        self.assertIn(("GDB401", "error"),
+                      self._codes(self._fact(requested_worktree="D:/wt")))
+
+    # Rule 3: isolation reason must NOT be a repo-internal path.
+    def test_repo_internal_requested_fail(self):
+        self.assertIn(("GDB402", "error"),
+                      self._codes(self._fact(
+                          requested_worktree="C:/repo/build/wt",
+                          isolation_reason="build isolation")))
+
+    # Rule 4: current_dir itself must not be a repo-internal path.
+    def test_current_dir_internal_fail(self):
+        self.assertIn(("GDB403", "error"),
+                      self._codes(self._fact(
+                          current_dir="C:/repo/build",
+                          requested_worktree="D:/wt",
+                          isolation_reason="x")))
+
+    # Rule 5/6: safe external + articulated reason => accepted (pass/info).
+    def test_safe_external_with_reason_pass(self):
+        codes = self._codes(self._fact(
+            requested_worktree="D:/wt",
+            isolation_reason="per-instruction build isolation",
+            external_cleanup_registered=True, task_status="completed"))
+        self.assertIn(("GDB404", "pass"), codes)
+        self.assertIn(("GDB405", "info"), codes)
+        self.assertIn(("GDB407", "pass"), codes)
+
+    # Rule 7: completed task with unregistered external cleanup => fail-closed.
+    def test_unregistered_external_cleanup_fail(self):
+        self.assertIn(("GDB406", "error"), self._codes(self._fact(
+            requested_worktree="D:/wt", isolation_reason="x",
+            task_status="completed")))
+
+    # Rule 8: completed + registered cleanup leaves no residual worktree.
+    def test_completed_registered_no_residual(self):
+        self.assertIn(("GDB407", "pass"), self._codes(self._fact(
+            requested_worktree="D:/wt", isolation_reason="x",
+            task_status="completed", external_cleanup_registered=True)))
+
+    # Windows case-insensitive + drive-letter normalisation.
+    def test_windows_case_drive_normalisation(self):
+        codes = self._codes(check_git_delivery_boundaries.WorkspaceFact(
+            current_dir="c:/Repo", repo_root="C:/repo",
+            requested_worktree="D:/WT", isolation_reason="x",
+            task_status="completed"))
+        self.assertIn(("GDB406", "error"), codes)  # unregistered -> fail
+
+    # POSIX paths handled identically.
+    def test_posix_repo_internal_requested_fail(self):
+        self.assertIn(("GDB402", "error"), self._codes(
+            check_git_delivery_boundaries.WorkspaceFact(
+                current_dir="/repo", repo_root="/repo",
+                requested_worktree="/repo/build/wt", isolation_reason="x")))
+
+    # ``..`` collapse + trailing separators normalised.
+    def test_dotdot_collapse(self):
+        norm = check_git_delivery_boundaries._norm_path(
+            "C:///repo//build/../tools")
+        self.assertEqual(norm, "/repo/tools")
+
+    # External path outside repo root is NOT judged internal.
+    def test_external_outside_repo_not_internal(self):
+        self.assertFalse(
+            check_git_delivery_boundaries._is_repo_internal(
+                "D:/wt", "C:/repo"))
+
+
 if __name__ == "__main__":
     unittest.main()
