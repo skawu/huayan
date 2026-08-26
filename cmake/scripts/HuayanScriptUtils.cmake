@@ -130,13 +130,30 @@ endfunction()
 # 发现的实质缺陷）。分层标签现由 cmake/HuayanTestLabels.cmake 在 add_test 现场
 # 打好，并落盘 huayan-test-labels.json。这里在执行前读取该清单显式报数：
 # 用例数为 0 时必须在日志里明说“0 个用例”，不允许再出现无声的假绿。
-function(huayan_ctest_label _label _rc_var)
+# 构造标准 CTest 调用参数列表（供 huayan_ctest_label 执行，亦可独立测试）。
+#
+# 无人值守语义：显式声明 --interactive-debug-mode 0，禁止 Windows 模态调试弹窗
+# （CMake 3.11+ CTest 支持该参数；CMake 4.x 默认允许 WER 弹窗，必须显式置 0，
+#  不能依赖版本默认值。见 Issue #2273）。返回值为 CMake list，可直接展开进
+# huayan_exec(COMMAND ${_cmd} ...) 或交给机器测试断言。
+function(huayan_ctest_label_command _out_var _label)
     set(_ctest "${CMAKE_CTEST_COMMAND}")
     if(NOT _ctest)
         get_filename_component(_bin "${CMAKE_COMMAND}" DIRECTORY)
         set(_ctest "${_bin}/ctest")
     endif()
 
+    set(${_out_var}
+        "${_ctest}"
+        --preset "${HUAYAN_PRESET}"
+        --label-regex "^${_label}$"
+        --no-tests=ignore
+        --interactive-debug-mode 0
+        --output-on-failure
+        PARENT_SCOPE)
+endfunction()
+
+function(huayan_ctest_label _label _rc_var)
     set(_manifest "${HUAYAN_BUILD_DIR}/huayan-test-labels.json")
     if(EXISTS "${_manifest}")
         file(READ "${_manifest}" _labels_json)
@@ -153,14 +170,12 @@ function(huayan_ctest_label _label _rc_var)
         huayan_kv("ctest -L ${_label}" "${_n_tests} 个用例")
     endif()
 
+    huayan_ctest_label_command(_cmd "${_label}")
     huayan_exec(
         WORKING_DIRECTORY "${HUAYAN_ROOT}"
         RESULT_VARIABLE _rc
-        COMMAND "${_ctest}"
-                --preset "${HUAYAN_PRESET}"
-                --label-regex "^${_label}$"
-                --no-tests=ignore
-                --output-on-failure)
+        COMMAND ${_cmd})
+    huayan_kv("ctest non-interactive" "enabled (--interactive-debug-mode 0)")
 
     set(${_rc_var} "${_rc}" PARENT_SCOPE)
 endfunction()
