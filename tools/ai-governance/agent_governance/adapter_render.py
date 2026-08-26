@@ -50,6 +50,7 @@ from typing import Any
 from .projection import resolve_agent_projection
 from .registry import Registry
 from .repository import read_text, resolve_repo_path
+from .runtime_gate import GateReceipt, require_gate_receipt
 
 
 ADAPTER_SCHEMA_VERSION = 1
@@ -482,13 +483,30 @@ def render_agent_adapter(
     selected_conditional_rule_ids: list[str] | None = None,
     selected_conditional_skill_ids: list[str] | None = None,
     selected_cross_cutting_rule_ids: list[str] | None = None,
+    gate_receipt: GateReceipt | None = None,
+    require_gate: bool = False,
 ) -> AdapterRenderResult:
     """Resolve a Projection and render it through a registered adapter template.
 
     Calls ``resolve_agent_projection()`` for all Route/Scope/asset/hash/selector
     logic. A blocked Projection (or any render-local fail-closed condition)
     produces a blocked result with no writable rendered bytes.
+
+    F4 (Runtime Action Gate): mutation / progression callers MUST pass
+    ``require_gate=True`` together with a valid ALLOW ``gate_receipt`` obtained
+    from ``check_runtime_action_gate``; a missing or BLOCKed receipt fails closed
+    (``RuntimeGateBlocked``) and is surfaced as a blocked render. Pure read-only
+    queries keep ``require_gate=False`` (default); in that case ``gate_receipt``
+    is ignored and prior behavior is preserved.
     """
+    if require_gate:
+        try:
+            require_gate_receipt(gate_receipt, context="render_agent_adapter")
+        except Exception as exc:  # fail-closed: surface as a blocked render
+            return AdapterRenderResult(
+                blocked=True, diagnostics=(f"runtime-gate: {exc}",),
+                adapter_id=adapter_id,
+            )
     try:
         adapter = load_projection_adapter_by_id(registry, adapter_id)
     except AdapterError as exc:
@@ -695,7 +713,11 @@ def classify_target(registry: Registry, result: AdapterRenderResult) -> tuple[st
     return "stale", f"source={result.rendered_sha256} target={_sha256(actual)}"
 
 
-def atomic_write_target(registry: Registry, result: AdapterRenderResult) -> tuple[bool, str]:
+def atomic_write_target(
+    registry: Registry,
+    result: AdapterRenderResult,
+    gate_receipt: GateReceipt | None = None,
+) -> tuple[bool, str]:
     """Write the rendered target atomically via same-directory temp + os.replace().
 
     B5 semantics:
@@ -706,7 +728,17 @@ def atomic_write_target(registry: Registry, result: AdapterRenderResult) -> tupl
       overwrites a foreign-owned target;
     - on ``current`` reports ``CURRENT`` (no change) instead of ``WRITTEN``;
     - never leaves a temp file on failure.
+
+    K4 (Runtime Action Gate): this is the TRUE file-mutation entry. It MUST carry
+    a valid ALLOW ``gate_receipt`` from ``check_runtime_action_gate``. A missing
+    or BLOCKed receipt fails closed (returns ``blocked``) — callers cannot bypass
+    the gate by writing directly. Receipts are mandatory for any write; there is
+    no read-only escape hatch here.
     """
+    try:
+        require_gate_receipt(gate_receipt, context="atomic_write_target")
+    except Exception as exc:  # fail-closed: never write without a valid receipt
+        return False, f"blocked: runtime-gate: {exc}"
     if result.blocked:
         return False, "blocked: " + "; ".join(result.diagnostics)
     if result.allow_unmanaged_overwrite is not False:

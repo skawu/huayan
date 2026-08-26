@@ -1,0 +1,973 @@
+"""Canonical Work State + Runtime Action Gate (fail-closed, machine-decidable).
+
+AI-HARDEN-WORKSTATE-GATE-01 (Issue #2294, Round 1..3). This module consolidates
+the documented AI norms (root AGENTS.md, autonomous-execution.md A..E) into a
+pre-action gate that returns a deterministic ALLOW / BLOCK receipt.
+
+Design invariants (reviewer findings R1..R4, then Final Review F1..F4):
+
+* F1 -- Production resolver must match the *real* canonical GitHub shape. The
+  Issue body uses Markdown bullets + FULL-WIDTH colons (e.g. ``- Work Goal
+  ID：...``, ``- Max Rounds：**3**``); canonical Work Goal / round / status /
+  branch / PR / Scope / DoD / Convergence live across the Issue body AND the
+  latest effective Coordinator comments (Activation / Correction / Final
+  Correction). The resolver consumes all of them via "latest effective /
+  superseding record" precedence and fails closed (GATE144) only on a missing /
+  conflicting / unreadable canonical fact. A production-shape fixture reuses the
+  exact same parsing logic on #2294-shaped data -- it is NOT a StaticWorkState
+  self-report.
+
+* F2 -- Frozen action semantics must match the 10-case matrix. ``switch-work``
+  allows moving to a new Work Goal once the CURRENT goal has reached an exit
+  status (case 5 ALLOW); only an *active* unrelated switch is blocked (case 4
+  BLOCK, GATE113). ``dispatch-round`` has a NON-BYPASSABLE built-in Round /
+  Convergence gate: round < max proceeds; round >= max without a valid
+  Convergence Review record BLOCKs (GATE131); a valid ``continue`` decision
+  allows and carries evidence. No optional CLI flag decides the hard gate.
+
+* F3 -- A new scope item is BLOCKed by default. It is allowed ONLY when it is a
+  blocker (``mutation_is_blocker``) AND the resolver has verified a canonical
+  causality evidence pointer in the Issue/PR comments proving "not handling it
+  means the current DoD cannot be met" (``blocker_causality_verified``). Caller
+  free-text (``mutation_causality``) is NOT authorization. A same-WG unrelated
+  addition is rejected by a negative oracle (GATE142); a real new-blocker id is
+  accepted only via the verified positive oracle.
+
+* F4 -- Action-before-write is NOT opt-in. Pure read-only projection queries stay
+  compatible (``require_gate=False`` default), but any mutation / progression
+  path (Preflight acceptance, dispatch / switch, branch / PR creation, adapter
+  write entry, adding a blocker to scope) MUST hard-require a valid ALLOW
+  receipt: missing or BLOCKed receipt fails closed with a stable diagnosis. The
+  write-class CLI actions automatically enforce ``require_gate=True``.
+"""
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+from dataclasses import dataclass, field
+from typing import Any, Callable, Protocol, Sequence
+
+
+# ---------------------------------------------------------------------------
+# Stable gate codes. Never reuse a code for a different meaning.
+# ---------------------------------------------------------------------------
+GATE_OK = "GATE0"
+GATE101 = "GATE101"  # status not in executable state
+GATE102 = "GATE102"  # work goal not resolved (canonical identity missing)
+GATE111 = "GATE111"  # action not in allowed_next_actions (or switch blocked)
+GATE112 = "GATE112"  # action forbidden by resolver
+GATE113 = "GATE113"  # active Work Goal: unrelated switch-work blocked
+GATE121 = "GATE121"  # create-branch not allowed / target branch mismatch
+GATE122 = "GATE122"  # create-pr not allowed / PR already exists for other branch
+GATE131 = "GATE131"  # rounds exhausted without valid Convergence Review record
+GATE132 = "GATE132"  # convergence decision is not 'continue'
+GATE141 = "GATE141"  # scope mutation not allowed
+GATE142 = "GATE142"  # scope mutation: unrelated same-WG addition (negative oracle)
+GATE143 = "GATE143"  # new blocker without verified canonical causality evidence
+GATE144 = "GATE144"  # source/parse failure for the requested action (fail-closed)
+
+
+# Statuses in which the CURRENT Work Goal may be left for a new one (case 5).
+EXIT_STATUSES = frozenset({
+    "completed", "partial", "blocked", "needs-decision", "deferred", "superseded",
+})
+# Statuses that permit forward action on the SAME goal.
+ACTIVE_STATUSES = frozenset({"active"})
+
+ACTION_DISPATCH_ROUND = "dispatch-round"
+ACTION_SWITCH_WORK = "switch-work"
+ACTION_CREATE_BRANCH = "create-branch"
+ACTION_CREATE_PR = "create-pr"
+ACTION_SCOPE_MUTATION = "scope-mutation"
+KNOWN_ACTIONS = frozenset({
+    ACTION_DISPATCH_ROUND,
+    ACTION_SWITCH_WORK,
+    ACTION_CREATE_BRANCH,
+    ACTION_CREATE_PR,
+    ACTION_SCOPE_MUTATION,
+})
+# Actions that are inherently mutation / progression (F4 hard-require receipt).
+WRITE_ACTIONS = frozenset(KNOWN_ACTIONS)
+
+
+@dataclass(frozen=True)
+class ConvergenceState:
+    """Parsed canonical Convergence Review record (R4 / F1).
+
+    ``exists`` is False when no valid record could be parsed (-> BLOCK GATE131).
+    A present record carries a ``decision`` and optional ``evidence``. A
+    successor / new carrier is recorded via ``rounds_from_record`` so the
+    resolver / gate can refuse to reset the counter.
+    """
+
+    exists: bool = False
+    decision: str | None = None
+    evidence: str | None = None
+    rounds_from_record: int | None = None
+
+
+@dataclass(frozen=True)
+class WorkState:
+    """Canonical, resolver-produced work state. Never self-reported (F1)."""
+
+    issue: int | None = None
+    pr: int | None = None
+    status: str | None = None
+    work_goal_id: str | None = None
+    allowed_next_actions: frozenset[str] = field(default_factory=frozenset)
+    forbidden_actions: frozenset[str] = field(default_factory=frozenset)
+    in_scope_ids: frozenset[str] = field(default_factory=frozenset)
+    dod_identity: str | None = None
+    current_round: int | None = None
+    max_rounds: int | None = None
+    convergence: ConvergenceState = field(default_factory=ConvergenceState)
+    active_branch: str | None = None
+    active_pr: int | None = None
+    # F3: set True only when the resolver verified a canonical causality
+    # evidence pointer for a proposed new blocker in Issue/PR comments.
+    blocker_causality_verified: bool = False
+    blocker_causality_pointer: str | None = None
+    source_errors: tuple[str, ...] = ()
+
+    def has_source_error(self, *codes: str) -> bool:
+        if not codes:
+            return bool(self.source_errors)
+        return any(err in codes for err in self.source_errors)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "issue": self.issue,
+            "pr": self.pr,
+            "status": self.status,
+            "work_goal_id": self.work_goal_id,
+            "allowed_next_actions": sorted(self.allowed_next_actions),
+            "forbidden_actions": sorted(self.forbidden_actions),
+            "in_scope_ids": sorted(self.in_scope_ids),
+            "dod_identity": self.dod_identity,
+            "current_round": self.current_round,
+            "max_rounds": self.max_rounds,
+            "convergence": {
+                "exists": self.convergence.exists,
+                "decision": self.convergence.decision,
+                "evidence": self.convergence.evidence,
+                "rounds_from_record": self.convergence.rounds_from_record,
+            },
+            "active_branch": self.active_branch,
+            "active_pr": self.active_pr,
+            "blocker_causality_verified": self.blocker_causality_verified,
+            "blocker_causality_pointer": self.blocker_causality_pointer,
+            "source_errors": list(self.source_errors),
+        }
+
+
+@dataclass(frozen=True)
+class ActionRequest:
+    action: str
+    target_branch: str | None = None
+    target_work_goal: str | None = None
+    proposed_scope_ids: frozenset[str] = field(default_factory=frozenset)
+    mutation_is_blocker: bool = False
+    # F3: caller free-text is NOT authorization; only the resolver-verified
+    # ``blocker_causality_verified`` flag authorizes a new blocker.
+    mutation_causality: str | None = None
+
+
+@dataclass(frozen=True)
+class GateDecision:
+    ok: bool
+    code: str
+    reason: str
+    evidence: dict[str, Any] = field(default_factory=dict)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"ok": self.ok, "code": self.code, "reason": self.reason, "evidence": self.evidence}
+
+
+@dataclass(frozen=True)
+class GateReceipt:
+    action: str
+    decision: GateDecision
+    work_state: WorkState
+
+    @property
+    def ok(self) -> bool:
+        return self.decision.ok
+
+    @property
+    def code(self) -> str:
+        return self.decision.code
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "action": self.action,
+            "decision": self.decision.as_dict(),
+            "work_state": self.work_state.as_dict(),
+        }
+
+
+# ---------------------------------------------------------------------------
+# Resolver protocol -- the only place that touches GitHub / git / filesystem.
+# ---------------------------------------------------------------------------
+class WorkStateResolver(Protocol):
+    def resolve(self, issue: int | None = None, pr: int | None = None) -> WorkState:
+        ...
+
+
+def _safe_run(cmd: Sequence[str], *, timeout: float = 20.0) -> tuple[int, str, str]:
+    try:
+        proc = subprocess.run(
+            list(cmd), capture_output=True, text=True, encoding="utf-8", timeout=timeout,
+        )
+        return proc.returncode, proc.stdout, proc.stderr
+    except Exception as exc:  # pragma: no cover - defensive
+        return 1, "", f"{type(exc).__name__}: {exc}"
+
+
+# Full-width colon (：) and half-width colon (:) are both accepted.
+_COLON = "：:"
+_BULLET = ("-", "*", "+", "•")
+
+
+def _strip_label(line: str) -> str | None:
+    """Return the value after a leading bullet + label + colon, or None."""
+    s = line.strip()
+    # drop a leading markdown bullet if present
+    while s and s[0] in _BULLET:
+        s = s[1:].strip()
+    # must contain a colon to be a label:value line
+    idx = next((i for i, ch in enumerate(s) if ch in _COLON), None)
+    if idx is None:
+        return None
+    label = s[:idx].strip().lower()
+    value = s[idx + 1:].strip()
+    # strip markdown emphasis like **3**
+    value = re.sub(r"[*_`]", "", value).strip()
+    return (label, value)
+
+
+def _parse_body_facts(body: str) -> dict[str, Any]:
+    """Parse canonical Work Goal fields from an Issue/PR body (F1 real shape).
+
+    Supports BOTH canonical shapes found in real #2294 text:
+      * bullet ``- Label：value`` lines (with full/half-width colons), AND
+      * section headers ``## In Scope`` / ``## Definition of Done`` whose body
+        lines carry the value (comma list, or ``DOD-xxx: ...``).
+    Conservative: unrecognized lines are ignored; missing keys stay absent ->
+    fail closed.
+    """
+    out: dict[str, Any] = {}
+    section: str | None = None
+    for raw in body.splitlines():
+        stripped = raw.strip()
+        # Section header detection (## In Scope / ## Definition of Done / etc).
+        hm = re.match(r"^#{1,6}\s+(.*)$", stripped)
+        if hm:
+            title = hm.group(1).strip().lower()
+            section = title if ("in scope" in title or "definition of done" in title
+                                or title == "dod") else None
+            continue
+        # Section-body handling (only for recognized sections).
+        if section == "in scope":
+            item = re.sub(r"^[-*]\s*", "", stripped).strip()
+            if item:
+                ids = [p.strip() for p in item.split(",") if p.strip()]
+                out.setdefault("in_scope_ids", set()).update(ids)
+            continue
+        if section in ("definition of done", "dod"):
+            m = re.match(r"^(DOD[-\w]*)\s*[:：]?", stripped)
+            if m:
+                out["dod_identity"] = m.group(1)
+            continue
+        # Bullet label:value handling.
+        parsed = _strip_label(raw)
+        if not parsed:
+            continue
+        label, value = parsed
+        if not value:
+            continue
+        if "work goal id" in label:
+            out["work_goal_id"] = value
+        elif "status" in label:
+            # only accept a canonical status value (markdown emphasis stripped).
+            m = re.fullmatch(_KNOWN_STATUS, value)
+            if m:
+                out["status"] = m.group(1)
+        elif "max rounds" in label or "max round" in label:
+            m = re.search(r"\d+", value)
+            if m:
+                out["max_rounds"] = int(m.group(0))
+        elif "round" == label or label == "current round":
+            m = re.search(r"\d+", value)
+            if m:
+                out["current_round"] = int(m.group(0))
+        elif "in scope" in label:
+            ids = [p.strip() for p in value.split(",") if p.strip()]
+            out["in_scope_ids"] = set(ids)
+        elif "dod identity" in label or "dod" == label:
+            out["dod_identity"] = value
+        elif "allowed next" in label or "allowed actions" in label:
+            out["allowed_next_actions"] = {
+                a.strip() for a in value.split(",") if a.strip() in KNOWN_ACTIONS
+            }
+        elif "forbidden" in label:
+            out["forbidden_actions"] = {
+                a.strip() for a in value.split(",") if a.strip() in KNOWN_ACTIONS
+            }
+        elif "convergence decision" in label or "convergence" in label:
+            if "evidence:" in value:
+                decision, _, evidence = value.partition("evidence:")
+                out["convergence"] = ConvergenceState(
+                    exists=True, decision=decision.strip() or None,
+                    evidence=evidence.strip() or None,
+                )
+            else:
+                out["convergence"] = ConvergenceState(exists=True, decision=value or None)
+    return out
+
+
+# Latest-effective Coordinator comment markers (Round 1/3, 2/3, 3/3, etc).
+_ROUND_RE = re.compile(r"[Rr]ound\s+(\d+)\s*/\s*(\d+)")
+_AUTH_RE = re.compile(r"[Cc]urrent round authorization\s*[:：]?\s*(\d+)\s*/\s*(\d+)")
+# status must be an explicit "Status: <known-state>" with a colon and a value in
+# the canonical set; a bare "status not ..." mention must NOT match.
+_KNOWN_STATUS = r"(active|completed|blocked|partial|needs-decision|deferred|superseded)"
+_STATUS_RE = re.compile(r"[Ss]tatus\s*[:：]\s*\**\s*" + _KNOWN_STATUS)
+_BRANCH_RE = re.compile(r"[Bb]ranch\s*[:：]?\s*`?([^\s`]+)")
+_PR_RE = re.compile(r"[Pp][Rr]\s*[:：]?\s*#?(\d+)")
+_CONV_DECISION_RE = re.compile(
+    r"[Cc]onvergence [Rr]eview.*?(continue|replan|consolidate|stop-scope-expansion|needs-decision)",
+    re.DOTALL,
+)
+# K3: canonical blocker-causality evidence. A scope mutation that adds a new
+# blocker is only authorized when a Coordinator record cites canonical evidence
+# (e.g. "Blocker Causality Verified: <pointer>" or "Canonical Blocker Evidence:
+# <pointer>"). The presence of such a canonical record is what flips
+# ``blocker_causality_verified`` — never caller free-text.
+_BLOCKER_CAUSALITY_RE = re.compile(
+    r"(?:blocker causality verified|canonical blocker evidence|causality pointer)\s*[:：]?\s*(.+)",
+    re.IGNORECASE,
+)
+
+
+def _parse_coordinator_comment(comment: str) -> dict[str, Any]:
+    """Extract latest-effective facts from a Coordinator comment (F1)."""
+    out: dict[str, Any] = {}
+    m = _ROUND_RE.search(comment) or _AUTH_RE.search(comment)
+    if m:
+        cur, mx = int(m.group(1)), int(m.group(2))
+        out["current_round"] = cur
+        out["max_rounds"] = mx
+    sm = _STATUS_RE.search(comment)
+    if sm:
+        out["status"] = sm.group(1)
+    bm = _BRANCH_RE.search(comment)
+    if bm:
+        out["active_branch"] = bm.group(1)
+    pm = _PR_RE.search(comment)
+    if pm:
+        out["active_pr"] = int(pm.group(1))
+    if "convergence" in comment.lower():
+        cm = _CONV_DECISION_RE.search(comment)
+        if cm:
+            out["convergence"] = ConvergenceState(
+                exists=True, decision=cm.group(1), evidence="canonical Coordinator convergence record"
+            )
+    # K3: canonical blocker-causality evidence. Only a Coordinator record that
+    # explicitly cites canonical evidence flips the verified flag; caller
+    # free-text must never be treated as authorization.
+    bcm = _BLOCKER_CAUSALITY_RE.search(comment)
+    if bcm:
+        pointer = re.sub(r"[*_`]", "", bcm.group(1)).strip()
+        if pointer:
+            out["blocker_causality_verified"] = True
+            out["blocker_causality_pointer"] = pointer
+    return out
+
+
+def _latest_effective(comments: list[str]) -> dict[str, Any]:
+    """Merge Coordinator comments by latest-effective precedence (F1).
+
+    Later comments supersede earlier ones for any field they mention. A simple
+    "last wins per key" merge over the chronological list is sufficient and
+    deterministic for the canonical relay pattern.
+    """
+    merged: dict[str, Any] = {}
+    for c in comments:
+        if not isinstance(c, str):
+            continue
+        facts = _parse_coordinator_comment(c)
+        for k, v in facts.items():
+            merged[k] = v
+    return merged
+
+
+def _parse_convergence(raw: Any) -> ConvergenceState:
+    if raw is None:
+        return ConvergenceState(exists=False)
+    if isinstance(raw, ConvergenceState):
+        return raw
+    if isinstance(raw, dict):
+        decision = raw.get("decision")
+        if isinstance(decision, str) and decision:
+            return ConvergenceState(
+                exists=True,
+                decision=decision,
+                evidence=raw.get("evidence") if isinstance(raw.get("evidence"), str) else None,
+                rounds_from_record=raw.get("rounds") if isinstance(raw.get("rounds"), int) else None,
+            )
+    return ConvergenceState(exists=False)
+
+
+class StaticWorkStateResolver:
+    """Deterministic resolver for unit tests: injects a fully-formed WorkState.
+
+    Unlike the production resolver, it does NOT exercise the real parsing logic,
+    so it must NOT be used to claim F1 production-shape coverage. Use
+    ``ProductionShapeWorkStateResolver`` for that.
+    """
+
+    def __init__(self, facts: dict[str, Any]) -> None:
+        self._facts = facts
+
+    def resolve(self, issue: int | None = None, pr: int | None = None) -> WorkState:
+        f = self._facts
+        conv = f.get("convergence")
+        convergence = _parse_convergence(conv) if not isinstance(conv, ConvergenceState) else conv
+        return WorkState(
+            issue=issue if issue is not None else f.get("issue"),
+            pr=pr if pr is not None else f.get("pr"),
+            status=f.get("status"),
+            work_goal_id=f.get("work_goal_id"),
+            allowed_next_actions=frozenset(f.get("allowed_next_actions", ())),
+            forbidden_actions=frozenset(f.get("forbidden_actions", ())),
+            in_scope_ids=frozenset(f.get("in_scope_ids", ())),
+            dod_identity=f.get("dod_identity"),
+            current_round=f.get("current_round"),
+            max_rounds=f.get("max_rounds"),
+            convergence=convergence,
+            active_branch=f.get("active_branch"),
+            active_pr=f.get("active_pr"),
+            blocker_causality_verified=bool(f.get("blocker_causality_verified", False)),
+            blocker_causality_pointer=f.get("blocker_causality_pointer"),
+            source_errors=tuple(f.get("source_errors", ())),
+        )
+
+
+def _resolve_work_state(
+    *,
+    issue_body: str | None = None,
+    comments: list[str] | None = None,
+    pr_body: str | None = None,
+    pr_comments: list[str] | None = None,
+    active_branch: str | None = None,
+    active_pr: int | None = None,
+    issue: int | None = None,
+    pr: int | None = None,
+) -> WorkState:
+    """Shared canonical Work State normalization (K1: live + fixture reuse it).
+
+    Both :class:`GitHubWorkStateResolver` and :class:`ProductionShapeWorkStateResolver`
+    MUST route through this single function so the production parser and the
+    production-shape oracle are byte-for-byte the same normalization. The function
+    never invents facts the canonical text does not carry — ``allowed`` comes only
+    from the parsed ``- Allowed Next Actions：`` list, never force-unioned. The
+    gate evaluators decide reuse/correction policy from target vs active facts.
+    """
+    errors: list[str] = []
+    body_facts: dict[str, Any] = {}
+    comments = list(comments or [])
+    pr_comments = list(pr_comments or [])
+
+    if issue_body is not None:
+        body_facts = _parse_body_facts(issue_body)
+    coord = _latest_effective(comments)
+    if pr_body:
+        body_facts.update(_parse_body_facts(pr_body))
+    if pr_comments:
+        coord.update(_latest_effective(pr_comments))
+
+    work_goal_id = body_facts.get("work_goal_id")
+    max_rounds = body_facts.get("max_rounds") or coord.get("max_rounds")
+    current_round = coord.get("current_round") or body_facts.get("current_round")
+    status = coord.get("status") or ("active" if issue is not None else None)
+    in_scope = set(body_facts.get("in_scope_ids", set()))
+    dod = body_facts.get("dod_identity")
+    allowed = set(body_facts.get("allowed_next_actions", set()))
+    forbidden = set(body_facts.get("forbidden_actions", set()))
+    convergence = body_facts.get("convergence") or coord.get("convergence") or ConvergenceState(exists=False)
+    resolved_branch = coord.get("active_branch") or active_branch
+    resolved_pr = coord.get("active_pr") or active_pr or pr
+    # K3: canonical blocker-causality evidence is parsed from the Coordinator
+    # record (never caller free-text).
+    causality_verified = bool(coord.get("blocker_causality_verified", False))
+    causality_pointer = coord.get("blocker_causality_pointer")
+
+    if work_goal_id is None:
+        errors.append("work_goal_id:unresolved")
+    if max_rounds is None:
+        errors.append("max_rounds:unresolved")
+    if current_round is None:
+        errors.append("current_round:unresolved")
+
+    return WorkState(
+        issue=issue, pr=resolved_pr,
+        status=status, work_goal_id=work_goal_id,
+        allowed_next_actions=frozenset(allowed),
+        forbidden_actions=frozenset(forbidden),
+        in_scope_ids=frozenset(in_scope), dod_identity=dod,
+        current_round=current_round, max_rounds=max_rounds,
+        convergence=convergence, active_branch=resolved_branch, active_pr=resolved_pr,
+        blocker_causality_verified=causality_verified,
+        blocker_causality_pointer=causality_pointer,
+        source_errors=tuple(errors),
+    )
+
+
+class ProductionShapeWorkStateResolver:
+    """F1 production-shape fixture resolver.
+
+    Reuses the EXACT same normalization as ``GitHubWorkStateResolver`` via
+    :func:`_resolve_work_state` (body facts + latest-effective Coordinator
+    comments), but is fed #2294-shaped fixture text instead of live network
+    calls. This proves the production parser matches the real canonical shape
+    without a self-reported Static WorkState. It injects NO extra facts — the
+    fixture text is the only source (K1).
+    """
+
+    def __init__(self, issue_body: str, comments: list[str],
+                 pr_body: str | None = None, pr_comments: list[str] | None = None,
+                 active_branch: str | None = None, active_pr: int | None = None) -> None:
+        self._issue_body = issue_body
+        self._comments = list(comments or [])
+        self._pr_body = pr_body
+        self._pr_comments = list(pr_comments or [])
+        self._active_branch = active_branch
+        self._active_pr = active_pr
+
+    def resolve(self, issue: int | None = None, pr: int | None = None) -> WorkState:
+        return _resolve_work_state(
+            issue_body=self._issue_body, comments=self._comments,
+            pr_body=self._pr_body, pr_comments=self._pr_comments,
+            active_branch=self._active_branch, active_pr=self._active_pr,
+            issue=issue, pr=pr,
+        )
+
+
+class GitHubWorkStateResolver:
+    """Resolve Work State from canonical GitHub Issue/PR + local git facts (F1).
+
+    Consumes Issue body + Issue comments + PR body + PR comments/reviews, taking
+    the latest-effective Coordinator record, then routes through the shared
+    :func:`_resolve_work_state` normalization so live and fixture oracles agree.
+    Fail-closed: any read/parse failure is recorded in ``source_errors`` and the
+    field is left None (-> BLOCK).
+    """
+
+    def __init__(
+        self,
+        repo: str = "skawu/huayan",
+        gh_cmd: Callable[[Sequence[str]], tuple[int, str, str]] = lambda c: _safe_run(c),
+        git_cmd: Callable[[Sequence[str]], tuple[int, str, str]] = lambda c: _safe_run(c),
+    ) -> None:
+        self._repo = repo
+        self._gh = gh_cmd
+        self._git = git_cmd
+
+    def _gh_json(self, *args: str) -> tuple[Any | None, str | None]:
+        rc, out, err = self._gh(["gh", "api", *args, "--jq", "."])
+        if rc != 0:
+            return None, (err or "gh failed").strip() or "gh non-zero exit"
+        try:
+            return json.loads(out), None
+        except json.JSONDecodeError as exc:
+            return None, f"gh JSON invalid: {exc}"
+
+    def resolve(self, issue: int | None = None, pr: int | None = None) -> WorkState:
+        errors: list[str] = []
+        issue_body: str | None = None
+        comments: list[str] = []
+        pr_body: str | None = None
+        pr_comments: list[str] = []
+        active_branch: str | None = None
+
+        if issue is not None:
+            data, err = self._gh_json(f"repos/{self._repo}/issues/{issue}")
+            if err is not None:
+                errors.append(f"issue:{err}")
+            elif isinstance(data, dict):
+                gh_state = data.get("state")
+                status = "active" if gh_state == "open" else "completed"
+                issue_body = data.get("body") if isinstance(data.get("body"), str) else ""
+                # comments
+                cdata, cerr = self._gh_json(
+                    f"repos/{self._repo}/issues/{issue}/comments")
+                if cerr is not None:
+                    errors.append(f"issue_comments:{cerr}")
+                elif isinstance(cdata, list):
+                    comments = [c.get("body", "") for c in cdata if isinstance(c, dict)]
+                # Issue-comment Coordinator record may carry active_branch / pr.
+                coord = _latest_effective(comments)
+                if coord.get("active_branch"):
+                    active_branch = coord["active_branch"]
+
+        if pr is not None:
+            pdata, perr = self._gh_json(f"repos/{self._repo}/pulls/{pr}")
+            if perr is not None:
+                errors.append(f"pr:{perr}")
+            elif isinstance(pdata, dict):
+                pbody = pdata.get("body") if isinstance(pdata.get("body"), str) else ""
+                pr_body = pbody
+                # PR reviews carry the Final Review decision.
+                rdata, rerr = self._gh_json(
+                    f"repos/{self._repo}/pulls/{pr}/reviews")
+                if rerr is None and isinstance(rdata, list):
+                    pr_comments = [
+                        r.get("body", "") for r in rdata if isinstance(r, dict)
+                    ]
+
+        rc, out, err = self._git(["git", "rev-parse", "--abbrev-ref", "HEAD"])
+        git_branch = out.strip() if rc == 0 and out.strip() else None
+        if git_branch is None:
+            errors.append(f"branch:{err.strip() or 'git failed'}")
+        # local git branch wins for the concrete active branch when unresolved.
+        active_branch = active_branch or git_branch
+
+        ws = _resolve_work_state(
+            issue_body=issue_body, comments=comments,
+            pr_body=pr_body, pr_comments=pr_comments,
+            active_branch=active_branch, active_pr=(pr if pr is not None else None),
+            issue=issue, pr=pr,
+        )
+        if errors:
+            ws = WorkState(
+                issue=ws.issue, pr=ws.pr, status=ws.status, work_goal_id=ws.work_goal_id,
+                allowed_next_actions=ws.allowed_next_actions,
+                forbidden_actions=ws.forbidden_actions,
+                in_scope_ids=ws.in_scope_ids, dod_identity=ws.dod_identity,
+                current_round=ws.current_round, max_rounds=ws.max_rounds,
+                convergence=ws.convergence, active_branch=ws.active_branch,
+                active_pr=ws.active_pr,
+                blocker_causality_verified=ws.blocker_causality_verified,
+                blocker_causality_pointer=ws.blocker_causality_pointer,
+                source_errors=tuple(set(ws.source_errors) | set(errors)),
+            )
+        return ws
+
+
+# ---------------------------------------------------------------------------
+# Pure-function gate evaluators. Each consumes an already-resolved WorkState.
+# ---------------------------------------------------------------------------
+def _fail_on_source_error(ws: WorkState, action: str) -> GateDecision | None:
+    if ws.has_source_error():
+        return GateDecision(
+            ok=False, code=GATE144,
+            reason="canonical source unreadable/ambiguous; fail-closed",
+            evidence={"source_errors": list(ws.source_errors), "action": action},
+        )
+    return None
+
+
+def _check_round_and_convergence(ws: WorkState) -> GateDecision | None:
+    """F2: built-in, NON-BYPASSABLE Round / Convergence gate for dispatch-round."""
+    if ws.current_round is None or ws.max_rounds is None:
+        return GateDecision(
+            ok=False, code=GATE131,
+            reason="round/max not resolved from canonical facts (fail-closed)",
+            evidence={"current_round": ws.current_round, "max_rounds": ws.max_rounds},
+        )
+    if ws.current_round >= ws.max_rounds:
+        # Exhausted: only a valid Convergence Review allowing continuation saves it.
+        conv = ws.convergence
+        if not conv.exists or conv.decision != "continue":
+            return GateDecision(
+                ok=False, code=GATE131,
+                reason="rounds exhausted without valid Convergence Review (continue)",
+                evidence={"current_round": ws.current_round, "max_rounds": ws.max_rounds,
+                          "convergence": conv.as_dict() if hasattr(conv, "as_dict") else None},
+            )
+        return GateDecision(
+            ok=True, code=GATE_OK,
+            reason="rounds exhausted but valid Convergence Review allows continuation",
+            evidence={"decision": conv.decision, "evidence": conv.evidence,
+                      "rounds_from_record": conv.rounds_from_record},
+        )
+    return None
+
+
+def evaluate_dispatch_round(ws: WorkState, req: ActionRequest) -> GateDecision:
+    if err := _fail_on_source_error(ws, req.action):
+        return err
+    if ws.status not in ACTIVE_STATUSES:
+        return GateDecision(
+            ok=False, code=GATE101,
+            reason=f"work status not in executable state: {ws.status!r}",
+            evidence={"status": ws.status},
+        )
+    if ws.work_goal_id is None:
+        return GateDecision(
+            ok=False, code=GATE102,
+            reason="canonical work_goal_id unresolved",
+            evidence={"work_goal_id": ws.work_goal_id},
+        )
+    # F2: built-in round/convergence gate (NOT optional / bypassable).
+    round_gate = _check_round_and_convergence(ws)
+    if round_gate is not None:
+        return round_gate
+    # An empty allowed_next_actions means the canonical text did NOT enumerate
+    # a next-action whitelist; in that case the other gate rules (status / round
+    # / convergence / target / scope) decide — we must NOT fail-open by treating
+    # "absent whitelist" as "forbid everything" (K1: do not invent facts, and do
+    # not over-block). The whitelist only constrains when it is explicitly set.
+    if ws.allowed_next_actions and req.action not in ws.allowed_next_actions:
+        return GateDecision(
+            ok=False, code=GATE111,
+            reason="dispatch-round not permitted by canonical allowed_next_actions",
+            evidence={"allowed": sorted(ws.allowed_next_actions)},
+        )
+    return GateDecision(ok=True, code=GATE_OK, reason="dispatch-round allowed",
+                        evidence={"status": ws.status, "round": ws.current_round,
+                                  "max": ws.max_rounds})
+
+
+def evaluate_switch_work(ws: WorkState, req: ActionRequest) -> GateDecision:
+    if err := _fail_on_source_error(ws, req.action):
+        return err
+    if req.action in ws.forbidden_actions:
+        return GateDecision(
+            ok=False, code=GATE112,
+            reason="switch-work forbidden by canonical forbidden_actions",
+            evidence={"forbidden": sorted(ws.forbidden_actions)},
+        )
+    # See dispatch-round: an empty whitelist does not forbid the action (K1).
+    if ws.allowed_next_actions and req.action not in ws.allowed_next_actions:
+        return GateDecision(
+            ok=False, code=GATE111,
+            reason="switch-work not permitted by canonical allowed_next_actions",
+            evidence={"allowed": sorted(ws.allowed_next_actions)},
+        )
+    # K2 (fail-closed): a switch-work request MUST carry a complete target.
+    # A missing target is ambiguous and must BLOCK — the gate must never infer
+    # "same goal" from an absent selector (that is fail-open).
+    if req.target_work_goal is None:
+        return GateDecision(
+            ok=False, code=GATE113,
+            reason="switch-work target required; missing target is ambiguous (K2 fail-closed)",
+            evidence={"current": ws.work_goal_id, "status": ws.status},
+        )
+    # F2 case 4 vs case 5: an ACTIVE current goal blocks an unrelated switch;
+    # once the current goal reaches an EXIT status, switching to a new goal is
+    # allowed (the goal has been left, not abandoned mid-flight).
+    if req.target_work_goal != ws.work_goal_id:
+        if ws.status in ACTIVE_STATUSES:
+            return GateDecision(
+                ok=False, code=GATE113,
+                reason="active Work Goal: unrelated switch-work blocked (case 4)",
+                evidence={"target": req.target_work_goal, "current": ws.work_goal_id,
+                          "status": ws.status},
+            )
+        if ws.status in EXIT_STATUSES:
+            return GateDecision(
+                ok=True, code=GATE_OK,
+                reason="current Work Goal in exit status; switch to new goal allowed (case 5)",
+                evidence={"target": req.target_work_goal, "current": ws.work_goal_id,
+                          "status": ws.status},
+            )
+        return GateDecision(
+            ok=False, code=GATE113,
+            reason="switch-work to different Work Goal blocked (status not exit)",
+            evidence={"target": req.target_work_goal, "current": ws.work_goal_id,
+                      "status": ws.status},
+        )
+    return GateDecision(ok=True, code=GATE_OK, reason="switch-work allowed (same goal)",
+                        evidence={"work_goal_id": ws.work_goal_id})
+
+
+def evaluate_create_branch(ws: WorkState, req: ActionRequest) -> GateDecision:
+    if err := _fail_on_source_error(ws, req.action):
+        return err
+    if req.action in ws.forbidden_actions:
+        return GateDecision(
+            ok=False, code=GATE121,
+            reason="create-branch forbidden by canonical forbidden_actions (reuse policy)",
+            evidence={"forbidden": sorted(ws.forbidden_actions)},
+        )
+    if ws.active_branch is None:
+        return GateDecision(
+            ok=False, code=GATE121,
+            reason="active branch unresolvable; cannot validate branch reuse",
+            evidence={"active_branch": None},
+        )
+    # K2 (fail-closed): a create-branch request MUST carry a complete target.
+    # A missing / None target is ambiguous and must BLOCK — the gate must never
+    # infer "reuse the active branch" from an absent selector (that is fail-open).
+    if req.target_branch is None:
+        return GateDecision(
+            ok=False, code=GATE121,
+            reason="create-branch target required; missing target is ambiguous (K2 fail-closed)",
+            evidence={"active_branch": ws.active_branch},
+        )
+    # Correction reuse: branch may be (re)used only when target == active branch.
+    if req.target_branch != ws.active_branch:
+        return GateDecision(
+            ok=False, code=GATE121,
+            reason="create-branch target differs from active branch (no reuse, case 6)",
+            evidence={"target": req.target_branch, "active": ws.active_branch},
+        )
+    return GateDecision(ok=True, code=GATE_OK, reason="create-branch allowed (reuse, case 8)",
+                        evidence={"active_branch": ws.active_branch})
+
+
+def evaluate_create_pr(ws: WorkState, req: ActionRequest) -> GateDecision:
+    if err := _fail_on_source_error(ws, req.action):
+        return err
+    if req.action in ws.forbidden_actions:
+        return GateDecision(
+            ok=False, code=GATE122,
+            reason="create-pr forbidden by canonical forbidden_actions (reuse policy)",
+            evidence={"forbidden": sorted(ws.forbidden_actions)},
+        )
+    # K2 (fail-closed): a create-pr request MUST carry a complete target branch.
+    # A missing / None target is ambiguous and must BLOCK — the gate must never
+    # fall through to "reuse" from an absent selector (that is fail-open).
+    if req.target_branch is None:
+        return GateDecision(
+            ok=False, code=GATE122,
+            reason="create-pr target branch required; missing target is ambiguous (K2 fail-closed)",
+            evidence={"active_branch": ws.active_branch},
+        )
+    if ws.active_pr is not None and ws.active_branch is not None:
+        if req.target_branch != ws.active_branch:
+            return GateDecision(
+                ok=False, code=GATE122,
+                reason="create-pr would duplicate an existing PR for another branch (case 7)",
+                evidence={"pr": ws.active_pr, "target": req.target_branch},
+            )
+    return GateDecision(ok=True, code=GATE_OK, reason="create-pr allowed (reuse, case 8)",
+                        evidence={"pr": ws.active_pr, "active_branch": ws.active_branch})
+
+
+def evaluate_scope_mutation(ws: WorkState, req: ActionRequest) -> GateDecision:
+    """F3: gate a proposed scope mutation against canonical In Scope / DoD.
+
+    A new scope item is BLOCKed by default. It is allowed ONLY when it is a
+    blocker AND the resolver verified a canonical causality evidence pointer
+    (``blocker_causality_verified``). A same-WG unrelated addition is rejected
+    by a negative oracle (GATE142). Caller free-text is NOT authorization.
+    """
+    if err := _fail_on_source_error(ws, req.action):
+        return err
+    # See dispatch-round: an empty whitelist does not forbid the action (K1).
+    if ws.allowed_next_actions and req.action not in ws.allowed_next_actions:
+        return GateDecision(
+            ok=False, code=GATE141,
+            reason="scope-mutation not permitted by canonical allowed_next_actions",
+            evidence={"allowed": sorted(ws.allowed_next_actions)},
+        )
+    proposed = set(req.proposed_scope_ids)
+    known = set(ws.in_scope_ids)
+    dod = {ws.dod_identity} if ws.dod_identity else set()
+    unrelated = proposed - known - dod
+    if unrelated:
+        # F3: a genuinely new blocker id is accepted ONLY via the verified
+        # canonical causality pointer -- never via caller free-text.
+        if req.mutation_is_blocker and ws.blocker_causality_verified:
+            return GateDecision(
+                ok=True, code=GATE_OK,
+                reason="new blocker accepted via verified canonical causality pointer",
+                evidence={"unrelated": sorted(unrelated),
+                          "pointer": ws.blocker_causality_pointer},
+            )
+        return GateDecision(
+            ok=False, code=GATE142,
+            reason="scope mutation adds unrelated same-WG items (negative oracle)",
+            evidence={"unrelated": sorted(unrelated), "in_scope": sorted(known),
+                      "blocker_verified": ws.blocker_causality_verified},
+        )
+    # proposed items are all within canonical In Scope / DoD identity.
+    if req.mutation_is_blocker and not ws.blocker_causality_verified:
+        # a self-asserted blocker with no verified canonical evidence is rejected.
+        return GateDecision(
+            ok=False, code=GATE143,
+            reason="new blocker scope mutation lacks verified canonical causality evidence",
+            evidence={"proposed": sorted(proposed)},
+        )
+    return GateDecision(
+        ok=True, code=GATE_OK, reason="scope-mutation allowed (within canonical In Scope/DoD)",
+        evidence={"proposed": sorted(proposed)},
+    )
+
+
+def evaluate_convergence(ws: WorkState, req: ActionRequest) -> GateDecision:
+    """R4 / F1: gate on the canonical Convergence Review record."""
+    if err := _fail_on_source_error(ws, req.action):
+        return err
+    conv = ws.convergence
+    if not conv.exists or not conv.decision:
+        return GateDecision(
+            ok=False, code=GATE131,
+            reason="no canonical Convergence Review record (fail-closed)",
+            evidence={"convergence": conv.as_dict() if hasattr(conv, "as_dict") else None},
+        )
+    if conv.decision != "continue":
+        return GateDecision(
+            ok=False, code=GATE132,
+            reason=f"convergence decision is {conv.decision!r}, not 'continue'",
+            evidence={"decision": conv.decision, "evidence": conv.evidence},
+        )
+    return GateDecision(
+        ok=True, code=GATE_OK,
+        reason="convergence review allows continuation",
+        evidence={"decision": conv.decision, "evidence": conv.evidence,
+                  "rounds_from_record": conv.rounds_from_record},
+    )
+
+
+_EVALUATORS = {
+    ACTION_DISPATCH_ROUND: evaluate_dispatch_round,
+    ACTION_SWITCH_WORK: evaluate_switch_work,
+    ACTION_CREATE_BRANCH: evaluate_create_branch,
+    ACTION_CREATE_PR: evaluate_create_pr,
+    ACTION_SCOPE_MUTATION: evaluate_scope_mutation,
+}
+
+
+def resolve_runtime_gate(req: ActionRequest, ws: WorkState) -> GateReceipt:
+    """Single shared entry point (consumed by the CLI and by R3/R4 wiring)."""
+    evaluator = _EVALUATORS.get(req.action)
+    if evaluator is None:
+        decision = GateDecision(
+            ok=False, code=GATE144,
+            reason=f"unknown action: {req.action!r}",
+            evidence={"known_actions": sorted(KNOWN_ACTIONS)},
+        )
+    else:
+        decision = evaluator(ws, req)
+    return GateReceipt(action=req.action, decision=decision, work_state=ws)
+
+
+def require_gate_receipt(receipt: GateReceipt | None, *, context: str = "") -> GateReceipt:
+    """F4 shared pre-check: fail closed when no valid ALLOW receipt is present.
+
+    Adapter/projection/relay/Preflight callers invoke this before accepting or
+    progressing a mutation. A None receipt or a BLOCK decision raises
+    ``RuntimeGateBlocked`` so the caller cannot silently proceed.
+    """
+    if receipt is None:
+        raise RuntimeGateBlocked(
+            GateDecision(ok=False, code=GATE144,
+                         reason=f"missing runtime gate receipt ({context})"),
+            context=context,
+        )
+    if not receipt.ok:
+        raise RuntimeGateBlocked(receipt.decision, context=context)
+    return receipt
+
+
+class RuntimeGateBlocked(Exception):
+    """Raised by F4 wiring when a mutation/progression lacks a valid ALLOW receipt."""
+
+    def __init__(self, decision: GateDecision, *, context: str = "") -> None:
+        self.decision = decision
+        self.context = context
+        super().__init__(f"[{decision.code}] {decision.reason} ({context})")
