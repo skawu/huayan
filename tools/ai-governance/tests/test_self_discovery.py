@@ -668,6 +668,78 @@ class ExecutionBridgeTest(unittest.TestCase):
         self.assertEqual(sorted(prs), [7, 2300])
         self.assertEqual(calls["n"], 2)  # page1 saturated + page2 last (<per_page)
 
+    # --- P1: real GitHub write channel signature (gh api -X PATCH -f body=) ---
+    def test_p1_default_write_uses_real_gh_signature(self):
+        calls = []
+        orig = sd.gh_json
+        def _fake_gh(*args):
+            calls.append(args)
+            return {"body": "written"}
+        sd.gh_json = _fake_gh
+        try:
+            carrier = sd.MachineStateGitHubCarrier("o", "r", 1)
+            carrier._default_write("o", "r", 1, "BODY")
+        finally:
+            sd.gh_json = orig
+        self.assertEqual(calls[0][0],
+                         "repos/o/r/issues/1")
+        self.assertEqual(calls[0][1], "-X")
+        self.assertEqual(calls[0][2], "PATCH")
+        self.assertEqual(calls[0][3], "-f")
+        self.assertTrue(calls[0][4].startswith("body="))
+
+    # --- P3: GitHub-verified record drives the branch/PR gates ---
+    def _verified_record(self, **overrides):
+        import dataclasses
+        rec = sd.build_machine_state_record(
+            self.ISSUE, "WG", self.ROUTE, "chore/agent-assets-2299",
+            head_sha="abc", current_round=1, max_rounds=2,
+            scope_identity="issue-2299:in-scope-v1",
+            dod_identity="issue-2299:dod-v1", active_pr=None,
+            active_branch=None)  # fresh task: no active branch until created
+        return rec
+
+    def test_p3_verified_record_drives_branch_gate(self):
+        rec = self._verified_record()
+        d = sd.evaluate_execution_branch(
+            self.ISSUE, self.PKG, route=self.ROUTE,
+            target_branch="chore/agent-assets-2299",
+            existing_branches=(), verified_record=rec)
+        self.assertTrue(d.ok)
+        self.assertEqual(d.code, GATE_OK)
+
+    def test_p3_verified_record_drives_pr_gate_branch_absent(self):
+        # Branch absent in live remote -> first PR BLOCK via verified record.
+        rec = self._verified_record()
+        d = sd.evaluate_execution_pr(
+            self.ISSUE, self.PKG, route=self.ROUTE,
+            target_branch="chore/agent-assets-2299",
+            open_prs_for_canonical=0, existing_branches=(), verified_record=rec)
+        self.assertFalse(d.ok)
+        self.assertEqual(d.code, "GATE122")
+
+    def test_p3_verified_record_drives_pr_gate_branch_exists(self):
+        # Branch exists + no open PR -> first PR ALLOW via verified record (P2).
+        rec = self._verified_record()
+        d = sd.evaluate_execution_pr(
+            self.ISSUE, self.PKG, route=self.ROUTE,
+            target_branch="chore/agent-assets-2299",
+            open_prs_for_canonical=0,
+            existing_branches=["chore/agent-assets-2299"], verified_record=rec)
+        self.assertTrue(d.ok)
+        self.assertEqual(d.code, GATE_OK)
+
+    def test_p3_verified_record_drives_pr_gate_existing_pr_reuse(self):
+        # Existing open PR -> reuse (BLOCK re-create) via verified record.
+        rec = self._verified_record()
+        d = sd.evaluate_execution_pr(
+            self.ISSUE, self.PKG, route=self.ROUTE,
+            target_branch="chore/agent-assets-2299",
+            open_prs_for_canonical=1,
+            existing_branches=["chore/agent-assets-2299"], verified_record=rec)
+        self.assertFalse(d.ok)
+        self.assertEqual(d.code, "GATE122")
+
 
 class RiskProportionalValidationTest(unittest.TestCase):
     def test_same_head_same_env_reuse(self):
