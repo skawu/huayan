@@ -130,6 +130,33 @@ endfunction()
 # 发现的实质缺陷）。分层标签现由 cmake/HuayanTestLabels.cmake 在 add_test 现场
 # 打好，并落盘 huayan-test-labels.json。这里在执行前读取该清单显式报数：
 # 用例数为 0 时必须在日志里明说“0 个用例”，不允许再出现无声的假绿。
+
+# 返回 Windows 无人值守 CTest 的显式非交互参数（#2273）。
+#
+# 唯一事实源：huayan_ctest_label() 与无人值守脚本测试都从这里取参数，避免漂移。
+# CTest 直接运行 test binary 时，Windows MSVC Debug CRT 的 assert 失败会弹出模态
+# "Debug Assertion Failed!" 窗口，阻塞无人值守流程；显式 `--interactive-debug-mode 0`
+# 让 CTest 在非交互模式下运行，失败以非零退出码 + stdout/stderr 返回，不要求人工
+# 点击。显式声明而非依赖 CMake 版本默认值（CMake 3.x/4.x 默认交互行为可能变化），
+# 且不修改 Windows WER/注册表。
+function(huayan_ctest_unattended_args _out_var)
+    set(_args --interactive-debug-mode 0)
+    set(${_out_var} "${_args}" PARENT_SCOPE)
+endfunction()
+
+# 无人值守语义是否覆盖指定 ctest 命令行（#2273）。
+#
+# 供脚本测试断言 huayan_ctest_label() 构造的 ctest 命令确实包含非交互参数
+# `--interactive-debug-mode 0`，把“Windows 无人值守永不等待模态弹窗”变成可机器
+# 验证的构建事实。按参数对匹配（含 0），避免只命中标志名却漏掉其取值。
+function(huayan_ctest_is_unattended _cmd _out)
+    if("${_cmd}" MATCHES "--interactive-debug-mode[ \t]+0")
+        set(${_out} TRUE PARENT_SCOPE)
+    else()
+        set(${_out} FALSE PARENT_SCOPE)
+    endif()
+endfunction()
+
 function(huayan_ctest_label _label _rc_var)
     set(_ctest "${CMAKE_CTEST_COMMAND}")
     if(NOT _ctest)
@@ -153,6 +180,8 @@ function(huayan_ctest_label _label _rc_var)
         huayan_kv("ctest -L ${_label}" "${_n_tests} 个用例")
     endif()
 
+    # #2273：无人值守测试显式进入非交互模式，杜绝 Windows modal 调试弹窗。
+    huayan_ctest_unattended_args(_unattended_args)
     huayan_exec(
         WORKING_DIRECTORY "${HUAYAN_ROOT}"
         RESULT_VARIABLE _rc
@@ -160,7 +189,8 @@ function(huayan_ctest_label _label _rc_var)
                 --preset "${HUAYAN_PRESET}"
                 --label-regex "^${_label}$"
                 --no-tests=ignore
-                --output-on-failure)
+                --output-on-failure
+                ${_unattended_args})
 
     set(${_rc_var} "${_rc}" PARENT_SCOPE)
 endfunction()
