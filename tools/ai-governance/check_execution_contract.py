@@ -14,6 +14,12 @@ are forbidden.
 The parser/selection core accepts already-fetched GitHub JSON (via --input FILE
 or stdin) so credentials/network are not coupled into the pure logic.  A thin
 CLI wrapper may feed `gh api ...` output into it.
+
+Dependency eligibility consumes explicit GitHub dependency facts.  A dependency
+is satisfied ONLY when the caller supplies an explicit terminal/satisfied fact
+for that issue/PR number; missing, unknown, open, or inaccessible facts are
+fail-closed excluded.  The absence of a dependency from an Open list is never
+interpreted as completion on its own.
 """
 import argparse
 import json
@@ -30,23 +36,17 @@ BASE_POLICIES = {"remote-main-at-claim", "declared-head"}
 OWNER_GATES = {"not-required", "approved", "pending"}
 EXIT_STATES = {"completed", "partial", "blocked", "needs-decision",
                "superseded", "deferred"}
+DEPENDENCY_KEYS = {"issues", "prs"}
 
-# Fields that must be present and type-validated for a machine block to be usable.
-REQUIRED_FIELDS = {
-    "schema_version": int,
-    "kind": str,
-    "package_id": str,
-    "state": str,
-    "priority": str,
-    "queue_order": int,
-    "executor_profile": str,
-    "route": str,
-    "dependencies": dict,
-    "base_policy": str,
-    "owner_gate": str,
-    "max_rounds": int,
-    "planned_exit": str,
-}
+
+def _is_int_strict(x):
+    """True only for an int that is not a Python bool.
+
+    Python treats ``bool`` as an int subclass; machine integer fields must
+    reject True/False so a literal ``true``/``false`` cannot masquerade as
+    ``1``/``0``.
+    """
+    return isinstance(x, int) and not isinstance(x, bool)
 
 
 class ContractError(Exception):
@@ -99,14 +99,45 @@ def _extract_object_at(body, marker_pos):
     return obj
 
 
+def _check_required_field(block, field, expected_type):
+    """Fail-closed presence/type check for a single required field."""
+    if field not in block:
+        raise ContractError("missing required field: %s" % field)
+    value = block[field]
+    if expected_type is int:
+        if not _is_int_strict(value):
+            raise ContractError("field %s must be an integer (not bool)" % field)
+    elif not isinstance(value, expected_type):
+        raise ContractError("field %s has wrong type (expected %s)"
+                            % (field, expected_type.__name__))
+    return value
+
+
 def validate_schema(block):
-    """Fail-closed validation of the block against the v1 contract."""
-    for field, expected_type in REQUIRED_FIELDS.items():
-        if field not in block:
-            raise ContractError("missing required field: %s" % field)
-        if not isinstance(block[field], expected_type):
-            raise ContractError("field %s has wrong type (expected %s)"
-                                % (field, expected_type.__name__))
+    """Fail-closed validation of the block against the v1 contract.
+
+    ``ordered_children`` is a required field; its absence is a ContractError,
+    never a KeyError.  All integer machine fields explicitly reject bool.
+    """
+    required = {
+        "schema_version": int,
+        "kind": str,
+        "package_id": str,
+        "state": str,
+        "priority": str,
+        "queue_order": int,
+        "executor_profile": str,
+        "route": str,
+        "dependencies": dict,
+        "base_policy": str,
+        "owner_gate": str,
+        "max_rounds": int,
+        "planned_exit": str,
+        "ordered_children": list,
+    }
+    for field, expected_type in required.items():
+        _check_required_field(block, field, expected_type)
+
     if block["schema_version"] != SCHEMA_VERSION:
         raise ContractError("unsupported schema_version %r (expected %d)"
                             % (block["schema_version"], SCHEMA_VERSION))
@@ -116,7 +147,7 @@ def validate_schema(block):
         raise ContractError("unsupported state %r" % block["state"])
     if block["priority"] not in PRIORITIES:
         raise ContractError("unsupported priority %r" % block["priority"])
-    if not isinstance(block["queue_order"], int) or block["queue_order"] < 0:
+    if block["queue_order"] < 0:
         raise ContractError("queue_order must be a non-negative integer")
     if block["executor_profile"] not in EXECUTOR_PROFILES:
         raise ContractError("unsupported executor_profile %r" % block["executor_profile"])
@@ -124,20 +155,38 @@ def validate_schema(block):
         raise ContractError("unsupported base_policy %r" % block["base_policy"])
     if block["owner_gate"] not in OWNER_GATES:
         raise ContractError("unsupported owner_gate %r" % block["owner_gate"])
-    if not isinstance(block["max_rounds"], int) or block["max_rounds"] < 1:
+    if block["max_rounds"] < 1:
         raise ContractError("max_rounds must be a positive integer")
+
+    # ordered_children: required, non-empty, unique, integers (strict, no bool).
+    children = block["ordered_children"]
+    if not children:
+        raise ContractError("ordered_children must not be empty")
+    if not all(_is_int_strict(x) for x in children):
+        raise ContractError("ordered_children must be a list of integers (not bool)")
+    if len(set(children)) != len(children):
+        raise ContractError("ordered_children must be unique")
+
+    # package_id must be non-empty canonical string.
+    if not isinstance(block["package_id"], str) or not block["package_id"].strip():
+        raise ContractError("package_id must be a non-empty string")
+
+    # dependencies must be an object with only canonical keys.
+    deps = block["dependencies"]
+    unknown_dep_keys = set(deps) - DEPENDENCY_KEYS
+    if unknown_dep_keys:
+        raise ContractError("dependencies has unknown key(s): %s"
+                            % ", ".join(sorted(unknown_dep_keys)))
+    for key in DEPENDENCY_KEYS:
+        val = deps.get(key, [])
+        if not isinstance(val, list):
+            raise ContractError("dependencies.%s must be a list" % key)
+        if not all(_is_int_strict(x) for x in val):
+            raise ContractError("dependencies.%s must be a list of integers (not bool)"
+                                % key)
+
     if block["planned_exit"] not in EXIT_STATES:
         raise ContractError("unsupported planned_exit %r" % block["planned_exit"])
-    deps = block["dependencies"]
-    if not isinstance(deps, dict):
-        raise ContractError("dependencies must be an object")
-    for key in ("issues", "prs"):
-        val = deps.get(key, [])
-        if not isinstance(val, list) or not all(isinstance(x, int) for x in val):
-            raise ContractError("dependencies.%s must be a list of integers" % key)
-    if not isinstance(block["ordered_children"], list) or not all(
-            isinstance(x, int) for x in block["ordered_children"]):
-        raise ContractError("ordered_children must be a list of integers")
     return True
 
 
@@ -149,23 +198,72 @@ def validate_route(block, registry):
     return True
 
 
-def check_dependencies(block, open_issue_numbers, open_pr_numbers):
-    """Mechanical dependency satisfaction.  Unmet deps make a block ineligible."""
+def _dependency_fact_satisfied(fact):
+    """Return True only when the explicit dependency fact is terminal/satisfied.
+
+    ``fact`` is the caller-supplied explicit GitHub fact for one dependency.
+    Only a fact that explicitly declares ``satisfied`` as true (plus a matching
+    terminal state) counts; any missing/unknown/open state is fail-closed.
+    """
+    if not isinstance(fact, dict):
+        return False
+    if fact.get("satisfied") is not True:
+        return False
+    state = fact.get("state")
+    ftype = fact.get("type")
+    if ftype == "issue":
+        return state == "closed"
+    if ftype == "pr":
+        return state == "merged"
+    return False
+
+
+def check_dependencies(block, dependency_facts):
+    """Mechanical dependency satisfaction from explicit GitHub dependency facts.
+
+    ``dependency_facts`` maps a dependency number to an explicit fact object:
+      {"type": "issue", "state": "open"|"closed", "satisfied": bool}
+      {"type": "pr", "state": "open"|"closed"|"merged", "satisfied": bool}
+    A dependency is satisfied ONLY when its explicit fact exists and reports a
+    terminal/satisfied state.  Missing, unknown, open, or inaccessible facts are
+    fail-closed excluded.  Presence/absence in an Open list is not used here.
+    """
     deps = block["dependencies"]
-    missing_issues = [i for i in deps.get("issues", []) if i not in open_issue_numbers]
-    missing_prs = [i for i in deps.get("prs", []) if i not in open_pr_numbers]
-    if missing_issues or missing_prs:
-        raise ContractError(
-            "unmet dependencies: issues=%s prs=%s" % (missing_issues, missing_prs))
+    missing = []
+    unsatisfied = []
+    for issue_num in deps.get("issues", []):
+        fact = dependency_facts.get(issue_num)
+        if fact is None:
+            missing.append(("issue", issue_num))
+            continue
+        if not _dependency_fact_satisfied(fact):
+            unsatisfied.append(("issue", issue_num, fact.get("state")))
+    for pr_num in deps.get("prs", []):
+        fact = dependency_facts.get(pr_num)
+        if fact is None:
+            missing.append(("pr", pr_num))
+            continue
+        if not _dependency_fact_satisfied(fact):
+            unsatisfied.append(("pr", pr_num, fact.get("state")))
+    if missing or unsatisfied:
+        parts = []
+        if missing:
+            parts.append("no fact: %s"
+                         % ", ".join("%s=%d" % (k, n) for k, n in missing))
+        if unsatisfied:
+            parts.append("not terminal/satisfied: %s"
+                         % ", ".join("%s=%d(%s)" % (k, n, s)
+                                     for k, n, s in unsatisfied))
+        raise ContractError("unmet dependencies: " + "; ".join(parts))
     return True
 
 
-def eligible(block, open_issue_numbers, open_pr_numbers, registry,
-             executor_profile=None):
+def eligible(block, registry, executor_profile=None, dependency_facts=None):
     """Return True when the block is machine-eligible to enter the ready queue.
 
     Fail-closed: any anomaly raises ContractError which the resolver maps to an
-    exclusion reason.
+    exclusion reason.  ``dependency_facts`` carries explicit GitHub facts; when
+    a block declares dependencies but none are supplied, they are unmet.
     """
     validate_schema(block)
     validate_route(block, registry)
@@ -177,23 +275,24 @@ def eligible(block, open_issue_numbers, open_pr_numbers, registry,
     if executor_profile and block["executor_profile"] != executor_profile:
         raise ContractError("executor_profile=%s does not match profile %s"
                             % (block["executor_profile"], executor_profile))
-    check_dependencies(block, open_issue_numbers, open_pr_numbers)
+    if dependency_facts is None:
+        dependency_facts = {}
+    check_dependencies(block, dependency_facts)
     return True
 
 
-def resolve(issues, registry, executor_profile=None,
-            open_issue_numbers=None, open_pr_numbers=None):
+def resolve(issues, registry, executor_profile=None, dependency_facts=None):
     """Deterministic ready-queue resolution over a list of issues.
 
     Pure function: no I/O, no state.  Returns
       {candidates: [...], excluded: [...]}
     sorted deterministically (P0>P1>P2>P3 -> queue_order asc -> issue number asc).
+    ``dependency_facts`` is the explicit GitHub dependency-fact map (see
+    ``check_dependencies``); dependencies without an explicit satisfied fact
+    fail closed.
     """
-    if open_issue_numbers is None:
-        open_issue_numbers = {i.get("number") for i in issues}
-    if open_pr_numbers is None:
-        open_pr_numbers = set()
-
+    if dependency_facts is None:
+        dependency_facts = {}
     candidates = []
     excluded = []
     for issue in issues:
@@ -205,8 +304,8 @@ def resolve(issues, registry, executor_profile=None,
                              "diagnosis": "parse/marker failure"})
             continue
         try:
-            eligible(block, open_issue_numbers, open_pr_numbers, registry,
-                     executor_profile=executor_profile)
+            eligible(block, registry, executor_profile=executor_profile,
+                     dependency_facts=dependency_facts)
         except ContractError as exc:
             excluded.append({"issue": number, "reason": str(exc),
                              "diagnosis": "eligibility failure"})
@@ -234,8 +333,9 @@ def main(argv=None):
                         default=None)
     parser.add_argument("--registry", default=".agents/registry.json",
                         help="Path to .agents/registry.json")
-    parser.add_argument("--open-prs", type=int, nargs="*", default=[],
-                        help="Open PR numbers for dependency resolution")
+    parser.add_argument("--dependency-facts", default=None,
+                        help="Path to explicit GitHub dependency facts JSON "
+                             "(map number -> {type,state,satisfied})")
     parser.add_argument("--profile", default=None,
                         help="Restrict candidates to this executor_profile")
     parser.add_argument("--dry-run", action="store_true", default=True,
@@ -251,8 +351,13 @@ def main(argv=None):
     with open(args.registry, encoding="utf-8") as fh:
         registry = json.load(fh)
 
+    dependency_facts = {}
+    if args.dependency_facts:
+        with open(args.dependency_facts, encoding="utf-8") as fh:
+            dependency_facts = json.load(fh)
+
     result = resolve(issues, registry, executor_profile=args.profile,
-                     open_pr_numbers=set(args.open_prs))
+                     dependency_facts=dependency_facts)
     result["tool"] = "check_execution_contract"
     result["schema_version"] = SCHEMA_VERSION
     result["dry_run"] = True

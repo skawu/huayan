@@ -1,7 +1,8 @@
 """Focused tests for the v1 execution-block contract + ready queue resolver.
 
 V3-AT01 (#2275): valid ready, non-ready not eligible, pending gate, bad route,
-unmet dependencies, duplicate/malformed block, deterministic ordering.
+explicit dependency facts (satisfied/open/unknown), missing ordered_children,
+bool-as-int rejection, duplicate/malformed block, deterministic ordering.
 """
 from __future__ import annotations
 
@@ -49,6 +50,14 @@ def sample_registry():
                             {"id": "code.cpp"}, {"id": "build.cmake"}]}
 
 
+def satisfied_issue_fact(state="closed"):
+    return {"type": "issue", "state": state, "satisfied": state == "closed"}
+
+
+def satisfied_pr_fact(state="merged"):
+    return {"type": "pr", "state": state, "satisfied": state == "merged"}
+
+
 class ParseExecutionBlockTest(unittest.TestCase):
 
     def test_valid_block_parsed(self):
@@ -84,9 +93,61 @@ class ValidateSchemaTest(unittest.TestCase):
         with self.assertRaises(ec.ContractError):
             ec.validate_schema(block)
 
+    def test_missing_ordered_children_fails_closed(self):
+        block = make_block()
+        del block["ordered_children"]
+        with self.assertRaises(ec.ContractError) as ctx:
+            ec.validate_schema(block)
+        self.assertIn("ordered_children", str(ctx.exception))
+
     def test_wrong_type_fails_closed(self):
         block = make_block()
         block["queue_order"] = "not-an-int"
+        with self.assertRaises(ec.ContractError):
+            ec.validate_schema(block)
+
+    def test_bool_as_int_rejected(self):
+        block = make_block(schema_version=True)
+        with self.assertRaises(ec.ContractError):
+            ec.validate_schema(block)
+
+    def test_bool_queue_order_rejected(self):
+        block = make_block(queue_order=False)
+        with self.assertRaises(ec.ContractError):
+            ec.validate_schema(block)
+
+    def test_bool_max_rounds_rejected(self):
+        block = make_block(max_rounds=True)
+        with self.assertRaises(ec.ContractError):
+            ec.validate_schema(block)
+
+    def test_bool_child_number_rejected(self):
+        block = make_block(ordered_children=[1234, True])
+        with self.assertRaises(ec.ContractError):
+            ec.validate_schema(block)
+
+    def test_bool_dependency_number_rejected(self):
+        block = make_block(dependencies={"issues": [True], "prs": []})
+        with self.assertRaises(ec.ContractError):
+            ec.validate_schema(block)
+
+    def test_empty_ordered_children_rejected(self):
+        block = make_block(ordered_children=[])
+        with self.assertRaises(ec.ContractError):
+            ec.validate_schema(block)
+
+    def test_duplicate_ordered_children_rejected(self):
+        block = make_block(ordered_children=[10, 10])
+        with self.assertRaises(ec.ContractError):
+            ec.validate_schema(block)
+
+    def test_empty_package_id_rejected(self):
+        block = make_block(package_id="   ")
+        with self.assertRaises(ec.ContractError):
+            ec.validate_schema(block)
+
+    def test_unknown_dependency_key_rejected(self):
+        block = make_block(dependencies={"issues": [], "prs": [], "other": []})
         with self.assertRaises(ec.ContractError):
             ec.validate_schema(block)
 
@@ -110,34 +171,56 @@ class EligibilityTest(unittest.TestCase):
 
     def test_valid_ready_eligible(self):
         block = make_block()
-        self.assertTrue(ec.eligible(block, {10}, set(), sample_registry()))
+        self.assertTrue(ec.eligible(block, sample_registry()))
 
     def test_defined_not_eligible(self):
         block = make_block(state="defined")
         with self.assertRaises(ec.ContractError):
-            ec.eligible(block, {10}, set(), sample_registry())
+            ec.eligible(block, sample_registry())
 
     def test_pending_gate_not_eligible(self):
         block = make_block(owner_gate="pending")
         with self.assertRaises(ec.ContractError):
-            ec.eligible(block, {10}, set(), sample_registry())
+            ec.eligible(block, sample_registry())
 
     def test_bad_route_not_eligible(self):
         block = make_block(route="no.such.route")
         with self.assertRaises(ec.ContractError):
-            ec.eligible(block, {10}, set(), sample_registry())
-
-    def test_unmet_dependency_not_eligible(self):
-        block = make_block()
-        block["dependencies"] = {"issues": [9999], "prs": []}
-        with self.assertRaises(ec.ContractError):
-            ec.eligible(block, {10}, set(), sample_registry())
+            ec.eligible(block, sample_registry())
 
     def test_profile_mismatch_not_eligible(self):
         block = make_block(executor_profile="local-senior-dev")
         with self.assertRaises(ec.ContractError):
-            ec.eligible(block, {10}, set(), sample_registry(),
-                        executor_profile="local-assistant")
+            ec.eligible(block, sample_registry(), executor_profile="local-assistant")
+
+    def test_dependency_satisfied_eligible(self):
+        block = make_block(dependencies={"issues": [9001], "prs": [9002]})
+        facts = {9001: satisfied_issue_fact(), 9002: satisfied_pr_fact()}
+        self.assertTrue(ec.eligible(block, sample_registry(), dependency_facts=facts))
+
+    def test_dependency_open_fact_not_eligible(self):
+        block = make_block(dependencies={"issues": [9001], "prs": []})
+        facts = {9001: {"type": "issue", "state": "open", "satisfied": False}}
+        with self.assertRaises(ec.ContractError):
+            ec.eligible(block, sample_registry(), dependency_facts=facts)
+
+    def test_dependency_unknown_fact_not_eligible(self):
+        block = make_block(dependencies={"issues": [9001], "prs": []})
+        facts = {9001: {"type": "issue", "state": "some-unknown", "satisfied": False}}
+        with self.assertRaises(ec.ContractError):
+            ec.eligible(block, sample_registry(), dependency_facts=facts)
+
+    def test_dependency_missing_fact_not_eligible(self):
+        block = make_block(dependencies={"issues": [9001], "prs": []})
+        with self.assertRaises(ec.ContractError) as ctx:
+            ec.eligible(block, sample_registry(), dependency_facts={})
+        self.assertIn("no fact", str(ctx.exception))
+
+    def test_pr_dependency_not_merged_not_eligible(self):
+        block = make_block(dependencies={"issues": [], "prs": [9002]})
+        facts = {9002: {"type": "pr", "state": "open", "satisfied": False}}
+        with self.assertRaises(ec.ContractError):
+            ec.eligible(block, sample_registry(), dependency_facts=facts)
 
 
 class ResolveTest(unittest.TestCase):
@@ -168,25 +251,55 @@ class ResolveTest(unittest.TestCase):
         self.assertTrue(any("pending" in r for r in reasons))
         self.assertTrue(any("bad.route" in r for r in reasons))
 
-    def test_unmet_deps_and_duplicate_excluded(self):
+    def test_duplicate_block_excluded_in_resolve(self):
         dup = make_block()
         issues = [
             make_issue(1, make_block(state="ready", priority="P1")),
             make_issue(2, make_block(state="ready", priority="P1")),
             {"number": 3, "title": "dup", "state": "open",
              "body": json.dumps({"huayan_execution": dup}) * 2},
-            make_issue(4, make_block(state="ready", priority="P1",
-                                     dependencies={"issues": [123], "prs": []})),
         ]
         res = ec.resolve(issues, self.registry)
         self.assertEqual(len(res["candidates"]), 2)
-        self.assertEqual(len(res["excluded"]), 2)
+        self.assertEqual(len(res["excluded"]), 1)
         reasons = [e["reason"] for e in res["excluded"]]
         self.assertTrue(any("duplicate" in r for r in reasons))
-        self.assertTrue(any("unmet" in r for r in reasons))
+
+    def test_dependency_open_and_unknown_excluded(self):
+        issues = [
+            make_issue(1, make_block(state="ready", priority="P1",
+                                     dependencies={"issues": [9001], "prs": []})),
+            make_issue(2, make_block(state="ready", priority="P1",
+                                     dependencies={"issues": [9002], "prs": []})),
+        ]
+        facts = {9001: {"type": "issue", "state": "open", "satisfied": False}}
+        res = ec.resolve(issues, self.registry, dependency_facts=facts)
+        self.assertEqual(res["candidates"], [])
+        self.assertEqual(len(res["excluded"]), 2)
+        reasons = [e["reason"] for e in res["excluded"]]
+        self.assertTrue(any("9001" in r and "not terminal" in r for r in reasons))
+        self.assertTrue(any("9002" in r and "no fact" in r for r in reasons))
+
+    def test_missing_ordered_children_excluded_no_crash(self):
+        block = make_block()
+        del block["ordered_children"]
+        issues = [make_issue(1, block)]
+        res = ec.resolve(issues, self.registry)
+        self.assertEqual(res["candidates"], [])
+        self.assertEqual(len(res["excluded"]), 1)
+        self.assertIn("ordered_children", res["excluded"][0]["reason"])
+
+    def test_bool_as_int_excluded(self):
+        issues = [
+            make_issue(1, make_block(state="ready", priority="P1", queue_order=True)),
+            make_issue(2, make_block(state="ready", priority="P1")),
+        ]
+        res = ec.resolve(issues, self.registry)
+        self.assertEqual([c["issue"] for c in res["candidates"]], [2])
+        self.assertEqual(len(res["excluded"]), 1)
+        self.assertIn("integer", res["excluded"][0]["reason"])
 
     def test_priority_determinism(self):
-        # P0 before P1 before P2 before P3 regardless of issue number / queue_order.
         issues = [
             make_issue(30, make_block(state="ready", priority="P2")),
             make_issue(10, make_block(state="ready", priority="P0")),
@@ -198,7 +311,6 @@ class ResolveTest(unittest.TestCase):
         self.assertEqual(order, [10, 20, 30, 40])
 
     def test_queue_order_then_issue_number(self):
-        # Same priority: lower queue_order first, then lower issue number.
         issues = [
             make_issue(5, make_block(state="ready", priority="P0", queue_order=200)),
             make_issue(9, make_block(state="ready", priority="P0", queue_order=100)),
