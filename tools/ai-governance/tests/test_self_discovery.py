@@ -740,6 +740,62 @@ class ExecutionBridgeTest(unittest.TestCase):
         self.assertFalse(d.ok)
         self.assertEqual(d.code, "GATE122")
 
+    # --- F1: verified MachineStateRecord OBJECT continuity through bridge->CLI ---
+    def test_f1_bridge_exposes_verified_object(self):
+        reg = json.load(open(os.path.join(ROOT, "..", "..", ".agents", "registry.json"),
+                             encoding="utf-8"))
+        store = {"body": ""}
+        carrier = self._fake_carrier(store)
+        ctx = sd.bridge_claim_to_execution(
+            self.ISSUE, self.PKG, route=self.ROUTE, registry=reg,
+            carrier=carrier, work_goal_id="PKG-1", current_round=1, max_rounds=3,
+            scope_identity="s", dod_identity="d")
+        # ctx["verified_record"] is the OBJECT (has attributes), not a dict.
+        v = ctx["verified_record"]
+        self.assertTrue(hasattr(v, "active_branch"))
+        self.assertEqual(v.work_goal_id, "PKG-1")
+        # The gate consumes the object directly (no AttributeError).
+        d = sd.evaluate_execution_branch(
+            self.ISSUE, self.PKG, route=self.ROUTE,
+            target_branch="chore/agent-assets-2299",
+            existing_branches=[], verified_record=v)
+        self.assertTrue(d.ok)
+
+    # --- F2: Issue body preserved + exactly one machine-state/v1 block ---
+    def test_f2_upsert_preserves_issue_body(self):
+        original = (
+            "## Goal\n\n"
+            '{"huayan_execution": {"schema_version": 1, "kind": "execution-package", '
+            '"package_id": "EP-1", "state": "ready", "priority": "P1", "queue_order": 1, '
+            '"executor_profile": "local-senior-dev", "route": "governance.agent-assets", '
+            '"dependencies": {"issues": [], "prs": []}, "base_policy": "remote-main-at-claim", '
+            '"owner_gate": "not-required", "max_rounds": 3, "planned_exit": "completed", '
+            '"ordered_children": [1]}}\n\n## Scope / Acceptance\n'
+        )
+        reg = json.load(open(os.path.join(ROOT, "..", "..", ".agents", "registry.json"),
+                             encoding="utf-8"))
+        store = {"body": original}
+        carrier = self._fake_carrier(store)
+        ctx = sd.bridge_claim_to_execution(
+            self.ISSUE, self.PKG, route=self.ROUTE, registry=reg,
+            carrier=carrier, work_goal_id="EP-1", current_round=1, max_rounds=3,
+            scope_identity="s", dod_identity="d")
+        merged = store["body"]
+        # Original prose preserved verbatim.
+        self.assertIn('"huayan_execution"', merged)
+        self.assertIn("## Scope / Acceptance", merged)
+        # Exactly one machine-state/v1 block.
+        self.assertEqual(merged.count("<!-- machine-state/v1 -->"), 1)
+
+    # --- F3: selected package identity flows through resolver candidate ---
+    def test_f3_candidate_carries_identity_and_max_rounds(self):
+        issue = make_issue(1234, make_block(max_rounds=3, package_id="EP-1234"))
+        res = ec.resolve([issue], sample_registry())
+        cand = res["candidates"][0]
+        self.assertEqual(cand["package_id"], "EP-1234")
+        self.assertEqual(cand["work_goal_id"], "EP-1234")
+        self.assertEqual(cand["max_rounds"], 3)
+
 
 class RiskProportionalValidationTest(unittest.TestCase):
     def test_same_head_same_env_reuse(self):

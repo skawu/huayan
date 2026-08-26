@@ -837,6 +837,26 @@ def _route_validation_profile(route, registry=None):
     return profile
 
 
+_MS_BLOCK_PATTERN = re.compile(
+    r"<!--\s*machine-state/v1\s*-->.*?```(?:json)?\s*.*?```\s*",
+    re.DOTALL,
+)
+
+
+def upsert_machine_state_block(body, block_text):
+    """F2: upsert exactly one machine-state/v1 block into an Issue body.
+
+    Replaces any existing ``<!-- machine-state/v1 --> ... ```json ...``` `` block
+    with ``block_text``; if none exists, appends it at the end.  The rest of the
+    body (huayan_execution, goal, scope, acceptance) is preserved verbatim.
+    """
+    body = body or ""
+    new = block_text.rstrip() + "\n"
+    if _MS_BLOCK_PATTERN.search(body):
+        return _MS_BLOCK_PATTERN.sub(new, body, count=1)
+    return body.rstrip() + "\n\n" + new
+
+
 class MachineStateGitHubCarrier:
     """C2: canonical GitHub Issue carrier for machine-state/v1 authority.
 
@@ -870,10 +890,16 @@ class MachineStateGitHubCarrier:
         Returns the verified ``MachineStateRecord``.  Any transport failure,
         parse failure (GATE146), or identity mismatch raises ``SelfDiscoveryError``
         (fail-closed -- never progress to mutation on an unverified state).
+
+        F2: the write PRESERVES the selected Issue's original body (including the
+        unique ``huayan_execution`` block, goal, scope, acceptance) and only UPSERTS
+        exactly one machine-state/v1 block -- it never replaces the whole body.
         """
         block = serialize_machine_state_record(rec)
         try:
-            self._write_issue(self._owner, self._repo, self._issue, block)
+            current_body = self._read_issue(self._owner, self._repo, self._issue)
+            merged = upsert_machine_state_block(current_body, block)
+            self._write_issue(self._owner, self._repo, self._issue, merged)
             body = self._read_issue(self._owner, self._repo, self._issue)
         except Exception as exc:
             raise SelfDiscoveryError(
@@ -976,6 +1002,9 @@ def bridge_claim_to_execution(issue_number, package_id, route=None,
             scope_identity=scope_identity, dod_identity=dod_identity,
             active_branch=record_active_branch, active_pr=active_pr)
         verified = carrier.write_readback(rec)
+        # F1: the GitHub-verified MachineStateRecord OBJECT is the gate authority.
+        # Keep the dict only for display/serialization.
+        ctx["verified_record"] = verified
         ctx["machine_state_record"] = verified.as_dict()
         ctx["machine_state_v1"]["machine_state_record_issue"] = int(issue_number)
     return ctx
@@ -1071,6 +1100,9 @@ def main(argv=None):
     # C2: canonical GitHub Issue carrier -- write machine-state/v1 record to the
     # selected Issue and GitHub read-back + parse + identity-verify before any
     # branch/PR progression.  No .codebuddy/** local file is ever the authority.
+    # F3: the machine-state binds the SELECTED Package/Issue identity (work_goal_id
+    # from the selected package_id; max_rounds from the selected huayan_execution
+    # contract), NOT a hardcoded #2299 governance task.
     carrier = MachineStateGitHubCarrier(args.owner, args.repo, nxt["issue"])
     try:
         ctx = bridge_claim_to_execution(
@@ -1080,8 +1112,9 @@ def main(argv=None):
             head_sha=actual_main,
             registry=registry,
             carrier=carrier,
-            work_goal_id="AI-L4-AUTONOMOUS-EXECUTION-BRIDGE-02",
-            current_round=1, max_rounds=2,
+            work_goal_id=nxt.get("work_goal_id") or nxt["package_id"],
+            current_round=1,
+            max_rounds=nxt.get("max_rounds") or 2,
             scope_identity="issue-%d:in-scope-v1" % nxt["issue"],
             dod_identity="issue-%d:dod-v1" % nxt["issue"],
         )
@@ -1092,12 +1125,12 @@ def main(argv=None):
     print("execution authority: canonical_branch=%s canonical_branch_exists=%s "
           "validation_profile=%s verified_record=%s"
           % (ctx["canonical_branch"], ctx["canonical_branch_exists"],
-             ctx["validation_profile"], bool(ctx["machine_state_record"])))
+             ctx["validation_profile"], bool(ctx.get("verified_record"))))
 
-    # P3: the GitHub-verified MachineStateRecord is the canonical authority for
-    # the branch/PR gates.  If the carrier write/read-back produced no verified
-    # record, fail closed (zero branch/PR progression).
-    verified = ctx.get("machine_state_record")
+    # F1/P3: the GitHub-verified MachineStateRecord OBJECT is the canonical
+    # authority for the branch/PR gates (not a dict, not a local helper state).
+    # If no verified record, fail closed (zero branch/PR progression).
+    verified = ctx.get("verified_record")
     if verified is None:
         print("FAIL-CLOSED: no GitHub-verified machine-state record; "
               "cannot authorize branch/PR progression")
