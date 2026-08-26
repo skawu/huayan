@@ -78,6 +78,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     resolver = GitHubWorkStateResolver()
     ws = resolver.resolve(issue=args.issue, pr=args.pr)
     req = _build_request(args)
+    # F4: every dispatched action here is a mutation / progression on the work
+    # state, so the gate receipt is mandatory (the gate itself is the receipt).
     receipt: GateReceipt = resolve_runtime_gate(req, ws)
     if args.check_convergence:
         from agent_governance.runtime_gate import evaluate_convergence

@@ -484,6 +484,7 @@ def render_agent_adapter(
     selected_conditional_skill_ids: list[str] | None = None,
     selected_cross_cutting_rule_ids: list[str] | None = None,
     gate_receipt: GateReceipt | None = None,
+    require_gate: bool = False,
 ) -> AdapterRenderResult:
     """Resolve a Projection and render it through a registered adapter template.
 
@@ -491,12 +492,14 @@ def render_agent_adapter(
     logic. A blocked Projection (or any render-local fail-closed condition)
     produces a blocked result with no writable rendered bytes.
 
-    R3 (Runtime Action Gate): when ``gate_receipt`` is supplied it must be a valid
-    ALLOW receipt obtained from ``check_runtime_action_gate`` BEFORE this adapter
-    is accepted/progressed; a missing or BLOCKed receipt fails closed
-    (``RuntimeGateBlocked``). Omitting the argument preserves the prior behavior.
+    F4 (Runtime Action Gate): mutation / progression callers MUST pass
+    ``require_gate=True`` together with a valid ALLOW ``gate_receipt`` obtained
+    from ``check_runtime_action_gate``; a missing or BLOCKed receipt fails closed
+    (``RuntimeGateBlocked``) and is surfaced as a blocked render. Pure read-only
+    queries keep ``require_gate=False`` (default); in that case ``gate_receipt``
+    is ignored and prior behavior is preserved.
     """
-    if gate_receipt is not None:
+    if require_gate:
         try:
             require_gate_receipt(gate_receipt, context="render_agent_adapter")
         except Exception as exc:  # fail-closed: surface as a blocked render

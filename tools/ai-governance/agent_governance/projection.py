@@ -479,6 +479,7 @@ def resolve_agent_projection(
     selected_conditional_skill_ids: list[str] | None = None,
     selected_cross_cutting_rule_ids: list[str] | None = None,
     gate_receipt: GateReceipt | None = None,
+    require_gate: bool = False,
 ) -> AgentProjection:
     """Resolve a deterministic, fail-closed Agent Projection over canonical facts.
 
@@ -486,13 +487,14 @@ def resolve_agent_projection(
     from it, without re-implementing Route/Scope/path/status/Hash/asset-closure
     logic.
 
-    R3 (Runtime Action Gate): when ``gate_receipt`` is supplied it must be a valid
-    ALLOW receipt obtained from ``check_runtime_action_gate`` BEFORE this
-    projection is accepted/progressed; a missing or BLOCKed receipt fails closed
-    (``RuntimeGateBlocked``). Omitting the argument preserves the prior behavior
-    (the projection layer is otherwise read-only and safe).
+    F4 (Runtime Action Gate): mutation / progression callers MUST pass
+    ``require_gate=True`` together with a valid ALLOW ``gate_receipt`` obtained
+    from ``check_runtime_action_gate``; a missing or BLOCKed receipt fails closed
+    (``RuntimeGateBlocked``). Pure read-only queries keep ``require_gate=False``
+    (default) so the projection layer stays backward compatible; in that case
+    ``gate_receipt`` is ignored.
     """
-    if gate_receipt is not None:
+    if require_gate:
         require_gate_receipt(gate_receipt, context="resolve_agent_projection")
     sel_rules = list(selected_conditional_rule_ids or [])
     sel_skills = list(selected_conditional_skill_ids or [])
