@@ -546,7 +546,10 @@ def _resolve_work_state(
     pr_comments = list(pr_comments or [])
 
     if require_machine_authority:
-        carriers = [issue_body or "", *comments, pr_body or "", *pr_comments]
+        # v1 authority is carried by the selected Issue timeline. PR body/review
+        # text remains human-readable context; it cannot outrank a later Issue
+        # carrier merely because separate API collections were concatenated.
+        carriers = [issue_body or "", *comments]
         try:
             rec = _latest_machine_state_record(carriers)
         except RuntimeGateBlocked as exc:
@@ -689,12 +692,19 @@ class GitHubWorkStateResolver:
         self._gh = gh_cmd
         self._git = git_cmd
 
-    def _gh_json(self, *args: str) -> tuple[Any | None, str | None]:
-        rc, out, err = self._gh(["gh", "api", *args, "--jq", "."])
+    def _gh_json(self, *args: str, paginate: bool = False) -> tuple[Any | None, str | None]:
+        cmd = ["gh", "api", *args]
+        if paginate:
+            cmd.extend(["--paginate", "--slurp"])
+        cmd.extend(["--jq", "."])
+        rc, out, err = self._gh(cmd)
         if rc != 0:
             return None, (err or "gh failed").strip() or "gh non-zero exit"
         try:
-            return json.loads(out), None
+            data = json.loads(out)
+            if paginate and isinstance(data, list) and all(isinstance(page, list) for page in data):
+                data = [item for page in data for item in page]
+            return data, None
         except json.JSONDecodeError as exc:
             return None, f"gh JSON invalid: {exc}"
 
@@ -717,7 +727,7 @@ class GitHubWorkStateResolver:
                 issue_body = data.get("body") if isinstance(data.get("body"), str) else ""
                 # comments
                 cdata, cerr = self._gh_json(
-                    f"repos/{self._repo}/issues/{issue}/comments")
+                    f"repos/{self._repo}/issues/{issue}/comments", paginate=True)
                 if cerr is not None:
                     errors.append(f"issue_comments:{cerr}")
                 elif isinstance(cdata, list):
@@ -739,7 +749,7 @@ class GitHubWorkStateResolver:
                     head_sha = head["sha"]
                 # PR reviews carry the Final Review decision.
                 rdata, rerr = self._gh_json(
-                    f"repos/{self._repo}/pulls/{pr}/reviews")
+                    f"repos/{self._repo}/pulls/{pr}/reviews", paginate=True)
                 if rerr is None and isinstance(rdata, list):
                     pr_comments = [
                         r.get("body", "") for r in rdata if isinstance(r, dict)

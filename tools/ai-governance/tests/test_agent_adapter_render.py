@@ -29,6 +29,7 @@ from agent_governance.runtime_gate import (
     ActionRequest,
     StaticWorkStateResolver,
     ACTION_DISPATCH_ROUND,
+    ACTION_SCOPE_MUTATION,
     resolve_runtime_gate,
 )
 from tests.test_agent_context import _configure_routes

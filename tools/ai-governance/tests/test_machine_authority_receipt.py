@@ -239,6 +239,18 @@ class Round2AuthorityClosureTests(unittest.TestCase):
         self.assertEqual(ws.status, "active")
         self.assertEqual(ws.current_round, 1)
 
+    def test_f1_pr_markdown_cannot_override_issue_authority_timeline(self):
+        issue_record = _machine_record_text(status="active")
+        pr_record = _machine_record_text(status="completed")
+        resolver = ProductionShapeWorkStateResolver(
+            "human issue body", [issue_record], pr_body=pr_record,
+            active_pr=2298,
+            head_sha="50eba1adc5019c6e0b0da1c0afb9e8ddcb9a968d",
+            require_machine_authority=True,
+        )
+        ws = resolver.resolve(issue=2297, pr=2298)
+        self.assertEqual(ws.status, "active")
+
     def test_f1_missing_machine_record_blocks_mutation(self):
         resolver = ProductionShapeWorkStateResolver(
             "- Work Goal ID: AI-L4-AUTHORITY-RECEIPT-01\n- Status: active",

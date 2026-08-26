@@ -507,9 +507,9 @@ def render_agent_adapter(
     ``require_gate=True``. When ``resolver`` + ``req`` are supplied the gate is
     RE-EVALUATED from the live resolver (mutation-boundary recompute) and the
     optional ``gate_receipt`` only adds freshness; a stale/mismatched receipt
-    still fails closed. When only ``gate_receipt`` is supplied (F4 backward
-    compatibility) it is validated directly. Pure read-only queries keep
-    ``require_gate=False`` (default); in that case both are ignored.
+    still fails closed. A receipt without resolver/request/selector context is
+    never authorization. Pure read-only queries keep ``require_gate=False``
+    (default); in that case all mutation authority inputs are ignored.
     """
     if require_gate:
         if resolver is not None and req is not None and (req.issue is not None or req.pr is not None):
@@ -775,8 +775,7 @@ def atomic_write_target(
     """
     # 1) Re-derive canonical state from the resolver (single source of truth).
     try:
-        # Re-resolve the canonical state from the resolver's own configured
-        # Issue/PR selectors — never from caller-supplied ids.
+        # Re-resolve with the selector frozen into the pre-action request.
         if req.issue is None and req.pr is None:
             return False, "blocked: runtime-gate canonical issue/pr selector required"
         ws = resolver.resolve(issue=req.issue, pr=req.pr)
