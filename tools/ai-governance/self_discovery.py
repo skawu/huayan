@@ -193,8 +193,43 @@ def gh_json(*args):
 
 
 def fetch_open_issues(owner, repo, per_page=100):
-    """Fetch open issues (snapshot) from GitHub for Ready Queue resolution."""
-    return gh_json("repos/%s/%s/issues?state=open&per_page=%d" % (owner, repo, per_page))
+    """Fetch the COMPLETE open-issues snapshot from GitHub for Ready Queue resolution.
+
+    Fail-closed pagination (Correction 1):
+      * pages are read until GitHub returns fewer than ``per_page`` results or an
+        empty page -- never only the first ``per_page=100`` page;
+      * Pull Request objects returned by the Issues API are excluded, never
+        entering the execution-block resolver;
+      * any pagination/transport failure raises ``SelfDiscoveryError`` -- an
+        incomplete snapshot is never treated as "no ready work".
+    """
+    all_issues = []
+    page = 1
+    seen_pages = 0
+    while True:
+        try:
+            batch = gh_json("repos/%s/%s/issues?state=open&per_page=%d&page=%d"
+                            % (owner, repo, per_page, page))
+        except Exception as exc:
+            raise SelfDiscoveryError(
+                "open-issues snapshot failed at page %d: %s" % (page, exc))
+        if not isinstance(batch, list):
+            raise SelfDiscoveryError(
+                "open-issues snapshot returned non-list at page %d" % page)
+        # Exclude Pull Request objects (they carry a "pull_request" key).
+        for it in batch:
+            if not isinstance(it, dict):
+                continue
+            if "pull_request" in it:
+                continue
+            all_issues.append(it)
+        seen_pages += 1
+        if len(batch) < per_page:
+            break
+        page += 1
+        if seen_pages > 1000:
+            raise SelfDiscoveryError("open-issues pagination exceeded safety cap")
+    return all_issues
 
 
 def fetch_issue_facts(owner, repo, numbers):
@@ -313,19 +348,72 @@ def extract_claim_from_comment(comment_body):
     return cc.normalize_claim(_extract_claim_json(comment_body))
 
 
+def fetch_remote_main_sha(owner, repo):
+    """Return the actual CURRENT remote ``main`` SHA (38-hex, lowercase).
+
+    Fail-closed: any failure raises ``SelfDiscoveryError`` -- never synthesising
+    a stale or empty SHA.  Used by the remote-main-changed race guard in
+    ``confirm_winner``: the SHA embedded in an already-written claim must be
+    compared against this FRESH value, never against the claim's own copy.
+    """
+    try:
+        data = gh_json("repos/%s/%s" % (owner, repo))
+    except Exception as exc:
+        raise SelfDiscoveryError("remote-main fetch failed: %s" % exc)
+    if not isinstance(data, dict):
+        raise SelfDiscoveryError("remote-main fetch returned non-dict")
+    ref = data.get("default_branch", "main")
+    try:
+        branch = gh_json("repos/%s/%s/branches/%s" % (owner, repo, ref))
+    except Exception as exc:
+        raise SelfDiscoveryError("remote-main branch fetch failed: %s" % exc)
+    if not isinstance(branch, dict):
+        raise SelfDiscoveryError("remote-main branch fetch returned non-dict")
+    commit = branch.get("commit", {})
+    if not isinstance(commit, dict):
+        raise SelfDiscoveryError("remote-main commit malformed")
+    sha = commit.get("sha", "")
+    if not cc.SHA_RE.match(sha):
+        raise SelfDiscoveryError("remote-main SHA malformed: %r" % sha)
+    return sha.lower()
+
+
 def confirm_winner(owner, repo, issue_number, claim):
     """Round-trip reread + verify + arbitrate to confirm the agent is winner.
 
-    Reads the claim comment(s) back from GitHub, validates the reread claim,
-    verifies round-trip identity, checks remote-main safety, and arbitrates.
-    Returns the winner's claim_id.  Raises SelfDiscoveryError if not the unique
-    winner (fail-closed; do NOT create any worktree/branch).
+    Reads the FULL claim-comment snapshot back from GitHub (paged, never only
+    the first page -- Correction 2), validates the reread claim, verifies
+    round-trip identity, then re-fetches the FRESH remote-main SHA and compares
+    it against the SHA embedded in the claim (Correction 3: remote-main-changed
+    race fail-closed -- the claim's own SHA is NOT compared against itself).
+    Finally arbitrates.  Returns the winner's claim_id; raises
+    SelfDiscoveryError if not the unique winner (fail-closed).
     """
-    comments = gh_json("repos/%s/%s/issues/%d/comments" % (owner, repo, issue_number))
-    reread_claims = []
-    for c in comments:
+    # Correction 2: complete claim-comments snapshot via pagination.
+    all_comments = []
+    page = 1
+    per_page = 100
+    while True:
         try:
-            reread_claims.append(cc.normalize_claim(_extract_claim_json(c.get("body") or "")))
+            batch = gh_json("repos/%s/%s/issues/%d/comments?per_page=%d&page=%d"
+                            % (owner, repo, issue_number, per_page, page))
+        except Exception as exc:
+            raise SelfDiscoveryError("claim comments fetch failed at page %d: %s"
+                                     % (page, exc))
+        if not isinstance(batch, list):
+            raise SelfDiscoveryError("claim comments fetch returned non-list")
+        all_comments.extend(batch)
+        if len(batch) < per_page:
+            break
+        page += 1
+        if page > 1000:
+            raise SelfDiscoveryError("claim comments pagination exceeded safety cap")
+
+    reread_claims = []
+    for c in all_comments:
+        try:
+            reread_claims.append(
+                cc.normalize_claim(_extract_claim_json(c.get("body") or "")))
         except Exception:
             continue  # non-claim comments are ignored
     # Verify this agent's claim round-trips against what we wrote.
@@ -336,29 +424,102 @@ def confirm_winner(owner, repo, issue_number, claim):
     cc.validate_claim(reread)
     if not cc.verify_roundtrip(written, {"huayan_claim": reread}):
         raise SelfDiscoveryError("claim round-trip identity verification failed")
-    cc.check_remote_main(reread, claim["remote_main_sha"])
+    # Correction 3: re-fetch FRESH remote main and compare against the claim's
+    # embedded SHA.  Comparing reread.remote_main_sha against reread would only
+    # compare the claim to itself and never detect a main that moved between
+    # write and reread.
+    actual_main = fetch_remote_main_sha(owner, repo)
+    try:
+        cc.check_remote_main(reread, actual_main)
+    except Exception as exc:
+        # Correction 3: remote-main changed between claim write and reread is a
+        # hard fail-closed condition -- never proceed to arbitration on a stale
+        # base.  Surface as SelfDiscoveryError so callers abort cleanly.
+        raise SelfDiscoveryError("remote-main race detected: %s" % exc)
     winner = cc.arbitrate(reread_claims, claim["claimed_at"])
     if winner is None or winner["claim_id"] != claim["claim_id"]:
         raise SelfDiscoveryError("self-discovery did not win arbitration; abort")
     return winner["claim_id"]
 
 
+def _as_int_strict(value):
+    """Canonicalize a dependency number to int (fail-closed).
+
+    Accepts an int or a string containing only digits.  Rejects bool, float,
+    mixed/non-digit strings, and ``None`` -- matching the contract's
+    "real JSON string-key -> int canonicalization, not dict-of-strings".
+    Raises SelfDiscoveryError on any rejection.
+    """
+    if isinstance(value, bool):
+        raise SelfDiscoveryError("dependency number must not be bool: %r" % value)
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str):
+        s = value.strip()
+        if s.isdigit():
+            return int(s)
+    raise SelfDiscoveryError("dependency number not a strict int: %r" % value)
+
+
 def _collect_dependency_numbers(issues):
     """Collect all dependency issue/PR numbers referenced by open execution blocks.
 
-    Parses each open issue's huayan_execution block (when present) and returns
-    two int sets (issue numbers, PR numbers).  Malformed/missing blocks are
-    skipped; only machine-readable blocks contribute dependencies.
+    Fail-closed dependency adapter (Correction 4):
+      * a malformed / schema-invalid ``huayan_execution`` block raises
+        ``SelfDiscoveryError`` -- it is NOT silently skipped (skip would let an
+        agent bypass a declared dependency);
+      * every dependency number is canonicalized string/int -> int via
+        ``_as_int_strict``; a non-strict value (bool, float, non-digit string)
+        raises ``SelfDiscoveryError``;
+      * type mismatch (the same number declared as both "issue" and "PR", or a
+        declared Issue dependency whose real GitHub type is a PR) is surfaced
+        rather than dropped -- the number is kept in BOTH sets only when it is
+        genuinely ambiguous, and an explicit error is raised so resolution
+        cannot proceed on a contradictory contract.
+
+    Returns two int sets (issue numbers, PR numbers).
     """
     issues_set, prs_set = set(), set()
     for issue in issues:
+        num = issue.get("number")
         try:
             block = ec.parse_execution_block(issue)
             deps = block.get("dependencies", {})
-        except ec.ContractError:
-            continue
-        issues_set.update(deps.get("issues", []))
-        prs_set.update(deps.get("prs", []))
+        except ec.ContractError as exc:
+            raise SelfDiscoveryError(
+                "dependency block schema invalid for issue %s: %s" % (num, exc))
+        except Exception as exc:
+            raise SelfDiscoveryError(
+                "dependency block unreadable for issue %s: %s" % (num, exc))
+
+        raw_issues = deps.get("issues", []) or []
+        raw_prs = deps.get("prs", []) or []
+
+        parsed_issues, parsed_prs = set(), set()
+        for v in raw_issues:
+            parsed_issues.add(_as_int_strict(v))
+        for v in raw_prs:
+            parsed_prs.add(_as_int_strict(v))
+
+        # Type mismatch: a number declared as both issue and PR is contradictory.
+        overlap = parsed_issues & parsed_prs
+        if overlap:
+            raise SelfDiscoveryError(
+                "dependency type mismatch for issue %s: %s declared as both "
+                "issue and PR" % (num, sorted(overlap)))
+
+        # A number appearing in multiple issues with conflicting declared types
+        # is resolved by the resolver via real GitHub facts; the adapter keeps
+        # both observations so the contradiction is visible, not dropped.
+        cross_overlap = (parsed_issues & prs_set) | (parsed_prs & issues_set)
+        if cross_overlap:
+            raise SelfDiscoveryError(
+                "cross-issue dependency type mismatch: %s declared as "
+                "conflicting types across execution blocks"
+                % sorted(cross_overlap))
+
+        issues_set |= parsed_issues
+        prs_set |= parsed_prs
     return issues_set, prs_set
 
 

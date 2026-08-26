@@ -8,6 +8,7 @@ winner-gated claim enforcement.
 from __future__ import annotations
 
 import sys
+import json
 import unittest
 from pathlib import Path
 
@@ -241,6 +242,188 @@ class ClaimPayloadTest(unittest.TestCase):
     def test_extract_claim_no_marker_fails(self):
         with self.assertRaises(sd.SelfDiscoveryError):
             sd.extract_claim_from_comment("no claim here")
+
+
+class _GhJsonPager(object):
+    """Return scripted pages for gh_json based on the page query param."""
+
+    def __init__(self, pages):
+        # pages: list of lists; pages[i] is returned for page i+1
+        self.pages = pages
+        self.calls = 0
+
+    def __call__(self, path):
+        import re
+        m = re.search(r"[?&]page=(\d+)", path)
+        page = int(m.group(1)) if m else 1
+        if page < 1 or page > len(self.pages):
+            # GitHub returns empty list past the last page
+            return []
+        self.calls += 1
+        return self.pages[page - 1]
+
+
+class FetchOpenIssuesTest(unittest.TestCase):
+    """Correction 1: complete paginated open-issue snapshot + PR exclusion."""
+
+    def test_paginates_until_short_page(self):
+        # page1 full (100), page2 partial (3). One of page1 is a PR object.
+        page1 = [{"number": i, "title": "t", "state": "open",
+                  "body": "{}"} for i in range(1, 101)]
+        page1.append({"number": 999, "title": "pr", "state": "open",
+                      "pull_request": {"url": "x"}})
+        page2 = [{"number": i, "title": "t", "state": "open",
+                  "body": "{}"} for i in range(101, 104)]
+        sd.gh_json = _GhJsonPager([page1, page2])
+        out = sd.fetch_open_issues("o", "r")
+        nums = {it["number"] for it in out}
+        self.assertEqual(len(out), 103)          # 101 + 3, PR excluded
+        self.assertNotIn(999, nums)              # PR object dropped
+
+    def test_excludes_pull_requests(self):
+        batch = [
+            {"number": 1, "state": "open", "body": "{}"},
+            {"number": 2, "state": "open", "pull_request": {"url": "x"}},
+        ]
+        sd.gh_json = lambda p: list(batch)
+        out = sd.fetch_open_issues("o", "r")
+        self.assertEqual([it["number"] for it in out], [1])
+
+    def test_pagination_failure_fail_closed(self):
+        def boom(path):
+            import re
+            page = re.search(r"[?&]page=(\d+)", path)
+            page = int(page.group(1)) if page else 1
+            if page == 2:
+                raise RuntimeError("transport down")
+            # page 1 returns a full batch so pagination continues to page 2
+            return [{"number": i, "state": "open", "body": "{}"} for i in range(100)]
+        sd.gh_json = boom
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd.fetch_open_issues("o", "r")
+
+    def test_non_list_fail_closed(self):
+        sd.gh_json = lambda p: {"unexpected": True}
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd.fetch_open_issues("o", "r")
+
+
+class FetchRemoteMainShaTest(unittest.TestCase):
+    """Correction 3: fresh remote-main SHA fetch (fail-closed)."""
+
+    def test_returns_lowercased_sha(self):
+        repo = {"default_branch": "main"}
+        branch = {"commit": {"sha": "8A0F0B3C0A3CFFD710B449E3A77F26CA539CD61C"}}
+        calls = {"n": 0}
+
+        def fake(path):
+            calls["n"] += 1
+            if path == "repos/o/r":
+                return repo
+            if path.endswith("/branches/main"):
+                return branch
+            raise AssertionError("unexpected " + path)
+
+        sd.gh_json = fake
+        sha = sd.fetch_remote_main_sha("o", "r")
+        self.assertEqual(sha, "8a0f0b3c0a3cffd710b449e3a77f26ca539cd61c")
+        self.assertEqual(calls["n"], 2)
+
+    def test_failure_fail_closed(self):
+        sd.gh_json = lambda p: (_ for _ in ()).throw(RuntimeError("down"))
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd.fetch_remote_main_sha("o", "r")
+
+    def test_malformed_sha_fail_closed(self):
+        repo = {"default_branch": "main"}
+        branch = {"commit": {"sha": "not-a-sha"}}
+        sd.gh_json = lambda p: repo if p.endswith("/repos/o/r") else branch
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd.fetch_remote_main_sha("o", "r")
+
+
+class ConfirmWinnerTest(unittest.TestCase):
+    """Corrections 2 & 3: full claim-comment snapshot + remote-main race."""
+
+    def _claim(self, remote_main_sha):
+        return sd.prepare_claim("V3-EP02", remote_main_sha)
+
+    def _comment_body(self, claim):
+        return json.dumps({"huayan_claim": claim})
+
+    def test_paginated_comments_full_snapshot(self):
+        claim = self._claim("8a0f0b3c0a3cffd710b449e3a77f26ca539cd61c")
+        # page1 full (100 filler non-claim comments) + page2 with the claim
+        page1 = [{"body": "not a claim"} for _ in range(100)]
+        page2 = [{"body": self._comment_body(claim)}]
+        sd.gh_json = _GhJsonPager([page1, page2])
+        sd.fetch_remote_main_sha = lambda o, r: claim["remote_main_sha"]
+        winner_id = sd.confirm_winner("o", "r", 2285, claim)
+        self.assertEqual(winner_id, claim["claim_id"])
+
+    def test_roundtrip_winner(self):
+        claim = self._claim("8a0f0b3c0a3cffd710b449e3a77f26ca539cd61c")
+        sd.gh_json = lambda p: [{"body": self._comment_body(claim)}]
+        sd.fetch_remote_main_sha = lambda o, r: claim["remote_main_sha"]
+        self.assertEqual(
+            sd.confirm_winner("o", "r", 2285, claim), claim["claim_id"])
+
+    def test_remote_main_changed_fail_closed(self):
+        # Claim was written against old main; main moved before reread.
+        claim = self._claim("8a0f0b3c0a3cffd710b449e3a77f26ca539cd61c")
+        sd.gh_json = lambda p: [{"body": self._comment_body(claim)}]
+        sd.fetch_remote_main_sha = lambda o, r: "ffffffffffffffffffffffffffffffffffffffff"
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd.confirm_winner("o", "r", 2285, claim)
+
+    def test_missing_claim_fail_closed(self):
+        claim = self._claim("8a0f0b3c0a3cffd710b449e3a77f26ca539cd61c")
+        sd.gh_json = lambda p: [{"body": "unrelated comment"}]
+        sd.fetch_remote_main_sha = lambda o, r: claim["remote_main_sha"]
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd.confirm_winner("o", "r", 2285, claim)
+
+
+class CollectDependencyNumbersTest(unittest.TestCase):
+    """Correction 4: fail-closed dependency adapter schema/type handling."""
+
+    def test_string_to_int_canonicalization(self):
+        issues = [make_issue(1, make_block(
+            dependencies={"issues": ["123", 124], "prs": ["456"]}))]
+        i_set, p_set = sd._collect_dependency_numbers(issues)
+        self.assertEqual(i_set, {123, 124})
+        self.assertEqual(p_set, {456})
+
+    def test_contract_error_fail_closed(self):
+        # Issue whose body lacks a huayan_execution block -> parse_execution_block
+        # raises ContractError, which the adapter must surface as
+        # SelfDiscoveryError (never silently skip the declared dependency).
+        bad = {"number": 1, "state": "open", "body": "no execution block here"}
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd._collect_dependency_numbers([bad])
+
+    def test_bool_rejected(self):
+        issues = [make_issue(1, make_block(dependencies={"issues": [True], "prs": []}))]
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd._collect_dependency_numbers(issues)
+
+    def test_non_int_string_rejected(self):
+        issues = [make_issue(1, make_block(
+            dependencies={"issues": ["abc"], "prs": []}))]
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd._collect_dependency_numbers(issues)
+
+    def test_type_mismatch_same_number_fail_closed(self):
+        issues = [make_issue(1, make_block(
+            dependencies={"issues": [7], "prs": [7]}))]
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd._collect_dependency_numbers(issues)
+
+    def test_cross_issue_type_mismatch_fail_closed(self):
+        a = make_issue(1, make_block(dependencies={"issues": [7], "prs": []}))
+        b = make_issue(2, make_block(dependencies={"issues": [], "prs": [7]}))
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd._collect_dependency_numbers([a, b])
 
 
 if __name__ == "__main__":
