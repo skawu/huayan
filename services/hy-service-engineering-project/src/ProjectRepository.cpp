@@ -839,7 +839,11 @@ RJValue serializeContentRj(const domain::engineering::EngineeringContent& c, RJA
     auto opaque = [&](const char* key, const std::string& blob) {
         if (blob.empty()) return;                      // 空 → 可选省略
         rapidjson::Document d(&a);
-        if (d.Parse(blob.c_str()).HasParseError() || !d.IsObject()) return;  // 非法 → 省略（fail-closed 见下）
+        // fail-closed（#2199 Round 4/5 Finding 2）：非空 opaque slot 必须是合法 JSON object；
+        // 非法/非 object 不得 silent omit，canonical write 必须 throw。
+        if (d.Parse(blob.c_str()).HasParseError() || !d.IsObject())
+            throw std::runtime_error(
+                std::string("canonical content opaque slot is not a JSON object: ") + key);
         o.AddMember(rapidjson::StringRef(key), RJValue().CopyFrom(d, a), a);
     };
 
@@ -1055,7 +1059,9 @@ static const char* kContentSlots[] = {
 static huayan::domain::engineering::EngineeringContent deserializeContentRj(const rapidjson::Value& content)
 {
     huayan::domain::engineering::EngineeringContent c;
-    if (!content.IsObject()) return c;
+    // fail-closed（#2199 Round 4/5 Finding 2）：content 必须是 object。
+    if (!content.IsObject())
+        throw std::runtime_error("canonical ProjectDocument content must be an object");
 
     // opaque-preserve：把任意 slot 值序列化为 JSON 文本存入对应 std::string 字段，
     // round-trip 经 RapidJSON DOM 重新解析，类型与内容无损（R4/R6）。
@@ -1065,9 +1071,16 @@ static huayan::domain::engineering::EngineeringContent deserializeContentRj(cons
         v.Accept(w);
         return std::string(buf.GetString(), buf.GetSize());
     };
+    // fail-closed（#2199 Round 4/5 Finding 2）：任一已存在 canonical slot 若 value 非
+    // object，canonical reader 必须 throw，不得 silent omit / silent accept。
     auto readSlot = [&](const char* key, std::string& dst) {
-        if (content.HasMember(key) && !content[key].IsNull())
-            dst = toStr(content[key]);
+        if (!content.HasMember(key)) return;
+        const auto& v = content[key];
+        if (v.IsNull()) return;
+        if (!v.IsObject())
+            throw std::runtime_error(
+                std::string("canonical content slot must be an object: ") + key);
+        dst = toStr(v);
     };
 
     readSlot("settings", c.settings);
@@ -1123,34 +1136,49 @@ domain::engineering::ProjectDocument ProjectRepository::deserializeProject(const
 
     std::string seenSchemaVersion;
     bool hasSchemaVersion = false;
+    bool hasMetadata = false;
+    bool hasRevision = false;
+    bool hasContent = false;
 
     for (auto it = d.MemberBegin(); it != d.MemberEnd(); ++it) {
-        std::string key(it->name.GetString(), it->name.GetStringLength());
-        const auto& v = it->value;
+    std::string key(it->name.GetString(), it->name.GetStringLength());
+    const auto& v = it->value;
 
-        // fail-closed：canonical persisted root 严格 7 envelopes（R2）。
-        // 未知 root 字段，含 legacy/compat 镜像（model/assetReferences/
-        // deploymentProfileRef/revisions/revisionNumber），一律拒绝，不得回填。
-        if (!isCanonicalRootKey(key))
-            throw std::runtime_error(
-                "canonical ProjectDocument root must be one of 7 envelopes, found: " + key);
+    // fail-closed：canonical persisted root 严格 7 envelopes（R2）。
+    // 未知 root 字段，含 legacy/compat 镜像（model/assetReferences/
+    // deploymentProfileRef/revisions/revisionNumber），一律拒绝，不得回填。
+    if (!isCanonicalRootKey(key))
+        throw std::runtime_error(
+            "canonical ProjectDocument root must be one of 7 envelopes, found: " + key);
 
-        auto toJson = [&](const rapidjson::Value& val) -> std::string {
-            rapidjson::StringBuffer buf;
-            rapidjson::Writer<rapidjson::StringBuffer> w(buf);
-            val.Accept(w);
-            return std::string(buf.GetString(), buf.GetSize());
-        };
+    auto toJson = [&](const rapidjson::Value& val) -> std::string {
+        rapidjson::StringBuffer buf;
+        rapidjson::Writer<rapidjson::StringBuffer> w(buf);
+        val.Accept(w);
+        return std::string(buf.GetString(), buf.GetSize());
+    };
 
-        if (key == "schemaVersion") {
-            if (v.IsString()) { seenSchemaVersion = std::string(v.GetString(), v.GetStringLength()); hasSchemaVersion = true; }
-        } else if (key == "metadata") {
-            if (v.IsObject()) doc.metadata = deserializeMetadataRj(toJson(v));
-        } else if (key == "revision") {
-            if (v.IsObject()) doc.revision = deserializeRevisionEnvelopeRj(v);
-        } else if (key == "content") {
-            doc.content = deserializeContentRj(v);
-        } else if (key == "references") {
+    if (key == "schemaVersion") {
+        if (v.IsString()) { seenSchemaVersion = std::string(v.GetString(), v.GetStringLength()); hasSchemaVersion = true; }
+    } else if (key == "metadata") {
+        // fail-closed（#2199 Round 4/5 Finding 1）：metadata REQUIRED 且必须是 object。
+        if (!v.IsObject())
+            throw std::runtime_error("canonical ProjectDocument metadata must be an object");
+        hasMetadata = true;
+        doc.metadata = deserializeMetadataRj(toJson(v));
+    } else if (key == "revision") {
+        // fail-closed（#2199 Round 4/5 Finding 1）：revision REQUIRED 且必须是 object。
+        if (!v.IsObject())
+            throw std::runtime_error("canonical ProjectDocument revision must be an object");
+        hasRevision = true;
+        doc.revision = deserializeRevisionEnvelopeRj(v);
+    } else if (key == "content") {
+        // fail-closed（#2199 Round 4/5 Finding 1）：content REQUIRED 且必须是 object。
+        if (!v.IsObject())
+            throw std::runtime_error("canonical ProjectDocument content must be an object");
+        hasContent = true;
+        doc.content = deserializeContentRj(v);
+    } else if (key == "references") {
             doc.references = deserializeReferencesRj(v);
         } else if (key == "validation") {
             if (v.IsObject()) doc.validation = deserializeValidation(toJson(v));
@@ -1181,6 +1209,14 @@ domain::engineering::ProjectDocument ProjectRepository::deserializeProject(const
             "unsupported ProjectDocument schemaVersion: " + seenSchemaVersion
             + "; canonical writer supports exactly 1.0.0");
     }
+    // fail-closed（#2199 Round 4/5 Finding 1）：4 个 REQUIRED root envelopes 必须齐备，
+    // 缺失任一即 throw，不得 silent-default。
+    if (!hasMetadata)
+        throw std::runtime_error("canonical ProjectDocument missing required envelope: metadata");
+    if (!hasRevision)
+        throw std::runtime_error("canonical ProjectDocument missing required envelope: revision");
+    if (!hasContent)
+        throw std::runtime_error("canonical ProjectDocument missing required envelope: content");
     doc.schemaVersion = seenSchemaVersion;
     return doc;
 }

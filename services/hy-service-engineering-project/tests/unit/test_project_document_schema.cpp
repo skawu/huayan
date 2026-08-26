@@ -229,6 +229,112 @@ int main()
             CONTRACT(threw, "future schemaVersion rejected (writable-open=false)");
         }
 
+        // #2199 Round 4/5 Finding 1: 4 REQUIRED root envelopes 必须齐备 + 类型正确
+        // 构造一个合法 baseline 文档模板（schemaVersion/metadata/revision/content 齐全）
+        auto makeValidDoc = []() -> std::string {
+            return std::string(
+                "{\"schemaVersion\":\"1.0.0\","
+                "\"metadata\":{\"id\":\"3f2504e0-4f89-41d3-9a0c-0305e82c3301\",\"name\":\"x\"},"
+                "\"revision\":{\"revisionId\":\"4f2504e0-4f89-41d3-9a0c-0305e82c3302\",\"sequence\":0,"
+                "\"committedAt\":\"2026-08-24T00:00:00Z\",\"committedBy\":\"t\",\"changeSummary\":\"i\"},"
+                "\"content\":{}}");
+        };
+        // 缺失 metadata
+        {
+            std::string doc = makeValidDoc();
+            doc.replace(doc.find("\"metadata\":{"), 11, "");  // 去除 metadata 段
+            // 重新闭合（简单做法：用模板去掉 metadata 键+值）
+            std::string mdoc =
+                "{\"schemaVersion\":\"1.0.0\","
+                "\"revision\":{\"revisionId\":\"4f2504e0-4f89-41d3-9a0c-0305e82c3302\",\"sequence\":0,"
+                "\"committedAt\":\"2026-08-24T00:00:00Z\",\"committedBy\":\"t\",\"changeSummary\":\"i\"},"
+                "\"content\":{}}";
+            bool threw = false;
+            try { ProjectRepository::deserializeProject(mdoc); }
+            catch (...) { threw = true; }
+            CONTRACT(threw, "missing metadata rejected (required envelope, fail-closed)");
+        }
+        // 缺失 revision
+        {
+            std::string rdoc =
+                "{\"schemaVersion\":\"1.0.0\","
+                "\"metadata\":{\"id\":\"3f2504e0-4f89-41d3-9a0c-0305e82c3301\",\"name\":\"x\"},"
+                "\"content\":{}}";
+            bool threw = false;
+            try { ProjectRepository::deserializeProject(rdoc); }
+            catch (...) { threw = true; }
+            CONTRACT(threw, "missing revision rejected (required envelope, fail-closed)");
+        }
+        // 缺失 content
+        {
+            std::string cdoc =
+                "{\"schemaVersion\":\"1.0.0\","
+                "\"metadata\":{\"id\":\"3f2504e0-4f89-41d3-9a0c-0305e82c3301\",\"name\":\"x\"},"
+                "\"revision\":{\"revisionId\":\"4f2504e0-4f89-41d3-9a0c-0305e82c3302\",\"sequence\":0,"
+                "\"committedAt\":\"2026-08-24T00:00:00Z\",\"committedBy\":\"t\",\"changeSummary\":\"i\"}}";
+            bool threw = false;
+            try { ProjectRepository::deserializeProject(cdoc); }
+            catch (...) { threw = true; }
+            CONTRACT(threw, "missing content rejected (required envelope, fail-closed)");
+        }
+        // content 类型错误（非 object）
+        {
+            std::string wdoc =
+                "{\"schemaVersion\":\"1.0.0\","
+                "\"metadata\":{\"id\":\"3f2504e0-4f89-41d3-9a0c-0305e82c3301\",\"name\":\"x\"},"
+                "\"revision\":{\"revisionId\":\"4f2504e0-4f89-41d3-9a0c-0305e82c3302\",\"sequence\":0,"
+                "\"committedAt\":\"2026-08-24T00:00:00Z\",\"committedBy\":\"t\",\"changeSummary\":\"i\"},"
+                "\"content\":\"not-an-object\"}";
+            bool threw = false;
+            try { ProjectRepository::deserializeProject(wdoc); }
+            catch (...) { threw = true; }
+            CONTRACT(threw, "wrong-type content (non-object) rejected (fail-closed)");
+        }
+        // metadata 类型错误（非 object）
+        {
+            std::string wdoc =
+                "{\"schemaVersion\":\"1.0.0\","
+                "\"metadata\":\"not-an-object\","
+                "\"revision\":{\"revisionId\":\"4f2504e0-4f89-41d3-9a0c-0305e82c3302\",\"sequence\":0,"
+                "\"committedAt\":\"2026-08-24T00:00:00Z\",\"committedBy\":\"t\",\"changeSummary\":\"i\"},"
+                "\"content\":{}}";
+            bool threw = false;
+            try { ProjectRepository::deserializeProject(wdoc); }
+            catch (...) { threw = true; }
+            CONTRACT(threw, "wrong-type metadata (non-object) rejected (fail-closed)");
+        }
+
+        // #2199 Round 4/5 Finding 2: 非空 opaque slot 必须合法 JSON object，否则 throw
+        {
+            ProjectDocument odoc;
+            odoc.metadata.id.value = "3f2504e0-4f89-41d3-9a0c-0305e82c3301";
+            odoc.metadata.name = "OpaqueFail";
+            odoc.schemaVersion = "1.0.0";
+            odoc.revision.revisionId.value = "4f2504e0-4f89-41d3-9a0c-0305e82c3302";
+            odoc.revision.sequence = 0;
+            odoc.revision.committedAt = "2026-08-24T00:00:00Z";
+            odoc.revision.committedBy = "tester";
+            odoc.revision.changeSummary = "init";
+            odoc.content.settings = "not a json object";  // 非法 opaque blob
+            bool threw = false;
+            try { ProjectRepository::serializeProject(odoc); }
+            catch (...) { threw = true; }
+            CONTRACT(threw, "malformed opaque slot throws on canonical write (no silent omit)");
+        }
+        // #2199 Round 4/5 Finding 2: 已存在 canonical slot 若 value 非 object 必须 throw
+        {
+            std::string doc =
+                "{\"schemaVersion\":\"1.0.0\","
+                "\"metadata\":{\"id\":\"3f2504e0-4f89-41d3-9a0c-0305e82c3301\",\"name\":\"x\"},"
+                "\"revision\":{\"revisionId\":\"4f2504e0-4f89-41d3-9a0c-0305e82c3302\",\"sequence\":0,"
+                "\"committedAt\":\"2026-08-24T00:00:00Z\",\"committedBy\":\"t\",\"changeSummary\":\"i\"},"
+                "\"content\":{\"settings\":\"not-an-object\"}}";
+            bool threw = false;
+            try { ProjectRepository::deserializeProject(doc); }
+            catch (...) { threw = true; }
+            CONTRACT(threw, "non-object content slot rejected on read (no silent accept)");
+        }
+
         // R6: extensions opaque-preserve（object/number/boolean/null 不丢失类型）
         {
             ProjectDocument edoc;
