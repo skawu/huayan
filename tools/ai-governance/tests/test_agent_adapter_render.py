@@ -26,10 +26,11 @@ from agent_governance.adapter_render import (
 )
 from agent_governance.registry import Registry
 from agent_governance.runtime_gate import (
-    GateReceipt,
-    GateDecision,
-    WorkState,
+    ActionRequest,
+    StaticWorkStateResolver,
+    ACTION_DISPATCH_ROUND,
     ACTION_SCOPE_MUTATION,
+    resolve_runtime_gate,
 )
 from tests.test_agent_context import _configure_routes
 from tests.test_governance import Fixture
@@ -358,13 +359,19 @@ class WriteSafetyTests(unittest.TestCase):
         self.registry = Registry.load(self.root)
         self.target = self.root / ".opencode" / "agents" / "huayan-projection.md"
         self.target.parent.mkdir(parents=True, exist_ok=True)
-        # K4: every TRUE file write must carry a valid ALLOW gate receipt. The
-        # B5 write-safety tests run inside that authorized context.
-        self.gate_receipt = GateReceipt(
-            action=ACTION_SCOPE_MUTATION,
-            decision=GateDecision(ok=True, code="GATE0", reason="authorized write (K4 test)"),
-            work_state=WorkState(),
-        )
+        # #2297: every TRUE file write re-derives the canonical state from a
+        # resolver and re-evaluates the gate before writing (mutation-boundary
+        # recompute). The B5 write-safety tests run inside that authorized
+        # context: a resolver that ALLOWs the dispatch-round action + the request.
+        self._write_resolver = StaticWorkStateResolver({
+            "status": "active", "work_goal_id": "AI-L4-AUTHORITY-RECEIPT-01",
+            "allowed_next_actions": {ACTION_DISPATCH_ROUND, ACTION_SCOPE_MUTATION},
+            "current_round": 1, "max_rounds": 2,
+            "active_branch": "chore/l4-authority-receipt-2297",
+        })
+        self._write_req = ActionRequest(ACTION_DISPATCH_ROUND, issue=2297)
+        self.gate_receipt = resolve_runtime_gate(
+            self._write_req, self._write_resolver.resolve(issue=2297))
 
     def tearDown(self) -> None:
         self.fx.close()
@@ -379,19 +386,20 @@ class WriteSafetyTests(unittest.TestCase):
         self.assertFalse(r.blocked, r.diagnostics)
         status, _ = classify_target(self.registry, r)
         self.assertEqual(status, "missing")
-        ok, _ = atomic_write_target(self.registry, r, gate_receipt=self.gate_receipt)
+        ok, message = atomic_write_target(self.registry, r, resolver=self._write_resolver, req=self._write_req, gate_receipt=self.gate_receipt)
         self.assertTrue(ok)
+        self.assertIn("runtime_gate_receipt=", message)
         self.assertEqual(_sha256_bytes(self.target.read_bytes()), r.rendered_sha256)
         status, _ = classify_target(self.registry, r)
         self.assertEqual(status, "current")
 
     def test_stale_atomic_update(self) -> None:
         r = self._mk()
-        atomic_write_target(self.registry, r, gate_receipt=self.gate_receipt)
+        atomic_write_target(self.registry, r, resolver=self._write_resolver, req=self._write_req, gate_receipt=self.gate_receipt)
         self.target.write_text("HUAYAN-MANAGED: opencode-huayan-projection\n# stale\n", encoding="utf-8")
         status, _ = classify_target(self.registry, r)
         self.assertEqual(status, "stale")
-        ok, _ = atomic_write_target(self.registry, r, gate_receipt=self.gate_receipt)
+        ok, _ = atomic_write_target(self.registry, r, resolver=self._write_resolver, req=self._write_req, gate_receipt=self.gate_receipt)
         self.assertTrue(ok)
         self.assertEqual(_sha256_bytes(self.target.read_bytes()), r.rendered_sha256)
 
@@ -400,7 +408,7 @@ class WriteSafetyTests(unittest.TestCase):
         self.target.write_text("# hand-written\n", encoding="utf-8")
         status, _ = classify_target(self.registry, r)
         self.assertEqual(status, "unmanaged")
-        ok, _ = atomic_write_target(self.registry, r, gate_receipt=self.gate_receipt)
+        ok, _ = atomic_write_target(self.registry, r, resolver=self._write_resolver, req=self._write_req, gate_receipt=self.gate_receipt)
         self.assertFalse(ok)
         self.assertEqual(self.target.read_text(encoding="utf-8"), "# hand-written\n")
 
@@ -414,14 +422,14 @@ class WriteSafetyTests(unittest.TestCase):
 
     def test_atomic_write_no_temp_file(self) -> None:
         r = self._mk()
-        atomic_write_target(self.registry, r, gate_receipt=self.gate_receipt)
+        atomic_write_target(self.registry, r, resolver=self._write_resolver, req=self._write_req, gate_receipt=self.gate_receipt)
         self.assertEqual(list(self.target.parent.glob("*.tmp")), [])
 
     def test_write_failure_rolls_back_no_temp(self) -> None:
         r = self._mk()
         with mock.patch("agent_governance.adapter_render.os.replace",
                         side_effect=OSError("boom")):
-            ok, _ = atomic_write_target(self.registry, r, gate_receipt=self.gate_receipt)
+            ok, _ = atomic_write_target(self.registry, r, resolver=self._write_resolver, req=self._write_req, gate_receipt=self.gate_receipt)
         self.assertFalse(ok)
         self.assertEqual(list(self.target.parent.glob("*.tmp")), [])
 
@@ -431,7 +439,7 @@ class WriteSafetyTests(unittest.TestCase):
         self.target.write_text("HUAYAN-MANAGED: opencode-office-deliverable\n", encoding="utf-8")
         status, _ = classify_target(self.registry, r)
         self.assertEqual(status, "foreign-marker")
-        ok, _ = atomic_write_target(self.registry, r, gate_receipt=self.gate_receipt)
+        ok, _ = atomic_write_target(self.registry, r, resolver=self._write_resolver, req=self._write_req, gate_receipt=self.gate_receipt)
         self.assertFalse(ok)
 
     def test_own_and_foreign_marker_blocked(self) -> None:
@@ -441,13 +449,13 @@ class WriteSafetyTests(unittest.TestCase):
             "HUAYAN-MANAGED: opencode-office-deliverable\n", encoding="utf-8")
         status, _ = classify_target(self.registry, r)
         self.assertEqual(status, "blocked")
-        ok, _ = atomic_write_target(self.registry, r, gate_receipt=self.gate_receipt)
+        ok, _ = atomic_write_target(self.registry, r, resolver=self._write_resolver, req=self._write_req, gate_receipt=self.gate_receipt)
         self.assertFalse(ok)
 
     def test_non_regular_target_fails(self) -> None:
         r = self._mk()
         self.target.mkdir(exist_ok=True)
-        ok, _ = atomic_write_target(self.registry, r, gate_receipt=self.gate_receipt)
+        ok, _ = atomic_write_target(self.registry, r, resolver=self._write_resolver, req=self._write_req, gate_receipt=self.gate_receipt)
         self.assertFalse(ok)
 
 

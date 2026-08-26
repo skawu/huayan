@@ -42,6 +42,7 @@ Design invariants (reviewer findings R1..R4, then Final Review F1..F4):
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import subprocess
@@ -66,6 +67,8 @@ GATE141 = "GATE141"  # scope mutation not allowed
 GATE142 = "GATE142"  # scope mutation: unrelated same-WG addition (negative oracle)
 GATE143 = "GATE143"  # new blocker without verified canonical causality evidence
 GATE144 = "GATE144"  # source/parse failure for the requested action (fail-closed)
+GATE145 = "GATE145"  # #2297: stale/mismatched Trusted Receipt fingerprint or branch
+GATE146 = "GATE146"  # #2297: missing/illegal/conflicting canonical machine-state record
 
 
 # Statuses in which the CURRENT Work Goal may be left for a new one (case 5).
@@ -106,10 +109,32 @@ class ConvergenceState:
     evidence: str | None = None
     rounds_from_record: int | None = None
 
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "exists": self.exists,
+            "decision": self.decision,
+            "evidence": self.evidence,
+            "rounds_from_record": self.rounds_from_record,
+        }
+
+
+# Canonical machine-state schema version (AI-L4-AUTHORITY-RECEIPT-01, #2297).
+# A structured machine record MUST declare this version; free-form Markdown is
+# only human-readable context and can NEVER override the structured record.
+MACHINE_STATE_SCHEMA_VERSION = "machine-state/v1"
+_MACHINE_STATE_MARKER = "<!-- machine-state/v1 -->"
+
 
 @dataclass(frozen=True)
 class WorkState:
-    """Canonical, resolver-produced work state. Never self-reported (F1)."""
+    """Canonical, resolver-produced work state. Never self-reported (F1).
+
+    #2297: every WorkState also carries the canonical schema version and a
+    deterministic ``state_fingerprint`` so a Trusted Receipt can be bound to the
+    exact canonical state it was issued for. The fingerprint is computed by
+    :func:`compute_state_fingerprint` and must be re-derived from the live
+    resolver on every mutation boundary (never trusted from caller input).
+    """
 
     issue: int | None = None
     pr: int | None = None
@@ -129,6 +154,13 @@ class WorkState:
     blocker_causality_verified: bool = False
     blocker_causality_pointer: str | None = None
     source_errors: tuple[str, ...] = ()
+    # #2297: canonical machine-state schema version + deterministic fingerprint.
+    schema_version: str = MACHINE_STATE_SCHEMA_VERSION
+    state_fingerprint: str | None = None
+    route: str | None = None
+    head_sha: str | None = None
+    scope_identity: str | None = None
+    machine_authority_verified: bool = False
 
     def has_source_error(self, *codes: str) -> bool:
         if not codes:
@@ -158,6 +190,12 @@ class WorkState:
             "blocker_causality_verified": self.blocker_causality_verified,
             "blocker_causality_pointer": self.blocker_causality_pointer,
             "source_errors": list(self.source_errors),
+            "schema_version": self.schema_version,
+            "state_fingerprint": self.state_fingerprint,
+            "route": self.route,
+            "head_sha": self.head_sha,
+            "scope_identity": self.scope_identity,
+            "machine_authority_verified": self.machine_authority_verified,
         }
 
 
@@ -171,6 +209,9 @@ class ActionRequest:
     # F3: caller free-text is NOT authorization; only the resolver-verified
     # ``blocker_causality_verified`` flag authorizes a new blocker.
     mutation_causality: str | None = None
+    # Canonical selector is carried explicitly across every mutation boundary.
+    issue: int | None = None
+    pr: int | None = None
 
 
 @dataclass(frozen=True)
@@ -189,6 +230,19 @@ class GateReceipt:
     action: str
     decision: GateDecision
     work_state: WorkState
+    # #2297: bind the receipt to the exact canonical state it was issued for.
+    # ``state_fingerprint`` is the deterministic :func:`compute_state_fingerprint`
+    # of ``work_state``; a mutation boundary re-derives the fingerprint from the
+    # live resolver and refuses any receipt whose fingerprint does not match
+    # (stale / hand-crafted / replayed). ``active_branch`` pins the carrier
+    # branch so a receipt from another branch cannot authorize this one.
+    state_fingerprint: str | None = None
+    active_branch: str | None = None
+    request_fingerprint: str | None = None
+    work_goal_id: str | None = None
+    issue: int | None = None
+    pr: int | None = None
+    head_sha: str | None = None
 
     @property
     def ok(self) -> bool:
@@ -203,6 +257,13 @@ class GateReceipt:
             "action": self.action,
             "decision": self.decision.as_dict(),
             "work_state": self.work_state.as_dict(),
+            "state_fingerprint": self.state_fingerprint,
+            "active_branch": self.active_branch,
+            "request_fingerprint": self.request_fingerprint,
+            "work_goal_id": self.work_goal_id,
+            "issue": self.issue,
+            "pr": self.pr,
+            "head_sha": self.head_sha,
         }
 
 
@@ -451,6 +512,9 @@ class StaticWorkStateResolver:
             blocker_causality_verified=bool(f.get("blocker_causality_verified", False)),
             blocker_causality_pointer=f.get("blocker_causality_pointer"),
             source_errors=tuple(f.get("source_errors", ())),
+            route=f.get("route"), head_sha=f.get("head_sha"),
+            scope_identity=f.get("scope_identity"),
+            machine_authority_verified=bool(f.get("machine_authority_verified", False)),
         )
 
 
@@ -462,8 +526,10 @@ def _resolve_work_state(
     pr_comments: list[str] | None = None,
     active_branch: str | None = None,
     active_pr: int | None = None,
+    head_sha: str | None = None,
     issue: int | None = None,
     pr: int | None = None,
+    require_machine_authority: bool = False,
 ) -> WorkState:
     """Shared canonical Work State normalization (K1: live + fixture reuse it).
 
@@ -478,6 +544,52 @@ def _resolve_work_state(
     body_facts: dict[str, Any] = {}
     comments = list(comments or [])
     pr_comments = list(pr_comments or [])
+
+    if require_machine_authority:
+        # v1 authority is carried by the selected Issue timeline. PR body/review
+        # text remains human-readable context; it cannot outrank a later Issue
+        # carrier merely because separate API collections were concatenated.
+        carriers = [issue_body or "", *comments]
+        try:
+            rec = _latest_machine_state_record(carriers)
+        except RuntimeGateBlocked as exc:
+            return WorkState(issue=issue, pr=pr, source_errors=(
+                f"{GATE146}:{exc.decision.reason}",
+            ))
+        if rec is None:
+            return WorkState(issue=issue, pr=pr, source_errors=(
+                f"{GATE146}:no canonical machine-state/v1 record in eligible carrier",
+            ))
+        authority_errors: list[str] = []
+        if rec.carrier_issue != issue:
+            authority_errors.append(
+                f"{GATE146}:carrier_issue {rec.carrier_issue!r} != selector {issue!r}")
+        if pr is not None and rec.active_pr != pr:
+            authority_errors.append(
+                f"{GATE146}:active_pr {rec.active_pr!r} != selector {pr!r}")
+        if head_sha is not None and rec.head_sha != head_sha:
+            authority_errors.append(
+                f"{GATE146}:head_sha {rec.head_sha!r} != live {head_sha!r}")
+        convergence = ConvergenceState(
+            exists=rec.convergence_decision is not None,
+            decision=rec.convergence_decision,
+            evidence="canonical machine-state/v1 record" if rec.convergence_decision else None,
+            rounds_from_record=rec.current_round,
+        )
+        ws = WorkState(
+            issue=issue, pr=pr, status=rec.status,
+            work_goal_id=rec.work_goal_id,
+            allowed_next_actions=rec.allowed_actions,
+            forbidden_actions=rec.forbidden_actions,
+            in_scope_ids=frozenset({rec.scope_identity}) if rec.scope_identity else frozenset(),
+            dod_identity=rec.dod_identity,
+            current_round=rec.current_round, max_rounds=rec.max_rounds,
+            convergence=convergence, active_branch=rec.active_branch,
+            active_pr=rec.active_pr, source_errors=tuple(authority_errors),
+            route=rec.route, head_sha=rec.head_sha,
+            scope_identity=rec.scope_identity, machine_authority_verified=True,
+        )
+        return WorkState(**{**ws.__dict__, "state_fingerprint": compute_state_fingerprint(ws)})
 
     if issue_body is not None:
         body_facts = _parse_body_facts(issue_body)
@@ -521,6 +633,7 @@ def _resolve_work_state(
         blocker_causality_verified=causality_verified,
         blocker_causality_pointer=causality_pointer,
         source_errors=tuple(errors),
+        head_sha=head_sha,
     )
 
 
@@ -537,20 +650,25 @@ class ProductionShapeWorkStateResolver:
 
     def __init__(self, issue_body: str, comments: list[str],
                  pr_body: str | None = None, pr_comments: list[str] | None = None,
-                 active_branch: str | None = None, active_pr: int | None = None) -> None:
+                 active_branch: str | None = None, active_pr: int | None = None,
+                 head_sha: str | None = None,
+                 require_machine_authority: bool = False) -> None:
         self._issue_body = issue_body
         self._comments = list(comments or [])
         self._pr_body = pr_body
         self._pr_comments = list(pr_comments or [])
         self._active_branch = active_branch
         self._active_pr = active_pr
+        self._head_sha = head_sha
+        self._require_machine_authority = require_machine_authority
 
     def resolve(self, issue: int | None = None, pr: int | None = None) -> WorkState:
         return _resolve_work_state(
             issue_body=self._issue_body, comments=self._comments,
             pr_body=self._pr_body, pr_comments=self._pr_comments,
             active_branch=self._active_branch, active_pr=self._active_pr,
-            issue=issue, pr=pr,
+            head_sha=self._head_sha, issue=issue, pr=pr,
+            require_machine_authority=self._require_machine_authority,
         )
 
 
@@ -574,12 +692,19 @@ class GitHubWorkStateResolver:
         self._gh = gh_cmd
         self._git = git_cmd
 
-    def _gh_json(self, *args: str) -> tuple[Any | None, str | None]:
-        rc, out, err = self._gh(["gh", "api", *args, "--jq", "."])
+    def _gh_json(self, *args: str, paginate: bool = False) -> tuple[Any | None, str | None]:
+        cmd = ["gh", "api", *args]
+        if paginate:
+            cmd.extend(["--paginate", "--slurp"])
+        cmd.extend(["--jq", "."])
+        rc, out, err = self._gh(cmd)
         if rc != 0:
             return None, (err or "gh failed").strip() or "gh non-zero exit"
         try:
-            return json.loads(out), None
+            data = json.loads(out)
+            if paginate and isinstance(data, list) and all(isinstance(page, list) for page in data):
+                data = [item for page in data for item in page]
+            return data, None
         except json.JSONDecodeError as exc:
             return None, f"gh JSON invalid: {exc}"
 
@@ -590,6 +715,7 @@ class GitHubWorkStateResolver:
         pr_body: str | None = None
         pr_comments: list[str] = []
         active_branch: str | None = None
+        head_sha: str | None = None
 
         if issue is not None:
             data, err = self._gh_json(f"repos/{self._repo}/issues/{issue}")
@@ -601,7 +727,7 @@ class GitHubWorkStateResolver:
                 issue_body = data.get("body") if isinstance(data.get("body"), str) else ""
                 # comments
                 cdata, cerr = self._gh_json(
-                    f"repos/{self._repo}/issues/{issue}/comments")
+                    f"repos/{self._repo}/issues/{issue}/comments", paginate=True)
                 if cerr is not None:
                     errors.append(f"issue_comments:{cerr}")
                 elif isinstance(cdata, list):
@@ -618,9 +744,12 @@ class GitHubWorkStateResolver:
             elif isinstance(pdata, dict):
                 pbody = pdata.get("body") if isinstance(pdata.get("body"), str) else ""
                 pr_body = pbody
+                head = pdata.get("head")
+                if isinstance(head, dict) and isinstance(head.get("sha"), str):
+                    head_sha = head["sha"]
                 # PR reviews carry the Final Review decision.
                 rdata, rerr = self._gh_json(
-                    f"repos/{self._repo}/pulls/{pr}/reviews")
+                    f"repos/{self._repo}/pulls/{pr}/reviews", paginate=True)
                 if rerr is None and isinstance(rdata, list):
                     pr_comments = [
                         r.get("body", "") for r in rdata if isinstance(r, dict)
@@ -628,16 +757,16 @@ class GitHubWorkStateResolver:
 
         rc, out, err = self._git(["git", "rev-parse", "--abbrev-ref", "HEAD"])
         git_branch = out.strip() if rc == 0 and out.strip() else None
-        if git_branch is None:
-            errors.append(f"branch:{err.strip() or 'git failed'}")
-        # local git branch wins for the concrete active branch when unresolved.
+        # Local git is compatibility context only. Machine-authority mutation
+        # decisions bind the branch/head from the structured GitHub carrier.
         active_branch = active_branch or git_branch
 
         ws = _resolve_work_state(
             issue_body=issue_body, comments=comments,
             pr_body=pr_body, pr_comments=pr_comments,
             active_branch=active_branch, active_pr=(pr if pr is not None else None),
-            issue=issue, pr=pr,
+            head_sha=head_sha, issue=issue, pr=pr,
+            require_machine_authority=True,
         )
         if errors:
             ws = WorkState(
@@ -651,6 +780,11 @@ class GitHubWorkStateResolver:
                 blocker_causality_verified=ws.blocker_causality_verified,
                 blocker_causality_pointer=ws.blocker_causality_pointer,
                 source_errors=tuple(set(ws.source_errors) | set(errors)),
+                schema_version=ws.schema_version,
+                state_fingerprint=ws.state_fingerprint,
+                route=ws.route, head_sha=ws.head_sha,
+                scope_identity=ws.scope_identity,
+                machine_authority_verified=ws.machine_authority_verified,
             )
         return ws
 
@@ -660,9 +794,15 @@ class GitHubWorkStateResolver:
 # ---------------------------------------------------------------------------
 def _fail_on_source_error(ws: WorkState, action: str) -> GateDecision | None:
     if ws.has_source_error():
+        authority_error = next(
+            (err for err in ws.source_errors if err.startswith(f"{GATE146}:")), None)
+        non_authority_error = next(
+            (err for err in ws.source_errors if not err.startswith(f"{GATE146}:")), None)
         return GateDecision(
-            ok=False, code=GATE144,
-            reason="canonical source unreadable/ambiguous; fail-closed",
+            ok=False, code=GATE146 if authority_error and not non_authority_error else GATE144,
+            reason=("canonical machine authority invalid; fail-closed"
+                    if authority_error and not non_authority_error else
+                    "canonical source unreadable/ambiguous; fail-closed"),
             evidence={"source_errors": list(ws.source_errors), "action": action},
         )
     return None
@@ -932,6 +1072,21 @@ _EVALUATORS = {
 }
 
 
+def compute_request_fingerprint(req: ActionRequest) -> str:
+    """Bind a receipt to the exact selector and mutation target request."""
+    canon = {
+        "action": req.action,
+        "issue": req.issue,
+        "pr": req.pr,
+        "target_branch": req.target_branch,
+        "target_work_goal": req.target_work_goal,
+        "proposed_scope_ids": sorted(req.proposed_scope_ids),
+        "mutation_is_blocker": req.mutation_is_blocker,
+    }
+    blob = json.dumps(canon, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return "sha256:" + hashlib.sha256(blob.encode("utf-8")).hexdigest()[:24]
+
+
 def resolve_runtime_gate(req: ActionRequest, ws: WorkState) -> GateReceipt:
     """Single shared entry point (consumed by the CLI and by R3/R4 wiring)."""
     evaluator = _EVALUATORS.get(req.action)
@@ -943,15 +1098,35 @@ def resolve_runtime_gate(req: ActionRequest, ws: WorkState) -> GateReceipt:
         )
     else:
         decision = evaluator(ws, req)
-    return GateReceipt(action=req.action, decision=decision, work_state=ws)
+    # #2297: bind the receipt to the canonical state fingerprint + active branch
+    # so a mutation boundary can reject stale / replayed / hand-crafted receipts.
+    fingerprint = compute_state_fingerprint(ws)
+    return GateReceipt(
+        action=req.action, decision=decision, work_state=ws,
+        state_fingerprint=fingerprint, active_branch=ws.active_branch,
+        request_fingerprint=compute_request_fingerprint(req),
+        work_goal_id=ws.work_goal_id, issue=ws.issue, pr=ws.pr,
+        head_sha=ws.head_sha,
+    )
 
 
-def require_gate_receipt(receipt: GateReceipt | None, *, context: str = "") -> GateReceipt:
+def require_gate_receipt(
+    receipt: GateReceipt | None, *, context: str = "", current: WorkState | None = None,
+    request: ActionRequest | None = None,
+) -> GateReceipt:
     """F4 shared pre-check: fail closed when no valid ALLOW receipt is present.
 
     Adapter/projection/relay/Preflight callers invoke this before accepting or
     progressing a mutation. A None receipt or a BLOCK decision raises
     ``RuntimeGateBlocked`` so the caller cannot silently proceed.
+
+    #2297 (Trusted Receipt freshness): when the caller also supplies the
+    ``current`` WorkState it intends to mutate, the receipt must be bound to the
+    SAME canonical state (``state_fingerprint`` + ``active_branch``). A stale or
+    mismatched receipt — e.g. a hand-crafted ``GateReceipt(ok=True)`` whose
+    fingerprint does not match the live canonical state — fails closed. The
+    mutation boundary ALWAYS re-derives the fingerprint from ``current``; a
+    caller-supplied receipt can never widen authorization.
     """
     if receipt is None:
         raise RuntimeGateBlocked(
@@ -961,6 +1136,33 @@ def require_gate_receipt(receipt: GateReceipt | None, *, context: str = "") -> G
         )
     if not receipt.ok:
         raise RuntimeGateBlocked(receipt.decision, context=context)
+    if current is not None:
+        cur_fp = compute_state_fingerprint(current)
+        expected_request_fp = compute_request_fingerprint(request) if request is not None else None
+        mismatches = {
+            "state_fingerprint": (receipt.state_fingerprint, cur_fp),
+            "active_branch": (receipt.active_branch, current.active_branch),
+            "work_goal_id": (receipt.work_goal_id, current.work_goal_id),
+            "issue": (receipt.issue, current.issue),
+            "pr": (receipt.pr, current.pr),
+            "head_sha": (receipt.head_sha, current.head_sha),
+        }
+        if request is not None:
+            mismatches["action"] = (receipt.action, request.action)
+            mismatches["request_fingerprint"] = (
+                receipt.request_fingerprint, expected_request_fp)
+        unequal = {key: values for key, values in mismatches.items()
+                   if values[0] != values[1]}
+        if unequal:
+            raise RuntimeGateBlocked(
+                GateDecision(
+                    ok=False, code=GATE145,
+                    reason="stale, incomplete, or mismatched Trusted Receipt binding "
+                           f"({context})",
+                    evidence={"mismatches": unequal},
+                ),
+                context=context,
+            )
     return receipt
 
 
@@ -971,3 +1173,270 @@ class RuntimeGateBlocked(Exception):
         self.decision = decision
         self.context = context
         super().__init__(f"[{decision.code}] {decision.reason} ({context})")
+
+
+# ---------------------------------------------------------------------------
+# #2297: Canonical machine-state v1 + deterministic fingerprint + authority.
+# ---------------------------------------------------------------------------
+# Trust boundary (recorded, NOT a code defect): all Agents and the Coordinator
+# in this repo currently share ONE GitHub credential. True cross-identity
+# cryptographic anti-forgery would require an external GitHub App / separate
+# identity / signed commit trail — out of scope for #2297. The machine-state
+# record therefore proves STRUCTURE + FRESHNESS + SINGLE-PROCESS re-evaluation:
+# the same executing process can never authorize a mutation by forging a Python
+# receipt, because every mutation boundary re-derives canonical state from the
+# resolver and rejects any receipt whose fingerprint/branch does not match. We do
+# NOT introduce HMAC / repo-internal secret / self-signed schemes to fake it.
+_TRUST_BOUNDARY_NOTE = (
+    "single GitHub credential: cross-identity crypto-forgery not addressed here; "
+    "mitigated by mandatory mutation-boundary re-evaluation + freshness binding"
+)
+
+
+def compute_state_fingerprint(ws: WorkState) -> str:
+    """Deterministic fingerprint of the canonical Work State (#2297).
+
+    Stable across runs for the same canonical facts; changes whenever any
+    authoritative field changes (so a stale receipt is detectable). Free-form
+    Markdown is intentionally excluded — only structured machine fields count.
+    """
+    canon = {
+        "schema_version": ws.schema_version,
+        "work_goal_id": ws.work_goal_id,
+        "issue": ws.issue,
+        "pr": ws.pr,
+        "status": ws.status,
+        "active_branch": ws.active_branch,
+        "active_pr": ws.active_pr,
+        "current_round": ws.current_round,
+        "max_rounds": ws.max_rounds,
+        "allowed_next_actions": sorted(ws.allowed_next_actions),
+        "forbidden_actions": sorted(ws.forbidden_actions),
+        "in_scope_ids": sorted(ws.in_scope_ids),
+        "dod_identity": ws.dod_identity,
+        "convergence": ws.convergence.as_dict() if hasattr(ws.convergence, "as_dict") else None,
+        "blocker_causality_verified": ws.blocker_causality_verified,
+        "blocker_causality_pointer": ws.blocker_causality_pointer,
+        "source_errors": list(ws.source_errors),
+        "route": ws.route,
+        "head_sha": ws.head_sha,
+        "scope_identity": ws.scope_identity,
+        "machine_authority_verified": ws.machine_authority_verified,
+    }
+    blob = json.dumps(canon, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return "sha256:" + hashlib.sha256(blob.encode("utf-8")).hexdigest()[:24]
+
+
+@dataclass(frozen=True)
+class MachineStateRecord:
+    """Structured, strictly-parsed canonical Work State record (#2297).
+
+    Carried inside Issue/PR bodies as a fenced block led by
+    ``<!-- machine-state/v1 -->``. Free-form Markdown is only human-readable
+    context and MUST NOT override this record. A missing / malformed / version-
+    mismatched / duplicated-conflicting record fails closed (stable GATE code).
+    """
+
+    schema_version: str
+    work_goal_id: str | None
+    carrier_issue: int | None
+    route: str | None
+    status: str | None
+    current_round: int | None
+    max_rounds: int | None
+    active_branch: str | None
+    active_pr: int | None
+    head_sha: str | None
+    scope_identity: str | None
+    dod_identity: str | None
+    convergence_decision: str | None
+    allowed_actions: frozenset[str] = field(default_factory=frozenset)
+    forbidden_actions: frozenset[str] = field(default_factory=frozenset)
+    source_errors: tuple[str, ...] = ()
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "schema_version": self.schema_version,
+            "work_goal_id": self.work_goal_id,
+            "carrier_issue": self.carrier_issue,
+            "route": self.route,
+            "status": self.status,
+            "current_round": self.current_round,
+            "max_rounds": self.max_rounds,
+            "active_branch": self.active_branch,
+            "active_pr": self.active_pr,
+            "head_sha": self.head_sha,
+            "scope_identity": self.scope_identity,
+            "dod_identity": self.dod_identity,
+            "convergence_decision": self.convergence_decision,
+            "allowed_actions": sorted(self.allowed_actions),
+            "forbidden_actions": sorted(self.forbidden_actions),
+            "source_errors": list(self.source_errors),
+        }
+
+
+_MSR_RE = re.compile(
+    r"<!--\s*machine-state/v1\s*-->.*?```(?:json)?\s*(.*?)```",
+    re.DOTALL,
+)
+_REQUIRED_MSR_KEYS = (
+    "schema_version", "work_goal_id", "carrier_issue", "route", "status",
+    "current_round", "max_rounds", "active_branch", "active_pr", "head_sha",
+    "scope_identity", "dod_identity", "convergence_decision",
+    "allowed_actions", "forbidden_actions",
+)
+
+
+def parse_machine_state_record(text: str) -> MachineStateRecord | None:
+    """Parse the first canonical machine-state/v1 block from text.
+
+    Returns None when no valid structured record is present (free-form Markdown
+    alone is NOT a machine record). Raises ``RuntimeGateBlocked`` (stable
+    GATE146) on a malformed / version-mismatched / schema-invalid record so the
+    caller fails closed rather than silently falling back to Markdown guessing.
+    """
+    if not text:
+        return None
+    matches = _MSR_RE.findall(text)
+    marker_count = len(re.findall(r"<!--\s*machine-state/v1\s*-->", text))
+    if marker_count == 0:
+        return None
+    if marker_count != 1 or len(matches) != 1:
+        raise RuntimeGateBlocked(
+            GateDecision(ok=False, code=GATE146,
+                         reason="canonical carrier must contain exactly one complete "
+                                "machine-state/v1 record"),
+            context="parse_machine_state_record",
+        )
+    try:
+        data = json.loads(matches[0])
+    except json.JSONDecodeError as exc:
+        raise RuntimeGateBlocked(
+            GateDecision(ok=False, code=GATE146,
+                         reason=f"machine-state record JSON invalid: {exc}"),
+            context="parse_machine_state_record",
+        )
+    if not isinstance(data, dict):
+        raise RuntimeGateBlocked(
+            GateDecision(ok=False, code=GATE146,
+                         reason="machine-state record must be a JSON object"),
+            context="parse_machine_state_record",
+        )
+    if data.get("schema_version") != MACHINE_STATE_SCHEMA_VERSION:
+        raise RuntimeGateBlocked(
+            GateDecision(ok=False, code=GATE146,
+                         reason=f"machine-state schema_version must be "
+                                f"{MACHINE_STATE_SCHEMA_VERSION!r}, got "
+                                f"{data.get('schema_version')!r}"),
+            context="parse_machine_state_record",
+        )
+    missing = [k for k in _REQUIRED_MSR_KEYS if k not in data]
+    if missing:
+        raise RuntimeGateBlocked(
+            GateDecision(ok=False, code=GATE146,
+                         reason=f"machine-state record missing keys: {missing}"),
+            context="parse_machine_state_record",
+        )
+    if not isinstance(data.get("carrier_issue"), int) or isinstance(data.get("carrier_issue"), bool):
+        raise RuntimeGateBlocked(
+            GateDecision(ok=False, code=GATE146, reason="carrier_issue must be an integer"),
+            context="parse_machine_state_record",
+        )
+    for key in ("work_goal_id", "route", "status", "active_branch",
+                "scope_identity", "dod_identity"):
+        if not isinstance(data.get(key), str) or not data[key]:
+            raise RuntimeGateBlocked(
+                GateDecision(ok=False, code=GATE146,
+                             reason=f"machine-state {key} must be non-empty text"),
+                context="parse_machine_state_record",
+            )
+    if data.get("head_sha") is not None and not isinstance(data.get("head_sha"), str):
+        raise RuntimeGateBlocked(
+            GateDecision(ok=False, code=GATE146,
+                         reason="machine-state head_sha must be text or null"),
+            context="parse_machine_state_record",
+        )
+    for key in ("current_round", "max_rounds"):
+        if not isinstance(data.get(key), int) or isinstance(data.get(key), bool):
+            raise RuntimeGateBlocked(
+                GateDecision(ok=False, code=GATE146,
+                             reason=f"machine-state {key} must be an integer"),
+                context="parse_machine_state_record",
+            )
+    for key in ("allowed_actions", "forbidden_actions"):
+        value = data.get(key)
+        if (not isinstance(value, list) or
+                any(not isinstance(action, str) or action not in KNOWN_ACTIONS for action in value)):
+            raise RuntimeGateBlocked(
+                GateDecision(ok=False, code=GATE146,
+                             reason=f"machine-state {key} contains an illegal action"),
+                context="parse_machine_state_record",
+            )
+    return MachineStateRecord(
+        schema_version=data["schema_version"],
+        work_goal_id=data.get("work_goal_id"),
+        carrier_issue=data.get("carrier_issue"),
+        route=data.get("route"),
+        status=data.get("status"),
+        current_round=data.get("current_round"),
+        max_rounds=data.get("max_rounds"),
+        active_branch=data.get("active_branch"),
+        active_pr=data.get("active_pr"),
+        head_sha=data.get("head_sha"),
+        scope_identity=data.get("scope_identity"),
+        dod_identity=data.get("dod_identity"),
+        convergence_decision=data.get("convergence_decision"),
+        allowed_actions=frozenset(data.get("allowed_actions", []) or []),
+        forbidden_actions=frozenset(data.get("forbidden_actions", []) or []),
+    )
+
+
+def _latest_machine_state_record(carriers: Sequence[str]) -> MachineStateRecord | None:
+    """Return the record from the latest eligible canonical carrier.
+
+    GitHub supplies carriers in deterministic timeline order. A carrier without
+    the v1 marker is human-only context. A marked carrier must contain exactly
+    one valid record; malformed or duplicate records fail closed instead of
+    falling back to an older Markdown-derived state.
+    """
+    for carrier in reversed(list(carriers)):
+        if re.search(r"<!--\s*machine-state/v1\s*-->", carrier or ""):
+            return parse_machine_state_record(carrier)
+    return None
+
+
+def serialize_machine_state_record(rec: MachineStateRecord) -> str:
+    """Render a machine-state/v1 block (to be embedded in Issue/PR bodies)."""
+    return (
+        f"{_MACHINE_STATE_MARKER}\n```json\n"
+        + json.dumps(rec.as_dict(), ensure_ascii=False, indent=2)
+        + "\n```\n"
+    )
+
+
+def verify_machine_state_authority(
+    text: str, *, expect_work_goal_id: str | None = None
+) -> MachineStateRecord:
+    """Authority gate for a machine-state record (#2297 case 4/5).
+
+    A canonical machine record is REQUIRED for any mutation authorization. Free-
+    form Coordinator/Convergence Markdown WITHOUT a valid machine record is NOT
+    authority (case 5). Missing/illegal/conflicting record fails closed.
+    """
+    rec = parse_machine_state_record(text)
+    if rec is None:
+        raise RuntimeGateBlocked(
+            GateDecision(ok=False, code=GATE146,
+                         reason="no canonical machine-state/v1 record present; "
+                                "free-form Markdown is not authority"),
+            context="verify_machine_state_authority",
+        )
+    if expect_work_goal_id is not None and rec.work_goal_id != expect_work_goal_id:
+        raise RuntimeGateBlocked(
+            GateDecision(ok=False, code=GATE146,
+                         reason="machine-state work_goal_id mismatch",
+                         evidence={"record": rec.work_goal_id,
+                                   "expected": expect_work_goal_id}),
+            context="verify_machine_state_authority",
+        )
+    return rec

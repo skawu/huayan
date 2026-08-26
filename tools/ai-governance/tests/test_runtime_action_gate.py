@@ -291,28 +291,18 @@ def test_f4_require_gate_false_does_not_force(monkeypatch):
     assert calls == [], "read-only path must not call require_gate_receipt"
 
 
-def test_f4_require_gate_true_valid_receipt_passes_gate(monkeypatch):
-    # F4: require_gate=True with a VALID ALLOW receipt passes the gate check
-    # (no RuntimeGateBlocked, no runtime-gate blocked result); later stub errors
-    # are out of scope.
+def test_f4_require_gate_true_receipt_without_live_context_blocks():
+    # #2297 F4: a receipt is evidence, not authorization. Even a legitimately
+    # issued receipt cannot progress a mutation when resolver/request/selector
+    # context is absent at the boundary.
     import agent_governance.adapter_render as ar
-    monkeypatch.setattr(ar, "resolve_agent_projection", lambda *a, **k: object())
     receipt = _allow(_prod_ws(), ACTION_DISPATCH_ROUND)
     assert receipt.ok
-    try:
-        result = ar.render_agent_adapter(
-            object(), adapter_id="x", route_id="none", phase="preflight",
-            changed_paths=[], gate_receipt=receipt, require_gate=True)
-    except RuntimeGateBlocked:
-        pytest.fail("valid ALLOW receipt should pass the gate (not fail-closed)")
-    except Exception:
-        # stub registry (object()) triggers errors AFTER the gate passed; that
-        # is out of scope for this F4 gate test.
-        pass
-    else:
-        # If a render result is returned, it must not be the gate-blocked one.
-        if hasattr(result, "blocked"):
-            assert not any("runtime-gate" in d for d in result.diagnostics)
+    result = ar.render_agent_adapter(
+        object(), adapter_id="x", route_id="none", phase="preflight",
+        changed_paths=[], gate_receipt=receipt, require_gate=True)
+    assert result.blocked
+    assert any("canonical issue/pr selector" in d for d in result.diagnostics)
 
 
 def _noop_receipt():
@@ -427,22 +417,41 @@ def test_k3_causality_resolved_not_self_asserted():
 
 
 def test_k4_atomic_write_target_requires_receipt():
-    # K4: the TRUE file-mutation entry must fail closed without a valid receipt.
+    # #2297: the TRUE file-mutation entry re-derives canonical state from the
+    # resolver and re-evaluates the gate; a caller-supplied receipt is only a
+    # freshness hint and is NEVER trusted as authorization.
     from agent_governance.adapter_render import atomic_write_target, AdapterRenderResult
+    from agent_governance.runtime_gate import StaticWorkStateResolver, ActionRequest
     blocked_result = AdapterRenderResult(blocked=False, adapter_id="x")
-    # No receipt -> fail closed with a runtime-gate block (never writes).
-    ok, msg = atomic_write_target(object(), blocked_result, gate_receipt=None)
-    assert ok is False
-    assert "runtime-gate" in msg
-    # A valid ALLOW receipt passes the gate check; any later error comes from the
-    # B5 write policy with a stub registry (object()), NOT from the gate.
-    receipt = _allow(_prod_ws(), ACTION_DISPATCH_ROUND)
+    # ALLOW resolver + matching request -> recompute authorizes the write even
+    # with NO caller receipt (the gate is re-evaluated, not trusted).
+    allow_resolver = StaticWorkStateResolver({
+        "status": "active", "work_goal_id": "AI-HARDEN-WORKSTATE-GATE-01",
+        "allowed_next_actions": {ACTION_SCOPE_MUTATION}, "current_round": 3,
+        "max_rounds": 3, "active_branch": "chore/ai-runtime-gate-2294",
+        "convergence": None, "in_scope_ids": {"runtime-gate"},
+    })
+    req = ActionRequest(ACTION_SCOPE_MUTATION, issue=2294,
+                        proposed_scope_ids=frozenset({"runtime-gate"}))
     try:
-        ok, msg = atomic_write_target(object(), blocked_result, gate_receipt=receipt)
+        ok, msg = atomic_write_target(object(), blocked_result,
+                                     resolver=allow_resolver, req=req,
+                                     gate_receipt=None)
     except AttributeError:
-        # stub registry (object()) has no .root; proves the gate already passed.
+        # stub registry (object()) has no .root; proves the gate already passed
+        # and we reached the B5 write policy (no runtime-gate block).
         ok, msg = True, "stub-registry-attribute-error-after-gate"
     assert "runtime-gate" not in msg
+    # A mismatched/stale caller receipt is rejected even when supplied.
+    ws = _prod_ws()
+    stale = _allow(ws, ACTION_DISPATCH_ROUND)
+    stale = GateReceipt(
+        action=stale.action, decision=stale.decision, work_state=stale.work_state,
+        state_fingerprint="sha256:" + "0" * 24, active_branch=ws.active_branch,
+    )
+    ok, msg = atomic_write_target(object(), blocked_result,
+                                 resolver=allow_resolver, req=req, gate_receipt=stale)
+    assert ok is False and "runtime-gate" in msg
 
 
 if __name__ == "__main__":
