@@ -13,12 +13,17 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
 import unittest
 from pathlib import Path
 from unittest import mock
+
+
+def os_name_win() -> bool:
+    return sys.platform.startswith("win")
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -826,3 +831,135 @@ class GitDeliveryBodyContractTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WorkspaceModeGuardTest(unittest.TestCase):
+    """Issue #2272 PRIMARY_MODE workspace isolation guard (GDB400..GDB408)."""
+
+    ROOT = "C:/repo" if os_name_win() else "/repo"
+    CUR = f"{ROOT}/.git" if os_name_win() else f"{ROOT}/.git"
+
+    def _fact(self, **kw) -> "WorkspaceFact":
+        base = dict(
+            current_dir=self.CUR,
+            repo_root=self.ROOT,
+            requested_worktree=None,
+            isolation_reason=None,
+            task_status="in_progress",
+            external_cleanup_registered=False,
+            os_name="windows" if os_name_win() else "linux",
+        )
+        base.update(kw)
+        return check_git_delivery_boundaries.WorkspaceFact(**base)
+
+    def _dec(self, **kw):
+        return check_git_delivery_boundaries.evaluate_workspace_mode(self._fact(**kw))
+
+    # --- GDB408: default PRIMARY_MODE reuse (no worktree) --------------------
+    def test_default_reuse_no_worktree(self) -> None:
+        d = self._dec()
+        self.assertEqual("GDB408", d.code)
+        self.assertEqual(True, d.ok)
+
+    # --- GDB400: external / malformed current_dir ----------------------------
+    def test_external_current_dir_forbidden(self) -> None:
+        d = self._dec(current_dir="C:/external/task" if os_name_win() else "/external/task")
+        self.assertEqual("GDB400", d.code)
+        self.assertEqual(False, d.ok)
+
+    def test_empty_current_dir_malformed(self) -> None:
+        with self.assertRaises(check_git_delivery_boundaries.ContractError):
+            self._dec(current_dir="", repo_root="")
+
+    # --- GDB401: worktree requested without reason ---------------------------
+    def test_worktree_without_reason_forbidden(self) -> None:
+        req = f"{self.ROOT}/build/iso" if os_name_win() else f"{self.ROOT}/build/iso"
+        d = self._dec(requested_worktree=req)
+        self.assertEqual("GDB401", d.code)
+        self.assertEqual(False, d.ok)
+
+    # --- GDB402: worktree outside checkout -----------------------------------
+    def test_worktree_outside_checkout_forbidden(self) -> None:
+        req = "D:/iso" if os_name_win() else "/tmp/iso"
+        d = self._dec(requested_worktree=req, isolation_reason="issue #2272")
+        self.assertEqual("GDB402", d.code)
+        self.assertEqual(False, d.ok)
+
+    # --- GDB403: worktree equals current checkout ----------------------------
+    def test_worktree_equals_current_forbidden(self) -> None:
+        d = self._dec(requested_worktree=self.CUR, isolation_reason="issue #2272")
+        self.assertEqual("GDB403", d.code)
+        self.assertEqual(False, d.ok)
+
+    # --- GDB404: reason present but no external cleanup ----------------------
+    def test_worktree_reason_without_cleanup_forbidden(self) -> None:
+        req = f"{self.ROOT}/build/iso"
+        d = self._dec(requested_worktree=req, isolation_reason="issue #2272")
+        self.assertEqual("GDB404", d.code)
+        self.assertEqual(False, d.ok)
+
+    # --- GDB405: task already completed --------------------------------------
+    def test_worktree_when_completed_forbidden(self) -> None:
+        req = f"{self.ROOT}/build/iso"
+        d = self._dec(
+            requested_worktree=req,
+            isolation_reason="issue #2272",
+            external_cleanup_registered=True,
+            task_status="completed",
+        )
+        self.assertEqual("GDB405", d.code)
+        self.assertEqual(False, d.ok)
+
+    # --- GDB406: unsupported OS ----------------------------------------------
+    def test_worktree_unsupported_os_forbidden(self) -> None:
+        req = f"{self.ROOT}/build/iso"
+        d = self._dec(
+            requested_worktree=req,
+            isolation_reason="issue #2272",
+            external_cleanup_registered=True,
+            os_name="freebsd",
+        )
+        self.assertEqual("GDB406", d.code)
+        self.assertEqual(False, d.ok)
+
+    # --- GDB407: fully authorized isolation ----------------------------------
+    def test_worktree_fully_authorized(self) -> None:
+        req = f"{self.ROOT}/build/iso"
+        d = self._dec(
+            requested_worktree=req,
+            isolation_reason="issue #2272 atomic task isolation",
+            external_cleanup_registered=True,
+            task_status="in_progress",
+        )
+        self.assertEqual("GDB407", d.code)
+        self.assertEqual(True, d.ok)
+
+    # --- _matrix_workspace via check(): no injection -> GDB408 info ----------
+    def test_matrix_no_injection_default(self) -> None:
+        fx = _build_fixture()
+        try:
+            reporter = check_git_delivery_boundaries.check(fx)
+            infos = {i.code for i in reporter.items if i.severity == "INFO"}
+            self.assertIn("GDB408", infos)
+        finally:
+            shutil.rmtree(fx, ignore_errors=True)
+
+    # --- _matrix_workspace via check(): injection drives GDB4xx --------------
+    def test_matrix_injection_drives_guard(self) -> None:
+        fx = _build_fixture()
+        fact = {
+            "current_dir": f"{self.ROOT}/.git",
+            "repo_root": self.ROOT,
+            "requested_worktree": f"{self.ROOT}/build/iso",
+            "isolation_reason": None,
+            "task_status": "in_progress",
+            "external_cleanup_registered": False,
+            "os_name": "windows" if os_name_win() else "linux",
+        }
+        try:
+            with mock.patch.dict(os.environ, {"HUAYAN_WORKSPACE_FACT": json.dumps(fact)}):
+                reporter = check_git_delivery_boundaries.check(fx)
+            self.assertIn("GDB401", _codes(reporter))
+        finally:
+            shutil.rmtree(fx, ignore_errors=True)
+

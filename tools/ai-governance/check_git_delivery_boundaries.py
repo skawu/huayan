@@ -57,8 +57,10 @@ Run:
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import hashlib
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -87,6 +89,10 @@ from agent_governance.repository import read_text, resolve_repo_path
 # AT-06/07A checker so the two cannot drift (matrix 15).
 from check_core_skill_boundaries import BASE_FROZEN as CSB_BASE_FROZEN
 from check_core_skill_boundaries import SCENARIOS as CSB_SCENARIOS
+
+
+class ContractError(Exception):
+    """Raised when a governance contract fact is malformed or violates a hard gate."""
 
 # ---------------------------------------------------------------------------
 # Frozen contract (Issue #1307 ``# Machine-readable Skill Contract v1``).
@@ -1051,6 +1057,213 @@ def evaluate_delivery(state: DeliveryState) -> list[Decision]:
     return decisions
 
 
+# ---------------------------------------------------------------------------
+# Workspace isolation guard (Issue #2272)
+#
+# PRIMARY_MODE must reuse the current Huayan checkout and must NOT create extra
+# disposable worktrees for single-Child delivery tasks. A task is only allowed to
+# request an isolated workspace when it carries an explicit, issue-scoped
+# isolation reason AND the external cleanup has been registered. The guard is
+# fail-closed: any unknown / malformed state is treated as a violation.
+# ---------------------------------------------------------------------------
+REPO_INTERNAL_DIRS = frozenset({
+    ".git",
+    ".agents",
+    "build",
+    "archive",
+    "dependence",
+    "deploy",
+    "cmake",
+    "apps",
+    "assets",
+    "docs",
+    "services",
+    "src",
+    "tools",
+    "tests",
+    "third_party",
+    "vendor",
+})
+
+
+@dataclasses.dataclass(frozen=True)
+class WorkspaceFact:
+    """Frozen snapshot of the execution workspace used by the isolation guard."""
+
+    current_dir: str
+    repo_root: str
+    requested_worktree: str | None
+    isolation_reason: str | None
+    task_status: str | None
+    external_cleanup_registered: bool
+    os_name: str
+
+
+def _norm_path(path: str) -> str:
+    """Normalize a path for prefix/segment comparison (platform-safe)."""
+    if path is None:
+        return ""
+    p = path.replace("\\", "/")
+    # Strip UNC / repeated leading slashes.
+    p = re.sub(r"^/+", "/", p)
+    p = p.rstrip("/")
+    return p
+
+
+def _is_repo_internal(path: str, repo_root: str) -> bool:
+    """True when *path* lives inside the repository tree (internal).
+
+    The repo root itself is NOT considered internal (an operation targeting the
+    root is the whole checkout, not a sub-component).
+    """
+    if not path:
+        return False
+    norm = _norm_path(path)
+    root = _norm_path(repo_root)
+    if not root or norm == root:
+        return False
+    try:
+        common = os.path.commonpath([norm, root])
+    except ValueError:
+        return False
+    if _norm_path(common) != root:
+        return False
+    # Segment membership so a sibling directory named like the repo is rejected.
+    rel = norm[len(root):].lstrip("/")
+    if not rel:
+        return False
+    top = rel.split("/")[0]
+    return top in REPO_INTERNAL_DIRS
+
+
+def evaluate_workspace_mode(state: WorkspaceFact) -> Decision:
+    """Fail-closed evaluation of the PRIMARY_MODE workspace isolation contract.
+
+    Returns a Decision with one of GDB400..GDB408. Unknown/malformed facts raise
+    a ContractError so the caller can treat them as hard violations.
+    """
+    os_name = (state.os_name or "").strip().lower()
+    cur = _norm_path(state.current_dir)
+    root = _norm_path(state.repo_root)
+    req = _norm_path(state.requested_worktree) if state.requested_worktree else None
+
+    # GDB400: must be inside the repository tree, not an external directory.
+    if not cur or not root:
+        raise ContractError("GDB400: workspace facts are malformed (empty current_dir/repo_root)")
+    if not _is_repo_internal(state.current_dir, state.repo_root):
+        return Decision(
+            ok=False,
+            code="GDB400",
+            reason="PRIMARY_MODE requires the task to run inside the Huayan checkout; "
+                   "an external working directory is forbidden.",
+        )
+
+    # GDB401: explicit isolation reason is mandatory when a worktree is requested.
+    if req:
+        if not state.isolation_reason or not state.isolation_reason.strip():
+            return Decision(
+                ok=False,
+                code="GDB401",
+                reason="PRIMARY_MODE forbids creating an extra worktree without an "
+                       "explicit, issue-scoped isolation reason.",
+            )
+        # GDB402: the requested worktree must also be internal to the repo.
+        if not _is_repo_internal(state.requested_worktree, state.repo_root):
+            return Decision(
+                ok=False,
+                code="GDB402",
+                reason="Requested worktree must live inside the Huayan checkout; "
+                       "an external isolated directory is forbidden.",
+            )
+        # GDB403: the requested worktree must differ from the current checkout.
+        if req == cur:
+            return Decision(
+                ok=False,
+                code="GDB403",
+                reason="Requested worktree equals the current checkout; no extra "
+                       "isolation is needed (PRIMARY_MODE reuse applies).",
+            )
+        # GDB404: external cleanup registration is mandatory for any isolation.
+        if not state.external_cleanup_registered:
+            return Decision(
+                ok=False,
+                code="GDB404",
+                reason="Requested isolation requires a registered external cleanup "
+                       "plan before the worktree may be created.",
+            )
+        # GDB405: a task must be in-progress to justify isolation; completed/closed
+        # tasks must not spin up new isolated workspaces.
+        status = (state.task_status or "").strip().lower()
+        if status in ("completed", "closed", "done"):
+            return Decision(
+                ok=False,
+                code="GDB405",
+                reason="Task is already completed/closed; PRIMARY_MODE must not create "
+                       "a new isolated workspace at closure time.",
+            )
+        # GDB406: OS must be a supported primary platform.
+        if os_name not in ("windows", "linux", "darwin"):
+            return Decision(
+                ok=False,
+                code="GDB406",
+                reason=f"Unsupported OS '{state.os_name}' for PRIMARY_MODE isolation.",
+            )
+        # GDB407: all gates passed — isolation is explicitly authorized.
+        return Decision(
+            ok=True,
+            code="GDB407",
+            reason="Isolated workspace authorized: explicit reason present, internal "
+                   "target, external cleanup registered, task in progress.",
+        )
+
+    # No worktree requested: PRIMARY_MODE reuse of the checkout is the default.
+    return Decision(
+        ok=True,
+        code="GDB408",
+        reason="PRIMARY_MODE: reusing the current Huayan checkout, no extra worktree.",
+    )
+
+
+def _matrix_workspace(root: Path, reporter: Reporter) -> None:
+    """Load the injected workspace fact (if any) and evaluate it.
+
+    The frozen matrix is never mutated by this guard; it only appends a
+    GDB400..GDB408 level to the reporter for the workspace isolation contract.
+    No env injection -> informational GDB408 only.
+    """
+    raw = os.environ.get("HUAYAN_WORKSPACE_FACT")
+    if not raw:
+        reporter.info(
+            "GDB408",
+            "PRIMARY_MODE: no workspace fact injected; reusing current checkout.",
+            str(root),
+        )
+        return
+    try:
+        data = json.loads(raw)
+        state = WorkspaceFact(
+            current_dir=str(data.get("current_dir", "")),
+            repo_root=str(data.get("repo_root", "")),
+            requested_worktree=data.get("requested_worktree"),
+            isolation_reason=data.get("isolation_reason"),
+            task_status=data.get("task_status"),
+            external_cleanup_registered=bool(data.get("external_cleanup_registered", False)),
+            os_name=str(data.get("os_name", "")),
+        )
+    except (ValueError, TypeError) as exc:
+        reporter.error("GDB400", f"malformed HUAYAN_WORKSPACE_FACT: {exc}", str(root))
+        return
+    try:
+        decision = evaluate_workspace_mode(state)
+    except ContractError as exc:
+        reporter.error("GDB400", str(exc), str(root))
+        return
+    if decision.ok:
+        reporter.info(decision.code, decision.reason, str(root))
+    else:
+        reporter.error(decision.code, decision.reason, str(root))
+
+
 def check(root: Path) -> Reporter:
     reporter = Reporter()
     try:
@@ -1073,6 +1286,7 @@ def check(root: Path) -> Reporter:
             "GDB032", f"{skill_id} base={base} head={current} delta={current - base}",
             f".agents/skills/{skill_id}/SKILL.md",
         )
+    _matrix_workspace(root, reporter)
     return reporter
 
 

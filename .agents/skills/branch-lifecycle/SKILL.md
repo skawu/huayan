@@ -38,8 +38,21 @@ Default output `branch-state`：分支类别（main/release/protected/active-PR/
 
 本 Skill 是 `branch-state-lifecycle` 的唯一 Owner，只产生 `branch-state`。它按 `git_policy` 创建/识别任务分支，判断 protected/main/release/active-PR/behind/diverged/conflict/remote-only 状态，输出 `branch-state`，并在合并后验证源分支是否已删除；需实际删除已合并源分支时只移交 restricted `branch-cleanup`。本 Skill 不负责：实现、形成 Commit、创建/更新 PR、Code Review、Validation、Owner 决定或合并授权。
 
+## DEFAULT PRIMARY_MODE
+
+默认以 **PRIMARY_MODE** 执行：复用当前 Huayan checkout，不得仅因开始任务而创建额外 disposable worktree。仅在满足以下全部条件时才允许申请 isolated workspace：
+
+- Issue 显式给出 issue-scoped 隔离理由（`isolation_reason`）；
+- 目标目录位于 Huayan checkout 内部（`_is_repo_internal`）；
+- 外部清理计划已登记（`external_cleanup_registered`）；
+- 任务处于 in-progress 状态（非 completed/closed）；
+- 运行平台为 windows/linux/darwin。
+
+任何未满足上述条件却请求 worktree 的行为，按 `check_git_delivery_boundaries.py` 的 GDB400..GDB407 判定为违规并停止。
+
 ## Steps
 
+0. **确认执行模式**：默认 PRIMARY_MODE（复用当前 checkout，不创建额外 worktree）。仅在显式隔离理由 + 外部清理登记 + 任务进行中时，方可申请 isolated workspace；否则停止并回写。
 1. **确认范围**：读取 Issue/PR 与 `git_policy`，确认目标分支、base 分支、范围和授权边界。无 GitHub 事实源则只输出检查清单。
 2. **读取分支状态**：检查本地/远端分支、base 分支、PR 状态和关联 Issue，识别是否为 main、release、受保护或活动 PR 分支。
 3. **判断同步风险**：判断是否落后 main、冲突、rebase/merge、非快进更新。有冲突或非快进风险则停止并回写。
@@ -84,6 +97,8 @@ Stop and write back to Issue / PR when:
 - Local branch has uncommitted changes that could be overwritten.
 - Deleting a branch is requested but PR merge/closure cannot be verified.
 - The request would bypass PR review, Owner Gate, or Atomic Task Gate, or exceeds the linked Issue/PR scope.
+- PRIMARY_MODE isolation violation: a worktree is requested without an explicit issue-scoped isolation reason, external cleanup registration, or while the task is already completed/closed (GDB400..GDB407).
+- The requested worktree lives outside the Huayan checkout or equals the current checkout (no extra isolation needed).
 
 ## Handoff
 
