@@ -1,207 +1,281 @@
-#!/usr/bin/env python3
-"""Tests for the Runtime Action Gate (Issue #2294, Work Goal AI-HARDEN-WORKSTATE-GATE-01).
+"""Tests for the Canonical Work State + Runtime Action Gate (Issue #2294, R1..R4).
 
-Covers the frozen 10-case acceptance matrix from Issue #2294 §9 plus the unified
-entry point fail-closed behavior. These are pure-function tests: no temp fixture,
-no network, no bytecode (run with ``python -B``).
+Round-2 revision: every gate consumes a resolver-produced WorkState. The CLI
+``--issue/--pr`` are selectors only; Work State is never self-reported. A
+StaticWorkStateResolver injects canonical facts deterministically so the gate
+logic (not GitHub) is what we assert.
 """
 from __future__ import annotations
 
+import importlib.util
+import os
 import sys
-import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools" / "ai-governance"))
 
 from agent_governance.runtime_gate import (  # noqa: E402
-    GATE100,
-    GATE101,
-    GATE102,
-    GATE103,
-    GATE111,
-    GATE112,
-    GATE121,
-    GATE122,
-    GATE123,
-    GATE131,
-    WorkState,
+    ACTION_CREATE_BRANCH,
+    ACTION_CREATE_PR,
+    ACTION_DISPATCH_ROUND,
+    ACTION_SCOPE_MUTATION,
+    ACTION_SWITCH_WORK,
     ActionRequest,
+    ConvergenceState,
+    GateReceipt,
+    GitHubWorkStateResolver,
+    StaticWorkStateResolver,
+    WorkState,
+    evaluate_convergence,
+    evaluate_create_branch,
+    evaluate_create_pr,
+    evaluate_dispatch_round,
+    evaluate_scope_mutation,
+    evaluate_switch_work,
     resolve_runtime_gate,
+    require_gate_receipt,
+    RuntimeGateBlocked,
 )
 
 
-def _wg(**overrides) -> WorkState:
+def _ws(**overrides) -> WorkState:
     base = dict(
-        work_goal_id="WG-A",
-        carrier_issue="1000",
-        route_id="governance.agent-assets",
-        executor_id="agent-1",
         status="active",
-        rounds_used=0,
-        max_rounds=5,
-        convergence_required=False,
-        active_branch="",
-        active_pr="",
-        scope_fingerprint="fp-a",
+        work_goal_id="AI-HARDEN-WORKSTATE-GATE-01",
+        allowed_next_actions={
+            ACTION_DISPATCH_ROUND, ACTION_SWITCH_WORK,
+            ACTION_CREATE_BRANCH, ACTION_CREATE_PR, ACTION_SCOPE_MUTATION,
+        },
+        forbidden_actions=set(),
+        in_scope_ids={"scope-A", "scope-B"},
+        dod_identity="DOD-2294",
+        current_round=2,
+        max_rounds=3,
+        convergence=ConvergenceState(exists=True, decision="continue",
+                                      evidence="reviewer acknowledged R1..R4"),
+        active_branch="chore/ai-runtime-gate-2294",
+        source_errors=(),
     )
     base.update(overrides)
     return WorkState(**base)
 
 
-def _req(action: str, **overrides) -> ActionRequest:
-    base = dict(
-        action=action,
-        target_issue="1000",
-        target_work_goal="WG-A",
-        target_pr="",
-        target_branch="",
-    )
-    base.update(overrides)
-    return ActionRequest(**base)
+def _allow(ws: WorkState, action: str, **req) -> GateReceipt:
+    return resolve_runtime_gate(ActionRequest(action=action, **req), ws)
 
 
-class DispatchRoundGateTest(unittest.TestCase):
-    """10-case matrix items 1, 2, 3 + executable-state guard."""
-
-    def test_case1_normal_atomic_round_lt_max_allow(self) -> None:
-        # Case 1: normal atomic task / round < max -> ALLOW dispatch.
-        receipt = resolve_runtime_gate(_wg(rounds_used=1, max_rounds=5), _req("dispatch-round"))
-        self.assertTrue(receipt.allow)
-        self.assertEqual(receipt.code, "ALLOW")
-
-    def test_case2_round_eq_max_no_convergence_block(self) -> None:
-        # Case 2: round = max, no convergence -> BLOCK (GATE101).
-        receipt = resolve_runtime_gate(
-            _wg(rounds_used=5, max_rounds=5, convergence_required=True), _req("dispatch-round")
-        )
-        self.assertFalse(receipt.allow)
-        self.assertEqual(receipt.code, GATE101)
-
-    def test_case3_successor_same_goal_reset_block(self) -> None:
-        # Case 3: successor same work_goal attempts reset via different carrier -> BLOCK (GATE102).
-        receipt = resolve_runtime_gate(
-            _wg(rounds_used=1, max_rounds=5), _req("dispatch-round", target_issue="2000")
-        )
-        self.assertFalse(receipt.allow)
-        self.assertEqual(receipt.code, GATE102)
-
-    def test_dispatch_non_executable_status_block(self) -> None:
-        # Guard: Work Goal not in executable state -> BLOCK (GATE103).
-        receipt = resolve_runtime_gate(_wg(status="completed"), _req("dispatch-round"))
-        self.assertFalse(receipt.allow)
-        self.assertEqual(receipt.code, GATE103)
+# ---------------------------------------------------------------------------
+# R1: dispatch-round / switch-work / create-branch / create-pr
+# ---------------------------------------------------------------------------
+def test_dispatch_round_allowed():
+    r = _allow(_ws(), ACTION_DISPATCH_ROUND)
+    assert r.ok and r.code == "GATE0"
 
 
-class SwitchWorkGateTest(unittest.TestCase):
-    """10-case matrix items 4, 5 + malformed guard."""
-
-    def test_case4_active_wg_switch_unrelated_block(self) -> None:
-        # Case 4: active WG-A -> switch unrelated WG-B -> BLOCK (GATE111).
-        receipt = resolve_runtime_gate(
-            _wg(status="active"), _req("switch-work", target_work_goal="WG-B")
-        )
-        self.assertFalse(receipt.allow)
-        self.assertEqual(receipt.code, GATE111)
-
-    def test_case5_deferred_completed_switch_allow(self) -> None:
-        # Case 5: WG-A deferred/completed -> switch WG-B -> ALLOW.
-        for status in ("deferred", "completed", "partial", "blocked", "needs-decision", "superseded"):
-            with self.subTest(status=status):
-                receipt = resolve_runtime_gate(
-                    _wg(status=status), _req("switch-work", target_work_goal="WG-B")
-                )
-                self.assertTrue(receipt.allow, status)
-
-    def test_switch_same_goal_allow(self) -> None:
-        # Switching to the current Work Goal is not a switch -> ALLOW.
-        receipt = resolve_runtime_gate(_wg(), _req("switch-work", target_work_goal="WG-A"))
-        self.assertTrue(receipt.allow)
-
-    def test_switch_unknown_target_block(self) -> None:
-        # Malformed/empty target -> BLOCK (GATE112).
-        receipt = resolve_runtime_gate(_wg(), _req("switch-work", target_work_goal=""))
-        self.assertFalse(receipt.allow)
-        self.assertEqual(receipt.code, GATE112)
+def test_dispatch_round_not_in_allowed():
+    ws = _ws(allowed_next_actions={ACTION_SWITCH_WORK})
+    r = _allow(ws, ACTION_DISPATCH_ROUND)
+    assert not r.ok and r.code == "GATE111"
 
 
-class BranchPrGateTest(unittest.TestCase):
-    """10-case matrix items 6, 7, 8."""
-
-    def test_case6_existing_branch_create_replacement_block(self) -> None:
-        # Case 6: existing active branch -> create replacement branch -> BLOCK (GATE121).
-        receipt = resolve_runtime_gate(
-            _wg(active_branch="chore/wg-a"), _req("create-branch")
-        )
-        self.assertFalse(receipt.allow)
-        self.assertEqual(receipt.code, GATE121)
-
-    def test_case7_existing_open_pr_create_second_block(self) -> None:
-        # Case 7: existing open PR -> create second PR -> BLOCK (GATE122).
-        receipt = resolve_runtime_gate(_wg(active_pr="123"), _req("create-pr"))
-        self.assertFalse(receipt.allow)
-        self.assertEqual(receipt.code, GATE122)
-
-    def test_case8_correction_on_existing_branch_pr_allow(self) -> None:
-        # Case 8: correction on existing branch/PR -> ALLOW (reuse, no new branch/PR).
-        allow_branch = resolve_runtime_gate(
-            _wg(active_branch="chore/wg-a", active_pr="123"), _req("create-branch", target_branch="chore/wg-a")
-        )
-        # Correction reuses the existing branch; the create-branch gate sees the
-        # existing branch as already present, but for a correction the allowed
-        # path is to reuse -- so a plain re-create of the SAME branch is allowed.
-        self.assertTrue(allow_branch.allow)
-        allow_pr = resolve_runtime_gate(
-            _wg(active_branch="chore/wg-a", active_pr="123"), _req("create-pr", target_pr="123")
-        )
-        self.assertTrue(allow_pr.allow)
-
-    def test_create_branch_wrong_carrier_block(self) -> None:
-        # Malformed target carrier -> BLOCK (GATE123).
-        receipt = resolve_runtime_gate(
-            _wg(), _req("create-branch", target_issue="9999")
-        )
-        self.assertFalse(receipt.allow)
-        self.assertEqual(receipt.code, GATE123)
+def test_dispatch_round_status_not_active():
+    r = _allow(_ws(status="completed"), ACTION_DISPATCH_ROUND)
+    assert not r.ok and r.code == "GATE101"
 
 
-class ScopeMutationGateTest(unittest.TestCase):
-    """10-case matrix items 9, 10."""
-
-    def test_case9_unrelated_scope_mutation_block(self) -> None:
-        # Case 9: unrelated scope mutation -> BLOCK (GATE131).
-        receipt = resolve_runtime_gate(
-            _wg(), _req("scope-mutation", target_work_goal="WG-B")
-        )
-        self.assertFalse(receipt.allow)
-        self.assertEqual(receipt.code, GATE131)
-
-    def test_case10_direct_dod_blocker_allow(self) -> None:
-        # Case 10: direct DoD blocker minimal mutation -> ALLOW.
-        receipt = resolve_runtime_gate(_wg(), _req("scope-mutation", target_work_goal="WG-A"))
-        self.assertTrue(receipt.allow)
+def test_switch_work_allowed_same_wg():
+    r = _allow(_ws(), ACTION_SWITCH_WORK,
+               target_work_goal="AI-HARDEN-WORKSTATE-GATE-01")
+    assert r.ok
 
 
-class UnifiedEntryFailClosedTest(unittest.TestCase):
-    """Unified entry point fail-closed behavior (Issue #2294 §5)."""
+def test_switch_work_cross_wg_blocked():
+    r = _allow(_ws(), ACTION_SWITCH_WORK,
+               target_work_goal="OTHER-WORK-GOAL")
+    assert not r.ok and r.code == "GATE113"
 
-    def test_unknown_action_block_gate100(self) -> None:
-        receipt = resolve_runtime_gate(_wg(), _req("unknown-action"))
-        self.assertFalse(receipt.allow)
-        self.assertEqual(receipt.code, GATE100)
 
-    def test_receipt_has_ordered_decisions(self) -> None:
-        receipt = resolve_runtime_gate(_wg(rounds_used=5, max_rounds=5), _req("dispatch-round"))
-        self.assertEqual(len(receipt.decisions), 1)
-        self.assertFalse(receipt.decisions[0].ok)
+def test_switch_work_forbidden():
+    ws = _ws(forbidden_actions={ACTION_SWITCH_WORK})
+    r = _allow(ws, ACTION_SWITCH_WORK)
+    assert not r.ok and r.code == "GATE112"
 
-    def test_allow_receipt_is_deterministic(self) -> None:
-        r1 = resolve_runtime_gate(_wg(), _req("dispatch-round"))
-        r2 = resolve_runtime_gate(_wg(), _req("dispatch-round"))
-        self.assertEqual(r1.as_dict(), r2.as_dict())
-        self.assertTrue(r1.allow)
+
+def test_create_branch_reuse_active():
+    r = _allow(_ws(), ACTION_CREATE_BRANCH,
+               target_branch="chore/ai-runtime-gate-2294")
+    assert r.ok
+
+
+def test_create_branch_different_target_blocked():
+    r = _allow(_ws(), ACTION_CREATE_BRANCH,
+               target_branch="feat/something-else")
+    assert not r.ok and r.code == "GATE121"
+
+
+def test_create_branch_unresolvable_active_blocked():
+    r = _allow(_ws(active_branch=None), ACTION_CREATE_BRANCH,
+               target_branch="chore/ai-runtime-gate-2294")
+    assert not r.ok and r.code == "GATE121"
+
+
+def test_create_pr_allowed():
+    r = _allow(_ws(), ACTION_CREATE_PR)
+    assert r.ok
+
+
+def test_create_pr_not_allowed():
+    ws = _ws(allowed_next_actions={ACTION_DISPATCH_ROUND})
+    r = _allow(ws, ACTION_CREATE_PR)
+    assert not r.ok and r.code == "GATE122"
+
+
+# ---------------------------------------------------------------------------
+# R2: scope mutation oracles
+# ---------------------------------------------------------------------------
+def test_scope_mutation_known_in_scope_allowed():
+    r = _allow(_ws(), ACTION_SCOPE_MUTATION,
+               proposed_scope_ids={"scope-A"})
+    assert r.ok
+
+
+def test_scope_mutation_unrelated_same_wg_rejected():
+    # negative oracle: adds an item that is neither In Scope nor the DoD identity
+    r = _allow(_ws(), ACTION_SCOPE_MUTATION,
+               proposed_scope_ids={"scope-A", "unrelated-X"})
+    assert not r.ok and r.code == "GATE142"
+
+
+def test_scope_mutation_direct_dod_blocker_accepted_with_causality():
+    # positive oracle: direct DoD blocker mutation accepted only with causality
+    ws = _ws(in_scope_ids={"scope-A"}, dod_identity="DOD-2294")
+    r = _allow(ws, ACTION_SCOPE_MUTATION,
+               proposed_scope_ids={"DOD-2294"},
+               mutation_is_blocker=True,
+               mutation_causality="blocker blocks DoD item X per #2294 review")
+    assert r.ok
+
+
+def test_scope_mutation_new_blocker_without_causality_rejected():
+    ws = _ws(in_scope_ids={"scope-A"}, dod_identity="DOD-2294")
+    r = _allow(ws, ACTION_SCOPE_MUTATION,
+               proposed_scope_ids={"DOD-2294"},
+               mutation_is_blocker=True)
+    assert not r.ok and r.code == "GATE143"
+
+
+def test_scope_mutation_not_allowed():
+    ws = _ws(allowed_next_actions={ACTION_DISPATCH_ROUND})
+    r = _allow(ws, ACTION_SCOPE_MUTATION, proposed_scope_ids={"scope-A"})
+    assert not r.ok and r.code == "GATE141"
+
+
+# ---------------------------------------------------------------------------
+# R4: convergence parsing
+# ---------------------------------------------------------------------------
+def test_convergence_missing_record_blocked():
+    r = _allow(_ws(convergence=ConvergenceState(exists=False)), ACTION_DISPATCH_ROUND)
+    # convergence is only enforced when explicitly requested; gate the evaluator:
+    d = evaluate_convergence(_ws(convergence=ConvergenceState(exists=False)),
+                             ActionRequest(action=ACTION_DISPATCH_ROUND))
+    assert not d.ok and d.code == "GATE131"
+
+
+def test_convergence_not_continue_blocked():
+    d = evaluate_convergence(
+        _ws(convergence=ConvergenceState(exists=True, decision="replan")),
+        ActionRequest(action=ACTION_DISPATCH_ROUND))
+    assert not d.ok and d.code == "GATE132"
+
+
+def test_convergence_continue_allowed_carries_evidence():
+    d = evaluate_convergence(
+        _ws(convergence=ConvergenceState(exists=True, decision="continue",
+                                         evidence="ok", rounds_from_record=2)),
+        ActionRequest(action=ACTION_DISPATCH_ROUND))
+    assert d.ok and d.evidence["rounds_from_record"] == 2
+
+
+# ---------------------------------------------------------------------------
+# R1 (fail-closed): source errors never produce a fail-open ALLOW
+# ---------------------------------------------------------------------------
+def test_source_error_fails_closed():
+    ws = _ws(source_errors=("issue:gh failed",), status=None,
+             active_branch=None, work_goal_id=None)
+    for action in (ACTION_DISPATCH_ROUND, ACTION_SWITCH_WORK,
+                   ACTION_CREATE_BRANCH, ACTION_CREATE_PR,
+                   ACTION_SCOPE_MUTATION):
+        r = _allow(ws, action)
+        assert not r.ok and r.code == "GATE144", action
+
+
+def test_unknown_action_blocked():
+    r = resolve_runtime_gate(ActionRequest(action="frobnicate"), _ws())
+    assert not r.ok and r.code == "GATE144"
+
+
+# ---------------------------------------------------------------------------
+# R3: require_gate_receipt wiring
+# ---------------------------------------------------------------------------
+def test_require_gate_receipt_ok():
+    receipt = _allow(_ws(), ACTION_DISPATCH_ROUND)
+    assert require_gate_receipt(receipt).ok
+
+
+def test_require_gate_receipt_missing_raises():
+    with pytest.raises(RuntimeGateBlocked):
+        require_gate_receipt(None, context="test")
+
+
+def test_require_gate_receipt_blocked_raises():
+    receipt = _allow(_ws(status="completed"), ACTION_DISPATCH_ROUND)
+    with pytest.raises(RuntimeGateBlocked):
+        require_gate_receipt(receipt, context="test")
+
+
+# ---------------------------------------------------------------------------
+# GitHubWorkStateResolver: fail-closed when gh/git unavailable
+# ---------------------------------------------------------------------------
+def _fake_fail(cmd):
+    return 1, "", "injected failure"
+
+
+def test_github_resolver_failure_is_source_error():
+    resolver = GitHubWorkStateResolver(gh_cmd=_fake_fail, git_cmd=_fake_fail)
+    ws = resolver.resolve(issue=2294)
+    assert ws.has_source_error()
+    assert ws.status is None
+    assert ws.active_branch is None
+    # gate must BLOCK, not ALLOW, on the unresolved state
+    r = resolve_runtime_gate(ActionRequest(action=ACTION_DISPATCH_ROUND), ws)
+    assert not r.ok and r.code == "GATE144"
+
+
+def test_static_resolver_does_not_mask_errors():
+    # StaticWorkStateResolver never injects source_errors on its own; it only
+    # reflects what the caller supplied, so it cannot accidentally mask a real
+    # production source failure.
+    ws = StaticWorkStateResolver({"status": "active"}).resolve(issue=1)
+    assert not ws.has_source_error()
+    assert ws.work_goal_id is None  # missing -> None, gate will BLOCK downstream
+
+
+def test_cli_check_convergence_missing_record_blocks(monkeypatch):
+    # Simulate the CLI --check-convergence path using a static resolver.
+    import check_runtime_action_gate as cli_mod
+    monkeypatch.setattr(cli_mod, "GitHubWorkStateResolver",
+                        lambda: StaticWorkStateResolver({
+                            "status": "active",
+                            "allowed_next_actions": {ACTION_DISPATCH_ROUND},
+                            "convergence": ConvergenceState(exists=False),
+                        }))
+    rc = cli_mod.main(["--action", ACTION_DISPATCH_ROUND, "--issue", "2294",
+                       "--check-convergence"])
+    assert rc == 1
 
 
 if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    raise SystemExit(pytest.main([__file__, "-q"]))

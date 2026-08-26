@@ -1,126 +1,100 @@
 #!/usr/bin/env python3
-"""Runtime Action Gate checker (Issue #2294, Work Goal AI-HARDEN-WORKSTATE-GATE-01).
+"""Unified Runtime Action Gate CLI (AI-HARDEN-WORKSTATE-GATE-01, #2294).
 
-Single unified machine entry that turns the canonical Work State of an Atomic Task
-into an ALLOW/BLOCK decision *before* a write action is dispatched.
+This is the single machine entry point that turns the documented AI norms
+(root AGENTS.md + autonomous-execution.md A..E) into a pre-action ALLOW/BLOCK
+decision. ``--issue`` / ``--pr`` are *selectors* only; the canonical Work State
+is resolved by a WorkStateResolver (GitHub + local git), never self-reported.
+Any unreadable/conflicting/ambiguous canonical fact fails closed with a stable
+code (GATE144), per reviewer Round-2 finding R1.
 
-Concept call:
-  python -B tools/ai-governance/check_runtime_action_gate.py \
-      --action <action> --issue <n> [--pr <n>]
-
-where ``<action>`` is one of:
-  dispatch-round, switch-work, create-branch, create-pr, scope-mutation
-
-Deterministic output only:
-  ALLOW  + machine receipt, or
-  BLOCK  <stable-code> + reason + evidence pointer.
-
-This is read-only and tool-neutral: it never writes, never compiles bytecode
-(run with ``python -B``), never touches GitHub/network, and consumes the shared
-``agent_governance.runtime_gate`` resolver -- it never re-implements Work State
-or gate logic.
+Exit codes:
+  0  ALLOW  (decision.ok is True)
+  1  BLOCK  (decision.ok is False)
+  2  usage / unknown action
 """
 from __future__ import annotations
 
 import argparse
+import json
 import sys
-from pathlib import Path
+from typing import Sequence
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-if str(SCRIPT_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPT_DIR))
-
-from agent_governance.diagnostics import Reporter
 from agent_governance.runtime_gate import (
-    WorkState,
-    ActionRequest,
+    ACTION_CREATE_BRANCH,
+    ACTION_CREATE_PR,
+    ACTION_DISPATCH_ROUND,
+    ACTION_SCOPE_MUTATION,
+    ACTION_SWITCH_WORK,
+    GitHubWorkStateResolver,
     GateReceipt,
+    ActionRequest,
+    KNOWN_ACTIONS,
     resolve_runtime_gate,
 )
 
-SUPPORTED_ACTIONS = (
-    "dispatch-round",
-    "switch-work",
-    "create-branch",
-    "create-pr",
-    "scope-mutation",
-)
+
+def _build_request(args: argparse.Namespace) -> ActionRequest:
+    payload: dict = {}
+    if args.target_branch:
+        payload["target_branch"] = args.target_branch
+    if args.target_work_goal:
+        payload["target_work_goal"] = args.target_work_goal
+    if args.proposed_scope:
+        payload["proposed_scope_ids"] = frozenset(args.proposed_scope.split(","))
+    if args.mutation_is_blocker:
+        payload["mutation_is_blocker"] = True
+    if args.mutation_causality:
+        payload["mutation_causality"] = args.mutation_causality
+    return ActionRequest(action=args.action, **payload)
 
 
-def _work_state_from_args(args: argparse.Namespace) -> WorkState:
-    """Build a canonical WorkState from the CLI's explicit machine facts.
-
-    Only explicit, positional machine facts are accepted; there is no inference
-    from GitHub. Missing optional facts keep the fail-closed defaults.
-    """
-    return WorkState(
-        work_goal_id=args.work_goal,
-        carrier_issue=str(args.issue),
-        route_id=args.route or "",
-        executor_id=args.executor or "",
-        status=args.status or "active",
-        rounds_used=int(args.rounds_used or 0),
-        max_rounds=int(args.max_rounds or 0),
-        convergence_required=bool(args.convergence_required),
-        active_branch=args.active_branch or "",
-        active_pr=args.active_pr or "",
-        scope_fingerprint=args.scope_fingerprint or "",
-    )
-
-
-def _request_from_args(args: argparse.Namespace) -> ActionRequest:
-    return ActionRequest(
-        action=args.action,
-        target_issue=str(args.issue),
-        target_work_goal=args.target_work_goal or args.work_goal or "",
-        target_pr=args.pr or "",
-        target_branch=args.branch or "",
-    )
-
-
-def check(args: argparse.Namespace, reporter: Reporter) -> GateReceipt:
-    """Resolve the gate and record any BLOCK as a Reporter ERROR (stable code)."""
-    state = _work_state_from_args(args)
-    request = _request_from_args(args)
-    receipt = resolve_runtime_gate(state, request)
-    if not receipt.allow:
-        reporter.error(receipt.code, f"{receipt.reason} ({receipt.evidence})")
-    return receipt
-
-
-def main(argv: list[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Huayan Runtime Action Gate: ALLOW/BLOCK before a write action.",
+        prog="check_runtime_action_gate",
+        description="Pre-action Runtime Action Gate (fail-closed).",
     )
-    parser.add_argument("--action", required=True, choices=SUPPORTED_ACTIONS,
-                        help="action family to gate")
-    parser.add_argument("--issue", required=True, help="carrier Issue number")
-    parser.add_argument("--pr", default="", help="target PR number (for create-pr)")
-    parser.add_argument("--branch", default="", help="target branch name (for create-branch)")
-    parser.add_argument("--work-goal", default="", help="current Work Goal id")
-    parser.add_argument("--target-work-goal", default="", help="target Work Goal (switch-work / scope-mutation)")
-    parser.add_argument("--route", default="", help="current route id")
-    parser.add_argument("--executor", default="", help="executor id (single-agent serialization)")
-    parser.add_argument("--status", default="active",
-                        help="current Work Goal status (default active)")
-    parser.add_argument("--rounds-used", default="0", help="material rounds used")
-    parser.add_argument("--max-rounds", default="0", help="Work Goal max rounds")
-    parser.add_argument("--convergence-required", action="store_true",
-                        help="set when a Convergence Review record is mandatory")
-    parser.add_argument("--active-branch", default="", help="existing active branch")
-    parser.add_argument("--active-pr", default="", help="existing open PR")
-    parser.add_argument("--scope-fingerprint", default="", help="canonical Scope/DoD fingerprint")
-
+    parser.add_argument("--action", required=True, choices=sorted(KNOWN_ACTIONS),
+                        help="action to evaluate")
+    parser.add_argument("--issue", type=int, default=None,
+                        help="GitHub Issue selector (canonical fact source, not self-report)")
+    parser.add_argument("--pr", type=int, default=None,
+                        help="GitHub PR selector (canonical fact source, not self-report)")
+    parser.add_argument("--target-branch", default=None,
+                        help="create-branch/switch-work target branch")
+    parser.add_argument("--target-work-goal", default=None,
+                        help="switch-work target Work Goal (must equal current)")
+    parser.add_argument("--proposed-scope", default=None,
+                        help="scope-mutation: comma-separated proposed scope ids")
+    parser.add_argument("--mutation-is-blocker", action="store_true",
+                        help="scope-mutation: this is a new blocker (needs causality)")
+    parser.add_argument("--mutation-causality", default=None,
+                        help="scope-mutation: canonical causality evidence for a new blocker")
+    parser.add_argument("--check-convergence", action="store_true",
+                        help="R4: also require a valid canonical Convergence Review record")
+    parser.add_argument("--json", action="store_true", help="emit JSON receipt")
     args = parser.parse_args(argv)
-    reporter = Reporter()
-    receipt = check(args, reporter)
-    reporter.emit()
-    if receipt.allow:
-        print(f"RECEIPT: ALLOW action={receipt.action} code=ALLOW")
+
+    resolver = GitHubWorkStateResolver()
+    ws = resolver.resolve(issue=args.issue, pr=args.pr)
+    req = _build_request(args)
+    receipt: GateReceipt = resolve_runtime_gate(req, ws)
+    if args.check_convergence:
+        from agent_governance.runtime_gate import evaluate_convergence
+        conv = evaluate_convergence(ws, ActionRequest(action=req.action))
+        if not conv.ok:
+            receipt = GateReceipt(action=req.action, decision=conv, work_state=ws)
+
+    if args.json:
+        print(json.dumps(receipt.as_dict(), ensure_ascii=False, indent=2))
     else:
-        print(f"RECEIPT: BLOCK action={receipt.action} code={receipt.code} evidence={receipt.evidence}")
-    return reporter.exit_code()
+        verdict = "ALLOW" if receipt.ok else "BLOCK"
+        print(f"{verdict} [{receipt.code}] {receipt.decision.reason}")
+        if not receipt.ok and ws.source_errors:
+            print("source_errors: " + "; ".join(ws.source_errors))
+
+    return 0 if receipt.ok else 1
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())
