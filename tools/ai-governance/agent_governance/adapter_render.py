@@ -713,7 +713,11 @@ def classify_target(registry: Registry, result: AdapterRenderResult) -> tuple[st
     return "stale", f"source={result.rendered_sha256} target={_sha256(actual)}"
 
 
-def atomic_write_target(registry: Registry, result: AdapterRenderResult) -> tuple[bool, str]:
+def atomic_write_target(
+    registry: Registry,
+    result: AdapterRenderResult,
+    gate_receipt: GateReceipt | None = None,
+) -> tuple[bool, str]:
     """Write the rendered target atomically via same-directory temp + os.replace().
 
     B5 semantics:
@@ -724,7 +728,17 @@ def atomic_write_target(registry: Registry, result: AdapterRenderResult) -> tupl
       overwrites a foreign-owned target;
     - on ``current`` reports ``CURRENT`` (no change) instead of ``WRITTEN``;
     - never leaves a temp file on failure.
+
+    K4 (Runtime Action Gate): this is the TRUE file-mutation entry. It MUST carry
+    a valid ALLOW ``gate_receipt`` from ``check_runtime_action_gate``. A missing
+    or BLOCKed receipt fails closed (returns ``blocked``) — callers cannot bypass
+    the gate by writing directly. Receipts are mandatory for any write; there is
+    no read-only escape hatch here.
     """
+    try:
+        require_gate_receipt(gate_receipt, context="atomic_write_target")
+    except Exception as exc:  # fail-closed: never write without a valid receipt
+        return False, f"blocked: runtime-gate: {exc}"
     if result.blocked:
         return False, "blocked: " + "; ".join(result.diagnostics)
     if result.allow_unmanaged_overwrite is not False:
