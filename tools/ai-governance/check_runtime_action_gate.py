@@ -115,7 +115,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                   "--changed-paths to mutate_adapter_target (mutation-boundary recompute)")
             return 0
         registry = Registry.load(Path.cwd())
-        ok, msg, _ = mutate_adapter_target(
+        ok, msg, result = mutate_adapter_target(
             registry,
             adapter_id=args.adapter_id,
             route_id=args.route_id,
@@ -123,7 +123,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             changed_paths=args.changed_paths.split(","),
             resolver=resolver, req=req, gate_receipt=receipt,
         )
-        print(("WRITE-OK: " if ok else "WRITE-BLOCKED: ") + msg)
+        if args.json:
+            print(json.dumps({
+                "ok": ok,
+                "message": msg,
+                "runtime_gate_receipt": (
+                    result.runtime_gate_receipt if result is not None else None),
+            }, ensure_ascii=False, indent=2))
+        else:
+            print(("WRITE-OK: " if ok else "WRITE-BLOCKED: ") + msg)
         return 0 if ok else 1
 
     if args.json:

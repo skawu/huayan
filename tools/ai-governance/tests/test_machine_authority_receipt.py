@@ -220,6 +220,7 @@ class AuthorityReceiptMatrixTests(unittest.TestCase):
             )
             self.assertTrue(ok, msg)
             self.assertIn("WRITTEN", msg)
+            self.assertIn("runtime_gate_receipt=", msg)
         finally:
             fx.close()
 
@@ -327,6 +328,7 @@ class Round2AuthorityClosureTests(unittest.TestCase):
                 resolver=resolver, req=req, gate_receipt=receipt,
             )
             self.assertTrue(ok, msg)
+            self.assertIn("runtime_gate_receipt=", msg)
 
             missing = ProductionShapeWorkStateResolver(
                 "Status: active", [], require_machine_authority=True)

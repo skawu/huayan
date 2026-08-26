@@ -153,6 +153,7 @@ class AdapterRenderResult:
     rendered_sha256: str = ""
     rendered_bytes: int = 0
     receipt: dict[str, Any] | None = None
+    runtime_gate_receipt: dict[str, Any] | None = None
     _rendered_text: str = ""
 
     def rendered_text(self) -> str:
@@ -183,6 +184,7 @@ class AdapterRenderResult:
             "rendered_sha256": self.rendered_sha256,
             "rendered_bytes": self.rendered_bytes,
             "receipt": self.receipt,
+            "runtime_gate_receipt": self.runtime_gate_receipt,
         }
 
 
@@ -511,6 +513,7 @@ def render_agent_adapter(
     never authorization. Pure read-only queries keep ``require_gate=False``
     (default); in that case all mutation authority inputs are ignored.
     """
+    runtime_gate_evidence: dict[str, Any] | None = None
     if require_gate:
         if resolver is not None and req is not None and (req.issue is not None or req.pr is not None):
             # #2297: re-derive canonical state and re-evaluate the gate.
@@ -524,6 +527,7 @@ def render_agent_adapter(
                                      f"{live_receipt.decision.reason}",),
                         adapter_id=adapter_id,
                     )
+                runtime_gate_evidence = live_receipt.as_dict()
                 # Freshness: a supplied receipt must match the live state.
                 require_gate_receipt(gate_receipt, context="render_agent_adapter",
                                      current=ws, request=req)
@@ -666,6 +670,7 @@ def render_agent_adapter(
         rendered_sha256=rendered_sha256,
         rendered_bytes=len(rendered_bytes_out),
         receipt=receipt,
+        runtime_gate_receipt=runtime_gate_evidence,
         _rendered_text=rendered_text,
     )
 
@@ -785,6 +790,7 @@ def atomic_write_target(
     live_receipt = resolve_runtime_gate(req, ws)
     if not live_receipt.ok:
         return False, f"blocked: runtime-gate: [{live_receipt.code}] {live_receipt.decision.reason}"
+    gate_trace = json.dumps(live_receipt.as_dict(), ensure_ascii=False, sort_keys=True)
     # 3) Freshness: even a legit caller receipt must match the live fingerprint.
     try:
         require_gate_receipt(gate_receipt, context="atomic_write_target",
@@ -837,7 +843,8 @@ def atomic_write_target(
         if not own_present:
             return False, "blocked: target has no exact managed marker (unmanaged; not overwriting)"
         if actual == expected:
-            return True, "CURRENT: target already current (no change)"
+            return True, ("CURRENT: target already current (no change); "
+                          f"runtime_gate_receipt={gate_trace}")
 
     fd = None
     tmp_name = None
@@ -848,7 +855,8 @@ def atomic_write_target(
             handle.write(expected)
         os.replace(tmp_name, str(target_path))
         tmp_name = None
-        return True, f"WRITTEN: sha256={result.rendered_sha256}"
+        return True, (f"WRITTEN: sha256={result.rendered_sha256}; "
+                      f"runtime_gate_receipt={gate_trace}")
     except OSError as exc:
         return False, f"blocked: atomic write failed: {exc}"
     finally:
