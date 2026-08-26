@@ -88,14 +88,14 @@ int main(int argc, char *argv[])
     };
     QFile::remove(startupLogPath);
     appendStartupLog(QStringLiteral("runtime startup"));
-    
+
     // ????????????
-    app.setApplicationName("Huayan SCADA Runtime");
+    app.setApplicationName("Huayan Runtime");
     app.setApplicationVersion("V1.0.0.0");
-    app.setOrganizationName("Huayan Tech");
+    app.setOrganizationName("Huayan Software");
 
     QCommandLineParser parser;
-    parser.setApplicationDescription(QStringLiteral("Huayan SCADA Runtime"));
+    parser.setApplicationDescription(QStringLiteral("Huayan Runtime"));
     parser.addHelpOption();
     parser.addVersionOption();
     parser.addOption(QCommandLineOption(

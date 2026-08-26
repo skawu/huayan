@@ -46,13 +46,13 @@ int main(int argc, char *argv[]) {
     QFile::remove(startupLogPath);
     appendStartupLog(QStringLiteral("designer startup"));
 
-    app.setApplicationName("Huayan SCADA Designer");
+    app.setApplicationName("Huayan Designer");
     app.setApplicationVersion("V1.0.0.0");
-    app.setOrganizationName("Huayan Tech");
+    app.setOrganizationName("Huayan Software");
     app.setWindowIcon(QIcon(QStringLiteral(":/assets/primitives/icons/generic/huayan_app_logo.svg")));
 
     QCommandLineParser parser;
-    parser.setApplicationDescription(QStringLiteral("Huayan SCADA Designer"));
+    parser.setApplicationDescription(QStringLiteral("Huayan Designer"));
     parser.addHelpOption();
     parser.addVersionOption();
     parser.addOption(QCommandLineOption(
