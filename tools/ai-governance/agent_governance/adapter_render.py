@@ -512,10 +512,10 @@ def render_agent_adapter(
     ``require_gate=False`` (default); in that case both are ignored.
     """
     if require_gate:
-        if resolver is not None and req is not None:
+        if resolver is not None and req is not None and (req.issue is not None or req.pr is not None):
             # #2297: re-derive canonical state and re-evaluate the gate.
             try:
-                ws = resolver.resolve()
+                ws = resolver.resolve(issue=req.issue, pr=req.pr)
                 live_receipt = resolve_runtime_gate(req, ws)
                 if not live_receipt.ok:
                     return AdapterRenderResult(
@@ -526,20 +526,19 @@ def render_agent_adapter(
                     )
                 # Freshness: a supplied receipt must match the live state.
                 require_gate_receipt(gate_receipt, context="render_agent_adapter",
-                                     current=ws)
+                                     current=ws, request=req)
             except Exception as exc:  # fail-closed: surface as a blocked render
                 return AdapterRenderResult(
                     blocked=True, diagnostics=(f"runtime-gate: {exc}",),
                     adapter_id=adapter_id,
                 )
         else:
-            try:
-                require_gate_receipt(gate_receipt, context="render_agent_adapter")
-            except Exception as exc:  # fail-closed: surface as a blocked render
-                return AdapterRenderResult(
-                    blocked=True, diagnostics=(f"runtime-gate: {exc}",),
-                    adapter_id=adapter_id,
-                )
+            return AdapterRenderResult(
+                blocked=True,
+                diagnostics=("runtime-gate: mutation requires resolver, request, "
+                             "and canonical issue/pr selector",),
+                adapter_id=adapter_id,
+            )
     try:
         adapter = load_projection_adapter_by_id(registry, adapter_id)
     except AdapterError as exc:
@@ -778,7 +777,9 @@ def atomic_write_target(
     try:
         # Re-resolve the canonical state from the resolver's own configured
         # Issue/PR selectors — never from caller-supplied ids.
-        ws = resolver.resolve()
+        if req.issue is None and req.pr is None:
+            return False, "blocked: runtime-gate canonical issue/pr selector required"
+        ws = resolver.resolve(issue=req.issue, pr=req.pr)
     except Exception as exc:  # pragma: no cover - defensive
         return False, f"blocked: runtime-gate resolver error: {exc}"
     # 2) Re-evaluate the gate for the requested action on the live state.
@@ -787,7 +788,8 @@ def atomic_write_target(
         return False, f"blocked: runtime-gate: [{live_receipt.code}] {live_receipt.decision.reason}"
     # 3) Freshness: even a legit caller receipt must match the live fingerprint.
     try:
-        require_gate_receipt(gate_receipt, context="atomic_write_target", current=ws)
+        require_gate_receipt(gate_receipt, context="atomic_write_target",
+                             current=ws, request=req)
     except Exception as exc:  # fail-closed: stale/mismatched receipt
         # A missing caller receipt is acceptable (the live recompute already
         # authorized the write); only a MISMATCHED receipt is fatal.

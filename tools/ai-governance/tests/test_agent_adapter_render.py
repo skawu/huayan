@@ -27,12 +27,9 @@ from agent_governance.adapter_render import (
 from agent_governance.registry import Registry
 from agent_governance.runtime_gate import (
     ActionRequest,
-    GateReceipt,
-    GateDecision,
-    WorkState,
     StaticWorkStateResolver,
     ACTION_DISPATCH_ROUND,
-    ACTION_SCOPE_MUTATION,
+    resolve_runtime_gate,
 )
 from tests.test_agent_context import _configure_routes
 from tests.test_governance import Fixture
@@ -365,18 +362,15 @@ class WriteSafetyTests(unittest.TestCase):
         # resolver and re-evaluates the gate before writing (mutation-boundary
         # recompute). The B5 write-safety tests run inside that authorized
         # context: a resolver that ALLOWs the dispatch-round action + the request.
-        self.gate_receipt = GateReceipt(
-            action=ACTION_SCOPE_MUTATION,
-            decision=GateDecision(ok=True, code="GATE0", reason="authorized write (K4 test)"),
-            work_state=WorkState(),
-        )
         self._write_resolver = StaticWorkStateResolver({
             "status": "active", "work_goal_id": "AI-L4-AUTHORITY-RECEIPT-01",
             "allowed_next_actions": {ACTION_DISPATCH_ROUND, ACTION_SCOPE_MUTATION},
             "current_round": 1, "max_rounds": 2,
             "active_branch": "chore/l4-authority-receipt-2297",
         })
-        self._write_req = ActionRequest(ACTION_DISPATCH_ROUND)
+        self._write_req = ActionRequest(ACTION_DISPATCH_ROUND, issue=2297)
+        self.gate_receipt = resolve_runtime_gate(
+            self._write_req, self._write_resolver.resolve(issue=2297))
 
     def tearDown(self) -> None:
         self.fx.close()

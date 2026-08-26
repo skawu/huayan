@@ -291,28 +291,18 @@ def test_f4_require_gate_false_does_not_force(monkeypatch):
     assert calls == [], "read-only path must not call require_gate_receipt"
 
 
-def test_f4_require_gate_true_valid_receipt_passes_gate(monkeypatch):
-    # F4: require_gate=True with a VALID ALLOW receipt passes the gate check
-    # (no RuntimeGateBlocked, no runtime-gate blocked result); later stub errors
-    # are out of scope.
+def test_f4_require_gate_true_receipt_without_live_context_blocks():
+    # #2297 F4: a receipt is evidence, not authorization. Even a legitimately
+    # issued receipt cannot progress a mutation when resolver/request/selector
+    # context is absent at the boundary.
     import agent_governance.adapter_render as ar
-    monkeypatch.setattr(ar, "resolve_agent_projection", lambda *a, **k: object())
     receipt = _allow(_prod_ws(), ACTION_DISPATCH_ROUND)
     assert receipt.ok
-    try:
-        result = ar.render_agent_adapter(
-            object(), adapter_id="x", route_id="none", phase="preflight",
-            changed_paths=[], gate_receipt=receipt, require_gate=True)
-    except RuntimeGateBlocked:
-        pytest.fail("valid ALLOW receipt should pass the gate (not fail-closed)")
-    except Exception:
-        # stub registry (object()) triggers errors AFTER the gate passed; that
-        # is out of scope for this F4 gate test.
-        pass
-    else:
-        # If a render result is returned, it must not be the gate-blocked one.
-        if hasattr(result, "blocked"):
-            assert not any("runtime-gate" in d for d in result.diagnostics)
+    result = ar.render_agent_adapter(
+        object(), adapter_id="x", route_id="none", phase="preflight",
+        changed_paths=[], gate_receipt=receipt, require_gate=True)
+    assert result.blocked
+    assert any("canonical issue/pr selector" in d for d in result.diagnostics)
 
 
 def _noop_receipt():
@@ -441,7 +431,8 @@ def test_k4_atomic_write_target_requires_receipt():
         "max_rounds": 3, "active_branch": "chore/ai-runtime-gate-2294",
         "convergence": None, "in_scope_ids": {"runtime-gate"},
     })
-    req = ActionRequest(ACTION_SCOPE_MUTATION, proposed_scope_ids=frozenset({"runtime-gate"}))
+    req = ActionRequest(ACTION_SCOPE_MUTATION, issue=2294,
+                        proposed_scope_ids=frozenset({"runtime-gate"}))
     try:
         ok, msg = atomic_write_target(object(), blocked_result,
                                      resolver=allow_resolver, req=req,

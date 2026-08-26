@@ -12,6 +12,7 @@ adapter_render). The full governance test universe is intentionally NOT run.
 from __future__ import annotations
 
 import os
+import json
 import unittest
 
 from agent_governance.adapter_render import (
@@ -28,6 +29,7 @@ from agent_governance.runtime_gate import (
     GateDecision,
     GateReceipt,
     MachineStateRecord,
+    ProductionShapeWorkStateResolver,
     RuntimeGateBlocked,
     StaticWorkStateResolver,
     WorkState,
@@ -54,6 +56,10 @@ ALLOW_FACTS = {
     "current_round": 1, "max_rounds": 2,
     "active_branch": "chore/l4-authority-receipt-2297", "active_pr": None,
     "convergence": None, "in_scope_ids": {"runtime-gate"},
+    "route": "governance.agent-assets",
+    "head_sha": "50eba1adc5019c6e0b0da1c0afb9e8ddcb9a968d",
+    "scope_identity": "issue-2297:in-scope-v1",
+    "machine_authority_verified": True,
 }
 
 
@@ -74,12 +80,41 @@ def _resolver(ws: WorkState) -> StaticWorkStateResolver:
         "current_round": ws.current_round, "max_rounds": ws.max_rounds,
         "active_branch": ws.active_branch, "active_pr": ws.active_pr,
         "convergence": ws.convergence, "in_scope_ids": set(ws.in_scope_ids),
+        "route": ws.route, "head_sha": ws.head_sha,
+        "scope_identity": ws.scope_identity,
+        "machine_authority_verified": ws.machine_authority_verified,
     })
+
+
+def _request(action: str = ACTION_DISPATCH_ROUND) -> ActionRequest:
+    return ActionRequest(action, issue=2297, pr=None)
 
 
 def _valid_receipt(ws: WorkState, action: str = ACTION_DISPATCH_ROUND) -> GateReceipt:
     # A legitimately issued receipt, bound to the live canonical fingerprint.
-    return resolve_runtime_gate(ActionRequest(action), ws)
+    return resolve_runtime_gate(_request(action), ws)
+
+
+def _machine_record_text(**overrides) -> str:
+    data = {
+        "schema_version": "machine-state/v1",
+        "work_goal_id": "AI-L4-AUTHORITY-RECEIPT-01",
+        "carrier_issue": 2297,
+        "route": "governance.agent-assets",
+        "status": "active",
+        "current_round": 1,
+        "max_rounds": 2,
+        "active_branch": "chore/l4-authority-receipt-2297",
+        "active_pr": 2298,
+        "head_sha": "50eba1adc5019c6e0b0da1c0afb9e8ddcb9a968d",
+        "scope_identity": "issue-2297:in-scope-v1",
+        "dod_identity": "issue-2297:dod-v1",
+        "convergence_decision": None,
+        "allowed_actions": ["dispatch-round", "scope-mutation"],
+        "forbidden_actions": ["switch-work", "create-branch", "create-pr"],
+    }
+    data.update(overrides)
+    return '<!-- machine-state/v1 -->\n```json\n' + json.dumps(data) + '\n```\n'
 
 
 class AuthorityReceiptMatrixTests(unittest.TestCase):
@@ -95,7 +130,7 @@ class AuthorityReceiptMatrixTests(unittest.TestCase):
             active_branch=ws.active_branch,
         )
         with self.assertRaises(RuntimeGateBlocked) as ctx:
-            require_gate_receipt(fake, context="case1", current=ws)
+            require_gate_receipt(fake, context="case1", current=ws, request=_request())
         self.assertEqual(ctx.exception.decision.code, "GATE145")
 
     # Case 2: replaying a previously valid (stale) receipt against a changed
@@ -105,7 +140,7 @@ class AuthorityReceiptMatrixTests(unittest.TestCase):
         receipt_a = _valid_receipt(ws_a)  # legit for ws_a
         ws_b = _ws(current_round=2)  # canonical state changed -> different fingerprint
         with self.assertRaises(RuntimeGateBlocked) as ctx:
-            require_gate_receipt(receipt_a, context="case2", current=ws_b)
+            require_gate_receipt(receipt_a, context="case2", current=ws_b, request=_request())
         self.assertEqual(ctx.exception.decision.code, "GATE145")
 
     # Case 4 + 5: free-form Markdown alone is NOT authority; a canonical
@@ -138,7 +173,8 @@ class AuthorityReceiptMatrixTests(unittest.TestCase):
         receipt = _valid_receipt(ws)  # bound to ws fingerprint
         self.assertTrue(receipt.ok)
         # freshness passes because the receipt fingerprint matches the live state
-        self.assertEqual(require_gate_receipt(receipt, context="case6", current=ws).ok, True)
+        self.assertEqual(require_gate_receipt(
+            receipt, context="case6", current=ws, request=_request()).ok, True)
 
     # Case 7: a legitimate receipt but with a mismatched active_branch fails
     # closed (cannot authorize a different branch).
@@ -152,7 +188,7 @@ class AuthorityReceiptMatrixTests(unittest.TestCase):
             active_branch="someone-else/branch",
         )
         with self.assertRaises(RuntimeGateBlocked) as ctx:
-            require_gate_receipt(wrong_branch, context="case7", current=ws)
+            require_gate_receipt(wrong_branch, context="case7", current=ws, request=_request())
         self.assertEqual(ctx.exception.decision.code, "GATE145")
 
     # Case 8a: the CLI / mutate_adapter_target real write path completes a
@@ -179,11 +215,117 @@ class AuthorityReceiptMatrixTests(unittest.TestCase):
                 registry,
                 adapter_id="opencode-huayan-projection", route_id="ui.qml",
                 phase="implement", changed_paths=["apps/a.qml"],
-                resolver=resolver, req=ActionRequest(ACTION_DISPATCH_ROUND),
+                resolver=resolver, req=_request(),
                 gate_receipt=receipt,
             )
             self.assertTrue(ok, msg)
             self.assertIn("WRITTEN", msg)
+        finally:
+            fx.close()
+
+
+class Round2AuthorityClosureTests(unittest.TestCase):
+    def test_f1_machine_record_overrides_contradictory_markdown(self):
+        resolver = ProductionShapeWorkStateResolver(
+            "- Work Goal ID: WRONG\n- Status: completed\n- Max Rounds: 99",
+            ["Status: completed", _machine_record_text()],
+            active_pr=2298,
+            head_sha="50eba1adc5019c6e0b0da1c0afb9e8ddcb9a968d",
+            require_machine_authority=True,
+        )
+        ws = resolver.resolve(issue=2297, pr=2298)
+        self.assertTrue(ws.machine_authority_verified)
+        self.assertEqual(ws.work_goal_id, "AI-L4-AUTHORITY-RECEIPT-01")
+        self.assertEqual(ws.status, "active")
+        self.assertEqual(ws.current_round, 1)
+
+    def test_f1_missing_machine_record_blocks_mutation(self):
+        resolver = ProductionShapeWorkStateResolver(
+            "- Work Goal ID: AI-L4-AUTHORITY-RECEIPT-01\n- Status: active",
+            [], require_machine_authority=True,
+        )
+        ws = resolver.resolve(issue=2297, pr=2298)
+        receipt = resolve_runtime_gate(
+            ActionRequest(ACTION_DISPATCH_ROUND, issue=2297, pr=2298), ws)
+        self.assertFalse(receipt.ok)
+        self.assertEqual(receipt.code, "GATE146")
+
+    def test_case6_valid_convergence_machine_record_allows_dispatch(self):
+        text = _machine_record_text(
+            current_round=2, max_rounds=2, convergence_decision="continue")
+        resolver = ProductionShapeWorkStateResolver(
+            "human Markdown says stop", [text], active_pr=2298,
+            head_sha="50eba1adc5019c6e0b0da1c0afb9e8ddcb9a968d",
+            require_machine_authority=True,
+        )
+        ws = resolver.resolve(issue=2297, pr=2298)
+        receipt = resolve_runtime_gate(
+            ActionRequest(ACTION_DISPATCH_ROUND, issue=2297, pr=2298), ws)
+        self.assertTrue(receipt.ok, receipt.decision.reason)
+
+    def test_f3_duplicate_record_in_one_carrier_blocks(self):
+        duplicate = _machine_record_text() + _machine_record_text()
+        with self.assertRaises(RuntimeGateBlocked) as ctx:
+            verify_machine_state_authority(duplicate)
+        self.assertEqual(ctx.exception.decision.code, "GATE146")
+
+    def test_f4_none_bindings_are_not_wildcards(self):
+        ws = _ws()
+        fake = GateReceipt(
+            action=ACTION_DISPATCH_ROUND,
+            decision=GateDecision(ok=True, code="GATE0", reason="forged"),
+            work_state=ws,
+            state_fingerprint=None,
+            active_branch=None,
+        )
+        with self.assertRaises(RuntimeGateBlocked) as ctx:
+            require_gate_receipt(fake, context="f4", current=ws, request=_request())
+        self.assertEqual(ctx.exception.decision.code, "GATE145")
+
+    def test_f4_head_change_invalidates_receipt(self):
+        ws_a = _ws()
+        receipt = _valid_receipt(ws_a)
+        ws_b = _ws(head_sha="a" * 40)
+        with self.assertRaises(RuntimeGateBlocked) as ctx:
+            require_gate_receipt(receipt, context="head-change", current=ws_b,
+                                 request=_request())
+        self.assertEqual(ctx.exception.decision.code, "GATE145")
+
+    def test_f2_production_shaped_selector_preserved_through_real_write(self):
+        fx = Fixture()
+        try:
+            _configure_routes(fx)
+            fx.save_registry()
+            _write_template(fx)
+            _write_manifest_with_static_owner(fx, [_base_adapter()])
+            registry = Registry.load(fx.root)
+            resolver = ProductionShapeWorkStateResolver(
+                "human-only legacy text", [_machine_record_text()],
+                active_pr=2298,
+                head_sha="50eba1adc5019c6e0b0da1c0afb9e8ddcb9a968d",
+                require_machine_authority=True,
+            )
+            req = ActionRequest(ACTION_DISPATCH_ROUND, issue=2297, pr=2298)
+            receipt = resolve_runtime_gate(
+                req, resolver.resolve(issue=req.issue, pr=req.pr))
+            ok, msg, _ = mutate_adapter_target(
+                registry,
+                adapter_id="opencode-huayan-projection", route_id="ui.qml",
+                phase="implement", changed_paths=["apps/a.qml"],
+                resolver=resolver, req=req, gate_receipt=receipt,
+            )
+            self.assertTrue(ok, msg)
+
+            missing = ProductionShapeWorkStateResolver(
+                "Status: active", [], require_machine_authority=True)
+            ok, msg, _ = mutate_adapter_target(
+                registry,
+                adapter_id="opencode-huayan-projection", route_id="ui.qml",
+                phase="implement", changed_paths=["apps/a.qml"],
+                resolver=missing, req=req, gate_receipt=receipt,
+            )
+            self.assertFalse(ok)
+            self.assertIn("GATE146", msg)
         finally:
             fx.close()
 
@@ -212,7 +354,7 @@ class AuthorityReceiptMatrixTests(unittest.TestCase):
                 adapter_id="opencode-huayan-projection", route_id="ui.qml",
                 phase="implement", changed_paths=["apps/a.qml"],
                 resolver=blocked_resolver,
-                req=ActionRequest(ACTION_DISPATCH_ROUND),
+                req=_request(),
                 gate_receipt=_valid_receipt(ws),
             )
             self.assertFalse(ok)
@@ -246,7 +388,7 @@ class AuthorityReceiptMatrixTests(unittest.TestCase):
             )
             ok, msg = atomic_write_target(
                 registry, result, resolver=resolver,
-                req=ActionRequest(ACTION_DISPATCH_ROUND), gate_receipt=fake)
+                req=_request(), gate_receipt=fake)
             self.assertFalse(ok)
             self.assertIn("runtime-gate", msg)
         finally:

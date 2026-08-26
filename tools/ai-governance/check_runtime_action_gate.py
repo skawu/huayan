@@ -56,7 +56,7 @@ def _build_request(args: argparse.Namespace) -> ActionRequest:
         payload["mutation_is_blocker"] = True
     if args.mutation_causality:
         payload["mutation_causality"] = args.mutation_causality
-    return ActionRequest(action=args.action, **payload)
+    return ActionRequest(action=args.action, issue=args.issue, pr=args.pr, **payload)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
