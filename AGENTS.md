@@ -46,6 +46,8 @@ Huayan 是**模型驱动工业应用平台**，非普通 SCADA/HMI。
 
 Epic/Parent/`needs-splitting`/blocked/事实缺失任务只规划、拆分或回写阻断，不得直接开发；完成 Preflight 后按 Rule 推进实现与自测闭环，命中停止条件/权限/环境阻断/重大歧义即暂停。
 
+写动作前须经 Runtime Gate 得 ALLOW receipt；BLOCK 即停，见 autonomous-execution.md §E。
+
 ## 5. 全局红线
 
 ### 5.1 GitHub 与任务

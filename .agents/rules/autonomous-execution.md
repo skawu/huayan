@@ -113,3 +113,7 @@ Review 决策只能是：`continue | replan | consolidate | stop-scope-expansion
 - Exit State。
 
 `completed` 后禁止继续创建属于同一 Work Goal 的 child/correction；后续优化必须成为新的工作并拥有新的 Goal/Scope/DoD。
+
+## E. Runtime Action Gate 引用（#2294）
+
+本文件的 material round / Work Closure / Scope Drift / Convergence 语义由统一机器入口 `tools/ai-governance/check_runtime_action_gate.py` 消费为动作前 `ALLOW`/`BLOCK` 判定（根 `AGENTS.md` 已加短指针）。写动作前必须取得机器 receipt；本文件不重写既有语义，仅作为该 gate 的语义事实源。
