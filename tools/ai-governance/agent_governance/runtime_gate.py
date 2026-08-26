@@ -149,6 +149,20 @@ class WorkState:
     convergence: ConvergenceState = field(default_factory=ConvergenceState)
     active_branch: str | None = None
     active_pr: int | None = None
+    # #2299: the task's canonical (intended) branch, e.g. the Issue-derived
+    # chore/l4-autonomous-execution-2299. A fresh task (no active_branch yet)
+    # may create this branch exactly once; any other name is a replacement.
+    canonical_branch: str | None = None
+    # #2299: exactly-once trackers resolved from GitHub facts at the boundary.
+    # existing_branches lists branches already created for this task; a canonical
+    # branch already present BLOCKs a second (replacement) branch. open_prs_for_
+    # canonical counts open PRs targeting the canonical branch; >0 BLOCKs a second
+    # (replacement) PR so only the first PR is ever ALLOWed.
+    existing_branches: tuple[str, ...] = ()
+    open_prs_for_canonical: int = 0
+    # #2299 C3: whether the canonical branch already exists in live remote branch
+    # facts. A fresh first PR must NOT be ALLOWed before the branch exists.
+    canonical_branch_exists: bool = False
     # F3: set True only when the resolver verified a canonical causality
     # evidence pointer for a proposed new blocker in Issue/PR comments.
     blocker_causality_verified: bool = False
@@ -187,6 +201,10 @@ class WorkState:
             },
             "active_branch": self.active_branch,
             "active_pr": self.active_pr,
+            "canonical_branch": self.canonical_branch,
+            "existing_branches": list(self.existing_branches),
+            "open_prs_for_canonical": self.open_prs_for_canonical,
+            "canonical_branch_exists": self.canonical_branch_exists,
             "blocker_causality_verified": self.blocker_causality_verified,
             "blocker_causality_pointer": self.blocker_causality_pointer,
             "source_errors": list(self.source_errors),
@@ -527,6 +545,7 @@ def _resolve_work_state(
     active_branch: str | None = None,
     active_pr: int | None = None,
     head_sha: str | None = None,
+    canonical_branch: str | None = None,
     issue: int | None = None,
     pr: int | None = None,
     require_machine_authority: bool = False,
@@ -630,6 +649,7 @@ def _resolve_work_state(
         in_scope_ids=frozenset(in_scope), dod_identity=dod,
         current_round=current_round, max_rounds=max_rounds,
         convergence=convergence, active_branch=resolved_branch, active_pr=resolved_pr,
+        canonical_branch=canonical_branch,
         blocker_causality_verified=causality_verified,
         blocker_causality_pointer=causality_pointer,
         source_errors=tuple(errors),
@@ -651,7 +671,7 @@ class ProductionShapeWorkStateResolver:
     def __init__(self, issue_body: str, comments: list[str],
                  pr_body: str | None = None, pr_comments: list[str] | None = None,
                  active_branch: str | None = None, active_pr: int | None = None,
-                 head_sha: str | None = None,
+                 head_sha: str | None = None, canonical_branch: str | None = None,
                  require_machine_authority: bool = False) -> None:
         self._issue_body = issue_body
         self._comments = list(comments or [])
@@ -660,6 +680,7 @@ class ProductionShapeWorkStateResolver:
         self._active_branch = active_branch
         self._active_pr = active_pr
         self._head_sha = head_sha
+        self._canonical_branch = canonical_branch
         self._require_machine_authority = require_machine_authority
 
     def resolve(self, issue: int | None = None, pr: int | None = None) -> WorkState:
@@ -667,7 +688,8 @@ class ProductionShapeWorkStateResolver:
             issue_body=self._issue_body, comments=self._comments,
             pr_body=self._pr_body, pr_comments=self._pr_comments,
             active_branch=self._active_branch, active_pr=self._active_pr,
-            head_sha=self._head_sha, issue=issue, pr=pr,
+            head_sha=self._head_sha, canonical_branch=self._canonical_branch,
+            issue=issue, pr=pr,
             require_machine_authority=self._require_machine_authority,
         )
 
@@ -687,10 +709,12 @@ class GitHubWorkStateResolver:
         repo: str = "skawu/huayan",
         gh_cmd: Callable[[Sequence[str]], tuple[int, str, str]] = lambda c: _safe_run(c),
         git_cmd: Callable[[Sequence[str]], tuple[int, str, str]] = lambda c: _safe_run(c),
+        canonical_branch: str | None = None,
     ) -> None:
         self._repo = repo
         self._gh = gh_cmd
         self._git = git_cmd
+        self._canonical_branch = canonical_branch
 
     def _gh_json(self, *args: str, paginate: bool = False) -> tuple[Any | None, str | None]:
         cmd = ["gh", "api", *args]
@@ -765,7 +789,8 @@ class GitHubWorkStateResolver:
             issue_body=issue_body, comments=comments,
             pr_body=pr_body, pr_comments=pr_comments,
             active_branch=active_branch, active_pr=(pr if pr is not None else None),
-            head_sha=head_sha, issue=issue, pr=pr,
+            head_sha=head_sha, canonical_branch=self._canonical_branch,
+            issue=issue, pr=pr,
             require_machine_authority=True,
         )
         if errors:
@@ -776,7 +801,7 @@ class GitHubWorkStateResolver:
                 in_scope_ids=ws.in_scope_ids, dod_identity=ws.dod_identity,
                 current_round=ws.current_round, max_rounds=ws.max_rounds,
                 convergence=ws.convergence, active_branch=ws.active_branch,
-                active_pr=ws.active_pr,
+                active_pr=ws.active_pr, canonical_branch=ws.canonical_branch,
                 blocker_causality_verified=ws.blocker_causality_verified,
                 blocker_causality_pointer=ws.blocker_causality_pointer,
                 source_errors=tuple(set(ws.source_errors) | set(errors)),
@@ -932,12 +957,6 @@ def evaluate_create_branch(ws: WorkState, req: ActionRequest) -> GateDecision:
             reason="create-branch forbidden by canonical forbidden_actions (reuse policy)",
             evidence={"forbidden": sorted(ws.forbidden_actions)},
         )
-    if ws.active_branch is None:
-        return GateDecision(
-            ok=False, code=GATE121,
-            reason="active branch unresolvable; cannot validate branch reuse",
-            evidence={"active_branch": None},
-        )
     # K2 (fail-closed): a create-branch request MUST carry a complete target.
     # A missing / None target is ambiguous and must BLOCK — the gate must never
     # infer "reuse the active branch" from an absent selector (that is fail-open).
@@ -948,14 +967,42 @@ def evaluate_create_branch(ws: WorkState, req: ActionRequest) -> GateDecision:
             evidence={"active_branch": ws.active_branch},
         )
     # Correction reuse: branch may be (re)used only when target == active branch.
-    if req.target_branch != ws.active_branch:
+    if ws.active_branch is not None:
+        if req.target_branch != ws.active_branch:
+            return GateDecision(
+                ok=False, code=GATE121,
+                reason="create-branch target differs from active branch (replacement not permitted, case 6)",
+                evidence={"target": req.target_branch, "active": ws.active_branch},
+            )
+        return GateDecision(ok=True, code=GATE_OK,
+                            reason="create-branch allowed (correction reuse of active branch, case 8)",
+                            evidence={"active_branch": ws.active_branch})
+    # Fresh task (no active branch yet): only the canonical branch is permitted,
+    # and only exactly once. A canonical branch already created for this task is a
+    # replacement and BLOCKs (GATE121). When no canonical branch is known, no
+    # branch may be created (fail-closed).
+    if ws.canonical_branch is None:
         return GateDecision(
             ok=False, code=GATE121,
-            reason="create-branch target differs from active branch (no reuse, case 6)",
-            evidence={"target": req.target_branch, "active": ws.active_branch},
+            reason="fresh task has no canonical branch; cannot authorize branch creation (fail-closed)",
+            evidence={"canonical_branch": None},
         )
-    return GateDecision(ok=True, code=GATE_OK, reason="create-branch allowed (reuse, case 8)",
-                        evidence={"active_branch": ws.active_branch})
+    if req.target_branch != ws.canonical_branch:
+        return GateDecision(
+            ok=False, code=GATE121,
+            reason="create-branch target is not the canonical branch (replacement not permitted)",
+            evidence={"target": req.target_branch, "canonical": ws.canonical_branch},
+        )
+    if ws.canonical_branch in (ws.existing_branches or ()):
+        return GateDecision(
+            ok=False, code=GATE121,
+            reason="canonical branch already exists for this task (replacement/duplicate not permitted, exactly-once)",
+            evidence={"canonical": ws.canonical_branch,
+                      "existing": list(ws.existing_branches or ())},
+        )
+    return GateDecision(ok=True, code=GATE_OK,
+                        reason="fresh first branch ALLOW (exactly-once canonical branch)",
+                        evidence={"canonical_branch": ws.canonical_branch})
 
 
 def evaluate_create_pr(ws: WorkState, req: ActionRequest) -> GateDecision:
@@ -976,15 +1023,54 @@ def evaluate_create_pr(ws: WorkState, req: ActionRequest) -> GateDecision:
             reason="create-pr target branch required; missing target is ambiguous (K2 fail-closed)",
             evidence={"active_branch": ws.active_branch},
         )
-    if ws.active_pr is not None and ws.active_branch is not None:
+    # Correction reuse: PR must target the active branch (case 7/8).
+    if ws.active_branch is not None:
         if req.target_branch != ws.active_branch:
             return GateDecision(
                 ok=False, code=GATE122,
-                reason="create-pr would duplicate an existing PR for another branch (case 7)",
-                evidence={"pr": ws.active_pr, "target": req.target_branch},
+                reason="create-pr would target a different branch than the active one (replacement not permitted, case 7)",
+                evidence={"pr": ws.active_pr, "target": req.target_branch,
+                          "active": ws.active_branch},
             )
-    return GateDecision(ok=True, code=GATE_OK, reason="create-pr allowed (reuse, case 8)",
-                        evidence={"pr": ws.active_pr, "active_branch": ws.active_branch})
+        return GateDecision(ok=True, code=GATE_OK,
+                            reason="create-pr allowed (correction reuse of active branch, case 8)",
+                            evidence={"pr": ws.active_pr, "active_branch": ws.active_branch})
+    # Fresh task (no active branch yet): the first PR for the canonical branch is
+    # ALLOWed exactly once. A second PR (open_prs_for_canonical > 0) is a
+    # replacement and BLOCKs (GATE122). No canonical branch => fail-closed. The
+    # canonical branch MUST already exist in live remote branch facts (C3): a PR
+    # cannot be opened before its branch is created (branch absent => BLOCK).
+    if ws.canonical_branch is None:
+        return GateDecision(
+            ok=False, code=GATE122,
+            reason="fresh task has no canonical branch; cannot authorize PR creation (fail-closed)",
+            evidence={"canonical_branch": None},
+        )
+    if not ws.canonical_branch_exists:
+        return GateDecision(
+            ok=False, code=GATE122,
+            reason="canonical branch does not exist in live remote facts; "
+                   "first PR BLOCK until branch is created (C3)",
+            evidence={"canonical_branch": ws.canonical_branch,
+                      "canonical_branch_exists": ws.canonical_branch_exists},
+        )
+    if req.target_branch != ws.canonical_branch:
+        return GateDecision(
+            ok=False, code=GATE122,
+            reason="create-pr target is not the canonical branch (replacement not permitted)",
+            evidence={"target": req.target_branch, "canonical": ws.canonical_branch},
+        )
+    if (ws.open_prs_for_canonical or 0) > 0:
+        return GateDecision(
+            ok=False, code=GATE122,
+            reason="a PR already exists for the canonical branch (replacement/duplicate not permitted, exactly-once)",
+            evidence={"canonical": ws.canonical_branch,
+                      "open_prs": ws.open_prs_for_canonical},
+        )
+    return GateDecision(ok=True, code=GATE_OK,
+                        reason="fresh first PR ALLOW (exactly-once canonical branch)",
+                        evidence={"canonical_branch": ws.canonical_branch,
+                                  "open_prs": ws.open_prs_for_canonical})
 
 
 def evaluate_scope_mutation(ws: WorkState, req: ActionRequest) -> GateDecision:

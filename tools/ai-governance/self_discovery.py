@@ -38,6 +38,7 @@ import re
 import subprocess
 import sys
 import uuid
+import dataclasses
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -46,6 +47,13 @@ sys.path.insert(0, str(ROOT))
 
 import check_execution_contract as ec   # noqa: E402  (Ready Queue resolver #2275)
 import check_claim_arbitration as cc    # noqa: E402  (Claim/Lease core #2276)
+from agent_governance.runtime_gate import (  # noqa: E402  (#2299 Runtime Action Gate)
+    ActionRequest, ACTION_CREATE_BRANCH, ACTION_CREATE_PR,
+    ACTION_DISPATCH_ROUND, ACTION_SCOPE_MUTATION, ACTION_SWITCH_WORK,
+    evaluate_create_branch, evaluate_create_pr, WorkState, ConvergenceState,
+    GateDecision, MachineStateRecord, serialize_machine_state_record,
+    verify_machine_state_authority, MACHINE_STATE_SCHEMA_VERSION,
+)
 
 # Explicit Task Mode / Self-discovery Mode / intake-only.
 MODE_EXPLICIT = "explicit"
@@ -258,6 +266,78 @@ def fetch_pr_facts(owner, repo, numbers):
         except Exception:
             facts[int(n)] = {"type": "pr", "state": "inaccessible", "satisfied": False}
     return facts
+
+
+def fetch_branch_list(owner, repo, per_page=100):
+    """Fetch the COMPLETE branch list for the repo (fail-closed, paginated, C4).
+
+    Full pagination: iterates pages until GitHub returns fewer than ``per_page``
+    results or an empty page -- never only the first page.  Any transport or
+    pagination failure raises ``SelfDiscoveryError`` -- an incomplete branch list
+    must never be treated as "no existing branch" (that would let a replacement
+    branch slip through).
+    """
+    names = []
+    page = 1
+    seen_pages = 0
+    while True:
+        try:
+            batch = gh_json("repos/%s/%s/branches?per_page=%d&page=%d"
+                            % (owner, repo, per_page, page))
+        except Exception as exc:
+            raise SelfDiscoveryError(
+                "branch list fetch failed at page %d: %s" % (page, exc))
+        if not isinstance(batch, list):
+            raise SelfDiscoveryError(
+                "branch list returned non-list at page %d" % page)
+        for item in batch:
+            if isinstance(item, dict) and isinstance(item.get("name"), str):
+                names.append(item["name"])
+        seen_pages += 1
+        if len(batch) < per_page:
+            break
+        page += 1
+        if seen_pages > 1000:
+            raise SelfDiscoveryError("branch list pagination exceeded safety cap")
+    return names
+
+
+def fetch_open_prs_for_branch(owner, repo, branch, per_page=100):
+    """Fetch COMPLETE open PRs whose HEAD points at ``branch`` (fail-closed, C4).
+
+    Full pagination across all open PRs; an open PR targeting ``branch`` is a
+    reuse candidate.  Any transport or pagination failure raises
+    ``SelfDiscoveryError`` -- an unreadable PR list must never be treated as "no
+    open PR" (that would let a second PR slip through).
+    """
+    prs = []
+    page = 1
+    seen_pages = 0
+    while True:
+        try:
+            batch = gh_json("repos/%s/%s/pulls?state=open&per_page=%d&page=%d&base=main"
+                            % (owner, repo, per_page, page))
+        except Exception as exc:
+            raise SelfDiscoveryError(
+                "open PR fetch failed at page %d: %s" % (page, exc))
+        if not isinstance(batch, list):
+            raise SelfDiscoveryError(
+                "open PR list returned non-list at page %d" % page)
+        for item in batch:
+            if not isinstance(item, dict):
+                continue
+            head = item.get("head") or {}
+            if head.get("ref") == branch:
+                num = item.get("number")
+                if isinstance(num, int):
+                    prs.append(num)
+        seen_pages += 1
+        if len(batch) < per_page:
+            break
+        page += 1
+        if seen_pages > 1000:
+            raise SelfDiscoveryError("open PR pagination exceeded safety cap")
+    return prs
 
 
 def remote_actual_main_sha():
@@ -523,6 +603,413 @@ def _collect_dependency_numbers(issues):
     return issues_set, prs_set
 
 
+# ---------------------------------------------------------------------------
+# #2299 Execution bridge: canonical machine-state/v1 + Runtime Action Gate + RPV
+# ---------------------------------------------------------------------------
+# After a confirmed Claim winner, the execution bridge must:
+#   (2) wire the claimed package into machine-state/v1 + the Runtime Action Gate;
+#   (3)/(4) ALLOW the fresh-task first branch / first PR exactly-once;
+#   (5) BLOCK any replacement branch/PR (correction reuses the original);
+#   (6) select Risk-Proportional Validation (same-head reuse / precise rerun /
+#       no-risk never runs the full suite);
+#   (7) stop at PR Ready -- the agent never merges main.
+# The bridge is a thin adapter over the already-implemented self_discovery /
+# Ready Queue / Claim winner; it does NOT redesign those protocols.
+
+def derive_canonical_branch(issue_number, package_id, route=None):
+    """Deterministically derive the canonical execution branch for a package.
+
+    Deterministic and stable: the same (issue, package, route) always yields the
+    same branch, so the Runtime Gate can enforce exactly-once branch/PR and
+    BLOCK replacement names.  Slug is the last path segment of the route to keep
+    names short and stable (e.g. route ``governance.agent-assets`` -> ``agent-assets``).
+    """
+    try:
+        issue_number = _as_int_strict(issue_number)
+    except SelfDiscoveryError:
+        issue_number = int(issue_number)
+    if route:
+        slug = str(route).split(".")[-1].replace("_", "-")
+    elif package_id:
+        slug = str(package_id).replace("_", "-").split("-")[-1]
+    else:
+        slug = "task"
+    return "chore/%s-%d" % (slug, issue_number)
+
+
+def build_execution_machine_state(issue_number, package_id, route=None,
+                                  active_branch=None, active_pr=None,
+                                  existing_branches=(), open_prs_for_canonical=0,
+                                  head_sha=None):
+    """Build the canonical machine-state/v1 WorkState for a claimed package.
+
+    Wires the claimed package into the Runtime Action Gate by binding the
+    canonical branch and the exactly-once trackers.  This is the single source of
+    truth the gate uses to ALLOW the fresh first branch/PR and BLOCK replacements.
+
+    The state is constructed directly (not parsed from an execution block) because
+    the bridge operates on an already-confirmed Claim winner -- a valid ready
+    task -- so it must carry no source errors that would trip ``_fail_on_source_error``.
+    """
+    canonical_branch = derive_canonical_branch(issue_number, package_id, route)
+    return WorkState(
+        issue=int(issue_number), pr=active_pr,
+        status="active", work_goal_id=package_id,
+        allowed_next_actions=frozenset((ACTION_CREATE_BRANCH, ACTION_CREATE_PR)),
+        forbidden_actions=frozenset(),
+        in_scope_ids=frozenset(),
+        dod_identity=None,
+        current_round=1, max_rounds=2,
+        convergence=ConvergenceState(),
+        active_branch=active_branch, active_pr=active_pr,
+        canonical_branch=canonical_branch,
+        existing_branches=tuple(existing_branches or ()),
+        open_prs_for_canonical=int(open_prs_for_canonical or 0),
+        blocker_causality_verified=False,
+        blocker_causality_pointer=None,
+        source_errors=(),
+        head_sha=head_sha,
+    )
+
+
+def machine_state_record_to_work_state(rec, existing_branches=(),
+                                       open_prs_for_canonical=0):
+    """P3: convert a GitHub-verified ``MachineStateRecord`` into the canonical
+    ``WorkState`` that branch/PR gates actually consume.
+
+    The verified record (from ``carrier.write_readback()``) is the ONLY
+    production authority.  The WorkState is derived FROM that record's identity
+    fields (issue / work_goal_id / route / active_branch / active_pr / head_sha /
+    scope/dod) -- it is NOT a locally reconstructed parallel authority.  Live
+    branch/PR facts are layered on so the gates can enforce exactly-once / C3.
+    """
+    import dataclasses as _dc
+    existing = tuple(existing_branches or ())
+    # The canonical branch carried by the verified record.
+    cb = rec.active_branch or rec.route
+    canonical_exists = bool(cb) and (cb in existing)
+    # The gate is a fresh-task boundary: the bridge authorizes the FIRST branch/PR,
+    # so active_branch stays None and canonical_branch_exists / open_prs_for_canonical
+    # (from live remote facts) drive exactly-once + C3.  A correction lifecycle is
+    # NOT entered here -- that is a later stage after the branch/PR exist.
+    return WorkState(
+        issue=rec.carrier_issue,
+        pr=rec.active_pr,
+        status=rec.status or "active",
+        work_goal_id=rec.work_goal_id,
+        allowed_next_actions=rec.allowed_actions,
+        forbidden_actions=rec.forbidden_actions,
+        in_scope_ids=frozenset(),
+        dod_identity=rec.dod_identity,
+        current_round=rec.current_round or 1,
+        max_rounds=rec.max_rounds or 2,
+        convergence=ConvergenceState(),
+        active_branch=None,
+        active_pr=rec.active_pr,
+        canonical_branch=cb,
+        existing_branches=existing,
+        open_prs_for_canonical=int(open_prs_for_canonical or 0),
+        canonical_branch_exists=canonical_exists,
+        blocker_causality_verified=False,
+        blocker_causality_pointer=None,
+        source_errors=(),
+        head_sha=rec.head_sha,
+    )
+
+
+def evaluate_execution_branch(issue_number, package_id, route=None,
+                              target_branch=None, active_branch=None,
+                              existing_branches=(), verified_record=None):
+    """Gate the branch-creation action for a fresh/correction task.
+
+    Returns a ``GateDecision`` ALLOWing the fresh first branch exactly-once, or
+    BLOCKing any replacement (GATE121).  ``verified_record`` (the GitHub-verified
+    ``MachineStateRecord``) is the canonical authority (P3): when provided, the
+    gate evaluates against the WorkState derived from it; otherwise it falls back
+    to the test-only helper state.
+    """
+    if verified_record is not None:
+        ws = machine_state_record_to_work_state(
+            verified_record, existing_branches=existing_branches)
+    else:
+        ws = build_execution_machine_state(
+            issue_number, package_id, route=route, active_branch=active_branch,
+            existing_branches=tuple(existing_branches or ()),
+        )
+    req = ActionRequest(action=ACTION_CREATE_BRANCH, target_branch=target_branch)
+    return evaluate_create_branch(ws, req)
+
+
+def evaluate_execution_pr(issue_number, package_id, route=None,
+                          target_branch=None, active_branch=None,
+                          open_prs_for_canonical=0, existing_branches=(),
+                          verified_record=None):
+    """Gate the PR-creation action for a fresh/correction task.
+
+    Returns a ``GateDecision`` ALLOWing the fresh first PR exactly-once, or
+    BLOCKing any replacement/duplicate (GATE122).  ``existing_branches`` (live
+    remote facts) drives the C3 gate: a fresh first PR requires the canonical
+    branch to already exist; branch absent => BLOCK.  ``verified_record`` is the
+    canonical authority (P3) when provided.
+    """
+    if verified_record is not None:
+        ws = machine_state_record_to_work_state(
+            verified_record, existing_branches=existing_branches,
+            open_prs_for_canonical=int(open_prs_for_canonical or 0))
+    else:
+        cb = derive_canonical_branch(issue_number, package_id, route)
+        ws = build_execution_machine_state(
+            issue_number, package_id, route=route, active_branch=active_branch,
+            existing_branches=tuple(existing_branches or ()),
+            open_prs_for_canonical=int(open_prs_for_canonical or 0),
+        )
+        import dataclasses as _dc
+        ws = _dc.replace(
+            ws, canonical_branch_exists=bool(cb) and (cb in (ws.existing_branches or ())))
+    req = ActionRequest(action=ACTION_CREATE_PR, target_branch=target_branch)
+    return evaluate_create_pr(ws, req)
+
+
+def select_rpv_validation(scope_identity, last_validated_head, current_head,
+                          changed_surfaces=None, risk_triggers=None,
+                          last_env=None, current_env=None):
+    """Risk-Proportional Validation selector (core #6 / F9 / F10).
+
+    Returns a decision dict with ``__mode__`` in {reuse, precise, full}:
+      * REUSE  -- only when ``current_head == last_validated_head`` AND the
+                  execution environment is unchanged (``last_env == current_env``).
+                  Same head but different env is NOT a reuse (F10: same-head +
+                  same-env required).
+      * PRECISE -- on a precise change (changed surfaces known, no risk trigger):
+                  rerun only the changed direct surfaces (correction precise rerun).
+      * FULL   -- only when an explicit risk trigger is present (e.g. governance
+                  core / schema change) does it expand to the full *relevant*
+                  suite; never the whole governance suite.
+    Fail-closed: missing ``current_head`` yields FULL (cannot prove reuse).
+    """
+    risk_triggers = set(risk_triggers or ())
+    changed_surfaces = list(changed_surfaces or ())
+    if not current_head:
+        return {"__mode__": "full", "reason": "no-current-head fail-closed"}
+    if (last_validated_head and current_head == last_validated_head
+            and last_env is not None and last_env == current_env):
+        return {"__mode__": "reuse",
+                "reason": "same-head + same-env reuse; no rerun"}
+    if risk_triggers:
+        return {"__mode__": "full", "reason": "risk trigger forces full relevant suite",
+                "triggers": sorted(risk_triggers)}
+    if changed_surfaces:
+        return {"__mode__": "precise", "reason": "correction precise rerun of changed surfaces",
+                "surfaces": changed_surfaces}
+    return {"__mode__": "precise", "reason": "no-risk; precise rerun of changed surfaces",
+            "surfaces": []}
+
+
+def _route_validation_profile(route, registry=None):
+    """Resolve the route's validation profile from the REAL registry.json (C1).
+
+    ``registry["task_routes"]`` is a *list* of route objects, each keyed by ``id``.
+    The route must match exactly one entry; we return its ``validation_profile``.
+    Missing route, duplicate matches, or an invalid/blank profile all FAIL CLOSED
+    (return ``None``) so the caller strips canonical authority and performs zero
+    branch/PR mutation.  There is NO namespace fallback -- an unverified route is
+    never authorized.
+    """
+    if not route:
+        return None
+    if not registry or not isinstance(registry, dict):
+        return None
+    routes = registry.get("task_routes")
+    if not isinstance(routes, list):
+        return None
+    matches = []
+    for item in routes:
+        if not isinstance(item, dict):
+            continue
+        if item.get("id") == route:
+            matches.append(item)
+    if len(matches) != 1:
+        # missing (0) or duplicate (>1) -> fail-closed
+        return None
+    profile = matches[0].get("validation_profile")
+    if not isinstance(profile, str) or not profile:
+        return None
+    return profile
+
+
+_MS_BLOCK_PATTERN = re.compile(
+    r"<!--\s*machine-state/v1\s*-->.*?```(?:json)?\s*.*?```\s*",
+    re.DOTALL,
+)
+
+
+def upsert_machine_state_block(body, block_text):
+    """F2: upsert exactly one machine-state/v1 block into an Issue body.
+
+    Replaces any existing ``<!-- machine-state/v1 --> ... ```json ...``` `` block
+    with ``block_text``; if none exists, appends it at the end.  The rest of the
+    body (huayan_execution, goal, scope, acceptance) is preserved verbatim.
+    """
+    body = body or ""
+    new = block_text.rstrip() + "\n"
+    if _MS_BLOCK_PATTERN.search(body):
+        return _MS_BLOCK_PATTERN.sub(new, body, count=1)
+    return body.rstrip() + "\n\n" + new
+
+
+class MachineStateGitHubCarrier:
+    """C2: canonical GitHub Issue carrier for machine-state/v1 authority.
+
+    Writes a #2297-compatible ``MachineStateRecord`` into the selected Issue and
+    reads it back through GitHub, parsing + identity-verifying before any branch/
+    PR progression.  The transport is injectable (``read_issue`` / ``write_issue``)
+    so the production path uses real ``gh`` and tests use a fake adapter.  A
+    ``.codebuddy/**`` or any local transient file is NEVER the canonical authority.
+    """
+
+    def __init__(self, owner, repo, issue_number, read_issue=None, write_issue=None):
+        self._owner = owner
+        self._repo = repo
+        self._issue = int(issue_number)
+        self._read_issue = read_issue or self._default_read
+        self._write_issue = write_issue or self._default_write
+
+    def _default_read(self, owner, repo, issue):
+        return gh_json("repos/%s/%s/issues/%d" % (owner, repo, int(issue))).get("body", "")
+
+    def _default_write(self, owner, repo, issue, body):
+        # P1: use the existing authenticated `gh api` write channel with its REAL
+        # signature (like publish_claim): `-X PATCH -f body=<text>`.  `gh_json`
+        # forwards args verbatim to `gh api`, so `-X`/`-f` are the supported form.
+        return gh_json("repos/%s/%s/issues/%d" % (owner, repo, int(issue)),
+                       "-X", "PATCH", "-f", "body=%s" % body)
+
+    def write_readback(self, rec):
+        """Write the record, GitHub read-back, parse + identity-verify.
+
+        Returns the verified ``MachineStateRecord``.  Any transport failure,
+        parse failure (GATE146), or identity mismatch raises ``SelfDiscoveryError``
+        (fail-closed -- never progress to mutation on an unverified state).
+
+        F2: the write PRESERVES the selected Issue's original body (including the
+        unique ``huayan_execution`` block, goal, scope, acceptance) and only UPSERTS
+        exactly one machine-state/v1 block -- it never replaces the whole body.
+        """
+        block = serialize_machine_state_record(rec)
+        try:
+            current_body = self._read_issue(self._owner, self._repo, self._issue)
+            merged = upsert_machine_state_block(current_body, block)
+            self._write_issue(self._owner, self._repo, self._issue, merged)
+            body = self._read_issue(self._owner, self._repo, self._issue)
+        except Exception as exc:
+            raise SelfDiscoveryError(
+                "machine-state/v1 GitHub carrier transport failed: %s" % exc)
+        try:
+            verified = verify_machine_state_authority(
+                body, expect_work_goal_id=rec.work_goal_id)
+        except Exception as exc:
+            raise SelfDiscoveryError(
+                "machine-state/v1 GitHub read-back/parse/verify failed: %s" % exc)
+        if verified.carrier_issue != self._issue:
+            raise SelfDiscoveryError(
+                "machine-state/v1 carrier_issue identity mismatch")
+        return verified
+
+
+def build_machine_state_record(issue_number, work_goal_id, route, canonical_branch,
+                               head_sha, current_round, max_rounds,
+                               scope_identity=None, dod_identity=None,
+                               active_branch=None, active_pr=None):
+    """Build the #2297-compatible canonical ``MachineStateRecord`` (C2)."""
+    return MachineStateRecord(
+        schema_version=MACHINE_STATE_SCHEMA_VERSION,
+        work_goal_id=work_goal_id,
+        carrier_issue=int(issue_number),
+        route=route,
+        status="active",
+        current_round=int(current_round),
+        max_rounds=int(max_rounds),
+        active_branch=active_branch or canonical_branch,
+        active_pr=active_pr,
+        head_sha=head_sha,
+        scope_identity=scope_identity,
+        dod_identity=dod_identity,
+        convergence_decision=None,
+        # P3/autonomous bridge: the Runtime Gate at this boundary AUTHORIZES the
+        # first branch/PR creation, so create-branch/create-pr must be allowed
+        # (they are not forbidden).  Only switch-work is a true forbidden action
+        # for an autonomous execution package.
+        allowed_actions=frozenset((ACTION_CREATE_BRANCH, ACTION_CREATE_PR,
+                                   ACTION_DISPATCH_ROUND, ACTION_SCOPE_MUTATION)),
+        forbidden_actions=frozenset((ACTION_SWITCH_WORK,)),
+    )
+
+
+def bridge_claim_to_execution(issue_number, package_id, route=None,
+                              active_branch=None, active_pr=None,
+                              existing_branches=(), open_prs_for_canonical=0,
+                              head_sha=None, registry=None,
+                              carrier=None, work_goal_id=None,
+                              current_round=1, max_rounds=2,
+                              scope_identity=None, dod_identity=None):
+    """Wire a confirmed Claim winner into the execution boundary (F1/F2).
+
+    Builds the #2297-compatible canonical ``MachineStateRecord`` from the
+    confirmed claim + selected Issue/registry route + live GitHub branch/PR facts,
+    then writes it to the canonical GitHub Issue carrier and reads it back +
+    parses + identity-verifies (C2) before returning.  The verified record is the
+    ONLY canonical authority -- no local file is used.
+
+    Fail-closed (F4): an unknown/ambiguous route (no validation profile) yields
+    ``canonical_branch=None`` so downstream gates BLOCK -- zero branch/PR mutation.
+    """
+    profile = _route_validation_profile(route, registry=registry)
+    canonical_branch = derive_canonical_branch(issue_number, package_id, route)
+    ws = build_execution_machine_state(
+        issue_number, package_id, route=route,
+        active_branch=active_branch, active_pr=active_pr,
+        existing_branches=tuple(existing_branches or ()),
+        open_prs_for_canonical=int(open_prs_for_canonical or 0),
+        head_sha=head_sha,
+    )
+    # F4: ambiguous route/Scope/DoD -> strip canonical authority so gates BLOCK
+    # (zero branch/PR mutation).  The canonical branch name is still computed
+    # below for the record, but the gate authority carries None.
+    gate_canonical = canonical_branch if profile is not None else None
+    ws = dataclasses.replace(ws, canonical_branch=gate_canonical)
+    # C3: feed live "canonical branch exists" fact into the fresh PR gate.
+    canonical_exists = bool(gate_canonical) and (gate_canonical in (ws.existing_branches or ()))
+    ws = dataclasses.replace(ws, canonical_branch_exists=canonical_exists)
+    ctx = {
+        "canonical_branch": ws.canonical_branch,
+        "canonical_branch_exists": canonical_exists,
+        "validation_profile": profile,
+        "work_state": ws,
+        "machine_state_record": None,
+        "machine_state_v1": ws.as_dict(),
+    }
+    # C2: only when authority is established (valid route) do we write the
+    # canonical machine-state/v1 record to the GitHub Issue carrier and read it
+    # back + parse + identity-verify.  Ambiguous route -> no carrier write.
+    if carrier is not None and profile is not None:
+        # Fresh task: active_branch is None until the canonical branch is created.
+        # Only when the canonical branch already exists in live remote facts do we
+        # declare it as the active branch (correction lifecycle).
+        record_active_branch = canonical_branch if canonical_exists else None
+        rec = build_machine_state_record(
+            issue_number, work_goal_id or package_id, route, canonical_branch,
+            head_sha, current_round, max_rounds,
+            scope_identity=scope_identity, dod_identity=dod_identity,
+            active_branch=record_active_branch, active_pr=active_pr)
+        verified = carrier.write_readback(rec)
+        # F1: the GitHub-verified MachineStateRecord OBJECT is the gate authority.
+        # Keep the dict only for display/serialization.
+        ctx["verified_record"] = verified
+        ctx["machine_state_record"] = verified.as_dict()
+        ctx["machine_state_v1"]["machine_state_record_issue"] = int(issue_number)
+    return ctx
+
+
 # --------------------------------------------------------------------------- #
 # CLI
 # --------------------------------------------------------------------------- #
@@ -589,7 +1076,112 @@ def main(argv=None):
     print("claim comment: %s" % comment["id"])
     winner = confirm_winner(args.owner, args.repo, nxt["issue"], claim)
     print("winner confirmed: %s" % winner)
-    print("PASS: claim won; safe to create task worktree/branch for #%d" % nxt["issue"])
+
+    # --- #2299 Execution bridge: claim winner -> machine-state/v1 + Runtime Gate ---
+    # F1: wired into the real CLI path (not helper-only). F2: authority from the
+    # confirmed claim + selected Issue/registry route + live GitHub branch/PR facts.
+    # F4: ambiguous route / claim lost / remote-main race -> zero branch/PR mutation
+    # (the gates below BLOCK because canonical_branch stays None or winner is lost).
+    route = nxt.get("route")
+    canonical_branch = derive_canonical_branch(nxt["issue"], nxt["package_id"], route)
+    try:
+        existing_branches = fetch_branch_list(args.owner, args.repo)
+    except SelfDiscoveryError as exc:
+        print("FAIL-CLOSED: branch facts unavailable (%s); no branch/PR mutation" % exc)
+        return 1
+    try:
+        open_prs = fetch_open_prs_for_branch(args.owner, args.repo, canonical_branch)
+    except SelfDiscoveryError as exc:
+        print("FAIL-CLOSED: open PR facts unavailable (%s); no branch/PR mutation" % exc)
+        return 1
+    has_canonical_branch = canonical_branch in existing_branches
+    has_open_pr = len(open_prs) > 0
+
+    # C2: canonical GitHub Issue carrier -- write machine-state/v1 record to the
+    # selected Issue and GitHub read-back + parse + identity-verify before any
+    # branch/PR progression.  No .codebuddy/** local file is ever the authority.
+    # F3: the machine-state binds the SELECTED Package/Issue identity (work_goal_id
+    # from the selected package_id; max_rounds from the selected huayan_execution
+    # contract), NOT a hardcoded #2299 governance task.
+    carrier = MachineStateGitHubCarrier(args.owner, args.repo, nxt["issue"])
+    try:
+        ctx = bridge_claim_to_execution(
+            nxt["issue"], nxt["package_id"], route=route,
+            existing_branches=existing_branches,
+            open_prs_for_canonical=len(open_prs),
+            head_sha=actual_main,
+            registry=registry,
+            carrier=carrier,
+            work_goal_id=nxt.get("work_goal_id") or nxt["package_id"],
+            current_round=1,
+            max_rounds=nxt.get("max_rounds") or 2,
+            scope_identity="issue-%d:in-scope-v1" % nxt["issue"],
+            dod_identity="issue-%d:dod-v1" % nxt["issue"],
+        )
+    except SelfDiscoveryError as exc:
+        print("FAIL-CLOSED: machine-state/v1 GitHub carrier failed (%s); "
+              "no branch/PR mutation" % exc)
+        return 1
+    print("execution authority: canonical_branch=%s canonical_branch_exists=%s "
+          "validation_profile=%s verified_record=%s"
+          % (ctx["canonical_branch"], ctx["canonical_branch_exists"],
+             ctx["validation_profile"], bool(ctx.get("verified_record"))))
+
+    # F1/P3: the GitHub-verified MachineStateRecord OBJECT is the canonical
+    # authority for the branch/PR gates (not a dict, not a local helper state).
+    # If no verified record, fail closed (zero branch/PR progression).
+    verified = ctx.get("verified_record")
+    if verified is None:
+        print("FAIL-CLOSED: no GitHub-verified machine-state record; "
+              "cannot authorize branch/PR progression")
+        return 1
+
+    # F5/F6/C3: first branch ALLOWed exactly-once; replacement/second BLOCK.
+    branch_decision = evaluate_execution_branch(
+        nxt["issue"], nxt["package_id"], route=route,
+        target_branch=canonical_branch, existing_branches=existing_branches,
+        verified_record=verified)
+    if not branch_decision.ok:
+        print("BRANCH GATE BLOCK: %s -- %s" % (branch_decision.code, branch_decision.reason))
+    else:
+        print("BRANCH GATE ALLOW: fresh first branch %s (exactly-once)" % canonical_branch)
+
+    # C3/F6/F7/F8: first PR only when canonical branch EXISTS in live remote AND
+    # no open PR; an existing open PR must be REUSED (never re-created);
+    # replacement/second PR BLOCK.  Branch absent => BLOCK.
+    if has_open_pr:
+        print("PR GATE: open PR(s) %s exist for %s -> REUSE existing PR; no create"
+              % (open_prs, canonical_branch))
+        pr_decision = GateDecision(ok=False, code="GATE122",
+                                   reason="existing PR must be reused; no re-create")
+    else:
+        # P2: pass the live full-pagination existing_branches + verified record.
+        pr_decision = evaluate_execution_pr(
+            nxt["issue"], nxt["package_id"], route=route,
+            target_branch=canonical_branch,
+            open_prs_for_canonical=len(open_prs),
+            existing_branches=existing_branches,
+            verified_record=verified)
+        if not pr_decision.ok:
+            print("PR GATE BLOCK: %s -- %s" % (pr_decision.code, pr_decision.reason))
+        else:
+            print("PR GATE ALLOW: fresh first PR for %s (exactly-once, branch exists)"
+                  % canonical_branch)
+
+    # F9/F10: Risk-Proportional Validation via route validation profile +
+    # changed direct surfaces; same-head + same-env reuse; correction precise
+    # rerun; only explicit risk trigger expands to the full *relevant* suite.
+    changed_surfaces = [__file__]
+    rpv = select_rpv_validation(
+        scope_identity=ctx["validation_profile"],
+        last_validated_head=None, current_head=actual_main,
+        changed_surfaces=changed_surfaces, risk_triggers=set(),
+        last_env=None, current_env="local")
+    print("RPV decision: mode=%s (%s)" % (rpv["__mode__"], rpv.get("reason")))
+
+    # F7 (DoD): execution boundary stops at PR Ready -- the agent never merges main.
+    print("PASS: claim won; execution authority established for #%d; "
+          "stop at PR Ready (agent does not merge main)" % nxt["issue"])
     return 0
 
 
