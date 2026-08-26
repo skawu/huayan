@@ -513,11 +513,51 @@ class ExecutionBridgeTest(unittest.TestCase):
         self.assertEqual(ctx["canonical_branch"], "chore/agent-assets-2299")
         self.assertIn("machine_state_v1", ctx)
 
+    def test_bridge_write_readback_f3(self):
+        # F3: write + read-back machine-state/v1 before mutation.
+        import tempfile, os
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "ms_v1.json")
+            ctx = sd.bridge_claim_to_execution(
+                self.ISSUE, self.PKG, route=self.ROUTE, write_path=p)
+            self.assertTrue(os.path.exists(p))
+            self.assertEqual(ctx["machine_state_v1"]["canonical_branch"],
+                             "chore/agent-assets-2299")
+
+    def test_bridge_ambiguous_route_fail_closed_f4(self):
+        # F4: unknown/ambiguous route -> canonical_branch None -> gates BLOCK.
+        ctx = sd.bridge_claim_to_execution(
+            self.ISSUE, self.PKG, route="unknown.route",
+            registry={"task_routes": {}})
+        self.assertIsNone(ctx["canonical_branch"])
+        self.assertIsNone(ctx["validation_profile"])
+        # With no canonical branch, branch/PR gates must BLOCK (zero mutation).
+        d = sd.evaluate_execution_branch(
+            self.ISSUE, self.PKG, route="unknown.route",
+            target_branch="chore/agent-assets-2299", existing_branches=())
+        self.assertFalse(d.ok)
+        self.assertEqual(d.code, "GATE121")
+
+    def test_bridge_route_validation_profile_f9(self):
+        # F9: route validation profile resolved from registry.
+        ctx = sd.bridge_claim_to_execution(
+            self.ISSUE, self.PKG, route=self.ROUTE,
+            registry={"task_routes": {self.ROUTE: {"validation_profile": "governance"}}})
+        self.assertEqual(ctx["validation_profile"], "governance")
+
 
 class RiskProportionalValidationTest(unittest.TestCase):
-    def test_same_head_reuse(self):
-        sel = sd.select_rpv_validation("scope", "abc123", "abc123")
+    def test_same_head_same_env_reuse(self):
+        # F10: same-head + same-env -> reuse.
+        sel = sd.select_rpv_validation("scope", "abc123", "abc123",
+                                       last_env="local", current_env="local")
         self.assertEqual(sel["__mode__"], "reuse")
+
+    def test_same_head_diff_env_not_reuse(self):
+        # F10: same head but different env -> NOT reuse (precise/correction).
+        sel = sd.select_rpv_validation("scope", "abc123", "abc123",
+                                       last_env="local", current_env="ci")
+        self.assertNotEqual(sel["__mode__"], "reuse")
 
     def test_precise_rerun_on_changed_surface(self):
         sel = sd.select_rpv_validation(
@@ -526,6 +566,7 @@ class RiskProportionalValidationTest(unittest.TestCase):
         self.assertEqual(sel["surfaces"], ["runtime_gate.py"])
 
     def test_risk_trigger_forces_full(self):
+        # F9/F10: only an explicit risk trigger expands to full relevant suite.
         sel = sd.select_rpv_validation(
             "scope", "old", "new", risk_triggers={"governance-core"})
         self.assertEqual(sel["__mode__"], "full")

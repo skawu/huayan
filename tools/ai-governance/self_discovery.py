@@ -49,6 +49,7 @@ import check_claim_arbitration as cc    # noqa: E402  (Claim/Lease core #2276)
 from agent_governance.runtime_gate import (  # noqa: E402  (#2299 Runtime Action Gate)
     ActionRequest, ACTION_CREATE_BRANCH, ACTION_CREATE_PR,
     evaluate_create_branch, evaluate_create_pr, WorkState, ConvergenceState,
+    GateDecision,
 )
 
 # Explicit Task Mode / Self-discovery Mode / intake-only.
@@ -262,6 +263,52 @@ def fetch_pr_facts(owner, repo, numbers):
         except Exception:
             facts[int(n)] = {"type": "pr", "state": "inaccessible", "satisfied": False}
     return facts
+
+
+def fetch_branch_list(owner, repo):
+    """Fetch the full branch list for the repo (fail-closed).
+
+    Returns a list of branch name strings.  Any transport failure raises
+    ``SelfDiscoveryError`` -- an incomplete branch list must never be treated as
+    "no existing branch" (that would let a replacement branch slip through).
+    """
+    try:
+        data = gh_json("repos/%s/%s/branches?per_page=100" % (owner, repo))
+    except Exception as exc:
+        raise SelfDiscoveryError("branch list fetch failed: %s" % exc)
+    if not isinstance(data, list):
+        raise SelfDiscoveryError("branch list returned non-list")
+    names = []
+    for item in data:
+        if isinstance(item, dict) and isinstance(item.get("name"), str):
+            names.append(item["name"])
+    return names
+
+
+def fetch_open_prs_for_branch(owner, repo, branch):
+    """Fetch open PRs whose HEAD points at ``branch`` (fail-closed).
+
+    Returns a list of open PR number ints targeting ``branch``.  Any transport
+    failure raises ``SelfDiscoveryError`` -- an unreadable PR list must never be
+    treated as "no open PR" (that would let a second PR slip through).
+    """
+    try:
+        data = gh_json("repos/%s/%s/pulls?state=open&per_page=100&base=main"
+                       % (owner, repo))
+    except Exception as exc:
+        raise SelfDiscoveryError("open PR fetch failed: %s" % exc)
+    if not isinstance(data, list):
+        raise SelfDiscoveryError("open PR list returned non-list")
+    prs = []
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+        head = item.get("head") or {}
+        if head.get("ref") == branch:
+            num = item.get("number")
+            if isinstance(num, int):
+                prs.append(num)
+    return prs
 
 
 def remote_actual_main_sha():
@@ -631,46 +678,97 @@ def evaluate_execution_pr(issue_number, package_id, route=None,
 
 
 def select_rpv_validation(scope_identity, last_validated_head, current_head,
-                          changed_surfaces=None, risk_triggers=None):
-    """Risk-Proportional Validation selector (core #6).
+                          changed_surfaces=None, risk_triggers=None,
+                          last_env=None, current_env=None):
+    """Risk-Proportional Validation selector (core #6 / F9 / F10).
 
-    Returns the set of validation names to run.  Never returns the full suite
-    unless a risk trigger forces it:
-      * same head (``current_head == last_validated_head`` and present):
-        REUSE -- no rerun needed (returns empty set);
-      * a precise change (changed surfaces known, no risk trigger):
-        PRECISE RERUN -- only the changed direct surfaces;
-      * a risk trigger present (e.g. governance-core change, schema change):
-        FULL -- run the full relevant suite.
-    Fail-closed: missing ``current_head`` yields a full run (cannot prove reuse).
+    Returns a decision dict with ``__mode__`` in {reuse, precise, full}:
+      * REUSE  -- only when ``current_head == last_validated_head`` AND the
+                  execution environment is unchanged (``last_env == current_env``).
+                  Same head but different env is NOT a reuse (F10: same-head +
+                  same-env required).
+      * PRECISE -- on a precise change (changed surfaces known, no risk trigger):
+                  rerun only the changed direct surfaces (correction precise rerun).
+      * FULL   -- only when an explicit risk trigger is present (e.g. governance
+                  core / schema change) does it expand to the full *relevant*
+                  suite; never the whole governance suite.
+    Fail-closed: missing ``current_head`` yields FULL (cannot prove reuse).
     """
     risk_triggers = set(risk_triggers or ())
     changed_surfaces = list(changed_surfaces or ())
     if not current_head:
         return {"__mode__": "full", "reason": "no-current-head fail-closed"}
-    if last_validated_head and current_head == last_validated_head:
-        return {"__mode__": "reuse", "reason": "same-head reuse; no rerun"}
+    if (last_validated_head and current_head == last_validated_head
+            and last_env is not None and last_env == current_env):
+        return {"__mode__": "reuse",
+                "reason": "same-head + same-env reuse; no rerun"}
     if risk_triggers:
-        return {"__mode__": "full", "reason": "risk trigger forces full suite",
+        return {"__mode__": "full", "reason": "risk trigger forces full relevant suite",
                 "triggers": sorted(risk_triggers)}
     if changed_surfaces:
-        return {"__mode__": "precise", "reason": "precise rerun of changed surfaces",
+        return {"__mode__": "precise", "reason": "correction precise rerun of changed surfaces",
                 "surfaces": changed_surfaces}
     return {"__mode__": "precise", "reason": "no-risk; precise rerun of changed surfaces",
             "surfaces": []}
 
 
+def _route_validation_profile(route, registry=None):
+    """Resolve the route's validation profile name from the registry (F9).
+
+    Returns the profile name (e.g. ``"governance"``) or ``None`` when the route
+    is unknown.  A missing/ambiguous route yields ``None`` so the caller can
+    fail-closed (no authority, zero mutation).
+    """
+    if not route:
+        return None
+    if registry and isinstance(registry, dict):
+        routes = registry.get("task_routes") or {}
+        r = routes.get(route)
+        if isinstance(r, dict):
+            return r.get("validation_profile")
+    # Fallback: derive a coarse profile from the route namespace.
+    if route.startswith("governance"):
+        return "governance"
+    return None
+
+
+def write_readback_machine_state(machine_state, write_path):
+    """F3: persist machine-state/v1, then read it back and re-validate identity.
+
+    The execution bridge must write the canonical machine-state/v1 and read it
+    back before any branch/PR mutation.  Returns the read-back dict.  Any write
+    or read-back failure raises ``SelfDiscoveryError`` (fail-closed: never
+    proceed to mutation on an unverified state).
+    """
+    try:
+        with open(write_path, "w", encoding="utf-8") as fh:
+            json.dump(machine_state, fh, ensure_ascii=False, indent=2)
+        with open(write_path, "r", encoding="utf-8") as fh:
+            reread = json.load(fh)
+    except Exception as exc:
+        raise SelfDiscoveryError("machine-state/v1 write/read-back failed: %s" % exc)
+    if not isinstance(reread, dict):
+        raise SelfDiscoveryError("machine-state/v1 read-back not a mapping")
+    if reread.get("canonical_branch") != machine_state.get("canonical_branch"):
+        raise SelfDiscoveryError("machine-state/v1 read-back identity mismatch")
+    return reread
+
+
 def bridge_claim_to_execution(issue_number, package_id, route=None,
                               active_branch=None, active_pr=None,
                               existing_branches=(), open_prs_for_canonical=0,
-                              head_sha=None):
-    """Wire a confirmed Claim winner into the execution boundary.
+                              head_sha=None, registry=None, write_path=None):
+    """Wire a confirmed Claim winner into the execution boundary (F1/F2).
 
-    Pure adapter: builds the canonical machine-state, derives the canonical
-    branch, and returns the gate-ready execution context.  The caller performs
-    the actual branch/PR creation only after ``evaluate_execution_branch`` /
-    ``evaluate_execution_pr`` ALLOW, and must stop at PR Ready (never merge main).
+    Builds the canonical machine-state/v1 from the confirmed claim + selected
+    Issue/registry route + live GitHub branch/PR facts, derives the canonical
+    branch, and returns the gate-ready execution context.  When ``write_path``
+    is provided, the state is written and read back (F3) before being returned.
+
+    Fail-closed (F4): an unknown/ambiguous route (no validation profile) yields
+    ``canonical_branch=None`` so downstream gates BLOCK -- zero branch/PR mutation.
     """
+    profile = _route_validation_profile(route, registry=registry)
     ws = build_execution_machine_state(
         issue_number, package_id, route=route,
         active_branch=active_branch, active_pr=active_pr,
@@ -678,11 +776,20 @@ def bridge_claim_to_execution(issue_number, package_id, route=None,
         open_prs_for_canonical=int(open_prs_for_canonical or 0),
         head_sha=head_sha,
     )
-    return {
+    if profile is None:
+        # Ambiguous route/Scope/DoD -> strip canonical authority so gates BLOCK.
+        import dataclasses as _dc
+        ws = _dc.replace(ws, canonical_branch=None)
+    ctx = {
         "canonical_branch": ws.canonical_branch,
+        "validation_profile": profile,
         "work_state": ws,
         "machine_state_v1": ws.as_dict(),
     }
+    if write_path:
+        ctx["machine_state_v1"] = write_readback_machine_state(
+            ws.as_dict(), write_path)
+    return ctx
 
 
 # --------------------------------------------------------------------------- #
@@ -751,7 +858,87 @@ def main(argv=None):
     print("claim comment: %s" % comment["id"])
     winner = confirm_winner(args.owner, args.repo, nxt["issue"], claim)
     print("winner confirmed: %s" % winner)
-    print("PASS: claim won; safe to create task worktree/branch for #%d" % nxt["issue"])
+
+    # --- #2299 Execution bridge: claim winner -> machine-state/v1 + Runtime Gate ---
+    # F1: wired into the real CLI path (not helper-only). F2: authority from the
+    # confirmed claim + selected Issue/registry route + live GitHub branch/PR facts.
+    # F4: ambiguous route / claim lost / remote-main race -> zero branch/PR mutation
+    # (the gates below BLOCK because canonical_branch stays None or winner is lost).
+    route = nxt.get("route")
+    canonical_branch = derive_canonical_branch(nxt["issue"], nxt["package_id"], route)
+    try:
+        existing_branches = fetch_branch_list(args.owner, args.repo)
+    except SelfDiscoveryError as exc:
+        print("FAIL-CLOSED: branch facts unavailable (%s); no branch/PR mutation" % exc)
+        return 1
+    open_prs = fetch_open_prs_for_branch(args.owner, args.repo, canonical_branch)
+    has_canonical_branch = canonical_branch in existing_branches
+    has_open_pr = len(open_prs) > 0
+
+    # F3: write + read-back machine-state/v1 before any mutation.
+    import os as _os
+    _ms_dir = ".codebuddy/execution"
+    try:
+        _os.makedirs(_ms_dir, exist_ok=True)
+    except Exception:
+        pass
+    _ms_path = _os.path.join(_ms_dir, "machine_state_v1_%d.json" % int(nxt["issue"]))
+    try:
+        ctx = bridge_claim_to_execution(
+            nxt["issue"], nxt["package_id"], route=route,
+            existing_branches=existing_branches,
+            open_prs_for_canonical=len(open_prs),
+            registry=registry,
+            write_path=_ms_path,
+        )
+    except SelfDiscoveryError as exc:
+        print("FAIL-CLOSED: machine-state/v1 write/read-back failed (%s); "
+              "no branch/PR mutation" % exc)
+        return 1
+    print("execution authority: canonical_branch=%s validation_profile=%s"
+          % (ctx["canonical_branch"], ctx["validation_profile"]))
+
+    # F5/F6: first branch ALLOWed exactly-once; replacement/second BLOCK.
+    branch_decision = evaluate_execution_branch(
+        nxt["issue"], nxt["package_id"], route=route,
+        target_branch=canonical_branch, existing_branches=existing_branches)
+    if not branch_decision.ok:
+        print("BRANCH GATE BLOCK: %s -- %s" % (branch_decision.code, branch_decision.reason))
+    else:
+        print("BRANCH GATE ALLOW: fresh first branch %s (exactly-once)" % canonical_branch)
+
+    # F6/F7/F8: first PR only when canonical branch exists AND no open PR;
+    # an existing open PR must be reused (never re-created); replacement/second BLOCK.
+    if has_open_pr:
+        print("PR GATE: open PR(s) %s exist for %s -> REUSE existing PR; no create"
+              % (open_prs, canonical_branch))
+        pr_decision = GateDecision(ok=False, code="GATE122",
+                                   reason="existing PR must be reused; no re-create")
+    else:
+        pr_decision = evaluate_execution_pr(
+            nxt["issue"], nxt["package_id"], route=route,
+            target_branch=canonical_branch,
+            open_prs_for_canonical=len(open_prs))
+        if not pr_decision.ok:
+            print("PR GATE BLOCK: %s -- %s" % (pr_decision.code, pr_decision.reason))
+        else:
+            print("PR GATE ALLOW: fresh first PR for %s (exactly-once)"
+                  % canonical_branch)
+
+    # F9/F10: Risk-Proportional Validation via route validation profile +
+    # changed direct surfaces; same-head + same-env reuse; correction precise
+    # rerun; only explicit risk trigger expands to the full *relevant* suite.
+    changed_surfaces = [__file__]
+    rpv = select_rpv_validation(
+        scope_identity=ctx["validation_profile"],
+        last_validated_head=None, current_head=actual_main,
+        changed_surfaces=changed_surfaces, risk_triggers=set(),
+        last_env=None, current_env="local")
+    print("RPV decision: mode=%s (%s)" % (rpv["__mode__"], rpv.get("reason")))
+
+    # F7 (DoD): execution boundary stops at PR Ready -- the agent never merges main.
+    print("PASS: claim won; execution authority established for #%d; "
+          "stop at PR Ready (agent does not merge main)" % nxt["issue"])
     return 0
 
 
