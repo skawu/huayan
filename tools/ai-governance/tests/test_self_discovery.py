@@ -18,6 +18,7 @@ if str(ROOT) not in sys.path:
 
 import check_execution_contract as ec   # resolver core (#2275)
 import self_discovery as sd
+from agent_governance.runtime_gate import GATE_OK
 
 
 def make_block(**overrides):
@@ -424,6 +425,114 @@ class CollectDependencyNumbersTest(unittest.TestCase):
         b = make_issue(2, make_block(dependencies={"issues": [], "prs": [7]}))
         with self.assertRaises(sd.SelfDiscoveryError):
             sd._collect_dependency_numbers([a, b])
+
+
+# ---------------------------------------------------------------------------
+# #2299 Execution bridge: fresh-task first branch/PR exactly-once + replacement
+# BLOCK + Risk-Proportional Validation.  Frozen matrix subset (cases 3/4/5 + RPV).
+# ---------------------------------------------------------------------------
+class ExecutionBridgeTest(unittest.TestCase):
+    ISSUE = 2299
+    ROUTE = "governance.agent-assets"
+    PKG = "PKG-2299"
+
+    def test_canonical_branch_deterministic(self):
+        b1 = sd.derive_canonical_branch(self.ISSUE, self.PKG, self.ROUTE)
+        b2 = sd.derive_canonical_branch(self.ISSUE, self.PKG, self.ROUTE)
+        self.assertEqual(b1, b2)
+        self.assertEqual(b1, "chore/agent-assets-2299")
+
+    def test_fresh_first_branch_allow(self):
+        # Case 4: fresh task first branch ALLOW (exactly-once canonical).
+        d = sd.evaluate_execution_branch(
+            self.ISSUE, self.PKG, route=self.ROUTE,
+            target_branch="chore/agent-assets-2299", existing_branches=())
+        self.assertTrue(d.ok)
+        self.assertEqual(d.code, GATE_OK)
+
+    def test_replacement_branch_block(self):
+        # Case 5: a replacement branch name BLOCKs (GATE121).
+        d = sd.evaluate_execution_branch(
+            self.ISSUE, self.PKG, route=self.ROUTE,
+            target_branch="feat/something-else-2299", existing_branches=())
+        self.assertFalse(d.ok)
+        self.assertEqual(d.code, "GATE121")
+
+    def test_second_branch_block_exactly_once(self):
+        # Case 5/4: canonical branch already exists -> replacement BLOCK.
+        d = sd.evaluate_execution_branch(
+            self.ISSUE, self.PKG, route=self.ROUTE,
+            target_branch="chore/agent-assets-2299",
+            existing_branches=["chore/agent-assets-2299"])
+        self.assertFalse(d.ok)
+        self.assertEqual(d.code, "GATE121")
+
+    def test_correction_reuses_active_branch(self):
+        # Correction (active branch set) only reuses the active branch.
+        d = sd.evaluate_execution_branch(
+            self.ISSUE, self.PKG, route=self.ROUTE,
+            target_branch="chore/agent-assets-2299", active_branch="chore/agent-assets-2299")
+        self.assertTrue(d.ok)
+        d_bad = sd.evaluate_execution_branch(
+            self.ISSUE, self.PKG, route=self.ROUTE,
+            target_branch="chore/agent-assets-2299",
+            active_branch="chore/other-2299")
+        self.assertFalse(d_bad.ok)
+        self.assertEqual(d_bad.code, "GATE121")
+
+    def test_fresh_first_pr_allow(self):
+        # Case 3: fresh task first PR ALLOW (exactly-once canonical).
+        d = sd.evaluate_execution_pr(
+            self.ISSUE, self.PKG, route=self.ROUTE,
+            target_branch="chore/agent-assets-2299",
+            open_prs_for_canonical=0)
+        self.assertTrue(d.ok)
+        self.assertEqual(d.code, GATE_OK)
+
+    def test_replacement_pr_block(self):
+        # Case 5: PR for a non-canonical branch BLOCKs (GATE122).
+        d = sd.evaluate_execution_pr(
+            self.ISSUE, self.PKG, route=self.ROUTE,
+            target_branch="feat/something-else-2299",
+            open_prs_for_canonical=0)
+        self.assertFalse(d.ok)
+        self.assertEqual(d.code, "GATE122")
+
+    def test_second_pr_block_exactly_once(self):
+        # Case 5/3: a PR already open for canonical -> replacement BLOCK.
+        d = sd.evaluate_execution_pr(
+            self.ISSUE, self.PKG, route=self.ROUTE,
+            target_branch="chore/agent-assets-2299",
+            open_prs_for_canonical=1)
+        self.assertFalse(d.ok)
+        self.assertEqual(d.code, "GATE122")
+
+    def test_bridge_builds_machine_state(self):
+        ctx = sd.bridge_claim_to_execution(
+            self.ISSUE, self.PKG, route=self.ROUTE)
+        self.assertEqual(ctx["canonical_branch"], "chore/agent-assets-2299")
+        self.assertIn("machine_state_v1", ctx)
+
+
+class RiskProportionalValidationTest(unittest.TestCase):
+    def test_same_head_reuse(self):
+        sel = sd.select_rpv_validation("scope", "abc123", "abc123")
+        self.assertEqual(sel["__mode__"], "reuse")
+
+    def test_precise_rerun_on_changed_surface(self):
+        sel = sd.select_rpv_validation(
+            "scope", "old", "new", changed_surfaces=["runtime_gate.py"])
+        self.assertEqual(sel["__mode__"], "precise")
+        self.assertEqual(sel["surfaces"], ["runtime_gate.py"])
+
+    def test_risk_trigger_forces_full(self):
+        sel = sd.select_rpv_validation(
+            "scope", "old", "new", risk_triggers={"governance-core"})
+        self.assertEqual(sel["__mode__"], "full")
+
+    def test_no_current_head_fail_closed_full(self):
+        sel = sd.select_rpv_validation("scope", "old", None)
+        self.assertEqual(sel["__mode__"], "full")
 
 
 if __name__ == "__main__":

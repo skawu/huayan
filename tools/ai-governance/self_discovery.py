@@ -46,6 +46,10 @@ sys.path.insert(0, str(ROOT))
 
 import check_execution_contract as ec   # noqa: E402  (Ready Queue resolver #2275)
 import check_claim_arbitration as cc    # noqa: E402  (Claim/Lease core #2276)
+from agent_governance.runtime_gate import (  # noqa: E402  (#2299 Runtime Action Gate)
+    ActionRequest, ACTION_CREATE_BRANCH, ACTION_CREATE_PR,
+    evaluate_create_branch, evaluate_create_pr, WorkState, ConvergenceState,
+)
 
 # Explicit Task Mode / Self-discovery Mode / intake-only.
 MODE_EXPLICIT = "explicit"
@@ -521,6 +525,164 @@ def _collect_dependency_numbers(issues):
         issues_set |= parsed_issues
         prs_set |= parsed_prs
     return issues_set, prs_set
+
+
+# ---------------------------------------------------------------------------
+# #2299 Execution bridge: canonical machine-state/v1 + Runtime Action Gate + RPV
+# ---------------------------------------------------------------------------
+# After a confirmed Claim winner, the execution bridge must:
+#   (2) wire the claimed package into machine-state/v1 + the Runtime Action Gate;
+#   (3)/(4) ALLOW the fresh-task first branch / first PR exactly-once;
+#   (5) BLOCK any replacement branch/PR (correction reuses the original);
+#   (6) select Risk-Proportional Validation (same-head reuse / precise rerun /
+#       no-risk never runs the full suite);
+#   (7) stop at PR Ready -- the agent never merges main.
+# The bridge is a thin adapter over the already-implemented self_discovery /
+# Ready Queue / Claim winner; it does NOT redesign those protocols.
+
+def derive_canonical_branch(issue_number, package_id, route=None):
+    """Deterministically derive the canonical execution branch for a package.
+
+    Deterministic and stable: the same (issue, package, route) always yields the
+    same branch, so the Runtime Gate can enforce exactly-once branch/PR and
+    BLOCK replacement names.  Slug is the last path segment of the route to keep
+    names short and stable (e.g. route ``governance.agent-assets`` -> ``agent-assets``).
+    """
+    try:
+        issue_number = _as_int_strict(issue_number)
+    except SelfDiscoveryError:
+        issue_number = int(issue_number)
+    if route:
+        slug = str(route).split(".")[-1].replace("_", "-")
+    elif package_id:
+        slug = str(package_id).replace("_", "-").split("-")[-1]
+    else:
+        slug = "task"
+    return "chore/%s-%d" % (slug, issue_number)
+
+
+def build_execution_machine_state(issue_number, package_id, route=None,
+                                  active_branch=None, active_pr=None,
+                                  existing_branches=(), open_prs_for_canonical=0,
+                                  head_sha=None):
+    """Build the canonical machine-state/v1 WorkState for a claimed package.
+
+    Wires the claimed package into the Runtime Action Gate by binding the
+    canonical branch and the exactly-once trackers.  This is the single source of
+    truth the gate uses to ALLOW the fresh first branch/PR and BLOCK replacements.
+
+    The state is constructed directly (not parsed from an execution block) because
+    the bridge operates on an already-confirmed Claim winner -- a valid ready
+    task -- so it must carry no source errors that would trip ``_fail_on_source_error``.
+    """
+    canonical_branch = derive_canonical_branch(issue_number, package_id, route)
+    return WorkState(
+        issue=int(issue_number), pr=active_pr,
+        status="active", work_goal_id=package_id,
+        allowed_next_actions=frozenset((ACTION_CREATE_BRANCH, ACTION_CREATE_PR)),
+        forbidden_actions=frozenset(),
+        in_scope_ids=frozenset(),
+        dod_identity=None,
+        current_round=1, max_rounds=2,
+        convergence=ConvergenceState(),
+        active_branch=active_branch, active_pr=active_pr,
+        canonical_branch=canonical_branch,
+        existing_branches=tuple(existing_branches or ()),
+        open_prs_for_canonical=int(open_prs_for_canonical or 0),
+        blocker_causality_verified=False,
+        blocker_causality_pointer=None,
+        source_errors=(),
+        head_sha=head_sha,
+    )
+
+
+def evaluate_execution_branch(issue_number, package_id, route=None,
+                              target_branch=None, active_branch=None,
+                              existing_branches=()):
+    """Gate the branch-creation action for a fresh/correction task.
+
+    Returns a ``GateDecision`` ALLOWing the fresh first branch exactly-once, or
+    BLOCKing any replacement (GATE121).  The caller must pass the live
+    ``existing_branches`` (branches already created for this task) so the gate
+    can enforce exactly-once.
+    """
+    ws = build_execution_machine_state(
+        issue_number, package_id, route=route, active_branch=active_branch,
+        existing_branches=tuple(existing_branches or ()),
+    )
+    req = ActionRequest(action=ACTION_CREATE_BRANCH, target_branch=target_branch)
+    return evaluate_create_branch(ws, req)
+
+
+def evaluate_execution_pr(issue_number, package_id, route=None,
+                          target_branch=None, active_branch=None,
+                          open_prs_for_canonical=0):
+    """Gate the PR-creation action for a fresh/correction task.
+
+    Returns a ``GateDecision`` ALLOWing the fresh first PR exactly-once, or
+    BLOCKing any replacement/duplicate (GATE122).
+    """
+    ws = build_execution_machine_state(
+        issue_number, package_id, route=route, active_branch=active_branch,
+        open_prs_for_canonical=int(open_prs_for_canonical or 0),
+    )
+    req = ActionRequest(action=ACTION_CREATE_PR, target_branch=target_branch)
+    return evaluate_create_pr(ws, req)
+
+
+def select_rpv_validation(scope_identity, last_validated_head, current_head,
+                          changed_surfaces=None, risk_triggers=None):
+    """Risk-Proportional Validation selector (core #6).
+
+    Returns the set of validation names to run.  Never returns the full suite
+    unless a risk trigger forces it:
+      * same head (``current_head == last_validated_head`` and present):
+        REUSE -- no rerun needed (returns empty set);
+      * a precise change (changed surfaces known, no risk trigger):
+        PRECISE RERUN -- only the changed direct surfaces;
+      * a risk trigger present (e.g. governance-core change, schema change):
+        FULL -- run the full relevant suite.
+    Fail-closed: missing ``current_head`` yields a full run (cannot prove reuse).
+    """
+    risk_triggers = set(risk_triggers or ())
+    changed_surfaces = list(changed_surfaces or ())
+    if not current_head:
+        return {"__mode__": "full", "reason": "no-current-head fail-closed"}
+    if last_validated_head and current_head == last_validated_head:
+        return {"__mode__": "reuse", "reason": "same-head reuse; no rerun"}
+    if risk_triggers:
+        return {"__mode__": "full", "reason": "risk trigger forces full suite",
+                "triggers": sorted(risk_triggers)}
+    if changed_surfaces:
+        return {"__mode__": "precise", "reason": "precise rerun of changed surfaces",
+                "surfaces": changed_surfaces}
+    return {"__mode__": "precise", "reason": "no-risk; precise rerun of changed surfaces",
+            "surfaces": []}
+
+
+def bridge_claim_to_execution(issue_number, package_id, route=None,
+                              active_branch=None, active_pr=None,
+                              existing_branches=(), open_prs_for_canonical=0,
+                              head_sha=None):
+    """Wire a confirmed Claim winner into the execution boundary.
+
+    Pure adapter: builds the canonical machine-state, derives the canonical
+    branch, and returns the gate-ready execution context.  The caller performs
+    the actual branch/PR creation only after ``evaluate_execution_branch`` /
+    ``evaluate_execution_pr`` ALLOW, and must stop at PR Ready (never merge main).
+    """
+    ws = build_execution_machine_state(
+        issue_number, package_id, route=route,
+        active_branch=active_branch, active_pr=active_pr,
+        existing_branches=tuple(existing_branches or ()),
+        open_prs_for_canonical=int(open_prs_for_canonical or 0),
+        head_sha=head_sha,
+    )
+    return {
+        "canonical_branch": ws.canonical_branch,
+        "work_state": ws,
+        "machine_state_v1": ws.as_dict(),
+    }
 
 
 # --------------------------------------------------------------------------- #
