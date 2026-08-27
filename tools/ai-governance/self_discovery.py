@@ -1827,8 +1827,18 @@ def main(argv=None):
     # CURRENT task in the SAME session (Preflight -> implement -> verify ->
     # commit/push -> Draft PR).  Only a REAL gate stops it.
     print("PASS: claim won; execution authority established for #%d" % nxt["issue"])
-    return execute_ready_package(
-        nxt, registry, route, canonical_branch, ctx["validation_profile"], agent_id)
+    # T1 (#2278): this module's entrypoint is ``sys.exit(main())``.  Python treats
+    # ``sys.exit(<non-int object>)`` as a FAILURE (non-zero exit + traceback), so a
+    # successful selected-execution handoff MUST be bridged to a real process
+    # success code here -- never return the SelectedExecutionContext itself.  The
+    # machine-readable context stays on stdout (stable
+    # huayan.selected_execution_context/v1 JSON); CANONICAL RULE unchanged: the
+    # Agent MUST consume it and continue (exit 0 / PASS-RESUME is NOT completion).
+    if execute_ready_package(
+            nxt, registry, route, canonical_branch,
+            ctx["validation_profile"], agent_id) is None:
+        return 1  # gate/block path keeps non-success semantics (fail-closed)
+    return 0
 
 
 # --- V3-AT04 (AUTONOMOUS-RUN-LOOP-01) resume glue ---

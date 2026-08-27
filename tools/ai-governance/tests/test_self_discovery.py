@@ -10,6 +10,7 @@ from __future__ import annotations
 import sys
 import json
 import os
+import subprocess
 import unittest
 from unittest import mock
 from datetime import datetime, timedelta, timezone
@@ -1533,9 +1534,10 @@ class V3At04ResumeLoopTest(unittest.TestCase):
         decision = types.SimpleNamespace(ok=True, code="ALLOW", reason="test")
         gate_ok = {"decision": decision, "open_prs": []}
 
+        # T1 (#2278): NO detect_mode stub here -- mode must come from the REAL
+        # detect_mode via the canonical Ready trigger (no --issue-pointer).
         with mock.patch.multiple(
                 sd,
-                detect_mode=lambda *a, **k: sd.MODE_SELF_DISCOVERY,
                 remote_actual_main_sha=lambda: "abc1234",
                 fetch_open_issues=lambda *a, **k: [],
                 _collect_dependency_numbers=lambda *a, **k: (set(), set(), []),
@@ -1576,18 +1578,125 @@ class V3At04ResumeLoopTest(unittest.TestCase):
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 rc = sd.main([
+                    "--request", "run current ready work",
                     "--registry", "registry.json",
                     "--owner", "skawu", "--repo", "huayan",
                     "--profile", "local-senior-dev",
                 ])
             text = out.getvalue()
-        # B3: it emitted a machine-readable SelectedExecutionContext and returned it.
-        self.assertIsInstance(rc, sd.SelectedExecutionContext)
+        # T1: the CLI success path exits with a real int 0 -- main() must NEVER
+        # return the SelectedExecutionContext object (sys.exit(<object>) would be
+        # a non-zero failure at the process boundary).
+        self.assertEqual(rc, 0)
+        # Real detect_mode classified the canonical trigger as self-discovery
+        # (no --issue-pointer passed; nothing forced the mode).
+        self.assertIn("mode: %s" % sd.MODE_SELF_DISCOVERY, text.splitlines()[0])
+        # B3: the stable machine-readable context is still emitted on stdout.
         self.assertIn("selected_execution_context=", text)
+        payload = json.loads(
+            text.split("selected_execution_context=", 1)[1].splitlines()[0])
+        self.assertEqual(payload["schema"],
+                         "huayan.selected_execution_context/v1")
+        self.assertTrue(payload["must_continue"])
         # It was NOT an explicit run and NOT merely a clean control-plane exit.
         head = text.split("selected_execution_context=", 1)[0]
         self.assertNotIn("explicit task mode", head)
         self.assertNotIn("clean-exit", head)
+
+    def test_cli_subprocess_exit_zero_on_selected_context(self):
+        # T1 (#2278): true entrypoint-shaped regression.  A CHILD PROCESS runs the
+        # exact module-level bridge statement ``sys.exit(main(argv))`` with:
+        #   * no --issue-pointer,
+        #   * the canonical Ready trigger "run current ready work" as --request,
+        #   * the REAL detect_mode (never stubbed),
+        # and proves the whole process terminates 0 while emitting the stable
+        # selected-execution-context JSON (instead of the sys.exit(<object>)
+        # non-zero failure).  All GitHub/network seams are replaced by inert
+        # in-child lambdas so no external call is ever made.
+        import io
+        import contextlib
+
+        tools_dir = os.path.dirname(os.path.abspath(sd.__file__))
+        repo_root = os.path.dirname(os.path.dirname(tools_dir))
+        reg_path = os.path.join(repo_root, "build", ".tmp_reg_t1.json")
+        with io.open(reg_path, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(sample_registry()))
+
+        child_code = "\n".join([
+            "import json as _json, os as _os, sys as _sys",
+            "_sys.path.insert(0, r'%s')" % tools_dir,
+            "import self_discovery as _sd",
+            # Inert replaces for every GitHub/network seam ONLY (detect_mode is
+            # deliberately NOT touched -- the trigger must be really classified).
+            "_sd.remote_actual_main_sha = lambda *a, **k: 'abc1234'",
+            "_sd.fetch_open_issues = lambda *a, **k: []",
+            "_sd._collect_dependency_numbers = lambda *a, **k: "
+            "(set(), set(), [])",
+            "_sd.fetch_issue_facts = lambda *a, **k: {}",
+            "_sd.fetch_pr_facts = lambda *a, **k: {}",
+            "_nxt = %r" % self._nxt(),
+            "_sd.select_next_package = lambda *a, **k: (_nxt, "
+            "{'candidates': [_nxt], 'excluded': []})",
+            "_sd.resolve_agent_instance_id = lambda: 'agent-subprocess'",
+            "_sd.read_claim_comments = lambda *a, **k: []",
+            "_sd.claim_occupancy = lambda *a, **k: 'free'",
+            "_sd._candidate_execution_mode = lambda *a, **k: 'normal'",
+            "_sd.prepare_claim = lambda *a, **k: {'id': 1}",
+            "_sd.publish_claim = lambda *a, **k: {'id': 1}",
+            "_sd.confirm_winner = lambda *a, **k: True",
+            "_sd.derive_canonical_branch = lambda *a, **k: 'fix/2278-ep'",
+            "_sd.fetch_branch_list = lambda *a, **k: []",
+            "_sd.fetch_open_prs_for_branch = lambda *a, **k: []",
+            "_bridge_ctx = {'canonical_branch': 'fix/2278-ep',"
+            "'canonical_branch_exists': False,"
+            "'validation_profile': 'governance.agent-assets:v1',"
+            "'verified_record': {'id': 'ms-1'}}",
+            "_sd.bridge_claim_to_execution = lambda *a, **k: dict(_bridge_ctx)",
+            "_ns_ok = type('D', (), {'ok': True, 'code': 'ALLOW',"
+            "'reason': 'subprocess'})()",
+            "_sd.fresh_mutation_gate = lambda *a, **k: "
+            "{'decision': _ns_ok, 'open_prs': []}",
+            "_sd.select_rpv_validation = lambda *a, **k: "
+            "{'__mode__': 'skip', 'reason': 'subprocess'}",
+            "_sd.assert_workspace_clean_for_task_switch = lambda: True",
+            "_exec_body = _sd.CANONICAL_EXECUTION_MARKER + '\\n```json\\n' + "
+            "_json.dumps({'huayan_execution': %r}) + '\\n```\\n'"
+            % make_block(package_id="EP-2278", route=self.ROUTE),
+            "_sd._fetch_issue_body = lambda n: _exec_body",
+            "# Exact module-level entrypoint bridge statement:",
+            "_rc = _sd.main(['--request', 'run current ready work',"
+            " '--registry', r'%s', '--owner', 'skawu', '--repo', 'huayan',"
+            " '--profile', 'local-senior-dev'])" % reg_path,
+            "_sys.stderr.write('CHILD_RC=%d\\n' % (_rc if isinstance(_rc, int)"
+            " else -1))",
+            "_sys.exit(_rc)",
+        ])
+        try:
+            env = dict(os.environ)
+            # Force UTF-8 child IO: the Windows console default (cp936) would
+            # corrupt/misdecode the captured pipes under text mode.
+            env["PYTHONIOENCODING"] = "utf-8"
+            res = subprocess.run(
+                [sys.executable, "-c", child_code], capture_output=True,
+                timeout=60, env=env)
+        finally:
+            if os.path.exists(reg_path):
+                os.remove(reg_path)
+
+        stderr = (res.stderr or b"").decode("utf-8", "replace")
+        stdout = (res.stdout or b"").decode("utf-8", "replace")
+        combined = stdout + stderr
+        # The WHOLE PROCESS must terminate 0 for a successful handoff: before T1,
+        # main returned SelectedExecutionContext -> sys.exit(<object>) raised ->
+        # non-zero exit + traceback on stderr (this assertion fails there).
+        self.assertEqual(res.returncode, 0, msg=stderr[-800:])
+        self.assertIn("CHILD_RC=0", combined)
+        # The stable machine-readable context was really emitted to stdout.
+        self.assertIn("selected_execution_context=", stdout)
+        self.assertIn("huayan.selected_execution_context/v1", stdout)
+        # Real detect_mode (NOT stubbed) classified the canonical trigger.
+        self.assertTrue(stdout.startswith("mode: self-discovery"),
+                        msg=stdout[:200])
 
 
 if __name__ == "__main__":
