@@ -659,7 +659,7 @@ def _final_bootstrap_gh(pr_number, pr_title, pr_body, pr_state="open", pr_base="
     pr_payload = {
         "number": pr_number, "state": pr_state, "title": pr_title, "body": pr_body,
         "base": {"ref": pr_base},
-        "head": {"ref": "fix/x", "sha": "abc123"},
+        "head": {"ref": "fix/x", "sha": "a" * 40},
     }
 
     def _gh(cmd):
@@ -679,8 +679,9 @@ def test_h3_pr_selector_strict_authority_exact_match():
     # number mismatches -> BLOCK.
     gh = _final_bootstrap_gh(pr_number=9999, pr_title="fix #2321 unrelated",
                              pr_body="see #2321")
-    res = bootstrap_legacy_machine_state(issue=2321, pr=2321, gh_cmd=gh,
-                                         git_cmd=lambda c: (0, "abc123\tref", ""))
+    res = bootstrap_legacy_machine_state(
+        issue=2321, pr=2321, gh_cmd=gh,
+        git_cmd=lambda c: (0, "a" * 40 + "\tref", ""))
     assert not res.ok, res.diagnostics
     assert res.block_code == "GATE147"
     assert "active_pr" in res.unresolved_fields
@@ -688,11 +689,12 @@ def test_h3_pr_selector_strict_authority_exact_match():
     # Real PR number == pr AND precise `closes #2321` canonical keyword -> ALLOW.
     gh2 = _final_bootstrap_gh(pr_number=2321, pr_title="HOTFIX #2321",
                               pr_body="closes #2321")
-    res2 = bootstrap_legacy_machine_state(issue=2321, pr=2321, gh_cmd=gh2,
-                                          git_cmd=lambda c: (0, "abc123\tref", ""))
+    res2 = bootstrap_legacy_machine_state(
+        issue=2321, pr=2321, gh_cmd=gh2,
+        git_cmd=lambda c: (0, "a" * 40 + "\tref", ""))
     assert res2.ok, res2.diagnostics
     assert res2.candidate.active_pr == 2321
-    assert res2.candidate.head_sha == "abc123"
+    assert res2.candidate.head_sha == "a" * 40
 
 
 def test_h3_pr_selector_word_boundary_reference():
@@ -700,8 +702,9 @@ def test_h3_pr_selector_word_boundary_reference():
     # word-boundary) must NOT bind issue #2321.
     gh = _final_bootstrap_gh(pr_number=2321, pr_title="touches #232 only",
                              pr_body="related #232")
-    res = bootstrap_legacy_machine_state(issue=2321, pr=2321, gh_cmd=gh,
-                                         git_cmd=lambda c: (0, "abc123\tref", ""))
+    res = bootstrap_legacy_machine_state(
+        issue=2321, pr=2321, gh_cmd=gh,
+        git_cmd=lambda c: (0, "a" * 40 + "\tref", ""))
     assert not res.ok
     assert res.block_code == "GATE147"
 
@@ -715,7 +718,7 @@ def test_h4_no_pr_head_sha_unverified_when_ls_remote_empty():
         if cmd and cmd[0] == "git" and "--abbrev-ref" in cmd:
             return (0, "main", "")  # local workspace on a different branch
         if cmd and cmd[0] == "git" and "rev-parse" in cmd:
-            return (0, "deadbeef", "")
+            return (0, "d" * 40, "")
         return (0, "", "")
     res = bootstrap_legacy_machine_state(
         issue=2321, pr=None, git_cmd=_git,
@@ -730,7 +733,7 @@ def test_h4_no_pr_remote_sha_sufficient_despite_local_mismatch():
     comments = [{"body": "Coordinator Record:\nBranch: `fix/x`\nStatus: active"}]
     def _git(cmd):
         if cmd and cmd[0] == "git" and "ls-remote" in cmd:
-            return (0, "deadbeef\tref", "")  # remote proof available
+            return (0, "d" * 40 + "\tref", "")  # remote proof available
         if cmd and cmd[0] == "git" and "rev-parse" in cmd:
             return (0, "some-other-branch", "")  # local diverges (ignored)
         return (0, "", "")
@@ -738,27 +741,27 @@ def test_h4_no_pr_remote_sha_sufficient_despite_local_mismatch():
         issue=2321, pr=None, git_cmd=_git,
         gh_cmd=_final_bootstrap_gh(2321, "", "", comments=comments))
     assert res.ok, res.diagnostics
-    assert res.candidate.head_sha == "deadbeef"
+    assert res.candidate.head_sha == "d" * 40
 
 
 def test_h4_no_pr_local_fallback_pass_when_remote_missing():
     # H4 (matrix #10): remote branch absent, but the local workspace sits
     # exactly on the declared authority branch with a valid HEAD SHA -> PASS
     # (local fallback proof).
-    comments = [{"body": "Coordinator Record:\nBranch: `fix/x`\nStatus: active"}]
+    comments = [{"body": "Coordinator Record:\nBranch: fix/x\nStatus: active"}]
     def _git(cmd):
         if cmd and cmd[0] == "git" and "ls-remote" in cmd:
             return (0, "", "")  # remote branch missing
         if cmd and cmd[0] == "git" and "--abbrev-ref" in cmd:
             return (0, "fix/x", "")  # local workspace on the exact authority branch
         if cmd and cmd[0] == "git" and "rev-parse" in cmd:
-            return (0, "localabc123", "")  # git rev-parse HEAD -> valid SHA
+            return (0, "a" * 40, "")  # git rev-parse HEAD -> valid 40-char SHA
         return (0, "", "")
     res = bootstrap_legacy_machine_state(
         issue=2321, pr=None, git_cmd=_git,
         gh_cmd=_final_bootstrap_gh(2321, "", "", comments=comments))
     assert res.ok, res.diagnostics
-    assert res.candidate.head_sha == "localabc123"
+    assert res.candidate.head_sha == "a" * 40
 
 
 def test_final_body_unknown_only_actions_bootstrap_block():
@@ -779,8 +782,9 @@ def test_final_body_unknown_only_actions_bootstrap_block():
     )
     gh = _final_bootstrap_gh(2321, "HOTFIX", "closes #2321",
                              issue_body=issue_body)
-    res = bootstrap_legacy_machine_state(issue=2321, pr=2321, gh_cmd=gh,
-                                         git_cmd=lambda c: (0, "abc123\tref", ""))
+    res = bootstrap_legacy_machine_state(
+        issue=2321, pr=2321, gh_cmd=gh,
+        git_cmd=lambda c: (0, "a" * 40 + "\tref", ""))
     assert not res.ok
     assert res.block_code == "GATE147"
     assert "allowed_actions" in res.unresolved_fields
