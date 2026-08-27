@@ -826,5 +826,79 @@ def test_final_pagination_regression_remains_pass():
     assert rt._MAX_ROUNDS_MARKER == "Max Rounds："
 
 
+# ---------------------------------------------------------------------------
+# Issue #2324 Round 2/2 (Review 5037536602): strict legacy Authority comment
+# machine fields MUST be line-local/exact. Forbidden adjacent labels
+# (`Previous Route`, `Validation Route`, `Legacy Status`,
+# `Candidate|Proposed Branch|PR|Route|Status`) must NOT populate canonical
+# machine fields via substring scanning.
+# ---------------------------------------------------------------------------
+def test_coordinator_forbidden_labels_do_not_populate_canonical_fields():
+    # An unanchored substring parser would read `Legacy Status: deferred` as the
+    # canonical `status`, and `Previous Route`/`Validation Route` as the
+    # canonical `route`. Line-local exact parsing must reject all of them.
+    body = (
+        "Coordinator Record:\n"
+        "Status: active\n"
+        "Route: gov.a\n"
+        "Legacy Status: deferred\n"
+        "Previous Route: gov.old\n"
+        "Validation Route: gov.valid\n"
+        "Candidate Route: gov.candidate\n"
+    )
+    facts = _parse_coordinator_comment(body)
+    assert facts.get("status") == "active", facts       # NOT `deferred`
+    assert facts.get("route") == "gov.a", facts          # NOT gov.old/gov.valid
+
+
+def test_coordinator_forbidden_branch_pr_status_labels_ignored():
+    # `Candidate|Proposed Branch/PR/Status` and bare `Previous PR` must not be
+    # promoted. Only the canonical `Branch:`/`PR:`/`Status:` lines contribute.
+    body = (
+        "Coordinator Record:\n"
+        "Status: blocked\n"
+        "Branch: fix/x\n"
+        "PR: #2296\n"
+        "Proposed Branch: feature/new\n"
+        "Candidate PR: #3000\n"
+        "Previous Status: active\n"
+    )
+    facts = _parse_coordinator_comment(body)
+    assert facts.get("status") == "blocked", facts
+    assert facts.get("active_branch") == "fix/x", facts
+    assert facts.get("active_pr") == 2296, facts
+    assert facts.get("status") != "active"   # Previous Status not promoted
+
+
+def test_coordinator_scope_identity_exact_and_no_previous_leak():
+    # `Scope Identity` is promoted only from the canonical exact label; a
+    # `Previous Scope Identity` line must not be promoted.
+    body = (
+        "Coordinator Record:\n"
+        "Scope Identity: scope-x\n"
+        "Previous Scope Identity: scope-old\n"
+    )
+    facts = _parse_coordinator_comment(body)
+    assert facts.get("scope_identity") == "scope-x", facts
+    assert facts.get("scope_identity") != "scope-old"
+
+
+def test_coordinator_marker_comment_cannot_manufacture_fields_from_prose():
+    # A strict Authority comment must not infer machine fields from prose/adjacent
+    # mentions that do not match the exact canonical `Label: value` shape.
+    body = (
+        "Coordinator Record:\n"
+        "the status may be active after review\n"
+        "route candidate gov.valid mentioned inline\n"
+        "branch: fix/x and pr #9 in one sentence\n"
+    )
+    facts = _parse_coordinator_comment(body)
+    # Inline prose lines have no exact canonical label; none promoted.
+    assert "status" not in facts, facts
+    assert "route" not in facts, facts
+    assert "active_branch" not in facts, facts
+    assert "active_pr" not in facts, facts
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))

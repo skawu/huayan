@@ -515,98 +515,139 @@ def _parse_body_facts(body: str) -> dict[str, Any]:
 
 
 # Latest-effective Coordinator comment markers (Round 1/3, 2/3, 3/3, etc).
-_ROUND_RE = re.compile(r"[Rr]ound\s+(\d+)\s*/\s*(\d+)")
-_AUTH_RE = re.compile(r"[Cc]urrent round authorization\s*[:：]?\s*(\d+)\s*/\s*(\d+)")
+_ROUND_LINE_RE = re.compile(r"(?i)^round\s+(\d+)\s*/\s*(\d+)\s*$")
 # status must be an explicit "Status: <known-state>" with a colon and a value in
 # the canonical set; a bare "status not ..." mention must NOT match.
 _KNOWN_STATUS = r"(active|completed|blocked|partial|needs-decision|deferred|superseded)"
-_STATUS_RE = re.compile(r"[Ss]tatus\s*[:：]\s*\**\s*" + _KNOWN_STATUS)
-_BRANCH_RE = re.compile(r"[Bb]ranch\s*[:：]?\s*`?([^\s`]+)")
-_PR_RE = re.compile(r"[Pp][Rr]\s*[:：]?\s*#?(\d+)")
-# AI-L4-LEGACY-BOOTSTRAP-01 (#2318): the canonical route (e.g. ``Route: code.cpp``
-# or ``Route ID: ui.qml``) is a machine field that must be uniquely resolved.
-_ROUTE_RE = re.compile(
-    r"[Rr]oute(?:\s+[Ii][Dd])?\s*[:：]?\s*`?([\w.-]+)",
-    re.IGNORECASE,
+_CONV_DECISION_WORDS = ("continue", "replan", "consolidate", "stop-scope-expansion", "needs-decision")
+# K3: canonical blocker-causality labels (exact, line-local).
+_BLOCKER_CAUSALITY_LABELS = (
+    "blocker causality verified",
+    "canonical blocker evidence",
+    "causality pointer",
 )
-_CONV_DECISION_RE = re.compile(
-    r"[Cc]onvergence [Rr]eview.*?(continue|replan|consolidate|stop-scope-expansion|needs-decision)",
-    re.DOTALL,
-)
-# K3: canonical blocker-causality evidence. A scope mutation that adds a new
-# blocker is only authorized when a Coordinator record cites canonical evidence
-# (e.g. "Blocker Causality Verified: <pointer>" or "Canonical Blocker Evidence:
-# <pointer>"). The presence of such a canonical record is what flips
-# ``blocker_causality_verified`` — never caller free-text.
-_BLOCKER_CAUSALITY_RE = re.compile(
-    r"(?:blocker causality verified|canonical blocker evidence|causality pointer)\s*[:：]?\s*(.+)",
-    re.IGNORECASE,
-)
+# #2324 Round 2/2 (Review 5037536602): strict legacy Authority comment machine
+# fields MUST be parsed line-local/exact (deny-by-default), NOT via unanchored
+# substring regexes. An unanchored `_STATUS_RE`/`_ROUTE_RE` would let a
+# `Legacy Status: deferred` or `Previous Route: gov.old` / `Validation Route:
+# gov.valid` line populate the canonical `status`/`route` machine field. We
+# therefore reuse the same exact-label allowlist + blocklist mechanism as
+# `_parse_body_facts`, extended with the Coordinator-specific labels (`branch`,
+# `pr`, `current round authorization`, `convergence review`, blocker-causality
+# labels). Only canonical labels contribute; anything under a forbidden prefix
+# (`Previous`/`Validation`/`Legacy`/`Next`/`Proposed`/`Candidate`/`Suggested`)
+# is rejected.
+_COORD_COMMENT_ALLOWLIST = _BODY_FACT_ALLOWLIST | {
+    "branch",
+    "pr",
+    "current round authorization",
+    "convergence review",
+    *_BLOCKER_CAUSALITY_LABELS,
+}
 
 
 def _parse_coordinator_comment(comment: str) -> dict[str, Any]:
-    """Extract latest-effective facts from a Coordinator comment (F1)."""
+    """Extract latest-effective facts from a Coordinator comment (F1).
+
+    #2324 Round 2/2 (Review 5037536602): every machine field is parsed
+    **line-local and exact** (deny-by-default). We do NOT substring-scan the
+    whole comment for `Status`/`Branch`/`PR`/`Route`/`Scope Identity`. Instead
+    each line is normalized via `_strip_label` and only accepted when its exact
+    label is a canonical Coordinator field AND is not a blocked prefix (e.g.
+    `Previous Route` / `Validation Route` / `Legacy Status` /
+    `Candidate|Proposed Branch|PR|Route|Status`). A marker-bearing Authority
+    comment therefore can no longer manufacture a canonical machine field from
+    an adjacent/forbidden label.
+    """
     out: dict[str, Any] = {}
-    m = _ROUND_RE.search(comment) or _AUTH_RE.search(comment)
-    if m:
-        cur, mx = int(m.group(1)), int(m.group(2))
-        out["current_round"] = cur
-        out["max_rounds"] = mx
-    sm = _STATUS_RE.search(comment)
-    if sm:
-        out["status"] = sm.group(1)
-    bm = _BRANCH_RE.search(comment)
-    if bm:
-        out["active_branch"] = bm.group(1)
-    pm = _PR_RE.search(comment)
-    if pm:
-        out["active_pr"] = int(pm.group(1))
-    rtm = _ROUTE_RE.search(comment)
-    if rtm:
-        out["route"] = rtm.group(1)
-    sim = re.search(r"[Ss]cope\s+[Ii]dentity\s*[:：]?\s*`?([^\s`]+)", comment)
-    if sim:
-        out["scope_identity"] = sim.group(1)
-    # AI-L4-LEGACY-BOOTSTRAP-01 (#2318) / #2321/#2324 H2: legacy Authority action
-    # policy MUST be parsed line-local and exact. A multiline/cross-line capture
-    # is rejected; an only-unknown / malformed policy resolves to NOTHING
-    # (absent), so `_req_set` BLOCKs as GATE147 instead of silently accepting a
-    # permissive empty set (B4). Absent policy never becomes machine authority.
-    for aline in comment.splitlines():
-        am = re.search(
-            r"(?i)^allowed\s+next\s*[:：]?\s*([\w\-/,`\s]+)$",
-            aline.strip())
-        if am:
-            parsed = {a.strip() for a in am.group(1).split(",")
-                      if a.strip() in KNOWN_ACTIONS}
-            if parsed:
-                out["allowed_next_actions"] = parsed
-            break
-    for fline in comment.splitlines():
-        fm = re.search(
-            r"(?i)^forbidden\s*[:：]?\s*([\w\-/,`\s]+)$",
-            fline.strip())
-        if fm:
-            parsed = {a.strip() for a in fm.group(1).split(",")
-                      if a.strip() in KNOWN_ACTIONS}
-            if parsed:
-                out["forbidden_actions"] = parsed
-            break
-    if "convergence" in comment.lower():
-        cm = _CONV_DECISION_RE.search(comment)
-        if cm:
-            out["convergence"] = ConvergenceState(
-                exists=True, decision=cm.group(1), evidence="canonical Coordinator convergence record"
-            )
-    # K3: canonical blocker-causality evidence. Only a Coordinator record that
-    # explicitly cites canonical evidence flips the verified flag; caller
-    # free-text must never be treated as authorization.
-    bcm = _BLOCKER_CAUSALITY_RE.search(comment)
-    if bcm:
-        pointer = re.sub(r"[*_`]", "", bcm.group(1)).strip()
-        if pointer:
-            out["blocker_causality_verified"] = True
-            out["blocker_causality_pointer"] = pointer
+    for line in comment.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        # Bare round record: `Round 2/3` (line-local, exact). A line such as
+        # `Previous Round 2/3` or prose mentioning `Round 1/3` mid-line does NOT
+        # match because the whole stripped line must be exactly `Round N/M`.
+        rm = _ROUND_LINE_RE.match(stripped)
+        if rm:
+            out["current_round"] = int(rm.group(1))
+            out["max_rounds"] = int(rm.group(2))
+            continue
+        parsed = _strip_label(line)
+        if not parsed:
+            continue
+        label, value = parsed
+        if not value:
+            continue
+        # Deny-by-default: only canonical exact labels survive; forbidden
+        # prefixes are rejected.
+        if label not in _COORD_COMMENT_ALLOWLIST or label.startswith(_BODY_FACT_BLOCKLIST_PREFIXES):
+            continue
+        if label == "status":
+            m = re.fullmatch(_KNOWN_STATUS, value)
+            if m:
+                out["status"] = m.group(1)
+        elif label == "route" or label == "route id":
+            # A canonical route is a single clean token; prose after the token
+            # must not be silently accepted.
+            m = re.fullmatch(r"[A-Za-z][\w.-]*", value)
+            if m:
+                out["route"] = m.group(0)
+        elif label == "branch":
+            # Canonical branch value is a single non-whitespace token; an inline
+            # sentence (`Branch: fix/x and pr #9`) must NOT be accepted.
+            m = re.fullmatch(r"[^\s]+", value)
+            if m:
+                out["active_branch"] = m.group(0)
+        elif label == "pr":
+            # Canonical PR value is a bare number (`PR: #2296` / `PR: 2296`).
+            m = re.fullmatch(r"#?\s*(\d+)", value)
+            if m:
+                out["active_pr"] = int(m.group(1))
+        elif label == "scope identity":
+            if value:
+                out["scope_identity"] = value
+        elif label == "current round":
+            m = re.search(r"\d+", value)
+            if m:
+                out["current_round"] = int(m.group(0))
+        elif label in ("max rounds", "max round"):
+            m = re.search(r"\d+", value)
+            if m:
+                out["max_rounds"] = int(m.group(0))
+        elif label == "current round authorization":
+            m = re.match(r"(\d+)\s*/\s*(\d+)", value)
+            if m:
+                out["current_round"] = int(m.group(1))
+                out["max_rounds"] = int(m.group(2))
+        elif label in ("allowed next", "allowed actions"):
+            parsed_actions = {
+                a.strip() for a in value.split(",")
+                if a.strip() in KNOWN_ACTIONS}
+            # #2321/#2324 H2: only-unknown/malformed policy resolves to NOTHING
+            # (absent) -> GATE147, never a permissive empty set (B4).
+            if parsed_actions:
+                out["allowed_next_actions"] = parsed_actions
+        elif label == "forbidden":
+            parsed_actions = {
+                a.strip() for a in value.split(",")
+                if a.strip() in KNOWN_ACTIONS}
+            if parsed_actions:
+                out["forbidden_actions"] = parsed_actions
+        elif label in ("convergence", "convergence decision", "convergence review"):
+            for word in _CONV_DECISION_WORDS:
+                if word in value.lower():
+                    out["convergence"] = ConvergenceState(
+                        exists=True, decision=word,
+                        evidence="canonical Coordinator convergence record")
+                    break
+        elif label in _BLOCKER_CAUSALITY_LABELS:
+            # K3: canonical blocker-causality evidence. Only a Coordinator record
+            # that explicitly cites canonical evidence flips the verified flag;
+            # caller free-text must never be treated as authorization.
+            pointer = value.strip()
+            if pointer:
+                out["blocker_causality_verified"] = True
+                out["blocker_causality_pointer"] = pointer
     return out
 
 
