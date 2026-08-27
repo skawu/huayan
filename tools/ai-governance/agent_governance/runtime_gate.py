@@ -555,21 +555,29 @@ def _parse_coordinator_comment(comment: str) -> dict[str, Any]:
     sim = re.search(r"[Ss]cope\s+[Ii]dentity\s*[:：]?\s*`?([^\s`]+)", comment)
     if sim:
         out["scope_identity"] = sim.group(1)
-    # AI-L4-LEGACY-BOOTSTRAP-01 (#2318): a legacy Coordinator record must
-    # explicitly enumerate the action policy; absent policy must NOT be turned
-    # into a permissive empty set (B4).
-    am = re.search(r"[Aa]llowed\s+(?:next\s+)?actions\s*[:：]?\s*([\w\-/,`\s]+)", comment)
-    if am:
-        out["allowed_next_actions"] = {
-            a.strip() for a in am.group(1).split(",")
-            if a.strip() in KNOWN_ACTIONS
-        }
-    fm = re.search(r"[Ff]orbidden\s+actions\s*[:：]?\s*([\w\-/,`\s]+)", comment)
-    if fm:
-        out["forbidden_actions"] = {
-            a.strip() for a in fm.group(1).split(",")
-            if a.strip() in KNOWN_ACTIONS
-        }
+    # #2321 H2 (post-merge correction, Round 2): legacy Authority action policy
+    # MUST be parsed line-local and exact. A multiline/cross-line capture is
+    # rejected; an only-unknown / malformed policy resolves to NOTHING (absent),
+    # so `_req_set` BLOCKs as GATE147 instead of silently accepting a permissive
+    # empty set (B4). Absent policy never becomes machine authority.
+    for aline in comment.splitlines():
+        am = re.search(
+            r"(?i)^allowed\s+next\s*[:：]?\s*([\w\-/,`\s]+)$",
+            aline.strip())
+        if am:
+            parsed = {a.strip() for a in am.group(1).split(",") if a.strip() in KNOWN_ACTIONS}
+            if parsed:
+                out["allowed_next_actions"] = parsed
+            break
+    for fline in comment.splitlines():
+        fm = re.search(
+            r"(?i)^forbidden\s*[:：]?\s*([\w\-/,`\s]+)$",
+            fline.strip())
+        if fm:
+            parsed = {a.strip() for a in fm.group(1).split(",") if a.strip() in KNOWN_ACTIONS}
+            if parsed:
+                out["forbidden_actions"] = parsed
+            break
     if "convergence" in comment.lower():
         cm = _CONV_DECISION_RE.search(comment)
         if cm:
@@ -1785,18 +1793,22 @@ _MAX_ROUNDS_LABEL_RE = re.compile(r"\*{0,2}(\d+)\*{0,2}\s*$")
 
 
 def _collect_max_rounds_labels(comments: Sequence[Any]) -> list[int]:
-    """Harvest explicit `Max Rounds:` label values from MARKER lines only.
+    """Harvest explicit `Max Rounds:` values from STRICT legacy Authority comments only.
 
-    A candidate is counted ONLY when a line in a comment begins with the
-    `Max Rounds：` marker (fixes #2321 H1). Non-marker free comments are ignored
-    so they cannot influence machine-state. Latest-effective by nature: every
-    distinct value becomes a candidate that `_req` reconciles (conflict =>
-    GATE147). No free-text guessing.
+    #2321 H1 (post-merge correction, Round 2): a non-Authority comment must NOT
+    become machine authority. `max_rounds` is accepted ONLY when the comment is a
+    strict allowed legacy Authority record (it carries the canonical Authority
+    marker). An ordinary `Round 2/3` comment containing `Max Rounds：5` is
+    ignored. Missing/conflicting values remain GATE147 (handled by `_req`).
     """
     out: list[int] = []
     for c in comments or ():
-        body = c.get("body", "") if isinstance(c, dict) else ""
+        body = c.get("body", "") if isinstance(c, dict) else (c if isinstance(c, str) else "")
         if not isinstance(body, str):
+            continue
+        # Strict Authority gate: the comment must be a recognized legacy Authority
+        # record, otherwise it cannot contribute machine-state facts.
+        if not _LEGACY_AUTHORITY_MARKER_RE.search(body):
             continue
         for line in body.splitlines():
             stripped = line.strip()
@@ -2052,19 +2064,29 @@ def bootstrap_legacy_machine_state(
         # #2321 H3 (post-merge correction): the canonical-binding check MUST be a
         # STRICT Authority exact match, not a loose substring scan that lets an
         # unrelated PR referencing `#<issue>` in passing bind machine-state.
-        #   (a) the PR's authoritative `issue_number` must EXACTLY equal `issue`;
-        #   (b) the PR must explicitly reference `#<issue>` with a word boundary
-        #       (so `#231` cannot match `#2318`); and
-        #   (c) the PR MUST be OPEN with a readable base.
-        # All three must hold; any mismatch BLOCKS (fail-closed).
-        pr_issue_number = pdata.get("issue_number")
-        _issue_ref_re = re.compile(rf"(?<![\w#])#{issue}(?![\w])")
-        _refs_issue = bool(_issue_ref_re.search(ptitle) or _issue_ref_re.search(pbody))
+        # #2321 H3 (post-merge correction, Round 2): the canonical binding MUST use
+        # mechanically provable real GitHub facts, NOT a synthetic REST field. A
+        # real `pulls/{pr}` object exposes its own `number`; the canonical
+        # task/closing relation is the PR body's explicit `closes`/`fixes`/`resolves
+        # #<issue>` keyword (word-boundary, so `#231` cannot match `#2318`). When
+        # strict Authority already declares `active_pr`, it MUST exactly equal `pr`.
+        #   (a) PR `number` (real fact) === `pr`;
+        #   (b) canonical closing reference `closes|fixes|resolves #<issue>` present
+        #       (word-boundary) in the PR body/title; and
+        #   (c) PR OPEN with a readable base; and
+        #   (d) if strict Authority declares `active_pr`, it must EXACTLY equal `pr`.
+        # All must hold; any mismatch BLOCKS (fail-closed).
+        _pr_number = pdata.get("number")
+        _closing_re = re.compile(
+            rf"(?<![\w#])(?:closes|fixes|resolves)\s+#{issue}(?![\w])", re.IGNORECASE)
+        _closes_issue = bool(_closing_re.search(ptitle) or _closing_re.search(pbody))
+        _strict_active_pr = coord.get("active_pr") or body_facts.get("active_pr")
         canonical_ok = (
             isinstance(pstate, str) and pstate.lower() == "open"
             and isinstance(pbase_ref, str) and bool(pbase_ref)
-            and str(pr_issue_number) == str(issue)
-            and _refs_issue
+            and isinstance(_pr_number, int) and _pr_number == pr
+            and _closes_issue
+            and (_strict_active_pr is None or _strict_active_pr == pr)
         )
         if not canonical_ok:
             return LegacyBootstrapResult(
@@ -2101,28 +2123,29 @@ def bootstrap_legacy_machine_state(
             unresolved.append("active_branch")
         else:
             active_branch = authority_branch
-            # #2321 H4 (post-merge correction): a no-PR candidate MUST NOT silently
-            # accept an unverifiable remote head. `git ls-remote` returning a
-            # non-zero rc OR an empty result (no such branch on origin) leaves
-            # `head_sha` unresolved -> fail-closed. We also cross-check the local
-            # working branch so a stale/divergent workspace cannot masquerade as
-            # the canonical source.
+            # #2321 H4 (post-merge correction, Round 2): frozen OR proof for the
+            # canonical head identity.
+            #   1. valid remote `refs/heads/<active_branch>` SHA => proven (PASS);
+            #   2. ELSE exact local current branch == active_branch AND a valid local
+            #      HEAD SHA (`git rev-parse HEAD`) => proven (PASS); a remote branch
+            #      alone is sufficient proof, so a divergent local workspace does NOT
+            #      reject when (1) already held;
+            #   3. otherwise GATE147 (head_sha unresolved, fail-closed).
             rc, gout, _err = git(
                 ["git", "ls-remote", "origin", f"refs/heads/{active_branch}"])
             if rc == 0 and gout.strip():
                 head_sha = gout.split()[0]
             else:
-                # rc != 0 or empty output: remote branch missing/unreadable.
-                unresolved.append("head_sha")
-            # Verify the local workspace actually sits on the authority branch.
-            _lrc, _lout, _lerr = git(["git", "rev-parse", "--abbrev-ref", "HEAD"])
-            local_branch = _lout.strip() if _lrc == 0 else ""
-            if local_branch and local_branch != active_branch:
-                # Local HEAD diverges from the declared canonical branch. The
-                # bootstrap would otherwise run on the wrong workspace, so the
-                # candidate is rejected (head_sha unverified) and the Agent must
-                # check out the canonical branch first (fail-closed).
-                unresolved.append("head_sha")
+                # Remote proof unavailable: fall back to the LOCAL workspace.
+                _lrc, _lout, _lerr = git(["git", "rev-parse", "--abbrev-ref", "HEAD"])
+                local_branch = _lout.strip() if _lrc == 0 else ""
+                if local_branch == active_branch:
+                    _hrc, _hout, _herr = git(["git", "rev-parse", "HEAD"])
+                    if _hrc == 0 and _hout.strip():
+                        head_sha = _hout.strip()
+                if head_sha is None:
+                    # Neither remote nor local proof: cannot bind candidate.
+                    unresolved.append("head_sha")
 
     if unresolved:
         return LegacyBootstrapResult(

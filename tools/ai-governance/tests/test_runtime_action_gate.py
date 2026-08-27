@@ -525,19 +525,26 @@ def test_pagination_failure_fails_closed():
 # ---------------------------------------------------------------------------
 # Issue #2321 post-merge HOTFIX: fail-closed hardening of legacy bootstrap
 # ---------------------------------------------------------------------------
-def test_h1_max_rounds_only_from_marker_comments():
-    # A free (non-marker) comment containing "Max Rounds: 9" MUST NOT be
-    # harvested; only a marker-prefixed line ("Max Rounds：5") counts.
+def test_h1_max_rounds_only_from_strict_authority_comments():
+    # #2321 H1 (Round 2): an ordinary `Round 2/3` comment containing a
+    # `Max Rounds：5` line MUST NOT become machine authority. Only a comment
+    # that is a strict legacy Authority record (carries the canonical Authority
+    # marker) may contribute max_rounds.
     comments = [
         {"body": "Some agent report mentions Max Rounds: 9 in passing text."},
+        # A plain Round comment: NOT a strict Authority record -> ignored.
         {"body": "Round 2/3\nMax Rounds：5\nStatus: active"},
         {"body": "Random prose with Max Rounds: 7 embedded."},
     ]
     labels = _collect_max_rounds_labels(comments)
-    assert labels == [5], labels
+    assert labels == [], labels
+
+    # Now the same `Max Rounds：5` line inside a strict Authority record -> counted.
+    strict = [{"body": "Coordinator Record:\nMax Rounds：5\nStatus: active"}]
+    assert _collect_max_rounds_labels(strict) == [5]
 
 
-def test_h1_max_rounds_empty_without_markers():
+def test_h1_max_rounds_empty_without_authority():
     comments = [
         {"body": "Max Rounds: 8 mentioned freely but never as a marker line."},
         {"body": "no structured label here"},
@@ -573,13 +580,33 @@ def test_h2_body_facts_deny_ambiguous_prefixes():
     assert "legacy status" not in facts
 
 
-def _fake_bootstrap_gh(issue_number, pr_title, pr_body, pr_state="open", pr_base="main",
+def test_h2_action_policy_line_local_exact():
+    # #2321 H2 (Round 2): legacy Authority action policy is parsed line-local and
+    # exact. An only-unknown / malformed policy resolves to absent (GATE147 via
+    # `_req_set`), never a permissive empty set.
+    from agent_governance.runtime_gate import _parse_coordinator_comment
+    good = _parse_coordinator_comment(
+        "Coordinator Record:\nAllowed Next: dispatch-round, create-pr\n"
+        "Forbidden: scope-mutation")
+    assert good.get("allowed_next_actions") == {"dispatch-round", "create-pr"}
+    assert good.get("forbidden_actions") == {"scope-mutation"}
+
+    # Only-unknown actions -> NOT promoted (absent), so bootstrap BLOCKs.
+    bad = _parse_coordinator_comment(
+        "Coordinator Record:\nAllowed Next: not-a-real-action, also-bogus")
+    assert "allowed_next_actions" not in bad, bad
+
+
+
+def _fake_bootstrap_gh(pr_number, pr_title, pr_body, pr_state="open", pr_base="main",
                        comments=None):
     """Build a gh_cmd stub returning a fixed Issue + canonical PR payload.
 
-    The Issue body carries every REQUIRED canonical field so the bootstrap can
-    reach the PR/head_sha binding stage (where H3/H4 are exercised). Dropping
-    any field would BLOCK earlier on a different unresolved field.
+    Models REAL GitHub `pulls/{pr}` facts: the PR exposes its own `number`
+    (== pr_number), NOT a synthetic `issue_number`. The canonical task relation
+    is the PR body's explicit `closes #<issue>` keyword. The Issue body carries
+    every REQUIRED canonical field so the bootstrap reaches the PR/head_sha
+    binding stage (where H3/H4 are exercised).
     """
     issue_payload = {
         "number": 2321, "state": "open",
@@ -599,8 +626,8 @@ def _fake_bootstrap_gh(issue_number, pr_title, pr_body, pr_state="open", pr_base
         "comments": comments if comments is not None else [],
     }
     pr_payload = {
-        "number": 2321, "state": pr_state, "title": pr_title, "body": pr_body,
-        "issue_number": issue_number, "base": {"ref": pr_base},
+        "number": pr_number, "state": pr_state, "title": pr_title, "body": pr_body,
+        "base": {"ref": pr_base},
         "head": {"ref": "fix/x", "sha": "abc123"},
     }
 
@@ -617,8 +644,10 @@ def _fake_bootstrap_gh(issue_number, pr_title, pr_body, pr_state="open", pr_base
 
 
 def test_h3_pr_selector_strict_authority_exact_match():
-    # PR whose title references the issue but issue_number mismatches -> BLOCK.
-    gh = _fake_bootstrap_gh(issue_number=9999, pr_title="fix #2321 unrelated",
+    # #2321 H3 (Round 2): synth `issue_number` is NOT used. The canonical binding
+    # relies on the real PR `number` (== pr) + an explicit `closes #<issue>`
+    # keyword. A PR whose real number mismatches -> BLOCK.
+    gh = _fake_bootstrap_gh(pr_number=9999, pr_title="fix #2321 unrelated",
                             pr_body="see #2321")
     res = bootstrap_legacy_machine_state(issue=2321, pr=2321, gh_cmd=gh,
                                          git_cmd=lambda c: (0, "abc123\tref", ""))
@@ -626,8 +655,8 @@ def test_h3_pr_selector_strict_authority_exact_match():
     assert res.block_code == "GATE147"
     assert "active_pr" in res.unresolved_fields
 
-    # PR with exact issue_number AND precise #2321 reference -> ALLOW.
-    gh2 = _fake_bootstrap_gh(issue_number=2321, pr_title="HOTFIX #2321",
+    # Real PR number == pr AND precise `closes #2321` canonical keyword -> ALLOW.
+    gh2 = _fake_bootstrap_gh(pr_number=2321, pr_title="HOTFIX #2321",
                              pr_body="closes #2321")
     res2 = bootstrap_legacy_machine_state(issue=2321, pr=2321, gh_cmd=gh2,
                                           git_cmd=lambda c: (0, "abc123\tref", ""))
@@ -637,8 +666,9 @@ def test_h3_pr_selector_strict_authority_exact_match():
 
 
 def test_h3_pr_selector_word_boundary_reference():
-    # A PR referencing "#232" must NOT bind issue #2321 (word boundary).
-    gh = _fake_bootstrap_gh(issue_number=2321, pr_title="touches #232 only",
+    # #2321 H3 (Round 2): a PR referencing "#232" (no canonical closing keyword,
+    # word-boundary) must NOT bind issue #2321.
+    gh = _fake_bootstrap_gh(pr_number=2321, pr_title="touches #232 only",
                             pr_body="related #232")
     res = bootstrap_legacy_machine_state(issue=2321, pr=2321, gh_cmd=gh,
                                          git_cmd=lambda c: (0, "abc123\tref", ""))
@@ -654,8 +684,10 @@ def test_h4_no_pr_head_sha_unverified_when_ls_remote_empty():
     def _git(cmd):
         if cmd and cmd[0] == "git" and "ls-remote" in cmd:
             return (0, "", "")  # rc 0 but empty -> branch absent
+        if cmd and cmd[0] == "git" and "--abbrev-ref" in cmd:
+            return (0, "main", "")  # local workspace on a different branch
         if cmd and cmd[0] == "git" and "rev-parse" in cmd:
-            return (0, "fix/x", "")
+            return (0, "deadbeef", "")
         return (0, "", "")
     res = bootstrap_legacy_machine_state(
         issue=2321, pr=None, git_cmd=_git,
@@ -664,20 +696,41 @@ def test_h4_no_pr_head_sha_unverified_when_ls_remote_empty():
     assert "head_sha" in res.unresolved_fields
 
 
-def test_h4_no_pr_local_branch_mismatch_flags_head():
-    # Local HEAD diverges from the declared authority branch -> head_sha flagged.
+def test_h4_no_pr_remote_sha_sufficient_despite_local_mismatch():
+    # #2321 H4 (Round 2): frozen OR proof. A valid remote `refs/heads/<branch>`
+    # SHA ALONE proves identity; a divergent local working branch must NOT reject.
     comments = [{"body": "Coordinator Record:\nBranch: `fix/x`\nStatus: active"}]
     def _git(cmd):
         if cmd and cmd[0] == "git" and "ls-remote" in cmd:
-            return (0, "deadbeef\tref", "")
+            return (0, "deadbeef\tref", "")  # remote proof available
         if cmd and cmd[0] == "git" and "rev-parse" in cmd:
-            return (0, "some-other-branch", "")
+            return (0, "some-other-branch", "")  # local diverges (ignored)
         return (0, "", "")
     res = bootstrap_legacy_machine_state(
         issue=2321, pr=None, git_cmd=_git,
         gh_cmd=_fake_bootstrap_gh(2321, "", "", comments=comments))
-    assert not res.ok
-    assert "head_sha" in res.unresolved_fields
+    assert res.ok, res.diagnostics
+    assert res.candidate.head_sha == "deadbeef"
+
+
+def test_h4_no_pr_local_fallback_pass_when_remote_missing():
+    # #2321 H4 (Round 2): remote branch absent, but the local workspace sits
+    # exactly on the declared authority branch with a valid HEAD SHA -> PASS
+    # (local fallback proof).
+    comments = [{"body": "Coordinator Record:\nBranch: `fix/x`\nStatus: active"}]
+    def _git(cmd):
+        if cmd and cmd[0] == "git" and "ls-remote" in cmd:
+            return (0, "", "")  # remote branch missing
+        if cmd and cmd[0] == "git" and "--abbrev-ref" in cmd:
+            return (0, "fix/x", "")  # local workspace on the exact authority branch
+        if cmd and cmd[0] == "git" and "rev-parse" in cmd:
+            return (0, "localabc123", "")  # git rev-parse HEAD -> valid SHA
+        return (0, "", "")
+    res = bootstrap_legacy_machine_state(
+        issue=2321, pr=None, git_cmd=_git,
+        gh_cmd=_fake_bootstrap_gh(2321, "", "", comments=comments))
+    assert res.ok, res.diagnostics
+    assert res.candidate.head_sha == "localabc123"
 
 
 if __name__ == "__main__":
