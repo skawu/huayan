@@ -20,10 +20,14 @@ sys.path.insert(0, str(ROOT / "tools" / "ai-governance"))
 from agent_governance.runtime_gate import (  # noqa: E402
     ACTION_ENTER_TASK,
     ActionRequest,
+    GitHubWorkStateResolver,
     WorkState,
     compute_request_fingerprint,
+    compute_state_fingerprint,
     evaluate_enter_task,
+    require_gate_receipt,
     resolve_runtime_gate,
+    RuntimeGateBlocked,
 )
 from agent_governance.workspace_entry import (  # noqa: E402
     GATE_OK,
@@ -42,6 +46,7 @@ from agent_governance.workspace_entry import (  # noqa: E402
     WorkspaceEntryCollectError,
     WorkspaceFacts,
     collect_workspace_facts,
+    compute_workspace_facts_fingerprint,
     evaluate_workspace_entry,
 )
 
@@ -405,3 +410,238 @@ def test_evaluate_enter_task_consume_context_case1_flow() -> None:
     d = evaluate_enter_task(ws, req)
     assert raw["ok"] is True
     assert d.ok and d.code == raw["code"]
+
+
+# ---------------------------------------------------------------------------
+# B1 (Review 5039579330): production occupancy wiring. GATE153/GATE157 are fed
+# from resolver-produced WorkState fields (live remote PR/branch channels),
+# never from caller injection at the evaluator boundary.
+# ---------------------------------------------------------------------------
+def _fake_gh_resolver(open_prs: list[dict], issue_data: dict,
+                      issue_comments: list[dict]):
+    def gh(cmd: list[str]) -> tuple[int, str, str]:
+        target = cmd[2] if len(cmd) > 2 else ""
+        if "pulls?state=open" in target:
+            return 0, json.dumps(open_prs), ""
+        if target.endswith(f"/issues/{2333}"):
+            return 0, json.dumps(issue_data), ""
+        if f"/issues/{2333}/comments" in target:
+            return 0, json.dumps(issue_comments), ""
+        return 1, "", f"unexpected gh call: {target}"
+
+    return gh
+
+
+def _fake_git(head_branch: str, remote_heads: list[str],
+              fail_remote: bool = False):
+    def git(cmd: list[str]) -> tuple[int, str, str]:
+        joined = " ".join(cmd)
+        if "rev-parse --abbrev-ref HEAD" in joined:
+            return 0, head_branch, ""
+        if "ls-remote --heads origin" in joined:
+            if fail_remote:
+                return 128, "", "network unreachable (injected)"
+            body = "".join(
+                f"{'b' * 40}\trefs/heads/{name}\n" for name in remote_heads)
+            return 0, body, ""
+        return 1, "", f"unexpected git call: {joined}"
+
+    return git
+
+
+_ISSUE_MIN = {"state": "open", "body": "# t\n"}
+
+
+def test_b1_resolver_fills_foreign_occupancy_fields() -> None:
+    """Live channels populate competing-occupancy facts on the WorkState."""
+    resolver = GitHubWorkStateResolver(
+        gh_cmd=_fake_gh_resolver(
+            open_prs=[{"head": {"ref": "fix/other-open-pr"}},
+                      {"head": {"ref": CANONICAL}}],
+            issue_data=_ISSUE_MIN, issue_comments=[]),
+        git_cmd=_fake_git(
+            "main", ["main", CANONICAL, "chore/inflight-other", "fix/other-open-pr"]),
+        canonical_branch=CANONICAL,
+    )
+    ws = resolver.resolve(issue=2333)
+    # own set = {CANONICAL} (canonical binding); open foreign PR heads exclude it;
+    # remote heads without open PRs and outside own set are foreign tasks.
+    assert ws.foreign_open_pr_head_branches == ("fix/other-open-pr",)
+    assert ws.foreign_task_branches == ("chore/inflight-other",)
+    assert ws.occupancy_source_error is None
+
+
+def test_b1_production_dispatch_blocks_foreign_pr_head() -> None:
+    ws = _ws(foreign_open_pr_head_branches=("fix/other-open-pr",))
+    f = _facts(current_branch="fix/other-open-pr")
+    req = ActionRequest(action=ACTION_ENTER_TASK, issue=2333,
+                        workspace_phase=WS_PHASE_PRE_WRITE,
+                        workspace_mode=WS_MODE_PRIMARY,
+                        workspace_facts=f)
+    d = evaluate_enter_task(ws, req)
+    assert not d.ok and d.code == GATE153
+
+
+def test_b1_production_dispatch_blocks_foreign_inflight_task_branch() -> None:
+    ws = _ws(foreign_task_branches=("chore/inflight-other",))
+    f = _facts(current_branch="chore/inflight-other")
+    req = ActionRequest(action=ACTION_ENTER_TASK, issue=2333,
+                        workspace_phase=WS_PHASE_PRE_WRITE,
+                        workspace_mode=WS_MODE_PRIMARY,
+                        workspace_facts=f)
+    d = evaluate_enter_task(ws, req)
+    assert not d.ok and d.code == GATE157
+
+
+def test_b1_own_canonical_branch_is_never_foreign() -> None:
+    ws = _ws(foreign_open_pr_head_branches=(), foreign_task_branches=())
+    f = _facts()
+    req = ActionRequest(action=ACTION_ENTER_TASK, issue=2333,
+                        workspace_phase=WS_PHASE_PRE_WRITE,
+                        workspace_mode=WS_MODE_PRIMARY,
+                        workspace_facts=f)
+    d = evaluate_enter_task(ws, req)
+    assert d.ok and d.code == GATE_OK
+
+
+def test_b1_occupancy_read_failure_blocks_entry_fail_closed() -> None:
+    ws = _ws(occupancy_source_error="open PR heads unreadable: injected")
+    req = ActionRequest(action=ACTION_ENTER_TASK, issue=2333,
+                        workspace_phase=WS_PHASE_PRE_WRITE,
+                        workspace_mode=WS_MODE_PRIMARY,
+                        workspace_facts=_facts())
+    d = evaluate_enter_task(ws, req)
+    assert not d.ok and d.code == GATE151
+    assert "occupancy" in d.reason
+
+
+def test_b1_occupancy_failure_is_enter_task_scoped() -> None:
+    """Occupancy read failure must NOT poison other actions (e.g. create-branch)."""
+    from agent_governance.runtime_gate import (
+        ACTION_CREATE_BRANCH,
+        evaluate_create_branch,
+    )
+    ws = _ws(occupancy_source_error="open PR heads unreadable")
+    d = evaluate_create_branch(
+        ws, ActionRequest(action=ACTION_CREATE_BRANCH, target_branch=CANONICAL))
+    assert d.ok
+
+
+def test_b1_occupancy_state_changes_invalidate_fingerprint() -> None:
+    """A competing PR/task appearing changes the canonical state fingerprint."""
+    ws_clean = _ws()
+    ws_occupied = _ws(foreign_open_pr_head_branches=("fix/other-open-pr",))
+    assert compute_state_fingerprint(ws_clean) != compute_state_fingerprint(ws_occupied)
+
+
+# ---------------------------------------------------------------------------
+# B2 (Review 5039579330): workspace-facts freshness binding. An ALLOW receipt
+# never survives a branch/dirty/base/HEAD change (negative regression).
+# ---------------------------------------------------------------------------
+def _receipt(scene: WorkspaceFacts):
+    ws = _ws()
+    req = ActionRequest(
+        action=ACTION_ENTER_TASK, issue=2333,
+        workspace_phase=WS_PHASE_PRE_WRITE, workspace_mode=WS_MODE_PRIMARY,
+        workspace_facts=scene,
+        workspace_facts_fingerprint=compute_workspace_facts_fingerprint(
+            scene, canonical_binding=CANONICAL))
+    return resolve_runtime_gate(req, ws), req
+
+
+def test_b2_fingerprint_reacts_to_every_scene_dimension() -> None:
+    base = _facts()
+    fp0 = compute_workspace_facts_fingerprint(base, canonical_binding=CANONICAL)
+    variants = [
+        _facts(current_branch="other/branch"),
+        _facts(tracked_dirty=("m file.txt",)),
+        _facts(untracked=("new.txt",)),
+        _facts(remote_main_sha="b" * 40),
+        _facts(head_sha="c" * 40),
+        _facts(nested_worktree_paths=("nested",)),
+        _facts(main_is_ancestor_of_head=False),
+    ]
+    for variant in variants:
+        assert compute_workspace_facts_fingerprint(
+            variant, canonical_binding=CANONICAL) != fp0, variant
+    # Rebinding the same scene is a different freshness identity as well.
+    assert compute_workspace_facts_fingerprint(
+        base, canonical_binding="chore/other") != fp0
+
+
+def test_b2_request_fingerprint_binds_scene() -> None:
+    a = ActionRequest(action=ACTION_ENTER_TASK, issue=2333,
+                      workspace_phase=WS_PHASE_PRE_WRITE,
+                      workspace_mode=WS_MODE_PRIMARY,
+                      workspace_facts_fingerprint="sha256:scene-a")
+    b = ActionRequest(action=ACTION_ENTER_TASK, issue=2333,
+                      workspace_phase=WS_PHASE_PRE_WRITE,
+                      workspace_mode=WS_MODE_PRIMARY,
+                      workspace_facts_fingerprint="sha256:scene-b")
+    assert compute_request_fingerprint(a) != compute_request_fingerprint(b)
+
+
+def test_b2_receipt_carries_scene_binding_roundtrip() -> None:
+    receipt, _req = _receipt(_facts())
+    assert receipt.workspace_facts_fingerprint and \
+        receipt.workspace_facts_fingerprint.startswith("sha256:")
+    payload = receipt.as_dict()
+    assert payload["workspace_facts_fingerprint"] == \
+        receipt.workspace_facts_fingerprint
+
+
+def test_b2_receipt_accepts_same_scene_rejects_changed_scene() -> None:
+    receipt, _req = _receipt(_facts())
+    # Same scene -> receipt stays trustworthy.
+    assert require_gate_receipt(
+        receipt, context="unit", current_workspace_facts=_facts(),
+        current_workspace_binding=CANONICAL) is receipt
+
+
+def test_b2_stale_scene_dirty_rejected() -> None:
+    receipt, _req = _receipt(_facts())
+    dirtier = _facts(untracked=("late-file.txt",))
+    with pytest.raises(RuntimeGateBlocked) as excinfo:
+        require_gate_receipt(receipt, context="unit",
+                             current_workspace_facts=dirtier,
+                             current_workspace_binding=CANONICAL)
+    assert excinfo.value.decision.code == "GATE145"
+
+
+def test_b2_stale_scene_branch_switch_rejected() -> None:
+    receipt, _req = _receipt(_facts())
+    switched = _facts(current_branch="fix/other-open-pr")
+    with pytest.raises(RuntimeGateBlocked) as excinfo:
+        require_gate_receipt(receipt, context="unit",
+                             current_workspace_facts=switched,
+                             current_workspace_binding=CANONICAL)
+    assert excinfo.value.decision.code == "GATE145"
+
+
+def test_b2_stale_scene_base_move_rejected() -> None:
+    receipt, _req = _receipt(_facts())
+    moved = _facts(remote_main_sha="d" * 40, main_is_ancestor_of_head=False)
+    with pytest.raises(RuntimeGateBlocked) as excinfo:
+        require_gate_receipt(receipt, context="unit",
+                             current_workspace_facts=moved,
+                             current_workspace_binding=CANONICAL)
+    assert excinfo.value.decision.code == "GATE145"
+
+
+def test_b2_stale_scene_head_advance_rejected() -> None:
+    receipt, _req = _receipt(_facts())
+    advanced = _facts(head_sha="e" * 40)
+    with pytest.raises(RuntimeGateBlocked) as excinfo:
+        require_gate_receipt(receipt, context="unit",
+                             current_workspace_facts=advanced,
+                             current_workspace_binding=CANONICAL)
+    assert excinfo.value.decision.code == "GATE145"
+
+
+def test_b2_rebinding_rejected() -> None:
+    receipt, _req = _receipt(_facts())
+    with pytest.raises(RuntimeGateBlocked) as excinfo:
+        require_gate_receipt(receipt, context="unit",
+                             current_workspace_facts=_facts(),
+                             current_workspace_binding="chore/other")
+    assert excinfo.value.decision.code == "GATE145"

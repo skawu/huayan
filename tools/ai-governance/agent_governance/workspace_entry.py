@@ -32,6 +32,8 @@ Stable gate codes (151..158 band reserved for this gate; never reused):
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import subprocess
 from dataclasses import dataclass, field
@@ -85,6 +87,9 @@ class WorkspaceFacts:
     remote_main_sha: str | None
     main_is_ancestor_of_head: bool | None
     nested_worktree_paths: tuple[str, ...] = ()
+    # #2333 B2: current HEAD SHA so the freshness fingerprint also reacts to
+    # new commits landing on the task branch between receipt and write.
+    head_sha: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -96,6 +101,7 @@ class WorkspaceFacts:
             "remote_main_sha": self.remote_main_sha,
             "main_is_ancestor_of_head": self.main_is_ancestor_of_head,
             "nested_worktree_paths": list(self.nested_worktree_paths),
+            "head_sha": self.head_sha,
         }
 
 
@@ -140,6 +146,15 @@ def collect_workspace_facts(
         raise WorkspaceEntryCollectError(f"cannot read current branch: {br.stderr.strip()}")
     current_branch = br.stdout.strip()
     detached = current_branch == DETACHED_HEAD
+
+    hd = _run_git(["-C", top_level, "rev-parse", "HEAD"], timeout=timeout)
+    head_sha: str | None = None
+    if hd.returncode == 0:
+        candidate = hd.stdout.strip()
+        if candidate:
+            head_sha = candidate
+    # An unborn branch (fresh repo, no commits) keeps head_sha None; the stale
+    # base containment check below will fail closed in that situation anyway.
 
     st = _run_git(["-C", top_level, "status", "--porcelain=v1", "-uall"], timeout=timeout)
     if st.returncode != 0:
@@ -209,7 +224,43 @@ def collect_workspace_facts(
         remote_main_sha=fresh_sha,
         main_is_ancestor_of_head=main_is_ancestor,
         nested_worktree_paths=tuple(nested),
+        head_sha=head_sha,
     )
+
+
+def compute_workspace_facts_fingerprint(
+    facts: WorkspaceFacts | None,
+    *,
+    canonical_binding: str | None = None,
+) -> str | None:
+    """Deterministic fingerprint of the mechanically collected workspace (#2333 B2).
+
+    Covers at least: repo/workspace identity, current branch, current HEAD,
+    fresh remote main SHA, tracked/untracked/nested-worktree state, base
+    containment, and the canonical task-branch binding. ``None`` (no facts or
+    an unbound scene) is itself representable so a partially collected scene
+    can never be confused with a bound one.
+
+    This value participates in Trusted Receipt / request freshness: an ALLOW
+    receipt issued for one mechanical scene is rejected after the scene changes
+    (branch switch, new dirty file, base movement, rebinding).
+    """
+    if facts is None:
+        return None
+    canon = {
+        "repo_root": facts.repo_root,
+        "current_branch": facts.current_branch,
+        "detached_head": facts.detached_head,
+        "tracked_dirty": list(facts.tracked_dirty),
+        "untracked": list(facts.untracked),
+        "remote_main_sha": facts.remote_main_sha,
+        "main_is_ancestor_of_head": facts.main_is_ancestor_of_head,
+        "nested_worktree_paths": list(facts.nested_worktree_paths),
+        "head_sha": facts.head_sha,
+        "canonical_binding": canonical_binding,
+    }
+    blob = json.dumps(canon, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return "sha256:" + hashlib.sha256(blob.encode("utf-8")).hexdigest()[:24]
 
 
 def _block(code: str, reason: str, evidence: dict[str, Any]) -> dict[str, Any]:

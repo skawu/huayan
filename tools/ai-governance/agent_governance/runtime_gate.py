@@ -187,6 +187,17 @@ class WorkState:
     # evidence pointer for a proposed new blocker in Issue/PR comments.
     blocker_causality_verified: bool = False
     blocker_causality_pointer: str | None = None
+    # #2333 B1: competing-occupancy facts, mechanically collected from live
+    # remote branch/PR channels by GitHubWorkStateResolver (never self-report).
+    # foreign_open_pr_head_branches: heads of OPEN PRs not belonging to this
+    # task (-> GATE153). foreign_task_branches: live remote heads outside this
+    # task's binding set and outside open PRs (other in-flight tasks /
+    # preserved branches -> GATE157). occupancy_source_error: any failure to
+    # read these channels blocks enter-task (fail-closed) without blocking
+    # other actions.
+    foreign_open_pr_head_branches: tuple[str, ...] = ()
+    foreign_task_branches: tuple[str, ...] = ()
+    occupancy_source_error: str | None = None
     source_errors: tuple[str, ...] = ()
     # #2297: canonical machine-state schema version + deterministic fingerprint.
     schema_version: str = MACHINE_STATE_SCHEMA_VERSION
@@ -227,6 +238,9 @@ class WorkState:
             "canonical_branch_exists": self.canonical_branch_exists,
             "blocker_causality_verified": self.blocker_causality_verified,
             "blocker_causality_pointer": self.blocker_causality_pointer,
+            "foreign_open_pr_head_branches": list(self.foreign_open_pr_head_branches),
+            "foreign_task_branches": list(self.foreign_task_branches),
+            "occupancy_source_error": self.occupancy_source_error,
             "source_errors": list(self.source_errors),
             "schema_version": self.schema_version,
             "state_fingerprint": self.state_fingerprint,
@@ -259,6 +273,11 @@ class ActionRequest:
     isolation_reason: str | None = None
     workspace_facts: Any = None
     workspace_facts_error: str | None = None
+    # #2333 B2: deterministic fingerprint of the collected workspace scene
+    # (computed by the machine entry right after collection). Participates in
+    # request/receipt freshness so an ALLOW receipt cannot outlive the scene
+    # it was issued for.
+    workspace_facts_fingerprint: str | None = None
 
 
 @dataclass(frozen=True)
@@ -290,6 +309,8 @@ class GateReceipt:
     issue: int | None = None
     pr: int | None = None
     head_sha: str | None = None
+    # #2333 B2: workspace-scene freshness binding carried on the receipt.
+    workspace_facts_fingerprint: str | None = None
 
     @property
     def ok(self) -> bool:
@@ -311,6 +332,7 @@ class GateReceipt:
             "issue": self.issue,
             "pr": self.pr,
             "head_sha": self.head_sha,
+            "workspace_facts_fingerprint": self.workspace_facts_fingerprint,
         }
 
 
@@ -1009,7 +1031,48 @@ class GitHubWorkStateResolver:
             issue=issue, pr=pr,
             require_machine_authority=True,
         )
-        if errors:
+
+        # --- #2333 B1: mechanically collect competing-occupancy facts. ------
+        # Channels reuse the SAME authority surfaces (gh api + git ls-remote);
+        # no second query framework. The task's OWN binding set is excluded so
+        # its canonical branch / open PR never count as foreign.
+        occupancy_error: str | None = None
+        open_pr_heads: set[str] = set()
+        pulls, perr = self._gh_json(
+            f"repos/{self._repo}/pulls?state=open&per_page=100", paginate=True)
+        if perr is not None:
+            occupancy_error = f"open PR heads unreadable: {perr}"
+        elif isinstance(pulls, list):
+            for item in pulls:
+                if not isinstance(item, dict):
+                    continue
+                head = item.get("head")
+                if isinstance(head, dict) and isinstance(head.get("ref"), str):
+                    open_pr_heads.add(head["ref"])
+        else:
+            occupancy_error = "open PR heads payload not a list"
+
+        remote_heads: set[str] = set()
+        rc, out, err = self._git(
+            ["git", "ls-remote", "--heads", "origin"])
+        if rc != 0:
+            occupancy_error = occupancy_error or f"remote heads unreadable: {(err or 'git failed').strip()}"
+        else:
+            for line in out.splitlines():
+                parts = line.split()
+                if len(parts) == 2 and parts[1].startswith("refs/heads/"):
+                    remote_heads.add(parts[1][len("refs/heads/"):])
+
+        own = {b for b in (
+            ws.canonical_branch, self._canonical_branch, ws.active_branch,
+            *ws.existing_branches) if b}
+        # The default branch is never a "task branch" (GATE152 owns the
+        # default-branch rule); excluding it keeps the foreign set semantic.
+        foreign_pr_heads = tuple(sorted(open_pr_heads - own - {"main"}))
+        foreign_tasks = tuple(
+            sorted(remote_heads - own - open_pr_heads - {"main"}))
+
+        if errors or occupancy_error is not None:
             ws = WorkState(
                 issue=ws.issue, pr=ws.pr, status=ws.status, work_goal_id=ws.work_goal_id,
                 allowed_next_actions=ws.allowed_next_actions,
@@ -1020,7 +1083,31 @@ class GitHubWorkStateResolver:
                 active_pr=ws.active_pr, canonical_branch=ws.canonical_branch,
                 blocker_causality_verified=ws.blocker_causality_verified,
                 blocker_causality_pointer=ws.blocker_causality_pointer,
+                foreign_open_pr_head_branches=foreign_pr_heads,
+                foreign_task_branches=foreign_tasks,
+                occupancy_source_error=occupancy_error,
                 source_errors=tuple(set(ws.source_errors) | set(errors)),
+                schema_version=ws.schema_version,
+                state_fingerprint=ws.state_fingerprint,
+                route=ws.route, head_sha=ws.head_sha,
+                scope_identity=ws.scope_identity,
+                machine_authority_verified=ws.machine_authority_verified,
+            )
+        else:
+            ws = WorkState(
+                issue=ws.issue, pr=ws.pr, status=ws.status, work_goal_id=ws.work_goal_id,
+                allowed_next_actions=ws.allowed_next_actions,
+                forbidden_actions=ws.forbidden_actions,
+                in_scope_ids=ws.in_scope_ids, dod_identity=ws.dod_identity,
+                current_round=ws.current_round, max_rounds=ws.max_rounds,
+                convergence=ws.convergence, active_branch=ws.active_branch,
+                active_pr=ws.active_pr, canonical_branch=ws.canonical_branch,
+                blocker_causality_verified=ws.blocker_causality_verified,
+                blocker_causality_pointer=ws.blocker_causality_pointer,
+                foreign_open_pr_head_branches=foreign_pr_heads,
+                foreign_task_branches=foreign_tasks,
+                occupancy_source_error=None,
+                source_errors=ws.source_errors,
                 schema_version=ws.schema_version,
                 state_fingerprint=ws.state_fingerprint,
                 route=ws.route, head_sha=ws.head_sha,
@@ -1386,6 +1473,16 @@ def evaluate_enter_task(ws: WorkState, req: ActionRequest) -> GateDecision:
             reason="workspace fact collection failed; entry blocked (fail-closed)",
             evidence={"collection_error": req.workspace_facts_error},
         )
+    # #2333 B1: competing-occupancy channels are mechanical production facts.
+    # A read failure means the gate CANNOT prove the workspace is free of
+    # another active task/PR -> fail closed (no exemption).
+    if ws.occupancy_source_error:
+        return GateDecision(
+            ok=False, code=GATE151,
+            reason="competing-occupancy facts unreadable; cannot prove the "
+                   "workspace is free of another active task/PR (fail-closed)",
+            evidence={"occupancy_source_error": ws.occupancy_source_error},
+        )
     from agent_governance.workspace_entry import evaluate_workspace_entry
 
     # Canonical task-branch binding fallback chain, all resolver-verified
@@ -1401,6 +1498,10 @@ def evaluate_enter_task(ws: WorkState, req: ActionRequest) -> GateDecision:
         mode=req.workspace_mode or "primary",
         canonical_branch=canonical_binding,
         isolation_reason=req.isolation_reason,
+        # B1: production occupancy facts come from the resolver-produced
+        # WorkState (live remote branch/PR channels), never caller injection.
+        other_open_pr_head_branches=tuple(ws.foreign_open_pr_head_branches),
+        other_active_task_branches=tuple(ws.foreign_task_branches),
     )
     return GateDecision(
         ok=bool(raw["ok"]), code=raw["code"], reason=raw["reason"],
@@ -1428,11 +1529,14 @@ def compute_request_fingerprint(req: ActionRequest) -> str:
         "target_work_goal": req.target_work_goal,
         "proposed_scope_ids": sorted(req.proposed_scope_ids),
         "mutation_is_blocker": req.mutation_is_blocker,
-        # #2333: bind the entry receipt to its phase/mode selectors (facts
-        # object itself is deliberately excluded: evidence, not authorization).
+        # #2333: bind the entry receipt to its phase/mode selectors AND to the
+        # deterministic fingerprint of the mechanically collected workspace
+        # scene (B2). The raw facts object stays out (evidence, not identity);
+        # its fingerprint IS freshness authority.
         "workspace_phase": req.workspace_phase,
         "workspace_mode": req.workspace_mode,
         "isolation_reason": req.isolation_reason,
+        "workspace_facts_fingerprint": req.workspace_facts_fingerprint,
     }
     blob = json.dumps(canon, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return "sha256:" + hashlib.sha256(blob.encode("utf-8")).hexdigest()[:24]
@@ -1458,12 +1562,15 @@ def resolve_runtime_gate(req: ActionRequest, ws: WorkState) -> GateReceipt:
         request_fingerprint=compute_request_fingerprint(req),
         work_goal_id=ws.work_goal_id, issue=ws.issue, pr=ws.pr,
         head_sha=ws.head_sha,
+        workspace_facts_fingerprint=getattr(req, "workspace_facts_fingerprint", None),
     )
 
 
 def require_gate_receipt(
     receipt: GateReceipt | None, *, context: str = "", current: WorkState | None = None,
     request: ActionRequest | None = None,
+    current_workspace_facts: Any = None,
+    current_workspace_binding: str | None = None,
 ) -> GateReceipt:
     """F4 shared pre-check: fail closed when no valid ALLOW receipt is present.
 
@@ -1478,6 +1585,12 @@ def require_gate_receipt(
     fingerprint does not match the live canonical state — fails closed. The
     mutation boundary ALWAYS re-derives the fingerprint from ``current``; a
     caller-supplied receipt can never widen authorization.
+
+    #2333 B2 (workspace-scene freshness): ``enter-task``/write callers may pass
+    ``current_workspace_facts`` (freshly re-collected ``WorkspaceFacts``) plus
+    the canonical binding; the receipt's ``workspace_facts_fingerprint`` must
+    match the re-derived scene fingerprint. An ALLOW receipt does NOT survive a
+    branch switch, new dirty file, base movement, HEAD advance, or rebinding.
     """
     if receipt is None:
         raise RuntimeGateBlocked(
@@ -1511,6 +1624,26 @@ def require_gate_receipt(
                     reason="stale, incomplete, or mismatched Trusted Receipt binding "
                            f"({context})",
                     evidence={"mismatches": unequal},
+                ),
+                context=context,
+            )
+    if current_workspace_facts is not None:
+        from agent_governance.workspace_entry import (
+            compute_workspace_facts_fingerprint,
+        )
+        scene_fp = compute_workspace_facts_fingerprint(
+            current_workspace_facts, canonical_binding=current_workspace_binding)
+        if receipt.workspace_facts_fingerprint != scene_fp:
+            raise RuntimeGateBlocked(
+                GateDecision(
+                    ok=False, code=GATE145,
+                    reason="stale workspace scene: the ALLOW receipt was issued "
+                           "for a different mechanical workspace state "
+                           f"({context}); re-collect and re-evaluate before write",
+                    evidence={
+                        "receipt_scene": receipt.workspace_facts_fingerprint,
+                        "current_scene": scene_fp,
+                    },
                 ),
                 context=context,
             )
@@ -1568,6 +1701,11 @@ def compute_state_fingerprint(ws: WorkState) -> str:
         "convergence": ws.convergence.as_dict() if hasattr(ws.convergence, "as_dict") else None,
         "blocker_causality_verified": ws.blocker_causality_verified,
         "blocker_causality_pointer": ws.blocker_causality_pointer,
+        # #2333 B1: occupancy facts participate in state freshness so an
+        # ALLOW receipt cannot outlive a competing PR/task appearing.
+        "foreign_open_pr_head_branches": sorted(ws.foreign_open_pr_head_branches),
+        "foreign_task_branches": sorted(ws.foreign_task_branches),
+        "occupancy_source_error": ws.occupancy_source_error,
         "source_errors": list(ws.source_errors),
         "route": ws.route,
         "head_sha": ws.head_sha,

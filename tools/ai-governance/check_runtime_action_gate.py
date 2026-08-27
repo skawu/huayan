@@ -77,6 +77,7 @@ def _collect_enter_task_facts(args: argparse.Namespace) -> ActionRequest:
     from agent_governance.workspace_entry import (
         WorkspaceEntryCollectError,
         collect_workspace_facts,
+        compute_workspace_facts_fingerprint,
     )
     root = args.workspace_root or os.getcwd()
     try:
@@ -89,6 +90,9 @@ def _collect_enter_task_facts(args: argparse.Namespace) -> ActionRequest:
             isolation_reason=args.isolation_reason,
             workspace_facts_error=str(exc),
         )
+    # #2333 B2: fingerprint the scene at collection time so the receipt binds
+    # to the exact mechanical workspace state (request/receipt freshness).
+    scene_fp = compute_workspace_facts_fingerprint(facts)
     return ActionRequest(
         action=ACTION_ENTER_TASK, issue=args.issue, pr=args.pr,
         target_branch=args.target_branch,
@@ -96,6 +100,7 @@ def _collect_enter_task_facts(args: argparse.Namespace) -> ActionRequest:
         workspace_mode=args.workspace_mode,
         isolation_reason=args.isolation_reason,
         workspace_facts=facts,
+        workspace_facts_fingerprint=scene_fp,
     )
 
 
