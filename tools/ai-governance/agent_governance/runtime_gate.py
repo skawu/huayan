@@ -1660,10 +1660,18 @@ _ROLLOUT_CUTOFF_DT = datetime.fromisoformat(
 # B3: a legacy migration may only consume fields from a canonical Coordinator/
 # Owner record comment. This marker line mechanically identifies such a record.
 # Ordinary Agent reports / free prose (no marker) are evidence only.
+# Precise canonical legacy-migration AUTHORITY record kinds (B2-PROD / Review
+# 5036464740). Only an EXPLICIT, anchored record-kind marker qualifies as
+# machine authority. Ordinary prose that merely *mentions* Coordinator / Owner
+# / legacy MUST NOT become authority. The marker must appear at a line start
+# (optionally as a markdown heading), matched as a whole canonical kind token
+# — not as a free-text substring buried in narrative.
 _LEGACY_AUTHORITY_MARKER_RE = re.compile(
-    r"(?:coordinator\s+record|canonical\s+legacy\s+record|"
-    r"owner[-\s]authorized\s+(?:record|bootstrap)|legacy\s+migration\s+record)",
-    re.IGNORECASE,
+    r"(?im)^\s*(?:#{1,6}\s*)?"
+    r"(?:legacy[-_ ]migration[-_ ]authority"
+    r"|canonical[-_ ]legacy[-_ ]record"
+    r"|coordinator[-_ ]record"
+    r"|owner[-_ ]authorized[-_ ]bootstrap[-_ ]record)\b",
 )
 # B3 sentinel marking a field with two DISTINCT Authority candidate values.
 _CONFLICT = object()
@@ -1923,8 +1931,6 @@ def bootstrap_legacy_machine_state(
                           [body_facts.get("scope_identity"), coord.get("scope_identity")])
     dod_identity = _req("dod_identity",
                         [body_facts.get("dod_identity"), coord.get("dod_identity")])
-    active_branch = _req("active_branch",
-                         [body_facts.get("active_branch"), coord.get("active_branch")])
 
     # B4: action policy must be uniquely resolved; missing policy BLOCKs.
     allowed = _req_set("allowed_actions",
@@ -1933,6 +1939,12 @@ def bootstrap_legacy_machine_state(
     forbidden = _req_set("forbidden_actions",
                          [body_facts.get("forbidden_actions"),
                           coord.get("forbidden_actions")])
+
+    # B2-PROD: active_branch is NOT resolved from Authority prose up-front; it
+    # is bound to the live canonical PR (active_pr + head_sha) below. A bare
+    # authority branch is only a fallback and must never leave a STALE
+    # `unresolved` flag once PR facts fill it.
+    authority_branch = body_facts.get("active_branch") or coord.get("active_branch")
 
     # Optional / nullable field: convergence decision.
     convergence = body_facts.get("convergence") or coord.get("convergence")
@@ -1957,29 +1969,55 @@ def bootstrap_legacy_machine_state(
         phead = pdata.get("head") if isinstance(pdata.get("head"), dict) else {}
         head_ref = phead.get("ref")
         head_sha_live = phead.get("sha")
+        # B2-PROD: live PR facts must be a VALID canonical PR: OPEN (not
+        # merged/closed), with a readable base, and unambiguously targeting the
+        # bootstrap Issue. Any OPEN/base/canonical mismatch BLOCKS.
+        pstate = pdata.get("state")
+        pbase = pdata.get("base") if isinstance(pdata.get("base"), dict) else {}
+        pbase_ref = pbase.get("ref")
+        ptitle = pdata.get("title") or ""
+        pbody = pdata.get("body") or ""
+        canonical_ok = (
+            isinstance(pstate, str) and pstate.lower() == "open"
+            and isinstance(pbase_ref, str) and bool(pbase_ref)
+            and (f"#{issue}" in ptitle or f"#{issue}" in pbody
+                 or str(pdata.get("issue_number")) == str(issue))
+        )
+        if not canonical_ok:
+            return LegacyBootstrapResult(
+                ok=False, block_code=GATE147,
+                diagnostics=(
+                    f"pr {pr} is not a valid canonical OPEN PR for issue #{issue} "
+                    f"(state={pstate!r}, base={pbase_ref!r}); cannot bind "
+                    "candidate (fail-closed)",),
+                unresolved_fields=("active_pr", "active_branch", "head_sha"),
+            )
         if not isinstance(head_ref, str) or not head_ref or \
                 not isinstance(head_sha_live, str) or not head_sha_live:
             return LegacyBootstrapResult(
                 ok=False, block_code=GATE147,
                 diagnostics=(f"pr {pr} live head.ref/head.sha unreadable; "
                              "cannot bind candidate (fail-closed)",),
-                unresolved_fields=("pr_head",),
+                unresolved_fields=("pr_head", "active_branch", "head_sha"),
             )
-        if active_branch is not None and active_branch != head_ref:
+        # B2-PROD: authority_branch (if any) MUST agree with the live PR head.ref.
+        if authority_branch is not None and authority_branch != head_ref:
             return LegacyBootstrapResult(
                 ok=False, block_code=GATE147,
-                diagnostics=(f"parsed active_branch {active_branch!r} differs from "
-                             f"live PR {pr} head.ref {head_ref!r} (fail-closed)",),
+                diagnostics=(f"parsed active_branch {authority_branch!r} differs "
+                             f"from live PR {pr} head.ref {head_ref!r} "
+                             "(fail-closed)",),
                 unresolved_fields=("active_branch",),
             )
-        active_branch = active_branch or head_ref
+        active_branch = head_ref
         active_pr = pr
         head_sha = head_sha_live
     else:
         active_pr = coord.get("active_pr") or body_facts.get("active_pr")
-        if active_branch is None:
+        if authority_branch is None:
             unresolved.append("active_branch")
         else:
+            active_branch = authority_branch
             rc, gout, _err = git(
                 ["git", "ls-remote", "origin", f"refs/heads/{active_branch}"])
             if rc == 0 and gout.strip():

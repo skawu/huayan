@@ -481,8 +481,12 @@ def _fake_gh_legacy(issue, comments=None, body=_LEGACY_BODY,
 
 
 def _pr_data(ref="fix/legacy-%d" % _LEGACY_PR, sha=_LEGACY_HEAD_SHA,
-             state="open"):
-    return {"state": state, "number": _LEGACY_PR,
+             state="open", issue_number=_LEGACY_PR, base_ref="main"):
+    # B2-PROD: canonical PR must be OPEN, carry a base, and unambiguously target
+    # the bootstrap Issue (title/body references it or issue_number matches).
+    return {"state": state, "number": _LEGACY_PR, "issue_number": issue_number,
+            "title": "Fix legacy bootstrap for #%d" % _LEGACY_PR,
+            "base": {"ref": base_ref},
             "head": {"ref": ref, "sha": sha}}
 
 
@@ -525,6 +529,61 @@ class LegacyBootstrapTests(unittest.TestCase):
         # head_sha comes from the live PR head.sha, NOT the workspace HEAD.
         self.assertEqual(res.candidate.head_sha, _LEGACY_HEAD_SHA)
         self.assertNotEqual(res.candidate.head_sha, "b" * 40)
+
+    # B2-PROD: when the live PR is a valid canonical OPEN PR, active_branch is
+    # bound to PR head.ref and MUST NOT leave a stale `unresolved` flag.
+    def test_bootstrap_canonical_pr_clears_active_branch_unresolved(self):
+        # authority Branch matches the live PR head.ref; PR canonical binding
+        # must NOT leave a stale `active_branch` flag in unresolved_fields.
+        gh = _fake_gh_legacy(9, pr_data=_pr_data(ref="fix/legacy-9"))
+        res = bootstrap_legacy_machine_state(
+            issue=9, pr=_LEGACY_PR, gh_cmd=gh,
+            git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertTrue(res.ok, res.unresolved_fields)
+        self.assertEqual(res.candidate.active_branch, "fix/legacy-9")
+        self.assertNotIn("active_branch", res.unresolved_fields)
+
+    # B2-PROD: a PR that is NOT a valid canonical OPEN PR for the Issue (here
+    # merged/closed) must BLOCK — never silently bind stale/foreign facts.
+    def test_bootstrap_non_canonical_pr_blocks(self):
+        gh = _fake_gh_legacy(9, pr_data=_pr_data(state="merged"))
+        res = bootstrap_legacy_machine_state(
+            issue=9, pr=_LEGACY_PR, gh_cmd=gh,
+            git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertFalse(res.ok)
+        self.assertEqual(res.block_code, "GATE147")
+        self.assertIn("active_pr", res.unresolved_fields)
+        self.assertIn("active_branch", res.unresolved_fields)
+
+    # B2-PROD: a PR whose body/title does NOT reference the bootstrap Issue is
+    # not canonical and must BLOCK.
+    def test_bootstrap_pr_unrelated_to_issue_blocks(self):
+        pr = _pr_data()
+        pr["title"] = "Unrelated refactor"
+        pr["issue_number"] = 999
+        gh = _fake_gh_legacy(9, pr_data=pr)
+        res = bootstrap_legacy_machine_state(
+            issue=9, pr=_LEGACY_PR, gh_cmd=gh,
+            git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertFalse(res.ok)
+        self.assertEqual(res.block_code, "GATE147")
+
+    # Precise marker (Review 5036464740): ordinary prose that merely *mentions*
+    # Coordinator/Owner/legacy MUST NOT become machine authority. Only an
+    # explicit, anchored record-kind marker qualifies.
+    def test_bootstrap_prose_mention_not_authority(self):
+        prose = (
+            "Owner approved the bootstrap. The Coordinator will handle legacy "
+            "migration. Branch: `fix/legacy-9`\nPR: #9\n"
+            "Current round authorization: 1/3\nStatus: active\n"
+            "Scope Identity: issue-9:in-scope-v1\nDOD Identity: DOD-LEGACY\n"
+        )
+        gh = _fake_gh_legacy(9, comments=[{"body": prose}])
+        res = bootstrap_legacy_machine_state(
+            issue=9, gh_cmd=gh, git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertFalse(res.ok)
+        self.assertEqual(res.block_code, "GATE147")
+        self.assertIsNone(res.candidate)
 
     # B1: a post-rollout Issue missing its machine-state is a defect, not legacy.
     def test_bootstrap_post_rollout_issue_blocks(self):
