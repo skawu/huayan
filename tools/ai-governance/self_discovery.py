@@ -333,6 +333,11 @@ def fetch_open_prs_for_branch(owner, repo, branch, per_page=100):
     reuse candidate.  Any transport or pagination failure raises
     ``SelfDiscoveryError`` -- an unreadable PR list must never be treated as "no
     open PR" (that would let a second PR slip through).
+
+    #2305 B1-PROD: each entry carries the PR ``number`` AND its current
+    ``head_sha`` (the PR head commit SHA).  The PR head SHA is the canonical
+    ``reviewed_head`` for correction-authority evaluation; it is NOT the remote
+    main SHA (remote main is only a Claim/base-safety fact).
     """
     prs = []
     page = 1
@@ -354,7 +359,12 @@ def fetch_open_prs_for_branch(owner, repo, branch, per_page=100):
             if head.get("ref") == branch:
                 num = item.get("number")
                 if isinstance(num, int):
-                    prs.append(num)
+                    head_sha = head.get("sha")
+                    if not head_sha or not cc.SHA_RE.match(str(head_sha)):
+                        raise SelfDiscoveryError(
+                            "open PR #%d for branch %r has no valid head.sha; "
+                            "cannot evaluate correction authority" % (num, branch))
+                    prs.append({"number": num, "head_sha": head_sha})
         seen_pages += 1
         if len(batch) < per_page:
             break
@@ -916,8 +926,13 @@ def _candidate_execution_mode(owner, repo, cand, current_agent_id, actual_main,
     if not has_open_pr:
         return "normal"
     # Open PR exists: evaluate the canonical correction authority bound to the
-    # current Work Goal / Issue / PR / reviewed head.
-    pr_number = open_prs[0]
+    # current Work Goal / Issue / PR / reviewed head.  #2305 B1-PROD: the exact
+    # reviewed head is the canonical open PR's CURRENT head.sha (each PR's own
+    # commit), NOT the remote main SHA.  ``actual_main`` stays a Claim/base-safety
+    # fact only and must never stand in for the PR reviewed head.
+    pr = open_prs[0]
+    pr_number = pr["number"]
+    pr_head_sha = pr["head_sha"]
     reviews = fetch_pr_reviews(owner, repo, pr_number)
     conv_comments = fetch_issue_comments(owner, repo, cand["issue"])
     authority = has_effective_correction_authority(
@@ -925,7 +940,7 @@ def _candidate_execution_mode(owner, repo, cand, current_agent_id, actual_main,
         work_goal_id=cand.get("work_goal_id") or cand["package_id"],
         issue_number=cand["issue"],
         canonical_branch=canonical_branch,
-        reviewed_head=actual_main,
+        reviewed_head=pr_head_sha,
     )
     return evaluate_execution_mode(has_open_pr=has_open_pr,
                                    own_active_claim=True,
@@ -1717,8 +1732,9 @@ def main(argv=None):
         # F4: when an open PR already exists for the canonical branch, the
         # machine-state write-back must PRESERVE/update ``active_pr`` (never
         # re-write it back to a fresh-task null).  This is what lets a legitimate
-        # winner/reclaimer resume the same canonical branch/PR.
-        active_pr = open_prs[0] if open_prs else None
+        # winner/reclaimer resume the same canonical branch/PR.  #2305 B1-PROD:
+        # open_prs now carries {number, head_sha}; active_pr is the PR number.
+        active_pr = open_prs[0]["number"] if open_prs else None
         ctx = bridge_claim_to_execution(
             nxt["issue"], nxt["package_id"], route=route,
             existing_branches=existing_branches,

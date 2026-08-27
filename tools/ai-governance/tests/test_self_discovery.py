@@ -11,6 +11,7 @@ import sys
 import json
 import os
 import unittest
+from unittest import mock
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -760,6 +761,80 @@ class CorrectionResumeTest(unittest.TestCase):
         self.assertEqual(sd.claim_occupancy([other], "agent-aaa", "EP-6"), "other")
 
 
+class CorrectionAuthorityProductionTest(unittest.TestCase):
+    """#2305 B1-PROD (Final Review 5036286536): production-shaped oracle where
+    remote ``main`` SHA != the canonical open PR ``head.sha``.
+
+    ``_candidate_execution_mode()`` must pass the PR's OWN current ``head.sha``
+    as ``reviewed_head`` (NOT the remote main SHA), so an independent
+    NO-BLOCKING-FINDINGS / Ready / Approved review on the current PR head can
+    actually match and supersede older corrections.  ``actual_main`` (remote
+    main) remains a Claim/base-safety fact only and must never stand in for the
+    PR reviewed head.  B2 behavior (uniform state machine for any winner) is
+    preserved."""
+
+    MAIN = "bea0612452058384d1127d5bcc848043b84b2175"      # remote main
+    PR_HEAD = "015c998e3b1ff4c02dbae7112a1e776d8ec5e39f"   # canonical PR head
+
+    def _cand(self):
+        return {"issue": 5, "package_id": "EP-5",
+                "route": "governance.agent-assets", "work_goal_id": "EP-5"}
+
+    def _run(self, reviews, conv):
+        # Mock the GitHub helpers; remote main != PR head is enforced by
+        # passing actual_main=self.MAIN while the PR head_sha=self.PR_HEAD.
+        with mock.patch.object(sd, "fetch_open_prs_for_branch",
+                               return_value=[{"number": 2317,
+                                              "head_sha": self.PR_HEAD}]):
+            with mock.patch.object(sd, "fetch_pr_reviews", return_value=reviews):
+                with mock.patch.object(sd, "fetch_issue_comments",
+                                       return_value=conv):
+                    return sd._candidate_execution_mode(
+                        "o", "r", self._cand(), "agent-aaa", self.MAIN, None)
+
+    def test_remote_main_differs_pr_head_no_blocking_is_waiting(self):
+        # B1-PROD oracle: remote main != PR head; an old-head blocker plus a
+        # NO-BLOCKING-FINDINGS review bound to the CURRENT PR head supersedes it
+        # => waiting-independent-review (not correction-resume).
+        reviews = [{"state": "CHANGES_REQUESTED", "commit_id": "oldhead",
+                    "body": "NOT READY: blocker"},
+                   {"state": "COMMENTED", "commit_id": self.PR_HEAD,
+                    "body": "NO-BLOCKING-FINDINGS; ready for owner."}]
+        conv = [{"body": "Convergence continue for Work Goal EP-5."}]
+        self.assertEqual(self._run(reviews, conv),
+                         "waiting-independent-review")
+
+    def test_remote_main_differs_pr_head_blocker_is_resume(self):
+        # B1-PROD oracle: a blocking review bound to the CURRENT PR head (even
+        # when remote main != PR head) => correction-resume.
+        reviews = [{"state": "COMMENTED", "commit_id": self.PR_HEAD,
+                    "body": "NOT READY: production blocker"}]
+        self.assertEqual(self._run(reviews, []), "correction-resume")
+
+    def test_pr_head_review_bound_to_current_pr_head(self):
+        # B1-PROD: the exact-head review record must match the PR head SHA (the
+        # review's commit_id == the canonical PR head.sha), not the remote main.
+        reviews = [{"state": "CHANGES_REQUESTED", "commit_id": self.PR_HEAD,
+                    "body": "blocker"}]
+        self.assertTrue(
+            sd.has_effective_correction_authority(
+                reviews, [], work_goal_id="EP-5", issue_number=5,
+                canonical_branch="chore/agent-assets-5",
+                reviewed_head=self.PR_HEAD))
+
+    def test_remote_main_sha_never_stands_in_for_pr_head(self):
+        # B1-PROD: the remote main SHA must NOT be used as reviewed_head.  A
+        # review bound to the PR head must NOT match if we wrongly passed main.
+        reviews = [{"state": "CHANGES_REQUESTED", "commit_id": self.PR_HEAD,
+                    "body": "blocker"}]
+        # Passing remote main as reviewed_head would not match the PR-head-bound
+        # review => no authority (demonstrates the wiring must use PR head).
+        self.assertFalse(
+            sd.has_effective_correction_authority(
+                reviews, [], work_goal_id="EP-5", issue_number=5,
+                canonical_branch="chore/agent-assets-5", reviewed_head=self.MAIN))
+
+
 class CollectDependencyNumbersTest(unittest.TestCase):
     """Correction 4: fail-closed dependency adapter schema/type handling."""
 
@@ -1178,8 +1253,10 @@ class ExecutionBridgeTest(unittest.TestCase):
             {"head": {"ref": "x"}, "number": i} for i in range(100)]
         pages = {
             1: page1,  # saturated -> continue
-            2: [{"head": {"ref": "chore/agent-assets-2299"}, "number": 2300},
-                {"head": {"ref": "chore/agent-assets-2299"}, "number": 7}],
+            2: [{"head": {"ref": "chore/agent-assets-2299",
+                          "sha": "a" * 40}, "number": 2300},
+               {"head": {"ref": "chore/agent-assets-2299",
+                         "sha": "b" * 40}, "number": 7}],
             3: [],
         }
         calls = {"n": 0}
@@ -1192,7 +1269,11 @@ class ExecutionBridgeTest(unittest.TestCase):
             prs = sd.fetch_open_prs_for_branch("o", "r", "chore/agent-assets-2299")
         finally:
             sd.gh_json = orig
-        self.assertEqual(sorted(prs), [7, 2300])
+        # #2305 B1-PROD: each PR carries {number, head_sha} (PR head SHA, not main).
+        self.assertEqual(
+            sorted([p["number"] for p in prs]), [7, 2300])
+        self.assertEqual(
+            {p["head_sha"] for p in prs}, {"a" * 40, "b" * 40})
         self.assertEqual(calls["n"], 2)  # page1 saturated + page2 last (<per_page)
 
     # --- P1: real GitHub write channel signature (gh api -X PATCH -f body=) ---
