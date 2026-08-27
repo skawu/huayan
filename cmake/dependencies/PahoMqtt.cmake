@@ -56,14 +56,35 @@ if(NOT EXISTS "${CMAKE_SOURCE_DIR}/dependence/paho.mqtt.cpp/CMakeLists.txt")
 endif()
 
 # cpp 库要求其内部 C 库源码位于 externals/paho.mqtt.c；
-# 复用本项目受控的 dependence/paho.mqtt.c（软链，避免重复来源与下载）。
+# 复用本项目受控的 dependence/paho.mqtt.c（构建期动态软链，避免重复来源与下载，
+# 且不污染 cpp submodule 的 git 历史）。软链为构建产物，本地用 .git/info/exclude
+# 忽略，他人 clone 后由本段在 configure 阶段自动重建，完全可复现。
 set(_huayan_pahocpp_c_src "${CMAKE_SOURCE_DIR}/dependence/paho.mqtt.cpp/externals/paho.mqtt.c")
-if(NOT EXISTS "${_huayan_pahocpp_c_src}/CMakeLists.txt"
-   AND NOT EXISTS "${_huayan_pahocpp_c_src}")
+set(_huayan_pahocpp_c_real "${CMAKE_SOURCE_DIR}/dependence/paho.mqtt.c")
+if(NOT EXISTS "${_huayan_pahocpp_c_real}/CMakeLists.txt")
     message(FATAL_ERROR
-        "paho.mqtt.cpp expects its C library at "
-        "${_huayan_pahocpp_c_src}. "
-        "Symlink it to the bundled dependence/paho.mqtt.c.")
+        "bundled paho.mqtt.c not found at ${_huayan_pahocpp_c_real}. "
+        "Run: git submodule update --init --recursive")
+endif()
+if(NOT EXISTS "${_huayan_pahocpp_c_src}")
+    # 惰性创建符号链接（SYMBOLIC），避免触碰 cpp submodule 的提交历史。
+    execute_process(
+        COMMAND ${CMAKE_COMMAND} -E create_symlink
+                "${_huayan_pahocpp_c_real}" "${_huayan_pahocpp_c_src}"
+        RESULT_VARIABLE _huayan_pahocpp_link_ret)
+    if(NOT _huayan_pahocpp_link_ret EQUAL 0 OR NOT EXISTS "${_huayan_pahocpp_c_src}")
+        message(FATAL_ERROR
+            "failed to symlink bundled paho.mqtt.c into cpp externals: "
+            "${_huayan_pahocpp_c_real} -> ${_huayan_pahocpp_c_src}")
+    endif()
+    unset(_huayan_pahocpp_link_ret)
+    # 构建期生成的 externals/ 软链会使 cpp submodule 显示 dirty。用本地 git config
+    # (submodule.<name>.ignore=dirty) 抑制主仓库的 dirty 噪音；该配置仅存于本地
+    # .git/config，不进任何仓库历史，他人 clone 后 configure 自动建链、可复现。
+    execute_process(
+        COMMAND git config submodule.dependence/paho.mqtt.cpp.ignore dirty
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        OUTPUT_QUIET ERROR_QUIET)
 endif()
 
 # 进入子目录前关闭 Qt autogen，避免 C++ 第三方目标被误标 AUTOMOC（Qt 边界门禁）。
