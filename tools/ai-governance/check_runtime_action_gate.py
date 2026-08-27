@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Sequence
@@ -32,6 +33,7 @@ from agent_governance.runtime_gate import (
     ACTION_CREATE_BRANCH,
     ACTION_CREATE_PR,
     ACTION_DISPATCH_ROUND,
+    ACTION_ENTER_TASK,
     ACTION_SCOPE_MUTATION,
     ACTION_SWITCH_WORK,
     GitHubWorkStateResolver,
@@ -56,7 +58,45 @@ def _build_request(args: argparse.Namespace) -> ActionRequest:
         payload["mutation_is_blocker"] = True
     if args.mutation_causality:
         payload["mutation_causality"] = args.mutation_causality
+    # #2333 enter-task selectors + mechanically collected facts.
+    if getattr(args, "workspace_phase", None):
+        payload["workspace_phase"] = args.workspace_phase
+    if getattr(args, "workspace_mode", None):
+        payload["workspace_mode"] = args.workspace_mode
+    if getattr(args, "isolation_reason", None):
+        payload["isolation_reason"] = args.isolation_reason
     return ActionRequest(action=args.action, issue=args.issue, pr=args.pr, **payload)
+
+
+def _collect_enter_task_facts(args: argparse.Namespace) -> ActionRequest:
+    """#2333: collect live WorkspaceFacts for ``enter-task`` (fail-closed).
+
+    Facts are gathered HERE by the machine entry point — the gate evaluator
+    never accepts a caller-provided self-report object without this channel.
+    """
+    from agent_governance.workspace_entry import (
+        WorkspaceEntryCollectError,
+        collect_workspace_facts,
+    )
+    root = args.workspace_root or os.getcwd()
+    try:
+        facts = collect_workspace_facts(root)
+    except WorkspaceEntryCollectError as exc:
+        return ActionRequest(
+            action=ACTION_ENTER_TASK, issue=args.issue, pr=args.pr,
+            workspace_phase=args.workspace_phase,
+            workspace_mode=args.workspace_mode,
+            isolation_reason=args.isolation_reason,
+            workspace_facts_error=str(exc),
+        )
+    return ActionRequest(
+        action=ACTION_ENTER_TASK, issue=args.issue, pr=args.pr,
+        target_branch=args.target_branch,
+        workspace_phase=args.workspace_phase,
+        workspace_mode=args.workspace_mode,
+        isolation_reason=args.isolation_reason,
+        workspace_facts=facts,
+    )
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -80,6 +120,20 @@ def main(argv: Sequence[str] | None = None) -> int:
                         help="scope-mutation: this is a new blocker (needs causality)")
     parser.add_argument("--mutation-causality", default=None,
                         help="scope-mutation: canonical causality evidence for a new blocker")
+    # TD14-WBS07-01 (#2333): unified Workspace/Branch Entry Gate selectors.
+    parser.add_argument("--workspace-phase", default=None,
+                        choices=["plan", "pre-write"],
+                        help="enter-task: 'plan' (entry plan before any write) or "
+                             "'pre-write' (immediately before first tracked write)")
+    parser.add_argument("--workspace-mode", default=None,
+                        choices=["primary", "external-worktree"],
+                        help="enter-task: workspace isolation mode (#2272 model)")
+    parser.add_argument("--isolation-reason", default=None,
+                        help="enter-task: explicit isolation_reason for "
+                             "external-worktree mode (mandatory in that mode)")
+    parser.add_argument("--workspace-root", default=None,
+                        help="enter-task: repo root to collect git facts from "
+                             "(default: current working directory)")
     parser.add_argument("--check-convergence", action="store_true",
                         help="R4: also require a valid canonical Convergence Review record")
     # AI-L4-LEGACY-BOOTSTRAP-01 (#2318): explicit legacy active-work bootstrap.
@@ -133,7 +187,12 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     resolver = GitHubWorkStateResolver()
     ws = resolver.resolve(issue=args.issue, pr=args.pr)
-    req = _build_request(args)
+    # TD14-WBS07-01 (#2333): enter-task facts are collected by the machine
+    # entry point right before gate evaluation (fail-closed on any error).
+    if args.action == ACTION_ENTER_TASK:
+        req = _collect_enter_task_facts(args)
+    else:
+        req = _build_request(args)
     # F4/#2297: every dispatched action here is a mutation / progression on the
     # work state, so the gate receipt is mandatory (the gate itself is the receipt).
     receipt: GateReceipt = resolve_runtime_gate(req, ws)

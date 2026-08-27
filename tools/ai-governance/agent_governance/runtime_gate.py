@@ -50,6 +50,19 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Callable, Protocol, Sequence
 
+# TD14-WBS07-01 (#2333): unified Workspace/Branch Entry Gate codes (151..158
+# band). workspace_entry is self-contained and never imports this module.
+from agent_governance.workspace_entry import (
+    GATE151,
+    GATE152,
+    GATE153,
+    GATE154,
+    GATE155,
+    GATE156,
+    GATE157,
+    GATE158,
+)
+
 
 # ---------------------------------------------------------------------------
 # Stable gate codes. Never reuse a code for a different meaning.
@@ -85,12 +98,17 @@ ACTION_SWITCH_WORK = "switch-work"
 ACTION_CREATE_BRANCH = "create-branch"
 ACTION_CREATE_PR = "create-pr"
 ACTION_SCOPE_MUTATION = "scope-mutation"
+# TD14-WBS07-01 (#2333): unified workspace/branch entry gate. Evaluated BEFORE
+# the first repository tracked mutation; Explicit Task and Self-discovery both
+# consume this single action (no second framework).
+ACTION_ENTER_TASK = "enter-task"
 KNOWN_ACTIONS = frozenset({
     ACTION_DISPATCH_ROUND,
     ACTION_SWITCH_WORK,
     ACTION_CREATE_BRANCH,
     ACTION_CREATE_PR,
     ACTION_SCOPE_MUTATION,
+    ACTION_ENTER_TASK,
 })
 # Actions that are inherently mutation / progression (F4 hard-require receipt).
 WRITE_ACTIONS = frozenset(KNOWN_ACTIONS)
@@ -232,6 +250,15 @@ class ActionRequest:
     # Canonical selector is carried explicitly across every mutation boundary.
     issue: int | None = None
     pr: int | None = None
+    # #2333 enter-task inputs: phase ("plan"|"pre-write"), workspace mode
+    # ("primary"|"external-worktree") and an explicit isolation reason. The
+    # collected WorkspaceFacts object is passed through ``workspace_facts``
+    # (mechanically gathered by the CLI; the gate NEVER trusts a self-report).
+    workspace_phase: str | None = None
+    workspace_mode: str | None = None
+    isolation_reason: str | None = None
+    workspace_facts: Any = None
+    workspace_facts_error: str | None = None
 
 
 @dataclass(frozen=True)
@@ -1338,12 +1365,56 @@ def evaluate_convergence(ws: WorkState, req: ActionRequest) -> GateDecision:
     )
 
 
+def evaluate_enter_task(ws: WorkState, req: ActionRequest) -> GateDecision:
+    """#2333 unified Workspace/Branch Entry Gate evaluator.
+
+    Consumes mechanically collected ``WorkspaceFacts`` (never self-report) and
+    the canonical task-branch binding from the resolver-produced WorkState.
+    Fail-closed by construction: missing facts / collection errors BLOCK.
+    """
+    if err := _fail_on_source_error(ws, req.action):
+        return err
+    if req.action in ws.forbidden_actions:
+        return GateDecision(
+            ok=False, code=GATE158,
+            reason="enter-task forbidden by canonical forbidden_actions",
+            evidence={"forbidden": sorted(ws.forbidden_actions)},
+        )
+    if req.workspace_facts_error:
+        return GateDecision(
+            ok=False, code=GATE151,
+            reason="workspace fact collection failed; entry blocked (fail-closed)",
+            evidence={"collection_error": req.workspace_facts_error},
+        )
+    from agent_governance.workspace_entry import evaluate_workspace_entry
+
+    # Canonical task-branch binding fallback chain, all resolver-verified
+    # facts only (never self-report): explicit canonical_branch from the
+    # GitHub resolver, else the machine-state bound active_branch, else the
+    # explicit request target. A missing binding for a non-main checkout is
+    # still GATE158 in the pure evaluator.
+    canonical_binding = (
+        ws.canonical_branch or ws.active_branch or req.target_branch)
+    raw = evaluate_workspace_entry(
+        getattr(req, "workspace_facts", None),
+        phase=req.workspace_phase or "pre-write",
+        mode=req.workspace_mode or "primary",
+        canonical_branch=canonical_binding,
+        isolation_reason=req.isolation_reason,
+    )
+    return GateDecision(
+        ok=bool(raw["ok"]), code=raw["code"], reason=raw["reason"],
+        evidence=raw.get("evidence") or {},
+    )
+
+
 _EVALUATORS = {
     ACTION_DISPATCH_ROUND: evaluate_dispatch_round,
     ACTION_SWITCH_WORK: evaluate_switch_work,
     ACTION_CREATE_BRANCH: evaluate_create_branch,
     ACTION_CREATE_PR: evaluate_create_pr,
     ACTION_SCOPE_MUTATION: evaluate_scope_mutation,
+    ACTION_ENTER_TASK: evaluate_enter_task,
 }
 
 
@@ -1357,6 +1428,11 @@ def compute_request_fingerprint(req: ActionRequest) -> str:
         "target_work_goal": req.target_work_goal,
         "proposed_scope_ids": sorted(req.proposed_scope_ids),
         "mutation_is_blocker": req.mutation_is_blocker,
+        # #2333: bind the entry receipt to its phase/mode selectors (facts
+        # object itself is deliberately excluded: evidence, not authorization).
+        "workspace_phase": req.workspace_phase,
+        "workspace_mode": req.workspace_mode,
+        "isolation_reason": req.isolation_reason,
     }
     blob = json.dumps(canon, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return "sha256:" + hashlib.sha256(blob.encode("utf-8")).hexdigest()[:24]
