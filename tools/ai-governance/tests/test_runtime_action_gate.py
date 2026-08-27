@@ -10,6 +10,7 @@ All gate logic is asserted over resolver-produced WorkState (never self-report).
 """
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -31,7 +32,11 @@ from agent_governance.runtime_gate import (  # noqa: E402
     ProductionShapeWorkStateResolver,
     StaticWorkStateResolver,
     WorkState,
+    _collect_max_rounds_labels,
+    _parse_body_facts,
+    _parse_coordinator_comment,
     _parse_paginated_json,
+    bootstrap_legacy_machine_state,
     evaluate_convergence,
     evaluate_create_branch,
     evaluate_create_pr,
@@ -516,6 +521,383 @@ def test_pagination_failure_fails_closed():
     assert ws.has_source_error()
     r = resolve_runtime_gate_safe(ACTION_DISPATCH_ROUND, ws)
     assert not r.ok and r.code == "GATE144"
+
+
+# ---------------------------------------------------------------------------
+# Issue #2324 PMC-UPSTREAM-HOTFIX-FINAL: legacy bootstrap H1-H4 frozen
+# semantics + final H2 body-policy fail-closed gap (Focused Acceptance Matrix)
+# ---------------------------------------------------------------------------
+def test_h1_max_rounds_only_from_strict_authority_comments():
+    # H1 (matrix #1/#2): an ordinary `Round 2/3` comment containing a
+    # `Max Rounds：5` line MUST NOT become machine authority. Only a comment
+    # that is a strict legacy Authority record (carries the canonical Authority
+    # marker) may contribute max_rounds.
+    comments = [
+        {"body": "Some agent report mentions Max Rounds: 9 in passing text."},
+        # A plain Round comment: NOT a strict Authority record -> ignored.
+        {"body": "Round 2/3\nMax Rounds：5\nStatus: active"},
+        {"body": "Random prose with Max Rounds: 7 embedded."},
+    ]
+    assert _collect_max_rounds_labels(comments) == []
+
+    # Now the same `Max Rounds：5` line inside a strict Authority record -> counted.
+    strict = [{"body": "Coordinator Record:\nMax Rounds：5\nStatus: active"}]
+    assert _collect_max_rounds_labels(strict) == [5]
+
+
+def test_h1_max_rounds_empty_without_authority():
+    # H1 (matrix #2): no strict Authority marker line -> no max_rounds candidate.
+    comments = [
+        {"body": "Max Rounds: 8 mentioned freely but never as a marker line."},
+        {"body": "no structured label here"},
+    ]
+    assert _collect_max_rounds_labels(comments) == []
+
+
+def test_h2_body_facts_deny_ambiguous_prefixes():
+    # H2 (matrix #3): ambiguous/substring labels must NOT be promoted; only
+    # canonical exact labels are allowed through.
+    body = """\
+# Work Goal: AI-X
+
+- Work Goal ID：AI-X
+- Status: active
+- Route: gov.a
+- Previous Route: gov.old
+- Validation Route: gov.valid
+- Legacy Status: deferred
+- Max Rounds：3
+- In Scope: a, b
+"""
+    facts = _parse_body_facts(body)
+    assert facts.get("work_goal_id") == "AI-X"
+    assert facts.get("status") == "active"
+    assert facts.get("route") == "gov.a"
+    assert facts.get("max_rounds") == 3
+    # Ambiguous fields must be absent (deny-by-default).
+    assert facts.get("status") == "active"  # canonical Status survives
+    assert "validation_route" not in facts
+    assert "legacy_status" not in facts
+    # `Previous Route` / `Validation Route` / `Legacy Status` do not satisfy
+    # the canonical `route`/`status` machine identity.
+    assert facts.get("route") == "gov.a"  # NOT the Previous/Validation route
+    assert facts.get("status") == "active"  # NOT the Legacy status
+
+
+def test_h2_body_facts_unknown_only_actions_absent():
+    # H2 (matrix #5, FINAL gap): a canonical body action label whose tokens are
+    # all unknown/malformed must NOT emit an empty resolved set; it stays absent
+    # so `_req_set` BLOCKs GATE147.
+    body = """\
+- Work Goal ID：AI-X
+- Status: active
+- Allowed Next: not-a-real-action, also-bogus
+- Forbidden: bogus-action
+"""
+    facts = _parse_body_facts(body)
+    assert "allowed_next_actions" not in facts, facts
+    assert "forbidden_actions" not in facts, facts
+
+
+def test_h2_body_facts_known_actions_resolved():
+    # H2 (matrix #4): canonical body `Allowed Next`/`Forbidden` with valid
+    # hyphenated KNOWN_ACTIONS -> resolved set.
+    body = """\
+- Work Goal ID：AI-X
+- Status: active
+- Allowed Next: dispatch-round, create-pr
+- Forbidden: scope-mutation
+"""
+    facts = _parse_body_facts(body)
+    assert facts.get("allowed_next_actions") == {"dispatch-round", "create-pr"}
+    assert facts.get("forbidden_actions") == {"scope-mutation"}
+
+
+def test_h2_coordinator_comment_line_local_exact_actions():
+    # H2 (matrix #4/#6): legacy Authority action policy parsed line-local and
+    # exact. A known policy resolves; an only-unknown policy stays absent.
+    good = _parse_coordinator_comment(
+        "Coordinator Record:\nAllowed Next: dispatch-round, create-pr\n"
+        "Forbidden: scope-mutation")
+    assert good.get("allowed_next_actions") == {"dispatch-round", "create-pr"}
+    assert good.get("forbidden_actions") == {"scope-mutation"}
+
+    # Only-unknown actions -> NOT promoted (absent), so bootstrap BLOCKs.
+    bad = _parse_coordinator_comment(
+        "Coordinator Record:\nAllowed Next: not-a-real-action, also-bogus")
+    assert "allowed_next_actions" not in bad, bad
+
+
+def _final_bootstrap_gh(pr_number, pr_title, pr_body, pr_state="open", pr_base="main",
+                        comments=None, issue_body=None):
+    """Build a gh_cmd stub returning a fixed Issue + canonical PR payload.
+
+    Models REAL GitHub `pulls/{pr}` facts: the PR exposes its own `number`
+    (== pr_number), NOT a synthetic `issue_number`. The canonical task relation
+    is the PR body's explicit `closes #<issue>` keyword. The Issue body carries
+    every REQUIRED canonical field so the bootstrap reaches the PR/head_sha
+    binding stage (where H3/H4 are exercised).
+    """
+    default_issue_body = (
+        "# Work Goal: HOTFIX\n\n"
+        "- Work Goal ID：HX\n"
+        "- Status: active\n"
+        "- Route: gov.a\n"
+        "- Current Round: 1\n"
+        "- Max Rounds：3\n"
+        "- DOD Identity: DOD-X\n"
+        "- Scope Identity: scope-x\n"
+        "- Allowed Next: dispatch-round, create-pr\n"
+        "- Forbidden: scope-mutation\n"
+    )
+    issue_payload = {
+        "number": 2321, "state": "open",
+        "created_at": "2026-08-20T00:00:00Z",
+        "body": issue_body if issue_body is not None else default_issue_body,
+        "comments": comments if comments is not None else [],
+    }
+    pr_payload = {
+        "number": pr_number, "state": pr_state, "title": pr_title, "body": pr_body,
+        "base": {"ref": pr_base},
+        "head": {"ref": "fix/x", "sha": "abc123"},
+    }
+
+    def _gh(cmd):
+        s = " ".join(cmd)
+        if "issues/2321/comments" in s:
+            return (0, json.dumps(issue_payload.get("comments", [])), "")
+        if "issues/2321" in s:
+            return (0, json.dumps(issue_payload), "")
+        if "pulls/2321" in s:
+            return (0, json.dumps(pr_payload), "")
+        return (0, "{}", "")
+    return _gh
+
+
+def test_h3_pr_selector_strict_authority_exact_match():
+    # H3 (matrix #8): synthetic `issue_number` is NOT used. A PR whose real
+    # number mismatches -> BLOCK.
+    gh = _final_bootstrap_gh(pr_number=9999, pr_title="fix #2321 unrelated",
+                             pr_body="see #2321")
+    res = bootstrap_legacy_machine_state(issue=2321, pr=2321, gh_cmd=gh,
+                                         git_cmd=lambda c: (0, "abc123\tref", ""))
+    assert not res.ok, res.diagnostics
+    assert res.block_code == "GATE147"
+    assert "active_pr" in res.unresolved_fields
+
+    # Real PR number == pr AND precise `closes #2321` canonical keyword -> ALLOW.
+    gh2 = _final_bootstrap_gh(pr_number=2321, pr_title="HOTFIX #2321",
+                              pr_body="closes #2321")
+    res2 = bootstrap_legacy_machine_state(issue=2321, pr=2321, gh_cmd=gh2,
+                                          git_cmd=lambda c: (0, "abc123\tref", ""))
+    assert res2.ok, res2.diagnostics
+    assert res2.candidate.active_pr == 2321
+    assert res2.candidate.head_sha == "abc123"
+
+
+def test_h3_pr_selector_word_boundary_reference():
+    # H3 (matrix #8): a PR referencing "#232" (no canonical closing keyword,
+    # word-boundary) must NOT bind issue #2321.
+    gh = _final_bootstrap_gh(pr_number=2321, pr_title="touches #232 only",
+                             pr_body="related #232")
+    res = bootstrap_legacy_machine_state(issue=2321, pr=2321, gh_cmd=gh,
+                                         git_cmd=lambda c: (0, "abc123\tref", ""))
+    assert not res.ok
+    assert res.block_code == "GATE147"
+
+
+def test_h4_no_pr_head_sha_unverified_when_ls_remote_empty():
+    # H4 (matrix #11): remote absent + local mismatch/unknown -> GATE147.
+    comments = [{"body": "Coordinator Record:\nBranch: `fix/x`\nStatus: active"}]
+    def _git(cmd):
+        if cmd and cmd[0] == "git" and "ls-remote" in cmd:
+            return (0, "", "")  # rc 0 but empty -> branch absent
+        if cmd and cmd[0] == "git" and "--abbrev-ref" in cmd:
+            return (0, "main", "")  # local workspace on a different branch
+        if cmd and cmd[0] == "git" and "rev-parse" in cmd:
+            return (0, "deadbeef", "")
+        return (0, "", "")
+    res = bootstrap_legacy_machine_state(
+        issue=2321, pr=None, git_cmd=_git,
+        gh_cmd=_final_bootstrap_gh(2321, "", "", comments=comments))
+    assert not res.ok
+    assert "head_sha" in res.unresolved_fields
+
+
+def test_h4_no_pr_remote_sha_sufficient_despite_local_mismatch():
+    # H4 (matrix #9): a valid remote `refs/heads/<branch>` SHA ALONE proves
+    # identity; a divergent local working branch must NOT reject.
+    comments = [{"body": "Coordinator Record:\nBranch: `fix/x`\nStatus: active"}]
+    def _git(cmd):
+        if cmd and cmd[0] == "git" and "ls-remote" in cmd:
+            return (0, "deadbeef\tref", "")  # remote proof available
+        if cmd and cmd[0] == "git" and "rev-parse" in cmd:
+            return (0, "some-other-branch", "")  # local diverges (ignored)
+        return (0, "", "")
+    res = bootstrap_legacy_machine_state(
+        issue=2321, pr=None, git_cmd=_git,
+        gh_cmd=_final_bootstrap_gh(2321, "", "", comments=comments))
+    assert res.ok, res.diagnostics
+    assert res.candidate.head_sha == "deadbeef"
+
+
+def test_h4_no_pr_local_fallback_pass_when_remote_missing():
+    # H4 (matrix #10): remote branch absent, but the local workspace sits
+    # exactly on the declared authority branch with a valid HEAD SHA -> PASS
+    # (local fallback proof).
+    comments = [{"body": "Coordinator Record:\nBranch: `fix/x`\nStatus: active"}]
+    def _git(cmd):
+        if cmd and cmd[0] == "git" and "ls-remote" in cmd:
+            return (0, "", "")  # remote branch missing
+        if cmd and cmd[0] == "git" and "--abbrev-ref" in cmd:
+            return (0, "fix/x", "")  # local workspace on the exact authority branch
+        if cmd and cmd[0] == "git" and "rev-parse" in cmd:
+            return (0, "localabc123", "")  # git rev-parse HEAD -> valid SHA
+        return (0, "", "")
+    res = bootstrap_legacy_machine_state(
+        issue=2321, pr=None, git_cmd=_git,
+        gh_cmd=_final_bootstrap_gh(2321, "", "", comments=comments))
+    assert res.ok, res.diagnostics
+    assert res.candidate.head_sha == "localabc123"
+
+
+def test_final_body_unknown_only_actions_bootstrap_block():
+    # H2 (matrix #5, FINAL gap end-to-end): a canonical Issue body whose action
+    # labels resolve to only-unknown tokens must fail-closed at the bootstrap
+    # level (GATE147) instead of silently accepting a permissive empty set.
+    issue_body = (
+        "# Work Goal: HOTFIX\n\n"
+        "- Work Goal ID：HX\n"
+        "- Status: active\n"
+        "- Route: gov.a\n"
+        "- Current Round: 1\n"
+        "- Max Rounds：3\n"
+        "- DOD Identity: DOD-X\n"
+        "- Scope Identity: scope-x\n"
+        "- Allowed Next: not-a-real-action, also-bogus\n"
+        "- Forbidden: bogus-action\n"
+    )
+    gh = _final_bootstrap_gh(2321, "HOTFIX", "closes #2321",
+                             issue_body=issue_body)
+    res = bootstrap_legacy_machine_state(issue=2321, pr=2321, gh_cmd=gh,
+                                         git_cmd=lambda c: (0, "abc123\tref", ""))
+    assert not res.ok
+    assert res.block_code == "GATE147"
+    assert "allowed_actions" in res.unresolved_fields
+
+
+def test_final_pagination_regression_remains_pass():
+    # Matrix #12: directly affected pagination regression remains PASS — the
+    # bootstrap uses standard `--paginate` aggregation, never `--slurp`.
+    import agent_governance.runtime_gate as rt
+    captured = []
+
+    def _gh(cmd):
+        captured.append(cmd)
+        s = " ".join(cmd)
+        if "issues/2321/comments" in s:
+            return (0, "[]", "")
+        # Issue payload with full canonical fields (hyphenated actions).
+        issue_body = (
+            "# Work Goal: HOTFIX\n\n"
+            "- Work Goal ID：HX\n"
+            "- Status: active\n"
+            "- Route: gov.a\n"
+            "- Current Round: 1\n"
+            "- Max Rounds：3\n"
+            "- DOD Identity: DOD-X\n"
+            "- Scope Identity: scope-x\n"
+            "- Allowed Next: dispatch-round, create-pr\n"
+            "- Forbidden: scope-mutation\n"
+        )
+        issue_payload = {
+            "number": 2321, "state": "open",
+            "created_at": "2026-08-20T00:00:00Z",
+            "body": issue_body,
+        }
+        if "issues/2321" in s and "comments" not in s:
+            return (0, json.dumps(issue_payload), "")
+        return (0, "{}", "")
+    res = bootstrap_legacy_machine_state(issue=2321, pr=None, gh_cmd=_gh,
+                                         git_cmd=lambda c: (0, "abc123\tref", ""))
+    # --paginate used, --slurp absent.
+    assert any("--paginate" in c for c in captured)
+    assert not any("--slurp" in c for c in captured)
+    assert rt._MAX_ROUNDS_MARKER == "Max Rounds："
+
+
+# ---------------------------------------------------------------------------
+# Issue #2324 Round 2/2 (Review 5037536602): strict legacy Authority comment
+# machine fields MUST be line-local/exact. Forbidden adjacent labels
+# (`Previous Route`, `Validation Route`, `Legacy Status`,
+# `Candidate|Proposed Branch|PR|Route|Status`) must NOT populate canonical
+# machine fields via substring scanning.
+# ---------------------------------------------------------------------------
+def test_coordinator_forbidden_labels_do_not_populate_canonical_fields():
+    # An unanchored substring parser would read `Legacy Status: deferred` as the
+    # canonical `status`, and `Previous Route`/`Validation Route` as the
+    # canonical `route`. Line-local exact parsing must reject all of them.
+    body = (
+        "Coordinator Record:\n"
+        "Status: active\n"
+        "Route: gov.a\n"
+        "Legacy Status: deferred\n"
+        "Previous Route: gov.old\n"
+        "Validation Route: gov.valid\n"
+        "Candidate Route: gov.candidate\n"
+    )
+    facts = _parse_coordinator_comment(body)
+    assert facts.get("status") == "active", facts       # NOT `deferred`
+    assert facts.get("route") == "gov.a", facts          # NOT gov.old/gov.valid
+
+
+def test_coordinator_forbidden_branch_pr_status_labels_ignored():
+    # `Candidate|Proposed Branch/PR/Status` and bare `Previous PR` must not be
+    # promoted. Only the canonical `Branch:`/`PR:`/`Status:` lines contribute.
+    body = (
+        "Coordinator Record:\n"
+        "Status: blocked\n"
+        "Branch: fix/x\n"
+        "PR: #2296\n"
+        "Proposed Branch: feature/new\n"
+        "Candidate PR: #3000\n"
+        "Previous Status: active\n"
+    )
+    facts = _parse_coordinator_comment(body)
+    assert facts.get("status") == "blocked", facts
+    assert facts.get("active_branch") == "fix/x", facts
+    assert facts.get("active_pr") == 2296, facts
+    assert facts.get("status") != "active"   # Previous Status not promoted
+
+
+def test_coordinator_scope_identity_exact_and_no_previous_leak():
+    # `Scope Identity` is promoted only from the canonical exact label; a
+    # `Previous Scope Identity` line must not be promoted.
+    body = (
+        "Coordinator Record:\n"
+        "Scope Identity: scope-x\n"
+        "Previous Scope Identity: scope-old\n"
+    )
+    facts = _parse_coordinator_comment(body)
+    assert facts.get("scope_identity") == "scope-x", facts
+    assert facts.get("scope_identity") != "scope-old"
+
+
+def test_coordinator_marker_comment_cannot_manufacture_fields_from_prose():
+    # A strict Authority comment must not infer machine fields from prose/adjacent
+    # mentions that do not match the exact canonical `Label: value` shape.
+    body = (
+        "Coordinator Record:\n"
+        "the status may be active after review\n"
+        "route candidate gov.valid mentioned inline\n"
+        "branch: fix/x and pr #9 in one sentence\n"
+    )
+    facts = _parse_coordinator_comment(body)
+    # Inline prose lines have no exact canonical label; none promoted.
+    assert "status" not in facts, facts
+    assert "route" not in facts, facts
+    assert "active_branch" not in facts, facts
+    assert "active_pr" not in facts, facts
 
 
 if __name__ == "__main__":
