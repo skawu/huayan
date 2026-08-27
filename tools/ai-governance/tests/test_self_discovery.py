@@ -841,8 +841,10 @@ class Hotfix2322SemanticsTest(unittest.TestCase):
 
     S1: convergence/issue comments authorize correction ONLY as canonical
         Coordinator/Owner/Convergence authority records -- not ordinary prose.
-    S2: an ambiguous COMMENTED review (NEUTRAL) must NOT erase an earlier
-        BLOCKING marker (tri-state review authority).
+    S2: tri-state review authority: a later explicit CLEAR (APPROVED /
+        NO-BLOCKING / Ready) on the same reviewed_head SUPERSEDES an earlier
+        BLOCKING marker; an ambiguous COMMENTED (NEUTRAL) never erases a
+        blocker.
     S3: the production machine-state head_sha binds the active PR's head.sha,
         not remote actual_main.
     """
@@ -892,15 +894,53 @@ class Hotfix2322SemanticsTest(unittest.TestCase):
     # ---- S2: tri-state review authority ----
     def test_s2_blocker_then_ambiguous_commented_keeps_blocking(self):
         # BLOCKER (CHANGES_REQUESTED) on head, then an ambiguous COMMENTED review
-        # (NEUTRAL) must NOT clear the blocker -> correction authority remains.
+        # (NEUTRAL) must NOT clear the blocker -> correction authority remains
+        # (correction-resume).  NEUTRAL is non-superseding (#2322 matrix #4).
         reviews = [{"state": "CHANGES_REQUESTED", "commit_id": self.SHA,
                     "body": "NOT READY: blocker"},
                    {"state": "COMMENTED", "commit_id": self.SHA,
                     "body": "minor nit, no conclusion"}]
-        self.assertTrue(
-            sd.has_effective_correction_authority(
-                reviews, [], work_goal_id=self.GOAL, issue_number=self.ISSUE,
-                canonical_branch=self.BRANCH, reviewed_head=self.SHA))
+        authority = sd.has_effective_correction_authority(
+            reviews, [], work_goal_id=self.GOAL, issue_number=self.ISSUE,
+            canonical_branch=self.BRANCH, reviewed_head=self.SHA)
+        self.assertTrue(authority)
+        self.assertEqual(
+            sd.evaluate_execution_mode(has_open_pr=True, own_active_claim=True,
+                                       has_effective_correction_authority=authority),
+            "correction-resume")
+
+    def test_s2_blocker_then_later_approval_supersedes(self):
+        # production-shaped: same-head BLOCKER, then a LATER explicit APPROVED
+        # (CLEAR) SUPERSEDES it -> blocker cleared -> waiting-independent-review.
+        reviews = [{"state": "CHANGES_REQUESTED", "commit_id": self.SHA,
+                    "body": "NOT READY: blocker"},
+                   {"state": "APPROVED", "commit_id": self.SHA,
+                    "body": "all resolved, approving"}]
+        authority = sd.has_effective_correction_authority(
+            reviews, [], work_goal_id=self.GOAL, issue_number=self.ISSUE,
+            canonical_branch=self.BRANCH, reviewed_head=self.SHA)
+        self.assertFalse(authority)
+        self.assertEqual(
+            sd.evaluate_execution_mode(has_open_pr=True, own_active_claim=True,
+                                       has_effective_correction_authority=authority),
+            "waiting-independent-review")
+
+    def test_s2_blocker_then_later_no_blocking_supersedes(self):
+        # production-shaped: same-head BLOCKER, then a LATER explicit
+        # NO-BLOCKING-FINDINGS / Ready (CLEAR) SUPERSEDES it -> cleared ->
+        # waiting-independent-review (#2322 frozen matrix #4).
+        reviews = [{"state": "CHANGES_REQUESTED", "commit_id": self.SHA,
+                    "body": "NOT READY: blocker"},
+                   {"state": "COMMENTED", "commit_id": self.SHA,
+                    "body": "NO-BLOCKING-FINDINGS; ready for owner."}]
+        authority = sd.has_effective_correction_authority(
+            reviews, [], work_goal_id=self.GOAL, issue_number=self.ISSUE,
+            canonical_branch=self.BRANCH, reviewed_head=self.SHA)
+        self.assertFalse(authority)
+        self.assertEqual(
+            sd.evaluate_execution_mode(has_open_pr=True, own_active_claim=True,
+                                       has_effective_correction_authority=authority),
+            "waiting-independent-review")
 
     def test_s2_ambiguous_commented_only_is_neutral_no_authority(self):
         # Only an ambiguous COMMENTED review (NEUTRAL) -> no blocker, no authority.

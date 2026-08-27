@@ -839,8 +839,12 @@ def has_effective_correction_authority(open_pr_reviews, convergence_comments,
     body).  ``convergence_comments`` is a list of comment dicts.
     """
     # #2322 H-S2: tri-state accumulation over reviews bound to the exact head.
+    # Reviews are consumed oldest->newest, so the LAST explicit decision wins:
     #   * BLOCKING review  -> correction authority established (return True).
-    #   * CLEAR review     -> explicit no-blocking on current head (return False).
+    #   * CLEAR review     -> explicit no-blocking on current head (return False);
+    #                         a LATER CLEAR (APPROVED / NO-BLOCKING / Ready)
+    #                         SUPERSEDES an earlier BLOCKING on the same head
+    #                         (#2322 frozen matrix #4).
     #   * NEUTRAL review   -> MUST NOT overwrite an existing BLOCKING marker
     #                         (the #2321 fail-open regression: ambiguous prose
     #                         must never clear a real blocker).
@@ -851,8 +855,7 @@ def has_effective_correction_authority(open_pr_reviews, convergence_comments,
             if st == _REVIEW_BLOCKING:
                 head_blocking = True
             elif st == _REVIEW_CLEAR:
-                if head_blocking is not True:
-                    head_blocking = False
+                head_blocking = False
             # NEUTRAL: leave head_blocking unchanged.
     if head_blocking is True:
         return True
