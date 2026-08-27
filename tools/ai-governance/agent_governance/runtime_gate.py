@@ -367,6 +367,42 @@ def _strip_label(line: str) -> str | None:
     return (label, value)
 
 
+# #2321 H2 (post-merge correction): body-fact extraction MUST be strict and
+# deny-by-default. A field is promoted to machine-state ONLY when its label
+# exactly matches a canonical name. Ambiguous/substring labels (e.g.
+# `Previous Route:`, `Validation Route:`, `Legacy Status:`, `Previous Status:`)
+# MUST NOT be promoted. This blocklist guards the exact-match allowlist below.
+_BODY_FACT_BLOCKLIST_PREFIXES = (
+    "previous ",
+    "validation ",
+    "legacy ",
+    "next ",
+    "proposed ",
+    "candidate ",
+    "suggested ",
+)
+# Canonical exact-match labels that may be promoted (after blocklist guard).
+_BODY_FACT_ALLOWLIST = {
+    "work goal id",
+    "status",
+    "max rounds",
+    "max round",
+    "current round",
+    "round",
+    "in scope",
+    "dod identity",
+    "dod",
+    "scope identity",
+    "route",
+    "route id",
+    "allowed next",
+    "allowed actions",
+    "forbidden",
+    "convergence decision",
+    "convergence",
+}
+
+
 def _parse_body_facts(body: str) -> dict[str, Any]:
     """Parse canonical Work Goal fields from an Issue/PR body (F1 real shape).
 
@@ -374,8 +410,12 @@ def _parse_body_facts(body: str) -> dict[str, Any]:
       * bullet ``- Label：value`` lines (with full/half-width colons), AND
       * section headers ``## In Scope`` / ``## Definition of Done`` whose body
         lines carry the value (comma list, or ``DOD-xxx: ...``).
-    Conservative: unrecognized lines are ignored; missing keys stay absent ->
-    fail closed.
+
+    #2321 H2: deny-by-default. A label is promoted ONLY when it exactly matches
+    a canonical field name AND is NOT a blocked prefix (e.g. `Previous Route:`,
+    `Validation Route:`, `Legacy Status:`). Substring matches are rejected so
+    prose/adjacent fields cannot leak into machine-state. Missing keys stay
+    absent -> fail closed.
     """
     out: dict[str, Any] = {}
     section: str | None = None
@@ -407,47 +447,50 @@ def _parse_body_facts(body: str) -> dict[str, Any]:
         label, value = parsed
         if not value:
             continue
-        if "work goal id" in label:
+        # #2321 H2: deny-by-default guard. Block ambiguous/substring labels.
+        if label not in _BODY_FACT_ALLOWLIST or label.startswith(_BODY_FACT_BLOCKLIST_PREFIXES):
+            continue
+        if label == "work goal id":
             out["work_goal_id"] = value
-        elif "status" in label:
+        elif label == "status":
             # only accept a canonical status value (markdown emphasis stripped).
             m = re.fullmatch(_KNOWN_STATUS, value)
             if m:
                 out["status"] = m.group(1)
-        elif "max rounds" in label or "max round" in label:
+        elif label in ("max rounds", "max round"):
             m = re.search(r"\d+", value)
             if m:
                 out["max_rounds"] = int(m.group(0))
-        elif "round" == label or label == "current round":
+        elif label in ("round", "current round"):
             m = re.search(r"\d+", value)
             if m:
                 out["current_round"] = int(m.group(0))
-        elif "in scope" in label:
+        elif label == "in scope":
             ids = [p.strip() for p in value.split(",") if p.strip()]
             out["in_scope_ids"] = set(ids)
-        elif "dod identity" in label or "dod" == label:
+        elif label in ("dod identity", "dod"):
             out["dod_identity"] = value
-        elif "scope identity" in label:
+        elif label == "scope identity":
             # AI-L4-LEGACY-BOOTSTRAP-01 (#2318): an explicit, stable scope
             # identity is a machine field; prose `In Scope` must NOT be promoted.
             if value:
                 out["scope_identity"] = value
-        elif "route" in label and "candidate" not in label:
+        elif label in ("route", "route id"):
             # AI-L4-LEGACY-BOOTSTRAP-01 (#2318): canonical route (strip
-            # backticks). A `Candidate Route ID` is a proposal, NOT a frozen
-            # canonical route, and must never be promoted to machine authority.
+            # backticks). Candidate/proposed routes are rejected by the blocklist
+            # guard above and never promoted to machine authority.
             m = re.search(r"[A-Za-z][\w.-]*", value)
             if m:
                 out["route"] = m.group(0)
-        elif "allowed next" in label or "allowed actions" in label:
+        elif label in ("allowed next", "allowed actions"):
             out["allowed_next_actions"] = {
                 a.strip() for a in value.split(",") if a.strip() in KNOWN_ACTIONS
             }
-        elif "forbidden" in label:
+        elif label == "forbidden":
             out["forbidden_actions"] = {
                 a.strip() for a in value.split(",") if a.strip() in KNOWN_ACTIONS
             }
-        elif "convergence decision" in label or "convergence" in label:
+        elif label in ("convergence decision", "convergence"):
             if "evidence:" in value:
                 decision, _, evidence = value.partition("evidence:")
                 out["convergence"] = ConvergenceState(
@@ -1697,7 +1740,16 @@ def _collect_legacy_authority(comments: Sequence[Any]) -> tuple[dict[str, Any], 
     """
     merged: dict[str, Any] = {}
     for c in comments or ():
-        body = c.get("body", "") if isinstance(c, dict) else ""
+        # Accept either a GitHub comment dict ({"body": ...}) or a bare string
+        # body. The bootstrap passes the parsed string list; callers with raw
+        # payloads pass dicts. Both must resolve (see #2321 H4: no-PR authority
+        # binding must be reachable).
+        if isinstance(c, dict):
+            body = c.get("body", "")
+        elif isinstance(c, str):
+            body = c
+        else:
+            body = ""
         if not isinstance(body, str) or not _LEGACY_AUTHORITY_MARKER_RE.search(body):
             continue
         facts = _parse_coordinator_comment(body)
@@ -1717,28 +1769,43 @@ def _collect_legacy_authority(comments: Sequence[Any]) -> tuple[dict[str, Any], 
 # (e.g. #2291 comment 5421111596 records "Max Rounds: 5"). It MUST be
 # mechanically recoverable even when the carrier comment is an Execution
 # Evidence / Coordinator Status write that does NOT carry the strict legacy
-# Authority marker. We therefore harvest `Max Rounds:`/`Max Round:` labels from
-# *every* GitHub comment as a latest-effective candidate pool. This is NOT a
-# free-text inference: it only reads an explicit label, and conflicts across
-# comments still BLOCK via `_req` (fail-closed). `current_round` / `work_goal_id`
-# / `dod_identity` remain marker/body-bound and are NEVER inferred from labels.
-_MAX_ROUNDS_LABEL_RE = re.compile(
-    r"[Mm]ax\s+[Rr]ounds?\s*\**\s*[:：]?\s*\**\s*(\d+)")
+# Authority marker.
+#
+# #2321 H1 (post-merge correction): the label MUST be read ONLY from marker
+# lines (a line beginning with the `Max Rounds：` marker). Non-marker free
+# comments MUST NOT be able to set machine-state `max_rounds`. The previous
+# implementation scanned the entire body of *every* comment with a loose regex
+# (no marker requirement), letting a stray "Max Rounds: 9" inside any free
+# comment influence `max_rounds`. We now require the marker prefix and constrain
+# the scan to marker lines only. `current_round` / `work_goal_id` / `dod_identity`
+# remain marker/body-bound and are NEVER inferred from labels. Conflicts across
+# marker lines still BLOCK via `_req` (fail-closed).
+_MAX_ROUNDS_MARKER = "Max Rounds："
+_MAX_ROUNDS_LABEL_RE = re.compile(r"\*{0,2}(\d+)\*{0,2}\s*$")
 
 
 def _collect_max_rounds_labels(comments: Sequence[Any]) -> list[int]:
-    """Harvest explicit `Max Rounds:` label values from ALL GitHub comments.
+    """Harvest explicit `Max Rounds:` label values from MARKER lines only.
 
-    Latest-effective by nature: every distinct value becomes a candidate that
-    `_req` reconciles (conflict => GATE147). No free-text guessing.
+    A candidate is counted ONLY when a line in a comment begins with the
+    `Max Rounds：` marker (fixes #2321 H1). Non-marker free comments are ignored
+    so they cannot influence machine-state. Latest-effective by nature: every
+    distinct value becomes a candidate that `_req` reconciles (conflict =>
+    GATE147). No free-text guessing.
     """
     out: list[int] = []
     for c in comments or ():
         body = c.get("body", "") if isinstance(c, dict) else ""
         if not isinstance(body, str):
             continue
-        for m in _MAX_ROUNDS_LABEL_RE.finditer(body):
-            out.append(int(m.group(1)))
+        for line in body.splitlines():
+            stripped = line.strip()
+            if not stripped.startswith(_MAX_ROUNDS_MARKER):
+                continue
+            m = _MAX_ROUNDS_LABEL_RE.search(stripped)
+            if m:
+                out.append(int(m.group(1)))
+            break
     return out
 
 
@@ -1858,7 +1925,12 @@ def bootstrap_legacy_machine_state(
     # resolve to a SINGLE distinct value across all Authority sources; a
     # conflict or a missing value BLOCKs (GATE147).
     body_facts = _parse_body_facts(issue_body or "")
-    coord, conflicts = _collect_legacy_authority(cdata if isinstance(cdata, list) else [])
+    # #2321 H4: canonical Authority MUST be harvested from the *parsed comment
+    # bodies* (string list), not the raw GitHub payload (dict list). Passing the
+    # raw dict list made `_collect_legacy_authority` skip every comment, so the
+    # no-PR active_branch could never resolve and the head_sha verification below
+    # was dead code.
+    coord, conflicts = _collect_legacy_authority(comments)
     unresolved: list[str] = []
 
     def _req(label: str, values: list[Any]) -> Any:
@@ -1977,11 +2049,22 @@ def bootstrap_legacy_machine_state(
         pbase_ref = pbase.get("ref")
         ptitle = pdata.get("title") or ""
         pbody = pdata.get("body") or ""
+        # #2321 H3 (post-merge correction): the canonical-binding check MUST be a
+        # STRICT Authority exact match, not a loose substring scan that lets an
+        # unrelated PR referencing `#<issue>` in passing bind machine-state.
+        #   (a) the PR's authoritative `issue_number` must EXACTLY equal `issue`;
+        #   (b) the PR must explicitly reference `#<issue>` with a word boundary
+        #       (so `#231` cannot match `#2318`); and
+        #   (c) the PR MUST be OPEN with a readable base.
+        # All three must hold; any mismatch BLOCKS (fail-closed).
+        pr_issue_number = pdata.get("issue_number")
+        _issue_ref_re = re.compile(rf"(?<![\w#])#{issue}(?![\w])")
+        _refs_issue = bool(_issue_ref_re.search(ptitle) or _issue_ref_re.search(pbody))
         canonical_ok = (
             isinstance(pstate, str) and pstate.lower() == "open"
             and isinstance(pbase_ref, str) and bool(pbase_ref)
-            and (f"#{issue}" in ptitle or f"#{issue}" in pbody
-                 or str(pdata.get("issue_number")) == str(issue))
+            and str(pr_issue_number) == str(issue)
+            and _refs_issue
         )
         if not canonical_ok:
             return LegacyBootstrapResult(
@@ -2018,10 +2101,28 @@ def bootstrap_legacy_machine_state(
             unresolved.append("active_branch")
         else:
             active_branch = authority_branch
+            # #2321 H4 (post-merge correction): a no-PR candidate MUST NOT silently
+            # accept an unverifiable remote head. `git ls-remote` returning a
+            # non-zero rc OR an empty result (no such branch on origin) leaves
+            # `head_sha` unresolved -> fail-closed. We also cross-check the local
+            # working branch so a stale/divergent workspace cannot masquerade as
+            # the canonical source.
             rc, gout, _err = git(
                 ["git", "ls-remote", "origin", f"refs/heads/{active_branch}"])
             if rc == 0 and gout.strip():
                 head_sha = gout.split()[0]
+            else:
+                # rc != 0 or empty output: remote branch missing/unreadable.
+                unresolved.append("head_sha")
+            # Verify the local workspace actually sits on the authority branch.
+            _lrc, _lout, _lerr = git(["git", "rev-parse", "--abbrev-ref", "HEAD"])
+            local_branch = _lout.strip() if _lrc == 0 else ""
+            if local_branch and local_branch != active_branch:
+                # Local HEAD diverges from the declared canonical branch. The
+                # bootstrap would otherwise run on the wrong workspace, so the
+                # candidate is rejected (head_sha unverified) and the Agent must
+                # check out the canonical branch first (fail-closed).
+                unresolved.append("head_sha")
 
     if unresolved:
         return LegacyBootstrapResult(
