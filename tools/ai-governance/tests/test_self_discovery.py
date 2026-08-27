@@ -406,6 +406,64 @@ class ConfirmWinnerTest(unittest.TestCase):
             sd.confirm_winner("o", "r", 2285, claim)
 
 
+class ClaimFailureTypingTest(unittest.TestCase):
+    """#2305 F3: lost-race and base-fact/transport failures are TYPED.
+
+    Only a DETERMINISTIC arbitration loss (``LostArbitrationError``) may let a
+    loser ``continue next Ready``; remote-main moved / read-back / transport
+    failures remain generic ``SelfDiscoveryError`` (fail-closed; never continue
+    a stale Ready snapshot)."""
+
+    def _claim(self, sha, agent_id="agent-aaa"):
+        return sd.prepare_claim("EP-1", sha, agent_id=agent_id)
+
+    def _comment_body(self, claim):
+        return json.dumps({"huayan_claim": claim})
+
+    def setUp(self):
+        # Restore transport mocks to avoid cross-test pollution.
+        self._saved = (sd.gh_json, sd.fetch_remote_main_sha)
+
+    def tearDown(self):
+        sd.gh_json, sd.fetch_remote_main_sha = self._saved
+
+    def test_remote_main_moved_is_not_lost_arbitration(self):
+        # remote-main moved between claim write and reread -> generic
+        # SelfDiscoveryError (NOT a recoverable LostArbitrationError).
+        claim = self._claim("8a0f0b3c0a3cffd710b449e3a77f26ca539cd61c")
+        sd.gh_json = lambda p: [{"body": self._comment_body(claim)}]
+        sd.fetch_remote_main_sha = lambda o, r: "f" * 40
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd.confirm_winner("o", "r", 2285, claim)
+
+    def test_roundtrip_transport_failure_is_not_lost_arbitration(self):
+        # GitHub read-back/transport failure (claim not found) -> generic
+        # SelfDiscoveryError, never a recoverable LostArbitrationError.
+        claim = self._claim("8a0f0b3c0a3cffd710b449e3a77f26ca539cd61c")
+        sd.gh_json = lambda p: [{"body": "unrelated comment"}]
+        sd.fetch_remote_main_sha = lambda o, r: claim["remote_main_sha"]
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd.confirm_winner("o", "r", 2285, claim)
+
+    def test_deterministic_arbitration_loss_is_lost_arbitration(self):
+        # Another agent's EARLIER claim wins -> LostArbitrationError (the only
+        # recoverable failure the loser may continue from).  The earlier claim is
+        # kept ACTIVE (lease in the future) but claimed_at is strictly earlier.
+        import copy
+        mine = self._claim("8a0f0b3c0a3cffd710b449e3a77f26ca539cd61c")
+        earlier = sd.prepare_claim("EP-1", "8a0f0b3c0a3cffd710b449e3a77f26ca539cd61c",
+                                   agent_id="agent-bbb", lease_hours=2)
+        now = datetime.now(timezone.utc)
+        earlier_early = copy.deepcopy(earlier)
+        earlier_early["claimed_at"] = (now - timedelta(hours=1)).isoformat()
+        earlier_early["lease_until"] = (now + timedelta(hours=1)).isoformat()
+        sd.gh_json = lambda p: [{"body": self._comment_body(mine)},
+                                {"body": self._comment_body(earlier_early)}]
+        sd.fetch_remote_main_sha = lambda o, r: mine["remote_main_sha"]
+        with self.assertRaises(sd.LostArbitrationError):
+            sd.confirm_winner("o", "r", 2285, mine)
+
+
 class AgentInstanceIdentityTest(unittest.TestCase):
     """#2305 C2.1 (Owner Amendment 5423770142): Agent-instance identity.
 
@@ -419,16 +477,33 @@ class AgentInstanceIdentityTest(unittest.TestCase):
             sd.resolve_agent_instance_id(env={"HUAYAN_AGENT_ID": "my-host-7"}),
             "my-host-7")
 
-    def test_missing_env_derives_deterministic_instance_id(self):
-        # No explicit override -> deterministic, non-persisted hash of host+repo.
-        a = sd.resolve_agent_instance_id(
-            env={}, host="box-a", repo_path="f:/ws/huayan")
-        b = sd.resolve_agent_instance_id(
-            env={}, host="box-a", repo_path="f:/ws/huayan")
-        self.assertEqual(a, b)                      # stable across calls
-        self.assertTrue(a.startswith("agent-"))     # not a role-only profile
+    def test_missing_env_fail_closed_no_shared_fallback(self):
+        # F1 oracle: same-host + same-repo two agents WITHOUT explicit instance
+        # IDs must BOTH fail closed (never enter Claim with the same fallback
+        # identity).  host+repo is diagnostic only, never a concurrency-lock id.
+        for env in ({}, None, {"HUAYAN_AGENT_ID": "   "}):
+            with self.assertRaises(sd.SelfDiscoveryError):
+                sd.resolve_agent_instance_id(env=env)
+
+    def test_distinct_explicit_ids_split(self):
+        # F1 oracle: configuring different explicit IDs lets same-host+same-repo
+        # agents correctly split (distinguishable instances).
+        a = sd.resolve_agent_instance_id(env={"HUAYAN_AGENT_ID": "agent-A"})
+        b = sd.resolve_agent_instance_id(env={"HUAYAN_AGENT_ID": "agent-B"})
+        self.assertNotEqual(a, b)
+        self.assertEqual(a, "agent-A")
+        self.assertEqual(b, "agent-B")
+
+    def test_diagnostic_origin_not_a_claim_identity(self):
+        # F1: host+repo is surfaced only as diagnostic info, never an identity.
+        origin = sd.diagnostic_origin(host="box-a", repo_path="f:/ws/huayan")
+        self.assertIn("host=", origin)
+        self.assertIn("repo=", origin)
+        # Two distinct hosts produce distinct diagnostic origin, but neither is a
+        # claim identity (resolve_agent_instance_id never uses host/repo).
         self.assertNotEqual(
-            a, sd.resolve_agent_instance_id(env={}, host="box-b", repo_path="f:/ws/huayan"))
+            sd.diagnostic_origin(host="box-a", repo_path="f:/ws/huayan"),
+            sd.diagnostic_origin(host="box-b", repo_path="f:/ws/huayan"))
 
     def test_role_only_profile_fail_closed(self):
         # A role-only executor profile must never become an instance identity.
@@ -454,30 +529,57 @@ class ClaimOccupancyTest(unittest.TestCase):
                                 lease_hours=lease_hours)
 
     def test_no_claims_free(self):
-        self.assertEqual(sd.claim_occupancy([], "agent-aaa"), "free")
+        self.assertEqual(sd.claim_occupancy([], "agent-aaa", "EP-1"), "free")
 
     def test_own_active_claim_resume(self):
         c = self._claim("agent-aaa")
         # The winner is the current agent -> own (RESUME, no second claim).
-        self.assertEqual(sd.claim_occupancy([c], "agent-aaa"), "own")
+        self.assertEqual(sd.claim_occupancy([c], "agent-aaa", "EP-1"), "own")
 
     def test_other_active_claim_skip(self):
         c = self._claim("agent-bbb")
         # Active winner belongs to another instance -> claimed-by-other.
-        self.assertEqual(sd.claim_occupancy([c], "agent-aaa"), "other")
+        self.assertEqual(sd.claim_occupancy([c], "agent-aaa", "EP-1"), "other")
 
     def test_expired_lease_reclaimable(self):
         # A normally-leased claim that has since EXPIRED becomes reclaimable by
         # a new executor (Owner Amendment C2.2: lease expiry -> reclaimable).
         c = sd.prepare_claim("EP-1", self.SHA, agent_id="agent-bbb", lease_hours=2)
         now = datetime.now(timezone.utc) + timedelta(hours=3)
-        self.assertEqual(sd.claim_occupancy([c], "agent-aaa", now=now),
+        self.assertEqual(sd.claim_occupancy([c], "agent-aaa", "EP-1", now=now),
                          "reclaimable")
 
     def test_malformed_claim_not_a_lock(self):
         # A malformed claim comment is never a valid lock -> free.
         bad = {"agent_id": "agent-bbb"}  # missing required fields
-        self.assertEqual(sd.claim_occupancy([bad], "agent-aaa"), "free")
+        self.assertEqual(sd.claim_occupancy([bad], "agent-aaa", "EP-1"), "free")
+
+    def test_foreign_package_claim_does_not_erase_active_lock(self):
+        # F2 oracle: the expected package's legitimate active lock + a
+        # foreign-package legitimate claim coexist -> the active lock STILL
+        # holds (never returns free just because a foreign claim is present).
+        own_active = self._claim("agent-aaa", package_id="EP-1")  # expected pkg
+        foreign = self._claim("agent-zzz", package_id="EP-OTHER")  # foreign pkg
+        self.assertEqual(sd.claim_occupancy([foreign, own_active], "agent-aaa",
+                                            "EP-1"),
+                         "own")
+
+    def test_expected_package_lock_facts_unreliable_fail_closed(self):
+        # F2: if the expected package has claim comments but its lock facts
+        # cannot be reliably determined, it must NOT return free.
+        claim = {"huayan_claim": {
+            "schema_version": 1, "claim_id": "c1", "agent_id": "agent-bbb",
+            "package_id": "EP-1", "claimed_at": "not-a-time",
+            "lease_until": "also-not-a-time",
+            "remote_main_sha": self.SHA, "round": 1}}
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd.claim_occupancy([claim], "agent-aaa", "EP-1")
+
+    def test_foreign_only_claims_yield_free(self):
+        # Foreign-package claims alone never lock the expected package.
+        foreign = self._claim("agent-zzz", package_id="EP-OTHER")
+        self.assertEqual(sd.claim_occupancy([foreign], "agent-aaa", "EP-1"),
+                         "free")
 
     def test_two_ready_two_agents_select_distinct(self):
         # #2305 C2 acceptance: Agent-B skips Ready-1 (claimed by Agent-A) and
@@ -492,12 +594,12 @@ class ClaimOccupancyTest(unittest.TestCase):
         # Replay the occupancy loop from main() for Agent-B.
         for cand in ec.resolve([ready1, ready2], sample_registry())["candidates"]:
             if cand["issue"] == 1:
-                status = sd.claim_occupancy([claimed_by_a], "agent-bbb")
+                status = sd.claim_occupancy([claimed_by_a], "agent-bbb", "EP-1")
                 if status == "other":
                     seen.append(("skip", cand["issue"]))
                     continue
             if cand["issue"] == 2:
-                status = sd.claim_occupancy([], "agent-bbb")
+                status = sd.claim_occupancy([], "agent-bbb", "EP-2")
                 self.assertEqual(status, "free")
                 seen.append(("claim", cand["issue"]))
                 break
@@ -505,36 +607,79 @@ class ClaimOccupancyTest(unittest.TestCase):
 
 
 class CorrectionResumeTest(unittest.TestCase):
-    """#2305 C3 (Final Review): correction-required existing PR -> resume same
-    branch/PR (never stop at "waiting-independent-review", never a second claim
-    / branch / PR)."""
+    """#2305 F4 (Final Review 5036102915): correction-resume consumes a canonical
+    correction authority.  Claim ownership is NOT a correction signal; the mode
+    is decided by open-PR + effective Coordinator/Review/Convergence/Owner state."""
 
-    def test_own_active_claim_resumes_same_branch(self):
-        # An own active claim on a correction-required package resumes the SAME
-        # canonical branch, it does not create a second claim / branch / PR.
-        cand = make_issue(5, make_block(state="ready", priority="P1",
-                                        package_id="EP-5"))
-        own = sd.prepare_claim("EP-5", "8a0f0b3c0a3cffd710b449e3a77f26ca539cd61c",
-                               agent_id="agent-aaa")
-        status = sd.claim_occupancy([own], "agent-aaa")
-        self.assertEqual(status, "own")  # RESUME
-        # The canonical branch identity is stable and reused, not re-derived.
+    SHA = "8a0f0b3c0a3cffd710b449e3a77f26ca539cd61c"
+
+    def test_fresh_ready_no_pr_is_normal(self):
+        # fresh Ready + no PR -> normal execution.
+        self.assertEqual(
+            sd.evaluate_execution_mode(has_open_pr=False, own_active_claim=False,
+                                       has_effective_correction_authority=False),
+            "normal")
+
+    def test_open_pr_no_correction_authority_waiting(self):
+        # F4 oracle: open PR + NO effective correction authority -> waiting-only
+        # (zero code mutation), even with an own active claim.
+        self.assertEqual(
+            sd.evaluate_execution_mode(has_open_pr=True, own_active_claim=True,
+                                       has_effective_correction_authority=False),
+            "waiting-independent-review")
+
+    def test_open_pr_with_review_blocker_correction_resume(self):
+        # F4 oracle: same PR + valid review blocker -> correction-resume.
+        reviews = [{"state": "APPROVED"}, {"state": "CHANGES_REQUESTED"}]
+        self.assertTrue(
+            sd.has_effective_correction_authority(
+                reviews, [], work_goal_id="EP-5", issue_number=5,
+                canonical_branch="chore/agent-assets-5", reviewed_head=self.SHA))
+        self.assertEqual(
+            sd.evaluate_execution_mode(has_open_pr=True, own_active_claim=True,
+                                       has_effective_correction_authority=True),
+            "correction-resume")
+
+    def test_open_pr_with_convergence_continue_correction_resume(self):
+        # F4 oracle: same PR + convergence `continue` (bound to the Work Goal) ->
+        # correction-resume.
+        conv = [{"body": "Convergence decision: continue, reuse branch/PR for "
+                         "Work Goal EP-5."}]
+        self.assertTrue(
+            sd.has_effective_correction_authority(
+                [], conv, work_goal_id="EP-5", issue_number=5,
+                canonical_branch="chore/agent-assets-5", reviewed_head=self.SHA))
+        self.assertEqual(
+            sd.evaluate_execution_mode(has_open_pr=True, own_active_claim=True,
+                                       has_effective_correction_authority=True),
+            "correction-resume")
+
+    def test_convergence_not_bound_to_goal_is_no_authority(self):
+        # F4: a directive NOT bound to this Work Goal / Issue / head must not be
+        # treated as authority (no PR-title string guessing).
+        conv = [{"body": "continue"}]  # no Work Goal / Issue / branch binding
+        self.assertFalse(
+            sd.has_effective_correction_authority(
+                [], conv, work_goal_id="EP-9", issue_number=9,
+                canonical_branch="chore/agent-assets-9", reviewed_head=self.SHA))
+
+    def test_reclaim_after_expiry_still_reuses_branch(self):
+        # F4 oracle: after the claim lease expires, a new Agent reclaims and STILL
+        # reuses the original canonical branch/PR (derive_canonical_branch stable).
+        own = sd.prepare_claim("EP-5", self.SHA, agent_id="agent-aaa",
+                               lease_hours=2)
+        now = datetime.now(timezone.utc) + timedelta(hours=3)
+        # expired -> reclaimable (not "own" for the reclaimer).
+        self.assertEqual(sd.claim_occupancy([own], "agent-aaa", "EP-5", now=now),
+                         "reclaimable")
         b1 = sd.derive_canonical_branch(5, "EP-5", "governance.agent-assets")
         b2 = sd.derive_canonical_branch(5, "EP-5", "governance.agent-assets")
-        self.assertEqual(b1, b2)
-        # The correction gate REUSES the active branch (GATE_OK), it does not
-        # BLOCK the already-existing canonical branch.
-        d = sd.evaluate_execution_branch(
-            5, "EP-5", route="governance.agent-assets",
-            target_branch="chore/agent-assets-5", active_branch="chore/agent-assets-5")
-        self.assertTrue(d.ok)
-        self.assertEqual(d.code, GATE_OK)
+        self.assertEqual(b1, b2)  # same canonical branch reused after reclaim
 
     def test_other_agent_claim_does_not_resume(self):
         # A claim owned by another instance is NOT resumed by the current agent.
-        other = sd.prepare_claim("EP-6", "8a0f0b3c0a3cffd710b449e3a77f26ca539cd61c",
-                                 agent_id="agent-bbb")
-        self.assertEqual(sd.claim_occupancy([other], "agent-aaa"), "other")
+        other = sd.prepare_claim("EP-6", self.SHA, agent_id="agent-bbb")
+        self.assertEqual(sd.claim_occupancy([other], "agent-aaa", "EP-6"), "other")
 
 
 class CollectDependencyNumbersTest(unittest.TestCase):

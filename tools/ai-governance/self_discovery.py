@@ -33,7 +33,6 @@ background-poll, does not auto-merge, does not auto-plan product Issues, and
 does not modify build gate / private CI rules.
 """
 import argparse
-import hashlib
 import json
 import os
 import re
@@ -92,6 +91,14 @@ AGENT_ID_ENV = "HUAYAN_AGENT_ID"
 
 class SelfDiscoveryError(Exception):
     """Raised for a fail-closed self-discovery anomaly."""
+
+
+class LostArbitrationError(SelfDiscoveryError):
+    """#2305 F3: a DETERMINISTIC arbitration loss (this agent's claim was not the
+    winner).  This is the ONLY claim/read-back failure a loser may recover from by
+    ``continue next Ready``.  Remote-main moved, GitHub read-back/transport
+    failure and untrustworthy claim snapshots remain generic
+    ``SelfDiscoveryError`` (fail-closed; never continue on a stale snapshot)."""
 
 
 # --------------------------------------------------------------------------- #
@@ -535,7 +542,11 @@ def confirm_winner(owner, repo, issue_number, claim):
         raise SelfDiscoveryError("remote-main race detected: %s" % exc)
     winner = cc.arbitrate(reread_claims, claim["claimed_at"])
     if winner is None or winner["claim_id"] != claim["claim_id"]:
-        raise SelfDiscoveryError("self-discovery did not win arbitration; abort")
+        # #2305 F3: this is a DETERMINISTIC arbitration loss -- the ONLY
+        # read-back failure a loser may recover from via ``continue next Ready``.
+        # Remote-main moved / read-back / transport failures above remain generic
+        # SelfDiscoveryError (fail-closed; never continue a stale snapshot).
+        raise LostArbitrationError("self-discovery did not win arbitration")
     return winner["claim_id"]
 
 
@@ -543,32 +554,39 @@ def confirm_winner(owner, repo, issue_number, claim):
 # #2305 C2: Agent-instance identity + multi-Agent Claim Occupancy
 # --------------------------------------------------------------------------- #
 
-def resolve_agent_instance_id(env=None, host=None, repo_path=None):
-    """Return a stable, distinguishable Agent-instance ID (#2305 C2.1).
+def diagnostic_origin(host=None, repo_path=None):
+    """#2305 F1: host + repo realpath are DIAGNOSTIC ONLY, never a concurrency-lock
+    identity.  Two agents on the same machine + same repo root must stay
+    distinguishable, so host+repo must NOT be used as a claim identity.  Returns a
+    human-readable origin string for logs (never for claim/lease arbitration)."""
+    hostname = host or socket.gethostname()
+    rp = os.path.realpath(repo_path) if repo_path else os.path.realpath(".")
+    return "host=%s repo=%s" % (hostname, rp)
 
-    Precedence:
-      1. an explicit ``HUAYAN_AGENT_ID`` env override;
-      2. a deterministic, non-persisted hash of the machine host + the repo /
-         worktree realpath (distinct instances on distinct machines/worktrees).
 
-    Fail-closed: an instance ID must never collapse to a role-only executor
-    profile (``local-senior-dev`` / ``local-assistant``) -- that would make every
-    high-level agent claim as the same instance.  When no explicit override and
-    no host/repo fact is derivable, raises ``SelfDiscoveryError``.
+def resolve_agent_instance_id(env=None):
+    """Return the Agent-instance identity for a WRITABLE Self-discovery/Claim run.
+
+    #2305 F1: the instance identity MUST come from the launcher/runtime
+    (``HUAYAN_AGENT_ID`` env override or an equivalent CLI/runtime identity).  A
+    host+repo-realpath fallback is FORBIDDEN as a concurrency-lock identity --
+    two agents started from the same machine + same repo root would collapse to
+    the same ``agent_id`` and one could mistake the other's active claim as its
+    own RESUME.
+
+    Fail-closed: a missing/blank identity (no explicit override) raises
+    ``SelfDiscoveryError`` with ZERO claim/branch/PR mutation -- the agent never
+    falls back to any shared implicit identity.
     """
     env = os.environ if env is None else env
     explicit = (env.get(AGENT_ID_ENV) or "").strip()
-    if explicit:
-        return validate_agent_instance_id(explicit)
-    hostname = host or socket.gethostname()
-    rp = os.path.realpath(repo_path) if repo_path else os.path.realpath(".")
-    if not hostname or not rp:
+    if not explicit:
         raise SelfDiscoveryError(
-            "cannot derive a stable agent-instance id (missing host/repo fact); "
-            "fail-closed (never fall back to a role-only profile)")
-    digest = hashlib.sha256(
-        ("%s|%s" % (hostname, rp)).encode("utf-8")).hexdigest()[:16]
-    return "agent-%s" % digest
+            "no Agent-instance identity provided (%s unset); fail-closed, zero "
+            "Claim/branch/PR mutation -- set an explicit runtime/CLI identity "
+            "(host+repo is diagnostic only and is NOT a valid claim identity)"
+            % AGENT_ID_ENV)
+    return validate_agent_instance_id(explicit)
 
 
 def validate_agent_instance_id(agent_id):
@@ -621,45 +639,239 @@ def read_claim_comments(owner, repo, issue_number):
     return claims
 
 
-def claim_occupancy(claims, current_agent_id, now=None):
-    """Determine a candidate's Claim Occupancy from its claim comments (#2305 C2).
+def claim_occupancy(claims, current_agent_id, expected_package_id, now=None):
+    """Determine a candidate's Claim Occupancy bound to its expected package.
 
-    Uses the existing #2276 arbitration over the candidate's complete claim
-    comments.  Returns one of:
-      * ``"free"``        -- no ACTIVE winner (including when all leases expired
-                             or all claims are malformed): it is claimable;
-      * ``"own"``         -- the ACTIVE winner is the current Agent instance:
-                             RESUME (no second claim / branch / PR);
-      * ``"other"``       -- an ACTIVE winner belongs to another Agent instance:
-                             ``claimed-by-other``, skip and continue next Ready;
-      * ``"reclaimable"`` -- the only winner's lease has expired: it may be
-                             reclaimed (treated as claimable by the caller).
-    A malformed claim is never a valid lock; an expired lease is automatically
-    reclaimable (it does not block a new executor).
+    #2305 F2: occupancy must consume ``expected_package_id``.  ONLY claims whose
+    package_id equals the expected package participate in lock arbitration;
+    foreign-package and malformed comments are DIAGNOSED but must never erase a
+    legitimate active lock.  Returns one of:
+      * ``"free"``        -- the expected package has NO valid claim comment at
+                             all: it is claimable;
+      * ``"own"``         -- the ACTIVE winner for the expected package is the
+                             current Agent instance: RESUME;
+      * ``"other"``       -- the ACTIVE winner belongs to another Agent
+                             instance: ``claimed-by-other``, skip;
+      * ``"reclaimable"`` -- valid expected-package claims exist but every lease
+                             has expired: may be reclaimed by a new executor.
+    Fail-closed: if the expected package's lock facts cannot be reliably
+    determined (arbitration over its own claims raises), it must NOT return
+    ``free`` -- raises ``SelfDiscoveryError`` instead.
     """
     if now is None:
         now = datetime.now(timezone.utc)
-    try:
-        winner = cc.arbitrate(claims, now)
-    except cc.ClaimError:
-        # mixed-package or otherwise un-arbitrable claim set -> no valid lock.
+    expected_claims = []
+    foreign = []
+    malformed = []
+    for comment in claims:
+        try:
+            inner = cc.normalize_claim(comment)
+        except cc.ClaimError:
+            # Garbage / unparseable claim comment: diagnosed, never a lock, never
+            # blocks a free candidate (F2: malformed comments do not erase locks).
+            malformed.append(comment)
+            continue
+        pid = inner.get("package_id")
+        if pid is None or not str(pid):
+            # Schema-invalid claim (no package_id): cannot be attributed to this
+            # package, so it is treated as a malformed/non-lock diagnostic.
+            malformed.append(inner)
+            continue
+        if pid != expected_package_id:
+            # A legitimate claim for a DIFFERENT package: diagnosed, never locks
+            # the expected package (F2: foreign claims do not erase active locks).
+            foreign.append(inner)
+            continue
+        expected_claims.append(inner)
+    # No valid claim attributed to the expected package -> genuinely free/claimable
+    # (foreign-package and malformed comments do not lock it).
+    if not expected_claims:
         return "free"
+    # The expected package HAS claim comments: its lock facts must be reliable.
+    try:
+        winner = cc.arbitrate(expected_claims, now)
+    except cc.ClaimError as exc:
+        raise SelfDiscoveryError(
+            "cannot reliably determine occupancy for package %r (expected "
+            "package lock facts unreliable): %s" % (expected_package_id, exc))
     if winner is not None:
         if winner["agent_id"] == current_agent_id:
             return "own"
         return "other"
-    # No ACTIVE winner.  Distinguish "no valid lock at all" (free) from
-    # "there were valid claims but every lease has expired" (reclaimable):
-    # both are claimable, but the distinction is surfaced for the operator.
-    try:
-        for claim in claims:
-            if cc.is_active(claim, now):
-                continue  # would have been picked by arbitrate; skip
+    # No ACTIVE winner.  Distinguish "every valid claim expired" (reclaimable)
+    # from a degenerate set with no valid temporal state (fail-closed, not free).
+    for claim in expected_claims:
+        try:
             cc.validate_claim(claim)
+            # A structurally valid but expired claim -> reclaimable.
             return "reclaimable"
-    except cc.ClaimError:
-        pass
-    return "free"
+        except cc.ClaimError:
+            continue
+    # Valid expected-package claims exist but none is a usable temporal lock.
+    raise SelfDiscoveryError(
+        "expected package %r has claim comments but no reliable lock fact; "
+        "fail-closed (never assume free)" % (expected_package_id,))
+
+
+# --------------------------------------------------------------------------- #
+# #2305 F4: correction-resume consumes canonical correction authority
+# --------------------------------------------------------------------------- #
+
+# Review states that constitute an effective review correction blocker.
+_REVIEW_BLOCKER_STATES = frozenset({"CHANGES_REQUESTED", "COMMENTED"})
+
+
+def has_effective_correction_authority(open_pr_reviews, convergence_comments,
+                                       work_goal_id, issue_number,
+                                       canonical_branch, reviewed_head):
+    """Whether a canonical correction authority currently demands correction.
+
+    #2305 F4: claim ownership is NOT a correction signal.  A correction authority
+    exists when the latest effective Coordinator/Review/Convergence/Owner state
+    for THIS Work Goal requires correction, bound to the current Work Goal /
+    Issue / PR / reviewed head -- never guessed from a PR-title string:
+      * a latest review with state ``CHANGES_REQUESTED`` / ``COMMENTED`` on the
+        reviewed head is an effective review blocker;
+      * a Convergence/Coordinator/Owner comment carrying ``continue`` /
+        ``correction`` and bound to this Work Goal / Issue is an effective
+        correction directive.
+    Returns a bool.  ``open_pr_reviews`` is ordered oldest->newest (the latest is
+    the last element).  ``convergence_comments`` is a list of comment dicts.
+    """
+    if open_pr_reviews:
+        latest = open_pr_reviews[-1]
+        if latest.get("state") in _REVIEW_BLOCKER_STATES:
+            return True
+    for comment in reversed(convergence_comments or []):
+        body = comment.get("body") or ""
+        if not body.strip():
+            continue
+        # Bound to this Work Goal / Issue (reviewed_head / PR title guessing is
+        # disallowed; the directive must reference the goal or issue number).
+        bound = bool(work_goal_id and work_goal_id in body) or \
+                bool(issue_number and str(issue_number) in body) or \
+                bool(reviewed_head and reviewed_head in body) or \
+                bool(canonical_branch and canonical_branch in body)
+        if not bound:
+            continue
+        lowered = body.lower()
+        if "continue" in lowered or "correction" in lowered:
+            return True
+    return False
+
+
+def evaluate_execution_mode(has_open_pr, own_active_claim,
+                            has_effective_correction_authority):
+    """Determine the execution mode for a selected Ready package (#2305 F4).
+
+    Distinguishes at least three states (claim ownership is NOT a correction
+    signal; ``own_active_claim`` is carried only for reporting, not a trigger):
+      * ``"normal"``                  -- fresh Ready + no open PR: normal
+                                         execution;
+      * ``"waiting-independent-review"`` -- open PR + NO effective correction
+                                         authority: ZERO code mutation;
+      * ``"correction-resume"``       -- open PR + effective correction
+                                         authority: a legitimate winner/reclaimer
+                                         reuses the same canonical branch/PR.
+    """
+    if not has_open_pr:
+        return "normal"
+    if has_effective_correction_authority:
+        return "correction-resume"
+    return "waiting-independent-review"
+
+
+def fetch_pr_reviews(owner, repo, pr_number, per_page=100):
+    """Fetch the ordered (oldest->newest) PR reviews for correction-authority.
+
+    #2305 F4: reviews are the canonical review-blocker signal.  Transport /
+    pagination failure raises ``SelfDiscoveryError`` (fail-closed; an unreadable
+    review list must never be treated as "no review blocker")."""
+    reviews = []
+    page = 1
+    seen = 0
+    while True:
+        try:
+            batch = gh_json("repos/%s/%s/pulls/%d/reviews?per_page=%d&page=%d"
+                            % (owner, repo, pr_number, per_page, page))
+        except Exception as exc:
+            raise SelfDiscoveryError("PR reviews fetch failed at page %d: %s"
+                                     % (page, exc))
+        if not isinstance(batch, list):
+            raise SelfDiscoveryError("PR reviews returned non-list at page %d" % page)
+        reviews.extend(batch)
+        if len(batch) < per_page:
+            break
+        page += 1
+        seen += 1
+        if seen > 1000:
+            raise SelfDiscoveryError("PR reviews pagination exceeded safety cap")
+    # Keep only the states we can reason about; preserve order.
+    return [{"state": r.get("state"), "submitted_at": r.get("submitted_at")}
+            for r in reviews if isinstance(r, dict)]
+
+
+def fetch_issue_comments(owner, repo, issue_number, per_page=100):
+    """Fetch ALL Issue comments (paginated) for correction-authority detection.
+
+    #2305 F4: the latest Convergence/Coordinator/Owner directive is read from the
+    Work Goal Issue comments.  Transport / pagination failure raises
+    ``SelfDiscoveryError`` (fail-closed)."""
+    comments = []
+    page = 1
+    seen = 0
+    while True:
+        try:
+            batch = gh_json("repos/%s/%s/issues/%d/comments?per_page=%d&page=%d"
+                            % (owner, repo, issue_number, per_page, page))
+        except Exception as exc:
+            raise SelfDiscoveryError("issue comments fetch failed at page %d: %s"
+                                     % (page, exc))
+        if not isinstance(batch, list):
+            raise SelfDiscoveryError("issue comments returned non-list at page %d" % page)
+        comments.extend(batch)
+        if len(batch) < per_page:
+            break
+        page += 1
+        seen += 1
+        if seen > 1000:
+            raise SelfDiscoveryError("issue comments pagination exceeded safety cap")
+    return [{"body": c.get("body") or ""} for c in comments if isinstance(c, dict)]
+
+
+def _own_claim_execution_mode(owner, repo, cand, current_agent_id, actual_main,
+                              registry):
+    """#2305 F4: execution mode for a candidate with an OWN active claim.
+
+    Claim ownership is NOT a correction signal.  Returns one of:
+      * ``"normal"`` -- no open PR yet for the canonical branch (fresh task);
+      * ``"correction-resume"`` -- an open PR + effective Coordinator/Review/
+        Convergence/Owner correction authority -> reuse the same branch/PR;
+      * ``"waiting-independent-review"`` -- an open PR + NO effective correction
+        authority -> zero code mutation.
+    Fail-closed: branch/PR/comment transport failures raise ``SelfDiscoveryError``
+    (never guess, never continue on stale facts)."""
+    route = cand.get("route")
+    canonical_branch = derive_canonical_branch(cand["issue"], cand["package_id"], route)
+    open_prs = fetch_open_prs_for_branch(owner, repo, canonical_branch)
+    has_open_pr = bool(open_prs)
+    if not has_open_pr:
+        return "normal"
+    # Open PR exists: evaluate the canonical correction authority bound to the
+    # current Work Goal / Issue / PR / reviewed head.
+    pr_number = open_prs[0]
+    reviews = fetch_pr_reviews(owner, repo, pr_number)
+    conv_comments = fetch_issue_comments(owner, repo, cand["issue"])
+    authority = has_effective_correction_authority(
+        reviews, conv_comments,
+        work_goal_id=cand.get("work_goal_id") or cand["package_id"],
+        issue_number=cand["issue"],
+        canonical_branch=canonical_branch,
+        reviewed_head=actual_main,
+    )
+    return evaluate_execution_mode(has_open_pr=has_open_pr,
+                                   own_active_claim=True,
+                                   has_effective_correction_authority=authority)
 
 
 def _as_int_strict(value):
@@ -1305,7 +1517,11 @@ def main(argv=None):
         print("dry-run: winner-gated claim not performed; no worktree/branch")
         return 0
 
-    # --- #2305 C2: Agent-instance identity (never a role-only profile) ---
+    # --- #2305 C2/F1: Agent-instance identity (launcher/runtime-provided) ---
+    # F1: host+repo is diagnostic ONLY; a missing instance identity fails closed
+    # (zero Claim/branch/PR mutation).  Same-host+same-repo multi-agent must stay
+    # distinguishable via explicit HUAYAN_AGENT_ID (or equivalent runtime id).
+    print("diagnostic origin: %s" % diagnostic_origin())
     try:
         agent_id = resolve_agent_instance_id()
     except SelfDiscoveryError as exc:
@@ -1313,14 +1529,18 @@ def main(argv=None):
         return 1
     print("agent instance id: %s" % agent_id)
 
-    # --- #2305 C2/C3: multi-candidate Claim Occupancy + correction resume ---
-    # Iterate the ordered Ready candidates.  For each:
-    #   * own active claim  -> RESUME (reuse the existing canonical branch/PR;
-    #                          never a second claim / branch / PR);
+    # --- #2305 C2/F2/F3/F4: multi-candidate Claim Occupancy + execution mode ---
+    # Iterate the ordered Ready candidates.  For each (F2: occupancy is bound to
+    # the candidate's expected package_id; foreign/malformed comments are
+    # diagnosed but never erase a legitimate active lock):
+    #   * own active claim  -> determine execution mode via F4 correction
+    #                          authority (resume vs waiting); never a second
+    #                          claim / branch / PR;
     #   * other active claim-> claimed-by-other: skip, continue next Ready;
-    #   * free / reclaimable-> attempt to claim; on a lost concurrent race the
-    #                          loser continues to the next Ready (never exits
-    #                          the whole Self-discovery).
+    #   * free / reclaimable-> attempt to claim.  F3: only a DETERMINISTIC
+    #                          arbitration loss lets the loser continue next
+    #                          Ready; remote-main moved / read-back / transport
+    #                          failure fails closed (never a stale snapshot).
     candidates = resolved["candidates"]
     selected = None
     claim_mode = None
@@ -1332,13 +1552,33 @@ def main(argv=None):
             print("FAIL-CLOSED: cannot read claim occupancy for #%s (%s); "
                   "no claim" % (cand["issue"], exc))
             return 1
-        status = claim_occupancy(claims, agent_id)
+        try:
+            status = claim_occupancy(claims, agent_id, cand["package_id"])
+        except SelfDiscoveryError as exc:
+            # F2: the expected package's lock facts are unreliable -> fail closed.
+            print("FAIL-CLOSED: occupancy for #%s unreliable (%s); no claim"
+                  % (cand["issue"], exc))
+            return 1
         occupancy[cand["issue"]] = status
         if status == "own":
-            # C3 correction resume: our active claim => reuse same branch/PR.
+            # F4: claim ownership alone is NOT a correction signal.  Determine
+            # whether a canonical correction authority demands correction-resume.
+            mode = _own_claim_execution_mode(
+                args.owner, args.repo, cand, agent_id, actual_main, registry)
+            if mode == "waiting-independent-review":
+                # open PR + NO effective correction authority -> zero code mutation.
+                print("claim occupancy #%d: own active claim, open PR, no "
+                      "effective correction authority -> "
+                      "waiting-independent-review (zero code mutation)"
+                      % cand["issue"])
+                print(json.dumps({"clean_exit": True, "execution_mode": mode,
+                                  "occupancy": occupancy}, ensure_ascii=False,
+                                 indent=2))
+                return 0
             selected = cand
-            claim_mode = "resume"
-            print("claim occupancy #%d: own active claim -> RESUME" % cand["issue"])
+            claim_mode = mode  # "correction-resume" (or "normal" if no PR yet)
+            print("claim occupancy #%d: own active claim -> %s (reuse same "
+                  "canonical branch/PR)" % (cand["issue"], mode))
             break
         if status == "other":
             print("claim occupancy #%d: claimed-by-other -> skip, next Ready"
@@ -1357,12 +1597,19 @@ def main(argv=None):
             selected = cand
             claim_mode = "claim"
             break
-        except SelfDiscoveryError as exc:
-            # Lost concurrent race or remote-main changed -> loser continues to
-            # the next Ready candidate (Owner Amendment C2.3); it never exits.
-            print("claim #%d lost race / unavailable (%s); continue next Ready"
+        except LostArbitrationError as exc:
+            # F3: ONLY a deterministic arbitration loss lets the loser continue
+            # to the next Ready candidate -- it never exits Self-discovery.
+            print("claim #%d lost arbitration (%s); continue next Ready"
                   % (cand["issue"], exc))
             continue
+        except SelfDiscoveryError as exc:
+            # F3: remote-main moved / read-back / transport failure -> fail
+            # closed.  ``actual_main`` and the Ready snapshot are now stale;
+            # continuing with the old snapshot would violate remote-main safety.
+            print("FAIL-CLOSED: claim #%d base-fact/transport failure (%s); "
+                  "cannot continue on stale Ready snapshot" % (cand["issue"], exc))
+            return 1
     if selected is None:
         print("clean-exit: every ready candidate is occupied or claim lost; "
               "no branch/PR mutation")
@@ -1405,10 +1652,16 @@ def main(argv=None):
     # contract), NOT a hardcoded #2299 governance task.
     carrier = MachineStateGitHubCarrier(args.owner, args.repo, nxt["issue"])
     try:
+        # F4: when an open PR already exists for the canonical branch, the
+        # machine-state write-back must PRESERVE/update ``active_pr`` (never
+        # re-write it back to a fresh-task null).  This is what lets a legitimate
+        # winner/reclaimer resume the same canonical branch/PR.
+        active_pr = open_prs[0] if open_prs else None
         ctx = bridge_claim_to_execution(
             nxt["issue"], nxt["package_id"], route=route,
             existing_branches=existing_branches,
             open_prs_for_canonical=len(open_prs),
+            active_pr=active_pr,
             head_sha=actual_main,
             registry=registry,
             carrier=carrier,
