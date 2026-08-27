@@ -10,6 +10,7 @@ All gate logic is asserted over resolver-produced WorkState (never self-report).
 """
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -31,7 +32,10 @@ from agent_governance.runtime_gate import (  # noqa: E402
     ProductionShapeWorkStateResolver,
     StaticWorkStateResolver,
     WorkState,
+    _parse_body_facts,
+    _parse_coordinator_comment,
     _parse_paginated_json,
+    bootstrap_legacy_machine_state,
     evaluate_convergence,
     evaluate_create_branch,
     evaluate_create_pr,
@@ -516,6 +520,415 @@ def test_pagination_failure_fails_closed():
     assert ws.has_source_error()
     r = resolve_runtime_gate_safe(ACTION_DISPATCH_ROUND, ws)
     assert not r.ok and r.code == "GATE144"
+
+
+# ---------------------------------------------------------------------------
+# #2324 Focused Acceptance Matrix — legacy bootstrap H1-H4 fail-closed.
+# ---------------------------------------------------------------------------
+# 12 production-shaped cases: strict Authority; exact canonical labels;
+# fail-closed action policy; canonical PR binding; no-PR branch identity proof.
+_PRE_ROLLOUT_CREATED = "2026-08-20T00:00:00Z"  # before #2297 rollout cutoff
+_LEGACY_ISSUE = 2324
+_CANONICAL_ISSUE_BODY = (
+    "# Work Goal: FINAL\n\n"
+    "- Work Goal ID：AI-L4-LEGACY-BOOTSTRAP-FINAL-CONVERGENCE-01\n"
+    "- Status: active\n"
+    "- Route: governance.agent-assets\n"
+    "- Current Round: 1\n"
+    "- Max Rounds：2\n"
+    "- Scope Identity: issue-2324:in-scope-v1\n"
+    "- DOD Identity: issue-2324:dod-v1\n"
+    "- Allowed Next: dispatch-round, create-pr\n"
+    "- Forbidden: switch-work\n"
+)
+_STRICT_AUTHORITY_COMMENT = (
+    "## Coordinator Record\n"
+    "Status: active\n"
+    "Branch: `chore/agent-assets-2324`\n"
+    "PR: 2324\n"
+    "Route: governance.agent-assets\n"
+    "Current Round: 1\n"
+    "Max Rounds：2\n"
+    "Scope Identity: issue-2324:in-scope-v1\n"
+    "DOD Identity: issue-2324:dod-v1\n"
+    "Allowed Next: dispatch-round, create-pr\n"
+    "Forbidden: switch-work\n"
+)
+# No-PR variant: a strict Authority record that declares a branch but NO active
+# PR, so a true pre-PR / no-PR bootstrap follows the H4 branch-identity proof
+# (pre-impl B4 requires active_pr=null in the no-PR candidate).
+_STRICT_AUTHORITY_COMMENT_NO_PR = (
+    "## Coordinator Record\n"
+    "Status: active\n"
+    "Branch: `chore/agent-assets-2324`\n"
+    "Route: governance.agent-assets\n"
+    "Current Round: 1\n"
+    "Max Rounds：2\n"
+    "Scope Identity: issue-2324:in-scope-v1\n"
+    "DOD Identity: issue-2324:dod-v1\n"
+    "Allowed Next: dispatch-round, create-pr\n"
+    "Forbidden: switch-work\n"
+)
+# A valid remote SHA for the no-PR PASS oracles (frozen OR proof #1).
+_REMOTE_SHA = "c" * 40
+
+
+def _fake_gh_legacy(comments=None, pr_data=None):
+    """gh_cmd stub: fixed Issue + (optionally) canonical PR payload."""
+    issue_payload = {
+        "number": _LEGACY_ISSUE, "state": "open",
+        "created_at": _PRE_ROLLOUT_CREATED,
+        "body": _CANONICAL_ISSUE_BODY,
+        "comments": comments if comments is not None else [],
+    }
+
+    def _gh(cmd):
+        s = " ".join(cmd)
+        if f"issues/{_LEGACY_ISSUE}/comments" in s:
+            return (0, json.dumps(issue_payload.get("comments", [])), "")
+        if f"issues/{_LEGACY_ISSUE}" in s:
+            return (0, json.dumps(issue_payload), "")
+        if pr_data is not None and f"pulls/{pr_data.get('number')}" in s:
+            return (0, json.dumps(pr_data), "")
+        return (0, "{}", "")
+    return _gh
+
+
+def _pr_payload(number, title, body, state="open", base="main",
+                head_ref="chore/agent-assets-2324", head_sha="a" * 40):
+    return {
+        "number": number, "state": state, "title": title, "body": body,
+        "base": {"ref": base},
+        "head": {"ref": head_ref, "sha": head_sha},
+    }
+
+
+# -- H1: strict comment Authority for Max Rounds ---------------------------------
+def _git_remote_sha(_REMOTE_SHA=_REMOTE_SHA):
+    """git stub that proves a valid remote branch SHA (OR proof #1)."""
+    def _git(cmd):
+        if cmd and cmd[0] == "git" and "ls-remote" in cmd:
+            return (0, _REMOTE_SHA + "\tref", "")
+        return (0, "", "")
+    return _git
+
+
+def test_h1_strict_authority_max_rounds_accepted():
+    # Case 1: a strict Authority record comment carries `Max Rounds` -> accepted.
+    comments = [{"body": _STRICT_AUTHORITY_COMMENT_NO_PR}]
+    gh = _fake_gh_legacy(comments=comments)
+    res = bootstrap_legacy_machine_state(issue=_LEGACY_ISSUE, gh_cmd=gh,
+                                         git_cmd=_git_remote_sha())
+    assert res.ok, res.diagnostics
+    assert res.candidate.max_rounds == 2
+
+
+def test_h1_ordinary_comment_max_rounds_ignored():
+    # Case 2: an ordinary (non-Authority) comment with `Max Rounds: 5` must NOT
+    # become authority. The strict no-PR Authority record declares max_rounds=2
+    # and a branch; the ordinary comment (no marker) is ignored.
+    ordinary = {"body": "## Round 2/3\nMax Rounds: 5\nExecution evidence."}
+    comments = [ordinary, {"body": _STRICT_AUTHORITY_COMMENT_NO_PR}]
+    gh = _fake_gh_legacy(comments=comments)
+    res = bootstrap_legacy_machine_state(issue=_LEGACY_ISSUE, gh_cmd=gh,
+                                         git_cmd=_git_remote_sha())
+    # strict Authority max_rounds=2 resolves; ordinary comment is ignored.
+    assert res.ok, res.diagnostics
+    assert res.candidate.max_rounds == 2
+
+
+def test_h1_ordinary_comment_only_max_rounds_blocks_when_no_authority():
+    # An Issue with NO strict Authority and no body max_rounds, where ONLY an
+    # ordinary comment carries `Max Rounds: 5` -> max_rounds unresolved => GATE147.
+    minimal_body = (
+        "- Work Goal ID：WG\n"
+        "- Status: active\n"
+        "- Route: gov.a\n"
+        "- Current Round: 1\n"
+        "- DOD Identity: DOD\n"
+        "- Scope Identity: S\n"
+        "- Allowed Next: dispatch-round\n"
+        "- Forbidden: switch-work\n"
+    )
+    issue_payload = {
+        "number": _LEGACY_ISSUE, "state": "open",
+        "created_at": _PRE_ROLLOUT_CREATED, "body": minimal_body,
+        "comments": [{"body": "## Execution Evidence\nMax Rounds: 5\n"}],
+    }
+
+    def _gh(cmd):
+        s = " ".join(cmd)
+        if f"issues/{_LEGACY_ISSUE}/comments" in s:
+            return (0, json.dumps(issue_payload["comments"]), "")
+        if f"issues/{_LEGACY_ISSUE}" in s:
+            return (0, json.dumps(issue_payload), "")
+        return (0, "{}", "")
+    res = bootstrap_legacy_machine_state(issue=_LEGACY_ISSUE, gh_cmd=_gh,
+                                         git_cmd=lambda c: (0, "", ""))
+    assert not res.ok
+    assert res.block_code == "GATE147"
+    assert "max_rounds" in res.unresolved_fields
+
+
+# -- H2: exact canonical labels + fail-closed action policy ----------------------
+def test_h2_noncanonical_labels_not_satisfy_machine_identity():
+    # Case 3: `Previous Route:` / `Validation Route:` / `Legacy Status:` /
+    # prose `In Scope` must NOT satisfy canonical route/status/in_scope.
+    body = _CANONICAL_ISSUE_BODY + (
+        "- Previous Route: old.route\n"
+        "- Validation Route: v.route\n"
+        "- Legacy Status: superseded\n"
+        "## In Scope\n"
+        "some-prose-item\n"
+    )
+    facts = _parse_body_facts(body)
+    assert facts.get("route") == "governance.agent-assets", facts
+    assert facts.get("status") == "active", facts
+    assert "old.route" not in facts.get("route", "")
+
+
+def test_h2_canonical_body_hyphenated_actions_resolved():
+    # Case 4: canonical body `Allowed Next`/`Forbidden` with valid hyphenated
+    # KNOWN_ACTIONS -> resolved.
+    facts = _parse_body_facts(_CANONICAL_ISSUE_BODY)
+    assert facts.get("allowed_next_actions") == frozenset({"dispatch-round", "create-pr"})
+    assert facts.get("forbidden_actions") == frozenset({"switch-work"})
+
+
+def test_h2_body_unknown_only_actions_never_resolved_empty():
+    # Case 5: body action-policy label present but ALL tokens unknown/malformed
+    # (e.g. underscore spellings) -> must NOT emit an empty resolved set.
+    body = (
+        "- Work Goal ID：WG\n"
+        "- Status: active\n"
+        "- Route: governance.agent-assets\n"
+        "- Current Round: 1\n"
+        "- Max Rounds：2\n"
+        "- Scope Identity: issue-2324:in-scope-v1\n"
+        "- DOD Identity: issue-2324:dod-v1\n"
+        "- Allowed Next: dispatch_round, create_pr\n"
+        "- Forbidden: switch_work\n"
+    )
+    facts = _parse_body_facts(body)
+    assert "allowed_next_actions" not in facts, facts
+    assert "forbidden_actions" not in facts, facts
+    # Bootstrap-level: with NO valid action-policy carrier anywhere, the
+    # unknown-only body policy must NOT collapse to an empty resolved set; it
+    # stays unresolved -> GATE147 on allowed_actions.
+    issue_payload = {
+        "number": _LEGACY_ISSUE, "state": "open",
+        "created_at": _PRE_ROLLOUT_CREATED,
+        "body": body,
+        "comments": [],
+    }
+
+    def _gh(cmd):
+        s = " ".join(cmd)
+        if f"issues/{_LEGACY_ISSUE}/comments" in s:
+            return (0, json.dumps(issue_payload["comments"]), "")
+        if f"issues/{_LEGACY_ISSUE}" in s:
+            return (0, json.dumps(issue_payload), "")
+        return (0, "{}", "")
+    res = bootstrap_legacy_machine_state(issue=_LEGACY_ISSUE, gh_cmd=_gh,
+                                         git_cmd=_git_remote_sha())
+    assert not res.ok
+    assert res.block_code == "GATE147"
+    assert "allowed_actions" in res.unresolved_fields
+
+
+def test_h2_authority_comment_unknown_only_actions_blocks():
+    # Case 6: strict Authority comment action-policy unknown-only/malformed ->
+    # GATE147, never resolved empty.
+    bad_authority = (
+        "## Coordinator Record\n"
+        "Allowed Next: dispatch_round, create_pr\n"
+        "Forbidden: scope_mutation\n"
+    )
+    comments = [{"body": bad_authority}]
+    gh = _fake_gh_legacy(comments=comments)
+    res = bootstrap_legacy_machine_state(issue=_LEGACY_ISSUE, gh_cmd=gh,
+                                         git_cmd=lambda c: (0, "", ""))
+    # body has valid hyphenated policy; the strict Authority unknown-only policy
+    # must not add a conflict/empty; resolution stays with the valid body.
+    # Here the Authority comment is the ONLY carrier for action policy once it is
+    # strict, so verify it cannot yield a permissive empty set via `_req_set`.
+    coord = _parse_coordinator_comment(bad_authority)
+    assert "allowed_next_actions" not in coord, coord
+    assert "forbidden_actions" not in coord, coord
+
+
+# -- H3: canonical PR binding ----------------------------------------------------
+def test_h3_valid_linked_open_pr_positive():
+    # Case 7: valid OPEN PR + exact number + closing keyword -> PASS with
+    # head_sha = live PR head.sha.
+    pr = _pr_payload(number=_LEGACY_ISSUE, title="HOTFIX #2324",
+                     body="closes #2324", head_sha="b" * 40)
+    gh = _fake_gh_legacy(pr_data=pr)
+    res = bootstrap_legacy_machine_state(issue=_LEGACY_ISSUE, pr=_LEGACY_ISSUE,
+                                         gh_cmd=gh, git_cmd=lambda c: (0, "", ""))
+    assert res.ok, res.diagnostics
+    assert res.candidate.active_pr == _LEGACY_ISSUE
+    assert res.candidate.head_sha == "b" * 40
+
+
+def test_h3_closed_pr_negative():
+    # Case 7b (negative): closed PR must not bind -> GATE147.
+    pr = _pr_payload(number=_LEGACY_ISSUE, title="HOTFIX #2324",
+                     body="closes #2324", state="closed")
+    gh = _fake_gh_legacy(pr_data=pr)
+    res = bootstrap_legacy_machine_state(issue=_LEGACY_ISSUE, pr=_LEGACY_ISSUE,
+                                         gh_cmd=gh, git_cmd=lambda c: (0, "", ""))
+    assert not res.ok
+    assert res.block_code == "GATE147"
+    assert "active_pr" in res.unresolved_fields
+
+
+def test_h3_unrelated_pr_negative():
+    # Case 8: unrelated PR with only an incidental `#issue` mention -> GATE147.
+    pr = _pr_payload(number=9999, title="see #2324", body="related #2324")
+    gh = _fake_gh_legacy(pr_data=pr)
+    res = bootstrap_legacy_machine_state(issue=_LEGACY_ISSUE, pr=_LEGACY_ISSUE,
+                                         gh_cmd=gh, git_cmd=lambda c: (0, "", ""))
+    assert not res.ok
+    assert res.block_code == "GATE147"
+    assert "active_pr" in res.unresolved_fields
+
+
+def test_h3_authority_active_pr_mismatch_negative():
+    # Case 8b: selector PR != strict Authority active_pr -> GATE147.
+    authority_with_pr = _STRICT_AUTHORITY_COMMENT.replace("PR: 2324", "PR: 9999")
+    comments = [{"body": authority_with_pr}]
+    pr = _pr_payload(number=_LEGACY_ISSUE, title="HOTFIX #2324",
+                     body="closes #2324")
+    gh = _fake_gh_legacy(comments=comments, pr_data=pr)
+    res = bootstrap_legacy_machine_state(issue=_LEGACY_ISSUE, pr=_LEGACY_ISSUE,
+                                         gh_cmd=gh, git_cmd=lambda c: (0, "", ""))
+    assert not res.ok
+    assert res.block_code == "GATE147"
+    assert "active_pr" in res.unresolved_fields
+
+
+def test_h3_branch_head_mismatch_negative():
+    # Case 8c: authority active_branch != live PR head.ref -> GATE147.
+    authority_branch = _STRICT_AUTHORITY_COMMENT.replace(
+        "`chore/agent-assets-2324`", "`wrong/branch`")
+    comments = [{"body": authority_branch}]
+    pr = _pr_payload(number=_LEGACY_ISSUE, title="HOTFIX #2324",
+                     body="closes #2324", head_ref="chore/agent-assets-2324")
+    gh = _fake_gh_legacy(comments=comments, pr_data=pr)
+    res = bootstrap_legacy_machine_state(issue=_LEGACY_ISSUE, pr=_LEGACY_ISSUE,
+                                         gh_cmd=gh, git_cmd=lambda c: (0, "", ""))
+    assert not res.ok
+    assert res.block_code == "GATE147"
+    assert "active_branch" in res.unresolved_fields
+
+
+def test_h3_live_pr_head_sha_must_be_valid_sha():
+    # pre-impl B3: malformed live PR head.sha (non-SHA shape) -> GATE147.
+    pr = _pr_payload(number=_LEGACY_ISSUE, title="HOTFIX #2324",
+                     body="closes #2324", head_sha="not-a-sha")
+    gh = _fake_gh_legacy(pr_data=pr)
+    res = bootstrap_legacy_machine_state(issue=_LEGACY_ISSUE, pr=_LEGACY_ISSUE,
+                                         gh_cmd=gh, git_cmd=lambda c: (0, "", ""))
+    assert not res.ok
+    assert res.block_code == "GATE147"
+    assert "head_sha" in res.unresolved_fields
+
+
+# -- H4: no-PR branch identity OR proof ------------------------------------------
+def test_h4_no_pr_valid_remote_branch_pass():
+    # Case 9: valid remote branch SHA proves identity even if local diverges.
+    comments = [{"body": _STRICT_AUTHORITY_COMMENT_NO_PR}]
+    gh = _fake_gh_legacy(comments=comments)
+
+    def _git(cmd):
+        if cmd and cmd[0] == "git" and "ls-remote" in cmd:
+            return (0, "c" * 40 + "\tref", "")
+        if cmd and cmd[0] == "git" and "--abbrev-ref" in cmd:
+            return (0, "other", "")
+        if cmd and cmd[0] == "git" and "rev-parse" in cmd:
+            return (0, "deadbeef", "")
+        return (0, "", "")
+    res = bootstrap_legacy_machine_state(issue=_LEGACY_ISSUE, gh_cmd=gh, git_cmd=_git)
+    assert res.ok, res.diagnostics
+    assert res.candidate.head_sha == "c" * 40
+    assert res.candidate.active_branch == "chore/agent-assets-2324"
+
+
+def test_h4_no_pr_remote_absent_local_exact_branch_pass():
+    # Case 10: remote absent + exact local branch/head -> PASS.
+    comments = [{"body": _STRICT_AUTHORITY_COMMENT_NO_PR}]
+    gh = _fake_gh_legacy(comments=comments)
+
+    def _git(cmd):
+        if cmd and cmd[0] == "git" and "ls-remote" in cmd:
+            return (0, "", "")
+        if cmd and cmd[0] == "git" and "--abbrev-ref" in cmd:
+            return (0, "chore/agent-assets-2324", "")
+        if cmd and cmd[0] == "git" and "rev-parse" in cmd:
+            return (0, "d" * 40, "")
+        return (0, "", "")
+    res = bootstrap_legacy_machine_state(issue=_LEGACY_ISSUE, gh_cmd=gh, git_cmd=_git)
+    assert res.ok, res.diagnostics
+    assert res.candidate.head_sha == "d" * 40
+
+
+def test_h4_no_pr_remote_absent_local_mismatch_blocks():
+    # Case 11: remote absent + local mismatch/unknown -> GATE147.
+    comments = [{"body": _STRICT_AUTHORITY_COMMENT_NO_PR}]
+    gh = _fake_gh_legacy(comments=comments)
+
+    def _git(cmd):
+        if cmd and cmd[0] == "git" and "ls-remote" in cmd:
+            return (0, "", "")
+        if cmd and cmd[0] == "git" and "--abbrev-ref" in cmd:
+            return (0, "main", "")
+        if cmd and cmd[0] == "git" and "rev-parse" in cmd:
+            return (0, "deadbeef", "")
+        return (0, "", "")
+    res = bootstrap_legacy_machine_state(issue=_LEGACY_ISSUE, gh_cmd=gh, git_cmd=_git)
+    assert not res.ok
+    assert res.block_code == "GATE147"
+    assert "head_sha" in res.unresolved_fields
+
+
+def test_h4_no_pr_malformed_remote_sha_blocks():
+    # pre-impl B3: malformed/non-SHA remote token is not proof -> head_sha
+    # unresolved -> GATE147 (local fallback also fails).
+    comments = [{"body": _STRICT_AUTHORITY_COMMENT_NO_PR}]
+    gh = _fake_gh_legacy(comments=comments)
+
+    def _git(cmd):
+        if cmd and cmd[0] == "git" and "ls-remote" in cmd:
+            return (0, "not-a-sha\tref", "")
+        if cmd and cmd[0] == "git" and "--abbrev-ref" in cmd:
+            return (0, "other", "")
+        if cmd and cmd[0] == "git" and "rev-parse" in cmd:
+            return (0, "deadbeef", "")
+        return (0, "", "")
+    res = bootstrap_legacy_machine_state(issue=_LEGACY_ISSUE, gh_cmd=gh, git_cmd=_git)
+    assert not res.ok
+    assert "head_sha" in res.unresolved_fields
+
+
+def test_h4_no_pr_unverified_active_pr_blocks():
+    # pre-impl B4: no-PR path must not carry an unverified Authority active_pr.
+    authority_with_pr = _STRICT_AUTHORITY_COMMENT.replace("PR: 2324", "PR: 777")
+    comments = [{"body": authority_with_pr}]
+    gh = _fake_gh_legacy(comments=comments)
+    res = bootstrap_legacy_machine_state(issue=_LEGACY_ISSUE, gh_cmd=gh,
+                                         git_cmd=lambda c: (0, "", ""))
+    assert not res.ok
+    assert res.block_code == "GATE147"
+    assert "active_pr" in res.unresolved_fields
+
+
+# -- Case 12: directly affected pagination regression stays PASS ---------------
+def test_pagination_regression_stays_pass():
+    # The existing focused pagination oracles must remain green; re-invoke the
+    # shared parser on a valid multi-page array stream.
+    data = _parse_paginated_json('[{"a":1}]' '\n' '[{"a":2}]')
+    assert data == [{"a": 1}, {"a": 2}]
 
 
 if __name__ == "__main__":

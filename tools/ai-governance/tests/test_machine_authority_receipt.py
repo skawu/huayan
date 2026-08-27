@@ -448,6 +448,21 @@ _LEGACY_COORD_COMMENT = (
 ) % (_LEGACY_PR, _LEGACY_PR)
 
 
+# #2324 H4/B4 (final convergence): a genuine no-PR bootstrap record declares a
+# branch but NO active PR, so it follows the H4 branch-identity proof and does
+# not trip the "unverified active_pr in no-PR path" fail-closed gate.
+_LEGACY_COORD_COMMENT_NO_PR = (
+    "Coordinator record (legacy migration)\n"
+    "Status: active\n"
+    "Branch: `fix/legacy-%d`\n"
+    "Current round authorization: 1/3\n"
+    "Scope Identity: issue-9:in-scope-v1\n"
+    "DOD Identity: DOD-LEGACY\n"
+    "Allowed actions: dispatch-round\n"
+    "Forbidden actions: switch-work, create-branch, create-pr\n"
+) % _LEGACY_PR
+
+
 # An ORDINARY (non-Coordinator) comment with machine-looking fields: it must NOT
 # become bootstrap Authority (B3).
 _LEGACY_ORDINARY_COMMENT = (
@@ -481,11 +496,16 @@ def _fake_gh_legacy(issue, comments=None, body=_LEGACY_BODY,
 
 
 def _pr_data(ref="fix/legacy-%d" % _LEGACY_PR, sha=_LEGACY_HEAD_SHA,
-             state="open", issue_number=_LEGACY_PR, base_ref="main"):
-    # B2-PROD: canonical PR must be OPEN, carry a base, and unambiguously target
-    # the bootstrap Issue (title/body references it or issue_number matches).
+             state="open", issue_number=_LEGACY_PR, base_ref="main",
+             closing=None):
+    # #2324 H3 (final convergence): a canonical PR must be OPEN, carry a base,
+    # have `number == selector`, and mechanically close the bootstrap Issue via
+    # an explicit `closes|fixes|resolves #<issue>` keyword (word-boundary) in the
+    # title/body. An incidental title/`issue_number` reference is NOT canonical.
+    if closing is None:
+        closing = "#%d" % _LEGACY_PR
     return {"state": state, "number": _LEGACY_PR, "issue_number": issue_number,
-            "title": "Fix legacy bootstrap for #%d" % _LEGACY_PR,
+            "title": "Fix legacy bootstrap closes %s" % closing,
             "base": {"ref": base_ref},
             "head": {"ref": ref, "sha": sha}}
 
@@ -619,6 +639,9 @@ class LegacyBootstrapTests(unittest.TestCase):
     # comment is NOT a Coordinator Authority record. `current_round` /
     # `work_goal_id` / `dod_identity` stay marker/body-bound (never inferred).
     def test_bootstrap_max_rounds_label_from_non_marker_comment(self):
+        # #2324 H1 (final convergence): a NON-marker comment carrying `Max Rounds:
+        # 5` must NOT become machine authority. Only the strict Authority record
+        # (authorization 1/3 -> max_rounds=3) resolves max_rounds.
         body = (
             "- Work Goal ID: AI-LEGACY-WG-01\n"
             "- Route: code.cpp\n"
@@ -630,9 +653,7 @@ class LegacyBootstrapTests(unittest.TestCase):
             "## Execution Evidence / Write-back — #9\n"
             "- Max Rounds: 5\n"  # explicit label, NON-marker carrier
         )
-        marker = _LEGACY_COORD_COMMENT.replace(
-            "Current round authorization: 1/3",
-            "Current round authorization: 1/5")
+        marker = _LEGACY_COORD_COMMENT_NO_PR  # max_rounds=3 from authorization
         gh = _fake_gh_legacy(
             9,
             comments=[
@@ -644,16 +665,17 @@ class LegacyBootstrapTests(unittest.TestCase):
         res = bootstrap_legacy_machine_state(
             issue=9, gh_cmd=gh, git_cmd=lambda c: (0, "a" * 40, ""))
         self.assertTrue(res.ok, res.unresolved_fields)
-        self.assertEqual(res.candidate.max_rounds, 5)
-        # label recovered -> not unresolved
+        # max_rounds comes from the STRICT Authority, never the non-marker comment.
+        self.assertEqual(res.candidate.max_rounds, 3)
         self.assertNotIn("max_rounds", res.unresolved_fields)
-        # other fields still NOT inferred from the non-marker comment
+        # other fields still bound to canonical sources (not the non-marker comment)
         self.assertEqual(res.candidate.current_round, 1)  # from marker Auth
         self.assertEqual(res.candidate.work_goal_id, "AI-LEGACY-WG-01")
         self.assertEqual(res.candidate.dod_identity, "DOD-LEGACY")
 
-    # B3: conflicting `Max Rounds:` labels across comments must BLOCK (no
-    # last-wins / no guessing).
+    # #2324 H1 (final convergence): conflicting `Max Rounds:` labels in NON-marker
+    # evidence comments must be IGNORED (they are not machine authority). Only a
+    # strict Authority record resolves max_rounds; no conflict, no guessing.
     def test_bootstrap_max_rounds_label_conflict_blocks(self):
         body = (
             "- Work Goal ID: AI-LEGACY-WG-01\n"
@@ -667,7 +689,8 @@ class LegacyBootstrapTests(unittest.TestCase):
         gh = _fake_gh_legacy(
             9,
             comments=[
-                {"body": _LEGACY_COORD_COMMENT, "user": {"login": "skawu"}},
+                {"body": _LEGACY_COORD_COMMENT_NO_PR,
+                 "user": {"login": "skawu"}},
                 {"body": c1, "user": {"login": "skawu"}},
                 {"body": c2, "user": {"login": "skawu"}},
             ],
@@ -675,9 +698,10 @@ class LegacyBootstrapTests(unittest.TestCase):
         )
         res = bootstrap_legacy_machine_state(
             issue=9, gh_cmd=gh, git_cmd=lambda c: (0, "a" * 40, ""))
-        self.assertFalse(res.ok)
-        self.assertEqual(res.block_code, "GATE147")
-        self.assertIn("max_rounds:conflict", res.unresolved_fields)
+        # max_rounds=3 from the strict Authority; non-marker conflicts ignored.
+        self.assertTrue(res.ok, res.unresolved_fields)
+        self.assertEqual(res.candidate.max_rounds, 3)
+        self.assertNotIn("max_rounds", res.unresolved_fields)
 
     # B3: conflicting Authority values across two Coordinator records must BLOCK
     # (no last-wins).
@@ -737,9 +761,11 @@ class LegacyBootstrapTests(unittest.TestCase):
         self.assertEqual(res.block_code, "GATE147")
         self.assertIn("status", res.unresolved_fields)
 
-    # B4: missing action policy must NOT yield a permissive executable candidate.
+    # B4 / H2 (final convergence): missing action policy must NOT yield a
+    # permissive executable candidate. Uses a genuine no-PR authority record so
+    # the fail-closed action-policy check is what trips GATE147.
     def test_bootstrap_missing_action_policy_blocks(self):
-        no_policy = _LEGACY_COORD_COMMENT.replace(
+        no_policy = _LEGACY_COORD_COMMENT_NO_PR.replace(
             "Allowed actions: dispatch-round\nForbidden actions: switch-work, "
             "create-branch, create-pr\n", "")
         gh = _fake_gh_legacy(9, comments=[{"body": no_policy}])
@@ -823,9 +849,14 @@ class LegacyBootstrapTests(unittest.TestCase):
     def test_bootstrap_never_writes_and_no_caller_fields(self):
         # The channel is read-only: it returns a candidate, it does not mutate
         # GitHub. No caller-supplied field value is accepted (only selectors).
+        # Uses a genuine no-PR authority record (H4 branch proof) so the
+        # bootstrap is a valid no-PR candidate.
+        gh = _fake_gh_legacy(
+            9, comments=[{"body": _LEGACY_COORD_COMMENT_NO_PR,
+                          "user": {"login": "skawu"}}])
         res = bootstrap_legacy_machine_state(
-            issue=9, gh_cmd=_fake_gh_legacy(9), git_cmd=lambda c: (0, "a" * 40, ""))
-        self.assertTrue(res.ok)
+            issue=9, gh_cmd=gh, git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertTrue(res.ok, res.diagnostics)
         # candidate uses the existing MachineStateRecord schema (no second schema)
         self.assertEqual(res.candidate.schema_version, "machine-state/v1")
 
