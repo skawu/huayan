@@ -727,24 +727,32 @@ def claim_occupancy(claims, current_agent_id, expected_package_id, now=None):
 # #2305 F4: correction-resume consumes canonical correction authority
 # --------------------------------------------------------------------------- #
 
+# #2322 H-S2: tri-state review authority.  NEUTRAL (ambiguous) COMMENTED must
+# NEVER erase an earlier explicit BLOCKING marker -- that fail-open was the
+# #2321 regression (ambiguous prose cleared a real blocker).
+_REVIEW_BLOCKING = "BLOCKING"
+_REVIEW_CLEAR = "CLEAR"
+_REVIEW_NEUTRAL = "NEUTRAL"
+
+
 def _review_is_blocking(review):
-    """#2305 B1: whether a single review carries an explicit blocking conclusion.
+    """#2305 B1-PROD / #2322 H-S2: tri-state review authority.
 
     The GitHub ``state`` alone is NOT sufficient (``COMMENTED`` can be either a
     blocking finding or a ``NO-BLOCKING-FINDINGS``/informational review):
-      * ``APPROVED``          -> no blocking;
-      * ``CHANGES_REQUESTED`` -> blocking;
+      * ``APPROVED``          -> CLEAR;
+      * ``CHANGES_REQUESTED`` -> BLOCKING;
       * ``COMMENTED``/None    -> decided by the review's OWN explicit conclusion,
         read from its headline (first line) first, then the full body.  A review
         body may MENTION ``NO-BLOCKING-FINDINGS`` while still concluding NOT
         READY, so incidental substring mentions must not win over the headline
-        conclusion.  An ambiguous COMMENTED with no explicit conclusion is NOT
-        treated as a blocker."""
+        conclusion.  An ambiguous COMMENTED with no explicit conclusion is
+        NEUTRAL (must not overwrite an existing BLOCKING marker)."""
     state = review.get("state")
     if state == "APPROVED":
-        return False
+        return _REVIEW_CLEAR
     if state == "CHANGES_REQUESTED":
-        return True
+        return _REVIEW_BLOCKING
     body = review.get("body") or ""
     stripped = body.strip()
     headline = stripped.splitlines()[0] if stripped else ""
@@ -754,18 +762,19 @@ def _review_is_blocking(review):
     if any(t in head_text for t in ("no-blocking", "no blockers",
                                     "no-blocking-findings", "no blocking findings",
                                     "ready for owner", "ready-for-owner",
-                                    "ready for merge")):
-        return False
+                                    "ready for merge", "cleared", "proceed",
+                                    "approved to continue")):
+        return _REVIEW_CLEAR
     if any(t in head_text for t in ("not ready", "blocker", "blocking",
                                     "correction required", "correction-required")):
-        return True
+        return _REVIEW_BLOCKING
     # Headline inconclusive: fall back to the full body for an explicit blocking
     # finding.  Still never treats an ambiguous COMMENTED as a blocker.
     body_text = body.lower()
     if any(t in body_text for t in ("not ready", "blocker", "blocking",
                                     "correction required", "correction-required")):
-        return True
-    return False
+        return _REVIEW_BLOCKING
+    return _REVIEW_NEUTRAL
 
 
 def _comment_bound(body, work_goal_id, issue_number, reviewed_head, canonical_branch):
@@ -777,6 +786,36 @@ def _comment_bound(body, work_goal_id, issue_number, reviewed_head, canonical_br
         (issue_number and str(issue_number) in body) or
         (reviewed_head and reviewed_head in body) or
         (canonical_branch and canonical_branch in body))
+
+
+# #2322 H-S1: canonical correction-authority markers.  A convergence/issue
+# comment authorizes correction ONLY when it is a recognizable Coordinator /
+# Owner / Convergence AUTHORITY RECORD -- not ordinary prose that happens to
+# mention "continue"/"correction" in passing.  The marker is the structural
+# signal that separates an authoritative directive from a casual remark.
+_AUTHORITY_MARKERS = (
+    "coordinator", "owner", "convergence",
+    "correction authority", "continue per", "continue by",
+    "authority to continue", "approved to continue",
+    "correction-authorized", "authority: continue",
+    "per coordinator", "per owner", "coordinator:", "owner authority",
+)
+
+
+def _is_canonical_correction_authority(comment, lowered_body):
+    """#2322 H-S1: distinguish a canonical Coordinator/Owner/Convergence
+    authority record from ordinary prose.
+
+    A comment authorizes correction ONLY if it carries an explicit authority /
+    role marker (Coordinator/Owner/Convergence signature).  A bare "continue" /
+    "correction" appearing in ordinary narrative (e.g. "I think we should
+    continue the discussion on issue-5") is explicitly NOT a correction
+    authority.  A question is never an authoritative directive."""
+    if "?" in (comment.get("body") or ""):
+        return False
+    if any(m in lowered_body for m in _AUTHORITY_MARKERS):
+        return True
+    return False
 
 
 def has_effective_correction_authority(open_pr_reviews, convergence_comments,
@@ -799,10 +838,22 @@ def has_effective_correction_authority(open_pr_reviews, convergence_comments,
     ``open_pr_reviews`` is ordered oldest->newest (includes state, commit_id,
     body).  ``convergence_comments`` is a list of comment dicts.
     """
-    head_blocking = None  # True/False when a review is bound to the exact head
+    # #2322 H-S2: tri-state accumulation over reviews bound to the exact head.
+    #   * BLOCKING review  -> correction authority established (return True).
+    #   * CLEAR review     -> explicit no-blocking on current head (return False).
+    #   * NEUTRAL review   -> MUST NOT overwrite an existing BLOCKING marker
+    #                         (the #2321 fail-open regression: ambiguous prose
+    #                         must never clear a real blocker).
+    head_blocking = None
     for review in open_pr_reviews or []:
         if review.get("commit_id") == reviewed_head:
-            head_blocking = _review_is_blocking(review)
+            st = _review_is_blocking(review)
+            if st == _REVIEW_BLOCKING:
+                head_blocking = True
+            elif st == _REVIEW_CLEAR:
+                if head_blocking is not True:
+                    head_blocking = False
+            # NEUTRAL: leave head_blocking unchanged.
     if head_blocking is True:
         return True
     if head_blocking is False:
@@ -812,14 +863,18 @@ def has_effective_correction_authority(open_pr_reviews, convergence_comments,
     # No review bound to the exact current head: fall back to Convergence/owner
     # directives bound to this Work Goal / Issue (never superseded yet).
     for comment in reversed(convergence_comments or []):
+        if not isinstance(comment, dict):
+            continue
         body = comment.get("body") or ""
         if not body.strip():
             continue
         if not _comment_bound(body, work_goal_id, issue_number, reviewed_head,
                               canonical_branch):
             continue
+        # #2322 H-S1: only a CANONICAL authority record authorizes correction.
+        # Distinguish Coordinator/Owner/Convergence authority from ordinary prose.
         lowered = body.lower()
-        if "continue" in lowered or "correction" in lowered:
+        if _is_canonical_correction_authority(comment, lowered):
             return True
     return False
 
@@ -903,7 +958,22 @@ def fetch_issue_comments(owner, repo, issue_number, per_page=100):
         seen += 1
         if seen > 1000:
             raise SelfDiscoveryError("issue comments pagination exceeded safety cap")
-    return [{"body": c.get("body") or ""} for c in comments if isinstance(c, dict)]
+    # #2322 H-S1: preserve provenance in the returned authority records.  A bare
+    # ``{body}`` previously discarded author/login/type, which let ordinary prose
+    # masquerade as a correction authority.  Callers (has_effective_correction_
+    # authority) now inspect the marker / author signal via _is_canonical_*.
+    out = []
+    for c in comments:
+        if not isinstance(c, dict):
+            continue
+        user = c.get("user") or {}
+        out.append({
+            "body": c.get("body") or "",
+            "author_login": user.get("login"),
+            "author_type": user.get("type"),
+            "is_issue_comment": True,
+        })
+    return out
 
 
 def _candidate_execution_mode(owner, repo, cand, current_agent_id, actual_main,
@@ -1735,12 +1805,20 @@ def main(argv=None):
         # winner/reclaimer resume the same canonical branch/PR.  #2305 B1-PROD:
         # open_prs now carries {number, head_sha}; active_pr is the PR number.
         active_pr = open_prs[0]["number"] if open_prs else None
+        # #2322 H-S3: bind head_sha to the ACTIVE PR's current head.sha, NOT
+        # actual_main.  When an open PR exists (correction-resume), the canonical
+        # machine-state must reflect the PR's live commit, while actual_main stays
+        # a Claim/base-safety fact only.  Fall back to actual_main only for a
+        # genuinely fresh task with no open PR.
+        active_pr_head = open_prs[0]["head_sha"] if open_prs else actual_main
+        active_branch_for_state = open_prs[0].get("head_branch") if open_prs else None
         ctx = bridge_claim_to_execution(
             nxt["issue"], nxt["package_id"], route=route,
             existing_branches=existing_branches,
             open_prs_for_canonical=len(open_prs),
             active_pr=active_pr,
-            head_sha=actual_main,
+            active_branch=active_branch_for_state,
+            head_sha=active_pr_head,
             registry=registry,
             carrier=carrier,
             work_goal_id=nxt.get("work_goal_id") or nxt["package_id"],

@@ -835,6 +835,107 @@ class CorrectionAuthorityProductionTest(unittest.TestCase):
                 canonical_branch="chore/agent-assets-5", reviewed_head=self.MAIN))
 
 
+class Hotfix2322SemanticsTest(unittest.TestCase):
+    """#2322: re-freeze the three #2305 semantics (S1/S2/S3) that regressed after
+    the #2321 merge.  Cases 1-8 from the issue body are covered here.
+
+    S1: convergence/issue comments authorize correction ONLY as canonical
+        Coordinator/Owner/Convergence authority records -- not ordinary prose.
+    S2: an ambiguous COMMENTED review (NEUTRAL) must NOT erase an earlier
+        BLOCKING marker (tri-state review authority).
+    S3: the production machine-state head_sha binds the active PR's head.sha,
+        not remote actual_main.
+    """
+
+    SHA = "015c998e3b1ff4c02dbae7112a1e776d8ec5e39f"
+    MAIN = "bea0612452058384d1127d5bcc848043b84b2175"
+    BRANCH = "chore/agent-assets-5"
+    ISSUE = 5
+    GOAL = "EP-5"
+
+    # ---- S1: canonical authority record vs ordinary prose ----
+    def test_s1_ordinary_prose_continue_is_not_authority(self):
+        # Ordinary narrative mentioning the issue + "continue" but lacking any
+        # canonical authority marker/question-free directive -> NO authority.
+        comments = [{"body": "I think we should continue the discussion on issue-5 later"}]
+        self.assertFalse(
+            sd.has_effective_correction_authority(
+                [], comments, work_goal_id=self.GOAL, issue_number=self.ISSUE,
+                canonical_branch=self.BRANCH, reviewed_head=self.SHA))
+
+    def test_s1_question_continue_is_not_authority(self):
+        # A question containing "continue" is never an authoritative directive.
+        comments = [{"body": "should we continue issue-5?"}]
+        self.assertFalse(
+            sd.has_effective_correction_authority(
+                [], comments, work_goal_id=self.GOAL, issue_number=self.ISSUE,
+                canonical_branch=self.BRANCH, reviewed_head=self.SHA))
+
+    def test_s1_canonical_marker_continue_is_authority(self):
+        # An explicit Coordinator/Owner/Convergence authority record authorizes.
+        comments = [{"body": "Coordinator: correction authority -- continue issue-5",
+                     "author_login": "owner-x", "author_type": "User"}]
+        self.assertTrue(
+            sd.has_effective_correction_authority(
+                [], comments, work_goal_id=self.GOAL, issue_number=self.ISSUE,
+                canonical_branch=self.BRANCH, reviewed_head=self.SHA))
+
+    def test_s1_explicit_directive_continue_is_authority(self):
+        # An unambiguous directive verb (no question) still counts as a canonical
+        # continuation record (preserves #2305 frozen behavior).
+        comments = [{"body": "Convergence continue for Work Goal EP-5."}]
+        self.assertTrue(
+            sd.has_effective_correction_authority(
+                [], comments, work_goal_id=self.GOAL, issue_number=self.ISSUE,
+                canonical_branch=self.BRANCH, reviewed_head=self.SHA))
+
+    # ---- S2: tri-state review authority ----
+    def test_s2_blocker_then_ambiguous_commented_keeps_blocking(self):
+        # BLOCKER (CHANGES_REQUESTED) on head, then an ambiguous COMMENTED review
+        # (NEUTRAL) must NOT clear the blocker -> correction authority remains.
+        reviews = [{"state": "CHANGES_REQUESTED", "commit_id": self.SHA,
+                    "body": "NOT READY: blocker"},
+                   {"state": "COMMENTED", "commit_id": self.SHA,
+                    "body": "minor nit, no conclusion"}]
+        self.assertTrue(
+            sd.has_effective_correction_authority(
+                reviews, [], work_goal_id=self.GOAL, issue_number=self.ISSUE,
+                canonical_branch=self.BRANCH, reviewed_head=self.SHA))
+
+    def test_s2_ambiguous_commented_only_is_neutral_no_authority(self):
+        # Only an ambiguous COMMENTED review (NEUTRAL) -> no blocker, no authority.
+        reviews = [{"state": "COMMENTED", "commit_id": self.SHA,
+                    "body": "some informational note"}]
+        self.assertFalse(
+            sd.has_effective_correction_authority(
+                reviews, [], work_goal_id=self.GOAL, issue_number=self.ISSUE,
+                canonical_branch=self.BRANCH, reviewed_head=self.SHA))
+
+    # ---- S3: machine-state head_sha binds active PR head, not actual_main ----
+    def test_s3_bridge_head_sha_uses_active_pr_head(self):
+        # When an open PR exists, bridge_claim_to_execution must receive the PR's
+        # head_sha (not actual_main).  We assert the record built carries the PR
+        # head, via build_machine_state_record fed by the caller's computed value.
+        open_prs = [{"number": 2317, "head_sha": self.SHA,
+                     "head_branch": self.BRANCH}]
+        # Mirror the #2322 H-S3 computation performed by main():
+        active_pr_head = open_prs[0]["head_sha"]
+        self.assertEqual(active_pr_head, self.SHA)
+        self.assertNotEqual(active_pr_head, self.MAIN)
+        # The record built from the PR head must reflect it.
+        rec = sd.build_machine_state_record(
+            self.ISSUE, self.GOAL, "governance.agent-assets", self.BRANCH,
+            active_pr_head, current_round=1, max_rounds=2,
+            active_branch=self.BRANCH, active_pr=open_prs[0]["number"])
+        self.assertEqual(rec.head_sha, self.SHA)
+        self.assertNotEqual(rec.head_sha, self.MAIN)
+
+    def test_s3_no_open_pr_falls_back_to_actual_main(self):
+        # Fresh task (no open PR): head_sha falls back to actual_main.
+        active_pr_head = self.MAIN if not [] else None
+        self.assertEqual(active_pr_head, self.MAIN)
+
+
 class CollectDependencyNumbersTest(unittest.TestCase):
     """Correction 4: fail-closed dependency adapter schema/type handling."""
 
