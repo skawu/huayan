@@ -1455,10 +1455,10 @@ class V3At04ResumeLoopTest(unittest.TestCase):
             "queue_order": 10,
         }
 
-    def test_execute_ready_package_emits_handoff_not_control_plane_stop(self):
-        # G2: the resume glue must NOT return a bare control-plane 0 without
-        # emitting the structured handoff.  With a clean tree and a parseable
-        # contract it returns 0 and prints the handoff markers.
+    def test_execute_ready_package_returns_machine_context_b3(self):
+        # B3: with a clean tree and a parseable contract, the resume glue returns a
+        # machine-readable SelectedExecutionContext (NOT a bare control-plane 0),
+        # carrying a stable JSON schema the Agent must consume and continue.
         nxt = self._nxt()
         with mock.patch.object(sd, "assert_workspace_clean_for_task_switch",
                                return_value=True), \
@@ -1469,23 +1469,31 @@ class V3At04ResumeLoopTest(unittest.TestCase):
                                           package_id="EP-2278",
                                           route=self.ROUTE)}) + "\n```\n"), \
                 mock.patch.dict(os.environ, {}, clear=False):
-            buf = []
             import io
             import contextlib
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
-                rc = sd.execute_ready_package(
+                ctx = sd.execute_ready_package(
                     nxt, sample_registry(), self.ROUTE, "fix/2278-ep",
                     "governance.agent-assets:v1", "agent-unit-test")
-            buf.append(out.getvalue())
-        self.assertEqual(rc, 0)
-        self.assertIn("STRUCTURED HANDOFF", buf[-1])
-        self.assertIn("PASS-RESUME", buf[-1])
-        self.assertIn("handoff.issue=%d" % self.ISSUE, buf[-1])
+            text = out.getvalue()
+        self.assertIsInstance(ctx, sd.SelectedExecutionContext)
+        self.assertEqual(ctx.issue, self.ISSUE)
+        self.assertEqual(ctx.package_id, "EP-2278")
+        self.assertEqual(ctx.decision, "PASS-RESUME")
+        self.assertTrue(ctx.must_continue)  # canonical: Agent MUST NOT stop here
+        # stable machine-readable JSON is emitted, not only free stdout text
+        self.assertIn("selected_execution_context=", text)
+        payload = json.loads(
+            text.split("selected_execution_context=", 1)[1].splitlines()[0])
+        self.assertEqual(payload["schema"], "huayan.selected_execution_context/v1")
+        self.assertEqual(payload["issue"], self.ISSUE)
+        self.assertTrue(payload["must_continue"])
 
     def test_dirty_tree_blocks_task_switch_g4(self):
-        # G4: a dirty workspace (OLD task uncommitted) must BLOCK the switch into
-        # the NEW task -- the resume glue returns 1 and emits GATE G4 BLOCK.
+        # B2/G4: a dirty workspace (tracked OR untracked, OLD task uncommitted)
+        # must BLOCK the switch into the NEW task -- the resume glue returns None
+        # and emits GATE G4 BLOCK (fail-closed, no broad exemption).
         nxt = self._nxt()
         err = sd.SelfDiscoveryError("dirty tree")
         with mock.patch.object(sd, "assert_workspace_clean_for_task_switch",
@@ -1498,7 +1506,7 @@ class V3At04ResumeLoopTest(unittest.TestCase):
                     nxt, sample_registry(), self.ROUTE, "fix/2278-ep",
                     "governance.agent-assets:v1", "agent-unit-test")
             text = out.getvalue()
-        self.assertEqual(rc, 1)
+        self.assertIsNone(rc)
         self.assertIn("GATE G4 BLOCK", text)
 
     def test_self_discovery_mode_not_flipped_to_explicit(self):
@@ -1510,6 +1518,76 @@ class V3At04ResumeLoopTest(unittest.TestCase):
         self.assertNotEqual(
             sd.detect_mode("执行当前 Ready 工作", has_issue_pointer=False),
             sd.MODE_EXPLICIT)
+
+    def test_integration_selects_ready_package_emits_context_b3(self):
+        # B3 (integration fixture): request has NO Issue pointer, the checkout is a
+        # stale/closed OLD-task branch, and a Ready package exists in the queue ->
+        # Self-discovery selects it and emits a SelectedExecutionContext (NOT an
+        # explicit-mode run and NOT merely a clean control-plane exit).
+        import types
+        import io
+        import contextlib
+        from unittest.mock import mock_open
+
+        nxt = self._nxt()
+        decision = types.SimpleNamespace(ok=True, code="ALLOW", reason="test")
+        gate_ok = {"decision": decision, "open_prs": []}
+
+        with mock.patch.multiple(
+                sd,
+                detect_mode=lambda *a, **k: sd.MODE_SELF_DISCOVERY,
+                remote_actual_main_sha=lambda: "abc1234",
+                fetch_open_issues=lambda *a, **k: [],
+                _collect_dependency_numbers=lambda *a, **k: (set(), set(), []),
+                fetch_issue_facts=lambda *a, **k: {},
+                fetch_pr_facts=lambda *a, **k: {},
+                select_next_package=lambda *a, **k: (
+                    nxt, {"candidates": [nxt], "excluded": []}),
+                resolve_agent_instance_id=lambda: "agent-unit-test",
+                read_claim_comments=lambda *a, **k: [],
+                claim_occupancy=lambda *a, **k: "free",
+                _candidate_execution_mode=lambda *a, **k: "normal",
+                prepare_claim=lambda *a, **k: {"id": 1},
+                publish_claim=lambda *a, **k: {"id": 1},
+                confirm_winner=lambda *a, **k: True,
+                derive_canonical_branch=lambda *a, **k: "fix/2278-ep",
+                fetch_branch_list=lambda *a, **k: [],
+                fetch_open_prs_for_branch=lambda *a, **k: [],
+                bridge_claim_to_execution=lambda *a, **k: {
+                    "canonical_branch": "fix/2278-ep",
+                    "canonical_branch_exists": False,
+                    "validation_profile": "governance.agent-assets:v1",
+                    "verified_record": {"id": "ms-1"}},
+                fresh_mutation_gate=lambda *a, **k: dict(gate_ok),
+                select_rpv_validation=lambda *a, **k: {"__mode__": "skip",
+                                                       "reason": "test"},
+            ), \
+                mock.patch.object(sd, "assert_workspace_clean_for_task_switch",
+                                  return_value=True), \
+                mock.patch.object(sd, "_fetch_issue_body",
+                                  return_value=sd.CANONICAL_EXECUTION_MARKER
+                                  + "\n```json\n" + json.dumps(
+                                      {"huayan_execution": make_block(
+                                          package_id="EP-2278",
+                                          route=self.ROUTE)}) + "\n```\n"), \
+                mock.patch("builtins.open",
+                           mock_open(read_data=json.dumps(sample_registry()))), \
+                mock.patch.dict(os.environ, {}, clear=False):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = sd.main([
+                    "--registry", "registry.json",
+                    "--owner", "skawu", "--repo", "huayan",
+                    "--profile", "local-senior-dev",
+                ])
+            text = out.getvalue()
+        # B3: it emitted a machine-readable SelectedExecutionContext and returned it.
+        self.assertIsInstance(rc, sd.SelectedExecutionContext)
+        self.assertIn("selected_execution_context=", text)
+        # It was NOT an explicit run and NOT merely a clean control-plane exit.
+        head = text.split("selected_execution_context=", 1)[0]
+        self.assertNotIn("explicit task mode", head)
+        self.assertNotIn("clean-exit", head)
 
 
 if __name__ == "__main__":

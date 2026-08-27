@@ -124,5 +124,6 @@ Self-discovery Mode 在 Claim 赢家后，必须在本节纪律下把 selected R
 
 - **F1 PRIMARY_MODE 默认（#2278-G1）**：Self-discovery Mode 一旦确定即保持该模式；旧任务遗留的干净分支、或用户未给显式 Issue/PR 指针，**不得**把模式翻转为 Explicit，也不得因旧分支而回退到等待下一条人工指令。
 - **F2 同 session 自动续跑（#2278-G2/G3）**：Claim 赢家确认后，selected Ready Package 必须**在同一 Agent session 自动成为当前执行任务**；控制平面不得 `return` 停住。自动继续 `Preflight → workspace/branch → 实现 → 验证 → commit/push → Draft PR / waiting-independent-review`，仅真实 Gate（Runtime Gate `BLOCK` / branch `BLOCK` / PR `BLOCK` / fail-closed）才停止。
-- **F3 open-task 分支安全切换（#2278-G4）**：旧任务 clean branch 可安全切换；切换前 workspace 树必须干净（无未提交改动），否则 `BLOCK`——新旧任务**不得混用同一 workspace**。
+- **F3 open-task 分支安全切换（#2278-G4，B2 fail-closed）**：切换前 workspace 树必须 **tracked + untracked 全干净**（无未提交/未跟踪改动），否则 `BLOCK`——新旧任务**不得混用同一 workspace**。生产 Gate **不得**使用 broad-directory exemption（如整目录 `.agents/**`、`tests/` 豁免）；unknown dirty 状态不得被静默忽略，按 `#2272` 进入带明确 `isolation_reason` 的 `EXTERNAL_WORKTREE_MODE`，否则 `BLOCK`。
 - **F4 禁止第二 Ready Queue（#2278-G5）**：复用同一 `#2275` Ready Queue Resolver 与同一 machine-state carrier；**不得**另建第二 Ready Queue / task DB / scheduler / daemon。续跑逻辑只允许作为 `#2277` resolver 之上的结构化 handoff，不得复制队列语义。
+- **F5 machine-readable handoff（#2278-B3）**：续跑输出的 selected execution context 必须为**稳定机器可读结构**（如 `huayan.selected_execution_context/v1` JSON），不依赖自由 stdout 文本。CANONICAL RULE：LLM Agent session 是真正的 execution engine，**MUST consume 该 context 并继续**（不得把 `exit 0` / `PASS-RESUME` 当作已完成交付回给用户）；真实执行→Draft PR 的证明由 `#2333` 在 merge 后立即做 no-Issue session acceptance，若只停在 selected/claim/handoff 则 AT04 acceptance FAIL。

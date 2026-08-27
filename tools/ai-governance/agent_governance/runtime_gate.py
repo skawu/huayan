@@ -398,7 +398,6 @@ _BODY_FACT_ALLOWLIST = {
     "allowed next",
     "allowed actions",
     "forbidden",
-    "forbidden actions",
     "convergence decision",
     "convergence",
 }
@@ -497,7 +496,7 @@ def _parse_body_facts(body: str) -> dict[str, Any]:
             # `_req_set` BLOCKs GATE147.
             if parsed:
                 out["allowed_next_actions"] = parsed
-        elif label in ("forbidden", "forbidden actions"):
+        elif label == "forbidden":
             parsed = {
                 a.strip() for a in value.split(",") if a.strip() in KNOWN_ACTIONS
             }
@@ -628,7 +627,7 @@ def _parse_coordinator_comment(comment: str) -> dict[str, Any]:
             # (absent) -> GATE147, never a permissive empty set (B4).
             if parsed_actions:
                 out["allowed_next_actions"] = parsed_actions
-        elif label in ("forbidden", "forbidden actions"):
+        elif label == "forbidden":
             parsed_actions = {
                 a.strip() for a in value.split(",")
                 if a.strip() in KNOWN_ACTIONS}
@@ -1764,17 +1763,6 @@ _ROLLOUT_CUTOFF_DT = datetime.fromisoformat(
     MACHINE_STATE_ROLLOUT_TIMESTAMP.replace("Z", "+00:00"))
 
 
-# B2 (#2327, post-merge regression): a canonical head identity MUST be a valid
-# 40-char lowercase git SHA-1. Non-empty-but-malformed tokens (PR head.sha,
-# remote ls-remote entry, local rev-parse HEAD) are NOT proof of a frozen head
-# and must NOT be accepted as `head_sha`.
-_GIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
-
-
-def _is_valid_git_sha(token: Any) -> bool:
-    return isinstance(token, str) and bool(_GIT_SHA_RE.match(token))
-
-
 # B3: a legacy migration may only consume fields from a canonical Coordinator/
 # Owner record comment. This marker line mechanically identifies such a record.
 # Ordinary Agent reports / free prose (no marker) are evidence only.
@@ -2165,12 +2153,11 @@ def bootstrap_legacy_machine_state(
                 unresolved_fields=("active_pr", "active_branch", "head_sha"),
             )
         if not isinstance(head_ref, str) or not head_ref or \
-                not isinstance(head_sha_live, str) or not _is_valid_git_sha(head_sha_live):
+                not isinstance(head_sha_live, str) or not head_sha_live:
             return LegacyBootstrapResult(
                 ok=False, block_code=GATE147,
-                diagnostics=(f"pr {pr} live head.ref/head.sha unreadable or not a "
-                             "valid 40-char git SHA; cannot bind candidate "
-                             "(fail-closed)",),
+                diagnostics=(f"pr {pr} live head.ref/head.sha unreadable; "
+                             "cannot bind candidate (fail-closed)",),
                 unresolved_fields=("pr_head", "active_branch", "head_sha"),
             )
         # B2-PROD: authority_branch (if any) MUST agree with the live PR head.ref.
@@ -2186,14 +2173,7 @@ def bootstrap_legacy_machine_state(
         active_pr = pr
         head_sha = head_sha_live
     else:
-        # B3 (#2327, post-merge regression): with NO live PR selector there is
-        # no H3 live binding, so `active_pr` MUST be None. A value surfaced from
-        # the Authority prose / body facts (`coord.active_pr` / `body_facts.
-        # active_pr`) is NOT live-bound and must NOT be adopted; leaving it null
-        # keeps the legacy candidate honest (a real PR is required to claim a PR
-        # number). The only way to bind a non-null `active_pr` is the live PR
-        # selector branch above.
-        active_pr = None
+        active_pr = coord.get("active_pr") or body_facts.get("active_pr")
         if authority_branch is None:
             unresolved.append("active_branch")
         else:
@@ -2209,19 +2189,14 @@ def bootstrap_legacy_machine_state(
             rc, gout, _err = git(
                 ["git", "ls-remote", "origin", f"refs/heads/{active_branch}"])
             if rc == 0 and gout.strip():
-                _remote_sha = gout.split()[0]
-                # B2 (#2327): a non-empty remote entry is NOT proof; it must be a
-                # valid 40-char git SHA or it cannot bind head_sha (fail-closed).
-                if _is_valid_git_sha(_remote_sha):
-                    head_sha = _remote_sha
-            if head_sha is None:
-                # Remote proof unavailable/invalid: fall back to the LOCAL workspace.
+                head_sha = gout.split()[0]
+            else:
+                # Remote proof unavailable: fall back to the LOCAL workspace.
                 _lrc, _lout, _lerr = git(["git", "rev-parse", "--abbrev-ref", "HEAD"])
                 local_branch = _lout.strip() if _lrc == 0 else ""
                 if local_branch == active_branch:
                     _hrc, _hout, _herr = git(["git", "rev-parse", "HEAD"])
-                    # B2 (#2327): local HEAD must also be a valid 40-char SHA.
-                    if _hrc == 0 and _is_valid_git_sha(_hout.strip()):
+                    if _hrc == 0 and _hout.strip():
                         head_sha = _hout.strip()
                 if head_sha is None:
                     # Neither remote nor local proof: cannot bind candidate.

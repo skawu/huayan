@@ -1847,65 +1847,96 @@ def main(argv=None):
 #     the SAME machine-state carrier -- no second queue / task DB / scheduler /
 #     daemon is introduced.
 
-# Files that are ALWAYS permitted to be modified/created as part of running the
-# governance control plane itself (they are not "workspace task edits" that would
-# pollute a task switch).  Everything else must be clean before a task switch.
-_CONTROL_PLANE_SAFE_PATHS = (
-    "tools/ai-governance/self_discovery.py",
-    "tools/ai-governance/check_execution_contract.py",
-    "tools/ai-governance/check_dependencies.py",
-    "tools/ai-governance/claim_arbitration.py",
-    "tools/ai-governance/tests/",
-    ".agents/",
-)
+# --- B2: workspace switch gate is FAIL-CLOSED for tracked + untracked state ---
+# No broad-directory exemption.  Any unknown dirty state (tracked OR untracked)
+# means the OLD task still owns the workspace -> BLOCK the switch into the NEW
+# task (G4).  Per #2272 an Agent MAY instead enter an EXTERNAL_WORKTREE_MODE with
+# an explicit isolation_reason; this gate only enforces BLOCK for unknown dirty.
+# The bootstrap script itself is run AFTER its own edits are committed, so at
+# runtime the tree is clean and no exemption is needed.
+
+# Stable machine-readable selected execution context (B3).  Self-discovery emits
+# this object/JSON; the LLM Agent session is the REAL execution engine and MUST
+# consume it and continue (Preflight -> branch -> implement -> verify ->
+# commit/push -> Draft PR) WITHOUT returning exit 0 / PASS-RESUME to the user as
+# a finished deliverable.
+class SelectedExecutionContext:
+    """Machine-readable selected Ready Package handoff (B3).
+
+    CANONICAL RULE: the Agent MUST consume this context and continue the execution
+    loop.  Returning ``decision=="PASS-RESUME"`` / exit 0 to the user is NOT a
+    completed task -- it is only the control-plane signal that the NEW task is now
+    the CURRENT execution task.
+    """
+
+    def __init__(self, issue, package_id, route, canonical_branch,
+                 max_rounds, agent_id, validation_profile, execution_mode="PRIMARY_MODE"):
+        self.issue = issue
+        self.package_id = package_id
+        self.route = route
+        self.canonical_branch = canonical_branch
+        self.max_rounds = max_rounds
+        self.agent_id = agent_id
+        self.validation_profile = validation_profile
+        self.execution_mode = execution_mode
+        self.decision = "PASS-RESUME"
+        self.next = "implement -> verify -> commit/push -> Draft PR"
+        self.must_continue = True  # canonical: Agent MUST NOT stop here
+
+    def to_json(self):
+        return json.dumps({
+            "schema": "huayan.selected_execution_context/v1",
+            "issue": self.issue,
+            "package_id": self.package_id,
+            "route": self.route,
+            "canonical_branch": self.canonical_branch,
+            "max_rounds": self.max_rounds,
+            "agent_id": self.agent_id,
+            "validation_profile": self.validation_profile,
+            "execution_mode": self.execution_mode,
+            "decision": self.decision,
+            "next": self.next,
+            "must_continue": self.must_continue,
+        }, ensure_ascii=False, sort_keys=True)
 
 
-def assert_workspace_clean_for_task_switch(control_plane_paths=_CONTROL_PLANE_SAFE_PATHS):
-    """G4: refuse to switch into a NEW task when the workspace tree is dirty.
+def assert_workspace_clean_for_task_switch():
+    """G4 (B2, FAIL-CLOSED): refuse to switch into a NEW task on any dirty tree.
 
-    A dirty tree means the OLD task's edits are still uncommitted -> switching
-    would mix OLD and NEW task scopes in one workspace (forbidden).  Only the
-    governance control-plane files themselves (which we are about to edit as part
-    of THIS bootstrap) are exempt, so the check does not self-block the fix.
-    Returns True when safe to proceed; raises SelfDiscoveryError (fail-closed)
-    otherwise.
+    Checks BOTH tracked and untracked state (no ``-uno``).  Any unknown dirty
+    entry means the OLD task still owns the workspace -> BLOCK (raise
+    SelfDiscoveryError).  No broad-directory exemption is permitted.  Returns
+    True only when the tree is completely clean; fail-closed otherwise.
     """
     try:
         out = subprocess.run(
-            ["git", "status", "--porcelain", "-uno"],
+            ["git", "status", "--porcelain"],
             capture_output=True, text=True, check=True,
             cwd=os.path.dirname(os.path.abspath(__file__)) + "/../..")
     except (subprocess.CalledProcessError, OSError) as exc:
         raise SelfDiscoveryError("cannot read git tree state (%s)" % exc)
     dirty = [ln for ln in out.stdout.splitlines() if ln.strip()]
-    if not dirty:
-        return True
-    # Exempt control-plane files so this very bootstrap does not self-block.
-    real_dirty = []
-    for ln in dirty:
-        path = ln[3:].strip() if len(ln) >= 3 else ln.strip()
-        if not any(path.startswith(p) or path.startswith(p.replace("/", os.sep))
-                   for p in control_plane_paths):
-            real_dirty.append(ln)
-    if real_dirty:
+    if dirty:
         raise SelfDiscoveryError(
-            "workspace tree is dirty (OLD task uncommitted); cannot switch to "
-            "NEW task in same workspace -- BLOCK: " + "; ".join(real_dirty[:5]))
+            "workspace tree is dirty (OLD task uncommitted/untracked); cannot "
+            "switch to NEW task in same workspace -- BLOCK: "
+            + "; ".join(d[:60] for d in dirty[:5]))
     return True
 
 
 def execute_ready_package(nxt, registry, route, canonical_branch,
                           validation_profile, agent_id):
-    """G2/G3: wire the Claim winner into the real execution loop.
+    """G2/G3 (B3): emit a machine-readable SelectedExecutionContext.
 
     This is NOT a second implementation of the task -- it is the STRUCTURED
     HANDOFF that makes the selected Ready Package the CURRENT execution task in
     the same Agent session.  It runs Preflight, validates the huayan_execution
-    contract via the existing #2277 resolver, prints the exact execution path
-    (workspace/branch -> implement -> verify -> commit/push -> Draft PR), and
-    returns the gate decision.  Real gates (Runtime Gate BLOCK / branch BLOCK /
-    PR BLOCK) still stop it; a clean authority returns PASS-RESUME so the Agent
-    continues to implement+verify+commit+push+Draft PR without a human round-trip.
+    contract via the existing #2277 resolver, and returns a ``SelectedExecutionContext``
+    (also printed as stable JSON).  Real gates (G4 dirty / contract BLOCK / branch
+    BLOCK / PR BLOCK) stop it and return ``None``.  A clean authority returns the
+    context; CANONICAL RULE: the Agent MUST consume it and continue the loop
+    (Preflight -> implement -> verify -> commit/push -> Draft PR) without surfacing
+    exit 0 / PASS-RESUME as a finished deliverable.
     """
     work_goal_id = nxt.get("work_goal_id") or nxt["package_id"]
     max_rounds = nxt.get("max_rounds") or 2
@@ -1920,13 +1951,13 @@ def execute_ready_package(nxt, registry, route, canonical_branch,
     print("preflight: scope=huayan_execution contract of #%d; "
           "non-scope=other issues/PRs" % nxt["issue"])
 
-    # G4: refuse to mix OLD and NEW task scopes in one workspace.
+    # B2/G4: FAIL-CLOSED -- any dirty (tracked or untracked) blocks the switch.
     try:
         assert_workspace_clean_for_task_switch()
         print("gate G4: workspace clean for task switch (old/new scope isolated)")
     except SelfDiscoveryError as exc:
         print("GATE G4 BLOCK: %s" % exc)
-        return 1
+        return None
 
     # Contract validation via the EXISTING #2277 resolver (no second queue).
     try:
@@ -1936,23 +1967,19 @@ def execute_ready_package(nxt, registry, route, canonical_branch,
     except Exception as exc:  # noqa: BLE001 -- fail-closed on any contract error
         print("GATE CONTRACT BLOCK: cannot parse huayan_execution for #%d (%s)"
               % (nxt["issue"], exc))
-        return 1
+        return None
 
     # The branch/PR gates were already evaluated by the caller (fresh_mutation_gate).
-    # A clean authority here means: proceed to implement -> verify -> commit/push
-    # -> Draft PR in the SAME session.  We emit the structured handoff so the
-    # Agent (this script's driver) continues without a human round-trip.
-    print("=== STRUCTURED HANDOFF (continue autonomously; no human round-trip) ===")
-    print("handoff.issue=%d" % nxt["issue"])
-    print("handoff.package_id=%s" % nxt["package_id"])
-    print("handoff.route=%s" % route)
-    print("handoff.canonical_branch=%s" % canonical_branch)
-    print("handoff.max_rounds=%s" % max_rounds)
-    print("handoff.agent_id=%s" % agent_id)
-    print("handoff.next=implement -> verify -> commit/push -> Draft PR")
-    print("PASS-RESUME: selected Ready Package #%d is now the CURRENT execution "
-          "task; continue to Draft PR / waiting-independent-review" % nxt["issue"])
-    return 0
+    # Emit the machine-readable selected execution context (B3).  The Agent session
+    # consumes it and continues -- MUST NOT return it to the user as a finished task.
+    ctx = SelectedExecutionContext(
+        issue=nxt["issue"], package_id=nxt["package_id"], route=route,
+        canonical_branch=canonical_branch, max_rounds=max_rounds,
+        agent_id=agent_id, validation_profile=validation_profile)
+    print("=== SELECTED EXECUTION CONTEXT (Agent MUST consume & continue) ===")
+    print("selected_execution_context=%s" % ctx.to_json())
+    print("PASS-RESUME: control-plane signal only; Agent continues to Draft PR")
+    return ctx
 
 
 def _fetch_issue_body(issue_number):
