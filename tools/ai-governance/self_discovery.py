@@ -717,8 +717,56 @@ def claim_occupancy(claims, current_agent_id, expected_package_id, now=None):
 # #2305 F4: correction-resume consumes canonical correction authority
 # --------------------------------------------------------------------------- #
 
-# Review states that constitute an effective review correction blocker.
-_REVIEW_BLOCKER_STATES = frozenset({"CHANGES_REQUESTED", "COMMENTED"})
+def _review_is_blocking(review):
+    """#2305 B1: whether a single review carries an explicit blocking conclusion.
+
+    The GitHub ``state`` alone is NOT sufficient (``COMMENTED`` can be either a
+    blocking finding or a ``NO-BLOCKING-FINDINGS``/informational review):
+      * ``APPROVED``          -> no blocking;
+      * ``CHANGES_REQUESTED`` -> blocking;
+      * ``COMMENTED``/None    -> decided by the review's OWN explicit conclusion,
+        read from its headline (first line) first, then the full body.  A review
+        body may MENTION ``NO-BLOCKING-FINDINGS`` while still concluding NOT
+        READY, so incidental substring mentions must not win over the headline
+        conclusion.  An ambiguous COMMENTED with no explicit conclusion is NOT
+        treated as a blocker."""
+    state = review.get("state")
+    if state == "APPROVED":
+        return False
+    if state == "CHANGES_REQUESTED":
+        return True
+    body = review.get("body") or ""
+    stripped = body.strip()
+    headline = stripped.splitlines()[0] if stripped else ""
+    head_text = headline.lower()
+    # An explicit NO-BLOCKING / ready headline wins (never a bare "ready" token:
+    # "not ready" contains it).
+    if any(t in head_text for t in ("no-blocking", "no blockers",
+                                    "no-blocking-findings", "no blocking findings",
+                                    "ready for owner", "ready-for-owner",
+                                    "ready for merge")):
+        return False
+    if any(t in head_text for t in ("not ready", "blocker", "blocking",
+                                    "correction required", "correction-required")):
+        return True
+    # Headline inconclusive: fall back to the full body for an explicit blocking
+    # finding.  Still never treats an ambiguous COMMENTED as a blocker.
+    body_text = body.lower()
+    if any(t in body_text for t in ("not ready", "blocker", "blocking",
+                                    "correction required", "correction-required")):
+        return True
+    return False
+
+
+def _comment_bound(body, work_goal_id, issue_number, reviewed_head, canonical_branch):
+    """#2305 B1: a directive is bound to the current Work Goal only if it
+    references the goal / issue / exact reviewed head / canonical branch.  Never
+    guess from a PR-title string."""
+    return bool(
+        (work_goal_id and work_goal_id in body) or
+        (issue_number and str(issue_number) in body) or
+        (reviewed_head and reviewed_head in body) or
+        (canonical_branch and canonical_branch in body))
 
 
 def has_effective_correction_authority(open_pr_reviews, convergence_comments,
@@ -726,33 +774,39 @@ def has_effective_correction_authority(open_pr_reviews, convergence_comments,
                                        canonical_branch, reviewed_head):
     """Whether a canonical correction authority currently demands correction.
 
-    #2305 F4: claim ownership is NOT a correction signal.  A correction authority
-    exists when the latest effective Coordinator/Review/Convergence/Owner state
-    for THIS Work Goal requires correction, bound to the current Work Goal /
-    Issue / PR / reviewed head -- never guessed from a PR-title string:
-      * a latest review with state ``CHANGES_REQUESTED`` / ``COMMENTED`` on the
-        reviewed head is an effective review blocker;
-      * a Convergence/Coordinator/Owner comment carrying ``continue`` /
-        ``correction`` and bound to this Work Goal / Issue is an effective
-        correction directive.
-    Returns a bool.  ``open_pr_reviews`` is ordered oldest->newest (the latest is
-    the last element).  ``convergence_comments`` is a list of comment dicts.
+    #2305 B1: authority is a sortable, supersedable record bound to the EXACT
+    PR + exact reviewed head.  Claim ownership is NOT a correction signal.  The
+    decision is head-ordered:
+      * a review bound to the exact ``reviewed_head`` is authoritative for that
+        head.  If it carries an explicit blocking conclusion -> correction
+        authority (blocker); if it is a NO-BLOCKING-FINDINGS / Ready / Approved
+        review on the CURRENT head -> it SUPERSEDES any older-head correction
+        (returns False, never re-triggered by history);
+      * when no review is bound to the exact current head, a historical
+        Convergence/Coordinator/Owner ``continue`` / ``correction`` directive is
+        active ONLY if it is bound to this Work Goal / Issue / head and has not
+        been superseded by a newer no-blocking review on the current head.
+    ``open_pr_reviews`` is ordered oldest->newest (includes state, commit_id,
+    body).  ``convergence_comments`` is a list of comment dicts.
     """
-    if open_pr_reviews:
-        latest = open_pr_reviews[-1]
-        if latest.get("state") in _REVIEW_BLOCKER_STATES:
-            return True
+    head_blocking = None  # True/False when a review is bound to the exact head
+    for review in open_pr_reviews or []:
+        if review.get("commit_id") == reviewed_head:
+            head_blocking = _review_is_blocking(review)
+    if head_blocking is True:
+        return True
+    if head_blocking is False:
+        # A NO-BLOCKING / Ready / Approved review on the CURRENT head supersedes
+        # any older-head correction; historical continue must NOT re-trigger.
+        return False
+    # No review bound to the exact current head: fall back to Convergence/owner
+    # directives bound to this Work Goal / Issue (never superseded yet).
     for comment in reversed(convergence_comments or []):
         body = comment.get("body") or ""
         if not body.strip():
             continue
-        # Bound to this Work Goal / Issue (reviewed_head / PR title guessing is
-        # disallowed; the directive must reference the goal or issue number).
-        bound = bool(work_goal_id and work_goal_id in body) or \
-                bool(issue_number and str(issue_number) in body) or \
-                bool(reviewed_head and reviewed_head in body) or \
-                bool(canonical_branch and canonical_branch in body)
-        if not bound:
+        if not _comment_bound(body, work_goal_id, issue_number, reviewed_head,
+                              canonical_branch):
             continue
         lowered = body.lower()
         if "continue" in lowered or "correction" in lowered:
@@ -806,8 +860,11 @@ def fetch_pr_reviews(owner, repo, pr_number, per_page=100):
         seen += 1
         if seen > 1000:
             raise SelfDiscoveryError("PR reviews pagination exceeded safety cap")
-    # Keep only the states we can reason about; preserve order.
-    return [{"state": r.get("state"), "submitted_at": r.get("submitted_at")}
+    # Keep the fields needed to prove WHICH PR head a review targeted and WHETHER
+    # it carried an explicit blocking conclusion (B1): state, submitted_at,
+    # commit_id (the reviewed head) and body.  Preserve chronological order.
+    return [{"state": r.get("state"), "submitted_at": r.get("submitted_at"),
+             "commit_id": r.get("commit_id"), "body": r.get("body") or ""}
             for r in reviews if isinstance(r, dict)]
 
 
@@ -839,11 +896,12 @@ def fetch_issue_comments(owner, repo, issue_number, per_page=100):
     return [{"body": c.get("body") or ""} for c in comments if isinstance(c, dict)]
 
 
-def _own_claim_execution_mode(owner, repo, cand, current_agent_id, actual_main,
+def _candidate_execution_mode(owner, repo, cand, current_agent_id, actual_main,
                               registry):
-    """#2305 F4: execution mode for a candidate with an OWN active claim.
+    """#2305 B2: execution mode for a candidate after a legitimate winner is set.
 
-    Claim ownership is NOT a correction signal.  Returns one of:
+    Called UNIFORMLY for any winner (own / reclaim / fresh), NOT just an own
+    active claim.  Claim ownership is NOT a correction signal.  Returns one of:
       * ``"normal"`` -- no open PR yet for the canonical branch (fresh task);
       * ``"correction-resume"`` -- an open PR + effective Coordinator/Review/
         Convergence/Owner correction authority -> reuse the same branch/PR;
@@ -1529,18 +1587,17 @@ def main(argv=None):
         return 1
     print("agent instance id: %s" % agent_id)
 
-    # --- #2305 C2/F2/F3/F4: multi-candidate Claim Occupancy + execution mode ---
+    # --- #2305 C2/F2/F3/B2: multi-candidate Claim Occupancy + uniform mode ---
     # Iterate the ordered Ready candidates.  For each (F2: occupancy is bound to
     # the candidate's expected package_id; foreign/malformed comments are
     # diagnosed but never erase a legitimate active lock):
-    #   * own active claim  -> determine execution mode via F4 correction
-    #                          authority (resume vs waiting); never a second
-    #                          claim / branch / PR;
-    #   * other active claim-> claimed-by-other: skip, continue next Ready;
-    #   * free / reclaimable-> attempt to claim.  F3: only a DETERMINISTIC
-    #                          arbitration loss lets the loser continue next
-    #                          Ready; remote-main moved / read-back / transport
-    #                          failure fails closed (never a stale snapshot).
+    #   * other active claim -> claimed-by-other: skip, continue next Ready;
+    #   * own / free / reclaimable -> a legitimate winner can be established
+    #     here.  B2: the execution mode (normal | waiting-independent-review |
+    #     correction-resume) is then decided UNIFORMLY for ANY winner, BEFORE any
+    #     code mutation.  F3: only a DETERMINISTIC arbitration loss lets the
+    #     loser continue next Ready; remote-main moved / read-back / transport
+    #     failure fails closed (never a stale snapshot).
     candidates = resolved["candidates"]
     selected = None
     claim_mode = None
@@ -1560,56 +1617,61 @@ def main(argv=None):
                   % (cand["issue"], exc))
             return 1
         occupancy[cand["issue"]] = status
-        if status == "own":
-            # F4: claim ownership alone is NOT a correction signal.  Determine
-            # whether a canonical correction authority demands correction-resume.
-            mode = _own_claim_execution_mode(
-                args.owner, args.repo, cand, agent_id, actual_main, registry)
-            if mode == "waiting-independent-review":
-                # open PR + NO effective correction authority -> zero code mutation.
-                print("claim occupancy #%d: own active claim, open PR, no "
-                      "effective correction authority -> "
-                      "waiting-independent-review (zero code mutation)"
-                      % cand["issue"])
-                print(json.dumps({"clean_exit": True, "execution_mode": mode,
-                                  "occupancy": occupancy}, ensure_ascii=False,
-                                 indent=2))
-                return 0
-            selected = cand
-            claim_mode = mode  # "correction-resume" (or "normal" if no PR yet)
-            print("claim occupancy #%d: own active claim -> %s (reuse same "
-                  "canonical branch/PR)" % (cand["issue"], mode))
-            break
         if status == "other":
             print("claim occupancy #%d: claimed-by-other -> skip, next Ready"
                   % cand["issue"])
             continue
-        if status == "reclaimable":
-            print("claim occupancy #%d: lease expired -> reclaimable, attempting claim"
-                  % cand["issue"])
-        # status == "free" or "reclaimable": attempt to claim this candidate.
-        claim = prepare_claim(cand["package_id"], actual_main, agent_id=agent_id)
+        # This candidate is actionable by us (own / free / reclaimable).
+        # B2: uniformly decide the execution mode for ANY legitimate winner,
+        # BEFORE claiming or mutating, so a waiting-independent-review package
+        # (expired lease + open PR + no correction) is never code-mutated and a
+        # reclaim that has a correction authority re-enters correction-resume.
         try:
-            comment = publish_claim(args.owner, args.repo, cand["issue"], claim)
-            print("claim comment: %s" % comment["id"])
-            winner = confirm_winner(args.owner, args.repo, cand["issue"], claim)
-            print("winner confirmed: %s" % winner)
-            selected = cand
-            claim_mode = "claim"
-            break
-        except LostArbitrationError as exc:
-            # F3: ONLY a deterministic arbitration loss lets the loser continue
-            # to the next Ready candidate -- it never exits Self-discovery.
-            print("claim #%d lost arbitration (%s); continue next Ready"
-                  % (cand["issue"], exc))
-            continue
+            mode = _candidate_execution_mode(
+                args.owner, args.repo, cand, agent_id, actual_main, registry)
         except SelfDiscoveryError as exc:
-            # F3: remote-main moved / read-back / transport failure -> fail
-            # closed.  ``actual_main`` and the Ready snapshot are now stale;
-            # continuing with the old snapshot would violate remote-main safety.
-            print("FAIL-CLOSED: claim #%d base-fact/transport failure (%s); "
-                  "cannot continue on stale Ready snapshot" % (cand["issue"], exc))
+            print("FAIL-CLOSED: cannot determine execution mode for #%s (%s); "
+                  "no claim/mutation" % (cand["issue"], exc))
             return 1
+        if mode == "waiting-independent-review":
+            # open PR + NO effective correction authority -> zero code mutation;
+            # do NOT create/renew a claim for a package merely waiting review.
+            print("claim occupancy #%d: open PR, no effective correction "
+                  "authority -> waiting-independent-review (zero code mutation, "
+                  "no claim renewed)" % cand["issue"])
+            print(json.dumps({"clean_exit": True, "execution_mode": mode,
+                              "occupancy": occupancy}, ensure_ascii=False,
+                             indent=2))
+            return 0
+        # mode == "normal" (no open PR) or "correction-resume" (open PR +
+        # effective correction authority -> reuse original branch/PR).
+        if status in ("free", "reclaimable"):
+            if status == "reclaimable":
+                print("claim occupancy #%d: lease expired -> reclaimable, "
+                      "attempting claim" % cand["issue"])
+            claim = prepare_claim(cand["package_id"], actual_main, agent_id=agent_id)
+            try:
+                comment = publish_claim(args.owner, args.repo, cand["issue"], claim)
+                print("claim comment: %s" % comment["id"])
+                winner = confirm_winner(args.owner, args.repo, cand["issue"], claim)
+                print("winner confirmed: %s" % winner)
+            except LostArbitrationError as exc:
+                # F3: ONLY a deterministic arbitration loss lets the loser
+                # continue to the next Ready candidate.
+                print("claim #%d lost arbitration (%s); continue next Ready"
+                      % (cand["issue"], exc))
+                continue
+            except SelfDiscoveryError as exc:
+                # F3: remote-main moved / read-back / transport failure -> fail
+                # closed; never continue on a stale Ready snapshot.
+                print("FAIL-CLOSED: claim #%d base-fact/transport failure (%s); "
+                      "cannot continue on stale Ready snapshot" % (cand["issue"], exc))
+                return 1
+        selected = cand
+        claim_mode = mode  # "normal" or "correction-resume"
+        print("claim occupancy #%d -> %s (reuse same canonical branch/PR)"
+              % (cand["issue"], mode))
+        break
     if selected is None:
         print("clean-exit: every ready candidate is occupied or claim lost; "
               "no branch/PR mutation")

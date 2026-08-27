@@ -629,8 +629,11 @@ class CorrectionResumeTest(unittest.TestCase):
             "waiting-independent-review")
 
     def test_open_pr_with_review_blocker_correction_resume(self):
-        # F4 oracle: same PR + valid review blocker -> correction-resume.
-        reviews = [{"state": "APPROVED"}, {"state": "CHANGES_REQUESTED"}]
+        # F4/B1: a review bound to the EXACT reviewed head with an explicit
+        # blocking conclusion -> correction-resume.
+        reviews = [{"state": "APPROVED", "commit_id": "oldhead"},
+                   {"state": "CHANGES_REQUESTED", "commit_id": self.SHA,
+                    "body": "NOT READY: blocker"}]
         self.assertTrue(
             sd.has_effective_correction_authority(
                 reviews, [], work_goal_id="EP-5", issue_number=5,
@@ -641,8 +644,8 @@ class CorrectionResumeTest(unittest.TestCase):
             "correction-resume")
 
     def test_open_pr_with_convergence_continue_correction_resume(self):
-        # F4 oracle: same PR + convergence `continue` (bound to the Work Goal) ->
-        # correction-resume.
+        # F4/B1: same PR + convergence `continue` (bound to the Work Goal) ->
+        # correction-resume (no review bound to the current head yet).
         conv = [{"body": "Convergence decision: continue, reuse branch/PR for "
                          "Work Goal EP-5."}]
         self.assertTrue(
@@ -654,17 +657,92 @@ class CorrectionResumeTest(unittest.TestCase):
                                        has_effective_correction_authority=True),
             "correction-resume")
 
+    def test_old_head_correction_superseded_by_new_no_blocking(self):
+        # B1 oracle: old-head correction/continue MUST stop being active after a
+        # newer-head NO-BLOCKING-FINDINGS / Ready review supersedes it.
+        conv_old = [{"body": "Convergence continue for Work Goal EP-5."}]
+        reviews = [{"state": "CHANGES_REQUESTED", "commit_id": "oldhead",
+                    "body": "NOT READY: blocker"},
+                   {"state": "COMMENTED", "commit_id": self.SHA,
+                    "body": "NO-BLOCKING-FINDINGS; ready for owner."}]
+        self.assertFalse(
+            sd.has_effective_correction_authority(
+                reviews, conv_old, work_goal_id="EP-5", issue_number=5,
+                canonical_branch="chore/agent-assets-5", reviewed_head=self.SHA))
+        self.assertEqual(
+            sd.evaluate_execution_mode(has_open_pr=True, own_active_claim=True,
+                                       has_effective_correction_authority=False),
+            "waiting-independent-review")
+
+    def test_old_head_blocker_superseded_by_new_head_approved(self):
+        # B1: an APPROVED review on the current head supersedes an older blocker.
+        reviews = [{"state": "CHANGES_REQUESTED", "commit_id": "oldhead",
+                    "body": "blocker"},
+                   {"state": "APPROVED", "commit_id": self.SHA, "body": "ok"}]
+        self.assertFalse(
+            sd.has_effective_correction_authority(
+                reviews, [], work_goal_id="EP-5", issue_number=5,
+                canonical_branch="chore/agent-assets-5", reviewed_head=self.SHA))
+
+    def test_ambiguous_comment_only_is_not_a_blocker(self):
+        # B1: cannot rely on GitHub state=COMMENTED alone; an ambiguous COMMENTED
+        # with no explicit blocking conclusion is NOT a blocker.
+        reviews = [{"state": "COMMENTED", "commit_id": self.SHA,
+                    "body": "some informational note"}]
+        self.assertFalse(
+            sd.has_effective_correction_authority(
+                reviews, [], work_goal_id="EP-5", issue_number=5,
+                canonical_branch="chore/agent-assets-5", reviewed_head=self.SHA))
+
+    def test_review_not_bound_to_current_head_is_not_authority(self):
+        # B1: a blocking review on a DIFFERENT head (not the exact current head)
+        # is not a correction authority on its own.
+        reviews = [{"state": "CHANGES_REQUESTED", "commit_id": "oldhead",
+                    "body": "NOT READY: blocker"}]
+        self.assertFalse(
+            sd.has_effective_correction_authority(
+                reviews, [], work_goal_id="EP-5", issue_number=5,
+                canonical_branch="chore/agent-assets-5", reviewed_head=self.SHA))
+
     def test_convergence_not_bound_to_goal_is_no_authority(self):
-        # F4: a directive NOT bound to this Work Goal / Issue / head must not be
-        # treated as authority (no PR-title string guessing).
+        # F4/B1: a directive NOT bound to this Work Goal / Issue / head must not
+        # be treated as authority (no PR-title string guessing).
         conv = [{"body": "continue"}]  # no Work Goal / Issue / branch binding
         self.assertFalse(
             sd.has_effective_correction_authority(
                 [], conv, work_goal_id="EP-9", issue_number=9,
                 canonical_branch="chore/agent-assets-9", reviewed_head=self.SHA))
 
+    def test_expired_lease_open_pr_no_correction_is_waiting(self):
+        # B2 oracle: expired lease + open PR + no correction -> the unified state
+        # machine yields waiting-independent-review (zero code mutation), even
+        # though the candidate is reclaimable.
+        reviews = [{"state": "COMMENTED", "commit_id": self.SHA,
+                    "body": "NO-BLOCKING-FINDINGS"}]
+        authority = sd.has_effective_correction_authority(
+            reviews, [], work_goal_id="EP-5", issue_number=5,
+            canonical_branch="chore/agent-assets-5", reviewed_head=self.SHA)
+        self.assertFalse(authority)
+        mode = sd.evaluate_execution_mode(has_open_pr=True, own_active_claim=False,
+                                          has_effective_correction_authority=authority)
+        self.assertEqual(mode, "waiting-independent-review")
+
+    def test_expired_lease_open_pr_with_correction_is_resume(self):
+        # B2 oracle: expired lease + open PR + correction -> the unified state
+        # machine yields correction-resume (reclaim reuses the original
+        # branch/PR), NOT a fresh task.
+        reviews = [{"state": "COMMENTED", "commit_id": self.SHA,
+                    "body": "NOT READY: blocker"}]
+        authority = sd.has_effective_correction_authority(
+            reviews, [], work_goal_id="EP-5", issue_number=5,
+            canonical_branch="chore/agent-assets-5", reviewed_head=self.SHA)
+        self.assertTrue(authority)
+        mode = sd.evaluate_execution_mode(has_open_pr=True, own_active_claim=False,
+                                          has_effective_correction_authority=authority)
+        self.assertEqual(mode, "correction-resume")
+
     def test_reclaim_after_expiry_still_reuses_branch(self):
-        # F4 oracle: after the claim lease expires, a new Agent reclaims and STILL
+        # F4/B2: after the claim lease expires, a new Agent reclaims and STILL
         # reuses the original canonical branch/PR (derive_canonical_branch stable).
         own = sd.prepare_claim("EP-5", self.SHA, agent_id="agent-aaa",
                                lease_hours=2)
