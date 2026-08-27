@@ -47,6 +47,7 @@ import json
 import re
 import subprocess
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, Callable, Protocol, Sequence
 
 
@@ -69,6 +70,7 @@ GATE143 = "GATE143"  # new blocker without verified canonical causality evidence
 GATE144 = "GATE144"  # source/parse failure for the requested action (fail-closed)
 GATE145 = "GATE145"  # #2297: stale/mismatched Trusted Receipt fingerprint or branch
 GATE146 = "GATE146"  # #2297: missing/illegal/conflicting canonical machine-state record
+GATE147 = "GATE147"  # #2318: legacy bootstrap field cannot be uniquely resolved / not eligible
 
 
 # Statuses in which the CURRENT Work Goal may be left for a new one (case 5).
@@ -303,6 +305,46 @@ def _safe_run(cmd: Sequence[str], *, timeout: float = 20.0) -> tuple[int, str, s
         return 1, "", f"{type(exc).__name__}: {exc}"
 
 
+def _parse_paginated_json(out: str) -> Any:
+    """Deterministically parse `gh api --paginate` output (AI-L4-LEGACY-BOOTSTRAP-01).
+
+    Standard `gh api --paginate` (without `--slurp`) may return either:
+      * a single merged JSON array for array endpoints, OR
+      * one JSON document per page for object endpoints.
+
+    This helper decodes EVERY top-level JSON document in the stream and
+    aggregates them deterministically in page order:
+      * exactly one document -> that document is returned unchanged;
+      * multiple array documents -> their items are concatenated (page order);
+      * multiple object documents -> a list of those objects (page order).
+
+    Any malformed document raises ``json.JSONDecodeError`` so the resolver
+    fails closed instead of silently dropping a page. This keeps single-page and
+    multi-page behaviour identical and independent of `--slurp` support.
+    """
+    text = out.strip()
+    if not text:
+        return None
+    decoder = json.JSONDecoder()
+    docs: list[Any] = []
+    idx = 0
+    end = len(text)
+    while idx < end:
+        while idx < end and text[idx].isspace():
+            idx += 1
+        if idx >= end:
+            break
+        obj, idx = decoder.raw_decode(text, idx)
+        docs.append(obj)
+    if not docs:
+        return None
+    if len(docs) == 1:
+        return docs[0]
+    if all(isinstance(d, list) for d in docs):
+        return [item for page in docs for item in page]
+    return docs
+
+
 # Full-width colon (：) and half-width colon (:) are both accepted.
 _COLON = "：:"
 _BULLET = ("-", "*", "+", "•")
@@ -385,6 +427,18 @@ def _parse_body_facts(body: str) -> dict[str, Any]:
             out["in_scope_ids"] = set(ids)
         elif "dod identity" in label or "dod" == label:
             out["dod_identity"] = value
+        elif "scope identity" in label:
+            # AI-L4-LEGACY-BOOTSTRAP-01 (#2318): an explicit, stable scope
+            # identity is a machine field; prose `In Scope` must NOT be promoted.
+            if value:
+                out["scope_identity"] = value
+        elif "route" in label and "candidate" not in label:
+            # AI-L4-LEGACY-BOOTSTRAP-01 (#2318): canonical route (strip
+            # backticks). A `Candidate Route ID` is a proposal, NOT a frozen
+            # canonical route, and must never be promoted to machine authority.
+            m = re.search(r"[A-Za-z][\w.-]*", value)
+            if m:
+                out["route"] = m.group(0)
         elif "allowed next" in label or "allowed actions" in label:
             out["allowed_next_actions"] = {
                 a.strip() for a in value.split(",") if a.strip() in KNOWN_ACTIONS
@@ -414,6 +468,12 @@ _KNOWN_STATUS = r"(active|completed|blocked|partial|needs-decision|deferred|supe
 _STATUS_RE = re.compile(r"[Ss]tatus\s*[:：]\s*\**\s*" + _KNOWN_STATUS)
 _BRANCH_RE = re.compile(r"[Bb]ranch\s*[:：]?\s*`?([^\s`]+)")
 _PR_RE = re.compile(r"[Pp][Rr]\s*[:：]?\s*#?(\d+)")
+# AI-L4-LEGACY-BOOTSTRAP-01 (#2318): the canonical route (e.g. ``Route: code.cpp``
+# or ``Route ID: ui.qml``) is a machine field that must be uniquely resolved.
+_ROUTE_RE = re.compile(
+    r"[Rr]oute(?:\s+[Ii][Dd])?\s*[:：]?\s*`?([\w.-]+)",
+    re.IGNORECASE,
+)
 _CONV_DECISION_RE = re.compile(
     r"[Cc]onvergence [Rr]eview.*?(continue|replan|consolidate|stop-scope-expansion|needs-decision)",
     re.DOTALL,
@@ -446,6 +506,27 @@ def _parse_coordinator_comment(comment: str) -> dict[str, Any]:
     pm = _PR_RE.search(comment)
     if pm:
         out["active_pr"] = int(pm.group(1))
+    rtm = _ROUTE_RE.search(comment)
+    if rtm:
+        out["route"] = rtm.group(1)
+    sim = re.search(r"[Ss]cope\s+[Ii]dentity\s*[:：]?\s*`?([^\s`]+)", comment)
+    if sim:
+        out["scope_identity"] = sim.group(1)
+    # AI-L4-LEGACY-BOOTSTRAP-01 (#2318): a legacy Coordinator record must
+    # explicitly enumerate the action policy; absent policy must NOT be turned
+    # into a permissive empty set (B4).
+    am = re.search(r"[Aa]llowed\s+(?:next\s+)?actions\s*[:：]?\s*([\w\-/,`\s]+)", comment)
+    if am:
+        out["allowed_next_actions"] = {
+            a.strip() for a in am.group(1).split(",")
+            if a.strip() in KNOWN_ACTIONS
+        }
+    fm = re.search(r"[Ff]orbidden\s+actions\s*[:：]?\s*([\w\-/,`\s]+)", comment)
+    if fm:
+        out["forbidden_actions"] = {
+            a.strip() for a in fm.group(1).split(",")
+            if a.strip() in KNOWN_ACTIONS
+        }
     if "convergence" in comment.lower():
         cm = _CONV_DECISION_RE.search(comment)
         if cm:
@@ -719,16 +800,18 @@ class GitHubWorkStateResolver:
     def _gh_json(self, *args: str, paginate: bool = False) -> tuple[Any | None, str | None]:
         cmd = ["gh", "api", *args]
         if paginate:
-            cmd.extend(["--paginate", "--slurp"])
+            # AI-L4-LEGACY-BOOTSTRAP-01 (#2318): use the standard `gh api
+            # --paginate` contract. We intentionally do NOT pass `--slurp`:
+            # current gh CLI rejects `--slurp` combined with `--jq`/`--template`
+            # (the production defect this task fixes). Aggregation of the
+            # multi-page JSON stream is deterministic in `_parse_paginated_json`.
+            cmd.extend(["--paginate"])
         cmd.extend(["--jq", "."])
         rc, out, err = self._gh(cmd)
         if rc != 0:
             return None, (err or "gh failed").strip() or "gh non-zero exit"
         try:
-            data = json.loads(out)
-            if paginate and isinstance(data, list) and all(isinstance(page, list) for page in data):
-                data = [item for page in data for item in page]
-            return data, None
+            return _parse_paginated_json(out), None
         except json.JSONDecodeError as exc:
             return None, f"gh JSON invalid: {exc}"
 
@@ -1526,3 +1609,468 @@ def verify_machine_state_authority(
             context="verify_machine_state_authority",
         )
     return rec
+
+
+# ---------------------------------------------------------------------------
+# AI-L4-LEGACY-BOOTSTRAP-01 (#2318): explicit legacy active-work bootstrap.
+# ---------------------------------------------------------------------------
+# A pre-#2297 in-flight Issue (one created before the machine-state/v1 rollout)
+# carries NO canonical machine-state record in its timeline. The normal Runtime
+# Action Gate correctly keeps GATE146 fail-closed for such an Issue — there is
+# NEVER an implicit Markdown fallback. This explicit bootstrap channel builds a
+# strict machine-state/v1 *candidate* ONLY from mechanically verifiable
+# GitHub/git/existing-Authority facts, so a Coordinator can review and land it.
+#
+# Rules (hard) — Round 2 / Review 5036018815 (B1..B4):
+#   * B1 — Rollout provenance cutoff: only an Issue CREATED strictly before the
+#     machine-state/v1 rollout (AI-L4-AUTHORITY-RECEIPT-01, #2297) is eligible.
+#     A post-rollout Issue that is merely missing its record is a defect, not a
+#     legacy candidate, and BLOCKs. No caller `legacy=true` self-report.
+#   * Eligibility also requires NO machine-state/v1 record already present — a
+#     new task that already carries a record is NOT eligible (B1 continuation).
+#   * B2 — PR selector binds live PR facts: when `pr` is given, candidate
+#     active_pr / active_branch / head_sha MUST come from the live
+#     repos/.../pulls/{pr} head.ref + head.sha; a parsed branch that differs
+#     from the live PR head BLOCKs. head_sha is NEVER the bootstrap workspace
+#     `git HEAD`; without a PR it comes from the remote branch head (ls-remote)
+#     or stays null — no guessing.
+#   * B3 — Strict legacy authority: only a comment carrying a canonical
+#     Coordinator/Owner record marker may feed machine fields; ordinary Agent
+#     reports / free prose are evidence only and can never override. Every
+#     field must resolve to a SINGLE distinct candidate value across authority
+#     sources; a conflict BLOCKs (no last-wins).
+#   * B4 — No guessing: status is NOT derived from Issue=open; missing action
+#     policy is NOT turned into a permissive empty set. status / allowed_actions
+#     / forbidden_actions must be uniquely resolved by Authority or BLOCK.
+#   * Free-form Markdown cannot override machine facts; no caller-supplied field
+#     value is accepted (only the issue/pr selectors are taken from the caller).
+#   * The candidate uses the SAME MachineStateRecord/parser/schema as the normal
+#     path (no second schema) and is round-trip validated.
+#   * This function NEVER writes to GitHub. It returns a candidate for review.
+
+
+# B1: the machine-state/v1 rollout became live when #2297 (AI-L4-AUTHORITY-
+# RECEIPT-01) was closed. Any Issue created at/after this instant is a
+# post-rollout task; a missing record there is a defect and is NOT bootstrappable.
+MACHINE_STATE_ROLLOUT_TIMESTAMP = "2026-08-26T08:03:48Z"  # #2297 closed_at
+_ROLLOUT_CUTOFF_DT = datetime.fromisoformat(
+    MACHINE_STATE_ROLLOUT_TIMESTAMP.replace("Z", "+00:00"))
+
+
+# B3: a legacy migration may only consume fields from a canonical Coordinator/
+# Owner record comment. This marker line mechanically identifies such a record.
+# Ordinary Agent reports / free prose (no marker) are evidence only.
+# Precise canonical legacy-migration AUTHORITY record kinds (B2-PROD / Review
+# 5036464740). Only an EXPLICIT, anchored record-kind marker qualifies as
+# machine authority. Ordinary prose that merely *mentions* Coordinator / Owner
+# / legacy MUST NOT become authority. The marker must appear at a line start
+# (optionally as a markdown heading), matched as a whole canonical kind token
+# — not as a free-text substring buried in narrative.
+_LEGACY_AUTHORITY_MARKER_RE = re.compile(
+    r"(?im)^\s*(?:#{1,6}\s*)?"
+    r"(?:legacy[-_ ]migration[-_ ]authority"
+    r"|canonical[-_ ]legacy[-_ ]record"
+    r"|coordinator[-_ ]record"
+    r"|owner[-_ ]authorized[-_ ]bootstrap[-_ ]record)\b",
+)
+# B3 sentinel marking a field with two DISTINCT Authority candidate values.
+_CONFLICT = object()
+
+
+def _parse_iso_datetime(text: Any) -> datetime | None:
+    if not isinstance(text, str) or not text:
+        return None
+    try:
+        return datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def _collect_legacy_authority(comments: Sequence[Any]) -> tuple[dict[str, Any], tuple[str, ...]]:
+    """Strict legacy migration authority resolution (B3, no last-wins).
+
+    Only comments carrying the canonical Coordinator/Owner record marker
+    contribute machine fields. For every field, if two eligible records disagree,
+    the field is a CONFLICT and the bootstrap must BLOCK — a later free comment
+    can never silently override an earlier Authority. Returns
+    ``(merged_unique_facts, conflict_fields)``.
+    """
+    merged: dict[str, Any] = {}
+    for c in comments or ():
+        body = c.get("body", "") if isinstance(c, dict) else ""
+        if not isinstance(body, str) or not _LEGACY_AUTHORITY_MARKER_RE.search(body):
+            continue
+        facts = _parse_coordinator_comment(body)
+        for key, value in facts.items():
+            if key not in merged:
+                merged[key] = value
+            elif merged[key] != value:
+                # distinct conflicting value: mark unresolvable (never last-wins)
+                merged[key] = _CONFLICT  # noqa: F821  (defined below)
+    conflicts = sorted(
+        key for key, value in merged.items() if value is _CONFLICT)
+    return ({k: v for k, v in merged.items() if v is not _CONFLICT}, tuple(conflicts))
+
+
+# B3 (Round 2/2, Review 5036367328): a canonical, explicitly labeled `Max
+# Rounds:` field is an exact machine fact already present in GitHub comments
+# (e.g. #2291 comment 5421111596 records "Max Rounds: 5"). It MUST be
+# mechanically recoverable even when the carrier comment is an Execution
+# Evidence / Coordinator Status write that does NOT carry the strict legacy
+# Authority marker. We therefore harvest `Max Rounds:`/`Max Round:` labels from
+# *every* GitHub comment as a latest-effective candidate pool. This is NOT a
+# free-text inference: it only reads an explicit label, and conflicts across
+# comments still BLOCK via `_req` (fail-closed). `current_round` / `work_goal_id`
+# / `dod_identity` remain marker/body-bound and are NEVER inferred from labels.
+_MAX_ROUNDS_LABEL_RE = re.compile(
+    r"[Mm]ax\s+[Rr]ounds?\s*\**\s*[:：]?\s*\**\s*(\d+)")
+
+
+def _collect_max_rounds_labels(comments: Sequence[Any]) -> list[int]:
+    """Harvest explicit `Max Rounds:` label values from ALL GitHub comments.
+
+    Latest-effective by nature: every distinct value becomes a candidate that
+    `_req` reconciles (conflict => GATE147). No free-text guessing.
+    """
+    out: list[int] = []
+    for c in comments or ():
+        body = c.get("body", "") if isinstance(c, dict) else ""
+        if not isinstance(body, str):
+            continue
+        for m in _MAX_ROUNDS_LABEL_RE.finditer(body):
+            out.append(int(m.group(1)))
+    return out
+
+
+@dataclass(frozen=True)
+class LegacyBootstrapResult:
+    """Deterministic outcome of a legacy machine-state bootstrap (#2318)."""
+
+    ok: bool
+    block_code: str | None = None
+    diagnostics: tuple[str, ...] = ()
+    unresolved_fields: tuple[str, ...] = ()
+    candidate: MachineStateRecord | None = None
+    candidate_text: str | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "ok": self.ok,
+            "block_code": self.block_code,
+            "diagnostics": list(self.diagnostics),
+            "unresolved_fields": list(self.unresolved_fields),
+            "candidate": self.candidate.as_dict() if self.candidate is not None else None,
+            "candidate_text": self.candidate_text,
+        }
+
+
+def bootstrap_legacy_machine_state(
+    issue: int | None = None,
+    pr: int | None = None,
+    *,
+    gh_cmd: Callable[[Sequence[str]], tuple[int, str, str]] | None = None,
+    git_cmd: Callable[[Sequence[str]], tuple[int, str, str]] | None = None,
+    repo: str = "skawu/huayan",
+) -> LegacyBootstrapResult:
+    """Explicit, fail-closed legacy active-work bootstrap (#2318).
+
+    Builds a machine-state/v1 *candidate* for a pre-#2297 Issue that has no
+    machine-state record, using only the canonical GitHub + local git facts the
+    normal resolver already consumes. Fields that cannot be uniquely resolved
+    BLOCK (GATE147) with a stable unresolved-field list. This is a read-only
+    candidate generator — it never writes to GitHub and never authorizes a
+    mutation; the Coordinator reviews and (separately) lands the record.
+    """
+    gh = gh_cmd if gh_cmd is not None else lambda c: _safe_run(c)
+    git = git_cmd if git_cmd is not None else lambda c: _safe_run(c)
+
+    def _gh_json_local(*cmd: str) -> tuple[Any | None, str | None]:
+        """Local gh JSON read sharing the production pagination aggregation."""
+        rc, out, err = gh(["gh", "api", *cmd])
+        if rc != 0:
+            return None, (err or "gh failed").strip() or "gh non-zero exit"
+        try:
+            return _parse_paginated_json(out), None
+        except json.JSONDecodeError as exc:
+            return None, f"gh JSON invalid: {exc}"
+
+    if issue is None:
+        return LegacyBootstrapResult(
+            ok=False, block_code=GATE147,
+            diagnostics=("bootstrap requires an --issue selector",),
+            unresolved_fields=("carrier_issue",),
+        )
+
+    # --- 1. Read the canonical Issue timeline (body + comments). -------------
+    data, err = _gh_json_local(f"repos/{repo}/issues/{issue}")
+    if err is not None or not isinstance(data, dict):
+        return LegacyBootstrapResult(
+            ok=False, block_code=GATE146,
+            diagnostics=(f"issue read failed: {err or 'not a dict'}",),
+            unresolved_fields=("issue",),
+        )
+    if data.get("state") != "open":
+        return LegacyBootstrapResult(
+            ok=False, block_code=GATE147,
+            diagnostics=(f"issue {issue} is not active (state={data.get('state')!r}); "
+                         "legacy bootstrap only targets active work",),
+            unresolved_fields=("status",),
+        )
+    issue_body = data.get("body") if isinstance(data.get("body"), str) else ""
+    cdata, cerr = _gh_json_local(
+        f"repos/{repo}/issues/{issue}/comments", "--paginate")
+    if cerr is not None:
+        return LegacyBootstrapResult(
+            ok=False, block_code=GATE146,
+            diagnostics=(f"issue comments read failed: {cerr}",),
+            unresolved_fields=("issue_comments",),
+        )
+    comments: list[str] = []
+    if isinstance(cdata, list):
+        comments = [c.get("body", "") for c in cdata if isinstance(c, dict)]
+
+    # --- 2. Legacy eligibility: the timeline must have NO machine-state/v1. ---
+    # If a record already exists, this is NOT a legacy task (new tasks carry a
+    # record from creation) and must not be re-bootstrapped.
+    try:
+        existing = _latest_machine_state_record([issue_body or "", *comments])
+    except RuntimeGateBlocked as exc:
+        return LegacyBootstrapResult(
+            ok=False, block_code=GATE146,
+            diagnostics=(f"existing machine-state record is malformed/conflicting: "
+                         f"{exc.decision.reason}",),
+            unresolved_fields=("machine_state",),
+        )
+    if existing is not None:
+        return LegacyBootstrapResult(
+            ok=False, block_code=GATE147,
+            diagnostics=("issue already carries a machine-state/v1 record; "
+                         "not a legacy bootstrap candidate (new tasks do not "
+                         "auto-enter this channel)",),
+            unresolved_fields=(),
+        )
+
+    # --- 3. Strict legacy Authority (B3/B4) — no last-wins, no guessing. ----
+    # The body is parsed with the existing canonical parser (candidate route /
+    # prose In Scope are no longer promoted). Comments contribute machine fields
+    # ONLY when they carry the canonical Coordinator/Owner record marker; an
+    # ordinary Agent report / free prose is evidence only. Every field must
+    # resolve to a SINGLE distinct value across all Authority sources; a
+    # conflict or a missing value BLOCKs (GATE147).
+    body_facts = _parse_body_facts(issue_body or "")
+    coord, conflicts = _collect_legacy_authority(cdata if isinstance(cdata, list) else [])
+    unresolved: list[str] = []
+
+    def _req(label: str, values: list[Any]) -> Any:
+        """Resolve a scalar field to its single distinct Authority value."""
+        distinct = {v for v in values if v is not None}
+        if len(distinct) > 1:
+            unresolved.append(f"{label}:conflict")
+            return None
+        if not distinct:
+            unresolved.append(label)
+            return None
+        return next(iter(distinct))
+
+    def _req_set(label: str, values: list[Any]) -> frozenset[str]:
+        """Resolve an action-policy set to its single distinct Authority value."""
+        distinct = {frozenset(v) for v in values if v is not None}
+        if len(distinct) > 1:
+            unresolved.append(f"{label}:conflict")
+            return frozenset()
+        if not distinct:
+            # B4: a missing action policy must NOT become a permissive empty set.
+            unresolved.append(label)
+            return frozenset()
+        return next(iter(distinct))
+
+    # B1 provenance cutoff: the Issue MUST have been created strictly before the
+    # machine-state/v1 rollout (#2297). A post-rollout missing-record issue is a
+    # defect, not a legacy candidate.
+    created_dt = _parse_iso_datetime(data.get("created_at"))
+    if created_dt is None:
+        return LegacyBootstrapResult(
+            ok=False, block_code=GATE147,
+            diagnostics=("issue created_at unreadable; cannot verify pre-#2297 "
+                         "rollout provenance (fail-closed)",),
+            unresolved_fields=("created_at",),
+        )
+    if created_dt >= _ROLLOUT_CUTOFF_DT:
+        return LegacyBootstrapResult(
+            ok=False, block_code=GATE147,
+            diagnostics=(f"issue {issue} created at/after the machine-state/v1 "
+                         f"rollout ({MACHINE_STATE_ROLLOUT_TIMESTAMP}, #2297); "
+                         "a missing record here is a post-rollout defect, NOT a "
+                         "legacy bootstrap candidate (fail-closed)",),
+            unresolved_fields=("status",),
+        )
+    if conflicts:
+        return LegacyBootstrapResult(
+            ok=False, block_code=GATE147,
+            diagnostics=(f"legacy Authority has conflicting values for: "
+                         f"{', '.join(conflicts)}; no last-wins override",),
+            unresolved_fields=tuple(conflicts),
+        )
+
+    # Scalar machine fields (each must resolve to exactly one Authority value).
+    work_goal_id = _req("work_goal_id",
+                        [body_facts.get("work_goal_id"), coord.get("work_goal_id")])
+    route = _req("route", [body_facts.get("route"), coord.get("route")])
+    # B4: status must be uniquely determined by Authority; NEVER guessed from
+    # Issue=open.
+    status = _req("status", [body_facts.get("status"), coord.get("status")])
+    current_round = _req("current_round",
+                         [body_facts.get("current_round"), coord.get("current_round")])
+    max_rounds = _req("max_rounds",
+                      [body_facts.get("max_rounds"), coord.get("max_rounds"),
+                       *_collect_max_rounds_labels(
+                           cdata if isinstance(cdata, list) else [])])
+    # scope_identity comes from an explicit stable identity only; prose
+    # `In Scope` is never promoted (B3).
+    scope_identity = _req("scope_identity",
+                          [body_facts.get("scope_identity"), coord.get("scope_identity")])
+    dod_identity = _req("dod_identity",
+                        [body_facts.get("dod_identity"), coord.get("dod_identity")])
+
+    # B4: action policy must be uniquely resolved; missing policy BLOCKs.
+    allowed = _req_set("allowed_actions",
+                       [body_facts.get("allowed_next_actions"),
+                        coord.get("allowed_next_actions")])
+    forbidden = _req_set("forbidden_actions",
+                         [body_facts.get("forbidden_actions"),
+                          coord.get("forbidden_actions")])
+
+    # B2-PROD: active_branch is NOT resolved from Authority prose up-front; it
+    # is bound to the live canonical PR (active_pr + head_sha) below. A bare
+    # authority branch is only a fallback and must never leave a STALE
+    # `unresolved` flag once PR facts fill it.
+    authority_branch = body_facts.get("active_branch") or coord.get("active_branch")
+
+    # Optional / nullable field: convergence decision.
+    convergence = body_facts.get("convergence") or coord.get("convergence")
+    conv_decision = convergence.decision if (
+        hasattr(convergence, "decision") and convergence.decision) else None
+
+    # --- 4. B2: PR selector binds LIVE PR facts (number / head.ref / head.sha). ---
+    # head_sha is NEVER the bootstrap workspace `git HEAD`. With a `pr` selector
+    # the candidate binds active_pr/active_branch/head_sha to the live PR; a
+    # parsed branch that differs from the live PR head BLOCKs. Without a `pr`,
+    # head_sha comes from the remote branch head (ls-remote) or stays null.
+    active_pr: int | None = None
+    head_sha: str | None = None
+    if pr is not None:
+        pdata, perr = _gh_json_local(f"repos/{repo}/pulls/{pr}")
+        if perr is not None or not isinstance(pdata, dict):
+            return LegacyBootstrapResult(
+                ok=False, block_code=GATE146,
+                diagnostics=(f"pr read failed: {perr or 'not a dict'}",),
+                unresolved_fields=("pr",),
+            )
+        phead = pdata.get("head") if isinstance(pdata.get("head"), dict) else {}
+        head_ref = phead.get("ref")
+        head_sha_live = phead.get("sha")
+        # B2-PROD: live PR facts must be a VALID canonical PR: OPEN (not
+        # merged/closed), with a readable base, and unambiguously targeting the
+        # bootstrap Issue. Any OPEN/base/canonical mismatch BLOCKS.
+        pstate = pdata.get("state")
+        pbase = pdata.get("base") if isinstance(pdata.get("base"), dict) else {}
+        pbase_ref = pbase.get("ref")
+        ptitle = pdata.get("title") or ""
+        pbody = pdata.get("body") or ""
+        canonical_ok = (
+            isinstance(pstate, str) and pstate.lower() == "open"
+            and isinstance(pbase_ref, str) and bool(pbase_ref)
+            and (f"#{issue}" in ptitle or f"#{issue}" in pbody
+                 or str(pdata.get("issue_number")) == str(issue))
+        )
+        if not canonical_ok:
+            return LegacyBootstrapResult(
+                ok=False, block_code=GATE147,
+                diagnostics=(
+                    f"pr {pr} is not a valid canonical OPEN PR for issue #{issue} "
+                    f"(state={pstate!r}, base={pbase_ref!r}); cannot bind "
+                    "candidate (fail-closed)",),
+                unresolved_fields=("active_pr", "active_branch", "head_sha"),
+            )
+        if not isinstance(head_ref, str) or not head_ref or \
+                not isinstance(head_sha_live, str) or not head_sha_live:
+            return LegacyBootstrapResult(
+                ok=False, block_code=GATE147,
+                diagnostics=(f"pr {pr} live head.ref/head.sha unreadable; "
+                             "cannot bind candidate (fail-closed)",),
+                unresolved_fields=("pr_head", "active_branch", "head_sha"),
+            )
+        # B2-PROD: authority_branch (if any) MUST agree with the live PR head.ref.
+        if authority_branch is not None and authority_branch != head_ref:
+            return LegacyBootstrapResult(
+                ok=False, block_code=GATE147,
+                diagnostics=(f"parsed active_branch {authority_branch!r} differs "
+                             f"from live PR {pr} head.ref {head_ref!r} "
+                             "(fail-closed)",),
+                unresolved_fields=("active_branch",),
+            )
+        active_branch = head_ref
+        active_pr = pr
+        head_sha = head_sha_live
+    else:
+        active_pr = coord.get("active_pr") or body_facts.get("active_pr")
+        if authority_branch is None:
+            unresolved.append("active_branch")
+        else:
+            active_branch = authority_branch
+            rc, gout, _err = git(
+                ["git", "ls-remote", "origin", f"refs/heads/{active_branch}"])
+            if rc == 0 and gout.strip():
+                head_sha = gout.split()[0]
+
+    if unresolved:
+        return LegacyBootstrapResult(
+            ok=False, block_code=GATE147,
+            diagnostics=("legacy bootstrap cannot uniquely resolve all canonical "
+                         "machine-state fields; fail-closed, no guessed values",),
+            unresolved_fields=tuple(sorted(set(unresolved))),
+        )
+
+    candidate = MachineStateRecord(
+        schema_version=MACHINE_STATE_SCHEMA_VERSION,
+        work_goal_id=work_goal_id,
+        carrier_issue=issue,
+        route=route,
+        status=status,
+        current_round=current_round,
+        max_rounds=max_rounds,
+        active_branch=active_branch,
+        active_pr=active_pr,
+        head_sha=head_sha,
+        scope_identity=scope_identity,
+        dod_identity=dod_identity,
+        convergence_decision=conv_decision,
+        allowed_actions=frozenset(allowed),
+        forbidden_actions=frozenset(forbidden),
+        source_errors=(),
+    )
+
+    # --- 4. Round-trip validation with the existing parser/schema. ----------
+    text = serialize_machine_state_record(candidate)
+    try:
+        reparsed = parse_machine_state_record(text)
+    except RuntimeGateBlocked as exc:
+        return LegacyBootstrapResult(
+            ok=False, block_code=GATE146,
+            diagnostics=(f"candidate failed round-trip parse: {exc.decision.reason}",),
+            unresolved_fields=tuple(candidate.as_dict().keys()),
+        )
+    if reparsed is None:
+        return LegacyBootstrapResult(
+            ok=False, block_code=GATE146,
+            diagnostics=("candidate did not reparse as a machine-state/v1 record",),
+            unresolved_fields=tuple(candidate.as_dict().keys()),
+        )
+    return LegacyBootstrapResult(
+        ok=True,
+        diagnostics=("legacy bootstrap candidate generated deterministically; "
+                     "review before landing (this channel never writes to GitHub)",),
+        unresolved_fields=(),
+        candidate=reparsed,
+        candidate_text=text,
+    )

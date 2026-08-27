@@ -31,6 +31,7 @@ from agent_governance.runtime_gate import (  # noqa: E402
     ProductionShapeWorkStateResolver,
     StaticWorkStateResolver,
     WorkState,
+    _parse_paginated_json,
     evaluate_convergence,
     evaluate_create_branch,
     evaluate_create_pr,
@@ -452,6 +453,69 @@ def test_k4_atomic_write_target_requires_receipt():
     ok, msg = atomic_write_target(object(), blocked_result,
                                  resolver=allow_resolver, req=req, gate_receipt=stale)
     assert ok is False and "runtime-gate" in msg
+
+
+# ---------------------------------------------------------------------------
+# AI-L4-LEGACY-BOOTSTRAP-01 (#2318): gh pagination portability (no --slurp)
+# ---------------------------------------------------------------------------
+def test_pagination_single_array_passthrough():
+    assert _parse_paginated_json('[{"a":1},{"b":2}]') == [{"a": 1}, {"b": 2}]
+
+
+def test_pagination_multi_page_arrays_concatenate():
+    assert _parse_paginated_json('[{"a":1}]\n[{"b":2}]') == [{"a": 1}, {"b": 2}]
+
+
+def test_pagination_multi_page_objects_collect():
+    assert _parse_paginated_json('{"a":1}\n{"b":2}') == [{"a": 1}, {"b": 2}]
+
+
+def test_pagination_single_object_passthrough():
+    assert _parse_paginated_json('{"a":1}') == {"a": 1}
+
+
+def test_pagination_empty_returns_none():
+    assert _parse_paginated_json('  \n  ') is None
+
+
+def test_pagination_invalid_json_raises():
+    import json
+    with pytest.raises(json.JSONDecodeError):
+        _parse_paginated_json('{"a":1} NOTJSON')
+
+
+def test_pagination_resolver_no_slurp_flag():
+    # #2318: the production resolver must NOT emit --slurp (current gh rejects it
+    # when combined with --jq/--template). We assert the injected gh command does
+    # not contain --slurp for a paginated comments read.
+    import json as _json
+    calls = []
+
+    def fake_gh(cmd):
+        calls.append(cmd)
+        if "issues/2294/comments" in " ".join(cmd):
+            return 0, '[{"body": "Round 1/3 Status: active"}]', ""
+        if "issues/2294" in " ".join(cmd):
+            return 0, _json.dumps({"state": "open", "body": ""}), ""
+        return 1, "", "unexpected"
+
+    resolver = GitHubWorkStateResolver(gh_cmd=fake_gh, git_cmd=lambda c: (1, "", ""))
+    ws = resolver.resolve(issue=2294)
+    paginated = [c for c in calls if "--paginate" in c]
+    assert paginated, "expected a --paginate call"
+    for cmd in paginated:
+        assert "--slurp" not in cmd, "must not use --slurp"
+    # reading the comments must not produce a --slurp source error
+    assert not any("--slurp" in e for e in ws.source_errors)
+
+
+def test_pagination_failure_fails_closed():
+    resolver = GitHubWorkStateResolver(
+        gh_cmd=lambda c: (1, "", "boom"), git_cmd=lambda c: (1, "", ""))
+    ws = resolver.resolve(issue=2294)
+    assert ws.has_source_error()
+    r = resolve_runtime_gate_safe(ACTION_DISPATCH_ROUND, ws)
+    assert not r.ok and r.code == "GATE144"
 
 
 if __name__ == "__main__":

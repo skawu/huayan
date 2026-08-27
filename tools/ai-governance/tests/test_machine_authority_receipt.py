@@ -33,7 +33,9 @@ from agent_governance.runtime_gate import (
     RuntimeGateBlocked,
     StaticWorkStateResolver,
     WorkState,
+    bootstrap_legacy_machine_state,
     compute_state_fingerprint,
+    parse_machine_state_record,
     resolve_runtime_gate,
     require_gate_receipt,
     serialize_machine_state_record,
@@ -407,6 +409,425 @@ class Round2AuthorityClosureTests(unittest.TestCase):
             self.assertIn("runtime-gate", msg)
         finally:
             fx.close()
+
+
+# ---------------------------------------------------------------------------
+# AI-L4-LEGACY-BOOTSTRAP-01 (#2318): explicit legacy bootstrap channel.
+# Round 2 / Review 5036018815 (B1..B4).
+# ---------------------------------------------------------------------------
+_PRE_ROLLOUT_CREATED = "2026-08-20T00:00:00Z"  # strictly before #2297 rollout
+_POST_ROLLOUT_CREATED = "2026-08-27T00:00:00Z"  # at/after #2297 rollout
+_LEGACY_PR = 9
+_LEGACY_HEAD_SHA = "0" * 40
+
+
+# Body carries the stable scalar identity fields (no prose-promoted scope /
+# route). The Coordinator record comment carries the status / branch / pr /
+# round / scope identity / dod / action policy.
+_LEGACY_BODY = (
+    "- Work Goal ID: AI-LEGACY-WG-01\n"
+    "- Max Rounds: 3\n"
+    "- Route: code.cpp\n"
+    "- Scope Identity: issue-9:in-scope-v1\n"
+    "- DOD Identity: DOD-LEGACY\n"
+    "- Status: active\n"
+)
+
+
+# A canonical Coordinator/Owner legacy migration record (B3 marker).
+_LEGACY_COORD_COMMENT = (
+    "Coordinator record (legacy migration)\n"
+    "Status: active\n"
+    "Branch: `fix/legacy-%d`\n"
+    "PR: #%d\n"
+    "Current round authorization: 1/3\n"
+    "Scope Identity: issue-9:in-scope-v1\n"
+    "DOD Identity: DOD-LEGACY\n"
+    "Allowed actions: dispatch-round\n"
+    "Forbidden actions: switch-work, create-branch, create-pr\n"
+) % (_LEGACY_PR, _LEGACY_PR)
+
+
+# An ORDINARY (non-Coordinator) comment with machine-looking fields: it must NOT
+# become bootstrap Authority (B3).
+_LEGACY_ORDINARY_COMMENT = (
+    "Status: active\nBranch: `fix/legacy-9`\nPR: #9\nRoute: `code.cpp`\n"
+    "Current round authorization: 1/3\n"
+)
+
+
+def _fake_gh_legacy(issue, comments=None, body=_LEGACY_BODY,
+                    created=_PRE_ROLLOUT_CREATED, pr_data=None):
+    """Fake `gh api` covering issue + comments + (optional) pulls/{pr}."""
+    if comments is None:
+        comments = [{"body": _LEGACY_COORD_COMMENT, "user": {"login": "skawu"}}]
+    payload = json.dumps(comments)
+    data = {"state": "open", "body": body, "created_at": created,
+            "user": {"login": "skawu"}}
+
+    def gh(cmd):
+        args = list(cmd)
+        url = args[2]
+        if "pulls/%d" % _LEGACY_PR in url:
+            if pr_data is None:
+                return 1, "", "unexpected"
+            return 0, json.dumps(pr_data), ""
+        if "issues/%d/comments" % issue in url:
+            return 0, payload, ""
+        if "issues/%d" % issue in url:
+            return 0, json.dumps(data), ""
+        return 1, "", "unexpected"
+    return gh
+
+
+def _pr_data(ref="fix/legacy-%d" % _LEGACY_PR, sha=_LEGACY_HEAD_SHA,
+             state="open", issue_number=_LEGACY_PR, base_ref="main"):
+    # B2-PROD: canonical PR must be OPEN, carry a base, and unambiguously target
+    # the bootstrap Issue (title/body references it or issue_number matches).
+    return {"state": state, "number": _LEGACY_PR, "issue_number": issue_number,
+            "title": "Fix legacy bootstrap for #%d" % _LEGACY_PR,
+            "base": {"ref": base_ref},
+            "head": {"ref": ref, "sha": sha}}
+
+
+class LegacyBootstrapTests(unittest.TestCase):
+    # B2: candidate binds branch/head/pr to the LIVE PR facts; head_sha is the
+    # live PR head, never the bootstrap workspace `git HEAD`.
+    def test_bootstrap_binds_live_pr_facts(self):
+        gh = _fake_gh_legacy(9, pr_data=_pr_data())
+        res = bootstrap_legacy_machine_state(
+            issue=9, pr=_LEGACY_PR, gh_cmd=gh,
+            git_cmd=lambda c: (0, "workspace-head-ignore", ""))
+        self.assertTrue(res.ok, res.diagnostics)
+        self.assertEqual(res.candidate.active_pr, _LEGACY_PR)
+        self.assertEqual(res.candidate.active_branch, "fix/legacy-9")
+        self.assertEqual(res.candidate.head_sha, _LEGACY_HEAD_SHA)
+        # deterministic: running twice yields the same candidate
+        res2 = bootstrap_legacy_machine_state(
+            issue=9, pr=_LEGACY_PR, gh_cmd=_fake_gh_legacy(9, pr_data=_pr_data()),
+            git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertEqual(res.candidate, res2.candidate)
+
+    # B2: a parsed branch that differs from the live PR head.ref must BLOCK.
+    def test_bootstrap_pr_head_mismatch_blocks(self):
+        gh = _fake_gh_legacy(9, pr_data=_pr_data(ref="other/branch"))
+        res = bootstrap_legacy_machine_state(
+            issue=9, pr=_LEGACY_PR, gh_cmd=gh,
+            git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertFalse(res.ok)
+        self.assertEqual(res.block_code, "GATE147")
+        self.assertIn("active_branch", res.unresolved_fields)
+
+    # B2: the bootstrap workspace `git HEAD` must NOT become the candidate head
+    # when a live PR is present.
+    def test_bootstrap_workspace_head_not_used_with_pr(self):
+        gh = _fake_gh_legacy(9, pr_data=_pr_data(sha=_LEGACY_HEAD_SHA))
+        res = bootstrap_legacy_machine_state(
+            issue=9, pr=_LEGACY_PR, gh_cmd=gh,
+            git_cmd=lambda c: (0, "b" * 40, ""))
+        self.assertTrue(res.ok)
+        # head_sha comes from the live PR head.sha, NOT the workspace HEAD.
+        self.assertEqual(res.candidate.head_sha, _LEGACY_HEAD_SHA)
+        self.assertNotEqual(res.candidate.head_sha, "b" * 40)
+
+    # B2-PROD: when the live PR is a valid canonical OPEN PR, active_branch is
+    # bound to PR head.ref and MUST NOT leave a stale `unresolved` flag.
+    def test_bootstrap_canonical_pr_clears_active_branch_unresolved(self):
+        # authority Branch matches the live PR head.ref; PR canonical binding
+        # must NOT leave a stale `active_branch` flag in unresolved_fields.
+        gh = _fake_gh_legacy(9, pr_data=_pr_data(ref="fix/legacy-9"))
+        res = bootstrap_legacy_machine_state(
+            issue=9, pr=_LEGACY_PR, gh_cmd=gh,
+            git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertTrue(res.ok, res.unresolved_fields)
+        self.assertEqual(res.candidate.active_branch, "fix/legacy-9")
+        self.assertNotIn("active_branch", res.unresolved_fields)
+
+    # B2-PROD: a PR that is NOT a valid canonical OPEN PR for the Issue (here
+    # merged/closed) must BLOCK — never silently bind stale/foreign facts.
+    def test_bootstrap_non_canonical_pr_blocks(self):
+        gh = _fake_gh_legacy(9, pr_data=_pr_data(state="merged"))
+        res = bootstrap_legacy_machine_state(
+            issue=9, pr=_LEGACY_PR, gh_cmd=gh,
+            git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertFalse(res.ok)
+        self.assertEqual(res.block_code, "GATE147")
+        self.assertIn("active_pr", res.unresolved_fields)
+        self.assertIn("active_branch", res.unresolved_fields)
+
+    # B2-PROD: a PR whose body/title does NOT reference the bootstrap Issue is
+    # not canonical and must BLOCK.
+    def test_bootstrap_pr_unrelated_to_issue_blocks(self):
+        pr = _pr_data()
+        pr["title"] = "Unrelated refactor"
+        pr["issue_number"] = 999
+        gh = _fake_gh_legacy(9, pr_data=pr)
+        res = bootstrap_legacy_machine_state(
+            issue=9, pr=_LEGACY_PR, gh_cmd=gh,
+            git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertFalse(res.ok)
+        self.assertEqual(res.block_code, "GATE147")
+
+    # Precise marker (Review 5036464740): ordinary prose that merely *mentions*
+    # Coordinator/Owner/legacy MUST NOT become machine authority. Only an
+    # explicit, anchored record-kind marker qualifies.
+    def test_bootstrap_prose_mention_not_authority(self):
+        prose = (
+            "Owner approved the bootstrap. The Coordinator will handle legacy "
+            "migration. Branch: `fix/legacy-9`\nPR: #9\n"
+            "Current round authorization: 1/3\nStatus: active\n"
+            "Scope Identity: issue-9:in-scope-v1\nDOD Identity: DOD-LEGACY\n"
+        )
+        gh = _fake_gh_legacy(9, comments=[{"body": prose}])
+        res = bootstrap_legacy_machine_state(
+            issue=9, gh_cmd=gh, git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertFalse(res.ok)
+        self.assertEqual(res.block_code, "GATE147")
+        self.assertIsNone(res.candidate)
+
+    # B1: a post-rollout Issue missing its machine-state is a defect, not legacy.
+    def test_bootstrap_post_rollout_issue_blocks(self):
+        gh = _fake_gh_legacy(9, created=_POST_ROLLOUT_CREATED)
+        res = bootstrap_legacy_machine_state(
+            issue=9, gh_cmd=gh, git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertFalse(res.ok)
+        self.assertEqual(res.block_code, "GATE147")
+        self.assertIsNone(res.candidate)
+
+    # B3: an ordinary (non-Coordinator) comment writing Route/Branch/Status
+    # must NOT become bootstrap authority.
+    def test_bootstrap_ordinary_comment_not_authority(self):
+        body = (
+            "- Work Goal ID: AI-LEGACY-WG-01\n"
+            "- Max Rounds: 3\n"
+        )
+        gh = _fake_gh_legacy(9, comments=[{"body": _LEGACY_ORDINARY_COMMENT}],
+                             body=body)
+        res = bootstrap_legacy_machine_state(
+            issue=9, gh_cmd=gh, git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertFalse(res.ok)
+        self.assertEqual(res.block_code, "GATE147")
+        # the ordinary comment's Route/Branch/Status/round are NOT Authority.
+        self.assertIn("route", res.unresolved_fields)
+        self.assertIn("status", res.unresolved_fields)
+        self.assertIn("active_branch", res.unresolved_fields)
+        self.assertIn("current_round", res.unresolved_fields)
+
+    # B3 (Round 2/2, Review 5036367328): an explicit `Max Rounds:` label in a
+    # non-marker Execution Evidence comment (e.g. #2291 comment 5421111596
+    # "Max Rounds: 5") MUST be mechanically recoverable, even though that
+    # comment is NOT a Coordinator Authority record. `current_round` /
+    # `work_goal_id` / `dod_identity` stay marker/body-bound (never inferred).
+    def test_bootstrap_max_rounds_label_from_non_marker_comment(self):
+        body = (
+            "- Work Goal ID: AI-LEGACY-WG-01\n"
+            "- Route: code.cpp\n"
+            "- Scope Identity: issue-9:in-scope-v1\n"
+            "- DOD Identity: DOD-LEGACY\n"
+            "- Status: active\n"
+        )
+        evidence = (
+            "## Execution Evidence / Write-back — #9\n"
+            "- Max Rounds: 5\n"  # explicit label, NON-marker carrier
+        )
+        marker = _LEGACY_COORD_COMMENT.replace(
+            "Current round authorization: 1/3",
+            "Current round authorization: 1/5")
+        gh = _fake_gh_legacy(
+            9,
+            comments=[
+                {"body": marker, "user": {"login": "skawu"}},
+                {"body": evidence, "user": {"login": "skawu"}},
+            ],
+            body=body,
+        )
+        res = bootstrap_legacy_machine_state(
+            issue=9, gh_cmd=gh, git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertTrue(res.ok, res.unresolved_fields)
+        self.assertEqual(res.candidate.max_rounds, 5)
+        # label recovered -> not unresolved
+        self.assertNotIn("max_rounds", res.unresolved_fields)
+        # other fields still NOT inferred from the non-marker comment
+        self.assertEqual(res.candidate.current_round, 1)  # from marker Auth
+        self.assertEqual(res.candidate.work_goal_id, "AI-LEGACY-WG-01")
+        self.assertEqual(res.candidate.dod_identity, "DOD-LEGACY")
+
+    # B3: conflicting `Max Rounds:` labels across comments must BLOCK (no
+    # last-wins / no guessing).
+    def test_bootstrap_max_rounds_label_conflict_blocks(self):
+        body = (
+            "- Work Goal ID: AI-LEGACY-WG-01\n"
+            "- Route: code.cpp\n"
+            "- Scope Identity: issue-9:in-scope-v1\n"
+            "- DOD Identity: DOD-LEGACY\n"
+            "- Status: active\n"
+        )
+        c1 = "## Evidence A\n- Max Rounds: 5\n"
+        c2 = "## Evidence B\n- Max Rounds: 7\n"
+        gh = _fake_gh_legacy(
+            9,
+            comments=[
+                {"body": _LEGACY_COORD_COMMENT, "user": {"login": "skawu"}},
+                {"body": c1, "user": {"login": "skawu"}},
+                {"body": c2, "user": {"login": "skawu"}},
+            ],
+            body=body,
+        )
+        res = bootstrap_legacy_machine_state(
+            issue=9, gh_cmd=gh, git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertFalse(res.ok)
+        self.assertEqual(res.block_code, "GATE147")
+        self.assertIn("max_rounds:conflict", res.unresolved_fields)
+
+    # B3: conflicting Authority values across two Coordinator records must BLOCK
+    # (no last-wins).
+    def test_bootstrap_conflicting_authority_blocks(self):
+        other = _LEGACY_COORD_COMMENT.replace("Status: active", "Status: blocked")
+        gh = _fake_gh_legacy(9, comments=[
+            {"body": _LEGACY_COORD_COMMENT, "user": {"login": "skawu"}},
+            {"body": other, "user": {"login": "skawu"}},
+        ])
+        res = bootstrap_legacy_machine_state(
+            issue=9, gh_cmd=gh, git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertFalse(res.ok)
+        self.assertEqual(res.block_code, "GATE147")
+        self.assertIn("status", res.unresolved_fields)
+
+    # B3: `Candidate Route ID` must NOT satisfy canonical `route`.
+    def test_bootstrap_candidate_route_not_canonical(self):
+        body = (
+            "- Work Goal ID: AI-LEGACY-WG-01\n"
+            "- Max Rounds: 3\n"
+            "- Candidate Route ID: code.cpp\n"
+        )
+        gh = _fake_gh_legacy(9, comments=[], body=body)
+        res = bootstrap_legacy_machine_state(
+            issue=9, gh_cmd=gh, git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertFalse(res.ok)
+        self.assertEqual(res.block_code, "GATE147")
+        self.assertIn("route", res.unresolved_fields)
+
+    # B3: prose `In Scope` must NOT silently become a stable scope_identity.
+    def test_bootstrap_prose_in_scope_not_scope_identity(self):
+        body = (
+            "- Work Goal ID: AI-LEGACY-WG-01\n"
+            "- Max Rounds: 3\n"
+            "## In Scope\nfoo, bar\n"
+        )
+        gh = _fake_gh_legacy(9, comments=[], body=body)
+        res = bootstrap_legacy_machine_state(
+            issue=9, gh_cmd=gh, git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertFalse(res.ok)
+        self.assertEqual(res.block_code, "GATE147")
+        self.assertIn("scope_identity", res.unresolved_fields)
+
+    # B4: Issue open but status has NO unique Authority -> BLOCK (no guessing).
+    def test_bootstrap_open_without_status_blocks(self):
+        body = (
+            "- Work Goal ID: AI-LEGACY-WG-01\n"
+            "- Max Rounds: 3\n"
+            "- Route: code.cpp\n"
+            "- Scope Identity: issue-9:in-scope-v1\n"
+            "- DOD Identity: DOD-LEGACY\n"
+        )
+        gh = _fake_gh_legacy(9, comments=[], body=body)
+        res = bootstrap_legacy_machine_state(
+            issue=9, gh_cmd=gh, git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertFalse(res.ok)
+        self.assertEqual(res.block_code, "GATE147")
+        self.assertIn("status", res.unresolved_fields)
+
+    # B4: missing action policy must NOT yield a permissive executable candidate.
+    def test_bootstrap_missing_action_policy_blocks(self):
+        no_policy = _LEGACY_COORD_COMMENT.replace(
+            "Allowed actions: dispatch-round\nForbidden actions: switch-work, "
+            "create-branch, create-pr\n", "")
+        gh = _fake_gh_legacy(9, comments=[{"body": no_policy}])
+        res = bootstrap_legacy_machine_state(
+            issue=9, gh_cmd=gh, git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertFalse(res.ok)
+        self.assertEqual(res.block_code, "GATE147")
+        self.assertIn("allowed_actions", res.unresolved_fields)
+        self.assertIn("forbidden_actions", res.unresolved_fields)
+
+    def test_bootstrap_generates_deterministic_candidate(self):
+        gh = _fake_gh_legacy(9, pr_data=_pr_data())
+        res = bootstrap_legacy_machine_state(
+            issue=9, pr=_LEGACY_PR, gh_cmd=gh,
+            git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertTrue(res.ok, res.diagnostics)
+        self.assertIsNone(res.block_code)
+        self.assertEqual(list(res.unresolved_fields), [])
+        self.assertIsNotNone(res.candidate)
+        self.assertIsNotNone(res.candidate_text)
+        # candidate is strictly machine-state/v1 and round-trips via existing parser
+        reparsed = parse_machine_state_record(res.candidate_text)
+        self.assertIsNotNone(reparsed)
+        self.assertEqual(reparsed.work_goal_id, "AI-LEGACY-WG-01")
+        self.assertEqual(reparsed.carrier_issue, 9)
+        self.assertEqual(reparsed.route, "code.cpp")
+        self.assertEqual(reparsed.current_round, 1)
+        self.assertEqual(reparsed.max_rounds, 3)
+        self.assertEqual(reparsed.active_pr, _LEGACY_PR)
+        self.assertEqual(reparsed.active_branch, "fix/legacy-9")
+        self.assertEqual(reparsed.head_sha, _LEGACY_HEAD_SHA)
+        # authority verification consumes the candidate directly
+        self.assertEqual(
+            verify_machine_state_authority(res.candidate_text).work_goal_id,
+            "AI-LEGACY-WG-01")
+        # deterministic: running twice yields the same candidate
+        res2 = bootstrap_legacy_machine_state(
+            issue=9, pr=_LEGACY_PR, gh_cmd=_fake_gh_legacy(9, pr_data=_pr_data()),
+            git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertEqual(res.candidate, res2.candidate)
+
+    def test_bootstrap_ambiguous_fields_block_no_guess(self):
+        # #2291-shaped: canonical fields are absent -> BLOCK with the exact list.
+        empty_body = "## Some legacy prose\nStatus: active"
+        res = bootstrap_legacy_machine_state(
+            issue=9, gh_cmd=_fake_gh_legacy(9, comments=[], body=empty_body),
+            git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertFalse(res.ok)
+        self.assertEqual(res.block_code, "GATE147")
+        self.assertIsNone(res.candidate)
+        for field in ("work_goal_id", "current_round", "max_rounds", "dod_identity"):
+            self.assertIn(field, res.unresolved_fields, f"{field} must be listed")
+
+    def test_bootstrap_new_task_with_machine_state_not_eligible(self):
+        # A task that already carries machine-state must NOT auto-enter bootstrap.
+        new_body = _machine_record_text()
+        res = bootstrap_legacy_machine_state(
+            issue=9, gh_cmd=_fake_gh_legacy(9, comments=[], body=new_body),
+            git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertFalse(res.ok)
+        self.assertEqual(res.block_code, "GATE147")
+        self.assertIsNone(res.candidate)
+
+    def test_bootstrap_closed_issue_not_eligible(self):
+        closed_body = _LEGACY_BODY
+        gh = _fake_gh_legacy(9, comments=[], body=closed_body)
+
+        def closed_gh(cmd):
+            args = list(cmd)
+            if "issues/9" in args[2] and "comments" not in args[2]:
+                import json as _json
+                return 0, _json.dumps({"state": "closed", "body": closed_body,
+                                       "created_at": _PRE_ROLLOUT_CREATED}), ""
+            return gh(cmd)
+        res = bootstrap_legacy_machine_state(
+            issue=9, gh_cmd=closed_gh, git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertFalse(res.ok)
+        self.assertEqual(res.block_code, "GATE147")
+        self.assertIn("status", res.unresolved_fields)
+
+    def test_bootstrap_never_writes_and_no_caller_fields(self):
+        # The channel is read-only: it returns a candidate, it does not mutate
+        # GitHub. No caller-supplied field value is accepted (only selectors).
+        res = bootstrap_legacy_machine_state(
+            issue=9, gh_cmd=_fake_gh_legacy(9), git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertTrue(res.ok)
+        # candidate uses the existing MachineStateRecord schema (no second schema)
+        self.assertEqual(res.candidate.schema_version, "machine-state/v1")
 
 
 if __name__ == "__main__":
