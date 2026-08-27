@@ -33,8 +33,11 @@ background-poll, does not auto-merge, does not auto-plan product Issues, and
 does not modify build gate / private CI rules.
 """
 import argparse
+import hashlib
 import json
+import os
 import re
+import socket
 import subprocess
 import sys
 import uuid
@@ -71,6 +74,20 @@ SELF_DISCOVERY_TRIGGERS = (
 
 # Strict decimal positive integer dependency-fact key.
 _DEP_KEY_RE = re.compile(r"^(?:0|[1-9][0-9]*)$")
+
+# Canonical execution-package marker (#2305 C1).  An Issue is an execution
+# package ONLY when its body carries this HTML comment marker; the loose JSON
+# key substring ``"huayan_execution"`` may appear in prose and must NOT be used
+# to decide package-ness.  A marker-present but malformed/schema-invalid package
+# is excluded per-Issue with a diagnostic -- it must never abort the Ready Queue.
+CANONICAL_EXECUTION_MARKER = "<!-- huayan-execution:v1 -->"
+
+# Executor profile IDs are ROLES, not Agent-instance identities (#2305 C2).  An
+# instance ID must never collapse to one of these (all instances must stay
+# distinguishable), so a role profile value is fail-closed.
+_ROLE_ONLY_IDS = frozenset({"local-senior-dev", "local-assistant"})
+# Env var that explicitly overrides the Agent-instance ID (Owner Amendment C2.1).
+AGENT_ID_ENV = "HUAYAN_AGENT_ID"
 
 
 class SelfDiscoveryError(Exception):
@@ -522,6 +539,129 @@ def confirm_winner(owner, repo, issue_number, claim):
     return winner["claim_id"]
 
 
+# --------------------------------------------------------------------------- #
+# #2305 C2: Agent-instance identity + multi-Agent Claim Occupancy
+# --------------------------------------------------------------------------- #
+
+def resolve_agent_instance_id(env=None, host=None, repo_path=None):
+    """Return a stable, distinguishable Agent-instance ID (#2305 C2.1).
+
+    Precedence:
+      1. an explicit ``HUAYAN_AGENT_ID`` env override;
+      2. a deterministic, non-persisted hash of the machine host + the repo /
+         worktree realpath (distinct instances on distinct machines/worktrees).
+
+    Fail-closed: an instance ID must never collapse to a role-only executor
+    profile (``local-senior-dev`` / ``local-assistant``) -- that would make every
+    high-level agent claim as the same instance.  When no explicit override and
+    no host/repo fact is derivable, raises ``SelfDiscoveryError``.
+    """
+    env = os.environ if env is None else env
+    explicit = (env.get(AGENT_ID_ENV) or "").strip()
+    if explicit:
+        return validate_agent_instance_id(explicit)
+    hostname = host or socket.gethostname()
+    rp = os.path.realpath(repo_path) if repo_path else os.path.realpath(".")
+    if not hostname or not rp:
+        raise SelfDiscoveryError(
+            "cannot derive a stable agent-instance id (missing host/repo fact); "
+            "fail-closed (never fall back to a role-only profile)")
+    digest = hashlib.sha256(
+        ("%s|%s" % (hostname, rp)).encode("utf-8")).hexdigest()[:16]
+    return "agent-%s" % digest
+
+
+def validate_agent_instance_id(agent_id):
+    """Fail-closed instance-identity validation (#2305 C2.1).
+
+    Rejects empty / non-text IDs and role-only executor-profile IDs.  Returns
+    the normalized non-empty instance ID.
+    """
+    if not isinstance(agent_id, str) or not agent_id.strip():
+        raise SelfDiscoveryError("agent instance id must be a non-empty string")
+    value = agent_id.strip()
+    if value in _ROLE_ONLY_IDS:
+        raise SelfDiscoveryError(
+            "agent instance id must not be a role-only profile id: %r" % value)
+    return value
+
+
+def read_claim_comments(owner, repo, issue_number):
+    """Read the COMPLETE claim-comments snapshot for an Issue (paginated).
+
+    Returns normalized ``huayan_claim`` dicts.  Malformed / non-claim comments
+    are ignored -- they can never constitute a valid lock (Owner Amendment C2.2).
+    Any transport failure raises ``SelfDiscoveryError`` (fail-closed; an
+    unreadable claim list must never be treated as "no lock").
+    """
+    all_comments = []
+    page = 1
+    per_page = 100
+    while True:
+        try:
+            batch = gh_json("repos/%s/%s/issues/%d/comments?per_page=%d&page=%d"
+                            % (owner, repo, issue_number, per_page, page))
+        except Exception as exc:
+            raise SelfDiscoveryError(
+                "claim comments fetch failed at page %d: %s" % (page, exc))
+        if not isinstance(batch, list):
+            raise SelfDiscoveryError("claim comments fetch returned non-list")
+        all_comments.extend(batch)
+        if len(batch) < per_page:
+            break
+        page += 1
+        if page > 1000:
+            raise SelfDiscoveryError("claim comments pagination exceeded safety cap")
+    claims = []
+    for c in all_comments:
+        try:
+            claims.append(cc.normalize_claim(_extract_claim_json(c.get("body") or "")))
+        except Exception:
+            continue  # non-claim / malformed claims are not a valid lock
+    return claims
+
+
+def claim_occupancy(claims, current_agent_id, now=None):
+    """Determine a candidate's Claim Occupancy from its claim comments (#2305 C2).
+
+    Uses the existing #2276 arbitration over the candidate's complete claim
+    comments.  Returns one of:
+      * ``"free"``        -- no ACTIVE winner (including when all leases expired
+                             or all claims are malformed): it is claimable;
+      * ``"own"``         -- the ACTIVE winner is the current Agent instance:
+                             RESUME (no second claim / branch / PR);
+      * ``"other"``       -- an ACTIVE winner belongs to another Agent instance:
+                             ``claimed-by-other``, skip and continue next Ready;
+      * ``"reclaimable"`` -- the only winner's lease has expired: it may be
+                             reclaimed (treated as claimable by the caller).
+    A malformed claim is never a valid lock; an expired lease is automatically
+    reclaimable (it does not block a new executor).
+    """
+    if now is None:
+        now = datetime.now(timezone.utc)
+    try:
+        winner = cc.arbitrate(claims, now)
+    except cc.ClaimError:
+        # mixed-package or otherwise un-arbitrable claim set -> no valid lock.
+        return "free"
+    if winner is not None:
+        if winner["agent_id"] == current_agent_id:
+            return "own"
+        return "other"
+    # No ACTIVE winner.  Distinguish "no valid lock at all" (free) from
+    # "there were valid claims but every lease has expired" (reclaimable):
+    # both are claimable, but the distinction is surfaced for the operator.
+    try:
+        for claim in claims:
+            if cc.is_active(claim, now):
+                continue  # would have been picked by arbitrate; skip
+            cc.validate_claim(claim)
+            return "reclaimable"
+    except cc.ClaimError:
+        pass
+    return "free"
+
+
 def _as_int_strict(value):
     """Canonicalize a dependency number to int (fail-closed).
 
@@ -544,42 +684,53 @@ def _as_int_strict(value):
 def _collect_dependency_numbers(issues):
     """Collect all dependency issue/PR numbers referenced by open execution blocks.
 
-    Mixed Open Issues (V3-FINAL #2305):
-      * an ordinary Open Issue WITHOUT a ``huayan_execution`` marker is NOT an
-        execution package -- its dependency collection is IGNORED (``continue``);
-        it must never DoS the Ready Queue (the resolver already excludes it);
-      * an Issue WITH an execution marker but malformed / schema-invalid raises
-        ``SelfDiscoveryError`` -- never silently skip a declared dependency;
-      * every dependency number is canonicalized string/int -> int via
-        ``_as_int_strict``; a non-strict value (bool, float, non-digit string)
-        raises ``SelfDiscoveryError``;
-      * type mismatch (the same number declared as both "issue" and "PR", or a
-        declared Issue dependency whose real GitHub type is a PR) is surfaced
-        rather than dropped -- the number is kept in BOTH sets only when it is
-        genuinely ambiguous, and an explicit error is raised so resolution
-        cannot proceed on a contradictory contract.
+    Mixed Open Issues (V3-FINAL #2305 / Final Review 5029053826 C1):
+      * an ordinary Open Issue WITHOUT the canonical execution marker
+        (``CANONICAL_EXECUTION_MARKER``) is NOT an execution package -- its
+        dependency collection is IGNORED (``continue``); it must never DoS the
+        Ready Queue (the resolver already excludes it).  Presence is decided by
+        the canonical HTML marker, never a loose ``"huayan_execution"`` JSON-key
+        substring that could appear in prose.
+      * an Issue WITH the canonical marker but malformed / schema-invalid is
+        EXCLUDED per-Issue: an actionable diagnostic is appended to the returned
+        ``excluded`` list and dependency collection continues for the remaining
+        valid packages -- it must NOT abort the whole Ready Queue;
+      * a valid package's dependency type/conflict anomalies still fail closed
+        (raise ``SelfDiscoveryError``), as before.
 
-    Returns two int sets (issue numbers, PR numbers).
+    Returns a 3-tuple ``(issues_set, prs_set, excluded)`` where ``excluded`` is
+    a list of ``{"issue": n, "reason": str, "diagnosis": str}`` records.
     """
     issues_set, prs_set = set(), set()
+    excluded = []
     for issue in issues:
         num = issue.get("number")
         body = (issue.get("body") or "").strip()
-        # #2305: an ordinary Open Issue without the execution marker is not an
-        # execution package -- ignore it for dependency collection. Only a block
-        # that IS present but malformed is a fail-closed error (it would hide a
-        # declared dependency, so it must not be skipped).
-        if '"huayan_execution"' not in body:
+        # #2305 C1: an ordinary Open Issue without the canonical execution marker
+        # is not an execution package -- ignore it for dependency collection.
+        # Only a block that IS marked but malformed is an exclusion (recorded,
+        # not raised), so a single bad package never kills the Ready Queue.
+        if CANONICAL_EXECUTION_MARKER not in body:
             continue
         try:
             block = ec.parse_execution_block(issue)
             deps = block.get("dependencies", {})
         except ec.ContractError as exc:
-            raise SelfDiscoveryError(
-                "dependency block schema invalid for issue %s: %s" % (num, exc))
+            excluded.append({
+                "issue": num,
+                "reason": str(exc),
+                "diagnosis": "malformed execution package (schema invalid); "
+                             "excluded per-Issue, Ready Queue continues",
+            })
+            continue
         except Exception as exc:
-            raise SelfDiscoveryError(
-                "dependency block unreadable for issue %s: %s" % (num, exc))
+            excluded.append({
+                "issue": num,
+                "reason": str(exc),
+                "diagnosis": "malformed execution package (unreadable); "
+                             "excluded per-Issue, Ready Queue continues",
+            })
+            continue
 
         raw_issues = deps.get("issues", []) or []
         raw_prs = deps.get("prs", []) or []
@@ -590,7 +741,8 @@ def _collect_dependency_numbers(issues):
         for v in raw_prs:
             parsed_prs.add(_as_int_strict(v))
 
-        # Type mismatch: a number declared as both issue and PR is contradictory.
+        # Type mismatch: a number declared as both issue and PR is contradictory
+        # -- a valid package's dependency conflict stays fail-closed.
         overlap = parsed_issues & parsed_prs
         if overlap:
             raise SelfDiscoveryError(
@@ -609,7 +761,7 @@ def _collect_dependency_numbers(issues):
 
         issues_set |= parsed_issues
         prs_set |= parsed_prs
-    return issues_set, prs_set
+    return issues_set, prs_set, excluded
 
 
 # ---------------------------------------------------------------------------
@@ -1126,7 +1278,14 @@ def main(argv=None):
     # Explicit GitHub dependency facts fetched from GitHub for every dependency
     # referenced by an open issue's execution block.  The fetch helpers already
     # return int-keyed facts consumed directly by the #2275 resolver core.
-    dep_issues, dep_prs = _collect_dependency_numbers(issues)
+    # C1: a malformed marked package is EXCLUDED per-Issue (recorded) and never
+    # aborts the Ready Queue; valid packages' dependencies are still collected.
+    dep_issues, dep_prs, dep_excluded = _collect_dependency_numbers(issues)
+    if dep_excluded:
+        print("dependency-collection exclusions (%d malformed package(s), "
+              "Ready Queue continues):" % len(dep_excluded))
+        for exc_info in dep_excluded:
+            print("  #%s: %s" % (exc_info["issue"], exc_info["diagnosis"]))
     dependency_facts = {}
     dependency_facts.update(fetch_issue_facts(args.owner, args.repo, dep_issues))
     dependency_facts.update(fetch_pr_facts(args.owner, args.repo, dep_prs))
@@ -1146,12 +1305,73 @@ def main(argv=None):
         print("dry-run: winner-gated claim not performed; no worktree/branch")
         return 0
 
-    # --- Winner-gated claim ---
-    claim = prepare_claim(nxt["package_id"], actual_main)
-    comment = publish_claim(args.owner, args.repo, nxt["issue"], claim)
-    print("claim comment: %s" % comment["id"])
-    winner = confirm_winner(args.owner, args.repo, nxt["issue"], claim)
-    print("winner confirmed: %s" % winner)
+    # --- #2305 C2: Agent-instance identity (never a role-only profile) ---
+    try:
+        agent_id = resolve_agent_instance_id()
+    except SelfDiscoveryError as exc:
+        print("FAIL-CLOSED: %s; cannot establish instance identity; no claim" % exc)
+        return 1
+    print("agent instance id: %s" % agent_id)
+
+    # --- #2305 C2/C3: multi-candidate Claim Occupancy + correction resume ---
+    # Iterate the ordered Ready candidates.  For each:
+    #   * own active claim  -> RESUME (reuse the existing canonical branch/PR;
+    #                          never a second claim / branch / PR);
+    #   * other active claim-> claimed-by-other: skip, continue next Ready;
+    #   * free / reclaimable-> attempt to claim; on a lost concurrent race the
+    #                          loser continues to the next Ready (never exits
+    #                          the whole Self-discovery).
+    candidates = resolved["candidates"]
+    selected = None
+    claim_mode = None
+    occupancy = {}
+    for cand in candidates:
+        try:
+            claims = read_claim_comments(args.owner, args.repo, cand["issue"])
+        except SelfDiscoveryError as exc:
+            print("FAIL-CLOSED: cannot read claim occupancy for #%s (%s); "
+                  "no claim" % (cand["issue"], exc))
+            return 1
+        status = claim_occupancy(claims, agent_id)
+        occupancy[cand["issue"]] = status
+        if status == "own":
+            # C3 correction resume: our active claim => reuse same branch/PR.
+            selected = cand
+            claim_mode = "resume"
+            print("claim occupancy #%d: own active claim -> RESUME" % cand["issue"])
+            break
+        if status == "other":
+            print("claim occupancy #%d: claimed-by-other -> skip, next Ready"
+                  % cand["issue"])
+            continue
+        if status == "reclaimable":
+            print("claim occupancy #%d: lease expired -> reclaimable, attempting claim"
+                  % cand["issue"])
+        # status == "free" or "reclaimable": attempt to claim this candidate.
+        claim = prepare_claim(cand["package_id"], actual_main, agent_id=agent_id)
+        try:
+            comment = publish_claim(args.owner, args.repo, cand["issue"], claim)
+            print("claim comment: %s" % comment["id"])
+            winner = confirm_winner(args.owner, args.repo, cand["issue"], claim)
+            print("winner confirmed: %s" % winner)
+            selected = cand
+            claim_mode = "claim"
+            break
+        except SelfDiscoveryError as exc:
+            # Lost concurrent race or remote-main changed -> loser continues to
+            # the next Ready candidate (Owner Amendment C2.3); it never exits.
+            print("claim #%d lost race / unavailable (%s); continue next Ready"
+                  % (cand["issue"], exc))
+            continue
+    if selected is None:
+        print("clean-exit: every ready candidate is occupied or claim lost; "
+              "no branch/PR mutation")
+        print(json.dumps({"clean_exit": True, "occupancy": occupancy},
+                         ensure_ascii=False, indent=2))
+        return 0
+    nxt = selected
+    print("selected execution package: #%d %s (mode=%s)"
+          % (nxt["issue"], nxt["package_id"], claim_mode))
 
     # --- #2299 Execution bridge: claim winner -> machine-state/v1 + Runtime Gate ---
     # F1: wired into the real CLI path (not helper-only). F2: authority from the

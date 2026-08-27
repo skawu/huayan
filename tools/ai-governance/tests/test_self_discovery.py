@@ -11,6 +11,7 @@ import sys
 import json
 import os
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,8 +46,12 @@ def make_block(**overrides):
 
 def make_issue(number, block):
     import json
+    # #2305 C1: a real execution package carries the canonical HTML marker
+    # ``<!-- huayan-execution:v1 -->`` wrapping the fenced JSON block.  Package
+    # presence is decided by that marker, never a loose JSON-key substring.
     return {"number": number, "title": "task %d" % number, "state": "open",
-            "body": json.dumps({"huayan_execution": block})}
+            "body": (sd.CANONICAL_EXECUTION_MARKER + "\n```json\n"
+                     + json.dumps({"huayan_execution": block}) + "\n```\n")}
 
 
 def sample_registry():
@@ -268,6 +273,12 @@ class _GhJsonPager(object):
 class FetchOpenIssuesTest(unittest.TestCase):
     """Correction 1: complete paginated open-issue snapshot + PR exclusion."""
 
+    def setUp(self):
+        self._saved = sd.gh_json
+
+    def tearDown(self):
+        sd.gh_json = self._saved
+
     def test_paginates_until_short_page(self):
         # page1 full (100), page2 partial (3). One of page1 is a PR object.
         page1 = [{"number": i, "title": "t", "state": "open",
@@ -353,6 +364,15 @@ class ConfirmWinnerTest(unittest.TestCase):
     def _comment_body(self, claim):
         return json.dumps({"huayan_claim": claim})
 
+    def setUp(self):
+        # Restore transport mocks after each test to avoid cross-test pollution
+        # (pre-existing bug: FetchRemoteMainShaTest failed in full-suite runs
+        # because this class leaked sd.fetch_remote_main_sha / sd.gh_json).
+        self._saved = (sd.gh_json, sd.fetch_remote_main_sha)
+
+    def tearDown(self):
+        sd.gh_json, sd.fetch_remote_main_sha = self._saved
+
     def test_paginated_comments_full_snapshot(self):
         claim = self._claim("8a0f0b3c0a3cffd710b449e3a77f26ca539cd61c")
         # page1 full (100 filler non-claim comments) + page2 with the claim
@@ -386,24 +406,157 @@ class ConfirmWinnerTest(unittest.TestCase):
             sd.confirm_winner("o", "r", 2285, claim)
 
 
+class AgentInstanceIdentityTest(unittest.TestCase):
+    """#2305 C2.1 (Owner Amendment 5423770142): Agent-instance identity.
+
+    ``agent_id`` must identify an Agent INSTANCE (never a role-only executor
+    profile such as ``local-senior-dev``); otherwise every high-level agent would
+    claim as the same instance and could resume another's work.
+    """
+
+    def test_explicit_env_override(self):
+        self.assertEqual(
+            sd.resolve_agent_instance_id(env={"HUAYAN_AGENT_ID": "my-host-7"}),
+            "my-host-7")
+
+    def test_missing_env_derives_deterministic_instance_id(self):
+        # No explicit override -> deterministic, non-persisted hash of host+repo.
+        a = sd.resolve_agent_instance_id(
+            env={}, host="box-a", repo_path="f:/ws/huayan")
+        b = sd.resolve_agent_instance_id(
+            env={}, host="box-a", repo_path="f:/ws/huayan")
+        self.assertEqual(a, b)                      # stable across calls
+        self.assertTrue(a.startswith("agent-"))     # not a role-only profile
+        self.assertNotEqual(
+            a, sd.resolve_agent_instance_id(env={}, host="box-b", repo_path="f:/ws/huayan"))
+
+    def test_role_only_profile_fail_closed(self):
+        # A role-only executor profile must never become an instance identity.
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd.resolve_agent_instance_id(env={"HUAYAN_AGENT_ID": "local-senior-dev"})
+
+    def test_empty_override_fail_closed(self):
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd.validate_agent_instance_id("   ")
+
+    def test_validate_rejects_role_profile(self):
+        with self.assertRaises(sd.SelfDiscoveryError):
+            sd.validate_agent_instance_id("local-assistant")
+
+
+class ClaimOccupancyTest(unittest.TestCase):
+    """#2305 C2.2 (Owner Amendment 5423770142): multi-Agent Claim Occupancy."""
+
+    SHA = "8a0f0b3c0a3cffd710b449e3a77f26ca539cd61c"
+
+    def _claim(self, agent_id, package_id="EP-1", lease_hours=2):
+        return sd.prepare_claim(package_id, self.SHA, agent_id=agent_id,
+                                lease_hours=lease_hours)
+
+    def test_no_claims_free(self):
+        self.assertEqual(sd.claim_occupancy([], "agent-aaa"), "free")
+
+    def test_own_active_claim_resume(self):
+        c = self._claim("agent-aaa")
+        # The winner is the current agent -> own (RESUME, no second claim).
+        self.assertEqual(sd.claim_occupancy([c], "agent-aaa"), "own")
+
+    def test_other_active_claim_skip(self):
+        c = self._claim("agent-bbb")
+        # Active winner belongs to another instance -> claimed-by-other.
+        self.assertEqual(sd.claim_occupancy([c], "agent-aaa"), "other")
+
+    def test_expired_lease_reclaimable(self):
+        # A normally-leased claim that has since EXPIRED becomes reclaimable by
+        # a new executor (Owner Amendment C2.2: lease expiry -> reclaimable).
+        c = sd.prepare_claim("EP-1", self.SHA, agent_id="agent-bbb", lease_hours=2)
+        now = datetime.now(timezone.utc) + timedelta(hours=3)
+        self.assertEqual(sd.claim_occupancy([c], "agent-aaa", now=now),
+                         "reclaimable")
+
+    def test_malformed_claim_not_a_lock(self):
+        # A malformed claim comment is never a valid lock -> free.
+        bad = {"agent_id": "agent-bbb"}  # missing required fields
+        self.assertEqual(sd.claim_occupancy([bad], "agent-aaa"), "free")
+
+    def test_two_ready_two_agents_select_distinct(self):
+        # #2305 C2 acceptance: Agent-B skips Ready-1 (claimed by Agent-A) and
+        # selects Ready-2.  Simulates the production multi-candidate loop.
+        ready1 = make_issue(1, make_block(state="ready", priority="P1",
+                                          package_id="EP-1"))
+        ready2 = make_issue(2, make_block(state="ready", priority="P2",
+                                          package_id="EP-2"))
+        # Agent-A already claimed Ready-1.
+        claimed_by_a = self._claim("agent-aaa", package_id="EP-1")
+        seen = []
+        # Replay the occupancy loop from main() for Agent-B.
+        for cand in ec.resolve([ready1, ready2], sample_registry())["candidates"]:
+            if cand["issue"] == 1:
+                status = sd.claim_occupancy([claimed_by_a], "agent-bbb")
+                if status == "other":
+                    seen.append(("skip", cand["issue"]))
+                    continue
+            if cand["issue"] == 2:
+                status = sd.claim_occupancy([], "agent-bbb")
+                self.assertEqual(status, "free")
+                seen.append(("claim", cand["issue"]))
+                break
+        self.assertEqual(seen, [("skip", 1), ("claim", 2)])
+
+
+class CorrectionResumeTest(unittest.TestCase):
+    """#2305 C3 (Final Review): correction-required existing PR -> resume same
+    branch/PR (never stop at "waiting-independent-review", never a second claim
+    / branch / PR)."""
+
+    def test_own_active_claim_resumes_same_branch(self):
+        # An own active claim on a correction-required package resumes the SAME
+        # canonical branch, it does not create a second claim / branch / PR.
+        cand = make_issue(5, make_block(state="ready", priority="P1",
+                                        package_id="EP-5"))
+        own = sd.prepare_claim("EP-5", "8a0f0b3c0a3cffd710b449e3a77f26ca539cd61c",
+                               agent_id="agent-aaa")
+        status = sd.claim_occupancy([own], "agent-aaa")
+        self.assertEqual(status, "own")  # RESUME
+        # The canonical branch identity is stable and reused, not re-derived.
+        b1 = sd.derive_canonical_branch(5, "EP-5", "governance.agent-assets")
+        b2 = sd.derive_canonical_branch(5, "EP-5", "governance.agent-assets")
+        self.assertEqual(b1, b2)
+        # The correction gate REUSES the active branch (GATE_OK), it does not
+        # BLOCK the already-existing canonical branch.
+        d = sd.evaluate_execution_branch(
+            5, "EP-5", route="governance.agent-assets",
+            target_branch="chore/agent-assets-5", active_branch="chore/agent-assets-5")
+        self.assertTrue(d.ok)
+        self.assertEqual(d.code, GATE_OK)
+
+    def test_other_agent_claim_does_not_resume(self):
+        # A claim owned by another instance is NOT resumed by the current agent.
+        other = sd.prepare_claim("EP-6", "8a0f0b3c0a3cffd710b449e3a77f26ca539cd61c",
+                                 agent_id="agent-bbb")
+        self.assertEqual(sd.claim_occupancy([other], "agent-aaa"), "other")
+
+
 class CollectDependencyNumbersTest(unittest.TestCase):
     """Correction 4: fail-closed dependency adapter schema/type handling."""
 
     def test_string_to_int_canonicalization(self):
         issues = [make_issue(1, make_block(
             dependencies={"issues": ["123", 124], "prs": ["456"]}))]
-        i_set, p_set = sd._collect_dependency_numbers(issues)
+        i_set, p_set, excluded = sd._collect_dependency_numbers(issues)
         self.assertEqual(i_set, {123, 124})
         self.assertEqual(p_set, {456})
+        self.assertEqual(excluded, [])
 
     def test_plain_open_issue_ignored(self):
-        # #2305: an ordinary Open Issue WITHOUT a huayan_execution marker is NOT an
-        # execution package -- it must be IGNORED for dependency collection (never
-        # DoS the Ready Queue), not raise.
+        # #2305: an ordinary Open Issue WITHOUT the canonical execution marker is
+        # NOT an execution package -- it must be IGNORED for dependency collection
+        # (never DoS the Ready Queue), not raise.
         plain = {"number": 1, "state": "open", "body": "no execution block here"}
-        i_set, p_set = sd._collect_dependency_numbers([plain])
+        i_set, p_set, excluded = sd._collect_dependency_numbers([plain])
         self.assertEqual(i_set, set())
         self.assertEqual(p_set, set())
+        self.assertEqual(excluded, [])
 
     def test_mixed_issues_collect_valid_only(self):
         # #2305: a valid execution package's dependencies are collected even when
@@ -412,23 +565,60 @@ class CollectDependencyNumbersTest(unittest.TestCase):
         plain2 = {"number": 2, "state": "open", "body": ""}
         valid = make_issue(3, make_block(
             dependencies={"issues": ["123", 124], "prs": ["456"]}))
-        i_set, p_set = sd._collect_dependency_numbers([plain1, valid, plain2])
+        i_set, p_set, excluded = sd._collect_dependency_numbers([plain1, valid, plain2])
         self.assertEqual(i_set, {123, 124})
         self.assertEqual(p_set, {456})
+        self.assertEqual(excluded, [])
 
-    def test_malformed_marker_fail_closed(self):
-        # #2305: an Issue that DOES carry a huayan_execution marker but is malformed
-        # is fail-closed -- never silently skip a declared dependency, even though
-        # plain Open Issues without a marker are ignored.
-        import json
+    def test_loose_json_key_prose_ignored(self):
+        # #2305 C1 (Final Review 5029053826): package-ness is decided by the
+        # canonical execution MARKER, not a loose "huayan_execution" substring that
+        # can appear in prose.  Prose mentioning the key but lacking the marker is
+        # an ordinary Issue and is ignored (never parsed, never a hard error).
+        prose = {"number": 7, "state": "open",
+                 "body": "This mentions \"huayan_execution\" in prose but is "
+                         "not an execution package."}
+        i_set, p_set, excluded = sd._collect_dependency_numbers([prose])
+        self.assertEqual(i_set, set())
+        self.assertEqual(p_set, set())
+        self.assertEqual(excluded, [])
+
+    def test_malformed_marker_excluded_not_abort(self):
+        # #2305 C1 (Final Review 5029053826): an Issue that DOES carry the
+        # canonical marker but is schema-invalid / unparseable is EXCLUDED
+        # per-Issue with an actionable diagnostic -- it must NOT abort the Ready
+        # Queue.  (A marker-present package whose JSON fails to parse is a
+        # malformed package; a valid package with a bad dependency VALUE remains
+        # fail-closed -- those are different, see test_non_int_string_rejected.)
         malformed = {"number": 9, "state": "open",
-                     "body": json.dumps({"huayan_execution": {
-                         "schema_version": 1,
-                         "kind": "execution-package",
-                         "package_id": "EP-MALFORMED",
-                         "dependencies": {"issues": ["not-an-int"], "prs": []}}})}
-        with self.assertRaises(sd.SelfDiscoveryError):
-            sd._collect_dependency_numbers([malformed])
+                     "body": sd.CANONICAL_EXECUTION_MARKER +
+                             "\n```json\n{\"huayan_execution\": {\n"
+                             "  \"schema_version\": 1,\"kind\": \"execution-"
+                             "\"package_id\": \"EP-MALFORMED\"\n```\n"}
+        i_set, p_set, excluded = sd._collect_dependency_numbers([malformed])
+        self.assertEqual(i_set, set())
+        self.assertEqual(p_set, set())
+        self.assertEqual(len(excluded), 1)
+        self.assertEqual(excluded[0]["issue"], 9)
+        self.assertIn("excluded per-Issue", excluded[0]["diagnosis"])
+
+    def test_malformed_marker_does_not_block_valid_ready(self):
+        # #2305 C1 production shape [ordinary, malformed-marked, valid-ready]:
+        # the malformed package is excluded while the valid Ready package's
+        # dependencies are still collected.
+        ordinary = {"number": 1, "state": "open", "body": "no marker here"}
+        malformed = {"number": 2, "state": "open",
+                     "body": sd.CANONICAL_EXECUTION_MARKER +
+                             "\n```json\n{\"huayan_execution\": {\n"
+                             "  \"schema_version\": 1,\"kind\": \"execution-\n```\n"}
+        valid = make_issue(3, make_block(
+            dependencies={"issues": [123], "prs": [456]}))
+        i_set, p_set, excluded = sd._collect_dependency_numbers(
+            [ordinary, malformed, valid])
+        self.assertEqual(i_set, {123})
+        self.assertEqual(p_set, {456})
+        self.assertEqual(len(excluded), 1)
+        self.assertEqual(excluded[0]["issue"], 2)
 
     def test_bool_rejected(self):
         issues = [make_issue(1, make_block(dependencies={"issues": [True], "prs": []}))]
