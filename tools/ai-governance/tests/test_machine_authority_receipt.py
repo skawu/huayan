@@ -554,6 +554,72 @@ class LegacyBootstrapTests(unittest.TestCase):
         self.assertIn("active_branch", res.unresolved_fields)
         self.assertIn("current_round", res.unresolved_fields)
 
+    # B3 (Round 2/2, Review 5036367328): an explicit `Max Rounds:` label in a
+    # non-marker Execution Evidence comment (e.g. #2291 comment 5421111596
+    # "Max Rounds: 5") MUST be mechanically recoverable, even though that
+    # comment is NOT a Coordinator Authority record. `current_round` /
+    # `work_goal_id` / `dod_identity` stay marker/body-bound (never inferred).
+    def test_bootstrap_max_rounds_label_from_non_marker_comment(self):
+        body = (
+            "- Work Goal ID: AI-LEGACY-WG-01\n"
+            "- Route: code.cpp\n"
+            "- Scope Identity: issue-9:in-scope-v1\n"
+            "- DOD Identity: DOD-LEGACY\n"
+            "- Status: active\n"
+        )
+        evidence = (
+            "## Execution Evidence / Write-back — #9\n"
+            "- Max Rounds: 5\n"  # explicit label, NON-marker carrier
+        )
+        marker = _LEGACY_COORD_COMMENT.replace(
+            "Current round authorization: 1/3",
+            "Current round authorization: 1/5")
+        gh = _fake_gh_legacy(
+            9,
+            comments=[
+                {"body": marker, "user": {"login": "skawu"}},
+                {"body": evidence, "user": {"login": "skawu"}},
+            ],
+            body=body,
+        )
+        res = bootstrap_legacy_machine_state(
+            issue=9, gh_cmd=gh, git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertTrue(res.ok, res.unresolved_fields)
+        self.assertEqual(res.candidate.max_rounds, 5)
+        # label recovered -> not unresolved
+        self.assertNotIn("max_rounds", res.unresolved_fields)
+        # other fields still NOT inferred from the non-marker comment
+        self.assertEqual(res.candidate.current_round, 1)  # from marker Auth
+        self.assertEqual(res.candidate.work_goal_id, "AI-LEGACY-WG-01")
+        self.assertEqual(res.candidate.dod_identity, "DOD-LEGACY")
+
+    # B3: conflicting `Max Rounds:` labels across comments must BLOCK (no
+    # last-wins / no guessing).
+    def test_bootstrap_max_rounds_label_conflict_blocks(self):
+        body = (
+            "- Work Goal ID: AI-LEGACY-WG-01\n"
+            "- Route: code.cpp\n"
+            "- Scope Identity: issue-9:in-scope-v1\n"
+            "- DOD Identity: DOD-LEGACY\n"
+            "- Status: active\n"
+        )
+        c1 = "## Evidence A\n- Max Rounds: 5\n"
+        c2 = "## Evidence B\n- Max Rounds: 7\n"
+        gh = _fake_gh_legacy(
+            9,
+            comments=[
+                {"body": _LEGACY_COORD_COMMENT, "user": {"login": "skawu"}},
+                {"body": c1, "user": {"login": "skawu"}},
+                {"body": c2, "user": {"login": "skawu"}},
+            ],
+            body=body,
+        )
+        res = bootstrap_legacy_machine_state(
+            issue=9, gh_cmd=gh, git_cmd=lambda c: (0, "a" * 40, ""))
+        self.assertFalse(res.ok)
+        self.assertEqual(res.block_code, "GATE147")
+        self.assertIn("max_rounds:conflict", res.unresolved_fields)
+
     # B3: conflicting Authority values across two Coordinator records must BLOCK
     # (no last-wins).
     def test_bootstrap_conflicting_authority_blocks(self):

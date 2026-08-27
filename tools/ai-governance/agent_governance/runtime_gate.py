@@ -1704,6 +1704,36 @@ def _collect_legacy_authority(comments: Sequence[Any]) -> tuple[dict[str, Any], 
     return ({k: v for k, v in merged.items() if v is not _CONFLICT}, tuple(conflicts))
 
 
+# B3 (Round 2/2, Review 5036367328): a canonical, explicitly labeled `Max
+# Rounds:` field is an exact machine fact already present in GitHub comments
+# (e.g. #2291 comment 5421111596 records "Max Rounds: 5"). It MUST be
+# mechanically recoverable even when the carrier comment is an Execution
+# Evidence / Coordinator Status write that does NOT carry the strict legacy
+# Authority marker. We therefore harvest `Max Rounds:`/`Max Round:` labels from
+# *every* GitHub comment as a latest-effective candidate pool. This is NOT a
+# free-text inference: it only reads an explicit label, and conflicts across
+# comments still BLOCK via `_req` (fail-closed). `current_round` / `work_goal_id`
+# / `dod_identity` remain marker/body-bound and are NEVER inferred from labels.
+_MAX_ROUNDS_LABEL_RE = re.compile(
+    r"[Mm]ax\s+[Rr]ounds?\s*\**\s*[:：]?\s*\**\s*(\d+)")
+
+
+def _collect_max_rounds_labels(comments: Sequence[Any]) -> list[int]:
+    """Harvest explicit `Max Rounds:` label values from ALL GitHub comments.
+
+    Latest-effective by nature: every distinct value becomes a candidate that
+    `_req` reconciles (conflict => GATE147). No free-text guessing.
+    """
+    out: list[int] = []
+    for c in comments or ():
+        body = c.get("body", "") if isinstance(c, dict) else ""
+        if not isinstance(body, str):
+            continue
+        for m in _MAX_ROUNDS_LABEL_RE.finditer(body):
+            out.append(int(m.group(1)))
+    return out
+
+
 @dataclass(frozen=True)
 class LegacyBootstrapResult:
     """Deterministic outcome of a legacy machine-state bootstrap (#2318)."""
@@ -1884,7 +1914,9 @@ def bootstrap_legacy_machine_state(
     current_round = _req("current_round",
                          [body_facts.get("current_round"), coord.get("current_round")])
     max_rounds = _req("max_rounds",
-                      [body_facts.get("max_rounds"), coord.get("max_rounds")])
+                      [body_facts.get("max_rounds"), coord.get("max_rounds"),
+                       *_collect_max_rounds_labels(
+                           cdata if isinstance(cdata, list) else [])])
     # scope_identity comes from an explicit stable identity only; prose
     # `In Scope` is never promoted (B3).
     scope_identity = _req("scope_identity",
