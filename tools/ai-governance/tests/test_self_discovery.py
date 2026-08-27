@@ -10,6 +10,7 @@ from __future__ import annotations
 import sys
 import json
 import os
+import subprocess
 import unittest
 from unittest import mock
 from datetime import datetime, timedelta, timezone
@@ -1433,6 +1434,269 @@ class RiskProportionalValidationTest(unittest.TestCase):
     def test_no_current_head_fail_closed_full(self):
         sel = sd.select_rpv_validation("scope", "old", None)
         self.assertEqual(sel["__mode__"], "full")
+
+
+# ---------------------------------------------------------------------------
+# V3-AT04 (AUTONOMOUS-RUN-LOOP-01, Issue #2278): the Claim winner must wire into
+# the REAL execution loop in the SAME session -- no control-plane stop, no mode
+# flip to Explicit, and an open-task dirty tree must BLOCK the task switch.
+# ---------------------------------------------------------------------------
+class V3At04ResumeLoopTest(unittest.TestCase):
+    ISSUE = 2278
+    ROUTE = "governance.agent-assets"
+
+    def _nxt(self):
+        return {
+            "issue": self.ISSUE,
+            "package_id": "EP-2278",
+            "work_goal_id": "EP-2278",
+            "route": self.ROUTE,
+            "max_rounds": 2,
+            "priority": "P1",
+            "queue_order": 10,
+        }
+
+    def test_execute_ready_package_returns_machine_context_b3(self):
+        # B3: with a clean tree and a parseable contract, the resume glue returns a
+        # machine-readable SelectedExecutionContext (NOT a bare control-plane 0),
+        # carrying a stable JSON schema the Agent must consume and continue.
+        nxt = self._nxt()
+        with mock.patch.object(sd, "assert_workspace_clean_for_task_switch",
+                               return_value=True), \
+                mock.patch.object(sd, "_fetch_issue_body",
+                                  return_value=sd.CANONICAL_EXECUTION_MARKER
+                                  + "\n```json\n" + json.dumps(
+                                      {"huayan_execution": make_block(
+                                          package_id="EP-2278",
+                                          route=self.ROUTE)}) + "\n```\n"), \
+                mock.patch.dict(os.environ, {}, clear=False):
+            import io
+            import contextlib
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                ctx = sd.execute_ready_package(
+                    nxt, sample_registry(), self.ROUTE, "fix/2278-ep",
+                    "governance.agent-assets:v1", "agent-unit-test")
+            text = out.getvalue()
+        self.assertIsInstance(ctx, sd.SelectedExecutionContext)
+        self.assertEqual(ctx.issue, self.ISSUE)
+        self.assertEqual(ctx.package_id, "EP-2278")
+        self.assertEqual(ctx.decision, "PASS-RESUME")
+        self.assertTrue(ctx.must_continue)  # canonical: Agent MUST NOT stop here
+        # stable machine-readable JSON is emitted, not only free stdout text
+        self.assertIn("selected_execution_context=", text)
+        payload = json.loads(
+            text.split("selected_execution_context=", 1)[1].splitlines()[0])
+        self.assertEqual(payload["schema"], "huayan.selected_execution_context/v1")
+        self.assertEqual(payload["issue"], self.ISSUE)
+        self.assertTrue(payload["must_continue"])
+
+    def test_dirty_tree_blocks_task_switch_g4(self):
+        # B2/G4: a dirty workspace (tracked OR untracked, OLD task uncommitted)
+        # must BLOCK the switch into the NEW task -- the resume glue returns None
+        # and emits GATE G4 BLOCK (fail-closed, no broad exemption).
+        nxt = self._nxt()
+        err = sd.SelfDiscoveryError("dirty tree")
+        with mock.patch.object(sd, "assert_workspace_clean_for_task_switch",
+                               side_effect=err):
+            import io
+            import contextlib
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = sd.execute_ready_package(
+                    nxt, sample_registry(), self.ROUTE, "fix/2278-ep",
+                    "governance.agent-assets:v1", "agent-unit-test")
+            text = out.getvalue()
+        self.assertIsNone(rc)
+        self.assertIn("GATE G4 BLOCK", text)
+
+    def test_self_discovery_mode_not_flipped_to_explicit(self):
+        # G1: a self-discovery request with no issue pointer stays self-discovery,
+        # even when an OLD clean branch exists (no Explicit flip).
+        self.assertEqual(
+            sd.detect_mode("执行当前 Ready 工作", has_issue_pointer=False),
+            sd.MODE_SELF_DISCOVERY)
+        self.assertNotEqual(
+            sd.detect_mode("执行当前 Ready 工作", has_issue_pointer=False),
+            sd.MODE_EXPLICIT)
+
+    def test_integration_selects_ready_package_emits_context_b3(self):
+        # B3 (integration fixture): request has NO Issue pointer, the checkout is a
+        # stale/closed OLD-task branch, and a Ready package exists in the queue ->
+        # Self-discovery selects it and emits a SelectedExecutionContext (NOT an
+        # explicit-mode run and NOT merely a clean control-plane exit).
+        import types
+        import io
+        import contextlib
+        from unittest.mock import mock_open
+
+        nxt = self._nxt()
+        decision = types.SimpleNamespace(ok=True, code="ALLOW", reason="test")
+        gate_ok = {"decision": decision, "open_prs": []}
+
+        # T1 (#2278): NO detect_mode stub here -- mode must come from the REAL
+        # detect_mode via the canonical Ready trigger (no --issue-pointer).
+        with mock.patch.multiple(
+                sd,
+                remote_actual_main_sha=lambda: "abc1234",
+                fetch_open_issues=lambda *a, **k: [],
+                _collect_dependency_numbers=lambda *a, **k: (set(), set(), []),
+                fetch_issue_facts=lambda *a, **k: {},
+                fetch_pr_facts=lambda *a, **k: {},
+                select_next_package=lambda *a, **k: (
+                    nxt, {"candidates": [nxt], "excluded": []}),
+                resolve_agent_instance_id=lambda: "agent-unit-test",
+                read_claim_comments=lambda *a, **k: [],
+                claim_occupancy=lambda *a, **k: "free",
+                _candidate_execution_mode=lambda *a, **k: "normal",
+                prepare_claim=lambda *a, **k: {"id": 1},
+                publish_claim=lambda *a, **k: {"id": 1},
+                confirm_winner=lambda *a, **k: True,
+                derive_canonical_branch=lambda *a, **k: "fix/2278-ep",
+                fetch_branch_list=lambda *a, **k: [],
+                fetch_open_prs_for_branch=lambda *a, **k: [],
+                bridge_claim_to_execution=lambda *a, **k: {
+                    "canonical_branch": "fix/2278-ep",
+                    "canonical_branch_exists": False,
+                    "validation_profile": "governance.agent-assets:v1",
+                    "verified_record": {"id": "ms-1"}},
+                fresh_mutation_gate=lambda *a, **k: dict(gate_ok),
+                select_rpv_validation=lambda *a, **k: {"__mode__": "skip",
+                                                       "reason": "test"},
+            ), \
+                mock.patch.object(sd, "assert_workspace_clean_for_task_switch",
+                                  return_value=True), \
+                mock.patch.object(sd, "_fetch_issue_body",
+                                  return_value=sd.CANONICAL_EXECUTION_MARKER
+                                  + "\n```json\n" + json.dumps(
+                                      {"huayan_execution": make_block(
+                                          package_id="EP-2278",
+                                          route=self.ROUTE)}) + "\n```\n"), \
+                mock.patch("builtins.open",
+                           mock_open(read_data=json.dumps(sample_registry()))), \
+                mock.patch.dict(os.environ, {}, clear=False):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = sd.main([
+                    "--request", "run current ready work",
+                    "--registry", "registry.json",
+                    "--owner", "skawu", "--repo", "huayan",
+                    "--profile", "local-senior-dev",
+                ])
+            text = out.getvalue()
+        # T1: the CLI success path exits with a real int 0 -- main() must NEVER
+        # return the SelectedExecutionContext object (sys.exit(<object>) would be
+        # a non-zero failure at the process boundary).
+        self.assertEqual(rc, 0)
+        # Real detect_mode classified the canonical trigger as self-discovery
+        # (no --issue-pointer passed; nothing forced the mode).
+        self.assertIn("mode: %s" % sd.MODE_SELF_DISCOVERY, text.splitlines()[0])
+        # B3: the stable machine-readable context is still emitted on stdout.
+        self.assertIn("selected_execution_context=", text)
+        payload = json.loads(
+            text.split("selected_execution_context=", 1)[1].splitlines()[0])
+        self.assertEqual(payload["schema"],
+                         "huayan.selected_execution_context/v1")
+        self.assertTrue(payload["must_continue"])
+        # It was NOT an explicit run and NOT merely a clean control-plane exit.
+        head = text.split("selected_execution_context=", 1)[0]
+        self.assertNotIn("explicit task mode", head)
+        self.assertNotIn("clean-exit", head)
+
+    def test_cli_subprocess_exit_zero_on_selected_context(self):
+        # T1 (#2278): true entrypoint-shaped regression.  A CHILD PROCESS runs the
+        # exact module-level bridge statement ``sys.exit(main(argv))`` with:
+        #   * no --issue-pointer,
+        #   * the canonical Ready trigger "run current ready work" as --request,
+        #   * the REAL detect_mode (never stubbed),
+        # and proves the whole process terminates 0 while emitting the stable
+        # selected-execution-context JSON (instead of the sys.exit(<object>)
+        # non-zero failure).  All GitHub/network seams are replaced by inert
+        # in-child lambdas so no external call is ever made.
+        import io
+        import contextlib
+
+        tools_dir = os.path.dirname(os.path.abspath(sd.__file__))
+        repo_root = os.path.dirname(os.path.dirname(tools_dir))
+        reg_path = os.path.join(repo_root, "build", ".tmp_reg_t1.json")
+        with io.open(reg_path, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(sample_registry()))
+
+        child_code = "\n".join([
+            "import json as _json, os as _os, sys as _sys",
+            "_sys.path.insert(0, r'%s')" % tools_dir,
+            "import self_discovery as _sd",
+            # Inert replaces for every GitHub/network seam ONLY (detect_mode is
+            # deliberately NOT touched -- the trigger must be really classified).
+            "_sd.remote_actual_main_sha = lambda *a, **k: 'abc1234'",
+            "_sd.fetch_open_issues = lambda *a, **k: []",
+            "_sd._collect_dependency_numbers = lambda *a, **k: "
+            "(set(), set(), [])",
+            "_sd.fetch_issue_facts = lambda *a, **k: {}",
+            "_sd.fetch_pr_facts = lambda *a, **k: {}",
+            "_nxt = %r" % self._nxt(),
+            "_sd.select_next_package = lambda *a, **k: (_nxt, "
+            "{'candidates': [_nxt], 'excluded': []})",
+            "_sd.resolve_agent_instance_id = lambda: 'agent-subprocess'",
+            "_sd.read_claim_comments = lambda *a, **k: []",
+            "_sd.claim_occupancy = lambda *a, **k: 'free'",
+            "_sd._candidate_execution_mode = lambda *a, **k: 'normal'",
+            "_sd.prepare_claim = lambda *a, **k: {'id': 1}",
+            "_sd.publish_claim = lambda *a, **k: {'id': 1}",
+            "_sd.confirm_winner = lambda *a, **k: True",
+            "_sd.derive_canonical_branch = lambda *a, **k: 'fix/2278-ep'",
+            "_sd.fetch_branch_list = lambda *a, **k: []",
+            "_sd.fetch_open_prs_for_branch = lambda *a, **k: []",
+            "_bridge_ctx = {'canonical_branch': 'fix/2278-ep',"
+            "'canonical_branch_exists': False,"
+            "'validation_profile': 'governance.agent-assets:v1',"
+            "'verified_record': {'id': 'ms-1'}}",
+            "_sd.bridge_claim_to_execution = lambda *a, **k: dict(_bridge_ctx)",
+            "_ns_ok = type('D', (), {'ok': True, 'code': 'ALLOW',"
+            "'reason': 'subprocess'})()",
+            "_sd.fresh_mutation_gate = lambda *a, **k: "
+            "{'decision': _ns_ok, 'open_prs': []}",
+            "_sd.select_rpv_validation = lambda *a, **k: "
+            "{'__mode__': 'skip', 'reason': 'subprocess'}",
+            "_sd.assert_workspace_clean_for_task_switch = lambda: True",
+            "_exec_body = _sd.CANONICAL_EXECUTION_MARKER + '\\n```json\\n' + "
+            "_json.dumps({'huayan_execution': %r}) + '\\n```\\n'"
+            % make_block(package_id="EP-2278", route=self.ROUTE),
+            "_sd._fetch_issue_body = lambda n: _exec_body",
+            "# Exact module-level entrypoint bridge statement:",
+            "_rc = _sd.main(['--request', 'run current ready work',"
+            " '--registry', r'%s', '--owner', 'skawu', '--repo', 'huayan',"
+            " '--profile', 'local-senior-dev'])" % reg_path,
+            "_sys.stderr.write('CHILD_RC=%d\\n' % (_rc if isinstance(_rc, int)"
+            " else -1))",
+            "_sys.exit(_rc)",
+        ])
+        try:
+            env = dict(os.environ)
+            # Force UTF-8 child IO: the Windows console default (cp936) would
+            # corrupt/misdecode the captured pipes under text mode.
+            env["PYTHONIOENCODING"] = "utf-8"
+            res = subprocess.run(
+                [sys.executable, "-c", child_code], capture_output=True,
+                timeout=60, env=env)
+        finally:
+            if os.path.exists(reg_path):
+                os.remove(reg_path)
+
+        stderr = (res.stderr or b"").decode("utf-8", "replace")
+        stdout = (res.stdout or b"").decode("utf-8", "replace")
+        combined = stdout + stderr
+        # The WHOLE PROCESS must terminate 0 for a successful handoff: before T1,
+        # main returned SelectedExecutionContext -> sys.exit(<object>) raised ->
+        # non-zero exit + traceback on stderr (this assertion fails there).
+        self.assertEqual(res.returncode, 0, msg=stderr[-800:])
+        self.assertIn("CHILD_RC=0", combined)
+        # The stable machine-readable context was really emitted to stdout.
+        self.assertIn("selected_execution_context=", stdout)
+        self.assertIn("huayan.selected_execution_context/v1", stdout)
+        # Real detect_mode (NOT stubbed) classified the canonical trigger.
+        self.assertTrue(stdout.startswith("mode: self-discovery"),
+                        msg=stdout[:200])
 
 
 if __name__ == "__main__":
