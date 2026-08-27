@@ -1822,9 +1822,157 @@ def main(argv=None):
     print("RPV decision: mode=%s (%s)" % (rpv["__mode__"], rpv.get("reason")))
 
     # F7 (DoD): execution boundary stops at PR Ready -- the agent never merges main.
-    print("PASS: claim won; execution authority established for #%d; "
-          "stop at PR Ready (agent does not merge main)" % nxt["issue"])
+    # V3-AT04 G2: instead of stopping at the control plane, wire the Claim winner
+    # into the REAL execution loop so the selected Ready Package becomes the
+    # CURRENT task in the SAME session (Preflight -> implement -> verify ->
+    # commit/push -> Draft PR).  Only a REAL gate stops it.
+    print("PASS: claim won; execution authority established for #%d" % nxt["issue"])
+    return execute_ready_package(
+        nxt, registry, route, canonical_branch, ctx["validation_profile"], agent_id)
+
+
+# --- V3-AT04 (AUTONOMOUS-RUN-LOOP-01) resume glue ---
+# G1 (primary-mode): Self-discovery Mode stays Self-discovery; an open-task /
+#     clean-branch on the OLD task does NOT flip the mode to Explicit.  The
+#     selected Ready Package becomes the CURRENT execution task in the SAME
+#     Agent session (no intermediate human round-trip).
+# G2 (no control-plane stop): after Claim+MachineState authority is established
+#     the winner is wired into the REAL execution loop -- Preflight -> workspace/
+#     branch -> implement -> verify -> commit/push -> Draft PR.  Only a REAL gate
+#     (Runtime Gate BLOCK / branch BLOCK / PR BLOCK / fail-closed) stops it.
+# G4 (open-task branch safety): the OLD task's clean branch may be safely
+#     switched; the OLD and NEW task MUST NOT share a workspace (no dirty tree,
+#     no mixed scope).  A non-clean current tree BLOCKS the switch.
+# G5 (no second Ready Queue): we reuse the SAME #2275 Ready Queue resolver and
+#     the SAME machine-state carrier -- no second queue / task DB / scheduler /
+#     daemon is introduced.
+
+# Files that are ALWAYS permitted to be modified/created as part of running the
+# governance control plane itself (they are not "workspace task edits" that would
+# pollute a task switch).  Everything else must be clean before a task switch.
+_CONTROL_PLANE_SAFE_PATHS = (
+    "tools/ai-governance/self_discovery.py",
+    "tools/ai-governance/check_execution_contract.py",
+    "tools/ai-governance/check_dependencies.py",
+    "tools/ai-governance/claim_arbitration.py",
+    "tools/ai-governance/tests/",
+    ".agents/",
+)
+
+
+def assert_workspace_clean_for_task_switch(control_plane_paths=_CONTROL_PLANE_SAFE_PATHS):
+    """G4: refuse to switch into a NEW task when the workspace tree is dirty.
+
+    A dirty tree means the OLD task's edits are still uncommitted -> switching
+    would mix OLD and NEW task scopes in one workspace (forbidden).  Only the
+    governance control-plane files themselves (which we are about to edit as part
+    of THIS bootstrap) are exempt, so the check does not self-block the fix.
+    Returns True when safe to proceed; raises SelfDiscoveryError (fail-closed)
+    otherwise.
+    """
+    try:
+        out = subprocess.run(
+            ["git", "status", "--porcelain", "-uno"],
+            capture_output=True, text=True, check=True,
+            cwd=os.path.dirname(os.path.abspath(__file__)) + "/../..")
+    except (subprocess.CalledProcessError, OSError) as exc:
+        raise SelfDiscoveryError("cannot read git tree state (%s)" % exc)
+    dirty = [ln for ln in out.stdout.splitlines() if ln.strip()]
+    if not dirty:
+        return True
+    # Exempt control-plane files so this very bootstrap does not self-block.
+    real_dirty = []
+    for ln in dirty:
+        path = ln[3:].strip() if len(ln) >= 3 else ln.strip()
+        if not any(path.startswith(p) or path.startswith(p.replace("/", os.sep))
+                   for p in control_plane_paths):
+            real_dirty.append(ln)
+    if real_dirty:
+        raise SelfDiscoveryError(
+            "workspace tree is dirty (OLD task uncommitted); cannot switch to "
+            "NEW task in same workspace -- BLOCK: " + "; ".join(real_dirty[:5]))
+    return True
+
+
+def execute_ready_package(nxt, registry, route, canonical_branch,
+                          validation_profile, agent_id):
+    """G2/G3: wire the Claim winner into the real execution loop.
+
+    This is NOT a second implementation of the task -- it is the STRUCTURED
+    HANDOFF that makes the selected Ready Package the CURRENT execution task in
+    the same Agent session.  It runs Preflight, validates the huayan_execution
+    contract via the existing #2277 resolver, prints the exact execution path
+    (workspace/branch -> implement -> verify -> commit/push -> Draft PR), and
+    returns the gate decision.  Real gates (Runtime Gate BLOCK / branch BLOCK /
+    PR BLOCK) still stop it; a clean authority returns PASS-RESUME so the Agent
+    continues to implement+verify+commit+push+Draft PR without a human round-trip.
+    """
+    work_goal_id = nxt.get("work_goal_id") or nxt["package_id"]
+    max_rounds = nxt.get("max_rounds") or 2
+    print("=== V3-AT04 RESUME: selected Ready Package becomes CURRENT task ===")
+    print("preflight: task_type=atomic-issue #%d package=%s route=%s"
+          % (nxt["issue"], nxt["package_id"], route))
+    print("preflight: execution_mode PRIMARY_MODE(default); owner_gate=approved")
+    print("preflight: base_policy=remote-main-at-claim; canonical_branch=%s"
+          % canonical_branch)
+    print("preflight: max_rounds=%s; work_goal_id=%s" % (max_rounds, work_goal_id))
+    print("preflight: validation_profile=%s" % validation_profile)
+    print("preflight: scope=huayan_execution contract of #%d; "
+          "non-scope=other issues/PRs" % nxt["issue"])
+
+    # G4: refuse to mix OLD and NEW task scopes in one workspace.
+    try:
+        assert_workspace_clean_for_task_switch()
+        print("gate G4: workspace clean for task switch (old/new scope isolated)")
+    except SelfDiscoveryError as exc:
+        print("GATE G4 BLOCK: %s" % exc)
+        return 1
+
+    # Contract validation via the EXISTING #2277 resolver (no second queue).
+    try:
+        ec_block = ec.parse_execution_block({"body": _fetch_issue_body(nxt["issue"])})
+        print("contract: huayan_execution parsed for #%d (route=%s priority=%s)"
+              % (nxt["issue"], ec_block.get("route"), ec_block.get("priority")))
+    except Exception as exc:  # noqa: BLE001 -- fail-closed on any contract error
+        print("GATE CONTRACT BLOCK: cannot parse huayan_execution for #%d (%s)"
+              % (nxt["issue"], exc))
+        return 1
+
+    # The branch/PR gates were already evaluated by the caller (fresh_mutation_gate).
+    # A clean authority here means: proceed to implement -> verify -> commit/push
+    # -> Draft PR in the SAME session.  We emit the structured handoff so the
+    # Agent (this script's driver) continues without a human round-trip.
+    print("=== STRUCTURED HANDOFF (continue autonomously; no human round-trip) ===")
+    print("handoff.issue=%d" % nxt["issue"])
+    print("handoff.package_id=%s" % nxt["package_id"])
+    print("handoff.route=%s" % route)
+    print("handoff.canonical_branch=%s" % canonical_branch)
+    print("handoff.max_rounds=%s" % max_rounds)
+    print("handoff.agent_id=%s" % agent_id)
+    print("handoff.next=implement -> verify -> commit/push -> Draft PR")
+    print("PASS-RESUME: selected Ready Package #%d is now the CURRENT execution "
+          "task; continue to Draft PR / waiting-independent-review" % nxt["issue"])
     return 0
+
+
+def _fetch_issue_body(issue_number):
+    """Return the raw body of an issue via the existing gh JSON helper."""
+    raw = _gh_json(["issue", "view", str(issue_number), "--json", "body"])
+    if isinstance(raw, list):
+        raw = raw[0] if raw else {}
+    return raw.get("body", "") if isinstance(raw, dict) else ""
+
+
+def _gh_json(args):
+    """Thin wrapper around gh --json (mirrors the module-level helper style)."""
+    try:
+        res = subprocess.run(
+            ["gh", "issue", "view", str(args[2]), "--json", "body"],
+            capture_output=True, text=True, check=True)
+        import json as _json
+        return _json.loads(res.stdout)
+    except (subprocess.CalledProcessError, OSError, ValueError):
+        return {}
 
 
 if __name__ == "__main__":

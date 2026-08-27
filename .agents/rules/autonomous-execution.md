@@ -117,3 +117,12 @@ Review 决策只能是：`continue | replan | consolidate | stop-scope-expansion
 ## E. Runtime Action Gate 引用（#2294）
 
 本文件的 material round / Work Closure / Scope Drift / Convergence 语义由统一机器入口 `tools/ai-governance/check_runtime_action_gate.py` 消费为动作前 `ALLOW`/`BLOCK` 判定（根 `AGENTS.md` 已加短指针）。写动作前必须取得机器 receipt；本文件不重写既有语义，仅作为该 gate 的语义事实源。
+
+## F. Self-discovery Run-Loop（V3-AT04 AUTONOMOUS-RUN-LOOP-01，Issue #2278）
+
+Self-discovery Mode 在 Claim 赢家后，必须在本节纪律下把 selected Ready Package 接进真实执行循环。本节约束为治理层规则，代码实现见 `tools/ai-governance/self_discovery.py`（在 `#2275 Resolver + #2276 仲裁` 之上作为结构化 handoff glue，**不复制队列语义**）。
+
+- **F1 PRIMARY_MODE 默认（#2278-G1）**：Self-discovery Mode 一旦确定即保持该模式；旧任务遗留的干净分支、或用户未给显式 Issue/PR 指针，**不得**把模式翻转为 Explicit，也不得因旧分支而回退到等待下一条人工指令。
+- **F2 同 session 自动续跑（#2278-G2/G3）**：Claim 赢家确认后，selected Ready Package 必须**在同一 Agent session 自动成为当前执行任务**；控制平面不得 `return` 停住。自动继续 `Preflight → workspace/branch → 实现 → 验证 → commit/push → Draft PR / waiting-independent-review`，仅真实 Gate（Runtime Gate `BLOCK` / branch `BLOCK` / PR `BLOCK` / fail-closed）才停止。
+- **F3 open-task 分支安全切换（#2278-G4）**：旧任务 clean branch 可安全切换；切换前 workspace 树必须干净（无未提交改动），否则 `BLOCK`——新旧任务**不得混用同一 workspace**。
+- **F4 禁止第二 Ready Queue（#2278-G5）**：复用同一 `#2275` Ready Queue Resolver 与同一 machine-state carrier；**不得**另建第二 Ready Queue / task DB / scheduler / daemon。续跑逻辑只允许作为 `#2277` resolver 之上的结构化 handoff，不得复制队列语义。

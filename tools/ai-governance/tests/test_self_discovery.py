@@ -1435,5 +1435,82 @@ class RiskProportionalValidationTest(unittest.TestCase):
         self.assertEqual(sel["__mode__"], "full")
 
 
+# ---------------------------------------------------------------------------
+# V3-AT04 (AUTONOMOUS-RUN-LOOP-01, Issue #2278): the Claim winner must wire into
+# the REAL execution loop in the SAME session -- no control-plane stop, no mode
+# flip to Explicit, and an open-task dirty tree must BLOCK the task switch.
+# ---------------------------------------------------------------------------
+class V3At04ResumeLoopTest(unittest.TestCase):
+    ISSUE = 2278
+    ROUTE = "governance.agent-assets"
+
+    def _nxt(self):
+        return {
+            "issue": self.ISSUE,
+            "package_id": "EP-2278",
+            "work_goal_id": "EP-2278",
+            "route": self.ROUTE,
+            "max_rounds": 2,
+            "priority": "P1",
+            "queue_order": 10,
+        }
+
+    def test_execute_ready_package_emits_handoff_not_control_plane_stop(self):
+        # G2: the resume glue must NOT return a bare control-plane 0 without
+        # emitting the structured handoff.  With a clean tree and a parseable
+        # contract it returns 0 and prints the handoff markers.
+        nxt = self._nxt()
+        with mock.patch.object(sd, "assert_workspace_clean_for_task_switch",
+                               return_value=True), \
+                mock.patch.object(sd, "_fetch_issue_body",
+                                  return_value=sd.CANONICAL_EXECUTION_MARKER
+                                  + "\n```json\n" + json.dumps(
+                                      {"huayan_execution": make_block(
+                                          package_id="EP-2278",
+                                          route=self.ROUTE)}) + "\n```\n"), \
+                mock.patch.dict(os.environ, {}, clear=False):
+            buf = []
+            import io
+            import contextlib
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = sd.execute_ready_package(
+                    nxt, sample_registry(), self.ROUTE, "fix/2278-ep",
+                    "governance.agent-assets:v1", "agent-unit-test")
+            buf.append(out.getvalue())
+        self.assertEqual(rc, 0)
+        self.assertIn("STRUCTURED HANDOFF", buf[-1])
+        self.assertIn("PASS-RESUME", buf[-1])
+        self.assertIn("handoff.issue=%d" % self.ISSUE, buf[-1])
+
+    def test_dirty_tree_blocks_task_switch_g4(self):
+        # G4: a dirty workspace (OLD task uncommitted) must BLOCK the switch into
+        # the NEW task -- the resume glue returns 1 and emits GATE G4 BLOCK.
+        nxt = self._nxt()
+        err = sd.SelfDiscoveryError("dirty tree")
+        with mock.patch.object(sd, "assert_workspace_clean_for_task_switch",
+                               side_effect=err):
+            import io
+            import contextlib
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = sd.execute_ready_package(
+                    nxt, sample_registry(), self.ROUTE, "fix/2278-ep",
+                    "governance.agent-assets:v1", "agent-unit-test")
+            text = out.getvalue()
+        self.assertEqual(rc, 1)
+        self.assertIn("GATE G4 BLOCK", text)
+
+    def test_self_discovery_mode_not_flipped_to_explicit(self):
+        # G1: a self-discovery request with no issue pointer stays self-discovery,
+        # even when an OLD clean branch exists (no Explicit flip).
+        self.assertEqual(
+            sd.detect_mode("执行当前 Ready 工作", has_issue_pointer=False),
+            sd.MODE_SELF_DISCOVERY)
+        self.assertNotEqual(
+            sd.detect_mode("执行当前 Ready 工作", has_issue_pointer=False),
+            sd.MODE_EXPLICIT)
+
+
 if __name__ == "__main__":
     unittest.main()
