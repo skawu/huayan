@@ -17,16 +17,19 @@ TERMINAL_STATUSES = frozenset({
     "completed", "blocked", "needs-decision", "waiting-review", "partial"
 })
 
+# Capture the COMPLETE fenced payload rather than trying to parse balanced JSON
+# with a non-greedy brace regex. The latter truncates nested objects at the first
+# inner ``}`` and was exactly the kind of production-path helper bug V3 forbids.
 _EXEC_RE = re.compile(
-    r"<!--\s*huayan-execution:v1\s*-->\s*```(?:json)?\s*(\{.*?\})\s*```",
+    r"<!--\s*huayan-execution:v1\s*-->\s*```(?:json)?\s*(.*?)\s*```",
     re.DOTALL,
 )
 _READY_RE = re.compile(
-    r"<!--\s*ready-publication:v1\s*-->\s*```(?:json)?\s*(\{.*?\})\s*```",
+    r"<!--\s*ready-publication:v1\s*-->\s*```(?:json)?\s*(.*?)\s*```",
     re.DOTALL,
 )
 _RESULT_RE = re.compile(
-    r"<!--\s*agent-result/v1\s*-->\s*```(?:json)?\s*(\{.*?\})\s*```",
+    r"<!--\s*agent-result/v1\s*-->\s*```(?:json)?\s*(.*?)\s*```",
     re.DOTALL,
 )
 
