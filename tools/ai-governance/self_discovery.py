@@ -1880,7 +1880,8 @@ class SelectedExecutionContext:
     """
 
     def __init__(self, issue, package_id, route, canonical_branch,
-                 max_rounds, agent_id, validation_profile, execution_mode="PRIMARY_MODE"):
+                 max_rounds, agent_id, validation_profile, execution_mode="PRIMARY_MODE",
+                 ready_admission_code=None):
         self.issue = issue
         self.package_id = package_id
         self.route = route
@@ -1889,6 +1890,10 @@ class SelectedExecutionContext:
         self.agent_id = agent_id
         self.validation_profile = validation_profile
         self.execution_mode = execution_mode
+        # #2338 B1: stable machine evidence that the Ready Admission Gate
+        # consumed this package (GATE0 = admitted to canonical Project with
+        # matching Owner facts). Execution is only authorized with GATE0.
+        self.ready_admission_code = ready_admission_code
         self.decision = "PASS-RESUME"
         self.next = "implement -> verify -> commit/push -> Draft PR"
         self.must_continue = True  # canonical: Agent MUST NOT stop here
@@ -1904,6 +1909,7 @@ class SelectedExecutionContext:
             "agent_id": self.agent_id,
             "validation_profile": self.validation_profile,
             "execution_mode": self.execution_mode,
+            "ready_admission_code": self.ready_admission_code,
             "decision": self.decision,
             "next": self.next,
             "must_continue": self.must_continue,
@@ -1979,13 +1985,58 @@ def execute_ready_package(nxt, registry, route, canonical_branch,
               % (nxt["issue"], exc))
         return None
 
+    # #2338 B1: Ready Admission Gate -- the selected Ready package MUST be
+    # mechanically proven admitted to the canonical Project exactly once with
+    # matching Owner facts BEFORE the context (execution authorization) is
+    # emitted. Reuses agent_governance.ready_admission (single framework, no
+    # second queue/scheduler). Any BLOCK / unreadable fact fails closed and
+    # NO context is emitted (the loop must not continue).
+    try:
+        from agent_governance.ready_admission import (
+            ReadyAdmissionError,
+            collect_project_admission,
+            evaluate_ready_admission,
+            parse_expected_from_issue,
+        )
+
+        def _gh_api(cmd):
+            res = subprocess.run(
+                list(cmd), capture_output=True, text=True,
+                encoding="utf-8", errors="replace")
+            return res.returncode, res.stdout, res.stderr
+
+        body = _fetch_issue_body(nxt["issue"])
+        expected = parse_expected_from_issue(
+            {"number": nxt["issue"], "body": body})
+        facts = collect_project_admission(
+            nxt["issue"], 2, parent_issue=expected.parent_wbs_number,
+            gh_cmd=_gh_api)
+        admission = evaluate_ready_admission(facts, expected)
+        if not admission.get("ok"):
+            print("GATE ADMISSION BLOCK [%s]: %s"
+                  % (admission.get("code"), admission.get("reason")))
+            return None
+        print("gate ADMISSION: PASS [%s] package #%d admitted to canonical "
+              "Project (exactly-once, Owner facts match, native parent #%s)"
+              % (admission.get("code"), nxt["issue"],
+                 facts.github_parent_number))
+    except ReadyAdmissionError as exc:
+        print("GATE ADMISSION BLOCK [GATE161]: unreadable admission facts (%s)"
+              % exc)
+        return None
+    except Exception as exc:  # noqa: BLE001 -- fail-closed on any gate error
+        print("GATE ADMISSION BLOCK: %s" % exc)
+        return None
+    admission_code = admission.get("code")
+
     # The branch/PR gates were already evaluated by the caller (fresh_mutation_gate).
     # Emit the machine-readable selected execution context (B3).  The Agent session
     # consumes it and continues -- MUST NOT return it to the user as a finished task.
     ctx = SelectedExecutionContext(
         issue=nxt["issue"], package_id=nxt["package_id"], route=route,
         canonical_branch=canonical_branch, max_rounds=max_rounds,
-        agent_id=agent_id, validation_profile=validation_profile)
+        agent_id=agent_id, validation_profile=validation_profile,
+        ready_admission_code=admission_code)
     print("=== SELECTED EXECUTION CONTEXT (Agent MUST consume & continue) ===")
     print("selected_execution_context=%s" % ctx.to_json())
     print("PASS-RESUME: control-plane signal only; Agent continues to Draft PR")
