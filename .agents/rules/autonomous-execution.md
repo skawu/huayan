@@ -131,3 +131,7 @@ Self-discovery Mode 在 Claim 赢家后，必须在本节纪律下把 selected R
 ## G. Workspace/Branch Entry Gate 引用（TD14-WBS07-01，Issue #2333）
 
 任何会产生 repository tracked mutation / commit / push / PR 的任务，在选定任务分支后、第一个 tracked mutation 前必须经统一机器入口 `tools/ai-governance/check_runtime_action_gate.py --action enter-task` 取得 `ALLOW` receipt。Gate 机械校验 repo identity、fresh remote base、当前分支与 canonical 任务分支绑定、`git status` 分类、同 workspace 任务占用；wrong workspace / wrong branch / shared dirty / stale base / repo 内嵌套 worktree 一律 fail-closed（GATE151..158）。Explicit Task 与 Self-discovery 两入口共消费同一 Gate；本节不复制 #2266/#2272 冻结模型，也不修改 Ready Queue/Claim 语义。
+
+## H. Ready Admission Gate 引用（TD19-WBS08-01，Issue #2338）
+
+`state=ready` 的 execution package 在进入正常执行（首个任务分支 tracked write 前）必须经统一机器入口 `tools/ai-governance/check_ready_admission.py --issue <N>` 取得 admission `PASS` receipt：机械证明该 Issue 在 canonical Project `Huayan 产品开发` (#2) 恰好登记一次（GATE162/163）、WorkType 与 ProductStage 字段匹配（GATE164/165）、Parent WBS Issue 自身已登记于 Project（GATE166）、Owner Gate=approved 且包状态为 ready（GATE167/168）；事实读取失败 fail-closed（GATE161）。期望事实只取自 Issue 正文 Owner 记录，Project 事实只经 `gh api graphql` 只读回读；Developer Agent 仅在 Owner facts 完全显式时执行 matrix-7 机械字段投影（写后必须 full read-back：expected delta == actual delta 且 unrelated delta = 0），任何歧义 → needs-decision 不 mutation。不建第二 Project/task DB，不把 backlog/defined/deferred/blocked 晋升为 ready。
