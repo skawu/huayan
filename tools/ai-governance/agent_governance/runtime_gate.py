@@ -1742,6 +1742,13 @@ class MachineStateRecord:
     allowed_actions: frozenset[str] = field(default_factory=frozenset)
     forbidden_actions: frozenset[str] = field(default_factory=frozenset)
     source_errors: tuple[str, ...] = ()
+    # #2348 §B: Developer Runtime / Dispatch Suppression (Owner-only state is
+    # untouched; circuit breaker writes these). Optional (backward-compatible
+    # with #2297 schema; NOT added to _REQUIRED_MSR_KEYS).
+    dispatch_epoch: str | None = None
+    dispatch_suppression: str | None = None  # "none" | "needs-decision" | "blocked"
+    suppression_reason: str | None = None
+    suppression_evidence: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -1761,6 +1768,10 @@ class MachineStateRecord:
             "allowed_actions": sorted(self.allowed_actions),
             "forbidden_actions": sorted(self.forbidden_actions),
             "source_errors": list(self.source_errors),
+            "dispatch_epoch": self.dispatch_epoch,
+            "dispatch_suppression": self.dispatch_suppression,
+            "suppression_reason": self.suppression_reason,
+            "suppression_evidence": self.suppression_evidence,
         }
 
 
@@ -1877,6 +1888,11 @@ def parse_machine_state_record(text: str) -> MachineStateRecord | None:
         convergence_decision=data.get("convergence_decision"),
         allowed_actions=frozenset(data.get("allowed_actions", []) or []),
         forbidden_actions=frozenset(data.get("forbidden_actions", []) or []),
+        source_errors=tuple(data.get("source_errors", []) or []),
+        dispatch_epoch=data.get("dispatch_epoch"),
+        dispatch_suppression=data.get("dispatch_suppression"),
+        suppression_reason=data.get("suppression_reason"),
+        suppression_evidence=data.get("suppression_evidence"),
     )
 
 

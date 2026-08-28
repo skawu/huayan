@@ -908,43 +908,94 @@ def fetch_issue_comments(owner, repo, issue_number, per_page=100):
 
 def _candidate_execution_mode(owner, repo, cand, current_agent_id, actual_main,
                               registry):
-    """#2305 B2: execution mode for a candidate after a legitimate winner is set.
+    """#2348 D: exhaustive execution decision for a candidate after a legitimate
+    winner is set.
 
-    Called UNIFORMLY for any winner (own / reclaim / fresh), NOT just an own
-    active claim.  Claim ownership is NOT a correction signal.  Returns one of:
-      * ``"normal"`` -- no open PR yet for the canonical branch (fresh task);
-      * ``"correction-resume"`` -- an open PR + effective Coordinator/Review/
-        Convergence/Owner correction authority -> reuse the same branch/PR;
-      * ``"waiting-independent-review"`` -- an open PR + NO effective correction
-        authority -> zero code mutation.
-    Fail-closed: branch/PR/comment transport failures raise ``SelfDiscoveryError``
-    (never guess, never continue on stale facts)."""
+    Collects live facts from GitHub and delegates to
+    ``execution_control.resolve_execution_decision`` -- the single canonical
+    decision surface.  Returns one ``ExecutionDecision`` value; ``main()`` MUST
+    exhaustively handle every value (no fallthrough).  Fail-closed: transport
+    failures raise ``SelfDiscoveryError`` (never guess, never continue on stale
+    facts)."""
+    from agent_governance import execution_control as xc
+
     route = cand.get("route")
     canonical_branch = derive_canonical_branch(cand["issue"], cand["package_id"], route)
+    work_goal_id = cand.get("work_goal_id") or cand["package_id"]
+
+    # --- Branch-first delivery binding (E/D): enumerate open PRs by the canonical
+    # HEAD branch FIRST.  Wrong-base / duplicate PR is inconsistency, never "no PR".
     open_prs = fetch_open_prs_for_branch(owner, repo, canonical_branch)
-    has_open_pr = bool(open_prs)
-    if not has_open_pr:
-        return "normal"
-    # Open PR exists: evaluate the canonical correction authority bound to the
-    # current Work Goal / Issue / PR / reviewed head.  #2305 B1-PROD: the exact
-    # reviewed head is the canonical open PR's CURRENT head.sha (each PR's own
-    # commit), NOT the remote main SHA.  ``actual_main`` stays a Claim/base-safety
-    # fact only and must never stand in for the PR reviewed head.
-    pr = open_prs[0]
-    pr_number = pr["number"]
-    pr_head_sha = pr["head_sha"]
-    reviews = fetch_pr_reviews(owner, repo, pr_number)
-    conv_comments = fetch_issue_comments(owner, repo, cand["issue"])
-    authority = has_effective_correction_authority(
-        reviews, conv_comments,
-        work_goal_id=cand.get("work_goal_id") or cand["package_id"],
-        issue_number=cand["issue"],
-        canonical_branch=canonical_branch,
-        reviewed_head=pr_head_sha,
+
+    # --- A. Owner Dispatch (Owner-only): only Owner ``state=ready`` dispatches.
+    owner_state = None
+    try:
+        block = ec.parse_execution_block({"body": _fetch_issue_body(cand["issue"])})
+        owner_state = (block.get("state") if isinstance(block, dict) else None)
+    except Exception as exc:  # noqa: BLE001 - transport/contract failure fails closed
+        raise SelfDiscoveryError(
+            "owner execution block unreadable for #%d: %s" % (cand["issue"], exc))
+
+    # --- B. Developer Runtime / Dispatch Suppression (machine state, never Owner).
+    dispatch_suppression = "none"
+    dispatch_epoch = None
+    try:
+        ms = fetch_machine_state_carrier(owner, repo, cand["issue"])
+        if ms is not None:
+            dispatch_suppression = ms.dispatch_suppression or "none"
+            dispatch_epoch = ms.dispatch_epoch
+    except Exception as exc:  # noqa: BLE001 - transport failure fails closed
+        raise SelfDiscoveryError(
+            "machine-state carrier unreadable for #%d: %s" % (cand["issue"], exc))
+
+    # --- C. Delivery / Correction Authority: one canonical record, bound to the
+    # exact PR + current head.  #2305 B1-PROD: reviewed head is the canonical open
+    # PR's CURRENT head.sha, NOT remote main.
+    correction_authority = None
+    if open_prs:
+        pr = open_prs[0]
+        pr_number = pr["number"]
+        pr_head_sha = pr["head_sha"]
+        reviews = fetch_pr_reviews(owner, repo, pr_number)
+        conv_comments = fetch_issue_comments(owner, repo, cand["issue"])
+        effective = has_effective_correction_authority(
+            reviews, conv_comments,
+            work_goal_id=work_goal_id,
+            issue_number=cand["issue"],
+            canonical_branch=canonical_branch,
+            reviewed_head=pr_head_sha,
+        )
+        if effective:
+            correction_authority = xc.CorrectionAuthority(
+                work_goal_id=work_goal_id,
+                issue=cand["issue"],
+                dispatch_epoch=dispatch_epoch or "epoch-0",
+                branch=canonical_branch,
+                pr=pr_number,
+                reviewed_head=pr_head_sha,
+                correction_round=(ms.correction_round if ms else 1),
+            )
+
+    # --- F. Ready Admission receipt: consumed once before first tracked mutation.
+    # Admission is evaluated by execute_ready_package via the real #2338 API; here
+    # we surface the receipt so the decision is exhaustive and fail-closed.
+    admission_ok, admission_code = _read_admission_receipt(
+        owner, repo, cand, current_agent_id)
+
+    facts = xc.LiveFacts(
+        issue=cand["issue"],
+        package_id=cand["package_id"],
+        work_goal_id=work_goal_id,
+        owner_state=owner_state,
+        dispatch_suppression=dispatch_suppression,
+        dispatch_epoch=dispatch_epoch,
+        open_prs_by_canonical_branch=open_prs,
+        correction_authority=correction_authority,
+        admission_ok=admission_ok,
+        admission_code=admission_code,
+        occupancy="own" if cand.get("own_active_claim") else "free",
     )
-    return evaluate_execution_mode(has_open_pr=has_open_pr,
-                                   own_active_claim=True,
-                                   has_effective_correction_authority=authority)
+    return xc.resolve_execution_decision(facts)
 
 
 def _as_int_strict(value):
@@ -1648,18 +1699,47 @@ def main(argv=None):
             print("FAIL-CLOSED: cannot determine execution mode for #%s (%s); "
                   "no claim/mutation" % (cand["issue"], exc))
             return 1
-        if mode == "waiting-independent-review":
+        from agent_governance import execution_control as xc
+        # #2348 D: exhaustive handling of every ExecutionDecision value.  No
+        # implicit fallthrough -- an unhandled/unknown decision fails closed.
+        if mode is xc.ExecutionDecision.WAITING_REVIEW:
             # open PR + NO effective correction authority -> zero code mutation;
             # do NOT create/renew a claim for a package merely waiting review.
             print("claim occupancy #%d: open PR, no effective correction "
-                  "authority -> waiting-independent-review (zero code mutation, "
-                  "no claim renewed)" % cand["issue"])
-            print(json.dumps({"clean_exit": True, "execution_mode": mode,
+                  "authority -> WAITING_REVIEW (zero code mutation, no claim)"
+                  % cand["issue"])
+            print(json.dumps({"clean_exit": True, "execution_mode": mode.value,
                               "occupancy": occupancy}, ensure_ascii=False,
                              indent=2))
             return 0
-        # mode == "normal" (no open PR) or "correction-resume" (open PR +
-        # effective correction authority -> reuse original branch/PR).
+        if mode is xc.ExecutionDecision.SKIP_OCCUPIED:
+            print("claim occupancy #%d: claimed by other -> SKIP_OCCUPIED"
+                  % cand["issue"])
+            continue
+        if mode in (xc.ExecutionDecision.BLOCK_DISPATCH_INCONSISTENT,
+                    xc.ExecutionDecision.BLOCK_SUPPRESSED,
+                    xc.ExecutionDecision.BLOCK_ADMISSION,
+                    xc.ExecutionDecision.BLOCK_FACTS_UNREADABLE):
+            # Fail-closed: any BLOCK decision stops before Claim/mutation.
+            print("FAIL-CLOSED: #%d decision=%s (zero claim/mutation)"
+                  % (cand["issue"], mode.value))
+            print(json.dumps({"clean_exit": False, "execution_mode": mode.value,
+                              "occupancy": occupancy}, ensure_ascii=False,
+                             indent=2))
+            return 1
+        if mode is xc.ExecutionDecision.CORRECTION_RESUME:
+            # open PR + effective correction authority -> reuse same branch/PR.
+            print("claim occupancy #%d -> CORRECTION_RESUME (reuse branch/PR)"
+                  % cand["issue"])
+        elif mode is xc.ExecutionDecision.FRESH_EXECUTION:
+            print("claim occupancy #%d -> FRESH_EXECUTION (new branch/PR)"
+                  % cand["issue"])
+        else:
+            # Unknown/unhandled decision: never Claim/mutate (fail-closed §H).
+            print("FAIL-CLOSED: #%d unknown decision=%r; zero claim/mutation"
+                  % (cand["issue"], mode))
+            return 1
+        # mode is FRESH_EXECUTION or CORRECTION_RESUME -> proceed to claim.
         if status in ("free", "reclaimable"):
             if status == "reclaimable":
                 print("claim occupancy #%d: lease expired -> reclaimable, "
@@ -1683,9 +1763,7 @@ def main(argv=None):
                       "cannot continue on stale Ready snapshot" % (cand["issue"], exc))
                 return 1
         selected = cand
-        claim_mode = mode  # "normal" or "correction-resume"
-        print("claim occupancy #%d -> %s (reuse same canonical branch/PR)"
-              % (cand["issue"], mode))
+        claim_mode = mode.value  # "FRESH_EXECUTION" or "CORRECTION_RESUME"
         break
     if selected is None:
         print("clean-exit: every ready candidate is occupied or claim lost; "
@@ -2049,6 +2127,58 @@ def _fetch_issue_body(issue_number):
     if isinstance(raw, list):
         raw = raw[0] if raw else {}
     return raw.get("body", "") if isinstance(raw, dict) else ""
+
+
+def fetch_machine_state_carrier(owner, repo, issue_number):
+    """#2348 B: read the canonical machine-state/v1 carrier from an Issue body.
+
+    Returns the parsed ``MachineStateRecord`` when the carrier marker is present,
+    or ``None`` when the marker is ABSENT (a fresh/initial candidate).  A PRESENT
+    but malformed/invalid carrier raises ``SelfDiscoveryError`` (fail-closed) so
+    the decision layer never silently treats a broken carrier as fresh."""
+    from agent_governance.runtime_gate import (
+        MachineStateRecord, parse_machine_state_record)
+    body = _fetch_issue_body(issue_number)
+    if "<!-- machine-state/v1 -->" not in body:
+        return None
+    try:
+        rec = parse_machine_state_record(body)
+    except Exception as exc:  # noqa: BLE001 - malformed carrier fails closed
+        raise SelfDiscoveryError(
+            "machine-state carrier present but invalid for #%d: %s"
+            % (int(issue_number), exc))
+    if not isinstance(rec, MachineStateRecord):
+        return None
+    return rec
+
+
+def _read_admission_receipt(owner, repo, cand, agent_id):
+    """#2348 F: consume the Ready Admission receipt via the real #2338 API.
+
+    Returns ``(ok, code)``.  Any BLOCK / unreadable fact yields ``(False, code)``;
+    a transport failure raises ``SelfDiscoveryError`` (fail-closed).  This is the
+    single admission authority -- no optional caller flag, no second gate."""
+    from agent_governance.ready_admission import (
+        ReadyAdmissionError,
+        collect_project_admission,
+        evaluate_ready_admission,
+        parse_expected_from_issue,
+    )
+
+    def _gh_api(cmd):
+        res = subprocess.run(
+            list(cmd), capture_output=True, text=True,
+            encoding="utf-8", errors="replace")
+        return res.returncode, res.stdout, res.stderr
+
+    body = _fetch_issue_body(cand["issue"])
+    expected = parse_expected_from_issue(
+        {"number": cand["issue"], "body": body})
+    facts = collect_project_admission(
+        cand["issue"], 2, parent_issue=expected.parent_wbs_number,
+        gh_cmd=_gh_api)
+    admission = evaluate_ready_admission(facts, expected)
+    return bool(admission.get("ok")), admission.get("code")
 
 
 def _gh_json(args):

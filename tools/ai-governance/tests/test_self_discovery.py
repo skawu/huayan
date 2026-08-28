@@ -785,33 +785,48 @@ class CorrectionAuthorityProductionTest(unittest.TestCase):
     def _run(self, reviews, conv):
         # Mock the GitHub helpers; remote main != PR head is enforced by
         # passing actual_main=self.MAIN while the PR head_sha=self.PR_HEAD.
+        # #2348: _candidate_execution_mode now collects owner_state + admission
+        # receipt before delegating to the exhaustive decision surface; mock
+        # those read-only facts so the B1-PROD correction oracle is isolated.
+        exec_body = sd.CANONICAL_EXECUTION_MARKER + "\n```json\n" + json.dumps(
+            {"huayan_execution": make_block(
+                package_id="EP-5", route="governance.agent-assets")}) + "\n```\n"
         with mock.patch.object(sd, "fetch_open_prs_for_branch",
                                return_value=[{"number": 2317,
-                                              "head_sha": self.PR_HEAD}]):
+                                              "head_sha": self.PR_HEAD,
+                                              "head_ref_name":
+                                              "chore/agent-assets-5"}]):
             with mock.patch.object(sd, "fetch_pr_reviews", return_value=reviews):
                 with mock.patch.object(sd, "fetch_issue_comments",
                                        return_value=conv):
-                    return sd._candidate_execution_mode(
-                        "o", "r", self._cand(), "agent-aaa", self.MAIN, None)
+                    with mock.patch.object(
+                            sd, "_fetch_issue_body", return_value=exec_body):
+                        with mock.patch.object(
+                                sd, "_read_admission_receipt",
+                                return_value=(True, "PASS")):
+                            return sd._candidate_execution_mode(
+                                "o", "r", self._cand(), "agent-aaa", self.MAIN, None)
 
     def test_remote_main_differs_pr_head_no_blocking_is_waiting(self):
         # B1-PROD oracle: remote main != PR head; an old-head blocker plus a
         # NO-BLOCKING-FINDINGS review bound to the CURRENT PR head supersedes it
-        # => waiting-independent-review (not correction-resume).
+        # => WAITING_REVIEW (not correction-resume).
+        from agent_governance.execution_control import ExecutionDecision
         reviews = [{"state": "CHANGES_REQUESTED", "commit_id": "oldhead",
                     "body": "NOT READY: blocker"},
                    {"state": "COMMENTED", "commit_id": self.PR_HEAD,
                     "body": "NO-BLOCKING-FINDINGS; ready for owner."}]
         conv = [{"body": "Convergence continue for Work Goal EP-5."}]
-        self.assertEqual(self._run(reviews, conv),
-                         "waiting-independent-review")
+        self.assertIs(self._run(reviews, conv),
+                      ExecutionDecision.WAITING_REVIEW)
 
     def test_remote_main_differs_pr_head_blocker_is_resume(self):
         # B1-PROD oracle: a blocking review bound to the CURRENT PR head (even
-        # when remote main != PR head) => correction-resume.
+        # when remote main != PR head) => CORRECTION_RESUME.
+        from agent_governance.execution_control import ExecutionDecision
         reviews = [{"state": "COMMENTED", "commit_id": self.PR_HEAD,
                     "body": "NOT READY: production blocker"}]
-        self.assertEqual(self._run(reviews, []), "correction-resume")
+        self.assertIs(self._run(reviews, []), ExecutionDecision.CORRECTION_RESUME)
 
     def test_pr_head_review_bound_to_current_pr_head(self):
         # B1-PROD: the exact-head review record must match the PR head SHA (the
@@ -1644,7 +1659,10 @@ class V3At04ResumeLoopTest(unittest.TestCase):
                 resolve_agent_instance_id=lambda: "agent-unit-test",
                 read_claim_comments=lambda *a, **k: [],
                 claim_occupancy=lambda *a, **k: "free",
-                _candidate_execution_mode=lambda *a, **k: "normal",
+                _candidate_execution_mode=lambda *a, **k:
+                __import__("agent_governance.execution_control",
+                           fromlist=["ExecutionDecision"]).ExecutionDecision
+                .FRESH_EXECUTION,
                 prepare_claim=lambda *a, **k: {"id": 1},
                 publish_claim=lambda *a, **k: {"id": 1},
                 confirm_winner=lambda *a, **k: True,
@@ -1737,7 +1755,9 @@ class V3At04ResumeLoopTest(unittest.TestCase):
             "_sd.resolve_agent_instance_id = lambda: 'agent-subprocess'",
             "_sd.read_claim_comments = lambda *a, **k: []",
             "_sd.claim_occupancy = lambda *a, **k: 'free'",
-            "_sd._candidate_execution_mode = lambda *a, **k: 'normal'",
+            "from agent_governance.execution_control import ExecutionDecision",
+            "_sd._candidate_execution_mode = lambda *a, **k: "
+            "ExecutionDecision.FRESH_EXECUTION",
             "_sd.prepare_claim = lambda *a, **k: {'id': 1}",
             "_sd.publish_claim = lambda *a, **k: {'id': 1}",
             "_sd.confirm_winner = lambda *a, **k: True",
