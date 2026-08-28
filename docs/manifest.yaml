@@ -161,6 +161,11 @@ topics:
     source_path: docs/zh-CN/02-产品定义/业务架构总览.md
     lifecycle_code: effective
     canonical: true
+  - topic: product-industry-coverage
+    doc_id: HY-PROD-IND-002
+    source_path: docs/zh-CN/02-产品定义/行业覆盖与场景产品化.md
+    lifecycle_code: effective
+    canonical: true
   - topic: requirements-stakeholder
     doc_id: HY-REQ-STK-001
     source_path: docs/zh-CN/03-需求规格/利益相关方需求.md
