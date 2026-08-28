@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Discover canonical ``agent-result/v1`` records without chat relay.
 
-Owner-side read-only utility. It scans open Issues, validates result identity
-against each Issue's current Work Goal / Ready epoch, and returns only validated
-latest results suitable for Owner review/scheduling.
+Owner-side read-only utility. It scans the COMPLETE open-Issue/comment surface,
+validates result identity against each Issue's current Work Goal / Ready epoch,
+and returns only validated latest results suitable for Owner review/scheduling.
 """
 from __future__ import annotations
 
@@ -26,16 +26,37 @@ def _gh(cmd: Sequence[str]):
                           encoding="utf-8", errors="replace")
     if proc.returncode != 0:
         raise RuntimeError((proc.stderr or proc.stdout or "gh failed").strip())
-    return json.loads(proc.stdout)
+    try:
+        return json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"GitHub payload invalid JSON: {exc}") from exc
+
+
+def _paged(repo: str, endpoint: str, *, per_page: int = 100) -> list[dict]:
+    """Read a complete REST collection or fail closed on any page anomaly."""
+    out: list[dict] = []
+    page = 1
+    while True:
+        sep = "&" if "?" in endpoint else "?"
+        batch = _gh(["gh", "api",
+                     f"repos/{repo}/{endpoint}{sep}per_page={per_page}&page={page}"])
+        if not isinstance(batch, list):
+            raise RuntimeError(f"pagination payload is not list: {endpoint} page={page}")
+        for item in batch:
+            if isinstance(item, dict):
+                out.append(item)
+        if len(batch) < per_page:
+            return out
+        page += 1
+        if page > 1000:
+            raise RuntimeError(f"pagination runaway: {endpoint}")
 
 
 def discover(repo: str) -> list[dict]:
-    issues = _gh(["gh", "api", f"repos/{repo}/issues?state=open&per_page=100"])
+    issues = _paged(repo, "issues?state=open")
     found: list[dict] = []
-    if not isinstance(issues, list):
-        raise RuntimeError("open issues payload unreadable")
     for issue in issues:
-        if not isinstance(issue, dict) or "pull_request" in issue:
+        if "pull_request" in issue:
             continue
         number = issue.get("number")
         body = str(issue.get("body") or "")
@@ -44,13 +65,13 @@ def discover(repo: str) -> list[dict]:
         try:
             ctx = context_from_issue(number, body)
         except AgentResultError:
+            # A malformed current execution package is not a source of trusted
+            # results. Do not infer from old comments or chat.
             continue
-        comments = _gh(["gh", "api", f"repos/{repo}/issues/{number}/comments?per_page=100"])
-        if not isinstance(comments, list):
-            continue
+        comments = _paged(repo, f"issues/{number}/comments")
         valid: list[dict] = []
         for comment in comments:
-            cbody = str(comment.get("body") or "") if isinstance(comment, dict) else ""
+            cbody = str(comment.get("body") or "")
             if RESULT_MARKER not in cbody:
                 continue
             try:
@@ -63,7 +84,8 @@ def discover(repo: str) -> list[dict]:
             value["created_at"] = comment.get("created_at")
             valid.append(value)
         if valid:
-            # GitHub comments are chronological; newest valid result is Owner input.
+            # REST comment order is chronological. Only the newest result that is
+            # valid for the CURRENT Work Goal / Ready epoch is Owner authority.
             found.append(valid[-1])
     found.sort(key=lambda x: (x.get("created_at") or "", x.get("issue") or 0), reverse=True)
     return found
