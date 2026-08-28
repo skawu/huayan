@@ -9,7 +9,7 @@ generation_mode: manual
 lifecycle_code: effective
 lifecycle: 已生效
 implementation_scope: current-and-target
-document_revision: "1.1"
+document_revision: "1.2"
 product_baseline: all
 owner: product-owner
 reviewers:
@@ -17,9 +17,9 @@ reviewers:
   - architecture-owner
   - ux-owner
 approver: project-owner
-approved_on: 2026-07-29
-effective_on: 2026-07-29
-last_reviewed: 2026-07-29
+approved_on: 2026-08-28
+effective_on: 2026-08-28
+last_reviewed: 2026-08-28
 review_due: 2027-01-29
 classification: internal
 retention_class: product-lifecycle
@@ -40,11 +40,11 @@ generated_from: null
 <!-- DOC-CONTROL:BEGIN -->
 | 文档编号 | 修订版本 | 文档状态 | 适用基线 |
 |---|---|---|---|
-| HY-DOC-CAT-02 | 1.1 | 已生效 | Huayan 全生命周期 |
+| HY-DOC-CAT-02 | 1.2 | 已生效 | Huayan 全生命周期 |
 
 | 内容责任人 | 批准人 | 生效日期 | 最近复审 |
 |---|---|---|---|
-| 产品负责人 | 项目负责人 | 2026-07-29 | 2026-07-29 |
+| 产品负责人 | 项目负责人 | 2026-08-28 | 2026-08-28 |
 <!-- DOC-CONTROL:END -->
 
 ## 目的
@@ -72,8 +72,11 @@ generated_from: null
 
 - [场景架构总览](场景架构总览.md)：场景定义、分类维度、生命周期、行业治理与准入。
 - [业务架构总览](业务架构总览.md)：端到端价值流、业务能力、业务对象及核心/行业/交付边界。
+- [行业覆盖与场景产品化](行业覆盖与场景产品化.md)：行业覆盖轴（门类→细类→完整应用场景）及其与场景抽象轴、资产轴的正交关系和产品化闭环。
 
-上述两份文档闭环 P0-BIZ。旧 `docs/01-product/`、`docs/huayan/` 与归档材料已退出当前树，只作为 Git 与 Issue/PR 中的历史迁移证据，不承担当前产品或业务架构事实。
+上述三份文档闭环 P0-BIZ。旧 `docs/01-product/`、`docs/huayan/` 与归档材料已退出当前树，只作为 Git 与 Issue/PR 中的历史迁移证据，不承担当前产品或业务架构事实。
+
+行业覆盖的**行业门类/行业细类**是市场分类，不是场景层级；场景抽象层级仍以《场景架构总览》的"平台参考/行业模式/项目实例"为准，二者不可混用。
 
 ## 约束与限制
 
@@ -93,6 +96,7 @@ generated_from: null
 
 | 版本 | 日期 | 变更说明 | 编制/修改 | 审核 |
 |---|---|---|---|---|
+| 1.2 | 2026-08-28 | 增加行业覆盖与场景产品化入口，说明行业覆盖轴与场景抽象轴的正交关系 | 产品负责人 | 项目负责人 |
 | 1.1 | 2026-07-29 | 增加 P0-BIZ 场景与业务架构入口 | 产品负责人 | 项目负责人 |
 | 1.0 | 2026-07-29 | 建立四项 P0-PROD 唯一事实入口并隔离后续 P0-BIZ | 产品负责人 | 项目负责人 |
 | 0.1 | 2026-07-28 | 建立产品定义类别入口 | 文档治理负责人 | 待审核 |
