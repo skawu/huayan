@@ -135,3 +135,19 @@ Self-discovery Mode 在 Claim 赢家后，必须在本节纪律下把 selected R
 ## H. Ready Admission Gate 引用（TD19-WBS08-01，Issue #2338）
 
 `state=ready` 的 execution package 在进入正常执行（首个任务分支 tracked write 前）必须经统一机器入口 `tools/ai-governance/check_ready_admission.py --issue <N>` 取得 admission `PASS` receipt：机械证明该 Issue 在 canonical Project `Huayan 产品开发` (#2) 恰好登记一次（GATE162/163）、WorkType 与 ProductStage 字段匹配（GATE164/165）、Parent WBS Issue 自身已登记于 Project（GATE166）、Owner Gate=approved 且包状态为 ready（GATE167/168）；事实读取失败 fail-closed（GATE161）。期望事实只取自 Issue 正文 Owner 记录，Project 事实只经 `gh api graphql` 只读回读；Developer Agent 仅在 Owner facts 完全显式时执行 matrix-7 机械字段投影（写后必须 full read-back：expected delta == actual delta 且 unrelated delta = 0），任何歧义 → needs-decision 不 mutation。不建第二 Project/task DB，不把 backlog/defined/deferred/blocked 晋升为 ready。
+
+## I. Project Fact Capture-before-dependency（#2369）
+
+事实流转链路固定为 `Conversation → Project Capture → Canonical Fact → Implementation`。
+
+- **I1 聊天不是长期事实源**：聊天只承载 intake 指令、探索过程与任务指针；已形成的结论不得仅以聊天记录作为后续依赖依据。
+- **I2 capture-before-dependency**：若聊天中形成会影响下列内容的**明确 Owner 决策或已收敛结论**，则在任何依赖它的下游任务进入 `implement` / `restructure` 之前，必须已存在可引用事实——GitHub Issue、Decision 或 formal-doc pointer：
+  - 产品定位、术语、边界；
+  - 行业/场景规划；
+  - 架构裁决；
+  - Product Version / Feature / WBS；
+  - 冻结 UI/交互；
+  - AI Governance 规则。
+- **I3 缺失即停**：无上述 pointer 时不得进入下游 `implement`/`restructure`；须先完成 capture 并回写 pointer，或按 Owner Gate 停止待裁决。
+- **I4 单一事实源**：禁止为承载此类事实新建第二事实源、知识数据库、第二 Project 或知识治理层；只能沿用在用的 GitHub Issue/Decision/formal-doc/Project 体系。
+- **I5 与其他 Gate 的关系**：本约束不替代也不放宽 Atomic Task Gate、Owner Gate、Runtime Gate 与 Ready Admission Gate；它只约束"事实在被依赖之前必须已落库"。§H 的机械投影仅覆盖 Project 字段，不覆盖本节的语义 capture 判定。
