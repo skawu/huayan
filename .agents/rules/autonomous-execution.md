@@ -135,3 +135,7 @@ Self-discovery Mode 在 Claim 赢家后，必须在本节纪律下把 selected R
 ## H. Ready Admission Gate 引用（TD19-WBS08-01，Issue #2338）
 
 `state=ready` 的 execution package 在进入正常执行（首个任务分支 tracked write 前）必须经统一机器入口 `tools/ai-governance/check_ready_admission.py --issue <N>` 取得 admission `PASS` receipt：机械证明该 Issue 在 canonical Project `Huayan 产品开发` (#2) 恰好登记一次（GATE162/163）、WorkType 与 ProductStage 字段匹配（GATE164/165）、Parent WBS Issue 自身已登记于 Project（GATE166）、Owner Gate=approved 且包状态为 ready（GATE167/168）；事实读取失败 fail-closed（GATE161）。期望事实只取自 Issue 正文 Owner 记录，Project 事实只经 `gh api graphql` 只读回读；Developer Agent 仅在 Owner facts 完全显式时执行 matrix-7 机械字段投影（写后必须 full read-back：expected delta == actual delta 且 unrelated delta = 0），任何歧义 → needs-decision 不 mutation。不建第二 Project/task DB，不把 backlog/defined/deferred/blocked 晋升为 ready。
+
+## I. Ready Lifecycle & Recovery 引用（TD19-WBS08-02，Issue #2279）
+
+Ready 是 Owner→Developer 的唯一调度事件（R1）；`claimed/executing/verifying/waiting-review/review-failed` 的 Package 不被 Self-discovery 选择（R5，package-local gate——独立 Ready 工作继续）。Review correction 不经聊天：Owner 写 blocker facts 并将同一 Package 重置 ready（R2），re-Ready 保持同 Issue/branch/PR（R3），correction round 恰 +1 且 Max Rounds 不可重置（R6）。恢复只从 GitHub facts（Issue/machine-state/Claim/PR/head/main）解析（R4）：remote head/base 不匹配 fail-closed（GATE177），unknown user state HOLD（GATE178），malformed lifecycle（GATE171）与非法转换 fail-closed。状态机与恢复判定 canonical 在 `agent_governance/ready_lifecycle.py`（GATE171..178）；carrier 为 machine-state/v1 的可选 `lifecycle`/`correction_round` 字段（向后兼容）。

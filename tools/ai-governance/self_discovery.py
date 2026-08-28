@@ -56,6 +56,7 @@ from agent_governance.runtime_gate import (  # noqa: E402  (#2299 Runtime Action
     GateDecision, MachineStateRecord, serialize_machine_state_record,
     verify_machine_state_authority, MACHINE_STATE_SCHEMA_VERSION,
 )
+from agent_governance import ready_lifecycle as rl  # noqa: E402  (#2279 lifecycle)
 
 # Explicit Task Mode / Self-discovery Mode / intake-only.
 MODE_EXPLICIT = "explicit"
@@ -394,13 +395,67 @@ def select_next_package(issues, registry, dependency_facts, executor_profile=Non
     Returns the single deterministic next candidate, or None for a clean exit
     (no eligible ready Package).  Uses the #2275 resolver core; never promotes
     defined/backlog to ready.
+
+    #2279 (R1/R5/R7): after the Owner-domain queue resolution, each candidate
+    is additionally filtered through the Developer-domain lifecycle carrier
+    (machine-state/v1 ``lifecycle``): in-flight/review packages
+    (claimed/executing/verifying/waiting-review/review-failed) are NOT
+    selectable until the Owner re-promotes them, and malformed lifecycle
+    records fail closed (excluded, never executed).  Packages with no
+    lifecycle carrier yet are fresh and selectable.
     """
     result = ec.resolve(issues, registry, executor_profile=executor_profile,
                         dependency_facts=dependency_facts)
     cands = result["candidates"]
     if not cands:
         return None, result
-    return cands[0], result
+
+    bodies = {int(i.get("number")): (i.get("body") or "")
+              for i in issues if isinstance(i, dict)}
+    eligible = []
+    for cand in cands:
+        issue_no = int(cand.get("issue"))
+        owner_state = None
+        try:
+            owner_state = (ec.parse_execution_block(
+                {"body": bodies.get(issue_no, "")}) or {}).get("state")
+        except Exception:  # noqa: BLE001 -- resolver core already gated state
+            owner_state = None
+        record = None
+        try:
+            body = bodies.get(issue_no, "")
+            if _MS_BLOCK_PATTERN.search(body):
+                ms = verify_machine_state_authority(body)
+                if getattr(ms, "lifecycle", None):
+                    # A lifecycle-bearing carrier is the Developer-domain
+                    # authority; a legacy carrier without one carries no
+                    # in-flight constraint (Owner domain governs alone).
+                    record = rl.parse_lifecycle({
+                        "carrier_issue": ms.carrier_issue,
+                        "max_rounds": ms.max_rounds,
+                        "lifecycle": ms.lifecycle,
+                        "correction_round": ms.correction_round,
+                        "active_branch": ms.active_branch,
+                        "active_pr": ms.active_pr,
+                        "head_sha": ms.head_sha,
+                    })
+        except rl.LifecycleRecordError as exc:
+            result.setdefault("excluded", []).append({
+                "issue": issue_no, "reason": "lifecycle-fail-closed",
+                "gate": rl.GATE171, "detail": str(exc)})
+            continue
+        except Exception:  # noqa: BLE001 -- unreadable carrier = fresh record
+            record = None
+        verdict = rl.eligible_for_ready_selection(owner_state, record)
+        if not verdict.get("ok"):
+            result.setdefault("excluded", []).append({
+                "issue": issue_no, "reason": "lifecycle-not-selectable",
+                "gate": verdict.get("code"), "detail": verdict.get("reason")})
+            continue
+        eligible.append(cand)
+    if not eligible:
+        return None, result
+    return eligible[0], result
 
 
 def prepare_claim(package_id, remote_main_sha, agent_id="local-senior-dev",
