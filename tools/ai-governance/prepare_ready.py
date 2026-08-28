@@ -1,10 +1,17 @@
 #!/usr/bin/env python3
 """Owner-side Ready Preparation / Publication Gate.
 
-A Ready Event must mean immediately claimable/executable.  This entry performs
-Project/native-parent projection and exact read-back *before* publishing
-huayan_execution.state=ready.  Developer execution must never use this command
-as an admission-repair step.
+Ready is the sole ordinary Owner -> Developer dispatch event, therefore a Ready
+package MUST already be admitted to the canonical GitHub Project and native WBS
+hierarchy.  This command performs the Owner-owned sequence:
+
+    defined/admission-pending
+      -> Project/native-parent projection
+      -> #2338 exact read-back
+      -> publish Ready + ready-publication receipt
+
+Developer execution must never use this command to repair admission after it has
+received a Ready event.
 """
 from __future__ import annotations
 
@@ -40,7 +47,7 @@ _READY_RE = re.compile(
 
 
 class PrepareReadyError(Exception):
-    pass
+    """Fail-closed Owner Ready preparation error."""
 
 
 def _gh(cmd: Sequence[str]) -> tuple[int, str, str]:
@@ -50,159 +57,66 @@ def _gh(cmd: Sequence[str]) -> tuple[int, str, str]:
     return proc.returncode, proc.stdout, proc.stderr
 
 
-def _payload(result: tuple[int, str, str], context: str) -> dict[str, Any]:
-    rc, out, err = result
+def _run(cmd: Sequence[str], context: str) -> str:
+    rc, out, err = _gh(cmd)
     if rc != 0:
         raise PrepareReadyError(
             f"{context} failed: {(err or out or 'gh failed').strip()}")
+    return out
+
+
+def _read_issue(repo: str, issue: int) -> dict[str, Any]:
+    raw = _run(["gh", "api", f"repos/{repo}/issues/{issue}"], "Issue read")
     try:
-        data = json.loads(out)
+        payload = json.loads(raw)
     except json.JSONDecodeError as exc:
-        raise PrepareReadyError(f"{context} returned invalid JSON: {exc}") from exc
-    if not isinstance(data, dict):
-        raise PrepareReadyError(f"{context} payload is not an object")
-    if data.get("errors"):
-        raise PrepareReadyError(
-            f"{context} GraphQL errors: " +
-            json.dumps(data["errors"], ensure_ascii=False))
-    return data
+        raise PrepareReadyError(f"Issue payload invalid JSON: {exc}") from exc
+    if not isinstance(payload, dict):
+        raise PrepareReadyError("Issue payload unreadable")
+    return payload
 
 
-def _graphql(query: str, variables: list[tuple[str, str, bool]], context: str) -> dict:
-    cmd = ["gh", "api", "graphql", "-f", f"query={query}"]
-    for name, value, numeric in variables:
-        cmd += ["-F" if numeric else "-f", f"{name}={value}"]
-    return _payload(_gh(cmd), context)
+def _issue_url(repo: str, issue: int) -> str:
+    return f"https://github.com/{repo}/issues/{issue}"
 
 
-def _owner_project_root(owner_kind: str) -> str:
-    return "organization" if owner_kind == "org" else "user"
-
-
-def _read_meta(repo: str, project_owner: str, owner_kind: str,
-               project_number: int, issue: int, parent: int) -> dict[str, Any]:
-    repo_owner, sep, repo_name = repo.partition("/")
-    if not sep:
-        raise PrepareReadyError("--repo must be owner/name")
-    root = _owner_project_root(owner_kind)
-    query = (
-        "query($login:String!,$project:Int!,$repoOwner:String!,$repo:String!,"
-        "$issue:Int!,$parent:Int!){"
-        f"{root}(login:$login){{projectV2(number:$project){{id fields(first:100){{nodes{{"
-        "... on ProjectV2Field{id name dataType}"
-        "... on ProjectV2SingleSelectField{id name dataType options{id name}}"
-        "}}}}}}}"
-        "repository(owner:$repoOwner,name:$repo){"
-        "i:issue(number:$issue){id number parent{number} projectItems(first:20){nodes{id project{number}}}}"
-        "p:issue(number:$parent){id number projectItems(first:20){nodes{id project{number}}}}"
-        "}}"
-    )
-    data = _graphql(query, [
-        ("login", project_owner, False), ("project", str(project_number), True),
-        ("repoOwner", repo_owner, False), ("repo", repo_name, False),
-        ("issue", str(issue), True), ("parent", str(parent), True),
-    ], "Project metadata read").get("data") or {}
-    owner_node = data.get(root)
-    project = owner_node.get("projectV2") if isinstance(owner_node, dict) else None
-    repository = data.get("repository")
-    if not isinstance(project, dict) or not project.get("id"):
-        raise PrepareReadyError(f"Project #{project_number} not found/readable")
-    if not isinstance(repository, dict):
-        raise PrepareReadyError("repository payload unreadable")
-    child = repository.get("i")
-    parent_node = repository.get("p")
-    if not isinstance(child, dict) or not child.get("id"):
-        raise PrepareReadyError(f"Issue #{issue} not found/readable")
-    if not isinstance(parent_node, dict) or not parent_node.get("id"):
-        raise PrepareReadyError(f"Parent WBS #{parent} not found/readable")
-
-    def item_ids(node: dict) -> list[str]:
-        out: list[str] = []
-        for item in ((node.get("projectItems") or {}).get("nodes") or []):
-            if not isinstance(item, dict):
-                continue
-            p = item.get("project")
-            if isinstance(p, dict) and p.get("number") == project_number and item.get("id"):
-                out.append(str(item["id"]))
-        return out
-
-    fields: dict[str, dict] = {}
-    for f in ((project.get("fields") or {}).get("nodes") or []):
-        if isinstance(f, dict) and f.get("id") and f.get("name"):
-            fields[str(f["name"])] = f
-    live_parent = child.get("parent")
-    return {
-        "project_id": str(project["id"]),
-        "child_id": str(child["id"]),
-        "parent_id": str(parent_node["id"]),
-        "child_items": item_ids(child),
-        "parent_items": item_ids(parent_node),
-        "live_parent": live_parent.get("number") if isinstance(live_parent, dict) else None,
-        "fields": fields,
-    }
-
-
-def _ensure_item(project_id: str, content_id: str, existing: list[str], context: str) -> str:
-    if len(existing) > 1:
+def _ensure_project_item(project: int, owner: str, url: str,
+                         existing_count: int, context: str) -> None:
+    if existing_count > 1:
         raise PrepareReadyError(f"{context}: duplicate Project items")
-    if len(existing) == 1:
-        return existing[0]
-    query = (
-        "mutation($project:ID!,$content:ID!){"
-        "addProjectV2ItemById(input:{projectId:$project,contentId:$content}){item{id}}}"
-    )
-    data = _graphql(query, [("project", project_id, False),
-                            ("content", content_id, False)],
-                    f"{context} Project add").get("data") or {}
-    item = (data.get("addProjectV2ItemById") or {}).get("item")
-    if not isinstance(item, dict) or not item.get("id"):
-        raise PrepareReadyError(f"{context}: added item id unreadable")
-    return str(item["id"])
-
-
-def _set_field(meta: dict[str, Any], item_id: str, name: str, value: str) -> None:
-    field = meta["fields"].get(name)
-    if not isinstance(field, dict):
-        raise PrepareReadyError(f"Project field {name!r} not found")
-    base = [("project", meta["project_id"], False),
-            ("item", item_id, False), ("field", str(field["id"]), False)]
-    if str(field.get("dataType") or "").upper() == "SINGLE_SELECT":
-        option = next((str(o["id"]) for o in (field.get("options") or [])
-                       if isinstance(o, dict) and o.get("id") and o.get("name") == value), None)
-        if not option:
-            raise PrepareReadyError(f"Project field {name!r} has no option {value!r}")
-        query = (
-            "mutation($project:ID!,$item:ID!,$field:ID!,$option:String!){"
-            "updateProjectV2ItemFieldValue(input:{projectId:$project,itemId:$item,"
-            "fieldId:$field,value:{singleSelectOptionId:$option}}){projectV2Item{id}}}"
-        )
-        vars_ = base + [("option", option, False)]
-    else:
-        query = (
-            "mutation($project:ID!,$item:ID!,$field:ID!,$text:String!){"
-            "updateProjectV2ItemFieldValue(input:{projectId:$project,itemId:$item,"
-            "fieldId:$field,value:{text:$text}}){projectV2Item{id}}}"
-        )
-        vars_ = base + [("text", value, False)]
-    _graphql(query, vars_, f"set Project field {name}")
-
-
-def _ensure_parent(meta: dict[str, Any], expected_parent: int) -> None:
-    if meta["live_parent"] == expected_parent:
+    if existing_count == 1:
         return
-    if meta["live_parent"] is not None:
+    _run([
+        "gh", "project", "item-add", str(project),
+        "--owner", owner, "--url", url, "--format", "json",
+    ], f"{context} Project admission")
+
+
+def _set_project_field(project: int, owner: str, url: str,
+                       field: str, value: str) -> None:
+    _run([
+        "gh", "project", "item-edit", str(project),
+        "--owner", owner, "--url", url,
+        "--field", field, "--value", value,
+        "--format", "json",
+    ], f"set Project field {field}")
+
+
+def _ensure_native_parent(repo: str, child: int, parent: int,
+                          live_parent: int | None) -> None:
+    if live_parent == parent:
+        return
+    if live_parent is not None:
         raise PrepareReadyError(
-            f"native parent conflict: live={meta['live_parent']} expected={expected_parent}")
-    query = (
-        "mutation($parent:ID!,$child:ID!){"
-        "addSubIssue(input:{issueId:$parent,subIssueId:$child}){issue{id} subIssue{id}}}"
-    )
-    _graphql(query, [("parent", meta["parent_id"], False),
-                     ("child", meta["child_id"], False)], "native parent add")
+            f"native parent conflict: live={live_parent} expected={parent}")
+    _run([
+        "gh", "issue", "edit", str(parent), "-R", repo,
+        "--add-sub-issue", str(child),
+    ], "native parent projection")
 
 
-def _publish_body(body: str, issue: int, expected, project_number: int,
-                  ready_epoch: str) -> str:
+def _publish_ready_body(body: str, issue: int, expected,
+                        project_number: int, ready_epoch: str) -> str:
     matches = list(_EXEC_RE.finditer(body))
     if len(matches) != 1:
         raise PrepareReadyError(
@@ -217,101 +131,178 @@ def _publish_body(body: str, issue: int, expected, project_number: int,
         raise PrepareReadyError("huayan_execution object missing")
     if execution.get("state") not in ("defined", "admission-pending"):
         raise PrepareReadyError(
-            f"Ready publication requires defined/admission-pending, got {execution.get('state')!r}")
+            "Ready publication requires defined/admission-pending, got "
+            f"{execution.get('state')!r}")
     work_goal = execution.get("work_goal_id")
     if not work_goal:
         raise PrepareReadyError("work_goal_id missing")
+
     execution["state"] = "ready"
-    block = match.group(1) + json.dumps(wrapper, ensure_ascii=False, indent=2) + match.group(3)
-    updated = body[:match.start()] + block + body[match.end():]
+    new_exec = (
+        match.group(1)
+        + json.dumps(wrapper, ensure_ascii=False, indent=2)
+        + match.group(3)
+    )
+    updated = body[:match.start()] + new_exec + body[match.end():]
+
     receipt = {
-        "schema_version": 1, "kind": "ready-publication", "issue": issue,
-        "work_goal_id": work_goal, "project_number": project_number,
-        "work_type": expected.work_type, "product_stage": expected.product_stage,
+        "schema_version": 1,
+        "kind": "ready-publication",
+        "issue": issue,
+        "work_goal_id": work_goal,
+        "project_number": project_number,
+        "work_type": expected.work_type,
+        "product_stage": expected.product_stage,
         "product_version": expected.product_version,
         "parent_wbs_number": expected.parent_wbs_number,
         "ready_epoch": ready_epoch,
     }
-    receipt_block = READY_MARKER + "\n```json\n" + json.dumps(
-        receipt, ensure_ascii=False, indent=2) + "\n```"
+    receipt_block = (
+        READY_MARKER + "\n```json\n"
+        + json.dumps(receipt, ensure_ascii=False, indent=2)
+        + "\n```"
+    )
     if _READY_RE.search(updated):
         return _READY_RE.sub(receipt_block, updated, count=1)
     pos = updated.find(EXEC_MARKER)
+    if pos < 0:
+        raise PrepareReadyError("huayan-execution marker disappeared")
     return updated[:pos] + receipt_block + "\n\n" + updated[pos:]
+
+
+def _publish_issue_body(repo: str, issue: int, body: str) -> dict[str, Any]:
+    raw = _run([
+        "gh", "api", f"repos/{repo}/issues/{issue}",
+        "-X", "PATCH", "-f", f"body={body}",
+    ], "Ready publication write")
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise PrepareReadyError(
+            f"Ready publication response invalid JSON: {exc}") from exc
+    if not isinstance(payload, dict):
+        raise PrepareReadyError("Ready publication response unreadable")
+    return payload
+
+
+def prepare_ready(repo: str, issue: int, project_number: int,
+                  project_owner: str) -> dict[str, Any]:
+    issue_data = _read_issue(repo, issue)
+    try:
+        expected = parse_expected_from_issue(issue_data)
+    except ReadyAdmissionError as exc:
+        raise PrepareReadyError(str(exc)) from exc
+
+    if expected.owner_gate.strip().lower() != "approved":
+        raise PrepareReadyError(
+            f"Owner Gate must be approved, got {expected.owner_gate!r}")
+    if expected.package_state not in ("defined", "admission-pending"):
+        raise PrepareReadyError(
+            "package must be defined/admission-pending before Ready publication, "
+            f"got {expected.package_state!r}")
+
+    # Read current admission facts first.  GATE162/GATE166 are expected during
+    # preparation; duplicate/transport ambiguity remains fail-closed.
+    try:
+        before = collect_project_admission(
+            issue, project_number,
+            parent_issue=expected.parent_wbs_number,
+            repo=repo, gh_cmd=_gh)
+    except ReadyAdmissionError as exc:
+        raise PrepareReadyError(str(exc)) from exc
+    if before.item_count > 1 or before.parent_item_count > 1:
+        raise PrepareReadyError("duplicate Project item detected before projection")
+
+    child_url = _issue_url(repo, issue)
+    parent_url = _issue_url(repo, expected.parent_wbs_number)
+    _ensure_project_item(
+        project_number, project_owner, parent_url,
+        before.parent_item_count, f"Parent WBS #{expected.parent_wbs_number}")
+    _ensure_project_item(
+        project_number, project_owner, child_url,
+        before.item_count, f"Issue #{issue}")
+
+    _set_project_field(
+        project_number, project_owner, child_url,
+        "WorkType", expected.work_type)
+    _set_project_field(
+        project_number, project_owner, child_url,
+        "ProductStage", expected.product_stage)
+    _set_project_field(
+        project_number, project_owner, child_url,
+        "产品版本", expected.product_version)
+    _ensure_native_parent(
+        repo, issue, expected.parent_wbs_number, before.github_parent_number)
+
+    # #2338 remains the canonical admission verifier.  We compare against the
+    # target Ready state but do not publish Ready until this exact read-back PASS.
+    try:
+        after = collect_project_admission(
+            issue, project_number,
+            parent_issue=expected.parent_wbs_number,
+            repo=repo, gh_cmd=_gh)
+    except ReadyAdmissionError as exc:
+        raise PrepareReadyError(str(exc)) from exc
+    admission = evaluate_ready_admission(
+        after, replace(expected, package_state="ready"))
+    if not admission.get("ok"):
+        raise PrepareReadyError(
+            f"projection read-back failed [{admission.get('code')}]: "
+            f"{admission.get('reason')}")
+
+    ready_epoch = uuid.uuid4().hex
+    new_body = _publish_ready_body(
+        str(issue_data.get("body") or ""), issue, expected,
+        project_number, ready_epoch)
+    _publish_issue_body(repo, issue, new_body)
+
+    # Exact post-publication read-back.  Ready is not considered emitted until
+    # both the Owner state and publication receipt are visible from GitHub.
+    readback = _read_issue(repo, issue)
+    body = str(readback.get("body") or "")
+    if READY_MARKER not in body or ready_epoch not in body:
+        raise PrepareReadyError("Ready publication receipt read-back mismatch")
+    if '"state": "ready"' not in body:
+        raise PrepareReadyError("Ready state read-back mismatch")
+
+    return {
+        "ok": True,
+        "code": "READY0",
+        "issue": issue,
+        "project_number": project_number,
+        "ready_epoch": ready_epoch,
+        "admission": admission,
+    }
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
+        prog="prepare_ready",
         description="Owner Ready Preparation / Publication Gate")
     parser.add_argument("--issue", type=int, required=True)
     parser.add_argument("--repo", default="skawu/huayan")
     parser.add_argument("--project-number", type=int, default=2)
     parser.add_argument("--project-owner", default="skawu")
-    parser.add_argument("--owner-kind", choices=["user", "org"], default="user")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
 
     try:
-        issue_data = _payload(
-            _gh(["gh", "api", f"repos/{args.repo}/issues/{args.issue}"]),
-            "Issue read")
-        expected = parse_expected_from_issue(issue_data)
-        if expected.owner_gate.strip().lower() != "approved":
-            raise PrepareReadyError(
-                f"Owner Gate must be approved, got {expected.owner_gate!r}")
-        if expected.package_state not in ("defined", "admission-pending"):
-            raise PrepareReadyError(
-                f"package must be defined/admission-pending, got {expected.package_state!r}")
-
-        meta = _read_meta(args.repo, args.project_owner, args.owner_kind,
-                          args.project_number, args.issue,
-                          expected.parent_wbs_number)
-        _ensure_item(meta["project_id"], meta["parent_id"],
-                     meta["parent_items"], f"Parent WBS #{expected.parent_wbs_number}")
-        item_id = _ensure_item(meta["project_id"], meta["child_id"],
-                               meta["child_items"], f"Issue #{args.issue}")
-        _set_field(meta, item_id, "WorkType", expected.work_type)
-        _set_field(meta, item_id, "ProductStage", expected.product_stage)
-        _set_field(meta, item_id, "产品版本", expected.product_version)
-        _ensure_parent(meta, expected.parent_wbs_number)
-
-        facts = collect_project_admission(
-            args.issue, args.project_number,
-            parent_issue=expected.parent_wbs_number,
-            repo=args.repo, gh_cmd=_gh)
-        admission = evaluate_ready_admission(
-            facts, replace(expected, package_state="ready"))
-        if not admission.get("ok"):
-            raise PrepareReadyError(
-                f"projection read-back failed [{admission.get('code')}]: "
-                f"{admission.get('reason')}")
-
-        epoch = uuid.uuid4().hex
-        new_body = _publish_body(str(issue_data.get("body") or ""), args.issue,
-                                 expected, args.project_number, epoch)
-        _payload(_gh(["gh", "api", f"repos/{args.repo}/issues/{args.issue}",
-                      "-X", "PATCH", "-f", f"body={new_body}"]),
-                 "Ready publication write")
-        readback = _payload(
-            _gh(["gh", "api", f"repos/{args.repo}/issues/{args.issue}"]),
-            "Ready publication read-back")
-        body = str(readback.get("body") or "")
-        if READY_MARKER not in body or epoch not in body:
-            raise PrepareReadyError("Ready publication receipt read-back mismatch")
-        if '"state": "ready"' not in body:
-            raise PrepareReadyError("Ready state read-back mismatch")
-        result = {"ok": True, "code": "READY0", "issue": args.issue,
-                  "ready_epoch": epoch, "project_number": args.project_number,
-                  "item_id": item_id}
-        print(json.dumps(result, ensure_ascii=False, indent=2) if args.json
-              else f"PASS [READY0] Issue #{args.issue} is now executable Ready")
-        return 0
-    except (PrepareReadyError, ReadyAdmissionError) as exc:
-        result = {"ok": False, "code": "READY-PREP-BLOCK",
-                  "issue": args.issue, "reason": str(exc)}
+        result = prepare_ready(
+            args.repo, args.issue, args.project_number, args.project_owner)
+    except PrepareReadyError as exc:
+        result = {
+            "ok": False,
+            "code": "READY-PREP-BLOCK",
+            "issue": args.issue,
+            "reason": str(exc),
+        }
         print(json.dumps(result, ensure_ascii=False, indent=2) if args.json
               else f"BLOCK [READY-PREP] {exc}")
         return 1
+
+    print(json.dumps(result, ensure_ascii=False, indent=2) if args.json
+          else f"PASS [READY0] Issue #{args.issue} is executable Ready")
+    return 0
 
 
 if __name__ == "__main__":
