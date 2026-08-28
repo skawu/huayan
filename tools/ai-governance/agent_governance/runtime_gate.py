@@ -1746,6 +1746,13 @@ class MachineStateRecord:
     # Developer-domain schedule state and the correction-round counter.
     lifecycle: str | None = None
     correction_round: int | None = None
+    # #2343 No-op Resume circuit breaker (optional): the count of consecutive
+    # identical no-op Resume dispatches for the same (carrier_issue, head_sha)
+    # epoch, plus the head the breaker last observed. Two identical no-op
+    # Resumes escalate to ``correction-dispatch-not-consumed`` (fail-closed) so
+    # a generic trigger cannot loop on a parked Draft PR forever.
+    nth_resume_noop: int = 0
+    last_noop_head: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -1767,6 +1774,8 @@ class MachineStateRecord:
             "source_errors": list(self.source_errors),
             "lifecycle": self.lifecycle,
             "correction_round": self.correction_round,
+            "nth_resume_noop": self.nth_resume_noop,
+            "last_noop_head": self.last_noop_head,
         }
 
 
@@ -1885,6 +1894,8 @@ def parse_machine_state_record(text: str) -> MachineStateRecord | None:
         forbidden_actions=frozenset(data.get("forbidden_actions", []) or []),
         lifecycle=data.get("lifecycle"),
         correction_round=data.get("correction_round"),
+        nth_resume_noop=int(data.get("nth_resume_noop") or 0),
+        last_noop_head=data.get("last_noop_head"),
     )
 
 

@@ -880,8 +880,9 @@ def has_effective_correction_authority(open_pr_reviews, convergence_comments,
 
 
 def evaluate_execution_mode(has_open_pr, own_active_claim,
-                            has_effective_correction_authority):
-    """Determine the execution mode for a selected Ready package (#2305 F4).
+                            has_effective_correction_authority,
+                            has_lifecycle_correction_ready=False):
+    """Determine the execution mode for a selected Ready package (#2305 F4 + #2343).
 
     Distinguishes at least three states (claim ownership is NOT a correction
     signal; ``own_active_claim`` is carried only for reporting, not a trigger):
@@ -892,12 +893,165 @@ def evaluate_execution_mode(has_open_pr, own_active_claim,
       * ``"correction-resume"``       -- open PR + effective correction
                                          authority: a legitimate winner/reclaimer
                                          reuses the same canonical branch/PR.
+
+    #2343 (stable dispatch intent, authority priority): an Owner-published
+    machine-state lifecycle carrier that expresses a Ready correction
+    (``lifecycle`` in the Ready/awaiting-resume set with ``correction_round >= 1``,
+    or a ``convergence_decision`` that explicitly defers/awaits a split-work
+    correction) is AUTHORITATIVE and OUTRANKS a ``review_decision=null`` (same-
+    account COMMENT reviews leave ``review_decision`` null yet must not suppress
+    an explicit Owner correction dispatch).  When ``has_lifecycle_correction_ready``
+    is True the mode is ``correction-resume`` regardless of PR review state.
     """
     if not has_open_pr:
         return "normal"
+    if has_lifecycle_correction_ready:
+        # #2343: Owner machine-state dispatch intent outranks review_decision=null.
+        return "correction-resume"
     if has_effective_correction_authority:
         return "correction-resume"
     return "waiting-independent-review"
+
+
+# --------------------------------------------------------------------------- #
+# #2343: stable dispatch intent from the Owner machine-state lifecycle carrier
+#       + No-op Resume circuit breaker (fail-closed escalation)
+# --------------------------------------------------------------------------- #
+
+# Lifecycle states that, paired with a non-zero ``correction_round`` or an
+# explicit ``convergence_decision`` awaiting a split-work correction, express a
+# Ready/awaiting-resume Owner dispatch intent (outranks review_decision=null).
+_LIFECYCLE_CORRECTION_READY = frozenset({
+    "ready", "awaiting-resume", "review-failed", "claimed", "executing",
+    "verifying", "waiting-review",
+})
+
+
+def parse_correction_intent_from_carrier(ms):
+    """#2343 A/B: read the Owner correction dispatch intent from a machine-state.
+
+    Returns ``True`` iff the carrier unambiguously expresses a Ready correction
+    that the execution engine MUST honor, OUTRANKING a ``review_decision=null``
+    (same-account COMMENT reviews leave that field null yet must not suppress an
+    explicit Owner dispatch).  A carrier is authoritative when EITHER:
+      * ``lifecycle`` is in the correction-ready set AND ``correction_round >= 1``
+        (the Owner has (re-)published a correction round); OR
+      * ``convergence_decision`` explicitly defers/awaits a correction
+        (``split-work`` / ``defer``) -- the parked Round is waiting for the
+        engine to re-dispatch it.
+    Any malformed / missing carrier returns ``False`` (fail-open-to-waiting is
+    intentionally avoided: absence of an explicit intent is NOT a correction).
+    """
+    if ms is None:
+        return False
+    lifecycle = getattr(ms, "lifecycle", None)
+    correction_round = getattr(ms, "correction_round", None) or 0
+    convergence = getattr(ms, "convergence_decision", None)
+    if lifecycle in _LIFECYCLE_CORRECTION_READY and correction_round >= 1:
+        return True
+    if convergence in ("split-work", "defer"):
+        return True
+    return False
+
+
+def evaluate_noop_resume_breaker(ms, current_head_sha):
+    """#2343 C: No-op Resume circuit breaker.
+
+    Given the candidate's canonical machine-state carrier ``ms`` and the
+    CURRENT open-PR head ``current_head_sha``, return one of:
+      * ``"continue"``            -- not a repeated no-op Resume (reset counter);
+      * ``"noop-counted"``        -- first no-op Resume observed for this head
+                                     (counter advanced to 1, still allowed);
+      * ``"correction-dispatch-not-consumed"`` -- a SECOND identical no-op Resume
+                                     for the SAME (carrier_issue, head) epoch:
+                                     escalate fail-closed, DO NOT loop again.
+    The counter is persisted in the canonical carrier (``nth_resume_noop`` /
+    ``last_noop_head``) via GitHub, never a local transient file.
+    """
+    if ms is None:
+        return "continue"
+    last_head = getattr(ms, "last_noop_head", None)
+    nth = getattr(ms, "nth_resume_noop", 0) or 0
+    if last_head == current_head_sha and nth >= 1:
+        # Second identical no-op Resume for the same parked head -> escalate.
+        return "correction-dispatch-not-consumed"
+    # First encounter for this head (or a new head): allow once.
+    return "noop-counted" if last_head != current_head_sha or nth == 0 else "continue"
+
+
+def fetch_machine_state_carrier(owner, repo, issue_number):
+    """#2343: read the canonical machine-state/v1 carrier for a candidate issue.
+
+    Returns the verified ``MachineStateRecord`` or ``None`` when no carrier is
+    present.  Transport / parse failure raises ``SelfDiscoveryError`` (fail-closed
+    -- an unreadable carrier must never be treated as 'no intent')."""
+    try:
+        body = gh_json("repos/%s/%s/issues/%d" % (owner, repo, int(issue_number))).get("body", "")
+    except Exception as exc:
+        raise SelfDiscoveryError(
+            "machine-state carrier fetch failed for #%d: %s" % (int(issue_number), exc))
+    try:
+        return verify_machine_state_authority(body, expect_work_goal_id=None)
+    except Exception:
+        # No canonical carrier (free-form Markdown only) -> not a correction intent.
+        return None
+
+
+def _persist_noop_resume_count(owner, repo, issue_number):
+    """#2343 C: persist the No-op Resume circuit-breaker counter to the carrier.
+
+    Reads the canonical machine-state/v1 carrier, advances ``nth_resume_noop``
+    for the current parked head (resetting when the head changes), and writes it
+    back through GitHub (canonical authority; never a local transient file).
+    A missing carrier is a no-op (the breaker simply never trips on that issue).
+    Transport / parse failure raises ``SelfDiscoveryError`` (fail-closed: a
+    counter that cannot be persisted must not silently permit an infinite loop).
+    """
+    try:
+        body = gh_json("repos/%s/%s/issues/%d" % (owner, repo, int(issue_number))).get("body", "")
+    except Exception as exc:
+        raise SelfDiscoveryError("noop-resume counter fetch failed for #%d: %s"
+                                 % (int(issue_number), exc))
+    try:
+        rec = verify_machine_state_authority(body, expect_work_goal_id=None)
+    except Exception:
+        return  # No canonical carrier -> breaker inapplicable, no persistence.
+    if rec is None:
+        return
+    head = None
+    try:
+        open_prs = fetch_open_prs_for_branch(owner, repo, derive_canonical_branch(
+            int(issue_number), rec.work_goal_id or "", rec.route))
+        if open_prs:
+            head = open_prs[0].get("head_sha")
+    except Exception:
+        head = None
+    if not head:
+        return
+    last = getattr(rec, "last_noop_head", None)
+    nth = getattr(rec, "nth_resume_noop", 0) or 0
+    if last == head:
+        nth = nth + 1  # same parked head -> advance the counter
+    else:
+        nth = 1        # new head -> restart at 1
+    rec = MachineStateRecord(
+        schema_version=rec.schema_version, work_goal_id=rec.work_goal_id,
+        carrier_issue=rec.carrier_issue, route=rec.route, status=rec.status,
+        current_round=rec.current_round, max_rounds=rec.max_rounds,
+        active_branch=rec.active_branch, active_pr=rec.active_pr,
+        head_sha=rec.head_sha, scope_identity=rec.scope_identity,
+        dod_identity=rec.dod_identity, convergence_decision=rec.convergence_decision,
+        allowed_actions=rec.allowed_actions, forbidden_actions=rec.forbidden_actions,
+        source_errors=rec.source_errors, lifecycle=rec.lifecycle,
+        correction_round=rec.correction_round, nth_resume_noop=nth,
+        last_noop_head=head,
+    )
+    try:
+        carrier = MachineStateGitHubCarrier(owner, repo, issue_number)
+        carrier.write_readback(rec)
+    except Exception as exc:
+        raise SelfDiscoveryError("noop-resume counter persist failed for #%d: %s"
+                                 % (int(issue_number), exc))
 
 
 def fetch_pr_reviews(owner, repo, pr_number, per_page=100):
@@ -997,9 +1151,30 @@ def _candidate_execution_mode(owner, repo, cand, current_agent_id, actual_main,
         canonical_branch=canonical_branch,
         reviewed_head=pr_head_sha,
     )
-    return evaluate_execution_mode(has_open_pr=has_open_pr,
-                                   own_active_claim=True,
-                                   has_effective_correction_authority=authority)
+    # #2343 A/B: the Owner machine-state lifecycle carrier is an AUTHORITATIVE
+    # dispatch intent that outranks review_decision=null (same-account COMMENT
+    # reviews leave that field null yet must not suppress an explicit Owner
+    # correction).  Read it fail-closed; absence is NOT treated as intent.
+    carrier = fetch_machine_state_carrier(owner, repo, cand["issue"])
+    has_lifecycle_correction_ready = parse_correction_intent_from_carrier(carrier)
+    mode = evaluate_execution_mode(
+        has_open_pr=has_open_pr,
+        own_active_claim=True,
+        has_effective_correction_authority=authority,
+        has_lifecycle_correction_ready=has_lifecycle_correction_ready,
+    )
+    if mode == "waiting-independent-review":
+        # #2343 C: No-op Resume circuit breaker.  A parked Draft PR with no
+        # correction authority that the engine STILL re-selects is a no-op Resume
+        # loop.  Two identical no-op Resumes for the same head escalate fail-closed
+        # to ``correction-dispatch-not-consumed`` instead of looping forever.
+        breaker = evaluate_noop_resume_breaker(carrier, pr_head_sha)
+        if breaker == "correction-dispatch-not-consumed":
+            return "correction-dispatch-not-consumed"
+        # Allowed once; the caller persists nth_resume_noop=1 / last_noop_head=head
+        # through the canonical carrier so the NEXT identical no-op escalates.
+        return "waiting-independent-review"
+    return mode
 
 
 def _as_int_strict(value):
@@ -1703,9 +1878,27 @@ def main(argv=None):
             print("FAIL-CLOSED: cannot determine execution mode for #%s (%s); "
                   "no claim/mutation" % (cand["issue"], exc))
             return 1
+        if mode == "correction-dispatch-not-consumed":
+            # #2343 C: No-op Resume circuit breaker escalated.  The same parked
+            # Draft PR has been re-selected as a no-op Resume twice for the same
+            # head with NO correction authority.  Stop looping; surface a machine
+            # result to the Owner instead of mutating code or renewing a claim.
+            print("FAIL-CLOSED: correction-dispatch-not-consumed for #%d -- "
+                  "identical no-op Resume repeated for same parked head; escalate "
+                  "to Owner (do not loop)" % cand["issue"])
+            print(json.dumps({"clean_exit": False,
+                              "execution_mode": "correction-dispatch-not-consumed",
+                              "occupancy": occupancy}, ensure_ascii=False,
+                             indent=2))
+            return 1
         if mode == "waiting-independent-review":
             # open PR + NO effective correction authority -> zero code mutation;
             # do NOT create/renew a claim for a package merely waiting review.
+            # #2343 C: persist the No-op Resume counter in the canonical carrier so
+            # the NEXT identical no-op Resume escalates (circuit breaker).  Failure
+            # to persist is fail-closed (never silently loop).
+            _persist_noop_resume_count(owner=args.owner, repo=args.repo,
+                                        issue_number=cand["issue"])
             print("claim occupancy #%d: open PR, no effective correction "
                   "authority -> waiting-independent-review (zero code mutation, "
                   "no claim renewed)" % cand["issue"])
