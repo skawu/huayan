@@ -8,8 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "tools" / "ai-governance" / "prepare_ready.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "prepare_ready.py"
 spec = importlib.util.spec_from_file_location("prepare_ready", SCRIPT)
 assert spec and spec.loader
 prepare_ready = importlib.util.module_from_spec(spec)
