@@ -127,3 +127,7 @@ Self-discovery Mode 在 Claim 赢家后，必须在本节纪律下把 selected R
 - **F3 open-task 分支安全切换（#2278-G4，B2 fail-closed）**：切换前 workspace 树必须 **tracked + untracked 全干净**（无未提交/未跟踪改动），否则 `BLOCK`——新旧任务**不得混用同一 workspace**。生产 Gate **不得**使用 broad-directory exemption（如整目录 `.agents/**`、`tests/` 豁免）；unknown dirty 状态不得被静默忽略，按 `#2272` 进入带明确 `isolation_reason` 的 `EXTERNAL_WORKTREE_MODE`，否则 `BLOCK`。
 - **F4 禁止第二 Ready Queue（#2278-G5）**：复用同一 `#2275` Ready Queue Resolver 与同一 machine-state carrier；**不得**另建第二 Ready Queue / task DB / scheduler / daemon。续跑逻辑只允许作为 `#2277` resolver 之上的结构化 handoff，不得复制队列语义。
 - **F5 machine-readable handoff（#2278-B3）**：续跑输出的 selected execution context 必须为**稳定机器可读结构**（如 `huayan.selected_execution_context/v1` JSON），不依赖自由 stdout 文本。CANONICAL RULE：LLM Agent session 是真正的 execution engine，**MUST consume 该 context 并继续**（不得把 `exit 0` / `PASS-RESUME` 当作已完成交付回给用户）；真实执行→Draft PR 的证明由 `#2333` 在 merge 后立即做 no-Issue session acceptance，若只停在 selected/claim/handoff 则 AT04 acceptance FAIL。
+
+## G. Workspace/Branch Entry Gate 引用（TD14-WBS07-01，Issue #2333）
+
+任何会产生 repository tracked mutation / commit / push / PR 的任务，在选定任务分支后、第一个 tracked mutation 前必须经统一机器入口 `tools/ai-governance/check_runtime_action_gate.py --action enter-task` 取得 `ALLOW` receipt。Gate 机械校验 repo identity、fresh remote base、当前分支与 canonical 任务分支绑定、`git status` 分类、同 workspace 任务占用；wrong workspace / wrong branch / shared dirty / stale base / repo 内嵌套 worktree 一律 fail-closed（GATE151..158）。Explicit Task 与 Self-discovery 两入口共消费同一 Gate；本节不复制 #2266/#2272 冻结模型，也不修改 Ready Queue/Claim 语义。
