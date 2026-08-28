@@ -60,6 +60,7 @@ _GRAPHQL_QUERY = (
     "$f1: String!, $f2: String!, $f3: String!) { "
     "repository(owner: $owner, name: $repo) { "
     "i1: issue(number: $issue) { "
+    "parent { number } "
     "projectItems(first: 10) { nodes { "
     "project { number } "
     "w: fieldValueByName(name: $f1) { "
@@ -92,6 +93,10 @@ class ProjectAdmissionFacts:
     product_version: str | None
     parent_issue: int | None
     parent_item_count: int
+    # #2338 B2: the CANONICAL GitHub native parent (sub-issue relation) read
+    # from the Issue itself. A text "Parent WBS: #N" declaration plus Project
+    # presence of #N is NOT sufficient — the live hierarchy must equal it.
+    github_parent_number: int | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -103,6 +108,7 @@ class ProjectAdmissionFacts:
             "product_version": self.product_version,
             "parent_issue": self.parent_issue,
             "parent_item_count": self.parent_item_count,
+            "github_parent_number": self.github_parent_number,
         }
 
 
@@ -273,6 +279,7 @@ def collect_project_admission(
     work_type: str | None = None
     stage: str | None = None
     version: str | None = None
+    github_parent_number: int | None = None
 
     def _value(node: dict, alias: str) -> str | None:
         raw = node.get(alias)
@@ -282,6 +289,12 @@ def collect_project_admission(
         if text is None:
             text = raw.get("text")
         return str(text).strip() if text is not None else None
+
+    i1 = repo_node.get("i1")
+    if isinstance(i1, dict):
+        parent_node = i1.get("parent")
+        if isinstance(parent_node, dict) and isinstance(parent_node.get("number"), int):
+            github_parent_number = parent_node["number"]
 
     for node in issue_items:
         project = node.get("project")
@@ -306,6 +319,7 @@ def collect_project_admission(
         product_version=version,
         parent_issue=parent,
         parent_item_count=parent_item_count,
+        github_parent_number=github_parent_number,
     )
 
 
@@ -395,6 +409,19 @@ def evaluate_ready_admission(
             "Parent WBS relation mismatch: collected parent "
             f"#{facts.parent_issue} != expected "
             f"#{expected.parent_wbs_number}",
+            {**ev, "facts": facts.as_dict()})
+    # #2338 B2: the CANONICAL GitHub native parent (sub-issue relation) must
+    # equal the Owner declaration exactly. A text "Parent WBS: #N" plus
+    # Project presence of #N alone does NOT prove the task is not an orphan
+    # or mis-parented item.
+    if facts.github_parent_number != expected.parent_wbs_number:
+        return _block(
+            GATE166,
+            "native parent relation mismatch: GitHub hierarchy parent is "
+            f"{facts.github_parent_number!r} but Owner declares "
+            f"#{expected.parent_wbs_number}; the task is an orphan or "
+            "mis-parented item until the live relation equals the "
+            "declaration (needs-decision / mechanical fix, never guessed)",
             {**ev, "facts": facts.as_dict()})
 
     return {

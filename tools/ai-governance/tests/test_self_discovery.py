@@ -8,6 +8,7 @@ winner-gated claim enforcement.
 from __future__ import annotations
 
 import sys
+import importlib
 import json
 import os
 import subprocess
@@ -1456,6 +1457,36 @@ class V3At04ResumeLoopTest(unittest.TestCase):
             "queue_order": 10,
         }
 
+    def _admission_pass(self, evaluate_result=None):
+        """B1 stub: mechanically 'admitted' Project facts (no network).
+
+        Returns ONE combined context manager (ExitStack) so callers can drop
+        it straight into an existing ``with`` chain. ``evaluate_result``
+        overrides the evaluator return (e.g. a BLOCK decision).
+        """
+        from contextlib import ExitStack
+        ra = importlib.import_module("agent_governance.ready_admission")
+        facts = ra.ProjectAdmissionFacts(
+            issue=self.ISSUE, project_number=2, item_count=1,
+            work_type="AtomicTask", product_stage="V0.0",
+            product_version="V0.0.0.0", parent_issue=1449,
+            parent_item_count=1, github_parent_number=1449)
+        expected = ra.ExpectedAdmission(
+            issue=self.ISSUE, work_type="AtomicTask", product_stage="V0.0",
+            product_version="V0.0.0.0", parent_wbs_number=1449,
+            owner_gate="approved", package_state="ready")
+        stack = ExitStack()
+        stack.enter_context(mock.patch.object(
+            ra, "collect_project_admission", return_value=facts))
+        stack.enter_context(mock.patch.object(
+            ra, "evaluate_ready_admission",
+            return_value=evaluate_result or {
+                "ok": True, "code": "GATE0", "reason": "stub",
+                "evidence": {}}))
+        stack.enter_context(mock.patch.object(
+            ra, "parse_expected_from_issue", return_value=expected))
+        return stack
+
     def test_execute_ready_package_returns_machine_context_b3(self):
         # B3: with a clean tree and a parseable contract, the resume glue returns a
         # machine-readable SelectedExecutionContext (NOT a bare control-plane 0),
@@ -1469,6 +1500,7 @@ class V3At04ResumeLoopTest(unittest.TestCase):
                                       {"huayan_execution": make_block(
                                           package_id="EP-2278",
                                           route=self.ROUTE)}) + "\n```\n"), \
+                self._admission_pass(), \
                 mock.patch.dict(os.environ, {}, clear=False):
             import io
             import contextlib
@@ -1483,13 +1515,77 @@ class V3At04ResumeLoopTest(unittest.TestCase):
         self.assertEqual(ctx.package_id, "EP-2278")
         self.assertEqual(ctx.decision, "PASS-RESUME")
         self.assertTrue(ctx.must_continue)  # canonical: Agent MUST NOT stop here
+        # B1: the context carries the admission evidence code (GATE0).
+        self.assertEqual(ctx.ready_admission_code, "GATE0")
         # stable machine-readable JSON is emitted, not only free stdout text
         self.assertIn("selected_execution_context=", text)
         payload = json.loads(
             text.split("selected_execution_context=", 1)[1].splitlines()[0])
         self.assertEqual(payload["schema"], "huayan.selected_execution_context/v1")
         self.assertEqual(payload["issue"], self.ISSUE)
+        self.assertEqual(payload["ready_admission_code"], "GATE0")
         self.assertTrue(payload["must_continue"])
+
+    def test_b1_admission_block_prevents_context_emission(self):
+        # #2338 B1: an admission BLOCK (e.g. GATE162 missing Project item)
+        # must prevent the SelectedExecutionContext from EVER being emitted --
+        # no context = no execution authorization (fail-closed).
+        nxt = self._nxt()
+        with mock.patch.object(sd, "assert_workspace_clean_for_task_switch",
+                               return_value=True), \
+                mock.patch.object(sd, "_fetch_issue_body",
+                                  return_value=sd.CANONICAL_EXECUTION_MARKER
+                                  + "\n```json\n" + json.dumps(
+                                      {"huayan_execution": make_block(
+                                          package_id="EP-2278",
+                                          route=self.ROUTE)}) + "\n```\n"), \
+                self._admission_pass(evaluate_result={
+                    "ok": False, "code": "GATE162",
+                    "reason": "missing from canonical Project",
+                    "evidence": {}}):
+            import io
+            import contextlib
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = sd.execute_ready_package(
+                    nxt, sample_registry(), self.ROUTE, "fix/2278-ep",
+                    "governance.agent-assets:v1", "agent-unit-test")
+            text = out.getvalue()
+        self.assertIsNone(rc)
+        self.assertIn("GATE ADMISSION BLOCK", text)
+        self.assertIn("GATE162", text)
+        self.assertNotIn("PASS-RESUME", text)
+        self.assertNotIn("selected_execution_context=", text)
+
+    def test_b1_admission_read_failure_blocks(self):
+        # #2338 B1: unreadable admission facts (GATE161 path) fail closed --
+        # the loop never continues on an unprovable scene.
+        nxt = self._nxt()
+        ra = importlib.import_module("agent_governance.ready_admission")
+        with mock.patch.object(sd, "assert_workspace_clean_for_task_switch",
+                               return_value=True), \
+                mock.patch.object(sd, "_fetch_issue_body",
+                                  return_value=sd.CANONICAL_EXECUTION_MARKER
+                                  + "\n```json\n" + json.dumps(
+                                      {"huayan_execution": make_block(
+                                          package_id="EP-2278",
+                                          route=self.ROUTE)}) + "\n```\n"), \
+                self._admission_pass(evaluate_result={
+                    "ok": False, "code": "GATE161"}), \
+                mock.patch.object(
+                    ra, "collect_project_admission",
+                    side_effect=ra.ReadyAdmissionError("graphql down")):
+            import io
+            import contextlib
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = sd.execute_ready_package(
+                    nxt, sample_registry(), self.ROUTE, "fix/2278-ep",
+                    "governance.agent-assets:v1", "agent-unit-test")
+            text = out.getvalue()
+        self.assertIsNone(rc)
+        self.assertIn("GATE ADMISSION BLOCK", text)
+        self.assertNotIn("PASS-RESUME", text)
 
     def test_dirty_tree_blocks_task_switch_g4(self):
         # B2/G4: a dirty workspace (tracked OR untracked, OLD task uncommitted)
@@ -1572,6 +1668,7 @@ class V3At04ResumeLoopTest(unittest.TestCase):
                                       {"huayan_execution": make_block(
                                           package_id="EP-2278",
                                           route=self.ROUTE)}) + "\n```\n"), \
+                self._admission_pass(), \
                 mock.patch("builtins.open",
                            mock_open(read_data=json.dumps(sample_registry()))), \
                 mock.patch.dict(os.environ, {}, clear=False):
@@ -1659,6 +1756,22 @@ class V3At04ResumeLoopTest(unittest.TestCase):
             "_sd.select_rpv_validation = lambda *a, **k: "
             "{'__mode__': 'skip', 'reason': 'subprocess'}",
             "_sd.assert_workspace_clean_for_task_switch = lambda: True",
+            "# #2338 B1: inert Ready Admission seam (no network in child).",
+            "import agent_governance.ready_admission as _ra",
+            "_ra.parse_expected_from_issue = lambda *a, **k: "
+            "_ra.ExpectedAdmission(issue=_nxt['issue'], "
+            "work_type='AtomicTask', product_stage='V0.0', "
+            "product_version='V0.0.0.0', parent_wbs_number=1449, "
+            "owner_gate='approved', package_state='ready')",
+            "_ra.collect_project_admission = lambda *a, **k: "
+            "_ra.ProjectAdmissionFacts(issue=_nxt['issue'], "
+            "project_number=2, item_count=1, work_type='AtomicTask', "
+            "product_stage='V0.0', product_version='V0.0.0.0', "
+            "parent_issue=1449, parent_item_count=1, "
+            "github_parent_number=1449)",
+            "_ra.evaluate_ready_admission = lambda *a, **k: "
+            "{'ok': True, 'code': 'GATE0', 'reason': 'subprocess-stub', "
+            "'evidence': {}}",
             "_exec_body = _sd.CANONICAL_EXECUTION_MARKER + '\\n```json\\n' + "
             "_json.dumps({'huayan_execution': %r}) + '\\n```\\n'"
             % make_block(package_id="EP-2278", route=self.ROUTE),

@@ -86,6 +86,7 @@ def _facts(**kw) -> ProjectAdmissionFacts:
         issue=ISSUE_2338, project_number=2, item_count=1,
         work_type="AtomicTask", product_stage="V0.0",
         product_version="V0.0.0.0", parent_issue=1449, parent_item_count=1,
+        github_parent_number=1449,
     )
     base.update(kw)
     return ProjectAdmissionFacts(**base)
@@ -116,9 +117,13 @@ def test_parse_missing_facts_fail_closed() -> None:
 # Production-shaped GraphQL fixture (exact gh api graphql response shape,
 # issue-side projectItems with aliased per-field values)
 # ---------------------------------------------------------------------------
-def _payload(issue_items: list[dict], parent_items: list[dict]) -> str:
+def _payload(issue_items: list[dict], parent_items: list[dict],
+             github_parent: int | None = 1449) -> str:
+    i1: dict = {"projectItems": {"nodes": issue_items}}
+    if github_parent is not None:
+        i1["parent"] = {"number": github_parent}
     return json.dumps({"data": {"repository": {
-        "i1": {"projectItems": {"nodes": issue_items}},
+        "i1": i1,
         "i2": {"projectItems": {"nodes": parent_items}},
     }}})
 
@@ -159,6 +164,8 @@ def test_collector_reads_production_shape() -> None:
     assert facts.product_version == "V0.0.0.0"
     assert facts.parent_issue == 1449
     assert facts.parent_item_count == 1
+    # #2338 B2: the canonical GitHub native parent is part of the facts.
+    assert facts.github_parent_number == 1449
 
 
 def test_collector_ignores_other_projects() -> None:
@@ -227,6 +234,32 @@ def test_matrix5_parent_ambiguity_blocks() -> None:
     d2 = evaluate_ready_admission(
         _facts(parent_issue=999), _expected())
     assert not d2["ok"] and d2["code"] == GATE166
+
+
+def test_b2_native_parent_mismatch_blocks() -> None:
+    """B2: Project presence of #1449 does NOT prove the live hierarchy.
+
+    An orphan (native parent null) or mis-parented item must BLOCK even
+    though the Owner text and the Project admission both say #1449.
+    """
+    orphan = _facts(github_parent_number=None)
+    d = evaluate_ready_admission(orphan, _expected())
+    assert not d["ok"] and d["code"] == GATE166
+    misparented = _facts(github_parent_number=2337)
+    d2 = evaluate_ready_admission(misparented, _expected())
+    assert not d2["ok"] and d2["code"] == GATE166
+    # Exact equality passes.
+    d3 = evaluate_ready_admission(
+        _facts(github_parent_number=1449), _expected())
+    assert d3["ok"] and d3["code"] == GATE_OK
+
+
+def test_b2_collector_reads_native_parent() -> None:
+    payload = _payload([_item(2, _MATCHING_FIELDS)], [_item(2, {})],
+                       github_parent=None)
+    facts = collect_project_admission(
+        ISSUE_2338, 2, gh_cmd=_collector(payload), **_KW)
+    assert facts.github_parent_number is None
 
 
 def test_matrix6_missing_facts_block() -> None:
