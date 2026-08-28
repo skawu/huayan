@@ -785,14 +785,21 @@ class CorrectionAuthorityProductionTest(unittest.TestCase):
     def _run(self, reviews, conv):
         # Mock the GitHub helpers; remote main != PR head is enforced by
         # passing actual_main=self.MAIN while the PR head_sha=self.PR_HEAD.
+        # #2343: the engine now also reads the machine-state carrier for an
+        # explicit Owner correction intent; these B1-PROD oracles have no
+        # carrier (None) so the legacy PR-review authority path is unchanged.
         with mock.patch.object(sd, "fetch_open_prs_for_branch",
                                return_value=[{"number": 2317,
                                               "head_sha": self.PR_HEAD}]):
             with mock.patch.object(sd, "fetch_pr_reviews", return_value=reviews):
                 with mock.patch.object(sd, "fetch_issue_comments",
                                        return_value=conv):
-                    return sd._candidate_execution_mode(
-                        "o", "r", self._cand(), "agent-aaa", self.MAIN, None)
+                    with mock.patch.object(sd, "fetch_machine_state_carrier",
+                                           return_value=None):
+                        with mock.patch.object(sd, "_resolve_owner_state",
+                                               return_value=None):
+                            return sd._candidate_execution_mode(
+                                "o", "r", self._cand(), "agent-aaa", self.MAIN, None)
 
     def test_remote_main_differs_pr_head_no_blocking_is_waiting(self):
         # B1-PROD oracle: remote main != PR head; an old-head blocker plus a

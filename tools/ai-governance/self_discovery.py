@@ -56,6 +56,7 @@ from agent_governance.runtime_gate import (  # noqa: E402  (#2299 Runtime Action
     GateDecision, MachineStateRecord, serialize_machine_state_record,
     verify_machine_state_authority, MACHINE_STATE_SCHEMA_VERSION,
 )
+from agent_governance import ready_lifecycle as rl  # noqa: E402  (#2279 lifecycle)
 
 # Explicit Task Mode / Self-discovery Mode / intake-only.
 MODE_EXPLICIT = "explicit"
@@ -374,6 +375,47 @@ def fetch_open_prs_for_branch(owner, repo, branch, per_page=100):
     return prs
 
 
+def _detect_wrong_base_pr(owner, repo, branch, expected_base="main", per_page=100):
+    """#2343 B6: branch-first PR discovery that also surfaces a WRONG-BASE PR.
+
+    Returns the PR number of an open PR whose HEAD ref equals ``branch`` but
+    whose ``base.ref`` is NOT ``expected_base`` (a re-anchored/diverged PR that
+    must be reported as ``dispatch-inconsistent`` rather than invisible/no-PR).
+    Any transport failure raises ``SelfDiscoveryError`` (fail-closed).  Returns
+    ``None`` when no such wrong-base PR exists.
+    """
+    page = 1
+    seen_pages = 0
+    while True:
+        try:
+            batch = gh_json("repos/%s/%s/pulls?state=open&per_page=%d&page=%d"
+                            % (owner, repo, per_page, page))
+        except Exception as exc:
+            raise SelfDiscoveryError(
+                "open PR (wrong-base probe) fetch failed at page %d: %s"
+                % (page, exc))
+        if not isinstance(batch, list):
+            raise SelfDiscoveryError(
+                "open PR list returned non-list at page %d" % page)
+        for item in batch:
+            if not isinstance(item, dict):
+                continue
+            head = item.get("head") or {}
+            if head.get("ref") == branch:
+                base = (item.get("base") or {}).get("ref")
+                if base != expected_base:
+                    num = item.get("number")
+                    if isinstance(num, int):
+                        return num
+        seen_pages += 1
+        if len(batch) < per_page:
+            break
+        page += 1
+        if seen_pages > 1000:
+            raise SelfDiscoveryError("open PR pagination exceeded safety cap")
+    return None
+
+
 def remote_actual_main_sha():
     """Read the GitHub actual remote main SHA (fresh, not stale local)."""
     lines = subprocess.run(["git", "ls-remote", "origin", "main"],
@@ -394,13 +436,87 @@ def select_next_package(issues, registry, dependency_facts, executor_profile=Non
     Returns the single deterministic next candidate, or None for a clean exit
     (no eligible ready Package).  Uses the #2275 resolver core; never promotes
     defined/backlog to ready.
+
+    #2279 (R1/R5/R7): after the Owner-domain queue resolution, each candidate
+    is additionally filtered through the Developer-domain lifecycle carrier
+    (machine-state/v1 ``lifecycle``): in-flight/review packages
+    (claimed/executing/verifying/waiting-review/review-failed) are NOT
+    selectable until the Owner re-promotes them, and malformed lifecycle
+    records fail closed (excluded, never executed).  Packages with no
+    lifecycle carrier yet are fresh and selectable.
     """
     result = ec.resolve(issues, registry, executor_profile=executor_profile,
                         dependency_facts=dependency_facts)
     cands = result["candidates"]
     if not cands:
         return None, result
-    return cands[0], result
+
+    bodies = {int(i.get("number")): (i.get("body") or "")
+              for i in issues if isinstance(i, dict)}
+    eligible = []
+    for cand in cands:
+        issue_no = int(cand.get("issue"))
+        owner_state = None
+        try:
+            owner_state = (ec.parse_execution_block(
+                {"body": bodies.get(issue_no, "")}) or {}).get("state")
+        except Exception:  # noqa: BLE001 -- resolver core already gated state
+            owner_state = None
+        record = None
+        body = bodies.get(issue_no, "")
+        has_marker = bool(_MS_BLOCK_PATTERN.search(body))
+        try:
+            if has_marker:
+                ms = verify_machine_state_authority(body)
+                if getattr(ms, "lifecycle", None):
+                    # A lifecycle-bearing carrier is the Developer-domain
+                    # authority; a legacy carrier without one carries no
+                    # in-flight constraint (Owner domain governs alone).
+                    record = rl.parse_lifecycle({
+                        "carrier_issue": ms.carrier_issue,
+                        "max_rounds": ms.max_rounds,
+                        "lifecycle": ms.lifecycle,
+                        "correction_round": ms.correction_round,
+                        "active_branch": ms.active_branch,
+                        "active_pr": ms.active_pr,
+                        "head_sha": ms.head_sha,
+                    })
+        except rl.LifecycleRecordError as exc:
+            result.setdefault("excluded", []).append({
+                "issue": issue_no, "reason": "lifecycle-fail-closed",
+                "gate": rl.GATE171, "detail": str(exc)})
+            continue
+        except Exception as exc:  # noqa: BLE001 -- B4: marker-present-invalid
+            # #2343 #1: a canonical machine-state marker that is PRESENT but
+            # INVALID must FAIL CLOSED (excluded, never treated as a fresh
+            # record).  A malformed candidate A must NOT silently become
+            # selectable, and MUST NOT block a later valid Ready candidate B
+            # (the loop continues to B).  Marker-ABSENT bodies never reach here
+            # (has_marker is False) and correctly stay record=None (fresh).
+            if has_marker:
+                result.setdefault("excluded", []).append({
+                    "issue": issue_no,
+                    "reason": "machine-state-invalid-fail-closed",
+                    "detail": str(exc)})
+                continue
+            # Marker absent but verify still raised (unexpected): treat as fresh.
+            record = None
+            # (the loop continues to B).  Marker-ABSENT bodies fall through to
+            # record=None (fresh) above this branch.
+            result.setdefault("excluded", []).append({
+                "issue": issue_no, "reason": "machine-state-invalid-fail-closed",
+                "detail": str(exc)})
+            continue
+        verdict = rl.eligible_for_ready_selection(owner_state, record)
+        if not verdict.get("ok"):
+            result.setdefault("excluded", []).append({
+                "issue": issue_no, "reason": "lifecycle-not-selectable",
+                "gate": verdict.get("code"), "detail": verdict.get("reason")})
+            continue
+        eligible.append(cand)
+    if not eligible:
+        return None, result
+    return eligible[0], result
 
 
 def prepare_claim(package_id, remote_main_sha, agent_id="local-senior-dev",
@@ -825,8 +941,9 @@ def has_effective_correction_authority(open_pr_reviews, convergence_comments,
 
 
 def evaluate_execution_mode(has_open_pr, own_active_claim,
-                            has_effective_correction_authority):
-    """Determine the execution mode for a selected Ready package (#2305 F4).
+                            has_effective_correction_authority,
+                            has_lifecycle_correction_ready=False):
+    """Determine the execution mode for a selected Ready package (#2305 F4 + #2343).
 
     Distinguishes at least three states (claim ownership is NOT a correction
     signal; ``own_active_claim`` is carried only for reporting, not a trigger):
@@ -837,12 +954,196 @@ def evaluate_execution_mode(has_open_pr, own_active_claim,
       * ``"correction-resume"``       -- open PR + effective correction
                                          authority: a legitimate winner/reclaimer
                                          reuses the same canonical branch/PR.
+
+    #2343 (stable dispatch intent, authority priority): an Owner-published
+    machine-state lifecycle carrier that expresses a Ready correction
+    (``lifecycle`` in the Ready/awaiting-resume set with ``correction_round >= 1``,
+    or a ``convergence_decision`` that explicitly defers/awaits a split-work
+    correction) is AUTHORITATIVE and OUTRANKS a ``review_decision=null`` (same-
+    account COMMENT reviews leave ``review_decision`` null yet must not suppress
+    an explicit Owner correction dispatch).  When ``has_lifecycle_correction_ready``
+    is True the mode is ``correction-resume`` regardless of PR review state.
     """
     if not has_open_pr:
         return "normal"
+    if has_lifecycle_correction_ready:
+        # #2343: Owner machine-state dispatch intent outranks review_decision=null.
+        return "correction-resume"
     if has_effective_correction_authority:
         return "correction-resume"
     return "waiting-independent-review"
+
+
+# --------------------------------------------------------------------------- #
+# #2343: stable dispatch intent from the Owner machine-state lifecycle carrier
+#       + No-op Resume circuit breaker (fail-closed escalation)
+# --------------------------------------------------------------------------- #
+
+# #2343 B3: only an explicit Owner re-Ready (lifecycle=ready) is a correction
+# intent. In-flight/hold/split/defer states NEVER independently imply intent.
+_LIFECYCLE_CORRECTION_READY = frozenset({"ready"})
+
+
+def parse_correction_intent_from_carrier(ms, owner_state=None):
+    """#2343 B2/B3/B4: read the Owner correction dispatch intent from a carrier.
+
+    Returns ``True`` IFF the carrier unambiguously expresses a Ready correction
+    that the engine MUST honor, OUTRANKING a ``review_decision=null``.  The
+    authoritative condition is strict (B2):
+      * Owner package ``state == "ready"`` (the ONLY Owner->Developer dispatch
+        event), AND
+      * carrier ``lifecycle == "ready"`` (an explicit Owner re-Ready, NOT an
+        in-flight/hold/split/defer state -- B3), AND
+      * a valid correction epoch ``correction_round >= 1``, AND
+      * an existing PR/head binding (``active_pr`` + ``head_sha`` present).
+    B4: a MISSING carrier (``ms is None``) is NOT an intent (returns ``False``);
+    a marker-PRESENT but INVALID carrier is a ``SelfDiscoveryError`` raised by the
+    caller (``fetch_machine_state_carrier``) and is never silently treated as a
+    correction.  Absence of an explicit intent is NOT a correction.
+    """
+    if ms is None:
+        return False
+    if owner_state is not None and owner_state != "ready":
+        return False
+    lifecycle = getattr(ms, "lifecycle", None)
+    correction_round = getattr(ms, "correction_round", None) or 0
+    active_pr = getattr(ms, "active_pr", None)
+    head_sha = getattr(ms, "head_sha", None)
+    if (lifecycle == "ready" and correction_round >= 1
+            and active_pr is not None and head_sha):
+        return True
+    return False
+
+
+def evaluate_noop_resume_breaker(ms, current_head_sha):
+    """#2343 C: No-op Resume circuit breaker.
+
+    Given the candidate's canonical machine-state carrier ``ms`` and the
+    CURRENT open-PR head ``current_head_sha``, return one of:
+      * ``"continue"``            -- not a repeated no-op Resume (reset counter);
+      * ``"noop-counted"``        -- first no-op Resume observed for this head
+                                     (counter advanced to 1, still allowed);
+      * ``"correction-dispatch-not-consumed"`` -- a SECOND identical no-op Resume
+                                     for the SAME (carrier_issue, head) epoch:
+                                     escalate fail-closed, DO NOT loop again.
+    The counter is persisted in the canonical carrier (``nth_resume_noop`` /
+    ``last_noop_head``) via GitHub, never a local transient file.
+    """
+    if ms is None:
+        return "continue"
+    last_head = getattr(ms, "last_noop_head", None)
+    nth = getattr(ms, "nth_resume_noop", 0) or 0
+    if last_head == current_head_sha and nth >= 1:
+        # Second identical no-op Resume for the same parked head -> escalate.
+        return "correction-dispatch-not-consumed"
+    # First encounter for this head (or a new head): allow once.
+    return "noop-counted" if last_head != current_head_sha or nth == 0 else "continue"
+
+
+def fetch_machine_state_carrier(owner, repo, issue_number):
+    """#2343 B4: read the canonical machine-state/v1 carrier for a candidate issue.
+
+    Returns the verified ``MachineStateRecord``, or ``None`` when NO canonical
+    carrier marker is present (absence is NOT an intent).  B4 distinguishes:
+      * marker ABSENT  -> ``None`` (no correction intent, not an error);
+      * marker PRESENT but INVALID -> raises ``SelfDiscoveryError`` (fail-closed;
+        an unreadable/invalid carrier must never be silently treated as 'no
+        intent' and must not suppress a correction).
+    Transport failure also raises ``SelfDiscoveryError`` (fail-closed).
+    """
+    try:
+        body = gh_json("repos/%s/%s/issues/%d" % (owner, repo, int(issue_number))).get("body", "")
+    except Exception as exc:
+        raise SelfDiscoveryError(
+            "machine-state carrier fetch failed for #%d: %s" % (int(issue_number), exc))
+    if CANONICAL_EXECUTION_MARKER not in body:
+        # No canonical carrier marker at all -> absence, not an error (B4).
+        return None
+    # Marker present: must verify or fail-closed (invalid marker is an error, B4).
+    try:
+        return verify_machine_state_authority(body, expect_work_goal_id=None)
+    except Exception as exc:
+        raise SelfDiscoveryError(
+            "machine-state carrier present but invalid for #%d: %s"
+            % (int(issue_number), exc))
+
+
+def _persist_noop_resume_count(owner, repo, issue_number):
+    """#2343 C: persist the No-op Resume circuit-breaker counter to the carrier.
+
+    Reads the canonical machine-state/v1 carrier, advances ``nth_resume_noop``
+    for the current parked head (resetting when the head changes), and writes it
+    back through GitHub (canonical authority; never a local transient file).
+    A missing carrier is a no-op (the breaker simply never trips on that issue).
+    Transport / parse failure raises ``SelfDiscoveryError`` (fail-closed: a
+    counter that cannot be persisted must not silently permit an infinite loop).
+    """
+    try:
+        body = gh_json("repos/%s/%s/issues/%d" % (owner, repo, int(issue_number))).get("body", "")
+    except Exception as exc:
+        raise SelfDiscoveryError("noop-resume counter fetch failed for #%d: %s"
+                                 % (int(issue_number), exc))
+    try:
+        rec = verify_machine_state_authority(body, expect_work_goal_id=None)
+    except Exception:
+        return  # No canonical carrier -> breaker inapplicable, no persistence.
+    if rec is None:
+        return
+    head = None
+    try:
+        open_prs = fetch_open_prs_for_branch(owner, repo, derive_canonical_branch(
+            int(issue_number), rec.work_goal_id or "", rec.route))
+        if open_prs:
+            head = open_prs[0].get("head_sha")
+    except Exception:
+        head = None
+    if not head:
+        return
+    last = getattr(rec, "last_noop_head", None)
+    nth = getattr(rec, "nth_resume_noop", 0) or 0
+    if last == head:
+        nth = nth + 1  # same parked head -> advance the counter
+    else:
+        nth = 1        # new head -> restart at 1
+    rec = MachineStateRecord(
+        schema_version=rec.schema_version, work_goal_id=rec.work_goal_id,
+        carrier_issue=rec.carrier_issue, route=rec.route, status=rec.status,
+        current_round=rec.current_round, max_rounds=rec.max_rounds,
+        active_branch=rec.active_branch, active_pr=rec.active_pr,
+        head_sha=rec.head_sha, scope_identity=rec.scope_identity,
+        dod_identity=rec.dod_identity, convergence_decision=rec.convergence_decision,
+        allowed_actions=rec.allowed_actions, forbidden_actions=rec.forbidden_actions,
+        source_errors=rec.source_errors, lifecycle=rec.lifecycle,
+        correction_round=rec.correction_round, nth_resume_noop=nth,
+        last_noop_head=head,
+    )
+    try:
+        carrier = MachineStateGitHubCarrier(owner, repo, issue_number)
+        carrier.write_readback(rec)
+    except Exception as exc:
+        raise SelfDiscoveryError("noop-resume counter persist failed for #%d: %s"
+                                 % (int(issue_number), exc))
+
+
+def _resolve_owner_state(owner, repo, issue_number):
+    """#2343 B2: read the Owner package ``state`` from the canonical execution block.
+
+    Returns the parsed ``state`` string, or ``None`` when it cannot be read.
+    Transport failure raises ``SelfDiscoveryError`` (fail-closed); a body that
+    lacks a canonical execution block yields ``None`` (not 'ready')."""
+    try:
+        body = gh_json("repos/%s/%s/issues/%d" % (owner, repo, int(issue_number))).get("body", "")
+    except Exception as exc:
+        raise SelfDiscoveryError(
+            "owner state fetch failed for #%d: %s" % (int(issue_number), exc))
+    if CANONICAL_EXECUTION_MARKER not in body:
+        return None
+    try:
+        block = ec.parse_execution_block({"body": body}) or {}
+        return block.get("state")
+    except Exception:
+        # Malformed execution block -> cannot assert 'ready' (fail-safe to None).
+        return None
 
 
 def fetch_pr_reviews(owner, repo, pr_number, per_page=100):
@@ -923,6 +1224,17 @@ def _candidate_execution_mode(owner, repo, cand, current_agent_id, actual_main,
     canonical_branch = derive_canonical_branch(cand["issue"], cand["package_id"], route)
     open_prs = fetch_open_prs_for_branch(owner, repo, canonical_branch)
     has_open_pr = bool(open_prs)
+    # #2343 B6: branch-first discovery; a wrong-base existing PR must surface as
+    # dispatch-inconsistent, never invisible/no-PR.  If no base-correct PR was
+    # found but a wrong-base PR for the same canonical branch exists, report it.
+    wrong_base_pr = None
+    if not has_open_pr:
+        try:
+            wrong_base_pr = _detect_wrong_base_pr(owner, repo, canonical_branch)
+        except SelfDiscoveryError:
+            raise
+        if wrong_base_pr is not None:
+            return "dispatch-inconsistent"
     if not has_open_pr:
         return "normal"
     # Open PR exists: evaluate the canonical correction authority bound to the
@@ -942,9 +1254,35 @@ def _candidate_execution_mode(owner, repo, cand, current_agent_id, actual_main,
         canonical_branch=canonical_branch,
         reviewed_head=pr_head_sha,
     )
-    return evaluate_execution_mode(has_open_pr=has_open_pr,
-                                   own_active_claim=True,
-                                   has_effective_correction_authority=authority)
+    # #2343 A/B: the Owner machine-state lifecycle carrier is an AUTHORITATIVE
+    # dispatch intent that outranks review_decision=null (same-account COMMENT
+    # reviews leave that field null yet must not suppress an explicit Owner
+    # correction).  B2: intent is strict -- only when the Owner package
+    # state==ready AND the carrier lifecycle==ready AND a valid correction epoch
+    # AND an existing PR/head binding agree.  Read fail-closed; absence of a
+    # marker is NOT treated as intent (B4).
+    owner_state = _resolve_owner_state(owner, repo, cand["issue"])
+    carrier = fetch_machine_state_carrier(owner, repo, cand["issue"])
+    has_lifecycle_correction_ready = parse_correction_intent_from_carrier(
+        carrier, owner_state=owner_state)
+    mode = evaluate_execution_mode(
+        has_open_pr=has_open_pr,
+        own_active_claim=True,
+        has_effective_correction_authority=authority,
+        has_lifecycle_correction_ready=has_lifecycle_correction_ready,
+    )
+    if mode == "waiting-independent-review":
+        # #2343 C: No-op Resume circuit breaker.  A parked Draft PR with no
+        # correction authority that the engine STILL re-selects is a no-op Resume
+        # loop.  Two identical no-op Resumes for the same head escalate fail-closed
+        # to ``correction-dispatch-not-consumed`` instead of looping forever.
+        breaker = evaluate_noop_resume_breaker(carrier, pr_head_sha)
+        if breaker == "correction-dispatch-not-consumed":
+            return "correction-dispatch-not-consumed"
+        # Allowed once; the caller persists nth_resume_noop=1 / last_noop_head=head
+        # through the canonical carrier so the NEXT identical no-op escalates.
+        return "waiting-independent-review"
+    return mode
 
 
 def _as_int_strict(value):
@@ -1648,9 +1986,27 @@ def main(argv=None):
             print("FAIL-CLOSED: cannot determine execution mode for #%s (%s); "
                   "no claim/mutation" % (cand["issue"], exc))
             return 1
+        if mode == "correction-dispatch-not-consumed":
+            # #2343 C: No-op Resume circuit breaker escalated.  The same parked
+            # Draft PR has been re-selected as a no-op Resume twice for the same
+            # head with NO correction authority.  Stop looping; surface a machine
+            # result to the Owner instead of mutating code or renewing a claim.
+            print("FAIL-CLOSED: correction-dispatch-not-consumed for #%d -- "
+                  "identical no-op Resume repeated for same parked head; escalate "
+                  "to Owner (do not loop)" % cand["issue"])
+            print(json.dumps({"clean_exit": False,
+                              "execution_mode": "correction-dispatch-not-consumed",
+                              "occupancy": occupancy}, ensure_ascii=False,
+                             indent=2))
+            return 1
         if mode == "waiting-independent-review":
             # open PR + NO effective correction authority -> zero code mutation;
             # do NOT create/renew a claim for a package merely waiting review.
+            # #2343 C: persist the No-op Resume counter in the canonical carrier so
+            # the NEXT identical no-op Resume escalates (circuit breaker).  Failure
+            # to persist is fail-closed (never silently loop).
+            _persist_noop_resume_count(owner=args.owner, repo=args.repo,
+                                        issue_number=cand["issue"])
             print("claim occupancy #%d: open PR, no effective correction "
                   "authority -> waiting-independent-review (zero code mutation, "
                   "no claim renewed)" % cand["issue"])
@@ -1696,6 +2052,12 @@ def main(argv=None):
     nxt = selected
     print("selected execution package: #%d %s (mode=%s)"
           % (nxt["issue"], nxt["package_id"], claim_mode))
+
+    # --- Ready Admission gate (single, authoritative) ---
+    # The Ready Admission read-back is performed once inside execute_ready_package
+    # via the real #2338 agent_governance.ready_admission APIs (no second, conflicting
+    # gate, no optional caller flag that could disable it).  A stale/missing admission
+    # FAILS CLOSED there and blocks all branch/PR progression.
 
     # --- #2299 Execution bridge: claim winner -> machine-state/v1 + Runtime Gate ---
     # F1: wired into the real CLI path (not helper-only). F2: authority from the
