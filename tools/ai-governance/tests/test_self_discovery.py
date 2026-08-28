@@ -796,8 +796,10 @@ class CorrectionAuthorityProductionTest(unittest.TestCase):
                                        return_value=conv):
                     with mock.patch.object(sd, "fetch_machine_state_carrier",
                                            return_value=None):
-                        return sd._candidate_execution_mode(
-                            "o", "r", self._cand(), "agent-aaa", self.MAIN, None)
+                        with mock.patch.object(sd, "_resolve_owner_state",
+                                               return_value=None):
+                            return sd._candidate_execution_mode(
+                                "o", "r", self._cand(), "agent-aaa", self.MAIN, None)
 
     def test_remote_main_differs_pr_head_no_blocking_is_waiting(self):
         # B1-PROD oracle: remote main != PR head; an old-head blocker plus a

@@ -225,6 +225,15 @@ def gh_json(*args):
     return json.loads(raw)
 
 
+def _gh_cmd_for_admission(args: list[str]) -> tuple[int, str, str]:
+    """#2343 #7/#8 adapter: run ``gh <args>`` returning (rc, stdout, stderr).
+
+    Used by the Ready Admission gate (ready_admission.collect_project_admission)
+    which requires a (rc, out, err) command interface rather than parsed JSON."""
+    proc = subprocess.run(["gh", *args], capture_output=True, text=True)
+    return proc.returncode, proc.stdout or "", proc.stderr or ""
+
+
 def fetch_open_issues(owner, repo, per_page=100):
     """Fetch the COMPLETE open-issues snapshot from GitHub for Ready Queue resolution.
 
@@ -375,6 +384,47 @@ def fetch_open_prs_for_branch(owner, repo, branch, per_page=100):
     return prs
 
 
+def _detect_wrong_base_pr(owner, repo, branch, expected_base="main", per_page=100):
+    """#2343 B6: branch-first PR discovery that also surfaces a WRONG-BASE PR.
+
+    Returns the PR number of an open PR whose HEAD ref equals ``branch`` but
+    whose ``base.ref`` is NOT ``expected_base`` (a re-anchored/diverged PR that
+    must be reported as ``dispatch-inconsistent`` rather than invisible/no-PR).
+    Any transport failure raises ``SelfDiscoveryError`` (fail-closed).  Returns
+    ``None`` when no such wrong-base PR exists.
+    """
+    page = 1
+    seen_pages = 0
+    while True:
+        try:
+            batch = gh_json("repos/%s/%s/pulls?state=open&per_page=%d&page=%d"
+                            % (owner, repo, per_page, page))
+        except Exception as exc:
+            raise SelfDiscoveryError(
+                "open PR (wrong-base probe) fetch failed at page %d: %s"
+                % (page, exc))
+        if not isinstance(batch, list):
+            raise SelfDiscoveryError(
+                "open PR list returned non-list at page %d" % page)
+        for item in batch:
+            if not isinstance(item, dict):
+                continue
+            head = item.get("head") or {}
+            if head.get("ref") == branch:
+                base = (item.get("base") or {}).get("ref")
+                if base != expected_base:
+                    num = item.get("number")
+                    if isinstance(num, int):
+                        return num
+        seen_pages += 1
+        if len(batch) < per_page:
+            break
+        page += 1
+        if seen_pages > 1000:
+            raise SelfDiscoveryError("open PR pagination exceeded safety cap")
+    return None
+
+
 def remote_actual_main_sha():
     """Read the GitHub actual remote main SHA (fresh, not stale local)."""
     lines = subprocess.run(["git", "ls-remote", "origin", "main"],
@@ -422,9 +472,10 @@ def select_next_package(issues, registry, dependency_facts, executor_profile=Non
         except Exception:  # noqa: BLE001 -- resolver core already gated state
             owner_state = None
         record = None
+        body = bodies.get(issue_no, "")
+        has_marker = bool(_MS_BLOCK_PATTERN.search(body))
         try:
-            body = bodies.get(issue_no, "")
-            if _MS_BLOCK_PATTERN.search(body):
+            if has_marker:
                 ms = verify_machine_state_authority(body)
                 if getattr(ms, "lifecycle", None):
                     # A lifecycle-bearing carrier is the Developer-domain
@@ -444,8 +495,27 @@ def select_next_package(issues, registry, dependency_facts, executor_profile=Non
                 "issue": issue_no, "reason": "lifecycle-fail-closed",
                 "gate": rl.GATE171, "detail": str(exc)})
             continue
-        except Exception:  # noqa: BLE001 -- unreadable carrier = fresh record
+        except Exception as exc:  # noqa: BLE001 -- B4: marker-present-invalid
+            # #2343 #1: a canonical machine-state marker that is PRESENT but
+            # INVALID must FAIL CLOSED (excluded, never treated as a fresh
+            # record).  A malformed candidate A must NOT silently become
+            # selectable, and MUST NOT block a later valid Ready candidate B
+            # (the loop continues to B).  Marker-ABSENT bodies never reach here
+            # (has_marker is False) and correctly stay record=None (fresh).
+            if has_marker:
+                result.setdefault("excluded", []).append({
+                    "issue": issue_no,
+                    "reason": "machine-state-invalid-fail-closed",
+                    "detail": str(exc)})
+                continue
+            # Marker absent but verify still raised (unexpected): treat as fresh.
             record = None
+            # (the loop continues to B).  Marker-ABSENT bodies fall through to
+            # record=None (fresh) above this branch.
+            result.setdefault("excluded", []).append({
+                "issue": issue_no, "reason": "machine-state-invalid-fail-closed",
+                "detail": str(exc)})
+            continue
         verdict = rl.eligible_for_ready_selection(owner_state, record)
         if not verdict.get("ok"):
             result.setdefault("excluded", []).append({
@@ -918,38 +988,38 @@ def evaluate_execution_mode(has_open_pr, own_active_claim,
 #       + No-op Resume circuit breaker (fail-closed escalation)
 # --------------------------------------------------------------------------- #
 
-# Lifecycle states that, paired with a non-zero ``correction_round`` or an
-# explicit ``convergence_decision`` awaiting a split-work correction, express a
-# Ready/awaiting-resume Owner dispatch intent (outranks review_decision=null).
-_LIFECYCLE_CORRECTION_READY = frozenset({
-    "ready", "awaiting-resume", "review-failed", "claimed", "executing",
-    "verifying", "waiting-review",
-})
+# #2343 B3: only an explicit Owner re-Ready (lifecycle=ready) is a correction
+# intent. In-flight/hold/split/defer states NEVER independently imply intent.
+_LIFECYCLE_CORRECTION_READY = frozenset({"ready"})
 
 
-def parse_correction_intent_from_carrier(ms):
-    """#2343 A/B: read the Owner correction dispatch intent from a machine-state.
+def parse_correction_intent_from_carrier(ms, owner_state=None):
+    """#2343 B2/B3/B4: read the Owner correction dispatch intent from a carrier.
 
-    Returns ``True`` iff the carrier unambiguously expresses a Ready correction
-    that the execution engine MUST honor, OUTRANKING a ``review_decision=null``
-    (same-account COMMENT reviews leave that field null yet must not suppress an
-    explicit Owner dispatch).  A carrier is authoritative when EITHER:
-      * ``lifecycle`` is in the correction-ready set AND ``correction_round >= 1``
-        (the Owner has (re-)published a correction round); OR
-      * ``convergence_decision`` explicitly defers/awaits a correction
-        (``split-work`` / ``defer``) -- the parked Round is waiting for the
-        engine to re-dispatch it.
-    Any malformed / missing carrier returns ``False`` (fail-open-to-waiting is
-    intentionally avoided: absence of an explicit intent is NOT a correction).
+    Returns ``True`` IFF the carrier unambiguously expresses a Ready correction
+    that the engine MUST honor, OUTRANKING a ``review_decision=null``.  The
+    authoritative condition is strict (B2):
+      * Owner package ``state == "ready"`` (the ONLY Owner->Developer dispatch
+        event), AND
+      * carrier ``lifecycle == "ready"`` (an explicit Owner re-Ready, NOT an
+        in-flight/hold/split/defer state -- B3), AND
+      * a valid correction epoch ``correction_round >= 1``, AND
+      * an existing PR/head binding (``active_pr`` + ``head_sha`` present).
+    B4: a MISSING carrier (``ms is None``) is NOT an intent (returns ``False``);
+    a marker-PRESENT but INVALID carrier is a ``SelfDiscoveryError`` raised by the
+    caller (``fetch_machine_state_carrier``) and is never silently treated as a
+    correction.  Absence of an explicit intent is NOT a correction.
     """
     if ms is None:
         return False
+    if owner_state is not None and owner_state != "ready":
+        return False
     lifecycle = getattr(ms, "lifecycle", None)
     correction_round = getattr(ms, "correction_round", None) or 0
-    convergence = getattr(ms, "convergence_decision", None)
-    if lifecycle in _LIFECYCLE_CORRECTION_READY and correction_round >= 1:
-        return True
-    if convergence in ("split-work", "defer"):
+    active_pr = getattr(ms, "active_pr", None)
+    head_sha = getattr(ms, "head_sha", None)
+    if (lifecycle == "ready" and correction_round >= 1
+            and active_pr is not None and head_sha):
         return True
     return False
 
@@ -980,21 +1050,31 @@ def evaluate_noop_resume_breaker(ms, current_head_sha):
 
 
 def fetch_machine_state_carrier(owner, repo, issue_number):
-    """#2343: read the canonical machine-state/v1 carrier for a candidate issue.
+    """#2343 B4: read the canonical machine-state/v1 carrier for a candidate issue.
 
-    Returns the verified ``MachineStateRecord`` or ``None`` when no carrier is
-    present.  Transport / parse failure raises ``SelfDiscoveryError`` (fail-closed
-    -- an unreadable carrier must never be treated as 'no intent')."""
+    Returns the verified ``MachineStateRecord``, or ``None`` when NO canonical
+    carrier marker is present (absence is NOT an intent).  B4 distinguishes:
+      * marker ABSENT  -> ``None`` (no correction intent, not an error);
+      * marker PRESENT but INVALID -> raises ``SelfDiscoveryError`` (fail-closed;
+        an unreadable/invalid carrier must never be silently treated as 'no
+        intent' and must not suppress a correction).
+    Transport failure also raises ``SelfDiscoveryError`` (fail-closed).
+    """
     try:
         body = gh_json("repos/%s/%s/issues/%d" % (owner, repo, int(issue_number))).get("body", "")
     except Exception as exc:
         raise SelfDiscoveryError(
             "machine-state carrier fetch failed for #%d: %s" % (int(issue_number), exc))
+    if CANONICAL_EXECUTION_MARKER not in body:
+        # No canonical carrier marker at all -> absence, not an error (B4).
+        return None
+    # Marker present: must verify or fail-closed (invalid marker is an error, B4).
     try:
         return verify_machine_state_authority(body, expect_work_goal_id=None)
-    except Exception:
-        # No canonical carrier (free-form Markdown only) -> not a correction intent.
-        return None
+    except Exception as exc:
+        raise SelfDiscoveryError(
+            "machine-state carrier present but invalid for #%d: %s"
+            % (int(issue_number), exc))
 
 
 def _persist_noop_resume_count(owner, repo, issue_number):
@@ -1052,6 +1132,59 @@ def _persist_noop_resume_count(owner, repo, issue_number):
     except Exception as exc:
         raise SelfDiscoveryError("noop-resume counter persist failed for #%d: %s"
                                  % (int(issue_number), exc))
+
+
+def _resolve_owner_state(owner, repo, issue_number):
+    """#2343 B2: read the Owner package ``state`` from the canonical execution block.
+
+    Returns the parsed ``state`` string, or ``None`` when it cannot be read.
+    Transport failure raises ``SelfDiscoveryError`` (fail-closed); a body that
+    lacks a canonical execution block yields ``None`` (not 'ready')."""
+    try:
+        body = gh_json("repos/%s/%s/issues/%d" % (owner, repo, int(issue_number))).get("body", "")
+    except Exception as exc:
+        raise SelfDiscoveryError(
+            "owner state fetch failed for #%d: %s" % (int(issue_number), exc))
+    if CANONICAL_EXECUTION_MARKER not in body:
+        return None
+    try:
+        block = ec.parse_execution_block({"body": body}) or {}
+        return block.get("state")
+    except Exception:
+        # Malformed execution block -> cannot assert 'ready' (fail-safe to None).
+        return None
+
+
+def _enforce_ready_admission_before_mutation(owner, repo, issue_number,
+                                              project_number, parent_issue,
+                                              gh_cmd):
+    """#2343 #7/#8: Ready Admission MUST be read-back before any tracked mutation.
+
+    Mechanically collects the GitHub Projects V2 admission facts for the selected
+    Issue (#8: project #2 / V0.0.0.0 / AtomicTask / native parent #1449) and
+    evaluates them (#7).  A STALE or MISSING admission FAILS CLOSED and blocks the
+    mutation (no branch/PR progression).  Transport failure is fail-closed.
+    Returns ``True`` only when admission is present and current.
+    """
+    try:
+        from agent_governance import ready_admission as ra
+        facts = ra.collect_project_admission(
+            owner, repo, issue_number, project_number=project_number,
+            native_parent_issue=parent_issue, gh_cmd=gh_cmd)
+        result = ra.evaluate_ready_admission(
+            issue_number, facts,
+            expected_project_id=str(project_number) if project_number else None,
+            expected_native_parent=str(parent_issue) if parent_issue else None,
+            gh_cmd=gh_cmd)
+    except Exception as exc:
+        raise SelfDiscoveryError(
+            "ready admission read-back failed for #%d: %s"
+            % (int(issue_number), exc))
+    if not getattr(result, "admitted", False):
+        raise SelfDiscoveryError(
+            "ready admission NOT admitted for #%d (stale/missing); block mutation"
+            % int(issue_number))
+    return True
 
 
 def fetch_pr_reviews(owner, repo, pr_number, per_page=100):
@@ -1132,6 +1265,17 @@ def _candidate_execution_mode(owner, repo, cand, current_agent_id, actual_main,
     canonical_branch = derive_canonical_branch(cand["issue"], cand["package_id"], route)
     open_prs = fetch_open_prs_for_branch(owner, repo, canonical_branch)
     has_open_pr = bool(open_prs)
+    # #2343 B6: branch-first discovery; a wrong-base existing PR must surface as
+    # dispatch-inconsistent, never invisible/no-PR.  If no base-correct PR was
+    # found but a wrong-base PR for the same canonical branch exists, report it.
+    wrong_base_pr = None
+    if not has_open_pr:
+        try:
+            wrong_base_pr = _detect_wrong_base_pr(owner, repo, canonical_branch)
+        except SelfDiscoveryError:
+            raise
+        if wrong_base_pr is not None:
+            return "dispatch-inconsistent"
     if not has_open_pr:
         return "normal"
     # Open PR exists: evaluate the canonical correction authority bound to the
@@ -1154,9 +1298,14 @@ def _candidate_execution_mode(owner, repo, cand, current_agent_id, actual_main,
     # #2343 A/B: the Owner machine-state lifecycle carrier is an AUTHORITATIVE
     # dispatch intent that outranks review_decision=null (same-account COMMENT
     # reviews leave that field null yet must not suppress an explicit Owner
-    # correction).  Read it fail-closed; absence is NOT treated as intent.
+    # correction).  B2: intent is strict -- only when the Owner package
+    # state==ready AND the carrier lifecycle==ready AND a valid correction epoch
+    # AND an existing PR/head binding agree.  Read fail-closed; absence of a
+    # marker is NOT treated as intent (B4).
+    owner_state = _resolve_owner_state(owner, repo, cand["issue"])
     carrier = fetch_machine_state_carrier(owner, repo, cand["issue"])
-    has_lifecycle_correction_ready = parse_correction_intent_from_carrier(carrier)
+    has_lifecycle_correction_ready = parse_correction_intent_from_carrier(
+        carrier, owner_state=owner_state)
     mode = evaluate_execution_mode(
         has_open_pr=has_open_pr,
         own_active_claim=True,
@@ -1769,6 +1918,13 @@ def main(argv=None):
     parser.add_argument("--profile", default=None)
     parser.add_argument("--no-claim", action="store_true",
                         help="Stop after resolution (dry-run; no claim/worktree)")
+    parser.add_argument("--admission-project", type=int, default=None,
+                        help="#2343 #7/#8: require a Ready Admission read-back "
+                             "against this GitHub Projects V2 project number before "
+                             "any tracked mutation; stale/missing admission blocks.")
+    parser.add_argument("--admission-parent", type=int, default=None,
+                        help="#2343 #8: native parent issue number asserted by the "
+                             "Ready Admission read-back (e.g. 1449).")
     args = parser.parse_args(argv)
 
     mode = detect_mode(args.request, has_issue_pointer=args.issue_pointer)
@@ -1944,6 +2100,24 @@ def main(argv=None):
     nxt = selected
     print("selected execution package: #%d %s (mode=%s)"
           % (nxt["issue"], nxt["package_id"], claim_mode))
+
+    # --- #2343 #7/#8: Ready Admission gate BEFORE any tracked mutation ---
+    # When the Owner requires an admission read-back, mechanically verify the
+    # Project #2 / V0.0.0.0 / AtomicTask / native parent #1449 admission here;
+    # a stale/missing admission FAILS CLOSED and blocks all branch/PR progression.
+    if args.admission_project is not None:
+        try:
+            _enforce_ready_admission_before_mutation(
+                args.owner, args.repo, nxt["issue"], args.admission_project,
+                args.admission_parent, _gh_cmd_for_admission)
+        except SelfDiscoveryError as exc:
+            print("FAIL-CLOSED: ready admission gate for #%d (%s); no mutation"
+                  % (nxt["issue"], exc))
+            print(json.dumps({"clean_exit": False,
+                              "execution_mode": claim_mode,
+                              "admission_gate": "blocked", "occupancy": occupancy},
+                             ensure_ascii=False, indent=2))
+            return 1
 
     # --- #2299 Execution bridge: claim winner -> machine-state/v1 + Runtime Gate ---
     # F1: wired into the real CLI path (not helper-only). F2: authority from the

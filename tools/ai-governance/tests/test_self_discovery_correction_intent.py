@@ -51,32 +51,53 @@ def make_cand(issue=2343, package_id="TD19-WBS08-02A", route="governance.agent-a
 
 
 class ParseCorrectionIntentTests(unittest.TestCase):
-    """A/B: carrier intent parsing (#2343 acceptance 1, 3)."""
+    """#2343 B2/B3/B4: strict carrier intent parsing."""
 
-    def test_ready_lifecycle_with_round_is_intent(self):
-        ms = make_ms(lifecycle="ready", correction_round=2)
-        self.assertTrue(sd.parse_correction_intent_from_carrier(ms))
+    def test_owner_not_ready_blocks_intent(self):
+        # B2: Owner package state must be 'ready'; a non-ready Owner state is NOT
+        # a correction intent even with a carrier lifecycle=ready + round.
+        ms = make_ms(lifecycle="ready", correction_round=2, active_pr=1,
+                     head_sha="h1")
+        self.assertFalse(sd.parse_correction_intent_from_carrier(
+            ms, owner_state="defined"))
 
-    def test_split_work_convergence_is_intent(self):
+    def test_ready_lifecycle_with_round_and_binding_is_intent(self):
+        # B2: state=ready + lifecycle=ready + correction_round>=1 + PR/head binding.
+        ms = make_ms(lifecycle="ready", correction_round=2, active_pr=1,
+                     head_sha="h1")
+        self.assertTrue(sd.parse_correction_intent_from_carrier(
+            ms, owner_state="ready"))
+
+    def test_split_work_is_not_intent(self):
+        # B3: split-work / defer NEVER independently imply a correction intent.
         ms = make_ms(lifecycle="review-failed", correction_round=1,
                      convergence_decision="split-work")
-        self.assertTrue(sd.parse_correction_intent_from_carrier(ms))
+        self.assertFalse(sd.parse_correction_intent_from_carrier(
+            ms, owner_state="ready"))
 
-    def test_defer_convergence_is_intent(self):
+    def test_defer_is_not_intent(self):
         ms = make_ms(convergence_decision="defer")
-        self.assertTrue(sd.parse_correction_intent_from_carrier(ms))
+        self.assertFalse(sd.parse_correction_intent_from_carrier(
+            ms, owner_state="ready"))
 
     def test_no_carrier_is_no_intent(self):
-        self.assertFalse(sd.parse_correction_intent_from_carrier(None))
+        self.assertFalse(sd.parse_correction_intent_from_carrier(None,
+                                                                 owner_state="ready"))
 
-    def test_ready_without_round_is_no_intent(self):
+    def test_ready_lifecycle_without_round_is_no_intent(self):
         # lifecycle=ready but correction_round=0 -> not an explicit correction.
-        ms = make_ms(lifecycle="ready", correction_round=0)
-        self.assertFalse(sd.parse_correction_intent_from_carrier(ms))
+        ms = make_ms(lifecycle="ready", correction_round=0, active_pr=1,
+                     head_sha="h1")
+        self.assertFalse(sd.parse_correction_intent_from_carrier(
+            ms, owner_state="ready"))
 
-    def test_defined_lifecycle_no_round_no_intent(self):
-        ms = make_ms(lifecycle="defined", correction_round=0)
-        self.assertFalse(sd.parse_correction_intent_from_carrier(ms))
+    def test_ready_without_pr_binding_is_no_intent(self):
+        # B2: requires an existing PR/head binding; lifecycle=ready+round but no
+        # active_pr/head_sha is not a complete correction intent.
+        ms = make_ms(lifecycle="ready", correction_round=2, active_pr=None,
+                     head_sha=None)
+        self.assertFalse(sd.parse_correction_intent_from_carrier(
+            ms, owner_state="ready"))
 
 
 class EvaluateExecutionModeTests(unittest.TestCase):
@@ -149,12 +170,14 @@ class CandidateExecutionModeTests(unittest.TestCase):
             p.stop()
 
     def test_carrier_intent_resumes_not_waits(self):
-        # Owner carrier says split-work + correction_round -> correction-resume,
-        # even though PR is open and no PR review authority exists.
-        carrier = make_ms(lifecycle="review-failed", correction_round=2,
-                          convergence_decision="split-work")
+        # B2: Owner state=ready + carrier lifecycle=ready + correction_round>=1 +
+        # PR/head binding -> correction-resume, even though PR is open and no PR
+        # review authority exists (outranks review_decision=null).
+        carrier = make_ms(lifecycle="ready", correction_round=2,
+                          active_pr=1, head_sha="PARKED")
         with mock.patch.object(sd, "fetch_machine_state_carrier",
-                               return_value=carrier):
+                               return_value=carrier), \
+             mock.patch.object(sd, "_resolve_owner_state", return_value="ready"):
             mode = sd._candidate_execution_mode(
                 "o", "r", make_cand(), current_agent_id="a1",
                 actual_main="main", registry={})
@@ -208,6 +231,92 @@ class PersistNoopResumeCountTests(unittest.TestCase):
         with mock.patch.object(sd, "gh_json", side_effect=RuntimeError("boom")):
             with self.assertRaises(sd.SelfDiscoveryError):
                 sd._persist_noop_resume_count("o", "r", 2343)
+
+
+class CarrierMarkerDistinctionTests(unittest.TestCase):
+    """B4: marker-ABSENT (None, no intent) vs marker-PRESENT-invalid (fail-closed)."""
+
+    def test_marker_absent_returns_none(self):
+        # No canonical marker in the body -> absence, NOT an error.
+        with mock.patch.object(sd, "gh_json",
+                               return_value={"body": "free-form text only"}):
+            self.assertIsNone(sd.fetch_machine_state_carrier("o", "r", 2343))
+
+    def test_marker_present_invalid_fails_closed(self):
+        # Marker present but the carrier fails verification -> SelfDiscoveryError.
+        body = sd.CANONICAL_EXECUTION_MARKER + "\n```json\n{bad json\n```\n"
+        with mock.patch.object(sd, "gh_json", return_value={"body": body}):
+            with self.assertRaises(sd.SelfDiscoveryError):
+                sd.fetch_machine_state_carrier("o", "r", 2343)
+
+    def test_valid_marker_returns_record(self):
+        rec = make_ms()
+        with mock.patch.object(sd, "gh_json",
+                               return_value={"body": _carrier_body(rec)}), \
+             mock.patch.object(sd, "verify_machine_state_authority",
+                               return_value=rec):
+            self.assertIs(sd.fetch_machine_state_carrier("o", "r", 2343), rec)
+
+
+class WrongBasePrTests(unittest.TestCase):
+    """B6: branch-first discovery; wrong-base existing PR -> dispatch-inconsistent."""
+
+    def test_wrong_base_pr_detected(self):
+        # An open PR whose head ref == canonical_branch but base != main.
+        pulls = [{"number": 9, "head": {"ref": "chore/x"},
+                  "base": {"ref": "feature/y"}}]
+        with mock.patch.object(sd, "gh_json", return_value=pulls):
+            self.assertEqual(sd._detect_wrong_base_pr("o", "r", "chore/x"), 9)
+
+    def test_no_wrong_base_when_base_correct(self):
+        pulls = [{"number": 9, "head": {"ref": "chore/x"},
+                  "base": {"ref": "main"}}]
+        with mock.patch.object(sd, "gh_json", return_value=pulls):
+            self.assertIsNone(sd._detect_wrong_base_pr("o", "r", "chore/x"))
+
+    def test_candidate_mode_dispatch_inconsistent_on_wrong_base(self):
+        # No base-correct PR for the branch, but a wrong-base PR exists.
+        cand = make_cand()
+        with mock.patch.object(sd, "fetch_open_prs_for_branch",
+                               return_value=[]), \
+             mock.patch.object(sd, "fetch_pr_reviews", return_value=[]), \
+             mock.patch.object(sd, "fetch_issue_comments", return_value=[]), \
+             mock.patch.object(sd, "_detect_wrong_base_pr", return_value=9):
+            mode = sd._candidate_execution_mode(
+                "o", "r", cand, current_agent_id="a1",
+                actual_main="main", registry={})
+        self.assertEqual(mode, "dispatch-inconsistent")
+
+
+class SelectNextPackageFailOpenIsolationTests(unittest.TestCase):
+    """#1: malformed candidate A must NOT block a later valid Ready candidate B."""
+
+    def test_invalid_marker_excluded_not_crash(self):
+        # A body with an INVALID canonical marker -> excluded (fail-closed), and
+        # the resolver must still return a valid later candidate, not crash.
+        valid_body = (sd.CANONICAL_EXECUTION_MARKER + "\n```json\n"
+                      + json.dumps({"huayan_execution": {
+                          "state": "ready", "route": "governance.agent-assets",
+                          "max_rounds": 2}}) + "\n```\n")
+        issues = [
+            {"number": 111, "body": sd.CANONICAL_EXECUTION_MARKER
+             + "\n```json\n{bad\n```\n", "state": "open"},
+            {"number": 222, "body": valid_body, "state": "open"},
+        ]
+        registry = {}
+        deps = {}
+        with mock.patch.object(sd.ec, "resolve",
+                               return_value={"candidates": [
+                                   {"issue": 111, "package_id": "P111",
+                                    "route": "governance.agent-assets"},
+                                   {"issue": 222, "package_id": "P222",
+                                    "route": "governance.agent-assets"},
+                               ]}):
+            cand, result = sd.select_next_package(issues, registry, deps)
+        # Candidate 111 is fail-closed excluded; 222 (fresh ready) remains selectable.
+        excluded = [e["issue"] for e in result.get("excluded", [])]
+        self.assertIn(111, excluded)
+        self.assertEqual(cand["issue"], 222)
 
 
 def _carrier_body(rec):
