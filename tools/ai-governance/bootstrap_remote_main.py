@@ -203,12 +203,15 @@ def _probe_ready(control_root: Path, profile: str | None) -> tuple[bool, str]:
 
 
 def _consume_one_actuator(control_root: Path, actuator: dict[str, Any]) -> None:
+    # #2446 Round-2 blocker 2: the Owner Ready cutover MUST produce exactly one
+    # v2 Control before Developer resolution, so a legacy-only Ready can never
+    # deadlock at MIGRATION_REQUIRED.  The actuator now runs prepare_ready_v3
+    # (v2 migration) instead of the legacy prepare_ready_v2.py.
     cmd = [
         sys.executable,
-        str(control_root / "tools/ai-governance/prepare_ready_v2.py"),
+        str(control_root / "tools/ai-governance/agent_governance/prepare_ready_v3.py"),
         "--issue", str(actuator["issue"]),
         "--project-number", str(actuator["project_number"]),
-        "--project-owner", OWNER,
         "--repo", REPO,
         "--json",
     ]

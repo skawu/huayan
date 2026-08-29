@@ -196,7 +196,16 @@ def prepare_ready_v3(transport: ReadyTransport, issue: int,
         return MigrationReceipt(ok=False, code=TRANSPORT, issue=issue,
                                 reason="live read failed: %s" % exc)
     ctrl = WC.classify_control(body)
+    # #2446 Round-2 blocker 7: DUAL_AUTHORITY must be checked BEFORE any
+    # ALREADY_MIGRATED success.  A valid v2 Control coexisting with an
+    # executable legacy block is v1+v2 parallel authority -- NEVER a successful
+    # (or idempotent) migration.
     if ctrl.state == "VALID":
+        if WC.has_dual_authority(body, ctrl):
+            return MigrationReceipt(ok=False, code=DUAL_AUTHORITY, issue=issue,
+                                    reason="valid v2 Control coexists with "
+                                           "executable legacy Authority "
+                                           "(v1+v2 dual); BLOCK, not migrated")
         return MigrationReceipt(ok=True, code=ALREADY_MIGRATED, issue=issue,
                                 dispatch_id=ctrl.payload.get("dispatch_id"),
                                 control_fingerprint=ctrl.fingerprint,
@@ -231,6 +240,20 @@ def prepare_ready_v3(transport: ReadyTransport, issue: int,
     desired_body = demote_legacy_execution(body)
     desired_body = WC.upsert_for_update(desired_body, desired)
 
+    # 5b. #2446 Round-2 blocker 9: pre-write live-drift guard.  A stale Owner
+    # snapshot must never overwrite a concurrent body change, so re-read and
+    # compare before the single PATCH.
+    try:
+        fresh = transport.read_issue(issue)
+    except Exception as exc:  # noqa: BLE001
+        return MigrationReceipt(ok=False, code=TRANSPORT, issue=issue,
+                                reason="pre-write reread failed: %s" % exc)
+    if fresh != body:
+        return MigrationReceipt(ok=False, code=TRANSPORT, issue=issue,
+                                reason="live body changed between read and "
+                                       "write (concurrent edit); zero write")
+    body = fresh
+
     # 6. PATCH once.
     try:
         transport.write_issue(issue, desired_body)
@@ -261,3 +284,96 @@ def prepare_ready_v3(transport: ReadyTransport, issue: int,
                             control_fingerprint=post.fingerprint, rewritten=True,
                             reason="v2 Control migrated and exact read-back "
                                    "verified; legacy executable demoted")
+
+
+# --------------------------------------------------------------------------- #
+# #2446 Round-2 blocker 2: Owner Ready cutover entry (CLI)
+# --------------------------------------------------------------------------- #
+# The standard remote-main Owner actuator must produce/migrate exactly one v2
+# Control BEFORE Developer resolution, so a legacy-only Ready can never
+# deadlock at MIGRATION_REQUIRED.  This CLI is the v2 replacement for the
+# legacy prepare_ready_v2.py actuator: it collects live Admission (tuple-correct
+# gh_cmd), runs the v2 migration, and emits READY0 with the new dispatch_id.
+
+
+def _gh_tuple_call(cmd) -> Tuple[int, str, str]:
+    import subprocess
+    proc = subprocess.run(list(cmd), capture_output=True, text=True,
+                          encoding="utf-8", errors="replace")
+    return proc.returncode, proc.stdout, proc.stderr
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    import argparse
+    import json
+    import subprocess
+
+    parser = argparse.ArgumentParser(
+        prog="prepare_ready_v3",
+        description="Owner v2 Ready migration (produces exactly one v2 Control)")
+    parser.add_argument("--issue", type=int, required=True)
+    parser.add_argument("--repo", default="skawu/huayan")
+    parser.add_argument("--project-number", type=int, default=2)
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args(argv)
+
+    def _read_issue(i: int) -> str:
+        raw = subprocess.run(
+            ["gh", "api", f"repos/{args.repo}/issues/{int(i)}"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if raw.returncode != 0:
+            raise ReadyMigrationError(
+                "live issue read failed: %s" % (raw.stderr or raw.stdout))
+        data = json.loads(raw.stdout or "{}")
+        return str(data.get("body") or "")
+
+    def _write_issue(i: int, body: str) -> dict:
+        raw = subprocess.run(
+            ["gh", "api", f"repos/{args.repo}/issues/{int(i)}",
+             "-X", "PATCH", "-f", f"body={body}"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if raw.returncode != 0:
+            raise ReadyMigrationError(
+                "migration PATCH failed: %s" % (raw.stderr or raw.stdout))
+        return {"ok": True}
+
+    transport = ReadyTransport(read_issue=_read_issue, write_issue=_write_issue)
+
+    # Live Admission PASS first (blocker 1 tuple contract; a failed/unreadable
+    # Admission is NOT a PASS and must never migrate).
+    try:
+        body = _read_issue(args.issue)
+        from agent_governance.ready_admission import (
+            collect_project_admission, evaluate_ready_admission,
+            parse_expected_from_issue,
+        )
+        expected = parse_expected_from_issue({"number": args.issue, "body": body})
+        facts = collect_project_admission(
+            args.issue, args.project_number,
+            parent_issue=expected.parent_wbs_number,
+            repo=args.repo, gh_cmd=_gh_tuple_call)
+        admission = evaluate_ready_admission(facts, expected)
+        admission_pass = bool(admission.get("ok"))
+    except Exception as exc:  # noqa: BLE001 -- Admission failure is NOT a PASS
+        admission_pass = False
+
+    result = prepare_ready_v3(transport, args.issue, admission_pass)
+    out = {
+        "ok": result.ok,
+        "code": "READY0" if result.ok else result.code,
+        "issue": args.issue,
+        "dispatch_id": result.dispatch_id,
+        "control_fingerprint": result.control_fingerprint,
+        "reason": result.reason,
+        "rewritten": result.rewritten,
+    }
+    print(json.dumps(out, ensure_ascii=False, indent=2) if args.json
+          else ("PASS [READY0] Issue #%d v2 Control dispatch_id=%s"
+                % (args.issue, result.dispatch_id) if result.ok
+                else "BLOCK [%s] %s" % (result.code, result.reason)))
+    return 0 if result.ok else 1
+
+
+if __name__ == "__main__":
+    import sys as _sys
+    _sys.exit(main())

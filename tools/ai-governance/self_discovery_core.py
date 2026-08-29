@@ -374,6 +374,111 @@ def fetch_open_prs_for_branch(owner, repo, branch, per_page=100):
     return prs
 
 
+def fetch_open_prs_for_branch_full(owner, repo, branch, per_page=100):
+    """Fetch COMPLETE open PRs whose HEAD points at ``branch``, ANY base (#2446
+    Round-2 blocker 3).
+
+    Unlike :func:`fetch_open_prs_for_branch` (which appends ``&base=main`` and
+    therefore PRE-FILTERS base, hiding wrong-base PRs), this inventory is
+    branch-first and returns each PR's REAL ``base``.  A wrong-base PR is then
+    visible to the v2 resolver and BLOCKed (PR_BINDING); an unreadable list
+    raises ``SelfDiscoveryError`` (never 'no open PR').
+    """
+    prs = []
+    page = 1
+    seen_pages = 0
+    while True:
+        try:
+            batch = gh_json("repos/%s/%s/pulls?state=open&per_page=%d&page=%d"
+                            % (owner, repo, per_page, page))
+        except Exception as exc:
+            raise SelfDiscoveryError(
+                "open PR (full inventory) fetch failed at page %d: %s"
+                % (page, exc))
+        if not isinstance(batch, list):
+            raise SelfDiscoveryError(
+                "open PR (full inventory) returned non-list at page %d" % page)
+        for item in batch:
+            if not isinstance(item, dict):
+                continue
+            head = item.get("head") or {}
+            if head.get("ref") != branch:
+                continue
+            num = item.get("number")
+            if isinstance(num, int):
+                head_sha = head.get("sha")
+                if not head_sha or not cc.SHA_RE.match(str(head_sha)):
+                    raise SelfDiscoveryError(
+                        "open PR #%d for branch %r has no valid head.sha; "
+                        "cannot evaluate PR binding" % (num, branch))
+                base = item.get("base", {}).get("ref")
+                prs.append({"number": num, "head_sha": head_sha, "base": base})
+        seen_pages += 1
+        if len(batch) < per_page:
+            break
+        page += 1
+        if seen_pages > 1000:
+            raise SelfDiscoveryError(
+                "open PR (full inventory) pagination exceeded safety cap")
+    return prs
+
+
+def _gh_tuple_call(cmd):
+    """Run a gh subprocess and return ``(rc, stdout, stderr)`` (Admission tuple).
+
+    #2446 Round-2 blocker 1: ``collect_project_admission`` requires gh_cmd ->
+    ``(rc, stdout, stderr)``.  Uses explicit UTF-8 (never locale-dependent
+    decode), so Chinese issue bodies cannot crash the reader thread.
+    """
+    proc = subprocess.run(list(cmd), capture_output=True, text=True,
+                          encoding="utf-8", errors="replace")
+    return proc.returncode, proc.stdout, proc.stderr
+
+
+def _collect_head_ancestors(owner, repo, branch, depth=100):
+    """Collect REAL remote head ancestry for the canonical branch (#2446
+    Round-2 blocker 5).
+
+    Builds ``{sha: [parent_sha, ...]}`` from the remote branch commit history so
+    resume/reclaim can prove a live head is an equal-or-descendant of the Claim
+    start_sha (HEAD_PROVENANCE).  Any transport failure raises
+    ``SelfDiscoveryError`` -- provenance must never silently default to empty
+    (that would force-reject valid descendants or, worse, accept an unrelated
+    head).
+    """
+    ancestry = {}
+    page = 1
+    seen = 0
+    while seen < depth:
+        try:
+            batch = gh_json("repos/%s/%s/commits?sha=%s&per_page=%d&page=%d"
+                            % (owner, repo, branch, 100, page))
+        except Exception as exc:
+            raise SelfDiscoveryError(
+                "head ancestry collection failed at page %d: %s" % (page, exc))
+        if not isinstance(batch, list) or not batch:
+            break
+        advanced = False
+        for commit in batch:
+            if not isinstance(commit, dict):
+                continue
+            sha = commit.get("sha")
+            parents = []
+            for p in (commit.get("parents") or []):
+                if isinstance(p, dict) and isinstance(p.get("sha"), str):
+                    parents.append(p["sha"])
+            if sha:
+                ancestry[sha] = parents
+                seen += 1
+                advanced = True
+        if len(batch) < 100 or seen >= depth:
+            break
+        page += 1
+        if not advanced:
+            break
+    return ancestry
+
+
 def remote_actual_main_sha():
     """Read the GitHub actual remote main SHA (fresh, not stale local)."""
     lines = subprocess.run(["git", "ls-remote", "origin", "main"],
@@ -1985,6 +2090,11 @@ def _v2_resolver_gate(owner, repo, issue, package_id, canonical_branch,
     legacy_present = bool(re.search(
         r"<!--\s*huayan-execution:v1\s*-->", body or ""))
     # Admission (live read-back, exactly-once canonical Project check).
+    # Blocker 1 (#2446 Round-2 review): `collect_project_admission` requires
+    # gh_cmd -> (rc, stdout, stderr) tuple.  The previous lambda returned only
+    # returncode, so EVERY task fell into the exception handler and was treated
+    # as admission_pass=False (a permanent fail-open to SKIP/BLOCK).  Now the
+    # tuple contract is satisfied.
     admission_pass = None
     try:
         from agent_governance.ready_admission import (
@@ -1995,20 +2105,22 @@ def _v2_resolver_gate(owner, repo, issue, package_id, canonical_branch,
         facts = collect_project_admission(
             issue, 2, parent_issue=expected.parent_wbs_number,
             repo="%s/%s" % (owner, repo),
-            gh_cmd=lambda cmd: subprocess.run(
-                list(cmd), capture_output=True, text=True, encoding="utf-8",
-                errors="replace").returncode)
+            gh_cmd=lambda cmd: _gh_tuple_call(list(cmd)))
         admission = evaluate_ready_admission(facts, expected)
         admission_pass = bool(admission.get("ok"))
     except Exception:  # noqa: BLE001 -- any admission failure is NOT a PASS
         admission_pass = False
     # Claim v2 + Result v2 from live issue comments.
+    # Blocker 4 (#2446 Round-2): unreadable live facts must BLOCK, never become
+    # empty `no Claim`/`no Result` collections that could silently EXECUTE.
     claims = []
     results = []
     try:
         comments = fetch_issue_comments(owner, repo, issue)
-    except SelfDiscoveryError:
-        comments = []
+    except Exception as exc:  # noqa: BLE001 -- ANY unreadable fact BLOCKs
+        raise SelfDiscoveryError(
+            "V2 gate: unreadable Issue comments (%s); fail-closed -- refusing "
+            "to treat unknown comments as 'no Claim/no Result'" % exc)
     for c in comments:
         cbody = c.get("body") or ""
         c2 = cv2.parse_claim_comment(cbody)
@@ -2017,19 +2129,33 @@ def _v2_resolver_gate(owner, repo, issue, package_id, canonical_branch,
         r2 = rv2.parse_result_comment(cbody)
         if r2 is not None:
             results.append(r2)
-    # Branch-first PR inventory.  The existing fetch filters base=main; the v2
-    # resolver additionally enforces duplicate/unreadable/head rules on these.
+    # Branch-first PR inventory WITHOUT prefiltering base (#2446 Round-2
+    # blocker 3): the legacy fetch filters base=main and normalizes base, so a
+    # wrong-base PR would be invisible.  Collect ANY-base PRs, keep their real
+    # base, and let the resolver reject wrong-base/duplicates.
     open_prs = []
     branch_exists = False
     try:
         branches = fetch_branch_list(owner, repo)
         branch_exists = canonical_branch in branches
-        raw_prs = fetch_open_prs_for_branch(owner, repo, canonical_branch)
-        # Normalize to {number, head_sha, base} (existing helper implies base=main).
+        raw_prs = fetch_open_prs_for_branch_full(owner, repo, canonical_branch)
         open_prs = [{"number": p["number"], "head_sha": p["head_sha"],
-                     "base": "main"} for p in raw_prs]
-    except SelfDiscoveryError:
-        pass
+                     "base": p.get("base")} for p in raw_prs]
+    except Exception as exc:  # noqa: BLE001 -- ANY unreadable fact BLOCKs
+        # Blocker 4: unreadable branch/PR facts BLOCK (never 'no PR').
+        raise SelfDiscoveryError(
+            "V2 gate: unreadable branch/PR facts (%s); fail-closed -- refusing "
+            "to treat unknown PR inventory as 'no open PR'" % exc)
+    # Blocker 6 (#2446 Round-2): production must provide now_iso so expired
+    # claims become reclaimable (not stuck 'free').  now is the local UTC
+    # wall-clock at collection time (ISO-8601 UTC); the resolver compares it
+    # against Claim lease_until.
+    from datetime import datetime, timezone
+    now_iso = datetime.now(timezone.utc).isoformat()
+    # Blocker 5 (#2446 Round-2): collect REAL head ancestry / equivalent live
+    # Git proof for resume/reclaim.  Build the ancestry map from the remote
+    # canonical branch log so a normal descendant head passes HEAD_PROVENANCE.
+    head_ancestors = _collect_head_ancestors(owner, repo, canonical_branch)
     facts_obj = LiveFacts(
         issue_open=True,
         control=control,
@@ -2043,6 +2169,8 @@ def _v2_resolver_gate(owner, repo, issue, package_id, canonical_branch,
         results=results,
         agent_id=agent_id,
         live_head=(open_prs[0].get("head_sha") if open_prs else None),
+        head_ancestors=head_ancestors,
+        now_iso=now_iso,
     )
     resolution = resolve_v2(facts_obj)
     return {

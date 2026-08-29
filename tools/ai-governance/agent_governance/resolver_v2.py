@@ -260,12 +260,19 @@ def resolve_v2(facts: LiveFacts) -> Resolution:
             return _exec("fresh" if claim_occ == "free" else "resume",
                          "no open PR; claim=%s" % claim_occ, trace)
         # one PR + no current terminal result + claim own/reclaimable.
-        if claim_occ in ("own", "free"):
+        # #2446 Round-2 blocker 6: resume on an EXISTING PR requires a
+        # live/expired own claim (own/reclaimable), NEVER claim_occ=free.  A
+        # 'free' occupancy with an open PR is an unexpected PR binding (the
+        # open PR implies a prior dispatch started the work); BLOCK, don't
+        # silently resume.
+        if claim_occ in ("own", "reclaimable"):
             return _exec("resume",
                          "open PR with no terminal result; claim=%s"
                          % claim_occ, trace)
         return _block(PR_BINDING,
-                      "unexpected PR binding for fresh mode", trace)
+                      "unexpected PR binding for fresh mode (claim=%s; an "
+                      "existing PR requires own/reclaimable, not free)"
+                      % claim_occ, trace)
 
     if mode == "correction":
         trace.append("6:correction")

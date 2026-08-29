@@ -50,7 +50,7 @@ class OwnerTransport:
 @dataclass
 class OwnerUpdateRequest:
     issue: int
-    expected_revision: Optional[int]
+    expected_revision: int   # #2446 Round-2 blocker 8: MANDATORY optimistic-lock
     expected_state: Optional[str] = None
     expected_dispatch_id: Optional[str] = None
     desired_payload: Optional[Dict[str, Any]] = None      # full new Control
@@ -100,7 +100,12 @@ def apply_owner_control_update(transport: OwnerTransport,
     update_id = uuid.uuid4().hex
     pre = OwnerUpdateReceipt(ok=False, code="", reason="", update_id=update_id)
 
-    # 0. request completeness.
+    # 0. request completeness.  #2446 Round-2 blocker 8: a mutating Owner CAS
+    # REQUIRES the expected revision optimistic-lock token.  None is rejected
+    # even if a caller smuggles it (defense in depth beyond the dataclass).
+    if req.expected_revision is None:
+        return _fail(req, pre, PRECONDITION_INCOMPLETE,
+                     "expected_revision is MANDATORY for a mutating Owner CAS")
     if req.desired_payload is None and req.desired_delta is None:
         return _fail(req, pre, PRECONDITION_INCOMPLETE,
                      "no desired payload or delta supplied")
