@@ -1,0 +1,301 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Remote-main bootstrap for Huayan Developer Self-discovery.
+
+The current checkout is workspace state, never control-plane authority.
+This launcher always executes Ready resolution from the actual remote main
+inside a disposable external worktree. It also consumes an explicitly
+Owner-authorized admission actuator when the Ready queue is empty.
+
+This file is intentionally tiny and stable. Product/task workspaces may be on
+old task branches; governance/control-plane code is loaded from remote main.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+ACTUATOR_MARKER = "<!-- huayan-owner-admission-actuator:v1 -->"
+CONTROL_ISSUE = 2274
+REPO = "skawu/huayan"
+OWNER = "skawu"
+_PRIORITY = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
+
+
+class BootstrapError(RuntimeError):
+    pass
+
+
+def _run(cmd: list[str], *, cwd: Path, capture: bool = True,
+         check: bool = True) -> subprocess.CompletedProcess:
+    try:
+        proc = subprocess.run(
+            cmd, cwd=str(cwd), capture_output=capture, text=True,
+            encoding="utf-8", errors="replace")
+    except OSError as exc:
+        raise BootstrapError(f"cannot execute {cmd[0]!r}: {exc}") from exc
+    if check and proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout or "").strip()
+        raise BootstrapError(
+            f"command failed rc={proc.returncode}: {' '.join(cmd)}"
+            + (f" :: {detail}" if detail else ""))
+    return proc
+
+
+def repo_root() -> Path:
+    proc = _run(["git", "rev-parse", "--show-toplevel"], cwd=Path.cwd())
+    root = Path(proc.stdout.strip()).resolve()
+    if not root.exists():
+        raise BootstrapError("repository root is not readable")
+    return root
+
+
+def remote_main_sha(root: Path) -> str:
+    proc = _run(["git", "ls-remote", "origin", "refs/heads/main"], cwd=root)
+    parts = proc.stdout.strip().split()
+    sha = parts[0].lower() if parts else ""
+    if not SHA_RE.fullmatch(sha):
+        raise BootstrapError("cannot resolve actual origin/main SHA")
+    return sha
+
+
+def fetch_remote_main(root: Path, sha: str) -> None:
+    _run(["git", "fetch", "--prune", "origin", "main"], cwd=root, capture=False)
+    probe = _run(["git", "cat-file", "-e", f"{sha}^{{commit}}"], cwd=root,
+                 check=False)
+    if probe.returncode != 0:
+        raise BootstrapError(
+            f"fetched origin/main does not contain expected commit {sha}")
+    reread = remote_main_sha(root)
+    if reread != sha:
+        raise BootstrapError(
+            f"origin/main moved during bootstrap: expected {sha}, live {reread}")
+
+
+def _gh_json(root: Path, endpoint: str) -> Any:
+    proc = _run(["gh", "api", endpoint], cwd=root)
+    try:
+        return json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        raise BootstrapError(
+            f"GitHub response is not valid JSON for {endpoint}: {exc}") from exc
+
+
+def _paged_issue_comments(root: Path, issue: int) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    page = 1
+    while True:
+        batch = _gh_json(
+            root, f"repos/{REPO}/issues/{issue}/comments?per_page=100&page={page}")
+        if not isinstance(batch, list):
+            raise BootstrapError("Owner actuator comment snapshot is not a list")
+        out.extend(x for x in batch if isinstance(x, dict))
+        if len(batch) < 100:
+            break
+        page += 1
+        if page > 1000:
+            raise BootstrapError("Owner actuator pagination exceeded safety cap")
+    return out
+
+
+def _extract_json_after_marker(body: str, marker: str) -> dict[str, Any] | None:
+    if marker not in body:
+        return None
+    if body.count(marker) != 1:
+        raise BootstrapError("duplicate Owner admission actuator marker")
+    tail = body.split(marker, 1)[1]
+    match = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", tail, re.DOTALL)
+    if not match:
+        raise BootstrapError("Owner admission actuator JSON block missing")
+    try:
+        payload = json.loads(match.group(1))
+    except json.JSONDecodeError as exc:
+        raise BootstrapError(f"Owner admission actuator JSON invalid: {exc}") from exc
+    if not isinstance(payload, dict):
+        raise BootstrapError("Owner admission actuator must be an object")
+    return payload
+
+
+def _validate_actuator(payload: dict[str, Any]) -> dict[str, Any]:
+    required = {
+        "schema_version", "kind", "state", "action", "issue",
+        "work_goal_id", "priority", "queue_order", "project_number",
+    }
+    missing = sorted(required - set(payload))
+    if missing:
+        raise BootstrapError(
+            "Owner admission actuator missing: " + ", ".join(missing))
+    if payload["schema_version"] != 1:
+        raise BootstrapError("unsupported Owner admission actuator schema")
+    if payload["kind"] != "owner-admission-actuator":
+        raise BootstrapError("Owner admission actuator kind mismatch")
+    if payload["state"] != "authorized":
+        raise BootstrapError("Owner admission actuator is not authorized")
+    if payload["action"] != "prepare-ready-v2":
+        raise BootstrapError("unsupported Owner admission actuator action")
+    if not isinstance(payload["issue"], int) or isinstance(payload["issue"], bool):
+        raise BootstrapError("Owner admission actuator issue must be integer")
+    if (not isinstance(payload["queue_order"], int)
+            or isinstance(payload["queue_order"], bool)):
+        raise BootstrapError("Owner admission actuator queue_order must be integer")
+    if payload["priority"] not in _PRIORITY:
+        raise BootstrapError("Owner admission actuator priority invalid")
+    if payload["project_number"] != 2:
+        raise BootstrapError("Owner admission actuator project mismatch")
+    if (not isinstance(payload["work_goal_id"], str)
+            or not payload["work_goal_id"].strip()):
+        raise BootstrapError("Owner admission actuator work_goal_id missing")
+    return payload
+
+
+def discover_owner_actuators(root: Path) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    for comment in _paged_issue_comments(root, CONTROL_ISSUE):
+        payload = _extract_json_after_marker(
+            str(comment.get("body") or ""), ACTUATOR_MARKER)
+        if payload is None:
+            continue
+        record = _validate_actuator(payload)
+        issue_data = _gh_json(root, f"repos/{REPO}/issues/{record['issue']}")
+        if not isinstance(issue_data, dict) or issue_data.get("state") != "open":
+            continue
+        body = str(issue_data.get("body") or "")
+        if ('"state": "ready"' in body
+                and "<!-- ready-publication:v1 -->" in body):
+            continue
+        if record["work_goal_id"] not in body:
+            raise BootstrapError(
+                f"actuator work_goal_id does not bind Issue #{record['issue']}")
+        records.append(record)
+    records.sort(
+        key=lambda x: (_PRIORITY[x["priority"]], x["queue_order"], x["issue"]))
+    return records
+
+
+def _probe_ready(control_root: Path, profile: str | None) -> tuple[bool, str]:
+    cmd = [
+        sys.executable,
+        str(control_root / "tools/ai-governance/self_discovery_core.py"),
+        "--request", "run current ready work",
+        "--no-claim",
+    ]
+    if profile:
+        cmd += ["--profile", profile]
+    proc = _run(cmd, cwd=control_root, capture=True, check=False)
+    text = (proc.stdout or "") + (proc.stderr or "")
+    if proc.returncode != 0:
+        raise BootstrapError(
+            f"remote-main Ready probe failed rc={proc.returncode}: {text.strip()}")
+    selected = "selected package:" in text
+    clean = "clean-exit: no eligible ready Package" in text
+    if selected == clean:
+        raise BootstrapError(
+            "Ready probe did not produce exactly one selected/clean outcome")
+    return selected, text
+
+
+def _consume_one_actuator(control_root: Path, actuator: dict[str, Any]) -> None:
+    cmd = [
+        sys.executable,
+        str(control_root / "tools/ai-governance/prepare_ready_v2.py"),
+        "--issue", str(actuator["issue"]),
+        "--project-number", str(actuator["project_number"]),
+        "--project-owner", OWNER,
+        "--repo", REPO,
+        "--json",
+    ]
+    proc = _run(cmd, cwd=control_root, capture=True, check=False)
+    text = (proc.stdout or "") + (proc.stderr or "")
+    if proc.returncode != 0:
+        raise BootstrapError(
+            f"Owner admission actuator blocked for Issue #{actuator['issue']}: "
+            + text.strip())
+    try:
+        result = json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        raise BootstrapError(
+            f"Owner admission actuator output invalid JSON: {exc}") from exc
+    if result.get("ok") is not True or result.get("code") != "READY0":
+        raise BootstrapError(
+            f"Owner admission actuator did not return READY0: {result!r}")
+    print(
+        f"owner-actuator: READY0 Issue #{actuator['issue']} "
+        f"ready_epoch={result.get('ready_epoch')}")
+
+
+def run_remote_control_plane(control_root: Path, profile: str | None,
+                             no_claim: bool) -> int:
+    selected, probe_text = _probe_ready(control_root, profile)
+    if not selected:
+        actuators = discover_owner_actuators(control_root)
+        if not actuators:
+            sys.stdout.write(probe_text)
+            print("bootstrap clean-exit: no Ready and no Owner admission actuator")
+            return 0
+        actuator = actuators[0]
+        print(
+            f"owner-actuator: consume Issue #{actuator['issue']} "
+            f"priority={actuator['priority']} queue_order={actuator['queue_order']}")
+        _consume_one_actuator(control_root, actuator)
+        selected, probe_text = _probe_ready(control_root, profile)
+        if not selected:
+            raise BootstrapError(
+                "Owner actuator returned READY0 but Ready resolver still found no candidate")
+
+    if no_claim:
+        sys.stdout.write(probe_text)
+        return 0
+
+    cmd = [
+        sys.executable,
+        str(control_root / "tools/ai-governance/self_discovery_core.py"),
+        "--request", "run current ready work",
+    ]
+    if profile:
+        cmd += ["--profile", profile]
+    proc = _run(cmd, cwd=control_root, capture=False, check=False)
+    return proc.returncode
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Run Huayan Developer control plane from actual remote main")
+    parser.add_argument("--profile", default=None)
+    parser.add_argument("--no-claim", action="store_true")
+    args = parser.parse_args(argv)
+
+    root = repo_root()
+    sha = remote_main_sha(root)
+    fetch_remote_main(root, sha)
+
+    parent = Path(tempfile.mkdtemp(prefix="huayan-control-plane-")).resolve()
+    control_root = parent / "main"
+    added = False
+    try:
+        _run(["git", "worktree", "add", "--detach", "--force",
+              str(control_root), sha], cwd=root, capture=False)
+        added = True
+        print(f"control-plane: remote-main@{sha}")
+        return run_remote_control_plane(control_root, args.profile, args.no_claim)
+    except BootstrapError as exc:
+        print(f"BOOTSTRAP BLOCK: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        if added:
+            subprocess.run(
+                ["git", "worktree", "remove", "--force", str(control_root)],
+                cwd=str(root), capture_output=True, text=True,
+                encoding="utf-8", errors="replace")
+        shutil.rmtree(parent, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
