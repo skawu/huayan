@@ -56,6 +56,16 @@ from agent_governance.runtime_gate import (  # noqa: E402  (#2299 Runtime Action
     GateDecision, MachineStateRecord, serialize_machine_state_record,
     verify_machine_state_authority, MACHINE_STATE_SCHEMA_VERSION,
 )
+from agent_governance import carriers as carriers_v3  # noqa: E402  (#2372 frozen)
+from agent_governance.transaction import (  # noqa: E402  (#2373 frozen)
+    TransactionTransport, TxnRequest, run_transaction,
+    TXN_OK, TXN_ALREADY_APPLIED, OWNER_DOMAIN, DEVELOPER_DOMAIN,
+)
+from agent_governance.resolver import (  # noqa: E402  (#2374 frozen order)
+    LiveFacts, resolve_v3,
+    FRESH_EXECUTION, RESUME_OWN_CLAIM, CORRECTION_RESUME, RECLAIM_EXECUTION,
+    WAITING_REVIEW, LEGACY_MIGRATION_REQUIRED,
+)
 
 # Explicit Task Mode / Self-discovery Mode / intake-only.
 MODE_EXPLICIT = "explicit"
@@ -371,6 +381,57 @@ def fetch_open_prs_for_branch(owner, repo, branch, per_page=100):
         page += 1
         if seen_pages > 1000:
             raise SelfDiscoveryError("open PR pagination exceeded safety cap")
+    return prs
+
+
+def fetch_open_prs_for_branch_full(owner, repo, branch, per_page=100):
+    """Fetch open PRs whose HEAD points at ``branch`` with ANY base (#2374 step 4).
+
+    Unlike :func:`fetch_open_prs_for_branch` (which filters ``base=main`` for the
+    reuse gate), this inventory is branch-first and exposes WRONG-BASE PRs so the
+    V3 resolver can BLOCK on them (#2346 replay).  Each entry carries
+    ``number``, ``head_sha`` and ``base``.  Transport/pagination failure raises
+    ``SelfDiscoveryError`` (fail-closed; an unreadable PR list must never be
+    treated as "no open PR").
+    """
+    prs = []
+    page = 1
+    seen_pages = 0
+    while True:
+        try:
+            batch = gh_json("repos/%s/%s/pulls?state=open&per_page=%d&page=%d"
+                            % (owner, repo, per_page, page))
+        except Exception as exc:
+            raise SelfDiscoveryError(
+                "open PR (full inventory) fetch failed at page %d: %s"
+                % (page, exc))
+        if not isinstance(batch, list):
+            raise SelfDiscoveryError(
+                "open PR (full inventory) list returned non-list at page %d"
+                % page)
+        for item in batch:
+            if not isinstance(item, dict):
+                continue
+            head = item.get("head") or {}
+            if head.get("ref") != branch:
+                continue
+            num = item.get("number")
+            if isinstance(num, int):
+                head_sha = head.get("sha")
+                if not head_sha or not cc.SHA_RE.match(str(head_sha)):
+                    raise SelfDiscoveryError(
+                        "open PR #%d for branch %r has no valid head.sha; "
+                        "cannot evaluate PR binding" % (num, branch))
+                prs.append({"number": num, "head_sha": head_sha,
+                            "base": item.get("base", {}).get("ref")
+                            if isinstance(item.get("base"), dict) else None})
+        seen_pages += 1
+        if len(batch) < per_page:
+            break
+        page += 1
+        if seen_pages > 1000:
+            raise SelfDiscoveryError(
+                "open PR (full inventory) pagination exceeded safety cap")
     return prs
 
 
@@ -784,6 +845,13 @@ def has_effective_correction_authority(open_pr_reviews, convergence_comments,
                                        canonical_branch, reviewed_head):
     """Whether a canonical correction authority currently demands correction.
 
+    LEGACY-ONLY (#2399 invariant D): this Review/comment inference helper has NO
+    production caller anymore -- the production path
+    (``_candidate_execution_mode`` -> ``agent_governance.resolver.resolve_v3``)
+    consumes ONLY the canonical ``huayan-correction-authority:v1`` carrier.
+    Historical Review/comment text is evidence, never runtime authority.  The
+    function is retained for the #2305 evidence-reader tests.
+
     #2305 B1: authority is a sortable, supersedable record bound to the EXACT
     PR + exact reviewed head.  Claim ownership is NOT a correction signal.  The
     decision is head-ordered:
@@ -906,45 +974,319 @@ def fetch_issue_comments(owner, repo, issue_number, per_page=100):
     return [{"body": c.get("body") or ""} for c in comments if isinstance(c, dict)]
 
 
+# --------------------------------------------------------------------------- #
+# V3 (#2399): canonical production-path control plane helpers
+# --------------------------------------------------------------------------- #
+
+def resolve_dispatch_epoch(body):
+    """Derive the exact dispatch_epoch for a package from Owner-published facts.
+
+    Canonical source: a VALID ``huayan-owner-dispatch:v1`` carrier.  Explicit
+    legacy migration intake (invariant A): when the canonical carrier is ABSENT
+    but the Owner-published ``ready-publication:v1`` receipt exists, its
+    ``ready_epoch`` is returned and flagged as a legacy source -- the legacy
+    payload itself is never promoted to canonical authority.  A hard-blocked
+    carrier raises; no derivable epoch returns ``(None, reason)`` and the caller
+    must fail-closed.
+    """
+    od = carriers_v3.classify_carrier(
+        body, carriers_v3.OWNER_DISPATCH_MARKER, "owner-dispatch")
+    if od.hard_block:
+        raise SelfDiscoveryError(
+            "owner-dispatch carrier %s: %s" % (od.state, od.error))
+    if od.is_valid:
+        return od.payload.get("dispatch_epoch"), "owner-dispatch"
+    receipt = carriers_v3.read_legacy_ready_publication(body)
+    if receipt and receipt.get("ready_epoch"):
+        return str(receipt["ready_epoch"]), "legacy-ready-publication"
+    return None, "no canonical dispatch epoch (Owner migration required)"
+
+
+def find_own_live_claim(claims, agent_id, package_id):
+    """Extract the current live claim facts held by ``agent_id`` (or None).
+
+    The result is only the REQUEST fact for the transaction's mandatory live
+    revalidation; ``run_transaction`` re-verifies it against GitHub live claim
+    comments before every developer write.
+    """
+    expected = [c for c in claims or () if c.get("package_id") == package_id]
+    if not expected:
+        return None
+    try:
+        winner = cc.arbitrate(expected, datetime.now(timezone.utc))
+    except cc.ClaimError:
+        return None
+    if winner and winner.get("agent_id") == agent_id:
+        return {"claim_id": winner.get("claim_id"),
+                "agent_id": winner.get("agent_id"),
+                "package_id": winner.get("package_id")}
+    return None
+
+
+def build_developer_runtime_payload(*, issue, work_goal_id, dispatch_epoch,
+                                    agent_id, claim_id, lifecycle,
+                                    active_branch, active_pr, head_sha,
+                                    dispatch_suppression="none",
+                                    suppression_reason=None, no_op_count=0,
+                                    no_op_fingerprint=None,
+                                    result_state="active"):
+    """Build the COMPLETE frozen ``huayan-developer-runtime:v1`` identity."""
+    return {
+        "schema_version": 1,
+        "work_goal_id": work_goal_id,
+        "issue": int(issue),
+        "dispatch_epoch": dispatch_epoch,
+        "agent_id": agent_id,
+        "claim_id": claim_id,
+        "lifecycle": lifecycle,
+        "last_progress_at": datetime.now(timezone.utc).isoformat(),
+        "active_branch": active_branch,
+        "active_pr": active_pr,
+        "head_sha": head_sha,
+        "dispatch_suppression": dispatch_suppression,
+        "suppression_reason": suppression_reason,
+        "no_op_count": int(no_op_count),
+        "no_op_fingerprint": no_op_fingerprint,
+        "result_state": result_state,
+    }
+
+
+def production_transaction_transport(owner, repo):
+    """Real ``gh``-backed transaction transport (the ONLY production writer)."""
+    def _read_issue(issue):
+        return gh_json("repos/%s/%s/issues/%d"
+                       % (owner, repo, int(issue))).get("body", "")
+
+    def _write_issue(issue, body):
+        return gh_json("repos/%s/%s/issues/%d" % (owner, repo, int(issue)),
+                       "-X", "PATCH", "-f", "body=%s" % body)
+
+    def _verify_live_claim(issue, claim):
+        claims = read_claim_comments(owner, repo, issue)
+        return claim_occupancy(claims, claim.get("agent_id"),
+                               claim.get("package_id")) == "own"
+
+    def _read_pr_head(branch):
+        return fetch_open_prs_for_branch_full(owner, repo, branch)
+
+    return TransactionTransport(
+        read_issue=_read_issue, write_issue=_write_issue,
+        verify_live_claim=_verify_live_claim,
+        read_canonical_pr_head=_read_pr_head)
+
+
+def derive_machine_state_view_from_v3(v3_payload, route, max_rounds,
+                                      scope_identity=None, dod_identity=None):
+    """Derive a READ-ONLY ``machine-state/v1`` view from a GitHub-verified V3
+    Developer Runtime payload (invariant G).  The derived record never becomes
+    a canonical authority; it only feeds the legacy Runtime Gate."""
+    lifecycle = v3_payload.get("lifecycle")
+    status = ("completed" if lifecycle == "completed-runtime" else "active")
+    return MachineStateRecord(
+        schema_version=MACHINE_STATE_SCHEMA_VERSION,
+        work_goal_id=v3_payload.get("work_goal_id"),
+        carrier_issue=int(v3_payload.get("issue")),
+        route=route,
+        status=status,
+        current_round=1,
+        max_rounds=int(max_rounds),
+        active_branch=v3_payload.get("active_branch"),
+        active_pr=v3_payload.get("active_pr"),
+        head_sha=v3_payload.get("head_sha"),
+        scope_identity=scope_identity,
+        dod_identity=dod_identity,
+        convergence_decision=None,
+        allowed_actions=frozenset((ACTION_CREATE_BRANCH, ACTION_CREATE_PR,
+                                   ACTION_DISPATCH_ROUND, ACTION_SCOPE_MUTATION)),
+        forbidden_actions=frozenset((ACTION_SWITCH_WORK,)),
+    )
+
+
+def publish_developer_runtime(owner, repo, issue, *, work_goal_id,
+                              dispatch_epoch, claim, lifecycle, active_branch,
+                              active_pr, head_sha, pr_head_sha=None,
+                              expected_fingerprint=None, expected_lifecycle=None,
+                              extra_body_mutator=None, transport=None,
+                              result_state="active"):
+    """Publish the canonical Developer Runtime carrier THROUGH the transaction
+    boundary (#2399 invariants B/C/G).  Raises ``SelfDiscoveryError`` on any
+    BLOCK code -- zero follow-on mutation on failure."""
+    payload = build_developer_runtime_payload(
+        issue=issue, work_goal_id=work_goal_id, dispatch_epoch=dispatch_epoch,
+        agent_id=claim["agent_id"], claim_id=claim["claim_id"],
+        lifecycle=lifecycle, active_branch=active_branch, active_pr=active_pr,
+        head_sha=head_sha, result_state=result_state)
+    delivery_binding = None
+    if active_branch and active_pr:
+        delivery_binding = {"active_branch": active_branch, "active_pr": active_pr,
+                            "head_sha": pr_head_sha or head_sha}
+    tr = transport or production_transaction_transport(owner, repo)
+    req = TxnRequest(
+        writer_domain=DEVELOPER_DOMAIN, carrier_kind="developer-runtime",
+        issue=int(issue), work_goal_id=work_goal_id,
+        dispatch_epoch=dispatch_epoch, desired_payload=payload,
+        expected_fingerprint=expected_fingerprint,
+        expected_state=expected_lifecycle, claim=claim,
+        delivery_binding=delivery_binding,
+        extra_body_mutator=extra_body_mutator)
+    receipt = run_transaction(tr, req)
+    if not receipt.ok:
+        raise SelfDiscoveryError(
+            "developer-runtime transaction BLOCK [%s]: %s"
+            % (receipt.code, receipt.reason))
+    return receipt
+
+
+def transition_developer_runtime(owner, repo, issue, *, work_goal_id,
+                                 dispatch_epoch, claim, new_lifecycle,
+                                 active_branch=None, active_pr=None,
+                                 head_sha=None, pr_head_sha=None,
+                                 transport=None, result_state="active"):
+    """Transition the canonical Developer Runtime lifecycle THROUGH the
+    transaction boundary (#2399 invariant G: progress / suppression /
+    waiting-review are canonical carrier writes, never legacy PATCHes).
+
+    ``waiting-review`` requires a live active branch+PR binding and may only be
+    produced after the resolver's Admission PASS + PR-binding checks
+    (invariant E) -- the caller is responsible for the resolver decision, this
+    function only enforces the delivery-binding shape.
+    """
+    tr = transport or production_transaction_transport(owner, repo)
+    fresh_body = tr.read_issue(issue)
+    dr_cls = carriers_v3.classify_carrier(
+        fresh_body, carriers_v3.DEVELOPER_RUNTIME_MARKER, "developer-runtime")
+    if not dr_cls.is_valid:
+        raise SelfDiscoveryError(
+            "developer-runtime carrier %s: %s" % (dr_cls.state, dr_cls.error))
+    live = dr_cls.payload
+    if new_lifecycle == "waiting-review" and not (active_branch and active_pr):
+        raise SelfDiscoveryError(
+            "waiting-review requires a live active branch+PR binding")
+    payload = build_developer_runtime_payload(
+        issue=issue, work_goal_id=work_goal_id, dispatch_epoch=dispatch_epoch,
+        agent_id=claim["agent_id"], claim_id=claim["claim_id"],
+        lifecycle=new_lifecycle, active_branch=active_branch,
+        active_pr=active_pr, head_sha=head_sha, result_state=result_state)
+    delivery_binding = None
+    if active_branch and active_pr:
+        delivery_binding = {"active_branch": active_branch, "active_pr": active_pr,
+                            "head_sha": pr_head_sha or head_sha}
+    req = TxnRequest(
+        writer_domain=DEVELOPER_DOMAIN, carrier_kind="developer-runtime",
+        issue=int(issue), work_goal_id=work_goal_id,
+        dispatch_epoch=dispatch_epoch, desired_payload=payload,
+        expected_fingerprint=dr_cls.fingerprint,
+        expected_state=live.get("lifecycle"), claim=claim,
+        delivery_binding=delivery_binding)
+    receipt = run_transaction(tr, req)
+    if not receipt.ok:
+        raise SelfDiscoveryError(
+            "developer-runtime transition BLOCK [%s]: %s"
+            % (receipt.code, receipt.reason))
+    return receipt
+
+
+def collect_live_facts(owner, repo, issue_number, package_id, canonical_branch,
+                       agent_id, project_number=2):
+    """Collect all canonical LiveFacts for the frozen #2374 resolver order.
+
+    Every fact is a LIVE GitHub read (fail-closed on transport error); the
+    carrier inputs are strict #2372 classifications.
+    """
+    try:
+        issue_data = gh_json("repos/%s/%s/issues/%d"
+                             % (owner, repo, int(issue_number)))
+    except Exception as exc:
+        raise SelfDiscoveryError("issue fetch failed: %s" % exc)
+    body = issue_data.get("body", "") or ""
+    issue_open = (issue_data.get("state") == "open")
+
+    od = carriers_v3.classify_carrier(
+        body, carriers_v3.OWNER_DISPATCH_MARKER, "owner-dispatch")
+    dr = carriers_v3.classify_carrier(
+        body, carriers_v3.DEVELOPER_RUNTIME_MARKER, "developer-runtime")
+    ca = carriers_v3.classify_carrier(
+        body, carriers_v3.CORRECTION_AUTHORITY_MARKER, "correction-authority")
+    if od.hard_block or dr.hard_block or ca.hard_block:
+        # Frozen §3: hard-blocked classification is returned as-is; the
+        # resolver BLOCKs before everything else.  (Raise nothing here.)
+        pass
+    legacy_exec = carriers_v3.read_legacy_execution_package(body)
+    legacy_ready = bool(legacy_exec and legacy_exec.get("state") == "ready")
+    receipt = carriers_v3.read_legacy_ready_publication(body)
+    legacy_epoch = str(receipt.get("ready_epoch")) if receipt else None
+
+    admission_pass = None
+    try:
+        from agent_governance.ready_admission import (
+            collect_project_admission, evaluate_ready_admission,
+            parse_expected_from_issue,
+        )
+        from dataclasses import replace as _dc_replace
+
+        def _gh_api(cmd):
+            res = subprocess.run(list(cmd), capture_output=True, text=True,
+                                 encoding="utf-8", errors="replace")
+            return res.returncode, res.stdout, res.stderr
+
+        expected = parse_expected_from_issue(
+            {"number": issue_number, "body": body})
+        proj_facts = collect_project_admission(
+            issue_number, project_number,
+            parent_issue=expected.parent_wbs_number,
+            repo="%s/%s" % (owner, repo), gh_cmd=_gh_api)
+        admission = evaluate_ready_admission(
+            proj_facts, _dc_replace(expected, package_state="ready"))
+        admission_pass = bool(admission.get("ok"))
+    except Exception:  # noqa: BLE001 -- any admission failure is NOT a PASS
+        admission_pass = False
+
+    try:
+        branches = fetch_branch_list(owner, repo)
+        prs = fetch_open_prs_for_branch_full(owner, repo, canonical_branch)
+        claims = read_claim_comments(owner, repo, issue_number)
+    except SelfDiscoveryError as exc:
+        raise SelfDiscoveryError("live facts fetch failed: %s" % exc)
+    occ = claim_occupancy(claims, agent_id, package_id)
+    return LiveFacts(
+        owner_dispatch=od, developer_runtime=dr, correction_authority=ca,
+        admission_pass=admission_pass, canonical_branch=canonical_branch,
+        branch_exists=(canonical_branch in branches), open_prs=prs,
+        claim_occupancy=occ, legacy_ready=legacy_ready,
+        legacy_ready_epoch=legacy_epoch, issue_open=issue_open)
+
+
 def _candidate_execution_mode(owner, repo, cand, current_agent_id, actual_main,
                               registry):
-    """#2305 B2: execution mode for a candidate after a legitimate winner is set.
+    """#2399/#2374: execution mode for a candidate via the FROZEN V3 order.
 
-    Called UNIFORMLY for any winner (own / reclaim / fresh), NOT just an own
-    active claim.  Claim ownership is NOT a correction signal.  Returns one of:
-      * ``"normal"`` -- no open PR yet for the canonical branch (fresh task);
-      * ``"correction-resume"`` -- an open PR + effective Coordinator/Review/
-        Convergence/Owner correction authority -> reuse the same branch/PR;
-      * ``"waiting-independent-review"`` -- an open PR + NO effective correction
-        authority -> zero code mutation.
-    Fail-closed: branch/PR/comment transport failures raise ``SelfDiscoveryError``
-    (never guess, never continue on stale facts)."""
+    Called UNIFORMLY for any legitimate winner BEFORE any mutation.  Returns:
+      * ``"normal"``                   -- FRESH / RESUME / RECLAIM execution;
+      * ``"correction-resume"``        -- open PR + exactly-one matching ACTIVE
+                                          canonical correction authority;
+      * ``"waiting-independent-review"`` -- open PR, no active authority --
+                                          reached ONLY after Admission PASS and
+                                          PR-binding verification (invariant E;
+                                          never bypassed by a runtime
+                                          lifecycle value).
+    Fail-closed: any BLOCK_* decision, hard-blocked carrier classification or
+    transport failure raises ``SelfDiscoveryError`` (zero claim/mutation).
+    """
     route = cand.get("route")
-    canonical_branch = derive_canonical_branch(cand["issue"], cand["package_id"], route)
-    open_prs = fetch_open_prs_for_branch(owner, repo, canonical_branch)
-    has_open_pr = bool(open_prs)
-    if not has_open_pr:
+    canonical_branch = derive_canonical_branch(cand["issue"], cand["package_id"],
+                                               route)
+    facts = collect_live_facts(owner, repo, cand["issue"], cand["package_id"],
+                               canonical_branch, current_agent_id)
+    res = resolve_v3(facts)
+    if res.decision == WAITING_REVIEW:
+        return "waiting-independent-review"
+    if res.decision == CORRECTION_RESUME:
+        return "correction-resume"
+    if res.decision in (FRESH_EXECUTION, RESUME_OWN_CLAIM, RECLAIM_EXECUTION):
         return "normal"
-    # Open PR exists: evaluate the canonical correction authority bound to the
-    # current Work Goal / Issue / PR / reviewed head.  #2305 B1-PROD: the exact
-    # reviewed head is the canonical open PR's CURRENT head.sha (each PR's own
-    # commit), NOT the remote main SHA.  ``actual_main`` stays a Claim/base-safety
-    # fact only and must never stand in for the PR reviewed head.
-    pr = open_prs[0]
-    pr_number = pr["number"]
-    pr_head_sha = pr["head_sha"]
-    reviews = fetch_pr_reviews(owner, repo, pr_number)
-    conv_comments = fetch_issue_comments(owner, repo, cand["issue"])
-    authority = has_effective_correction_authority(
-        reviews, conv_comments,
-        work_goal_id=cand.get("work_goal_id") or cand["package_id"],
-        issue_number=cand["issue"],
-        canonical_branch=canonical_branch,
-        reviewed_head=pr_head_sha,
-    )
-    return evaluate_execution_mode(has_open_pr=has_open_pr,
-                                   own_active_claim=True,
-                                   has_effective_correction_authority=authority)
+    raise SelfDiscoveryError(
+        "V3 resolver BLOCK [%s] for #%s: %s"
+        % (res.code, cand["issue"], res.reason))
 
 
 def _as_int_strict(value):
@@ -1371,12 +1713,16 @@ def upsert_machine_state_block(body, block_text):
 
 
 class MachineStateGitHubCarrier:
-    """C2: canonical GitHub Issue carrier for machine-state/v1 authority.
+    """Legacy ``machine-state/v1`` view writer (#2297/#2299 compat).
 
-    Writes a #2297-compatible ``MachineStateRecord`` into the selected Issue and
-    reads it back through GitHub, parsing + identity-verifying before any branch/
-    PR progression.  The transport is injectable (``read_issue`` / ``write_issue``)
-    so the production path uses real ``gh`` and tests use a fake adapter.  A
+    LEGACY-VIEW-ONLY (#2399 invariants B/G): the production path no longer uses
+    this class to establish authority -- the canonical Developer Runtime state
+    is written exclusively through ``publish_developer_runtime`` (transaction
+    boundary), and the machine-state/v1 block is a DERIVED read-only view
+    upserted inside that same transaction.  This class remains for the
+    #2297/#2305 legacy-compat tests; ``machine-state/v1`` is NOT a V3 canonical
+    carrier and must never be treated as one.  The transport is injectable
+    (``read_issue`` / ``write_issue``) so tests use a fake adapter.  A
     ``.codebuddy/**`` or any local transient file is NEVER the canonical authority.
     """
 
@@ -1391,11 +1737,14 @@ class MachineStateGitHubCarrier:
         return gh_json("repos/%s/%s/issues/%d" % (owner, repo, int(issue))).get("body", "")
 
     def _default_write(self, owner, repo, issue, body):
-        # P1: use the existing authenticated `gh api` write channel with its REAL
-        # signature (like publish_claim): `-X PATCH -f body=<text>`.  `gh_json`
-        # forwards args verbatim to `gh api`, so `-X`/`-f` are the supported form.
-        return gh_json("repos/%s/%s/issues/%d" % (owner, repo, int(issue)),
-                       "-X", "PATCH", "-f", "body=%s" % body)
+        # #2399 invariant B: a legacy view writer may NEVER PATCH an Issue body
+        # outside the transaction boundary.  The write transport must be
+        # injected explicitly (tests); the production canonical write path is
+        # ``publish_developer_runtime`` -> ``run_transaction`` only.
+        raise SelfDiscoveryError(
+            "machine-state/v1 legacy view writer requires an explicitly "
+            "injected write transport; canonical carrier writes go through "
+            "agent_governance.transaction.run_transaction")
 
     def write_readback(self, rec):
         """Write the record, GitHub read-back, parse + identity-verify.
@@ -1464,14 +1813,24 @@ def bridge_claim_to_execution(issue_number, package_id, route=None,
                               head_sha=None, registry=None,
                               carrier=None, work_goal_id=None,
                               current_round=1, max_rounds=2,
-                              scope_identity=None, dod_identity=None):
+                              scope_identity=None, dod_identity=None,
+                              claim=None, dispatch_epoch=None, agent_id=None,
+                              pr_head_sha=None, transport=None,
+                              owner=None, repo=None):
     """Wire a confirmed Claim winner into the execution boundary (F1/F2).
 
-    Builds the #2297-compatible canonical ``MachineStateRecord`` from the
-    confirmed claim + selected Issue/registry route + live GitHub branch/PR facts,
-    then writes it to the canonical GitHub Issue carrier and reads it back +
-    parses + identity-verifies (C2) before returning.  The verified record is the
-    ONLY canonical authority -- no local file is used.
+    V3 (#2399 invariant B/G): when the caller supplies the mandatory
+    ``claim`` + ``dispatch_epoch`` + ``agent_id`` facts, the canonical
+    ``huayan-developer-runtime:v1`` carrier is written THROUGH the transaction
+    boundary (single real GitHub mutation, live-claim precondition, exact
+    read-back) together with the DERIVED read-only ``machine-state/v1`` view
+    block.  The GitHub-verified V3 payload is the canonical authority; the
+    derived MachineStateRecord only feeds the legacy Runtime Gate and never
+    becomes an authority itself.
+
+    Without those facts (legacy-compat for existing tests), the pre-V3
+    ``carrier.write_readback`` path writes ONLY the legacy machine-state/v1
+    block -- the production caller (``main``) always supplies the full facts.
 
     Fail-closed (F4): an unknown/ambiguous route (no validation profile) yields
     ``canonical_branch=None`` so downstream gates BLOCK -- zero branch/PR mutation.
@@ -1501,20 +1860,81 @@ def bridge_claim_to_execution(issue_number, package_id, route=None,
         "machine_state_record": None,
         "machine_state_v1": ws.as_dict(),
     }
-    # C2: only when authority is established (valid route) do we write the
-    # canonical machine-state/v1 record to the GitHub Issue carrier and read it
-    # back + parse + identity-verify.  Ambiguous route -> no carrier write.
-    if carrier is not None and profile is not None:
+    # C2: only when authority is established (valid route) do we write carrier
+    # state to the GitHub Issue and read it back + parse + identity-verify.
+    # Ambiguous route -> no carrier write.  The V3 canonical path needs NO
+    # legacy carrier object; the legacy-compat path requires one.
+    if profile is not None and (carrier is not None
+                                or (claim and dispatch_epoch and agent_id)):
         # Fresh task: active_branch is None until the canonical branch is created.
         # Only when the canonical branch already exists in live remote facts do we
         # declare it as the active branch (correction lifecycle).
         record_active_branch = canonical_branch if canonical_exists else None
-        rec = build_machine_state_record(
-            issue_number, work_goal_id or package_id, route, canonical_branch,
-            head_sha, current_round, max_rounds,
-            scope_identity=scope_identity, dod_identity=dod_identity,
-            active_branch=record_active_branch, active_pr=active_pr)
-        verified = carrier.write_readback(rec)
+        if claim and dispatch_epoch and agent_id:
+            # --- V3 canonical path (invariants B/C/G) ----------------------
+            if transport is None and not (owner and repo):
+                raise SelfDiscoveryError(
+                    "V3 developer-runtime publication requires an injected "
+                    "transport or owner/repo (fail-closed)")
+            if active_pr is not None and not record_active_branch:
+                raise SelfDiscoveryError(
+                    "active PR set but canonical branch absent; refusing to "
+                    "publish a delivery binding without its branch")
+            tr = transport or production_transaction_transport(owner, repo)
+            lifecycle = "executing" if record_active_branch else "claimed"
+            fresh_body = tr.read_issue(issue_number)
+            dr_cls = carriers_v3.classify_carrier(
+                fresh_body, carriers_v3.DEVELOPER_RUNTIME_MARKER,
+                "developer-runtime")
+            if dr_cls.hard_block:
+                raise SelfDiscoveryError(
+                    "developer-runtime carrier %s: %s"
+                    % (dr_cls.state, dr_cls.error))
+            view_payload = build_developer_runtime_payload(
+                issue=issue_number, work_goal_id=work_goal_id or package_id,
+                dispatch_epoch=dispatch_epoch, agent_id=agent_id,
+                claim_id=claim.get("claim_id"), lifecycle=lifecycle,
+                active_branch=record_active_branch, active_pr=active_pr,
+                head_sha=head_sha)
+            view_rec = derive_machine_state_view_from_v3(
+                view_payload, route, max_rounds,
+                scope_identity=scope_identity, dod_identity=dod_identity)
+
+            def _mutator(body):
+                return upsert_machine_state_block(
+                    body, serialize_machine_state_record(view_rec))
+
+            receipt = publish_developer_runtime(
+                owner, repo, issue_number,
+                work_goal_id=work_goal_id or package_id,
+                dispatch_epoch=dispatch_epoch, claim=claim,
+                lifecycle=lifecycle, active_branch=record_active_branch,
+                active_pr=active_pr, head_sha=head_sha,
+                pr_head_sha=pr_head_sha,
+                expected_fingerprint=dr_cls.fingerprint,
+                expected_lifecycle=dr_cls.payload.get("lifecycle")
+                if dr_cls.is_valid else None,
+                extra_body_mutator=_mutator, transport=tr)
+            verified_v3 = receipt.read_back_payload
+            verified = derive_machine_state_view_from_v3(
+                verified_v3, route, max_rounds,
+                scope_identity=scope_identity, dod_identity=dod_identity)
+            ctx["developer_runtime_v3"] = verified_v3
+            ctx["txn_receipt"] = {
+                "code": receipt.code, "ok": receipt.ok,
+                "transaction_id": receipt.transaction_id,
+                "pre_fingerprint": receipt.pre_fingerprint,
+                "post_fingerprint": receipt.post_fingerprint,
+                "rewritten": receipt.rewritten,
+            }
+        else:
+            # Legacy-compat path (existing tests): legacy machine-state/v1 only.
+            rec = build_machine_state_record(
+                issue_number, work_goal_id or package_id, route, canonical_branch,
+                head_sha, current_round, max_rounds,
+                scope_identity=scope_identity, dod_identity=dod_identity,
+                active_branch=record_active_branch, active_pr=active_pr)
+            verified = carrier.write_readback(rec)
         # F1: the GitHub-verified MachineStateRecord OBJECT is the gate authority.
         # Keep the dict only for display/serialization.
         ctx["verified_record"] = verified
@@ -1721,16 +2141,45 @@ def main(argv=None):
     # machine-state immediately before mutation (fresh_mutation_gate) -- a snapshot
     # taken at entry is never reused as the mutation authority.
 
-    # C2: canonical GitHub Issue carrier -- write machine-state/v1 record to the
-    # selected Issue and GitHub read-back + parse + identity-verify before any
-    # branch/PR progression.  No .codebuddy/** local file is ever the authority.
-    # F3: the machine-state binds the SELECTED Package/Issue identity (work_goal_id
-    # from the selected package_id; max_rounds from the selected huayan_execution
-    # contract), NOT a hardcoded #2299 governance task.
-    carrier = MachineStateGitHubCarrier(args.owner, args.repo, nxt["issue"])
+    # C2: canonical GitHub Issue carrier -- write the canonical
+    # developer-runtime:v1 carrier (V3, through the transaction boundary) plus
+    # the DERIVED machine-state/v1 read-only view, then GitHub read-back +
+    # parse + identity-verify before any branch/PR progression.  No
+    # .codebuddy/** local file is ever the authority.  F3: the carrier binds the
+    # SELECTED Package/Issue identity (work_goal_id from the selected
+    # package_id; max_rounds from the selected huayan_execution contract), NOT a
+    # hardcoded #2299 governance task.
+    # V3 (#2399): the production path writes the canonical developer-runtime
+    # carrier through the transaction boundary; no legacy carrier object is
+    # constructed (machine-state/v1 is only a DERIVED read-only view).
+    # V3 (#2399 invariant C): the exact dispatch_epoch must come from an
+    # Owner-published GitHub fact (canonical owner-dispatch carrier, or the
+    # explicit legacy ready-publication receipt), never from local synthesis.
+    try:
+        issue_body = _fetch_issue_body(nxt["issue"])
+        dispatch_epoch, epoch_source = resolve_dispatch_epoch(issue_body)
+    except SelfDiscoveryError as exc:
+        print("FAIL-CLOSED: dispatch epoch unavailable (%s); "
+              "no branch/PR mutation" % exc)
+        return 1
+    if not dispatch_epoch:
+        print("FAIL-CLOSED: no canonical dispatch epoch for #%d (%s); "
+              "Owner migration required before execution" % (nxt["issue"], epoch_source))
+        return 1
+    print("dispatch epoch: %s (source=%s)" % (dispatch_epoch, epoch_source))
+    try:
+        live_claims = read_claim_comments(args.owner, args.repo, nxt["issue"])
+    except SelfDiscoveryError as exc:
+        print("FAIL-CLOSED: live claim facts unavailable (%s); no mutation" % exc)
+        return 1
+    claim_facts = find_own_live_claim(live_claims, agent_id, nxt["package_id"])
+    if claim_facts is None:
+        print("FAIL-CLOSED: no current live claim held by %s for %s; "
+              "zero mutation" % (agent_id, nxt["package_id"]))
+        return 1
     try:
         # F4: when an open PR already exists for the canonical branch, the
-        # machine-state write-back must PRESERVE/update ``active_pr`` (never
+        # runtime write-back must PRESERVE/update ``active_pr`` (never
         # re-write it back to a fresh-task null).  This is what lets a legitimate
         # winner/reclaimer resume the same canonical branch/PR.  #2305 B1-PROD:
         # open_prs now carries {number, head_sha}; active_pr is the PR number.
@@ -1742,15 +2191,19 @@ def main(argv=None):
             active_pr=active_pr,
             head_sha=actual_main,
             registry=registry,
-            carrier=carrier,
             work_goal_id=nxt.get("work_goal_id") or nxt["package_id"],
             current_round=1,
             max_rounds=nxt.get("max_rounds") or 2,
             scope_identity="issue-%d:in-scope-v1" % nxt["issue"],
             dod_identity="issue-%d:dod-v1" % nxt["issue"],
+            claim=claim_facts,
+            dispatch_epoch=dispatch_epoch,
+            agent_id=agent_id,
+            pr_head_sha=open_prs[0]["head_sha"] if open_prs else None,
+            owner=args.owner, repo=args.repo,
         )
     except SelfDiscoveryError as exc:
-        print("FAIL-CLOSED: machine-state/v1 GitHub carrier failed (%s); "
+        print("FAIL-CLOSED: developer-runtime canonical carrier failed (%s); "
               "no branch/PR mutation" % exc)
         return 1
     print("execution authority: canonical_branch=%s canonical_branch_exists=%s "
@@ -2044,11 +2497,30 @@ def execute_ready_package(nxt, registry, route, canonical_branch,
 
 
 def _fetch_issue_body(issue_number):
-    """Return the raw body of an issue via the existing gh JSON helper."""
-    raw = _gh_json(["issue", "view", str(issue_number), "--json", "body"])
-    if isinstance(raw, list):
-        raw = raw[0] if raw else {}
+    """Return the raw body of an issue via the shared UTF-8 ``gh api`` channel.
+
+    #2399: this previously used ``gh issue view`` with a locale-dependent
+    ``subprocess(text=True)`` decode; on a Chinese code-page host the reader
+    thread crashed on UTF-8 issue bodies and returned ``None`` (fail-closed
+    downstream as a spurious contract BLOCK).  The shared ``gh_json`` helper
+    decodes UTF-8 explicitly.
+    """
+    try:
+        raw = gh_json("repos/%s/%s/issues/%d" % (gh_owner(), gh_repo(),
+                                                 int(issue_number)))
+    except Exception as exc:
+        raise SelfDiscoveryError("issue body fetch failed: %s" % exc)
     return raw.get("body", "") if isinstance(raw, dict) else ""
+
+
+def gh_owner():
+    """Repository owner for the shared fetch channel (default skawu)."""
+    return "skawu"
+
+
+def gh_repo():
+    """Repository name for the shared fetch channel (default huayan)."""
+    return "huayan"
 
 
 def _gh_json(args):

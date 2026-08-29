@@ -33,6 +33,10 @@ from agent_governance.ready_admission import (  # noqa: E402
     evaluate_ready_admission,
     parse_expected_from_issue,
 )
+from agent_governance import carriers as carriers_v3  # noqa: E402 (#2372 frozen)
+from agent_governance.transaction import (  # noqa: E402 (#2373 frozen)
+    TransactionTransport, TxnRequest, run_transaction, OWNER_DOMAIN,
+)
 
 EXEC_MARKER = "<!-- huayan-execution:v1 -->"
 READY_MARKER = "<!-- ready-publication:v1 -->"
@@ -185,6 +189,164 @@ def _publish_issue_body(repo: str, issue: int, body: str) -> dict[str, Any]:
     return payload
 
 
+# --------------------------------------------------------------------------- #
+# V3 (#2399 invariant F): canonical Owner Dispatch publication
+# --------------------------------------------------------------------------- #
+
+_OWNER_DISPATCH_COPY_KEYS = (
+    "package_id", "work_goal_id", "priority", "queue_order",
+    "executor_profile", "route", "dependencies", "base_policy",
+    "owner_gate", "max_rounds", "planned_exit",
+)
+
+
+def _extract_execution(body: str) -> dict[str, Any]:
+    """Extract the legacy ``huayan_execution`` wrapper dict (fail-closed)."""
+    matches = list(_EXEC_RE.finditer(body or ""))
+    if len(matches) != 1:
+        raise PrepareReadyError(
+            f"expected exactly one huayan-execution carrier, found {len(matches)}")
+    try:
+        wrapper = json.loads(matches[0].group(2))
+    except json.JSONDecodeError as exc:
+        raise PrepareReadyError(f"huayan-execution JSON invalid: {exc}")
+    execution = wrapper.get("huayan_execution") if isinstance(wrapper, dict) else None
+    if not isinstance(execution, dict):
+        raise PrepareReadyError("huayan_execution object missing")
+    return execution
+
+
+def _build_owner_dispatch_payload(execution: dict[str, Any], issue: int,
+                                  dispatch_epoch: str) -> dict[str, Any]:
+    """Derive the COMPLETE frozen ``huayan-owner-dispatch:v1`` identity.
+
+    Fail-closed: any missing required source key is a hard error -- the
+    canonical authority is never published incomplete (PR #2398 review
+    blocker 3).
+    """
+    if not isinstance(execution, dict):
+        raise PrepareReadyError("huayan_execution object missing")
+    payload: dict[str, Any] = {
+        "schema_version": 1,
+        "issue": int(issue),
+        "state": "ready",
+        "current_round": 1,
+        "dispatch_epoch": dispatch_epoch,
+    }
+    for key in _OWNER_DISPATCH_COPY_KEYS:
+        if key not in execution or execution.get(key) in (None, ""):
+            raise PrepareReadyError(
+                "canonical owner-dispatch requires huayan_execution.%s "
+                "(fail-closed; incomplete legacy payload is never promoted)"
+                % key)
+        payload[key] = execution[key]
+    return payload
+
+
+def _publish_ready_body_idempotent(body: str, issue: int, expected,
+                                   project_number: int, ready_epoch: str) -> str:
+    """Idempotent legacy Ready publication (used as the transaction mutator).
+
+    defined/admission-pending -> publish; already-published with the SAME
+    ready_epoch -> unchanged (retry-safe); already-published with a DIFFERENT
+    epoch -> hard error (never re-epoch a published Ready).
+    """
+    match = list(_EXEC_RE.finditer(body))
+    if match:
+        try:
+            wrapper = json.loads(match[0].group(2))
+        except json.JSONDecodeError as exc:
+            raise PrepareReadyError(f"huayan-execution JSON invalid: {exc}")
+        state = ((wrapper.get("huayan_execution") or {}).get("state")
+                 if isinstance(wrapper, dict) else None)
+        if state == "ready":
+            receipt = carriers_v3.read_legacy_ready_publication(body)
+            if receipt and receipt.get("ready_epoch") == ready_epoch:
+                return body
+            raise PrepareReadyError(
+                "Ready already published with a different epoch "
+                f"(receipt={receipt.get('ready_epoch')!r}, run={ready_epoch!r})")
+    return _publish_ready_body(body, issue, expected, project_number,
+                               ready_epoch)
+
+
+def _owner_transaction_transport(repo: str) -> TransactionTransport:
+    def _read_issue(issue: int) -> str:
+        out = _run(["gh", "api", f"repos/{repo}/issues/{int(issue)}"],
+                   "Owner transaction live read")
+        data = json.loads(out)
+        return str(data.get("body") or "")
+
+    def _write_issue(issue: int, body: str) -> dict[str, Any]:
+        return _publish_issue_body(repo, issue, body)
+
+    def _verify_live_claim(issue: int, claim: dict[str, Any]) -> bool:
+        raise PrepareReadyError(
+            "Owner-domain transaction never requires a developer claim")
+
+    def _read_pr_head(branch: str) -> list[dict[str, Any]]:
+        raise PrepareReadyError(
+            "Owner Ready publication is not delivery-bound")
+
+    return TransactionTransport(
+        read_issue=_read_issue, write_issue=_write_issue,
+        verify_live_claim=_verify_live_claim,
+        read_canonical_pr_head=_read_pr_head)
+
+
+def _publish_owner_dispatch(repo: str, issue: int, execution: dict[str, Any],
+                            expected, project_number: int) -> str:
+    """Publish Ready through the frozen transaction boundary (invariant F).
+
+    ONE transaction writes the canonical ``huayan-owner-dispatch:v1`` carrier
+    (complete identity, current dispatch_epoch) plus the legacy
+    state=ready/receipt mutation.  A direct PATCH outside the boundary is
+    forbidden.  Returns the dispatch_epoch (existing epoch is reused on
+    retry; exactly-once).
+    """
+    tr = _owner_transaction_transport(repo)
+    live_body = tr.read_issue(issue)
+    od_cls = carriers_v3.classify_carrier(
+        live_body, carriers_v3.OWNER_DISPATCH_MARKER, "owner-dispatch")
+    if od_cls.hard_block:
+        raise PrepareReadyError(
+            "owner-dispatch carrier %s: %s" % (od_cls.state, od_cls.error))
+    if od_cls.is_valid:
+        dispatch_epoch = od_cls.payload.get("dispatch_epoch")
+        if not dispatch_epoch:
+            raise PrepareReadyError(
+                "existing owner-dispatch carrier lacks dispatch_epoch")
+        expected_fingerprint: str | None = od_cls.fingerprint
+    else:
+        dispatch_epoch = uuid.uuid4().hex
+        expected_fingerprint = None
+    receipt = carriers_v3.read_legacy_ready_publication(live_body)
+    if receipt and receipt.get("ready_epoch"):
+        ready_epoch = str(receipt["ready_epoch"])
+    else:
+        ready_epoch = uuid.uuid4().hex
+    payload = _build_owner_dispatch_payload(execution, issue, dispatch_epoch)
+
+    def _mutator(body: str) -> str:
+        return _publish_ready_body_idempotent(
+            body, issue, expected, project_number, ready_epoch)
+
+    req = TxnRequest(
+        writer_domain=OWNER_DOMAIN, carrier_kind="owner-dispatch",
+        issue=int(issue), work_goal_id=str(payload["work_goal_id"]),
+        dispatch_epoch=dispatch_epoch, desired_payload=payload,
+        expected_fingerprint=expected_fingerprint,
+        expected_state=(od_cls.payload.get("state")
+                        if od_cls.is_valid else None),
+        extra_body_mutator=_mutator)
+    txn = run_transaction(tr, req)
+    if not txn.ok:
+        raise PrepareReadyError(
+            "owner-dispatch publication BLOCK [%s]: %s"
+            % (txn.code, txn.reason))
+    return dispatch_epoch
+
+
 def prepare_ready(repo: str, issue: int, project_number: int,
                   project_owner: str) -> dict[str, Any]:
     issue_data = _read_issue(repo, issue)
@@ -251,19 +413,36 @@ def prepare_ready(repo: str, issue: int, project_number: int,
             f"{admission.get('reason')}")
 
     ready_epoch = uuid.uuid4().hex
-    new_body = _publish_ready_body(
-        str(issue_data.get("body") or ""), issue, expected,
-        project_number, ready_epoch)
-    _publish_issue_body(repo, issue, new_body)
+    # V3 (#2399 invariant F): the publication write goes through the frozen
+    # transaction boundary and emits the canonical owner-dispatch carrier with
+    # a current dispatch_epoch, alongside the legacy ready state + receipt.
+    try:
+        issue_data_ready = _read_issue(repo, issue)
+        execution = _extract_execution(str(issue_data_ready.get("body") or ""))
+        dispatch_epoch = _publish_owner_dispatch(
+            repo, issue, execution, expected, project_number)
+    except PrepareReadyError:
+        raise
+    except Exception as exc:  # noqa: BLE001 -- fail-closed publication
+        raise PrepareReadyError(f"canonical Ready publication failed: {exc}")
 
     # Exact post-publication read-back.  Ready is not considered emitted until
-    # both the Owner state and publication receipt are visible from GitHub.
+    # both the Owner state and publication receipt are visible from GitHub --
+    # AND the canonical owner-dispatch carrier round-trips its full identity.
     readback = _read_issue(repo, issue)
     body = str(readback.get("body") or "")
     if READY_MARKER not in body or ready_epoch not in body:
         raise PrepareReadyError("Ready publication receipt read-back mismatch")
     if '"state": "ready"' not in body:
         raise PrepareReadyError("Ready state read-back mismatch")
+    od_readback = carriers_v3.classify_carrier(
+        body, carriers_v3.OWNER_DISPATCH_MARKER, "owner-dispatch")
+    if not od_readback.is_valid:
+        raise PrepareReadyError(
+            "canonical owner-dispatch read-back is not VALID (%s: %s)"
+            % (od_readback.state, od_readback.error))
+    if od_readback.payload.get("dispatch_epoch") != dispatch_epoch:
+        raise PrepareReadyError("dispatch_epoch read-back mismatch")
 
     return {
         "ok": True,
@@ -271,6 +450,7 @@ def prepare_ready(repo: str, issue: int, project_number: int,
         "issue": issue,
         "project_number": project_number,
         "ready_epoch": ready_epoch,
+        "dispatch_epoch": dispatch_epoch,
         "admission": admission,
     }
 
