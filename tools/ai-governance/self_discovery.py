@@ -36,7 +36,11 @@ def _is_generic_ready(argv):
     if request is None:
         return False
     lowered = request.strip().lower()
-    return any(t.lower() in lowered for t in _core.SELF_DISCOVERY_TRIGGERS)
+    # Preserve exact canonical triggers, but also accept the ASCII Ready token so
+    # Windows/PowerShell code-page corruption of surrounding Chinese text cannot
+    # silently demote a generic Ready request to Explicit mode.
+    return ("ready" in lowered
+            or any(t.lower() in lowered for t in _core.SELF_DISCOVERY_TRIGGERS))
 
 
 def main(argv=None):
