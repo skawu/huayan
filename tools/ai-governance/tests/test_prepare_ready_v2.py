@@ -1,7 +1,8 @@
-"""Focused contract tests for gh 2.92 ProjectV2 Ready adapter (#2385)."""
+"""Focused contract tests for gh 2.92 Ready adapters (#2385/#2395)."""
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -57,3 +58,53 @@ def test_missing_field_fails_closed(monkeypatch):
     monkeypatch.setattr(mod, "_editor_meta", lambda *args: {"project_id": "P", "item_id": "I", "fields": {}})
     with pytest.raises(mod.ProjectAdapterError):
         mod._set_project_field_v292(2, "skawu", "https://github.com/skawu/huayan/issues/2376", "WorkType", "AtomicTask")
+
+
+def test_native_parent_graphql_uses_add_sub_issue(monkeypatch):
+    calls = []
+
+    def fake_run(cmd, ctx):
+        calls.append((list(cmd), ctx))
+        if ctx == "native parent node-id read":
+            return json.dumps({"data": {"repository": {
+                "parent": {"id": "PARENT", "number": 2371},
+                "child": {"id": "CHILD", "number": 2376},
+            }}})
+        if ctx == "native parent GraphQL projection":
+            return json.dumps({"data": {"addSubIssue": {
+                "issue": {"id": "PARENT", "number": 2371},
+                "subIssue": {"id": "CHILD", "number": 2376},
+            }}})
+        raise AssertionError(ctx)
+
+    monkeypatch.setattr(mod.legacy, "_run", fake_run)
+    mod._ensure_native_parent_graphql("skawu/huayan", 2376, 2371, None)
+    mutation_cmd = calls[1][0]
+    joined = " ".join(mutation_cmd)
+    assert "addSubIssue" in joined
+    assert "issueId:$parentId" in joined
+    assert "subIssueId:$childId" in joined
+    assert "replaceParent:false" in joined
+    assert "parentId=PARENT" in mutation_cmd
+    assert "childId=CHILD" in mutation_cmd
+
+
+def test_native_parent_existing_expected_is_noop(monkeypatch):
+    monkeypatch.setattr(mod.legacy, "_run", lambda *args: pytest.fail("no GraphQL write expected"))
+    mod._ensure_native_parent_graphql("skawu/huayan", 2376, 2371, 2371)
+
+
+def test_native_parent_conflict_fails_closed(monkeypatch):
+    monkeypatch.setattr(mod.legacy, "_run", lambda *args: pytest.fail("no GraphQL write expected"))
+    with pytest.raises(mod.ProjectAdapterError, match="native parent conflict"):
+        mod._ensure_native_parent_graphql("skawu/huayan", 2376, 2371, 999)
+
+
+def test_native_parent_missing_child_node_fails_closed(monkeypatch):
+    payload = json.dumps({"data": {"repository": {
+        "parent": {"id": "PARENT", "number": 2371},
+        "child": None,
+    }}})
+    monkeypatch.setattr(mod.legacy, "_run", lambda *args: payload)
+    with pytest.raises(mod.ProjectAdapterError, match="child Issue #2376 node id missing"):
+        mod._ensure_native_parent_graphql("skawu/huayan", 2376, 2371, None)
