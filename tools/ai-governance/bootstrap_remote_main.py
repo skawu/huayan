@@ -183,7 +183,7 @@ def discover_owner_actuators(root: Path) -> list[dict[str, Any]]:
 def _probe_ready(control_root: Path, profile: str | None) -> tuple[bool, str]:
     cmd = [
         sys.executable,
-        str(control_root / "tools/ai-governance/self_discovery.py"),
+        str(control_root / "tools/ai-governance/self_discovery_core.py"),
         "--request", "run current ready work",
         "--no-claim",
     ]
@@ -256,7 +256,7 @@ def run_remote_control_plane(control_root: Path, profile: str | None,
 
     cmd = [
         sys.executable,
-        str(control_root / "tools/ai-governance/self_discovery.py"),
+        str(control_root / "tools/ai-governance/self_discovery_core.py"),
         "--request", "run current ready work",
     ]
     if profile:
