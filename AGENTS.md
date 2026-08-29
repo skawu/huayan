@@ -16,8 +16,8 @@ Huayan 是**模型驱动工业应用平台**，非普通 SCADA/HMI。
 
 启动分**两种模式**，Registry 资产加载顺序共用：
 
-- **Explicit Task Mode**（默认）：用户提供明确 Issue/PR 指针，按下列步骤启动，行为不回退；
-- **Self-discovery Mode**：用户只要求“执行当前 Ready 工作”且不提供 Issue 编号时，Agent 依 `AGENTS.md` + `tools/ai-governance/self_discovery.py`（Ready Queue Resolver #2275 + Claim/Lease 仲裁 #2276）机械取唯一 Package，先 Claim 赢家确认再建 worktree/branch；Entry Gate 细节见该脚本与 comment 合约。
+- **Explicit Task Mode**：仅当前请求显式含 Issue/PR 指针；本地 branch/history/machine-state/旧 Claim/PR 不得触发 Explicit/RESUME；
+- **Self-discovery Mode**：generic `执行当前 Ready 工作` 且无 Issue/PR 指针时，**必须先运行** `tools/ai-governance/self_discovery.py` 解析 GitHub OPEN Ready Queue；此前禁从本地 branch 恢复任务，CLOSED Issue 即使残留 `ready/active` 也无执行权威。
 
 **启动步骤**（按序）：
 
@@ -110,4 +110,4 @@ Qt/QML、CMake 与统一构建工具链要求见 `.agents/rules/qt-cmake-qml-rul
 资产入口：`.agents/registry.json`、`.agents/README.md`、`.agents/rules/`、`.agents/skills/`、`.agents/templates/`、`.agents/memory/`；治理检查：`tools/ai-governance/`。其它目录不替代根契约、Registry、GitHub Issue/PR 或正式事实源。
 
 
-工作收口是 Atomic Task 硬约束，见 `.agents/rules/autonomous-execution.md` A~D：收敛单一可验证 Round（Max Rounds<=5），命中 DoD hard-stop 即停；范围漂移/越权须回写并停止。
+Self-discovery 的 Package 终态后必须重跑 Ready resolver 并继续；仅 queue empty 或真实 session-global Gate 才返回。Work Closure/Convergence 见 `.agents/rules/autonomous-execution.md` A~F。
