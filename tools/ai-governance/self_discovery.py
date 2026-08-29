@@ -56,6 +56,12 @@ from agent_governance.runtime_gate import (  # noqa: E402  (#2299 Runtime Action
     GateDecision, MachineStateRecord, serialize_machine_state_record,
     verify_machine_state_authority, MACHINE_STATE_SCHEMA_VERSION,
 )
+from agent_governance.carriers import (  # noqa: E402  (#2372 carrier model)
+    CarrierKind, classify_all,
+)
+from agent_governance.resolver import (  # noqa: E402  (#2374 sole resolver)
+    BLOCKING_DECISIONS, Decision, LiveFacts, resolve_execution_decision,
+)
 
 # Explicit Task Mode / Self-discovery Mode / intake-only.
 MODE_EXPLICIT = "explicit"
@@ -364,7 +370,12 @@ def fetch_open_prs_for_branch(owner, repo, branch, per_page=100):
                         raise SelfDiscoveryError(
                             "open PR #%d for branch %r has no valid head.sha; "
                             "cannot evaluate correction authority" % (num, branch))
-                    prs.append({"number": num, "head_sha": head_sha})
+                    # #2374 §4: branch-first PR discovery must be able to prove
+                    # the PR base (wrong-base => BLOCK_PR_BINDING before Claim)
+                    # and the PR head ref (canonical-branch binding).
+                    prs.append({"number": num, "head_sha": head_sha,
+                                "base": (item.get("base") or {}).get("ref"),
+                                "head_ref": head.get("ref")})
         seen_pages += 1
         if len(batch) < per_page:
             break
@@ -726,225 +737,147 @@ def claim_occupancy(claims, current_agent_id, expected_package_id, now=None):
 # --------------------------------------------------------------------------- #
 # #2305 F4: correction-resume consumes canonical correction authority
 # --------------------------------------------------------------------------- #
+# --------------------------------------------------------------------------- #
+# #2374: sole exhaustive production resolver
+# --------------------------------------------------------------------------- #
+#
+# The legacy ``evaluate_execution_mode`` / ``has_effective_correction_authority``
+# path derived correction intent from PR review bodies and Issue comment text.
+# Both are REMOVED (Issue #2375 acceptance constraint): historical
+# Review/comment is EVIDENCE ONLY and must never be an execution authority.
+# Correction intent is now carried exclusively by the canonical Correction
+# Authority carrier and decided by ``agent_governance.resolver``.
 
-def _review_is_blocking(review):
-    """#2305 B1: whether a single review carries an explicit blocking conclusion.
-
-    The GitHub ``state`` alone is NOT sufficient (``COMMENTED`` can be either a
-    blocking finding or a ``NO-BLOCKING-FINDINGS``/informational review):
-      * ``APPROVED``          -> no blocking;
-      * ``CHANGES_REQUESTED`` -> blocking;
-      * ``COMMENTED``/None    -> decided by the review's OWN explicit conclusion,
-        read from its headline (first line) first, then the full body.  A review
-        body may MENTION ``NO-BLOCKING-FINDINGS`` while still concluding NOT
-        READY, so incidental substring mentions must not win over the headline
-        conclusion.  An ambiguous COMMENTED with no explicit conclusion is NOT
-        treated as a blocker."""
-    state = review.get("state")
-    if state == "APPROVED":
-        return False
-    if state == "CHANGES_REQUESTED":
-        return True
-    body = review.get("body") or ""
-    stripped = body.strip()
-    headline = stripped.splitlines()[0] if stripped else ""
-    head_text = headline.lower()
-    # An explicit NO-BLOCKING / ready headline wins (never a bare "ready" token:
-    # "not ready" contains it).
-    if any(t in head_text for t in ("no-blocking", "no blockers",
-                                    "no-blocking-findings", "no blocking findings",
-                                    "ready for owner", "ready-for-owner",
-                                    "ready for merge")):
-        return False
-    if any(t in head_text for t in ("not ready", "blocker", "blocking",
-                                    "correction required", "correction-required")):
-        return True
-    # Headline inconclusive: fall back to the full body for an explicit blocking
-    # finding.  Still never treats an ambiguous COMMENTED as a blocker.
-    body_text = body.lower()
-    if any(t in body_text for t in ("not ready", "blocker", "blocking",
-                                    "correction required", "correction-required")):
-        return True
-    return False
+#: Canonical GitHub Project (#2338 Ready Admission) and required PR base.
+ADMISSION_PROJECT_NUMBER = 2
+REQUIRED_PR_BASE = "main"
 
 
-def _comment_bound(body, work_goal_id, issue_number, reviewed_head, canonical_branch):
-    """#2305 B1: a directive is bound to the current Work Goal only if it
-    references the goal / issue / exact reviewed head / canonical branch.  Never
-    guess from a PR-title string."""
-    return bool(
-        (work_goal_id and work_goal_id in body) or
-        (issue_number and str(issue_number) in body) or
-        (reviewed_head and reviewed_head in body) or
-        (canonical_branch and canonical_branch in body))
+def _gh_admission(cmd):
+    """GitHub adapter for the #2338 admission collector.
 
-
-def has_effective_correction_authority(open_pr_reviews, convergence_comments,
-                                       work_goal_id, issue_number,
-                                       canonical_branch, reviewed_head):
-    """Whether a canonical correction authority currently demands correction.
-
-    #2305 B1: authority is a sortable, supersedable record bound to the EXACT
-    PR + exact reviewed head.  Claim ownership is NOT a correction signal.  The
-    decision is head-ordered:
-      * a review bound to the exact ``reviewed_head`` is authoritative for that
-        head.  If it carries an explicit blocking conclusion -> correction
-        authority (blocker); if it is a NO-BLOCKING-FINDINGS / Ready / Approved
-        review on the CURRENT head -> it SUPERSEDES any older-head correction
-        (returns False, never re-triggered by history);
-      * when no review is bound to the exact current head, a historical
-        Convergence/Coordinator/Owner ``continue`` / ``correction`` directive is
-        active ONLY if it is bound to this Work Goal / Issue / head and has not
-        been superseded by a newer no-blocking review on the current head.
-    ``open_pr_reviews`` is ordered oldest->newest (includes state, commit_id,
-    body).  ``convergence_comments`` is a list of comment dicts.
+    ``collect_project_admission`` deliberately performs no implicit network
+    I/O; without an explicit adapter every package would report
+    ``ADMISSION_UNREADABLE`` and the resolver would block on a missing
+    transport rather than on a real admission fact.
     """
-    head_blocking = None  # True/False when a review is bound to the exact head
-    for review in open_pr_reviews or []:
-        if review.get("commit_id") == reviewed_head:
-            head_blocking = _review_is_blocking(review)
-    if head_blocking is True:
-        return True
-    if head_blocking is False:
-        # A NO-BLOCKING / Ready / Approved review on the CURRENT head supersedes
-        # any older-head correction; historical continue must NOT re-trigger.
-        return False
-    # No review bound to the exact current head: fall back to Convergence/owner
-    # directives bound to this Work Goal / Issue (never superseded yet).
-    for comment in reversed(convergence_comments or []):
-        body = comment.get("body") or ""
-        if not body.strip():
-            continue
-        if not _comment_bound(body, work_goal_id, issue_number, reviewed_head,
-                              canonical_branch):
-            continue
-        lowered = body.lower()
-        if "continue" in lowered or "correction" in lowered:
-            return True
-    return False
+    proc = subprocess.run(list(cmd), capture_output=True, text=True,
+                          encoding="utf-8", errors="replace")
+    return proc.returncode, proc.stdout, proc.stderr
+
+#: Legacy CLI mode vocabulary, derived FROM the resolver decision (never the
+#: other way round).  One resolver, one dispatcher.
+DECISION_TO_MODE = {
+    Decision.FRESH_EXECUTION: "normal",
+    Decision.CORRECTION_RESUME: "correction-resume",
+    Decision.WAITING_REVIEW: "waiting-independent-review",
+    Decision.SKIP_OCCUPIED: "skip-occupied",
+    Decision.BLOCK_OWNER_STATE: "blocked-owner-state",
+    Decision.BLOCK_RUNTIME_SUPPRESSED: "blocked-runtime-suppressed",
+    Decision.BLOCK_CARRIER_INVALID: "blocked-carrier-invalid",
+    Decision.BLOCK_AUTHORITY_INVALID: "blocked-authority-invalid",
+    Decision.BLOCK_PR_BINDING: "blocked-pr-binding",
+    Decision.BLOCK_ADMISSION: "blocked-admission",
+    Decision.BLOCK_FACTS_UNREADABLE: "blocked-facts-unreadable",
+}
 
 
-def evaluate_execution_mode(has_open_pr, own_active_claim,
-                            has_effective_correction_authority):
-    """Determine the execution mode for a selected Ready package (#2305 F4).
+def fetch_issue_body(owner, repo, issue_number):
+    """Fetch the canonical Issue body hosting all three carriers.
 
-    Distinguishes at least three states (claim ownership is NOT a correction
-    signal; ``own_active_claim`` is carried only for reporting, not a trigger):
-      * ``"normal"``                  -- fresh Ready + no open PR: normal
-                                         execution;
-      * ``"waiting-independent-review"`` -- open PR + NO effective correction
-                                         authority: ZERO code mutation;
-      * ``"correction-resume"``       -- open PR + effective correction
-                                         authority: a legitimate winner/reclaimer
-                                         reuses the same canonical branch/PR.
+    Fail-closed: an unreadable body must never be read as "no carrier".
     """
-    if not has_open_pr:
-        return "normal"
-    if has_effective_correction_authority:
-        return "correction-resume"
-    return "waiting-independent-review"
+    try:
+        payload = gh_json("repos/%s/%s/issues/%d" % (owner, repo, issue_number))
+    except Exception as exc:
+        raise SelfDiscoveryError("issue body fetch failed for #%d: %s"
+                                 % (issue_number, exc))
+    if not isinstance(payload, dict):
+        raise SelfDiscoveryError("issue #%d payload unreadable" % issue_number)
+    return payload
 
 
-def fetch_pr_reviews(owner, repo, pr_number, per_page=100):
-    """Fetch the ordered (oldest->newest) PR reviews for correction-authority.
+def collect_admission_receipt(owner, repo, issue_number, issue_payload):
+    """#2338 live Ready Admission read-back receipt.
 
-    #2305 F4: reviews are the canonical review-blocker signal.  Transport /
-    pagination failure raises ``SelfDiscoveryError`` (fail-closed; an unreadable
-    review list must never be treated as "no review blocker")."""
-    reviews = []
-    page = 1
-    seen = 0
-    while True:
-        try:
-            batch = gh_json("repos/%s/%s/pulls/%d/reviews?per_page=%d&page=%d"
-                            % (owner, repo, pr_number, per_page, page))
-        except Exception as exc:
-            raise SelfDiscoveryError("PR reviews fetch failed at page %d: %s"
-                                     % (page, exc))
-        if not isinstance(batch, list):
-            raise SelfDiscoveryError("PR reviews returned non-list at page %d" % page)
-        reviews.extend(batch)
-        if len(batch) < per_page:
-            break
-        page += 1
-        seen += 1
-        if seen > 1000:
-            raise SelfDiscoveryError("PR reviews pagination exceeded safety cap")
-    # Keep the fields needed to prove WHICH PR head a review targeted and WHETHER
-    # it carried an explicit blocking conclusion (B1): state, submitted_at,
-    # commit_id (the reviewed head) and body.  Preserve chronological order.
-    return [{"state": r.get("state"), "submitted_at": r.get("submitted_at"),
-             "commit_id": r.get("commit_id"), "body": r.get("body") or ""}
-            for r in reviews if isinstance(r, dict)]
+    Returns ``{"ok": bool, "code": ..., "reason": ...}``.  Transport/parse
+    failure yields a non-PASS receipt so the resolver reports BLOCK_ADMISSION
+    instead of silently skipping a required external live fact.
+    """
+    try:
+        from agent_governance.ready_admission import (
+            collect_project_admission,
+            evaluate_ready_admission,
+            parse_expected_from_issue,
+        )
+        expected = parse_expected_from_issue(issue_payload)
+        facts = collect_project_admission(
+            issue_number, ADMISSION_PROJECT_NUMBER,
+            parent_issue=expected.parent_wbs_number,
+            repo="%s/%s" % (owner, repo), gh_cmd=_gh_admission)
+        verdict = evaluate_ready_admission(facts, expected)
+    except Exception as exc:
+        return {"ok": False, "code": "ADMISSION_UNREADABLE", "reason": str(exc)}
+    if not isinstance(verdict, dict):
+        return {"ok": False, "code": "ADMISSION_UNREADABLE",
+                "reason": "admission verdict unreadable"}
+    return verdict
 
 
-def fetch_issue_comments(owner, repo, issue_number, per_page=100):
-    """Fetch ALL Issue comments (paginated) for correction-authority detection.
+def build_live_facts(owner, repo, cand, canonical_branch, open_prs,
+                     claim_occupancy, issue_payload):
+    """Assemble ONE decision snapshot (#2374 section 2)."""
+    body = str(issue_payload.get("body") or "")
+    work_goal = cand.get("work_goal_id") or cand["package_id"]
+    states = classify_all(body, binding={"work_goal_id": work_goal})
+    dispatch = states[CarrierKind.OWNER_DISPATCH]
+    return LiveFacts(
+        issue=cand["issue"],
+        work_goal_id=work_goal,
+        dispatch_epoch=(dispatch.data or {}).get("dispatch_epoch"),
+        canonical_branch=canonical_branch,
+        owner_dispatch=dispatch,
+        developer_runtime=states[CarrierKind.DEVELOPER_RUNTIME],
+        correction_authority=states[CarrierKind.CORRECTION_AUTHORITY],
+        admission=collect_admission_receipt(owner, repo, cand["issue"],
+                                           issue_payload),
+        open_prs=tuple(open_prs or ()),
+        claim_occupancy=claim_occupancy,
+        required_base=REQUIRED_PR_BASE,
+        readable=True,
+    )
 
-    #2305 F4: the latest Convergence/Coordinator/Owner directive is read from the
-    Work Goal Issue comments.  Transport / pagination failure raises
-    ``SelfDiscoveryError`` (fail-closed)."""
-    comments = []
-    page = 1
-    seen = 0
-    while True:
-        try:
-            batch = gh_json("repos/%s/%s/issues/%d/comments?per_page=%d&page=%d"
-                            % (owner, repo, issue_number, per_page, page))
-        except Exception as exc:
-            raise SelfDiscoveryError("issue comments fetch failed at page %d: %s"
-                                     % (page, exc))
-        if not isinstance(batch, list):
-            raise SelfDiscoveryError("issue comments returned non-list at page %d" % page)
-        comments.extend(batch)
-        if len(batch) < per_page:
-            break
-        page += 1
-        seen += 1
-        if seen > 1000:
-            raise SelfDiscoveryError("issue comments pagination exceeded safety cap")
-    return [{"body": c.get("body") or ""} for c in comments if isinstance(c, dict)]
+
+def resolve_candidate_decision(owner, repo, cand, current_agent_id, actual_main,
+                               registry, claim_occupancy="free"):
+    """#2374: the SINGLE production decision path for one Ready candidate.
+
+    Returns an :class:`agent_governance.resolver.Resolution`.  Every BLOCK
+    terminates before Claim / branch / source mutation.  Branch-first PR
+    discovery runs first so wrong-base / duplicate PRs are rejected before any
+    Claim is attempted.
+    """
+    route = cand.get("route")
+    canonical_branch = derive_canonical_branch(cand["issue"], cand["package_id"],
+                                               route)
+    open_prs = fetch_open_prs_for_branch(owner, repo, canonical_branch)
+    issue_payload = fetch_issue_body(owner, repo, cand["issue"])
+    facts = build_live_facts(owner, repo, cand, canonical_branch, open_prs,
+                             claim_occupancy, issue_payload)
+    return resolve_execution_decision(facts)
 
 
 def _candidate_execution_mode(owner, repo, cand, current_agent_id, actual_main,
                               registry):
-    """#2305 B2: execution mode for a candidate after a legitimate winner is set.
+    """Adapter mapping the resolver decision onto the legacy mode vocabulary.
 
-    Called UNIFORMLY for any winner (own / reclaim / fresh), NOT just an own
-    active claim.  Claim ownership is NOT a correction signal.  Returns one of:
-      * ``"normal"`` -- no open PR yet for the canonical branch (fresh task);
-      * ``"correction-resume"`` -- an open PR + effective Coordinator/Review/
-        Convergence/Owner correction authority -> reuse the same branch/PR;
-      * ``"waiting-independent-review"`` -- an open PR + NO effective correction
-        authority -> zero code mutation.
-    Fail-closed: branch/PR/comment transport failures raise ``SelfDiscoveryError``
-    (never guess, never continue on stale facts)."""
-    route = cand.get("route")
-    canonical_branch = derive_canonical_branch(cand["issue"], cand["package_id"], route)
-    open_prs = fetch_open_prs_for_branch(owner, repo, canonical_branch)
-    has_open_pr = bool(open_prs)
-    if not has_open_pr:
-        return "normal"
-    # Open PR exists: evaluate the canonical correction authority bound to the
-    # current Work Goal / Issue / PR / reviewed head.  #2305 B1-PROD: the exact
-    # reviewed head is the canonical open PR's CURRENT head.sha (each PR's own
-    # commit), NOT the remote main SHA.  ``actual_main`` stays a Claim/base-safety
-    # fact only and must never stand in for the PR reviewed head.
-    pr = open_prs[0]
-    pr_number = pr["number"]
-    pr_head_sha = pr["head_sha"]
-    reviews = fetch_pr_reviews(owner, repo, pr_number)
-    conv_comments = fetch_issue_comments(owner, repo, cand["issue"])
-    authority = has_effective_correction_authority(
-        reviews, conv_comments,
-        work_goal_id=cand.get("work_goal_id") or cand["package_id"],
-        issue_number=cand["issue"],
-        canonical_branch=canonical_branch,
-        reviewed_head=pr_head_sha,
-    )
-    return evaluate_execution_mode(has_open_pr=has_open_pr,
-                                   own_active_claim=True,
-                                   has_effective_correction_authority=authority)
+    NOT an authority path -- the resolver decides; this only translates the
+    decision for CLI dispatch.  Removal of the legacy decision functions makes
+    it impossible for the two paths to be active at once.
+    """
+    resolution = resolve_candidate_decision(
+        owner, repo, cand, current_agent_id, actual_main, registry)
+    return DECISION_TO_MODE[resolution.decision]
 
 
 def _as_int_strict(value):
@@ -1637,29 +1570,46 @@ def main(argv=None):
                   % cand["issue"])
             continue
         # This candidate is actionable by us (own / free / reclaimable).
-        # B2: uniformly decide the execution mode for ANY legitimate winner,
-        # BEFORE claiming or mutating, so a waiting-independent-review package
-        # (expired lease + open PR + no correction) is never code-mutated and a
-        # reclaim that has a correction authority re-enters correction-resume.
+        # #2374: the resolver decides UNIFORMLY for ANY legitimate winner,
+        # BEFORE claiming or mutating.  Every BLOCK_* terminates here with zero
+        # Claim / branch / source mutation.
         try:
-            mode = _candidate_execution_mode(
-                args.owner, args.repo, cand, agent_id, actual_main, registry)
+            resolution = resolve_candidate_decision(
+                args.owner, args.repo, cand, agent_id, actual_main, registry,
+                claim_occupancy=status)
         except SelfDiscoveryError as exc:
-            print("FAIL-CLOSED: cannot determine execution mode for #%s (%s); "
+            print("FAIL-CLOSED: cannot resolve decision for #%s (%s); "
                   "no claim/mutation" % (cand["issue"], exc))
             return 1
-        if mode == "waiting-independent-review":
-            # open PR + NO effective correction authority -> zero code mutation;
-            # do NOT create/renew a claim for a package merely waiting review.
-            print("claim occupancy #%d: open PR, no effective correction "
-                  "authority -> waiting-independent-review (zero code mutation, "
-                  "no claim renewed)" % cand["issue"])
-            print(json.dumps({"clean_exit": True, "execution_mode": mode,
+        decision = resolution.decision
+        print("resolver #%d: %s (%s)" % (cand["issue"], decision.value,
+                                         resolution.reason))
+        if decision is Decision.WAITING_REVIEW:
+            # Canonical PR open + no current Correction Authority -> zero code
+            # mutation; do not create/renew a claim merely to wait for review.
+            print("waiting-independent-review: zero code mutation, "
+                  "no claim renewed")
+            print(json.dumps({"clean_exit": True, "decision": decision.value,
+                              "reason": resolution.reason,
                               "occupancy": occupancy}, ensure_ascii=False,
                              indent=2))
             return 0
-        # mode == "normal" (no open PR) or "correction-resume" (open PR +
-        # effective correction authority -> reuse original branch/PR).
+        if decision is Decision.SKIP_OCCUPIED:
+            # #2374 section 5: continue scanning the next independent candidate.
+            print("skip-occupied: continue next Ready candidate")
+            continue
+        if decision in BLOCKING_DECISIONS:
+            # No BLOCK may fall through to Claim/source mutation.
+            print("BLOCK [%s] #%d: %s; zero claim/branch/source mutation"
+                  % (decision.value, cand["issue"], resolution.reason))
+            print(json.dumps({"blocked": True, "decision": decision.value,
+                              "reason": resolution.reason,
+                              "occupancy": occupancy}, ensure_ascii=False,
+                             indent=2))
+            return 1
+        # FRESH_EXECUTION (no canonical PR) or CORRECTION_RESUME (canonical PR
+        # + matching active Correction Authority -> reuse branch/PR).
+        mode = DECISION_TO_MODE[decision]
         if status in ("free", "reclaimable"):
             if status == "reclaimable":
                 print("claim occupancy #%d: lease expired -> reclaimable, "

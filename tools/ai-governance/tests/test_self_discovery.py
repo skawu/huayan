@@ -8,6 +8,7 @@ winner-gated claim enforcement.
 from __future__ import annotations
 
 import sys
+import types
 import importlib
 import json
 import os
@@ -24,6 +25,26 @@ if str(ROOT) not in sys.path:
 import check_execution_contract as ec   # resolver core (#2275)
 import self_discovery as sd
 from agent_governance.runtime_gate import GATE_OK
+from agent_governance import carriers as _carriers_mod
+from agent_governance import ready_admission
+from agent_governance.carriers import CarrierKind, CarrierPresence
+from agent_governance.resolver import Decision, Resolution
+from agent_governance.transaction import (
+    TxnCode, TxnRequest, WRITER_DEVELOPER, WRITER_OWNER, run_transaction,
+)
+
+# Exposed as ``sd.carriers`` so the V3 oracles read the same markers the
+# production resolver does (single source of truth for carrier markers).
+sd.carriers = _carriers_mod
+
+#: Frozen FRESH_EXECUTION resolution used by the V3-AT04 resume-loop oracles.
+_FRESH_RESOLUTION = Resolution(
+    decision=Decision.FRESH_EXECUTION,
+    reason="oracle: fresh execution",
+    side_effects={"may_claim": True, "may_branch": True,
+                  "may_mutate_source": True},
+    observed_at="2026-01-01T00:00:00+00:00",
+)
 
 
 def make_block(**overrides):
@@ -609,232 +630,398 @@ class ClaimOccupancyTest(unittest.TestCase):
         self.assertEqual(seen, [("skip", 1), ("claim", 2)])
 
 
-class CorrectionResumeTest(unittest.TestCase):
-    """#2305 F4 (Final Review 5036102915): correction-resume consumes a canonical
-    correction authority.  Claim ownership is NOT a correction signal; the mode
-    is decided by open-PR + effective Coordinator/Review/Convergence/Owner state."""
-
-    SHA = "8a0f0b3c0a3cffd710b449e3a77f26ca539cd61c"
-
-    def test_fresh_ready_no_pr_is_normal(self):
-        # fresh Ready + no PR -> normal execution.
-        self.assertEqual(
-            sd.evaluate_execution_mode(has_open_pr=False, own_active_claim=False,
-                                       has_effective_correction_authority=False),
-            "normal")
-
-    def test_open_pr_no_correction_authority_waiting(self):
-        # F4 oracle: open PR + NO effective correction authority -> waiting-only
-        # (zero code mutation), even with an own active claim.
-        self.assertEqual(
-            sd.evaluate_execution_mode(has_open_pr=True, own_active_claim=True,
-                                       has_effective_correction_authority=False),
-            "waiting-independent-review")
-
-    def test_open_pr_with_review_blocker_correction_resume(self):
-        # F4/B1: a review bound to the EXACT reviewed head with an explicit
-        # blocking conclusion -> correction-resume.
-        reviews = [{"state": "APPROVED", "commit_id": "oldhead"},
-                   {"state": "CHANGES_REQUESTED", "commit_id": self.SHA,
-                    "body": "NOT READY: blocker"}]
-        self.assertTrue(
-            sd.has_effective_correction_authority(
-                reviews, [], work_goal_id="EP-5", issue_number=5,
-                canonical_branch="chore/agent-assets-5", reviewed_head=self.SHA))
-        self.assertEqual(
-            sd.evaluate_execution_mode(has_open_pr=True, own_active_claim=True,
-                                       has_effective_correction_authority=True),
-            "correction-resume")
-
-    def test_open_pr_with_convergence_continue_correction_resume(self):
-        # F4/B1: same PR + convergence `continue` (bound to the Work Goal) ->
-        # correction-resume (no review bound to the current head yet).
-        conv = [{"body": "Convergence decision: continue, reuse branch/PR for "
-                         "Work Goal EP-5."}]
-        self.assertTrue(
-            sd.has_effective_correction_authority(
-                [], conv, work_goal_id="EP-5", issue_number=5,
-                canonical_branch="chore/agent-assets-5", reviewed_head=self.SHA))
-        self.assertEqual(
-            sd.evaluate_execution_mode(has_open_pr=True, own_active_claim=True,
-                                       has_effective_correction_authority=True),
-            "correction-resume")
-
-    def test_old_head_correction_superseded_by_new_no_blocking(self):
-        # B1 oracle: old-head correction/continue MUST stop being active after a
-        # newer-head NO-BLOCKING-FINDINGS / Ready review supersedes it.
-        conv_old = [{"body": "Convergence continue for Work Goal EP-5."}]
-        reviews = [{"state": "CHANGES_REQUESTED", "commit_id": "oldhead",
-                    "body": "NOT READY: blocker"},
-                   {"state": "COMMENTED", "commit_id": self.SHA,
-                    "body": "NO-BLOCKING-FINDINGS; ready for owner."}]
-        self.assertFalse(
-            sd.has_effective_correction_authority(
-                reviews, conv_old, work_goal_id="EP-5", issue_number=5,
-                canonical_branch="chore/agent-assets-5", reviewed_head=self.SHA))
-        self.assertEqual(
-            sd.evaluate_execution_mode(has_open_pr=True, own_active_claim=True,
-                                       has_effective_correction_authority=False),
-            "waiting-independent-review")
-
-    def test_old_head_blocker_superseded_by_new_head_approved(self):
-        # B1: an APPROVED review on the current head supersedes an older blocker.
-        reviews = [{"state": "CHANGES_REQUESTED", "commit_id": "oldhead",
-                    "body": "blocker"},
-                   {"state": "APPROVED", "commit_id": self.SHA, "body": "ok"}]
-        self.assertFalse(
-            sd.has_effective_correction_authority(
-                reviews, [], work_goal_id="EP-5", issue_number=5,
-                canonical_branch="chore/agent-assets-5", reviewed_head=self.SHA))
-
-    def test_ambiguous_comment_only_is_not_a_blocker(self):
-        # B1: cannot rely on GitHub state=COMMENTED alone; an ambiguous COMMENTED
-        # with no explicit blocking conclusion is NOT a blocker.
-        reviews = [{"state": "COMMENTED", "commit_id": self.SHA,
-                    "body": "some informational note"}]
-        self.assertFalse(
-            sd.has_effective_correction_authority(
-                reviews, [], work_goal_id="EP-5", issue_number=5,
-                canonical_branch="chore/agent-assets-5", reviewed_head=self.SHA))
-
-    def test_review_not_bound_to_current_head_is_not_authority(self):
-        # B1: a blocking review on a DIFFERENT head (not the exact current head)
-        # is not a correction authority on its own.
-        reviews = [{"state": "CHANGES_REQUESTED", "commit_id": "oldhead",
-                    "body": "NOT READY: blocker"}]
-        self.assertFalse(
-            sd.has_effective_correction_authority(
-                reviews, [], work_goal_id="EP-5", issue_number=5,
-                canonical_branch="chore/agent-assets-5", reviewed_head=self.SHA))
-
-    def test_convergence_not_bound_to_goal_is_no_authority(self):
-        # F4/B1: a directive NOT bound to this Work Goal / Issue / head must not
-        # be treated as authority (no PR-title string guessing).
-        conv = [{"body": "continue"}]  # no Work Goal / Issue / branch binding
-        self.assertFalse(
-            sd.has_effective_correction_authority(
-                [], conv, work_goal_id="EP-9", issue_number=9,
-                canonical_branch="chore/agent-assets-9", reviewed_head=self.SHA))
-
-    def test_expired_lease_open_pr_no_correction_is_waiting(self):
-        # B2 oracle: expired lease + open PR + no correction -> the unified state
-        # machine yields waiting-independent-review (zero code mutation), even
-        # though the candidate is reclaimable.
-        reviews = [{"state": "COMMENTED", "commit_id": self.SHA,
-                    "body": "NO-BLOCKING-FINDINGS"}]
-        authority = sd.has_effective_correction_authority(
-            reviews, [], work_goal_id="EP-5", issue_number=5,
-            canonical_branch="chore/agent-assets-5", reviewed_head=self.SHA)
-        self.assertFalse(authority)
-        mode = sd.evaluate_execution_mode(has_open_pr=True, own_active_claim=False,
-                                          has_effective_correction_authority=authority)
-        self.assertEqual(mode, "waiting-independent-review")
-
-    def test_expired_lease_open_pr_with_correction_is_resume(self):
-        # B2 oracle: expired lease + open PR + correction -> the unified state
-        # machine yields correction-resume (reclaim reuses the original
-        # branch/PR), NOT a fresh task.
-        reviews = [{"state": "COMMENTED", "commit_id": self.SHA,
-                    "body": "NOT READY: blocker"}]
-        authority = sd.has_effective_correction_authority(
-            reviews, [], work_goal_id="EP-5", issue_number=5,
-            canonical_branch="chore/agent-assets-5", reviewed_head=self.SHA)
-        self.assertTrue(authority)
-        mode = sd.evaluate_execution_mode(has_open_pr=True, own_active_claim=False,
-                                          has_effective_correction_authority=authority)
-        self.assertEqual(mode, "correction-resume")
-
-    def test_reclaim_after_expiry_still_reuses_branch(self):
-        # F4/B2: after the claim lease expires, a new Agent reclaims and STILL
-        # reuses the original canonical branch/PR (derive_canonical_branch stable).
-        own = sd.prepare_claim("EP-5", self.SHA, agent_id="agent-aaa",
-                               lease_hours=2)
-        now = datetime.now(timezone.utc) + timedelta(hours=3)
-        # expired -> reclaimable (not "own" for the reclaimer).
-        self.assertEqual(sd.claim_occupancy([own], "agent-aaa", "EP-5", now=now),
-                         "reclaimable")
-        b1 = sd.derive_canonical_branch(5, "EP-5", "governance.agent-assets")
-        b2 = sd.derive_canonical_branch(5, "EP-5", "governance.agent-assets")
-        self.assertEqual(b1, b2)  # same canonical branch reused after reclaim
-
-    def test_other_agent_claim_does_not_resume(self):
-        # A claim owned by another instance is NOT resumed by the current agent.
-        other = sd.prepare_claim("EP-6", self.SHA, agent_id="agent-bbb")
-        self.assertEqual(sd.claim_occupancy([other], "agent-aaa", "EP-6"), "other")
+def _carrier_block(marker, envelope, payload):
+    return "%s\n```json\n%s\n```" % (
+        marker, json.dumps({envelope: payload}, indent=2))
 
 
-class CorrectionAuthorityProductionTest(unittest.TestCase):
-    """#2305 B1-PROD (Final Review 5036286536): production-shaped oracle where
-    remote ``main`` SHA != the canonical open PR ``head.sha``.
+def _owner_block(state="ready", **overrides):
+    payload = {
+        "schema_version": 1, "kind": "execution-package",
+        "package_id": "EP-5", "work_goal_id": "EP-5", "state": state,
+        "priority": "P0", "queue_order": 1,
+        "executor_profile": "local-senior-dev",
+        "route": "governance.agent-assets",
+        "dependencies": {"issues": [], "prs": []},
+        "base_policy": "remote-main-at-claim", "owner_gate": "approved",
+        "max_rounds": 1, "planned_exit": "completed",
+    }
+    payload.update(overrides)
+    return _carrier_block(sd.carriers.OWNER_DISPATCH_ALIAS_MARKER,
+                          "huayan_execution", payload)
 
-    ``_candidate_execution_mode()`` must pass the PR's OWN current ``head.sha``
-    as ``reviewed_head`` (NOT the remote main SHA), so an independent
-    NO-BLOCKING-FINDINGS / Ready / Approved review on the current PR head can
-    actually match and supersede older corrections.  ``actual_main`` (remote
-    main) remains a Claim/base-safety fact only and must never stand in for the
-    PR reviewed head.  B2 behavior (uniform state machine for any winner) is
-    preserved."""
 
-    MAIN = "bea0612452058384d1127d5bcc848043b84b2175"      # remote main
-    PR_HEAD = "015c998e3b1ff4c02dbae7112a1e776d8ec5e39f"   # canonical PR head
+def _runtime_block(**overrides):
+    payload = {"schema_version": 1, "work_goal_id": "EP-5", "status": "claimed"}
+    payload.update(overrides)
+    return _carrier_block(sd.carriers.DEVELOPER_RUNTIME_ALIAS_MARKER,
+                          "machine_state", payload)
+
+
+def _authority_block(**overrides):
+    payload = {
+        "schema_version": 1, "work_goal_id": "EP-5", "issue": 5,
+        "dispatch_epoch": None, "correction_round": 1,
+        "canonical_branch": sd.derive_canonical_branch(
+            5, "EP-5", "governance.agent-assets"),
+        "pr": 2317, "reviewed_head": V3_PR_HEAD, "authority_state": "active",
+        "published_from_review": "5048241622", "supersedes_authority_id": None,
+        "issued_at": "2026-08-29T00:00:00Z",
+    }
+    payload.update(overrides)
+    return _carrier_block(sd.carriers.CORRECTION_AUTHORITY_MARKER,
+                          "correction_authority", payload)
+
+
+#: Canonical PR head used by the production-shaped oracles. Remote ``main``
+#: deliberately differs (remote main is a Claim/base-safety fact only).
+V3_PR_HEAD = "015c998e3b1ff4c02dbae7112a1e776d8ec5e39f"
+V3_MAIN = "bea0612452058384d1127d5bcc848043b84b2175"
+
+
+class V3ResolverDecisionTest(unittest.TestCase):
+    """#2374: the resolver is the SOLE production decision path.
+
+    These oracles replace the removed ``evaluate_execution_mode`` /
+    ``has_effective_correction_authority`` tests.  Those asserted that
+    correction intent may be inferred from PR review bodies and Issue comment
+    text -- precisely the #2344 failure class the frozen architecture forbids.
+    Authority now comes only from the canonical Correction Authority carrier.
+    """
 
     def _cand(self):
         return {"issue": 5, "package_id": "EP-5",
                 "route": "governance.agent-assets", "work_goal_id": "EP-5"}
 
-    def _run(self, reviews, conv):
-        # Mock the GitHub helpers; remote main != PR head is enforced by
-        # passing actual_main=self.MAIN while the PR head_sha=self.PR_HEAD.
+    def _resolve(self, body, prs=None, occupancy="free", admission="PASS"):
+        if admission == "PASS":
+            receipt = {"ok": True, "code": "GATE0"}
+        elif admission is None:
+            receipt = None
+        else:
+            receipt = admission
         with mock.patch.object(sd, "fetch_open_prs_for_branch",
-                               return_value=[{"number": 2317,
-                                              "head_sha": self.PR_HEAD}]):
-            with mock.patch.object(sd, "fetch_pr_reviews", return_value=reviews):
-                with mock.patch.object(sd, "fetch_issue_comments",
-                                       return_value=conv):
-                    return sd._candidate_execution_mode(
-                        "o", "r", self._cand(), "agent-aaa", self.MAIN, None)
+                               return_value=prs or []):
+            with mock.patch.object(sd, "fetch_issue_body",
+                                   return_value={"body": body}):
+                with mock.patch.object(sd, "collect_admission_receipt",
+                                       return_value=receipt):
+                    return sd.resolve_candidate_decision(
+                        "o", "r", self._cand(), "agent-aaa", V3_MAIN, None,
+                        claim_occupancy=occupancy)
 
-    def test_remote_main_differs_pr_head_no_blocking_is_waiting(self):
-        # B1-PROD oracle: remote main != PR head; an old-head blocker plus a
-        # NO-BLOCKING-FINDINGS review bound to the CURRENT PR head supersedes it
-        # => waiting-independent-review (not correction-resume).
-        reviews = [{"state": "CHANGES_REQUESTED", "commit_id": "oldhead",
-                    "body": "NOT READY: blocker"},
-                   {"state": "COMMENTED", "commit_id": self.PR_HEAD,
-                    "body": "NO-BLOCKING-FINDINGS; ready for owner."}]
-        conv = [{"body": "Convergence continue for Work Goal EP-5."}]
-        self.assertEqual(self._run(reviews, conv),
-                         "waiting-independent-review")
+    def _pr(self, number=2317, head=V3_PR_HEAD, base="main", head_ref=None):
+        return {"number": number, "head_sha": head, "base": base,
+                "head_ref": head_ref or sd.derive_canonical_branch(
+                    5, "EP-5", "governance.agent-assets")}
 
-    def test_remote_main_differs_pr_head_blocker_is_resume(self):
-        # B1-PROD oracle: a blocking review bound to the CURRENT PR head (even
-        # when remote main != PR head) => correction-resume.
-        reviews = [{"state": "COMMENTED", "commit_id": self.PR_HEAD,
-                    "body": "NOT READY: production blocker"}]
-        self.assertEqual(self._run(reviews, []), "correction-resume")
+    def test_fresh_execution_when_no_canonical_pr(self):
+        res = self._resolve(_owner_block())
+        self.assertEqual(res.decision, Decision.FRESH_EXECUTION)
+        self.assertTrue(res.may_mutate_source)
 
-    def test_pr_head_review_bound_to_current_pr_head(self):
-        # B1-PROD: the exact-head review record must match the PR head SHA (the
-        # review's commit_id == the canonical PR head.sha), not the remote main.
-        reviews = [{"state": "CHANGES_REQUESTED", "commit_id": self.PR_HEAD,
-                    "body": "blocker"}]
-        self.assertTrue(
-            sd.has_effective_correction_authority(
-                reviews, [], work_goal_id="EP-5", issue_number=5,
-                canonical_branch="chore/agent-assets-5",
-                reviewed_head=self.PR_HEAD))
+    def test_waiting_review_when_pr_open_without_authority(self):
+        res = self._resolve(_owner_block(), prs=[self._pr()])
+        self.assertEqual(res.decision, Decision.WAITING_REVIEW)
+        self.assertFalse(res.may_claim)
+        self.assertFalse(res.may_mutate_source)
 
-    def test_remote_main_sha_never_stands_in_for_pr_head(self):
-        # B1-PROD: the remote main SHA must NOT be used as reviewed_head.  A
-        # review bound to the PR head must NOT match if we wrongly passed main.
-        reviews = [{"state": "CHANGES_REQUESTED", "commit_id": self.PR_HEAD,
-                    "body": "blocker"}]
-        # Passing remote main as reviewed_head would not match the PR-head-bound
-        # review => no authority (demonstrates the wiring must use PR head).
-        self.assertFalse(
-            sd.has_effective_correction_authority(
-                reviews, [], work_goal_id="EP-5", issue_number=5,
-                canonical_branch="chore/agent-assets-5", reviewed_head=self.MAIN))
+    def test_correction_resume_when_authority_matches_live_head(self):
+        res = self._resolve(_owner_block() + "\n\n" + _authority_block(),
+                            prs=[self._pr()])
+        self.assertEqual(res.decision, Decision.CORRECTION_RESUME)
+        self.assertTrue(res.may_mutate_source)
+
+    def test_authority_head_mismatch_is_block_authority_invalid(self):
+        body = _owner_block() + "\n\n" + _authority_block(
+            reviewed_head="0" * 40)
+        res = self._resolve(body, prs=[self._pr()])
+        self.assertEqual(res.decision, Decision.BLOCK_AUTHORITY_INVALID)
+        self.assertFalse(res.may_claim)
+
+    def test_authority_pr_mismatch_is_block_authority_invalid(self):
+        body = _owner_block() + "\n\n" + _authority_block(pr=9999)
+        res = self._resolve(body, prs=[self._pr(number=2317)])
+        self.assertEqual(res.decision, Decision.BLOCK_AUTHORITY_INVALID)
+
+    def test_authority_round_over_max_is_block_authority_invalid(self):
+        body = _owner_block(max_rounds=1) + "\n\n" + _authority_block(
+            correction_round=3)
+        res = self._resolve(body, prs=[self._pr()])
+        self.assertEqual(res.decision, Decision.BLOCK_AUTHORITY_INVALID)
+
+    def test_round_equal_to_max_is_allowed(self):
+        body = _owner_block(max_rounds=2) + "\n\n" + _authority_block(
+            correction_round=2)
+        res = self._resolve(body, prs=[self._pr()])
+        self.assertEqual(res.decision, Decision.CORRECTION_RESUME)
+
+    def test_duplicate_prs_is_block_pr_binding(self):
+        res = self._resolve(_owner_block(),
+                            prs=[self._pr(number=1), self._pr(number=2)])
+        self.assertEqual(res.decision, Decision.BLOCK_PR_BINDING)
+
+    def test_wrong_base_pr_is_block_pr_binding(self):
+        res = self._resolve(_owner_block(),
+                            prs=[self._pr(base="chore/other-branch")])
+        self.assertEqual(res.decision, Decision.BLOCK_PR_BINDING)
+
+    def test_owner_not_ready_is_block_owner_state(self):
+        res = self._resolve(_owner_block(state="defined"))
+        self.assertEqual(res.decision, Decision.BLOCK_OWNER_STATE)
+
+    def test_owner_carrier_absent_is_block_owner_state(self):
+        res = self._resolve("no carrier here")
+        self.assertEqual(res.decision, Decision.BLOCK_OWNER_STATE)
+
+    def test_malformed_owner_carrier_is_block_carrier_invalid(self):
+        # marker present, JSON broken -> PRESENT_INVALID, never fresh/absent.
+        body = sd.carriers.OWNER_DISPATCH_ALIAS_MARKER + "\n```json\n{not json\n```"
+        res = self._resolve(body)
+        self.assertEqual(res.decision, Decision.BLOCK_CARRIER_INVALID)
+
+    def test_duplicate_owner_carrier_is_block_carrier_invalid(self):
+        body = (_owner_block() + "\n\n"
+                + _carrier_block(sd.carriers.OWNER_DISPATCH_MARKER,
+                                 "huayan_execution",
+                                 {"schema_version": 1, "package_id": "EP-5",
+                                  "work_goal_id": "EP-5", "state": "ready",
+                                  "route": "governance.agent-assets",
+                                  "owner_gate": "approved", "max_rounds": 1}))
+        res = self._resolve(body)
+        self.assertEqual(res.decision, Decision.BLOCK_CARRIER_INVALID)
+
+    def test_runtime_suppression_is_block_runtime_suppressed(self):
+        body = _owner_block() + "\n\n" + _runtime_block(
+            dispatch_suppression="needs-decision",
+            suppression_reason="no-op breaker")
+        res = self._resolve(body)
+        self.assertEqual(res.decision, Decision.BLOCK_RUNTIME_SUPPRESSED)
+
+    def test_admission_not_pass_is_block_admission(self):
+        res = self._resolve(_owner_block(),
+                            admission={"ok": False, "code": "GATE162",
+                                       "reason": "not admitted"})
+        self.assertEqual(res.decision, Decision.BLOCK_ADMISSION)
+
+    def test_admission_missing_is_block_admission(self):
+        res = self._resolve(_owner_block(), admission=None)
+        self.assertEqual(res.decision, Decision.BLOCK_ADMISSION)
+
+    def test_foreign_occupancy_is_skip_occupied(self):
+        res = self._resolve(_owner_block(), occupancy="other")
+        self.assertEqual(res.decision, Decision.SKIP_OCCUPIED)
+        self.assertFalse(res.may_claim)
+
+    def test_admission_receipt_injects_gh_adapter(self):
+        """#2373: the #2338 collector performs no implicit network I/O.
+
+        Without an explicit ``gh_cmd`` every real package reports
+        ``ADMISSION_UNREADABLE`` and the resolver blocks on a missing transport
+        instead of a real admission fact (caught by the #2376 production probe).
+        """
+        captured = {}
+
+        def fake_collect(issue, project, parent_issue=None, repo=None,
+                         gh_cmd=None):
+            captured["gh_cmd"] = gh_cmd
+            return None
+
+        fake_expected = types.SimpleNamespace(parent_wbs_number=None)
+        with mock.patch.object(ready_admission, "collect_project_admission",
+                               fake_collect):
+            with mock.patch.object(ready_admission, "parse_expected_from_issue",
+                                   return_value=fake_expected):
+                with mock.patch.object(ready_admission,
+                                       "evaluate_ready_admission",
+                                       return_value={"ok": True,
+                                                     "code": "GATE0"}):
+                    receipt = sd.collect_admission_receipt(
+                        "o", "r", 5, {"body": "prose"})
+        self.assertIsNotNone(
+            captured.get("gh_cmd"),
+            "admission collector requires an explicit gh adapter")
+        self.assertTrue(receipt["ok"])
+
+    def test_historical_comment_never_grants_correction_authority(self):
+        """#2344 regression: comment/review text is EVIDENCE, never authority.
+
+        A body full of directive-looking prose must not produce
+        CORRECTION_RESUME without a canonical Correction Authority carrier.
+        """
+        body = (_owner_block() + "\n\n"
+                + "Convergence decision: continue, correction required, "
+                  "reuse branch/PR for Work Goal EP-5.")
+        res = self._resolve(body, prs=[self._pr()])
+        self.assertEqual(res.decision, Decision.WAITING_REVIEW)
+
+    def test_legacy_authority_helpers_are_removed(self):
+        for name in ("has_effective_correction_authority",
+                     "evaluate_execution_mode", "_review_is_blocking",
+                     "_comment_bound"):
+            self.assertFalse(hasattr(sd, name),
+                             "legacy authority path %s must not exist" % name)
+
+
+class V3CarrierClassificationTest(unittest.TestCase):
+    """#2372/#2375: the parser returns an explicit classification; ``None`` never
+    means both absent and invalid."""
+
+    def test_absent_is_explicit(self):
+        state = sd.carriers.classify("nothing", CarrierKind.OWNER_DISPATCH)
+        self.assertEqual(state.presence, CarrierPresence.ABSENT)
+        self.assertIsNone(state.data)
+
+    def test_valid_carries_payload(self):
+        state = sd.carriers.classify(_owner_block(), CarrierKind.OWNER_DISPATCH)
+        self.assertEqual(state.presence, CarrierPresence.VALID)
+        self.assertEqual(state.data["state"], "ready")
+
+    def test_malformed_is_present_invalid_not_absent(self):
+        body = (sd.carriers.OWNER_DISPATCH_ALIAS_MARKER
+                + "\n```json\n{broken\n```")
+        state = sd.carriers.classify(body, CarrierKind.OWNER_DISPATCH)
+        self.assertEqual(state.presence, CarrierPresence.PRESENT_INVALID)
+        self.assertTrue(state.blocks)
+
+    def test_missing_identity_keys_is_present_invalid(self):
+        body = _carrier_block(sd.carriers.OWNER_DISPATCH_ALIAS_MARKER,
+                              "huayan_execution", {"state": "ready"})
+        state = sd.carriers.classify(body, CarrierKind.OWNER_DISPATCH)
+        self.assertEqual(state.presence, CarrierPresence.PRESENT_INVALID)
+
+    def test_both_markers_is_duplicate(self):
+        payload = {"schema_version": 1, "package_id": "EP-5",
+                   "work_goal_id": "EP-5", "state": "ready",
+                   "route": "governance.agent-assets",
+                   "owner_gate": "approved", "max_rounds": 1}
+        body = (_carrier_block(sd.carriers.OWNER_DISPATCH_ALIAS_MARKER,
+                               "huayan_execution", payload) + "\n\n"
+                + _carrier_block(sd.carriers.OWNER_DISPATCH_MARKER,
+                                 "huayan_execution", payload))
+        state = sd.carriers.classify(body, CarrierKind.OWNER_DISPATCH)
+        self.assertEqual(state.presence, CarrierPresence.DUPLICATE)
+
+    def test_epoch_drift_is_stale(self):
+        body = _owner_block(dispatch_epoch="epoch-1")
+        state = sd.carriers.classify(body, CarrierKind.OWNER_DISPATCH,
+                                     binding={"dispatch_epoch": "epoch-2"})
+        self.assertEqual(state.presence, CarrierPresence.STALE)
+        self.assertTrue(state.blocks)
+
+
+class V3TransactionBoundaryTest(unittest.TestCase):
+    """#2373: cross-domain writes are rejected BEFORE any GitHub mutation."""
+
+    def test_developer_cannot_write_owner_dispatch(self):
+        req = TxnRequest(repo="o/r", issue=5, kind=CarrierKind.OWNER_DISPATCH,
+                         writer_role=WRITER_DEVELOPER, desired={})
+        result = run_transaction(req, gh_cmd=lambda cmd: (0, "{}", ""))
+        self.assertFalse(result.ok)
+        self.assertEqual(result.code, TxnCode.BLOCK_WRITER_DOMAIN)
+        self.assertIsNotNone(result.receipt)
+
+    def test_owner_can_write_owner_dispatch(self):
+        # A real GitHub-shaped double: the write mutates the stored body and the
+        # read-back observes exactly what was written (not a stubbed constant).
+        store = {"body": "prose"}
+
+        def gh(cmd):
+            if "-X" in cmd:
+                for arg in cmd:
+                    if arg.startswith("body="):
+                        store["body"] = arg[len("body="):]
+            return (0, json.dumps({"body": store["body"]}), "")
+
+        desired = {"schema_version": 1, "kind": "execution-package",
+                   "package_id": "EP-5", "work_goal_id": "EP-5",
+                   "state": "ready", "priority": "P0", "queue_order": 1,
+                   "executor_profile": "local-senior-dev",
+                   "route": "governance.agent-assets",
+                   "dependencies": {"issues": [], "prs": []},
+                   "base_policy": "remote-main-at-claim",
+                   "owner_gate": "approved", "max_rounds": 1,
+                   "planned_exit": "completed"}
+        req = TxnRequest(
+            repo="o/r", issue=5, kind=CarrierKind.OWNER_DISPATCH,
+            writer_role=WRITER_OWNER, desired=desired)
+        result = run_transaction(req, gh_cmd=gh)
+        self.assertTrue(result.ok, result.error)
+        self.assertEqual(result.code, TxnCode.APPLIED)
+        self.assertEqual(result.receipt.writer_role, WRITER_OWNER)
+        # The carrier was ABSENT before the write, so there is no "before"
+        # fingerprint (ABSENT is explicit, never a silent empty record).
+        self.assertIsNone(result.receipt.before_fingerprint)
+        self.assertEqual(result.receipt.after_fingerprint,
+                         sd.carriers.fingerprint_of(desired))
+        # Prose outside the carrier block survives the write (zero unrelated
+        # delta is enforced by the transaction, not assumed).
+        self.assertIn("prose", store["body"])
+
+    def test_idempotent_write_is_already_applied(self):
+        desired = {"schema_version": 1, "package_id": "EP-5",
+                   "work_goal_id": "EP-5", "state": "ready",
+                   "route": "governance.agent-assets",
+                   "owner_gate": "approved", "max_rounds": 1}
+        store = {"body": _carrier_block(
+            sd.carriers.OWNER_DISPATCH_ALIAS_MARKER, "huayan_execution",
+            desired)}
+        writes = []
+
+        def gh(cmd):
+            if "-X" in cmd:
+                writes.append(cmd)
+            return (0, json.dumps({"body": store["body"]}), "")
+
+        req = TxnRequest(repo="o/r", issue=5,
+                         kind=CarrierKind.OWNER_DISPATCH,
+                         writer_role=WRITER_OWNER, desired=desired)
+        result = run_transaction(req, gh_cmd=gh)
+        self.assertTrue(result.ok, result.error)
+        self.assertEqual(result.code, TxnCode.ALREADY_APPLIED)
+        self.assertEqual(writes, [], "idempotent write must not rewrite")
+
+    def test_readback_mismatch_is_blocked(self):
+        # A GitHub double whose write silently loses the payload must fail the
+        # transaction rather than be reported as applied.
+        def gh(cmd):
+            if "-X" in cmd:
+                return (0, json.dumps({"body": "write claimed ok"}), "")
+            return (0, json.dumps({"body": "prose"}), "")
+
+        req = TxnRequest(repo="o/r", issue=5, kind=CarrierKind.OWNER_DISPATCH,
+                         writer_role=WRITER_OWNER,
+                         desired={"schema_version": 1, "package_id": "EP-5",
+                                  "work_goal_id": "EP-5", "state": "ready",
+                                  "route": "governance.agent-assets",
+                                  "owner_gate": "approved", "max_rounds": 1})
+        result = run_transaction(req, gh_cmd=gh)
+        self.assertFalse(result.ok)
+        self.assertEqual(result.code, TxnCode.BLOCK_READBACK)
+
+    def test_developer_runtime_write_requires_claim(self):
+        req = TxnRequest(repo="o/r", issue=5,
+                         kind=CarrierKind.DEVELOPER_RUNTIME,
+                         writer_role=WRITER_DEVELOPER,
+                         desired={"schema_version": 1, "work_goal_id": "EP-5"})
+        result = run_transaction(req, gh_cmd=lambda cmd: (0, "{}", ""))
+        self.assertEqual(result.code, TxnCode.BLOCK_CLAIM)
+
+    def test_present_invalid_blocks_before_write(self):
+        body = (sd.carriers.OWNER_DISPATCH_ALIAS_MARKER
+                + "\n```json\n{broken\n```")
+        writes = []
+
+        def gh(cmd):
+            if "-X" in cmd:
+                writes.append(cmd)
+            return (0, json.dumps({"body": body}), "")
+
+        req = TxnRequest(repo="o/r", issue=5, kind=CarrierKind.OWNER_DISPATCH,
+                         writer_role=WRITER_OWNER, desired={})
+        result = run_transaction(req, gh_cmd=gh)
+        self.assertEqual(result.code, TxnCode.BLOCK_CARRIER_INVALID)
+        self.assertEqual(writes, [], "no GitHub write on an invalid carrier")
 
 
 class CollectDependencyNumbersTest(unittest.TestCase):
@@ -1644,7 +1831,7 @@ class V3At04ResumeLoopTest(unittest.TestCase):
                 resolve_agent_instance_id=lambda: "agent-unit-test",
                 read_claim_comments=lambda *a, **k: [],
                 claim_occupancy=lambda *a, **k: "free",
-                _candidate_execution_mode=lambda *a, **k: "normal",
+                resolve_candidate_decision=lambda *a, **k: _FRESH_RESOLUTION,
                 prepare_claim=lambda *a, **k: {"id": 1},
                 publish_claim=lambda *a, **k: {"id": 1},
                 confirm_winner=lambda *a, **k: True,
@@ -1737,7 +1924,13 @@ class V3At04ResumeLoopTest(unittest.TestCase):
             "_sd.resolve_agent_instance_id = lambda: 'agent-subprocess'",
             "_sd.read_claim_comments = lambda *a, **k: []",
             "_sd.claim_occupancy = lambda *a, **k: 'free'",
-            "_sd._candidate_execution_mode = lambda *a, **k: 'normal'",
+            "from agent_governance.resolver import Resolution, Decision",
+            "_FRESH_RESOLUTION = Resolution(",
+            "    decision=Decision.FRESH_EXECUTION, reason='oracle',",
+            "    side_effects={'may_claim': True, 'may_branch': True,",
+            "                 'may_mutate_source': True},",
+            "    observed_at='2026-01-01T00:00:00+00:00')",
+            "_sd.resolve_candidate_decision = lambda *a, **k: _FRESH_RESOLUTION",
             "_sd.prepare_claim = lambda *a, **k: {'id': 1}",
             "_sd.publish_claim = lambda *a, **k: {'id': 1}",
             "_sd.confirm_winner = lambda *a, **k: True",
