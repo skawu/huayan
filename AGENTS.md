@@ -110,4 +110,4 @@ Qt/QML、CMake 与统一构建工具链要求见 `.agents/rules/qt-cmake-qml-rul
 资产入口：`.agents/registry.json`、`.agents/README.md`、`.agents/rules/`、`.agents/skills/`、`.agents/templates/`、`.agents/memory/`；治理检查：`tools/ai-governance/`。其它目录不替代根契约、Registry、GitHub Issue/PR 或正式事实源。
 
 
-Self-discovery 每个 Package 到 waiting-review/completed 后立即重跑 Ready resolver；仅 queue empty 或真实全局 Gate 才返回。Closure/Convergence 见 `.agents/rules/autonomous-execution.md` A~F。
+Self-discovery 每个 Package 到 waiting-review/completed 后立即重跑 Ready resolver；仅 queue empty 或真实全局 Gate 才返回。Closure/Convergence（Max Rounds<=5）见 `.agents/rules/autonomous-execution.md` A~F。
