@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Compatibility repair for Owner Ready ProjectV2 field projection (#2385).
+"""Compatibility repair for Owner Ready ProjectV2/native-parent projection.
 
-`prepare_ready.py` correctly sequences admission before Ready publication, but its
-initial Project field writer assumed a non-existent gh 2.92.0 URL/name based
-`gh project item-edit` interface.  This bootstrap wrapper keeps the existing
-sequence and #2338 read-back intact while replacing only the field mutation
-adapter with the actual ID-based gh 2.92.0 contract.
+The base ``prepare_ready.py`` owns the lifecycle sequencing and #2338 read-back.
+This wrapper replaces only capability adapters whose assumed gh CLI contracts are
+not available in the local gh 2.92.0 environment:
+
+* ProjectV2 field mutation -> ID-based ``gh project item-edit`` (#2385)
+* native parent projection -> GraphQL ``addSubIssue`` (#2393/#2395)
 """
 from __future__ import annotations
 
@@ -120,11 +121,97 @@ def _set_project_field_v292(project: int, owner: str, url: str,
     legacy._run(cmd, f"set Project field {field_name}")
 
 
+def _issue_node_ids(repo: str, parent: int, child: int) -> tuple[str, str]:
+    try:
+        repo_owner, repo_name = repo.split("/", 1)
+    except ValueError as exc:
+        raise ProjectAdapterError(f"invalid repository name: {repo!r}") from exc
+    query = (
+        "query($owner:String!,$repo:String!,$parent:Int!,$child:Int!){"
+        "repository(owner:$owner,name:$repo){"
+        "parent:issue(number:$parent){id number}"
+        "child:issue(number:$child){id number}"
+        "}}"
+    )
+    raw = legacy._run([
+        "gh", "api", "graphql",
+        "-f", f"query={query}",
+        "-f", f"owner={repo_owner}",
+        "-f", f"repo={repo_name}",
+        "-F", f"parent={int(parent)}",
+        "-F", f"child={int(child)}",
+    ], "native parent node-id read")
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ProjectAdapterError(f"native parent node-id JSON invalid: {exc}") from exc
+    if not isinstance(payload, dict) or payload.get("errors"):
+        raise ProjectAdapterError(
+            "native parent node-id GraphQL error: "
+            + json.dumps(payload.get("errors") if isinstance(payload, dict) else payload,
+                         ensure_ascii=False))
+    repository = (payload.get("data") or {}).get("repository")
+    if not isinstance(repository, dict):
+        raise ProjectAdapterError("native parent repository not readable")
+    parent_node = repository.get("parent")
+    child_node = repository.get("child")
+    if not isinstance(parent_node, dict) or not parent_node.get("id"):
+        raise ProjectAdapterError(f"parent Issue #{parent} node id missing")
+    if not isinstance(child_node, dict) or not child_node.get("id"):
+        raise ProjectAdapterError(f"child Issue #{child} node id missing")
+    if parent_node.get("number") != int(parent) or child_node.get("number") != int(child):
+        raise ProjectAdapterError("native parent node-id read-back number mismatch")
+    return str(parent_node["id"]), str(child_node["id"])
+
+
+def _ensure_native_parent_graphql(repo: str, child: int, parent: int,
+                                  live_parent: int | None) -> None:
+    if live_parent == parent:
+        return
+    if live_parent is not None:
+        raise ProjectAdapterError(
+            f"native parent conflict: live={live_parent} expected={parent}")
+
+    parent_id, child_id = _issue_node_ids(repo, parent, child)
+    mutation = (
+        "mutation($parentId:ID!,$childId:ID!){"
+        "addSubIssue(input:{issueId:$parentId,subIssueId:$childId,replaceParent:false}){"
+        "issue{id number} subIssue{id number}"
+        "}}"
+    )
+    raw = legacy._run([
+        "gh", "api", "graphql",
+        "-f", f"query={mutation}",
+        "-f", f"parentId={parent_id}",
+        "-f", f"childId={child_id}",
+    ], "native parent GraphQL projection")
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ProjectAdapterError(f"native parent projection JSON invalid: {exc}") from exc
+    if not isinstance(payload, dict) or payload.get("errors"):
+        raise ProjectAdapterError(
+            "native parent projection GraphQL error: "
+            + json.dumps(payload.get("errors") if isinstance(payload, dict) else payload,
+                         ensure_ascii=False))
+    result = (payload.get("data") or {}).get("addSubIssue")
+    if not isinstance(result, dict):
+        raise ProjectAdapterError("native parent projection result missing")
+    issue = result.get("issue")
+    sub = result.get("subIssue")
+    if not isinstance(issue, dict) or not isinstance(sub, dict):
+        raise ProjectAdapterError("native parent projection result unreadable")
+    if issue.get("id") != parent_id or sub.get("id") != child_id:
+        raise ProjectAdapterError("native parent projection exact read-back mismatch")
+    if issue.get("number") != int(parent) or sub.get("number") != int(child):
+        raise ProjectAdapterError("native parent projection number mismatch")
+
+
 def main(argv=None) -> int:
-    # Single controlled compatibility injection.  All lifecycle, Project item
-    # admission, native-parent projection, #2338 read-back and Ready publication
-    # remain owned by the already-reviewed prepare_ready implementation.
+    # Controlled compatibility injection only. Lifecycle, Project item admission,
+    # #2338 read-back, and Ready publication remain owned by prepare_ready.py.
     legacy._set_project_field = _set_project_field_v292
+    legacy._ensure_native_parent = _ensure_native_parent_graphql
     return legacy.main(argv)
 
 
