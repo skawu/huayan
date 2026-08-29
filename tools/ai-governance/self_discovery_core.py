@@ -1834,6 +1834,24 @@ def main(argv=None):
     # machine-readable context stays on stdout (stable
     # huayan.selected_execution_context/v1 JSON); CANONICAL RULE unchanged: the
     # Agent MUST consume it and continue (exit 0 / PASS-RESUME is NOT completion).
+    # V3 Control Plane v2 (#2446 §7): the PRODUCTION generic trigger path MUST
+    # only run through the v2 production resolver.  A legacy-only task (no v2
+    # Owner Control) is MIGRATION_REQUIRED (never EXECUTE); a v1+v2 dual
+    # authority is BLOCK; WAIT/SKIP/BLOCK stop before emitting any execution
+    # context.  The legacy v1 resolver and historical review/comment inference
+    # are NOT an active execution-mode decision path here.
+    v2gate = _v2_resolver_gate(args.owner, args.repo, nxt["issue"],
+                               nxt["package_id"], canonical_branch, agent_id)
+    if not v2gate["allowed"]:
+        print("GATE V2-RESOLVER %s [%s]: %s"
+              % (v2gate["decision"], v2gate["code"], v2gate["reason"]))
+        print(json.dumps({"clean_exit": True, "execution_mode": "v2-blocked",
+                          "decision": v2gate["decision"],
+                          "code": v2gate["code"], "reason": v2gate["reason"]},
+                         ensure_ascii=False, indent=2))
+        return 1  # fail-closed: no execution context emitted
+    print("gate V2-RESOLVER: EXECUTE (%s) package #%d via v2 Owner Control"
+          % (v2gate["resolution"].mode or "fresh", nxt["issue"]))
     if execute_ready_package(
             nxt, registry, route, canonical_branch,
             ctx["validation_profile"], agent_id) is None:
@@ -1940,6 +1958,104 @@ def assert_workspace_clean_for_task_switch():
     return True
 
 
+def _v2_resolver_gate(owner, repo, issue, package_id, canonical_branch,
+                      agent_id):
+    """V3 Control Plane v2 (#2446 §7): generic trigger must ONLY run through the
+    v2 production resolver.
+
+    Collects live facts (v2 Owner Control, Admission, Claim v2, Result v2,
+    branch-first PR inventory) and runs ``resolve_v2``.  Returns a dict
+    ``{"allowed": bool, "decision": str, "code": str, "reason": str,
+    "control": <ControlClassification>}``.
+
+    Fail-closed: a MIGRATION_REQUIRED / DUAL_AUTHORITY / BLOCK_* decision stops
+    the generic trigger (no execution context is emitted) -- the legacy v1
+    resolver and any historical review/comment inference are NOT an active
+    execution-mode path here.
+    """
+    from agent_governance import work_control_v2 as wc
+    from agent_governance import claim_v2 as cv2
+    from agent_governance import result_v2 as rv2
+    from agent_governance.resolver_v2 import (
+        LiveFacts, resolve_v2, EXECUTE,
+    )
+    body = _fetch_issue_body(issue)
+    control = wc.classify_control(body)
+    dual = wc.has_dual_authority(body, control)
+    legacy_present = bool(re.search(
+        r"<!--\s*huayan-execution:v1\s*-->", body or ""))
+    # Admission (live read-back, exactly-once canonical Project check).
+    admission_pass = None
+    try:
+        from agent_governance.ready_admission import (
+            collect_project_admission, evaluate_ready_admission,
+            parse_expected_from_issue,
+        )
+        expected = parse_expected_from_issue({"number": issue, "body": body})
+        facts = collect_project_admission(
+            issue, 2, parent_issue=expected.parent_wbs_number,
+            repo="%s/%s" % (owner, repo),
+            gh_cmd=lambda cmd: subprocess.run(
+                list(cmd), capture_output=True, text=True, encoding="utf-8",
+                errors="replace").returncode)
+        admission = evaluate_ready_admission(facts, expected)
+        admission_pass = bool(admission.get("ok"))
+    except Exception:  # noqa: BLE001 -- any admission failure is NOT a PASS
+        admission_pass = False
+    # Claim v2 + Result v2 from live issue comments.
+    claims = []
+    results = []
+    try:
+        comments = fetch_issue_comments(owner, repo, issue)
+    except SelfDiscoveryError:
+        comments = []
+    for c in comments:
+        cbody = c.get("body") or ""
+        c2 = cv2.parse_claim_comment(cbody)
+        if c2 is not None:
+            claims.append(c2)
+        r2 = rv2.parse_result_comment(cbody)
+        if r2 is not None:
+            results.append(r2)
+    # Branch-first PR inventory.  The existing fetch filters base=main; the v2
+    # resolver additionally enforces duplicate/unreadable/head rules on these.
+    open_prs = []
+    branch_exists = False
+    try:
+        branches = fetch_branch_list(owner, repo)
+        branch_exists = canonical_branch in branches
+        raw_prs = fetch_open_prs_for_branch(owner, repo, canonical_branch)
+        # Normalize to {number, head_sha, base} (existing helper implies base=main).
+        open_prs = [{"number": p["number"], "head_sha": p["head_sha"],
+                     "base": "main"} for p in raw_prs]
+    except SelfDiscoveryError:
+        pass
+    facts_obj = LiveFacts(
+        issue_open=True,
+        control=control,
+        dual_authority=dual,
+        legacy_present=legacy_present,
+        admission_pass=admission_pass,
+        canonical_branch=canonical_branch,
+        branch_exists=branch_exists,
+        open_prs=open_prs,
+        claims=claims,
+        results=results,
+        agent_id=agent_id,
+        live_head=(open_prs[0].get("head_sha") if open_prs else None),
+    )
+    resolution = resolve_v2(facts_obj)
+    return {
+        "allowed": resolution.decision == EXECUTE,
+        "decision": resolution.decision,
+        "code": resolution.code,
+        "reason": resolution.reason,
+        "control": control,
+        "resolution": resolution,
+        "facts": facts_obj,
+    }
+
+
 def execute_ready_package(nxt, registry, route, canonical_branch,
                           validation_profile, agent_id):
     """G2/G3 (B3): emit a machine-readable SelectedExecutionContext.
@@ -1976,6 +2092,10 @@ def execute_ready_package(nxt, registry, route, canonical_branch,
         return None
 
     # Contract validation via the EXISTING #2277 resolver (no second queue).
+    # V3 Control Plane v2 (#2446 §7): the PRODUCTION generic trigger path runs
+    # ONLY through the v2 resolver (wired in main() before this call); this
+    # function remains the v1 context-emission helper for the legacy-compat
+    # tests and the pre-cutover path.  See ``_v2_resolver_gate`` in main().
     try:
         ec_block = ec.parse_execution_block({"body": _fetch_issue_body(nxt["issue"])})
         print("contract: huayan_execution parsed for #%d (route=%s priority=%s)"
