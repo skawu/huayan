@@ -16,8 +16,8 @@ Huayan 是**模型驱动工业应用平台**，非普通 SCADA/HMI。
 
 启动分**两种模式**，Registry 资产加载顺序共用：
 
-- **Explicit Task Mode**：仅当前请求显式含 Issue/PR 指针；本地 branch/history/machine-state/旧 Claim/PR 不得触发 Explicit/RESUME；
-- **Self-discovery Mode**：generic `执行当前 Ready 工作` 且无 Issue/PR 指针时，**必须先运行** `tools/ai-governance/self_discovery.py` 解析 GitHub OPEN Ready Queue；此前禁从本地 branch 恢复任务，CLOSED Issue 即使残留 `ready/active` 也无执行权威。
+- **Explicit Task Mode**：仅当前请求显式含 Issue/PR；本地 branch/history/machine-state/旧 Claim/PR **零任务权威**；
+- **Self-discovery Mode**：generic `执行当前 Ready 工作` 无 Issue/PR 时，**先运行** `tools/ai-governance/self_discovery.py` 解析 GitHub OPEN Ready Queue；CLOSED Issue 的 stale `ready/active` 永不恢复。
 
 **启动步骤**（按序）：
 
@@ -110,4 +110,4 @@ Qt/QML、CMake 与统一构建工具链要求见 `.agents/rules/qt-cmake-qml-rul
 资产入口：`.agents/registry.json`、`.agents/README.md`、`.agents/rules/`、`.agents/skills/`、`.agents/templates/`、`.agents/memory/`；治理检查：`tools/ai-governance/`。其它目录不替代根契约、Registry、GitHub Issue/PR 或正式事实源。
 
 
-Self-discovery 每个 Package 到 waiting-review/completed 后立即重跑 Ready resolver；仅 queue empty 或真实全局 Gate 才返回。Closure/Convergence（Max Rounds<=5）见 `.agents/rules/autonomous-execution.md` A~F。
+Self-discovery 每个 Package 到 waiting-review/completed 后重跑 Ready resolver；queue empty 前若有 Owner admission actuator 则执行并再解析；仅无 actuator/Ready 或真实全局 Gate 才返回。Closure/Convergence（Max Rounds<=5）见 `.agents/rules/autonomous-execution.md` A~F。
