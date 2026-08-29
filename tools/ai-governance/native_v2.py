@@ -538,6 +538,117 @@ def render_work_control_block(control: wc.WorkControlV2) -> str:
     return "%s\n```json\n%s\n```\n" % (wc.V2_MARKER, payload)
 
 
+def _comment(owner: str, repo: str, issue: int, body: str) -> dict:
+    import subprocess
+    cmd = ["gh", "issue", "comment", str(issue), "--repo", "%s/%s" % (owner, repo),
+           "--body", body]
+    proc = subprocess.run(cmd, capture_output=True, text=True,
+                          encoding="utf-8", errors="replace")
+    if proc.returncode != 0:
+        raise NativeV2Error("gh comment failed: " + (proc.stderr or proc.stdout).strip())
+    return {"ok": True, "body": body}
+
+
+def publish_claim_v2(owner: str, repo: str, issue: int,
+                     control: wc.WorkControlV2, agent_id: str,
+                     start_sha: str) -> dict:
+    """Publish append-only Claim v2 comment for current dispatch (ordinary)."""
+    claim = claim_v2_payload(issue, control, agent_id, start_sha)
+    body = ("## huayan claim v2 (append-only; ordinary Developer claim)\n%s\n"
+            "```json\n%s\n```\n"
+            % (CLAIM_V2_MARKER,
+               json.dumps({"huayan_claim": claim}, ensure_ascii=False, indent=2)))
+    # Fail-closed: a duplicate/malformed v2 claim on the same dispatch is a
+    # contention signal; refuse to publish a second competing claim.
+    existing = read_current_claim_v2(owner, repo, issue, control.dispatch_id)
+    if existing is not None:
+        if existing.get("agent_id") and existing["agent_id"] != agent_id:
+            raise NativeV2Error(
+                "claim v2 on dispatch %s already held by %s"
+                % (control.dispatch_id, existing["agent_id"]))
+    _comment(owner, repo, issue, body)
+    return claim
+
+
+def publish_result_v2(owner: str, repo: str, issue: int,
+                      control: wc.WorkControlV2, status: str,
+                      *, active_pr: int | None = None, head_sha: str | None = None,
+                      evidence: str | None = None) -> dict:
+    """Publish immutable canonical Result v2 comment (Developer evidence).
+
+    The Result is bound to the current dispatch_id and (when provided) the
+    exact live PR head; it is never mutated in place (new result => new
+    dispatch in Owner Work Control).
+    """
+    payload = result_v2_payload(issue, control, status, active_pr=active_pr,
+                                head_sha=head_sha, evidence=evidence)
+    body = ("## huayan result v2 (immutable evidence)\n%s\n```json\n%s\n```\n"
+            % (RESULT_V2_MARKER,
+               json.dumps({"huayan_result": payload}, ensure_ascii=False, indent=2)))
+    _comment(owner, repo, issue, body)
+    return payload
+
+
+def resolve_and_execute(
+    agent_id: str,
+    profile: str | None = None,
+    *,
+    no_claim: bool = False,
+    issue_filter: int | None = None,
+    owner: str = OWNER,
+    repo: str = REPO,
+    gh_cmd: Callable[[list[str]], tuple[int, str, str]] | None = None,
+    issues: list[dict] | None = None,
+) -> dict:
+    """Native-v2 ordinary production chain (used by self_discovery generic).
+
+    Builds the Native v2 Queue, resolves each ready candidate through
+    resolver_v2, publishes Claim v2 for the first EXECUTE (unless no_claim),
+    and returns the NativeExecutionContext for the Developer.  Fail-closed:
+    a malformed/duplicate/foreign-claimed/PR-conflicted candidate is never
+    auto-executed.  Does NOT mutate any Task Issue body (PATCH = 0).
+
+    ``issues`` may be injected (already-fetched OPEN Issues) to avoid a second
+    network fetch when the caller has already fetched them; when None the OPEN
+    Issues are fetched here.
+    """
+    if issues is None:
+        issues = fetch_open_issues()
+    queue = build_native_queue(issues)
+    ordered = queue["candidates"]
+    for cand in ordered:
+        if issue_filter and cand["issue"] != issue_filter:
+            continue
+        issue = next(i for i in issues if i.get("number") == cand["issue"])
+        decision = resolve_issue_v2(issue, agent_id=agent_id, profile=profile,
+                                    gh_cmd=gh_cmd)
+        if decision.kind != wc.EXECUTE:
+            continue
+        control = queue["controls"][cand["issue"]]
+        canonical = derive_canonical_branch(cand["issue"], cand["route"])
+        if no_claim:
+            return {"dry_run": True, "issue": cand["issue"],
+                    "package_id": cand["package_id"],
+                    "dispatch_id": cand["dispatch_id"],
+                    "decision": decision.kind, "mode": decision.mode,
+                    "canonical_branch": canonical}
+        claim = publish_claim_v2(owner, repo, cand["issue"], control,
+                                 agent_id, start_sha="pending")
+        ctx = NativeExecutionContext(
+            issue=cand["issue"], package_id=cand["package_id"],
+            work_goal_id=cand["work_goal_id"], dispatch_id=cand["dispatch_id"],
+            decision=decision.kind, mode=decision.mode, route=cand["route"],
+            agent_id=agent_id, canonical_branch=canonical,
+            ready_admission_code="GATE0", must_continue=True)
+        return {"issue": cand["issue"], "package_id": cand["package_id"],
+                "work_goal_id": cand["work_goal_id"],
+                "dispatch_id": cand["dispatch_id"], "decision": decision.kind,
+                "mode": decision.mode, "route": cand["route"],
+                "canonical_branch": canonical, "agent_id": agent_id,
+                "claim": claim, "context": ctx.to_json()}
+    return {"clean_exit": True, "excluded": queue["excluded"]}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--agent-id", required=True)
@@ -546,41 +657,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--issue", type=int, default=None)
     args = parser.parse_args(argv)
 
-    issues = fetch_open_issues()
-    queue = build_native_queue(issues)
-    ordered = queue["candidates"]
-    if not ordered:
-        print(json.dumps({"clean_exit": True,
-                          "excluded": queue["excluded"]}, ensure_ascii=False, indent=2))
-        return 0
-
-    for cand in ordered:
-        if args.issue and cand["issue"] != args.issue:
-            continue
-        issue = next(i for i in issues if i.get("number") == cand["issue"])
-        decision = resolve_issue_v2(
-            issue, agent_id=args.agent_id, profile=args.profile)
-        if decision.kind != wc.EXECUTE:
-            print("candidate #%d -> %s (%s): %s"
-                  % (cand["issue"], decision.kind, decision.code, decision.reason))
-            continue
-        if args.no_claim:
-            print("dry-run winner: #%d %s (dispatch=%s) decision=%s mode=%s"
-                  % (cand["issue"], cand["package_id"], cand["dispatch_id"],
-                     decision.kind, decision.mode))
-            return 0
-        control = queue["controls"][cand["issue"]]
-        ctx = NativeExecutionContext(
-            issue=cand["issue"], package_id=cand["package_id"],
-            work_goal_id=cand["work_goal_id"], dispatch_id=cand["dispatch_id"],
-            decision=decision.kind, mode=decision.mode, route=cand["route"],
-            agent_id=args.agent_id,
-            canonical_branch=derive_canonical_branch(cand["issue"], cand["route"]),
-            ready_admission_code="GATE0", must_continue=True,
-        )
-        print(json.dumps(ctx.to_json(), ensure_ascii=False, indent=2))
-        return 0
-    print(json.dumps({"clean_exit": True}, ensure_ascii=False))
+    result = resolve_and_execute(args.agent_id, profile=args.profile,
+                                 no_claim=args.no_claim,
+                                 issue_filter=args.issue)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
 
 

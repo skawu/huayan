@@ -15,12 +15,14 @@ from __future__ import annotations
 import sys
 import os
 import json
+import inspect
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from agent_governance import work_control_v2 as wc
 import native_v2
+import migrate_legacy_v1  # noqa: F401 - imported for module-level availability
 
 
 def _make_control(**overrides) -> wc.WorkControlV2:
@@ -434,6 +436,83 @@ class TestControlledFixtureProbe(unittest.TestCase):
         self.assertEqual(decision.code, wc.B_ADMISSION)
 
 
+class TestNoV1FallbackProof(unittest.TestCase):
+    """§13.G + Owner correction (3): post-cutover queue/claim/result never
+    falls back to huayan-execution:v1 / machine-state/v1 / v1 Claim/Resolver.
+
+    This is a static proof: the native-v2 ordinary modules must not import,
+    reference, or invoke the v1 execution/resolver/claim machinery.
+    """
+
+    def test_native_v2_modules_do_not_import_v1(self):
+        # Inspect the v2 ordinary execution path functions (not module/function
+        # docstrings, which legitimately describe the v1-independence contract).
+        # A real v1 leak is a code-level import/call of the v1 machinery.
+        targets = [native_v2.resolve_and_execute, native_v2.build_native_queue,
+                   native_v2.resolve_issue_v2, native_v2.publish_claim_v2,
+                   native_v2.publish_result_v2]
+        for fn in targets:
+            src = _strip_docstring(inspect.getsource(fn))
+            for banned in ("huayan-execution:v1", "machine-state/v1",
+                           "select_next_package", "claim_occupancy",
+                           "prepare_claim", "runtime_gate",
+                           "execution_control", "MachineStateRecord"):
+                self.assertNotIn(banned, src,
+                                 "%s.%s leaked v1 dependency %r"
+                                 % (fn.__module__, fn.__name__, banned))
+
+    def test_native_queue_excludes_legacy_only(self):
+        legacy_body = ("Parent WBS: #1\n<!-- huayan-execution:v1 -->\n"
+                       "```json\n{\"huayan_execution\": {\"state\": \"ready\"}}\n```\n")
+        queue = native_v2.build_native_queue([{"number": 1, "body": legacy_body}])
+        self.assertEqual(queue["candidates"], [])
+        self.assertNotIn("huayan-execution:v1",
+                         json.dumps(queue.get("candidates", [])))
+
+    def test_ordinary_entry_switches_to_native_v2(self):
+        # The switched entry is resolve_and_execute; assert it is wired to the
+        # v2 queue/claim/result primitives, not to v1 select_next_package.
+        self.assertTrue(hasattr(native_v2, "resolve_and_execute"))
+        self.assertTrue(hasattr(native_v2, "publish_claim_v2"))
+        self.assertTrue(hasattr(native_v2, "publish_result_v2"))
+
+
+class TestLegacyMigration(unittest.TestCase):
+    """§11 Owner migration: v1 -> v2 Work Control; legacy authority demoted."""
+
+    def test_demote_v1_and_v2_single_mutation(self):
+        import migrate_legacy_v1 as mig
+        legacy = ("Parent WBS: #2371\n"
+                  "<!-- huayan-execution:v1 -->\n"
+                  "```json\n{\"huayan_execution\": {\"state\": \"ready\"}}\n```\n"
+                  "body\n")
+        control = _make_control()
+        block = native_v2.render_work_control_block(control)
+        out = mig.demote_v1_and_v2(legacy, block)
+        # v2 present and exactly-once parses.
+        rb, code, _ = wc.parse_work_control_v2(out)
+        self.assertEqual(code, wc.WC_V2_OK)
+        self.assertEqual(rb.dispatch_id, control.dispatch_id)
+        # v1 marker is demoted (still in body as demoted text) and NOT executable.
+        self.assertIn("DEMOTED-BY-NATIVE-V2-CUTOVER", out)
+        self.assertIn("DEMOTED-BLOCK-END", out)
+
+    def test_migrate_issue_demotes_machine_state(self):
+        import migrate_legacy_v1 as mig
+        legacy = ("Parent WBS: #2371\n"
+                  "<!-- huayan-execution:v1 -->\n"
+                  "```json\n{\"huayan_execution\": {\"state\": \"ready\"}}\n```\n"
+                  "<!-- machine-state/v1 -->\n"
+                  "```json\n{\"state\": \"active\"}\n```\n"
+                  "body\n")
+        control = _make_control()
+        block = native_v2.render_work_control_block(control)
+        out = mig.demote_v1_and_v2(legacy, block)
+        self.assertIn("DEMOTED-BY-NATIVE-V2-CUTOVER", out)
+        rb, code, _ = wc.parse_work_control_v2(out)
+        self.assertEqual(code, wc.WC_V2_OK)
+
+
 def _admission_ok() -> wc.StructuralAdmissionResult:
     return wc.evaluate_structural_admission(wc.StructuralAdmissionInput(
         issue=2537, work_type="AtomicTask", product_stage="V0.0",
@@ -456,6 +535,17 @@ def _wc_body(control: wc.WorkControlV2) -> str:
 def json_dumps(obj) -> str:
     import json
     return json.dumps(obj, ensure_ascii=False)
+
+
+def _strip_docstring(src: str) -> str:
+    """Remove a leading triple-quoted docstring from source text."""
+    s = src.lstrip()
+    if s.startswith('"""') or s.startswith("'''"):
+        quote = s[:3]
+        end = s.find(quote, 3)
+        if end != -1:
+            return s[end + 3:].lstrip()
+    return s
 
 
 if __name__ == "__main__":

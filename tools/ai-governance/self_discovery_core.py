@@ -1560,6 +1560,34 @@ def main(argv=None):
     with open(args.registry, encoding="utf-8") as fh:
         registry = json.load(fh)
 
+    # --- #2537 V3-NATIVE-V2 cutover: ordinary Developer path runs Native v2 ---
+    # Native v2 queue/resolver/claim/result is the real production entry path.
+    # A native-v2 candidate is ALWAYS taken and NEVER falls back to
+    # huayan-execution:v1 / machine-state/v1 / v1 Claim or v1 Resolver.  The
+    # legacy v1 path below is the pre-cutover / migration window: it runs ONLY
+    # when the native-v2 queue is empty (no v2-ready task exists yet).  The v2
+    # probe reuses the already-fetched OPEN Issues (pure build_native_queue,
+    # no extra network); the full v2 chain runs only when a v2-ready candidate
+    # exists.  Developer Task Issue-body PATCH count remains 0.
+    try:
+        import native_v2 as _native_v2
+        _v2q = _native_v2.build_native_queue(issues or [])
+    except Exception as exc:  # noqa: BLE001 - v2 unavailability is fail-closed:
+        # never silently run v1 for a v2 candidate.
+        print("native-v2 ordinary path unavailable (fail-closed): %s" % exc)
+        return 2
+    if _v2q["candidates"]:
+        v2_agent = resolve_agent_instance_id()
+        v2_result = _native_v2.resolve_and_execute(
+            v2_agent, profile=args.profile, no_claim=args.no_claim,
+            issues=issues or [])
+        print("native-v2 selected execution context:")
+        print(json.dumps(v2_result, ensure_ascii=False, indent=2))
+        return 0
+    # Native-v2 queue empty (pre-cutover / migration window) => legacy v1 path.
+    print("native-v2 queue empty; legacy v1 transition path "
+          "(pre-cutover / Owner-directed migration window)")
+
     # Explicit GitHub dependency facts fetched from GitHub for every dependency
     # referenced by an open issue's execution block.  The fetch helpers already
     # return int-keyed facts consumed directly by the #2275 resolver core.
