@@ -29,8 +29,8 @@ def approval(**overrides):
         "issue": 2549,
         "project_number": 2,
         "fields": {
+            "WorkType": ["MinorVersionParent", "FunctionalRevision"],
             "ProductStage": ["V1.1", "V1.2"],
-            "产品版本": ["V1.1.0.0", "V1.2.0.0"],
         },
     }
     payload.update(overrides)
@@ -62,6 +62,8 @@ class ApprovalParsingTest(unittest.TestCase):
         parsed = spo._extract_approval(approval_block(approval()))
         fields = spo._validate_approval(parsed, issue=2549, project_number=2)
         self.assertEqual(fields["ProductStage"], ["V1.1", "V1.2"])
+        self.assertEqual(
+            fields["WorkType"], ["MinorVersionParent", "FunctionalRevision"])
 
     def test_missing_or_duplicate_marker_fails_closed(self):
         with self.assertRaises(spo.ProjectOptionError):
@@ -72,6 +74,11 @@ class ApprovalParsingTest(unittest.TestCase):
 
     def test_unapproved_field_family_fails_closed(self):
         parsed = approval(fields={"Status": ["Ready"]})
+        with self.assertRaisesRegex(spo.ProjectOptionError, "not allowed"):
+            spo._validate_approval(parsed, issue=2549, project_number=2)
+
+    def test_text_product_version_field_is_not_option_evolution(self):
+        parsed = approval(fields={"产品版本": ["V1.1.0.0"]})
         with self.assertRaisesRegex(spo.ProjectOptionError, "not allowed"):
             spo._validate_approval(parsed, issue=2549, project_number=2)
 
@@ -110,6 +117,11 @@ class OptionPlanTest(unittest.TestCase):
             existing, ["AtomicTask"], issue=2549)
         self.assertEqual(additions, [])
         self.assertEqual(updated, existing)
+
+    def test_non_single_select_field_fails_before_option_plan(self):
+        with self.assertRaisesRegex(spo.ProjectOptionError, "not SINGLE_SELECT"):
+            spo._validate_current_options(
+                "产品版本", {"id": "PVTF", "name": "产品版本", "dataType": "TEXT"})
 
 
 if __name__ == "__main__":
