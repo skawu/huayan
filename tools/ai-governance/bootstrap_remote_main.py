@@ -25,6 +25,8 @@ from typing import Any
 
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 ACTUATOR_MARKER = "<!-- huayan-owner-admission-actuator:v1 -->"
+EXECUTION_MARKER = "<!-- huayan-execution:v1 -->"
+READY_MARKER = "<!-- ready-publication:v1 -->"
 # #2274 is closed/not_planned V3 history. New production dispatch lives here.
 CONTROL_ISSUE = 2550
 REPO = "skawu/huayan"
@@ -139,6 +141,82 @@ def _extract_json_after_marker(body: str, marker: str) -> dict[str, Any] | None:
     return payload
 
 
+def _execution_contract(body: str) -> dict[str, Any]:
+    if body.count(EXECUTION_MARKER) != 1:
+        raise BootstrapError(
+            "target Issue must contain exactly one huayan-execution carrier")
+    tail = body.split(EXECUTION_MARKER, 1)[1]
+    match = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", tail, re.DOTALL)
+    if not match:
+        raise BootstrapError("target huayan-execution JSON block missing")
+    try:
+        wrapper = json.loads(match.group(1))
+    except json.JSONDecodeError as exc:
+        raise BootstrapError(f"target huayan-execution JSON invalid: {exc}") from exc
+    if not isinstance(wrapper, dict):
+        raise BootstrapError("target huayan-execution wrapper unreadable")
+    execution = wrapper.get("huayan_execution")
+    if not isinstance(execution, dict):
+        raise BootstrapError("target huayan_execution object missing")
+    work_goal_id = execution.get("work_goal_id")
+    if not isinstance(work_goal_id, str) or not work_goal_id.strip():
+        raise BootstrapError("target huayan-execution work_goal_id missing")
+    return execution
+
+
+def _ready_receipt(body: str) -> dict[str, Any]:
+    if body.count(READY_MARKER) != 1:
+        raise BootstrapError(
+            "Ready read-back must contain exactly one ready-publication carrier")
+    tail = body.split(READY_MARKER, 1)[1]
+    match = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", tail, re.DOTALL)
+    if not match:
+        raise BootstrapError("ready-publication JSON block missing")
+    try:
+        receipt = json.loads(match.group(1))
+    except json.JSONDecodeError as exc:
+        raise BootstrapError(f"ready-publication JSON invalid: {exc}") from exc
+    if not isinstance(receipt, dict):
+        raise BootstrapError("ready-publication carrier unreadable")
+    return receipt
+
+
+def _verify_actuator_target(root: Path, actuator: dict[str, Any], *,
+                            require_ready: bool = False,
+                            ready_epoch: str | None = None) -> dict[str, Any]:
+    issue = actuator["issue"]
+    issue_data = _gh_json(root, f"repos/{REPO}/issues/{issue}")
+    if not isinstance(issue_data, dict):
+        raise BootstrapError(f"target Issue #{issue} payload unreadable")
+    if issue_data.get("state") != "open":
+        raise ActuatorTaskBlocked(issue, "target Issue is no longer OPEN")
+    body = str(issue_data.get("body") or "")
+    execution = _execution_contract(body)
+    live_work_goal = str(execution.get("work_goal_id") or "").strip()
+    expected_work_goal = actuator["work_goal_id"].strip()
+    if live_work_goal != expected_work_goal:
+        raise ActuatorTaskBlocked(
+            issue,
+            "authorized actuator is stale: "
+            f"work_goal_id={expected_work_goal!r} live={live_work_goal!r}")
+
+    if require_ready:
+        if execution.get("state") != "ready":
+            raise BootstrapError(
+                f"Issue #{issue} READY0 read-back state mismatch: "
+                f"{execution.get('state')!r}")
+        if not isinstance(ready_epoch, str) or not ready_epoch.strip():
+            raise BootstrapError("READY0 result missing ready_epoch")
+        receipt = _ready_receipt(body)
+        if receipt.get("issue") != issue:
+            raise BootstrapError("ready-publication Issue read-back mismatch")
+        if receipt.get("work_goal_id") != expected_work_goal:
+            raise BootstrapError("ready-publication Work Goal read-back mismatch")
+        if receipt.get("ready_epoch") != ready_epoch:
+            raise BootstrapError("ready-publication epoch read-back mismatch")
+    return execution
+
+
 def _validate_control_carrier(root: Path) -> None:
     carrier = _gh_json(root, f"repos/{REPO}/issues/{CONTROL_ISSUE}")
     if not isinstance(carrier, dict):
@@ -211,11 +289,8 @@ def discover_owner_actuators(root: Path) -> list[dict[str, Any]]:
             continue
         body = str(issue_data.get("body") or "")
         if ('"state": "ready"' in body
-                and "<!-- ready-publication:v1 -->" in body):
+                and READY_MARKER in body):
             continue
-        if record["work_goal_id"] not in body:
-            raise BootstrapError(
-                f"actuator work_goal_id does not bind Issue #{record['issue']}")
         records.append(record)
     records.sort(
         key=lambda x: (_PRIORITY[x["priority"]], x["queue_order"], x["issue"]))
@@ -247,6 +322,7 @@ def _probe_ready(control_root: Path, profile: str | None) -> tuple[bool, str]:
 def _consume_one_actuator(control_root: Path,
                           actuator: dict[str, Any]) -> dict[str, Any]:
     """Consume one actuator; READY-PREP-BLOCK is task-local, not session-global."""
+    _verify_actuator_target(control_root, actuator)
     cmd = [
         sys.executable,
         str(control_root / "tools/ai-governance/prepare_ready_v2.py"),
@@ -278,9 +354,14 @@ def _consume_one_actuator(control_root: Path,
     if result.get("ok") is not True or result.get("code") != "READY0":
         raise BootstrapError(
             f"Owner admission actuator did not return READY0: {result!r}")
+    ready_epoch = result.get("ready_epoch")
+    if not isinstance(ready_epoch, str) or not ready_epoch.strip():
+        raise BootstrapError("Owner admission actuator READY0 missing ready_epoch")
+    _verify_actuator_target(
+        control_root, actuator, require_ready=True, ready_epoch=ready_epoch)
     print(
         f"owner-actuator: READY0 Issue #{actuator['issue']} "
-        f"ready_epoch={result.get('ready_epoch')}")
+        f"ready_epoch={ready_epoch}")
     return result
 
 
