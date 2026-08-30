@@ -191,7 +191,13 @@ def _verify_actuator_target(root: Path, actuator: dict[str, Any], *,
     if issue_data.get("state") != "open":
         raise ActuatorTaskBlocked(issue, "target Issue is no longer OPEN")
     body = str(issue_data.get("body") or "")
-    execution = _execution_contract(body)
+    try:
+        execution = _execution_contract(body)
+    except BootstrapError as exc:
+        if require_ready:
+            raise
+        raise ActuatorTaskBlocked(
+            issue, f"target execution contract invalid: {exc}") from exc
     live_work_goal = str(execution.get("work_goal_id") or "").strip()
     expected_work_goal = actuator["work_goal_id"].strip()
     if live_work_goal != expected_work_goal:
