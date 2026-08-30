@@ -21,7 +21,9 @@ from pathlib import Path
 from typing import Any, Sequence
 
 APPROVAL_MARKER = "<!-- huayan-project-options:v1 -->"
-_ALLOWED_FIELDS = frozenset({"WorkType", "ProductStage", "产品版本"})
+# Only actual ProjectV2 SINGLE_SELECT fields may be evolved by this tool.
+# `产品版本` is a TEXT field in canonical Project #2 and is intentionally excluded.
+_ALLOWED_FIELDS = frozenset({"WorkType", "ProductStage"})
 _DEFAULT_COLOR = "GRAY"
 
 
@@ -119,7 +121,7 @@ def _validate_approval(payload: dict[str, Any], *, issue: int,
     for field_name, values in fields.items():
         if field_name not in _ALLOWED_FIELDS:
             raise ProjectOptionError(
-                f"field {field_name!r} is not allowed for option evolution")
+                f"field {field_name!r} is not allowed for single-select option evolution")
         if not isinstance(values, list) or not values:
             raise ProjectOptionError(f"field {field_name!r} values must be non-empty list")
         clean: list[str] = []
@@ -263,10 +265,17 @@ def sync_project_options(repo: str, issue: int, project_number: int,
     expected_names: dict[str, set[str]] = {}
     added: dict[str, list[str]] = {}
 
-    for field_name, approved_values in approval.items():
+    # Preflight every approved field before any mutation. This prevents a mixed
+    # approval containing a TEXT/unknown field from partially updating earlier
+    # SINGLE_SELECT fields before failing.
+    for field_name in approval:
         field = before["fields"].get(field_name)
         if not isinstance(field, dict) or not field.get("id"):
             raise ProjectOptionError(f"Project field {field_name!r} not found")
+        _validate_current_options(field_name, field)
+
+    for field_name, approved_values in approval.items():
+        field = before["fields"][field_name]
         existing = _validate_current_options(field_name, field)
         snapshots[field_name] = existing
         expected_names[field_name] = _option_names(existing) | set(approved_values)
